@@ -27,6 +27,7 @@ const PRODUTO = { id: 1, name: "X-Burguer", price: 20, category: "Lanches", emoj
 /** Responde a leitura de `config` (categorias extras; `null` é quem não criou nenhuma) e trava/libera o upsert. */
 function configuracao({ extras = ["Lanches"], erroLeitura = null, erroGravacao = null } = {}) {
   const banco = instalarBancoDaConfig(mockSupabase.current);
+  banco.produtos = [PRODUTO];
   if (extras) banco.t1.categorias_extra = extras;
   if (erroLeitura) banco.aoLer = () => ({ data: null, error: erroLeitura });
   if (erroGravacao) banco.aoGravar = () => ({ data: null, error: erroGravacao });

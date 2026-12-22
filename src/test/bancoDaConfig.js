@@ -8,6 +8,9 @@ import { guardarTokenDeTeste, tokenDe } from "./sessaoDeTeste";
  *
  * O teste mede o que ficou no BANCO (`banco.t1`), e não qual função a tela
  * chamou. `t1` é o estabelecimento do `mockApp`; `t2`, o outro.
+ *
+ * `banco.produtos` são os produtos de `t1` como estão no banco, que podem não ser
+ * os da tela: só a leitura por categoria, com a mesma regra.
  */
 const copiar = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
@@ -16,6 +19,7 @@ export function instalarBancoDaConfig(sb) {
   const banco = {
     t1: {},
     t2: {},
+    produtos: [],
     /** Quantas vezes algo foi gravado. */
     gravacoes: 0,
     /** Troca a resposta da próxima leitura ou gravação: `(responder) => resposta`. */
@@ -58,6 +62,14 @@ export function instalarBancoDaConfig(sb) {
       const nenhuma = achadas.length === 0 && uma.method === "single";
       return { data: achadas[0] ?? null, error: nenhuma ? { code: "PGRST116", message: "no rows" } : null };
     });
+  });
+  sb.setTableHandler("products", ({ method }) => {
+    if (method !== "select") return undefined;
+    const pedido = sb.calls.slice(sb.calls.findLastIndex((c) => c.table === "products" && c.method === "select")).filter((c) => c.table === "products");
+    const preso = pedido.find((c) => c.method === "setHeader")?.args[1].replace("Bearer ", "");
+    const categoria = pedido.find((c) => c.method === "eq" && c.args[0] === "category")?.args[1];
+    const visiveis = donoDe(preso ?? token) === "t1" ? banco.produtos : [];
+    return { data: copiar(visiveis.filter((p) => categoria === undefined || p.category === categoria)), error: null };
   });
   banco.entrar("t1");
   return banco;

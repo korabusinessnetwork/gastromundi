@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { carregarGruposDoProduto, salvarGrupos } from "@/features/cardapio/dados/gruposEscolha";
 import { useSessao, useCatalogo, useOffline } from "@/context/AppContext";
-import { lerCategoriasExtra, mudarCategoriasExtra } from "@/features/cardapio/dados/categorias";
+import { lerCategoriasExtra, lerProdutosDaCategoria, mudarCategoriasExtra } from "@/features/cardapio/dados/categorias";
 import { mudarCategoriaNaLista } from "@/features/cardapio/regras/mudancaNasCategorias";
 import { listarUnidadesMedida } from "@/features/estoque/dados/unidadesMedida";
 import { logAction } from "@/features/auditoria/dados/logger";
@@ -21,8 +21,9 @@ import { lerTokenAuthLocal } from "@/utils/session";
 
 const CATEGORIAS_NAO_CARREGARAM = `Não deu para carregar as categorias personalizadas, e por isso criar, renomear e excluir estão travados. ${COMO_LER_DE_NOVO}`;
 
-/** Por que a mudança na lista de categorias não entrou, pela `etapa` de `mudarCategoriasExtra`. */
+/** Por que a mudança na categoria não entrou: os produtos dela, ou a `etapa` de `mudarCategoriasExtra`. */
 const MOTIVOS = {
+  produtos: `Nada foi alterado: não deu para conferir quais produtos estão nela. ${COMO_LER_DE_NOVO}`,
   leitura: `Nada foi alterado: a lista que já está gravada não pôde ser lida. ${COMO_LER_DE_NOVO}`,
   demora: "Nada foi alterado: o sistema demorou demais para responder. Confira a internet e tente de novo.",
   vazia: "Nada foi alterado: a lista gravada veio vazia, e aqui na tela havia categorias. Toque em Tentar de novo para ler outra vez.",
@@ -101,40 +102,74 @@ export function useProdutos() {
       .then(({ data }) => { if (data) setUnidadesMedida(data); });
   }, []);
 
+  const idsNaTela = (categoria) => products.filter(p => p.category === categoria).map(p => p.id);
+
   /**
    * Cria, renomeia ou exclui UMA categoria, sobre a lista que está no banco agora.
    * A tela passa a mostrar a lista como ficou lá, com o que outro aparelho mudou.
    *
    * @param {{antes?: string, depois?: string}} mudanca - ver `mudarCategoriaNaLista`
    * @param {string} oQueNaoDeu - "criar a categoria ..." e afins, para a mensagem
-   * @returns {Promise<boolean>} se entrou (ou já estava assim), e dá para seguir com os produtos
+   * @returns {Promise<number[]|null>} os produtos que estavam nela no banco, para seguir com eles; `null`
+   *   se a mudança não entrou
    */
-  const mudarCategorias = async (mudanca, oQueNaoDeu) => {
+  const mudarCategorias = async ({ antes, depois }, oQueNaoDeu) => {
+    let produtos = [];
+    const naTela = antes === undefined ? [] : idsNaTela(antes);
+    if (antes !== undefined) {
+      const { data, error } = await lerProdutosDaCategoria(antes, tenantId, daCarga.current);
+      if (error) { setCatErro(`Não deu para ${oQueNaoDeu}. ${MOTIVOS.produtos}`); return null; }
+      // Quem pediu já saiu, e outra pessoa pode ter entrado nesta aba: a lista, e
+      // depois os produtos e o tipo, iriam com o login dela.
+      if (!aindaComQuemPediu()) return null;
+      produtos = data;
+    }
+    // A pessoa confirmou a exclusão pelo que a tela mostrava. Mandar outros para
+    // "Sem Categoria" perderia, sem aviso, de onde eles vieram.
+    const ganhouProdutos = depois === undefined && produtos.some(id => !naTela.includes(id));
+
     const { data, error, etapa } = await mudarCategoriasExtra({
       tenantId,
       daCarga: daCarga.current,
       tinhaAlgo: catExtra.length > 0,
-      mudar: (lista) => mudarCategoriaNaLista(lista, { ...mudanca, naTela: catExtra.includes(mudanca.antes) }),
+      mudar: (lista) => ganhouProdutos ? { lista, mudou: false } : mudarCategoriaNaLista(lista, {
+        antes, depois,
+        naTela: catExtra.includes(antes),
+        depoisNaTela: catExtra.includes(depois),
+        sumiram: naTela.length > 0 && produtos.length === 0,
+      }),
     });
     if (error) {
       setCatErro(`Não deu para ${oQueNaoDeu}. ${MOTIVOS[etapa]}`);
       // A lista da tela deixou de valer: a próxima mudança parte do que está no banco.
       if (etapa === "vazia") setCatExtraCarregado(false);
-      return false;
+      return null;
     }
-    // Quem pediu já saiu, e outra pessoa pode ter entrado nesta aba: os produtos e
-    // o tipo, que vêm a seguir, iriam com o login dela.
-    if (!aindaComQuemPediu()) return false;
-    if (data.saiu) {
-      // Os produtos dela também mudaram lá. A lista só fica em dia junto com eles:
-      // com os daqui atrasados, a próxima tentativa desfaria o que foi feito lá.
+    if (!aindaComQuemPediu()) return null;
+    if (data.saiu || ganhouProdutos) {
+      // A lista só fica em dia junto com os produtos: com os daqui atrasados, a
+      // próxima tentativa desfaria o que foi feito lá.
       const { error: semProdutos } = await recarregarProdutos();
       if (!semProdutos) setCatExtra(data.lista);
-      setCatErro(`Não deu para ${oQueNaoDeu}. Ela mudou de nome ou foi excluída enquanto esta tela estava aberta. Nada foi alterado${semProdutos ? ". Recarregue a página para ver como ficou." : ", e a lista abaixo já está em dia."}`);
-      return false;
+      // Filtrada pela que saiu, a tela de produtos ficaria vazia.
+      if (data.saiu && catFiltro === antes) setCatFiltro("Todos");
+      const motivo = ganhouProdutos
+        ? "Ela tem produtos que esta tela ainda não mostrava."
+        : "Ela já mudou de nome ou foi excluída, e esta tela ainda mostrava como era antes.";
+      setCatErro(`Não deu para ${oQueNaoDeu}. ${motivo} Nada foi alterado${semProdutos ? ". Recarregue a página para ver como ficou." : ", e a lista abaixo já está em dia."}`);
+      return null;
     }
     setCatExtra(data.lista);
-    return true;
+    return produtos;
+  };
+
+  /** Troca a categoria dos `ids` e diz quantos não aceitaram. */
+  const trocarCategoriaDosProdutos = async (ids, de, para) => {
+    const resultados = await Promise.all(ids.map(id => updateProduct(id, { category: para })));
+    // A tela mostrava outros nela: só relendo aparece onde eles estão.
+    const naTela = idsNaTela(de);
+    if (naTela.length !== ids.length || naTela.some(id => !ids.includes(id))) await recarregarProdutos();
+    return resultados.filter(r => r?.error).length;
   };
 
   const criarCategoria = async () => {
@@ -177,12 +212,12 @@ export function useProdutos() {
     if (!novoNome || novoNome === nomeAntigo) { setCatEditando(null); return; }
     setCatOpLoading(true);
     setCatErro("");
-    if (!(await mudarCategorias({ antes: nomeAntigo, depois: novoNome }, `renomear "${nomeAntigo}"`))) {
+    const produtos = await mudarCategorias({ antes: nomeAntigo, depois: novoNome }, `renomear "${nomeAntigo}"`);
+    if (!produtos) {
       setCatOpLoading(false);
       return;
     }
-    const resultados = await Promise.all(products.filter(p => p.category === nomeAntigo).map(p => updateProduct(p.id, { category: novoNome })));
-    const falhas = resultados.filter(r => r?.error).length;
+    const falhas = await trocarCategoriaDosProdutos(produtos, nomeAntigo, novoNome);
     if (falhas > 0) setCatErro(`A categoria virou "${novoNome}", mas ${falhas} produto${falhas === 1 ? "" : "s"} continuou em "${nomeAntigo}". Abra o produto e corrija a categoria.`);
     // A ligação com o grupo do Radar (comida, bebida...) acompanha o nome novo.
     // Sem isso o Radar deixava de reconhecer os produtos da categoria.
@@ -204,19 +239,18 @@ export function useProdutos() {
     // A lista sai primeiro: se essa gravação falhar, nada foi mexido. Na ordem
     // antiga (produtos primeiro) a mesma falha deixava todo mundo em "Sem
     // Categoria" com a categoria ainda de pé — perda silenciosa.
-    if (!(await mudarCategorias({ antes: nome }, `excluir "${nome}"`))) {
+    const produtos = await mudarCategorias({ antes: nome }, `excluir "${nome}"`);
+    if (!produtos) {
       setCatOpLoading(false);
       return;
     }
     // Produtos dentro da categoria não são excluídos: caem no balde "Sem
     // Categoria".
-    const afetados = products.filter(p => p.category === nome);
-    const resultados = await Promise.all(afetados.map(p => updateProduct(p.id, { category: CAT_SEM_CATEGORIA })));
-    const falhas = resultados.filter(r => r?.error).length;
+    const falhas = await trocarCategoriaDosProdutos(produtos, nome, CAT_SEM_CATEGORIA);
     if (falhas > 0) setCatErro(`${falhas} produto${falhas === 1 ? " continuou" : "s continuaram"} em "${nome}", então a categoria segue na lista. Tente de novo.`);
     // Categoria que saiu não fica ligada a grupo do Radar apontando para o vazio.
     else if (grupoDaCategoria(nome) != null) await setCategoriaGrupo(nome, null);
-    if (catFiltro === nome) setCatFiltro(afetados.length > 0 ? CAT_SEM_CATEGORIA : "Todos");
+    if (catFiltro === nome) setCatFiltro(produtos.length > 0 ? CAT_SEM_CATEGORIA : "Todos");
     setCatOpLoading(false);
   };
 

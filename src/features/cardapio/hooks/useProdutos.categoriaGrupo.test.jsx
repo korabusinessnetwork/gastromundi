@@ -25,6 +25,7 @@ vi.mock("@/context/AppContext", () => ({
 }));
 vi.mock("@/features/cardapio/dados/categorias", () => ({
   lerCategoriasExtra: async () => ({ data: ["Bebidas", "Comidas"], error: null }),
+  lerProdutosDaCategoria: async (nome) => ({ data: nome === "Bebidas" ? [1] : [2], error: null }),
   mudarCategoriasExtra: async ({ mudar }) => ({ data: mudar(["Bebidas", "Comidas"]), error: null }),
 }));
 vi.mock("@/features/estoque/dados/unidadesMedida", () => ({ listarUnidadesMedida: async () => ({ data: [], error: null }) }));

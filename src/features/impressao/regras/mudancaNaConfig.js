@@ -129,7 +129,23 @@ const papelDe = (config) => completarLayoutComanda(layoutComandaDeConfig(config)
 /** Os blocos da tela no formato gravado, com os ids da tela: é por eles que cada um é achado. */
 const comIdsDaTela = (blocos) => normalizarLayoutComanda(blocos).map((b, i) => ({ ...b, id: blocos[i].id }));
 
+/**
+ * Linha divisória, espaço e texto livre não têm identidade: o id é a posição entre os do
+ * mesmo tipo, e muda quando o outro aparelho cria ou tira um. Mexer aqui num deles (menos
+ * criar, que não toca em nenhum) acertaria o bloco errado.
+ */
+function repetidosQueMudaramDeLugar(agora, antes, depois) {
+  return Object.keys(TIPOS_BLOCO).filter((tipo) => TIPOS_BLOCO[tipo].repetivel).flatMap((tipo) => {
+    const [b, a, d] = [agora, antes, depois].map((blocos) => blocos.filter((x) => x.tipo === tipo));
+    const mexeuAqui = a.some((bloco) => !d.some((x) => mesmoItem(x, bloco)));
+    if (a.length === b.length || !mexeuAqui) return [];
+    return `um bloco "${TIPOS_BLOCO[tipo].rotulo}" foi ${b.length > a.length ? "incluído" : "removido"}`;
+  });
+}
+
 const mudarPapel = (agora, antes, depois) => {
+  const semLugar = repetidosQueMudaramDeLugar(agora, antes, depois);
+  if (semLugar.length > 0) return { valor: agora, conflitos: semLugar };
   const { lista, conflitos } = mudarLista(
     agora, antes, depois,
     (b, noBanco) => `o bloco "${TIPOS_BLOCO[b.tipo].rotulo}" foi ${noBanco ? "mudado" : "removido"}`,
@@ -162,10 +178,11 @@ export function mudarPartes(agora, antes, depois, tentativas = []) {
     const [parteAgora, parteAntes] = [agora, antes].map((c) => parteDe(campo, c, depois[campo]));
     const daTela = campo === "layoutComanda" ? comIdsDaTela(depois[campo]) : depois[campo];
     const gravado = (parte) => (campo === "layoutComanda" ? normalizarLayoutComanda(parte) : parte);
-    const chegou = tentativas.some((t) => t[campo] && mesmoItem(gravado(t[campo]), gravado(parteAgora)));
+    // O banco já está como esta tela mandou, agora ou numa tentativa: não há o que comparar.
+    const jaEsta = [depois, ...tentativas].some((t) => t[campo] && mesmoItem(gravado(t[campo]), gravado(parteAgora)));
 
     let r;
-    if (chegou) r = { valor: gravado(daTela), conflitos: [] };
+    if (jaEsta) r = { valor: gravado(daTela), conflitos: [] };
     else if (campo === "pontosImpressao") r = mudarPontos(parteAgora, parteAntes, daTela);
     else if (campo === "roteamento") r = mudarRotas(parteAgora, parteAntes, daTela, { agora: agora.pontosImpressao, antes: antes.pontosImpressao });
     else if (campo === "perfilImpressora") r = mudarPerfil(parteAgora, parteAntes, daTela);

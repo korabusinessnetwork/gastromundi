@@ -189,6 +189,52 @@ describe("papel da comanda", () => {
     expect(layout([b, a, ...resto], [LAYOUT[4], ...LAYOUT.slice(0, 4)])).toEqual({ campos: {}, conflitos: ["a ordem dos blocos foi mudada"] });
   });
 
+  describe("bloco que se repete: o id é a posição, e muda quando outro aparelho cria ou tira um", () => {
+    const FABRICA = completarLayoutComanda(layoutComandaDeConfig(config()));
+    const sem = (blocos, ...fora) => normalizarLayoutComanda(blocos.filter((b) => !fora.includes(b.id)));
+    const papel = (depois, agora, antes = FABRICA) =>
+      mudarPartes(config({ layoutComanda: agora }), config({ layoutComanda: antes }), { layoutComanda: depois });
+    const TEXTOS = normalizarLayoutComanda([...LAYOUT, { tipo: "texto", texto: "Instagram: @casa" }]);
+    const telaDosTextos = completarLayoutComanda(TEXTOS);
+
+    it("a mesma linha divisória tirada nos dois aparelhos sai uma vez só, e não é conflito", () => {
+      const daqui = FABRICA.filter((b) => b.id !== "separador-1");
+      expect(papel(daqui, sem(FABRICA, "separador-1"))).toEqual({ campos: {}, conflitos: [] });
+    });
+
+    it("linhas divisórias diferentes tiradas em cada aparelho é conflito: sairia a do rodapé, que ninguém tirou", () => {
+      const daqui = FABRICA.filter((b) => b.id !== "separador-2");
+      expect(papel(daqui, sem(FABRICA, "separador-1"))).toEqual({ campos: {}, conflitos: ['um bloco "Linha divisória" foi removido'] });
+    });
+
+    it("tirar um texto aqui, com outro texto tirado lá, é conflito: o daqui voltaria a aparecer", () => {
+      const daqui = telaDosTextos.filter((b) => b.id !== "texto-2");
+      expect(papel(daqui, sem(TEXTOS, "texto-1"), TEXTOS)).toEqual({ campos: {}, conflitos: ['um bloco "Texto livre" foi removido'] });
+    });
+
+    it("mudar um aqui, com outro criado lá, é conflito: a mudança cairia no bloco errado", () => {
+      const agora = normalizarLayoutComanda([{ tipo: "texto", texto: "Wi-fi: casa" }, ...TEXTOS]);
+      expect(papel(comTexto(telaDosTextos, "texto-1", "Wi-fi: nova"), agora, TEXTOS))
+        .toEqual({ campos: {}, conflitos: ['um bloco "Texto livre" foi incluído'] });
+    });
+
+    it("com a mesma quantidade lá, tirar uma linha daqui e mudar um texto daqui valem, com o que o outro mudou no resto", () => {
+      const daqui = comTexto(telaDosTextos.filter((b) => b.id !== "separador-1"), "texto-1", "Wi-fi: nova");
+      const { campos, conflitos } = papel(daqui, comTexto(TEXTOS, "rodape", "Tchau"), TEXTOS);
+      expect(conflitos).toEqual([]);
+      expect(ids(campos.layoutComanda)).toEqual(["nome", "itens", "Wi-fi: nova", "Tchau", "Instagram: @casa"]);
+    });
+
+    it("sem mexer aqui num bloco do mesmo tipo, vale o que o outro deixou", () => {
+      const r = papel(comTexto(FABRICA, "rodape", "Volte sempre"), sem(FABRICA, "separador-1"));
+      expect(r.conflitos).toEqual([]);
+      expect(r.campos.layoutComanda.filter((b) => b.tipo === "separador")).toHaveLength(2);
+      const incluiu = papel([...FABRICA, { ...blocoNovo("separador"), id: "novo-daqui" }], sem(FABRICA, "separador-1"));
+      expect(incluiu.conflitos).toEqual([]);
+      expect(incluiu.campos.layoutComanda.filter((b) => b.tipo === "separador")).toHaveLength(3);
+    });
+  });
+
   // A resposta se perdeu, mas a gravação chegou: o banco tem o que ESTA tela mandou.
   it("tentar de novo depois de a resposta se perder não repete o bloco novo nem culpa outro aparelho", () => {
     const novo = { ...blocoNovo("texto"), id: "novo-daqui", texto: "Daqui" };

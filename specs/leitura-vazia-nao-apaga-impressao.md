@@ -67,8 +67,8 @@ Em 1366 de largura, com o supabase-js de verdade e o Supabase falso do projeto, 
 - **Seção salva não mexe na outra.** O que ainda não foi salvo na outra seção continua lá e é comparado com o que a tela carregou.
 - **Categoria que saiu da lista em outro aparelho.** Renomear ou excluir aqui é recusado, e os produtos são relidos: mexer neles com o
   cardápio atrasado desfaria o que foi feito lá. Se a releitura falha, a recusa continua. O mesmo nome novo nos dois não é conflito.
-- **A mensagem não fala em outro aparelho nas categorias**, e sim que ela "mudou de nome ou foi excluída enquanto esta tela estava
-  aberta": pode ter sido a própria pessoa, numa resposta que se perdeu.
+- **A mensagem não fala em outro aparelho nas categorias**, e sim que ela "já mudou de nome ou foi excluída, e esta tela ainda mostrava
+  como era antes": pode ter sido a própria pessoa, numa resposta que se perdeu, ou antes de a tela abrir (ajuste 1).
 - **Onde mora o comum.** `src/lib/dados/leituraConferida.js` e `src/lib/dados/mudarConfig.js`: é acesso ao banco sem regra de domínio
   (ADR-015), e nenhuma área importa a camada de dados da outra. O caminho antigo da Área Admin reexporta, porque a tela de Impostos
   importa dele e está em outra rodada.
@@ -137,10 +137,11 @@ As provas estão em `ConfigImpressaoLeituraVazia.test.jsx` (telas), `cacheConfig
     diz o que fazer, e Tentar de novo resolve sem recarregar a página".
 18. Criar, renomear e excluir mexem só na categoria tocada. Prova: "criar uma categoria não apaga a que outro aparelho criou nesse meio" e
     "renomear e excluir mexem só na tocada".
-19. Categoria que mudou de nome lá não é desfeita aqui, e os produtos não são tocados. Prova: o grupo "a que mudou de nome lá".
+19. Categoria que mudou de nome lá não é desfeita aqui, e os produtos não são tocados. Prova: o grupo "a que mudou de nome lá". Valia só com
+    um nome novo que ainda não existia e com os produtos da tela em dia; os outros casos são os critérios 24 a 26, do ajuste 1.
 20. Quem ainda não criou categoria cria a primeira. Prova: o grupo "estabelecimento que ainda não criou categoria".
-21. Quem saiu do sistema enquanto a lista era gravada não mexe nos produtos com o login do próximo. Prova: "quem saiu do sistema enquanto a
-    lista era gravada não mexe nos produtos nem no tipo com o login do próximo".
+21. Quem saiu do sistema enquanto a lista era gravada não mexe nos produtos com o login do próximo. Prova: "enquanto a lista era gravada: nem
+    nos produtos nem no tipo".
 22. A Área Admin não mudou. Prova: os testes de `src/features/admin`, `src/features/estoque` e `src/features/fiscal` passam sem nenhuma linha
     alterada.
 23. Nenhum texto novo tem travessão nem emoji. Prova: `travessaoGuard.test.js` e `emojiGuard.test.js`.
@@ -150,8 +151,8 @@ As provas estão em `ConfigImpressaoLeituraVazia.test.jsx` (telas), `cacheConfig
   leitura que dá erro.
 - **Valor em outro formato no banco** (texto no lugar do objeto ou da lista): é falha, e não é sobrescrito.
 - **Categoria que só existe nos produtos**: não está na lista gravada. Renomear e excluir mexem só nos produtos, como antes.
-- **Bloco repetível (texto, linha, espaço) quando outro aparelho criou ou tirou um antes dele**: o id muda de posição, e a comparação pode ver
-  conflito onde não há. Ela recusa e pede para carregar de novo, e nunca grava errado.
+- **Bloco repetível (texto, linha, espaço) quando outro aparelho criou ou tirou um do mesmo tipo**: o id é a posição, e muda. Tirar ou mudar um
+  daqui é recusado, com o pedido de carregar de novo; criar um continua valendo (ajuste 1). O que ainda escapa está no resíduo 6.
 - **Salvar sem ter mudado nada**: não grava, e a seção mostra o que está no banco.
 - **O estabelecimento não carregou na abertura do sistema**: com alguma configuração gravada, tudo funciona no estabelecimento do login com que
   a tela carregou. Sem nenhuma, não há como provar o vazio, e o aviso manda sair e entrar de novo. É o mesmo da rodada 236.
@@ -192,6 +193,84 @@ Moram em `src/context/ConfigProvider.jsx` (PR 324) e na tela de Meios de Pagamen
    última vale por computador: num salão com dois caixas abertos, não há como deixar ligada em um só pela tela. As chaves continuam valendo.
    **Recomendação:** religar `SecaoQuandoImprimir` em Configurações, Impressão. Ela já salva pelo caminho novo.
 3. **As três telas antigas podem ser apagadas** se o dono não quiser religá-las. Seria uma limpeza, e a leitura da configuração antiga fica.
-4. **Categoria renomeada com o cardápio de outro aparelho ainda aberto.** Os produtos são gravados um a um. Uma categoria que só existe nos
-   produtos, renomeada nos dois ao mesmo tempo, fica com o nome de quem terminou por último.
+4. **Categoria renomeada nos dois aparelhos no mesmo instante.** Os produtos são gravados um a um. Enquanto o outro aparelho ainda está trocando os
+   dele, a categoria que só existe nos produtos, ou que está virando um nome que acabou de ser criado lá, pode levar para o nome daqui os que
+   ainda faltavam. São segundos, e só com os dois mexendo na mesma categoria. Depois disso, o critério 26 protege. **Recomendação:** uma função
+   no banco que renomeie a lista e os produtos de uma vez, junto com a do resíduo 1.
 5. **`docs/09_BACKLOG/tech-debt.md`**: o TD061 fica só com as três chaves da seção 8 e a função no banco. É da integração.
+6. **Linha divisória ou espaço trocado de lugar lá e tirado aqui, na mesma quantidade.** Esses blocos são iguais entre si, e nada os distingue: sai
+   um deles, que pode não ser o que a pessoa apontou. O efeito é uma linha a menos em outro ponto do papel, e hoje nenhuma tela abre o
+   `LayoutComanda`. **Recomendação:** antes de religar a tela, gravar um id próprio em cada bloco.
+7. **A tela de Produtos pode mostrar por um tempo o nome antigo de uma categoria**, com os produtos dela, ao lado do novo vazio: os produtos não
+   chegam ao vivo e só são relidos quando a pessoa volta para o aplicativo. Mexer nela já não faz mal, e a primeira tentativa põe a tela em dia.
+   Não foi feita uma releitura a cada abertura da tela: seria o cardápio inteiro outra vez, em todo aparelho, por um caso raro.
+
+## Ajuste 1 da revisão (2026-12-22)
+O revisor independente apontou um defeito importante e dois menores. Os três foram confirmados no código, os dois primeiros com teste falhando
+antes.
+
+### Produtos trocados de categoria pela cópia atrasada da tela (importante)
+- **Caso A.** Lá Bebidas vira Refrigerantes, e aqui Bebidas vira Drinks, que já existia. A tela tomava "Drinks está na lista" por "o mesmo nome
+  novo nos dois" e gravava os produtos em Drinks, sem aviso. Agora o nome novo só é a mesma mudança quando **não** estava na lista que a tela
+  carregou.
+- **Caso B.** Lá Bebidas virou Refrigerantes antes de a tela abrir aqui. A janela mostrava Refrigerantes vazia e Bebidas com os produtos, e excluir
+  a que parecia sobrar mandava os produtos para Sem Categoria.
+- **Um terceiro caminho para o caso B**, achado neste ajuste: criar qualquer categoria punha a lista em dia sem os produtos, e a categoria antiga
+  passava a parecer uma sobra. Reler os produtos só na abertura da tela não cobriria este.
+- **A correção dos três.** Antes de renomear ou excluir, o sistema pergunta ao banco quais produtos estão na categoria agora, e só mexe nesses. É
+  uma leitura pequena, só dos ids daquela categoria, com a mesma prova de vazio do resto. Se a tela mostrava produtos nela e o banco não tem mais
+  nenhum, e ela também não está na lista, a categoria saiu: a mudança é recusada, os produtos são relidos e a tela diz o que houve.
+
+Decisões que vieram junto:
+- **Os produtos são conferidos antes de a lista ser gravada.** Se a conferência falha, nada mudou, e a mensagem diz isso.
+- **Renomear leva também o produto que entrou na categoria em outro aparelho**, e deixa onde está o que saiu dela. Antes, o que entrou ficava para
+  trás com o nome antigo, e o que saiu era puxado de volta.
+- **Excluir uma categoria que ganhou produtos em outro aparelho é recusado**, e a tela mostra os produtos. A janela de confirmação tinha dito "A
+  categoria está vazia e será removida", e eles iriam para Sem Categoria sem ninguém saber de onde vieram. Excluir de novo, já vendo, vale.
+- **Se quem pediu sai do sistema durante a conferência, nada é gravado**, nem a lista.
+- **O filtro da tela volta para Todos quando a categoria filtrada saiu.** Sem isso, a lista de produtos ficava vazia depois da recusa.
+
+### Blocos iguais do papel da comanda (menor)
+A frase "nunca grava errado", na seção 6, não era verdade. Com a mesma linha divisória tirada nos dois aparelhos saíam duas, e com linhas
+diferentes saía uma que ninguém tirou. O mesmo valia para tirar um texto livre com outro tirado lá. Agora, se a quantidade de um bloco repetível
+mudou lá, tirar ou mudar um do mesmo tipo aqui é conflito, e a tela diz qual ("um bloco "Linha divisória" foi removido"). Duas diferenças em relação
+ao que o revisor sugeriu: **criar** um bloco aqui continua valendo, porque não toca em nenhum e o critério 10 pede isso, e o papel que ficou igual
+nos dois não é conflito. O que sobra é o resíduo 6.
+
+### A frase "Imprimir nunca espera por isso" (menor)
+Corrigida em `PONTE.md`, com quantas idas ao servidor cada papel faz e quando existe a segunda.
+
+### Critérios de aceite do ajuste
+24. Categoria renomeada lá para um nome, e aqui para outro que já existia ou que acabou de ser criado lá: recusa, relê e não toca nos produtos nem
+    no tipo. Prova: "renomear para uma que já existia, quando lá ela ganhou outro nome, não mistura os produtos das duas", "e também quando o outro
+    aparelho gravou a lista e ainda está trocando os produtos" e "renomear para uma que o outro aparelho acabou de criar também não leva os
+    produtos".
+25. Categoria que mudou de nome lá antes de a tela abrir, ou que parece sobrar depois de criar outra: excluir e renomear não mexem nos produtos, e
+    a tela fica em dia. Prova: o grupo "a que mudou de nome lá antes de esta tela ser aberta" e "criar uma categoria põe a lista em dia sem os
+    produtos: excluir a que sobrou na tela também não mexe neles".
+26. Só mudam de categoria os produtos que estão nela no banco na hora. Prova: "renomear leva os produtos que estão nela no banco: o que entrou lá vai
+    junto, e o que saiu fica onde o puseram".
+27. Excluir a que ganhou produtos lá não os manda para Sem Categoria sem a pessoa ver. Prova: "excluir a que ganhou produtos lá não os manda para Sem
+    Categoria: mostra os produtos e pede de novo".
+28. Sem conseguir conferir os produtos, nada muda, nem a lista. Prova: "sem conseguir conferir os produtos, renomear não muda nada, nem a lista" e a
+    de excluir.
+29. Quem saiu do sistema no meio não mexe em nada com o login do próximo. Prova: o grupo "quem saiu do sistema no meio não mexe em nada com o login do
+    próximo".
+30. O que já valia continua: o mesmo nome novo nos dois não é conflito, com ou sem produtos, e a categoria que só existe nos produtos pode mudar.
+    Prova: "o mesmo nome novo nos dois aparelhos não é conflito: os produtos daqui vão atrás", "nem o mesmo nome novo numa categoria sem produtos" e
+    "a que só existe nos produtos continua podendo mudar, e a lista gravada não é tocada".
+31. Bloco repetível do papel não é tirado nem mudado no lugar errado quando a quantidade mudou lá. Prova: o grupo "bloco que se repete: o id é a
+    posição, e muda quando outro aparelho cria ou tira um", em `mudancaNaConfig.test.js`.
+
+### Edge case novo
+- **Categoria sem nenhum produto, com o sistema aberto sem saber qual é o estabelecimento** (uma das leituras da abertura falhou): não há como
+  provar que ela está vazia, e renomear ou excluir é recusado, com o pedido de sair e entrar de novo. Com algum produto nela, funciona.
+
+### Resultado
+- **Vistos falhando antes, pelo motivo certo**: 18 testes. Nos casos A e B, no código de antes, o produto ia mesmo para "Drinks", "Sucos" e "Sem
+  Categoria". Dois dos 18 falhavam só pela frase nova.
+- **29 defeitos plantados de propósito**: 27 acusados de primeira. Os outros dois (a categoria sem produtos com o mesmo nome novo nos dois, e a
+  quantidade igual de blocos) ganharam teste e passaram a ser acusados.
+- **O pedido ao banco conferido com o supabase-js de verdade**, com nome de categoria com vírgula, aspas, parênteses, "%" e "+": o filtro chega
+  inteiro.
+- 23 testes a mais. Suíte inteira verde (634 arquivos, 10048 testes), lint limpo e build limpo. Sem migration, nada em produção.
