@@ -61,6 +61,21 @@ describe("leitura e gravação da chave Pix", () => {
     expect(isErroDeRede(error)).toBe(false);
   });
 
+  // Ajuste da revisão: com o banco fora do ar o servidor da API responde com
+  // código próprio, e a tela tomava por recusa do banco.
+  it.each([[503, "PGRST000"], [503, "PGRST001"], [503, "PGRST002"], [500, "57P03"]])("resposta %s com o código %s é falha do caminho, e não recusa: vem sem código", async (status, code) => {
+    entrarComo(TENANT_DE_TESTE);
+    mock.supabase.setTableResult("chave_pix", { data: null, error: { code, message: "fora do ar", details: null, hint: null }, status });
+    expect(await lerChavePix(TENANT_DE_TESTE)).toEqual({ data: null, error: { message: "fora do ar" } });
+  });
+
+  it.each([[403, "42501"], [404, "42P01"], [404, "PGRST205"], [400, "22P02"]])("resposta %s com o código %s é do banco: o código fica", async (status, code) => {
+    entrarComo(TENANT_DE_TESTE);
+    const erro = { code, message: "recusado" };
+    mock.supabase.setTableResult("chave_pix", { data: null, error: erro, status });
+    expect((await lerChavePix(TENANT_DE_TESTE)).error).toEqual(erro);
+  });
+
   it("sem saber o estabelecimento da tela, a resposta vazia também não vale", async () => {
     entrarComo(TENANT_DE_TESTE);
     expect((await lerChavePix(null)).error.code).toBe("SEM_LEITURA");

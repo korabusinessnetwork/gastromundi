@@ -1767,7 +1767,7 @@ CREATE TABLE public.vigia_conferencias (
 -- ── Multi-tenant ─────────────────────────────────────────────
 -- tenant_atual_id()          → 20260716 ; lê app_metadata.tenant_id do JWT desde 20260725
 -- is_super_admin()           → gastro_role = 'plataforma' (Leva 4 do Console)
--- admin_ativo_no_cadastro()  → 20270304 ; quem chama é, agora, administrador ativo deste estabelecimento em users (VOLATILE de propósito); nas travas de users
+-- admin_ativo_no_cadastro()  → 20270304 ; quem chama é, agora, administrador ativo deste estabelecimento em users (VOLATILE de propósito); nas travas de users e de role_permissions
 -- plano_do_tenant() / tenant_tem_modulo(text) → 20260717_planos_modulos.sql
 -- assinatura_ativa()         → 20260720 ; usada nas policies para bloquear tenant inadimplente
 --
@@ -1839,6 +1839,7 @@ CREATE TABLE public.vigia_conferencias (
 -- grupos_categoria      → 20260732 ; isolamento por tenant em 20260743
 -- categoria_grupo       → 20260732 ; isolamento por tenant em 20260743
 -- role_permissions      → 20260828 (leitura auth do próprio tenant, escrita admin)
+--                         20270304: role_permissions_{insert,update,delete}_so_admin_ativo (RESTRICTIVE): a mesma trava de users, porque pode_ver_clientes, estoque_quem_ajusta e jarvas_quem_cadastra_cardapio leem a matriz
 -- senha_admin_tentativas → sem policy: só a RPC verificar_senha_admin (SECURITY DEFINER) escreve
 -- login_tentativas     → sem policy: só as funções login_tentativas_* (SECURITY DEFINER) escrevem (TD008, 20260927)
 -- jarvas_eventos        → jarvas_eventos_insert_auth ; jarvas_eventos_select_gerencia ; RESTRICTIVE jarvas_eventos_sem_update e jarvas_eventos_sem_delete (20270220; a update_gerencia saiu)

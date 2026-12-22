@@ -4,7 +4,7 @@ import {
   guardarCopiaDaChavePix, lerChavePix, listarTrocasDaChavePix, removerChavePix, salvarChavePix,
 } from "@/features/caixa/dados/chavePix";
 import {
-  CHAVE_PIX_OUTRA_ABA, CHAVE_PIX_SEM_CONFIRMACAO, conferirCadastroPix, formatarChavePix, QUEM_LE_A_CHAVE_PIX, recusaDaChavePix,
+  CHAVE_PIX_OUTRA_ABA, CHAVE_PIX_SEM_CONFIRMACAO, conferirCadastroPix, formatarChavePix, QUEM_LE_A_CHAVE_PIX, recusaDaChavePix, SEM_LEITURA,
 } from "@/features/caixa/regras/chavePix";
 import { LIMITE_NOME_PIX, textoDoPix } from "@/features/caixa/regras/codigoPix";
 import { logAction } from "@/features/auditoria/dados/logger";
@@ -15,7 +15,8 @@ import { lerTokenAuthLocal } from "@/utils/session";
 /** Quantas mudanças aparecem de cara, e quantas a mais a cada toque. */
 const TROCAS_NA_TELA = 5;
 const TROCAS_POR_VEZ = 20;
-const SEM_TROCAS = { linhas: [], temMais: false, falhou: false };
+/** `falha`: null, "leitura" (tentar de novo pode resolver) ou "acesso" (só entrando de novo). */
+const SEM_TROCAS = { linhas: [], temMais: false, falha: null };
 
 /**
  * Estado e ações do cadastro da chave Pix em Configurações, Meios de pagamento,
@@ -42,13 +43,22 @@ export function useCadastroChavePix() {
     return Boolean(doToken && tenantId && doToken !== tenantId);
   }, [tenantId]);
 
+  // O login deste navegador não tem o cargo que lê, ou é de outro
+  // estabelecimento: tentar de novo dá sempre no mesmo, e o que resolve é sair e
+  // entrar de novo. Sem o estabelecimento carregado não dá para afirmar isso.
+  const acessoMudou = useCallback(
+    (error) => Boolean(tenantId) && (error?.code === SEM_LEITURA || tokenDeOutroEstabelecimento()),
+    [tenantId, tokenDeOutroEstabelecimento],
+  );
+
   // Uma página do registro. Pede uma linha a mais, só para saber se há outras.
   const lerTrocas = useCallback(async (quantas, antesDe = null) => {
     const { data, error } = await listarTrocasDaChavePix({ tenantId, limite: quantas + 1, antesDe });
-    if (error || tokenDeOutroEstabelecimento()) return { ...SEM_TROCAS, falhou: true };
+    if (acessoMudou(error)) return { ...SEM_TROCAS, falha: "acesso" };
+    if (error) return { ...SEM_TROCAS, falha: "leitura" };
     const linhas = data ?? [];
-    return { linhas: linhas.slice(0, quantas), temMais: linhas.length > quantas, falhou: false };
-  }, [tenantId, tokenDeOutroEstabelecimento]);
+    return { linhas: linhas.slice(0, quantas), temMais: linhas.length > quantas, falha: null };
+  }, [tenantId, acessoMudou]);
 
   /** Lê a chave e o registro. Devolve se leu, e a chave que está no banco. */
   const carregar = useCallback(async () => {
@@ -62,8 +72,9 @@ export function useCadastroChavePix() {
     ]);
     // A chave de outro estabelecimento (outra aba do navegador entrou nele) não
     // serve: mostrar ou salvar aqui mexeria na chave do outro.
-    if (error || tokenDeOutroEstabelecimento() || (data && tenantId && data.tenant_id !== tenantId)) {
-      setLeitura({ estado: "erro", chave: null });
+    const semAcesso = acessoMudou(error) || Boolean(data && tenantId && data.tenant_id !== tenantId);
+    if (error || semAcesso) {
+      setLeitura({ estado: semAcesso ? "acesso_mudou" : "erro", chave: null });
       setTrocas(SEM_TROCAS);
       return { leu: false, chave: null };
     }
@@ -71,7 +82,7 @@ export function useCadastroChavePix() {
     setLeitura({ estado: data ? "cadastrada" : "sem_chave", chave: data });
     setTrocas(registro);
     return { leu: true, chave: data };
-  }, [podeMudar, podeVer, tenantId, lerTrocas, tokenDeOutroEstabelecimento]);
+  }, [podeMudar, podeVer, tenantId, lerTrocas, acessoMudou]);
 
   useEffect(() => { carregar(); }, [carregar]);
 
@@ -89,7 +100,7 @@ export function useCadastroChavePix() {
       : await lerTrocas(TROCAS_NA_TELA);
     setTrocas((atual) => {
       if (atual !== trocas) return atual;
-      return pagina.falhou ? { ...atual, falhou: true } : { ...pagina, linhas: [...atual.linhas, ...pagina.linhas] };
+      return pagina.falha ? { ...atual, falha: pagina.falha } : { ...pagina, linhas: [...atual.linhas, ...pagina.linhas] };
     });
     setLendoTrocas(false);
   };

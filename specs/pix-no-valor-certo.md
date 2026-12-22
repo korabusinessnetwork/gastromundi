@@ -49,8 +49,8 @@ quando está tudo certo, e enquanto a chave é editada o outro "Salvar" da tela 
     próxima conta de todos os aparelhos. Enquanto o banco responde, a chave guardada no aparelho **não** é
     mostrada, porque pode ter sido trocada; depois de 3 segundos sem resposta, ela entra.
   - **A cópia do aparelho só vale para falha de rede**, e erro sem código do banco (um 502 do servidor no
-    caminho) conta como rede. Se o banco recusar a leitura, a tela cobra como sempre cobrou. "Sem chave" só apaga
-    a cópia quando quem leu podia ler e o login é deste estabelecimento (seção 11, ponto 3).
+    caminho) e banco fora do ar (resposta 500 ou maior, seção 12, ponto 3) contam como rede. Se o banco recusar a
+    leitura, a tela cobra como sempre cobrou. "Sem chave" só apaga a cópia quando quem leu podia ler e o login é deste estabelecimento (seção 11, ponto 3).
   - **O convite para cadastrar** aparece só para o administrador e só quando o banco confirmou que não há
     chave. Numa falha de leitura pode já haver uma, e convidar confundiria.
   - **Pix pela maquininha.** Com o add-on de TEF ligado e o Pix marcado para passar nela, o caixa não mostra
@@ -182,14 +182,46 @@ vezes; lint sem erro e build limpo. A migration não foi aplicada em produção.
   voltar, com o aviso de que é a chave guardada nele. Quando a rede volta, o código muda na hora.
 
 ## 8. Ordem segura de publicação
-0. Se o dono aprovar a `20270304_so_admin_ativo_mexe_em_usuarios.sql` (seção 11, ponto 1), ela pode rodar antes de
-   tudo, sozinha: não depende do app novo nem da 20270301. O recomendado é que esteja no ar antes de cadastrar a
-   chave.
-1. Mesclar e deixar o app novo subir. Sem a migration, nada muda para ninguém.
-2. Rodar a `20270301_chave_pix_do_estabelecimento.sql` no SQL Editor. Ela só cria coisa nova: não mexe em
+1. Mesclar e deixar o app novo subir. Sem as migrations, a cobrança não muda para ninguém, e a tela de Usuários já
+   avisa quem é o único administrador (seção 12, ponto 2).
+2. Se o dono aprovar, a `20270304_so_admin_ativo_mexe_em_usuarios.sql` (seção 11, ponto 1, e seção 12, ponto 1). Ela
+   não depende da 20270301 e nenhuma tela precisa dela, mas o melhor é estar no ar antes de cadastrar a chave, e
+   depois do app novo, que é quem avisa o único administrador. Na ordem:
+   - **Antes, só leitura:** esta consulta lista o estabelecimento sem nenhum administrador ativo com conta de acesso.
+     Depois da migration, ninguém dele mexe em usuários nem em permissões, e só a Kora resolve. O esperado é vir
+     vazia. Se listar alguém, dar o cargo a uma pessoa com conta antes de seguir (o SQL está nos resíduos da seção 12).
+
+     ```sql
+     SELECT t.id, t.nome, t.slug,
+            count(*) FILTER (WHERE u.role = 'admin' AND u.active IS TRUE AND a.id IS NULL) AS admin_sem_conta,
+            count(*) FILTER (WHERE u.role = 'admin' AND u.active IS NOT TRUE) AS admin_desligado
+       FROM public.tenants t
+       LEFT JOIN public.users u ON u.tenant_id = t.id
+       LEFT JOIN auth.users a ON a.id = u.auth_id
+      GROUP BY t.id, t.nome, t.slug
+     HAVING count(*) FILTER (WHERE u.role = 'admin' AND u.active IS TRUE AND a.id IS NOT NULL) = 0
+      ORDER BY t.nome;
+     ```
+
+     `admin_sem_conta` é administrador cadastrado que não tem conta para entrar, `admin_desligado` é o que foi
+     desligado, e os dois em zero querem dizer que não há administrador nenhum.
+   - **Também só leitura:** a tela nunca grava permissão para o cargo de administrador, então esta consulta também
+     tem de vir vazia. Linha aqui foi gravada por fora, e a migration não a apaga.
+
+     ```sql
+     SELECT t.nome, r.permissions, r.updated_at
+       FROM public.role_permissions r
+       JOIN public.tenants t ON t.id = r.tenant_id
+      WHERE r.role = 'admin'
+      ORDER BY t.nome;
+     ```
+   - Rodar a migration no SQL Editor.
+   - **Depois, só leitura:** as seis travas, três em cada tabela:
+     `SELECT tablename, policyname, cmd FROM pg_policies WHERE schemaname = 'public' AND policyname LIKE '%so_admin_ativo' ORDER BY 1, 2;`
+3. Rodar a `20270301_chave_pix_do_estabelecimento.sql` no SQL Editor. Ela só cria coisa nova: não mexe em
    tabela, regra nem função que já existe.
-3. Conferir em produção só lendo: as duas tabelas com RLS, quatro regras de acesso e o vigia sem novidade.
-4. O administrador cadastra a chave, lê o QR Code de teste de R$ 0,01 com o banco dele, confere o nome e só
+4. Conferir em produção só lendo: as duas tabelas com RLS, quatro regras de acesso e o vigia sem novidade.
+5. O administrador cadastra a chave, lê o QR Code de teste de R$ 0,01 com o banco dele, confere o nome e só
    então salva.
 
 Para voltar atrás basta remover a chave em Configurações: o caixa volta a cobrar em Pix como antes.
@@ -296,7 +328,8 @@ confirmaram.
    estabelecimento, ativo e cargo, lidos do cadastro) e três regras RESTRICTIVE em `users`, para criar, mudar e
    excluir. Nenhuma regra antiga muda, a leitura (de que o login depende) também não, e o super-admin e o
    servidor não são barrados. A função é VOLATILE de propósito: com STABLE, quem gravasse no mesmo instante em
-   que era rebaixado desfazia o rebaixamento (cenário 134, bloco 7).
+   que era rebaixado desfazia o rebaixamento (cenário 134, bloco 7). A mesma migration fecha também a matriz de
+   permissões por cargo (seção 12, ponto 1).
    - **`supabase/functions/manage-user` confere o cadastro ativo, e não só o token.** Ela busca `role`,
      `tenant_id` e `active` de quem chama em `users` e recusa quem não é administrador ativo (`decidirAcesso`). O
      furo a alcançava por tabela, porque o rebaixado consertava o próprio cadastro antes de chamar. Com a trava,
@@ -342,7 +375,8 @@ confirmaram.
    volta com o código na tela. Nestas, em 625 px de altura, o código anda 1 px; nas telas com folga ele sobe o lugar
    do aviso que sumiu (até 49 px em 1920x1080) e continua inteiro.
 9. **Um 502 tirava o QR Code da tela.** Erro sem código do banco é o caminho até ele que falhou (502, 504): a chave
-   que já está na tela fica, e sem nenhuma vale a guardada. Só a recusa com código do banco tira na hora.
+   que já está na tela fica, e sem nenhuma vale a guardada. Só a recusa do banco tira na hora. O banco fora do ar
+   responde com código e ainda escapava daqui (seção 12, ponto 3).
 
 **Critérios novos**
 
@@ -352,7 +386,7 @@ confirmaram.
 31. Quem podia continua podendo: o administrador ativo cadastra, edita, desliga, exclui e muda a própria linha; o
     super-admin, o servidor, o provisionamento, o cadastro pelo site e a `manage-user` seguem; outro
     estabelecimento, gerente, caixa, garçom e visitante são recusados. Prova: blocos 1, 4, 5 e 6 do cenário 134 e o
-    guarda `usuariosSoAdminAtivoSqlGuard.test.js`, com sete mutações.
+    guarda `usuariosSoAdminAtivoSqlGuard.test.js`, com mutações.
 32. O registro mostra a conta que trocou a chave, com o nome e o usuário de hoje, e avisa quando na hora era outro ou
     quando a conta saiu. Prova: "quem trocou é a conta ...", "a conta que não existe mais ..." (regras), "cada
     mudança vem com o nome e o usuário de hoje ..." (dados), "quem trocou aparece com o nome de hoje ..." (tela) e a
@@ -376,7 +410,9 @@ confirmaram.
 
 **Casos-limite e resíduos**
 - **O token antigo ainda vale até expirar (até uma hora) para o que confere só o cargo dele**, como a `config`. Isso
-  é de antes e não mudou: o que acaba é a possibilidade de recuperar o cargo e de mexer em usuários.
+  é de antes e não mudou. O acesso acaba com o token, mas **o que foi gravado nesse intervalo fica**. Por isso as
+  tabelas que decidem acesso precisam da trava: `users` e a matriz de permissões por cargo têm (seção 12, ponto 1), e o
+  que ainda não tem está listado nos resíduos da seção 12.
 - **Uma única gravação que rebaixa a si mesmo e a outras pessoas** para na própria linha, porque a partir dali quem
   grava já não é administrador. As telas gravam uma pessoa por vez.
 - **Sem saber o estabelecimento da tela** (a carga inicial falhou), o cadastro diz que não deu para ler, em vez de
@@ -396,3 +432,115 @@ leitura, com código".
 **Resultado:** 9 de 9 critérios novos em sim, 35 testes novos; `npm test` 566 arquivos e 8544 testes (um, de
 `src/context`, estourou o tempo com a máquina cheia e passou sozinho); lint sem erro e build limpo; `npm run cenarios-banco`
 1955 conferências, 0 falhas (51 do cenário 134), com a 20270304 aplicando duas vezes. Nada foi aplicado em produção.
+
+## 12. Ajuste da revisão: a matriz de permissões, o único administrador e o banco fora do ar
+A revisão de segurança do ajuste anterior trouxe cinco pontos. Os cinco foram conferidos no código e no banco
+descartável e se confirmaram.
+
+1. **O rebaixado ou desligado ainda gravava a matriz de permissões por cargo, e o efeito não acabava com o token.** As
+   regras de `role_permissions` (20260828) olham só o cargo do token. Reproduzido: o Rui, que virou caixa, gravou
+   `{"estoque": true}` para o cargo caixa e `{"configuracoes": false}` para o cargo administrador. O banco lê essa
+   matriz em `pode_ver_clientes`, `estoque_quem_ajusta` e `jarvas_quem_cadastra_cardapio`, então ele voltava a ter o que
+   o dono tirou, e todos os administradores perdiam a tela de Configurações. A mesma `20270304`, que não foi aplicada,
+   ganhou três regras RESTRICTIVE em `role_permissions` (criar, mudar e excluir), com a condição das de `users`. A
+   leitura não muda, porque o app de todos os cargos lê a matriz para abrir. O nome do arquivo ficou.
+2. **O único administrador ficava sem volta se mudasse o próprio cargo por engano.** É efeito da trava: a segunda
+   gravação, a de voltar atrás, já é recusada. Em Configurações, Usuários, quem edita a si mesmo e é o único
+   administrador vê os outros cargos apagados e o motivo: "Você é o único administrador. Torne outra pessoa
+   administradora antes de mudar o seu cargo.". Quando há outro, salvar com outro cargo pergunta "Mudar o seu cargo?" e
+   diz que só outro administrador pode devolver; cancelar volta ao cadastro como estava.
+   - **Administrador sem conta de acesso não conta como outro**, porque não entra e não devolve cargo nenhum. Acontece
+     quando a criação da conta falha, e com quem acabou de ser cadastrado, até a lista ser lida de novo. A frase aí é
+     outra e diz o que fazer: recarregar a tela, ou excluir o cadastro e fazer de novo.
+   - **Excluir a si mesmo:** a tela já não oferecia, a própria linha não tem o botão. Ganhou um teste que guarda isso.
+   - Por que é intuitivo: a tela mostra o limite antes do erro, no lugar onde a pessoa ia tocar, e diz o próximo passo.
+3. **Com o banco fora do ar, o QR Code da chave guardada sumia no meio da leitura do cliente.** Sem alcançar o banco, o
+   servidor da API responde 503 com código próprio (PGRST000, PGRST001, PGRST002), e o Postgres reiniciando responde
+   57P03. Tudo que tinha código era tomado por recusa. Agora, em `lerChavePix`, resposta 500 ou maior é falha do caminho
+   e o erro sai sem código. Conferido com o cliente do banco de verdade: ele tenta 4 vezes e entrega o 503 depois de 7
+   segundos, ou seja, é uma resposta que chega depois do limite de 6.
+4. **"Confira a internet e tente de novo" para quem só precisava entrar de novo.** Quem acabou de mudar de cargo e
+   recarregou a tela ainda tem o token antigo, e tentar de novo nunca resolvia. O cadastro diz "Seu acesso mudou. Saia e
+   entre de novo para ver a chave Pix.", a lista diz o mesmo para "quem mexeu na chave", e o botão "Tentar de novo" não
+   aparece. Vale também quando outra aba do navegador entrou em outro estabelecimento, que é o mesmo remédio. Se o
+   estabelecimento da tela ainda não carregou, continua a frase da internet, porque aí tentar de novo resolve.
+5. **Consulta para rodar antes da `20270304`**, na seção 8, passo 2. Rodou no Postgres descartável com sete lojas, e
+   listou só as seis sem administrador que consiga entrar: com administrador sem conta, com administrador desligado e
+   sem administrador nenhum. Os nomes de coluna conferem com o `schema.sql`.
+
+**Critérios novos**
+
+39. O rebaixado e o desligado, com o token de administrador ainda valendo, não criam, não mudam nem apagam linha da
+    matriz de permissões, nem pelo upsert que a tela usa, e com o token seguinte o cargo novo continua com o que o dono
+    deixou. Prova: bloco 8 do cenário 134, que também mostra o caminho inteiro passando quando as três travas saem.
+40. Quem podia continua podendo: o administrador ativo grava, muda e apaga a matriz, o servidor e o super-admin não são
+    barrados, e todos os cargos continuam lendo. Gerente, caixa, garçom, visitante, login sem cadastro e administrador de
+    outro estabelecimento são recusados. Prova: bloco 8 do cenário 134 e o guarda
+    `usuariosSoAdminAtivoSqlGuard.test.js`, com dez mutações e a conferência de que nenhuma trava é de leitura.
+41. O único administrador não muda o próprio cargo pela tela, e lê por quê; o resto do cadastro dele continua mudando.
+    Prova: `proprioCargo.test.js` e "o único administrador não consegue escolher outro cargo para si ...", "o outro
+    administrador que não tem conta ..." e "o outro administrador saiu da lista com o cadastro aberto ...".
+42. Com outro administrador, mudar o próprio cargo pede confirmação, e só grava depois dela; editar outra pessoa ou
+    cadastrar alguém não muda. Prova: "com outro administrador, mudar o próprio cargo pede confirmação ...", "sem mudar o
+    cargo ...", "mudar o cargo de outra pessoa continua direto ..." e "cadastrar alguém novo não muda ...".
+43. Ninguém exclui a si mesmo pela tela. Prova: "ninguém exclui a si mesmo ...".
+44. Com o banco fora do ar ou reiniciando, o QR Code fica na tela, na volta da internet e quando a resposta chega depois
+    dos 6 segundos; a recusa de verdade continua tirando. Prova: `useChavePix.foraDoAr.test.jsx`, com o gancho e a leitura
+    juntos (PGRST000, PGRST001, PGRST002 e 57P03, nos dois caminhos), e os casos de status em `chavePix.test.js`.
+45. Login sem o cargo que lê: a tela manda sair e entrar de novo, sem "Tentar de novo", no cadastro e na lista, e as
+    mudanças que já estavam na tela ficam. Prova: "o login deste aparelho não tem o cargo que lê ...", "o login ainda não é
+    o de administrador ...", "o acesso mudou no meio da lista ..." e "o estabelecimento da tela ainda não carregou ...".
+
+**Resíduos**
+- **Dois administradores que se rebaixam ao mesmo tempo** ainda deixam o estabelecimento sem nenhum: cada um vê o outro
+  na lista, e o banco aceita as duas gravações (reproduzido). O mesmo acontece sem ser no mesmo instante, porque a lista
+  de usuários é lida quando o app abre: se o outro foi rebaixado depois, em outro aparelho, a tela ainda o mostra. Não
+  há gatilho no banco para isso, por decisão desta rodada. Quem recupera é a Kora, no SQL Editor (conferido no Postgres
+  descartável):
+
+  ```sql
+  -- 1. Só leitura: quem é quem no estabelecimento.
+  SELECT u.id, u.name, u.username, u.role, u.active, u.auth_id IS NOT NULL AS tem_conta
+    FROM public.users u
+   WHERE u.tenant_id = '<id do estabelecimento>'
+   ORDER BY u.id;
+
+  -- 2. Devolve o cargo a uma pessoa que tem conta. Tem de voltar uma linha.
+  UPDATE public.users
+     SET role = 'admin', active = true
+   WHERE id = <id da pessoa>
+     AND tenant_id = '<id do estabelecimento>'
+     AND auth_id IS NOT NULL
+  RETURNING id, name, role;
+  ```
+
+  Depois a pessoa sai do sistema e entra de novo, para o cargo vir no token.
+- **O que mais decide acesso no banco e ainda aceita gravação só pelo cargo do token** (conferido em todas as regras de
+  escrita e funções do banco descartável; listado, sem mexer):
+  - `config`, chave `limite_sangria`: `registrar_movimento_caixa` a lê para decidir quem retira dinheiro sem senha. O
+    administrador ou o gerente rebaixado, com o token antigo, aumenta o limite, e o valor fica (reproduzido com o de
+    administrador). A mesma regra (`config_write_gerente_admin`) alcança `caixa_aberto`, `sessao_aberta_em` e
+    `fundo_atual`, que dizem se o caixa aceita movimento e a partir de quando a retirada é somada. A trava daqui não serve direto, porque o gerente também
+    grava a `config`: precisa de uma que confira gerente ou administrador ativo.
+  - `tenants` (o plano), `tenant_addons` e `assinaturas`, que decidem módulo, add-on e mensalidade: ninguém grava direto,
+    só pelas funções do Console, e elas conferem `is_super_admin()`, que é o cargo `plataforma` do token. Vale só para quem
+    deixou de ser da equipe da Kora, até o token dele expirar, e o que for gravado também fica.
+  - As outras tabelas com escrita pelo cargo do token guardam dado da operação, e não quem pode o quê.
+- **O único administrador ainda consegue tirar de si mesmo a permissão Configurações**, nas exceções do próprio cadastro
+  ("Acesso deste funcionário"), e aí perde a tela. É de antes, não vem da trava, e o ponto da revisão era o cargo.
+- **Salvar ou remover a chave com o banco fora do ar** continua dizendo "Não deu para mudar a chave Pix. Nada foi
+  alterado, tente de novo.", que é o que acontece quando o servidor não alcança o banco. O ponto da revisão era a leitura.
+
+**Arquivos novos:** `src/features/configuracoes/regras/proprioCargo.js` e o teste,
+`src/features/configuracoes/desktop/UsuariosTab.css` e `src/features/caixa/hooks/useChavePix.foraDoAr.test.jsx`.
+**Vistos falhando antes:** o cenário 134 com a `20270304` de antes, em "o rebaixado não libera para o próprio cargo novo
+o que o dono tirou (o defeito)"; o guarda, sem as três travas novas; e 24 dos 34 testes novos, mais os quatro do cadastro
+da chave que mudaram de frase, cada um pelo defeito descrito (os cinco da regra do cargo, porque ela não existia). Os
+outros dez passaram desde o início, como guardas do que não podia mudar: a recusa de verdade com código, o
+estabelecimento que ainda não carregou, salvar sem mudar o cargo, editar outra pessoa, cadastrar alguém novo e a própria
+linha sem Excluir. A conferência do cargo na hora de salvar foi provada por mutação: sem ela, "o outro administrador saiu
+da lista ..." grava. A tela foi vista no Chromium em 1366x768 e 390x844.
+
+**Resultado:** 7 de 7 critérios novos em sim, 34 testes novos; `npm test` 568 arquivos e 8583 testes; lint sem erro e
+build limpo; `npm run cenarios-banco` 1980 conferências, 0 falhas (76 do cenário 134), com a `20270304` aplicando duas
+vezes. Nada foi aplicado em produção.

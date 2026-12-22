@@ -81,6 +81,10 @@ export default function CadastroChavePix({ onEditando }) {
         </div>
       )}
 
+      {estado === "acesso_mudou" && !editando && (
+        <p className="chave-pix__erro" role="alert">Seu acesso mudou. Saia e entre de novo para ver a chave Pix.</p>
+      )}
+
       {estado === "sem_chave" && !editando && podeMudar && (
         <button type="button" className="chave-pix__btn chave-pix__btn--principal" onClick={abrir}>Cadastrar chave Pix</button>
       )}

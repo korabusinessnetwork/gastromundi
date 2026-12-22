@@ -25,6 +25,14 @@ const usuario = (role) => ({ id: 1, username: "ana", name: "Ana", role, permissi
 const codigoDoTeste = async () => decodeURIComponent((await screen.findByRole("img", { name: /QR Code/ })).getAttribute("src"));
 const botao = (name) => screen.getByRole("button", { name });
 
+const SEM_LEITURA = { data: null, error: { code: "SEM_LEITURA", message: "x" } };
+/** Tentar de novo não resolve: o login deste aparelho não tem o cargo que lê. */
+const conferirAcessoMudou = async (paraVer) => {
+  expect(await screen.findByRole("alert")).toHaveTextContent(`Seu acesso mudou. Saia e entre de novo para ver ${paraVer}.`);
+  expect(screen.queryByText(/Confira a internet/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+};
+
 /** O token do navegador é um só: outra aba entrou em outro estabelecimento. */
 const entrarEmOutraAba = (tenantId) => {
   const carga = btoa(JSON.stringify({ app_metadata: { tenant_id: tenantId } }));
@@ -345,11 +353,32 @@ describe("CadastroChavePix, com a chave cadastrada", () => {
     entrarEmOutraAba("t2");
     try {
       await user.click(botao("Ver mudanças mais antigas"));
-      expect(await screen.findByText(/Não deu para ler quem mexeu na chave/)).toBeInTheDocument();
+      await conferirAcessoMudou("quem mexeu na chave");
       expect(linhas()).toEqual(["6", "5", "4", "3", "2"]);
     } finally {
       window.localStorage.clear();
     }
+  });
+
+  // Ajuste da revisão: quem acabou de virar administrador recarrega a tela com o
+  // token antigo. A lista mandava conferir a internet, e tentar de novo nunca
+  // resolvia.
+  it("o login ainda não é o de administrador: manda sair e entrar de novo, e a chave continua na tela", async () => {
+    dados.listarTrocasDaChavePix.mockResolvedValueOnce(SEM_LEITURA);
+    montar({ chave: CNPJ, trocas: [mudanca(1)] });
+    await conferirAcessoMudou("quem mexeu na chave");
+    expect(screen.getByText("11.222.333/0001-81")).toBeInTheDocument();
+  });
+
+  it("o acesso mudou no meio da lista: as mudanças que estavam na tela ficam, sem botão que não resolve", async () => {
+    const user = userEvent.setup();
+    montar({ chave: CNPJ, trocas: [6, 5, 4, 3, 2, 1].map(mudanca) });
+    await screen.findByRole("list", { name: "Quem mexeu na chave" });
+    dados.listarTrocasDaChavePix.mockResolvedValueOnce(SEM_LEITURA);
+    await user.click(botao("Ver mudanças mais antigas"));
+    await conferirAcessoMudou("quem mexeu na chave");
+    expect(linhas()).toEqual(["6", "5", "4", "3", "2"]);
+    expect(screen.queryByRole("button", { name: "Ver mudanças mais antigas" })).toBeNull();
   });
 
   it("com todas na tela, não oferece mais nada", async () => {
@@ -407,13 +436,20 @@ describe("CadastroChavePix, quem não é administrador e falhas de leitura", () 
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("o banco respondeu vazio para um login que não podia ler: não diz que não há chave nem mexe na guardada", async () => {
-    dados.lerChavePix.mockResolvedValueOnce({ data: null, error: { code: "SEM_LEITURA", message: "x" } });
+  it("o login deste aparelho não tem o cargo que lê: manda sair e entrar de novo, não diz que não há chave nem mexe na guardada", async () => {
+    dados.lerChavePix.mockResolvedValueOnce(SEM_LEITURA);
     montar({ chave: CNPJ });
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Não deu para ler a chave Pix/);
+    await conferirAcessoMudou("a chave Pix");
     expect(dados.lerChavePix).toHaveBeenCalledWith("t1");
     expect(dados.guardarCopiaDaChavePix).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Cadastrar chave Pix" })).toBeNull();
+  });
+
+  it("o estabelecimento da tela ainda não carregou: o acesso não mudou, e tentar de novo continua valendo", async () => {
+    dados.lerChavePix.mockResolvedValueOnce(SEM_LEITURA);
+    montar({ chave: CNPJ, app: { tenant: null } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para ler a chave Pix. Confira a internet e tente de novo.");
+    expect(botao("Tentar de novo")).toBeInTheDocument();
   });
 
   it("falha na leitura não vira \"sem chave\": avisa e deixa tentar de novo", async () => {
@@ -430,7 +466,7 @@ describe("CadastroChavePix, quem não é administrador e falhas de leitura", () 
     entrarEmOutraAba("t2");
     try {
       montar({ chave: null });
-      expect(await screen.findByRole("alert")).toHaveTextContent(/Não deu para ler a chave Pix/);
+      await conferirAcessoMudou("a chave Pix");
       expect(screen.queryByRole("button", { name: "Cadastrar chave Pix" })).toBeNull();
     } finally {
       window.localStorage.clear();
@@ -439,7 +475,7 @@ describe("CadastroChavePix, quem não é administrador e falhas de leitura", () 
 
   it("chave de outro estabelecimento (outra aba entrou em outro) não aparece nem deixa cadastrar", async () => {
     montar({ chave: { ...CNPJ, tenant_id: "t2" } });
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await conferirAcessoMudou("a chave Pix");
     expect(screen.queryByText("11.222.333/0001-81")).toBeNull();
     expect(screen.queryByRole("button", { name: "Trocar chave" })).toBeNull();
     expect(dados.guardarCopiaDaChavePix).not.toHaveBeenCalled();

@@ -1,10 +1,13 @@
 -- Cenários da 20270304 (rodada 230): só o administrador ativo no cadastro mexe
--- em usuários.
+-- em usuários e na matriz de permissões por cargo (role_permissions).
 --
 -- O DEFEITO: as regras de acesso de users olhavam só o cargo do token. O
 -- administrador rebaixado ou desligado, com o token ainda valendo, voltava a
 -- própria linha para administrador, trocava a chave Pix, e na renovação o token
 -- vinha de novo com cargo de administrador. O acesso não acabava nunca.
+-- Na matriz de permissões era o mesmo: ele liberava para o próprio cargo novo o
+-- que o dono tirou, ou tirava Configurações dos administradores, e isso ficava
+-- valendo depois de o token expirar.
 --
 -- O que se confere aqui:
 --   1. o administrador ativo continua cadastrando, editando, desligando e
@@ -20,7 +23,9 @@
 --      (manage-user), o provisionamento pelo Console e o cadastro pelo site;
 --   6. a trava não vale para o super-admin;
 --   7. o rebaixado que grava no mesmo instante em que é rebaixado não desfaz o
---      rebaixamento.
+--      rebaixamento;
+--   8. o mesmo na matriz de permissões por cargo: criar, mudar, apagar e o
+--      upsert que a tela usa, com cada pessoa dos blocos de cima.
 -- A 20270304 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -284,3 +289,104 @@ SELECT teste.dblink_disconnect('ana134'), teste.dblink_disconnect('rui134');
 -- Limpeza: o bloco 7 gravou de verdade.
 DELETE FROM public.users WHERE id BETWEEN 13401 AND 13407;
 DELETE FROM auth.users WHERE id::text LIKE 'c1340000-%';
+
+-- 8. A matriz de permissões por cargo. O banco lê a matriz para decidir quem vê
+-- clientes, quem ajusta estoque e quem cadastra o cardápio com o Jarvas.
+-- A gravação da tela de Usuários é um upsert (salvarPermissoesDoCargo).
+CREATE OR REPLACE FUNCTION teste.upsert134(p_cargo text, p_mapa jsonb) RETURNS text LANGUAGE sql AS $$
+  SELECT teste.tenta134(format($q$ INSERT INTO public.role_permissions (tenant_id, role, permissions, updated_at) VALUES ('aaaaaaaa-0000-0000-0000-000000000001', %L, %L, now())
+                                   ON CONFLICT (tenant_id, role) DO UPDATE SET permissions = EXCLUDED.permissions, updated_at = EXCLUDED.updated_at RETURNING role, permissions $q$, p_cargo, p_mapa));
+$$;
+-- Quem não pode é recusado nos três comandos, e no upsert da linha que existe e da que não existe.
+CREATE OR REPLACE FUNCTION teste.matriz_fechada134() RETURNS boolean LANGUAGE sql AS $$
+  SELECT teste.recusado134($q$ INSERT INTO public.role_permissions (tenant_id, role, permissions) VALUES ('aaaaaaaa-0000-0000-0000-000000000001', 'admin', '{"configuracoes": false}') $q$)
+     AND teste.recusado134($q$ UPDATE public.role_permissions SET permissions = '{"estoque": true}' WHERE role = 'caixa' AND tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001' $q$)
+     AND teste.recusado134($q$ DELETE FROM public.role_permissions WHERE tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001' $q$)
+     AND teste.upsert134('caixa', '{"estoque": true}') LIKE '42501 %'
+     AND teste.upsert134('admin', '{"configuracoes": false}') LIKE '42501 %';
+$$;
+CREATE OR REPLACE FUNCTION teste.matriz134() RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(role || ' ' || permissions, ', ' ORDER BY role) FROM public.role_permissions WHERE tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001';
+$$;
+GRANT EXECUTE ON FUNCTION teste.upsert134(text, jsonb), teste.matriz_fechada134(), teste.matriz134() TO anon, authenticated, service_role;
+
+BEGIN;
+SELECT teste.funcionarios134();
+DELETE FROM public.role_permissions WHERE tenant_id IN (:A, :B);
+-- O administrador ativo, como a tela faz.
+SELECT teste.como_funcionario134('admin', :A, :ANA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.upsert134('caixa', '{"estoque": true}') = '1' AND teste.upsert134('gerente', '{"estoque": true}') = '1', '8. a administradora ativa grava a matriz de um cargo pela primeira vez');
+SELECT teste.conferir(teste.upsert134('caixa', '{"estoque": false}') = '1', '8. e muda a que já existe: tira Estoque do caixa');
+SELECT teste.conferir(teste.tenta134($q$ UPDATE public.role_permissions SET permissions = '{"estoque": true, "jarvas": false}' WHERE role = 'gerente' $q$) = '1'
+                  AND teste.tenta134($q$ DELETE FROM public.role_permissions WHERE role = 'gerente' $q$) = '1', '8. muda e apaga a linha de um cargo');
+RESET ROLE;
+SELECT teste.conferir(teste.matriz134() = 'caixa {"estoque": false}', '8. a matriz fica como ela deixou');
+
+-- O rebaixado e o desligado, com o token de administrador ainda valendo.
+SELECT teste.como_funcionario134('admin', :A, :RUI); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusado134($q$ UPDATE public.role_permissions SET permissions = '{"estoque": true}' WHERE role = 'caixa' $q$), '8. o rebaixado não libera para o próprio cargo novo o que o dono tirou (o defeito)');
+SELECT teste.conferir(teste.recusado134($q$ INSERT INTO public.role_permissions (role, permissions) VALUES ('admin', '{"configuracoes": false}') $q$), '8. nem tira Configurações dos administradores (o defeito)');
+SELECT teste.conferir(teste.recusado134($q$ DELETE FROM public.role_permissions WHERE role = 'caixa' $q$), '8. nem apaga a linha do cargo, que voltaria ao padrão');
+SELECT teste.conferir(teste.matriz_fechada134(), '8. nem pelo upsert, na linha que existe e na que não existe');
+SELECT teste.conferir(teste.matriz134() = 'caixa {"estoque": false}', '8. e continua lendo a matriz, que a tela precisa para abrir');
+RESET ROLE;
+SELECT teste.como_funcionario134('admin', :A, :IVO); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.matriz_fechada134(), '8. o desligado não cria, não muda nem apaga, nem pelo upsert');
+RESET ROLE;
+-- O token seguinte do Rui é de caixa, e o banco decide pela matriz que a dona deixou.
+SELECT teste.como_funcionario134(teste.proximo_token134(:RUI), :A, :RUI);
+SELECT teste.conferir(teste.tenta134($q$ SELECT public.estoque_quem_ajusta() $q$) LIKE '42501 Seu usuário não tem a permissão Estoque%', '8. com o token novo, de caixa, ele continua sem Estoque');
+
+-- Os outros.
+SELECT teste.como_funcionario134('gerente', :A, :GIL); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.matriz_fechada134(), '8. o gerente não mexe na matriz');
+RESET ROLE;
+SELECT teste.como_funcionario134('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.matriz_fechada134(), '8. a caixa também não');
+RESET ROLE;
+SELECT teste.como_funcionario134('garcom', :A, :GABI); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.matriz_fechada134(), '8. nem a garçom');
+RESET ROLE;
+SELECT set_config('request.jwt.claims', '{"role": "anon"}', true); SET LOCAL ROLE anon;
+SELECT teste.conferir(teste.matriz_fechada134(), '8. nem o visitante');
+RESET ROLE;
+SELECT teste.como_funcionario134('admin', :A, :NINGUEM); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.matriz_fechada134(), '8. nem um login com cargo de administrador no token e sem cadastro');
+RESET ROLE;
+SELECT teste.como_funcionario134('admin', :B, :BETO); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.matriz_fechada134() AND teste.matriz134() IS NULL, '8. o administrador da loja B não lê nem mexe na matriz da A');
+SELECT teste.conferir(teste.tenta134($q$ INSERT INTO public.role_permissions (role, permissions) VALUES ('caixa', '{"estoque": true}') $q$) = '1'
+                  AND teste.tenta134($q$ UPDATE public.role_permissions SET tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001', role = 'garcom' WHERE role = 'caixa' $q$) LIKE '42501 %',
+  '8. grava a da loja dele, e não leva a linha para a loja A');
+RESET ROLE;
+SELECT teste.como_funcionario134('admin', :A, :BETO); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.matriz_fechada134(), '8. nem com um token que diz loja A: o cadastro tem de ser da mesma loja');
+RESET ROLE;
+SELECT teste.conferir(teste.matriz134() = 'caixa {"estoque": false}', '8. depois de tudo isso, a matriz da loja A é a mesma');
+
+-- O servidor e o super-admin.
+SELECT teste.como_servidor134(); SET LOCAL ROLE service_role;
+SELECT teste.conferir(teste.upsert134('garcom', '{"clientes": true}') = '1'
+                  AND teste.tenta134($q$ UPDATE public.role_permissions SET permissions = '{"clientes": false}' WHERE role = 'garcom' $q$) = '1'
+                  AND teste.tenta134($q$ DELETE FROM public.role_permissions WHERE role = 'garcom' $q$) = '1', '8. o servidor cria, muda e apaga');
+RESET ROLE;
+CREATE POLICY teste_aberta134 ON public.role_permissions FOR ALL USING (true) WITH CHECK (true);
+SELECT teste.como_funcionario134('plataforma', NULL, :KORA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.upsert134('garcom', '{"clientes": true}') = '1' AND teste.upsert134('garcom', '{"clientes": false}') = '1'
+                  AND teste.tenta134($q$ DELETE FROM public.role_permissions WHERE role = 'garcom' $q$) = '1',
+  '8. com uma regra que o deixe escrever, a trava não recusa o super-admin');
+RESET ROLE;
+SELECT teste.como_funcionario134('admin', :A, :RUI); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.matriz_fechada134(), '8. e nem com uma regra aberta por engano o rebaixado mexe na matriz');
+RESET ROLE;
+DROP POLICY teste_aberta134 ON public.role_permissions;
+-- Sem as três travas o mesmo caminho passa: são elas que seguram, e não outra regra.
+DROP POLICY IF EXISTS role_permissions_insert_so_admin_ativo ON public.role_permissions;
+DROP POLICY IF EXISTS role_permissions_update_so_admin_ativo ON public.role_permissions;
+DROP POLICY IF EXISTS role_permissions_delete_so_admin_ativo ON public.role_permissions;
+SELECT teste.como_funcionario134('admin', :A, :RUI); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.upsert134('caixa', '{"estoque": true}') = '1' AND teste.upsert134('admin', '{"configuracoes": false}') = '1', '8. (sem as travas, ele gravava as duas linhas: são elas que seguram)');
+RESET ROLE;
+SELECT teste.como_funcionario134(teste.proximo_token134(:RUI), :A, :RUI);
+SELECT teste.conferir(teste.tenta134($q$ SELECT public.estoque_quem_ajusta() $q$) = '1', '8. (e com o token novo, de caixa, ele passava a ajustar o estoque)');
+ROLLBACK;

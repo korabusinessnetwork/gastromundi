@@ -5,7 +5,7 @@
 // administrador ativo e registra quem trocou, porque quem troca a chave desvia
 // o dinheiro.
 
-import { QUEM_LE_A_CHAVE_PIX } from "@/features/caixa/regras/chavePix";
+import { QUEM_LE_A_CHAVE_PIX, SEM_LEITURA } from "@/features/caixa/regras/chavePix";
 import { supabase } from "@/lib/supabase";
 import { lerSnapshot, salvarSnapshot } from "@/lib/offline/snapshot";
 import { estabelecimentoDoToken } from "@/lib/tokenSessao";
@@ -44,13 +44,17 @@ function comTeto(ler, aoChegarDepois) {
  * navegador é deste estabelecimento e tem um dos `cargos`, antes e depois da
  * leitura (outra aba pode ter entrado com outro login no meio).
  */
-const SEM_LEITURA = { data: null, error: { code: "SEM_LEITURA", message: "Este login não lê a chave Pix deste estabelecimento." } };
+const LEITURA_QUE_NAO_VALEU = { data: null, error: { code: SEM_LEITURA, message: "Este login não lê a chave Pix deste estabelecimento." } };
 const podeLer = (cargos, tenantId) => cargos.includes(lerCargoDoTokenLocal(tenantId));
 
 /**
  * A chave Pix do estabelecimento da tela, ou `data: null` sem erro quando não há
  * nenhuma cadastrada. Nunca lança: falha vem em `error`, e a leitura de quem não
  * podia ler também.
+ *
+ * Erro com código é recusa do banco. Com status 500 ou maior ninguém recusou
+ * nada: o banco está fora do ar ou reiniciando (503 com PGRST000, PGRST001 ou
+ * PGRST002, e o 57P03 do Postgres), e o erro sai sem código, como a falha de rede.
  *
  * @param {string|null} tenantId o estabelecimento da tela
  * @param {(resposta: { data: ChavePix|null, error: object|null }) => void} [aoChegarDepois] recebe a resposta que passou do teto
@@ -59,10 +63,10 @@ const podeLer = (cargos, tenantId) => cargos.includes(lerCargoDoTokenLocal(tenan
 export function lerChavePix(tenantId, aoChegarDepois) {
   return comTeto(async () => {
     const podia = podeLer(QUEM_LE_A_CHAVE_PIX, tenantId);
-    const { data, error } = await supabase.from("chave_pix").select("tenant_id,tipo,chave,nome,cidade").limit(1);
-    if (error) return { data: null, error };
+    const { data, error, status } = await supabase.from("chave_pix").select("tenant_id,tipo,chave,nome,cidade").limit(1);
+    if (error) return { data: null, error: status >= 500 ? { message: error.message } : error };
     const chave = data?.[0] ?? null;
-    if (!chave && !(podia && podeLer(QUEM_LE_A_CHAVE_PIX, tenantId))) return SEM_LEITURA;
+    if (!chave && !(podia && podeLer(QUEM_LE_A_CHAVE_PIX, tenantId))) return LEITURA_QUE_NAO_VALEU;
     return { data: chave, error: null };
   }, aoChegarDepois);
 }
@@ -94,7 +98,7 @@ export function listarTrocasDaChavePix({ tenantId, limite, antesDe = null }) {
     }
     // Sem o cargo de administrador o banco esconde as linhas e os cadastros, e
     // toda conta pareceria excluída.
-    if (!podeLer(["admin"], tenantId)) return SEM_LEITURA;
+    if (!podeLer(["admin"], tenantId)) return LEITURA_QUE_NAO_VALEU;
     return { data: trocas.map((t) => ({ ...t, conta: contas.get(t.quem_auth) ?? null })), error: null };
   });
 }

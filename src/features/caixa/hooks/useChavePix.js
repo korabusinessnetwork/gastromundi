@@ -21,8 +21,8 @@ const INDISPONIVEL = { estado: "indisponivel", chave: null };
  * Se a rede oscila com a chave já na tela, ela fica enquanto o banco responde
  * de novo: o cliente pode estar com a câmera no QR Code. Só sai se o banco
  * devolver outra, disser que não há nenhuma ou recusar a leitura. Erro sem
- * código não é do banco, é do caminho até ele (um 502, por exemplo), e vale
- * como falha de rede.
+ * código não é recusa, é do caminho (um 502, ou o banco fora do ar), e vale como
+ * falha de rede.
  *
  * Estados: "carregando" (com `guardada` quando este aparelho tem uma chave, e aí
  * o QR Code é esperado); "pronta" (com `chave`); "sem_chave" (o banco disse que

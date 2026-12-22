@@ -22,6 +22,9 @@ export const TIPOS_CHAVE_PIX = [
 /** Os cargos que registram venda no banco, e por isso leem a chave (20270301). */
 export const QUEM_LE_A_CHAVE_PIX = ["admin", "gerente", "caixa"];
 
+/** Código do erro da leitura feita por um login sem o cargo que lê. */
+export const SEM_LEITURA = "SEM_LEITURA";
+
 export const rotuloTipoChavePix = (tipo) => TIPOS_CHAVE_PIX.find((t) => t.id === tipo)?.rotulo ?? "Chave Pix";
 
 const ALEATORIA = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
