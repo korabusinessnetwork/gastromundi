@@ -32,7 +32,7 @@ describe("useChavePix", () => {
   it("com internet, lê do banco e guarda a cópia no aparelho", async () => {
     const { result } = montar();
     expect(result.current).toEqual({ estado: "carregando", chave: null });
-    await waitFor(() => expect(result.current).toEqual({ estado: "pronta", chave: NOVA }));
+    await waitFor(() => expect(result.current).toEqual({ estado: "pronta", chave: NOVA, origem: "banco" }));
     expect(dados.guardarCopiaDaChavePix).toHaveBeenCalledWith(NOVA);
   });
 
@@ -57,7 +57,7 @@ describe("useChavePix", () => {
     dados.lerCopiaDaChavePix.mockReturnValue(NOVA);
     setAppMock({ redeOnline: false, currentUser: usuario("caixa") });
     const { result } = montar();
-    expect(result.current).toEqual({ estado: "pronta", chave: NOVA });
+    expect(result.current).toEqual({ estado: "pronta", chave: NOVA, origem: "copia" });
     expect(dados.lerChavePix).not.toHaveBeenCalled();
   });
 
@@ -70,7 +70,7 @@ describe("useChavePix", () => {
     dados.lerCopiaDaChavePix.mockReturnValue(NOVA);
     dados.lerChavePix.mockResolvedValue(FALHA_DE_REDE);
     const { result } = montar();
-    await waitFor(() => expect(result.current).toEqual({ estado: "pronta", chave: NOVA }));
+    await waitFor(() => expect(result.current).toEqual({ estado: "pronta", chave: NOVA, origem: "copia" }));
     expect(dados.guardarCopiaDaChavePix).not.toHaveBeenCalled();
   });
 
@@ -91,9 +91,9 @@ describe("useChavePix", () => {
     act(() => { vi.advanceTimersByTime(ESPERA_DA_CHAVE_MS - 1); });
     expect(result.current.estado).toBe("carregando");
     act(() => { vi.advanceTimersByTime(1); });
-    expect(result.current).toEqual({ estado: "pronta", chave: ANTIGA });
+    expect(result.current).toEqual({ estado: "pronta", chave: ANTIGA, origem: "copia" });
     await act(async () => { responder({ data: NOVA, error: null }); });
-    expect(result.current.chave).toEqual(NOVA);
+    expect(result.current).toEqual({ estado: "pronta", chave: NOVA, origem: "banco" });
   });
 
   it("chave de outro estabelecimento nunca é usada, do banco nem da cópia", async () => {
@@ -141,6 +141,77 @@ describe("useChavePix", () => {
     const { result, rerender } = montar({ ativo: true });
     rerender({ ativo: false });
     await act(async () => { responder({ data: NOVA, error: null }); });
+    expect(result.current).toEqual({ estado: "carregando", chave: null });
+  });
+});
+
+// Ajuste 1 da revisão: em rede oscilando, o QR Code sumia por até 3 segundos
+// com a câmera do cliente apontada, e o botão voltava a dizer "Receber".
+describe("useChavePix, a rede oscila com a chave já na tela", () => {
+  /** Muda a rede no meio da cobrança e guarda o que a tela mostrou no caminho. */
+  function montarComRede(redeOnline) {
+    const vistas = [];
+    setAppMock({ redeOnline, currentUser: usuario("caixa") });
+    const gancho = renderHook(() => {
+      const leitura = useChavePix();
+      vistas.push(leitura.chave?.chave ?? null);
+      return leitura;
+    });
+    const mudarRede = (online, app = {}) => {
+      vistas.length = 0;
+      setAppMock({ redeOnline: online, currentUser: usuario("caixa"), ...app });
+      gancho.rerender();
+    };
+    return { ...gancho, vistas, mudarRede };
+  }
+
+  it("a internet volta: a chave fica na tela enquanto o banco responde, e depois é a confirmada", async () => {
+    dados.lerCopiaDaChavePix.mockReturnValue(NOVA);
+    let responder;
+    dados.lerChavePix.mockReturnValue(new Promise((r) => { responder = r; }));
+    const { result, vistas, mudarRede } = montarComRede(false);
+    expect(result.current.origem).toBe("copia");
+    mudarRede(true);
+    expect(dados.lerChavePix).toHaveBeenCalledTimes(1);
+    expect(result.current).toEqual({ estado: "pronta", chave: NOVA, origem: "copia" });
+    await act(async () => { responder({ data: { ...NOVA }, error: null }); });
+    expect(result.current).toEqual({ estado: "pronta", chave: NOVA, origem: "banco" });
+    expect(vistas).not.toContain(null);
+  });
+
+  it("a internet volta e a chave foi trocada: vale a do banco", async () => {
+    dados.lerCopiaDaChavePix.mockReturnValue(ANTIGA);
+    const { result, vistas, mudarRede } = montarComRede(false);
+    mudarRede(true);
+    await waitFor(() => expect(result.current).toEqual({ estado: "pronta", chave: NOVA, origem: "banco" }));
+    expect(vistas).not.toContain(null);
+  });
+
+  it("a internet volta e a chave foi removida: o QR Code sai", async () => {
+    dados.lerCopiaDaChavePix.mockReturnValue(ANTIGA);
+    dados.lerChavePix.mockResolvedValue({ data: null, error: null });
+    const { result, mudarRede } = montarComRede(false);
+    mudarRede(true);
+    await waitFor(() => expect(result.current).toEqual({ estado: "sem_chave", chave: null }));
+  });
+
+  it("a rede cai e volta com falha: a chave que o banco já confirmou nesta cobrança continua, mesmo sem cópia", async () => {
+    const { result, vistas, mudarRede } = montarComRede(true);
+    await waitFor(() => expect(result.current.estado).toBe("pronta"));
+    mudarRede(false);
+    expect(result.current).toEqual({ estado: "pronta", chave: NOVA, origem: "banco" });
+    dados.lerChavePix.mockResolvedValue(FALHA_DE_REDE);
+    mudarRede(true);
+    await act(async () => {});
+    expect(result.current).toEqual({ estado: "pronta", chave: NOVA, origem: "banco" });
+    expect(vistas).not.toContain(null);
+  });
+
+  it("mudou o estabelecimento: a chave do outro sai na hora", async () => {
+    const { result, mudarRede } = montarComRede(true);
+    await waitFor(() => expect(result.current.chave).toEqual(NOVA));
+    dados.lerChavePix.mockReturnValue(new Promise(() => {}));
+    mudarRede(true, { tenant: { id: "t2", nome: "Outro", slug: "outro", tema: {} } });
     expect(result.current).toEqual({ estado: "carregando", chave: null });
   });
 });

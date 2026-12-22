@@ -140,3 +140,43 @@ describe("PainelPagamento, Pix com QR Code na conta dividida", () => {
     expect(confirmar()).toHaveTextContent("Receber R$ 100,00 em 2 pagamentos");
   });
 });
+
+// Ajuste 1 da revisão: com a rede lenta, tocar em Pix não mostrava nada.
+describe("PainelPagamento, enquanto a chave Pix carrega e com a chave guardada", () => {
+  const CARREGANDO = { ...SEM_CHAVE, carregando: true };
+  const linha = () => screen.queryByText("Carregando o QR Code do Pix...")?.closest("[role=status]") ?? null;
+
+  it("diz que está carregando só com o Pix escolhido, sem travar o botão de receber", async () => {
+    const { rerender } = render(<Painel partes={[parte("a", 0)]} pix={CARREGANDO} />);
+    expect(linha()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pix" }));
+    expect(linha()).toBeInTheDocument();
+    expect(confirmar()).toBeEnabled();
+    expect(confirmar()).toHaveTextContent("Receber R$ 30,00 · Pix");
+    rerender(<Painel partes={[parte("a", 0)]} pix={COM_CHAVE} />);
+    await screen.findByRole("img", { name: /30,00/ });
+    expect(linha()).toBeNull();
+  });
+
+  it("conta zerada não espera QR Code nenhum", () => {
+    render(<Painel partes={[parte("a", 0, "pix")]} pix={CARREGANDO} total={0} />);
+    expect(linha()).toBeNull();
+  });
+
+  it("na conta dividida, a linha fica na parte em que o QR Code vai abrir", () => {
+    render(<Painel partes={[parte("a", 50, "dinheiro"), parte("b", 50)]} total={100} pix={CARREGANDO} />);
+    expect(linha()).toBeNull();
+    const item = document.querySelectorAll(".checkout-view__split-item")[1];
+    fireEvent.click(within(item).getByRole("button", { name: "Pix" }));
+    expect(item).toContainElement(linha());
+  });
+
+  it("com a chave guardada no aparelho, avisa no pagamento único e na conta dividida", async () => {
+    const { unmount } = render(<Painel partes={[parte("a", 0, "pix")]} pix={{ ...COM_CHAVE, daCopia: true }} />);
+    expect(await screen.findByText(/guardada neste aparelho/)).toBeInTheDocument();
+    unmount();
+    render(<Painel partes={[parte("a", 50), parte("b", 50)]} total={100} pix={{ ...COM_CHAVE, daCopia: true }} />);
+    fireEvent.click(within(document.querySelector(".checkout-view__split-item")).getByRole("button", { name: "Pix" }));
+    expect(await screen.findByText(/guardada neste aparelho/)).toBeInTheDocument();
+  });
+});

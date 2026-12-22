@@ -29,13 +29,23 @@ export async function lerChavePix() {
   }
 }
 
-/** As últimas mudanças da chave, da mais nova para a mais velha (só o administrador lê). */
-export function listarTrocasDaChavePix(limite = 5) {
-  return supabase
-    .from("chave_pix_trocas")
-    .select("id,acao,tipo,chave,nome,tipo_antes,chave_antes,quem,quem_nome,quando")
-    .order("id", { ascending: false })
-    .limit(limite);
+/**
+ * As mudanças da chave, da mais nova para a mais velha (só o administrador lê).
+ * `antesDe` é o id da última já mostrada, para pedir as mais antigas. Nunca
+ * lança: falha vem em `error`.
+ *
+ * @param {{ limite: number, antesDe?: number|null }} p
+ */
+export async function listarTrocasDaChavePix({ limite, antesDe = null }) {
+  try {
+    let consulta = supabase
+      .from("chave_pix_trocas")
+      .select("id,acao,tipo,chave,nome,tipo_antes,chave_antes,quem,quem_nome,quando");
+    if (antesDe !== null) consulta = consulta.lt("id", antesDe);
+    return await consulta.order("id", { ascending: false }).limit(limite);
+  } catch (error) {
+    return { data: null, error };
+  }
 }
 
 /** Cadastra ou troca a chave. Devolve `{ mudou, tipo, chave, nome, cidade }`. */

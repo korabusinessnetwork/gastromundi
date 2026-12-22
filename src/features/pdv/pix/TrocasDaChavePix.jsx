@@ -1,0 +1,34 @@
+import { fraseDaTrocaDaChave } from "@/features/caixa/regras/chavePix";
+
+const dataEHora = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+
+/**
+ * Quem mexeu na chave Pix, da mudança mais nova para a mais antiga, dentro do
+ * cadastro (o estilo é o de CadastroChavePix.css).
+ *
+ * Quem troca a chave desvia o dinheiro, então a lista nunca esconde nada
+ * calada: diz quando há mais do que está na tela, e quando não deu para ler.
+ */
+export default function TrocasDaChavePix({ linhas, temMais, falhou, lendo, onVerMais }) {
+  if (linhas.length === 0 && !falhou) return null;
+  return (
+    <div className="chave-pix__trocas">
+      <span className="chave-pix__rotulo" id="chave-pix-trocas">Quem mexeu na chave</span>
+      {linhas.length > 0 && (
+        <ul aria-labelledby="chave-pix-trocas">
+          {linhas.map((t) => <li key={t.id}><time dateTime={t.quando}>{dataEHora(t.quando)}</time> {fraseDaTrocaDaChave(t)}</li>)}
+        </ul>
+      )}
+      {falhou ? (
+        <p className="chave-pix__erro" role="alert">Não deu para ler quem mexeu na chave. Confira a internet e tente de novo.</p>
+      ) : temMais ? (
+        <p className="chave-pix__dica">Estas são as últimas {linhas.length} mudanças, há outras mais antigas.</p>
+      ) : null}
+      {(falhou || temMais) && (
+        <button type="button" className="chave-pix__btn" onClick={onVerMais} disabled={lendo}>
+          {lendo ? "Carregando..." : falhou ? "Tentar de novo" : "Ver mudanças mais antigas"}
+        </button>
+      )}
+    </div>
+  );
+}

@@ -21,6 +21,8 @@ vi.mock("@/features/impressao/regras/drivers", () => ({ imprimirDocumento: vi.fn
 vi.mock("@/lib/qrCodeSvg", () => ({ montarSvgQrCode: vi.fn(async (codigo) => `<svg>${codigo}</svg>`) }));
 
 import { setAppMock } from "@/test/mockApp";
+import { guardarCopiaDaChavePix } from "@/features/caixa/dados/chavePix";
+import { guardarTokenDeTeste, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
 import PdvModulo from "./PdvModulo";
 
 const CAFE = { id: 1, name: "Café", price: 6.35, category: "Bebidas" };
@@ -108,5 +110,50 @@ describe("PDV do celular, Pix com QR Code", () => {
     await clicar(screen.getByRole("button", { name: "Voltar" }));
     await clicar(screen.getByRole("button", { name: /^Cobrar/ }));
     expect(leituras()).toBe(2);
+  });
+
+  // Ajuste 1 da revisão da rodada 230.
+  it("com a rede lenta, diz que o QR Code está carregando, sem travar o botão", async () => {
+    let responder;
+    mock.supabase.setTableHandler("chave_pix", () => new Promise((r) => { responder = r; }));
+    await cobrarDoisCafes(/Pix/);
+    expect(screen.getByRole("status")).toHaveTextContent("Carregando o QR Code do Pix...");
+    expect(screen.getByRole("button", { name: "Confirmar pagamento" })).toBeEnabled();
+    await clicar(screen.getByRole("button", { name: /Dinheiro/ }));
+    expect(screen.queryByRole("status")).toBeNull();
+    await clicar(screen.getByRole("button", { name: /Pix/ }));
+    await act(async () => { responder({ data: [CHAVE], error: null }); });
+    expect(await screen.findByRole("img", { name: /12,70/ })).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("sem internet usa a chave guardada e avisa, e quando a rede volta o QR Code não some", async () => {
+    const tenant = { id: TENANT_DE_TESTE, nome: "Cantina", slug: "cantina", tema: {} };
+    const app = (redeOnline) => ({ caixaAberto: true, products: [CAFE], estoque: [], currentUser: usuario("caixa"), tenant, redeOnline });
+    const chave = { ...CHAVE, tenant_id: TENANT_DE_TESTE };
+    guardarTokenDeTeste();
+    guardarCopiaDaChavePix(chave);
+    setAppMock(app(false));
+    const { rerender } = render(<PdvModulo onVoltar={vi.fn()} />);
+    const cartao = () => document.querySelector(".pdv-modulo__produto");
+    await waitFor(() => expect(cartao()).toBeInTheDocument());
+    // A trava das opções dos produtos sem internet é de outra rodada.
+    if (cartao().disabled) { setAppMock(app(true)); rerender(<PdvModulo onVoltar={vi.fn()} />); await waitFor(() => expect(cartao()).toBeEnabled()); setAppMock(app(false)); rerender(<PdvModulo onVoltar={vi.fn()} />); }
+    await clicar(cartao());
+    await clicar(screen.getByRole("button", { name: /^Cobrar/ }));
+    await clicar(screen.getByRole("button", { name: /Pix/ }));
+    const qr = await screen.findByRole("img", { name: /6,35/ });
+    expect(screen.getByText(/guardada neste aparelho/)).toBeInTheDocument();
+
+    let responder;
+    mock.supabase.setTableHandler("chave_pix", () => new Promise((r) => { responder = r; }));
+    setAppMock(app(true));
+    await act(async () => { rerender(<PdvModulo onVoltar={vi.fn()} />); });
+    // O mesmo desenho, sem piscar, com o botão que o caixa já estava olhando.
+    expect(screen.getByRole("img", { name: /6,35/ })).toBe(qr);
+    expect(screen.getByRole("button", { name: /Recebi o Pix de R\$ 6,35/ })).toBeEnabled();
+    await act(async () => { responder({ data: [chave], error: null }); });
+    expect(screen.getByRole("img", { name: /6,35/ })).toBe(qr);
+    expect(screen.queryByText(/guardada neste aparelho/)).toBeNull();
   });
 });

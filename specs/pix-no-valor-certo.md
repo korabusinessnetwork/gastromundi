@@ -167,12 +167,17 @@ vezes; lint sem erro e build limpo. A migration não foi aplicada em produção.
   se o Pix entrou.
 - **O cliente lê o QR Code duas vezes:** o Pix estático pode ser pago mais de uma vez; o banco avisa o
   cliente, e o caixa devolve pelo aplicativo.
-- **A resposta do salvar se perde:** salvar de novo a mesma chave não cria outra troca no registro.
+- **A resposta do salvar se perde:** a tela relê a chave do banco. Se a nova está lá, diz que salvou; se não
+  dá para saber, diz isso e não mostra chave nenhuma como certa. Salvar de novo a mesma chave não cria outra
+  troca no registro.
 - **Chave trocada com uma cobrança já aberta na tela:** aquela cobrança segue com a chave de quando abriu; a
   próxima já vem com a nova.
 - **CNPJ com letras (o formato novo da Receita):** a tela recusa com frase própria e indica a chave
   aleatória.
-- **Tela baixa:** o QR Code encolhe até 220 px para caber junto com o valor, o aviso e o Trocar.
+- **Tela baixa:** ver "Ajuste 1 da revisão", ponto 7. O QR Code encolhe até 200 px e aparece inteiro a partir
+  de 625 px úteis de altura; o que cabe junto com ele em cada altura está medido lá.
+- **Chave trocada com um aparelho sem internet:** esse aparelho mostra o QR Code da chave antiga até a rede
+  voltar, com o aviso de que é a chave guardada nele. Quando a rede volta, o código muda na hora.
 
 ## 8. Ordem segura de publicação
 1. Mesclar e deixar o app novo subir. Sem a migration, nada muda para ninguém.
@@ -193,5 +198,81 @@ Para voltar atrás basta remover a chave em Configurações: o caixa volta a cob
 - **Quem mexe no navegador do caixa** (ferramentas de desenvolvedor) pode trocar a cópia do aparelho e
   mostrar outro QR Code sem internet. Com internet vale a chave do banco. O nome de quem recebe, que o
   cliente vê no banco dele, é a defesa que sobra, como na plaquinha de papel.
+- **A cópia do aparelho não mostra a data em que foi guardada.** O aviso diz que a chave é a guardada; a data
+  só ajudaria quem sabe quando o administrador trocou, e o painel não tem altura sobrando.
+- **Mudança que entra depois da releitura.** Se o servidor ainda estiver gravando quando a tela desiste (20
+  segundos) e relê, ela mostra a chave de antes. A frase continua sendo "não deu para confirmar", e o registro
+  das mudanças mostra a troca na próxima leitura.
+- **A releitura segura a tela.** Com a rede parada, o botão fica em "Salvando..." até 20 segundos do salvar e
+  mais 20 da releitura. Sem internet nenhuma, as duas falham na hora.
+- **Conta dividida com 625 px úteis:** o QR Code aparece inteiro, mas o aviso de conferir, logo acima dele,
+  só aparece em parte. Rolar um pouco mostra o resto.
 - **Marcar qual parte da conta dividida já pagou** não entrou: o QR Code diz "Pagamento 2 de 3", mas a tela
   não guarda quem já pagou.
+
+## 10. Ajuste 1 da revisão
+A revisão independente pediu um ponto obrigatório e seis menores. Os sete foram confirmados no código e
+corrigidos. A migration e o cenário 130 não mudaram.
+
+1. **Enter salvava a chave antes do teste (obrigatório).** O teste do QR Code fica dentro do formulário, então
+   o Enter do teclado, ou o "Ir" do celular, em qualquer campo, gravava a chave nova sem o dono ter lido o
+   código com o banco dele. Agora só o toque em "Salvar chave Pix" grava.
+2. **Resposta perdida ao salvar ou remover.** O banco podia ter gravado, e a tela dizia "Sem internet" e
+   voltava a mostrar a chave antiga. Agora ela relê do banco: se a mudança está lá, diz que salvou; se não
+   está, diz "Não deu para confirmar se a mudança entrou"; se a releitura também falha, não mostra chave
+   nenhuma e oferece "Tentar de novo". Erro sem código (rede, tempo limite, servidor no caminho) entra aqui;
+   com código, foi o banco que recusou e desfez tudo, e a frase continua "Nada foi alterado".
+3. **Chave guardada no aparelho sem aviso.** O QR Code ganhou a linha "Não deu para atualizar a chave Pix,
+   usando a que está guardada neste aparelho.", nos mesmos termos das opções da venda rápida.
+4. **O QR Code sumia quando a internet voltava.** A chave que já está na tela fica enquanto o banco responde.
+   Ela sai se o banco devolver outra, disser que não há nenhuma ou recusar a leitura.
+5. **Rede lenta sem nenhum sinal.** Com o Pix escolhido, aparece "Carregando o QR Code do Pix...", no
+   computador, na conta dividida (na parte em que o código vai abrir) e no celular. O botão não trava.
+6. **Registro das mudanças fácil de esconder.** A lista mostra o login junto do nome ("Beto Lima (beto)"), diz
+   quando há mais do que as 5 últimas e abre as mais antigas até a primeira, e avisa quando não pôde ser lida.
+   Nada disso inclui mudança de outro estabelecimento, se outra aba do navegador entrou nele.
+7. **QR Code cortado em tela baixa.** O que vem para a tela agora é o quadro do código, e não o topo do
+   cartão. Até 720 px de altura, o aviso vai para cima do código e o cabeçalho aperta. Medido no Chromium, com
+   o aplicativo inteiro aberto e o código lido da foto da tela por um leitor (`jsQR`) em todos os casos:
+
+| Tela (área útil) | Antes | Agora |
+|---|---|---|
+| 1024x625 e 1366x625, pagamento único | cortado 49 px, o leitor não leu | código inteiro, com o aviso; o valor está no botão |
+| 1366x657, pagamento único | cortado 17 px, o leitor não leu | código inteiro, com o aviso; o valor está no botão |
+| 1024x625, conta dividida | cortado de 155 a 192 px, o leitor não leu | código inteiro, aviso em parte |
+| 1024x768 e 1366x768, conta dividida | cortado de 24 a 57 px, o leitor não leu | código inteiro, com o aviso; em 1366 também o valor |
+| 1024x768 e 1366x768, pagamento único | tudo à vista | igual |
+| 1920x1080 | tudo à vista | igual |
+| Celular 360x640 e 390x844 | tudo à vista | igual |
+
+   A conta dividida em 768 px de altura não estava na lista da revisão e tinha o mesmo defeito.
+
+**Critérios novos**
+
+23. Enter em qualquer campo do cadastro, inclusive no valor do teste, não grava a chave. Prova: "Enter em ...
+    não salva: a chave só vale pelo toque em Salvar chave Pix" (quatro campos), e no Chromium, com zero
+    gravações depois do Enter em três campos e uma depois do toque.
+24. Com a resposta do salvar ou do remover perdida, a tela nunca afirma uma chave que não releu do banco. Prova:
+    os cinco testes de "a resposta se perde no caminho" e "sem resposta, ou com um erro que não é do banco ...".
+25. A chave guardada no aparelho aparece com aviso, no computador, na conta dividida e no celular. Prova: "com a
+    chave guardada no aparelho, avisa ..." no `QrPix` e no painel, e "sem internet usa a chave guardada e avisa
+    ..." no celular.
+26. Com a rede oscilando, o QR Code que já está na tela não some, e muda só se a chave mudou. Prova: os cinco
+    testes de "a rede oscila com a chave já na tela" e o do celular, que compara o mesmo desenho antes e depois.
+27. Com a rede lenta e o Pix escolhido, a tela diz que está carregando, sem travar o botão de receber. Prova:
+    os três testes do painel e "com a rede lenta, diz que o QR Code está carregando" no celular.
+28. O registro mostra o login, nunca esconde mudança sem dizer e avisa quando não pôde ser lido. Prova: os
+    testes "há mais mudanças do que as mostradas ...", "se o registro não pôde ser lido ...", "falha ao abrir as
+    mais antigas ..." e "mostra o login junto do nome ...".
+29. O QR Code aparece inteiro a partir de 625 px úteis de altura. Prova: a tabela acima e "vem para a tela
+    quando aparece ...", que confere que o alvo é o quadro do código.
+
+**Arquivos novos:** `src/features/pdv/pix/TrocasDaChavePix.jsx` (a lista de quem mexeu na chave, que saiu do
+cadastro) e `CarregandoQrPix.jsx`. **Vistos falhando antes:** os testes dos pontos 1 a 7, cada um pelo defeito
+descrito (o do Enter com a gravação chamada uma vez, em cada um dos quatro campos). Ficam de fora cinco
+guardas, que passaram desde o início ou foram escritas com a correção pronta: conta zerada sem "Carregando",
+registro com todas as linhas na tela, chave removida com a rede de volta, troca de estabelecimento na cobrança
+e a lista que não mistura mudanças de outro estabelecimento.
+
+**Resultado:** 7 de 7 critérios novos em sim, 33 testes novos; `npm test` 564 arquivos e 8509 testes; lint sem
+erro e build limpo; `npm run cenarios-banco` 1902 conferências, 0 falhas. Nada foi aplicado em produção.

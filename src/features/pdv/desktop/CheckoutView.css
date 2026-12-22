@@ -1738,17 +1738,42 @@
 }
 
 /* ── Pix com QR Code (rodada 230) ─────────────────────────────────────
- * O lado do QR Code acompanha a altura da tela: num monitor baixo, o valor, o
- * código e o aviso de conferir cabem juntos, com o Trocar ainda à vista. */
+ * O lado do QR Code acompanha a altura da tela: num monitor de 768 px de altura,
+ * o valor, o código e o aviso de conferir cabem juntos. */
 .checkout-view__pagamento .qr-pix__quadro {
-  width: min(100%, 320px, max(220px, 31vh));
+  width: min(100%, 320px, max(200px, 31vh));
 }
 
-/* Pagamento único: o quadro em volta já é o painel. */
-.checkout-view__single > .qr-pix {
+/* Notebook com as barras do navegador (perto de 625 px úteis): sobram uns 250 px
+ * entre o cabeçalho e o rodapé. O aviso de conferir vai para cima do código, o
+ * cabeçalho dele aperta, e o código aparece inteiro; o valor também está no
+ * botão de receber, logo embaixo. */
+@media (max-height: 720px) {
+  .checkout-view__pagamento .qr-pix {
+    gap: 6px;
+  }
+  .checkout-view__pagamento .qr-pix__quadro {
+    order: 1;
+    scroll-margin-bottom: 4px;
+  }
+  .checkout-view__pagamento .qr-pix__valor {
+    font-size: var(--fs-xl);
+    line-height: var(--lh-xl);
+  }
+}
+
+/* O quadro em volta já é o painel, ou o cartão da parte na conta dividida. */
+.checkout-view__pagamento .qr-pix {
   padding: 0;
   border: none;
   background: transparent;
+}
+
+/* Conta dividida: o cartão da parte é estreito. Um corpo menor deixa o valor e o
+   copiar na mesma linha, e o valor à vista junto com o código. */
+.checkout-view__split-item .qr-pix__valor {
+  font-size: var(--fs-xl);
+  line-height: var(--lh-xl);
 }
 
 /* Conta dividida: abre e fecha o QR Code da parte, na largura toda e com alvo de toque. */

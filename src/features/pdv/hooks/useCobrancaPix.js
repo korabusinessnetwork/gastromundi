@@ -12,17 +12,23 @@ import { pixNaMaquininha } from "@/features/pdv/regras/pixNaMaquininha";
  * convite para cadastrar é só do administrador, e só quando o banco confirmou
  * que não há chave: numa falha de leitura pode já haver uma.
  *
+ * `carregando` e `daCopia` são só para avisar na tela (o QR Code ainda vem, ou a
+ * chave é a guardada no aparelho): nenhum dos dois trava a cobrança.
+ *
  * @param {{ ativo?: boolean }} [p] desligado fora da tela de cobrança
- * @returns {{ codigoDe: (valor: number) => string|null, nome: string|null, convidar: boolean }}
+ * @returns {{ codigoDe: (valor: number) => string|null, nome: string|null, carregando: boolean, daCopia: boolean, convidar: boolean }}
  */
 export function useCobrancaPix({ ativo = true } = {}) {
   const { currentUser, addonHabilitado } = useSessao();
   const { metodosTef } = useConfig();
   const naMaquininha = pixNaMaquininha({ tefLigado: addonHabilitado?.("tef"), metodosTef });
-  const { estado, chave } = useChavePix({ ativo: ativo && !naMaquininha });
+  const comQr = ativo && !naMaquininha;
+  const { estado, chave, origem } = useChavePix({ ativo: comQr });
   return {
     codigoDe: (valor) => (chave ? montarCodigoPix({ ...chave, valor }) : null),
     nome: chave?.nome ?? null,
+    carregando: comQr && estado === "carregando",
+    daCopia: origem === "copia",
     convidar: estado === "sem_chave" && currentUser?.role === "admin",
   };
 }

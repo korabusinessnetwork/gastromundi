@@ -2,13 +2,12 @@ import { useEffect, useState } from "react";
 import { LuCircleCheck, LuEye, LuQrCode } from "react-icons/lu";
 import { useSessao, useConfig } from "@/context/AppContext";
 import { useCadastroChavePix } from "@/features/caixa/hooks/useCadastroChavePix";
-import { fraseDaTrocaDaChave, formatarChavePix, rotuloTipoChavePix, TIPOS_CHAVE_PIX } from "@/features/caixa/regras/chavePix";
+import { formatarChavePix, rotuloTipoChavePix, TIPOS_CHAVE_PIX } from "@/features/caixa/regras/chavePix";
 import { LIMITE_CIDADE_PIX, LIMITE_NOME_PIX } from "@/features/caixa/regras/codigoPix";
 import { pixNaMaquininha } from "@/features/pdv/regras/pixNaMaquininha";
 import TesteQrPix from "./TesteQrPix";
+import TrocasDaChavePix from "./TrocasDaChavePix";
 import "./CadastroChavePix.css";
-
-const dataEHora = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
 /**
  * Cadastro da chave Pix do estabelecimento, em Configurações, Meios de
@@ -19,6 +18,9 @@ const dataEHora = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "s
  * sozinho quando está tudo certo, antes do botão de salvar. Depois de salvo, o
  * cartão vira um resumo com três ações: testar, trocar e remover.
  *
+ * Salvar é só pelo toque no botão, nunca pelo Enter: a chave nova passa a valer
+ * na próxima cobrança de todos os aparelhos, e o dono confere o QR Code antes.
+ *
  * @param {{ onEditando?: (editando: boolean) => void }} p a tela em volta
  *   esconde o próprio "Salvar" enquanto a chave é editada: um botão de salvar só
  */
@@ -26,8 +28,8 @@ export default function CadastroChavePix({ onEditando }) {
   const { addonHabilitado } = useSessao();
   const { metodosTef } = useConfig();
   const {
-    estado, chave, trocas, podeMudar, form, dados, erros, salvando, erro, aviso,
-    editar, cancelar, mudar, salvar, remover, tentarDeNovo,
+    estado, chave, trocas, lendoTrocas, podeMudar, form, dados, erros, salvando, erro, aviso,
+    editar, cancelar, mudar, salvar, remover, tentarDeNovo, verMaisTrocas,
   } = useCadastroChavePix();
   const [saiuDe, setSaiuDe] = useState({}); // campos já visitados: só neles o erro aparece
   const [testando, setTestando] = useState(false);
@@ -72,7 +74,7 @@ export default function CadastroChavePix({ onEditando }) {
 
       {estado === "carregando" && <p className="chave-pix__ajuda" role="status">Carregando a chave Pix...</p>}
 
-      {estado === "erro" && (
+      {estado === "erro" && !editando && (
         <div className="chave-pix__linha">
           <p className="chave-pix__erro" role="alert">Não deu para ler a chave Pix. Confira a internet e tente de novo.</p>
           <button type="button" className="chave-pix__btn" onClick={tentarDeNovo}>Tentar de novo</button>
@@ -123,7 +125,7 @@ export default function CadastroChavePix({ onEditando }) {
       )}
 
       {editando && (
-        <form className="chave-pix__form" onSubmit={(e) => { e.preventDefault(); salvar(); }}>
+        <form className="chave-pix__form" onSubmit={(e) => e.preventDefault()}>
           <div className="chave-pix__campo">
             <span className="chave-pix__rotulo" id="chave-pix-tipo">Que tipo de chave é?</span>
             <div className="chave-pix__tipos" role="group" aria-labelledby="chave-pix-tipo">
@@ -174,7 +176,7 @@ export default function CadastroChavePix({ onEditando }) {
           {erro && <p className="chave-pix__erro" role="alert">{erro}</p>}
           <div className="chave-pix__acoes">
             <button type="button" className="chave-pix__btn" onClick={cancelar} disabled={salvando}>Cancelar</button>
-            <button type="submit" className="chave-pix__btn chave-pix__btn--principal" disabled={!dados || salvando}>
+            <button type="button" className="chave-pix__btn chave-pix__btn--principal" disabled={!dados || salvando} onClick={salvar}>
               {salvando ? "Salvando..." : "Salvar chave Pix"}
             </button>
           </div>
@@ -188,14 +190,7 @@ export default function CadastroChavePix({ onEditando }) {
         <p className="chave-pix__nota">Só o administrador cadastra ou troca a chave Pix.</p>
       )}
 
-      {trocas.length > 0 && !editando && (
-        <div className="chave-pix__trocas">
-          <span className="chave-pix__rotulo" id="chave-pix-trocas">Quem mexeu na chave</span>
-          <ul aria-labelledby="chave-pix-trocas">
-            {trocas.map((t) => <li key={t.id}><time dateTime={t.quando}>{dataEHora(t.quando)}</time> {fraseDaTrocaDaChave(t)}</li>)}
-          </ul>
-        </div>
-      )}
+      {!editando && <TrocasDaChavePix {...trocas} lendo={lendoTrocas} onVerMais={verMaisTrocas} />}
     </section>
   );
 }

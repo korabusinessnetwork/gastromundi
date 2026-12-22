@@ -17,14 +17,19 @@ const INDISPONIVEL = { estado: "indisponivel", chave: null };
  *
  * É lida do banco a cada cobrança (quando `ativo` liga), e não uma vez por
  * turno: a chave trocada pelo administrador vale já na próxima conta de todos
- * os aparelhos. A cópia do aparelho só entra quando a rede não responde.
+ * os aparelhos. A cópia do aparelho só entra quando a rede não responde, e
+ * `origem` diz isso, para a tela avisar.
+ *
+ * Se a rede oscila com a chave já na tela, ela fica enquanto o banco responde
+ * de novo: o cliente pode estar com a câmera no QR Code. Só sai se o banco
+ * devolver outra, ou disser que não há nenhuma.
  *
  * Estados: "carregando"; "pronta" (com `chave`); "sem_chave" (o banco disse que
  * não há nenhuma); "indisponivel" (não deu para saber: a cobrança segue como
  * era antes do QR Code).
  *
  * @param {{ ativo?: boolean }} [p]
- * @returns {{ estado: "carregando"|"pronta"|"sem_chave"|"indisponivel", chave: import("@/features/caixa/dados/chavePix").ChavePix|null }}
+ * @returns {{ estado: "carregando"|"pronta"|"sem_chave"|"indisponivel", chave: import("@/features/caixa/dados/chavePix").ChavePix|null, origem?: "banco"|"copia" }}
  */
 export function useChavePix({ ativo = true } = {}) {
   const { tenant, currentUser } = useSessao();
@@ -47,29 +52,32 @@ export function useChavePix({ ativo = true } = {}) {
     const desteEstabelecimento = (chave) => !tenantId || chave.tenant_id === tenantId;
     const daCopia = () => {
       const copia = lerCopiaDaChavePix();
-      return copia && desteEstabelecimento(copia) ? { estado: "pronta", chave: copia } : null;
+      return copia && desteEstabelecimento(copia) ? { estado: "pronta", chave: copia, origem: "copia" } : null;
     };
+    // A chave que já está na tela desta cobrança fica; sem nenhuma, vale `senao`.
+    const manterOu = (senao) => setLeitura((atual) => (atual.chave && desteEstabelecimento(atual.chave) ? atual : senao));
     if (!redeOnline) {
-      setLeitura(daCopia() ?? INDISPONIVEL);
+      manterOu(daCopia() ?? INDISPONIVEL);
       return undefined;
     }
 
     let vale = true;
-    setLeitura(CARREGANDO);
+    manterOu(CARREGANDO);
     const espera = setTimeout(() => {
-      const copia = daCopia();
-      if (vale && copia) setLeitura(copia);
+      if (vale) manterOu(daCopia() ?? CARREGANDO);
     }, ESPERA_DA_CHAVE_MS);
     lerChavePix().then(({ data, error }) => {
       clearTimeout(espera);
       if (!vale) return;
-      if (error) {
-        setLeitura((isErroDeRede(error) && daCopia()) || INDISPONIVEL);
+      if (error && isErroDeRede(error)) {
+        manterOu(daCopia() ?? INDISPONIVEL);
+      } else if (error) {
+        setLeitura(INDISPONIVEL);
       } else if (data && !desteEstabelecimento(data)) {
         setLeitura(INDISPONIVEL);
       } else {
         guardarCopiaDaChavePix(data);
-        setLeitura(data ? { estado: "pronta", chave: data } : { estado: "sem_chave", chave: null });
+        setLeitura(data ? { estado: "pronta", chave: data, origem: "banco" } : { estado: "sem_chave", chave: null });
       }
     });
     return () => {

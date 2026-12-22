@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { LuCheck, LuCopy, LuShieldCheck } from "react-icons/lu";
+import { LuCheck, LuCloudOff, LuCopy, LuShieldCheck } from "react-icons/lu";
 import { montarSvgQrCode } from "@/lib/qrCodeSvg";
 import { formatarReais } from "@/lib/dinheiro";
 import "./QrPix.css";
@@ -13,9 +13,10 @@ import "./QrPix.css";
  *
  * `children` troca o texto de baixo (o cadastro explica o teste). `rolar` traz o
  * QR Code para a tela quando ele aparece; o cadastro desliga enquanto a pessoa
- * ainda digita.
+ * ainda digita. `daCopia`: a chave é a guardada no aparelho, sem conferir com o
+ * banco, e pode ter sido trocada.
  */
-export default function QrPix({ codigo, valor, nome, titulo, rolar = true, children }) {
+export default function QrPix({ codigo, valor, nome, titulo, rolar = true, daCopia = false, children }) {
   const [desenho, setDesenho] = useState(null); // { codigo, svg } ou { codigo, falhou }
   const [copia, setCopia] = useState(null);     // { codigo, ok }
   const quadro = useRef(null);
@@ -31,7 +32,9 @@ export default function QrPix({ codigo, valor, nome, titulo, rolar = true, child
   }, [codigo]);
 
   // O QR Code pode nascer abaixo da dobra (celular, conta dividida): a próxima
-  // ação é mostrá-lo ao cliente, então ele vem para a tela.
+  // ação é mostrá-lo ao cliente, então ele vem para a tela. O alvo é o quadro do
+  // código, e não o cartão, que em tela baixa não cabe inteiro; a folga para o
+  // aviso de baixo e para o rodapé fixo é o scroll-margin do CSS.
   useEffect(() => {
     if (rolar) quadro.current?.scrollIntoView?.({ block: "nearest" });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só quando o QR Code aparece, não a cada mudança
@@ -50,7 +53,7 @@ export default function QrPix({ codigo, valor, nome, titulo, rolar = true, child
   const copiaAtual = copia?.codigo === codigo ? copia : null;
 
   return (
-    <section ref={quadro} className="qr-pix" aria-label={`Pix de ${formatarReais(valor)}`}>
+    <section className="qr-pix" aria-label={`Pix de ${formatarReais(valor)}`}>
       <div className="qr-pix__cabeca">
         <div className="qr-pix__textos">
           {titulo ? <span className="qr-pix__titulo">{titulo}</span> : null}
@@ -69,7 +72,14 @@ export default function QrPix({ codigo, valor, nome, titulo, rolar = true, child
         </label>
       ) : null}
 
-      <div className="qr-pix__quadro">
+      {daCopia ? (
+        <p className="qr-pix__guardada">
+          <LuCloudOff aria-hidden="true" />
+          <span>Não deu para atualizar a chave Pix, usando a que está guardada neste aparelho.</span>
+        </p>
+      ) : null}
+
+      <div ref={quadro} className="qr-pix__quadro">
         {atual?.svg ? (
           <img
             className="qr-pix__codigo"

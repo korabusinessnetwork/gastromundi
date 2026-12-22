@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   TIPOS_CHAVE_PIX, normalizarChavePix, formatarChavePix, conferirCadastroPix, recusaDaChavePix, fraseDaTrocaDaChave,
-  CHAVE_PIX_SEM_INTERNET, CHAVE_PIX_AINDA_NAO, CHAVE_PIX_NAO_SALVA,
+  CHAVE_PIX_SEM_CONFIRMACAO, CHAVE_PIX_AINDA_NAO, CHAVE_PIX_NAO_SALVA,
 } from "./chavePix";
 
 // A mesma tabela está no cenário de banco 130 (bloco 3): a tela e o banco
@@ -102,8 +102,17 @@ describe("recusaDaChavePix", () => {
       .toBe("Esta chave Pix não está certa, confira e tente de novo.");
   });
 
+  it("sem resposta, ou com um erro que não é do banco, não afirma se a mudança entrou", () => {
+    // O banco pode ter gravado antes de a resposta se perder.
+    expect(CHAVE_PIX_SEM_CONFIRMACAO).toMatch(/confirmar se a mudança entrou/);
+    expect(recusaDaChavePix({ message: "A conexão com o servidor demorou demais (tempo limite)." })).toBe(CHAVE_PIX_SEM_CONFIRMACAO);
+    expect(recusaDaChavePix({ message: "<html>504 Gateway</html>" })).toBe(CHAVE_PIX_SEM_CONFIRMACAO);
+    // Com código, quem respondeu foi o banco, e ele desfez tudo.
+    expect(recusaDaChavePix({ code: "23514", message: "violates check constraint" })).toBe(CHAVE_PIX_NAO_SALVA);
+  });
+
   it("sem internet, banco sem a migration e texto técnico viram frase de gente", () => {
-    expect(recusaDaChavePix({ message: "TypeError: Failed to fetch" })).toBe(CHAVE_PIX_SEM_INTERNET);
+    expect(recusaDaChavePix({ message: "TypeError: Failed to fetch" })).toBe(CHAVE_PIX_SEM_CONFIRMACAO);
     expect(recusaDaChavePix({ code: "PGRST202", message: "Could not find the function" })).toBe(CHAVE_PIX_AINDA_NAO);
     expect(recusaDaChavePix({ code: "42501", message: "permission denied for table chave_pix" })).toBe(CHAVE_PIX_NAO_SALVA);
     expect(recusaDaChavePix({ code: "XX000", message: "internal" })).toBe(CHAVE_PIX_NAO_SALVA);
@@ -119,6 +128,12 @@ describe("fraseDaTrocaDaChave", () => {
       .toBe("Ana trocou a chave 529.982.247-25 por 11.222.333/0001-81");
     expect(fraseDaTrocaDaChave({ quem_nome: "Ana", acao: "removeu", tipo: null, chave: null, tipo_antes: "telefone", chave_antes: "+5511912345678" }))
       .toBe("Ana removeu a chave (11) 91234-5678");
+  });
+
+  it("mostra o login junto do nome, porque o nome qualquer administrador muda no cadastro", () => {
+    expect(fraseDaTrocaDaChave({ ...base, quem: "beto", acao: "cadastrou" })).toBe("Ana (beto) cadastrou a chave 11.222.333/0001-81");
+    // Sem nome no cadastro o banco grava o próprio login: não repete.
+    expect(fraseDaTrocaDaChave({ ...base, quem: "beto", quem_nome: "beto", acao: "cadastrou" })).toBe("beto cadastrou a chave 11.222.333/0001-81");
   });
 
   it("mudar só o nome ou a cidade não é dito como troca de chave", () => {

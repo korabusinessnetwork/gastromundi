@@ -25,12 +25,18 @@ const usuario = (role) => ({ id: 1, username: "ana", name: "Ana", role, permissi
 const codigoDoTeste = async () => decodeURIComponent((await screen.findByRole("img", { name: /QR Code/ })).getAttribute("src"));
 const botao = (name) => screen.getByRole("button", { name });
 
+/** O token do navegador é um só: outra aba entrou em outro estabelecimento. */
+const entrarEmOutraAba = (tenantId) => {
+  const carga = btoa(JSON.stringify({ app_metadata: { tenant_id: tenantId } }));
+  window.localStorage.setItem("sb-teste-auth-token", JSON.stringify({ access_token: `x.${carga}.x` }));
+};
+
 /** Banco falso: guarda a chave como as funções da migration guardam. */
 let noBanco;
 function montar({ chave = null, trocas = [], role = "admin", app = {}, ...props } = {}) {
   noBanco = chave;
   dados.lerChavePix.mockImplementation(async () => ({ data: noBanco, error: null }));
-  dados.listarTrocasDaChavePix.mockResolvedValue({ data: trocas, error: null });
+  dados.listarTrocasDaChavePix.mockImplementation(async ({ limite, antesDe = null }) => ({ data: trocas.filter((t) => antesDe === null || t.id < antesDe).slice(0, limite), error: null }));
   dados.salvarChavePix.mockImplementation(async (d) => { noBanco = { tenant_id: "t1", ...d }; return { data: { mudou: true, ...d }, error: null }; });
   dados.removerChavePix.mockImplementation(async () => { noBanco = null; return { data: { removida: true }, error: null }; });
   setAppMock({ currentUser: usuario(role), tenant: TENANT, ...app });
@@ -85,6 +91,21 @@ describe("CadastroChavePix, cadastrar", () => {
     expect(screen.getByText(/maior que zero/)).toBeInTheDocument();
   });
 
+  // Ajuste 1 da revisão: o Enter do teclado (ou o "Ir" do celular) salvava a
+  // chave nova antes de o dono ler o QR Code de teste com o banco dele.
+  it.each(["Valor do teste, em reais", "Cidade", "Nome de quem recebe", "Chave Pix, CNPJ"])("Enter em \"%s\" não salva: a chave só vale pelo toque em Salvar chave Pix", async (campo) => {
+    const user = userEvent.setup();
+    montar();
+    await preencherCnpj(user);
+    await codigoDoTeste();
+    await user.type(screen.getByLabelText(campo), "{Enter}");
+    expect(dados.salvarChavePix).not.toHaveBeenCalled();
+    // O cadastro continua aberto, com o QR Code de teste para conferir.
+    expect(await codigoDoTeste()).toContain("54040.01");
+    await user.click(botao("Salvar chave Pix"));
+    expect(dados.salvarChavePix).toHaveBeenCalledTimes(1);
+  });
+
   it("chave errada não salva, e o motivo aparece ao sair do campo", async () => {
     const user = userEvent.setup();
     montar();
@@ -127,7 +148,7 @@ describe("CadastroChavePix, cadastrar", () => {
     await preencherCnpj(user);
     dados.salvarChavePix.mockResolvedValue({ data: null, error: null });
     await user.click(botao("Salvar chave Pix"));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/não confirmou/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Não deu para confirmar se a mudança entrou/);
     expect(screen.queryByText("Chave Pix salva.")).toBeNull();
   });
 
@@ -136,8 +157,7 @@ describe("CadastroChavePix, cadastrar", () => {
     montar();
     await preencherCnpj(user);
     // O token do navegador é um só, o do último login, e o banco grava no dele.
-    const carga = btoa(JSON.stringify({ app_metadata: { tenant_id: "t2" } }));
-    window.localStorage.setItem("sb-teste-auth-token", JSON.stringify({ access_token: `x.${carga}.x` }));
+    entrarEmOutraAba("t2");
     try {
       await user.click(botao("Salvar chave Pix"));
       expect(await screen.findByRole("alert")).toHaveTextContent(/outro estabelecimento/);
@@ -156,6 +176,84 @@ describe("CadastroChavePix, cadastrar", () => {
     await user.click(botao("Cancelar"));
     expect(onEditando).toHaveBeenLastCalledWith(false);
     expect(dados.salvarChavePix).not.toHaveBeenCalled();
+  });
+});
+
+// Ajuste 1 da revisão: o banco pode gravar e a resposta não voltar. A tela dizia
+// "Sem internet" e, no Cancelar, mostrava a chave antiga com a nova já valendo.
+describe("CadastroChavePix, a resposta se perde no caminho", () => {
+  const CPF = { tenant_id: "t1", tipo: "cpf", chave: "52998224725", nome: "Cantina da Praca", cidade: "Sao Paulo" };
+  const SEM_RESPOSTA = { data: null, error: { message: "A conexão com o servidor demorou demais (tempo limite)." } };
+
+  async function trocarParaCpf(user) {
+    await user.click(await screen.findByRole("button", { name: "Trocar chave" }));
+    await user.click(botao("CPF"));
+    await user.type(screen.getByLabelText("Chave Pix, CPF"), "529.982.247-25");
+  }
+
+  it.each([
+    ["o banco gravou e a resposta não voltou", () => dados.salvarChavePix.mockImplementation(async (d) => { noBanco = { tenant_id: "t1", ...d }; return SEM_RESPOSTA; })],
+    ["o banco gravou e a chamada estourou", () => dados.salvarChavePix.mockImplementation(async (d) => { noBanco = { tenant_id: "t1", ...d }; throw new Error("Failed to fetch"); })],
+  ])("%s: relê do banco, e mostra a chave que ficou", async (_, preparar) => {
+    const user = userEvent.setup();
+    montar({ chave: CNPJ });
+    await trocarParaCpf(user);
+    preparar();
+    await user.click(botao("Salvar chave Pix"));
+    expect(await screen.findByText("Chave Pix salva.")).toBeInTheDocument();
+    expect(screen.getByText("529.982.247-25")).toBeInTheDocument();
+    expect(screen.queryByText("11.222.333/0001-81")).toBeNull();
+    expect(dados.guardarCopiaDaChavePix).toHaveBeenLastCalledWith(CPF);
+    expect(logAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("a releitura também falha: não afirma chave nenhuma, e deixa tentar de novo", async () => {
+    const user = userEvent.setup();
+    montar({ chave: CNPJ });
+    await trocarParaCpf(user);
+    dados.salvarChavePix.mockImplementation(async (d) => { noBanco = { tenant_id: "t1", ...d }; return SEM_RESPOSTA; });
+    dados.lerChavePix.mockResolvedValueOnce({ data: null, error: { message: "Failed to fetch" } });
+    await user.click(botao("Salvar chave Pix"));
+    // Uma mensagem só, e o que foi digitado fica.
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Não deu para confirmar se a mudança entrou/);
+    expect(screen.getByLabelText("Chave Pix, CPF")).toHaveValue("529.982.247-25");
+    expect(logAction).not.toHaveBeenCalled();
+
+    await user.click(botao("Cancelar"));
+    expect(screen.queryByText("11.222.333/0001-81")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(/Não deu para ler a chave Pix/);
+    await user.click(botao("Tentar de novo"));
+    expect(await screen.findByText("529.982.247-25")).toBeInTheDocument();
+  });
+
+  it("a mudança não entrou: não diz que salvou, e a chave de antes é a que o banco confirmou", async () => {
+    const user = userEvent.setup();
+    montar({ chave: CNPJ });
+    await trocarParaCpf(user);
+    dados.salvarChavePix.mockResolvedValue(SEM_RESPOSTA);
+    dados.lerChavePix.mockClear();
+    await user.click(botao("Salvar chave Pix"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Não deu para confirmar se a mudança entrou/);
+    expect(dados.lerChavePix).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Chave Pix salva.")).toBeNull();
+    await user.click(botao("Cancelar"));
+    expect(screen.getByText("11.222.333/0001-81")).toBeInTheDocument();
+  });
+
+  it("remover com a resposta perdida: relê, e só diz que removeu se o banco está sem chave", async () => {
+    const user = userEvent.setup();
+    montar({ chave: CNPJ });
+    await user.click(await screen.findByRole("button", { name: "Remover" }));
+    dados.removerChavePix.mockResolvedValueOnce(SEM_RESPOSTA);
+    await user.click(botao("Sim, remover"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Não deu para confirmar se a mudança entrou/);
+    expect(screen.getByText("11.222.333/0001-81")).toBeInTheDocument();
+
+    dados.removerChavePix.mockImplementationOnce(async () => { noBanco = null; return SEM_RESPOSTA; });
+    await user.click(botao("Remover"));
+    await user.click(botao("Sim, remover"));
+    expect(await screen.findByText("Chave Pix removida.")).toBeInTheDocument();
+    expect(botao("Cadastrar chave Pix")).toBeInTheDocument();
   });
 });
 
@@ -199,9 +297,74 @@ describe("CadastroChavePix, com a chave cadastrada", () => {
       trocas: [{ id: 2, acao: "trocou", tipo: "cnpj", chave: "11222333000181", nome: "Cantina", tipo_antes: "cpf", chave_antes: "52998224725", quem: "beto", quem_nome: "Beto", quando: "2026-12-20T17:32:00.000Z" }],
     });
     const lista = await screen.findByRole("list", { name: "Quem mexeu na chave" });
-    expect(within(lista).getByText(/Beto trocou a chave 529\.982\.247-25 por 11\.222\.333\/0001-81/)).toBeInTheDocument();
+    expect(within(lista).getByText(/Beto \(beto\) trocou a chave 529\.982\.247-25 por 11\.222\.333\/0001-81/)).toBeInTheDocument();
     expect(lista).toHaveTextContent("20/12/2026");
     expect(lista).toHaveTextContent("14:32");
+  });
+
+  // Ajuste 1 da revisão: três mudanças seguidas tiravam a troca da vista sem
+  // nenhum aviso, e a falha na leitura fazia a seção sumir calada.
+  const mudanca = (id) => ({ id, acao: "trocou", tipo: "cnpj", chave: "11222333000181", nome: "Cantina", tipo_antes: "cnpj", chave_antes: "11222333000181", quem: "beto", quem_nome: `Beto ${id}`, quando: "2026-12-20T17:32:00.000Z" });
+  const linhas = () => within(screen.getByRole("list", { name: "Quem mexeu na chave" })).getAllByRole("listitem").map((l) => l.textContent.match(/Beto (\d+)/)[1]);
+
+  it("há mais mudanças do que as mostradas: diz isso, e abre as mais antigas até a primeira", async () => {
+    const user = userEvent.setup();
+    const todas = Array.from({ length: 27 }, (_, i) => mudanca(27 - i));
+    montar({ chave: CNPJ, trocas: todas });
+    await screen.findByRole("list", { name: "Quem mexeu na chave" });
+    expect(linhas()).toEqual(["27", "26", "25", "24", "23"]);
+    expect(screen.getByText(/últimas 5 mudanças/)).toBeInTheDocument();
+
+    await user.click(botao("Ver mudanças mais antigas"));
+    await waitFor(() => expect(linhas()).toHaveLength(25));
+    await user.click(botao("Ver mudanças mais antigas"));
+    await waitFor(() => expect(linhas()).toHaveLength(27));
+    expect(linhas().at(-1)).toBe("1");
+    expect(screen.queryByRole("button", { name: "Ver mudanças mais antigas" })).toBeNull();
+    expect(screen.queryByText(/últimas \d+ mudanças/)).toBeNull();
+  });
+
+  it("outra aba entrou em outro estabelecimento: as mudanças dele não entram na lista deste", async () => {
+    const user = userEvent.setup();
+    montar({ chave: CNPJ, trocas: [6, 5, 4, 3, 2, 1].map(mudanca) });
+    await screen.findByRole("list", { name: "Quem mexeu na chave" });
+    entrarEmOutraAba("t2");
+    try {
+      await user.click(botao("Ver mudanças mais antigas"));
+      expect(await screen.findByText(/Não deu para ler quem mexeu na chave/)).toBeInTheDocument();
+      expect(linhas()).toEqual(["6", "5", "4", "3", "2"]);
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  it("com todas na tela, não oferece mais nada", async () => {
+    montar({ chave: CNPJ, trocas: [5, 4, 3, 2, 1].map(mudanca) });
+    await screen.findByRole("list", { name: "Quem mexeu na chave" });
+    expect(linhas()).toHaveLength(5);
+    expect(screen.queryByRole("button", { name: /mais antigas/ })).toBeNull();
+  });
+
+  it("se o registro não pôde ser lido, avisa em vez de sumir, e deixa tentar de novo", async () => {
+    const user = userEvent.setup();
+    dados.listarTrocasDaChavePix.mockResolvedValueOnce({ data: null, error: { message: "Failed to fetch" } });
+    montar({ chave: CNPJ, trocas: [mudanca(1)] });
+    expect(await screen.findByText(/Não deu para ler quem mexeu na chave/)).toBeInTheDocument();
+    // A chave foi lida, e continua na tela.
+    expect(screen.getByText("11.222.333/0001-81")).toBeInTheDocument();
+    await user.click(botao("Tentar de novo"));
+    await waitFor(() => expect(linhas()).toEqual(["1"]));
+    expect(screen.queryByText(/Não deu para ler quem mexeu/)).toBeNull();
+  });
+
+  it("falha ao abrir as mais antigas: as que já estavam na tela ficam", async () => {
+    const user = userEvent.setup();
+    montar({ chave: CNPJ, trocas: [6, 5, 4, 3, 2, 1].map(mudanca) });
+    await screen.findByRole("list", { name: "Quem mexeu na chave" });
+    dados.listarTrocasDaChavePix.mockResolvedValueOnce({ data: null, error: { message: "Failed to fetch" } });
+    await user.click(botao("Ver mudanças mais antigas"));
+    expect(await screen.findByText(/Não deu para ler quem mexeu na chave/)).toBeInTheDocument();
+    expect(linhas()).toEqual(["6", "5", "4", "3", "2"]);
   });
 
   it("com o Pix marcado para a maquininha, explica por que o QR Code não aparece no caixa", async () => {
@@ -227,6 +390,17 @@ describe("CadastroChavePix, quem não é administrador e falhas de leitura", () 
     expect(screen.queryByRole("button", { name: "Cadastrar chave Pix" })).toBeNull();
     await user.click(botao("Tentar de novo"));
     expect(await screen.findByText("11.222.333/0001-81")).toBeInTheDocument();
+  });
+
+  it("outra aba entrou em outro estabelecimento, sem chave: não diz que este não tem chave", async () => {
+    entrarEmOutraAba("t2");
+    try {
+      montar({ chave: null });
+      expect(await screen.findByRole("alert")).toHaveTextContent(/Não deu para ler a chave Pix/);
+      expect(screen.queryByRole("button", { name: "Cadastrar chave Pix" })).toBeNull();
+    } finally {
+      window.localStorage.clear();
+    }
   });
 
   it("chave de outro estabelecimento (outra aba entrou em outro) não aparece nem deixa cadastrar", async () => {

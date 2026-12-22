@@ -37,7 +37,11 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
 - **Conta dividida:** cada parte em Pix tem o próprio QR Code, com o valor da parte e "Pagamento 2 de 3" em
   cima, um aberto por vez. Valor zerado não tem QR Code.
 - **A chave é lida do banco a cada cobrança**, e não uma vez por turno: a troca feita pelo administrador vale
-  na próxima conta de todos os aparelhos. A chave guardada no aparelho só entra quando a rede não responde.
+  na próxima conta de todos os aparelhos. A chave guardada no aparelho só entra quando a rede não responde, e
+  a tela avisa ("usando a que está guardada neste aparelho"), porque a chave pode ter sido trocada depois. Se
+  a rede volta com o QR Code na tela, ele fica no lugar enquanto o banco responde, e só muda se a chave mudou.
+- **Rede lenta:** com o Pix escolhido, a tela diz "Carregando o QR Code do Pix...", e o botão de receber
+  continua valendo.
 - **Sem chave cadastrada, ou se a leitura falhar, nada muda:** o Pix é cobrado como sempre foi. Sem chave, o
   administrador vê um convite discreto para cadastrar em Configurações, Meios de Pagamento.
 - **Pix pela maquininha:** com o add-on de TEF ligado e o Pix marcado para passar na maquininha, quem mostra
@@ -45,7 +49,10 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
 - **Só o administrador cadastra, troca ou remove a chave, e quem garante é o banco** (`salvar_chave_pix` e
   `remover_chave_pix`, migration 20270301), porque quem troca a chave desvia o dinheiro. Por isso ela não
   fica na `config`, que o gerente grava. Cada mudança fica registrada com a chave de antes, a de depois, quem
-  mudou e quando, e o administrador vê esse registro no próprio cadastro.
+  mudou (nome e login) e quando, e o administrador vê esse registro no próprio cadastro, da última mudança até
+  a primeira.
+- **A chave nova só vale pelo toque em "Salvar chave Pix"**, nunca pelo Enter do teclado: o dono lê o QR Code
+  de teste antes. Se a resposta do salvar se perde, a tela relê a chave do banco antes de dizer qual vale.
 - **A chave fica visível para quem paga.** O cadastro recomenda a chave aleatória ou o CNPJ, em vez do CPF ou
   celular do dono, e mostra um QR Code de teste (R$ 0,01 ou o valor que o dono quiser) para conferir o nome
   no aplicativo do banco antes de salvar.

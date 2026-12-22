@@ -43,6 +43,7 @@ import { precoDoItem } from "./apoio";
 import { usePdvCelular } from "@/features/pdv/hooks/usePdvCelular";
 import { useCobrancaPix } from "@/features/pdv/hooks/useCobrancaPix";
 import QrPix from "@/features/pdv/pix/QrPix";
+import CarregandoQrPix from "@/features/pdv/pix/CarregandoQrPix";
 import "../modulos.css";
 import "./PdvModulo.css";
 
@@ -220,9 +221,10 @@ export default function PdvModulo({ onVoltar }) {
 
         {codigoPix ? (
           <div className="pdv-modulo__pix">
-            <QrPix codigo={codigoPix} valor={total} nome={pix.nome} />
+            <QrPix codigo={codigoPix} valor={total} nome={pix.nome} daCopia={pix.daCopia} />
           </div>
         ) : null}
+        {metodo === "pix" && pix.carregando ? <CarregandoQrPix /> : null}
         {metodo === "pix" && pix.convidar ? (
           <p className="pdv-modulo__convitePix">
             Quer mostrar um QR Code com o valor certo? Cadastre a chave Pix em Configurações, Meios de pagamento.

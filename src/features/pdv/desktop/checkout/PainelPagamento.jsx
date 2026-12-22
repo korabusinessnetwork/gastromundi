@@ -9,12 +9,13 @@ import ClienteFiadoSelector from "../ClienteFiadoSelector";
 import { valorRecebido } from "./apoio";
 import TecladoNumerico from "./TecladoNumerico";
 import QrPix from "@/features/pdv/pix/QrPix";
+import CarregandoQrPix from "@/features/pdv/pix/CarregandoQrPix";
 import { sugestoesDeNotas } from "@/features/pdv/regras/dinheiroRapido";
 import { ehTelaDeToque } from "@/lib/telaDeToque";
 import { formatarReais } from "@/lib/dinheiro";
 
 // Sem o Pix com QR Code (sem chave cadastrada), o painel cobra como sempre.
-const PIX_SEM_QR = { codigoDe: () => null, nome: null, convidar: false };
+const PIX_SEM_QR = { codigoDe: () => null, nome: null, carregando: false, daCopia: false, convidar: false };
 
 // Painel de pagamento: métodos, valores, troco, divisão e o botão de confirmar.
 // `pix` vem do gancho useCobrancaPix (rodada 230): o código do QR de cada valor.
@@ -188,8 +189,9 @@ export default function PainelPagamento({ tela, pix = PIX_SEM_QR }) {
                   </button>
                 )}
                 {qrAberto && (
-                  <QrPix codigo={codigo} valor={p.valor} nome={pix.nome} titulo={`Pagamento ${idx + 1} de ${pagamentos.length}`} />
+                  <QrPix codigo={codigo} valor={p.valor} nome={pix.nome} daCopia={pix.daCopia} titulo={`Pagamento ${idx + 1} de ${pagamentos.length}`} />
                 )}
+                {pix.carregando && p.metodo === "pix" && p.valor > 0 && parteComQr === p.uid && <CarregandoQrPix />}
               </div>
             );
           })}
@@ -261,7 +263,8 @@ export default function PainelPagamento({ tela, pix = PIX_SEM_QR }) {
             </div>
           )}
 
-          {codigoDaConta && !gradeAberta && <QrPix codigo={codigoDaConta} valor={total} nome={pix.nome} />}
+          {codigoDaConta && !gradeAberta && <QrPix codigo={codigoDaConta} valor={total} nome={pix.nome} daCopia={pix.daCopia} />}
+          {pix.carregando && singleMetodo === "pix" && total > 0 && !gradeAberta && <CarregandoQrPix />}
 
           {singleMetodo === "dinheiro" && (
             <div className="checkout-view__troco">

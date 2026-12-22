@@ -421,14 +421,14 @@
 /* ── Passo 2 · Pix com QR Code (rodada 230) ─────────────────────── */
 
 /* O QR Code vem para a tela sozinho ao escolher Pix. A margem de rolagem é a
-   altura do rodapé fixo com a folga da barra de baixo, para ele não cobrir o
-   aviso de conferir. */
+   altura do rodapé fixo com a folga da barra de baixo, mais o aviso de
+   conferir, para o rodapé não cobrir nenhum dos dois. */
 .pdv-modulo__pix {
   margin-bottom: 24px;
 }
 
-.pdv-modulo__pix .qr-pix {
-  scroll-margin-bottom: 190px;
+.pdv-modulo__pix .qr-pix__quadro {
+  scroll-margin-bottom: 255px;
 }
 
 .pdv-modulo__convitePix {

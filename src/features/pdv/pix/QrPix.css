@@ -24,6 +24,7 @@
 /* Valor e quem recebe de um lado, copiar do outro: o QR Code fica com a altura. */
 .qr-pix__cabeca {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -34,7 +35,9 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-width: 0;
+  /* O valor nunca quebra em duas linhas: se faltar largura, o copiar desce. */
+  flex: 1 1 0;
+  min-width: min-content;
 }
 
 .qr-pix__titulo {
@@ -50,6 +53,7 @@
   line-height: var(--lh-3xl);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .qr-pix__nome {
@@ -59,8 +63,10 @@
   overflow-wrap: anywhere;
 }
 
-/* O lugar do desenho já nasce reservado: a tela não pula quando ele chega. */
+/* O lugar do desenho já nasce reservado: a tela não pula quando ele chega. É
+   ele que vem para a tela, e a margem traz junto o texto de baixo. */
 .qr-pix__quadro {
+  scroll-margin-bottom: 70px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -85,7 +91,8 @@
   color: var(--gm-red);
 }
 
-.qr-pix__conferir {
+.qr-pix__conferir,
+.qr-pix__guardada {
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -96,12 +103,50 @@
   text-align: left;
 }
 
-.qr-pix__conferir svg {
+.qr-pix__conferir svg,
+.qr-pix__guardada svg {
   flex-shrink: 0;
   width: 18px;
   height: 18px;
   margin-top: 1px;
   color: var(--gm-warn);
+}
+
+/* A chave guardada no aparelho: informa sem disputar com o valor. */
+.qr-pix__guardada {
+  color: var(--gm-muted);
+}
+
+.qr-pix__guardada svg {
+  color: var(--gm-muted);
+}
+
+/* No lugar do QR Code enquanto a chave não chega. */
+.qr-pix__carregando {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
+.qr-pix__carregando svg {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  animation: qr-pix-girar 0.9s linear infinite;
+}
+
+@keyframes qr-pix-girar {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qr-pix__carregando svg {
+    animation: none;
+  }
 }
 
 .qr-pix__copiar {

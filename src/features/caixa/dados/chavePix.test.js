@@ -55,12 +55,24 @@ describe("leitura e gravação da chave Pix", () => {
   });
 
   it("lista as últimas mudanças, da mais nova para a mais velha", async () => {
-    await listarTrocasDaChavePix(5);
+    await listarTrocasDaChavePix({ limite: 6 });
     expect(mock.supabase.calls.map((c) => [c.method, ...c.args])).toEqual([
       ["select", "id,acao,tipo,chave,nome,tipo_antes,chave_antes,quem,quem_nome,quando"],
       ["order", "id", { ascending: false }],
-      ["limit", 5],
+      ["limit", 6],
     ]);
+  });
+
+  it("as mais antigas vêm a partir da última já mostrada", async () => {
+    await listarTrocasDaChavePix({ limite: 21, antesDe: 23 });
+    expect(mock.supabase.calls.map((c) => [c.method, ...c.args]).slice(1)).toEqual([
+      ["lt", "id", 23], ["order", "id", { ascending: false }], ["limit", 21],
+    ]);
+  });
+
+  it("falha ao ler as mudanças vem em error, e não derruba a tela", async () => {
+    mock.supabase.from.mockImplementationOnce(() => { throw new Error("Failed to fetch"); });
+    expect(await listarTrocasDaChavePix({ limite: 6 })).toMatchObject({ data: null, error: { message: "Failed to fetch" } });
   });
 });
 

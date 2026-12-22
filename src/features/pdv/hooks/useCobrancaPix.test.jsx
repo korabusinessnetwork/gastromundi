@@ -63,4 +63,24 @@ describe("useCobrancaPix", () => {
     expect(montar({ ativo: false }).codigoDe(10)).toBeNull();
     expect(useChavePix).toHaveBeenLastCalledWith({ ativo: false });
   });
+
+  it("diz quando a chave é a guardada no aparelho", () => {
+    expect(montar().daCopia).toBe(false);
+    useChavePix.mockReturnValue({ estado: "pronta", chave: CHAVE, origem: "copia" });
+    expect(montar().daCopia).toBe(true);
+  });
+
+  it("diz que está carregando só enquanto a leitura da cobrança não voltou", () => {
+    useChavePix.mockReturnValue({ estado: "carregando", chave: null });
+    expect(montar().carregando).toBe(true);
+    // Fora da cobrança e na maquininha a chave nem é lida.
+    expect(montar({ ativo: false }).carregando).toBe(false);
+    setAppMock({ currentUser: usuario("caixa"), addonHabilitado: (a) => a === "tef", metodosTef: ["pix"] });
+    expect(montar().carregando).toBe(false);
+    setAppMock({ currentUser: usuario("caixa") });
+    for (const estado of ["pronta", "sem_chave", "indisponivel"]) {
+      useChavePix.mockReturnValue({ estado, chave: null });
+      expect(montar().carregando).toBe(false);
+    }
+  });
 });

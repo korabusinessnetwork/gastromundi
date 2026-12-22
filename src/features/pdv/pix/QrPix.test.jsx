@@ -69,6 +69,15 @@ describe("QrPix", () => {
     expect(screen.getByRole("button", { name: "Copiar código" })).toBeInTheDocument();
   });
 
+  it("com a chave guardada no aparelho, avisa numa linha discreta", async () => {
+    const { rerender } = render(<QrPix {...props} daCopia />);
+    await screen.findByRole("img", { name: /30,00/ });
+    expect(screen.getByText(/guardada neste aparelho/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    rerender(<QrPix {...props} />);
+    expect(screen.queryByText(/guardada neste aparelho/)).toBeNull();
+  });
+
   it("vem para a tela quando aparece, e não rola a página enquanto a pessoa digita o cadastro", async () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
@@ -76,6 +85,9 @@ describe("QrPix", () => {
       const { unmount } = render(<QrPix {...props} />);
       await screen.findByRole("img", { name: /30,00/ });
       expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      // O alvo é o quadro do código: em tela baixa o cartão inteiro não cabe, e
+      // rolar até o topo dele deixava o código cortado pelo rodapé.
+      expect(scrollIntoView.mock.contexts[0]).toHaveClass("qr-pix__quadro");
       unmount();
       render(<QrPix {...props} rolar={false} />);
       await screen.findByRole("img", { name: /30,00/ });

@@ -105,24 +105,27 @@ export function conferirCadastroPix({ tipo, chave, nome, cidade }) {
   return { dados: { tipo, chave: normalizada.chave, nome: nomeTexto, cidade: cidadeTexto }, erros };
 }
 
-export const CHAVE_PIX_SEM_INTERNET = "Sem internet. Mudar a chave Pix precisa de conexão, confira a rede e tente de novo.";
 export const CHAVE_PIX_AINDA_NAO = "O cadastro da chave Pix ainda não está disponível. Tente de novo mais tarde.";
 export const CHAVE_PIX_OUTRA_ABA = "Outra aba deste navegador entrou em outro estabelecimento. Nada foi alterado, saia e entre de novo para mudar a chave Pix.";
-export const CHAVE_PIX_SEM_CONFIRMACAO = "O sistema não confirmou a mudança. Confira a chave e tente de novo.";
+// O banco pode ter gravado antes de a resposta se perder: a frase não afirma
+// nem que mudou nem que não mudou.
+export const CHAVE_PIX_SEM_CONFIRMACAO = "Não deu para confirmar se a mudança entrou. Confira a internet e tente de novo.";
 export const CHAVE_PIX_NAO_SALVA = "Não deu para mudar a chave Pix. Nada foi alterado, tente de novo.";
 
 // Texto técnico do Postgres que nunca vai para a tela.
 const TECNICO = /permission denied|violates|policy|does not exist|syntax|null value/i;
 
 /**
- * A recusa do banco ao salvar ou remover a chave, como a tela mostra.
+ * A recusa do banco ao salvar ou remover a chave, como a tela mostra. Erro sem
+ * código não veio do banco (rede, tempo limite, servidor no caminho), e aí não
+ * dá para saber se a mudança entrou.
  *
  * @param {{ code?: string, message?: string }|null|undefined} error
  * @returns {string|null} null quando não houve erro
  */
 export function recusaDaChavePix(error) {
   if (!error) return null;
-  if (isErroDeRede(error)) return CHAVE_PIX_SEM_INTERNET;
+  if (isErroDeRede(error) || !error.code) return CHAVE_PIX_SEM_CONFIRMACAO;
   if (error.code === "PGRST202" || error.code === "42883") return CHAVE_PIX_AINDA_NAO;
   const mensagem = String(error.message ?? "");
   // Cargo, mensalidade e dado errado: frases nossas, da migration 20270301.
@@ -133,16 +136,18 @@ export function recusaDaChavePix(error) {
 /**
  * Uma linha do registro das trocas em uma frase: quem fez o quê. Mostra a chave
  * de antes e a de depois, porque é o que o dono precisa para saber para onde o
- * dinheiro foi.
+ * dinheiro foi. O login vem junto do nome, que qualquer administrador muda no
+ * cadastro.
  *
  * @param {object} t linha de chave_pix_trocas
  * @returns {string}
  */
 export function fraseDaTrocaDaChave(t) {
+  const quem = t.quem && t.quem !== t.quem_nome ? `${t.quem_nome} (${t.quem})` : t.quem_nome;
   const depois = formatarChavePix(t.tipo, t.chave);
   const antes = formatarChavePix(t.tipo_antes, t.chave_antes);
-  if (t.acao === "cadastrou") return `${t.quem_nome} cadastrou a chave ${depois}`;
-  if (t.acao === "removeu") return `${t.quem_nome} removeu a chave ${antes}`;
-  if (t.chave === t.chave_antes) return `${t.quem_nome} mudou o nome ou a cidade de quem recebe, com a mesma chave`;
-  return `${t.quem_nome} trocou a chave ${antes} por ${depois}`;
+  if (t.acao === "cadastrou") return `${quem} cadastrou a chave ${depois}`;
+  if (t.acao === "removeu") return `${quem} removeu a chave ${antes}`;
+  if (t.chave === t.chave_antes) return `${quem} mudou o nome ou a cidade de quem recebe, com a mesma chave`;
+  return `${quem} trocou a chave ${antes} por ${depois}`;
 }
