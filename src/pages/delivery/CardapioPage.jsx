@@ -42,6 +42,7 @@ import {
   lembrarEntrega,
 } from "@/features/delivery/regras/deliveryDispositivo";
 import { useCarrinho } from "./useCarrinho";
+import { usePedirDeNovo } from "./usePedirDeNovo";
 import { useRepetirEnquantoVisivel } from "./useRepetirEnquantoVisivel";
 import CardapioLista from "./CardapioLista";
 import ProdutoModal from "./ProdutoModal";
@@ -134,6 +135,9 @@ export default function CardapioPage() {
   const [recusouSemPedidos, setRecusouSemPedidos] = useState(false);
 
   const { itens, adicionar, remover, alterarQtd, limpar, quantidade } = useCarrinho(slug);
+  // "Pedir de novo" de Meus pedidos: enche a sacola e guarda o que ela tem a
+  // dizer sobre isso (o que não entrou, o que falta conferir).
+  const pedirDeNovo = usePedirDeNovo({ cardapio, adicionar, limpar });
 
   // ── Acompanhar o pedido sem conta ──────────────────────────────────
   // O aparelho guarda uma identidade anônima e o pedido nasce carimbado
@@ -264,6 +268,13 @@ export default function CardapioPage() {
   // pedidos, como sempre recebeu.
   const recebePedidos = cardapio?.recebe_pedidos !== false && !recusouSemPedidos;
   const podePedir = aberto && recebePedidos;
+  // Sem poder pedir, a barra da sacola não existe: o pedido refeito entraria
+  // escondido. O botão trava e diz por quê.
+  const motivoSemPedir = podePedir
+    ? ""
+    : recebePedidos
+      ? "O estabelecimento está fechado agora. Você pode pedir de novo quando ele abrir."
+      : RECADO_SEM_PEDIDOS_ONLINE;
   const retirada = entrega.tipo === "retirada";
 
   // Esquecer o aparelho é a saída de quem pediu no celular de outra
@@ -271,6 +282,7 @@ export default function CardapioPage() {
   // tendo acompanhamento.
   function esquecerAparelho() {
     esquecerDispositivo();
+    pedirDeNovo.esquecer();
     setHistorico([]);
     setHistoricoEm(null);
     setTela(null);
@@ -289,6 +301,22 @@ export default function CardapioPage() {
   function onAdicionar(item) {
     adicionar(item);
     setProdutoAberto(null);
+  }
+
+  function refazerPedidoAntigo(refeito, modo) {
+    pedirDeNovo.refazer(refeito, modo);
+    setTela("sacola");
+  }
+
+  // Conferir troca a sacola pelo produto, um passo por vez; concluir ou
+  // desistir volta para ela.
+  function conferirItem(item) {
+    if (pedirDeNovo.conferir(item)) setTela(null);
+  }
+
+  function fecharSacola() {
+    pedirDeNovo.avisosLidos();
+    setTela(null);
   }
 
   async function confirmarPedido() {
@@ -338,6 +366,7 @@ export default function CardapioPage() {
     // pedido não tinha ido e mandava tudo de novo. Pedido duplicado, entrega
     // duplicada, cobrança duplicada — e o estabelecimento sem saber qual vale.
     limpar();
+    pedirDeNovo.esquecer();
   }
 
   function fecharConfirmacao() {
@@ -494,6 +523,24 @@ export default function CardapioPage() {
         />
       )}
 
+      {pedirDeNovo.conferindo && (
+        <ProdutoModal
+          produto={pedirDeNovo.conferindo.produto}
+          inicial={pedirDeNovo.conferindo}
+          aviso={pedirDeNovo.conferindo.recado}
+          lojaAberta={podePedir}
+          rotuloFechada={recebePedidos ? undefined : "Pedidos indisponíveis"}
+          onFechar={() => {
+            pedirDeNovo.desistirDaConferencia();
+            setTela("sacola");
+          }}
+          onAdicionar={(linha) => {
+            pedirDeNovo.concluirConferencia(linha);
+            setTela("sacola");
+          }}
+        />
+      )}
+
       {tela === "sacola" && (
         <SacolaModal
           itens={revisao.linhas}
@@ -501,7 +548,10 @@ export default function CardapioPage() {
           pedidoMinimo={cardapio.pedido_minimo}
           temFora={revisao.temFora}
           temPrecoNovo={revisao.temPrecoNovo}
-          onFechar={() => setTela(null)}
+          refeito={pedirDeNovo.refeito}
+          onConferir={conferirItem}
+          onDeixarDeFora={pedirDeNovo.deixarDeFora}
+          onFechar={fecharSacola}
           onAlterarQtd={alterarQtd}
           onRemover={remover}
           onAvancar={() => setTela("entrega")}
@@ -545,6 +595,12 @@ export default function CardapioPage() {
           onFechar={() => setTela(null)}
           onTentarDeNovo={recarregarHistorico}
           onEsquecer={esquecerAparelho}
+          pedirDeNovo={{
+            cardapio,
+            travado: motivoSemPedir,
+            itensNaSacola: quantidade,
+            onRefazer: refazerPedidoAntigo,
+          }}
         />
       )}
 

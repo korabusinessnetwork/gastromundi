@@ -1,0 +1,170 @@
+# Pedir de novo em um toque, em Meus pedidos do cardápio online (rodada 232)
+
+## 1. Escopo
+Em **Meus pedidos**, no cardápio online, cada pedido antigo ganha o botão **Pedir de novo**. Um toque refaz a
+sacola com as mesmas quantidades, escolhas e observações, no cardápio e nos preços de hoje, e abre a sacola
+para a pessoa conferir. Nada é enviado: o caminho até confirmar é o de sempre.
+
+- **No banco** (migration `20270303_pedir_de_novo.sql`, só a função `meus_pedidos_delivery`): cada item passa a
+  devolver também `produto_id`, `combo_id`, `complementos` (sempre `[{id, qtd}]`), `escolhas` (o texto das
+  escolhas que o servidor escreveu no pedido) e `obs` (a observação do cliente). `nome` e `qtd` continuam onde
+  estavam, e o pedido não ganha chave nenhuma.
+- **Na regra** (`src/features/delivery/regras/pedirDeNovo.js`, funções puras): cada item do pedido, contra o
+  cardápio de hoje, termina em um de três lugares. **Pronto** vai para a sacola. **Revisar** espera a pessoa
+  conferir. **Fora** é avisado pelo nome.
+- **Na tela**:
+  - o botão, em cada pedido antigo;
+  - a pergunta "Sua sacola já tem 3 itens. Quer juntar ou trocar?", só quando há itens na sacola;
+  - no alto da sacola, "Pedido refeito com os preços de hoje. Confira antes de seguir.", o que ficou de fora
+    pelo nome, e cada item que falta conferir com o motivo, **Conferir** e **Deixar de fora**;
+  - **Conferir** abre o produto com o que sobrou do pedido já marcado, o motivo no topo e a pergunta que falta
+    destacada. Adicionar, ou fechar, volta para a sacola;
+  - com nada do pedido disponível, "Nada deste pedido está disponível hoje." e **Ver o cardápio**;
+  - com a loja fechada ou sem receber pedidos online, o botão travado com o motivo escrito embaixo.
+
+Por que é intuitivo: a ação mais comum de quem abre a tela é um botão grande dentro do próprio pedido; o
+resultado aparece na hora, na sacola que a pessoa já conhece; ela só responde alguma coisa quando a resposta
+muda o que ela já montou; e o que não deu certo é dito pelo nome, com o botão que resolve ao lado.
+
+## 2. Fora de escopo
+- O último pedido em destaque no topo do cardápio e a mudança do momento da avaliação (próximos passos). A
+  `registrar_feedback_cliente` não foi tocada.
+- `cardapio_publico`, `criar_pedido_delivery`, `montar_grupo_escolha_delivery` e `src/features/cardapio` (rodada
+  231), `CardapioLista.jsx` e a vitrine de combos (PR 286).
+- Mostrar em Meus pedidos as escolhas e a observação de cada item: a tela continua com nome e quantidade.
+- Aplicar a migration no Supabase, backlog, notas de atualização e histórico do loop: ficam com a integração.
+
+## 3. Origem e decisões que este item honra
+- Pedido do dono (2026-12-22, aprovado): só o botão nesta rodada; preço sempre o de hoje; o servidor já
+  recalcula.
+- `meus_pedidos_delivery` é portadora de segredo (quem tem o id do aparelho lê): o filtro por estabelecimento e
+  por impressão do aparelho (20270207), o teto de 20 pedidos e o que fica de fora (telefone, nome, complemento
+  do endereço, aparelho, id do pedido e do item) não mudam.
+- **Decisões tomadas aqui:**
+  - **`escolhas` entra na resposta** (o `escolhas_texto` da 20270204, da própria linha do item). O pedido do
+    dono é avisar pelo nome o que saiu do cardápio, e a opção que saiu não está mais no cardápio que a página
+    lê: sem o texto, o aviso seria "uma escolha saiu", sem dizer qual. É texto que o servidor escreveu com o que
+    essa mesma pessoa escolheu. Buscar o nome pelo id gravado foi descartado: antes da 20270207 o pedido
+    gravava qualquer id que chegasse, e a busca viraria um jeito de ler o nome de produto não publicado.
+  - **Não sai preço por item.** Nada na tela usa o preço antigo.
+  - **Item com qualquer escolha que saiu espera a pessoa, mesmo quando a escolha era opcional.** O id que sumiu
+    não diz de qual pergunta era. Numa pizza meio a meio, de 1 a 2 sabores, a metade que saiu deixaria a regra
+    satisfeita e viraria uma pizza inteira do outro sabor. Um toque a mais é o preço de nunca montar item errado
+    em silêncio, e o resto do pedido entra sem esperar.
+  - **"Pedido antigo" é o entregue, o cancelado, ou o que passou de 6 horas.** No pedido a caminho, o botão ao
+    lado do status convidaria a mandar o mesmo pedido duas vezes. As 6 horas cobrem a loja que esquece de
+    avançar a etapa.
+  - **O obrigatório que ficou sem opção conta como "fora"**, igual ao "Indisponível no momento" da vitrine:
+    abrir o produto não resolveria.
+  - **A conferência do que espera é refeita ao tocar em Conferir**, porque o cardápio se atualiza sozinho. O item
+    que saiu vira aviso, e o que voltou a fechar entra na sacola.
+  - **A linha da sacola passou a ser montada em um lugar só** (`montarLinhaDaSacola` e
+    `complementosDasSelecoes`, em `carrinho.js`), usado pelo produto aberto pelo cardápio e pelo Pedir de novo.
+    De quebra, o mesmo subgrupo pendurado em dois grupos do produto conta uma vez, como o servidor conta; antes a
+    página contava duas, e o servidor recusava o pedido quando o subgrupo aceitava uma escolha só.
+  - **Forma antiga das escolhas: quem normaliza é o banco**, com as mesmas funções da `criar_pedido_delivery`
+    (`delivery_opcao_canonica`, `delivery_qtd_do_payload`, `delivery_complementos_forma_ok`). O que não tem a
+    forma aceita volta nulo. A página não abre lista crua, que podia ter megabytes.
+
+## 4. Arquivos afetados
+- `supabase/migrations/20270303_pedir_de_novo.sql` (nova)
+- `scripts/cenarios-banco/132-pedir-de-novo.sql` (novo) e `scripts/cenarios-banco/rodar.sh` (reaplica a migration)
+- `scripts/cenarios-banco/98-delivery-seguranca-pedido.sql`: uma conferência comparava o item inteiro com
+  `{nome, qtd}`; agora confere que contém os dois. O que ela prova (cada loja vê só o seu pedido) não mudou.
+- `src/features/delivery/regras/pedirDeNovo.js` (novo) e `carrinho.js`
+- `src/pages/delivery/PedirDeNovo.jsx` e `.css`, `PedidoRefeito.jsx` e `.css`, `usePedirDeNovo.js` (novos)
+- `src/pages/delivery/MeusPedidos.jsx`, `CardapioPage.jsx`, `SacolaModal.jsx`, `ProdutoModal.jsx` e `.css`
+- `docs/03_REGRAS_DE_NEGOCIO/DELIVERY.md`
+- Testes novos: `pedirDeNovo.test.js`, `PedirDeNovo.test.jsx`, `PedidoRefeito.test.jsx`,
+  `CardapioPage.pedirDeNovo.test.jsx`, `src/lib/pedirDeNovoSqlGuard.test.js`, e casos novos em
+  `carrinho.test.js`, `ProdutoModal.test.jsx` e `MeusPedidos.test.jsx`.
+
+## 5. Critérios de aceite
+1. Um toque, com a sacola vazia, abre a sacola com as mesmas quantidades, escolhas e observação, no preço de
+   hoje. Prova: "abre a sacola pronta, com escolhas, observação e o preço de hoje" em
+   `CardapioPage.pedirDeNovo`.
+2. O que chega ao servidor é o mesmo pedido, e o servidor cobra o preço de hoje. Prova: "o que vai ao servidor é
+   o mesmo pedido..." em `CardapioPage.pedirDeNovo`; bloco 4 do cenário 132 (o que a função devolve, mandado de
+   volta à `criar_pedido_delivery` depois de o dono mudar dois preços, vira os mesmos itens: 206 vira 220).
+3. A linha refeita tem o formato que a sacola espera, com nome, preço, grupo e regra de hoje, inclusive em
+   subgrupo e em grupo que cobra o sabor mais caro. Prova: "refazerPedido, o que volta para a sacola" em
+   `pedirDeNovo.test.js` e `montarLinhaDaSacola` em `carrinho.test.js`.
+4. O que saiu do cardápio é avisado pelo nome e não trava o resto. Prova: "o que saiu é avisado pelo nome e o
+   resto segue para a entrega" na página; "refazerPedido, o que saiu do cardápio" na regra.
+5. Falta uma escolha obrigatória: o aviso leva ao produto, aberto com o que sobrou, e completar põe o item na
+   sacola. Prova: "obrigatório novo: o aviso leva ao produto..." na página; "ProdutoModal aberto a partir de um
+   pedido antigo".
+6. Nenhuma escolha some calada, nem a opcional; meia pizza não vira inteira. Prova: "escolha opcional que saiu
+   também não some calada" e "meia pizza que saiu..." em `pedirDeNovo.test.js`.
+7. Com itens na sacola, nada muda até a pessoa responder; juntar mantém, trocar tira. Prova: "Pedir de novo,
+   sacola que já tem itens" na página.
+8. Nada mais existe: a tela diz, a sacola não muda, e o botão leva ao cardápio. Prova: "nada mais existe..." na
+   página.
+9. Loja fechada ou sem pedidos online: botão travado, com o motivo escrito e lido junto com ele, e nada entra
+   escondido. Prova: "Pedir de novo, quando não dá" na página.
+10. Pedido de antes da 20270207: id solto, maiúsculas, zero à esquerda e id repetido voltam normalizados e
+    somados; texto, objeto, chave extra, lista gigante e número voltam nulos, e o nulo vira item a conferir.
+    Prova: bloco 3 do cenário 132; "escolhas de pedido antigo que o servidor não conseguiu ler..." na regra.
+11. A resposta só cresce no que falta para refazer: por item, as cinco chaves novas; no pedido, nenhuma. Não saem
+    telefone, nome, complemento do endereço, aparelho, id do pedido nem id do item. Prova: bloco 1 do cenário
+    132; `pedirDeNovoSqlGuard`.
+12. Outro aparelho, aparelho vazio, loja que não existe e a mesma pessoa em outra loja não veem o pedido. Prova:
+    bloco 2 do cenário 132 e item 3 do cenário 98.
+13. Página nova com a função antiga: Meus pedidos igual a hoje, sem o botão. Prova: "página nova com o servidor
+    antigo..." na página. Página antiga com a função nova: as chaves de antes continuam. Prova: bloco 1 do 132.
+14. Combo segue as mesmas regras. Prova: "combo segue a mesma regra, pelo combo_id" e o combo dos blocos 1 e 4
+    do cenário 132.
+15. O botão é do pedido antigo, não do que está a caminho. Prova: `pedidoAntigo` em `pedirDeNovo.test.js` e
+    "aparece no pedido entregue e não no que está a caminho" em `MeusPedidos.test.jsx`.
+16. A migration muda só o objeto do item, repete as permissões e avisa o vigia. Prova: `pedirDeNovoSqlGuard` e a
+    reaplicação no fim dos cenários.
+
+## 6. Edge cases
+- **Produto renomeado, ou o mesmo cadastro reaproveitado para outra coisa:** a sacola mostra o nome de hoje, e é
+  ele que a pessoa confere. O aviso do que ficou de fora usa o nome do pedido.
+- **A mesma opção em duas perguntas** (dois grupos pela mesma categoria): o pedido não guarda de qual pergunta
+  era. As duas voltam em branco e o item espera a pessoa.
+- **Máximo do grupo menor que o escolhido:** o grupo volta em branco, com "As opções deste item mudaram desde o
+  pedido."
+- **O cardápio muda com a sacola aberta:** `revisarSacola` continua marcando o que saiu e o preço novo, e o
+  Conferir refaz a conta com o cardápio de agora.
+- **Juntar passa de 100 linhas:** o servidor recusa no fim, com a frase dele ("Pedido com itens demais"). Um
+  pedido só nunca passa de 100.
+- **Item igual ao que já está na sacola:** vira outra linha, como quem adiciona pelo cardápio.
+- **Recarregar a página:** a sacola fica (é do navegador); os avisos e o que esperava conferência somem, e o botão
+  refaz.
+- **Sacola fechada só com item esperando:** a barra da sacola não aparece, porque não há item nela. Tocar em
+  Pedir de novo traz de volta.
+- **A loja fecha com a pergunta aberta:** a pergunta dá lugar ao botão travado com o motivo.
+- **Observação antiga com mais de 400 caracteres** (só antes da 20260905, e não pela tela, que para em 200): volta
+  cortada nos 400 que o pedido aceita.
+
+## 7. Ordem segura de publicação
+1. **Deploy do app primeiro.** Com a função antiga, os campos não vêm e o botão não aparece. O resto da tela é o
+   mesmo.
+2. **Depois, a migration** `20270303_pedir_de_novo.sql`. Depende da 20270207 e recusa aplicar sem ela. A página
+   que já estava aberta com o app novo passa a mostrar o botão na próxima leitura de Meus pedidos (45 segundos com
+   a tela aberta). A aba aberta antes do deploy ignora os campos novos.
+3. A ordem contrária também não quebra nada. Voltar atrás é reaplicar a função da 20270207: o botão some.
+
+## Resultado do build (2026-12-22)
+16 de 16 critérios em sim. Vistos falhando antes da correção, pelo motivo certo:
+
+- **Banco:** o cenário 132 contra o banco sem a migration (1810 conferências verdes sem ela) caiu em "FALHOU: 1. o
+  produto volta com o id, as escolhas com quantidade...", "FALHOU: 2. o mesmo aparelho vê em cada loja só o pedido
+  daquela loja" (a observação não vinha), "FALHOU: 3. id solto..." e, no ciclo, na recusa do próprio servidor por
+  item sem produto. A guarda, 5 de 8 com a migration vazia.
+- **Regra:** 20 de 23 contra um esqueleto; a linha da sacola, 2 de 2 (a função não existia).
+- **Telas:** 25 casos novos (sem botão, sem aviso, produto aberto em branco).
+- **Recorte de pedido antigo:** 5 de 5.
+
+A tela foi aberta no navegador, em 390 pixels de largura, com as respostas do servidor simuladas na própria
+máquina: lista, sacola com aviso e item a conferir, produto preenchido, pergunta, nada disponível e loja fechada.
+
+## Resíduos (registrados, fora deste item)
+- **Próximos passos do dono:** o último pedido em destaque no topo do cardápio e a mudança do momento da
+  avaliação.
+- **A observação do item passa a sair para quem tem o id do aparelho.** É o que a própria pessoa digitou, e o
+  botão precisa dela. Quem pede no celular de outra pessoa tem o "Não é você? Limpar deste aparelho", como antes.
+- **Dois grupos pela mesma categoria no mesmo produto** já eram recusados pela `criar_pedido_delivery` quando cada
+  um aceita uma escolha só (a mesma opção conta nos dois). Anterior a esta rodada, e a função é da rodada 231.

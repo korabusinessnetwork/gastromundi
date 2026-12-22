@@ -264,8 +264,11 @@ SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.delivery_pedidos WHERE di
 SET LOCAL ROLE anon;
 SELECT teste.conferir(jsonb_array_length(public.meus_pedidos_delivery('loja-a', 'cccccccc-1111-4111-8111-000000000001')) = 1
                       AND jsonb_array_length(public.meus_pedidos_delivery('loja-b', 'cccccccc-1111-4111-8111-000000000001')) = 1
+                      -- Contém, e não igual: desde a 20270303 o item traz também o que falta
+                      -- para pedir de novo (o formato inteiro está no cenário 132).
                       AND public.meus_pedidos_delivery('loja-b', 'cccccccc-1111-4111-8111-000000000001') -> 0 -> 'itens'
-                          = '[{"qtd": 2, "nome": "Hambúrguer B"}]'::jsonb
+                          @> '[{"qtd": 2, "nome": "Hambúrguer B"}]'::jsonb
+                      AND jsonb_array_length(public.meus_pedidos_delivery('loja-b', 'cccccccc-1111-4111-8111-000000000001') -> 0 -> 'itens') = 1
                       AND public.meus_pedidos_delivery('loja-b', gen_random_uuid()) = '[]'::jsonb,
   '3. o próprio aparelho continua vendo os pedidos dele em cada loja, e outro id não vê nada');
 RESET ROLE;

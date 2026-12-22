@@ -1,0 +1,275 @@
+// @vitest-environment jsdom
+//
+// Rodada 232: "Pedir de novo" na vitrine inteira, do toque em Meus pedidos até
+// o que chega ao servidor. As regras e o carrinho são os de verdade; só as idas
+// ao servidor viram dublê.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, act, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+const SLUG = "resto";
+
+const { mockCarregarCardapio, mockCalcularTaxa, mockViaCep, mockGeocodificar, mockEnviarPedido, mockMeusPedidos } =
+  vi.hoisted(() => ({
+    mockCarregarCardapio: vi.fn(),
+    mockCalcularTaxa: vi.fn(),
+    mockViaCep: vi.fn(),
+    mockGeocodificar: vi.fn(),
+    mockEnviarPedido: vi.fn(),
+    mockMeusPedidos: vi.fn(),
+  }));
+
+vi.mock("@/lib/supabase", async () => {
+  const { createMockSupabase } = await import("@/test/mockSupabase");
+  return { supabase: createMockSupabase() };
+});
+
+vi.mock("@/features/delivery/delivery", async () => {
+  const real = await vi.importActual("@/features/delivery/delivery");
+  return {
+    ...real,
+    carregarCardapio: mockCarregarCardapio,
+    calcularTaxaEntrega: mockCalcularTaxa,
+    buscarEnderecoViaCep: mockViaCep,
+    localizarEndereco: mockGeocodificar,
+    enviarPedido: mockEnviarPedido,
+    meusPedidos: mockMeusPedidos,
+  };
+});
+
+vi.mock("@/features/tenant/dados/tenant", () => ({
+  buscarBrandingPorSlug: vi.fn(() => Promise.resolve({ data: null, error: null })),
+}));
+
+vi.mock("@/lib/tenantSlug", () => ({
+  slugDoSubdominio: () => SLUG,
+  resolverSlugTenant: () => SLUG,
+  slugDaVitrine: () => ({ slug: SLUG, origem: "subdominio" }),
+}));
+
+import CardapioPage from "./CardapioPage";
+
+const ADICIONAIS = {
+  id: "g-extra", nome: "Adicionais", min: 0, max: 0, subgrupos: [],
+  itens: [{ id: "bacon", nome: "Bacon", preco: 5 }],
+};
+const BORDA = {
+  id: "g-borda", nome: "Borda", min: 1, max: 1, subgrupos: [],
+  itens: [{ id: "catupiry", nome: "Catupiry", preco: 8 }, { id: "sem", nome: "Sem borda", preco: 0 }],
+};
+const LANCHE = { produto_id: 7, nome: "X-Burguer", preco: 30, categoria: "Lanches", grupos: [ADICIONAIS] };
+const PIZZA = { produto_id: 8, nome: "Pizza Grande", preco: 50, categoria: "Pizzas", grupos: [BORDA] };
+const REFRI = { produto_id: 9, nome: "Refrigerante", preco: 8, categoria: "Bebidas", grupos: [] };
+
+const CARDAPIO = { aberto: true, pedido_minimo: 0, tempo_preparo_min: 40, produtos: [LANCHE, PIZZA, REFRI], combos: [] };
+
+const itemLanche = {
+  nome: "X-Burguer", qtd: 2, produto_id: 7, combo_id: null,
+  complementos: [{ id: "bacon", qtd: 2 }], escolhas: "2x Bacon", obs: "sem cebola",
+};
+const itemBolo = { nome: "Bolo do dia", qtd: 1, produto_id: 99, combo_id: null, complementos: [], escolhas: null, obs: null };
+const itemPizza = { nome: "Pizza Grande", qtd: 1, produto_id: 8, combo_id: null, complementos: [], escolhas: null, obs: "bem assada" };
+
+const pedidoCom = (...itens) => ({
+  numero: "261201-004", status: "entregue", total: 60, taxa_entrega: 5, tipo_entrega: "entrega",
+  endereco: "Rua X, 10", created_at: "2026-12-01T22:00:00Z", itens,
+});
+
+const NA_SACOLA = {
+  _linha: "linha-1", produto_id: 9, combo_id: null, nome: "Refrigerante", preco: 8, qtd: 1, complementosEscolhidos: [], obs: "",
+};
+const chaveSacola = `kora.delivery.sacola.${SLUG}`;
+const sacolaGuardada = () => JSON.parse(sessionStorage.getItem(chaveSacola));
+
+async function abrirMeusPedidos(...itens) {
+  mockMeusPedidos.mockResolvedValue({ data: [pedidoCom(...itens)], error: null });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  await act(async () => {
+    render(<CardapioPage />);
+  });
+  await user.click(screen.getByRole("button", { name: "Meus pedidos" }));
+  return user;
+}
+const pedirDeNovo = () => screen.getByRole("button", { name: /Pedir de novo/ });
+const sacola = () => screen.getByText("Sua sacola").closest(".modal-painel");
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  sessionStorage.clear();
+  localStorage.clear();
+  Element.prototype.scrollIntoView = vi.fn();
+  mockCarregarCardapio.mockResolvedValue({ data: CARDAPIO, error: null });
+  mockViaCep.mockResolvedValue({ data: null, error: null });
+  mockGeocodificar.mockResolvedValue({ data: null, error: null });
+  mockCalcularTaxa.mockResolvedValue({ data: { ok: true, taxa: 7.5 }, error: null });
+  mockEnviarPedido.mockResolvedValue({ data: { ok: true, numero: "261222-001" }, error: null });
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  sessionStorage.clear();
+  localStorage.clear();
+});
+
+describe("Pedir de novo, um toque", () => {
+  it("abre a sacola pronta, com escolhas, observação e o preço de hoje", async () => {
+    const user = await abrirMeusPedidos(itemLanche);
+    await user.click(pedirDeNovo());
+
+    const painel = within(sacola());
+    expect(painel.getByText("X-Burguer")).toBeInTheDocument();
+    expect(painel.getByText("2x Bacon")).toBeInTheDocument();
+    expect(painel.getByText("Obs.: sem cebola")).toBeInTheDocument();
+    // (30 + 2 x 5) x 2, e não o total antigo do pedido.
+    expect(painel.getByRole("button", { name: /Ir para a entrega/ })).toHaveTextContent("R$ 80,00");
+    expect(painel.getByText(/Pedido refeito com os preços de hoje/)).toBeInTheDocument();
+  });
+
+  it("o que vai ao servidor é o mesmo pedido, e o aviso não sobra para o próximo", async () => {
+    const user = await abrirMeusPedidos(itemLanche);
+    await user.click(pedirDeNovo());
+    await user.click(screen.getByRole("button", { name: /Ir para a entrega/ }));
+    await user.type(screen.getByLabelText("Seu nome"), "Ana");
+    await user.type(screen.getByLabelText("Telefone"), "11912345678");
+    await user.type(screen.getByLabelText("Rua"), "Rua X");
+    await user.type(screen.getByLabelText("Número"), "10");
+    await user.type(screen.getByLabelText(/^CEP/), "90000000");
+    await act(async () => { vi.advanceTimersByTime(1500); });
+    await act(async () => {});
+    await user.click(screen.getByRole("button", { name: "Ir para o pagamento" }));
+    await user.click(screen.getByText("Pix na entrega"));
+    await act(async () => { screen.getByRole("button", { name: /Confirmar pedido/ }).click(); });
+
+    expect(mockEnviarPedido.mock.calls[0][1].itens).toEqual([
+      { produto_id: 7, combo_id: null, qtd: 2, complementos: [{ id: "bacon", qtd: 2 }], obs: "sem cebola" },
+    ]);
+    expect(sacolaGuardada()).toEqual([]);
+
+    // Compra nova, sem Pedir de novo: a sacola não fala mais do pedido antigo.
+    await user.click(screen.getByRole("button", { name: "Voltar ao cardápio" }));
+    await user.click(screen.getByText("Refrigerante"));
+    await user.click(document.querySelector(".modal-rodape .btn--primario"));
+    await user.click(screen.getByRole("button", { name: "Ver a sacola" }));
+    expect(screen.queryByText(/Pedido refeito/)).toBeNull();
+  });
+});
+
+describe("Pedir de novo, sacola que já tem itens", () => {
+  beforeEach(() => sessionStorage.setItem(chaveSacola, JSON.stringify([NA_SACOLA])));
+
+  it("nada muda até a pessoa responder, e juntar mantém o que estava lá", async () => {
+    const user = await abrirMeusPedidos(itemLanche);
+    await user.click(pedirDeNovo());
+    expect(sacolaGuardada().map((i) => i.nome)).toEqual(["Refrigerante"]);
+
+    await user.click(screen.getByRole("button", { name: "Juntar com a sacola" }));
+    expect(sacolaGuardada().map((i) => i.nome)).toEqual(["Refrigerante", "X-Burguer"]);
+    expect(within(sacola()).getByText("Refrigerante")).toBeInTheDocument();
+  });
+
+  it("trocar deixa só o pedido antigo", async () => {
+    const user = await abrirMeusPedidos(itemLanche);
+    await user.click(pedirDeNovo());
+    await user.click(screen.getByRole("button", { name: "Trocar por este pedido" }));
+    expect(sacolaGuardada().map((i) => i.nome)).toEqual(["X-Burguer"]);
+  });
+});
+
+describe("Pedir de novo, cardápio que mudou", () => {
+  it("o que saiu é avisado pelo nome e o resto segue para a entrega", async () => {
+    const user = await abrirMeusPedidos(itemBolo, itemLanche);
+    await user.click(pedirDeNovo());
+    expect(within(sacola()).getByText(/ficou de fora/)).toHaveTextContent("Bolo do dia");
+    expect(sacolaGuardada().map((i) => i.nome)).toEqual(["X-Burguer"]);
+    expect(screen.getByRole("button", { name: /Ir para a entrega/ })).toBeEnabled();
+  });
+
+  it("obrigatório novo: o aviso leva ao produto, e completar põe o item na sacola", async () => {
+    const user = await abrirMeusPedidos(itemPizza, itemLanche);
+    await user.click(pedirDeNovo());
+
+    // O lanche entrou, a pizza espera.
+    expect(sacolaGuardada().map((i) => i.nome)).toEqual(["X-Burguer"]);
+    expect(within(sacola()).getByText("Falta escolher: Borda.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Conferir Pizza Grande" }));
+    expect(screen.queryByText("Sua sacola")).toBeNull();
+    expect(screen.getByLabelText("Alguma observação?")).toHaveValue("bem assada");
+
+    await user.click(screen.getByRole("button", { name: "Catupiry" }));
+    await user.click(document.querySelector(".modal-rodape .btn--primario"));
+
+    // De volta à sacola, completa e sem pendência.
+    expect(sacola()).toBeInTheDocument();
+    expect(screen.queryByText("Falta escolher: Borda.")).toBeNull();
+    expect(sacolaGuardada()).toHaveLength(2);
+    expect(sacolaGuardada()[1]).toMatchObject({
+      nome: "Pizza Grande", obs: "bem assada",
+      complementosEscolhidos: [{ id: "catupiry", preco: 8, grupoId: "g-borda" }],
+    });
+  });
+
+  it("fechar o produto sem completar volta à sacola com a pendência no lugar", async () => {
+    const user = await abrirMeusPedidos(itemPizza, itemLanche);
+    await user.click(pedirDeNovo());
+    await user.click(screen.getByRole("button", { name: "Conferir Pizza Grande" }));
+    await user.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(within(sacola()).getByText("Falta escolher: Borda.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Deixar Pizza Grande de fora" }));
+    expect(screen.queryByText("Falta escolher: Borda.")).toBeNull();
+  });
+
+  it("nada mais existe: diz isso, não mexe na sacola e leva ao cardápio", async () => {
+    sessionStorage.setItem(chaveSacola, JSON.stringify([NA_SACOLA]));
+    const user = await abrirMeusPedidos(itemBolo);
+    await user.click(pedirDeNovo());
+
+    expect(screen.getByText("Nada deste pedido está disponível hoje.")).toBeInTheDocument();
+    expect(sacolaGuardada().map((i) => i.nome)).toEqual(["Refrigerante"]);
+    await user.click(screen.getByRole("button", { name: "Ver o cardápio" }));
+    expect(screen.queryByText("Nada deste pedido está disponível hoje.")).toBeNull();
+    expect(screen.getByText("X-Burguer")).toBeInTheDocument();
+  });
+
+  it("o item que saiu do cardápio enquanto esperava vira aviso, em vez de abrir um produto que não existe", async () => {
+    const user = await abrirMeusPedidos(itemPizza, itemLanche);
+    await user.click(pedirDeNovo());
+    mockCarregarCardapio.mockResolvedValue({ data: { ...CARDAPIO, produtos: [LANCHE] }, error: null });
+    await act(async () => { vi.advanceTimersByTime(2 * 60 * 1000); });
+    await act(async () => {});
+
+    await user.click(screen.getByRole("button", { name: "Conferir Pizza Grande" }));
+    expect(within(sacola()).getByText(/ficou de fora/)).toHaveTextContent("Pizza Grande");
+    expect(screen.queryByRole("button", { name: "Conferir Pizza Grande" })).toBeNull();
+  });
+});
+
+describe("Pedir de novo, quando não dá", () => {
+  it("loja fechada: travado com o motivo, e nada entra escondido na sacola", async () => {
+    mockCarregarCardapio.mockResolvedValue({ data: { ...CARDAPIO, aberto: false }, error: null });
+    const user = await abrirMeusPedidos(itemLanche);
+    expect(pedirDeNovo()).toBeDisabled();
+    expect(pedirDeNovo()).toHaveAccessibleDescription(
+      "O estabelecimento está fechado agora. Você pode pedir de novo quando ele abrir."
+    );
+    await user.click(pedirDeNovo());
+    expect(sacolaGuardada()).toEqual([]);
+  });
+
+  it("estabelecimento sem pedidos online: travado com o mesmo recado da recusa do servidor", async () => {
+    mockCarregarCardapio.mockResolvedValue({ data: { ...CARDAPIO, recebe_pedidos: false }, error: null });
+    await abrirMeusPedidos(itemLanche);
+    expect(pedirDeNovo()).toBeDisabled();
+    expect(pedirDeNovo()).toHaveAccessibleDescription(
+      "Este estabelecimento não está recebendo pedidos pelo cardápio online agora."
+    );
+  });
+
+  it("página nova com o servidor antigo: Meus pedidos igual a hoje, sem o botão", async () => {
+    await abrirMeusPedidos({ nome: "X-Burguer", qtd: 2 });
+    expect(screen.getByText("2× X-Burguer")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Pedir de novo/ })).toBeNull();
+  });
+});

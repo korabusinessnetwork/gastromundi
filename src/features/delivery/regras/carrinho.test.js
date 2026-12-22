@@ -8,6 +8,7 @@ import {
   calcularTroco,
   faltaParaMinimo,
   itensDoCombo,
+  montarLinhaDaSacola,
   podeAumentarItem,
   podeAumentarOpcao,
   precoLinha,
@@ -176,5 +177,44 @@ describe("tetos de quantidade, os mesmos do servidor", () => {
     // Cento fechado: nenhum sabor sobe mais.
     expect(podeAumentarOpcao(cento, { cox: 50, kib: 50 }, "cox")).toBe(false);
     expect(podeAumentarOpcao(cento, { cox: 50, kib: 50 }, "esf")).toBe(false);
+  });
+});
+
+// Rodada 232: a linha da sacola passou a ter um lugar só. O ProdutoModal e o
+// "Pedir de novo" montam pela mesma função.
+describe("montarLinhaDaSacola", () => {
+  const PRODUTO = {
+    produto_id: 7,
+    nome: "Pizza Grande",
+    preco: "10",
+    grupos: [
+      {
+        id: "g1", nome: "Sabores", min: 1, max: 2, regra: "maior",
+        itens: [{ id: 31, nome: "Calabresa", preco: 40 }, { id: 32, nome: "Portuguesa", preco: 60 }],
+        subgrupos: [{ id: "g2", nome: "Borda", min: 0, max: 1, itens: [{ id: "b", nome: "Catupiry", preco: 8 }] }],
+      },
+    ],
+  };
+
+  it("leva o grupo e a regra de cada escolha, inclusive a de subgrupo, e apara a observação", () => {
+    expect(montarLinhaDaSacola(PRODUTO, { g1: { 31: 1, 32: 0 }, g2: { b: 1 } }, { qtd: 2, obs: "  sem azeitona " })).toEqual({
+      produto_id: 7,
+      combo_id: null,
+      nome: "Pizza Grande",
+      preco: 10,
+      qtd: 2,
+      complementosEscolhidos: [
+        { id: 31, nome: "Calabresa", preco: 40, qtd: 1, grupoId: "g1", regra: "maior" },
+        { id: "b", nome: "Catupiry", preco: 8, qtd: 1, grupoId: "g2", regra: "soma" },
+      ],
+      obs: "sem azeitona",
+    });
+  });
+
+  it("o subgrupo que aparece em dois lugares conta uma vez, como o servidor conta", () => {
+    const borda = PRODUTO.grupos[0].subgrupos[0];
+    const repetido = { ...PRODUTO, grupos: [...PRODUTO.grupos, { id: "g3", nome: "Extras", min: 0, max: 0, itens: [], subgrupos: [borda] }] };
+    const linha = montarLinhaDaSacola(repetido, { g2: { b: 1 } }, { qtd: 1, obs: "" });
+    expect(linha.complementosEscolhidos).toHaveLength(1);
   });
 });

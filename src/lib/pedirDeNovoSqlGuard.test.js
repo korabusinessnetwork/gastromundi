@@ -1,0 +1,110 @@
+// Guarda da 20270303 (rodada 232): Pedir de novo, em Meus pedidos.
+//
+// A meus_pedidos_delivery é pública (o id do aparelho é o segredo), então o que
+// ela DEVOLVE importa tanto quanto o que ela filtra. A rodada abriu cinco
+// campos por item, o que falta para refazer a sacola, e nada além disso. Aqui se
+// confere o texto da última definição: uma cópia futura que acrescente telefone,
+// id do pedido ou preço antigo, ou que perca o filtro do aparelho, reprova.
+//
+// Não há Postgres no CI. O comportamento está provado em
+// scripts/cenarios-banco/132-pedir-de-novo.sql.
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "fs";
+import { join } from "path";
+import { MIGRATIONS_DIR, migracoes } from "@/test/migracoes";
+import { pedidoPodeSerRefeito, refazerPedido } from "@/features/delivery/regras/pedirDeNovo";
+
+const NOME = "20270303_pedir_de_novo";
+const ler = (arquivo) => readFileSync(join(MIGRATIONS_DIR, arquivo), "utf8").replace(/\r/g, "");
+const semComentario = (sql) => sql.replace(/--.*$/gm, "");
+const enxuto = (sql) => sql.replace(/\s+/g, " ").trim();
+
+const MARCA = "CREATE OR REPLACE FUNCTION public.meus_pedidos_delivery(";
+function corpoEm(arquivo) {
+  const sql = semComentario(ler(arquivo));
+  const inicio = sql.lastIndexOf(MARCA);
+  return inicio < 0 ? "" : sql.slice(inicio, sql.indexOf("\n$$;", inicio) + 4);
+}
+
+const SQL = semComentario(ler(`${NOME}.sql`));
+const VIGENTE = corpoEm(migracoes().filter((f) => semComentario(ler(f)).includes(MARCA)).at(-1));
+
+/** O objeto de cada item, do jsonb_build_object de 'nome' até o ORDER BY da lista. */
+const INICIO_DO_ITEM = "SELECT jsonb_agg(jsonb_build_object(";
+const ITEM = VIGENTE.slice(VIGENTE.indexOf(INICIO_DO_ITEM), VIGENTE.indexOf("ORDER BY i.nome)"));
+
+/** As colunas lidas de um apelido de tabela, sem repetir e em ordem. */
+const colunas = (sql, apelido) => [...new Set([...sql.matchAll(new RegExp(`\\b${apelido}\\.(\\w+)`, "g"))].map((m) => m[1]))].sort();
+
+describe("o que Meus pedidos devolve", () => {
+  it("por item, só o que a pessoa escolheu: nada de preço antigo nem id da linha", () => {
+    expect(colunas(ITEM, "i")).toEqual(["combo_id", "complementos", "escolhas_texto", "nome", "obs", "produto_id", "qtd"]);
+  });
+
+  it("do pedido, as mesmas colunas de antes; o id só liga os itens", () => {
+    expect(colunas(VIGENTE, "d")).toEqual([
+      "created_at", "dispositivo_hash", "endereco", "id", "numero", "status", "taxa_entrega", "tenant_id", "tipo_entrega", "total",
+    ]);
+    expect([...VIGENTE.matchAll(/\bd\.id\b/g)]).toHaveLength(1);
+    expect(VIGENTE).toContain("WHERE i.pedido_id = d.id AND i.tenant_id = v_tenant");
+    expect(VIGENTE).not.toMatch(/cliente_|complemento_endereco|entrega_lat|entrega_lng/);
+  });
+
+  it("só ao mesmo aparelho, na mesma loja, no máximo 20", () => {
+    expect(enxuto(VIGENTE)).toContain(
+      "WHERE d.tenant_id = v_tenant AND d.dispositivo_hash = public.delivery_dispositivo_hash(p_dispositivo, v_tenant) ORDER BY d.created_at DESC LIMIT 20"
+    );
+    expect(VIGENTE).toMatch(/IF v_tenant IS NULL OR p_dispositivo IS NULL THEN\s+RETURN '\[\]'::jsonb;/);
+    expect(VIGENTE).toMatch(/SECURITY DEFINER\s+SET search_path = public\s+STABLE/);
+  });
+
+  it("texto antigo sem teto não vira resposta de megabytes: tamanho antes da forma, e a forma antes de abrir a lista", () => {
+    const ordem = [
+      "jsonb_typeof(i.complementos) = 'null' THEN '[]'",
+      "jsonb_typeof(i.complementos) <> 'array' THEN NULL",
+      "jsonb_array_length(i.complementos) > 100 THEN NULL",
+      "NOT public.delivery_complementos_forma_ok(i.complementos) THEN NULL",
+      "jsonb_array_elements(i.complementos)",
+    ].map((trecho) => ITEM.indexOf(trecho));
+    expect(ordem.every((p) => p > 0)).toBe(true);
+    expect(ordem).toEqual([...ordem].sort((a, b) => a - b));
+    expect(ITEM).toContain("left(i.obs, 400)");
+  });
+});
+
+describe("a migration", () => {
+  it("muda só o objeto do item: o resto é a função da 20270207 linha a linha", () => {
+    const trocarItem = (corpo) => {
+      const inicio = corpo.indexOf(INICIO_DO_ITEM);
+      return enxuto(corpo.slice(0, inicio) + corpo.slice(corpo.indexOf("ORDER BY i.nome)", inicio)));
+    };
+    expect(trocarItem(corpoEm(`${NOME}.sql`))).toBe(trocarItem(corpoEm("20270207_delivery_seguranca_pedido.sql")));
+  });
+
+  it("não mexe em mais nada do banco, repete as permissões e avisa o vigia por último", () => {
+    expect([...SQL.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)/g)].map((m) => m[1])).toEqual(["meus_pedidos_delivery"]);
+    expect(SQL).not.toMatch(/\b(DROP|ALTER|INSERT|UPDATE|DELETE|CREATE (TABLE|POLICY|TRIGGER|INDEX))\b/);
+    expect(SQL).toContain("REVOKE ALL ON FUNCTION public.meus_pedidos_delivery(text, uuid) FROM PUBLIC;");
+    expect(SQL).toContain("GRANT EXECUTE ON FUNCTION public.meus_pedidos_delivery(text, uuid) TO anon, authenticated;");
+    expect(SQL.trim().endsWith(`SELECT public.vigia_aceitar('${NOME}');`)).toBe(true);
+  });
+
+  it("entra na lista que os cenários reaplicam", () => {
+    const rodar = readFileSync(join(MIGRATIONS_DIR, "../../scripts/cenarios-banco/rodar.sh"), "utf8");
+    expect(rodar).toMatch(new RegExp(`\\b${NOME}\\b`));
+  });
+});
+
+describe("os dois lados falam a mesma língua", () => {
+  it("as chaves que a função escreve são as que a página lê", () => {
+    // O item montado com as chaves tiradas do SQL, uma a uma.
+    const chaves = [...ITEM.matchAll(/'(nome|qtd|produto_id|combo_id|complementos|escolhas|obs)',/g)].map((m) => m[1]);
+    const valores = { nome: "Pizza", qtd: 2, produto_id: 8, combo_id: null, complementos: [], escolhas: null, obs: "bem assada" };
+    const item = Object.fromEntries(chaves.map((c) => [c, valores[c]]));
+    const pedido = { itens: [item] };
+    expect(pedidoPodeSerRefeito(pedido)).toBe(true);
+    expect(refazerPedido(pedido, { produtos: [{ produto_id: 8, nome: "Pizza", preco: 50, grupos: [] }], combos: [] }).linhas).toEqual([
+      { produto_id: 8, combo_id: null, nome: "Pizza", preco: 50, qtd: 2, complementosEscolhidos: [], obs: "bem assada" },
+    ]);
+  });
+});
