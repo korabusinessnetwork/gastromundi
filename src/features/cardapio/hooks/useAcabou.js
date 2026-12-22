@@ -10,6 +10,10 @@ import {
 } from "@/features/cardapio/regras/acabou";
 
 const NOVA_TENTATIVA_MS = 30_000;
+// O canal ao vivo entra em até 10 s, ou o Supabase desiste e tenta de novo, e
+// aí `aoVoltarParaOApp` relê. Passado isso, a segunda leitura pega o que a
+// cozinha avisou entre a primeira e a entrada no canal.
+const CONFERIR_DEPOIS_DO_CANAL_MS = 12_000;
 // O maior prazo que o setTimeout aceita.
 const PRAZO_MAXIMO_MS = 2 ** 31 - 1;
 
@@ -33,6 +37,7 @@ export function useAcabou({ usuario, redeOnline }) {
   const [agora, setAgora] = useState(() => Date.now());
   // Conta o que chegou por fora da leitura: ela pode ter saído do banco antes.
   const mudancas = useRef(0);
+  const lerDeNovo = useRef(() => {});
   const quem = usuario?.id ?? usuario?.username ?? null;
 
   useEffect(() => {
@@ -69,6 +74,7 @@ export function useAcabou({ usuario, redeOnline }) {
       setDisponivel(true);
     };
     ler();
+    lerDeNovo.current = ler;
     const pararDeOuvir = aoVoltarParaOApp(ler);
     return () => {
       ativo = false;
@@ -79,13 +85,18 @@ export function useAcabou({ usuario, redeOnline }) {
 
   useEffect(() => {
     if (!disponivel) return undefined;
-    return assinarAvisos((evento) => {
+    const conferir = setTimeout(() => lerDeNovo.current(), CONFERIR_DEPOIS_DO_CANAL_MS);
+    const cancelar = assinarAvisos((evento) => {
       // A linha só é apagada quando o produto sai do cadastro: até o catálogo
       // ser relido aqui, ele continua travado em vez de voltar à venda.
       if (evento.eventType === "DELETE") return;
       mudancas.current += 1;
       setAvisos((prev) => aplicarAviso(prev, evento.new));
     });
+    return () => {
+      clearTimeout(conferir);
+      cancelar();
+    };
   }, [disponivel]);
 
   // "Só hoje": na meia-noite do estabelecimento o produto volta sozinho.

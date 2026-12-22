@@ -70,6 +70,10 @@ describe.each([
     await tocarNoItem(/Batata frita/);
     const janela = screen.getByRole("dialog", { name: "Batata frita acabou?" });
     expect(janela).toHaveTextContent(/do caixa, do celular do garçom e do cardápio online/);
+    // O adicional do delivery ligado ao produto não acompanha o aviso, então a
+    // janela não promete as escolhas.
+    expect(janela).toHaveTextContent(/O combo que leva este item também para de vender\./);
+    expect(janela).not.toHaveTextContent(/escolhas/);
     expect(within(janela).getByRole("button", { name: /Acabou, só hoje/ })).toHaveTextContent("Volta sozinho amanhã");
     expect(within(janela).getByRole("button", { name: /Acabou, até eu avisar/ })).toBeInTheDocument();
     expect(marcarAcabou).not.toHaveBeenCalled();
@@ -125,6 +129,49 @@ describe.each([
     await tocarNoItem(/Combo do site/);
     expect(await screen.findByRole("button", { name: "Batata frita" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "X-Burguer" })).toBeInTheDocument();
+  });
+
+  // Ajuste 1: o pedido do delivery guarda o id e o texto do que foi escolhido,
+  // e não a escolha. A janela só consegue tirar o prato inteiro, e diz isso.
+  it("prato com escolha que veio do delivery: a janela diz que o aviso vale para o prato inteiro", async () => {
+    mockSupabase.current.setTableResult("grupos_escolha", { data: [{ id: "g1", nome: "Molho", produto_id: 7 }], error: null });
+    preparar({ items: [{ id: "7", name: "Batata frita", qty: 1, obs: ["Molho: Cheddar"] }] });
+    const user = await tocarNoItem(/Batata frita/);
+    const janela = screen.getByRole("dialog", { name: "Batata frita acabou?" });
+    expect(await within(janela).findByText(/O aviso vale para o item inteiro/)).toHaveTextContent(
+      "O aviso vale para o item inteiro. Se acabou só uma escolha dele, como um sabor, toque nela num pedido feito na casa ou avise o gerente.",
+    );
+    await user.click(within(janela).getByRole("button", { name: /Acabou, só hoje/ }));
+    expect(marcarAcabou).toHaveBeenCalledWith(BATATA, { soHoje: true });
+  });
+
+  it("combo com escolha que veio do delivery: a lista diz que o que o cliente escolheu não está nela", async () => {
+    mockSupabase.current.setTableResult("combos", { data: { item_principal_id: 1, combo_produtos: [{ produto_id: 7 }] }, error: null });
+    mockSupabase.current.setTableResult("grupos_escolha", { data: [{ id: "g1", nome: "Bebida", combo_id: COMBO_DELIVERY }], error: null });
+    preparar({ items: [{ id: COMBO_DELIVERY, name: "Combo do site", qty: 1, obs: ["Bebida: Coca"] }] });
+    await tocarNoItem(/Combo do site/);
+    expect(await screen.findByRole("button", { name: "Batata frita" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "O que o cliente escolheu no delivery não aparece aqui. Se foi isso que acabou, toque nele num pedido feito na casa ou avise o gerente.",
+    );
+  });
+
+  it("no item da casa, que já traz as escolhas, e no prato sem escolha, a janela não diz nada disso", async () => {
+    mockSupabase.current.setTableHandler("grupos_escolha", () => ({ data: [{ id: "g1", nome: "Bebida", produto_id: 1 }], error: null }));
+    preparar({ items: [{ id: 1, name: "X-Burguer", qty: 1, combo: { escolhas: [{ produtoId: 9 }] } }] });
+    const user = await tocarNoItem(/X-Burguer/);
+    await user.click(screen.getByRole("button", { name: "X-Burguer" }));
+    expect(screen.getByRole("dialog", { name: "X-Burguer acabou?" })).not.toHaveTextContent(/item inteiro|não aparece aqui/);
+    expect(mockSupabase.current.from).not.toHaveBeenCalledWith("grupos_escolha");
+  });
+
+  it("sem resposta sobre as escolhas, a janela funciona como antes", async () => {
+    mockSupabase.current.setTableError("grupos_escolha", { message: "TypeError: Failed to fetch" });
+    preparar();
+    const user = await tocarNoItem(/Batata frita/);
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(/item inteiro/);
+    await user.click(screen.getByRole("button", { name: /Acabou, só hoje/ }));
+    expect(marcarAcabou).toHaveBeenCalledTimes(1);
   });
 
   it("item sem produto no cadastro diz o que fazer", async () => {

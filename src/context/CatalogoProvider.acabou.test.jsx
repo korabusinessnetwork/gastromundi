@@ -73,8 +73,10 @@ describe("o aviso da cozinha no catálogo", () => {
   it("só hoje volta sozinho na virada do dia, com a tela aberta e sem buscar nada", async () => {
     mock.supabase.setTableResult("produtos_em_falta", { data: [aviso(), aviso({ id: "a2", produto_id: 9, volta_em: null })], error: null });
     await abrir();
+    // Passa a segunda leitura, a que confere o que mudou enquanto o canal abria.
+    await act(async () => { await vi.advanceTimersByTimeAsync(15 * 1000); });
     const antes = leituras();
-    await act(async () => { await vi.advanceTimersByTimeAsync(4 * 3600 * 1000 + 1000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(4 * 3600 * 1000); });
     expect(produto(7).acabou).toBeUndefined();
     expect(produto(9).acabou.id).toBe("a2");
     expect(leituras()).toBe(antes);
@@ -87,6 +89,18 @@ describe("o aviso da cozinha no catálogo", () => {
     expect(produto(7).acabou.acabou_por).toBe("Bea");
     act(() => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: aviso({ voltou_em: "2026-12-22T23:01:00Z" }) }); });
     expect(produto(7).acabou).toBeUndefined();
+  });
+
+  // Ajuste 1: entre a primeira leitura e a entrada no canal, nada avisa o app.
+  it("o aviso gravado enquanto o canal ainda abria não se perde: uma segunda leitura traz, uma vez só", async () => {
+    await abrir();
+    mock.supabase.setTableResult("produtos_em_falta", { data: [aviso()], error: null });
+    expect(produto(7).acabou).toBeUndefined();
+    await act(async () => { await vi.advanceTimersByTimeAsync(15 * 1000); });
+    expect(produtoVendavel(produto(7))).toBe(false);
+    const depois = leituras();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60 * 1000); });
+    expect(leituras()).toBe(depois);
   });
 
   it("a exclusão da linha (o produto saiu do cadastro) não devolve o produto à venda", async () => {

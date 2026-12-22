@@ -169,6 +169,25 @@
   color: var(--gm-muted);
 }
 
+/* A cozinha avisou que a opção escolhida acabou, com a folha aberta. */
+.escolhas-sheet__acabou {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  color: var(--gm-red);
+}
+
+.escolhas-sheet__acabou svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
 .escolhas-sheet__opcoes {
   list-style: none;
   margin: 0;

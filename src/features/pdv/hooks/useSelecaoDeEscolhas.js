@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { resolverOpcoes, regraValida } from "@/features/cardapio/dados/gruposEscolha";
 import { precoComEscolhas } from "@/features/cardapio/regras/combos";
+import { produtoAcabou } from "@/features/cardapio/regras/categoriasProduto";
 
 /**
  * A seleção de um item com grupos de escolha (combo flexível ou produto com
@@ -24,8 +25,33 @@ export const tetoDoGrupo = (grupo) => {
 };
 
 /**
+ * O que foi escolhido e ainda está entre as opções do grupo. O catálogo muda
+ * com a janela aberta (a cozinha avisa que o sabor acabou, rodada 231), e a
+ * opção que saiu da lista não pode contar como feita nem ocupar vaga.
+ */
+function soAsDisponiveis(qtds, opcoes) {
+  const ids = new Set(opcoes.map((o) => String(o.produtoId)));
+  return Object.fromEntries(Object.entries(qtds ?? {}).filter(([id]) => ids.has(id)));
+}
+
+/** A frase das opções escolhidas que saíram da lista com a janela aberta, ou "". */
+function avisoDasQueSairam(qtds, disponiveis, products) {
+  return Object.keys(qtds ?? {})
+    .filter((id) => !(id in disponiveis))
+    .map((id) => {
+      const produto = products.find((p) => String(p.id) === id);
+      const motivo = produtoAcabou(produto) ? "acabou" : "não está mais à venda";
+      return `${produto?.name ?? "Uma opção"} ${motivo} e saiu das escolhas.`;
+    })
+    .join(" ");
+}
+
+/**
+ * `avisos` traz, por grupo, a frase do que saiu da lista depois de escolhido.
+ * Ela some quando a pessoa mexe no grupo, ou quando a opção volta.
+ *
  * @param {{ grupos: object[], products: object[], precoBase: number }} params
- * @returns {{ gruposResolvidos: object[], selecao: object[], alterar: Function, escolhas: object[], total: number, podeConfirmar: boolean }}
+ * @returns {{ gruposResolvidos: object[], selecao: object[], avisos: string[], alterar: Function, escolhas: object[], total: number, podeConfirmar: boolean }}
  */
 export function useSelecaoDeEscolhas({ grupos = [], products = [], precoBase = 0 }) {
   // opções resolvidas por grupo, uma vez
@@ -38,13 +64,21 @@ export function useSelecaoDeEscolhas({ grupos = [], products = [], precoBase = 0
   // ids (marcado/desmarcado), o que impedia pedir a MESMA opção duas vezes
   // — o "double cheddar" não tinha como ser lançado. O carrinho e a baixa
   // de estoque já sabiam somar `qtd`; só a escolha não deixava passar de 1.
-  const [selecao, setSelecao] = useState(() => grupos.map(() => ({})));
+  const [marcadas, setMarcadas] = useState(() => grupos.map(() => ({})));
+
+  // O que vale é o que ainda está à venda: é daqui que saem o mínimo, o teto,
+  // o preço e o que a tela pinta como escolhido.
+  const selecao = useMemo(
+    () => gruposResolvidos.map((g, gi) => soAsDisponiveis(marcadas[gi], g.opcoes)),
+    [gruposResolvidos, marcadas],
+  );
+  const avisos = selecao.map((disponiveis, gi) => avisoDasQueSairam(marcadas[gi], disponiveis, products));
 
   const alterar = (gi, produtoId, passo) => {
-    setSelecao((prev) => {
+    setMarcadas((prev) => {
       const g = gruposResolvidos[gi];
       const max = tetoDoGrupo(g);
-      const atual = prev[gi] ?? {};
+      const atual = soAsDisponiveis(prev[gi], g.opcoes);
       const chave = String(produtoId);
       const qtd = atual[chave] ?? 0;
 
@@ -102,5 +136,5 @@ export function useSelecaoDeEscolhas({ grupos = [], products = [], precoBase = 0
   // todas as escolhas obrigatórias satisfeitas?
   const podeConfirmar = gruposResolvidos.every((g, gi) => unidadesEscolhidas(selecao[gi]) >= (g.minimo ?? 0));
 
-  return { gruposResolvidos, selecao, alterar, escolhas, total, podeConfirmar };
+  return { gruposResolvidos, selecao, avisos, alterar, escolhas, total, podeConfirmar };
 }

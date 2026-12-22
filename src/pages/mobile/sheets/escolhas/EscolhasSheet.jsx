@@ -13,7 +13,7 @@
  * total muda na hora e o botão só libera quando as escolhas obrigatórias
  * foram feitas, dizendo o que falta enquanto isso.
  */
-import { LuCheck, LuMinus, LuX } from "react-icons/lu";
+import { LuCheck, LuCircleOff, LuMinus, LuX } from "react-icons/lu";
 import { instrucaoGrupo, textoRegra, regraValida } from "@/features/cardapio/dados/gruposEscolha";
 import {
   useSelecaoDeEscolhas, tetoDoGrupo, unidadesEscolhidas,
@@ -22,7 +22,7 @@ import { fmtDinheiro } from "@/pages/mobile/fmt";
 import "./EscolhasSheet.css";
 
 export default function EscolhasSheet({ titulo, precoBase = 0, grupos = [], products = [], onConfirmar, onFechar }) {
-  const { gruposResolvidos, selecao, alterar, escolhas, total, podeConfirmar } =
+  const { gruposResolvidos, selecao, avisos, alterar, escolhas, total, podeConfirmar } =
     useSelecaoDeEscolhas({ grupos, products, precoBase });
 
   const confirmar = () => {
@@ -77,6 +77,13 @@ export default function EscolhasSheet({ titulo, precoBase = 0, grupos = [], prod
                 {regraValida(g.regraPreco) !== "soma" && (
                   <p className="escolhas-sheet__regra">
                     {textoRegra(g.regraPreco).titulo}, {textoRegra(g.regraPreco).curto}
+                  </p>
+                )}
+
+                {/* A opção já escolhida que acabou com a folha aberta. */}
+                {avisos[gi] && (
+                  <p className="escolhas-sheet__acabou" role="alert">
+                    <LuCircleOff aria-hidden="true" /> <span>{avisos[gi]}</span>
                   </p>
                 )}
 

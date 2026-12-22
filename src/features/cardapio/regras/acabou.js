@@ -10,9 +10,12 @@ import { isErroDeRede } from "@/lib/offline/rede";
 import { recusaDaMensalidade } from "@/features/caixa/regras/avisosDoCancelamento";
 import { diaLocalISO, fusoDoEstabelecimento, hojeLocalISO } from "@/utils/datas";
 
-/** O que o aviso faz, dito antes de confirmar. */
+/**
+ * O que o aviso faz, dito antes de confirmar. Não fala das escolhas: a opção de
+ * grupo de escolha sai, mas o adicional do delivery ligado ao produto não.
+ */
 export const EFEITO_DO_ACABOU =
-  "Sai na hora do caixa, do celular do garçom e do cardápio online. Combos e escolhas com este item também param de vender.";
+  "Sai na hora do caixa, do celular do garçom e do cardápio online. O combo que leva este item também para de vender.";
 
 export const ACABOU_SEM_INTERNET =
   "Sem internet, o aviso não chega às outras telas. Confira a rede e toque de novo.";
@@ -91,6 +94,16 @@ export function quemAvisou(aviso, agora = Date.now()) {
   if (diaLocalISO(quando) === hojeLocalISO(agora)) return `${aviso.acabou_por} avisou às ${hora}`;
   const dia = new Intl.DateTimeFormat("pt-BR", { timeZone: fuso, day: "2-digit", month: "2-digit" }).format(quando);
   return `${aviso.acabou_por} avisou em ${dia}, às ${hora}`;
+}
+
+/**
+ * Por que o item não pode mais ser vendido, para quem estava com a janela de
+ * escolhas aberta quando o catálogo mudou.
+ */
+export function porQueSaiuDaVenda(produto) {
+  return produto.acabou
+    ? `${produto.name} acabou. ${quemAvisou(produto.acabou)}.`
+    : `${produto.name} não está mais à venda.`;
 }
 
 /** Até quando o produto fica fora. */

@@ -66,6 +66,12 @@
   line-height: var(--lh-base);
 }
 
+/* O que muda a decisão de quem vai tocar: sai do tom de ajuda. */
+.janela-acabou__texto--atencao {
+  color: var(--gm-text);
+  font-weight: 700;
+}
+
 .janela-acabou__opcoes {
   display: flex;
   flex-direction: column;

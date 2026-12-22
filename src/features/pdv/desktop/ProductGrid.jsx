@@ -8,7 +8,7 @@ import CategoriasMenu from "@/features/cardapio/desktop/CategoriasMenu";
 import { LuSearch, LuX } from "react-icons/lu";
 import { filtrarPorBusca, normalizarBusca, produtoDoEnter } from "@/features/pdv/regras/buscaProduto";
 import { produtoNoCardapio, produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
-import { produtoAcabadoNoCombo, quemAvisou } from "@/features/cardapio/regras/acabou";
+import { porQueSaiuDaVenda, produtoAcabadoNoCombo, quemAvisou } from "@/features/cardapio/regras/acabou";
 import "./ProductGrid.css";
 
 const CAT_COMBOS = "Combos";
@@ -57,8 +57,22 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
     setSeletor({ tipo: "combo", combo, produto, grupos, titulo: combo.nome, precoBase: Number(combo.preco_total) || 0, jaVemCom: itensQueVemNoCombo(combo, produto) });
   };
 
+  // A janela guarda o item de quando abriu, e o catálogo muda com ela aberta
+  // (a cozinha avisa que acabou): quem responde se ele ainda se vende é o
+  // catálogo de agora.
+  const foraDaVendaNaJanela = () => {
+    if (!seletor) return "";
+    if (seletor.tipo === "combo") {
+      const acabado = produtoAcabadoNoCombo(seletor.combo, products);
+      return acabado ? porQueSaiuDaVenda(acabado) : "";
+    }
+    const atual = products.find((p) => p.id === seletor.produto.id);
+    return produtoVendavel(atual) ? "" : porQueSaiuDaVenda(atual ?? seletor.produto);
+  };
+  const foraDaVenda = foraDaVendaNaJanela();
+
   const confirmarEscolhas = (escolhas) => {
-    if (!seletor) return;
+    if (!seletor || foraDaVenda) return;
     const item = seletor.tipo === "combo"
       ? { ...montarItemCombo(seletor.combo, escolhas), category: seletor.produto?.category }
       : montarItemProdutoEscolhas(seletor.produto, escolhas);
@@ -237,6 +251,7 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
           grupos={seletor.grupos}
           products={products}
           jaVemCom={seletor.jaVemCom ?? []}
+          foraDaVenda={foraDaVenda}
           onConfirmar={confirmarEscolhas}
           onClose={() => setSeletor(null)}
         />

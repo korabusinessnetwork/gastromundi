@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import ProductGrid from "./ProductGrid";
 
 /**
@@ -232,5 +232,70 @@ describe("ProductGrid, produto que a cozinha avisou que acabou", () => {
     expect(onAdd).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /Monte o seu/ }));
     expect(onAdd).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Ajuste 1 da rodada 231: o aviso chega na hora, e pode chegar com a janela de
+// escolhas aberta. O item entrava no pedido pela cópia que a janela guardava.
+describe("ProductGrid, a cozinha avisa com a janela de escolhas aberta", () => {
+  const agora = new Date();
+  const hora = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(agora);
+  const aviso = { id: "a1", acabou_em: agora.toISOString(), acabou_por: "Bea", volta_em: null, voltou_em: null };
+  const PIZZA = { id: 30, name: "Pizza grande", price: 0, category: "Pizzas", active: true };
+  const CALABRESA = { id: 31, name: "Calabresa", price: 60, category: "Sabores", active: true };
+  const BATATA = { id: 32, name: "Batata frita", price: 25, category: "Porções", active: true };
+  const TODOS = [PIZZA, CALABRESA, BATATA];
+  const SABOR = { id: "g1", nome: "Sabor", minimo: 1, maximo: 1, origem: "lista", regraPreco: "maior", itens: [{ produtoId: 31, preco: 0 }] };
+  const COMBO = { id: "c1", nome: "Pizza com batata", item_principal_id: null, preco_total: 70, combo_produtos: [{ quantidade: 1, products: { id: 32, name: "Batata frita" } }], grupos: [SABOR] };
+  const trocar = (id, campos) => TODOS.map((p) => (p.id === id ? { ...p, ...campos } : p));
+
+  function abrir(nome) {
+    const onAdd = vi.fn();
+    const tela = (products) => <ProductGrid products={products} combos={[COMBO]} gruposPorProduto={{ 30: [SABOR] }} onAdd={onAdd} />;
+    const { rerender } = render(tela(TODOS));
+    fireEvent.click(screen.getByRole("button", { name: nome }));
+    const janela = () => within(document.querySelector(".seletor-escolhas__modal"));
+    fireEvent.click(janela().getByRole("button", { name: /^Calabresa/ }));
+    expect(janela().getByRole("button", { name: "Adicionar ao pedido" })).toBeEnabled();
+    return { onAdd, janela, confirmar: () => document.querySelector(".seletor-escolhas__confirmar"), chegarCatalogo: (p) => rerender(tela(p)) };
+  }
+
+  it("o sabor escolhido acaba: a pizza não entra sem sabor nem a R$ 0,00", () => {
+    const { onAdd, confirmar, chegarCatalogo } = abrir(/^Pizza grande/);
+    chegarCatalogo(trocar(31, { acabou: aviso }));
+    expect(confirmar()).toBeDisabled();
+    fireEvent.click(confirmar());
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it("o próprio produto acaba: a janela diz quem avisou e a hora, e o botão trava", () => {
+    const { onAdd, janela, confirmar, chegarCatalogo } = abrir(/^Pizza grande/);
+    chegarCatalogo(trocar(30, { acabou: aviso }));
+    expect(janela().getByRole("alert")).toHaveTextContent(`Pizza grande acabou. Bea avisou às ${hora}.`);
+    expect(confirmar()).toBeDisabled();
+    expect(confirmar()).toHaveTextContent("Fora da venda");
+    fireEvent.click(confirmar());
+    expect(onAdd).not.toHaveBeenCalled();
+    chegarCatalogo(TODOS);
+    fireEvent.click(confirmar());
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 30, price: 60 }));
+  });
+
+  it("um produto que já vem no combo acaba: a janela diz qual, e o combo não entra", () => {
+    const { onAdd, janela, confirmar, chegarCatalogo } = abrir(/Pizza com batata/);
+    chegarCatalogo(trocar(32, { acabou: aviso }));
+    expect(janela().getByRole("alert")).toHaveTextContent(`Batata frita acabou. Bea avisou às ${hora}.`);
+    fireEvent.click(confirmar());
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it("o produto que o dono desligou ou tirou do cadastro com a janela aberta também não entra", () => {
+    const { onAdd, janela, confirmar, chegarCatalogo } = abrir(/^Pizza grande/);
+    for (const products of [trocar(30, { active: false }), TODOS.filter((p) => p.id !== 30)]) {
+      chegarCatalogo(products);
+      expect(janela().getByRole("alert")).toHaveTextContent("Pizza grande não está mais à venda.");
+      fireEvent.click(confirmar());
+    }
+    expect(onAdd).not.toHaveBeenCalled();
   });
 });

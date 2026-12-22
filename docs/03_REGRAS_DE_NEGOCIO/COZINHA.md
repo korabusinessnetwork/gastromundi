@@ -19,6 +19,9 @@ Quem está na cozinha tira o prato de todas as telas de venda sem chamar o geren
 - Tocar no item do pedido abre a escolha: **Acabou, só hoje** (volta sozinho na meia-noite do fuso do
   estabelecimento) ou **Acabou, até eu avisar** (só volta quando alguém tocar em Voltou). O item que leva mais
   de um produto (combo, produto com escolha) pergunta antes qual deles acabou.
+- No pedido que veio do delivery, o item guarda só o texto do que o cliente escolheu ("Sabor: Calabresa"), e não a
+  escolha. Ali o aviso vale para o item inteiro (no combo, para um dos produtos que já vêm nele), e a janela diz
+  isso e por onde tirar só a escolha: tocar nela num pedido feito na casa ou avisar o gerente.
 - A faixa **Acabou hoje**, no topo da cozinha, mostra tudo o que está fora, quem avisou, a hora, até quando, e o
   botão **Voltou**.
 - O prato sai na hora do caixa, do celular do garçom e do cardápio online. No caixa e na aba Pedido do celular
@@ -26,6 +29,13 @@ Quem está na cozinha tira o prato de todas as telas de venda sem chamar o geren
   indisponível, e a sacola montada antes recebe "<nome> acabou, tire da sacola para continuar.".
 - Combo que leva o prato (o principal ou o que já vem nele) também trava; a opção de escolha que acabou deixa de
   ser oferecida.
+- O aviso vale também para quem estava com a janela de escolhas aberta: a opção que acabou sai da seleção e libera a
+  vaga dela, a janela diz qual foi, e a escolha obrigatória volta a faltar. Se quem acabou foi o próprio prato, ou
+  um produto que já vem no combo, ele não entra no pedido, com quem avisou e a hora.
+- **O adicional do delivery não acompanha o aviso.** O adicional ligado a um produto (`complementos.produto_id`)
+  continua à venda no cardápio online até alguém desligar em Delivery, como já acontece com o produto desligado no
+  cadastro. Estender o Acabou a ele é decisão do dono.
+- Sem internet, a página do Wi-Fi do caixa também não vende o que acabou (ver `PONTE.md`).
 - É um aviso à parte (`produtos_em_falta`, `20270302_produto_acabou.sql`), separado de `products.active`: a volta
   sozinha nunca religa um produto que o dono desligou, e o espelho do delivery não republica o que ele tirou da
   internet. A gravação é só pelas funções `marcar_produto_acabou` e `desmarcar_produto_acabou`.

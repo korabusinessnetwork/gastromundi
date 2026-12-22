@@ -29,6 +29,7 @@ import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { formatarReais } from "@/lib/dinheiro";
 import { produtoNoCardapio, produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { montarItemProdutoEscolhas, mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
+import { porQueSaiuDaVenda } from "@/features/cardapio/regras/acabou";
 import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 
 
@@ -176,7 +177,17 @@ export function useMobilePage() {
   // com as escolhas guardadas no item para a cozinha e a baixa de estoque.
   const confirmarEscolhas = (escolhas) => {
     if (!seletorEscolhas) return;
-    const item = montarItemProdutoEscolhas(seletorEscolhas.produto, escolhas);
+    // A folha guarda o produto de quando abriu, e a cozinha pode ter avisado que
+    // ele acabou com ela aberta (rodada 231): vale o catálogo de agora.
+    const { produto } = seletorEscolhas;
+    const atual = products.find((p) => p.id === produto.id);
+    if (!produtoVendavel(atual)) {
+      setSeletorEscolhas(null);
+      setToast(porQueSaiuDaVenda(atual ?? produto));
+      depois(() => setToast(""), 4000);
+      return;
+    }
+    const item = montarItemProdutoEscolhas(produto, escolhas);
     if (item) porNoCarrinho(item);
     setSeletorEscolhas(null);
   };

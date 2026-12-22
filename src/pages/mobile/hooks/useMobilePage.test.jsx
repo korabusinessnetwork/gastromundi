@@ -136,6 +136,18 @@ describe("prato que a cozinha avisou que acabou, no celular do garçom", () => {
     expect(result.current.cartItems).toHaveLength(1);
   });
 
+  // Ajuste 1: o aviso chega na hora, e pode chegar com a folha de escolhas aberta.
+  it("acabando com a folha de escolhas aberta, o prato não entra no carrinho e o garçom sabe por quê", async () => {
+    const { result, rerender } = await montarCarregado();
+    act(() => result.current.handleAddProduct(REFRI));
+    setAppMock(appDoGarcom({ products: [SUCO, { ...REFRI, acabou: ACABOU.acabou }, COCA, FANTA] }));
+    rerender();
+    act(() => result.current.confirmarEscolhas([escolha(COCA, 2)]));
+    expect(result.current.cartItems).toEqual([]);
+    expect(result.current.seletorEscolhas).toBeNull();
+    expect(result.current.toast).toMatch(/^Refrigerante acabou\. Bea avisou /);
+  });
+
   it("o que o dono desligou continua fora, mesmo com aviso", () => {
     setAppMock(appDoGarcom({ products: [{ ...ACABOU, active: false }, SUCO] }));
     const { result } = montar();

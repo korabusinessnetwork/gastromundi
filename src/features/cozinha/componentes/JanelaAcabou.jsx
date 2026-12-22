@@ -12,11 +12,12 @@ import "./JanelaAcabou.css";
  * Por que é intuitiva (princípio nº 1): o título é a pergunta, com o nome do
  * prato; a frase diz de onde ele sai antes de qualquer toque; e são só dois
  * botões grandes, cada um dizendo quando o prato volta. Item que leva mais de
- * um produto (combo, escolha) pergunta primeiro o que acabou.
+ * um produto (combo, escolha) pergunta primeiro o que acabou. O que veio do
+ * delivery não traz o que o cliente escolheu, e a janela diz por onde ir.
  */
 export default function JanelaAcabou({ item, products, salvando, erro, onAcabou, onVoltou, onFechar }) {
   const fundo = useFecharModal(onFechar, salvando);
-  const { produtos, carregando } = useProdutosDoItem(item, products);
+  const { produtos, carregando, faltamEscolhas } = useProdutosDoItem(item, products);
   const [escolhidoId, setEscolhidoId] = useState(null);
   const produto = produtos.length === 1 ? produtos[0] : produtos.find((p) => p.id === escolhidoId) ?? null;
 
@@ -41,14 +42,22 @@ export default function JanelaAcabou({ item, products, salvando, erro, onAcabou,
             Este item não está ligado a um produto do cadastro. Toque no produto em outro pedido, ou avise o gerente.
           </p>
         ) : !produto ? (
-          <div className="janela-acabou__opcoes">
-            {produtos.map((p) => (
-              <button key={p.id} type="button" className="janela-acabou__opcao" onClick={() => setEscolhidoId(p.id)}>
-                <span className="janela-acabou__opcao-nome">{p.name}</span>
-                {p.acabou && <span className="janela-acabou__opcao-ajuda">Já está como acabou</span>}
-              </button>
-            ))}
-          </div>
+          <>
+            {faltamEscolhas && (
+              <p className="janela-acabou__texto">
+                O que o cliente escolheu no delivery não aparece aqui. Se foi isso que acabou, toque nele num pedido
+                feito na casa ou avise o gerente.
+              </p>
+            )}
+            <div className="janela-acabou__opcoes">
+              {produtos.map((p) => (
+                <button key={p.id} type="button" className="janela-acabou__opcao" onClick={() => setEscolhidoId(p.id)}>
+                  <span className="janela-acabou__opcao-nome">{p.name}</span>
+                  {p.acabou && <span className="janela-acabou__opcao-ajuda">Já está como acabou</span>}
+                </button>
+              ))}
+            </div>
+          </>
         ) : produto.acabou ? (
           <>
             <p className="janela-acabou__texto">
@@ -69,6 +78,12 @@ export default function JanelaAcabou({ item, products, salvando, erro, onAcabou,
         ) : (
           <>
             <p className="janela-acabou__texto">{EFEITO_DO_ACABOU}</p>
+            {faltamEscolhas && produtos.length === 1 && (
+              <p className="janela-acabou__texto janela-acabou__texto--atencao">
+                O aviso vale para o item inteiro. Se acabou só uma escolha dele, como um sabor, toque nela num pedido
+                feito na casa ou avise o gerente.
+              </p>
+            )}
             <div className="janela-acabou__opcoes">
               <button type="button" className="janela-acabou__opcao janela-acabou__opcao--acabou" disabled={salvando} onClick={() => onAcabou(produto, true)}>
                 <span className="janela-acabou__opcao-nome"><LuCircleOff aria-hidden="true" /> Acabou, só hoje</span>
