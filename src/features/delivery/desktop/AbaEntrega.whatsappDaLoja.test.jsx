@@ -43,7 +43,7 @@ async function abrir({ isAdmin = true } = {}) {
 
 const AJUDA = /Aparece no cardápio online como o botão Falar com a loja no WhatsApp/;
 const ERRO = "Confira o número: DDD e o número completo, como (11) 91234-5678.";
-const ERRO_DE_FORA = "Use um número do Brasil: o DDD e o número, como (11) 91234-5678.";
+const ERRO_DE_FORA = "Use um número do Brasil, sem o + ou com o +55: o DDD e o número, como (11) 91234-5678.";
 
 // O banco de antes da 20270308: pedir a coluna nova na leitura (ou na volta da
 // gravação) é recusado com 42703, e mandá-la no corpo, com PGRST204, como o

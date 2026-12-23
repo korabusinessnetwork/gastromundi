@@ -307,7 +307,7 @@ export const ERRO_WHATSAPP_DA_LOJA = "Confira o número: DDD e o número complet
  * que está errado (o número não é do Brasil) e o que fazer, com o mesmo
  * exemplo da frase de sempre, que é o formato que o campo espera.
  */
-export const ERRO_WHATSAPP_DE_OUTRO_PAIS = "Use um número do Brasil: o DDD e o número, como (11) 91234-5678.";
+export const ERRO_WHATSAPP_DE_OUTRO_PAIS = "Use um número do Brasil, sem o + ou com o +55: o DDD e o número, como (11) 91234-5678.";
 
 /**
  * O que o dono digitou no campo "WhatsApp da loja" pode ser gravado?
@@ -359,11 +359,22 @@ export function validarWhatsappDaLoja(texto) {
  * @returns {string} só os dígitos, sem o DDI quando ele veio escrito com "+"
  */
 export function digitosDoWhatsappDaLoja(texto) {
-  const bruto = String(texto ?? "");
+  const bruto = comMaisComum(texto);
   const digitos = apenasDigitosTelefone(bruto);
   const ddiEscrito = /^\D*\+\s*55/.test(bruto);
   if (ddiEscrito && digitos.length > 2) return digitos.slice(2);
   return digitos;
+}
+
+/**
+ * O "+" largo (U+FF0B, U+FE62) que alguns teclados e o WhatsApp colam parece um
+ * "+", mas não é o caractere do "+": sem a troca, "＋51 987 654 321" escapava
+ * da pergunta do outro país e virava DDD 51.
+ * @param {string} texto
+ * @returns {string}
+ */
+export function comMaisComum(texto) {
+  return String(texto ?? "").replace(/[\uFF0B\uFE62]/g, "+");
 }
 
 /**
@@ -386,7 +397,7 @@ export function digitosDoWhatsappDaLoja(texto) {
  * @returns {boolean}
  */
 export function whatsappDeOutroPais(texto) {
-  const bruto = String(texto ?? "");
+  const bruto = comMaisComum(texto);
   if (!/^\D*\+/.test(bruto)) return false;
   const digitos = apenasDigitosTelefone(bruto);
   return !digitos.startsWith("55") && !"55".startsWith(digitos);

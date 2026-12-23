@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import {
   validarWhatsappDaLoja, digitosDoWhatsappDaLoja, mostrarWhatsappDaLoja, whatsappDeOutroPais,
-  ERRO_WHATSAPP_DA_LOJA, ERRO_WHATSAPP_DE_OUTRO_PAIS,
+  ERRO_WHATSAPP_DA_LOJA, ERRO_WHATSAPP_DE_OUTRO_PAIS, comMaisComum,
 } from "@/features/delivery/regras/admin";
 import { apenasDigitosTelefone } from "@/lib/telefone";
 
@@ -36,7 +36,7 @@ const RECUSA_DO_DDI = {
  * @returns {{texto: string, ddi: null|"esperando"|"de outro país"}}
  */
 function lerDoCampo(valor) {
-  const bruto = String(valor ?? "");
+  const bruto = comMaisComum(valor);
   const digitos = apenasDigitosTelefone(bruto);
   if (whatsappDeOutroPais(bruto)) return { texto: digitos, ddi: "de outro país" };
   if (/^\D*\+/.test(bruto) && "55".startsWith(digitos)) return { texto: digitos, ddi: "esperando" };

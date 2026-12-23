@@ -355,7 +355,7 @@ Correção:
   ("+51987654321", sem a máscara, que faria o número parecer do Brasil), conta como mudança, `acompanhar` e
   `gravou` não o tiram, e `conferir` recusa: à espera do 55, com a frase de sempre; de outro país, com a
   frase nova. Nada grava, nas três telas, digitado ou colado.
-- **A frase: "Use um número do Brasil: o DDD e o número, como (11) 91234-5678."**
+- **A frase: "Use um número do Brasil, sem o + ou com o +55: o DDD e o número, como (11) 91234-5678."**
   (`ERRO_WHATSAPP_DE_OUTRO_PAIS`). Escolhida em vez da frase de sempre ("Confira o número: DDD e o número
   completo..."), que diante de um número inteiro faria a pessoa procurar um dígito faltando. A nova diz o
   que está errado (não é do Brasil) e o que fazer, com o mesmo exemplo da frase de sempre, que é o formato
@@ -411,3 +411,15 @@ comportamento que já valia. A frase da seção 10 foi corrigida.
   gancho mudou (perdeu a metade que guardava o defeito). Os demais testes de antes passam sem mudança.
 - `npm run lint`: limpo. `npm test`: 685 arquivos, 11.122 testes, todos verdes. `npm run build`: limpo.
 - Cenários de banco: sem banco (nenhuma migration, nenhum cenário).
+
+## 12. Na integração
+
+Dois menores opcionais da revisão do ajuste, feitos por quem integrou, com teste visto falhando antes:
+
+- O "+" largo (U+FF0B e U+FE62), que alguns teclados e o WhatsApp colam, passa a valer como o "+" comum
+  (`comMaisComum` em src/features/delivery/regras/admin.js, usada por `digitosDoWhatsappDaLoja`,
+  `whatsappDeOutroPais` e pelo gancho). Sem isso, "＋51 987 654 321" escapava da pergunta do outro país e
+  virava DDD 51.
+- A frase do número de fora passa a falar do "+", porque ela aparece também quando o número é do Brasil e o
+  problema é só o "+" posto na frente: "Use um número do Brasil, sem o + ou com o +55: o DDD e o número, como
+  (11) 91234-5678.".

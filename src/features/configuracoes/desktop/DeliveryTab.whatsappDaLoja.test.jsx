@@ -29,7 +29,7 @@ import DeliveryTab from "./DeliveryTab";
 const AJUDA = /Aparece no cardápio online como o botão Falar com a loja no WhatsApp/;
 const ERRO = "Confira o número: DDD e o número completo, como (11) 91234-5678.";
 const NADA_SALVO = "Nada foi salvo: confira o número do WhatsApp da loja.";
-const ERRO_DE_FORA = "Use um número do Brasil: o DDD e o número, como (11) 91234-5678.";
+const ERRO_DE_FORA = "Use um número do Brasil, sem o + ou com o +55: o DDD e o número, como (11) 91234-5678.";
 const chaves = (corpo) => Object.keys(corpo).sort();
 
 beforeEach(() => {

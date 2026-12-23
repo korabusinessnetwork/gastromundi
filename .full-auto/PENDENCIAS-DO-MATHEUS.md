@@ -25,8 +25,8 @@ Nos commits e no spec specs/whatsapp-da-loja-no-cardapio.md, "rodada 250" é est
    `SELECT public.delivery_contato_da_loja('slug-que-nao-existe')` devolvendo `{"whatsapp": null}`. Antes de aplicar, o
    campo aparece travado na aba Entrega com o motivo e o botão não aparece no cardápio; nada quebra.
 2. Depois de aplicar, cadastrar o número em Delivery, aba Entrega, campo WhatsApp da loja, para o botão aparecer.
-3. **Decidir:** o campo WhatsApp da loja deve aparecer também nas Configurações do celular e na aba Delivery das
-   Configurações do computador? Hoje ele só existe na aba Entrega do painel do delivery.
+3. **[decidido em 2026-12-23: sim; feito na rodada 275, sem migration]** O campo WhatsApp da loja aparece também nas
+   Configurações do celular e na aba Delivery das Configurações do computador, além da aba Entrega do painel do delivery.
 
 ## AA. Taxa da maquininha, cozinha por rodada, pedir a conta e dois consertos (rodadas 250 a 254)
 

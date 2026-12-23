@@ -176,7 +176,7 @@ describe("useCampoWhatsappDaLoja, o campo WhatsApp da loja", () => {
   // DDD 51 (Porto Alegre) no botão de todos os clientes. A régua só aceita
   // número do Brasil, então recusar não tira nada que pudesse ser gravado.
   describe("o + com o código de outro país", () => {
-    const ERRO_DE_FORA = "Use um número do Brasil: o DDD e o número, como (11) 91234-5678.";
+    const ERRO_DE_FORA = "Use um número do Brasil, sem o + ou com o +55: o DDD e o número, como (11) 91234-5678.";
     const digitarTecla = (c, teclas) => {
       for (const tecla of teclas) act(() => c.current.digitar(c.current.valorNaTela + tecla));
     };
@@ -192,6 +192,19 @@ describe("useCampoWhatsappDaLoja, o campo WhatsApp da loja", () => {
         expect(r, colado).toEqual({ ok: false });
         expect(c.current.erro).toBe(ERRO_DE_FORA);
       }
+    });
+
+    it("o + largo colado (U+FF0B) vale como o + comum: com +51 é recusado, com +55 tira o 55", () => {
+      const c = montar();
+      act(() => c.current.digitar("\uFF0B51 987 654 321"));
+      expect(c.current.valorNaTela).toBe("+51987654321");
+      let r;
+      act(() => { r = c.current.conferir(); });
+      expect(r).toEqual({ ok: false });
+      expect(c.current.erro).toBe(ERRO_DE_FORA);
+      const d = montar({ whatsapp_loja: null });
+      act(() => d.current.digitar("\uFF0B55 91 98765-4321"));
+      expect(d.current.valorNaTela).toBe("(91) 98765-4321");
     });
 
     it("digitado tecla por tecla, o + espera o 55 e, chegando outro código, continua à vista e é recusado", () => {

@@ -218,9 +218,17 @@ describe("o + com o código de outro país, no campo WhatsApp da loja", () => {
     }
   });
 
+  it("o + largo que alguns teclados e o WhatsApp colam vale como o + comum", () => {
+    // U+FF0B e U+FE62: parecem um "+", mas não são o caractere do "+".
+    expect(whatsappDeOutroPais("\uFF0B51 987 654 321")).toBe(true);
+    expect(whatsappDeOutroPais("\uFE6256 9 1234 5678")).toBe(true);
+    expect(digitosDoWhatsappDaLoja("\uFF0B55 91 98765-4321")).toBe("91987654321");
+    expect(whatsappDeOutroPais("\uFF0B55 91 98765-4321")).toBe(false);
+  });
+
   it("os dígitos do número de fora não mudam, por isso quem recusa é a pergunta do outro país, com uma frase que diz o que fazer", () => {
     expect(digitosDoWhatsappDaLoja("+51 987 654 321")).toBe("51987654321");
     expect(validarWhatsappDaLoja("51987654321").ok).toBe(true);
-    expect(ERRO_WHATSAPP_DE_OUTRO_PAIS).toBe("Use um número do Brasil: o DDD e o número, como (11) 91234-5678.");
+    expect(ERRO_WHATSAPP_DE_OUTRO_PAIS).toBe("Use um número do Brasil, sem o + ou com o +55: o DDD e o número, como (11) 91234-5678.");
   });
 });
