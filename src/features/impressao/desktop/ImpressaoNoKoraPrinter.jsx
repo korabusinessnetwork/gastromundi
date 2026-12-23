@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { LuPrinter, LuCircleCheck, LuTriangleAlert, LuDownload, LuLoaderCircle } from "react-icons/lu";
 import { lerConfigImpressaoPonte, importarConfigImpressaoPonte, esquecerProntoKoraPrinter } from "@/features/ponte/dados/ponte";
 import { buscarConfigImpressao } from "@/features/impressao/dados/impressao";
+import { COMO_LER_DE_NOVO } from "@/lib/dados/leituraConferida";
 import { configParaKoraPrinter } from "@/features/impressao/regras/motorDocumento";
 import { ENDERECO_DOWNLOAD_PONTE } from "@/features/ponte/regras/ponteDownload";
 import "./ImpressaoNoKoraPrinter.css";
@@ -25,7 +26,12 @@ export default function ImpressaoNoKoraPrinter() {
 
   const levarConfiguracao = async () => {
     setLevando(true); setErro("");
-    const { data } = await buscarConfigImpressao();
+    const { data, error } = await buscarConfigImpressao({ comProva: true });
+    if (error) {
+      setLevando(false);
+      setErro(`Não deu para ler a configuração que está no sistema. ${COMO_LER_DE_NOVO}`);
+      return;
+    }
     const config = configParaKoraPrinter(data);
     if (!config) {
       setLevando(false);

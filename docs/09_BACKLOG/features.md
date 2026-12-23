@@ -154,3 +154,32 @@ Features são novas capacidades do produto. Toda feature deve ter suas regras de
      cadastro segue livre;
    - no caixa, se mesmo assim sair venda com item sem tributação, dizer na hora qual
      produto travou a nota, com o caminho para corrigir, em vez de só "nota pendente".
+
+## Features da análise de 2026-12-22
+
+Análise pedida pelo dono: seis ângulos em paralelo, 42 ideias, 12 finalistas conferidas no código. Todas com custo
+zero para o sistema.
+
+**Construídas (rodadas 230 a 234), escolhidas pelo dono em 2026-12-22:** Pix com QR Code no valor certo
+(specs/pix-no-valor-certo.md), botão Acabou na cozinha (specs/acabou-na-cozinha.md), Pedir de novo
+(specs/pedir-de-novo.md), preço do ingrediente em dia (specs/preco-do-ingrediente-em-dia.md) e Primeiros passos
+(specs/primeiros-passos.md).
+
+**Construídas (rodadas 250 a 252), 2026-12-23:** taxa da maquininha e quando o dinheiro cai
+(specs/taxa-da-maquininha.md), cozinha por rodada com o total a fazer (specs/cozinha-por-rodada.md) e pedir a conta pelo
+celular do garçom (specs/pedir-a-conta.md).
+
+**Na fila, na ordem recomendada:**
+
+1. **Dividir a conta por item, com a mesa aberta** (grande). Mexe em dinheiro: item pago não pode voltar à conta por um
+   aparelho com a lista antiga. Espera o PR 316 (nota fiscal), que muda o pagamento.
+2. **Agendar pedido com a loja fechada** (grande). Rende mais em marmitaria, padaria e confeitaria. Um primeiro passo
+   pequeno é o aviso dizer a que horas abre. O PR 286, que segurava, já entrou.
+3. **QR Code na mesa para ver o cardápio, chamar o garçom e pedir a conta** (grande). A tabela `pedidos_de_conta` já aceita
+   o pedido vindo do cliente.
+4. **Taxa de serviço repartida por garçom** (grande). Começar por partes iguais e por relatório, depois de ouvir um
+   contador.
+
+**Segundas partes do que foi construído:** Pix no cardápio online (reabre a decisão 031), QR Code do Pix na conta
+impressa, preço de venda sugerido, últimas compras por fornecedor, último pedido em destaque no topo do cardápio e
+avaliação depois da entrega.

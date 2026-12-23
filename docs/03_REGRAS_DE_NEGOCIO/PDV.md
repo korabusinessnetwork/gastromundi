@@ -24,6 +24,98 @@ Registrar vendas de forma rápida e confiável no balcão, na mesa ou no deliver
   (`ponte/palm.html`) segue a mesma regra e a Ponte confere ao receber o pedido (rodada 204), valendo
   depois que o Kora Printer for atualizado.
 
+### Pix com QR Code no valor certo
+Com a chave Pix do estabelecimento cadastrada, escolher Pix no caixa do computador ou na venda rápida do
+celular mostra um QR Code com o valor exato da conta (rodada 230).
+
+- **O dinheiro vai direto para a conta do estabelecimento.** É o Pix estático com valor (BR Code), montado
+  no próprio aparelho (`montarCodigoPix`, em `src/features/caixa/regras/codigoPix.js`): sem gateway, sem
+  custo e sem internet, com a última chave lida guardada no aparelho.
+- **Quem confirma é a pessoa.** O sistema não sabe se o Pix entrou. A tela manda conferir a entrada no
+  aplicativo do banco, nunca no comprovante do cliente, e o botão de receber passa a dizer "Recebi o Pix de
+  R$ 47,90", no mesmo lugar e com o mesmo toque.
+- **Conta dividida:** cada parte em Pix tem o próprio QR Code, com o valor da parte e "Pagamento 2 de 3" em
+  cima, um aberto por vez. Valor zerado não tem QR Code.
+- **A chave é lida do banco a cada cobrança**, e não uma vez por turno: a troca feita pelo administrador vale
+  na próxima conta de todos os aparelhos. A chave guardada no aparelho só entra quando a rede não responde, e
+  a tela avisa ("usando a que está guardada neste aparelho"), porque a chave pode ter sido trocada depois. Se
+  a rede volta com o QR Code na tela, ele fica no lugar enquanto o banco responde, e só muda se a chave mudou.
+  Erro do servidor no caminho (502, 504) e banco fora do ar ou reiniciando (qualquer resposta 500 ou maior) valem
+  como falha de rede; só a recusa do banco tira o código da tela.
+- **"Não há chave" só vale para quem podia ler.** O banco responde vazio para o login que não lê a chave (um
+  garçom, ou outra aba com o login de outro estabelecimento), e isso não apaga a chave guardada no aparelho. No
+  cadastro, quem acabou de mudar de cargo lê "Seu acesso mudou. Saia e entre de novo para ver a chave Pix.", sem um
+  "Tentar de novo" que nunca resolveria.
+- **Rede lenta:** com o Pix escolhido e uma chave guardada no aparelho, a tela diz "Carregando o QR Code do
+  Pix...", e o botão de receber continua valendo. Quem não tem chave não vê recado nenhum.
+- **Sem chave cadastrada, ou se a leitura falhar, nada muda:** o Pix é cobrado como sempre foi. Sem chave, o
+  administrador vê um convite discreto para cadastrar em Configurações, Meios de Pagamento.
+- **Pix pela maquininha:** com o add-on de TEF ligado e o Pix marcado para passar na maquininha, quem mostra
+  o QR Code é ela, e o caixa não mostra outro, para o cliente não pagar duas vezes.
+- **Só o administrador cadastra, troca ou remove a chave, e quem garante é o banco** (`salvar_chave_pix` e
+  `remover_chave_pix`, migration 20270301), porque quem troca a chave desvia o dinheiro. Por isso ela não
+  fica na `config`, que o gerente grava. Cada mudança fica registrada com a chave de antes, a de depois, quem
+  mudou e quando, e o administrador vê esse registro no próprio cadastro, da última mudança até a primeira.
+- **Quem mudou é a conta, e não o texto da hora.** A lista mostra o nome e o usuário de hoje da conta que fez a
+  mudança, e avisa quando na hora o cadastro dela dizia outro nome, ou quando a conta foi excluída.
+- **O administrador rebaixado ou desligado não recupera o cargo sozinho.** Mesmo com o acesso antigo ainda
+  aberto, ele não muda a própria conta, nem a de ninguém, nem as permissões por cargo (migration 20270304), e por isso
+  não chega à chave nem libera para si o que o dono tirou.
+- **O estabelecimento não fica sem administrador por engano.** Em Configurações, Usuários, o único administrador não
+  consegue mudar o próprio cargo, e a tela diz para tornar outra pessoa administradora antes. Quando há outro, mudar o
+  próprio cargo pede confirmação, porque só outro administrador devolve. Ninguém exclui a si mesmo.
+- **A chave nova só vale pelo toque em "Salvar chave Pix"**, nunca pelo Enter do teclado: o dono lê o QR Code
+  de teste antes. Se a resposta do salvar se perde, a tela relê a chave do banco antes de dizer qual vale.
+- **A chave fica visível para quem paga.** O cadastro recomenda a chave aleatória ou o CNPJ, em vez do CPF ou
+  celular do dono, e mostra um QR Code de teste (R$ 0,01 ou o valor que o dono quiser) para conferir o nome
+  no aplicativo do banco antes de salvar.
+- Fora desta regra: o delivery (decisão 031) e a conta impressa em papel.
+
+### Pedir a conta pelo celular do garçom
+Quando a mesa pede a conta, o garçom toca em "Pedir a conta" na comanda aberta do celular, e o caixa vê na
+hora quem está esperando e há quanto tempo (rodada 252).
+
+- **Um toque avisa o caixa.** A folha da comanda confirma no lugar ("Conta pedida às 21:14") e o botão vira
+  "Cancelar pedido de conta". Não há pergunta nenhuma no caminho.
+- **A folha diz como terminou o último pedido,** acima do botão: "Conta entregue às 21:16" ou "Pedido de conta cancelado
+  às 21:16". Vale para quem está com a folha aberta e para quem a abre depois, e sai quando a mesa pede de novo.
+- **Um pedido aberto por comanda.** Dois celulares na mesma comanda mostram o mesmo pedido, com quem pediu
+  primeiro.
+- **No caixa, a comanda vai para o começo da lista, em destaque**, com "Pediu a conta há 3 min" e quem avisou,
+  quem espera há mais tempo primeiro. Vale na Lista, em Comandas abertas, na busca, no Mapa das mesas e na aba
+  Comandas do celular. O cabeçalho da Frente de Caixa conta quantas pediram.
+- **O aviso não atrapalha quem cobra.** Na lista e no meio de um lançamento aparece o aviso que some sozinho. Na tela
+  de pagamento não aparece nada: o destaque está lá quando a pessoa volta. No celular, o aviso é só de quem tem a
+  Frente de Caixa, e o PDV rápido não é interrompido: fica a marca na aba Comandas. Quem pede a conta, ou desfaz a
+  entrega, não é avisado do próprio pedido.
+- **O som é só para quem já tem som no sistema:** o do delivery, que se desliga na tela Delivery. Toca na Frente de Caixa
+  para quem tem acesso a essa tela, e obedece ao mesmo botão. Para os outros (o cargo caixa, a loja sem o módulo
+  Delivery), o aviso é só na tela: tocaria sem ter onde desligar.
+- **Fechar a comanda encerra o pedido sozinho:** pagar, cancelar ou juntar tira a comanda da lista, e o destaque
+  sai com ela. O pagamento não passa por nada do pedido de conta, então nada dele segura uma venda.
+- **"Conta entregue" tira o destaque sem fechar a comanda.** É de quem tem a Frente de Caixa. Cancelar o pedido é de
+  qualquer pessoa que tira pedidos.
+- **Toque errado em "Conta entregue" tem volta.** No computador, o aviso "Conta entregue, Comanda 7." fica uns
+  segundos com o botão Desfazer. Desfazer é um pedido novo: a comanda volta para a lista com o tempo contando de agora
+  e o nome de quem desfez. O aviso só aparece para quem ainda está na lista ou no mapa, e nunca para um pedido que o
+  garçom cancelou: aí a tela diz "Comanda 7: o pedido de conta já tinha sido cancelado.". E, por um instante depois que a
+  lista de quem espera muda, o toque em "Conta entregue" não vale, para o segundo toque não tirar o destaque da mesa
+  seguinte.
+- **Item lançado depois do pedido não tira o destaque:** o cartão passa a dizer "+2 itens depois do pedido", para o
+  caixa não entregar a conta antiga.
+- **A comanda travada por outro aparelho também pode pedir a conta**, porque o aviso não mexe nela. E a folha da
+  comanda que já pediu a conta não a segura mais, nem depois de "Conta entregue", para o caixa conseguir entrar e
+  cobrar. A exceção é a janela de excluir item, que muda o total: enquanto ela está aberta, a comanda fica segura. Se
+  o caixa entrou antes, a janela fecha e a folha diz por quê. Cancelar o pedido de conta devolve a trava à folha.
+- **A comanda que sai da lista fecha a folha** que estava aberta no celular, com o aviso "Comanda 7 saiu da lista de
+  comandas abertas.". O aviso não diz que ela foi cobrada, porque a tela não tem como saber. Se a lista inteira some de
+  uma vez, com mais de uma comanda nela, a folha fica: pode ser o login vencido ou a mensalidade, e não uma cobrança.
+- **Sem internet não há aviso.** O pedido nunca vai para a fila de vendas: a tela diz para ir ao caixa.
+- Não têm conta para pedir: comanda sem item ativo e comanda do delivery.
+- O pedido fica guardado com quem pediu, quem encerrou, a hora e como terminou (`pedidos_de_conta`, migration
+  20270312). Só as funções do banco gravam.
+- Fora desta regra: a página do Wi-Fi do caixa (Palm da Ponte) ainda não tem o botão.
+
 ### Grupos de escolha (combo flexível e produto com seleção)
 Um **grupo de escolha** é a peça única por trás de "combo flexível" (o cliente
 monta o combo) e "produto com seleção" (o produto pede qual). O mesmo editor
@@ -78,6 +170,10 @@ Regras que valem em todas elas:
 | Registrar venda | ✓ | ✓ | ✓ | ✓ | — |
 | Dar desconto | ✓ (com senha) | ✓ (com senha) | (senha de gerente ou admin) | (senha de gerente ou admin) | — |
 | Cancelar venda | ✓ | ✓ | (autorização) | — | — |
+| Pedir a conta e cancelar o pedido | ✓ | ✓ | ✓ | ✓ (com o Palm) | — |
+| Marcar "Conta entregue" (com a Frente de Caixa) | ✓ | ✓ | ✓ | — | — |
+| Cadastrar, trocar ou remover a chave Pix | ✓ | — | — | — | — |
+| Cobrar com o QR Code do Pix | ✓ | ✓ | ✓ | — | — |
 
 ## Exceções
 - **Modo offline/resiliência** (roadmap): venda registrada localmente e sincronizada depois — não pode parar o balcão.

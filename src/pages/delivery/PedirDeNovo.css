@@ -1,0 +1,79 @@
+/**
+ * PedirDeNovo: decisão 018 (CSS separado do JSX) + tokens --gm-* (ADR-007).
+ * Classes próprias, sem sobrescrever nada de vitrine.css nem de
+ * MeusPedidos.css: a ordem de concatenação do Vite não muda o resultado.
+ */
+
+.pedir-de-novo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--gm-border);
+}
+/* Recebe o foco só para a tela acompanhar a pergunta; não é um controle. */
+.pedir-de-novo:focus {
+  outline: none;
+}
+
+/* Alvo de 46px de ponta a ponta: é a ação da tela, no polegar. */
+.pedir-de-novo__botao {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 16px;
+  border: 1px solid var(--gm-accent);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--gm-text);
+  font: inherit;
+  font-size: var(--fs-base);
+  font-weight: 800;
+  cursor: pointer;
+}
+.pedir-de-novo__botao:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--gm-accent) 12%, transparent);
+}
+.pedir-de-novo__botao:disabled {
+  border-color: var(--gm-border);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Juntar não apaga nada, então é a resposta em destaque. */
+.pedir-de-novo__botao--principal {
+  background: var(--gm-accent);
+  color: #fff;
+}
+.pedir-de-novo__botao--principal:hover:not(:disabled) {
+  background: var(--gm-accent);
+  filter: brightness(1.08);
+}
+
+.pedir-de-novo__voltar {
+  min-height: 40px;
+  border: none;
+  background: none;
+  color: var(--gm-muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+.pedir-de-novo__voltar:hover {
+  color: var(--gm-text);
+}
+
+.pedir-de-novo__texto,
+.pedir-de-novo__motivo {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+.pedir-de-novo__motivo {
+  color: var(--gm-muted);
+}

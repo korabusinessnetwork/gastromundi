@@ -27,6 +27,7 @@ vi.mock("@/lib/supabase", async () => {
 // Captura as impressões sem tocar em driver real (window.print / Ponte).
 vi.mock("./drivers", () => ({ imprimirDocumento }));
 
+import { guardarTokenDeTeste, tokenDe } from "@/test/sessaoDeTeste";
 import { enviarViaProducao, imprimirLancamento } from "./despacho";
 
 const PERFIL_TERMICA = {
@@ -55,6 +56,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockSupabase.current.reset();
   localStorage.clear();
+  // Alguém logado, como no caixa de verdade: sem sessão a configuração nem é lida (rodada 254).
+  const token = tokenDe({ tenantId: "t1" });
+  guardarTokenDeTeste(token);
+  mockSupabase.current.auth.getSession.mockResolvedValue({ data: { session: { access_token: token } } });
   imprimirDocumento.mockResolvedValue({ error: null });
   ponte.lerConfigImpressaoPonte.mockResolvedValue({ data: null, error: { message: "sem Kora Printer" } });
   ponte.importarConfigImpressaoPonte.mockResolvedValue({ data: { pronto: true }, error: null });

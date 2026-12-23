@@ -1,0 +1,73 @@
+import { LuPencil, LuLayers } from "react-icons/lu";
+import { formatarReais } from "@/features/delivery/deliveryAdmin";
+import { srcDaFoto } from "@/features/delivery/regras/fotoDoDelivery";
+
+// Card do combo no painel do delivery. Mesmo desenho do card de produto
+// (CardProduto): a chave do site ao lado do nome, porque tirar do ar é a
+// ação mais frequente, e o editar embaixo. Não tem "remover": o combo é do
+// Cadastro de Combos, e tirar do site é a chave.
+export default function CardComboDelivery({ combo, isAdmin, salvando, onToggle, onEditar }) {
+  const semPreco = !(Number(combo.preco_total) > 0);
+  const noSite = !!combo.disponivel_delivery;
+  const foto = srcDaFoto(combo.foto_url);
+
+  return (
+    <div className="delivery-view__card">
+      <div className="delivery-view__card-topo">
+        {foto ? (
+          <img className="delivery-view__card-foto" src={foto} alt={combo.nome} />
+        ) : (
+          <div className="delivery-view__card-emoji"><LuLayers aria-hidden="true" /></div>
+        )}
+        <div className="delivery-view__card-corpo">
+          <div className="delivery-view__card-nome-linha">
+            <div className="delivery-view__card-nome">{combo.nome}</div>
+            <button
+              onClick={onToggle}
+              disabled={!isAdmin || salvando}
+              role="switch"
+              aria-checked={noSite}
+              aria-label={`Oferecer ${combo.nome} no cardápio online`}
+              title={noSite
+                ? "Está no cardápio online. Clique para tirar do ar só do site."
+                : "Fora do cardápio online. Clique para voltar a oferecer."}
+              className={`delivery-view__disp delivery-view__disp--compacto delivery-view__disp--${noSite ? "on" : "off"}`}
+            >
+              <span className="delivery-view__disp-trilho" aria-hidden="true">
+                <span className="delivery-view__disp-bola" />
+              </span>
+            </button>
+          </div>
+          {combo.descricao ? (
+            <div className="delivery-view__card-desc">{combo.descricao}</div>
+          ) : (
+            <div className="delivery-view__card-desc delivery-view__card-desc--vazia">
+              Sem descrição, o site mostra o que vem no combo.
+            </div>
+          )}
+          {semPreco && (
+            <div className="delivery-view__hint">Sem preço no cadastro, não aparece no site.</div>
+          )}
+        </div>
+      </div>
+
+      <div className="delivery-view__card-divisor" />
+
+      <div className="delivery-view__card-preco-linha">
+        <span className="delivery-view__card-preco">{formatarReais(combo.preco_total ?? 0)}</span>
+      </div>
+
+      {isAdmin && (
+        <div className="delivery-view__card-acoes">
+          <button
+            onClick={onEditar}
+            className="delivery-view__card-editar"
+            aria-label={`Editar ${combo.nome}`}
+          >
+            <LuPencil size={15} /> Editar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

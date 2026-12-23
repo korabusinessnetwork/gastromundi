@@ -15,14 +15,15 @@ const salvarGrupos = vi.fn(async () => ({ error: null }));
 
 vi.mock("@/context/AppContext", () => ({
   useSessao: () => ({ currentUser: { username: "dono", role: "dono" }, loading: false }),
+  useOffline: () => ({ aindaComQuemPediu: () => true }),
   useCatalogo: () => ({
     products: [], addProduct, updateProduct, removeProduct: vi.fn(),
     categoriaGrupos: [], setCategoriaGrupo: vi.fn(), gruposCategoria: [],
   }),
 }));
 vi.mock("@/features/cardapio/dados/categorias", () => ({
-  lerCategoriasExtra: async () => ({ data: { value: [] }, error: null }),
-  salvarCategoriasExtra: async () => ({ error: null }),
+  lerCategoriasExtra: async () => ({ data: [], error: null }),
+  mudarCategoriasExtra: async ({ mudar }) => ({ data: mudar([]), error: null }),
 }));
 vi.mock("@/features/estoque/dados/unidadesMedida", () => ({ listarUnidadesMedida: async () => ({ data: [], error: null }) }));
 vi.mock("@/features/cardapio/dados/gruposEscolha", () => ({

@@ -1,11 +1,16 @@
 import { supabase } from "@/lib/supabase";
 import { nomeExibicaoTenant, logoUrlTenant } from "@/lib/tema";
+import { lerComSessaoConferida } from "@/lib/dados/leituraConferida";
+import { lerConfig, mudarConfig } from "@/lib/dados/mudarConfig";
 import { normalizarPontos } from "../regras/pontos";
+import { mudarPartes } from "../regras/mudancaNaConfig";
 import { layoutComandaDeConfig, normalizarLayoutComanda } from "../regras/layoutComanda";
 import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
 import { ROTULO_TIPO } from "@/features/caixa/regras/caixaMovimentos";
 import { ROTULO_SITUACAO } from "@/features/caixa/regras/caixa";
 import { escolhasDoItem } from "../regras/viaProducao";
+import { estabelecimentoDoToken } from "@/lib/tokenSessao";
+import { lerTokenAuthLocal } from "@/utils/session";
 export { montarViaProducao, horarioLancamentoPedido } from "../regras/viaProducao";
 
 /**
@@ -107,19 +112,21 @@ export const CONFIG_IMPRESSAO_PADRAO = {
 // ignorado (evita usar a config de impressão de outro estabelecimento quando
 // dois tenants dividem a mesma origem de navegador). Formato legado (sem
 // carimbo) segue sendo lido — a config é convenience e é revalidada online.
+const CHAVE = "config_impressao";
 const CHAVE_CACHE_CONFIG_IMPRESSAO = "kora.cache.config_impressao.v1";
 
-// tenant_id do JWT da sessão atual (disponível offline — vem do storage do
-// supabase-js, sem rede). Nunca lança: falha → null (cache fica sem carimbo).
-async function tenantIdAtual() {
-  try {
-    const { data } = await supabase.auth.getSession();
-    return data?.session?.user?.app_metadata?.tenant_id ?? null;
-  } catch {
-    return null;
-  }
-}
+// O estabelecimento do token guardado neste navegador, mesmo vencido, como nas
+// outras cópias locais (copiaDosGruposDeEscolha.js). Nunca lança: sem token → null
+// (o cache fica sem carimbo).
+// Rodada 235: sai do token, e não do `session.user`, que não traz o
+// estabelecimento (ver tokenSessao.js). Com ele o carimbo era sempre nulo, e o
+// cache de um estabelecimento (endereço e CNPJ do cupom) valia para o outro.
+// Ajuste da revisão: e não pelo `getSession`, que sem internet e com o login
+// vencido não devolve sessão, e o papel saía no padrão de fábrica.
+const tenantIdAtual = () => estabelecimentoDoToken(lerTokenAuthLocal());
 
+// Cópia vazia não é cópia: não há o que imprimir por ela (e, até a rodada 254,
+// uma leitura vazia com o login vencido deixava uma assim no aparelho).
 function lerCacheConfigImpressao(tenantId = undefined) {
   try {
     const bruto = localStorage.getItem(CHAVE_CACHE_CONFIG_IMPRESSAO);
@@ -129,7 +136,7 @@ function lerCacheConfigImpressao(tenantId = undefined) {
     if (Object.prototype.hasOwnProperty.call(parsed, "__tenant")) {
       if (tenantId !== undefined && (parsed.__tenant ?? null) !== (tenantId ?? null)) return null;
       const valor = parsed.valor;
-      return valor && typeof valor === "object" ? valor : null;
+      return valor && typeof valor === "object" && Object.keys(valor).length > 0 ? valor : null;
     }
     // Legado sem carimbo (D-19): podia ser de outro estabelecimento que usou
     // este computador. Não vale; a próxima leitura boa grava carimbado.
@@ -209,54 +216,92 @@ function mesclarConfigImpressao(valor) {
 }
 
 /**
- * Busca as preferências de impressão do estabelecimento. Nunca lança:
- * falha cai no cache local (última config lida com sucesso — mantém a
- * impressão local funcionando offline) e, sem cache, nos defaults.
+ * Busca as preferências de impressão do estabelecimento, para IMPRIMIR. Nunca
+ * lança: falha cai no cache local (última config lida com sucesso — mantém a
+ * impressão local funcionando offline) e, sem cache, nos defaults. Quem vai
+ * MUDAR a configuração usa `lerConfigImpressaoGravada`, que não aceita o cache.
  *
  * O retorno passa SEMPRE por `mesclarConfigImpressao`, inclusive nos
  * caminhos de erro: assim `data.pontosImpressao` nunca chega vazio em
  * quem imprime, e o despacho não precisa saber se a config veio do
  * banco, do cache ou do default.
  *
+ * Rodada 254: com o login vencido o banco responde vazio SEM erro. Isso também é
+ * falha, e a cópia do aparelho fica como estava. Sem cópia a perder, o papel sai
+ * no padrão de qualquer jeito, e a prova do vazio (uma ida a mais ao servidor)
+ * só é pedida por quem vai falar do vazio na tela (`comProva`).
+ *
+ * @param {{comProva?: boolean}} [opcoes]
  * @returns {Promise<{data: object, error: object|null}>}
  */
-export async function buscarConfigImpressao() {
-  const tid = await tenantIdAtual();
-  try {
-    const { data, error } = await supabase
-      .from("config")
-      .select("key, value")
-      .eq("key", "config_impressao")
-      .maybeSingle();
-    if (error) {
-      const cache = lerCacheConfigImpressao(tid);
-      if (cache) return { data: mesclarConfigImpressao(cache), error: null };
-      return { data: mesclarConfigImpressao({}), error };
-    }
-    const valor = data?.value ?? {};
-    salvarCacheConfigImpressao(valor, tid);
-    return { data: mesclarConfigImpressao(valor), error: null };
-  } catch (err) {
-    const cache = lerCacheConfigImpressao(tid);
-    if (cache) return { data: mesclarConfigImpressao(cache), error: null };
-    return { data: mesclarConfigImpressao({}), error: { message: err?.message ?? "Falha ao buscar configuração de impressão." } };
-  }
+export async function buscarConfigImpressao({ comProva = false } = {}) {
+  const tid = tenantIdAtual();
+  const copia = lerCacheConfigImpressao(tid);
+  const { data, error } = await lerComSessaoConferida(
+    () => supabase.from("config").select("key, value").eq("key", CHAVE).maybeSingle(),
+    tid,
+    { vazioSemProva: !copia && !comProva },
+  );
+  if (error) return copia ? { data: mesclarConfigImpressao(copia), error: null } : { data: mesclarConfigImpressao({}), error };
+  const valor = data[0]?.value ?? {};
+  if (data.length > 0 || copia) salvarCacheConfigImpressao(valor, tid);
+  return { data: mesclarConfigImpressao(valor), error: null };
+}
+
+const ehObjeto = (valor) => valor === null || (typeof valor === "object" && !Array.isArray(valor));
+
+/**
+ * A configuração como está no banco AGORA, para as telas que a mudam. Aqui a
+ * cópia do aparelho não serve: salvar por cima dela desfaria o que mudou depois.
+ *
+ * @param {string|null|undefined} tenantId - o estabelecimento aberto na tela
+ * @param {string|null} [daCarga] - o de `lerComSessaoConferida`
+ * @returns {Promise<{data: object|null, existe?: boolean, error: object|null, estabelecimento?: string|null}>}
+ *   `existe` diz se já havia alguma configuração gravada
+ */
+export async function lerConfigImpressaoGravada(tenantId, daCarga) {
+  const { data, error, estabelecimento } = await lerConfig([CHAVE], tenantId, daCarga);
+  if (error) return { data: null, error, estabelecimento };
+  const valor = data[CHAVE] ?? {};
+  if (!ehObjeto(valor)) return { data: null, error: { message: "config_impressao está em outro formato" }, estabelecimento };
+  salvarCacheConfigImpressao(valor, estabelecimento);
+  return { data: mesclarConfigImpressao(valor), existe: Object.keys(valor).length > 0, error: null, estabelecimento };
 }
 
 /**
- * Salva as preferências de impressão do estabelecimento.
+ * O ÚNICO caminho que grava a configuração de impressão (rodada 254): relê, troca
+ * só a parte mudada sobre o que está no banco AGORA e grava. Ver `mudarConfig`
+ * (as recusas) e `mudarPartes` (o que é uma parte e o que é conflito).
  *
- * @param {object} config
- * @returns {Promise<{error: object|null}>}
+ * @param {object} opcoes
+ * @param {string|null|undefined} opcoes.tenantId
+ * @param {string|null} [opcoes.daCarga]
+ * @param {boolean} opcoes.tinhaAlgo - se a tela carregou uma configuração gravada
+ * @param {object} opcoes.antes - a configuração que a tela carregou
+ * @param {object} opcoes.depois - só os campos mudados
+ * @param {object[]} [opcoes.tentativas]
+ * @returns {Promise<{data: {config: object, conflitos: string[]}|null, error: object|null, etapa?: string}>}
+ *   `config` é a que ficou no banco, normalizada; com conflito, nada foi gravado
  */
-export async function salvarConfigImpressao(config) {
-  try {
-    const { error } = await supabase.from("config").upsert({ key: "config_impressao", value: config ?? {} });
-    if (!error) salvarCacheConfigImpressao(config ?? {}, await tenantIdAtual());
-    return { error };
-  } catch (err) {
-    return { error: { message: err?.message ?? "Falha ao salvar configuração de impressão." } };
-  }
+export async function mudarConfigImpressao({ tenantId, daCarga, tinhaAlgo, antes, depois, tentativas }) {
+  const { data, error, etapa, estabelecimento } = await mudarConfig(CHAVE, {
+    tenantId,
+    daCarga,
+    tinhaAlgo,
+    valido: ehObjeto,
+    mudar: (valor) => {
+      const gravada = valor ?? {};
+      const { campos, conflitos } = mudarPartes(mesclarConfigImpressao(gravada), antes, depois, tentativas);
+      // Por cima do que está gravado, e não da versão normalizada: a parte que
+      // ninguém mudou continua como estava.
+      const nova = { ...gravada, ...campos };
+      if (campos.perfilImpressora) nova.perfilImpressora = { ...gravada.perfilImpressora, ...campos.perfilImpressora };
+      return { valor: nova, mudou: Object.keys(campos).length > 0, resultado: { nova, conflitos } };
+    },
+  });
+  if (error) return { data: null, error, etapa };
+  if (data.conflitos.length === 0) salvarCacheConfigImpressao(data.nova, estabelecimento);
+  return { data: { config: mesclarConfigImpressao(data.nova), conflitos: data.conflitos }, error: null };
 }
 
 /**

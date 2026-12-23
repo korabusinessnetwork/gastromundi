@@ -1,0 +1,95 @@
+/* Emissor de notas na Configuração fiscal (rodada 241). Mesma linguagem do
+   quadro Certificado digital, logo acima. */
+.emissor-notas {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-card);
+}
+.emissor-notas__topo { display: flex; align-items: center; gap: 10px; }
+.emissor-notas__icone { color: var(--gm-accent); flex-shrink: 0; }
+.emissor-notas__titulo { margin: 0; font-size: var(--fs-lg); line-height: var(--lh-lg); font-weight: 700; color: var(--gm-text); }
+.emissor-notas__ajuda {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
+.emissor-notas__por-onde { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; }
+.emissor-notas__rotulo { font-size: var(--fs-sm); line-height: var(--lh-sm); font-weight: 600; color: var(--gm-muted); }
+.emissor-notas__nome { font-size: var(--fs-lg); line-height: var(--lh-lg); color: var(--gm-text); }
+
+.emissor-notas__situacao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1.5px solid var(--gm-border);
+  background: var(--gm-surface);
+}
+.emissor-notas__situacao--cadastrada { border-color: color-mix(in srgb, var(--gm-green) 45%, transparent); }
+.emissor-notas__situacao--nao_cadastrada { border-color: color-mix(in srgb, var(--gm-warn) 60%, transparent); }
+.emissor-notas__situacao--recusada { border-color: color-mix(in srgb, var(--gm-red) 60%, transparent); }
+.emissor-notas__detalhe { flex: 1 1 240px; font-size: var(--fs-sm); line-height: var(--lh-sm); color: var(--gm-text); overflow-wrap: anywhere; }
+
+.emissor-notas__selo {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.emissor-notas__selo--cadastrada { background: color-mix(in srgb, var(--gm-green) 14%, transparent); color: var(--gm-green); }
+.emissor-notas__selo--nao_cadastrada { background: color-mix(in srgb, var(--gm-warn) 18%, transparent); color: var(--gm-warn); }
+.emissor-notas__selo--recusada { background: color-mix(in srgb, var(--gm-red) 14%, transparent); color: var(--gm-red); }
+
+.emissor-notas__acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.emissor-notas__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.emissor-notas__btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.emissor-notas__btn--principal { background: var(--gm-accent); border-color: var(--gm-accent); color: #fff; }
+
+.emissor-notas__erro,
+.emissor-notas__sucesso {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+.emissor-notas__erro { background: color-mix(in srgb, var(--gm-red) 10%, transparent); color: var(--gm-red); }
+.emissor-notas__erro .emissor-notas__btn { align-self: flex-start; }
+.emissor-notas__sucesso { flex-direction: row; align-items: center; background: color-mix(in srgb, var(--gm-green) 10%, transparent); color: var(--gm-green); }
+
+.emissor-notas__pre { display: flex; flex-direction: column; gap: 4px; }
+.emissor-notas__falta { margin: 0; padding-left: 20px; font-size: var(--fs-sm); line-height: var(--lh-sm); color: var(--gm-text); }
+
+.emissor-notas__spinner { animation: emissor-notas-girar 0.9s linear infinite; }
+@keyframes emissor-notas-girar { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .emissor-notas__spinner { animation: none; } }

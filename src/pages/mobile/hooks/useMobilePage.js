@@ -27,9 +27,12 @@ import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandas";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { formatarReais } from "@/lib/dinheiro";
-import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
+import { produtoNoCardapio, produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { montarItemProdutoEscolhas, mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
+import { porQueSaiuDaVenda } from "@/features/cardapio/regras/acabou";
 import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
+import { useContasPedidas } from "@/features/contaPedida/hooks/useContasPedidas";
+import { textoDoAviso } from "@/features/contaPedida/regras/contaPedida";
 
 
 import { PAGE } from "@/pages/mobile/pagina/apoio";
@@ -40,7 +43,7 @@ import { useOpcoesDoCelular } from "./useOpcoesDoCelular";
 export function useMobilePage() {
   const navigate = useNavigate();
   const { currentUser, loading: bootstrapLoading, logout, moduloHabilitado, tenant } = useSessao();
-  const { redeOnline } = useOffline();
+  const { redeOnline, aindaComQuemPediu } = useOffline();
   const { ponteEndereco } = useConfig();
   const { products, categoriaGrupoMap } = useCatalogo();
   const { pending, addPending, updatePending, lancadas, addLancada, cancelarItensComSenha } = useComandas();
@@ -105,6 +108,9 @@ export function useMobilePage() {
     setDetalheVisible(true);
   };
   const fecharDetalhe = () => {
+    // Fechada duas vezes seguidas (a comanda sai da lista e a pessoa toca em Fechar), o
+    // primeiro relógio apagaria a folha aberta logo depois.
+    if (detalheTimer.current) clearTimeout(detalheTimer.current);
     setDetalheVisible(false);
     detalheTimer.current = depois(() => setDetalheComanda(null), 300);
   };
@@ -116,10 +122,61 @@ export function useMobilePage() {
     mapa[String(o.comanda)] = o;
   });
 
+  const daFolha = detalheVisible ? detalheComanda?.id ?? null : null;
+
+  // Rodada 252: as mesas que pediram a conta. O aviso é de quem cobra, e não
+  // entra na frente de uma venda no PDV rápido.
+  const contaPedida = useContasPedidas({
+    comandaDaFolha: daFolha,
+    aoChegar: (comandas) => {
+      if (!currentUser?.permissions?.pdv || moduloAberto === "pdv") return;
+      setToast(textoDoAviso(comandas));
+      depois(() => setToast(""), 4000);
+    },
+  });
+
+  // A comanda da folha saiu do caixa (paga, cancelada ou juntada em outro
+  // aparelho): a folha fecha com aviso, em vez de mostrar a conta paga como se
+  // ainda estivesse aberta. Só vale para a que já foi vista na lista, porque a que
+  // acabou de ser lançada pode demorar a chegar nela.
+  const daFolhaNaLista = daFolha !== null && abertas.some((o) => o.id === daFolha);
+  const vistaNaLista = useRef(null);
+  const quantasAbertas = useRef(0);
+  useEffect(() => {
+    const antes = quantasAbertas.current;
+    quantasAbertas.current = abertas.length;
+    if (daFolhaNaLista) { vistaNaLista.current = daFolha; return; }
+    if (daFolha === null || vistaNaLista.current !== daFolha) return;
+    // A releitura volta vazia, sem erro, com o login vencido ou a mensalidade
+    // bloqueada (rodada 236): o salão inteiro sumir de uma vez não diz que esta
+    // comanda fechou. Quando a lista voltar sem ela, a folha fecha.
+    if (abertas.length === 0 && antes > 1) return;
+    vistaNaLista.current = null;
+    setToast(`${fmtComanda(detalheComanda.comanda)} saiu da lista de comandas abertas.`);
+    depois(() => setToast(""), 4000);
+    fecharDetalhe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [daFolha, daFolhaNaLista, abertas.length]);
+
   // Comanda "em edição" (para a trava): a que está aberta em detalhe, ou
-  // a que o garçom está digitando no fluxo de lançamento.
-  const comandaEmEdicao = detalheComanda
-    ? mapa[String(detalheComanda.comanda)] ?? detalheComanda
+  // a que o garçom está digitando no fluxo de lançamento. A folha da comanda que
+  // já pediu a conta não a segura mais, nem depois de o caixa marcar Conta
+  // entregue: é a hora de ele entrar nela para cobrar, e o celular costuma ir
+  // para o bolso com a folha aberta. A exceção é a janela de excluir item, que
+  // muda o total: enquanto ela está aberta, a comanda fica segura.
+  const [excluindoItem, setExcluindoItem] = useState(false);
+  // Pelo id, e não pelo número: a que saiu do caixa pode já ter outra no lugar. A
+  // folha guarda a última versão vista, para quando a comanda some da lista.
+  const vivaNaLista = detalheComanda ? abertas.find((o) => o.id === detalheComanda.id) : null;
+  // Só enquanto a folha é dela: o fim do fechamento, ou o toque em outra comanda, pode
+  // cair entre a lista mudar e este efeito rodar, e ela voltaria a ser segurada sem
+  // folha nenhuma na tela.
+  useEffect(() => {
+    if (vivaNaLista) setDetalheComanda((atual) => (atual?.id === vivaNaLista.id ? vivaNaLista : atual));
+  }, [vivaNaLista]);
+  const naFolha = vivaNaLista ?? detalheComanda;
+  const comandaEmEdicao = naFolha
+    ? contaPedida.jaPediu(naFolha.id) && !excluindoItem ? null : naFolha
     : aba === "pedido" && lancComanda.trim()
     ? mapa[lancComanda.trim()]
     : null;
@@ -127,17 +184,18 @@ export function useMobilePage() {
   const emUsoPorOutro = (order) => travadaPorOutro(order, currentUser?.username);
 
   // ── Cardápio ──────────────────────────────────────────────────
-  // Só o que está à venda: o catálogo traz também o pausado, o insumo e o
-  // item de produção, e o garçom não pode lançar nenhum deles.
-  const vendaveis = products.filter(produtoVendavel);
+  // Só o que está no cardápio: o catálogo traz também o pausado, o insumo e o
+  // item de produção, e o garçom não pode lançar nenhum deles. O que a cozinha
+  // avisou que acabou fica na grade, travado e com o aviso (rodada 231).
+  const noCardapio = products.filter(produtoNoCardapio);
   const categorias = [
     "Todos",
-    ...new Set(vendaveis.map((p) => p.category).filter(Boolean)),
+    ...new Set(noCardapio.map((p) => p.category).filter(Boolean)),
   ];
   const filtrados =
     catAtiva === "Todos"
-      ? vendaveis
-      : vendaveis.filter((p) => p.category === catAtiva);
+      ? noCardapio
+      : noCardapio.filter((p) => p.category === catAtiva);
 
   // ── Totais do carrinho ────────────────────────────────────────
   const total = cartItems.reduce((s, i) => s + i.price * i.qty, 0);
@@ -175,7 +233,17 @@ export function useMobilePage() {
   // com as escolhas guardadas no item para a cozinha e a baixa de estoque.
   const confirmarEscolhas = (escolhas) => {
     if (!seletorEscolhas) return;
-    const item = montarItemProdutoEscolhas(seletorEscolhas.produto, escolhas);
+    // A folha guarda o produto de quando abriu, e a cozinha pode ter avisado que
+    // ele acabou com ela aberta (rodada 231): vale o catálogo de agora.
+    const { produto } = seletorEscolhas;
+    const atual = products.find((p) => p.id === produto.id);
+    if (!produtoVendavel(atual)) {
+      setSeletorEscolhas(null);
+      setToast(porQueSaiuDaVenda(atual ?? produto));
+      depois(() => setToast(""), 4000);
+      return;
+    }
+    const item = montarItemProdutoEscolhas(produto, escolhas);
     if (item) porNoCarrinho(item);
     setSeletorEscolhas(null);
   };
@@ -226,8 +294,9 @@ export function useMobilePage() {
 
     // D-09: outro aparelho pode ter aberto este número e o celular ainda não
     // viu. Aí os itens vão para a comanda que já existe. Sem resposta do banco
-    // (sem internet), segue como antes e grava a nova.
-    if (!order) {
+    // (sem internet), segue como antes e grava a nova. Rodada 235: se quem pediu
+    // já saiu, a busca acharia a comanda de mesmo número de quem entrou.
+    if (!order && aindaComQuemPediu()) {
       try {
         const { data: existente } = await buscarComandaAbertaPorNumero(nomeComanda);
         if (existente?.id) order = existente;
@@ -438,10 +507,10 @@ export function useMobilePage() {
     products, categoriaGrupoMap, pending, addPending, updatePending, cancelarItensComSenha, lancadas, addLancada,
     caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda,
     lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio,
-    navigate, detalheTimer, abrirDetalhe, fecharDetalhe, abertas, mapa, comandaEmEdicao,
+    navigate, detalheTimer, abrirDetalhe, fecharDetalhe, naFolha, abertas, mapa, comandaEmEdicao,
     emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty,
     abrirModalLancar, selecionarComanda, persistirLancamento, handleLancar, porEmEspera,
     enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas,
-    fecharSeletorEscolhas, gruposPorProduto,
+    fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem,
   };
 }

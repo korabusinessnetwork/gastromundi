@@ -45,6 +45,65 @@ describe("useNotasFiscais, cadastrar fornecedor da nota manual", () => {
   });
 });
 
+// Ajuste da revisão da rodada 236: a nota escolhia o fornecedor pelo nome, e
+// matriz e filial têm o mesmo. A nota da filial ficava com a matriz.
+describe("useNotasFiscais, qual fornecedor a nota escolhe depois do cadastro", () => {
+  const MATRIZ = { id: "matriz", nome: "Atacadão", cnpj: "11.222.333/0001-81" };
+  const FILIAL = { id: "filial", nome: "Atacadão", cnpj: "11222333000262" };
+  const montar = (onAddFornecedor) => {
+    const tela = renderHook(({ fornecedores }) => useNotasFiscais({ fornecedores, onAddFornecedor }), { initialProps: { fornecedores: [MATRIZ] } });
+    const nota = () => tela.result.current;
+    act(() => { nota().startManual(); });
+    return { ...tela, nota };
+  };
+  /** O que o botão Cadastrar da janela faz. */
+  const cadastrar = async (nota) => {
+    nota().setPendingFornNome("Atacadão");
+    await nota().salvarNovoFornecedor("Atacadão", "11222333000262");
+  };
+
+  it("é o que foi gravado, pelo id, e não o primeiro de mesmo nome", async () => {
+    let soltar;
+    const { nota, rerender } = montar(() => new Promise((r) => { soltar = r; }));
+    act(() => { nota().setShowNovoForn(true); });
+    let fim;
+    await act(async () => { fim = cadastrar(nota); });
+    // Enquanto salva, a janela continua aberta e ninguém foi escolhido.
+    expect(nota().showNovoForn).toBe(true);
+    expect(nota().fornecedorSelecionado).toBeNull();
+    rerender({ fornecedores: [MATRIZ, FILIAL] });
+    await act(async () => { soltar({ error: null, id: "filial" }); await fim; });
+    expect(nota().fornecedorSelecionado).toEqual(FILIAL);
+    expect(nota().showNovoForn).toBe(false);
+  });
+
+  it("com a recusa, a janela continua aberta e ninguém é escolhido", async () => {
+    const { nota } = montar(() => Promise.resolve({ error: { message: "rls" }, mensagem: "Nada foi salvo." }));
+    act(() => { nota().setShowNovoForn(true); });
+    await act(() => cadastrar(nota));
+    expect(nota()).toMatchObject({ showNovoForn: true, fornecedorSelecionado: null, novoFornErro: "Nada foi salvo." });
+  });
+
+  it("quem cancelou a janela enquanto salvava e escolheu outro fica com o que escolheu", async () => {
+    let soltar;
+    const { nota, rerender } = montar(() => new Promise((r) => { soltar = r; }));
+    act(() => { nota().setShowNovoForn(true); });
+    let fim;
+    await act(async () => { fim = cadastrar(nota); });
+    act(() => { nota().setShowNovoForn(false); });
+    act(() => { nota().setManualFornId("matriz"); });
+    rerender({ fornecedores: [MATRIZ, FILIAL] });
+    await act(async () => { soltar({ error: null, id: "filial" }); await fim; });
+    expect(nota().fornecedorSelecionado).toEqual(MATRIZ);
+  });
+
+  it("o cadastro pedido na nota por XML não escolhe fornecedor na nota digitada", async () => {
+    const { nota } = montar(() => Promise.resolve({ error: null, id: "matriz" }));
+    await act(() => nota().salvarNovoFornecedor("Atacadão", "11222333000181"));
+    expect(nota().fornecedorSelecionado).toBeNull();
+  });
+});
+
 // Item 10 da varredura de 2026-12-16: itens da nota que não carregavam
 // apareciam como uma nota sem item nenhum.
 describe("useNotasFiscais, itens da nota que não carregaram", () => {

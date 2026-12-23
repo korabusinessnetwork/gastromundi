@@ -19,23 +19,18 @@ vi.mock("@/lib/supabase", async () => {
 vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
 
 import { setAppMock } from "@/test/mockApp";
+import { instalarBancoDaConfig } from "@/test/bancoDaConfig";
 import ProdutosView from "./ProdutosView";
 
 const PRODUTO = { id: 1, name: "X-Burguer", price: 20, category: "Lanches", emoji: "🍔" };
 
-/** Responde a leitura de `config` (categorias extras) e trava/libera o upsert. */
+/** Responde a leitura de `config` (categorias extras; `null` é quem não criou nenhuma) e trava/libera o upsert. */
 function configuracao({ extras = ["Lanches"], erroLeitura = null, erroGravacao = null } = {}) {
-  mockSupabase.current.setTableHandler("config", ({ method }) => {
-    if (method === "select") {
-      return erroLeitura
-        ? { data: null, error: erroLeitura }
-        : { data: { value: extras }, error: null };
-    }
-    if (method === "upsert") {
-      return { data: null, error: erroGravacao };
-    }
-    return undefined;
-  });
+  const banco = instalarBancoDaConfig(mockSupabase.current);
+  banco.produtos = [PRODUTO];
+  if (extras) banco.t1.categorias_extra = extras;
+  if (erroLeitura) banco.aoLer = () => ({ data: null, error: erroLeitura });
+  if (erroGravacao) banco.aoGravar = () => ({ data: null, error: erroGravacao });
 }
 
 async function abrirCategorias(user) {
@@ -64,9 +59,9 @@ describe("ProdutosView, categorias com leitura falha", () => {
     expect(screen.getByRole("button", { name: "Adicionar" })).toBeDisabled();
   });
 
-  it("linha sem resultado (PGRST116) é lista vazia, não falha", async () => {
+  it("linha sem resultado, com o login valendo, é lista vazia, não falha", async () => {
     const user = userEvent.setup();
-    configuracao({ erroLeitura: { message: "no rows", code: "PGRST116" } });
+    configuracao({ extras: null });
     render(<ProdutosView />);
     await abrirCategorias(user);
 
@@ -413,5 +408,59 @@ describe("ProdutosView, excluir produto que o banco recusa", () => {
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     await user.click(screen.getByRole("button", { name: "Excluir" }));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+// Rodada 231: o produto que a cozinha avisou que acabou está "À venda" no
+// cadastro e não aparece para vender. O cadastro explica, com o caminho de volta.
+describe("ProdutosView, produto que a cozinha avisou que acabou", () => {
+  const agora = new Date();
+  const hora = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(agora);
+  const ACABOU = { ...PRODUTO, active: true, acabou: { id: "a1", produto_id: 1, acabou_por: "Bea", acabou_em: agora.toISOString(), volta_em: "2999-01-01T03:00:00Z" } };
+  let marcarVoltou;
+  const preparar = (cozinha, produto = ACABOU) => {
+    marcarVoltou = vi.fn(() => Promise.resolve({ error: null }));
+    setAppMock({
+      products: [produto], updateProduct, marcarVoltou,
+      currentUser: { id: 1, name: "Ana", username: "ana", role: "admin", permissions: { cozinha } },
+    });
+    render(<ProdutosView />);
+  };
+
+  it("a lista diz que acabou, quem avisou e até quando, e o Voltou devolve", async () => {
+    preparar(true);
+    const linha = screen.getByRole("row", { name: /X-Burguer/ });
+    expect(within(linha).getByRole("switch")).toHaveTextContent("Acabou");
+    expect(linha).toHaveTextContent(`Bea avisou às ${hora}`);
+    expect(linha).toHaveTextContent("Só hoje, volta sozinho amanhã");
+    await userEvent.setup().click(within(linha).getByRole("button", { name: "Voltou, X-Burguer" }));
+    expect(marcarVoltou).toHaveBeenCalledWith(ACABOU);
+    expect(updateProduct).not.toHaveBeenCalled();
+  });
+
+  it("o Voltou que falha avisa na tela", async () => {
+    preparar(true);
+    marcarVoltou.mockResolvedValue({ error: { message: "Não deu para avisar agora. Toque de novo." } });
+    await userEvent.setup().click(screen.getByRole("button", { name: "Voltou, X-Burguer" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para avisar agora. Toque de novo.");
+  });
+
+  it("sem a permissão Cozinha não há botão, e a tela diz quem pode", () => {
+    preparar(false);
+    expect(screen.queryByRole("button", { name: /Voltou/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /X-Burguer/ })).toHaveTextContent(/Quem tem a permissão Cozinha pode avisar que voltou/);
+  });
+
+  it("a janela de edição também avisa", async () => {
+    preparar(true);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Editar" }));
+    expect(await screen.findByText("Editar Produto")).toBeInTheDocument();
+    expect(screen.getAllByText(`Bea avisou às ${hora}`)).toHaveLength(2);
+  });
+
+  it("sem aviso, a situação é a de sempre", () => {
+    preparar(true, { ...PRODUTO, active: true });
+    expect(screen.getByRole("switch")).toHaveTextContent("À venda");
+    expect(screen.queryByText(/avisou/)).not.toBeInTheDocument();
   });
 });

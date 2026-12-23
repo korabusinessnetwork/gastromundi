@@ -12,8 +12,9 @@
 //     funcionário cadastrado que nunca conseguia entrar no sistema.
 // Agora sanitiza primeiro e valida o que vai ser gravado.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -357,5 +358,131 @@ describe("UsuariosTab, exclusão de funcionário (Run 5, leva 9)", () => {
     await waitFor(() => expect(removeUser).toHaveBeenCalledWith(9));
     expect(authMock.deletarAuthUsuario).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * O próprio cargo (ajuste da revisão da rodada 230).
+ *
+ * Desde a migration 20270304, quem deixa de ser administrador não volta
+ * sozinho: a segunda gravação já é recusada pelo banco. O único administrador
+ * que tocava no cargo errado e salvava deixava o estabelecimento sem ninguém
+ * que mexesse em usuários.
+ */
+describe("UsuariosTab, mudar o próprio cargo (rodada 230)", () => {
+  const DONA = { id: 1, name: "Dona", username: "dona", role: "admin", auth_id: "auth-1", active: true, permissoesOverride: null };
+  const BETO = { id: 2, name: "Beto Lima", username: "beto", role: "admin", auth_id: "auth-2", active: true, permissoesOverride: null };
+  const MARIA = { id: 9, name: "Maria Souza", username: "maria", role: "caixa", auth_id: "auth-9", active: true, permissoesOverride: null };
+  const UNICO = "Você é o único administrador. Torne outra pessoa administradora antes de mudar o seu cargo.";
+  const SO_OUTRO = /Só outro administrador pode devolver/;
+
+  let updateUser;
+  const app = (users, currentUser = DONA) => setAppMock({ users, currentUser, addUser, updateUser });
+  const linha = (pessoa) => screen.getByText(`@${pessoa.username}`).closest("tr");
+  const cargo = (nome) => screen.getByRole("button", { name: nome });
+
+  async function editar(user, pessoa, users, currentUser) {
+    updateUser = vi.fn(() => Promise.resolve({ error: null }));
+    app(users, currentUser);
+    const tela = renderWithProviders(<UsuariosTab sz={sz} />);
+    await user.click(within(linha(pessoa)).getByRole("button", { name: "Editar" }));
+    await screen.findByText("Editar Usuário");
+    return tela;
+  }
+  const salvar = (user) => user.click(screen.getByText("Salvar Alterações"));
+
+  it("o único administrador não consegue escolher outro cargo para si, e a tela diz por quê", async () => {
+    const user = userEvent.setup();
+    await editar(user, DONA, [DONA, MARIA]);
+    expect(screen.getByText(UNICO)).toBeInTheDocument();
+    for (const nome of ["Gerente", "Caixa", "Garçom"]) {
+      expect(cargo(nome)).toBeDisabled();
+      expect(cargo(nome)).toHaveAccessibleDescription(UNICO);
+    }
+    expect(cargo("Administrador")).toBeEnabled();
+
+    // O resto do próprio cadastro continua podendo mudar.
+    await user.click(cargo("Gerente"));
+    await user.type(screen.getByPlaceholderText("Ex: João Silva"), " Lima");
+    await salvar(user);
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1));
+    expect(updateUser).toHaveBeenCalledWith(1, expect.objectContaining({ name: "Dona Lima", role: "admin" }));
+  });
+
+  it("com outro administrador, mudar o próprio cargo pede confirmação, e cancelar não grava nada", async () => {
+    const user = userEvent.setup();
+    await editar(user, DONA, [DONA, BETO]);
+    expect(screen.queryByText(UNICO)).toBeNull();
+    await user.click(cargo("Gerente"));
+    await salvar(user);
+    expect(await screen.findByText("Mudar o seu cargo?")).toBeInTheDocument();
+    expect(screen.getByText(SO_OUTRO)).toHaveTextContent("O seu cargo passa de Administrador para Gerente. Só outro administrador pode devolver.");
+    expect(updateUser).not.toHaveBeenCalled();
+
+    const confirmacao = screen.getByText("Mudar o seu cargo?").parentElement;
+    await user.click(within(confirmacao).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByText("Mudar o seu cargo?")).toBeNull();
+    expect(updateUser).not.toHaveBeenCalled();
+    // O cadastro continua aberto, do jeito que estava.
+    expect(screen.getByText("Editar Usuário")).toBeInTheDocument();
+
+    await salvar(user);
+    await user.click(await screen.findByRole("button", { name: "Sim, mudar meu cargo" }));
+    await waitFor(() => expect(updateUser).toHaveBeenCalledWith(1, expect.objectContaining({ role: "gerente" })));
+    expect(updateUser).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Editar Usuário")).toBeNull();
+  });
+
+  it("sem mudar o cargo, salvar o próprio cadastro não pergunta nada", async () => {
+    const user = userEvent.setup();
+    await editar(user, DONA, [DONA, BETO]);
+    await salvar(user);
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText("Mudar o seu cargo?")).toBeNull();
+  });
+
+  it("mudar o cargo de outra pessoa continua direto, mesmo sendo o único administrador", async () => {
+    const user = userEvent.setup();
+    await editar(user, MARIA, [DONA, MARIA]);
+    expect(screen.queryByText(UNICO)).toBeNull();
+    await user.click(cargo("Administrador"));
+    await salvar(user);
+    await waitFor(() => expect(updateUser).toHaveBeenCalledWith(9, expect.objectContaining({ role: "admin" })));
+    expect(screen.queryByText("Mudar o seu cargo?")).toBeNull();
+  });
+
+  it("cadastrar alguém novo não muda, mesmo sendo o único administrador", async () => {
+    const user = userEvent.setup();
+    app([DONA]);
+    renderWithProviders(<UsuariosTab sz={sz} />);
+    await user.click(screen.getByText("+ Novo Usuário"));
+    expect(cargo("Gerente")).toBeEnabled();
+    expect(screen.queryByText(UNICO)).toBeNull();
+  });
+
+  it("o outro administrador que não tem conta para entrar não conta, e a tela diz o que fazer", async () => {
+    const user = userEvent.setup();
+    await editar(user, DONA, [DONA, { ...BETO, auth_id: null }]);
+    expect(cargo("Gerente")).toBeDisabled();
+    expect(screen.getByText(/Nenhum outro administrador consegue entrar no sistema ainda/)).toHaveTextContent(/recarregue a tela/);
+  });
+
+  it("o outro administrador saiu da lista com o cadastro aberto: não grava o cargo que já estava escolhido", async () => {
+    const user = userEvent.setup();
+    const { rerender } = await editar(user, DONA, [DONA, BETO]);
+    await user.click(cargo("Gerente"));
+    app([DONA]);
+    rerender(<MemoryRouter><UsuariosTab sz={sz} /></MemoryRouter>);
+    await salvar(user);
+    expect(screen.getAllByText(UNICO).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Mudar o seu cargo?")).toBeNull();
+    expect(updateUser).not.toHaveBeenCalled();
+  });
+
+  it("ninguém exclui a si mesmo: a própria linha não tem Excluir", () => {
+    app([DONA, BETO]);
+    renderWithProviders(<UsuariosTab sz={sz} />);
+    expect(within(linha(DONA)).queryByRole("button", { name: "Excluir" })).toBeNull();
+    expect(within(linha(BETO)).getByRole("button", { name: "Excluir" })).toBeInTheDocument();
   });
 });

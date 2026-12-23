@@ -58,6 +58,7 @@ export function lancamentosDoPedido(pedido) {
  */
 export function criarRegistroLancamentos() {
   const vistos = new Set();
+  const abertos = new Set();
 
   const marcar = (chave) => {
     if (chave) vistos.add(chave);
@@ -91,7 +92,15 @@ export function criarRegistroLancamentos() {
     return saida.sort((a, b) => String(a.launchedAt).localeCompare(String(b.launchedAt)));
   };
 
-  return { marcar, marcarPedido, marcarPedidos, novos, viu: (chave) => vistos.has(chave) };
+  return {
+    marcar, marcarPedido, marcarPedidos, novos, viu: (chave) => vistos.has(chave),
+    // Rodada 235: o que já estava na tela na abertura foi marcado, por
+    // estabelecimento. Fica aqui, e não na tela, porque sair e entrar de novo
+    // monta a tela do zero: sem isto, o pedido lançado pelo Palm na troca de
+    // turno do caixa seria tomado por antigo e não sairia na cozinha.
+    abrir: (estabelecimento) => { abertos.add(estabelecimento); },
+    jaAbriu: (estabelecimento) => abertos.has(estabelecimento),
+  };
 }
 
 /**

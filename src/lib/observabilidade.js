@@ -212,12 +212,14 @@ export function initObservabilidade() {
  *
  * @param {any} error - o erro/objeto { message, code } do supabase-js
  * @param {object} [contexto] - ex.: { acao: "addSale", tabela: "sales" }
+ * @param {string|null} [tenantId] - de quem é a falha, quando ela chega depois de
+ *   outro estabelecimento entrar nesta aba; sem ele, o que está em uso agora
  */
-export function reportarFalha(error, contexto = {}) {
+export function reportarFalha(error, contexto = {}, tenantId = tenantAtualObservabilidade()) {
   try {
     if (isErroDeRede(error)) return; // rede é fluxo esperado — não é bug
     Sentry.withScope((scope) => {
-      scope.setTag("tenant_id", tenantAtualObservabilidade() ?? "desconhecido");
+      scope.setTag("tenant_id", tenantId ?? "desconhecido");
       scope.setContext("operacao", contexto);
       // supabase-js resolve { error } (não é Error). Envelopa em Error
       // preservando code/message para a stack/agrupamento fazer sentido.
@@ -242,11 +244,12 @@ export function reportarFalha(error, contexto = {}) {
  *
  * @param {string} msg
  * @param {object} [contexto] - ex.: { acao: "updateUser", id }
+ * @param {string|null} [tenantId] - como em `reportarFalha`
  */
-export function reportarInconsistencia(msg, contexto = {}) {
+export function reportarInconsistencia(msg, contexto = {}, tenantId = tenantAtualObservabilidade()) {
   try {
     Sentry.withScope((scope) => {
-      scope.setTag("tenant_id", tenantAtualObservabilidade() ?? "desconhecido");
+      scope.setTag("tenant_id", tenantId ?? "desconhecido");
       scope.setContext("operacao", contexto);
       scope.setLevel("warning");
       Sentry.captureMessage(String(msg ?? "inconsistência"));

@@ -48,7 +48,7 @@ export const STATUS = {
   manutencao: { label: "Manutenção" },
 };
 
-export default function MesaMapView({ mesas, loading, erro = false, onRecarregar, abertas, onSelectComanda, onOpenEmpty }) {
+export default function MesaMapView({ mesas, loading, erro = false, onRecarregar, abertas, contas = {}, onSelectComanda, onOpenEmpty }) {
   const { width } = useResponsive();
   const sz = getSizes(width);
 
@@ -105,13 +105,13 @@ export default function MesaMapView({ mesas, loading, erro = false, onRecarregar
 
       {temPosicao ? (
         <LayoutAbsoluto
-          mesas={mesas} abertas={abertas}
+          mesas={mesas} abertas={abertas} contas={contas}
           cardW={cardW} cardH={cardH} gap={gap}
           onClickMesa={handleClick}
         />
       ) : (
         <LayoutGrid
-          mesas={mesas} abertas={abertas}
+          mesas={mesas} abertas={abertas} contas={contas}
           cardW={cardW} gap={gap}
           totalWidth={width - (sz.pad + 4) * 2}
           onClickMesa={handleClick}
@@ -121,18 +121,18 @@ export default function MesaMapView({ mesas, loading, erro = false, onRecarregar
   );
 }
 
-function LayoutGrid({ mesas, abertas, cardW, gap, totalWidth, onClickMesa }) {
+function LayoutGrid({ mesas, abertas, contas, cardW, gap, totalWidth, onClickMesa }) {
   const cols = Math.max(2, Math.min(10, Math.floor((totalWidth + gap) / (cardW + gap))));
   return (
     <div className="mesa-map__grid" style={{ "--mesa-cols": cols }}>
       {mesas.map((m) => (
-        <CardMesa key={m.numero} mesa={m} abertas={abertas} onClick={onClickMesa} />
+        <CardMesa key={m.numero} mesa={m} abertas={abertas} contas={contas} onClick={onClickMesa} />
       ))}
     </div>
   );
 }
 
-function LayoutAbsoluto({ mesas, abertas, cardW, cardH, gap, onClickMesa }) {
+function LayoutAbsoluto({ mesas, abertas, contas, cardW, cardH, gap, onClickMesa }) {
   // Mesa sem as duas coordenadas não entra no mapa posicionado: o fallback
   // `?? 1` jogava todas elas em (1,1), empilhadas uma sobre a outra — mesa com
   // conta aberta desaparecia atrás de outra e ficava sem como ser cobrada.
@@ -155,7 +155,7 @@ function LayoutAbsoluto({ mesas, abertas, cardW, cardH, gap, onClickMesa }) {
           const y = (m.posicao_y - 1) * (cardH + gap);
           return (
             <div key={m.numero} className="mesa-map__posicao" style={{ "--mesa-x": `${x}px`, "--mesa-y": `${y}px` }}>
-              <CardMesa mesa={m} abertas={abertas} onClick={onClickMesa} />
+              <CardMesa mesa={m} abertas={abertas} contas={contas} onClick={onClickMesa} />
             </div>
           );
         })}
@@ -167,7 +167,7 @@ function LayoutAbsoluto({ mesas, abertas, cardW, cardH, gap, onClickMesa }) {
           </div>
           <div className="mesa-map__sem-posicao-grid">
             {semPosicao.map((m) => (
-              <CardMesa key={m.numero} mesa={m} abertas={abertas} onClick={onClickMesa} />
+              <CardMesa key={m.numero} mesa={m} abertas={abertas} contas={contas} onClick={onClickMesa} />
             ))}
           </div>
         </div>
@@ -176,10 +176,13 @@ function LayoutAbsoluto({ mesas, abertas, cardW, cardH, gap, onClickMesa }) {
   );
 }
 
-function CardMesa({ mesa, abertas, onClick }) {
+function CardMesa({ mesa, abertas, contas, onClick }) {
   const st     = statusMesa(mesa, abertas);
   const s      = STATUS[st];
   const pedido = comandaAbertaDaMesa(mesa, abertas);
+  // Rodada 252: a mesa que pediu a conta diz isso no lugar de "Aberta".
+  const pediuConta = Boolean(contas[pedido?.id]);
+  const rotulo = pediuConta ? "Pediu a conta" : s.label;
   // Mesma conta do resto do sistema (itens ativos, arredondada). A soma
   // reescrita aqui podia divergir por centavos do valor cobrado no checkout.
   const total  = totalItensAtivos(pedido?.items);
@@ -189,13 +192,13 @@ function CardMesa({ mesa, abertas, onClick }) {
     // manutenção sem conta aberta fica desligada, em vez de não fazer nada.
     <button
       type="button"
-      className={`card-mesa mesa-tom--${st}`}
+      className={`card-mesa mesa-tom--${st}${pediuConta ? " card-mesa--conta" : ""}`}
       onClick={() => onClick(mesa)}
       disabled={st === "manutencao" && !pedido}
-      aria-label={`Mesa ${mesa.numero}, ${s.label}${total > 0 ? `, ${formatarReais(total)}` : ""}${pedido?.garcom ? `, ${pedido.garcom}` : ""}`}
+      aria-label={`Mesa ${mesa.numero}, ${rotulo}${total > 0 ? `, ${formatarReais(total)}` : ""}${pedido?.garcom ? `, ${pedido.garcom}` : ""}`}
     >
       <span className="card-mesa__numero">{mesa.numero}</span>
-      <span className="card-mesa__status">{s.label}</span>
+      <span className="card-mesa__status">{rotulo}</span>
       {total > 0 && (
         <span className="card-mesa__valor">{formatarReais(total)}</span>
       )}

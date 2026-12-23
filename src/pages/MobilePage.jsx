@@ -15,6 +15,8 @@
  */
 import { LuWifiOff } from "react-icons/lu";
 
+import { useConfig, useOffline } from "@/context/AppContext";
+import { nuncaFoiAberto, podeAbrirOCaixa } from "@/features/configuracoes/regras/primeirosPassos";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { marcaDoCabecalho } from "@/lib/tema";
 import { lerBrandingCache } from "@/lib/brandingCache";
@@ -26,6 +28,8 @@ import {
 } from "@/features/comandas/regras/pedidosEmEspera";
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { pedidoDoItem } from "@/features/comandas/regras/cancelamentoNaComanda";
+import { comandasQuePediram, pediramNaFrente } from "@/features/contaPedida/regras/contaPedida";
+import { ehComandaDeDelivery } from "@/features/delivery/dados/deliveryPedidos";
 
 import { fmtComanda, fmtDinheiro, fmtEscolhas } from "@/pages/mobile/fmt";
 import { BottomNav, Guarda, Toast } from "@/pages/mobile/chrome";
@@ -50,15 +54,34 @@ import { nomeBateComBusca } from "@/lib/busca";
 export default function MobilePage() {
   const tela = useMobilePage();
   const {
-    aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, logout, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto,
+    aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, logout, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, naFolha: orderDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem,
   } = tela;
+  const { contas } = contaPedida;
+  // Quem cobra vê a marca na aba Comandas e entrega a conta pela folha.
+  const cobra = !!currentUser?.permissions?.pdv;
+  const { caixaNuncaAberto } = useConfig();
+  const { abriuSemInternet } = useOffline();
 
   // ── Guardas de tela cheia ─────────────────────────────────────
   if (bootstrapLoading) {
     return <Guarda tipo="loading" />;
   }
   if (!caixaAberto) {
-    return <Guarda tipo="caixaFechado" onAcao={() => window.location.reload()} />;
+    // Abrir o caixa pede internet (`abrirCaixa` não guarda nada na fila), e sem ela
+    // o fechado pode ser só o da cópia do aparelho: nada de oferecer o botão.
+    const semInternet = redeOnline === false || abriuSemInternet;
+    // `abrirCaixa` no estado da rota: a Frente de Caixa já chega com a janela.
+    const abrirCaixa = () => navigate("/app/pdv", { state: { abrirCaixa: true } });
+    return (
+      <Guarda
+        tipo="caixaFechado"
+        nuncaAberto={nuncaFoiAberto({ caixaNuncaAberto, sessaoAbertaEm })}
+        semInternet={semInternet}
+        onAbrirCaixa={!semInternet && podeAbrirOCaixa(currentUser) ? abrirCaixa : undefined}
+        onAcao={() => window.location.reload()}
+        onSair={logout}
+      />
+    );
   }
 
   // ── Adaptadores de dados para as abas ─────────────────────────
@@ -100,27 +123,36 @@ export default function MobilePage() {
         );
       })
     : null;
+  const celulaDaOrder = (order) => ({
+    numero: order.comanda,
+    estado: estadoDaOrder(order),
+    emUso: emUsoPorOutro(order),
+    nomeTrava: nomeTrava(order),
+    total: order.total ?? 0,
+    conta: contas[order.id],
+    items: order.items,
+    onClick: () => selecionarComanda(order.comanda, order.mesa, order.apelido),
+  });
+  // Rodada 252: quem pediu a conta sai do lugar do número e vai para o começo.
   const comandasGrade =
     resultadosGrid !== null
-      ? resultadosGrid.map((order) => ({
-          numero: order.comanda,
-          estado: estadoDaOrder(order),
-          emUso: emUsoPorOutro(order),
-          nomeTrava: nomeTrava(order),
-          total: order.total ?? 0,
-          onClick: () => selecionarComanda(order.comanda, order.mesa, order.apelido),
-        }))
-      : Array.from({ length: limite }, (_, i) => i + 1).map((num) => {
-          const order = mapa[String(num)];
-          return {
-            numero: num,
-            estado: estadoDaOrder(order),
-            emUso: order ? emUsoPorOutro(order) : false,
-            nomeTrava: order ? nomeTrava(order) : "",
-            total: order?.total ?? 0,
-            onClick: () => selecionarComanda(num, order?.mesa, order?.apelido),
-          };
-        });
+      ? pediramNaFrente(resultadosGrid, contas).map(celulaDaOrder)
+      : [
+          ...comandasQuePediram(abertas, contas).map(celulaDaOrder),
+          ...Array.from({ length: limite }, (_, i) => i + 1)
+            .filter((num) => !contas[mapa[String(num)]?.id])
+            .map((num) => {
+              const order = mapa[String(num)];
+              return {
+                numero: num,
+                estado: estadoDaOrder(order),
+                emUso: order ? emUsoPorOutro(order) : false,
+                nomeTrava: order ? nomeTrava(order) : "",
+                total: order?.total ?? 0,
+                onClick: () => selecionarComanda(num, order?.mesa, order?.apelido),
+              };
+            }),
+        ];
   const temMais = resultadosGrid === null && limite < TOTAL_COMANDAS;
 
   // (c) PainelTab
@@ -223,8 +255,17 @@ export default function MobilePage() {
       ? "Adicionar à Comanda"
       : "Criar e Lançar";
 
-  const orderDetalhe = detalheComanda
-    ? mapa[String(detalheComanda.comanda)] ?? detalheComanda
+  // Pedir a conta: só da comanda do salão que ainda está aberta no caixa.
+  const contaDaFolha = orderDetalhe && abertas.includes(orderDetalhe) && !ehComandaDeDelivery(orderDetalhe)
+    ? {
+        pedido: contas[orderDetalhe.id],
+        desfecho: contaPedida.desfechoDe(orderDetalhe.id),
+        disponivel: contaPedida.disponivel,
+        semInternet: contaPedida.semInternet,
+        onPedir: () => contaPedida.pedirConta(orderDetalhe),
+        onCancelar: () => contaPedida.cancelarConta(contas[orderDetalhe.id]),
+        onEntregar: cobra ? () => contaPedida.entregarConta(contas[orderDetalhe.id]) : undefined,
+      }
     : null;
 
   return (
@@ -327,6 +368,7 @@ export default function MobilePage() {
           setAba(destino);
         }}
         comandasBadge={abertas.length}
+        contasPedidas={cobra ? abertas.filter((o) => contas[o.id]).length : 0}
       />
 
       {/* ── Sheets (fixas, sobrepõem tudo) ── */}
@@ -404,8 +446,10 @@ export default function MobilePage() {
 
       <DetalheComandaSheet
         order={orderDetalhe}
+        conta={contaDaFolha}
         visivel={detalheVisible}
         onFechar={fecharDetalhe}
+        onJanelaExcluir={setExcluindoItem}
         onAdicionar={() => {
           const o = detalheComanda
             ? mapa[String(detalheComanda.comanda)] ?? detalheComanda

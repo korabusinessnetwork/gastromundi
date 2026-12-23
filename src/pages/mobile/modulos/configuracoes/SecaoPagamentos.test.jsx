@@ -8,6 +8,18 @@ vi.mock("@/context/AppContext", async () => {
   return { ...ganchosDoMock, AppProvider: ({ children }) => children };
 });
 
+// O cartão da chave Pix (rodada 230) tem teste próprio (CadastroChavePix.test).
+const chavePix = vi.hoisted(() => ({
+  lerChavePix: vi.fn(() => Promise.resolve({ data: null, error: null })),
+  listarTrocasDaChavePix: vi.fn(() => Promise.resolve({ data: [], error: null })),
+  guardarCopiaDaChavePix: vi.fn(), salvarChavePix: vi.fn(), removerChavePix: vi.fn(),
+}));
+vi.mock("@/features/caixa/dados/chavePix", () => chavePix);
+// O cartão das taxas (rodada 250) tem teste próprio (CadastroTaxas.test).
+vi.mock("@/features/financeiro/dados/taxas", () => ({
+  lerTaxas: vi.fn(() => Promise.resolve({ estado: "pronto", linhas: [], estabelecimento: "t1" })), salvarTaxa: vi.fn(),
+}));
+
 import { setAppMock } from "@/test/mockApp";
 import SecaoPagamentos from "./SecaoPagamentos";
 
@@ -128,7 +140,7 @@ describe("SecaoPagamentos, remover forma personalizada", () => {
     await confirmarRemocao(user);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/não deu para remover a forma de pagamento/i);
-    expect(screen.getByText("Vale-refeição")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Vale-refeição" })).toBeInTheDocument();
     expect(setMeiosPagamento).not.toHaveBeenCalled();
   });
 
@@ -147,5 +159,35 @@ describe("SecaoPagamentos, remover forma personalizada", () => {
 
     await waitFor(() => expect(screen.queryByText(/remover "vale-refeição"\?/i)).not.toBeInTheDocument());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("SecaoPagamentos, chave Pix do QR Code (rodada 230)", () => {
+  it("o cadastro da chave fica aqui, e enquanto ele está aberto sobra um botão de salvar só", async () => {
+    const user = userEvent.setup();
+    montar();
+    await user.click(await screen.findByRole("button", { name: "Cadastrar chave Pix" }));
+    expect(screen.queryByRole("button", { name: /salvar configurações/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar chave Pix" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("button", { name: /salvar configurações/i })).toBeInTheDocument();
+  });
+});
+
+describe("SecaoPagamentos, taxas das maquininhas (rodada 250)", () => {
+  it("o cadastro das taxas fica aqui, e enquanto ele está aberto sobra um botão de salvar só", async () => {
+    const user = userEvent.setup();
+    montar();
+    await user.click(await screen.findByRole("button", { name: "Cadastrar taxa de Crédito" }));
+    expect(screen.queryByRole("button", { name: /salvar configurações/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("button", { name: /salvar configurações/i })).toBeInTheDocument();
+  });
+
+  it("o gerente cadastra a taxa, e a nota do topo não diz que ele só pode olhar", async () => {
+    setAppMock({ currentUser: { username: "gil", role: "gerente" } });
+    render(<SecaoPagamentos />);
+    expect(await screen.findByRole("button", { name: "Cadastrar taxa de Crédito" })).toBeInTheDocument();
+    expect(screen.getByText("Só o administrador pode alterar os meios de pagamento. Você pode mudar as taxas.")).toBeInTheDocument();
   });
 });

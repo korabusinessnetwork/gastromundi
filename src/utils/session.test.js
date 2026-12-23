@@ -20,6 +20,13 @@ import {
   msRestantesDaSessao,
   esquecerTokenAuthLocal,
   lerTokenAuthLocal,
+  lerContaDoTokenLocal,
+  contaDaSessaoDaAba,
+  marcarSaida,
+  esquecerSaida,
+  saidaPelaMetade,
+  aoSairEmOutraAba,
+  tokenDeOutraConta,
   lerCargoDoTokenLocal,
   tokenLocalDoEstabelecimento,
   getAttempts,
@@ -30,6 +37,12 @@ import {
   LOCKOUT_MS,
   perfilInativoConfirmado,
   PGRST_SEM_LINHA,
+  IDLE_MS,
+  CHAVE_ATIVIDADE,
+  anotarAtividade,
+  esquecerAtividade,
+  msDesdeOUltimoUso,
+  outraAbaEmUso,
 } from "./session";
 
 const CHAVE = "kora_session";
@@ -259,6 +272,126 @@ describe("esquecerTokenAuthLocal, o token do Supabase neste navegador", () => {
   });
 });
 
+describe("saída que ainda espera o servidor (ajuste da revisão da rodada 235)", () => {
+  it("a marca vale para o navegador inteiro, até a saída terminar ou alguém entrar", () => {
+    expect(saidaPelaMetade()).toBe(false);
+    marcarSaida();
+    sessionStorage.clear(); // a aba foi fechada
+    expect(saidaPelaMetade()).toBe(true);
+    esquecerSaida();
+    expect(saidaPelaMetade()).toBe(false);
+  });
+
+  it("sem storage, não há marca e nada quebra", () => {
+    const { getItem, setItem, removeItem } = Storage.prototype;
+    const bloqueado = () => { throw new Error("storage bloqueado"); };
+    Object.assign(Storage.prototype, { getItem: bloqueado, setItem: bloqueado, removeItem: bloqueado });
+    try {
+      expect(() => { marcarSaida(); esquecerSaida(); }).not.toThrow();
+      expect(saidaPelaMetade()).toBe(false);
+    } finally {
+      Object.assign(Storage.prototype, { getItem, setItem, removeItem });
+    }
+  });
+});
+
+describe("a saída feita em outra aba (ajuste final da rodada 235)", () => {
+  const CHAVE = "sb-projeto-auth-token";
+  const avisar = (key, newValue) => window.dispatchEvent(new StorageEvent("storage", { key, newValue }));
+  let saidas;
+  let parar;
+  beforeEach(() => { saidas = 0; parar = aoSairEmOutraAba(() => { saidas += 1; }); });
+  afterEach(() => parar());
+
+  it("avisa quando a marca aparece, quando o token some e quando o navegador é limpo", () => {
+    marcarSaida();
+    avisar("kora.saida.v1", "1");
+    expect(saidas).toBe(1);
+    esquecerSaida();
+    avisar(CHAVE, null);
+    expect(saidas).toBe(2);
+    avisar(null, null);
+    expect(saidas).toBe(3);
+  });
+
+  it("fica quieto com o token renovado, com outro token guardado e com as outras chaves", () => {
+    localStorage.setItem(CHAVE, JSON.stringify({ access_token: "novo" }));
+    avisar(CHAVE, "renovado");
+    avisar(CHAVE, null); // já há outro no lugar
+    avisar(`${CHAVE}-code-verifier`, null);
+    avisar("kora.saida.v1", null); // alguém entrou
+    avisar("kora.saida.v1", "1"); // e a marca já saiu quando o aviso chegou
+    avisar("kora_branding_v1", null);
+    expect(saidas).toBe(0);
+  });
+
+  it("a saída automática de outra conta não conta, com esta ou com outra sessão guardada", () => {
+    const token = (sub) => JSON.stringify({ access_token: `x.${btoa(JSON.stringify({ sub }))}.x` });
+    const sumiu = (sub) => window.dispatchEvent(new StorageEvent("storage", { key: CHAVE, newValue: null, oldValue: token(sub) }));
+    gravarCru({ user: { ...usuario, auth_id: "auth-7" }, at: Date.now() });
+    marcarSaida({ automaticaDe: "auth-9" });
+    avisar("kora.saida.v1", localStorage.getItem("kora.saida.v1"));
+    sumiu("auth-9");
+    expect(saidas).toBe(0);
+    marcarSaida({ automaticaDe: "auth-7" }); // a mesma conta: sai junto
+    avisar("kora.saida.v1", localStorage.getItem("kora.saida.v1"));
+    expect(saidas).toBe(1);
+    esquecerSaida();
+    sumiu("auth-7");
+    expect(saidas).toBe(2);
+    // Alguém clicou em Sair, e sem internet a marca some antes de o aviso chegar.
+    avisar("kora.saida.v1", "1");
+    expect(saidas).toBe(3);
+  });
+
+  it("para de ouvir quando pedem", () => {
+    parar();
+    avisar(CHAVE, null);
+    expect(saidas).toBe(0);
+  });
+});
+
+describe("de quem é o token e de quem é a aba (ajuste da revisão da rodada 235)", () => {
+  const guardarToken = (corpo) => {
+    const b64url = btoa(JSON.stringify(corpo)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    localStorage.setItem("sb-abcdefgh-auth-token", JSON.stringify({ access_token: `x.${b64url}.x` }));
+  };
+
+  it("lê a conta do token guardado, e null quando não dá para saber", () => {
+    expect(lerContaDoTokenLocal()).toBeNull();
+    guardarToken({ sub: "auth-1", exp: 1 }); // vencido há muito tempo
+    expect(lerContaDoTokenLocal()).toBe("auth-1");
+    guardarToken({ app_metadata: {} });
+    expect(lerContaDoTokenLocal()).toBeNull();
+    localStorage.setItem("sb-abcdefgh-auth-token", JSON.stringify({ access_token: "sem-pontos" }));
+    expect(lerContaDoTokenLocal()).toBeNull();
+  });
+
+  it("lê a conta da aba mesmo com o teto de 8 horas vencido, e null quando não há", () => {
+    expect(contaDaSessaoDaAba()).toBeNull();
+    gravarCru({ user: { ...usuario, auth_id: "auth-7" }, at: Date.now() - SESSION_MS - 1 });
+    expect(lerSessao().estado).toBe("expirada");
+    expect(contaDaSessaoDaAba()).toBe("auth-7");
+    gravarCru({ user: usuario, at: Date.now() });
+    expect(contaDaSessaoDaAba()).toBeNull();
+    sessionStorage.setItem(CHAVE, "{quebrado");
+    expect(contaDaSessaoDaAba()).toBeNull();
+  });
+
+  it("só diz que o token é de outra conta quando sabe quem são as duas", () => {
+    expect(tokenDeOutraConta()).toBe(false);
+    guardarToken({ sub: "auth-7" });
+    expect(tokenDeOutraConta()).toBe(false);
+    gravarCru({ user: { ...usuario, auth_id: "auth-7" }, at: Date.now() });
+    expect(tokenDeOutraConta()).toBe(false);
+    expect(tokenDeOutraConta("auth-9")).toBe(true); // a conta que o servidor disse
+    guardarToken({ sub: "auth-9" });
+    expect(tokenDeOutraConta()).toBe(true);
+    localStorage.clear();
+    expect(tokenDeOutraConta()).toBe(false);
+  });
+});
+
 // Run 5, leva 8 — o "Bloqueio após 5 tentativas" da tela de login não bloqueava.
 //
 // O contador vivia em sessionStorage, que é por ABA: fechar a aba (ou abrir
@@ -266,6 +399,92 @@ describe("esquecerTokenAuthLocal, o token do Supabase neste navegador", () => {
 // PDV compartilhado tentava cinco vezes, fechava a aba, e recomeçava — sem
 // limite nenhum. Agora vive no localStorage, que é do navegador, com uma janela
 // para o contador não virar armadilha para quem só errou de digitação.
+describe("o uso do sistema dividido entre as abas (segundo ajuste da revisão da rodada 235)", () => {
+  const MINUTO = 60_000;
+  let abas;
+  /** Cada aba é uma carga da página, com o seu sessionStorage; o localStorage é de todas. */
+  const naAba = async (nome, conta) => {
+    if (!abas[nome]) { vi.resetModules(); abas[nome] = await import("./session"); }
+    sessionStorage.clear();
+    if (conta) saveSession({ id: 1, auth_id: conta });
+    return abas[nome];
+  };
+  const anotadas = () => Object.values(JSON.parse(localStorage.getItem(CHAVE_ATIVIDADE)));
+  beforeEach(() => {
+    abas = {};
+    localStorage.clear();
+    sessionStorage.clear();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-22T12:00:00-03:00"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("conta desde o último uso da mesma conta em qualquer aba", async () => {
+    let aba = await naAba("cozinha", "conta-1");
+    aba.anotarAtividade();
+    expect(aba.outraAbaEmUso()).toBe(false); // a própria aba não é outra
+    vi.advanceTimersByTime(20 * MINUTO);
+    aba = await naAba("caixa", "conta-1");
+    aba.anotarAtividade();
+    vi.advanceTimersByTime(5 * MINUTO);
+    aba = await naAba("cozinha", "conta-1");
+    expect(aba.msDesdeOUltimoUso()).toBe(5 * MINUTO);
+    expect(aba.outraAbaEmUso()).toBe(true);
+  });
+
+  it("a aba de outra conta, a que venceu e a que saiu não contam", async () => {
+    (await naAba("salao", "conta-2")).anotarAtividade();
+    const caixa = await naAba("caixa", "conta-1");
+    caixa.anotarAtividade();
+    caixa.esquecerAtividade();
+    let cozinha = await naAba("cozinha", "conta-1");
+    expect(cozinha.outraAbaEmUso()).toBe(false);
+    expect(cozinha.outraAbaEmUso("conta-2")).toBe(true); // a pergunta pode ser por outra conta
+    expect(cozinha.msDesdeOUltimoUso()).toBe(Infinity);
+
+    (await naAba("caixa", "conta-1")).anotarAtividade();
+    vi.advanceTimersByTime(IDLE_MS);
+    cozinha = await naAba("cozinha", "conta-1");
+    expect(cozinha.outraAbaEmUso()).toBe(false);
+    cozinha.anotarAtividade();
+    expect(anotadas()).toHaveLength(1); // o vencido não se acumula
+  });
+
+  it("anotar de novo não faz da aba uma outra, e sem ninguém logado nada é anotado", async () => {
+    saveSession({ id: 1, auth_id: "conta-1" });
+    anotarAtividade();
+    anotarAtividade();
+    expect(outraAbaEmUso()).toBe(false);
+    expect(anotadas()).toHaveLength(1);
+
+    localStorage.clear();
+    (await naAba("login", null)).anotarAtividade();
+    expect(localStorage.getItem(CHAVE_ATIVIDADE)).toBeNull();
+    expect(msDesdeOUltimoUso()).toBe(Infinity);
+  });
+
+  it("o relógio acertado para trás não faz a aba em uso parecer esquecida", async () => {
+    await naAba("cozinha", "conta-1");
+    localStorage.setItem(CHAVE_ATIVIDADE, JSON.stringify({ caixa: { conta: "conta-1", em: Date.now() + MINUTO } }));
+    expect(outraAbaEmUso()).toBe(true);
+    expect(msDesdeOUltimoUso()).toBe(0);
+  });
+
+  it("relógio que voltou muito, anotação estragada ou navegador sem storage não seguram a sessão", async () => {
+    await naAba("cozinha", "conta-1");
+    const usos = [JSON.stringify({ caixa: { conta: "conta-1", em: Date.now() + IDLE_MS } }), "estragado", "null", '{"caixa":null}'];
+    for (const uso of usos) {
+      localStorage.setItem(CHAVE_ATIVIDADE, uso);
+      expect(outraAbaEmUso()).toBe(false);
+      expect(msDesdeOUltimoUso()).toBe(Infinity);
+    }
+    const bloqueio = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("bloqueado"); });
+    expect(() => { anotarAtividade(); esquecerAtividade(); }).not.toThrow();
+    expect(outraAbaEmUso()).toBe(false);
+    bloqueio.mockRestore();
+  });
+});
+
 describe("tentativas de login, o contador do bloqueio", () => {
   const CHAVE = "kora_attempts";
   /** Grava um registro cru, como ele fica no storage. */
@@ -469,5 +688,40 @@ describe("o token guardado só vale para o estabelecimento da sessão", () => {
     expect(lerCargoDoTokenLocal()).toBeNull();
     guardar(tokenCom({ gastro_role: "plataforma" }));
     expect(lerCargoDoTokenLocal("loja-a")).toBeNull();
+  });
+});
+
+// Duplicar a guia copia o sessionStorage: com o número da aba guardado lá, uma
+// apagava a anotação da outra, e a esquecida derrubava a que estava em uso.
+describe("a guia duplicada é outra aba (revisão de segurança da rodada 235)", () => {
+  it("cada carga da página tem o seu número, mesmo com o sessionStorage igual", async () => {
+    localStorage.clear();
+    gravarCru({ user: { ...usuario, auth_id: "auth-7" }, at: Date.now() });
+    anotarAtividade();
+    vi.resetModules();
+    const duplicada = await import("./session");
+    duplicada.anotarAtividade();
+    anotarAtividade(); // quem usa a guia original anota de novo
+    expect(Object.keys(JSON.parse(localStorage.getItem(CHAVE_ATIVIDADE)))).toHaveLength(2);
+    expect(outraAbaEmUso()).toBe(true);
+    expect(duplicada.outraAbaEmUso()).toBe(true);
+    duplicada.esquecerAtividade();
+    expect(outraAbaEmUso()).toBe(false);
+  });
+
+  // Sem `pagehide` (o celular descarta a página, a energia cai), a anotação da carga
+  // que morreu ficava, e a página restaurada tomava a si mesma por outra aba.
+  it("a página que morreu sem se despedir não conta como outra aba quando volta", async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    gravarCru({ user: { ...usuario, auth_id: "auth-7" }, at: Date.now() });
+    vi.resetModules();
+    const antes = await import("./session");
+    antes.anotarAtividade();
+    vi.resetModules();
+    const restaurada = await import("./session");
+    expect(restaurada.outraAbaEmUso()).toBe(false);
+    restaurada.anotarAtividade();
+    expect(restaurada.outraAbaEmUso()).toBe(false);
   });
 });

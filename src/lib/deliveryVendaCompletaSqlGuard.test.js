@@ -36,17 +36,22 @@ describe("registrar_venda_delivery, a venda do delivery completa", () => {
     expect(corpo).toMatch(/IF COALESCE\(v_pedido\.total, 0\) > 0 THEN/);
   });
 
-  it("a receita e a lista do estoque só nascem com a venda nova", () => {
-    // Tudo o que lança receita ou devolve a lista vem DEPOIS da saída do
+  it("a receita e a baixa do estoque só acontecem com a venda nova", () => {
+    // Tudo o que lança receita ou baixa o estoque vem DEPOIS da saída do
     // 'ja_existia': o segundo clique, o eco do tempo real e o outro aparelho
-    // não lançam receita de novo nem baixam o estoque outra vez.
+    // não lançam receita de novo nem baixam o estoque outra vez. Desde a
+    // 20270306 a baixa é feita pela própria função, na mesma transação da
+    // venda, e a resposta traz as baixas em vez da lista.
     const saidaJaExistia = corpo.indexOf("'ja_existia', true");
     expect(saidaJaExistia).toBeGreaterThan(-1);
     expect(corpo.indexOf("FOR UPDATE")).toBeLessThan(saidaJaExistia);
     expect(corpo.indexOf("INSERT INTO public.lancamentos")).toBeGreaterThan(saidaJaExistia);
-    expect(corpo.indexOf("'estoque', v_estoque")).toBeGreaterThan(saidaJaExistia);
+    expect(corpo.indexOf("public.baixar_estoque(")).toBeGreaterThan(saidaJaExistia);
+    expect(corpo.indexOf("public.baixar_estoque_subproduto(")).toBeGreaterThan(saidaJaExistia);
+    expect(corpo.indexOf("'baixas', v_baixas")).toBeGreaterThan(saidaJaExistia);
     const retornoJaExistia = corpo.slice(saidaJaExistia - 120, corpo.indexOf(";", saidaJaExistia));
-    expect(retornoJaExistia).not.toContain("estoque");
+    expect(retornoJaExistia).not.toContain("baixas");
+    expect(retornoJaExistia).not.toContain("'estoque',");
   });
 
   it("refaz o recorte da mensalidade que as regras de vendas e lancamentos fazem", () => {

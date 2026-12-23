@@ -1,9 +1,12 @@
 import { useMemo, useState } from "react";
 import { LuWallet, LuPlus, LuTrash2, LuCircleCheck } from "react-icons/lu";
 import { useSessao, useConfig } from "@/context/AppContext";
+import { ehGerencia } from "@/constants/roles";
 import { METODOS_TEF_PADRAO, podeUsarTef } from "@/features/pdv/regras/tef";
 import "./SecaoPagamentos.css";
 import { METODOS_CATALOG } from "@/constants/metodosPagamento";
+import CadastroChavePix from "@/features/pdv/pix/CadastroChavePix";
+import CadastroTaxas from "@/features/financeiro/taxas/CadastroTaxas";
 
 /**
  * SecaoPagamentos — aba "Meios de Pagamento" das Configurações, versão nativa do Palm.
@@ -45,6 +48,8 @@ export default function SecaoPagamentos() {
   const [adicionando, setAdicionando] = useState(false);
   const [removendoId, setRemovendoId] = useState(null);
   const [erro, setErro] = useState("");
+  const [editandoPix, setEditandoPix] = useState(false);
+  const [editandoTaxa, setEditandoTaxa] = useState(false);
 
   const todosMetodos = useMemo(
     () => [
@@ -150,7 +155,8 @@ export default function SecaoPagamentos() {
     <div className="mod-lista">
       {!isAdmin && (
         <p className="cfg-nota">
-          Só o administrador pode alterar os meios de pagamento. Você está vendo em modo leitura.
+          Só o administrador pode alterar os meios de pagamento.{" "}
+          {ehGerencia(currentUser) ? "Você pode mudar as taxas." : "Você está vendo em modo leitura."}
         </p>
       )}
 
@@ -270,6 +276,16 @@ export default function SecaoPagamentos() {
         )}
       </div>
 
+      {/* Chave Pix do QR Code com o valor certo (rodada 230) */}
+      <div className="cfg-card cfg-card--coluna">
+        <CadastroChavePix onEditando={setEditandoPix} />
+      </div>
+
+      {/* Taxa e prazo de cada forma, para o Financeiro (rodada 250) */}
+      <div className="cfg-card cfg-card--coluna">
+        <CadastroTaxas onEditando={setEditandoTaxa} />
+      </div>
+
       {/* Maquininha (TEF) — quais métodos passam pela maquininha. Quem passa
           pela maquininha só cobra com internet; os demais podem fechar a
           comanda offline (a venda sobe sozinha quando voltar). */}
@@ -313,7 +329,8 @@ export default function SecaoPagamentos() {
         </p>
       ) : null}
 
-      {isAdmin && (
+      {/* Com a chave Pix ou uma taxa sendo editada, o único "Salvar" da tela é o dela. */}
+      {isAdmin && !editandoPix && !editandoTaxa && (
         <>
           {/* Espaçador: o botão Salvar mora no rodapé fixo (.mod-rodape),
               fora do fluxo normal — sem isso o último cartão fica escondido

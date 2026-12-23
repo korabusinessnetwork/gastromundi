@@ -3,6 +3,69 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AA. Taxa da maquininha, cozinha por rodada, pedir a conta e dois consertos (rodadas 250 a 254)
+
+Ordem: primeiro o deploy do app, depois as migrations. O app novo funciona sem elas, só que as novidades ficam escondidas.
+
+1. **Antes, três consultas só de leitura:**
+   - os produtos ativos com "Vai para a cozinha preparar" desligado (specs/cozinha-por-rodada.md, seção 7). Depois da
+     `20270311` eles somem da cozinha quando lançados sozinhos, e hoje não há tela para religar;
+   - as duas da `20270313` (specs/so-gestao-ativa-muda-a-config.md, seção 9): gestão que ficaria sem salvar a configuração.
+2. **Aplicar, nesta ordem:** `20270313_so_gestao_ativa_muda_a_config`, `20270310_taxas_dos_meios_de_pagamento`,
+   `20270312_pedir_a_conta` e, de preferência fora do pico, `20270311_cozinha_por_rodada`.
+3. **Cadastrar as taxas** em Configurações, Meios de Pagamento, com os números do contrato. Se a taxa já é lançada como
+   despesa, escolher um jeito só.
+4. **Recarregar primeiro o caixa, depois os celulares.** O caixa com a versão antiga não mostra a mesa que pediu a conta.
+5. **Decidir:**
+   - a trava do Console da Kora (TD071), antes de dar esse acesso a uma segunda pessoa;
+   - as outras tabelas que ainda aceitam o acesso antigo de quem foi desligado (TD072);
+   - se as três opções de quando imprimir voltam para Configurações: sem tela desde 2026-11-30, elas são Imprimir sozinho
+     ao lançar o pedido, Imprimir a conta ao fechar a comanda e Este computador imprime os pedidos do Palm;
+   - a taxa por número de parcelas, que pede o caixa guardar em quantas vezes o cliente pagou.
+
+## Z. O estoque do delivery baixa junto com a venda (2026-12-22, sessão do delivery)
+
+1. **[feito em 2026-12-23, com a sua autorização, depois do deploy do app; antes: a consulta abaixo vazia e o vigia sem
+   diferença; depois: vigia sem diferença e com a 20270306 registrada, a venda baixa o estoque e gera os avisos, a conta
+   fechada ao app]** **Aplicar a migration `20270306_delivery_baixa_junto_com_a_venda`** e conferir a função e as permissões. A ordem
+   é livre: o app novo baixa pelo caminho antigo enquanto o banco não tem a migration, e o app antigo (aba aberta de
+   antes) não baixa nada com o banco novo, porque quem baixa passa a ser o banco. Até aplicar, continua a lacuna antiga:
+   se a resposta da venda do delivery se perde, o estoque daquela entrega não baixa.
+   Antes de aplicar, uma consulta só de leitura: `SELECT p.numero FROM delivery_pedidos p JOIN vendas v ON
+   v.delivery_pedido_id = p.id WHERE p.status = 'saiu_entrega';` tem de vir vazia (venda gravada pela função antiga com
+   a resposta perdida, que a nova trataria como já baixada).
+   Até as abas abertas de antes recarregarem, o diagnóstico pode mostrar "venda do delivery sem a lista do estoque" e o
+   histórico de ações o rastro "delivery:entregue:venda_ja_existia". Os dois não indicam estoque sem baixa.
+
+## Y. Cinco features e duas correções (rodadas 230 a 236)
+
+Ordem: primeiro o deploy do app, depois as migrations. O app novo funciona sem elas, só que o Pix, o Acabou e o Pedir de
+novo ficam invisíveis até cada uma entrar.
+
+1. **[feito em 2026-12-22, com a sua autorização, depois do deploy do app: vazia, os 2 restaurantes têm administrador ativo com
+   conta]** **Antes da `20270304`, uma consulta só de leitura** (specs/pix-no-valor-certo.md, seção 8): lista o estabelecimento sem
+   administrador ativo com conta de acesso. O esperado é vir vazia.
+2. **[feito em 2026-12-22, com a sua autorização; conferido: as funções iguais às das migrations, uma versão de cada, as três
+   tabelas novas com RLS e isolamento, sem gravação direta, as seis travas do administrador, o cardápio online dos 2
+   restaurantes com a mesma resposta de antes, o vigia sem diferença e com as quatro registradas]** **Aplicar, nesta ordem:** `20270304_so_admin_ativo_mexe_em_usuarios`, `20270301_chave_pix_do_estabelecimento`,
+   `20270302_produto_acabou` e `20270303_pedir_de_novo`.
+3. **Pix:** cadastrar a chave em Configurações, Meios de Pagamento, e pagar o QR Code de teste de R$ 0,01 no aplicativo do
+   banco antes de confiar. Nenhum pagamento de verdade foi feito na construção.
+4. **Recarregar cada caixa e celular** depois do deploy. A aba antiga continua vendendo o prato que acabou e grava as
+   fichas técnicas do jeito antigo.
+5. **PR 286 (combo no delivery):** redefine `cardapio_publico`, que a `20270302` também redefine. Quem entrar por último
+   precisa levar as duas mudanças (specs/acabou-na-cozinha.md, seção 4). A suíte reprova se faltar.
+6. **Decidir, sem pressa:**
+   - restaurante que vende sem nunca ter aberto o caixa: passar a exigir a abertura? A consulta para contar quantos são
+     está em specs/primeiros-passos.md, "Ajuste da revisão", ponto 1;
+   - a tela Cozinha volta ao menu do computador? Hoje só abre pelo celular ou pelo endereço;
+   - o Acabou tira também o adicional do delivery ligado ao produto?
+   - frete, desconto e impostos da nota entram no custo do ingrediente?
+7. **Saber:** atualizar o custo de um prato muda também o lucro mostrado dos meses anteriores, porque o Financeiro usa a
+   ficha de hoje para as vendas antigas. Já era assim.
+8. **Próxima rodada recomendada:** TD060 (limite de retirada sem senha) e TD061 (configuração de impressão com o mesmo
+   defeito das fichas técnicas).
+
 ## X. Avisos do Jarvas que valem a pena (rodada 219)
 
 1. **Aplicar a migration `20270219_jarvas_avisos_que_valem` depois do deploy do app.** O app novo funciona com e sem ela.
@@ -11,6 +74,16 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 2. **Decidir (resíduo 14 da spec):** tirar o garçom da baixa recusada? Ele nunca baixa estoque no app, e com o limite
    por pessoa e o aviso agrupado não consegue mais esconder a falha de verdade. Recomendação: tirar, junto com a 217.
 3. **Saber:** o sino continua aparecendo para todos até a rodada 217, que o deixa só para quem tem a permissão Jarvas.
+
+## Y. Manuais na Gestão (rodadas 226 a 228)
+
+1. **Validade (TD066):** nenhuma tela grava a data de validade, então o aviso nunca aparece. Decidir se o campo entra
+   no produto ou na entrada de estoque, ou se o aviso sai.
+2. **Fiado (TD067):** a cobrança não tem Fiado como forma de pagamento, e o Caixa não enxerga o fiado do cliente.
+   Decidir se o fiado volta e quem o vê.
+3. **Tela e servidor que discordam (TD068):** gerente e usuários, o cadeado do Relatório, a exclusão de cliente.
+   Recomendo uma rodada curta para alinhar.
+4. **Tutoriais do Jarvas e Manuais:** hoje são dois textos separados. Decidir se o Tutoriais passa a abrir os Manuais.
 
 ## W. Trilha de eventos do Jarvas honesta (rodada 220)
 
@@ -56,12 +129,16 @@ ao contador e custo) e os 76 achados em `raio-x-nota-fiscal-2026-12-20-achados.m
 
 ## T. Jarvas: avaliação, alerta, teto de gasto e frases de teste (rodadas 216, 217 e 221)
 
-1. **Rodar a avaliação do Jarvas (28 perguntas, rodadas 216 e 221)** no seu computador, com a chave
-   "jarvas-avaliacao". Na `main` atualizada:
-   - primeiro `JARVAS_SO_CONTAR=1 node scripts/jarvas-avaliacao.mjs`, a contagem gratuita;
-   - depois `node scripts/jarvas-avaliacao.mjs`, a avaliação completa.
-
-   As rodadas já estão na `main` (decisão de 2026-12-21). Sem 28 de 28, só a função nova do Jarvas não sobe.
+1. ~~Rodar a avaliação do Jarvas~~ **Feito em 2026-12-21** pela sessão local: 28 de 28 depois de duas correções. A do
+   Financeiro está na `main` (PR #313) e a função nova foi publicada em 2026-12-22 (versão 21). **Falta:** a correção da
+   pergunta de tela fora do guia (ponto eletrônico) está só no seu computador, na branch
+   `fix/jarvas-tela-fora-do-guia` (commit `b749ce1a`). Responda "sim" na sessão local para ela subir; depois a função é
+   publicada de novo.
+1b. **Depois da mesclagem das rodadas 217 e 222**: aplicar a migration 20270222 logo depois do deploy e publicar a
+   função `jarvas-assistente` de novo (as portas da 222 e a frase nova de IA fora do ar). Até a migration, o painel
+   novo não aparece no plano Completo.
+1c. **Decidir quando fazer a rodada da lentidão das vendas (TD059).** Com um ano de vendas, o relatório de um ano
+   passa do tempo máximo do banco e dá erro na tela. Hoje não afeta nada, porque há poucas vendas.
 2. **Alerta por e-mail no Sentry** (I-07): criar a regra de "novo problema". É condição para publicar a
    função nova do Jarvas, porque a tela vai dizer "A equipe de suporte já foi avisada".
 3. **Workspace e chave só do Jarvas no console da Anthropic**, com teto de US$ 50 por mês e alertas por

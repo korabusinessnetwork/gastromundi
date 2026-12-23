@@ -8,6 +8,8 @@ import ToggleChip from "./ToggleChip";
 import MetodoPagamentoCard from "./MetodoPagamentoCard";
 import { validarNomeMetodo } from "@/features/pdv/regras/nomeMetodo";
 import { METODOS_CATALOG } from "@/constants/metodosPagamento";
+import CadastroChavePix from "@/features/pdv/pix/CadastroChavePix";
+import CadastroTaxas from "@/features/financeiro/taxas/CadastroTaxas";
 
 export default function MeiosPagamentoTab({ sz }) {
   const { currentUser } = useSessao();
@@ -21,6 +23,8 @@ export default function MeiosPagamentoTab({ sz }) {
   const [novoNome,     setNovoNome]    = useState("");
   const [adicionando,  setAdicionando] = useState(false);
   const [erroNovo,     setErroNovo]    = useState("");
+  const [editandoPix,  setEditandoPix] = useState(false);
+  const [editandoTaxa, setEditandoTaxa] = useState(false);
 
   const isAdmin = currentUser?.role === "admin";
 
@@ -150,6 +154,16 @@ export default function MeiosPagamentoTab({ sz }) {
         )}
       </div>
 
+      {/* Chave Pix do QR Code com o valor certo (rodada 230) */}
+      <div className="meios-pagamento-tab__card">
+        <CadastroChavePix onEditando={setEditandoPix} />
+      </div>
+
+      {/* Taxa e prazo de cada forma, para o Financeiro (rodada 250) */}
+      <div className="meios-pagamento-tab__card">
+        <CadastroTaxas onEditando={setEditandoTaxa} />
+      </div>
+
       {/* Maquininha (TEF) — quais métodos passam pela maquininha. Quem
           passa pela maquininha só cobra com internet; os demais podem
           fechar a comanda offline (a venda sobe sozinha quando voltar). */}
@@ -191,7 +205,8 @@ export default function MeiosPagamentoTab({ sz }) {
         )}
       </div>
 
-      {isAdmin && (
+      {/* Com a chave Pix ou uma taxa sendo editada, o único "Salvar" da tela é o dela. */}
+      {isAdmin && !editandoPix && !editandoTaxa && (
         <div className="meios-pagamento-tab__rodape">
           {okMsg && (
             <span className="meios-pagamento-tab__ok-msg">✓ Configurações salvas</span>

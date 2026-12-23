@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/features/jarvas/dados/jarvas", () => ({ emitirEvento: vi.fn() }));
@@ -54,6 +55,40 @@ describe("validarCadastroCliente", () => {
 });
 
 describe("cadastrarCliente", () => {
+  // Rodada 235: a conta do token guardado neste navegador é a que grava.
+  const b64 = (o) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const entrarComo = (conta) => localStorage.setItem("sb-teste-auth-token", JSON.stringify({ access_token: `x.${b64({ sub: conta })}.x` }));
+  const inseridos = () => mockSupabase.current.calls.filter((c) => c.table === "clientes" && c.method === "insert");
+
+  it.each([
+    ["outra pessoa entrou", () => entrarComo("auth-admin-b")],
+    ["a pessoa saiu e ninguém entrou", () => localStorage.clear()],
+  ])("%s enquanto o telefone era conferido: não grava o cliente e diz por quê", async (_nome, trocar) => {
+    entrarComo("auth-gerente-a");
+    let soltar;
+    mockSupabase.current.setTableHandler("clientes", () => new Promise((r) => { soltar = () => r({ data: [], error: null }); }));
+    const pedido = cadastrarCliente({ nome: "Fulano do A", telefone: "11999999999" }, "gerente");
+    await vi.waitFor(() => expect(soltar).toBeTypeOf("function"));
+    trocar();
+    soltar();
+
+    const { data, error } = await pedido;
+
+    expect(data).toBeNull();
+    expect(error).toEqual({ code: "sessao_mudou", message: "O cliente não foi cadastrado, porque a sessão mudou. Entre de novo e tente outra vez." });
+    expect(inseridos()).toEqual([]);
+    expect(emitirEvento).not.toHaveBeenCalled();
+    localStorage.clear();
+  });
+
+  it("a renovação do token da mesma pessoa não atrapalha o cadastro", async () => {
+    entrarComo("auth-gerente-a");
+    mockSupabase.current.setTableHandler("clientes", () => { entrarComo("auth-gerente-a"); return { data: [], error: null }; });
+    await cadastrarCliente({ nome: "Fulano do A", telefone: "11999999999" }, "gerente");
+    expect(inseridos()).toHaveLength(1);
+    localStorage.clear();
+  });
+
   it("retorna erro de validação sem chamar o Supabase", async () => {
     const { data, error } = await cadastrarCliente({ nome: "", telefone: "" }, "maria");
     expect(data).toBeNull();

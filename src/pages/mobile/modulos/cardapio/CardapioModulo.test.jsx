@@ -3,7 +3,7 @@
 // Refatoração 4.9: a busca do Cardápio passou a ignorar acento, como a do Estoque
 // e a da administração do delivery. O módulo não tinha teste.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -34,5 +34,97 @@ describe("CardapioModulo, busca", () => {
   it("garçom só consulta: sem botão de pausar produto", () => {
     render(<CardapioModulo onVoltar={vi.fn()} />);
     expect(screen.queryByRole("button", { name: /pausar/i })).toBeNull();
+  });
+});
+
+// Rodada 231: na consulta do cardápio (e no Pausar do gerente), o prato que a
+// cozinha avisou que acabou aparece como tal, com o caminho para voltar.
+describe("CardapioModulo, prato que a cozinha avisou que acabou", () => {
+  const agora = new Date();
+  const hora = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(agora);
+  const ACABOU = { ...PRODUTOS[0], acabou: { id: "a1", produto_id: 1, acabou_por: "Bea", acabou_em: agora.toISOString(), volta_em: null } };
+  let marcarVoltou;
+  let updateProduct;
+  const preparar = (role, cozinha, produto = ACABOU) => {
+    marcarVoltou = vi.fn(() => Promise.resolve({ error: null }));
+    updateProduct = vi.fn(() => Promise.resolve({ error: null }));
+    setAppMock({
+      products: [produto, PRODUTOS[1]], loading: false, marcarVoltou, updateProduct,
+      currentUser: { id: 1, role, username: "bia", permissions: { cozinha } },
+    });
+    render(<CardapioModulo onVoltar={vi.fn()} />);
+  };
+
+  it("mostra Acabou, quem avisou e até quando, e quem tem a permissão Cozinha toca em Voltou", async () => {
+    preparar("garcom", true);
+    const cartao = screen.getByText("Café expresso").closest("article");
+    expect(cartao).toHaveTextContent("Acabou");
+    expect(cartao).toHaveTextContent(`Bea avisou às ${hora}`);
+    expect(cartao).toHaveTextContent("Até alguém avisar que voltou");
+    fireEvent.click(screen.getByRole("button", { name: "Voltou, Café expresso" }));
+    await waitFor(() => expect(marcarVoltou).toHaveBeenCalledWith(ACABOU));
+    expect(updateProduct).not.toHaveBeenCalled();
+  });
+
+  it("o gerente vê o aviso junto do Pausar, e o Pausar continua sendo a chave dele", async () => {
+    preparar("gerente", true);
+    const cartao = screen.getByText("Café expresso").closest("article");
+    expect(cartao).toHaveTextContent("Acabou");
+    fireEvent.click(screen.getAllByRole("button", { name: /Pausar/ })[0]);
+    await waitFor(() => expect(updateProduct).toHaveBeenCalledWith(1, { active: false }));
+    expect(marcarVoltou).not.toHaveBeenCalled();
+  });
+
+  it("sem a permissão Cozinha mostra o aviso e quem pode avisar que voltou, no lugar do botão", () => {
+    preparar("garcom", false);
+    const cartao = screen.getByText("Café expresso").closest("article");
+    expect(cartao).toHaveTextContent("Acabou");
+    expect(cartao).toHaveTextContent("Quem tem a permissão Cozinha pode avisar que voltou");
+    expect(screen.queryByRole("button", { name: /Voltou/ })).toBeNull();
+  });
+
+  it("com a permissão Cozinha, a frase de quem pode não aparece", () => {
+    preparar("garcom", true);
+    expect(screen.queryByText(/Quem tem a permissão Cozinha/)).toBeNull();
+  });
+
+  // Ajuste 2: o aviso ia para o topo da tela, fora da vista de quem rolou a lista.
+  it("o Voltou que falha avisa no próprio cartão, e o aviso sai quando dá certo", async () => {
+    preparar("garcom", true);
+    marcarVoltou.mockResolvedValueOnce({ error: { message: "Sem internet, tente de novo." } });
+    const cartao = screen.getByText("Café expresso").closest("article");
+    fireEvent.click(screen.getByRole("button", { name: "Voltou, Café expresso" }));
+    expect(await within(cartao).findByRole("alert")).toHaveTextContent("Sem internet, tente de novo.");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Voltou, Café expresso" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("o aviso de falha é trazido para a vista, porque o botão pode estar no pé da tela", async () => {
+    const rolar = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = rolar;
+    try {
+      preparar("garcom", true);
+      marcarVoltou.mockResolvedValue({ error: { message: "Sem internet, tente de novo." } });
+      fireEvent.click(screen.getByRole("button", { name: "Voltou, Café expresso" }));
+      const alerta = await screen.findByRole("alert");
+      expect(rolar).toHaveBeenCalledTimes(1);
+      expect(rolar.mock.contexts[0]).toBe(alerta);
+      expect(rolar).toHaveBeenCalledWith({ block: "nearest" });
+    } finally {
+      delete window.HTMLElement.prototype.scrollIntoView;
+    }
+  });
+
+  it.each([
+    ["pausar", PRODUTOS[0], /Pausar/],
+    ["reativar", { ...PRODUTOS[0], active: false }, /Reativar/],
+  ])("o %s que falha também avisa no próprio cartão", async (acao, produto, botao) => {
+    preparar("gerente", true, produto);
+    updateProduct.mockResolvedValue({ error: new Error("rede") });
+    const cartao = screen.getByText("Café expresso").closest("article");
+    fireEvent.click(within(cartao).getByRole("button", { name: botao }));
+    expect(await within(cartao).findByRole("alert")).toHaveTextContent(`Não deu para ${acao} "Café expresso". Toque de novo.`);
   });
 });

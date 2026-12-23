@@ -16,6 +16,7 @@ import {
   QTD_MAXIMA_DO_ITEM,
 } from "@/features/delivery/regras/carrinho";
 import { useSairDoModal } from "./useSairDoModal";
+import PedidoRefeito from "./PedidoRefeito";
 import "./SacolaModal.css";
 import { LuShoppingBag } from "react-icons/lu";
 
@@ -25,6 +26,9 @@ export default function SacolaModal({
   pedidoMinimo,
   temFora = false,
   temPrecoNovo = false,
+  refeito = null,
+  onConferir,
+  onDeixarDeFora,
   onFechar,
   onAlterarQtd,
   onRemover,
@@ -49,11 +53,19 @@ export default function SacolaModal({
         </div>
 
         <div className="modal-corpo">
+          {/* "Pedir de novo" acabou de acontecer: o que entrou, o que não está
+              disponível e o que espera a pessoa conferir. */}
+          {refeito && <PedidoRefeito refeito={refeito} onConferir={onConferir} onDeixarDeFora={onDeixarDeFora} />}
+
           {itens.length === 0 ? (
-            <div className="vitrine__estado">
-              <div className="vitrine__estado-emoji"><LuShoppingBag aria-hidden="true" /></div>
-              <p>Sua sacola está vazia. Escolha algo no cardápio!</p>
-            </div>
+            // Com item esperando conferência, "vazia, escolha algo no
+            // cardápio" mandaria a pessoa embora do que ela veio fazer.
+            !refeito?.revisar.length && (
+              <div className="vitrine__estado">
+                <div className="vitrine__estado-emoji"><LuShoppingBag aria-hidden="true" /></div>
+                <p>Sua sacola está vazia. Escolha algo no cardápio!</p>
+              </div>
+            )
           ) : (
             <>
               {itens.map((item) => {
@@ -77,6 +89,12 @@ export default function SacolaModal({
                     <div className="linha-sacola__cabeca">
                       <div className="linha-sacola__texto">
                         <p className="linha-sacola__nome">{item.nome}</p>
+                        {item.vemNoCombo && (
+                          <p className="linha-sacola__extra">Vem no combo: {item.vemNoCombo}</p>
+                        )}
+                        {item.descricaoHoje && (
+                          <p className="linha-sacola__extra linha-sacola__descricao">{item.descricaoHoje}</p>
+                        )}
                         {extras && <p className="linha-sacola__extra">{extras}</p>}
                         {item.obs && <p className="linha-sacola__extra">Obs.: {item.obs}</p>}
                         {!fora && noTeto && (

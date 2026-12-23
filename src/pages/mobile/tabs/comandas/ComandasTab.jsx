@@ -6,6 +6,7 @@ import {
   LuPlus,
 } from "react-icons/lu";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
+import SeloContaPedida from "@/features/contaPedida/componentes/SeloContaPedida";
 import "./ComandasTab.css";
 
 /**
@@ -45,19 +46,21 @@ function celulaInfo(comanda) {
 }
 
 function CelulaComanda({ comanda }) {
-  const { numero, emUso, nomeTrava, onClick } = comanda;
+  const { numero, emUso, nomeTrava, conta, items, onClick } = comanda;
   const info = celulaInfo(comanda);
 
   return (
     <button
       type="button"
-      className={`comandas-tab__celula ${info.classe}`}
+      className={`comandas-tab__celula ${info.classe}${conta ? " comandas-tab__celula--conta" : ""}`}
       onClick={onClick}
     >
       <div className="comandas-tab__celulaTopo">
         <span className="comandas-tab__numero">{fmtComanda(numero)}</span>
         <span className="comandas-tab__badge">{info.rotulo}</span>
       </div>
+
+      {conta ? <SeloContaPedida pedido={conta} items={items} /> : null}
 
       {info.mostrarTotal ? (
         <span className="comandas-tab__total">{fmtDinheiro(info.total)}</span>

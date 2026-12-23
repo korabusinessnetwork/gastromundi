@@ -216,3 +216,16 @@
   line-height: var(--lh-xs);
   opacity: 0.6;
 }
+
+/* Rodada 252: a mesa que pediu a conta, cheia na cor do estabelecimento, para
+   ser achada de longe no mapa. Sem caixa alta: o texto tem de caber na mesa. */
+.card-mesa.card-mesa--conta {
+  --mesa-cor: #fff;
+  --mesa-bg: var(--gm-accent);
+  --mesa-borda: var(--gm-accent);
+}
+.card-mesa--conta .card-mesa__status {
+  text-transform: none;
+  letter-spacing: 0;
+  opacity: 1;
+}

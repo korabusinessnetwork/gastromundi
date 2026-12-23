@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import {
   LuArrowLeft,
   LuCheck,
@@ -7,36 +7,44 @@ import {
   LuClock,
   LuFlame,
   LuTriangleAlert,
+  LuUndo2,
 } from "react-icons/lu";
-import { useSessao } from "@/context/AppContext";
-import { usePedidosCozinha } from "@/features/cozinha/hooks/usePedidosCozinha";
+import { usePainelDaCozinha } from "@/features/cozinha/hooks/usePainelDaCozinha";
+import AvisosDaCozinha from "@/features/cozinha/componentes/AvisosDaCozinha";
+import RotuloAcabou from "@/features/cozinha/componentes/RotuloAcabou";
+import TotalAFazer from "@/features/cozinha/componentes/TotalAFazer";
 import {
   estaAtrasado,
   statusCozinha,
   referenciaDaEtapa,
   formatarTempoDecorrido,
-  iniciarPreparo,
-  marcarPronto,
   tempoDecorridoMin,
 } from "@/features/cozinha/dados/cozinha";
+import { escolhasNoTexto, horaDaChegada, nomeDaRodada } from "@/features/cozinha/regras/rodadas";
 import "../modulos.css";
 import "./CozinhaModulo.css";
-import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
 
 /**
  * CozinhaModulo — tela mobile da Cozinha/KDS no Palm (tela 1i do redesign).
  *
- * Mesma fonte de dados do KDS de desktop (CozinhaView): o "pedido" desta base
- * é a comanda em `public.pending` com itens lançados, lida e sincronizada ao
- * vivo pelo hook `usePedidosCozinha` (select com colunas explícitas + canal
- * realtime na tabela `pending`). As ações reusam `iniciarPreparo` /
- * `marcarPronto` de src/features/cozinha/dados/cozinha.js — inclusive o guard otimista que evita
- * duas estações avançarem a mesma comanda.
+ * O estado e as ações são os do computador (`usePainelDaCozinha`): cada cartão é
+ * uma rodada da comanda, o que ela ganhou num lançamento (rodada 251), com a
+ * proteção contra duas estações avançarem a mesma, o Total a fazer no topo e o
+ * caminho de volta para o toque errado.
  *
  * Aqui, em vez das 3 colunas do desktop (que não cabem no celular), a mesma
  * informação vira 1 lista + chips de filtro: o cozinheiro vê uma etapa por vez,
  * com a próxima ação como único botão grande do cartão.
+ *
+ * Tocar num item abre o "Acabou" (rodada 231), a mesma peça do computador, que
+ * tira o prato de todas as telas de venda. A resposta aparece onde a pessoa
+ * está: no rótulo do item e num recado preso acima da barra de abas, porque a
+ * tela inteira rola e o topo dela fica fora da vista. O avanço que não saiu usa o
+ * mesmo recado.
  */
+
+// Quantos produtos o Total a fazer mostra antes de "Ver todos".
+const LIMITE_DO_TOTAL = 4;
 
 const FILTROS = [
   { chave: "aguardando", rotulo: "Fila" },
@@ -72,64 +80,14 @@ function rotuloComanda(comanda) {
   return /^\d+$/.test(valor) ? `#${valor}` : valor;
 }
 
-function itensAtivos(pedido) {
-  return itensNaoCancelados(pedido?.items);
-}
-
 export default function CozinhaModulo({ onVoltar }) {
-  const { currentUser } = useSessao();
-  const { pedidos, loading, erro: erroCarga, recarregar } = usePedidosCozinha();
-
+  const {
+    colunas, total, loading, erro: erroCarga, recarregar, avisos, processando, comecar, terminar, voltar,
+  } = usePainelDaCozinha();
   const [filtro, setFiltro] = useState("aguardando");
-  const [processando, setProcessando] = useState({});
-  const [erro, setErro] = useState("");
 
-  // Os dados chegam por realtime; só o relógio precisa correr sozinho para o
-  // tempo decorrido e o atraso continuarem verdadeiros na tela (igual ao KDS
-  // de desktop, que também faz um tick de 30s).
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => tick((t) => t + 1), 30000);
-    return () => clearInterval(id);
-  }, []);
-
-  const porStatus = useMemo(() => {
-    const grupos = { aguardando: [], em_preparo: [], pronto: [] };
-    for (const pedido of pedidos) {
-      const status = statusCozinha(pedido);
-      if (grupos[status]) grupos[status].push(pedido);
-    }
-    // Fila e preparo: o mais antigo primeiro (é o que atrasa). Prontos: o mais
-    // recente no topo, que é o que o cozinheiro acabou de fazer.
-    grupos.aguardando.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-    grupos.em_preparo.sort((a, b) => new Date(a.em_preparo_em ?? a.created_at) - new Date(b.em_preparo_em ?? b.created_at));
-    grupos.pronto.sort((a, b) => new Date(b.pronto_em ?? b.created_at) - new Date(a.pronto_em ?? a.created_at));
-    return grupos;
-  }, [pedidos]);
-
-  const lista = porStatus[filtro] ?? [];
-
-  const executar = async (pedido, acao, mensagemErro) => {
-    if (processando[pedido.id]) return;
-    setProcessando((prev) => ({ ...prev, [pedido.id]: true }));
-    setErro("");
-    try {
-      const { error } = await acao(pedido.id, currentUser?.username);
-      if (error) setErro(mensagemErro);
-    } catch {
-      setErro(mensagemErro);
-    } finally {
-      setProcessando((prev) => ({ ...prev, [pedido.id]: false }));
-    }
-  };
-
-  const handleComecar = (pedido) =>
-    executar(pedido, iniciarPreparo, "Não deu para começar o preparo. Toque de novo.");
-
-  const handlePronto = (pedido) =>
-    executar(pedido, marcarPronto, "Não deu para marcar como pronto. Toque de novo.");
-
-  const naFila = porStatus.aguardando.length;
+  const lista = colunas[filtro];
+  const naFila = colunas.aguardando.length;
 
   return (
     <div className="mod-tela">
@@ -150,6 +108,9 @@ export default function CozinhaModulo({ onVoltar }) {
         </button>
       </header>
 
+      <AvisosDaCozinha avisos={avisos} />
+      <TotalAFazer total={total} limite={LIMITE_DO_TOTAL} />
+
       <div className="mod-chips" role="tablist" aria-label="Etapa do preparo">
         {FILTROS.map(({ chave, rotulo }) => (
           <button
@@ -161,16 +122,10 @@ export default function CozinhaModulo({ onVoltar }) {
             onClick={() => setFiltro(chave)}
           >
             {rotulo}
-            <span className="mod-chip__contador">{porStatus[chave].length}</span>
+            <span className="mod-chip__contador">{colunas[chave].length}</span>
           </button>
         ))}
       </div>
-
-      {erro ? (
-        <p className="mod-erro" role="alert">
-          {erro}
-        </p>
-      ) : null}
 
       {/* Falha na carga: a lista pode estar incompleta, e a cozinha precisa saber. */}
       {erroCarga ? (
@@ -192,11 +147,14 @@ export default function CozinhaModulo({ onVoltar }) {
         <div className="mod-lista">
           {lista.map((pedido) => (
             <CartaoPedido
-              key={pedido.id}
+              key={pedido.chave}
               pedido={pedido}
-              processando={Boolean(processando[pedido.id])}
-              onComecar={() => handleComecar(pedido)}
-              onPronto={() => handlePronto(pedido)}
+              processando={processando(pedido)}
+              onComecar={() => comecar(pedido)}
+              onPronto={() => terminar(pedido)}
+              onVoltarPasso={() => voltar(pedido)}
+              onTocarItem={avisos.disponivel ? avisos.tocarNoItem : null}
+              foraDaVenda={avisos.foraDaVenda}
             />
           ))}
         </div>
@@ -216,9 +174,47 @@ function Vazio({ filtro }) {
   );
 }
 
-function CartaoPedido({ pedido, processando, onComecar, onPronto }) {
+/** "2× Batata frita (sem sal)", para o cartão compacto não perder a escolha nem a observação. */
+function itemNumaLinha(item) {
+  const detalhes = [escolhasNoTexto(item), ...(Array.isArray(item.obs) ? item.obs : [])].filter(Boolean).join(" · ");
+  return `${item.qty ?? 1}× ${item.name}${detalhes ? ` (${detalhes})` : ""}`;
+}
+
+function Titulo({ pedido }) {
+  return (
+    <span className="mod-cartao__titulo">
+      {rotuloComanda(pedido.comanda)}
+      {pedido.mesa ? <span className="cozinha-modulo__mesa"> Mesa {pedido.mesa}</span> : null}
+    </span>
+  );
+}
+
+/** Que rodada é e quando ela chegou. */
+function Chegada({ pedido }) {
+  if (!pedido.porRodada) return null;
+  const rodada = nomeDaRodada(pedido);
+  return (
+    <div className="cozinha-modulo__chegada">
+      {rodada ? <span className="cozinha-modulo__rodada">{rodada}</span> : null}
+      <span className="cozinha-modulo__hora">{horaDaChegada(pedido.created_at)}</span>
+    </div>
+  );
+}
+
+/** O caminho de volta do toque errado, um passo só. */
+function BotaoVoltar({ pedido, processando, onVoltarPasso }) {
+  if (!pedido.porRodada) return null;
+  return (
+    <button type="button" className="mod-botao mod-botao--fantasma mod-botao--bloco" onClick={onVoltarPasso} disabled={processando}>
+      <LuUndo2 aria-hidden="true" />
+      {pedido.status_cozinha === "pronto" ? "Voltar para o preparo" : "Voltar para a fila"}
+    </button>
+  );
+}
+
+function CartaoPedido({ pedido, processando, onComecar, onPronto, onVoltarPasso, onTocarItem, foraDaVenda }) {
   const status = statusCozinha(pedido);
-  const itens = itensAtivos(pedido);
+  const itens = pedido.items;
   const atrasado = estaAtrasado(pedido);
 
   if (status === "pronto") {
@@ -226,18 +222,19 @@ function CartaoPedido({ pedido, processando, onComecar, onPronto }) {
     return (
       <article className="mod-cartao mod-cartao--green cozinha-modulo__cartao--compacto">
         <div className="mod-cartao__topo">
-          <span className="mod-cartao__titulo">
-            {rotuloComanda(pedido.comanda)}
-            {pedido.mesa ? <span className="cozinha-modulo__mesa"> Mesa {pedido.mesa}</span> : null}
-          </span>
+          <Titulo pedido={pedido} />
           <span className="mod-badge mod-badge--ok">
             <LuCheck aria-hidden="true" />
             Pronto
           </span>
         </div>
-        <p className="mod-cartao__sub">
-          {itens.length === 1 ? "1 item" : `${itens.length} itens`} · pronto há {desdePronto}
+        <Chegada pedido={pedido} />
+        {/* A mesma mesa pode ter dois cartões prontos: os itens dizem qual é qual. */}
+        <p className="cozinha-modulo__resumo">
+          {itens.map((item) => itemNumaLinha(item)).join(", ")}
         </p>
+        <p className="mod-cartao__sub">pronto há {desdePronto}</p>
+        <BotaoVoltar pedido={pedido} processando={processando} onVoltarPasso={onVoltarPasso} />
       </article>
     );
   }
@@ -249,10 +246,7 @@ function CartaoPedido({ pedido, processando, onComecar, onPronto }) {
   return (
     <article className={`mod-cartao ${emPreparo ? "mod-cartao--warn" : "mod-cartao--azul"}`}>
       <div className="mod-cartao__topo">
-        <span className="mod-cartao__titulo">
-          {rotuloComanda(pedido.comanda)}
-          {pedido.mesa ? <span className="cozinha-modulo__mesa"> Mesa {pedido.mesa}</span> : null}
-        </span>
+        <Titulo pedido={pedido} />
 
         {emPreparo ? (
           <span className={`mod-badge mod-badge--warn${atrasado ? " cozinha-modulo__badge--atrasado" : ""}`}>
@@ -267,28 +261,48 @@ function CartaoPedido({ pedido, processando, onComecar, onPronto }) {
         )}
       </div>
 
+      <Chegada pedido={pedido} />
+
       <ul className="cozinha-modulo__itens">
-        {itens.map((item, idx) => (
-          <li key={`${item?.id ?? item?.name ?? "item"}-${idx}`} className="cozinha-modulo__item">
-            <span className="cozinha-modulo__itemQtd">{item?.qty ?? 1}×</span>{" "}
-            <span className="cozinha-modulo__itemNome">{item?.name}</span>
-            {Array.isArray(item?.obs) && item.obs.length > 0 ? (
-              <span className="cozinha-modulo__itemObs">, {item.obs.join(" · ")}</span>
-            ) : null}
-          </li>
-        ))}
+        {itens.map((item, idx) => {
+          const escolhas = escolhasNoTexto(item);
+          const conteudo = (
+            <>
+              <span className="cozinha-modulo__itemQtd">{item?.qty ?? 1}×</span>{" "}
+              <span className="cozinha-modulo__itemNome">{item?.name}</span>
+              {Array.isArray(item?.obs) && item.obs.length > 0 ? (
+                <span className="cozinha-modulo__itemObs">, {item.obs.join(" · ")}</span>
+              ) : null}
+              {escolhas ? <span className="cozinha-modulo__itemEscolhas">{escolhas}</span> : null}
+            </>
+          );
+          return (
+            <li key={`${item?.id ?? item?.name ?? "item"}-${idx}`} className="cozinha-modulo__item">
+              {/* Sem o Acabou no banco ainda, o item é só texto, como antes. */}
+              {onTocarItem ? (
+                <button type="button" className="cozinha-modulo__itemBotao" onClick={() => onTocarItem(item)}>
+                  <span className="cozinha-modulo__itemTexto">{conteudo}</span>
+                  <RotuloAcabou item={item} foraDaVenda={foraDaVenda} />
+                </button>
+              ) : conteudo}
+            </li>
+          );
+        })}
       </ul>
 
       {emPreparo ? (
-        <button
-          type="button"
-          className="mod-botao mod-botao--ok mod-botao--bloco"
-          onClick={onPronto}
-          disabled={processando}
-        >
-          <LuCheck aria-hidden="true" />
-          {processando ? "Salvando…" : "Marcar pronto"}
-        </button>
+        <>
+          <button
+            type="button"
+            className="mod-botao mod-botao--ok mod-botao--bloco"
+            onClick={onPronto}
+            disabled={processando}
+          >
+            <LuCheck aria-hidden="true" />
+            {processando ? "Salvando…" : "Marcar pronto"}
+          </button>
+          <BotaoVoltar pedido={pedido} processando={processando} onVoltarPasso={onVoltarPasso} />
+        </>
       ) : (
         <button
           type="button"

@@ -205,8 +205,9 @@ SELECT teste.conferir((SELECT count(*) = 2
                           AND bool_and(i.escolhas_texto = 'Sabores: Calabresa A, Borda: Catupiry A')
                          FROM public.delivery_pedido_itens i WHERE i.tenant_id = :A AND i.produto_id = 9701),
   '2. os dois gravam a mesma lista, na forma canônica, e a mesma via da cozinha');
--- A loja leva os dois até a entrega, e o caixa fecha a venda: a lista do
--- estoque é a do que foi cobrado.
+-- A loja leva os dois até a entrega, e o caixa fecha a venda: a baixa do
+-- estoque é a do que foi cobrado (desde a 20270306 a própria venda baixa, e a
+-- resposta traz as baixas).
 UPDATE public.delivery_pedidos SET status = 'em_preparo' WHERE cliente_telefone IN ('51999960004', '51999960005');
 UPDATE public.delivery_pedidos SET status = 'saiu_entrega' WHERE cliente_telefone IN ('51999960004', '51999960005');
 SELECT teste.como('caixa', :A);
@@ -215,9 +216,11 @@ INSERT INTO r_97 SELECT 'venda ' || d.numero, public.registrar_venda_delivery(d.
   FROM public.delivery_pedidos d WHERE d.cliente_telefone IN ('51999960004', '51999960005') ORDER BY d.numero;
 RESET ROLE;
 SELECT teste.conferir((SELECT count(*) = 2
-                          AND bool_and(e -> 'escolhas' = '[{"qtd": 1, "nome": "Calabresa A", "produto_id": 9702}, {"qtd": 1, "nome": "Catupiry A", "produto_id": 9704}]'::jsonb)
-                         FROM r_97, jsonb_array_elements(v -> 'estoque') e WHERE etapa LIKE 'venda %'),
-  '2. registrar_venda_delivery lê a lista normalizada: 1 sabor e 1 borda nos dois pedidos, como foi cobrado');
+                          AND bool_and((SELECT jsonb_object_agg(b ->> 'produto_id', (b ->> 'qtd')::numeric)
+                                          FROM jsonb_array_elements(v -> 'baixas') b WHERE b ? 'produto_id')
+                                       = '{"9701": 1, "9702": 1, "9704": 1}'::jsonb)
+                         FROM r_97 WHERE etapa LIKE 'venda %'),
+  '2. registrar_venda_delivery baixa pela lista normalizada: 1 sabor e 1 borda por unidade nos dois pedidos, como foi cobrado');
 ROLLBACK;
 
 -- ── 3. O id do aparelho não sai do pedido ──────────────────────────
@@ -264,8 +267,11 @@ SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.delivery_pedidos WHERE di
 SET LOCAL ROLE anon;
 SELECT teste.conferir(jsonb_array_length(public.meus_pedidos_delivery('loja-a', 'cccccccc-1111-4111-8111-000000000001')) = 1
                       AND jsonb_array_length(public.meus_pedidos_delivery('loja-b', 'cccccccc-1111-4111-8111-000000000001')) = 1
+                      -- Contém, e não igual: desde a 20270303 o item traz também o que falta
+                      -- para pedir de novo (o formato inteiro está no cenário 132).
                       AND public.meus_pedidos_delivery('loja-b', 'cccccccc-1111-4111-8111-000000000001') -> 0 -> 'itens'
-                          = '[{"qtd": 2, "nome": "Hambúrguer B"}]'::jsonb
+                          @> '[{"qtd": 2, "nome": "Hambúrguer B"}]'::jsonb
+                      AND jsonb_array_length(public.meus_pedidos_delivery('loja-b', 'cccccccc-1111-4111-8111-000000000001') -> 0 -> 'itens') = 1
                       AND public.meus_pedidos_delivery('loja-b', gen_random_uuid()) = '[]'::jsonb,
   '3. o próprio aparelho continua vendo os pedidos dele em cada loja, e outro id não vê nada');
 RESET ROLE;

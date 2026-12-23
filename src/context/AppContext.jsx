@@ -1,11 +1,29 @@
-import { useRef } from "react";
-import { SessaoProvider } from "./SessaoProvider";
+import { Fragment, useRef } from "react";
+import { SessaoProvider, useSessaoCarga } from "./SessaoProvider";
 import { OfflineProvider } from "./OfflineProvider";
 import { ConfigProvider } from "./ConfigProvider";
 import { CatalogoProvider } from "./CatalogoProvider";
 import { ComandasProvider } from "./ComandasProvider";
 import { CaixaProvider } from "./CaixaProvider";
 import { CoordenacaoDaCarga } from "@/app/CoordenacaoDaCarga";
+
+/**
+ * Tudo o que guarda dado do estabelecimento mora aqui dentro (rodada 235).
+ *
+ * A chave muda a cada saída (o botão Sair, a inatividade, o teto de 8 horas,
+ * o SIGNED_OUT), e o React monta os provedores do zero: quem entra depois nunca
+ * encontra o cardápio, as vendas ou o caixa de quem saiu. Vale sozinho para
+ * provedor novo, sem ninguém lembrar de zerar campo por campo, e a resposta que
+ * chega atrasada para um provedor que já saiu não escreve em lugar nenhum.
+ *
+ * A chave não muda no login: a tela de login espera a carga montada, com o que
+ * foi digitado. E a fila offline não mora no provedor, mora em
+ * `@/lib/offline/filaApp`: remontar não perde venda nenhuma.
+ */
+function DadosDoEstabelecimento({ children }) {
+  const { saidas } = useSessaoCarga();
+  return <Fragment key={saidas}>{children}</Fragment>;
+}
 
 /**
  * A porta do contexto do app (fase 2 do plano de refatoração, ADR-015).
@@ -25,28 +43,37 @@ export function AppProvider({ children }) {
   // Banco sem as colunas da trava de edição (migration não aplicada): a carga
   // descobre, as travas das comandas obedecem.
   const lockIndisponivelRef = useRef(false);
+  // A fila offline é do aparelho e atravessa a saída (rodada 235): a passada do
+  // reenvio que ficou no meio de um envio ainda conta como passada para o login
+  // seguinte, e o contador que ela atualiza é o do provedor que está na tela.
+  const drenandoRef = useRef(false);
+  const relerFilaRef = useRef(() => {});
   // De fora para dentro, cada um só depende dos que estão por fora dele. A
-  // coordenação (carga, dreno da fila, Jarvas) fica no centro.
+  // coordenação (carga, dreno da fila, Jarvas) fica no centro. Provedor novo
+  // com dado do estabelecimento entra dentro de `DadosDoEstabelecimento`.
   return (
     <SessaoProvider tenantIdRef={tenantIdRef} carregarRef={recarregarRef} permsColunaIndisponivelRef={permsColunaIndisponivelRef}>
-      <OfflineProvider tenantIdRef={tenantIdRef} recarregarRef={recarregarRef}>
-        <ConfigProvider tenantIdRef={tenantIdRef}>
-          <CatalogoProvider>
-            <ComandasProvider lockIndisponivelRef={lockIndisponivelRef}>
-              <CaixaProvider>
-                <CoordenacaoDaCarga
-                  tenantIdRef={tenantIdRef}
-                  lockIndisponivelRef={lockIndisponivelRef}
-                  recarregarRef={recarregarRef}
-                  permsColunaIndisponivelRef={permsColunaIndisponivelRef}
-                >
-                  {children}
-                </CoordenacaoDaCarga>
-              </CaixaProvider>
-            </ComandasProvider>
-          </CatalogoProvider>
-        </ConfigProvider>
-      </OfflineProvider>
+      <DadosDoEstabelecimento>
+        <OfflineProvider tenantIdRef={tenantIdRef} recarregarRef={recarregarRef} relerFilaRef={relerFilaRef}>
+          <ConfigProvider tenantIdRef={tenantIdRef}>
+            <CatalogoProvider>
+              <ComandasProvider lockIndisponivelRef={lockIndisponivelRef}>
+                <CaixaProvider>
+                  <CoordenacaoDaCarga
+                    tenantIdRef={tenantIdRef}
+                    lockIndisponivelRef={lockIndisponivelRef}
+                    recarregarRef={recarregarRef}
+                    permsColunaIndisponivelRef={permsColunaIndisponivelRef}
+                    drenandoRef={drenandoRef}
+                  >
+                    {children}
+                  </CoordenacaoDaCarga>
+                </CaixaProvider>
+              </ComandasProvider>
+            </CatalogoProvider>
+          </ConfigProvider>
+        </OfflineProvider>
+      </DadosDoEstabelecimento>
     </SessaoProvider>
   );
 }
