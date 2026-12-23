@@ -1,0 +1,290 @@
+// @vitest-environment jsdom
+//
+// Rodada 281 (TD069): o pedido em espera do celular vivia só na memória da tela
+// (useState) e sumia ao recarregar a página, ao sair, ao fechar o navegador, no
+// "Verificar de novo" do aviso de caixa fechado e no botão de sem internet. O
+// garçom perdia o pedido do cliente sem aviso. Agora ele fica guardado no
+// aparelho, separado por estabelecimento e por pessoa.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { renderHook, act, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+vi.mock("@/context/AppContext", async () => {
+  const { ganchosDoMock } = await import("@/test/mockApp");
+  return { ...ganchosDoMock, AppProvider: ({ children }) => children };
+});
+vi.mock("@/lib/supabase", async () => {
+  const { createMockSupabase } = await import("@/test/mockSupabase");
+  return { supabase: createMockSupabase() };
+});
+vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
+const listarCombosParaVenda = vi.hoisted(() => vi.fn());
+const carregarTodosGrupos = vi.hoisted(() => vi.fn());
+vi.mock("@/features/cardapio/dados/combos", async (original) => ({
+  ...(await original()),
+  listarCombosParaVenda: (...a) => listarCombosParaVenda(...a),
+}));
+vi.mock("@/features/cardapio/dados/gruposEscolha", async (original) => ({
+  ...(await original()),
+  carregarTodosGrupos: (...a) => carregarTodosGrupos(...a),
+}));
+const buscarAberta = vi.hoisted(() => vi.fn());
+vi.mock("@/features/comandas/dados/comandas", async (original) => ({
+  ...(await original()),
+  buscarComandaAbertaPorNumero: (...a) => buscarAberta(...a),
+}));
+
+import { setAppMock } from "@/test/mockApp";
+import { guardarTokenDeTeste, tokenDe } from "@/test/sessaoDeTeste";
+import { chaveDasEsperas, guardarEsperas } from "@/features/comandas/dados/esperasGuardadas";
+import { VALIDADE_DA_ESPERA_MS } from "@/features/comandas/regras/esperasGuardadas";
+import { useMobilePage } from "./useMobilePage";
+
+const LOJA_A = "aaaaaaaa-0000-0000-0000-000000000001";
+const LOJA_B = "bbbbbbbb-0000-0000-0000-000000000002";
+const ANA = { id: 1, name: "Ana", username: "ana", role: "garcom", auth_id: "auth-ana", permissions: {} };
+const BIA = { id: 2, name: "Bia", username: "bia", role: "garcom", auth_id: "auth-bia", permissions: {} };
+const SUCO = { id: 1, name: "Suco", price: 9, category: "Bebidas", active: true, codigo_barras: "789" };
+const PAO = { id: 2, name: "Pão", price: 8, category: "Padaria", active: true };
+
+const MINUTO = 60 * 1000;
+const chaveDe = (tenant, usuario) => chaveDasEsperas({ tenant, conta: usuario.auth_id });
+const guardadoDe = (tenant, usuario) => JSON.parse(window.localStorage.getItem(chaveDe(tenant, usuario)) ?? "null");
+
+let logout;
+let addPending;
+let updatePending;
+
+/** A pessoa entra no estabelecimento: o token do navegador e a tela são dela. */
+function entrar(tenant, usuario, extra = {}) {
+  guardarTokenDeTeste(tokenDe({ tenantId: tenant, authId: usuario.auth_id }));
+  setAppMock({
+    caixaAberto: true, products: [SUCO, PAO], currentUser: usuario, redeOnline: true,
+    logout, addPending, updatePending, ...extra,
+  });
+}
+
+const wrapper = ({ children }) => <MemoryRouter>{children}</MemoryRouter>;
+async function abrirCelular() {
+  const r = renderHook(() => useMobilePage(), { wrapper });
+  await waitFor(() => expect(r.result.current.cargaOpcoes).toBe("ok"));
+  return r;
+}
+
+/** Monta o carrinho e põe em espera na comanda. */
+function porEmEspera(result, comanda, produtos = [SUCO]) {
+  for (const p of produtos) act(() => result.current.handleAddProduct(p));
+  act(() => result.current.setLancComanda(comanda));
+  act(() => result.current.porEmEspera());
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  window.localStorage.clear();
+  logout = vi.fn();
+  addPending = vi.fn(() => Promise.resolve({ error: null }));
+  updatePending = vi.fn(() => Promise.resolve({ error: null }));
+  buscarAberta.mockResolvedValue({ data: null, error: null });
+  listarCombosParaVenda.mockResolvedValue({ data: [], error: null });
+  carregarTodosGrupos.mockResolvedValue({ porProduto: {}, porCombo: {}, error: null });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("o pedido em espera fica guardado no celular", () => {
+  it("é guardado no aparelho a cada mudança, sem esperar a página fechar", async () => {
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    porEmEspera(result, "7", [SUCO, SUCO]);
+    const guardado = guardadoDe(LOJA_A, ANA);
+    expect(guardado.esperas).toEqual([
+      expect.objectContaining({ comanda: "7", items: [expect.objectContaining({ id: SUCO.id, qty: 2 })] }),
+    ]);
+    porEmEspera(result, "9", [PAO]);
+    expect(guardadoDe(LOJA_A, ANA).esperas.map((e) => e.comanda)).toEqual(["7", "9"]);
+  });
+
+  it("recarregar a página (ou fechar e abrir) traz as esperas de volta, e a tela diz", async () => {
+    entrar(LOJA_A, ANA);
+    const primeira = await abrirCelular();
+    porEmEspera(primeira.result, "7", [SUCO, SUCO]);
+    porEmEspera(primeira.result, "9", [PAO]);
+    primeira.unmount();
+
+    const { result } = await abrirCelular();
+    expect(result.current.esperas.map((e) => e.comanda)).toEqual(["7", "9"]);
+    expect(result.current.esperas[0].items[0]).toMatchObject({ id: SUCO.id, name: "Suco", price: 9, qty: 2 });
+    expect(result.current.toast).toBe("2 pedidos em espera voltaram. Revise e envie.");
+  });
+
+  it("tirar uma espera da lista também tira do aparelho", async () => {
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    porEmEspera(result, "7");
+    porEmEspera(result, "9", [PAO]);
+    act(() => result.current.setEsperas((lista) => lista.filter((e) => e.comanda !== "7")));
+    expect(guardadoDe(LOJA_A, ANA).esperas.map((e) => e.comanda)).toEqual(["9"]);
+    act(() => result.current.setEsperas([]));
+    expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull();
+  });
+
+  it("outra pessoa no mesmo aparelho não vê as esperas de quem saiu, e elas voltam para quem as guardou", async () => {
+    entrar(LOJA_A, ANA);
+    const daAna = await abrirCelular();
+    porEmEspera(daAna.result, "7");
+    daAna.unmount();
+
+    entrar(LOJA_A, BIA);
+    const daBia = await abrirCelular();
+    expect(daBia.result.current.esperas).toEqual([]);
+    porEmEspera(daBia.result, "12", [PAO]);
+    daBia.unmount();
+
+    entrar(LOJA_A, ANA);
+    const deVolta = await abrirCelular();
+    expect(deVolta.result.current.esperas.map((e) => e.comanda)).toEqual(["7"]);
+  });
+
+  it("outro estabelecimento no mesmo aparelho não vê as esperas", async () => {
+    entrar(LOJA_A, ANA);
+    const primeira = await abrirCelular();
+    porEmEspera(primeira.result, "7");
+    primeira.unmount();
+
+    entrar(LOJA_B, ANA);
+    const { result } = await abrirCelular();
+    expect(result.current.esperas).toEqual([]);
+    expect(result.current.toast).toBe("");
+  });
+
+  it("com o token de outra conta no navegador (outra aba entrou), não lê nem grava as esperas de ninguém", async () => {
+    guardarEsperas({ tenant: LOJA_A, conta: BIA.auth_id }, [{ comanda: "12", mesa: "", apelido: "", items: [{ ...PAO, qty: 1 }], guardadaEm: Date.now() }]);
+    entrar(LOJA_A, ANA);
+    guardarTokenDeTeste(tokenDe({ tenantId: LOJA_A, authId: BIA.auth_id }));
+    const { result } = await abrirCelular();
+    expect(result.current.esperas).toEqual([]);
+    porEmEspera(result, "7");
+    expect(guardadoDe(LOJA_A, BIA).esperas.map((e) => e.comanda)).toEqual(["12"]);
+    expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull();
+    expect(result.current.esperasGuardadas).toBe(false);
+  });
+
+  it("dado corrompido no aparelho não derruba a tela: as esperas começam vazias e voltam a ser guardadas", async () => {
+    entrar(LOJA_A, ANA);
+    window.localStorage.setItem(chaveDe(LOJA_A, ANA), "{isto não é json");
+    const { result } = await abrirCelular();
+    expect(result.current.esperas).toEqual([]);
+    porEmEspera(result, "7");
+    expect(guardadoDe(LOJA_A, ANA).esperas.map((e) => e.comanda)).toEqual(["7"]);
+  });
+
+  it("a espera guardada há mais de duas horas não volta, e a tela diz que foi descartada", async () => {
+    entrar(LOJA_A, ANA);
+    guardarEsperas({ tenant: LOJA_A, conta: ANA.auth_id }, [
+      { comanda: "7", mesa: "", apelido: "", items: [{ ...SUCO, qty: 1 }], guardadaEm: Date.now() - VALIDADE_DA_ESPERA_MS - MINUTO },
+      { comanda: "9", mesa: "", apelido: "", items: [{ ...PAO, qty: 1 }], guardadaEm: Date.now() - 10 * MINUTO },
+    ]);
+    const { result } = await abrirCelular();
+    expect(result.current.esperas.map((e) => e.comanda)).toEqual(["9"]);
+    expect(result.current.toast).toBe("1 pedido em espera voltou. Revise e envie. 1 pedido em espera tinha mais de 2 horas e foi descartado.");
+  });
+
+  it("juntar mais itens numa espera renova a hora dela", async () => {
+    entrar(LOJA_A, ANA);
+    guardarEsperas({ tenant: LOJA_A, conta: ANA.auth_id }, [
+      { comanda: "7", mesa: "", apelido: "", items: [{ ...SUCO, qty: 1 }], guardadaEm: Date.now() - 90 * MINUTO },
+    ]);
+    const { result } = await abrirCelular();
+    const antes = Date.now();
+    porEmEspera(result, "7", [PAO]);
+    const [renovada] = guardadoDe(LOJA_A, ANA).esperas;
+    expect(renovada.items.map((i) => i.name)).toEqual(["Suco", "Pão"]);
+    expect(renovada.guardadaEm).toBeGreaterThanOrEqual(antes);
+  });
+
+  it("enviar tira do aparelho cada espera que chegou ao banco: recarregar no meio do envio não manda de novo a que já foi", async () => {
+    entrar(LOJA_A, ANA);
+    let primeira = true;
+    // A segunda comanda fica no caminho (internet lenta) e a pessoa recarrega.
+    addPending.mockImplementation(() => {
+      if (primeira) { primeira = false; return Promise.resolve({ error: null }); }
+      return new Promise(() => {});
+    });
+    const celular = await abrirCelular();
+    porEmEspera(celular.result, "7");
+    porEmEspera(celular.result, "9", [PAO]);
+    act(() => { void celular.result.current.enviarEsperas(); });
+    await waitFor(() => expect(guardadoDe(LOJA_A, ANA).esperas.map((e) => e.comanda)).toEqual(["9"]));
+    celular.unmount();
+
+    const { result } = await abrirCelular();
+    expect(result.current.esperas.map((e) => e.comanda)).toEqual(["9"]);
+  });
+
+  it("a espera que falha ao enviar continua guardada", async () => {
+    entrar(LOJA_A, ANA);
+    addPending.mockResolvedValue({ error: { message: "rede caiu" } });
+    const { result } = await abrirCelular();
+    porEmEspera(result, "7");
+    await act(async () => { await result.current.enviarEsperas(); });
+    expect(result.current.esperas).toEqual([expect.objectContaining({ comanda: "7", erro: "Erro ao enviar. Tente de novo." })]);
+    expect(guardadoDe(LOJA_A, ANA).esperas.map((e) => e.comanda)).toEqual(["7"]);
+  });
+
+  it("aparelho sem espaço: a tela avisa que não deu para guardar", async () => {
+    entrar(LOJA_A, ANA);
+    const setItemOriginal = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (chave, valor) {
+      if (String(chave).startsWith("kora.esperas")) throw new DOMException("cheio", "QuotaExceededError");
+      return setItemOriginal.call(this, chave, valor);
+    });
+    const { result } = await abrirCelular();
+    porEmEspera(result, "7");
+    expect(result.current.esperas).toHaveLength(1);
+    expect(result.current.esperasGuardadas).toBe(false);
+    expect(result.current.toast).toBe("Não deu para guardar os pedidos em espera neste celular. Envie antes de sair ou recarregar.");
+  });
+});
+
+describe("sair do sistema com pedido em espera", () => {
+  it("sem espera, sai direto", async () => {
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    act(() => result.current.pedirSair());
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(result.current.pedindoSair).toBe(false);
+  });
+
+  it("com espera, pergunta antes; desistir não sai, confirmar sai e as esperas ficam guardadas", async () => {
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    porEmEspera(result, "7");
+    act(() => result.current.pedirSair());
+    expect(logout).not.toHaveBeenCalled();
+    expect(result.current.pedindoSair).toBe(true);
+    expect(result.current.esperasGuardadas).toBe(true);
+
+    act(() => result.current.cancelarSair());
+    expect(result.current.pedindoSair).toBe(false);
+    expect(logout).not.toHaveBeenCalled();
+
+    act(() => result.current.pedirSair());
+    act(() => result.current.confirmarSair());
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(guardadoDe(LOJA_A, ANA).esperas.map((e) => e.comanda)).toEqual(["7"]);
+  });
+
+  it("revisar antes de sair fecha a pergunta e abre a lista de esperas", async () => {
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    porEmEspera(result, "7");
+    act(() => result.current.pedirSair());
+    act(() => result.current.revisarAntesDeSair());
+    expect(result.current.pedindoSair).toBe(false);
+    expect(result.current.showEsperas).toBe(true);
+    expect(logout).not.toHaveBeenCalled();
+  });
+});

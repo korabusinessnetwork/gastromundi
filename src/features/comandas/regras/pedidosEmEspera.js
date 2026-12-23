@@ -1,7 +1,8 @@
 // ── Pedidos em espera (Palm) ─────────────────────────────────────
 // O garçom monta o pedido de uma comanda, põe "em espera" e segue
-// atendendo outras mesas; no fim, envia todos de uma vez. A fila
-// vive só na memória do aparelho (nada vai ao servidor até enviar).
+// atendendo outras mesas; no fim, envia todos de uma vez. Nada vai ao
+// servidor até enviar. Desde a rodada 281 a fila fica guardada no aparelho,
+// por estabelecimento e por pessoa (esperasGuardadas.js, regras e dados).
 //
 // Funções puras — a tela (MobilePage) cuida de estado e persistência.
 

@@ -21,6 +21,7 @@ import { logAction } from "@/features/auditoria/dados/logger";
 import {
   adicionarEspera
 } from "@/features/comandas/regras/pedidosEmEspera";
+import { carimbarEspera, textoDasEsperasQueVoltaram } from "@/features/comandas/regras/esperasGuardadas";
 import { useTravaComanda } from "@/hooks/useTravaComanda";
 import { travadaPorOutro, nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
@@ -38,6 +39,9 @@ import { textoDoAviso } from "@/features/contaPedida/regras/contaPedida";
 import { PAGE } from "@/pages/mobile/pagina/apoio";
 import { useEstadoLancamentoComanda } from "./useEstadoLancamentoComanda";
 import { useOpcoesDoCelular } from "./useOpcoesDoCelular";
+import { useEsperasGuardadas } from "./useEsperasGuardadas";
+
+const NAO_GUARDOU = "Não deu para guardar os pedidos em espera neste celular. Envie antes de sair ou recarregar.";
 
 // Estado e ações do app do garçom no celular: abas, carrinho, comandas, esperas e detalhe.
 export function useMobilePage() {
@@ -75,8 +79,12 @@ export function useMobilePage() {
   const [toast, setToast] = useState("");
   const [buscaGrid, setBuscaGrid] = useState("");
   const [buscaItens, setBuscaItens] = useState("");
-  const [esperas, setEsperas] = useState([]);
+  // Rodada 281 (TD069): as esperas ficam guardadas no aparelho, por
+  // estabelecimento e por pessoa, e voltam depois de recarregar ou sair.
+  const { esperas, setEsperas, volta: esperasQueVoltaram, guardadas: esperasGuardadas } = useEsperasGuardadas(currentUser);
   const [showEsperas, setShowEsperas] = useState(false);
+  // Sair com espera pergunta antes (rodada 281).
+  const [pedindoSair, setPedindoSair] = useState(false);
   // Produto com grupos de escolha esperando o garçom escolher: { produto, grupos }.
   const [seletorEscolhas, setSeletorEscolhas] = useState(null);
   const {
@@ -96,6 +104,26 @@ export function useMobilePage() {
     for (const t of temporizadores.current) clearTimeout(t);
     temporizadores.current.clear();
   }, []);
+
+  // As esperas guardadas voltaram (ou venceram): a tela diz, uma vez.
+  useEffect(() => {
+    const texto = textoDasEsperasQueVoltaram(esperasQueVoltaram);
+    if (!texto) return;
+    setToast(texto);
+    depois(() => setToast(""), 5000);
+  }, [esperasQueVoltaram]);
+
+  // O aparelho não guardou (sem espaço, bloqueado, ou o login do navegador é de
+  // outra conta): a tela avisa uma vez, até voltar a guardar.
+  const avisouQueNaoGuardou = useRef(false);
+  const naoGuardou = esperas.length > 0 && !esperasGuardadas;
+  useEffect(() => {
+    if (!naoGuardou) { avisouQueNaoGuardou.current = false; return; }
+    if (avisouQueNaoGuardou.current) return;
+    avisouQueNaoGuardou.current = true;
+    setToast(NAO_GUARDOU);
+    depois(() => setToast(""), 5000);
+  }, [naoGuardou]);
 
   const [detalheComanda, setDetalheComanda] = useState(null);
   const [detalheVisible, setDetalheVisible] = useState(false);
@@ -401,9 +429,10 @@ export function useMobilePage() {
     // Se já há esperas acumuladas, este vira mais um da fila: acumula e
     // manda para a folha de esperas (o garçom revisa e envia todos juntos).
     if (cartItems.length > 0 && esperas.length > 0) {
-      setEsperas((prev) =>
-        adicionarEspera(prev, { comanda: nomeComanda, mesa, apelido, items: cartItems })
-      );
+      setEsperas((prev) => carimbarEspera(
+        adicionarEspera(prev, { comanda: nomeComanda, mesa, apelido, items: cartItems }),
+        nomeComanda, Date.now(),
+      ));
       setCartItems([]);
       setLancComanda("");
       setLancMesa("");
@@ -451,9 +480,11 @@ export function useMobilePage() {
       return;
     }
     if (cartItems.length === 0) return;
-    setEsperas((prev) =>
-      adicionarEspera(prev, { comanda: nomeComanda, mesa, apelido, items: cartItems })
-    );
+    // A hora da última mudança: é dela que conta a validade da espera guardada.
+    setEsperas((prev) => carimbarEspera(
+      adicionarEspera(prev, { comanda: nomeComanda, mesa, apelido, items: cartItems }),
+      nomeComanda, Date.now(),
+    ));
     setCartItems([]);
     setLancComanda("");
     setLancMesa("");
@@ -467,35 +498,50 @@ export function useMobilePage() {
   const enviarEsperas = async () => {
     if (salvando || esperas.length === 0) return;
     setSalvando(true);
-    const restantes = [];
+    const erros = new Map();
     let enviados = 0;
     for (const esp of esperas) {
       const existente = mapa[esp.comanda];
       if (existente && emUsoPorOutro(existente)) {
-        restantes.push({
-          ...esp,
-          erro: `Em uso por ${nomeTrava(existente)}. Aguarde liberar e envie de novo.`,
-        });
+        erros.set(esp, `Em uso por ${nomeTrava(existente)}. Aguarde liberar e envie de novo.`);
         continue;
       }
       try {
         await persistirLancamento(esp.comanda, esp.mesa || "", esp.items || [], esp.apelido || "");
         enviados++;
+        // Rodada 281: sai da lista (e do aparelho) assim que chega ao banco.
+        // Quem recarrega no meio do envio não manda de novo o que já foi.
+        setEsperas((prev) => prev.filter((e) => e !== esp));
       } catch (e) {
         console.error("Erro ao enviar espera:", e);
-        restantes.push({ ...esp, erro: "Erro ao enviar. Tente de novo." });
+        erros.set(esp, "Erro ao enviar. Tente de novo.");
       }
     }
-    setEsperas(restantes);
+    setEsperas((prev) => prev.map((e) => (erros.has(e) ? { ...e, erro: erros.get(e) } : e)));
     setSalvando(false);
     if (enviados > 0) {
       setToast(`✓ ${enviados} comanda(s) enviada(s)!`);
       depois(() => setToast(""), 3000);
     }
-    if (restantes.length === 0) {
+    if (erros.size === 0) {
       setShowEsperas(false);
       setAba("comandas");
     }
+  };
+
+  // Rodada 281: sair com espera pergunta antes. Sem espera, sai direto.
+  const pedirSair = () => {
+    if (esperas.length > 0) { setPedindoSair(true); return; }
+    logout();
+  };
+  const cancelarSair = () => setPedindoSair(false);
+  const confirmarSair = () => {
+    setPedindoSair(false);
+    logout();
+  };
+  const revisarAntesDeSair = () => {
+    setPedindoSair(false);
+    setShowEsperas(true);
   };
 
   return {
@@ -512,5 +558,6 @@ export function useMobilePage() {
     abrirModalLancar, selecionarComanda, persistirLancamento, handleLancar, porEmEspera,
     enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas,
     fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem,
+    esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
   };
 }
