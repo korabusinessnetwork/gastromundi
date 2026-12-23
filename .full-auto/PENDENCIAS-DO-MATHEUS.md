@@ -3,6 +3,20 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## Z. O estoque do delivery baixa junto com a venda (2026-12-22, sessão do delivery)
+
+1. **[feito em 2026-12-23, com a sua autorização, depois do deploy do app; antes: a consulta abaixo vazia e o vigia sem
+   diferença; depois: vigia sem diferença e com a 20270306 registrada, a venda baixa o estoque e gera os avisos, a conta
+   fechada ao app]** **Aplicar a migration `20270306_delivery_baixa_junto_com_a_venda`** e conferir a função e as permissões. A ordem
+   é livre: o app novo baixa pelo caminho antigo enquanto o banco não tem a migration, e o app antigo (aba aberta de
+   antes) não baixa nada com o banco novo, porque quem baixa passa a ser o banco. Até aplicar, continua a lacuna antiga:
+   se a resposta da venda do delivery se perde, o estoque daquela entrega não baixa.
+   Antes de aplicar, uma consulta só de leitura: `SELECT p.numero FROM delivery_pedidos p JOIN vendas v ON
+   v.delivery_pedido_id = p.id WHERE p.status = 'saiu_entrega';` tem de vir vazia (venda gravada pela função antiga com
+   a resposta perdida, que a nova trataria como já baixada).
+   Até as abas abertas de antes recarregarem, o diagnóstico pode mostrar "venda do delivery sem a lista do estoque" e o
+   histórico de ações o rastro "delivery:entregue:venda_ja_existia". Os dois não indicam estoque sem baixa.
+
 ## Y. Cinco features e duas correções (rodadas 230 a 236)
 
 Ordem: primeiro o deploy do app, depois as migrations. O app novo funciona sem elas, só que o Pix, o Acabou e o Pedir de
@@ -40,6 +54,16 @@ novo ficam invisíveis até cada uma entrar.
 2. **Decidir (resíduo 14 da spec):** tirar o garçom da baixa recusada? Ele nunca baixa estoque no app, e com o limite
    por pessoa e o aviso agrupado não consegue mais esconder a falha de verdade. Recomendação: tirar, junto com a 217.
 3. **Saber:** o sino continua aparecendo para todos até a rodada 217, que o deixa só para quem tem a permissão Jarvas.
+
+## Y. Manuais na Gestão (rodadas 226 a 228)
+
+1. **Validade (TD066):** nenhuma tela grava a data de validade, então o aviso nunca aparece. Decidir se o campo entra
+   no produto ou na entrada de estoque, ou se o aviso sai.
+2. **Fiado (TD067):** a cobrança não tem Fiado como forma de pagamento, e o Caixa não enxerga o fiado do cliente.
+   Decidir se o fiado volta e quem o vê.
+3. **Tela e servidor que discordam (TD068):** gerente e usuários, o cadeado do Relatório, a exclusão de cliente.
+   Recomendo uma rodada curta para alinhar.
+4. **Tutoriais do Jarvas e Manuais:** hoje são dois textos separados. Decidir se o Tutoriais passa a abrir os Manuais.
 
 ## W. Trilha de eventos do Jarvas honesta (rodada 220)
 

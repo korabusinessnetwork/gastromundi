@@ -1,0 +1,185 @@
+/**
+ * Manuais da área "Equipe e permissões" (rodada 228).
+ *
+ * Cada nome entre aspas curvas é o texto da tela, conferido no código pelo
+ * teste conteudoParte2.test.js. Telas e regras lidas: UsuariosTab e o apoio
+ * das Configurações (cargos e matriz), os acessos de fábrica de cada cargo
+ * (constants/roles), GeralTab (limite de retirada), ModalSenhaRelatorio e o
+ * menu lateral (useSidebar, ModalUpgradePlano).
+ *
+ * Ajuste 1 da revisão: a senha de gerente não abre o Relatório para o Caixa (a
+ * rota pede a permissão relatorio, e nada a concede depois da senha); o manual
+ * manda liberar o acesso em Permissões por cargo ou em Acesso deste funcionário.
+ */
+
+const CONFIGURACOES = { rotulo: "Configurações", rota: "/app/configuracoes" };
+
+export const MANUAIS = [
+  {
+    id: "equipe-criar-usuario",
+    area: "equipe",
+    titulo: "Criar um usuário para um funcionário",
+    resumo: "Cada pessoa da equipe entra com o próprio login e senha, e o cargo decide o que ela vê no sistema.",
+    modulo: null,
+    tela: CONFIGURACOES,
+    secoes: [
+      {
+        titulo: "Onde fica",
+        passos: [
+          "No computador, toque em “Configurações”, no pé do menu da lateral esquerda, e abra a aba “Usuários”.",
+        ],
+        dica: "Criar usuário, trocar senha e excluir é do Administrador. De fábrica, a tela de Configurações também só abre para ele.",
+      },
+      {
+        titulo: "Criar o usuário",
+        passos: [
+          "Toque em “Novo Usuário”.",
+          "Preencha o “Nome completo”.",
+          "Em “Usuário (login)”, escreva o nome de entrada, só com letras, números e sublinhado, sem espaço.",
+          "Escolha o “Cargo”: “Administrador”, “Gerente”, “Caixa” ou “Garçom”.",
+          "Crie a senha inicial em “Senha” e repita em “Confirmar Senha”.",
+          "Toque em “Criar Usuário”.",
+        ],
+        dica: "Passe o login e a senha para o funcionário. Ele entra com eles na tela de login, no computador ou no celular.",
+      },
+      {
+        titulo: "Excluir um usuário",
+        passos: [
+          "Na linha do usuário, toque em “Excluir”.",
+          "A janela “Excluir usuário?” avisa que não dá para desfazer. Confirme em “Sim, excluir”.",
+          "Ninguém exclui o próprio usuário: o botão não aparece na sua linha.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "equipe-o-que-cada-cargo-ve",
+    area: "equipe",
+    titulo: "O que cada cargo vê no sistema",
+    resumo: "O cargo define o que a pessoa acessa. Estes são os acessos de fábrica, que o administrador pode mudar para o estabelecimento.",
+    modulo: null,
+    tela: CONFIGURACOES,
+    secoes: [
+      {
+        titulo: "Garçom",
+        passos: [
+          "Tira pedidos pelo celular e vê a cozinha.",
+          "Não abre a frente de caixa, os clientes, os relatórios nem as configurações.",
+        ],
+      },
+      {
+        titulo: "Caixa",
+        passos: [
+          "Opera a “Frente de Caixa”: abre comandas, lança pedidos e recebe os pagamentos.",
+          "Também tira pedidos pelo celular, transfere comandas, vê a cozinha e os clientes, mas não o fiado deles, que só a gerência vê.",
+          "De fábrica, não abre o “Relatório”, nem com a senha de um gerente. Para liberar, o Administrador liga “Relatórios” para o cargo em “Permissões por cargo”, ou só para a pessoa em “Acesso deste funcionário”.",
+          "A permissão “Relatórios” abre, além do Relatório com todas as vendas, os cancelamentos e os fechamentos de caixa, o “Painel”, com o faturamento, a tela “Notas Emitidas” e, no celular, o cartão “Relatórios” da aba “Mais”. Para liberar um funcionário só, prefira “Acesso deste funcionário” ao cargo inteiro.",
+        ],
+      },
+      {
+        titulo: "Gerente",
+        passos: [
+          "Tudo o que o caixa faz, mais o Painel e os relatórios, o cadastro de produtos, o estoque, o financeiro e o Jarvas.",
+          "Autoriza com a própria senha o que pede gerente: desconto, cancelamento, retirada acima do limite e entrada de estoque.",
+          "De fábrica, não abre as “Configurações” nem o menu “Gestão”.",
+        ],
+      },
+      {
+        titulo: "Administrador",
+        passos: [
+          "Acesso total, inclusive “Configurações” e “Gestão”.",
+          "É quem muda as permissões dos cargos, a identidade do estabelecimento, a impressão e os meios de pagamento.",
+        ],
+        dica: "Algumas telas também dependem do plano. Tela fora do plano aparece no menu com um ícone de brilho e, ao tocar, explica como habilitar.",
+      },
+      {
+        titulo: "Onde conferir",
+        passos: [
+          "Em “Configurações”, aba “Usuários”, o quadro “Guia de Cargos e Permissões” resume cada cargo.",
+          "Logo abaixo, a tabela “Permissões por cargo” mostra o que cada cargo acessa neste estabelecimento.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "equipe-permissoes-por-cargo",
+    area: "equipe",
+    titulo: "Mudar o que um cargo acessa",
+    resumo: "Na tabela Permissões por cargo o administrador liga e desliga cada acesso para todos os funcionários de um cargo de uma vez.",
+    modulo: null,
+    tela: CONFIGURACOES,
+    secoes: [
+      {
+        titulo: "Mudar um acesso do cargo",
+        passos: [
+          "Abra “Configurações”, aba “Usuários”, e desça até “Permissões por cargo”.",
+          "Cada linha é um acesso, como “Frente de Caixa (PDV)”, “Relatórios” ou “Financeiro”, e cada coluna é um cargo.",
+          "Toque no quadrinho do cargo para dar ou tirar o acesso. A mudança é salva na hora e vale para todos do cargo.",
+        ],
+        dica: "Só o Administrador muda as permissões. A coluna do Administrador não muda: ele tem acesso total.",
+      },
+    ],
+  },
+  {
+    id: "equipe-excecao-por-funcionario",
+    area: "equipe",
+    titulo: "Dar ou tirar um acesso de um funcionário só",
+    resumo: "Quando uma pessoa precisa de um acesso diferente do resto do cargo, a exceção fica no cadastro dela.",
+    modulo: null,
+    tela: CONFIGURACOES,
+    secoes: [
+      {
+        titulo: "Abrir a exceção",
+        passos: [
+          "Em “Configurações”, aba “Usuários”, toque em “Editar” na linha do funcionário.",
+          "No quadro “Acesso deste funcionário”, toque em cada acesso para ligar ou desligar.",
+          "O quadro passa a dizer “Personalizado, difere do cargo em algumas permissões.”",
+          "Toque em “Salvar Alterações”.",
+        ],
+        dica: "Só o Administrador mexe nas exceções.",
+      },
+      {
+        titulo: "Voltar a seguir o cargo",
+        passos: [
+          "No mesmo quadro, toque em “Seguir o cargo”.",
+          "Toque em “Salvar Alterações”.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "equipe-senha-de-gerente",
+    area: "equipe",
+    titulo: "A senha de gerente: quando o sistema pede e como trocar",
+    resumo: "Algumas ações pedem a senha de um gerente ou administrador. É a mesma senha que essa pessoa usa para entrar no sistema.",
+    modulo: null,
+    tela: CONFIGURACOES,
+    secoes: [
+      {
+        titulo: "Quando o sistema pede",
+        passos: [
+          "Para dar desconto na cobrança.",
+          "Para cancelar um item lançado, uma comanda que já tem item ou uma venda já paga.",
+          "Para retirar dinheiro do caixa acima do limite de retirada sem autorização.",
+          "Para registrar entrada de mercadoria no estoque.",
+        ],
+        dica: "Quem autoriza digita a própria senha na hora. Não passe a sua senha para a equipe: cada autorização fica registrada.",
+      },
+      {
+        titulo: "Trocar a senha de alguém",
+        passos: [
+          "Abra “Configurações”, aba “Usuários”, e toque em “Editar” na linha da pessoa.",
+          "No quadro “Redefinir senha (deixe em branco para manter)”, escreva a senha nova em “Senha” e repita em “Confirmar Senha”.",
+          "Toque em “Salvar Alterações”.",
+        ],
+        dica: "Só o Administrador troca a senha de alguém.",
+      },
+      {
+        titulo: "O limite de retirada",
+        passos: [
+          "O valor acima do qual a retirada de dinheiro pede senha fica em “Configurações”, aba “Geral”, no quadro “Retirada sem autorização”.",
+        ],
+      },
+    ],
+  },
+];

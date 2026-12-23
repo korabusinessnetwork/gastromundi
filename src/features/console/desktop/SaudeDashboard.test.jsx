@@ -263,4 +263,19 @@ describe("SaudeDashboard", () => {
     expect((await screen.findAllByText("99")).length).toBeGreaterThan(0);
     expect(screen.queryByText("33")).toBeNull();
   });
+
+  // Rodada 241: quem emite pelo Brasil NFe aparece com a situação do cadastro.
+  it("lista o cadastro no emissor de notas de quem emite pelo Brasil NFe, com o motivo da recusa", async () => {
+    const { supabase } = await import("@/lib/supabase");
+    supabase.setRpcResult("fiscal_situacao_provedores_plataforma", {
+      data: [{ tenant_id: "t-x", nome: "Pizzaria Recusada", provedor: "brasilnfe", situacao: "recusada", mensagem: "IE inválida.", atualizado_em: null }],
+      error: null,
+    });
+    render(<Casca />);
+    const quadro = await screen.findByRole("region", { name: /Cadastro no emissor de notas/ });
+    expect(within(quadro).getByText("Pizzaria Recusada")).toBeInTheDocument();
+    expect(within(quadro).getByText("Motivo: IE inválida.")).toBeInTheDocument();
+    supabase.setRpcResult("fiscal_situacao_provedores_plataforma", { data: null, error: null });
+  });
 });
+

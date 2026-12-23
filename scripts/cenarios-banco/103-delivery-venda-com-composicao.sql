@@ -22,27 +22,20 @@ EXCEPTION WHEN others THEN
 END $$;
 GRANT EXECUTE ON FUNCTION teste.recusa_103(text) TO anon, authenticated;
 
--- O que cada produto sai do estoque, numa aproximação da conta do app
--- (estoqueDaVenda): o produto do item vezes a quantidade, mais os produtos do
--- combo e as escolhas, cada um vezes a quantidade do item. Diferença
--- conhecida: o app ignora os produtos de um combo sem principal, e estas
--- ajudas os contam; como as duas contam igual, a comparação entre baixa e
--- devolução continua valendo. A conta real do app sobre estes dados está em
+-- O que cada produto sai do estoque. A devolução abaixo é uma aproximação da
+-- conta do app (estoqueDaVenda): o produto do item vezes a quantidade, mais os
+-- produtos do combo e as escolhas, cada um vezes a quantidade do item.
+-- Diferença conhecida: o app ignora os produtos de um combo sem principal, e
+-- esta ajuda os conta; nos pedidos deste cenário nenhum combo sem principal
+-- tem produto. A conta real do app sobre estes dados está em
 -- src/features/delivery/regras/vendaDoDeliveryCancelamento.test.js.
--- Pela lista que volta ao aparelho (a baixa):
+-- Pela baixa que a própria venda fez (20270306: o estoque baixa junto com a
+-- venda, e a resposta traz as baixas). Os produtos do catálogo de teste têm
+-- fator 1, então a quantidade do estoque é a de consumo.
 CREATE OR REPLACE FUNCTION teste.baixa_103(p_resposta jsonb) RETURNS jsonb LANGUAGE sql AS $$
-  SELECT COALESCE(jsonb_object_agg(pid, s ORDER BY pid), '{}'::jsonb) FROM (
-    SELECT pid, sum(q) s FROM (
-      SELECT COALESCE((x ->> 'produto_id')::bigint, (x ->> 'principal_id')::bigint) pid, (x ->> 'qtd')::numeric q
-        FROM jsonb_array_elements(p_resposta -> 'estoque') x
-      UNION ALL
-      SELECT (p ->> 'produto_id')::bigint, (p ->> 'quantidade')::numeric * (x ->> 'qtd')::numeric
-        FROM jsonb_array_elements(p_resposta -> 'estoque') x, jsonb_array_elements(x -> 'produtos') p
-      UNION ALL
-      SELECT (e ->> 'produto_id')::bigint, (e ->> 'qtd')::numeric * (x ->> 'qtd')::numeric
-        FROM jsonb_array_elements(p_resposta -> 'estoque') x, jsonb_array_elements(x -> 'escolhas') e
-    ) t WHERE pid IS NOT NULL GROUP BY pid
-  ) a;
+  SELECT COALESCE(jsonb_object_agg(b ->> 'produto_id', (b ->> 'qtd')::numeric ORDER BY (b ->> 'produto_id')::bigint), '{}'::jsonb)
+    FROM jsonb_array_elements(p_resposta -> 'baixas') b
+   WHERE b ? 'produto_id';
 $$;
 -- Pela venda relida do banco (a devolução do cancelamento):
 CREATE OR REPLACE FUNCTION teste.devolucao_103(p_venda text) RETURNS jsonb LANGUAGE sql AS $$
@@ -66,6 +59,11 @@ $$;
 BEGIN;
 SELECT teste.catalogo_da_venda();
 SELECT teste.pedido_em_rota('d1030000-0000-0000-0000-000000000001', :A, 'C1', 'pix', NULL, 80);
+-- A batata do combo controla estoque e tem a linha dela (a baixa de subproduto
+-- sem linha vira falha, conferida no cenário 136).
+INSERT INTO public.estoque_subprodutos (subproduto_id, tenant_id, quantidade, minimo)
+VALUES ('5a000000-0000-0000-0000-000000000001', :A, 50, 2)
+ON CONFLICT (subproduto_id) DO UPDATE SET quantidade = 50;
 INSERT INTO public.delivery_pedido_itens (tenant_id, pedido_id, produto_id, combo_id, nome, qtd, preco_unit, complementos) VALUES
   (:A, 'd1030000-0000-0000-0000-000000000001', 101, NULL, 'Hambúrguer A', 2, 10,
    '[{"id": "9a000000-0000-0000-0000-000000000001", "qtd": 1}, {"id": "9b000000-0000-0000-0000-000000000001", "qtd": 2}, {"id": "cat:104", "qtd": 1}]'),
@@ -98,10 +96,9 @@ SELECT teste.conferir((SELECT array_agg(product_id::text || ':' || qtd::text || 
                               = ARRAY['101:1:20.00', '101:2:10.00', NULL, '102:3:6.00']
                          FROM public.venda_itens WHERE venda_id = (SELECT r ->> 'venda_id' FROM r103)),
   '1. produto, quantidade e preço de cada item da venda continuam os mesmos');
-SELECT teste.conferir((SELECT bool_and(NOT (x ? 'venda_produto_id') AND NOT (x ? 'preco'))
-                         FROM r103, jsonb_array_elements(r -> 'estoque') x)
-                      AND (SELECT jsonb_array_length(r -> 'estoque') = 4 FROM r103),
-  '1. a lista que volta ao aparelho é a de sempre, sem as chaves do item da venda');
+SELECT teste.conferir((SELECT NOT (r ? 'estoque') AND (r ->> 'estoque_com_a_venda')::boolean
+                              AND jsonb_array_length(r -> 'falhas') = 0 FROM r103),
+  '1. o estoque baixa junto com a venda (20270306), sem falha, e a lista não volta ao aparelho');
 SELECT teste.conferir((SELECT teste.baixa_103(r) = '{"101": 3, "102": 4, "103": 6, "104": 2, "105": 1}'::jsonb FROM r103),
   '1. a baixa da entrega: principal 3, refrigerante 4, bacon 6, calabresa 2, coca 1');
 SELECT teste.conferir((SELECT teste.devolucao_103(r ->> 'venda_id') = teste.baixa_103(r) FROM r103),

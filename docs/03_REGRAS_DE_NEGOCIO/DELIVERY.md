@@ -315,14 +315,10 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
   - Só **caixa, gerente ou admin** confirmam a entrega, e só com o pedido em rota.
   - A **receita** entra no Financeiro pela própria RPC, na mesma transação da
     venda, no dia local do estabelecimento.
-  - O **estoque** baixa pelo aparelho que confirmou a entrega, pelos mesmos
-    caminhos do PDV (conversão de unidade, fila sem internet, alerta do Jarvas):
-    a RPC devolve a lista do que baixar só quando a venda nasce, então o segundo
-    clique, o eco do tempo real e o outro aparelho não baixam de novo
-    (`useAvancarPedidoDelivery`, usado no computador e no celular).
-  - Lacuna conhecida: se a venda grava e a resposta se perde antes das baixas, a
-    tentativa seguinte recebe `ja_existia` e não baixa. Fica o rastro
-    `delivery:entregue:venda_ja_existia` em `operator_logs` para conferir.
+  - O **estoque** baixava pelo aparelho que confirmou a entrega, a partir da
+    lista que a RPC devolvia só quando a venda nascia. Lacuna: se a venda gravava
+    e a resposta se perdia antes das baixas, a tentativa seguinte recebia
+    `ja_existia` e o estoque daquela entrega nunca baixava.
   - O pagamento da venda é gravado como `credito` ou `debito` a partir de
     `cartao_tipo`. Pedido antigo com cartão e sem o tipo entra como crédito.
   - O comprovante de venda com origem delivery escreve **Taxa de entrega**.
@@ -331,12 +327,24 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
     (conferido em 2026-12-19).
 - **Desde 20270212 (TD039):** cada item da venda guarda a composição
   (`venda_itens.composicao`, os outros produtos do combo e as escolhas), no
-  formato da venda do balcão e tirada da mesma lista que o aparelho usa para
-  baixar o estoque. Cancelar a venda no caixa devolve os mesmos produtos que a
+  formato da venda do balcão e tirada da mesma lista que a baixa do estoque
+  usa. Cancelar a venda no caixa devolve os mesmos produtos que a
   entrega baixou (o produto, os outros produtos do combo e as escolhas); o
   subproduto do combo não volta, como na venda do balcão. O nome na composição
   vai cortado em 40 caracteres, e composição acima de 16384 bytes fica nula,
   com a venda entrando do mesmo jeito. Aplicada em produção em 2026-12-19.
+- **Desde 20270306:** o **estoque baixa dentro da própria RPC**, na mesma
+  transação da venda, pelas mesmas `baixar_estoque` e `baixar_estoque_subproduto`
+  do PDV, com a conversão do cadastro e a chave fixa por venda e produto. Venda e
+  baixa entram juntas ou não entram, e a lacuna some. A conta é a mesma do app
+  (`delivery_baixas_da_venda`, espelho de `estoqueDaVenda`). Baixa recusada não
+  desfaz a venda: vai para `falhas` na resposta. Os avisos do Jarvas (venda acima
+  do saldo, estoque no mínimo, baixa recusada e o agrupado de 3 recusas ou mais)
+  nascem na mesma transação, pela `jarvas_registrar_alerta_estoque`. O aparelho
+  (`useAvancarPedidoDelivery`) aplica na tela o saldo confirmado, deixa o evento
+  do Jarvas de cada baixa e o rastro das recusadas em `operator_logs`. A lista do
+  estoque não volta mais ao aparelho: o app antigo, sem ela, não baixa nada, e
+  não há baixa dobrada. Aplicada em produção em 2026-12-23.
 
 ## Confirmação no WhatsApp ao aceitar
 - Interruptor por estabelecimento (`config_delivery.whatsapp_no_aceite`), **nasce

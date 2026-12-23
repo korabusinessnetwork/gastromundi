@@ -44,9 +44,11 @@ describe("registrar_venda_delivery grava a composição do item (TD039)", () => 
     expect(VENDA).toContain("'venda_produto_id', COALESCE(i.produto_id, cb.item_principal_id)");
   });
 
-  it("a lista que volta ao aparelho é a de sempre, sem as chaves do item da venda", () => {
-    expect(VENDA).toMatch(/jsonb_agg\(l - 'venda_produto_id' - 'preco' ORDER BY n\)/);
-    expect(VENDA).toContain("'estoque', v_estoque");
+  it("a baixa do estoque usa a mesma leitura que a composição (20270306)", () => {
+    // Desde a 20270306 a lista não volta mais ao aparelho: a própria função
+    // baixa o estoque, pela conta feita sobre a mesma v_linhas.
+    expect(VENDA).toContain("public.delivery_baixas_da_venda(v_linhas)");
+    expect(VENDA).not.toContain("'estoque', v_estoque");
   });
 
   it("a composição tem o formato da venda do balcão e respeita o teto da coluna", () => {

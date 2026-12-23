@@ -24,7 +24,8 @@ BEGIN
 EXCEPTION WHEN others THEN
   RETURN SQLSTATE || ' ' || SQLERRM;
 END $$;
--- O item da lista do estoque pelo nome (a lista não tem ordem garantida).
+-- O item da lista do estoque pelo nome (a lista não tem ordem garantida). Sem
+-- uso desde a 20270306, quando a lista deixou de voltar ao aparelho.
 CREATE OR REPLACE FUNCTION teste.item_do_estoque(p_resposta jsonb, p_nome text) RETURNS jsonb LANGUAGE sql AS $$
   SELECT e FROM jsonb_array_elements(p_resposta -> 'estoque') e WHERE e ->> 'nome' = p_nome;
 $$;
@@ -95,6 +96,12 @@ $$;
 BEGIN;
 SELECT teste.catalogo_da_venda();
 SELECT teste.pedido_em_rota('d1000000-0000-0000-0000-000000000001', :A, 'A1', 'cartao', 'debito', 50);
+INSERT INTO public.estoque (produto_id, tenant_id, quantidade, minimo)
+SELECT p, :A, 50, 5 FROM unnest(ARRAY[101, 102, 103, 104, 105, 106]::bigint[]) AS p
+ON CONFLICT (produto_id) DO UPDATE SET quantidade = 50, minimo = 5;
+INSERT INTO public.estoque_subprodutos (subproduto_id, tenant_id, quantidade, minimo)
+VALUES ('5a000000-0000-0000-0000-000000000001', :A, 50, 2)
+ON CONFLICT (subproduto_id) DO UPDATE SET quantidade = 50, minimo = 2;
 INSERT INTO public.delivery_pedido_itens (tenant_id, pedido_id, produto_id, combo_id, nome, qtd, preco_unit, complementos) VALUES
   -- Hambúrguer com Bacon da lista, 2 Bacon extra (complemento, com a fração
   -- cortada como o pedido cortou), Calabresa da categoria (quantidade em
@@ -124,35 +131,45 @@ SELECT teste.conferir((SELECT count(*) = 1 FROM public.lancamentos l
 SELECT teste.conferir((SELECT array_agg(product_id ORDER BY nome) = ARRAY[101, 101, NULL]::bigint[]
                          FROM public.venda_itens WHERE venda_id = (SELECT r ->> 'venda_id' FROM r1)),
   '1. o combo grava o produto principal no item da venda (como o PDV); o combo sem principal fica sem');
-SELECT teste.conferir((SELECT jsonb_array_length(r -> 'estoque') = 3 FROM r1),
-  '1. a lista do estoque traz os três itens do pedido');
-SELECT teste.conferir((SELECT (teste.item_do_estoque(r, 'Hambúrguer A') ->> 'produto_id')::bigint = 101
-                          AND (teste.item_do_estoque(r, 'Hambúrguer A') ->> 'qtd')::int = 2
-                          AND teste.item_do_estoque(r, 'Hambúrguer A') -> 'escolhas'
-                              = '[{"qtd": 3, "nome": "Bacon A", "produto_id": 103}, {"qtd": 1, "nome": "Calabresa A", "produto_id": 104}]'::jsonb
-                         FROM r1),
-  '1. as escolhas do produto somam o Bacon da lista e os 2 do complemento, levam a Calabresa da categoria e deixam o Ovo de outro produto de fora');
-SELECT teste.conferir((SELECT (teste.item_do_estoque(r, 'Combo A') ->> 'principal_id')::bigint = 101
-                          AND teste.item_do_estoque(r, 'Combo A') -> 'produtos'
-                              = '[{"nome": "Refrigerante A", "produto_id": 102, "quantidade": 1}]'::jsonb
-                          AND teste.item_do_estoque(r, 'Combo A') -> 'subprodutos'
-                              = '[{"nome": "Batata A", "quantidade": 2, "subproduto_id": "5a000000-0000-0000-0000-000000000001", "controla_estoque": true}]'::jsonb
-                         FROM r1),
-  '1. o combo traz o principal, os produtos e os subprodutos dele');
-SELECT teste.conferir((SELECT teste.item_do_estoque(r, 'Monte A') ->> 'principal_id' IS NULL
-                          AND teste.item_do_estoque(r, 'Monte A') -> 'escolhas'
-                              = '[{"qtd": 1, "nome": "Coca A", "produto_id": 105}]'::jsonb
-                         FROM r1),
-  '1. o combo sem principal baixa pela escolha do grupo dele');
+-- Desde a 20270306 o estoque baixa dentro da própria venda: a resposta traz as
+-- baixas feitas, e a lista do estoque não volta mais ao aparelho.
+SELECT teste.conferir((SELECT (r ->> 'estoque_com_a_venda')::boolean AND NOT (r ? 'estoque')
+                              AND jsonb_array_length(r -> 'falhas') = 0 FROM r1),
+  '1. o estoque baixa junto com a venda, e a lista não volta ao aparelho');
+SELECT teste.conferir((SELECT jsonb_object_agg(b ->> 'produto_id', (b ->> 'qtd')::numeric ORDER BY b ->> 'produto_id')
+                              = '{"101": 3, "102": 1, "103": 6, "104": 2, "105": 1}'::jsonb
+                         FROM r1, jsonb_array_elements(r -> 'baixas') b WHERE b ? 'produto_id'),
+  '1. as baixas somam o principal (2 hambúrgueres e o do combo), o refrigerante do combo, o Bacon da lista e os 2 do complemento vezes 2, a Calabresa da categoria vezes 2 e a Coca do combo sem principal, e deixam o Ovo de outro produto de fora');
+SELECT teste.conferir((SELECT jsonb_agg(b ORDER BY b ->> 'subproduto_id')
+                              = '[{"qtd": 2, "nome": "Batata A", "minimo": 2, "anterior": 50, "quantidade": 48, "subproduto_id": "5a000000-0000-0000-0000-000000000001"}]'::jsonb
+                         FROM r1, jsonb_array_elements(r -> 'baixas') b WHERE b ? 'subproduto_id'),
+  '1. o subproduto do combo que controla estoque baixa 2, com o saldo de antes e o de depois');
+SELECT teste.conferir((SELECT jsonb_object_agg(produto_id::text, quantidade ORDER BY produto_id)
+                              = '{"101": 47, "102": 49, "103": 44, "104": 48, "105": 49, "106": 50}'::jsonb
+                         FROM public.estoque WHERE tenant_id = :A AND produto_id BETWEEN 101 AND 106),
+  '1. o saldo de cada produto caiu o que a venda baixou, e o Ovo ficou intacto');
+SELECT teste.conferir((SELECT bool_and((b ->> 'anterior')::numeric = 50 AND (b ->> 'quantidade')::numeric = 50 - (b ->> 'qtd')::numeric
+                                       AND (b ->> 'minimo')::numeric = 5)
+                         FROM r1, jsonb_array_elements(r -> 'baixas') b WHERE b ? 'produto_id'),
+  '1. cada baixa traz o saldo de antes, o de depois e o mínimo, para o aviso de estoque baixo');
+SELECT teste.conferir((SELECT count(*) = 6 FROM public.estoque_baixas_aplicadas
+                        WHERE op_id IN (SELECT md5('delivery:' || (r ->> 'venda_id') || ':produto:' || p)::uuid
+                                          FROM r1, unnest(ARRAY[101, 102, 103, 104, 105]) p
+                                        UNION ALL
+                                        SELECT md5('delivery:' || (r ->> 'venda_id') || ':subproduto:5a000000-0000-0000-0000-000000000001')::uuid FROM r1)),
+  '1. cada baixa entra com a chave fixa da venda e do produto');
 
--- 2. Segundo clique, eco do tempo real ou outro aparelho: mesma venda, sem a
--- lista do estoque e sem segunda receita.
+-- 2. Segundo clique, eco do tempo real ou outro aparelho: mesma venda, sem
+-- segunda baixa e sem segunda receita.
 SELECT teste.como_funcionario('gerente', :A, 'da000000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
 CREATE TEMP TABLE r2 AS SELECT public.registrar_venda_delivery('d1000000-0000-0000-0000-000000000001') AS r;
 RESET ROLE;
 SELECT teste.conferir((SELECT (r2.r ->> 'ja_existia')::boolean AND r2.r ->> 'venda_id' = r1.r ->> 'venda_id'
-                          AND NOT (r2.r ? 'estoque') FROM r1, r2),
+                          AND (r2.r ->> 'estoque_com_a_venda')::boolean
+                          AND NOT (r2.r ? 'estoque') AND NOT (r2.r ? 'baixas') FROM r1, r2),
   '2. a segunda chamada devolve a mesma venda e não manda baixar o estoque de novo');
+SELECT teste.conferir((SELECT quantidade = 47 FROM public.estoque WHERE produto_id = 101),
+  '2. e o estoque não baixa uma segunda vez');
 SELECT teste.conferir((SELECT count(*) = 1 FROM public.lancamentos WHERE venda_id = (SELECT r ->> 'venda_id' FROM r1)),
   '2. a segunda chamada não lança uma segunda receita');
 ROLLBACK;
