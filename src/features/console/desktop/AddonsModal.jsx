@@ -5,6 +5,7 @@ import { mensagemDeErroDoConsole, listarAddons, listarAddonsPorTenant, alternarA
 import { AVISOS_ADDON, CONSEQUENCIAS_DESLIGAR } from "@/constants/addons";
 import { useFecharModal } from "@/hooks/useFecharModal";
 import { useFocoDoModal } from "@/hooks/useFocoDoModal";
+import EmissorDoEstabelecimento from "./EmissorDoEstabelecimento";
 // Reaproveita o CSS genérico de modal do Console (overlay, modal, header,
 // corpo, footer, botões) — decisão 018 (CSS separado do JSX), sem duplicar.
 import "./NovoEstabelecimentoModal.css";
@@ -249,6 +250,11 @@ export default function AddonsModal({ tenant, onFechar, onAlterado }) {
               })}
             </ul>
           )}
+
+          {/* Rodada 241: por onde as notas deste estabelecimento saem
+              (Direto na Sefaz ou Brasil NFe). Não mexe no add-on de nota
+              fiscal acima, que continua decidindo se ele emite ou não. */}
+          {tenantId && <EmissorDoEstabelecimento tenant={tenant} />}
         </div>
 
         <footer className="nem-footer">

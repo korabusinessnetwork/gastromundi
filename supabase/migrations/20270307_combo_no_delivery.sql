@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270305 · Combo no delivery próprio: subproduto, chave do site, foto
+-- 20270307 · Combo no delivery próprio: subproduto, chave do site, foto
 --
 -- A 20270204 (revisão do delivery) já pôs o combo flexível na vitrine, os
 -- grupos de escolha do combo no site e no pedido, e a lista do que vem no
@@ -25,8 +25,9 @@
 --    campos.
 --
 -- Esta migration nasceu como 20270206, foi renumerada para 20270222 e
--- depois para 20270305 ao juntar a main, que ganhou outra 20270206, outra
--- 20270222 e redefiniu cardapio_publico na 20270207 e na 20270302. Partir
+-- depois para 20270305 e para 20270307 ao juntar a main, que ganhou outra
+-- 20270206, outra 20270222, a 20270305 (emissor de notas), a 20270306
+-- (baixa do delivery) e redefiniu cardapio_publico na 20270207 e na 20270302. Partir
 -- da 20270302 é o que mantém o OFFSET 0 e o "acabou" da cozinha.
 --
 -- criar_pedido_delivery não muda: ele já consulta combo_indisponivel, e a
@@ -306,4 +307,4 @@ END
 $conf$;
 
 -- ── Referência do vigia do banco ──────────────────────────────────
-SELECT public.vigia_aceitar('20270305_combo_no_delivery');
+SELECT public.vigia_aceitar('20270307_combo_no_delivery');

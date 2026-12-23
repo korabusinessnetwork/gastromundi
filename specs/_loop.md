@@ -1,3 +1,17 @@
+## Rodadas 226, 227 e 228, os Manuais na Gestão em estilo blog, 2026-12-22
+- Pedido do dono: "uma page na aba de gestão com manuais... não precisa estar em PDF, pode estar descrito" e "Monta em
+  estilo blog". Três frentes em paralelo, com um contrato de formato: 226, a página (seção Manuais da Gestão, índice por
+  assunto com busca e cartões, artigo com passos numerados, dicas e o "Ir para" a tela, filtro pelo plano, e o guarda
+  que reprova manual que cita botão ou tela que não existe); 227, 33 artigos de caixa, vendas, cardápio, estoque e
+  cozinha; 228, 58 artigos de relatórios, financeiro e clientes, equipe, configurações, nota fiscal, Jarvas, delivery
+  (só lido) e celular.
+- As três passaram por construção, revisão e ajustes (a 226 dois, a 227 um, a 228 dois) e por revisão de segurança com
+  três focos e verificadores; partes pararam no limite de uso e foram retomadas do cache. A segurança achou trechos
+  que descreviam o sistema de outro jeito (fiado, pedido em espera, Jarvas, documento do cliente), corrigidos.
+- Na integração: o "Ir para" de um manual da Gestão abre a seção certa (tela.secao), em vez de navegar para onde já
+  está (A-1 da 226, média); os menores de texto da 227 e da 228; a junção com a main (rodadas 230 a 236 e o emissor de
+  notas). As falhas do sistema que os escritores acharam viraram os TD066 a TD070.
+- Specs: specs/manuais-pagina.md, specs/manuais-caixa-vendas-cardapio.md e specs/manuais-gestao-equipe.md.
 ## Rodadas 230 a 236, cinco novidades e dois consertos em paralelo, 2026-12-22
 - Origem: análise de novidades pedida pelo dono (42 ideias, 12 finalistas); ele mandou construir as cinco primeiras em
   paralelo e incluiu os dois consertos achados no caminho. Decisão 056.

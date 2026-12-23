@@ -181,6 +181,16 @@ export function CatalogoProvider({ children }) {
     setEstoqueMinimosLocal(prev => aplicarNumeroRemoto(prev, productId, linha?.minimo));
   };
 
+  // Saldos que o banco confirmou numa baixa feita por ele (a venda do delivery
+  // baixa o estoque dentro da própria função desde a 20270306): aplica na
+  // hora neste aparelho, sem esperar o tempo real do estoque.
+  const aplicarSaldosDoBanco = (linhas) => {
+    for (const linha of Array.isArray(linhas) ? linhas : []) {
+      if (linha?.produto_id == null) continue;
+      aplicarLinhaDoBanco(linha.produto_id, linha);
+    }
+  };
+
   // Entrada e ajuste do saldo pela ajustar_estoque (TD036, terceira parte,
   // migration 20270211): o banco só grava com a liberação dada pela senha de
   // um gerente ou admin, e deixa a trilha de quem ajustou e quem liberou. Cada
@@ -604,6 +614,7 @@ export function CatalogoProvider({ children }) {
   const entradaEstoqueEstavel         = useFuncaoEstavel(entradaEstoque);
   const registrarEntradaNoEstoqueEstavel = useFuncaoEstavel(registrarEntradaNoEstoque);
   const baixarEstoqueSubprodutoEstavel = useFuncaoEstavel(baixarEstoqueSubproduto);
+  const aplicarSaldosDoBancoEstavel   = useFuncaoEstavel(aplicarSaldosDoBanco);
   const setMinimoEstoqueEstavel       = useFuncaoEstavel(setMinimoEstoque);
   const recarregarEstoqueEstavel      = useFuncaoEstavel(recarregarEstoque);
   const setCategoriaGrupoEstavel      = useFuncaoEstavel(setCategoriaGrupo);
@@ -616,14 +627,14 @@ export function CatalogoProvider({ children }) {
     removeProduct: removeProductEstavel, recarregarProdutos: recarregarProdutosEstavel,
     updateEstoque: updateEstoqueEstavel, baixarEstoque: baixarEstoqueEstavel,
     entradaEstoque: entradaEstoqueEstavel, registrarEntradaNoEstoque: registrarEntradaNoEstoqueEstavel,
-    baixarEstoqueSubproduto: baixarEstoqueSubprodutoEstavel,
+    baixarEstoqueSubproduto: baixarEstoqueSubprodutoEstavel, aplicarSaldosDoBanco: aplicarSaldosDoBancoEstavel,
     setMinimoEstoque: setMinimoEstoqueEstavel, recarregarEstoque: recarregarEstoqueEstavel,
     setCategoriaGrupo: setCategoriaGrupoEstavel,
     acabouDisponivel, marcarAcabou: marcarAcabouEstavel, marcarVoltou: marcarVoltouEstavel,
   }), [produtosComAcabou, estoque, estoqueMinimos, gruposCategoria, categoriaGrupos, categoriaGrupoMapMemo,
     addProductEstavel, updateProductEstavel, removeProductEstavel, recarregarProdutosEstavel,
     updateEstoqueEstavel, baixarEstoqueEstavel, entradaEstoqueEstavel, registrarEntradaNoEstoqueEstavel,
-    baixarEstoqueSubprodutoEstavel,
+    baixarEstoqueSubprodutoEstavel, aplicarSaldosDoBancoEstavel,
     setMinimoEstoqueEstavel, recarregarEstoqueEstavel, setCategoriaGrupoEstavel,
     acabouDisponivel, marcarAcabouEstavel, marcarVoltouEstavel]);
 

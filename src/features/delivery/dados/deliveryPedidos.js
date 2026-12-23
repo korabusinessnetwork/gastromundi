@@ -414,12 +414,16 @@ export async function atualizarStatusPedido(pedidoId, novoStatus, contexto = {})
  * voltando na tela não rendem venda dobrada.
  *
  * Desde a 20270205 a RPC também lança a receita no Financeiro, na mesma
- * transação, e, só quando a venda nasce nesta chamada, devolve em `estoque`
- * a lista do que sai do estoque (ver regras/estoqueDoDelivery.js). Com
- * `ja_existia: true` a lista não vem, e é isso que impede a segunda baixa.
+ * transação. Desde a 20270306 ela baixa o estoque também, na mesma
+ * transação, e responde `estoque_com_a_venda: true` com as `baixas` (saldo de
+ * antes, de depois e mínimo) e as `falhas` quando a venda nasce nesta
+ * chamada. Banco entre a 20270205 e a 20270306: em vez disso devolve em
+ * `estoque` a lista do que sai do estoque (ver regras/estoqueDoDelivery.js),
+ * que o aparelho baixa; com `ja_existia: true` a lista não vem, e é isso que
+ * impede a segunda baixa.
  *
  * @param {string} pedidoId
- * @returns {Promise<{data: {venda_id: string, ja_existia: boolean, estoque?: Array<object>}|null, error: object|null}>}
+ * @returns {Promise<{data: {venda_id: string, ja_existia: boolean, estoque_com_a_venda?: boolean, baixas?: Array<object>, falhas?: Array<object>, estoque?: Array<object>}|null, error: object|null}>}
  */
 export async function registrarVendaDelivery(pedidoId) {
   if (!pedidoId) return { data: null, error: new Error("Pedido ausente.") };
@@ -722,8 +726,9 @@ export function linkConfirmacaoWhatsApp(pedido, loja, itens) {
  * próximo: volta `proximo: null` sem chamar o banco.
  *
  * Na entrega, `venda` é a resposta de registrar_venda_delivery, e volta
- * mesmo quando a troca de status falha depois: a venda já existe, e quem
- * baixa o estoque dela (useAvancarPedidoDelivery) precisa saber disso.
+ * mesmo quando a troca de status falha depois: a venda já existe, e quem cuida
+ * do estoque dela (useAvancarPedidoDelivery: o saldo e o rastro desde a
+ * 20270306, a baixa no banco anterior) precisa saber disso.
  * @returns {Promise<{ data: object|null, error: Error|null, proximo: string|null, etapa?: "venda", venda?: object|null }>}
  */
 export async function avancarPedido(pedido, operador) {

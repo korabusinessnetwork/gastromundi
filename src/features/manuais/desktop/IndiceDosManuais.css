@@ -1,0 +1,177 @@
+/* Índice dos manuais, em estilo blog: título grande, apresentação, busca larga
+   e as seções por assunto com os cartões em grade. A grade vira uma coluna só
+   em tela estreita sozinha (auto-fill). */
+.manuais-indice {
+  max-width: 1080px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.manuais-indice__topo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 720px;
+}
+
+.manuais-indice__titulo {
+  margin: 0;
+  font-family: var(--gm-font-titulo);
+  font-size: var(--fs-4xl);
+  line-height: var(--lh-4xl);
+  letter-spacing: var(--tracking-tight);
+  font-weight: 800;
+}
+
+.manuais-indice__intro {
+  margin: 0;
+  color: var(--gm-muted);
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+}
+
+/* Busca: campo largo e alto, com a lupa dentro e o limpar à direita. */
+.manuais-indice__busca {
+  position: relative;
+  width: 100%;
+  max-width: 720px;
+}
+
+.manuais-indice__lupa {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--gm-muted);
+  pointer-events: none;
+}
+
+.manuais-indice__campo {
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 52px 12px 48px;
+  border: 1.5px solid var(--gm-input-border);
+  border-radius: 14px;
+  background: var(--gm-input-bg);
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  box-sizing: border-box;
+}
+
+.manuais-indice__campo:focus {
+  outline: none;
+  border-color: var(--gm-accent);
+  box-shadow: 0 0 0 3px var(--gm-input-ring);
+}
+
+/* O "x" nativo do campo de busca some: o botão "Limpar busca" já faz isso, e
+   maior, para o toque. */
+.manuais-indice__campo::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.manuais-indice__limpar {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--tap-min);
+  height: var(--tap-min);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: var(--gm-muted);
+  cursor: pointer;
+}
+
+.manuais-indice__limpar:hover,
+.manuais-indice__limpar:focus-visible {
+  color: var(--gm-text);
+  background: var(--gm-chip);
+}
+
+.manuais-indice__contagem {
+  margin: -8px 0 0;
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+/* Estado vazio: sem manual nenhum ou busca sem resultado. */
+.manuais-indice__vazio {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 40px 20px;
+  border: 1px dashed var(--gm-border);
+  border-radius: 16px;
+  color: var(--gm-muted);
+  text-align: center;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+}
+
+.manuais-indice__vazio p {
+  margin: 0;
+  max-width: 520px;
+}
+
+.manuais-indice__limpar-busca {
+  min-height: var(--tap-min);
+  padding: 10px 20px;
+  border: 1px solid var(--gm-border);
+  border-radius: 10px;
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.manuais-indice__limpar-busca:hover {
+  border-color: color-mix(in srgb, var(--gm-accent) 45%, var(--gm-border));
+}
+
+/* Cada assunto é uma seção do blog, com o título e os cartões abaixo. */
+.manuais-indice__assunto {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 8px;
+}
+
+.manuais-indice__assunto-titulo {
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--gm-border);
+  font-family: var(--gm-font-titulo);
+  font-size: var(--fs-2xl);
+  line-height: var(--lh-2xl);
+  font-weight: 800;
+}
+
+.manuais-indice__cartoes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.manuais-indice__cartoes > li {
+  display: flex;
+}

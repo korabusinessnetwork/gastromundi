@@ -23,6 +23,7 @@ export type Database = {
           descricao: string | null
           nome: string
         }
+        ComputedFields: never
         Insert: {
           codigo: string
           descricao?: string | null
@@ -34,6 +35,138 @@ export type Database = {
           nome?: string
         }
         Relationships: []
+      }
+      assinatura_clientes: {
+        Row: {
+          cliente_id: string
+          criado_em: string
+          provedor: string
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          cliente_id: string
+          criado_em?: string
+          provedor: string
+          tenant_id: string
+        }
+        Update: {
+          cliente_id?: string
+          criado_em?: string
+          provedor?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assinatura_clientes_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assinatura_cobrancas: {
+        Row: {
+          assinatura_id: string | null
+          atualizado_em: string
+          cobranca_id: string | null
+          criado_em: string
+          criado_por: string | null
+          forma: string
+          id: string
+          meses: number
+          provedor: string
+          recorrente: boolean
+          situacao: string
+          tenant_id: string
+          url_pagamento: string | null
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          assinatura_id?: string | null
+          atualizado_em?: string
+          cobranca_id?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          forma: string
+          id?: string
+          meses: number
+          provedor: string
+          recorrente?: boolean
+          situacao?: string
+          tenant_id: string
+          url_pagamento?: string | null
+          valor: number
+        }
+        Update: {
+          assinatura_id?: string | null
+          atualizado_em?: string
+          cobranca_id?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          forma?: string
+          id?: string
+          meses?: number
+          provedor?: string
+          recorrente?: boolean
+          situacao?: string
+          tenant_id?: string
+          url_pagamento?: string | null
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assinatura_cobrancas_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assinatura_creditos: {
+        Row: {
+          creditado_em: string
+          dias: number | null
+          estornado_em: string | null
+          meses: number
+          pagamento_id: string
+          provedor: string
+          tenant_id: string
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          creditado_em?: string
+          dias?: number | null
+          estornado_em?: string | null
+          meses: number
+          pagamento_id: string
+          provedor: string
+          tenant_id: string
+          valor: number
+        }
+        Update: {
+          creditado_em?: string
+          dias?: number | null
+          estornado_em?: string | null
+          meses?: number
+          pagamento_id?: string
+          provedor?: string
+          tenant_id?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assinatura_creditos_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       assinaturas: {
         Row: {
@@ -49,6 +182,7 @@ export type Database = {
           ultima_renovacao: string | null
           valor_mensal: number
         }
+        ComputedFields: never
         Insert: {
           carencia_dias?: number
           ciclo_dias?: number
@@ -90,23 +224,28 @@ export type Database = {
           competencia: string
           confirmado_em: string
           confirmado_por: string | null
+          dias_adicionados: number | null
           estornado_em: string | null
           estornado_por: string | null
           estorno_motivo: string | null
           id: string
           metodo: string | null
+          pagamento_gateway: string | null
           tenant_id: string
           valor: number
         }
+        ComputedFields: never
         Insert: {
           competencia: string
           confirmado_em?: string
           confirmado_por?: string | null
+          dias_adicionados?: number | null
           estornado_em?: string | null
           estornado_por?: string | null
           estorno_motivo?: string | null
           id?: string
           metodo?: string | null
+          pagamento_gateway?: string | null
           tenant_id: string
           valor: number
         }
@@ -114,11 +253,13 @@ export type Database = {
           competencia?: string
           confirmado_em?: string
           confirmado_por?: string | null
+          dias_adicionados?: number | null
           estornado_em?: string | null
           estornado_por?: string | null
           estorno_motivo?: string | null
           id?: string
           metodo?: string | null
+          pagamento_gateway?: string | null
           tenant_id?: string
           valor?: number
         }
@@ -127,6 +268,136 @@ export type Database = {
             foreignKeyName: "assinaturas_pagamentos_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      autorizacoes_desconto: {
+        Row: {
+          autorizado_em: string
+          autorizado_por: string
+          base: number | null
+          id: number
+          modo: string
+          solicitado_por: string
+          tenant_id: string
+          valor: number
+          venda_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          autorizado_em?: string
+          autorizado_por: string
+          base?: number | null
+          id?: number
+          modo: string
+          solicitado_por: string
+          tenant_id: string
+          valor: number
+          venda_id: string
+        }
+        Update: {
+          autorizado_em?: string
+          autorizado_por?: string
+          base?: number | null
+          id?: number
+          modo?: string
+          solicitado_por?: string
+          tenant_id?: string
+          valor?: number
+          venda_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "autorizacoes_desconto_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cadastros_self_service: {
+        Row: {
+          admin_username: string | null
+          auth_id: string
+          cobranca_id: string | null
+          concluido_em: string | null
+          created_at: string
+          documento: string | null
+          email: string
+          endereco_final: string | null
+          estabelecimento_nome: string
+          id: string
+          meses: number
+          plano_codigo: string
+          provedor: string | null
+          responsavel_nome: string
+          situacao: string
+          slug_desejado: string
+          tenant_id: string | null
+          updated_at: string
+          valor_cobrado: number | null
+          valor_mensal: number
+        }
+        ComputedFields: never
+        Insert: {
+          admin_username?: string | null
+          auth_id: string
+          cobranca_id?: string | null
+          concluido_em?: string | null
+          created_at?: string
+          documento?: string | null
+          email: string
+          endereco_final?: string | null
+          estabelecimento_nome: string
+          id?: string
+          meses?: number
+          plano_codigo: string
+          provedor?: string | null
+          responsavel_nome: string
+          situacao?: string
+          slug_desejado: string
+          tenant_id?: string | null
+          updated_at?: string
+          valor_cobrado?: number | null
+          valor_mensal: number
+        }
+        Update: {
+          admin_username?: string | null
+          auth_id?: string
+          cobranca_id?: string | null
+          concluido_em?: string | null
+          created_at?: string
+          documento?: string | null
+          email?: string
+          endereco_final?: string | null
+          estabelecimento_nome?: string
+          id?: string
+          meses?: number
+          plano_codigo?: string
+          provedor?: string | null
+          responsavel_nome?: string
+          situacao?: string
+          slug_desejado?: string
+          tenant_id?: string | null
+          updated_at?: string
+          valor_cobrado?: number | null
+          valor_mensal?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cadastros_self_service_plano_codigo_fkey"
+            columns: ["plano_codigo"]
+            isOneToOne: false
+            referencedRelation: "planos"
+            referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "cadastros_self_service_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
             referencedRelation: "tenants"
             referencedColumns: ["id"]
           },
@@ -144,6 +415,7 @@ export type Database = {
           tipo: string
           valor: number
         }
+        ComputedFields: never
         Insert: {
           autor: string
           autorizado_por?: string | null
@@ -183,6 +455,7 @@ export type Database = {
           tenant_id: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           category: string
           grupo_id: number
@@ -220,6 +493,7 @@ export type Database = {
           tenant_id: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           categoria: string
           id?: string
@@ -251,11 +525,111 @@ export type Database = {
           },
         ]
       }
+      chave_pix: {
+        Row: {
+          atualizada_em: string
+          chave: string
+          cidade: string
+          nome: string
+          tenant_id: string
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          atualizada_em?: string
+          chave: string
+          cidade: string
+          nome: string
+          tenant_id: string
+          tipo: string
+        }
+        Update: {
+          atualizada_em?: string
+          chave?: string
+          cidade?: string
+          nome?: string
+          tenant_id?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chave_pix_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chave_pix_trocas: {
+        Row: {
+          acao: string
+          chave: string | null
+          chave_antes: string | null
+          cidade: string | null
+          cidade_antes: string | null
+          id: number
+          nome: string | null
+          nome_antes: string | null
+          quando: string
+          quem: string
+          quem_auth: string | null
+          quem_nome: string
+          tenant_id: string
+          tipo: string | null
+          tipo_antes: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          acao: string
+          chave?: string | null
+          chave_antes?: string | null
+          cidade?: string | null
+          cidade_antes?: string | null
+          id?: never
+          nome?: string | null
+          nome_antes?: string | null
+          quando?: string
+          quem: string
+          quem_auth?: string | null
+          quem_nome: string
+          tenant_id: string
+          tipo?: string | null
+          tipo_antes?: string | null
+        }
+        Update: {
+          acao?: string
+          chave?: string | null
+          chave_antes?: string | null
+          cidade?: string | null
+          cidade_antes?: string | null
+          id?: never
+          nome?: string | null
+          nome_antes?: string | null
+          quando?: string
+          quem?: string
+          quem_auth?: string | null
+          quem_nome?: string
+          tenant_id?: string
+          tipo?: string | null
+          tipo_antes?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chave_pix_trocas_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       clientes: {
         Row: {
           anonimizado: boolean
           created_at: string
           criado_por: string | null
+          data_nascimento: string | null
           documento: string | null
           documento_tipo: string | null
           endereco: string | null
@@ -266,10 +640,12 @@ export type Database = {
           tenant_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           anonimizado?: boolean
           created_at?: string
           criado_por?: string | null
+          data_nascimento?: string | null
           documento?: string | null
           documento_tipo?: string | null
           endereco?: string | null
@@ -284,6 +660,7 @@ export type Database = {
           anonimizado?: boolean
           created_at?: string
           criado_por?: string | null
+          data_nascimento?: string | null
           documento?: string | null
           documento_tipo?: string | null
           endereco?: string | null
@@ -304,6 +681,63 @@ export type Database = {
           },
         ]
       }
+      comandas_arquivadas: {
+        Row: {
+          arquivada_em: string
+          autorizada_por: string | null
+          cancelada_em: string | null
+          cancelada_por: string | null
+          comanda: string | null
+          criada_em: string | null
+          dados: NonNullable<Json>
+          garcom: string | null
+          id: string
+          mesa: string | null
+          motivo_cancelamento: string | null
+          tenant_id: string
+          total: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          arquivada_em?: string
+          autorizada_por?: string | null
+          cancelada_em?: string | null
+          cancelada_por?: string | null
+          comanda?: string | null
+          criada_em?: string | null
+          dados: NonNullable<Json>
+          garcom?: string | null
+          id: string
+          mesa?: string | null
+          motivo_cancelamento?: string | null
+          tenant_id: string
+          total?: number | null
+        }
+        Update: {
+          arquivada_em?: string
+          autorizada_por?: string | null
+          cancelada_em?: string | null
+          cancelada_por?: string | null
+          comanda?: string | null
+          criada_em?: string | null
+          dados?: NonNullable<Json>
+          garcom?: string | null
+          id?: string
+          mesa?: string | null
+          motivo_cancelamento?: string | null
+          tenant_id?: string
+          total?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "comandas_arquivadas_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       combo_produtos: {
         Row: {
           combo_id: string
@@ -314,6 +748,7 @@ export type Database = {
           quantidade: number
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           combo_id: string
           created_at?: string
@@ -366,6 +801,7 @@ export type Database = {
           subproduto_id: string
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           combo_id: string
           created_at?: string
@@ -413,18 +849,19 @@ export type Database = {
           ativo: boolean
           created_at: string
           id: string
-          item_principal_id: number
+          item_principal_id: number | null
           modo: string
           nome: string
           preco_total: number | null
           tenant_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
           created_at?: string
           id?: string
-          item_principal_id: number
+          item_principal_id?: number | null
           modo?: string
           nome: string
           preco_total?: number | null
@@ -435,7 +872,7 @@ export type Database = {
           ativo?: boolean
           created_at?: string
           id?: string
-          item_principal_id?: number
+          item_principal_id?: number | null
           modo?: string
           nome?: string
           preco_total?: number | null
@@ -470,6 +907,7 @@ export type Database = {
           produto_id: number | null
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           disponivel?: boolean
           grupo_id: string
@@ -518,17 +956,18 @@ export type Database = {
         Row: {
           key: string
           tenant_id: string
-          value: Json
+          value: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           key: string
           tenant_id?: string
-          value: Json
+          value: NonNullable<Json>
         }
         Update: {
           key?: string
           tenant_id?: string
-          value?: Json
+          value?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -543,45 +982,61 @@ export type Database = {
       config_delivery: {
         Row: {
           aberto: boolean
+          aceite_automatico: boolean
           endereco_origem: string | null
           endereco_origem_bloqueado: boolean
-          faixas_taxa: Json
+          espelhar_desabilitado: boolean
+          faixas_taxa: NonNullable<Json>
           fuso: string
-          horario: Json
+          horario: NonNullable<Json>
           origem_lat: number | null
           origem_lng: number | null
           pedido_minimo: number
+          permite_retirada: boolean
+          sincronizar_automatico: boolean
           tempo_preparo_min: number
           tenant_id: string
           updated_at: string
+          whatsapp_no_aceite: boolean
         }
+        ComputedFields: never
         Insert: {
           aberto?: boolean
+          aceite_automatico?: boolean
           endereco_origem?: string | null
           endereco_origem_bloqueado?: boolean
-          faixas_taxa?: Json
+          espelhar_desabilitado?: boolean
+          faixas_taxa?: NonNullable<Json>
           fuso?: string
-          horario?: Json
+          horario?: NonNullable<Json>
           origem_lat?: number | null
           origem_lng?: number | null
           pedido_minimo?: number
+          permite_retirada?: boolean
+          sincronizar_automatico?: boolean
           tempo_preparo_min?: number
           tenant_id: string
           updated_at?: string
+          whatsapp_no_aceite?: boolean
         }
         Update: {
           aberto?: boolean
+          aceite_automatico?: boolean
           endereco_origem?: string | null
           endereco_origem_bloqueado?: boolean
-          faixas_taxa?: Json
+          espelhar_desabilitado?: boolean
+          faixas_taxa?: NonNullable<Json>
           fuso?: string
-          horario?: Json
+          horario?: NonNullable<Json>
           origem_lat?: number | null
           origem_lng?: number | null
           pedido_minimo?: number
+          permite_retirada?: boolean
+          sincronizar_automatico?: boolean
           tempo_preparo_min?: number
           tenant_id?: string
           updated_at?: string
+          whatsapp_no_aceite?: boolean
         }
         Relationships: [
           {
@@ -593,27 +1048,103 @@ export type Database = {
           },
         ]
       }
+      delivery_entregadores: {
+        Row: {
+          ativo: boolean
+          created_at: string
+          id: string
+          nome: string
+          telefone: string | null
+          tenant_id: string
+          updated_at: string
+          valor_por_entrega: number
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          created_at?: string
+          id?: string
+          nome: string
+          telefone?: string | null
+          tenant_id?: string
+          updated_at?: string
+          valor_por_entrega?: number
+        }
+        Update: {
+          ativo?: boolean
+          created_at?: string
+          id?: string
+          nome?: string
+          telefone?: string | null
+          tenant_id?: string
+          updated_at?: string
+          valor_por_entrega?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "delivery_entregadores_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      delivery_origens: {
+        Row: {
+          criado_em: string
+          id: number
+          origem_hash: string
+          sem_aparelho: boolean
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          criado_em?: string
+          id?: number
+          origem_hash: string
+          sem_aparelho?: boolean
+          tenant_id: string
+        }
+        Update: {
+          criado_em?: string
+          id?: number
+          origem_hash?: string
+          sem_aparelho?: boolean
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "delivery_origens_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       delivery_pedido_itens: {
         Row: {
           combo_id: string | null
-          complementos: Json
+          complementos: NonNullable<Json>
+          escolhas_texto: string | null
           id: string
           nome: string
           obs: string | null
-          escolhas_texto: string | null
           pedido_id: string
           preco_unit: number
           produto_id: number | null
           qtd: number
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           combo_id?: string | null
-          complementos?: Json
+          complementos?: NonNullable<Json>
+          escolhas_texto?: string | null
           id?: string
           nome: string
           obs?: string | null
-          escolhas_texto?: string | null
           pedido_id: string
           preco_unit: number
           produto_id?: number | null
@@ -622,11 +1153,11 @@ export type Database = {
         }
         Update: {
           combo_id?: string | null
-          complementos?: Json
+          complementos?: NonNullable<Json>
+          escolhas_texto?: string | null
           id?: string
           nome?: string
           obs?: string | null
-          escolhas_texto?: string | null
           pedido_id?: string
           preco_unit?: number
           produto_id?: number | null
@@ -667,77 +1198,109 @@ export type Database = {
       delivery_pedidos: {
         Row: {
           bairro: string | null
+          cartao_tipo: string | null
           cep: string | null
+          cidade: string | null
           cliente_nome: string
           cliente_telefone: string | null
           complemento_endereco: string | null
           created_at: string
+          dispositivo_hash: string | null
+          dispositivo_id: string | null
           endereco: string
+          entrega_km: number | null
           entrega_lat: number | null
           entrega_lng: number | null
+          entregador_id: string | null
+          entregador_pago_em: string | null
           forma_pagamento: string
           id: string
           levar_maquininha: boolean
-          cartao_tipo: string | null
           numero: string
           pending_id: string | null
           status: string
           subtotal: number
           taxa_entrega: number
           tenant_id: string
+          tipo_entrega: string
           total: number
           troco_para: number | null
           updated_at: string
+          valor_entregador: number | null
         }
+        ComputedFields: never
         Insert: {
           bairro?: string | null
+          cartao_tipo?: string | null
           cep?: string | null
+          cidade?: string | null
           cliente_nome: string
           cliente_telefone?: string | null
           complemento_endereco?: string | null
           created_at?: string
+          dispositivo_hash?: string | null
+          dispositivo_id?: string | null
           endereco: string
+          entrega_km?: number | null
           entrega_lat?: number | null
           entrega_lng?: number | null
+          entregador_id?: string | null
+          entregador_pago_em?: string | null
           forma_pagamento: string
           id?: string
           levar_maquininha?: boolean
-          cartao_tipo?: string | null
           numero: string
           pending_id?: string | null
           status?: string
           subtotal: number
           taxa_entrega?: number
           tenant_id: string
+          tipo_entrega?: string
           total: number
           troco_para?: number | null
           updated_at?: string
+          valor_entregador?: number | null
         }
         Update: {
           bairro?: string | null
+          cartao_tipo?: string | null
           cep?: string | null
+          cidade?: string | null
           cliente_nome?: string
           cliente_telefone?: string | null
           complemento_endereco?: string | null
           created_at?: string
+          dispositivo_hash?: string | null
+          dispositivo_id?: string | null
           endereco?: string
+          entrega_km?: number | null
           entrega_lat?: number | null
           entrega_lng?: number | null
+          entregador_id?: string | null
+          entregador_pago_em?: string | null
           forma_pagamento?: string
           id?: string
           levar_maquininha?: boolean
-          cartao_tipo?: string | null
           numero?: string
           pending_id?: string | null
           status?: string
           subtotal?: number
           taxa_entrega?: number
           tenant_id?: string
+          tipo_entrega?: string
           total?: number
           troco_para?: number | null
           updated_at?: string
+          valor_entregador?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: "delivery_pedidos_entregador_id_fkey"
+            columns: ["entregador_id"]
+            isOneToOne: false
+            referencedRelation: "delivery_entregadores"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "delivery_pedidos_tenant_id_fkey"
             columns: ["tenant_id"]
@@ -751,15 +1314,16 @@ export type Database = {
         Row: {
           created_at: string | null
           id: string
-          impressoras: Json
+          impressoras: NonNullable<Json>
           nome: string
           tenant_id: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
-          impressoras?: Json
+          impressoras?: NonNullable<Json>
           nome: string
           tenant_id?: string
           updated_at?: string | null
@@ -767,7 +1331,7 @@ export type Database = {
         Update: {
           created_at?: string | null
           id?: string
-          impressoras?: Json
+          impressoras?: NonNullable<Json>
           nome?: string
           tenant_id?: string
           updated_at?: string | null
@@ -790,6 +1354,7 @@ export type Database = {
           tenant_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           minimo?: number
           produto_id: number
@@ -821,6 +1386,63 @@ export type Database = {
           },
         ]
       }
+      estoque_ajustes: {
+        Row: {
+          ajustado_por: string
+          autorizado_por: string
+          created_at: string
+          id: number
+          modo: string
+          op_id: string | null
+          produto_id: number | null
+          produto_nome: string
+          quantidade: number
+          saldo_antes: number
+          saldo_depois: number
+          subproduto_id: string | null
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          ajustado_por: string
+          autorizado_por: string
+          created_at?: string
+          id?: number
+          modo: string
+          op_id?: string | null
+          produto_id?: number | null
+          produto_nome: string
+          quantidade: number
+          saldo_antes: number
+          saldo_depois: number
+          subproduto_id?: string | null
+          tenant_id: string
+        }
+        Update: {
+          ajustado_por?: string
+          autorizado_por?: string
+          created_at?: string
+          id?: number
+          modo?: string
+          op_id?: string | null
+          produto_id?: number | null
+          produto_nome?: string
+          quantidade?: number
+          saldo_antes?: number
+          saldo_depois?: number
+          subproduto_id?: string | null
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_ajustes_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       estoque_baixas_aplicadas: {
         Row: {
           aplicada_em: string
@@ -831,6 +1453,7 @@ export type Database = {
           tenant_id: string | null
           tipo: string
         }
+        ComputedFields: never
         Insert: {
           aplicada_em?: string
           op_id: string
@@ -863,6 +1486,7 @@ export type Database = {
           quantidade: number | null
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           data_entrada?: string | null
@@ -909,6 +1533,42 @@ export type Database = {
           },
         ]
       }
+      estoque_liberacoes: {
+        Row: {
+          auth_id: string
+          autorizado_por: string
+          autorizador_auth_id: string
+          liberado_ate: string
+          liberado_em: string
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          auth_id: string
+          autorizado_por: string
+          autorizador_auth_id: string
+          liberado_ate: string
+          liberado_em?: string
+          tenant_id: string
+        }
+        Update: {
+          auth_id?: string
+          autorizado_por?: string
+          autorizador_auth_id?: string
+          liberado_ate?: string
+          liberado_em?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_liberacoes_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       estoque_subprodutos: {
         Row: {
           minimo: number
@@ -917,6 +1577,7 @@ export type Database = {
           tenant_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           minimo?: number
           quantidade?: number
@@ -950,26 +1611,186 @@ export type Database = {
       }
       fechamentos: {
         Row: {
+          conferido_por_metodo: Json | null
           created_at: string
-          data: Json
+          data: NonNullable<Json>
+          diferenca: number | null
+          fundo: number | null
           id: number
+          observacao: string | null
           tenant_id: string
+          total_conferido: number | null
+          total_esperado: number | null
+          total_vendas: number | null
+          usuario_nome: string | null
+          usuario_papel: string | null
         }
+        ComputedFields: never
         Insert: {
+          conferido_por_metodo?: never
           created_at?: string
-          data: Json
+          data: NonNullable<Json>
+          diferenca?: never
+          fundo?: never
           id?: number
+          observacao?: never
           tenant_id?: string
+          total_conferido?: never
+          total_esperado?: never
+          total_vendas?: never
+          usuario_nome?: never
+          usuario_papel?: never
         }
         Update: {
+          conferido_por_metodo?: never
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
+          diferenca?: never
+          fundo?: never
           id?: number
+          observacao?: never
           tenant_id?: string
+          total_conferido?: never
+          total_esperado?: never
+          total_vendas?: never
+          usuario_nome?: never
+          usuario_papel?: never
         }
         Relationships: [
           {
             foreignKeyName: "fechamentos_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      feedbacks: {
+        Row: {
+          autor: string | null
+          created_at: string
+          decidido_em: string | null
+          decidido_por: string | null
+          decisao_obs: string | null
+          id: string
+          nota: number | null
+          origem: string
+          pedido_id: string | null
+          plano: string | null
+          resolvido: boolean
+          tela: string | null
+          tenant_id: string
+          texto: string
+          triagem: string | null
+          triagem_em: string | null
+          triagem_nota: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          autor?: string | null
+          created_at?: string
+          decidido_em?: string | null
+          decidido_por?: string | null
+          decisao_obs?: string | null
+          id?: string
+          nota?: number | null
+          origem: string
+          pedido_id?: string | null
+          plano?: string | null
+          resolvido?: boolean
+          tela?: string | null
+          tenant_id?: string
+          texto: string
+          triagem?: string | null
+          triagem_em?: string | null
+          triagem_nota?: string | null
+        }
+        Update: {
+          autor?: string | null
+          created_at?: string
+          decidido_em?: string | null
+          decidido_por?: string | null
+          decisao_obs?: string | null
+          id?: string
+          nota?: number | null
+          origem?: string
+          pedido_id?: string | null
+          plano?: string | null
+          resolvido?: boolean
+          tela?: string | null
+          tenant_id?: string
+          texto?: string
+          triagem?: string | null
+          triagem_em?: string | null
+          triagem_nota?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feedbacks_pedido_id_fkey"
+            columns: ["pedido_id"]
+            isOneToOne: false
+            referencedRelation: "delivery_pedidos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "feedbacks_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      grupo_escolha_itens: {
+        Row: {
+          ativo: boolean
+          created_at: string
+          grupo_id: string
+          id: string
+          ordem: number
+          preco_customizado: number | null
+          produto_id: number
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          created_at?: string
+          grupo_id: string
+          id?: string
+          ordem?: number
+          preco_customizado?: number | null
+          produto_id: number
+          tenant_id?: string
+        }
+        Update: {
+          ativo?: boolean
+          created_at?: string
+          grupo_id?: string
+          id?: string
+          ordem?: number
+          preco_customizado?: number | null
+          produto_id?: number
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "grupo_escolha_itens_grupo_id_fkey"
+            columns: ["grupo_id"]
+            isOneToOne: false
+            referencedRelation: "grupos_escolha"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grupo_escolha_itens_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grupo_escolha_itens_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"
@@ -985,6 +1806,7 @@ export type Database = {
           ordem: number
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           grupo_filho_id: string
           grupo_pai_id: string
@@ -1030,6 +1852,7 @@ export type Database = {
           nome: string
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: never
@@ -1063,6 +1886,7 @@ export type Database = {
           produto_id: number | null
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1100,6 +1924,74 @@ export type Database = {
           },
         ]
       }
+      grupos_escolha: {
+        Row: {
+          categoria: string | null
+          combo_id: string | null
+          created_at: string
+          id: string
+          maximo: number
+          minimo: number
+          nome: string
+          ordem: number
+          origem: string
+          produto_id: number | null
+          regra_preco: string
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          categoria?: string | null
+          combo_id?: string | null
+          created_at?: string
+          id?: string
+          maximo?: number
+          minimo?: number
+          nome: string
+          ordem?: number
+          origem?: string
+          produto_id?: number | null
+          regra_preco?: string
+          tenant_id?: string
+        }
+        Update: {
+          categoria?: string | null
+          combo_id?: string | null
+          created_at?: string
+          id?: string
+          maximo?: number
+          minimo?: number
+          nome?: string
+          ordem?: number
+          origem?: string
+          produto_id?: number | null
+          regra_preco?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "grupos_escolha_combo_id_fkey"
+            columns: ["combo_id"]
+            isOneToOne: false
+            referencedRelation: "combos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grupos_escolha_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grupos_escolha_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ia_uso: {
         Row: {
           chamadas: number
@@ -1107,6 +1999,7 @@ export type Database = {
           tenant_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           chamadas?: number
           dia?: string
@@ -1147,6 +2040,7 @@ export type Database = {
           tenant_id: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           aliquota_cbs?: number | null
           aliquota_cofins?: number | null
@@ -1214,6 +2108,60 @@ export type Database = {
           },
         ]
       }
+      jarvas_contagem_de_uso: {
+        Row: {
+          atualizado_em: string
+          dia: string
+          pela_ia: number
+          pela_sugestao: number
+          pelo_menu: number
+          perguntas_prontas: NonNullable<Json>
+          recusadas: number
+          tenant_id: string
+          tokens_cache_gravados: number
+          tokens_cache_lidos: number
+          tokens_entrada: number
+          tokens_saida: number
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          dia: string
+          pela_ia?: number
+          pela_sugestao?: number
+          pelo_menu?: number
+          perguntas_prontas?: NonNullable<Json>
+          recusadas?: number
+          tenant_id: string
+          tokens_cache_gravados?: number
+          tokens_cache_lidos?: number
+          tokens_entrada?: number
+          tokens_saida?: number
+        }
+        Update: {
+          atualizado_em?: string
+          dia?: string
+          pela_ia?: number
+          pela_sugestao?: number
+          pelo_menu?: number
+          perguntas_prontas?: NonNullable<Json>
+          recusadas?: number
+          tenant_id?: string
+          tokens_cache_gravados?: number
+          tokens_cache_lidos?: number
+          tokens_entrada?: number
+          tokens_saida?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "jarvas_contagem_de_uso_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       jarvas_eventos: {
         Row: {
           created_at: string
@@ -1221,17 +2169,18 @@ export type Database = {
           modulo: string
           operator_auth_id: string | null
           operator_id: string | null
-          payload: Json
+          payload: NonNullable<Json>
           tenant_id: string
           tipo: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
           modulo: string
           operator_auth_id?: string | null
           operator_id?: string | null
-          payload?: Json
+          payload?: NonNullable<Json>
           tenant_id?: string
           tipo: string
         }
@@ -1241,13 +2190,73 @@ export type Database = {
           modulo?: string
           operator_auth_id?: string | null
           operator_id?: string | null
-          payload?: Json
+          payload?: NonNullable<Json>
           tenant_id?: string
           tipo?: string
         }
         Relationships: [
           {
             foreignKeyName: "jarvas_eventos_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      jarvas_importacoes_cardapio: {
+        Row: {
+          arquivo: string
+          atualizados: NonNullable<Json>
+          chave: string | null
+          criados: number[]
+          desfazer_ate: string
+          desfeita_em: string | null
+          desfeita_por: string | null
+          feita_em: string
+          feita_por: string
+          feita_por_auth: string
+          grupos: number
+          id: string
+          resultado_desfazer: Json | null
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          arquivo?: string
+          atualizados?: NonNullable<Json>
+          chave?: string | null
+          criados?: number[]
+          desfazer_ate: string
+          desfeita_em?: string | null
+          desfeita_por?: string | null
+          feita_em?: string
+          feita_por: string
+          feita_por_auth: string
+          grupos?: number
+          id?: string
+          resultado_desfazer?: Json | null
+          tenant_id: string
+        }
+        Update: {
+          arquivo?: string
+          atualizados?: NonNullable<Json>
+          chave?: string | null
+          criados?: number[]
+          desfazer_ate?: string
+          desfeita_em?: string | null
+          desfeita_por?: string | null
+          feita_em?: string
+          feita_por?: string
+          feita_por_auth?: string
+          grupos?: number
+          id?: string
+          resultado_desfazer?: Json | null
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "jarvas_importacoes_cardapio_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"
@@ -1262,7 +2271,7 @@ export type Database = {
           descricao: string
           id: string
           modulo: string
-          origem: Json
+          origem: NonNullable<Json>
           severidade: string
           status: string
           status_em: string | null
@@ -1272,13 +2281,14 @@ export type Database = {
           titulo: string
           visibilidade: string
         }
+        ComputedFields: never
         Insert: {
           acao?: Json | null
           created_at?: string
           descricao: string
           id?: string
           modulo: string
-          origem?: Json
+          origem?: NonNullable<Json>
           severidade?: string
           status?: string
           status_em?: string | null
@@ -1294,7 +2304,7 @@ export type Database = {
           descricao?: string
           id?: string
           modulo?: string
-          origem?: Json
+          origem?: NonNullable<Json>
           severidade?: string
           status?: string
           status_em?: string | null
@@ -1314,10 +2324,69 @@ export type Database = {
           },
         ]
       }
+      jarvas_metodo_cardapio: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string
+          metodo: NonNullable<Json>
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          atualizado_por: string
+          metodo?: NonNullable<Json>
+          tenant_id: string
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string
+          metodo?: NonNullable<Json>
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "jarvas_metodo_cardapio_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      jarvas_uso_diario: {
+        Row: {
+          dia: string
+          perguntas: number
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          dia: string
+          perguntas?: number
+          tenant_id: string
+        }
+        Update: {
+          dia?: string
+          perguntas?: number
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "jarvas_uso_diario_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lancamentos: {
         Row: {
           baixado_em: string | null
           baixado_por: string | null
+          cancelado_em: string | null
+          cancelado_por: string | null
           categoria: string
           cliente_id: string | null
           competencia: string
@@ -1325,6 +2394,7 @@ export type Database = {
           criado_por: string | null
           descricao: string | null
           id: string
+          motivo_cancelamento: string | null
           origem: string
           retroativo: boolean
           status: string
@@ -1334,9 +2404,12 @@ export type Database = {
           vencimento: string | null
           venda_id: string | null
         }
+        ComputedFields: never
         Insert: {
           baixado_em?: string | null
           baixado_por?: string | null
+          cancelado_em?: string | null
+          cancelado_por?: string | null
           categoria: string
           cliente_id?: string | null
           competencia: string
@@ -1344,6 +2417,7 @@ export type Database = {
           criado_por?: string | null
           descricao?: string | null
           id?: string
+          motivo_cancelamento?: string | null
           origem?: string
           retroativo?: boolean
           status?: string
@@ -1356,6 +2430,8 @@ export type Database = {
         Update: {
           baixado_em?: string | null
           baixado_por?: string | null
+          cancelado_em?: string | null
+          cancelado_por?: string | null
           categoria?: string
           cliente_id?: string | null
           competencia?: string
@@ -1363,6 +2439,7 @@ export type Database = {
           criado_por?: string | null
           descricao?: string | null
           id?: string
+          motivo_cancelamento?: string | null
           origem?: string
           retroativo?: boolean
           status?: string
@@ -1407,6 +2484,7 @@ export type Database = {
           plano_total: number | null
           whatsapp: string
         }
+        ComputedFields: never
         Insert: {
           criado_em?: string
           email: string
@@ -1438,6 +2516,7 @@ export type Database = {
           nome: string
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean | null
           created_at?: string | null
@@ -1467,19 +2546,20 @@ export type Database = {
       login_tentativas: {
         Row: {
           bloqueado_ate: string | null
-          email: string
+          chave: string
           falhas: number
           janela_inicio: string
         }
+        ComputedFields: never
         Insert: {
           bloqueado_ate?: string | null
-          email: string
+          chave: string
           falhas?: number
           janela_inicio?: string
         }
         Update: {
           bloqueado_ate?: string | null
-          email?: string
+          chave?: string
           falhas?: number
           janela_inicio?: string
         }
@@ -1496,6 +2576,7 @@ export type Database = {
           tenant_id: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           capacidade?: number | null
           created_at?: string | null
@@ -1526,6 +2607,25 @@ export type Database = {
           },
         ]
       }
+      nfce_emissao_trava: {
+        Row: {
+          criado_em: string
+          tenant_id: string
+          venda_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          criado_em?: string
+          tenant_id?: string
+          venda_id: string
+        }
+        Update: {
+          criado_em?: string
+          tenant_id?: string
+          venda_id?: string
+        }
+        Relationships: []
+      }
       nfce_emitidas: {
         Row: {
           c_stat: string | null
@@ -1539,6 +2639,7 @@ export type Database = {
           numero: number | null
           protocolo: string | null
           protocolo_cancelamento: string | null
+          provedor: string | null
           serie: number | null
           status: string
           tenant_id: string
@@ -1555,6 +2656,7 @@ export type Database = {
           xml_evento: string | null
           xml_tipo: string | null
         }
+        ComputedFields: never
         Insert: {
           c_stat?: string | null
           cancelada_em?: string | null
@@ -1567,6 +2669,7 @@ export type Database = {
           numero?: number | null
           protocolo?: string | null
           protocolo_cancelamento?: string | null
+          provedor?: string | null
           serie?: number | null
           status: string
           tenant_id: string
@@ -1595,6 +2698,7 @@ export type Database = {
           numero?: number | null
           protocolo?: string | null
           protocolo_cancelamento?: string | null
+          provedor?: string | null
           serie?: number | null
           status?: string
           tenant_id?: string
@@ -1621,6 +2725,63 @@ export type Database = {
           },
         ]
       }
+      nfce_envio_provedor: {
+        Row: {
+          chave: string
+          criado_em: string
+          dh_emi: string
+          envio: NonNullable<Json>
+          identificador_interno: string
+          nota_id: string
+          numero: number
+          provedor: string
+          serie: number
+          tenant_id: string
+          tp_amb: number
+          v_nf: number | null
+          venda_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          chave: string
+          criado_em?: string
+          dh_emi: string
+          envio: NonNullable<Json>
+          identificador_interno: string
+          nota_id: string
+          numero: number
+          provedor?: string
+          serie: number
+          tenant_id: string
+          tp_amb: number
+          v_nf?: number | null
+          venda_id: string
+        }
+        Update: {
+          chave?: string
+          criado_em?: string
+          dh_emi?: string
+          envio?: NonNullable<Json>
+          identificador_interno?: string
+          nota_id?: string
+          numero?: number
+          provedor?: string
+          serie?: number
+          tenant_id?: string
+          tp_amb?: number
+          v_nf?: number | null
+          venda_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nfce_envio_provedor_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       nfce_inutilizacoes: {
         Row: {
           ano: number
@@ -1638,6 +2799,7 @@ export type Database = {
           x_motivo: string | null
           xml: string | null
         }
+        ComputedFields: never
         Insert: {
           ano: number
           c_stat?: string | null
@@ -1696,6 +2858,7 @@ export type Database = {
           valor_total: number | null
           xml_raw: string | null
         }
+        ComputedFields: never
         Insert: {
           chave_acesso?: string | null
           created_at?: string | null
@@ -1751,6 +2914,7 @@ export type Database = {
           tenant_id: string
           unidade_xml: string | null
         }
+        ComputedFields: never
         Insert: {
           codigo_xml?: string | null
           descricao_xml?: string | null
@@ -1812,6 +2976,7 @@ export type Database = {
           payload: Json | null
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           action_type: string
           created_at?: string
@@ -1838,6 +3003,45 @@ export type Database = {
           },
         ]
       }
+      operator_logs_arquivo: {
+        Row: {
+          action_type: string
+          arquivado_em: string
+          created_at: string
+          id: number
+          operator_id: string
+          payload: Json | null
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action_type: string
+          arquivado_em?: string
+          created_at: string
+          id: number
+          operator_id: string
+          payload?: Json | null
+          tenant_id: string
+        }
+        Update: {
+          action_type?: string
+          arquivado_em?: string
+          created_at?: string
+          id?: number
+          operator_id?: string
+          payload?: Json | null
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "operator_logs_arquivo_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pautas: {
         Row: {
           atualizada_por: string | null
@@ -1852,6 +3056,7 @@ export type Database = {
           titulo: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           atualizada_por?: string | null
           contexto?: string
@@ -1888,6 +3093,7 @@ export type Database = {
           ordem: number
           slug: string
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
           created_at?: string
@@ -1918,7 +3124,7 @@ export type Database = {
           em_preparo_em: string | null
           garcom: string | null
           id: string
-          items: Json
+          items: NonNullable<Json>
           mesa: string | null
           note: string | null
           pronto_em: string | null
@@ -1928,6 +3134,7 @@ export type Database = {
           total: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           apelido?: string | null
           cliente_id?: string | null
@@ -1941,7 +3148,7 @@ export type Database = {
           em_preparo_em?: string | null
           garcom?: string | null
           id: string
-          items?: Json
+          items?: NonNullable<Json>
           mesa?: string | null
           note?: string | null
           pronto_em?: string | null
@@ -1964,7 +3171,7 @@ export type Database = {
           em_preparo_em?: string | null
           garcom?: string | null
           id?: string
-          items?: Json
+          items?: NonNullable<Json>
           mesa?: string | null
           note?: string | null
           pronto_em?: string | null
@@ -1995,18 +3202,22 @@ export type Database = {
         Row: {
           ativo: boolean
           codigo: string
+          jarvas_perguntas_dia: number
           nome: string
           ordem: number
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
           codigo: string
+          jarvas_perguntas_dia?: number
           nome: string
           ordem: number
         }
         Update: {
           ativo?: boolean
           codigo?: string
+          jarvas_perguntas_dia?: number
           nome?: string
           ordem?: number
         }
@@ -2017,6 +3228,7 @@ export type Database = {
           modulo_codigo: string
           plano_codigo: string
         }
+        ComputedFields: never
         Insert: {
           modulo_codigo: string
           plano_codigo: string
@@ -2050,9 +3262,10 @@ export type Database = {
           tenant_id: string
           unidade_consumo: string | null
           unidade_estoque: string
-          unidades_compra: Json
+          unidades_compra: NonNullable<Json>
           validade_dias: number | null
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           category: string
@@ -2067,7 +3280,7 @@ export type Database = {
           tenant_id?: string
           unidade_consumo?: string | null
           unidade_estoque?: string
-          unidades_compra?: Json
+          unidades_compra?: NonNullable<Json>
           validade_dias?: number | null
         }
         Update: {
@@ -2084,7 +3297,7 @@ export type Database = {
           tenant_id?: string
           unidade_consumo?: string | null
           unidade_estoque?: string
-          unidades_compra?: Json
+          unidades_compra?: NonNullable<Json>
           validade_dias?: number | null
         }
         Relationships: [
@@ -2108,6 +3321,7 @@ export type Database = {
           tenant_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           descricao?: string | null
           disponivel?: boolean
@@ -2153,6 +3367,7 @@ export type Database = {
           produto_id: number
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           grupo_id: string
           id?: string
@@ -2191,21 +3406,77 @@ export type Database = {
           },
         ]
       }
+      produtos_em_falta: {
+        Row: {
+          acabou_em: string
+          acabou_por: string
+          acabou_por_id: number | null
+          id: string
+          produto_id: number
+          tenant_id: string
+          volta_em: string | null
+          voltou_em: string | null
+          voltou_por: string | null
+          voltou_por_id: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          acabou_em?: string
+          acabou_por: string
+          acabou_por_id?: number | null
+          id?: string
+          produto_id: number
+          tenant_id?: string
+          volta_em?: string | null
+          voltou_em?: string | null
+          voltou_por?: string | null
+          voltou_por_id?: number | null
+        }
+        Update: {
+          acabou_em?: string
+          acabou_por?: string
+          acabou_por_id?: number | null
+          id?: string
+          produto_id?: number
+          tenant_id?: string
+          volta_em?: string | null
+          voltou_em?: string | null
+          voltou_por?: string | null
+          voltou_por_id?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "produtos_em_falta_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "produtos_em_falta_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       role_permissions: {
         Row: {
-          permissions: Json
+          permissions: NonNullable<Json>
           role: string
           tenant_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          permissions?: Json
+          permissions?: NonNullable<Json>
           role: string
           tenant_id?: string
           updated_at?: string
         }
         Update: {
-          permissions?: Json
+          permissions?: NonNullable<Json>
           role?: string
           tenant_id?: string
           updated_at?: string
@@ -2215,19 +3486,20 @@ export type Database = {
       sales: {
         Row: {
           at: string
-          data: Json
+          data: NonNullable<Json>
           id: string
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           at?: string
-          data?: Json
+          data?: NonNullable<Json>
           id: string
           tenant_id?: string
         }
         Update: {
           at?: string
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           tenant_id?: string
         }
@@ -2247,6 +3519,7 @@ export type Database = {
           falhas: number
           janela_inicio: string
         }
+        ComputedFields: never
         Insert: {
           auth_id: string
           falhas?: number
@@ -2278,6 +3551,7 @@ export type Database = {
           tenant_id: string | null
           whatsapp: string
         }
+        ComputedFields: never
         Insert: {
           criado_em?: string
           decidido_em?: string | null
@@ -2337,6 +3611,7 @@ export type Database = {
           unidade_medida: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
           categoria?: string | null
@@ -2378,6 +3653,7 @@ export type Database = {
           ativo: boolean
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           addon_codigo: string
           ativado_em?: string
@@ -2407,6 +3683,57 @@ export type Database = {
           },
         ]
       }
+      tenant_certificado_fiscal: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          cert_secret_id: string
+          cnpj: string
+          csc_secret_id: string | null
+          senha_secret_id: string
+          tem_csc: boolean | null
+          tenant_id: string
+          titular: string
+          valido_ate: string
+          valido_de: string
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          cert_secret_id: string
+          cnpj: string
+          csc_secret_id?: string | null
+          senha_secret_id: string
+          tem_csc?: never
+          tenant_id: string
+          titular: string
+          valido_ate: string
+          valido_de: string
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          cert_secret_id?: string
+          cnpj?: string
+          csc_secret_id?: string | null
+          senha_secret_id?: string
+          tem_csc?: never
+          tenant_id?: string
+          titular?: string
+          valido_ate?: string
+          valido_de?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_certificado_fiscal_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tenant_fiscal_config: {
         Row: {
           ambiente: number
@@ -2428,6 +3755,7 @@ export type Database = {
           municipio: string | null
           nome_fantasia: string | null
           numero_end: string | null
+          provedor: string
           proximo_numero: number
           razao_social: string | null
           serie: number
@@ -2439,6 +3767,7 @@ export type Database = {
           url_qrcode: string | null
           url_recepcao_evento: string | null
         }
+        ComputedFields: never
         Insert: {
           ambiente?: number
           ativo?: boolean
@@ -2459,6 +3788,7 @@ export type Database = {
           municipio?: string | null
           nome_fantasia?: string | null
           numero_end?: string | null
+          provedor?: string
           proximo_numero?: number
           razao_social?: string | null
           serie?: number
@@ -2490,6 +3820,7 @@ export type Database = {
           municipio?: string | null
           nome_fantasia?: string | null
           numero_end?: string | null
+          provedor?: string
           proximo_numero?: number
           razao_social?: string | null
           serie?: number
@@ -2511,6 +3842,48 @@ export type Database = {
           },
         ]
       }
+      tenant_provedor_fiscal: {
+        Row: {
+          ambiente: number | null
+          atualizado_em: string
+          atualizado_por: string | null
+          mensagem: string | null
+          provedor: string
+          situacao: string
+          tenant_id: string
+          token_secret_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ambiente?: number | null
+          atualizado_em?: string
+          atualizado_por?: string | null
+          mensagem?: string | null
+          provedor: string
+          situacao: string
+          tenant_id: string
+          token_secret_id?: string | null
+        }
+        Update: {
+          ambiente?: number | null
+          atualizado_em?: string
+          atualizado_por?: string | null
+          mensagem?: string | null
+          provedor?: string
+          situacao?: string
+          tenant_id?: string
+          token_secret_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_provedor_fiscal_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tenants: {
         Row: {
           created_at: string
@@ -2518,17 +3891,18 @@ export type Database = {
           nome: string
           plano_codigo: string
           slug: string
-          tema: Json
+          tema: NonNullable<Json>
           termos_aceitos_em: string | null
           termos_versao: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
           nome: string
           plano_codigo?: string
           slug: string
-          tema?: Json
+          tema?: NonNullable<Json>
           termos_aceitos_em?: string | null
           termos_versao?: string | null
         }
@@ -2538,7 +3912,7 @@ export type Database = {
           nome?: string
           plano_codigo?: string
           slug?: string
-          tema?: Json
+          tema?: NonNullable<Json>
           termos_aceitos_em?: string | null
           termos_versao?: string | null
         }
@@ -2556,7 +3930,7 @@ export type Database = {
         Row: {
           atualizado_em: string | null
           criado_em: string | null
-          documento: Json
+          documento: NonNullable<Json>
           erro: string | null
           estacao_id: string | null
           id: string
@@ -2566,10 +3940,11 @@ export type Database = {
           tenant_id: string
           tentativas: number
         }
+        ComputedFields: never
         Insert: {
           atualizado_em?: string | null
           criado_em?: string | null
-          documento: Json
+          documento: NonNullable<Json>
           erro?: string | null
           estacao_id?: string | null
           id?: string
@@ -2582,7 +3957,7 @@ export type Database = {
         Update: {
           atualizado_em?: string | null
           criado_em?: string | null
-          documento?: Json
+          documento?: NonNullable<Json>
           erro?: string | null
           estacao_id?: string | null
           id?: string
@@ -2612,6 +3987,7 @@ export type Database = {
           tenant_id: string
           tipo: string
         }
+        ComputedFields: never
         Insert: {
           abreviacao: string
           created_at?: string | null
@@ -2651,6 +4027,7 @@ export type Database = {
           tenant_id: string | null
           username: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           auth_id?: string | null
@@ -2685,6 +4062,8 @@ export type Database = {
         Row: {
           cancelado: boolean
           cancelado_por: string | null
+          cancelamento_autorizado_por: string | null
+          composicao: Json | null
           id: string
           motivo_cancelamento: string | null
           nome: string
@@ -2694,9 +4073,12 @@ export type Database = {
           tenant_id: string
           venda_id: string
         }
+        ComputedFields: never
         Insert: {
           cancelado?: boolean
           cancelado_por?: string | null
+          cancelamento_autorizado_por?: string | null
+          composicao?: Json | null
           id?: string
           motivo_cancelamento?: string | null
           nome: string
@@ -2709,6 +4091,8 @@ export type Database = {
         Update: {
           cancelado?: boolean
           cancelado_por?: string | null
+          cancelamento_autorizado_por?: string | null
+          composicao?: Json | null
           id?: string
           motivo_cancelamento?: string | null
           nome?: string
@@ -2750,6 +4134,7 @@ export type Database = {
           valor: number
           venda_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           metodo: string
@@ -2787,12 +4172,15 @@ export type Database = {
           cancelada: boolean
           cancelada_em: string | null
           cancelada_por: string | null
+          cancelamento_autorizado_por: string | null
           cashier: string | null
           cliente_id: string | null
           comanda: string | null
+          delivery_pedido_id: string | null
           id: string
           mesa: string | null
           motivo_cancelamento: string | null
+          origem: string
           subtotal: number | null
           taxa_servico: boolean
           tenant_id: string
@@ -2800,17 +4188,21 @@ export type Database = {
           valor_ajuste: number
           valor_taxa: number
         }
+        ComputedFields: never
         Insert: {
           at?: string
           cancelada?: boolean
           cancelada_em?: string | null
           cancelada_por?: string | null
+          cancelamento_autorizado_por?: string | null
           cashier?: string | null
           cliente_id?: string | null
           comanda?: string | null
+          delivery_pedido_id?: string | null
           id: string
           mesa?: string | null
           motivo_cancelamento?: string | null
+          origem?: string
           subtotal?: number | null
           taxa_servico?: boolean
           tenant_id?: string
@@ -2823,12 +4215,15 @@ export type Database = {
           cancelada?: boolean
           cancelada_em?: string | null
           cancelada_por?: string | null
+          cancelamento_autorizado_por?: string | null
           cashier?: string | null
           cliente_id?: string | null
           comanda?: string | null
+          delivery_pedido_id?: string | null
           id?: string
           mesa?: string | null
           motivo_cancelamento?: string | null
+          origem?: string
           subtotal?: number | null
           taxa_servico?: boolean
           tenant_id?: string
@@ -2845,6 +4240,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "vendas_delivery_pedido_id_fkey"
+            columns: ["delivery_pedido_id"]
+            isOneToOne: false
+            referencedRelation: "delivery_pedidos"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "vendas_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
@@ -2853,11 +4255,134 @@ export type Database = {
           },
         ]
       }
+      vigia_aceites: {
+        Row: {
+          aceito_em: string
+          id: number
+          migration: string
+          mudancas: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          aceito_em?: string
+          id?: number
+          migration: string
+          mudancas?: NonNullable<Json>
+        }
+        Update: {
+          aceito_em?: string
+          id?: number
+          migration?: string
+          mudancas?: NonNullable<Json>
+        }
+        Relationships: []
+      }
+      vigia_conferencias: {
+        Row: {
+          abertas: number
+          id: number
+          rodou_em: string
+        }
+        ComputedFields: never
+        Insert: {
+          abertas: number
+          id?: number
+          rodou_em?: string
+        }
+        Update: {
+          abertas?: number
+          id?: number
+          rodou_em?: string
+        }
+        Relationships: []
+      }
+      vigia_divergencias: {
+        Row: {
+          achada_em: string
+          hash_encontrado: string | null
+          id: number
+          objeto: string
+          resolvida_em: string | null
+          resolvida_por: string | null
+          situacao: string
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          achada_em?: string
+          hash_encontrado?: string | null
+          id?: number
+          objeto: string
+          resolvida_em?: string | null
+          resolvida_por?: string | null
+          situacao: string
+          tipo: string
+        }
+        Update: {
+          achada_em?: string
+          hash_encontrado?: string | null
+          id?: number
+          objeto?: string
+          resolvida_em?: string | null
+          resolvida_por?: string | null
+          situacao?: string
+          tipo?: string
+        }
+        Relationships: []
+      }
+      vigia_referencia: {
+        Row: {
+          hash: string
+          migration: string
+          objeto: string
+          registrado_em: string
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          hash: string
+          migration: string
+          objeto: string
+          registrado_em?: string
+          tipo: string
+        }
+        Update: {
+          hash?: string
+          migration?: string
+          objeto?: string
+          registrado_em?: string
+          tipo?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      abrir_caixa: { Args: { p_fundo: number }; Returns: Json }
+      admin_ativo_no_cadastro: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      ajustar_estoque: {
+        Args: {
+          p_modo: string
+          p_op_id?: string
+          p_produto_id: number
+          p_quantidade: number
+        }
+        Returns: Json
+      }
+      ajustar_estoque_subproduto: {
+        Args: {
+          p_modo: string
+          p_op_id?: string
+          p_quantidade: number
+          p_subproduto_id: string
+        }
+        Returns: Json
+      }
       alterar_layout_tenant: {
         Args: { p_layout: string; p_tenant_id: string }
         Returns: {
@@ -2866,7 +4391,7 @@ export type Database = {
           nome: string
           plano_codigo: string
           slug: string
-          tema: Json
+          tema: NonNullable<Json>
           termos_aceitos_em: string | null
           termos_versao: string | null
         }
@@ -2885,7 +4410,7 @@ export type Database = {
           nome: string
           plano_codigo: string
           slug: string
-          tema: Json
+          tema: NonNullable<Json>
           termos_aceitos_em: string | null
           termos_versao: string | null
         }
@@ -2924,8 +4449,15 @@ export type Database = {
         Args: { p_confirmacao: string; p_tenant_id: string }
         Returns: Json
       }
+      arquivar_operator_logs: {
+        Args: { p_dias?: number; p_lote?: number }
+        Returns: number
+      }
       assinatura_ativa: { Args: { p_tenant_id: string }; Returns: boolean }
-      assinatura_atual_ativa: { Args: never; Returns: boolean }
+      assinatura_atual_ativa: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       atualizar_identidade_tenant: {
         Args: { p_logo_url?: string; p_nome_exibicao?: string }
         Returns: {
@@ -2934,7 +4466,7 @@ export type Database = {
           nome: string
           plano_codigo: string
           slug: string
-          tema: Json
+          tema: NonNullable<Json>
           termos_aceitos_em: string | null
           termos_versao: string | null
         }
@@ -2944,6 +4476,17 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      autorizador_pela_senha: { Args: { p_senha: string }; Returns: string }
+      autorizar_desconto: {
+        Args: {
+          p_base: number
+          p_modo: string
+          p_senha: string
+          p_valor: number
+          p_venda_id: string
+        }
+        Returns: Json
       }
       baixar_estoque: {
         Args: { p_op_id?: string; p_produto_id: number; p_qtd: number }
@@ -2959,6 +4502,7 @@ export type Database = {
           quantidade: number
         }[]
       }
+      bloquear_estoque: { Args: Record<PropertyKey, never>; Returns: undefined }
       branding_por_slug: {
         Args: { p_slug: string }
         Returns: {
@@ -2984,11 +4528,56 @@ export type Database = {
         }
         Returns: Json
       }
+      cancelar_comanda: {
+        Args: { p_comanda_id: string; p_motivo: string; p_senha: string }
+        Returns: Json
+      }
+      cancelar_itens_comanda: {
+        Args: {
+          p_comanda_id: string
+          p_itens: Json
+          p_motivo: string
+          p_senha: string
+        }
+        Returns: Json
+      }
+      cancelar_lancamentos_da_venda: {
+        Args: { p_motivo: string; p_venda_id: string }
+        Returns: number
+      }
+      cancelar_venda_fechada: {
+        Args: { p_motivo: string; p_senha: string; p_venda_id: string }
+        Returns: Json
+      }
       cardapio_publico: { Args: { p_slug: string }; Returns: Json }
+      cardapio_subgrupos_por_abertura: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          slug: string
+          subgrupos: number
+          tenant_id: string
+        }[]
+      }
       categoria_interna: { Args: { p_categoria: string }; Returns: boolean }
+      chave_pix_normalizada: {
+        Args: { p_chave: string; p_tipo: string }
+        Returns: string
+      }
+      chave_pix_quem_troca: {
+        Args: Record<PropertyKey, never>
+        Returns: Record<string, unknown>
+      }
+      combo_acabou: {
+        Args: { p_combo_id: string; p_tenant: string }
+        Returns: boolean
+      }
       combo_indisponivel: {
         Args: { p_combo_id: string; p_tenant: string }
         Returns: boolean
+      }
+      concluir_cadastro_self_service: {
+        Args: { p_cadastro_id: string; p_username: string }
+        Returns: undefined
       }
       confirmar_renovacao_assinatura: {
         Args: {
@@ -3018,11 +4607,53 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      console_vigia_do_banco: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      cozinha_quem_avisa: {
+        Args: Record<PropertyKey, never>
+        Returns: Record<string, unknown>
+      }
+      creditar_assinatura: {
+        Args: {
+          p_meses: number
+          p_metodo: string
+          p_pagamento_id: string
+          p_provedor: string
+          p_tenant_id: string
+          p_valor: number
+        }
+        Returns: boolean
+      }
+      criar_estabelecimento_do_cadastro: {
+        Args: { p_cadastro_id: string }
+        Returns: {
+          created_at: string
+          id: string
+          nome: string
+          plano_codigo: string
+          slug: string
+          tema: NonNullable<Json>
+          termos_aceitos_em: string | null
+          termos_versao: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "tenants"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       criar_pedido_delivery: {
         Args: { p_payload: Json; p_slug: string }
         Returns: Json
       }
       custom_access_token_hook: { Args: { event: Json }; Returns: Json }
+      decidir_plano_relato: {
+        Args: { p_aprovar: boolean; p_id: string; p_obs?: string }
+        Returns: undefined
+      }
       decidir_solicitacao_conta: {
         Args: {
           p_id: string
@@ -3108,18 +4739,59 @@ export type Database = {
         }
         Returns: boolean
       }
+      delivery_complementos_forma_ok: {
+        Args: { p_lista: Json }
+        Returns: boolean
+      }
+      delivery_composicao_do_item: { Args: { p_linha: Json }; Returns: Json }
+      delivery_dispositivo_hash: {
+        Args: { p_dispositivo: string; p_tenant: string }
+        Returns: string
+      }
       delivery_distancia_km: {
         Args: { lat1: number; lat2: number; lng1: number; lng2: number }
         Returns: number
       }
+      delivery_gravados_fora_do_teto: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      delivery_opcao_canonica: { Args: { p_id: string }; Returns: string }
+      delivery_origem_da_requisicao: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      delivery_origem_do_freio: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      delivery_qtd_do_payload: { Args: { p_valor: Json }; Returns: number }
       delivery_tenant_por_slug: { Args: { p_slug: string }; Returns: string }
-      eh_socio_pautas: { Args: never; Returns: boolean }
+      desconto_autorizado_da_venda: {
+        Args: { p_base: number; p_desconto: number; p_venda_id: string }
+        Returns: boolean
+      }
+      desmarcar_produto_acabou: {
+        Args: { p_produto_id: number }
+        Returns: Json
+      }
+      eh_socio_pautas: { Args: Record<PropertyKey, never>; Returns: boolean }
+      endereco_disponivel: { Args: { p_slug: string }; Returns: Json }
       entrada_estoque: {
         Args: { p_delta: number; p_op_id?: string; p_produto_id: number }
         Returns: {
           minimo: number
           quantidade: number
         }[]
+      }
+      estoque_autorizador_pela_senha: {
+        Args: { p_senha: string }
+        Returns: number
+      }
+      estoque_quem_ajusta: { Args: Record<PropertyKey, never>; Returns: string }
+      estornar_credito_assinatura: {
+        Args: { p_motivo: string; p_pagamento_id: string; p_provedor: string }
+        Returns: boolean
       }
       estornar_pagamento_assinatura: {
         Args: {
@@ -3147,11 +4819,131 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      excluir_unidade_medida: {
+        Args: { p_unidade_id: string }
+        Returns: undefined
+      }
       exportar_dados_estabelecimento: {
         Args: { p_tenant_id: string }
         Returns: Json
       }
+      fechar_caixa: { Args: { p_fechamento: Json }; Returns: Json }
+      fiscal_definir_provedor: {
+        Args: { p_provedor: string; p_tenant: string }
+        Returns: Json
+      }
+      fiscal_descartar_envio_provedor: {
+        Args: { p_nota: string; p_tenant: string }
+        Returns: undefined
+      }
+      fiscal_gravar_certificado: {
+        Args: {
+          p_cert: string
+          p_cnpj: string
+          p_senha: string
+          p_tenant: string
+          p_titular: string
+          p_usuario: string
+          p_valido_ate: string
+          p_valido_de: string
+        }
+        Returns: undefined
+      }
+      fiscal_gravar_csc: {
+        Args: { p_csc: string; p_tenant: string; p_usuario: string }
+        Returns: undefined
+      }
+      fiscal_gravar_provedor_empresa: {
+        Args: {
+          p_ambiente: number
+          p_mensagem: string
+          p_provedor: string
+          p_situacao: string
+          p_tenant: string
+          p_token: string
+          p_usuario: string
+        }
+        Returns: undefined
+      }
+      fiscal_guardar_envio_provedor: {
+        Args: {
+          p_chave: string
+          p_dh_emi: string
+          p_envio: Json
+          p_nota: string
+          p_numero: number
+          p_serie: number
+          p_tenant: string
+          p_tp_amb: number
+          p_v_nf: number
+          p_venda: string
+        }
+        Returns: undefined
+      }
+      fiscal_ler_credenciais: {
+        Args: { p_tenant: string }
+        Returns: {
+          cert: string
+          cnpj: string
+          csc: string
+          senha: string
+          valido_ate: string
+          valido_de: string
+        }[]
+      }
+      fiscal_ler_envios_provedor: {
+        Args: { p_limite: number; p_tenant: string; p_venda: string }
+        Returns: {
+          chave: string
+          dh_emi: string
+          envio: Json
+          identificador_interno: string
+          nota_id: string
+          numero: number
+          serie: number
+          tp_amb: number
+          v_nf: number
+          venda_id: string
+        }[]
+      }
+      fiscal_ler_token_provedor: {
+        Args: { p_tenant: string }
+        Returns: {
+          ambiente: number
+          provedor: string
+          situacao: string
+          token: string
+        }[]
+      }
+      fiscal_remover_certificado: {
+        Args: { p_tenant: string }
+        Returns: undefined
+      }
+      fiscal_situacao_provedor: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      fiscal_situacao_provedores_plataforma: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          atualizado_em: string
+          mensagem: string
+          nome: string
+          provedor: string
+          situacao: string
+          tenant_id: string
+        }[]
+      }
       fuso_valido: { Args: { p_fuso: string }; Returns: string }
+      gravar_itens_comanda: {
+        Args: {
+          p_base_uids?: string[]
+          p_id: string
+          p_items: Json
+          p_total?: number
+        }
+        Returns: Json
+      }
       grupos_do_produto: {
         Args: { p_produto_id: number; p_tenant: string }
         Returns: {
@@ -3159,18 +4951,172 @@ export type Database = {
         }[]
       }
       hhmm_para_minutos: { Args: { p_hhmm: string }; Returns: number }
-      is_super_admin: { Args: never; Returns: boolean }
+      importar_estoque: { Args: { p_itens: Json }; Returns: Json }
+      importar_nota_fiscal: {
+        Args: { p_itens: Json; p_nota: Json }
+        Returns: {
+          minimo: number
+          nota_id: string
+          produto_id: number
+          quantidade: number
+        }[]
+      }
+      is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      item_da_comanda_cancelado: { Args: { p_item: Json }; Returns: boolean }
+      itens_cancelados_da_comanda: {
+        Args: { p_items: Json }
+        Returns: string[]
+      }
+      jarvas_acesso_cardapio: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      jarvas_consumir_pergunta: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      jarvas_contar_uso: {
+        Args: {
+          p_canal: string
+          p_dia: string
+          p_pergunta?: string
+          p_tenant: string
+          p_tokens_cache_gravados?: number
+          p_tokens_cache_lidos?: number
+          p_tokens_entrada?: number
+          p_tokens_saida?: number
+        }
+        Returns: undefined
+      }
+      jarvas_contar_uso_do_painel: {
+        Args: { p_canal: string; p_pergunta?: string }
+        Returns: undefined
+      }
+      jarvas_desfazer_importacao_cardapio: {
+        Args: { p_id: string }
+        Returns: Json
+      }
+      jarvas_devolver_pergunta: {
+        Args: { p_dia: string; p_tenant: string }
+        Returns: undefined
+      }
+      jarvas_estoque_controlado: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      jarvas_importar_cardapio: {
+        Args: {
+          p_arquivo: string
+          p_atualizar: Json
+          p_chave?: string
+          p_criar: Json
+          p_grupos: Json
+        }
+        Returns: Json
+      }
+      jarvas_perguntas_restantes: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      jarvas_portas_do_login: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      jarvas_quem_cadastra_cardapio: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      jarvas_registrar_alerta_estoque: {
+        Args: { p_dados?: Json; p_tipo: string }
+        Returns: string
+      }
       jarvas_resumo_vendas: {
         Args: { p_desde: string; p_limite_produtos?: number }
         Returns: Json
       }
+      jarvas_retrato_do_negocio: {
+        Args: {
+          p_agora?: string
+          p_limite_estoque?: number
+          p_limite_produtos?: number
+        }
+        Returns: Json
+      }
+      jarvas_salvar_metodo_cardapio: { Args: { p_metodo: Json }; Returns: Json }
+      lancar_meses_pagos: {
+        Args: {
+          p_base: string
+          p_confirmado_por: string
+          p_meses: number
+          p_metodo: string
+          p_pagamento_gateway: string
+          p_tenant_id: string
+          p_valor: number
+        }
+        Returns: undefined
+      }
+      liberar_estoque: { Args: { p_senha: string }; Returns: Json }
+      limpar_jarvas_contagem_de_uso: {
+        Args: { p_dias?: number }
+        Returns: number
+      }
+      limpar_jarvas_eventos: {
+        Args: { p_dias?: number; p_dias_documento?: number; p_lote?: number }
+        Returns: number
+      }
       limpar_reserva_mesa: { Args: { mesa_numero: string }; Returns: undefined }
+      login_tentativas_chave_grupo: {
+        Args: { p_chave: string }
+        Returns: string
+      }
+      login_tentativas_chave_origem: {
+        Args: { p_chave: string }
+        Returns: string
+      }
       login_tentativas_estado: { Args: { p_chave: string }; Returns: Json }
       login_tentativas_falha: { Args: { p_chave: string }; Returns: Json }
-      login_tentativas_sucesso: { Args: never; Returns: undefined }
+      login_tentativas_sucesso: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      marcar_produto_acabou: {
+        Args: { p_produto_id: number; p_so_hoje: boolean }
+        Returns: Json
+      }
+      meus_pedidos_delivery: {
+        Args: { p_dispositivo: string; p_slug: string }
+        Returns: Json
+      }
       montar_grupo_delivery: {
         Args: { p_depth: number; p_grupo_id: string; p_tenant: string }
         Returns: Json
+      }
+      montar_grupo_delivery_no: {
+        Args: {
+          p_caminho: string[]
+          p_depth: number
+          p_grupo_id: string
+          p_restante: number
+          p_tenant: string
+        }
+        Returns: Record<string, unknown>
+      }
+      montar_grupo_escolha_delivery: {
+        Args: { p_grupo_id: string; p_tenant: string }
+        Returns: Json
+      }
+      pedir_ajuste_plano_relato: {
+        Args: { p_id: string; p_obs: string }
+        Returns: undefined
+      }
+      pode_ver_clientes: { Args: Record<PropertyKey, never>; Returns: boolean }
+      preco_grupo_escolha_delivery: {
+        Args: { p_precos: number[]; p_regra: string }
+        Returns: number
+      }
+      produto_acabou: {
+        Args: { p_produto_id: number; p_tenant: string }
+        Returns: boolean
       }
       provisionar_tenant: {
         Args: {
@@ -3185,7 +5131,7 @@ export type Database = {
           nome: string
           plano_codigo: string
           slug: string
-          tema: Json
+          tema: NonNullable<Json>
           termos_aceitos_em: string | null
           termos_versao: string | null
         }
@@ -3197,6 +5143,20 @@ export type Database = {
         }
       }
       proximo_numero_nfce: { Args: { p_tenant_id: string }; Returns: number }
+      qtd_da_opcao: { Args: { p_id: string; p_opcoes: Json }; Returns: number }
+      referencias_entre_estabelecimentos: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      registrar_feedback_cliente: {
+        Args: {
+          p_nota: number
+          p_pedido_id?: string
+          p_slug: string
+          p_texto: string
+        }
+        Returns: string
+      }
       registrar_lead_apex: {
         Args: {
           p_email: string
@@ -3204,6 +5164,15 @@ export type Database = {
           p_nome: string
           p_total?: number
           p_whatsapp: string
+        }
+        Returns: Json
+      }
+      registrar_movimento_caixa: {
+        Args: {
+          p_motivo: string
+          p_senha?: string
+          p_tipo: string
+          p_valor: number
         }
         Returns: Json
       }
@@ -3221,10 +5190,6 @@ export type Database = {
         }
         Returns: Json
       }
-      registrar_tentativa_login: {
-        Args: { p_email: string; p_senha: string }
-        Returns: Json
-      }
       registrar_uso_ia: {
         Args: { p_limite?: number }
         Returns: {
@@ -3232,6 +5197,11 @@ export type Database = {
           excedeu: boolean
         }[]
       }
+      registrar_venda_completa: {
+        Args: { p_itens?: Json; p_pagamentos?: Json; p_venda: Json }
+        Returns: string
+      }
+      registrar_venda_delivery: { Args: { p_pedido_id: string }; Returns: Json }
       relatorio_vendas: {
         Args: {
           p_fim: string
@@ -3241,6 +5211,8 @@ export type Database = {
         }
         Returns: Json
       }
+      relatos_bug_plataforma: { Args: { p_limite?: number }; Returns: Json }
+      remover_chave_pix: { Args: Record<PropertyKey, never>; Returns: Json }
       remover_tenant_provisionado: {
         Args: { p_tenant_id: string }
         Returns: boolean
@@ -3253,7 +5225,7 @@ export type Database = {
           nome: string
           plano_codigo: string
           slug: string
-          tema: Json
+          tema: NonNullable<Json>
           termos_aceitos_em: string | null
           termos_versao: string | null
         }
@@ -3263,6 +5235,41 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      salvar_chave_pix: {
+        Args: {
+          p_chave: string
+          p_cidade: string
+          p_nome: string
+          p_tipo: string
+        }
+        Returns: Json
+      }
+      salvar_combo: {
+        Args: {
+          p_combo_id: string
+          p_item_principal_id: number
+          p_modo: string
+          p_nome: string
+          p_preco_total: number
+          p_produtos: Json
+          p_subprodutos: Json
+        }
+        Returns: string
+      }
+      salvar_subproduto: {
+        Args: {
+          p_ativo: boolean
+          p_categoria: string
+          p_controla_estoque: boolean
+          p_id: string
+          p_minimo: number
+          p_nome: string
+          p_preco: number
+          p_quantidade: number
+          p_unidade_medida: string
+        }
+        Returns: string
       }
       saude_plataforma: {
         Args: { p_dias?: number }
@@ -3286,17 +5293,41 @@ export type Database = {
       }
       slug_reservado: { Args: { p_slug: string }; Returns: boolean }
       slugify_tenant: { Args: { p_texto: string }; Returns: string }
-      tenant_atual_id: { Args: never; Returns: string }
+      telefone_br_valido: { Args: { p_tel: string }; Returns: boolean }
+      tenant_atual_id: { Args: Record<PropertyKey, never>; Returns: string }
       tenant_atual_tem_addon: { Args: { p_addon: string }; Returns: boolean }
       tenant_atual_tem_modulo: { Args: { p_modulo: string }; Returns: boolean }
-      tenant_do_usuario_atual: { Args: never; Returns: string }
+      tenant_do_usuario_atual: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       tenant_tem_modulo: {
         Args: { p_modulo: string; p_tenant_id: string }
         Returns: boolean
       }
+      texto_comparavel: { Args: { p_texto: string }; Returns: string }
+      texto_reais: { Args: { p_valor: number }; Returns: string }
       verificar_senha_admin: {
         Args: { p_password: string; p_username?: string }
         Returns: boolean
+      }
+      vigia_aceitar: { Args: { p_migration: string }; Returns: number }
+      vigia_avisar_sentry: {
+        Args: { p_abertas: number; p_objetos: string[] }
+        Returns: boolean
+      }
+      vigia_catalogo_atual: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          hash: string
+          objeto: string
+          tipo: string
+        }[]
+      }
+      vigia_conferir: { Args: Record<PropertyKey, never>; Returns: number }
+      vigia_evento_sentry: {
+        Args: { p_abertas: number; p_dsn: string; p_objetos: string[] }
+        Returns: Json
       }
     }
     Enums: {
