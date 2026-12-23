@@ -67,6 +67,13 @@
 -- Idempotente.
 -- ══════════════════════════════════════════════════════════════════
 
+-- Espera no máximo 5 segundos pelo bloqueio de cada tabela (integração da
+-- rodada 258, menor da revisão): criar ou trocar o gatilho pede um bloqueio
+-- forte em products, users e operator_logs. Com uma consulta longa aberta, a
+-- migration falha e pode ser repetida, em vez de deixar o caixa na fila atrás
+-- dela.
+SET lock_timeout = '5s';
+
 -- ── 1. Antes dos gatilhos, as sequências ───────────────────────────
 DO $$
 DECLARE
@@ -128,5 +135,7 @@ DROP TRIGGER IF EXISTS users_id_pelo_banco ON public.users;
 CREATE TRIGGER users_id_pelo_banco
   BEFORE INSERT OR UPDATE OF id ON public.users
   FOR EACH ROW EXECUTE FUNCTION public.id_pelo_banco();
+
+RESET lock_timeout;
 
 SELECT public.vigia_aceitar('20270320_ids_pelo_banco');
