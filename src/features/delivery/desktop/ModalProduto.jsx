@@ -12,6 +12,7 @@ import { useGaleriaFotos } from "@/features/delivery/hooks/useGaleriaFotos";
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { desvincularGrupoProduto, listarBibliotecaGrupos, vincularGrupoProduto } from "@/features/delivery/dados/admin";
 import NovoGrupoExtrasInline from "@/features/delivery/desktop/NovoGrupoExtrasInline";
+import { srcDaFoto } from "@/features/delivery/regras/fotoDoDelivery";
 
 // Modal criar/editar item do delivery.
 // Addon: só a camada de delivery (foto/descrição/disponível/ordem) —
@@ -137,7 +138,9 @@ export default function ModalProduto({
     setErro("");
   };
 
-  const temFoto = !!(fotoPreview || fotoUrl);
+  // Só endereço de imagem que o navegador não executa vai para o src.
+  const srcFoto = srcDaFoto(fotoPreview || fotoUrl);
+  const temFoto = !!srcFoto;
 
   const categorias = useMemo(
     () => [...new Set(products.map((p) => p.category).filter(Boolean))].sort(),
@@ -389,7 +392,7 @@ export default function ModalProduto({
                 title="Clique para trocar a foto"
               >
                 {temFoto ? (
-                  <img className="delivery-view__foto-preview" src={fotoPreview || fotoUrl} alt="Prévia da foto do produto" />
+                  <img className="delivery-view__foto-preview" src={srcFoto} alt="Prévia da foto do produto" />
                 ) : (
                   <div className="delivery-view__foto-vazia">
                     <LuImage size={26} />

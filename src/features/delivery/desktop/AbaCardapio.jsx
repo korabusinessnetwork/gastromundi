@@ -9,6 +9,7 @@ import {
 import CardProduto from "./CardProduto";
 import ModalProduto from "./ModalProduto";
 import ModalImportar from "@/features/delivery/desktop/ModalImportar";
+import SecaoCombosDelivery from "./SecaoCombosDelivery";
 
 // ════════════════════════════════════════════════════════════════
 // ABA 1 — Cardápio (importação no addon / cadastro no standalone)
@@ -181,6 +182,10 @@ export default function AbaCardapio({
           )}
         </div>
       )}
+
+      {/* Combos: entram no site sozinhos; aqui o dono tira um combo só do
+          site e coloca foto e descrição. Não aparece enquanto carrega. */}
+      {!carregando && <SecaoCombosDelivery isAdmin={isAdmin} tenant={tenant} aviso={aviso} />}
 
       {escolhendoImport && (
         <ModalImportar
