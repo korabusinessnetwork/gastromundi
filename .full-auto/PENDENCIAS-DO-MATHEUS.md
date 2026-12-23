@@ -3,6 +3,16 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AC. O super-admin desligado perde na hora o acesso ao Console da Kora (rodada 260)
+
+1. **Publicar o app** (PR e merge). Ele funciona igual antes da migration.
+2. **Consulta só de leitura antes da migration** (specs/super-admin-ativo-no-cadastro.md, seção 8): tem de vir a linha "1. continua
+   entrando no Console" com o seu login. Ela também lista quem ficaria de fora.
+3. **Aplicar a `20270314_super_admin_ativo_no_cadastro`.** Ela se recusa a entrar se fosse trancar todo mundo para fora.
+4. **Abrir o Console com o seu login** e conferir que a lista de estabelecimentos aparece.
+5. Daqui para a frente, para tirar alguém da equipe da Kora, desligue o cadastro da pessoa. Bloquear só a conta em
+   Authentication não vale na hora.
+
 ## AB. Botão Falar com a loja no WhatsApp (rodada 250 do delivery, 2026-12-23)
 
 O número 250 saiu igual ao da rodada da taxa da maquininha, feita ao mesmo tempo por outra sessão (seção AA).

@@ -48,6 +48,9 @@ vi.mock("@/features/console/console", async () => {
   return {
     ...real,
     listarEstabelecimentos: mockListarEstabelecimentos,
+    // Quem abre estes testes tem o acesso valendo; o acesso desligado tem arquivo
+    // próprio (ConsolePage.acessoDesligado.test.jsx).
+    conferirAcessoAoConsole: async () => true,
     listarPlanos: mockListarPlanos,
     listarAssinaturas: mockListarAssinaturas,
     provisionarEstabelecimento: mockProvisionar,

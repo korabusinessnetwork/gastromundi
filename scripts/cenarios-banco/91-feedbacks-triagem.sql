@@ -30,6 +30,15 @@ EXCEPTION WHEN insufficient_privilege THEN
   RETURN true;
 END $$;
 
+-- O super-admin de verdade, com cadastro ativo e a conta dele (a guarda das RPCs
+-- do Console confere o cadastro desde a 20270314). Vale na transação aberta.
+CREATE OR REPLACE FUNCTION teste.como_dono91() RETURNS void LANGUAGE sql AS $$
+  INSERT INTO auth.users (id, email) VALUES ('ad000000-0000-0000-0000-000000000001', 'dono@kora.test');
+  INSERT INTO public.users (id, name, username, role, active, tenant_id, auth_id)
+  VALUES (9001, 'Dono da plataforma', 'dono', 'plataforma', true, NULL, 'ad000000-0000-0000-0000-000000000001');
+  SELECT set_config('request.jwt.claims', '{"sub": "ad000000-0000-0000-0000-000000000001", "role": "authenticated", "email": "dono@kora.test", "app_metadata": {"gastro_role": "plataforma", "tenant_id": null}}', true);
+$$;
+
 -- 1. O garçom insere pela API um relato já aprovado, com plano e decisão dele.
 BEGIN;
 SELECT teste.como('garcom', :A); SET LOCAL ROLE authenticated;
@@ -92,7 +101,7 @@ INSERT INTO public.feedbacks (id, tenant_id, origem, texto, triagem, plano, tria
   ('fb000000-0000-0000-0000-000000000004', :A, 'equipe', 'cenario 4, aprovar', 'aguardando_aprovacao', 'plano 4', now()),
   ('fb000000-0000-0000-0000-000000000005', :A, 'equipe', 'cenario 4, ajustar', 'aguardando_aprovacao', 'plano 5', now());
 
-SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
+SELECT teste.como_dono91(); SET LOCAL ROLE authenticated;
 SELECT public.decidir_plano_relato('fb000000-0000-0000-0000-000000000004', true, 'pode fazer');
 SELECT public.pedir_ajuste_plano_relato('fb000000-0000-0000-0000-000000000005', 'explique melhor');
 RESET ROLE;
@@ -200,7 +209,7 @@ SELECT teste.conferir((SELECT texto = 'cenario 6, texto corrigido pelo gerente' 
   '6. gerente corrige o texto, a tela e o autor do relato que ainda não foi analisado');
 
 -- O dono aprova o plano pelo Console: a RPC continua mudando a triagem.
-SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
+SELECT teste.como_dono91(); SET LOCAL ROLE authenticated;
 SELECT public.decidir_plano_relato('fb000000-0000-0000-0000-000000000072', true, 'pode fazer');
 RESET ROLE;
 SELECT teste.conferir((SELECT triagem = 'aprovado' AND decisao_obs = 'pode fazer' AND decidido_por IS NOT NULL

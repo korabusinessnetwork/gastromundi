@@ -26,7 +26,7 @@ import "./ConsoleLoginPage.css";
  * de segurança. A fronteira REAL é o banco: RLS `is_super_admin()` + RPCs
  * SECURITY DEFINER + REVOKE FROM PUBLIC. Mesmo que esta UI fosse forçada,
  * nenhuma leitura/escrita de plataforma passa sem o claim
- * `gastro_role='plataforma'` no JWT.
+ * `gastro_role='plataforma'` no JWT e o cadastro ativo em `users` (20270314).
  *
  * Por que é intuitiva (Princípio nº1): uma tela, dois campos, uma ação
  * ("Entrar"). Estados de carregando/erro têm feedback humano imediato e a

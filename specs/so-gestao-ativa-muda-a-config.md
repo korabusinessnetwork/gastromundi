@@ -241,6 +241,9 @@ SELECT public.vigia_aceitar('volta_20270313');  -- senão o vigia avisa como mud
 As duas consultas de antes e as duas de depois rodaram no Postgres descartável, com uma loja de cada situação.
 
 ## 10. O Console da Kora: um super-admin desligado ainda age? Sim
+**Resolvido na rodada 260** (`20270314_super_admin_ativo_no_cadastro.sql`, `specs/super-admin-ativo-no-cadastro.md`), com
+um desenho mais leve que o proposto no fim desta seção. O texto abaixo é o levantamento de antes.
+
 **O que foi conferido.** `tenants`, `tenant_addons`, `assinaturas` e `assinaturas_pagamentos` não têm regra que deixe
 alguém gravar direto. Quem grava são as funções do Console, e a guarda delas é `is_super_admin()`, que olha só o cargo
 `plataforma` do token.

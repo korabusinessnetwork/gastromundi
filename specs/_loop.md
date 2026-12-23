@@ -1,3 +1,12 @@
+## Rodada 260, o super-admin desligado perde na hora o acesso ao Console da Kora, 2026-12-23
+- Pedido do dono: "Sim" para começar a construir a trava do Console (TD071, achado na rodada 253).
+- Migration 20270314, cenário 144, spec specs/super-admin-ativo-no-cadastro.md, decisão 060.
+- Revisão aprovada na primeira volta. Segurança com três focos e verificadores: nenhuma brecha, um achado baixo de tela.
+- Na integração: o Console confere o acesso também ao trocar de aba, ao abrir pagamentos e com uma loja só na lista. Sem isso
+  o desligado lia R$ 0,00 recebido no mês. Seis testes, quatro vistos falhando antes.
+- Aprendizado: guarda usada em regra de tabela roda por linha. SECURITY DEFINER direto nela deixava a leitura dos
+  restaurantes cerca de 70% mais lenta; a conferência do cadastro ficou numa auxiliar que só quem é da plataforma alcança.
+- Falta o dono: autorizar a publicação e, depois do deploy, a consulta de antes e a migration (seção AC das pendências).
 ## Cozinha por rodada (20270311) aplicada em produção, 2026-12-23
 - Aplicada em transação única, com autorização própria do dono, com 14 comandas abertas e nenhuma mudança nelas desde o dia 20.
 - Antes: nenhum produto ativo com "Vai para a cozinha preparar" desligado e vigia sem diferença.
