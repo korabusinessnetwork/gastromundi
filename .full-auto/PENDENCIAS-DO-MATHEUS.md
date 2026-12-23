@@ -5,7 +5,9 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## Z. O estoque do delivery baixa junto com a venda (2026-12-22, sessão do delivery)
 
-1. **Aplicar a migration `20270306_delivery_baixa_junto_com_a_venda`** e conferir a função e as permissões. A ordem
+1. **[feito em 2026-12-23, com a sua autorização, depois do deploy do app; antes: a consulta abaixo vazia e o vigia sem
+   diferença; depois: vigia sem diferença e com a 20270306 registrada, a venda baixa o estoque e gera os avisos, a conta
+   fechada ao app]** **Aplicar a migration `20270306_delivery_baixa_junto_com_a_venda`** e conferir a função e as permissões. A ordem
    é livre: o app novo baixa pelo caminho antigo enquanto o banco não tem a migration, e o app antigo (aba aberta de
    antes) não baixa nada com o banco novo, porque quem baixa passa a ser o banco. Até aplicar, continua a lacuna antiga:
    se a resposta da venda do delivery se perde, o estoque daquela entrega não baixa.
