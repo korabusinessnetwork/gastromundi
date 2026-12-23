@@ -8,16 +8,39 @@ import { produtosParaImportar, sanitizarCamposConfig, aplicarMudancaDeFaixa } fr
 
 // ── config_delivery ────────────────────────────────────────────────
 
-const COLUNAS_CONFIG =
+const COLUNAS_CONFIG_ANTES_DA_20270308 =
   "tenant_id, aberto, pedido_minimo, tempo_preparo_min, horario, faixas_taxa, origem_lat, origem_lng, endereco_origem, endereco_origem_bloqueado, permite_retirada, whatsapp_no_aceite, aceite_automatico, espelhar_desabilitado, sincronizar_automatico, updated_at";
 
-/** Lê a config do delivery do tenant (ou null se ainda não existe). */
+// O WhatsApp da loja (rodada 250) nasce na 20270308. A Vercel publica o app a
+// cada push na main, e a migration é aplicada no Supabase depois: nesse
+// intervalo, pedir a coluna nova faz o banco recusar a consulta inteira, e
+// todas as telas que leem esta configuração (painel, aba Pedidos, celular)
+// ficariam sem ela. Com a recusa de coluna inexistente, a leitura é refeita
+// sem a coluna nova, como em lerComColunasNovas (dados/deliveryPedidos.js).
+const COLUNAS_CONFIG = `${COLUNAS_CONFIG_ANTES_DA_20270308}, whatsapp_loja`;
+
+/**
+ * O banco recusou por causa de uma coluna que ele ainda não tem: 42703 é o
+ * Postgres (coluna inexistente na consulta), PGRST204 é o PostgREST (coluna
+ * do corpo que ele não conhece).
+ */
+function colunaInexistente(error) {
+  return error?.code === "42703" || error?.code === "PGRST204";
+}
+
+/**
+ * Lê a config do delivery do tenant (ou null se ainda não existe).
+ * `semWhatsappDaLoja` vem true quando o banco ainda não tem a coluna do
+ * WhatsApp da loja (antes da 20270308): a aba Entrega trava o campo e diz
+ * por quê, e o resto da tela funciona igual.
+ * @returns {Promise<{data: object|null, error: any, semWhatsappDaLoja?: boolean}>}
+ */
 export async function carregarConfigDelivery() {
-  const { data, error } = await supabase
-    .from("config_delivery")
-    .select(COLUNAS_CONFIG)
-    .maybeSingle();
-  return { data, error };
+  const ler = (colunas) => supabase.from("config_delivery").select(colunas).maybeSingle();
+  const primeira = await ler(COLUNAS_CONFIG);
+  if (!colunaInexistente(primeira.error)) return { data: primeira.data, error: primeira.error };
+  const { data, error } = await ler(COLUNAS_CONFIG_ANTES_DA_20270308);
+  return { data, error, semWhatsappDaLoja: !error };
 }
 
 /**
@@ -46,14 +69,24 @@ export async function atualizarConfigDelivery(tenantId, campos) {
   if (Object.keys(limpos).length === 0) {
     return { data: null, error: new Error("nada para gravar") };
   }
-  const { data, error } = await supabase
+  const gravar = (colunas) => supabase
     .from("config_delivery")
     .upsert(
       { ...limpos, tenant_id: tenantId, updated_at: new Date().toISOString() },
       { onConflict: "tenant_id" },
     )
-    .select(COLUNAS_CONFIG)
+    .select(colunas)
     .single();
+  const primeira = await gravar(COLUNAS_CONFIG);
+  // Banco sem a coluna do WhatsApp da loja (antes da 20270308): a gravação
+  // recusada não gravou nada (é uma instrução só), e é refeita devolvendo as
+  // colunas de antes. Quem tentou gravar o próprio WhatsApp da loja recebe a
+  // recusa como veio: sem a coluna, não há onde guardar o número.
+  const mandouOWhatsapp = Object.prototype.hasOwnProperty.call(limpos, "whatsapp_loja");
+  if (!colunaInexistente(primeira.error) || mandouOWhatsapp) {
+    return { data: primeira.data, error: primeira.error };
+  }
+  const { data, error } = await gravar(COLUNAS_CONFIG_ANTES_DA_20270308);
   return { data, error };
 }
 

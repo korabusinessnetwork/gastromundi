@@ -17,6 +17,7 @@ import { pedidoAntigo } from "@/features/delivery/regras/pedirDeNovo";
 import { useSairDoModal } from "./useSairDoModal";
 import { useRepetirEnquantoVisivel } from "./useRepetirEnquantoVisivel";
 import PedirDeNovo from "./PedirDeNovo";
+import BotaoFalarComALoja from "./BotaoFalarComALoja";
 import { LuReceipt } from "react-icons/lu";
 import "./MeusPedidos.css";
 
@@ -100,7 +101,7 @@ export function rotuloAtualizacao(em, agora) {
 // aba à vista.
 const TIQUE_DO_ROTULO_MS = 15 * 1000;
 
-function Pedido({ pedido, agora, pedirDeNovo, onVerCardapio }) {
+function Pedido({ pedido, agora, pedirDeNovo, onVerCardapio, whatsappDaLoja }) {
   const { indice, rotulo, cancelado, etapas } = situacaoDoPedido(pedido);
   const itens = Array.isArray(pedido.itens) ? pedido.itens : [];
 
@@ -144,6 +145,11 @@ function Pedido({ pedido, agora, pedirDeNovo, onVerCardapio }) {
         </span>
       </div>
 
+      {/* Falar com a loja sobre ESTE pedido: a mensagem já leva o número,
+          e a loja não precisa perguntar qual é. Vale também para o
+          cancelado, que é justamente quando a pessoa quer saber o porquê. */}
+      <BotaoFalarComALoja whatsapp={whatsappDaLoja} numeroDoPedido={pedido.numero} onde="pedido" />
+
       {pedirDeNovo && pedidoAntigo(pedido, agora) && (
         <PedirDeNovo pedido={pedido} {...pedirDeNovo} onVerCardapio={onVerCardapio} />
       )}
@@ -154,6 +160,8 @@ function Pedido({ pedido, agora, pedirDeNovo, onVerCardapio }) {
 /**
  * `pedirDeNovo` é o que o botão de cada pedido precisa saber da página:
  * { cardapio, travado, itensNaSacola, onRefazer } (ver PedirDeNovo.jsx).
+ * `whatsappDaLoja` é o número do botão "Falar com a loja no WhatsApp" de cada
+ * pedido; null esconde o botão.
  */
 export default function MeusPedidos({
   pedidos,
@@ -164,6 +172,7 @@ export default function MeusPedidos({
   onTentarDeNovo,
   onEsquecer,
   pedirDeNovo = null,
+  whatsappDaLoja = null,
 }) {
   // Sair daqui: tocar fora ou apertar Esc. Arrastar para selecionar
   // texto dentro do painel NÃO fecha — era esse o defeito.
@@ -226,7 +235,14 @@ export default function MeusPedidos({
           )}
 
           {lista.map((p) => (
-            <Pedido key={p.numero} pedido={p} agora={agora} pedirDeNovo={pedirDeNovo} onVerCardapio={onFechar} />
+            <Pedido
+              key={p.numero}
+              pedido={p}
+              agora={agora}
+              pedirDeNovo={pedirDeNovo}
+              onVerCardapio={onFechar}
+              whatsappDaLoja={whatsappDaLoja}
+            />
           ))}
 
           {temPedidos && (

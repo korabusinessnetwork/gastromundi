@@ -1491,7 +1491,12 @@ CREATE TABLE public.config_delivery (
   permite_retirada          boolean NOT NULL DEFAULT false,                    -- 20261206 — aceita retirada no balcão
   whatsapp_no_aceite        boolean NOT NULL DEFAULT false,                    -- 20261211 — confirma no WhatsApp ao aceitar
   espelhar_desabilitado     boolean NOT NULL DEFAULT false,                    -- 20261213 — desabilitar no PDV tira do cardápio online
-  sincronizar_automatico    boolean NOT NULL DEFAULT false                     -- 20261215 — produto novo do PDV entra sozinho
+  sincronizar_automatico    boolean NOT NULL DEFAULT false,                    -- 20261215 — produto novo do PDV entra sozinho
+  -- 20270308: o WhatsApp da loja para o botão Falar com a loja do cardápio
+  -- online, só dígitos (DDD e número, a mesma régua do telefone do cliente);
+  -- nulo esconde o botão. A vitrine lê por delivery_contato_da_loja(p_slug).
+  whatsapp_loja             text CONSTRAINT config_delivery_whatsapp_loja_valido
+                              CHECK (whatsapp_loja IS NULL OR whatsapp_loja ~ '^(1[1-9]|[2-9][0-9])([2-9][0-9]{7}|9[0-9]{8})$')
 );
 
 CREATE TABLE public.delivery_entregadores (
@@ -1880,6 +1885,8 @@ CREATE TABLE public.vigia_conferencias (
 --   (avança ou volta um passo de uma rodada da comanda; exige a permissão Cozinha, como a de cima, e a situação que
 --    a tela viu: se outra estação mexeu antes, devolve moveu = false. Devolve sempre os itens e as rodadas como
 --    estão, com a hora, para a tela trocar os dois juntos)
+-- delivery_contato_da_loja(p_slug text)                     → 20270308 (pública: anon e authenticated; devolve só
+--   {"whatsapp": dígitos ou null}; slug desconhecido, loja fora da vitrine e loja sem número respondem igual)
 -- produto_acabou(bigint, uuid) / combo_acabou(uuid, uuid)   → 20270302 (só o servidor: a regra que cardapio_publico,
 --   montar_grupo_escolha_delivery e criar_pedido_delivery consultam)
 -- salvar_taxa_pagamento(p_estabelecimento uuid, p_metodo text, p_taxa numeric, p_dias int, p_vale_desde date, p_anteriores boolean) → 20270310
