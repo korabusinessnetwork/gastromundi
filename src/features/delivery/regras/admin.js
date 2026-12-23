@@ -334,7 +334,7 @@ export function validarWhatsappDaLoja(texto) {
  * virar "55987654321", um número de DDD 55 que passa na régua e gravava. Agora
  * sobra "987654321", e a validação recusa com a frase de sempre. A única vez
  * em que o 55 fica é o "+55" sozinho: sem ele o campo ficaria vazio, e vazio
- * apaga o número ao sair do campo; com ele, a pessoa vê "(55" e a frase.
+ * apaga o número ao sair do campo; com ele, a pessoa vê "55" e a frase.
  *
  * Digitar no campo nunca produz o "+", porque o campo só mostra a máscara;
  * então isso só acontece com o número colado ou preenchido pelo navegador, e

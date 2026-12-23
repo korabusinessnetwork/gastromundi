@@ -1427,7 +1427,12 @@ CREATE TABLE public.config_delivery (
   permite_retirada          boolean NOT NULL DEFAULT false,                    -- 20261206 — aceita retirada no balcão
   whatsapp_no_aceite        boolean NOT NULL DEFAULT false,                    -- 20261211 — confirma no WhatsApp ao aceitar
   espelhar_desabilitado     boolean NOT NULL DEFAULT false,                    -- 20261213 — desabilitar no PDV tira do cardápio online
-  sincronizar_automatico    boolean NOT NULL DEFAULT false                     -- 20261215 — produto novo do PDV entra sozinho
+  sincronizar_automatico    boolean NOT NULL DEFAULT false,                    -- 20261215 — produto novo do PDV entra sozinho
+  -- 20270308: o WhatsApp da loja para o botão Falar com a loja do cardápio
+  -- online, só dígitos (DDD e número, a mesma régua do telefone do cliente);
+  -- nulo esconde o botão. A vitrine lê por delivery_contato_da_loja(p_slug).
+  whatsapp_loja             text CONSTRAINT config_delivery_whatsapp_loja_valido
+                              CHECK (whatsapp_loja IS NULL OR whatsapp_loja ~ '^(1[1-9]|[2-9][0-9])([2-9][0-9]{7}|9[0-9]{8})$')
 );
 
 CREATE TABLE public.delivery_entregadores (
@@ -1812,6 +1817,8 @@ CREATE TABLE public.vigia_conferencias (
 -- marcar_produto_acabou(p_produto_id bigint, p_so_hoje boolean) / desmarcar_produto_acabou(p_produto_id bigint) → 20270302
 --   (a cozinha avisa que acabou ou que voltou; exigem a permissão Cozinha efetiva, cadastro ativo e mensalidade
 --    em dia; só gravam em produtos_em_falta)
+-- delivery_contato_da_loja(p_slug text)                     → 20270308 (pública: anon e authenticated; devolve só
+--   {"whatsapp": dígitos ou null}; slug desconhecido, loja fora da vitrine e loja sem número respondem igual)
 -- produto_acabou(bigint, uuid) / combo_acabou(uuid, uuid)   → 20270302 (só o servidor: a regra que cardapio_publico,
 --   montar_grupo_escolha_delivery e criar_pedido_delivery consultam)
 -- jarvas_resumo_vendas(p_desde timestamptz, p_limite_produtos int) → 20260709_jarvas_resumo_vendas.sql

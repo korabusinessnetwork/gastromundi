@@ -52,6 +52,7 @@ confiável):
 | `cardapio_publico(slug)` | slug do tenant | categorias, produtos ativos disponíveis p/ delivery (foto, descrição, preço), grupos de complemento **e grupos de escolha do produto** (com a regra de cobrança), combos (com foto, descrição, o que vem neles e grupos de escolha), status aberto/fechado e `recebe_pedidos` (falso quando a assinatura do estabelecimento não está ativa) |
 | `calcular_taxa_entrega(slug, cep)` | slug + CEP | bairro (ViaCEP), taxa da faixa, tempo estimado — ou "fora da área de entrega" |
 | `criar_pedido_delivery(slug, payload)` | carrinho + endereço + pagamento | nº do pedido + status; **revalida cada preço e a taxa server-side** antes de gravar |
+| `delivery_contato_da_loja(slug)` | slug do tenant | só `{"whatsapp": dígitos ou null}`, o número que a loja cadastrou na aba Entrega para o botão **Falar com a loja no WhatsApp** (20270308); slug desconhecido, loja fora da vitrine e loja sem número respondem igual |
 | `meus_pedidos_delivery(slug, dispositivo)` | slug + UUID do aparelho (um por loja desde 20270207) | os pedidos DAQUELE aparelho naquela loja (máx. 20), com status e, por item, o que o cliente escolheu (produto ou combo, escolhas, observação; 20270303, com até 200 escolhas detalhadas por pedido), para o **Pedir de novo**; o banco compara pela impressão do aparelho por estabelecimento e nunca guarda o id cru |
 
 - As RPCs são `SECURITY DEFINER`, com `REVOKE FROM PUBLIC/anon` no que for tabela e

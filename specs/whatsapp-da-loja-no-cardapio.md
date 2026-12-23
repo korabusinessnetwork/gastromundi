@@ -393,7 +393,7 @@ e a validação, que não mudou, recusa o que sobrar com a frase de sempre; nada
 
 Uma decisão a mais, registrada: **o "+55" sozinho continua "55"**. Tirar o 55 ali deixaria o campo vazio, e
 vazio é válido e apaga o número ao sair do campo: colar só o "+55" por engano tiraria o botão do cardápio de
-todos os clientes com um "Configurações salvas.". Mantido o 55, a pessoa vê "(55" e a frase de erro, e nada
+todos os clientes com um "Configurações salvas.". Mantido o 55, a pessoa vê "55" e a frase de erro, e nada
 grava (prevenção de erro antes da mensagem de erro). O pedido dizia "qualquer que seja o tamanho"; este é o
 único tamanho em que tirar o 55 mudaria o efeito de recusar para apagar, por isso a exceção.
 

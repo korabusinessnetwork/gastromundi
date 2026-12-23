@@ -3,6 +3,16 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AA. Botão Falar com a loja no WhatsApp (rodada 250, 2026-12-23, sessão do delivery)
+
+1. **Aplicar a migration `20270308_delivery_whatsapp_da_loja`** depois do deploy do app, e conferir só lendo: a coluna
+   `config_delivery.whatsapp_loja` com o CHECK, a função `delivery_contato_da_loja` com o visitante podendo chamar, e
+   `SELECT public.delivery_contato_da_loja('slug-que-nao-existe')` devolvendo `{"whatsapp": null}`. Antes de aplicar, o
+   campo aparece travado na aba Entrega com o motivo e o botão não aparece no cardápio; nada quebra.
+2. Depois de aplicar, cadastrar o número em Delivery, aba Entrega, campo WhatsApp da loja, para o botão aparecer.
+3. **Decidir:** o campo WhatsApp da loja deve aparecer também nas Configurações do celular e na aba Delivery das
+   Configurações do computador? Hoje ele só existe na aba Entrega do painel do delivery.
+
 ## Z. O estoque do delivery baixa junto com a venda (2026-12-22, sessão do delivery)
 
 1. **[feito em 2026-12-23, com a sua autorização, depois do deploy do app; antes: a consulta abaixo vazia e o vigia sem

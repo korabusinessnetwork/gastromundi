@@ -21,8 +21,10 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-23",
-    titulo: "Estoque do delivery baixando junto com a venda",
+    titulo: "Falar com a loja no WhatsApp pelo cardápio online e estoque do delivery baixando junto com a venda",
     itens: [
+      { tipo: "novo", texto: "Cardápio online: o cliente pode falar com a loja no WhatsApp por um botão, com a mensagem já escrita. Em Meus pedidos, cada pedido tem o seu botão, com o número do pedido na mensagem." },
+      { tipo: "novo", texto: "Delivery, aba Entrega: campo WhatsApp da loja, onde se cadastra o número do botão. Deixar vazio esconde o botão do cardápio online." },
       { tipo: "interno", texto: "A baixa do estoque junto com a venda do delivery passou a valer no banco em uso." },
     ],
   },
