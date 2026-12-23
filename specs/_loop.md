@@ -1,3 +1,10 @@
+## Cozinha por rodada (20270311) aplicada em produção, 2026-12-23
+- Aplicada em transação única, com autorização própria do dono, com 14 comandas abertas e nenhuma mudança nelas desde o dia 20.
+- Antes: nenhum produto ativo com "Vai para a cozinha preparar" desligado e vigia sem diferença.
+- Depois: as 14 comandas com uma rodada cada, na mesma situação de antes; itens, horas e última mudança idênticos (comparados
+  por resumo); os dois gatilhos ligados em pending e as regras dela iguais; as oito funções iguais às da migration, com uma
+  versão de cada, e só cozinha_mover_rodada aberta para quem está logado; vigia sem diferença.
+- Com isso, as quatro migrations das rodadas 250 a 254 estão em produção.
 ## Merge das rodadas 250 a 254 e três das quatro migrations aplicadas em produção, 2026-12-23
 - PR #332 mesclado na main depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então, com outra
   autorização dele, foram aplicadas a 20270313, a 20270310 e a 20270312, cada uma em transação única.

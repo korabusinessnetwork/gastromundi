@@ -12,9 +12,9 @@ Ordem: primeiro o deploy do app, depois as migrations. O app novo funciona sem e
    - os produtos ativos com "Vai para a cozinha preparar" desligado (specs/cozinha-por-rodada.md, seção 7). Depois da
      `20270311` eles somem da cozinha quando lançados sozinhos, e hoje não há tela para religar;
    - as duas da `20270313` (specs/so-gestao-ativa-muda-a-config.md, seção 9): gestão que ficaria sem salvar a configuração.
-2. **[as três primeiras feitas em 2026-12-23, com a sua autorização; conferido: as funções iguais às das migrations, uma versão
+2. **[as quatro feitas em 2026-12-23, com a sua autorização; conferido: as funções iguais às das migrations, uma versão
    de cada, as três travas em `config`, as duas tabelas novas com RLS, isolamento e sem gravação direta, o vigia sem diferença e
-   com as três registradas. FALTA a `20270311`]** **Aplicar, nesta ordem:** `20270313_so_gestao_ativa_muda_a_config`, `20270310_taxas_dos_meios_de_pagamento`,
+   com as quatro registradas; as 14 comandas abertas viraram 1ª rodada, com os mesmos itens, horas e situação]** **Aplicar, nesta ordem:** `20270313_so_gestao_ativa_muda_a_config`, `20270310_taxas_dos_meios_de_pagamento`,
    `20270312_pedir_a_conta` e, de preferência fora do pico, `20270311_cozinha_por_rodada`.
 3. **Cadastrar as taxas** em Configurações, Meios de Pagamento, com os números do contrato. Se a taxa já é lançada como
    despesa, escolher um jeito só.
