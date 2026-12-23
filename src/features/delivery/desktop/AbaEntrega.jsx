@@ -6,7 +6,7 @@ import { LuTrash2, LuPlus, LuTruck, LuLock, LuLockOpen, LuMessageCircle, LuStore
 import {
   carregarConfigDelivery, atualizarConfigDelivery, mudarFaixaDeTaxa, faixaResumo, validarFaixa, formatarCep, temFaixasKm
 } from "@/features/delivery/deliveryAdmin";
-import { validarWhatsappDaLoja, digitosDoWhatsappDaLoja, mostrarWhatsappDaLoja } from "@/features/delivery/regras/admin";
+import { useCampoWhatsappDaLoja } from "@/features/delivery/hooks/useCampoWhatsappDaLoja";
 import MapaRaioEntrega from "./MapaRaioEntrega";
 import { geocodificarEndereco, sugerirEnderecos } from "@/features/delivery/delivery";
 import { comUid } from "@/lib/uidLista";
@@ -65,19 +65,18 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
   // WhatsApp da loja (rodada 250): o número do botão "Falar com a loja no
   // WhatsApp" do cardápio online. O campo guarda só os dígitos e mostra com a
   // máscara; o aviso de número errado só aparece depois que a pessoa sai do
-  // campo, como no telefone do checkout. `semWhatsappDaLoja` é o banco ainda
-  // sem a coluna (antes da 20270308): o campo trava e diz por quê.
+  // campo, como no telefone do checkout. Com o banco ainda sem a coluna (antes
+  // da 20270308), o campo trava e diz por quê.
   //
-  // `texto` é o que está no campo (só os dígitos) e `visto` é o número do banco
-  // que o campo mostrou por último: o lido ao abrir, o que ele mesmo gravou, ou
-  // o que outra gravação da aba trouxe. Ao sair do campo, grava só se a pessoa
-  // mudou o que viu (ajuste da revisão da rodada 250): comparar com a última
-  // linha do banco gravava o número velho por cima do que outro aparelho tinha
-  // posto, só de passar pelo campo.
+  // A lógica do campo mora no gancho, a mesma das Configurações do computador e
+  // do celular (rodada 275): o campo guarda o que está nele e o número do banco
+  // que mostrou por último, e ao sair dele grava só se a pessoa mudou o que viu
+  // (ajuste da revisão da rodada 250): comparar com a última linha do banco
+  // gravava o número velho por cima do que outro aparelho tinha posto, só de
+  // passar pelo campo.
   const idWhatsapp = useId();
-  const [whatsapp, setWhatsapp] = useState({ texto: "", visto: "" });
-  const [erroWhatsapp, setErroWhatsapp] = useState("");
-  const [semWhatsappDaLoja, setSemWhatsappDaLoja] = useState(false);
+  const whatsapp = useCampoWhatsappDaLoja();
+  const { carregar: carregarWhatsapp, acompanhar: acompanharWhatsapp } = whatsapp;
 
   // Última versão que o banco confirmou (lida ou devolvida ao salvar). É com
   // ela que o pedido mínimo e o tempo de preparo sabem, ao sair do campo, se
@@ -101,13 +100,11 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
       ultimoSalvo.current = cfg;
       setConfig({ ...cfg, faixas_taxa: comUid(cfg.faixas_taxa ?? []) });
       setEnderecoOrigem(cfg.endereco_origem || "");
-      setWhatsapp({ texto: cfg.whatsapp_loja || "", visto: cfg.whatsapp_loja || "" });
-      setErroWhatsapp("");
-      setSemWhatsappDaLoja(!!semColuna);
+      carregarWhatsapp(cfg, { semWhatsappDaLoja: semColuna });
       setModoTaxa(temFaixasKm(cfg.faixas_taxa) ? "km" : "area");
     })();
     return () => { ativo = false; };
-  }, [tentativa]);
+  }, [tentativa, carregarWhatsapp]);
 
   const set = (patch) => setConfig((c) => ({ ...c, ...patch }));
 
@@ -118,8 +115,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
   const mostrarSalvo = (salvo) => {
     ultimoSalvo.current = salvo;
     setConfig({ ...salvo, faixas_taxa: comUid(salvo.faixas_taxa ?? []) });
-    const doBanco = salvo.whatsapp_loja || "";
-    setWhatsapp((w) => (w.texto === w.visto ? { texto: doBanco, visto: doBanco } : w));
+    acompanharWhatsapp(salvo);
   };
 
   // C11 (Rodada 197): grava SÓ os campos recebidos. A cópia desta aba foi lida
@@ -142,16 +138,10 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
   // frase fica embaixo do campo até a pessoa corrigir. Vazio é válido e apaga o
   // número (o botão some do cardápio).
   const salvarWhatsapp = async () => {
-    const { texto, visto } = whatsapp;
-    const r = validarWhatsappDaLoja(texto);
-    if (!r.ok) { setErroWhatsapp(r.erro); return; }
-    setErroWhatsapp("");
-    const gravado = r.valor ?? "";
-    if (gravado === visto) return;
-    if (await salvar({ whatsapp_loja: r.valor })) {
-      // O que a pessoa digitou enquanto gravava continua no campo, por gravar.
-      setWhatsapp((w) => (w.texto === texto ? { texto: gravado, visto: gravado } : { ...w, visto: gravado }));
-    }
+    const r = whatsapp.conferir();
+    if (!r.ok || !r.mudou) return;
+    // O que a pessoa digitou enquanto gravava continua no campo, por gravar.
+    if (await salvar({ whatsapp_loja: r.valor })) whatsapp.gravou(r);
   };
 
   // Campo de número salva ao sair dele, e só se o valor mudou: passar pelo
@@ -482,26 +472,22 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
           inputMode="numeric"
           autoComplete="tel"
           placeholder="(11) 91234-5678"
-          value={mostrarWhatsappDaLoja(whatsapp.texto)}
-          disabled={readOnly || semWhatsappDaLoja}
-          aria-invalid={erroWhatsapp ? true : undefined}
+          value={whatsapp.valorNaTela}
+          disabled={readOnly || whatsapp.semWhatsappDaLoja}
+          aria-invalid={whatsapp.erro ? true : undefined}
           aria-describedby={`${idWhatsapp}-ajuda`}
-          onChange={(e) => {
-            // Sem corte (ajuste 1 da revisão): o +55 colado sai, o resto fica
-            // inteiro à vista e a validação recusa o que não for um número.
-            const texto = digitosDoWhatsappDaLoja(e.target.value);
-            setWhatsapp((w) => ({ ...w, texto }));
-            setErroWhatsapp("");
-          }}
+          // Sem corte (ajuste 1 da revisão): o +55 colado sai, o resto fica
+          // inteiro à vista e a validação recusa o que não for um número.
+          onChange={(e) => whatsapp.digitar(e.target.value)}
           onBlur={salvarWhatsapp}
           onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
         />
-        {erroWhatsapp && (
+        {whatsapp.erro && (
           <div className="delivery-view__hint delivery-view__hint--erro" role="alert">
-            {erroWhatsapp}
+            {whatsapp.erro}
           </div>
         )}
-        {semWhatsappDaLoja && (
+        {whatsapp.semWhatsappDaLoja && (
           <div className="delivery-view__hint">
             Este campo fica disponível assim que a atualização do sistema terminar.
             O resto da configuração continua funcionando normalmente.

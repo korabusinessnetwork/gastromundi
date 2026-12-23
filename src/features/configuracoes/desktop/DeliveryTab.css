@@ -1,0 +1,54 @@
+/**
+ * DeliveryTab.css: só o campo WhatsApp da loja (rodada 275). O resto da aba
+ * (cartões, títulos, ajudas, dias, horários, Salvar) continua nas classes
+ * `.geral-tab__*` e `.delivery-tab__*` de ConfiguracoesView.css.
+ *
+ * Cores só por tokens --gm-* (ADR-007), para cada estabelecimento trocar pelo
+ * tema dele. O foco do campo segue src/styles/inputs.css.
+ */
+
+/* O rótulo é um <label> (o clique nele leva ao campo): ocupa a linha inteira,
+   como o título dos outros cartões. */
+.delivery-tab__whatsapp-titulo {
+  display: block;
+}
+
+.delivery-tab__whatsapp-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Largura de um telefone com a máscara, números tabulares para não "pular"
+   enquanto a pessoa digita. */
+.delivery-tab__campo {
+  width: 100%;
+  max-width: 260px;
+  min-height: 44px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--gm-input-border);
+  background: var(--gm-input-bg);
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.delivery-tab__campo[aria-invalid="true"] {
+  border-color: var(--gm-red);
+}
+
+/* Banco ainda sem a coluna: o campo trava, e a frase embaixo diz por quê. */
+.delivery-tab__campo:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.delivery-tab__campo-erro {
+  color: var(--gm-red);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}

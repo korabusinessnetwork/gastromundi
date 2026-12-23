@@ -366,6 +366,23 @@ export function mostrarWhatsappDaLoja(digitos) {
 }
 
 /**
+ * A frase depois do Salvar da aba Delivery das Configurações, no computador e
+ * no celular (rodada 275). O botão grava o horário, o WhatsApp da loja ou os
+ * dois, e a frase diz o que foi gravado; com os dois, uma frase só.
+ * @param {{horario?: {auto: boolean}|null, whatsapp?: {valor: string|null}|null}} gravado
+ *   o horário salvo e o número salvo, ou nulo para o que não foi
+ * @returns {string}
+ */
+export function mensagemDoSalvarDoDelivery({ horario = null, whatsapp = null } = {}) {
+  if (horario && whatsapp) return "Configurações salvas.";
+  if (horario) return horario.auto ? "Abertura automática salva." : "Abertura automática desligada.";
+  if (whatsapp) {
+    return whatsapp.valor ? "WhatsApp da loja salvo." : "WhatsApp da loja apagado. O botão saiu do cardápio online.";
+  }
+  return "";
+}
+
+/**
  * Sanitiza SÓ os campos que a tela mandou gravar (achado C11, Rodada 197).
  * Cada campo passa pela mesma limpeza de `sanitizarConfig`; o que não veio
  * fica de fora, e o que a tabela não conhece (tenant_id, updated_at, uid) cai.

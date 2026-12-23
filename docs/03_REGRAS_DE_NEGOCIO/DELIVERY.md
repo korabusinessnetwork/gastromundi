@@ -375,11 +375,26 @@ O caminho contrário da confirmação: o **cliente** chama a loja. Pedido do don
   escrito, o 55 sai sempre, então o número colado sem o DDD ("+55 9 8765-4321")
   não vira um número de DDD 55: a frase aparece e nada grava (ajuste da
   revisão).
-- **Com dois aparelhos:** cada gravação da aba traz a configuração como o banco
-  tem agora, e o campo passa a mostrar o número de lá (trocado ou apagado no
-  outro aparelho), a não ser que a pessoa esteja no meio de uma mudança nele.
-  Sair do campo só grava o que a pessoa mudou no número que viu, então passar
-  por ele nunca desfaz a troca feita no outro aparelho (ajuste da revisão).
+- **Também nas Configurações (rodada 275):** o mesmo campo, com a mesma
+  ajuda, a mesma máscara e a mesma frase de erro, está na aba Delivery das
+  Configurações do computador e na seção Delivery das Configurações do celular
+  (teclado de telefone, alvo de toque grande), no último cartão, logo acima do
+  Salvar. Lá ele grava pelo botão **Salvar**, junto com o horário de abertura
+  automática: o Salvar liga quando o horário ou o número mudou, e o número só
+  vai na gravação quando a pessoa o mudou. Com o número errado, o Salvar não
+  grava nada, nem o horário mexido junto: a frase fica embaixo do campo, o
+  cursor volta para ele e aparece "Nada foi salvo: confira o número do WhatsApp
+  da loja.". Depois de salvar, a frase diz o que foi gravado ("WhatsApp da loja
+  salvo.", "WhatsApp da loja apagado. O botão saiu do cardápio online.", ou
+  "Configurações salvas." com o horário junto). As três telas usam a mesma
+  lógica do campo (`useCampoWhatsappDaLoja`, em `features/delivery/hooks`).
+- **Com dois aparelhos:** cada gravação da tela (de qualquer campo, ou o Salvar
+  das Configurações) traz a configuração como o banco tem agora, e o campo passa
+  a mostrar o número de lá (trocado ou apagado no outro aparelho), a não ser que
+  a pessoa esteja no meio de uma mudança nele. Só grava o que a pessoa mudou no
+  número que viu, então passar pelo campo, ou salvar outra coisa, nunca desfaz a
+  troca feita no outro aparelho (ajuste da revisão da rodada 250, e as três telas
+  desde a rodada 275).
 - **O que fica no banco:** `config_delivery.whatsapp_loja`, só os dígitos (DDD e
   número), ou nulo. O CHECK `config_delivery_whatsapp_loja_valido` cobra a mesma
   régua do telefone do cliente no checkout (`telefone_br_valido` e
@@ -402,9 +417,10 @@ O caminho contrário da confirmação: o **cliente** chama a loja. Pedido do don
 - **Sem número, sem botão.** Também sem botão, e sem erro na tela, com o banco
   ainda sem a função (o app sobe antes da migration).
 - **Ordem de deploy:** o app antes, a migration depois. Sem a 20270308, a
-  leitura da configuração cai para as colunas de antes, o campo da aba Entrega
-  fica travado com "Este campo fica disponível assim que a atualização do
-  sistema terminar." e o resto da configuração grava como sempre.
+  leitura da configuração cai para as colunas de antes, o campo (na aba Entrega
+  e nas Configurações do computador e do celular) fica travado com "Este campo
+  fica disponível assim que a atualização do sistema terminar." e o resto da
+  configuração grava como sempre.
 
 ## Impressão da via de produção
 - O pedido de delivery espelha em `pending` **com `launched_at` carimbado** — é
