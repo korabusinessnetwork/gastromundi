@@ -374,7 +374,13 @@ O caminho contrário da confirmação: o **cliente** chama a loja. Pedido do don
   dígitos aparece inteiro no campo e não grava (ajuste 1 da revisão). Com o +55
   escrito, o 55 sai sempre, então o número colado sem o DDD ("+55 9 8765-4321")
   não vira um número de DDD 55: a frase aparece e nada grava (ajuste da
-  revisão).
+  revisão). Quem **digita** o número com o "+" na frente, como o WhatsApp
+  mostra, tem o mesmo resultado (desde a rodada 275, nas três telas): o "+"
+  fica no campo enquanto o que vem depois ainda pode ser o 55, e quando chega o
+  resto do número o 55 sai. Antes o "+" sumia na tecla, o 55 virava DDD, e
+  "+55 98765-4321" digitado (sem o DDD) gravava um número de DDD 55. O "+"
+  sozinho, ou com o 55 sem o resto, não é um número: a frase aparece e nada
+  grava, em vez de o campo gravar vazio.
 - **Também nas Configurações (rodada 275):** o mesmo campo, com a mesma
   ajuda, a mesma máscara e a mesma frase de erro, está na aba Delivery das
   Configurações do computador e na seção Delivery das Configurações do celular
@@ -385,8 +391,10 @@ O caminho contrário da confirmação: o **cliente** chama a loja. Pedido do don
   grava nada, nem o horário mexido junto: a frase fica embaixo do campo, o
   cursor volta para ele e aparece "Nada foi salvo: confira o número do WhatsApp
   da loja.". Depois de salvar, a frase diz o que foi gravado ("WhatsApp da loja
-  salvo.", "WhatsApp da loja apagado. O botão saiu do cardápio online.", ou
-  "Configurações salvas." com o horário junto). As três telas usam a mesma
+  salvo.", "WhatsApp da loja apagado. O botão saiu do cardápio online.",
+  "Configurações salvas." com o horário junto, ou "Configurações salvas. O
+  WhatsApp da loja foi apagado e o botão saiu do cardápio online." com o
+  horário junto e o número apagado). As três telas usam a mesma
   lógica do campo (`useCampoWhatsappDaLoja`, em `features/delivery/hooks`).
 - **Com dois aparelhos:** cada gravação da tela (de qualquer campo, ou o Salvar
   das Configurações) traz a configuração como o banco tem agora, e o campo passa

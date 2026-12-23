@@ -157,6 +157,38 @@ describe("aba Entrega, o campo WhatsApp da loja", () => {
     expect(aviso).not.toHaveBeenCalledWith("Configurações salvas.", "ok");
   });
 
+  // Ajuste 1 da revisão da rodada 275 (mudança de comportamento desta aba): o
+  // "+" do teclado era jogado fora a cada tecla, então digitar o número como o
+  // WhatsApp mostra deixava "5591987654321" (recusado com a frase de número
+  // incompleto), e "+55 98765-4321" (sem o DDD) gravava "55987654321" ao sair
+  // do campo, um número de DDD 55. O campo agora espera o 55 depois do "+".
+  it("digitar o número como o WhatsApp mostra, com o +55, grava o DDD e o número, sem o 55", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1" });
+    const user = userEvent.setup();
+    const campo = await abrir();
+
+    await user.type(campo, "+55 91 98765-4321");
+    expect(campo).toHaveValue("(91) 98765-4321");
+    await user.tab();
+
+    await waitFor(() => expect(banco.escritas).toHaveLength(1));
+    expect(banco.escritas[0].whatsapp_loja).toBe("91987654321");
+    expect(screen.queryByText(ERRO)).not.toBeInTheDocument();
+  });
+
+  it("digitar o +55 sem o DDD não vira um número de DDD 55: a frase aparece e nada grava", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1" });
+    const user = userEvent.setup();
+    const campo = await abrir();
+
+    await user.type(campo, "+55 98765-4321");
+    expect(campo).not.toHaveValue("(55) 98765-4321");
+    await user.tab();
+
+    expect(await screen.findByText(ERRO)).toBeInTheDocument();
+    expect(banco.escritas).toHaveLength(0);
+  });
+
   it("o que passa de 11 dígitos não é cortado em silêncio: aparece inteiro, a frase aparece e nada grava", async () => {
     const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1" });
     const user = userEvent.setup();

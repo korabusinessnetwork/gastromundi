@@ -336,9 +336,10 @@ export function validarWhatsappDaLoja(texto) {
  * em que o 55 fica é o "+55" sozinho: sem ele o campo ficaria vazio, e vazio
  * apaga o número ao sair do campo; com ele, a pessoa vê "55" e a frase.
  *
- * Digitar no campo nunca produz o "+", porque o campo só mostra a máscara;
- * então isso só acontece com o número colado ou preenchido pelo navegador, e
- * não reinterpreta quem digita. Sem o "+", nada sai, nem de 12 ou 13 dígitos:
+ * Quem digita o "+" também chega aqui: o campo guarda o "+" digitado no
+ * começo enquanto o que vem depois ainda pode ser o 55, e quando o resto do
+ * número chega, o 55 sai como no colado (useCampoWhatsappDaLoja, ajuste 1 da
+ * revisão da rodada 275). Sem o "+", nada sai, nem de 12 ou 13 dígitos:
  * "55" seguido de 10 dígitos pode ser o DDD 55 com um dígito a mais, e quem
  * decide é a pessoa, vendo o número inteiro no campo e a frase de erro.
  *
@@ -374,7 +375,13 @@ export function mostrarWhatsappDaLoja(digitos) {
  * @returns {string}
  */
 export function mensagemDoSalvarDoDelivery({ horario = null, whatsapp = null } = {}) {
-  if (horario && whatsapp) return "Configurações salvas.";
+  // Apagar o número tira o botão do cardápio de todos os clientes; a frase diz
+  // isso também quando o horário foi junto (ajuste 1 da revisão da rodada 275).
+  if (horario && whatsapp) {
+    return whatsapp.valor
+      ? "Configurações salvas."
+      : "Configurações salvas. O WhatsApp da loja foi apagado e o botão saiu do cardápio online.";
+  }
   if (horario) return horario.auto ? "Abertura automática salva." : "Abertura automática desligada.";
   if (whatsapp) {
     return whatsapp.valor ? "WhatsApp da loja salvo." : "WhatsApp da loja apagado. O botão saiu do cardápio online.";

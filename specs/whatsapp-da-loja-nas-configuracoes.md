@@ -22,15 +22,18 @@ Por que fica intuitivo:
   aparece?" e "como tiro?") sem ele precisar abrir o cardápio.
 - **A próxima ação está à vista**: o cartão é o último, logo acima do Salvar, que é quem grava o número.
   O Salvar acende assim que o número muda, e apaga de novo se a pessoa volta ao número que estava.
-- **Prevenção antes da mensagem**: a máscara mostra o formato enquanto a pessoa digita, o +55 colado do
-  WhatsApp sai sozinho, e a frase de erro aparece ao sair do campo, antes de tocar em Salvar.
+- **Prevenção antes da mensagem**: a máscara mostra o formato enquanto a pessoa digita, o +55 colado ou
+  digitado como o WhatsApp mostra sai sozinho (o digitado desde o ajuste 1, seção 10), e a frase de erro
+  aparece ao sair do campo, antes de tocar em Salvar.
 - **Um Salvar nunca grava metade**: com o número errado, nada é gravado, nem o horário mexido junto; a
   frase fica embaixo do campo, o cursor vai para ele (no celular a tela rola até lá) e a linha "Nada foi
   salvo: confira o número do WhatsApp da loja." diz, perto do botão, que nada mudou. Gravar o horário e
   deixar o número para trás faria a pessoa ver uma frase de sucesso e achar que o número também foi.
 - **A frase de sucesso diz o que foi gravado**: "WhatsApp da loja salvo.", "WhatsApp da loja apagado. O
-  botão saiu do cardápio online." (apagar tem efeito para todos os clientes, e a frase diz qual), ou
-  "Configurações salvas." quando foram o horário e o número juntos.
+  botão saiu do cardápio online." (apagar tem efeito para todos os clientes, e a frase diz qual),
+  "Configurações salvas." quando foram o horário e o número juntos, ou "Configurações salvas. O WhatsApp da
+  loja foi apagado e o botão saiu do cardápio online." quando o horário foi junto com o número apagado
+  (ajuste 1, seção 10).
 - **Com o banco sem a coluna**, o campo aparece travado e diz por quê, como na aba Entrega, em vez de
   aceitar o número e falhar ao gravar.
 
@@ -49,7 +52,8 @@ Por que fica intuitivo:
   na aba Delivery das Configurações do computador.
 - Spec da rodada 250 (`specs/whatsapp-da-loja-no-cardapio.md`), seções 6, 10 e 11: o campo compara com o
   número que mostrou e não com a cópia lida ao abrir (achado A-1 da revisão de segurança), o +55 escrito
-  sai sempre, o "+55" sozinho fica "55" e é recusado, nada é cortado em silêncio.
+  sai sempre, o "+55" sozinho fica "55" e é recusado, nada é cortado em silêncio. Desde o ajuste 1 (seção
+  10), no campo o "+55" sozinho aparece como "+55" e continua recusado; a regra pura não mudou.
 - CLAUDE.md: intuitividade, sem travessão nem emoji em texto de tela, TDD, organização por domínio (a tela
   não fala com o Supabase; o celular não importa de `components/desktop`), CSS separado do JSX com tokens
   `--gm-*`, log de atividade fire-and-forget.
@@ -91,12 +95,15 @@ Por que fica intuitivo:
     tela: quem a vê pode editar. A aba Entrega mantém o `readOnly` dela.
   - **Teclado**: no celular `type="tel"` com `inputMode="tel"` (o teclado de telefone, que tem o "+" para
     quem digita o número como o WhatsApp mostra); no computador, `inputMode="numeric"`, como a aba Entrega.
+    O campo só passou a honrar o "+" digitado no ajuste 1 (seção 10): até ali ele sumia na tecla e o 55
+    virava DDD.
   - **`DeliveryTab.css` novo**, co-localizado, só com o campo; o resto da aba continua nas classes de
     `ConfiguracoesView.css`, fora do território. No celular, o estilo novo entrou em `SecaoDelivery.css`.
   - **Log de atividade**: a gravação do número registra "WhatsApp da loja atualizado" ou "WhatsApp da loja
     apagado" (`delivery:config`), sem o número, como a aba Entrega; o horário continua com o registro dele.
   - **A aba Entrega não mudou de comportamento**: a validação, a sincronização, o +55 e o banco sem a coluna
-    são o mesmo código de antes, agora no gancho; os 16 testes dela passam sem mudança.
+    são o mesmo código de antes, agora no gancho; os 16 testes dela passam sem mudança. A única exceção é o
+    "+" digitado, corrigido no ajuste 1 nas três telas (seção 10).
 
 ## 4. Arquivos afetados
 - `src/features/delivery/hooks/useCampoWhatsappDaLoja.js` e `.test.jsx` (novos)
@@ -129,8 +136,9 @@ dois.
    continuam. Prova: bloco "a linha que o banco devolve numa gravação de outro campo".
 5. Depois de gravar, o campo assume o gravado (ou a linha devolvida); o que a pessoa digitou enquanto
    gravava continua, por gravar. Prova: bloco "depois de gravar o próprio número".
-6. A aba Entrega continua igual. Prova: `AbaEntrega.whatsappDaLoja.test.jsx` (16 testes) e
-   `AbaEntrega.faixasEntreAparelhos.test.jsx`, sem mudança nenhuma nos testes, verdes antes e depois.
+6. A aba Entrega continua igual. Prova: `AbaEntrega.whatsappDaLoja.test.jsx` (os 16 testes de antes) e
+   `AbaEntrega.faixasEntreAparelhos.test.jsx`, sem mudança nenhuma nesses testes, verdes antes e depois. A
+   exceção é o "+" digitado (critério 24), com dois testes novos no ajuste 1.
 7. Nas duas telas o campo aparece com o número do banco na máscara, editável, e a ajuda diz onde aparece e
    que vazio esconde o botão; no celular, com o teclado de telefone. Prova: "mostra o número do banco com a
    máscara..." nos dois arquivos.
@@ -183,6 +191,9 @@ dois.
 - **A pessoa volta ao número que estava**: sem mudança; se o horário também não mudou, o Salvar apaga.
 - **+55 colado, número sem o +, mais de 11 dígitos, "+55" sozinho**: as mesmas regras da rodada 250
   (`digitosDoWhatsappDaLoja` e `mostrarWhatsappDaLoja`), agora nas três telas.
+- **+55 digitado tecla por tecla** (ajuste 1, seção 10): o campo mostra "+", "+5" e "+55" crus; com o resto
+  do número, o 55 sai como no colado. O "+" sozinho, "+5" ou "+55" não é número: ao sair do campo ou no
+  Salvar aparece a frase, e nada grava (o campo não grava vazio por mostrar só o "+").
 - **Falha de rede no Salvar**: "Não foi possível salvar. Tente novamente."; é uma instrução só, então nada
   gravou; o campo continua com o número digitado e o Salvar aceso, para tentar de novo.
 - **Digitar enquanto salva**: o Salvar fica em "Salvando…", o campo continua editável, e o que foi digitado
@@ -200,6 +211,12 @@ dois.
    número cadastrado na aba Entrega aparecer no campo, com a máscara. Nada a gravar em produção para conferir.
 3. App antigo (aba aberta de antes do deploy): não tem o campo nas Configurações e o Salvar dele manda só o
    horário, como sempre; nada muda para ele.
+4. **Integração** (menor 2 da revisão do ajuste 1): a rodada nasceu de `c171b242`, e a `main` andou depois
+   (rodada 260: migration 20270314, cenário 144, AcessoDelivery do Console e os guards). O diff
+   `origin/main..<ponta da rodada>` por isso parece apagar a rodada 260, mas os commits da rodada mexem só
+   nos arquivos do território. Integrar juntando a `main` na branch por merge (regra 6 do método paralelo),
+   nunca aplicando esse diff como patch nem com squash contra a `main`. Depois do merge, conferir que a
+   20270314 e o cenário 144 continuam na árvore.
 
 ## 8. Resíduos
 - As duas telas de Configurações continuam com a lógica do horário duplicada (já era assim); a do campo
@@ -209,6 +226,10 @@ dois.
 - `src/test/configDeliveryFalsa.js` continua sem `whatsapp_loja` no padrão (fora do território).
 - As classes da aba Delivery do computador continuam em `ConfiguracoesView.css`; só o campo novo está em
   `DeliveryTab.css`.
+- **Outro DDI digitado ou colado com o "+"** (ajuste 1): o campo só espera o 55. "+51 987 654 321" (um
+  celular do Peru) perde o "+" e vira "51987654321", que passa na régua como DDD 51. Já era assim com o
+  número colado desde a rodada 250 (`digitosDoWhatsappDaLoja` só reconhece o +55); recusar todo DDI que não
+  seja o 55 muda a regra pura da rodada 250 e fica para quando houver loja com WhatsApp de fora do Brasil.
 - Notas de atualização (da integração), sugestão de item: "O WhatsApp da loja, o número do botão Falar com
   a loja no WhatsApp do cardápio online, agora também pode ser mudado em Configurações, Delivery, no
   computador e no celular."
@@ -227,3 +248,65 @@ dois.
 - `npm run build`: limpo.
 - Cenários de banco: sem migration nesta rodada, não rodados.
 - 44 testes novos: 18 do gancho, 4 da frase do Salvar, 12 do computador e 10 do celular.
+
+## 10. Ajuste 1 da revisão
+
+A revisão independente pediu um ponto obrigatório e dois menores. Os três conferem no código.
+
+**Obrigatório: o "+" digitado sumia, e o "+55" digitado virava DDD 55.** O spec escolheu `inputMode="tel"`
+no celular pelo "+" do teclado, mas o campo é controlado e mostra só a máscara dos dígitos: o "+" saía na
+mesma tecla (`digitar("+")` devolvia ""), e quando os 55 chegavam não havia "+" para
+`digitosDoWhatsappDaLoja` reconhecer o DDI. Reproduzido antes da correção, tecla por tecla:
+"+55 91 98765-4321" deixava "5591987654321" no campo e o Salvar recusava com "Confira o número: DDD e o
+número completo", uma frase enganosa para um número completo; "+55 98765-4321" (sem o DDD) mostrava
+"(55) 98765-4321" e gravava "55987654321", o caso que a revisão da rodada 250 fechou para o número colado.
+No computador acontecia o mesmo com o "+" do teclado físico, na aba Entrega desde a rodada 250.
+
+Correção (a opção recomendada pela revisão, que mantém o teclado com o "+" que o pedido escolheu):
+- **O gancho guarda o "+" digitado no começo** (`ddiPendente`) enquanto o que vem depois ainda pode ser o 55
+  (nada, "5" ou "55"); o campo mostra "+", "+5" e "+55" crus. Com o resto do número, a regra de
+  `digitosDoWhatsappDaLoja` tira o 55, igual ao colado. A leitura (`lerDoCampo`) fica no gancho: é estado de
+  digitação, e a regra pura da rodada 250 não mudou.
+- **O "+" à espera não é um número:** conta como mudança (o Salvar acende), e `conferir` recusa com a frase
+  de sempre. Sem isso, "+" sozinho daria vazio e gravaria nulo, apagando o número de todos os clientes com o
+  campo mostrando "+".
+- **`acompanhar` e `gravou` respeitam o "+" à espera**: é uma mudança da pessoa em curso, e a linha
+  devolvida por outra gravação não a tira.
+- **Mudança de comportamento da aba Entrega**, registrada aqui e no DELIVERY.md: digitar o número com o +55
+  agora grava o DDD e o número ao sair do campo, e o "+55" digitado sem o DDD é recusado com a frase. Antes
+  o primeiro era recusado e o segundo gravava DDD 55. O "+" sozinho ao sair do campo também mostra a frase,
+  em vez de apagar o número.
+- O "+" só espera o 55. Outro DDI perde o "+" como antes (resíduo na seção 8).
+
+**Menor 1: a frase do Salvar com horário e número apagado juntos.** Era só "Configurações salvas.", sem
+dizer que o botão saiu do cardápio de todos os clientes. Agora é "Configurações salvas. O WhatsApp da loja
+foi apagado e o botão saiu do cardápio online." (`mensagemDoSalvarDoDelivery`, com teste).
+
+**Menor 2: o diff contra a `main` de agora parece apagar a rodada 260.** Não é defeito do código, é a forma
+de integrar: registrado na seção 7, item 4 (merge da `main` na branch, nunca o diff como patch).
+
+### Critérios novos
+22. O "+" digitado no começo fica no campo enquanto o resto ainda pode ser o 55 ("+", "+5", "+55"), e conta
+    como mudança. Prova: `useCampoWhatsappDaLoja.test.jsx`, "o + digitado no começo fica no campo...".
+23. Digitado tecla por tecla, "+55 91 98765-4321" fica "91987654321" com a máscara, e "+55 98765-4321" fica
+    "987654321" e é recusado; o "+", "+5" e "+55" sozinhos são recusados com a frase e não apagam o número;
+    apagar o "+" deixa o campo vazio; outro DDI não espera; o "+" no meio do número não fica; a linha
+    devolvida por outra gravação e a gravação do vazio não tiram o "+" à espera. Prova: o bloco "o +
+    digitado, como o WhatsApp mostra o número" do teste do gancho (8 testes).
+24. Nas três telas, `user.type` com "+55 91 98765-4321" grava "91987654321", e com "+55 98765-4321" não
+    mostra "(55) 98765-4321", mostra a frase e não grava nada. Prova: "digitar o número com o +55..." e
+    "digitar o +55 sem o DDD não vira um número de DDD 55..." em `SecaoDelivery.whatsappDaLoja.test.jsx`,
+    `DeliveryTab.whatsappDaLoja.test.jsx` e `AbaEntrega.whatsappDaLoja.test.jsx`.
+25. Horário e número apagado no mesmo Salvar: "Configurações salvas. O WhatsApp da loja foi apagado e o botão
+    saiu do cardápio online.". Prova: `mensagemDoSalvar.test.js`, "os dois de uma vez, com o número apagado".
+
+### Verificação do ajuste
+- Visto falhando antes, pelo motivo certo: os 15 testes novos falharam com o código da rodada. No gancho,
+  "expected '' to be '+'", "expected '5591987654321' to be '91987654321'" e "expected '55987654321' to be
+  '987654321'"; nas telas, o campo com "5591987654321" e com "(55) 98765-4321"; na frase, "expected
+  'Configurações salvas.'".
+- Os 16 testes de antes da aba Entrega e todos os testes de antes das duas telas de Configurações passam sem
+  mudança.
+- 15 testes novos: 8 do gancho, 1 da frase do Salvar, 2 do celular, 2 do computador e 2 da aba Entrega.
+- `npm run lint`: limpo. `npm test`: 685 arquivos, 11.111 testes, todos verdes. `npm run build`: limpo.
+- Cenários de banco: sem migration no ajuste, não rodados.

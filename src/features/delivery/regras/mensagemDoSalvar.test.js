@@ -21,6 +21,14 @@ describe("mensagemDoSalvarDoDelivery, a frase depois do Salvar das Configuraçõ
       .toBe("Configurações salvas.");
   });
 
+  // Ajuste 1 da revisão da rodada 275: apagar o número tira o botão do cardápio
+  // de todos os clientes, e a frase precisa dizer isso também quando o horário
+  // foi junto no mesmo Salvar.
+  it("os dois de uma vez, com o número apagado: a frase diz que o botão saiu do cardápio", () => {
+    expect(mensagemDoSalvarDoDelivery({ horario: { auto: true }, whatsapp: { valor: null } }))
+      .toBe("Configurações salvas. O WhatsApp da loja foi apagado e o botão saiu do cardápio online.");
+  });
+
   it("nada gravado: nenhuma frase", () => {
     expect(mensagemDoSalvarDoDelivery({})).toBe("");
   });

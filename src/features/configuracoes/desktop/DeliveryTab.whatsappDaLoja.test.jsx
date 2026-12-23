@@ -118,6 +118,39 @@ describe("Configurações do computador, aba Delivery, o campo WhatsApp da loja"
     expect(banco.escritas[0].whatsapp_loja).toBe("91987654321");
   });
 
+  // Ajuste 1 da revisão: o "+" do teclado era jogado fora a cada tecla.
+  // "+55 91 98765-4321" ficava "5591987654321" e era recusado com a frase de
+  // número incompleto; "+55 98765-4321" (sem o DDD) gravava "55987654321", um
+  // número de DDD 55 no botão de todos os clientes.
+  it("digitar o número com o +55, como o WhatsApp mostra, grava o DDD e o número, sem o 55", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1" });
+    const user = userEvent.setup();
+    const campo = await abrir();
+
+    await user.type(campo, "+55 91 98765-4321");
+    expect(campo).toHaveValue("(91) 98765-4321");
+    await user.click(salvar());
+
+    await waitFor(() => expect(banco.escritas).toHaveLength(1));
+    expect(banco.escritas[0].whatsapp_loja).toBe("91987654321");
+    expect(await screen.findByText("WhatsApp da loja salvo.")).toBeInTheDocument();
+  });
+
+  it("digitar o +55 sem o DDD não vira um número de DDD 55: a frase aparece e nada grava", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1" });
+    const user = userEvent.setup();
+    const campo = await abrir();
+
+    await user.type(campo, "+55 98765-4321");
+    expect(campo).not.toHaveValue("(55) 98765-4321");
+    expect(campo).toHaveValue("(98) 7654-321");
+    await user.click(salvar());
+
+    expect(await screen.findByText(ERRO)).toBeInTheDocument();
+    expect(screen.getByText(NADA_SALVO)).toBeInTheDocument();
+    expect(banco.escritas).toHaveLength(0);
+  });
+
   it("número que não existe: a frase aparece ao sair do campo, e Salvar não grava nada, nem o horário mexido junto", async () => {
     const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", whatsapp_loja: "21999998888" });
     const user = userEvent.setup();

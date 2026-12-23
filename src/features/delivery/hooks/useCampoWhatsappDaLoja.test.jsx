@@ -76,6 +76,101 @@ describe("useCampoWhatsappDaLoja, o campo WhatsApp da loja", () => {
     expect(c.current.mudou).toBe(false);
   });
 
+  // Ajuste 1 da revisão da rodada 275. O teclado de telefone do celular tem o
+  // "+", e quem digita o número como o WhatsApp mostra começa por ele. O campo
+  // guardava só os dígitos, então o "+" sumia na mesma hora e o 55 que vinha
+  // depois virava DDD: "+55 91 98765-4321" ficava "5591987654321" (recusado
+  // com uma frase enganosa), e "+55 98765-4321" gravava "55987654321", um
+  // número de DDD 55. Cada tecla é o que está na tela mais a tecla, como o
+  // navegador manda.
+  describe("o + digitado, como o WhatsApp mostra o número", () => {
+    const digitarTecla = (c, teclas) => {
+      for (const tecla of teclas) act(() => c.current.digitar(c.current.valorNaTela + tecla));
+    };
+
+    it("o + digitado no começo fica no campo enquanto o que vem depois ainda pode ser o 55", () => {
+      const c = montar({ whatsapp_loja: null });
+      digitarTecla(c, "+");
+      expect(c.current.valorNaTela).toBe("+");
+      digitarTecla(c, "5");
+      expect(c.current.valorNaTela).toBe("+5");
+      digitarTecla(c, "5 ");
+      expect(c.current.valorNaTela).toBe("+55");
+      expect(c.current.mudou).toBe(true);
+    });
+
+    it("chegando o resto do número, o 55 sai como no número colado, e fica o DDD e o número", () => {
+      const c = montar({ whatsapp_loja: null });
+      digitarTecla(c, "+55 91 98765-4321");
+      expect(c.current.texto).toBe("91987654321");
+      expect(c.current.valorNaTela).toBe("(91) 98765-4321");
+      let r;
+      act(() => { r = c.current.conferir(); });
+      expect(r).toMatchObject({ ok: true, mudou: true, valor: "91987654321" });
+    });
+
+    it("o +55 digitado sem o DDD não vira um número de DDD 55: conferir recusa com a frase", () => {
+      const c = montar({ whatsapp_loja: null });
+      digitarTecla(c, "+55 98765-4321");
+      expect(c.current.texto).toBe("987654321");
+      expect(c.current.valorNaTela).not.toBe("(55) 98765-4321");
+      let r;
+      act(() => { r = c.current.conferir(); });
+      expect(r.ok).toBe(false);
+      expect(c.current.erro).toBe(ERRO);
+    });
+
+    it("o + sozinho, ou com o 55 sem o resto, não apaga o número: conferir recusa com a frase", () => {
+      for (const digitado of ["+", "+5", "+55"]) {
+        const c = montar();
+        act(() => c.current.digitar(digitado));
+        expect(c.current.valorNaTela).toBe(digitado);
+        let r;
+        act(() => { r = c.current.conferir(); });
+        expect(r.ok).toBe(false);
+        expect(c.current.erro).toBe(ERRO);
+      }
+    });
+
+    it("apagar o + deixa o campo vazio, e outro DDI não fica esperando", () => {
+      const c = montar({ whatsapp_loja: null });
+      digitarTecla(c, "+");
+      act(() => c.current.digitar(""));
+      expect(c.current.valorNaTela).toBe("");
+      expect(c.current.mudou).toBe(false);
+
+      act(() => c.current.digitar("+51"));
+      expect(c.current.valorNaTela).toBe("51");
+    });
+
+    it("o + no meio do número não fica", () => {
+      const c = montar({ whatsapp_loja: null });
+      act(() => c.current.digitar("(11) 9+"));
+      expect(c.current.texto).toBe("119");
+      expect(c.current.valorNaTela).toBe("(11) 9");
+    });
+
+    it("com o + à espera, a linha devolvida por outra gravação não tira o que a pessoa está digitando", () => {
+      const c = montar();
+      act(() => c.current.digitar("+5"));
+      act(() => c.current.acompanhar({ whatsapp_loja: "21999998888" }));
+      expect(c.current.valorNaTela).toBe("+5");
+      expect(c.current.mudou).toBe(true);
+    });
+
+    it("o + digitado enquanto o campo gravava o vazio continua no campo, por gravar", () => {
+      const c = montar();
+      act(() => c.current.digitar(""));
+      let r;
+      act(() => { r = c.current.conferir(); });
+      act(() => c.current.digitar("+"));
+      act(() => c.current.gravou(r));
+      expect(c.current.valorNaTela).toBe("+");
+      expect(c.current.visto).toBe("");
+      expect(c.current.mudou).toBe(true);
+    });
+  });
+
   describe("conferir antes de gravar", () => {
     it("número que não existe é recusado, com a frase, e a frase some quando a pessoa digita", () => {
       const c = montar();
