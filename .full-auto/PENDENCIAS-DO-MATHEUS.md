@@ -8,7 +8,9 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 O número 250 saiu igual ao da rodada da taxa da maquininha, feita ao mesmo tempo por outra sessão (seção AA).
 Nos commits e no spec specs/whatsapp-da-loja-no-cardapio.md, "rodada 250" é esta, a do WhatsApp da loja.
 
-1. **Aplicar a migration `20270308_delivery_whatsapp_da_loja`** depois do deploy do app, e conferir só lendo: a coluna
+1. **[feito em 2026-12-23, com a sua autorização, depois do deploy do app; conferido: coluna e CHECK, a função com o
+   visitante podendo chamar e o público não, slug desconhecido devolvendo nulo, vigia sem diferença e com a 20270308
+   registrada]** **Aplicar a migration `20270308_delivery_whatsapp_da_loja`** depois do deploy do app, e conferir só lendo: a coluna
    `config_delivery.whatsapp_loja` com o CHECK, a função `delivery_contato_da_loja` com o visitante podendo chamar, e
    `SELECT public.delivery_contato_da_loja('slug-que-nao-existe')` devolvendo `{"whatsapp": null}`. Antes de aplicar, o
    campo aparece travado na aba Entrega com o motivo e o botão não aparece no cardápio; nada quebra.

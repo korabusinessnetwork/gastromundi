@@ -360,6 +360,8 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
 - Sem telefone utilizável, nada abre (o pedido exige telefone desde 20261208).
 
 ## Falar com a loja no WhatsApp (rodada 250, migration 20270308)
+
+Migration aplicada em produção em 2026-12-23, depois do deploy do app.
 O caminho contrário da confirmação: o **cliente** chama a loja. Pedido do dono
 (2026-12-23).
 - **Onde o dono cadastra:** aba Delivery, Entrega, campo **WhatsApp da loja**,
