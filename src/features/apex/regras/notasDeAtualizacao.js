@@ -20,6 +20,13 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-23",
+    titulo: "Estoque do delivery baixando junto com a venda",
+    itens: [
+      { tipo: "interno", texto: "A baixa do estoque junto com a venda do delivery passou a valer no banco em uso." },
+    ],
+  },
+  {
     data: "2026-12-22",
     titulo: "Pix com QR Code no valor certo, botão Acabou na cozinha, Pedir de novo no cardápio online, Primeiros passos, custo do prato em dia e o Jarvas novo com perguntas prontas",
     itens: [

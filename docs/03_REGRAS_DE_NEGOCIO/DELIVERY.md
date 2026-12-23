@@ -344,7 +344,7 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
   (`useAvancarPedidoDelivery`) aplica na tela o saldo confirmado, deixa o evento
   do Jarvas de cada baixa e o rastro das recusadas em `operator_logs`. A lista do
   estoque não volta mais ao aparelho: o app antigo, sem ela, não baixa nada, e
-  não há baixa dobrada.
+  não há baixa dobrada. Aplicada em produção em 2026-12-23.
 
 ## Confirmação no WhatsApp ao aceitar
 - Interruptor por estabelecimento (`config_delivery.whatsapp_no_aceite`), **nasce
