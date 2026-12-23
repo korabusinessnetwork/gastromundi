@@ -452,6 +452,8 @@ CREATE TABLE public.users (
   auth_id   uuid    UNIQUE REFERENCES auth.users(id) ON DELETE SET NULL,
   tenant_id uuid    REFERENCES public.tenants(id)  -- 20260723; NULL = plataforma
 );
+-- 20270320 (TD054): o gatilho users_id_pelo_banco (BEFORE INSERT OR UPDATE OF id) tira o id da
+-- sequência para quem grava pelo app e não deixa o app trocar o id de um cadastro.
 
 -- ── products ──────────────────────────────────────────────────
 -- (SEM as colunas legadas unidade_compra/fator_compra_estoque/
@@ -473,6 +475,8 @@ CREATE TABLE public.products (
   codigo_barras         text,                          -- 20260745_produtos_codigo_barras.sql
   tenant_id             uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
 );
+-- 20270320 (TD054): o gatilho products_id_pelo_banco (BEFORE INSERT OR UPDATE OF id) tira o id da
+-- sequência para quem grava pelo app e não deixa o app trocar o id de um produto.
 
 -- ── pending (pedidos em aberto — Realtime habilitado) ─────────
 CREATE TABLE public.pending (
@@ -985,6 +989,8 @@ CREATE INDEX operator_logs_operator_id_idx ON public.operator_logs (operator_id)
 CREATE INDEX operator_logs_action_type_idx ON public.operator_logs (action_type);
 CREATE INDEX operator_logs_created_at_idx  ON public.operator_logs (created_at DESC);
 CREATE INDEX operator_logs_tenant_created_idx ON public.operator_logs (tenant_id, created_at DESC); -- 20270101
+-- 20270320 (TD054): o gatilho operator_logs_id_pelo_banco (BEFORE INSERT OR UPDATE OF id) tira o id
+-- da sequência para quem grava pelo app.
 
 -- ── operator_logs_arquivo — 20270101_operator_logs_arquivo.sql
 -- Linhas com mais de 180 dias saem de operator_logs para cá, pela RPC
@@ -1901,6 +1907,8 @@ CREATE TABLE public.vigia_conferencias (
 --    gravam em pedidos_de_conta. conta_quem_pede() e pedido_de_conta_json() são só do servidor)
 -- jarvas_resumo_vendas(p_desde timestamptz, p_limite_produtos int) → 20260709_jarvas_resumo_vendas.sql
 -- jarvas_eventos_autor_do_login() (gatilho BEFORE INSERT em jarvas_eventos: autor, login, hora e id pelo login) → 20270220
+-- id_pelo_banco() (gatilho BEFORE INSERT OR UPDATE OF id em operator_logs, products e users: para quem grava pelo app, o id é
+--   o próximo da sequência e o UPDATE não troca o id; o servidor grava o que mandar; nunca recusa; TD054) → 20270320
 -- jarvas_eventos_sem_nome_do_cliente() (gatilho clientes_anonimizado_limpa_eventos: tira o nome do cliente anonimizado dos eventos) → 20270220
 -- limpar_jarvas_eventos(p_dias, p_dias_documento, p_lote) (só service role; pg_cron limpar-jarvas-eventos todo dia às 7h30 UTC; 90 dias, 1 ano para quem viu o documento) → 20270220
 --   (agregação SQL de vendas 30d/top produtos para o assistente do Jarvas — TD009 etapa 2)

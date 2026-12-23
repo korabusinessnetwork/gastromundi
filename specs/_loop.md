@@ -23,6 +23,20 @@
   taxas_pagamento (leitura por coluna, sem quem_auth) e pedidos_de_conta com RLS, a RESTRICTIVE de isolamento e só leitura
   para quem está logado, vazias; nenhum gatilho novo em pending.
 - Falta: a 20270311 (cozinha por rodada), com nova autorização e de preferência fora do pico.
+## Rodada 258, TD054: o número de cada gravação do app vem do banco, 2026-12-23
+- O defeito: em operator_logs, products e users o banco aceitava o número (id) que o navegador manda, de uma contagem
+  dividida por todos os estabelecimentos; um login plantava números à frente e a gravação seguinte de todos os outros
+  falhava com chave repetida. Achado novo: o mesmo ataque funcionava pelo UPDATE do id em products e users.
+- Levantamento no banco dos cenários e na produção, só lendo o catálogo: 14 tabelas com número de sequência, só as três
+  expostas (jarvas_eventos já fechada pela 20270220; fechamentos e grupos_categoria fechadas; nada do delivery).
+- Migration 20270320: gatilho id_pelo_banco (BEFORE INSERT OR UPDATE OF id) nas três; o app e as funções chamadas pelo
+  app recebem o número da contagem, o servidor grava o que mandar, o gatilho nunca recusa. O app não muda (nenhum ponto
+  manda id). Cenário 150 com 50 conferências.
+- Construção, revisão (aprovada) e revisão de segurança com três focos e verificadores, sem achado. Na integração: as
+  fixtures dos cenários 99 e 102 gravam o produto como o dono do banco, o lock_timeout de 5 segundos na migration
+  (menor da revisão) e a junção com a main.
+- Verificação com a main junta: cenários 2687 conferências e 0 falhas. Produção conferida só lendo: maior id menor ou
+  igual à contagem nas três tabelas (nenhum plantado). Spec: specs/ids-pelo-banco.md.
 ## Rodadas 250 a 254, três novidades e dois consertos em paralelo, 2026-12-23
 - Pedido do dono: "Pode começar as próximas features em paralelo" e, depois, os dois consertos de segurança anotados.
 - 250, taxa da maquininha e quando o dinheiro cai: migration 20270310, cenário 140, spec specs/taxa-da-maquininha.md.

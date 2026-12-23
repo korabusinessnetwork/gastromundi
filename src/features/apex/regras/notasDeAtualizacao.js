@@ -24,6 +24,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     titulo: "Taxa da maquininha no lucro, cozinha por rodada, pedir a conta pelo celular, falar com a loja no WhatsApp e estoque do delivery junto com a venda",
     itens: [
       { tipo: "novo", texto: "A taxa da maquininha, a cozinha por rodada e o Pedir a conta já estão liberados. Recarregue a página, primeiro no caixa e depois nos celulares." },
+      { tipo: "interno", texto: "Reforço de segurança: um estabelecimento não consegue mais atrapalhar os cadastros e o registro de atividades de outro." },
       { tipo: "novo", texto: "Em Configurações, Meios de Pagamento, o gerente ou o administrador informa quanto cada maquininha desconta e em quantos dias o dinheiro cai. O Financeiro mostra o lucro já sem as taxas. A taxa nova vale daqui para a frente, sem mudar os meses passados." },
       { tipo: "novo", texto: "O Financeiro mostra quanto do que já foi vendido ainda vai cair na conta: hoje, amanhã, nos próximos 7 dias e depois. São estimativas, e a tela diz isso." },
       { tipo: "novo", texto: "Na cozinha, o que a mesa pede depois vira um cartão novo na fila, com a própria hora. Antes, o item novo ficava escondido num pedido que já dizia Pronto." },

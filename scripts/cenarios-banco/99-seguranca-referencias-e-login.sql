@@ -429,6 +429,10 @@ ROLLBACK;
 -- grupo aparece com os itens e sem os subgrupos.
 BEGIN;
 SELECT teste.lojas_98();
+-- Os produtos entram pelo dono do banco, com o número escolhido: pelo app, o
+-- número vem da contagem (20270320).
+INSERT INTO public.products (id, name, price, category, tenant_id)
+  SELECT 980000 + k, 'Lanche ' || k, 10, 'Lanches', 'aaaaaaaa-0000-0000-0000-000000000001' FROM generate_series(1, 150) k;
 SELECT teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
 SET LOCAL ROLE authenticated;
 INSERT INTO public.grupos_complemento (id, tenant_id, nome, min_escolhas, max_escolhas)
@@ -442,8 +446,6 @@ INSERT INTO public.grupo_subgrupos (tenant_id, grupo_pai_id, grupo_filho_id, ord
          ('c9b00000-0000-0000-0000-0000000000' || lpad(a::text, 2, '0'))::uuid,
          ('c9b00000-0000-0000-0000-0000000000' || lpad(b::text, 2, '0'))::uuid, b
     FROM generate_series(1, 12) a, generate_series(1, 12) b WHERE a < b;
-INSERT INTO public.products (id, name, price, category, tenant_id)
-  SELECT 980000 + k, 'Lanche ' || k, 10, 'Lanches', 'aaaaaaaa-0000-0000-0000-000000000001' FROM generate_series(1, 150) k;
 INSERT INTO public.produto_delivery (tenant_id, produto_id, disponivel)
   SELECT 'aaaaaaaa-0000-0000-0000-000000000001', 980000 + k, true FROM generate_series(1, 150) k;
 INSERT INTO public.produto_grupos (tenant_id, produto_id, grupo_id, ordem)
