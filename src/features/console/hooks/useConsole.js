@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useSessao } from "@/context/AppContext";
 import { useStatusRede } from "@/hooks/useStatusRede";
 import {
-  listarEstabelecimentos, listarPlanos, listarAssinaturas, listarAddonsPorTenant, contarAddonsPorTenant, resumirPlataforma, ordenarPorUrgencia, filtrarEstabelecimentos, filtrarPorSituacao, normalizarFiltroSituacao, normalizarAba, ABAS_CONSOLE, normalizarPeriodo, PERIODO_PADRAO, filtrarPorPlano, normalizarFiltroPlano, contarPorPlano, montarMensagemPrimeiroAcesso, listarSolicitacoes, decidirSolicitacao, pendentesPrimeiro, mensagemDeErroDoConsole
+  listarEstabelecimentos, conferirAcessoAoConsole, listarPlanos, listarAssinaturas, listarAddonsPorTenant, contarAddonsPorTenant, resumirPlataforma, ordenarPorUrgencia, filtrarEstabelecimentos, filtrarPorSituacao, normalizarFiltroSituacao, normalizarAba, ABAS_CONSOLE, normalizarPeriodo, PERIODO_PADRAO, filtrarPorPlano, normalizarFiltroPlano, contarPorPlano, montarMensagemPrimeiroAcesso, listarSolicitacoes, decidirSolicitacao, pendentesPrimeiro, mensagemDeErroDoConsole
 } from "@/features/console/console";
 import { urlDoCardapioPublico, urlDeAcessoDoTenant } from "@/lib/tenantSlug";
 import { ROTULOS_FILTRO, BLOCO_LISTA, rotularPlano, rotularLayout } from "@/pages/console/apoio";
@@ -19,6 +19,7 @@ export function useConsole() {
   const [assinaturas, setAssinaturas] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
+  const [acessoDesligado, setAcessoDesligado] = useState(false);
   const [erroPlanos, setErroPlanos] = useState(false);
   const [erroAssinaturas, setErroAssinaturas] = useState(false);
   const [erroAddons, setErroAddons] = useState(false);
@@ -156,6 +157,11 @@ export function useConsole() {
   // contrário do que ele quer, que é ver os mesmos cards com números frescos.
   // Devolve `true`/`false` para quem chamou saber se deu certo; a tela em si
   // continua sendo pintada pelos `setState` daqui.
+  //
+  // Lista vazia sem erro só vale depois de o banco confirmar que quem pergunta
+  // ainda é super-admin: ele esconde as linhas de quem foi desligado, e a tela
+  // dizia "Nenhum estabelecimento ainda" (rodada 260). Sem a confirmação, é
+  // tratada como leitura que falhou, e ninguém é acusado de estar desligado.
   const carregar = useCallback(async (silencioso = false) => {
     if (!silencioso) {
       setCarregando(true);
@@ -174,8 +180,14 @@ export function useConsole() {
       listarAddonsPorTenant(),
       listarSolicitacoes(),
     ]);
-    if (!montado.current) return !eTenants;
-    if (eTenants) {
+    const acesso = eTenants || listaTenants.length > 0 ? true : await conferirAcessoAoConsole();
+    const falhou = Boolean(eTenants) || acesso === null;
+    if (!montado.current) return !falhou;
+    if (acesso === false) {
+      setAcessoDesligado(true);
+      return false;
+    }
+    if (falhou) {
       // Recarga silenciosa que falha não apaga a tela: o `erro` troca a lista
       // pelo bloco de falha, e quem estava lendo os cards ficaria sem nada por
       // causa de uma atualização que não pediu. Quem avisa nesse caso é a faixa
@@ -590,7 +602,7 @@ export function useConsole() {
 
   return {
     tenants, setTenants, planos, setPlanos, assinaturas, setAssinaturas, carregando,
-    setCarregando, erro, setErro, erroPlanos, setErroPlanos, erroAssinaturas, setErroAssinaturas,
+    setCarregando, erro, setErro, acessoDesligado, erroPlanos, setErroPlanos, erroAssinaturas, setErroAssinaturas,
     erroAddons, setErroAddons, searchParams, setSearchParams, atualizacao, setAtualizacao,
     quantidade, setQuantidade, currentUser, logout, modalAberto, setModalAberto, solicitacoes,
     setSolicitacoes, erroSolicitacoes, setErroSolicitacoes, solicitacaoAprovando,
