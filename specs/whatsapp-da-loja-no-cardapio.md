@@ -71,8 +71,9 @@ Por que a tela é intuitiva:
   - **"Só dígitos" quer dizer só dígitos**: máscara, espaço e +55 são recusados pelo CHECK. O app grava só os
     dígitos (`validarWhatsappDaLoja` e `sanitizarConfig`). O campo não corta nada (ajuste 1 da revisão,
     seção 10): quem cola o número com o +55 na frente, como o WhatsApp mostra, vê e grava só o DDD e o
-    número (`digitosDoWhatsappDaLoja`); sem o +, o que passa de 11 dígitos aparece inteiro no campo
-    (`mostrarWhatsappDaLoja`) e a validação recusa.
+    número (`digitosDoWhatsappDaLoja`); com o + escrito, o 55 sai qualquer que seja o tamanho do resto, e o
+    que sobra sem DDD é recusado (ajuste da revisão, seção 11); sem o +, o que passa de 11 dígitos aparece
+    inteiro no campo (`mostrarWhatsappDaLoja`) e a validação recusa.
   - **`sanitizarConfig` não troca número inválido por nulo**: isso apagaria o número salvo sem ninguém pedir.
     Vazio vira nulo; o resto vai em dígitos, a tela recusa antes e o CHECK depois.
   - **A função pública usa a mesma regra de quem aparece na vitrine que a `cardapio_publico`**:
@@ -111,6 +112,9 @@ Por que a tela é intuitiva:
   - **A aba Entrega ganhou `AbaEntrega.css`** (só a largura e a altura mínima do campo); as outras classes
     da aba continuam em `DeliveryView.css`. `salvar` passou a devolver se gravou, para o campo assumir o
     valor gravado.
+  - **O campo compara com o número que mostrou, não com a última linha do banco** (ajuste da revisão, seção
+    11): cada gravação da aba põe no campo o número que o banco devolveu, se a pessoa não está no meio de uma
+    mudança nele, e sair do campo só grava o que a pessoa mudou no número que viu.
   - **`rodar.sh`**: a rodada não mexe nele (ajuste 1 da revisão, seção 10). A inclusão de
     `20270308_delivery_whatsapp_da_loja` na lista de reaplicação fica com a integração; o cenário 138 já
     reaplica a migration duas vezes no próprio bloco 7.
@@ -209,13 +213,24 @@ Por que a tela é intuitiva:
 - **Slug com espaço ou maiúscula**: acha a mesma loja, como no cardápio (cenário 138, bloco 1).
 - **Dois aparelhos mudando o número ao mesmo tempo**: vale a última gravação, como nos outros campos da
   configuração; cada gravação manda só o próprio campo, então não desfaz o resto.
-- **Outro aparelho muda o número com a aba aberta**: a aba mostra o número lido ao abrir até a próxima
-  gravação dela; passar pelo campo sem mudar não grava, então não desfaz a mudança do outro aparelho.
+- **Outro aparelho muda o número com a aba aberta** (corrigido no ajuste da revisão, seção 11): a aba mostra
+  o número lido ao abrir até a próxima gravação dela, de qualquer campo. A linha que o banco devolve traz o
+  número como está agora, e o campo passa a mostrá-lo, trocado ou apagado no outro aparelho, a não ser que a
+  pessoa esteja no meio de uma mudança no campo. Passar pelo campo sem mudar não grava, antes e depois dessa
+  gravação, então não desfaz a mudança do outro aparelho nem traz de volta o número apagado lá. Sem nenhuma
+  gravação da aba, o campo segue com o número lido ao abrir (a aba não acompanha o banco ao vivo), e mesmo
+  assim passar por ele não grava.
+- **Mudança pendente no campo quando outro campo grava**: quem digitou um número incompleto (com a frase de
+  erro à vista) e liga outra opção da aba não perde o que digitou: o campo e a frase continuam, e ao completar
+  e sair do campo grava o número digitado, que é o que a pessoa escolheu por último.
 - **Número colado com +55** (ajuste 1 da revisão): com o + na frente, como o WhatsApp mostra
   ("+55 91 98765-4321"), o DDI sai e o campo mostra e grava "(91) 98765-4321". Sem o + ("5591987654321",
   o formato do link wa.me), nada sai: o campo mostra os 13 dígitos inteiros e, ao sair dele, a frase de erro;
   nada grava. Antes do ajuste, a máscara cortava em 11 e, com DDD de 91 a 99, o número cortado passava na
   régua e gravava outro número.
+- **Número colado com +55 e sem o DDD** (ajuste da revisão, seção 11): "+55 9 8765-4321" vira "987654321",
+  o campo mostra "(98) 7654-321" e, ao sair, a frase de erro; nada grava. "+55" sozinho fica "55" no campo,
+  com a frase, em vez de o campo ficar vazio e o número salvo ser apagado ao sair.
 - **Dígito a mais digitado no fim**: o campo deixa de mostrar a máscara e mostra os 12 dígitos, e a frase
   aparece ao sair; nada grava. Digitar nunca tira o 55, então o dono do DDD 55 não tem o número
   reinterpretado.
@@ -264,6 +279,8 @@ Por que a tela é intuitiva:
   (`CENARIOS_PG_DIR=/var/lib/postgresql/gm-cen-r250-aj1`, porta 55504) com 2.312 conferências, 0 falhas. A
   conferência a menos é a reaplicação da 20270308 pelo `rodar.sh`, que saiu da branch e volta na integração;
   o bloco 7 do cenário 138 continua reaplicando a migration duas vezes.
+- Depois do ajuste da revisão (seção 11): lint limpo; 660 arquivos, 10.439 testes verdes (7 novos: 5 de
+  componente e 2 de regra); build limpo. Sem banco: o ajuste não mexe na migration nem no cenário 138.
 - Visto falhando antes, pelo motivo certo: os testes de `whatsapp.test.js` (módulo inexistente), os 9 de
   `AbaEntrega.whatsappDaLoja.test.jsx` (campo inexistente, leitura sem a queda), os de
   `BotaoFalarComALoja.test.jsx` e `CardapioPage.whatsappDaLoja.test.jsx` (componente inexistente, função não
@@ -285,7 +302,8 @@ número cortado não passa na régua). Reproduzido no teste de componente antes 
 Correção, o caminho (b) do revisor, com uma condição a mais:
 - `digitosDoWhatsappDaLoja` (regra pura, `regras/admin.js`) tira o DDI do Brasil **só quando ele vem escrito
   com o "+" na frente** e sobram 10 ou 11 dígitos: "+55 91 98765-4321" vira "91987654321", e "+55 51
-  3333-4444" vira "5133334444". Digitar no campo nunca produz o "+", porque o campo só mostra a máscara;
+  3333-4444" vira "5133334444". (A condição dos 10 ou 11 dígitos caiu no ajuste da revisão, seção 11: com o
+  "+" escrito, o 55 sai sempre.) Digitar no campo nunca produz o "+", porque o campo só mostra a máscara;
   então isso só acontece com o número colado ou preenchido pelo navegador.
 - **Sem o "+", nada sai, nem de 12 ou 13 dígitos.** Tirar o 55 de qualquer número de 12 dígitos começando em
   55 reinterpretaria em silêncio o dono do DDD 55 (Santa Maria e região) que digita um dígito a mais: "(55)
@@ -323,11 +341,86 @@ Critérios de aceite novos:
     grava e não aparece "Configurações salvas.". Prova: "o que passa de 11 dígitos não é cortado em
     silêncio: aparece inteiro, a frase aparece e nada grava" (visto falhando antes: o campo mostrou "(55)
     91987-6543").
-29. O DDI só sai com o "+" na frente do número e quando sobram 10 ou 11 dígitos; o DDD 55 digitado, o número
-    sem o "+" e o "+" colado depois de outro número ficam como vieram. Prova: `whatsapp.test.js`, "o que a
-    pessoa digita ou cola no campo WhatsApp da loja", os quatro primeiros testes (vistos falhando antes:
-    função inexistente).
+29. O DDI só sai com o "+" na frente do número, e aí sai qualquer que seja o tamanho do resto (mudou no
+    ajuste da revisão, seção 11, critério 36); o DDD 55 digitado, o número sem o "+" e o "+" colado depois
+    de outro número ficam como vieram. Prova: `whatsapp.test.js`, "o que a pessoa digita ou cola no campo
+    WhatsApp da loja", os quatro primeiros testes (vistos falhando antes: função inexistente), e "o + sem
+    número completo tira o 55 do mesmo jeito, e a validação recusa o que sobra".
 30. O campo mostra com a máscara até 11 dígitos e, passou disso, todos os dígitos. Prova: `whatsapp.test.js`,
     "o campo mostra com a máscara até 11 dígitos, e passou disso mostra tudo, sem esconder nada".
 31. A branch da rodada não mexe em `scripts/cenarios-banco/rodar.sh`. Prova: `git diff 86346fc2 --
     scripts/cenarios-banco/rodar.sh` vazio.
+
+## 11. Ajuste da revisão
+A revisão de segurança (foco app, achado A-1, média) e a segunda revisão (um ponto menor) pediram dois
+ajustes. Os dois foram conferidos no código antes de mexer e reproduzidos em teste.
+
+**Médio, o campo desfazia a troca feita em outro aparelho (confirmado).** `mostrarSalvo` punha na tela a
+linha que o banco devolvia em toda gravação da aba (a volta de `atualizarConfigDelivery` lê com
+`COLUNAS_CONFIG`, que inclui `whatsapp_loja`), mas não tocava no texto do campo, preenchido só na leitura
+inicial e depois de gravar o próprio campo. E `salvarWhatsapp` comparava o campo com
+`ultimoSalvo.current.whatsapp_loja`, a última linha do banco. Com a aba aberta em "11987654321" e outro
+aparelho gravando "21999998888", a próxima gravação da aba (ligar a retirada no local) deixava o campo em
+"(11) 98765-4321" com o banco em "21999998888"; aí, só de clicar no campo e sair, o campo diferia da última
+linha e a aba gravava "11987654321" por cima. Com o outro aparelho apagando o número, o mesmo caminho
+regravava o número, e o botão voltava ao cardápio de todos. A seção 6 prometia o contrário.
+
+Correção, em `AbaEntrega.jsx`:
+- O campo guarda dois valores: o `texto` (o que está no campo, só os dígitos) e o `visto` (o número do banco
+  que o campo mostrou por último: o lido ao abrir, o que ele mesmo gravou, ou o que outra gravação trouxe).
+- `mostrarSalvo`, usada por toda gravação da aba (campos e faixas), põe no campo o `whatsapp_loja` da linha
+  devolvida quando `texto` é igual a `visto`, isto é, quando a pessoa não está no meio de uma mudança nele.
+  Com mudança pendente (por exemplo, um número incompleto com a frase de erro à vista), o campo e a frase
+  continuam como estão. A atualização é funcional (`setWhatsapp((w) => ...)`), para não decidir com uma
+  cópia velha do campo quando a gravação volta depois de a pessoa ter digitado.
+- `salvarWhatsapp` só grava quando o número do campo difere do `visto`. A diferença criada por gravação de
+  outro campo (ou de outro aparelho) não conta, porque a pessoa não a fez.
+- Depois de gravar, o campo assume o número gravado; se a pessoa digitou mais enquanto a gravação ia e
+  voltava, o que ela digitou fica no campo, por gravar.
+- Limite que continua: sem nenhuma gravação da aba, o campo segue com o número lido ao abrir (a aba não
+  acompanha o banco ao vivo, como nenhum outro campo dela). Passar por ele continua sem gravar.
+
+**Menor, o +55 escrito só saía com 10 ou 11 dígitos depois dele (confirmado).** Com o "+55" escrito na frente,
+o 55 é com certeza o código do país, mas `digitosDoWhatsappDaLoja` só o tirava quando sobravam 10 ou 11
+dígitos. "+55 9 8765-4321" (sem o DDD) virava "55987654321" e "+55 91 2345-678" virava "55912345678": os
+dois passam na validação, no CHECK e na régua do checkout, e gravavam um número de DDD 55, com o botão
+abrindo a conversa de um desconhecido. Reproduzido no teste de componente antes da correção: o campo mostrou
+"(55) 98765-4321".
+
+Correção, em `regras/admin.js`: com o "+55" escrito, o 55 sai sempre, qualquer que seja o tamanho do resto,
+e a validação, que não mudou, recusa o que sobrar com a frase de sempre; nada grava. "+55 9 8765-4321" vira
+"987654321" ("(98) 7654-321" no campo), "+55 91 2345-678" vira "912345678".
+
+Uma decisão a mais, registrada: **o "+55" sozinho continua "55"**. Tirar o 55 ali deixaria o campo vazio, e
+vazio é válido e apaga o número ao sair do campo: colar só o "+55" por engano tiraria o botão do cardápio de
+todos os clientes com um "Configurações salvas.". Mantido o 55, a pessoa vê "(55" e a frase de erro, e nada
+grava (prevenção de erro antes da mensagem de erro). O pedido dizia "qualquer que seja o tamanho"; este é o
+único tamanho em que tirar o 55 mudaria o efeito de recusar para apagar, por isso a exceção.
+
+Critérios de aceite novos:
+
+32. Outro aparelho troca o número com a aba aberta: a próxima gravação da aba, de outro campo, põe o número
+    novo no campo e não manda `whatsapp_loja`; passar pelo campo depois não grava, e o banco fica com o
+    número do outro aparelho. Prova: `AbaEntrega.whatsappDaLoja.test.jsx`, "o outro aparelho troca o número:
+    a próxima gravação da aba traz o número novo, e passar pelo campo não grava" (visto falhando antes: o
+    campo ficou em "(11) 98765-4321").
+33. Outro aparelho apaga o número: a próxima gravação da aba esvazia o campo, e passar por ele não regrava o
+    número. Prova: "o outro aparelho apaga o número: o campo fica vazio, e passar por ele não traz o número
+    de volta" (visto falhando antes: o campo ficou em "(11) 98765-4321").
+34. Controle: sem outro aparelho, a gravação da aba deixa o campo como estava e passar por ele não grava.
+    Prova: "controle: sem outro aparelho, a gravação da aba deixa o campo como estava e passar por ele não
+    grava" (passa antes e depois: é a guarda de que a correção não muda o caso comum).
+35. Quem está no meio de uma mudança no campo não a perde quando outro campo grava: o número incompleto e a
+    frase continuam, e ao completar e sair grava o número digitado. Prova: "quem está no meio de uma mudança
+    no campo não a perde: a gravação de outro campo não apaga o que foi digitado" (passa antes e depois: é a
+    guarda de que a sincronização não atropela quem está editando).
+36. Com o "+55" escrito, o 55 sai qualquer que seja o tamanho do resto, e a validação recusa o que sobra sem
+    DDD. Prova: `whatsapp.test.js`, "o + sem número completo tira o 55 do mesmo jeito, e a validação recusa
+    o que sobra" (visto falhando antes: "55987654321" no lugar de "987654321").
+37. Colar "+55 9 8765-4321" no campo mostra "(98) 7654-321", nunca "(55) 98765-4321"; ao sair, a frase de
+    erro aparece, nada grava e não aparece "Configurações salvas.". Prova: `AbaEntrega.whatsappDaLoja.test.jsx`,
+    "colar o +55 sem o DDD não vira um número de DDD 55: a frase aparece e nada grava" (visto falhando antes:
+    o campo mostrou "(55) 98765-4321").
+38. O "+55" sozinho fica "55" e é recusado, em vez de virar campo vazio e apagar o número. Prova:
+    `whatsapp.test.js`, "o +55 sozinho não apaga o número: o 55 fica e a validação recusa, em vez de o campo
+    ficar vazio" (passa antes e depois: é a guarda da exceção).

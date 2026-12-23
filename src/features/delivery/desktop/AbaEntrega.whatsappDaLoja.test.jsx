@@ -137,6 +137,26 @@ describe("aba Entrega, o campo WhatsApp da loja", () => {
     expect(screen.queryByText(ERRO)).not.toBeInTheDocument();
   });
 
+  // Ajuste da revisão: com o "+55" escrito, o 55 é o código do país, qualquer
+  // que seja o tamanho. A função só o tirava quando sobravam 10 ou 11 dígitos, e
+  // "+55 9 8765-4321" (sem o DDD) virava "55987654321", que passa na régua e
+  // gravava um número de DDD 55.
+  it("colar o +55 sem o DDD não vira um número de DDD 55: a frase aparece e nada grava", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1" });
+    const user = userEvent.setup();
+    const campo = await abrir();
+
+    await user.click(campo);
+    await user.paste("+55 9 8765-4321");
+    expect(campo).toHaveValue("(98) 7654-321");
+    expect(campo).not.toHaveValue("(55) 98765-4321");
+    await user.tab();
+
+    expect(await screen.findByText(ERRO)).toBeInTheDocument();
+    expect(banco.escritas).toHaveLength(0);
+    expect(aviso).not.toHaveBeenCalledWith("Configurações salvas.", "ok");
+  });
+
   it("o que passa de 11 dígitos não é cortado em silêncio: aparece inteiro, a frase aparece e nada grava", async () => {
     const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1" });
     const user = userEvent.setup();
@@ -171,6 +191,84 @@ describe("aba Entrega, o campo WhatsApp da loja", () => {
     await user.click(campo);
     await user.tab();
     expect(banco.escritas).toHaveLength(0);
+  });
+
+  // Ajuste da revisão: o campo ficava com o número lido ao abrir a aba. Depois
+  // de outra gravação da aba (com o banco já mudado por outro aparelho), só de
+  // passar pelo campo a aba gravava o número velho por cima.
+  describe("com outro aparelho mudando o número enquanto a aba está aberta", () => {
+    const retirada = () => screen.getAllByRole("checkbox")[0];
+
+    it("o outro aparelho troca o número: a próxima gravação da aba traz o número novo, e passar pelo campo não grava", async () => {
+      const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", whatsapp_loja: "11987654321" });
+      const user = userEvent.setup();
+      const campo = await abrir();
+      expect(campo).toHaveValue("(11) 98765-4321");
+
+      banco.antesDaProximaEscrita((linha) => { linha.whatsapp_loja = "21999998888"; });
+      await user.click(retirada());
+      await waitFor(() => expect(banco.escritas).toHaveLength(1));
+      expect(banco.escritas[0]).not.toHaveProperty("whatsapp_loja");
+      await waitFor(() => expect(campo).toHaveValue("(21) 99999-8888"));
+
+      await user.click(campo);
+      await user.tab();
+      expect(banco.escritas).toHaveLength(1);
+      expect(banco.linha.whatsapp_loja).toBe("21999998888");
+    });
+
+    it("o outro aparelho apaga o número: o campo fica vazio, e passar por ele não traz o número de volta", async () => {
+      const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", whatsapp_loja: "11987654321" });
+      const user = userEvent.setup();
+      const campo = await abrir();
+
+      banco.antesDaProximaEscrita((linha) => { linha.whatsapp_loja = null; });
+      await user.click(retirada());
+      await waitFor(() => expect(banco.escritas).toHaveLength(1));
+      await waitFor(() => expect(campo).toHaveValue(""));
+
+      await user.click(campo);
+      await user.tab();
+      expect(banco.escritas).toHaveLength(1);
+      expect(banco.linha.whatsapp_loja).toBeNull();
+    });
+
+    it("controle: sem outro aparelho, a gravação da aba deixa o campo como estava e passar por ele não grava", async () => {
+      const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", whatsapp_loja: "11987654321" });
+      const user = userEvent.setup();
+      const campo = await abrir();
+
+      await user.click(retirada());
+      await waitFor(() => expect(banco.escritas).toHaveLength(1));
+      expect(campo).toHaveValue("(11) 98765-4321");
+
+      await user.click(campo);
+      await user.tab();
+      expect(banco.escritas).toHaveLength(1);
+      expect(banco.linha.whatsapp_loja).toBe("11987654321");
+    });
+
+    it("quem está no meio de uma mudança no campo não a perde: a gravação de outro campo não apaga o que foi digitado", async () => {
+      const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1" });
+      const user = userEvent.setup();
+      const campo = await abrir();
+
+      await user.type(campo, "1198765");
+      await user.tab();
+      expect(await screen.findByText(ERRO)).toBeInTheDocument();
+
+      banco.antesDaProximaEscrita((linha) => { linha.whatsapp_loja = "21999998888"; });
+      await user.click(retirada());
+      await waitFor(() => expect(banco.escritas).toHaveLength(1));
+      expect(campo).toHaveValue("(11) 9876-5");
+      expect(screen.getByText(ERRO)).toBeInTheDocument();
+
+      await user.type(campo, "4321");
+      await user.tab();
+      await waitFor(() => expect(banco.escritas).toHaveLength(2));
+      expect(banco.escritas[1].whatsapp_loja).toBe("11987654321");
+      expect(campo).toHaveValue("(11) 98765-4321");
+    });
   });
 
   it("quem não pode mexer na configuração vê o número, mas não edita", async () => {

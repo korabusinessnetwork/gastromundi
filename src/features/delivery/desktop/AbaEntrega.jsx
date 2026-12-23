@@ -67,8 +67,15 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
   // máscara; o aviso de número errado só aparece depois que a pessoa sai do
   // campo, como no telefone do checkout. `semWhatsappDaLoja` é o banco ainda
   // sem a coluna (antes da 20270308): o campo trava e diz por quê.
+  //
+  // `texto` é o que está no campo (só os dígitos) e `visto` é o número do banco
+  // que o campo mostrou por último: o lido ao abrir, o que ele mesmo gravou, ou
+  // o que outra gravação da aba trouxe. Ao sair do campo, grava só se a pessoa
+  // mudou o que viu (ajuste da revisão da rodada 250): comparar com a última
+  // linha do banco gravava o número velho por cima do que outro aparelho tinha
+  // posto, só de passar pelo campo.
   const idWhatsapp = useId();
-  const [whatsappTexto, setWhatsappTexto] = useState("");
+  const [whatsapp, setWhatsapp] = useState({ texto: "", visto: "" });
   const [erroWhatsapp, setErroWhatsapp] = useState("");
   const [semWhatsappDaLoja, setSemWhatsappDaLoja] = useState(false);
 
@@ -94,7 +101,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
       ultimoSalvo.current = cfg;
       setConfig({ ...cfg, faixas_taxa: comUid(cfg.faixas_taxa ?? []) });
       setEnderecoOrigem(cfg.endereco_origem || "");
-      setWhatsappTexto(cfg.whatsapp_loja || "");
+      setWhatsapp({ texto: cfg.whatsapp_loja || "", visto: cfg.whatsapp_loja || "" });
       setErroWhatsapp("");
       setSemWhatsappDaLoja(!!semColuna);
       setModoTaxa(temFaixasKm(cfg.faixas_taxa) ? "km" : "area");
@@ -104,10 +111,15 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
 
   const set = (patch) => setConfig((c) => ({ ...c, ...patch }));
 
-  // Põe na tela a linha como o banco a devolveu.
+  // Põe na tela a linha como o banco a devolveu. O WhatsApp da loja vem nela
+  // como o banco tem agora, e outro aparelho pode ter trocado ou apagado o
+  // número: o campo acompanha, a não ser que a pessoa esteja no meio de uma
+  // mudança nele, que continua dela até sair do campo.
   const mostrarSalvo = (salvo) => {
     ultimoSalvo.current = salvo;
     setConfig({ ...salvo, faixas_taxa: comUid(salvo.faixas_taxa ?? []) });
+    const doBanco = salvo.whatsapp_loja || "";
+    setWhatsapp((w) => (w.texto === w.visto ? { texto: doBanco, visto: doBanco } : w));
   };
 
   // C11 (Rodada 197): grava SÓ os campos recebidos. A cópia desta aba foi lida
@@ -125,15 +137,21 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
     return true;
   };
 
-  // WhatsApp da loja: confere ao sair do campo e grava só se mudou. Número que
-  // não existe não chega ao banco: a frase fica embaixo do campo até a pessoa
-  // corrigir. Vazio é válido e apaga o número (o botão some do cardápio).
+  // WhatsApp da loja: confere ao sair do campo e grava só se a pessoa mudou o
+  // número que o campo mostrava. Número que não existe não chega ao banco: a
+  // frase fica embaixo do campo até a pessoa corrigir. Vazio é válido e apaga o
+  // número (o botão some do cardápio).
   const salvarWhatsapp = async () => {
-    const r = validarWhatsappDaLoja(whatsappTexto);
+    const { texto, visto } = whatsapp;
+    const r = validarWhatsappDaLoja(texto);
     if (!r.ok) { setErroWhatsapp(r.erro); return; }
     setErroWhatsapp("");
-    if (r.valor === (ultimoSalvo.current?.whatsapp_loja ?? null)) return;
-    if (await salvar({ whatsapp_loja: r.valor })) setWhatsappTexto(r.valor ?? "");
+    const gravado = r.valor ?? "";
+    if (gravado === visto) return;
+    if (await salvar({ whatsapp_loja: r.valor })) {
+      // O que a pessoa digitou enquanto gravava continua no campo, por gravar.
+      setWhatsapp((w) => (w.texto === texto ? { texto: gravado, visto: gravado } : { ...w, visto: gravado }));
+    }
   };
 
   // Campo de número salva ao sair dele, e só se o valor mudou: passar pelo
@@ -464,14 +482,15 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
           inputMode="numeric"
           autoComplete="tel"
           placeholder="(11) 91234-5678"
-          value={mostrarWhatsappDaLoja(whatsappTexto)}
+          value={mostrarWhatsappDaLoja(whatsapp.texto)}
           disabled={readOnly || semWhatsappDaLoja}
           aria-invalid={erroWhatsapp ? true : undefined}
           aria-describedby={`${idWhatsapp}-ajuda`}
           onChange={(e) => {
             // Sem corte (ajuste 1 da revisão): o +55 colado sai, o resto fica
             // inteiro à vista e a validação recusa o que não for um número.
-            setWhatsappTexto(digitosDoWhatsappDaLoja(e.target.value));
+            const texto = digitosDoWhatsappDaLoja(e.target.value);
+            setWhatsapp((w) => ({ ...w, texto }));
             setErroWhatsapp("");
           }}
           onBlur={salvarWhatsapp}

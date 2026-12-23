@@ -368,7 +368,15 @@ O caminho contrário da confirmação: o **cliente** chama a loja. Pedido do don
   fica embaixo do campo até a pessoa corrigir. Vazio é válido e esconde o botão.
   Quem cola o número como o WhatsApp mostra, com o +55 na frente, vê e grava só
   o DDD e o número. Nada é cortado em silêncio: sem o +, o que passa de 11
-  dígitos aparece inteiro no campo e não grava (ajuste 1 da revisão).
+  dígitos aparece inteiro no campo e não grava (ajuste 1 da revisão). Com o +55
+  escrito, o 55 sai sempre, então o número colado sem o DDD ("+55 9 8765-4321")
+  não vira um número de DDD 55: a frase aparece e nada grava (ajuste da
+  revisão).
+- **Com dois aparelhos:** cada gravação da aba traz a configuração como o banco
+  tem agora, e o campo passa a mostrar o número de lá (trocado ou apagado no
+  outro aparelho), a não ser que a pessoa esteja no meio de uma mudança nele.
+  Sair do campo só grava o que a pessoa mudou no número que viu, então passar
+  por ele nunca desfaz a troca feita no outro aparelho (ajuste da revisão).
 - **O que fica no banco:** `config_delivery.whatsapp_loja`, só os dígitos (DDD e
   número), ou nulo. O CHECK `config_delivery_whatsapp_loja_valido` cobra a mesma
   régua do telefone do cliente no checkout (`telefone_br_valido` e

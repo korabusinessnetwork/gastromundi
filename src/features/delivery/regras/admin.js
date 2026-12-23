@@ -327,13 +327,20 @@ export function validarWhatsappDaLoja(texto) {
  * virava "55919876543": um número de DDD 55 que passa na régua, e o botão de
  * todos os clientes abriria a conversa com um desconhecido.
  *
- * O DDI do Brasil sai só quando vem escrito com o "+" na frente do número e
- * sobra um número com DDD (10 ou 11 dígitos). Digitar no campo nunca produz o
- * "+", porque o campo só mostra a máscara; então isso só acontece com o número
- * colado ou preenchido pelo navegador, e não reinterpreta quem digita. Sem o
- * "+", nada sai, nem de 12 ou 13 dígitos: "55" seguido de 10 dígitos pode ser
- * o DDD 55 com um dígito a mais, e quem decide é a pessoa, vendo o número
- * inteiro no campo e a frase de erro.
+ * O DDI do Brasil sai quando vem escrito com o "+" na frente do número, e
+ * aí sai sempre, qualquer que seja o tamanho do resto (ajuste da revisão da
+ * rodada 250): com o "+55" escrito, o 55 é com certeza o código do país. Tirar
+ * só quando sobravam 10 ou 11 dígitos deixava "+55 9 8765-4321" (sem o DDD)
+ * virar "55987654321", um número de DDD 55 que passa na régua e gravava. Agora
+ * sobra "987654321", e a validação recusa com a frase de sempre. A única vez
+ * em que o 55 fica é o "+55" sozinho: sem ele o campo ficaria vazio, e vazio
+ * apaga o número ao sair do campo; com ele, a pessoa vê "(55" e a frase.
+ *
+ * Digitar no campo nunca produz o "+", porque o campo só mostra a máscara;
+ * então isso só acontece com o número colado ou preenchido pelo navegador, e
+ * não reinterpreta quem digita. Sem o "+", nada sai, nem de 12 ou 13 dígitos:
+ * "55" seguido de 10 dígitos pode ser o DDD 55 com um dígito a mais, e quem
+ * decide é a pessoa, vendo o número inteiro no campo e a frase de erro.
  *
  * @param {string|null|undefined} texto - o valor do campo, com ou sem máscara
  * @returns {string} só os dígitos, sem o DDI quando ele veio escrito com "+"
@@ -342,7 +349,7 @@ export function digitosDoWhatsappDaLoja(texto) {
   const bruto = String(texto ?? "");
   const digitos = apenasDigitosTelefone(bruto);
   const ddiEscrito = /^\D*\+\s*55/.test(bruto);
-  if (ddiEscrito && (digitos.length === 12 || digitos.length === 13)) return digitos.slice(2);
+  if (ddiEscrito && digitos.length > 2) return digitos.slice(2);
   return digitos;
 }
 

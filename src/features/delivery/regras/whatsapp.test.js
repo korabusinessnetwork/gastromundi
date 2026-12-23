@@ -129,13 +129,36 @@ describe("o que a pessoa digita ou cola no campo WhatsApp da loja", () => {
     expect(digitosDoWhatsappDaLoja("(11) 98765-4321+55 91 98765-4321")).toBe("119876543215591987654321");
   });
 
-  it("número com DDD, inclusive o DDD 55, fica como veio, e o + sem número completo não some com o 55", () => {
+  it("número com DDD, inclusive o DDD 55, fica como veio quando não tem o + na frente", () => {
     expect(digitosDoWhatsappDaLoja("(55) 99123-4567")).toBe("55991234567");
     expect(digitosDoWhatsappDaLoja("55991234567")).toBe("55991234567");
     expect(digitosDoWhatsappDaLoja("(11) 98765-4321")).toBe("11987654321");
-    expect(digitosDoWhatsappDaLoja("+55 1234-5678")).toBe("5512345678");
     expect(digitosDoWhatsappDaLoja("")).toBe("");
     expect(digitosDoWhatsappDaLoja(null)).toBe("");
+  });
+
+  // Ajuste da revisão da rodada 250. Com o "+55" escrito, o 55 é com certeza o
+  // código do país, qualquer que seja o tamanho do resto. A função só o tirava
+  // quando sobravam 10 ou 11 dígitos, e o número sem o DDD virava um número de
+  // DDD 55 que passa na régua: "+55 9 8765-4321" gravava "55987654321", e o
+  // botão abriria a conversa com um desconhecido.
+  it("o + sem número completo tira o 55 do mesmo jeito, e a validação recusa o que sobra", () => {
+    expect(digitosDoWhatsappDaLoja("+55 9 8765-4321")).toBe("987654321");
+    expect(digitosDoWhatsappDaLoja("+55 91 2345-678")).toBe("912345678");
+    expect(digitosDoWhatsappDaLoja("+55 1234-5678")).toBe("12345678");
+    expect(digitosDoWhatsappDaLoja("+55 91 98765-43219")).toBe("919876543219");
+    for (const colado of ["+55 9 8765-4321", "+55 91 2345-678", "+55 1234-5678", "+55 91 98765-43219"]) {
+      expect(validarWhatsappDaLoja(digitosDoWhatsappDaLoja(colado)), colado).toEqual({
+        ok: false,
+        erro: "Confira o número: DDD e o número completo, como (11) 91234-5678.",
+      });
+    }
+  });
+
+  it("o +55 sozinho não apaga o número: o 55 fica e a validação recusa, em vez de o campo ficar vazio", () => {
+    expect(digitosDoWhatsappDaLoja("+55")).toBe("55");
+    expect(digitosDoWhatsappDaLoja(" + 55 ")).toBe("55");
+    expect(validarWhatsappDaLoja(digitosDoWhatsappDaLoja("+55")).ok).toBe(false);
   });
 
   it("o campo mostra com a máscara até 11 dígitos, e passou disso mostra tudo, sem esconder nada", () => {
