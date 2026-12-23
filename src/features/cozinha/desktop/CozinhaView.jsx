@@ -35,7 +35,7 @@ const LIMITE_DO_TOTAL = 6;
  */
 export default function CozinhaView() {
   const {
-    colunas, total, loading, erro, recarregar, erroAcao, avisos, processando, comecar, terminar, voltar,
+    colunas, total, loading, erro, recarregar, avisos, processando, comecar, terminar, voltar,
   } = usePainelDaCozinha();
   const { width } = useResponsive();
   const sz = getSizes(width);
@@ -73,13 +73,6 @@ export default function CozinhaView() {
           <button type="button" className="cozinha-view__erro-btn" onClick={recarregar} disabled={loading}>
             {loading ? "Tentando…" : "Tentar de novo"}
           </button>
-        </div>
-      )}
-
-      {erroAcao && (
-        <div className="cozinha-view__erro" role="alert">
-          <LuTriangleAlert size={sz.fontLg} color="var(--gm-red)" />
-          <span className="cozinha-view__erro-texto">{erroAcao}</span>
         </div>
       )}
 

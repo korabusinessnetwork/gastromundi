@@ -39,7 +39,8 @@ import "./CozinhaModulo.css";
  * Tocar num item abre o "Acabou" (rodada 231), a mesma peça do computador, que
  * tira o prato de todas as telas de venda. A resposta aparece onde a pessoa
  * está: no rótulo do item e num recado preso acima da barra de abas, porque a
- * tela inteira rola e o topo dela fica fora da vista.
+ * tela inteira rola e o topo dela fica fora da vista. O avanço que não saiu usa o
+ * mesmo recado.
  */
 
 // Quantos produtos o Total a fazer mostra antes de "Ver todos".
@@ -81,7 +82,7 @@ function rotuloComanda(comanda) {
 
 export default function CozinhaModulo({ onVoltar }) {
   const {
-    colunas, total, loading, erro: erroCarga, recarregar, erroAcao, avisos, processando, comecar, terminar, voltar,
+    colunas, total, loading, erro: erroCarga, recarregar, avisos, processando, comecar, terminar, voltar,
   } = usePainelDaCozinha();
   const [filtro, setFiltro] = useState("aguardando");
 
@@ -125,12 +126,6 @@ export default function CozinhaModulo({ onVoltar }) {
           </button>
         ))}
       </div>
-
-      {erroAcao ? (
-        <p className="mod-erro" role="alert">
-          {erroAcao}
-        </p>
-      ) : null}
 
       {/* Falha na carga: a lista pode estar incompleta, e a cozinha precisa saber. */}
       {erroCarga ? (

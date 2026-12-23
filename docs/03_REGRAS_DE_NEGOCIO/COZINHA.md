@@ -21,28 +21,39 @@ A mesa que pede mais um prato depois de a comanda ficar pronta volta para a fila
   fica onde estava.
 - **A hora é a da chegada ao banco**, e não a do aparelho: o pedido lançado sem internet conta de quando subiu.
 - **Avançar mexe só na rodada tocada.** Se outra estação avançou antes, a tela diz "Outra tela já mexeu neste pedido"
-  e mostra como ele está. O toque errado tem volta, um passo por vez: "Voltar para a fila" (o tempo conta de novo da
-  chegada) e "Voltar para o preparo" (o tempo do preparo continua de onde estava).
+  e mostra como ele está. Se os itens saíram da comanda, ela diz "Este pedido saiu da comanda" e o cartão some. A frase
+  aparece no recado preso no pé da tela, o mesmo do Acabou, com um botão de fechar. O toque errado tem volta, um passo
+  por vez: "Voltar para a fila" (o tempo conta de novo da chegada) e "Voltar para o preparo" (o tempo do preparo
+  continua de onde estava).
 - **Item cancelado sai do cartão.** Cancelada só uma parte, sai primeiro o que ainda está na fila. A rodada sem item
   nenhum some, e o número das outras não muda.
 - **O que não vai para a cozinha preparar não é rodada**, nem no banco nem na tela. O chopp lançado depois não vira
   cartão, não conta no número da rodada, no "pedidos na fila" nem na situação da comanda, e a comanda só de bebida não
   aparece na cozinha. A bebida lançada junto com um prato aparece no cartão dele, para quem monta a bandeja, e fica fora
   do Total a fazer. O item do delivery e o produto com escolha não guardam essa resposta do cadastro, então continuam
-  aparecendo.
+  aparecendo. Isso vale para o item novo: o que já está numa rodada continua nela, mesmo que alguém regrave a comanda
+  com essa resposta trocada.
 - **Item transferido leva a situação dele** para a outra comanda: o que estava pronto chega pronto, e o que faltava
   continua na fila, contando de quando foi pedido. O caixa pode somar numa linha só o que veio de lançamentos
-  diferentes, uma parte pronta e outra por fazer. O banco separa de novo, começando pelas unidades menos adiantadas: o
-  que falta fazer nunca fica escondido num cartão pronto. Quando não dá para saber de onde veio a unidade (a comanda de
-  destino já tinha o produto, ou foi só uma parte dele), o prato pronto pode voltar para a fila, nunca o contrário. Sem
-  nenhuma origem, é Aguardando, chegando agora.
+  diferentes, uma parte pronta e outra por fazer. O banco separa de novo, começando pelas unidades menos adiantadas,
+  para não esconder num cartão pronto o que falta fazer. Quando não dá para saber de onde veio a unidade (a comanda de
+  destino já tinha o produto, ou foi só uma parte dele), o prato pronto pode voltar para a fila. O contrário tem um
+  caminho conhecido, quando a internet cai no meio da transferência (resíduo 9 de `specs/cozinha-por-rodada.md`). Sem
+  nenhuma origem, é Aguardando, chegando agora, e também quando entram mais de 100 linhas de uma vez.
+- **Quem preparou assina só onde preparou.** O item transferido leva as horas, e não o nome de quem começou ou terminou,
+  que fica na comanda de origem.
 - **Total a fazer**, no topo: quanto há de cada produto na fila e em preparo, somando todas as comandas, o maior
-  primeiro. Uma linha por produto e, embaixo, quantos de cada escolha ("6 Pizza grande", "4 Calabresa", "2
+  primeiro. Fechado é uma linha por produto, os seis maiores no computador e os quatro maiores no celular. "Ver todos"
+  ou "Ver escolhas" abre a lista inteira com quantos de cada escolha embaixo ("6 Pizza grande", "4 Calabresa", "2
   Marguerita"). Combo é uma linha própria, nunca somada ao produto principal dele. O salão e o delivery somam juntos.
   A observação digitada fica no cartão e não divide a soma. O produto que o cadastro diz que não vai para a cozinha
   preparar fica fora, como na via de produção.
-- **A cozinha nunca impede a venda**: se a conferência das rodadas falhar no banco, o lançamento é gravado do mesmo
-  jeito, e a tela mostra em Aguardando o que nenhuma rodada tem.
+- **As faixas do topo não escondem a fila.** No computador e no tablet as três colunas têm uma altura mínima, onde cabe
+  um cartão com o botão dele. Quando Acabou hoje e Total a fazer não deixam esse espaço, a tela rola.
+- **A falha da cozinha não impede a venda**: se a conferência das rodadas falhar no banco, o lançamento é gravado do
+  mesmo jeito, e a tela mostra em Aguardando o que nenhuma rodada tem. A situação que o navegador mandar junto não vale,
+  então ninguém faz uma comanda nascer pronta provocando a falha. A única coisa que recusaria a gravação é o tempo
+  esgotado no banco, e a procura da comanda de origem tem um teto de linhas para não chegar lá.
 - As rodadas ficam em `pending.cozinha_rodadas` (`20270311_cozinha_por_rodada.sql`), conferidas por gatilho com os itens
   a cada gravação. Só o banco escreve ali: quem avança é a função `cozinha_mover_rodada`, que confere a permissão
   Cozinha, e o que o navegador mandar direto é jogado fora. `status_cozinha`, `em_preparo_em` e `pronto_em` viraram o

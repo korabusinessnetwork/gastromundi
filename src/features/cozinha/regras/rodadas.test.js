@@ -2,7 +2,7 @@
 // em que coluna, e a soma do que há para fazer.
 import { describe, it, expect } from "vitest";
 import {
-  chaveDoItem, quantidadeDoItem, rodadasDaComanda, comARodada, porSituacao, totalAFazer, escolhasNoTexto, horaDaChegada, nomeDaRodada,
+  chaveDoItem, quantidadeDoItem, rodadasDaComanda, comARespostaDoBanco, porSituacao, totalAFazer, escolhasNoTexto, horaDaChegada, nomeDaRodada,
 } from "./rodadas";
 
 const T = (hhmm) => `2026-12-22T${hhmm}:00.000Z`;
@@ -24,6 +24,8 @@ describe("a chave e a quantidade do item, como o banco lê (cozinha_itens_da_com
   it("sem quantidade é 1; o zero não conta; peso continua peso", () => {
     expect([{}, { qty: null }, { qty: 2 }, { qty: "3" }, { qty: 0 }, { qty: 0.35 }, { qty: "x" }].map(quantidadeDoItem))
       .toEqual([1, 1, 2, 3, 0, 0.35, 1]);
+    // Três casas, como no banco: o que ele não conta não vira um cartão sem saída.
+    expect([{ qty: 0.1 + 0.2 }, { qty: 0.0004 }, { qty: `2.${"0".repeat(20000)}1` }].map(quantidadeDoItem)).toEqual([0.3, 0, 2]);
   });
 });
 
@@ -124,6 +126,19 @@ describe("rodadasDaComanda", () => {
       expect(rodadas.map((r) => r.items.map((i) => i.name))).toEqual([["Batata frita"], ["Prato", "Chopp"]]);
     });
 
+    // Quem lança regravava o prato com a resposta desligada, e ele sumia da fila.
+    it("o que já está numa rodada continua nela, e conta no total", () => {
+      const rodadas = rodadasDaComanda(comanda({
+        items: [HAMBURGUER, { ...BATATA, qty: 3, produzivel: false }],
+        cozinha_rodadas: [rodada(1, "pronto", { a: 1 }), rodada(2, "aguardando", { b: 2 })],
+      }));
+      expect(rodadas.map((r) => [r.n, r.status_cozinha, r.items.map((i) => [i.name, i.qty])]))
+        .toEqual([[1, "pronto", [["Hambúrguer da casa", 1]]], [2, "aguardando", [["Batata frita", 2]]], [3, "aguardando", [["Batata frita", 1]]]]);
+      expect(totalAFazer(rodadas).map((p) => [p.nome, p.qtd])).toEqual([["Batata frita", 3]]);
+      // A via de produção do cartão usa a mesma resposta.
+      expect(rodadas[1].items[0].produzivel).toBe(true);
+    });
+
     it("a comanda só de bebida não tem cartão; sem as rodadas no banco, tem, como antes", () => {
       expect(rodadasDaComanda(comanda({ items: [chopp("z1")], cozinha_rodadas: [] }))).toEqual([]);
       expect(rodadasDaComanda(comanda({ items: [chopp("z1")] }))).toHaveLength(1);
@@ -137,26 +152,22 @@ describe("rodadasDaComanda", () => {
   });
 });
 
-describe("comARodada: a resposta do avanço na lista que está na tela", () => {
-  const naTela = [rodada(1, "aguardando", { a: 1 }), rodada(2, "em_preparo", { b: 2 })];
-  const resposta = [rodada(1, "em_preparo", { a: 1 }), rodada(2, "aguardando", { b: 2 })];
+describe("comARespostaDoBanco: a resposta de um avanço na comanda que está na tela", () => {
+  const naTela = comanda({ cozinha_rodadas: [rodada(1, "aguardando", { a: 1 }), rodada(2, "em_preparo", { b: 2 })], lido_em: T("20:50") });
+  const resposta = { moveu: true, situacao: "em_preparo", items: [HAMBURGUER], cozinha_rodadas: [rodada(1, "em_preparo", { a: 1 }), rodada(2, "em_preparo", {})], lido_em: T("20:51") };
 
-  it("troca só a rodada tocada: a outra pode ter mudado depois da resposta sair do banco", () => {
-    expect(comARodada(naTela, resposta, 1, "aguardando").sort((a, b) => a.n - b.n)).toEqual([resposta[0], naTela[1]]);
+  it("troca os itens e as rodadas juntos, e guarda a hora", () => {
+    expect(comARespostaDoBanco(naTela, resposta)).toEqual({ ...naTela, items: resposta.items, cozinha_rodadas: resposta.cozinha_rodadas, lido_em: T("20:51") });
+    expect(comARespostaDoBanco({ ...naTela, lido_em: undefined }, resposta).items).toEqual([HAMBURGUER]);
   });
 
-  it("não troca a tocada que já mudou na tela depois do toque", () => {
-    const pronta = [rodada(1, "pronto", { a: 1 }), naTela[1]];
-    expect(comARodada(pronta, resposta, 1, "aguardando")).toEqual(pronta);
+  it("fica com a da tela quando o tempo real trouxe algo mais novo, com a hora escrita de outro jeito", () => {
+    expect(comARespostaDoBanco(naTela, { ...resposta, lido_em: "2026-12-22T20:49:59.999123+00:00" })).toBe(naTela);
+    expect(comARespostaDoBanco(naTela, { ...resposta, lido_em: "2026-12-22T17:50:00.000001-03:00" })).not.toBe(naTela);
   });
 
-  it("a que a tela mostrava sem estar no banco passa a existir", () => {
-    expect(comARodada([naTela[0]], [naTela[0], rodada(2, "em_preparo", { b: 2 })], 2, "aguardando")).toHaveLength(2);
-    expect(comARodada(null, [rodada(1, "em_preparo", { a: 1 })], 1, "aguardando")).toHaveLength(1);
-  });
-
-  it("a que o banco não devolveu fica como estava", () => {
-    expect(comARodada(naTela, [], 1, "aguardando")).toEqual(naTela);
+  it("sem os itens na resposta, não troca nada: as rodadas sozinhas mostrariam item cancelado como novo", () => {
+    expect(comARespostaDoBanco(naTela, { ...resposta, items: undefined })).toBe(naTela);
   });
 });
 

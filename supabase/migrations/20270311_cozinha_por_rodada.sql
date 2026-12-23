@@ -17,9 +17,10 @@
 --        "itens": {"<uid do item>": 2, "#0": 1}}]
 --    "itens" diz quanto de cada item é daquela rodada. O item sem uid (o pedido
 --    do delivery e a comanda antiga) entra pela posição na lista, "#0", e troca
---    para o uid quando o app der um a ele. O que o cadastro diz que não vai para a
---    cozinha preparar (produzivel = false) não entra: o chopp lançado depois não é
---    uma rodada da cozinha.
+--    para o uid quando o app der um a ele. O item novo que o cadastro diz que não
+--    vai para a cozinha preparar (produzivel = false) não entra: o chopp lançado
+--    depois não é uma rodada da cozinha. O que já está numa rodada continua nela,
+--    mesmo regravado com essa resposta.
 --
 --    Por que uma coluna da comanda, e não uma tabela à parte:
 --    - o tempo real entrega a rodada junto do item, na mesma linha: a tela nunca
@@ -37,18 +38,22 @@
 --    rodadas entram na gravação. O primeiro joga fora o que o navegador mandar em
 --    cozinha_rodadas. O segundo confere as rodadas com os itens: o que falta vira
 --    rodada nova em Aguardando, o que foi cancelado sai. Se ele falhar, a comanda
---    é gravada do mesmo jeito e as rodadas ficam para a próxima gravação: a
---    cozinha nunca impede a venda.
+--    é gravada do mesmo jeito, sem aceitar a situação que veio na gravação, e as
+--    rodadas ficam para a próxima. A única coisa que ele não engole é o
+--    cancelamento por tempo (57014), que recusaria a venda: a busca da origem tem
+--    um teto de linhas para não chegar lá.
 --
 -- 3. Item transferido leva a situação dele. O app grava o destino antes da origem,
 --    então o que entrou ainda está na outra comanda, e é de lá que vem a situação.
 --    O app pode somar numa linha só o que veio de lançamentos diferentes, sem
---    dizer de onde: vêm primeiro as unidades menos adiantadas, para nunca esconder
---    o que falta fazer, e o que nenhuma comanda explica acabou de chegar.
+--    dizer de onde: vêm primeiro as unidades menos adiantadas, para não esconder o
+--    que falta fazer, e o que nenhuma comanda explica acabou de chegar. Quem
+--    preparou fica na comanda de origem: ninguém assina na outra.
 --
 -- 4. cozinha_mover_rodada é o único caminho para avançar ou voltar UMA rodada.
 --    Exige a permissão Cozinha (cozinha_quem_avisa, 20270302) e a situação que a
---    tela viu: se outra estação avançou antes, responde moveu = false.
+--    tela viu: se outra estação avançou antes, responde moveu = false. A resposta
+--    leva os itens e as rodadas juntos, com a hora, para a tela trocar os dois.
 --
 -- 5. Transição. status_cozinha, em_preparo_em e pronto_em passam a ser o resumo
 --    das rodadas (a menos adiantada), e quem os lê continua certo. A aba aberta
@@ -66,13 +71,14 @@
 ALTER TABLE public.pending ADD COLUMN IF NOT EXISTS cozinha_rodadas jsonb;
 
 COMMENT ON COLUMN public.pending.cozinha_rodadas IS
-  'As rodadas da comanda na cozinha: quanto de cada item (uid, ou #posição sem uid) chegou em cada lançamento, a hora, a situação e quem avançou. O que não vai para a cozinha preparar (produzivel = false) não entra. Escrita só pelos gatilhos de pending e por cozinha_mover_rodada (20270311).';
+  'As rodadas da comanda na cozinha: quanto de cada item (uid, ou #posição sem uid) chegou em cada lançamento, a hora, a situação e quem avançou. O item novo que não vai para a cozinha preparar (produzivel = false) não entra. Escrita só pelos gatilhos de pending e por cozinha_mover_rodada (20270311).';
 
--- ── 1. Os itens que contam para a cozinha ──────────────────────────
+-- ── 1. Os itens da comanda, como a cozinha os conta ────────────────
 -- A mesma leitura do app (chaveDoItem e quantidadeDoItem, em
--- src/features/cozinha/regras/rodadas.js): sem os cancelados e sem o que não vai
--- para a cozinha preparar (vaiParaCozinha), a chave é o uid ou a posição na lista
--- inteira, e a quantidade ausente é 1.
+-- src/features/cozinha/regras/rodadas.js): sem os cancelados, a chave é o uid ou a
+-- posição na lista inteira, a quantidade ausente é 1, e valem três casas. O resto
+-- das casas é cortado antes da conta: uma quantidade com milhares delas não cabe
+-- em numeric e derrubaria a conferência a cada gravação (revisão de segurança).
 CREATE OR REPLACE FUNCTION public.cozinha_itens_da_comanda(p_items jsonb)
 RETURNS TABLE (ord integer, chave text, item jsonb, qtd numeric)
 LANGUAGE sql
@@ -83,34 +89,36 @@ AS $$
     FROM (SELECT (t.o - 1)::integer AS ord,
                  COALESCE(NULLIF(t.e ->> 'uid', ''), '#' || (t.o - 1)) AS chave,
                  t.e AS item,
-                 CASE WHEN t.e ->> 'qty' ~ '^[0-9]{1,9}(\.[0-9]+)?$' THEN (t.e ->> 'qty')::numeric ELSE 1 END AS qtd
+                 CASE WHEN t.e ->> 'qty' ~ '^[0-9]{1,9}(\.[0-9]+)?$'
+                      THEN trim_scale(round(substring(t.e ->> 'qty' FROM '^[0-9]+(?:\.[0-9]{1,6})?')::numeric, 3))
+                      ELSE 1 END AS qtd
             FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_items) = 'array' THEN p_items ELSE '[]'::jsonb END)
                  WITH ORDINALITY AS t(e, o)
            WHERE jsonb_typeof(t.e) = 'object'
-             AND NOT public.item_da_comanda_cancelado(t.e)
-             AND t.e -> 'produzivel' IS DISTINCT FROM 'false'::jsonb) AS x
+             AND NOT public.item_da_comanda_cancelado(t.e)) AS x
    WHERE x.qtd > 0;
 $$;
 
 REVOKE ALL ON FUNCTION public.cozinha_itens_da_comanda(jsonb) FROM PUBLIC, anon, authenticated, service_role;
 
--- O mesmo item, como o app compara para somar na transferência (mesmoItemDeVenda,
--- em src/features/cardapio/regras/combos.js): o produto, o combo e as escolhas, em
--- qualquer ordem. Nome e preço podem ter mudado no cadastro entre um lançamento e
--- outro, e o app soma do mesmo jeito.
-CREATE OR REPLACE FUNCTION public.cozinha_mesmo_item(p_a jsonb, p_b jsonb)
-RETURNS boolean
+-- O que faz dois itens serem o mesmo para o app somar na transferência
+-- (mesmoItemDeVenda, em src/features/cardapio/regras/combos.js): o produto, o combo
+-- e as escolhas, em qualquer ordem. Nome e preço podem ter mudado no cadastro entre
+-- um lançamento e outro, e o app soma do mesmo jeito. É calculada uma vez por linha
+-- e comparada por igualdade: comparar linha com linha crescia ao quadrado.
+CREATE OR REPLACE FUNCTION public.cozinha_assinatura(p_item jsonb)
+RETURNS jsonb
 LANGUAGE sql
 IMMUTABLE
 SET search_path = public
 AS $$
-  SELECT p_a -> 'id' IS NOT DISTINCT FROM p_b -> 'id'
-     AND p_a #>> '{combo,comboId}' IS NOT DISTINCT FROM p_b #>> '{combo,comboId}'
-     AND ARRAY(SELECT concat_ws(':', e ->> 'produtoId', COALESCE(e ->> 'qtd', '1')) FROM jsonb_path_query(p_a, '$.combo.escolhas[*]') e ORDER BY 1)
-       = ARRAY(SELECT concat_ws(':', e ->> 'produtoId', COALESCE(e ->> 'qtd', '1')) FROM jsonb_path_query(p_b, '$.combo.escolhas[*]') e ORDER BY 1);
+  SELECT jsonb_build_array(p_item -> 'id', p_item #>> '{combo,comboId}',
+           (SELECT jsonb_agg(concat_ws(':', e ->> 'produtoId', COALESCE(e ->> 'qtd', '1'))
+                     ORDER BY concat_ws(':', e ->> 'produtoId', COALESCE(e ->> 'qtd', '1')))
+              FROM jsonb_path_query(p_item, '$.combo.escolhas[*]') AS e));
 $$;
 
-REVOKE ALL ON FUNCTION public.cozinha_mesmo_item(jsonb, jsonb) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.cozinha_assinatura(jsonb) FROM PUBLIC, anon, authenticated, service_role;
 
 -- ── 2. A comanda de antes desta migration ──────────────────────────
 -- Uma rodada só, com a situação e as horas que a comanda já tinha.
@@ -130,6 +138,7 @@ AS $$
            'itens', jsonb_object_agg(x.chave, x.qtd)))) END
     FROM (SELECT i.chave, sum(i.qtd) AS qtd
             FROM public.cozinha_itens_da_comanda(p_items) i
+           WHERE i.item -> 'produzivel' IS DISTINCT FROM 'false'::jsonb
            GROUP BY i.chave) AS x;
 $$;
 
@@ -139,6 +148,11 @@ REVOKE ALL ON FUNCTION public.cozinha_rodada_inicial(jsonb, text, timestamptz, t
 -- p_antes é a lista com que p_rodadas foi montada, ou nula quando a comanda está
 -- nascendo; p_depois, a que vale agora. p_tenant vazio não procura a origem do item
 -- transferido.
+--
+-- Os dois tetos da busca da origem: quantas linhas podem ter ganhado quantidade
+-- nesta gravação, e quantas linhas podem ter, somadas, as comandas onde procurar.
+-- Acima deles não se procura, e tudo entra em Aguardando. Existem por causa do
+-- tempo: o cancelamento por tempo esgotado não é engolido pelo gatilho.
 CREATE OR REPLACE FUNCTION public.cozinha_conferir_rodadas(
   p_rodadas jsonb, p_antes jsonb, p_depois jsonb, p_comanda text, p_tenant uuid)
 RETURNS jsonb
@@ -153,20 +167,23 @@ DECLARE
   v_buscas  jsonb[];
   v_falta   jsonb;
   v_agora   jsonb := jsonb_build_object('situacao', 'aguardando', 'chegou_em', now());
+  c_teto_linhas CONSTANT integer := 100;
+  c_teto_origem CONSTANT integer := 5000;
 BEGIN
   -- O item sem uid é conhecido pela posição, e a posição muda: ele ganha uid
   -- quando o app regrava a comanda, ou sobe quando outro sai da lista. É o mesmo
-  -- item quando tudo nele é igual, fora o uid e a quantidade.
+  -- item quando tudo nele é igual, fora o uid, a quantidade e a resposta sobre ir
+  -- para a cozinha preparar.
   IF EXISTS (SELECT 1 FROM jsonb_array_elements(v_rodadas) AS r(v), jsonb_object_keys(r.v -> 'itens') AS k(chave)
               WHERE k.chave LIKE '#%') THEN
     SELECT COALESCE(jsonb_object_agg(a.chave, d.chave), '{}'::jsonb)
       INTO v_troca
-      FROM (SELECT i.chave, i.item - 'uid' - 'qty' AS corpo,
-                   row_number() OVER (PARTITION BY i.item - 'uid' - 'qty' ORDER BY i.ord) AS vez
+      FROM (SELECT i.chave, i.item - 'uid' - 'qty' - 'produzivel' AS corpo,
+                   row_number() OVER (PARTITION BY i.item - 'uid' - 'qty' - 'produzivel' ORDER BY i.ord) AS vez
               FROM public.cozinha_itens_da_comanda(p_antes) i
              WHERE i.chave LIKE '#%') AS a
-      JOIN (SELECT i.chave, i.item - 'uid' - 'qty' AS corpo,
-                   row_number() OVER (PARTITION BY i.item - 'uid' - 'qty' ORDER BY i.ord) AS vez
+      JOIN (SELECT i.chave, i.item - 'uid' - 'qty' - 'produzivel' AS corpo,
+                   row_number() OVER (PARTITION BY i.item - 'uid' - 'qty' - 'produzivel' ORDER BY i.ord) AS vez
               FROM public.cozinha_itens_da_comanda(p_depois) i
              WHERE i.chave LIKE '#%'
                 OR i.chave NOT IN (SELECT o.chave FROM public.cozinha_itens_da_comanda(p_antes) o)) AS d
@@ -195,13 +212,15 @@ BEGIN
              ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0)) AS qtd
       FROM guardado g JOIN itens i ON i.chave = g.chave
   )
-  SELECT COALESCE(jsonb_agg(r.v || jsonb_build_object('itens', COALESCE(
-           (SELECT jsonb_object_agg(c.chave, c.qtd) FROM cabe c WHERE c.n = r.n AND c.qtd > 0), '{}'::jsonb)) ORDER BY r.n), '[]'::jsonb)
+  SELECT COALESCE(jsonb_agg(r.v || jsonb_build_object('itens', COALESCE(x.itens, '{}'::jsonb)) ORDER BY r.n), '[]'::jsonb)
     INTO v_rodadas
-    FROM rodadas r;
+    FROM rodadas r
+    LEFT JOIN (SELECT c.n, jsonb_object_agg(c.chave, c.qtd) AS itens FROM cabe c WHERE c.qtd > 0 GROUP BY c.n) AS x ON x.n = r.n;
 
   -- O que nenhuma rodada tem: item novo, ou quantidade que subiu num item que já
-  -- estava aqui (a transferência soma na linha do mesmo produto).
+  -- estava aqui (a transferência soma na linha do mesmo produto). Só o item novo
+  -- olha o que o cadastro diz: quem regrava a comanda não tira da fila, com
+  -- produzivel = false, o que a cozinha já recebeu.
   WITH guardado AS (
     SELECT k.key AS chave, sum(k.value::numeric) AS qtd
       FROM jsonb_array_elements(v_rodadas) AS r(v) CROSS JOIN LATERAL jsonb_each_text(r.v -> 'itens') AS k
@@ -214,6 +233,7 @@ BEGIN
     SELECT i.chave, i.ord, i.item, i.qtd - COALESCE(g.qtd, 0) AS qtd, g.chave IS NULL AS novo
       FROM itens i LEFT JOIN guardado g ON g.chave = i.chave
      WHERE i.qtd > COALESCE(g.qtd, 0)
+       AND (g.chave IS NOT NULL OR i.item -> 'produzivel' IS DISTINCT FROM 'false'::jsonb)
   )
   SELECT jsonb_agg(to_jsonb(f)),
          array_agg(DISTINCT jsonb_build_array(CASE
@@ -227,6 +247,9 @@ BEGIN
   IF v_falta IS NULL THEN
     RETURN v_rodadas;
   END IF;
+  IF jsonb_array_length(v_falta) > c_teto_linhas THEN
+    v_buscas := NULL;
+  END IF;
 
   -- De onde veio (acoesTransferencia.js). Só as comandas abertas deste
   -- estabelecimento, e só as unidades do mesmo item:
@@ -235,47 +258,61 @@ BEGIN
   --    junto). Na comanda que nasce, e quando entrou uma unidade só, veio daquela
   --    linha. Senão o app pode ter somado mais de um lançamento nela, e valem todas
   --    as linhas do mesmo item na comanda de origem.
-  -- As unidades menos adiantadas vêm primeiro, até completar o que entrou: o que
-  -- falta fazer nunca fica escondido. O que sobrar sem origem acabou de chegar.
-  WITH falta AS (
-    SELECT f.*, f.item - 'uid' - 'qty' AS corpo
+  -- As unidades menos adiantadas vêm primeiro, até completar o que entrou, para não
+  -- esconder o que falta fazer. O que sobrar sem origem acabou de chegar.
+  WITH falta AS MATERIALIZED (
+    SELECT f.*, f.item - 'uid' - 'qty' AS corpo, public.cozinha_assinatura(f.item) AS assinatura
       FROM jsonb_to_recordset(v_falta) AS f(chave text, ord integer, item jsonb, qtd numeric, novo boolean)
-  ), outras AS MATERIALIZED (
-    -- O item sem rodada (a conferência falhou naquela comanda) conta como por fazer.
-    SELECT p.id, i.item, i.item - 'uid' - 'qty' AS corpo,
-           COALESCE((r.v -> 'itens' ->> i.chave)::numeric, i.qtd) AS qtd,
-           COALESCE(r.v - 'n' - 'itens', v_agora) AS dados
+  ), comandas AS MATERIALIZED (
+    SELECT p.id, p.items, p.cozinha_rodadas
       FROM public.pending p
-      CROSS JOIN LATERAL public.cozinha_itens_da_comanda(p.items) i
-      LEFT JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(p.cozinha_rodadas) = 'array' THEN p.cozinha_rodadas ELSE '[]'::jsonb END) AS r(v)
-        ON r.v -> 'itens' ? i.chave
      WHERE v_buscas IS NOT NULL
        AND p.tenant_id = p_tenant
        AND p.id <> p_comanda
        AND p.items @> ANY (v_buscas)
+  ), rodadas AS MATERIALIZED (
+    -- Sem quem preparou: a pessoa mexeu na outra comanda, e não nesta.
+    SELECT c.id, r.v -> 'itens' AS itens, r.v - 'n' - 'itens' - 'em_preparo_por' - 'pronto_por' AS dados
+      FROM comandas c
+      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.cozinha_rodadas) = 'array' THEN c.cozinha_rodadas ELSE '[]'::jsonb END) AS r(v)
+  ), guardado AS (
+    SELECT r.id, r.dados, k.key AS chave, k.value::numeric AS qtd
+      FROM rodadas r CROSS JOIN LATERAL jsonb_each_text(r.itens) AS k
+  ), outras AS MATERIALIZED (
+    -- As linhas iguais na mesma situação contam juntas, e `vez` as põe em ordem, a
+    -- menos adiantada primeiro. O item sem rodada (a conferência falhou naquela
+    -- comanda) conta como por fazer.
+    SELECT l.id, l.corpo, l.dados, l.qtd, public.cozinha_assinatura(l.corpo) AS assinatura,
+           row_number() OVER (ORDER BY CASE l.dados ->> 'situacao' WHEN 'pronto' THEN 3 WHEN 'em_preparo' THEN 2 ELSE 1 END,
+                                       (l.dados ->> 'chegou_em')::timestamptz, l.id) AS vez
+      FROM (SELECT c.id, i.item - 'uid' - 'qty' AS corpo, COALESCE(g.dados, v_agora) AS dados, sum(COALESCE(g.qtd, i.qtd)) AS qtd
+              FROM comandas c
+              CROSS JOIN LATERAL public.cozinha_itens_da_comanda(c.items) i
+              LEFT JOIN guardado g ON g.id = c.id AND g.chave = i.chave
+             WHERE (SELECT sum(jsonb_array_length(t.items)) FROM comandas t) <= c_teto_origem
+               AND COALESCE(i.item -> 'id', 'null'::jsonb) IN (SELECT COALESCE(f.item -> 'id', 'null'::jsonb) FROM falta f)
+               AND (g.chave IS NOT NULL OR i.item -> 'produzivel' IS DISTINCT FROM 'false'::jsonb)
+             GROUP BY 1, 2, 3) AS l
   ), origem AS (
-    SELECT f.chave, f.ord, f.qtd AS falta, o.qtd, o.dados,
+    SELECT f.ord, o.vez, o.qtd,
            COALESCE(sum(o.qtd) OVER (
-             PARTITION BY f.chave
-             ORDER BY CASE o.dados ->> 'situacao' WHEN 'pronto' THEN 3 WHEN 'em_preparo' THEN 2 ELSE 1 END,
-                      (o.dados ->> 'chegou_em')::timestamptz, o.id
+             PARTITION BY f.ord ORDER BY o.vez
              ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS antes
       FROM falta f
-      JOIN outras o ON o.item -> 'id' IS NOT DISTINCT FROM f.item -> 'id'
-                   AND public.cozinha_mesmo_item(o.item, f.item)
+      JOIN outras o ON o.assinatura = f.assinatura
+      LEFT JOIN (SELECT DISTINCT c.id, c.corpo FROM outras c) AS copia ON copia.id = o.id AND copia.corpo = f.corpo
      WHERE NOT f.novo
         OR (jsonb_typeof(f.item -> 'launched_at') = 'string'
-            AND CASE WHEN p_antes IS NULL OR f.qtd <= 1
-                  THEN o.corpo = f.corpo
-                  ELSE EXISTS (SELECT 1 FROM outras c WHERE c.id = o.id AND c.corpo = f.corpo) END)
+            AND CASE WHEN p_antes IS NULL OR f.qtd <= 1 THEN o.corpo = f.corpo ELSE copia.id IS NOT NULL END)
   ), chegada AS (
-    SELECT g.chave, g.ord, g.dados, least(g.qtd, g.falta - g.antes) AS qtd
+    SELECT f.chave, f.ord, o.dados, least(g.qtd, f.qtd - g.antes) AS qtd
       FROM origem g
-     WHERE g.antes < g.falta
+      JOIN falta f ON f.ord = g.ord AND g.antes < f.qtd
+      JOIN outras o ON o.vez = g.vez
     UNION ALL
     SELECT f.chave, f.ord, v_agora, f.qtd - COALESCE(t.qtd, 0)
       FROM falta f
-      LEFT JOIN (SELECT g.chave, sum(g.qtd) AS qtd FROM origem g GROUP BY g.chave) AS t ON t.chave = f.chave
+      LEFT JOIN (SELECT g.ord, sum(g.qtd) AS qtd FROM origem g GROUP BY g.ord) AS t ON t.ord = f.ord
      WHERE f.qtd > COALESCE(t.qtd, 0)
   ), novas AS (
     SELECT x.dados, jsonb_object_agg(x.chave, x.qtd) AS itens,
@@ -299,7 +336,9 @@ REVOKE ALL ON FUNCTION public.cozinha_conferir_rodadas(jsonb, jsonb, jsonb, text
 
 -- ── 4. Uma rodada em outra situação ────────────────────────────────
 -- Voltar desfaz só o último passo: de pronto para em preparo o tempo do preparo
--- continua de onde estava; de volta para a fila, conta de novo da chegada.
+-- continua de onde estava; de volta para a fila, conta de novo da chegada. A hora e
+-- o nome de quem começou entram juntos: a rodada que já veio começada, de outra
+-- comanda, não ganha o nome de quem a terminou aqui.
 CREATE OR REPLACE FUNCTION public.cozinha_rodada_em(p_rodada jsonb, p_situacao text, p_quem text)
 RETURNS jsonb
 LANGUAGE sql
@@ -310,14 +349,13 @@ AS $$
     WHEN 'aguardando' THEN
       (p_rodada - 'em_preparo_em' - 'em_preparo_por' - 'pronto_em' - 'pronto_por')
         || jsonb_build_object('situacao', 'aguardando')
-    WHEN 'em_preparo' THEN
-      jsonb_build_object('em_preparo_em', now(), 'em_preparo_por', p_quem)
-        || (p_rodada - 'pronto_em' - 'pronto_por')
-        || jsonb_build_object('situacao', 'em_preparo')
     ELSE
-      jsonb_build_object('em_preparo_em', now(), 'em_preparo_por', p_quem)
-        || p_rodada
-        || jsonb_build_object('situacao', 'pronto', 'pronto_em', now(), 'pronto_por', p_quem)
+      CASE WHEN p_rodada ? 'em_preparo_em' THEN '{}'::jsonb
+           ELSE jsonb_build_object('em_preparo_em', now(), 'em_preparo_por', p_quem) END
+        || (p_rodada - 'pronto_em' - 'pronto_por')
+        || jsonb_build_object('situacao', p_situacao)
+        || CASE WHEN p_situacao = 'pronto' THEN jsonb_build_object('pronto_em', now(), 'pronto_por', p_quem)
+                ELSE '{}'::jsonb END
   END;
 $$;
 
@@ -424,8 +462,21 @@ BEGIN
   RETURN NEW;
 EXCEPTION WHEN OTHERS THEN
   -- A comanda é gravada do mesmo jeito. A próxima gravação confere de novo, e até
-  -- lá a tela mostra em Aguardando o que nenhuma rodada tem.
+  -- lá a tela mostra em Aguardando o que nenhuma rodada tem. A situação que veio na
+  -- gravação não vale: quem provocasse a falha faria a comanda nascer pronta. O
+  -- cancelamento por tempo (57014) não passa por aqui, e recusaria a gravação: quem
+  -- o impede são os tetos de cozinha_conferir_rodadas.
   RAISE WARNING 'cozinha por rodada: as rodadas não foram conferidas (%)', SQLSTATE;
+  IF TG_OP = 'INSERT' THEN
+    NEW.cozinha_rodadas := NULL;
+    NEW.status_cozinha  := 'aguardando';
+    NEW.em_preparo_em   := NULL;
+    NEW.pronto_em       := NULL;
+  ELSE
+    NEW.status_cozinha  := OLD.status_cozinha;
+    NEW.em_preparo_em   := OLD.em_preparo_em;
+    NEW.pronto_em       := OLD.pronto_em;
+  END IF;
   RETURN NEW;
 END;
 $$;
@@ -450,9 +501,12 @@ CREATE TRIGGER pending_cozinha_2_rodadas
   FOR EACH ROW EXECUTE FUNCTION public.comanda_rodadas_da_cozinha();
 
 -- ── 8. Avançar ou voltar uma rodada ────────────────────────────────
--- Devolve { moveu, situacao, cozinha_rodadas }. moveu = false: a rodada não está
--- mais como a tela mostrava (outra estação mexeu, ou os itens dela saíram), e a
--- tela mostra o que voltou.
+-- Devolve { moveu, situacao, items, cozinha_rodadas, lido_em }. moveu = false: a
+-- rodada não está mais como a tela mostrava (outra estação mexeu, ou os itens dela
+-- saíram, e aí a situação é nula). Os itens vão junto porque a tela troca os dois de
+-- uma vez: rodada nova com a lista de itens velha mostraria como novo o prato que
+-- acabaram de cancelar. lido_em é a hora deste retrato, lida com a comanda travada:
+-- o que o tempo real trouxe com hora maior é mais novo, e a tela fica com ele.
 CREATE OR REPLACE FUNCTION public.cozinha_mover_rodada(p_comanda_id text, p_rodada integer, p_de text, p_para text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -502,7 +556,8 @@ BEGIN
      AND r.v -> 'itens' <> '{}'::jsonb;
 
   IF v_situacao IS DISTINCT FROM p_de THEN
-    RETURN jsonb_build_object('moveu', false, 'situacao', v_situacao, 'cozinha_rodadas', v_rodadas);
+    RETURN jsonb_build_object('moveu', false, 'situacao', v_situacao, 'items', v_comanda.items,
+      'cozinha_rodadas', v_rodadas, 'lido_em', clock_timestamp());
   END IF;
 
   SELECT jsonb_agg(CASE WHEN (r.v ->> 'n')::integer = p_rodada
@@ -515,7 +570,8 @@ BEGIN
    WHERE p.id = p_comanda_id
      AND p.tenant_id = v_tenant;
 
-  RETURN jsonb_build_object('moveu', true, 'situacao', p_para, 'cozinha_rodadas', v_rodadas);
+  RETURN jsonb_build_object('moveu', true, 'situacao', p_para, 'items', v_comanda.items,
+    'cozinha_rodadas', v_rodadas, 'lido_em', clock_timestamp());
 END;
 $$;
 

@@ -5,11 +5,14 @@
  * colors.js (ver ComandaGrid.css pra rationale completo).
  */
 
+/* As colunas rolam por dentro. Quando as faixas do topo (Acabou hoje, Total a
+   fazer) não deixam a altura mínima delas, quem rola é a tela. */
 .cozinha-view {
   flex: 1;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .cozinha-view__header {
@@ -32,11 +35,13 @@
   line-height: var(--lh-sm);
 }
 
+/* A mínima cabe um cartão inteiro, com o botão da próxima ação: nenhuma soma de
+   faixas pode espremer a fila até ele sumir (tablet de 1024x768). */
 .cozinha-view__colunas {
   flex: 1;
   overflow: hidden;
   display: flex;
-  min-height: 0;
+  min-height: calc(360px + 2 * var(--cozinha-pad));
 }
 
 .cozinha-view__coluna {
@@ -267,7 +272,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Fora das colunas, que são o que rola: as duas faixas ficam sempre à vista. */
+/* Fora das colunas, que rolam por dentro: as duas faixas ficam à vista. */
 .cozinha-view > .faixa-acabou,
 .cozinha-view > .total-a-fazer {
   margin: var(--cozinha-pad) var(--cozinha-pad) 0;

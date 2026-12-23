@@ -37,7 +37,7 @@ describe("a migration da cozinha por rodada", () => {
   it("não redefine nenhuma função que grava ou cancela comanda", () => {
     const definidas = [...SQL.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)\(/g)].map((m) => m[1]);
     expect(definidas).toEqual([
-      "cozinha_itens_da_comanda", "cozinha_mesmo_item", "cozinha_rodada_inicial", "cozinha_conferir_rodadas", "cozinha_rodada_em",
+      "cozinha_itens_da_comanda", "cozinha_assinatura", "cozinha_rodada_inicial", "cozinha_conferir_rodadas", "cozinha_rodada_em",
       "comanda_rodadas_so_pelo_banco", "comanda_rodadas_da_cozinha", "cozinha_mover_rodada",
     ]);
   });
@@ -76,8 +76,31 @@ describe("os gatilhos de pending", () => {
   it("a falha da cozinha nunca impede a venda", () => {
     const f = corpo("comanda_rodadas_da_cozinha");
     const fim = f.slice(f.lastIndexOf("EXCEPTION WHEN OTHERS THEN"));
-    expect(fim).toMatch(/^EXCEPTION WHEN OTHERS THEN\s+RAISE WARNING '[^']*', SQLSTATE;\s+RETURN NEW;\s+END;/);
+    expect(fim).toMatch(/^EXCEPTION WHEN OTHERS THEN\s+RAISE WARNING '[^']*', SQLSTATE;[\s\S]*\s+RETURN NEW;\s+END;/);
     expect(f).not.toMatch(/RAISE EXCEPTION/);
+  });
+
+  // Quem provocasse a falha gravava a comanda já pronta, sem ninguém preparar.
+  it("na falha, a situação que veio na gravação não vale", () => {
+    const f = corpo("comanda_rodadas_da_cozinha");
+    const [aoCriar, aoMudar] = f.slice(f.lastIndexOf("EXCEPTION WHEN OTHERS THEN")).split(/\bELSE\b/);
+    expect(aoCriar).toMatch(/IF TG_OP = 'INSERT' THEN/);
+    expect(aoCriar).toMatch(/NEW\.status_cozinha\s+:= 'aguardando';/);
+    for (const campo of ["cozinha_rodadas", "em_preparo_em", "pronto_em"]) expect(aoCriar).toMatch(new RegExp(`NEW\\.${campo}\\s+:= NULL;`));
+    for (const campo of ["status_cozinha", "em_preparo_em", "pronto_em"]) expect(aoMudar).toMatch(new RegExp(`NEW\\.${campo}\\s+:= OLD\\.${campo};`));
+  });
+
+  it("a quantidade é cortada antes de virar número, para não haver o que derrube a conferência", () => {
+    expect(corpo("cozinha_itens_da_comanda")).toMatch(/substring\(t\.e ->> 'qty' FROM '\^\[0-9\]\+\(\?:\\\.\[0-9\]\{1,6\}\)\?'\)::numeric/);
+  });
+
+  // O cancelamento por tempo não é engolido pelo EXCEPTION WHEN OTHERS: a venda
+  // seria recusada. Comparar linha com linha levava 800 linhas iguais ao limite.
+  it("a busca da origem compara assinaturas e tem teto de linhas", () => {
+    const f = corpo("cozinha_conferir_rodadas");
+    expect(f).toMatch(/IF jsonb_array_length\(v_falta\) > c_teto_linhas THEN\s+v_buscas := NULL;/);
+    expect(f).toMatch(/sum\(jsonb_array_length\(t\.items\)\) FROM comandas t\) <= c_teto_origem/);
+    expect(f).toMatch(/JOIN outras o ON o\.assinatura = f\.assinatura/);
   });
 
   it("só a aba antiga de quem tem a permissão Cozinha avança pela coluna da comanda", () => {
@@ -105,12 +128,18 @@ describe("o que falta fazer nunca fica escondido (ajuste 1 da revisão)", () => 
   // ninguém preparou aparecia pronto.
   it("o que veio de outra comanda começa pelas unidades menos adiantadas, sem comparar linha com linha", () => {
     const f = corpo("cozinha_conferir_rodadas");
-    expect(f).toMatch(/PARTITION BY f\.chave\s+ORDER BY CASE o\.dados ->> 'situacao' WHEN 'pronto' THEN 3 WHEN 'em_preparo' THEN 2 ELSE 1 END/);
+    expect(f).toMatch(/row_number\(\) OVER \(ORDER BY CASE l\.dados ->> 'situacao' WHEN 'pronto' THEN 3 WHEN 'em_preparo' THEN 2 ELSE 1 END/);
+    expect(f).toMatch(/PARTITION BY f\.ord ORDER BY o\.vez\s/);
     expect(f).not.toMatch(/qtd >= f\.qtd/);
   });
 
-  it("o que o cadastro diz que não vai para a cozinha preparar não vira rodada, como na tela", () => {
-    expect(corpo("cozinha_itens_da_comanda")).toMatch(/AND t\.e -> 'produzivel' IS DISTINCT FROM 'false'::jsonb/);
+  it("só o item novo que não vai para a cozinha preparar fica fora: o que já está numa rodada continua contando", () => {
+    expect(corpo("cozinha_itens_da_comanda")).not.toMatch(/produzivel/);
+    expect(corpo("cozinha_conferir_rodadas")).toMatch(/AND \(g\.chave IS NOT NULL OR i\.item -> 'produzivel' IS DISTINCT FROM 'false'::jsonb\)/);
+  });
+
+  it("quem preparou na outra comanda não assina nesta", () => {
+    expect(corpo("cozinha_conferir_rodadas")).toMatch(/r\.v - 'n' - 'itens' - 'em_preparo_por' - 'pronto_por' AS dados/);
   });
 });
 
@@ -125,6 +154,12 @@ describe("cozinha_mover_rodada", () => {
 
   it("exige a situação que a tela viu", () => {
     expect(F).toMatch(/IF v_situacao IS DISTINCT FROM p_de THEN\s+RETURN jsonb_build_object\('moveu', false/);
+  });
+
+  it("devolve sempre os itens junto das rodadas, com a hora, para a tela trocar os dois de uma vez", () => {
+    const respostas = F.match(/RETURN jsonb_build_object\([^;]*;/g);
+    expect(respostas).toHaveLength(2);
+    for (const r of respostas) expect(r).toMatch(/'items', v_comanda\.items,\s+'cozinha_rodadas', v_rodadas, 'lido_em', clock_timestamp\(\)\);/);
   });
 
   it("aceita exatamente os passos que a tela oferece", () => {

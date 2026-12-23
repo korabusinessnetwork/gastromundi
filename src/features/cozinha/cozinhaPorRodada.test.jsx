@@ -2,6 +2,8 @@
 //
 // Rodada 251: a cozinha por rodada. O computador e o celular usam o mesmo
 // gancho (usePainelDaCozinha), então os mesmos testes rodam nas duas telas.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -42,7 +44,9 @@ const SEM_COLUNA = { code: "42703", message: "column pending.cozinha_rodadas doe
 
 const supa = () => mockSupabase.current;
 const ler = (linhas) => supa().setTableResult("pending", { data: linhas, error: null });
-const respostaDoBanco = (moveu, cozinha_rodadas) => supa().setRpcResult("cozinha_mover_rodada", { data: { moveu, situacao: "x", cozinha_rodadas }, error: null });
+/** O que cozinha_mover_rodada devolve: a comanda como está no banco naquela hora, com os itens e as rodadas juntos. */
+const retrato = (moveu, cozinha_rodadas, campos = {}) => ({ moveu, situacao: "em_preparo", items: [HAMBURGUER, BATATA], cozinha_rodadas, lido_em: haMin(0), ...campos });
+const respostaDoBanco = (...args) => supa().setRpcResult("cozinha_mover_rodada", { data: retrato(...args), error: null });
 const chamadas = () => supa().calls.filter((c) => c.rpc === "cozinha_mover_rodada").map((c) => c.args[0]);
 
 beforeEach(() => {
@@ -135,6 +139,56 @@ describe.each(Object.entries(TELAS))("cozinha por rodada no %s", (_onde, { abrir
     expect(logAction).not.toHaveBeenCalled();
   });
 
+  // A tela trocava as rodadas pelas do banco e ficava com a lista de itens velha:
+  // o que sobrava dessa diferença aparecia como a próxima rodada, em Aguardando.
+  it("o item que acabaram de cancelar não reaparece como rodada nova, e o aviso diz que ele saiu da comanda", async () => {
+    await abrirCom(comanda({ cozinha_rodadas: [PRONTA, SEGUNDA] }));
+    respostaDoBanco(false, [PRONTA, { ...SEGUNDA, itens: {} }], { situacao: null, items: [HAMBURGUER, { ...BATATA, cancelado: true }] });
+    await userEvent.click(within((await cartoesEm("Aguardando"))[0]).getByRole("button", { name: comecar }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Este pedido saiu da comanda: Comanda 5, 2ª rodada. Foi cancelado ou passou para outra comanda.");
+    expect(await cartoesEm("Aguardando")).toHaveLength(0);
+    expect(await cartoesEm("Pronto")).toHaveLength(1);
+    expect(screen.queryByText(/Batata/)).not.toBeInTheDocument();
+  });
+
+  it("cancelada só uma parte, a rodada avança com o que sobrou, e o resto não volta para a fila", async () => {
+    await abrirCom(comanda());
+    respostaDoBanco(true, [PRONTA, { ...SEGUNDA, situacao: "em_preparo", em_preparo_em: haMin(0), itens: { b: 1 } }],
+      { items: [HAMBURGUER, { ...BATATA, qty: 1 }, { ...BATATA, uid: "b2", qty: 1, cancelado: true }] });
+    await userEvent.click(within((await cartoesEm("Aguardando"))[0]).getByRole("button", { name: comecar }));
+    await waitFor(() => expect(chamadas()).toHaveLength(1));
+    expect(await cartoesEm("Aguardando")).toHaveLength(0);
+    const preparo = await cartoesEm("Em Preparo");
+    expect(preparo).toHaveLength(1);
+    expect(preparo[0]).toHaveTextContent(/1[x×] Batata frita/);
+  });
+
+  // No celular a frase aparecia no topo da lista, fora da tela de quem tocou num
+  // cartão de baixo.
+  it("a recusa do avanço fica no recado preso no pé da tela, e fecha", async () => {
+    await abrirCom(comanda());
+    supa().setRpcError("cozinha_mover_rodada", { message: "TypeError: Failed to fetch" });
+    await userEvent.click(within((await cartoesEm("Aguardando"))[0]).getByRole("button", { name: comecar }));
+    const recado = (await screen.findByRole("alert")).closest(".recado-cozinha");
+    expect(recado).toHaveTextContent("Não deu para começar o preparo da Comanda 5, 2ª rodada. Tente de novo.");
+    await userEvent.click(within(recado).getByRole("button", { name: "Fechar aviso" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("um recado de cada vez, e vale o último: o Voltou que deu certo tira da frente a falha do avanço", async () => {
+    const foraDaVenda = { id: 7, name: "Batata frita", active: true, acabou: { acabou_em: haMin(5), marcado_por: "Bea", volta_em: null } };
+    setAppMock({ products: [foraDaVenda], acabouDisponivel: true, marcarVoltou: vi.fn(() => Promise.resolve({ error: null })) });
+    await abrirCom(comanda());
+    supa().setRpcError("cozinha_mover_rodada", { message: "TypeError: Failed to fetch" });
+    await userEvent.click(within((await cartoesEm("Aguardando"))[0]).getByRole("button", { name: comecar }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Tente de novo/);
+    await userEvent.click(screen.getByRole("button", { name: "Voltou, Batata frita" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Batata frita voltou para a venda.");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(document.querySelectorAll(".recado-cozinha")).toHaveLength(1);
+  });
+
   it("o toque errado volta um passo: em preparo para a fila, pronto para o preparo", async () => {
     await abrirCom(comanda({ cozinha_rodadas: [PRONTA, { ...SEGUNDA, situacao: "em_preparo", em_preparo_em: haMin(2) }] }));
     respostaDoBanco(true, [PRONTA, SEGUNDA]);
@@ -182,9 +236,31 @@ describe.each(Object.entries(TELAS))("cozinha por rodada no %s", (_onde, { abrir
         cozinha_rodadas: [{ n: 1, situacao: "aguardando", chegou_em: haMin(1), itens: { p: 2, h: 1 } }] }),
     );
     const total = screen.getByRole("region", { name: "Total a fazer" });
-    expect(within(total).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "4Hambúrguer da casa", "2Batata frita", "2Pizza grande2 Calabresa",
-    ]);
+    const linhas = () => within(total).getAllByRole("listitem").map((li) => li.textContent);
+    expect(linhas()).toEqual(["4Hambúrguer da casa", "2Batata frita", "2Pizza grande"]);
+    await userEvent.click(within(total).getByRole("button", { name: "Ver escolhas" }));
+    expect(linhas()).toEqual(["4Hambúrguer da casa", "2Batata frita", "2Pizza grande2 Calabresa"]);
+  });
+
+  // Com dois produtos de doze sabores a lista aberta tomava a tela do tablet, e o
+  // "Iniciar Preparo" do primeiro cartão ficava fora dela.
+  it("fechado, o total é uma linha por produto, por mais escolhas que haja, e um toque abre todas", async () => {
+    const pizza = (id, i) => ({ uid: `p${id}-${i}`, id, name: id === 30 ? "Pizza grande" : "Pizza broto", qty: 1, combo: { escolhas: [{ produtoId: i, nome: `Sabor ${i}`, qtd: 1 }] } });
+    const items = [30, 31].flatMap((id) => Array.from({ length: 12 }, (_, i) => pizza(id, i + 1)));
+    await abrirCom(comanda({ items, cozinha_rodadas: [{ n: 1, situacao: "aguardando", chegou_em: haMin(1), itens: Object.fromEntries(items.map((i) => [i.uid, 1])) }] }));
+    const total = screen.getByRole("region", { name: "Total a fazer" });
+    expect(within(total).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["12Pizza broto", "12Pizza grande"]);
+    expect(total).not.toHaveClass("total-a-fazer--aberto");
+    await userEvent.click(within(total).getByRole("button", { name: "Ver escolhas", expanded: false }));
+    expect(total).toHaveClass("total-a-fazer--aberto");
+    expect(within(total).getAllByText(/Sabor/)).toHaveLength(24);
+    await userEvent.click(within(total).getByRole("button", { name: "Ver menos", expanded: true }));
+    expect(within(total).queryByText(/Sabor/)).not.toBeInTheDocument();
+  });
+
+  it("sem produto nem escolha escondidos, o total não oferece ver mais", async () => {
+    await abrirCom(comanda());
+    expect(within(screen.getByRole("region", { name: "Total a fazer" })).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("com muitos produtos o total mostra os maiores e abre com um toque", async () => {
@@ -218,6 +294,12 @@ describe.each(Object.entries(TELAS))("cozinha por rodada no %s", (_onde, { abrir
     expect(fila).toHaveTextContent("Batata frita");
     expect(fila).toHaveTextContent("Chopp");
     expect((await cartoesEm("Pronto"))[0]).not.toHaveTextContent("Chopp");
+  });
+
+  it("regravar o item com produzivel desligado não o tira do cartão, nem do total", async () => {
+    await abrirCom(comanda({ items: [HAMBURGUER, { ...BATATA, produzivel: false }] }));
+    expect((await cartoesEm("Aguardando"))[0]).toHaveTextContent("Batata frita");
+    expect(within(screen.getByRole("region", { name: "Total a fazer" })).getByRole("listitem")).toHaveTextContent("2Batata frita");
   });
 
   it("a escolha que muda o preparo aparece no cartão", async () => {
@@ -266,9 +348,9 @@ describe.each(Object.entries(TELAS))("cozinha por rodada no %s", (_onde, { abrir
 
   describe("ao vivo", () => {
     const CANAL = "cozinha-pedidos-realtime:t1";
-    const chegou = async (eventType, linha) => {
+    const chegou = async (eventType, linha, commit_timestamp = haMin(0)) => {
       await waitFor(() => expect(supa().channel).toHaveBeenCalledWith(CANAL));
-      act(() => { supa().emitRealtime(CANAL, { eventType, new: linha, old: { id: linha.id } }); });
+      act(() => { supa().emitRealtime(CANAL, { eventType, commit_timestamp, new: linha, old: { id: linha.id } }); });
     };
     beforeEach(() => {
       retomarTempoReal();
@@ -298,10 +380,20 @@ describe.each(Object.entries(TELAS))("cozinha por rodada no %s", (_onde, { abrir
       supa().rpc.mockImplementationOnce(() => new Promise((ok) => { responder = ok; }));
       await userEvent.click(within((await cartoesEm("Aguardando"))[0]).getByRole("button", { name: comecar }));
       // A outra estação começou a 2ª logo depois, e o aviso chegou antes da resposta.
+      const lido_em = haMin(1);
       await chegou("UPDATE", comanda({ cozinha_rodadas: fila.map(comecou) }));
-      await act(async () => { responder({ data: { moveu: true, situacao: "em_preparo", cozinha_rodadas: [comecou(fila[0]), SEGUNDA] }, error: null }); });
+      await act(async () => { responder({ data: retrato(true, [comecou(fila[0]), SEGUNDA], { lido_em }), error: null }); });
       expect(await cartoesEm("Aguardando")).toHaveLength(0);
       expect(await cartoesEm("Em Preparo")).toHaveLength(2);
+    });
+
+    it("a resposta mais nova que o último aviso troca a comanda inteira", async () => {
+      await abrirCom(comanda());
+      await chegou("UPDATE", comanda({ mesa: "4" }), haMin(1));
+      respostaDoBanco(false, [PRONTA, { ...SEGUNDA, itens: {} }], { situacao: null, items: [HAMBURGUER] });
+      await userEvent.click(within((await cartoesEm("Aguardando"))[0]).getByRole("button", { name: comecar }));
+      await screen.findByRole("alert");
+      expect(await cartoesEm("Aguardando")).toHaveLength(0);
     });
 
     it("a comanda paga com item em preparo sai do painel", async () => {
@@ -319,4 +411,23 @@ it("a via de produção do cartão leva só os itens da rodada", async () => {
   const fila = await TELAS.computador.etapa("Aguardando");
   await userEvent.click(await within(fila).findByRole("button", { name: "Imprimir via de produção" }));
   expect(enviarViaProducao.mock.calls[0][0]).toMatchObject({ id: "c1", comanda: "5", mesa: "3", items: [BATATA] });
+});
+
+// O jsdom não desenha: a conferência de verdade foi por medida, no Chromium, nos
+// quatro tamanhos do spec. Aqui fica preso no estilo o que sustenta a medida.
+describe("as faixas do topo não escondem a fila", () => {
+  const regra = (arquivo, seletor) => {
+    const css = readFileSync(resolve(process.cwd(), "src/features/cozinha", arquivo), "utf8");
+    return [...css.matchAll(/^([^{}@/]+) \{([^}]*)\}/gm)].filter(([, s]) => s.trim() === seletor).map(([, , corpo]) => corpo).join("");
+  };
+
+  it("no computador as colunas têm altura mínima, e a tela rola quando não cabe", () => {
+    expect(regra("desktop/CozinhaView.css", ".cozinha-view__colunas")).toMatch(/min-height: calc\(360px \+ 2 \* var\(--cozinha-pad\)\);/);
+    expect(regra("desktop/CozinhaView.css", ".cozinha-view")).toMatch(/overflow-y: auto;/);
+  });
+
+  it("só o total aberto tem teto e rola por dentro", () => {
+    expect(regra("componentes/TotalAFazer.css", ".total-a-fazer--aberto .total-a-fazer__lista")).toMatch(/max-height: 30vh;\s+overflow-y: auto;/);
+    expect(regra("componentes/TotalAFazer.css", ".total-a-fazer__lista")).not.toMatch(/max-height|overflow/);
+  });
 });

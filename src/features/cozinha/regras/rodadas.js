@@ -21,10 +21,10 @@ export function chaveDoItem(item, indice) {
   return item?.uid ? String(item.uid) : `#${indice}`;
 }
 
-/** A quantidade do item como o banco lê: sem número vale 1, e zero não conta. */
+/** A quantidade do item como o banco lê: três casas, sem número vale 1, e zero não conta. */
 export function quantidadeDoItem(item) {
   const qtd = item?.qty === null || item?.qty === "" ? NaN : Number(item?.qty);
-  return Number.isFinite(qtd) && qtd >= 0 ? qtd : 1;
+  return Number.isFinite(qtd) && qtd >= 0 ? semRuido(qtd) : 1;
 }
 
 /** O cadastro do produto diz se ele "Vai para a cozinha preparar". Sem a resposta, vai. */
@@ -41,7 +41,9 @@ export function vaiParaCozinha(item) {
  *
  * O que não vai para a cozinha preparar não é rodada, nem no banco: o chopp
  * lançado depois não vira cartão. O que foi lançado junto com um prato aparece no
- * cartão dele, para quem monta a bandeja.
+ * cartão dele, para quem monta a bandeja. Isso vale para o item novo: o que já está
+ * numa rodada continua nela, no total e na via, mesmo que alguém regrave a comanda
+ * com a resposta trocada.
  *
  * Sem as rodadas no banco (antes da migration), é um cartão por comanda.
  */
@@ -60,7 +62,10 @@ export function rodadasDaComanda(comanda) {
     const { status_cozinha, em_preparo_em = null, pronto_em = null } = comanda;
     return [cartao(1, { status_cozinha: status_cozinha ?? "aguardando", em_preparo_em, pronto_em }, naComanda.map(({ item }) => item), false)];
   }
-  const ativos = naComanda.filter(({ item }) => vaiParaCozinha(item));
+  const recebidos = new Set(comanda.cozinha_rodadas.flatMap((r) => Object.keys(r.itens ?? {})));
+  const eDaCozinha = ({ item, chave }) => vaiParaCozinha(item) || recebidos.has(chave);
+  const ativos = naComanda.filter(eDaCozinha)
+    .map((ativo) => (vaiParaCozinha(ativo.item) ? ativo : { ...ativo, item: { ...ativo.item, produzivel: true } }));
 
   // Quando a comanda tem menos do que as rodadas guardam (cancelaram agora), a
   // mais adiantada fica com o item primeiro, como no banco.
@@ -90,8 +95,9 @@ export function rodadasDaComanda(comanda) {
     cartoes.push(cartao(n, { status_cozinha: "aguardando", created_at: chegou }, semRodada.map(({ item, resta }) => itemCom(item, resta))));
   }
 
-  for (const { item } of naComanda) {
-    if (vaiParaCozinha(item)) continue;
+  for (const naLista of naComanda) {
+    if (eDaCozinha(naLista)) continue;
+    const { item } = naLista;
     const mesmoLancamento = (outro) => vaiParaCozinha(outro) && (outro.launched_at ?? null) === (item.launched_at ?? null);
     cartoes.find(({ items }) => items.some(mesmoLancamento))?.items.push(item);
   }
@@ -99,17 +105,18 @@ export function rodadasDaComanda(comanda) {
 }
 
 /**
- * As rodadas da tela depois da resposta de um avanço. Só a rodada tocada (`n`)
- * vem da resposta, e só se ela ainda está como quem tocou viu (`vista`): com a
- * rede lenta, o tempo real pode ter trazido antes o que outra estação fez depois,
- * e a resposta inteira desfaria isso na tela.
+ * A comanda da tela depois da resposta de um avanço. Os itens e as rodadas trocam
+ * juntos, porque são o retrato de um instante só: com a lista de itens velha, o que
+ * acabaram de cancelar sobraria sem rodada e apareceria como pedido novo.
+ *
+ * `lido_em` é a hora do banco em que cada retrato foi tirado. Com a rede lenta, o
+ * tempo real pode ter trazido antes o que outra estação fez depois, e aí a tela já
+ * está mais nova que a resposta.
  */
-export function comARodada(naTela, doBanco, n, vista) {
-  const rodadas = naTela ?? [];
-  const tocada = rodadas.find((r) => r.n === n);
-  const nova = doBanco.find((r) => r.n === n);
-  if (!nova || (tocada && tocada.situacao !== vista)) return rodadas;
-  return [...rodadas.filter((r) => r !== tocada), nova];
+export function comARespostaDoBanco(comanda, { items, cozinha_rodadas, lido_em }) {
+  if (!Array.isArray(items) || !Array.isArray(cozinha_rodadas)) return comanda;
+  if (Date.parse(comanda.lido_em) > Date.parse(lido_em)) return comanda;
+  return { ...comanda, items, cozinha_rodadas, lido_em };
 }
 
 /** "2ª rodada". A primeira é o pedido da mesa, e não precisa de nome. */

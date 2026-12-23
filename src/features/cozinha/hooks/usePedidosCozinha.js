@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { assinarMudancas } from "@/lib/dados/tempoReal";
 import { listarPedidosCozinha } from "@/features/cozinha/dados/cozinha";
-import { comARodada } from "@/features/cozinha/regras/rodadas";
+import { comARespostaDoBanco } from "@/features/cozinha/regras/rodadas";
 import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
 
 /**
@@ -13,7 +13,9 @@ import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
  * tela de cozinha vazia e simplesmente para de produzir. Painel vazio e
  * painel quebrado precisam ser distinguíveis a metros de distância.
  * Expõe `recarregar` para o cozinheiro tentar de novo sem sair da tela, e
- * `guardarRodada` para a resposta de um avanço aparecer sem esperar o tempo real.
+ * `guardarResposta` para a resposta de um avanço aparecer sem esperar o tempo real.
+ * O que chega ao vivo guarda a hora do banco em `lido_em`, para a resposta que
+ * demora não passar por cima do que é mais novo que ela.
  *
  * @param {string|null|undefined} tenantId - o estabelecimento aberto, para a lista vazia ter prova
  */
@@ -47,14 +49,14 @@ export function usePedidosCozinha(tenantId) {
   useEffect(() => {
     return assinarMudancas("cozinha-pedidos-realtime", { table: "pending" }, (payload) => {
         if (payload.eventType === "INSERT") {
-          const novo = payload.new;
+          const novo = { ...payload.new, lido_em: payload.commit_timestamp };
           if (!Array.isArray(novo.items) || novo.items.length === 0) return;
           setPedidos(prev => prev.find(p => p.id === novo.id) ? prev : [...prev, novo]);
         } else if (payload.eventType === "UPDATE") {
           setPedidos(prev => {
             // O tempo real pode omitir a coluna grande que não mudou (a lista de
             // itens, quando só a rodada avançou): vale a que já estava na tela.
-            const atualizado = { ...prev.find(p => p.id === payload.new.id), ...payload.new };
+            const atualizado = { ...prev.find(p => p.id === payload.new.id), ...payload.new, lido_em: payload.commit_timestamp };
             if (!Array.isArray(atualizado.items) || atualizado.items.length === 0) {
               return prev.filter(p => p.id !== atualizado.id);
             }
@@ -70,12 +72,9 @@ export function usePedidosCozinha(tenantId) {
     });
   }, []);
 
-  /** `rodada` é o cartão tocado, com a situação que a tela mostrava. */
-  const guardarRodada = useCallback((rodada, doBanco) => {
-    setPedidos(prev => prev.map(p => (p.id === rodada.id
-      ? { ...p, cozinha_rodadas: comARodada(p.cozinha_rodadas, doBanco, rodada.n, rodada.status_cozinha) }
-      : p)));
+  const guardarResposta = useCallback((id, resposta) => {
+    setPedidos(prev => prev.map(p => (p.id === id ? comARespostaDoBanco(p, resposta) : p)));
   }, []);
 
-  return { pedidos, loading, erro, recarregar, guardarRodada };
+  return { pedidos, loading, erro, recarregar, guardarResposta };
 }

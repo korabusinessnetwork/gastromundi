@@ -17,8 +17,9 @@ export function nomeDoCartao(rodada) {
   return [fmtComanda(rodada.comanda), nomeDaRodada(rodada)].filter(Boolean).join(", ");
 }
 
-/** Outra estação avançou antes, ou os itens saíram da comanda. */
-export function jaMexeram(rodada) {
+/** Outra estação avançou antes. Sem situação, a rodada ficou sem item nenhum, e não aparece mais. */
+export function jaMexeram(rodada, situacao) {
+  if (!situacao) return `Este pedido saiu da comanda: ${nomeDoCartao(rodada)}. Foi cancelado ou passou para outra comanda.`;
   return `Outra tela já mexeu neste pedido: ${nomeDoCartao(rodada)}. Ele aparece como está agora.`;
 }
 

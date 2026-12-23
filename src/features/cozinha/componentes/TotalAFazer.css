@@ -1,7 +1,8 @@
 /* "Total a fazer" da cozinha (rodada 251). No computador os produtos ficam lado a
-   lado; no celular, um embaixo do outro. O número é o que se lê de longe. Aberta,
-   a lista rola dentro dela, para a fila continuar na tela. Só tokens --gm-*
-   (white-label, decisão 017). */
+   lado; no celular, um embaixo do outro. O número é o que se lê de longe. Fechado é
+   uma linha por produto, sem nada escondido na rolagem; aberto, com todos os
+   produtos e as escolhas, a lista cresce até um teto e rola por dentro. Só tokens
+   --gm-* (white-label, decisão 017). */
 .total-a-fazer {
   flex-shrink: 0;
   padding: 12px 14px;
@@ -45,6 +46,9 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
   gap: 6px 12px;
+}
+
+.total-a-fazer--aberto .total-a-fazer__lista {
   max-height: 30vh;
   overflow-y: auto;
 }

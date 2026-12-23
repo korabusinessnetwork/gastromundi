@@ -16,13 +16,17 @@
 --   5. cancelar uma parte, o item inteiro e a rodada inteira;
 --   6. transferir leva a situação do item, para comanda nova e para a que já
 --      tinha o produto, sem esconder o que falta fazer, também quando o app soma
---      numa linha só o que veio de lançamentos diferentes;
+--      numa linha só o que veio de lançamentos diferentes, e sem assinar em nome de
+--      quem mexeu na outra comanda;
 --   7. item sem uid: o pedido do delivery e a comanda antiga;
 --   8. o pedido lançado sem internet conta da hora em que chegou;
 --   9. a falha da cozinha não impede lançar nem fechar;
 --  10. a transição: o que estava em preparo ou pronto continua como estava;
 --  11. a comanda que sai guarda as horas do preparo no arquivo;
---  12. a bebida que não vai para a cozinha preparar não vira rodada.
+--  12. a bebida que não vai para a cozinha preparar não vira rodada, e regravar o
+--      item com essa resposta não tira da fila o que a cozinha já recebeu;
+--  13. quem provoca a falha da conferência não faz a comanda nascer pronta;
+--  14. uma transferência enorme não leva a gravação ao limite de tempo do banco.
 -- A 20270311 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -184,6 +188,9 @@ SELECT teste.conferir(teste.rodada141('c141', 2) ->> 'em_preparo_por' = 'Bea' AN
 SELECT teste.conferir((SELECT r ->> 'moveu' = 'false' AND r ->> 'situacao' = 'em_preparo' AND jsonb_array_length(r -> 'cozinha_rodadas') = 2
                          FROM public.cozinha_mover_rodada('c141', 2, 'aguardando', 'em_preparo') r),
   '2. a segunda estação que toca em Começar é avisada de que a rodada já está em preparo');
+SELECT teste.conferir((SELECT r -> 'items' = p.items AND r -> 'cozinha_rodadas' = p.cozinha_rodadas AND (r ->> 'lido_em')::timestamptz BETWEEN now() AND clock_timestamp()
+                         FROM public.pending p, public.cozinha_mover_rodada('c141', 2, 'aguardando', 'em_preparo') r WHERE p.id = 'c141'),
+  '2. e a resposta leva os itens e as rodadas do mesmo instante, com a hora');
 SELECT teste.conferir(teste.mover141('c141', 2, 'em_preparo', 'aguardando')
   AND teste.rodada141('c141', 2) - 'chegou_em' = '{"n": 2, "situacao": "aguardando", "itens": {"b": 2}}'::jsonb,
   '2. voltar para a fila desfaz o toque errado, sem deixar hora de preparo');
@@ -272,7 +279,7 @@ RESET ROLE;
 SELECT teste.conferir(has_function_privilege('authenticated', 'public.cozinha_mover_rodada(text, integer, text, text)', 'EXECUTE')
   AND NOT has_function_privilege('anon', 'public.cozinha_mover_rodada(text, integer, text, text)', 'EXECUTE'), '3. só quem está logado chama a função');
 SELECT teste.conferir((SELECT count(*) = 7 AND bool_and(NOT has_function_privilege('authenticated', p.oid, 'EXECUTE') AND NOT has_function_privilege('anon', p.oid, 'EXECUTE'))
-    FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname IN ('cozinha_itens_da_comanda', 'cozinha_mesmo_item', 'cozinha_rodada_inicial',
+    FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname IN ('cozinha_itens_da_comanda', 'cozinha_assinatura', 'cozinha_rodada_inicial',
       'cozinha_conferir_rodadas', 'cozinha_rodada_em', 'comanda_rodadas_so_pelo_banco', 'comanda_rodadas_da_cozinha')),
   '3. as funções de dentro ninguém chama pela API');
 ROLLBACK;
@@ -315,6 +322,14 @@ SELECT teste.conferir((public.cancelar_itens_comanda('c141', '[{"uid":"a","qty":
 SELECT teste.conferir(teste.rodadas141('c141') = '1 em_preparo | 2 aguardando b=1 | 3 aguardando', '5. a rodada sem item fica vazia, e o número das outras não muda');
 SELECT teste.conferir(teste.situacao141('c141') = 'aguardando' AND NOT teste.mover141('c141', 1, 'em_preparo', 'pronto'),
   '5. rodada vazia não conta na situação da comanda nem avança');
+-- A tela que ainda não soube do cancelamento toca na rodada vazia: com a lista de
+-- itens velha, o que acabaram de cancelar apareceria como rodada nova.
+SELECT teste.conferir((SELECT r ->> 'moveu' = 'false' AND r -> 'situacao' = 'null'::jsonb AND r -> 'items' = p.items
+                         FROM public.pending p, public.cozinha_mover_rodada('c141', 3, 'aguardando', 'em_preparo') r WHERE p.id = 'c141'),
+  '5. a resposta diz que não sobrou nada na rodada, e leva a lista de itens já sem os cancelados');
+SELECT teste.conferir((SELECT r ->> 'moveu' = 'true' AND r -> 'items' = p.items
+                         FROM public.pending p, public.cozinha_mover_rodada('c141', 2, 'aguardando', 'em_preparo') r WHERE p.id = 'c141')
+  AND teste.mover141('c141', 2, 'em_preparo', 'aguardando'), '5. também quando a rodada avança com o que sobrou');
 SELECT teste.lancar141('c141', ARRAY['a','b','c'], (SELECT items || '[{"uid":"d","id":9,"name":"Suco","price":9,"qty":1}]'::jsonb FROM public.pending WHERE id = 'c141'));
 SELECT teste.conferir(teste.rodadas141('c141') = '1 em_preparo | 2 aguardando b=1 | 3 aguardando | 4 aguardando d=1', '5. o próximo lançamento é a 4ª rodada');
 SELECT public.cancelar_comanda('c141', 'mesa foi embora', 'senha-do-gil-141');
@@ -339,8 +354,9 @@ SELECT teste.lancar141('c141', ARRAY['a','b'], (SELECT items || '[{"uid":"c","id
 INSERT INTO public.pending (id, comanda, items) VALUES ('d141', '6', '[{"uid":"a2","id":101,"name":"Hambúrguer","price":30,"qty":1,"launched_at":"2026-12-22T20:00:00.000Z"},
   {"uid":"c2","id":9,"name":"Suco","price":9,"qty":1,"launched_at":"2026-12-22T20:30:00.000Z"}]');
 SELECT teste.conferir(teste.rodadas141('d141') = '1 pronto a2=1 | 2 aguardando c2=1', '6. na comanda nova o que já estava pronto continua pronto e o que faltava continua na fila');
-SELECT teste.conferir((teste.rodada141('d141', 1) ->> 'pronto_em')::timestamptz = now() - interval '20 minutes' AND teste.rodada141('d141', 1) ->> 'pronto_por' = 'Bea',
-  '6. com as horas que já tinha');
+SELECT teste.conferir((teste.rodada141('d141', 1) ->> 'pronto_em')::timestamptz = now() - interval '20 minutes', '6. com as horas que já tinha');
+SELECT teste.conferir(NOT teste.rodada141('d141', 1) ?| ARRAY['em_preparo_por', 'pronto_por'] AND teste.rodada141('c141', 1) ->> 'pronto_por' = 'Bea',
+  '6. e sem o nome da Bea, que não mexeu nesta comanda: ele fica na de origem');
 SELECT teste.lancar141('c141', ARRAY['a','b','c'], '[{"uid":"a","id":101,"name":"Hambúrguer","price":30,"qty":2,"launched_at":"2026-12-22T20:00:00.000Z"},{"uid":"b","id":7,"name":"Batata","price":12,"qty":1,"launched_at":"2026-12-22T20:00:00.000Z"}]');
 SELECT teste.conferir(teste.rodadas141('c141') = '1 pronto a=2 b=1 | 2 aguardando', '6. e a origem fica com o resto');
 -- Destino que já tinha o produto: a quantidade da linha sobe, sem uid novo.
@@ -348,6 +364,11 @@ INSERT INTO public.pending (id, comanda, items) VALUES ('e141', '7', '[{"uid":"e
 SELECT teste.mover141('e141', 1, 'aguardando', 'em_preparo');
 SELECT teste.lancar141('e141', ARRAY['e'], '[{"uid":"e","id":101,"name":"Hambúrguer","price":30,"qty":3,"launched_at":"2026-12-22T20:50:00.000Z"}]');
 SELECT teste.conferir(teste.rodadas141('e141') = '1 em_preparo e=1 | 2 pronto e=2', '6. os dois prontos que entraram na linha de um em preparo não voltam para a fila');
+-- O que veio pronto volta um passo e fica pronto de novo aqui: quem terminou assina
+-- o que fez, e não o começo, que foi na outra comanda.
+SELECT teste.mover141('e141', 2, 'pronto', 'em_preparo'), teste.mover141('e141', 2, 'em_preparo', 'pronto');
+SELECT teste.conferir(teste.rodada141('e141', 2) ->> 'pronto_por' = 'Bea' AND NOT teste.rodada141('e141', 2) ? 'em_preparo_por'
+  AND (teste.rodada141('e141', 2) ->> 'em_preparo_em')::timestamptz = now() - interval '20 minutes', '6. quem termina aqui o que começou na outra comanda só assina o fim');
 SELECT teste.lancar141('c141', ARRAY['a','b'], '[{"uid":"b","id":7,"name":"Batata","price":12,"qty":1,"launched_at":"2026-12-22T20:00:00.000Z"}]');
 -- O contrário: o que falta fazer entra na linha de um que já está pronto.
 INSERT INTO public.pending (id, comanda, items) VALUES ('f141', '8', '[{"uid":"f","id":7,"name":"Batata","price":12,"qty":4,"launched_at":"2026-12-22T21:00:00.000Z"}]');
@@ -621,5 +642,106 @@ UPDATE public.pending SET status_cozinha = 'aguardando' WHERE id = 'z141';
 ALTER TABLE public.pending ENABLE TRIGGER USER;
 SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.aba_antiga141('z141', 'aguardando', 'em_preparo') = 'pronto', '12. na aba antiga ela sai da fila com um toque, sem ficar presa');
+RESET ROLE;
+ROLLBACK;
+
+-- Quem lança não tira da cozinha o que ela já recebeu: a Gabi, sem a permissão
+-- Cozinha, regrava o item com produzivel = false pela API.
+BEGIN;
+SELECT teste.loja141();
+UPDATE public.users SET permissions = '{"cozinha": false}' WHERE id = 14101;
+SET LOCAL ROLE authenticated;
+SELECT teste.como_funcionario141('garcom', :A, 'c1410000-0000-0000-0000-000000000001');
+SELECT teste.lancar141('c141', ARRAY['a'], (SELECT jsonb_set(items, '{0,produzivel}', 'false') FROM public.pending WHERE id = 'c141'));
+SELECT teste.conferir(teste.rodadas141('c141') = '1 aguardando a=1' AND teste.situacao141('c141') = 'aguardando',
+  '12. o item que já está na fila continua nela quando regravam com produzivel = false');
+SELECT teste.lancar141('c141', ARRAY['a'], (SELECT jsonb_set(items, '{0,qty}', '3') || '[{"uid":"z","id":90,"name":"Chopp","qty":1,"produzivel":false}]'::jsonb FROM public.pending WHERE id = 'c141'));
+SELECT teste.conferir(teste.rodadas141('c141') = '1 aguardando a=1 | 2 aguardando a=2', '12. também o que se acrescenta a ele, e só o item novo é filtrado');
+INSERT INTO public.pending (id, comanda, items) VALUES ('w141', '32', '[{"id":101,"name":"Hambúrguer","qty":1}]');
+UPDATE public.pending SET items = '[{"id":101,"name":"Hambúrguer","qty":1,"produzivel":false}]' WHERE id = 'w141';
+SELECT teste.conferir(teste.rodadas141('w141') = '1 aguardando #0=1', '12. também o item do delivery, que não tem uid');
+UPDATE public.pending SET items = '[{"uid":"w","id":101,"name":"Hambúrguer","qty":1,"produzivel":false}]' WHERE id = 'w141';
+SELECT teste.conferir(teste.rodadas141('w141') = '1 aguardando w=1', '12. e continua quando ganha uid');
+SELECT teste.como_funcionario141('caixa', :A, 'c1410000-0000-0000-0000-000000000002');
+SELECT teste.conferir(teste.mover141('c141', 1, 'aguardando', 'em_preparo') AND teste.rodadas141('c141') = '1 em_preparo a=1 | 2 aguardando a=2', '12. e a cozinha avança como sempre');
+RESET ROLE;
+ROLLBACK;
+
+-- ── 13. A falha erra para o lado de aparecer na fila ───────────────
+-- A comanda é gravada mesmo com a conferência quebrada (bloco 9). Quem provocasse a
+-- falha, com uma quantidade de milhares de casas decimais, gravava a comanda já
+-- pronta, sem ninguém preparar, e a cozinha não conseguia mais avançá-la.
+BEGIN;
+SELECT teste.loja141();
+UPDATE public.users SET permissions = '{"cozinha": false}' WHERE id = 14101;
+SET LOCAL ROLE authenticated;
+SELECT teste.como_funcionario141('garcom', :A, 'c1410000-0000-0000-0000-000000000001');
+INSERT INTO public.pending (id, comanda, items, status_cozinha, em_preparo_em, pronto_em)
+VALUES ('k141', '40', jsonb_build_array(jsonb_build_object('uid', 'k', 'name', 'Prato', 'qty', '2.' || repeat('0', 20000) || '1'), '{"uid":"l","name":"Picanha","qty":0.3504}'::jsonb), 'pronto', now(), now());
+SELECT teste.conferir(teste.rodadas141('k141') = '1 aguardando k=2 l=0.35' AND teste.situacao141('k141') = 'aguardando',
+  '13. a quantidade com milhares de casas decimais não derruba a conferência');
+UPDATE public.pending SET items = items || jsonb_build_array(jsonb_build_object('uid', 'm', 'name', 'Prato', 'qty', '1.' || repeat('9', 20000))), status_cozinha = 'pronto', pronto_em = now() WHERE id = 'c141';
+SELECT teste.conferir(teste.rodadas141('c141') = '1 aguardando a=1 | 2 aguardando m=2' AND teste.situacao141('c141') = 'aguardando', '13. nem ao lançar');
+SELECT teste.como_funcionario141('caixa', :A, 'c1410000-0000-0000-0000-000000000002');
+SELECT teste.conferir(teste.mover141('k141', 1, 'aguardando', 'em_preparo') AND teste.mover141('k141', 1, 'em_preparo', 'pronto'), '13. e a cozinha avança essa comanda');
+RESET ROLE;
+-- Qualquer outra falha.
+CREATE OR REPLACE FUNCTION public.cozinha_itens_da_comanda(p_items jsonb) RETURNS TABLE (ord integer, chave text, item jsonb, qtd numeric)
+  LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'quebrou de propósito'; END $$;
+SET LOCAL ROLE authenticated;
+SELECT teste.como_funcionario141('garcom', :A, 'c1410000-0000-0000-0000-000000000001');
+INSERT INTO public.pending (id, comanda, items, status_cozinha, em_preparo_em, pronto_em) VALUES ('k2141', '41', '[{"uid":"k","name":"Prato","qty":1}]', 'pronto', now(), now());
+SELECT teste.conferir((SELECT p.status_cozinha = 'aguardando' AND p.em_preparo_em IS NULL AND p.pronto_em IS NULL FROM public.pending p WHERE id = 'k2141'),
+  '13. com a conferência quebrada, a comanda que diz que está pronta nasce em Aguardando, sem hora de preparo');
+UPDATE public.pending SET items = '[{"uid":"a","id":101,"name":"Hambúrguer","qty":2}]', status_cozinha = 'pronto', em_preparo_em = now(), pronto_em = now() WHERE id = 'c141';
+SELECT teste.conferir((SELECT p.items -> 0 ->> 'qty' = '2' AND p.status_cozinha = 'aguardando' AND p.em_preparo_em IS NULL AND p.pronto_em IS NULL FROM public.pending p WHERE id = 'c141'),
+  '13. e a que já existia fica na situação em que estava, com o lançamento gravado');
+RESET ROLE;
+ROLLBACK;
+
+-- ── 14. O tempo ────────────────────────────────────────────────────
+-- O cancelamento por tempo (57014) não é engolido pelo gatilho: a gravação da venda
+-- seria recusada. O limite aqui é o de quem está logado no Supabase, 8 segundos.
+-- Com 800 linhas iguais a busca da origem sozinha passava dele.
+CREATE OR REPLACE FUNCTION teste.linhas141(p_pre text, p_n int, p_qtd int DEFAULT 1) RETURNS jsonb LANGUAGE sql AS $$
+  SELECT jsonb_agg(teste.burguer141(p_pre || i, p_qtd) ORDER BY i) FROM generate_series(1, p_n) i;
+$$;
+-- As linhas todas numa rodada pronta.
+CREATE OR REPLACE FUNCTION teste.prontas141(p_id text, p_n int) RETURNS void LANGUAGE sql AS $$
+  SELECT teste.mesa141(p_id, teste.linhas141(p_id || '_', p_n), 'pronto ' || (SELECT jsonb_object_agg(p_id || '_' || i, 1) FROM generate_series(1, p_n) i)::text);
+$$;
+-- "1 pronto 100": quantas rodadas, a situação da primeira e quantas linhas ela tem.
+CREATE OR REPLACE FUNCTION teste.resumo141(p_id text) RETURNS text LANGUAGE sql AS $$
+  SELECT concat_ws(' ', jsonb_array_length(cozinha_rodadas), cozinha_rodadas -> 0 ->> 'situacao', (SELECT count(*) FROM jsonb_object_keys(cozinha_rodadas -> 0 -> 'itens')))
+    FROM public.pending WHERE id = p_id;
+$$;
+GRANT EXECUTE ON FUNCTION teste.linhas141(text, int, int), teste.resumo141(text) TO authenticated;
+BEGIN;
+SELECT teste.loja141();
+DELETE FROM public.pending WHERE id = 'c141';
+SELECT teste.prontas141('o1141', 800);
+SET LOCAL ROLE authenticated;
+SET LOCAL statement_timeout = '8s';
+SELECT teste.como_funcionario141('caixa', :A, 'c1410000-0000-0000-0000-000000000002');
+SELECT teste.conferir(teste.recusa141($q$ INSERT INTO public.pending (id, comanda, items) VALUES ('r1141', '50', teste.linhas141('r', 800)) $q$) IS NULL,
+  '14. transferir 800 linhas iguais não é recusado pelo tempo');
+SELECT teste.conferir(teste.resumo141('r1141') = '1 aguardando 800', '14. acima do teto a origem não é procurada, e tudo entra em Aguardando');
+RESET ROLE;
+DELETE FROM public.pending;
+SELECT teste.prontas141('o2141', 101);
+SET LOCAL ROLE authenticated;
+INSERT INTO public.pending (id, comanda, items) VALUES ('r2141', '51', teste.linhas141('r', 100)), ('r3141', '52', teste.linhas141('r', 101));
+SELECT teste.conferir(teste.resumo141('r2141') = '1 pronto 100' AND teste.resumo141('r3141') = '1 aguardando 101', '14. o teto é de 100 linhas de uma vez');
+RESET ROLE;
+DELETE FROM public.pending;
+SELECT teste.prontas141('o3141', 4990), teste.mesa141('o4141', jsonb_build_array(teste.burguer141('b1', 1, '19:00')), 'pronto {"b1":1}'), teste.prontas141('o5141', 10);
+SET LOCAL ROLE authenticated;
+SELECT teste.lancar141('o4141', ARRAY['b1'], jsonb_build_array(teste.burguer141('b1', 2, '19:00')));
+SELECT teste.conferir(teste.rodadas141('o4141') = '1 pronto b1=1 | 2 pronto b1=1', '14. com 5 mil linhas somadas nas outras comandas ainda se procura');
+RESET ROLE;
+SELECT teste.prontas141('o6141', 1);
+SET LOCAL ROLE authenticated;
+SELECT teste.lancar141('o4141', ARRAY['b1'], jsonb_build_array(teste.burguer141('b1', 3, '19:00')));
+SELECT teste.conferir(teste.rodadas141('o4141') = '1 pronto b1=1 | 2 pronto b1=1 | 3 aguardando b1=1', '14. com mais que isso, o que entrou espera em Aguardando');
 RESET ROLE;
 ROLLBACK;

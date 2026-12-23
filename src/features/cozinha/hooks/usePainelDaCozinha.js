@@ -12,8 +12,9 @@ const RELOGIO_MS = 30_000;
 
 /**
  * A cozinha inteira, igual no computador e no celular (rodada 251): os cartões
- * por coluna, um por rodada; o total a fazer; avançar e voltar; a falha da
- * última ação; e os avisos de Acabou. A tela só desenha.
+ * por coluna, um por rodada; o total a fazer; avançar e voltar; e os avisos de
+ * Acabou, com o recado do pé da tela, que mostra também o avanço que não saiu. A
+ * tela só desenha.
  *
  * Sem a migration 20270311 no banco a comanda é um cartão só e avança inteira,
  * como antes; por isso só o cartão `porRodada` tem o caminho de volta.
@@ -21,12 +22,9 @@ const RELOGIO_MS = 30_000;
 export function usePainelDaCozinha() {
   const { currentUser, tenant } = useSessao();
   const { aindaComQuemPediu } = useOffline();
-  const { pedidos, loading, erro, recarregar, guardarRodada } = usePedidosCozinha(tenant?.id);
+  const { pedidos, loading, erro, recarregar, guardarResposta } = usePedidosCozinha(tenant?.id);
   const avisos = useAvisosDaCozinha();
   const [processando, setProcessando] = useState({});
-  // TD024: a falha de uma ação aparece na tela. Antes ia só para o console, e o
-  // cozinheiro achava que o toque não pegou.
-  const [erroAcao, setErroAcao] = useState("");
 
   // Os dados chegam ao vivo; só o relógio precisa andar sozinho, para o tempo
   // decorrido e o atraso continuarem verdadeiros.
@@ -48,8 +46,8 @@ export function usePainelDaCozinha() {
       if (error.code === "P0002") recarregar();
       return error;
     }
-    if (Array.isArray(data?.cozinha_rodadas)) guardarRodada(rodada, data.cozinha_rodadas);
-    if (data?.moveu !== true) return { mexeram: true };
+    if (data) guardarResposta(rodada.id, data);
+    if (data?.moveu !== true) return { mexeram: true, situacao: data?.situacao };
     // Quem tocou pode ter saído enquanto o banco respondia: o registro iria com o
     // nome e no estabelecimento de quem entrou.
     if (!aindaComQuemPediu()) return null;
@@ -61,19 +59,21 @@ export function usePainelDaCozinha() {
   const mover = async (rodada, passo, comandaInteira) => {
     if (processando[rodada.chave]) return;
     setProcessando((prev) => ({ ...prev, [rodada.chave]: true }));
-    setErroAcao("");
+    // TD024: a falha de uma ação aparece na tela. Antes ia só para o console, e o
+    // cozinheiro achava que o toque não pegou.
+    avisos.mostrarRecusa("");
     try {
       const error = rodada.porRodada ? await moverSoEsta(rodada, passo) : (await comandaInteira(rodada.id, usuario)).error;
-      if (error) setErroAcao(error.mexeram ? jaMexeram(rodada) : recusaDoPasso(error, rodada, passo));
+      if (error) avisos.mostrarRecusa(error.mexeram ? jaMexeram(rodada, error.situacao) : recusaDoPasso(error, rodada, passo));
     } catch {
-      setErroAcao(recusaDoPasso(null, rodada, passo));
+      avisos.mostrarRecusa(recusaDoPasso(null, rodada, passo));
     } finally {
       setProcessando((prev) => ({ ...prev, [rodada.chave]: false }));
     }
   };
 
   return {
-    colunas, total, loading, erro, recarregar, erroAcao, avisos,
+    colunas, total, loading, erro, recarregar, avisos,
     processando: (rodada) => Boolean(processando[rodada.chave]),
     comecar: (rodada) => mover(rodada, PASSOS.comecar, iniciarPreparo),
     terminar: (rodada) => mover(rodada, PASSOS.terminar, marcarPronto),

@@ -8,6 +8,10 @@ const RESULTADO_NA_TELA_MS = 6000;
  * item foi tocado, o que está fora da venda e o que aconteceu com o último
  * aviso. Quem grava e sincroniza é o CatalogoProvider; aqui é só a tela.
  *
+ * `recusa` é o avanço de um pedido que não saiu (rodada 251). Usa o mesmo recado
+ * para haver um só na tela, o do último toque, e fica fora de `erro` porque esse
+ * aparece dentro da janela do item.
+ *
  * `disponivel` falso (banco ainda sem a migration, ou a primeira leitura não
  * chegou) deixa a cozinha como era: o item não vira botão.
  */
@@ -17,6 +21,7 @@ export function useAvisosDaCozinha() {
   const [salvandoId, setSalvandoId] = useState(null);
   const [erro, setErro] = useState("");
   const [resultado, setResultado] = useState("");
+  const [recusa, setRecusa] = useState("");
 
   const foraDaVenda = useMemo(
     () => products.filter((p) => p.acabou).sort((a, b) => Date.parse(b.acabou.acabou_em) - Date.parse(a.acabou.acabou_em)),
@@ -32,6 +37,7 @@ export function useAvisosDaCozinha() {
   const executar = async (produto, acao, frase) => {
     if (salvandoId !== null) return;
     setSalvandoId(produto.id);
+    setRecusa("");
     setErro("");
     setResultado("");
     const { error } = await acao();
@@ -65,12 +71,13 @@ export function useAvisosDaCozinha() {
   };
 
   const fecharRecado = () => {
+    setRecusa("");
     setErro("");
     setResultado("");
   };
 
   return {
-    disponivel: acabouDisponivel, products, foraDaVenda, itemTocado, salvandoId, erro, resultado,
-    tocarNoItem, fecharJanela, fecharRecado, avisarAcabou, avisarVoltou,
+    disponivel: acabouDisponivel, products, foraDaVenda, itemTocado, salvandoId, erro, resultado, recusa,
+    tocarNoItem, fecharJanela, fecharRecado, avisarAcabou, avisarVoltou, mostrarRecusa: setRecusa,
   };
 }
