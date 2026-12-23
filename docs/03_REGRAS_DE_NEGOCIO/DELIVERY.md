@@ -380,7 +380,12 @@ O caminho contrário da confirmação: o **cliente** chama a loja. Pedido do don
   resto do número o 55 sai. Antes o "+" sumia na tecla, o 55 virava DDD, e
   "+55 98765-4321" digitado (sem o DDD) gravava um número de DDD 55. O "+"
   sozinho, ou com o 55 sem o resto, não é um número: a frase aparece e nada
-  grava, em vez de o campo gravar vazio.
+  grava, em vez de o campo gravar vazio. O botão só abre número do Brasil: quem
+  digita ou cola o número com o "+" e o código de outro país ("+51 987 654 321",
+  um celular do Peru) vê o "+" no campo e a frase "Use um número do Brasil: o
+  DDD e o número, como (11) 91234-5678."; nada grava, nas três telas (ajuste da
+  revisão da rodada 275). Antes o "+" sumia e os dígitos viravam DDD (51 é
+  Porto Alegre), e o botão abriria a conversa com um desconhecido.
 - **Também nas Configurações (rodada 275):** o mesmo campo, com a mesma
   ajuda, a mesma máscara e a mesma frase de erro, está na aba Delivery das
   Configurações do computador e na seção Delivery das Configurações do celular

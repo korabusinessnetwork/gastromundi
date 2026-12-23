@@ -1,31 +1,46 @@
 import { useCallback, useState } from "react";
 import {
-  validarWhatsappDaLoja, digitosDoWhatsappDaLoja, mostrarWhatsappDaLoja, ERRO_WHATSAPP_DA_LOJA,
+  validarWhatsappDaLoja, digitosDoWhatsappDaLoja, mostrarWhatsappDaLoja, whatsappDeOutroPais,
+  ERRO_WHATSAPP_DA_LOJA, ERRO_WHATSAPP_DE_OUTRO_PAIS,
 } from "@/features/delivery/regras/admin";
 import { apenasDigitosTelefone } from "@/lib/telefone";
+
+// O "+" que o campo guarda e mostra (`ddi`), e a frase com que conferir o
+// recusa: à espera do 55, a frase de sempre; com o código de outro país, a
+// frase que pede um número do Brasil.
+const RECUSA_DO_DDI = {
+  esperando: ERRO_WHATSAPP_DA_LOJA,
+  "de outro país": ERRO_WHATSAPP_DE_OUTRO_PAIS,
+};
 
 /**
  * Lê o que está no campo depois de uma tecla ou de colar.
  *
  * O "+" digitado no começo fica enquanto o que vem depois dele ainda pode ser
- * o 55 do Brasil (nada, "5" ou "55"): `ddiPendente`, e o campo mostra o "+"
- * e esses dígitos crus. Quando chega o resto do número, a regra do colado
+ * o 55 do Brasil (nada, "5" ou "55"): `ddi: "esperando"`, e o campo mostra o
+ * "+" e esses dígitos crus. Quando chega o resto do número, a regra do colado
  * (`digitosDoWhatsappDaLoja`) tira o 55, porque ele veio escrito com o "+".
- *
  * Sem isto o "+" sumia na mesma tecla (o campo mostra só a máscara dos
  * dígitos), e o 55 que vinha depois virava DDD: "+55 91 98765-4321" digitado
  * ficava "5591987654321", e "+55 98765-4321" gravava "55987654321", um número
  * de DDD 55 no botão de todos os clientes (ajuste 1 da revisão da rodada 275).
  * O teclado de telefone do celular oferece o "+"; o do computador também tem.
  *
+ * O "+" seguido do código de outro país (`whatsappDeOutroPais`), digitado ou
+ * colado, também fica: `ddi: "de outro país"`, o campo mostra o "+" e os
+ * dígitos crus, e conferir recusa. Sem isto o "+" sumia e "+51 987 654 321",
+ * um celular do Peru, gravava "51987654321" como DDD 51 (ajuste da revisão da
+ * rodada 275).
+ *
  * @param {string} valor - o que o navegador mandou: o que estava na tela mais a tecla
- * @returns {{texto: string, ddiPendente: boolean}}
+ * @returns {{texto: string, ddi: null|"esperando"|"de outro país"}}
  */
 function lerDoCampo(valor) {
   const bruto = String(valor ?? "");
   const digitos = apenasDigitosTelefone(bruto);
-  if (/^\D*\+/.test(bruto) && "55".startsWith(digitos)) return { texto: digitos, ddiPendente: true };
-  return { texto: digitosDoWhatsappDaLoja(bruto), ddiPendente: false };
+  if (whatsappDeOutroPais(bruto)) return { texto: digitos, ddi: "de outro país" };
+  if (/^\D*\+/.test(bruto) && "55".startsWith(digitos)) return { texto: digitos, ddi: "esperando" };
+  return { texto: digitosDoWhatsappDaLoja(bruto), ddi: null };
 }
 
 /**
@@ -41,9 +56,10 @@ function lerDoCampo(valor) {
  * - `texto`: o que está no campo, só os dígitos (a máscara é só para mostrar);
  * - `visto`: o número do banco que o campo mostrou por último (o lido ao abrir,
  *   o que ele mesmo gravou, ou o que outra gravação da tela trouxe);
- * - `ddiPendente`: o "+" digitado no começo, à espera do 55 (`lerDoCampo`).
- *   Enquanto ele está lá, o campo mostra o "+", conta como mudança e não é um
- *   número: conferir recusa com a frase de sempre, em vez de gravar vazio.
+ * - `ddi`: o "+" escrito no começo que o campo guarda (`lerDoCampo`), à espera
+ *   do 55 ou com o código de outro país. Enquanto ele está lá, o campo mostra
+ *   o "+", conta como mudança e não é um número que se grave: conferir recusa
+ *   com a frase, em vez de gravar vazio ou um número de DDD que não é o dele.
  *
  * A regra que não pode quebrar: o número só vai para o banco quando a pessoa
  * mudou o que o campo mostrava (`texto` diferente de `visto`). Comparar com a
@@ -66,7 +82,7 @@ function lerDoCampo(valor) {
  * }}
  */
 export function useCampoWhatsappDaLoja() {
-  const [campo, setCampo] = useState({ texto: "", visto: "", ddiPendente: false });
+  const [campo, setCampo] = useState({ texto: "", visto: "", ddi: null });
   const [erro, setErro] = useState("");
   // O banco ainda sem a coluna (antes da 20270308): a tela trava o campo e diz
   // por quê, em vez de aceitar o número e falhar ao gravar.
@@ -75,7 +91,7 @@ export function useCampoWhatsappDaLoja() {
   // A leitura ao abrir a tela. `semWhatsappDaLoja` vem de carregarConfigDelivery.
   const carregar = useCallback((linha, { semWhatsappDaLoja: semColuna = false } = {}) => {
     const doBanco = linha?.whatsapp_loja || "";
-    setCampo({ texto: doBanco, visto: doBanco, ddiPendente: false });
+    setCampo({ texto: doBanco, visto: doBanco, ddi: null });
     setErro("");
     setSemWhatsappDaLoja(!!semColuna);
   }, []);
@@ -88,13 +104,13 @@ export function useCampoWhatsappDaLoja() {
   // pessoa ter digitado.
   const acompanhar = useCallback((linha) => {
     const doBanco = linha?.whatsapp_loja || "";
-    setCampo((c) => (!c.ddiPendente && c.texto === c.visto ? { texto: doBanco, visto: doBanco, ddiPendente: false } : c));
+    setCampo((c) => (!c.ddi && c.texto === c.visto ? { texto: doBanco, visto: doBanco, ddi: null } : c));
   }, []);
 
   // O que a pessoa digitou ou colou. Sem corte (ajuste 1 da revisão da rodada
   // 250): o +55 colado sai, o resto fica inteiro à vista, e a validação recusa
-  // o que não for um número. O "+" digitado espera o 55 (`lerDoCampo`). A frase
-  // de erro some enquanto a pessoa corrige.
+  // o que não for um número. O "+" escrito espera o 55, ou fica com o código
+  // de outro país (`lerDoCampo`). A frase de erro some enquanto a pessoa corrige.
   const digitar = useCallback((valor) => {
     const lido = lerDoCampo(valor);
     setCampo((c) => ({ ...c, ...lido }));
@@ -107,8 +123,10 @@ export function useCampoWhatsappDaLoja() {
   // pessoa fez no número que o campo mostrava conta.
   const conferir = () => {
     // O "+" ainda à espera do 55 não é um número, e o campo não está vazio:
-    // gravar vazio apagaria o número que a pessoa está digitando.
-    const r = campo.ddiPendente ? { ok: false, erro: ERRO_WHATSAPP_DA_LOJA } : validarWhatsappDaLoja(campo.texto);
+    // gravar vazio apagaria o número que a pessoa está digitando. O "+" com o
+    // código de outro país não é um número do Brasil: gravar os dígitos poria
+    // um número de DDD no botão de todos os clientes.
+    const r = campo.ddi ? { ok: false, erro: RECUSA_DO_DDI[campo.ddi] } : validarWhatsappDaLoja(campo.texto);
     if (!r.ok) { setErro(r.erro); return { ok: false }; }
     setErro("");
     return { ok: true, mudou: (r.valor ?? "") !== campo.visto, valor: r.valor, texto: campo.texto };
@@ -121,8 +139,8 @@ export function useCampoWhatsappDaLoja() {
     const temNaLinha = linha && Object.prototype.hasOwnProperty.call(linha, "whatsapp_loja");
     const gravado = temNaLinha ? linha.whatsapp_loja || "" : conferido.valor ?? "";
     setCampo((c) => (
-      !c.ddiPendente && c.texto === conferido.texto
-        ? { texto: gravado, visto: gravado, ddiPendente: false }
+      !c.ddi && c.texto === conferido.texto
+        ? { texto: gravado, visto: gravado, ddi: null }
         : { ...c, visto: gravado }
     ));
   };
@@ -130,8 +148,8 @@ export function useCampoWhatsappDaLoja() {
   return {
     texto: campo.texto,
     visto: campo.visto,
-    valorNaTela: campo.ddiPendente ? `+${campo.texto}` : mostrarWhatsappDaLoja(campo.texto),
-    mudou: campo.ddiPendente || campo.texto !== campo.visto,
+    valorNaTela: campo.ddi ? `+${campo.texto}` : mostrarWhatsappDaLoja(campo.texto),
+    mudou: !!campo.ddi || campo.texto !== campo.visto,
     erro,
     semWhatsappDaLoja,
     carregar,

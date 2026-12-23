@@ -10,7 +10,14 @@ import {
   mensagemParaALoja,
   MENSAGEM_DUVIDA_DO_CARDAPIO,
 } from "./whatsapp";
-import { validarWhatsappDaLoja, sanitizarCamposConfig, digitosDoWhatsappDaLoja, mostrarWhatsappDaLoja } from "./admin";
+import {
+  validarWhatsappDaLoja,
+  sanitizarCamposConfig,
+  digitosDoWhatsappDaLoja,
+  mostrarWhatsappDaLoja,
+  whatsappDeOutroPais,
+  ERRO_WHATSAPP_DE_OUTRO_PAIS,
+} from "./admin";
 import { linkWhatsApp as linkWhatsAppDoPainel } from "../dados/deliveryPedidos";
 
 const textoDoLink = (link) => decodeURIComponent(new URL(link).searchParams.get("text"));
@@ -168,5 +175,52 @@ describe("o que a pessoa digita ou cola no campo WhatsApp da loja", () => {
     expect(mostrarWhatsappDaLoja("")).toBe("");
     expect(mostrarWhatsappDaLoja("5591987654321")).toBe("5591987654321");
     expect(mostrarWhatsappDaLoja("919876543219")).toBe("919876543219");
+  });
+});
+
+// Ajuste da revisão da rodada 275. O "+" com o código de outro país perdia o
+// "+" e os dígitos viravam DDD: "+51 987 654 321", um celular do Peru, ficava
+// "51987654321", que passa na régua como DDD 51 (Porto Alegre), e o botão de
+// todos os clientes abriria a conversa com um desconhecido. A régua (e o CHECK
+// do banco) só aceita número do Brasil, então recusar o "+" que não é o do 55
+// não tira nada que pudesse ser gravado.
+describe("o + com o código de outro país, no campo WhatsApp da loja", () => {
+  it("o celular de fora do Brasil, colado ou digitado com o +, é de outro país, e não um número de DDD", () => {
+    for (const deFora of [
+      "+51 987 654 321",
+      "+56 9 1234 5678",
+      "+1 (415) 555-0100",
+      "+351 912 345 678",
+      " +51987654321",
+      "+51",
+      "+1",
+    ]) {
+      expect(whatsappDeOutroPais(deFora), deFora).toBe(true);
+    }
+  });
+
+  it("o +55 do Brasil, o + que ainda pode virar o 55 e o número sem o + não são de outro país", () => {
+    for (const doBrasil of [
+      "+55 91 98765-4321",
+      "+5591987654321",
+      "+55 9 8765-4321",
+      "+55",
+      "+5",
+      "+",
+      "(51) 98765-4321",
+      "51987654321",
+      "(11) 98765-4321+51 987 654 321",
+      "",
+      null,
+      undefined,
+    ]) {
+      expect(whatsappDeOutroPais(doBrasil), String(doBrasil)).toBe(false);
+    }
+  });
+
+  it("os dígitos do número de fora não mudam, por isso quem recusa é a pergunta do outro país, com uma frase que diz o que fazer", () => {
+    expect(digitosDoWhatsappDaLoja("+51 987 654 321")).toBe("51987654321");
+    expect(validarWhatsappDaLoja("51987654321").ok).toBe(true);
+    expect(ERRO_WHATSAPP_DE_OUTRO_PAIS).toBe("Use um número do Brasil: o DDD e o número, como (11) 91234-5678.");
   });
 });

@@ -303,6 +303,13 @@ export function sanitizarConfig(config) {
 export const ERRO_WHATSAPP_DA_LOJA = "Confira o número: DDD e o número completo, como (11) 91234-5678.";
 
 /**
+ * A frase de quando o número veio com o "+" e o código de outro país. Diz o
+ * que está errado (o número não é do Brasil) e o que fazer, com o mesmo
+ * exemplo da frase de sempre, que é o formato que o campo espera.
+ */
+export const ERRO_WHATSAPP_DE_OUTRO_PAIS = "Use um número do Brasil: o DDD e o número, como (11) 91234-5678.";
+
+/**
  * O que o dono digitou no campo "WhatsApp da loja" pode ser gravado?
  * Vazio pode, e apaga o número. Preenchido, tem de ser um telefone que
  * existe, com a mesma régua do telefone do cliente no checkout (DDD de 11 a
@@ -343,6 +350,11 @@ export function validarWhatsappDaLoja(texto) {
  * "55" seguido de 10 dígitos pode ser o DDD 55 com um dígito a mais, e quem
  * decide é a pessoa, vendo o número inteiro no campo e a frase de erro.
  *
+ * O "+" com o código de outro país também não sai daqui, e os dígitos ficam
+ * como vieram: "+51 987 654 321" dá "51987654321", que passa na régua como
+ * DDD 51. Quem recusa esse número é `whatsappDeOutroPais`, que o campo
+ * pergunta antes de usar estes dígitos (ajuste da revisão da rodada 275).
+ *
  * @param {string|null|undefined} texto - o valor do campo, com ou sem máscara
  * @returns {string} só os dígitos, sem o DDI quando ele veio escrito com "+"
  */
@@ -352,6 +364,32 @@ export function digitosDoWhatsappDaLoja(texto) {
   const ddiEscrito = /^\D*\+\s*55/.test(bruto);
   if (ddiEscrito && digitos.length > 2) return digitos.slice(2);
   return digitos;
+}
+
+/**
+ * O que a pessoa digitou ou colou no campo "WhatsApp da loja" é um número de
+ * outro país? É quando vem com o "+" na frente e o que segue o "+" já não pode
+ * ser o 55 do Brasil: "+51 987 654 321" (um celular do Peru), "+56 9 1234
+ * 5678" (Chile), "+1 (415) 555-0100". O "+" sozinho, "+5" e "+55" ainda podem
+ * virar o +55, e o "+55" com o resto do número é do Brasil.
+ *
+ * Sem esta pergunta, o "+" sumia e os dígitos viravam DDD: "+51 987 654 321"
+ * gravava "51987654321", um número de DDD 51 (Porto Alegre) que passa na
+ * régua, e o botão de todos os clientes abriria a conversa com um
+ * desconhecido, sem frase nenhuma (ajuste da revisão da rodada 275, a mesma
+ * classe do "+55" sem o DDD da rodada 250). A régua, e o CHECK do banco, só
+ * aceitam número do Brasil, então recusar o "+" que não é o do 55 não tira
+ * nada que pudesse ser gravado. Quem tira o "+" decide que os dígitos são DDD
+ * e número, e vê isso na máscara antes de gravar.
+ *
+ * @param {string|null|undefined} texto - o valor do campo, com ou sem máscara
+ * @returns {boolean}
+ */
+export function whatsappDeOutroPais(texto) {
+  const bruto = String(texto ?? "");
+  if (!/^\D*\+/.test(bruto)) return false;
+  const digitos = apenasDigitosTelefone(bruto);
+  return !digitos.startsWith("55") && !"55".startsWith(digitos);
 }
 
 /**

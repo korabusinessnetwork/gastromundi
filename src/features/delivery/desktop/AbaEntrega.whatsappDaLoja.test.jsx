@@ -43,6 +43,7 @@ async function abrir({ isAdmin = true } = {}) {
 
 const AJUDA = /Aparece no cardápio online como o botão Falar com a loja no WhatsApp/;
 const ERRO = "Confira o número: DDD e o número completo, como (11) 91234-5678.";
+const ERRO_DE_FORA = "Use um número do Brasil: o DDD e o número, como (11) 91234-5678.";
 
 // O banco de antes da 20270308: pedir a coluna nova na leitura (ou na volta da
 // gravação) é recusado com 42703, e mandá-la no corpo, com PGRST204, como o
@@ -187,6 +188,23 @@ describe("aba Entrega, o campo WhatsApp da loja", () => {
 
     expect(await screen.findByText(ERRO)).toBeInTheDocument();
     expect(banco.escritas).toHaveLength(0);
+  });
+
+  // Ajuste da revisão da rodada 275: o "+" que não vinha seguido do 55 sumia,
+  // e "+51 987 654 321" (um celular do Peru) gravava "51987654321", um número
+  // de DDD 51 no botão de todos os clientes, sem frase nenhuma.
+  it("digitar um celular de fora do Brasil com o + não vira um número de DDD: a frase aparece e nada grava", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1" });
+    const user = userEvent.setup();
+    const campo = await abrir();
+
+    await user.type(campo, "+51 987 654 321");
+    expect(campo).toHaveValue("+51987654321");
+    await user.tab();
+
+    expect(await screen.findByText(ERRO_DE_FORA)).toBeInTheDocument();
+    expect(banco.escritas).toHaveLength(0);
+    expect(aviso).not.toHaveBeenCalledWith("Configurações salvas.", "ok");
   });
 
   it("o que passa de 11 dígitos não é cortado em silêncio: aparece inteiro, a frase aparece e nada grava", async () => {

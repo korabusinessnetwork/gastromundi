@@ -29,6 +29,7 @@ import SecaoDelivery from "./SecaoDelivery";
 const AJUDA = /Aparece no cardápio online como o botão Falar com a loja no WhatsApp/;
 const ERRO = "Confira o número: DDD e o número completo, como (11) 91234-5678.";
 const NADA_SALVO = "Nada foi salvo: confira o número do WhatsApp da loja.";
+const ERRO_DE_FORA = "Use um número do Brasil: o DDD e o número, como (11) 91234-5678.";
 const chaves = (corpo) => Object.keys(corpo).sort();
 
 beforeEach(() => {
@@ -149,6 +150,23 @@ describe("Celular, Configurações, Delivery, o campo WhatsApp da loja", () => {
     await user.click(salvar());
 
     expect(await screen.findByText(ERRO)).toBeInTheDocument();
+    expect(screen.getByText(NADA_SALVO)).toBeInTheDocument();
+    expect(banco.escritas).toHaveLength(0);
+  });
+
+  // Ajuste da revisão da rodada 275: o "+" que não vinha seguido do 55 sumia,
+  // e "+51 987 654 321" (um celular do Peru) gravava "51987654321", um número
+  // de DDD 51 no botão de todos os clientes, sem frase nenhuma.
+  it("digitar um celular de fora do Brasil com o + não vira um número de DDD: a frase aparece e nada grava", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1" });
+    const user = userEvent.setup();
+    const campo = await abrir();
+
+    await user.type(campo, "+51 987 654 321");
+    expect(campo).toHaveValue("+51987654321");
+    await user.click(salvar());
+
+    expect(await screen.findByText(ERRO_DE_FORA)).toBeInTheDocument();
     expect(screen.getByText(NADA_SALVO)).toBeInTheDocument();
     expect(banco.escritas).toHaveLength(0);
   });

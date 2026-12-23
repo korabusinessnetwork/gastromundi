@@ -132,15 +132,14 @@ describe("useCampoWhatsappDaLoja, o campo WhatsApp da loja", () => {
       }
     });
 
-    it("apagar o + deixa o campo vazio, e outro DDI não fica esperando", () => {
+    // A segunda metade deste teste ("+51" virava "51") guardava o defeito do
+    // ajuste da revisão: saiu, e o "+" de outro país tem o bloco dele abaixo.
+    it("apagar o + deixa o campo vazio", () => {
       const c = montar({ whatsapp_loja: null });
       digitarTecla(c, "+");
       act(() => c.current.digitar(""));
       expect(c.current.valorNaTela).toBe("");
       expect(c.current.mudou).toBe(false);
-
-      act(() => c.current.digitar("+51"));
-      expect(c.current.valorNaTela).toBe("51");
     });
 
     it("o + no meio do número não fica", () => {
@@ -168,6 +167,85 @@ describe("useCampoWhatsappDaLoja, o campo WhatsApp da loja", () => {
       expect(c.current.valorNaTela).toBe("+");
       expect(c.current.visto).toBe("");
       expect(c.current.mudou).toBe(true);
+    });
+  });
+
+  // Ajuste da revisão da rodada 275. O "+" que não vinha seguido do 55 sumia,
+  // e os dígitos viravam DDD: "+51 987 654 321", um celular do Peru, mostrava
+  // "(51) 98765-4321" e gravava "51987654321" sem frase nenhuma, um número de
+  // DDD 51 (Porto Alegre) no botão de todos os clientes. A régua só aceita
+  // número do Brasil, então recusar não tira nada que pudesse ser gravado.
+  describe("o + com o código de outro país", () => {
+    const ERRO_DE_FORA = "Use um número do Brasil: o DDD e o número, como (11) 91234-5678.";
+    const digitarTecla = (c, teclas) => {
+      for (const tecla of teclas) act(() => c.current.digitar(c.current.valorNaTela + tecla));
+    };
+
+    it("colado, o celular de fora do Brasil fica com o + à vista, e conferir recusa com a frase, sem nada a gravar", () => {
+      for (const [colado, naTela] of [["+51 987 654 321", "+51987654321"], ["+56 9 1234 5678", "+56912345678"]]) {
+        const c = montar();
+        act(() => c.current.digitar(colado));
+        expect(c.current.valorNaTela, colado).toBe(naTela);
+        expect(c.current.mudou).toBe(true);
+        let r;
+        act(() => { r = c.current.conferir(); });
+        expect(r, colado).toEqual({ ok: false });
+        expect(c.current.erro).toBe(ERRO_DE_FORA);
+      }
+    });
+
+    it("digitado tecla por tecla, o + espera o 55 e, chegando outro código, continua à vista e é recusado", () => {
+      const c = montar({ whatsapp_loja: null });
+      digitarTecla(c, "+5");
+      expect(c.current.valorNaTela).toBe("+5");
+      digitarTecla(c, "1");
+      expect(c.current.valorNaTela).toBe("+51");
+      digitarTecla(c, " 987 654 321");
+      expect(c.current.valorNaTela).toBe("+51987654321");
+      let r;
+      act(() => { r = c.current.conferir(); });
+      expect(r.ok).toBe(false);
+      expect(c.current.erro).toBe(ERRO_DE_FORA);
+    });
+
+    it("a frase some quando a pessoa mexe no número, como a de sempre", () => {
+      const c = montar();
+      act(() => c.current.digitar("+51 987 654 321"));
+      act(() => c.current.conferir());
+      expect(c.current.erro).toBe(ERRO_DE_FORA);
+      act(() => c.current.digitar("+51 987 654 32"));
+      expect(c.current.erro).toBe("");
+    });
+
+    it("com o + de outro país, a linha devolvida por outra gravação e a gravação do vazio não o tiram do campo", () => {
+      const c = montar();
+      act(() => c.current.digitar("+51 987 654 321"));
+      act(() => c.current.acompanhar({ whatsapp_loja: "21999998888" }));
+      expect(c.current.valorNaTela).toBe("+51987654321");
+      expect(c.current.mudou).toBe(true);
+
+      const d = montar();
+      act(() => d.current.digitar(""));
+      let r;
+      act(() => { r = d.current.conferir(); });
+      act(() => d.current.digitar("+51 987 654 321"));
+      act(() => d.current.gravou(r));
+      expect(d.current.valorNaTela).toBe("+51987654321");
+      expect(d.current.visto).toBe("");
+      expect(d.current.mudou).toBe(true);
+    });
+
+    // Guarda: a recusa é do "+" que está no campo, e não uma marca que fica.
+    // Quem tira o "+" decide que os dígitos são DDD e número, e vê isso na
+    // máscara antes de gravar.
+    it("tirar o + é decisão da pessoa: sem ele, os dígitos valem como DDD e número, à vista com a máscara", () => {
+      const c = montar({ whatsapp_loja: null });
+      act(() => c.current.digitar("+51 987 654 321"));
+      act(() => c.current.digitar("51987654321"));
+      expect(c.current.valorNaTela).toBe("(51) 98765-4321");
+      let r;
+      act(() => { r = c.current.conferir(); });
+      expect(r).toMatchObject({ ok: true, mudou: true, valor: "51987654321" });
     });
   });
 
