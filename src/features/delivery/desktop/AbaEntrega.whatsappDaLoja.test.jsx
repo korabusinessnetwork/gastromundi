@@ -118,6 +118,40 @@ describe("aba Entrega, o campo WhatsApp da loja", () => {
     expect(screen.queryByText(ERRO)).not.toBeInTheDocument();
   });
 
+  // Ajuste 1 da revisão: o campo cortava em 11 dígitos o que a pessoa colava, e
+  // "+55 91 98765-4321" gravava "55919876543", um número de DDD 55 que passa na
+  // régua. O botão de todos os clientes abriria a conversa com um desconhecido.
+  it("colar o número como o WhatsApp mostra, com o +55, grava o DDD e o número, sem o 55", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1" });
+    const user = userEvent.setup();
+    const campo = await abrir();
+
+    await user.click(campo);
+    await user.paste("+55 91 98765-4321");
+    expect(campo).toHaveValue("(91) 98765-4321");
+    await user.tab();
+
+    await waitFor(() => expect(banco.escritas).toHaveLength(1));
+    expect(banco.escritas[0].whatsapp_loja).toBe("91987654321");
+    expect(banco.escritas[0].whatsapp_loja).not.toBe("55919876543");
+    expect(screen.queryByText(ERRO)).not.toBeInTheDocument();
+  });
+
+  it("o que passa de 11 dígitos não é cortado em silêncio: aparece inteiro, a frase aparece e nada grava", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1" });
+    const user = userEvent.setup();
+    const campo = await abrir();
+
+    await user.click(campo);
+    await user.paste("5591987654321");
+    expect(campo).toHaveValue("5591987654321");
+    await user.tab();
+
+    expect(await screen.findByText(ERRO)).toBeInTheDocument();
+    expect(banco.escritas).toHaveLength(0);
+    expect(aviso).not.toHaveBeenCalledWith("Configurações salvas.", "ok");
+  });
+
   it("apagar o número grava nulo: o botão some do cardápio", async () => {
     const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", whatsapp_loja: "11987654321" });
     const user = userEvent.setup();

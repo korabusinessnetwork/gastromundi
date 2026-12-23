@@ -6,8 +6,7 @@ import { LuTrash2, LuPlus, LuTruck, LuLock, LuLockOpen, LuMessageCircle, LuStore
 import {
   carregarConfigDelivery, atualizarConfigDelivery, mudarFaixaDeTaxa, faixaResumo, validarFaixa, formatarCep, temFaixasKm
 } from "@/features/delivery/deliveryAdmin";
-import { validarWhatsappDaLoja } from "@/features/delivery/regras/admin";
-import { apenasDigitosTelefone, mascararTelefone } from "@/lib/telefone";
+import { validarWhatsappDaLoja, digitosDoWhatsappDaLoja, mostrarWhatsappDaLoja } from "@/features/delivery/regras/admin";
 import MapaRaioEntrega from "./MapaRaioEntrega";
 import { geocodificarEndereco, sugerirEnderecos } from "@/features/delivery/delivery";
 import { comUid } from "@/lib/uidLista";
@@ -465,12 +464,14 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
           inputMode="numeric"
           autoComplete="tel"
           placeholder="(11) 91234-5678"
-          value={mascararTelefone(whatsappTexto)}
+          value={mostrarWhatsappDaLoja(whatsappTexto)}
           disabled={readOnly || semWhatsappDaLoja}
           aria-invalid={erroWhatsapp ? true : undefined}
           aria-describedby={`${idWhatsapp}-ajuda`}
           onChange={(e) => {
-            setWhatsappTexto(apenasDigitosTelefone(e.target.value).slice(0, 11));
+            // Sem corte (ajuste 1 da revisão): o +55 colado sai, o resto fica
+            // inteiro à vista e a validação recusa o que não for um número.
+            setWhatsappTexto(digitosDoWhatsappDaLoja(e.target.value));
             setErroWhatsapp("");
           }}
           onBlur={salvarWhatsapp}

@@ -69,8 +69,10 @@ Por que a tela é intuitiva:
     de 00 a 99, todo primeiro dígito, cinco tamanhos), no cenário 138 (gravando de verdade) e no guarda de SQL
     (contra `telefoneValido` e contra a validação da tela).
   - **"Só dígitos" quer dizer só dígitos**: máscara, espaço e +55 são recusados pelo CHECK. O app grava só os
-    dígitos (`validarWhatsappDaLoja` e `sanitizarConfig`). O campo aceita no máximo 11 dígitos, como o
-    telefone do checkout; quem cola "+55 11 ..." vê "(55) 11..." na máscara e corrige.
+    dígitos (`validarWhatsappDaLoja` e `sanitizarConfig`). O campo não corta nada (ajuste 1 da revisão,
+    seção 10): quem cola o número com o +55 na frente, como o WhatsApp mostra, vê e grava só o DDD e o
+    número (`digitosDoWhatsappDaLoja`); sem o +, o que passa de 11 dígitos aparece inteiro no campo
+    (`mostrarWhatsappDaLoja`) e a validação recusa.
   - **`sanitizarConfig` não troca número inválido por nulo**: isso apagaria o número salvo sem ninguém pedir.
     Vazio vira nulo; o resto vai em dígitos, a tela recusa antes e o CHECK depois.
   - **A função pública usa a mesma regra de quem aparece na vitrine que a `cardapio_publico`**:
@@ -109,18 +111,19 @@ Por que a tela é intuitiva:
   - **A aba Entrega ganhou `AbaEntrega.css`** (só a largura e a altura mínima do campo); as outras classes
     da aba continuam em `DeliveryView.css`. `salvar` passou a devolver se gravou, para o campo assumir o
     valor gravado.
-  - **`rodar.sh`**: a migration entrou na lista de reaplicação (a linha desta rodada). O cenário 138 também
+  - **`rodar.sh`**: a rodada não mexe nele (ajuste 1 da revisão, seção 10). A inclusão de
+    `20270308_delivery_whatsapp_da_loja` na lista de reaplicação fica com a integração; o cenário 138 já
     reaplica a migration duas vezes no próprio bloco 7.
 
 ## 4. Arquivos afetados
 - `supabase/migrations/20270308_delivery_whatsapp_da_loja.sql` (nova)
-- `scripts/cenarios-banco/138-delivery-whatsapp-da-loja.sql` (novo) e `scripts/cenarios-banco/rodar.sh` (só
-  a reaplicação da 20270308)
+- `scripts/cenarios-banco/138-delivery-whatsapp-da-loja.sql` (novo); o `rodar.sh` não muda nesta rodada
+  (a reaplicação da 20270308 fica com a integração)
 - `src/lib/deliveryWhatsappDaLojaSqlGuard.test.js` (novo)
 - `src/features/delivery/regras/whatsapp.js` e `whatsapp.test.js` (novos: `linkWhatsApp`,
   `MENSAGEM_DUVIDA_DO_CARDAPIO`, `mensagemParaALoja`, `linkFalarComALoja`)
 - `src/features/delivery/regras/admin.js` (`validarWhatsappDaLoja`, `ERRO_WHATSAPP_DA_LOJA`,
-  `whatsapp_loja` em `sanitizarConfig`) e `src/features/delivery/deliveryAdmin.test.js` (o objeto padrão de
+  `whatsapp_loja` em `sanitizarConfig`, e no ajuste 1 `digitosDoWhatsappDaLoja` e `mostrarWhatsappDaLoja`) e `src/features/delivery/deliveryAdmin.test.js` (o objeto padrão de
   `sanitizarConfig` ganhou `whatsapp_loja: null`)
 - `src/features/delivery/dados/admin.js` (coluna nova na leitura e na volta da gravação, com a queda para as
   colunas de antes)
@@ -164,8 +167,8 @@ Por que a tela é intuitiva:
 11. O funcionário de B não grava nem enxerga o número de A (update acha zero linhas, upsert recusado pela
     RLS). Prova: cenário 138, bloco 5.
 12. O visitante não grava nada. Prova: cenário 138, bloco 6.
-13. A migration aplica duas vezes, mantém o número gravado e um CHECK só. Prova: cenário 138, bloco 7, e a
-    reaplicação do `rodar.sh`.
+13. A migration aplica duas vezes, mantém o número gravado e um CHECK só. Prova: cenário 138, bloco 7 (a
+    reaplicação pelo `rodar.sh` entra na integração).
 14. A migration não redefine função existente nem mexe em policy, e termina avisando o vigia. Prova: guarda
     "não redefine nenhuma função que já existe" e "termina aceitando a referência do vigia"; guarda do vigia.
 15. O campo da aba Entrega mostra o número salvo com máscara e a ajuda diz onde aparece e que vazio esconde o
@@ -208,8 +211,14 @@ Por que a tela é intuitiva:
   configuração; cada gravação manda só o próprio campo, então não desfaz o resto.
 - **Outro aparelho muda o número com a aba aberta**: a aba mostra o número lido ao abrir até a próxima
   gravação dela; passar pelo campo sem mudar não grava, então não desfaz a mudança do outro aparelho.
-- **Número colado com +55**: a máscara corta em 11 dígitos e mostra "(55) 11...", e a pessoa vê o erro; não
-  é reinterpretado em silêncio.
+- **Número colado com +55** (ajuste 1 da revisão): com o + na frente, como o WhatsApp mostra
+  ("+55 91 98765-4321"), o DDI sai e o campo mostra e grava "(91) 98765-4321". Sem o + ("5591987654321",
+  o formato do link wa.me), nada sai: o campo mostra os 13 dígitos inteiros e, ao sair dele, a frase de erro;
+  nada grava. Antes do ajuste, a máscara cortava em 11 e, com DDD de 91 a 99, o número cortado passava na
+  régua e gravava outro número.
+- **Dígito a mais digitado no fim**: o campo deixa de mostrar a máscara e mostra os 12 dígitos, e a frase
+  aparece ao sair; nada grava. Digitar nunca tira o 55, então o dono do DDD 55 não tem o número
+  reinterpretado.
 - **Valor estranho vindo do banco** (só possível sem o CHECK): `linkFalarComALoja` não monta link e o botão
   não aparece.
 - **Prévia do dono** (`?loja=`): o botão aparece como para o cliente, com o número da loja da prévia.
@@ -234,7 +243,10 @@ Por que a tela é intuitiva:
   computador: só na aba Entrega do painel. Fora do território desta rodada; as duas telas continuam
   funcionando.
 - A tabela "Superfície pública" do `DELIVERY.md` não lista a função nova (a rodada só podia acrescentar uma
-  seção); a seção nova a descreve.
+  seção); a seção nova a descreve. Na integração, acrescentar a linha `delivery_contato_da_loja(p_slug)`, com
+  a resposta `{"whatsapp": "<dígitos>"}` ou `{"whatsapp": null}` (achado menor da revisão, seção 10).
+- `scripts/cenarios-banco/rodar.sh`: na integração, acrescentar `20270308_delivery_whatsapp_da_loja` ao fim da
+  lista de reaplicação (achado menor da revisão, seção 10; a branch da rodada não mexe no arquivo).
 - `supabase/schema.sql` não tem a coluna nem a função: é da integração.
 - `src/test/configDeliveryFalsa.js` (fora do território) não tem `whatsapp_loja` no padrão; os testes novos
   passam o campo na linha inicial.
@@ -248,8 +260,74 @@ Por que a tela é intuitiva:
 - `npm run cenarios-banco` (Postgres local descartável, `CENARIOS_PG_DIR=/var/lib/postgresql/gm-cen-r250-a`,
   porta 55503): 2.313 conferências passaram, 0 falharam, com as 44 do cenário 138 e "a migration
   20270308_delivery_whatsapp_da_loja aplica de novo sem erro".
+- Depois do ajuste 1 (seção 10): lint limpo; 660 arquivos, 10.432 testes verdes; build limpo; cenários
+  (`CENARIOS_PG_DIR=/var/lib/postgresql/gm-cen-r250-aj1`, porta 55504) com 2.312 conferências, 0 falhas. A
+  conferência a menos é a reaplicação da 20270308 pelo `rodar.sh`, que saiu da branch e volta na integração;
+  o bloco 7 do cenário 138 continua reaplicando a migration duas vezes.
 - Visto falhando antes, pelo motivo certo: os testes de `whatsapp.test.js` (módulo inexistente), os 9 de
   `AbaEntrega.whatsappDaLoja.test.jsx` (campo inexistente, leitura sem a queda), os de
   `BotaoFalarComALoja.test.jsx` e `CardapioPage.whatsappDaLoja.test.jsx` (componente inexistente, função não
   chamada), 13 dos 14 do guarda (migration inexistente) e o cenário 138 no banco sem a migration (coluna
   inexistente).
+
+## 10. Ajuste 1 da revisão
+O revisor independente pediu um ponto obrigatório e apontou dois menores. Os três foram conferidos no código.
+
+**Obrigatório, o campo cortava o número em silêncio (confirmado).** O `onChange` do campo fazia
+`apenasDigitosTelefone(...).slice(0, 11)`. Colar "+55 91 98765-4321", como o próprio WhatsApp mostra o
+número, deixava "55919876543" no campo, mostrado como "(55) 91987-6543". Esse número tem DDD 55 e é um
+celular começando em 9, então passava na validação da tela, no CHECK do banco e na régua do checkout, e
+gravava: o botão de todos os clientes abriria `wa.me/5555919876543`, a conversa de um desconhecido, que
+passaria a receber mensagens com o número do pedido. Acontece com DDD de 91 a 99 (com os outros DDDs o
+número cortado não passa na régua). Reproduzido no teste de componente antes da correção: o campo mostrou
+"(55) 91987-6543". As frases das seções 3 e 6 deste spec diziam o contrário e foram corrigidas.
+
+Correção, o caminho (b) do revisor, com uma condição a mais:
+- `digitosDoWhatsappDaLoja` (regra pura, `regras/admin.js`) tira o DDI do Brasil **só quando ele vem escrito
+  com o "+" na frente** e sobram 10 ou 11 dígitos: "+55 91 98765-4321" vira "91987654321", e "+55 51
+  3333-4444" vira "5133334444". Digitar no campo nunca produz o "+", porque o campo só mostra a máscara;
+  então isso só acontece com o número colado ou preenchido pelo navegador.
+- **Sem o "+", nada sai, nem de 12 ou 13 dígitos.** Tirar o 55 de qualquer número de 12 dígitos começando em
+  55 reinterpretaria em silêncio o dono do DDD 55 (Santa Maria e região) que digita um dígito a mais: "(55)
+  99823-4567" mais um "8" viraria "(99) 8234-5678", um fixo que passa na régua, e gravaria outro número de
+  novo. Com a regra do "+", quem
+  digita nunca tem o número reinterpretado, e quem cola do jeito que o WhatsApp mostra não precisa corrigir
+  nada (prevenção de erro antes da mensagem de erro).
+- **Nada é cortado.** O que passa de 11 dígitos fica inteiro no estado, e `mostrarWhatsappDaLoja` mostra
+  todos os dígitos sem a máscara (a máscara corta em 11 e esconderia o que vai ser conferido). Ao sair do
+  campo, a validação, que continua a mesma régua do CHECK, recusa com a mesma frase de sempre, e nada grava.
+  "5591987654321" (o formato do link wa.me, sem o "+") cai aqui: a pessoa vê os 13 dígitos e a frase com o
+  exemplo "(11) 91234-5678", e tira o 55.
+- `validarWhatsappDaLoja` não mudou: continua conferindo os dígitos que recebe com a régua do CHECK, e o
+  guarda que compara as duas réguas número a número continua valendo sem exceção.
+- Diferença consciente do checkout: o telefone do checkout também guarda todos os dígitos, mas mostra com a
+  máscara, que esconde o que passa de 11. Aqui o campo mostra tudo, porque o número é de todos os clientes
+  da loja e um erro nele é silencioso para o dono.
+
+**Menor, `rodar.sh` fora do território (confirmado, corrigido).** A linha da reaplicação voltou a ser a da
+base da rodada (`86346fc2`). A inclusão de `20270308_delivery_whatsapp_da_loja` fica com a integração
+(seção 8). O cenário 138 já reaplica a migration duas vezes no bloco 7.
+
+**Menor, tabela "Superfície pública" do `DELIVERY.md` (confirmado, registrado).** O território desta rodada
+só permite a seção nova sobre o botão; a linha `delivery_contato_da_loja(p_slug)`, com a resposta
+`{"whatsapp": ...}`, fica para a integração (seção 8). A seção nova do `DELIVERY.md` ganhou a frase sobre o
++55 colado e o que passa de 11 dígitos.
+
+Critérios de aceite novos:
+
+27. Colar "+55 91 98765-4321" no campo mostra "(91) 98765-4321" e grava "91987654321", nunca
+    "55919876543", sem frase de erro. Prova: `AbaEntrega.whatsappDaLoja.test.jsx`, "colar o número como o
+    WhatsApp mostra, com o +55, grava o DDD e o número, sem o 55" (visto falhando antes: o campo mostrou
+    "(55) 91987-6543").
+28. Colar "5591987654321" (sem o "+") mostra os 13 dígitos inteiros; ao sair, a frase de erro aparece, nada
+    grava e não aparece "Configurações salvas.". Prova: "o que passa de 11 dígitos não é cortado em
+    silêncio: aparece inteiro, a frase aparece e nada grava" (visto falhando antes: o campo mostrou "(55)
+    91987-6543").
+29. O DDI só sai com o "+" na frente do número e quando sobram 10 ou 11 dígitos; o DDD 55 digitado, o número
+    sem o "+" e o "+" colado depois de outro número ficam como vieram. Prova: `whatsapp.test.js`, "o que a
+    pessoa digita ou cola no campo WhatsApp da loja", os quatro primeiros testes (vistos falhando antes:
+    função inexistente).
+30. O campo mostra com a máscara até 11 dígitos e, passou disso, todos os dígitos. Prova: `whatsapp.test.js`,
+    "o campo mostra com a máscara até 11 dígitos, e passou disso mostra tudo, sem esconder nada".
+31. A branch da rodada não mexe em `scripts/cenarios-banco/rodar.sh`. Prova: `git diff 86346fc2 --
+    scripts/cenarios-banco/rodar.sh` vazio.

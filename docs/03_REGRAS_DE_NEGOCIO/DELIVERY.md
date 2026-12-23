@@ -366,6 +366,9 @@ O caminho contrário da confirmação: o **cliente** chama a loja. Pedido do don
   do campo (ou no Enter) e grava só se mudou. Número que não existe não grava:
   a frase "Confira o número: DDD e o número completo, como (11) 91234-5678."
   fica embaixo do campo até a pessoa corrigir. Vazio é válido e esconde o botão.
+  Quem cola o número como o WhatsApp mostra, com o +55 na frente, vê e grava só
+  o DDD e o número. Nada é cortado em silêncio: sem o +, o que passa de 11
+  dígitos aparece inteiro no campo e não grava (ajuste 1 da revisão).
 - **O que fica no banco:** `config_delivery.whatsapp_loja`, só os dígitos (DDD e
   número), ou nulo. O CHECK `config_delivery_whatsapp_loja_valido` cobra a mesma
   régua do telefone do cliente no checkout (`telefone_br_valido` e

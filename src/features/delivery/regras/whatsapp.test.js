@@ -10,7 +10,7 @@ import {
   mensagemParaALoja,
   MENSAGEM_DUVIDA_DO_CARDAPIO,
 } from "./whatsapp";
-import { validarWhatsappDaLoja, sanitizarCamposConfig } from "./admin";
+import { validarWhatsappDaLoja, sanitizarCamposConfig, digitosDoWhatsappDaLoja, mostrarWhatsappDaLoja } from "./admin";
 import { linkWhatsApp as linkWhatsAppDoPainel } from "../dados/deliveryPedidos";
 
 const textoDoLink = (link) => decodeURIComponent(new URL(link).searchParams.get("text"));
@@ -100,5 +100,50 @@ describe("o campo WhatsApp da loja, na aba Entrega", () => {
 
   it("quem não mexeu no campo não manda o campo: a gravação do resto não depende dele", () => {
     expect(sanitizarCamposConfig({ aberto: true })).toEqual({ aberto: true });
+  });
+});
+
+// Ajuste 1 da revisão da rodada 250. O campo cortava em 11 dígitos o que a
+// pessoa colava: "+55 91 98765-4321", como o próprio WhatsApp mostra, virava
+// "55919876543", um número de DDD 55 que passa na régua, e o botão de todos os
+// clientes abria a conversa com um desconhecido.
+describe("o que a pessoa digita ou cola no campo WhatsApp da loja", () => {
+  it("o +55 do Brasil, escrito na frente como o WhatsApp mostra, sai e fica o DDD e o número", () => {
+    expect(digitosDoWhatsappDaLoja("+55 91 98765-4321")).toBe("91987654321");
+    expect(digitosDoWhatsappDaLoja("+5591987654321")).toBe("91987654321");
+    expect(digitosDoWhatsappDaLoja(" +55 (51) 3333-4444")).toBe("5133334444");
+    expect(digitosDoWhatsappDaLoja("+55 55 99123-4567")).toBe("55991234567");
+    expect(validarWhatsappDaLoja(digitosDoWhatsappDaLoja("+55 91 98765-4321"))).toEqual({ ok: true, valor: "91987654321" });
+  });
+
+  it("nada é cortado em silêncio: sem o +, o que passa de 11 dígitos fica inteiro e a validação recusa", () => {
+    expect(digitosDoWhatsappDaLoja("5591987654321")).toBe("5591987654321");
+    expect(digitosDoWhatsappDaLoja("(91) 98765-43219")).toBe("919876543219");
+    expect(digitosDoWhatsappDaLoja("(55) 99123-45678")).toBe("559912345678");
+    for (const longo of ["5591987654321", "919876543219", "559912345678"]) {
+      expect(validarWhatsappDaLoja(longo).ok, longo).toBe(false);
+    }
+  });
+
+  it("o + só conta na frente do número: colado depois de outro número, nada sai", () => {
+    expect(digitosDoWhatsappDaLoja("(11) 98765-4321+55 91 98765-4321")).toBe("119876543215591987654321");
+  });
+
+  it("número com DDD, inclusive o DDD 55, fica como veio, e o + sem número completo não some com o 55", () => {
+    expect(digitosDoWhatsappDaLoja("(55) 99123-4567")).toBe("55991234567");
+    expect(digitosDoWhatsappDaLoja("55991234567")).toBe("55991234567");
+    expect(digitosDoWhatsappDaLoja("(11) 98765-4321")).toBe("11987654321");
+    expect(digitosDoWhatsappDaLoja("+55 1234-5678")).toBe("5512345678");
+    expect(digitosDoWhatsappDaLoja("")).toBe("");
+    expect(digitosDoWhatsappDaLoja(null)).toBe("");
+  });
+
+  it("o campo mostra com a máscara até 11 dígitos, e passou disso mostra tudo, sem esconder nada", () => {
+    expect(mostrarWhatsappDaLoja("11987654321")).toBe("(11) 98765-4321");
+    expect(mostrarWhatsappDaLoja("5133334444")).toBe("(51) 3333-4444");
+    expect(mostrarWhatsappDaLoja("1198")).toBe("(11) 98");
+    expect(mostrarWhatsappDaLoja("")).toBe("");
+    expect(mostrarWhatsappDaLoja("5591987654321")).toBe("5591987654321");
+    expect(mostrarWhatsappDaLoja("919876543219")).toBe("919876543219");
   });
 });

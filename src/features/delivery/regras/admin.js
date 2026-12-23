@@ -4,7 +4,7 @@ export { formatarReais };
 import { normalizarTexto } from "@/features/importacao/regras/planilha";
 import { ehCategoriaFixa } from "@/features/cardapio/regras/categoriasProduto";
 import { normalizarHorario } from "@/features/delivery/regras/deliveryHorario";
-import { apenasDigitosTelefone, telefoneValido } from "@/lib/telefone";
+import { apenasDigitosTelefone, mascararTelefone, telefoneValido } from "@/lib/telefone";
 
 // Regras puras da administração do delivery: publicação, filtros, faixas de taxa, distância, subgrupos e formatação.
 // ════════════════════════════════════════════════════════════════
@@ -317,6 +317,45 @@ export function validarWhatsappDaLoja(texto) {
   if (!digitos) return { ok: true, valor: null };
   if (!telefoneValido(digitos)) return { ok: false, erro: ERRO_WHATSAPP_DA_LOJA };
   return { ok: true, valor: digitos };
+}
+
+/**
+ * Os dígitos do que a pessoa digitou ou colou no campo "WhatsApp da loja".
+ *
+ * Nada é cortado (ajuste 1 da revisão da rodada 250). O campo cortava em 11
+ * dígitos, e "+55 91 98765-4321", como o próprio WhatsApp mostra o número,
+ * virava "55919876543": um número de DDD 55 que passa na régua, e o botão de
+ * todos os clientes abriria a conversa com um desconhecido.
+ *
+ * O DDI do Brasil sai só quando vem escrito com o "+" na frente do número e
+ * sobra um número com DDD (10 ou 11 dígitos). Digitar no campo nunca produz o
+ * "+", porque o campo só mostra a máscara; então isso só acontece com o número
+ * colado ou preenchido pelo navegador, e não reinterpreta quem digita. Sem o
+ * "+", nada sai, nem de 12 ou 13 dígitos: "55" seguido de 10 dígitos pode ser
+ * o DDD 55 com um dígito a mais, e quem decide é a pessoa, vendo o número
+ * inteiro no campo e a frase de erro.
+ *
+ * @param {string|null|undefined} texto - o valor do campo, com ou sem máscara
+ * @returns {string} só os dígitos, sem o DDI quando ele veio escrito com "+"
+ */
+export function digitosDoWhatsappDaLoja(texto) {
+  const bruto = String(texto ?? "");
+  const digitos = apenasDigitosTelefone(bruto);
+  const ddiEscrito = /^\D*\+\s*55/.test(bruto);
+  if (ddiEscrito && (digitos.length === 12 || digitos.length === 13)) return digitos.slice(2);
+  return digitos;
+}
+
+/**
+ * Como o campo "WhatsApp da loja" mostra os dígitos: com a máscara até 11, e
+ * passou disso, todos os dígitos como estão. A máscara corta em 11, e o campo
+ * não pode esconder o que vai ser conferido ao sair dele.
+ * @param {string} digitos
+ * @returns {string}
+ */
+export function mostrarWhatsappDaLoja(digitos) {
+  const d = apenasDigitosTelefone(digitos);
+  return d.length > 11 ? d : mascararTelefone(d);
 }
 
 /**
