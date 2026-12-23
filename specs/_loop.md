@@ -1,3 +1,12 @@
+## Merge das rodadas 250 a 254 e três das quatro migrations aplicadas em produção, 2026-12-23
+- PR #332 mesclado na main depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então, com outra
+  autorização dele, foram aplicadas a 20270313, a 20270310 e a 20270312, cada uma em transação única.
+- Antes: as três consultas vazias (gestão que ficaria sem salvar, restaurante sem gestão com conta e produto com "Vai para a
+  cozinha preparar" desligado), nenhum objeto novo no banco, vigia sem diferença, último aceite a 20270307.
+- Depois: só o esperado mudou em cada aceite do vigia; as oito funções iguais às das migrations e com uma versão de cada;
+  taxas_pagamento (leitura por coluna, sem quem_auth) e pedidos_de_conta com RLS, a RESTRICTIVE de isolamento e só leitura
+  para quem está logado, vazias; nenhum gatilho novo em pending.
+- Falta: a 20270311 (cozinha por rodada), com nova autorização e de preferência fora do pico.
 ## Rodadas 250 a 254, três novidades e dois consertos em paralelo, 2026-12-23
 - Pedido do dono: "Pode começar as próximas features em paralelo" e, depois, os dois consertos de segurança anotados.
 - 250, taxa da maquininha e quando o dinheiro cai: migration 20270310, cenário 140, spec specs/taxa-da-maquininha.md.
