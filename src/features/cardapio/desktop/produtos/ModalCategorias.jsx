@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { CATS_FIXAS } from "@/features/cardapio/regras/categoriasProduto";
-import { LuTag, LuPencil, LuTrash2, LuCheck, LuX as LuXIcon, LuTriangleAlert } from "react-icons/lu";
+import { LuTag, LuPencil, LuTrash2, LuCheck, LuX as LuXIcon, LuTriangleAlert, LuRefreshCw } from "react-icons/lu";
 import { CAT_SEM_CATEGORIA } from "./apoio";
 import { precisaTipoRadar, TIPO_OUTRO } from "@/features/cardapio/regras/tipoRadar";
 import EscolhaTipoRadar from "./EscolhaTipoRadar";
@@ -9,7 +9,7 @@ import EscolhaTipoRadar from "./EscolhaTipoRadar";
 // Janela de gerenciar as categorias personalizadas.
 export default function ModalCategorias({ tela }) {
   const {
-    products, setShowCatModal, catEditando, setCatEditando, catNova, setCatNova, catOpLoading, setCatConfirmDelete, catErro, catExtraCarregado, criarCategoria, renomearCategoria, categorias,
+    quantosProdutos, setShowCatModal, catEditando, setCatEditando, catNova, setCatNova, catOpLoading, setCatConfirmDelete, catErro, catExtraCarregado, catCarregando, carregarCategorias, criarCategoria, renomearCategoria, categorias,
     catNovaTipo, setCatNovaTipo, opcoesTipo, tipoDaCategoria, definirTipoCategoria,
   } = tela;
   const fechar = () => { setShowCatModal(false); setCatEditando(null); setCatNova(""); setCatNovaTipo(""); };
@@ -17,22 +17,29 @@ export default function ModalCategorias({ tela }) {
   const jaExiste = !!nomeNovo && categorias.includes(nomeNovo);
   const podeAdicionar = !!nomeNovo && !!catNovaTipo && !jaExiste && !catOpLoading && catExtraCarregado;
   return createPortal(
-        <div {...fecharAoClicarFora(fechar)} className="produtos-view__confirm-overlay produtos-view__confirm-overlay--claro">
+        <div {...fecharAoClicarFora(fechar, !catOpLoading)} className="produtos-view__confirm-overlay produtos-view__confirm-overlay--claro">
           <div className="produtos-view__cat-modal">
             <div className="produtos-view__cat-modal-topo">
               <div>
                 <div className="produtos-view__cat-modal-titulo"><LuTag size={18} className="produtos-view__secao-icone" /> Categorias</div>
                 <div className="produtos-view__cat-modal-subtitulo">{categorias.length} categoria{categorias.length !== 1 ? "s" : ""}</div>
               </div>
-              <button onClick={fechar} aria-label="Fechar" className="produtos-view__cat-fechar"><LuXIcon size={20} /></button>
+              <button onClick={fechar} disabled={catOpLoading} aria-label="Fechar" className="produtos-view__cat-fechar"><LuXIcon size={20} /></button>
             </div>
             {catErro && (
-              <div className="produtos-view__cat-erro" role="alert"><LuTriangleAlert size={14} className="gm-icone-texto" aria-hidden="true" /> {catErro}</div>
+              <div className="produtos-view__cat-erro" role="alert">
+                <LuTriangleAlert size={14} className="gm-icone-texto" aria-hidden="true" /> {catErro}
+                {!catExtraCarregado && (
+                  <button type="button" onClick={carregarCategorias} disabled={catCarregando} className="produtos-view__cat-tentar">
+                    <LuRefreshCw size={16} aria-hidden="true" /> {catCarregando ? "Tentando..." : "Tentar de novo"}
+                  </button>
+                )}
+              </div>
             )}
             <div className="produtos-view__cat-lista">
               {categorias.length === 0 && <div className="produtos-view__cat-vazio">Nenhuma categoria ainda.</div>}
               {categorias.map(cat => {
-                const qtdProdutos = products.filter(p => p.category === cat).length;
+                const qtdProdutos = quantosProdutos(cat);
                 const emEdicao    = catEditando?.name === cat;
                 const eCatFixa    = CATS_FIXAS.includes(cat);
                 const eSemCategoria = cat === CAT_SEM_CATEGORIA;
@@ -44,9 +51,9 @@ export default function ModalCategorias({ tela }) {
                   <div key={cat} className={`produtos-view__cat-item${emEdicao ? " produtos-view__cat-item--editando" : ""}`}>
                     {emEdicao ? (
                       <>
-                        <input autoFocus value={catEditando.input} onChange={e => setCatEditando(v => ({ ...v, input: e.target.value }))} onKeyDown={e => { if (e.key === "Enter") renomearCategoria(); if (e.key === "Escape") setCatEditando(null); }} className="produtos-view__cat-input-edicao" />
+                        <input autoFocus value={catEditando.input} onChange={e => setCatEditando(v => ({ ...v, input: e.target.value }))} onKeyDown={e => { if (e.key === "Enter") renomearCategoria(); if (e.key === "Escape" && !catOpLoading) setCatEditando(null); }} className="produtos-view__cat-input-edicao" />
                         <button aria-label="Confirmar" onClick={renomearCategoria} disabled={catOpLoading} className="produtos-view__cat-btn-confirmar"><LuCheck size={15} /></button>
-                        <button aria-label="Cancelar edição" onClick={() => setCatEditando(null)} className="produtos-view__cat-btn-cancelar-edicao"><LuXIcon size={15} /></button>
+                        <button aria-label="Cancelar edição" onClick={() => setCatEditando(null)} disabled={catOpLoading} className="produtos-view__cat-btn-cancelar-edicao"><LuXIcon size={15} /></button>
                       </>
                     ) : (
                       <>

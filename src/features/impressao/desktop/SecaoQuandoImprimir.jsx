@@ -1,40 +1,23 @@
 import { useState } from "react";
-import { salvarConfigImpressao } from "@/features/impressao/dados/impressao";
+import { useSalvarSecao } from "@/features/impressao/hooks/useSalvarSecao";
 import { aparelhoImprimeLancamentos, definirAparelhoImprimeLancamentos } from "@/features/impressao/regras/aparelho";
-import {
-  LuCircleCheck, LuCircleAlert
-} from "react-icons/lu";
+import { LuCircleCheck } from "react-icons/lu";
 import LinhaChave from "./LinhaChave";
+import NaoSalvou from "./NaoSalvou";
 
-export default function SecaoQuandoImprimir({ configCompleta, onSalvo }) {
-  const [aoLancar, setAoLancar] = useState(configCompleta?.imprimirAoLancar !== false);
-  const [contaNoCheckout, setContaNoCheckout] = useState(configCompleta?.imprimirContaNoCheckout === true);
+export default function SecaoQuandoImprimir({ gravada, onSalvar, onCarregarDeNovo }) {
+  const [aoLancar, setAoLancar] = useState(gravada?.imprimirAoLancar !== false);
+  const [contaNoCheckout, setContaNoCheckout] = useState(gravada?.imprimirContaNoCheckout === true);
   const [esteAparelho, setEsteAparelho] = useState(aparelhoImprimeLancamentos);
-  const [salvando, setSalvando] = useState(false);
-  const [status, setStatus] = useState(null); // null | "sucesso" | "erro"
 
   // Grava uma chave só da config do estabelecimento. Se a gravação falhar,
   // o interruptor VOLTA para onde estava: um interruptor que ficou ligado
   // sem ter sido salvo é pior que nenhum.
-  const salvarChave = async (campo, valor, reverter) => {
-    if (salvando) return;
-    setSalvando(true);
-    setStatus(null);
-    try {
-      const config = { ...(configCompleta ?? {}), [campo]: valor };
-      const { error } = await salvarConfigImpressao(config);
-      if (error) {
-        reverter();
-        setStatus("erro");
-        return;
-      }
-      onSalvo(config);
-      setStatus("sucesso");
-    } finally {
-      setSalvando(false);
-      setTimeout(() => setStatus((s) => (s === "sucesso" ? null : s)), 2500);
-    }
-  };
+  const { salvando, aviso, salvar: salvarChave } = useSalvarSecao(async (campo, valor, reverter) => {
+    const resposta = await onSalvar({ [campo]: valor });
+    if (!resposta.config) reverter();
+    return resposta;
+  });
 
   const alternarAoLancar = () => {
     const novo = !aoLancar;
@@ -95,12 +78,10 @@ export default function SecaoQuandoImprimir({ configCompleta, onSalvo }) {
       </p>
 
       <div className="pontos-impressao__acoes">
-        {status === "sucesso" && (
+        {aviso === "salvo" && (
           <span className="pontos-impressao__status pontos-impressao__status--sucesso"><LuCircleCheck size={13} /> Salvo</span>
         )}
-        {status === "erro" && (
-          <span className="pontos-impressao__status pontos-impressao__status--erro"><LuCircleAlert size={13} /> Falha ao salvar, nada mudou</span>
-        )}
+        <NaoSalvou aviso={aviso} onCarregarDeNovo={onCarregarDeNovo} />
       </div>
     </section>
   );
