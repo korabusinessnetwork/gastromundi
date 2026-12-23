@@ -234,6 +234,12 @@
   color: var(--gm-blue);
 }
 
+/* Rodada 252: pediu a conta. Vence os outros estados: é a mesa que espera. */
+.comandas-tab__celula.comandas-tab__celula--conta {
+  border: 2px solid var(--gm-accent);
+  background: color-mix(in srgb, var(--gm-accent) 10%, var(--gm-card));
+}
+
 /* Estado: vazia (livre para abrir) */
 .comandas-tab__celula--vazia {
   border-style: dashed;

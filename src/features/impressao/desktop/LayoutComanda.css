@@ -149,6 +149,11 @@
 
 /* ── Ações e status ─────────────────────────────────────────────────── */
 
+/* Só para travar os blocos enquanto salva: não desenha caixa nenhuma. */
+.layout-comanda__campos {
+  display: contents;
+}
+
 .layout-comanda__acoes {
   display: flex;
   align-items: center;

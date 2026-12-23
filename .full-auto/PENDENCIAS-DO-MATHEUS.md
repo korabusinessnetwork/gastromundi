@@ -3,7 +3,10 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
-## AA. Botão Falar com a loja no WhatsApp (rodada 250, 2026-12-23, sessão do delivery)
+## AB. Botão Falar com a loja no WhatsApp (rodada 250 do delivery, 2026-12-23)
+
+O número 250 saiu igual ao da rodada da taxa da maquininha, feita ao mesmo tempo por outra sessão (seção AA).
+Nos commits e no spec specs/whatsapp-da-loja-no-cardapio.md, "rodada 250" é esta, a do WhatsApp da loja.
 
 1. **Aplicar a migration `20270308_delivery_whatsapp_da_loja`** depois do deploy do app, e conferir só lendo: a coluna
    `config_delivery.whatsapp_loja` com o CHECK, a função `delivery_contato_da_loja` com o visitante podendo chamar, e
@@ -12,6 +15,26 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 2. Depois de aplicar, cadastrar o número em Delivery, aba Entrega, campo WhatsApp da loja, para o botão aparecer.
 3. **Decidir:** o campo WhatsApp da loja deve aparecer também nas Configurações do celular e na aba Delivery das
    Configurações do computador? Hoje ele só existe na aba Entrega do painel do delivery.
+
+## AA. Taxa da maquininha, cozinha por rodada, pedir a conta e dois consertos (rodadas 250 a 254)
+
+Ordem: primeiro o deploy do app, depois as migrations. O app novo funciona sem elas, só que as novidades ficam escondidas.
+
+1. **Antes, três consultas só de leitura:**
+   - os produtos ativos com "Vai para a cozinha preparar" desligado (specs/cozinha-por-rodada.md, seção 7). Depois da
+     `20270311` eles somem da cozinha quando lançados sozinhos, e hoje não há tela para religar;
+   - as duas da `20270313` (specs/so-gestao-ativa-muda-a-config.md, seção 9): gestão que ficaria sem salvar a configuração.
+2. **Aplicar, nesta ordem:** `20270313_so_gestao_ativa_muda_a_config`, `20270310_taxas_dos_meios_de_pagamento`,
+   `20270312_pedir_a_conta` e, de preferência fora do pico, `20270311_cozinha_por_rodada`.
+3. **Cadastrar as taxas** em Configurações, Meios de Pagamento, com os números do contrato. Se a taxa já é lançada como
+   despesa, escolher um jeito só.
+4. **Recarregar primeiro o caixa, depois os celulares.** O caixa com a versão antiga não mostra a mesa que pediu a conta.
+5. **Decidir:**
+   - a trava do Console da Kora (TD071), antes de dar esse acesso a uma segunda pessoa;
+   - as outras tabelas que ainda aceitam o acesso antigo de quem foi desligado (TD072);
+   - se as três opções de quando imprimir voltam para Configurações: sem tela desde 2026-11-30, elas são Imprimir sozinho
+     ao lançar o pedido, Imprimir a conta ao fechar a comanda e Este computador imprime os pedidos do Palm;
+   - a taxa por número de parcelas, que pede o caixa guardar em quantas vezes o cliente pagou.
 
 ## Z. O estoque do delivery baixa junto com a venda (2026-12-22, sessão do delivery)
 
@@ -32,9 +55,12 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 Ordem: primeiro o deploy do app, depois as migrations. O app novo funciona sem elas, só que o Pix, o Acabou e o Pedir de
 novo ficam invisíveis até cada uma entrar.
 
-1. **Antes da `20270304`, uma consulta só de leitura** (specs/pix-no-valor-certo.md, seção 8): lista o estabelecimento sem
+1. **[feito em 2026-12-22, com a sua autorização, depois do deploy do app: vazia, os 2 restaurantes têm administrador ativo com
+   conta]** **Antes da `20270304`, uma consulta só de leitura** (specs/pix-no-valor-certo.md, seção 8): lista o estabelecimento sem
    administrador ativo com conta de acesso. O esperado é vir vazia.
-2. **Aplicar, nesta ordem:** `20270304_so_admin_ativo_mexe_em_usuarios`, `20270301_chave_pix_do_estabelecimento`,
+2. **[feito em 2026-12-22, com a sua autorização; conferido: as funções iguais às das migrations, uma versão de cada, as três
+   tabelas novas com RLS e isolamento, sem gravação direta, as seis travas do administrador, o cardápio online dos 2
+   restaurantes com a mesma resposta de antes, o vigia sem diferença e com as quatro registradas]** **Aplicar, nesta ordem:** `20270304_so_admin_ativo_mexe_em_usuarios`, `20270301_chave_pix_do_estabelecimento`,
    `20270302_produto_acabou` e `20270303_pedir_de_novo`.
 3. **Pix:** cadastrar a chave em Configurações, Meios de Pagamento, e pagar o QR Code de teste de R$ 0,01 no aplicativo do
    banco antes de confiar. Nenhum pagamento de verdade foi feito na construção.

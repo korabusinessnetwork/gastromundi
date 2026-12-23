@@ -31,8 +31,10 @@ const ROTULOS_METODO_BASE = {
 export function rotuloMetodo(metodo, rotulos = {}) {
   if (metodo == null || metodo === "") return "—";
   const id = String(metodo);
-  if (rotulos && rotulos[id]) return rotulos[id];
-  if (ROTULOS_METODO_BASE[id]) return ROTULOS_METODO_BASE[id];
+  // Só rótulo próprio: o id é texto do banco, e "constructor" ou "__proto__"
+  // devolveriam uma função ou um objeto, que a tela não consegue desenhar.
+  if (rotulos && Object.hasOwn(rotulos, id) && rotulos[id]) return rotulos[id];
+  if (Object.hasOwn(ROTULOS_METODO_BASE, id)) return ROTULOS_METODO_BASE[id];
   if (id.startsWith("custom_")) {
     const nome = id.slice("custom_".length).replace(/_\d+$/, "").replace(/_/g, " ").trim();
     if (nome) {

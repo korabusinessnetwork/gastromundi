@@ -188,6 +188,15 @@ export const MANUAIS = [
     tela: FRENTE_DE_CAIXA,
     secoes: [
       {
+        titulo: "Quando a mesa pede a conta pelo garçom",
+        passos: [
+          "A comanda que pediu a conta vai para o começo da lista, em destaque, com há quanto tempo pediu e quem avisou.",
+          "Entregou a conta e a mesa ainda vai pagar? Toque em “Conta entregue” para tirar o destaque sem fechar a comanda.",
+          "Tocou sem querer? Use “Desfazer”, que aparece por alguns segundos.",
+        ],
+        dica: "Ao fechar a comanda, o pedido de conta some sozinho.",
+      },
+      {
         titulo: "Ir para o pagamento",
         passos: [
           "Com a comanda aberta, toque em “Finalizar comanda”, embaixo do pedido.",

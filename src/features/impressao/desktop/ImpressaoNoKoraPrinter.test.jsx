@@ -52,4 +52,19 @@ describe("ImpressaoNoKoraPrinter", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Escolha as impressoras direto no Kora Printer");
     expect(importarConfigImpressaoPonte).not.toHaveBeenCalled();
   });
+
+  // Rodada 254: com o login vencido o banco responde vazio sem erro, e a tela dizia
+  // que o sistema não tinha impressora para quem tinha todas configuradas.
+  it("sem conseguir ler a configuração, não diz que ela não existe: diz o que fazer", async () => {
+    lerConfigImpressaoPonte.mockResolvedValue({ data: { pronto: false }, error: null });
+    buscarConfigImpressao.mockResolvedValue({ data: { perfilImpressora: {} }, error: { code: "leitura_sem_certeza" } });
+    render(<ImpressaoNoKoraPrinter />);
+    fireEvent.click(await screen.findByRole("button", { name: "Levar a configuração para o Kora Printer" }));
+    const aviso = await screen.findByRole("alert");
+    expect(aviso).toHaveTextContent(/não deu para ler a configuração/i);
+    expect(aviso).toHaveTextContent(/saia do sistema e entre outra vez/i);
+    expect(aviso).not.toHaveTextContent(/não tinha impressora/i);
+    expect(buscarConfigImpressao).toHaveBeenCalledWith({ comProva: true });
+    expect(importarConfigImpressaoPonte).not.toHaveBeenCalled();
+  });
 });

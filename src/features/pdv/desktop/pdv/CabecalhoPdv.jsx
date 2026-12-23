@@ -5,7 +5,7 @@ import AvisoFaltaConfigurar from "@/features/configuracoes/desktop/AvisoFaltaCon
 import AvisoPrimeirosPassos from "@/features/configuracoes/desktop/AvisoPrimeirosPassos";
 
 // Cabeçalho da Frente de Caixa: título, saldo do dia, nova comanda, alertas e abas.
-export default function CabecalhoPdv({ tela, guia, abrirCaixa }) {
+export default function CabecalhoPdv({ tela, guia, abrirCaixa, contasPedidas = 0 }) {
   const {
     mode, selected, cartItems, toast, barcodeInputOpen, setBarcodeInputOpen, barcodeValue, setBarcodeValue, barcodeFeedback, setBarcodeFeedback, caixaAberto, setShowNova, setNomeComanda, setConfirmCancelar, setConfirmCancelarMotivo, setShowSaldo, setSaldoSenha, setSaldoSenhaErro, setSaldoAutorizado, setSaldoSenhaVis, setShowCancelarComanda, setCancelarSenha, setCancelarSenhaErro, setCancelarErro, setCancelarMotivo, abrirTransferir, sz, isCel, emPainel, abertas, abrirEditarMesa, abrirClienteComanda, pedirVoltar, handleBarcodeScan,
   } = tela;
@@ -36,7 +36,7 @@ export default function CabecalhoPdv({ tela, guia, abrirCaixa }) {
                         {selected?.mesa && <span className="pdv__subtitulo-mesa"><LuArmchair size={13} aria-hidden="true" className="pdv__subtitulo-mesa-icone" /> Mesa {selected.mesa}{selected?.apelido ? ` · ${selected.apelido}` : ""} ·</span>}
                         {qtdALancar === 0 ? "Nenhum item a lançar" : `${qtdALancar} ${qtdALancar === 1 ? "item" : "itens"} a lançar`}
                       </>
-                    : `${abertas.length} comanda${abertas.length !== 1 ? "s" : ""} em aberto`}
+                    : `${abertas.length} comanda${abertas.length !== 1 ? "s" : ""} em aberto${contasPedidas > 0 ? ` · ${contasPedidas} ${contasPedidas === 1 ? "pediu" : "pediram"} a conta` : ""}`}
                 </div>
               </div>
               {emPainel && (

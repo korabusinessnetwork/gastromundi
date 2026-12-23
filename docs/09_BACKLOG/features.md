@@ -165,20 +165,20 @@ zero para o sistema.
 (specs/pedir-de-novo.md), preço do ingrediente em dia (specs/preco-do-ingrediente-em-dia.md) e Primeiros passos
 (specs/primeiros-passos.md).
 
+**Construídas (rodadas 250 a 252), 2026-12-23:** taxa da maquininha e quando o dinheiro cai
+(specs/taxa-da-maquininha.md), cozinha por rodada com o total a fazer (specs/cozinha-por-rodada.md) e pedir a conta pelo
+celular do garçom (specs/pedir-a-conta.md).
+
 **Na fila, na ordem recomendada:**
 
-1. **Taxa da maquininha e quando o dinheiro cai** (média). O dono informa a taxa de cada forma de pagamento, e o
-   Financeiro desconta do lucro, que hoje aparece maior do que o real. A tela diz que é estimativa.
-2. **Cozinha por rodada, com o total a fazer** (média). Pelo código, o item lançado depois que a comanda está em
-   Pronto não volta para a fila da cozinha. Depende de decidir se a tela Cozinha volta ao menu do computador.
-3. **Pedir a conta pelo celular do garçom** (média). Combinar a ordem com o app Android do garçom.
-4. **Dividir a conta por item, com a mesa aberta** (grande). Mexe em dinheiro: item pago não pode voltar à conta por um
-   aparelho com a lista antiga.
-5. **Taxa de serviço repartida por garçom** (grande). Começar por partes iguais e por relatório, depois de ouvir um
+1. **Dividir a conta por item, com a mesa aberta** (grande). Mexe em dinheiro: item pago não pode voltar à conta por um
+   aparelho com a lista antiga. Espera o PR 316 (nota fiscal), que muda o pagamento.
+2. **Agendar pedido com a loja fechada** (grande). Rende mais em marmitaria, padaria e confeitaria. Um primeiro passo
+   pequeno é o aviso dizer a que horas abre. O PR 286, que segurava, já entrou.
+3. **QR Code na mesa para ver o cardápio, chamar o garçom e pedir a conta** (grande). A tabela `pedidos_de_conta` já aceita
+   o pedido vindo do cliente.
+4. **Taxa de serviço repartida por garçom** (grande). Começar por partes iguais e por relatório, depois de ouvir um
    contador.
-6. **Agendar pedido com a loja fechada** (grande). Rende mais em marmitaria, padaria e confeitaria. Um primeiro passo
-   pequeno é o aviso dizer a que horas abre.
-7. **QR Code na mesa para ver o cardápio, chamar o garçom e pedir a conta** (grande). Fica mais barata depois da 3.
 
 **Segundas partes do que foi construído:** Pix no cardápio online (reabre a decisão 031), QR Code do Pix na conta
 impressa, preço de venda sugerido, últimas compras por fornecedor, último pedido em destaque no topo do cardápio e

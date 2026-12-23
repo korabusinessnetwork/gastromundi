@@ -6,14 +6,14 @@ import { CAT_SEM_CATEGORIA } from "./apoio";
 // Confirmação antes de excluir uma categoria.
 export default function ConfirmarExclusaoCategoria({ tela }) {
   const {
-    products, catOpLoading, catConfirmDelete, setCatConfirmDelete, excluirCategoria,
+    quantosProdutos, catOpLoading, catConfirmDelete, setCatConfirmDelete, excluirCategoria,
   } = tela;
   return createPortal(
         (() => {
-          const qtd = products.filter(p => p.category === catConfirmDelete).length;
+          const qtd = quantosProdutos(catConfirmDelete);
           const temProdutos = qtd > 0;
           return (
-            <div {...fecharAoClicarFora(() => setCatConfirmDelete(null))} className="produtos-view__confirm-overlay">
+            <div {...fecharAoClicarFora(() => setCatConfirmDelete(null), !catOpLoading)} className="produtos-view__confirm-overlay">
               <div className="produtos-view__confirm-modal">
                 <div className="produtos-view__confirm-topo">
                   <div className="produtos-view__confirm-icone produtos-view__confirm-icone--perigo">
@@ -34,7 +34,7 @@ export default function ConfirmarExclusaoCategoria({ tela }) {
                   </div>
                 )}
                 <div className="produtos-view__confirm-botoes">
-                  <button onClick={() => setCatConfirmDelete(null)} className="produtos-view__confirm-btn-cancelar">Cancelar</button>
+                  <button onClick={() => setCatConfirmDelete(null)} disabled={catOpLoading} className="produtos-view__confirm-btn-cancelar">Cancelar</button>
                   <button
                     onClick={async () => { await excluirCategoria(catConfirmDelete); setCatConfirmDelete(null); }}
                     disabled={catOpLoading}

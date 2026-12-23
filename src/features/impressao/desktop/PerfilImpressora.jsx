@@ -1,7 +1,10 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback } from "react";
 import C from "@/constants/colors";
 import { varColor } from "@/lib/tema";
-import { buscarConfigImpressao, salvarConfigImpressao, PERFIL_IMPRESSORA_PADRAO } from "@/features/impressao/dados/impressao";
+import { PERFIL_IMPRESSORA_PADRAO } from "@/features/impressao/dados/impressao";
+import { useConfigImpressaoGravada } from "@/features/impressao/hooks/useConfigImpressaoGravada";
+import { COMO_LER_DE_NOVO } from "@/lib/dados/leituraConferida";
+import { useSalvarSecao } from "@/features/impressao/hooks/useSalvarSecao";
 import { gerarHtmlComPerfil } from "@/features/impressao/regras/drivers/browserRaster";
 import { imprimirDocumento, OPCOES_DRIVER } from "@/features/impressao/regras/drivers";
 import { listarImpressorasPonte } from "@/features/ponte/dados/ponte";
@@ -11,6 +14,7 @@ import { listarImpressorasPonte } from "@/features/ponte/dados/ponte";
 // endereço válido, e aí o botão nem existe.
 import { ENDERECO_DOWNLOAD_PONTE } from "@/features/ponte/regras/ponteDownload";
 import { LuCircleCheck, LuCircleAlert, LuLoader, LuRefreshCw, LuPrinter, LuDownload } from "react-icons/lu";
+import NaoSalvou from "./NaoSalvou";
 import "./PerfilImpressora.css";
 
 // Documento de exemplo só pra preview/teste — nunca é uma venda real, só
@@ -42,18 +46,6 @@ function resumoImpressora(impressora) {
 
 export default function PerfilImpressora() {
   const [perfil, setPerfil] = useState(PERFIL_IMPRESSORA_PADRAO);
-  const [configCompleta, setConfigCompleta] = useState(null);
-  const [carregando, setCarregando] = useState(true);
-  const [erroCarga, setErroCarga] = useState(null);
-
-  // Salvar por seção (não um botão global): cada seção grava só os campos
-  // que ela mostra, por cima do que já está salvo — assim salvar a
-  // impressora não descarta uma mudança de layout ainda não salva, e
-  // vice-versa. Estado e feedback também são independentes por seção.
-  const [salvandoImpressora, setSalvandoImpressora] = useState(false);
-  const [statusImpressora, setStatusImpressora] = useState(null); // null | "sucesso" | "erro"
-  const [salvandoLayout, setSalvandoLayout] = useState(false);
-  const [statusLayout, setStatusLayout] = useState(null); // null | "sucesso" | "erro"
 
   // Detecção de impressoras via Ponte KORA — só entra em jogo quando o
   // driver escolhido é o ESC/POS (Ponte). "ausente" é diferente de "erro":
@@ -74,31 +66,32 @@ export default function PerfilImpressora() {
   const [erroTeste, setErroTeste] = useState("");
 
   // Falha na LEITURA não pode virar tela normal com o perfil de fábrica: o
-  // dono veria "impressora: nenhuma" e, ao salvar por cima, apagaria a
-  // configuração real que só não foi lida. Erro de leitura tranca a tela.
-  const carregar = useCallback(() => {
-    setCarregando(true);
-    setErroCarga(null);
-    buscarConfigImpressao()
-      .then(({ data, error }) => {
-        if (error || !data) throw error ?? new Error("Não deu para ler a configuração de impressão.");
-        setConfigCompleta(data);
-        setPerfil(data.perfilImpressora);
-        if (data.perfilImpressora?.impressora?.tipo === "rede") {
-          setRedeHost(data.perfilImpressora.impressora.host ?? "");
-          setRedePorta(String(data.perfilImpressora.impressora.porta ?? 9100));
-        }
-        setCarregando(false);
-      })
-      .catch((e) => {
-        setErroCarga(e?.message || "Não deu para ler a configuração de impressão.");
-        setCarregando(false);
-      });
+  // dono veria "impressora: nenhuma" no lugar da dele. Ela tranca a tela.
+  const encherCampos = useCallback(({ perfilImpressora }) => {
+    setPerfil(perfilImpressora);
+    if (perfilImpressora.impressora?.tipo === "rede") {
+      setRedeHost(perfilImpressora.impressora.host ?? "");
+      setRedePorta(String(perfilImpressora.impressora.porta ?? 9100));
+    }
   }, []);
+  const { carregando, erroCarga, carregar, salvar } = useConfigImpressaoGravada(encherCampos);
 
-  useEffect(() => {
-    carregar();
-  }, [carregar]);
+  // Salvar por seção (não um botão global): cada uma grava só os campos que ela
+  // mostra, e volta a mostrar como eles ficaram no banco. Assim salvar a
+  // impressora não leva junto um ajuste de fonte ou largura que o dono ainda não
+  // confirmou na outra seção, e vice-versa.
+  const gravarCampos = async (campos) => {
+    const resposta = await salvar({ perfilImpressora: Object.fromEntries(campos.map((c) => [c, perfil[c]])) });
+    if (resposta.config) {
+      // O que a pessoa mudou enquanto salvava continua como ela deixou.
+      setPerfil((atual) => ({
+        ...atual, ...Object.fromEntries(campos.filter((c) => atual[c] === perfil[c]).map((c) => [c, resposta.config.perfilImpressora[c]])),
+      }));
+    }
+    return resposta;
+  };
+  const impressora = useSalvarSecao(() => gravarCampos(["driver", "impressora"]));
+  const layout = useSalvarSecao(() => gravarCampos(["larguraMm", "cortaPapel", "fonteBase"]));
 
   const atualizarCampo = (campo, valor) => setPerfil((prev) => ({ ...prev, [campo]: valor }));
 
@@ -134,49 +127,6 @@ export default function PerfilImpressora() {
     atualizarCampo("impressora", { tipo: "rede", host, porta });
   };
 
-  // Cada seção grava só a própria fatia do perfil por cima da última config
-  // lida (`configCompleta`) — nunca do `perfil` inteiro, senão salvar a
-  // impressora empurraria pro banco um ajuste de fonte/largura que o dono
-  // ainda não confirmou na outra seção (e vice-versa).
-  const salvarImpressora = async () => {
-    if (salvandoImpressora) return;
-    setSalvandoImpressora(true);
-    setStatusImpressora(null);
-    try {
-      const perfilAnterior = configCompleta?.perfilImpressora ?? PERFIL_IMPRESSORA_PADRAO;
-      const perfilImpressora = { ...perfilAnterior, driver: perfil.driver, impressora: perfil.impressora };
-      const config = { ...(configCompleta ?? {}), perfilImpressora };
-      const { error } = await salvarConfigImpressao(config);
-      setStatusImpressora(error ? "erro" : "sucesso");
-      if (!error) setConfigCompleta(config);
-    } finally {
-      setSalvandoImpressora(false);
-      setTimeout(() => setStatusImpressora((s) => (s === "sucesso" ? null : s)), 2500);
-    }
-  };
-
-  const salvarLayout = async () => {
-    if (salvandoLayout) return;
-    setSalvandoLayout(true);
-    setStatusLayout(null);
-    try {
-      const perfilAnterior = configCompleta?.perfilImpressora ?? PERFIL_IMPRESSORA_PADRAO;
-      const perfilImpressora = {
-        ...perfilAnterior,
-        larguraMm: perfil.larguraMm,
-        cortaPapel: perfil.cortaPapel,
-        fonteBase: perfil.fonteBase,
-      };
-      const config = { ...(configCompleta ?? {}), perfilImpressora };
-      const { error } = await salvarConfigImpressao(config);
-      setStatusLayout(error ? "erro" : "sucesso");
-      if (!error) setConfigCompleta(config);
-    } finally {
-      setSalvandoLayout(false);
-      setTimeout(() => setStatusLayout((s) => (s === "sucesso" ? null : s)), 2500);
-    }
-  };
-
   // Prevenção de erro (princípio nº1): sem impressora escolhida, a Ponte
   // recusaria o trabalho — desabilita o teste antes de deixar o dono errar.
   const precisaEscolherImpressora = perfil.driver === "escpos-ponte" && !perfil.impressora;
@@ -203,8 +153,7 @@ export default function PerfilImpressora() {
         <LuCircleAlert size={20} />
         <div>
           <strong>Não deu para carregar a configuração de impressão.</strong>
-          <p>{erroCarga}</p>
-          <p>Nada foi alterado. Verifique a internet e tente de novo.</p>
+          <p>Nada foi alterado. {COMO_LER_DE_NOVO}</p>
         </div>
         <button type="button" className="perfil-impressora__botao-recarregar" onClick={carregar}>
           <LuRefreshCw size={16} /> Tentar de novo
@@ -379,15 +328,13 @@ export default function PerfilImpressora() {
 
             {/* Salvar desta seção — grava só driver + impressora, não mexe no layout */}
             <div className="perfil-impressora__acoes">
-              <button type="button" onClick={salvarImpressora} disabled={salvandoImpressora} className="perfil-impressora__btn-salvar">
-                {salvandoImpressora ? "Salvando…" : "Salvar impressora"}
+              <button type="button" onClick={impressora.salvar} disabled={impressora.salvando} className="perfil-impressora__btn-salvar">
+                {impressora.salvando ? "Salvando…" : "Salvar impressora"}
               </button>
-              {statusImpressora === "sucesso" && (
+              {impressora.aviso === "salvo" && (
                 <span className="perfil-impressora__status perfil-impressora__status--sucesso"><LuCircleCheck size={13} /> Salvo</span>
               )}
-              {statusImpressora === "erro" && (
-                <span className="perfil-impressora__status perfil-impressora__status--erro"><LuCircleAlert size={13} /> Falha ao salvar</span>
-              )}
+              <NaoSalvou aviso={impressora.aviso} onCarregarDeNovo={carregar} />
             </div>
           </section>
 
@@ -455,15 +402,13 @@ export default function PerfilImpressora() {
 
             {/* Salvar desta seção — grava só largura/corte/fonte, não mexe na impressora escolhida */}
             <div className="perfil-impressora__acoes">
-              <button type="button" onClick={salvarLayout} disabled={salvandoLayout} className="perfil-impressora__btn-salvar">
-                {salvandoLayout ? "Salvando…" : "Salvar layout"}
+              <button type="button" onClick={layout.salvar} disabled={layout.salvando} className="perfil-impressora__btn-salvar">
+                {layout.salvando ? "Salvando…" : "Salvar layout"}
               </button>
-              {statusLayout === "sucesso" && (
+              {layout.aviso === "salvo" && (
                 <span className="perfil-impressora__status perfil-impressora__status--sucesso"><LuCircleCheck size={13} /> Salvo</span>
               )}
-              {statusLayout === "erro" && (
-                <span className="perfil-impressora__status perfil-impressora__status--erro"><LuCircleAlert size={13} /> Falha ao salvar</span>
-              )}
+              <NaoSalvou aviso={layout.aviso} onCarregarDeNovo={carregar} />
             </div>
           </section>
         </div>

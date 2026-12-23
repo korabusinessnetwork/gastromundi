@@ -105,9 +105,18 @@ export const MANUAIS = [
           "“Entradas realizadas” e “Saídas realizadas” mostram o que já entrou e o que já saiu de verdade.",
           "“Saldo” é a diferença entre as duas.",
           "O quadro do previsto mostra o que ainda está a receber e a pagar.",
-          "O lucro é o total das vendas, menos o custo dos produtos pela ficha técnica, menos as saídas já pagas.",
+          "O lucro é o total das vendas, menos o custo dos produtos pela ficha técnica, menos as saídas já pagas e menos a taxa das maquininhas, quando ela está cadastrada.",
         ],
         dica: "Se o custo dos produtos não carregar, o lucro não é calculado e a tela mostra o botão “Tentar de novo”.",
+      },
+      {
+        titulo: "A taxa da maquininha e o que ainda vai cair",
+        passos: [
+          "O quadro “Taxas das maquininhas (estimativa)” mostra quanto as maquininhas descontaram no período. Toque em “Ver por forma de pagamento” para ver cada uma.",
+          "O quadro “Quanto ainda vai cair (estimativa)” mostra o que já foi vendido e ainda não caiu na conta: “Hoje”, “Amanhã”, “Próximos 7 dias” e “Depois”.",
+          "Se uma forma de pagamento está sem taxa, ela conta sem desconto. Toque em “Cadastrar taxas” para informar.",
+        ],
+        dica: "São estimativas pela taxa e pelo prazo que você informou. Fim de semana, feriado e antecipação mudam o dia em que o dinheiro cai.",
       },
       {
         titulo: "No celular",

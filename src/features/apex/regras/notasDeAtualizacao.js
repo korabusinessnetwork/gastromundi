@@ -21,8 +21,18 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-23",
-    titulo: "Falar com a loja no WhatsApp pelo cardápio online e estoque do delivery baixando junto com a venda",
+    titulo: "Taxa da maquininha no lucro, cozinha por rodada, pedir a conta pelo celular, falar com a loja no WhatsApp e estoque do delivery junto com a venda",
     itens: [
+      { tipo: "novo", texto: "Em Configurações, Meios de Pagamento, o gerente ou o administrador informa quanto cada maquininha desconta e em quantos dias o dinheiro cai. O Financeiro mostra o lucro já sem as taxas. A taxa nova vale daqui para a frente, sem mudar os meses passados." },
+      { tipo: "novo", texto: "O Financeiro mostra quanto do que já foi vendido ainda vai cair na conta: hoje, amanhã, nos próximos 7 dias e depois. São estimativas, e a tela diz isso." },
+      { tipo: "novo", texto: "Na cozinha, o que a mesa pede depois vira um cartão novo na fila, com a própria hora. Antes, o item novo ficava escondido num pedido que já dizia Pronto." },
+      { tipo: "novo", texto: "O quadro Total a fazer, no alto da cozinha, soma cada produto de todas as comandas que estão na fila ou em preparo." },
+      { tipo: "novo", texto: "Tocou errado na cozinha? Voltar para a fila e Voltar para o preparo desfazem o último passo." },
+      { tipo: "novo", texto: "O garçom toca em Pedir a conta no celular e o caixa é avisado na hora. A comanda vai para o começo da lista, com há quanto tempo pediu. O botão Conta entregue tira o destaque." },
+      { tipo: "melhoria", texto: "Quem deixa de ser gerente ou administrador perde na hora o poder de mudar as configurações, inclusive o limite de retirada sem senha." },
+      { tipo: "corrigido", texto: "Criar, renomear ou excluir uma categoria não apaga mais as que outro aparelho criou. Se os dois mexerem na mesma, a tela avisa." },
+      { tipo: "corrigido", texto: "A configuração de impressão guardada no aparelho não se perde mais quando o sistema não consegue ler a do servidor." },
+      { tipo: "melhoria", texto: "Os Manuais explicam a taxa da maquininha, o pedido de conta e as rodadas da cozinha." },
       { tipo: "novo", texto: "Cardápio online: o cliente pode falar com a loja no WhatsApp por um botão, com a mensagem já escrita. Em Meus pedidos, cada pedido tem o seu botão, com o número do pedido na mensagem." },
       { tipo: "novo", texto: "Delivery, aba Entrega: campo WhatsApp da loja, onde se cadastra o número do botão. Deixar vazio esconde o botão do cardápio online." },
       { tipo: "interno", texto: "A baixa do estoque junto com a venda do delivery passou a valer no banco em uso." },
@@ -39,6 +49,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "Aba Delivery: nova seção Combos, para tirar um combo só do cardápio online (ele continua à venda no PDV) e dar foto e descrição a ele. Sem descrição, o site mostra o que vem no combo." },
       { tipo: "interno", texto: "A foto do produto e do combo no delivery só é mostrada e salva quando é um endereço de imagem de verdade, o que fecha um alerta de segurança." },
       { tipo: "novo", texto: "Ao cobrar em Pix, o caixa e a venda rápida do celular mostram um QR Code com o valor exato e o nome de quem recebe, na chave do próprio estabelecimento. Na conta dividida, cada parte tem o seu. Confira a entrada no aplicativo do banco antes de tocar em Recebi o Pix." },
+      { tipo: "novo", texto: "O Pix com QR Code, o botão Acabou da cozinha e o Pedir de novo do cardápio online já estão liberados. Recarregue a página em cada caixa e celular para eles aparecerem." },
       { tipo: "novo", texto: "O administrador cadastra a chave Pix em Configurações, Meios de Pagamento, com um QR Code de teste. Só ele troca a chave, e a tela mostra quem mexeu e quando. Sem chave cadastrada, tudo continua como antes." },
       { tipo: "melhoria", texto: "Quem deixa de ser administrador perde na hora o poder de mexer em usuários e nas permissões dos cargos." },
       { tipo: "melhoria", texto: "Em Usuários, o único administrador não consegue mais trocar o próprio cargo por engano, e a tela explica o que fazer antes." },

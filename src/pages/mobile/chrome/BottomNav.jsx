@@ -1,4 +1,4 @@
-import { LuUtensils, LuLayoutGrid, LuChartBar, LuMenu } from 'react-icons/lu';
+import { LuUtensils, LuLayoutGrid, LuChartBar, LuMenu, LuReceipt } from 'react-icons/lu';
 import './BottomNav.css';
 
 /**
@@ -8,8 +8,9 @@ import './BottomNav.css';
  * - ativa: "pedido" | "comandas" | "painel" | "mais"
  * - onNavegar: (chave) => void
  * - comandasBadge: number (0 = sem badge)
+ * - contasPedidas: number, comandas que pediram a conta (rodada 252; 0 = sem marca)
  */
-export default function BottomNav({ ativa, onNavegar, comandasBadge = 0 }) {
+export default function BottomNav({ ativa, onNavegar, comandasBadge = 0, contasPedidas = 0 }) {
   const abas = [
     { chave: 'pedido', icon: LuUtensils, label: 'Pedido' },
     { chave: 'comandas', icon: LuLayoutGrid, label: 'Comandas' },
@@ -34,6 +35,16 @@ export default function BottomNav({ ativa, onNavegar, comandasBadge = 0 }) {
               <Icon size={24} />
               {aba.chave === 'comandas' && comandasBadge > 0 && (
                 <span className="bottom-nav__badge">{comandasBadge}</span>
+              )}
+              {aba.chave === 'comandas' && contasPedidas > 0 && (
+                <span
+                  className="bottom-nav__conta"
+                  role="img"
+                  aria-label={`${contasPedidas} ${contasPedidas === 1 ? 'pediu' : 'pediram'} a conta`}
+                >
+                  <LuReceipt size={12} aria-hidden="true" />
+                  {contasPedidas}
+                </span>
               )}
             </div>
             <span className="bottom-nav__aba-label">{aba.label}</span>

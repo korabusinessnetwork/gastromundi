@@ -487,8 +487,50 @@ CREATE TABLE public.pending (
   updated_at timestamptz NOT NULL DEFAULT now(),
   mesa       text,
   apelido    text,
+  status_cozinha  text NOT NULL DEFAULT 'aguardando' CHECK (status_cozinha IN ('aguardando', 'em_preparo', 'pronto')), -- 20260711
+  em_preparo_em   timestamptz, -- 20260711
+  pronto_em       timestamptz, -- 20260711
+  cozinha_rodadas jsonb,       -- 20270311
   tenant_id  uuid NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
 );
+-- 20270311 (rodada 251): cada lançamento é uma rodada na cozinha, em
+-- cozinha_rodadas ([{n, situacao, chegou_em, em_preparo_em, em_preparo_por,
+-- pronto_em, pronto_por, itens: {uid ou "#posição": quantidade}}]). O gatilho
+-- pending_cozinha_2_rodadas confere as rodadas com os itens a cada gravação
+-- (item novo vira rodada em Aguardando, com a hora em que chegou ao banco; o novo
+-- que tem produzivel = false não entra; o transferido chega como estava na origem,
+-- sem o nome de quem preparou) e a falha dele não impede a venda: a comanda é
+-- gravada sem aceitar a situação que veio na gravação. O
+-- pending_cozinha_1_so_pelo_banco joga fora o que o navegador mandar nela. Quem
+-- avança ou volta é cozinha_mover_rodada.
+-- status_cozinha, em_preparo_em e pronto_em são o resumo: a rodada menos adiantada.
+
+-- ── pedidos_de_conta — 20270312_pedir_a_conta.sql ─────────────
+-- A mesa pediu a conta, avisado pelo celular do garçom (rodada 252). Vale
+-- enquanto encerrado_em está vazio E a comanda ainda está em pending: fechar a
+-- comanda encerra o pedido pela leitura, sem gatilho em pending nem chave
+-- estrangeira, para nada daqui segurar o pagamento. A linha que sobrou aberta é
+-- fechada como 'comanda_fechada' pelo próximo pedir_conta do estabelecimento. Só
+-- as funções pedir_conta e encerrar_pedido_de_conta escrevem; todos os cargos
+-- leem no próprio estabelecimento. Está no tempo real (gatilho gm_transmitir e
+-- publicação supabase_realtime).
+CREATE TABLE public.pedidos_de_conta (
+  id                uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id         uuid        NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) ON DELETE CASCADE,
+  comanda_id        text        NOT NULL,   -- pending.id, sem chave estrangeira de propósito
+  origem            text        NOT NULL DEFAULT 'equipe' CHECK (origem IN ('equipe', 'cliente')), -- 'cliente': o QR Code na mesa, que ainda não existe
+  pedido_em         timestamptz NOT NULL DEFAULT now(),
+  pedido_por        text        NOT NULL,   -- o nome de quem pediu, como a tela mostra
+  pedido_por_id     bigint,                 -- users.id, sem chave estrangeira: o histórico fica
+  itens_no_pedido   jsonb       NOT NULL DEFAULT '{}'::jsonb, -- {uid: quantidade} do que estava ativo na hora
+  encerrado_em      timestamptz,
+  desfecho          text        CHECK (desfecho IN ('entregue', 'cancelado', 'comanda_fechada')),
+  encerrado_por     text,
+  encerrado_por_id  bigint,
+  CONSTRAINT pedidos_de_conta_encerrado_com_desfecho CHECK ((encerrado_em IS NULL) = (desfecho IS NULL))
+);
+CREATE UNIQUE INDEX pedidos_de_conta_um_aberto_idx ON public.pedidos_de_conta (tenant_id, comanda_id) WHERE encerrado_em IS NULL;
+CREATE INDEX pedidos_de_conta_encerrados_idx ON public.pedidos_de_conta (tenant_id, comanda_id, encerrado_em DESC) WHERE encerrado_em IS NOT NULL;
 
 -- ── feedbacks — 20261218_feedbacks.sql ────────────────────────
 -- Dois canais, uma tabela: o relato da EQUIPE (origem='equipe': o que
@@ -860,6 +902,28 @@ CREATE TABLE public.chave_pix_trocas (
   quando       timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX chave_pix_trocas_tenant_idx ON public.chave_pix_trocas (tenant_id, id DESC);
+
+-- ── Taxas das maquininhas — 20270310_taxas_dos_meios_de_pagamento.sql
+-- A taxa e o prazo para o dinheiro cair, por forma de pagamento (rodada 250),
+-- que o Financeiro usa para estimar o lucro. Uma linha por mudança, nunca
+-- reescrita: vale a de maior id, do vale_desde dela em diante. Fora da `config`,
+-- que todo cargo lê e que não guarda histórico. Só salvar_taxa_pagamento grava.
+-- RLS ligada, leitura de gerente e administrador (sem as colunas quem e
+-- quem_auth), RESTRICTIVE de isolamento e as quatro da mensalidade, e nenhuma
+-- permissão de escrita, nem para o servidor.
+CREATE TABLE public.taxas_pagamento (
+  id         bigint       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  tenant_id  uuid         NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  metodo     text         NOT NULL,   -- id da forma; CHECK: nunca 'dinheiro' nem 'fiado'
+  taxa       numeric(5,2) NOT NULL,   -- em %, CHECK de 0 a 100
+  dias       integer      NOT NULL,   -- dias corridos até cair, CHECK de 0 a 60
+  vale_desde date,                    -- nulo: vale também para as vendas de antes
+  quem       text         NOT NULL,   -- username do login
+  quem_nome  text         NOT NULL,
+  quem_auth  uuid,
+  quando     timestamptz  NOT NULL DEFAULT now()
+);
+CREATE INDEX taxas_pagamento_tenant_idx ON public.taxas_pagamento (tenant_id, metodo, id DESC);
 
 -- ── caixa_movimentos — 20260916_caixa_movimentos.sql (F005) ───
 -- Sangria (dinheiro sai da gaveta) e suprimento (reforço de troco) da
@@ -1817,10 +1881,23 @@ CREATE TABLE public.vigia_conferencias (
 -- marcar_produto_acabou(p_produto_id bigint, p_so_hoje boolean) / desmarcar_produto_acabou(p_produto_id bigint) → 20270302
 --   (a cozinha avisa que acabou ou que voltou; exigem a permissão Cozinha efetiva, cadastro ativo e mensalidade
 --    em dia; só gravam em produtos_em_falta)
+-- cozinha_mover_rodada(p_comanda_id text, p_rodada int, p_de text, p_para text) → 20270311
+--   (avança ou volta um passo de uma rodada da comanda; exige a permissão Cozinha, como a de cima, e a situação que
+--    a tela viu: se outra estação mexeu antes, devolve moveu = false. Devolve sempre os itens e as rodadas como
+--    estão, com a hora, para a tela trocar os dois juntos)
 -- delivery_contato_da_loja(p_slug text)                     → 20270308 (pública: anon e authenticated; devolve só
 --   {"whatsapp": dígitos ou null}; slug desconhecido, loja fora da vitrine e loja sem número respondem igual)
 -- produto_acabou(bigint, uuid) / combo_acabou(uuid, uuid)   → 20270302 (só o servidor: a regra que cardapio_publico,
 --   montar_grupo_escolha_delivery e criar_pedido_delivery consultam)
+-- salvar_taxa_pagamento(p_estabelecimento uuid, p_metodo text, p_taxa numeric, p_dias int, p_vale_desde date, p_anteriores boolean) → 20270310
+--   (gerente ou administrador ativo pela taxa_pagamento_quem_muda, mensalidade em dia e o estabelecimento da tela igual ao
+--    do login; sem dia, vale de hoje em diante no fuso do estabelecimento; a mesma taxa de novo não vira linha, e a
+--    resposta traz mudou=false e o dia desde quando ela já vale; a mesma taxa num dia depois do marcado adia a mudança,
+--    salvando de novo a de antes e, no dia novo, a adiada)
+-- pedir_conta(p_comanda_id text) / encerrar_pedido_de_conta(p_pedido_id uuid, p_desfecho text) → 20270312
+--   (o garçom avisa o caixa de que a mesa pediu a conta; 'entregue' só de quem tem a Frente de Caixa, 'cancelado'
+--    de quem tira pedidos; exigem cadastro ativo, Palm ou Frente de Caixa efetivos e mensalidade em dia; só
+--    gravam em pedidos_de_conta. conta_quem_pede() e pedido_de_conta_json() são só do servidor)
 -- jarvas_resumo_vendas(p_desde timestamptz, p_limite_produtos int) → 20260709_jarvas_resumo_vendas.sql
 -- jarvas_eventos_autor_do_login() (gatilho BEFORE INSERT em jarvas_eventos: autor, login, hora e id pelo login) → 20270220
 -- jarvas_eventos_sem_nome_do_cliente() (gatilho clientes_anonimizado_limpa_eventos: tira o nome do cliente anonimizado dos eventos) → 20270220
@@ -1856,6 +1933,7 @@ CREATE TABLE public.vigia_conferencias (
 -- tenant_atual_id()          → 20260716 ; lê app_metadata.tenant_id do JWT desde 20260725
 -- is_super_admin()           → gastro_role = 'plataforma' (Leva 4 do Console)
 -- admin_ativo_no_cadastro()  → 20270304 ; quem chama é, agora, administrador ativo deste estabelecimento em users (VOLATILE de propósito); nas travas de users e de role_permissions
+-- gestao_ativa_no_cadastro() / caixa_ativo_no_cadastro() → 20270313 ; quem chama é, agora, gerente ou administrador (ou caixa) ativo deste estabelecimento em users (VOLATILE de propósito); nas travas de config
 -- plano_do_tenant() / tenant_tem_modulo(text) → 20260717_planos_modulos.sql
 -- assinatura_ativa()         → 20260720 ; usada nas policies para bloquear tenant inadimplente
 --
@@ -1892,6 +1970,8 @@ CREATE TABLE public.vigia_conferencias (
 --                         20270304: users_{insert,update,delete}_so_admin_ativo (RESTRICTIVE): criar, mudar e excluir só com admin_ativo_no_cadastro(), porque o token do rebaixado ou desligado ainda vale; o super-admin não é barrado
 -- products              → products_select_auth ; products_write_gerente_admin
 -- pending               → pending_all_auth (qualquer logado)
+-- pedidos_de_conta      → 20270312: pedidos_de_conta_select_auth (qualquer logado) + RESTRICTIVE de isolamento e da mensalidade (pedidos_de_conta_assinatura); escrita só pelas funções
+--                         (desde a 20270311 o que o usuário comum grava em cozinha_rodadas é jogado fora por gatilho)
 -- sales                 → sales_all_caixa_up (caixa/gerente/admin)
 -- vendas                → vendas_all_caixa_up (caixa/gerente/admin) — TD009 etapa 1
 -- venda_itens           → venda_itens_all_caixa_up (caixa/gerente/admin) — TD009 etapa 1
@@ -1899,8 +1979,10 @@ CREATE TABLE public.vigia_conferencias (
 -- fechamentos           → fechamentos_all_caixa_up (caixa/gerente/admin) ; gatilho fechamento_so_pela_funcao: INSERT só pela fechar_caixa (20270215)
 -- caixa_movimentos      → caixa_movimentos_select_auth ; caixa_movimentos_insert_operacao (admin/gerente/caixa) ; caixa_movimentos_tenant_isolation (RESTRICTIVE) — 20260916 (F005). SEM policy de UPDATE/DELETE: razão append-only, a trilha da sangria não se apaga.
 -- config                → config_select_auth ; config_write_gerente_admin ; config_write_caixa_sessao (caixa: só ponte_endereco desde 20270215; fundo_atual/caixa_aberto/sessao_aberta_em pela abrir_caixa e fechar_caixa)
+--                         20270313: config_{insert,update,delete}_so_gestao_ativa (RESTRICTIVE): criar, mudar e excluir só com gestao_ativa_no_cadastro(), ou caixa_ativo_no_cadastro() na chave ponte_endereco, porque o token do rebaixado ou desligado ainda vale; o super-admin não é barrado
 -- chave_pix             → 20270301: chave_pix_select_quem_recebe (caixa/gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções, só do administrador
 -- chave_pix_trocas      → 20270301: chave_pix_trocas_select_admin (só admin) + RESTRICTIVE de isolamento; escrita só pelas funções
+-- taxas_pagamento       → 20270310: taxas_pagamento_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento e taxas_pagamento_assinatura_*; escrita só pela função
 -- operator_logs         → oplogs_insert_auth ; oplogs_select_gerente_admin
 -- unidades_medida       → unidades_select_auth ; unidades_write_admin
 -- notas_fiscais         → nf_all_gerente_admin
@@ -1970,5 +2052,6 @@ CREATE TABLE public.vigia_conferencias (
 
 -- ── Realtime ──────────────────────────────────────────────────
 -- Habilitado no dashboard para: pending, estoque, jarvas_insights, mesas,
--- delivery_pedidos, trabalhos_impressao ; produtos_em_falta pela 20270302
+-- delivery_pedidos, trabalhos_impressao ; produtos_em_falta pela 20270302 ;
+-- pedidos_de_conta pela 20270312
 -- (Database → Replication → Tables)
