@@ -52,6 +52,7 @@ confiável):
 | `cardapio_publico(slug)` | slug do tenant | categorias, produtos ativos disponíveis p/ delivery (foto, descrição, preço), grupos de complemento **e grupos de escolha do produto** (com a regra de cobrança), combos (com foto, descrição, o que vem neles e grupos de escolha), status aberto/fechado e `recebe_pedidos` (falso quando a assinatura do estabelecimento não está ativa) |
 | `calcular_taxa_entrega(slug, cep)` | slug + CEP | bairro (ViaCEP), taxa da faixa, tempo estimado — ou "fora da área de entrega" |
 | `criar_pedido_delivery(slug, payload)` | carrinho + endereço + pagamento | nº do pedido + status; **revalida cada preço e a taxa server-side** antes de gravar |
+| `delivery_contato_da_loja(slug)` | slug do tenant | só `{"whatsapp": dígitos ou null}`, o número que a loja cadastrou na aba Entrega para o botão **Falar com a loja no WhatsApp** (20270308); slug desconhecido, loja fora da vitrine e loja sem número respondem igual |
 | `meus_pedidos_delivery(slug, dispositivo)` | slug + UUID do aparelho (um por loja desde 20270207) | os pedidos DAQUELE aparelho naquela loja (máx. 20), com status e, por item, o que o cliente escolheu (produto ou combo, escolhas, observação; 20270303, com até 200 escolhas detalhadas por pedido), para o **Pedir de novo**; o banco compara pela impressão do aparelho por estabelecimento e nunca guarda o id cru |
 
 - As RPCs são `SECURITY DEFINER`, com `REVOKE FROM PUBLIC/anon` no que for tabela e
@@ -357,6 +358,53 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
 - Por que no aceite: o cliente já viu "Pedido enviado!" na tela dele; o que ele
   ainda não sabe é se a loja **viu** e vai fazer.
 - Sem telefone utilizável, nada abre (o pedido exige telefone desde 20261208).
+
+## Falar com a loja no WhatsApp (rodada 250, migration 20270308)
+
+Migration aplicada em produção em 2026-12-23, depois do deploy do app.
+O caminho contrário da confirmação: o **cliente** chama a loja. Pedido do dono
+(2026-12-23).
+- **Onde o dono cadastra:** aba Delivery, Entrega, campo **WhatsApp da loja**,
+  logo abaixo de "Confirmar no WhatsApp". Máscara de telefone, confere ao sair
+  do campo (ou no Enter) e grava só se mudou. Número que não existe não grava:
+  a frase "Confira o número: DDD e o número completo, como (11) 91234-5678."
+  fica embaixo do campo até a pessoa corrigir. Vazio é válido e esconde o botão.
+  Quem cola o número como o WhatsApp mostra, com o +55 na frente, vê e grava só
+  o DDD e o número. Nada é cortado em silêncio: sem o +, o que passa de 11
+  dígitos aparece inteiro no campo e não grava (ajuste 1 da revisão). Com o +55
+  escrito, o 55 sai sempre, então o número colado sem o DDD ("+55 9 8765-4321")
+  não vira um número de DDD 55: a frase aparece e nada grava (ajuste da
+  revisão).
+- **Com dois aparelhos:** cada gravação da aba traz a configuração como o banco
+  tem agora, e o campo passa a mostrar o número de lá (trocado ou apagado no
+  outro aparelho), a não ser que a pessoa esteja no meio de uma mudança nele.
+  Sair do campo só grava o que a pessoa mudou no número que viu, então passar
+  por ele nunca desfaz a troca feita no outro aparelho (ajuste da revisão).
+- **O que fica no banco:** `config_delivery.whatsapp_loja`, só os dígitos (DDD e
+  número), ou nulo. O CHECK `config_delivery_whatsapp_loja_valido` cobra a mesma
+  régua do telefone do cliente no checkout (`telefone_br_valido` e
+  `telefoneValido`): DDD de 11 a 99, fixo com 8 dígitos começando de 2 a 9, ou
+  celular com 9 dígitos começando em 9. Grava quem já gravava a configuração do
+  delivery (gerente e administrador do próprio estabelecimento, pela RLS da
+  20260804 e da 20260807); nenhuma policy nova.
+- **Como a vitrine lê:** pela função pública `delivery_contato_da_loja(slug)`,
+  que resolve a loja com a mesma regra do cardápio (`delivery_tenant_por_slug`)
+  e devolve só `{"whatsapp": "<dígitos>"}` ou `{"whatsapp": null}`. Slug
+  desconhecido, loja fora da vitrine (plano sem o delivery), loja sem a
+  configuração do delivery e loja sem número respondem igual. Nada além do
+  número sai por ela. Como o cardápio, não olha a mensalidade: a loja que não
+  está recebendo pedidos pelo cardápio continua com o botão.
+- **Onde o cliente vê:** no cardápio, abaixo do cabeçalho, o botão **Falar com a
+  loja no WhatsApp**, com a mensagem "Olá! Vim pelo cardápio online e tenho uma
+  dúvida."; em Meus pedidos, um em cada pedido (inclusive o cancelado), com
+  "Olá! Quero falar sobre o meu pedido <número>.". Abre `wa.me/55<dígitos>` em
+  outra aba; quem envia é o cliente. Custo zero, sem API.
+- **Sem número, sem botão.** Também sem botão, e sem erro na tela, com o banco
+  ainda sem a função (o app sobe antes da migration).
+- **Ordem de deploy:** o app antes, a migration depois. Sem a 20270308, a
+  leitura da configuração cai para as colunas de antes, o campo da aba Entrega
+  fica travado com "Este campo fica disponível assim que a atualização do
+  sistema terminar." e o resto da configuração grava como sempre.
 
 ## Impressão da via de produção
 - O pedido de delivery espelha em `pending` **com `launched_at` carimbado** — é

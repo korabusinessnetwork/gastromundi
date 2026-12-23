@@ -21,7 +21,7 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-23",
-    titulo: "Taxa da maquininha no lucro, cozinha por rodada, pedir a conta pelo celular e estoque do delivery junto com a venda",
+    titulo: "Taxa da maquininha no lucro, cozinha por rodada, pedir a conta pelo celular, falar com a loja no WhatsApp e estoque do delivery junto com a venda",
     itens: [
       { tipo: "novo", texto: "Em Configurações, Meios de Pagamento, o gerente ou o administrador informa quanto cada maquininha desconta e em quantos dias o dinheiro cai. O Financeiro mostra o lucro já sem as taxas. A taxa nova vale daqui para a frente, sem mudar os meses passados." },
       { tipo: "novo", texto: "O Financeiro mostra quanto do que já foi vendido ainda vai cair na conta: hoje, amanhã, nos próximos 7 dias e depois. São estimativas, e a tela diz isso." },
@@ -33,7 +33,10 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Criar, renomear ou excluir uma categoria não apaga mais as que outro aparelho criou. Se os dois mexerem na mesma, a tela avisa." },
       { tipo: "corrigido", texto: "A configuração de impressão guardada no aparelho não se perde mais quando o sistema não consegue ler a do servidor." },
       { tipo: "melhoria", texto: "Os Manuais explicam a taxa da maquininha, o pedido de conta e as rodadas da cozinha." },
+      { tipo: "novo", texto: "Cardápio online: o cliente pode falar com a loja no WhatsApp por um botão, com a mensagem já escrita. Em Meus pedidos, cada pedido tem o seu botão, com o número do pedido na mensagem." },
+      { tipo: "novo", texto: "Delivery, aba Entrega: campo WhatsApp da loja, onde se cadastra o número do botão. Deixar vazio esconde o botão do cardápio online." },
       { tipo: "interno", texto: "A baixa do estoque junto com a venda do delivery passou a valer no banco em uso." },
+      { tipo: "interno", texto: "O botão Falar com a loja no WhatsApp passou a valer no banco em uso." },
     ],
   },
   {

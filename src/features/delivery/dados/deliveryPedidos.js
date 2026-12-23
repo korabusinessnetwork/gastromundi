@@ -148,21 +148,13 @@ export function resumoEndereco(pedido) {
 // Máscara e dígitos de telefone moram em src/lib/telefone.js — regra única,
 // a mesma que o cadastro de cliente usa para validar. Reexportadas aqui para
 // quem já importava deste módulo.
-import { apenasDigitosTelefone } from "@/lib/telefone";
 export { apenasDigitosTelefone, formatarTelefone } from "@/lib/telefone";
 
-/**
- * Link do WhatsApp (wa.me) para falar com o cliente. Assume DDI 55 (Brasil)
- * quando o número vem só com DDD+número. Retorna null se não houver telefone
- * utilizável — o front esconde o botão nesse caso.
- */
-export function linkWhatsApp(tel, texto) {
-  const d = apenasDigitosTelefone(tel);
-  if (d.length < 10) return null;
-  const comDdi = d.length <= 11 ? `55${d}` : d;
-  const base = `https://wa.me/${comDdi}`;
-  return texto ? `${base}?text=${encodeURIComponent(texto)}` : base;
-}
+// O link do WhatsApp (wa.me) é puro e mora em regras/whatsapp.js desde a
+// rodada 250, junto com o do botão "Falar com a loja". Reexportado aqui para
+// quem já importava deste módulo.
+import { linkWhatsApp } from "../regras/whatsapp";
+export { linkWhatsApp };
 
 /**
  * Rótulo humano da forma de pagamento. Com `cartaoTipo` ('credito' ou
