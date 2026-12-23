@@ -91,6 +91,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -232,6 +233,86 @@ describe("o pedido em espera fica guardado no celular", () => {
     await act(async () => { await result.current.enviarEsperas(); });
     expect(result.current.esperas).toEqual([expect.objectContaining({ comanda: "7", erro: "Erro ao enviar. Tente de novo." })]);
     expect(guardadoDe(LOJA_A, ANA).esperas.map((e) => e.comanda)).toEqual(["7"]);
+  });
+
+  // Ajuste 1 da revisão: a gravação que falhava deixava a lista anterior no
+  // aparelho, e a espera que já tinha chegado ao banco voltava ao recarregar,
+  // com o aviso de revisar e enviar: o garçom mandaria de novo para a cozinha.
+  it("aparelho sem espaço no meio do trabalho: a espera que chegou ao banco não volta depois de recarregar", async () => {
+    entrar(LOJA_A, ANA);
+    const celular = await abrirCelular();
+    porEmEspera(celular.result, "7");
+    expect(guardadoDe(LOJA_A, ANA).esperas.map((e) => e.comanda)).toEqual(["7"]);
+    const setItemOriginal = Storage.prototype.setItem;
+    const cheio = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (chave, valor) {
+      if (String(chave).startsWith("kora.esperas")) throw new DOMException("cheio", "QuotaExceededError");
+      return setItemOriginal.call(this, chave, valor);
+    });
+    porEmEspera(celular.result, "9", [PAO]);
+    let primeira = true;
+    addPending.mockImplementation(() => {
+      if (primeira) { primeira = false; return Promise.resolve({ error: null }); }
+      return Promise.resolve({ error: { message: "rede caiu" } });
+    });
+    await act(async () => { await celular.result.current.enviarEsperas(); });
+    expect(celular.result.current.esperas.map((e) => e.comanda)).toEqual(["9"]);
+    celular.unmount();
+    cheio.mockRestore();
+
+    const { result } = await abrirCelular();
+    expect(result.current.esperas).toEqual([]);
+    expect(result.current.toast).toBe("");
+  });
+
+  it("quando o login do navegador volta a ser da pessoa, a lista da tela é gravada de novo", async () => {
+    entrar(LOJA_A, ANA);
+    const { result, rerender } = await abrirCelular();
+    porEmEspera(result, "7");
+    guardarTokenDeTeste(tokenDe({ tenantId: LOJA_A, authId: BIA.auth_id }));
+    porEmEspera(result, "9", [PAO]);
+    expect(result.current.esperasGuardadas).toBe(false);
+
+    guardarTokenDeTeste(tokenDe({ tenantId: LOJA_A, authId: ANA.auth_id }));
+    rerender();
+    expect(result.current.esperasGuardadas).toBe(true);
+    expect(guardadoDe(LOJA_A, ANA).esperas.map((e) => e.comanda)).toEqual(["7", "9"]);
+  });
+
+  it("com o login do navegador de outra conta, a lista que muda sai do aparelho: a espera enviada não volta", async () => {
+    entrar(LOJA_A, ANA);
+    const celular = await abrirCelular();
+    porEmEspera(celular.result, "7");
+    guardarTokenDeTeste(tokenDe({ tenantId: LOJA_A, authId: BIA.auth_id }));
+    celular.rerender();
+    // Sem mudança na lista, a cópia do aparelho continua certa e fica.
+    expect(guardadoDe(LOJA_A, ANA).esperas.map((e) => e.comanda)).toEqual(["7"]);
+    expect(celular.result.current.esperasGuardadas).toBe(true);
+
+    await act(async () => { await celular.result.current.enviarEsperas(); });
+    expect(addPending).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull();
+    celular.unmount();
+
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    expect(result.current.esperas).toEqual([]);
+  });
+
+  it("com o caixa fechado ao abrir, o aviso das esperas que voltaram espera o caixa abrir", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    entrar(LOJA_A, ANA, { caixaAberto: false });
+    guardarEsperas({ tenant: LOJA_A, conta: ANA.auth_id }, [
+      { comanda: "7", mesa: "", apelido: "", items: [{ ...SUCO, qty: 1 }], guardadaEm: Date.now() },
+    ]);
+    const { result, rerender } = await abrirCelular();
+    expect(result.current.esperas.map((e) => e.comanda)).toEqual(["7"]);
+    // A Guarda de caixa fechado ocupa a tela e não desenha o aviso.
+    act(() => { vi.advanceTimersByTime(6000); });
+    expect(result.current.toast).toBe("");
+
+    entrar(LOJA_A, ANA);
+    rerender();
+    expect(result.current.toast).toBe("1 pedido em espera voltou. Revise e envie.");
   });
 
   it("aparelho sem espaço: a tela avisa que não deu para guardar", async () => {

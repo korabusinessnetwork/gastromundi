@@ -3,6 +3,7 @@ import {
   HORAS_DE_VALIDADE, VALIDADE_DA_ESPERA_MS, carimbarEspera, esperasParaGuardar, esperasDoGuardado,
   textoDasEsperasQueVoltaram, perguntaDeSair, explicacaoDeSair, textoDaListaGuardada,
 } from "./esperasGuardadas";
+import { adicionarEspera } from "./pedidosEmEspera";
 
 /**
  * Rodada 281 (TD069): o pedido em espera do celular passa a ser guardado no
@@ -120,8 +121,39 @@ describe("esperasDoGuardado, o que volta do aparelho", () => {
   });
 
   it("campos de tipo errado saem do item, sem derrubar o item", () => {
-    const bruto = [espera({ items: [{ id: 1, name: "Suco", price: 9, qty: 1, category: 5, produzivel: "sim", combo: [1], obs: { a: 1 } }] })];
+    const bruto = [espera({ items: [{ id: 1, name: "Suco", price: 9, qty: 1, category: 5, produzivel: "sim", obs: { a: 1 } }] })];
     expect(esperasDoGuardado(bruto, AGORA).esperas[0].items).toEqual([{ id: 1, name: "Suco", price: 9, qty: 1 }]);
+  });
+
+  // Ajuste 1 da revisão: o combo voltava sem conferência, e uma escolha null
+  // derrubava a tela no primeiro "juntar itens" da mesma comanda
+  // (mesmoItemDeVenda lê e.produtoId de cada escolha).
+  it("combo estragado tira o item, e juntar itens na mesma comanda não lança", () => {
+    const suco = { id: 1, name: "Suco", price: 9, qty: 1 };
+    for (const combo of [
+      [1], "x", 5,
+      { escolhas: [null] }, { escolhas: "x" }, { escolhas: [{ nome: "Coca" }] }, { escolhas: [7] },
+      { subprodutos: [null] }, { subprodutos: "x" }, { produtos: [{ nome: "Batata" }] }, { produtos: {} },
+      { comboId: { a: 1 }, escolhas: [] },
+    ]) {
+      const bruto = [espera({ items: [{ ...suco, combo }, { id: 2, name: "Pão", price: 8, qty: 1 }] })];
+      const { esperas } = esperasDoGuardado(bruto, AGORA);
+      expect(esperas[0].items.map((i) => i.name), JSON.stringify(combo)).toEqual(["Pão"]);
+      expect(() => adicionarEspera(esperas, { comanda: "7", items: [{ ...suco }] }), JSON.stringify(combo)).not.toThrow();
+    }
+  });
+
+  it("o combo inteiro volta igual", () => {
+    const combo = {
+      comboId: 40,
+      subprodutos: [{ id: 3, nome: "Molho", quantidade: 1, controla_estoque: true }],
+      produtos: [{ id: 4, nome: "Batata", quantidade: 1 }],
+      escolhas: [{ produtoId: 12, nome: "Coca", qtd: 1, preco: 2, grupoId: "g", regra: "soma" }],
+    };
+    const bruto = [espera({ items: [{ id: 9, name: "Combo", price: 30, qty: 1, combo }] })];
+    expect(esperasDoGuardado(bruto, AGORA).esperas[0].items[0].combo).toEqual(combo);
+    const semCombo = [espera({ items: [{ id: 9, name: "Suco", price: 9, qty: 1, combo: null }] })];
+    expect(esperasDoGuardado(semCombo, AGORA).esperas[0].items).toEqual([{ id: 9, name: "Suco", price: 9, qty: 1 }]);
   });
 
   it("mesa e nome de tipo errado viram vazios", () => {

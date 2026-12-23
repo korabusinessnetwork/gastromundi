@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   PREFIXO_DAS_ESPERAS, donoDasEsperas, chaveDasEsperas, lerEsperasGuardadas, guardarEsperas,
+  esquecerEsperasGuardadas,
 } from "./esperasGuardadas";
 import { VALIDADE_DA_ESPERA_MS } from "@/features/comandas/regras/esperasGuardadas";
 import { guardarTokenDeTeste, tokenDe } from "@/test/sessaoDeTeste";
@@ -131,6 +132,37 @@ describe("guardar e ler as esperas no aparelho", () => {
     expect(guardarEsperas(ANA_A, [espera()], { agora: AGORA, storage: cheio })).toBe(false);
     const bloqueado = { getItem: () => { throw new Error("bloqueado"); }, key: () => { throw new Error("bloqueado"); }, length: 1 };
     expect(lerEsperasGuardadas(ANA_A, { agora: AGORA, storage: bloqueado })).toEqual({ esperas: [], vencidas: 0 });
+  });
+
+  // Ajuste 1 da revisão: a gravação que falhava deixava a lista anterior no
+  // aparelho, e a espera que já tinha chegado ao banco voltava ao recarregar.
+  it("a gravação que falha tira do aparelho a lista velha, para ela não trazer de volta o que já foi enviado", () => {
+    guardarEsperas(ANA_A, [espera("7")], { agora: AGORA });
+    const cheio = {
+      getItem: (c) => window.localStorage.getItem(c),
+      removeItem: (c) => window.localStorage.removeItem(c),
+      key: (i) => window.localStorage.key(i),
+      get length() { return window.localStorage.length; },
+      setItem: () => { throw new DOMException("cheio", "QuotaExceededError"); },
+    };
+    expect(guardarEsperas(ANA_A, [espera("9")], { agora: AGORA, storage: cheio })).toBe(false);
+    expect(window.localStorage.getItem(chaveDasEsperas(ANA_A))).toBeNull();
+    expect(lerEsperasGuardadas(ANA_A, { agora: AGORA }).esperas).toEqual([]);
+  });
+
+  it("esquecer as esperas de uma chave tira só ela do aparelho, e só chave de espera", () => {
+    const BIA_A = { tenant: LOJA_A, conta: "auth-bia" };
+    guardarEsperas(ANA_A, [espera("7")], { agora: AGORA });
+    guardarEsperas(BIA_A, [espera("9")], { agora: AGORA });
+    window.localStorage.setItem("outra.chave", "fica");
+    esquecerEsperasGuardadas(chaveDasEsperas(ANA_A));
+    esquecerEsperasGuardadas("outra.chave");
+    esquecerEsperasGuardadas(null);
+    expect(window.localStorage.getItem(chaveDasEsperas(ANA_A))).toBeNull();
+    expect(window.localStorage.getItem(chaveDasEsperas(BIA_A))).not.toBeNull();
+    expect(window.localStorage.getItem("outra.chave")).toBe("fica");
+    const bloqueado = { removeItem: () => { throw new Error("bloqueado"); } };
+    expect(() => esquecerEsperasGuardadas(chaveDasEsperas(BIA_A), { storage: bloqueado })).not.toThrow();
   });
 
   it("sem dono, nem guarda nem lê", () => {

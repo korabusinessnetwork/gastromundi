@@ -100,6 +100,13 @@ export function lerEsperasGuardadas(dono, { agora = Date.now(), storage = storag
  * vazia apaga a chave. Devolve se gravou: falso sem dono, com o aparelho sem
  * espaço (cota cheia) ou com o storage bloqueado. Nunca lança.
  *
+ * Sem conseguir gravar, a lista que estava sai do aparelho (ajuste 1 da
+ * revisão): ela traria de volta, depois de recarregar, a espera que já chegou
+ * ao banco, e o garçom mandaria de novo para a cozinha. O localStorage divide a
+ * cota com a cópia offline, então a falha no meio do trabalho acontece. Com a
+ * chave apagada, a frase da pergunta de sair ("se você sair, ele se perde")
+ * passa a ser verdade.
+ *
  * @param {{ tenant: string, conta: string } | null} dono
  * @param {object[]} esperas as esperas da tela
  * @param {{ agora?: number, storage?: Storage | null }} [opcoes]
@@ -119,6 +126,21 @@ export function guardarEsperas(dono, esperas, { agora = Date.now(), storage = st
     }));
     return true;
   } catch {
+    apagar(storage, chave);
     return false;
   }
+}
+
+/**
+ * Tira do aparelho as esperas guardadas numa chave. É para quando a tela não
+ * pode mais gravar nela (o login do navegador passou a ser de outra conta) e a
+ * lista mudou: a cópia velha traria de volta, quando a pessoa entrar de novo, a
+ * espera já enviada. Só apaga chave de espera, nunca lê. Nunca lança.
+ *
+ * @param {string} chave a chave de `chaveDasEsperas`
+ * @param {{ storage?: Storage | null }} [opcoes]
+ */
+export function esquecerEsperasGuardadas(chave, { storage = storagePadrao() } = {}) {
+  if (!storage || typeof chave !== "string" || !chave.startsWith(PREFIXO_DAS_ESPERAS)) return;
+  apagar(storage, chave);
 }

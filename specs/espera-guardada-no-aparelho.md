@@ -189,8 +189,10 @@ Wi-Fi do caixa". O garçom perdia o pedido do cliente sem aviso. O que muda:
   juntam às guardadas, e nada é gravado antes da leitura.
 - **O dono muda sem a tela remontar** (não acontece hoje: toda saída remonta os provedores e a tela): a lista do
   anterior não passa para o novo; vale a guardada do novo.
-- **Token ilegível por um instante**: a lista da tela fica, a gravação para, o aviso de que não guardou aparece, e
-  tudo volta ao normal quando o dono volta.
+- **Token ilegível por um instante, ou de outra conta**: a lista da tela fica e a gravação para. Sem mudança na
+  lista, a cópia do aparelho continua certa e fica. Se a lista muda nesse meio tempo, a cópia do aparelho sai e o
+  aviso de que não guardou aparece. Quando o dono volta, a lista da tela é gravada de novo, mesmo sem mudança
+  (ajuste 1 da revisão).
 - **Duas esperas da mesma comanda no aparelho** (dado estragado): volta a primeira.
 - **Item com preço em texto, quantidade zero, sem código ou sem nome**: fica de fora; a espera sem nenhum item bom
   fica de fora.
@@ -204,8 +206,8 @@ Wi-Fi do caixa". O garçom perdia o pedido do cliente sem aviso. O que muda:
 - **Caixa fechado com espera guardada**: "Verificar de novo" recarrega, a espera continua guardada e aparece
   quando o caixa abrir; "Sair" pergunta sem oferecer revisar.
 - **Saída automática por inatividade ou pelo teto de 8 horas**: sem pergunta, as esperas ficam guardadas.
-- **Aparelho sem espaço depois de ter guardado**: o aviso aparece uma vez; quando volta a guardar, o próximo
-  problema avisa de novo.
+- **Aparelho sem espaço depois de ter guardado**: o aviso aparece uma vez, e a lista que estava no aparelho sai
+  dele (ajuste 1 da revisão); quando volta a guardar, o próximo problema avisa de novo.
 
 ## 7. Ordem segura de publicação
 Sem migration e sem mudança no banco: é só a tela. A publicação é a de sempre, e pode ir para a `main` quando a
@@ -257,3 +259,88 @@ versão com esta rodada ler e limpar as vencidas (ver resíduos).
   manual). `npm run lint` sem erro e sem aviso; `npm test` com 690 arquivos e 11200 testes, verde;
   `npm run build` limpo. Sem migration, sem função de borda e sem regra de acesso no banco, então sem cenário de
   banco.
+
+## 11. Ajuste 1 da revisão (2026-12-23)
+A revisão independente pediu um ponto obrigatório e cinco menores. Todos foram confirmados no código, e todos
+foram corrigidos, menos o aviso de junção, que fica para a integração.
+
+### O que mudou
+- **Obrigatório: a gravação que falha tira do aparelho a lista velha.** Antes, com o aparelho sem espaço,
+  `guardarEsperas` devolvia falso e deixava a lista anterior. A espera que já tinha chegado ao banco voltava depois
+  de recarregar, com o aviso "1 pedido em espera voltou. Revise e envie.", e o garçom podia mandar de novo para a
+  cozinha. Isso contradizia o critério 13 e a pergunta de sair ("se você sair, ele se perde"). Agora a falha apaga a
+  chave. Decisão: apagar, e não tentar gravar de novo depois de apagar, porque o que a tela promete sem guardar
+  é que o pedido se perde, e a promessa fica verdadeira com uma regra só.
+- **O mesmo caminho pelo login de outra conta** (achado no ajuste, mesmo problema): com o login do navegador de
+  outra conta, a gravação é pulada; se a lista muda nesse meio tempo (por exemplo, uma espera enviada), a cópia do
+  aparelho ficava velha e trazia a espera de volta quando a pessoa entrava de novo. Agora a cópia sai
+  (`esquecerEsperasGuardadas`, que só apaga chave de espera e nunca lê). Sem mudança na lista, a cópia continua
+  certa e fica, para quem sai e volta não perder nada.
+- **Menor: a lista é gravada de novo quando o dono volta.** O efeito de gravar dependia só da lista; com o dono
+  saindo e voltando para a mesma chave sem mudança, nada era regravado e `guardadas` ficava falso. A chave entrou
+  nas dependências.
+- **Menor: o aviso das esperas que voltaram aparece quando a tela principal aparece.** Ele saía na montagem, com a
+  tela ainda no carregando ou no aviso de caixa fechado, que não desenham o aviso, e apagava em 5 segundos sem
+  ninguém ver. Agora a volta fica guardada até a tela principal abrir (sem carregar e com o caixa aberto), e o
+  aviso sai uma vez.
+- **Menor: o combo estragado tira o item.** Escolha, produto e subproduto do combo têm de ser objetos com código, e
+  o código do combo, quando existe, tem de ser número ou texto. Antes qualquer objeto passava, e uma escolha null
+  derrubava a tela no primeiro "juntar itens" da mesma comanda. Decisão: tirar o item inteiro, e não só a escolha
+  estragada, porque o preço do item conta as escolhas e a cozinha faria o lanche errado. O combo que não é objeto
+  (antes caía só o combo e o item ficava) também tira o item, pelo mesmo motivo.
+- **Menor: o manual diz por quanto tempo e onde a espera volta.** O passo de "Sair mesmo assim" agora diz "no
+  mesmo estabelecimento, por até 2 horas", como a pergunta da tela.
+- **Menor, para a integração: arquivos fora da lista do território.** `pedidosEmEspera.js` teve só o comentário
+  mudado, e ele fica: voltar o comentário antigo deixaria escrito que a fila vive só na memória, o que não é mais
+  verdade. O caso reescrito em `conteudoParte2.test.js` é necessário (cobrava o comportamento antigo), mas o
+  arquivo também cobre os manuais equipe, relatórios e financeiro, da rodada 280: quem integrar confere a junção.
+  O teste novo do manual deste ajuste foi para um arquivo próprio (`celular.esperas.test.js`), para não aumentar a
+  junção.
+
+### Arquivos do ajuste
+- `src/features/comandas/dados/esperasGuardadas.js` e o teste (a falha apaga, `esquecerEsperasGuardadas`)
+- `src/features/comandas/regras/esperasGuardadas.js` e o teste (o combo conferido)
+- `src/pages/mobile/hooks/useEsperasGuardadas.js` (regrava quando o dono volta, tira a cópia velha)
+- `src/pages/mobile/hooks/useMobilePage.js` e `useMobilePage.esperasGuardadas.test.jsx` (o aviso na tela
+  principal)
+- `src/pages/MobilePage.esperasGuardadas.test.jsx`
+- `src/features/manuais/conteudo/celular.js` e `celular.esperas.test.js` (novo)
+
+### Critérios novos
+16. A gravação que falha tira do aparelho a lista que estava: a espera que chegou ao banco não volta depois de
+    recarregar. Prova: "a gravação que falha tira do aparelho a lista velha, para ela não trazer de volta o que já
+    foi enviado" (dados) e "aparelho sem espaço no meio do trabalho: a espera que chegou ao banco não volta depois
+    de recarregar" (gancho, o cenário da revisão: a 7 guardada, a gravação seguinte falha, a 7 chega ao banco, a 9
+    falha, e ao remontar nada volta). Vistos falhando antes.
+17. Com o login do navegador de outra conta, a lista que muda sai do aparelho, e a que não muda fica. Prova: "com o
+    login do navegador de outra conta, a lista que muda sai do aparelho: a espera enviada não volta" (gancho) e
+    "esquecer as esperas de uma chave tira só ela do aparelho, e só chave de espera" (dados). Vistos falhando
+    antes.
+18. Quando o login do navegador volta a ser da pessoa, a lista da tela é gravada de novo, e a tela volta a dizer
+    que está guardada. Prova: "quando o login do navegador volta a ser da pessoa, a lista da tela é gravada de
+    novo" (gancho). Visto falhando antes.
+19. O aviso das esperas que voltaram ou foram descartadas aparece quando a tela principal aparece, e não se perde
+    no carregando nem no aviso de caixa fechado. Prova: "o aviso das esperas que voltaram aparece quando a tela
+    termina de carregar" (tela, com o carregando na montagem e 6 segundos passados) e "com o caixa fechado ao
+    abrir, o aviso das esperas que voltaram espera o caixa abrir" (gancho). Vistos falhando antes.
+20. O combo estragado tira o item, e juntar itens na mesma comanda não lança. Prova: "combo estragado tira o item, e
+    juntar itens na mesma comanda não lança" (regra, com escolha null, escolha sem código, lista que não é lista,
+    produto e subproduto estragados e código do combo de tipo errado), visto falhando antes; "o combo inteiro volta
+    igual" (regra), guarda de que a conferência não tira o combo bom.
+21. O manual diz que a espera volta no mesmo estabelecimento, por até 2 horas, no passo de "Sair mesmo assim".
+    Prova: "o passo de sair mesmo assim diz por quanto tempo e onde o pedido volta, como a pergunta da tela"
+    (`celular.esperas.test.js`), visto falhando antes.
+
+### Resíduo novo
+- **O aviso de que não deu para guardar ainda pode se perder na montagem**: se a primeira gravação, logo ao abrir,
+  falha com a tela no carregando ou no aviso de caixa fechado, o aviso passageiro sai sem ninguém ver. A folha de
+  esperas e a pergunta de sair continuam dizendo que não guardou. Esperar a tela principal, como o aviso da volta,
+  faria os dois avisos disputarem o mesmo lugar no mesmo instante; fica para quando houver mais de um aviso por
+  vez.
+
+### Resultado da verificação do ajuste
+21 de 21 critérios em sim. 10 testes novos: 9 vistos falhando antes pelo motivo certo (com um esqueleto vazio de
+`esquecerEsperasGuardadas`, para a falha ser de comportamento e não de import) e o guarda do combo bom, que
+passava antes de propósito. O caso "campos de tipo errado saem do item" deixou de levar o combo, que agora tem
+teste próprio. `npm run lint` sem erro e sem aviso; `npm test` com 691 arquivos e 11210 testes, verde;
+`npm run build` limpo. Sem migration e sem cenário de banco.

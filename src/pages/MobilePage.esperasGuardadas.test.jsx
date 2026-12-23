@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, within, waitFor, act } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 /**
@@ -65,6 +65,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -82,6 +83,21 @@ describe("MobilePage, o pedido em espera guardado no celular", () => {
     const folha = screen.getByRole("dialog", { name: "Pedidos em espera" });
     expect(within(folha).getByText("1× Cerveja")).toBeInTheDocument();
     expect(within(folha).getByText("Guardados neste celular por até 2 horas.")).toBeInTheDocument();
+  });
+
+  // Ajuste 1 da revisão: o aviso saía na montagem, com a tela ainda no
+  // carregando (a Guarda não desenha o aviso), e apagava antes de ela abrir.
+  it("o aviso das esperas que voltaram aparece quando a tela termina de carregar", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    guardarEsperas(DONO, [
+      { comanda: "7", mesa: "", apelido: "", items: [{ ...CERVEJA, qty: 1 }], guardadaEm: Date.now() - 3 * 60 * 60 * 1000 },
+    ]);
+    const tela = abrir({ loading: true });
+    act(() => { vi.advanceTimersByTime(6000); });
+
+    setAppMock({ caixaAberto: true, loading: false, pending: [], products: [CERVEJA], sales: [], currentUser: ANA, logout });
+    tela.rerender(<MemoryRouter><MobilePage /></MemoryRouter>);
+    expect(await screen.findByText("1 pedido em espera tinha mais de 2 horas e foi descartado.")).toBeInTheDocument();
   });
 
   it("o botão de sem internet sai da página com a espera já guardada", async () => {

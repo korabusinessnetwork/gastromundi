@@ -65,16 +65,40 @@ export function esperasParaGuardar(lista, agora) {
 const idValido = (id) => (typeof id === "number" && Number.isFinite(id)) || (typeof id === "string" && id !== "");
 const obsValida = (obs) => typeof obs === "string" || (Array.isArray(obs) && obs.every((o) => typeof o === "string"));
 
+/** Lista ausente, ou lista só de objetos que passam na conferência. */
+const listaDe = (lista, valido) => lista === undefined || (Array.isArray(lista) && lista.every((x) => ehObjeto(x) && valido(x)));
+
+/**
+ * O combo do item como volta do aparelho (ajuste 1 da revisão): `undefined`
+ * quando o item não tem, `false` quando está estragado. Escolha, produto e
+ * subproduto do combo têm de ser objetos com código; a escolha null derrubava a
+ * tela no primeiro "juntar itens" da mesma comanda (`mesmoItemDeVenda` lê
+ * `produtoId` de cada uma). O combo estragado tira o item inteiro: o preço do
+ * item conta as escolhas, e mandar para a cozinha o lanche sem a escolha certa
+ * é pior do que pedir para lançar de novo.
+ */
+function comboDoGuardado(combo) {
+  if (combo === undefined || combo === null) return undefined;
+  if (!ehObjeto(combo)) return false;
+  if (combo.comboId !== undefined && combo.comboId !== null && !idValido(combo.comboId)) return false;
+  const inteiro = listaDe(combo.escolhas, (e) => idValido(e.produtoId))
+    && listaDe(combo.produtos, (p) => idValido(p.id))
+    && listaDe(combo.subprodutos, (s) => idValido(s.id));
+  return inteiro ? combo : false;
+}
+
 /** O item como volta do aparelho, ou null se não dá para usar. */
 function itemDoGuardado(item) {
   if (!ehObjeto(item) || !idValido(item.id)) return null;
   if (typeof item.name !== "string" || !item.name.trim()) return null;
   if (typeof item.price !== "number" || !Number.isFinite(item.price) || item.price < 0) return null;
   if (typeof item.qty !== "number" || !Number.isFinite(item.qty) || item.qty <= 0) return null;
+  const combo = comboDoGuardado(item.combo);
+  if (combo === false) return null;
   const volta = { id: item.id, name: item.name, price: item.price, qty: item.qty };
   if (typeof item.category === "string") volta.category = item.category;
   if (typeof item.produzivel === "boolean") volta.produzivel = item.produzivel;
-  if (ehObjeto(item.combo)) volta.combo = item.combo;
+  if (combo) volta.combo = combo;
   if (obsValida(item.obs)) volta.obs = item.obs;
   return volta;
 }

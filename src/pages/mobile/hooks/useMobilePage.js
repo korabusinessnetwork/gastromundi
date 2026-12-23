@@ -105,13 +105,20 @@ export function useMobilePage() {
     temporizadores.current.clear();
   }, []);
 
-  // As esperas guardadas voltaram (ou venceram): a tela diz, uma vez.
+  // As esperas guardadas voltaram (ou venceram): a tela diz, uma vez, quando a
+  // tela principal aparece. Carregando ou com o caixa fechado, a Guarda ocupa a
+  // tela e não desenha o aviso, e ele esperava 5 segundos e apagava sem ninguém
+  // ver (ajuste 1 da revisão). A volta fica guardada até a tela abrir.
+  const telaPrincipal = !bootstrapLoading && Boolean(caixaAberto);
+  const voltaAvisada = useRef(null);
   useEffect(() => {
+    if (!telaPrincipal || voltaAvisada.current === esperasQueVoltaram) return;
+    voltaAvisada.current = esperasQueVoltaram;
     const texto = textoDasEsperasQueVoltaram(esperasQueVoltaram);
     if (!texto) return;
     setToast(texto);
     depois(() => setToast(""), 5000);
-  }, [esperasQueVoltaram]);
+  }, [esperasQueVoltaram, telaPrincipal]);
 
   // O aparelho não guardou (sem espaço, bloqueado, ou o login do navegador é de
   // outra conta): a tela avisa uma vez, até voltar a guardar.

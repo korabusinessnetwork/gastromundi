@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { adicionarEspera } from "@/features/comandas/regras/pedidosEmEspera";
 import {
-  chaveDasEsperas, donoDasEsperas, guardarEsperas, lerEsperasGuardadas,
+  chaveDasEsperas, donoDasEsperas, esquecerEsperasGuardadas, guardarEsperas, lerEsperasGuardadas,
 } from "@/features/comandas/dados/esperasGuardadas";
 
 const SEM_DONO = { de: null, esperas: [], volta: null };
@@ -35,8 +35,11 @@ function carregar(anterior, dono, chave) {
  * - nada é gravado antes de ler, senão a lista vazia do começo apagaria a
  *   guardada; e a gravação confere o dono de novo, porque o token do navegador
  *   é um só para todas as abas e pode ter passado a ser de outra conta;
- * - o dono que some no meio (token ilegível por um instante) não apaga a lista
- *   da tela: ela só deixa de ser gravada até ele voltar.
+ * - o dono que some no meio (token ilegível, ou de outra conta) não apaga a
+ *   lista da tela: ela só deixa de ser gravada até ele voltar, e quando ele
+ *   volta ela é gravada de novo, mesmo sem mudança (ajuste 1 da revisão);
+ * - se a lista muda enquanto o dono está fora, a cópia do aparelho fica velha e
+ *   sai, porque traria de volta a espera já enviada (ajuste 1 da revisão).
  *
  * `guardadas` diz se a última lista foi gravada: falso com o aparelho sem
  * espaço, com o storage bloqueado ou sem dono. A tela não promete o que não fez.
@@ -63,12 +66,26 @@ export function useEsperasGuardadas(currentUser) {
   // que acabou de voltar do aparelho estava guardada.
   const [gravou, setGravou] = useState(true);
 
+  // A lista que está no aparelho (a última gravada), para saber se a de lá
+  // ficou velha enquanto o dono estava fora.
+  const noAparelho = useRef(null);
+
+  // `chave` nas dependências: quando o dono volta, a lista é gravada de novo.
   useEffect(() => {
     if (!atual.de) return;
     const donoAgora = donoDasEsperas(usuarioRef.current);
-    const ok = Boolean(donoAgora) && chaveDasEsperas(donoAgora) === atual.de && guardarEsperas(donoAgora, atual.esperas);
-    setGravou(ok);
-  }, [atual.de, atual.esperas]);
+    if (donoAgora && chaveDasEsperas(donoAgora) === atual.de) {
+      const ok = guardarEsperas(donoAgora, atual.esperas);
+      noAparelho.current = ok ? atual.esperas : null;
+      setGravou(ok);
+      return;
+    }
+    // Sem o dono não grava. Se a lista não mudou, a do aparelho continua certa.
+    if (noAparelho.current === atual.esperas) return;
+    esquecerEsperasGuardadas(atual.de);
+    noAparelho.current = null;
+    setGravou(false);
+  }, [atual.de, atual.esperas, chave]);
 
   const setEsperas = useCallback((valor) => {
     setEstado((s) => ({ ...s, esperas: typeof valor === "function" ? valor(s.esperas) : valor }));
