@@ -159,6 +159,17 @@ export const MANUAIS = [
         dica: "Enquanto a chave está sendo editada, o “Salvar Configurações” do fim da tela some: salve ou cancele a chave primeiro. Prefira a “Chave aleatória” ou o CNPJ, porque a chave fica visível para quem paga. Só o Administrador cadastra ou troca a chave.",
       },
       {
+        titulo: "Taxas das maquininhas",
+        passos: [
+          "No quadro “Taxas das maquininhas”, toque em “Cadastrar taxa” na linha da forma de pagamento.",
+          "Escreva quanto a maquininha desconta, em porcentagem, e em quantos dias o dinheiro cai na conta. Os dois números estão no contrato ou no aplicativo da maquininha.",
+          "Na primeira taxa, escolha “Só as vendas de hoje em diante” ou “Também as vendas anteriores”, que muda o lucro que você já viu.",
+          "Toque em “Salvar taxa”. O Financeiro passa a descontar a taxa do lucro. Nada muda na hora de cobrar.",
+          "Quando a taxa mudar, toque em “Mudar” e escolha em “Vale a partir de” o dia em que a nova começa. As vendas de antes ficam com a taxa antiga.",
+        ],
+        dica: "Só o gerente e o administrador veem e mudam as taxas. Se você já lança a taxa da maquininha como despesa no Financeiro, escolha um jeito só, para ela não sair do lucro duas vezes.",
+      },
+      {
         titulo: "Maquininha",
         passos: [
           "No quadro “Maquininha (TEF)”, marque as formas que passam pela maquininha.",

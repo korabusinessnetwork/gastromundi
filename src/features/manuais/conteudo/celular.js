@@ -129,6 +129,15 @@ export const MANUAIS = [
         ],
       },
       {
+        titulo: "Pedir a conta",
+        passos: [
+          "Quando a mesa pedir a conta, abra a comanda e toque em “Pedir a conta”. O caixa é avisado na hora, e a tela mostra a hora do pedido e quem avisou.",
+          "Se a mesa desistir, toque em “Cancelar pedido de conta”.",
+          "Quando o caixa entrega a conta, a comanda mostra a hora em que ela foi entregue.",
+        ],
+        dica: "O aviso precisa de internet. Sem conexão, a tela diz para ir ao caixa.",
+      },
+      {
         titulo: "Excluir um item",
         passos: [
           "No detalhe da comanda, toque na lixeira do item.",
