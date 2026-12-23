@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useRef } from "react";
+import { useEffect, useId, useMemo, useState, useRef } from "react";
 import { logAction } from "@/features/auditoria/dados/logger";
 import C from "@/constants/colors";
 import { varColor } from "@/lib/tema";
@@ -6,9 +6,12 @@ import { LuTrash2, LuPlus, LuTruck, LuLock, LuLockOpen, LuMessageCircle, LuStore
 import {
   carregarConfigDelivery, atualizarConfigDelivery, mudarFaixaDeTaxa, faixaResumo, validarFaixa, formatarCep, temFaixasKm
 } from "@/features/delivery/deliveryAdmin";
+import { validarWhatsappDaLoja } from "@/features/delivery/regras/admin";
+import { apenasDigitosTelefone, mascararTelefone } from "@/lib/telefone";
 import MapaRaioEntrega from "./MapaRaioEntrega";
 import { geocodificarEndereco, sugerirEnderecos } from "@/features/delivery/delivery";
 import { comUid } from "@/lib/uidLista";
+import "./AbaEntrega.css";
 
 // ════════════════════════════════════════════════════════════════
 // ABA 3 — Entrega e taxas (config_delivery)
@@ -60,6 +63,16 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
   const [erroConfig, setErroConfig] = useState("");
   const [tentativa, setTentativa] = useState(0);
 
+  // WhatsApp da loja (rodada 250): o número do botão "Falar com a loja no
+  // WhatsApp" do cardápio online. O campo guarda só os dígitos e mostra com a
+  // máscara; o aviso de número errado só aparece depois que a pessoa sai do
+  // campo, como no telefone do checkout. `semWhatsappDaLoja` é o banco ainda
+  // sem a coluna (antes da 20270308): o campo trava e diz por quê.
+  const idWhatsapp = useId();
+  const [whatsappTexto, setWhatsappTexto] = useState("");
+  const [erroWhatsapp, setErroWhatsapp] = useState("");
+  const [semWhatsappDaLoja, setSemWhatsappDaLoja] = useState(false);
+
   // Última versão que o banco confirmou (lida ou devolvida ao salvar). É com
   // ela que o pedido mínimo e o tempo de preparo sabem, ao sair do campo, se
   // o dono mudou alguma coisa (C11, Rodada 197).
@@ -69,7 +82,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
     let ativo = true;
     (async () => {
       setCarregando(true);
-      const { data, error } = await carregarConfigDelivery();
+      const { data, error, semWhatsappDaLoja: semColuna } = await carregarConfigDelivery();
       if (!ativo) return;
       setCarregando(false);
       if (error) {
@@ -82,6 +95,9 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
       ultimoSalvo.current = cfg;
       setConfig({ ...cfg, faixas_taxa: comUid(cfg.faixas_taxa ?? []) });
       setEnderecoOrigem(cfg.endereco_origem || "");
+      setWhatsappTexto(cfg.whatsapp_loja || "");
+      setErroWhatsapp("");
+      setSemWhatsappDaLoja(!!semColuna);
       setModoTaxa(temFaixasKm(cfg.faixas_taxa) ? "km" : "area");
     })();
     return () => { ativo = false; };
@@ -97,16 +113,28 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
 
   // C11 (Rodada 197): grava SÓ os campos recebidos. A cópia desta aba foi lida
   // ao abrir e levava junto o `aberto` daquela leitura: mexer no pedido mínimo
-  // reabria a loja fechada no botão do topo.
+  // reabria a loja fechada no botão do topo. Devolve se gravou.
   const salvar = async (campos) => {
-    if (!tenant?.id) return aviso("Estabelecimento não identificado.", "err");
+    if (!tenant?.id) { aviso("Estabelecimento não identificado.", "err"); return false; }
     setSalvando(true);
     const { data, error } = await atualizarConfigDelivery(tenant.id, campos);
     setSalvando(false);
-    if (error) return aviso("Não foi possível salvar.", "err");
+    if (error) { aviso("Não foi possível salvar.", "err"); return false; }
     mostrarSalvo(data || { ...config, ...campos });
     logAction(currentUser?.username, "delivery:config", { msg: "Configurações de entrega atualizadas", name: currentUser?.name, role: currentUser?.role });
     aviso("Configurações salvas.", "ok");
+    return true;
+  };
+
+  // WhatsApp da loja: confere ao sair do campo e grava só se mudou. Número que
+  // não existe não chega ao banco: a frase fica embaixo do campo até a pessoa
+  // corrigir. Vazio é válido e apaga o número (o botão some do cardápio).
+  const salvarWhatsapp = async () => {
+    const r = validarWhatsappDaLoja(whatsappTexto);
+    if (!r.ok) { setErroWhatsapp(r.erro); return; }
+    setErroWhatsapp("");
+    if (r.valor === (ultimoSalvo.current?.whatsapp_loja ?? null)) return;
+    if (await salvar({ whatsapp_loja: r.valor })) setWhatsappTexto(r.valor ?? "");
   };
 
   // Campo de número salva ao sair dele, e só se o valor mudou: passar pelo
@@ -414,6 +442,49 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
             Abre uma aba a cada aceite e a cada saída para entrega. Se você move
             vários de uma vez, talvez prefira deixar desligado. O botão do
             WhatsApp no cartão do pedido continua ali para mandar quando quiser.
+          </div>
+        )}
+      </div>
+
+      {/* WhatsApp da loja: o número do botão "Falar com a loja no WhatsApp"
+          do cardápio online. Fica junto da confirmação no WhatsApp porque é o
+          mesmo assunto, a conversa entre a loja e o cliente, no sentido
+          contrário. */}
+      <div className="delivery-view__retirada">
+        <label className="delivery-view__entrega-titulo" htmlFor={idWhatsapp}>
+          <LuMessageCircle size={16} color={varColor(C.accent)} /> WhatsApp da loja
+        </label>
+        <span className="delivery-view__hint delivery-view__retirada-hint" id={`${idWhatsapp}-ajuda`}>
+          Aparece no cardápio online como o botão Falar com a loja no WhatsApp, para o
+          cliente tirar dúvidas e falar sobre o pedido. Deixe vazio para esconder o botão.
+        </span>
+        <input
+          id={idWhatsapp}
+          className="delivery-view__input aba-entrega__whatsapp"
+          type="tel"
+          inputMode="numeric"
+          autoComplete="tel"
+          placeholder="(11) 91234-5678"
+          value={mascararTelefone(whatsappTexto)}
+          disabled={readOnly || semWhatsappDaLoja}
+          aria-invalid={erroWhatsapp ? true : undefined}
+          aria-describedby={`${idWhatsapp}-ajuda`}
+          onChange={(e) => {
+            setWhatsappTexto(apenasDigitosTelefone(e.target.value).slice(0, 11));
+            setErroWhatsapp("");
+          }}
+          onBlur={salvarWhatsapp}
+          onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+        />
+        {erroWhatsapp && (
+          <div className="delivery-view__hint delivery-view__hint--erro" role="alert">
+            {erroWhatsapp}
+          </div>
+        )}
+        {semWhatsappDaLoja && (
+          <div className="delivery-view__hint">
+            Este campo fica disponível assim que a atualização do sistema terminar.
+            O resto da configuração continua funcionando normalmente.
           </div>
         )}
       </div>

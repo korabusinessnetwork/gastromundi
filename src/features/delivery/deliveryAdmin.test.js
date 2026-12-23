@@ -273,6 +273,8 @@ describe("sanitizarConfig", () => {
       // Nasce desligado: ligar sozinho publicaria na internet tudo o que
       // fosse cadastrado dali em diante, sem ninguém pedir.
       sincronizar_automatico: false,
+      // Sem número, sem botão "Falar com a loja no WhatsApp" no cardápio.
+      whatsapp_loja: null,
     });
   });
 

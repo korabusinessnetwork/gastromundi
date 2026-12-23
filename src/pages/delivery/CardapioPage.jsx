@@ -22,6 +22,7 @@ import {
 import { layoutDoTema, varianteDoHorario, variaveisDoLayout } from "@/layouts";
 import { slugDaVitrine } from "@/lib/tenantSlug";
 import { buscarBrandingPorSlug } from "@/features/tenant/dados/tenant";
+import { lerWhatsappDaLoja } from "@/features/delivery/dados/contatoDaLoja";
 import { lerBrandingCache, salvarBrandingCache } from "@/lib/brandingCache";
 import {
   carregarCardapio,
@@ -51,6 +52,7 @@ import CheckoutEntrega from "./CheckoutEntrega";
 import CheckoutPagamento from "./CheckoutPagamento";
 import Confirmacao from "./Confirmacao";
 import MeusPedidos from "./MeusPedidos";
+import BotaoFalarComALoja from "./BotaoFalarComALoja";
 import "./vitrine.css";
 import { LuHourglass, LuCircleAlert, LuStore } from "react-icons/lu";
 
@@ -155,6 +157,20 @@ export default function CardapioPage() {
   const [recargaHistorico, setRecargaHistorico] = useState(0);
   // Quando o histórico chegou pela última vez, para o "Atualizado há 1 min".
   const [historicoEm, setHistoricoEm] = useState(null);
+
+  // WhatsApp da loja (rodada 250): o número do botão "Falar com a loja no
+  // WhatsApp", no cardápio e em cada pedido de Meus pedidos. Sem número, ou
+  // com o banco ainda sem a função, fica null e o botão não aparece.
+  const [whatsappDaLoja, setWhatsappDaLoja] = useState(null);
+  useEffect(() => {
+    let ativo = true;
+    lerWhatsappDaLoja(slug).then((numero) => {
+      if (ativo) setWhatsappDaLoja(numero);
+    });
+    return () => {
+      ativo = false;
+    };
+  }, [slug]);
 
   // ── White-label: aplica o tema do tenant (--gm-*) e a marca, igual ao
   //    pré-login. A vitrine toda usa var(--gm-*), então se recolore sozinha.
@@ -492,6 +508,11 @@ export default function CardapioPage() {
           </div>
         )}
 
+        {/* Falar com a loja: dúvida antes de pedir (entrega no meu bairro?,
+            tem sem cebola?). Aparece só com o WhatsApp da loja cadastrado,
+            também com a loja fechada ou sem receber pedidos pelo cardápio. */}
+        <BotaoFalarComALoja whatsapp={whatsappDaLoja} />
+
         {/* A falha de envio é mostrada dentro da folha de pagamento, onde o
             cliente está olhando. Aqui ela ficava atrás do modal e continuava
             na tela depois, acusando um erro que já passou. */}
@@ -600,6 +621,7 @@ export default function CardapioPage() {
           onFechar={() => setTela(null)}
           onTentarDeNovo={recarregarHistorico}
           onEsquecer={esquecerAparelho}
+          whatsappDaLoja={whatsappDaLoja}
           pedirDeNovo={{
             cardapio,
             travado: motivoSemPedir,

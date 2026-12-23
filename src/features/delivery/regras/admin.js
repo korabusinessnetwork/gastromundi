@@ -4,6 +4,7 @@ export { formatarReais };
 import { normalizarTexto } from "@/features/importacao/regras/planilha";
 import { ehCategoriaFixa } from "@/features/cardapio/regras/categoriasProduto";
 import { normalizarHorario } from "@/features/delivery/regras/deliveryHorario";
+import { apenasDigitosTelefone, telefoneValido } from "@/lib/telefone";
 
 // Regras puras da administração do delivery: publicação, filtros, faixas de taxa, distância, subgrupos e formatação.
 // ════════════════════════════════════════════════════════════════
@@ -289,7 +290,33 @@ export function sanitizarConfig(config) {
     // cardápio online menor que o do salão. Quem aplica é um gatilho no
     // banco (20261215) — produto nasce de mais de um lugar.
     sincronizar_automatico: !!config?.sincronizar_automatico,
+    // WhatsApp da loja (rodada 250): o número do botão "Falar com a loja no
+    // WhatsApp" do cardápio online. Vai só com os dígitos, e vazio vira nulo
+    // (o botão some). Número que não existe não vira nulo aqui, porque isso
+    // apagaria o número salvo sem ninguém pedir: a tela recusa antes
+    // (validarWhatsappDaLoja) e o CHECK do banco (20270308) recusa depois.
+    whatsapp_loja: apenasDigitosTelefone(config?.whatsapp_loja) || null,
   };
+}
+
+/** A frase de quando o WhatsApp da loja não é um número que existe. */
+export const ERRO_WHATSAPP_DA_LOJA = "Confira o número: DDD e o número completo, como (11) 91234-5678.";
+
+/**
+ * O que o dono digitou no campo "WhatsApp da loja" pode ser gravado?
+ * Vazio pode, e apaga o número. Preenchido, tem de ser um telefone que
+ * existe, com a mesma régua do telefone do cliente no checkout (DDD de 11 a
+ * 99, fixo com 8 dígitos ou celular com 9 começando em 9). É a mesma régua do
+ * CHECK do banco: o que passa aqui, o banco aceita.
+ *
+ * @param {string|null|undefined} texto - o que está no campo, com ou sem máscara
+ * @returns {{ok: true, valor: string|null} | {ok: false, erro: string}}
+ */
+export function validarWhatsappDaLoja(texto) {
+  const digitos = apenasDigitosTelefone(texto);
+  if (!digitos) return { ok: true, valor: null };
+  if (!telefoneValido(digitos)) return { ok: false, erro: ERRO_WHATSAPP_DA_LOJA };
+  return { ok: true, valor: digitos };
 }
 
 /**
