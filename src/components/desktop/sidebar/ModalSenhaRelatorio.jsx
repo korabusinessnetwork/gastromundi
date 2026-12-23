@@ -2,7 +2,8 @@ import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { createPortal } from "react-dom";
 import { LuShieldAlert } from "react-icons/lu";
 
-// Janela que pede a senha para o caixa abrir o relatório.
+// Janela que pede a senha para o caixa abrir o relatório. Rodada 280: com a
+// senha certa, o Relatório abre de verdade, só até a pessoa sair dele.
 export default function ModalSenhaRelatorio({ tela }) {
   const {
     setShowAuthRel, authUser, setAuthUser, authPass, setAuthPass, authError, setAuthError, authLoading, handleAuthRelatorio,
@@ -21,7 +22,7 @@ export default function ModalSenhaRelatorio({ tela }) {
               <div>
                 <div className="sidebar__modal-titulo sidebar-janela__titulo">Acesso Restrito</div>
                 <div className="sidebar__modal-subtitulo sidebar-janela__subtitulo">
-                  Informe as credenciais de um administrador ou gerente
+                  Um gerente ou administrador digita o usuário e a senha dele. O Relatório fica liberado até você sair dele.
                 </div>
               </div>
             </div>

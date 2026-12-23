@@ -792,6 +792,10 @@ CREATE TABLE public.clientes (
 CREATE INDEX clientes_nome_idx      ON public.clientes (nome);
 CREATE INDEX clientes_telefone_idx  ON public.clientes (telefone);
 CREATE INDEX clientes_documento_idx ON public.clientes (documento);
+-- 20270330 (rodada 280): o gatilho clientes_exclusao_protegida (BEFORE UPDATE) apaga os dados pessoais
+-- de quem é marcado como excluído (anonimizado), por qualquer caminho; para quem grava pelo app, só a
+-- gerência ativa muda anonimizado, com o fiado conferido, e o excluído não muda mais. Excluir é
+-- excluir_cliente(uuid); ninguém apaga a linha (RESTRICTIVE clientes_sem_delete).
 
 -- ── fechamentos ───────────────────────────────────────────────
 -- `data` é o registro do fechamento, gravado pelo app. As colunas abaixo
@@ -1910,6 +1914,10 @@ CREATE TABLE public.vigia_conferencias (
 -- id_pelo_banco() (gatilho BEFORE INSERT OR UPDATE OF id em operator_logs, products e users: para quem grava pelo app, o id é
 --   o próximo da sequência e o UPDATE não troca o id; o servidor grava o que mandar; nunca recusa; TD054) → 20270320
 -- jarvas_eventos_sem_nome_do_cliente() (gatilho clientes_anonimizado_limpa_eventos: tira o nome do cliente anonimizado dos eventos) → 20270220
+-- excluir_cliente(p_cliente_id uuid) → 20270330 (só gerente ou administrador ativo no cadastro, no estabelecimento do login e
+--   com a mensalidade em dia; trava o cliente, recusa com fiado em aberto (GMK01), apaga os dados pessoais e mantém a linha)
+-- cliente_tem_fiado_em_aberto(p_cliente_id uuid) → 20270330 (receita prevista ou vencida do cliente; responde só à gerência ativa, NULL para os outros)
+-- clientes_exclusao_protegida() (gatilho BEFORE UPDATE em clientes; decide por current_user, sem SECURITY DEFINER de propósito) → 20270330
 -- limpar_jarvas_eventos(p_dias, p_dias_documento, p_lote) (só service role; pg_cron limpar-jarvas-eventos todo dia às 7h30 UTC; 90 dias, 1 ano para quem viu o documento) → 20270220
 --   (agregação SQL de vendas 30d/top produtos para o assistente do Jarvas — TD009 etapa 2)
 -- jarvas_retrato_do_negocio(p_agora timestamptz, p_limite_produtos int, p_limite_estoque int) → 20270221
@@ -2028,7 +2036,8 @@ CREATE TABLE public.vigia_conferencias (
 --                         (20270219: jarvas_registrar_alerta_estoque(text, jsonb), SECURITY DEFINER, grava os alertas imediatos de estoque para qualquer cargo do estabelecimento com a mensalidade em dia; o INSERT livre continua só da gerência. jarvas_estoque_controlado(), SECURITY INVOKER, o que controla estoque para o motor)
 -- ia_uso                → sem policy de escrita: só a Edge Function do Jarvas incrementa
 -- lancamentos           → lancamentos_all_gerencia ; lancamentos_insert_venda_caixa (Financeiro fase 1)
--- clientes              → clientes_select_auth ; clientes_insert_update_operacional (garcom/caixa/gerente/admin) ; clientes_delete_gerencia (F010, 20260713_clientes.sql)
+-- clientes              → clientes_select_auth ; clientes_insert_update_operacional (garcom/caixa/gerente/admin) (F010, 20260713_clientes.sql)
+--                         20270330: a clientes_delete_gerencia saiu; RESTRICTIVE clientes_sem_delete (ninguém apaga a linha, excluir é excluir_cliente)
 --
 -- ── Plataforma ───────────────────────────────────────────────
 -- tenants               → leitura do próprio tenant ; super-admin vê todos ; escrita só por RPC

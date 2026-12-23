@@ -4,6 +4,7 @@ import { join, relative, sep } from "path";
 import { parse } from "@babel/parser";
 import MODULOS from "@/constants/modulos";
 import { TELAS } from "@/features/manuais/regras/telas";
+import { PERMISSOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
 
 /**
  * Guard dos manuais (rodada 226): **um manual nunca cita um botão que não
@@ -106,9 +107,13 @@ function rotasDoApp(fonteDasRotas) {
  */
 function exigenciasDasRotas(fonteDasRotas) {
   const telas = {};
-  const chamadas = /telaDoApp\(\s*"([^"]+)"\s*,\s*\w+\s*,\s*"([^"]+)"\s*(?:,\s*MODULOS\.(\w+))?/g;
-  for (const [, tela, permissao, modulo] of fonteDasRotas.matchAll(chamadas)) {
-    telas[`/app/${tela}`] = { permissao, modulo: modulo ? MODULOS[modulo] : null };
+  // A permissão é um texto ("x") ou uma constante conhecida, lida pelo valor
+  // dela (a Gestão abre pelas permissões das seções, rodada 280).
+  const CONSTANTES = { PERMISSOES_DA_GESTAO: [...PERMISSOES_DA_GESTAO] };
+  const chamadas = /telaDoApp\(\s*"([^"]+)"\s*,\s*\w+\s*,\s*(?:"([^"]+)"|([A-Z_]+))\s*(?:,\s*MODULOS\.(\w+))?/g;
+  for (const [, tela, permissao, constante, modulo] of fonteDasRotas.matchAll(chamadas)) {
+    if (constante && !CONSTANTES[constante]) throw new Error(`permissão ${constante} desconhecida em /app/${tela}`);
+    telas[`/app/${tela}`] = { permissao: constante ? CONSTANTES[constante] : permissao, modulo: modulo ? MODULOS[modulo] : null };
   }
   const caminhos = /path:\s*"(\/[^"]+)",\s*element:\s*\(\s*<PrivateRoute\s+requiredPermission="([^"]+)"/g;
   for (const [, caminho, permissao] of fonteDasRotas.matchAll(caminhos)) {

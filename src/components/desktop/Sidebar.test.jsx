@@ -13,8 +13,14 @@ vi.mock("@/features/sessao/dados/adminAuth", () => ({
   verificarSenhaAdmin:   vi.fn(() => Promise.resolve({ ok: false, erro: null })),
 }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
+vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
 
+import { Routes, Route } from "react-router-dom";
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
+import { verificarSenhaUsuario } from "@/features/sessao/dados/adminAuth";
+import { logAction } from "@/features/auditoria/dados/logger";
+import RotaDoRelatorio from "@/routes/RotaDoRelatorio";
+import { liberarRelatorio, relatorioLiberadoPara, encerrarLiberacaoDoRelatorio } from "@/routes/liberacaoDoRelatorio";
 import Sidebar from "./Sidebar";
 
 function setup(overrides = {}) {
@@ -268,6 +274,80 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
     expect(screen.getByText("Acesso Restrito")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("nome de usuário")).toBeInTheDocument();
   });
+
+  // Rodada 280 (TD068, item 2): a senha conferida pelo banco abre o Relatório de
+  // verdade, só nesta visita. Antes, a janela navegava e a rota devolvia o Caixa.
+  const CAIXA = { id: 2, name: "Caixa Teste", username: "caixa1", role: "caixa", permissions: { pdv: true, relatorio: false } };
+
+  function montarComRotas(rota = "/app/pdv") {
+    setAppMock({ currentUser: CAIXA, pending: [], sales: [], users: [], moduloHabilitado: () => true });
+    return renderWithProviders(
+      <>
+        <Sidebar caixaAberto={true} onFechamento={vi.fn()} onAbertura={vi.fn()} onLogout={vi.fn()} />
+        <Routes>
+          <Route path="/app/relatorio" element={<RotaDoRelatorio requiredPermission="relatorio"><div>Tela do Relatório</div></RotaDoRelatorio>} />
+          <Route path="/app/pdv" element={<div>Tela da Frente de Caixa</div>} />
+        </Routes>
+      </>,
+      { route: rota },
+    );
+  }
+
+  async function digitarSenha(user) {
+    await user.click(screen.getByRole("button", { name: /Relat/ }));
+    await user.type(screen.getByPlaceholderText("nome de usuário"), "Gil");
+    await user.type(screen.getByPlaceholderText("••••••••"), "senha-do-gil");
+    await user.click(screen.getByRole("button", { name: "Acessar Relatório" }));
+  }
+
+  it("com a senha certa de um gerente, o Caixa entra no Relatório (o defeito)", async () => {
+    encerrarLiberacaoDoRelatorio();
+    verificarSenhaUsuario.mockResolvedValueOnce({ ok: true, erro: null });
+    const user = userEvent.setup();
+    montarComRotas();
+
+    await digitarSenha(user);
+
+    expect(verificarSenhaUsuario).toHaveBeenCalledWith("gil", "senha-do-gil");
+    expect(await screen.findByText("Tela do Relatório")).toBeInTheDocument();
+    expect(screen.queryByText("Acesso Restrito")).toBeNull();
+    expect(logAction).toHaveBeenCalledWith("caixa1", "relatorio:liberado", expect.objectContaining({ autorizado_por: "gil" }));
+  });
+
+  it("com a senha errada, nada é liberado e a janela diz por quê", async () => {
+    encerrarLiberacaoDoRelatorio();
+    verificarSenhaUsuario.mockResolvedValueOnce({ ok: false, erro: null });
+    const user = userEvent.setup();
+    montarComRotas();
+
+    await digitarSenha(user);
+
+    expect(await screen.findByText("Usuário, senha ou permissão incorretos.")).toBeInTheDocument();
+    expect(relatorioLiberadoPara(CAIXA.id)).toBe(false);
+    expect(screen.getByText("Tela da Frente de Caixa")).toBeInTheDocument();
+    expect(logAction).not.toHaveBeenCalled();
+  });
+
+  it("a senha de novo com o Relatório já aberto não deixa uma liberação sobrando para a próxima visita", async () => {
+    encerrarLiberacaoDoRelatorio();
+    liberarRelatorio(CAIXA.id);
+    verificarSenhaUsuario.mockResolvedValueOnce({ ok: true, erro: null });
+    const user = userEvent.setup();
+    montarComRotas("/app/relatorio");
+    expect(screen.getByText("Tela do Relatório")).toBeInTheDocument();
+
+    await digitarSenha(user);
+
+    expect(await screen.findByText("Tela do Relatório")).toBeInTheDocument();
+    expect(relatorioLiberadoPara(CAIXA.id)).toBe(false);
+  });
+
+  it("a janela diz quem digita a senha e que a liberação vale só nesta visita", async () => {
+    const user = userEvent.setup();
+    montarComRotas();
+    await user.click(screen.getByRole("button", { name: /Relat/ }));
+    expect(screen.getByText("Um gerente ou administrador digita o usuário e a senha dele. O Relatório fica liberado até você sair dele.")).toBeInTheDocument();
+  });
 });
 
 // Ajuste A-02 da revisão de segurança da rodada 213: o garçom chega ao /app
@@ -306,5 +386,35 @@ describe("Sidebar, Abrir e Fechar Caixa só para quem opera o caixa", () => {
     montar(CAIXA, true);
     expect(screen.getByRole("button", { name: /fechar caixa/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /retirar \/ colocar dinheiro/i })).toBeInTheDocument();
+  });
+});
+
+// Rodada 280 (TD068, item 4): o Gerente não tinha caminho no menu para o
+// Financeiro e as Notas Emitidas, que moram na Gestão. A Gestão aparece para
+// quem tem Configurações, Financeiro ou Relatórios; a outra entrada, as
+// Configurações, continua só com Configurações.
+describe("Sidebar, a Gestão aparece para quem tem uma seção dela", () => {
+  function montarComo(role, permissions) {
+    setAppMock({ currentUser: { id: 9, name: "Pessoa", username: "pessoa", role, permissions }, pending: [], sales: [], users: [] });
+    return renderWithProviders(<Sidebar caixaAberto={true} onFechamento={vi.fn()} onAbertura={vi.fn()} onLogout={vi.fn()} />);
+  }
+
+  it("o Gerente de fábrica vê a Gestão, e não as Configurações", () => {
+    montarComo("gerente", { pdv: true, relatorio: true, financeiro: true, configuracoes: false });
+    expect(screen.getByRole("link", { name: /Gestão/ })).toHaveAttribute("href", "/app/admin");
+    expect(screen.queryByRole("link", { name: /Configurações/ })).toBeNull();
+  });
+
+  it("só com Financeiro, ou só com Relatórios, a Gestão também aparece", () => {
+    const { unmount } = montarComo("caixa", { pdv: true, financeiro: true });
+    expect(screen.getByRole("link", { name: /Gestão/ })).toBeInTheDocument();
+    unmount();
+    montarComo("caixa", { pdv: true, relatorio: true });
+    expect(screen.getByRole("link", { name: /Gestão/ })).toBeInTheDocument();
+  });
+
+  it("o Caixa de fábrica não vê a Gestão", () => {
+    montarComo("caixa", { pdv: true, clientes: true, relatorio: false, financeiro: false, configuracoes: false });
+    expect(screen.queryByRole("link", { name: /Gestão/ })).toBeNull();
   });
 });

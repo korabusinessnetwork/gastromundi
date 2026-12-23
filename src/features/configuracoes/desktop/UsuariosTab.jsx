@@ -5,7 +5,7 @@ import { sanitizeInput } from "@/utils";
 import { criarAuthUsuario, atualizarSenhaAuth, deletarAuthUsuario } from "@/features/sessao/dados/adminAuth";
 import { senhaCurta, MENSAGEM_SENHA_CURTA } from "@/features/sessao/regras/senha";
 import { mudancaDoProprioCargo } from "@/features/configuracoes/regras/proprioCargo";
-import { getPermissions, PERMISSION_KEYS, PERMISSION_LABELS, PERMISSION_DESCRICOES, mesclarPermissoes, calcularOverride, ehGerencia } from "@/constants/roles";
+import { getPermissions, PERMISSION_KEYS, PERMISSION_LABELS, PERMISSION_DESCRICOES, mesclarPermissoes, calcularOverride } from "@/constants/roles";
 import { LuEye, LuEyeOff, LuCrown, LuBriefcase, LuMonitor, LuUtensils } from "react-icons/lu";
 import PermCheck from "./PermCheck";
 import RoleBadge from "./RoleBadge";
@@ -137,7 +137,7 @@ export default function UsuariosTab({ sz }) {
     setDeleteErro("");
     try {
       const userDel = users.find(u => u.id === deleteId);
-      // A RLS só deixa admin remover usuário, e o gerente também vê este botão.
+      // A RLS só deixa admin remover usuário.
       // Os dois retornos eram jogados fora: o modal fechava, o funcionário
       // continuava na lista e ninguém dizia que nada tinha acontecido.
       // Rodada 1.2 da revisão (X-05): o acesso sai PRIMEIRO, com o cadastro
@@ -171,10 +171,11 @@ export default function UsuariosTab({ sz }) {
     }
   };
 
-  const isAdmin = ehGerencia(currentUser);
-  // Só o admin de verdade grava permissões: a RLS de role_permissions e de
-  // users (override) exige gastro_role='admin'. Gerente vê, mas não edita
-  // (prevenção de erro — Princípio nº 1: não oferecer o que vai falhar).
+  // Só o administrador cria, edita e exclui usuário e grava permissões: a função
+  // manage-user aceita só PAPEIS_ADMIN, e a RLS de users e de role_permissions
+  // exige o administrador ativo no cadastro (20270304). O gerente com a
+  // permissão Configurações confere, mas não muda (rodada 280, TD068: a tela
+  // mostrava a ele Novo Usuário, Editar e Excluir, que o servidor recusava).
   const isAdminReal = currentUser?.role === "admin";
 
   // Mapa EFETIVO de um cargo neste estabelecimento (matriz do tenant ⊕ default
@@ -225,7 +226,7 @@ export default function UsuariosTab({ sz }) {
           <div className="usuarios-tab__cargos-grid">
             {[
               { role: "admin",   Icon: LuCrown,     desc: "Acesso total ao sistema: vendas, relatórios, usuários, produtos, abertura e fechamento de caixa." },
-              { role: "gerente", Icon: LuBriefcase, desc: "Gerencia usuários e produtos, visualiza relatórios completos e opera o caixa." },
+              { role: "gerente", Icon: LuBriefcase, desc: "Cuida dos produtos, do estoque e do financeiro, vê os relatórios e opera o caixa." },
               { role: "caixa",   Icon: LuMonitor,   desc: "Opera a Frente de Caixa: abre comandas, lança pedidos e processa pagamentos." },
               { role: "garcom",  Icon: LuUtensils,  desc: "Acessa o Palm pelo celular para abrir mesas e lançar pedidos diretamente da mesa." },
             ].map(item => {
@@ -308,13 +309,15 @@ export default function UsuariosTab({ sz }) {
         <div className="usuarios-tab__contagem">
           {users.length} usuário{users.length !== 1 ? "s" : ""} ativo{users.length !== 1 ? "s" : ""}
         </div>
-        {isAdmin && (
+        {isAdminReal ? (
           <button
             onClick={abrirNovo}
             className="usuarios-tab__btn-novo"
           >
             + Novo Usuário
           </button>
+        ) : (
+          <div className="usuarios-tab__so-admin">Só o administrador cria, edita e exclui usuários.</div>
         )}
       </div>
 
@@ -369,7 +372,7 @@ export default function UsuariosTab({ sz }) {
                   </div>
                 </td>
                 <td className="usuarios-tab__td usuarios-tab__td--acoes">
-                  {isAdmin && (
+                  {isAdminReal && (
                     <div className="usuarios-tab__acoes">
                       <button
                         onClick={() => abrirEditar(u)}

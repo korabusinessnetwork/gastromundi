@@ -2,6 +2,9 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { useMemo, useState } from "react";
 import { useSessao, useConfig, useComandas, useCaixa } from "@/context/AppContext";
 import { verificarSenhaUsuario } from "@/features/sessao/dados/adminAuth";
+import { logAction } from "@/features/auditoria/dados/logger";
+import { liberarRelatorio } from "@/routes/liberacaoDoRelatorio";
+import { PERMISSOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
 import { getSizes } from "@/constants/sizes";
 import { useResponsive } from "@/utils/hooks";
 import MODULOS from "@/constants/modulos";
@@ -90,7 +93,11 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
     } finally { setCancelando(false); }
   };
 
-  // Auth guard para Relatório (caixa)
+  // Cadeado do Relatório, para quem tem a Frente de Caixa e não tem Relatórios
+  // (o Caixa de fábrica). Rodada 280 (TD068): a senha só navegava e a rota
+  // devolvia a pessoa. Agora, conferida pelo banco a senha de um gerente ou
+  // administrador ativo, o Relatório fica liberado para esta pessoa nesta visita
+  // (RotaDoRelatorio), e o Histórico de ações anota quem liberou.
   const [showAuthRel, setShowAuthRel] = useState(false);
   const [authUser,    setAuthUser]    = useState("");
   const [authPass,    setAuthPass]    = useState("");
@@ -106,8 +113,16 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
     try {
       const { ok, erro } = await verificarSenhaUsuario(username, authPass);
       if (!ok) { setAuthError(erro || "Usuário, senha ou permissão incorretos."); return; }
+      // Já dentro do Relatório, a visita está liberada: uma liberação nova
+      // ficaria sobrando e abriria a próxima visita sem senha.
+      if (location.pathname !== "/app/relatorio") {
+        liberarRelatorio(currentUser?.id);
+        logAction(currentUser?.username, "relatorio:liberado", {
+          msg: `Relatório aberto com a senha de ${username}`, autorizado_por: username, name: currentUser?.name, role: currentUser?.role,
+        });
+      }
       setShowAuthRel(false);
-      navigate("/app/relatorio", { state: { ts: Date.now() } });
+      navigate("/app/relatorio");
       onClose?.();
     } finally {
       setAuthLoading(false);
@@ -131,10 +146,12 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
 
   // Financeiro, Notas Fiscais e Config. Fiscal saíram daqui: agora vivem dentro
   // da Área Admin (a sidebar estava lotada). Ver AdminView (SECOES com `to`).
+  // Rodada 280: a Gestão aparece para quem tem a permissão de alguma seção dela
+  // (o Gerente chega ao Financeiro e às Notas Emitidas), como a rota /app/admin.
   const bottomItems = [
-    { to: "/app/admin",         label: "Gestão",        perm: "configuracoes" },
-    { to: "/app/configuracoes", label: "Configurações", perm: "configuracoes" },
-  ].filter(item => currentUser?.permissions?.[item.perm]);
+    { to: "/app/admin",         label: "Gestão",        perms: PERMISSOES_DA_GESTAO },
+    { to: "/app/configuracoes", label: "Configurações", perms: ["configuracoes"] },
+  ].filter(item => item.perms.some(p => currentUser?.permissions?.[p]));
 
   // Fase 2 (ADR-005) — gating por plano: item com permissão de papel OK mas
   // módulo fora do plano do tenant aparece bloqueado (convite a upgrade),

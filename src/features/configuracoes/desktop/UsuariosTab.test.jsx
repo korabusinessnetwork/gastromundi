@@ -486,3 +486,36 @@ describe("UsuariosTab, mudar o próprio cargo (rodada 230)", () => {
     expect(within(linha(BETO)).getByRole("button", { name: "Excluir" })).toBeInTheDocument();
   });
 });
+
+// Rodada 280 (TD068, item 1): criar, editar e excluir usuário passam pela função
+// manage-user e pela tabela users, e os dois só aceitam o administrador ativo
+// (PAPEIS_ADMIN e 20270304). O gerente com Configurações via os três botões, e o
+// guia de cargos dizia que ele "Gerencia usuários". A tela segue o servidor.
+describe("UsuariosTab, só o administrador cria, edita e exclui usuários (rodada 280)", () => {
+  const GERENTE = { id: 7, name: "Gil Gerente", username: "gil", role: "gerente", active: true, auth_id: "auth-gil" };
+  const CAIXA = { id: 8, name: "Carla Caixa", username: "carla", role: "caixa", active: true, auth_id: "auth-carla" };
+
+  it("o gerente não vê Novo Usuário, Editar nem Excluir, e a tela diz que é do administrador", () => {
+    setAppMock({ users: [GERENTE, CAIXA], currentUser: GERENTE, addUser });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+    expect(screen.queryByText("+ Novo Usuário")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Editar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Excluir" })).toBeNull();
+    expect(screen.getByText("Só o administrador cria, edita e exclui usuários.")).toBeInTheDocument();
+  });
+
+  it("o guia de cargos não promete ao gerente que ele cuida dos usuários", () => {
+    setAppMock({ users: [GERENTE], currentUser: GERENTE, addUser });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+    expect(screen.queryByText(/Gerencia usuários/)).toBeNull();
+  });
+
+  it("o administrador continua com os três botões, e sem a frase", () => {
+    setAppMock({ users: [{ id: 1, name: "Dona", username: "dona", role: "admin", active: true }, CAIXA], currentUser: { id: 1, name: "Dona", username: "dona", role: "admin" }, addUser });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+    expect(screen.getByText("+ Novo Usuário")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Editar" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Excluir" })).toHaveLength(1);
+    expect(screen.queryByText("Só o administrador cria, edita e exclui usuários.")).toBeNull();
+  });
+});

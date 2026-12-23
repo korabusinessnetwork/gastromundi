@@ -241,11 +241,14 @@ export async function buscarHistoricoCliente(clienteId) {
  * (CLIENTES.md, Exceções). É também o caminho de remoção de dados
  * pessoais por LGPD.
  *
- * Na prática: apaga os dados pessoais da linha e marca `anonimizado`.
- * Todas as leituras deste módulo já filtram `anonimizado = false`, então
- * o cliente some das listas na hora, enquanto `vendas.cliente_id` e
- * `lancamentos.cliente_id` continuam apontando para uma linha existente —
- * nenhum histórico financeiro se perde.
+ * Rodada 280 (TD068): a exclusão é a função do banco `excluir_cliente`
+ * (20270330), e não mais um UPDATE feito daqui. O banco confere tudo na hora:
+ * só gerente ou administrador ativo no cadastro, no estabelecimento do login,
+ * sem fiado em aberto. Apaga os dados pessoais (a data de nascimento junto) e
+ * mantém a linha, para `vendas.cliente_id` e `lancamentos.cliente_id`
+ * continuarem apontando para ela. Cliente que já estava excluído volta como
+ * excluído, sem erro. A recusa vem com a frase para a tela
+ * (`mensagemDaExclusaoRecusada`).
  *
  * @param {string} id
  * @param {string} [usuario]
@@ -254,27 +257,22 @@ export async function buscarHistoricoCliente(clienteId) {
 export async function anonimizarCliente(id, usuario) {
   if (!id) return { data: null, error: { message: "Cliente inválido." } };
 
-  const payload = {
-    anonimizado: true,
-    // Anonimizar é apagar o dado pessoal, não só escondê-lo: o nome vira
-    // um rótulo neutro e o resto sai do banco.
-    nome: "Cliente removido",
-    telefone: null,
-    documento: null,
-    documento_tipo: null,
-    endereco: null,
-    observacoes: null,
-    updated_at: new Date().toISOString(),
-  };
-
-  const { data, error } = await supabase
-    .from("clientes")
-    .update(payload)
-    .eq("id", id)
-    .select("id, anonimizado")
-    .single();
+  const { data, error } = await supabase.rpc("excluir_cliente", { p_cliente_id: id });
   if (!error) emitirEvento("cliente.anonimizado", "clientes", { cliente_id: id }, usuario);
   return { data, error };
+}
+
+/**
+ * Os códigos das recusas de `excluir_cliente`, que vêm com a frase pronta para a
+ * tela: quem não é da gerência ou a mensalidade bloqueada (42501), o fiado em
+ * aberto (GMK01) e o cliente que não é deste estabelecimento (P0002).
+ */
+export const RECUSAS_DA_EXCLUSAO = ["42501", "GMK01", "P0002"];
+
+/** O que dizer quando a exclusão não deu certo: a frase do banco, ou a geral. */
+export function mensagemDaExclusaoRecusada(error) {
+  if (RECUSAS_DA_EXCLUSAO.includes(error?.code) && error?.message) return error.message;
+  return "Não foi possível excluir o cliente agora. Tente de novo.";
 }
 
 /**

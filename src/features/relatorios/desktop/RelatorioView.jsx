@@ -144,11 +144,14 @@ export default function RelatorioView() {
         {aba === "Logs" && isAdmin && <AbaLogs tela={tela} />}
 
         {/* ══ CREDENCIAIS ══ */}
-        {aba === "Credenciais" && !isAdmin && (
+        {/* Rodada 280 (TD068): a lista vem de users, que o banco só entrega
+            inteira ao administrador (users_select_admin); o gerente lê só a
+            própria linha. A aba abria para ele com uma equipe de uma pessoa. */}
+        {aba === "Credenciais" && !isSuperAdmin && (
           <Empty icon={LuLock} msg="Acesso restrito a administradores" sz={sz} />
         )}
 
-        {aba === "Credenciais" && isAdmin && <AbaCredenciais tela={tela} />}
+        {aba === "Credenciais" && isSuperAdmin && <AbaCredenciais tela={tela} />}
 
         {/* ══ ADMIN (visão consolidada — só role admin) — B3 ══ */}
         {aba === "Admin" && !isSuperAdmin && (

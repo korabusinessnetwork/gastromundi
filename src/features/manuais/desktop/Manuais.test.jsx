@@ -298,6 +298,27 @@ describe("Manuais, o artigo", () => {
     expect(screen.queryByText("Agora é só abrir a tela e seguir os passos.")).not.toBeInTheDocument();
   });
 
+  // Rodada 280: a Gestão abre também para o Gerente (Financeiro e Relatórios),
+  // e as seções que gravam nos cadastros pedem Configurações. O artigo de uma
+  // dessas seções não pode oferecer a ele um botão que volta à grade sem ela.
+  it("o artigo de uma seção da Gestão que a pessoa não vê diz a quem pedir, no lugar do botão", async () => {
+    const user = userEvent.setup();
+    const FICHA = {
+      id: "ficha-tecnica", area: "estoque", titulo: "Ficha técnica", resumo: "O custo de cada prato.", modulo: null,
+      tela: { rotulo: "Ficha Técnica", rota: "/app/admin", secao: "fichas" },
+      secoes: [{ titulo: "Montando", passos: ["Escolha o prato."] }],
+    };
+    setAppMock({ currentUser: { id: 2, name: "Gerente", username: "gerente", role: "gerente", permissions: { financeiro: true, relatorio: true } } });
+    renderizar({ manuais: [FICHA], onAbrirSecao: vi.fn() });
+
+    await user.click(screen.getByRole("button", { name: "Ficha técnica" }));
+
+    expect(screen.queryByRole("button", { name: "Ir para Ficha Técnica" })).not.toBeInTheDocument();
+    expect(screen.getByText(
+      "Você ainda não tem acesso à tela Ficha Técnica. Peça a quem cuida das permissões para liberar esta tela.",
+    )).toBeInTheDocument();
+  });
+
   it("artigo sem tela não tem botão de ir para a tela", async () => {
     const user = userEvent.setup();
     renderizar();

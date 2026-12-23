@@ -7,9 +7,11 @@
  * (constants/roles), GeralTab (limite de retirada), ModalSenhaRelatorio e o
  * menu lateral (useSidebar, ModalUpgradePlano).
  *
- * Ajuste 1 da revisão: a senha de gerente não abre o Relatório para o Caixa (a
- * rota pede a permissão relatorio, e nada a concede depois da senha); o manual
- * manda liberar o acesso em Permissões por cargo ou em Acesso deste funcionário.
+ * Rodada 280 (TD068): a tela passou a seguir o servidor. Só o Administrador vê
+ * os botões de criar, editar e excluir usuário; o cadeado do Relatório abre a
+ * tela para o Caixa, com a senha de um gerente ou administrador, só naquela
+ * visita; e o Gerente chega ao Financeiro, às Notas Emitidas e aos Manuais pelo
+ * menu Gestão.
  */
 
 const CONFIGURACOES = { rotulo: "Configurações", rota: "/app/configuracoes" };
@@ -28,7 +30,7 @@ export const MANUAIS = [
         passos: [
           "No computador, toque em “Configurações”, no pé do menu da lateral esquerda, e abra a aba “Usuários”.",
         ],
-        dica: "Criar usuário, trocar senha e excluir é do Administrador. De fábrica, a tela de Configurações também só abre para ele.",
+        dica: "Criar usuário, trocar senha e excluir é do Administrador. De fábrica, a tela de Configurações também só abre para ele. Quem mais abrir a aba vê, no lugar do “Novo Usuário”, o aviso “Só o administrador cria, edita e exclui usuários.”",
       },
       {
         titulo: "Criar o usuário",
@@ -72,7 +74,8 @@ export const MANUAIS = [
         passos: [
           "Opera a “Frente de Caixa”: abre comandas, lança pedidos e recebe os pagamentos.",
           "Também tira pedidos pelo celular, transfere comandas, vê a cozinha e os clientes, mas não o fiado deles, que só a gerência vê.",
-          "De fábrica, não abre o “Relatório”, nem com a senha de um gerente. Para liberar, o Administrador liga “Relatórios” para o cargo em “Permissões por cargo”, ou só para a pessoa em “Acesso deste funcionário”.",
+          "De fábrica, o “Relatório” aparece no menu com um cadeado. Para uma consulta, um gerente ou administrador digita o usuário e a senha dele na janela “Acesso Restrito” e toca em “Acessar Relatório”. O Relatório abre só até o Caixa sair dele; para ver de novo, pede a senha de novo.",
+          "Para liberar de vez, o Administrador liga “Relatórios” para o cargo em “Permissões por cargo”, ou só para a pessoa em “Acesso deste funcionário”.",
           "A permissão “Relatórios” abre, além do Relatório com todas as vendas, os cancelamentos e os fechamentos de caixa, o “Painel”, com o faturamento, a tela “Notas Emitidas” e, no celular, o cartão “Relatórios” da aba “Mais”. Para liberar um funcionário só, prefira “Acesso deste funcionário” ao cargo inteiro.",
         ],
       },
@@ -81,7 +84,8 @@ export const MANUAIS = [
         passos: [
           "Tudo o que o caixa faz, mais o Painel e os relatórios, o cadastro de produtos, o estoque, o financeiro e o Jarvas.",
           "Autoriza com a própria senha o que pede gerente: desconto, cancelamento, retirada acima do limite e entrada de estoque.",
-          "De fábrica, não abre as “Configurações” nem o menu “Gestão”.",
+          "De fábrica, não abre as “Configurações”. No menu “Gestão”, vê só “Financeiro”, “Notas Emitidas” e “Manuais”.",
+          "Não cria, não edita e não exclui usuários: isso é do Administrador.",
         ],
       },
       {
@@ -162,6 +166,7 @@ export const MANUAIS = [
           "Para cancelar um item lançado, uma comanda que já tem item ou uma venda já paga.",
           "Para retirar dinheiro do caixa acima do limite de retirada sem autorização.",
           "Para registrar entrada de mercadoria no estoque.",
+          "Para o Caixa abrir o Relatório pelo cadeado do menu, só naquela visita.",
         ],
         dica: "Quem autoriza digita a própria senha na hora. Não passe a sua senha para a equipe: cada autorização fica registrada.",
       },

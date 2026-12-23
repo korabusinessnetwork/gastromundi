@@ -20,6 +20,10 @@ vi.mock("@/lib/supabase", async () => {
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
 import AdminView from "./AdminView";
 
+// Rodada 280: as seções da Gestão que gravam nos cadastros pedem a permissão
+// Configurações, que o administrador tem. O dublê da sessão vem sem permissão.
+const DONO = { id: 1, name: "Operador Teste", username: "teste", role: "admin", permissions: { configuracoes: true } };
+
 const QUEIJO = { id: 1, name: "Queijo Mussarela", unidade_estoque: "kg", category: "Insumo" };
 const PIZZA = { id: 10, name: "Pizza Margherita", unidade_estoque: "un", category: "Pizzas", price: 50 };
 const MISTO = { id: 11, name: "Misto Quente", unidade_estoque: "un", category: "Lanches", price: 14 };
@@ -50,7 +54,7 @@ beforeEach(() => {
   fichas = FICHAS;
   fornecedores = [{ id: "f1", nome: "Distribuidora Sul", cnpj: "" }];
   responderGravacao = () => ({ data: null, error: null });
-  setAppMock({ products: [QUEIJO, PIZZA, MISTO] });
+  setAppMock({ currentUser: DONO, products: [QUEIJO, PIZZA, MISTO] });
   sb.setRpcResult("importar_nota_fiscal", { data: [{ nota_id: "nf1", produto_id: 1, quantidade: 12, minimo: 5 }], error: null });
   sb.setTableHandler("estoque_entradas", () => ({ data: [DA_NOTA], error: null }));
   sb.setTableHandler("products", () => ({ data: [{ id: 1, estoque_entradas: [ANTERIOR] }], error: null }));
@@ -135,7 +139,7 @@ describe("com a sessão de outro estabelecimento neste navegador", () => {
 
   // Ajuste da revisão: o app abriu sem saber qual estabelecimento está aberto.
   it("sem saber qual está aberto, vale o da sessão em que os preços foram comparados", async () => {
-    setAppMock({ products: [QUEIJO, PIZZA, MISTO], tenant: null });
+    setAppMock({ currentUser: DONO, products: [QUEIJO, PIZZA, MISTO], tenant: null });
     await importarNota();
     await recusa();
     entrarCom("t1");

@@ -167,7 +167,7 @@ export const MANUAIS = [
           "Para achar uma nota, cole a chave de acesso na busca, ou escolha as datas em “De” e “Até”.",
           "No fim da lista, toque em “Carregar mais” para ver as mais antigas.",
         ],
-        dica: "A tela abre para quem tem a permissão de Relatórios. O menu “Gestão” aparece para quem tem a permissão Configurações, que o Gerente não tem de fábrica. Nota emitida em teste aparece marcada como homologação.",
+        dica: "A tela abre para quem tem a permissão de Relatórios. O menu “Gestão” aparece para quem tem a permissão Configurações, Financeiro ou Relatórios. O Gerente de fábrica vê nele “Financeiro”, “Notas Emitidas” e “Manuais”. Nota emitida em teste aparece marcada como homologação.",
       },
       {
         titulo: "Reimprimir o cupom",
@@ -199,7 +199,7 @@ export const MANUAIS = [
           "Escreva o motivo com pelo menos 15 letras, por exemplo “Cliente desistiu da compra.”",
           "Toque em “Confirmar cancelamento”. Quando a Sefaz aceita, aparece “NFC-e cancelada.”",
         ],
-        dica: "Cancelar nota é do Gerente e do Administrador. A tela “Notas Emitidas” fica no menu “Gestão”. O menu “Gestão” aparece para quem tem a permissão Configurações, que o Gerente não tem de fábrica. Fora do prazo, a tela avisa “Fora do prazo de cancelamento da NFC-e.” e não mostra o botão. Nesse caso, fale com o contador.",
+        dica: "Cancelar nota é do Gerente e do Administrador. A tela “Notas Emitidas” fica no menu “Gestão”. O menu “Gestão” aparece para quem tem a permissão Configurações, Financeiro ou Relatórios. O Gerente de fábrica vê nele “Financeiro”, “Notas Emitidas” e “Manuais”. Fora do prazo, a tela avisa “Fora do prazo de cancelamento da NFC-e.” e não mostra o botão. Nesse caso, fale com o contador.",
       },
       {
         titulo: "O que não se cancela por aqui",

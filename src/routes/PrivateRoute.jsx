@@ -8,7 +8,8 @@ import SemAcesso from "@/components/desktop/SemAcesso";
 
 /**
  * PrivateRoute — redireciona para /login se não autenticado.
- * Se `requiredPermission` for passado, também valida o papel do usuário.
+ * Se `requiredPermission` for passado, também valida o papel do usuário: uma
+ * permissão, ou uma lista em que basta uma (rodada 280).
  *
  * Fase 5 (ADR-006 §4, decisão do founder — bloqueio TOTAL): se a
  * assinatura está 'bloqueado', renderiza a tela cheia de aviso ANTES
@@ -47,7 +48,10 @@ export default function PrivateRoute({ children, requiredPermission, requiredMod
     return <AssinaturaBloqueada />;
   }
 
-  if (requiredPermission && !currentUser.permissions?.[requiredPermission]) {
+  // Rodada 280: a permissão pode ser uma lista, e basta uma delas (a Gestão
+  // abre para quem tem a permissão de alguma seção dela).
+  const exigidas = requiredPermission == null ? [] : [].concat(requiredPermission);
+  if (exigidas.length && !exigidas.some((p) => currentUser.permissions?.[p])) {
     // Manda o usuário para a PRIMEIRA rota que ele realmente pode acessar
     // (mesma permissão/módulo da rota de destino), nunca fixo em /app/pdv:
     // um garçom sem 'pdv' era jogado no PDV, que ele também não tinha,

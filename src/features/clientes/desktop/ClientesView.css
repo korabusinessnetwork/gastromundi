@@ -579,6 +579,14 @@
   background: color-mix(in srgb, var(--gm-red) 10%, transparent);
 }
 
+/* Rodada 280: travado enquanto o fiado do cliente é conferido. */
+.cliente-detalhe__btn-excluir:disabled {
+  opacity: 0.45;
+  cursor: wait;
+  border-color: var(--gm-border);
+  background: var(--gm-surface);
+}
+
 /* Painel de confirmação da exclusão — aparece no topo do corpo, explicando o
    que some e o que fica, para ninguém confirmar no escuro. */
 .cliente-detalhe__confirmar-exclusao {
