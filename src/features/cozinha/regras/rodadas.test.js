@@ -2,7 +2,7 @@
 // em que coluna, e a soma do que há para fazer.
 import { describe, it, expect } from "vitest";
 import {
-  chaveDoItem, quantidadeDoItem, rodadasDaComanda, comARespostaDoBanco, porSituacao, totalAFazer, escolhasNoTexto, horaDaChegada, nomeDaRodada,
+  chaveDoItem, quantidadeDoItem, rodadasDaComanda, comARespostaDoBanco, comAMudancaAoVivo, porSituacao, totalAFazer, escolhasNoTexto, horaDaChegada, nomeDaRodada,
 } from "./rodadas";
 
 const T = (hhmm) => `2026-12-22T${hhmm}:00.000Z`;
@@ -157,17 +157,38 @@ describe("comARespostaDoBanco: a resposta de um avanço na comanda que está na 
   const resposta = { moveu: true, situacao: "em_preparo", items: [HAMBURGUER], cozinha_rodadas: [rodada(1, "em_preparo", { a: 1 }), rodada(2, "em_preparo", {})], lido_em: T("20:51") };
 
   it("troca os itens e as rodadas juntos, e guarda a hora", () => {
-    expect(comARespostaDoBanco(naTela, resposta)).toEqual({ ...naTela, items: resposta.items, cozinha_rodadas: resposta.cozinha_rodadas, lido_em: T("20:51") });
-    expect(comARespostaDoBanco({ ...naTela, lido_em: undefined }, resposta).items).toEqual([HAMBURGUER]);
+    expect(comARespostaDoBanco(naTela, naTela, resposta)).toEqual({ ...naTela, items: resposta.items, cozinha_rodadas: resposta.cozinha_rodadas, lido_em: T("20:51") });
   });
 
   it("fica com a da tela quando o tempo real trouxe algo mais novo, com a hora escrita de outro jeito", () => {
-    expect(comARespostaDoBanco(naTela, { ...resposta, lido_em: "2026-12-22T20:49:59.999123+00:00" })).toBe(naTela);
-    expect(comARespostaDoBanco(naTela, { ...resposta, lido_em: "2026-12-22T17:50:00.000001-03:00" })).not.toBe(naTela);
+    expect(comARespostaDoBanco(naTela, naTela, { ...resposta, lido_em: "2026-12-22T20:49:59.999123+00:00" })).toBe(naTela);
+    expect(comARespostaDoBanco(naTela, naTela, { ...resposta, lido_em: "2026-12-22T17:50:00.000001-03:00" })).not.toBe(naTela);
+  });
+
+  it("sem a hora na tela, fica com a dela só se ela mudou depois do toque", () => {
+    const semHora = { ...naTela, lido_em: undefined };
+    expect(comARespostaDoBanco(semHora, semHora, resposta).items).toEqual([HAMBURGUER]);
+    expect(comARespostaDoBanco(semHora, naTela, resposta)).toBe(semHora);
   });
 
   it("sem os itens na resposta, não troca nada: as rodadas sozinhas mostrariam item cancelado como novo", () => {
-    expect(comARespostaDoBanco(naTela, { ...resposta, items: undefined })).toBe(naTela);
+    expect(comARespostaDoBanco(naTela, naTela, { ...resposta, items: undefined })).toBe(naTela);
+  });
+});
+
+describe("comAMudancaAoVivo: o que o tempo real traz para a comanda que está na tela", () => {
+  const naTela = comanda({ lido_em: T("20:50") });
+  const nova = { id: naTela.id, mesa: "9", items: [HAMBURGUER], cozinha_rodadas: [rodada(1, "aguardando", { a: 1 })] };
+
+  it("vale a mudança, e a coluna que não veio fica como estava", () => {
+    expect(comAMudancaAoVivo(naTela, nova, T("20:51"))).toEqual({ ...naTela, ...nova, lido_em: T("20:51") });
+    expect(comAMudancaAoVivo(naTela, { id: naTela.id, mesa: "9" }, T("20:51")).items).toBe(naTela.items);
+    expect(comAMudancaAoVivo(undefined, nova, T("20:51"))).toEqual({ ...nova, lido_em: T("20:51") });
+    expect(comAMudancaAoVivo(naTela, nova, undefined).items).toBe(nova.items);
+  });
+
+  it("a que se atrasou não desfaz os itens nem as rodadas de uma resposta mais nova", () => {
+    expect(comAMudancaAoVivo(naTela, nova, T("20:49"))).toEqual({ ...naTela, mesa: "9" });
   });
 });
 

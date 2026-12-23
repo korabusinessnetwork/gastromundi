@@ -44,9 +44,10 @@ export async function listarPedidosCozinha(tenantId) {
 /**
  * Avança ou volta uma rodada (migration 20270311). O banco confere a permissão
  * Cozinha e a situação que a tela viu (`de`): se outra estação mexeu antes,
- * volta `moveu: false` com as rodadas como estão agora.
+ * volta `moveu: false`. Nos dois casos vêm os itens e as rodadas da comanda como
+ * estão no banco em `lido_em`. Sem `situacao`, a rodada ficou sem item nenhum.
  *
- * @returns {Promise<{ data: { moveu: boolean, situacao: string, cozinha_rodadas: object[] }|null, error: object|null }>}
+ * @returns {Promise<{ data: { moveu: boolean, situacao: string|null, items: object[], cozinha_rodadas: object[], lido_em: string }|null, error: object|null }>}
  */
 export function moverRodada(comandaId, n, { de, para }) {
   return supabase.rpc("cozinha_mover_rodada", { p_comanda_id: comandaId, p_rodada: n, p_de: de, p_para: para });

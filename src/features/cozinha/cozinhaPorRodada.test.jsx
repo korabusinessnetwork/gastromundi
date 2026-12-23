@@ -372,7 +372,8 @@ describe.each(Object.entries(TELAS))("cozinha por rodada no %s", (_onde, { abrir
       expect((await cartoesEm("Em Preparo"))[0]).toHaveTextContent("Batata frita");
     });
 
-    it("a resposta que demora não desfaz na tela o que outra estação mudou enquanto isso", async () => {
+    // O tempo real por Broadcast não traz a hora da mudança.
+    it.each([["com a hora", haMin(0)], ["sem a hora", null]])("a resposta que demora não desfaz na tela o que outra estação mudou enquanto isso, %s", async (_caso, hora) => {
       const fila = [{ ...PRONTA, situacao: "aguardando" }, SEGUNDA];
       const comecou = (r) => ({ ...r, situacao: "em_preparo", em_preparo_em: haMin(0) });
       await abrirCom(comanda({ cozinha_rodadas: fila }));
@@ -381,7 +382,7 @@ describe.each(Object.entries(TELAS))("cozinha por rodada no %s", (_onde, { abrir
       await userEvent.click(within((await cartoesEm("Aguardando"))[0]).getByRole("button", { name: comecar }));
       // A outra estação começou a 2ª logo depois, e o aviso chegou antes da resposta.
       const lido_em = haMin(1);
-      await chegou("UPDATE", comanda({ cozinha_rodadas: fila.map(comecou) }));
+      await chegou("UPDATE", comanda({ cozinha_rodadas: fila.map(comecou) }), hora);
       await act(async () => { responder({ data: retrato(true, [comecou(fila[0]), SEGUNDA], { lido_em }), error: null }); });
       expect(await cartoesEm("Aguardando")).toHaveLength(0);
       expect(await cartoesEm("Em Preparo")).toHaveLength(2);
@@ -394,6 +395,18 @@ describe.each(Object.entries(TELAS))("cozinha por rodada no %s", (_onde, { abrir
       await userEvent.click(within((await cartoesEm("Aguardando"))[0]).getByRole("button", { name: comecar }));
       await screen.findByRole("alert");
       expect(await cartoesEm("Aguardando")).toHaveLength(0);
+    });
+
+    // Cancelaram uma parte, a cozinha avançou antes de saber, e o aviso do
+    // cancelamento chegou depois da resposta: o cartão ia e voltava para a fila.
+    it("o aviso que se atrasa não devolve o cartão à fila", async () => {
+      await abrirCom(comanda());
+      respostaDoBanco(true, [PRONTA, { ...SEGUNDA, situacao: "em_preparo", em_preparo_em: haMin(0), itens: { b: 1 } }], { items: [HAMBURGUER, { ...BATATA, qty: 1 }] });
+      await userEvent.click(within((await cartoesEm("Aguardando"))[0]).getByRole("button", { name: comecar }));
+      await waitFor(() => expect(chamadas()).toHaveLength(1));
+      await chegou("UPDATE", comanda({ mesa: "Varanda", items: [HAMBURGUER, { ...BATATA, qty: 1 }], cozinha_rodadas: [PRONTA, { ...SEGUNDA, itens: { b: 1 } }] }), haMin(1));
+      expect(await cartoesEm("Aguardando")).toHaveLength(0);
+      expect((await cartoesEm("Em Preparo"))[0]).toHaveTextContent("Varanda");
     });
 
     it("a comanda paga com item em preparo sai do painel", async () => {

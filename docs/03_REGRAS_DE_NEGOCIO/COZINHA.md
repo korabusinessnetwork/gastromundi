@@ -32,7 +32,8 @@ A mesa que pede mais um prato depois de a comanda ficar pronta volta para a fila
   aparece na cozinha. A bebida lançada junto com um prato aparece no cartão dele, para quem monta a bandeja, e fica fora
   do Total a fazer. O item do delivery e o produto com escolha não guardam essa resposta do cadastro, então continuam
   aparecendo. Isso vale para o item novo: o que já está numa rodada continua nela, mesmo que alguém regrave a comanda
-  com essa resposta trocada.
+  com essa resposta trocada. A resposta é dada ao criar os produtos, e ainda não há tela para trocá-la depois
+  (resíduo 10 de `specs/cozinha-por-rodada.md`).
 - **Item transferido leva a situação dele** para a outra comanda: o que estava pronto chega pronto, e o que faltava
   continua na fila, contando de quando foi pedido. O caixa pode somar numa linha só o que veio de lançamentos
   diferentes, uma parte pronta e outra por fazer. O banco separa de novo, começando pelas unidades menos adiantadas,

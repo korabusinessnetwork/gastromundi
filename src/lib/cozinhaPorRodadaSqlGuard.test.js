@@ -73,7 +73,7 @@ describe("os gatilhos de pending", () => {
     expect(COLUNAS_REPLAY_PENDING).not.toContain("cozinha_rodadas");
   });
 
-  it("a falha da cozinha nunca impede a venda", () => {
+  it("a falha da cozinha não impede a venda", () => {
     const f = corpo("comanda_rodadas_da_cozinha");
     const fim = f.slice(f.lastIndexOf("EXCEPTION WHEN OTHERS THEN"));
     expect(fim).toMatch(/^EXCEPTION WHEN OTHERS THEN\s+RAISE WARNING '[^']*', SQLSTATE;[\s\S]*\s+RETURN NEW;\s+END;/);
@@ -122,7 +122,7 @@ describe("os gatilhos de pending", () => {
   });
 });
 
-describe("o que falta fazer nunca fica escondido (ajuste 1 da revisão)", () => {
+describe("a transferência não esconde o que falta fazer (ajuste 1 da revisão)", () => {
   // O app soma lançamentos diferentes numa linha só: exigir que uma linha da
   // origem desse conta de tudo descartava a que faltava fazer, e o prato que
   // ninguém preparou aparecia pronto.

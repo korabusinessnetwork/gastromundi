@@ -104,19 +104,32 @@ export function rodadasDaComanda(comanda) {
   return cartoes;
 }
 
+// Os itens e as rodadas de uma comanda são o retrato de um instante só, e trocam
+// juntos: com a lista de itens velha, o que acabaram de cancelar sobraria sem rodada
+// e apareceria como pedido novo. `lido_em` é a hora do banco nesse instante: com a
+// rede lenta, o que chega por último pode ser mais velho do que já está na tela.
+const maisNova = (naTela, lido_em) => Date.parse(naTela?.lido_em) > Date.parse(lido_em);
+
 /**
- * A comanda da tela depois da resposta de um avanço. Os itens e as rodadas trocam
- * juntos, porque são o retrato de um instante só: com a lista de itens velha, o que
- * acabaram de cancelar sobraria sem rodada e apareceria como pedido novo.
- *
- * `lido_em` é a hora do banco em que cada retrato foi tirado. Com a rede lenta, o
- * tempo real pode ter trazido antes o que outra estação fez depois, e aí a tela já
- * está mais nova que a resposta.
+ * A comanda da tela depois da resposta de um avanço. `vista` é a comanda de quando
+ * tocaram: a lista relida e o tempo real por Broadcast não trazem a hora, e aí o que
+ * mudou na tela depois do toque é que vale.
  */
-export function comARespostaDoBanco(comanda, { items, cozinha_rodadas, lido_em }) {
-  if (!Array.isArray(items) || !Array.isArray(cozinha_rodadas)) return comanda;
-  if (Date.parse(comanda.lido_em) > Date.parse(lido_em)) return comanda;
-  return { ...comanda, items, cozinha_rodadas, lido_em };
+export function comARespostaDoBanco(naTela, vista, { items, cozinha_rodadas, lido_em }) {
+  if (!Array.isArray(items) || !Array.isArray(cozinha_rodadas)) return naTela;
+  if (naTela.lido_em ? maisNova(naTela, lido_em) : naTela !== vista) return naTela;
+  return { ...naTela, items, cozinha_rodadas, lido_em };
+}
+
+/**
+ * A comanda da tela depois de uma mudança que chegou ao vivo. O tempo real pode
+ * omitir a coluna grande que não mudou (a lista de itens, quando só a rodada
+ * avançou): vale a que já estava na tela.
+ */
+export function comAMudancaAoVivo(naTela, nova, lido_em) {
+  const comanda = { ...naTela, ...nova, lido_em };
+  if (!maisNova(naTela, lido_em)) return comanda;
+  return { ...comanda, items: naTela.items, cozinha_rodadas: naTela.cozinha_rodadas, lido_em: naTela.lido_em };
 }
 
 /** "2ª rodada". A primeira é o pedido da mesa, e não precisa de nome. */

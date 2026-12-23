@@ -41,12 +41,13 @@ export function usePainelDaCozinha() {
   const usuario = currentUser?.username;
 
   const moverSoEsta = async (rodada, passo) => {
+    const vista = pedidos.find((p) => p.id === rodada.id);
     const { data, error } = await moverRodada(rodada.id, rodada.n, passo);
     if (error) {
       if (error.code === "P0002") recarregar();
       return error;
     }
-    if (data) guardarResposta(rodada.id, data);
+    if (data) guardarResposta(vista, data);
     if (data?.moveu !== true) return { mexeram: true, situacao: data?.situacao };
     // Quem tocou pode ter saído enquanto o banco respondia: o registro iria com o
     // nome e no estabelecimento de quem entrou.
