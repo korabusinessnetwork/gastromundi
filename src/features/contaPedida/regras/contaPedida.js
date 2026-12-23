@@ -115,7 +115,7 @@ export function tempoDaConta(pedido, agora = Date.now()) {
   return label === "agora" ? "Pediu a conta agora" : `Pediu a conta há ${label.replace(/^(\d+)min$/, "$1 min")}`;
 }
 
-/** "Conta pedida às 21:14", ou com a data quando foi em outro dia. */
+// O texto com a hora do estabelecimento, e com a data quando foi em outro dia.
 function comAHora(texto, iso, agora) {
   const fuso = fusoDoEstabelecimento();
   const quando = new Date(iso);
@@ -125,6 +125,7 @@ function comAHora(texto, iso, agora) {
   return `${texto} em ${dia}, às ${hora}`;
 }
 
+/** "Conta pedida às 21:14", ou com a data quando foi em outro dia. */
 export function quandoPediu(pedido, agora = Date.now()) {
   return comAHora("Conta pedida", pedido.pedido_em, agora);
 }
@@ -135,6 +136,16 @@ const DESFECHOS = { entregue: "Conta entregue", cancelado: "Pedido de conta canc
 export function textoDoDesfecho(pedido, agora = Date.now()) {
   const texto = DESFECHOS[pedido?.desfecho];
   return texto ? comAHora(texto, pedido.encerrado_em, agora) : null;
+}
+
+/**
+ * Para quem tocou em "Conta entregue" num pedido que já tinha terminado de outro
+ * jeito. null quando a conta ficou mesmo como entregue.
+ */
+export function textoDoJaEncerrado(numero, pedido) {
+  if (!pedido || pedido.desfecho === "entregue") return null;
+  const como = pedido.desfecho === "cancelado" ? "cancelado" : "encerrado";
+  return `${fmtComanda(numero)}: o pedido de conta já tinha sido ${como}.`;
 }
 
 const quantidade = (valor) => Number(valor ?? 1) || 0;

@@ -16,12 +16,19 @@ vi.mock("@/lib/supabase", async () => {
 });
 vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
 // `real`: a trava é o gancho de verdade, sobre as funções do contexto.
-const trava = vi.hoisted(() => ({ comandas: [], bloqueio: null, real: false }));
+// `aoDesenhar`: roda uma vez no próximo desenho da tela, antes dos efeitos dela.
+const trava = vi.hoisted(() => ({ comandas: [], bloqueio: null, real: false, aoDesenhar: null }));
 vi.mock("@/hooks/useTravaComanda", async (original) => {
   const { useTravaComanda: deVerdade } = await original();
+  const { useLayoutEffect } = await import("react");
   return {
     useTravaComanda: (comanda, ativo) => {
       trava.comandas.push(comanda?.id ?? null);
+      useLayoutEffect(() => {
+        const rodar = trava.aoDesenhar;
+        trava.aoDesenhar = null;
+        rodar?.();
+      });
       const resposta = deVerdade(trava.real ? comanda : null, ativo);
       return trava.real ? resposta : { bloqueio: trava.bloqueio };
     },
@@ -85,10 +92,11 @@ beforeEach(() => {
   trava.comandas = [];
   trava.bloqueio = null;
   trava.real = false;
+  trava.aoDesenhar = null;
   agora = Date.parse("2026-12-23T00:14:30Z");
   vi.spyOn(Date, "now").mockImplementation(() => agora);
 });
-afterEach(() => { pausarTempoReal(); vi.restoreAllMocks(); });
+afterEach(() => { pausarTempoReal(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("o garçom pede a conta", () => {
   it("um toque avisa o caixa, a folha confirma a hora e o botão vira Cancelar pedido de conta", async () => {
@@ -330,6 +338,40 @@ describe("a folha aberta não atrapalha quem vai cobrar", () => {
     expect(app.liberarTrava.mock.calls).toEqual([["ORDEM7"]]);
     await chegaDoBanco(encerrado("cancelado", outro));
     expect(travas()).toEqual(["ORDEM7", "ORDEM7"]);
+  });
+
+  // Segundo ajuste da revisão. O fim do fechamento (300 ms) e o toque podem cair
+  // depois de a tela desenhar a comanda que mudou e antes de os efeitos rodarem.
+  describe("a comanda que muda na lista enquanto a folha fecha", () => {
+    const NOVE = comanda({ id: "ORDEM9", comanda: "9" });
+    const renovada = () => comanda({ editando_desde: "2026-12-23T00:14:30Z" });
+    async function fecharFolha() {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+      await montar({ pending: [comanda(), NOVE] });
+      abaComandas();
+      await clicar(/^Comanda 7/);
+      expect(travas()).toEqual(["ORDEM7"]);
+      await clicar("Fechar");
+    }
+
+    it("no fim do fechamento, a trava é solta e não volta a ser renovada", async () => {
+      await fecharFolha();
+      trava.aoDesenhar = () => vi.advanceTimersByTime(300);
+      await mudar({ pending: [renovada(), NOVE] });
+      expect(app.liberarTrava.mock.calls).toEqual([["ORDEM7"]]);
+      expect(trava.comandas.at(-1)).toBe(null);
+      await act(async () => { vi.advanceTimersByTime(62_000); });
+      expect(app.renovarTrava).not.toHaveBeenCalled();
+    });
+
+    it("no toque em outra comanda, a folha que abre é a da outra, e a trava é a dela", async () => {
+      await fecharFolha();
+      trava.aoDesenhar = () => fireEvent.click(screen.getByRole("button", { name: /^Comanda 9/ }));
+      await mudar({ pending: [renovada(), NOVE] });
+      expect(screen.getByRole("dialog", { name: "Detalhe de Comanda 9" })).toBeInTheDocument();
+      expect(app.liberarTrava.mock.calls).toEqual([["ORDEM7"]]);
+      expect(travas()).toEqual(["ORDEM7", "ORDEM9"]);
+    });
   });
 
   it("sem a migration e sem internet, a folha continua a de antes", async () => {

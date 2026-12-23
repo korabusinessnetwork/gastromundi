@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import {
   pedidosDaLista, aplicarPedido, contasDasComandas, comandasQuePediram, pediramNaFrente,
   tempoDaConta, quandoPediu, itensDepoisDoPedido, textoItensDepois, textoDoAviso, recusaDaConta,
-  ultimoDesfecho, textoDoDesfecho,
+  ultimoDesfecho, textoDoDesfecho, textoDoJaEncerrado,
 } from "./contaPedida";
 import { RECUSA_DA_MENSALIDADE_NO_BANCO } from "@/features/caixa/regras/avisosDoCancelamento";
 import { definirFusoDoEstabelecimento } from "@/utils/datas";
@@ -81,6 +81,14 @@ describe("como terminou o último pedido", () => {
   it("sem desfecho que a pessoa entenda, não escreve nada", () => {
     expect(textoDoDesfecho(null, AGORA)).toBe(null);
     expect(textoDoDesfecho(pedido({ encerrado_em: "2026-12-23T00:16:00+00:00", desfecho: "comanda_fechada" }), AGORA)).toBe(null);
+  });
+
+  it("quem toca em Conta entregue num pedido que já tinha terminado lê como ele terminou", () => {
+    expect(textoDoJaEncerrado("7", cancelado)).toBe("Comanda 7: o pedido de conta já tinha sido cancelado.");
+    expect(textoDoJaEncerrado("Balcão", pedido({ desfecho: "comanda_fechada" }))).toBe("Balcão: o pedido de conta já tinha sido encerrado.");
+    expect(textoDoJaEncerrado("7", entregue)).toBe(null);
+    // A resposta de quem já saiu do sistema vem sem o pedido.
+    expect(textoDoJaEncerrado("7", undefined)).toBe(null);
   });
 });
 

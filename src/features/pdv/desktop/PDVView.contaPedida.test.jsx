@@ -263,9 +263,10 @@ describe("Frente de Caixa, mesa que pediu a conta", () => {
       expect(desfazer()).not.toBeInTheDocument();
     });
 
-    it("o pedido que o garçom cancelou antes do toque não oferece Desfazer", async () => {
+    it("o pedido que o garçom cancelou antes do toque não oferece Desfazer, e a tela diz que já estava cancelado", async () => {
       await tocarEmEntregue();
       await responde(ENCERRADO("cancelado"));
+      expect(notify.mock.calls).toEqual([["Comanda 7: o pedido de conta já tinha sido cancelado."]]);
       expect(screen.queryByText(/ediu a conta/)).not.toBeInTheDocument();
       expect(desfazer()).not.toBeInTheDocument();
       expect(screen.queryByText(/Conta entregue/)).not.toBeInTheDocument();

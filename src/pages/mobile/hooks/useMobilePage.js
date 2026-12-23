@@ -165,7 +165,12 @@ export function useMobilePage() {
   // Pelo id, e não pelo número: a que saiu do caixa pode já ter outra no lugar. A
   // folha guarda a última versão vista, para quando a comanda some da lista.
   const vivaNaLista = detalheComanda ? abertas.find((o) => o.id === detalheComanda.id) : null;
-  useEffect(() => { if (vivaNaLista) setDetalheComanda(vivaNaLista); }, [vivaNaLista]);
+  // Só enquanto a folha é dela: o fim do fechamento, ou o toque em outra comanda, pode
+  // cair entre a lista mudar e este efeito rodar, e ela voltaria a ser segurada sem
+  // folha nenhuma na tela.
+  useEffect(() => {
+    if (vivaNaLista) setDetalheComanda((atual) => (atual?.id === vivaNaLista.id ? vivaNaLista : atual));
+  }, [vivaNaLista]);
   const naFolha = vivaNaLista ?? detalheComanda;
   const comandaEmEdicao = naFolha
     ? contaPedida.jaPediu(naFolha.id) && !excluindoItem ? null : naFolha

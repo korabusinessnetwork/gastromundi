@@ -152,7 +152,8 @@ nela. Sem internet não há botão que falhe: a tela diz para ir ao caixa.
 20. A migration aplica duas vezes sem erro e chega aos outros aparelhos nos dois modos do tempo real. Prova: "a
     migration 20270312_pedir_a_conta aplica de novo sem erro"; bloco 8 do cenário 142.
 
-Os critérios 21 a 27 estão na seção "Ajuste 1 da revisão", e os 28 a 35, em "Ajuste da revisão".
+Os critérios 21 a 27 estão na seção "Ajuste 1 da revisão", os 28 a 35, em "Ajuste da revisão", e os 36 a 38, em
+"Segundo ajuste da revisão".
 
 ## 6. Edge cases
 - **Conta paga no mesmo instante do pedido**: o pedido nasce sem comanda, nenhuma tela o mostra, e o próximo pedido o
@@ -169,7 +170,9 @@ Os critérios 21 a 27 estão na seção "Ajuste 1 da revisão", e os 28 a 35, em
 - **Relógio do aparelho errado**: o "há 3 min" erra junto, porque a hora do pedido é a do banco. Relógio atrasado mostra
   "Pediu a conta agora". A ordem da lista não depende do aparelho. Relógio acertado para trás não desliga botão nenhum.
 - **O caixa toca em Conta entregue num pedido que o garçom acabou de cancelar** (ou o contrário): vale o que está gravado.
-  A resposta do banco traz o desfecho, e a tela escreve esse, e não o que a pessoa tentou fazer.
+  A resposta do banco traz o desfecho, e a tela escreve esse, e não o que a pessoa tentou fazer: na folha do celular, na
+  linha acima do botão; no computador, no aviso que some sozinho ("Comanda 7: o pedido de conta já tinha sido
+  cancelado.").
 - **A comanda some da lista junto com todas as outras**: pode ser o login vencido ou a mensalidade, e a folha fica aberta.
 - **App aberto sem internet**: o destaque não vai na cópia guardada, e aparece quando a internet volta.
 - **O cartão novo entra em cima e empurra a grade** enquanto o caixa mira outro número: o toque errado abre outra
@@ -387,3 +390,43 @@ cancelou; a folha fechando com a lista inteira vazia; a folha sem trava depois d
 uma hora para trás; e a trava pedida para a comanda nova (`ORDEM7B`). `npm run lint` sem erro; `npm test` 637 arquivos e
 10095 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 2204 conferências, 0 falhas, com a migration aplicando
 duas vezes. A folha foi conferida por imagem, em 360 px, com o CSS real. Migration ainda não aplicada no Supabase.
+
+## Segundo ajuste da revisão (2026-12-23)
+A revisão independente achou um defeito que o ajuste anterior abriu, e dois acertos pequenos. Os três foram confirmados no
+código e feitos. Nenhum foi contestado. A migration, o cenário 142 e a guarda SQL não mudaram.
+
+**O que mudou**
+1. **A folha que fecha solta a comanda sempre** (obrigatório). O ajuste anterior passou a guardar na folha a última versão
+   vista da comanda, e regravava essa versão sem conferir se a folha ainda era dela. Se a comanda mudasse na lista nos
+   últimos instantes do fechamento, o fim do fechamento a esquecia e o efeito a devolvia: a folha sumia da tela e a
+   comanda continuava segura, renovada a cada 30 s, com o caixa lendo "em uso por Bruno". Agora só regrava enquanto a
+   folha é daquela comanda.
+   O teste mostrou uma variante que a revisão não tinha citado, com a mesma causa e a mesma correção: tocar em outra
+   comanda nesse mesmo instante abria a folha da **anterior**, e o garçom que tocou na 9 via a 7.
+2. **No computador, quem toca em "Conta entregue" num pedido que o garçom acabou de cancelar** lê "Comanda 7: o pedido de
+   conta já tinha sido cancelado.". Antes a mesa só saía do destaque, calada, e o caixa podia levar a conta à toa. Para
+   isso, `pedirConta`, `cancelarConta`, `entregarConta` e `desfazerEntrega` devolvem também o pedido como ficou no banco.
+   A frase começa pelo nome da comanda, como as outras da tela, porque comanda com nome não tem gênero certo ("da Mesa
+   VIP", "do Balcão").
+3. **O comentário de `quandoPediu`** tinha ficado em cima da função interna `comAHora`. Cada uma tem o seu.
+
+**Por que é intuitivo.** A pessoa tocou num botão e a mesa sumiu: a frase diz o que houve com aquela mesa, no lugar dos
+outros avisos do caixa, sem pedir nada dela.
+
+**Critérios novos**
+36. A comanda que muda na lista no fim do fechamento da folha tem a trava solta, e ela não volta a ser renovada. Prova: "no
+    fim do fechamento, a trava é solta..." em `MobilePage.contaPedida.test.jsx`.
+37. O toque em outra comanda, no mesmo instante, abre a folha da que foi tocada e segura só ela. Prova: "no toque em outra
+    comanda, a folha que abre é a da outra..." em `MobilePage.contaPedida.test.jsx`.
+38. No computador, Conta entregue num pedido que já tinha terminado de outro jeito diz como ele terminou, e não oferece
+    Desfazer. Prova: "o pedido que o garçom cancelou antes do toque..." em `PDVView.contaPedida.test.jsx`; "quem toca em
+    Conta entregue num pedido que já tinha terminado..." nas regras.
+
+**Como o teste pega o instante.** Entre a tela desenhar a comanda nova e os efeitos dela rodarem não há espera que um teste
+comum enxergue. A trava de mentira desta suíte ganhou `aoDesenhar`, que roda uma vez bem nesse ponto, e é ali que o teste
+faz passar os 300 ms ou toca na outra comanda. Sem sorteio de tempo: na versão anterior os dois falham sempre.
+
+**Resultado.** 3 testes novos e 1 ampliado. Vistos falhando antes pelo motivo certo: `liberarTrava` nunca chamada com a folha
+fechada; a folha da Comanda 7 aberta depois do toque na 9; e nenhum aviso para o caixa que tocou no pedido cancelado.
+`npm run lint` sem erro; `npm test` 637 arquivos e 10098 testes, verde; `npm run build` limpo. Sem banco: os cenários não
+rodaram, porque nada do banco mudou. Migration ainda não aplicada no Supabase.

@@ -35,7 +35,7 @@ import "./PDVView.css";
 import { ehGerencia } from "@/constants/roles";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { useContasPedidas } from "@/features/contaPedida/hooks/useContasPedidas";
-import { pediramNaFrente, textoDoAviso } from "@/features/contaPedida/regras/contaPedida";
+import { pediramNaFrente, textoDoAviso, textoDoJaEncerrado } from "@/features/contaPedida/regras/contaPedida";
 import AvisoContaEntregue from "@/features/contaPedida/componentes/AvisoContaEntregue";
 import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { tocarBipPedido } from "@/features/delivery/regras/deliveryAlertas";
@@ -82,8 +82,11 @@ export default function PDVView({ notify }) {
     : null;
   useEffect(() => { if (entregueId && !contaEntregue) setEntregueId(null); }, [entregueId, contaEntregue]);
   const handleContaEntregue = async (comanda) => {
-    const { error } = await entregarConta(contas[comanda.id]);
-    if (error) notify?.(error.message, "err");
+    const { error, pedido } = await entregarConta(contas[comanda.id]);
+    if (error) { notify?.(error.message, "err"); return; }
+    // O garçom cancelou antes do toque: a mesa sai do destaque, e a tela diz por quê.
+    const jaEncerrado = textoDoJaEncerrado(comanda.comanda, pedido);
+    if (jaEncerrado) notify?.(jaEncerrado);
     else setEntregueId(comanda.id);
   };
   const handleDesfazerEntrega = async (comanda) => {

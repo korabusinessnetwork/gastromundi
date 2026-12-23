@@ -180,7 +180,8 @@ export function useContasPedidas({ aoChegar, comandaDaFolha = null } = {}) {
     mudancas.current += 1;
     conhecidos.current?.add(linha.id);
     setPedidos((prev) => aplicarPedido(prev, linha));
-    return { error: null };
+    // Como ficou no banco, que pode não ser o que a pessoa tentou fazer.
+    return { error: null, pedido: linha };
   };
 
   const pedir = async (acao, comanda) => {

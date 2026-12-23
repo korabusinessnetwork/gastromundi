@@ -185,7 +185,7 @@ describe("pedir, cancelar e entregar", () => {
     const { result } = await abrir();
     let r;
     await act(async () => { r = await result.current.pedirConta(SETE); });
-    expect(r).toEqual({ error: null });
+    expect(r).toEqual({ error: null, pedido: linha() });
     expect(rpcs()).toEqual([{ rpc: "pedir_conta", args: [{ p_comanda_id: "c7" }] }]);
     expect(result.current.contas.c7.id).toBe("p1");
     // O tempo real devolve a mesma linha para este aparelho também.
@@ -261,7 +261,7 @@ describe("a comanda que já pediu a conta, e desfazer a entrega", () => {
     const { result } = await abrir();
     let r;
     await act(async () => { r = await result.current.desfazerEntrega(SETE); });
-    expect(r).toEqual({ error: null });
+    expect(r).toEqual({ error: null, pedido: linha({ id: "p3", pedido_por: "Caio" }) });
     expect(rpcs()).toEqual([{ rpc: "pedir_conta", args: [{ p_comanda_id: "c7" }] }]);
     expect(result.current.contas.c7.id).toBe("p3");
     expect(aoChegar).not.toHaveBeenCalled();

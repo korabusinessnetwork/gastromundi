@@ -98,8 +98,9 @@ hora quem está esperando e há quanto tempo (rodada 252).
 - **Toque errado em "Conta entregue" tem volta.** No computador, o aviso "Conta entregue, Comanda 7." fica uns
   segundos com o botão Desfazer. Desfazer é um pedido novo: a comanda volta para a lista com o tempo contando de agora
   e o nome de quem desfez. O aviso só aparece para quem ainda está na lista ou no mapa, e nunca para um pedido que o
-  garçom cancelou. E, por um instante depois que a lista de quem espera muda, o toque em "Conta entregue" não vale, para
-  o segundo toque não tirar o destaque da mesa seguinte.
+  garçom cancelou: aí a tela diz "Comanda 7: o pedido de conta já tinha sido cancelado.". E, por um instante depois que a
+  lista de quem espera muda, o toque em "Conta entregue" não vale, para o segundo toque não tirar o destaque da mesa
+  seguinte.
 - **Item lançado depois do pedido não tira o destaque:** o cartão passa a dizer "+2 itens depois do pedido", para o
   caixa não entregar a conta antiga.
 - **A comanda travada por outro aparelho também pode pedir a conta**, porque o aviso não mexe nela. E a folha da
