@@ -3,6 +3,26 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AA. Taxa da maquininha, cozinha por rodada, pedir a conta e dois consertos (rodadas 250 a 254)
+
+Ordem: primeiro o deploy do app, depois as migrations. O app novo funciona sem elas, só que as novidades ficam escondidas.
+
+1. **Antes, três consultas só de leitura:**
+   - os produtos ativos com "Vai para a cozinha preparar" desligado (specs/cozinha-por-rodada.md, seção 7). Depois da
+     `20270311` eles somem da cozinha quando lançados sozinhos, e hoje não há tela para religar;
+   - as duas da `20270313` (specs/so-gestao-ativa-muda-a-config.md, seção 9): gestão que ficaria sem salvar a configuração.
+2. **Aplicar, nesta ordem:** `20270313_so_gestao_ativa_muda_a_config`, `20270310_taxas_dos_meios_de_pagamento`,
+   `20270312_pedir_a_conta` e, de preferência fora do pico, `20270311_cozinha_por_rodada`.
+3. **Cadastrar as taxas** em Configurações, Meios de Pagamento, com os números do contrato. Se a taxa já é lançada como
+   despesa, escolher um jeito só.
+4. **Recarregar primeiro o caixa, depois os celulares.** O caixa com a versão antiga não mostra a mesa que pediu a conta.
+5. **Decidir:**
+   - a trava do Console da Kora (TD071), antes de dar esse acesso a uma segunda pessoa;
+   - as outras tabelas que ainda aceitam o acesso antigo de quem foi desligado (TD072);
+   - se as três opções de quando imprimir voltam para Configurações: sem tela desde 2026-11-30, elas são Imprimir sozinho
+     ao lançar o pedido, Imprimir a conta ao fechar a comanda e Este computador imprime os pedidos do Palm;
+   - a taxa por número de parcelas, que pede o caixa guardar em quantas vezes o cliente pagou.
+
 ## Z. O estoque do delivery baixa junto com a venda (2026-12-22, sessão do delivery)
 
 1. **[feito em 2026-12-23, com a sua autorização, depois do deploy do app; antes: a consulta abaixo vazia e o vigia sem

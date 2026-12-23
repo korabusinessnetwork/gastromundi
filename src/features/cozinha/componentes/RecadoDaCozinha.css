@@ -1,9 +1,9 @@
-/* O resultado do último aviso da cozinha (rodada 231), preso no pé da tela, no
-   computador e no celular. A tela do celular rola inteira, e no topo ele ficava
-   fora da vista de quem tocou num item no meio da lista; no computador, entrando
-   no fluxo, empurrava as colunas no meio do serviço. A folga de baixo passa da
-   barra de abas do celular e do aviso de sem internet. Só tokens --gm-*
-   (white-label, decisão 017). */
+/* O resultado do último toque na cozinha, o Acabou (rodada 231) e o avanço que não
+   saiu (rodada 251), preso no pé da tela, no computador e no celular. A tela do
+   celular rola inteira, e no topo ele ficava fora da vista de quem tocou num item no
+   meio da lista; no computador, entrando no fluxo, empurrava as colunas no meio do
+   serviço. A folga de baixo passa da barra de abas do celular e do aviso de sem
+   internet. Só tokens --gm-* (white-label, decisão 017). */
 .recado-cozinha {
   position: fixed;
   left: 12px;

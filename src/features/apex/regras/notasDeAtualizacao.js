@@ -21,8 +21,18 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-23",
-    titulo: "Estoque do delivery baixando junto com a venda",
+    titulo: "Taxa da maquininha no lucro, cozinha por rodada, pedir a conta pelo celular e estoque do delivery junto com a venda",
     itens: [
+      { tipo: "novo", texto: "Em Configurações, Meios de Pagamento, o gerente ou o administrador informa quanto cada maquininha desconta e em quantos dias o dinheiro cai. O Financeiro mostra o lucro já sem as taxas. A taxa nova vale daqui para a frente, sem mudar os meses passados." },
+      { tipo: "novo", texto: "O Financeiro mostra quanto do que já foi vendido ainda vai cair na conta: hoje, amanhã, nos próximos 7 dias e depois. São estimativas, e a tela diz isso." },
+      { tipo: "novo", texto: "Na cozinha, o que a mesa pede depois vira um cartão novo na fila, com a própria hora. Antes, o item novo ficava escondido num pedido que já dizia Pronto." },
+      { tipo: "novo", texto: "O quadro Total a fazer, no alto da cozinha, soma cada produto de todas as comandas que estão na fila ou em preparo." },
+      { tipo: "novo", texto: "Tocou errado na cozinha? Voltar para a fila e Voltar para o preparo desfazem o último passo." },
+      { tipo: "novo", texto: "O garçom toca em Pedir a conta no celular e o caixa é avisado na hora. A comanda vai para o começo da lista, com há quanto tempo pediu. O botão Conta entregue tira o destaque." },
+      { tipo: "melhoria", texto: "Quem deixa de ser gerente ou administrador perde na hora o poder de mudar as configurações, inclusive o limite de retirada sem senha." },
+      { tipo: "corrigido", texto: "Criar, renomear ou excluir uma categoria não apaga mais as que outro aparelho criou. Se os dois mexerem na mesma, a tela avisa." },
+      { tipo: "corrigido", texto: "A configuração de impressão guardada no aparelho não se perde mais quando o sistema não consegue ler a do servidor." },
+      { tipo: "melhoria", texto: "Os Manuais explicam a taxa da maquininha, o pedido de conta e as rodadas da cozinha." },
       { tipo: "interno", texto: "A baixa do estoque junto com a venda do delivery passou a valer no banco em uso." },
     ],
   },

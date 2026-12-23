@@ -487,8 +487,23 @@ CREATE TABLE public.pending (
   updated_at timestamptz NOT NULL DEFAULT now(),
   mesa       text,
   apelido    text,
+  status_cozinha  text NOT NULL DEFAULT 'aguardando' CHECK (status_cozinha IN ('aguardando', 'em_preparo', 'pronto')), -- 20260711
+  em_preparo_em   timestamptz, -- 20260711
+  pronto_em       timestamptz, -- 20260711
+  cozinha_rodadas jsonb,       -- 20270311
   tenant_id  uuid NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
 );
+-- 20270311 (rodada 251): cada lançamento é uma rodada na cozinha, em
+-- cozinha_rodadas ([{n, situacao, chegou_em, em_preparo_em, em_preparo_por,
+-- pronto_em, pronto_por, itens: {uid ou "#posição": quantidade}}]). O gatilho
+-- pending_cozinha_2_rodadas confere as rodadas com os itens a cada gravação
+-- (item novo vira rodada em Aguardando, com a hora em que chegou ao banco; o novo
+-- que tem produzivel = false não entra; o transferido chega como estava na origem,
+-- sem o nome de quem preparou) e a falha dele não impede a venda: a comanda é
+-- gravada sem aceitar a situação que veio na gravação. O
+-- pending_cozinha_1_so_pelo_banco joga fora o que o navegador mandar nela. Quem
+-- avança ou volta é cozinha_mover_rodada.
+-- status_cozinha, em_preparo_em e pronto_em são o resumo: a rodada menos adiantada.
 
 -- ── pedidos_de_conta — 20270312_pedir_a_conta.sql ─────────────
 -- A mesa pediu a conta, avisado pelo celular do garçom (rodada 252). Vale
@@ -1861,6 +1876,10 @@ CREATE TABLE public.vigia_conferencias (
 -- marcar_produto_acabou(p_produto_id bigint, p_so_hoje boolean) / desmarcar_produto_acabou(p_produto_id bigint) → 20270302
 --   (a cozinha avisa que acabou ou que voltou; exigem a permissão Cozinha efetiva, cadastro ativo e mensalidade
 --    em dia; só gravam em produtos_em_falta)
+-- cozinha_mover_rodada(p_comanda_id text, p_rodada int, p_de text, p_para text) → 20270311
+--   (avança ou volta um passo de uma rodada da comanda; exige a permissão Cozinha, como a de cima, e a situação que
+--    a tela viu: se outra estação mexeu antes, devolve moveu = false. Devolve sempre os itens e as rodadas como
+--    estão, com a hora, para a tela trocar os dois juntos)
 -- produto_acabou(bigint, uuid) / combo_acabou(uuid, uuid)   → 20270302 (só o servidor: a regra que cardapio_publico,
 --   montar_grupo_escolha_delivery e criar_pedido_delivery consultam)
 -- salvar_taxa_pagamento(p_estabelecimento uuid, p_metodo text, p_taxa numeric, p_dias int, p_vale_desde date, p_anteriores boolean) → 20270310
@@ -1945,6 +1964,7 @@ CREATE TABLE public.vigia_conferencias (
 -- products              → products_select_auth ; products_write_gerente_admin
 -- pending               → pending_all_auth (qualquer logado)
 -- pedidos_de_conta      → 20270312: pedidos_de_conta_select_auth (qualquer logado) + RESTRICTIVE de isolamento e da mensalidade (pedidos_de_conta_assinatura); escrita só pelas funções
+--                         (desde a 20270311 o que o usuário comum grava em cozinha_rodadas é jogado fora por gatilho)
 -- sales                 → sales_all_caixa_up (caixa/gerente/admin)
 -- vendas                → vendas_all_caixa_up (caixa/gerente/admin) — TD009 etapa 1
 -- venda_itens           → venda_itens_all_caixa_up (caixa/gerente/admin) — TD009 etapa 1

@@ -1,3 +1,22 @@
+## Rodadas 250 a 254, três novidades e dois consertos em paralelo, 2026-12-23
+- Pedido do dono: "Pode começar as próximas features em paralelo" e, depois, os dois consertos de segurança anotados.
+- 250, taxa da maquininha e quando o dinheiro cai: migration 20270310, cenário 140, spec specs/taxa-da-maquininha.md.
+- 251, cozinha por rodada com o total a fazer: migration 20270311, cenário 141, spec specs/cozinha-por-rodada.md.
+- 252, pedir a conta pelo celular do garçom: migration 20270312, cenário 142, spec specs/pedir-a-conta.md.
+- 253, só gestão ativa muda a configuração (TD060): migration 20270313, cenário 143, spec
+  specs/so-gestao-ativa-muda-a-config.md.
+- 254, leitura vazia não apaga a impressão nem as categorias (parte do TD061): sem banco, spec
+  specs/leitura-vazia-nao-apaga-impressao.md.
+- Cada uma com construção em cópia isolada, revisão adversarial até a aprovação e revisão de segurança com três focos e
+  verificadores. O limite de uso de 5 horas parou quatro delas no meio, retomadas do cache e de um commit parcial.
+- Na integração: a frase do lucro que acusava mudança que não houve (250); a janela Categorias que fechava no meio da troca
+  (254); a resposta atrasada e a folha que apagava a seguinte (252); a assinatura curta na busca da cozinha (251); os Manuais
+  das três novidades; as decisões 058 e 059; os débitos TD071 a TD076.
+- Verificação com tudo junto e a main (Manuais, emissor de notas, delivery e combo): lint sem erro, build limpo, suíte 675
+  arquivos e 10974 testes, cenários 2591 conferências e 0 falhas.
+- Aprendizado: a pasta temporária é dividida entre os agentes, e um deles a apagou inteira. As instruções passaram a exigir
+  subpasta própria.
+- Falta o dono: autorizar a publicação e, depois do deploy, as quatro migrations (seção AA das pendências).
 ## Merge das rodadas 230 a 236 e migrations 20270301 a 20270304 aplicadas em produção, 2026-12-22
 - PR #326 mesclado na main depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então, com outra
   autorização dele, as quatro migrations foram aplicadas, cada uma em transação única, na ordem 20270304, 20270301,

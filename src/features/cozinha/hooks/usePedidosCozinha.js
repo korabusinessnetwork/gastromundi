@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { assinarMudancas } from "@/lib/dados/tempoReal";
 import { listarPedidosCozinha } from "@/features/cozinha/dados/cozinha";
+import { comAMudancaAoVivo, comARespostaDoBanco } from "@/features/cozinha/regras/rodadas";
 import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
 
 /**
@@ -11,16 +12,21 @@ import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
  * Expõe `erro` de propósito: se a busca falha, uma cozinha cheia vê a mesma
  * tela de cozinha vazia e simplesmente para de produzir. Painel vazio e
  * painel quebrado precisam ser distinguíveis a metros de distância.
- * Expõe `recarregar` para o cozinheiro tentar de novo sem sair da tela.
+ * Expõe `recarregar` para o cozinheiro tentar de novo sem sair da tela, e
+ * `guardarResposta` para a resposta de um avanço aparecer sem esperar o tempo real.
+ * O que chega guarda a hora do banco em `lido_em`, para o que demorou a chegar não
+ * passar por cima do que é mais novo.
+ *
+ * @param {string|null|undefined} tenantId - o estabelecimento aberto, para a lista vazia ter prova
  */
-export function usePedidosCozinha() {
+export function usePedidosCozinha(tenantId) {
   const [pedidos, setPedidos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState(null);
 
   const recarregar = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await listarPedidosCozinha();
+    const { data, error } = await listarPedidosCozinha(tenantId);
     if (error) {
       // Mantém o que já estava na tela: é melhor a lista de 1 minuto atrás do
       // que apagar pedidos reais que a cozinha ainda precisa fazer.
@@ -30,7 +36,7 @@ export function usePedidosCozinha() {
       setPedidos((data ?? []).filter(p => Array.isArray(p.items) && p.items.length > 0));
     }
     setLoading(false);
-  }, []);
+  }, [tenantId]);
 
   useEffect(() => { recarregar(); }, [recarregar]);
 
@@ -43,16 +49,16 @@ export function usePedidosCozinha() {
   useEffect(() => {
     return assinarMudancas("cozinha-pedidos-realtime", { table: "pending" }, (payload) => {
         if (payload.eventType === "INSERT") {
-          const novo = payload.new;
+          const novo = { ...payload.new, lido_em: payload.commit_timestamp };
           if (!Array.isArray(novo.items) || novo.items.length === 0) return;
           setPedidos(prev => prev.find(p => p.id === novo.id) ? prev : [...prev, novo]);
         } else if (payload.eventType === "UPDATE") {
-          const atualizado = payload.new;
           setPedidos(prev => {
+            const existe = prev.find(p => p.id === payload.new.id);
+            const atualizado = comAMudancaAoVivo(existe, payload.new, payload.commit_timestamp);
             if (!Array.isArray(atualizado.items) || atualizado.items.length === 0) {
               return prev.filter(p => p.id !== atualizado.id);
             }
-            const existe = prev.find(p => p.id === atualizado.id);
             return existe
               ? prev.map(p => (p.id === atualizado.id ? atualizado : p))
               : [...prev, atualizado];
@@ -64,5 +70,10 @@ export function usePedidosCozinha() {
     });
   }, []);
 
-  return { pedidos, loading, erro, recarregar };
+  /** `vista` é a comanda como estava na tela quando tocaram no cartão dela. */
+  const guardarResposta = useCallback((vista, resposta) => {
+    setPedidos(prev => prev.map(p => (p.id === vista.id ? comARespostaDoBanco(p, vista, resposta) : p)));
+  }, []);
+
+  return { pedidos, loading, erro, recarregar, guardarResposta };
 }
