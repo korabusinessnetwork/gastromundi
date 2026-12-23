@@ -85,6 +85,13 @@ describe("rotuloMetodo", () => {
     expect(rotuloMetodo("custom_")).toBe("custom_");
   });
 
+  it.each(["constructor", "toString", "hasOwnProperty", "__proto__"])("%s sai como texto, e não como a função ou o objeto que todo objeto tem", (id) => {
+    expect(rotuloMetodo(id)).toBe(id);
+    expect(rotuloMetodo(id, { pix: "PIX Loja" })).toBe(id);
+    expect(rotuloMetodo(id, null)).toBe(id);
+    expect(rotuloMetodo(id, Object.fromEntries([[id, "Vale da casa"]]))).toBe("Vale da casa");
+  });
+
   it("retorna travessão para vazio/nulo (nunca 'undefined' na tela)", () => {
     expect(rotuloMetodo(null)).toBe("—");
     expect(rotuloMetodo(undefined)).toBe("—");
