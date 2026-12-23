@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-23",
     titulo: "Taxa da maquininha no lucro, cozinha por rodada, pedir a conta pelo celular, falar com a loja no WhatsApp e estoque do delivery junto com a venda",
     itens: [
+      { tipo: "novo", texto: "A taxa da maquininha, a cozinha por rodada e o Pedir a conta já estão liberados. Recarregue a página, primeiro no caixa e depois nos celulares." },
       { tipo: "interno", texto: "Reforço de segurança: um estabelecimento não consegue mais atrapalhar os cadastros e o registro de atividades de outro." },
       { tipo: "novo", texto: "Em Configurações, Meios de Pagamento, o gerente ou o administrador informa quanto cada maquininha desconta e em quantos dias o dinheiro cai. O Financeiro mostra o lucro já sem as taxas. A taxa nova vale daqui para a frente, sem mudar os meses passados." },
       { tipo: "novo", texto: "O Financeiro mostra quanto do que já foi vendido ainda vai cair na conta: hoje, amanhã, nos próximos 7 dias e depois. São estimativas, e a tela diz isso." },
@@ -36,6 +37,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "Os Manuais explicam a taxa da maquininha, o pedido de conta e as rodadas da cozinha." },
       { tipo: "novo", texto: "Cardápio online: o cliente pode falar com a loja no WhatsApp por um botão, com a mensagem já escrita. Em Meus pedidos, cada pedido tem o seu botão, com o número do pedido na mensagem." },
       { tipo: "novo", texto: "Delivery, aba Entrega: campo WhatsApp da loja, onde se cadastra o número do botão. Deixar vazio esconde o botão do cardápio online." },
+      { tipo: "interno", texto: "O Console da equipe da Kora confere o cadastro de quem entra a cada ação." },
       { tipo: "interno", texto: "A baixa do estoque junto com a venda do delivery passou a valer no banco em uso." },
       { tipo: "interno", texto: "O botão Falar com a loja no WhatsApp passou a valer no banco em uso." },
     ],

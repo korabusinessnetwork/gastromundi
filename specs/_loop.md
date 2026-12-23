@@ -1,3 +1,28 @@
+## Rodada 260, o super-admin desligado perde na hora o acesso ao Console da Kora, 2026-12-23
+- Pedido do dono: "Sim" para começar a construir a trava do Console (TD071, achado na rodada 253).
+- Migration 20270314, cenário 144, spec specs/super-admin-ativo-no-cadastro.md, decisão 060.
+- Revisão aprovada na primeira volta. Segurança com três focos e verificadores: nenhuma brecha, um achado baixo de tela.
+- Na integração: o Console confere o acesso também ao trocar de aba, ao abrir pagamentos e com uma loja só na lista. Sem isso
+  o desligado lia R$ 0,00 recebido no mês. Seis testes, quatro vistos falhando antes.
+- Aprendizado: guarda usada em regra de tabela roda por linha. SECURITY DEFINER direto nela deixava a leitura dos
+  restaurantes cerca de 70% mais lenta; a conferência do cadastro ficou numa auxiliar que só quem é da plataforma alcança.
+- Falta o dono: autorizar a publicação e, depois do deploy, a consulta de antes e a migration (seção AC das pendências).
+## Cozinha por rodada (20270311) aplicada em produção, 2026-12-23
+- Aplicada em transação única, com autorização própria do dono, com 14 comandas abertas e nenhuma mudança nelas desde o dia 20.
+- Antes: nenhum produto ativo com "Vai para a cozinha preparar" desligado e vigia sem diferença.
+- Depois: as 14 comandas com uma rodada cada, na mesma situação de antes; itens, horas e última mudança idênticos (comparados
+  por resumo); os dois gatilhos ligados em pending e as regras dela iguais; as oito funções iguais às da migration, com uma
+  versão de cada, e só cozinha_mover_rodada aberta para quem está logado; vigia sem diferença.
+- Com isso, as quatro migrations das rodadas 250 a 254 estão em produção.
+## Merge das rodadas 250 a 254 e três das quatro migrations aplicadas em produção, 2026-12-23
+- PR #332 mesclado na main depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então, com outra
+  autorização dele, foram aplicadas a 20270313, a 20270310 e a 20270312, cada uma em transação única.
+- Antes: as três consultas vazias (gestão que ficaria sem salvar, restaurante sem gestão com conta e produto com "Vai para a
+  cozinha preparar" desligado), nenhum objeto novo no banco, vigia sem diferença, último aceite a 20270307.
+- Depois: só o esperado mudou em cada aceite do vigia; as oito funções iguais às das migrations e com uma versão de cada;
+  taxas_pagamento (leitura por coluna, sem quem_auth) e pedidos_de_conta com RLS, a RESTRICTIVE de isolamento e só leitura
+  para quem está logado, vazias; nenhum gatilho novo em pending.
+- Falta: a 20270311 (cozinha por rodada), com nova autorização e de preferência fora do pico.
 ## Rodada 258, TD054: o número de cada gravação do app vem do banco, 2026-12-23
 - O defeito: em operator_logs, products e users o banco aceitava o número (id) que o navegador manda, de uma contagem
   dividida por todos os estabelecimentos; um login plantava números à frente e a gravação seguinte de todos os outros

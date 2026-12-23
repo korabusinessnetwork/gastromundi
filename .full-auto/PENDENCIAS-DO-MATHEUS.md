@@ -3,6 +3,16 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AC. O super-admin desligado perde na hora o acesso ao Console da Kora (rodada 260)
+
+1. **Publicar o app** (PR e merge). Ele funciona igual antes da migration.
+2. **Consulta só de leitura antes da migration** (specs/super-admin-ativo-no-cadastro.md, seção 8): tem de vir a linha "1. continua
+   entrando no Console" com o seu login. Ela também lista quem ficaria de fora.
+3. **Aplicar a `20270314_super_admin_ativo_no_cadastro`.** Ela se recusa a entrar se fosse trancar todo mundo para fora.
+4. **Abrir o Console com o seu login** e conferir que a lista de estabelecimentos aparece.
+5. Daqui para a frente, para tirar alguém da equipe da Kora, desligue o cadastro da pessoa. Bloquear só a conta em
+   Authentication não vale na hora.
+
 ## AB. Botão Falar com a loja no WhatsApp (rodada 250 do delivery, 2026-12-23)
 
 O número 250 saiu igual ao da rodada da taxa da maquininha, feita ao mesmo tempo por outra sessão (seção AA).
@@ -22,11 +32,14 @@ Nos commits e no spec specs/whatsapp-da-loja-no-cardapio.md, "rodada 250" é est
 
 Ordem: primeiro o deploy do app, depois as migrations. O app novo funciona sem elas, só que as novidades ficam escondidas.
 
-1. **Antes, três consultas só de leitura:**
+1. **[feito em 2026-12-23, com a sua autorização, depois do deploy do app: as três vieram vazias]** **Antes, três consultas só
+   de leitura:**
    - os produtos ativos com "Vai para a cozinha preparar" desligado (specs/cozinha-por-rodada.md, seção 7). Depois da
      `20270311` eles somem da cozinha quando lançados sozinhos, e hoje não há tela para religar;
    - as duas da `20270313` (specs/so-gestao-ativa-muda-a-config.md, seção 9): gestão que ficaria sem salvar a configuração.
-2. **Aplicar, nesta ordem:** `20270313_so_gestao_ativa_muda_a_config`, `20270310_taxas_dos_meios_de_pagamento`,
+2. **[as quatro feitas em 2026-12-23, com a sua autorização; conferido: as funções iguais às das migrations, uma versão
+   de cada, as três travas em `config`, as duas tabelas novas com RLS, isolamento e sem gravação direta, o vigia sem diferença e
+   com as quatro registradas; as 14 comandas abertas viraram 1ª rodada, com os mesmos itens, horas e situação]** **Aplicar, nesta ordem:** `20270313_so_gestao_ativa_muda_a_config`, `20270310_taxas_dos_meios_de_pagamento`,
    `20270312_pedir_a_conta` e, de preferência fora do pico, `20270311_cozinha_por_rodada`.
 3. **Cadastrar as taxas** em Configurações, Meios de Pagamento, com os números do contrato. Se a taxa já é lançada como
    despesa, escolher um jeito só.

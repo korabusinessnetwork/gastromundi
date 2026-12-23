@@ -59,7 +59,8 @@
 --   RESTRICTIVE é o ponto: ela não CONCEDE nada, ela SUBTRAI. Some com a
 --   policy de papel e o usuário perde o acesso; some com a RESTRICTIVE e
 --   ele passa a ver os outros estabelecimentos. As duas precisam existir.
---   public.is_super_admin() → true quando gastro_role = 'plataforma'.
+--   public.is_super_admin() → true quando gastro_role = 'plataforma' no token
+--     E o cadastro em users está ativo com esse cargo, conferido na hora (20270314).
 --     O super-admin tem tenant_id NULL (está "acima" dos tenants) e é a
 --     única exceção ao isolamento — só nas tabelas da plataforma.
 -- =============================================================
@@ -1939,7 +1940,8 @@ CREATE TABLE public.vigia_conferencias (
 --
 -- ── Multi-tenant ─────────────────────────────────────────────
 -- tenant_atual_id()          → 20260716 ; lê app_metadata.tenant_id do JWT desde 20260725
--- is_super_admin()           → gastro_role = 'plataforma' (Leva 4 do Console)
+-- is_super_admin()           → gastro_role = 'plataforma' no token (Leva 4 do Console) E, desde a 20270314, super_admin_ativo_no_cadastro(), ou a chave do servidor (o cadastro pago pelo site); sem SECURITY DEFINER, sem SET e STABLE de propósito, para o banco embuti-la nas regras; nunca NULL
+-- super_admin_ativo_no_cadastro() → 20270314 ; quem chama é, agora, super-admin ativo em users; parte de is_super_admin(), que é a guarda a usar; executável também por anon, porque as regras rodam em nome de quem consulta
 -- admin_ativo_no_cadastro()  → 20270304 ; quem chama é, agora, administrador ativo deste estabelecimento em users (VOLATILE de propósito); nas travas de users e de role_permissions
 -- gestao_ativa_no_cadastro() / caixa_ativo_no_cadastro() → 20270313 ; quem chama é, agora, gerente ou administrador (ou caixa) ativo deste estabelecimento em users (VOLATILE de propósito); nas travas de config
 -- plano_do_tenant() / tenant_tem_modulo(text) → 20260717_planos_modulos.sql

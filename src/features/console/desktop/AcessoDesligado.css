@@ -1,0 +1,47 @@
+/**
+ * Acesso ao Console desligado (rodada 260).
+ * CSS separado do JSX (decisão 018), tokens --gm-* (ADR-007).
+ */
+.acesso-desligado {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: var(--gm-bg);
+  color: var(--gm-text);
+  font-family: "Inter", system-ui, sans-serif;
+}
+.acesso-desligado__caixa {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 420px;
+  padding: 36px 24px;
+  text-align: center;
+  border: 1px solid var(--gm-border);
+  border-radius: 16px;
+  background: var(--gm-card);
+}
+.acesso-desligado__icone { color: var(--gm-red); }
+.acesso-desligado__titulo { margin: 6px 0 0; font-size: 20px; font-weight: 800; }
+.acesso-desligado__texto { margin: 0 0 12px; font-size: 16px; color: var(--gm-muted); }
+.acesso-desligado__sair {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 12px 28px;
+  border: none;
+  border-radius: 12px;
+  background: var(--gm-accent);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.acesso-desligado__sair:hover { filter: brightness(1.08); }
