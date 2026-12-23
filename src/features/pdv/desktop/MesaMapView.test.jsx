@@ -196,3 +196,23 @@ describe("mesas que não carregaram", () => {
     expect(screen.queryByText("Nenhuma mesa cadastrada")).toBeNull();
   });
 });
+
+// Rodada 252: a mesa que pediu a conta também aparece no mapa.
+describe("MesaMapView, mesa que pediu a conta", () => {
+  const contas = { o1: { id: "p1", comanda_id: "o1", pedido_em: new Date().toISOString(), pedido_por: "Bruno" } };
+  const montar = (props) => render(
+    <MesaMapView mesas={[{ numero: "5" }, { numero: "6" }]} loading={false} onSelectComanda={vi.fn()} onOpenEmpty={vi.fn()}
+      abertas={[comanda(), comanda({ id: "o2", mesa: "6" })]} {...props} />,
+  );
+
+  it("diz que pediu a conta no lugar de Aberta, também para o leitor de tela", () => {
+    montar({ contas });
+    expect(screen.getByRole("button", { name: /^Mesa 5, Pediu a conta/ })).toHaveTextContent("Pediu a conta");
+    expect(screen.getByRole("button", { name: /^Mesa 6, Aberta/ })).not.toHaveTextContent("Pediu a conta");
+  });
+
+  it("sem pedido, o mapa é o de sempre", () => {
+    montar({});
+    expect(screen.getByRole("button", { name: /^Mesa 5, Aberta/ })).toBeInTheDocument();
+  });
+});
