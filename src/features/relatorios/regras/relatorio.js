@@ -24,6 +24,21 @@ export function filtrarPorPeriodo(list, campo, periodo, customInicio, customFim,
   });
 }
 
+// As formas com coluna própria na tabela Vendas por dia e na planilha dela.
+const FORMAS_COM_COLUNA = ["dinheiro", "credito", "debito", "pix"];
+
+/**
+ * Quanto do dia entrou nas formas sem coluna própria: as criadas pelo
+ * estabelecimento, o fiado, o voucher e qualquer texto que o banco tenha aceitado
+ * (TD073). Sem esta conta, a linha do dia não somava o total dela.
+ *
+ * @param {Record<string, number>} metodos valores por forma (agruparVendasPorDia)
+ * @returns {number}
+ */
+export function totalOutrasFormas(metodos) {
+  return Object.entries(metodos).reduce((soma, [m, valor]) => (FORMAS_COM_COLUNA.includes(m) ? soma : soma + valor), 0);
+}
+
 export function fmtData(dateStr) {
   if (!dateStr) return "—";
   const d = new Date(dateStr);

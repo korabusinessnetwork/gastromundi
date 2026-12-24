@@ -23,6 +23,10 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-24",
     titulo: "Pedido em espera guardado no celular, cadeado do Relatório funcionando e exclusão de cliente conferida pelo sistema",
     itens: [
+      { tipo: "novo", texto: "No Relatório, as vendas Por dia ganharam a coluna Outras formas, com o que entrou em voucher, fiado e nas formas criadas pelo estabelecimento. Ela só aparece quando há valor." },
+      { tipo: "melhoria", texto: "Quem deixa de ser gerente ou administrador perde na hora o poder de mudar preço, cardápio e dados fiscais." },
+      { tipo: "melhoria", texto: "Uma venda com dados estranhos não atrapalha mais o Relatório nem o fechamento de caixa: o valor aparece separado, com um aviso." },
+      { tipo: "corrigido", texto: "Em Combos e Subprodutos, a tela não diz mais que salvou quando nada foi gravado." },
       { tipo: "melhoria", texto: "O Relatório e as respostas do Jarvas continuam rápidos com muitas vendas: num teste com um ano de vendas, o Relatório do ano passou de 30 segundos para menos de 1." },
       { tipo: "corrigido", texto: "No celular, o pedido em espera não some mais ao recarregar a página, ao tocar em Verificar de novo ou no botão de sem internet. Ele fica guardado no aparelho só para quem o fez, por até 2 horas, e sair com pedido em espera pergunta antes." },
       { tipo: "corrigido", texto: "Sair do celular no meio do Enviar todos não é mais possível: a tela pede para esperar o envio terminar, e nenhum pedido vai duas vezes para a cozinha." },

@@ -1,3 +1,15 @@
+## Rodadas 290 (TD072) e 291 (TD073), em paralelo: desligado não muda preço nem fiscal, e a venda falsa, 2026-12-24
+- Pedido do dono: "Sim" para os dois consertos. O número 290 saiu igual ao da TD059, feita ao mesmo tempo por outra sessão.
+- 290 (TD072): migration 20270331, cenário 172, spec specs/so-gestao-ativa-muda-cardapio-e-fiscal.md. 51 travas em 17 tabelas e três
+  funções. Na integração: a conferência repetida depois da espera (provada com duas conexões, vista falhando antes), os combos
+  antes de products no bloqueio e a espera de meio segundo.
+- 291 (TD073): spec specs/forma-de-pagamento-estranha.md. Construída só no app; a revisão de segurança achou vizinhos piores (venda
+  com código ou valor inválido que impede o restaurante de fechar o caixa), e dois ajustes trouxeram a migration 20270411 e o
+  cenário 173. Nenhuma venda paga é recusada: os códigos que o app e o delivery geram passam.
+- Aprendizados: reservar número de migration que seja uma data de verdade (20270340 reprova no guarda). O agente de um fluxo não
+  recebe mensagem enquanto roda: o acerto fica para a integração. A descrição de uma conferência não pode ter a palavra ERROR,
+  que o contador dos cenários lê como falha.
+- Falta o dono: autorizar a publicação e, depois do deploy, as consultas e as duas migrations (seção AF das pendências).
 ## Trava do Console (20270314) aplicada em produção, 2026-12-24
 - PR #335 mesclado na main em 2026-12-23 depois do CI verde. A migration ficou para o dia seguinte, porque a consulta de antes
   trouxe um segundo cadastro de plataforma, sem conta de acesso, e o combinado com o dono era parar em qualquer diferença.

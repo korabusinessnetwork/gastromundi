@@ -637,7 +637,7 @@ CREATE TABLE public.sales (
 -- AppContext, assistente do Jarvas) agora vêm destas tabelas; sales
 -- segue recebendo a gravação dupla como backup até uma futura etapa 3.
 CREATE TABLE public.vendas (
-  id           text        PRIMARY KEY,
+  id           text        PRIMARY KEY,  -- formato do id conferido no INSERT (venda_id_no_formato, 20270411)
   comanda      text,
   mesa         text,
   subtotal     numeric(12,2),
@@ -687,7 +687,12 @@ CREATE TABLE public.venda_itens (
   cancelamento_autorizado_por text,
   CONSTRAINT venda_itens_composicao_valida CHECK (
     composicao IS NULL OR (jsonb_typeof(composicao) = 'object' AND octet_length(composicao::text) <= 16384)
-  )
+  ),
+  -- 20270411: NaN passava por preco >= 0 e qtd > 0 (20270118). O teto da
+  -- quantidade barra também infinito e o número enorme que derruba o relatório. As
+  -- duas entraram NOT VALID, como a de venda_pagamentos.
+  CONSTRAINT venda_itens_preco_e_numero CHECK (preco <> 'NaN'::numeric),
+  CONSTRAINT venda_itens_qtd_e_numero CHECK (qtd < 1e309)
 );
 CREATE INDEX venda_itens_venda_id_idx   ON public.venda_itens (venda_id);
 CREATE INDEX venda_itens_product_id_idx ON public.venda_itens (product_id);
@@ -697,7 +702,8 @@ CREATE TABLE public.venda_pagamentos (
   venda_id  text    NOT NULL REFERENCES public.vendas(id) ON DELETE CASCADE,
   metodo    text    NOT NULL,
   valor     numeric(12,2) NOT NULL,
-  tenant_id uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
+  tenant_id uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id), -- 20260724
+  CONSTRAINT venda_pagamentos_valor_e_numero CHECK (valor <> 'NaN'::numeric) -- 20270411, NOT VALID
 );
 CREATE INDEX venda_pagamentos_venda_id_idx ON public.venda_pagamentos (venda_id);
 CREATE INDEX venda_pagamentos_metodo_idx   ON public.venda_pagamentos (metodo);
@@ -712,6 +718,12 @@ CREATE INDEX vendas_at_idx ON public.vendas (at DESC);
 -- segue para a chave única ('ja_existia'). A venda do delivery
 -- (registrar_venda_delivery, que roda como dono), o servidor e o dono do
 -- banco passam.
+
+-- 20270411: o gatilho venda_id_no_formato (BEFORE INSERT) só aceita venda nova com
+-- id de 1 a 64 letras, algarismos, hífen ou sublinhado, de quem quer que grave. O id
+-- vai no endereço da leitura das vendas, e um id fora disso atrapalhava o caixa de
+-- todos. A venda já gravada segue para a chave única. Gatilho, e não CHECK, para a
+-- venda antiga continuar podendo ser cancelada.
 
 -- ── autorizacoes_desconto — 20270213_desconto_com_autorizacao.sql ──
 -- A autorização do desconto de cada venda, gravada pela autorizar_desconto

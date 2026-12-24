@@ -3,6 +3,18 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AF. Quem foi desligado não muda preço nem fiscal, e a venda falsa não atrapalha o caixa (rodadas 290 da TD072 e 291)
+
+1. **Publicar o app** (PR e merge). Ele funciona igual antes das duas migrations.
+2. **Consultas só de leitura:** as duas de specs/so-gestao-ativa-muda-cardapio-e-fiscal.md, seção 9 (quem ficaria sem gravar), e a de
+   specs/forma-de-pagamento-estranha.md, seção 10 (vendas com valor ou código inválido).
+3. **Aplicar, com o caixa parado:** `20270331_so_gestao_ativa_muda_cardapio_e_fiscal` e `20270411_venda_sem_valor_invalido`. As duas
+   desistem sem mudar nada se a tabela estiver ocupada, e podem ser repetidas.
+4. **Decidir (TD081):** a tela deixa liberar o Cadastro de Produtos para caixa e garçom, e o banco nunca aceitou. Recomendo a tela
+   parar de oferecer.
+5. **Quando o PR 316 (nota fiscal) for juntado:** o cenário 120 dele simula a gestão sem cadastro e vai cair. Trocar teste.como
+   por teste.como_em_dia nas chamadas de caixa, gerente e admin com loja.
+
 ## AE. As vendas leem o login uma vez por consulta (rodada 290, TD059, 2026-12-24)
 
 1. **Aplicar a `20270405_vendas_rls_sem_custo_por_linha`**, de preferência fora do horário de movimento. Ela não depende

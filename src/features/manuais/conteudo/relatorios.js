@@ -212,6 +212,7 @@ export const MANUAIS = [
         titulo: "Ver do seu jeito",
         passos: [
           "Escolha “Resumido” para uma linha por venda, “Detalhado” para ver os itens de cada comanda, ou “Por dia” para o total de cada dia.",
+          "Em “Por dia”, a coluna “Outras formas” soma o que não é dinheiro, crédito, débito nem Pix, como voucher, fiado e as formas que o estabelecimento criou. Ela só aparece quando há valor.",
           "Filtre pela origem da venda: “Tudo”, “Frente de caixa” ou “Delivery”.",
           "Filtre pela forma de pagamento, ou deixe em “Todos”.",
           "Para achar uma venda, digite o número da comanda no campo de busca.",

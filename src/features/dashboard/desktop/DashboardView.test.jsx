@@ -14,6 +14,7 @@ let guia = SEM_GUIA;
 vi.mock("@/features/configuracoes/hooks/usePrimeirosPassos", () => ({ usePrimeirosPassos: () => guia }));
 
 import DashboardView from "./DashboardView";
+import { FORMAS_ESTRANHAS } from "@/test/formasEstranhas";
 import { montarPrimeirosPassos } from "@/features/configuracoes/regras/primeirosPassos";
 
 const aoVivo = {
@@ -194,5 +195,18 @@ describe("DashboardView, Primeiros passos", () => {
     expect(screen.getByText("Parabéns pela primeira venda!")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Primeiros passos" })).toBeNull();
     expect(screen.getByRole("heading", { name: /Falta configurar/ })).toBeInTheDocument();
+  });
+});
+
+// TD073 (rodada 291): o resumo do banco devolve a forma como foi gravada.
+describe("DashboardView, formas de pagamento estranhas", () => {
+  it("cada uma numa linha, com nome e valor", () => {
+    const padrao = base();
+    padrao.vendas.atual.por_metodo = [{ metodo: "dinheiro", total: 200 }, ...FORMAS_ESTRANHAS.map(({ id }) => ({ metodo: id, total: 20 }))];
+    estado = padrao;
+    render(<DashboardView />);
+    const linhas = [...document.querySelectorAll(".formas-pagamento__item")]
+      .map((l) => [l.querySelector(".formas-pagamento__nome").textContent, l.querySelector(".formas-pagamento__valor").textContent]);
+    expect(linhas).toEqual([["Dinheiro", "R$ 200,00 43%"], ...FORMAS_ESTRANHAS.map(({ nome }) => [nome, "R$ 20,00 4%"])]);
   });
 });

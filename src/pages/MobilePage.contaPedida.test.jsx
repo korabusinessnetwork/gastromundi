@@ -113,6 +113,20 @@ describe("o garçom pede a conta", () => {
     expect(app.enfileirarOffline).not.toHaveBeenCalled();
   });
 
+  // Ajuste da rodada 291: o banco aceita qualquer texto como id da comanda. A folha
+  // procurava o pedido num objeto comum, achava a função "constructor" que todo
+  // objeto tem, tentava escrever a hora dela e o celular inteiro caía.
+  it.each(["constructor", "__proto__", "toString"])("comanda de id %s: a folha abre, sem conta pedida, e dá para pedir", async (id) => {
+    mock.supabase.setRpcResult("pedir_conta", { data: pedido({ comanda_id: id }), error: null });
+    await montar({ pending: [comanda({ id })] });
+    await abrirFolha();
+    expect(screen.queryByText(/Conta pedida/)).not.toBeInTheDocument();
+    expect(trava.comandas.at(-1)).toBe(id); // sem pedido, a folha aberta segura a comanda, como nas outras
+    await clicar("Pedir a conta");
+    expect(rpcs()).toEqual([{ rpc: "pedir_conta", args: [{ p_comanda_id: id }] }]);
+    expect(screen.getByText("Conta pedida às 21:14")).toBeInTheDocument();
+  });
+
   it("toque repetido não cancela o que acabou de pedir; depois de um instante, cancela", async () => {
     mock.supabase.setRpcResult("pedir_conta", { data: pedido(), error: null });
     mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: encerrado("cancelado"), error: null });
