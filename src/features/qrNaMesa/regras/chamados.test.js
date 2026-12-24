@@ -9,30 +9,32 @@ import {
 
 const AGORA = Date.parse("2026-12-24T23:14:00Z");
 const chamado = (campos = {}) => ({ id: "a", mesa: "5", motivo: "garcom", vez: 1, chamado_em: "2026-12-24T23:11:00+00:00", atendido_em: null, ...campos });
-const mapa = (...linhas) => linhas.reduce(aplicarChamado, {});
+const mapa = (...linhas) => linhas.reduce((m, linha) => aplicarChamado(m, linha, AGORA), {});
+const horas = (n) => n * 60 * 60 * 1000;
+const abertos = (chamados, agora = AGORA, comandas = []) => chamadosAbertos(chamados, comandas, agora);
 
 describe("juntar o que chega do banco", () => {
   it("o aviso de aberto que chega atrasado não traz de volta o chamado já atendido", () => {
     const atendido = chamado({ atendido_em: "2026-12-24T23:12:00Z" });
-    expect(aplicarChamado(mapa(atendido), chamado()).a).toBe(atendido);
+    expect(aplicarChamado(mapa(atendido), chamado(), AGORA).a).toBe(atendido);
   });
 
   it("o chamado novo da mesma mesa reabre, e o antigo que chega depois não o derruba", () => {
     const novo = chamado({ vez: 2 });
     const antigo = chamado({ atendido_em: "2026-12-24T23:12:00Z" });
-    expect(aplicarChamado(mapa(antigo), novo).a).toBe(novo);
-    expect(aplicarChamado(mapa(novo), antigo).a).toBe(novo);
+    expect(aplicarChamado(mapa(antigo), novo, AGORA).a).toBe(novo);
+    expect(aplicarChamado(mapa(novo), antigo, AGORA).a).toBe(novo);
   });
 
   it("linha sem id não entra", () => {
     const antes = mapa(chamado());
-    expect(aplicarChamado(antes, {})).toBe(antes);
-    expect(aplicarChamado(antes, null)).toBe(antes);
+    expect(aplicarChamado(antes, {}, AGORA)).toBe(antes);
+    expect(aplicarChamado(antes, null, AGORA)).toBe(antes);
   });
 
   it("a lista relida só tem os abertos: o que sumiu dela saiu, e o que já se sabia atendido fica guardado", () => {
     const antes = mapa(chamado({ id: "sumiu" }), chamado({ id: "a", atendido_em: "2026-12-24T23:12:00Z" }));
-    const depois = chamadosDaLista([chamado({ id: "a" }), chamado({ id: "novo" })], antes);
+    const depois = chamadosDaLista([chamado({ id: "a" }), chamado({ id: "novo" })], antes, AGORA);
     expect(Object.keys(depois).sort()).toEqual(["a", "novo"]);
     expect(depois.a.atendido_em).toBeTruthy();
   });
@@ -40,18 +42,48 @@ describe("juntar o que chega do banco", () => {
 
 describe("quem está esperando", () => {
   it("quem chamou há mais tempo vem primeiro, sem os atendidos", () => {
-    const lista = chamadosAbertos(mapa(
+    const lista = abertos(mapa(
       chamado({ id: "novo", mesa: "7", chamado_em: "2026-12-24T23:13:00Z" }), chamado({ id: "velho" }),
-      chamado({ id: "visto", atendido_em: "2026-12-24T23:12:00Z" })), AGORA);
+      chamado({ id: "visto", atendido_em: "2026-12-24T23:12:00Z" })));
     expect(lista.map((c) => c.id)).toEqual(["velho", "novo"]);
   });
 
   it("chamado que ninguém viu em duas horas sai sozinho, no mesmo prazo do banco", () => {
-    expect(chamadosAbertos(mapa(chamado({ chamado_em: new Date(AGORA - VALE_POR_MS).toISOString() })), AGORA)).toEqual([]);
-    expect(chamadosAbertos(mapa(chamado({ chamado_em: new Date(AGORA - VALE_POR_MS + 1000).toISOString() })), AGORA)).toHaveLength(1);
+    const quase = mapa(chamado({ chamado_em: new Date(AGORA - VALE_POR_MS + 1000).toISOString() }));
+    expect(abertos(quase)).toHaveLength(1);
+    expect(abertos(quase, AGORA + 1000)).toEqual([]);
     const sql = readFileSync(join(__dirname, "../../../../supabase/migrations/20270421_qr_code_na_mesa.sql"), "utf8");
     expect(VALE_POR_MS).toBe(2 * 60 * 60 * 1000);
     expect(sql).toContain("ch.chamado_em > now() - interval '2 hours'");
+    expect(sql).toContain("auth.role() = 'authenticated' AND chamado_em > now() - interval '2 hours'");
+  });
+
+  it.each([["três horas adiantado", horas(3)], ["um dia atrasado", -horas(24)]])("computador com o relógio %s: o chamado que acabou de chegar aparece, e a espera conta da chegada", (_como, erro) => {
+    const aqui = AGORA + erro; // o que o relógio errado diz
+    const recebido = aplicarChamado({}, chamado(), aqui);
+    expect(abertos(recebido, aqui).map((c) => c.id)).toEqual(["a"]);
+    expect(tempoDoChamado(abertos(recebido, aqui)[0], aqui)).toBe("Chama o garçom agora");
+    // A releitura traz a mesma linha, e a espera não recomeça.
+    const relido = chamadosDaLista([chamado()], recebido, aqui + horas(1));
+    expect(tempoDoChamado(abertos(relido, aqui + horas(1))[0], aqui + horas(1))).toBe("Chama o garçom há 1h");
+    expect(abertos(relido, aqui + VALE_POR_MS)).toEqual([]);
+    // O chamado novo da mesma mesa começa outra espera.
+    const novo = aplicarChamado(relido, chamado({ vez: 2 }), aqui + horas(1));
+    expect(tempoDoChamado(abertos(novo, aqui + horas(1))[0], aqui + horas(1))).toBe("Chama o garçom agora");
+  });
+
+  it("a conta pedida por aqui sai sozinha quando as comandas dela saem do caixa, e a do cliente seguinte não a traz de volta", () => {
+    const pediu = mapa(chamado({ motivo: "conta", comandas: ["c1", "c2"] }), chamado({ id: "b", mesa: "6" }));
+    const quem = (comandas) => abertos(pediu, AGORA, comandas).map((c) => c.id).sort();
+    expect(quem([{ id: "c1", status: "open" }, { id: "c2", status: "open" }])).toEqual(["a", "b"]);
+    expect(quem([{ id: "c2", status: "open" }])).toEqual(["a", "b"]);
+    expect(quem([{ id: "c1", status: "closed" }, { id: "c2", status: "cancelada" }])).toEqual(["b"]);
+    expect(quem([{ id: "c9", mesa: "5", status: "open" }])).toEqual(["b"]);
+    expect(quem(null)).toEqual(["b"]);
+  });
+
+  it("sem saber de quais comandas é a conta, mostra: esconder um pedido de verdade é pior", () => {
+    expect(abertos(mapa(chamado({ motivo: "conta" })))).toHaveLength(1);
   });
 });
 

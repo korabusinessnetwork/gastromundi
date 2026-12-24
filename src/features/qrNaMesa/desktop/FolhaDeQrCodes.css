@@ -5,12 +5,15 @@
   display: none;
 }
 
-@media print {
-  @page {
-    size: A4 portrait;
-    margin: 10mm;
-  }
+/* Com nome, e nunca um @page solto: este arquivo continua carregado depois que a tela sai,
+   e o solto mudaria o papel de tudo que o computador imprimisse até recarregar. O cupom
+   fiscal, que usa o papel da impressora de 80 mm, sairia em A4 (paginaDeImpressaoGuard). */
+@page folha-qr {
+  size: A4 portrait;
+  margin: 10mm;
+}
 
+@media print {
   /* A página do app não rola e tem a altura da tela: na impressão ela precisa crescer,
      senão só a primeira folha sai. */
   html.imprimindo-qr,
@@ -31,6 +34,7 @@
   }
 
   html.imprimindo-qr > body > .folha-qr {
+    page: folha-qr;
     display: grid;
     grid-template-columns: 1fr 1fr;
     color: #000;

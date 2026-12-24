@@ -122,6 +122,17 @@ describe("o que fica aberto para o visitante", () => {
     expect(corpoVigente("mesa_qr_origem_liberada")).toMatch(/public\.delivery_origem_do_freio\(\)/);
     expect(corpoVigente("situacao_da_mesa")).toMatch(/interval '2 minutes'/);
   });
+
+  it("o chamado sem resposta se solta em cinco minutos, renova a mesma linha e passa pelo limite", () => {
+    expect(corpoVigente("situacao_da_mesa")).toMatch(/WHEN ch\.atendido_em IS NULL THEN ch\.chamado_em \+ interval '5 minutes'/);
+    const corpo = corpoVigente("mesa_chamar");
+    expect(corpo).toMatch(/= 'esperando' AND v_situacao #> ARRAY\[p_motivo, 'de_novo_em'\] <> '0'::jsonb THEN\s+v_resultado := 'ja_avisado'/);
+    expect(corpo).toMatch(/SET vez = ch\.vez \+ 1, chamado_em = now\(\), atendido_em = NULL/);
+  });
+
+  it("chamado vencido não sai do banco: o aparelho com o relógio errado não precisa adivinhar", () => {
+    expect(SQL).toMatch(/chamados_da_mesa_select_auth ON public\.chamados_da_mesa FOR SELECT\s+USING \(auth\.role\(\) = 'authenticated' AND chamado_em > now\(\) - interval '2 hours'\);/);
+  });
 });
 
 describe("a conta e a venda", () => {
@@ -129,6 +140,13 @@ describe("a conta e a venda", () => {
     const corpo = corpoVigente("mesa_chamar");
     expect(corpo).toMatch(/CASE WHEN count\(\*\) = 1 AND bool_and\(cm\.certa\) THEN min\(cm\.comanda_id\) END/);
     expect(corpo).toMatch(/public\.registrar_pedido_de_conta\(v_mesa\.tenant_id, v_comanda, 'cliente', 'O cliente', NULL\)/);
+  });
+
+  it("o chamado de conta é das comandas de quem pediu, e insistir renova ele em vez de abrir um pedido ao lado", () => {
+    expect(corpoVigente("situacao_da_mesa")).toMatch(/ch\.motivo <> 'conta' OR EXISTS \(SELECT 1 FROM public\.comandas_da_mesa\(p_tenant, p_mesa\) cm WHERE ch\.comandas \? cm\.comanda_id\)/);
+    const corpo = corpoVigente("mesa_chamar");
+    expect(corpo).toMatch(/ELSIF v_situacao #>> '\{conta,estado\}' = 'esperando' THEN\s+v_comanda := NULL;/);
+    expect(corpo).toMatch(/comandas = EXCLUDED\.comandas/);
   });
 
   it("nada daqui grava, trava ou se pendura na comanda", () => {

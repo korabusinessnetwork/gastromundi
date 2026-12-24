@@ -15,19 +15,23 @@ import "./BotoesDaMesa.css";
 export default function BotoesDaMesa({ mesa, situacao, libera, chamando, aviso, onChamar }) {
   const [confirmando, setConfirmando] = useState(false);
   const [agora, setAgora] = useState(() => Date.now());
-  // O botão que espera o intervalo se solta sozinho, sem depender da consulta.
+  // O botão que espera se solta sozinho, sem depender da consulta, e cada um na sua hora.
   useEffect(() => {
-    setAgora(Date.now());
-    const falta = Math.min(...Object.values(libera)) - Date.now();
-    if (!(falta > 0) || !Number.isFinite(falta)) return undefined;
-    const relogio = setTimeout(() => setAgora(Date.now()), falta);
+    let relogio;
+    const conferir = () => {
+      const hora = Date.now();
+      setAgora(hora);
+      const faltas = Object.values(libera).map((quando) => quando - hora).filter((falta) => falta > 0);
+      if (faltas.length > 0) relogio = setTimeout(conferir, Math.min(...faltas));
+    };
+    conferir();
     return () => clearTimeout(relogio);
-  }, [libera, agora]);
+  }, [libera]);
 
   const garcom = botaoDaMesa("garcom", situacao, libera, agora);
   const conta = botaoDaMesa("conta", situacao, libera, agora);
   const recados = situacao.atendendo
-    ? ["garcom", "conta"].map((motivo) => ({ motivo, texto: textoDaSituacao(motivo, situacao[motivo]) })).filter((r) => r.texto)
+    ? [["garcom", garcom], ["conta", conta]].map(([motivo, botao]) => ({ motivo, texto: textoDaSituacao(motivo, situacao[motivo], !botao.travado) })).filter((r) => r.texto)
     : [];
 
   return (

@@ -2,6 +2,7 @@
 // Rodada 301: o dono escolhe o que o cliente vê, confere a prévia, liga e imprime.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, act, within } from "@testing-library/react";
+import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -31,11 +32,24 @@ const botao = (nome) => screen.getByRole("button", { name: nome });
 const caixa = (nome) => screen.getByRole("checkbox", { name: nome });
 const previa = () => screen.getByRole("region", { name: "Prévia do celular do cliente" });
 
+function OndeEstou() {
+  const { pathname, state } = useLocation();
+  return <p>{`${pathname} ${JSON.stringify(state)}`}</p>;
+}
 async function montar({ config = null, app = {} } = {}) {
   mock.supabase.setTableResult("mesa_qr_config", { data: config, error: null });
   setAppMock({ tenant: { id: "t1", nome: "Cantina da Praça", slug: "cantina", tema: {} }, ...app });
   const onVoltar = vi.fn();
-  await act(async () => { render(<QrNaMesaPainel onVoltar={onVoltar} />); });
+  await act(async () => {
+    render(
+      <MemoryRouter initialEntries={["/app/configuracoes"]}>
+        <Routes>
+          <Route path="/app/configuracoes" element={<QrNaMesaPainel onVoltar={onVoltar} />} />
+          <Route path="*" element={<OndeEstou />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  });
   return { onVoltar };
 }
 
@@ -189,6 +203,40 @@ describe("com o QR Code ligado", () => {
     responde("codigos_das_mesas", CODIGOS);
     await clicar(botao("Tentar de novo"));
     expect(botao("Imprimir os QR Codes das 2 mesas")).toBeInTheDocument();
+  });
+});
+
+describe("o caixa que ninguém abriu ainda", () => {
+  const DONA = { id: 1, name: "Ana", username: "ana", role: "admin", permissions: { pdv: true } };
+  const NUNCA = { caixaNuncaAberto: true, sessaoAbertaEm: null, currentUser: DONA };
+  const aviso = () => screen.queryByText(/O caixa ainda não foi aberto/);
+
+  it("a tela mostra o caixa aberto, mas para o banco ele nunca abriu: avisa o dono e leva à janela de abrir", async () => {
+    await montar({ config: { ligado: true, categorias: ["Bebidas"] }, app: NUNCA });
+    expect(aviso()).toHaveTextContent("O caixa ainda não foi aberto. Até lá o cliente vê o cardápio, mas não consegue chamar o garçom nem pedir a conta.");
+    await clicar(botao("Abrir caixa"));
+    expect(screen.getByText('/app/pdv {"abrirCaixa":true}')).toBeInTheDocument();
+  });
+
+  it("antes de ligar também: é quando dá para resolver", async () => {
+    await montar({ app: NUNCA });
+    expect(aviso()).toBeInTheDocument();
+  });
+
+  it("quem não pode abrir o caixa lê o aviso, sem um botão que seria recusado", async () => {
+    await montar({ app: { ...NUNCA, currentUser: { ...DONA, permissions: { pdv: false } } } });
+    expect(aviso()).toHaveTextContent("Peça ao responsável para abrir.");
+    expect(screen.queryByRole("button", { name: "Abrir caixa" })).not.toBeInTheDocument();
+  });
+
+  it("caixa que já abriu uma vez, mesmo fechado agora, não tem o aviso", async () => {
+    await montar({ app: { ...NUNCA, caixaNuncaAberto: false, caixaAberto: false } });
+    expect(aviso()).not.toBeInTheDocument();
+  });
+
+  it("nem o que acabou de ser aberto em outro aparelho", async () => {
+    await montar({ app: { ...NUNCA, sessaoAbertaEm: "2026-12-24T20:00:00Z" } });
+    expect(aviso()).not.toBeInTheDocument();
   });
 });
 

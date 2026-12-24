@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSessao, useOffline } from "@/context/AppContext";
+import { useSessao, useOffline, useComandas } from "@/context/AppContext";
 import { sessaoMudou } from "@/context/sessaoMudou";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
@@ -32,6 +32,7 @@ const CONFERIR_PRAZO_MS = 30_000;
 export function useChamadosDaMesa({ aoChegar } = {}) {
   const { currentUser } = useSessao();
   const { redeOnline, aindaComQuemPediu } = useOffline();
+  const { pending } = useComandas();
   const [linhas, setLinhas] = useState({});
   const [disponivel, setDisponivel] = useState(false);
   const [agora, setAgora] = useState(() => Date.now());
@@ -67,8 +68,9 @@ export function useChamadosDaMesa({ aoChegar } = {}) {
         return;
       }
       conhecidos.current ??= new Set((resposta.data ?? []).map(chaveDoChamado));
-      setLinhas((prev) => chamadosDaLista(resposta.data, prev));
-      setAgora(Date.now());
+      const chegou = Date.now();
+      setLinhas((prev) => chamadosDaLista(resposta.data, prev, chegou));
+      setAgora(chegou);
       setDisponivel(true);
     };
     ler();
@@ -86,10 +88,11 @@ export function useChamadosDaMesa({ aoChegar } = {}) {
     const conferir = setTimeout(() => lerDeNovo.current(), CONFERIR_DEPOIS_DO_CANAL_MS);
     const cancelar = assinarChamados((evento) => {
       mudancas.current += 1;
-      setAgora(Date.now());
+      const chegou = Date.now();
+      setAgora(chegou);
       // A mesa excluída leva o chamado dela. Do que saiu, só vem o id.
       if (evento.eventType === "DELETE") setLinhas(({ [evento.old?.id]: _saiu, ...resto }) => resto);
-      else setLinhas((prev) => aplicarChamado(prev, evento.new));
+      else setLinhas((prev) => aplicarChamado(prev, evento.new, chegou));
     });
     return () => {
       clearTimeout(conferir);
@@ -97,7 +100,7 @@ export function useChamadosDaMesa({ aoChegar } = {}) {
     };
   }, [disponivel]);
 
-  const chamados = useMemo(() => chamadosAbertos(linhas, agora), [linhas, agora]);
+  const chamados = useMemo(() => chamadosAbertos(linhas, pending, agora), [linhas, pending, agora]);
 
   // Enquanto há alguém esperando, o relógio anda: o chamado que venceu sai sozinho.
   const esperando = chamados.length > 0;
@@ -136,7 +139,8 @@ export function useChamadosDaMesa({ aoChegar } = {}) {
       return { error: { message } };
     }
     mudancas.current += 1;
-    setLinhas((prev) => aplicarChamado(prev, resposta.data));
+    const chegou = Date.now();
+    setLinhas((prev) => aplicarChamado(prev, resposta.data, chegou));
     return { error: null };
   };
 

@@ -1,5 +1,14 @@
 import { useState } from "react";
+import { useCaixa, useConfig } from "@/context/AppContext";
+import { nuncaFoiAberto } from "@/features/configuracoes/regras/primeirosPassos";
 import { useQrNaMesa } from "@/features/qrNaMesa/hooks/useQrNaMesa";
+
+const ESCOLHER = "O cliente vê o cardápio, chama o garçom e pede a conta. Escolha no computador, em Configurações, Mesas, o que ele vê.";
+const LIGADO = "Ligado. O cliente vê o cardápio, chama o garçom e pede a conta. Imprimir é no computador.";
+const DESLIGADO = "Desligado. Os QR Codes das mesas não funcionam.";
+// O botão que abre fica na tela do computador: a Frente de Caixa do celular não o oferece a quem já vende.
+const SEM_CAIXA =
+  "Ligado. O caixa ainda não foi aberto, e por isso o cliente vê o cardápio mas não consegue chamar. Abra no computador, em Configurações, Mesas, QR Code na mesa.";
 
 /**
  * Ligar e desligar o QR Code das mesas pelo celular (rodada 301). Escolher as
@@ -7,10 +16,13 @@ import { useQrNaMesa } from "@/features/qrNaMesa/hooks/useQrNaMesa";
  */
 export default function CartaoQrNaMesa() {
   const { fase, config, ocupado, salvar } = useQrNaMesa({ completo: false });
+  const { caixaNuncaAberto } = useConfig();
+  const { sessaoAbertaEm } = useCaixa();
   const [erro, setErro] = useState("");
   if (fase !== "pronto") return null;
 
   const semCategorias = config.categorias.length === 0;
+  const ligado = nuncaFoiAberto({ caixaNuncaAberto, sessaoAbertaEm }) ? SEM_CAIXA : LIGADO;
   const alternar = async () => {
     setErro("");
     const { error } = await salvar(!config.ligado, null);
@@ -22,11 +34,7 @@ export default function CartaoQrNaMesa() {
         <div className="cfg-card__textos">
           <span className="cfg-card__titulo">QR Code na mesa</span>
           <span className="cfg-card__ajuda">
-            {semCategorias
-              ? "O cliente vê o cardápio, chama o garçom e pede a conta. Escolha no computador, em Configurações, Mesas, o que ele vê."
-              : config.ligado
-                ? "Ligado. O cliente vê o cardápio, chama o garçom e pede a conta. Imprimir é no computador."
-                : "Desligado. Os QR Codes das mesas não funcionam."}
+            {semCategorias ? ESCOLHER : config.ligado ? ligado : DESLIGADO}
           </span>
         </div>
         <button

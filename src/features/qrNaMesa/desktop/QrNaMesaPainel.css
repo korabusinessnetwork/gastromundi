@@ -153,6 +153,13 @@
   flex: 1 1 280px;
 }
 
+.qr-painel__atencao {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gm-warn) 16%, transparent);
+  font-weight: 600;
+}
+
 .qr-painel__ligado {
   margin-right: 6px;
   padding: 3px 12px;

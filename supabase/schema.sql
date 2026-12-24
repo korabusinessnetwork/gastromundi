@@ -1305,7 +1305,7 @@ CREATE INDEX mesa_qr_origens_limpeza_idx ON public.mesa_qr_origens (criado_em);
 
 -- O último chamado de cada mesa, um por motivo, regravado a cada vez: não cresce com os
 -- chamados. Aberto enquanto atendido_em está vazio e chamado_em tem menos de duas
--- horas. Só mesa_chamar e atender_chamado_da_mesa escrevem; todos os cargos leem. Está
+-- horas; sem resposta em cinco minutos, a mesa insiste e a linha é renovada. Só mesa_chamar e atender_chamado_da_mesa escrevem; todos os cargos leem. Está
 -- no tempo real (gatilho gm_transmitir e publicação supabase_realtime).
 CREATE TABLE public.chamados_da_mesa (
   id               uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1314,6 +1314,7 @@ CREATE TABLE public.chamados_da_mesa (
   motivo           text        NOT NULL CHECK (motivo IN ('garcom', 'conta')), -- 'conta': a mesa tem mais de uma comanda
   vez              integer     NOT NULL DEFAULT 1,   -- sobe a cada chamado: a tela atrasada não encerra o novo
   chamado_em       timestamptz NOT NULL DEFAULT now(),
+  comandas         jsonb,       -- motivo 'conta': os ids de pending de quem pediu; vale enquanto um deles está aberto
   atendido_em      timestamptz,
   atendido_por     text,
   atendido_por_id  bigint,
@@ -1981,8 +1982,8 @@ CREATE TABLE public.vigia_conferencias (
 -- mesa_publica(p_codigo text) / mesa_situacao(p_codigo text) / mesa_chamar(p_codigo text, p_motivo text) → 20270421
 --   (públicas: anon e authenticated; a página do QR Code da mesa. NULL quando o código não vale, sem dizer por quê: antigo,
 --    mesa excluída, desligado, sem Mesas e comandas no plano, mensalidade bloqueada. Nunca devolvem comanda, item, total,
---    nome de cliente ou de funcionário, id nem loja. mesa_chamar: caixa aberto, um aberto por mesa e motivo, dois minutos
---    depois de atendido, limite por origem; a conta com uma comanda vai para pedidos_de_conta, com mais de uma vira chamado)
+--    nome de cliente ou de funcionário, id nem loja. mesa_chamar: caixa aberto, um aberto por mesa e motivo, que a mesa
+--    renova depois de cinco minutos sem resposta, dois minutos depois de atendido, limite por origem; a conta com uma comanda vai para pedidos_de_conta, com mais de uma vira chamado)
 -- atender_chamado_da_mesa(p_id uuid, p_vez integer)         → 20270421 (a equipe, pela conta_quem_pede)
 -- salvar_qr_da_mesa(p_ligado boolean, p_categorias text[]) / previa_do_cardapio_da_mesa() / codigos_das_mesas() /
 --   trocar_codigo_da_mesa(p_mesa text)                      → 20270421 (só gestão ativa no cadastro, com a mensalidade em
@@ -2104,7 +2105,7 @@ CREATE TABLE public.vigia_conferencias (
 -- mesas                 → mesas_select_auth ; mesas_write_gerente_admin
 -- mesa_qr_config        → 20270421: mesa_qr_config_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento e da mensalidade; escrita só pela função
 -- mesa_qr_codigos, mesa_qr_origens → 20270421: só a RESTRICTIVE de isolamento, nenhuma regra de acesso (só as funções)
--- chamados_da_mesa      → 20270421: chamados_da_mesa_select_auth (qualquer logado) + RESTRICTIVE de isolamento e da mensalidade; escrita só pelas funções
+-- chamados_da_mesa      → 20270421: chamados_da_mesa_select_auth (qualquer logado, só os de menos de duas horas) + RESTRICTIVE de isolamento e da mensalidade; escrita só pelas funções
 -- estoque               → estoque_select_auth ; estoque_{insert,update}_caixa_gerencia ; estoque_delete_gerencia
 --                         (desde a 20270211 o gatilho estoque_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o produto da linha)
 -- estoque_liberacoes    → 20270211: só a RESTRICTIVE de isolamento, nenhuma regra de acesso (só as funções)

@@ -53,6 +53,11 @@ describe("o QR Code das mesas no celular", () => {
     expect(chave()).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("ligado com o caixa que ninguém abriu ainda: não diz que o cliente já consegue chamar", async () => {
+    await montar({ ligado: true, categorias: ["Bebidas"] }, { caixaNuncaAberto: true, sessaoAbertaEm: null });
+    expect(screen.getByText(/O caixa ainda não foi aberto, e por isso o cliente vê o cardápio mas não consegue chamar\./)).toBeInTheDocument();
+  });
+
   it.each([
     ["sem o módulo no plano", null, { moduloHabilitado: () => false }],
     ["com o banco sem a migration", { erro: { code: "PGRST205" } }, {}],

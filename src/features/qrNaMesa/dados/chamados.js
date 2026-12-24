@@ -6,11 +6,11 @@ import { assinarMudancas } from "@/lib/dados/tempoReal";
 
 const TABELA = "chamados_da_mesa";
 
-/** Os chamados que ninguém atendeu. */
+/** Os chamados que ninguém atendeu. O que já venceu, a regra de leitura do banco não entrega. */
 export function listarChamados() {
   return supabase
     .from(TABELA)
-    .select("id,mesa,motivo,vez,chamado_em,atendido_em")
+    .select("id,mesa,motivo,vez,chamado_em,atendido_em,comandas")
     .is("atendido_em", null);
 }
 

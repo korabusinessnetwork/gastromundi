@@ -9,13 +9,13 @@
 --   3. a página do visitante: cardápio do salão só com as categorias escolhidas,
 --      sem custo, estoque, id nem produto interno; o que acabou aparece marcado;
 --      QR Code que não vale responde igual em todos os casos;
---   4. chamar o garçom: um aberto por mesa, repetir devolve o mesmo, intervalo
---      depois de atendido, chamado velho vence, caixa fechado não aceita, limite
---      por origem;
+--   4. chamar o garçom: um aberto por mesa, repetir devolve o mesmo, cinco minutos
+--      sem resposta e a mesa insiste, intervalo depois de atendido, chamado velho
+--      vence, caixa fechado não aceita, limite por origem;
 --   5. pedir a conta: com uma comanda entra em pedidos_de_conta com origem
 --      cliente; com mais de uma, ou com dúvida de qual mesa é, vira chamado do
---      garçom; "05", "5" e "Mesa 5"; sem pedido, do delivery, fechada e de outra
---      loja não contam;
+--      garçom, que vale enquanto uma daquelas comandas está aberta; "05", "5" e
+--      "Mesa 5"; sem pedido, do delivery, fechada e de outra loja não contam;
 --   6. a equipe: pedir a conta depois do cliente, e as recusas de sempre;
 --   7. atender: quem tira pedidos ou tem a Frente de Caixa; a tela atrasada não
 --      encerra o chamado novo; ninguém grava direto;
@@ -295,8 +295,9 @@ SET LOCAL ROLE anon;
 INSERT INTO r181 SELECT 'primeiro', public.mesa_chamar(teste.codigo181('5'), 'garcom');
 SELECT teste.conferir((SELECT v ->> 'resultado' = 'avisado' AND v #>> '{situacao,garcom,estado}' = 'esperando'
                           AND v #>> '{situacao,garcom,hora}' = to_char(now() AT TIME ZONE 'America/Sao_Paulo', 'HH24:MI')
+                          AND v #> '{situacao,garcom,de_novo_em}' = '300'::jsonb
                           AND v #> '{situacao,conta}' = 'null'::jsonb FROM r181 WHERE etapa = 'primeiro'),
-  '4. um toque chama o garçom, com a hora do estabelecimento');
+  '4. um toque chama o garçom, com a hora do estabelecimento e quanto falta para poder insistir');
 INSERT INTO r181 SELECT 'repetido', public.mesa_chamar(teste.codigo181('5'), 'garcom');
 SELECT teste.conferir((SELECT v ->> 'resultado' = 'ja_avisado' FROM r181 WHERE etapa = 'repetido')
   AND (SELECT r.v -> 'situacao' = p.v -> 'situacao' FROM r181 r, r181 p WHERE r.etapa = 'repetido' AND p.etapa = 'primeiro'), '4. repetir devolve o chamado que já está aberto');
@@ -325,6 +326,28 @@ SELECT teste.conferir((SELECT v ->> 'resultado' = 'avisado' FROM r181 WHERE etap
 RESET ROLE;
 SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(vez = 2 AND atendido_em IS NULL AND atendido_por IS NULL) FROM public.chamados_da_mesa),
   '4. na mesma linha: a tabela não cresce com os chamados');
+-- O garçom foi à mesa sem tocar em Já vou, ou ninguém viu: em cinco minutos a mesa insiste.
+UPDATE public.chamados_da_mesa SET chamado_em = now() - interval '4 minutes 59 seconds';
+SET LOCAL ROLE anon;
+INSERT INTO r181 SELECT 'cedo', public.mesa_chamar(teste.codigo181('5'), 'garcom');
+SELECT teste.conferir((SELECT v ->> 'resultado' = 'ja_avisado' AND v #> '{situacao,garcom,de_novo_em}' = '1'::jsonb FROM r181 WHERE etapa = 'cedo'),
+  '4. sem resposta, antes de cinco minutos ainda é o mesmo chamado');
+RESET ROLE;
+UPDATE public.chamados_da_mesa SET chamado_em = now() - interval '110 minutes';
+CREATE TEMP TABLE origens181 AS SELECT count(*) AS n FROM public.mesa_qr_origens;
+SET LOCAL ROLE anon;
+SELECT teste.conferir(public.mesa_situacao(teste.codigo181('5')) #>> '{garcom,estado}' = 'esperando' AND public.mesa_situacao(teste.codigo181('5')) #> '{garcom,de_novo_em}' = '0'::jsonb,
+  '4. passados os cinco minutos a tela solta o botão, e continua dizendo a que horas chamou');
+INSERT INTO r181 SELECT 'insistiu', public.mesa_chamar(teste.codigo181('5'), 'garcom');
+INSERT INTO r181 SELECT 'insistiu de novo', public.mesa_chamar(teste.codigo181('5'), 'garcom');
+SELECT teste.conferir((SELECT v ->> 'resultado' = 'avisado' AND v #> '{situacao,garcom,de_novo_em}' = '300'::jsonb
+                          AND v #>> '{situacao,garcom,hora}' = to_char(now() AT TIME ZONE 'America/Sao_Paulo', 'HH24:MI') FROM r181 WHERE etapa = 'insistiu')
+  AND (SELECT v ->> 'resultado' = 'ja_avisado' FROM r181 WHERE etapa = 'insistiu de novo'),
+  '4. insistir com 110 minutos sem resposta avisa de novo, com a hora de agora, e o toque seguinte volta a esperar');
+RESET ROLE;
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(vez = 3 AND chamado_em = now() AND atendido_em IS NULL) FROM public.chamados_da_mesa),
+  '4. na mesma linha, com a vez acima: a equipe recebe o aviso e o som outra vez');
+SELECT teste.conferir((SELECT count(*) FROM public.mesa_qr_origens) = (SELECT n + 1 FROM origens181), '4. e insistir conta no limite por origem');
 -- O chamado que ninguém viu não atravessa a noite.
 UPDATE public.chamados_da_mesa SET chamado_em = now() - interval '121 minutes';
 SET LOCAL ROLE anon;
@@ -360,6 +383,13 @@ SET LOCAL ROLE anon;
 SELECT teste.conferir(public.mesa_chamar(teste.codigo181('5'), 'garcom') ->> 'resultado' = 'avisado', '4. o trigésimo chamado da mesma origem em dez minutos entra');
 SELECT teste.conferir(public.mesa_chamar(teste.codigo181('6'), 'garcom') ->> 'resultado' = 'muitos', '4. o seguinte não');
 SELECT teste.conferir(public.mesa_situacao(teste.codigo181('6')) ->> 'garcom' IS NULL, '4. e a tela não diz que avisou');
+RESET ROLE;
+UPDATE public.chamados_da_mesa SET chamado_em = now() - interval '6 minutes' WHERE mesa = '5' AND tenant_id = :A;
+SET LOCAL ROLE anon;
+SELECT teste.conferir(public.mesa_chamar(teste.codigo181('5'), 'garcom') ->> 'resultado' = 'muitos', '4. nem para insistir');
+RESET ROLE;
+SELECT teste.conferir((SELECT vez = 1 AND chamado_em < now() FROM public.chamados_da_mesa WHERE mesa = '5' AND tenant_id = :A), '4. e o chamado de antes fica como estava');
+SET LOCAL ROLE anon;
 SELECT teste.visitante181('203.0.113.51');
 SELECT teste.conferir(public.mesa_chamar(teste.codigo181('6'), 'garcom') ->> 'resultado' = 'avisado', '4. outra origem não paga por ela');
 SELECT teste.visitante181('203.0.113.50');
@@ -390,7 +420,8 @@ CREATE TEMP TABLE antes181 AS SELECT to_jsonb(c) AS comanda FROM public.pending 
 SELECT teste.visitante181();
 SET LOCAL ROLE anon;
 INSERT INTO r181 SELECT 'conta', public.mesa_chamar(teste.codigo181('5'), 'conta');
-SELECT teste.conferir((SELECT v ->> 'resultado' = 'avisado' AND v #>> '{situacao,conta,estado}' = 'esperando' AND v #> '{situacao,garcom}' = 'null'::jsonb
+SELECT teste.conferir((SELECT v ->> 'resultado' = 'avisado' AND v #>> '{situacao,conta,estado}' = 'esperando' AND v #> '{situacao,conta,de_novo_em}' = 'null'::jsonb
+                          AND v #> '{situacao,garcom}' = 'null'::jsonb
                           AND v::text NOT LIKE '%c181-5%' AND v::text NOT LIKE '%Secreto%' AND v::text NOT LIKE '%Chope%' AND v::text NOT LIKE '%Gabi%'
                          FROM r181 WHERE etapa = 'conta'), '5. a conta é pedida, sem comanda, cliente, item, total nem funcionário na resposta');
 INSERT INTO r181 SELECT 'conta de novo', public.mesa_chamar(teste.codigo181('5'), 'conta');
@@ -400,6 +431,13 @@ SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(comanda_id = 'c181-5' AN
   '5. uma linha só em pedidos_de_conta, com origem cliente e o que estava na comanda, na mesa escrita como 05');
 SELECT teste.conferir((SELECT v ->> 'resultado' = 'ja_avisado' FROM r181 WHERE etapa = 'conta de novo') AND (SELECT count(*) FROM public.chamados_da_mesa) = 0, '5. repetir não abre outro pedido nem chamado');
 SELECT teste.conferir((SELECT comanda FROM antes181) = (SELECT to_jsonb(c) FROM public.pending c WHERE c.id = 'c181-5'), '5. a comanda não mudou em nada');
+-- A conta de uma comanda está na lista do caixa até alguém responder: não tem hora para insistir.
+UPDATE public.pedidos_de_conta SET pedido_em = now() - interval '110 minutes';
+SET LOCAL ROLE anon;
+SELECT teste.conferir(public.mesa_chamar(teste.codigo181('5'), 'conta') ->> 'resultado' = 'ja_avisado'
+  AND public.mesa_chamar(teste.codigo181('5'), 'garcom') ->> 'resultado' = 'avisado', '5. demorou? o pedido continua na lista do caixa, e o caminho é chamar o garçom');
+RESET ROLE;
+DELETE FROM public.chamados_da_mesa;
 -- Entregue pelo caixa: a mesa sabe. Paga: a mesa volta ao começo.
 SET LOCAL ROLE authenticated;
 SELECT teste.como_funcionario181('caixa', :A, 'c1810000-0000-0000-0000-000000000002');
@@ -469,10 +507,21 @@ SELECT teste.visitante181();
 SELECT teste.comanda181('c181-1', '5');
 SELECT teste.comanda181('c181-2', '05');
 SET LOCAL ROLE anon;
-SELECT teste.conferir(public.mesa_chamar(teste.codigo181('5'), 'conta') #>> '{situacao,conta,estado}' = 'esperando', '5. com duas comandas na mesa o pedido também é aceito');
+SELECT teste.conferir((SELECT r #>> '{situacao,conta,estado}' = 'esperando' AND r #> '{situacao,conta,de_novo_em}' = '300'::jsonb AND r::text NOT LIKE '%c181-%'
+                         FROM public.mesa_chamar(teste.codigo181('5'), 'conta') r), '5. com duas comandas na mesa o pedido também é aceito, sem dizer quais são');
 RESET ROLE;
-SELECT teste.conferir((SELECT count(*) FROM public.pedidos_de_conta) = 0 AND (SELECT count(*) = 1 AND bool_and(motivo = 'conta' AND mesa = '5') FROM public.chamados_da_mesa),
-  '5. mas o banco não adivinha qual: vira chamado do garçom com o motivo conta');
+SELECT teste.conferir((SELECT count(*) FROM public.pedidos_de_conta) = 0
+  AND (SELECT count(*) = 1 AND bool_and(motivo = 'conta' AND mesa = '5' AND comandas @> '["c181-1", "c181-2"]' AND jsonb_array_length(comandas) = 2) FROM public.chamados_da_mesa),
+  '5. mas o banco não adivinha qual: vira chamado do garçom com o motivo conta, e guarda de quais comandas é');
+-- Uma foi paga, ninguém respondeu, e a mesa insiste: o mesmo aviso, e não um segundo pedido.
+UPDATE public.chamados_da_mesa SET chamado_em = now() - interval '6 minutes';
+UPDATE public.pending SET status = 'closed' WHERE id = 'c181-1';
+SET LOCAL ROLE anon;
+SELECT teste.conferir(public.mesa_situacao(teste.codigo181('5')) #> '{conta,de_novo_em}' = '0'::jsonb AND public.mesa_chamar(teste.codigo181('5'), 'conta') ->> 'resultado' = 'avisado',
+  '5. sem resposta, a mesa também insiste na conta');
+RESET ROLE;
+SELECT teste.conferir((SELECT count(*) FROM public.pedidos_de_conta) = 0 AND (SELECT count(*) = 1 AND bool_and(vez = 2 AND chamado_em = now() AND comandas = '["c181-2"]') FROM public.chamados_da_mesa),
+  '5. renova o chamado aberto, com a comanda que sobrou, em vez de abrir um pedido ao lado dele');
 UPDATE public.chamados_da_mesa SET atendido_em = now();
 SET LOCAL ROLE anon;
 SELECT teste.conferir(public.mesa_situacao(teste.codigo181('5')) #>> '{conta,estado}' = 'atendido' AND public.mesa_situacao(teste.codigo181('5')) ->> 'garcom' IS NULL,
@@ -482,6 +531,15 @@ DELETE FROM public.pending;
 SET LOCAL ROLE anon;
 SELECT teste.conferir(public.mesa_situacao(teste.codigo181('5')) ->> 'conta' IS NULL, '5. pagas as duas, o cliente seguinte não vê a conta que o anterior pediu');
 RESET ROLE;
+UPDATE public.chamados_da_mesa SET atendido_em = NULL, chamado_em = now() - interval '40 minutes';
+SELECT teste.comanda181('c181-9', '5');
+SET LOCAL ROLE anon;
+SELECT teste.conferir(public.mesa_situacao(teste.codigo181('5')) ->> 'conta' IS NULL, '5. nem depois de fazer o próprio pedido, com o chamado do anterior sem resposta');
+SELECT teste.conferir(public.mesa_chamar(teste.codigo181('5'), 'conta') ->> 'resultado' = 'avisado', '5. e a conta dele');
+RESET ROLE;
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(comanda_id = 'c181-9') FROM public.pedidos_de_conta), '5. vai direto na comanda dele');
+DELETE FROM public.pedidos_de_conta;
+DELETE FROM public.pending;
 DELETE FROM public.chamados_da_mesa;
 INSERT INTO public.mesas (tenant_id, numero) VALUES (:A, '05');
 SELECT teste.como_funcionario181('gerente', :A, 'c1810000-0000-0000-0000-000000000003');
@@ -557,6 +615,11 @@ SELECT teste.como_funcionario181('caixa', :A, 'c1810000-0000-0000-0000-000000000
 INSERT INTO r181 SELECT 'atrasado', public.atender_chamado_da_mesa(id, 1) FROM public.chamados_da_mesa WHERE mesa = '5';
 SELECT teste.conferir((SELECT atendido_em IS NULL AND vez = 2 FROM public.chamados_da_mesa WHERE mesa = '5') AND (SELECT v ->> 'atendido_em' IS NULL AND (v ->> 'vez')::int = 2 FROM r181 WHERE etapa = 'atrasado'),
   '7. a tela atrasada, tocando no chamado antigo, não encerra o novo, e recebe o novo');
+SELECT teste.conferir((SELECT v ? 'comandas' FROM r181 WHERE etapa = 'atrasado'), '7. com as comandas da conta, que a tela usa para tirar a mesa que já pagou');
+RESET ROLE;
+UPDATE public.chamados_da_mesa SET chamado_em = now() - interval '2 hours' WHERE mesa = '5' AND tenant_id = :A;
+SET LOCAL ROLE authenticated;
+SELECT teste.conferir((SELECT array_agg(mesa) FROM public.chamados_da_mesa) = ARRAY['6'], '7. o chamado vencido não chega à equipe, tenha o aparelho a hora que tiver');
 SELECT teste.conferir(teste.recusa181($$UPDATE public.chamados_da_mesa SET atendido_em = now()$$) LIKE '42501%' AND teste.recusa181('DELETE FROM public.chamados_da_mesa') LIKE '42501%'
   AND teste.recusa181($$INSERT INTO public.chamados_da_mesa (mesa, motivo) VALUES ('7', 'garcom')$$) LIKE '42501%', '7. ninguém da equipe grava direto na tabela');
 SELECT teste.como_funcionario181('gerente', :B, 'c1810000-0000-0000-0000-000000000006');

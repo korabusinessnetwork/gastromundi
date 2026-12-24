@@ -7,7 +7,8 @@ O cliente sentado chama o garçom com a mão e espera o cardápio de papel. O qu
   as cores do estabelecimento, a mesa bem à vista, o cardápio do salão por categoria com preço, foto e descrição, busca, e
   dois botões grandes presos embaixo, **Chamar o garçom** e **Pedir a conta**. Depois do toque a página diz o que aconteceu,
   a hora e o que esperar ("O garçom foi avisado às 20:14", "Já vamos até a sua mesa. Não precisa chamar de novo."), mostra
-  sozinha quando alguém viu, e trava o botão enquanto o pedido está aberto e por dois minutos depois.
+  sozinha quando alguém viu, e trava o botão enquanto o pedido está aberto, até cinco minutos sem resposta (ajuste 1), e por
+  dois minutos depois de atendido.
 - **A equipe vê** a mesa que chamou numa faixa em destaque no alto da Frente de Caixa (Lista, Mapa e Comandas abertas) e da
   aba Comandas do celular, com há quanto tempo, quem espera há mais tempo primeiro. No Mapa a mesa acende. O aviso e o som
   são os da conta pedida. **Já vou** tira o destaque de todos os aparelhos e a mesa fica sabendo. A conta pedida pelo cliente
@@ -82,7 +83,8 @@ vai funcionar.
 - `src/features/mesas/desktop/`: o botão em `MesasAdmin.jsx` e o aviso em `ConfirmarExclusaoMesa.jsx`.
 - Fora do território escrito, por necessidade: `src/features/sessao/regras/paginaSemLogin.js` (a página não usa o login de
   quem está no mesmo aparelho) e `src/main.jsx` (não registra o service worker nesta página).
-- Guardas: `src/lib/qrCodeNaMesaSqlGuard.test.js` (nova) e `src/lib/pedirAContaSqlGuard.test.js` (acompanha o corpo extraído).
+- Guardas: `src/lib/qrCodeNaMesaSqlGuard.test.js` (nova), `src/lib/paginaDeImpressaoGuard.test.js` (nova, ajuste 1) e
+  `src/lib/pedirAContaSqlGuard.test.js` (acompanha o corpo extraído).
 - `docs/03_REGRAS_DE_NEGOCIO/PDV.md`: a seção QR Code na mesa e duas linhas de permissões.
 
 ## 5. Critérios de aceite
@@ -97,7 +99,7 @@ vai funcionar.
 4. A resposta tem só os campos da seção 3, e todo QR Code que não vale responde igual. Prova: bloco 3; "a resposta tem só estas
    chaves" na guarda.
 5. O visitante alcança três funções e nenhuma tabela. Prova: bloco 8; "são só as três funções da página..." na guarda.
-6. Um toque chama; repetir devolve o mesmo sem gravar; dois minutos depois de atendido; duas horas para vencer; caixa fechado
+6. Um toque chama; repetir devolve o mesmo sem gravar; cinco minutos sem resposta e a mesa insiste (critério 21); dois minutos depois de atendido; duas horas para vencer; caixa fechado
    não aceita; limite por origem que cresce com o salão. Prova: bloco 4; dois visitantes na mesma mesa e quarenta chamados ao
    mesmo tempo (seção Resultado).
 7. Pedir a conta: com uma comanda, pedido de conta com origem cliente; com mais de uma ou com dúvida, chamado; sem pedido, frase.
@@ -134,7 +136,10 @@ vai funcionar.
   ela se corrige sozinha.
 - **Relógio do celular do cliente errado**: a hora vem pronta do banco, no fuso do estabelecimento, e o intervalo vem em
   segundos.
-- **Todas as comandas pagas**: a situação da conta volta ao começo, e o cliente seguinte não vê o pedido do anterior.
+- **Todas as comandas pagas**: a situação da conta volta ao começo, e o cliente seguinte não vê o pedido do anterior, nem
+  depois de ter a comanda dele (ajuste 1).
+- **Cliente que senta depois de um chamado sem "Já vou"**: lê a hora do chamado do anterior por até duas horas, com o botão
+  solto e "Se ninguém veio ainda, toque em Chamar de novo.".
 - **Conta pedida pelo cliente e item lançado depois**: "+2 itens depois do pedido", como na rodada 252.
 - **Conta que a equipe pediu e ela mesma cancelou**: a página não mostra, porque o cliente não pediu nada. A que o cliente pediu e
   a equipe cancelou aparece como cancelada por dez minutos.
@@ -149,7 +154,8 @@ vai funcionar.
 2. Aplicar `20270421_qr_code_na_mesa.sql` no SQL Editor. Ela troca `pedir_conta` por uma versão com as mesmas recusas, e a tela
    antiga continua servindo.
 3. Conferir só lendo: `SELECT count(*) FROM public.mesa_qr_config;` (zero) e
-   `SELECT has_table_privilege('anon', 'public.mesa_qr_codigos', 'SELECT');` (falso).
+   `SELECT has_table_privilege('anon', 'public.mesa_qr_codigos', 'SELECT');` (falso). E se a loja já abriu o caixa alguma vez:
+   `SELECT tenant_id, value FROM public.config WHERE key = 'caixa_aberto';`. A que não aparece precisa abrir uma vez.
 4. Atualizar os aparelhos do salão **antes** de o dono ligar: a aba antiga mostra a conta pedida pelo cliente, mas não mostra a
    mesa que chamou.
 5. Só então ligar, imprimir e colocar nas mesas.
@@ -171,7 +177,12 @@ Para voltar atrás no banco: apagar as funções e tabelas novas; `pedir_conta` 
 7. **O Palm do Wi-Fi do caixa** (página da Ponte) não mostra os chamados, pelo mesmo motivo do resíduo 2 da rodada 252.
 8. **O endereço aberto vai no registro de erros** (Sentry) se a página falhar, com o código da mesa. É registro nosso, e o código
    só chama o garçom; mascarar mexe em `src/lib/observabilidade.js`, fora desta rodada.
-9. **O manual do sistema** ainda não fala do QR Code: fica com a integração.
+9. **O manual do sistema** ainda não fala do QR Code: fica com a integração. O texto precisa dizer que a mesa pode chamar de
+   novo depois de cinco minutos sem "Já vou".
+10. **Computador com o relógio adiantado menos de duas horas** mostra a espera maior do que ela é ("há 1h" num chamado de
+    agora) e tira o chamado mais cedo, como já acontece com o tempo da comanda e da conta pedida. O chamado sempre aparece.
+11. **Quem insiste volta para o fim da fila** da equipe, porque o tempo conta do último toque. Guardar também a hora do
+    primeiro diria "há 1h50" de uma mesa que talvez já tenha sido atendida, que era o defeito.
 
 ## Resultado do build (2026-12-24)
 19 de 19 critérios em sim. Vistos falhando antes, pelo motivo certo: no cenário 181, sem a migration, "relation
@@ -201,3 +212,72 @@ Conferido também à mão, fora dos testes:
 - **Peso no banco**, com 400 produtos e 80 comandas abertas: a página em 25 ms, a consulta de tempos em tempos em menos de 20 ms.
 
 Migration ainda não aplicada no Supabase.
+
+## Ajuste 1 da revisão (2026-12-24)
+O revisor independente apontou dois pontos obrigatórios e três menores. Os cinco se confirmaram no código e entraram. Na
+conferência apareceram mais dois, da mesma área, que também entraram. A migration ainda não foi aplicada em lugar nenhum, então
+mudou no próprio arquivo.
+
+**Obrigatórios**
+1. **A tela do QR Code mudava o papel do cupom fiscal.** O `@page` estava solto, e vale para o documento inteiro até recarregar.
+   Agora a página tem nome (`@page folha-qr`) e só a folha a pede (`page: folha-qr`). Preferi isso ao `<style>` posto e tirado na
+   hora: se o navegador não conhece página com nome, a folha sai no papel escolhido e o cupom continua certo. Refeito no Chrome
+   159, com o CSS do build e papel pedido de 80 x 200 mm: o cupom sai em 80 x 200 mm sozinho, em 210 x 297 mm com o CSS antigo,
+   e de novo em 80 x 200 mm com o novo. As 14 mesas saem em 3 folhas A4 (6, 6 e 2), com o papel padrão em A4, em Carta e na
+   bobina. A guarda `paginaDeImpressaoGuard` recusa `@page` sem nome em qualquer CSS do app, e nome que ninguém usa.
+2. **A mesa ficava até duas horas sem conseguir chamar.** Sem resposta em **cinco minutos**, o botão se solta ("Chamar de novo")
+   e a frase deixa de prometer: "Se ninguém veio ainda, toque em Chamar de novo.". Insistir renova a mesma linha (`vez` mais um,
+   hora de agora), passa pelo limite por origem, e a equipe recebe o aviso e o som outra vez. A tela atrasada que tocar em "Já
+   vou" no chamado de antes não encerra o renovado. `de_novo_em` passa a vir também em `esperando`.
+   - A conta com mais de uma comanda, que é um chamado, segue a mesma regra. Insistir renova o chamado aberto, mesmo que tenha
+     sobrado uma comanda só: abrir um pedido ao lado dele deixaria a mesa duas vezes na tela.
+   - A conta de **uma** comanda não se repete (`de_novo_em` nulo). Ela já está na lista do caixa, primeiro quem espera há mais
+     tempo, até alguém entregar ou a comanda ser paga, então não se perde. O que faltava era dizer o que fazer: a página agora
+     diz "Se demorar, chame o garçom.", e esse botão está livre.
+
+**Menores**
+3. **A conta já paga saía da página do cliente, e não da tela da equipe.** O chamado de conta passa a guardar de quais comandas é
+   (coluna `comandas`, sem chave estrangeira) e vale enquanto uma delas está aberta, dos dois lados. É melhor do que comparar a
+   mesa de novo no app: não repete a leitura tolerante em dois lugares e resolve o ponto 6.
+4. **O relógio do computador da equipe escondia o chamado.** O vencido agora não sai do banco (regra de leitura da tabela), e o
+   aparelho não precisa julgar: se a hora parece vencida ou no futuro, errado é o relógio dele, e a espera conta da chegada.
+5. **Loja que vende sem nunca ter aberto o caixa.** O comentário da migration foi corrigido, e o passo 2 da configuração avisa: "O
+   caixa ainda não foi aberto. Até lá o cliente vê o cardápio, mas não consegue chamar o garçom nem pedir a conta.", com o botão
+   Abrir caixa. Ele importa: nessa loja o menu mostra Fechar Caixa, e não haveria por onde abrir. No celular, o cartão diz a
+   mesma coisa e manda ao computador. O banco continua tratando a falta da chave como caixa fechado, como `abrir_caixa` faz.
+
+**Achados na conferência**
+6. **O cliente seguinte não conseguia pedir a conta.** Com um chamado de conta sem resposta, pagas as comandas do anterior, a
+   situação voltava ao começo só até o cliente novo fazer o próprio pedido. Aí ele lia "A conta foi pedida" com a hora do outro, e
+   o botão travava. Resolvido pelo ponto 3.
+7. **A página da mesa se redesenhava sem parar.** O efeito que solta o botão dependia da hora que ele mesmo atualizava. O relógio
+   parado dos testes escondia; com ele andando, foram 101 desenhos no teste em vez de 2. O mesmo efeito também só soltava sozinho
+   o primeiro dos dois botões.
+
+**Critérios novos**
+20. Abrir o painel do QR Code não muda o papel de nenhuma outra impressão, e a folha continua A4 com seis por página. Prova:
+    `paginaDeImpressaoGuard.test.js` e os PDFs descritos acima.
+21. Sem resposta em cinco minutos a mesa insiste, na mesma linha, com a hora de agora, contando no limite por origem, e a equipe é
+    avisada outra vez. Prova: "sem resposta...", "insistir com 110 minutos..." e "nem para insistir" no bloco 4 do cenário 181;
+    "o garçom veio sem tocar em Já vou..." e "quem senta depois..." em `MesaPage.test.jsx`; "a mesa que insiste..." em
+    `useChamadosDaMesa.test.jsx`; a guarda SQL.
+22. A conta de uma comanda não se repete, e a página diz o que fazer se demorar. Prova: "demorou? o pedido continua..." no bloco 5;
+    "pergunta antes..." em `MesaPage.test.jsx`.
+23. A conta com mais de uma comanda some das duas telas quando as comandas de quem pediu são pagas, e não volta com o pedido do
+    cliente seguinte, que pede a dele. Prova: "pagas as duas...", "nem depois de fazer o próprio pedido..." e "vai direto na comanda
+    dele" no bloco 5; "a conta pedida por aqui sai sozinha..." nas regras; "a conta de uma mesa com duas comandas..." no gancho.
+24. O chamado aparece e avisa em qualquer aparelho, com o relógio adiantado ou atrasado, e o vencido não chega a nenhum. Prova:
+    "computador com o relógio..." nas regras; "com o relógio do computador adiantado..." no gancho; "o chamado vencido não chega à
+    equipe..." no bloco 7.
+25. Onde o caixa nunca foi aberto, quem liga o QR Code fica sabendo e tem por onde abrir. Prova: "o caixa que ninguém abriu ainda" em
+    `QrNaMesaPainel.test.jsx`; "ligado com o caixa que ninguém abriu ainda..." em `CartaoQrNaMesa.test.jsx`.
+26. Parada, a página do cliente não se redesenha, e cada botão se solta na sua hora. Prova: `BotoesDaMesa.test.jsx`; "os dois botões
+    esperando..." em `MesaPage.test.jsx`.
+
+**Resultado do ajuste.** 26 de 26 critérios em sim. Vistos falhando antes, pelo motivo certo: 22 testes do app e das guardas, entre
+eles o do redesenho (101 desenhos), e, no cenário 181 contra a migration anterior, 16 conferências. Testes novos no ajuste: 26 (174 na rodada),
+e 15 conferências a mais no cenário 181 (135). `npm run lint` sem erro; `npm test` 714 arquivos e 11787 testes, verde; `npm run build`
+limpo; `npm run cenarios-banco` 3097 conferências, 0 falhas, com a migration aplicando duas vezes e o cenário 142 sem mudança. Cinco
+mutantes da migration (nunca soltar, a conta do anterior voltar, abrir pedido ao lado do chamado, o vencido sair do banco e insistir
+sem gravar) são acusados pelo cenário e pela guarda. Oito celulares da mesma mesa insistindo no mesmo instante deram um aviso, sete
+"já avisado" e uma linha só. Migration ainda não aplicada no Supabase.

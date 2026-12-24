@@ -61,7 +61,7 @@ describe("os chamados ao vivo", () => {
     expect(result.current.chamados.map((c) => c.mesa)).toEqual(["5"]);
     expect(aoChegar).not.toHaveBeenCalled();
     const select = mock.supabase.calls.find((c) => c.table === "chamados_da_mesa" && c.method === "select");
-    expect(select.args[0]).toBe("id,mesa,motivo,vez,chamado_em,atendido_em");
+    expect(select.args[0]).toBe("id,mesa,motivo,vez,chamado_em,atendido_em,comandas");
     expect(mock.supabase.calls).toContainEqual({ table: "chamados_da_mesa", method: "is", args: ["atendido_em", null] });
   });
 
@@ -76,6 +76,38 @@ describe("os chamados ao vivo", () => {
     chega({ new: linha({ vez: 2, chamado_em: "2026-12-24T23:14:00Z" }) });
     expect(result.current.chamados).toHaveLength(1);
     expect(aoChegar).toHaveBeenCalledTimes(2);
+  });
+
+  it("a mesa que insiste, sem ninguém ter tocado em Já vou, avisa outra vez e conta a espera de novo", async () => {
+    responder([linha({ chamado_em: "2026-12-24T23:08:00Z" })]);
+    const { result } = await abrir();
+    expect(aoChegar).not.toHaveBeenCalled();
+    chega({ new: linha({ vez: 2, chamado_em: "2026-12-24T23:14:00Z" }) });
+    expect(aoChegar).toHaveBeenCalledTimes(1);
+    expect(result.current.chamados).toEqual([expect.objectContaining({ vez: 2, chamado_em: "2026-12-24T23:14:00Z" })]);
+  });
+
+  it("a conta de uma mesa com duas comandas sai sozinha quando as duas são pagas", async () => {
+    const aberta = (id) => ({ id, comanda: id, mesa: "5", status: "open", items: [{ uid: "i", qty: 1 }] });
+    setAppMock({ pending: [aberta("c1"), aberta("c2")] });
+    responder([linha({ motivo: "conta", comandas: ["c1", "c2"] })]);
+    const { result, rerender } = await abrir();
+    expect(result.current.chamados).toHaveLength(1);
+    setAppMock({ pending: [aberta("c2")] });
+    rerender();
+    expect(result.current.chamados).toHaveLength(1);
+    setAppMock({ pending: [] });
+    rerender();
+    expect(result.current.chamados).toEqual([]);
+  });
+
+  it("com o relógio do computador adiantado, o chamado aparece e avisa do mesmo jeito", async () => {
+    vi.setSystemTime(Date.parse("2026-12-25T02:14:00Z")); // três horas à frente do banco
+    responder([linha({ id: "b", mesa: "6" })]);
+    const { result } = await abrir();
+    chega({ eventType: "INSERT", new: linha({ chamado_em: "2026-12-24T23:14:00Z" }) });
+    expect(result.current.chamados.map((c) => c.mesa).sort()).toEqual(["5", "6"]);
+    expect(aoChegar).toHaveBeenCalledTimes(1);
   });
 
   it("a mesa excluída leva o chamado junto", async () => {

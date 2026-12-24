@@ -9,7 +9,7 @@ import { recusaDaMensalidade } from "@/features/caixa/regras/avisosDoCancelament
 import { tempoDaComanda } from "@/features/comandas/regras/tempoDaComanda";
 import { rotuloDaMesa } from "./enderecoDaMesa";
 
-/** O chamado que ninguém viu sai sozinho: a mesa já é de outro cliente. O mesmo prazo de situacao_da_mesa. */
+/** O chamado que ninguém viu sai sozinho: a mesa já é de outro cliente. O mesmo prazo do banco. */
 export const VALE_POR_MS = 2 * 60 * 60 * 1000;
 
 export const ATENDER_SEM_INTERNET = "Sem internet, os outros aparelhos e a mesa não ficam sabendo. Confira a rede e toque de novo.";
@@ -19,27 +19,47 @@ const MENSALIDADE =
 const RECUSAS_NOSSAS = ["42501", "P0002"];
 const TECNICO = /permission denied|violates|policy|does not exist|syntax|null value/i;
 
+// O banco não entrega chamado aberto que já venceu, nem do futuro. Se a hora parece uma
+// dessas, errado é o relógio deste aparelho, e a espera conta de quando o chamado chegou
+// aqui: antes, o computador adiantado escondia a mesa que tinha acabado de chamar.
+function noRelogioDaqui(linha, conhecida, agora) {
+  if (linha.atendido_em) return linha;
+  // A releitura traz a mesma linha: a espera não recomeça.
+  if (conhecida?.vez === linha.vez) return { ...linha, chamado_em: conhecida.chamado_em };
+  const espera = agora - Date.parse(linha.chamado_em);
+  return espera >= 0 && espera < VALE_POR_MS ? linha : { ...linha, chamado_em: new Date(agora).toISOString() };
+}
+
 /**
  * Aplica uma linha (do tempo real, da lista ou da resposta do banco) sobre o mapa
  * `{ [id]: linha }`. Vale a vez maior; na mesma vez, o atendido não volta a abrir.
  */
-export function aplicarChamado(chamados, linha) {
+export function aplicarChamado(chamados, linha, agora) {
   if (!linha?.id) return chamados;
   const atual = chamados[linha.id];
   if (atual && (atual.vez > linha.vez || (atual.vez === linha.vez && atual.atendido_em && !linha.atendido_em))) return chamados;
-  return { ...chamados, [linha.id]: linha };
+  return { ...chamados, [linha.id]: noRelogioDaqui(linha, atual, agora) };
 }
 
 /** A lista lida do banco, que só traz os abertos. O que já se sabia atendido fica, para o aviso atrasado não o reabrir. */
-export function chamadosDaLista(linhas, antes = {}) {
-  const atendidos = Object.fromEntries(Object.entries(antes).filter(([, c]) => c.atendido_em));
-  return (linhas ?? []).reduce(aplicarChamado, atendidos);
+export function chamadosDaLista(linhas, antes, agora) {
+  const lidas = new Set((linhas ?? []).map((l) => l.id));
+  const base = Object.fromEntries(Object.entries(antes).filter(([id, c]) => c.atendido_em || lidas.has(id)));
+  return (linhas ?? []).reduce((chamados, linha) => aplicarChamado(chamados, linha, agora), base);
 }
 
-/** Quem está esperando, há mais tempo primeiro. */
-export function chamadosAbertos(chamados, agora = Date.now()) {
+const SAIU_DO_CAIXA = ["closed", "cancelada"];
+
+/**
+ * Quem está esperando, há mais tempo primeiro. A conta pedida por aqui vale enquanto
+ * alguma das comandas de quando ela foi pedida está aberta: a mesa que pagou sai
+ * sozinha, como na conta pedida pela equipe.
+ */
+export function chamadosAbertos(chamados, comandas, agora = Date.now()) {
+  const abertas = new Set((comandas ?? []).filter((c) => !SAIU_DO_CAIXA.includes(c.status)).map((c) => c.id));
   return Object.values(chamados)
     .filter((c) => !c.atendido_em && agora - Date.parse(c.chamado_em) < VALE_POR_MS)
+    .filter((c) => c.motivo !== "conta" || !Array.isArray(c.comandas) || c.comandas.some((id) => abertas.has(id)))
     .sort((a, b) => Date.parse(a.chamado_em) - Date.parse(b.chamado_em));
 }
 

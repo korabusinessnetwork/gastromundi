@@ -138,11 +138,16 @@ garçom e pede a conta (rodada 301).
   pedidos ou tem a Frente de Caixa.
 - **Pedir a conta:** com uma comanda na mesa, é o pedido de conta de sempre. Com mais de uma, ou quando a mesa foi
   escrita na comanda de um jeito que serve para duas mesas, o sistema não adivinha: vira um chamado, "Pede a conta", para
-  alguém conferir na mesa. Comanda sem item não conta. "5", "05" e "Mesa 5" são a mesma mesa.
+  alguém conferir na mesa. Esse chamado sai sozinho quando as comandas de quem pediu são pagas. Comanda sem item não conta.
+  "5", "05" e "Mesa 5" são a mesma mesa.
 - **Sem repetir à toa:** um chamado aberto por mesa; repetir mostra o que já está aberto; depois de atendido, dois minutos
   até poder chamar de novo; o que ninguém viu sai sozinho em duas horas; e há limite por lugar de onde vêm os chamados, que
   cresce com o número de mesas, porque o salão costuma sair pelo mesmo Wi-Fi.
-- **Com o caixa fechado** o cardápio abre, mas os botões ficam travados, porque ninguém veria o chamado.
+- **Sem resposta em cinco minutos, a mesa pode insistir:** o botão vira "Chamar de novo", e a equipe recebe o aviso e o som
+  outra vez, no mesmo chamado. É comum o garçom ir à mesa sem tocar em "Já vou", e o pedido seguinte não pode se perder. A
+  conta que já está na lista do caixa não se repete: se demorar, a página manda chamar o garçom.
+- **Com o caixa fechado** o cardápio abre, mas os botões ficam travados, porque ninguém veria o chamado. Onde o caixa nunca
+  foi aberto, a tela que liga o QR Code avisa e leva a abrir.
 - **Depende do plano** (Mesas e comandas) e da mensalidade em dia, conferidos no banco. O QR Code que não vale, por qualquer
   motivo, mostra a mesma frase, sem dizer qual.
 - Nada disso passa pela venda: pagar, cancelar e juntar comandas não esperam nem dependem do QR Code.

@@ -32,11 +32,17 @@ describe("depois do toque", () => {
   it("diz o que aconteceu, a hora e o que esperar", () => {
     expect(textoDaSituacao("garcom", { estado: "esperando", hora: "20:14" })).toEqual({ titulo: "O garçom foi avisado às 20:14", detalhe: "Já vamos até a sua mesa. Não precisa chamar de novo." });
     expect(textoDaSituacao("garcom", { estado: "atendido", hora: "20:16" }).titulo).toBe("Seu chamado foi visto às 20:16");
-    expect(textoDaSituacao("conta", { estado: "esperando", hora: "21:02" }).titulo).toBe("A conta foi pedida às 21:02");
+    expect(textoDaSituacao("conta", { estado: "esperando", hora: "21:02" })).toEqual({ titulo: "A conta foi pedida às 21:02", detalhe: "Já vamos levar até a sua mesa. Se demorar, chame o garçom." });
     expect(textoDaSituacao("conta", { estado: "atendido", hora: "21:05" }).titulo).toBe("Seu pedido da conta foi visto às 21:05");
     expect(textoDaSituacao("conta", { estado: "cancelado", hora: "21:05" }).titulo).toBe("O pedido da conta foi cancelado às 21:05");
     expect(textoDaSituacao("conta", null)).toBeNull();
     expect(textoDaSituacao("conta", { estado: "novidade", hora: "21:05" })).toBeNull();
+  });
+
+  it("quando já dá para insistir, para de prometer que alguém vem e diz em que tocar", () => {
+    expect(textoDaSituacao("garcom", { estado: "esperando", hora: "20:14" }, true)).toEqual({ titulo: "O garçom foi avisado às 20:14", detalhe: "Se ninguém veio ainda, toque em Chamar de novo." });
+    expect(textoDaSituacao("conta", { estado: "esperando", hora: "21:02" }, true)).toEqual({ titulo: "A conta foi pedida às 21:02", detalhe: "Se ninguém veio ainda, toque em Pedir a conta." });
+    expect(textoDaSituacao("garcom", { estado: "atendido", hora: "20:16" }, true).detalhe).toBe("O garçom já vem até a sua mesa.");
   });
 
   it("o que não entrou tem frase, e o que entrou não repete a que já está na tela", () => {
@@ -65,6 +71,23 @@ describe("quando o botão pode ser tocado", () => {
     expect(botaoDaMesa("garcom", visto, libera, 90_999).travado).toBe(true);
     expect(botaoDaMesa("garcom", visto, libera, 91_000)).toEqual({ rotulo: "Chamar de novo", travado: false });
     expect(botaoDaMesa("conta", visto, libera, 1000).travado).toBe(false);
+  });
+
+  it("ninguém respondeu: passado o tempo que o banco mandou, o botão se solta para chamar de novo", () => {
+    const esperando = { ...ABERTA, garcom: { estado: "esperando", de_novo_em: 300 }, conta: { estado: "esperando", de_novo_em: 60 } };
+    const libera = liberadoEm(esperando, 1000);
+    expect(libera).toEqual({ garcom: 301_000, conta: 61_000 });
+    expect(botaoDaMesa("garcom", esperando, libera, 300_999)).toEqual({ rotulo: "Garçom avisado", travado: true });
+    expect(botaoDaMesa("garcom", esperando, libera, 301_000)).toEqual({ rotulo: "Chamar de novo", travado: false });
+    expect(botaoDaMesa("conta", esperando, libera, 61_000)).toEqual({ rotulo: "Pedir a conta", travado: false });
+    expect(botaoDaMesa("garcom", { ...esperando, atendendo: false }, libera, 301_000).travado).toBe(true);
+  });
+
+  it("a conta que está na lista do caixa não tem hora para insistir: o caminho é chamar o garçom", () => {
+    const naLista = { ...ABERTA, conta: { estado: "esperando", de_novo_em: null } };
+    expect(liberadoEm(naLista, 1000)).toEqual({});
+    expect(botaoDaMesa("conta", naLista, {}, 9_999_999)).toEqual({ rotulo: "Conta pedida", travado: true });
+    expect(botaoDaMesa("garcom", naLista, {}, 1000)).toEqual({ rotulo: "Chamar o garçom", travado: false });
   });
 
   it("com o atendimento fechado os dois ficam travados", () => {

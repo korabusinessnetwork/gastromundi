@@ -22,7 +22,10 @@ const pagina = (extra = {}) => ({
   itens: [item("Chope", "Bebidas", { descricao: "Bem gelado", foto_url: "https://fotos.test/chope.jpg" }), item("Suco", "Bebidas", { acabou: true }), item("Executivo", "Pratos", { preco: 39.9, inclui: [{ nome: "Picanha", qtd: 1 }, { nome: "Suco", qtd: 2 }] })],
   situacao: LIVRE, ...extra,
 });
-const esperando = (hora = "20:14") => ({ estado: "esperando", hora, de_novo_em: 0 });
+// O chamado que a equipe ainda não respondeu: dá para insistir depois de cinco minutos.
+const esperando = (hora = "20:14", de_novo_em = 300) => ({ estado: "esperando", hora, de_novo_em });
+// A conta da comanda, na lista do caixa: não tem hora para insistir.
+const contaNaLista = (hora) => esperando(hora, null);
 const responde = (nome, data) => { mock.supabase.setRpcError(nome, null); mock.supabase.setRpcResult(nome, { data, error: null }); };
 const chamadas = (nome) => mock.supabase.calls.filter((c) => c.rpc === nome && c.args);
 const passar = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -159,6 +162,39 @@ describe("chamar o garçom", () => {
     expect(screen.getByRole("button", { name: "Chamar de novo" })).toBeEnabled();
   });
 
+  it("o garçom veio sem tocar em Já vou: em cinco minutos o botão se solta sozinho, e o pedido novo sai", async () => {
+    await abrir(pagina({ situacao: { ...LIVRE, garcom: esperando() } }));
+    // Nenhuma consulta chega: quem solta o botão é a página.
+    for (const nome of ["mesa_situacao", "mesa_publica"]) mock.supabase.setRpcError(nome, { message: "Failed to fetch" });
+    await passar(299_000);
+    expect(screen.getByRole("button", { name: "Garçom avisado" })).toBeDisabled();
+    await passar(1_000);
+    expect(screen.getByRole("status")).toHaveTextContent("O garçom foi avisado às 20:14");
+    expect(screen.getByRole("status")).toHaveTextContent("Se ninguém veio ainda, toque em Chamar de novo.");
+    expect(screen.queryByText(/Não precisa chamar de novo/)).not.toBeInTheDocument();
+    responde("mesa_chamar", { resultado: "avisado", situacao: { ...LIVRE, garcom: esperando("20:19") } });
+    await tocar("Chamar de novo");
+    expect(chamadas("mesa_chamar")).toEqual([{ rpc: "mesa_chamar", args: [{ p_codigo: CODIGO, p_motivo: "garcom" }] }]);
+    expect(screen.getByRole("status")).toHaveTextContent("O garçom foi avisado às 20:19");
+    expect(screen.getByRole("button", { name: "Garçom avisado" })).toBeDisabled();
+  });
+
+  it("quem senta depois do cliente anterior não encontra o botão travado pelo chamado dele", async () => {
+    await abrir(pagina({ situacao: { ...LIVRE, garcom: esperando("19:02", 0) } }));
+    expect(screen.getByRole("button", { name: "Chamar de novo" })).toBeEnabled();
+  });
+
+  it("os dois botões esperando: cada um se solta na sua hora, mesmo sem consulta", async () => {
+    await abrir(pagina({ situacao: { ...LIVRE, garcom: { estado: "atendido", hora: "20:13", de_novo_em: 60 }, conta: esperando("20:10", 120) } }));
+    mock.supabase.setRpcError("mesa_situacao", { message: "Failed to fetch" });
+    await passar(60_000);
+    expect(screen.getByRole("button", { name: "Chamar de novo" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Conta pedida" })).toBeDisabled();
+    await passar(60_000);
+    expect(screen.getByRole("button", { name: "Pedir a conta" })).toBeEnabled();
+    expect(screen.getByRole("status")).toHaveTextContent("Se ninguém veio ainda, toque em Pedir a conta.");
+  });
+
   it("sem internet não diz que avisou, e confere depois se o aviso chegou", async () => {
     await abrir();
     mock.supabase.setRpcError("mesa_chamar", { message: "Failed to fetch" });
@@ -195,11 +231,14 @@ describe("pedir a conta", () => {
     await tocar("Pedir a conta");
     expect(chamadas("mesa_chamar")).toEqual([]);
     expect(screen.getByText("Pedir a conta da Mesa 5?")).toBeInTheDocument();
-    responde("mesa_chamar", { resultado: "avisado", situacao: { ...LIVRE, conta: esperando("21:02") } });
+    responde("mesa_chamar", { resultado: "avisado", situacao: { ...LIVRE, conta: contaNaLista("21:02") } });
     await tocar("Sim, pedir a conta");
     expect(chamadas("mesa_chamar")).toEqual([{ rpc: "mesa_chamar", args: [{ p_codigo: CODIGO, p_motivo: "conta" }] }]);
     expect(screen.getByRole("status")).toHaveTextContent("A conta foi pedida às 21:02");
     expect(screen.getByRole("button", { name: "Conta pedida" })).toBeDisabled();
+    // Se ninguém trouxer, há o que fazer: o outro botão.
+    expect(screen.getByRole("status")).toHaveTextContent("Se demorar, chame o garçom.");
+    expect(screen.getByRole("button", { name: "Chamar o garçom" })).toBeEnabled();
   });
 
   it("Ainda não volta aos dois botões sem pedir nada", async () => {
@@ -220,7 +259,7 @@ describe("pedir a conta", () => {
   });
 
   it("quem abre a página depois vê o que alguém da mesa já pediu", async () => {
-    await abrir(pagina({ situacao: { ...LIVRE, garcom: esperando("20:14"), conta: esperando("20:20") } }));
+    await abrir(pagina({ situacao: { ...LIVRE, garcom: esperando("20:14"), conta: contaNaLista("20:20") } }));
     expect(screen.getByRole("status")).toHaveTextContent("O garçom foi avisado às 20:14");
     expect(screen.getByRole("status")).toHaveTextContent("A conta foi pedida às 20:20");
   });

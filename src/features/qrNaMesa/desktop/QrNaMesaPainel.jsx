@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
-import { LuArrowLeft, LuExternalLink, LuPrinter, LuRefreshCw } from "react-icons/lu";
-import { useSessao } from "@/context/AppContext";
+import { useNavigate } from "react-router-dom";
+import { LuArrowLeft, LuExternalLink, LuLockOpen, LuPrinter, LuRefreshCw } from "react-icons/lu";
+import { useCaixa, useConfig, useSessao } from "@/context/AppContext";
+import { nuncaFoiAberto, podeAbrirOCaixa } from "@/features/configuracoes/regras/primeirosPassos";
 import { nomeExibicaoTenant } from "@/lib/tema";
 import { useQrNaMesa } from "@/features/qrNaMesa/hooks/useQrNaMesa";
 import { categoriasDoCardapio } from "@/features/qrNaMesa/regras/mesaDoCliente";
@@ -22,7 +24,14 @@ const produtos = (n) => `${n} ${n === 1 ? "produto" : "produtos"}`;
  * o QR Code impresso já vai funcionar.
  */
 export default function QrNaMesaPainel({ onVoltar }) {
-  const { tenant } = useSessao();
+  const { tenant, currentUser } = useSessao();
+  // Quem já vendia sem nunca ter aberto o caixa trabalha com ele aberto na tela, e fechado
+  // no banco: lá o cliente leria "O atendimento está fechado agora" sem ninguém entender.
+  const { caixaNuncaAberto } = useConfig();
+  const { sessaoAbertaEm } = useCaixa();
+  const semCaixa = nuncaFoiAberto({ caixaNuncaAberto, sessaoAbertaEm });
+  const abreCaixa = podeAbrirOCaixa(currentUser);
+  const navigate = useNavigate();
   const qr = useQrNaMesa();
   const { fase, config, previa, codigos, ocupado } = qr;
   const [rascunho, setRascunho] = useState(null); // null: como está salvo
@@ -121,6 +130,19 @@ export default function QrNaMesaPainel({ onVoltar }) {
 
               <section className="qr-painel__cartao" aria-label="Ligar ou desligar">
                 <h3 className="qr-painel__passo">2. Ligue</h3>
+                {semCaixa && (
+                  <div className="qr-painel__linha qr-painel__atencao">
+                    <p>
+                      O caixa ainda não foi aberto. Até lá o cliente vê o cardápio, mas não consegue chamar o garçom nem pedir a conta.
+                      {!abreCaixa && " Peça ao responsável para abrir."}
+                    </p>
+                    {abreCaixa && (
+                      <button type="button" className="qr-painel__botao" onClick={() => navigate("/app/pdv", { state: { abrirCaixa: true } })}>
+                        <LuLockOpen aria-hidden="true" /> Abrir caixa
+                      </button>
+                    )}
+                  </div>
+                )}
                 {config.ligado ? (
                   <div className="qr-painel__linha">
                     <p className="qr-painel__ajuda"><strong className="qr-painel__ligado">Ligado</strong> Os QR Codes das mesas estão funcionando. Os chamados só entram com o caixa aberto.</p>

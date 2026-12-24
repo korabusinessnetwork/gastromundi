@@ -32,18 +32,24 @@ export function categoriasDoCardapio(itens) {
 const SITUACOES = {
   garcom: {
     esperando: ["O garçom foi avisado", "Já vamos até a sua mesa. Não precisa chamar de novo."],
+    demorou: ["O garçom foi avisado", "Se ninguém veio ainda, toque em Chamar de novo."],
     atendido: ["Seu chamado foi visto", "O garçom já vem até a sua mesa."],
   },
   conta: {
-    esperando: ["A conta foi pedida", "Já vamos levar até a sua mesa. Não precisa pedir de novo."],
+    esperando: ["A conta foi pedida", "Já vamos levar até a sua mesa. Se demorar, chame o garçom."],
+    demorou: ["A conta foi pedida", "Se ninguém veio ainda, toque em Pedir a conta."],
     atendido: ["Seu pedido da conta foi visto", "Já estamos indo até a sua mesa."],
     cancelado: ["O pedido da conta foi cancelado", "Se ainda quiser a conta, chame o garçom."],
   },
 };
 
-/** O que aconteceu, a hora e o que esperar. null quando não há nada a dizer. */
-export function textoDaSituacao(motivo, situacao) {
-  const texto = SITUACOES[motivo][situacao?.estado];
+/**
+ * O que aconteceu, a hora e o que esperar. null quando não há nada a dizer. Com
+ * `podeInsistir`, ninguém respondeu e o botão já se soltou: a frase não promete mais.
+ */
+export function textoDaSituacao(motivo, situacao, podeInsistir = false) {
+  const estado = situacao?.estado;
+  const texto = SITUACOES[motivo][estado === "esperando" && podeInsistir ? "demorou" : estado];
   return texto ? { titulo: `${texto[0]} às ${situacao.hora}`, detalhe: texto[1] } : null;
 }
 
@@ -86,13 +92,15 @@ const ROTULOS = {
   conta: { normal: "Pedir a conta", esperando: "Conta pedida", deNovo: "Pedir a conta" },
 };
 
-/** O que está escrito no botão, e se ele pode ser tocado. */
+/**
+ * O que está escrito no botão, e se ele pode ser tocado. Sem resposta, ele se solta
+ * depois do tempo que o banco mandou: o garçom costuma ir à mesa sem tocar em "Já vou".
+ * `de_novo_em` nulo é a conta que está na lista do caixa, e essa espera a resposta.
+ */
 export function botaoDaMesa(motivo, situacao, libera, agora = Date.now()) {
   const rotulos = ROTULOS[motivo];
-  const estado = situacao?.[motivo]?.estado;
-  if (estado === "esperando") return { rotulo: rotulos.esperando, travado: true };
-  return {
-    rotulo: estado ? rotulos.deNovo : rotulos.normal,
-    travado: !situacao?.atendendo || (libera[motivo] ?? 0) > agora,
-  };
+  const daMesa = situacao?.[motivo];
+  const cedo = (libera[motivo] ?? 0) > agora;
+  if (daMesa?.estado === "esperando" && (cedo || daMesa.de_novo_em == null)) return { rotulo: rotulos.esperando, travado: true };
+  return { rotulo: daMesa ? rotulos.deNovo : rotulos.normal, travado: !situacao?.atendendo || cedo };
 }
