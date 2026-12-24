@@ -16,7 +16,7 @@ $$;
 
 -- O mesmo, com o funcionário ativo no cadastro com esse cargo, que é o que o
 -- gancho do token entrega em produção. É a que vale para quem grava onde o banco
--- confere o cadastro (o cardápio e os dados fiscais, 20270340).
+-- confere o cadastro (o cardápio e os dados fiscais, 20270331).
 CREATE OR REPLACE FUNCTION teste.como_em_dia(p_papel text, p_tenant uuid) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE v_login uuid := md5('em dia:' || p_papel || ':' || p_tenant)::uuid;
 BEGIN

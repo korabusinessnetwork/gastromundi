@@ -1,4 +1,4 @@
--- Cenários da 20270340 (rodada 290, TD072): quem foi desligado ou rebaixado
+-- Cenários da 20270331 (rodada 290, TD072): quem foi desligado ou rebaixado
 -- perde na hora o poder de mudar preço, cardápio e dados fiscais.
 --
 -- O DEFEITO: as regras de escrita olhavam só o cargo do token, que vale por até
@@ -19,9 +19,10 @@
 --   5. gatilhos e exclusão em cascata, no nome de quem está em dia;
 --   6. a mensalidade bloqueada, o super-admin e uma regra aberta por engano;
 --   7. quem salva no mesmo instante em que é rebaixado não grava;
---   8. a consulta que o dono roda antes de aplicar, como está no spec.
+--   8. a consulta que o dono roda antes de aplicar, como está no spec;
+--   9. aplicar com uma consulta longa aberta não para o cardápio.
 -- Nenhuma nota é emitida: são só as gravações que a emissão faz no banco.
--- A 20270340 aplicar duas vezes é conferido no fim do rodar.sh.
+-- A 20270331 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
 \set B '''bbbbbbbb-0000-0000-0000-000000000002'''
@@ -65,7 +66,7 @@ CREATE OR REPLACE FUNCTION teste.gravou170(p_resultado text) RETURNS boolean LAN
   SELECT p_resultado ~ '^passou: [1-9]';
 $$;
 CREATE OR REPLACE FUNCTION teste.login170(p_n integer) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$
-  SELECT ('c1700000-0000-0000-0000-' || lpad(p_n::text, 12, '0'))::uuid;
+  SELECT ('c1709000-0000-0000-0000-' || lpad(p_n::text, 12, '0'))::uuid;
 $$;
 CREATE OR REPLACE FUNCTION teste.token170(p_cargo text, p_n integer, p_tenant uuid DEFAULT 'aaaaaaaa-0000-0000-0000-000000000001') RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
   SELECT jsonb_build_object('sub', teste.login170(p_n), 'role', 'authenticated', 'app_metadata', jsonb_build_object('gastro_role', p_cargo, 'tenant_id', p_tenant));
@@ -108,9 +109,9 @@ UPDATE teste.quem170 SET token = CASE quem
     ELSE teste.token170(cargo_do_token, n) END;
 
 CREATE OR REPLACE FUNCTION teste.pessoas170() RETURNS void LANGUAGE sql AS $$
-  INSERT INTO auth.users (id, email) SELECT teste.login170(n), 'pessoa' || n || '.170@loja.test' FROM teste.quem170;
+  INSERT INTO auth.users (id, email) SELECT teste.login170(n), 'pessoa170-' || n || '@loja.test' FROM teste.quem170;
   INSERT INTO public.users (id, name, username, role, active, tenant_id, auth_id, permissions)
-  SELECT 17000 + q.n, q.quem, 'pessoa170-' || q.n,
+  SELECT 17900 + q.n, q.quem, 'pessoa170-' || q.n,
          CASE WHEN q.cargo_agora = 'nenhum' THEN q.cargo_do_token ELSE q.cargo_agora END,
          q.cargo_agora <> 'nenhum' OR q.n = 20,
          CASE WHEN q.n = 7 THEN NULL WHEN q.n = 20 THEN 'bbbbbbbb-0000-0000-0000-000000000002'::uuid ELSE 'aaaaaaaa-0000-0000-0000-000000000001'::uuid END,
@@ -168,7 +169,7 @@ CREATE OR REPLACE FUNCTION teste.loja170() RETURNS void LANGUAGE sql AS $$
     ('aaaaaaaa-0000-0000-0000-000000000001', 'd1700000-0000-0000-0000-000000000080', 17001, 'Pizza 170', 1, 50);
 $$;
 
--- As regras e as funções como eram antes da 20270340: as funções são lidas dos
+-- As regras e as funções como eram antes da 20270331: as funções são lidas dos
 -- arquivos das migrations que as tinham deixado assim.
 \set contingencia `sed -n '/^CREATE OR REPLACE FUNCTION public.set_contingencia_fiscal/,/^[$][$];/p' :'raiz'/supabase/migrations/20270118_banco_mais_fechado.sql`
 \set numero `sed -n '/^CREATE OR REPLACE FUNCTION public.proximo_numero_nfce/,/^[$][$];/p' :'raiz'/supabase/migrations/20270118_banco_mais_fechado.sql`
@@ -307,8 +308,8 @@ INSERT INTO teste.casos170 VALUES
   ('set_contingencia_fiscal', 'função', 'SELECT public.set_contingencia_fiscal(true)', NULL),
   ('proximo_numero_nfce', 'função', $q$ SELECT public.proximo_numero_nfce('aaaaaaaa-0000-0000-0000-000000000001') $q$, NULL),
   ('fiscal_definir_provedor', 'função', $q$ SELECT public.fiscal_definir_provedor('aaaaaaaa-0000-0000-0000-000000000001', 'brasilnfe') $q$, NULL),
-  ('apagar_dados_estabelecimento', 'função', $q$ SELECT public.apagar_dados_estabelecimento('c1700000-0000-0000-0000-0000000000ff', 'vazia170') $q$,
-     $q$ WITH t AS (INSERT INTO public.tenants (id, nome, slug, plano_codigo) VALUES ('c1700000-0000-0000-0000-0000000000ff', 'Vazia 170', 'vazia170', 'basico') RETURNING id),
+  ('apagar_dados_estabelecimento', 'função', $q$ SELECT public.apagar_dados_estabelecimento('c1709000-0000-0000-0000-0000000000ff', 'vazia170') $q$,
+     $q$ WITH t AS (INSERT INTO public.tenants (id, nome, slug, plano_codigo) VALUES ('c1709000-0000-0000-0000-0000000000ff', 'Vazia 170', 'vazia170', 'basico') RETURNING id),
               p AS (INSERT INTO public.products (id, name, price, category, tenant_id) SELECT 17099, 'P', 1, 'C', id FROM t)
          INSERT INTO public.tenant_fiscal_config (tenant_id) SELECT id FROM t $q$),
   -- Os gatilhos: publicar o produto novo e espelhar o desligado no delivery.
@@ -332,7 +333,7 @@ CREATE OR REPLACE FUNCTION teste.rodar170(p_versao text) RETURNS void LANGUAGE s
 $$;
 -- O que a pessoa conseguiu: quantas linhas, ou "recusado" (a regra que responde
 -- primeiro pode ser outra, e as zero linhas do UPDATE também são recusa).
-CREATE VIEW teste.matriz170 AS
+CREATE VIEW teste.efeitos170 AS
   SELECT r.versao, r.alvo, r.operacao, r.quem, q.papel, q.cargo_do_token, q.cargo_agora, r.resultado,
          q.cargo_do_token IS NOT DISTINCT FROM q.cargo_agora AS em_dia,
          CASE WHEN teste.gravou170(r.resultado) THEN r.resultado ELSE 'recusado' END AS efeito
@@ -343,7 +344,7 @@ CREATE OR REPLACE FUNCTION teste.nenhum170(p_onde text[], p_descricao text) RETU
 $$;
 -- Quem é o "em dia" de cada cargo, para comparar com quem mudou de cargo.
 CREATE OR REPLACE FUNCTION teste.podia170(p_cargo text, p_alvo text, p_operacao text) RETURNS boolean LANGUAGE sql AS $$
-  SELECT coalesce(bool_or(efeito <> 'recusado'), false) FROM teste.matriz170
+  SELECT coalesce(bool_or(efeito <> 'recusado'), false) FROM teste.efeitos170
    WHERE versao = 'antes' AND alvo = p_alvo AND operacao = p_operacao AND em_dia AND papel = 'authenticated' AND cargo_do_token = p_cargo;
 $$;
 
@@ -357,10 +358,10 @@ RESET ROLE;
 
 SELECT teste.nenhum170(array_agg(alvo || ' ' || operacao || ' (' || quem || ') ' || resultado) FILTER (WHERE efeito = 'recusado'),
   format('2. (o defeito) com as regras de antes, quem perdeu o cargo grava tudo o que o cargo antigo gravava, nas %s tabelas', count(DISTINCT alvo)))
-  FROM teste.matriz170 JOIN teste.tabelas170 ON tabela = alvo WHERE versao = 'antes' AND NOT em_dia AND teste.podia170(cargo_do_token, alvo, operacao);
+  FROM teste.efeitos170 JOIN teste.tabelas170 ON tabela = alvo WHERE versao = 'antes' AND NOT em_dia AND teste.podia170(cargo_do_token, alvo, operacao);
 SELECT teste.nenhum170(array_agg(a.alvo || ' ' || a.operacao || ' (' || a.quem || '): ' || a.resultado || ' / ' || d.resultado) FILTER (WHERE a.efeito <> d.efeito),
   format('2. quem está em dia, o servidor, o super-admin e o visitante têm o mesmo resultado de antes em cada uma das %s operações', count(DISTINCT (a.alvo, a.operacao))))
-  FROM teste.matriz170 a JOIN teste.matriz170 d USING (alvo, operacao, quem) WHERE a.versao = 'antes' AND d.versao = 'depois' AND a.em_dia;
+  FROM teste.efeitos170 a JOIN teste.efeitos170 d USING (alvo, operacao, quem) WHERE a.versao = 'antes' AND d.versao = 'depois' AND a.em_dia;
 -- A matriz por extenso, para o "igual a antes" não ser igual por engano. A nota
 -- emitida ninguém do app apaga, e apagar a configuração fiscal depende de uma
 -- permissão de tabela que a 20270310_nfce_caixa_le_cadastro_fiscal tira.
@@ -369,22 +370,22 @@ SELECT teste.nenhum170(array_agg(alvo || ' ' || operacao || ' (' || quem || ') '
     WHEN alvo = 'tenant_fiscal_config' AND operacao = 'excluir' AND NOT has_table_privilege('authenticated', 'public.tenant_fiscal_config', 'DELETE') THEN false
     ELSE cargo_do_token = ANY (CASE quem_grava WHEN 'admin' THEN '{admin}'::text[] WHEN 'gestao' THEN '{admin,gerente}' ELSE '{admin,gerente,caixa}' END) END),
   '2. em dia: a administradora grava em todas as tabelas, a gerente em todas menos a configuração fiscal e as inutilizações, o caixa só na nota e na trava dela, e o garçom em nenhuma')
-  FROM teste.matriz170 JOIN teste.tabelas170 ON tabela = alvo WHERE versao = 'depois' AND em_dia AND cargo_do_token IN ('admin', 'gerente', 'caixa', 'garcom');
-SELECT teste.conferir((SELECT count(DISTINCT efeito = 'recusado') = 1 FROM teste.matriz170 WHERE alvo IN ('products', 'combos', 'salvar_subproduto') AND quem = 'caixa com o Cadastro de Produtos liberado')
-                  AND (SELECT count(DISTINCT efeito = 'recusado') = 1 FROM teste.matriz170 WHERE alvo IN ('products', 'combos', 'salvar_subproduto') AND quem = 'gerente sem o Cadastro de Produtos'),
+  FROM teste.efeitos170 JOIN teste.tabelas170 ON tabela = alvo WHERE versao = 'depois' AND em_dia AND cargo_do_token IN ('admin', 'gerente', 'caixa', 'garcom');
+SELECT teste.conferir((SELECT count(DISTINCT efeito = 'recusado') = 1 FROM teste.efeitos170 WHERE alvo IN ('products', 'combos', 'salvar_subproduto') AND quem = 'caixa com o Cadastro de Produtos liberado')
+                  AND (SELECT count(DISTINCT efeito = 'recusado') = 1 FROM teste.efeitos170 WHERE alvo IN ('products', 'combos', 'salvar_subproduto') AND quem = 'gerente sem o Cadastro de Produtos'),
   '2. a permissão por cargo já não valia aqui, e nada muda: o caixa com o Cadastro de Produtos liberado não grava, e a gerente sem ele grava');
 SELECT teste.nenhum170(array_agg(alvo || ' ' || operacao || ' (' || quem || ') ' || resultado) FILTER (WHERE (efeito <> 'recusado') <> (teste.podia170(cargo_do_token, alvo, operacao) AND teste.podia170(cargo_agora, alvo, operacao))),
   '2. quem mudou de cargo ou foi desligado só grava o que o cargo do token e o de agora podem os dois, nas tabelas e nas funções')
-  FROM teste.matriz170 WHERE versao = 'depois' AND NOT em_dia AND operacao <> 'venda' AND alvo <> 'excluir_unidade_medida';
+  FROM teste.efeitos170 WHERE versao = 'depois' AND NOT em_dia AND operacao <> 'venda' AND alvo <> 'excluir_unidade_medida';
 SELECT teste.nenhum170(array_agg(quem || ' ' || resultado) FILTER (WHERE (efeito <> 'recusado') <> (cargo_agora = 'gerente')),
   '2. o administrador que perdeu a gestão também não exclui unidade de medida, que sairia sem ser tirada dos produtos')
-  FROM teste.matriz170 WHERE versao = 'depois' AND NOT em_dia AND alvo = 'excluir_unidade_medida' AND cargo_do_token = 'admin';
+  FROM teste.efeitos170 WHERE versao = 'depois' AND NOT em_dia AND alvo = 'excluir_unidade_medida' AND cargo_do_token = 'admin';
 SELECT teste.nenhum170(array_agg(a.alvo || ' (' || a.quem || '): ' || a.resultado || ' / ' || d.resultado) FILTER (WHERE a.resultado <> d.resultado),
   '2. vender, baixar e dar entrada no estoque, avisar que acabou e comprar pelo site dão o mesmo resultado de antes para todo mundo')
-  FROM teste.matriz170 a JOIN teste.matriz170 d USING (alvo, operacao, quem) WHERE a.versao = 'antes' AND d.versao = 'depois' AND operacao = 'venda';
+  FROM teste.efeitos170 a JOIN teste.efeitos170 d USING (alvo, operacao, quem) WHERE a.versao = 'antes' AND d.versao = 'depois' AND operacao = 'venda';
 SELECT teste.nenhum170(array_agg(alvo || ' (' || quem || ') ' || resultado) FILTER (WHERE efeito = 'recusado'),
   '2. e o caixa em dia vende, baixa, dá entrada e avisa; o garçom em dia avisa; o visitante compra')
-  FROM teste.matriz170 WHERE versao = 'depois' AND operacao = 'venda'
+  FROM teste.efeitos170 WHERE versao = 'depois' AND operacao = 'venda'
    AND ((quem = 'caixa em dia' AND alvo <> 'importar_nota_fiscal') OR (quem = 'garçom em dia' AND alvo LIKE '%marcar_produto_acabou') OR (quem = 'visitante' AND alvo = 'criar_pedido_delivery'));
 ROLLBACK;
 
@@ -537,12 +538,62 @@ SELECT teste.conferir(teste.consulta170(:'consulta') = '1 gerente sem o Cadastro
   '8. a consulta do spec aponta quem ficaria sem gravar, e só eles: ' || teste.consulta170(:'consulta'));
 ROLLBACK;
 
--- Limpeza: o bloco 7 gravou de verdade.
+-- 9. Aplicar com o restaurante aberto, em conexões separadas. Um relatório de
+-- notas demora, e a migration precisa das 17 tabelas só para ela. O cliente que
+-- abre o cardápio nessa hora tem de ser atendido antes dos 5 segundos em que o
+-- banco desiste do visitante, e a migration larga tudo sem mudar nada.
+\set migracao `cat :'raiz'/supabase/migrations/20270331_so_gestao_ativa_muda_cardapio_e_fiscal.sql`
+-- Espera o que foi mandado para a outra conexão e devolve o erro, ou "OK".
+CREATE OR REPLACE FUNCTION teste.terminar170(p_conexao text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE
+  v_linhas integer;
+  v_erro text;
+BEGIN
+  LOOP
+    SELECT count(*) INTO v_linhas FROM teste.dblink_get_result(p_conexao, false) AS t(x text);
+    v_erro := teste.dblink_error_message(p_conexao);
+    IF v_erro <> 'OK' THEN
+      PERFORM * FROM teste.dblink_get_result(p_conexao, false) AS t(x text);
+      RETURN v_erro;
+    END IF;
+    IF v_linhas = 0 THEN RETURN 'OK'; END IF;
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION teste.travas170() RETURNS text LANGUAGE sql AS $$
+  SELECT count(*) || ' ' || md5(string_agg(oid::text, ',' ORDER BY oid)) FROM pg_policy
+   WHERE polname ~ '_so_(gestao_ativa|admin_ativo|quem_emite_ativo)$' AND polrelid IN (SELECT ('public.' || tabela)::regclass FROM teste.tabelas170);
+$$;
+SELECT teste.travas170() AS travas_de_antes \gset
+INSERT INTO public.config_delivery (tenant_id, aberto, horario) VALUES (:A, true, '{}'::jsonb);
+INSERT INTO public.produto_delivery (tenant_id, produto_id) VALUES (:A, 17001) ON CONFLICT DO NOTHING;
+SELECT teste.dblink_connect(c, current_setting('teste.conexao170')) FROM unnest(ARRAY['relatorio170', 'aplica170', 'cliente170']) AS c;
+SELECT teste.dblink_exec('cliente170', $q$ SET statement_timeout = '5s'; SET ROLE anon $q$);
+SELECT teste.dblink_exec('relatorio170', 'BEGIN');
+SELECT * FROM teste.dblink('relatorio170', 'SELECT count(*)::text FROM public.nfce_emitidas') AS t(notas text);
+SELECT teste.dblink_send_query('aplica170', :'migracao');
+SELECT pg_sleep(0.5);
+SELECT teste.conferir(teste.dblink_is_busy('aplica170') = 1, '9. com um relatório de notas aberto, a migration espera');
+SELECT teste.conferir(EXISTS (SELECT 1 FROM teste.dblink('cliente170', $q$ SELECT public.cardapio_publico('loja-a')::text $q$, false) AS t(cardapio text) WHERE cardapio LIKE '%Pizza 170%'),
+  '9. e o cliente que abre o cardápio online nessa hora é atendido antes de o banco desistir dele');
+SELECT teste.conferir(teste.dblink_is_busy('aplica170') = 0, '9. porque a migration já desistiu, com o relatório ainda aberto');
+SELECT teste.dblink_exec('relatorio170', 'COMMIT');
+SELECT teste.terminar170('aplica170') AS desfecho \gset
+SELECT teste.conferir(:'desfecho' LIKE '%lock timeout%' AND teste.travas170() = :'travas_de_antes', '9. por causa do tempo de espera, e sem mudar nenhuma trava');
+SELECT teste.dblink_exec('aplica170', $q$ BEGIN; SET LOCAL lock_timeout = '7s' $q$);
+SELECT teste.dblink_send_query('aplica170', :'migracao');
+SELECT teste.conferir(teste.terminar170('aplica170') = 'OK' AND (SELECT espera = '7s' FROM teste.dblink('aplica170', $q$ SELECT current_setting('lock_timeout') $q$) AS t(espera text)),
+  '9. repetida sem ninguém no caminho, ela passa, e devolve o tempo de espera de antes');
+SELECT teste.dblink_exec('aplica170', 'COMMIT');
+SELECT teste.conferir(teste.travas170() LIKE '51 %' AND teste.travas170() <> :'travas_de_antes', '9. com as 51 travas criadas de novo');
+SELECT teste.dblink_disconnect(c) FROM unnest(ARRAY['relatorio170', 'aplica170', 'cliente170']) AS c;
+
+-- Limpeza: os blocos 7 e 9 gravaram de verdade.
+DELETE FROM public.config_delivery WHERE tenant_id = :A;
 DELETE FROM public.products WHERE id = 17001;
-DELETE FROM public.users WHERE id BETWEEN 17001 AND 17030;
-DELETE FROM auth.users WHERE id::text LIKE 'c1700000-%';
-DROP FUNCTION teste.consulta170(text), teste.nota170(), teste.podia170(text, text, text), teste.nenhum170(text[], text), teste.rodar170(text), teste.age170(text, text),
+DELETE FROM public.users WHERE id BETWEEN 17901 AND 17930;
+DELETE FROM auth.users WHERE id::text LIKE 'c1709000-%';
+DROP FUNCTION teste.terminar170(text), teste.travas170(), teste.consulta170(text), teste.nota170(), teste.podia170(text, text, text), teste.nenhum170(text[], text), teste.rodar170(text), teste.age170(text, text),
   teste.compra_online170(), teste.preco_online170(), teste.como_era170(), teste.loja170(), teste.pessoas170(), teste.renovado170(integer);
-DROP VIEW teste.matriz170;
+DROP VIEW teste.efeitos170;
 DROP TABLE teste.antigas170, teste.emissao170, teste.funcoes170, teste.resultado170, teste.casos170, teste.tabelas170, teste.quem170;
 DROP FUNCTION teste.token170(text, integer, uuid), teste.login170(integer), teste.gravou170(text), teste.fazer170(text, jsonb, text), teste.tentar170(text, jsonb, text, text);

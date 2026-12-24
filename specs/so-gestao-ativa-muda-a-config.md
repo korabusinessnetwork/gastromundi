@@ -289,7 +289,7 @@ Conferido em todas as regras de escrita do banco montado, e reproduzido com o ad
 A trava é a mesma desta rodada: três regras com `gestao_ativa_no_cadastro()`, e para as que o caixa também grava, a
 conta tem de incluir o caixa ativo.
 
-**As duas primeiras linhas foram resolvidas na rodada 290** (`20270340_so_gestao_ativa_muda_cardapio_e_fiscal.sql`,
+**As duas primeiras linhas foram resolvidas na rodada 290** (`20270331_so_gestao_ativa_muda_cardapio_e_fiscal.sql`,
 `specs/so-gestao-ativa-muda-cardapio-e-fiscal.md`). As outras continuam abertas.
 
 | Gravidade | O que é | Tabelas e funções | O que a pessoa consegue por até uma hora |

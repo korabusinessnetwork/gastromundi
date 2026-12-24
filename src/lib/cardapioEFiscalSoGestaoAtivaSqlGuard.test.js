@@ -3,7 +3,7 @@ import { join } from "path";
 import { describe, it, expect } from "vitest";
 
 /**
- * Guard da 20270340 (rodada 290, TD072): quem foi desligado ou rebaixado perde na
+ * Guard da 20270331 (rodada 290, TD072): quem foi desligado ou rebaixado perde na
  * hora o poder de mudar preço, cardápio e dados fiscais.
  *
  * O token de quem perdeu o cargo ainda vale por até uma hora. Sem estas travas ele
@@ -20,7 +20,7 @@ import { describe, it, expect } from "vitest";
 
 const RAIZ = process.cwd();
 const PASTA = join(RAIZ, "supabase", "migrations");
-const NOME = "20270340_so_gestao_ativa_muda_cardapio_e_fiscal";
+const NOME = "20270331_so_gestao_ativa_muda_cardapio_e_fiscal";
 const semComentario = (sql) => sql.replace(/\r/g, "").split("\n").map((l) => l.replace(/--.*$/, "")).join("\n");
 const normalizar = (texto) => texto.replace(/\s+/g, " ").trim();
 const ler = (nome) => normalizar(semComentario(readFileSync(join(PASTA, `${nome}.sql`), "utf8")));
@@ -42,6 +42,9 @@ const TRAVAS = [
   ["update", `FOR UPDATE USING (%s ${SUPER}) WITH CHECK (%s ${SUPER})', v.tabela || '_update_' || v.sufixo, v.tabela, v.quem, v.quem);`],
   ["delete", `FOR DELETE USING (%s ${SUPER})', v.tabela || '_delete_' || v.sufixo, v.tabela, v.quem);`],
 ];
+// Sem isto uma consulta longa em qualquer uma delas para o cardápio de todo mundo.
+const PEDIDO_DAS_TABELAS = "DECLARE v record; v_espera text := current_setting('lock_timeout'); BEGIN PERFORM set_config('lock_timeout', '2s', true); "
+  + `LOCK TABLE ${GRUPOS.flatMap(([, , tabelas]) => tabelas).map((t) => `public.${t}`).join(", ")} IN ACCESS EXCLUSIVE MODE; FOR v IN`;
 // Cada função, a migration que a tinha deixado como era, e o que entrou nela.
 const RECUSA_DA_UNIDADE = "'Seu usuário não pode excluir unidades de medida. Peça ao administrador.' USING ERRCODE = '42501'";
 const FUNCOES = [
@@ -58,6 +61,24 @@ const corpoDe = (sql, funcao) => {
   return inicio < 0 ? "" : sql.slice(inicio, sql.indexOf("END; $$;", inicio));
 };
 
+// Migrations posteriores que mexem em trava com estes nomes, conferidas uma a uma.
+const CONFERIDAS = [];
+const NOMES_DAS_TRAVAS = GRUPOS.flatMap(([sufixo, , tabelas]) => tabelas.map((t) => `${t}_\\w+_${sufixo}`)).join("|");
+const NOMES_DAS_FUNCOES = [...FUNCOES.map(([f]) => f), "(gestao_ativa|caixa_ativo|admin_ativo)_no_cadastro"].join("|");
+const MEXE_NUMA_TRAVA = new RegExp(`\\b(${NOMES_DAS_TRAVAS})\\b`, "i");
+const MEXE_NUMA_FUNCAO = new RegExp(`FUNCTION\\s+(IF\\s+EXISTS\\s+)?("?public"?\\.)?"?(${NOMES_DAS_FUNCOES})\\b`, "i");
+// Num laço o nome da trava não aparece: sobra o final dele, ou só o DROP POLICY
+// com o nome montado na hora (%I, || ou quote_ident).
+const MUDA_REGRA = /\b(DROP|ALTER)\s+POLICY\b/i;
+const FINAL_DO_NOME = /(gestao_ativa|admin_ativo|quem_emite_ativo)\b/i;
+const NOME_MONTADO = /\b(DROP|ALTER)\s+POLICY\s+(IF\s+EXISTS\s+)?[^\s\w"]/i;
+
+/** Se uma migration tira ou troca alguma destas travas ou funções. */
+function mexeNasTravas(comentado) {
+  const sql = semComentario(comentado);
+  return MEXE_NUMA_TRAVA.test(sql) || MEXE_NUMA_FUNCAO.test(sql) || NOME_MONTADO.test(sql) || (MUDA_REGRA.test(sql) && FINAL_DO_NOME.test(sql));
+}
+
 /** O que está errado numa versão do SQL; vazio é correto. */
 function problemas(sql) {
   const p = [];
@@ -70,6 +91,8 @@ function problemas(sql) {
     if (!sql.includes(`EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', v.tabela || '_${comando}_' || v.sufixo, v.tabela); `
       + `EXECUTE format('CREATE POLICY %I ON public.%I AS RESTRICTIVE ${regra}`)) p.push(`${comando}: sem a trava`);
   }
+  if (!sql.includes(PEDIDO_DAS_TABELAS)) p.push("não pede as tabelas todas de uma vez, com espera curta, antes de mudar a primeira");
+  if (!sql.includes("END LOOP; PERFORM set_config('lock_timeout', v_espera, true); END; $travas$;")) p.push("não devolve o tempo de espera de antes");
   if ((sql.match(/CREATE POLICY/g) ?? []).length !== TRAVAS.length) p.push("regra de acesso a mais ou a menos");
   for (const [funcao, origem, argumento, comAConferencia] of FUNCOES) {
     if (corpoDe(sql, funcao) !== comAConferencia(corpoDe(ler(origem), funcao))) p.push(`${funcao}: não é a de antes com a conferência`);
@@ -91,6 +114,9 @@ describe(`só a gestão ativa muda preço, cardápio e fiscal (${NOME})`, () => 
 
   it("o guarda pega cada trava tirada (prova por mutação)", () => {
     const mutantes = [
+      ["public.nfce_emitidas, public.nfce_emissao_trava IN ACCESS", "public.nfce_emitidas IN ACCESS", "não pede as tabelas todas de uma vez, com espera curta, antes de mudar a primeira"],
+      ["PERFORM set_config('lock_timeout', '2s', true);", "", "não pede as tabelas todas de uma vez, com espera curta, antes de mudar a primeira"],
+      ["PERFORM set_config('lock_timeout', v_espera, true);", "", "não devolve o tempo de espera de antes"],
       ["AS RESTRICTIVE FOR INSERT", "FOR INSERT", "insert: sem a trava"],
       ["AS RESTRICTIVE FOR UPDATE", "AS PERMISSIVE FOR UPDATE", "update: sem a trava"],
       ["AS RESTRICTIVE FOR DELETE", "AS RESTRICTIVE FOR ALL", "delete: sem a trava"],
@@ -117,12 +143,35 @@ describe(`só a gestão ativa muda preço, cardápio e fiscal (${NOME})`, () => 
     }
   });
 
+  it("a busca acha quem tira as travas pelo nome, num laço ou recriando as funções", () => {
+    const voltaDoSpec = readFileSync(join(RAIZ, "specs", "so-gestao-ativa-muda-cardapio-e-fiscal.md"), "utf8")
+      .split("**Para voltar atrás**")[1]?.match(/```sql\n([\s\S]*?)```/)?.[1] ?? "";
+    expect(voltaDoSpec).toContain("DROP POLICY %I");
+    const mexem = [
+      voltaDoSpec,
+      "DROP POLICY products_update_so_gestao_ativa ON public.products;",
+      'drop policy if exists "products_update_so_gestao_ativa" on "public"."products";',
+      "EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', v.tabela || '_update_so_gestao_ativa', v.tabela);",
+      "EXECUTE 'ALTER POLICY ' || quote_ident(v.policyname) || ' ON public.nfce_emitidas USING (true)';",
+      "FOR v IN SELECT policyname FROM pg_policies WHERE tablename = 'products' LOOP EXECUTE format('DROP POLICY %I ON public.products', v.policyname); END LOOP;",
+      "CREATE OR REPLACE FUNCTION set_contingencia_fiscal(p_ativa boolean) RETURNS void",
+      'CREATE OR REPLACE FUNCTION "public"."proximo_numero_nfce"(p_tenant_id uuid) RETURNS integer',
+      "DROP FUNCTION IF EXISTS public.excluir_unidade_medida(uuid);",
+      "CREATE OR REPLACE FUNCTION caixa_ativo_no_cadastro() RETURNS boolean",
+    ];
+    expect(mexem.filter((sql) => !mexeNasTravas(sql))).toEqual([]);
+    const naoMexem = [
+      "ALTER POLICY vendas_tenant_isolation ON public.vendas USING (tenant_id = (SELECT public.tenant_atual_id()));",
+      "DROP POLICY IF EXISTS clientes_sem_delete ON public.clientes; CREATE POLICY clientes_delete_gerencia ON public.clientes USING (public.gestao_ativa_no_cadastro());",
+      "-- DROP POLICY products_update_so_gestao_ativa ON public.products;",
+      "SELECT public.set_contingencia_fiscal(false);",
+    ];
+    expect(naoMexem.filter(mexeNasTravas)).toEqual([]);
+  });
+
   it("nenhuma migration depois desta tira as travas nem recria as funções sem este guarda saber", () => {
-    const sufixos = GRUPOS.flatMap(([sufixo, , tabelas]) => tabelas.map((t) => `${t}_\\w+_${sufixo}`)).join("|");
-    const mexe = new RegExp(`\\b(${sufixos})\\b|FUNCTION (IF EXISTS )?public\\.(${FUNCOES.map(([f]) => f).join("|")})\\b|FUNCTION (IF EXISTS )?public\\.(gestao_ativa|caixa_ativo|admin_ativo)_no_cadastro\\b`);
-    expect("DROP POLICY products_update_so_gestao_ativa ON public.products;").toMatch(mexe);
-    const depois = readdirSync(PASTA).filter((f) => f.endsWith(".sql") && f > `${NOME}.sql`)
-      .filter((f) => mexe.test(semComentario(readFileSync(join(PASTA, f), "utf8"))));
+    const depois = readdirSync(PASTA).filter((f) => f.endsWith(".sql") && f > `${NOME}.sql` && !CONFERIDAS.includes(f))
+      .filter((f) => mexeNasTravas(readFileSync(join(PASTA, f), "utf8")));
     expect(depois).toEqual([]);
   });
 

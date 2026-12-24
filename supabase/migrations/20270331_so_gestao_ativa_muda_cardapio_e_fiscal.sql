@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270340 · Quem foi desligado ou rebaixado perde na hora o poder de mudar
+-- 20270331 · Quem foi desligado ou rebaixado perde na hora o poder de mudar
 --            preço, cardápio e dados fiscais.
 -- Rodada 290 (TD072, primeira parte).
 --
@@ -59,10 +59,28 @@
 -- ── 1. As três travas de cada tabela ──────────────────────────────
 -- Num laço porque a regra é a mesma: o que muda de uma lista para outra é quem
 -- passa. O upsert do app passa pela regra de criar e pela de mudar.
+--
+-- Criar regra pede a tabela só para si. As 17 são pedidas de uma vez, antes de
+-- mudar a primeira, e a espera por cada uma é de no máximo 2 segundos: enquanto
+-- a migration espera, quem abre o cardápio espera junto. Se uma consulta longa
+-- estiver usando alguma delas, vem "canceling statement due to lock timeout",
+-- nada muda, e é só rodar de novo.
 DO $travas$
 DECLARE
   v record;
+  v_espera text := current_setting('lock_timeout');
 BEGIN
+  PERFORM set_config('lock_timeout', '2s', true);
+  LOCK TABLE
+    public.products, public.produto_delivery,
+    public.combos, public.combo_produtos, public.combo_subprodutos, public.subprodutos,
+    public.grupos_escolha, public.grupo_escolha_itens,
+    public.grupos_complemento, public.complementos, public.produto_grupos, public.grupo_subgrupos,
+    public.itens_fiscal,
+    public.tenant_fiscal_config, public.nfce_inutilizacoes,
+    public.nfce_emitidas, public.nfce_emissao_trava
+    IN ACCESS EXCLUSIVE MODE;
+
   FOR v IN
     SELECT t.tabela, q.sufixo, q.quem
       FROM (VALUES
@@ -92,6 +110,8 @@ BEGIN
     EXECUTE format('CREATE POLICY %I ON public.%I AS RESTRICTIVE FOR DELETE USING (%s OR public.is_super_admin() IS TRUE)',
                    v.tabela || '_delete_' || v.sufixo, v.tabela, v.quem);
   END LOOP;
+
+  PERFORM set_config('lock_timeout', v_espera, true);
 END;
 $travas$;
 
@@ -137,7 +157,7 @@ BEGIN
   END IF;
 
   -- X-11: numerar nota é de quem emite (caixa, gerente, admin) ou da plataforma.
-  -- 20270340: e quem emite tem de estar ativo no cadastro agora.
+  -- 20270331: e quem emite tem de estar ativo no cadastro agora.
   IF public.is_super_admin() IS NOT TRUE
      AND (COALESCE(auth.jwt() -> 'app_metadata' ->> 'gastro_role', '') NOT IN ('caixa', 'gerente', 'admin')
           OR (public.gestao_ativa_no_cadastro() OR public.caixa_ativo_no_cadastro()) IS NOT TRUE) THEN
@@ -184,7 +204,7 @@ BEGIN
     RAISE EXCEPTION 'Esta unidade não existe mais. Recarregue a lista.' USING ERRCODE = 'P0002';
   END IF;
 
-  -- 20270340
+  -- 20270331
   IF current_user = 'authenticated' AND public.gestao_ativa_no_cadastro() IS NOT TRUE THEN
     RAISE EXCEPTION 'Seu usuário não pode excluir unidades de medida. Peça ao administrador.' USING ERRCODE = '42501';
   END IF;
@@ -214,4 +234,4 @@ $$;
 REVOKE ALL ON FUNCTION public.excluir_unidade_medida(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.excluir_unidade_medida(uuid) TO authenticated;
 
-SELECT public.vigia_aceitar('20270340_so_gestao_ativa_muda_cardapio_e_fiscal');
+SELECT public.vigia_aceitar('20270331_so_gestao_ativa_muda_cardapio_e_fiscal');
