@@ -1449,31 +1449,40 @@ export type Database = {
       estoque_baixas_aplicadas: {
         Row: {
           aplicada_em: string
+          baixa_op_id: string | null
           op_id: string
           produto_id: number | null
           qtd: number
+          saiu: number | null
           subproduto_id: string | null
           tenant_id: string | null
           tipo: string
+          venda_id: string | null
         }
         ComputedFields: never
         Insert: {
           aplicada_em?: string
+          baixa_op_id?: string | null
           op_id: string
           produto_id?: number | null
           qtd: number
+          saiu?: number | null
           subproduto_id?: string | null
           tenant_id?: string | null
           tipo?: string
+          venda_id?: string | null
         }
         Update: {
           aplicada_em?: string
+          baixa_op_id?: string | null
           op_id?: string
           produto_id?: number | null
           qtd?: number
+          saiu?: number | null
           subproduto_id?: string | null
           tenant_id?: string | null
           tipo?: string
+          venda_id?: string | null
         }
         Relationships: []
       }
@@ -4548,6 +4557,10 @@ export type Database = {
         Args: { p_motivo: string; p_venda_id: string }
         Returns: number
       }
+      cancelar_venda_devolvendo_estoque: {
+        Args: { p_motivo: string; p_senha: string; p_venda_id: string }
+        Returns: Json
+      }
       cancelar_venda_fechada: {
         Args: { p_motivo: string; p_senha: string; p_venda_id: string }
         Returns: Json
@@ -4792,6 +4805,7 @@ export type Database = {
         Args: { p_senha: string }
         Returns: number
       }
+      estoque_devolver_da_venda: { Args: { p_venda_id: string }; Returns: Json }
       estoque_quem_ajusta: { Args: Record<PropertyKey, never>; Returns: string }
       estornar_credito_assinatura: {
         Args: { p_motivo: string; p_pagamento_id: string; p_provedor: string }
