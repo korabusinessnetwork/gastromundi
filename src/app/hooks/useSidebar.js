@@ -108,19 +108,34 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
 
   const handleAuthRelatorio = async () => {
     if (authLoading) return;
+    // Ajuste 2 da revisão da rodada 280 (segurança A-02): sem Relatórios no
+    // plano, a rota mostra o convite do plano, e a senha do gerente seria gasta
+    // à toa, com o Histórico de ações anotando uma abertura que não houve. O
+    // menu já mostra o convite no lugar do cadeado; isto cobre a janela que
+    // ficou aberta. A senha nem é conferida.
+    if (!moduloHabilitado?.(MODULOS.RELATORIOS)) {
+      setAuthUser(""); setAuthPass(""); setShowAuthRel(false);
+      setUpgradeInfo({ label: "Relatório" });
+      return;
+    }
     const username = authUser.trim().toLowerCase();
+    const senha = authPass;
+    // O usuário e a senha do gerente não ficam na memória da tela depois da
+    // conferência, com ou sem acerto (ajuste 2, segurança B-1).
+    setAuthUser(""); setAuthPass("");
     // Ajuste 1 da revisão da rodada 280: o Gerente com Relatórios desligado tem
     // a Frente de Caixa e vê o cadeado, e o banco aceita a senha dele (é gerente
     // ativo). A senha é de outra pessoa, ou a escolha do administrador em
     // Permissões por cargo não valeria nada para o Relatório. Recusa antes de
-    // conferir a senha: nada é liberado nem anotado.
+    // conferir a senha: nada é liberado nem anotado. Ajuste 2 (segurança A-03):
+    // a frase serve também ao Caixa que digita o próprio login.
     if (username && username === String(currentUser?.username ?? "").trim().toLowerCase()) {
-      setAuthError("Você não pode liberar o Relatório para você mesmo. Peça a outro gerente ou ao administrador para digitar a senha.");
+      setAuthError("Este é o seu usuário. Um gerente ou o administrador digita o usuário e a senha dele.");
       return;
     }
     setAuthLoading(true);
     try {
-      const { ok, erro } = await verificarSenhaUsuario(username, authPass);
+      const { ok, erro } = await verificarSenhaUsuario(username, senha);
       if (!ok) { setAuthError(erro || "Usuário, senha ou permissão incorretos."); return; }
       // Já dentro do Relatório, a visita está liberada: uma liberação nova
       // ficaria sobrando e abriria a próxima visita sem senha.

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, renderHook, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/context/AppContext", async () => {
@@ -15,8 +15,9 @@ vi.mock("@/features/sessao/dados/adminAuth", () => ({
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
 
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, MemoryRouter } from "react-router-dom";
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
+import { useSidebar } from "@/app/hooks/useSidebar";
 import { verificarSenhaUsuario } from "@/features/sessao/dados/adminAuth";
 import { logAction } from "@/features/auditoria/dados/logger";
 import RotaDoRelatorio from "@/routes/RotaDoRelatorio";
@@ -357,7 +358,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
 
       await digitarSenha(user);
 
-      expect(await screen.findByText("Você não pode liberar o Relatório para você mesmo. Peça a outro gerente ou ao administrador para digitar a senha.")).toBeInTheDocument();
+      expect(await screen.findByText(SENHA_PROPRIA)).toBeInTheDocument();
       expect(screen.getByText("Tela da Frente de Caixa")).toBeInTheDocument();
       expect(screen.queryByText("Tela do Relatório")).toBeNull();
       expect(relatorioLiberadoPara(GIL.id)).toBe(false);
@@ -372,6 +373,130 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
     montarComRotas();
     await user.click(screen.getByRole("button", { name: /Relat/ }));
     expect(screen.getByText("Um gerente ou administrador digita o usuário e a senha dele. O Relatório fica liberado até você sair dele.")).toBeInTheDocument();
+  });
+
+  // Ajuste 2 da revisão da rodada 280 (segurança A-03): a recusa da senha
+  // própria servia só ao Gerente ("Peça a outro gerente"), e quem mais usa o
+  // cadeado é o Caixa. A frase serve aos dois cargos, e a janela já diz ao
+  // Gerente, antes de ele digitar, que a senha é de outro gerente.
+  const SENHA_PROPRIA = "Este é o seu usuário. Um gerente ou o administrador digita o usuário e a senha dele.";
+
+  it("o Caixa que digita o próprio usuário lê uma frase que serve a ele, e a senha nem vai ao banco", async () => {
+    encerrarLiberacaoDoRelatorio();
+    const user = userEvent.setup();
+    montarComRotas();
+
+    await user.click(screen.getByRole("button", { name: /Relat/ }));
+    await user.type(screen.getByPlaceholderText("nome de usuário"), "Caixa1");
+    await user.type(screen.getByPlaceholderText("••••••••"), "senha-da-caixa");
+    await user.click(screen.getByRole("button", { name: "Acessar Relatório" }));
+
+    expect(await screen.findByText(SENHA_PROPRIA)).toBeInTheDocument();
+    expect(screen.queryByText(/outro gerente/)).toBeNull();
+    expect(verificarSenhaUsuario).not.toHaveBeenCalled();
+    expect(relatorioLiberadoPara(CAIXA.id)).toBe(false);
+    // A senha digitada era a da própria pessoa: não fica no campo.
+    expect(screen.getByPlaceholderText("nome de usuário")).toHaveValue("");
+    expect(screen.getByPlaceholderText("••••••••")).toHaveValue("");
+  });
+
+  it("para quem é da gerência, a janela diz que a senha é de outro gerente ou do administrador", async () => {
+    const user = userEvent.setup();
+    montarComRotas("/app/pdv", { id: 7, name: "Gil Gerente", username: "gil", role: "gerente", permissions: { pdv: true, relatorio: false } });
+    await user.click(screen.getByRole("button", { name: /Relat/ }));
+    expect(screen.getByText("Outro gerente ou o administrador digita o usuário e a senha dele. O Relatório fica liberado até você sair dele.")).toBeInTheDocument();
+  });
+
+  // Ajuste 2 da revisão da rodada 280 (segurança B-1 e A-01): o par usuário e
+  // senha da janela era igual ao da tela de entrada, e o navegador do terminal
+  // compartilhado preenchia e oferecia salvar a senha do gerente. Agora o padrão
+  // das outras janelas de senha de gerente, e os campos esvaziam depois da
+  // conferência, com ou sem acerto.
+  it("os campos não são os da tela de entrada: o navegador não preenche nem salva a senha do gerente", async () => {
+    const user = userEvent.setup();
+    montarComRotas();
+    await user.click(screen.getByRole("button", { name: /Relat/ }));
+
+    const senha = screen.getByPlaceholderText("••••••••");
+    expect(senha).toHaveAttribute("name", "autorizacao-gerente");
+    expect(senha).toHaveAttribute("autocomplete", "new-password");
+    expect(senha).toHaveAttribute("data-1p-ignore");
+    expect(senha).toHaveAttribute("data-lpignore", "true");
+
+    const usuario = screen.getByPlaceholderText("nome de usuário");
+    expect(usuario).toHaveAttribute("name", "autorizacao-gerente-usuario");
+    expect(usuario).toHaveAttribute("autocomplete", "off");
+    expect(usuario).toHaveAttribute("data-1p-ignore");
+    expect(usuario).toHaveAttribute("data-lpignore", "true");
+  });
+
+  it("com a senha errada, o usuário e a senha somem dos campos", async () => {
+    encerrarLiberacaoDoRelatorio();
+    verificarSenhaUsuario.mockResolvedValueOnce({ ok: false, erro: null });
+    const user = userEvent.setup();
+    montarComRotas();
+
+    await digitarSenha(user);
+
+    expect(await screen.findByText("Usuário, senha ou permissão incorretos.")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("nome de usuário")).toHaveValue("");
+    expect(screen.getByPlaceholderText("••••••••")).toHaveValue("");
+  });
+
+  // Com acerto a janela fecha, e abrir de novo já esvazia os campos: só o estado
+  // do gancho mostra se a senha do gerente ficou guardada na memória da tela.
+  it("com a senha certa, o usuário e a senha também saem do estado da tela", async () => {
+    encerrarLiberacaoDoRelatorio();
+    verificarSenhaUsuario.mockResolvedValueOnce({ ok: true, erro: null });
+    setAppMock({ currentUser: CAIXA, pending: [], sales: [], users: [], moduloHabilitado: () => true });
+    const { result } = renderHook(() => useSidebar({}), {
+      wrapper: ({ children }) => <MemoryRouter initialEntries={["/app/pdv"]}>{children}</MemoryRouter>,
+    });
+
+    act(() => { result.current.setAuthUser("gil"); result.current.setAuthPass("senha-do-gil"); });
+    await act(() => result.current.handleAuthRelatorio());
+
+    expect(verificarSenhaUsuario).toHaveBeenCalledWith("gil", "senha-do-gil");
+    expect(relatorioLiberadoPara(CAIXA.id)).toBe(true);
+    expect(result.current.authUser).toBe("");
+    expect(result.current.authPass).toBe("");
+    encerrarLiberacaoDoRelatorio();
+  });
+
+  // Ajuste 2 da revisão da rodada 280 (segurança A-02): sem Relatórios no
+  // plano, o Caixa via o cadeado, o gerente gastava a senha, o Histórico de
+  // ações anotava "Relatório aberto com a senha de ..." e a rota mostrava que o
+  // módulo não está no plano. O plano vem antes do cadeado.
+  it("sem Relatórios no plano, o Caixa vê o convite do plano, e não a janela da senha", async () => {
+    const user = userEvent.setup();
+    setAppMock({ currentUser: CAIXA, pending: [], sales: [], users: [], moduloHabilitado: (m) => m !== "relatorios" });
+    renderWithProviders(<Sidebar caixaAberto={true} onFechamento={vi.fn()} onAbertura={vi.fn()} onLogout={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: /Relat/ }));
+
+    expect(screen.getByText(/Relatório não está no seu plano/i)).toBeInTheDocument();
+    expect(screen.queryByText("Acesso Restrito")).toBeNull();
+  });
+
+  it("se o plano perde Relatórios com a janela aberta, a senha não é conferida e nada é liberado nem anotado", async () => {
+    encerrarLiberacaoDoRelatorio();
+    verificarSenhaUsuario.mockResolvedValueOnce({ ok: true, erro: null });
+    let relatoriosNoPlano = true;
+    const user = userEvent.setup();
+    setAppMock({ currentUser: CAIXA, pending: [], sales: [], users: [], moduloHabilitado: (m) => m !== "relatorios" || relatoriosNoPlano });
+    renderWithProviders(<Sidebar caixaAberto={true} onFechamento={vi.fn()} onAbertura={vi.fn()} onLogout={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: /Relat/ }));
+    relatoriosNoPlano = false;
+    await user.type(screen.getByPlaceholderText("nome de usuário"), "gil");
+    await user.type(screen.getByPlaceholderText("••••••••"), "senha-do-gil");
+    await user.click(screen.getByRole("button", { name: "Acessar Relatório" }));
+
+    expect(verificarSenhaUsuario).not.toHaveBeenCalled();
+    expect(relatorioLiberadoPara(CAIXA.id)).toBe(false);
+    expect(logAction).not.toHaveBeenCalled();
+    expect(screen.queryByText("Acesso Restrito")).toBeNull();
+    expect(screen.getByText(/Relatório não está no seu plano/i)).toBeInTheDocument();
   });
 });
 

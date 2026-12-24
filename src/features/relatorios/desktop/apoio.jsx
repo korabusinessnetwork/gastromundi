@@ -23,6 +23,8 @@ export const ACTION_TYPE_META = {
   produto: { label: "Produto", color: varColor(C.accent)    },
   venda:   { label: "Venda",   color: varColor(C.red)       },
   config:  { label: "Configurações", color: varColor(C.blue) },
+  // Rodada 280: o Relatório aberto pelo cadeado (relatorio:liberado).
+  relatorio: { label: "Relatório", color: varColor(C.blue) },
 };
 
 export function tipoLog(actionType) {

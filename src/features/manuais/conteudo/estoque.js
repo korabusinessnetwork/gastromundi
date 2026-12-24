@@ -161,7 +161,7 @@ export const MANUAIS = [
           "Se a unidade da ficha for uma que o sistema não sabe converter, ou se o preço da nota parecer errado, o custo fica vazio e a linha diz por quê. Digite o custo de 1 unidade.",
           "Escreva o “Modo de preparo”, se quiser, e toque em “Salvar”.",
         ],
-        dica: "O ingrediente digitado à mão, em “Adicionar manualmente”, não busca a última compra: o custo dele é sempre digitado.",
+        dica: "O ingrediente digitado à mão, em “Adicionar manualmente”, não busca a última compra: o custo dele é sempre digitado. A “Ficha Técnica” aparece na “Gestão” para quem tem a permissão Configurações, por padrão só o administrador; se você é gerente e não vê a Ficha Técnica, peça ao administrador.",
       },
       {
         titulo: "Ler a ficha",
@@ -190,7 +190,7 @@ export const MANUAIS = [
           "Toque em “Salvar”.",
           "Para mudar, toque em “Editar”, na linha do fornecedor. A lixeira da linha apaga, depois de você confirmar em “Excluir”.",
         ],
-        dica: "Fornecedor novo que chega numa nota XML pode ser cadastrado na própria importação.",
+        dica: "Fornecedor novo que chega numa nota XML pode ser cadastrado na própria importação. Os “Fornecedores” aparecem na “Gestão” para quem tem a permissão Configurações, por padrão só o administrador; se você é gerente e não vê os Fornecedores, peça ao administrador.",
       },
     ],
   },

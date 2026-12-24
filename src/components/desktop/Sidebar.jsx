@@ -108,9 +108,14 @@ export default function Sidebar({ caixaAberto, onFechamento, onAbertura, onMovim
         {allItems.map(item => {
           const guardado = item.to === "/app/relatorio" && !temRelatorio;
           const isActive = location.pathname === item.to;
+          // O plano vem antes do cadeado (ajuste 2 da revisão da rodada 280,
+          // segurança A-02): sem Relatórios no plano, a senha do gerente não
+          // abriria nada, e o Histórico de ações anotaria uma abertura falsa.
           return (
           <div key={item.to}>
-            {guardado ? (
+            {bloqueadoPorPlano(item) ? (
+              <LockedByPlanoItem item={item} />
+            ) : guardado ? (
               <button
                 onClick={openAuthRel}
                 className={classeItem(isActive)}
@@ -119,8 +124,6 @@ export default function Sidebar({ caixaAberto, onFechamento, onAbertura, onMovim
                 <span className="sidebar__nav-rotulo">{item.label}</span>
                 <LuLock size={13} className="sidebar__nav-cadeado" />
               </button>
-            ) : bloqueadoPorPlano(item) ? (
-              <LockedByPlanoItem item={item} />
             ) : (
               <NavItem item={item} />
             )}

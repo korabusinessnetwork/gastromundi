@@ -359,10 +359,16 @@ describe("manuais da parte 2, o que a revisão achou (ajuste 1 da rodada 228)", 
     expect(semSecao).toEqual([]);
   });
 
+  // Ajuste 2 (segurança A-03): a recusa serve ao Caixa e ao Gerente, e a
+  // janela diz ao Gerente, antes de ele digitar, que a senha é de outro gerente.
   it("a senha do cadeado é de outra pessoa: a tela recusa a própria, e o manual diz", () => {
     const hook = lerDoSrc("app", "hooks", "useSidebar.js");
-    expect(hook).toContain("Você não pode liberar o Relatório para você mesmo.");
-    expect(textoDaSecao("relatorios-abrir-o-relatorio", "Abrir o Relatório")).toMatch(/Gerente[^.]*“Relatórios” desligad[^.]*própria senha/);
+    expect(hook).toContain("Este é o seu usuário. Um gerente ou o administrador digita o usuário e a senha dele.");
+    expect(hook).not.toContain("Peça a outro gerente");
+    expect(lerDoSrc("components", "desktop", "sidebar", "ModalSenhaRelatorio.jsx")).toContain("Outro gerente ou o administrador digita o usuário e a senha dele.");
+    const secao = textoDaSecao("relatorios-abrir-o-relatorio", "Abrir o Relatório");
+    expect(secao).toMatch(/Gerente[^.]*“Relatórios” desligad[^.]*própria senha/);
+    expect(citacoes(secao)).toContain("Este é o seu usuário");
   });
 
   it("o artigo que manda a uma dessas seções diz a permissão que ela pede", () => {

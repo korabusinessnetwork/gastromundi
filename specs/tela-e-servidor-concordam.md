@@ -16,8 +16,10 @@ mostra só o que funciona, dizendo em português do dia a dia quando algo não �
    o `PrivateRoute` devolvia o Caixa para a Frente de Caixa, sem explicação. Agora, com a senha conferida pelo banco
    (`verificar_senha_admin`, a que já existe), o Relatório abre para aquela pessoa **só naquela visita**: a liberação
    fica na memória da aba, é gasta ao entrar e acaba ao sair; recarregar, trocar de login ou voltar depois pede a
-   senha de novo. O Histórico de ações anota quem liberou (`relatorio:liberado`). A janela passou a dizer "Um gerente
-   ou administrador digita o usuário e a senha dele. O Relatório fica liberado até você sair dele."
+   senha de novo. O Histórico de ações anota quem liberou (`relatorio:liberado`, que aparece como "Relatório" na coluna
+   Ação). A janela passou a dizer "Um gerente ou administrador digita o usuário e a senha dele. O Relatório fica
+   liberado até você sair dele.", e para a gerência "Outro gerente ou o administrador digita..." (ajuste 2). Sem
+   Relatórios no plano, o item mostra o convite do plano, e não o cadeado (ajuste 2).
 3. **Aba Acessos.** A aba abria para o Gerente, e a lista vinha de `users`, que o banco só entrega inteira ao
    administrador: o Gerente via uma equipe de uma pessoa só, ele mesmo. A aba passou a ser do administrador, como o
    banco, e para os outros continua dizendo "Acesso restrito a administradores", que passou a ser verdade.
@@ -42,8 +44,9 @@ espera; com fiado ou sem conferência, a ficha explica e oferece "Entendi".
 
 ## 2. Fora de escopo
 - A regra da função `manage-user` e a RLS de `users` (só ler).
-- O guia das telas do Jarvas (`supabase/functions/_shared/guiaDoSistema.js`), que vai para a IA: o que ficou
-  desatualizado está em Resíduos.
+- Publicar a função de borda do Jarvas e rodar a avaliação dele (`scripts/jarvas-avaliacao.mjs`): o ajuste 2 mudou o
+  guia das telas (`supabase/functions/_shared/guiaDoSistema.js`), que vai para a IA, e a publicação fica com quem
+  integra, com a autorização do dono.
 - O celular (`src/pages/mobile/`, rodada 281 em paralelo) e o manual do celular (`celular.js`).
 - O delivery.
 - Separar a permissão Relatórios do Painel e das Notas Emitidas (decisão de produto, resíduo da rodada 228).
@@ -68,7 +71,8 @@ espera; com fiado ou sem conferência, a ficha explica e oferece "Entendi".
   seguinte. A rota guarda, na entrada, para quem a visita foi liberada; o modo estrito do React (monta, desmonta e
   monta de novo) não derruba a visita, e trocar de login com a tela aberta fecha o Relatório para quem entrou.
 - **Quem autoriza é gerente ou administrador ativo**, porque é o que `verificar_senha_admin` confere. O guia do Jarvas
-  diz "de quem tem" a permissão; a diferença está em Resíduos.
+  dizia "de quem tem" a permissão; desde o ajuste 2 diz "a senha de outra pessoa, gerente ou admin, abre só aquela
+  visita".
 - **Item 3: a aba Acessos é do administrador.** O pedido era corrigir o texto para dizer que o gerente vê. Conferi no
   banco: o gerente lê só a própria linha de `users` (`users_select_self`), e o administrador lê a equipe
   (`users_select_admin`). Com o texto trocado, a aba diria ao gerente que mostra a equipe e mostraria só ele. Segui o
@@ -217,6 +221,8 @@ Alterados:
 - **A Gestão carrega os cadastros para quem não vê as seções deles**: a leitura de `config` é aberta a todo logado da
   loja, como antes; se ela falhar, o aviso da carga aparece também para o Gerente (Resíduos).
 - **Cliente já excluído**: excluir de novo responde que está excluído, e a ficha trata como sucesso.
+- **Plano sem Relatórios** (ajuste 2): o item mostra o convite do plano no lugar do cadeado; se o plano muda com a
+  janela da senha aberta, tocar em "Acessar Relatório" fecha a janela e mostra o convite, sem conferir a senha.
 - **A venda fiado gravada depois da exclusão**, com o cliente escolhido antes, entra presa ao cliente excluído
   (Resíduos). A que começou antes é esperada e faz a exclusão recusar (bloco 9).
 - **A gerência pelo UPDATE direto e uma venda fiado ao mesmo tempo**: o UPDATE não trava como a função (Resíduos).
@@ -251,8 +257,8 @@ O revisor independente pediu dois pontos obrigatórios e quatro menores. Conferi
 1. **O Gerente com Relatórios desligado se liberava sozinho.** Confirmado: ele tem a Frente de Caixa, então vê o item
    com cadeado; `verificar_senha_admin` só confere se o usuário digitado é gerente ou administrador ativo da loja, e
    `handleAuthRelatorio` não comparava o usuário digitado com quem está logado. Agora, quando o usuário digitado
-   (sem espaços, em minúsculas) é o de quem está logado, a janela diz "Você não pode liberar o Relatório para você
-   mesmo. Peça a outro gerente ou ao administrador para digitar a senha." e nada acontece: a senha nem vai ao banco
+   (sem espaços, em minúsculas) é o de quem está logado, a janela recusa (a frase mudou no ajuste 2: "Este é o seu
+   usuário. Um gerente ou o administrador digita o usuário e a senha dele.") e nada acontece: a senha nem vai ao banco
    (não gasta tentativa), nenhuma liberação é anotada e o Histórico de ações não registra nada. Escolhi a comparação, e
    não esconder o cadeado da gerência, porque o cadeado continua útil ao Gerente com Relatórios desligado quando outro
    gerente ou o administrador está ao lado. O artigo "Abrir o Relatório" ganhou o passo "A senha é sempre de outra
@@ -284,12 +290,12 @@ O revisor independente pediu dois pontos obrigatórios e quatro menores. Conferi
    `fiscal.js` (artigo que cita estes pontos, dentro do território) e em `src/features/manuais/desktop/Manuais.test.jsx`.
    Na junção, conferir esses arquivos com o que entrou na `main`.
 6. **`relatorio:liberado` cru no Histórico de ações.** Confirmado. O arquivo (`src/features/relatorios/desktop/apoio.jsx`)
-   está fora do território; a linha que falta está em Resíduos, para o integrador.
+   estava fora do território; entrou no do ajuste 2, que o corrigiu (critério 31).
 
 ### Critérios de aceite do ajuste
 21. O Gerente com Relatórios desligado que digita o próprio usuário (com outra caixa de letra) e a senha continua na
-    Frente de Caixa, lê "Você não pode liberar o Relatório para você mesmo. Peça a outro gerente ou ao administrador
-    para digitar a senha.", e nada é liberado nem anotado. Prova: `Sidebar.test.jsx`, "o gerente com Relatórios
+    Frente de Caixa, lê a recusa da senha própria (desde o ajuste 2, "Este é o seu usuário. Um gerente ou o
+    administrador digita o usuário e a senha dele."), e nada é liberado nem anotado. Prova: `Sidebar.test.jsx`, "o gerente com Relatórios
     desligado não libera o Relatório para si mesmo". **Visto falhando antes**: a mensagem não aparecia (o Relatório
     abria).
 22. O artigo dos impostos não oferece ao Gerente o botão, e diz "Você ainda não tem acesso à tela Impostos..."; com
@@ -316,15 +322,134 @@ O revisor independente pediu dois pontos obrigatórios e quatro menores. Conferi
   0 falharam; a 20270330 aplica duas vezes. O ajuste não mexe em SQL; rodei para conferir que nada mudou.
 - A `main` continua em `025df102`: a migration 20270330 e o cenário 160 seguem livres.
 
+## Ajuste da revisão (ajuste 2, 2026-12-24)
+A revisão de segurança achou três pontos (confirmados com sonda e rebaixados para baixa pelos verificadores), a última
+revisão aprovou com dois menores, e o guia do Jarvas ficou pendente. Conferi cada um no código antes de mexer.
+
+### Os pontos
+1. **A janela do cadeado tinha o par usuário e senha da tela de entrada** (segurança B-1 e A-01). Confirmado: a senha
+   com `autoComplete="current-password"` e sem `name`, o usuário sem `name`. No terminal compartilhado, o navegador
+   preenche e oferece salvar a senha do gerente, e com o cadeado liberando de verdade o Caixa abriria o Relatório
+   sozinho. Agora o padrão das outras cinco janelas de senha de gerente: a senha com `name="autorizacao-gerente"`,
+   `autoComplete="new-password"`, `data-1p-ignore` e `data-lpignore="true"`; o usuário com
+   `name="autorizacao-gerente-usuario"`, `autoComplete="off"`, `data-1p-ignore` e `data-lpignore="true"`. O usuário e a
+   senha saem do estado da tela logo que a conferência começa, com ou sem acerto, e também na recusa da senha própria
+   (a senha digitada ali era a da própria pessoa).
+2. **Sem Relatórios no plano, o cadeado gastava a senha e anotava uma abertura falsa** (segurança A-02). Confirmado: o
+   `Sidebar.jsx` conferia `guardado` antes de `bloqueadoPorPlano`. Agora o plano vem antes: sem o módulo, o item mostra
+   o convite do plano ("Relatório não está no seu plano"), como os outros módulos. E `handleAuthRelatorio`, com o módulo
+   desligado, não confere a senha, não anota a liberação, não grava no Histórico de ações, fecha a janela e mostra o
+   mesmo convite (cobre a janela que ficou aberta quando o plano mudou).
+3. **A recusa da senha própria falava só com o Gerente** (segurança A-03 e menor da revisão). Confirmado: "Peça a outro
+   gerente" para o Caixa, que é quem mais usa o cadeado. A frase passou a ser "Este é o seu usuário. Um gerente ou o
+   administrador digita o usuário e a senha dele.", e a janela previne o erro: para quem é da gerência
+   (`ehGerencia`), o subtítulo diz "Outro gerente ou o administrador digita o usuário e a senha dele. O Relatório fica
+   liberado até você sair dele.". Na prática é o Gerente com Relatórios desligado: de fábrica, o administrador tem
+   Relatórios e não vê o cadeado. O artigo "Abrir o Relatório" diz que a janela avisa a gerência e que quem digita o
+   próprio usuário lê “Este é o seu usuário”. Não pus no artigo o convite do plano: o artigo some da lista sem
+   Relatórios no plano (`visiveisNoPlano`), e ninguém leria.
+4. **`relatorio:liberado` cru no Histórico de ações** (menor da revisão). `relatorio: { label: "Relatório", color:
+   varColor(C.blue) }` em `ACTION_TYPE_META`, o azul das entradas de acesso (`auth`, `config`). Os prefixos `delivery` e
+   `cozinha` continuam crus, como antes da rodada; não são desta rodada.
+5. **Ficha Técnica e Fornecedores sem a permissão** (menor da revisão). Confirmado: `estoque-ficha-tecnica` e
+   `estoque-fornecedores` mandam tocar na seção sem dizer que ela pede Configurações. Os dois ganharam a dica no mesmo
+   jeito do artigo de Compras ("aparece na “Gestão” para quem tem a permissão Configurações, por padrão só o
+   administrador; se você é gerente e não vê..., peça ao administrador"). A conferência "o artigo que manda a uma
+   dessas seções diz a permissão que ela pede" passou a rodar também na parte 1 (`conteudoParte1.test.js`), e caiu
+   antes com exatamente esses dois artigos.
+6. **O guia das telas do Jarvas e a pergunta pronta da Gestão.** Conferi os guardas: o `guiaDoSistema.test.js` prende o
+   hash do guia e das instruções à IA; o `conversaJarvas.test.js` limita o guia a 3.200 caracteres (estava em 3.132) e
+   confere que cada nome entre aspas existe no código das telas; o `catalogoPerguntas.test.js` confere que cada
+   pergunta de Como usar aponta para um item do guia; o `respostasProntas.js` responde as perguntas prontas com o
+   mesmo texto. Os três itens novos:
+   - "relatorios": "Sem a permissão, a senha de outra pessoa, gerente ou admin, abre só aquela visita.";
+   - "usuarios": começa com "Usuários e permissões, só do administrador:" (a frase "Só o administrador muda
+     permissões." do fim saiu, porque o começo já diz);
+   - "gestao": "Menu "Gestão": o Gerente vê "Financeiro", "Notas Emitidas" e "Manuais"; "Ficha Técnica",
+     "Fornecedores", "Compras", "Impostos", "Notas de Entrada" e "Configuração Fiscal" pedem a permissão
+     Configurações.".
+   O guia ficou com 3.194 caracteres, dentro do teto, e os hashes do teste passaram a ser os do texto novo, com o
+   motivo no comentário. A pergunta `como_gestao` passou de Configurações para Financeiro (o catálogo aceita uma
+   permissão só; a escolha e o que ela deixa de fora estão em Resíduos). **Publicar a função de borda não é deste
+   ajuste**: fica com quem integra, com a autorização do dono, depois da avaliação do Jarvas.
+
+### Decisões do ajuste 2
+- **Limpar os campos também na recusa da senha própria**, e não só depois da conferência no banco: a senha digitada
+  ali era a da própria pessoa, e a próxima tentativa é de outra pessoa, que digita os dois campos.
+- **Com o plano sem Relatórios, a janela mostra o convite**, em vez de uma frase de erro: é o mesmo convite que o menu
+  mostra, e a pessoa entende por que o Relatório não abre.
+- **O guia cabe no teto, sem subir o teto**: o teto existe porque o guia vai em toda pergunta paga. Encurtei o item de
+  usuários (o "só do administrador" no começo substitui a frase do fim) e escrevi o da Gestão a partir do menu.
+- **Financeiro para `como_gestao`**: entre as três permissões que abrem a Gestão, qualquer uma é segura (nenhuma mostra
+  a pergunta a quem não abre a Gestão). O painel do Jarvas é só da gerência; de fábrica, o administrador tem as três, e o
+  Gerente tem Financeiro e Relatórios. Relatórios é a que o administrador mais desliga (é o caso do cadeado), então
+  Financeiro alcança mais gerentes.
+
+### Arquivos do ajuste 2
+`src/components/desktop/sidebar/ModalSenhaRelatorio.jsx`, `src/app/hooks/useSidebar.js`,
+`src/components/desktop/Sidebar.jsx`, `src/components/desktop/Sidebar.test.jsx`,
+`src/features/relatorios/desktop/apoio.jsx` e `apoio.test.jsx` (só a entrada `relatorio`),
+`src/features/manuais/conteudo/estoque.js`, `relatorios.js`, `conteudoParte1.test.js`, `conteudoParte2.test.js`,
+`supabase/functions/_shared/guiaDoSistema.js` (os três itens e o comentário do hash),
+`src/features/jarvas/regras/guiaDoSistema.test.js`, `src/features/jarvas/regras/catalogoPerguntas.js` (só
+`como_gestao`) e `catalogoPerguntas.test.js`, e este spec. Sem migration e sem cenário de banco.
+
+### Critérios de aceite do ajuste 2
+27. A janela do cadeado não usa o par da tela de entrada: a senha com `name="autorizacao-gerente"`,
+    `autocomplete="new-password"`, `data-1p-ignore` e `data-lpignore`; o usuário com `name` próprio,
+    `autocomplete="off"`, `data-1p-ignore` e `data-lpignore`. Prova: `Sidebar.test.jsx`, "os campos não são os da tela
+    de entrada". **Visto falhando antes**: o campo da senha não tinha `name`.
+28. O usuário e a senha saem dos campos e do estado depois da conferência: com a senha errada, com a senha certa e na
+    recusa da senha própria. Prova: `Sidebar.test.jsx`, "com a senha errada, o usuário e a senha somem dos campos",
+    "com a senha certa, o usuário e a senha também saem do estado da tela" e "o Caixa que digita o próprio usuário".
+    **Visto falhando antes**: os campos continuavam preenchidos, e o estado guardava "gil".
+29. Sem Relatórios no plano, o Caixa vê o convite do plano e não a janela da senha; com o plano mudando com a janela
+    aberta, a senha não é conferida, nada é liberado nem anotado, e o convite aparece. Prova: `Sidebar.test.jsx`, "sem
+    Relatórios no plano, o Caixa vê o convite do plano" e "se o plano perde Relatórios com a janela aberta". **Visto
+    falhando antes**: a janela da senha abria, e a senha era conferida.
+30. A recusa da senha própria serve ao Caixa e ao Gerente ("Este é o seu usuário. Um gerente ou o administrador digita
+    o usuário e a senha dele.", sem "outro gerente"), e para a gerência a janela diz "Outro gerente ou o administrador
+    digita o usuário e a senha dele."; o manual cita “Este é o seu usuário”. Prova: `Sidebar.test.jsx`, "o Caixa que
+    digita o próprio usuário", "para quem é da gerência, a janela diz que a senha é de outro gerente" e "o gerente com
+    Relatórios desligado não libera o Relatório para si mesmo"; `conteudoParte2.test.js`, "a senha do cadeado é de
+    outra pessoa". **Visto falhando antes**: os quatro.
+31. `relatorio:liberado` aparece como "Relatório" no Histórico de ações. Prova: `apoio.test.jsx`, "o Relatório aberto
+    pelo cadeado aparece como Relatório". **Visto falhando antes**: o rótulo era "relatorio:liberado".
+32. Todo artigo da parte 1 que cita uma seção da Gestão com permissão própria diz a permissão que ela pede. Prova:
+    `conteudoParte1.test.js`, "o artigo que manda a uma dessas seções diz a permissão que ela pede". **Visto falhando
+    antes**: com `estoque-ficha-tecnica` e `estoque-fornecedores`.
+33. O guia do Jarvas diz que a senha do cadeado é de outra pessoa, gerente ou admin, e vale só aquela visita; que
+    usuários e permissões são só do administrador; e o que o Gerente vê na Gestão, com o resto pedindo a permissão
+    Configurações; e continua dentro do teto, com os nomes citados existindo nas telas. Prova: `guiaDoSistema.test.js`,
+    "guia das telas, o que a rodada 280 mudou" (três testes) e os hashes novos; `conversaJarvas.test.js`, "é curto" e
+    "cada nome de menu, aba ou botão citado entre aspas existe". **Visto falhando antes**: os três testes novos.
+34. A pergunta pronta da Gestão aparece para o Gerente de fábrica e não para o Caixa de fábrica, por uma permissão que
+    abre a Gestão. Prova: `catalogoPerguntas.test.js`, "a pergunta da Gestão aparece para o Gerente de fábrica". **Visto
+    falhando antes**: o Gerente recebia "permissao".
+35. Lint, suíte completa e build limpos. Prova: Resultado do ajuste 2.
+
+### Resultado do ajuste 2 (2026-12-24)
+- `npm run lint`: limpo.
+- `npm test`: 689 arquivos, 11208 testes, todos passando (13 novos).
+- `npm run build`: limpo.
+- Cenários de banco: sem banco. O ajuste não mexe em SQL, migration nem cenário.
+- `JARVAS_SO_MEDIR=1 node scripts/jarvas-avaliacao.mjs` (sem rede e sem chave): o guia passou de 3.132 para 3.194
+  caracteres, 62 a mais em cada pedido à IA, perto de 25 tokens. A avaliação paga não rodou: fica com quem publica a
+  função de borda.
+
 ## Resíduos (registrados, fora desta rodada)
-- **O guia das telas do Jarvas** (`supabase/functions/_shared/guiaDoSistema.js`, não editado por regra da rodada):
-  - "relatorios": "Sem a permissão, pede usuário e senha de quem tem." Quem autoriza é gerente ou administrador ativo
-    (o que `verificar_senha_admin` confere), e o Relatório abre só naquela visita;
-  - "usuarios": não diz que só o administrador cria, edita e exclui usuários;
-  - "gestao": lista todas as seções e não diz que o Gerente vê só Financeiro, Notas Emitidas e Manuais (nem cita
-    Manuais e Feedbacks).
-- **A pergunta pronta do Jarvas sobre a Gestão** (`como_gestao`, `catalogoPerguntas.js`) pede Configurações; o
-  Gerente, que agora vê a Gestão, não a recebe.
+- **O guia novo do Jarvas ainda não está publicado** (ajuste 2): a função de borda `jarvas-assistente` lê o guia na
+  publicação. Até quem integra publicá-la, com a autorização do dono e depois da avaliação
+  (`scripts/jarvas-avaliacao.mjs`, perto de um centavo de dólar, ou `JARVAS_SO_CONTAR=1`, de graça), a IA responde com
+  o guia antigo; as perguntas prontas do painel já usam o novo, porque o app importa o mesmo arquivo.
+- **O guia não cita os Feedbacks da Gestão** (ajuste 2): o guia inteiro tem de caber em 3.200 caracteres
+  (`conversaJarvas.test.js`), e com os três itens novos ficou em 3.194. Citar os Feedbacks pede encurtar outro item ou
+  subir o teto, que pesa em toda pergunta paga.
+- **A pergunta pronta da Gestão abre por uma permissão só** (ajuste 2): o catálogo tem uma permissão por pergunta
+  (`motivoDaPerguntaFechada`, em `acessoAoJarvas.js`, lê uma chave). `como_gestao` passou a pedir Financeiro, que o
+  Gerente e o administrador têm de fábrica; quem abre a Gestão só por Configurações ou só por Relatórios não a recebe
+  (nunca o contrário: Financeiro sempre abre a Gestão). Aceitar uma lista é mexer em `acessoAoJarvas.js` e em
+  `respostasProntas.js`, fora do território deste ajuste.
 - **`docs/03_REGRAS_DE_NEGOCIO/CLIENTES.md`** (do integrador): registrar que a exclusão é `excluir_cliente`, que o
   banco confere o fiado e que a linha não é mais apagada.
 - **A venda fiado para um cliente já excluído**: o caixa com a ficha velha aberta grava o fiado preso a um cliente sem
@@ -345,12 +470,5 @@ O revisor independente pediu dois pontos obrigatórios e quatro menores. Conferi
   token da caixa (nome "x" e o resto vazio, com o fiado de R$ 30 preso ao cadastro). É o efeito do defeito 2 da
   migration por outro caminho. O pedido mandou manter as edições do Caixa; fechar isso (por exemplo, recusar apagar
   nome e telefone de cliente com fiado em aberto para quem não é gerência) é decisão do dono.
-- **`relatorio:liberado` aparece cru no Histórico de ações** (ajuste 1, revisão): `tipoLog`
-  (`src/features/relatorios/desktop/apoio.jsx`) procura o prefixo em `ACTION_TYPE_META`, que não tem `relatorio`, e
-  mostra a chave técnica na coluna Ação. O arquivo está fora do território desta rodada; para o integrador, uma linha:
-  `relatorio: { label: "Relatório", color: varColor(C.blue) }` em `ACTION_TYPE_META`, com um caso no
-  `apoio.test.jsx`. Os prefixos `delivery` e `cozinha` já aparecem assim.
-- **O guia das telas do Jarvas, "relatorios"** (ajuste 1): também não diz que a senha do cadeado tem de ser de outra
-  pessoa.
 - **A coluna `anonimizado` na INSERT**: quem cadastra pode criar um cliente já marcado como excluído. Não exclui
   ninguém, e ficou como estava.

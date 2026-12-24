@@ -3,6 +3,8 @@ import { readFileSync, readdirSync, statSync } from "fs";
 import { join, sep } from "path";
 import { parse } from "@babel/parser";
 import MODULOS from "@/constants/modulos";
+import { PERMISSION_LABELS } from "@/constants/roles";
+import { SECOES as SECOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
 import { MANUAIS as CAIXA } from "./caixa";
 import { MANUAIS as VENDAS } from "./vendas";
 import { MANUAIS as CARDAPIO } from "./cardapio";
@@ -278,5 +280,31 @@ describe("texto dos manuais da parte 1", () => {
         expect(texto, artigo.id).not.toMatch(/GastroMundi|Kora/i);
       }
     }
+  });
+});
+
+/*
+ * Ajuste 2 da revisão da rodada 280: o Gerente passou a abrir a Gestão (com
+ * Financeiro ou Relatórios), e as seções de dentro dela que gravam nos
+ * cadastros pedem Configurações, de fábrica só o Administrador. O artigo que
+ * manda o Gerente tocar numa dessas seções sem dizer a permissão deixa ele
+ * procurando um botão que não aparece. A mesma conferência da parte 2
+ * (conteudoParte2.test.js, ajuste 1), aqui para caixa, vendas, cardápio,
+ * estoque e cozinha.
+ */
+describe("manuais da parte 1, as seções da Gestão com permissão própria", () => {
+  const SECOES_DENTRO_COM_PERMISSAO = SECOES_DA_GESTAO.filter((s) => s.perm && !s.to);
+
+  it("o artigo que manda a uma dessas seções diz a permissão que ela pede", () => {
+    expect(SECOES_DENTRO_COM_PERMISSAO.map((s) => s.id).sort()).toEqual(["compras", "fichas", "fornecedores", "impostos", "notas_fiscais"]);
+    const semPermissao = [];
+    for (const a of TODOS) {
+      const citados = nomesCitados(a);
+      const texto = textosDoArtigo(a).join("\n");
+      for (const s of SECOES_DENTRO_COM_PERMISSAO) {
+        if (citados.includes(s.label) && !texto.includes(`permissão ${PERMISSION_LABELS[s.perm]}`)) semPermissao.push(`${a.id}: “${s.label}”`);
+      }
+    }
+    expect(semPermissao).toEqual([]);
   });
 });
