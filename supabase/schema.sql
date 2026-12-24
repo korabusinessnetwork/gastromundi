@@ -1147,6 +1147,12 @@ CREATE TABLE public.combo_produtos (
 );
 CREATE INDEX idx_combo_produtos_combo   ON public.combo_produtos (combo_id);
 CREATE INDEX idx_combo_produtos_produto ON public.combo_produtos (produto_id);
+-- 20270407: salvar_combo ganha p_grupos jsonb DEFAULT NULL (combo, composição e escolhas numa transação
+-- só; recusa o combo sem nada fixo e sem escolha que garanta alguma coisa, com as frases da tela). O gatilho
+-- de restrição adiado combo_nao_fica_vazio (SECURITY INVOKER, trava de transação por estabelecimento,
+-- WHEN pg_trigger_depth() = 0) em combos, combo_produtos, combo_subprodutos, grupos_escolha e
+-- grupo_escolha_itens recusa o mesmo combo vazio por gravação direta; excluir o combo e a cascata de
+-- excluir um produto ficam livres.
 
 -- ── grupos_escolha / grupo_escolha_itens — 20261128_grupos_escolha.sql ──
 -- Abstração única para "produto com seleção" (produto_id) e "combo

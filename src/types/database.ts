@@ -5266,6 +5266,7 @@ export type Database = {
       salvar_combo: {
         Args: {
           p_combo_id: string
+          p_grupos?: Json
           p_item_principal_id: number
           p_modo: string
           p_nome: string
