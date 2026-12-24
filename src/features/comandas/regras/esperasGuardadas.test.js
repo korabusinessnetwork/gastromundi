@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   HORAS_DE_VALIDADE, VALIDADE_DA_ESPERA_MS, carimbarEspera, esperasParaGuardar, esperasDoGuardado,
-  textoDasEsperasQueVoltaram, perguntaDeSair, explicacaoDeSair, textoDaListaGuardada,
+  textoDasEsperasQueVoltaram, perguntaDeSair, explicacaoDeSair, textoDaListaGuardada, textoDeEnviadosAoSair,
 } from "./esperasGuardadas";
 import { adicionarEspera } from "./pedidosEmEspera";
 
@@ -189,8 +189,16 @@ describe("o que a tela diz", () => {
       .toBe("Ele ainda não foi para a cozinha. Fica guardado neste celular só para você e volta quando você entrar de novo, por até 2 horas.");
     expect(explicacaoDeSair(2, true))
       .toBe("Eles ainda não foram para a cozinha. Ficam guardados neste celular só para você e voltam quando você entrar de novo, por até 2 horas.");
-    expect(explicacaoDeSair(1, false)).toBe("Ele ainda não foi para a cozinha. Não deu para guardar neste celular: se você sair, ele se perde.");
-    expect(explicacaoDeSair(2, false)).toBe("Eles ainda não foram para a cozinha. Não deu para guardar neste celular: se você sair, eles se perdem.");
+    // Ajuste 2 da revisão: sem conseguir gravar, as que continuam iguais ficam no
+    // aparelho, então a frase não afirma que todas se perdem.
+    expect(explicacaoDeSair(1, false)).toBe("Ele ainda não foi para a cozinha. Não deu para guardar neste celular: se você sair, ele pode se perder.");
+    expect(explicacaoDeSair(2, false)).toBe("Eles ainda não foram para a cozinha. Não deu para guardar todos neste celular: se você sair, eles podem se perder.");
+  });
+
+  // Ajuste 2 da revisão: "Revisar e enviar", da pergunta de sair, termina a saída.
+  it("o aviso de quando os pedidos foram enviados e o celular vai sair", () => {
+    expect(textoDeEnviadosAoSair(1)).toBe("1 pedido enviado. Saindo do sistema.");
+    expect(textoDeEnviadosAoSair(3)).toBe("3 pedidos enviados. Saindo do sistema.");
   });
 
   it("a linha da folha de esperas diz se elas estão guardadas", () => {

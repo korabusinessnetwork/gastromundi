@@ -177,8 +177,22 @@ export const perguntaDeSair = (qtd) => `Sair com ${qtd} ${plural(qtd, "pedido em
 export function explicacaoDeSair(qtd, guardadas) {
   const um = qtd === 1;
   const ainda = um ? "Ele ainda não foi para a cozinha." : "Eles ainda não foram para a cozinha.";
+  // Sem conseguir gravar a lista inteira, as esperas que não mudaram continuam
+  // no aparelho (ajuste 2 da revisão): a frase não afirma que todas se perdem.
   if (!guardadas) {
-    return `${ainda} Não deu para guardar neste celular: se você sair, ${um ? "ele se perde" : "eles se perdem"}.`;
+    return um
+      ? `${ainda} Não deu para guardar neste celular: se você sair, ele pode se perder.`
+      : `${ainda} Não deu para guardar todos neste celular: se você sair, eles podem se perder.`;
   }
   return `${ainda} ${um ? "Fica guardado" : "Ficam guardados"} neste celular só para você e ${um ? "volta" : "voltam"} quando você entrar de novo, por até ${HORAS_DE_VALIDADE} horas.`;
 }
+
+/**
+ * O aviso de quando os pedidos, revisados a partir da pergunta de sair, foram
+ * todos enviados e o celular vai sair (ajuste 2 da revisão).
+ *
+ * @param {number} qtd
+ * @returns {string}
+ */
+export const textoDeEnviadosAoSair = (qtd) =>
+  `${qtd} ${plural(qtd, "pedido enviado", "pedidos enviados")}. Saindo do sistema.`;

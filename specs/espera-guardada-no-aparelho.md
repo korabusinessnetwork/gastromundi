@@ -16,20 +16,27 @@ Wi-Fi do caixa". O garçom perdia o pedido do cliente sem aviso. O que muda:
   diz quantas foram descartadas. A cada leitura, as esperas vencidas de qualquer pessoa saem do aparelho.
 - **Sair com espera pergunta antes**, no ícone de sair da aba Pedido e no "Sair" do aviso de caixa fechado. A
   pergunta diz quantas esperas há, que elas ainda não foram para a cozinha e que ficam guardadas neste celular
-  só para quem saiu, por até 2 horas. "Revisar e enviar" (a ação mais visível) abre a lista de esperas;
+  só para quem saiu, por até 2 horas. "Revisar e enviar" (a ação mais visível) abre a lista de esperas, e o
+  "Enviar todos" dali termina a saída quando tudo foi enviado, com o aviso "2 pedidos enviados. Saindo do
+  sistema."; se algum não vai, a lista fica aberta com o erro e a pessoa continua no sistema (ajuste 2).
   "Cancelar" fica; "Sair mesmo assim" sai. No aviso de caixa fechado a lista de esperas não abre, e a pergunta
   não oferece revisar.
+- **Durante o envio, sair não é possível** (ajuste 2): o Sair, na aba Pedido ou no aviso de caixa fechado, não
+  pergunta nem sai, e o aviso diz "Os pedidos estão sendo enviados. Espere terminar para sair."
 - **Só o necessário vai para o aparelho**: comanda, mesa, nome da comanda e, de cada item, o código do produto,
   nome, preço, quantidade, categoria, se vai para a produção, as escolhas e a observação. Nada do resto do
   produto, nada do aviso de erro da tela, nada de senha, token ou documento de cliente.
 - **Dado estragado não derruba a tela**: o que não dá para usar fica de fora, e o que está todo estragado volta
   como lista vazia.
-- **Sem conseguir guardar** (aparelho sem espaço, armazenamento bloqueado, ou o login do navegador passou a ser de
-  outra conta em outra aba), a tela avisa uma vez, a folha de esperas mostra a linha de aviso no lugar de
-  "Guardados neste celular por até 2 horas.", e a pergunta de sair diz que o pedido se perde, em vez de
-  prometer que fica.
-- **Enviar tira do aparelho cada espera assim que ela chega ao banco.** Quem recarrega no meio do envio (internet
-  lenta) não manda de novo para a cozinha a que já foi.
+- **Sem conseguir guardar** (aparelho sem espaço ou armazenamento bloqueado), a tela avisa uma vez, a folha de
+  esperas mostra a linha de aviso no lugar de "Guardados neste celular por até 2 horas.", e a pergunta de sair
+  diz que o pedido pode se perder, em vez de prometer que fica. No aparelho ficam as esperas que continuam
+  iguais na tela (ajuste 2). Com o login do navegador passado para outra conta em outra aba, o aviso só aparece
+  quando a lista muda nesse meio tempo e alguma espera da tela não está no aparelho (como na seção 6): sem
+  mudança, a cópia do aparelho continua certa e a tela continua dizendo que guardou.
+- **Enviar tira do aparelho cada espera assim que ela chega ao banco** (ou à fila sem internet). Quem recarrega no
+  meio do envio (internet lenta) não manda de novo para a cozinha a que já foi. Desde o ajuste 2 isso é feito
+  pela camada de dados, na chave do dono pego no início do envio, e não depende da tela continuar montada.
 - **Manual do celular** (`src/features/manuais/conteudo/celular.js`) atualizado: sai o aviso de que a espera some
   ao recarregar, entra quanto tempo ela fica guardada, para quem, a pergunta de sair e o cuidado com o pedido
   lançado de novo pela página do caixa.
@@ -86,10 +93,11 @@ Wi-Fi do caixa". O garçom perdia o pedido do cliente sem aviso. O que muda:
   cada gravação é pequena; a cópia offline espera porque reescreve o cardápio inteiro.
 - **Decisão: nada é gravado antes de ler.** A lista vazia do começo apagaria a guardada. A gravação confere o dono
   de novo na hora, porque o token do navegador é um só para todas as abas. O dono que some por um instante (token
-  ilegível) não apaga a lista da tela: ela só deixa de ser gravada até ele voltar, e o aviso de que não guardou
-  aparece.
+  ilegível) não apaga a lista da tela: ela só deixa de ser gravada até ele voltar; se a lista muda nesse meio
+  tempo, o aviso de que não guardou aparece.
 - **Decisão: o envio tira do aparelho cada espera que chegou ao banco**, e não só no fim. A espera que falhou
   continua guardada com o aviso de erro na tela (o aviso não vai para o aparelho: é da tentativa que passou).
+  Desde o ajuste 2 a retirada é feita direto na chave do dono, pela camada de dados (ver a seção 12).
 - **Decisão: o nome da comanda vai junto.** É o que o garçom digita no campo Nome (por exemplo "Mesa VIP" ou
   "João"), sai no papel da cozinha e não é documento. A cópia offline já guarda o nome das comandas abertas.
 - **Decisão: organização por domínio** (ADR-015). A regra pura mora em
@@ -132,8 +140,8 @@ Wi-Fi do caixa". O garçom perdia o pedido do cliente sem aviso. O que muda:
    guardar as de uma não apaga as da outra" e "o carimbo de dentro também é conferido" (dados).
 4. Outro estabelecimento no mesmo aparelho não vê as esperas. Prova: "outro estabelecimento no mesmo aparelho não
    vê as esperas" (gancho) e o par de dados do critério 3.
-5. Com o login do navegador de outra conta, ou sem estabelecimento, nada é lido nem gravado, e a tela não promete
-   guardar. Prova: "com o token de outra conta no navegador (outra aba entrou), não lê nem grava as esperas de
+5. Com o login do navegador de outra conta ao abrir, ou sem estabelecimento, nada é lido nem gravado, e a tela não
+   promete guardar (com a troca de login no meio do trabalho, ver o critério 26). Prova: "com o token de outra conta no navegador (outra aba entrou), não lê nem grava as esperas de
    ninguém" (gancho); "é o estabelecimento e a conta do token, quando a conta é a de quem está na tela", "sem
    ninguém na tela, sem token, ou com o token de outra conta, não há dono", "token sem estabelecimento (Console)
    não tem dono" e "sem dono, nem guarda nem lê" (dados).
@@ -190,9 +198,10 @@ Wi-Fi do caixa". O garçom perdia o pedido do cliente sem aviso. O que muda:
 - **O dono muda sem a tela remontar** (não acontece hoje: toda saída remonta os provedores e a tela): a lista do
   anterior não passa para o novo; vale a guardada do novo.
 - **Token ilegível por um instante, ou de outra conta**: a lista da tela fica e a gravação para. Sem mudança na
-  lista, a cópia do aparelho continua certa e fica. Se a lista muda nesse meio tempo, a cópia do aparelho sai e o
-  aviso de que não guardou aparece. Quando o dono volta, a lista da tela é gravada de novo, mesmo sem mudança
-  (ajuste 1 da revisão).
+  lista, a cópia do aparelho continua certa e fica. Se a lista muda nesse meio tempo, a cópia do aparelho fica só
+  com as esperas que continuam iguais na tela: a enviada (ou tirada da lista) sai, a que não mudou fica (ajuste
+  2; no ajuste 1 a cópia inteira saía). O aviso de que não guardou aparece quando alguma espera da tela ficou fora
+  do aparelho. Quando o dono volta, a lista da tela é gravada de novo, mesmo sem mudança (ajuste 1 da revisão).
 - **Duas esperas da mesma comanda no aparelho** (dado estragado): volta a primeira.
 - **Item com preço em texto, quantidade zero, sem código ou sem nome**: fica de fora; a espera sem nenhum item bom
   fica de fora.
@@ -201,13 +210,18 @@ Wi-Fi do caixa". O garçom perdia o pedido do cliente sem aviso. O que muda:
 - **Recarregar no meio do envio**: volta só o que ainda não chegou ao banco. A espera que estava no caminho
   quando a página recarregou pode ter chegado ao banco sem a resposta voltar; ela volta e o garçom confere na
   folha antes de mandar de novo (o mesmo que acontecia antes com a tela aberta).
+- **Sair no meio do envio** (ajuste 2): o Sair não pergunta nem sai, e diz para esperar o envio terminar, também
+  no aviso de caixa fechado (o caixa pode fechar em outro aparelho no meio do envio). Se a tela sai assim mesmo
+  por outro caminho (a saída automática, por exemplo), o envio continua e tira do aparelho cada espera que chega,
+  sem depender da tela: nada volta para ser enviado de novo.
 - **Pedido lançado de novo pela página do caixa** (sem internet): ao voltar, a espera volta também; o manual diz
   para tirá-la da lista antes de enviar.
 - **Caixa fechado com espera guardada**: "Verificar de novo" recarrega, a espera continua guardada e aparece
   quando o caixa abrir; "Sair" pergunta sem oferecer revisar.
 - **Saída automática por inatividade ou pelo teto de 8 horas**: sem pergunta, as esperas ficam guardadas.
-- **Aparelho sem espaço depois de ter guardado**: o aviso aparece uma vez, e a lista que estava no aparelho sai
-  dele (ajuste 1 da revisão); quando volta a guardar, o próximo problema avisa de novo.
+- **Aparelho sem espaço depois de ter guardado**: o aviso aparece uma vez, e a lista que estava no aparelho fica
+  só com as esperas que continuam iguais na tela (ajuste 2; no ajuste 1 ela saía inteira). Só se nem essa lista
+  menor couber, a chave sai. Quando volta a guardar, o próximo problema avisa de novo.
 
 ## 7. Ordem segura de publicação
 Sem migration e sem mudança no banco: é só a tela. A publicação é a de sempre, e pode ir para a `main` quando a
@@ -237,8 +251,13 @@ versão com esta rodada ler e limpar as vencidas (ver resíduos).
 - **A pergunta de sair só aparece quando há o que perder de vista**, diz quantos pedidos são e que eles ainda não
   foram para a cozinha, e deixa a ação segura como a mais visível ("Revisar e enviar", grande e na cor da marca).
   Sair continua a um toque, e tocar fora cancela, como nas outras folhas do celular.
-- **A tela não promete o que não fez**: sem conseguir guardar, a pergunta diz que o pedido se perde, em vermelho,
-  e a folha de esperas troca "Guardados neste celular por até 2 horas." pelo aviso.
+- **Quem escolheu "Revisar e enviar" para sair, sai** (ajuste 2): enviado tudo, o aviso diz quantos pedidos foram
+  e o celular sai sozinho, sem a pessoa ter de procurar o botão de sair, que fica só na aba Pedido. Se algum não
+  vai, ela fica na lista, vendo o erro, e decide o próximo passo.
+- **Durante o envio, o Sair explica em vez de obedecer**: "Os pedidos estão sendo enviados. Espere terminar para
+  sair." A pessoa entende por que não saiu e sabe quando pode.
+- **A tela não promete o que não fez**: sem conseguir guardar, a pergunta diz que o pedido pode se perder, em
+  vermelho, e a folha de esperas troca "Guardados neste celular por até 2 horas." pelo aviso.
 - **Mesmo desenho das outras folhas do `/palm`**: folha inferior, botões com a altura mínima de toque, cores do
   tema do estabelecimento, ícones de `react-icons/lu`.
 
@@ -270,12 +289,14 @@ foram corrigidos, menos o aviso de junção, que fica para a integração.
   de recarregar, com o aviso "1 pedido em espera voltou. Revise e envie.", e o garçom podia mandar de novo para a
   cozinha. Isso contradizia o critério 13 e a pergunta de sair ("se você sair, ele se perde"). Agora a falha apaga a
   chave. Decisão: apagar, e não tentar gravar de novo depois de apagar, porque o que a tela promete sem guardar
-  é que o pedido se perde, e a promessa fica verdadeira com uma regra só.
+  é que o pedido se perde, e a promessa fica verdadeira com uma regra só. (O ajuste 2 trocou o apagar pela lista
+  filtrada, e a frase da pergunta passou a dizer "pode se perder"; ver a seção 12.)
 - **O mesmo caminho pelo login de outra conta** (achado no ajuste, mesmo problema): com o login do navegador de
   outra conta, a gravação é pulada; se a lista muda nesse meio tempo (por exemplo, uma espera enviada), a cópia do
   aparelho ficava velha e trazia a espera de volta quando a pessoa entrava de novo. Agora a cópia sai
   (`esquecerEsperasGuardadas`, que só apaga chave de espera e nunca lê). Sem mudança na lista, a cópia continua
-  certa e fica, para quem sai e volta não perder nada.
+  certa e fica, para quem sai e volta não perder nada. (O ajuste 2 trocou o apagar por deixar só as esperas que
+  continuam iguais na tela, e `esquecerEsperasGuardadas` saiu; ver a seção 12.)
 - **Menor: a lista é gravada de novo quando o dono volta.** O efeito de gravar dependia só da lista; com o dono
   saindo e voltando para a mesma chave sem mudança, nada era regravado e `guardadas` ficava falso. A chave entrou
   nas dependências.
@@ -307,15 +328,15 @@ foram corrigidos, menos o aviso de junção, que fica para a integração.
 - `src/features/manuais/conteudo/celular.js` e `celular.esperas.test.js` (novo)
 
 ### Critérios novos
-16. A gravação que falha tira do aparelho a lista que estava: a espera que chegou ao banco não volta depois de
-    recarregar. Prova: "a gravação que falha tira do aparelho a lista velha, para ela não trazer de volta o que já
+16. A gravação que falha não deixa no aparelho a espera que chegou ao banco: ela não volta depois de recarregar
+    (desde o ajuste 2, o aparelho fica com as esperas que continuam iguais na tela; critério 25). Prova: "a gravação que falha tira do aparelho a lista velha, para ela não trazer de volta o que já
     foi enviado" (dados) e "aparelho sem espaço no meio do trabalho: a espera que chegou ao banco não volta depois
     de recarregar" (gancho, o cenário da revisão: a 7 guardada, a gravação seguinte falha, a 7 chega ao banco, a 9
     falha, e ao remontar nada volta). Vistos falhando antes.
-17. Com o login do navegador de outra conta, a lista que muda sai do aparelho, e a que não muda fica. Prova: "com o
-    login do navegador de outra conta, a lista que muda sai do aparelho: a espera enviada não volta" (gancho) e
-    "esquecer as esperas de uma chave tira só ela do aparelho, e só chave de espera" (dados). Vistos falhando
-    antes.
+17. Com o login do navegador de outra conta, a espera enviada sai do aparelho, e a lista que não muda fica. Prova:
+    "com o login do navegador de outra conta, a lista que muda sai do aparelho: a espera enviada não volta"
+    (gancho), visto falhando antes. O teste de dados do ajuste 1 ("esquecer as esperas de uma chave") saiu com a
+    função; o ajuste 2 cobre a cópia que fica com o critério 26.
 18. Quando o login do navegador volta a ser da pessoa, a lista da tela é gravada de novo, e a tela volta a dizer
     que está guardada. Prova: "quando o login do navegador volta a ser da pessoa, a lista da tela é gravada de
     novo" (gancho). Visto falhando antes.
@@ -333,7 +354,8 @@ foram corrigidos, menos o aviso de junção, que fica para a integração.
 
 ### Resíduo novo
 - **O aviso de que não deu para guardar ainda pode se perder na montagem**: se a primeira gravação, logo ao abrir,
-  falha com a tela no carregando ou no aviso de caixa fechado, o aviso passageiro sai sem ninguém ver. A folha de
+  falha com a tela no carregando ou no aviso de caixa fechado, o aviso passageiro sai sem ninguém ver (desde o
+  ajuste 2 o aviso de caixa fechado desenha o aviso passageiro; fica só o carregando). A folha de
   esperas e a pergunta de sair continuam dizendo que não guardou. Esperar a tela principal, como o aviso da volta,
   faria os dois avisos disputarem o mesmo lugar no mesmo instante; fica para quando houver mais de um aviso por
   vez.
@@ -344,3 +366,139 @@ foram corrigidos, menos o aviso de junção, que fica para a integração.
 passava antes de propósito. O caso "campos de tipo errado saem do item" deixou de levar o combo, que agora tem
 teste próprio. `npm run lint` sem erro e sem aviso; `npm test` com 691 arquivos e 11210 testes, verde;
 `npm run build` limpo. Sem migration e sem cenário de banco.
+
+## 12. Ajuste da revisão (ajuste 2, 2026-12-24)
+A revisão de segurança (verificada com sonda) achou um ponto médio e dois de robustez, e a segunda revisão achou
+três menores, sobre o commit `4d45d96b`. Todos foram confirmados no código e corrigidos. Nenhuma discordância.
+
+### O que mudou
+- **Médio (B-1): sair durante o "Enviar todos" deixava pedido em dobro.** `pedirSair` não olhava o envio, a folha
+  de esperas fecha pelo fundo durante o envio, e a espera enviada só saía do aparelho pelo estado da tela, que
+  morre quando a saída remonta o app; o laço de envio continuava. A sonda (7 e 9 em espera, Enviar todos com a 7
+  segurada, fechar a folha, Sair, Sair mesmo assim, liberar a 7) terminava com as duas no banco e as duas no
+  aparelho, e reenviar dava 7, 9, 7, 9. Duas correções:
+  - (a) **Durante o envio, sair não é possível.** O Sair não abre a pergunta nem sai, e o aviso diz "Os pedidos
+    estão sendo enviados. Espere terminar para sair." O aviso de caixa fechado usa o mesmo Sair, e o caixa pode
+    fechar em outro aparelho no meio do envio, então ele passou a desenhar o aviso passageiro também. Decisão: o
+    aviso, e não o botão travado, porque o botão de sair fica na aba Pedido e no aviso de caixa fechado (o
+    segundo é de outra parte da tela), e o aviso explica na hora do toque.
+  - (b) **A espera enviada sai do aparelho sem depender da tela.** O envio pega o dono da lista no início
+    (`dono`, do gancho) e, quando a espera chega ao banco ou à fila, tira ela da chave desse dono pela camada de
+    dados (`tirarEsperaDoAparelho`), além de atualizar o estado. Só sai a mesma versão (mesma comanda e mesma hora
+    da última mudança); a última leva a chave junto.
+- **Baixo (A-2): "Revisar e enviar" terminava longe do botão de sair.** A lista que abre pela pergunta de sair
+  guarda que veio dela. O envio que termina sem erro conclui a saída: a lista fecha, o aviso diz "2 pedidos
+  enviados. Saindo do sistema." e o celular sai 2 segundos depois, o tempo de ler. Se algum falha, a lista fica
+  aberta com o erro e a pessoa continua no sistema. Decisões: a falha desfaz o pedido de sair (tentar de novo
+  depois não tira a pessoa do sistema de surpresa: o próximo passo é dela, e o Sair continua a um toque); fechar a
+  lista também desiste da saída, porque é o gesto de quem mudou de ideia.
+- **Menor: a falha por cota perdia as esperas antigas não enviadas.** `guardarEsperas` apagava a chave. Agora,
+  quando a gravação falha, a lista que já estava no aparelho é regravada só com as esperas que continuam iguais na
+  tela (mesma comanda e mesma hora da última mudança). Ela é sempre menor ou igual à que estava, e cabe onde ela
+  cabia. A chave só sai se nem essa lista couber (armazenamento bloqueado), ou se o carimbo de dentro não for do
+  dono. A espera que mudou na tela fica de fora na versão velha: ela traria de volta só parte do pedido, e a parte
+  que já foi enviada iria de novo.
+- **Menor: com o login de outra conta, a mudança apagava a cópia inteira.** O mesmo filtro vale na chave do dono da
+  lista (`deixarSoAsIguais`): sai a enviada, fica a não enviada. A leitura confere `__tenant` e `__conta`, então a
+  outra pessoa não vê nada. A tela diz que guardou quando a lista da tela inteira está no aparelho (por exemplo,
+  só saiu uma espera), e avisa quando uma espera nova ficou fora. Decisão: o dono vem do estado do gancho (o dono
+  da lista, guardado com ela), e não de uma ref à parte do último que gravou: o gancho só grava na chave desse
+  dono, então os dois são o mesmo, e o do estado existe também quando a primeira gravação já falhou.
+- **Menor: o spec dizia que o login de outra conta sempre avisava.** A seção 1 agora diz que, nesse caso, o aviso
+  só aparece quando a lista muda e alguma espera fica fora do aparelho, como a seção 6. Também foram corrigidos o
+  que este ajuste tornou falso: a seção 1 (sair, sem conseguir guardar, enviar), as decisões da seção 3, as
+  bordas da seção 6, a seção 9 e os critérios 5, 16 e 17, com nota nas decisões históricas da seção 11.
+- **Robustez (A-1): pôr em espera com um envio em andamento.** Só o botão travado impedia; `porEmEspera` agora não
+  faz nada durante o envio, para um chamador futuro não abrir o pedido em dobro.
+- **Consequência do ponto de cota: a pergunta de sair diz "pode se perder".** Sem conseguir guardar a lista
+  inteira, as esperas que não mudaram continuam no aparelho; afirmar que todas se perdem faria a pessoa lançar de
+  novo por outro caminho o que ainda vai voltar. Com uma espera: "Não deu para guardar neste celular: se você sair,
+  ele pode se perder." Com mais: "Não deu para guardar todos neste celular: se você sair, eles podem se perder." O
+  manual diz o mesmo.
+- **Achado no ajuste: o aviso que troca outro ainda visível mostrava o texto do anterior.** O aviso passageiro do
+  celular (`Toast`) desenhava o texto de um ref atualizado depois do desenho; com um aviso já na tela, nada
+  redesenhava, e "Espere terminar para sair" aparecia como "Comanda 7 em espera, siga com a próxima". Ele passou
+  a mostrar a mensagem que recebe, e o texto antigo só durante a saída do aviso. Os dois avisos novos dependem
+  disso.
+- **Manual do celular**: o passo de "Revisar e enviar" diz que, com tudo enviado, o celular sai sozinho, e que o
+  pedido que não vai fica na lista com o aviso; a dica diz para esperar o envio terminar e que o pedido pode se
+  perder.
+
+### Arquivos do ajuste
+- `src/features/comandas/dados/esperasGuardadas.js` e o teste (lista filtrada na falha, `deixarSoAsIguais`,
+  `tirarEsperaDoAparelho`; sai `esquecerEsperasGuardadas`)
+- `src/features/comandas/regras/esperasGuardadas.js` e o teste ("pode se perder", `textoDeEnviadosAoSair`)
+- `src/pages/mobile/hooks/useEsperasGuardadas.js` (o dono da lista no estado, o filtro com o login de outra conta)
+- `src/pages/mobile/hooks/useMobilePage.js` e `useMobilePage.esperasGuardadas.test.jsx` (sair durante o envio, a
+  retirada pela camada de dados, a saída depois de revisar, a guarda de `porEmEspera`)
+- `src/pages/MobilePage.jsx` e `MobilePage.esperasGuardadas.test.jsx` (o aviso passageiro no caixa fechado)
+- `src/pages/mobile/chrome/Toast.jsx` e `Toast.test.jsx` (novo)
+- `src/features/manuais/conteudo/celular.js` e `celular.esperas.test.js`
+
+### Critérios novos
+22. Durante o envio, o Sair não pergunta e não sai, e o aviso diz para esperar o envio terminar, também no aviso de
+    caixa fechado. Prova: "durante o envio, sair não pergunta nem sai: a tela pede para esperar o envio terminar"
+    (gancho) e "com o envio em andamento, Sair pede para esperar, sem pergunta e sem sair, também no aviso de caixa
+    fechado" (tela). Vistos falhando antes.
+23. A espera que chega ao banco ou à fila sai do aparelho pela camada de dados, mesmo com a tela desmontada no meio
+    do envio: a sonda termina sem nada no aparelho e sem reenvio. Prova: "a tela que sai no meio do envio não deixa
+    no aparelho o que o envio continua mandando" (gancho, a sonda: 7 e 9, a 7 segurada, folha fechada, Sair
+    recusado, a tela sai, a 7 liberada; o aparelho fica vazio, a tela nova volta sem nada e o banco recebeu 7 e 9
+    uma vez), visto falhando antes e de novo com a linha da retirada tirada do código; "tirar a espera enviada tira
+    só ela (mesma comanda e mesma hora), e a última leva a chave junto" (dados), visto falhando antes; "tirar a
+    espera enviada não lança e não mexe em outra pessoa nem sem dono" (dados), guarda.
+24. "Revisar e enviar", da pergunta de sair: enviado tudo, o aviso diz quantos e o celular sai; se algum falha, a
+    lista fica aberta com o erro e não sai; fechar a lista desiste da saída. Prova: "revisar e enviar, vindo da
+    pergunta de sair, termina a saída quando tudo foi enviado" (gancho) e "na pergunta de sair, Revisar e enviar
+    manda os pedidos e termina a saída, com o aviso de que foram enviados" (tela), vistos falhando antes; "o aviso
+    de quando os pedidos foram enviados e o celular vai sair" (regra), visto falhando antes; "se algum falha, fica
+    na lista com o erro e não sai" e "fechar a lista depois de vir da pergunta de sair desiste da saída" (gancho) e
+    "se algum pedido não vai, a lista fica aberta com o aviso e o celular não sai" (tela), guardas.
+25. Quando a gravação falha, o aparelho fica com as esperas que continuam iguais na tela, e a chave só sai se nem
+    essa lista couber. Prova: "com a cota cheia, a gravação que falha deixa no aparelho só as esperas que continuam
+    iguais na tela: a 7 guardada volta, a enviada não" e "a espera que mudou na tela (mesma comanda, outra hora) não
+    fica na versão velha" (dados, com cota realista: trocar por um texto maior falha, por um menor ou igual passa),
+    e "aparelho com a cota cheia: a espera guardada que não mudou continua no aparelho, e a enviada não volta"
+    (gancho, com a mesma cota), vistos falhando antes; "se nem a lista menor cabe (armazenamento bloqueado), a
+    chave sai do aparelho", "a cópia com o carimbo de outro dono não é regravada na falha: sai do aparelho" e "a
+    gravação que falha tira do aparelho a lista velha" (dados), guardas.
+26. Com o login do navegador de outra conta, a lista que muda deixa no aparelho só as esperas que continuam iguais;
+    a outra pessoa não vê nada, e a dona encontra a que não foi enviada. Prova: "com o login do navegador de outra
+    conta, a espera que sai da lista sai do aparelho e a que continua igual fica" (gancho), "deixar só as iguais:
+    sai a que saiu da tela, fica a que continua igual, e diz se a tela inteira está no aparelho" e "deixar só as
+    iguais não lança, sem dono não mexe em nada, e com o aparelho bloqueado tira a chave" (dados). Vistos falhando
+    antes.
+27. Com um envio em andamento, pôr em espera não faz nada. Prova: "com um envio em andamento, pôr em espera não faz
+    nada" (gancho). Visto falhando antes.
+28. Sem conseguir guardar, a pergunta de sair diz que o pedido pode se perder, sem afirmar que todos se perdem.
+    Prova: "a explicação de sair só promete guardar quando o celular guardou" (regra) e "sem conseguir guardar no
+    celular, a pergunta de sair não promete que a espera fica" (tela), reescritos e vistos falhando antes.
+29. O aviso passageiro que troca outro ainda visível mostra o texto novo na hora. Prova: "o aviso que troca outro
+    ainda visível aparece na hora" (`Toast.test.jsx`), visto falhando antes; "ao apagar, o último texto fica durante
+    a saída do aviso", guarda.
+30. O manual diz que "Revisar e enviar" termina a saída, que durante o envio é preciso esperar, e que o pedido pode
+    se perder. Prova: "o passo de revisar e enviar diz que o celular sai sozinho, e a dica diz para esperar o envio
+    e que o pedido pode se perder" (`celular.esperas.test.js`), visto falhando antes; as conferências dos rótulos
+    entre aspas dos manuais, verdes.
+31. Texto de tela sem travessão e sem emoji. Prova: `travessaoGuard.test.js` e `emojiGuard.test.js` verdes.
+
+### Resíduos
+- **Entrar de novo antes de o envio antigo terminar** (só quando a tela sai por outro caminho no meio do envio,
+  como a saída automática): a espera que ainda estava no caminho volta para a tela nova, como no recarregar no
+  meio do envio. O envio antigo a tira do aparelho quando chega, mas a tela nova ainda a mostra; se a lista da tela
+  nova mudar, ela grava de novo. A pessoa confere antes de enviar, como no recarregar. Resolver pede uma tela ouvir
+  a outra (o mesmo resíduo das duas abas).
+- **Duas mudanças na mesma espera no mesmo milissegundo** teriam a mesma hora, e a falha de gravação acharia a
+  versão velha igual. Mudança é toque de pessoa; não acontece.
+
+### Resultado da verificação do ajuste
+31 de 31 critérios em sim. Vinte e três testes novos e três reescritos. Com esqueletos vazios de
+`deixarSoAsIguais`, `tirarEsperaDoAparelho` e `textoDeEnviadosAoSair` (para a falha ser de comportamento e não de
+import), 16 dos novos e os 2 reescritos de texto falharam pelo motivo certo (a chave apagada, a pergunta abrindo
+durante o envio, a espera no aparelho depois de a tela sair, o aviso antigo e o texto antigo); o do aviso
+passageiro falhou depois, mostrando o texto do aviso anterior, o que levou ao achado do `Toast`. Os 7 que passavam
+antes são guardas. Prova extra: com a linha da retirada pela camada de dados tirada do envio, a sonda falhou;
+código restaurado. O teste de dados de `esquecerEsperasGuardadas` saiu com a função. `npm run lint` sem erro e
+sem aviso; `npm test` com 692 arquivos e 11232 testes, verde; `npm run build` limpo. Sem migration, sem banco e
+sem cenário de banco.
+

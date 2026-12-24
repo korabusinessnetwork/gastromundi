@@ -315,6 +315,87 @@ describe("o pedido em espera fica guardado no celular", () => {
     expect(result.current.toast).toBe("1 pedido em espera voltou. Revise e envie.");
   });
 
+  // Ajuste 2 da revisão: na falha por cota, apagar a chave perdia também as
+  // esperas antigas que nunca foram enviadas. Cota como a do navegador: trocar
+  // por um texto maior falha, por um menor ou igual passa.
+  it("aparelho com a cota cheia: a espera guardada que não mudou continua no aparelho, e a enviada não volta", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    entrar(LOJA_A, ANA);
+    const celular = await abrirCelular();
+    porEmEspera(celular.result, "7");
+    porEmEspera(celular.result, "9", [PAO]);
+    expect(guardadoDe(LOJA_A, ANA).esperas.map((e) => e.comanda)).toEqual(["7", "9"]);
+
+    const setItemOriginal = Storage.prototype.setItem;
+    const getItemOriginal = Storage.prototype.getItem;
+    const cheio = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (chave, valor) {
+      const antes = getItemOriginal.call(this, chave) ?? "";
+      if (String(chave).startsWith("kora.esperas") && String(valor).length > antes.length) {
+        throw new DOMException("cheio", "QuotaExceededError");
+      }
+      return setItemOriginal.call(this, chave, valor);
+    });
+    // Mais um item na 9: a lista cresce e não cabe. A 7 não mudou e fica.
+    act(() => { vi.advanceTimersByTime(1000); });
+    porEmEspera(celular.result, "9", [SUCO]);
+    expect(celular.result.current.esperasGuardadas).toBe(false);
+    expect(guardadoDe(LOJA_A, ANA).esperas.map((e) => e.comanda)).toEqual(["7"]);
+
+    // A 9 chega ao banco, a 7 falha.
+    addPending.mockImplementation((order) => Promise.resolve(order.comanda === "7" ? { error: { message: "rede caiu" } } : { error: null }));
+    await act(async () => { await celular.result.current.enviarEsperas(); });
+    expect(celular.result.current.esperas.map((e) => e.comanda)).toEqual(["7"]);
+    celular.unmount();
+    cheio.mockRestore();
+
+    const { result } = await abrirCelular();
+    expect(result.current.esperas.map((e) => e.comanda)).toEqual(["7"]);
+    expect(result.current.toast).toBe("1 pedido em espera voltou. Revise e envie.");
+  });
+
+  // Ajuste 2 da revisão: com o login do navegador de outra conta, qualquer
+  // mudança na lista apagava do aparelho a cópia da pessoa, inclusive as não
+  // enviadas.
+  it("com o login do navegador de outra conta, a espera que sai da lista sai do aparelho e a que continua igual fica", async () => {
+    entrar(LOJA_A, ANA);
+    const celular = await abrirCelular();
+    porEmEspera(celular.result, "7");
+    porEmEspera(celular.result, "9", [PAO]);
+    guardarTokenDeTeste(tokenDe({ tenantId: LOJA_A, authId: BIA.auth_id }));
+    act(() => celular.result.current.setEsperas((lista) => lista.filter((e) => e.comanda !== "7")));
+    expect(guardadoDe(LOJA_A, ANA).esperas.map((e) => e.comanda)).toEqual(["9"]);
+    // A lista da tela inteira está no aparelho: a tela pode prometer.
+    expect(celular.result.current.esperasGuardadas).toBe(true);
+    // A nova não dá para guardar com o login de outra conta, e a tela avisa.
+    porEmEspera(celular.result, "12");
+    expect(guardadoDe(LOJA_A, ANA).esperas.map((e) => e.comanda)).toEqual(["9"]);
+    expect(celular.result.current.esperasGuardadas).toBe(false);
+    celular.unmount();
+
+    // A outra pessoa não vê nada; a dona encontra a 9.
+    entrar(LOJA_A, BIA);
+    const daBia = await abrirCelular();
+    expect(daBia.result.current.esperas).toEqual([]);
+    daBia.unmount();
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    expect(result.current.esperas.map((e) => e.comanda)).toEqual(["9"]);
+  });
+
+  // Ajuste 2 da revisão (A-1): só o botão desabilitado impedia pôr em espera
+  // durante o envio; um chamador futuro abriria o pedido em dobro.
+  it("com um envio em andamento, pôr em espera não faz nada", async () => {
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    act(() => result.current.handleAddProduct(SUCO));
+    act(() => result.current.setLancComanda("7"));
+    act(() => result.current.setSalvando(true));
+    act(() => result.current.porEmEspera());
+    expect(result.current.esperas).toEqual([]);
+    expect(result.current.cartItems).toHaveLength(1);
+    expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull();
+  });
+
   it("aparelho sem espaço: a tela avisa que não deu para guardar", async () => {
     entrar(LOJA_A, ANA);
     const setItemOriginal = Storage.prototype.setItem;
@@ -356,6 +437,112 @@ describe("sair do sistema com pedido em espera", () => {
     act(() => result.current.confirmarSair());
     expect(logout).toHaveBeenCalledTimes(1);
     expect(guardadoDe(LOJA_A, ANA).esperas.map((e) => e.comanda)).toEqual(["7"]);
+  });
+
+  // Ajuste 2 da revisão (B-1): sair durante o Enviar todos deixava no aparelho
+  // as esperas que o envio continuava mandando, e elas voltavam com "Revise e
+  // envie": pedido em dobro na cozinha e na conta.
+  it("durante o envio, sair não pergunta nem sai: a tela pede para esperar o envio terminar", async () => {
+    entrar(LOJA_A, ANA);
+    let liberar;
+    addPending.mockImplementationOnce(() => new Promise((r) => { liberar = () => r({ error: null }); }));
+    const { result } = await abrirCelular();
+    porEmEspera(result, "7");
+    act(() => { void result.current.enviarEsperas(); });
+    await waitFor(() => expect(addPending).toHaveBeenCalledTimes(1));
+    act(() => result.current.setShowEsperas(false));
+    act(() => result.current.pedirSair());
+    expect(result.current.pedindoSair).toBe(false);
+    expect(logout).not.toHaveBeenCalled();
+    expect(result.current.toast).toBe("Os pedidos estão sendo enviados. Espere terminar para sair.");
+
+    await act(async () => { liberar(); });
+    await waitFor(() => expect(result.current.salvando).toBe(false));
+    act(() => result.current.pedirSair());
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  // A sonda da revisão de segurança: Ana põe 7 e 9 em espera, Enviar todos com
+  // a 7 segurada, fecha a folha, tenta sair, e a tela sai assim mesmo (a saída
+  // automática, por exemplo). O envio continua: o que ele manda tem de sair do
+  // aparelho sem depender da tela, e nada pode voltar para ser enviado de novo.
+  it("a tela que sai no meio do envio não deixa no aparelho o que o envio continua mandando", async () => {
+    entrar(LOJA_A, ANA);
+    let liberar7;
+    addPending.mockImplementationOnce(() => new Promise((r) => { liberar7 = () => r({ error: null }); }));
+    const celular = await abrirCelular();
+    porEmEspera(celular.result, "7");
+    porEmEspera(celular.result, "9", [PAO]);
+    act(() => { void celular.result.current.enviarEsperas(); });
+    await waitFor(() => expect(addPending).toHaveBeenCalledTimes(1));
+    act(() => celular.result.current.setShowEsperas(false));
+    act(() => celular.result.current.pedirSair());
+    expect(logout).not.toHaveBeenCalled();
+    celular.unmount();
+
+    await act(async () => { liberar7(); });
+    await waitFor(() => expect(addPending).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull());
+
+    const { result } = await abrirCelular();
+    expect(result.current.esperas).toEqual([]);
+    expect(result.current.toast).toBe("");
+    expect(addPending.mock.calls.map(([order]) => order.comanda)).toEqual(["7", "9"]);
+  });
+
+  // Ajuste 2 da revisão (A-2): "Revisar e enviar" terminava na aba Comandas,
+  // longe do botão de sair, e a pessoa que pediu para sair não achava como.
+  it("revisar e enviar, vindo da pergunta de sair, termina a saída quando tudo foi enviado", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    porEmEspera(result, "7");
+    porEmEspera(result, "9", [PAO]);
+    act(() => result.current.pedirSair());
+    act(() => result.current.revisarAntesDeSair());
+    await act(async () => { await result.current.enviarEsperas(); });
+    expect(result.current.toast).toBe("2 pedidos enviados. Saindo do sistema.");
+    expect(result.current.showEsperas).toBe(false);
+    expect(result.current.aba).toBe("pedido");
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("revisar e enviar, vindo da pergunta de sair: se algum falha, fica na lista com o erro e não sai", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    entrar(LOJA_A, ANA);
+    addPending.mockImplementation((order) => Promise.resolve(order.comanda === "9" ? { error: { message: "rede caiu" } } : { error: null }));
+    const { result } = await abrirCelular();
+    porEmEspera(result, "7");
+    porEmEspera(result, "9", [PAO]);
+    act(() => result.current.pedirSair());
+    act(() => result.current.revisarAntesDeSair());
+    await act(async () => { await result.current.enviarEsperas(); });
+    expect(result.current.showEsperas).toBe(true);
+    expect(result.current.esperas).toEqual([expect.objectContaining({ comanda: "9", erro: "Erro ao enviar. Tente de novo." })]);
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(logout).not.toHaveBeenCalled();
+
+    // Tentar de novo, já sem o pedido de sair, não tira a pessoa do sistema.
+    addPending.mockResolvedValue({ error: null });
+    await act(async () => { await result.current.enviarEsperas(); });
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(logout).not.toHaveBeenCalled();
+  });
+
+  it("fechar a lista depois de vir da pergunta de sair desiste da saída", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    porEmEspera(result, "7");
+    act(() => result.current.pedirSair());
+    act(() => result.current.revisarAntesDeSair());
+    act(() => result.current.setShowEsperas(false));
+    act(() => result.current.setShowEsperas(true));
+    await act(async () => { await result.current.enviarEsperas(); });
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(logout).not.toHaveBeenCalled();
+    expect(result.current.aba).toBe("comandas");
   });
 
   it("revisar antes de sair fecha a pergunta e abre a lista de esperas", async () => {

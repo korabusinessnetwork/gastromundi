@@ -21,7 +21,10 @@ import { logAction } from "@/features/auditoria/dados/logger";
 import {
   adicionarEspera
 } from "@/features/comandas/regras/pedidosEmEspera";
-import { carimbarEspera, textoDasEsperasQueVoltaram } from "@/features/comandas/regras/esperasGuardadas";
+import {
+  carimbarEspera, textoDasEsperasQueVoltaram, textoDeEnviadosAoSair,
+} from "@/features/comandas/regras/esperasGuardadas";
+import { tirarEsperaDoAparelho } from "@/features/comandas/dados/esperasGuardadas";
 import { useTravaComanda } from "@/hooks/useTravaComanda";
 import { travadaPorOutro, nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
@@ -42,6 +45,10 @@ import { useOpcoesDoCelular } from "./useOpcoesDoCelular";
 import { useEsperasGuardadas } from "./useEsperasGuardadas";
 
 const NAO_GUARDOU = "Não deu para guardar os pedidos em espera neste celular. Envie antes de sair ou recarregar.";
+const ESPERE_O_ENVIO = "Os pedidos estão sendo enviados. Espere terminar para sair.";
+// Quanto tempo o aviso de que os pedidos foram enviados fica na tela antes de
+// o celular sair, quando a pessoa veio da pergunta de sair.
+const MS_ATE_SAIR_DEPOIS_DE_ENVIAR = 2000;
 
 // Estado e ações do app do garçom no celular: abas, carrinho, comandas, esperas e detalhe.
 export function useMobilePage() {
@@ -81,10 +88,19 @@ export function useMobilePage() {
   const [buscaItens, setBuscaItens] = useState("");
   // Rodada 281 (TD069): as esperas ficam guardadas no aparelho, por
   // estabelecimento e por pessoa, e voltam depois de recarregar ou sair.
-  const { esperas, setEsperas, volta: esperasQueVoltaram, guardadas: esperasGuardadas } = useEsperasGuardadas(currentUser);
+  const {
+    esperas, setEsperas, volta: esperasQueVoltaram, guardadas: esperasGuardadas, dono: donoDasEsperas,
+  } = useEsperasGuardadas(currentUser);
   const [showEsperas, setShowEsperas] = useState(false);
   // Sair com espera pergunta antes (rodada 281).
   const [pedindoSair, setPedindoSair] = useState(false);
+  // A lista de esperas abriu pelo "Revisar e enviar" da pergunta de sair: o
+  // envio que termina sem erro conclui a saída (ajuste 2 da revisão). Fechar a
+  // lista desiste da saída.
+  const sairDepoisDeEnviar = useRef(false);
+  useEffect(() => {
+    if (!showEsperas) sairDepoisDeEnviar.current = false;
+  }, [showEsperas]);
   // Produto com grupos de escolha esperando o garçom escolher: { produto, grupos }.
   const [seletorEscolhas, setSeletorEscolhas] = useState(null);
   const {
@@ -479,6 +495,9 @@ export function useMobilePage() {
   };
 
   const porEmEspera = () => {
+    // Com um envio em andamento, nada entra na fila (ajuste 2 da revisão): o
+    // botão já fica travado, e isto vale para qualquer outro chamador.
+    if (salvando) return;
     const nomeComanda = lancComanda.trim();
     const mesa = lancMesa.trim();
     const apelido = lancApelido.trim();
@@ -505,6 +524,10 @@ export function useMobilePage() {
   const enviarEsperas = async () => {
     if (salvando || esperas.length === 0) return;
     setSalvando(true);
+    // O dono da lista, pego agora: a espera que chega ao banco sai da chave dele
+    // pela camada de dados, e não só pelo estado da tela, que morre se a tela
+    // sair no meio do envio enquanto este laço continua (ajuste 2 da revisão).
+    const dono = donoDasEsperas;
     const erros = new Map();
     let enviados = 0;
     for (const esp of esperas) {
@@ -516,8 +539,10 @@ export function useMobilePage() {
       try {
         await persistirLancamento(esp.comanda, esp.mesa || "", esp.items || [], esp.apelido || "");
         enviados++;
-        // Rodada 281: sai da lista (e do aparelho) assim que chega ao banco.
-        // Quem recarrega no meio do envio não manda de novo o que já foi.
+        // Rodada 281: sai do aparelho e da lista assim que chega ao banco (ou à
+        // fila sem internet). Quem recarrega no meio do envio não manda de novo
+        // o que já foi.
+        tirarEsperaDoAparelho(dono, esp);
         setEsperas((prev) => prev.filter((e) => e !== esp));
       } catch (e) {
         console.error("Erro ao enviar espera:", e);
@@ -526,6 +551,17 @@ export function useMobilePage() {
     }
     setEsperas((prev) => prev.map((e) => (erros.has(e) ? { ...e, erro: erros.get(e) } : e)));
     setSalvando(false);
+    // Veio da pergunta de sair e foi tudo: a saída que a pessoa pediu termina,
+    // com o aviso. Se algum falhou, ela fica na lista com o erro, e o próximo
+    // passo é dela.
+    const sair = sairDepoisDeEnviar.current && erros.size === 0;
+    sairDepoisDeEnviar.current = false;
+    if (sair) {
+      setShowEsperas(false);
+      setToast(textoDeEnviadosAoSair(enviados));
+      depois(() => logout(), MS_ATE_SAIR_DEPOIS_DE_ENVIAR);
+      return;
+    }
     if (enviados > 0) {
       setToast(`✓ ${enviados} comanda(s) enviada(s)!`);
       depois(() => setToast(""), 3000);
@@ -537,7 +573,14 @@ export function useMobilePage() {
   };
 
   // Rodada 281: sair com espera pergunta antes. Sem espera, sai direto.
+  // Durante um envio não sai (ajuste 2 da revisão): o envio continua depois da
+  // saída, e o que ele manda voltaria para ser enviado de novo.
   const pedirSair = () => {
+    if (salvando) {
+      setToast(ESPERE_O_ENVIO);
+      depois(() => setToast(""), 4000);
+      return;
+    }
     if (esperas.length > 0) { setPedindoSair(true); return; }
     logout();
   };
@@ -548,6 +591,7 @@ export function useMobilePage() {
   };
   const revisarAntesDeSair = () => {
     setPedindoSair(false);
+    sairDepoisDeEnviar.current = true;
     setShowEsperas(true);
   };
 

@@ -111,10 +111,10 @@ export const MANUAIS = [
         titulo: "Sair com pedido em espera",
         passos: [
           "Ao tocar em sair com pedidos em espera, o celular pergunta antes e diz quantos são.",
-          "Toque em “Revisar e enviar” para mandar para a cozinha antes de sair.",
+          "Toque em “Revisar e enviar” e depois em “Enviar todos” para mandar para a cozinha antes de sair: com tudo enviado, o celular sai do sistema sozinho. Se algum pedido não for, ele fica na lista com o aviso, e você continua no sistema.",
           "Ou toque em “Sair mesmo assim”: os pedidos ficam guardados e voltam quando você entrar de novo neste celular, no mesmo estabelecimento, por até 2 horas.",
         ],
-        dica: "Se o celular não conseguir guardar, por falta de espaço, por exemplo, a pergunta avisa que o pedido se perde ao sair, e a lista de pedidos em espera também. Nesse caso, envie antes de sair.",
+        dica: "Enquanto os pedidos estão sendo enviados, o celular não sai: espere o envio terminar. Se o celular não conseguir guardar, por falta de espaço, por exemplo, a pergunta avisa que o pedido pode se perder ao sair, e a lista de pedidos em espera também. Nesse caso, envie antes de sair.",
       },
     ],
   },

@@ -19,6 +19,10 @@ vi.mock("@/lib/supabase", async () => {
 });
 vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
 vi.mock("@/hooks/useTravaComanda", () => ({ useTravaComanda: () => ({ bloqueio: null }) }));
+vi.mock("@/features/comandas/dados/comandas", async (original) => ({
+  ...(await original()),
+  buscarComandaAbertaPorNumero: () => Promise.resolve({ data: null, error: null }),
+}));
 
 import { setAppMock } from "@/test/mockApp";
 import { guardarTokenDeTeste, tokenDe } from "@/test/sessaoDeTeste";
@@ -38,8 +42,8 @@ function abrir(extra = {}) {
   return render(<MemoryRouter><MobilePage /></MemoryRouter>);
 }
 
-async function abrirComCardapio() {
-  const tela = abrir();
+async function abrirComCardapio(extra = {}) {
+  const tela = abrir(extra);
   await waitFor(() => expect(screen.getByRole("button", { name: /Cerveja/ })).toBeEnabled());
   return tela;
 }
@@ -168,12 +172,70 @@ describe("MobilePage, o pedido em espera guardado no celular", () => {
     deixarEmEspera("7");
     fireEvent.click(screen.getByRole("button", { name: "Sair" }));
     const pergunta = screen.getByRole("alertdialog", { name: "Sair com 1 pedido em espera?" });
-    expect(pergunta).toHaveTextContent("Não deu para guardar neste celular: se você sair, ele se perde.");
+    expect(pergunta).toHaveTextContent("Não deu para guardar neste celular: se você sair, ele pode se perder.");
     expect(pergunta).not.toHaveTextContent("Fica guardado");
     fireEvent.click(within(pergunta).getByRole("button", { name: "Revisar e enviar" }));
     const folha = screen.getByRole("dialog", { name: "Pedidos em espera" });
     expect(within(folha).getByText("Não deu para guardar estes pedidos neste celular. Envie antes de sair ou recarregar."))
       .toBeInTheDocument();
     expect(within(folha).queryByText("Guardados neste celular por até 2 horas.")).not.toBeInTheDocument();
+  });
+
+  // Ajuste 2 da revisão (A-2): "Revisar e enviar" terminava na aba Comandas,
+  // longe do botão de sair, e a pessoa que pediu para sair não achava como.
+  it("na pergunta de sair, Revisar e enviar manda os pedidos e termina a saída, com o aviso de que foram enviados", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await abrirComCardapio();
+    deixarEmEspera("7");
+    deixarEmEspera("9");
+    fireEvent.click(screen.getByRole("button", { name: "Sair" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Revisar e enviar" }));
+    const folha = screen.getByRole("dialog", { name: "Pedidos em espera" });
+    fireEvent.click(within(folha).getByRole("button", { name: /Enviar todos/ }));
+    expect(await screen.findByText("2 pedidos enviados. Saindo do sistema.")).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("na pergunta de sair, Revisar e enviar: se algum pedido não vai, a lista fica aberta com o aviso e o celular não sai", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const addPending = vi.fn(() => Promise.resolve({ error: { message: "rede caiu" } }));
+    await abrirComCardapio({ addPending });
+    deixarEmEspera("7");
+    fireEvent.click(screen.getByRole("button", { name: "Sair" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Revisar e enviar" }));
+    const folha = screen.getByRole("dialog", { name: "Pedidos em espera" });
+    fireEvent.click(within(folha).getByRole("button", { name: /Enviar todos/ }));
+    expect(await within(folha).findByText("Erro ao enviar. Tente de novo.")).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(logout).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Pedidos em espera" })).toBeInTheDocument();
+  });
+
+  // Ajuste 2 da revisão (B-1): sair no meio do Enviar todos deixava no aparelho
+  // o que o envio continuava mandando, e voltava para ser enviado de novo.
+  it("com o envio em andamento, Sair pede para esperar, sem pergunta e sem sair, também no aviso de caixa fechado", async () => {
+    let liberar;
+    const addPending = vi.fn(() => new Promise((r) => { liberar = () => r({ error: null }); }));
+    const tela = await abrirComCardapio({ addPending });
+    deixarEmEspera("7");
+    fireEvent.click(screen.getByRole("button", { name: /1 pedido em espera/ }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Pedidos em espera" })).getByRole("button", { name: /Enviar todos/ }));
+    await waitFor(() => expect(addPending).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar pedidos em espera" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Sair" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Os pedidos estão sendo enviados. Espere terminar para sair.");
+    expect(logout).not.toHaveBeenCalled();
+
+    // O caixa fecha em outro aparelho no meio do envio: o aviso de caixa fechado toma a tela.
+    setAppMock({ caixaAberto: false, loading: false, pending: [], products: [CERVEJA], sales: [], currentUser: ANA, logout, addPending });
+    tela.rerender(<MemoryRouter><MobilePage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Sair" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent("Os pedidos estão sendo enviados. Espere terminar para sair.");
+    expect(logout).not.toHaveBeenCalled();
+    await act(async () => { liberar(); });
   });
 });

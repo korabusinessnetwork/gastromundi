@@ -16,4 +16,18 @@ describe("manual do celular, sair com pedido em espera", () => {
     expect(passo).toContain(`por até ${HORAS_DE_VALIDADE} horas`);
     expect(passo).toContain("no mesmo estabelecimento");
   });
+
+  // Ajuste 2 da revisão: "Revisar e enviar", da pergunta de sair, envia e sai;
+  // durante o envio o celular não sai; e sem conseguir guardar a pergunta diz
+  // que o pedido pode se perder (as que não mudaram continuam guardadas).
+  it("o passo de revisar e enviar diz que o celular sai sozinho, e a dica diz para esperar o envio e que o pedido pode se perder", () => {
+    const artigo = MANUAIS.find((a) => a.id === "celular-pedidos-em-espera");
+    const secao = artigo.secoes.find((s) => s.titulo === "Sair com pedido em espera");
+    const passo = secao.passos.find((p) => p.includes("“Revisar e enviar”"));
+    expect(passo).toContain("o celular sai do sistema sozinho");
+    expect(passo).toContain("fica na lista com o aviso");
+    expect(secao.dica).toContain("espere o envio terminar");
+    expect(secao.dica).toContain("pode se perder");
+    expect(secao.dica).not.toContain("o pedido se perde");
+  });
 });

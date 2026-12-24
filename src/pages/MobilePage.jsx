@@ -88,7 +88,9 @@ export default function MobilePage() {
     const abrirCaixa = () => navigate("/app/pdv", { state: { abrirCaixa: true } });
     // Verificar de novo recarrega a página: desde a rodada 281 as esperas ficam
     // guardadas no aparelho e voltam. A lista de esperas não abre aqui, então a
-    // pergunta de sair não oferece revisar.
+    // pergunta de sair não oferece revisar. O aviso passageiro também aparece
+    // aqui (ajuste 2 da revisão): o caixa pode fechar no meio de um envio, e o
+    // Sair diz para esperar o envio terminar.
     return (
       <>
         <Guarda
@@ -100,6 +102,7 @@ export default function MobilePage() {
           onSair={pedirSair}
         />
         {janelaDeSair(undefined)}
+        <Toast msg={toast} />
       </>
     );
   }

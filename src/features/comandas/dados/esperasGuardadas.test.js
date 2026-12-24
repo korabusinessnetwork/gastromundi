@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   PREFIXO_DAS_ESPERAS, donoDasEsperas, chaveDasEsperas, lerEsperasGuardadas, guardarEsperas,
-  esquecerEsperasGuardadas,
+  deixarSoAsIguais, tirarEsperaDoAparelho,
 } from "./esperasGuardadas";
 import { VALIDADE_DA_ESPERA_MS } from "@/features/comandas/regras/esperasGuardadas";
 import { guardarTokenDeTeste, tokenDe } from "@/test/sessaoDeTeste";
@@ -24,6 +24,23 @@ const SUCO = { id: 1, name: "Suco", price: 9, qty: 2 };
 const espera = (comanda = "7", extra = {}) => ({ comanda, mesa: "", apelido: "", items: [SUCO], guardadaEm: AGORA, ...extra });
 
 const entrar = (tenantId, usuario) => guardarTokenDeTeste(tokenDe({ tenantId, authId: usuario.auth_id }));
+
+/**
+ * O aparelho com a cota cheia, como no navegador: trocar o que está guardado
+ * por um texto maior falha, por um menor ou igual passa (ajuste 2 da revisão).
+ */
+const comCotaCheia = () => ({
+  getItem: (c) => window.localStorage.getItem(c),
+  removeItem: (c) => window.localStorage.removeItem(c),
+  key: (i) => window.localStorage.key(i),
+  get length() { return window.localStorage.length; },
+  setItem: (c, v) => {
+    if (String(v).length > (window.localStorage.getItem(c) ?? "").length) throw new DOMException("cheio", "QuotaExceededError");
+    window.localStorage.setItem(c, v);
+  },
+});
+const bloqueadoParaGravar = () => ({ ...comCotaCheia(), setItem: () => { throw new DOMException("cheio", "QuotaExceededError"); } });
+const comandasNoAparelho = (dono) => JSON.parse(window.localStorage.getItem(chaveDasEsperas(dono)) ?? "null")?.esperas.map((e) => e.comanda) ?? null;
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -136,33 +153,90 @@ describe("guardar e ler as esperas no aparelho", () => {
 
   // Ajuste 1 da revisão: a gravação que falhava deixava a lista anterior no
   // aparelho, e a espera que já tinha chegado ao banco voltava ao recarregar.
+  // Ajuste 2: apagar a chave inteira perdia também as esperas antigas que nunca
+  // foram enviadas, justo sem internet, quando a fila offline enche o aparelho.
   it("a gravação que falha tira do aparelho a lista velha, para ela não trazer de volta o que já foi enviado", () => {
     guardarEsperas(ANA_A, [espera("7")], { agora: AGORA });
-    const cheio = {
-      getItem: (c) => window.localStorage.getItem(c),
-      removeItem: (c) => window.localStorage.removeItem(c),
-      key: (i) => window.localStorage.key(i),
-      get length() { return window.localStorage.length; },
-      setItem: () => { throw new DOMException("cheio", "QuotaExceededError"); },
-    };
-    expect(guardarEsperas(ANA_A, [espera("9")], { agora: AGORA, storage: cheio })).toBe(false);
+    expect(guardarEsperas(ANA_A, [espera("9")], { agora: AGORA, storage: bloqueadoParaGravar() })).toBe(false);
     expect(window.localStorage.getItem(chaveDasEsperas(ANA_A))).toBeNull();
     expect(lerEsperasGuardadas(ANA_A, { agora: AGORA }).esperas).toEqual([]);
   });
 
-  it("esquecer as esperas de uma chave tira só ela do aparelho, e só chave de espera", () => {
-    const BIA_A = { tenant: LOJA_A, conta: "auth-bia" };
-    guardarEsperas(ANA_A, [espera("7")], { agora: AGORA });
-    guardarEsperas(BIA_A, [espera("9")], { agora: AGORA });
-    window.localStorage.setItem("outra.chave", "fica");
-    esquecerEsperasGuardadas(chaveDasEsperas(ANA_A));
-    esquecerEsperasGuardadas("outra.chave");
-    esquecerEsperasGuardadas(null);
+  it("com a cota cheia, a gravação que falha deixa no aparelho só as esperas que continuam iguais na tela: a 7 guardada volta, a enviada não", () => {
+    guardarEsperas(ANA_A, [espera("7"), espera("9")], { agora: AGORA });
+    // A 9 foi enviada e saiu da tela; a 12 entrou, maior, e não cabe.
+    const doze = espera("12", { items: [SUCO, { ...SUCO, id: 2, name: "Suco de laranja com hortelã" }], guardadaEm: AGORA + MINUTO });
+    expect(guardarEsperas(ANA_A, [espera("7"), doze], { agora: AGORA + MINUTO, storage: comCotaCheia() })).toBe(false);
+    expect(comandasNoAparelho(ANA_A)).toEqual(["7"]);
+    expect(lerEsperasGuardadas(ANA_A, { agora: AGORA + MINUTO }).esperas.map((e) => e.comanda)).toEqual(["7"]);
+  });
+
+  it("a espera que mudou na tela (mesma comanda, outra hora) não fica na versão velha", () => {
+    guardarEsperas(ANA_A, [espera("7"), espera("9")], { agora: AGORA });
+    const noveMaior = espera("9", { items: [SUCO, { ...SUCO, id: 2, name: "Pão de queijo" }], guardadaEm: AGORA + MINUTO });
+    expect(guardarEsperas(ANA_A, [espera("7"), noveMaior], { agora: AGORA + MINUTO, storage: comCotaCheia() })).toBe(false);
+    expect(comandasNoAparelho(ANA_A)).toEqual(["7"]);
+  });
+
+  it("se nem a lista menor cabe (armazenamento bloqueado), a chave sai do aparelho", () => {
+    guardarEsperas(ANA_A, [espera("7"), espera("9")], { agora: AGORA });
+    expect(guardarEsperas(ANA_A, [espera("7"), espera("12")], { agora: AGORA, storage: bloqueadoParaGravar() })).toBe(false);
     expect(window.localStorage.getItem(chaveDasEsperas(ANA_A))).toBeNull();
-    expect(window.localStorage.getItem(chaveDasEsperas(BIA_A))).not.toBeNull();
-    expect(window.localStorage.getItem("outra.chave")).toBe("fica");
-    const bloqueado = { removeItem: () => { throw new Error("bloqueado"); } };
-    expect(() => esquecerEsperasGuardadas(chaveDasEsperas(BIA_A), { storage: bloqueado })).not.toThrow();
+  });
+
+  it("a cópia com o carimbo de outro dono não é regravada na falha: sai do aparelho", () => {
+    window.localStorage.setItem(chaveDasEsperas(ANA_A), JSON.stringify({ __tenant: LOJA_B, __conta: "auth-ana", esperas: [espera("7")] }));
+    expect(guardarEsperas(ANA_A, [espera("7"), espera("12")], { agora: AGORA, storage: bloqueadoParaGravar() })).toBe(false);
+    expect(window.localStorage.getItem(chaveDasEsperas(ANA_A))).toBeNull();
+  });
+
+  // Ajuste 2 da revisão: com o login do navegador de outra conta, qualquer
+  // mudança na lista apagava a cópia da pessoa, inclusive as não enviadas.
+  it("deixar só as iguais: sai a que saiu da tela, fica a que continua igual, e diz se a tela inteira está no aparelho", () => {
+    const BIA_A = { tenant: LOJA_A, conta: "auth-bia" };
+    guardarEsperas(ANA_A, [espera("7"), espera("9")], { agora: AGORA });
+    guardarEsperas(BIA_A, [espera("7")], { agora: AGORA });
+    expect(deixarSoAsIguais(ANA_A, [espera("9")])).toBe(true);
+    expect(comandasNoAparelho(ANA_A)).toEqual(["9"]);
+    expect(deixarSoAsIguais(ANA_A, [espera("9"), espera("12")])).toBe(false);
+    expect(comandasNoAparelho(ANA_A)).toEqual(["9"]);
+    expect(deixarSoAsIguais(ANA_A, [])).toBe(true);
+    expect(window.localStorage.getItem(chaveDasEsperas(ANA_A))).toBeNull();
+    // A chave de outra pessoa não é tocada.
+    expect(comandasNoAparelho(BIA_A)).toEqual(["7"]);
+  });
+
+  it("deixar só as iguais não lança, sem dono não mexe em nada, e com o aparelho bloqueado tira a chave", () => {
+    guardarEsperas(ANA_A, [espera("7"), espera("9")], { agora: AGORA });
+    expect(deixarSoAsIguais(null, [])).toBe(false);
+    expect(comandasNoAparelho(ANA_A)).toEqual(["7", "9"]);
+    expect(deixarSoAsIguais(ANA_A, [espera("9")], { storage: bloqueadoParaGravar() })).toBe(false);
+    expect(window.localStorage.getItem(chaveDasEsperas(ANA_A))).toBeNull();
+    const semNada = { getItem: () => { throw new Error("bloqueado"); }, removeItem: () => { throw new Error("bloqueado"); } };
+    expect(() => deixarSoAsIguais(ANA_A, [espera("9")], { storage: semNada })).not.toThrow();
+  });
+
+  // Ajuste 2 da revisão: a espera enviada saía do aparelho só pelo estado da
+  // tela; com a tela desmontada no meio do envio, ela ficava e voltava.
+  it("tirar a espera enviada tira só ela (mesma comanda e mesma hora), e a última leva a chave junto", () => {
+    guardarEsperas(ANA_A, [espera("7"), espera("9")], { agora: AGORA });
+    // A 7 de outra hora é outra versão: não sai.
+    tirarEsperaDoAparelho(ANA_A, espera("7", { guardadaEm: AGORA + MINUTO }));
+    expect(comandasNoAparelho(ANA_A)).toEqual(["7", "9"]);
+    tirarEsperaDoAparelho(ANA_A, espera("7"));
+    expect(comandasNoAparelho(ANA_A)).toEqual(["9"]);
+    tirarEsperaDoAparelho(ANA_A, espera("9"));
+    expect(window.localStorage.getItem(chaveDasEsperas(ANA_A))).toBeNull();
+  });
+
+  it("tirar a espera enviada não lança e não mexe em outra pessoa nem sem dono", () => {
+    const BIA_A = { tenant: LOJA_A, conta: "auth-bia" };
+    guardarEsperas(BIA_A, [espera("7")], { agora: AGORA });
+    tirarEsperaDoAparelho(ANA_A, espera("7"));
+    tirarEsperaDoAparelho(null, espera("7"));
+    expect(comandasNoAparelho(BIA_A)).toEqual(["7"]);
+    const semNada = { getItem: () => { throw new Error("bloqueado"); }, removeItem: () => { throw new Error("bloqueado"); } };
+    expect(() => tirarEsperaDoAparelho(BIA_A, espera("7"), { storage: semNada })).not.toThrow();
   });
 
   it("sem dono, nem guarda nem lê", () => {

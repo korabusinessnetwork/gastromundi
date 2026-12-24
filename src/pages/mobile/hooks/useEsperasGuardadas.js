@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { adicionarEspera } from "@/features/comandas/regras/pedidosEmEspera";
 import {
-  chaveDasEsperas, donoDasEsperas, esquecerEsperasGuardadas, guardarEsperas, lerEsperasGuardadas,
+  chaveDasEsperas, deixarSoAsIguais, donoDasEsperas, guardarEsperas, lerEsperasGuardadas,
 } from "@/features/comandas/dados/esperasGuardadas";
 
-const SEM_DONO = { de: null, esperas: [], volta: null };
+const SEM_DONO = { de: null, dono: null, esperas: [], volta: null };
 
 /**
  * Lê as esperas guardadas do dono e junta as que já estavam na tela sem dono
@@ -16,6 +16,7 @@ function carregar(anterior, dono, chave) {
   const daTela = anterior.de === null ? anterior.esperas : [];
   return {
     de: chave,
+    dono,
     esperas: daTela.reduce((lista, e) => adicionarEspera(lista, e), esperas),
     volta: { voltaram: esperas.length, vencidas },
   };
@@ -38,14 +39,22 @@ function carregar(anterior, dono, chave) {
  * - o dono que some no meio (token ilegível, ou de outra conta) não apaga a
  *   lista da tela: ela só deixa de ser gravada até ele voltar, e quando ele
  *   volta ela é gravada de novo, mesmo sem mudança (ajuste 1 da revisão);
- * - se a lista muda enquanto o dono está fora, a cópia do aparelho fica velha e
- *   sai, porque traria de volta a espera já enviada (ajuste 1 da revisão).
+ * - se a lista muda enquanto o dono está fora, a cópia do aparelho fica só com
+ *   as esperas que continuam iguais na tela: a que saiu (enviada) não volta, e
+ *   a que não mudou continua guardada (ajuste 2 da revisão; no ajuste 1 a cópia
+ *   inteira saía, e levava junto as não enviadas). O dono de fora é o da lista
+ *   (`dono`), o único em cuja chave a tela grava.
  *
- * `guardadas` diz se a última lista foi gravada: falso com o aparelho sem
- * espaço, com o storage bloqueado ou sem dono. A tela não promete o que não fez.
+ * `guardadas` diz se a lista da tela inteira está no aparelho: falso com o
+ * aparelho sem espaço, com o storage bloqueado, sem dono, ou com o login de
+ * outra conta e uma espera que não deu para guardar. A tela não promete o que
+ * não fez.
+ *
+ * `dono` é o dono da lista (de quem é a chave onde ela é guardada), para o
+ * envio tirar do aparelho a espera enviada sem depender da tela.
  *
  * @param {object|null} currentUser
- * @returns {{ esperas: object[], setEsperas: Function, volta: {voltaram: number, vencidas: number}|null, guardadas: boolean }}
+ * @returns {{ esperas: object[], setEsperas: Function, volta: {voltaram: number, vencidas: number}|null, guardadas: boolean, dono: {tenant: string, conta: string}|null }}
  */
 export function useEsperasGuardadas(currentUser) {
   const dono = donoDasEsperas(currentUser);
@@ -82,14 +91,17 @@ export function useEsperasGuardadas(currentUser) {
     }
     // Sem o dono não grava. Se a lista não mudou, a do aparelho continua certa.
     if (noAparelho.current === atual.esperas) return;
-    esquecerEsperasGuardadas(atual.de);
-    noAparelho.current = null;
-    setGravou(false);
-  }, [atual.de, atual.esperas, chave]);
+    // A lista mudou: no aparelho fica só o que continua igual na tela.
+    const tudo = deixarSoAsIguais(atual.dono, atual.esperas);
+    noAparelho.current = tudo ? atual.esperas : null;
+    setGravou(tudo);
+  }, [atual.de, atual.dono, atual.esperas, chave]);
 
   const setEsperas = useCallback((valor) => {
     setEstado((s) => ({ ...s, esperas: typeof valor === "function" ? valor(s.esperas) : valor }));
   }, []);
 
-  return { esperas: atual.esperas, setEsperas, volta: atual.volta, guardadas: Boolean(atual.de) && gravou };
+  return {
+    esperas: atual.esperas, setEsperas, volta: atual.volta, guardadas: Boolean(atual.de) && gravou, dono: atual.dono,
+  };
 }
