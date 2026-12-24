@@ -93,6 +93,21 @@ const PAGAMENTO_INICIAL = { forma: "", trocoPara: "", levarMaquininha: false, ca
 const INTERVALO_CARDAPIO_MS = 2 * 60 * 1000;
 const INTERVALO_HISTORICO_MS = 45 * 1000;
 
+/**
+ * Por que não dá para pedir agora; vazio quando dá. Sem o campo
+ * `recebe_pedidos` (servidor anterior à 20270201) o estabelecimento recebe
+ * pedidos, como sempre recebeu.
+ * @param {object|null} cardapio
+ * @param {boolean} recusouSemPedidos o servidor já recusou um pedido por isso
+ */
+function motivoParaNaoPedir(cardapio, recusouSemPedidos) {
+  const recebePedidos = cardapio?.recebe_pedidos !== false && !recusouSemPedidos;
+  if (cardapio?.aberto && recebePedidos) return "";
+  return recebePedidos
+    ? "O estabelecimento está fechado agora. Você pode pedir de novo quando ele abrir."
+    : RECADO_SEM_PEDIDOS_ONLINE;
+}
+
 export default function CardapioPage() {
   // Qual loja mostrar: subdomínio > ?loja= > fallback (ver `slugDaVitrine`).
   // `origem === "query"` é a PRÉVIA — o dono conferindo a própria loja num
@@ -241,6 +256,19 @@ export default function CardapioPage() {
   }, [slug]);
   useRepetirEnquantoVisivel(atualizarCardapio, INTERVALO_CARDAPIO_MS, !!cardapio);
 
+  // Pedir de novo (rodada 292): a sacola refeita diz "com os preços de hoje",
+  // e o cardápio acima pode ter até 2 minutos. O toque lê de novo antes de
+  // montar, e a leitura entra também na página, porque é o cardápio dela que
+  // manda no preço da sacola (revisarSacola). Ela ganha número como as de
+  // segundo plano: a que começou antes e chega depois não passa por cima.
+  const lerCardapioParaPedirDeNovo = useCallback(async () => {
+    ++leituraCardapio.current;
+    const { data, error } = await carregarCardapio(slug);
+    if (error || !data) return { erro: true };
+    setCardapio(data);
+    return { cardapio: data, travado: motivoParaNaoPedir(data, recusouSemPedidos) };
+  }, [slug, recusouSemPedidos]);
+
   // ── Histórico deste aparelho ───────────────────────────────────────
   // Carrega junto com o cardápio (não só ao abrir a tela): é o que deixa o
   // cabeçalho mostrar "Meus pedidos" apenas para quem tem algum, em vez de
@@ -286,11 +314,7 @@ export default function CardapioPage() {
   const podePedir = aberto && recebePedidos;
   // Sem poder pedir, a barra da sacola não existe: o pedido refeito entraria
   // escondido. O botão trava e diz por quê.
-  const motivoSemPedir = podePedir
-    ? ""
-    : recebePedidos
-      ? "O estabelecimento está fechado agora. Você pode pedir de novo quando ele abrir."
-      : RECADO_SEM_PEDIDOS_ONLINE;
+  const motivoSemPedir = motivoParaNaoPedir(cardapio, recusouSemPedidos);
   const retirada = entrega.tipo === "retirada";
 
   // Esquecer o aparelho é a saída de quem pediu no celular de outra
@@ -623,7 +647,7 @@ export default function CardapioPage() {
           onEsquecer={esquecerAparelho}
           whatsappDaLoja={whatsappDaLoja}
           pedirDeNovo={{
-            cardapio,
+            lerCardapio: lerCardapioParaPedirDeNovo,
             travado: motivoSemPedir,
             itensNaSacola: quantidade,
             onRefazer: refazerPedidoAntigo,

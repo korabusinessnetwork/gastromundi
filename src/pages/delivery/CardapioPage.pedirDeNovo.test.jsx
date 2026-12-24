@@ -93,6 +93,10 @@ async function abrirCom(pedidos) {
   return user;
 }
 const pedirDeNovo = () => screen.getByRole("button", { name: /Pedir de novo/ });
+// Rodada 292: o toque lê o cardápio antes de montar a sacola, e a sacola chega
+// depois do clique. Dentro do act, a leitura e o que ela muda na tela (e na
+// sacola guardada) terminam antes de o teste olhar.
+const tocar = (user, botao) => act(async () => { await user.click(botao); });
 const atualizarCardapio = async (cardapio) => {
   mockCarregarCardapio.mockResolvedValue({ data: cardapio, error: null });
   await act(async () => { vi.advanceTimersByTime(2 * 60 * 1000); });
@@ -122,7 +126,7 @@ afterEach(() => {
 describe("Pedir de novo, um toque", () => {
   it("abre a sacola pronta, com escolhas, observação e o preço de hoje", async () => {
     const user = await abrirMeusPedidos(itemLanche);
-    await user.click(pedirDeNovo());
+    await tocar(user, pedirDeNovo());
 
     const painel = within(sacola());
     expect(painel.getByText("X-Burguer")).toBeInTheDocument();
@@ -135,7 +139,7 @@ describe("Pedir de novo, um toque", () => {
 
   it("o que vai ao servidor é o mesmo pedido, e o aviso não sobra para o próximo", async () => {
     const user = await abrirMeusPedidos(itemLanche);
-    await user.click(pedirDeNovo());
+    await tocar(user, pedirDeNovo());
     await user.click(screen.getByRole("button", { name: /Ir para a entrega/ }));
     await user.type(screen.getByLabelText("Seu nome"), "Ana");
     await user.type(screen.getByLabelText("Telefone"), "11912345678");
@@ -167,27 +171,27 @@ describe("Pedir de novo, sacola que já tem itens", () => {
 
   it("nada muda até a pessoa responder, e juntar mantém o que estava lá", async () => {
     const user = await abrirMeusPedidos(itemLanche);
-    await user.click(pedirDeNovo());
+    await tocar(user, pedirDeNovo());
     expect(sacolaGuardada().map((i) => i.nome)).toEqual(["Refrigerante"]);
 
-    await user.click(screen.getByRole("button", { name: "Juntar com a sacola" }));
+    await tocar(user, screen.getByRole("button", { name: "Juntar com a sacola" }));
     expect(sacolaGuardada().map((i) => i.nome)).toEqual(["Refrigerante", "X-Burguer"]);
     expect(within(sacola()).getByText("Refrigerante")).toBeInTheDocument();
   });
 
   it("trocar deixa só o pedido antigo", async () => {
     const user = await abrirMeusPedidos(itemLanche);
-    await user.click(pedirDeNovo());
-    await user.click(screen.getByRole("button", { name: "Trocar por este pedido" }));
+    await tocar(user, pedirDeNovo());
+    await tocar(user, screen.getByRole("button", { name: "Trocar por este pedido" }));
     expect(sacolaGuardada().map((i) => i.nome)).toEqual(["X-Burguer"]);
   });
 
   it("o pedido inteiro sai do cardápio com a pergunta aberta: trocar não esvazia a sacola", async () => {
     const user = await abrirMeusPedidos(itemLanche);
-    await user.click(pedirDeNovo());
+    await tocar(user, pedirDeNovo());
     await atualizarCardapio({ ...CARDAPIO, produtos: [PIZZA, REFRI] });
 
-    await user.click(screen.getByRole("button", { name: "Trocar por este pedido" }));
+    await tocar(user, screen.getByRole("button", { name: "Trocar por este pedido" }));
     expect(sacolaGuardada().map((i) => i.nome)).toEqual(["Refrigerante"]);
     expect(screen.getByText("Nada deste pedido está disponível hoje.")).toBeInTheDocument();
   });
@@ -197,7 +201,7 @@ describe("Pedir de novo, o que já esperava conferência", () => {
   // Dois pedidos: no primeiro, só a pizza, que fica esperando a borda.
   const DOIS = [{ ...pedidoCom(itemPizza), numero: "P-1" }, { ...pedidoCom(itemLanche), numero: "P-2" }];
   const tocarNo = async (user, numero) => {
-    await user.click(screen.getByRole("button", { name: `Pedir de novo, pedido ${numero}` }));
+    await tocar(user, screen.getByRole("button", { name: `Pedir de novo, pedido ${numero}` }));
   };
   const voltarAosPedidos = async (user) => {
     await user.click(within(sacola()).getByRole("button", { name: "Fechar" }));
@@ -229,12 +233,12 @@ describe("Pedir de novo, o que já esperava conferência", () => {
     sessionStorage.setItem(chaveSacola, JSON.stringify([NA_SACOLA]));
     const user = await abrirCom(DOIS);
     await tocarNo(user, "P-1");
-    await user.click(screen.getByRole("button", { name: "Juntar com a sacola" }));
+    await tocar(user, screen.getByRole("button", { name: "Juntar com a sacola" }));
     expect(esperando()).toHaveLength(1);
 
     await voltarAosPedidos(user);
     await tocarNo(user, "P-2");
-    await user.click(screen.getByRole("button", { name: "Trocar por este pedido" }));
+    await tocar(user, screen.getByRole("button", { name: "Trocar por este pedido" }));
     expect(sacolaGuardada().map((i) => i.nome)).toEqual(["X-Burguer"]);
     expect(esperando()).toHaveLength(0);
   });
@@ -243,7 +247,7 @@ describe("Pedir de novo, o que já esperava conferência", () => {
 describe("Não é você? Limpar deste aparelho", () => {
   it("leva junto a sacola refeita e os dados de entrega digitados, sem precisar recarregar", async () => {
     const user = await abrirMeusPedidos(itemLanche);
-    await user.click(pedirDeNovo());
+    await tocar(user, pedirDeNovo());
     await user.click(screen.getByRole("button", { name: /Ir para a entrega/ }));
     await user.type(screen.getByLabelText("Seu nome"), "Ana");
     await user.type(screen.getByLabelText("Telefone"), "11912345678");
@@ -290,7 +294,7 @@ describe("Pedir de novo, cardápio que mudou", () => {
     const user = await abrirMeusPedidos({
       nome: "Combo do dia", qtd: 1, produto_id: null, combo_id: "combo-1", complementos: [], escolhas: null, obs: null,
     });
-    await user.click(pedirDeNovo());
+    await tocar(user, pedirDeNovo());
     expect(within(sacola()).getByText("Vem no combo: Peixe frito, Suco")).toBeInTheDocument();
   });
 
@@ -298,7 +302,7 @@ describe("Pedir de novo, cardápio que mudou", () => {
     const descrito = { ...LANCHE, descricao: "Pão, carne e queijo", grupos: [] };
     mockCarregarCardapio.mockResolvedValue({ data: { ...CARDAPIO, produtos: [descrito] }, error: null });
     const user = await abrirMeusPedidos({ ...itemLanche, complementos: [], escolhas: null });
-    await user.click(pedirDeNovo());
+    await tocar(user, pedirDeNovo());
     expect(within(sacola()).getAllByText("Pão, carne e queijo")).toHaveLength(1);
 
     await user.click(within(sacola()).getByRole("button", { name: "Fechar" }));
@@ -322,7 +326,7 @@ describe("Pedir de novo, cardápio que mudou", () => {
       nome: "Combo da casa", qtd: 1, produto_id: null, combo_id: "combo-1",
       complementos: [{ id: "coca-velha", qtd: 1 }], escolhas: "Bebida: Coca", obs: null,
     });
-    await user.click(pedirDeNovo());
+    await tocar(user, pedirDeNovo());
 
     const painel = within(sacola());
     expect(painel.queryByText(/não está mais disponível/)).toBeNull();
@@ -333,7 +337,7 @@ describe("Pedir de novo, cardápio que mudou", () => {
 
   it("o que saiu é avisado pelo nome e o resto segue para a entrega", async () => {
     const user = await abrirMeusPedidos(itemBolo, itemLanche);
-    await user.click(pedirDeNovo());
+    await tocar(user, pedirDeNovo());
     expect(within(sacola()).getByText(/ficou de fora/)).toHaveTextContent("Bolo do dia");
     expect(sacolaGuardada().map((i) => i.nome)).toEqual(["X-Burguer"]);
     expect(screen.getByRole("button", { name: /Ir para a entrega/ })).toBeEnabled();
@@ -341,7 +345,7 @@ describe("Pedir de novo, cardápio que mudou", () => {
 
   it("obrigatório novo: o aviso leva ao produto, e completar põe o item na sacola", async () => {
     const user = await abrirMeusPedidos(itemPizza, itemLanche);
-    await user.click(pedirDeNovo());
+    await tocar(user, pedirDeNovo());
 
     // O lanche entrou, a pizza espera.
     expect(sacolaGuardada().map((i) => i.nome)).toEqual(["X-Burguer"]);
@@ -366,7 +370,7 @@ describe("Pedir de novo, cardápio que mudou", () => {
 
   it("fechar o produto sem completar volta à sacola com a pendência no lugar", async () => {
     const user = await abrirMeusPedidos(itemPizza, itemLanche);
-    await user.click(pedirDeNovo());
+    await tocar(user, pedirDeNovo());
     await user.click(screen.getByRole("button", { name: "Conferir Pizza Grande" }));
     await user.click(screen.getByRole("button", { name: "Fechar" }));
     expect(within(sacola()).getByText("Falta escolher: Borda.")).toBeInTheDocument();
@@ -378,7 +382,7 @@ describe("Pedir de novo, cardápio que mudou", () => {
   it("nada mais existe: diz isso, não mexe na sacola e leva ao cardápio", async () => {
     sessionStorage.setItem(chaveSacola, JSON.stringify([NA_SACOLA]));
     const user = await abrirMeusPedidos(itemBolo);
-    await user.click(pedirDeNovo());
+    await tocar(user, pedirDeNovo());
 
     expect(screen.getByText("Nada deste pedido está disponível hoje.")).toBeInTheDocument();
     expect(sacolaGuardada().map((i) => i.nome)).toEqual(["Refrigerante"]);
@@ -389,7 +393,7 @@ describe("Pedir de novo, cardápio que mudou", () => {
 
   it("o item que saiu do cardápio enquanto esperava vira aviso, em vez de abrir um produto que não existe", async () => {
     const user = await abrirMeusPedidos(itemPizza, itemLanche);
-    await user.click(pedirDeNovo());
+    await tocar(user, pedirDeNovo());
     await atualizarCardapio({ ...CARDAPIO, produtos: [LANCHE] });
 
     await user.click(screen.getByRole("button", { name: "Conferir Pizza Grande" }));
@@ -406,7 +410,7 @@ describe("Pedir de novo, quando não dá", () => {
     expect(pedirDeNovo()).toHaveAccessibleDescription(
       "O estabelecimento está fechado agora. Você pode pedir de novo quando ele abrir."
     );
-    await user.click(pedirDeNovo());
+    await tocar(user, pedirDeNovo());
     expect(sacolaGuardada()).toEqual([]);
   });
 
@@ -423,5 +427,122 @@ describe("Pedir de novo, quando não dá", () => {
     await abrirMeusPedidos({ nome: "X-Burguer", qtd: 2 });
     expect(screen.getByText("2× X-Burguer")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Pedir de novo/ })).toBeNull();
+  });
+});
+
+// Rodada 292 (g8 do QA de 24/12/2026): o aviso diz "com os preços de hoje", mas
+// a sacola era montada com o cardápio guardado na página, relido só a cada 2
+// minutos. O dono subia o preço, o cliente tocava em Pedir de novo logo depois
+// e via o preço antigo ao lado do aviso. Agora o toque lê o cardápio antes de
+// montar, e sem essa leitura a sacola não muda.
+describe("Pedir de novo, os preços de hoje", () => {
+  const COM_PRECO_NOVO = { ...CARDAPIO, produtos: [{ ...LANCHE, preco: 33 }, PIZZA, REFRI] };
+  const precoMudou = () => mockCarregarCardapio.mockResolvedValue({ data: COM_PRECO_NOVO, error: null });
+  const semLeitura = () => mockCarregarCardapio.mockResolvedValue({ data: null, error: { message: "Failed to fetch" } });
+  // A leitura presa de um teste não pode sobrar para a abertura do seguinte.
+  beforeEach(() => {
+    mockCarregarCardapio.mockReset();
+    mockCarregarCardapio.mockResolvedValue({ data: CARDAPIO, error: null });
+  });
+
+  it("o preço mudou depois que a página abriu: a sacola sai com o preço de agora, sem esperar a releitura", async () => {
+    const user = await abrirMeusPedidos(itemLanche);
+    const leiturasAntes = mockCarregarCardapio.mock.calls.length;
+    precoMudou();
+    await tocar(user, pedirDeNovo());
+
+    expect(mockCarregarCardapio.mock.calls.length).toBe(leiturasAntes + 1);
+    const painel = within(sacola());
+    // (33 + 2 x 5) x 2, e não os R$ 80,00 do cardápio que a página tinha.
+    expect(painel.getByRole("button", { name: /Ir para a entrega/ })).toHaveTextContent("R$ 86,00");
+    expect(painel.getByText(/Pedido refeito com os preços de hoje/)).toBeInTheDocument();
+    expect(painel.queryByText("Preço atualizado pelo estabelecimento")).toBeNull();
+    expect(sacolaGuardada()[0].preco).toBe(33);
+  });
+
+  it("enquanto lê, o botão diz que está conferindo, não aceita outro toque e a sacola espera", async () => {
+    const user = await abrirMeusPedidos(itemLanche);
+    let responder;
+    mockCarregarCardapio.mockReturnValueOnce(new Promise((r) => { responder = r; }));
+    await tocar(user, pedirDeNovo());
+
+    const botao = screen.getByRole("button", { name: "Conferindo os preços de hoje, pedido 261201-004" });
+    expect(botao).toBeDisabled();
+    expect(botao).toHaveTextContent("Conferindo os preços de hoje…");
+    expect(screen.queryByText("Sua sacola")).toBeNull();
+    expect(sacolaGuardada()).toEqual([]);
+
+    await act(async () => responder({ data: COM_PRECO_NOVO, error: null }));
+    expect(within(sacola()).getByRole("button", { name: /Ir para a entrega/ })).toHaveTextContent("R$ 86,00");
+  });
+
+  it("sem internet: diz isso, não monta a sacola com o preço velho, e tocar de novo com a conexão de volta monta", async () => {
+    const user = await abrirMeusPedidos(itemLanche);
+    semLeitura();
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      await tocar(user, pedirDeNovo());
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Você está sem internet, e a sacola não mudou. Quando a conexão voltar, toque de novo."
+      );
+      expect(screen.queryByText("Sua sacola")).toBeNull();
+      expect(sacolaGuardada()).toEqual([]);
+    } finally {
+      online.mockRestore();
+    }
+
+    precoMudou();
+    await tocar(user, pedirDeNovo());
+    expect(within(sacola()).getByRole("button", { name: /Ir para a entrega/ })).toHaveTextContent("R$ 86,00");
+  });
+
+  it("erro na leitura com internet: diz isso e a sacola continua como estava", async () => {
+    const user = await abrirMeusPedidos(itemLanche);
+    semLeitura();
+    await tocar(user, pedirDeNovo());
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Não conseguimos conferir os preços de hoje, e a sacola não mudou. Tente de novo em instantes."
+    );
+    expect(screen.queryByText("Sua sacola")).toBeNull();
+    expect(sacolaGuardada()).toEqual([]);
+    expect(pedirDeNovo()).toBeEnabled();
+  });
+
+  it("a loja fechou depois que a página abriu: o botão trava com o motivo e nada entra na sacola", async () => {
+    const user = await abrirMeusPedidos(itemLanche);
+    mockCarregarCardapio.mockResolvedValue({ data: { ...CARDAPIO, aberto: false }, error: null });
+    await tocar(user, pedirDeNovo());
+
+    expect(sacolaGuardada()).toEqual([]);
+    expect(screen.queryByText("Sua sacola")).toBeNull();
+    expect(pedirDeNovo()).toBeDisabled();
+    expect(pedirDeNovo()).toHaveAccessibleDescription(
+      "O estabelecimento está fechado agora. Você pode pedir de novo quando ele abrir."
+    );
+  });
+
+  it("sacola com itens: a resposta também lê, e juntar usa o preço de agora", async () => {
+    sessionStorage.setItem(chaveSacola, JSON.stringify([NA_SACOLA]));
+    const user = await abrirMeusPedidos(itemLanche);
+    await tocar(user, pedirDeNovo());
+    precoMudou();
+
+    await tocar(user, screen.getByRole("button", { name: "Juntar com a sacola" }));
+    // 8 do refrigerante + (33 + 2 x 5) x 2.
+    expect(within(sacola()).getByRole("button", { name: /Ir para a entrega/ })).toHaveTextContent("R$ 94,00");
+    expect(sacolaGuardada().map((i) => [i.nome, i.preco])).toEqual([["Refrigerante", 8], ["X-Burguer", 33]]);
+  });
+
+  it("fechar Meus pedidos durante a leitura não abre a sacola depois", async () => {
+    const user = await abrirMeusPedidos(itemLanche);
+    let responder;
+    mockCarregarCardapio.mockReturnValueOnce(new Promise((r) => { responder = r; }));
+    await tocar(user, pedirDeNovo());
+    await user.click(screen.getByRole("button", { name: "Fechar" }));
+
+    await act(async () => responder({ data: CARDAPIO, error: null }));
+    expect(screen.queryByText("Sua sacola")).toBeNull();
+    expect(sacolaGuardada()).toEqual([]);
   });
 });

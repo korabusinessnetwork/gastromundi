@@ -77,3 +77,12 @@
 .pedir-de-novo__motivo {
   color: var(--gm-muted);
 }
+
+/* Rodada 292: o cardápio de agora não veio, e a sacola não mudou. */
+.pedir-de-novo__falha {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-red);
+  font-weight: 700;
+}

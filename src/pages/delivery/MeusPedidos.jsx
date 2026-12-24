@@ -159,7 +159,7 @@ function Pedido({ pedido, agora, pedirDeNovo, onVerCardapio, whatsappDaLoja }) {
 
 /**
  * `pedirDeNovo` é o que o botão de cada pedido precisa saber da página:
- * { cardapio, travado, itensNaSacola, onRefazer } (ver PedirDeNovo.jsx).
+ * { lerCardapio, travado, itensNaSacola, onRefazer } (ver PedirDeNovo.jsx).
  * `whatsappDaLoja` é o número do botão "Falar com a loja no WhatsApp" de cada
  * pedido; null esconde o botão.
  */

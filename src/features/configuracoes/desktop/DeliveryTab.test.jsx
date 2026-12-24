@@ -103,3 +103,54 @@ describe("Configurações › Delivery, grava só o que foi mexido (C11)", () =>
     expect(chaves(banco.escritas[0])).toEqual(["horario", "tenant_id", "updated_at"]);
   });
 });
+
+// Rodada 292 (g10 do QA de 24/12/2026): com a opção desligada o texto dizia
+// "as duas listas são independentes" e "tirar do balcão não tira do delivery".
+// Não é verdade: o cardápio online só mostra produto à venda no PDV
+// (cardapio_publico e criar_pedido_delivery exigem products.active), então
+// desabilitar no cadastro sempre tira do cardápio online. O que a opção muda é
+// a chave do produto no Delivery (o gatilho da 20261213): ligada, ela desliga e
+// liga junto; desligada, fica como estava.
+describe("Configurações › Delivery, o texto da opção de desabilitar diz o que acontece", () => {
+  const NOME_DA_CHAVE = "Desabilitar no cadastro do PDV tira o produto do cardápio online";
+  const ajuda = () =>
+    screen.getByRole("button", { name: NOME_DA_CHAVE }).closest(".geral-tab__card").querySelector(".geral-tab__ajuda");
+
+  it("desligada: diz que desabilitar no cadastro tira do cardápio online do mesmo jeito, e que só a chave do Delivery fica", async () => {
+    instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", espelhar_desabilitado: false });
+    await montar();
+
+    expect(ajuda()).toHaveTextContent(
+      "Desligado: desabilitar em Cadastro Produtos tira o produto do cardápio online do mesmo jeito, porque o cardápio online só mostra o que está à venda no PDV. Só a chave dele no Delivery continua como estava: ao reabilitar, o produto volta ao cardápio online se essa chave estiver ligada. Tirar do delivery nunca tira do balcão."
+    );
+    expect(ajuda().textContent).not.toMatch(/independentes|tirar do balcão não tira do delivery/i);
+  });
+
+  it("ligada: diz que a chave do Delivery desliga junto e liga de novo ao reabilitar", async () => {
+    instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", espelhar_desabilitado: true });
+    await montar();
+
+    expect(ajuda()).toHaveTextContent(
+      "Ligado: desabilitar em Cadastro Produtos tira o produto do cardápio online e desliga também a chave dele no Delivery. Ao reabilitar, a chave liga de novo e o produto volta ao cardápio online. Tirar do delivery nunca tira do balcão."
+    );
+  });
+
+  it("o recado de depois do toque também diz o que muda, nos dois sentidos", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", espelhar_desabilitado: false });
+    const user = userEvent.setup();
+    await montar();
+
+    await user.click(screen.getByRole("button", { name: NOME_DA_CHAVE }));
+    await waitFor(() => expect(banco.linha.espelhar_desabilitado).toBe(true));
+    expect(
+      await screen.findByText("Desabilitar no cadastro agora desliga também a chave do produto no Delivery.")
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: NOME_DA_CHAVE }));
+    await waitFor(() => expect(banco.linha.espelhar_desabilitado).toBe(false));
+    expect(
+      await screen.findByText("Desabilitar no cadastro agora deixa a chave do produto no Delivery como está.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/independentes/)).toBeNull();
+  });
+});

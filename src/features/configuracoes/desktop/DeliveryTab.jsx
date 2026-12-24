@@ -236,23 +236,27 @@ export default function DeliveryTab({ sz }) {
         </button>
       </div>
 
-      {/* Liga as duas listas. O texto diz o que acontece nos DOIS estados,
-          porque o padrão (separadas) é uma escolha, não uma ausência,
-          "acabou para entrega mas tem no balcão" é o dia a dia. */}
+      {/* O texto diz o que acontece nos DOIS estados. Rodada 292: o cardápio
+          online só mostra produto à venda no PDV (cardapio_publico e
+          criar_pedido_delivery exigem products.active), então desabilitar no
+          cadastro tira do site com a opção ligada ou desligada. O que ela muda
+          é a chave do produto no Delivery (gatilho da 20261213): ligada,
+          desliga junto e liga de novo ao reabilitar; desligada, fica como
+          estava. Tirar do delivery nunca mexe no balcão. */}
       <div className="geral-tab__card">
         <div className="geral-tab__texto">
           <div className="geral-tab__titulo">Desabilitar no cadastro tira do cardápio online</div>
           <div className="geral-tab__ajuda">
             {config?.espelhar_desabilitado
-              ? "Ligado: ao desabilitar um produto em Cadastro Produtos, ele sai também do delivery, e volta junto quando você reabilitar."
-              : "Desligado: as duas listas são independentes. Tirar do delivery não tira do balcão, e tirar do balcão não tira do delivery."}
+              ? "Ligado: desabilitar em Cadastro Produtos tira o produto do cardápio online e desliga também a chave dele no Delivery. Ao reabilitar, a chave liga de novo e o produto volta ao cardápio online. Tirar do delivery nunca tira do balcão."
+              : "Desligado: desabilitar em Cadastro Produtos tira o produto do cardápio online do mesmo jeito, porque o cardápio online só mostra o que está à venda no PDV. Só a chave dele no Delivery continua como estava: ao reabilitar, o produto volta ao cardápio online se essa chave estiver ligada. Tirar do delivery nunca tira do balcão."}
           </div>
         </div>
         <button
           type="button"
           onClick={() => alternarChave("espelhar_desabilitado", {
-            ligou: "Desabilitar no cadastro passa a tirar do cardápio online.",
-            desligou: "As duas listas voltaram a ser independentes.",
+            ligou: "Desabilitar no cadastro agora desliga também a chave do produto no Delivery.",
+            desligou: "Desabilitar no cadastro agora deixa a chave do produto no Delivery como está.",
           })}
           disabled={salvando}
           className={`geral-tab__toggle${config?.espelhar_desabilitado ? " geral-tab__toggle--ligada" : ""}`}
