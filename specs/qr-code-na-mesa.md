@@ -46,7 +46,8 @@ O cliente sentado chama o garçom com a mão e espera o cardápio de papel. O qu
 - **Pedir a conta pergunta antes; chamar o garçom, não.** A conta trazida por um toque sem querer interrompe o jantar, e o
   cliente não tem como desfazer.
 - **Mais de uma comanda na mesa vira chamado.** O pedido de uma não responde pelas outras: ele só é a situação da mesa quando
-  nenhuma falta, e o chamado leva só as que ainda não pediram (ajuste 2). Comanda sem item não conta. "5", "05", "Mesa 5" e
+  nenhuma falta, e o chamado leva só as que ainda não pediram (ajuste 2). O chamado, esse sim, é da mesa inteira, também para
+  a comanda que chega depois dele (ajuste 3). Comanda sem item não conta. "5", "05", "Mesa 5" e
   "mesa nº 5" são a mesma mesa. Com as mesas 5 e 05 cadastradas, a comanda "05" é da 05, e a "Mesa 5", que serve para as duas, vira chamado.
 - **`pedir_conta` foi dividida, sem mudar nenhuma recusa.** O corpo comum é `registrar_pedido_de_conta`, só do servidor. A
   porta da equipe continua conferindo quem pede antes de tudo. `pedido_de_conta_json` ganhou `origem`.
@@ -76,7 +77,8 @@ vai funcionar.
 - `src/features/qrNaMesa/` (nova): `dados/` (a página, os chamados, a configuração), `regras/`, `hooks/useChamadosDaMesa.js`
   e `useQrNaMesa.js`, `componentes/CardapioDaMesa.jsx` e `MesasChamando.jsx`, `desktop/QrNaMesaPainel.jsx` e
   `FolhaDeQrCodes.jsx`.
-- `src/pages/mesa/` (nova): `MesaPage.jsx`, `BotoesDaMesa.jsx`, `useMesaPublica.js`. Rota em `src/app/rotas/mesaPublica.jsx`.
+- `src/pages/mesa/` (nova): `MesaPage.jsx`, `BotoesDaMesa.jsx`, `useMesaPublica.js` e `useBuscaEmFoco.js` (ajuste 3). Rota em
+  `src/app/rotas/mesaPublica.jsx`.
 - `src/features/contaPedida/`: a origem do pedido na leitura, na regra e no selo.
 - `src/features/pdv/desktop/`: `index.jsx`, `pdv/CabecalhoPdv.jsx`, `MesaMapView.jsx`, `PDVView.css`.
 - `src/pages/MobilePage.jsx` e `src/pages/mobile/`: `useMobilePage.js`, `BottomNav.jsx`, `ComandasTab.jsx`,
@@ -155,7 +157,8 @@ vai funcionar.
   sozinho com as abas fechadas: a leitura seguinte já abre a mesa. Provado no Chrome (ajuste 2). Quem nunca abriu o cardápio
   online recebe sempre a versão nova, e quem já está na versão nova também, porque a página da mesa vem sempre da rede.
 - **A comanda que pediu a conta passou para outra mesa**: a equipe vê a mesa de agora. O cliente que lê o QR Code da mesa nova
-  não vê o pedido feito na antiga, e pode pedir de novo.
+  não vê o pedido feito na antiga, e pode pedir de novo. Se ela pediu por chamado, ele continua sendo o da mesa antiga, e pode
+  se perder (resíduo 13).
 - **Quem senta e insiste num chamado sem "Já vou" do cliente anterior** entra na fila com a espera dele, por até duas horas do
   último toque. Vem antes de quem chamou depois, que é o lado seguro do erro.
 
@@ -202,6 +205,13 @@ Para voltar atrás no banco: apagar as funções e tabelas novas; `pedir_conta` 
     recusa por regra de acesso, e conferir a gravação nela é rodada própria.
 12. **Trocar de aba em Configurações, ou de tela pelo menu, não pergunta** pelas categorias por gravar. A pergunta está no botão
     Voltar às mesas, como no editor de grupos do delivery.
+13. **O chamado de conta de quem mudou de mesa pode sumir calado.** Há uma linha por mesa e motivo, e a dele continua sendo a da
+    mesa antiga. Se um grupo novo sentar ali com mais de uma comanda e pedir a conta enquanto o chamado ainda espera, a linha é
+    regravada com as comandas do grupo novo, e a equipe deixa de ver o pedido de quem mudou. É raro: pede um chamado de até duas
+    horas sem "Já vou" e outro grupo com mais de uma comanda na mesa antiga. Quem mudou pode pedir de novo pelo QR Code da mesa
+    em que está. Já era assim antes do ajuste 2. Resolver pede uma linha por pedido, e não por mesa, e é rodada própria.
+14. **Quem tem as mesas 5 e 05 cadastradas como duas** lê "1 mesa chamando" quando as duas chamam ao mesmo tempo. A faixa, o mapa
+    e o aviso continuam mostrando as duas (ajuste 3).
 
 ## Resultado do build (2026-12-24)
 19 de 19 critérios em sim. Vistos falhando antes, pelo motivo certo: no cenário 181, sem a migration, "relation
@@ -308,10 +318,11 @@ confirmados no código antes de mexer. A migration continua sem ter sido aplicad
 
 1. **Mesa com mais de uma comanda.** O garçom pedia a conta de uma pessoa, e quem estava na outra comanda lia "A conta foi
    pedida", com o botão travado e ninguém avisado. Agora `comandas_da_mesa` diz, de cada comanda, qual é a conta já pedida dela
-   (a aberta, ou a encerrada há menos de dez minutos), e a conta só é a situação da mesa quando nenhuma falta. Faltando uma, o
-   botão fica livre, e o chamado guarda só as que ainda não pediram. Entre um pedido da equipe e um chamado aberto, vale o
+   (a aberta, ou a encerrada há menos de dez minutos), e o pedido de conta só é a situação da mesa quando nenhuma falta. Faltando
+   uma, o botão fica livre, e o chamado guarda só as que ainda não pediram. Entre um pedido da equipe e um chamado aberto, vale o
    chamado, que tem hora para insistir: assim o pedido da equipe nunca trava a mesa, nem quando ela pede a conta de todas. O que
-   a equipe pediu e ela mesma cancelou é comanda que não pediu.
+   a equipe pediu e ela mesma cancelou é comanda que não pediu. Isso é do pedido: o chamado de conta é da mesa inteira, e a
+   comanda que chega depois dele espera como as outras (ajuste 3).
 2. **O cardápio da mesa parava de se atualizar.** O cardápio e os botões dividiam um contador. Depois do primeiro toque a consulta
    dos botões passava a sair depois do cardápio, e o jogava fora a cada volta para a aba. São dois contadores: o cardápio que
    chega com a situação vencida ainda entra, e só não mexe nos botões.
@@ -346,9 +357,12 @@ confirmados no código antes de mexer. A migration continua sem ter sido aplicad
    aplicativo.
 
 **Critérios novos**
-27. A conta pedida de uma comanda não responde pelas outras: a página fica livre, o pedido de quem falta entra como chamado só das
-    que faltam, e só com todas pedidas ela trava. A resposta continua sem dizer quantas há. Prova: no bloco 5 do cenário 181, de
-    "a garçom pediu a conta de uma das duas..." a "só ela"; "o pedido de uma comanda não responde pelas outras..." na guarda.
+27. O pedido de conta de uma comanda não responde pelas outras: a página fica livre, o pedido de quem falta entra como chamado só
+    das que faltam, e só com todas pedidas ela trava. O chamado de conta é da mesa inteira: quem chega depois dele vê a conta
+    pedida, espera até cinco minutos para insistir (ou dois, depois do "Já vou"), e a insistência inclui a comanda nova. A
+    resposta continua sem dizer quantas há. Prova: no bloco 5 do cenário 181, de "a garçom pediu a conta de uma das duas..." a
+    "só ela", com "o chamado de conta é da mesa inteira..." (ajuste 3); "o pedido de uma comanda não responde pelas outras..." na
+    guarda.
 28. Um pedido da equipe não impede a mesa de insistir num chamado de conta aberto. Prova: "o pedido da equipe não trava..." e "nem
     quando ela pede a conta de todas..." no bloco 5.
 29. Depois de tocar num botão, voltar para a aba traz o que acabou e o preço novo, sem apagar o aviso. Prova: "o cardápio continua
@@ -369,8 +383,10 @@ confirmados no código antes de mexer. A migration continua sem ter sido aplicad
 34. Com categorias por gravar, nada se perde calado: Abrir caixa espera, a prévia avisa e sair pergunta. Prova: "enquanto há mudança
     por gravar...", "com categorias por gravar, abrir o caixa espera..." e "sair com mudança por gravar" em
     `QrNaMesaPainel.test.jsx`.
-35. Em 360 x 380, com o garçom e a conta pedidos, a busca mostra ao menos um produto. Prova: a medida no Chrome descrita acima, e
-    `alturaDaMesa.test.js`, que cobra as pontas dela no CSS.
+35. Em 360 x 380, com o garçom e a conta pedidos, a busca mostra ao menos um produto. Com a busca em foco, todo botão da página
+    responde na altura inteira (ajuste 3). Prova: as medidas no Chrome descritas acima e no ajuste
+    3; `alturaDaMesa.test.js`, que cobra as pontas delas no CSS; "com a busca em foco a página se aperta, e só volta depois do
+    toque..." em `MesaPage.test.jsx`.
 36. Duas mesas são atendidas ao mesmo tempo, e o caixa fechado é dito uma vez. Prova: "com uma mesa esperando a resposta..." em
     `MesasChamando.test.jsx`; "o caixa fechou com a página aberta" em `MesaPage.test.jsx`.
 37. O código da mesa não sai no registro de erros. Prova: "o código do QR Code da mesa não sai..." em `observabilidade.test.js`.
@@ -383,3 +399,48 @@ na rodada), e 33 conferências a mais no cenário 181 (168). `npm run lint` sem 
 antigo mudado. Oito mutantes da migration (o pedido de uma responder pelas outras, o chamado levar quem já pediu, o pedido da equipe
 travar o chamado, insistir perder o lugar, a espera nunca recomeçar, o cancelado pela equipe contar como pedido, `mesas` sem a trava
 de excluir e com a de mudar permissiva) são acusados pelo cenário. Migration ainda não aplicada no Supabase.
+
+## Segundo ajuste da revisão (ajuste 3, 2026-12-24)
+O revisor independente achou um defeito novo, aberto pelo item 8(a) do ajuste 2, e três pontos menores. Os quatro se confirmaram
+antes de mexer. A migration não mudou neste ajuste.
+
+**Obrigatório**
+1. **Com a busca em foco, parte dos toques se perdia calada.** A página se apertava pela regra `:has(input:focus)`. Ao tocar num
+   botão, o campo perdia o foco no começo do toque, a página crescia, o botão saía de debaixo do dedo e o clique não acontecia: o
+   cliente podia achar que chamou o garçom. Agora o aperto é a classe `mesa-publica--buscando`, posta na hora do foco e tirada
+   300 ms depois que ele sai (`useBuscaEmFoco.js`), quando o toque já terminou. A regra da tela baixa ficou como estava, e a das
+   categorias, dentro dela, passou para a mesma classe: nenhum tamanho da página depende mais do foco. Se o cardápio esvaziar com
+   a pessoa na busca, a classe também sai, porque o campo que some da tela não avisa que perdeu o foco.
+
+   Medido no Chromium com o build, 12 toques espalhados pela altura de cada botão, com a busca em foco. Perdidos antes e depois:
+
+   | Botão | 360x740, 390x844, 800x1100 e mouse em 1280x800 | 360x380 |
+   |---|---|---|
+   | Limpar a busca | 5 de 12, agora 0 | 0, e continua 0 |
+   | Uma categoria | 5 de 12, agora 0 | não aparece |
+   | Ver o cardápio inteiro | 5 de 12, agora 0 | 0, e continua 0 |
+   | Chamar o garçom | 2 de 12, agora 0 | 0, e continua 0 |
+   | Pedir a conta | 2 de 12, agora 0 | 0, e continua 0 |
+
+   O dedo parado 420 ms no botão também responde sempre (medido em Limpar a busca e em Chamar o garçom, em 360x740), porque no
+   toque o foco só sai quando o dedo levanta. Em 360 x 380, com o garçom e a conta pedidos, continuam os 147 px livres e um
+   produto inteiro à vista. **O que fica:** com mouse, segurar o botão
+   apertado por mais de 300 ms ainda perde as mesmas faixas. Esperar mais faria a página crescer bem na hora do segundo toque, o de
+   "Sim, pedir a conta", e a página é do celular do cliente. No Safari do iPhone não foi possível testar.
+
+**Menores**
+2. **O texto dizia mais do que o sistema faz.** Só o pedido de conta de uma comanda deixa de responder pelas outras. O chamado de
+   conta é da mesa inteira: quem chega depois dele vê a conta pedida e espera para insistir. O comportamento fica, porque a espera
+   é de poucos minutos e alguém da equipe já vai à mesa conferir. O `PDV.md`, a seção 3, o critério 27 e o item 1 do ajuste 2
+   agora dizem isso, e o cenário 181 cobre.
+3. **"2 mesas chamando" quando era uma só**, com a conta que passou para a comanda escrita "07" e a mesa 7 chamando o garçom. A
+   contagem do cabeçalho e da aba Comandas do celular usa a mesma leitura do resto ("7" e "07" são uma mesa). O preço está no
+   resíduo 14.
+4. **O chamado de conta de quem mudou de mesa pode sumir calado.** Confirmado no banco e registrado no resíduo 13, sem mudança
+   agora.
+
+**Resultado do ajuste 3.** 37 de 37 critérios em sim, com o 27 e o 35 reescritos. Vistos falhando antes, pelo motivo certo: a perda de
+toques no Chromium, com os números do revisor, e quatro testes do app (a classe que não existia, o tamanho preso ao foco no CSS e as
+duas mesas contadas). O do cardápio que esvazia falha sem o efeito que o cobre. Testes novos: 4 (236 na rodada), e 6 conferências a
+mais no cenário 181 (174). `npm run lint` sem erro; `npm test` 716 arquivos e 11841 testes, verde; `npm run build` limpo;
+`npm run cenarios-banco` 3136 conferências, 0 falhas. Migration ainda não aplicada no Supabase.

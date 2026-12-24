@@ -142,9 +142,12 @@ garçom e pede a conta (rodada 301).
   escrita na comanda de um jeito que serve para duas mesas, o sistema não adivinha: vira um chamado, "Pede a conta", para
   alguém conferir na mesa. Esse chamado sai sozinho quando as comandas de quem pediu são pagas. Comanda sem item não conta.
   "5", "05" e "Mesa 5" são a mesma mesa.
-- **A conta de uma comanda não responde pelas outras da mesa.** A página só diz que a conta foi pedida, ou entregue, quando
-  todas as comandas da mesa já pediram. Faltando uma, o botão fica livre, e o chamado leva só as que ainda não pediram. A
-  página nunca diz quantas comandas a mesa tem.
+- **O pedido de conta de uma comanda não responde pelas outras da mesa.** Com ele, a página só diz que a conta foi pedida, ou
+  entregue, quando todas as comandas da mesa já pediram. Faltando uma, o botão fica livre, e o chamado leva só as que ainda
+  não pediram. A página nunca diz quantas comandas a mesa tem.
+- **O chamado de conta é da mesa inteira.** Quem chega com outra comanda depois dele vê a conta pedida, porque alguém da equipe
+  já vai à mesa conferir, e espera até cinco minutos para insistir (ou dois, depois do "Já vou"). A insistência inclui a
+  comanda nova.
 - **A comanda que pediu a conta e mudou de mesa** aparece para a equipe na mesa em que está agora. Se as comandas de quem
   pediu se dividiram entre mesas, fica a mesa em que a conta foi pedida.
 - **Sem repetir à toa:** um chamado aberto por mesa; repetir mostra o que já está aberto; depois de atendido, dois minutos

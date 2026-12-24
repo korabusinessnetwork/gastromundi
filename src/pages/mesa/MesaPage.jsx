@@ -8,6 +8,7 @@ import { layoutDoTema, varianteDoHorario, variaveisDoLayout } from "@/layouts";
 import CardapioDaMesa from "@/features/qrNaMesa/componentes/CardapioDaMesa";
 import { rotuloDaMesa } from "@/features/qrNaMesa/regras/enderecoDaMesa";
 import BotoesDaMesa from "./BotoesDaMesa";
+import { useBuscaEmFoco } from "./useBuscaEmFoco";
 import { useMesaPublica } from "./useMesaPublica";
 import "./MesaPage.css";
 
@@ -37,6 +38,7 @@ function Recado({ Icone, titulo, children, acao }) {
 export default function MesaPage() {
   const { codigo } = useParams();
   const { fase, pagina, situacao, libera, chamando, aviso, chamar, tentarDeNovo } = useMesaPublica(codigo);
+  const [buscando, avisarFoco] = useBuscaEmFoco();
 
   const nome = pagina ? nomeExibicaoTenant(pagina.tema, pagina.nome) : "";
   useEffect(() => {
@@ -67,7 +69,7 @@ export default function MesaPage() {
 
   const logo = logoUrlTenant(pagina.tema);
   return (
-    <div className="mesa-publica">
+    <div className={`mesa-publica${buscando ? " mesa-publica--buscando" : ""}`}>
       <header className="mesa-publica__topo">
         <div className="mesa-publica__marca">
           {logo && <img src={logo} alt="" className="mesa-publica__logo" />}
@@ -76,7 +78,7 @@ export default function MesaPage() {
         </div>
       </header>
       <main className="mesa-publica__rolagem">
-        <div className="mesa-publica__conteudo"><CardapioDaMesa itens={pagina.itens} /></div>
+        <div className="mesa-publica__conteudo"><CardapioDaMesa itens={pagina.itens} onFocoNaBusca={avisarFoco} /></div>
       </main>
       <BotoesDaMesa mesa={pagina.mesa} situacao={situacao} libera={libera} chamando={chamando} aviso={aviso} onChamar={chamar} />
     </div>

@@ -19,7 +19,7 @@ const variaveis = (texto) => Object.fromEntries([...texto.matchAll(/(--mesa-[\w-
 
 describe("a página da mesa na tela baixa", () => {
   const baixa = variaveis(corpo(PAGINA, ".mesa-publica {", PAGINA.indexOf("@media (max-height: 520px)")));
-  const buscando = variaveis(corpo(PAGINA, ".mesa-publica:has(.cardapio-mesa__busca input:focus) {"));
+  const buscando = variaveis(corpo(PAGINA, ".mesa-publica--buscando {"));
 
   it("os avisos ficam em uma linha e os botões mais baixos, sem passar do mínimo para o dedo", () => {
     expect(baixa).toMatchObject({ "--mesa-detalhe": "none", "--mesa-botao": "var(--tap-min)" });
@@ -30,6 +30,13 @@ describe("a página da mesa na tela baixa", () => {
 
   it("com a busca em foco é a mesma coisa, porque o teclado do iPhone cobre a página sem a encolher", () => {
     expect(buscando).toEqual(baixa);
+  });
+
+  // O campo perde o foco no começo do toque, e o clique só vem no fim: com a regra presa
+  // ao foco, a página crescia no meio e o botão saía de debaixo do dedo (ajuste 3).
+  it("o tamanho da página não depende do foco, e sim da classe que espera o toque terminar", () => {
+    const regras = PAGINA.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(regras).not.toMatch(/:focus|:has\(/);
   });
 
   it("a página encolhe com o teclado no Android", () => {

@@ -615,6 +615,27 @@ SELECT teste.conferir((SELECT vez = 2 AND comandas @> '["c181-1", "c181-2"]' AND
   '5. no mesmo chamado, que continua sendo de comandas abertas e contando a espera desde o primeiro toque');
 ROLLBACK;
 
+-- O chamado de conta é da mesa inteira: quem chega com outra comanda depois dele espera
+-- como os outros, e entra na insistência.
+BEGIN;
+SELECT teste.loja_ligada181();
+SELECT teste.comanda181('c181-1', '5');
+SELECT teste.comanda181('c181-2', '5');
+SELECT teste.pede181('c181-1');
+SELECT teste.cliente181('conta');
+SELECT teste.comanda181('c181-3', '5');
+SELECT teste.conferir(teste.cliente181() #>> '{conta,estado}' = 'esperando' AND teste.cliente181() #> '{conta,de_novo_em}' = '300'::jsonb AND teste.cliente181('conta') ->> 'resultado' = 'ja_avisado',
+  '5. o chamado de conta é da mesa inteira: a comanda que chega depois dele vê a conta pedida, e espera');
+UPDATE public.chamados_da_mesa SET chamado_em = now() - interval '5 minutes';
+SELECT teste.conferir(teste.cliente181('conta') ->> 'resultado' = 'avisado', '5. por cinco minutos, e a mesa insiste');
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(vez = 2 AND comandas @> '["c181-2", "c181-3"]' AND jsonb_array_length(comandas) = 2) FROM public.chamados_da_mesa), '5. com a comanda nova junto');
+UPDATE public.chamados_da_mesa SET atendido_em = now(), comandas = '["c181-2"]';
+SELECT teste.conferir(teste.cliente181() #>> '{conta,estado}' = 'atendido' AND teste.cliente181('conta') ->> 'resultado' = 'aguarde', '5. depois do Já vou, também vale para ela');
+UPDATE public.chamados_da_mesa SET atendido_em = now() - interval '2 minutes';
+SELECT teste.conferir(teste.cliente181('conta') ->> 'resultado' = 'avisado', '5. por dois minutos');
+SELECT teste.conferir((SELECT comandas @> '["c181-2", "c181-3"]' FROM public.chamados_da_mesa), '5. e o pedido novo também a inclui');
+ROLLBACK;
+
 BEGIN;
 SELECT teste.loja_ligada181();
 SELECT teste.comanda181('c181-1', '5');

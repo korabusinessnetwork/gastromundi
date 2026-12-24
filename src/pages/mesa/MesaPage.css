@@ -129,7 +129,8 @@
 /* Com o teclado aberto (no Android a página encolhe junto, index.html) ou o celular
    deitado, sobra pouca altura, e ela é do cardápio: com dois avisos na tela, a busca
    não mostrava nenhum resultado. A busca em foco tem regra própria porque o teclado do
-   iPhone cobre a página sem a encolher, e quem não conhece :has fica com a da altura. */
+   iPhone cobre a página sem a encolher. Ela é uma classe, e não :focus: a página só volta
+   ao tamanho normal depois que o toque termina (useBuscaEmFoco.js). */
 @media (max-height: 520px) {
   .mesa-publica {
     --mesa-respiro: 6px;
@@ -145,12 +146,12 @@
   }
 
   /* Quem está escrevendo a busca não está pulando de categoria. */
-  .mesa-publica:has(.cardapio-mesa__busca input:focus) .cardapio-mesa__categorias {
+  .mesa-publica--buscando .cardapio-mesa__categorias {
     display: none;
   }
 }
 
-.mesa-publica:has(.cardapio-mesa__busca input:focus) {
+.mesa-publica--buscando {
   --mesa-respiro: 6px;
   --mesa-logo: 32px;
   --mesa-titulo: 8px;

@@ -4,7 +4,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import {
   aplicarChamado, chamadosDaLista, chamadosAbertos, tempoDoChamado, textoDoAvisoDeChamado, recusaDoChamado, falhaSemExplicacao,
-  textoDeMesasChamando, VALE_POR_MS, ATENDER_SEM_INTERNET,
+  quantasMesasChamando, textoDeMesasChamando, VALE_POR_MS, ATENDER_SEM_INTERNET,
 } from "./chamados";
 
 const AGORA = Date.parse("2026-12-24T23:14:00Z");
@@ -162,6 +162,13 @@ describe("o que a tela escreve", () => {
     expect(textoDeMesasChamando([])).toBe("");
     expect(textoDeMesasChamando([chamado(), chamado({ id: "b", motivo: "conta" })])).toBe("1 mesa chamando");
     expect(textoDeMesasChamando([chamado(), chamado({ id: "b", mesa: "6" })])).toBe("2 mesas chamando");
+  });
+
+  it("a mesa escrita de outro jeito na comanda é a mesma: a conta que passou para a 07, e a 7 que chamou o garçom", () => {
+    const lista = abertos(mapa(chamado({ mesa: "7" }), chamado({ id: "b", motivo: "conta", comandas: ["c1"] })), AGORA, [{ id: "c1", mesa: "07", status: "open" }]);
+    expect(lista.map((c) => c.mesa).sort()).toEqual(["07", "7"]);
+    expect(quantasMesasChamando(lista)).toBe(1);
+    expect(textoDeMesasChamando(lista)).toBe("1 mesa chamando");
   });
 });
 

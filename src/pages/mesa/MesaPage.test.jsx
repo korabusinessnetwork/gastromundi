@@ -86,6 +86,40 @@ describe("o cardápio da mesa", () => {
     expect(screen.getByText("Chope")).toBeInTheDocument();
   });
 
+  // Se a página muda de tamanho no instante em que o campo perde o foco, o botão sai de
+  // debaixo do dedo no meio do toque, e o clique se perde calado.
+  it("com a busca em foco a página se aperta, e só volta depois do toque que tirou o foco", async () => {
+    const { container } = await abrir();
+    const apertada = () => container.querySelector(".mesa-publica").classList.contains("mesa-publica--buscando");
+    const busca = screen.getByRole("searchbox");
+    expect(apertada()).toBe(false);
+    fireEvent.focus(busca);
+    expect(apertada()).toBe(true);
+    fireEvent.blur(busca);
+    await passar(299);
+    expect(apertada()).toBe(true);
+    await passar(1);
+    expect(apertada()).toBe(false);
+    // Quem volta à busca antes disso continua nela.
+    fireEvent.focus(busca);
+    fireEvent.blur(busca);
+    await passar(200);
+    fireEvent.focus(busca);
+    await passar(1000);
+    expect(apertada()).toBe(true);
+  });
+
+  it("e se o cardápio esvaziar com a pessoa na busca, a página não fica apertada", async () => {
+    const { container } = await abrir();
+    fireEvent.focus(screen.getByRole("searchbox"));
+    expect(container.querySelector(".mesa-publica")).toHaveClass("mesa-publica--buscando");
+    responde("mesa_publica", pagina({ itens: [] }));
+    await passar(5 * 60_000);
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    await passar(300);
+    expect(container.querySelector(".mesa-publica")).not.toHaveClass("mesa-publica--buscando");
+  });
+
   it("cardápio vazio não é tela vazia, e os botões continuam", async () => {
     await abrir(pagina({ itens: [] }));
     expect(screen.getByText("O cardápio ainda está sendo preparado. Peça ao garçom.")).toBeInTheDocument();

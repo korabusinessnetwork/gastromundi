@@ -110,9 +110,12 @@ export function textoDoAvisoDeChamado(chamados) {
     : `${mesa} e mais ${outros.length} estão chamando.`;
 }
 
-/** Quantas mesas estão chamando. A mesma mesa pode ter os dois motivos abertos. */
+/**
+ * Quantas mesas estão chamando. A mesma mesa pode ter os dois motivos abertos, e a conta
+ * que mudou de mesa traz a escrita da comanda: "7" e "07" são uma mesa só.
+ */
 export function quantasMesasChamando(chamados) {
-  return new Set(chamados.map((c) => c.mesa)).size;
+  return new Set(chamados.map((c) => mesaNormalizada(c.mesa))).size;
 }
 
 /** "2 mesas chamando", ou vazio. */

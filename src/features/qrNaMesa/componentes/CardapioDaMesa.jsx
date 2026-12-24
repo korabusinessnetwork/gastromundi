@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LuSearch, LuUtensils, LuX } from "react-icons/lu";
 import { formatarReais } from "@/lib/dinheiro";
 import { textoDoCombo } from "@/features/delivery/regras/carrinho";
@@ -32,12 +32,17 @@ function ItemDoCardapio({ item }) {
  * componente na página do cliente e na prévia do dono, para a prévia não mentir.
  *
  * Só leitura: nesta rodada o cliente não pede por aqui, então nada parece botão.
+ * `onFocoNaBusca(true ou false)` é para a página, que se aperta enquanto a pessoa escreve.
  */
-export default function CardapioDaMesa({ itens, vazio = "O cardápio ainda está sendo preparado. Peça ao garçom." }) {
+export default function CardapioDaMesa({ itens, vazio = "O cardápio ainda está sendo preparado. Peça ao garçom.", onFocoNaBusca }) {
   const [busca, setBusca] = useState("");
   const secoes = useRef(new Map());
 
-  if (itens.length === 0) {
+  // O campo que sai da tela com o foco nele não chama o onBlur.
+  const semItens = itens.length === 0;
+  useEffect(() => { if (semItens) onFocoNaBusca?.(false); }, [semItens, onFocoNaBusca]);
+
+  if (semItens) {
     return (
       <div className="cardapio-mesa__vazio">
         <LuUtensils aria-hidden="true" />
@@ -58,6 +63,8 @@ export default function CardapioDaMesa({ itens, vazio = "O cardápio ainda está
             type="search"
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
+            onFocus={() => onFocoNaBusca?.(true)}
+            onBlur={() => onFocoNaBusca?.(false)}
             placeholder="Buscar no cardápio"
             aria-label="Buscar no cardápio"
             enterKeyHint="search"
