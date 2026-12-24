@@ -134,9 +134,13 @@ Sete correções do QA de 24/12/2026 na Frente de Caixa e no celular. Spec: `spe
   guardado e para continuar no sistema, como no envio das esperas (rodada 281). Com pedido em espera, "Sair
   sem lançar" ainda faz a pergunta da espera, e "Lançar e sair" junta o carrinho às esperas e sai quando
   todos forem enviados.
-- **O Sair no meio de um lançamento** (computador) pergunta e espera: o "Lançar e sair" fica travado até o
-  lançamento terminar. Gravado o pedido, a pergunta fecha e a tela sai sozinha; sem internet, não sai e
-  avisa; se falhou, a pergunta fica, com o item. A pergunta nunca fica aberta com o carrinho vazio.
+- **O Sair no meio de um lançamento** (computador) não sai nem pergunta: o aviso diz "O pedido está sendo
+  lançado. Espere terminar para sair.", como o celular no meio de um envio. Nenhuma escolha tira do sistema
+  antes de o lançamento voltar. O Voltar no meio de um lançamento pergunta com só o "Continuar no pedido"
+  livre, porque o pedido já está indo para a cozinha. A saída pedida pelo "Lançar e sair" acontece uma vez só,
+  na volta do lançamento gravado, e só se a tela de vender continua desenhada: com o caixa fechado, a tela
+  conectando ao caixa ou outra tela do menu, ela desiste, e o lançamento que volta não tira ninguém do sistema
+  (nem quem entrou depois neste computador). A pergunta nunca fica aberta com o carrinho vazio.
 - **Com o caixa fechado não há o que lançar**, e o Sair sai sem perguntar, no computador (também enquanto a
   tela conecta ao caixa) e no celular. A pergunta que estava aberta quando o caixa fechou não volta sozinha
   quando ele reabre.

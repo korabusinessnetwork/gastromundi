@@ -31,6 +31,11 @@ import { useEstadoMesaCliente } from "./useEstadoMesaCliente";
 import { formatarReais } from "@/lib/dinheiro";
 import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandas";
 import { textoDeGuardadosSemInternet } from "@/features/comandas/regras/esperasGuardadas";
+
+// O Sair tocado no meio de um lançamento não sai nem pergunta: a mesma regra do
+// celular no meio de um envio (rodada 281), no computador desde o segundo ajuste
+// da revisão da rodada 293.
+const ESPERE_O_LANCAMENTO = "O pedido está sendo lançado. Espere terminar para sair.";
 // Estado e ações da Frente de Caixa: comandas, carrinho, lançamento, finalização,
 // cancelamento, mesa, cliente, leitor de código de barras e combos.
 export function usePdv({ notify, registrarGuardaDeSaida }) {
@@ -335,6 +340,18 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   const saidaDoSistema = useRef(null);
   const carrinhoAgora = useRef(cartItems);
   carrinhoAgora.current = cartItems;
+  const avisoAgora = useRef(notify);
+  avisoAgora.current = notify;
+  // Segundo ajuste da revisão da rodada 293. O lançamento em andamento, lido na
+  // hora pela guarda (o estado "salvando" só chega no próximo desenho), e a
+  // saída que o "Lançar e sair" pediu, que só vale enquanto o fluxo que a pediu
+  // está vivo: a tela de vender sai (caixa fechado, conectando, outra tela do
+  // menu) e ela desiste. Antes ela ficava guardada no próprio "Lançar e sair" e
+  // era chamada na volta do lançamento mesmo com a pessoa já fora do sistema; a
+  // saída que o layout passa é a da sessão de agora, e a resposta lenta tiraria
+  // do sistema quem entrou depois neste computador.
+  const lancamentoEmAndamento = useRef(false);
+  const saidaAoLancar = useRef(null);
 
   // Ajuste da revisão da rodada 293 (A-1): a pergunta só aparece na tela de
   // vender, então a guarda só fica no layout enquanto essa tela está desenhada.
@@ -343,8 +360,18 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   // celular no aviso de caixa fechado. Ao soltar, a pergunta que estava aberta
   // fecha, para não aparecer sozinha quando o caixa reabrir e tirar do sistema
   // quem acabou de abrir.
+  //
+  // No meio de um lançamento, o Sair não sai nem pergunta, e o aviso pede para
+  // esperar: o pedido já está indo para a cozinha, então "Sair sem lançar" não
+  // seria verdade, e sair agora deixaria o envio correndo sem ninguém no
+  // sistema (sem internet, ele cairia na fila do aparelho sem aviso). Terminado
+  // o lançamento, o Sair seguinte decide com o carrinho de então.
   const ligarGuardaDeSaida = useCallback(() => {
     const soltar = registrarGuardaDeSaida?.((sair) => {
+      if (lancamentoEmAndamento.current) {
+        avisoAgora.current?.(ESPERE_O_LANCAMENTO, "err");
+        return true;
+      }
       if (carrinhoAgora.current.length === 0) return false;
       saidaDoSistema.current = sair;
       setConfirmVoltar(true);
@@ -353,6 +380,7 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
     return () => {
       soltar?.();
       saidaDoSistema.current = null;
+      saidaAoLancar.current = null;
       setConfirmVoltar(false);
     };
   }, [registrarGuardaDeSaida, setConfirmVoltar]);
@@ -377,6 +405,7 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   const continuarNoPedido = () => { fecharPerguntaDeSair(); };
   const sairSemLancar = () => {
     const sair = fecharPerguntaDeSair();
+    saidaAoLancar.current = null;
     handleBack();
     sair?.();
   };
@@ -396,12 +425,16 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
     sair();
   };
   // Lançamento que falha não sai: o item fica no carrinho e o aviso diz que
-  // nada foi salvo (lancar). Se o Sair foi tocado de novo enquanto ele gravava,
-  // a pergunta reaberta guarda a mesma saída, e ela acontece uma vez só.
+  // nada foi salvo (lancar). A saída pedida fica em saidaAoLancar, marcada com
+  // este pedido: na volta, só sai se ela ainda for a deste pedido, e quem a
+  // usa a apaga, para acontecer uma vez só (segundo ajuste da revisão).
   const lancarESair = async () => {
-    const sair = fecharPerguntaDeSair();
+    const pedido = { sair: fecharPerguntaDeSair() };
+    saidaAoLancar.current = pedido;
     const { lancou, naFila } = await lancar();
-    if (lancou) depoisDeLancar(fecharPerguntaDeSair() ?? sair, naFila);
+    const aindaPedida = saidaAoLancar.current === pedido;
+    if (aindaPedida) saidaAoLancar.current = null;
+    if (lancou) depoisDeLancar(aindaPedida ? pedido.sair : null, naFila);
   };
 
   // ── Adicionar produto ao carrinho ──────────────────────────────
@@ -452,6 +485,7 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
     if (!selected || cartItems.length === 0 || salvando) return NAO_LANCOU;
     if (bloqueio) { notify?.(`${fmtComanda(selected.comanda)} está em uso por ${bloqueio.nome}.`, "err"); return NAO_LANCOU; }
     setSalvando(true);
+    lancamentoEmAndamento.current = true;
     try {
       // Persiste comanda se ainda for virtual
       let ordem = selected;
@@ -496,20 +530,23 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
       notify?.("Erro ao lançar o pedido, nada foi salvo. Tente novamente.", "err");
       return NAO_LANCOU;
     } finally {
+      lancamentoEmAndamento.current = false;
       setSalvando(false);
     }
   };
 
-  // O botão "Lançar pedido". O Sair tocado no meio deste lançamento abriu a
-  // pergunta, com o "Lançar e sair" travado até ele terminar. Gravado o
-  // pedido, não há mais o que perguntar: a pergunta fecha e a saída pedida
-  // segue, como no "Lançar e sair" (ajuste da revisão da rodada 293). Antes,
-  // a pergunta ficava aberta com "0 itens ainda não foram lançados". Com a
-  // saída, o "Pedido lançado!" não aparece: ou a tela sai, ou o aviso de sem
-  // internet diz onde o pedido está.
+  // O botão "Lançar pedido". O Voltar tocado no meio deste lançamento abre a
+  // pergunta, com só o "Continuar no pedido" livre. Gravado o pedido, não há
+  // mais o que perguntar: a pergunta fecha (antes ficava aberta com "0 itens
+  // ainda não foram lançados", ajuste da revisão da rodada 293) e a tela fica
+  // na lista. Daqui ninguém sai do sistema: o Sair no meio do lançamento só
+  // pede para esperar, e quem sai depois de lançar é o "Lançar e sair".
   const handleLancar = async () => {
-    const { lancou, naFila } = await lancar();
-    if (lancou) depoisDeLancar(fecharPerguntaDeSair(), naFila);
+    const { lancou } = await lancar();
+    if (lancou) {
+      fecharPerguntaDeSair();
+      depoisDeLancar(null);
+    }
     return lancou;
   };
 

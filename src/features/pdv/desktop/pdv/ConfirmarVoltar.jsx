@@ -6,7 +6,10 @@ import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 // Pergunta antes de sair da comanda com itens que ainda não foram lançados.
 // Na correria um toque no Voltar apagava o carrinho inteiro sem aviso. Desde a
 // rodada 293 (g18), o Sair do menu faz a mesma pergunta: as respostas vêm do
-// usePdv, que sabe se a saída é só da comanda ou também do sistema.
+// usePdv, que sabe se a saída é só da comanda ou também do sistema. No meio de
+// um lançamento, só o "Continuar no pedido" fica livre: o pedido já está indo
+// para a cozinha, e "Sair sem lançar" não seria verdade (segundo ajuste da
+// revisão da rodada 293).
 export default function ConfirmarVoltar({ tela }) {
   const { selected, cartItems, continuarNoPedido, sairSemLancar, lancarESair, salvando } = tela;
   const qtd = cartItems.reduce((soma, item) => soma + (Number(item.qty) || 1), 0);
@@ -43,6 +46,7 @@ export default function ConfirmarVoltar({ tela }) {
           <button
             type="button"
             onClick={sairSemLancar}
+            disabled={salvando}
             className="pdv__modal-btn pdv__modal-btn--secundario pdv__confirm-btn pdv__confirm-btn-descartar"
           >
             Sair sem lançar

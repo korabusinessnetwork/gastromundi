@@ -60,6 +60,7 @@ function montar(extra = {}) {
       <Routes>
         <Route path="/app" element={<DesktopLayout />}>
           <Route path="pdv" element={<PDVPage />} />
+          <Route path="clientes" element={<p>Tela de clientes</p>} />
         </Route>
       </Routes>
     </MemoryRouter>
@@ -212,11 +213,15 @@ describe("o Sair fora da tela de vender (ajuste da revisão, A-1)", () => {
   });
 });
 
-// Ajuste da revisão da rodada 293 (ponto 1). O Sair tocado durante um
-// lançamento abria a pergunta, e ela ficava aberta depois que o lançamento
-// terminava, com "0 itens ainda não foram lançados" e sem o nome da comanda; o
-// "Lançar e sair" fechava a janela e não saía.
-describe("o Sair no meio de um lançamento (ajuste da revisão)", () => {
+// Ajuste da revisão da rodada 293 (ponto 1) e segundo ajuste (o menor da
+// segunda revisão). O Sair tocado durante um lançamento abria a pergunta com o
+// "Sair sem lançar" ativo, que tirava do sistema com o envio ainda em andamento:
+// sem internet, o pedido caía na fila do aparelho sem ninguém no sistema. Agora
+// é a regra do celular (rodada 281): no meio do lançamento, o Sair não sai nem
+// pergunta, e o aviso pede para esperar.
+const ESPERE_O_LANCAMENTO = "O pedido está sendo lançado. Espere terminar para sair.";
+
+describe("o Sair no meio de um lançamento (segundo ajuste da revisão)", () => {
   let soltar;
   const segurarLancamento = (resposta) => {
     updatePending = vi.fn(() => new Promise((resolver) => { soltar = () => resolver(resposta); }));
@@ -224,23 +229,27 @@ describe("o Sair no meio de um lançamento (ajuste da revisão)", () => {
   const lancarSemEsperar = () => clicar(screen.getByRole("button", { name: /Lançar pedido/ }));
   const terminarLancamento = () => act(async () => { soltar(); });
 
-  it("a pergunta espera o lançamento e, gravado o pedido, sai sem perguntar de novo", async () => {
+  it("o Sair no meio do Lançar pedido não pergunta nem sai: o aviso pede para esperar, e nada tira do sistema antes de o lançamento voltar", async () => {
     segurarLancamento({ error: null });
     montar();
     await entrarComUmItem();
     await lancarSemEsperar();
     await sair();
-    expect(screen.getByRole("alertdialog")).toHaveTextContent("1 item ainda não foi lançado");
-    expect(screen.getByRole("button", { name: "Lançar e sair" })).toBeDisabled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sair sem lançar" })).toBeNull();
+    expect(screen.getByText(ESPERE_O_LANCAMENTO)).toBeInTheDocument();
     expect(logout).not.toHaveBeenCalled();
 
+    // A saída não fica guardada para depois: quem pediu para sair vê o aviso e
+    // toca de novo quando o lançamento terminar, já sem nada no carrinho.
     await terminarLancamento();
-    expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(updatePending).toHaveBeenCalledTimes(1);
+    expect(logout).not.toHaveBeenCalled();
+    await sair();
     expect(logout).toHaveBeenCalledTimes(1);
   });
 
-  it("o lançamento que falha deixa a pergunta aberta, com o item e o Lançar e sair liberado", async () => {
+  it("o lançamento que falha: o item fica, e o Sair seguinte pergunta com as escolhas liberadas", async () => {
     segurarLancamento({ error: { message: "falhou" } });
     montar();
     await entrarComUmItem();
@@ -249,48 +258,113 @@ describe("o Sair no meio de um lançamento (ajuste da revisão)", () => {
 
     await terminarLancamento();
     expect(logout).not.toHaveBeenCalled();
+    expect(screen.getByText(/Adicionando \(1\)/)).toBeInTheDocument();
+    await sair();
     expect(screen.getByRole("alertdialog")).toHaveTextContent("1 item ainda não foi lançado");
     expect(screen.getByRole("alertdialog")).toHaveTextContent("Comanda 33");
     expect(screen.getByRole("button", { name: "Lançar e sair" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Sair sem lançar" })).toBeEnabled();
   });
 
-  it("o Voltar no meio do lançamento: a pergunta some quando ele termina, e ninguém sai do sistema", async () => {
+  it("o Voltar no meio do lançamento: só o Continuar no pedido fica livre, a pergunta some quando ele termina, e ninguém sai do sistema", async () => {
     segurarLancamento({ error: null });
     montar();
     await entrarComUmItem();
     await lancarSemEsperar();
     await clicar(screen.getByRole("button", { name: /Voltar/ }));
     expect(screen.getByRole("alertdialog")).toHaveTextContent("1 item ainda não foi lançado");
+    // O pedido já está indo para a cozinha: "Sair sem lançar" não é verdade.
+    expect(screen.getByRole("button", { name: "Lançar e sair" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Sair sem lançar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continuar no pedido" })).toBeEnabled();
 
     await terminarLancamento();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(logout).not.toHaveBeenCalled();
     expect(screen.getByPlaceholderText("Número da comanda")).toBeInTheDocument();
   });
+});
 
-  it("o Sair tocado de novo enquanto o Lançar e sair grava: a tela sai uma vez só, sem pergunta sobrando", async () => {
+// Segundo ajuste da revisão da rodada 293 (o importante). O "Lançar e sair"
+// guardava a saída antes de esperar o lançamento e a chamava na volta, mesmo
+// que a pessoa já tivesse saído por outro caminho. A saída que o layout passa
+// é a da sessão de agora: uma resposta lenta tiraria do sistema quem entrou
+// depois neste computador. A saída pedida só vale enquanto o fluxo que a pediu
+// está vivo, e acontece uma vez só.
+describe("a saída do Lançar e sair acontece uma vez só (segundo ajuste da revisão)", () => {
+  let soltar;
+  const segurarLancamento = (resposta) => {
+    updatePending = vi.fn(() => new Promise((resolver) => { soltar = () => resolver(resposta); }));
+  };
+  const terminarLancamento = () => act(async () => { soltar(); });
+  const lancarESairSemEsperar = async () => {
+    await sair();
+    await clicar(screen.getByRole("button", { name: "Lançar e sair" }));
+  };
+
+  it("Lançar e sair e depois o Sair: nenhuma escolha de sair aparece, e a saída acontece uma vez só quando o lançamento volta", async () => {
     segurarLancamento({ error: null });
     montar();
     await entrarComUmItem();
+    await lancarESairSemEsperar();
     await sair();
-    await clicar(screen.getByRole("button", { name: "Lançar e sair" }));
-    await sair();
-    expect(screen.getByRole("button", { name: "Lançar e sair" })).toBeDisabled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sair sem lançar" })).toBeNull();
+    expect(screen.getByText(ESPERE_O_LANCAMENTO)).toBeInTheDocument();
+    expect(logout).not.toHaveBeenCalled();
 
     await terminarLancamento();
-    expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(logout).toHaveBeenCalledTimes(1);
   });
 
-  it("sem internet, o lançamento vai para a fila: não sai, e o aviso diz onde o pedido está", async () => {
+  it("Lançar e sair, depois outra tela do menu e o Sair: a saída acontece uma vez só", async () => {
+    segurarLancamento({ error: null });
+    montar({ currentUser: { id: 1, name: "Caixa", username: "caixa1", role: "caixa", permissions: { pdv: true, clientes: true } } });
+    await entrarComUmItem();
+    await lancarESairSemEsperar();
+    await clicar(screen.getByRole("link", { name: /Clientes/ }));
+    expect(screen.getByText("Tela de clientes")).toBeInTheDocument();
+    await sair();
+    expect(logout).toHaveBeenCalledTimes(1);
+
+    await terminarLancamento();
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("Lançar e sair, depois a tela conectando ao caixa e o Sair: a saída acontece uma vez só", async () => {
+    segurarLancamento({ error: null });
+    const tela = montar();
+    await entrarComUmItem();
+    await lancarESairSemEsperar();
+    tela.mudar({ loading: true });
+    expect(screen.getByText(/Conectando ao caixa/)).toBeInTheDocument();
+    await sair();
+    expect(logout).toHaveBeenCalledTimes(1);
+
+    await terminarLancamento();
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("a tela de vender sai no meio do Lançar e sair: a saída pedida desiste, e ninguém sai quando o lançamento volta", async () => {
+    segurarLancamento({ error: null });
+    const tela = montar();
+    await entrarComUmItem();
+    await lancarESairSemEsperar();
+    tela.mudar({ caixaAberto: false });
+
+    await terminarLancamento();
+    expect(logout).not.toHaveBeenCalled();
+  });
+
+  it("sem internet, o Lançar e sair com o Sair tocado no meio: não sai, e o aviso diz onde o pedido está", async () => {
     segurarLancamento({ error: null, offline: true });
     montar({ redeOnline: false });
     await entrarComUmItem();
-    await lancarSemEsperar();
+    await lancarESairSemEsperar();
     await sair();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
 
     await terminarLancamento();
-    expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(logout).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent(textoDeGuardadosSemInternet(1));
   });

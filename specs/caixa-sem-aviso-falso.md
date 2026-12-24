@@ -111,10 +111,12 @@ O que muda:
 - `src/components/desktop/sidebar/ConfirmarCancelamentoVenda.jsx` e `.css` (novo) (g23: a janela de sucesso)
 - `src/features/pdv/hooks/usePdv.js` (g6: `cobradaAqui`; g18: a guarda de saída, `continuarNoPedido`,
   `sairSemLancar`, `lancarESair`, e o `handleLancar` que devolve se lançou; no ajuste da revisão,
-  `ligarGuardaDeSaida`, `lancar`, `depoisDeLancar` e `gravarComandaVirtual`)
+  `ligarGuardaDeSaida`, `lancar`, `depoisDeLancar` e `gravarComandaVirtual`; no segundo ajuste,
+  `lancamentoEmAndamento`, `saidaAoLancar` e o aviso `ESPERE_O_LANCAMENTO`)
 - `src/features/pdv/desktop/index.jsx` (g18: lê a guarda do contexto do layout; no ajuste, liga a guarda só com
   a tela de vender desenhada)
-- `src/features/pdv/desktop/pdv/ConfirmarVoltar.jsx` (g18: as respostas vêm do `usePdv`)
+- `src/features/pdv/desktop/pdv/ConfirmarVoltar.jsx` (g18: as respostas vêm do `usePdv`; no segundo ajuste, o
+  "Sair sem lançar" também travado no meio de um lançamento)
 - `src/pages/desktop/DesktopLayout.jsx` (g18: `registrarGuardaDeSaida` e o `sair`)
 - `src/features/pdv/hooks/useFinalizarPagamento.js` (g25)
 - `src/components/shared/IndicadorRede.jsx` (g19) e, no ajuste, `src/features/caixa/regras/esperaDaFila.js`
@@ -196,18 +198,31 @@ O que muda:
 - **g5, espelho do delivery fechado:** já não contava (`status !== "closed"`), e continua não contando.
 - **g18 no computador, a comanda em uso por outra pessoa:** "Lançar e sair" não grava (o aviso diz quem está
   usando) e não sai.
-- **g18 no computador, Sair no meio de um lançamento:** o carrinho ainda tem os itens, a pergunta aparece e o
-  "Lançar e sair" fica travado até o lançamento terminar. Desde o ajuste da revisão, quando ele termina: gravado
-  no banco, a pergunta fecha e a tela sai; foi para a fila (sem internet), a pergunta fecha, a tela não sai e o
-  aviso diz onde o pedido está; falhou, a pergunta fica, com o item e o botão liberado. Do Voltar, a pergunta
-  fecha e a tela fica na lista.
+- **g18 no computador, Sair no meio de um lançamento** (o botão "Lançar pedido" ou o "Lançar e sair"): desde o
+  segundo ajuste da revisão, o Sair não sai nem pergunta, e o aviso diz "O pedido está sendo lançado. Espere
+  terminar para sair.", a regra do celular no meio de um envio (rodada 281). Nenhuma escolha tira do sistema
+  antes de o lançamento voltar. Do "Lançar pedido", a saída não fica guardada: terminado o lançamento, o Sair
+  seguinte decide com o carrinho de então (vazio, sai; com o item, porque falhou, pergunta com as escolhas
+  liberadas). Do "Lançar e sair", a saída já pedida segue o caminho dele: gravado no banco, sai, uma vez só; na
+  fila, não sai e avisa; falhou, não sai. (No ajuste anterior, o Sair abria a pergunta com o "Lançar e sair"
+  travado e o "Sair sem lançar" ativo, que tirava do sistema com o envio ainda em andamento.)
+- **g18 no computador, Voltar no meio de um lançamento:** a pergunta aparece com o item e só o "Continuar no
+  pedido" livre: o "Lançar e sair" e o "Sair sem lançar" ficam travados, porque o pedido já está indo para a
+  cozinha. Quando o lançamento termina, a pergunta fecha e a tela fica na lista.
 - **g18 no computador, o caixa fechado ou a tela conectando ao caixa** (ajuste da revisão, A-1): não há como
   lançar, e o Sair sai direto, como no celular. A pergunta que estava aberta quando o caixa fechou sai junto e
   não volta sozinha quando ele reabre; o item continua no carrinho, e o Sair seguinte pergunta de novo.
 - **g18 no computador, o carrinho esvazia com a pergunta aberta** (a comanda encerrada em outro aparelho, ou a
   trava pega por outro): a pergunta fecha, o aviso da tela diz o que houve, e ninguém sai do sistema.
-- **g18 no computador, o Sair tocado de novo enquanto o "Lançar e sair" grava:** a pergunta reabre, travada, e
-  a saída acontece uma vez só.
+- **g18 no computador, o Sair tocado de novo enquanto o "Lançar e sair" grava:** a pergunta não reabre; o
+  aviso pede para esperar, e a saída acontece uma vez só, quando o lançamento volta gravado (corrigido no
+  segundo ajuste da revisão: antes a pergunta reabria com o "Sair sem lançar" ativo, que saía na hora, e o
+  "Lançar e sair" saía de novo na volta).
+- **g18 no computador, a tela de vender sai no meio do "Lançar e sair"** (o caixa fecha, a tela volta a conectar
+  ao caixa, ou outra tela do menu): a saída pedida desiste, como a pergunta aberta no A-1. Se a pessoa toca o
+  Sair ali, sai na hora, e o lançamento que volta depois não tira do sistema de novo (nem quem entrou depois
+  neste computador). Se não toca, o lançamento volta e ninguém sai: ela continua no sistema e toca o Sair de
+  novo. O lançamento em si continua e grava (ver Resíduos).
 - **g18 no computador, a gaveta do menu na tela estreita:** o Sair fecha a gaveta e pergunta.
 - **g18 no computador, outra tela aberta** (Relatório, Clientes): não registra guarda, e o Sair sai direto.
 - **g18 no celular, o aviso de caixa fechado:** lá não há como lançar, e o Sair não pergunta pelo carrinho (a
@@ -315,20 +330,24 @@ mostra o aviso quando não há saída do sistema pedida.
     estava aberta quando ele fechou; de volta à venda, o item continua e o Sair pergunta de novo. Prova: o mesmo
     arquivo, "o Sair tocado com o caixa fechado não deixa pergunta para quando o caixa reabrir" e "a pergunta
     aberta sai quando o caixa fecha e não volta sozinha quando ele reabre".
-23. O Sair no meio de um lançamento pergunta com o "Lançar e sair" travado; gravado o pedido, a pergunta fecha e
-    a tela sai; com falha, a pergunta fica com o item e o botão liberado; do Voltar, a pergunta fecha e a tela
-    fica na lista. Prova: o mesmo arquivo, "a pergunta espera o lançamento e, gravado o pedido, sai sem perguntar
-    de novo", "o lançamento que falha deixa a pergunta aberta, com o item e o Lançar e sair liberado" e "o Voltar
-    no meio do lançamento: ...".
-24. O Sair tocado de novo enquanto o "Lançar e sair" grava sai uma vez só, sem pergunta sobrando. Prova: o mesmo
-    arquivo, "o Sair tocado de novo enquanto o Lançar e sair grava: ...".
+23. (Corrigido no segundo ajuste.) O Sair no meio de um lançamento não sai nem pergunta, e o aviso pede para
+    esperar; terminado, o Sair seguinte sai direto, ou, com falha, pergunta com o item e as escolhas liberadas;
+    do Voltar, só o "Continuar no pedido" fica livre, a pergunta fecha quando o lançamento termina e a tela fica
+    na lista. Prova: o mesmo arquivo, "o Sair no meio do Lançar pedido não pergunta nem sai: ...", "o lançamento
+    que falha: o item fica, e o Sair seguinte pergunta com as escolhas liberadas" e "o Voltar no meio do
+    lançamento: ...".
+24. (Corrigido no segundo ajuste.) O Sair tocado de novo enquanto o "Lançar e sair" grava não reabre a pergunta
+    nem oferece saída, e a saída acontece uma vez só, na volta do lançamento. Prova: o mesmo arquivo, "Lançar e
+    sair e depois o Sair: nenhuma escolha de sair aparece, e a saída acontece uma vez só quando o lançamento
+    volta".
 25. A pergunta aberta fecha quando o carrinho esvazia por outro aparelho, com o aviso, sem sair. Prova: o mesmo
     arquivo, "a comanda encerrada em outro aparelho com a pergunta aberta: ...".
 26. No computador, sem internet, o "Lançar e sair" não sai e o aviso diz que o pedido ficou guardado e para
     continuar no sistema, sem o "Pedido lançado!"; vale para a comanda aberta agora, que foi para a fila, e para o
-    Sair no meio de um lançamento que foi para a fila. Prova: o mesmo arquivo, "o pedido foi para a fila do
-    computador: ...", "a comanda aberta agora, que foi para a fila, também segura a saída" e "sem internet, o
-    lançamento vai para a fila: ...".
+    "Lançar e sair" com o Sair tocado no meio (corrigido no segundo ajuste: o Sair no meio do "Lançar pedido" não
+    guarda mais saída nenhuma). Prova: o mesmo arquivo, "o pedido foi para a fila do computador: ...", "a comanda
+    aberta agora, que foi para a fila, também segura a saída" e "sem internet, o Lançar e sair com o Sair tocado
+    no meio: ...".
 27. O aviso do que espera na fila não mostra número, nos três motivos. Prova: `esperaDaFila.test.js`, "o texto do
     aviso diz o que espera e por quê, sem o número de operações da fila", e os 6 testes de
     `AppContext.vendaDaFilaNuncaSome.test.jsx` que leem o indicador (com a quantidade conferida em
@@ -362,6 +381,81 @@ mostra o aviso quando não há saída do sistema pedida.
 frase de exemplo do `IndicadorRede.test.jsx`. `npm run lint` sem erro; `npm test` com 699 de 699 arquivos e 11352
 de 11352 testes, na primeira volta; `npm run build` limpo. Sem migration e sem banco.
 
+## Segundo ajuste da revisão (2026-12-24)
+A revisão independente do ajuste deixou 1 ponto obrigatório (importante) e 1 menor. Os dois foram conferidos no
+código e reproduzidos em teste antes de mexer, e os dois foram corrigidos.
+
+1. **O logout do "Lançar e sair" ficava guardado e rodava de novo depois que a pessoa já tinha saído**
+   (`usePdv.js`, importante). Confirmado. O `lancarESair` guardava a saída numa variável antes de esperar o
+   lançamento e, na volta, chamava `depoisDeLancar(fecharPerguntaDeSair() ?? sair, naFila)`. A saída que o
+   layout passa é o `logout` estável da sessão (`useFuncaoEstavel`), que sempre tira quem está no sistema
+   agora. Reproduzido com o `updatePending` segurado nos três caminhos da revisão: "Lançar e sair", Sair e
+   "Sair sem lançar" (S2); "Lançar e sair", outra tela do menu e Sair (S8); "Lançar e sair", a tela conectando
+   ao caixa e Sair (S5, aberto pelo A-1). Nos dois últimos, o teste novo deu "expected vi.fn() to be called 1
+   times, but got 2 times". Correção, pelo caminho que a revisão sugeriu: a saída pedida vai para um ref
+   (`saidaAoLancar`), marcado com o pedido daquele toque. A limpeza do `ligarGuardaDeSaida` (a tela de vender
+   saiu, ou a Frente de Caixa desmontou) e o `sairSemLancar` o apagam; na volta do lançamento, a saída só
+   acontece se o ref ainda guarda aquele mesmo pedido, e quem a usa o apaga. Conferir o usuário de agora não
+   bastaria: a mesma pessoa que entra de novo seria tirada outra vez, e o `logout` é a mesma função para todo
+   Sair, então comparar a função também não separa um pedido do outro. Com a tela de vender fora, a saída
+   pedida desiste, como a pergunta aberta no A-1: o lançamento que volta não tira ninguém do sistema, e a
+   pessoa que não tocou o Sair continua no sistema e toca de novo.
+2. **O "Sair sem lançar" ativo no meio de um lançamento** (`ConfirmarVoltar.jsx`, menor). Confirmado: o Sair
+   tocado durante o "Lançar pedido" abria a pergunta com só o "Lançar e sair" travado, e o "Sair sem lançar"
+   tirava do sistema com o envio ainda em andamento; sem internet, o pedido caía na fila do aparelho sem
+   ninguém no sistema e sem aviso. Dos dois caminhos da revisão, foi o do celular (rodada 281, ajuste 2 da
+   revisão, `useMobilePage.pedirSair`): no meio de um lançamento, a guarda do Sair não abre a pergunta e avisa
+   "O pedido está sendo lançado. Espere terminar para sair." O lançamento em andamento é lido num ref
+   (`lancamentoEmAndamento`), ligado e desligado pelo próprio `lancar`, porque o estado `salvando` só chega à
+   guarda no próximo desenho. Isso também fecha o S2 do ponto 1: o Sair de novo no meio do "Lançar e sair" não
+   oferece mais saída nenhuma. E a pergunta do Voltar, aberta no meio de um lançamento, trava também o "Sair
+   sem lançar" (a frase "eles somem do pedido" não é verdade com o pedido já indo para a cozinha, que o
+   imprimiria mesmo assim); só o "Continuar no pedido" fica livre, e a pergunta fecha quando o lançamento
+   termina. Por que não o outro caminho (só travar o botão e manter a pergunta aberta): a pergunta mostraria
+   "Se você sair agora sem lançar, eles somem do pedido" com as duas saídas travadas, uma frase falsa na tela,
+   e o computador ficaria diferente do celular para a mesma situação.
+
+Com isso, o botão "Lançar pedido" não sai mais do sistema em caso nenhum (`handleLancar`): quem sai depois de
+lançar é só o "Lançar e sair". O critério 23, o 24, o 26 e os casos de borda do Sair no meio de um lançamento
+foram corrigidos acima (o 24 e o caso "a pergunta reabre, travada" descreviam o defeito).
+
+### Critérios novos
+31. "Lançar e sair", depois outra tela do menu e o Sair: a pessoa sai uma vez, e o lançamento que volta não tira
+    do sistema de novo. Prova: `DesktopLayout.sairComCarrinho.test.jsx`, "Lançar e sair, depois outra tela do menu
+    e o Sair: a saída acontece uma vez só".
+32. "Lançar e sair", depois a tela conectando ao caixa e o Sair: a pessoa sai uma vez, e o lançamento que volta
+    não tira do sistema de novo. Prova: o mesmo arquivo, "Lançar e sair, depois a tela conectando ao caixa e o
+    Sair: ...".
+33. A tela de vender sai no meio do "Lançar e sair" (o caixa fecha) e ninguém toca o Sair: o lançamento volta e
+    ninguém sai do sistema. Prova: o mesmo arquivo, "a tela de vender sai no meio do Lançar e sair: ...".
+34. Nenhuma escolha tira do sistema antes de o lançamento voltar: o Sair no meio do "Lançar pedido" e no meio do
+    "Lançar e sair" mostra o aviso de esperar e não abre a pergunta, e a pergunta do Voltar no meio de um
+    lançamento tem o "Sair sem lançar" travado. Prova: os critérios 23, 24 e 26 acima.
+
+### Vistos falhando antes da correção, pelo motivo certo
+Com o `usePdv.js` e o `ConfirmarVoltar.jsx` do ajuste anterior (2e70c099), 7 dos testes novos ou reescritos de
+`DesktopLayout.sairComCarrinho.test.jsx` falharam:
+- "Lançar e sair, depois outra tela do menu e o Sair" e "Lançar e sair, depois a tela conectando ao caixa e o
+  Sair": "expected vi.fn() to be called 1 times, but got 2 times" (o logout duplicado, ponto 1).
+- "a tela de vender sai no meio do Lançar e sair": "expected vi.fn() to not be called at all, but actually been
+  called 1 times" (a saída guardada que rodava sem a tela de vender).
+- "o Sair no meio do Lançar pedido não pergunta nem sai", "Lançar e sair e depois o Sair" e "sem internet, o
+  Lançar e sair com o Sair tocado no meio": "expected <div> to be null" (a pergunta reaberta no meio do
+  lançamento, com a saída oferecida).
+- "o Voltar no meio do lançamento": "Received element is not disabled" (o "Sair sem lançar").
+O "lançamento que falha: o item fica, e o Sair seguinte pergunta com as escolhas liberadas" passou antes e
+depois, como controle (com o código anterior, a pergunta já estava aberta quando o Sair foi tocado de novo).
+
+### Resultado do segundo ajuste
+34 de 34 critérios em sim (o 23, o 24 e o 26 corrigidos). Testes novos: 4 (o S8, o S5, a saída que desiste e o
+Lançar e sair com o Sair no meio, este no lugar do teste do Sair no meio do lançamento sem internet, que saiu);
+reescritos: 4 (o Sair no meio do "Lançar pedido", o lançamento que falha, o Voltar no meio do lançamento e o Sair
+de novo no meio do "Lançar e sair", que descrevia o defeito). O arquivo vai de 19 para 22 testes. `npm run lint`
+sem erro; `npm run build` limpo; sem migration e sem banco. `npm test`: na primeira volta, 698 de 699 arquivos e
+11354 de 11355 testes, com o guarda dos rótulos dos manuais (`manuaisRotulosGuard.test.js`, que este ajuste não
+toca) estourando o limite de 5 segundos, com a máquina em carga 11 a 14 por outras rodadas; sozinho, ele passa,
+9 de 9.
+
 ## Resíduos
 - **O manual do caixa** (`src/features/manuais/conteudo/caixa.js`, linha 160, da rodada 291) ainda diz "o aviso
   diz quantos estão guardados para enviar". Texto novo sugerido: "Quando já há pedidos esperando, o aviso diz
@@ -386,3 +480,10 @@ de 11352 testes, na primeira volta; `npm run build` limpo. Sem migration e sem b
   comum seria outra decisão.
 - **Num celular de 360x640, o "Lançar pedido" do teclado da comanda fica abaixo da dobra** (o corpo da folha
   rola). Já ficava antes desta rodada; com a g22, fica 14 px mais abaixo.
+- **O Sair fora da tela de vender, com um lançamento ainda em andamento** (o caixa fechou ou a tela voltou a
+  conectar ao caixa no meio dele, ou a pessoa foi para outra tela do menu), sai na hora, pela regra do A-1, e o
+  lançamento continua e grava depois da saída; sem internet, ele fica na fila do aparelho até alguém entrar. Só
+  a tela de vender sabe que há um lançamento correndo, e a outra tela do menu já não tem a Frente de Caixa
+  desenhada. Segurar a saída nesses casos pede uma guarda de envio no layout, que valha fora da Frente de
+  Caixa; é a mesma frente do resíduo da navegação acima. O segundo ajuste garante só que a volta desse
+  lançamento não tira ninguém do sistema.
