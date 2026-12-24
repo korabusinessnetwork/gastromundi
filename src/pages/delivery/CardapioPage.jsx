@@ -245,29 +245,36 @@ export default function CardapioPage() {
   // continuava "Fechado no momento" para sempre. Aqui o cardápio é lido de
   // novo sem a tela cheia de carregando: a sacola, a etapa aberta e o que
   // foi digitado ficam como estão, e revisarSacola marca o que mudou.
-  // Cada leitura ganha um número; só a mais recente vale. Falha não apaga
-  // o cardápio que já está na tela.
+  // Cada leitura ganha um número na saída, e o cardápio que chega só entra na
+  // tela se nenhuma leitura que saiu depois já entrou: a que começou antes e
+  // chega depois não passa por cima. Falha não apaga o cardápio que já está
+  // na tela, e não anula as outras leituras no ar (ajuste da rodada 292: a
+  // leitura do toque que falhava descartava a releitura que dizia que a loja
+  // fechou). Devolve o cardápio mais novo que entrou, ou null na falha.
   const leituraCardapio = useRef(0);
+  const leituraNaTela = useRef({ numero: 0, cardapio: null });
   const atualizarCardapio = useCallback(async () => {
     const minha = ++leituraCardapio.current;
     const { data, error } = await carregarCardapio(slug);
-    if (minha !== leituraCardapio.current) return;
-    if (!error && data) setCardapio(data);
+    if (error || !data) return null;
+    if (minha > leituraNaTela.current.numero) {
+      leituraNaTela.current = { numero: minha, cardapio: data };
+      setCardapio(data);
+    }
+    return leituraNaTela.current.cardapio;
   }, [slug]);
   useRepetirEnquantoVisivel(atualizarCardapio, INTERVALO_CARDAPIO_MS, !!cardapio);
 
   // Pedir de novo (rodada 292): a sacola refeita diz "com os preços de hoje",
   // e o cardápio acima pode ter até 2 minutos. O toque lê de novo antes de
   // montar, e a leitura entra também na página, porque é o cardápio dela que
-  // manda no preço da sacola (revisarSacola). Ela ganha número como as de
-  // segundo plano: a que começou antes e chega depois não passa por cima.
+  // manda no preço da sacola (revisarSacola). Se uma releitura que saiu depois
+  // já entrou, o toque monta com ela: a sacola e a página contam o mesmo preço.
   const lerCardapioParaPedirDeNovo = useCallback(async () => {
-    ++leituraCardapio.current;
-    const { data, error } = await carregarCardapio(slug);
-    if (error || !data) return { erro: true };
-    setCardapio(data);
-    return { cardapio: data, travado: motivoParaNaoPedir(data, recusouSemPedidos) };
-  }, [slug, recusouSemPedidos]);
+    const cardapioDeAgora = await atualizarCardapio();
+    if (!cardapioDeAgora) return { erro: true };
+    return { cardapio: cardapioDeAgora, travado: motivoParaNaoPedir(cardapioDeAgora, recusouSemPedidos) };
+  }, [atualizarCardapio, recusouSemPedidos]);
 
   // ── Histórico deste aparelho ───────────────────────────────────────
   // Carrega junto com o cardápio (não só ao abrir a tela): é o que deixa o

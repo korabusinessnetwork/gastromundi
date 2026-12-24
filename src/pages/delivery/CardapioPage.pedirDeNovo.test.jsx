@@ -467,8 +467,13 @@ describe("Pedir de novo, os preços de hoje", () => {
     await tocar(user, pedirDeNovo());
 
     const botao = screen.getByRole("button", { name: "Conferindo os preços de hoje, pedido 261201-004" });
-    expect(botao).toBeDisabled();
     expect(botao).toHaveTextContent("Conferindo os preços de hoje…");
+    // Ajuste da revisão: espera sem desligar, para o foco não cair no body.
+    expect(botao).toHaveAttribute("aria-disabled", "true");
+    expect(botao).toHaveFocus();
+    const leituras = mockCarregarCardapio.mock.calls.length;
+    await tocar(user, botao);
+    expect(mockCarregarCardapio.mock.calls.length).toBe(leituras);
     expect(screen.queryByText("Sua sacola")).toBeNull();
     expect(sacolaGuardada()).toEqual([]);
 
@@ -520,6 +525,11 @@ describe("Pedir de novo, os preços de hoje", () => {
     expect(pedirDeNovo()).toHaveAccessibleDescription(
       "O estabelecimento está fechado agora. Você pode pedir de novo quando ele abrir."
     );
+    // Ajuste da revisão (A-1): o motivo é anunciado e fica com o foco, que o
+    // botão travado não pode guardar.
+    const motivo = screen.getByRole("alert");
+    expect(motivo).toHaveTextContent("O estabelecimento está fechado agora. Você pode pedir de novo quando ele abrir.");
+    expect(motivo).toHaveFocus();
   });
 
   it("sacola com itens: a resposta também lê, e juntar usa o preço de agora", async () => {
@@ -544,5 +554,65 @@ describe("Pedir de novo, os preços de hoje", () => {
     await act(async () => responder({ data: CARDAPIO, error: null }));
     expect(screen.queryByText("Sua sacola")).toBeNull();
     expect(sacolaGuardada()).toEqual([]);
+  });
+
+  // Ajuste da revisão: tocar no P-2 durante a leitura do P-1 descartava o P-2
+  // sem aviso, e as duas respostas chegando juntas punham os dois na sacola.
+  it("um pedido de cada vez: enquanto um confere os preços, o Pedir de novo dos outros espera", async () => {
+    const user = await abrirCom([{ ...pedidoCom(itemLanche), numero: "P-1" }, { ...pedidoCom(itemLanche), numero: "P-2" }]);
+    let responder;
+    mockCarregarCardapio.mockReturnValueOnce(new Promise((r) => { responder = r; }));
+    const leituras = mockCarregarCardapio.mock.calls.length;
+    await tocar(user, screen.getByRole("button", { name: "Pedir de novo, pedido P-1" }));
+
+    const outro = screen.getByRole("button", { name: "Pedir de novo, pedido P-2" });
+    expect(outro).toBeDisabled();
+    await tocar(user, outro);
+    expect(mockCarregarCardapio.mock.calls.length).toBe(leituras + 1);
+
+    await act(async () => responder({ data: CARDAPIO, error: null }));
+    expect(sacolaGuardada().map((i) => i.nome)).toEqual(["X-Burguer"]);
+  });
+
+  // Ajuste da revisão: a leitura do toque invalidava a releitura de segundo
+  // plano mesmo quando falhava. Com a releitura dizendo que a loja fechou, o
+  // botão continuava tocável por até mais 2 minutos.
+  it("a leitura do toque falha com uma releitura no ar: a releitura ainda vale, e a loja que fechou trava o botão", async () => {
+    const user = await abrirMeusPedidos(itemLanche);
+    let releitura;
+    mockCarregarCardapio.mockReturnValueOnce(new Promise((r) => { releitura = r; }));
+    const leituras = mockCarregarCardapio.mock.calls.length;
+    await act(async () => { vi.advanceTimersByTime(2 * 60 * 1000); });
+    expect(mockCarregarCardapio.mock.calls.length).toBe(leituras + 1);
+
+    semLeitura();
+    await tocar(user, pedirDeNovo());
+    expect(screen.getByRole("alert")).toHaveTextContent(/Não conseguimos conferir os preços de hoje/);
+
+    await act(async () => releitura({ data: { ...CARDAPIO, aberto: false }, error: null }));
+    expect(pedirDeNovo()).toBeDisabled();
+    expect(pedirDeNovo()).toHaveAccessibleDescription(
+      "O estabelecimento está fechado agora. Você pode pedir de novo quando ele abrir."
+    );
+    expect(screen.getByText("Fechado no momento")).toBeInTheDocument();
+  });
+
+  // Ajuste da revisão: no sentido contrário, a leitura do toque que chegava
+  // depois de uma releitura mais nova passava por cima dela.
+  it("uma releitura que começou depois do toque e chegou antes vale: a sacola e a página ficam com o preço dela", async () => {
+    const MAIS_NOVO = { ...CARDAPIO, produtos: [{ ...LANCHE, preco: 36 }, PIZZA, REFRI] };
+    const user = await abrirMeusPedidos(itemLanche);
+    let leituraDoToque;
+    mockCarregarCardapio.mockReturnValueOnce(new Promise((r) => { leituraDoToque = r; }));
+    await tocar(user, pedirDeNovo());
+
+    await atualizarCardapio(MAIS_NOVO);
+    await act(async () => leituraDoToque({ data: COM_PRECO_NOVO, error: null }));
+
+    const painel = within(sacola());
+    // (36 + 2 x 5) x 2, e não os R$ 86,00 da leitura mais velha.
+    expect(painel.getByRole("button", { name: /Ir para a entrega/ })).toHaveTextContent("R$ 92,00");
+    expect(painel.queryByText("Preço atualizado pelo estabelecimento")).toBeNull();
+    expect(sacolaGuardada()[0].preco).toBe(36);
   });
 });

@@ -28,6 +28,7 @@ export default function DeliveryTab({ sz }) {
   // a mesma lógica (o gancho). Aqui ele grava pelo Salvar, junto com o horário,
   // e só quando a pessoa mudou o número que o campo mostrava.
   const idWhatsapp = useId();
+  const idAjudaEspelho = useId();
   const campoWhatsappRef = useRef(null);
   const whatsapp = useCampoWhatsappDaLoja();
   const { carregar: carregarWhatsapp } = whatsapp;
@@ -241,14 +242,19 @@ export default function DeliveryTab({ sz }) {
           criar_pedido_delivery exigem products.active), então desabilitar no
           cadastro tira do site com a opção ligada ou desligada. O que ela muda
           é a chave do produto no Delivery (gatilho da 20261213): ligada,
-          desliga junto e liga de novo ao reabilitar; desligada, fica como
-          estava. Tirar do delivery nunca mexe no balcão. */}
+          desliga junto e, ao reabilitar, liga mesmo que o dono a tivesse
+          desligado antes (o gatilho grava disponivel = active); desligada,
+          fica como estava. Tirar do delivery nunca mexe no balcão.
+          Ajuste da revisão: o título fica como está (decisão do dono), e com
+          a chave desligada ele sozinho sugere que desabilitar não tira do
+          site; por isso o texto de ajuda descreve a chave para o leitor de
+          tela (aria-describedby). */}
       <div className="geral-tab__card">
         <div className="geral-tab__texto">
           <div className="geral-tab__titulo">Desabilitar no cadastro tira do cardápio online</div>
-          <div className="geral-tab__ajuda">
+          <div className="geral-tab__ajuda" id={idAjudaEspelho}>
             {config?.espelhar_desabilitado
-              ? "Ligado: desabilitar em Cadastro Produtos tira o produto do cardápio online e desliga também a chave dele no Delivery. Ao reabilitar, a chave liga de novo e o produto volta ao cardápio online. Tirar do delivery nunca tira do balcão."
+              ? "Ligado: desabilitar em Cadastro Produtos tira o produto do cardápio online e desliga também a chave dele no Delivery. Ao reabilitar, a chave do Delivery liga, mesmo que estivesse desligada antes, e o produto volta ao cardápio online. Tirar do delivery nunca tira do balcão."
               : "Desligado: desabilitar em Cadastro Produtos tira o produto do cardápio online do mesmo jeito, porque o cardápio online só mostra o que está à venda no PDV. Só a chave dele no Delivery continua como estava: ao reabilitar, o produto volta ao cardápio online se essa chave estiver ligada. Tirar do delivery nunca tira do balcão."}
           </div>
         </div>
@@ -262,6 +268,7 @@ export default function DeliveryTab({ sz }) {
           className={`geral-tab__toggle${config?.espelhar_desabilitado ? " geral-tab__toggle--ligada" : ""}`}
           aria-pressed={!!config?.espelhar_desabilitado}
           aria-label="Desabilitar no cadastro do PDV tira o produto do cardápio online"
+          aria-describedby={idAjudaEspelho}
         >
           <span className="geral-tab__toggle-bolinha" />
         </button>

@@ -9,6 +9,9 @@
 // Rodada 292: cada toque lê o cardápio de agora (lerCardapio) antes de montar,
 // e sem essa leitura a sacola não muda.
 import { describe, it, expect, vi } from "vitest";
+import { useState } from "react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { render, screen, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -178,11 +181,21 @@ describe("PedirDeNovo, o cardápio de agora (rodada 292)", () => {
     lerCardapio.mockReturnValueOnce(new Promise((r) => { responder = r; }));
     await tocar(user, screen.getByRole("button", { name: "Trocar por este pedido" }));
 
+    // Esperar não é desligar: o botão tocado fica com o foco (rodada 292,
+    // ajuste), e os outros dois e o Voltar avisam que esperam.
     const trocar = screen.getByRole("button", { name: "Conferindo os preços de hoje…" });
-    expect(trocar).toBeDisabled();
     expect(trocar).toHaveAttribute("aria-busy", "true");
-    expect(screen.getByRole("button", { name: "Juntar com a sacola" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Voltar" })).toBeDisabled();
+    expect(trocar).toHaveFocus();
+    for (const nome of ["Conferindo os preços de hoje…", "Juntar com a sacola", "Voltar"]) {
+      const alvo = screen.getByRole("button", { name: nome });
+      expect(alvo).not.toBeDisabled();
+      expect(alvo).toHaveAttribute("aria-disabled", "true");
+    }
+    // Tocar nos que esperam não faz nada: nem outra leitura, nem voltar.
+    await user.click(screen.getByRole("button", { name: "Juntar com a sacola" }));
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(lerCardapio).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("group", { name: "Sua sacola já tem itens" })).toBeInTheDocument();
     expect(onRefazer).not.toHaveBeenCalled();
 
     await act(async () => responder({ cardapio: CARDAPIO, travado: "" }));
@@ -226,11 +239,26 @@ describe("PedirDeNovo, o cardápio de agora (rodada 292)", () => {
     }
   });
 
-  it("a leitura diz que a loja não aceita pedido agora: nada vai para a sacola", async () => {
-    const { user, onRefazer } = abrir({ lerCardapio: lendo(CARDAPIO, "O estabelecimento está fechado agora.") });
+  it("enquanto lê, o botão fica com o foco e o toque repetido não lê de novo; na falha, o foco continua nele", async () => {
+    let responder;
+    const lerCardapio = vi.fn(() => new Promise((r) => { responder = r; }));
+    const { user, onRefazer } = abrir({ lerCardapio });
     await tocar(user, botao());
+
+    // Desligar o botão focado mandaria o foco para o body: quem usa teclado ou
+    // leitor de tela perderia o lugar dentro de Meus pedidos.
+    const conferindo = screen.getByRole("button", { name: "Conferindo os preços de hoje, pedido 260730-001" });
+    expect(conferindo).toHaveFocus();
+    expect(conferindo).not.toBeDisabled();
+    expect(conferindo).toHaveAttribute("aria-disabled", "true");
+    await tocar(user, conferindo);
+    expect(lerCardapio).toHaveBeenCalledTimes(1);
+
+    await act(async () => responder({ erro: true }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/Não conseguimos conferir os preços de hoje/);
+    expect(botao()).toHaveFocus();
+    expect(botao()).not.toHaveAttribute("aria-disabled");
     expect(onRefazer).not.toHaveBeenCalled();
-    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("a lista fechou durante a leitura: a resposta que chega depois não mexe na sacola", async () => {
@@ -242,5 +270,147 @@ describe("PedirDeNovo, o cardápio de agora (rodada 292)", () => {
     unmount();
     await act(async () => responder({ cardapio: CARDAPIO, travado: "" }));
     expect(onRefazer).not.toHaveBeenCalled();
+  });
+});
+
+// Rodada 292, ajuste da revisão (A-1): o toque descobre que a loja fechou desde
+// que a página abriu. A página passa a travar o botão com o motivo; o botão
+// travado não pode ficar com o foco, e o motivo precisa ser dito a quem não vê
+// a tela. Aqui a "página" é um dublê pequeno: a leitura dela trava o botão,
+// como a de verdade faz ao gravar o cardápio novo.
+describe("PedirDeNovo, a loja fechou entre a abertura da página e o toque", () => {
+  const MOTIVO = "O estabelecimento está fechado agora. Você pode pedir de novo quando ele abrir.";
+
+  function abrirComPagina({ itensNaSacola = 0 } = {}) {
+    const onRefazer = vi.fn();
+    const lerCardapio = vi.fn();
+    let travar;
+    function Pagina() {
+      const [travado, setTravado] = useState("");
+      travar = setTravado;
+      lerCardapio.mockImplementation(async () => {
+        setTravado(MOTIVO);
+        return { cardapio: { ...CARDAPIO, aberto: false }, travado: MOTIVO };
+      });
+      return (
+        <PedirDeNovo
+          pedido={pedido(item())}
+          lerCardapio={lerCardapio}
+          travado={travado}
+          itensNaSacola={itensNaSacola}
+          onRefazer={onRefazer}
+          onVerCardapio={vi.fn()}
+        />
+      );
+    }
+    render(<Pagina />);
+    return { onRefazer, lerCardapio, travar: (motivo) => act(() => travar(motivo)), user: userEvent.setup() };
+  }
+
+  it("a leitura diz que a loja fechou: o motivo é anunciado, recebe o foco, e nada vai para a sacola", async () => {
+    const { user, onRefazer, lerCardapio } = abrirComPagina();
+    await tocar(user, botao());
+
+    expect(lerCardapio).toHaveBeenCalledTimes(1);
+    expect(onRefazer).not.toHaveBeenCalled();
+    const motivo = screen.getByRole("alert");
+    expect(motivo).toHaveTextContent(MOTIVO);
+    expect(motivo).toHaveFocus();
+    expect(botao()).toBeDisabled();
+    expect(botao()).toHaveAccessibleDescription(MOTIVO);
+    expect(screen.queryByText("Nada deste pedido está disponível hoje.")).toBeNull();
+  });
+
+  it("com a pergunta aberta, Juntar descobre que a loja fechou: o foco vai para o motivo, e não para o body", async () => {
+    const { user, onRefazer, lerCardapio } = abrirComPagina({ itensNaSacola: 2 });
+    lerCardapio.mockImplementationOnce(async () => ({ cardapio: CARDAPIO, travado: "" }));
+    await tocar(user, botao());
+    await tocar(user, screen.getByRole("button", { name: "Juntar com a sacola" }));
+
+    expect(onRefazer).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Juntar com a sacola" })).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(MOTIVO);
+    expect(screen.getByRole("alert")).toHaveFocus();
+  });
+
+  it("a loja reabre e depois fecha sem toque: o motivo volta calado e não puxa o foco", async () => {
+    const { user, travar } = abrirComPagina();
+    await tocar(user, botao());
+    expect(screen.getByRole("alert")).toHaveFocus();
+
+    await travar("");
+    expect(botao()).toBeEnabled();
+    botao().focus();
+    await travar(MOTIVO);
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText(MOTIVO)).not.toHaveFocus();
+    expect(botao()).toHaveAccessibleDescription(MOTIVO);
+  });
+});
+
+// Rodada 292, ajuste da revisão: tocar no P-2 durante a leitura do P-1
+// descartava o P-2 sem aviso, e as duas respostas chegando juntas punham os
+// dois pedidos na sacola. Meus pedidos diz a cada botão quando outro pedido
+// está lendo.
+describe("PedirDeNovo, um pedido de cada vez", () => {
+  it("outro pedido da lista está conferindo os preços: este botão espera e não lê", async () => {
+    const { user, lerCardapio, onRefazer } = abrir({ outroLendo: true });
+    expect(botao()).toBeDisabled();
+    await tocar(user, botao());
+    expect(lerCardapio).not.toHaveBeenCalled();
+    expect(onRefazer).not.toHaveBeenCalled();
+  });
+
+  it("com a pergunta aberta, Juntar e Trocar esperam também, e voltam quando a outra leitura termina", async () => {
+    const props = { pedido: pedido(item()), lerCardapio: lendo(), itensNaSacola: 1, onRefazer: vi.fn(), onVerCardapio: vi.fn(), travado: "" };
+    const { rerender } = render(<PedirDeNovo {...props} outroLendo={false} />);
+    const user = userEvent.setup();
+    await tocar(user, botao());
+    rerender(<PedirDeNovo {...props} outroLendo />);
+
+    for (const nome of ["Juntar com a sacola", "Trocar por este pedido"]) {
+      expect(screen.getByRole("button", { name: nome })).toBeDisabled();
+      await tocar(user, screen.getByRole("button", { name: nome }));
+    }
+    expect(props.lerCardapio).toHaveBeenCalledTimes(1);
+    expect(props.onRefazer).not.toHaveBeenCalled();
+
+    rerender(<PedirDeNovo {...props} outroLendo={false} />);
+    await tocar(user, screen.getByRole("button", { name: "Juntar com a sacola" }));
+    expect(props.onRefazer).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Ajuste da revisão (A-2): o Voltar ficava desligado durante a leitura com a
+// mesma cara de ligado (a cor do autor vence o cinza do navegador, e o hover
+// acendia). O jsdom não aplica CSS, então a regra é cobrada no arquivo. Vale
+// para os dois jeitos de esperar: `disabled` (loja fechada, outro pedido
+// lendo) e `aria-disabled` (o próprio toque lendo, sem perder o foco).
+describe("PedirDeNovo, o que espera tem cara de quem espera", () => {
+  const CSS = readFileSync(join(__dirname, "PedirDeNovo.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const regras = [...CSS.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, seletores, corpo]) => ({
+    seletores: seletores.split(",").map((s) => s.trim()),
+    corpo,
+  }));
+  const corpoDe = (seletor) => regras.find((r) => r.seletores.includes(seletor))?.corpo ?? "";
+
+  it.each([".pedir-de-novo__botao", ".pedir-de-novo__voltar"])(
+    "%s desligado ou esperando fica apagado e sem a mãozinha",
+    (classe) => {
+      for (const estado of [":disabled", '[aria-disabled="true"]']) {
+        expect(corpoDe(`${classe}${estado}`), `${classe}${estado}`).toMatch(/opacity:\s*0\.55/);
+        expect(corpoDe(`${classe}${estado}`), `${classe}${estado}`).toMatch(/cursor:\s*not-allowed/);
+      }
+    }
+  );
+
+  it("o hover não acende botão que espera", () => {
+    const hovers = regras.flatMap((r) => r.seletores).filter((s) => /^\.pedir-de-novo__(botao|voltar)/.test(s) && s.includes(":hover"));
+    expect(hovers.some((s) => s.startsWith(".pedir-de-novo__voltar"))).toBe(true);
+    for (const seletor of hovers) {
+      expect(seletor).toContain(":not(:disabled)");
+      expect(seletor).toContain(':not([aria-disabled="true"])');
+    }
   });
 });

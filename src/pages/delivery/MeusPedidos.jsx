@@ -160,6 +160,7 @@ function Pedido({ pedido, agora, pedirDeNovo, onVerCardapio, whatsappDaLoja }) {
 /**
  * `pedirDeNovo` é o que o botão de cada pedido precisa saber da página:
  * { lerCardapio, travado, itensNaSacola, onRefazer } (ver PedirDeNovo.jsx).
+ * Daqui cada botão recebe também `outroLendo`: um pedido de cada vez.
  * `whatsappDaLoja` é o número do botão "Falar com a loja no WhatsApp" de cada
  * pedido; null esconde o botão.
  */
@@ -186,6 +187,25 @@ export default function MeusPedidos({
   const [agora, setAgora] = useState(() => Date.now());
   useRepetirEnquantoVisivel(() => setAgora(Date.now()), TIQUE_DO_ROTULO_MS, temPedidos);
   const rotulo = rotuloAtualizacao(atualizadoEm, Math.max(agora, Number(atualizadoEm) || 0));
+
+  // Pedir de novo, um pedido de cada vez (ajuste da rodada 292): enquanto um
+  // confere os preços, o botão dos outros espera. Antes, tocar no segundo
+  // durante a leitura do primeiro o descartava calado, e as duas respostas
+  // chegando juntas punham os dois pedidos na sacola.
+  const [lendoNumero, setLendoNumero] = useState(null);
+  const pedirDeNovoDo = (numero) =>
+    pedirDeNovo && {
+      ...pedirDeNovo,
+      outroLendo: lendoNumero !== null && lendoNumero !== numero,
+      lerCardapio: async () => {
+        setLendoNumero(numero);
+        try {
+          return await pedirDeNovo.lerCardapio();
+        } finally {
+          setLendoNumero((atual) => (atual === numero ? null : atual));
+        }
+      },
+    };
 
   return (
     <div className="modal-fundo" {...fundo}>
@@ -239,7 +259,7 @@ export default function MeusPedidos({
               key={p.numero}
               pedido={p}
               agora={agora}
-              pedirDeNovo={pedirDeNovo}
+              pedirDeNovo={pedirDeNovoDo(p.numero)}
               onVerCardapio={onFechar}
               whatsappDaLoja={whatsappDaLoja}
             />

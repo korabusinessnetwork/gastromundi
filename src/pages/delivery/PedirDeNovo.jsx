@@ -14,6 +14,11 @@
 // agora antes de montar, com o botão dizendo que está conferindo. Sem essa
 // leitura (sem internet, ou erro) a tela diz isso e a sacola não muda: montar
 // com o preço velho seria mostrar o aviso ao lado do número errado.
+//
+// Ajuste da revisão da rodada 292: esperar a leitura não desliga o botão
+// tocado (o botão desligado perde o foco, que cai no body), só o marca como
+// ocupado; um pedido lendo faz os outros esperarem; e a loja que fechou desde
+// que a página abriu é dita em voz alta, com o foco indo para o motivo.
 // ──────────────────────────────────────────────────────────────────
 import { useEffect, useId, useRef, useState } from "react";
 import { pedidoPodeSerRefeito, refazerPedido } from "@/features/delivery/regras/pedirDeNovo";
@@ -38,12 +43,22 @@ function fraseDaFalha() {
  *   lê no banco o cardápio de agora (e o põe na página). Devolve o cardápio e,
  *   quando a loja não aceita pedido nesse instante, o motivo; ou erro
  * @param {string} props.travado por que não dá para pedir agora; vazio quando dá
+ * @param {boolean} props.outroLendo outro pedido da lista está conferindo os
+ *   preços: este espera, para não montarem a sacola os dois ao mesmo tempo
  * @param {number} props.itensNaSacola quantas unidades já estão na sacola
  * @param {(refeito: object, modo: {juntar: boolean, numero: string}) => void} props.onRefazer
  *   juntar falso tira da sacola o que já estava lá; numero é o do pedido
  * @param {() => void} props.onVerCardapio
  */
-export default function PedirDeNovo({ pedido, lerCardapio, travado = "", itensNaSacola = 0, onRefazer, onVerCardapio }) {
+export default function PedirDeNovo({
+  pedido,
+  lerCardapio,
+  travado = "",
+  outroLendo = false,
+  itensNaSacola = 0,
+  onRefazer,
+  onVerCardapio,
+}) {
   // null: só o botão. "perguntar": juntar ou trocar. "nada": nada do pedido
   // está disponível hoje.
   const [passo, setPasso] = useState(null);
@@ -51,6 +66,17 @@ export default function PedirDeNovo({ pedido, lerCardapio, travado = "", itensNa
   const [lendo, setLendo] = useState(null);
   // A frase de quando a leitura não veio; vazia quando veio.
   const [falha, setFalha] = useState("");
+  // O toque descobriu que a loja fechou: o motivo que a página passa a
+  // mostrar é anunciado e recebe o foco, porque o botão travado não pode
+  // ficar com ele.
+  const [fechouNoToque, setFechouNoToque] = useState(false);
+  // A loja reabriu: se fechar de novo sem um toque, o motivo aparece calado,
+  // como na abertura da página, e não puxa o foco de onde a pessoa estiver.
+  const [travadoVisto, setTravadoVisto] = useState(travado);
+  if (travado !== travadoVisto) {
+    setTravadoVisto(travado);
+    if (!travado) setFechouNoToque(false);
+  }
   const idMotivo = useId();
 
   // Quem fecha Meus pedidos no meio da leitura desistiu: a resposta que chega
@@ -69,6 +95,10 @@ export default function PedirDeNovo({ pedido, lerCardapio, travado = "", itensNa
   useEffect(() => {
     if (passo) respostaRef.current?.focus();
   }, [passo]);
+  const motivoRef = useRef(null);
+  useEffect(() => {
+    if (fechouNoToque && travado) motivoRef.current?.focus();
+  }, [fechouNoToque, travado]);
 
   // Servidor de antes da 20270303: sem o que falta para refazer, sem botão.
   if (!pedidoPodeSerRefeito(pedido)) return null;
@@ -78,7 +108,7 @@ export default function PedirDeNovo({ pedido, lerCardapio, travado = "", itensNa
   // saído do cardápio com a pergunta aberta. Sem nada para pôr no lugar, a
   // sacola não muda.
   async function refazer(toque, seguir) {
-    if (lendo) return;
+    if (lendo || outroLendo) return;
     setLendo(toque);
     setFalha("");
     let lido;
@@ -97,6 +127,7 @@ export default function PedirDeNovo({ pedido, lerCardapio, travado = "", itensNa
     // página já trava o botão com o motivo, e nada entra escondido na sacola.
     if (lido.travado) {
       setPasso(null);
+      setFechouNoToque(true);
       return;
     }
     const refeito = refazerPedido(pedido, lido.cardapio);
@@ -109,6 +140,10 @@ export default function PedirDeNovo({ pedido, lerCardapio, travado = "", itensNa
   const aoTocar = () =>
     itensNaSacola > 0 ? refazer("pedir", () => setPasso("perguntar")) : responder(true, "pedir");
   const conferindo = "Conferindo os preços de hoje…";
+  // Esperar a própria leitura não desliga o botão: desligado, o botão com o
+  // foco o perde, e quem usa teclado ou leitor de tela perde o lugar. Fica
+  // marcado como indisponível, e o toque repetido para no começo de refazer.
+  const esperando = lendo ? true : undefined;
   const avisoDeFalha = falha && (
     <p className="pedir-de-novo__falha" role="alert">
       {falha}
@@ -139,7 +174,8 @@ export default function PedirDeNovo({ pedido, lerCardapio, travado = "", itensNa
           type="button"
           className="pedir-de-novo__botao pedir-de-novo__botao--principal"
           onClick={() => responder(true, "juntar")}
-          disabled={!!lendo}
+          disabled={outroLendo}
+          aria-disabled={esperando}
           aria-busy={lendo === "juntar"}
         >
           {lendo === "juntar" ? conferindo : "Juntar com a sacola"}
@@ -148,12 +184,21 @@ export default function PedirDeNovo({ pedido, lerCardapio, travado = "", itensNa
           type="button"
           className="pedir-de-novo__botao"
           onClick={() => responder(false, "trocar")}
-          disabled={!!lendo}
+          disabled={outroLendo}
+          aria-disabled={esperando}
           aria-busy={lendo === "trocar"}
         >
           {lendo === "trocar" ? conferindo : "Trocar por este pedido"}
         </button>
-        <button type="button" className="pedir-de-novo__voltar" onClick={() => setPasso(null)} disabled={!!lendo}>
+        {/* Voltar no meio da leitura deixaria a resposta abrir a sacola
+            depois de a pessoa desistir: ele espera também, com cara de quem
+            espera (PedirDeNovo.css). */}
+        <button
+          type="button"
+          className="pedir-de-novo__voltar"
+          onClick={() => !lendo && setPasso(null)}
+          aria-disabled={esperando}
+        >
           Voltar
         </button>
         {avisoDeFalha}
@@ -167,7 +212,8 @@ export default function PedirDeNovo({ pedido, lerCardapio, travado = "", itensNa
         type="button"
         className="pedir-de-novo__botao"
         onClick={aoTocar}
-        disabled={!!travado || !!lendo}
+        disabled={!!travado || outroLendo}
+        aria-disabled={esperando}
         aria-busy={!!lendo}
         // Cada pedido tem o seu botão; quem ouve a tela precisa saber de qual.
         aria-label={`${lendo ? "Conferindo os preços de hoje" : "Pedir de novo"}, pedido ${pedido.numero}`}
@@ -177,7 +223,16 @@ export default function PedirDeNovo({ pedido, lerCardapio, travado = "", itensNa
         {lendo ? conferindo : "Pedir de novo"}
       </button>
       {travado && (
-        <p className="pedir-de-novo__motivo" id={idMotivo}>
+        // Depois de um toque, o motivo nasce de novo como alerta (a chave
+        // troca o elemento), para o leitor de tela o dizer.
+        <p
+          key={fechouNoToque ? "anunciado" : "motivo"}
+          ref={motivoRef}
+          className="pedir-de-novo__motivo"
+          id={idMotivo}
+          role={fechouNoToque ? "alert" : undefined}
+          tabIndex={fechouNoToque ? -1 : undefined}
+        >
           {travado}
         </p>
       )}
