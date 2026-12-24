@@ -78,7 +78,7 @@ function esperarFilaHidratada() {
 
 
 // O mapa de permissões por cargo ciente do estabelecimento (`montarMapaCargos`)
-// mora em src/constants/roles.js desde a rodada 290: a sessão também o monta, ao
+// mora em src/constants/roles.js desde a rodada 297: a sessão também o monta, ao
 // ler o cadastro de quem entra.
 
 /**
@@ -241,15 +241,16 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   }
 
   // Matriz de permissões por cargo do tenant. Qualquer erro (tabela ausente
-  // antes da migration, RLS, rede) resolve para lista vazia → o app usa o
-  // default do roles.js. Nunca lança, nunca bloqueia o bootstrap.
+  // antes da migration, RLS, rede) resolve para `data: null`, a matriz não lida.
+  // Nunca lança, nunca bloqueia o bootstrap. Até o ajuste da revisão da rodada
+  // 297 o erro virava lista vazia, e o padrão de fábrica de todos os cargos
+  // entrava no lugar da matriz do estabelecimento.
   async function buscarRolePermissions() {
     try {
       const res = await listarPermissoesDosCargos();
-      if (res.error) return { data: [] };
-      return res;
+      return { data: res.error ? null : (res.data ?? []) };
     } catch {
-      return { data: [] };
+      return { data: null };
     }
   }
 
@@ -387,9 +388,14 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
       }
       if (salesData)               cargaCaixa.definirVendas(salesData);
       if (salesData && movimentosData) cargaCaixa.definirFaltamVendas(false);
-      // Matriz de permissões por cargo deste tenant (fallback no roles.js).
-      const mapaCargos = montarMapaCargos(rolePermsData);
-      cargaSessao.definirPermissoesDosCargos(mapaCargos);
+      // Matriz de permissões por cargo deste tenant (fallback no roles.js). A que
+      // não pôde ser lida não vira o padrão de fábrica (ajuste da revisão da
+      // rodada 297): fica a que o app já tem, a lida com o cadastro de quem entrou
+      // ou a da carga anterior, e a lista de usuários é montada com ela. Sem
+      // nenhuma, a matriz segue vazia (não lida) e cada usuário fica com o padrão
+      // do cargo, como a sessão de quem entrou, que também não a leu.
+      const mapaCargos = rolePermsData ? montarMapaCargos(rolePermsData) : cargaSessao.matrizConhecida();
+      if (rolePermsData) cargaSessao.definirPermissoesDosCargos(mapaCargos);
       if (usersData?.length)       cargaSessao.definirUsuarios(usersData.map(u => ({
         ...u,
         // permissoesOverride = override cru do funcionário (users.permissions);

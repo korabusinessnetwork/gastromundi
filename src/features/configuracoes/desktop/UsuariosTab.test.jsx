@@ -47,6 +47,7 @@ vi.mock("@/features/jarvas/dados/jarvas", () => ({ emitirEvento: vi.fn() }));
 
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
 import { UsuariosTab } from "./ConfiguracoesView";
+import { montarMapaCargos } from "@/constants/roles";
 
 const sz = { pad: 16, padSm: 8, fontSm: 12, fontBase: 14, fontLg: 18 };
 
@@ -520,11 +521,11 @@ describe("UsuariosTab, só o administrador cria, edita e exclui usuários (rodad
   });
 });
 
-// Rodada 290 (g1): o único administrador desmarcava Configurações no próprio
+// Rodada 297 (g1): o único administrador desmarcava Configurações no próprio
 // cadastro, salvava sem aviso e perdia a tela de Usuários. Só uma correção no
 // banco devolvia o acesso. Na matriz por cargo a coluna do administrador já era
 // travada; o quadro "Acesso deste funcionário" passa a ser também.
-describe("UsuariosTab, o administrador não tira de si as Configurações (rodada 290)", () => {
+describe("UsuariosTab, o administrador não tira de si as Configurações (rodada 297)", () => {
   const DONA = { id: 1, name: "Dona", username: "dona", role: "admin", auth_id: "auth-1", active: true, permissoesOverride: null };
   const MARIA = { id: 9, name: "Maria Souza", username: "maria", role: "caixa", auth_id: "auth-9", active: true, permissoesOverride: null };
   const FIXA = "O administrador sempre acessa Configurações, porque é por lá que ele cuida da equipe.";
@@ -589,12 +590,12 @@ describe("UsuariosTab, o administrador não tira de si as Configurações (rodad
   });
 });
 
-// Rodada 290 (g15 e g16): o login do primeiro administrador nasce com ponto ou
+// Rodada 297 (g15 e g16): o login do primeiro administrador nasce com ponto ou
 // hífen (Console e cadastro pelo site), e a edição recusava qualquer mudança
 // nesse cadastro ("Usuário: apenas letras, números e _"). E trocar o login na
 // edição mudava só users.username: o e-mail do Auth seguia o antigo, e o login
 // novo não entrava. Decisão desta rodada: o login não muda depois de criado.
-describe("UsuariosTab, o login com ponto ou hífen e o login que não muda (rodada 290)", () => {
+describe("UsuariosTab, o login com ponto ou hífen e o login que não muda (rodada 297)", () => {
   const DONA = { id: 1, name: "Dona", username: "admin.loja", role: "admin", auth_id: "auth-1", active: true, permissoesOverride: null };
   const GIL = { id: 7, name: "Gil Gerente", username: "gerente-usuarios", role: "gerente", auth_id: "auth-gil", active: true, permissoesOverride: null };
   const FIXO = "O login não muda depois de criado. Para outro login, crie outro usuário.";
@@ -692,10 +693,10 @@ describe("UsuariosTab, o login com ponto ou hífen e o login que não muda (roda
   });
 });
 
-// Rodada 290 (g21): a função manage-user confere o cadastro de quem pede. Se ela
+// Rodada 297 (g21): a função manage-user confere o cadastro de quem pede. Se ela
 // recusa por permissão, quem está logado pode ter perdido o cargo de
 // administrador em outro aparelho, e a tela pede à sessão que releia o cadastro.
-describe("UsuariosTab, a recusa da função do servidor relê o cadastro de quem está logado (rodada 290)", () => {
+describe("UsuariosTab, a recusa da função do servidor relê o cadastro de quem está logado (rodada 297)", () => {
   const DONA = { id: 1, name: "Dona", username: "dona", role: "admin", auth_id: "auth-1", active: true, permissoesOverride: null };
   const MARIA = { id: 9, name: "Maria Souza", username: "maria", role: "caixa", auth_id: "auth-9", active: true, permissoesOverride: null };
 
@@ -734,5 +735,54 @@ describe("UsuariosTab, a recusa da função do servidor relê o cadastro de quem
     const user = userEvent.setup();
     const conferir = await excluirMaria(user, { error: "Erro na Edge Function (HTTP 502).", status: 502 });
     expect(conferir).not.toHaveBeenCalled();
+  });
+});
+
+// Ajuste da revisão da rodada 297: quando a matriz "Permissões por cargo" não pôde
+// ser lida, a tela mostrava o padrão de fábrica como se fosse a matriz, e marcar
+// uma célula gravava o cargo inteiro a partir dele: o que o estabelecimento tinha
+// configurado nas outras células daquele cargo sumia, sem aviso.
+describe("UsuariosTab, a matriz por cargo que não foi lida não se edita (rodada 297)", () => {
+  const DONA = { id: 1, name: "Dona", username: "dona", role: "admin", auth_id: "auth-1", active: true, permissoesOverride: null };
+  const NAO_LIDA = "Não conseguimos ler as permissões dos cargos deste estabelecimento. Para não apagar o que já está salvo, elas ficam travadas até a leitura dar certo. Recarregue a página para tentar de novo.";
+  const celulasDaMatriz = () => within(document.querySelector(".perm-matriz")).getAllByRole("button");
+  // As colunas da matriz: garçom, caixa, gerente e administrador.
+  const celula = (permissao, cargo) => {
+    const linha = within(document.querySelector(".perm-matriz")).getByText(permissao).closest("tr");
+    return within(linha).getAllByRole("button")[["garcom", "caixa", "gerente", "admin"].indexOf(cargo)];
+  };
+
+  it("sem a matriz lida, as células ficam travadas e a tela diz por quê", async () => {
+    const user = userEvent.setup();
+    const salvarPermissoesCargo = vi.fn(() => Promise.resolve({ error: null }));
+    setAppMock({ users: [DONA], currentUser: DONA, rolePermissions: {}, salvarPermissoesCargo });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+
+    expect(screen.getByRole("status")).toHaveTextContent(NAO_LIDA);
+    for (const botao of celulasDaMatriz()) expect(botao).toBeDisabled();
+    await user.click(celula("Relatórios", "caixa"));
+    expect(salvarPermissoesCargo).not.toHaveBeenCalled();
+  });
+
+  it("enquanto a carga não termina, a tela diz que está lendo, e não que falhou", () => {
+    setAppMock({ users: [DONA], currentUser: DONA, rolePermissions: {}, loading: true });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+
+    expect(screen.getByRole("status")).toHaveTextContent("Lendo as permissões dos cargos deste estabelecimento…");
+    expect(screen.queryByText(NAO_LIDA)).toBeNull();
+    for (const botao of celulasDaMatriz()) expect(botao).toBeDisabled();
+  });
+
+  it("com a matriz lida, a célula grava o cargo a partir dela, sem aviso nenhum", async () => {
+    const user = userEvent.setup();
+    const salvarPermissoesCargo = vi.fn(() => Promise.resolve({ error: null }));
+    const matriz = montarMapaCargos([{ role: "caixa", permissions: { pdv: true, produtos: true } }]);
+    setAppMock({ users: [DONA], currentUser: DONA, rolePermissions: matriz, salvarPermissoesCargo });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+
+    expect(screen.queryByRole("status")).toBeNull();
+    await user.click(celula("Relatórios", "caixa"));
+    expect(salvarPermissoesCargo).toHaveBeenCalledWith("caixa", { ...matriz.caixa, relatorio: true });
+    expect(salvarPermissoesCargo.mock.calls[0][1].produtos).toBe(true);
   });
 });

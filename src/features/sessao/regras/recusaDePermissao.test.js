@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { recusadaPorPermissao } from "./recusaDePermissao";
 
-// Rodada 290 (g21): a gravação que o banco ou a função do servidor recusam por
+// Rodada 297 (g21): a gravação que o banco ou a função do servidor recusam por
 // permissão é o sinal de que o cadastro de quem está logado mudou (perdeu o
 // cargo de administrador em outro aparelho). A sessão relê o próprio cadastro.
-describe("a gravação recusada por permissão (rodada 290)", () => {
+describe("a gravação recusada por permissão (rodada 297)", () => {
   it("a regra do banco que recusa a linha", () => {
     expect(recusadaPorPermissao({ code: "42501", message: "new row violates row-level security policy" })).toBe(true);
     expect(recusadaPorPermissao({ message: "permission denied for table users" })).toBe(true);

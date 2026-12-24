@@ -190,11 +190,11 @@ describe("permissão Jarvas (rodada 218)", () => {
   });
 });
 
-// Rodada 290 (g1): o único administrador desmarcava Configurações no próprio
+// Rodada 297 (g1): o único administrador desmarcava Configurações no próprio
 // cadastro, salvava e perdia a tela de Usuários. Só uma correção no banco
 // devolvia o acesso. A coluna do administrador na matriz por cargo já era
 // travada; o ajuste por pessoa passa a ser também.
-describe("o administrador nunca perde Configurações (rodada 290)", () => {
+describe("o administrador nunca perde Configurações (rodada 297)", () => {
   it("o ajuste por pessoa que tira Configurações do administrador não vale", () => {
     const efetivo = mesclarPermissoes(getPermissions("admin"), { configuracoes: false }, "admin");
     expect(efetivo.configuracoes).toBe(true);
@@ -232,7 +232,7 @@ describe("o administrador nunca perde Configurações (rodada 290)", () => {
 });
 
 // A matriz do estabelecimento sobre o padrão do roles.js. Morava dentro da carga
-// (CoordenacaoDaCarga) e passou a ser lida também ao abrir a sessão (rodada 290).
+// (CoordenacaoDaCarga) e passou a ser lida também ao abrir a sessão (rodada 297).
 describe("montarMapaCargos", () => {
   it("sem linhas, cada cargo fica com o padrão", () => {
     const mapa = montarMapaCargos([]);

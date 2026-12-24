@@ -44,6 +44,9 @@ const SEM_SERVIDOR = "Não conseguimos falar com o servidor. Confira a internet 
 const ERRO_CAPTCHA = "Não conseguimos confirmar que você não é um robô. Tente de novo.";
 const SAIU_DURANTE_O_LOGIN = "A sessão foi encerrada em outra aba. Entre de novo.";
 const CADASTRO_NAO_LIDO = "Não conseguimos ler o seu cadastro agora. Confira a internet e tente de novo.";
+// A edição de usuário que não pode ir ao banco (ajuste da revisão da rodada 297).
+const LOGIN_NAO_MUDA = { code: "login_nao_muda", message: "O login não muda depois de criado. Para outro login, crie outro usuário." };
+const NADA_A_GRAVAR = { code: "nada_a_gravar", message: "Nada para gravar nesta edição." };
 const SEM_CONTA_DE_ACESSO = {
   code: "sessao_mudou",
   message: "O funcionário foi cadastrado sem a conta de acesso, porque a sessão mudou. Exclua o cadastro e faça de novo.",
@@ -85,11 +88,11 @@ export function useSessaoCarga() {
   return ctx;
 }
 
-// O que a releitura do próprio cadastro pode mudar em quem está logado (rodada 290).
+// O que a releitura do próprio cadastro pode mudar em quem está logado (rodada 297).
 const CAMPOS_DO_MEU_CADASTRO = ["name", "username", "role", "permissoesOverride", "permissions"];
 
 // A edição de um usuário grava o que a criação grava, menos o login: ele não muda
-// depois de criado (rodada 290, g16). Mudar só users.username deixava o e-mail da
+// depois de criado (rodada 297, g16). Mudar só users.username deixava o e-mail da
 // conta de acesso no login antigo, e o login novo, mostrado na lista, não entrava
 // (ajuste 1 da revisão: a trava fica também aqui, e não só na tela).
 const COLUNAS_EDICAO_USERS = COLUNAS_ESCRITA_USERS.filter((coluna) => coluna !== "username");
@@ -101,9 +104,20 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   const [loading,       setLoading]          = useState(true);
   // A matriz por cargo já carregada, para a releitura do próprio cadastro: a
   // escuta da autenticação é montada uma vez e leria a matriz da primeira
-  // pintura (ajuste 1 da revisão da rodada 290).
+  // pintura (ajuste 1 da revisão da rodada 297).
+  // `rolePermissions` vazio quer dizer que a matriz do estabelecimento ainda não
+  // foi lida: a leitura que dá certo sempre traz todos os cargos
+  // (`montarMapaCargos`), e a que falha não vira mais o padrão de fábrica (ajuste
+  // da revisão da rodada 297). A tela de Usuários trava a edição da matriz nesse caso.
   const matrizCarregadaRef = useRef(rolePermissions);
   useLayoutEffect(() => { matrizCarregadaRef.current = rolePermissions; }, [rolePermissions]);
+  // A matriz lida junto com o cadastro de quem entra (login e F5) passa a ser a
+  // conhecida na hora, e não só na próxima pintura: a carga, logo em seguida, usa
+  // esta quando não consegue ler a dela (ajuste da revisão da rodada 297).
+  const guardarMatriz = (mapa) => {
+    matrizCarregadaRef.current = mapa;
+    setRolePermissionsLocal(mapa);
+  };
 
   // ── Auth ─────────────────────────────────────────────────────
   // `lerSessao` em vez de `loadSession` porque um inicializador de estado não
@@ -154,6 +168,11 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // O token com que o app abriu pela cópia do aparelho, sem o servidor renovar o
   // login. Quando vier o renovado, a tela oferece recarregar (CoordenacaoDaCarga).
   const abriuComTokenRef = useRef(null);
+  // A abertura sem internet não leu o cadastro: a sessão seguiu com as permissões
+  // guardadas na aba, que podem ser de antes de o administrador mudar o cargo ou a
+  // matriz. Quando este aparelho reconecta, o cadastro é relido (ajuste da revisão
+  // da rodada 297).
+  const cadastroNaoLidoRef = useRef(false);
   const [internetVoltou, setInternetVoltou] = useState(false);
   // A saída automática de outra conta, sem internet, apagou o login que esta aba
   // usava. Ela segue vendendo para a fila, e o indicador diz para entrar de novo.
@@ -241,6 +260,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     // dreno da fila não pulava nada e mandava tudo sem token.
     tenantIdRef.current = null;
     abriuComTokenRef.current = null;
+    cadastroNaoLidoRef.current = false;
     setInternetVoltou(false);
     setLoginSumiu(false);
     naTelaRef.current = null;
@@ -308,7 +328,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     setInternetVoltou(true);
   };
 
-  // O cadastro relido de quem está logado (rodada 290, g21) entra na sessão, na
+  // O cadastro relido de quem está logado (rodada 297, g21) entra na sessão, na
   // linha dele na lista de usuários (senão a próxima mudança da lista traria o
   // cargo antigo de volta, pelo efeito [users]) e na sessão guardada da aba.
   // Sem mudança nenhuma (o normal a cada renovação do token, de hora em hora),
@@ -326,7 +346,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
 
   // Relê o próprio cadastro: cargo, permissões (com a matriz do estabelecimento)
   // e se continua ativo. Roda na renovação do token e quando uma gravação volta
-  // recusada por permissão (rodada 290, g21): quem perdeu o cargo de
+  // recusada por permissão (rodada 297, g21): quem perdeu o cargo de
   // administrador em outro aparelho deixa de ver as telas de administrador sem
   // recarregar, e o cadastro desligado leva ao login, como antes. A leitura que
   // falha (rede) não muda nada. A resposta de quem já saiu é descartada.
@@ -334,13 +354,22 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // 1 da revisão): a base é a matriz já carregada, ou as permissões da tela
   // (`cadastroRelidoSemMatriz`).
   // Fora do aviso do supabase-js: um pedido feito de dentro dele esperaria por ele.
+  // Só com o token desta conta (ajuste da revisão da rodada 297): o token é um só
+  // para todas as abas, e outra pode ter entrado com outra conta do mesmo
+  // estabelecimento, com esta aba seguindo com quem estava nela (rodada 235). A
+  // leitura iria com o token da outra conta, que a RLS de users não deixa ver esta
+  // linha, e o "sem linha" virava cadastro desligado: a saída derrubava a outra
+  // conta em todos os aparelhos dela. Nada a concluir; a gravação recusada só
+  // mostra o erro, como antes da rodada. O mesmo vale se o token mudar durante a leitura.
   const conferirMeuCadastro = (conta = usuarioEmUsoRef.current?.auth_id, estabelecimento = tenantIdRef.current) => {
-    if (!conta) return;
+    const doTokenGuardado = () => lerContaDoTokenLocal() === conta;
+    if (!conta || !doTokenGuardado()) return;
     const mesmaSessao = acompanharSessao();
     setTimeout(async () => {
       const { usuario, erro, matrizLida } = await buscarDadosUsuario(conta);
-      if (!mesmaSessao()) return;
+      if (!mesmaSessao() || !doTokenGuardado()) return;
       if (usuario) {
+        cadastroNaoLidoRef.current = false;
         const naTela = naTelaRef.current?.id === usuario.id ? naTelaRef.current : null;
         aplicarMeuCadastro(matrizLida
           ? usuario
@@ -359,6 +388,18 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     if (recusadaPorPermissao(error)) conferirMeuCadastro();
     return error;
   };
+
+  // A abertura sem internet não leu o cadastro (`cadastroNaoLidoRef`). Quando este
+  // aparelho reconecta, o navegador avisa, e o cadastro é relido na hora, sem
+  // esperar a renovação do token, que pode levar até uma hora (ajuste da revisão
+  // da rodada 297). O link do provedor que volta sem o aparelho ter caído não
+  // avisa nada: aí a releitura vem com a renovação, a gravação recusada ou o F5.
+  useEffect(() => {
+    const aoVoltarAConexao = () => { if (cadastroNaoLidoRef.current) conferirMeuCadastro(); };
+    window.addEventListener("online", aoVoltarAConexao);
+    return () => window.removeEventListener("online", aoVoltarAConexao);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- montado uma vez, como a escuta da autenticação: a releitura só usa referências e funções de troca de estado
+  }, []);
 
   // ── Restaura sessão do Supabase Auth ao carregar ─────────────
   useEffect(() => {
@@ -390,9 +431,10 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
       if (session) {
         // O tenant vive só no token (custom_access_token_hook), não em session.user.
         tenantIdRef.current = estabelecimentoDoToken(session.access_token);
-        const { usuario: userData, erro: erroPerfil } = await buscarDadosUsuario(session.user.id);
+        const { usuario: userData, erro: erroPerfil, matriz } = await buscarDadosUsuario(session.user.id);
         if (!mesmaSessao()) return;
         if (userData) {
+          if (matriz) guardarMatriz(matriz);
           setCurrentUser(userData);
           // Preserva o relógio quando esta aba já tem sessão; só carimba um
           // `at` novo quando é aba nova (aí é começo de sessão de verdade).
@@ -414,6 +456,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
           // Erro que NÃO é de rede (o banco respondeu, só não achou usuário
           // ativo) segue caindo nos ramos de baixo: este ramo nunca decide
           // conta desativada, e falha de rede nunca vira logout.
+          cadastroNaoLidoRef.current = true;
           retomarTempoReal();
           await carregarRef.current();
         } else if (perfilInativoConfirmado(erroPerfil)) {
@@ -514,7 +557,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
         // estabelecimento é o de um cadastro desativado: o servidor não aceita mais
         // nada daqui, e nem sempre com erro (a comanda alterada volta como se tivesse
         // dado certo). Quem confirma é a leitura do cadastro, como ao recarregar.
-        // Rodada 290 (g21): na renovação o cadastro é relido sempre. O cargo e as
+        // Rodada 297 (g21): na renovação o cadastro é relido sempre. O cargo e as
         // permissões podem ter mudado em outro aparelho, e a tela seguia com os de
         // quando a pessoa entrou.
         if (event === "TOKEN_REFRESHED" || !estabelecimentoDoToken(session.access_token)) conferirMeuCadastro(emUso.auth_id, daqui);
@@ -536,7 +579,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   }, []);
 
   // A matriz "Permissões por cargo" do estabelecimento, lida junto com o
-  // cadastro (rodada 290). Qualquer erro (tabela ausente antes da migration,
+  // cadastro (rodada 297). Qualquer erro (tabela ausente antes da migration,
   // rede) resolve para null, a matriz não lida: quem abre a sessão (login, F5)
   // fica com o padrão do roles.js, a mesma escolha da carga do estabelecimento
   // (buscarRolePermissions, em CoordenacaoDaCarga); a releitura do próprio
@@ -551,7 +594,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   }
 
   // Busca nome, role e permissions do usuário pelo auth_id.
-  // Rodada 290 (g17): a matriz do estabelecimento é lida junto, em paralelo, e
+  // Rodada 297 (g17): a matriz do estabelecimento é lida junto, em paralelo, e
   // a base das permissões é o cargo DESTE estabelecimento. Antes a base era o
   // padrão do roles.js, e a matriz só chegava com a carga: no F5, a sessão
   // perdia o que a matriz dava (o caixa com Cadastro de produtos voltava para a
@@ -560,7 +603,8 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // Resiliente à coluna ausente (migration 20260828 não aplicada, erro 42703):
   // repete o select sem ela e desliga o override.
   // `matrizLida` diz se as permissões saíram da matriz do estabelecimento ou,
-  // com a leitura dela falhando, do padrão do cargo (ajuste 1 da revisão).
+  // com a leitura dela falhando, do padrão do cargo (ajuste 1 da revisão), e
+  // `matriz` é o mapa dos cargos lido, ou null (ajuste da revisão da rodada 297).
   // Devolve `{ usuario, erro }` em vez de só o usuário: sem o erro, quem chama
   // não consegue separar "não existe usuário ativo com este auth_id" (conta
   // desativada → derrubar a sessão) de "a leitura falhou" (rede instável →
@@ -574,10 +618,11 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
       permsColunaIndisponivelRef.current = true;
       ({ data, error } = await selecionar("id,name,username,role,auth_id"));
     }
-    if (!data) return { usuario: null, erro: error ?? null, matrizLida: false };
+    if (!data) return { usuario: null, erro: error ?? null, matrizLida: false, matriz: null };
     const override = data.permissions ?? null;
     const linhasDaMatriz = await matriz;
-    const doCargo = montarMapaCargos(linhasDaMatriz ?? [])[data.role] || getPermissions(data.role);
+    const mapa = linhasDaMatriz === null ? null : montarMapaCargos(linhasDaMatriz);
+    const doCargo = mapa?.[data.role] || getPermissions(data.role);
     return {
       usuario: {
         ...data,
@@ -585,7 +630,8 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
         permissions: mesclarPermissoes(doCargo, override, data.role),
       },
       erro: null,
-      matrizLida: linhasDaMatriz !== null,
+      matrizLida: mapa !== null,
+      matriz: mapa,
     };
   }
 
@@ -756,7 +802,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     // Entrar com outra sessão ainda em uso nesta aba também é uma saída dela.
     if (usuarioEmUsoRef.current) encerrarSessao();
     const mesmaSessao = acompanharSessao();
-    const { usuario: userData, erro: erroPerfil } = await buscarDadosUsuario(authData.user.id);
+    const { usuario: userData, erro: erroPerfil, matriz } = await buscarDadosUsuario(authData.user.id);
     if (!mesmaSessao()) return { error: SAIU_DURANTE_O_LOGIN };
     if (!userData) {
       // O token já está guardado, e sem internet o servidor não o apaga: quem
@@ -768,10 +814,11 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
 
     clearAttempts(clean);
     tenantIdRef.current = estabelecimentoDoToken(authData.session?.access_token);
+    if (matriz) guardarMatriz(matriz);
     setCurrentUser(userData);
     saveSession(userData);
     retomarTempoReal();
-    // Rodada 290 (g28): a conta da plataforma não tem estabelecimento, e o banco
+    // Rodada 297 (g28): a conta da plataforma não tem estabelecimento, e o banco
     // recusa a linha do histórico sem ele (403).
     if (vaiParaOHistorico({ role: userData.role, estabelecimento: tenantIdRef.current })) {
       logAction(userData.username, "auth:login", { msg: `Login realizado · ${userData.role}`, name: userData.name, role: userData.role });
@@ -843,11 +890,16 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     // `permissions` (override do funcionário) É persistido — a menos que a
     // coluna ainda não exista no banco (fail-open, migration pendente).
     // `username` não: o login não muda depois de criado (COLUNAS_EDICAO_USERS).
+    // Quem manda o login recebe o motivo, e nada vai ao banco: tirar o campo sem
+    // avisar gravava o resto como se o login tivesse mudado, e só com ele o pedido
+    // ia vazio e voltava como sucesso (ajuste da revisão da rodada 297).
+    if (changes && Object.prototype.hasOwnProperty.call(changes, "username")) return { error: LOGIN_NAO_MUDA };
     const { campos: payload, ignorados } = separarCampos(changes, COLUNAS_EDICAO_USERS);
     if (ignorados.length > 0) {
       reportarInconsistencia("escrita com coluna fora da allowlist", { acao: "updateUser", tabela: "users", id, ignorados });
     }
     if (permsColunaIndisponivelRef.current) delete payload.permissions;
+    if (Object.keys(payload).length === 0) return { error: NADA_A_GRAVAR };
     // .select() após o update: PostgREST retorna sucesso HTTP com 0 linhas
     // quando a RLS filtra tudo (ex.: editor aberto para gerente, mas a
     // policy users_update exige admin) OU quando o id não bate. Sem checar
@@ -978,8 +1030,9 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   const updateUserEstavel            = useFuncaoEstavel(updateUser);
   const removeUserEstavel            = useFuncaoEstavel(removeUser);
   const salvarPermissoesCargoEstavel = useFuncaoEstavel(salvarPermissoesCargo);
-  // Sem argumento: a tela só pede a releitura de quem está logado (rodada 290).
+  // Sem argumento: a tela só pede a releitura de quem está logado (rodada 297).
   const conferirMeuCadastroEstavel   = useFuncaoEstavel(() => conferirMeuCadastro());
+  const guardarMatrizEstavel         = useFuncaoEstavel(guardarMatriz);
   const moduloHabilitadoEstavel      = useFuncaoEstavel(moduloHabilitadoNoPlano);
   const addonHabilitadoEstavel       = useFuncaoEstavel(addonHabilitadoNoTenant);
   const valorSessao = useMemo(() => ({
@@ -1007,7 +1060,11 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   const valorCarga = useMemo(() => ({
     definirUsuarios: setUsersLocal,
     definirTenant: setTenantLocal,
-    definirPermissoesDosCargos: setRolePermissionsLocal,
+    definirPermissoesDosCargos: guardarMatrizEstavel,
+    // A matriz que o app já tem (a lida com o cadastro de quem entrou ou a da carga
+    // anterior), vazia quando nenhuma foi lida: a carga que não consegue ler a dela
+    // monta a lista de usuários com esta (ajuste da revisão da rodada 297).
+    matrizConhecida: () => matrizCarregadaRef.current,
     definirCarregando: setLoading,
     acompanharSessao,
     saidas,
@@ -1015,7 +1072,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     internetVoltou,
     loginSumiu,
     dispensarInternetVoltou: () => setInternetVoltou(false),
-  }), [acompanharSessao, saidas, internetVoltou, loginSumiu]);
+  }), [acompanharSessao, guardarMatrizEstavel, saidas, internetVoltou, loginSumiu]);
 
 
   return (

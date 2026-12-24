@@ -277,7 +277,7 @@ describe("gestão de usuários via Edge Function", () => {
     });
   });
 
-  // Rodada 290 (g21): a recusa por permissão (401 e 403) leva o status, para a
+  // Rodada 297 (g21): a recusa por permissão (401 e 403) leva o status, para a
   // tela pedir à sessão que releia o cadastro de quem está logado: ele pode ter
   // perdido o cargo de administrador em outro aparelho.
   it("a recusa do servidor leva o status junto do motivo, nas três ações", async () => {

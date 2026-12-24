@@ -129,7 +129,7 @@ export const PERMISSION_DESCRICOES = {
 
 /**
  * O que um cargo sempre tem, e que nem a matriz do estabelecimento nem o ajuste
- * por pessoa tiram (rodada 290). O administrador nunca perde Configurações: é
+ * por pessoa tiram (rodada 297). O administrador nunca perde Configurações: é
  * por lá que ele cuida da equipe, e o único administrador que desmarcava o
  * próprio acesso só voltava com uma correção no banco. É a mesma regra da
  * coluna travada do administrador na matriz "Permissões por cargo".
@@ -147,7 +147,7 @@ export const permissaoFixaDoCargo = (role, key) =>
  * O ajuste por pessoa sem as chaves fixas do cargo. Null quando não sobra
  * nada: a pessoa volta a seguir o cargo. É o que a tela de Usuários mostra e
  * grava, para o cadastro do administrador com Configurações desligada (gravada
- * antes da rodada 290) voltar a seguir o cargo ao ser salvo.
+ * antes da rodada 297) voltar a seguir o cargo ao ser salvo.
  *
  * @param {string} role
  * @param {Record<string, boolean>|null|undefined} override
@@ -164,7 +164,7 @@ export const ajusteSemPermissaoFixa = (role, override) => {
  * Puro e defensivo: sempre retorna um objeto com TODAS as PERMISSION_KEYS
  * como booleanos. Para cada chave, o override manda quando presente; senão
  * vale o cargo (base). Chaves desconhecidas no override são ignoradas.
- * Com o cargo, a permissão fixa dele vale sempre (rodada 290): o
+ * Com o cargo, a permissão fixa dele vale sempre (rodada 297): o
  * administrador fica com Configurações mesmo com o ajuste gravado desligando.
  *
  * @param {Record<string, boolean>|null|undefined} base    - mapa do cargo
@@ -187,7 +187,7 @@ export const mesclarPermissoes = (base, override, role) => {
  * Monta o mapa de permissões por cargo CIENTE do estabelecimento: parte do
  * padrão do roles.js (white-label, decisão 017) e mescla por cima as linhas da
  * tabela role_permissions dele. Cargo sem linha mantém o padrão. Usado pela
- * carga do estabelecimento e, desde a rodada 290, também ao abrir a sessão: o
+ * carga do estabelecimento e, desde a rodada 297, também ao abrir a sessão: o
  * login e o F5 já leem a matriz junto com o cadastro de quem entra.
  *
  * @param {Array<{ role: string, permissions: Record<string, boolean> }>|null|undefined} rows

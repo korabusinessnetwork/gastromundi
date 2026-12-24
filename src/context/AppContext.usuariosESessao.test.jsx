@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Rodada 290: usuários e sessão. O AppProvider, a rota protegida e a tela de
+// Rodada 297: usuários e sessão. O AppProvider, a rota protegida e a tela de
 // login são os de verdade; só o Supabase é falso (o banco em memória da rodada
 // 235, com a matriz "Permissões por cargo" do estabelecimento A).
 //
@@ -11,6 +11,10 @@
 //      gravação volta recusada por permissão, a sessão relê o próprio cadastro.
 // g28: a conta da plataforma, que não tem estabelecimento, não manda linha para
 //      o histórico de operadores (o banco recusava com 403).
+// Ajuste da revisão: a gravação recusada numa aba com o token de outra conta não
+//      derruba a outra conta; a matriz que a carga não leu não vira o padrão de
+//      fábrica; a sessão que abriu sem internet relê o cadastro quando o aparelho
+//      reconecta; a edição que tenta mudar o login é recusada sem ir ao banco.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, act, screen, cleanup } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
@@ -27,7 +31,8 @@ import { AppProvider, useSessao } from "./AppContext";
 import LoginPage from "@/pages/LoginPage";
 import PrivateRoute from "@/routes/PrivateRoute";
 import { filaOffline } from "@/lib/offline/filaApp";
-import { banco, A, B } from "./bancoDaTrocaDeLogin";
+import { banco, A, B, CHAVE_TOKEN, criarToken } from "./bancoDaTrocaDeLogin";
+import { CHAVE_ATIVIDADE } from "@/utils/session";
 
 const respirar = async (vezes = 10) => { for (let i = 0; i < vezes; i++) await act(async () => {}); };
 const esperarUmTurno = () => act(async () => { await new Promise((ok) => { setTimeout(ok, 5); }); });
@@ -110,7 +115,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("recarregar a página com permissão dada pela matriz por cargo (rodada 290, g17)", () => {
+describe("recarregar a página com permissão dada pela matriz por cargo (rodada 297, g17)", () => {
   // A matriz do A dá Relatórios ao garçom, que de fábrica não tem.
   it("o F5 na tela liberada pela matriz continua nela", async () => {
     let app = await abrir("/login");
@@ -187,7 +192,7 @@ describe("recarregar a página com permissão dada pela matriz por cargo (rodada
   });
 });
 
-describe("quem perde o cargo de administrador estando logado (rodada 290, g21)", () => {
+describe("quem perde o cargo de administrador estando logado (rodada 297, g21)", () => {
   const rebaixarAdminDoB = () => { banco.tabelas[B].users[0].role = "gerente"; };
 
   it("na renovação do token, a sessão relê o cadastro e tira as telas de administrador", async () => {
@@ -302,7 +307,7 @@ describe("quem perde o cargo de administrador estando logado (rodada 290, g21)",
   });
 });
 
-describe("a releitura com a matriz por cargo fora do ar (ajuste 1 da revisão da rodada 290)", () => {
+describe("a releitura com a matriz por cargo fora do ar (ajuste 1 da revisão da rodada 297)", () => {
   // O banco responde o cadastro, mas a leitura da matriz falha (a internet que
   // acabou de voltar, ainda instável). As permissões montadas pelo padrão do
   // cargo não valem como a matriz do estabelecimento.
@@ -370,20 +375,45 @@ describe("a releitura com a matriz por cargo fora do ar (ajuste 1 da revisão da
   });
 });
 
-describe("o login não muda depois de criado, nem pela sessão (ajuste 1 da revisão da rodada 290, g16)", () => {
-  it("a edição do usuário não grava o login, nem quando alguém o manda", async () => {
+describe("o login não muda depois de criado, nem pela sessão (ajuste 1 da revisão da rodada 297, g16)", () => {
+  const edicoesDeUsuario = () => banco.gravacoes.filter((g) => g.tabela === "users" && g.operacao === "update");
+
+  it("a edição que tenta mudar o login é recusada com a frase, sem ir ao banco", async () => {
     await abrir("/login");
     await entrar("admin-b");
 
     let resposta;
-    await act(async () => { resposta = await sessao.atual.updateUser(50, { name: "Admin do B", username: "outro-login" }); });
+    await act(async () => { resposta = await sessao.atual.updateUser(50, { name: "Outro nome", username: "outro-login" }); });
     await respirar();
 
-    expect(resposta.error).toBeNull();
-    const gravada = banco.gravacoes.find((g) => g.tabela === "users" && g.operacao === "update");
-    expect(gravada.linha).toEqual({ name: "Admin do B" });
-    expect(sessao.atual.users.find((u) => u.id === 50)?.username).toBe("admin-b");
+    // Antes do ajuste da revisão, o login saía do pedido sem aviso e o resto ia
+    // ao banco; só com o login, o pedido ia vazio e voltava como sucesso.
+    expect(resposta.error?.message).toBe("O login não muda depois de criado. Para outro login, crie outro usuário.");
+    expect(edicoesDeUsuario()).toEqual([]);
+    expect(sessao.atual.users.find((u) => u.id === 50)?.name).toBe("Admin do B");
     expect(sessao.atual.currentUser.username).toBe("admin-b");
+  });
+
+  it("a edição sem nada para gravar devolve erro, sem ir ao banco", async () => {
+    await abrir("/login");
+    await entrar("admin-b");
+
+    let resposta;
+    await act(async () => { resposta = await sessao.atual.updateUser(50, { id: 50 }); });
+
+    expect(resposta.error?.message).toBe("Nada para gravar nesta edição.");
+    expect(edicoesDeUsuario()).toEqual([]);
+  });
+
+  it("a edição do nome, do cargo e dos acessos continua gravando", async () => {
+    await abrir("/login");
+    await entrar("admin-b");
+
+    let resposta;
+    await act(async () => { resposta = await sessao.atual.updateUser(50, { name: "Admin do B", role: "admin", permissions: null }); });
+
+    expect(resposta.error).toBeNull();
+    expect(edicoesDeUsuario().map((g) => g.linha)).toEqual([{ name: "Admin do B", role: "admin", permissions: null }]);
   });
 
   it("o cadastro novo continua gravando o login", async () => {
@@ -397,7 +427,7 @@ describe("o login não muda depois de criado, nem pela sessão (ajuste 1 da revi
   });
 });
 
-describe("a conta da plataforma e o histórico de operadores (rodada 290, g28)", () => {
+describe("a conta da plataforma e o histórico de operadores (rodada 297, g28)", () => {
   it("entrar e sair com a conta da plataforma não manda nada para o histórico", async () => {
     await abrir("/login");
     expect(await entrar("plataforma")).toEqual({ ok: true });
@@ -415,5 +445,213 @@ describe("a conta da plataforma e o histórico de operadores (rodada 290, g28)",
     await respirar();
 
     expect(operatorLogs().map((g) => [g.linha.action_type, g.tenant])).toEqual([["auth:login", A], ["auth:logout", A]]);
+  });
+});
+
+// A RLS de users como no banco (users_select_self e users_select_admin): quem não
+// é administrador pelo token lê só a própria linha.
+function rlsDeUsers(estabelecimento) {
+  const linhas = banco.tabelas[estabelecimento].users;
+  Object.defineProperty(banco.tabelas[estabelecimento], "users", {
+    configurable: true,
+    get() {
+      const eu = banco.quem();
+      if (!eu) return [];
+      return eu.cargo === "admin" ? linhas : linhas.filter((l) => l.auth_id === eu.sub);
+    },
+  });
+}
+
+/** Grava `recusa` como resposta da gravação em `alvo` feita por `gravar`. */
+async function gravarRecusada(alvo, recusa, gravar) {
+  await act(async () => {
+    if (!alvo) { gravar(); return; }
+    const presa = banco.prender(alvo);
+    const gravando = gravar();
+    for (let i = 0; i < 60 && presa.quantas() === 0; i++) await Promise.resolve();
+    presa.soltarCom(recusa);
+    await gravando;
+  });
+  for (let i = 0; i < 2; i++) { await esperarUmTurno(); await respirar(); }
+}
+
+describe("a gravação recusada numa aba com o token de outra conta (ajuste da revisão da rodada 297, B-1 e A-1)", () => {
+  // Outra aba do mesmo navegador entrou com outra conta do mesmo estabelecimento.
+  // Esta aba continua com quem estava nela (rodada 235), e o token guardado, que é
+  // um só para todas as abas, passa a ser o da outra conta. A gravação daqui vai
+  // com ele e o banco recusa; a releitura do cadastro não acha a linha de quem
+  // está aqui (a RLS mostra ao outro só a própria) e não pode concluir nada disso.
+  const RECUSA_DA_RLS = { code: "42501", message: "new row violates row-level security policy" };
+  const CAMINHOS = [
+    ["salvar a matriz por cargo", "gravar:role_permissions", { data: null, error: RECUSA_DA_RLS }, (s) => s.salvarPermissoesCargo("caixa", { pdv: true })],
+    ["editar um usuário (sem linha)", "gravar:users", { data: [], error: null }, (s) => s.updateUser(2, { name: "Outro nome" })],
+    ["excluir um usuário (sem linha)", "gravar:users", { data: [], error: null }, (s) => s.removeUser(2)],
+    ["criar um usuário", "gravar:users", { data: null, error: RECUSA_DA_RLS }, (s) => s.addUser({ name: "Novo", username: "novo", role: "garcom" })],
+    ["a função do servidor (criar a conta, trocar a senha, excluir)", null, null, (s) => s.conferirMeuCadastro()],
+  ];
+
+  for (const [caminho, alvo, recusa, gravar] of CAMINHOS) {
+    it(`${caminho}: o garçom da outra aba continua com o login, em todos os aparelhos, e esta aba fica`, async () => {
+      banco.tabelas[A].users[0].role = "admin";
+      rlsDeUsers(A);
+      const app = await abrir("/login");
+      expect(await entrar("gerente-a")).toEqual({ ok: true });
+      await ir(app, "/app/configuracoes");
+
+      banco.guardarToken("garcom-a");
+      await act(async () => { banco.avisar("SIGNED_IN"); });
+      await respirar();
+      expect(sessao.atual.currentUser?.name).toBe("Gerente do A");
+      const saidasAntes = banco.pedidosDeSaida;
+
+      await gravarRecusada(alvo, recusa, () => gravar(sessao.atual));
+
+      // Antes do ajuste: um pedido de saída com escopo global, o token do garçom
+      // apagado e esta aba no login.
+      expect(banco.pedidosDeSaida - saidasAntes).toBe(0);
+      expect(banco.quem()?.sub).toBe("auth-garcom-a");
+      expect(sessao.atual.currentUser?.name).toBe("Gerente do A");
+    });
+  }
+
+  it("com o caixa trabalhando na outra aba, a recusa não o tira do caixa", async () => {
+    banco.tabelas[B].users.push({ id: 51, name: "Caixa do B", username: "caixa-b", role: "caixa", auth_id: "auth-caixa-b", active: true, permissions: null });
+    rlsDeUsers(B);
+    await abrir("/login");
+    expect(await entrar("admin-b")).toEqual({ ok: true });
+
+    window.localStorage.setItem(CHAVE_TOKEN, JSON.stringify({ access_token: criarToken({ sub: "auth-caixa-b", tenant: B, cargo: "caixa" }) }));
+    const usos = JSON.parse(window.localStorage.getItem(CHAVE_ATIVIDADE) ?? "{}");
+    window.localStorage.setItem(CHAVE_ATIVIDADE, JSON.stringify({ ...usos, "aba-do-caixa": { conta: "auth-caixa-b", em: Date.now() } }));
+    await act(async () => { banco.avisar("SIGNED_IN"); });
+    await respirar();
+    expect(sessao.atual.currentUser?.role).toBe("admin");
+    const saidasAntes = banco.pedidosDeSaida;
+
+    await gravarRecusada("gravar:users", { data: null, error: RECUSA_DA_RLS }, () => sessao.atual.removeUser(51));
+
+    expect(banco.pedidosDeSaida - saidasAntes).toBe(0);
+    expect(banco.quem()?.sub).toBe("auth-caixa-b");
+    expect(sessao.atual.currentUser?.role).toBe("admin");
+  });
+
+  it("com o próprio token, o cadastro desligado de verdade continua levando ao login", async () => {
+    rlsDeUsers(B);
+    await abrir("/login");
+    await entrar("admin-b");
+    banco.tabelas[B].users[0].active = false;
+
+    await gravarRecusada("gravar:users", { data: [], error: null }, () => sessao.atual.updateUser(50, { name: "Admin do B" }));
+
+    expect(sessao.atual.currentUser).toBeNull();
+  });
+});
+
+describe("a matriz por cargo que a carga não conseguiu ler (ajuste da revisão da rodada 297)", () => {
+  const TEMPO_ESGOTADO = { code: "57014", message: "canceling statement due to statement timeout" };
+
+  it("no F5, a matriz que a carga não leu não tira a permissão que a sessão leu", async () => {
+    let app = await abrir("/login");
+    await entrar("garcom-a");
+    await ir(app, "/app/relatorio");
+
+    // A leitura da matriz junto com o cadastro dá certo; a da carga, logo depois, não.
+    const presa = banco.prender("role_permissions");
+    app = await recarregar(app, "/app/relatorio");
+    banco.erros.role_permissions = TEMPO_ESGOTADO;
+    await act(async () => { presa.soltar(); });
+    await esperarUmTurno();
+    await respirar();
+
+    // Antes do ajuste: '/palm', com a lista de usuários refeita pelo padrão de fábrica.
+    expect(sessao.atual.loading).toBe(false);
+    expect(sessao.atual.currentUser.permissions.relatorio).toBe(true);
+    expect(ondeEsta(app)).toBe("/app/relatorio");
+    expect(vistas).not.toContain("Palm");
+    expect(sessao.atual.users.find((u) => u.id === 2)?.permissions.relatorio).toBe(true);
+    expect(sessao.atual.rolePermissions.garcom.relatorio).toBe(true);
+  });
+
+  it("a releitura com a matriz fora do ar usa a matriz lida no login, e não o padrão de fábrica da carga que falhou", async () => {
+    const app = await abrir("/login");
+    const presa = banco.prender("role_permissions");
+    let resposta;
+    await act(async () => {
+      const entrando = sessao.atual.login("garcom-a", "SenhaCerta#123");
+      for (let i = 0; i < 200 && presa.quantas() === 0; i++) await Promise.resolve();
+      // Na carga, falham a matriz e a lista de usuários.
+      banco.erros.role_permissions = TEMPO_ESGOTADO;
+      banco.erros.users = TEMPO_ESGOTADO;
+      presa.soltar();
+      resposta = await entrando;
+    });
+    await respirar();
+    expect(resposta).toEqual({ ok: true });
+    await ir(app, "/app/relatorio");
+    expect(ondeEsta(app)).toBe("/app/relatorio");
+
+    banco.erros = { role_permissions: TEMPO_ESGOTADO };
+    await act(async () => { banco.renovar(); });
+    await esperarUmTurno();
+    await respirar();
+
+    // Antes do ajuste: false e '/palm'.
+    expect(sessao.atual.currentUser.permissions.relatorio).toBe(true);
+    expect(ondeEsta(app)).toBe("/app/relatorio");
+  });
+
+  it("sem matriz lida nenhuma, a carga não põe o padrão de fábrica no lugar dela", async () => {
+    // A leitura da matriz falha no login e na carga.
+    banco.erros.role_permissions = TEMPO_ESGOTADO;
+    await abrir("/login");
+    await entrar("gerente-a");
+
+    // Antes do ajuste: o padrão de fábrica de todos os cargos, como se fosse a matriz.
+    expect(sessao.atual.rolePermissions).toEqual({});
+    expect(sessao.atual.currentUser.permissions.pdv).toBe(true);
+  });
+});
+
+describe("a sessão que abriu sem internet relê o cadastro quando o aparelho reconecta (ajuste da revisão da rodada 297, A-2)", () => {
+  let navegador;
+  beforeEach(() => { navegador = vi.spyOn(window.navigator, "onLine", "get").mockImplementation(() => banco.online); });
+  afterEach(() => { navegador.mockRestore(); });
+
+  it("a tela que a matriz tirou sai quando a internet volta, sem esperar a renovação do token", async () => {
+    let app = await abrir("/login");
+    await entrar("garcom-a");
+    await ir(app, "/app/relatorio");
+
+    // O administrador tira Relatórios do garçom em outro aparelho, e este cai sem internet.
+    banco.tabelas[A].role_permissions = [{ role: "garcom", permissions: { palm: true } }];
+    banco.online = false;
+    app = await recarregar(app, "/app/relatorio");
+    await esperarUmTurno();
+    await respirar();
+    // Sem internet não há como saber da mudança: a tela guardada na aba fica (resíduo).
+    expect(sessao.atual.loading).toBe(false);
+    expect(ondeEsta(app)).toBe("/app/relatorio");
+
+    banco.online = true;
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    await esperarUmTurno();
+    await respirar();
+
+    // Antes do ajuste: continuava em '/app/relatorio' até a renovação do token.
+    expect(sessao.atual.currentUser.permissions.relatorio).toBe(false);
+    expect(ondeEsta(app)).toBe("/palm");
+  });
+
+  it("a volta da internet na sessão que leu o cadastro não relê nada", async () => {
+    const app = await abrir("/login");
+    await entrar("garcom-a");
+    await ir(app, "/app/relatorio");
+    const presa = banco.prender("users");
+
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    await esperarUmTurno();
+
+    expect(presa.quantas()).toBe(0);
+    presa.parar();
   });
 });

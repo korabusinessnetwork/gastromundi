@@ -3,7 +3,7 @@ import { mesclarPermissoes } from "@/constants/roles";
 /**
  * O cadastro relido de quem está logado quando a matriz "Permissões por cargo"
  * do estabelecimento não pôde ser lida junto (ajuste 1 da revisão da rodada
- * 290). A releitura roda em toda renovação do token e em toda gravação recusada,
+ * 297). A releitura roda em toda renovação do token e em toda gravação recusada,
  * e o momento mais provável é a internet que acabou de voltar, ainda instável.
  * As permissões montadas pelo padrão do cargo (roles.js) não valem como se
  * fossem a matriz: tiravam do caixa a tela que a matriz liberou, no meio do

@@ -1,4 +1,4 @@
-// Quem vai para o histórico de operadores (operator_logs), rodada 290.
+// Quem vai para o histórico de operadores (operator_logs), rodada 297.
 //
 // O histórico é de um estabelecimento: a coluna tenant_id é obrigatória, nasce
 // do token (tenant_atual_id()) e a regra de isolamento do banco recusa a linha

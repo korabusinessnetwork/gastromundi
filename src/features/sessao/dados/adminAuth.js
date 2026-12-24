@@ -111,7 +111,7 @@ async function chamarEdge(body) {
   } catch {
     /* corpo vazio ou não-JSON: decide pelo status abaixo */
   }
-  // O status vai junto (rodada 290): 401 e 403 são recusa por permissão, e a
+  // O status vai junto (rodada 297): 401 e 403 são recusa por permissão, e a
   // tela pede à sessão que releia o cadastro de quem está logado.
   if (!res.ok) return { error: json?.error ?? `Erro na Edge Function (HTTP ${res.status}).`, status: res.status };
   return { data: json };

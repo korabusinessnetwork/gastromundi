@@ -254,11 +254,11 @@ describe("LoginPage, conta da plataforma na porta do estabelecimento (Run 5, lev
   });
 });
 
-// Rodada 290 (g27 e g22): os rótulos Usuário e Senha não estavam ligados aos
+// Rodada 297 (g27 e g22): os rótulos Usuário e Senha não estavam ligados aos
 // campos (o leitor de tela lia só o texto de exemplo), e o botão Mostrar senha
 // tinha cerca de 25 px de área de toque. O design system pede 44 x 44 px em
 // interface de toque (docs/02_DESIGN_SYSTEM/ESPACAMENTOS.md).
-describe("LoginPage, campos com rótulo e olho com alvo de toque (rodada 290)", () => {
+describe("LoginPage, campos com rótulo e olho com alvo de toque (rodada 297)", () => {
   beforeEach(() => {
     window.localStorage.clear();
     window.sessionStorage.clear();

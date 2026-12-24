@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { vaiParaOHistorico } from "./historicoDoOperador";
 
-// Rodada 290 (g28): o histórico de operadores (operator_logs) é de um
+// Rodada 297 (g28): o histórico de operadores (operator_logs) é de um
 // estabelecimento, e o banco recusa a linha sem estabelecimento (403). A conta
 // da plataforma não tem estabelecimento: o login e a saída dela mandavam uma
 // linha que nunca entra.
-describe("quem vai para o histórico de operadores (rodada 290)", () => {
+describe("quem vai para o histórico de operadores (rodada 297)", () => {
   const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
   it("quem trabalha num estabelecimento vai", () => {

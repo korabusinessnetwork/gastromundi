@@ -201,7 +201,7 @@ describe("a resposta que chega depois da saída não é de quem entrou (rodada 2
 
   /** O gerente entra no A com as respostas presas e sai antes de elas chegarem. */
   async function sairComACargaACaminho(app, alvos) {
-    // Desde a rodada 290 o login lê a matriz "Permissões por cargo" junto com o
+    // Desde a rodada 297 o login lê a matriz "Permissões por cargo" junto com o
     // cadastro: essa leitura passa, e só a da carga fica presa, como antes.
     const daMatriz = alvos.includes("role_permissions") ? banco.prender("role_permissions") : null;
     const presas = alvos.filter((alvo) => alvo !== "role_permissions").map((alvo) => banco.prender(alvo));

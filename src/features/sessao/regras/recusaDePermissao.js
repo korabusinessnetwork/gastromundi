@@ -1,4 +1,4 @@
-// A gravação recusada por permissão (rodada 290).
+// A gravação recusada por permissão (rodada 297).
 //
 // Quando o banco ou a função manage-user recusam uma gravação de quem está
 // logado por falta de permissão, o cadastro dessa pessoa pode ter mudado em

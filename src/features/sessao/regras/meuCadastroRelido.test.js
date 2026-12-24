@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { getPermissions, mesclarPermissoes, montarMapaCargos } from "@/constants/roles";
 import { cadastroRelidoSemMatriz } from "./meuCadastroRelido";
 
-// Ajuste 1 da revisão da rodada 290: a releitura do próprio cadastro (na
+// Ajuste 1 da revisão da rodada 297: a releitura do próprio cadastro (na
 // renovação do token e na gravação recusada) leu o cadastro, mas não a matriz
 // "Permissões por cargo". As permissões pelo padrão do cargo não podem valer
 // como se fossem a matriz do estabelecimento.
@@ -12,7 +12,7 @@ const comPadrao = (u) => ({ ...u, permissions: mesclarPermissoes(getPermissions(
 // A matriz do estabelecimento dá Relatórios ao garçom, que de fábrica não tem.
 const matrizCarregada = montarMapaCargos([{ role: "garcom", permissions: { palm: true, relatorio: true } }]);
 
-describe("o cadastro relido sem a matriz por cargo (ajuste 1 da revisão da rodada 290)", () => {
+describe("o cadastro relido sem a matriz por cargo (ajuste 1 da revisão da rodada 297)", () => {
   it("com a matriz já carregada, a base é ela, e não o padrão do cargo", () => {
     const relido = comPadrao({ id: 2, name: "Garçom", role: "garcom", permissoesOverride: null });
     const naTela = { ...relido, permissions: mesclarPermissoes(matrizCarregada.garcom, null, "garcom") };

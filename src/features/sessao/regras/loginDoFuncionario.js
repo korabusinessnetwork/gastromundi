@@ -1,4 +1,4 @@
-// O login de um funcionário novo, cadastrado na aba Usuários (rodada 290).
+// O login de um funcionário novo, cadastrado na aba Usuários (rodada 297).
 //
 // O login vira o e-mail do Auth (`login@<estabelecimento>.local`, ADR-009) e não
 // muda depois de criado: trocar o e-mail do Auth exigiria uma função de servidor

@@ -53,7 +53,7 @@ export default function PrivateRoute({ children, requiredPermission, requiredMod
   // abre para quem tem a permissão de alguma seção dela).
   const exigidas = requiredPermission == null ? [] : [].concat(requiredPermission);
   if (exigidas.length && !exigidas.some((p) => currentUser.permissions?.[p])) {
-    // Rodada 290 (g17): com a carga do estabelecimento em andamento, a falta
+    // Rodada 297 (g17): com a carga do estabelecimento em andamento, a falta
     // da permissão ainda não é certa. As permissões da aba podem ser de antes
     // de o administrador mudar a matriz "Permissões por cargo", e a sessão é
     // relida na abertura. Redirecionar agora tirava quem pode (o caixa com

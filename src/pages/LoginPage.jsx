@@ -233,7 +233,7 @@ export default function LoginPage() {
 
         <div className="login-page__card">
           <div className="login-page__field">
-            {/* Rodada 290 (g27): o rótulo dá nome ao campo, para o leitor de tela. */}
+            {/* Rodada 297 (g27): o rótulo dá nome ao campo, para o leitor de tela. */}
             <label className="login-page__label" htmlFor="login-usuario">Usuário</label>
             <input id="login-usuario" type="text" value={username} placeholder="Digite seu usuário" maxLength={30} autoComplete="username" disabled={loading}
               onChange={(e) => { setUsername(e.target.value); setError(""); }}
