@@ -7,6 +7,43 @@
   dono das funções igual ao da tabela users; vigia sem diferença.
 - Aprendizado: last_sign_in_at só muda com usuário e senha digitados. Para saber se alguém está usando uma conta, olhar
   a renovação da sessão.
+## Rodada 290, TD059: as regras de acesso das vendas leem o login uma vez por consulta, 2026-12-24
+- O defeito: as regras de vendas, venda_itens e venda_pagamentos chamavam tenant_atual_id(), o cargo do token e
+  assinatura_atual_ativa() uma vez por linha. Com um ano sintético (300 vendas por dia), o Relatório do ano levava
+  29,9 s, acima dos 15 s de quem está logado.
+- Migration 20270405: ALTER POLICY nas 18 regras que leem o login, com cada chamada num subselect (InitPlan); as 5
+  sempre falsas ficam. Confere no catálogo o estado de partida e o de chegada e recusa sem mudar nada se divergir.
+  Na integração: pede as três tabelas de uma vez, na ordem da venda, com 2 s de espera.
+- Cenário 170: a mesma matriz (13 logins, 299 provas nas três tabelas, mais o Relatório e o retrato do Jarvas) com as
+  regras antigas e com as novas na mesma execução, todas iguais; EXPLAIN com InitPlan. Guarda novo contra a chamada
+  por linha nas três tabelas, estendido na integração às regras entre aspas e ao laço com esquema em %I.
+- Medição: ano 29,9 s para 0,9 s, mês 1,8 s para 53 ms, 90 dias 7,3 s para 213 ms, retrato do Jarvas 5,3 s para
+  315 ms. O app não muda.
+- Revisão aprovada; revisão de segurança com três focos sem achado (777 provas de burla idênticas entre as regras
+  antigas e as novas). Produção conferida só lendo: as 23 regras como a migration espera, no Postgres 17.
+- Verificação com a main junta: lint sem erro, 696 arquivos e 11314 testes, build limpo, cenários 2822 conferências e
+  0 falhas. Resíduos: TD077 (as outras tabelas) e TD078 (desempate do Relatório).
+
+## Merge da rodada 258 e migration 20270320 aplicada em produção, 2026-12-23
+- PR #334 mesclado na main depois do CI verde, com a autorização do dono; a Vercel publicou o app (que não muda) e a
+  20270320 foi aplicada. Antes, só lendo: maior id menor ou igual à contagem nas três tabelas (operator_logs 912 e 912,
+  products 303 e 331, users 22 e 22), nenhum plantado; a função id_pelo_banco não existia; vigia sem diferença, último
+  aceite a 20270308. Depois: os três gatilhos (operator_logs_id_pelo_banco, products_id_pelo_banco,
+  users_id_pelo_banco) ligados, a função igual à da migration, uma versão, SECURITY INVOKER com search_path fixo e sem
+  EXECUTE para anon e authenticated; vigia sem diferença e a 20270320 registrada. TD054 fechado em produção.
+
+## Merge das rodadas 280 e 281, migration 20270330 aplicada e Jarvas republicado, 2026-12-24
+- PR #337 mesclado na main (27e7b794) depois do CI verde, com a autorização do dono; deploy de produção 8809406455.
+- Antes da migration, só lendo: excluir_cliente não existia, clientes_delete_gerencia existia, vigia sem diferença
+  (último aceite a 20270320). Aplicada a 20270330_cliente_so_gerencia_exclui logo depois do deploy.
+- Depois, só lendo: no DELETE de clientes ficam só regras RESTRICTIVE (clientes_assinatura_delete e
+  clientes_sem_delete), a clientes_delete_gerencia saiu; o gatilho clientes_exclusao_protegida ligado; as três funções
+  com uma versão e o corpo igual ao da migration (excluir_cliente e cliente_tem_fiado_em_aberto SECURITY DEFINER com
+  search_path fixo, authenticated chama e anon não; clientes_exclusao_protegida sem EXECUTE para os dois); vigia sem
+  diferença e a 20270330 registrada.
+- jarvas-assistente republicada a partir de 27e7b794 (versão 23, ativa), com o guia novo das telas.
+- Pendências AD 1 e 2 feitas. TD068 e TD069 fechados em produção.
+
 ## Rodadas 280 e 281, em paralelo: tela e servidor concordam (TD068) e espera guardada no celular (TD069), 2026-12-24
 - 280 (TD068): Usuários só do administrador na tela; cadeado do Relatório liberando de verdade (prova no cenário 160
   de que a RLS já entrega ao Caixa o que o Relatório mostra), só com a senha de outra pessoa, só naquela visita e

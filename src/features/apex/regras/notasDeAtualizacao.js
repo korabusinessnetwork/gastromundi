@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-24",
     titulo: "Pedido em espera guardado no celular, cadeado do Relatório funcionando e exclusão de cliente conferida pelo sistema",
     itens: [
+      { tipo: "melhoria", texto: "O Relatório e as respostas do Jarvas continuam rápidos com muitas vendas: num teste com um ano de vendas, o Relatório do ano passou de 30 segundos para menos de 1." },
       { tipo: "corrigido", texto: "No celular, o pedido em espera não some mais ao recarregar a página, ao tocar em Verificar de novo ou no botão de sem internet. Ele fica guardado no aparelho só para quem o fez, por até 2 horas, e sair com pedido em espera pergunta antes." },
       { tipo: "corrigido", texto: "Sair do celular no meio do Enviar todos não é mais possível: a tela pede para esperar o envio terminar, e nenhum pedido vai duas vezes para a cozinha." },
       { tipo: "melhoria", texto: "O cadeado do Relatório funciona: com o usuário e a senha de um gerente ou do administrador, o caixa abre o Relatório só naquela visita, e o Histórico de ações anota quem liberou." },
