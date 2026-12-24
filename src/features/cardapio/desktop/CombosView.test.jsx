@@ -96,6 +96,18 @@ describe("CombosView, ligar/desligar combo", () => {
     expect(screen.queryByText("Inativo")).not.toBeInTheDocument();
   });
 
+  // Rodada 290: a regra do banco recusa o UPDATE sem dar erro, só não pega linha
+  // nenhuma. É o caso de quem perdeu o cargo com a tela aberta.
+  it("banco que não muda linha nenhuma desfaz a mudança e diz o que fazer", async () => {
+    await montarComCombo();
+    mockSupabase.current.setTableHandler("combos", ({ method }) => (method === "update" ? { data: [], error: null } : undefined));
+
+    await userEvent.setup().click(screen.getByText("Ativo"));
+
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Nada foi gravado. Seu acesso pode ter mudado: saia do sistema e entre de novo."));
+    expect(screen.getByText("Ativo")).toBeInTheDocument();
+  });
+
   it("sucesso mantém a mudança e não avisa nada", async () => {
     await montarComCombo();
     const user = userEvent.setup();
@@ -104,6 +116,31 @@ describe("CombosView, ligar/desligar combo", () => {
 
     await waitFor(() => expect(screen.getByText("Inativo")).toBeInTheDocument());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("CombosView, excluir combo", () => {
+  it("banco que não apaga linha nenhuma mantém o combo na lista e diz o que fazer (rodada 290)", async () => {
+    await montarComCombo();
+    mockSupabase.current.setTableHandler("combos", ({ method }) => (method === "delete" ? { data: [], error: null } : undefined));
+    const user = userEvent.setup();
+
+    await user.click(screen.getByTitle("Excluir combo"));
+    await user.click(screen.getByText("Sim, excluir"));
+
+    expect(await screen.findByText(/nada foi gravado. seu acesso pode ter mudado/i)).toBeInTheDocument();
+    await user.click(screen.getByText("Cancelar"));
+    expect(screen.getByText("Combo X")).toBeInTheDocument();
+  });
+
+  it("exclusão que pegou tira o combo da lista", async () => {
+    await montarComCombo();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByTitle("Excluir combo"));
+    await user.click(screen.getByText("Sim, excluir"));
+
+    await waitFor(() => expect(screen.queryByText("Combo X")).not.toBeInTheDocument());
   });
 });
 

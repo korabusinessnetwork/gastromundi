@@ -289,10 +289,13 @@ Conferido em todas as regras de escrita do banco montado, e reproduzido com o ad
 A trava é a mesma desta rodada: três regras com `gestao_ativa_no_cadastro()`, e para as que o caixa também grava, a
 conta tem de incluir o caixa ativo.
 
+**As duas primeiras linhas foram resolvidas na rodada 290** (`20270340_so_gestao_ativa_muda_cardapio_e_fiscal.sql`,
+`specs/so-gestao-ativa-muda-cardapio-e-fiscal.md`). As outras continuam abertas.
+
 | Gravidade | O que é | Tabelas e funções | O que a pessoa consegue por até uma hora |
 |---|---|---|---|
-| **Alta** | Preço e cardápio | `products`, `combos`, `combo_produtos`, `combo_subprodutos`, `subprodutos`, `complementos`, `grupos_complemento`, `produto_grupos`, `grupo_subgrupos`, `grupos_escolha`, `grupo_escolha_itens`, `produto_delivery` | pôr produto a R$ 0,01 e vender por esse preço, no caixa e no cardápio do delivery |
-| **Alta** | Fiscal | `tenant_fiscal_config` e `nfce_inutilizacoes` (administrador), `itens_fiscal` (gestão), `nfce_emitidas` e as funções `set_contingencia_fiscal` e `proximo_numero_nfce` (caixa também), `nfce_emissao_trava` | trocar o ambiente e os dados fiscais da nota, ligar a contingência |
+| **Resolvida** (era Alta), rodada 290 | Preço e cardápio | `products`, `combos`, `combo_produtos`, `combo_subprodutos`, `subprodutos`, `complementos`, `grupos_complemento`, `produto_grupos`, `grupo_subgrupos`, `grupos_escolha`, `grupo_escolha_itens`, `produto_delivery` | pôr produto a R$ 0,01 e vender por esse preço, no caixa e no cardápio do delivery |
+| **Resolvida** (era Alta), rodada 290 | Fiscal | `tenant_fiscal_config` e `nfce_inutilizacoes` (administrador), `itens_fiscal` (gestão), `nfce_emitidas` e as funções `set_contingencia_fiscal` e `proximo_numero_nfce` (caixa também), `nfce_emissao_trava` | trocar o ambiente e os dados fiscais da nota, ligar a contingência |
 | **Média** | Comandas abertas | `pending` (a regra `pending_all_auth` não olha nem o cargo; ligado ao TD040) | qualquer desligado, até o garçom, lança, muda e apaga comanda aberta |
 | **Média** | Financeiro | `lancamentos` e a função `cancelar_lancamentos_da_venda` | criar e mudar lançamento (apagar o banco já não deixa) |
 | **Média** | Delivery | `config_delivery`, `delivery_entregadores`, `delivery_pedidos` | fechar a loja, mudar taxa e situação de pedido |
@@ -305,7 +308,8 @@ conta tem de incluir o caixa ativo.
 Já fechados, conferidos na mesma prova: `users`, `role_permissions`, a chave Pix, abrir e fechar o caixa, a retirada, o
 cancelamento de venda sem senha, o saldo do estoque e a importação de planilha.
 
-**Recomendação:** uma rodada para preço e cardápio com o fiscal, que são os que viram dinheiro, e outra para o resto.
+**Recomendação:** uma rodada para preço e cardápio com o fiscal, que são os que viram dinheiro (feita, a 290), e outra para o
+resto. Nela, incluir `unidades_medida` e `config_delivery`, que as telas do cardápio também gravam.
 
 ## 12. Resíduos
 - **Duas telas dizem que salvou sem ter salvado** (seção 5). Correção, na rodada 250, que é dona dos arquivos: em

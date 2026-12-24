@@ -77,8 +77,9 @@ describe(`só o administrador ativo mexe em usuários e na matriz de permissões
 
   it("nenhuma migration depois desta tira as travas nem recria a função sem este guarda saber", () => {
     const depois = readdirSync(PASTA).filter((f) => f.endsWith(".sql") && f > `${NOME}.sql`)
-      // Com \b, a super_admin_ativo_no_cadastro (20270314) não conta: é outra função.
-      .filter((f) => /so_admin_ativo|\badmin_ativo_no_cadastro/.test(semComentario(readFileSync(join(PASTA, f), "utf8"))));
+      // Só usar a função em outra tabela (20270340) não mexe nestas travas, e a
+      // super_admin_ativo_no_cadastro (20270314) é outra função.
+      .filter((f) => /\b(users|role_permissions)_\w+_so_admin_ativo\b|FUNCTION (IF EXISTS )?public\.admin_ativo_no_cadastro\b/.test(semComentario(readFileSync(join(PASTA, f), "utf8"))));
     expect(depois).toEqual([]);
   });
 

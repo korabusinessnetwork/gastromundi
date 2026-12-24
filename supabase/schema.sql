@@ -1950,8 +1950,8 @@ CREATE TABLE public.vigia_conferencias (
 -- tenant_atual_id()          → 20260716 ; lê app_metadata.tenant_id do JWT desde 20260725
 -- is_super_admin()           → gastro_role = 'plataforma' no token (Leva 4 do Console) E, desde a 20270314, super_admin_ativo_no_cadastro(), ou a chave do servidor (o cadastro pago pelo site); sem SECURITY DEFINER, sem SET e STABLE de propósito, para o banco embuti-la nas regras; nunca NULL
 -- super_admin_ativo_no_cadastro() → 20270314 ; quem chama é, agora, super-admin ativo em users; parte de is_super_admin(), que é a guarda a usar; executável também por anon, porque as regras rodam em nome de quem consulta
--- admin_ativo_no_cadastro()  → 20270304 ; quem chama é, agora, administrador ativo deste estabelecimento em users (VOLATILE de propósito); nas travas de users e de role_permissions
--- gestao_ativa_no_cadastro() / caixa_ativo_no_cadastro() → 20270313 ; quem chama é, agora, gerente ou administrador (ou caixa) ativo deste estabelecimento em users (VOLATILE de propósito); nas travas de config
+-- admin_ativo_no_cadastro()  → 20270304 ; quem chama é, agora, administrador ativo deste estabelecimento em users (VOLATILE de propósito); nas travas de users e de role_permissions, e desde a 20270340 nas de tenant_fiscal_config e nfce_inutilizacoes
+-- gestao_ativa_no_cadastro() / caixa_ativo_no_cadastro() → 20270313 ; quem chama é, agora, gerente ou administrador (ou caixa) ativo deste estabelecimento em users (VOLATILE de propósito); nas travas de config, e desde a 20270340 nas do cardápio, de itens_fiscal, nfce_emitidas e nfce_emissao_trava, e dentro de set_contingencia_fiscal, proximo_numero_nfce e excluir_unidade_medida
 -- plano_do_tenant() / tenant_tem_modulo(text) → 20260717_planos_modulos.sql
 -- assinatura_ativa()         → 20260720 ; usada nas policies para bloquear tenant inadimplente
 --
@@ -1987,6 +1987,7 @@ CREATE TABLE public.vigia_conferencias (
 -- users                 → users_{select,insert,update,delete}_admin (só admin) ; RLS por tenant em 20260739
 --                         20270304: users_{insert,update,delete}_so_admin_ativo (RESTRICTIVE): criar, mudar e excluir só com admin_ativo_no_cadastro(), porque o token do rebaixado ou desligado ainda vale; o super-admin não é barrado
 -- products              → products_select_auth ; products_write_gerente_admin
+--                         20270340: <tabela>_{insert,update,delete}_so_gestao_ativa (RESTRICTIVE) em products, produto_delivery, combos, combo_produtos, combo_subprodutos, subprodutos, grupos_escolha, grupo_escolha_itens, grupos_complemento, complementos, produto_grupos, grupo_subgrupos e itens_fiscal: criar, mudar e excluir só com gestao_ativa_no_cadastro(), porque o token do rebaixado ou desligado ainda vale; o super-admin não é barrado
 -- pending               → pending_all_auth (qualquer logado)
 -- pedidos_de_conta      → 20270312: pedidos_de_conta_select_auth (qualquer logado) + RESTRICTIVE de isolamento e da mensalidade (pedidos_de_conta_assinatura); escrita só pelas funções
 --                         (desde a 20270311 o que o usuário comum grava em cozinha_rodadas é jogado fora por gatilho)
@@ -2046,8 +2047,10 @@ CREATE TABLE public.vigia_conferencias (
 -- assinaturas           → leitura do próprio tenant (S1-3 "Minha assinatura") ; escrita só por RPC
 -- assinaturas_pagamentos → idem: leitura do próprio tenant, escrita só por RPC
 -- tenant_fiscal_config  → leitura/escrita do próprio tenant, papel admin (PainelFiscal)
+--                         20270340: tenant_fiscal_config e nfce_inutilizacoes com <tabela>_{insert,update,delete}_so_admin_ativo (RESTRICTIVE, admin_ativo_no_cadastro())
 -- tenant_certificado_fiscal → leitura da ficha pela gerência do próprio tenant ; escrita e segredos só pelas funções fiscal_* (service_role)
 -- nfce_emitidas / nfce_inutilizacoes → leitura gerência do próprio tenant ; escrita pela Edge fiscal
+--                         20270340: nfce_emitidas e nfce_emissao_trava com <tabela>_{insert,update,delete}_so_quem_emite_ativo (RESTRICTIVE, gestão ou caixa ativos no cadastro), porque a emissão grava com o acesso de quem está no caixa
 --
 -- ── Delivery (20260804 e sucessoras) ─────────────────────────
 -- config_delivery / produto_delivery / grupos_complemento / complementos /
