@@ -85,6 +85,7 @@ import { reportarFalha } from "@/lib/observabilidade";
 import { AppProvider, aplicarNumeroRemoto } from "./AppContext";
 import { useContextoCompleto } from "@/test/contextoCompleto";
 import { abrirSessaoDeTeste, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
+import { chaveDaBaixaDaVenda } from "@/features/estoque/regras/chaveDaBaixa";
 
 /** Expõe o contexto para o teste sem depender de nenhuma tela. */
 function capturarApp(alvo) {
@@ -776,5 +777,67 @@ describe("AppContext, produto nasce com linha de estoque", () => {
       expect.objectContaining({ subproduto_id: "sub-9" }),
       undefined,
     );
+  });
+});
+
+// Rodada 295 (migration 20270344): a baixa da venda leva uma chave fixa por
+// venda e produto, a mesma que o banco refaz para achar as baixas da venda no
+// cancelamento e devolver só o que cada uma tirou do saldo. Antes a chave era
+// aleatória, e nada ligava a baixa à venda: o cancelamento devolvia a
+// quantidade vendida, e a venda feita com o saldo zero criava estoque sem origem.
+describe("AppContext, a baixa da venda ligada à venda (rodada 295)", () => {
+  it("com a venda, a chave da baixa é a da venda e do produto, a mesma que o banco calcula", async () => {
+    comRpc(RPC_OK);
+    const app = montar();
+
+    await act(async () => { await app.current.baixarEstoque("17001", 1, { vendaId: "c1700000-0000-4000-8000-000000000001" }); });
+
+    const [args] = argsRpc("baixar_estoque");
+    expect(args).toEqual({ p_produto_id: "17001", p_qtd: 1, p_op_id: chaveDaBaixaDaVenda("c1700000-0000-4000-8000-000000000001", "17001") });
+    // A mesma do cenário de banco 170 (md5(...)::uuid no Postgres).
+    expect(args.p_op_id).toBe("2832a24c-2f80-cf81-7747-2188b584de94");
+  });
+
+  it("a mesma venda baixando de novo (o Receber repetido) manda a mesma chave, e o banco não desconta duas vezes", async () => {
+    comRpc(RPC_OK);
+    const app = montar();
+
+    await act(async () => { await app.current.baixarEstoque(1, 2, { vendaId: "venda-1" }); });
+    await act(async () => { await app.current.baixarEstoque(1, 2, { vendaId: "venda-1" }); });
+
+    const [primeira, segunda] = argsRpc("baixar_estoque");
+    expect(segunda.p_op_id).toBe(primeira.p_op_id);
+  });
+
+  it("sem internet, a fila guarda a chave da venda, e o reenvio chega com ela", async () => {
+    comRpc(SEM_REDE);
+    const app = montar();
+
+    await act(async () => { await app.current.baixarEstoque(1, 2, { vendaId: "venda-1" }); });
+
+    expect(filaGravada()[0]).toMatchObject({ tipo: "rpc_baixar_estoque", produtoId: 1, qtd: 2, opId: chaveDaBaixaDaVenda("venda-1", 1) });
+  });
+
+  it("vendas diferentes do mesmo produto têm chaves diferentes", async () => {
+    comRpc(RPC_OK);
+    const app = montar();
+
+    await act(async () => { await app.current.baixarEstoque(1, 2, { vendaId: "venda-1" }); });
+    await act(async () => { await app.current.baixarEstoque(1, 2, { vendaId: "venda-2" }); });
+
+    const [primeira, segunda] = argsRpc("baixar_estoque");
+    expect(segunda.p_op_id).not.toBe(primeira.p_op_id);
+  });
+
+  it("sem a venda, a baixa continua com uma chave nova a cada vez", async () => {
+    comRpc(RPC_OK);
+    const app = montar();
+
+    await act(async () => { await app.current.baixarEstoque(1, 2); });
+    await act(async () => { await app.current.baixarEstoque(1, 2, {}); });
+
+    const [primeira, segunda] = argsRpc("baixar_estoque");
+    expect(primeira.p_op_id).toBeTruthy();
+    expect(segunda.p_op_id).not.toBe(primeira.p_op_id);
   });
 });

@@ -16,6 +16,7 @@ import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
 import { useRegistrosDaqui } from "./useRegistrosDaqui";
 import { sessaoMudou } from "./sessaoMudou";
 import { processarBaixaEstoque, gerarAlertaBaixaFalhou, isRpcAusente } from "@/features/estoque/regras/estoque";
+import { chaveDaBaixaDaVenda } from "@/features/estoque/regras/chaveDaBaixa";
 import { isErroDeRede } from "@/lib/offline/rede";
 
 /**
@@ -266,14 +267,17 @@ export function CatalogoProvider({ children }) {
 
   // Baixa atômica no servidor (evita race condition entre dispositivos descontando ao mesmo tempo).
   // Decisão de alerta de mínimo delegada a processarBaixaEstoque (src/features/estoque/regras/estoque.js) — testável isoladamente.
-  const baixarEstoque = async (productId, qty) => {
+  const baixarEstoque = async (productId, qty, { vendaId } = {}) => {
     const anterior = Number(estoque[productId] ?? 0);
     setEstoqueLocal(prev => ({ ...prev, [productId]: Math.max(0, anterior - qty) })); // otimista
 
     // Identidade desta baixa. Gerada UMA vez aqui e repetida no reenvio:
     // é o que faz a RPC reconhecer "já apliquei essa" quando a primeira
     // tentativa gravou mas a resposta se perdeu na queda de conexão.
-    const opId = crypto.randomUUID();
+    // Rodada 295 (migration 20270344): a baixa da venda leva a chave fixa da
+    // venda e do produto, que o banco refaz no cancelamento para devolver só o
+    // que esta baixa de fato tirou do saldo. Sem a venda, uma chave nova.
+    const opId = chaveDaBaixaDaVenda(vendaId, productId) ?? crypto.randomUUID();
     const paraAFila = { tipo: "rpc_baixar_estoque", produtoId: productId, qtd: qty, opId };
     // A baixa vem depois de a venda ser gravada (ajuste da revisão da rodada 235):
     // com outra pessoa já nesta aba, ela iria com o login dela.
