@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from "fs";
 import { join, relative, sep } from "path";
 import { parse } from "@babel/parser";
 import MODULOS from "@/constants/modulos";
-import { ROLES } from "@/constants/roles";
+import { ROLES, PERMISSION_LABELS } from "@/constants/roles";
 import { SECOES as SECOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
 import { RESPOSTA_DIRETA_LIGADA } from "@/features/jarvas/regras/saidaDaPergunta";
 import { pixNaMaquininha } from "@/features/pdv/regras/pixNaMaquininha";
@@ -334,6 +334,46 @@ describe("manuais da parte 2, o que a revisão achou (ajuste 1 da rodada 228)", 
       if (levaPeloMenu && !texto.includes(AVISO_DO_MENU_GESTAO)) semAviso.push(a.id);
     }
     expect(semAviso).toEqual([]);
+  });
+
+  // Ajuste 1 da revisão da rodada 280: o Gerente passou a abrir a Gestão, e as
+  // seções que moram dentro dela e gravam nos cadastros pedem Configurações. O
+  // artigo que leva à Gestão para uma dessas seções tem de dizer qual seção
+  // (tela.secao), para o rodapé conferir a permissão dela e não oferecer o
+  // "Ir para Gestão" que volta à grade sem a seção.
+  const SECOES_DENTRO_COM_PERMISSAO = SECOES_DA_GESTAO.filter((s) => s.perm && !s.to);
+
+  it("o artigo que leva à Gestão para uma seção com permissão própria aponta a seção", () => {
+    expect(SECOES_DENTRO_COM_PERMISSAO.map((s) => s.id).sort()).toEqual(["compras", "fichas", "fornecedores", "impostos", "notas_fiscais"]);
+    const semSecao = [];
+    for (const a of TODOS) {
+      if (a.tela?.rota !== "/app/admin") continue;
+      const citadas = SECOES_DENTRO_COM_PERMISSAO.filter((s) => citacoes(textoDoArtigo(a)).includes(s.label));
+      if (citadas.length && !citadas.some((s) => s.id === a.tela.secao)) semSecao.push(a.id);
+      if (a.tela.secao) {
+        const secao = SECOES_DA_GESTAO.find((s) => s.id === a.tela.secao);
+        expect(secao, `${a.id}: a seção ${a.tela.secao} existe na Gestão`).toBeDefined();
+        expect(a.tela.rotulo, `${a.id}: o botão leva o nome da seção`).toBe(secao.label);
+      }
+    }
+    expect(semSecao).toEqual([]);
+  });
+
+  it("a senha do cadeado é de outra pessoa: a tela recusa a própria, e o manual diz", () => {
+    const hook = lerDoSrc("app", "hooks", "useSidebar.js");
+    expect(hook).toContain("Você não pode liberar o Relatório para você mesmo.");
+    expect(textoDaSecao("relatorios-abrir-o-relatorio", "Abrir o Relatório")).toMatch(/Gerente[^.]*“Relatórios” desligad[^.]*própria senha/);
+  });
+
+  it("o artigo que manda a uma dessas seções diz a permissão que ela pede", () => {
+    const semPermissao = [];
+    for (const a of TODOS) {
+      const texto = textoDoArtigo(a);
+      for (const s of SECOES_DENTRO_COM_PERMISSAO) {
+        if (citacoes(texto).includes(s.label) && !texto.includes(`permissão ${PERMISSION_LABELS[s.perm]}`)) semPermissao.push(`${a.id}: “${s.label}”`);
+      }
+    }
+    expect(semPermissao).toEqual([]);
   });
 });
 

@@ -82,7 +82,7 @@ export const MANUAIS = [
         passos: [
           "O número da Inscrição Estadual, ou a confirmação de que a empresa é isenta.",
           "O regime tributário da empresa.",
-          "Os dados fiscais de cada produto: NCM, CFOP, os códigos de tributação e as alíquotas. Eles vão em “Impostos”, no menu “Gestão”.",
+          "Os dados fiscais de cada produto: NCM, CFOP, os códigos de tributação e as alíquotas. Eles vão em “Impostos”, no menu “Gestão”. Impostos aparece para quem tem a permissão Configurações, de fábrica só o Administrador.",
           "Ajuda para gerar o CSC no site da Sefaz, se você não tiver o acesso.",
           "A decisão de inutilizar uma faixa de numeração que pulou.",
         ],
@@ -104,7 +104,7 @@ export const MANUAIS = [
     titulo: "Preencher os impostos de cada produto",
     resumo: "Cada produto vendido com nota precisa dos dados fiscais, como o NCM. A tela Impostos mostra quais ainda estão pendentes.",
     modulo: null,
-    tela: { rotulo: "Gestão", rota: "/app/admin" },
+    tela: { rotulo: "Impostos", rota: "/app/admin", secao: "impostos" },
     secoes: [
       {
         titulo: "Encontrar os pendentes",
@@ -113,6 +113,7 @@ export const MANUAIS = [
           "Em “Configuração Fiscal dos Itens”, escolha “Pendentes” no filtro de situação para ver os produtos sem dados fiscais.",
           "Use a busca ou o filtro de categoria para achar um produto.",
         ],
+        dica: "“Impostos” aparece na “Gestão” para quem tem a permissão Configurações, de fábrica só o Administrador. O Gerente vê a Gestão sem Impostos: peça ao Administrador para preencher os impostos ou para liberar a permissão.",
       },
       {
         titulo: "Preencher",

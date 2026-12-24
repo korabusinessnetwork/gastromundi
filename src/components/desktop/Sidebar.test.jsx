@@ -279,8 +279,8 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
   // verdade, só nesta visita. Antes, a janela navegava e a rota devolvia o Caixa.
   const CAIXA = { id: 2, name: "Caixa Teste", username: "caixa1", role: "caixa", permissions: { pdv: true, relatorio: false } };
 
-  function montarComRotas(rota = "/app/pdv") {
-    setAppMock({ currentUser: CAIXA, pending: [], sales: [], users: [], moduloHabilitado: () => true });
+  function montarComRotas(rota = "/app/pdv", currentUser = CAIXA) {
+    setAppMock({ currentUser, pending: [], sales: [], users: [], moduloHabilitado: () => true });
     return renderWithProviders(
       <>
         <Sidebar caixaAberto={true} onFechamento={vi.fn()} onAbertura={vi.fn()} onLogout={vi.fn()} />
@@ -340,6 +340,31 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
 
     expect(await screen.findByText("Tela do Relatório")).toBeInTheDocument();
     expect(relatorioLiberadoPara(CAIXA.id)).toBe(false);
+  });
+
+  // Ajuste 1 da revisão da rodada 280: o Gerente com Relatórios desligado tem a
+  // Frente de Caixa, vê o cadeado e é gerente ativo, então o banco aceita a
+  // senha dele. Sem esta trava, ele liberava a si mesmo, e a escolha do
+  // administrador em Permissões por cargo não valia nada para o Relatório.
+  it("o gerente com Relatórios desligado não libera o Relatório para si mesmo", async () => {
+    encerrarLiberacaoDoRelatorio();
+    const GIL = { id: 7, name: "Gil Gerente", username: "gil", role: "gerente", permissions: { pdv: true, relatorio: false } };
+    // O banco confere a senha do Gil: ele é gerente ativo da loja.
+    verificarSenhaUsuario.mockImplementation(() => Promise.resolve({ ok: true, erro: null }));
+    try {
+      const user = userEvent.setup();
+      montarComRotas("/app/pdv", GIL);
+
+      await digitarSenha(user);
+
+      expect(await screen.findByText("Você não pode liberar o Relatório para você mesmo. Peça a outro gerente ou ao administrador para digitar a senha.")).toBeInTheDocument();
+      expect(screen.getByText("Tela da Frente de Caixa")).toBeInTheDocument();
+      expect(screen.queryByText("Tela do Relatório")).toBeNull();
+      expect(relatorioLiberadoPara(GIL.id)).toBe(false);
+      expect(logAction).not.toHaveBeenCalled();
+    } finally {
+      verificarSenhaUsuario.mockImplementation(() => Promise.resolve({ ok: false, erro: null }));
+    }
   });
 
   it("a janela diz quem digita a senha e que a liberação vale só nesta visita", async () => {

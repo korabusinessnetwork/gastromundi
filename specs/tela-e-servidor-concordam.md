@@ -244,6 +244,78 @@ Alterados:
   cenário 160 tem 60, e a 20270330 aplica duas vezes. O cenário 111 (rodada 220), que exclui pelo UPDATE da gerência,
   continua passando.
 
+## Ajuste 1 da revisão (2026-12-24)
+O revisor independente pediu dois pontos obrigatórios e quatro menores. Conferi cada um no código.
+
+### Obrigatórios
+1. **O Gerente com Relatórios desligado se liberava sozinho.** Confirmado: ele tem a Frente de Caixa, então vê o item
+   com cadeado; `verificar_senha_admin` só confere se o usuário digitado é gerente ou administrador ativo da loja, e
+   `handleAuthRelatorio` não comparava o usuário digitado com quem está logado. Agora, quando o usuário digitado
+   (sem espaços, em minúsculas) é o de quem está logado, a janela diz "Você não pode liberar o Relatório para você
+   mesmo. Peça a outro gerente ou ao administrador para digitar a senha." e nada acontece: a senha nem vai ao banco
+   (não gasta tentativa), nenhuma liberação é anotada e o Histórico de ações não registra nada. Escolhi a comparação, e
+   não esconder o cadeado da gerência, porque o cadeado continua útil ao Gerente com Relatórios desligado quando outro
+   gerente ou o administrador está ao lado. O artigo "Abrir o Relatório" ganhou o passo "A senha é sempre de outra
+   pessoa...". O caso que sobra está em Resíduos.
+2. **O artigo dos impostos levava o Gerente à Gestão sem Impostos.** Confirmado: a tela do artigo
+   `fiscal-impostos-dos-produtos` era `{ rotulo: "Gestão", rota: "/app/admin" }`, sem `secao`, e a trava do
+   `ArtigoDoManual` só confere a permissão da seção quando o artigo diz qual é. Agora a tela é
+   `{ rotulo: "Impostos", rota: "/app/admin", secao: "impostos" }`: o Gerente lê "Você ainda não tem acesso à tela
+   Impostos...", e quem tem Configurações toca em "Ir para Impostos" e cai na seção. A primeira seção do artigo ganhou a
+   dica de que Impostos aparece na Gestão para quem tem a permissão Configurações, de fábrica só o Administrador, e o
+   que o Gerente faz. A frase do artigo `fiscal-o-que-fica-com-o-contador` (Impostos no menu Gestão) passou a dizer o
+   mesmo. Dois testes novos no `conteudoParte2.test.js` pegam o próximo artigo que repetir o erro: todo artigo que leva
+   à Gestão e cita uma seção de dentro dela com permissão própria aponta a `secao` (com o rótulo igual ao da seção), e
+   todo artigo que cita uma dessas seções diz a permissão que ela pede.
+
+### Menores
+3. **O 42501 do próprio Postgres aparecia em inglês na ficha.** Confirmado: a chamada sem sessão recebe "permission
+   denied for function excluir_cliente", com o mesmo código das recusas da função. Corrigido do jeito que o resto do app
+   já faz (`caixaNoBanco.js`, `movimentoNoBanco.js`): a frase do banco só vai para a tela quando não é texto técnico do
+   Postgres (`permission denied`, `violates`, `policy`...); o resto vira "Não foi possível excluir o cliente agora.
+   Tente de novo.". Não troquei o código da recusa por um GM novo: mudaria a migration, o cenário 160 e o guarda SQL por
+   um caso que o filtro já resolve.
+4. **O Caixa esvazia pelo UPDATE comum o cadastro de quem deve.** Não conferi de novo no banco; o revisor provou. Fica
+   em Resíduos, como pedido: o pedido manda manter as edições do Caixa.
+5. **Mudanças fora do território ao pé da letra** (para o integrador): a rodada mexeu também na rota da Gestão
+   (`PERMISSOES_DA_GESTAO` em `src/app/rotas/estabelecimento.jsx`), na lista de permissões do `PrivateRoute`, em
+   `src/features/manuais/desktop/ArtigoDoManual.jsx`, em `src/features/manuais/regras/telas.js` e no guarda
+   `src/lib/manuaisRotulosGuard.test.js`. Todas são do item 4 e estão na seção Arquivos. Este ajuste mexe ainda em
+   `fiscal.js` (artigo que cita estes pontos, dentro do território) e em `src/features/manuais/desktop/Manuais.test.jsx`.
+   Na junção, conferir esses arquivos com o que entrou na `main`.
+6. **`relatorio:liberado` cru no Histórico de ações.** Confirmado. O arquivo (`src/features/relatorios/desktop/apoio.jsx`)
+   está fora do território; a linha que falta está em Resíduos, para o integrador.
+
+### Critérios de aceite do ajuste
+21. O Gerente com Relatórios desligado que digita o próprio usuário (com outra caixa de letra) e a senha continua na
+    Frente de Caixa, lê "Você não pode liberar o Relatório para você mesmo. Peça a outro gerente ou ao administrador
+    para digitar a senha.", e nada é liberado nem anotado. Prova: `Sidebar.test.jsx`, "o gerente com Relatórios
+    desligado não libera o Relatório para si mesmo". **Visto falhando antes**: a mensagem não aparecia (o Relatório
+    abria).
+22. O artigo dos impostos não oferece ao Gerente o botão, e diz "Você ainda não tem acesso à tela Impostos..."; com
+    Configurações, "Ir para Impostos" abre a seção `impostos`. Prova: `Manuais.test.jsx`, "o artigo dos impostos não
+    oferece ao Gerente a Gestão sem Impostos" e "com Configurações, o artigo dos impostos abre a seção Impostos".
+    **Visto falhando antes**: os dois caíram (o Gerente via "Ir para Gestão"; não havia "Ir para Impostos").
+23. Todo artigo da parte 2 que leva à Gestão e cita uma seção de dentro dela com permissão própria aponta a `secao`, e
+    todo artigo que cita uma dessas seções diz a permissão que ela pede. Prova: `conteudoParte2.test.js`, "o artigo que
+    leva à Gestão para uma seção com permissão própria aponta a seção" e "o artigo que manda a uma dessas seções diz a
+    permissão que ela pede". **Visto falhando antes**: o primeiro com `fiscal-impostos-dos-produtos`, o segundo com ele
+    e com `fiscal-o-que-fica-com-o-contador`.
+24. O manual diz que a senha do cadeado é de outra pessoa. Prova: `conteudoParte2.test.js`, "a senha do cadeado é de
+    outra pessoa". **Visto falhando antes**: o artigo não dizia.
+25. O 42501 do próprio Postgres, em inglês, vira a frase geral na ficha. Prova: `clientes.test.js`, "o 42501 do próprio
+    Postgres, em inglês, vira a frase geral". **Visto falhando antes**: a ficha mostrava "permission denied for function
+    excluir_cliente".
+26. Lint, suíte completa e build limpos. Prova: Resultado do ajuste 1.
+
+### Resultado do ajuste 1 (2026-12-24)
+- `npm run lint`: limpo.
+- `npm test`: 689 arquivos, 11195 testes, todos passando (7 novos).
+- `npm run build`: limpo.
+- `npm run cenarios-banco` (Postgres 16 local, pasta própria do ajuste, apagada no fim): 2794 conferências passaram,
+  0 falharam; a 20270330 aplica duas vezes. O ajuste não mexe em SQL; rodei para conferir que nada mudou.
+- A `main` continua em `025df102`: a migration 20270330 e o cenário 160 seguem livres.
+
 ## Resíduos (registrados, fora desta rodada)
 - **O guia das telas do Jarvas** (`supabase/functions/_shared/guiaDoSistema.js`, não editado por regra da rodada):
   - "relatorios": "Sem a permissão, pede usuário e senha de quem tem." Quem autoriza é gerente ou administrador ativo
@@ -261,7 +333,24 @@ Alterados:
   usa a função; o caminho direto existe só pela API.
 - **O aviso da carga da Gestão** aparece para o Gerente quando a leitura dos cadastros falha, mesmo sem ele ver as
   seções desses cadastros (`AdminView.jsx`, fora do território).
-- **Quem libera o Relatório não precisa ter a permissão Relatórios**: basta ser gerente ou administrador ativo. Um
-  Gerente com Relatórios desligado no cargo libera para o Caixa o que ele mesmo não abre.
+- **Quem libera o Relatório não precisa ter a permissão Relatórios**: basta ser gerente ou administrador ativo, e não
+  ser quem está logado (ajuste 1). Um Gerente com Relatórios desligado no cargo ainda libera para o Caixa o que ele
+  mesmo não abre, e outro gerente libera para ele, que então vê também as abas da gerência (Desempenho e Histórico de
+  ações), porque o Relatório decide essas abas pelo cargo. Fechar isso é fazer `verificar_senha_admin` conferir a
+  permissão Relatórios de quem autoriza (mexe numa função usada pelo cancelamento, pela sangria e pelo estoque), ou
+  esconder o cadeado de quem é da gerência; decisão do dono.
+- **As edições comuns deixam o Caixa esvaziar o cadastro de quem deve** (ajuste 1, revisão): o Caixa, e o Garçom com
+  Clientes, podem apagar pelo UPDATE comum o nome (trocando por outro), o telefone, o documento, o endereço e o
+  nascimento de um cliente com fiado em aberto, sem marcar `anonimizado`. O revisor provou num Postgres local com o
+  token da caixa (nome "x" e o resto vazio, com o fiado de R$ 30 preso ao cadastro). É o efeito do defeito 2 da
+  migration por outro caminho. O pedido mandou manter as edições do Caixa; fechar isso (por exemplo, recusar apagar
+  nome e telefone de cliente com fiado em aberto para quem não é gerência) é decisão do dono.
+- **`relatorio:liberado` aparece cru no Histórico de ações** (ajuste 1, revisão): `tipoLog`
+  (`src/features/relatorios/desktop/apoio.jsx`) procura o prefixo em `ACTION_TYPE_META`, que não tem `relatorio`, e
+  mostra a chave técnica na coluna Ação. O arquivo está fora do território desta rodada; para o integrador, uma linha:
+  `relatorio: { label: "Relatório", color: varColor(C.blue) }` em `ACTION_TYPE_META`, com um caso no
+  `apoio.test.jsx`. Os prefixos `delivery` e `cozinha` já aparecem assim.
+- **O guia das telas do Jarvas, "relatorios"** (ajuste 1): também não diz que a senha do cadeado tem de ser de outra
+  pessoa.
 - **A coluna `anonimizado` na INSERT**: quem cadastra pode criar um cliente já marcado como excluído. Não exclui
   ninguém, e ficou como estava.

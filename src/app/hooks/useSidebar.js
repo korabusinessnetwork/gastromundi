@@ -109,6 +109,15 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
   const handleAuthRelatorio = async () => {
     if (authLoading) return;
     const username = authUser.trim().toLowerCase();
+    // Ajuste 1 da revisão da rodada 280: o Gerente com Relatórios desligado tem
+    // a Frente de Caixa e vê o cadeado, e o banco aceita a senha dele (é gerente
+    // ativo). A senha é de outra pessoa, ou a escolha do administrador em
+    // Permissões por cargo não valeria nada para o Relatório. Recusa antes de
+    // conferir a senha: nada é liberado nem anotado.
+    if (username && username === String(currentUser?.username ?? "").trim().toLowerCase()) {
+      setAuthError("Você não pode liberar o Relatório para você mesmo. Peça a outro gerente ou ao administrador para digitar a senha.");
+      return;
+    }
     setAuthLoading(true);
     try {
       const { ok, erro } = await verificarSenhaUsuario(username, authPass);

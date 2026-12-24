@@ -11,6 +11,7 @@ vi.mock("@/context/AppContext", async () => {
 
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
 import Manuais from "./Manuais";
+import { MANUAIS as FISCAL } from "../conteudo/fiscal";
 
 const ABRIR = {
   id: "abrir-o-caixa",
@@ -317,6 +318,36 @@ describe("Manuais, o artigo", () => {
     expect(screen.getByText(
       "Você ainda não tem acesso à tela Ficha Técnica. Peça a quem cuida das permissões para liberar esta tela.",
     )).toBeInTheDocument();
+  });
+
+  // Ajuste 1 da revisão da rodada 280: o artigo dos impostos levava à Gestão sem
+  // dizer a seção, e o Gerente, que agora abre a Gestão, recebia "Ir para Gestão"
+  // e voltava à grade sem Impostos. O artigo de verdade, e não um de mentira.
+  it("o artigo dos impostos não oferece ao Gerente a Gestão sem Impostos", async () => {
+    const user = userEvent.setup();
+    const IMPOSTOS = FISCAL.find((a) => a.id === "fiscal-impostos-dos-produtos");
+    setAppMock({ currentUser: { id: 2, name: "Gerente", username: "gerente", role: "gerente", permissions: { pdv: true, financeiro: true, relatorio: true } } });
+    renderizar({ manuais: [IMPOSTOS], onAbrirSecao: vi.fn() });
+
+    await user.click(screen.getByRole("button", { name: IMPOSTOS.titulo }));
+
+    expect(screen.queryByRole("button", { name: /^Ir para/ })).not.toBeInTheDocument();
+    expect(screen.getByText(
+      "Você ainda não tem acesso à tela Impostos. Peça a quem cuida das permissões para liberar esta tela.",
+    )).toBeInTheDocument();
+  });
+
+  it("com Configurações, o artigo dos impostos abre a seção Impostos", async () => {
+    const user = userEvent.setup();
+    const IMPOSTOS = FISCAL.find((a) => a.id === "fiscal-impostos-dos-produtos");
+    const onAbrirSecao = vi.fn();
+    setAppMock({ currentUser: { id: 1, name: "Ana", username: "ana", role: "admin", permissions: { configuracoes: true } } });
+    renderizar({ manuais: [IMPOSTOS], onAbrirSecao });
+
+    await user.click(screen.getByRole("button", { name: IMPOSTOS.titulo }));
+    await user.click(screen.getByRole("button", { name: "Ir para Impostos" }));
+
+    expect(onAbrirSecao).toHaveBeenCalledWith("impostos");
   });
 
   it("artigo sem tela não tem botão de ir para a tela", async () => {

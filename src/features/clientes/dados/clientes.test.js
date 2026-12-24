@@ -259,6 +259,15 @@ describe("mensagemDaExclusaoRecusada", () => {
     }
   });
 
+  // Ajuste 1 da revisão da rodada 280: o 42501 vem também do próprio Postgres,
+  // em inglês, quando a chamada chega sem sessão (a pessoa saiu em outra aba).
+  it("o 42501 do próprio Postgres, em inglês, vira a frase geral", () => {
+    expect(mensagemDaExclusaoRecusada({ code: "42501", message: "permission denied for function excluir_cliente" }))
+      .toBe("Não foi possível excluir o cliente agora. Tente de novo.");
+    expect(mensagemDaExclusaoRecusada({ code: "42501", message: "new row violates row-level security policy for table \"clientes\"" }))
+      .toBe("Não foi possível excluir o cliente agora. Tente de novo.");
+  });
+
   it("outro erro (rede, banco fora do ar) vira a frase geral, sem detalhe técnico", () => {
     expect(mensagemDaExclusaoRecusada({ code: "PGRST202", message: "Could not find the function" })).toBe("Não foi possível excluir o cliente agora. Tente de novo.");
     expect(mensagemDaExclusaoRecusada({ message: "Failed to fetch" })).toBe("Não foi possível excluir o cliente agora. Tente de novo.");

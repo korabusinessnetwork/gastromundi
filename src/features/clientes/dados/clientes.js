@@ -269,9 +269,16 @@ export async function anonimizarCliente(id, usuario) {
  */
 export const RECUSAS_DA_EXCLUSAO = ["42501", "GMK01", "P0002"];
 
+// Texto técnico do Postgres que nunca vai para a tela. O 42501 vem também dele,
+// em inglês, quando a chamada chega sem sessão ("permission denied for function
+// excluir_cliente"), e não só das recusas da função (ajuste 1 da revisão da
+// rodada 280).
+const TECNICO = /permission denied|violates|policy|does not exist|syntax|null value/i;
+
 /** O que dizer quando a exclusão não deu certo: a frase do banco, ou a geral. */
 export function mensagemDaExclusaoRecusada(error) {
-  if (RECUSAS_DA_EXCLUSAO.includes(error?.code) && error?.message) return error.message;
+  const mensagem = String(error?.message ?? "");
+  if (RECUSAS_DA_EXCLUSAO.includes(error?.code) && mensagem && !TECNICO.test(mensagem)) return mensagem;
   return "Não foi possível excluir o cliente agora. Tente de novo.";
 }
 
