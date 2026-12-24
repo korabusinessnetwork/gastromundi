@@ -28,7 +28,11 @@
 --      cancelam nem devolvem; a função da devolução fica fechada ao app;
 --  10. a baixa do subproduto também registra o que saiu;
 --  11. a chave que o app calcula (chaveDaBaixa.js) é a que o banco refaz;
---  12. a venda não cancelada não devolve, e o produto sem linha vai conferir.
+--  12. a venda não cancelada não devolve, e o produto sem linha vai conferir;
+--  13. a devolução que falha deixa a venda cancelada e responde só o código
+--      do erro, sem a mensagem (ajuste 1 da revisão);
+--  14. a consulta dos cancelamentos de antes, como está no spec, acha o caso
+--      do defeito, lista também o que a marca não pega e separa a nota.
 -- A 20270344 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -465,6 +469,81 @@ SELECT teste.conferir((SELECT r ->> 'cancelada' = 'true' AND (teste.item170(r, '
                               AND teste.tamanho170(r, 'devolvido') = 0 FROM r170_12)
                       AND teste.devolucoes170(:V2) = 0 AND teste.saldo170(17002) IS NULL,
   '12. o produto sem a linha de estoque vai para conferir, sem devolução gravada');
+ROLLBACK;
+
+-- 13. A devolução que falha (ajuste 1 da revisão): a venda fica cancelada, nada
+-- volta, e a resposta traz o código do erro para o app avisar a equipe, nunca a
+-- mensagem. A falha é provocada trocando a devolução por uma que estoura, só
+-- dentro desta transação (o ROLLBACK traz a de verdade de volta).
+BEGIN;
+SELECT teste.funcionarios170();
+SELECT teste.catalogo170();
+SELECT teste.venda170(:V2, :A, '[{"product_id": 17002, "nome": "Coca 170", "qtd": 2}]');
+SELECT teste.como170('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.baixa170(17002, 2, :V2);
+RESET ROLE;
+CREATE OR REPLACE FUNCTION public.estoque_devolver_da_venda(p_venda_id text) RETURNS jsonb LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'texto do erro que não sai 170' USING ERRCODE = '22P02';
+END $$;
+SELECT teste.como170('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+CREATE TEMP TABLE r170_13 AS SELECT teste.cancela170(:V2, 'cliente desistiu', 'senha-do-gil-170') AS r;
+RESET ROLE;
+SELECT teste.conferir((SELECT r ->> 'cancelada' = 'true' AND r -> 'estoque' = '{"falhou": true, "codigo": "22P02"}'::jsonb FROM r170_13),
+  '13. a devolução que falhou deixa a venda cancelada e responde o código do erro');
+SELECT teste.conferir((SELECT position('texto do erro' in r::text) = 0 FROM r170_13),
+  '13. a mensagem do erro não vai na resposta');
+SELECT teste.conferir(teste.saldo170(17002) = 3 AND teste.devolucoes170(:V2) = 0
+                      AND (SELECT cancelada FROM public.vendas WHERE id = :V2),
+  '13. nada volta ao estoque, e a venda continua cancelada');
+ROLLBACK;
+
+-- 14. A consulta dos cancelamentos de antes (ajuste 1 da revisão), rodada
+-- exatamente como está no spec. A trilha do caminho de antes é gravada direto
+-- (com as datas no passado, sem os gatilhos): o cancelamento pela
+-- cancelar_venda_fechada e, logo depois, a entrada da quantidade vendida pela
+-- entrada_estoque, com chave.
+\set residuos `sh :'raiz'/scripts/cenarios-banco/consulta-do-doc.sh :'raiz'/specs/cancelar-venda-devolve-o-que-saiu.md '### A consulta dos cancelamentos de antes'`
+CREATE OR REPLACE FUNCTION teste.residuos170(p_sql text) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  EXECUTE 'CREATE TEMP TABLE res170 ON COMMIT DROP AS ' || regexp_replace(p_sql, ';\s*$', '');
+END $$;
+BEGIN;
+SELECT teste.catalogo170();
+SET LOCAL session_replication_role = replica;
+-- V1: o Pastel do defeito (nada entrou antes da venda, o cancelamento pôs 1).
+-- V2: a Coca, que teve entrada antes e foi vendida; ninguém sabe se o saldo
+--     estava zerado na hora (o caso que a marca não pega).
+-- V3: a Batata, com uma nota importada no mesmo minuto da entrada que caiu na
+--     janela do cancelamento.
+-- V4: o Molho, cancelado pelo caminho novo (a devolução é 'devolucao').
+-- V5: a venda que não foi cancelada, com uma entrada no mesmo horário.
+INSERT INTO public.vendas (id, comanda, total, tenant_id, at, cancelada, cancelada_em)
+SELECT v.id, 'C170', 10, :A, now() - interval '3 hours', v.cancelada, CASE WHEN v.cancelada THEN now() - interval '2 hours' END
+  FROM (VALUES (:V1, true), (:V2, true), (:V3, true), (:V4, true), (:V5, false)) v(id, cancelada);
+INSERT INTO public.venda_itens (venda_id, product_id, nome, preco, qtd, tenant_id) VALUES
+  (:V1, 17001, 'Pastel 170', 10, 1, :A), (:V2, 17002, 'Coca 170', 6, 1, :A), (:V3, 17003, 'Batata 170', 8, 1, :A),
+  (:V4, 17004, 'Molho 170', 2, 1, :A), (:V5, 17002, 'Coca 170', 6, 1, :A);
+INSERT INTO public.estoque_baixas_aplicadas (op_id, tenant_id, produto_id, qtd, tipo, aplicada_em) VALUES
+  ('e1700000-0000-0000-0000-000000000001', :A, 17002, 5, 'entrada', now() - interval '5 hours'),
+  ('e1700000-0000-0000-0000-000000000002', :A, 17001, 1, 'entrada', now() - interval '2 hours' + interval '5 seconds'),
+  ('e1700000-0000-0000-0000-000000000003', :A, 17002, 1, 'entrada', now() - interval '2 hours' + interval '5 seconds'),
+  ('e1700000-0000-0000-0000-000000000004', :A, 17003, 4, 'entrada', now() - interval '2 hours' + interval '3 minutes'),
+  ('e1700000-0000-0000-0000-000000000005', :A, 17004, 1, 'devolucao', now() - interval '2 hours' + interval '5 seconds');
+INSERT INTO public.estoque_entradas (product_id, quantidade, tenant_id, created_at)
+VALUES (17003, 4, :A, now() - interval '2 hours' + interval '3 minutes');
+SET LOCAL session_replication_role = origin;
+SELECT teste.residuos170(:'residuos');
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(nada_entrou_antes_da_venda AND NOT nota_no_mesmo_minuto AND entrou_perto_do_cancelamento = 1)
+                         FROM res170 WHERE venda_id = :V1),
+  '14. a consulta acha o Pastel do defeito e marca que nada tinha entrado antes da venda');
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(NOT nada_entrou_antes_da_venda AND NOT nota_no_mesmo_minuto)
+                         FROM res170 WHERE venda_id = :V2),
+  '14. a Coca, que já tinha tido entrada, também aparece, com a marca falsa (falso não quer dizer certo: é contada)');
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(nota_no_mesmo_minuto) FROM res170 WHERE venda_id = :V3),
+  '14. a entrada com uma nota do mesmo produto no mesmo minuto vem marcada na coluna da nota');
+SELECT teste.conferir((SELECT count(*) = 0 FROM res170 WHERE venda_id IN (:V4, :V5)),
+  '14. a devolução do caminho novo e a venda que não foi cancelada não aparecem');
 ROLLBACK;
 
 -- 11. A chave que o app calcula (src/features/estoque/regras/chaveDaBaixa.test.js)

@@ -14,12 +14,17 @@ O que muda:
   saldo) e `venda_id`. A `baixar_estoque` e a `baixar_estoque_subproduto` leem o saldo de antes com a linha
   travada e gravam `saiu` na linha da chave. Nada mais muda nelas: a ordem das recusas, a chave antes do
   desconto, a baixa zero e a resposta são as mesmas.
-- **A baixa da venda do balcão e do celular fica ligada à venda.** A chave da baixa deixa de ser aleatória:
-  é o md5 de `venda:<id da venda>:produto:<id do produto>` no formato de uuid
+- **A baixa da venda do balcão e do celular pode ficar ligada à venda, mas ainda não fica.** O app sabe
+  montar a chave fixa: o md5 de `venda:<id da venda>:produto:<id do produto>` no formato de uuid
   (`src/features/estoque/regras/chaveDaBaixa.js`), a mesma família da chave do delivery
   (`delivery:<venda>:produto:<id>`, desde a `20270306`). `CatalogoProvider.baixarEstoque(produto, qtd,
   { vendaId })` usa essa chave quando recebe a venda; sem ela, uma chave nova, como antes. A fila sem
-  internet guarda a chave junto e reenvia a mesma (o dreno não muda).
+  internet guarda a chave junto e reenvia a mesma (o dreno não muda). **Só que o PDV
+  (`useFinalizarPagamento.js`, de outra frente) ainda baixa sem passar a venda**: até a linha descrita em
+  "Fora do território" entrar, a baixa do balcão e do celular continua com chave aleatória, o banco não a
+  acha, e o cancelamento dessas vendas manda conferir os produtos em vez de devolver. Hoje a devolução
+  automática vale só para o delivery. A guarda `baixaDaVendaNoPdvGuard.test.js` reprova a suíte enquanto o
+  PDV não passar a venda (ajuste 1 da revisão).
 - **A devolução é do banco, numa função que lê as baixas da própria venda.** `estoque_devolver_da_venda`
   (fechada ao app) acha as baixas da venda pelas chaves fixas e devolve, de cada uma, só o que saiu. A
   venda do delivery (baixa dentro da `registrar_venda_delivery`) volta pelo mesmo caminho.
@@ -85,8 +90,10 @@ O que muda:
     baixa já existe, ela fica como está; a baixa que está sendo gravada ao mesmo tempo é esperada e entra na
     leitura. A baixa do delivery nunca chega depois, porque é da mesma transação da venda.
   - **A devolução que falhar não desfaz o cancelamento**: a venda fica cancelada, a resposta traz
-    `estoque: { falhou: true }` (sem a mensagem do erro), e a tela manda conferir todos os produtos da venda.
-    Desfazer o cancelamento deixaria a venda impossível de cancelar enquanto o defeito durasse.
+    `estoque: { falhou: true, codigo: <SQLSTATE> }` (sem a mensagem do erro), e a tela manda conferir todos
+    os produtos da venda. Desfazer o cancelamento deixaria a venda impossível de cancelar enquanto o defeito
+    durasse. Desde o ajuste 1, a falha não fica escondida: o app manda para o registro de erros
+    (`reportarInconsistencia`, com o código), e o banco grava a mensagem só no log dele (`RAISE LOG`).
   - **O produto que perdeu a linha de estoque depois da venda** não recebe devolução (não há onde pôr), a
     chave da devolução não fica gravada, e ele vai para conferir.
   - **`cancelar_venda_fechada` fica como está**: a aba aberta antes do deploy continua cancelando por ela.
@@ -208,63 +215,11 @@ reservado; renumerar fica com o integrador (seção "Fora do território").
 
 ## Resíduos
 - **Cancelamentos de antes não foram corrigidos.** O caminho de antes deu entrada (`entrada_estoque`, tipo
-  `entrada`) de cada produto da venda logo depois de cancelar. A consulta abaixo, só de leitura, lista cada
-  produto devolvido assim; `provavel_unidade_sem_origem` marca o produto em que nada pôs saldo antes da
-  venda (nem entrada, nem ajuste com senha, nem planilha, nem nota): o saldo estava em zero, a venda não
-  tirou nada, e o que voltou é provavelmente sem origem. O saldo gravado direto na tabela antes da
-  `20270211` não deixa trilha, então a marca pede a contagem para confirmar. Corrigir é decisão do dono,
-  produto a produto, pelo ajuste de saldo com senha (que deixa a trilha).
-
-  ```sql
-  WITH canceladas AS (
-    SELECT v.tenant_id, v.id AS venda_id, v.comanda, v.at AS vendida_em, v.cancelada_em
-      FROM public.vendas v
-     WHERE v.cancelada IS TRUE
-       AND v.cancelada_em IS NOT NULL
-  ), produtos_da_venda AS (
-    SELECT DISTINCT c.*, x.produto_id
-      FROM canceladas c
-      JOIN public.venda_itens i ON i.venda_id = c.venda_id AND i.tenant_id = c.tenant_id
-      CROSS JOIN LATERAL (
-        SELECT i.product_id AS produto_id
-        UNION ALL
-        SELECT CASE WHEN (p ->> 'id') ~ '^[0-9]{1,18}$' THEN (p ->> 'id')::bigint END
-          FROM jsonb_array_elements(CASE WHEN jsonb_typeof(i.composicao -> 'produtos') = 'array' THEN i.composicao -> 'produtos' ELSE '[]'::jsonb END) p
-        UNION ALL
-        SELECT CASE WHEN (e ->> 'produtoId') ~ '^[0-9]{1,18}$' THEN (e ->> 'produtoId')::bigint END
-          FROM jsonb_array_elements(CASE WHEN jsonb_typeof(i.composicao -> 'escolhas') = 'array' THEN i.composicao -> 'escolhas' ELSE '[]'::jsonb END) e
-      ) x
-     WHERE x.produto_id IS NOT NULL
-  )
-  SELECT t.nome AS estabelecimento,
-         d.venda_id, d.comanda, d.vendida_em, d.cancelada_em,
-         d.produto_id, p.name AS produto,
-         b.qtd AS devolvido_pelo_cancelamento, b.aplicada_em AS devolvido_em,
-         e.quantidade AS saldo_hoje,
-         NOT EXISTS (SELECT 1 FROM public.estoque_baixas_aplicadas be
-                      WHERE be.tenant_id = d.tenant_id AND be.produto_id = d.produto_id
-                        AND be.tipo = 'entrada' AND be.aplicada_em < d.vendida_em)
-         AND NOT EXISTS (SELECT 1 FROM public.estoque_ajustes a
-                          WHERE a.tenant_id = d.tenant_id AND a.produto_id = d.produto_id AND a.created_at < d.vendida_em)
-         AND NOT EXISTS (SELECT 1 FROM public.estoque_entradas n
-                          WHERE n.tenant_id = d.tenant_id AND n.product_id = d.produto_id AND n.created_at < d.vendida_em)
-           AS provavel_unidade_sem_origem
-    FROM produtos_da_venda d
-    JOIN public.estoque_baixas_aplicadas b
-      ON b.tenant_id = d.tenant_id
-     AND b.produto_id = d.produto_id
-     AND b.tipo = 'entrada'
-     AND b.aplicada_em BETWEEN d.cancelada_em - interval '1 minute' AND d.cancelada_em + interval '10 minutes'
-    LEFT JOIN public.products p ON p.id = d.produto_id AND p.tenant_id = d.tenant_id
-    LEFT JOIN public.estoque e ON e.produto_id = d.produto_id AND e.tenant_id = d.tenant_id
-    LEFT JOIN public.tenants t ON t.id = d.tenant_id
-   ORDER BY provavel_unidade_sem_origem DESC, d.cancelada_em DESC;
-  ```
-
-  Conferida no banco dos cenários com o caminho de antes reproduzido (venda com saldo zero, baixa com
-  chave aleatória, `cancelar_venda_fechada` e `entrada_estoque`): a linha do produto aparece marcada. A
-  limpeza periódica de `estoque_baixas_aplicadas` (90 dias, comentário da `20260830`) apaga a trilha das
-  devoluções mais velhas, se estiver ligada.
+  `entrada`) de cada produto da venda logo depois de cancelar. A consulta em "A consulta dos cancelamentos de
+  antes", no fim desta seção, só de leitura, lista cada produto que recebeu entrada logo depois do
+  cancelamento. **Todo produto da lista precisa ser contado**: a consulta não sabe qual era o saldo na hora
+  da venda, e nenhuma coluna dela diz que a devolução estava certa. Corrigir é decisão do dono, produto a
+  produto, pelo ajuste de saldo com senha (que deixa a trilha).
 - **Vendas feitas antes do deploy e canceladas depois**: a baixa delas tem chave aleatória; nada volta
   sozinho e a janela manda conferir.
 - **Abas abertas antes do deploy**: cancelam pelo caminho de antes, com o defeito, até recarregar.
@@ -279,7 +234,169 @@ reservado; renumerar fica com o integrador (seção "Fora do território").
   gravada nula (acima do teto), a baixa atrasada de um produto do combo ainda desconta depois do
   cancelamento.
 - **Sem a linha do PDV** (fora do território), a venda do balcão e do celular não fica ligada à baixa, e o
-  cancelamento dela manda conferir em vez de devolver.
+  cancelamento dela manda conferir em vez de devolver. A guarda `baixaDaVendaNoPdvGuard.test.js` reprova a
+  suíte até a linha entrar, para o app desta rodada não ir para produção sem ela.
+
+### A consulta dos cancelamentos de antes
+Só de leitura. Uma linha por produto de venda cancelada que recebeu entrada com chave (`tipo = 'entrada'`)
+entre 1 minuto antes e 10 minutos depois do cancelamento: é o rastro do caminho de antes, que dava entrada
+da quantidade vendida logo depois de cancelar. A devolução do caminho novo é `tipo = 'devolucao'` e não
+entra. Como ler as colunas:
+
+- `entrou_perto_do_cancelamento` e `entrou_em`: a entrada achada na janela. Qualquer entrada com chave do
+  produto nesses minutos cai aqui, e não só a do cancelamento: a entrada dada à mão pela `entrada_estoque`
+  (a tela de Estoque antes da `20270211`, o recuo dela no banco sem a `ajustar_estoque`, ou a própria API)
+  também aparece. Por isso a contagem confirma cada linha.
+- `nada_entrou_antes_da_venda`: verdadeiro quando nenhuma entrada com chave, ajuste com senha, planilha ou
+  nota pôs saldo no produto antes da venda. Aí o saldo estava em zero, a venda não tirou nada, e o que
+  voltou é quase certamente uma unidade sem origem; essas linhas vêm primeiro. **Falso não quer dizer que
+  a devolução estava certa**: o caso mais comum numa loja em uso, o produto que já teve entrada e estava
+  esgotado quando foi vendido, fica falso. O saldo gravado direto na tabela antes da `20270211` também não
+  deixa trilha.
+- `nota_no_mesmo_minuto`: verdadeiro quando há nota (`estoque_entradas`) do mesmo produto no mesmo minuto da
+  entrada achada; essa entrada pode ser a da nota, e não a do cancelamento. A `importar_nota_fiscal` de hoje
+  (`20261124`) chama a `entrada_estoque` sem chave, e entrada sem chave não grava linha em
+  `estoque_baixas_aplicadas` (`20270216`, `IF p_op_id IS NOT NULL`): a nota importada por ela não cai na
+  janela. A coluna cobre a nota que tenha dado entrada com chave por outro caminho; essas linhas vêm por
+  último.
+
+Conferida no cenário de banco 170, bloco 14, que roda esta consulta exatamente como está aqui
+(`consulta-do-doc.sh`). A limpeza periódica de `estoque_baixas_aplicadas` (90 dias, comentário da
+`20260830`) apaga a trilha das devoluções mais velhas, se estiver ligada.
+
+```sql
+WITH canceladas AS (
+  SELECT v.tenant_id, v.id AS venda_id, v.comanda, v.at AS vendida_em, v.cancelada_em
+    FROM public.vendas v
+   WHERE v.cancelada IS TRUE
+     AND v.cancelada_em IS NOT NULL
+), produtos_da_venda AS (
+  SELECT DISTINCT c.*, x.produto_id
+    FROM canceladas c
+    JOIN public.venda_itens i ON i.venda_id = c.venda_id AND i.tenant_id = c.tenant_id
+    CROSS JOIN LATERAL (
+      SELECT i.product_id AS produto_id
+      UNION ALL
+      SELECT CASE WHEN (p ->> 'id') ~ '^[0-9]{1,18}$' THEN (p ->> 'id')::bigint END
+        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(i.composicao -> 'produtos') = 'array' THEN i.composicao -> 'produtos' ELSE '[]'::jsonb END) p
+      UNION ALL
+      SELECT CASE WHEN (e ->> 'produtoId') ~ '^[0-9]{1,18}$' THEN (e ->> 'produtoId')::bigint END
+        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(i.composicao -> 'escolhas') = 'array' THEN i.composicao -> 'escolhas' ELSE '[]'::jsonb END) e
+    ) x
+   WHERE x.produto_id IS NOT NULL
+)
+SELECT t.nome AS estabelecimento,
+       d.venda_id, d.comanda, d.vendida_em, d.cancelada_em,
+       d.produto_id, p.name AS produto,
+       b.qtd AS entrou_perto_do_cancelamento, b.aplicada_em AS entrou_em,
+       e.quantidade AS saldo_hoje,
+       NOT EXISTS (SELECT 1 FROM public.estoque_baixas_aplicadas be
+                    WHERE be.tenant_id = d.tenant_id AND be.produto_id = d.produto_id
+                      AND be.tipo = 'entrada' AND be.aplicada_em < d.vendida_em)
+       AND NOT EXISTS (SELECT 1 FROM public.estoque_ajustes a
+                        WHERE a.tenant_id = d.tenant_id AND a.produto_id = d.produto_id AND a.created_at < d.vendida_em)
+       AND NOT EXISTS (SELECT 1 FROM public.estoque_entradas n
+                        WHERE n.tenant_id = d.tenant_id AND n.product_id = d.produto_id AND n.created_at < d.vendida_em)
+         AS nada_entrou_antes_da_venda,
+       EXISTS (SELECT 1 FROM public.estoque_entradas n
+                WHERE n.tenant_id = b.tenant_id AND n.product_id = b.produto_id
+                  AND n.created_at BETWEEN b.aplicada_em - interval '1 minute' AND b.aplicada_em + interval '1 minute')
+         AS nota_no_mesmo_minuto
+  FROM produtos_da_venda d
+  JOIN public.estoque_baixas_aplicadas b
+    ON b.tenant_id = d.tenant_id
+   AND b.produto_id = d.produto_id
+   AND b.tipo = 'entrada'
+   AND b.aplicada_em BETWEEN d.cancelada_em - interval '1 minute' AND d.cancelada_em + interval '10 minutes'
+  LEFT JOIN public.products p ON p.id = d.produto_id AND p.tenant_id = d.tenant_id
+  LEFT JOIN public.estoque e ON e.produto_id = d.produto_id AND e.tenant_id = d.tenant_id
+  LEFT JOIN public.tenants t ON t.id = d.tenant_id
+ ORDER BY nada_entrou_antes_da_venda DESC, nota_no_mesmo_minuto, d.cancelada_em DESC;
+```
+
+## Ajuste 1 da revisão (2026-12-24)
+A revisão independente pediu um ponto obrigatório e quatro menores. Cada um foi conferido no código.
+
+### O que foi pedido e o que foi feito
+1. **Obrigatório: sozinha, esta entrega piora a venda do balcão e do celular.** Confirmado:
+   `useFinalizarPagamento.js:274` chama `baixarEstoque(prodId, qtdEstoque)` sem a venda, a chave da baixa
+   fica aleatória, a `estoque_devolver_da_venda` responde `sem_baixa`, e todo cancelamento do balcão e do
+   celular manda conferir. Na `main`, o cancelamento dessas vendas com saldo maior que zero devolvia sozinho;
+   com esta rodada sem a linha do PDV, não devolve nada, e o saldo fica baixo a cada cancelamento. O arquivo é
+   de outra frente (`src/features/pdv/**`, fora do território), então a linha continua com quem integra, no
+   mesmo merge e no mesmo deploy. O que mudou aqui:
+   - **Guarda que reprova a suíte enquanto o PDV não passar a venda**:
+     `src/features/estoque/regras/baixaDaVendaNoPdvGuard.test.js` lê o `useFinalizarPagamento.js` e exige que
+     toda chamada `baixarEstoque(...)` leve `{ vendaId: sale.id }`. É `sale.id`, e não o `vendaId` que o
+     checkout manda: o PDV rápido do celular não manda nenhum, e a venda dele ganha o id dentro do hook.
+     Vista falhando agora, pelo motivo certo (`useFinalizarPagamento.js:274`), e vista passando com a linha
+     aplicada de teste e desfeita em seguida; com a linha, 7 testes de `useFinalizarPagamento.test.jsx` caem
+     nas asserções `toHaveBeenCalledWith("1", 1)` e parecidas, que quem integra ajusta (seção "Fora do
+     território").
+   - **ESTOQUE.md e a seção 1 deste spec deixaram de dar o balcão e o celular como ligados à venda**: hoje a
+     devolução automática vale para o delivery, e o balcão e o celular mandam conferir até a linha entrar. O
+     cabeçalho da migration foi corrigido no mesmo sentido.
+2. **Menor: o nome da migration reprova a `migrationsNomeGuard`.** Confirmado (1 falha). O número
+   `20270344` é o reservado para esta rodada, e a tarefa proíbe usar outro: fica com quem integra renomear
+   para uma data real livre depois da `20270330` e da `20270306` (lista dos lugares em "Fora do território").
+3. **Menor: a falha da devolução ficava escondida.** Confirmado. Agora:
+   - a `cancelar_venda_devolvendo_estoque` responde `estoque: { falhou: true, codigo: <SQLSTATE> }`, sem a
+     mensagem, e grava a mensagem só no log do banco (`RAISE LOG`, que não é enviado a quem chamou);
+   - o `CaixaProvider`, quando `estoqueDoBanco.falhou`, chama `reportarInconsistencia("devolução do estoque
+     falhou no banco", { acao: "cancelarVendaFechada", tabela: "estoque", venda_id, codigo })`. O código
+     vem cortado em 5 caracteres, nulo quando não é texto (o banco desta rodada antes do ajuste não manda).
+4. **Menor: o comentário da `entradaEstoque` em `CatalogoProvider.jsx` ficou errado.** Confirmado e
+   corrigido: o cancelamento não usa mais a `entradaEstoque`, que sobra só como recuo da entrada com senha no
+   banco sem a `ajustar_estoque`. O motivo que o TD037 dava para o caixa ter a `entrada_estoque` sem senha
+   acabou; fechar a função para gerente e admin é decisão do dono, e registrar isso no TD037 fica com quem
+   integra (o backlog é da integração). Fechá-la também faria a aba aberta antes do deploy cair no aviso "não
+   voltou, dê entrada" em vez de criar unidade.
+5. **Menor: a consulta dos resíduos.** Os dois desvios foram tratados em "A consulta dos cancelamentos de
+   antes": (1) a marca virou `nada_entrou_antes_da_venda`, o nome do que ela mede, e o texto diz que falso
+   não quer dizer certo e que todo produto da lista precisa ser contado; (2) a nota no mesmo minuto ganhou a
+   coluna `nota_no_mesmo_minuto`, em vez de sair da junção (a coincidência de minuto não prova que a linha
+   era da nota, e esconder uma devolução de verdade seria pior). **Discordância parcial, com prova**: a
+   `importar_nota_fiscal` de hoje não cai na janela, porque chama a `entrada_estoque` com a chave nula
+   (`20261124`, linha 132), e a `entrada_estoque` só grava linha em `estoque_baixas_aplicadas` quando
+   recebe chave (`20270216`, `IF p_op_id IS NOT NULL`). O que cai de verdade na janela sem ser devolução é a
+   entrada dada à mão com chave (a tela de Estoque antes da `20270211`, o recuo dela, a própria API); o texto
+   da consulta diz isso. A consulta agora roda no cenário 170, bloco 14, exatamente como está no spec.
+
+### Critérios de aceite novos
+18. Enquanto o PDV não passar `{ vendaId: sale.id }` na baixa, a suíte reprova, apontando a linha; com a
+    linha, a guarda passa. Prova: `baixaDaVendaNoPdvGuard.test.js` (vista falhando agora em
+    `useFinalizarPagamento.js:274` e passando com a linha aplicada de teste).
+19. ESTOQUE.md, a seção 1 deste spec e o cabeçalho da migration não dão a venda do balcão e do celular como
+    ligada à baixa enquanto a linha do PDV não entrar. Prova: leitura dos três trechos.
+20. A devolução que falha deixa a venda cancelada, não devolve nada e responde o código do erro, sem a
+    mensagem; a mensagem fica só no log do banco. Prova: cenário 170, bloco 13 (visto falhando antes da
+    mudança na migration: "FALHOU: 13. a devolução que falhou deixa a venda cancelada e responde o código do
+    erro"); a linha `LOG:` conferida no log do Postgres dos cenários.
+21. A devolução que falhou vai para o registro de erros da equipe, com o código, e a que deu certo, ou o
+    banco sem a função nova, não reportam nada. Prova: vitest "a devolução que falhou no banco é reportada à
+    equipe...", "...num banco que ainda não manda o código..." e "a devolução que deu certo, e o banco sem a
+    função nova, não reportam nada" (os dois primeiros vistos falhando antes: `reportarInconsistencia` não
+    era chamada).
+22. A consulta dos cancelamentos de antes acha o caso do defeito no topo, lista também o produto que já tinha
+    tido entrada (com a marca falsa), marca a entrada com nota no mesmo minuto e deixa de fora a devolução do
+    caminho novo e a venda não cancelada. Prova: cenário 170, bloco 14 (antes do ajuste, a consulta não
+    estava no formato que o bloco lê, e o bloco parou em erro).
+23. O comentário da `entradaEstoque` diz o que ela faz hoje. Prova: `CatalogoProvider.jsx`, acima da
+    `registrarEntradaNoEstoque`.
+
+### Resultado do ajuste
+Critérios 18 a 23 em sim. O critério 18 é, de propósito, uma falha da suíte até a linha do PDV entrar.
+Vistos falhando antes, pelo motivo certo: a guarda do PDV em `useFinalizarPagamento.js:274`; os dois testes
+do reporte (`reportarInconsistencia` não era chamada); o cenário 170 parou em "FALHOU: 13. a devolução que
+falhou deixa a venda cancelada e responde o código do erro" antes da mudança na migration, e o bloco 14 parou
+em erro antes de a consulta estar no formato novo.
+Testes novos: 5 no vitest (2 da guarda e 3 do reporte) e 7 conferências no cenário 170 (3 no bloco 13 e 4
+no bloco 14), que passa a ter 56.
+`npm run lint` sem erro; `npm run build` limpo; `npm run cenarios-banco` 2851 conferências, 0 falhas, com a
+20270344 aplicando duas vezes; a linha `LOG:` da devolução que falhou conferida no log do Postgres dos
+cenários, sem a mensagem na resposta. `npm test`: 11341 de 11343 verdes, 698 arquivos; as 2 falhas são as
+duas que ficam com quem integra: a guarda do nome da migration (`20270344` não é data de calendário) e a
+guarda nova do PDV (a linha `{ vendaId: sale.id }`).
 
 ## Fora do território
 - `src/features/pdv/hooks/useFinalizarPagamento.js` (outra frente), no laço das baixas:
@@ -287,10 +404,23 @@ reservado; renumerar fica com o integrador (seção "Fora do território").
   `const { error } = (await baixarEstoque(prodId, qtdEstoque, { vendaId: sale.id })) ?? {};`. Sem isso, a
   chave continua aleatória e nada liga a baixa à venda. No teste
   `src/features/pdv/hooks/useFinalizarPagamento.test.jsx`, as asserções `toHaveBeenCalledWith("1", 1)` (e
-  as parecidas) ganham o terceiro argumento `{ vendaId: <id da venda> }`. O dreno da fila
-  (`src/app/useDrenoFilaOffline.js`) não muda: ele já reenvia o `opId` guardado.
+  as parecidas) ganham o terceiro argumento `{ vendaId: <id da venda> }`: com a linha aplicada, caem 7
+  testes, nas asserções das linhas 106, 132, 133, 150, 158, 170, 179 e 190. O dreno da fila
+  (`src/app/useDrenoFilaOffline.js`) não muda: ele já reenvia o `opId` guardado. **O app desta rodada não vai
+  para produção sem essa linha**: a guarda `src/features/estoque/regras/baixaDaVendaNoPdvGuard.test.js`
+  reprova a suíte até ela entrar. Junto com a linha, quem integra passa a dar a venda do balcão e do celular
+  como ligada à baixa em `docs/03_REGRAS_DE_NEGOCIO/ESTOQUE.md` (o parágrafo da rodada 295), na seção 1 deste
+  spec e no cabeçalho da migration.
+- **TD037** (`docs/09_BACKLOG/tech-debt.md`, da integração): registrar que o motivo de o caixa ter a
+  `entrada_estoque` sem senha (a devolução do cancelamento) acabou nesta rodada, para o dono decidir se a
+  função fica só para gerente e admin (ajuste 1, item 4). Hoje o caixa ainda pode, pela API, chamar a
+  `cancelar_venda_fechada` e depois a `entrada_estoque`, e recriar a unidade sem origem; a aba aberta antes
+  do deploy faz isso até recarregar.
 - **O número da migration.** `20270344` não é data de calendário, e `src/lib/migrationsNomeGuard.test.js`
   reprova. Ao renumerar para uma data real livre, trocar o nome do arquivo, o `vigia_aceitar` do fim dele, a
   lista do fim de `scripts/cenarios-banco/rodar.sh`, e as citações em `specs/cancelar-venda-devolve-o-que-saiu.md`,
   `docs/03_REGRAS_DE_NEGOCIO/ESTOQUE.md`, no cabeçalho do cenário 170 e nos comentários de
-  `CaixaProvider.jsx`, `CatalogoProvider.jsx`, `vendas.js`, `chaveDaBaixa.js` e `devolucaoDaVenda.js`.
+  `CaixaProvider.jsx`, `CatalogoProvider.jsx`, `vendas.js`, `chaveDaBaixa.js` e `devolucaoDaVenda.js`; e,
+  desde o ajuste 1, nos comentários e nomes de teste de `AppContext.vendaCancelamento.test.jsx`,
+  `AppContext.estoqueIdempotencia.test.jsx`, `devolucaoDaVenda.test.js` e
+  `baixaDaVendaNoPdvGuard.test.js` (`grep -rl 20270344` dá a lista inteira).

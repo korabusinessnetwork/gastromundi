@@ -21,9 +21,11 @@
 --    linha da chave. Nada mais muda: a ordem das recusas, a chave antes do
 --    desconto, a baixa zero e a resposta são as mesmas.
 -- 3. estoque_devolver_da_venda(venda): lê as baixas da própria venda pelas
---    chaves fixas (md5 de "venda:<venda>:produto:<produto>", do balcão e do
---    celular desde esta rodada, e de "delivery:...", da registrar_venda_delivery
---    desde a 20270306) e devolve, de cada uma, só o que saiu. Uma vez só: cada
+--    chaves fixas (md5 de "delivery:...", da registrar_venda_delivery desde a
+--    20270306, e de "venda:<venda>:produto:<produto>", a do balcão e do
+--    celular, que só vale quando o PDV passar a venda para a baixa: até lá a
+--    baixa deles tem chave aleatória e o cancelamento manda conferir; ver o
+--    ajuste 1 do spec) e devolve, de cada uma, só o que saiu. Uma vez só: cada
 --    devolução grava a própria chave (md5 de "devolucao:<chave da baixa>").
 --    Fechada ao app: só o cancelamento a chama.
 --    A baixa de produto da venda que ainda não chegou (a fila sem internet de
@@ -468,10 +470,16 @@ BEGIN
 
   -- A devolução que falhar não desfaz o cancelamento: a venda fica cancelada,
   -- nada volta ao estoque, e a tela manda conferir os produtos da venda.
+  -- Ajuste 1 da revisão: a falha não fica escondida. A resposta leva o código
+  -- do erro (SQLSTATE), que o app manda para o registro de erros da equipe, e
+  -- nunca a mensagem, que pode citar dado da linha. A mensagem vai só para o
+  -- log do banco (RAISE LOG não é enviado a quem chamou).
   BEGIN
     v_estoque := public.estoque_devolver_da_venda(p_venda_id);
   EXCEPTION WHEN others THEN
-    v_estoque := jsonb_build_object('falhou', true);
+    RAISE LOG 'cancelar_venda_devolvendo_estoque: a devolução do estoque da venda % falhou (SQLSTATE %): %',
+      p_venda_id, SQLSTATE, SQLERRM;
+    v_estoque := jsonb_build_object('falhou', true, 'codigo', SQLSTATE);
   END;
 
   RETURN (v_resposta || jsonb_build_object('estoque', v_estoque))::json;

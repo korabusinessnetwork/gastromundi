@@ -402,6 +402,18 @@ export function CaixaProvider({ children }) {
     // (a conta é a da baixa, estoqueDaVendaComNomes). Subproduto de combo não
     // volta (não há entrada de subproduto no banco).
     const devolucao = lerDevolucaoDaVenda(resultado.estoqueDoBanco, estoqueDaVendaComNomes(alvo));
+    // Ajuste 1 da revisão da rodada 295: a devolução que falhou no banco deixa
+    // a venda cancelada e manda conferir, e a equipe fica sabendo. Uma falha de
+    // sempre (outra rodada mudando o formato da composição, por exemplo) faria
+    // todo cancelamento pedir conferência sem ninguém ver. O banco manda só o
+    // código do erro (SQLSTATE), nunca a mensagem.
+    if (resultado.estoqueDoBanco?.falhou) {
+      const codigo = resultado.estoqueDoBanco.codigo;
+      reportarInconsistencia("devolução do estoque falhou no banco", {
+        acao: "cancelarVendaFechada", tabela: "estoque", venda_id: vendaId,
+        codigo: typeof codigo === "string" ? codigo.slice(0, 5) : null,
+      });
+    }
     // O saldo que o banco confirmou aparece na hora, sem esperar o tempo real,
     // se ainda é este o estabelecimento da aba.
     if (devolucao.saldos.length && aindaNesteEstabelecimento()) aplicarSaldosDoBanco?.(devolucao.saldos);

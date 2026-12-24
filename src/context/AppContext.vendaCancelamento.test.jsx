@@ -1224,6 +1224,51 @@ describe("cancelarVendaFechada devolve só o que saiu do estoque (rodada 295)", 
     expect(retorno.pendencias.estoqueAConferir).toEqual(CONFERIR_X);
   });
 
+  // Ajuste 1 da revisão: a falha de sempre (outra rodada mudando o formato da
+  // composição, por exemplo) fazia todo cancelamento pedir conferência sem a
+  // equipe saber. Vai para o registro de erros com o código do banco, nunca
+  // com a mensagem.
+  it("a devolução que falhou no banco é reportada à equipe, com o código do erro e sem a mensagem", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    respostas.estoqueDoBanco = { falhou: true, codigo: "22P02" };
+
+    await cancelar(app);
+
+    expect(reportarInconsistencia).toHaveBeenCalledTimes(1);
+    expect(reportarInconsistencia).toHaveBeenCalledWith(
+      "devolução do estoque falhou no banco",
+      { acao: "cancelarVendaFechada", tabela: "estoque", venda_id: "venda-1", codigo: "22P02" },
+    );
+    expect(reportarFalha).not.toHaveBeenCalled();
+  });
+
+  it("a devolução que falhou num banco que ainda não manda o código também é reportada, com o código nulo", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    respostas.estoqueDoBanco = { falhou: true };
+
+    await cancelar(app);
+
+    expect(reportarInconsistencia).toHaveBeenCalledWith(
+      "devolução do estoque falhou no banco",
+      { acao: "cancelarVendaFechada", tabela: "estoque", venda_id: "venda-1", codigo: null },
+    );
+  });
+
+  it("a devolução que deu certo, e o banco sem a função nova, não reportam nada", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    await cancelar(app);
+    expect(reportarInconsistencia).not.toHaveBeenCalled();
+
+    const outra = montar();
+    await comVendaFechada(outra);
+    semADevolucaoNoBanco();
+    await cancelar(outra);
+    expect(reportarInconsistencia).not.toHaveBeenCalled();
+  });
+
   it("cancelar de novo (GMC01 da função nova) não devolve nada e pede para conferir, como antes", async () => {
     const app = montar();
     await comVendaFechada(app);

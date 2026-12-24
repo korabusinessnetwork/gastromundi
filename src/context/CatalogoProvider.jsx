@@ -401,8 +401,12 @@ export function CatalogoProvider({ children }) {
   // Entrada de mercadoria da tela de Estoque, com a liberação (rodada 209). A
   // tela manda só o QUANTO ENTROU e quem soma é o banco, como na
   // entrada_estoque; a diferença é a senha conferida no banco e a trilha.
-  // A entradaEstoque acima continua para a devolução do cancelamento de venda,
-  // que o caixa faz sem senha (decisão do dono; fecha no TD037).
+  // A entradaEstoque acima não é mais usada pelo cancelamento de venda: desde a
+  // rodada 295 (migration 20270344) quem devolve é o banco, na mesma transação
+  // do cancelamento. No app ela só sobra como o recuo daqui de baixo, no banco
+  // sem a ajustar_estoque. O motivo que o TD037 dava para o caixa ter a
+  // entrada_estoque sem senha era essa devolução; fechá-la para gerente e admin
+  // é decisão do dono (registrado no spec da rodada 295).
   const registrarEntradaNoEstoque = async (productId, delta) => {
     const quantoEntrou = Number(delta);
     if (!Number.isFinite(quantoEntrou) || quantoEntrou <= 0) {
