@@ -1,0 +1,108 @@
+import { useEffect, useRef, useState } from "react";
+import { LuSearch, LuUtensils, LuX } from "react-icons/lu";
+import { formatarReais } from "@/lib/dinheiro";
+import { textoDoCombo } from "@/features/delivery/regras/carrinho";
+import { porCategoria } from "@/features/qrNaMesa/regras/mesaDoCliente";
+import "./CardapioDaMesa.css";
+
+function ItemDoCardapio({ item }) {
+  // Foto apagada ou link velho: o item fica como os que não têm foto, sem o ícone de
+  // imagem quebrada.
+  const [fotoFalhou, setFotoFalhou] = useState(false);
+  const descricao = item.descricao || textoDoCombo(item.inclui);
+  return (
+    <li className={`cardapio-mesa__item${item.acabou ? " cardapio-mesa__item--acabou" : ""}`}>
+      <div className="cardapio-mesa__texto">
+        <span className="cardapio-mesa__nome">{item.nome}</span>
+        {descricao && <span className="cardapio-mesa__descricao">{descricao}</span>}
+        <span className="cardapio-mesa__preco">
+          {formatarReais(item.preco)}
+          {item.acabou && <span className="cardapio-mesa__acabou">Acabou</span>}
+        </span>
+      </div>
+      {item.foto_url && !fotoFalhou && (
+        <img className="cardapio-mesa__foto" src={item.foto_url} alt={item.nome} loading="lazy" onError={() => setFotoFalhou(true)} />
+      )}
+    </li>
+  );
+}
+
+/**
+ * O cardápio que o cliente vê na mesa (rodada 301): por categoria, com busca. É o mesmo
+ * componente na página do cliente e na prévia do dono, para a prévia não mentir.
+ *
+ * Só leitura: nesta rodada o cliente não pede por aqui, então nada parece botão.
+ * `onFocoNaBusca(true ou false)` é para a página, que se aperta enquanto a pessoa escreve.
+ */
+export default function CardapioDaMesa({ itens, vazio = "O cardápio ainda está sendo preparado. Peça ao garçom.", onFocoNaBusca }) {
+  const [busca, setBusca] = useState("");
+  const secoes = useRef(new Map());
+
+  // O campo que sai da tela com o foco nele não chama o onBlur.
+  const semItens = itens.length === 0;
+  useEffect(() => { if (semItens) onFocoNaBusca?.(false); }, [semItens, onFocoNaBusca]);
+
+  if (semItens) {
+    return (
+      <div className="cardapio-mesa__vazio">
+        <LuUtensils aria-hidden="true" />
+        <p>{vazio}</p>
+      </div>
+    );
+  }
+
+  const categorias = porCategoria(itens, busca);
+  const irPara = (nome) => secoes.current.get(nome)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+
+  return (
+    <div className="cardapio-mesa">
+      <div className="cardapio-mesa__topo">
+        <div className="cardapio-mesa__busca">
+          <LuSearch aria-hidden="true" />
+          <input
+            type="search"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            onFocus={() => onFocoNaBusca?.(true)}
+            onBlur={() => onFocoNaBusca?.(false)}
+            placeholder="Buscar no cardápio"
+            aria-label="Buscar no cardápio"
+            enterKeyHint="search"
+          />
+          {busca && (
+            <button type="button" onClick={() => setBusca("")} aria-label="Limpar a busca"><LuX aria-hidden="true" /></button>
+          )}
+        </div>
+        {!busca.trim() && categorias.length > 1 && (
+          <nav className="cardapio-mesa__categorias" aria-label="Categorias">
+            {categorias.map(([nome]) => (
+              <button key={nome} type="button" onClick={() => irPara(nome)}>{nome}</button>
+            ))}
+          </nav>
+        )}
+      </div>
+
+      {categorias.length === 0 && (
+        <div className="cardapio-mesa__vazio">
+          <p>Nada com “{busca.trim()}” no cardápio.</p>
+          <button type="button" className="cardapio-mesa__limpar" onClick={() => setBusca("")}>Ver o cardápio inteiro</button>
+        </div>
+      )}
+
+      {categorias.map(([nome, lista]) => (
+        <section
+          key={nome}
+          aria-label={nome}
+          className="cardapio-mesa__secao"
+          ref={(el) => { if (el) secoes.current.set(nome, el); else secoes.current.delete(nome); }}
+        >
+          <h2 className="cardapio-mesa__titulo">{nome}</h2>
+          <ul className="cardapio-mesa__lista">
+            {/* Sem id na resposta do banco, de propósito: o nome e a posição bastam. */}
+            {lista.map((item, i) => <ItemDoCardapio key={`${item.nome}-${i}`} item={item} />)}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}

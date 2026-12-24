@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import {
   pedidosDaLista, aplicarPedido, contasDasComandas, comandasQuePediram, pediramNaFrente,
   tempoDaConta, quandoPediu, itensDepoisDoPedido, textoItensDepois, textoDoAviso, recusaDaConta,
-  ultimoDesfecho, textoDoDesfecho, textoDoJaEncerrado,
+  ultimoDesfecho, textoDoDesfecho, textoDoJaEncerrado, pedidaPeloCliente, quemPediu,
 } from "./contaPedida";
 import { RECUSA_DA_MENSALIDADE_NO_BANCO } from "@/features/caixa/regras/avisosDoCancelamento";
 import { definirFusoDoEstabelecimento } from "@/utils/datas";
@@ -197,5 +197,19 @@ describe("a recusa como a tela mostra", () => {
       { code: "42501", message: "permission denied for table pedidos_de_conta" },
       { code: "XX000", message: "internal error" }, null, {},
     ]) expect(recusaDaConta(erro, "pedir")).toBe("Não deu para avisar o caixa agora. Toque de novo ou vá até o caixa.");
+  });
+});
+
+// Rodada 301: a conta que o cliente pediu pelo QR Code da mesa entra na mesma lista.
+describe("quem pediu a conta", () => {
+  it("o nome da equipe só quando foi a equipe", () => {
+    expect(quemPediu({ origem: "equipe", pedido_por: "Bruno" }, "avisou")).toBe("Bruno avisou");
+    expect(quemPediu({ pedido_por: "Bruno" }, "avisou o caixa")).toBe("Bruno avisou o caixa"); // o banco antes da 20270421
+    expect(quemPediu({ origem: "cliente", pedido_por: "O cliente" }, "avisou")).toBe("O cliente pediu pelo celular");
+  });
+
+  it("um funcionário chamado O cliente não vira cliente", () => {
+    expect(pedidaPeloCliente({ origem: "equipe", pedido_por: "O cliente" })).toBe(false);
+    expect(pedidaPeloCliente(undefined)).toBe(false);
   });
 });

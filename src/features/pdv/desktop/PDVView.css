@@ -501,6 +501,12 @@
   border-bottom: 1px solid var(--gm-border);
 }
 
+/* Rodada 301: a faixa das mesas que chamaram, acima da busca e do mapa. */
+.pdv__chamados {
+  flex-shrink: 0;
+  padding: 10px var(--pdv-pad) 0;
+}
+
 /* margin-bottom: -1px faz a borda da aba ativa cobrir a borda do contêiner. */
 .pdv__tab-btn {
   display: flex;

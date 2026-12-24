@@ -216,3 +216,42 @@ describe("MesaMapView, mesa que pediu a conta", () => {
     expect(screen.getByRole("button", { name: /^Mesa 5, Aberta/ })).toBeInTheDocument();
   });
 });
+
+// Rodada 301: a mesa que chamou pelo QR Code. O chamado traz o número cadastrado, e a
+// mesa pode ainda nem ter comanda.
+describe("MesaMapView, mesa que chamou", () => {
+  const chamado = ({ chamado_em = new Date().toISOString(), ...campos } = {}) => ({ id: "a", mesa: "6", motivo: "garcom", vez: 1, chamado_em, esperando_desde: chamado_em, atendido_em: null, ...campos });
+  const montar = (props) => render(
+    <MesaMapView mesas={[{ numero: "5" }, { numero: "6", capacidade: 4 }, { numero: "05" }]} loading={false} onSelectComanda={vi.fn()} onOpenEmpty={vi.fn()} abertas={[comanda()]} {...props} />,
+  );
+  const mesa = (nome) => screen.getByRole("button", { name: nome });
+
+  it("a mesa livre que chamou fica em destaque, e tocar nela continua abrindo a comanda", () => {
+    const onOpenEmpty = vi.fn();
+    montar({ chamados: [chamado()], onOpenEmpty });
+    const seis = mesa(/^Mesa 6, Livre, Chama o garçom agora/);
+    expect(seis).toHaveClass("card-mesa--conta");
+    expect(seis).toHaveTextContent("Chama o garçom");
+    fireEvent.click(seis);
+    expect(onOpenEmpty).toHaveBeenCalledWith("6", { mesa: "6" });
+  });
+
+  it("com a conta pedida e o garçom chamado, mostra os dois", () => {
+    montar({ chamados: [chamado({ mesa: "5" })], contas: { o1: { id: "p1", comanda_id: "o1", pedido_em: new Date().toISOString() } } });
+    expect(mesa(/^Mesa 5, Pediu a conta, Chama o garçom agora/)).toHaveTextContent("Chama o garçomPediu a conta");
+  });
+
+  it("a que insiste diz que chamou de novo; a comanda que mudou para a mesa escrita como 06 acende a 6", () => {
+    montar({ chamados: [chamado({ mesa: "06", vez: 2, esperando_desde: new Date(Date.now() - 14 * 60_000).toISOString() })] });
+    expect(mesa(/^Mesa 6, Livre, Chamou de novo, espera há 14 min/)).toHaveTextContent("Chamou de novo");
+    // A conta de novo não cabe no cartão: quem diz é a faixa, e o nome do botão.
+    montar({ chamados: [chamado({ mesa: "5", motivo: "conta", vez: 2, esperando_desde: new Date(Date.now() - 14 * 60_000).toISOString() })] });
+    expect(screen.getByRole("button", { name: /^Mesa 5, Aberta, Pediu a conta de novo, espera há 14 min/ })).toHaveTextContent("Pede a conta");
+  });
+
+  it("a mesa 05 não acende pelo chamado da 5", () => {
+    montar({ chamados: [chamado({ mesa: "5", motivo: "conta" })] });
+    expect(mesa(/^Mesa 5, Aberta, Pede a conta agora/)).toBeInTheDocument();
+    expect(mesa(/^Mesa 05, Livre$/)).not.toHaveClass("card-mesa--conta");
+  });
+});

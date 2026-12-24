@@ -1,0 +1,273 @@
+/* QR Code na mesa, na área de Mesas (rodada 301). */
+.qr-painel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: var(--gm-text);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+}
+
+.qr-painel p {
+  margin: 0;
+}
+
+.qr-painel__cabecalho {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.qr-painel__titulo {
+  margin: 0 0 2px;
+  font-size: var(--fs-2xl);
+  line-height: var(--lh-2xl);
+  font-weight: 800;
+}
+
+.qr-painel__ajuda {
+  color: var(--gm-muted);
+}
+
+.qr-painel__recado,
+.qr-painel__erro {
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+
+.qr-painel__recado {
+  background: color-mix(in srgb, var(--gm-green) 14%, transparent);
+}
+
+.qr-painel__erro {
+  background: color-mix(in srgb, var(--gm-red) 12%, transparent);
+  color: var(--gm-red);
+}
+
+.qr-painel__colunas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  align-items: start;
+}
+
+.qr-painel__passos {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.qr-painel__cartao {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--gm-border);
+  border-radius: 16px;
+  background: var(--gm-card);
+}
+
+.qr-painel__passo {
+  margin: 0;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 800;
+}
+
+.qr-painel__categorias,
+.qr-painel__mesas {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qr-painel__categorias {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+}
+
+.qr-painel__categoria {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 14px;
+  border: 1.5px solid var(--gm-border);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.qr-painel__categoria:has(input:checked) {
+  border-color: var(--gm-accent);
+  background: color-mix(in srgb, var(--gm-accent) 8%, transparent);
+}
+
+.qr-painel__categoria input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  accent-color: var(--gm-accent);
+}
+
+.qr-painel__categoria-nome {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.qr-painel__categoria-quantos {
+  flex: none;
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+}
+
+.qr-painel__previa {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qr-painel__por-salvar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gm-warn) 16%, transparent);
+  font-weight: 600;
+}
+
+.qr-painel__botao.qr-painel__salvar-estreito {
+  display: none;
+}
+
+.qr-painel__celular {
+  height: 520px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border: 8px solid var(--gm-border);
+  border-radius: 28px;
+  background: var(--gm-bg);
+}
+
+.qr-painel__linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.qr-painel__linha > p {
+  flex: 1 1 280px;
+}
+
+.qr-painel__atencao {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gm-warn) 16%, transparent);
+  font-weight: 600;
+}
+
+.qr-painel__ligado {
+  margin-right: 6px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gm-green) 18%, transparent);
+  color: var(--gm-text);
+}
+
+.qr-painel__mesas {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+}
+
+.qr-painel__mesa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--gm-border);
+  border-radius: 12px;
+}
+
+.qr-painel__mesa-nome {
+  min-width: 0;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.qr-painel__pergunta {
+  flex: 1 1 220px;
+}
+
+.qr-painel__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.qr-painel__botao,
+.qr-painel__voltar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--tap-min);
+  padding: 0 16px;
+  border: 1.5px solid var(--gm-border);
+  border-radius: 12px;
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.qr-painel__botao svg,
+.qr-painel__voltar svg {
+  width: 17px;
+  height: 17px;
+}
+
+.qr-painel__botao:hover:not(:disabled),
+.qr-painel__voltar:hover {
+  border-color: var(--gm-accent);
+}
+
+.qr-painel__botao--cheio {
+  border-color: var(--gm-accent);
+  background: var(--gm-accent);
+  color: #fff;
+}
+
+.qr-painel__botao--perigo {
+  border-color: var(--gm-red);
+  background: var(--gm-red);
+  color: #fff;
+}
+
+.qr-painel__botao:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* CSS vars não resolvem dentro de @media: px literal. */
+@media (max-width: 1000px) {
+  .qr-painel__colunas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .qr-painel__botao.qr-painel__salvar-estreito {
+    display: inline-flex;
+  }
+}

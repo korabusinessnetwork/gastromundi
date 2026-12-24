@@ -1,0 +1,220 @@
+/* O cardápio da mesa (rodada 301), na página do cliente e na prévia do dono. Cor e
+   fonte só pelas variáveis --gm-*, que cada estabelecimento troca. Sem foto, o item é
+   só texto e ocupa a linha inteira: nada de quadro vazio no lugar dela. */
+.cardapio-mesa {
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto, inherit);
+}
+
+/* A busca e as categorias acompanham a rolagem. --cardapio-mesa-topo é a altura do
+   que já está fixo acima (o cabeçalho da página); na prévia é zero. --mesa-respiro,
+   --mesa-titulo, --mesa-item e --mesa-foto são da página, que os aperta na tela baixa. */
+.cardapio-mesa__topo {
+  position: sticky;
+  top: var(--cardapio-mesa-topo, 0);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--mesa-respiro, 12px) 16px min(10px, var(--mesa-respiro, 10px));
+  background: var(--gm-bg);
+  border-bottom: 1px solid var(--gm-border);
+}
+
+.cardapio-mesa__busca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 6px 0 14px;
+  border: 1px solid var(--gm-input-border);
+  border-radius: 14px;
+  background: var(--gm-input-bg);
+  color: var(--gm-muted);
+}
+
+.cardapio-mesa__busca:focus-within {
+  border-color: var(--gm-accent);
+}
+
+.cardapio-mesa__busca svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+/* 16px: abaixo disso o iPhone aproxima a tela ao tocar no campo. */
+.cardapio-mesa__busca input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  border: none;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--gm-text);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.cardapio-mesa__busca input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.cardapio-mesa__busca button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cardapio-mesa__categorias {
+  display: flex;
+  gap: 8px;
+  margin: 0 -16px;
+  padding: 0 16px;
+  overflow-x: auto;
+}
+
+.cardapio-mesa__categorias button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--gm-border);
+  border-radius: 999px;
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font: inherit;
+  font-size: var(--fs-base);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cardapio-mesa__secao {
+  padding: 0 16px;
+  scroll-margin-top: calc(var(--cardapio-mesa-topo, 0px) + 124px);
+}
+
+.cardapio-mesa__titulo {
+  margin: var(--mesa-titulo, 22px) 0 4px;
+  font-family: var(--gm-font-titulo, inherit);
+  font-size: var(--fs-2xl);
+  line-height: var(--lh-2xl);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.cardapio-mesa__lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cardapio-mesa__item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: var(--mesa-item, 14px) 0;
+  border-bottom: 1px solid var(--gm-border);
+}
+
+.cardapio-mesa__item:last-child {
+  border-bottom: none;
+}
+
+.cardapio-mesa__texto {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cardapio-mesa__nome {
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.cardapio-mesa__descricao {
+  color: var(--gm-muted);
+  font-size: var(--fs-base);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.cardapio-mesa__preco {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.cardapio-mesa__foto {
+  flex: none;
+  width: var(--mesa-foto, 96px);
+  height: var(--mesa-foto, 96px);
+  border-radius: 14px;
+  object-fit: cover;
+  background: var(--gm-surface);
+}
+
+.cardapio-mesa__item--acabou .cardapio-mesa__nome,
+.cardapio-mesa__item--acabou .cardapio-mesa__preco {
+  color: var(--gm-muted);
+}
+
+.cardapio-mesa__item--acabou .cardapio-mesa__foto {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.cardapio-mesa__acabou {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gm-warn) 16%, transparent);
+  color: var(--gm-text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 700;
+}
+
+.cardapio-mesa__vazio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 48px 24px;
+  color: var(--gm-muted);
+  text-align: center;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+}
+
+.cardapio-mesa__vazio svg {
+  width: 40px;
+  height: 40px;
+}
+
+.cardapio-mesa__limpar {
+  min-height: 48px;
+  padding: 0 20px;
+  border: 1.5px solid var(--gm-accent);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--gm-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}

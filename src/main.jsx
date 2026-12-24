@@ -9,6 +9,7 @@ import { registerSW } from "virtual:pwa-register";
 import { initObservabilidade } from "@/lib/observabilidade";
 import { instalarRecuperacaoDeploy } from "@/lib/recuperacaoDeploy";
 import { instalarChecagemDeVersao } from "@/lib/checagemDeVersao";
+import { cuidaDoAppInstalado } from "@/lib/instalacaoDoApp";
 import { pautasAtivo, ehPautasHost } from "@/features/pautas/regras/pautasHost";
 import TelaDeErro from "@/app/TelaDeErro";
 import AvisoVersaoNova from "@/app/AvisoVersaoNova";
@@ -26,7 +27,9 @@ const noHostDasPautas = pautasAtivo() && ehPautasHost();
 // (src/lib/atualizacaoDoApp.js).
 // Fora do host das pautas: o manifest instalável é o do PDV, e cachear o
 // app inteiro em um subdomínio que só mostra uma lista não serve a ninguém.
-if (!noHostDasPautas) {
+// As páginas do cliente (cardápio online e QR Code da mesa) também não instalam: só
+// cuidam da versão nova onde ele já está (src/lib/instalacaoDoApp.js).
+if (cuidaDoAppInstalado({ caminho: window.location.pathname, jaInstalado: Boolean(navigator.serviceWorker?.controller), noHostDasPautas })) {
   const updateSW = registerSW({
     immediate: true,
     onRegisteredSW: (_url, registro) => instalarChecagemDeVersao(registro),

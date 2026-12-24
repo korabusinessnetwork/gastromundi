@@ -2,7 +2,7 @@ import { useState } from "react";
 import { LuCheck, LuReceipt, LuWifiOff } from "react-icons/lu";
 import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
 import {
-  itensDepoisDoPedido, quandoPediu, textoDoDesfecho, textoItensDepois, PEDIR_SEM_INTERNET,
+  itensDepoisDoPedido, quandoPediu, quemPediu, textoDoDesfecho, textoItensDepois, PEDIR_SEM_INTERNET,
 } from "@/features/contaPedida/regras/contaPedida";
 import { useToqueRepetido } from "@/features/contaPedida/hooks/useToqueRepetido";
 import "./ContaDaComanda.css";
@@ -45,7 +45,7 @@ export default function ContaDaComanda({ items, pedido, desfecho, disponivel, se
             <LuReceipt aria-hidden="true" />
             <span>{quandoPediu(pedido)}</span>
           </span>
-          <span className="conta-da-comanda__quem">{pedido.pedido_por} avisou o caixa</span>
+          <span className="conta-da-comanda__quem">{quemPediu(pedido, "avisou o caixa")}</span>
           {depois > 0 && <span className="conta-da-comanda__depois">{textoItensDepois(depois)}</span>}
         </div>
         {recado}

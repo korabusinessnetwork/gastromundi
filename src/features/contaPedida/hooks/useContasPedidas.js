@@ -27,13 +27,13 @@ const CONFERIR_DEPOIS_DO_CANAL_MS = 12_000;
  * O canal ao vivo só abre depois da primeira leitura boa, então o app publicado
  * antes da migration não abre um canal que o banco recusaria.
  *
- * `aoChegar(comandas)` é chamada uma vez para cada pedido que chega com a tela
+ * `aoChegar(comandas, contas)` é chamada uma vez para cada pedido que chega com a tela
  * aberta: nunca para os que já estavam lá, nem para o que saiu deste aparelho.
  *
  * `comandaDaFolha` é a comanda aberta na folha do celular: só dela a tela lê como
  * terminou o último pedido (`desfechoDe`). Quem não passa não faz essa leitura.
  *
- * @param {{ aoChegar?: (comandas: object[]) => void, comandaDaFolha?: string|null }} [p]
+ * @param {{ aoChegar?: (comandas: object[], contas: Record<string, object>) => void, comandaDaFolha?: string|null }} [p]
  * @returns {{ contas: Record<string, object>, jaPediu: (comandaId: string) => boolean, desfechoDe: (comandaId: string) => object|null, disponivel: boolean, semInternet: boolean, pedirConta: Function, cancelarConta: Function, entregarConta: Function, desfazerEntrega: Function }}
  */
 export function useContasPedidas({ aoChegar, comandaDaFolha = null } = {}) {
@@ -149,7 +149,7 @@ export function useContasPedidas({ aoChegar, comandaDaFolha = null } = {}) {
   // costuma chegar antes da resposta da função, e quem pediu não é avisado do
   // próprio pedido.
   const pedindo = useRef(new Set());
-  const avisar = useFuncaoEstavel((comandas) => aoChegar?.(comandas));
+  const avisar = useFuncaoEstavel((comandas) => aoChegar?.(comandas, contas));
   useEffect(() => {
     if (!conhecidos.current) return;
     const novas = comandasQuePediram(pending ?? [], contas).filter((c) => !conhecidos.current.has(contas[c.id].id));

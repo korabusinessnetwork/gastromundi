@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { LuReceipt } from "react-icons/lu";
-import { itensDepoisDoPedido, tempoDaConta, textoItensDepois } from "@/features/contaPedida/regras/contaPedida";
+import { itensDepoisDoPedido, quemPediu, tempoDaConta, textoItensDepois } from "@/features/contaPedida/regras/contaPedida";
 import "./SeloContaPedida.css";
 
 const ATUALIZAR_MS = 20_000;
@@ -24,7 +24,7 @@ export default function SeloContaPedida({ pedido, items }) {
         <LuReceipt aria-hidden="true" />
         <span>{tempoDaConta(pedido, agora)}</span>
       </span>
-      <span className="selo-conta__quem">{pedido.pedido_por} avisou</span>
+      <span className="selo-conta__quem">{quemPediu(pedido, "avisou")}</span>
       {depois > 0 && <span className="selo-conta__depois">{textoItensDepois(depois)}</span>}
     </span>
   );

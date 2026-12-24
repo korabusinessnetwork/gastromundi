@@ -13,7 +13,7 @@ const TABELA = "pedidos_de_conta";
 export function listarPedidosDeConta() {
   return supabase
     .from(TABELA)
-    .select("id,comanda_id,pedido_em,pedido_por,itens_no_pedido,encerrado_em")
+    .select("id,comanda_id,origem,pedido_em,pedido_por,itens_no_pedido,encerrado_em")
     .is("encerrado_em", null);
 }
 
