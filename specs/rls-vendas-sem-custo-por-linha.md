@@ -32,9 +32,11 @@ não vê diferença nenhuma, a não ser que o Relatório de um período longo ab
   trocar, confere de novo e só aceita o texto novo. Assim ela nunca reescreve uma regra que não é a esperada e nunca
   deixa uma mais aberta. A conferência fixa o `search_path` em `public` enquanto lê o texto, porque o texto que o
   catálogo devolve depende dele.
-- **Espera no máximo 5 s pela tabela.** ALTER POLICY segura a tabela por um instante. Se uma consulta longa a estiver
-  usando, a migration desiste em 5 s (`lock_timeout`), sem mudar nada, em vez de deixar o caixa esperando na fila atrás
-  dela. É só aplicar de novo.
+- **Pede as três tabelas de uma vez e espera no máximo 2 s por cada uma** (integração, menor da revisão). ALTER POLICY
+  pede a tabela só para si. A migration pede as três no começo (`LOCK TABLE`), na ordem em que a venda grava (vendas,
+  itens, pagamentos), com `lock_timeout` de 2 s. Enquanto ela espera, quem estiver vendendo também espera, até cerca de
+  2 s por tabela; se uma consulta longa estiver segurando alguma delas, a migration desiste sem mudar nada e pode ser
+  repetida. Antes eram 5 s por tabela, pedidas uma a uma no meio das trocas, e o pior caso chegava perto dos 15 s.
 - **A comparação do cargo fica fora do subselect.** `(SELECT auth.jwt() -> 'app_metadata' ->> 'gastro_role') IN
   ('caixa', 'gerente', 'admin')`: só o valor que vem do login entra no subselect, e a comparação fica igual à de antes.
 - **Nenhuma chamada recebe coluna da linha** nas três tabelas: as 18 chamadas são sem argumento, todas foram para
@@ -191,8 +193,11 @@ A migration não depende do app, e o app não depende dela.
 
    Conferida no banco local: zero linhas com as regras antigas; com as novas, as 18 trocadas aparecem como "texto
    diferente".
-3. Aplicar a `20270405_vendas_rls_sem_custo_por_linha.sql` no SQL Editor. Leva milissegundos; se uma consulta longa
-   estiver usando a tabela, ela desiste em 5 s sem mudar nada, e é só aplicar de novo.
+3. Aplicar a `20270405_vendas_rls_sem_custo_por_linha.sql` no SQL Editor, de preferência fora do horário de movimento.
+   Leva milissegundos; se uma consulta longa estiver usando alguma das três tabelas, ela desiste em 2 s sem mudar nada,
+   e é só aplicar de novo. O texto de chegada que a migration confere foi conferido só no Postgres 16 local, e a
+   produção roda o 17: se ela recusar com "não ficaram como esperado", nada mudou (tudo está num bloco só); comparar o
+   texto que `pg_policies` mostra com o que a migration espera antes de tentar de novo.
 4. **Depois, só leitura:** `SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND tablename IN ('vendas',
    'venda_itens', 'venda_pagamentos') AND (qual LIKE '%SELECT%' OR with_check LIKE '%SELECT%');` tem de dar 18.
 5. **Voltar atrás**, se precisar: ALTER POLICY em cada uma das 18 regras com o texto antigo, que está pronto em
@@ -226,6 +231,15 @@ subselect nas regras de leitura):
 | Lançamentos de um ano somados por tipo, Financeiro (14.600 por loja, 40 por dia) | 652 ms | 8 ms |
 | Lançamentos do mês, Financeiro | 646 ms | 5 ms |
 
+As quatro medidas foram feitas à mão, num banco local com um ano sintético, rodando a leitura como o app faz (o mesmo
+`SELECT` com o filtro de data) primeiro com as regras de hoje e depois, na mesma transação desfeita, com as regras de
+leitura trocadas pelo subselect; mediana de três execuções. Não há script pronto para elas: a próxima rodada mede
+de novo com o desenho dela.
+
+`estoque_movimentos`, citada no pedido, não existe. As tabelas de estoque são `estoque`, `estoque_ajustes`,
+`estoque_entradas`, `estoque_liberacoes` e `estoque_subprodutos`: pequenas (uma linha por produto ou por nota) e não
+lidas com volume pelo Relatório, pelo Financeiro nem pelo Jarvas, por isso ficaram fora da tabela.
+
 Nenhuma passa do limite hoje, mas `lancamentos` já custa mais de meio segundo com 40 lançamentos por dia, e cresce com
 o tempo do estabelecimento. Recomendação: uma rodada para `lancamentos`, `comandas_arquivadas`, `fechamentos` e
 `caixa_movimentos` (o que o Financeiro, o Caixa e o Relatório leem), com o mesmo desenho desta (ALTER POLICY,
@@ -244,3 +258,11 @@ regras a função recebe coluna da linha; nas que misturam coluna e login (`lanc
 **Resultado:** 10 de 10 critérios em sim. 9 testes novos no guarda e 27 conferências no cenário 170. Lint sem erro,
 `npm test` com 696 arquivos e 11.313 testes, build limpo, e `npm run cenarios-banco` com 2.822 conferências e 0
 falhas, a `20270405` aplicando duas vezes. Nada foi aplicado nem lido em produção.
+
+## 12. Integração (2026-12-24)
+- Menores da revisão resolvidos: a migration pede as três tabelas de uma vez, na ordem em que a venda grava, com 2 s
+  de espera (seção 3), e o cabeçalho e o passo 3 da seção 9 dizem o que acontece de verdade com quem está vendendo; o
+  aviso do Postgres 17 na seção 9; o guarda reconhece também a regra entre aspas (`ON "public"."vendas"`) e o laço com
+  o esquema em `%I`, com o teste visto falhando antes; e a seção 10 diz como as medidas foram feitas e que
+  `estoque_movimentos` não existe.
+- A conferência só de leitura da seção 9, passo 2, rodada na produção pelo integrador: ver o registro da integração.

@@ -60,8 +60,10 @@ function chamaPorLinha(texto) {
   return CHAMADA.test(foraDeSubselect(texto));
 }
 
-const ALVO_LITERAL = new RegExp(`\\bON\\s+(?:public\\.)?"?(?:${TABELAS.join("|")})"?(?![\\w])`, "i");
-const ALVO_DINAMICO = /\bON\s+(?:public\.)?%I\b/i;
+// O esquema e a tabela podem vir entre aspas (formato do pg_dump), e o laço
+// pode ter o esquema também em %I (integração da rodada 290).
+const ALVO_LITERAL = new RegExp(`\\bON\\s+(?:"?public"?\\.)?"?(?:${TABELAS.join("|")})"?(?![\\w])`, "i");
+const ALVO_DINAMICO = /\bON\s+(?:(?:"?public"?|%I)\.)?%I\b/i;
 const NOME_LITERAL = new RegExp(`'(?:${TABELAS.join("|")})'`);
 
 /**
@@ -122,6 +124,17 @@ describe("Regras das vendas sem custo por linha (20270405, rodada 290)", () => {
     expect(isolamento.some(chamaPorLinha)).toBe(true);
     expect(cargo.length).toBe(3);
     expect(cargo.every(chamaPorLinha)).toBe(true);
+  });
+
+  // Integração da rodada 290 (menor da revisão): o formato do pg_dump, com
+  // esquema e tabela entre aspas, e o laço com o esquema também em %I.
+  it("a conferência acha também a regra entre aspas e a de laço com esquema dinâmico", () => {
+    const aspas = regrasDasVendas(`CREATE POLICY x ON "public"."venda_itens" USING (tenant_id = tenant_atual_id());`);
+    const laco = regrasDasVendas(`FOREACH t IN ARRAY ARRAY['vendas'] LOOP EXECUTE format('CREATE POLICY %I ON %I.%I USING (assinatura_atual_ativa())', t || '_x', 'public', t); END LOOP;`);
+    expect(aspas.length).toBe(1);
+    expect(aspas.every(chamaPorLinha)).toBe(true);
+    expect(laco.length).toBe(1);
+    expect(laco.every(chamaPorLinha)).toBe(true);
   });
 
   it("a 20270405 existe e é a primeira migration da regra", () => {

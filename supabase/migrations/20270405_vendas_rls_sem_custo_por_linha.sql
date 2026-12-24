@@ -69,10 +69,15 @@ DECLARE
 BEGIN
   -- O texto do catálogo depende do search_path; fixa só public enquanto confere.
   PERFORM set_config('search_path', 'public', true);
-  -- ALTER POLICY segura a tabela por um instante. Se uma consulta longa a
-  -- estiver usando, desiste em 5 s (nada muda) em vez de deixar o caixa
-  -- esperando na fila atrás da migration.
-  PERFORM set_config('lock_timeout', '5s', true);
+  -- ALTER POLICY pede a tabela só para si. As três são pedidas de uma vez, no
+  -- começo, na ordem em que a venda grava (vendas, itens, pagamentos), e a
+  -- espera por cada uma é de no máximo 2 s. Enquanto a migration espera, quem
+  -- estiver vendendo também espera (até cerca de 2 s por tabela); se uma
+  -- consulta longa estiver segurando alguma delas, a migration desiste sem
+  -- mudar nada e pode ser repetida. Integração da rodada 290, menor da revisão:
+  -- antes eram 5 s por tabela, pedidas uma a uma no meio das trocas.
+  PERFORM set_config('lock_timeout', '2s', true);
+  LOCK TABLE public.vendas, public.venda_itens, public.venda_pagamentos IN ACCESS EXCLUSIVE MODE;
 
   -- Passo 1 confere o estado de partida (antigo ou novo) e troca; passo 2
   -- confere o de chegada (só o novo).
