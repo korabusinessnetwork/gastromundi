@@ -14,6 +14,19 @@
   margin-top: 24px;
 }
 
+/* O pedido agendado: o dia e a hora são o que a pessoa precisa guardar, então vêm
+   maiores que tudo depois do título. */
+.confirma__quando {
+  margin: 12px 0;
+  font-size: 14px;
+  color: var(--gm-muted);
+}
+.confirma__quando strong {
+  display: block;
+  font-size: 22px;
+  color: var(--gm-accent);
+}
+
 /* Retirada: a etiqueta logo abaixo do "Pedido enviado!" e o endereço em
    destaque. Quem vai buscar precisa sair de casa com essas duas linhas —
    o número do pedido sozinho não diz para onde ir. */

@@ -13,6 +13,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, waitFor, within, fireEvent, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -56,7 +57,7 @@ beforeEach(() => {
 });
 
 async function montar() {
-  render(<DeliveryView notify={vi.fn()} />);
+  render(<DeliveryView notify={vi.fn()} />, { wrapper: MemoryRouter });
   await screen.findByText(/nenhum pedido por aqui ainda/i);
 }
 

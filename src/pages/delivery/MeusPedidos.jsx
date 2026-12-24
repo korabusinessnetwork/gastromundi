@@ -14,6 +14,7 @@
 import { useState } from "react";
 import { formatarPreco } from "@/features/delivery/delivery";
 import { pedidoAntigo } from "@/features/delivery/regras/pedirDeNovo";
+import { textoDoAgendado } from "@/features/delivery/regras/agendamento";
 import { useSairDoModal } from "./useSairDoModal";
 import { useRepetirEnquantoVisivel } from "./useRepetirEnquantoVisivel";
 import PedirDeNovo from "./PedirDeNovo";
@@ -43,12 +44,17 @@ export function etapasDoPedido(tipoEntrega) {
   return tipoEntrega === "retirada" ? ETAPAS_RETIRADA : ETAPAS;
 }
 
+// O pedido agendado (rodada 300) espera a hora dele e vai direto para o preparo:
+// na trilha, "Agendado" fica no lugar de "Pedido recebido".
+const ETAPA_AGENDADO = { id: "agendado", cliente: "Agendado" };
+
 /**
  * Em que passo o pedido está, e como se chama esse passo para o cliente.
  * Pura. `indice` é -1 quando o pedido saiu do fluxo (cancelado).
  */
 export function situacaoDoPedido(pedido) {
-  const etapas = etapasDoPedido(pedido?.tipo_entrega);
+  const doTipo = etapasDoPedido(pedido?.tipo_entrega);
+  const etapas = pedido?.agendado ? [ETAPA_AGENDADO, ...doTipo.slice(1)] : doTipo;
   if (pedido?.status === "cancelado") {
     return { indice: -1, rotulo: "Cancelado", cancelado: true, etapas };
   }
@@ -104,6 +110,9 @@ const TIQUE_DO_ROTULO_MS = 15 * 1000;
 function Pedido({ pedido, agora, pedirDeNovo, onVerCardapio, whatsappDaLoja }) {
   const { indice, rotulo, cancelado, etapas } = situacaoDoPedido(pedido);
   const itens = Array.isArray(pedido.itens) ? pedido.itens : [];
+  // Para quando é, enquanto isso ainda importa.
+  const terminou = cancelado || pedido.status === "entregue";
+  const marcado = terminou ? "" : textoDoAgendado(pedido.agendado, agora);
 
   return (
     <div className={`meu-pedido${cancelado ? " meu-pedido--cancelado" : ""}`}>
@@ -115,6 +124,7 @@ function Pedido({ pedido, agora, pedirDeNovo, onVerCardapio, whatsappDaLoja }) {
       <div className={`meu-pedido__status${cancelado ? " meu-pedido__status--cancelado" : ""}`}>
         {rotulo}
       </div>
+      {marcado && <p className="meu-pedido__marcado">Para {marcado}</p>}
 
       {/* Linha do tempo: onde o pedido está, sem precisar ler. Some no
           cancelado — não há caminho a percorrer. */}

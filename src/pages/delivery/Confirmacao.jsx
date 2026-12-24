@@ -3,11 +3,14 @@
 // volta ao cardápio com a sacola já limpa (feedback humano de sucesso).
 // ──────────────────────────────────────────────────────────────────
 import { formatarPreco } from "@/features/delivery/delivery";
+import { textoDoHorario } from "@/features/delivery/regras/agendamento";
 import AvaliacaoPedido from "./AvaliacaoPedido";
 import "./Confirmacao.css";
 
 export default function Confirmacao({ resultado, tempoPreparo, slug, onFechar }) {
   const retirada = resultado?.tipo === "retirada";
+  // Pedido agendado (rodada 300): vazio no pedido que vai para agora.
+  const marcado = textoDoHorario(resultado?.agendado, resultado?.hoje);
   return (
     // Sem fechar no fundo, ao contrário de todos os outros modais da vitrine.
     // Aqui o número do pedido é a ÚNICA cópia que o cliente tem: não existe
@@ -20,8 +23,14 @@ export default function Confirmacao({ resultado, tempoPreparo, slug, onFechar })
         <div className="modal-corpo">
           <div className="confirma">
             <div className="confirma__check">✓</div>
-            <h2 className="confirma__titulo">Pedido enviado!</h2>
+            <h2 className="confirma__titulo">{marcado ? "Pedido agendado!" : "Pedido enviado!"}</h2>
             {retirada && <p className="confirma__tipo">Retirada no local</p>}
+            {marcado && (
+              <p className="confirma__quando">
+                <span>Seu pedido é para</span>
+                <strong>{marcado}</strong>
+              </p>
+            )}
             <p className="confirma__numero">
               Nº do pedido: <strong>{resultado?.numero}</strong>
             </p>
@@ -30,7 +39,7 @@ export default function Confirmacao({ resultado, tempoPreparo, slug, onFechar })
             )}
             <p className="linha-sacola__extra">
               O estabelecimento já recebeu seu pedido
-              {tempoPreparo ? ` · preparo em ~${tempoPreparo} min` : ""}.{" "}
+              {marcado ? " e vai preparar para esse horário" : tempoPreparo ? ` · preparo em ~${tempoPreparo} min` : ""}.{" "}
               {retirada ? "O pagamento é na hora de retirar." : "O pagamento é na entrega."}
             </p>
             {/* Onde buscar, na tela que o cliente guarda. O número do pedido
@@ -56,8 +65,9 @@ export default function Confirmacao({ resultado, tempoPreparo, slug, onFechar })
 
             {/* Aqui e não depois: é o único momento em que o cliente ainda
                 está na página. Não há conta, e-mail nem push para chamá-lo
-                de volta — ou avalia agora, ou não avalia. */}
-            {slug && <AvaliacaoPedido slug={slug} />}
+                de volta — ou avalia agora, ou não avalia. O agendado ainda nem
+                foi feito: perguntar como foi não faz sentido. */}
+            {slug && !marcado && <AvaliacaoPedido slug={slug} />}
           </div>
         </div>
       </div>

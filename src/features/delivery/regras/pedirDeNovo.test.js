@@ -89,6 +89,14 @@ describe("pedidoAntigo", () => {
     expect(pedidoAntigo(pedido("recebido", "2026-12-22T14:00:00Z"), agora)).toBe(true);
   });
 
+  it("o agendado espera a hora dele: as 6 horas contam do horário marcado, e não de quando foi pedido", () => {
+    const agendado = (status, em) => ({ status, created_at: "2026-12-20T20:00:00Z", agendado: { dia: "2026-12-22", hora: "x", em } });
+    expect(pedidoAntigo(agendado("agendado", "2026-12-23T14:30:00Z"), agora)).toBe(false);
+    expect(pedidoAntigo(agendado("em_preparo", "2026-12-22T19:30:00Z"), agora)).toBe(false);
+    expect(pedidoAntigo(agendado("agendado", "2026-12-22T14:00:00Z"), agora)).toBe(true);
+    expect(pedidoAntigo(agendado("cancelado", "2026-12-23T14:30:00Z"), agora)).toBe(true);
+  });
+
   it("sem data legível, só a etapa decide", () => {
     expect(pedidoAntigo(pedido("recebido", "ontem"), agora)).toBe(false);
     expect(pedidoAntigo(pedido("entregue", null), agora)).toBe(true);

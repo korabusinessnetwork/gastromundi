@@ -2,6 +2,7 @@ import { useState } from "react";
 import { LuPrinter, LuCircleCheck, LuCircleAlert } from "react-icons/lu";
 import { enviarViaProducao } from "@/features/impressao/regras/despacho";
 import { carregarItensPedido, obsDaVia } from "@/features/delivery/dados/deliveryPedidos";
+import { nomeDaComanda } from "@/features/delivery/regras/agendamento";
 
 /**
  * Reimpressão da via de produção de UM pedido de delivery, na própria aba
@@ -47,10 +48,7 @@ export default function BotaoReimprimirPedido({ pedido }) {
     // sai sozinha; antes a reimpressão saía só com "1x Pizza grande".
     const { error } = await enviarViaProducao({
       id: pedido.id,
-      comanda:
-        pedido.tipo_entrega === "retirada"
-          ? `Retirada ${pedido.numero}`
-          : `Delivery ${pedido.numero}`,
+      comanda: nomeDaComanda(pedido),
       apelido: pedido.cliente_nome || null,
       items: itens.map((i) => ({
         id: i.produto_id ?? i.combo_id ?? null,

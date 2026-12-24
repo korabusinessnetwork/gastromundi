@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useListaPedidosDelivery } from "./usePedidosDelivery";
+import { useHoraDosAgendados } from "./useHoraDosAgendados";
+import { useSomDosPedidos } from "./useSomDosPedidos";
 import {
   detectarNovosPedidos,
   alertarPedidosNovos,
   avisosQueSeguem,
-  assinarEstadoDoSom,
-  liberarSom,
   lerPreferenciaDeAvisos,
   gravarPreferenciaDeAvisos,
   notificacoesSuportadas,
   permissaoNotificacao,
-  pedirPermissaoNotificacao,
 } from "@/features/delivery/regras/deliveryAlertas";
 
 /** O que o aviso na tela guarda de cada pedido novo. */
@@ -36,6 +35,8 @@ function resumoDoAviso(p) {
  *  • o aviso: som e notificação do sistema (se ligados neste aparelho) e o
  *    aviso clicável por cima da tela, que some sozinho quando alguém mexe no
  *    pedido ou quando o quadro de pedidos está na frente;
+ *  • a hora de começar o pedido agendado (useHoraDosAgendados): o mesmo som e o
+ *    mesmo aviso. Na tela ele fica até alguém começar, cancelar ou fechar;
  *  • o som: estado (liberado ou bloqueado pelo navegador) e o botão de
  *    ativar, para o balcão nunca ficar mudo sem saber.
  *
@@ -49,8 +50,7 @@ export function useMontarCentralPedidosDelivery({ ativo, aoAbrirPedido }) {
   const avisosRef = useRef(avisosLigados);
   avisosRef.current = avisosLigados;
 
-  const [som, setSom] = useState("indisponivel");
-  useEffect(() => (ativo && avisosLigados ? assinarEstadoDoSom(setSom) : undefined), [ativo, avisosLigados]);
+  const { som, ativarSom } = useSomDosPedidos({ ativo: ativo && avisosLigados });
 
   const [avisados, setAvisados] = useState([]);
   const [foco, setFoco] = useState(null);
@@ -78,8 +78,6 @@ export function useMontarCentralPedidosDelivery({ ativo, aoAbrirPedido }) {
     // dali para outra tela seria tirar a pessoa de onde o pedido está.
     if (paineisRef.current === 0) aoAbrirRef.current?.(pedido);
   }, []);
-
-  const dispensarAviso = useCallback(() => setAvisados([]), []);
 
   // Detecção. `null` = ainda não registrou a primeira carga que deu certo:
   // semear com uma carga que FALHOU (lista vazia) faria a próxima carga boa
@@ -112,14 +110,15 @@ export function useMontarCentralPedidosDelivery({ ativo, aoAbrirPedido }) {
     });
   }, [ativo, pedidos, carregando, erro, abrirPedido]);
 
-  const ativarSom = useCallback(async () => {
-    // Clique de verdade: é a hora de pedir também a notificação do sistema.
-    const estado = await liberarSom();
-    if (notificacoesSuportadas() && permissaoNotificacao() === "default") {
-      await pedirPermissaoNotificacao();
-    }
-    return estado;
-  }, []);
+  const { novos: paraComecar, dispensar } = useHoraDosAgendados({ ativo, pedidos, carregando, avisosLigados, aoClicar: abrirPedido });
+  const dispensarAviso = useCallback(() => {
+    setAvisados([]);
+    dispensar();
+  }, [dispensar]);
+
+  // O aviso da tela: os que chegaram, e os agendados que ninguém começou. Estes
+  // não somem só de passar pelo quadro.
+  const naTela = useMemo(() => [...avisados, ...paraComecar], [avisados, paraComecar]);
 
   /**
    * Liga ou desliga os avisos deste aparelho. Ao ligar (é um clique), libera
@@ -147,13 +146,13 @@ export function useMontarCentralPedidosDelivery({ ativo, aoAbrirPedido }) {
       alternarAvisos,
       som,
       ativarSom,
-      avisados,
+      avisados: naTela,
       dispensarAviso,
       abrirPedido,
       foco,
       painelAberto: paineisAbertos > 0,
       registrarPainelAberto,
     }),
-    [lista, avisosLigados, alternarAvisos, som, ativarSom, avisados, dispensarAviso, abrirPedido, foco, paineisAbertos, registrarPainelAberto],
+    [lista, avisosLigados, alternarAvisos, som, ativarSom, naTela, dispensarAviso, abrirPedido, foco, paineisAbertos, registrarPainelAberto],
   );
 }
