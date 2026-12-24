@@ -214,6 +214,16 @@ SELECT teste.conferir(teste.recusa171($$SELECT public.salvar_combo(NULL, 'Item n
       '[{"produto_id": 17102, "quantidade": 1, "preco_customizado": 0}]', '[]')$$) IS NULL,
   '4. preço próprio negativo de um produto ou subproduto é recusado com a frase da tela, também pela aba antiga; zero passa');
 DELETE FROM public.combos WHERE id = teste.combo171('Item zero 171');
+-- Ajuste da revisão do segundo ajuste: o item negativo puxa o total calculado
+-- da tela para zero ou menos (principal de R$ 20 e um produto a -25 dão -5), e
+-- o banco, como a tela, respondia pelo preço do combo e escondia o item.
+SELECT teste.conferir(teste.recusa171($$SELECT public.salvar_combo(NULL, 'Total negativo 171', 17101, 'combo', -5, '[]',
+      '[{"produto_id": 17102, "quantidade": 1, "preco_customizado": -25}]', '[]')$$)
+    = 'P0001 Confira os preços dos itens: nenhum pode ser negativo.'
+  AND teste.recusa171($$SELECT public.salvar_combo(NULL, 'Total negativo 171', 17101, 'combo', 0, '[]',
+      '[{"produto_id": 17102, "quantidade": 1, "preco_customizado": -25}]')$$)
+    = 'P0001 Confira os preços dos itens: nenhum pode ser negativo.',
+  '4. o item negativo que deixa o total zerado ou negativo pede para conferir os itens, como na tela, também pela aba antiga');
 SELECT teste.conferir(teste.recusa171($$SELECT public.salvar_combo(NULL, '   ', 17101, 'combo', 10, '[]', '[]', '[]')$$)
     = 'P0001 Informe o nome do combo.',
   '4. nome em branco é recusado, como antes');
@@ -737,3 +747,31 @@ SELECT teste.conferir(pg_get_functiondef('public.combo_nao_fica_vazio()'::regpro
 DELETE FROM public.combos WHERE nome LIKE '% 171' AND tenant_id IN (:A, :B);
 DROP TABLE teste.pausa171;
 DROP TABLE teste.gatilho171;
+
+-- ── 13. A migration não aplica onde quem grava não pode tomar a trava ──
+-- Ajuste da revisão do segundo ajuste: o gatilho é SECURITY INVOKER, então
+-- quem grava o combo (authenticated) executa a trava. Num banco em que esse
+-- papel não pudesse, a migration aplicaria sem erro e toda gravação de combo
+-- cairia no COMMIT (42501), com a tela dizendo ao próprio gerente que o
+-- usuário dele não pode alterar combos. A migration, lida do arquivo e
+-- aplicada inteira numa transação desfeita, recusa esse banco.
+BEGIN;
+SELECT teste.conferir(has_function_privilege('authenticated', 'pg_catalog.pg_advisory_xact_lock(bigint)', 'EXECUTE')
+                      AND has_function_privilege('authenticated', 'pg_catalog.hashtextextended(text, bigint)', 'EXECUTE')
+                      AND teste.recusa171(pg_read_file(:'raiz' || '/supabase/migrations/20270401_combo_so_de_escolhas.sql')) IS NULL,
+  '13. com a trava liberada para quem grava o combo, a migration aplica');
+ROLLBACK;
+BEGIN;
+REVOKE EXECUTE ON FUNCTION pg_catalog.pg_advisory_xact_lock(bigint) FROM PUBLIC;
+SELECT teste.conferir(NOT has_function_privilege('authenticated', 'pg_catalog.pg_advisory_xact_lock(bigint)', 'EXECUTE')
+                      AND teste.recusa171(pg_read_file(:'raiz' || '/supabase/migrations/20270401_combo_so_de_escolhas.sql'))
+                          LIKE 'P0001 combo_nao_fica_vazio: quem grava o combo%',
+  '13. sem a trava para quem grava o combo, a migration para, alto, em vez de deixar toda gravação de combo falhar');
+ROLLBACK;
+BEGIN;
+REVOKE EXECUTE ON FUNCTION pg_catalog.hashtextextended(text, bigint) FROM PUBLIC;
+SELECT teste.conferir(NOT has_function_privilege('authenticated', 'pg_catalog.hashtextextended(text, bigint)', 'EXECUTE')
+                      AND teste.recusa171(pg_read_file(:'raiz' || '/supabase/migrations/20270401_combo_so_de_escolhas.sql'))
+                          LIKE 'P0001 combo_nao_fica_vazio: quem grava o combo%',
+  '13. e também sem a função que monta a chave da trava');
+ROLLBACK;

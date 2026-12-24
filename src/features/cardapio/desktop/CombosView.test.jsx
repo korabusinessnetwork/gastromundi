@@ -7,7 +7,7 @@
 // "Nenhum combo criado", e o toggle Ativo/Inativo mudava a tela sem mudar o
 // banco.
 import { describe, it, expect, vi, beforeEach, onTestFinished } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/context/AppContext", async () => {
@@ -359,6 +359,27 @@ describe("CombosView, combo só de escolhas e combo só com o principal (rodada 
     expect(rpcDoCombo()[0].args[0]).toMatchObject({
       p_item_principal_id: 7, p_subprodutos: [], p_produtos: [], p_grupos: [], p_preco_total: 20,
     });
+  });
+
+  // Ajuste da revisão do segundo ajuste: o item a -25 puxava o total
+  // calculado (principal de R$ 20) para -5, e a tela dizia "Informe o preço
+  // do combo.", escondendo o item errado até alguém digitar um preço fixo.
+  it("item negativo que deixa o total calculado negativo pede para conferir os preços dos itens", async () => {
+    const user = userEvent.setup();
+    await abrirNovo(user);
+    await user.type(screen.getByPlaceholderText("Buscar produto..."), "X-B");
+    await user.click(await screen.findByRole("button", { name: /x-burguer/i }));
+    await user.type(screen.getByPlaceholderText("Buscar e adicionar subproduto..."), "Batata");
+    await user.click(await screen.findByRole("button", { name: /batata média/i }));
+    const cartao = screen.getByText("Batata média").closest(".combos-view__item-card");
+    await user.click(cartao.querySelector(".combos-view__toggle"));
+    fireEvent.change(screen.getByPlaceholderText("Preço para este combo (R$)"), { target: { value: "-25" } });
+
+    await user.click(screen.getAllByRole("button", { name: /criar combo/i }).at(-1));
+
+    expect(await screen.findByText(RECUSAS_DO_COMBO.precoItem)).toBeInTheDocument();
+    expect(screen.queryByText(RECUSAS_DO_COMBO.preco)).not.toBeInTheDocument();
+    expect(rpcDoCombo()).toHaveLength(0);
   });
 
   it("combo vazio é recusado na tela com a mesma frase do banco", async () => {

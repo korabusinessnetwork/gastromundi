@@ -48,8 +48,10 @@ export function grupoGaranteEscolha(grupo) {
 
 /**
  * A frase da recusa, ou null quando o combo pode ser salvo. A ordem é a do
- * banco: nome, substituir sem principal, o que o combo tem, preço, preço dos
- * itens.
+ * banco: nome, substituir sem principal, o que o combo tem, preço dos itens,
+ * preço do combo. O preço dos itens vem antes porque o item negativo puxa o
+ * total calculado para zero ou menos, e aí a frase do preço do combo
+ * esconderia o item errado (guarda do SQL cobra a mesma ordem no banco).
  *
  * @param {object} args - os argumentos de `salvar_combo` (argumentosSalvarCombo)
  * @returns {string|null}
@@ -65,11 +67,11 @@ export function recusaDoCombo(args) {
     if (grupos.length === 0) return RECUSAS_DO_COMBO.vazio;
     if (!grupos.some(grupoGaranteEscolha)) return RECUSAS_DO_COMBO.escolhaObrigatoria;
   }
+  const itens = [...(args.p_subprodutos ?? []), ...(args.p_produtos ?? [])];
+  if (itens.some((it) => it?.preco_customizado != null && Number(it.preco_customizado) < 0)) return RECUSAS_DO_COMBO.precoItem;
   // Em centavos, como a coluna guarda (numeric(12,2)) e o banco confere
   // (round(p_preco_total, 2)): 0,004 viraria R$ 0,00 à venda.
   if (!(Math.round(Number(args.p_preco_total) * 100) > 0)) return RECUSAS_DO_COMBO.preco;
-  const itens = [...(args.p_subprodutos ?? []), ...(args.p_produtos ?? [])];
-  if (itens.some((it) => it?.preco_customizado != null && Number(it.preco_customizado) < 0)) return RECUSAS_DO_COMBO.precoItem;
   return null;
 }
 

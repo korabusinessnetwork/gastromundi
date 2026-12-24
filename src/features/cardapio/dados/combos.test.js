@@ -172,6 +172,13 @@ describe("recusaDoCombo", () => {
     // Desligar o preço próprio volta ao preço de catálogo e passa.
     expect(recusaDoCombo({ ...negativoNoProduto, itensProd: [{ ...negativoNoProduto.itensProd[0], usarCustom: false }] })).toBeNull();
   });
+
+  // Ajuste da revisão do segundo ajuste: o total calculado da tela soma o
+  // item negativo, e o combo sem preço fixo ia com o total zerado ou negativo.
+  it("item negativo que deixa o total calculado negativo pede para conferir os itens, não o preço do combo", () => {
+    const totalNegativo = { ...MODAL, precoTotal: -5, itens: [], itensProd: [{ produto: { id: "9" }, quantidade: 1, usarCustom: true, precoCustom: "-25" }] };
+    expect(recusaDoCombo(totalNegativo)).toBe(RECUSAS_DO_COMBO.precoItem);
+  });
 });
 
 describe("salvarCombo", () => {

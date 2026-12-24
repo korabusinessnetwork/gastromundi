@@ -55,6 +55,30 @@ describe("salvar_combo, migration 20270401 (combo só de escolhas)", () => {
     }
   });
 
+  // Ajuste da revisão do segundo ajuste: o item negativo puxava o total
+  // calculado para zero ou menos, e o banco (como a tela) respondia "Informe o
+  // preço do combo.", escondendo o item errado.
+  it("o preço dos itens é conferido antes do preço do combo", () => {
+    const precoItem = CORPO.indexOf(`'${RECUSAS_DO_COMBO.precoItem}' USING ERRCODE = 'P0001'`);
+    const preco = CORPO.indexOf(`'${RECUSAS_DO_COMBO.preco}' USING ERRCODE = 'P0001'`);
+    expect(precoItem).toBeGreaterThan(-1);
+    expect(preco).toBeGreaterThan(precoItem);
+  });
+
+  it("as recusas vêm na mesma ordem na tela e no banco, para o mesmo combo errado dar a mesma frase", () => {
+    const regra = readFileSync(join(RAIZ, "src/features/cardapio/regras/composicaoDoCombo.js"), "utf8");
+    const inicio = regra.indexOf("export function recusaDoCombo");
+    const corpoDaRegra = regra.slice(inicio, regra.indexOf("\n}\n", inicio));
+    const naTela = [...corpoDaRegra.matchAll(/RECUSAS_DO_COMBO\.(\w+)/g)].map((m) => m[1]);
+    const noBanco = Object.keys(RECUSAS_DO_COMBO)
+      .map((chave) => [chave, CORPO.indexOf(`'${RECUSAS_DO_COMBO[chave].replace(/'/g, "''")}' USING ERRCODE`)])
+      .sort((a, b) => a[1] - b[1])
+      .map(([chave]) => chave);
+    // Cada frase uma vez na regra da tela, e todas no banco.
+    expect([...naTela].sort()).toEqual(Object.keys(RECUSAS_DO_COMBO).sort());
+    expect(noBanco).toEqual(naTela);
+  });
+
   it("a aba antiga, sem os grupos, recebe a frase de recarregar no combo sem nada fixo", () => {
     const semGrupos = CORPO.indexOf("IF p_grupos IS NULL THEN");
     const frase = CORPO.indexOf(`'${RECUSA_ABA_ANTIGA}' USING ERRCODE = 'P0001'`);
@@ -160,6 +184,21 @@ describe("salvar_combo, migration 20270401 (combo só de escolhas)", () => {
       expect(trava).toBeGreaterThan(loja);
       expect(conferencia).toBeGreaterThan(trava);
       expect(GATILHO).not.toMatch(/FOR (NO KEY )?UPDATE/);
+    });
+
+    // Ajuste da revisão do segundo ajuste: o gatilho é SECURITY INVOKER, então
+    // quem grava o combo (authenticated) executa a trava. Num banco em que esse
+    // papel não pudesse, a migration aplicaria sem erro e toda gravação de
+    // combo cairia no COMMIT com 42501 ("Seu usuário não pode alterar
+    // combos."), frase enganosa para o próprio gerente. A conferência da
+    // migration recusa aplicar nesse banco; o cenário 171 (bloco 13) prova.
+    it("a conferência da migration recusa aplicar onde quem grava o combo não pode tomar a trava", () => {
+      const inicio = SEM_COMENTARIO.indexOf("DO $conf$");
+      const conferencia = inicio < 0 ? "" : SEM_COMENTARIO.slice(inicio, SEM_COMENTARIO.indexOf("$conf$;", inicio));
+      for (const funcao of ["pg_catalog.pg_advisory_xact_lock(bigint)", "pg_catalog.hashtextextended(text, bigint)"]) {
+        expect(conferencia, funcao).toContain(`NOT has_function_privilege('authenticated', '${funcao}', 'EXECUTE')`);
+      }
+      expect(conferencia).toMatch(/NOT has_function_privilege\('authenticated', 'pg_catalog\.pg_advisory_xact_lock\(bigint\)', 'EXECUTE'\)[^;]*THEN\s+RAISE EXCEPTION 'combo_nao_fica_vazio: quem grava o combo/);
     });
 
     it("dispara no que pode esvaziar o combo, e não na troca de foto, descrição ou chave do site", () => {

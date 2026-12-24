@@ -41,9 +41,11 @@ Dois defeitos do QA de 24/12/2026, frente de combos:
   preenchida). O combo só com escolhas opcionais, ou com escolha obrigatória sem opção, também é recusado,
   porque seria vendido sem nada. Com algo fixo, os grupos opcionais continuam livres.
 - **As mesmas recusas, na mesma ordem, com a mesma frase**, na tela e no banco: nome em branco;
-  substituir sem principal; combo vazio; só escolhas que não garantem nada; preço zero, vazio ou que não é
-  número. As frases moram em `RECUSAS_DO_COMBO`, e a guarda do SQL confere cada uma, byte a byte, como
-  `RAISE ... USING ERRCODE = 'P0001'`:
+  substituir sem principal; combo vazio; só escolhas que não garantem nada; preço negativo de um item
+  (segundo ajuste); preço do combo zero, vazio ou que não é número. O preço dos itens vem antes do preço do
+  combo desde o ajuste da revisão do segundo ajuste (critério 24), e a guarda do SQL cobra que a ordem do
+  banco é a da tela. As frases moram em `RECUSAS_DO_COMBO`, e a guarda do SQL confere cada uma, byte a
+  byte, como `RAISE ... USING ERRCODE = 'P0001'`:
   - "O combo está vazio. Escolha o produto principal, adicione outro produto ou subproduto, ou crie uma
     escolha para o cliente."
   - "No combo só de escolhas, ao menos uma escolha precisa ter opções e mínimo 1 ou mais, para o cliente
@@ -177,8 +179,11 @@ Dois defeitos do QA de 24/12/2026, frente de combos:
   uma por vez em cada loja, e a segunda enxerga o que a primeira tirou; a que esvaziaria o combo é
   recusada (critério 21, segundo ajuste). Antes do segundo ajuste, as duas passavam.
 - **Preço próprio negativo de um item** ("-5" digitado no "preço para este combo"): recusado na tela e no
-  banco com "Confira os preços dos itens: nenhum pode ser negativo." (critério 22). Zero continua
-  valendo.
+  banco com "Confira os preços dos itens: nenhum pode ser negativo." (critério 22), também quando ele
+  deixa o total calculado zerado ou negativo, porque o preço dos itens é conferido antes do preço do combo
+  (critério 24). No banco, zero continua valendo, como a constraint aceita. Na tela, o zero digitado vai
+  como sem preço próprio e o item fica com o preço de catálogo (`precoCustomizado`, como a tela sempre
+  gravou); é o que o PDV.md diz desde o ajuste da revisão do segundo ajuste.
 - **Preço que arredonda para zero** (0,004): a coluna guarda dois decimais e gravaria R$ 0,00; a tela e o
   banco conferem o preço já arredondado ao centavo (critério 17). Meio centavo vira R$ 0,01 e passa.
 - **Preço NaN**: `numeric` aceita `'NaN'`, e `NaN <= 0` é falso no Postgres; a recusa confere `NaN`
@@ -188,7 +193,10 @@ Dois defeitos do QA de 24/12/2026, frente de combos:
 1. Deploy do app primeiro. O app novo funciona com e sem a migration: sem ela, a chamada com os grupos
    volta "função não encontrada" e o app cai no caminho de antes (sete parâmetros e as escolhas depois),
    com o combo só com o principal ainda recusado pelo banco antigo, como hoje.
-2. Depois, a migration `20270401_combo_so_de_escolhas.sql` no SQL Editor.
+2. Depois, a migration `20270401_combo_so_de_escolhas.sql` no SQL Editor. A conferência do fim dela
+   recusa o banco em que quem grava o combo (`authenticated`) não pode tomar a trava do gatilho, e o SQL
+   Editor, que roda o script numa transação só, desfaz o resto (critério 25). Em produção, lido em
+   24/12/2026, pode.
 3. Abas abertas antes do deploy continuam salvando os combos que salvavam (a função atende os sete
    parâmetros), em duas chamadas como antes: se a segunda (as escolhas) falhar, o combo com algo fixo fica
    salvo sem as escolhas, como já acontecia, e a tela antiga avisa. No combo sem nada fixo, recebem a frase
@@ -435,7 +443,100 @@ Para o integrador: é a primeira função `SECURITY INVOKER` do sistema a chamar
 é do próprio Postgres e aberta a todos por padrão, e os cenários provam com o papel `authenticated`; antes
 de aplicar, vale conferir só lendo em produção:
 `SELECT has_function_privilege('authenticated', 'pg_catalog.pg_advisory_xact_lock(bigint)', 'EXECUTE');`
-(tem de dar verdadeiro; falso faria toda gravação de combo ser recusada no COMMIT).
+(tem de dar verdadeiro; falso faria toda gravação de combo ser recusada no COMMIT). Lido em produção pelo
+integrador em 24/12/2026: verdadeiro. Desde o ajuste seguinte, a conferência da própria migration recusa
+aplicar onde isso não vale (critério 25); a leitura prévia continua valendo como aviso antes de abrir o
+SQL Editor.
+
+## Ajuste da revisão do segundo ajuste (2026-12-24)
+A revisão do segundo ajuste trouxe 3 pontos menores; o integrador pediu os três corrigidos, a mesma ordem
+e as mesmas frases na tela e no banco, e o resultado da leitura em produção registrado aqui. Cada ponto
+foi conferido no código antes de mexer; nenhum foi contestado. A migration continua 20270401, não
+aplicada, editada no lugar.
+
+### O que mudou, ponto a ponto
+- **Ponto 1, a frase do PDV.md sobre o preço zero do item (corrigido).** Conferido: `precoCustomizado`
+  (`dados/combos.js`) faz `parseFloat(...) || null`, então o "0" digitado no "preço para este combo" vai
+  como nulo e o item fica com o preço de catálogo; o teste "zero e texto inválido voltam ao preço de
+  catálogo, como a tela sempre gravou" (`combos.test.js`) já fixava isso. O PDV.md prometia "pode ser
+  zero, mas nunca negativo", o que só vale chamando a API direto. A frase passou a dizer: pode ficar
+  vazio ou zerado, e aí o item fica com o preço de catálogo; negativo é recusado na tela e no banco, com a
+  frase que pede para conferir os preços dos itens. O comportamento da tela não mudou (deixar um item a
+  R$ 0 pela tela é outra rodada, ver Resíduos). O edge case do preço negativo, que dizia "Zero continua
+  valendo" sem dizer onde, foi corrigido: no banco vale, na tela vira o preço de catálogo.
+- **Ponto 2, o preço dos itens conferido antes do preço do combo (corrigido).** Conferido com o exemplo
+  da revisão: combo novo sem preço fixo, principal de R$ 20 e um subproduto com "preço para este combo"
+  -25. O "Preço total calculado" mostra -R$ 5,00, o `precoFinal` vai -5, e a tela (como o banco) dizia
+  "Informe o preço do combo.", escondendo o item errado até alguém digitar um preço fixo. Agora
+  `recusaDoCombo` e a `salvar_combo` conferem o preço dos itens antes do preço do combo, na mesma ordem e
+  com as mesmas frases: nome, substituir sem principal, o que o combo tem, preço dos itens, preço do
+  combo (no banco, a quantidade vem depois, e a tela não a confere porque o campo não desce de 1). O teste
+  que fixava a ordem antiga foi reescrito. Além da guarda de que o preço dos itens vem antes, entrou uma
+  guarda que compara a ordem das recusas na regra da tela com a ordem das frases na função do banco, para
+  as duas não voltarem a divergir. O PDV.md ganhou a frase de que a recusa aponta o item quando ele deixa
+  o total zerado ou negativo.
+- **Ponto 3, quem grava pode tomar a trava (corrigido).** Conferido: o bloco `DO $conf$` não conferia a
+  permissão, e num banco em que `authenticated` não pudesse executar a trava a migration aplicaria sem erro.
+  Reproduzido num Postgres próprio: com `REVOKE EXECUTE ON FUNCTION pg_catalog.pg_advisory_xact_lock(bigint)
+  FROM PUBLIC`, a `salvar_combo` do gerente da loja A cai no fim da requisição com "42501 permission denied
+  for function pg_advisory_xact_lock", que a tela traduz como "Seu usuário não pode alterar combos. Peça a
+  um gerente ou ao administrador.". A
+  conferência da migration agora recusa aplicar nesse banco, com a frase "combo_nao_fica_vazio: quem grava
+  o combo (authenticated) não pode tomar a trava do estabelecimento (pg_advisory_xact_lock ou
+  hashtextextended), e toda gravação de combo seria recusada.", só para quem aplica no SQL Editor, que
+  roda o script numa transação só e desfaz o resto (como a 20260826 registra). Decisão: a conferência
+  cobre também `hashtextextended(text, bigint)`, a outra função do Postgres que o gatilho chama com as
+  permissões de quem grava para montar a chave da trava; tirar uma ou outra dá a mesma falha, e conferir as
+  duas custa uma linha. A leitura do integrador em produção (24/12/2026, só leitura) foi só da trava:
+  `has_function_privilege('authenticated', 'pg_catalog.pg_advisory_xact_lock(bigint)', 'EXECUTE')`
+  verdadeiro, e para `anon` também (o padrão do Postgres; o visitante não grava combo, as policies
+  barram). A de `hashtextextended` não foi lida em produção, e esta sessão não lê produção; a conferência
+  da migration cobre na hora de aplicar.
+
+### Critérios novos
+24. O preço dos itens é conferido antes do preço do combo, na tela e no banco, na mesma ordem e com a mesma
+    frase: o item negativo que deixa o total calculado zerado ou negativo recebe "Confira os preços dos
+    itens: nenhum pode ser negativo.", e não "Informe o preço do combo.". Prova:
+    `composicaoDoCombo.test.js` ("o preço dos itens é conferido antes do preço do combo, na ordem do
+    banco"); `combos.test.js` ("item negativo que deixa o total calculado negativo pede para conferir os
+    itens, não o preço do combo"); `CombosView.test.jsx` ("item negativo que deixa o total calculado
+    negativo pede para conferir os preços dos itens", o exemplo da revisão na tela); guarda do SQL ("o
+    preço dos itens é conferido antes do preço do combo" e "as recusas vêm na mesma ordem na tela e no
+    banco"); cenário 171, bloco 4 ("o item negativo que deixa o total zerado ou negativo pede para conferir
+    os itens, como na tela, também pela aba antiga").
+25. A migration recusa ser aplicada no banco em que quem grava o combo (`authenticated`) não pode executar
+    `pg_advisory_xact_lock(bigint)` ou `hashtextextended(text, bigint)`; com as duas liberadas, aplica.
+    Prova: cenário 171, bloco 13 (3 conferências: a migration lida do arquivo e aplicada inteira numa
+    transação desfeita, sem mudança, com o `REVOKE` de `PUBLIC` da trava e com o da função da chave);
+    guarda do SQL ("a conferência da migration recusa aplicar onde quem grava o combo não pode tomar a
+    trava"). Em produção, a leitura do integrador deu verdadeiro para a trava.
+26. O PDV.md diz o que a tela faz com o preço próprio vazio ou zerado de um item: fica o preço de catálogo;
+    negativo é recusado. Prova: `combos.test.js`, "zero e texto inválido voltam ao preço de catálogo, como
+    a tela sempre gravou" (já existia; a mudança é só do texto da regra).
+
+### Vistos falhando antes, pelo motivo certo
+- 5 testes novos, antes de qualquer correção: a regra, os dados e a tela recebiam "Informe o preço do
+  combo." no lugar da frase dos itens (na tela, com "Preço total calculado -R$ 5,00" à vista); a guarda da
+  ordem achava a frase dos itens depois da do preço do combo (posição 3346 contra 2866); a guarda da
+  conferência não achava `has_function_privilege` no bloco `DO $conf$`.
+- A guarda "as recusas vêm na mesma ordem na tela e no banco" passava antes (as duas na ordem antiga). Com
+  a tela corrigida e o banco ainda não, caiu (a tela com o preço dos itens antes, o banco depois), e
+  passou com a migration corrigida.
+- Cenário 171 com a migration de antes deste ajuste, num Postgres próprio: caiu em "FALHOU: 4. o item
+  negativo que deixa o total zerado ou negativo pede para conferir os itens, como na tela, também pela
+  aba antiga" (2812 conferências passando até ali, o cenário para na primeira falha). O bloco 13, rodado
+  sozinho no mesmo banco, passou na conferência com a trava liberada e caiu nas duas sem ela ("FALHOU: 13.
+  sem a trava para quem grava o combo, a migration para, alto, em vez de deixar toda gravação de combo
+  falhar" e "FALHOU: 13. e também sem a função que monta a chave da trava"), porque a migration aplicava.
+  Com a migration corrigida aplicada, as três passaram.
+
+### Resultado do ajuste da revisão do segundo ajuste
+6 testes novos (1 nas regras, 1 nos dados, 1 na tela e 3 na guarda do SQL) e 1 reescrito nas regras (o
+teste do preço negativo do item perdeu a conferência da ordem antiga, que foi para o teste novo, virada).
+4 conferências novas no cenário 171 (1 no bloco 4 e 3 no bloco 13, que é novo), agora com 76. `npm run
+lint` sem erro; `npm run build` limpo; `npm run cenarios-banco` num Postgres próprio (porta 56463,
+desligado e apagado no fim): 2871 conferências, 0 falhas, com a 20270401 aplicando duas vezes. `npm test`:
+698 arquivos e 11372 testes, todos passando. Migration ainda não aplicada no Supabase.
 
 ## Resíduos (registrados, fora desta rodada)
 - **Outros produtos de combo sem principal não baixam estoque**, no PDV (`estoqueDaVenda` filtra o item
@@ -478,3 +579,9 @@ de aplicar, vale conferir só lendo em produção:
   atual é `comboSoDeEscolhasSqlGuard.test.js`.
 - **`supabase/schema.sql`** também precisa da nota do gatilho `combo_nao_fica_vazio` nas cinco tabelas
   (integração).
+- **Item a R$ 0 pela tela** (ponto 1 da revisão do segundo ajuste). O zero digitado no "preço para este
+  combo" vai como sem preço próprio (`precoCustomizado`), e o item fica com o preço de catálogo; ao mesmo
+  tempo, o "Preço total calculado" do `ModalCombo` conta esse item como R$ 0 enquanto o modal está aberto.
+  O preço do combo gravado é o que a pessoa viu (e a edição abre com ele, critério 19), mas ao reabrir o
+  item aparece com o preço de catálogo. Vem de antes desta rodada. Deixar o item a R$ 0 pela tela pede
+  outra rodada, mexendo em `precoCustomizado` e no total calculado juntos.

@@ -113,9 +113,17 @@ describe("recusaDoCombo, o que o combo precisa ter", () => {
     // Sem preço próprio (nulo) e preço zero continuam valendo, como o banco aceita.
     expect(recusaDoCombo(args({ p_produtos: [{ produto_id: 9, quantidade: 1, preco_customizado: null }] }))).toBeNull();
     expect(recusaDoCombo(args({ p_produtos: [{ produto_id: 9, quantidade: 1, preco_customizado: 0 }] }))).toBeNull();
-    // Na ordem do banco: o preço do combo vem antes do preço dos itens.
-    expect(recusaDoCombo(args({ p_preco_total: 0, p_produtos: [{ produto_id: 9, quantidade: 1, preco_customizado: -5 }] })))
-      .toBe(RECUSAS_DO_COMBO.preco);
+  });
+
+  it("o preço dos itens é conferido antes do preço do combo, na ordem do banco (ajuste da revisão do segundo ajuste)", () => {
+    // O item negativo puxa o total calculado para zero ou menos: principal de
+    // R$ 20 e um produto a -25 dão -5. Conferindo o preço do combo primeiro, a
+    // pessoa ouvia "Informe o preço do combo." e não via o item errado.
+    const itemNegativo = { p_produtos: [{ produto_id: 9, quantidade: 1, preco_customizado: -25 }] };
+    expect(recusaDoCombo(args({ ...itemNegativo, p_preco_total: -5 }))).toBe(RECUSAS_DO_COMBO.precoItem);
+    expect(recusaDoCombo(args({ ...itemNegativo, p_preco_total: 0 }))).toBe(RECUSAS_DO_COMBO.precoItem);
+    // Sem item negativo, o preço do combo zerado continua com a frase dele.
+    expect(recusaDoCombo(args({ p_preco_total: -5 }))).toBe(RECUSAS_DO_COMBO.preco);
   });
 
   it("as frases não têm travessão", () => {

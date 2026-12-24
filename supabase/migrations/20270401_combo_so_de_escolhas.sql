@@ -50,6 +50,9 @@
 --    uma parte do combo, passavam as duas e deixavam o combo vazio.
 -- 7. (segundo ajuste da revisão) O preço próprio negativo de um item é
 --    recusado com a frase da tela, em vez de cair na constraint da tabela.
+-- 8. (ajuste da revisão do segundo ajuste) O preço dos itens é conferido
+--    antes do preço do combo, na ordem da tela, e a conferência do fim recusa
+--    o banco em que quem grava o combo não pode tomar a trava do item 6.
 --
 -- O DEFEITO (g29)
 -- A semente da 20260718 gravou "(add-on pago, decisão 019)" nas descrições
@@ -148,6 +151,17 @@ BEGIN
     END IF;
   END IF;
 
+  -- (segundo ajuste da revisão) O preço próprio do item caía na constraint
+  -- da tabela (23514), sem dizer qual campo estava errado. (Ajuste da revisão
+  -- do segundo ajuste) Conferido antes do preço do combo, na ordem da tela:
+  -- o item negativo puxa o total calculado da tela para zero ou menos, e a
+  -- frase do preço do combo escondia o item errado.
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(v_subs || v_prods) AS e
+    WHERE NULLIF(e->>'preco_customizado', '')::numeric < 0
+  ) THEN
+    RAISE EXCEPTION 'Confira os preços dos itens: nenhum pode ser negativo.' USING ERRCODE = 'P0001';
+  END IF;
   -- Arredondado como a coluna guarda (numeric(12,2)): 0,004 viraria R$ 0,00.
   IF p_preco_total IS NULL OR p_preco_total = 'NaN'::numeric OR round(p_preco_total, 2) <= 0 THEN
     RAISE EXCEPTION 'Informe o preço do combo.' USING ERRCODE = 'P0001';
@@ -157,14 +171,6 @@ BEGIN
     WHERE COALESCE((e->>'quantidade')::int, 0) < 1
   ) THEN
     RAISE EXCEPTION 'Cada item do combo precisa de quantidade 1 ou mais.' USING ERRCODE = 'P0001';
-  END IF;
-  -- (segundo ajuste da revisão) O preço próprio do item caía na constraint
-  -- da tabela (23514), sem dizer qual campo estava errado.
-  IF EXISTS (
-    SELECT 1 FROM jsonb_array_elements(v_subs || v_prods) AS e
-    WHERE NULLIF(e->>'preco_customizado', '')::numeric < 0
-  ) THEN
-    RAISE EXCEPTION 'Confira os preços dos itens: nenhum pode ser negativo.' USING ERRCODE = 'P0001';
   END IF;
 
   -- ── O combo e a composição (o texto da 20261123) ─────────────────
@@ -421,6 +427,14 @@ BEGIN
     INTO v_def;
   IF position('PERFORM pg_advisory_xact_lock(hashtextextended(''combo_nao_fica_vazio:'' || v_tenant::text, 0));' in v_def) = 0 THEN
     RAISE EXCEPTION 'combo_nao_fica_vazio confere sem a trava do estabelecimento: duas gravações ao mesmo tempo esvaziam o combo.';
+  END IF;
+  -- (ajuste da revisão do segundo ajuste) O gatilho roda com as permissões de
+  -- quem grava: sem poder tomar a trava, a migration aplicaria e toda gravação
+  -- de combo cairia no COMMIT (42501). Aqui ela para antes, e o SQL Editor,
+  -- que roda o script numa transação só, desfaz o resto.
+  IF NOT has_function_privilege('authenticated', 'pg_catalog.pg_advisory_xact_lock(bigint)', 'EXECUTE')
+     OR NOT has_function_privilege('authenticated', 'pg_catalog.hashtextextended(text, bigint)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'combo_nao_fica_vazio: quem grava o combo (authenticated) não pode tomar a trava do estabelecimento (pg_advisory_xact_lock ou hashtextextended), e toda gravação de combo seria recusada.';
   END IF;
 
   IF EXISTS (SELECT 1 FROM public.addons WHERE descricao ~* 'decis[aã]o|add-?on pago') THEN

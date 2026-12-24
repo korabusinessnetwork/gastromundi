@@ -189,9 +189,12 @@ opção no dia).
 O preço do combo precisa ser de pelo menos R$ 0,01 depois de arredondado ao
 centavo, como fica guardado: R$ 0,004 é recusado como preço zero. O preço
 próprio de um produto ou subproduto dentro do combo ("preço para este combo")
-pode ser zero, mas nunca negativo: a tela e o banco recusam, com a mesma frase,
-e pedem para conferir os preços dos itens. Ao editar um combo, o preço fixo
-abre com o preço que está valendo, e só muda se a pessoa mudar.
+pode ficar vazio ou zerado, e aí o item fica com o preço de catálogo; negativo
+é recusado na tela e no banco, com a mesma frase, que pede para conferir os
+preços dos itens. Essa conferência vem antes da do preço do combo: quando um
+item negativo deixa o preço total calculado zerado ou negativo, a frase aponta
+o item, e não o preço do combo. Ao editar um combo, o preço fixo abre com o
+preço que está valendo, e só muda se a pessoa mudar.
 
 **O combo, o que vem nele e as escolhas gravam juntos**, numa transação só: ou
 tudo, ou nada, com a migration 20270401 aplicada e a página recarregada. Antes
