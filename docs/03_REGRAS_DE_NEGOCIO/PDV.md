@@ -174,6 +174,16 @@ Regras que valem em todas elas:
 | Marcar "Conta entregue" (com a Frente de Caixa) | ✓ | ✓ | ✓ | — | — |
 | Cadastrar, trocar ou remover a chave Pix | ✓ | — | — | — | — |
 | Cobrar com o QR Code do Pix | ✓ | ✓ | ✓ | — | — |
+| Mudar preço, produto, combo, subproduto, opções e o cardápio do delivery | ✓ | ✓ | — | — | — |
+| Dados fiscais do produto (NCM, impostos) | ✓ | ✓ | — | — | — |
+| Configuração fiscal do estabelecimento e inutilizar número de nota | ✓ | — | — | — | — |
+| Emitir e reenviar nota fiscal | ✓ | ✓ | ✓ | — | — |
+
+**Preço, cardápio e dados fiscais só mudam por quem está ativo no cadastro com o cargo da tabela**, e o banco confere
+isso na hora de gravar (migration 20270331, TD072). Quem foi desligado ou rebaixado com o sistema aberto não muda mais
+nenhum deles, mesmo que o acesso antigo ainda valha por até uma hora. Liberar o Cadastro de Produtos para o caixa ou o
+garçom em Configurações, Usuários, mostra a tela, mas o banco já não aceitava a mudança e continua não aceitando. Vender,
+baixar o estoque e avisar que um produto acabou não dependem desta regra.
 
 ## Exceções
 - **Modo offline/resiliência** (roadmap): venda registrada localmente e sincronizada depois — não pode parar o balcão.

@@ -2,6 +2,7 @@
 // refatoração). Devolve o `{ data, error }` do Supabase sem interpretar.
 
 import { supabase } from "@/lib/supabase";
+import { conferirGravacao } from "./gravacaoConferida";
 import { isErroDeRede } from "@/lib/offline/rede";
 import { reportarFalha } from "@/lib/observabilidade";
 import {
@@ -112,10 +113,10 @@ export function mensagemDeRecusaSubproduto(error) {
 }
 
 export function alterarSituacaoSubproduto(id, ativo) {
-  return supabase.from("subprodutos").update({ ativo, updated_at: new Date().toISOString() }).eq("id", id);
+  return conferirGravacao(supabase.from("subprodutos").update({ ativo, updated_at: new Date().toISOString() }).eq("id", id));
 }
 
 /** O saldo some em cascata (FK ON DELETE CASCADE). */
 export function excluirSubproduto(id) {
-  return supabase.from("subprodutos").delete().eq("id", id);
+  return conferirGravacao(supabase.from("subprodutos").delete().eq("id", id));
 }

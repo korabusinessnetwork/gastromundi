@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import {
   listarCombos, listarSubprodutosAtivos, alterarSituacaoCombo, excluirCombo
 } from "@/features/cardapio/dados/combos";
+import { NADA_GRAVADO } from "@/features/cardapio/dados/gravacaoConferida";
 import { useCatalogo } from "@/context/AppContext";
 import {
   LuPlus, LuPencil, LuPackage, LuTrash2, LuTriangleAlert
@@ -59,7 +60,7 @@ export default function CombosView({ sz }) {
     const { error } = await alterarSituacaoCombo(c.id, !c.ativo);
     if (error) {
       setCombos(prev => prev.map(x => x.id === c.id ? { ...x, ativo: c.ativo } : x));
-      setErroTela("Não deu para mudar a situação do combo. Tente de novo.");
+      setErroTela(error.code === NADA_GRAVADO ? error.message : "Não deu para mudar a situação do combo. Tente de novo.");
     }
   };
 

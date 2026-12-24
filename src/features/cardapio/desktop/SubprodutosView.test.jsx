@@ -89,10 +89,25 @@ describe("SubprodutosView, ativar/desativar", () => {
     expect(screen.queryByRole("button", { name: "Inativo" })).not.toBeInTheDocument();
   });
 
+  // Rodada 290: a regra do banco recusa o UPDATE sem dar erro, só não pega linha
+  // nenhuma. É o caso de quem perdeu o cargo com a tela aberta.
+  it("banco que não muda linha nenhuma volta o status e diz o que fazer", async () => {
+    const user = userEvent.setup();
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Batata média");
+    mockSupabase.current.setTableHandler("subprodutos", ({ method }) => (method === "update" ? { data: [], error: null } : undefined));
+
+    await user.click(screen.getByRole("button", { name: "Ativo" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nada foi gravado. Seu acesso pode ter mudado: saia do sistema e entre de novo.");
+    expect(screen.getByRole("button", { name: "Ativo" })).toBeInTheDocument();
+  });
+
   it("gravação boa deixa Inativo e não avisa", async () => {
     const user = userEvent.setup();
     render(<SubprodutosView sz={SZ} />);
     await screen.findByText("Batata média");
+    mockSupabase.current.setTableHandler("subprodutos", ({ method }) => (method === "update" ? { data: [{ id: 1 }], error: null } : undefined));
 
     await user.click(screen.getByRole("button", { name: "Ativo" }));
 
@@ -157,6 +172,31 @@ describe("SubprodutosView, exclusão", () => {
     // A linha da tabela continua lá (o nome também aparece no diálogo, por isso
     // a busca é pela célula).
     expect(screen.getByRole("cell", { name: "Batata média" })).toBeInTheDocument();
+  });
+
+  it("banco que não apaga linha nenhuma mantém o subproduto na lista e diz o que fazer (rodada 290)", async () => {
+    const user = userEvent.setup();
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Batata média");
+    await user.click(screen.getByTitle("Excluir subproduto"));
+    mockSupabase.current.setTableHandler("subprodutos", ({ method }) => (method === "delete" ? { data: [], error: null } : undefined));
+
+    await user.click(await screen.findByRole("button", { name: /sim, excluir/i }));
+
+    expect(await screen.findByText(/nada foi gravado. seu acesso pode ter mudado/i)).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Batata média" })).toBeInTheDocument();
+  });
+
+  it("exclusão que pegou tira o subproduto da lista", async () => {
+    const user = userEvent.setup();
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Batata média");
+    await user.click(screen.getByTitle("Excluir subproduto"));
+    mockSupabase.current.setTableHandler("subprodutos", ({ method }) => (method === "delete" ? { data: [{ id: 1 }], error: null } : undefined));
+
+    await user.click(await screen.findByRole("button", { name: /sim, excluir/i }));
+
+    await waitFor(() => expect(screen.queryByText("Batata média")).not.toBeInTheDocument());
   });
 });
 

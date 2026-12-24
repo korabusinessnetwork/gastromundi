@@ -146,7 +146,7 @@ SELECT teste.conferir(teste.recusa_98($q$INSERT INTO public.estoque_subprodutos 
   = 'P0001 Esse item é de outro estabelecimento e não pode ser usado aqui.',
   '1. B não ocupa o estoque de um subproduto de A');
 RESET ROLE;
-SELECT teste.como('gerente', 'bbbbbbbb-0000-0000-0000-000000000002');
+SELECT teste.como_em_dia('gerente', 'bbbbbbbb-0000-0000-0000-000000000002');
 SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa_98($q$INSERT INTO public.estoque_entradas (product_id, quantidade, tenant_id) VALUES (101, 5, 'bbbbbbbb-0000-0000-0000-000000000002')$q$)
   = 'P0001 Esse item é de outro estabelecimento e não pode ser usado aqui.',
@@ -159,7 +159,7 @@ SELECT teste.conferir((SELECT count(*) FROM public.estoque WHERE produto_id IN (
                              AND tenant_id = 'bbbbbbbb-0000-0000-0000-000000000002') = 0
                       AND (SELECT count(*) FROM public.estoque_entradas WHERE product_id = 101) = 0,
   '1. nenhuma linha de B ficou nos produtos de A');
-SELECT teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+SELECT teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
 SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa_98('SELECT public.entrada_estoque(102, 50)') IS NULL,
   '1. A continua dando entrada no próprio produto');
@@ -198,7 +198,7 @@ ROLLBACK;
 -- A) e A não conseguia mais montar o próprio cardápio.
 BEGIN;
 SELECT teste.lojas_98();
-SELECT teste.como('gerente', 'bbbbbbbb-0000-0000-0000-000000000002');
+SELECT teste.como_em_dia('gerente', 'bbbbbbbb-0000-0000-0000-000000000002');
 SET LOCAL ROLE authenticated;
 CREATE TEMP TABLE r_98 (o text, sql text, recusa text) ON COMMIT DROP;
 INSERT INTO r_98 (o, sql) VALUES
@@ -254,7 +254,7 @@ SELECT teste.conferir(teste.linhas_98('UPDATE public.produto_grupos SET ordem = 
   '2. reordenar a própria ligação continua');
 RESET ROLE;
 -- A monta o próprio cardápio como o app faz (upsert que ignora repetido).
-SELECT teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+SELECT teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
 SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.linhas_98($q$INSERT INTO public.produto_grupos (tenant_id, produto_id, grupo_id) VALUES ('aaaaaaaa-0000-0000-0000-000000000001', 101, 'a9800000-0000-0000-0000-000000000001') ON CONFLICT (produto_id, grupo_id) DO NOTHING$q$) = 1
                       AND teste.linhas_98($q$INSERT INTO public.grupo_subgrupos (tenant_id, grupo_pai_id, grupo_filho_id) VALUES ('aaaaaaaa-0000-0000-0000-000000000001', 'a9800000-0000-0000-0000-000000000001', 'a9800000-0000-0000-0000-000000000002') ON CONFLICT (grupo_pai_id, grupo_filho_id) DO NOTHING$q$) = 1
@@ -304,7 +304,7 @@ ROLLBACK;
 -- direto com profundidade negativa.
 BEGIN;
 SELECT teste.lojas_98();
-SELECT teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+SELECT teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
 SET LOCAL ROLE authenticated;
 INSERT INTO public.grupos_complemento (id, tenant_id, nome, min_escolhas, max_escolhas)
   SELECT ('c9800000-0000-0000-0000-00000000000' || k)::uuid, 'aaaaaaaa-0000-0000-0000-000000000001', 'G' || k, 0, 0
@@ -378,7 +378,7 @@ SELECT teste.conferir((public.criar_pedido_delivery('loja-a', jsonb_build_object
                       AND jsonb_array_length((SELECT ids FROM e_98)) = 2,
   '3. o pedido com escolha num subgrupo continua passando');
 RESET ROLE;
-SELECT teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+SELECT teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
 SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa_98($q$SELECT * FROM public.grupos_do_produto(101, 'aaaaaaaa-0000-0000-0000-000000000001')$q$)
   = '42501 permission denied for function grupos_do_produto',
@@ -391,7 +391,7 @@ ROLLBACK;
 BEGIN;
 SELECT teste.lojas_98();
 SET LOCAL track_functions = 'pl';
-SELECT teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+SELECT teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
 SET LOCAL ROLE authenticated;
 INSERT INTO public.grupos_complemento (id, tenant_id, nome, min_escolhas, max_escolhas)
   SELECT ('c9900000-0000-0000-0000-0000000000' || lpad(k::text, 2, '0'))::uuid, 'aaaaaaaa-0000-0000-0000-000000000001', 'D' || k, 0, 0
@@ -433,7 +433,7 @@ SELECT teste.lojas_98();
 -- número vem da contagem (20270320).
 INSERT INTO public.products (id, name, price, category, tenant_id)
   SELECT 980000 + k, 'Lanche ' || k, 10, 'Lanches', 'aaaaaaaa-0000-0000-0000-000000000001' FROM generate_series(1, 150) k;
-SELECT teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+SELECT teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
 SET LOCAL ROLE authenticated;
 INSERT INTO public.grupos_complemento (id, tenant_id, nome, min_escolhas, max_escolhas)
   SELECT ('c9b00000-0000-0000-0000-0000000000' || lpad(k::text, 2, '0'))::uuid, 'aaaaaaaa-0000-0000-0000-000000000001', 'E' || k, 0, 0

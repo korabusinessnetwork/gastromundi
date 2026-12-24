@@ -137,7 +137,7 @@ BEGIN;
 SELECT teste.combos137_na_vitrine();
 INSERT INTO public.combos (id, nome, preco_total, ativo, tenant_id)
 VALUES ('c0000000-0000-0000-0000-0000000137d2', 'Combo B', 20, true, 'bbbbbbbb-0000-0000-0000-000000000002');
-SELECT teste.como('gerente', :A);
+SELECT teste.como_em_dia('gerente', :A);
 SET LOCAL ROLE authenticated;
 UPDATE public.combos SET disponivel_delivery = false, descricao = 'Novo' WHERE id = :C1;
 UPDATE public.combos SET disponivel_delivery = false WHERE id = 'c0000000-0000-0000-0000-0000000137d2';
