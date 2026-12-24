@@ -1991,9 +1991,13 @@ CREATE TABLE public.vigia_conferencias (
 -- pedidos_de_conta      → 20270312: pedidos_de_conta_select_auth (qualquer logado) + RESTRICTIVE de isolamento e da mensalidade (pedidos_de_conta_assinatura); escrita só pelas funções
 --                         (desde a 20270311 o que o usuário comum grava em cozinha_rodadas é jogado fora por gatilho)
 -- sales                 → sales_all_caixa_up (caixa/gerente/admin)
--- vendas                → vendas_all_caixa_up (caixa/gerente/admin) — TD009 etapa 1
--- venda_itens           → venda_itens_all_caixa_up (caixa/gerente/admin) — TD009 etapa 1
--- venda_pagamentos      → venda_pagamentos_all_caixa_up (caixa/gerente/admin) — TD009 etapa 1
+-- vendas                → vendas_all_caixa_up (caixa/gerente/admin), TD009 etapa 1 ; 20270405: token lido num subselect
+-- venda_itens           → venda_itens_all_caixa_up (caixa/gerente/admin), TD009 etapa 1 ; 20270405: token lido num subselect
+-- venda_pagamentos      → venda_pagamentos_all_caixa_up (caixa/gerente/admin), TD009 etapa 1 ; 20270405: token lido num subselect
+--                         20270405 (TD059): nas três, a regra de cargo, a RESTRICTIVE de isolamento e as <tabela>_assinatura_*
+--                         chamam tenant_atual_id(), assinatura_atual_ativa() e auth.jwt() dentro de um subselect
+--                         (InitPlan, uma vez por consulta, e não uma vez por linha); mesmo comando, papéis e tipo.
+--                         As <tabela>_sem_delete e venda_itens_sem_update, venda_pagamentos_sem_update (sempre falsas) não mudam.
 -- fechamentos           → fechamentos_all_caixa_up (caixa/gerente/admin) ; gatilho fechamento_so_pela_funcao: INSERT só pela fechar_caixa (20270215)
 -- caixa_movimentos      → caixa_movimentos_select_auth ; caixa_movimentos_insert_operacao (admin/gerente/caixa) ; caixa_movimentos_tenant_isolation (RESTRICTIVE) — 20260916 (F005). SEM policy de UPDATE/DELETE: razão append-only, a trilha da sangria não se apaga.
 -- config                → config_select_auth ; config_write_gerente_admin ; config_write_caixa_sessao (caixa: só ponte_endereco desde 20270215; fundo_atual/caixa_aberto/sessao_aberta_em pela abrir_caixa e fechar_caixa)
