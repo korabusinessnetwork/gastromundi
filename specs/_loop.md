@@ -1,3 +1,34 @@
+## Rodadas 291 a 297, em paralelo: as correções do QA de 24/12 (29 defeitos, g1 a g29), 2026-12-24
+- Sete frentes pelo método paralelo (decisão 052), cada uma com construção, revisão adversarial, revisão de
+  segurança e ajustes, e a integração uma de cada vez na branch `integracao-qa-2412`.
+- 291, delivery (g3, g4, g7, g9, g24), `specs/central-do-delivery-para-o-caixa.md`: regra única de acesso ao delivery
+  (o caixa vê, avança, escolhe o entregador e confirma; cancelar é da gerência); retirada com rótulos e WhatsApp
+  próprios; Fechamento sem a venda cancelada no caixa; painel diz o que está no site; registro de etapa legível.
+  Na integração: o caixa não troca a corrida do pedido entregue ou pago (`mudarEntregadorDoPedido`), o menu lateral e o
+  Mais do celular seguem a regra única.
+- 292, vitrine (g8, g10, g26), `specs/pedir-de-novo-com-preco-de-hoje.md`: Pedir de novo relê o cardápio, texto da
+  opção do espelho e a vírgula da frase sem área.
+- 293, caixa (g5, g6, g18, g19, g22, g23, g25), `specs/caixa-sem-aviso-falso.md`: comanda em aberto só do salão,
+  Pagamento confirmado fica, Sair com itens não lançados pergunta, indicador sem número, teclas maiores, Venda
+  cancelada, a venda guarda a mesa. Três ajustes. Na integração: o Finalizar comanda conta como lançamento para o Sair e
+  o Voltar.
+- 294, relatórios (g12, g13, g14, g20), `specs/planilha-de-vendas-que-soma.md`. Na integração: o Painel não manda o
+  caixa a uma aba que ele não abre, e o item cancelado sai da soma da Qtd.
+- 295, estoque (g2), `specs/cancelar-venda-devolve-o-que-saiu.md`, migration 20270406 e cenário 173: o cancelamento
+  devolve só o que a baixa tirou, no banco. Na integração: a linha do PDV que passa a venda para a baixa.
+- 296, combos (g11, g29), `specs/combo-so-de-escolhas.md`, migration 20270407 (renumerada na integração, nasceu
+  20270346 e passou por 20270401) e cenário 171: combo só de escolhas, gatilho do combo vazio com trava por
+  estabelecimento, add-ons sem jargão. Três ajustes.
+- 297, usuários (g1, g15, g16, g17, g21, g22 do login, g27, g28), `specs/usuarios-e-sessao-sem-tranca.md` (nasceu como
+  290 e foi renumerada, porque outra sessão usou o 290): administrador sem perder Configurações, login fixo, matriz no
+  F5, releitura do cadastro. Dois ajustes. Na integração: dois logins seguidos não deixam a matriz de um
+  estabelecimento valer no outro.
+- Verificação com tudo junto: lint sem erro, build limpo, 733 arquivos e 11779 testes, cenários 2967 conferências e 0
+  falhas, com a 20270405, a 20270406 e a 20270407 reaplicando.
+- Backlog: TD037 atualizado; TD079 a TD083 novos. Tipos e schema com as colunas e funções novas.
+- Migrations 20270406 e 20270407 não aplicadas em produção: esperam o dono. A 20270406 fora do horário de movimento
+  (CHECK e índice não concorrente travam as baixas por um instante).
+
 ## Rodada 290, TD059: as regras de acesso das vendas leem o login uma vez por consulta, 2026-12-24
 - O defeito: as regras de vendas, venda_itens e venda_pagamentos chamavam tenant_atual_id(), o cargo do token e
   assinatura_atual_ativa() uma vez por linha. Com um ano sintético (300 vendas por dia), o Relatório do ano levava
