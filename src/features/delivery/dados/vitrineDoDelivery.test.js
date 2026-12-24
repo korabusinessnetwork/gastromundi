@@ -32,10 +32,13 @@ describe("lerVitrineDoDelivery", () => {
     expect(supabase.calls).toHaveLength(0);
   });
 
-  it("loja sem configuração do delivery: vitrine vazia", async () => {
+  it("loja sem configuração do delivery: vitrine vazia, marcada como sem configuração", async () => {
     supabase.setRpcResult("cardapio_publico", { data: null, error: null });
     const { data } = await lerVitrineDoDelivery("casa-boa");
     expect(data.produtos.size + data.combos.size).toBe(0);
+    // Segurança A-1 da rodada 291: o painel precisa saber que a causa é a
+    // falta da configuração, e não o cadastro nem a cozinha.
+    expect(data.semConfig).toBe(true);
   });
 
   it("falha devolve o erro, sem vitrine", async () => {

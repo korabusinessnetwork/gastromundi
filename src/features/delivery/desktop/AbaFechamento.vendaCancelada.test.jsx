@@ -51,6 +51,39 @@ describe("AbaFechamento, venda cancelada no caixa", () => {
     expect(within(secao).getByText("Cobrado duas vezes")).toBeInTheDocument();
   });
 
+  // Ajuste da rodada 291 (revisão, ponto 4): a leitura das vendas canceladas
+  // é recortada pelos pedidos entregues que o Fechamento leu.
+  it("pede as vendas canceladas só dos pedidos entregues lidos", async () => {
+    const C = { id: "c", numero: "261224-013", status: "cancelado", total: 30, created_at: agora() };
+    const R = { id: "r", numero: "261224-014", status: "saiu_entrega", total: 20, created_at: agora() };
+    listarPedidosDelivery.mockResolvedValue({ data: [A, C, B, R], error: null });
+    render(<AbaFechamento aviso={vi.fn()} />);
+    await screen.findByText("Vendido");
+    expect(listarVendasCanceladasDoDelivery).toHaveBeenCalledWith(["a", "b"]);
+  });
+
+  it("uma venda cancelada: a frase fala no singular", async () => {
+    render(<AbaFechamento aviso={vi.fn()} />);
+    const secao = (await screen.findByRole("heading", { name: "Venda cancelada no caixa" })).closest("section");
+    expect(sem(secao.querySelector(".fech-delivery__nota").textContent)).toMatch(/^Este pedido foi entregue, mas a venda foi cancelada no caixa\./);
+  });
+
+  // Ajuste da rodada 291 (revisão, ponto 8): no plural, a frase saía sem
+  // concordância ("Estes pedidos foram entregues, mas a venda foi cancelada").
+  it("duas vendas canceladas: a frase concorda no plural", async () => {
+    listarVendasCanceladasDoDelivery.mockResolvedValue({
+      data: [
+        { id: "v1", delivery_pedido_id: "a", total: 61, motivo_cancelamento: "Cobrado duas vezes" },
+        { id: "v2", delivery_pedido_id: "b", total: 40, motivo_cancelamento: null },
+      ],
+      error: null,
+    });
+    render(<AbaFechamento aviso={vi.fn()} />);
+    const secao = (await screen.findByRole("heading", { name: "Venda cancelada no caixa" })).closest("section");
+    expect(sem(secao.querySelector(".fech-delivery__nota").textContent))
+      .toMatch(/^Estes pedidos foram entregues, mas as vendas foram canceladas no caixa\./);
+  });
+
   it("sem venda cancelada, a seção não aparece", async () => {
     listarVendasCanceladasDoDelivery.mockResolvedValue({ data: [], error: null });
     render(<AbaFechamento aviso={vi.fn()} />);

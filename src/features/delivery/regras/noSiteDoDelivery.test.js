@@ -5,6 +5,7 @@ import {
   motivoComboForaDoSite,
   situacaoNoSite,
   contarNoSite,
+  MOTIVO_SEM_CONFIGURACAO,
 } from "./noSiteDoDelivery";
 
 // Rodada 291 (QA de 24/12/2026, g9): o painel do delivery dizia "Está no
@@ -34,10 +35,16 @@ describe("idsDaVitrine", () => {
     expect([...v.combos]).toEqual(["c1"]);
   });
 
-  it("vitrine sem configuração (NULL) é vitrine vazia", () => {
+  it("vitrine sem configuração (NULL) é vitrine vazia, marcada como loja sem configuração", () => {
     const v = idsDaVitrine(null);
     expect(v.produtos.size).toBe(0);
     expect(v.combos.size).toBe(0);
+    expect(v.semConfig).toBe(true);
+  });
+
+  it("vitrine lida, mesmo vazia, não é loja sem configuração", () => {
+    expect(idsDaVitrine({ produtos: [], combos: [] }).semConfig).toBe(false);
+    expect(idsDaVitrine({ produtos: [{ produto_id: 1 }] }).semConfig).toBe(false);
   });
 });
 
@@ -131,6 +138,38 @@ describe("situacaoNoSite", () => {
       .toEqual({ noSite: true, aviso: null });
   });
 
+  // Segurança A-1 da rodada 291: a loja que nunca salvou o delivery recebe
+  // NULL da cardapio_publico. Todo cartão ligado dizia "Confira o cadastro e o
+  // que acabou na cozinha", e o que tira a loja do site é a falta da
+  // configuração.
+  it("loja sem configuração: o aviso diz o que põe o cardápio no ar, não o cadastro nem a cozinha", () => {
+    const semConfig = idsDaVitrine(null);
+    const r = situacaoNoSite({ chave: true, motivo: null, vitrine: semConfig, tipo: "produtos", id: "1" });
+    expect(r.noSite).toBe(false);
+    expect(r.aviso).toBe(MOTIVO_SEM_CONFIGURACAO);
+    expect(r.aviso).not.toMatch(/cadastro e o que acabou/);
+    expect(situacaoNoSite({ chave: true, motivo: "Fora do site: X está desativado.", vitrine: semConfig, tipo: "combos", id: "c1" }).aviso)
+      .toBe(MOTIVO_SEM_CONFIGURACAO);
+    expect(situacaoNoSite({ chave: false, motivo: null, vitrine: semConfig, tipo: "produtos", id: "1" })).toEqual({ noSite: false, aviso: null });
+  });
+
+  // Ajuste da rodada 291 (revisão, ponto 5): ligar a chave relê a vitrine,
+  // e até a releitura voltar o cartão era desenhado com a vitrine de antes da
+  // gravação, com o aviso geral de que o item ligado estava fora.
+  it("relendo depois de uma mudança, o item fora da vitrine antiga não ganha o aviso geral", () => {
+    const relendo = { ...vitrine, relendo: true };
+    expect(situacaoNoSite({ chave: true, motivo: null, vitrine: relendo, tipo: "produtos", id: "5" })).toEqual({ noSite: true, aviso: null });
+    // O motivo calculado pelo cadastro de agora continua valendo.
+    expect(situacaoNoSite({ chave: true, motivo: "Desabilitado no PDV, fora do cardápio online.", vitrine: relendo, tipo: "produtos", id: "5" }))
+      .toEqual({ noSite: false, aviso: "Desabilitado no PDV, fora do cardápio online." });
+    // O que estava na vitrine continua no ar até a resposta.
+    expect(situacaoNoSite({ chave: true, motivo: "Fora do site: Y está desativado.", vitrine: relendo, tipo: "combos", id: "c1" }))
+      .toEqual({ noSite: true, aviso: null });
+    // Loja sem configuração continua sem configuração enquanto relê.
+    expect(situacaoNoSite({ chave: true, motivo: null, vitrine: { ...idsDaVitrine(null), relendo: true }, tipo: "produtos", id: "1" }).aviso)
+      .toBe(MOTIVO_SEM_CONFIGURACAO);
+  });
+
   it("sem a vitrine (falha ao ler), decide pelo motivo", () => {
     expect(situacaoNoSite({ chave: true, motivo: "Desabilitado no PDV, fora do cardápio online.", vitrine: null, tipo: "produtos", id: "1" }))
       .toEqual({ noSite: false, aviso: "Desabilitado no PDV, fora do cardápio online." });
@@ -141,6 +180,10 @@ describe("situacaoNoSite", () => {
 describe("contarNoSite", () => {
   it("com a vitrine, conta o que ela mostra: produtos e combos", () => {
     expect(contarNoSite({ vitrine: { produtos: new Set(["1", "2", "3"]), combos: new Set(["c1"]) }, itens: [] })).toBe(4);
+  });
+
+  it("loja sem configuração: nada no site", () => {
+    expect(contarNoSite({ vitrine: idsDaVitrine(null), itens: [{ ...linha(), produto: produto() }] })).toBe(0);
   });
 
   it("sem a vitrine, conta os produtos com a chave ligada e sem motivo", () => {

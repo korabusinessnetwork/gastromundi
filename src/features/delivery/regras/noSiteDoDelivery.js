@@ -15,6 +15,15 @@
 //     preco_total > 0.
 // Quando a vitrine não pôde ser lida, o motivo calculado aqui decide.
 //
+// Ajuste da rodada 291:
+//   • a loja que nunca salvou o delivery não tem linha em config_delivery, e
+//     a cardapio_publico devolve NULL. O cartão dizia "Confira o cadastro e o
+//     que acabou na cozinha", que estavam certos; agora diz o que põe o
+//     cardápio no ar (segurança A-1);
+//   • enquanto a vitrine é relida depois de uma mudança, ela é a de antes da
+//     gravação: o item recém ligado não ganha o aviso geral por ela (revisão,
+//     ponto 5). O motivo calculado pelo cadastro de agora continua valendo.
+//
 // Puras: testadas em noSiteDoDelivery.test.js.
 // ──────────────────────────────────────────────────────────────────
 import { ehCategoriaFixa } from "@/features/cardapio/regras/categoriasProduto";
@@ -22,12 +31,17 @@ import { ehCategoriaFixa } from "@/features/cardapio/regras/categoriasProduto";
 const MOTIVO_GENERICO = "Fora do site agora. Confira o cadastro e o que acabou na cozinha.";
 const SEM_PRECO = "Sem preço no cadastro, não aparece no site.";
 
+/** O aviso do cartão quando a loja nunca salvou a configuração do delivery. */
+export const MOTIVO_SEM_CONFIGURACAO =
+  "Fora do site: o cardápio online ainda não está no ar. Toque em Abrir delivery ou preencha a aba Entrega e taxas.";
+
 /**
  * Os ids que a vitrine mostra, a partir da resposta de cardapio_publico.
- * NULL (loja sem configuração do delivery) é vitrine vazia.
+ * NULL (loja sem configuração do delivery) é vitrine vazia com `semConfig`:
+ * nada está no site, e o motivo é a falta da configuração.
  *
  * @param {{produtos?: Array<{produto_id: any}>, combos?: Array<{combo_id: any}>}|null} json
- * @returns {{ produtos: Set<string>, combos: Set<string> }}
+ * @returns {{ produtos: Set<string>, combos: Set<string>, semConfig: boolean }}
  */
 export function idsDaVitrine(json) {
   const produtos = new Set();
@@ -38,7 +52,7 @@ export function idsDaVitrine(json) {
   for (const c of Array.isArray(json?.combos) ? json.combos : []) {
     if (c?.combo_id != null) combos.add(String(c.combo_id));
   }
-  return { produtos, combos };
+  return { produtos, combos, semConfig: json == null };
 }
 
 /**
@@ -104,17 +118,24 @@ export function motivoComboForaDoSite(combo, produtosPorId, linhasPorProduto) {
  *
  * A vitrine manda quando foi lida: na vitrine é no ar (o motivo daqui não
  * desmente o banco); fora dela é fora, com o motivo daqui ou um aviso geral.
- * Sem a vitrine, decide o motivo daqui.
+ * Loja sem configuração: fora, com o aviso do que põe o cardápio no ar.
+ * Vitrine sendo relida (`relendo`): o item fora dela e sem motivo pelo
+ * cadastro fica sem o aviso geral até a resposta. Sem a vitrine, decide o
+ * motivo daqui.
  *
- * @param {{ chave: boolean, motivo: string|null, vitrine: {produtos: Set<string>, combos: Set<string>}|null,
+ * @param {{ chave: boolean, motivo: string|null,
+ *   vitrine: {produtos: Set<string>, combos: Set<string>, semConfig?: boolean, relendo?: boolean}|null,
  *   tipo: "produtos"|"combos", id: any }} args
  * @returns {{ noSite: boolean, aviso: string|null }}
  */
 export function situacaoNoSite({ chave, motivo, vitrine, tipo, id }) {
   if (!chave) return { noSite: false, aviso: null };
   if (vitrine) {
+    if (vitrine.semConfig) return { noSite: false, aviso: MOTIVO_SEM_CONFIGURACAO };
     if (vitrine[tipo]?.has(String(id))) return { noSite: true, aviso: null };
-    return { noSite: false, aviso: motivo || MOTIVO_GENERICO };
+    if (motivo) return { noSite: false, aviso: motivo };
+    if (vitrine.relendo) return { noSite: true, aviso: null };
+    return { noSite: false, aviso: MOTIVO_GENERICO };
   }
   return motivo ? { noSite: false, aviso: motivo } : { noSite: true, aviso: null };
 }

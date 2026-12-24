@@ -9,7 +9,7 @@ import { sanitizarValorEntrega, valorPadraoParaPedido } from "@/features/deliver
 import BotaoReimprimirPedido from "@/features/delivery/desktop/BotaoReimprimirPedido";
 
 // Sem a regra (cartão montado sozinho), ninguém mexe: só a leitura.
-const SO_LEITURA = Object.freeze({ avancar: false, cancelar: false, atribuirEntregador: false });
+const SO_LEITURA = Object.freeze({ avancar: false, cancelar: false, atribuirEntregador: false, cadastrarEntregadores: false });
 
 export default function CardPedido({
   pedido,
@@ -208,8 +208,9 @@ export default function CardPedido({
       </div>
 
       {/* Entregador — quem leva o pedido (atribuição + valor da corrida).
-          Oculto em pedido cancelado. A gerência escolhe e ajusta o valor; os
-          demais veem só quem está com o pedido. */}
+          Oculto em pedido cancelado. Quem anda com o pedido (caixa, gerente
+          e administrador) escolhe e ajusta o valor; os demais veem só quem
+          está com o pedido (ajuste da rodada 291). */}
       {!cancelado && (
         <div className="delivery-view__pedido-entregador">
           <span className="delivery-view__pedido-entregador-rotulo">
@@ -219,7 +220,11 @@ export default function CardPedido({
           {acesso.atribuirEntregador && onAtribuirEntregador ? (
             opcoes.length === 0 ? (
               <span className="delivery-view__entregador-vazio">
-                Cadastre entregadores na aba “Entregadores”.
+                {/* O cadastro é da gerência com a configuração do delivery;
+                    o caixa não tem essa aba. */}
+                {acesso.cadastrarEntregadores
+                  ? "Cadastre entregadores na aba “Entregadores”."
+                  : "Nenhum entregador cadastrado. Peça a um gerente para cadastrar."}
               </span>
             ) : (
               <select

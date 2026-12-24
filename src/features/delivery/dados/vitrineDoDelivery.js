@@ -12,8 +12,12 @@ import { supabase } from "@/lib/supabase";
 import { idsDaVitrine } from "../regras/noSiteDoDelivery";
 
 /**
+ * A resposta NULL (loja que nunca salvou a configuração do delivery) vira
+ * vitrine vazia com `semConfig`, para o painel dizer o que põe o cardápio no
+ * ar (segurança A-1 da rodada 291).
+ *
  * @param {string} slug - o slug da loja (tenant.slug), o mesmo da prévia
- * @returns {Promise<{ data: {produtos: Set<string>, combos: Set<string>}|null, error: object|null }>}
+ * @returns {Promise<{ data: {produtos: Set<string>, combos: Set<string>, semConfig: boolean}|null, error: object|null }>}
  */
 export async function lerVitrineDoDelivery(slug) {
   if (!slug) return { data: null, error: null };

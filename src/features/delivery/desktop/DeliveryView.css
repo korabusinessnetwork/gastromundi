@@ -41,6 +41,12 @@
   opacity: 0.75;
   margin-top: 2px;
 }
+/* Loja que nunca salvou o delivery: o aviso do que põe o cardápio no ar
+   (segurança A-1 da rodada 291), na mesma cor do aviso de fora do site. */
+.delivery-view__sub--fora-do-ar {
+  color: var(--gm-warn);
+  opacity: 1;
+}
 .delivery-view__modo-tag {
   display: inline-flex;
   align-items: center;

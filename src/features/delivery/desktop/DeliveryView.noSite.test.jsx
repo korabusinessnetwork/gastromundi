@@ -5,7 +5,7 @@
 // desabilitado no PDV, e o cabeçalho contava toda linha de produto_delivery.
 // Agora o painel pergunta ao banco o que a vitrine mostra (cardapio_publico)
 // e diz no card por que o item está fora.
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, within, fireEvent, act, waitFor } from "@testing-library/react";
 
 vi.mock("@/context/AppContext", async () => {
@@ -17,11 +17,12 @@ vi.mock("@/lib/supabase", async () => {
   return { supabase: createMockSupabase() };
 });
 
-const { usePedidosDelivery, listarProdutosDelivery, carregarConfigDelivery, salvarProdutoDelivery } = vi.hoisted(() => ({
+const { usePedidosDelivery, listarProdutosDelivery, carregarConfigDelivery, salvarProdutoDelivery, atualizarConfigDelivery } = vi.hoisted(() => ({
   usePedidosDelivery: vi.fn(),
   listarProdutosDelivery: vi.fn(),
   carregarConfigDelivery: vi.fn(),
   salvarProdutoDelivery: vi.fn(),
+  atualizarConfigDelivery: vi.fn(),
 }));
 vi.mock("@/features/delivery/hooks/usePedidosDelivery", () => ({ usePedidosDelivery }));
 vi.mock("@/features/delivery/deliveryAdmin", async (importOriginal) => ({
@@ -29,6 +30,7 @@ vi.mock("@/features/delivery/deliveryAdmin", async (importOriginal) => ({
   listarProdutosDelivery,
   carregarConfigDelivery,
   salvarProdutoDelivery,
+  atualizarConfigDelivery,
 }));
 vi.mock("./MapaRaioEntrega", () => ({ default: () => null }));
 
@@ -60,6 +62,21 @@ async function abrirCardapio() {
 }
 
 const card = (nome) => screen.getByText(nome, { selector: ".delivery-view__card-nome" }).closest(".delivery-view__card");
+
+// Segura a próxima leitura da vitrine até o teste soltar, para ver a tela
+// enquanto a releitura está em voo.
+const rpcOriginal = supabase.rpc.getMockImplementation();
+function segurarProximaVitrine() {
+  let soltar;
+  const pendente = new Promise((r) => { soltar = r; });
+  supabase.rpc.mockImplementation((nome, args) => {
+    if (nome !== "cardapio_publico") return rpcOriginal(nome, args);
+    supabase.rpc.mockImplementation(rpcOriginal);
+    return pendente;
+  });
+  return (resposta) => act(async () => { soltar(resposta); await pendente; });
+}
+afterEach(() => { supabase.rpc.mockImplementation(rpcOriginal); });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -109,6 +126,112 @@ describe("DeliveryView, o que está de fato no site", () => {
     listarProdutosDelivery.mockResolvedValue({ data: LINHAS.map((l) => (l.id === "l3" ? { ...l, disponivel: false } : l)), error: null });
     await act(async () => { fireEvent.click(within(card("Suco de Laranja")).getByRole("switch")); });
     expect(await screen.findByText("1 item no cardápio online")).toBeInTheDocument();
+  });
+
+  // Ajuste da rodada 291 (revisão, ponto 5): ao ligar a chave, o cartão era
+  // desenhado com a vitrine de antes da gravação e dizia que o item ligado
+  // estava fora do site, até a releitura voltar.
+  it("ligar um produto não mostra o aviso geral enquanto a vitrine é relida, e o cabeçalho diz que está conferindo", async () => {
+    const desligado = LINHAS.map((l) => (l.id === "l3" ? { ...l, disponivel: false } : l));
+    listarProdutosDelivery.mockResolvedValue({ data: desligado, error: null });
+    supabase.setRpcResult("cardapio_publico", { data: { produtos: [{ produto_id: 1 }], combos: [] }, error: null });
+    await abrirCardapio();
+    expect(await screen.findByText("1 item no cardápio online")).toBeInTheDocument();
+
+    const soltar = segurarProximaVitrine();
+    listarProdutosDelivery.mockResolvedValue({ data: LINHAS, error: null });
+    await act(async () => { fireEvent.click(within(card("Suco de Laranja")).getByRole("switch")); });
+    const suco = card("Suco de Laranja");
+    expect(within(suco).getByRole("switch")).toHaveAttribute("aria-checked", "true");
+    expect(within(suco).queryByText(/Fora do site agora/)).not.toBeInTheDocument();
+    expect(within(suco).getByRole("switch").getAttribute("title")).not.toMatch(/fora do cardápio online/);
+    expect(screen.getByText("Conferindo o cardápio online…")).toBeInTheDocument();
+
+    await soltar({ data: { produtos: [{ produto_id: 1 }, { produto_id: 3 }], combos: [] }, error: null });
+    expect(await screen.findByText("2 itens no cardápio online")).toBeInTheDocument();
+    expect(within(card("Suco de Laranja")).queryByText(/Fora do site/)).not.toBeInTheDocument();
+  });
+
+  it("ligar um combo não mostra o aviso geral enquanto a vitrine é relida", async () => {
+    const comboBom = { ...COMBO, disponivel_delivery: false, combo_subprodutos: [] };
+    supabase.setTableResult("combos", { data: [comboBom], error: null });
+    await abrirCardapio();
+    await waitFor(() => card("Combo Salada"));
+    expect(await screen.findByText("2 itens no cardápio online")).toBeInTheDocument();
+
+    const soltar = segurarProximaVitrine();
+    await act(async () => { fireEvent.click(within(card("Combo Salada")).getByRole("switch")); });
+    const c = card("Combo Salada");
+    expect(within(c).getByRole("switch")).toHaveAttribute("aria-checked", "true");
+    expect(within(c).queryByText(/Fora do site agora/)).not.toBeInTheDocument();
+
+    await soltar({ data: { produtos: [{ produto_id: 1 }, { produto_id: 3 }], combos: [{ combo_id: "c1" }] }, error: null });
+    expect(await screen.findByText("3 itens no cardápio online")).toBeInTheDocument();
+  });
+
+  it("se a releitura confirma que o item ligado ficou fora, aí sim o cartão avisa", async () => {
+    const desligado = LINHAS.map((l) => (l.id === "l3" ? { ...l, disponivel: false } : l));
+    listarProdutosDelivery.mockResolvedValue({ data: desligado, error: null });
+    supabase.setRpcResult("cardapio_publico", { data: { produtos: [{ produto_id: 1 }], combos: [] }, error: null });
+    await abrirCardapio();
+    await screen.findByText("1 item no cardápio online");
+    listarProdutosDelivery.mockResolvedValue({ data: LINHAS, error: null });
+    await act(async () => { fireEvent.click(within(card("Suco de Laranja")).getByRole("switch")); });
+    expect(await within(card("Suco de Laranja")).findByText("Fora do site agora. Confira o cadastro e o que acabou na cozinha.")).toBeInTheDocument();
+  });
+
+  // Segurança A-1 da rodada 291: a loja que nunca salvou o delivery recebe
+  // NULL da cardapio_publico, e todo cartão ligado mandava conferir o cadastro
+  // e a cozinha, que estavam certos.
+  it("loja que nunca salvou o delivery: o cabeçalho e os cartões dizem o que põe o cardápio no ar", async () => {
+    supabase.setRpcResult("cardapio_publico", { data: null, error: null });
+    carregarConfigDelivery.mockResolvedValue({ data: null, error: null });
+    await abrirCardapio();
+    expect(await screen.findByText("O cardápio online ainda não está no ar: toque em Abrir delivery ou preencha a aba Entrega e taxas.")).toBeInTheDocument();
+    expect(screen.queryByText(/itens? no cardápio online/)).not.toBeInTheDocument();
+    const burger = await waitFor(() => card("X-Burger"));
+    expect(within(burger).getByText("Fora do site: o cardápio online ainda não está no ar. Toque em Abrir delivery ou preencha a aba Entrega e taxas.")).toBeInTheDocument();
+    expect(screen.queryByText(/Confira o cadastro e o que acabou na cozinha/)).not.toBeInTheDocument();
+    expect(within(card("Combo Salada")).queryByText(/Molho QA Verif/)).not.toBeInTheDocument();
+  });
+
+  it("depois de tocar em Abrir delivery, a vitrine é relida e o cabeçalho volta a contar", async () => {
+    supabase.setRpcResult("cardapio_publico", { data: null, error: null });
+    carregarConfigDelivery.mockResolvedValue({ data: null, error: null });
+    atualizarConfigDelivery.mockResolvedValue({ data: { aberto: true, horario: {}, faixas_taxa: [] }, error: null });
+    await abrirCardapio();
+    await screen.findByText(/ainda não está no ar/, { selector: ".delivery-view__sub" });
+    supabase.setRpcResult("cardapio_publico", { data: { produtos: [{ produto_id: 1 }, { produto_id: 3 }], combos: [] }, error: null });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Abrir delivery" })); });
+    expect(await screen.findByText("2 itens no cardápio online")).toBeInTheDocument();
+    expect(screen.queryByText(/ainda não está no ar/)).not.toBeInTheDocument();
+  });
+
+  it("depois de gravar a aba Entrega e taxas, a vitrine é relida e o aviso sai", async () => {
+    supabase.setRpcResult("cardapio_publico", { data: null, error: null });
+    carregarConfigDelivery.mockResolvedValue({ data: null, error: null });
+    atualizarConfigDelivery.mockResolvedValue({ data: { aberto: false, pedido_minimo: 20, horario: {}, faixas_taxa: [] }, error: null });
+    render(<DeliveryView notify={vi.fn()} />);
+    await screen.findByText(/ainda não está no ar/, { selector: ".delivery-view__sub" });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Entrega e taxas" })); });
+    const minimo = await waitFor(() => {
+      const campo = document.querySelector(".delivery-view__entrega-basico input");
+      if (!campo) throw new Error("aba Entrega ainda carregando");
+      return campo;
+    });
+    supabase.setRpcResult("cardapio_publico", { data: { produtos: [{ produto_id: 1 }], combos: [] }, error: null });
+    await act(async () => { fireEvent.change(minimo, { target: { value: "20" } }); });
+    await act(async () => { fireEvent.blur(minimo); });
+    expect(atualizarConfigDelivery).toHaveBeenCalled();
+    expect(await screen.findByText("1 item no cardápio online")).toBeInTheDocument();
+  });
+
+  it("quem não abre a loja é orientado a chamar a gerência", async () => {
+    supabase.setRpcResult("cardapio_publico", { data: null, error: null });
+    carregarConfigDelivery.mockResolvedValue({ data: null, error: null });
+    setAppMock({ currentUser: { id: 2, username: "g", name: "Gil", role: "garcom", permissions: { produtos: true } }, products: PRODUTOS });
+    render(<DeliveryView notify={vi.fn()} />);
+    expect(await screen.findByText("O cardápio online ainda não está no ar: peça a um gerente para abrir o delivery.")).toBeInTheDocument();
   });
 
   it("sem conseguir ler a vitrine, conta pelo cadastro: chave ligada e nada que tire do site", async () => {

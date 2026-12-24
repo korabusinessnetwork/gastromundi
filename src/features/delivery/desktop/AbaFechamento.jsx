@@ -41,11 +41,12 @@ export default function AbaFechamento({ aviso }) {
     setCarregando(true);
     // O pedido entregue é cruzado com a venda dele: a venda cancelada no
     // caixa sai das contas (rodada 291). Sem as vendas, o fechamento não
-    // aparece, em vez de somar como vendido o que foi desfeito.
-    const [lidos, canceladas] = await Promise.all([
-      listarPedidosDelivery(),
-      listarVendasCanceladasDoDelivery(),
-    ]);
+    // aparece, em vez de somar como vendido o que foi desfeito. As vendas são
+    // lidas só para os pedidos entregues lidos (ajuste da rodada 291), todos
+    // eles e não só os do período: mudar as datas não precisa de nova leitura.
+    const lidos = await listarPedidosDelivery();
+    const entregues = lidos.error ? [] : lidos.data.filter((p) => p?.status === "entregue").map((p) => p.id);
+    const canceladas = lidos.error ? { data: [], error: null } : await listarVendasCanceladasDoDelivery(entregues);
     setCarregando(false);
     if (lidos.error || canceladas.error) {
       setErro(true);
@@ -172,8 +173,10 @@ export default function AbaFechamento({ aviso }) {
         <section>
           <h3 className="fech-delivery__secao">Venda cancelada no caixa</h3>
           <p className="fech-delivery__nota">
-            {r.vendasCanceladas.length === 1 ? "Este pedido foi entregue" : "Estes pedidos foram entregues"},
-            mas a venda foi cancelada no caixa. {formatarReais(r.valorVendasCanceladas)} fora do vendido,
+            {r.vendasCanceladas.length === 1
+              ? "Este pedido foi entregue, mas a venda foi cancelada no caixa."
+              : "Estes pedidos foram entregues, mas as vendas foram canceladas no caixa."}{" "}
+            {formatarReais(r.valorVendasCanceladas)} fora do vendido,
             do ticket médio, das taxas de entrega e das formas de pagamento.
           </p>
           <table className="fech-delivery__tabela">

@@ -28,8 +28,9 @@ export const MANUAIS = [
         passos: [
           "No menu da lateral esquerda do computador, toque em “Delivery”.",
           "O alto da tela mostra quantos itens estão no cardápio online e se o delivery está “Integrado ao PDV” ou é “Delivery independente”.",
+          "Se o alto da tela diz que o cardápio online ainda não está no ar, a loja nunca salvou a entrega: toque em “Abrir delivery” ou preencha a aba “Entrega e taxas”.",
         ],
-        dica: "No plano que inclui o delivery, a aba “Pedidos” é do Caixa, do Gerente e do Administrador. As abas do cardápio, dos entregadores e da entrega são de quem tem a permissão de cadastro de produtos, e o “Fechamento” também pede um desses três cargos. Abrir e fechar o delivery é do Gerente e do Administrador.",
+        dica: "No plano que inclui o delivery, a aba “Pedidos” é do Caixa, do Gerente e do Administrador. As abas do cardápio, dos entregadores e da entrega são de quem tem a permissão de cadastro de produtos, e o “Fechamento” também pede um desses três cargos. Abrir e fechar o delivery é do Gerente e do Administrador que têm a permissão de cadastro de produtos.",
       },
       {
         titulo: "Abrir e fechar na mão",
@@ -114,6 +115,7 @@ export const MANUAIS = [
           "No pedido, escolha quem leva na lista de entregadores. “Sem entregador” deixa em aberto.",
           "Ajuste o valor da corrida, se precisar, e toque no visto para salvar.",
         ],
+        dica: "Quem manda o pedido sair escolhe o entregador: o Caixa, o Gerente e o Administrador. Cadastrar entregador é da gerência, na aba “Entregadores”.",
       },
       {
         titulo: "Cancelar um pedido",
@@ -121,7 +123,7 @@ export const MANUAIS = [
           "Toque no X do pedido e confirme em “Cancelar mesmo”. Para desistir, toque em “Voltar”.",
           "Pedido já entregue não se cancela por aqui.",
         ],
-        dica: "O Caixa, o Gerente e o Administrador andam com o pedido. Escolher o entregador e cancelar é do Gerente e do Administrador.",
+        dica: "O Caixa, o Gerente e o Administrador andam com o pedido e escolhem o entregador. Cancelar é do Gerente e do Administrador.",
       },
     ],
   },
@@ -175,7 +177,7 @@ export const MANUAIS = [
         titulo: "Tirar do ar o que acabou",
         passos: [
           "No cartão do produto, toque na chave ao lado do nome. Desligada, o produto sai do cardápio online e volta quando você ligar de novo.",
-          "Com a chave ligada, o cartão avisa quando o cliente não vê o item e diz por quê: desabilitado no PDV, acabou na cozinha, sem preço, ou, no combo, o produto ou o subproduto que está desativado. O alto da tela conta só o que o cliente vê.",
+          "Com a chave ligada, o cartão avisa quando o cliente não vê o item e diz por quê: desabilitado no PDV, acabou na cozinha, sem preço, ou, no combo, o produto ou o subproduto que está desativado. O alto da tela conta só o que o cliente vê, e logo depois de mexer numa chave mostra que está conferindo o cardápio online.",
           "Para tirar de vez, toque na lixeira e confirme em “Confirmar remoção”.",
         ],
         dica: "Só o Gerente e o Administrador mexem no cardápio do delivery.",

@@ -13,12 +13,23 @@
 //   • a venda da entrega: o teste de cargo de registrar_venda_delivery
 //     (20270306).
 // Os três aceitam caixa, gerente e administrador. O garçom não lê pedido do
-// delivery, então nunca vê a lista nem botão que o banco recusaria. Cancelar
-// e escolher o entregador ficam com a gerência, como o computador já fazia
-// (o banco aceitaria o caixa; restringir na tela nunca mostra botão que o
-// banco recusa, só deixa de mostrar um que ele aceitaria). A configuração do
-// delivery (cardápio, complementos, entregadores, entrega e taxas) continua
-// com a permissão de produtos, que o estabelecimento liga por cargo.
+// delivery, então nunca vê a lista nem botão que o banco recusaria.
+//
+// Escolher o entregador (e o valor da corrida) é de quem anda com o pedido:
+// o caixa que manda sair registra quem leva, senão a corrida fica sem
+// entregador no pagamento e o WhatsApp de saída vai sem o nome. O banco
+// aceita (delivery_pedido_so_operacao deixa mudar entregador_id e
+// valor_entregador). Ajuste da rodada 291.
+//
+// Cancelar fica com a gerência, como o computador já fazia. Isso é regra da
+// tela: o banco aceita o caixa cancelando pela API (pendência do dono,
+// registrada no spec da rodada 291 e no DELIVERY.md).
+//
+// A configuração do delivery (cardápio, complementos, entregadores, entrega e
+// taxas) continua com a permissão de produtos, que o estabelecimento liga por
+// cargo. Abrir e fechar a loja pelo topo e cadastrar entregador gravam a
+// configuração (config_delivery, delivery_entregadores), que o banco só
+// aceita da gerência: pedem as duas coisas (segurança S-1 da rodada 291).
 //
 // Pura: testada em acessoAoDelivery.test.js.
 // ──────────────────────────────────────────────────────────────────
@@ -27,7 +38,7 @@ import MODULOS from "@/constants/modulos";
 /** Cargos que o banco deixa ler o pedido, mudar a etapa e registrar a venda da entrega. */
 export const CARGOS_DOS_PEDIDOS = Object.freeze(["caixa", "gerente", "admin"]);
 
-/** Cargos que cancelam o pedido e escolhem o entregador. */
+/** Cargos que cancelam o pedido, abrem e fecham a loja e cadastram entregador. */
 export const CARGOS_QUE_CANCELAM = Object.freeze(["gerente", "admin"]);
 
 /**
@@ -39,7 +50,7 @@ export const CARGOS_QUE_CANCELAM = Object.freeze(["gerente", "admin"]);
  * @returns {{
  *   verPedidos: boolean, avancar: boolean, cancelar: boolean,
  *   atribuirEntregador: boolean, configurar: boolean, fechamento: boolean,
- *   abrirTela: boolean
+ *   abrirTela: boolean, abrirFecharLoja: boolean, cadastrarEntregadores: boolean
  * }}
  */
 export function acessoAoDelivery(usuario, moduloHabilitado) {
@@ -61,11 +72,17 @@ export function acessoAoDelivery(usuario, moduloHabilitado) {
     // confirmar a entrega (ou a retirada).
     avancar: verPedidos,
     cancelar: verPedidos && gerencia,
-    atribuirEntregador: verPedidos && gerencia,
+    // Quem manda sair escolhe quem leva (ajuste da rodada 291).
+    atribuirEntregador: verPedidos,
     configurar,
     // O Fechamento lê os pedidos e as vendas: só com a configuração e com um
     // cargo que o banco deixa ler os dois, senão a tela mostraria tudo zerado.
     fechamento: configurar && lePedidos,
     abrirTela: verPedidos || configurar,
+    // O botão Abrir/Fechar delivery do topo grava config_delivery.aberto: é
+    // configuração (permissão de produtos) e o banco só aceita a gerência.
+    abrirFecharLoja: configurar && gerencia,
+    // O cadastro da aba Entregadores: a mesma conta, pelo mesmo motivo.
+    cadastrarEntregadores: configurar && gerencia,
   };
 }

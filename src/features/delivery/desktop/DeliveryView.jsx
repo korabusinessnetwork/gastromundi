@@ -20,7 +20,7 @@
 // em um clique com contagem clara, e estados de vazio/carregando/erro
 // com texto humano. Nada de jargão técnico na tela.
 // ──────────────────────────────────────────────────────────────────
-import { useEffect, useMemo, useState, useCallback, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useSessao, useCatalogo, useCaixa } from "@/context/AppContext";
 import { logAction } from "@/features/auditoria/dados/logger";
 import MODULOS from "@/constants/modulos";
@@ -177,9 +177,12 @@ export default function DeliveryView({ notify } = {}) {
   // O que o cliente vê de fato (rodada 291, g9): a vitrine lida do banco. É
   // relida quando o cardápio do delivery ou o catálogo mudam (chave, importar,
   // editar, produto desabilitado ou que acabou) e quando um combo muda.
-  const { vitrine, recarregar: recarregarVitrine } = useVitrineDoDelivery(tenant?.slug);
+  const { vitrine, lendo: lendoVitrine, recarregar: recarregarVitrine } = useVitrineDoDelivery(tenant?.slug);
   const primeiraLeitura = useRef(true);
-  useEffect(() => {
+  // Antes de pintar (ajuste da rodada 291, ponto 5 da revisão): o quadro com
+  // a chave nova e a vitrine de antes da gravação não chega à tela, porque a
+  // releitura já sai marcada como em voo.
+  useLayoutEffect(() => {
     if (primeiraLeitura.current) { primeiraLeitura.current = false; return; }
     recarregarVitrine();
   }, [linhas, products, recarregarVitrine]);
@@ -191,6 +194,27 @@ export default function DeliveryView({ notify } = {}) {
   );
 
   const isAdmin = ehGerencia(currentUser);
+  // O botão Abrir/Fechar delivery do topo grava a configuração do delivery:
+  // gerência com a permissão de produtos (segurança S-1 da rodada 291). A
+  // reconciliação do horário automático segue com a gerência, porque só
+  // cumpre o horário que o dono já configurou.
+  const podeAbrirFechar = acesso.abrirFecharLoja;
+
+  // A loja que nunca salvou o delivery (segurança A-1 da rodada 291): o
+  // cabeçalho diz o que põe o cardápio no ar, e quem não pode fazer isso sabe
+  // a quem pedir. Gravar a configuração (o botão do topo ou a aba Entrega e
+  // taxas) relê a vitrine.
+  const semConfig = Boolean(vitrine?.semConfig);
+  const textoNoSite = semConfig
+    ? podeAbrirFechar
+      ? "O cardápio online ainda não está no ar: toque em Abrir delivery ou preencha a aba Entrega e taxas."
+      : "O cardápio online ainda não está no ar: peça a um gerente para abrir o delivery."
+    : lendoVitrine
+      ? "Conferindo o cardápio online…"
+      : `${noSite} ${noSite === 1 ? "item" : "itens"} no cardápio online`;
+  const configGravada = useCallback(() => {
+    if (semConfig) recarregarVitrine();
+  }, [semConfig, recarregarVitrine]);
 
   // Dinheiro na gaveta AGORA — mesma conta do PDV (DesktopLayout): fundo de
   // troco + vendas em dinheiro da sessão − sangrias + suprimentos. É o teto do
@@ -208,12 +232,12 @@ export default function DeliveryView({ notify } = {}) {
   }, [sales, fundoAtual, sessaoAbertaEm, movimentosCaixa]);
 
   // Abrir/fechar a loja direto do topo. Otimista: vira na hora e reverte se
-  // o Supabase recusar. Só admin/gerente mexe.
+  // o Supabase recusar. Só a gerência com a permissão de produtos mexe.
   // C11 (Rodada 197): grava SÓ `aberto`. A cópia desta tela foi lida na
   // montagem e não sabe o que a aba Entrega ou outro aparelho salvou depois;
   // gravar a linha inteira dela devolvia a taxa antiga ao banco.
   const alternarAberto = useCallback(async () => {
-    if (!isAdmin || salvandoAberto || !configDelivery) return;
+    if (!podeAbrirFechar || salvandoAberto || !configDelivery) return;
     if (!tenant?.id) return aviso("Estabelecimento não identificado.", "err");
     const anterior = configDelivery;
     const aberto = !configDelivery.aberto;
@@ -232,7 +256,8 @@ export default function DeliveryView({ notify } = {}) {
       role: currentUser?.role,
     });
     aviso(aberto ? "Delivery aberto." : "Delivery fechado.", "ok");
-  }, [isAdmin, salvandoAberto, configDelivery, tenant, currentUser, aviso]);
+    configGravada();
+  }, [podeAbrirFechar, salvandoAberto, configDelivery, tenant, currentUser, aviso, configGravada]);
 
   // ── Reconciliação da abertura automática (config_delivery.horario) ──
   // Sem cron no servidor (fase de custo zero): enquanto o agendamento
@@ -287,8 +312,8 @@ export default function DeliveryView({ notify } = {}) {
           <div className="delivery-view__titulo">
             <LuBike size={20} color={varColor(C.accent)} /> Delivery
           </div>
-          <div className="delivery-view__sub">
-            {noSite} {noSite === 1 ? "item" : "itens"} no cardápio online
+          <div className={`delivery-view__sub${semConfig ? " delivery-view__sub--fora-do-ar" : ""}`}>
+            {textoNoSite}
           </div>
         </div>
         <div className="delivery-view__header-acoes">
@@ -322,7 +347,7 @@ export default function DeliveryView({ notify } = {}) {
             {ehAddon ? "Integrado ao PDV" : "Delivery independente"}
           </span>
 
-          {isAdmin && configDelivery && (
+          {podeAbrirFechar && configDelivery && (
             configDelivery.horario?.auto ? (
               // Agendamento no comando: badge de leitura (não brigar com a
               // reconciliação). Para ajustar, o dono vai em Configurações › Delivery.
@@ -437,7 +462,7 @@ export default function DeliveryView({ notify } = {}) {
         )}
 
         {aba === "entrega" && (
-          <AbaEntrega isAdmin={isAdmin} tenant={tenant} currentUser={currentUser} aviso={aviso} />
+          <AbaEntrega isAdmin={isAdmin} tenant={tenant} currentUser={currentUser} aviso={aviso} onSalvou={configGravada} />
         )}
       </div>
     </div>

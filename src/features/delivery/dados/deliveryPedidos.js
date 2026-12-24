@@ -362,29 +362,49 @@ export async function haPedidoNovoDesde(desde) {
   }
 }
 
+/** Quantos ids de pedido vão em cada leitura das vendas canceladas. */
+export const LOTE_DE_PEDIDOS_DAS_VENDAS = 100;
+
 /**
  * As vendas do delivery que foram canceladas no caixa (rodada 291, QA g3).
  * O Fechamento do delivery cruza cada pedido entregue com a venda dele
  * (`vendas.delivery_pedido_id`): a venda cancelada sai do vendido e aparece
  * à parte. O pedido continua entregue, porque a entrega aconteceu.
  *
- * Só as canceladas e só as do delivery: é pouca linha, e o cruzamento é feito
- * pelo id do pedido. A RLS de `vendas` deixa caixa, gerente e administrador.
- * Campos explícitos (CLAUDE.md). Nunca lança; na falha, `data: []` com o erro,
+ * Recortada pelos pedidos que o Fechamento leu (ajuste da rodada 291, ponto 4
+ * da revisão): antes lia toda venda cancelada do delivery desde sempre, sem
+ * ordem, e o teto de linhas do PostgREST (1000) cortava a lista em ordem
+ * qualquer numa loja com histórico; a venda cancelada que ficasse de fora
+ * voltava a contar como vendida. Agora pergunta só pelos ids pedidos, em
+ * lotes de até 100 (a venda do pedido é única, UNIQUE em
+ * `delivery_pedido_id`, então cada lote devolve no máximo 100 linhas), em
+ * ordem. Sem id, não pergunta.
+ *
+ * A RLS de `vendas` deixa caixa, gerente e administrador. Campos explícitos
+ * (CLAUDE.md). Nunca lança; na falha de qualquer lote, `data: []` com o erro,
  * e quem chama não pode tratar isso como "nada foi cancelado".
  *
+ * @param {Array<string|number>} pedidoIds - os pedidos entregues lidos
  * @returns {Promise<{ data: Array<object>, error: object|null }>} as linhas com
  *   id, delivery_pedido_id, total, motivo_cancelamento e cancelada_em
  */
-export async function listarVendasCanceladasDoDelivery() {
+export async function listarVendasCanceladasDoDelivery(pedidoIds) {
+  const ids = [...new Set((Array.isArray(pedidoIds) ? pedidoIds : []).filter((id) => id != null).map(String))];
+  if (ids.length === 0) return { data: [], error: null };
+  const lotes = [];
+  for (let i = 0; i < ids.length; i += LOTE_DE_PEDIDOS_DAS_VENDAS) {
+    lotes.push(ids.slice(i, i + LOTE_DE_PEDIDOS_DAS_VENDAS));
+  }
   try {
-    const { data, error } = await supabase
+    const respostas = await Promise.all(lotes.map((lote) => supabase
       .from("vendas")
       .select("id, delivery_pedido_id, total, motivo_cancelamento, cancelada_em")
       .eq("cancelada", true)
-      .not("delivery_pedido_id", "is", null);
-    if (error) return { data: [], error };
-    return { data: Array.isArray(data) ? data : [], error: null };
+      .in("delivery_pedido_id", lote)
+      .order("delivery_pedido_id", { ascending: true })));
+    const falha = respostas.find((r) => r?.error);
+    if (falha) return { data: [], error: falha.error };
+    return { data: respostas.flatMap((r) => (Array.isArray(r?.data) ? r.data : [])), error: null };
   } catch (error) {
     return { data: [], error };
   }

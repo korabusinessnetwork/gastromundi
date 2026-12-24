@@ -15,7 +15,10 @@ import "./AbaEntrega.css";
 // ════════════════════════════════════════════════════════════════
 // ABA 3 — Entrega e taxas (config_delivery)
 // ════════════════════════════════════════════════════════════════
-export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
+// `onSalvou` (opcional) avisa o painel que a configuração foi gravada: na
+// loja que nunca tinha salvo o delivery, é o que põe o cardápio online no ar
+// (segurança A-1 da rodada 291), e o painel relê a vitrine.
+export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalvou }) {
   const [config, setConfig] = useState(null);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
@@ -130,6 +133,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
     mostrarSalvo(data || { ...config, ...campos });
     logAction(currentUser?.username, "delivery:config", { msg: "Configurações de entrega atualizadas", name: currentUser?.name, role: currentUser?.role });
     aviso("Configurações salvas.", "ok");
+    onSalvou?.();
     return true;
   };
 
@@ -168,6 +172,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
     }
     logAction(currentUser?.username, "delivery:config", { msg: "Configurações de entrega atualizadas", name: currentUser?.name, role: currentUser?.role });
     aviso("Configurações salvas.", "ok");
+    onSalvou?.();
     return true;
   };
 
