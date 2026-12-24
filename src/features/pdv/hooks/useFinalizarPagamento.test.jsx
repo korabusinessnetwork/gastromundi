@@ -102,8 +102,9 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
     // libera a reserva da mesa
     expect(rpcMock).toHaveBeenCalledWith("limpar_reserva_mesa", { mesa_numero: "5" });
 
-    // baixa estoque do item vendido (chave de objeto sempre vira string)
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1);
+    // baixa estoque do item vendido (chave de objeto sempre vira string), com a
+    // venda: é por ela que o cancelamento acha o que de fato saiu (rodada 295).
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: saleGravada.id });
 
     // registra o log com o resumo do método de pagamento (sem ReferenceError)
     expect(logActionMock).toHaveBeenCalledWith(
@@ -129,8 +130,8 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
       { id: 2, name: "Refrigerante", price: 8, qty: 2 },
     ]);
     // baixa estoque dos dois produtos vendidos
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1);
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("2", 2);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: expect.any(String) });
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("2", 2, { vendaId: expect.any(String) });
   });
 
   it("não desconta estoque de item cancelado nem de item sem produto vinculado", async () => {
@@ -147,7 +148,7 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
     await finalizarPagamento(comandaComCancelado, [], payload);
 
     expect(appMock.baixarEstoque).toHaveBeenCalledTimes(1);
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: expect.any(String) });
   });
 
   it("produto zerado AINDA passa pela baixa (a RPC clampa em zero e o Jarvas sinaliza a venda sem estoque)", async () => {
@@ -155,7 +156,7 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
 
     await finalizarPagamento(selectedComanda, [], payload);
 
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: expect.any(String) });
   });
 
   it("produto fora do mapa de estoque do aparelho TAMBÉM passa pela baixa", async () => {
@@ -167,7 +168,7 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
 
     await finalizarPagamento(selectedComanda, [], payload);
 
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: expect.any(String) });
   });
 
   it("mapa de estoque vazio (carga falhou) não impede a baixa de nenhum item", async () => {
@@ -176,7 +177,7 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
     await finalizarPagamento(selectedComanda, [], payload);
 
     expect(appMock.baixarEstoque).toHaveBeenCalledTimes(1);
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: expect.any(String) });
   });
 
   it("crítico 7: converte a quantidade vendida para unidade de estoque via fator_consumo_estoque", async () => {
@@ -187,7 +188,7 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
     await finalizarPagamento(selectedComanda, [], payload);
 
     // 1 unidade de consumo × fator 0,5 = 0,5 em unidade de estoque
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 0.5);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 0.5, { vendaId: expect.any(String) });
   });
 
   it("não chama a RPC de liberar mesa quando a comanda não tem mesa", async () => {

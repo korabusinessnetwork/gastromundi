@@ -29,9 +29,8 @@
 -- 3. estoque_devolver_da_venda(venda): lê as baixas da própria venda pelas
 --    chaves fixas (md5 de "delivery:...", da registrar_venda_delivery desde a
 --    20270306, e de "venda:<venda>:produto:<produto>", a do balcão e do
---    celular, que só vale quando o PDV passar a venda para a baixa: até lá a
---    baixa deles tem chave aleatória e o cancelamento manda conferir; ver o
---    ajuste 1 do spec) e devolve, de cada uma, só o que saiu. Uma vez só:
+--    celular, que o PDV passa para a baixa desde a integração da rodada) e
+--    devolve, de cada uma, só o que saiu. Uma vez só:
 --    cada baixa tem no máximo uma devolução em cada estabelecimento (o índice
 --    único do item 1); a linha da devolução tem chave sorteada. Ajuste 2 da
 --    revisão (achados S-1 e B-01 da segurança): até ele, a devolução gravava
@@ -43,11 +42,9 @@
 --    Fechada ao app: só o cancelamento a chama.
 --    A baixa da venda que ainda não chegou (a fila sem internet de outro
 --    aparelho) ganha uma marca com a chave dela: quando chegar com essa
---    chave, não desconta, porque a venda já foi cancelada. Só vale para a
---    baixa que leva a chave da venda: a do balcão e do celular depois que o
---    PDV passar a venda; até lá a baixa atrasada deles, com chave aleatória,
---    ainda desconta. A do delivery nunca chega depois (é da mesma transação
---    da venda).
+--    chave, não desconta, porque a venda já foi cancelada. Vale para toda
+--    baixa que leva a chave da venda, a do balcão e do celular incluída. A do
+--    delivery nunca chega depois (é da mesma transação da venda).
 --    A baixa de antes desta migration (sem `saiu`) e a venda sem baixa ligada
 --    (feita antes desta versão do app, com chave aleatória) não devolvem nada
 --    sozinhas: a resposta manda conferir.

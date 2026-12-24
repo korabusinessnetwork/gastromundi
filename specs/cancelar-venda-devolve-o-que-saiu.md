@@ -15,18 +15,13 @@ O que muda:
   travada e gravam `saiu` na linha da chave. A ordem das recusas, a chave antes do desconto, a baixa zero e
   a resposta são as mesmas. Desde o ajuste 2 da revisão, a chave que já é de outro estabelecimento é recusada
   (`23505`), em vez de passar como baixa já aplicada sem descontar nada e sem aviso.
-- **A baixa da venda do balcão e do celular pode ficar ligada à venda, mas ainda não fica.** O app sabe
-  montar a chave fixa: o md5 de `venda:<id da venda>:produto:<id do produto>` no formato de uuid
-  (`src/features/estoque/regras/chaveDaBaixa.js`), a mesma família da chave do delivery
-  (`delivery:<venda>:produto:<id>`, desde a `20270306`). `CatalogoProvider.baixarEstoque(produto, qtd,
-  { vendaId })` usa essa chave quando recebe a venda; sem ela, uma chave nova, como antes. A fila sem
-  internet guarda a chave junto e reenvia a mesma (o dreno não muda). **Só que o PDV
-  (`useFinalizarPagamento.js`, de outra frente) ainda baixa sem passar a venda**: até a linha descrita em
-  "Fora do território" entrar, a baixa do balcão e do celular continua com chave aleatória, o banco não a
-  acha, o cancelamento dessas vendas manda conferir os produtos em vez de devolver, e a baixa delas que
-  ainda estava na fila quando a venda foi cancelada desconta ao chegar. Hoje a devolução automática vale só
-  para o delivery. A guarda `baixaDaVendaNoPdvGuard.test.js` reprova a suíte enquanto o PDV não passar a
-  venda (ajuste 1 da revisão).
+- **A baixa da venda do balcão e do celular fica ligada à venda.** O app monta a chave fixa: o md5 de
+  `venda:<id da venda>:produto:<id do produto>` no formato de uuid (`src/features/estoque/regras/chaveDaBaixa.js`),
+  a mesma família da chave do delivery (`delivery:<venda>:produto:<id>`, desde a `20270306`).
+  `CatalogoProvider.baixarEstoque(produto, qtd, { vendaId })` usa essa chave quando recebe a venda, e o PDV
+  (`useFinalizarPagamento.js`) passa a venda em toda baixa (linha aplicada na integração; a guarda
+  `baixaDaVendaNoPdvGuard.test.js` cobra). A fila sem internet guarda a chave junto e reenvia a mesma (o dreno
+  não muda). O cancelamento devolve o que a venda do balcão, do celular e do delivery tirou do saldo.
 - **A devolução é do banco, numa função que lê as baixas da própria venda.** `estoque_devolver_da_venda`
   (fechada ao app) acha as baixas da venda pelas chaves fixas e devolve, de cada uma, só o que saiu. A
   venda do delivery (baixa dentro da `registrar_venda_delivery`) volta pelo mesmo caminho.
@@ -38,9 +33,8 @@ O que muda:
   sorteada, e nenhuma linha gravada antes, por outra loja ou pela caixa com qualquer chave, impede a
   devolução ou a faz passar por já feita. A marca `baixa_cancelada` fica com a chave da baixa da venda: a
   baixa que chega depois do cancelamento com essa chave (a fila sem internet de outro aparelho) não
-  desconta. **Só vale para a baixa que leva a chave da venda**: hoje, sem a linha do PDV, a baixa atrasada do
-  balcão e do celular tem chave aleatória, não encontra a marca e ainda desconta; a do delivery nunca chega
-  depois, porque é da mesma transação da venda.
+  desconta. Vale para toda baixa que leva a chave da venda, a do balcão e do celular incluída desde a
+  linha do PDV; a do delivery nunca chega depois, porque é da mesma transação da venda.
 - **A tela usa o caminho do banco, e nunca dá entrada sozinha.** O `CaixaProvider` chama a função nova; sem
   ela (PGRST202 ou 42883), a `cancelar_venda_fechada`; sem as duas, o caminho de antes da `20270203`. Em
   nenhum caminho o app chama a `entradaEstoque` no cancelamento. Quando o banco não disse quanto saiu, os
@@ -588,6 +582,14 @@ A guarda do nome da migration passou a passar.
   3. O cabeçalho da `20270406`, item 3: "que só vale quando o PDV passar a venda para a baixa" e "até lá a
      baixa atrasada deles, com chave aleatória, ainda desconta".
   O resíduo "Sem a linha do PDV" e o critério 18 deixam de valer no mesmo merge.
+- **A linha do PDV: aplicada na integração (2026-12-24).** `useFinalizarPagamento.js` passa
+  `{ vendaId: sale.id }` em toda baixa, as 7 asserções do teste dele conferem o terceiro argumento (a primeira
+  confere o id da venda gravada), e o ESTOQUE.md, a seção 1 deste spec e o cabeçalho da `20270406` passaram a
+  dar a venda do balcão e do celular como ligada à baixa. O resíduo "Sem a linha do PDV" e o critério 18
+  deixaram de valer.
+- **Ordem de publicação, aplicar fora do horário de movimento** (revisão do ajuste 2): a `20270406` confere a
+  coluna `saiu` (CHECK) e monta o índice único das devoluções sem `CONCURRENTLY`; enquanto isso, nenhuma baixa
+  nem entrada grava. Deve levar segundos, mas aplicar com a loja parada.
 - **TD037** (`docs/09_BACKLOG/tech-debt.md`, da integração): registrar que o motivo de o caixa ter a
   `entrada_estoque` sem senha (a devolução do cancelamento) acabou nesta rodada, para o dono decidir se a
   função fica só para gerente e admin (ajuste 1, item 4). Hoje o caixa ainda pode, pela API, chamar a

@@ -790,12 +790,12 @@ describe("AppContext, a baixa da venda ligada à venda (rodada 295)", () => {
     comRpc(RPC_OK);
     const app = montar();
 
-    await act(async () => { await app.current.baixarEstoque("17001", 1, { vendaId: "c1700000-0000-4000-8000-000000000001" }); });
+    await act(async () => { await app.current.baixarEstoque("17301", 1, { vendaId: "c1730000-0000-4000-8000-000000000001" }); });
 
     const [args] = argsRpc("baixar_estoque");
-    expect(args).toEqual({ p_produto_id: "17001", p_qtd: 1, p_op_id: chaveDaBaixaDaVenda("c1700000-0000-4000-8000-000000000001", "17001") });
-    // A mesma do cenário de banco 173 (md5(...)::uuid no Postgres).
-    expect(args.p_op_id).toBe("2832a24c-2f80-cf81-7747-2188b584de94");
+    expect(args).toEqual({ p_produto_id: "17301", p_qtd: 1, p_op_id: chaveDaBaixaDaVenda("c1730000-0000-4000-8000-000000000001", "17301") });
+    // A mesma do bloco 11 do cenário de banco 173 (md5(...)::uuid no Postgres).
+    expect(args.p_op_id).toBe("9973633d-99a1-8fd1-716c-4df8796b6ee8");
   });
 
   it("a mesma venda baixando de novo (o Receber repetido) manda a mesma chave, e o banco não desconta duas vezes", async () => {

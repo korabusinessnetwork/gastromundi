@@ -271,7 +271,10 @@ export function useFinalizarPagamento() {
         // Crítico 7 — converte a quantidade vendida (unidade de consumo)
         // para unidade de estoque via fator_consumo_estoque do produto.
         const qtdEstoque = produto ? consumoParaEstoque(qty, produto) : qty;
-        const { error } = (await baixarEstoque(prodId, qtdEstoque)) ?? {};
+        // Com a venda: a chave da baixa sai dela, e é por essa chave que o
+        // cancelamento acha o que de fato saiu do saldo e devolve só isso
+        // (rodada 295).
+        const { error } = (await baixarEstoque(prodId, qtdEstoque, { vendaId: sale.id })) ?? {};
         if (error) baixasFalhadas.push({ produto_id: prodId, nome: produto?.name ?? null, quantidade: qtdEstoque });
       }
 
