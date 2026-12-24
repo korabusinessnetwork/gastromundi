@@ -8,6 +8,7 @@ import { SECOES as SECOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
 import { RESPOSTA_DIRETA_LIGADA } from "@/features/jarvas/regras/saidaDaPergunta";
 import { pixNaMaquininha } from "@/features/pdv/regras/pixNaMaquininha";
 import { metodoBloqueadoSemRede } from "@/features/pdv/regras/pagamento";
+import { HORAS_DE_VALIDADE } from "@/features/comandas/regras/esperasGuardadas";
 import { MANUAIS as RELATORIOS } from "./relatorios";
 import { MANUAIS as FINANCEIRO } from "./financeiro";
 import { MANUAIS as EQUIPE } from "./equipe";
@@ -430,16 +431,21 @@ describe("manuais da parte 2, o que a revisão de segurança achou (ajuste 2 da 
     expect(artigo("financeiro-receber-o-fiado").resumo).toMatch(/Gerente/);
   });
 
-  it("o pedido em espera vive só na tela: o manual não promete guardar no aparelho e avisa para não sair", () => {
-    const hook = lerDoSrc("pages", "mobile", "hooks", "useMobilePage.js");
-    expect(hook).toContain("const [esperas, setEsperas] = useState([]);");
-    const ondeMora = ["pages/mobile/hooks/useMobilePage.js", "pages/MobilePage.jsx", "features/comandas/regras/pedidosEmEspera.js"]
-      .map((c) => semComentario(lerDoSrc(...c.split("/")))).join("\n");
-    expect(/localStorage|sessionStorage|indexedDB/.test(ondeMora), "a espera passou a ser guardada: reveja o manual").toBe(false);
+  // Rodada 281 (TD069): até aqui o teste cobrava o contrário, que a espera vivia
+  // só na tela e o manual avisava para não recarregar nem sair.
+  it("o pedido em espera fica guardado no celular: o manual diz por quanto tempo, e nenhum artigo diz que ele some", () => {
+    const hook = semComentario(lerDoSrc("pages", "mobile", "hooks", "useMobilePage.js"));
+    expect(hook).toContain("useEsperasGuardadas(currentUser)");
+    expect(hook).not.toContain("const [esperas, setEsperas] = useState([]);");
+    expect(semComentario(lerDoSrc("features", "comandas", "dados", "esperasGuardadas.js"))).toMatch(/localStorage/);
     const texto = textoDoArtigo(artigo("celular-pedidos-em-espera"));
-    expect(texto).not.toMatch(/guardad[oa]s? no aparelho/i);
-    expect(texto).toMatch(/recarregar/i);
-    expect(citacoes(texto)).toContain("Sem internet, lançar pelo Wi-Fi do caixa");
+    expect(texto).toMatch(/fica guardado no celular/i);
+    expect(texto).toContain(`${HORAS_DE_VALIDADE} horas`);
+    expect(texto).toMatch(/outra pessoa/i);
+    expect(citacoes(texto)).toEqual(expect.arrayContaining(["Sair mesmo assim", "Revisar e enviar", "Sem internet, lançar pelo Wi-Fi do caixa"]));
+    const doCelular = TEXTOS.filter(([onde]) => onde.startsWith("celular-")).map(([, t]) => t).join("\n");
+    expect(doCelular).not.toMatch(/espera (não fica salvo|some)|pedido em espera some/i);
+    expect(doCelular).not.toMatch(/não recarregue nem saia/i);
   });
 
   it("com a resposta direta desligada, o texto digitado mostra o Você quis dizer, e o manual diz isso", () => {

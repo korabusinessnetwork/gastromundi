@@ -21,6 +21,10 @@ import { logAction } from "@/features/auditoria/dados/logger";
 import {
   adicionarEspera
 } from "@/features/comandas/regras/pedidosEmEspera";
+import {
+  carimbarEspera, textoDasEsperasQueVoltaram, textoDeEnviadosAoSair, textoDeGuardadosSemInternet,
+} from "@/features/comandas/regras/esperasGuardadas";
+import { tirarEsperaDoAparelho } from "@/features/comandas/dados/esperasGuardadas";
 import { useTravaComanda } from "@/hooks/useTravaComanda";
 import { travadaPorOutro, nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
@@ -38,6 +42,13 @@ import { textoDoAviso } from "@/features/contaPedida/regras/contaPedida";
 import { PAGE } from "@/pages/mobile/pagina/apoio";
 import { useEstadoLancamentoComanda } from "./useEstadoLancamentoComanda";
 import { useOpcoesDoCelular } from "./useOpcoesDoCelular";
+import { useEsperasGuardadas } from "./useEsperasGuardadas";
+
+const NAO_GUARDOU = "Não deu para guardar os pedidos em espera neste celular. Envie antes de sair ou recarregar.";
+const ESPERE_O_ENVIO = "Os pedidos estão sendo enviados. Espere terminar para sair.";
+// Quanto tempo o aviso de que os pedidos foram enviados fica na tela antes de
+// o celular sair, quando a pessoa veio da pergunta de sair.
+const MS_ATE_SAIR_DEPOIS_DE_ENVIAR = 2000;
 
 // Estado e ações do app do garçom no celular: abas, carrinho, comandas, esperas e detalhe.
 export function useMobilePage() {
@@ -75,8 +86,21 @@ export function useMobilePage() {
   const [toast, setToast] = useState("");
   const [buscaGrid, setBuscaGrid] = useState("");
   const [buscaItens, setBuscaItens] = useState("");
-  const [esperas, setEsperas] = useState([]);
+  // Rodada 281 (TD069): as esperas ficam guardadas no aparelho, por
+  // estabelecimento e por pessoa, e voltam depois de recarregar ou sair.
+  const {
+    esperas, setEsperas, volta: esperasQueVoltaram, guardadas: esperasGuardadas, dono: donoDasEsperas,
+  } = useEsperasGuardadas(currentUser);
   const [showEsperas, setShowEsperas] = useState(false);
+  // Sair com espera pergunta antes (rodada 281).
+  const [pedindoSair, setPedindoSair] = useState(false);
+  // A lista de esperas abriu pelo "Revisar e enviar" da pergunta de sair: o
+  // envio que termina sem erro conclui a saída (ajuste 2 da revisão). Fechar a
+  // lista desiste da saída.
+  const sairDepoisDeEnviar = useRef(false);
+  useEffect(() => {
+    if (!showEsperas) sairDepoisDeEnviar.current = false;
+  }, [showEsperas]);
   // Produto com grupos de escolha esperando o garçom escolher: { produto, grupos }.
   const [seletorEscolhas, setSeletorEscolhas] = useState(null);
   const {
@@ -96,6 +120,33 @@ export function useMobilePage() {
     for (const t of temporizadores.current) clearTimeout(t);
     temporizadores.current.clear();
   }, []);
+
+  // As esperas guardadas voltaram (ou venceram): a tela diz, uma vez, quando a
+  // tela principal aparece. Carregando ou com o caixa fechado, a Guarda ocupa a
+  // tela e não desenha o aviso, e ele esperava 5 segundos e apagava sem ninguém
+  // ver (ajuste 1 da revisão). A volta fica guardada até a tela abrir.
+  const telaPrincipal = !bootstrapLoading && Boolean(caixaAberto);
+  const voltaAvisada = useRef(null);
+  useEffect(() => {
+    if (!telaPrincipal || voltaAvisada.current === esperasQueVoltaram) return;
+    voltaAvisada.current = esperasQueVoltaram;
+    const texto = textoDasEsperasQueVoltaram(esperasQueVoltaram);
+    if (!texto) return;
+    setToast(texto);
+    depois(() => setToast(""), 5000);
+  }, [esperasQueVoltaram, telaPrincipal]);
+
+  // O aparelho não guardou (sem espaço, bloqueado, ou o login do navegador é de
+  // outra conta): a tela avisa uma vez, até voltar a guardar.
+  const avisouQueNaoGuardou = useRef(false);
+  const naoGuardou = esperas.length > 0 && !esperasGuardadas;
+  useEffect(() => {
+    if (!naoGuardou) { avisouQueNaoGuardou.current = false; return; }
+    if (avisouQueNaoGuardou.current) return;
+    avisouQueNaoGuardou.current = true;
+    setToast(NAO_GUARDOU);
+    depois(() => setToast(""), 5000);
+  }, [naoGuardou]);
 
   const [detalheComanda, setDetalheComanda] = useState(null);
   const [detalheVisible, setDetalheVisible] = useState(false);
@@ -286,10 +337,13 @@ export function useMobilePage() {
   };
 
   /**
-   * Persiste um lançamento: cria a comanda se não existir, atualiza a mesa
-   * se veio nova, e acumula os itens do carrinho. Retorna a order final.
+   * Grava um lançamento: cria a comanda se não existir, atualiza a mesa
+   * se veio nova, e acumula os itens do carrinho. Devolve a order final e se
+   * alguma gravação foi para a fila do aparelho (sem internet), que só sobe
+   * com alguém no sistema (segundo ajuste da revisão da rodada 281).
    */
-  const persistirLancamento = async (nomeComanda, mesa, itensCarrinho, apelido = "") => {
+  const gravarLancamento = async (nomeComanda, mesa, itensCarrinho, apelido = "") => {
+    let naFila = false;
     let order = mapa[nomeComanda];
 
     // D-09: outro aparelho pode ter aberto este número e o celular ainda não
@@ -318,8 +372,9 @@ export function useMobilePage() {
         created_at: agora,
         updated_at: agora,
       };
-      const { error } = await addPending(order);
+      const { error, offline } = await addPending(order);
       if (error) throw error;
+      if (offline) naFila = true;
       // Rodada 220 (E-10): o usuário vem na frente, como no computador. Sem ele,
       // o banco gravava a ação como autor e "[object Object]" como a ação.
       logAction(currentUser?.username, "comanda:abrir", {
@@ -333,8 +388,9 @@ export function useMobilePage() {
       if (mesa && !order.mesa) patch.mesa = mesa;
       if (apelido && !order.apelido) patch.apelido = apelido;
       if (Object.keys(patch).length > 0) {
-        const { error } = await updatePending(order.id, patch);
+        const { error, offline } = await updatePending(order.id, patch);
         if (error) throw error;
+        if (offline) naFila = true;
         order = { ...order, ...patch };
       }
     }
@@ -353,7 +409,7 @@ export function useMobilePage() {
       // inline daqui usava `qty || 0`, então item sem qty valia zero no Palm e
       // 1 no PDV — a mesma comanda tinha dois totais.
       const novoTotal = totalItensAtivos(acumulados);
-      const { error } = await updatePending(
+      const { error, offline } = await updatePending(
         order.id,
         { items: acumulados, total: novoTotal },
         { baseItems: anteriores }
@@ -363,6 +419,7 @@ export function useMobilePage() {
       // Em `enviarEsperas` era pior — a espera contava como enviada e saía
       // da fila para sempre.
       if (error) throw error;
+      if (offline) naFila = true;
       addLancada(order.id);
       logAction(currentUser?.username, "itens:lancar", {
         msg: `Itens lançados na ${fmtComanda(nomeComanda)} · ${novos.length} tipo(s) · ${formatarReais(novoTotal)}`,
@@ -377,8 +434,10 @@ export function useMobilePage() {
       };
     }
 
-    return updatedOrder;
+    return { order: updatedOrder, naFila };
   };
+  /** Grava o lançamento e devolve a order final (o contrato de sempre). */
+  const persistirLancamento = async (...args) => (await gravarLancamento(...args)).order;
 
   const handleLancar = async () => {
     const nomeComanda = lancComanda.trim();
@@ -401,9 +460,10 @@ export function useMobilePage() {
     // Se já há esperas acumuladas, este vira mais um da fila: acumula e
     // manda para a folha de esperas (o garçom revisa e envia todos juntos).
     if (cartItems.length > 0 && esperas.length > 0) {
-      setEsperas((prev) =>
-        adicionarEspera(prev, { comanda: nomeComanda, mesa, apelido, items: cartItems })
-      );
+      setEsperas((prev) => carimbarEspera(
+        adicionarEspera(prev, { comanda: nomeComanda, mesa, apelido, items: cartItems }),
+        nomeComanda, Date.now(),
+      ));
       setCartItems([]);
       setLancComanda("");
       setLancMesa("");
@@ -443,6 +503,9 @@ export function useMobilePage() {
   };
 
   const porEmEspera = () => {
+    // Com um envio em andamento, nada entra na fila (ajuste 2 da revisão): o
+    // botão já fica travado, e isto vale para qualquer outro chamador.
+    if (salvando) return;
     const nomeComanda = lancComanda.trim();
     const mesa = lancMesa.trim();
     const apelido = lancApelido.trim();
@@ -451,9 +514,11 @@ export function useMobilePage() {
       return;
     }
     if (cartItems.length === 0) return;
-    setEsperas((prev) =>
-      adicionarEspera(prev, { comanda: nomeComanda, mesa, apelido, items: cartItems })
-    );
+    // A hora da última mudança: é dela que conta a validade da espera guardada.
+    setEsperas((prev) => carimbarEspera(
+      adicionarEspera(prev, { comanda: nomeComanda, mesa, apelido, items: cartItems }),
+      nomeComanda, Date.now(),
+    ));
     setCartItems([]);
     setLancComanda("");
     setLancMesa("");
@@ -467,35 +532,87 @@ export function useMobilePage() {
   const enviarEsperas = async () => {
     if (salvando || esperas.length === 0) return;
     setSalvando(true);
-    const restantes = [];
+    // O dono da lista, pego agora: a espera que chega ao banco sai da chave dele
+    // pela camada de dados, e não só pelo estado da tela, que morre se a tela
+    // sair no meio do envio enquanto este laço continua (ajuste 2 da revisão).
+    const dono = donoDasEsperas;
+    const erros = new Map();
     let enviados = 0;
+    let naFila = 0;
     for (const esp of esperas) {
       const existente = mapa[esp.comanda];
       if (existente && emUsoPorOutro(existente)) {
-        restantes.push({
-          ...esp,
-          erro: `Em uso por ${nomeTrava(existente)}. Aguarde liberar e envie de novo.`,
-        });
+        erros.set(esp, `Em uso por ${nomeTrava(existente)}. Aguarde liberar e envie de novo.`);
         continue;
       }
       try {
-        await persistirLancamento(esp.comanda, esp.mesa || "", esp.items || [], esp.apelido || "");
+        const gravado = await gravarLancamento(esp.comanda, esp.mesa || "", esp.items || [], esp.apelido || "");
         enviados++;
+        if (gravado.naFila) naFila++;
+        // Rodada 281: sai do aparelho e da lista assim que chega ao banco (ou à
+        // fila sem internet). Quem recarrega no meio do envio não manda de novo
+        // o que já foi.
+        tirarEsperaDoAparelho(dono, esp);
+        setEsperas((prev) => prev.filter((e) => e !== esp));
       } catch (e) {
         console.error("Erro ao enviar espera:", e);
-        restantes.push({ ...esp, erro: "Erro ao enviar. Tente de novo." });
+        erros.set(esp, "Erro ao enviar. Tente de novo.");
       }
     }
-    setEsperas(restantes);
+    setEsperas((prev) => prev.map((e) => (erros.has(e) ? { ...e, erro: erros.get(e) } : e)));
     setSalvando(false);
+    // Veio da pergunta de sair e foi tudo: a saída que a pessoa pediu termina,
+    // com o aviso. Se algum falhou, ela fica na lista com o erro, e o próximo
+    // passo é dela.
+    const sair = sairDepoisDeEnviar.current && erros.size === 0;
+    sairDepoisDeEnviar.current = false;
+    // Sem internet o pedido foi para a fila do aparelho, que só sobe com alguém
+    // no sistema: sair agora deixaria a cozinha sem ele até a próxima entrada
+    // neste celular. A tela não sai e diz onde ele está (segundo ajuste da
+    // revisão). O Sair continua a um toque, agora sem pergunta.
+    if (sair && naFila > 0) {
+      setShowEsperas(false);
+      setToast(textoDeGuardadosSemInternet(naFila));
+      depois(() => setToast(""), 6000);
+      return;
+    }
+    if (sair) {
+      setShowEsperas(false);
+      setToast(textoDeEnviadosAoSair(enviados));
+      depois(() => logout(), MS_ATE_SAIR_DEPOIS_DE_ENVIAR);
+      return;
+    }
     if (enviados > 0) {
       setToast(`✓ ${enviados} comanda(s) enviada(s)!`);
       depois(() => setToast(""), 3000);
     }
-    if (restantes.length === 0) {
+    if (erros.size === 0) {
       setShowEsperas(false);
       setAba("comandas");
     }
+  };
+
+  // Rodada 281: sair com espera pergunta antes. Sem espera, sai direto.
+  // Durante um envio não sai (ajuste 2 da revisão): o envio continua depois da
+  // saída, e o que ele manda voltaria para ser enviado de novo.
+  const pedirSair = () => {
+    if (salvando) {
+      setToast(ESPERE_O_ENVIO);
+      depois(() => setToast(""), 4000);
+      return;
+    }
+    if (esperas.length > 0) { setPedindoSair(true); return; }
+    logout();
+  };
+  const cancelarSair = () => setPedindoSair(false);
+  const confirmarSair = () => {
+    setPedindoSair(false);
+    logout();
+  };
+  const revisarAntesDeSair = () => {
+    setPedindoSair(false);
+    sairDepoisDeEnviar.current = true;
+    setShowEsperas(true);
   };
 
   return {
@@ -512,5 +629,6 @@ export function useMobilePage() {
     abrirModalLancar, selecionarComanda, persistirLancamento, handleLancar, porEmEspera,
     enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas,
     fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem,
+    esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
   };
 }

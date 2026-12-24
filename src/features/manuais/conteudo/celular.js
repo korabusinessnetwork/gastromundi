@@ -14,10 +14,14 @@
  * QrPix, useCobrancaPix) e o botão do alto quando a internet cai (MobilePage).
  * A tela cheia Sem internet da Guarda não é desenhada por nenhuma tela.
  *
- * Ajuste 2 da revisão: o pedido em espera vive só no estado da tela
- * (useMobilePage, useState) e some ao recarregar, sair ou tocar no botão sem
- * internet; e esse botão aparece com redeOnline === false e um ponteEndereco
- * guardado na configuração, sem conferir se a ponte está ligada agora.
+ * Ajuste 2 da revisão: o botão sem internet aparece com redeOnline === false e
+ * um ponteEndereco guardado na configuração, sem conferir se a ponte está
+ * ligada agora.
+ *
+ * Rodada 281 (TD069): o pedido em espera deixou de viver só no estado da tela.
+ * Ele fica guardado no aparelho, por estabelecimento e por pessoa, por até duas
+ * horas (useEsperasGuardadas e features/comandas/dados/esperasGuardadas), e
+ * sair com espera pergunta antes (SairComEsperas).
  *
  * Tela nula de propósito: os manuais são lidos no computador, e o botão de ir
  * para a tela abriria a tela do celular no computador.
@@ -45,6 +49,7 @@ export const MANUAIS = [
         titulo: "Sair",
         passos: [
           "Na aba “Pedido”, toque no ícone de sair, no alto da tela.",
+          "Se houver pedido em espera, o celular pergunta antes de sair e diz quantos são.",
         ],
       },
     ],
@@ -89,9 +94,9 @@ export const MANUAIS = [
         titulo: "Guardar",
         passos: [
           "Depois de escolher os produtos e digitar a comanda, toque em “Deixar em espera e ir pra próxima”.",
-          "O pedido fica separado nesta tela, e ela já fica pronta para o próximo.",
+          "O pedido fica guardado no celular, e a tela já fica pronta para o próximo.",
         ],
-        dica: "Atenção: o pedido em espera não fica salvo no celular. Ele some se você recarregar a página, sair do sistema, fechar o navegador ou tocar em “Sem internet, lançar pelo Wi-Fi do caixa”. Com pedido em espera, não recarregue nem saia: envie primeiro.",
+        dica: "O pedido em espera fica guardado no celular por até 2 horas: recarregar a página, fechar o navegador, a bateria acabar ou tocar em “Sem internet, lançar pelo Wi-Fi do caixa” não apaga mais. Ele volta só para você, no mesmo estabelecimento: outra pessoa que entrar no mesmo celular não vê os seus pedidos em espera. Passadas 2 horas da última mudança, ele é descartado e a tela avisa, porque a mesa já pode ter pedido de novo.",
       },
       {
         titulo: "Enviar",
@@ -101,6 +106,15 @@ export const MANUAIS = [
           "Toque em “Enviar todos”.",
         ],
         dica: "Enquanto não forem enviados, os pedidos em espera não chegam à cozinha.",
+      },
+      {
+        titulo: "Sair com pedido em espera",
+        passos: [
+          "Ao tocar em sair com pedidos em espera, o celular pergunta antes e diz quantos são.",
+          "Toque em “Revisar e enviar” e depois em “Enviar todos” para mandar para a cozinha antes de sair: com tudo enviado, o celular sai do sistema sozinho. Se algum pedido não for, ele fica na lista com o aviso, e você continua no sistema. Sem internet, os pedidos ficam guardados para enviar, e você continua no sistema até eles irem para a cozinha.",
+          "Ou toque em “Sair mesmo assim”: os pedidos ficam guardados e voltam quando você entrar de novo neste celular, no mesmo estabelecimento, por até 2 horas.",
+        ],
+        dica: "Enquanto os pedidos estão sendo enviados, o celular não sai: espere o envio terminar. Se o celular não conseguir guardar, por falta de espaço, por exemplo, a pergunta avisa que o pedido pode se perder ao sair, e a lista de pedidos em espera também. Nesse caso, envie antes de sair.",
       },
     ],
   },
@@ -237,7 +251,7 @@ export const MANUAIS = [
           "Com a internet fora, aparece no alto da tela o botão “Sem internet, lançar pelo Wi-Fi do caixa”.",
           "Com o celular no Wi-Fi do estabelecimento, toque nele. Abre a página do computador do caixa, e o pedido continua saindo na impressora.",
         ],
-        dica: "O botão aparece quando o sistema já tem guardado o endereço do computador do caixa. Esse endereço é gravado sozinho quando um computador com “Receber pedidos do celular do garçom neste computador” ligado, em “Configurações”, aba “Impressão”, “Pedidos sem Internet”, encontra o programa da ponte. O botão não confere se o computador está ligado agora: se a página não abrir, confira se o computador do caixa está ligado, com o programa aberto, e se o celular está no Wi-Fi do estabelecimento. O pedido em espera não passa para a página do caixa: ao tocar no botão, ele fica para trás e precisa ser lançado de novo lá.",
+        dica: "O botão aparece quando o sistema já tem guardado o endereço do computador do caixa. Esse endereço é gravado sozinho quando um computador com “Receber pedidos do celular do garçom neste computador” ligado, em “Configurações”, aba “Impressão”, “Pedidos sem Internet”, encontra o programa da ponte. O botão não confere se o computador está ligado agora: se a página não abrir, confira se o computador do caixa está ligado, com o programa aberto, e se o celular está no Wi-Fi do estabelecimento. O pedido em espera não passa para a página do caixa: ele fica guardado no celular, e o que precisa sair agora tem de ser lançado de novo lá. Ao voltar ao sistema, tire da espera o que você já lançou pelo caixa, para não ir duas vezes para a cozinha.",
       },
       {
         titulo: "Caixa fechado",
@@ -245,9 +259,9 @@ export const MANUAIS = [
           "Com o caixa fechado, o celular troca a tela pelo aviso “Caixa fechado”. Ele diz se o caixa ainda não foi aberto nenhuma vez.",
           "Quem pode abrir o caixa vê o botão “Abrir caixa”. Ele leva à “Frente de Caixa” já com a janela de abrir: informe o “Fundo de Caixa”, o dinheiro que já está na gaveta, e confirme.",
           "Quem não pode abrir pede ao responsável e, depois, toca em “Verificar de novo”.",
-          "Para trocar de usuário, toque em “Sair”, embaixo dos botões.",
+          "Para trocar de usuário, toque em “Sair”, embaixo dos botões. Com pedido em espera, o celular pergunta antes.",
         ],
-        dica: "Abrir o caixa é do Caixa, do Gerente e do Administrador, com acesso à Frente de Caixa. Sem internet, o aviso não oferece “Abrir caixa”: quando ela voltar, toque em “Verificar de novo”. Atenção: “Verificar de novo” recarrega a página, e o pedido em espera some. Lance ou anote o pedido antes.",
+        dica: "Abrir o caixa é do Caixa, do Gerente e do Administrador, com acesso à Frente de Caixa. Sem internet, o aviso não oferece “Abrir caixa”: quando ela voltar, toque em “Verificar de novo”. “Verificar de novo” recarrega a página, e o pedido em espera continua guardado no celular: ele aparece de novo quando o caixa estiver aberto.",
       },
     ],
   },
