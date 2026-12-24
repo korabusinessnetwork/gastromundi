@@ -780,7 +780,7 @@ describe("AppContext, produto nasce com linha de estoque", () => {
   });
 });
 
-// Rodada 295 (migration 20270344): a baixa da venda leva uma chave fixa por
+// Rodada 295 (migration 20270406): a baixa da venda leva uma chave fixa por
 // venda e produto, a mesma que o banco refaz para achar as baixas da venda no
 // cancelamento e devolver só o que cada uma tirou do saldo. Antes a chave era
 // aleatória, e nada ligava a baixa à venda: o cancelamento devolvia a
@@ -794,7 +794,7 @@ describe("AppContext, a baixa da venda ligada à venda (rodada 295)", () => {
 
     const [args] = argsRpc("baixar_estoque");
     expect(args).toEqual({ p_produto_id: "17001", p_qtd: 1, p_op_id: chaveDaBaixaDaVenda("c1700000-0000-4000-8000-000000000001", "17001") });
-    // A mesma do cenário de banco 170 (md5(...)::uuid no Postgres).
+    // A mesma do cenário de banco 173 (md5(...)::uuid no Postgres).
     expect(args.p_op_id).toBe("2832a24c-2f80-cf81-7747-2188b584de94");
   });
 

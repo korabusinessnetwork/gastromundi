@@ -1,4 +1,4 @@
-// A chave da baixa de estoque de uma venda (rodada 295, migration 20270344).
+// A chave da baixa de estoque de uma venda (rodada 295, migration 20270406).
 //
 // Cada baixa leva uma chave (op_id) que o banco guarda em
 // estoque_baixas_aplicadas para não descontar duas vezes no reenvio da fila.

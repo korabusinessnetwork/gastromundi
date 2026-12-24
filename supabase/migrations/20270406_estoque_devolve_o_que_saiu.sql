@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270344 · Cancelar a venda devolve ao estoque só o que de fato saiu.
+-- 20270406 · Cancelar a venda devolve ao estoque só o que de fato saiu.
 -- Rodada 295 (defeito g2 do QA de 24/12/2026; TD037 e TD039, item 1).
 --
 -- O DEFEITO
@@ -10,27 +10,44 @@
 -- punha 1: uma unidade sem origem no estoque (ESTOQUE.md, "toda entrada tem
 -- origem"). E a devolução morava no app, fora da transação do cancelamento:
 -- a resposta perdida, a outra aba e o reenvio podiam devolver de novo.
--- Provado no cenário de banco 170.
+-- Provado no cenário de banco 173.
 --
 -- O CONSERTO
 -- 1. estoque_baixas_aplicadas ganha `saiu` (o que a baixa de fato tirou do
---    saldo; nulo nas linhas de antes desta migration) e `venda_id` (a venda
---    da devolução e da baixa que chegou depois do cancelamento).
+--    saldo; nulo nas linhas de antes desta migration), `venda_id` (a venda
+--    da devolução e da marca da baixa atrasada) e `baixa_op_id` (na
+--    devolução, a chave da baixa que ela devolveu), com o índice único
+--    (estabelecimento, baixa) só das devoluções.
 -- 2. baixar_estoque e baixar_estoque_subproduto: o corpo vigente (20270216)
 --    mais o saldo de antes, com a linha travada, e o que saiu gravado na
---    linha da chave. Nada mais muda: a ordem das recusas, a chave antes do
---    desconto, a baixa zero e a resposta são as mesmas.
+--    linha da chave. A ordem das recusas, a chave antes do desconto, a baixa
+--    zero e a resposta são as mesmas. Ajuste 2 da revisão (achado S-1 da
+--    segurança): a chave (op_id) é uma só para todos os estabelecimentos, e a
+--    chave da baixa da venda é previsível (md5 da venda e do produto). A
+--    chave que já é de outro estabelecimento é recusada (23505), em vez de
+--    passar como baixa já aplicada sem descontar nada e sem aviso.
 -- 3. estoque_devolver_da_venda(venda): lê as baixas da própria venda pelas
 --    chaves fixas (md5 de "delivery:...", da registrar_venda_delivery desde a
 --    20270306, e de "venda:<venda>:produto:<produto>", a do balcão e do
 --    celular, que só vale quando o PDV passar a venda para a baixa: até lá a
 --    baixa deles tem chave aleatória e o cancelamento manda conferir; ver o
---    ajuste 1 do spec) e devolve, de cada uma, só o que saiu. Uma vez só: cada
---    devolução grava a própria chave (md5 de "devolucao:<chave da baixa>").
+--    ajuste 1 do spec) e devolve, de cada uma, só o que saiu. Uma vez só:
+--    cada baixa tem no máximo uma devolução em cada estabelecimento (o índice
+--    único do item 1); a linha da devolução tem chave sorteada. Ajuste 2 da
+--    revisão (achados S-1 e B-01 da segurança): até ele, a devolução gravava
+--    a chave md5 de "devolucao:<chave da baixa>", que qualquer caixa, desta
+--    ou de outra loja, refazia e ocupava antes pela baixar_estoque ou pela
+--    entrada_estoque; o cancelamento respondia "já tinha voltado" sem
+--    devolver nada. Agora só conta como já devolvida a devolução gravada por
+--    esta função, deste estabelecimento, desta venda e deste produto.
 --    Fechada ao app: só o cancelamento a chama.
---    A baixa de produto da venda que ainda não chegou (a fila sem internet de
---    outro aparelho) ganha uma marca com a chave dela: quando chegar, não
---    desconta, porque a venda já foi cancelada.
+--    A baixa da venda que ainda não chegou (a fila sem internet de outro
+--    aparelho) ganha uma marca com a chave dela: quando chegar com essa
+--    chave, não desconta, porque a venda já foi cancelada. Só vale para a
+--    baixa que leva a chave da venda: a do balcão e do celular depois que o
+--    PDV passar a venda; até lá a baixa atrasada deles, com chave aleatória,
+--    ainda desconta. A do delivery nunca chega depois (é da mesma transação
+--    da venda).
 --    A baixa de antes desta migration (sem `saiu`) e a venda sem baixa ligada
 --    (feita antes desta versão do app, com chave aleatória) não devolvem nada
 --    sozinhas: a resposta manda conferir.
@@ -54,9 +71,10 @@
 --
 -- PARA VOLTAR ATRÁS: DROP FUNCTION cancelar_venda_devolvendo_estoque(text,
 -- text, text) e estoque_devolver_da_venda(text); reaplicar o bloco 5 da
--- 20270216 (as duas baixas). As colunas novas podem ficar.
+-- 20270216 (as duas baixas). As colunas novas e o índice podem ficar.
 --
--- Idempotente: ADD COLUMN IF NOT EXISTS e CREATE OR REPLACE.
+-- Idempotente: ADD COLUMN IF NOT EXISTS, CREATE UNIQUE INDEX IF NOT EXISTS e
+-- CREATE OR REPLACE.
 -- ══════════════════════════════════════════════════════════════════
 
 DO $dep$
@@ -77,17 +95,32 @@ $dep$;
 -- ── 1. O que a baixa de fato tirou do saldo ───────────────────────
 ALTER TABLE public.estoque_baixas_aplicadas ADD COLUMN IF NOT EXISTS saiu numeric;
 ALTER TABLE public.estoque_baixas_aplicadas ADD COLUMN IF NOT EXISTS venda_id text;
+ALTER TABLE public.estoque_baixas_aplicadas ADD COLUMN IF NOT EXISTS baixa_op_id uuid;
 
 ALTER TABLE public.estoque_baixas_aplicadas DROP CONSTRAINT IF EXISTS estoque_baixas_aplicadas_saiu_valido;
 ALTER TABLE public.estoque_baixas_aplicadas ADD CONSTRAINT estoque_baixas_aplicadas_saiu_valido
   CHECK (saiu IS NULL OR (saiu >= 0 AND saiu <> 'NaN'::numeric AND saiu <> 'Infinity'::numeric));
 
 COMMENT ON COLUMN public.estoque_baixas_aplicadas.saiu IS
-  'O que a baixa de fato tirou do saldo (20270344): a quantidade pedida, ou menos quando o saldo travou em zero. Nulo nas baixas de antes da 20270344 e nas entradas. É o que o cancelamento da venda devolve.';
+  'O que a baixa de fato tirou do saldo (20270406): a quantidade pedida, ou menos quando o saldo travou em zero. Nulo nas baixas de antes da 20270406 e nas entradas. É o que o cancelamento da venda devolve.';
 COMMENT ON COLUMN public.estoque_baixas_aplicadas.venda_id IS
-  'A venda cancelada (20270344): nas linhas de devolução e nas marcas da baixa que chegou depois do cancelamento. Nulo nas baixas e entradas comuns.';
+  'A venda cancelada (20270406): nas linhas de devolução e nas marcas da baixa que chegar depois do cancelamento. Nulo nas baixas e entradas comuns.';
+COMMENT ON COLUMN public.estoque_baixas_aplicadas.baixa_op_id IS
+  'Na devolução (20270406): a chave da baixa que ela devolveu. Com o estabelecimento, é o que faz a devolução ser uma só (índice estoque_baixas_aplicadas_uma_devolucao_por_baixa). Nulo nas outras linhas.';
+
+-- Ajuste 2 da revisão (S-1 e B-01): a devolução é uma só por baixa dentro de
+-- cada estabelecimento. A chave da tabela (op_id) é uma só para todos, e a
+-- caixa grava a chave que quiser pela baixar_estoque e pela entrada_estoque;
+-- por isso a devolução não usa chave previsível: o op_id dela é sorteado, e a
+-- unicidade vem deste índice, que nenhuma loja alcança na linha de outra
+-- (tenant_id é sempre o de quem grava) e que só a estoque_devolver_da_venda
+-- preenche (tipo 'devolucao').
+CREATE UNIQUE INDEX IF NOT EXISTS estoque_baixas_aplicadas_uma_devolucao_por_baixa
+  ON public.estoque_baixas_aplicadas (tenant_id, baixa_op_id)
+  WHERE tipo = 'devolucao';
+
 COMMENT ON COLUMN public.estoque_baixas_aplicadas.tipo IS
-  'baixa (venda/consumo), entrada (compra/reposição), devolucao (o que o cancelamento da venda devolveu, 20270344) ou baixa_cancelada (a chave da baixa da venda já cancelada: a baixa que chegar com ela não desconta, 20270344). Só as funções do banco escrevem aqui.';
+  'baixa (venda/consumo), entrada (compra/reposição), devolucao (o que o cancelamento da venda devolveu, 20270406) ou baixa_cancelada (a chave da baixa da venda já cancelada: a baixa que chegar com ela não desconta, 20270406). Só as funções do banco escrevem aqui.';
 
 -- ── 2. As baixas registram o que saiu ─────────────────────────────
 -- Corpo vigente de cada uma (20270216, bloco 5) mais o saldo de antes, com a
@@ -152,9 +185,18 @@ BEGIN
     ON CONFLICT (op_id) DO NOTHING;
 
     -- Nada inserido = esta baixa já foi aplicada antes, ou a venda dela já
-    -- foi cancelada (20270344, a marca baixa_cancelada). Devolve o saldo de
+    -- foi cancelada (20270406, a marca baixa_cancelada). Devolve o saldo de
     -- agora sem repetir o desconto.
     IF NOT FOUND THEN
+      -- Ajuste 2 da revisão (S-1): a chave é uma só para todos os
+      -- estabelecimentos. Se ela já é de outro, esta baixa nunca foi aplicada
+      -- aqui: recusa, para o app avisar, em vez de responder como aplicada.
+      IF EXISTS (SELECT 1 FROM public.estoque_baixas_aplicadas b
+                  WHERE b.op_id = p_op_id
+                    AND b.tenant_id IS DISTINCT FROM public.tenant_atual_id()) THEN
+        RAISE EXCEPTION 'A baixa do estoque foi recusada porque a identificação dela já é usada por outro estabelecimento.'
+          USING ERRCODE = 'unique_violation';
+      END IF;
       RETURN QUERY
       SELECT e.quantidade, e.minimo
         FROM public.estoque e
@@ -164,7 +206,7 @@ BEGIN
     END IF;
   END IF;
 
-  -- 20270344: o saldo de antes, com a linha travada, para saber o que a baixa
+  -- 20270406: o saldo de antes, com a linha travada, para saber o que a baixa
   -- de fato tirou. Com o saldo menor que a venda, ele trava em zero e sai só
   -- o que havia.
   SELECT e.quantidade INTO v_antes
@@ -181,7 +223,7 @@ BEGIN
   RETURNING e.quantidade, e.minimo INTO v_depois, v_minimo;
   v_achou := FOUND;
 
-  -- 20270344: o que saiu fica na linha da chave. Sem a linha do produto neste
+  -- 20270406: o que saiu fica na linha da chave. Sem a linha do produto neste
   -- estabelecimento, nada saiu.
   IF p_op_id IS NOT NULL THEN
     UPDATE public.estoque_baixas_aplicadas b
@@ -250,6 +292,14 @@ BEGIN
     ON CONFLICT (op_id) DO NOTHING;
 
     IF NOT FOUND THEN
+      -- Ajuste 2 da revisão (S-1): a chave que já é de outro estabelecimento
+      -- é recusada, como na baixar_estoque.
+      IF EXISTS (SELECT 1 FROM public.estoque_baixas_aplicadas b
+                  WHERE b.op_id = p_op_id
+                    AND b.tenant_id IS DISTINCT FROM public.tenant_atual_id()) THEN
+        RAISE EXCEPTION 'A baixa do estoque foi recusada porque a identificação dela já é usada por outro estabelecimento.'
+          USING ERRCODE = 'unique_violation';
+      END IF;
       RETURN QUERY
       SELECT e.quantidade, e.minimo
         FROM public.estoque_subprodutos e
@@ -259,7 +309,7 @@ BEGIN
     END IF;
   END IF;
 
-  -- 20270344: o saldo de antes, com a linha travada.
+  -- 20270406: o saldo de antes, com a linha travada.
   SELECT e.quantidade INTO v_antes
     FROM public.estoque_subprodutos e
    WHERE e.subproduto_id = p_subproduto_id
@@ -274,7 +324,7 @@ BEGIN
   RETURNING e.quantidade, e.minimo INTO v_depois, v_minimo;
   v_achou := FOUND;
 
-  -- 20270344: o que saiu fica na linha da chave.
+  -- 20270406: o que saiu fica na linha da chave.
   IF p_op_id IS NOT NULL THEN
     UPDATE public.estoque_baixas_aplicadas b
        SET saiu = CASE WHEN v_achou THEN GREATEST(0, v_antes - v_depois) ELSE 0 END
@@ -300,10 +350,11 @@ GRANT  EXECUTE ON FUNCTION public.baixar_estoque_subproduto(uuid, numeric, uuid)
 --   nao_saiu         [{produto_id, nome, quantidade}] a baixa não tirou nada
 --                    (o saldo já estava em zero): nada volta
 --   a_conferir       [{produto_id, nome, quantidade}] a baixa de antes da
---                    20270344, sem o que saiu, ou o produto sem a linha de
+--                    20270406, sem o que saiu, ou o produto sem a linha de
 --                    estoque: nada volta sozinho
 --   ja_devolvido     [{produto_id, nome, quantidade}] a devolução já tinha
---                    sido feita
+--                    sido feita por esta função, neste estabelecimento, para
+--                    esta venda e este produto
 --   sem_baixa        [{produto_id, nome}] produto da venda sem baixa ligada
 CREATE OR REPLACE FUNCTION public.estoque_devolver_da_venda(p_venda_id text)
 RETURNS jsonb
@@ -363,7 +414,9 @@ BEGIN
   -- produto da venda, sem desconto nenhum. A baixa que chegar depois com ela
   -- (a fila sem internet) não desconta. Onde a baixa já existe, o conflito
   -- deixa a baixa como está; a que está sendo gravada agora é esperada e
-  -- entra na leitura abaixo.
+  -- entra na leitura abaixo. Onde a chave já é de outro estabelecimento, a
+  -- marca não entra, e a baixa que chegar com ela é recusada pela
+  -- baixar_estoque (ajuste 2).
   INSERT INTO public.estoque_baixas_aplicadas (op_id, tenant_id, produto_id, qtd, saiu, tipo, venda_id)
   SELECT md5('venda:' || p_venda_id || ':produto:' || p)::uuid, v_tenant, p, 0, 0, 'baixa_cancelada', p_venda_id
     FROM unnest(v_da_venda) AS p
@@ -398,12 +451,31 @@ BEGIN
     ELSIF v_b.saiu <= 0 THEN
       v_nao_saiu := v_nao_saiu || jsonb_build_object('produto_id', v_b.produto_id, 'nome', v_nome, 'quantidade', v_b.qtd);
     ELSE
-      v_chave := md5('devolucao:' || v_b.op_id::text)::uuid;
-      INSERT INTO public.estoque_baixas_aplicadas (op_id, tenant_id, produto_id, qtd, tipo, venda_id)
-      VALUES (v_chave, v_tenant, v_b.produto_id, v_b.saiu, 'devolucao', p_venda_id)
-      ON CONFLICT (op_id) DO NOTHING;
+      -- Uma vez só, por estabelecimento (ajuste 2 da revisão, S-1 e B-01): a
+      -- devolução tem chave sorteada, e o conflito é no índice único
+      -- (estabelecimento, baixa) das devoluções, que só esta função preenche.
+      -- Uma linha plantada com qualquer chave, nesta ou em outra loja, não
+      -- impede a devolução nem faz o cancelamento dizer que já voltou.
+      INSERT INTO public.estoque_baixas_aplicadas (op_id, tenant_id, produto_id, qtd, tipo, venda_id, baixa_op_id)
+      VALUES (gen_random_uuid(), v_tenant, v_b.produto_id, v_b.saiu, 'devolucao', p_venda_id, v_b.op_id)
+      ON CONFLICT (tenant_id, baixa_op_id) WHERE tipo = 'devolucao' DO NOTHING
+      RETURNING op_id INTO v_chave;
       IF NOT FOUND THEN
-        v_ja := v_ja || jsonb_build_object('produto_id', v_b.produto_id, 'nome', v_nome, 'quantidade', v_b.saiu);
+        -- Só conta como já devolvida a devolução deste estabelecimento, desta
+        -- venda e deste produto. Qualquer outra linha com a mesma baixa não
+        -- devolve nada e vai para conferir.
+        IF EXISTS (SELECT 1 FROM public.estoque_baixas_aplicadas d
+                    WHERE d.tenant_id = v_tenant
+                      AND d.tipo = 'devolucao'
+                      AND d.baixa_op_id = v_b.op_id
+                      AND d.produto_id = v_b.produto_id
+                      AND d.venda_id = p_venda_id) THEN
+          v_ja := v_ja || jsonb_build_object('produto_id', v_b.produto_id, 'nome', v_nome, 'quantidade', v_b.saiu);
+        ELSE
+          RAISE LOG 'estoque_devolver_da_venda: a baixa % da venda % já tem uma devolução que não é desta venda e deste produto; nada volta, o produto vai para conferir',
+            v_b.op_id, p_venda_id;
+          v_a_conferir := v_a_conferir || jsonb_build_object('produto_id', v_b.produto_id, 'nome', v_nome, 'quantidade', v_b.saiu);
+        END IF;
       ELSE
         UPDATE public.estoque e
            SET quantidade = e.quantidade + v_b.saiu,
@@ -446,7 +518,7 @@ $$;
 REVOKE ALL ON FUNCTION public.estoque_devolver_da_venda(text) FROM PUBLIC, anon, authenticated;
 
 COMMENT ON FUNCTION public.estoque_devolver_da_venda(text) IS
-  'Devolve ao estoque o que as baixas da venda cancelada de fato tiraram (20270344), uma vez só, pelas chaves fixas da venda. Fechada ao app: só a cancelar_venda_devolvendo_estoque a chama.';
+  'Devolve ao estoque o que as baixas da venda cancelada de fato tiraram (20270406), achadas pelas chaves fixas da venda; uma devolução por baixa em cada estabelecimento. Fechada ao app: só a cancelar_venda_devolvendo_estoque a chama.';
 
 -- ── 4. O cancelamento que devolve o estoque ───────────────────────
 CREATE OR REPLACE FUNCTION public.cancelar_venda_devolvendo_estoque(p_venda_id text, p_motivo text, p_senha text)
@@ -490,7 +562,7 @@ REVOKE ALL ON FUNCTION public.cancelar_venda_devolvendo_estoque(text, text, text
 GRANT EXECUTE ON FUNCTION public.cancelar_venda_devolvendo_estoque(text, text, text) TO authenticated;
 
 COMMENT ON FUNCTION public.cancelar_venda_devolvendo_estoque(text, text, text) IS
-  'Cancela a venda fechada como a cancelar_venda_fechada e, na mesma transação, devolve ao estoque só o que as baixas da venda de fato tiraram (20270344). A resposta é a da cancelar_venda_fechada mais "estoque".';
+  'Cancela a venda fechada como a cancelar_venda_fechada e, na mesma transação, devolve ao estoque só o que as baixas da venda de fato tiraram (20270406). A resposta é a da cancelar_venda_fechada mais "estoque".';
 
 -- ── 5. Conferência ────────────────────────────────────────────────
 DO $conf$
@@ -498,6 +570,12 @@ BEGIN
   IF position('saiu' in pg_get_functiondef('public.baixar_estoque(bigint, numeric, uuid)'::regprocedure)) = 0
      OR position('saiu' in pg_get_functiondef('public.baixar_estoque_subproduto(uuid, numeric, uuid)'::regprocedure)) = 0 THEN
     RAISE EXCEPTION 'Estoque devolve o que saiu: as baixas não registram o que saiu.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_indexes
+                  WHERE schemaname = 'public' AND tablename = 'estoque_baixas_aplicadas'
+                    AND indexname = 'estoque_baixas_aplicadas_uma_devolucao_por_baixa'
+                    AND indexdef LIKE 'CREATE UNIQUE INDEX%(tenant_id, baixa_op_id)%devolucao%') THEN
+    RAISE EXCEPTION 'Estoque devolve o que saiu: falta o índice único da devolução por estabelecimento.';
   END IF;
   IF has_function_privilege('authenticated', 'public.estoque_devolver_da_venda(text)', 'EXECUTE')
      OR has_function_privilege('anon', 'public.estoque_devolver_da_venda(text)', 'EXECUTE')
@@ -509,4 +587,4 @@ END
 $conf$;
 
 -- ── Referência do vigia do banco ──────────────────────────────────
-SELECT public.vigia_aceitar('20270344_estoque_devolve_o_que_saiu');
+SELECT public.vigia_aceitar('20270406_estoque_devolve_o_que_saiu');

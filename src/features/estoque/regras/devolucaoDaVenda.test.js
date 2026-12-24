@@ -1,5 +1,5 @@
 // Rodada 295: o que o cancelamento da venda fez com o estoque, lido da
-// resposta do banco (cancelar_venda_devolvendo_estoque, migration 20270344).
+// resposta do banco (cancelar_venda_devolvendo_estoque, migration 20270406).
 import { describe, it, expect } from "vitest";
 import { lerDevolucaoDaVenda, fraseDaDevolucao } from "./devolucaoDaVenda";
 
