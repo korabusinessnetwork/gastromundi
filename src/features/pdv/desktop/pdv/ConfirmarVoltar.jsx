@@ -7,9 +7,11 @@ import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 // Na correria um toque no Voltar apagava o carrinho inteiro sem aviso. Desde a
 // rodada 293 (g18), o Sair do menu faz a mesma pergunta: as respostas vêm do
 // usePdv, que sabe se a saída é só da comanda ou também do sistema. No meio de
-// um lançamento, só o "Continuar no pedido" fica livre: o pedido já está indo
-// para a cozinha, e "Sair sem lançar" não seria verdade (segundo ajuste da
-// revisão da rodada 293).
+// um lançamento ela não aparece: o Voltar e o Sair pedem para esperar, e a que
+// estava aberta fecha quando o lançamento começa, porque "eles somem do pedido"
+// não seria verdade com o pedido já indo para a cozinha (ajuste da revisão do
+// segundo ajuste da rodada 293). As escolhas travadas com "salvando" ficam só
+// como garantia.
 export default function ConfirmarVoltar({ tela }) {
   const { selected, cartItems, continuarNoPedido, sairSemLancar, lancarESair, salvando } = tela;
   const qtd = cartItems.reduce((soma, item) => soma + (Number(item.qty) || 1), 0);

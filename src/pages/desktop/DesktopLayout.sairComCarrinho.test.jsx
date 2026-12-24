@@ -220,6 +220,7 @@ describe("o Sair fora da tela de vender (ajuste da revisão, A-1)", () => {
 // é a regra do celular (rodada 281): no meio do lançamento, o Sair não sai nem
 // pergunta, e o aviso pede para esperar.
 const ESPERE_O_LANCAMENTO = "O pedido está sendo lançado. Espere terminar para sair.";
+const ESPERE_PARA_VOLTAR = "O pedido está sendo lançado. Espere terminar para voltar.";
 
 describe("o Sair no meio de um lançamento (segundo ajuste da revisão)", () => {
   let soltar;
@@ -266,22 +267,81 @@ describe("o Sair no meio de um lançamento (segundo ajuste da revisão)", () => 
     expect(screen.getByRole("button", { name: "Sair sem lançar" })).toBeEnabled();
   });
 
-  it("o Voltar no meio do lançamento: só o Continuar no pedido fica livre, a pergunta some quando ele termina, e ninguém sai do sistema", async () => {
+  // Ajuste da revisão do segundo ajuste (ponto 1). O Voltar no meio do
+  // lançamento abria a pergunta "1 item ainda não foi lançado", com "Se você
+  // sair agora sem lançar, eles somem do pedido." e as duas saídas travadas:
+  // uma frase falsa, porque o pedido já está indo para a cozinha. Vale a regra
+  // do Sair: o aviso pede para esperar, e a pergunta não abre.
+  it("o Voltar no meio do Lançar pedido não abre a pergunta: o aviso pede para esperar, e a tela volta para a lista quando o lançamento termina", async () => {
     segurarLancamento({ error: null });
     montar();
     await entrarComUmItem();
     await lancarSemEsperar();
     await clicar(screen.getByRole("button", { name: /Voltar/ }));
-    expect(screen.getByRole("alertdialog")).toHaveTextContent("1 item ainda não foi lançado");
-    // O pedido já está indo para a cozinha: "Sair sem lançar" não é verdade.
-    expect(screen.getByRole("button", { name: "Lançar e sair" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Sair sem lançar" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Continuar no pedido" })).toBeEnabled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.queryByText("Se você sair agora sem lançar, eles somem do pedido.")).toBeNull();
+    expect(screen.getByText(ESPERE_PARA_VOLTAR)).toBeInTheDocument();
 
     await terminarLancamento();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(logout).not.toHaveBeenCalled();
     expect(screen.getByPlaceholderText("Número da comanda")).toBeInTheDocument();
+    expect(screen.getByText(/Pedido lançado!/)).toBeInTheDocument();
+  });
+
+  // O mesmo ponto 1, pelo único caminho que sobrava: a pergunta já aberta e o
+  // "Lançar pedido" alcançado por trás dela (o teclado chega nele). A pergunta
+  // fecha quando o lançamento começa, em vez de ficar dizendo que os itens
+  // somem com eles já indo para a cozinha.
+  it("a pergunta aberta e o Lançar pedido tocado por trás dela: a pergunta fecha quando o lançamento começa, e ninguém sai do sistema", async () => {
+    segurarLancamento({ error: null });
+    montar();
+    await entrarComUmItem();
+    await sair();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    await lancarSemEsperar();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    await terminarLancamento();
+    expect(logout).not.toHaveBeenCalled();
+    expect(screen.getByText(/Pedido lançado!/)).toBeInTheDocument();
+  });
+
+  // Ajuste da revisão do segundo ajuste (ponto 2). Sem internet, o pedido do
+  // lançamento em que o Sair foi recusado ia para a fila deste computador, e a
+  // tela dizia só "Pedido lançado!": a frase de esperar dava a entender que,
+  // terminado o lançamento, sair era seguro. Agora o aviso fixo diz onde o
+  // pedido está e para continuar no sistema, o mesmo do "Lançar e sair".
+  it.each([
+    ["Lançar pedido", lancarSemEsperar],
+    ["Lançar e sair da pergunta do Voltar", async () => {
+      await clicar(screen.getByRole("button", { name: /Voltar/ }));
+      await clicar(screen.getByRole("button", { name: "Lançar e sair" }));
+    }],
+  ])("sem internet, o Sair recusado no meio do %s: o pedido foi para a fila, e o aviso fixo diz que ficou guardado, sem o Pedido lançado!", async (_caso, lancarDoJeito) => {
+    segurarLancamento({ error: null, offline: true });
+    montar({ redeOnline: false });
+    await entrarComUmItem();
+    await lancarDoJeito();
+    await sair();
+    expect(screen.getByText(ESPERE_O_LANCAMENTO)).toBeInTheDocument();
+
+    await terminarLancamento();
+    expect(logout).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(textoDeGuardadosSemInternet(1));
+    expect(screen.queryByText(/Pedido lançado!/)).toBeNull();
+  });
+
+  it("com internet, o Sair recusado no meio do Lançar pedido não muda o fim: Pedido lançado!, sem aviso fixo", async () => {
+    segurarLancamento({ error: null });
+    montar();
+    await entrarComUmItem();
+    await lancarSemEsperar();
+    await sair();
+
+    await terminarLancamento();
+    expect(screen.getByText(/Pedido lançado!/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
@@ -311,6 +371,23 @@ describe("a saída do Lançar e sair acontece uma vez só (segundo ajuste da rev
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(screen.queryByRole("button", { name: "Sair sem lançar" })).toBeNull();
     expect(screen.getByText(ESPERE_O_LANCAMENTO)).toBeInTheDocument();
+    expect(logout).not.toHaveBeenCalled();
+
+    await terminarLancamento();
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  // Ajuste da revisão do segundo ajuste (ponto 1, a sonda S1): o Voltar no
+  // meio do "Lançar e sair" também não abre a pergunta. A saída já pedida segue
+  // o caminho dela: sai uma vez, na volta do lançamento gravado.
+  it("Lançar e sair e depois o Voltar: a pergunta não abre, o aviso pede para esperar, e a saída acontece uma vez só quando o lançamento volta", async () => {
+    segurarLancamento({ error: null });
+    montar();
+    await entrarComUmItem();
+    await lancarESairSemEsperar();
+    await clicar(screen.getByRole("button", { name: /Voltar/ }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByText(ESPERE_PARA_VOLTAR)).toBeInTheDocument();
     expect(logout).not.toHaveBeenCalled();
 
     await terminarLancamento();

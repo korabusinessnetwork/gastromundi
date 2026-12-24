@@ -34,8 +34,11 @@ import { textoDeGuardadosSemInternet } from "@/features/comandas/regras/esperasG
 
 // O Sair tocado no meio de um lançamento não sai nem pergunta: a mesma regra do
 // celular no meio de um envio (rodada 281), no computador desde o segundo ajuste
-// da revisão da rodada 293.
+// da revisão da rodada 293. O Voltar segue a mesma regra desde o ajuste da
+// revisão do segundo ajuste: a pergunta "N itens ainda não foram lançados" seria
+// falsa com o pedido já indo para a cozinha.
 const ESPERE_O_LANCAMENTO = "O pedido está sendo lançado. Espere terminar para sair.";
+const ESPERE_PARA_VOLTAR = "O pedido está sendo lançado. Espere terminar para voltar.";
 // Estado e ações da Frente de Caixa: comandas, carrinho, lançamento, finalização,
 // cancelamento, mesa, cliente, leitor de código de barras e combos.
 export function usePdv({ notify, registrarGuardaDeSaida }) {
@@ -326,8 +329,12 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
 
   // Botão Voltar do cabeçalho. O handleBack continua descartando calado,
   // porque é ele que fecha a tela depois de lançar ou cancelar; só o toque
-  // do operador, com itens ainda não lançados, pergunta antes de apagar.
+  // do operador, com itens ainda não lançados, pergunta antes de apagar. No
+  // meio de um lançamento, não pergunta: os itens já estão indo para a
+  // cozinha, e a tela volta para a lista sozinha quando ele grava. O aviso pede
+  // para esperar, como o do Sair (ajuste da revisão do segundo ajuste).
   const pedirVoltar = () => {
+    if (lancamentoEmAndamento.current) { notify?.(ESPERE_PARA_VOLTAR, "err"); return; }
     saidaDoSistema.current = null;
     if (cartItems.length > 0) { setConfirmVoltar(true); return; }
     handleBack();
@@ -352,6 +359,10 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   // do sistema quem entrou depois neste computador.
   const lancamentoEmAndamento = useRef(false);
   const saidaAoLancar = useRef(null);
+  // O Sair recusado no meio do lançamento (ajuste da revisão do segundo
+  // ajuste): quem tocou queria sair. Se o pedido foi para a fila deste
+  // computador, o fim do lançamento diz isso, e não "Pedido lançado!".
+  const sairRecusadoNoLancamento = useRef(false);
 
   // Ajuste da revisão da rodada 293 (A-1): a pergunta só aparece na tela de
   // vender, então a guarda só fica no layout enquanto essa tela está desenhada.
@@ -369,6 +380,7 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   const ligarGuardaDeSaida = useCallback(() => {
     const soltar = registrarGuardaDeSaida?.((sair) => {
       if (lancamentoEmAndamento.current) {
+        sairRecusadoNoLancamento.current = true;
         avisoAgora.current?.(ESPERE_O_LANCAMENTO, "err");
         return true;
       }
@@ -414,15 +426,17 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   // no sistema: não sai, e o aviso diz onde o pedido está e para continuar no
   // sistema, a regra da rodada 281 que o celular já segue (ajuste da revisão da
   // rodada 293, A-2). Fixo até o "Entendi": é a cozinha que ainda não recebeu.
-  // Sem saída pedida, o "Pedido lançado!" de sempre.
+  // O mesmo aviso vale quando o Sair foi recusado no meio do lançamento: o
+  // "Espere terminar para sair" daria a entender que, terminado, sair é seguro
+  // (ajuste da revisão do segundo ajuste). Sem ninguém querendo sair, o
+  // "Pedido lançado!" de sempre.
   const depoisDeLancar = (sair, naFila) => {
-    if (!sair) {
-      setToast(true);
-      setTimeout(() => setToast(false), 6000);
-      return;
-    }
-    if (naFila) { notify?.(textoDeGuardadosSemInternet(1), "err", { fixo: true }); return; }
-    sair();
+    const quisSair = Boolean(sair) || sairRecusadoNoLancamento.current;
+    sairRecusadoNoLancamento.current = false;
+    if (naFila && quisSair) { notify?.(textoDeGuardadosSemInternet(1), "err", { fixo: true }); return; }
+    if (sair) { sair(); return; }
+    setToast(true);
+    setTimeout(() => setToast(false), 6000);
   };
   // Lançamento que falha não sai: o item fica no carrinho e o aviso diz que
   // nada foi salvo (lancar). A saída pedida fica em saidaAoLancar, marcada com
@@ -486,6 +500,7 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
     if (bloqueio) { notify?.(`${fmtComanda(selected.comanda)} está em uso por ${bloqueio.nome}.`, "err"); return NAO_LANCOU; }
     setSalvando(true);
     lancamentoEmAndamento.current = true;
+    sairRecusadoNoLancamento.current = false;
     try {
       // Persiste comanda se ainda for virtual
       let ordem = selected;
@@ -535,18 +550,16 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
     }
   };
 
-  // O botão "Lançar pedido". O Voltar tocado no meio deste lançamento abre a
-  // pergunta, com só o "Continuar no pedido" livre. Gravado o pedido, não há
-  // mais o que perguntar: a pergunta fecha (antes ficava aberta com "0 itens
-  // ainda não foram lançados", ajuste da revisão da rodada 293) e a tela fica
-  // na lista. Daqui ninguém sai do sistema: o Sair no meio do lançamento só
-  // pede para esperar, e quem sai depois de lançar é o "Lançar e sair".
+  // O botão "Lançar pedido". No meio dele, o Voltar e o Sair não abrem a
+  // pergunta, só pedem para esperar. A pergunta que já estava aberta (o botão
+  // alcançado pelo teclado por trás dela) fecha quando o lançamento começa: ela
+  // diria "eles somem do pedido" com os itens já indo para a cozinha (ajuste da
+  // revisão do segundo ajuste). Daqui ninguém sai do sistema: quem sai depois
+  // de lançar é o "Lançar e sair".
   const handleLancar = async () => {
-    const { lancou } = await lancar();
-    if (lancou) {
-      fecharPerguntaDeSair();
-      depoisDeLancar(null);
-    }
+    fecharPerguntaDeSair();
+    const { lancou, naFila } = await lancar();
+    if (lancou) depoisDeLancar(null, naFila);
     return lancou;
   };
 
