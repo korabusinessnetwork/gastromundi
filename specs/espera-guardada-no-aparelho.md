@@ -625,6 +625,12 @@ ajuste da revisão".
   lançamento direto diz "Pedido enviado com sucesso". É anterior a esta rodada (a revisão também registrou), e o
   indicador de rede mostra que eles estão guardados para enviar.
 - **Entrar de novo antes de o envio antigo terminar**: continua, com o texto corrigido na seção 12.
+- **Login trocado em outra aba, com internet** (menor da revisão do segundo ajuste): `gravarLancamento` conta como
+  "foi para a fila" todo `offline: true`, e esse sinal também vem de quando o login do navegador passou para outro
+  estabelecimento em outra aba. Nesse caso o "Revisar e enviar" da pergunta de sair diz "Sem internet, 1 pedido
+  ficou guardado...", e as duas metades da frase ficam falsas: há internet, e o pedido só sobe quando o login
+  voltar a ser deste estabelecimento. O celular não sai, que é o certo. É raro no celular do garçom (duas abas não
+  são o uso normal). Uma frase que não afirme a causa quando `redeOnline` é verdadeiro fecha o caso.
 
 ### Resultado da verificação do ajuste
 35 de 35 critérios em sim. Seis testes novos (dois da guarda do CSS, dois do gancho, um da regra e um do manual),
@@ -633,3 +639,10 @@ Saindo do sistema." e "2 pedidos enviados. Saindo do sistema." no gancho, o text
 `textoDeGuardadosSemInternet` na regra, e o passo do manual sem a frase. Depois da correção, os seis verdes, e a
 conferência no Chrome do critério 32 com o resultado de depois. `npm run lint` sem erro e sem aviso; `npm test`
 com 692 arquivos e 11238 testes, verde; `npm run build` limpo. Sem migration, sem banco e sem cenário de banco.
+
+## 14. Integração (rodadas 280 e 281, 2026-12-24)
+- Menor da revisão do segundo ajuste: o aviso passageiro visível recebia o toque (`pointer-events: auto`) sem ter
+  ação, e com as frases longas ficava em cima do Sair da aba Pedido, que não respondia por 6 segundos. Agora o toque
+  passa para o que está embaixo; a guarda em `Toast.test.jsx` lê o CSS e foi vista falhando antes.
+- O outro menor (login trocado em outra aba) ficou nos resíduos da seção 13.
+- Junção com a rodada 280 sem conflito.

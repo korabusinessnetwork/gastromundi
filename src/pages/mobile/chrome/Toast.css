@@ -11,6 +11,10 @@
  * passava da largura do celular e ficava cortado dos dois lados. A largura é
  * a do texto (max-content), porque com left: 50% o encolhimento automático
  * pararia na metade da tela.
+ *
+ * Toque: o aviso não tem ação, e visível ele fica em cima do Sair da aba
+ * Pedido. O toque passa para o que está embaixo (integração das rodadas 280
+ * e 281).
  */
 
 .toast {
@@ -39,7 +43,6 @@
 .toast--visible {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
-  pointer-events: auto;
   transition: all 200ms cubic-bezier(0, 0, 0.2, 1);
 }
 

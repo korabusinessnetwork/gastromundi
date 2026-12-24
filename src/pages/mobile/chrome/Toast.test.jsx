@@ -33,6 +33,14 @@ describe("o aviso passageiro aparece inteiro, por cima do aviso de caixa fechado
     expect(zIndex(toast, ".toast")).toBeLessThan(zIndex(sair, ".sair-com-esperas"));
   });
 
+  // Integração das rodadas 280 e 281 (menor da revisão do ajuste b): o aviso
+  // não tem botão, e com as frases longas ele fica em cima do Sair da aba
+  // Pedido. Recebendo o toque, o Sair ficava sem responder por 6 segundos.
+  it("visível, o aviso deixa o toque passar para o que está embaixo", () => {
+    expect(regra(toast, ".toast--visible")).not.toMatch(/pointer-events:\s*auto/);
+    expect(regra(toast, ".toast")).toMatch(/pointer-events:\s*none/);
+  });
+
   it("quebra a linha dentro da largura da tela, em vez de passar dela", () => {
     const declaracoes = regra(toast, ".toast");
     expect(declaracoes).not.toMatch(/white-space:\s*nowrap/);
