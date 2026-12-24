@@ -62,7 +62,7 @@ export const MANUAIS = [
           "Cobre ou cancele as que sobraram. Na “Frente de Caixa”, a aba “Comandas abertas” mostra só as que ainda não foram pagas.",
           "O pedido do delivery que ainda não foi entregue também entra na conta do menu e trava o botão, mas não aparece na aba “Comandas abertas”. Ele se resolve na tela “Delivery”, que abre para quem tem a permissão de produtos (de fábrica, gerente e administrador).",
         ],
-        dica: "Se o menu diz que há comanda em aberto e a aba “Comandas abertas” está vazia, a que falta é do delivery.",
+        dica: "Se o menu diz que há comanda em aberto e a aba “Comandas abertas” está vazia, a que falta é do delivery. O pedido agendado que ainda não começou não trava o fechamento.",
       },
       {
         titulo: "Contar e fechar",

@@ -318,8 +318,7 @@ Não há tabela nova, então não há RLS a configurar no painel.
 4. **Começar muitos agendados no mesmo minuto conta no freio da loja** (20 pedidos por minuto, por `created_at`): começar
    20 em um minuto faria a loja recusar pedido novo por um minuto. Não mexi no freio.
 5. **`src/types/database.ts`** é gerado da produção (`npm run tipos:banco`): regerar depois de aplicar a migration.
-6. **O manual do Delivery** (`src/features/manuais`) precisa do assunto, com o caixa começando o agendado pelo aviso: é
-   da integração.
+6. **O manual do Delivery**: feito na integração ("Receber pedidos agendados com a loja fechada").
 7. Com o app fechado em todos os aparelhos ninguém avisa a hora de começar. É a decisão de custo zero; o Web Push está
    na fase 2 da notificação do delivery.
 8. **Dias fechados (feriado).** Não há como marcar um dia em que a loja não abre: com o horário automático preenchido, o

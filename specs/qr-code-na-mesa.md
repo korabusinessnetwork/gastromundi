@@ -196,8 +196,8 @@ Para voltar atrás no banco: apagar as funções e tabelas novas; `pedir_conta` 
 7. **O Palm do Wi-Fi do caixa** (página da Ponte) não mostra os chamados, pelo mesmo motivo do resíduo 2 da rodada 252.
 8. **O app guardado no celular do cliente** que abriu o cardápio online antes desta rodada continua lá, e continua se atualizando
    (2,7 MB a cada versão). Tirar sozinho mexe em como o app abre na equipe, que usa o mesmo endereço, e é rodada própria.
-9. **O manual do sistema** ainda não fala do QR Code: fica com a integração. O texto precisa dizer que a mesa pode chamar de
-   novo depois de cinco minutos sem "Já vou".
+9. **O manual do sistema**: feito na integração (Pôr QR Code nas mesas, em Configurações, e "Quando a mesa chama pelo QR Code",
+   em Vendas e no Celular).
 10. **Computador com o relógio adiantado menos de duas horas** mostra a espera maior do que ela é ("há 1h" num chamado de
     agora) e tira o chamado mais cedo, como já acontece com o tempo da comanda e da conta pedida. O chamado sempre aparece.
 11. **Quem foi rebaixado com a tela de Mesas aberta** não grava mais, mas a tela não diz: o banco responde "zero linhas" sem

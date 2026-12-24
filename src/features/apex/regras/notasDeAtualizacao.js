@@ -21,8 +21,15 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-24",
-    titulo: "Pedido em espera guardado no celular, cadeado do Relatório funcionando e exclusão de cliente conferida pelo sistema",
+    titulo: "QR Code na mesa, pedido agendado no cardápio online, pedido em espera guardado no celular e cadeado do Relatório funcionando",
     itens: [
+      { tipo: "novo", texto: "QR Code na mesa: o cliente aponta a câmera, vê o cardápio do salão, chama o garçom e pede a conta, sem baixar nada. O caixa e o garçom veem qual mesa chamou e há quanto tempo. Em Configurações, Mesas, você escolhe as categorias que aparecem, liga e imprime os códigos, seis por folha." },
+      { tipo: "novo", texto: "Cardápio online: com a loja fechada, o cliente pode agendar o pedido para o dia e o horário que escolher. Ele espera em Agendados e só vai para a cozinha quando você toca em Começar o preparo. O sistema avisa a hora com som, também para quem está no caixa. Liga em Delivery, Entrega e taxas." },
+      { tipo: "melhoria", texto: "Com o horário automático ligado, o cardápio online fechado agora diz quando abre, por exemplo Abre amanhã às 11:00." },
+      { tipo: "corrigido", texto: "Na Frente de Caixa, o botão Finalizar comanda não fica mais cortado quando aparece o aviso de mensalidade perto de vencer." },
+      { tipo: "melhoria", texto: "Quem deixa de ser gerente ou administrador perde na hora o poder de mudar as mesas." },
+      { tipo: "melhoria", texto: "Os Manuais explicam o QR Code na mesa e o pedido agendado." },
+      { tipo: "interno", texto: "O registro de erros do sistema guarda menos dados: telefone, e-mail e o código da mesa ficam de fora também nas mensagens internas." },
       { tipo: "interno", texto: "As duas travas de segurança de hoje, no cardápio e na nota, e na gravação da venda, passaram a valer no banco em uso." },
       { tipo: "novo", texto: "No Relatório, as vendas Por dia ganharam a coluna Outras formas, com o que entrou em voucher, fiado e nas formas criadas pelo estabelecimento. Ela só aparece quando há valor." },
       { tipo: "melhoria", texto: "Quem deixa de ser gerente ou administrador perde na hora o poder de mudar preço, cardápio e dados fiscais." },

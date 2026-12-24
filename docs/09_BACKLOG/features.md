@@ -169,17 +169,18 @@ zero para o sistema.
 (specs/taxa-da-maquininha.md), cozinha por rodada com o total a fazer (specs/cozinha-por-rodada.md) e pedir a conta pelo
 celular do garçom (specs/pedir-a-conta.md).
 
+**Construídas (rodadas 300 e 301), 2026-12-24:** agendar pedido com a loja fechada
+(specs/agendar-pedido-com-a-loja-fechada.md) e QR Code na mesa, com cardápio, chamar o garçom e pedir a conta
+(specs/qr-code-na-mesa.md). As duas nascem desligadas.
+
 **Na fila, na ordem recomendada:**
 
 1. **Dividir a conta por item, com a mesa aberta** (grande). Mexe em dinheiro: item pago não pode voltar à conta por um
    aparelho com a lista antiga. Espera o PR 316 (nota fiscal), que muda o pagamento.
-2. **Agendar pedido com a loja fechada** (grande). Rende mais em marmitaria, padaria e confeitaria. Um primeiro passo
-   pequeno é o aviso dizer a que horas abre. O PR 286, que segurava, já entrou.
-3. **QR Code na mesa para ver o cardápio, chamar o garçom e pedir a conta** (grande). A tabela `pedidos_de_conta` já aceita
-   o pedido vindo do cliente.
-4. **Taxa de serviço repartida por garçom** (grande). Começar por partes iguais e por relatório, depois de ouvir um
+2. **Taxa de serviço repartida por garçom** (grande). Começar por partes iguais e por relatório, depois de ouvir um
    contador.
 
-**Segundas partes do que foi construído:** Pix no cardápio online (reabre a decisão 031), QR Code do Pix na conta
+**Segundas partes do que foi construído:** o cliente fazer o pedido pela mesa (decidir quem confirma antes da cozinha), limite
+de pedidos agendados por horário, agendar com a loja aberta, marcar os dias fechados (feriado), Pix no cardápio online (reabre a decisão 031), QR Code do Pix na conta
 impressa, preço de venda sugerido, últimas compras por fornecedor, último pedido em destaque no topo do cardápio e
 avaliação depois da entrega.

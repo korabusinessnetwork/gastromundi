@@ -3,6 +3,21 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AG. Agendar pedido com a loja fechada e QR Code na mesa (rodadas 300 e 301)
+
+1. **Publicar o app** (PR e merge). Ele funciona igual antes das duas migrations: as chaves novas aparecem travadas, dizendo que
+   a atualização ainda não terminou.
+2. **Consultas só de leitura** antes: vigia sem diferença, as funções que as duas migrations recriam iguais às da última
+   definição, e quais lojas já abriram o caixa alguma vez (chave `caixa_aberto` em `config`), porque sem isso o QR Code não chama.
+3. **Aplicar, depois do deploy:** `20270420_agendar_pedido_do_delivery` e `20270421_qr_code_na_mesa`, nesta ordem. As duas desistem
+   sem mudar nada se a tabela estiver ocupada, e podem ser repetidas. Depois, `npm run tipos:banco`.
+4. **Recarregar os caixas, os computadores do delivery e os celulares** antes de ligar qualquer uma das duas.
+5. **Agendar:** ligar em Delivery, Entrega e taxas, com o horário automático preenchido. Desligar antes de feriado.
+6. **QR Code:** ligar em Configurações, Mesas, de preferência alguns dias depois de publicar: quem já abriu o cardápio online antes
+   pode cair no login na primeira leitura, até o celular se atualizar.
+7. **Decidir depois:** o cliente poder fazer o pedido pela mesa (quem confirma antes da cozinha?), limite de pedidos por horário,
+   agendar com a loja aberta, e marcar os dias em que a loja não abre.
+
 ## AF. Quem foi desligado não muda preço nem fiscal, e a venda falsa não atrapalha o caixa (rodadas 290 da TD072 e 291)
 
 1. **[feito em 2026-12-24, PR #339]** **Publicar o app** (PR e merge). Ele funciona igual antes das duas migrations.
