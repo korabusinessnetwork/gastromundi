@@ -6,9 +6,15 @@ import { srcDaFoto } from "@/features/delivery/regras/fotoDoDelivery";
 // (CardProduto): a chave do site ao lado do nome, porque tirar do ar é a
 // ação mais frequente, e o editar embaixo. Não tem "remover": o combo é do
 // Cadastro de Combos, e tirar do site é a chave.
-export default function CardComboDelivery({ combo, isAdmin, salvando, onToggle, onEditar }) {
+//
+// A chave é a do site; estar no site depende também da composição (rodada
+// 291, g9): com a chave ligada e o combo fora da vitrine, o card diz por quê.
+// Sem a situação calculada (card montado sozinho), vale a chave e o preço.
+export default function CardComboDelivery({ combo, situacao, isAdmin, salvando, onToggle, onEditar }) {
   const semPreco = !(Number(combo.preco_total) > 0);
-  const noSite = !!combo.disponivel_delivery;
+  const chave = !!combo.disponivel_delivery;
+  const { noSite, aviso: foraDoSite } = situacao
+    ?? { noSite: chave && !semPreco, aviso: chave && semPreco ? "Sem preço no cadastro, não aparece no site." : null };
   const foto = srcDaFoto(combo.foto_url);
 
   return (
@@ -26,12 +32,14 @@ export default function CardComboDelivery({ combo, isAdmin, salvando, onToggle, 
               onClick={onToggle}
               disabled={!isAdmin || salvando}
               role="switch"
-              aria-checked={noSite}
+              aria-checked={chave}
               aria-label={`Oferecer ${combo.nome} no cardápio online`}
               title={noSite
                 ? "Está no cardápio online. Clique para tirar do ar só do site."
-                : "Fora do cardápio online. Clique para voltar a oferecer."}
-              className={`delivery-view__disp delivery-view__disp--compacto delivery-view__disp--${noSite ? "on" : "off"}`}
+                : chave
+                  ? `Ligado, mas fora do cardápio online. ${foraDoSite ?? ""} Clique para tirar do ar só do site.`.trim()
+                  : "Fora do cardápio online. Clique para voltar a oferecer."}
+              className={`delivery-view__disp delivery-view__disp--compacto delivery-view__disp--${chave ? "on" : "off"}`}
             >
               <span className="delivery-view__disp-trilho" aria-hidden="true">
                 <span className="delivery-view__disp-bola" />
@@ -45,7 +53,9 @@ export default function CardComboDelivery({ combo, isAdmin, salvando, onToggle, 
               Sem descrição, o site mostra o que vem no combo.
             </div>
           )}
-          {semPreco && (
+          {foraDoSite ? (
+            <div className="delivery-view__hint delivery-view__hint--fora-do-site" role="note">{foraDoSite}</div>
+          ) : semPreco && (
             <div className="delivery-view__hint">Sem preço no cadastro, não aparece no site.</div>
           )}
         </div>

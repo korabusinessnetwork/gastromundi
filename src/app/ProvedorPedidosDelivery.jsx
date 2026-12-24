@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useSessao } from "@/context/AppContext";
-import MODULOS from "@/constants/modulos";
+import { acessoAoDelivery } from "@/features/delivery/regras/acessoAoDelivery";
 import { CentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { useMontarCentralPedidosDelivery } from "@/features/delivery/hooks/useMontarCentralPedidosDelivery";
 import AvisoPedidosDelivery from "./AvisoPedidosDelivery";
@@ -21,9 +21,11 @@ function ehDoPalm(caminho) {
  * fica viva em qualquer tela: lista ao vivo, som, notificação do sistema e o
  * aviso clicável por cima da tela.
  *
- * Só liga para quem pode ver o delivery, com a mesma regra da rota
- * /app/delivery: permissão de produtos e módulo Delivery no plano. Para os
- * outros é transparente. A árvore de baixo nunca é remontada quando o acesso
+ * Só liga para quem vê os pedidos do delivery, pela regra única do delivery
+ * (regras/acessoAoDelivery.js, rodada 291): o cargo que o banco deixa ler o
+ * pedido (caixa, gerente e administrador) e o módulo Delivery no plano. Antes
+ * pedia a permissão de produtos, e o caixa, que confirma a entrega, nunca
+ * ouvia o pedido novo. Para os outros é transparente. A árvore de baixo nunca é remontada quando o acesso
  * muda (a carga do estabelecimento chega depois do primeiro desenho), porque o
  * provedor está sempre lá; só o valor dele muda.
  */
@@ -31,8 +33,7 @@ export default function ProvedorPedidosDelivery({ children }) {
   const { currentUser, moduloHabilitado } = useSessao();
   const navigate = useNavigate();
   const location = useLocation();
-  const ativo =
-    Boolean(currentUser?.permissions?.produtos) && Boolean(moduloHabilitado?.(MODULOS.DELIVERY));
+  const ativo = acessoAoDelivery(currentUser, moduloHabilitado).verPedidos;
 
   const caminho = location.pathname;
   const aoAbrirPedido = useCallback(() => {

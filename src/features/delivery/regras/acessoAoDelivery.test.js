@@ -1,0 +1,127 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "fs";
+import { join } from "path";
+import MODULOS from "@/constants/modulos";
+import { getPermissions } from "@/constants/roles";
+import { acessoAoDelivery, CARGOS_DOS_PEDIDOS, CARGOS_QUE_CANCELAM } from "./acessoAoDelivery";
+
+// Rodada 291 (QA de 24/12/2026, g4): o computador só abria a central do
+// delivery para quem tinha a permissão de produtos e só mostrava os botões do
+// pedido à gerência, enquanto o celular mostrava avançar e cancelar a quem
+// entrasse. O banco deixa o caixa ler, aceitar, mandar sair e confirmar a
+// entrega. Uma regra só decide, e ela segue o banco.
+
+const comDelivery = (modulo) => modulo === MODULOS.DELIVERY;
+const semDelivery = () => false;
+const usuario = (role, permissions = getPermissions(role)) => ({ id: 1, username: role, role, permissions });
+
+const RAIZ = join(__dirname, "..", "..", "..", "..");
+const lerMigration = (nome) => readFileSync(join(RAIZ, "supabase", "migrations", nome), "utf8");
+
+describe("acessoAoDelivery, quem vê e quem mexe no pedido do delivery", () => {
+  it("o caixa vê a aba Pedidos e o aviso, aceita, escolhe o entregador, manda sair e confirma a entrega, mas não cancela", () => {
+    const a = acessoAoDelivery(usuario("caixa"), comDelivery);
+    expect(a.verPedidos).toBe(true);
+    expect(a.avancar).toBe(true);
+    expect(a.cancelar).toBe(false);
+    // Ajuste da rodada 291: quem manda sair escolhe quem leva. O banco aceita
+    // o caixa mudando entregador_id e valor_entregador (delivery_pedido_so_operacao).
+    expect(a.atribuirEntregador).toBe(true);
+    expect(a.abrirTela).toBe(true);
+    // A configuração continua com a permissão de produtos, que o caixa não tem de fábrica.
+    expect(a.configurar).toBe(false);
+    expect(a.fechamento).toBe(false);
+    expect(a.abrirFecharLoja).toBe(false);
+    expect(a.cadastrarEntregadores).toBe(false);
+  });
+
+  it("gerente e administrador fazem tudo, configuração incluída", () => {
+    for (const cargo of ["gerente", "admin"]) {
+      const a = acessoAoDelivery(usuario(cargo), comDelivery);
+      expect(a, cargo).toMatchObject({
+        verPedidos: true, avancar: true, cancelar: true, atribuirEntregador: true,
+        configurar: true, fechamento: true, abrirTela: true,
+        abrirFecharLoja: true, cadastrarEntregadores: true,
+      });
+    }
+  });
+
+  // Segurança S-1 da rodada 291: a rota passou a abrir para quem vê os
+  // pedidos, e o botão Abrir/Fechar delivery do topo olhava só o cargo. A
+  // gerência sem a permissão de produtos na matriz entrava e mexia na
+  // configuração do delivery (config_delivery.aberto).
+  it("gerente ou administrador sem a permissão de produtos vê os pedidos, mas não abre nem fecha a loja", () => {
+    for (const cargo of ["gerente", "admin"]) {
+      const a = acessoAoDelivery(usuario(cargo, { ...getPermissions(cargo), produtos: false }), comDelivery);
+      expect(a, cargo).toMatchObject({
+        verPedidos: true, avancar: true, cancelar: true, atribuirEntregador: true,
+        configurar: false, fechamento: false, abrirTela: true,
+        abrirFecharLoja: false, cadastrarEntregadores: false,
+      });
+    }
+  });
+
+  it("o garçom não vê o pedido: o banco não deixa ele nem ler", () => {
+    const a = acessoAoDelivery(usuario("garcom"), comDelivery);
+    expect(a).toMatchObject({ verPedidos: false, avancar: false, cancelar: false, abrirTela: false });
+  });
+
+  it("garçom com a permissão de produtos abre só a configuração, sem a aba Pedidos nem o Fechamento", () => {
+    const a = acessoAoDelivery(usuario("garcom", { ...getPermissions("garcom"), produtos: true }), comDelivery);
+    expect(a).toMatchObject({
+      verPedidos: false, avancar: false, configurar: true, fechamento: false, abrirTela: true,
+      abrirFecharLoja: false, cadastrarEntregadores: false,
+    });
+  });
+
+  it("caixa com a permissão de produtos ligada no cargo ganha a configuração e o Fechamento, e continua sem cancelar", () => {
+    const a = acessoAoDelivery(usuario("caixa", { ...getPermissions("caixa"), produtos: true }), comDelivery);
+    expect(a).toMatchObject({
+      verPedidos: true, configurar: true, fechamento: true, cancelar: false,
+      // Abrir e fechar a loja e cadastrar entregador são gravações que o banco
+      // só aceita da gerência (config_delivery e delivery_entregadores).
+      abrirFecharLoja: false, cadastrarEntregadores: false,
+    });
+  });
+
+  it("sem o módulo Delivery no plano, ninguém abre nada", () => {
+    for (const cargo of ["caixa", "gerente", "admin"]) {
+      const a = acessoAoDelivery(usuario(cargo), semDelivery);
+      expect(a.abrirTela, cargo).toBe(false);
+      expect(a.verPedidos, cargo).toBe(false);
+    }
+  });
+
+  it("sem usuário, cargo desconhecido ou o papel da plataforma: nada", () => {
+    for (const u of [null, undefined, usuario("plataforma"), { role: "cozinha", permissions: { produtos: false } }]) {
+      expect(acessoAoDelivery(u, comDelivery).abrirTela).toBe(false);
+    }
+  });
+
+  it("aceita o módulo já resolvido em booleano", () => {
+    expect(acessoAoDelivery(usuario("caixa"), true).verPedidos).toBe(true);
+    expect(acessoAoDelivery(usuario("caixa"), false).verPedidos).toBe(false);
+  });
+
+  // A regra é a do banco: se uma migration nova mudar os cargos, este teste
+  // falha e a regra muda junto, em vez de a tela mostrar botão que o banco recusa.
+  it("os cargos são os do banco: leitura e escrita do pedido e a venda da entrega", () => {
+    const cargos = [...CARGOS_DOS_PEDIDOS].sort().join(",");
+    expect(cargos).toBe("admin,caixa,gerente");
+    const leitura = lerMigration("20260814_delivery_hardening.sql");
+    expect(leitura).toMatch(/IN \(''caixa'', ''gerente'', ''admin''\)/);
+    const escrita = lerMigration("20270207_delivery_seguranca_pedido.sql");
+    expect(escrita).toMatch(/delivery_pedidos_update_caixa_up[\s\S]*?IN \('caixa', 'gerente', 'admin'\)/);
+    const venda = lerMigration("20270306_delivery_baixa_junto_com_a_venda.sql");
+    expect(venda).toMatch(/gastro_role', ''\) NOT IN \('caixa', 'gerente', 'admin'\)/);
+    expect([...CARGOS_QUE_CANCELAM].sort().join(",")).toBe("admin,gerente");
+  });
+
+  it("o banco deixa o caixa escolher o entregador: o gatilho só barra o que não é etapa nem entregador", () => {
+    const so = lerMigration("20270207_delivery_seguranca_pedido.sql");
+    expect(so).toMatch(/delivery_pedido_so_operacao[\s\S]*?ARRAY\['status', 'entregador_id', 'valor_entregador', 'entregador_pago_em', 'updated_at'\]/);
+    // E o cadastro de entregadores e a config do delivery ficam com a gerência.
+    const equipe = lerMigration("20261129_delivery_entregadores.sql");
+    expect(equipe).toMatch(/delivery_entregadores_write_gerente_admin[\s\S]*?IN \('gerente', 'admin'\)/);
+  });
+});

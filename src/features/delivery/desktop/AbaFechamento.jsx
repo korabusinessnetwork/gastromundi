@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { LuBanknote, LuTruck, LuClock, LuCircleX, LuChartBar, LuBike, LuTriangleAlert } from "react-icons/lu";
 import { formatarReais } from "@/lib/dinheiro";
-import { listarPedidosDelivery, formatarFormaPagamento } from "@/features/delivery/dados/deliveryPedidos";
+import { listarPedidosDelivery, listarVendasCanceladasDoDelivery, formatarFormaPagamento } from "@/features/delivery/dados/deliveryPedidos";
 import { pedidosNoPeriodo, fecharDelivery } from "@/features/delivery/regras/fechamentoDelivery";
 import "./AbaFechamento.css";
 
@@ -33,20 +33,29 @@ export default function AbaFechamento({ aviso }) {
   const [inicio, setInicio] = useState(diaLocalISO);
   const [fim, setFim] = useState(diaLocalISO);
   const [pedidos, setPedidos] = useState([]);
+  const [vendasCanceladas, setVendasCanceladas] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState(false);
 
   const carregar = useCallback(async () => {
     setCarregando(true);
-    const { data, error } = await listarPedidosDelivery();
+    // O pedido entregue é cruzado com a venda dele: a venda cancelada no
+    // caixa sai das contas (rodada 291). Sem as vendas, o fechamento não
+    // aparece, em vez de somar como vendido o que foi desfeito. As vendas são
+    // lidas só para os pedidos entregues lidos (ajuste da rodada 291), todos
+    // eles e não só os do período: mudar as datas não precisa de nova leitura.
+    const lidos = await listarPedidosDelivery();
+    const entregues = lidos.error ? [] : lidos.data.filter((p) => p?.status === "entregue").map((p) => p.id);
+    const canceladas = lidos.error ? { data: [], error: null } : await listarVendasCanceladasDoDelivery(entregues);
     setCarregando(false);
-    if (error) {
+    if (lidos.error || canceladas.error) {
       setErro(true);
       aviso?.("Não foi possível carregar os pedidos do fechamento.", "err");
       return;
     }
     setErro(false);
-    setPedidos(data);
+    setPedidos(lidos.data);
+    setVendasCanceladas(canceladas.data);
   }, [aviso]);
 
   useEffect(() => { carregar(); }, [carregar]);
@@ -54,8 +63,8 @@ export default function AbaFechamento({ aviso }) {
   const r = useMemo(() => {
     const ini = inicio ? new Date(`${inicio}T00:00:00`) : null;
     const f = fim ? new Date(`${fim}T23:59:59.999`) : null;
-    return fecharDelivery(pedidosNoPeriodo(pedidos, ini, f));
-  }, [pedidos, inicio, fim]);
+    return fecharDelivery(pedidosNoPeriodo(pedidos, ini, f), vendasCanceladas);
+  }, [pedidos, vendasCanceladas, inicio, fim]);
 
   if (carregando) {
     return <div className="fech-delivery__estado">Carregando o fechamento…</div>;
@@ -157,6 +166,39 @@ export default function AbaFechamento({ aviso }) {
           são contas diferentes, e misturar as duas esconde as duas.
         </p>
       </section>
+
+      {/* Entregue, mas a venda foi cancelada no caixa (rodada 291): fica à
+          parte, fora do vendido, do ticket, das taxas e das formas. */}
+      {r.vendasCanceladas.length > 0 && (
+        <section>
+          <h3 className="fech-delivery__secao">Venda cancelada no caixa</h3>
+          <p className="fech-delivery__nota">
+            {r.vendasCanceladas.length === 1
+              ? "Este pedido foi entregue, mas a venda foi cancelada no caixa."
+              : "Estes pedidos foram entregues, mas as vendas foram canceladas no caixa."}{" "}
+            {formatarReais(r.valorVendasCanceladas)} fora do vendido,
+            do ticket médio, das taxas de entrega e das formas de pagamento.
+          </p>
+          <table className="fech-delivery__tabela">
+            <thead>
+              <tr>
+                <th>Pedido</th>
+                <th>Motivo</th>
+                <th className="fech-delivery__num">Valor</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.vendasCanceladas.map((v) => (
+                <tr key={v.pedidoId}>
+                  <td>{v.numero ?? "—"}</td>
+                  <td>{v.motivo || "Sem motivo anotado"}</td>
+                  <td className="fech-delivery__num">{formatarReais(v.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
     </div>
   );
 }

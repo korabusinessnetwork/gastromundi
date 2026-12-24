@@ -301,7 +301,10 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
 | Ver cardápio público / pedir | — | — | — | — | ✓ (sem login) |
 | Configurar cardápio delivery (foto, descrição, complementos) | ✓ | (parcial) | — | — | — |
 | Configurar faixas de taxa / config | ✓ | (parcial) | — | — | — |
-| Ver/gerenciar pedidos que chegam | ✓ | ✓ | ✓ (addon) | ✓ | — |
+| Ver/gerenciar pedidos que chegam | ✓ | ✓ | caixa ✓ (aceita, escolhe o entregador, manda sair, confirma); garçom não lê (rodada 291) | não lê o pedido do delivery: a cozinha vê só o espelho dele na produção (o banco só deixa caixa, gerente e admin lerem `delivery_pedidos`) | — |
+| Escolher o entregador e o valor da corrida | ✓ | ✓ | caixa ✓; garçom não (ajuste da rodada 291) | — | — |
+| Cancelar pedido | ✓ | ✓ | não, na tela; o banco aceita o caixa pela API (pendência do dono, ajuste da rodada 291) | — | — |
+| Abrir e fechar a loja pelo topo do Delivery | ✓ com a permissão de produtos | ✓ com a permissão de produtos | — | — | — |
 | Mini-painel de pedidos (standalone) | ✓ | ✓ | — | — | — |
 
 ## Validações
@@ -590,6 +593,89 @@ invalidar um id que já tenha vazado antes da correção.
   banco, só essa seção mostra o erro de carregar, com Tentar de novo; a vitrine e
   o resto da aba seguem funcionando.
 
+## Central do delivery para o caixa (rodada 291, QA de 24/12/2026)
+- **Uma regra só decide quem vê e quem mexe** (`regras/acessoAoDelivery.js`), a do
+  banco: ler o pedido (`delivery_pedidos_select_caixa_up`, 20260814), mudar a etapa
+  (`delivery_pedidos_update_caixa_up`, 20270207) e registrar a venda da entrega
+  (`registrar_venda_delivery`, 20270306) aceitam **caixa, gerente e admin**. Com o
+  módulo Delivery no plano:
+  - **caixa, gerente e admin** veem a aba Pedidos e o aviso de pedido novo, aceitam,
+    escolhem o entregador e o valor da corrida, mandam sair (ou marcam pronto para
+    retirar) e confirmam a entrega (ou a retirada). Escolher o entregador é de quem
+    manda sair (ajuste da rodada 291): o banco aceita o caixa mudando `entregador_id` e
+    `valor_entregador` (`delivery_pedido_so_operacao`, 20270207), e sem isso a corrida
+    ficava sem entregador no pagamento e o WhatsApp de saída ia sem o nome. Sem
+    entregador cadastrado, o caixa lê "Nenhum entregador cadastrado. Peça a um gerente
+    para cadastrar." (o cadastro é da gerência);
+  - **cancelar** fica com gerente e admin **na tela**. O banco aceita o caixa cancelando
+    pela API (`delivery_pedidos_update_caixa_up` deixa o caixa gravar
+    `status = 'cancelado'` num pedido sem venda valendo; o gatilho barra cancelar pedido
+    com venda). Se a regra deve valer pela API também, é uma recusa ao caixa no
+    `cancelado` dentro de `delivery_status_transicao_check`, com migration e cenário:
+    **pendência do dono**;
+  - as abas **Cardápio, Complementos, Entregadores e Entrega e taxas** seguem com a
+    permissão de produtos; o **Fechamento** pede a permissão de produtos e um dos três
+    cargos (ele lê pedidos e vendas);
+  - **abrir e fechar a loja** pelo botão do topo (e o selo do horário automático) pede a
+    gerência **e** a permissão de produtos, porque grava `config_delivery.aberto`
+    (segurança S-1 do ajuste da rodada 291). A rota passou a abrir para quem vê os
+    pedidos, e o gerente ou administrador com a permissão de produtos desligada na
+    matriz entrava e abria ou fechava a loja. A reconciliação do horário automático
+    segue com a gerência, porque só cumpre o horário que o dono já configurou;
+  - o **garçom** não lê pedido do delivery, então não vê a lista nem botão que o banco
+    recusaria (com a permissão de produtos, abre só a configuração).
+  A rota `/app/delivery` (`RotaDoDelivery`), a central do app
+  (`ProvedorPedidosDelivery`), as abas e o cartão do computador e o módulo do celular
+  usam a mesma regra. **Ainda não usam**: o cartão Delivery do Mais do celular, que
+  segue a permissão de caixa (`perm: "pdv"`, lida pelo filtro de `MobilePage.jsx`) e
+  bate com a regra só nos cargos de fábrica (`podeVerNoMais` é a regra inteira, pronta
+  para o filtro), e o item Delivery do menu lateral do computador, que segue a
+  permissão de produtos (`useSidebar.js`). Os dois são ligados à regra na integração.
+- **Retirada fala de retirada.** O status no banco é o mesmo (`saiu_entrega` e
+  `entregue`), mas na retirada o botão do preparo é "Pronto para retirar", a coluna (e o
+  chip do celular) é "Pronto para retirar", o último passo é "Confirmar retirada" e o fim
+  é "Retirado". O WhatsApp dessa etapa é `mensagemPedidoProntoParaRetirar`: pronto para
+  retirar, "Retire em" com o endereço da loja (o pedido de retirada leva o
+  `endereco_origem`; sem ele, a linha não vai), "Pagamento na retirada" e "Separamos
+  troco para".
+- **Fechamento sem a venda cancelada no caixa.** Cada pedido entregue é cruzado com a
+  venda dele (`vendas.delivery_pedido_id`, `vendas.cancelada`). A venda cancelada sai do
+  Vendido, dos Entregues, do Ticket médio, das Taxas de entrega, das formas de pagamento
+  e do dinheiro em mãos, e aparece à parte em "Venda cancelada no caixa", com o número do
+  pedido, o motivo e o valor. O pedido continua **entregue**. Sem conseguir ler as
+  vendas, o Fechamento mostra o erro com Tentar de novo, em vez de somar o que foi
+  desfeito. As vendas canceladas são lidas só para os pedidos entregues que o
+  Fechamento leu, pelos ids, em lotes de até 100 e em ordem (ajuste da rodada 291): a
+  leitura de toda venda cancelada do delivery desde sempre passava do teto de linhas do
+  PostgREST numa loja com histórico, e a venda que ficasse de fora voltava a contar.
+- **O painel diz o que está no site.** O painel lê a vitrine pela própria
+  `cardapio_publico(slug)` (pública, já liberada para o app) e só usa os ids. O
+  cabeçalho conta o que a vitrine mostra (produtos e combos). Com a chave ligada e o
+  item fora da vitrine, o cartão diz por quê, com as condições do banco
+  (`regras/noSiteDoDelivery.js`): produto desabilitado no PDV, que acabou, sem preço ou
+  de categoria interna; combo com produto desabilitado, fora do delivery ou que acabou,
+  ou com subproduto desativado ou excluído ("Fora do site: Molho está desativado.").
+  A vitrine manda: na vitrine é no ar; fora dela é fora, com o motivo ou um aviso geral.
+  Sem conseguir ler a vitrine, o painel decide pelo cadastro. Sem migration.
+  Ajuste da rodada 291:
+  - **loja que nunca salvou o delivery** (sem linha em `config_delivery`, a
+    `cardapio_publico` devolve NULL): o cabeçalho diz "O cardápio online ainda não está
+    no ar: toque em Abrir delivery ou preencha a aba Entrega e taxas." (para quem não
+    abre a loja, "peça a um gerente para abrir o delivery"), e cada cartão ligado diz o
+    mesmo, em vez de mandar conferir o cadastro e a cozinha. Gravar a configuração pelo
+    botão do topo ou pela aba Entrega e taxas relê a vitrine (segurança A-1);
+  - **enquanto a vitrine é relida** depois de uma mudança, o cabeçalho diz "Conferindo o
+    cardápio online…" e o item recém ligado não ganha o aviso geral pela vitrine de
+    antes da gravação; o motivo pelo cadastro de agora continua aparecendo, e o aviso
+    geral só vem se a releitura confirmar que o item ficou fora.
+- **Registro da troca de etapa legível e sem duplicata.** `operator_logs` recebe
+  `delivery:status` com `msg` ("Pedido 261224-011: Saiu para entrega para Entregue",
+  com os nomes da retirada na retirada), `name` e `role` de quem mudou, além de
+  `pedido_id`, `numero`, `de` e `para`. A troca só vale se o pedido ainda está na etapa
+  que a tela viu (`UPDATE ... WHERE status = de`): com duas abas, a segunda não grava de
+  novo; se o pedido já está na etapa pedida é sucesso sem registro, e se está noutra a
+  tela recebe "Este pedido mudou em outro aparelho".
+
 ## Exceções
 - Falha do ViaCEP → permitir cadastro manual do bairro/endereço; nunca travar o
   pedido por indisponibilidade de terceiro (degradação graciosa).
@@ -599,6 +685,7 @@ invalidar um id que já tenha vazado antes da correção.
 ## Auditoria
 - Registrar em `activity_log` (fire-and-forget) a criação de cada pedido de
   delivery e as transições de status (aceito → em preparo → saiu → entregue).
+  Uma linha por troca real, com frase, nome e cargo (rodada 291).
 - Nunca logar dados sensíveis do cliente com `console.log`.
 
 ## Eventos Disparados

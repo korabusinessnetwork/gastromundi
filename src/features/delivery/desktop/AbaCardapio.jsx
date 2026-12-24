@@ -10,6 +10,7 @@ import CardProduto from "./CardProduto";
 import ModalProduto from "./ModalProduto";
 import ModalImportar from "@/features/delivery/desktop/ModalImportar";
 import SecaoCombosDelivery from "./SecaoCombosDelivery";
+import { motivoProdutoForaDoSite, situacaoNoSite } from "@/features/delivery/regras/noSiteDoDelivery";
 
 // ════════════════════════════════════════════════════════════════
 // ABA 1 — Cardápio (importação no addon / cadastro no standalone)
@@ -17,6 +18,7 @@ import SecaoCombosDelivery from "./SecaoCombosDelivery";
 export default function AbaCardapio({
   isAdmin, ehAddon, carregando, itens, faltamImportar,
   products, linhas, tenant, addProduct, updateProduct, recarregarProdutos, currentUser, aviso, recarregar,
+  vitrine = null, recarregarVitrine,
 }) {
   const [importando, setImportando] = useState(false);
   const [escolhendoImport, setEscolhendoImport] = useState(false);
@@ -155,6 +157,15 @@ export default function AbaCardapio({
             <CardProduto
               key={it.id}
               item={it}
+              // Se o cliente vê o produto (a vitrine) e, quando não vê com a
+              // chave ligada, por quê (rodada 291, g9).
+              situacao={situacaoNoSite({
+                chave: !!it.disponivel,
+                motivo: motivoProdutoForaDoSite(it),
+                vitrine,
+                tipo: "produtos",
+                id: it.produto_id,
+              })}
               isAdmin={isAdmin}
               ehAddon={ehAddon}
               onEditar={() => setModal({ modo: "editar", item: it })}
@@ -185,7 +196,17 @@ export default function AbaCardapio({
 
       {/* Combos: entram no site sozinhos; aqui o dono tira um combo só do
           site e coloca foto e descrição. Não aparece enquanto carrega. */}
-      {!carregando && <SecaoCombosDelivery isAdmin={isAdmin} tenant={tenant} aviso={aviso} />}
+      {!carregando && (
+        <SecaoCombosDelivery
+          isAdmin={isAdmin}
+          tenant={tenant}
+          aviso={aviso}
+          products={products}
+          linhas={linhas}
+          vitrine={vitrine}
+          onMudou={recarregarVitrine}
+        />
+      )}
 
       {escolhendoImport && (
         <ModalImportar

@@ -49,8 +49,32 @@ const ACOES = {
   saiu_entrega: "Confirmar entrega",
 };
 
-/** Rótulo humano de um status (fallback: o próprio código). */
-export function statusLabel(status) {
+// Pedido de retirada (rodada 291, QA de 24/12/2026, g7): o status no banco é
+// o mesmo da entrega (o trigger de transição não muda), mas quem vem buscar é
+// o cliente. "Saiu para entrega" vira "Pronto para retirar", e o último passo
+// é confirmar a retirada.
+const ROTULOS_RETIRADA = {
+  saiu_entrega: "Pronto para retirar",
+  entregue:     "Retirado",
+};
+
+const ACOES_RETIRADA = {
+  em_preparo:   "Pronto para retirar",
+  saiu_entrega: "Confirmar retirada",
+};
+
+/** O cliente vem buscar o pedido na loja? */
+export function ehRetirada(pedidoOuTipo) {
+  const tipo = typeof pedidoOuTipo === "string" ? pedidoOuTipo : pedidoOuTipo?.tipo_entrega;
+  return tipo === "retirada";
+}
+
+/**
+ * Rótulo humano de um status (fallback: o próprio código). Com o tipo do
+ * pedido, a retirada ganha os nomes dela.
+ */
+export function statusLabel(status, tipoEntrega) {
+  if (ehRetirada(tipoEntrega) && ROTULOS_RETIRADA[status]) return ROTULOS_RETIRADA[status];
   return ROTULOS[status] || String(status ?? "—");
 }
 
@@ -78,8 +102,12 @@ export function proximoStatus(status) {
   return STATUS_FLUXO[i + 1];
 }
 
-/** Rótulo do botão de avançar, ou null quando não há avanço possível. */
-export function rotuloAcao(status) {
+/**
+ * Rótulo do botão de avançar, ou null quando não há avanço possível. Com o
+ * tipo do pedido, a retirada ganha os botões dela.
+ */
+export function rotuloAcao(status, tipoEntrega) {
+  if (ehRetirada(tipoEntrega) && ACOES_RETIRADA[status]) return ACOES_RETIRADA[status];
   return ACOES[status] || null;
 }
 
@@ -113,19 +141,41 @@ export function transicaoValida(de, para) {
 
 /**
  * Agrupa a lista de pedidos por status, na ordem do fluxo + cancelado no
- * fim. Retorna [{ status, label, pedidos }] — só colunas com pedido, para
- * a tela não virar um mar de vazios.
+ * fim. Retorna [{ chave, status, label, pedidos }] — só colunas com pedido,
+ * para a tela não virar um mar de vazios.
+ *
+ * A retirada pronta tem coluna própria, "Pronto para retirar", logo depois
+ * de "Saiu para entrega" (rodada 291): o pedido que espera o cliente no
+ * balcão não está na rua. `chave` é única por coluna; `status` é o do banco.
  */
 export function agruparPorStatus(pedidos) {
   const lista = Array.isArray(pedidos) ? pedidos : [];
-  const ordem = [...STATUS_FLUXO, STATUS_CANCELADO];
-  return ordem
-    .map((status) => ({
+  const statusDe = (p) => p?.status ?? "recebido";
+  const colunas = [];
+  for (const status of [...STATUS_FLUXO, STATUS_CANCELADO]) {
+    if (status === "saiu_entrega") {
+      colunas.push({
+        chave: status,
+        status,
+        label: statusLabel(status),
+        pedidos: lista.filter((p) => statusDe(p) === status && !ehRetirada(p)),
+      });
+      colunas.push({
+        chave: "pronto_para_retirar",
+        status,
+        label: statusLabel(status, "retirada"),
+        pedidos: lista.filter((p) => statusDe(p) === status && ehRetirada(p)),
+      });
+      continue;
+    }
+    colunas.push({
+      chave: status,
       status,
       label: statusLabel(status),
-      pedidos: lista.filter((p) => (p?.status ?? "recebido") === status),
-    }))
-    .filter((col) => col.pedidos.length > 0);
+      pedidos: lista.filter((p) => statusDe(p) === status),
+    });
+  }
+  return colunas.filter((col) => col.pedidos.length > 0);
 }
 
 /** Monta o resumo de endereço em uma linha, pulando pedaços vazios. */
@@ -312,6 +362,54 @@ export async function haPedidoNovoDesde(desde) {
   }
 }
 
+/** Quantos ids de pedido vão em cada leitura das vendas canceladas. */
+export const LOTE_DE_PEDIDOS_DAS_VENDAS = 100;
+
+/**
+ * As vendas do delivery que foram canceladas no caixa (rodada 291, QA g3).
+ * O Fechamento do delivery cruza cada pedido entregue com a venda dele
+ * (`vendas.delivery_pedido_id`): a venda cancelada sai do vendido e aparece
+ * à parte. O pedido continua entregue, porque a entrega aconteceu.
+ *
+ * Recortada pelos pedidos que o Fechamento leu (ajuste da rodada 291, ponto 4
+ * da revisão): antes lia toda venda cancelada do delivery desde sempre, sem
+ * ordem, e o teto de linhas do PostgREST (1000) cortava a lista em ordem
+ * qualquer numa loja com histórico; a venda cancelada que ficasse de fora
+ * voltava a contar como vendida. Agora pergunta só pelos ids pedidos, em
+ * lotes de até 100 (a venda do pedido é única, UNIQUE em
+ * `delivery_pedido_id`, então cada lote devolve no máximo 100 linhas), em
+ * ordem. Sem id, não pergunta.
+ *
+ * A RLS de `vendas` deixa caixa, gerente e administrador. Campos explícitos
+ * (CLAUDE.md). Nunca lança; na falha de qualquer lote, `data: []` com o erro,
+ * e quem chama não pode tratar isso como "nada foi cancelado".
+ *
+ * @param {Array<string|number>} pedidoIds - os pedidos entregues lidos
+ * @returns {Promise<{ data: Array<object>, error: object|null }>} as linhas com
+ *   id, delivery_pedido_id, total, motivo_cancelamento e cancelada_em
+ */
+export async function listarVendasCanceladasDoDelivery(pedidoIds) {
+  const ids = [...new Set((Array.isArray(pedidoIds) ? pedidoIds : []).filter((id) => id != null).map(String))];
+  if (ids.length === 0) return { data: [], error: null };
+  const lotes = [];
+  for (let i = 0; i < ids.length; i += LOTE_DE_PEDIDOS_DAS_VENDAS) {
+    lotes.push(ids.slice(i, i + LOTE_DE_PEDIDOS_DAS_VENDAS));
+  }
+  try {
+    const respostas = await Promise.all(lotes.map((lote) => supabase
+      .from("vendas")
+      .select("id, delivery_pedido_id, total, motivo_cancelamento, cancelada_em")
+      .eq("cancelada", true)
+      .in("delivery_pedido_id", lote)
+      .order("delivery_pedido_id", { ascending: true })));
+    const falha = respostas.find((r) => r?.error);
+    if (falha) return { data: [], error: falha.error };
+    return { data: respostas.flatMap((r) => (Array.isArray(r?.data) ? r.data : [])), error: null };
+  } catch (error) {
+    return { data: [], error };
+  }
+}
+
 /**
  * Itens de um pedido (carregados sob demanda quando o operador abre o
  * cartão — evita puxar item de todo pedido de uma vez). Campos explícitos.
@@ -332,22 +430,72 @@ export async function carregarItensPedido(pedidoId) {
 }
 
 /**
+ * Quem está operando, para o registro: aceita o login em texto (como era) ou o
+ * usuário da sessão ({ username, name, role }). Pura.
+ *
+ * @param {string|{username?: string, name?: string, role?: string}|null|undefined} operador
+ * @returns {{ id: string|null, name: string|null, role: string|null }}
+ */
+export function quemOpera(operador) {
+  if (operador && typeof operador === "object") {
+    return {
+      id: operador.username ?? null,
+      name: operador.name ?? operador.username ?? null,
+      role: operador.role ?? null,
+    };
+  }
+  return { id: operador ?? null, name: operador ?? null, role: null };
+}
+
+/**
+ * A frase do registro da troca de etapa, como aparece em Logs: "Pedido
+ * 261224-011: Saiu para entrega para Entregue". Na retirada, com os nomes da
+ * retirada. Pura.
+ */
+export function fraseDaTrocaDeEtapa({ numero, de, para, tipoEntrega }) {
+  const quem = numero != null && String(numero).trim() ? `Pedido ${numero}` : "Pedido";
+  const para_ = statusLabel(para, tipoEntrega);
+  return de ? `${quem}: ${statusLabel(de, tipoEntrega)} para ${para_}` : `${quem}: ${para_}`;
+}
+
+const MSG_NAO_ENCONTRADO = "Não foi possível atualizar este pedido (não encontrado ou sem permissão).";
+export const MSG_MUDOU_EM_OUTRO_APARELHO =
+  "Este pedido mudou em outro aparelho. Atualize a lista e confira em que etapa ele está.";
+
+/**
+ * O que a tela diz quando a troca de etapa falha: o pedido que mudou em outro
+ * aparelho diz isso; o resto, o texto de sempre da tela. Pura.
+ */
+export function mensagemFalhaNaTroca(error, padrao) {
+  return error?.message === MSG_MUDOU_EM_OUTRO_APARELHO ? MSG_MUDOU_EM_OUTRO_APARELHO : padrao;
+}
+
+/**
  * Avança/muda o status de um pedido. Admin escreve direto (RLS RESTRICTIVE).
  * `updated_at` é tocado para o realtime/histórico. Nunca lança.
  *
- * `contexto` (opcional, retrocompatível): { operador, numero } só para a
- * AUDITORIA da transição em operator_logs (fire-and-forget — nunca bloqueia
- * nem quebra a operação; ver DELIVERY.md §Auditoria).
+ * `contexto` (opcional, retrocompatível): { de, operador, numero, tipoEntrega }.
+ *
+ * Com `de` (a etapa que a tela viu), a troca só vale se o pedido ainda está
+ * nela (rodada 291, QA g24): com o mesmo pedido aberto em duas abas, a
+ * segunda não regrava a troca. Se o pedido já está na etapa pedida, é sucesso
+ * (`jaEstava: true`) e não há registro novo; se está noutra, o erro diz que
+ * ele mudou em outro aparelho.
+ *
+ * O registro em operator_logs (fire-and-forget, nunca bloqueia; ver
+ * DELIVERY.md §Auditoria) leva a frase legível, o nome e o cargo de quem
+ * mudou, e só é escrito quando a etapa mudou de fato.
  */
 export async function atualizarStatusPedido(pedidoId, novoStatus, contexto = {}) {
   if (!pedidoId || !novoStatus) {
     return { data: null, error: new Error("Pedido ou status ausente.") };
   }
+  const de = contexto?.de;
   // Prevenção de erro (Princípio nº 1): se o chamador informa o status
   // atual (`contexto.de`), barra transição inválida antes do round-trip —
   // erro humano em vez de esperar a rejeição do trigger. Retrocompatível:
   // sem `de`, segue direto e o trigger (20260815) continua sendo a guarda.
-  if (contexto?.de && !transicaoValida(contexto.de, novoStatus)) {
+  if (de && !transicaoValida(de, novoStatus)) {
     return {
       data: null,
       error: new Error("Essa mudança de status não é permitida para este pedido."),
@@ -355,12 +503,17 @@ export async function atualizarStatusPedido(pedidoId, novoStatus, contexto = {})
   }
   try {
     const agora = new Date().toISOString();
-    const { data, error } = await lerComColunasNovas((campos) => supabase
-      .from("delivery_pedidos")
-      .update({ status: novoStatus, updated_at: agora })
-      .eq("id", pedidoId)
-      .select(campos)
-      .maybeSingle(), CAMPOS_PEDIDO);
+    const { data, error } = await lerComColunasNovas((campos) => {
+      let q = supabase
+        .from("delivery_pedidos")
+        .update({ status: novoStatus, updated_at: agora })
+        .eq("id", pedidoId);
+      // Só troca se ainda está na etapa que a tela viu. No Postgres, o
+      // segundo UPDATE simultâneo reavalia o filtro depois do primeiro e não
+      // acha a linha.
+      if (de) q = q.eq("status", de);
+      return q.select(campos).maybeSingle();
+    }, CAMPOS_PEDIDO);
     if (error) return { data: null, error };
     // DL2: supabase-js não lança quando o UPDATE não bate em nenhuma
     // linha (pedido de outro tenant sob a RLS RESTRICTIVE, ou id que já
@@ -369,17 +522,34 @@ export async function atualizarStatusPedido(pedidoId, novoStatus, contexto = {})
     // status no banco não mudou nada — sucesso falso. Trata como erro
     // pro chamador não seguir como se a transição tivesse acontecido.
     if (!data) {
-      return {
-        data: null,
-        error: new Error("Não foi possível atualizar este pedido (não encontrado ou sem permissão)."),
-      };
+      if (!de) return { data: null, error: new Error(MSG_NAO_ENCONTRADO) };
+      // Com `de`, a linha pode existir e só não estar mais naquela etapa:
+      // relê para saber se outra aba já fez a mesma troca.
+      const atual = await lerComColunasNovas((campos) => supabase
+        .from("delivery_pedidos")
+        .select(campos)
+        .eq("id", pedidoId)
+        .maybeSingle(), CAMPOS_PEDIDO);
+      if (atual.error || !atual.data) return { data: null, error: new Error(MSG_NAO_ENCONTRADO) };
+      if (atual.data.status === novoStatus) return { data: atual.data, error: null, jaEstava: true };
+      return { data: null, error: new Error(MSG_MUDOU_EM_OUTRO_APARELHO) };
     }
-    // Auditoria da transição (fire-and-forget, nunca bloqueia).
-    logAction(contexto?.operador, "delivery:status", {
-      pedido_id: pedidoId,
-      numero: contexto?.numero ?? data?.numero ?? null,
-      para: novoStatus,
-    });
+    // Registro da troca (fire-and-forget, nunca bloqueia). Mesma etapa de
+    // antes e de agora não é troca.
+    if (de !== novoStatus) {
+      const quem = quemOpera(contexto?.operador);
+      const numero = contexto?.numero ?? data?.numero ?? null;
+      const tipoEntrega = contexto?.tipoEntrega ?? data?.tipo_entrega;
+      logAction(quem.id, "delivery:status", {
+        msg: fraseDaTrocaDeEtapa({ numero, de, para: novoStatus, tipoEntrega }),
+        name: quem.name,
+        role: quem.role,
+        pedido_id: pedidoId,
+        numero,
+        de: de ?? null,
+        para: novoStatus,
+      });
+    }
     return { data, error: null };
   } catch (error) {
     return { data: null, error };
@@ -660,6 +830,45 @@ export function mensagemPedidoEmRota(pedido, loja = {}) {
 }
 
 /**
+ * Mensagem de "pronto para retirar" (rodada 291, g7). O pedido de retirada
+ * não sai para lugar nenhum: é o cliente que vem. Diz que está pronto, onde
+ * buscar (o endereço da loja, que o pedido de retirada leva no lugar do
+ * endereço de entrega) e quanto pagar na retirada.
+ *
+ * @param {object} pedido
+ * @param {{nome?: string}} loja
+ * @returns {string}
+ */
+export function mensagemPedidoProntoParaRetirar(pedido, loja = {}) {
+  const nome = String(loja?.nome ?? "").trim();
+  const cliente = String(pedido?.cliente_nome ?? "").trim();
+  const saudacao = cliente ? `Oi, ${cliente.split(" ")[0]}!` : "Oi!";
+
+  const linhas = [`${saudacao} ${nome ? `Aqui é da equipe ${nome}.` : ""}`.trim()];
+  linhas.push("");
+  linhas.push(`Seu pedido *${pedido?.numero ?? ""}* está pronto para retirar.`);
+
+  // Sem endereço da loja no cadastro, o pedido nasce com "Retirada no local"
+  // (criar_pedido_delivery): repetir isso como endereço não ajuda ninguém.
+  const onde = resumoEndereco(pedido);
+  if (onde && onde !== "Retirada no local") {
+    linhas.push("");
+    linhas.push(`*Retire em:* ${onde}`);
+  }
+
+  if (pedido?.forma_pagamento) {
+    linhas.push("");
+    const comoPaga = pagamentoNaFrase(pedido.forma_pagamento, pedido.cartao_tipo);
+    linhas.push(`Pagamento na retirada: ${formatarReais(pedido?.total)}${comoPaga ? ` ${comoPaga}` : ""}.`);
+    if (pedido.forma_pagamento === "dinheiro" && Number(pedido.troco_para) > 0) {
+      linhas.push(`Separamos troco para ${formatarReais(pedido.troco_para)}.`);
+    }
+  }
+
+  return linhas.join("\n").trim();
+}
+
+/**
  * A mensagem certa para o momento em que o pedido está. É isso que deixa
  * UM botão no cartão servir o pedido inteiro: quem aperta não escolhe
  * qual texto mandar, o estado do pedido já escolheu.
@@ -678,7 +887,9 @@ export function mensagemDoStatus(pedido, loja = {}, itens = []) {
     case "em_preparo":
       return mensagemPedidoAceito(pedido, loja, itens);
     case "saiu_entrega":
-      return mensagemPedidoEmRota(pedido, loja);
+      return ehRetirada(pedido)
+        ? mensagemPedidoProntoParaRetirar(pedido, loja)
+        : mensagemPedidoEmRota(pedido, loja);
     default: {
       // Pedido entregue ou cancelado: não há o que anunciar, mas a conversa
       // abre dizendo de onde vem, com o nome da loja quando há.
@@ -721,6 +932,9 @@ export function linkConfirmacaoWhatsApp(pedido, loja, itens) {
  * mesmo quando a troca de status falha depois: a venda já existe, e quem cuida
  * do estoque dela (useAvancarPedidoDelivery: o saldo e o rastro desde a
  * 20270306, a baixa no banco anterior) precisa saber disso.
+ *
+ * `operador`: o usuário da sessão ({ username, name, role }) ou o login em
+ * texto; vai para o registro da troca (quemOpera).
  * @returns {Promise<{ data: object|null, error: Error|null, proximo: string|null, etapa?: "venda", venda?: object|null }>}
  */
 export async function avancarPedido(pedido, operador) {
@@ -741,6 +955,7 @@ export async function avancarPedido(pedido, operador) {
     de: pedido.status,
     operador,
     numero: pedido.numero,
+    tipoEntrega: pedido.tipo_entrega,
   });
   return venda ? { data, error, proximo, venda } : { data, error, proximo };
 }
@@ -751,5 +966,6 @@ export function cancelarPedido(pedido, operador) {
     de: pedido?.status,
     operador,
     numero: pedido?.numero,
+    tipoEntrega: pedido?.tipo_entrega,
   });
 }

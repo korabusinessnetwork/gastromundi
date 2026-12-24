@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { LuRefreshCw, LuTriangleAlert } from "react-icons/lu";
 import { useCombosDelivery } from "@/features/delivery/hooks/useCombosDelivery";
 import { atualizarComboDelivery } from "@/features/delivery/dados/combosDelivery";
+import { motivoComboForaDoSite, situacaoNoSite } from "@/features/delivery/regras/noSiteDoDelivery";
 import CardComboDelivery from "./CardComboDelivery";
 import ModalComboDelivery from "./ModalComboDelivery";
 import "./SecaoCombosDelivery.css";
@@ -14,8 +15,14 @@ import "./SecaoCombosDelivery.css";
 // vendendo) e dar foto e descrição a ele. Desativado no Cadastro de
 // Combos não é vendido em lugar nenhum, e não aparece aqui.
 // ════════════════════════════════════════════════════════════════
-export default function SecaoCombosDelivery({ isAdmin, tenant, aviso }) {
+export default function SecaoCombosDelivery({
+  isAdmin, tenant, aviso, products = [], linhas = [], vitrine = null, onMudou,
+}) {
   const { combos, carregando, erro, recarregar, aplicar } = useCombosDelivery();
+  // Para dizer por que o combo está fora do site (rodada 291, g9): o
+  // catálogo do PDV e as chaves do delivery, pelo id do produto.
+  const produtosPorId = useMemo(() => new Map(products.map((p) => [String(p.id), p])), [products]);
+  const linhasPorProduto = useMemo(() => new Map(linhas.map((l) => [String(l.produto_id), l])), [linhas]);
   const [editando, setEditando] = useState(null);
   const [salvandoId, setSalvandoId] = useState(null);
 
@@ -31,6 +38,7 @@ export default function SecaoCombosDelivery({ isAdmin, tenant, aviso }) {
       return;
     }
     aplicar(combo.id, { disponivel_delivery: disponivel });
+    onMudou?.();
   };
 
   if (carregando) return null;
@@ -63,6 +71,13 @@ export default function SecaoCombosDelivery({ isAdmin, tenant, aviso }) {
           <CardComboDelivery
             key={c.id}
             combo={c}
+            situacao={situacaoNoSite({
+              chave: !!c.disponivel_delivery,
+              motivo: motivoComboForaDoSite(c, produtosPorId, linhasPorProduto),
+              vitrine,
+              tipo: "combos",
+              id: c.id,
+            })}
             isAdmin={isAdmin}
             salvando={salvandoId === c.id}
             onToggle={() => alternarSite(c)}

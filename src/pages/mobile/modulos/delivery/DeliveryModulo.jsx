@@ -15,9 +15,11 @@ import { useSessao } from "@/context/AppContext";
 import {
   STATUS_FLUXO,
   cancelarPedido,
+  ehRetirada,
   carregarItensPedido,
   formatarReais,
   linkWhatsAppDoPedido,
+  mensagemFalhaNaTroca,
   mensagemFalhaNaVenda,
   podeCancelar,
   proximoStatus,
@@ -35,6 +37,7 @@ import { usePedidosDelivery } from "@/features/delivery/hooks/usePedidosDelivery
 import { useAvancarPedidoDelivery } from "@/features/delivery/hooks/useAvancarPedidoDelivery";
 import { usePainelDePedidosAberto } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { focoRecente } from "@/features/delivery/regras/focoDoPedido";
+import { acessoAoDelivery } from "@/features/delivery/regras/acessoAoDelivery";
 import "../modulos.css";
 import "./DeliveryModulo.css";
 
@@ -58,12 +61,25 @@ import "./DeliveryModulo.css";
  * aviso por cima não aparece, porque o pedido já está aqui.
  */
 
+// O chip da retirada pronta (rodada 291) fica logo depois do "Saiu p/
+// entrega": o pedido que espera o cliente no balcão não está na rua.
+const PRONTO_PARA_RETIRAR = "pronto_para_retirar";
+const CHIPS = ["recebido", "em_preparo", "saiu_entrega", PRONTO_PARA_RETIRAR, "entregue"];
+
 const ROTULOS_CHIP = {
   recebido: "Recebidos",
   em_preparo: "Em preparo",
   saiu_entrega: "Saiu p/ entrega",
+  [PRONTO_PARA_RETIRAR]: "Pronto p/ retirar",
   entregue: "Entregues",
 };
+
+/** O chip em que o pedido aparece: a retirada pronta tem o dela. */
+function chipDoPedido(pedido) {
+  const status = pedido?.status;
+  if (status === "saiu_entrega" && ehRetirada(pedido)) return PRONTO_PARA_RETIRAR;
+  return status;
+}
 
 const VAZIOS = {
   recebido: {
@@ -80,6 +96,11 @@ const VAZIOS = {
     Icone: LuTruck,
     titulo: "Ninguém em rota agora",
     texto: "Pedidos que saíram para entrega aparecem aqui.",
+  },
+  [PRONTO_PARA_RETIRAR]: {
+    Icone: LuClock,
+    titulo: "Nenhuma retirada esperando",
+    texto: "Pedidos de retirada prontos ficam aqui até o cliente buscar.",
   },
   entregue: {
     Icone: LuCircleCheck,
@@ -113,8 +134,12 @@ function pedidosDoDia(pedidos) {
 }
 
 export default function DeliveryModulo({ onVoltar }) {
-  const { currentUser, tenant } = useSessao();
+  const { currentUser, tenant, moduloHabilitado } = useSessao();
   const central = usePainelDePedidosAberto();
+  // Quem vê os pedidos, anda com eles e cancela: a regra única do delivery, a
+  // mesma do computador (rodada 291). Antes o celular mostrava avançar e
+  // cancelar a quem entrasse, sem olhar o cargo.
+  const acesso = useMemo(() => acessoAoDelivery(currentUser, moduloHabilitado), [currentUser, moduloHabilitado]);
 
   // Fonte única da lista: o hook já carrega, assina o realtime e expõe o
   // recarregar manual. `pedidos` pode vir null quando a consulta falha.
@@ -130,11 +155,17 @@ export default function DeliveryModulo({ onVoltar }) {
   // entregador (saiu para entrega). Falha ao carregar não trava nada: a
   // mensagem sai sem essas duas partes.
   const [tempoPreparo, setTempoPreparo] = useState(null);
+  // A loja que não aceita retirada não precisa do chip da retirada vazio.
+  const [permiteRetirada, setPermiteRetirada] = useState(false);
   const [entregadores, setEntregadores] = useState([]);
   useEffect(() => {
     let vivo = true;
     carregarConfigDelivery()
-      .then(({ data }) => { if (vivo) setTempoPreparo(data?.tempo_preparo_min ?? null); })
+      .then(({ data }) => {
+        if (!vivo) return;
+        setTempoPreparo(data?.tempo_preparo_min ?? null);
+        setPermiteRetirada(Boolean(data?.permite_retirada));
+      })
       .catch(() => {});
     listarEntregadores().then(({ data }) => {
       if (vivo) setEntregadores(Array.isArray(data) ? data : []);
@@ -148,9 +179,14 @@ export default function DeliveryModulo({ onVoltar }) {
   // atrás fica guardado na central e não pode mudar o filtro de quem abre o
   // módulo pelo Mais depois.
   const foco = central?.foco;
+  // A retirada pronta abre no chip dela: o pedido do aviso é procurado na
+  // lista para saber o tipo.
+  const tipoDoFoco = foco ? (pedidosBrutos ?? []).find((p) => String(p?.id) === String(foco.id))?.tipo_entrega : undefined;
   useEffect(() => {
-    if (focoRecente(foco) && STATUS_FLUXO.includes(foco.status)) setFiltro(foco.status);
-  }, [foco]);
+    if (focoRecente(foco) && STATUS_FLUXO.includes(foco.status)) {
+      setFiltro(chipDoPedido({ status: foco.status, tipo_entrega: tipoDoFoco }));
+    }
+  }, [foco, tipoDoFoco]);
   const [expandidos, setExpandidos] = useState(() => new Set());
   const [itensCache, setItensCache] = useState({});
   const [processando, setProcessando] = useState({});
@@ -178,10 +214,10 @@ export default function DeliveryModulo({ onVoltar }) {
   }, []);
 
   const porStatus = useMemo(() => {
-    const grupos = { recebido: [], em_preparo: [], saiu_entrega: [], entregue: [] };
+    const grupos = { recebido: [], em_preparo: [], saiu_entrega: [], [PRONTO_PARA_RETIRAR]: [], entregue: [] };
     for (const pedido of pedidos) {
-      const status = grupos[pedido?.status] ? pedido.status : "recebido";
-      grupos[status].push(pedido);
+      const chip = chipDoPedido(pedido);
+      grupos[grupos[chip] ? chip : "recebido"].push(pedido);
     }
     // Fila, preparo e rota: o pedido mais antigo primeiro — é o próximo a
     // agir. Entregues: o mais recente no topo, como um registro do que
@@ -190,11 +226,15 @@ export default function DeliveryModulo({ onVoltar }) {
     grupos.recebido.sort(porCriacao);
     grupos.em_preparo.sort(porCriacao);
     grupos.saiu_entrega.sort(porCriacao);
+    grupos[PRONTO_PARA_RETIRAR].sort(porCriacao);
     grupos.entregue.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
     return grupos;
   }, [pedidos]);
 
   const lista = porStatus[filtro] ?? [];
+  const chipsVisiveis = CHIPS.filter(
+    (c) => c !== PRONTO_PARA_RETIRAR || permiteRetirada || porStatus[c].length > 0 || filtro === c,
+  );
 
   const emRota = porStatus.saiu_entrega.length;
   const hoje = pedidosDoDia(pedidos);
@@ -219,11 +259,12 @@ export default function DeliveryModulo({ onVoltar }) {
         tipo: "erro",
         texto: etapa === "venda"
           ? mensagemFalhaNaVenda(error)
-          : "Não foi possível atualizar o pedido. Toque para tentar de novo.",
+          : mensagemFalhaNaTroca(error, "Não foi possível atualizar o pedido. Toque para tentar de novo."),
       });
       return;
     }
-    setMensagem({ tipo: "ok", texto: `Pedido #${pedido.numero}: ${statusLabel(proximo).toLowerCase()}.` });
+    // A retirada fala de retirada (rodada 291).
+    setMensagem({ tipo: "ok", texto: `Pedido #${pedido.numero}: ${statusLabel(proximo, pedido.tipo_entrega).toLowerCase()}.` });
     await recarregar();
   };
 
@@ -234,11 +275,11 @@ export default function DeliveryModulo({ onVoltar }) {
     if (processando[pedido.id]) return;
     setProcessando((prev) => ({ ...prev, [pedido.id]: true }));
     setMensagem(null);
-    const { error } = await cancelarPedido(pedido, currentUser?.username);
+    const { error } = await cancelarPedido(pedido, currentUser);
     setProcessando((prev) => ({ ...prev, [pedido.id]: false }));
     setConfirmandoCancelarId(null);
     if (error) {
-      setMensagem({ tipo: "erro", texto: "Não foi possível cancelar o pedido. Toque para tentar de novo." });
+      setMensagem({ tipo: "erro", texto: mensagemFalhaNaTroca(error, "Não foi possível cancelar o pedido. Toque para tentar de novo.") });
       return;
     }
     setMensagem({ tipo: "ok", texto: `Pedido #${pedido.numero} cancelado.` });
@@ -295,21 +336,23 @@ export default function DeliveryModulo({ onVoltar }) {
         </div>
       </header>
 
-      <div className="mod-chips" role="tablist" aria-label="Etapa do pedido">
-        {STATUS_FLUXO.map((status) => (
-          <button
-            key={status}
-            type="button"
-            role="tab"
-            aria-selected={filtro === status}
-            className={`mod-chip${filtro === status ? " mod-chip--ativo" : ""}`}
-            onClick={() => setFiltro(status)}
-          >
-            {ROTULOS_CHIP[status]}
-            <span className="mod-chip__contador">{porStatus[status].length}</span>
-          </button>
-        ))}
-      </div>
+      {acesso.verPedidos && (
+        <div className="mod-chips" role="tablist" aria-label="Etapa do pedido">
+          {chipsVisiveis.map((status) => (
+            <button
+              key={status}
+              type="button"
+              role="tab"
+              aria-selected={filtro === status}
+              className={`mod-chip${filtro === status ? " mod-chip--ativo" : ""}`}
+              onClick={() => setFiltro(status)}
+            >
+              {ROTULOS_CHIP[status]}
+              <span className="mod-chip__contador">{porStatus[status].length}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {mensagem ? (
         <p
@@ -320,7 +363,15 @@ export default function DeliveryModulo({ onVoltar }) {
         </p>
       ) : null}
 
-      {carregando ? (
+      {!acesso.verPedidos ? (
+        <div className="mod-vazio">
+          <LuBike aria-hidden="true" />
+          <p className="mod-vazio__titulo">Pedidos do delivery</p>
+          <p className="mod-vazio__texto">
+            Os pedidos do delivery ficam com o caixa, o gerente e o administrador.
+          </p>
+        </div>
+      ) : carregando ? (
         <p className="mod-carregando">Carregando pedidos…</p>
       ) : erroCarga && pedidos.length === 0 ? (
         <div className="delivery-modulo__erroCarga">
@@ -376,6 +427,8 @@ export default function DeliveryModulo({ onVoltar }) {
                   itensInfo={itensCache[pedido.id]}
                   processando={Boolean(processando[pedido.id])}
                   confirmandoCancelar={confirmandoCancelarId === pedido.id}
+                  podeAvancar={acesso.avancar}
+                  podeCancelarNoCargo={acesso.cancelar}
                   onToggle={() => toggleItens(pedido)}
                   onAvancar={() => avancar(pedido)}
                   onPedirCancelar={() => pedirCancelar(pedido)}
@@ -409,6 +462,8 @@ function CartaoPedido({
   itensInfo,
   processando,
   confirmandoCancelar,
+  podeAvancar,
+  podeCancelarNoCargo,
   onToggle,
   onAvancar,
   onPedirCancelar,
@@ -416,14 +471,15 @@ function CartaoPedido({
   onVoltarCancelar,
 }) {
   const corClasse = classeCorStatus(pedido.status);
-  const acaoLabel = rotuloAcao(pedido.status);
+  const acaoLabel = podeAvancar ? rotuloAcao(pedido.status, pedido.tipo_entrega) : null;
   const endereco = resumoEndereco(pedido);
   // A mesma mensagem do computador, com o nome da loja, o tempo de preparo,
   // o entregador e a etapa do pedido (confirmação, saiu para entrega). A
   // lista de itens entra quando o cartão já foi aberto, que é quando ela foi
   // buscada.
   const zap = linkWhatsAppDoPedido(pedido, loja, itensInfo?.dados ?? []);
-  const podeCancelarPedido = podeCancelar(pedido.status);
+  // Cancelar é da gerência (regras/acessoAoDelivery.js).
+  const podeCancelarPedido = podeCancelarNoCargo && podeCancelar(pedido.status);
   const temAcoes = Boolean(acaoLabel) || Boolean(zap) || podeCancelarPedido;
 
   return (
@@ -450,7 +506,7 @@ function CartaoPedido({
 
         <div className="delivery-modulo__rodapeCartao">
           <span className={`mod-badge mod-badge--${classeBadge(pedido.status)}`}>
-            {statusLabel(pedido.status)}
+            {statusLabel(pedido.status, pedido.tipo_entrega)}
           </span>
           <span className="delivery-modulo__toggleItens">
             {expandido ? "Ocultar itens" : "Ver itens"}
