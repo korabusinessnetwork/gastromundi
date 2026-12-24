@@ -11,6 +11,7 @@ import {
 import "./CombosView.css";
 import ModalCombo from "./combos/ModalCombo";
 import { fmtBRL } from "./combos/apoio";
+import { resumoDoCombo } from "@/features/cardapio/regras/composicaoDoCombo";
 
 export default function CombosView({ sz }) {
   const { products } = useCatalogo();
@@ -128,13 +129,6 @@ export default function CombosView({ sz }) {
         ) : (
           <div className="combos-view__lista">
             {listafiltrada.map(c => {
-              const prod = prodMap[c.item_principal_id];
-              const qtdSubs = c.combo_subprodutos?.length ?? 0;
-              const qtdProds = c.combo_produtos?.length ?? 0;
-              const compParts = [];
-              if (qtdProds > 0) compParts.push(`${qtdProds} produto${qtdProds !== 1 ? "s" : ""}`);
-              if (qtdSubs > 0) compParts.push(`${qtdSubs} subproduto${qtdSubs !== 1 ? "s" : ""}`);
-              const composicao = compParts.join(" · ") || "só o principal";
               return (
                 <div
                   key={c.id}
@@ -149,7 +143,7 @@ export default function CombosView({ sz }) {
                   <div className="combos-view__card-corpo">
                     <div className="combos-view__card-nome">{c.nome}</div>
                     <div className="combos-view__card-info">
-                      {prod?.name ?? "Produto removido"} · {composicao}
+                      {resumoDoCombo(c, prodMap)}
                     </div>
                   </div>
 

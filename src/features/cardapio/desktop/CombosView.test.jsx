@@ -6,7 +6,7 @@
 // `salvar_combo`. Junto vão os dois outros defeitos da mesma tela: falha de carga virava
 // "Nenhum combo criado", e o toggle Ativo/Inativo mudava a tela sem mudar o
 // banco.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, onTestFinished } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -24,6 +24,7 @@ vi.mock("@/lib/supabase", async () => {
 
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
 import CombosView from "./CombosView";
+import { RECUSAS_DO_COMBO } from "@/features/cardapio/regras/composicaoDoCombo";
 
 const sz = { pad: 16, padSm: 8, fontSm: 12, fontBase: 14, fontLg: 18 };
 
@@ -131,11 +132,11 @@ describe("CombosView, editar combo (B2)", () => {
   // navegador: quem garante "tudo ou nada" é o banco, coberto pelo guard
   // salvarComboSqlGuard.test.js. Aqui fica o contrato da tela.
 
-  /** Nenhuma escrita direta nas tabelas do combo: tudo passa pela RPC. */
+  /** Nenhuma escrita direta nas tabelas do combo nem nas escolhas: tudo passa pela RPC. */
   function escritasDiretas() {
     return mockSupabase.current.calls.filter(
       (c) => ["insert", "update", "delete", "upsert"].includes(c.method)
-        && ["combos", "combo_subprodutos", "combo_produtos"].includes(c.table),
+        && ["combos", "combo_subprodutos", "combo_produtos", "grupos_escolha", "grupo_escolha_itens"].includes(c.table),
     );
   }
 
@@ -157,6 +158,7 @@ describe("CombosView, editar combo (B2)", () => {
       p_item_principal_id: 7,
       p_subprodutos: [{ subproduto_id: SUB.id, quantidade: 1, preco_customizado: null }],
       p_produtos: [],
+      p_grupos: [],
     });
     expect(escritasDiretas()).toHaveLength(0);
   });
@@ -252,5 +254,145 @@ describe("CombosView, editar combo não apaga composição nem escolhas", () => 
     expect(criar).toBeEnabled();
     await user.click(criar);
     await waitFor(() => expect(rpcDoCombo()).toHaveLength(1));
+  });
+});
+
+// Rodada 296 (g11 do QA de 24/12/2026): a tela deixava salvar o combo só com o
+// principal, ou só com grupos de escolha, e o banco recusava; e as escolhas
+// iam numa segunda chamada, depois do combo já gravado. Agora tela e banco
+// aceitam o mesmo (regras/composicaoDoCombo.js) e as escolhas vão junto.
+describe("CombosView, combo só de escolhas e combo só com o principal (rodada 296)", () => {
+  const COMBO_ESCOLHAS = {
+    id: 2,
+    nome: "Monte seu lanche",
+    item_principal_id: null,
+    modo: "combo",
+    preco_total: 30,
+    ativo: true,
+    combo_subprodutos: [],
+    combo_produtos: [],
+    grupos_escolha: [{ id: "g1" }],
+  };
+  const grupoLanche = (minimo) => ({
+    id: "g1", produto_id: null, combo_id: 2, nome: "Lanche", minimo, maximo: 1, origem: "lista",
+    categoria: null, regra_preco: "soma", ordem: 0,
+    grupo_escolha_itens: [{ id: "i1", produto_id: 7, preco_customizado: null, ordem: 0, ativo: true }],
+  });
+
+  function rpcDoCombo() {
+    return mockSupabase.current.calls.filter((c) => c.rpc === "salvar_combo");
+  }
+  function escritasNasEscolhas() {
+    return mockSupabase.current.calls.filter(
+      (c) => ["insert", "update", "delete", "upsert"].includes(c.method)
+        && ["grupos_escolha", "grupo_escolha_itens"].includes(c.table),
+    );
+  }
+
+  async function editarComboDeEscolhas(minimo) {
+    mockSupabase.current.setTableResult("combos", { data: [COMBO_ESCOLHAS], error: null });
+    mockSupabase.current.setTableResult("subprodutos", { data: [SUB], error: null });
+    mockSupabase.current.setTableHandler("grupos_escolha", ({ method }) =>
+      method === "select" ? { data: [grupoLanche(minimo)], error: null } : undefined);
+    renderWithProviders(<CombosView sz={sz} />);
+    await screen.findByText("Monte seu lanche");
+    const user = userEvent.setup();
+    await user.click(screen.getByTitle("Editar combo"));
+    await screen.findByText("Editar Combo");
+    await screen.findByDisplayValue("Lanche");
+    return user;
+  }
+
+  async function abrirNovo(user) {
+    await montarComCombo();
+    await user.click(screen.getByRole("button", { name: /criar combo/i }));
+    await user.type(await screen.findByPlaceholderText(/combo x-burguer clássico/i), "Combo novo");
+  }
+
+  it("a lista diz o que o combo só de escolhas tem, em vez de 'Produto removido · só o principal'", async () => {
+    mockSupabase.current.setTableResult("combos", { data: [COMBO_ESCOLHAS], error: null });
+    mockSupabase.current.setTableResult("subprodutos", { data: [SUB], error: null });
+    renderWithProviders(<CombosView sz={sz} />);
+    expect(await screen.findByText("Sem produto principal · 1 escolha")).toBeInTheDocument();
+    expect(screen.queryByText(/produto removido/i)).not.toBeInTheDocument();
+  });
+
+  it("combo só de escolhas grava o combo e as escolhas numa chamada só, sem escrever nas escolhas por fora", async () => {
+    mockSupabase.current.setRpcResult("salvar_combo", { data: COMBO_ESCOLHAS.id, error: null });
+    const user = await editarComboDeEscolhas(1);
+
+    await user.click(screen.getByRole("button", { name: /salvar alterações/i }));
+
+    await waitFor(() => expect(screen.queryByText("Editar Combo")).not.toBeInTheDocument());
+    expect(rpcDoCombo()).toHaveLength(1);
+    expect(rpcDoCombo()[0].args[0]).toMatchObject({
+      p_combo_id: 2,
+      p_item_principal_id: null,
+      p_subprodutos: [],
+      p_produtos: [],
+      p_preco_total: 30,
+      p_grupos: [{ nome: "Lanche", minimo: 1, maximo: 1, origem: "lista", itens: [{ produto_id: 7, preco_customizado: null, ativo: true }] }],
+    });
+    expect(escritasNasEscolhas()).toHaveLength(0);
+  });
+
+  it("combo só com escolhas opcionais é recusado na tela, com a frase do banco, sem chamar o banco", async () => {
+    const user = await editarComboDeEscolhas(0);
+
+    await user.click(screen.getByRole("button", { name: /salvar alterações/i }));
+
+    expect(await screen.findByText(RECUSAS_DO_COMBO.escolhaObrigatoria)).toBeInTheDocument();
+    expect(rpcDoCombo()).toHaveLength(0);
+    expect(screen.getByText("Editar Combo")).toBeInTheDocument();
+  });
+
+  it("combo novo só com o produto principal vai para o banco, com as escolhas vazias", async () => {
+    mockSupabase.current.setRpcResult("salvar_combo", { data: "c-novo", error: null });
+    const user = userEvent.setup();
+    await abrirNovo(user);
+    await user.type(screen.getByPlaceholderText("Buscar produto..."), "X-B");
+    await user.click(await screen.findByRole("button", { name: /x-burguer/i }));
+
+    await user.click(screen.getAllByRole("button", { name: /criar combo/i }).at(-1));
+
+    await waitFor(() => expect(rpcDoCombo()).toHaveLength(1));
+    expect(rpcDoCombo()[0].args[0]).toMatchObject({
+      p_item_principal_id: 7, p_subprodutos: [], p_produtos: [], p_grupos: [], p_preco_total: 20,
+    });
+  });
+
+  it("combo vazio é recusado na tela com a mesma frase do banco", async () => {
+    const user = userEvent.setup();
+    await abrirNovo(user);
+    await user.type(screen.getByLabelText(/preço fixo do combo/i), "25");
+
+    await user.click(screen.getAllByRole("button", { name: /criar combo/i }).at(-1));
+
+    expect(await screen.findByText(RECUSAS_DO_COMBO.vazio)).toBeInTheDocument();
+    expect(rpcDoCombo()).toHaveLength(0);
+  });
+
+  it("banco ainda sem a migration e as escolhas falham: avisa, e salvar de novo atualiza o mesmo combo", async () => {
+    const user = userEvent.setup();
+    await abrirNovo(user);
+    await user.type(screen.getByPlaceholderText("Buscar produto..."), "X-B");
+    await user.click(await screen.findByRole("button", { name: /x-burguer/i }));
+    // A primeira chamada de cada salvar é a nova (com p_grupos), que o banco antigo não conhece.
+    const original = mockSupabase.current.rpc.getMockImplementation();
+    onTestFinished(() => mockSupabase.current.rpc.mockImplementation(original));
+    mockSupabase.current.rpc.mockImplementation((name, params) => {
+      mockSupabase.current.calls.push({ rpc: name, args: [params] });
+      return Promise.resolve("p_grupos" in params
+        ? { data: null, error: { code: "PGRST202", message: "Could not find the function" } }
+        : { data: "c-antigo", error: null });
+    });
+    mockSupabase.current.setTableError("grupos_escolha", { message: "network error" });
+
+    await user.click(screen.getAllByRole("button", { name: /criar combo/i }).at(-1));
+    expect(await screen.findByText(/o combo foi salvo, mas não deu para salvar as escolhas/i)).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole("button", { name: /criar combo/i }).at(-1));
+    await waitFor(() => expect(rpcDoCombo()).toHaveLength(4));
+    expect(rpcDoCombo()[3].args[0].p_combo_id).toBe("c-antigo");
   });
 });

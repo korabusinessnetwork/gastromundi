@@ -1,0 +1,132 @@
+import { describe, it, expect } from "vitest";
+import {
+  RECUSAS_DO_COMBO,
+  grupoGaranteEscolha,
+  recusaDoCombo,
+  resumoDoCombo,
+} from "./composicaoDoCombo";
+
+// Rodada 296 (g11 do QA de 24/12/2026): a tela deixava salvar o combo só com o
+// principal, ou só com grupos de escolha, e o banco recusava. A regra agora é
+// uma só, sobre os mesmos argumentos que vão para `salvar_combo`, e o banco
+// levanta as mesmas frases (guarda comboSoDeEscolhasSqlGuard.test.js).
+
+const OBRIGATORIA = {
+  nome: "Bebida",
+  minimo: 1,
+  maximo: 1,
+  origem: "lista",
+  categoria: null,
+  regra_preco: "soma",
+  itens: [{ produto_id: 5, preco_customizado: null, ativo: true }],
+};
+
+/** Argumentos de um combo válido com principal, para variar um campo por vez. */
+function args(extra = {}) {
+  return {
+    p_combo_id: null,
+    p_nome: "Combo",
+    p_item_principal_id: 7,
+    p_modo: "combo",
+    p_preco_total: 25,
+    p_subprodutos: [],
+    p_produtos: [],
+    p_grupos: [],
+    ...extra,
+  };
+}
+
+describe("recusaDoCombo, o que o combo precisa ter", () => {
+  it("combo só com o produto principal vale (promoção do produto, modo substituir)", () => {
+    expect(recusaDoCombo(args())).toBeNull();
+    expect(recusaDoCombo(args({ p_modo: "substituir" }))).toBeNull();
+  });
+
+  it("combo com principal e só uma escolha, sem outros itens, vale", () => {
+    expect(recusaDoCombo(args({ p_grupos: [OBRIGATORIA] }))).toBeNull();
+  });
+
+  it("combo só de escolhas, sem principal nem composição, vale com uma escolha obrigatória com opções", () => {
+    expect(recusaDoCombo(args({ p_item_principal_id: null, p_grupos: [OBRIGATORIA] }))).toBeNull();
+  });
+
+  it("escolha pela categoria inteira conta quando a categoria está escolhida", () => {
+    const porCategoria = { ...OBRIGATORIA, origem: "categoria", categoria: "Bebidas", itens: [] };
+    expect(recusaDoCombo(args({ p_item_principal_id: null, p_grupos: [porCategoria] }))).toBeNull();
+  });
+
+  it("combo com outro produto ou subproduto e sem principal continua valendo", () => {
+    expect(recusaDoCombo(args({ p_item_principal_id: null, p_produtos: [{ produto_id: 9, quantidade: 1 }] }))).toBeNull();
+    expect(recusaDoCombo(args({ p_item_principal_id: null, p_subprodutos: [{ subproduto_id: "s", quantidade: 1 }] }))).toBeNull();
+  });
+
+  it("combo vazio, sem nada fixo e sem escolha, é recusado", () => {
+    expect(recusaDoCombo(args({ p_item_principal_id: null }))).toBe(RECUSAS_DO_COMBO.vazio);
+    expect(recusaDoCombo(args({ p_item_principal_id: null, p_grupos: undefined }))).toBe(RECUSAS_DO_COMBO.vazio);
+  });
+
+  it("só escolhas opcionais não bastam: o cliente levaria o combo sem nada", () => {
+    const opcional = { ...OBRIGATORIA, minimo: 0 };
+    expect(recusaDoCombo(args({ p_item_principal_id: null, p_grupos: [opcional] })))
+      .toBe(RECUSAS_DO_COMBO.escolhaObrigatoria);
+  });
+
+  it("escolha obrigatória sem opção também não basta", () => {
+    const semOpcao = { ...OBRIGATORIA, itens: [] };
+    const semCategoria = { ...OBRIGATORIA, origem: "categoria", categoria: "  ", itens: [] };
+    expect(recusaDoCombo(args({ p_item_principal_id: null, p_grupos: [semOpcao, semCategoria] })))
+      .toBe(RECUSAS_DO_COMBO.escolhaObrigatoria);
+  });
+
+  it("uma escolha que garante basta, mesmo com outras opcionais junto", () => {
+    const opcional = { ...OBRIGATORIA, minimo: 0 };
+    expect(recusaDoCombo(args({ p_item_principal_id: null, p_grupos: [opcional, OBRIGATORIA] }))).toBeNull();
+  });
+
+  it("nome vazio, substituir sem principal e preço zerado têm a frase de sempre, na ordem do banco", () => {
+    expect(recusaDoCombo(args({ p_nome: "   " }))).toBe("Informe o nome do combo.");
+    expect(recusaDoCombo(args({ p_modo: "substituir", p_item_principal_id: null, p_grupos: [OBRIGATORIA] })))
+      .toBe("Para substituir um produto, escolha o produto principal.");
+    expect(recusaDoCombo(args({ p_preco_total: 0 }))).toBe("Informe o preço do combo.");
+    expect(recusaDoCombo(args({ p_preco_total: null }))).toBe("Informe o preço do combo.");
+    // O vazio vem antes do preço: quem não pôs nada ouve primeiro o que falta no combo.
+    expect(recusaDoCombo(args({ p_item_principal_id: null, p_preco_total: 0 }))).toBe(RECUSAS_DO_COMBO.vazio);
+  });
+
+  it("as frases não têm travessão", () => {
+    for (const frase of Object.values(RECUSAS_DO_COMBO)) expect(frase).not.toContain("—");
+  });
+});
+
+describe("grupoGaranteEscolha", () => {
+  it("pede mínimo 1 ou mais e alguma opção", () => {
+    expect(grupoGaranteEscolha(OBRIGATORIA)).toBe(true);
+    expect(grupoGaranteEscolha({ ...OBRIGATORIA, minimo: 0 })).toBe(false);
+    expect(grupoGaranteEscolha({ ...OBRIGATORIA, itens: [] })).toBe(false);
+    expect(grupoGaranteEscolha({ ...OBRIGATORIA, origem: "categoria", categoria: null, itens: [] })).toBe(false);
+    expect(grupoGaranteEscolha(null)).toBe(false);
+  });
+});
+
+describe("resumoDoCombo, a linha do combo na lista", () => {
+  const produtos = { 7: { name: "X-Burguer" } };
+
+  it("combo só de escolhas não diz mais 'Produto removido · só o principal'", () => {
+    const combo = { item_principal_id: null, combo_produtos: [], combo_subprodutos: [], grupos_escolha: [{ id: "g1" }, { id: "g2" }] };
+    expect(resumoDoCombo(combo, produtos)).toBe("Sem produto principal · 2 escolhas");
+  });
+
+  it("combo com principal e uma escolha conta a escolha", () => {
+    const combo = { item_principal_id: 7, combo_produtos: [], combo_subprodutos: [], grupos_escolha: [{ id: "g1" }] };
+    expect(resumoDoCombo(combo, produtos)).toBe("X-Burguer · 1 escolha");
+  });
+
+  it("combo só com o principal continua dizendo isso", () => {
+    expect(resumoDoCombo({ item_principal_id: 7 }, produtos)).toBe("X-Burguer · só o principal");
+  });
+
+  it("principal apagado do cadastro continua avisado", () => {
+    const combo = { item_principal_id: 99, combo_produtos: [{}], combo_subprodutos: [{}, {}] };
+    expect(resumoDoCombo(combo, produtos)).toBe("Produto removido · 1 produto · 2 subprodutos");
+  });
+});

@@ -7,7 +7,8 @@ vi.mock("@/lib/supabase", async () => {
   return { supabase: mockSupabase.current };
 });
 
-import { argumentosSalvarCombo, precoCustomizado, mensagemDeRecusa, salvarCombo } from "./combos";
+import { argumentosSalvarCombo, precoCustomizado, mensagemDeRecusa, salvarCombo, recusaDoCombo } from "./combos";
+import { RECUSAS_DO_COMBO } from "../regras/composicaoDoCombo";
 
 const MODAL = {
   comboId: null,
@@ -17,6 +18,24 @@ const MODAL = {
   precoTotal: 52.5,
   itens: [{ subproduto: { id: "sub-1" }, quantidade: 2, usarCustom: false, precoCustom: "" }],
   itensProd: [{ produto: { id: "9" }, quantidade: 1, usarCustom: true, precoCustom: "8,50" }],
+  grupos: [],
+};
+
+/** Grupo como o editor guarda (shape do app), com uma opção sem produto que não vai. */
+const GRUPO_DO_EDITOR = {
+  id: "g-velho",
+  _key: "k1",
+  nome: "  Bebida  ",
+  minimo: 1,
+  maximo: 1,
+  origem: "lista",
+  categoria: "ignorada na lista",
+  regraPreco: "xyz",
+  itens: [
+    { id: "i-velho", produtoId: "5", preco: 0, ativo: true },
+    { produtoId: "6", preco: "2.5", ativo: false },
+    { produtoId: null, preco: 9 },
+  ],
 };
 
 beforeEach(() => {
@@ -49,7 +68,31 @@ describe("argumentosSalvarCombo", () => {
       p_preco_total: 52.5,
       p_subprodutos: [{ subproduto_id: "sub-1", quantidade: 2, preco_customizado: null }],
       p_produtos: [{ produto_id: 9, quantidade: 1, preco_customizado: 8.5 }],
+      p_grupos: [],
     });
+  });
+
+  it("leva os grupos de escolha na mesma chamada, já no formato das tabelas (rodada 296)", () => {
+    const porCategoria = { nome: "", minimo: 0, maximo: 0, origem: "categoria", categoria: "Sobremesas", regraPreco: "maior", itens: [{ produtoId: 1 }] };
+    expect(argumentosSalvarCombo({ ...MODAL, grupos: [GRUPO_DO_EDITOR, porCategoria] }).p_grupos).toEqual([
+      {
+        nome: "Bebida", minimo: 1, maximo: 1, origem: "lista", categoria: null, regra_preco: "soma",
+        itens: [
+          { produto_id: 5, preco_customizado: null, ativo: true },
+          { produto_id: 6, preco_customizado: 2.5, ativo: false },
+        ],
+      },
+      { nome: "Escolha", minimo: 0, maximo: 0, origem: "categoria", categoria: "Sobremesas", regra_preco: "maior", itens: [] },
+    ]);
+  });
+
+  it("máximo abaixo do mínimo sobe até ele; zero continua sem limite", () => {
+    const [faixa, semLimite] = argumentosSalvarCombo({
+      ...MODAL,
+      grupos: [{ ...GRUPO_DO_EDITOR, minimo: 3, maximo: 1 }, { ...GRUPO_DO_EDITOR, minimo: 2, maximo: 0 }],
+    }).p_grupos;
+    expect([faixa.minimo, faixa.maximo]).toEqual([3, 3]);
+    expect([semLimite.minimo, semLimite.maximo]).toEqual([2, 0]);
   });
 
   it("na edição leva o id do combo", () => {
@@ -72,11 +115,58 @@ describe("mensagemDeRecusa", () => {
   });
 });
 
+describe("recusaDoCombo", () => {
+  it("é a regra pura sobre os argumentos que vão para o banco", () => {
+    expect(recusaDoCombo(MODAL)).toBeNull();
+    expect(recusaDoCombo({ ...MODAL, principal: null, itens: [], itensProd: [] })).toBe(RECUSAS_DO_COMBO.vazio);
+    // A opção sem produto não vai para o banco, então também não conta aqui.
+    const soSemProduto = { ...GRUPO_DO_EDITOR, itens: [{ produtoId: null }] };
+    expect(recusaDoCombo({ ...MODAL, principal: null, itens: [], itensProd: [], grupos: [soSemProduto] }))
+      .toBe(RECUSAS_DO_COMBO.escolhaObrigatoria);
+    expect(recusaDoCombo({ ...MODAL, principal: null, itens: [], itensProd: [], grupos: [GRUPO_DO_EDITOR] })).toBeNull();
+  });
+});
+
 describe("salvarCombo", () => {
-  it("chama a RPC uma vez e devolve o id", async () => {
+  function chamadas() {
+    return mockSupabase.current.calls.filter((c) => c.rpc === "salvar_combo");
+  }
+
+  it("chama a RPC uma vez, com os grupos, e não grava grupo direto na tabela", async () => {
     mockSupabase.current.setRpcResult("salvar_combo", { data: "c-9", error: null });
-    await expect(salvarCombo(MODAL)).resolves.toBe("c-9");
-    expect(mockSupabase.current.calls.filter((c) => c.rpc === "salvar_combo")).toHaveLength(1);
+    await expect(salvarCombo({ ...MODAL, grupos: [GRUPO_DO_EDITOR] })).resolves.toEqual({ comboId: "c-9", escolhasSalvas: true });
+    expect(chamadas()).toHaveLength(1);
+    expect(chamadas()[0].args[0].p_grupos).toHaveLength(1);
+    expect(mockSupabase.current.calls.some((c) => ["grupos_escolha", "grupo_escolha_itens"].includes(c.table))).toBe(false);
+  });
+
+  it("banco ainda sem a migration 20270346: cai no caminho de antes, sem p_grupos, e grava os grupos depois", async () => {
+    mockSupabase.current.rpc
+      .mockImplementationOnce((name, params) => {
+        mockSupabase.current.calls.push({ rpc: name, args: [params] });
+        return Promise.resolve({ data: null, error: { code: "PGRST202", message: "Could not find the function public.salvar_combo" } });
+      });
+    mockSupabase.current.setRpcResult("salvar_combo", { data: "c-antigo", error: null });
+
+    await expect(salvarCombo({ ...MODAL, grupos: [GRUPO_DO_EDITOR] })).resolves.toEqual({ comboId: "c-antigo", escolhasSalvas: true });
+    expect(chamadas()).toHaveLength(2);
+    expect(chamadas()[0].args[0]).toHaveProperty("p_grupos");
+    expect(chamadas()[1].args[0]).not.toHaveProperty("p_grupos");
+    expect(mockSupabase.current.calls.some((c) => c.table === "grupos_escolha" && c.method === "insert")).toBe(true);
+  });
+
+  it("no caminho de antes, grupo que falha devolve o id para salvar de novo sem criar outro combo", async () => {
+    mockSupabase.current.rpc
+      .mockImplementationOnce(() => Promise.resolve({ data: null, error: { code: "42883", message: "function does not exist" } }));
+    mockSupabase.current.setRpcResult("salvar_combo", { data: "c-antigo", error: null });
+    mockSupabase.current.setTableError("grupos_escolha", { message: "network error" });
+
+    await expect(salvarCombo({ ...MODAL, grupos: [GRUPO_DO_EDITOR] })).resolves.toEqual({ comboId: "c-antigo", escolhasSalvas: false });
+  });
+
+  it("função sumida também no caminho de antes vira frase, não inglês técnico", async () => {
+    mockSupabase.current.setRpcError("salvar_combo", { code: "PGRST202", message: "Could not find the function" });
+    await expect(salvarCombo(MODAL)).rejects.toThrow(/não deu para salvar o combo agora/i);
   });
 
   it("recusa vira exceção com a frase da tela", async () => {

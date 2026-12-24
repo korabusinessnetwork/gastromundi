@@ -56,10 +56,12 @@ BEGIN
   PERFORM teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
   BEGIN
-    PERFORM public.salvar_combo(NULL, 'Vazio', 101, 'combo', 10, '[]', '[]');
+    -- Desde a 20270346 (rodada 296) o combo só com o principal vale; vazio é
+    -- sem principal, sem item e sem escolha (cenário 171).
+    PERFORM public.salvar_combo(NULL, 'Vazio', NULL, 'combo', 10, '[]', '[]', '[]');
     RAISE EXCEPTION 'FALHOU: 4. combo sem item passou';
   EXCEPTION WHEN raise_exception THEN
-    PERFORM teste.conferir(SQLERRM = 'Adicione ao menos um produto ou subproduto ao combo.', '4. combo sem item é recusado com a frase certa');
+    PERFORM teste.conferir(SQLERRM = 'O combo está vazio. Escolha o produto principal, adicione outro produto ou subproduto, ou crie uma escolha para o cliente.', '4. combo sem item é recusado com a frase certa');
   END;
   BEGIN
     PERFORM public.salvar_combo(NULL, 'Zero', 101, 'combo', 10, '[]', '[{"produto_id":102,"quantidade":0}]');

@@ -1,0 +1,90 @@
+// O que um combo precisa ter para ser salvo (rodada 296, g11 do QA de
+// 24/12/2026). A tela e o banco (`salvar_combo`, migration 20270346) aceitam
+// exatamente o mesmo: a regra roda sobre os mesmos argumentos que vão para o
+// banco, e o banco levanta as mesmas frases (comboSoDeEscolhasSqlGuard cobra).
+//
+// Decisão da rodada (specs/combo-so-de-escolhas.md):
+// - vale o combo que tem alguma coisa fixa: o produto principal, outro produto
+//   ou um subproduto. Só o principal vale: é a promoção do produto ("Substituir
+//   produto" com preço próprio), e o PDV, a vitrine, a baixa e a Cozinha já
+//   tratam o combo pelo principal;
+// - sem nada fixo, vale o combo só de escolhas (o cliente monta), desde que ao
+//   menos uma escolha garanta que o cliente leva alguma coisa: mínimo 1 ou
+//   mais, com opção para escolher. Só escolhas opcionais, ou escolha sem
+//   opção, deixariam vender o combo vazio.
+
+export const RECUSAS_DO_COMBO = Object.freeze({
+  nome: "Informe o nome do combo.",
+  substituirSemPrincipal: "Para substituir um produto, escolha o produto principal.",
+  vazio: "O combo está vazio. Escolha o produto principal, adicione outro produto ou subproduto, ou crie uma escolha para o cliente.",
+  escolhaObrigatoria: "No combo só de escolhas, ao menos uma escolha precisa ter opções e mínimo 1 ou mais, para o cliente sempre levar alguma coisa.",
+  preco: "Informe o preço do combo.",
+});
+
+/**
+ * Só o banco levanta: a aba aberta antes do deploy chama `salvar_combo` sem
+ * os grupos e grava as escolhas depois, numa segunda chamada. Sem nada fixo
+ * no combo, isso deixaria o combo salvo vazio até a segunda chamada chegar.
+ */
+export const RECUSA_ABA_ANTIGA =
+  "Para salvar combo só de escolhas, recarregue a página. Se esta frase voltar, espere uns minutos: a atualização do sistema ainda está chegando.";
+
+const TEM_LETRA = /\S/;
+
+/**
+ * O grupo garante que o cliente leva alguma coisa: pede ao menos uma escolha
+ * e tem o que escolher (a lista com opção, ou a categoria escolhida).
+ *
+ * @param {object} grupo - no formato que vai para o banco (gruposParaGravar)
+ */
+export function grupoGaranteEscolha(grupo) {
+  if (!grupo || !(Number(grupo.minimo) >= 1)) return false;
+  if (grupo.origem === "categoria") return typeof grupo.categoria === "string" && TEM_LETRA.test(grupo.categoria);
+  return Array.isArray(grupo.itens) && grupo.itens.length > 0;
+}
+
+/**
+ * A frase da recusa, ou null quando o combo pode ser salvo. A ordem é a do
+ * banco: nome, substituir sem principal, o que o combo tem, preço.
+ *
+ * @param {object} args - os argumentos de `salvar_combo` (argumentosSalvarCombo)
+ * @returns {string|null}
+ */
+export function recusaDoCombo(args) {
+  if (!TEM_LETRA.test(String(args?.p_nome ?? ""))) return RECUSAS_DO_COMBO.nome;
+  if (args.p_modo === "substituir" && args.p_item_principal_id == null) return RECUSAS_DO_COMBO.substituirSemPrincipal;
+  const fixos = (args.p_item_principal_id != null ? 1 : 0)
+    + (args.p_subprodutos?.length ?? 0)
+    + (args.p_produtos?.length ?? 0);
+  if (fixos === 0) {
+    const grupos = Array.isArray(args.p_grupos) ? args.p_grupos : [];
+    if (grupos.length === 0) return RECUSAS_DO_COMBO.vazio;
+    if (!grupos.some(grupoGaranteEscolha)) return RECUSAS_DO_COMBO.escolhaObrigatoria;
+  }
+  if (!(Number(args.p_preco_total) > 0)) return RECUSAS_DO_COMBO.preco;
+  return null;
+}
+
+function contar(qtd, singular, plural) {
+  return `${qtd} ${qtd === 1 ? singular : plural}`;
+}
+
+/**
+ * A linha do combo na lista do Cadastro: o principal (ou que não tem) e o que
+ * vem junto, contando as escolhas.
+ *
+ * @param {object} combo - linha de `combos` com combo_produtos, combo_subprodutos e grupos_escolha
+ * @param {Record<string, {name: string}>} produtosPorId
+ */
+export function resumoDoCombo(combo, produtosPorId = {}) {
+  const temPrincipal = combo?.item_principal_id != null;
+  const partes = [temPrincipal ? (produtosPorId[combo.item_principal_id]?.name ?? "Produto removido") : "Sem produto principal"];
+  const qtdProdutos = combo?.combo_produtos?.length ?? 0;
+  const qtdSubprodutos = combo?.combo_subprodutos?.length ?? 0;
+  const qtdEscolhas = combo?.grupos_escolha?.length ?? 0;
+  if (qtdProdutos) partes.push(contar(qtdProdutos, "produto", "produtos"));
+  if (qtdSubprodutos) partes.push(contar(qtdSubprodutos, "subproduto", "subprodutos"));
+  if (qtdEscolhas) partes.push(contar(qtdEscolhas, "escolha", "escolhas"));
+  if (partes.length === 1 && temPrincipal) partes.push("só o principal");
+  return partes.join(" · ");
+}
