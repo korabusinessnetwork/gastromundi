@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { LuSearch, LuUtensils, LuX } from "react-icons/lu";
 import { formatarReais } from "@/lib/dinheiro";
 import { textoDoCombo } from "@/features/delivery/regras/carrinho";
@@ -32,7 +33,8 @@ function ItemDoCardapio({ item }) {
  * componente na página do cliente e na prévia do dono, para a prévia não mentir.
  *
  * Só leitura: nesta rodada o cliente não pede por aqui, então nada parece botão.
- * `onFocoNaBusca(true ou false)` é para a página, que se aperta enquanto a pessoa escreve.
+ * `onFocoNaBusca(true ou false)` é para a página, que se aperta enquanto a pessoa escreve;
+ * com `{ jaTerminou: true }`, ela volta ao tamanho normal na hora.
  */
 export default function CardapioDaMesa({ itens, vazio = "O cardápio ainda está sendo preparado. Peça ao garçom.", onFocoNaBusca }) {
   const [busca, setBusca] = useState("");
@@ -52,7 +54,12 @@ export default function CardapioDaMesa({ itens, vazio = "O cardápio ainda está
   }
 
   const categorias = porCategoria(itens, busca);
-  const irPara = (nome) => secoes.current.get(nome)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  const irPara = (nome) => {
+    // Primeiro a página volta ao tamanho normal, depois rola: ao contrário, os produtos
+    // cresceriam no meio do caminho e o cliente pararia em outra categoria.
+    flushSync(() => onFocoNaBusca?.(false, { jaTerminou: true }));
+    secoes.current.get(nome)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  };
 
   return (
     <div className="cardapio-mesa">

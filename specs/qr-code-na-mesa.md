@@ -384,7 +384,7 @@ confirmados no código antes de mexer. A migration continua sem ter sido aplicad
     por gravar...", "com categorias por gravar, abrir o caixa espera..." e "sair com mudança por gravar" em
     `QrNaMesaPainel.test.jsx`.
 35. Em 360 x 380, com o garçom e a conta pedidos, a busca mostra ao menos um produto. Com a busca em foco, todo botão da página
-    responde na altura inteira (ajuste 3). Prova: as medidas no Chrome descritas acima e no ajuste
+    responde na altura inteira (ajuste 3), e a categoria tocada leva ao começo dela (integração). Prova: as medidas no Chrome descritas acima e no ajuste
     3; `alturaDaMesa.test.js`, que cobra as pontas delas no CSS; "com a busca em foco a página se aperta, e só volta depois do
     toque..." em `MesaPage.test.jsx`.
 36. Duas mesas são atendidas ao mesmo tempo, e o caixa fechado é dito uma vez. Prova: "com uma mesa esperando a resposta..." em
@@ -444,3 +444,11 @@ toques no Chromium, com os números do revisor, e quatro testes do app (a classe
 duas mesas contadas). O do cardápio que esvazia falha sem o efeito que o cobre. Testes novos: 4 (236 na rodada), e 6 conferências a
 mais no cenário 181 (174). `npm run lint` sem erro; `npm test` 716 arquivos e 11841 testes, verde; `npm run build` limpo;
 `npm run cenarios-banco` 3136 conferências, 0 falhas. Migration ainda não aplicada no Supabase.
+
+## Acerto da integração (2026-12-24)
+O revisor do ajuste 3 achou um defeito aberto por ele: com a busca em foco, tocar numa categoria levava ao lugar errado do cardápio
+(de 157 a 1519 px antes do começo dela, conforme o cardápio), porque a rolagem era calculada com os produtos ainda baixos, e eles
+cresciam 300 ms depois. No clique o toque já terminou, então a página volta ao tamanho normal primeiro e só depois rola
+(`irPara` em `CardapioDaMesa.jsx`, `jaTerminou` em `useBuscaEmFoco.js`). O teste em `MesaPage.test.jsx` foi visto falhando antes.
+Medido no Chromium com o build, cinco categorias de dez produtos, com e sem foto, em 390x844, 412x560, 800x1100 e com mouse em
+1280x800: nas 24 medidas a categoria para encostada na barra de busca.

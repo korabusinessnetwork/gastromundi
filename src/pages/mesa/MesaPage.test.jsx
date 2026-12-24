@@ -120,6 +120,27 @@ describe("o cardápio da mesa", () => {
     expect(container.querySelector(".mesa-publica")).not.toHaveClass("mesa-publica--buscando");
   });
 
+  // Com a página ainda apertada, o destino da rolagem é calculado com os produtos baixos:
+  // eles crescem logo depois, e o cliente para no meio de outra categoria.
+  it("a categoria tocada com a busca em foco rola com a página já no tamanho normal", async () => {
+    const { container } = await abrir();
+    const busca = screen.getByRole("searchbox");
+    const apertadaNaRolagem = [];
+    const deAntes = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = () => {
+      apertadaNaRolagem.push(container.querySelector(".mesa-publica").classList.contains("mesa-publica--buscando"));
+    };
+    try {
+      fireEvent.focus(busca);
+      fireEvent.blur(busca);
+      expect(container.querySelector(".mesa-publica")).toHaveClass("mesa-publica--buscando");
+      fireEvent.click(within(screen.getByRole("navigation", { name: "Categorias" })).getAllByRole("button")[1]);
+    } finally {
+      Element.prototype.scrollIntoView = deAntes;
+    }
+    expect(apertadaNaRolagem).toEqual([false]);
+  });
+
   it("cardápio vazio não é tela vazia, e os botões continuam", async () => {
     await abrir(pagina({ itens: [] }));
     expect(screen.getByText("O cardápio ainda está sendo preparado. Peça ao garçom.")).toBeInTheDocument();

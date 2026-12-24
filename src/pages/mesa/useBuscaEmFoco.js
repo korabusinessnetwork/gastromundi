@@ -7,14 +7,16 @@ const ATE_O_TOQUE_TERMINAR_MS = 300;
 
 /**
  * A pessoa está escrevendo na busca? `[buscando, avisarFoco]`: a página se aperta com o
- * foco, na hora, e só volta depois que o toque que o tirou terminou.
+ * foco, na hora, e só volta depois que o toque que o tirou terminou. Quem já recebeu o
+ * clique diz `jaTerminou` e a página volta na hora: a categoria tocada rola até o começo
+ * dela, e a conta tem de ser feita com os produtos no tamanho em que vão ficar.
  */
 export function useBuscaEmFoco() {
   const [buscando, setBuscando] = useState(false);
   const relogio = useRef(null);
-  const avisarFoco = useCallback((emFoco) => {
+  const avisarFoco = useCallback((emFoco, { jaTerminou = false } = {}) => {
     clearTimeout(relogio.current);
-    if (emFoco) setBuscando(true);
+    if (emFoco || jaTerminou) setBuscando(emFoco);
     else relogio.current = setTimeout(() => setBuscando(false), ATE_O_TOQUE_TERMINAR_MS);
   }, []);
   useEffect(() => () => clearTimeout(relogio.current), []);
