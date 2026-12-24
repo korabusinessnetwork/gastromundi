@@ -123,6 +123,22 @@ nos preços de **hoje**. Nada é enviado: o caminho até confirmar é o de sempr
   sem a pessoa responder, e o que esperava conferência só sai se ela escolher trocar.
 - **Loja fechada, ou sem receber pedidos online:** o botão fica travado, com o
   motivo escrito embaixo.
+- **Os preços de hoje são os de agora (rodada 292):** a vitrine relê o cardápio a
+  cada 2 minutos, e isso não basta para o aviso "Pedido refeito com os preços de
+  hoje". Cada toque que monta a sacola (o botão, e a resposta **Juntar** ou
+  **Trocar**) lê o cardápio no banco antes, com o botão dizendo "Conferindo os
+  preços de hoje…" e sem aceitar outro toque. O botão que espera continua com o
+  foco (fica marcado como indisponível, não desligado), e o Voltar da pergunta
+  espera também, apagado. Um pedido de cada vez: enquanto um confere, o **Pedir
+  de novo** dos outros pedidos da lista espera. A leitura entra também na página,
+  porque é o cardápio dela que dá o preço da sacola; se uma releitura de segundo
+  plano que saiu depois já chegou, vale a mais nova, para a sacola e a página, e
+  uma leitura que falha não anula a outra que ainda está no ar. Sem internet ou
+  com erro, a tela diz isso ("Você está sem internet, e a sacola não mudou...", ou
+  "Não conseguimos conferir os preços de hoje, e a sacola não mudou...") e nada é
+  montado com o preço velho. Se a loja fechou desde que a página abriu, o botão
+  trava com o motivo, que é anunciado ao leitor de tela e recebe o foco. Fechar
+  Meus pedidos no meio da leitura desiste do toque.
 - **Pedidos de antes da 20270207** guardavam as escolhas como a vitrine mandou. O
   banco devolve normalizado o que tem a forma aceita, e nulo o que não tem; o nulo
   vira item a conferir, nunca item montado sem as escolhas.
@@ -138,6 +154,29 @@ nos preços de **hoje**. Nada é enviado: o caminho até confirmar é o de sempr
   cardápio usa.
 - **Próximos passos, fora desta rodada:** o último pedido em destaque no topo do
   cardápio e a mudança do momento da avaliação.
+
+## Desabilitar no cadastro e o cardápio online (migration 20261213, texto revisto na rodada 292)
+- O cardápio online só mostra produto **à venda no PDV**: `cardapio_publico` e
+  `criar_pedido_delivery` exigem `products.active`, além de `produto_delivery.disponivel`.
+  Por isso desabilitar em Cadastro Produtos **sempre** tira o produto do cardápio
+  online, com a opção abaixo ligada ou desligada.
+- A opção **Desabilitar no cadastro tira do cardápio online** (Configurações,
+  Delivery; `config_delivery.espelhar_desabilitado`, desligada por padrão) muda só a
+  **chave do produto no Delivery** (`produto_delivery.disponivel`), pelo gatilho
+  `products_espelha_delivery`:
+  - **Ligada:** desabilitar no cadastro desliga também a chave; reabilitar liga a
+    chave, mesmo que ela estivesse desligada antes de desabilitar (o gatilho grava
+    `disponivel = active`), e o produto volta ao cardápio online. Só mexe em
+    produto que já está no Delivery. O texto da opção diz isso na tela.
+  - **Desligada:** a chave fica como estava; ao reabilitar, o produto volta ao
+    cardápio online se a chave estiver ligada.
+  - Nos dois casos, tirar do delivery **nunca** tira do balcão.
+- Até a rodada 292 o texto do estado desligado dizia "as duas listas são
+  independentes" e "tirar do balcão não tira do delivery", o que não era verdade
+  para o cliente (g10 do QA de 24/12/2026). O comportamento não mudou, só os textos.
+  O texto de cada estado é também a descrição da chave para o leitor de tela
+  (`aria-describedby`), porque o título sozinho, com a chave desligada, sugere que
+  desabilitar não tira do site.
 
 ## Pagamento na entrega (grátis — sem gateway)
 O cliente **seleciona a forma pro motoboy levar**:

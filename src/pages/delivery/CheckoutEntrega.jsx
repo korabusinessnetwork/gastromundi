@@ -592,7 +592,7 @@ export default function CheckoutEntrega({
                   <span>
                     Este estabelecimento ainda não configurou as áreas de entrega
                     {permiteRetirada
-                      ? " , por enquanto dá para retirar no local."
+                      ? ", por enquanto dá para retirar no local."
                       : ". Fale com ele para combinar a entrega."}
                   </span>
                   {permiteRetirada && (

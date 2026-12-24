@@ -28,6 +28,7 @@ export default function DeliveryTab({ sz }) {
   // a mesma lógica (o gancho). Aqui ele grava pelo Salvar, junto com o horário,
   // e só quando a pessoa mudou o número que o campo mostrava.
   const idWhatsapp = useId();
+  const idAjudaEspelho = useId();
   const campoWhatsappRef = useRef(null);
   const whatsapp = useCampoWhatsappDaLoja();
   const { carregar: carregarWhatsapp } = whatsapp;
@@ -236,28 +237,38 @@ export default function DeliveryTab({ sz }) {
         </button>
       </div>
 
-      {/* Liga as duas listas. O texto diz o que acontece nos DOIS estados,
-          porque o padrão (separadas) é uma escolha, não uma ausência,
-          "acabou para entrega mas tem no balcão" é o dia a dia. */}
+      {/* O texto diz o que acontece nos DOIS estados. Rodada 292: o cardápio
+          online só mostra produto à venda no PDV (cardapio_publico e
+          criar_pedido_delivery exigem products.active), então desabilitar no
+          cadastro tira do site com a opção ligada ou desligada. O que ela muda
+          é a chave do produto no Delivery (gatilho da 20261213): ligada,
+          desliga junto e, ao reabilitar, liga mesmo que o dono a tivesse
+          desligado antes (o gatilho grava disponivel = active); desligada,
+          fica como estava. Tirar do delivery nunca mexe no balcão.
+          Ajuste da revisão: o título fica como está (decisão do dono), e com
+          a chave desligada ele sozinho sugere que desabilitar não tira do
+          site; por isso o texto de ajuda descreve a chave para o leitor de
+          tela (aria-describedby). */}
       <div className="geral-tab__card">
         <div className="geral-tab__texto">
           <div className="geral-tab__titulo">Desabilitar no cadastro tira do cardápio online</div>
-          <div className="geral-tab__ajuda">
+          <div className="geral-tab__ajuda" id={idAjudaEspelho}>
             {config?.espelhar_desabilitado
-              ? "Ligado: ao desabilitar um produto em Cadastro Produtos, ele sai também do delivery, e volta junto quando você reabilitar."
-              : "Desligado: as duas listas são independentes. Tirar do delivery não tira do balcão, e tirar do balcão não tira do delivery."}
+              ? "Ligado: desabilitar em Cadastro Produtos tira o produto do cardápio online e desliga também a chave dele no Delivery. Ao reabilitar, a chave do Delivery liga, mesmo que estivesse desligada antes, e o produto volta ao cardápio online. Tirar do delivery nunca tira do balcão."
+              : "Desligado: desabilitar em Cadastro Produtos tira o produto do cardápio online do mesmo jeito, porque o cardápio online só mostra o que está à venda no PDV. Só a chave dele no Delivery continua como estava: ao reabilitar, o produto volta ao cardápio online se essa chave estiver ligada. Tirar do delivery nunca tira do balcão."}
           </div>
         </div>
         <button
           type="button"
           onClick={() => alternarChave("espelhar_desabilitado", {
-            ligou: "Desabilitar no cadastro passa a tirar do cardápio online.",
-            desligou: "As duas listas voltaram a ser independentes.",
+            ligou: "Desabilitar no cadastro agora desliga também a chave do produto no Delivery.",
+            desligou: "Desabilitar no cadastro agora deixa a chave do produto no Delivery como está.",
           })}
           disabled={salvando}
           className={`geral-tab__toggle${config?.espelhar_desabilitado ? " geral-tab__toggle--ligada" : ""}`}
           aria-pressed={!!config?.espelhar_desabilitado}
           aria-label="Desabilitar no cadastro do PDV tira o produto do cardápio online"
+          aria-describedby={idAjudaEspelho}
         >
           <span className="geral-tab__toggle-bolinha" />
         </button>
