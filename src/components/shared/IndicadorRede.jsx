@@ -6,9 +6,9 @@ import "./IndicadorRede.css";
 // só quando há algo que o operador precisa saber.
 //
 // Rodada 212 (TD050): `aviso` é o que espera na fila sem estar saindo (a
-// mensalidade bloqueada, ou alguém do caixa entrar no aparelho), com o número de
-// registros. Aparece online, quando nada está sendo enviado; sem internet, vale
-// a frase da internet.
+// mensalidade bloqueada, ou alguém do caixa entrar no aparelho). Desde o ajuste
+// da rodada 293 ele também vem sem número (textoDaEspera). Aparece online,
+// quando nada está sendo enviado; sem internet, vale a frase da internet.
 //
 // Rodada 293 (g19): `pendencias` conta as operações da fila, não o que a pessoa
 // fez. Uma venda só, sem internet, são seis (a comanda nova, os itens, a venda,

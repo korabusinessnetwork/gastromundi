@@ -37,7 +37,7 @@ export const MANUAIS = [
           "Confira o “Total da comanda” e toque em “Lançar pedido”.",
           "Aparece “Pedido lançado!” e a tela volta para a lista. Se a impressão automática estiver ligada em “Configurações”, aba “Impressão”, a comanda sai na impressora da produção.",
         ],
-        dica: "O item só vai para a cozinha depois de “Lançar pedido”. Se tocar em “Voltar”, ou em “Sair” no menu, com itens ainda não lançados, o sistema pergunta antes de apagar: “Lançar e sair”, “Sair sem lançar” ou “Continuar no pedido”.",
+        dica: "O item só vai para a cozinha depois de “Lançar pedido”. Se tocar em “Voltar”, ou em “Sair” no menu, com itens ainda não lançados, o sistema pergunta antes de apagar: “Lançar e sair”, “Sair sem lançar” ou “Continuar no pedido”. Sem internet, o pedido do “Lançar e sair” fica guardado para enviar e o sistema não sai: ele só vai para a cozinha quando a internet voltar, com alguém no sistema.",
       },
     ],
   },

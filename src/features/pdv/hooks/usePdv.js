@@ -30,6 +30,7 @@ import { useEstadoMesaCliente } from "./useEstadoMesaCliente";
 
 import { formatarReais } from "@/lib/dinheiro";
 import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandas";
+import { textoDeGuardadosSemInternet } from "@/features/comandas/regras/esperasGuardadas";
 // Estado e ações da Frente de Caixa: comandas, carrinho, lançamento, finalização,
 // cancelamento, mesa, cliente, leitor de código de barras e combos.
 export function usePdv({ notify, registrarGuardaDeSaida }) {
@@ -328,20 +329,32 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   };
 
   // Rodada 293 (g18): o Sair do menu, com itens ainda não lançados, faz a mesma
-  // pergunta do Voltar. A guarda fica registrada no layout enquanto a Frente de
-  // Caixa está na tela; a saída pedida espera a resposta aqui. Lê o carrinho de
-  // agora por um ref, porque o layout guarda a função de quando ela entrou.
+  // pergunta do Voltar. A saída pedida espera a resposta aqui, guardada enquanto
+  // a pergunta está aberta. Lê o carrinho de agora por um ref, porque o layout
+  // guarda a função de quando ela entrou.
   const saidaDoSistema = useRef(null);
   const carrinhoAgora = useRef(cartItems);
   carrinhoAgora.current = cartItems;
-  useEffect(() => {
-    if (!registrarGuardaDeSaida) return undefined;
-    return registrarGuardaDeSaida((sair) => {
+
+  // Ajuste da revisão da rodada 293 (A-1): a pergunta só aparece na tela de
+  // vender, então a guarda só fica no layout enquanto essa tela está desenhada.
+  // A PDVView liga a guarda ao desenhar a tela de vender e a solta ao trocar
+  // para "Conectando ao caixa" ou "Caixa fechado": aí o Sair sai direto, como o
+  // celular no aviso de caixa fechado. Ao soltar, a pergunta que estava aberta
+  // fecha, para não aparecer sozinha quando o caixa reabrir e tirar do sistema
+  // quem acabou de abrir.
+  const ligarGuardaDeSaida = useCallback(() => {
+    const soltar = registrarGuardaDeSaida?.((sair) => {
       if (carrinhoAgora.current.length === 0) return false;
       saidaDoSistema.current = sair;
       setConfirmVoltar(true);
       return true;
     });
+    return () => {
+      soltar?.();
+      saidaDoSistema.current = null;
+      setConfirmVoltar(false);
+    };
   }, [registrarGuardaDeSaida, setConfirmVoltar]);
 
   // As três respostas da pergunta. Do Voltar, "sair" é voltar para a lista; do
@@ -352,17 +365,43 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
     setConfirmVoltar(false);
     return sair;
   };
+  // A pergunta é sobre o carrinho: sem nada nele, não há o que perguntar. O
+  // carrinho esvazia com a pergunta aberta quando o tempo real tira a comanda
+  // (encerrada em outro aparelho) ou outro aparelho pega a trava; a tela já diz
+  // o que houve, e a saída pedida desiste (ajuste da revisão da rodada 293).
+  useEffect(() => {
+    if (!confirmVoltar || cartItems.length > 0) return;
+    saidaDoSistema.current = null;
+    setConfirmVoltar(false);
+  }, [confirmVoltar, cartItems.length, setConfirmVoltar]);
   const continuarNoPedido = () => { fecharPerguntaDeSair(); };
   const sairSemLancar = () => {
     const sair = fecharPerguntaDeSair();
     handleBack();
     sair?.();
   };
+  // Depois de um lançamento que gravou. Com a saída do sistema pedida, sai; sem
+  // internet, o pedido foi para a fila deste computador, que só sobe com alguém
+  // no sistema: não sai, e o aviso diz onde o pedido está e para continuar no
+  // sistema, a regra da rodada 281 que o celular já segue (ajuste da revisão da
+  // rodada 293, A-2). Fixo até o "Entendi": é a cozinha que ainda não recebeu.
+  // Sem saída pedida, o "Pedido lançado!" de sempre.
+  const depoisDeLancar = (sair, naFila) => {
+    if (!sair) {
+      setToast(true);
+      setTimeout(() => setToast(false), 6000);
+      return;
+    }
+    if (naFila) { notify?.(textoDeGuardadosSemInternet(1), "err", { fixo: true }); return; }
+    sair();
+  };
   // Lançamento que falha não sai: o item fica no carrinho e o aviso diz que
-  // nada foi salvo (handleLancar).
+  // nada foi salvo (lancar). Se o Sair foi tocado de novo enquanto ele gravava,
+  // a pergunta reaberta guarda a mesma saída, e ela acontece uma vez só.
   const lancarESair = async () => {
     const sair = fecharPerguntaDeSair();
-    if (await handleLancar()) sair?.();
+    const { lancou, naFila } = await lancar();
+    if (lancou) depoisDeLancar(fecharPerguntaDeSair() ?? sair, naFila);
   };
 
   // ── Adicionar produto ao carrinho ──────────────────────────────
@@ -405,17 +444,20 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   };
 
   // ── Lançar pedido → acumula itens no Supabase ────────────────
-  // Devolve se lançou: o "Lançar e sair" do Sair do menu só sai quando o
-  // pedido foi gravado (rodada 293, g18).
-  const handleLancar = async () => {
-    if (!selected || cartItems.length === 0 || salvando) return false;
-    if (bloqueio) { notify?.(`${fmtComanda(selected.comanda)} está em uso por ${bloqueio.nome}.`, "err"); return false; }
+  // Devolve se lançou e se foi para a fila deste aparelho (sem internet): o
+  // "Lançar e sair" do Sair do menu só sai quando o pedido foi gravado no banco
+  // (rodada 293, g18, e o ajuste da revisão, A-2).
+  const NAO_LANCOU = { lancou: false, naFila: false };
+  const lancar = async () => {
+    if (!selected || cartItems.length === 0 || salvando) return NAO_LANCOU;
+    if (bloqueio) { notify?.(`${fmtComanda(selected.comanda)} está em uso por ${bloqueio.nome}.`, "err"); return NAO_LANCOU; }
     setSalvando(true);
     try {
       // Persiste comanda se ainda for virtual
       let ordem = selected;
+      let naFila = false;
       if (ordem._virtual) {
-        ordem = await persistirVirtual(ordem);
+        ({ ordem, naFila } = await gravarComandaVirtual(ordem));
         setSelected(ordem);
       }
       const anteriores = Array.isArray(ordem.items) ? ordem.items : [];
@@ -433,8 +475,9 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
       // mandar o mesmo papel de novo ao ver a comanda mudar. Marcar um
       // lançamento que acabe falhando não custa nada — não há o que imprimir.
       registroLancamentos.marcar(chaveLancamento(ordem.id, agora));
-      const { error } = await updatePending(ordem.id, { items: acumulados, total }, { baseItems: anteriores });
+      const { error, offline } = await updatePending(ordem.id, { items: acumulados, total }, { baseItems: anteriores });
       if (error) throw error;
+      if (offline) naFila = true;
       addLancada(ordem.id);
       // Papel na produção sai sozinho ao lançar (se a chave estiver ligada
       // em Configurações → Impressão). Fire-and-forget de propósito: o
@@ -446,17 +489,28 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
         })
         .catch(() => {});
       logAction(currentUser?.username, "itens:lancar", { msg: `Itens lançados na ${fmtComanda(ordem.comanda)} · ${novos.length} tipo(s) · ${formatarReais(total)}`, name: currentUser?.name, role: currentUser?.role, comanda: ordem.comanda, tipos: novos.length, total });
-      setToast(true);
-      setTimeout(() => setToast(false), 6000);
       handleBack();
-      return true;
+      return { lancou: true, naFila };
     } catch (err) {
       console.error("Erro ao lançar pedido:", resumoErro(err));
       notify?.("Erro ao lançar o pedido, nada foi salvo. Tente novamente.", "err");
-      return false;
+      return NAO_LANCOU;
     } finally {
       setSalvando(false);
     }
+  };
+
+  // O botão "Lançar pedido". O Sair tocado no meio deste lançamento abriu a
+  // pergunta, com o "Lançar e sair" travado até ele terminar. Gravado o
+  // pedido, não há mais o que perguntar: a pergunta fecha e a saída pedida
+  // segue, como no "Lançar e sair" (ajuste da revisão da rodada 293). Antes,
+  // a pergunta ficava aberta com "0 itens ainda não foram lançados". Com a
+  // saída, o "Pedido lançado!" não aparece: ou a tela sai, ou o aviso de sem
+  // internet diz onde o pedido está.
+  const handleLancar = async () => {
+    const { lancou, naFila } = await lancar();
+    if (lancou) depoisDeLancar(fecharPerguntaDeSair(), naFila);
+    return lancou;
   };
 
   // ── Ir para checkout — acumula itens locais antes de finalizar ─
@@ -593,7 +647,8 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   };
 
   // ── Persiste comanda virtual no banco ─────────────────────────
-  const persistirVirtual = async (order) => {
+  // Devolve a comanda e se ela foi para a fila deste aparelho (sem internet).
+  const gravarComandaVirtual = async (order) => {
     const { _virtual, ...payload } = order;
     // Rodada 1.3 da revisão (D-09): outro aparelho pode ter aberto o mesmo
     // número enquanto esta comanda era só da tela. Aí os itens vão para a que
@@ -604,14 +659,15 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
       const { data: existente } = aindaComQuemPediu() ? await buscarComandaAbertaPorNumero(order.comanda) : { data: null };
       if (existente?.id && existente.id !== order.id) {
         notify?.(`${fmtComanda(order.comanda)} já tinha sido aberta em outro aparelho. Os itens vão para ela.`, "ok");
-        return existente;
+        return { ordem: existente, naFila: false };
       }
     } catch { /* sem resposta: segue e grava a nova */ }
-    const { error } = await addPending(payload);
+    const { error, offline } = await addPending(payload);
     if (error) throw error;
     logAction(currentUser?.username, "comanda:abrir", { msg: `Comanda aberta: ${order.comanda}`, name: currentUser?.name, role: currentUser?.role, comanda: order.comanda });
-    return payload;
+    return { ordem: payload, naFila: Boolean(offline) };
   };
+  const persistirVirtual = async (order) => (await gravarComandaVirtual(order)).ordem;
 
   // ── Transferir itens entre comandas ──────────────────────────
   const { abrirTransferir, handleTransferir } = acoesTransferencia({
@@ -689,7 +745,7 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
     bloqueio, abrirTransferir, handleTransferir, sz, isMob, isCel, location, emPainel,
     painelEnxuto, abertas, travaAtiva, emUsoPorOutro, handleSelectComanda, abrirEditarMesa,
     handleConfirmarMesa, abrirClienteComanda, handleConfirmarClienteComanda, handleBack,
-    pedirVoltar, confirmVoltar, setConfirmVoltar, continuarNoPedido, sairSemLancar, lancarESair,
+    pedirVoltar, confirmVoltar, setConfirmVoltar, continuarNoPedido, sairSemLancar, lancarESair, ligarGuardaDeSaida,
     handleAddProduct, handleBarcodeScan, handleChangeQty, handleChangeObs, handleLancar,
     handleFinalizar, handleConfirmPayment, handleRemoverItemCheckout, handleOpenEmpty,
     persistirVirtual, handleNovaComanda, notify, modoPdv,

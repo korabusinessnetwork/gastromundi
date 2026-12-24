@@ -218,6 +218,27 @@ describe("CheckoutView, confirmação pós-venda (espelha o Palm)", () => {
     expect(screen.getByPlaceholderText("Número da comanda")).toBeInTheDocument();
   });
 
+  // Ajuste da revisão da rodada 293: a marca de "cobrada aqui" só nasce no
+  // sucesso. Quando o pagamento daqui falha e a comanda some por outro aparelho,
+  // o aviso continua, e é ele que evita cobrar a mesma conta duas vezes.
+  it("o pagamento daqui falha e outro aparelho encerra a comanda: o aviso aparece e a tela volta para a grade", async () => {
+    const addSale = vi.fn(() => Promise.reject(new Error("Não foi possível registrar a venda.")));
+    const tela = await irParaOCheckout([CERVEJA_3, BATATA], 68.3, { addSale });
+    await clicar("Pix");
+    await clicar(/^✓ Receber/);
+    expect(addSale).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Pagamento confirmado!")).toBeNull();
+    expect(botaoConfirmar()).toBeInTheDocument();
+
+    // O tempo real tirou a comanda: outro aparelho cobrou.
+    appMock.pending = [];
+    act(() => tela.redesenhar());
+
+    expect(notify).toHaveBeenCalledWith("Comanda 7 foi encerrada em outro dispositivo.", "err");
+    expect(screen.queryByRole("button", { name: /^✓ Receber/ })).toBeNull();
+    expect(screen.getByPlaceholderText("Número da comanda")).toBeInTheDocument();
+  });
+
   it("depois de cobrar e concluir, a próxima comanda encerrada em outro aparelho também avisa", async () => {
     const tela = montar([comanda("ORDEM7", "7", [BATATA], 20), comanda("ORDEM8", "8", [BATATA], 20)]);
     const entrar = async (n) => {

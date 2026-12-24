@@ -241,6 +241,9 @@ describe("PDV, Voltar com itens não lançados", () => {
     await clicar(screen.getByRole("button", { name: "Lançar e sair" }));
     expect(updatePending).toHaveBeenCalledWith("ORDEM5", expect.objectContaining({ total: 30 }), expect.anything());
     expect(screen.getByText("Frente de Caixa")).toBeInTheDocument();
+    // Do Voltar, "sair" é voltar para a lista: o lançamento avisa como o botão
+    // Lançar pedido (o ajuste da revisão da rodada 293 não pode tirar o aviso).
+    expect(screen.getAllByText(/Pedido lançado!/).length).toBeGreaterThan(0);
   });
 });
 

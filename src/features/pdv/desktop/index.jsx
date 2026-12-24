@@ -113,6 +113,12 @@ export default function PDVView({ notify }) {
   const esperandoCaixa = bootstrapLoading || (guia.conferindoCaixa && !vendaNaTela);
   const caixaFechado = !caixaAberto || (!vendaNaTela && (guia.caixaPorAbrir || janelaAbrirCaixa.naTela));
   useEffect(() => { if (!esperandoCaixa && !caixaFechado) setVendaNaTela(true); }, [esperandoCaixa, caixaFechado]);
+  // A guarda do Sair do menu vale só com a tela de vender desenhada, que é onde
+  // a pergunta dos itens não lançados aparece (ajuste da revisão da rodada 293,
+  // A-1). Com o caixa fechado ou conectando, o Sair sai direto.
+  const naTelaDeVender = !esperandoCaixa && !caixaFechado;
+  const { ligarGuardaDeSaida } = tela;
+  useEffect(() => (naTelaDeVender ? ligarGuardaDeSaida() : undefined), [naTelaDeVender, ligarGuardaDeSaida]);
 
   if (esperandoCaixa) {
     return (

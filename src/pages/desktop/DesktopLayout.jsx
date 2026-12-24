@@ -65,7 +65,8 @@ export default function DesktopLayout() {
   const retiradoSemSenha = useMemo(() => totalRetiradoSemSenha(movimentosDoCaixaAberto), [movimentosDoCaixaAberto]);
 
   // Rodada 293 (g18): a tela aberta pode pedir para ser consultada antes do
-  // Sair do menu. A Frente de Caixa registra uma guarda enquanto está na tela:
+  // Sair do menu. A Frente de Caixa registra uma guarda enquanto a tela de
+  // vender está desenhada (com o caixa fechado ou conectando, não registra):
   // com itens ainda não lançados, ela faz a mesma pergunta do Voltar e devolve
   // true (a saída fica com ela); sem nada a perder, devolve false e o Sair sai.
   // Antes, o Sair ia direto para o login e o carrinho sumia sem aviso.

@@ -128,15 +128,25 @@ Sete correções do QA de 24/12/2026 na Frente de Caixa e no celular. Spec: `spe
   o aviso, também quando o pagamento daqui falhou.
 - **Sair com itens não lançados pergunta antes**, no computador e no celular, com as mesmas escolhas do
   Voltar: "Lançar e sair", "Sair sem lançar" e "Continuar no pedido". "Lançar e sair" só sai quando o pedido
-  foi gravado; se o lançamento falha, a pessoa fica na tela com o carrinho. No celular, "Lançar e sair" abre o
-  lançamento, porque falta dizer a comanda. Sem internet, o pedido vai para a fila do aparelho e o celular
-  não sai, como no envio das esperas (rodada 281). Com pedido em espera, "Sair sem lançar" ainda faz a
-  pergunta da espera, e "Lançar e sair" junta o carrinho às esperas e sai quando todos forem enviados.
+  foi gravado no banco; se o lançamento falha, a pessoa fica na tela com o carrinho. No celular, "Lançar e
+  sair" abre o lançamento, porque falta dizer a comanda. Sem internet, o pedido vai para a fila do aparelho,
+  que só sobe com alguém no sistema: nem o computador nem o celular saem, e o aviso diz que o pedido ficou
+  guardado e para continuar no sistema, como no envio das esperas (rodada 281). Com pedido em espera, "Sair
+  sem lançar" ainda faz a pergunta da espera, e "Lançar e sair" junta o carrinho às esperas e sai quando
+  todos forem enviados.
+- **O Sair no meio de um lançamento** (computador) pergunta e espera: o "Lançar e sair" fica travado até o
+  lançamento terminar. Gravado o pedido, a pergunta fecha e a tela sai sozinha; sem internet, não sai e
+  avisa; se falhou, a pergunta fica, com o item. A pergunta nunca fica aberta com o carrinho vazio.
+- **Com o caixa fechado não há o que lançar**, e o Sair sai sem perguntar, no computador (também enquanto a
+  tela conecta ao caixa) e no celular. A pergunta que estava aberta quando o caixa fechou não volta sozinha
+  quando ele reabre.
 - **O indicador de internet não promete número.** Ele diz "Sem internet, há pedidos guardados para enviar" e
   "Enviando os pedidos guardados...". A conta que chega a ele é de operações da fila (uma venda sem internet
-  são seis), e não do que a pessoa fez.
+  são seis), e não do que a pessoa fez. O aviso do que espera na fila também é sem número: "Há registros
+  guardados esperando a mensalidade ser regularizada", ou "esperando o caixa, o gerente ou o admin entrar
+  neste aparelho".
 - **As chaves 123 e ABC do teclado da mesa** (Lançar pedido, no celular) recebem o toque em 44 por 44 px,
-  sem mudar o desenho da pílula.
+  com a mesma altura da pílula, um pouco mais larga. As telinhas da comanda e da mesa descem 14 px.
 - **Cancelar uma venda fechada termina com "Venda cancelada"**, dizendo qual venda saiu e o valor, toda venda,
   inclusive a do delivery (que aparece pelo número do pedido). Se ficou algo para resolver, como a nota
   fiscal, a mesma janela diz o que fazer.

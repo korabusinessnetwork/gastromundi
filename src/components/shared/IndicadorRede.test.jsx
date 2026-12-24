@@ -3,11 +3,11 @@ import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import IndicadorRede from "./IndicadorRede";
 
-// Rodada 212 (TD050): o indicador diz quantos registros esperam na fila sem
+// Rodada 212 (TD050): o indicador diz que há registros esperando na fila sem
 // estar saindo (a mensalidade, ou alguém do caixa entrar no aparelho), em vez de
-// mostrá-los como "enviando".
+// mostrá-los como "enviando". Sem o número desde a rodada 293.
 describe("IndicadorRede", () => {
-  const AVISO = "3 registros guardados esperando a mensalidade ser regularizada";
+  const AVISO = "Há registros guardados esperando a mensalidade ser regularizada";
 
   it("online, sem nada saindo e sem aviso, não aparece", () => {
     const { container } = render(<IndicadorRede online pendencias={0} />);

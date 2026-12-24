@@ -9,12 +9,12 @@ import { join } from "path";
  * (docs/02_DESIGN_SYSTEM/ESPACAMENTOS.md). A tecla 7 do mesmo teclado tem
  * 109x64.
  *
- * O alvo cresce sem mudar o desenho da pílula: cada chave ganha a largura do
- * alvo, e a altura vem de uma camada invisível (::before) de 44 px centrada
- * nela. A linha do rótulo passa a ter a mesma altura, para a camada não ser
- * cortada pelo corpo da folha (que rola) nem cobrir a telinha da mesa logo
- * abaixo. As duas colunas usam a mesma linha, e as telinhas continuam
- * alinhadas.
+ * O alvo cresce com a pílula na mesma altura, um pouco mais larga: cada chave
+ * ganha a largura do alvo, e a altura vem de uma camada invisível (::before)
+ * de 44 px centrada nela. A linha do rótulo passa a ter a mesma altura, para a
+ * camada não ser cortada pelo corpo da folha (que rola) nem cobrir a telinha da
+ * mesa logo abaixo, e por isso as telinhas descem 14 px. As duas colunas usam a
+ * mesma linha, e as telinhas continuam alinhadas.
  *
  * jsdom não faz layout: o guard lê o CSS. A medida no navegador está no spec
  * (specs/caixa-sem-aviso-falso.md).
