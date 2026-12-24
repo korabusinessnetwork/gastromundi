@@ -309,6 +309,39 @@ describe("o horário escolhido deixa de valer", () => {
     await vi.waitFor(() => expect(naSacola()).toBe(0));
   });
 
+  it("a loja desligou o agendamento com ele escolhendo o horário: a folha não diz que abriu nem deixa ir para o pagamento", async () => {
+    comCardapio(AGENDA);
+    const user = await abrir();
+    await passarPelaEntrega(user);
+    await relerCardapio(SO_DIZ_QUANDO_ABRE);
+    expect(screen.getByText("Fechado. Abre hoje às 18:00")).toBeInTheDocument();
+    expect(screen.queryByText(/acabou de abrir/)).toBeNull();
+    expect(screen.getByText(/está fechado e não está aceitando pedido agendado agora\. Abre hoje às 18:00\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ir para o pagamento" })).toBeNull();
+    // Voltou a agendar: a folha volta a oferecer, sem recarregar.
+    await relerCardapio(AGENDA);
+    expect(botao("18:30")).toBeInTheDocument();
+    await relerCardapio(SO_DIZ_QUANDO_ABRE);
+    await tocar(user, "Voltar ao cardápio");
+    expect(screen.queryByRole("heading", { name: /Quando você/ })).toBeNull();
+    expect(naSacola()).toBe(1);
+    expect(m.enviar).not.toHaveBeenCalled();
+  });
+
+  it("desligou antes, na folha da entrega: também não vai para um pagamento que o servidor recusaria", async () => {
+    comCardapio(AGENDA);
+    const user = await abrir();
+    await tocar(user, "Ver a sacola");
+    await tocar(user, /Ir para a entrega/);
+    await tocar(user, /Retirar no local/);
+    await user.type(screen.getByLabelText("Seu nome"), "Ana");
+    await user.type(screen.getByLabelText("Telefone"), "11912345678");
+    await relerCardapio(SO_DIZ_QUANDO_ABRE);
+    await tocar(user, "Ir para o pagamento");
+    expect(screen.queryByRole("heading", { name: "Pagamento" })).toBeNull();
+    expect(screen.getByText(/não está aceitando pedido agendado agora/)).toBeInTheDocument();
+  });
+
   it("a loja desligou o agendamento: diz que não dá, sem oferecer uma lista vazia", async () => {
     comCardapio(AGENDA);
     const user = await abrir();

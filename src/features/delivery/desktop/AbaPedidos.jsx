@@ -5,7 +5,7 @@ import { statusLabel, ehTerminal, agruparPorStatus, cancelarPedido, carregarIten
 import { useAvancarPedidoDelivery } from "@/features/delivery/hooks/useAvancarPedidoDelivery";
 import { usePainelDePedidosAberto } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { focoRecente } from "@/features/delivery/regras/focoDoPedido";
-import { STATUS_AGENDADO } from "@/features/delivery/regras/agendamento";
+import { STATUS_AGENDADO, podeComecarAgendado } from "@/features/delivery/regras/agendamento";
 import { notificacoesSuportadas, permissaoNotificacao, pedirPermissaoNotificacao } from "@/features/delivery/regras/deliveryAlertas";
 import { baseCorStatus, cssCor } from "./corStatus";
 import CardPedido from "./CardPedido";
@@ -176,6 +176,16 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
     [aviso, recarregar, abrirWhatsapp]
   );
 
+  // Falhou: pode ser que outro aparelho tenha cancelado e o tempo real tenha
+  // perdido a mudança. Reler tira daqui o cartão que não vale mais.
+  const aoFalharAoComecar = useCallback(
+    async (mensagem) => {
+      aviso(mensagem, "err");
+      await recarregar();
+    },
+    [aviso, recarregar]
+  );
+
   const cancelar = useCallback(
     async (pedido) => {
       const { error } = await cancelarPedido(pedido, currentUser?.username);
@@ -317,6 +327,7 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
                           key={p.id}
                           pedido={p}
                           isAdmin={isAdmin}
+                          podeComecar={podeComecarAgendado(currentUser)}
                           ehAddon={ehAddon}
                           entregadores={entregadores}
                           entregadoresAtivos={ativos}
@@ -327,7 +338,7 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
                           onAtribuirEntregador={atribuir}
                           operador={currentUser?.username}
                           onComecou={(r) => aoComecar(p, r)}
-                          onErroAoComecar={(mensagem) => aviso(mensagem, "err")}
+                          onErroAoComecar={aoFalharAoComecar}
                         />
                       ))}
                     </div>

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { comecarPedidoAgendado, mensagemFalhaAoComecar } from "@/features/delivery/dados/deliveryPedidos";
 import { diaEHoraDoPedido, situacaoDoAgendado, textoDoHorario } from "@/features/delivery/regras/agendamento";
+import { formatarTelefone } from "@/lib/telefone";
 import { hojeLocalISO } from "@/utils/datas";
 import "./ComecarPreparo.css";
 
@@ -76,7 +77,7 @@ export default function ComecarPreparo({ pedido, operador, onComecou, onErro }) 
           <ul className="comecar-preparo__lista">
             {emFalta.map((nome) => <li key={nome}>{nome}</li>)}
           </ul>
-          Fale com o cliente antes, ou comece se der para fazer.
+          Fale com o cliente antes{pedido.cliente_telefone ? `, ${formatarTelefone(pedido.cliente_telefone)}` : ""}, ou comece se der para fazer.
         </div>
       )}
       <div className="comecar-preparo__acoes">

@@ -445,7 +445,9 @@ dizem "Abre hoje às 18:00", "Abre amanhã às 11:00" ou "Abre segunda às 11:00
 
 **A chave do dono.** Aba Delivery, Entrega, **Agendar com a loja fechada**. Nasce desligada (`agendar_dias` nulo).
 Ligada, o dono escolhe até quando aceita: hoje e amanhã, até 3 dias ou até 7 dias. Só liga com o horário automático
-preenchido; sem ele, a tela diz o que falta e leva até lá. Ligada e depois sem o horário, a tela diz que está parada.
+preenchido; sem ele, a tela diz o que falta e leva até lá (o Gerente, que não abre as Configurações, lê que é para pedir
+ao administrador). Ligada e depois sem o horário, a tela diz que está parada. Não há como marcar um dia em que a loja não
+abre: antes de um feriado é preciso desligar a chave, e a tela lembra disso.
 
 **Que horários o cliente vê** (`delivery_janelas`, no banco):
 - de 30 em 30 minutos, em hora cheia ou meia, dentro das faixas de abertura;
@@ -453,6 +455,8 @@ preenchido; sem ele, a tela diz o que falta e leva até lá. Ligada e depois sem
   11:30; com 40 minutos: 12:00); o último é antes de fechar;
 - só o que ainda não passou, até o último dia aceito no calendário da loja. A faixa que vira a meia-noite dá horário
   no dia seguinte, escrito "da madrugada";
+- com a loja já aberta (ela abriu com o cliente na tela), só o que ainda dá tempo de preparar, com 5 minutos de folga:
+  nenhum pedido chega à loja já atrasado;
 - tudo no fuso da loja (`config_delivery.fuso`).
 
 A lista sai do banco para o cardápio, e o pedido é conferido na mesma lista: a tela não calcula horário. Horário que
@@ -460,7 +464,8 @@ não está nela é recusado (`GMV02`), e nada é gravado.
 
 **A loja abre ou fecha com o cliente na tela.** O que ele marcou para depois continua marcado, mesmo com a loja já
 aberta, e só vai para agora se ele tocar em **Quero para agora**. Quem ainda não tinha marcado segue para agora,
-avisado. Se o horário deixou de valer, nada é enviado até ele escolher outro. A sacola não se perde.
+avisado. Se o horário deixou de valer, nada é enviado até ele escolher outro. Se a loja parou de agendar enquanto ele
+escolhia, a folha diz isso e quando ela abre, e não segue para o pagamento. A sacola não se perde.
 
 **Na loja.** O pedido nasce no status `agendado`, também com o aceite automático ligado: **não cria a comanda, não vai
 para a cozinha e não imprime**. Fica no grupo **Agendados** (computador e celular), na ordem do horário, com o dia e a
@@ -468,10 +473,16 @@ hora grandes.
 - Na hora de começar (o horário marcado menos o tempo de preparo), o app avisa com o som e o aviso do pedido novo, em
   qualquer tela. Não há tarefa no servidor: quem avisa é o app aberto. O que ninguém começou fica em destaque,
   "Atrasado", e avisa de novo quando o app abre.
+- **Quem é avisado é quem pode começar:** o caixa, o gerente e o administrador da loja com o módulo Delivery. O Caixa
+  padrão não abre a tela do Delivery, então o aviso dele traz a lista e o botão **Começar o preparo** ali mesmo, no
+  computador e no celular, e ao tocar no X encolhe para uma linha, sem sumir. Com só o garçom ou a cozinha logados,
+  ninguém é avisado, e a chave diz para deixar um aparelho com o login do caixa ou da gerência.
 - **Começar o preparo** (`comecar_pedido_agendado`) cria a comanda, manda para a cozinha e imprime, como um pedido
   normal, e põe o pedido em preparo. Pode quem aceita pedido hoje (caixa, gerente e administrador), ativo no
   cadastro e com a mensalidade em dia. Dois aparelhos ao mesmo tempo criam uma comanda só. Mais de 15 minutos antes
-  da hora, a tela pergunta antes.
+  da hora, a tela pergunta antes. No quadro do computador o caixa também começa; o resto do cartão continua da gerência.
+- **A comanda diz para que hora é**, no nome: "Delivery 261226-001, para 12:30". O nome é o que a via imprime e a
+  Cozinha mostra (a observação da comanda não aparece em nenhuma das duas).
 - Produto, combo ou escolha que acabou ou saiu do cardápio depois do pedido é avisado pelo nome antes de começar; a
   pessoa decide, e a comanda vai inteira.
 - Cancelar é o de sempre.
@@ -487,8 +498,8 @@ de entregador, relatório, venda e estoque. A avaliação e o Pedir de novo tamb
   `agendado_em`. É por `created_at` que o Fechamento, o relatório e o tempo de entrega contam.
 - A mensalidade bloqueada, o pedido mínimo, o que acabou, a taxa e os freios de pedido por origem valem igual.
 
-**Fica para depois:** agendar com a loja aberta ("quero para mais tarde"), limite de pedidos por horário, e a chave nas
-Configurações do computador e do celular.
+**Fica para depois:** agendar com a loja aberta ("quero para mais tarde"), limite de pedidos por horário, dias em que a
+loja não abre (feriado), e a chave nas Configurações do computador e do celular.
 
 **Ordem de deploy:** o app antes, a migration depois. Sem a 20270420, a chave fica travada com "Esta opção fica
 disponível assim que a atualização do sistema terminar." e o cardápio não diz quando abre.

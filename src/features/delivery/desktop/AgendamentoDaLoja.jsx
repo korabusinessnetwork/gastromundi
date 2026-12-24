@@ -12,14 +12,16 @@ import "./AgendamentoDaLoja.css";
  *
  * Intuitivo porque a chave não deixa errar: sem o horário automático preenchido
  * (é dele que saem os horários do cliente) ela não liga, diz o que falta e leva
- * até lá. Ligada, já vale com o prazo mais curto, e os outros ficam à vista.
+ * até lá, ou diz a quem pedir quando a pessoa não abre as Configurações. Ligada,
+ * já vale com o prazo mais curto, e os outros ficam à vista.
  *
  * @param {object} props
  * @param {object} props.config a linha de config_delivery que a aba leu
+ * @param {boolean} props.podeConfigurar a pessoa abre as Configurações, onde fica o horário
  * @param {boolean} props.semColuna o banco ainda sem a 20270420
  * @param {(campos: object) => void} props.onSalvar grava só os campos recebidos
  */
-export default function AgendamentoDaLoja({ config, readOnly, semColuna, onSalvar }) {
+export default function AgendamentoDaLoja({ config, readOnly, podeConfigurar, semColuna, onSalvar }) {
   const ligado = OPCOES_DE_DIAS.some((o) => o.dias === config.agendar_dias);
   const temHorario = podeLigarAgendamento(config.horario);
   const parado = ligado && !temHorario;
@@ -65,9 +67,22 @@ export default function AgendamentoDaLoja({ config, readOnly, semColuna, onSalva
                   ? "Parado: sem o horário automático preenchido, o cliente não consegue agendar."
                   : "Antes, preencha o horário de funcionamento e ligue a abertura automática. É de lá que saem os horários que o cliente pode escolher."}
               </span>
-              <Link className="delivery-view__btn delivery-view__btn--sm delivery-view__btn--primario agendamento-loja__ir" to="/app/configuracoes?aba=delivery">
-                Preencher o horário
-              </Link>
+              {podeConfigurar ? (
+                <Link className="delivery-view__btn delivery-view__btn--sm delivery-view__btn--primario agendamento-loja__ir" to="/app/configuracoes?aba=delivery">
+                  Preencher o horário
+                </Link>
+              ) : (
+                <strong className="delivery-view__hint">
+                  Peça ao administrador para preencher o horário em Configurações, Delivery.
+                </strong>
+              )}
+            </div>
+          )}
+
+          {/* O computador na versão antiga conta o agendado e não o mostra. */}
+          {temHorario && !ligado && !readOnly && (
+            <div className="delivery-view__hint">
+              Antes de ligar, toque em Atualizar nos outros computadores que mostrarem o aviso de versão nova.
             </div>
           )}
 
@@ -99,10 +114,15 @@ export default function AgendamentoDaLoja({ config, readOnly, semColuna, onSalva
           )}
 
           {ligado && !parado && (
-            <div className="delivery-view__hint">
-              Na hora de começar, o sistema avisa com som, em qualquer tela. Deixe o sistema aberto em
-              pelo menos um aparelho.
-            </div>
+            <>
+              <div className="delivery-view__hint">
+                Na hora de começar, o sistema avisa com som, em qualquer tela. Deixe o sistema aberto em
+                pelo menos um aparelho, com o login do caixa ou da gerência.
+              </div>
+              <div className="delivery-view__hint">
+                Vai fechar em um feriado? Desligue esta chave antes, para ninguém agendar para esse dia.
+              </div>
+            </>
           )}
         </>
       )}

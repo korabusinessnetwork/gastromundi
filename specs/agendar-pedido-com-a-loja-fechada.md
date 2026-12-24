@@ -52,7 +52,7 @@ Por que cada tela é intuitiva:
   banco e a conferência é dele; duplicar a conta em JavaScript criaria a terceira cópia da regra do horário. O
   `cardapio_publico` manda a lista pronta, na hora da loja, e a `criar_pedido_delivery` procura o horário escolhido
   nessa mesma lista (`delivery_janelas`). A tela não usa o relógio nem o fuso do celular. O **caso de teste comum**
-  existe: os 15 casos moram no cenário 180, e `agendamento.test.js` lê o mesmo texto e confere cada um com a regra de
+  existe: os casos (15, e 19 desde o ajuste 1) moram no cenário 180, e `agendamento.test.js` lê o mesmo texto e confere cada um com a regra de
   abertura do app (`deliveryDeveEstarAberto`).
 - **O que isso custa ao cardápio:** só com a loja fechada, uns 10 milissegundos a mais por leitura (a conferência do
   nome do fuso, que o banco já fazia uma vez) e no máximo 3,4 KB, com 7 dias de loja aberta quase o dia todo. Com a loja
@@ -90,13 +90,14 @@ Por que cada tela é intuitiva:
   chamam pelo final, e um "003" de anteontem confundiria com o "003" do dia.
 - **O agendado não toca quando chega.** O aviso é para agir, e não há o que fazer com ele na véspera.
 - **A loja abriu ou fechou com o cliente na tela** (`situacaoDoHorario`): o marcado continua marcado, e a página e o
-  banco aceitam mesmo com a loja já aberta; só vai para agora com "Quero para agora". Sem nada marcado, a loja que abriu
+  banco aceitam mesmo com a loja já aberta, enquanto der tempo de preparar (ajuste 1); só vai para agora com "Quero para
+  agora". Sem nada marcado, a loja que abriu
   recebe para agora, avisado no pagamento. Horário recusado ou que saiu da lista trava o envio até a pessoa responder, também para o
   toque duplo no botão não virar pedido para agora.
 - **O que acabou é avisado antes, pelo nome**, e a comanda vai inteira se a pessoa mandar. A escolha é procurada pelo id
   e, como salvar o produto troca o id das opções de lista, também pelo nome.
-- **Quem começa** é quem aceita pedido hoje no banco (caixa, gerente, administrador), agora também ativo no cadastro. Na
-  tela do computador os botões do cartão continuam sendo da gerência, como o Aceitar.
+- **Quem começa** é quem aceita pedido hoje no banco (caixa, gerente, administrador), agora também ativo no cadastro, em
+  qualquer tela (ajuste 1). No cartão do computador, os outros botões continuam sendo da gerência.
 - **Mais de 15 minutos antes da hora, a tela pergunta**: começar imprime e não tem volta.
 
 **Onde o status do delivery é lido, e o que acontece com `agendado`:**
@@ -131,7 +132,7 @@ Por que cada tela é intuitiva:
 - Loja: `componentes/HorarioAgendado.jsx` e `componentes/ComecarPreparo.jsx` (novos, do computador e do celular),
   `desktop/AgendamentoDaLoja.jsx` (novo), `desktop/AbaEntrega.jsx`, `desktop/AbaPedidos.jsx`, `desktop/CardPedido.jsx`,
   `desktop/DeliveryView.css`, `hooks/useMontarCentralPedidosDelivery.js`,
-  `src/pages/mobile/modulos/delivery/DeliveryModulo.jsx` e `.css`.
+  `src/pages/mobile/modulos/delivery/DeliveryModulo.jsx` e `.css`. Do ajuste 1, os arquivos novos estão na seção dele.
 - Cardápio: `QuandoReceber.jsx` e `HorarioDoPedido.jsx` (novos), `CardapioPage.jsx`, `CheckoutPagamento.jsx`,
   `Confirmacao.jsx`, `MeusPedidos.jsx` e os `.css`.
 - Os testes de cada um; quatro testes antigos da aba Entrega e do painel ganharam o roteador em volta, porque a chave
@@ -145,8 +146,8 @@ Por que cada tela é intuitiva:
 2. A chave nasce desligada, só aceita os três prazos, só a gerência da loja muda, e só liga com o horário preenchido.
    Prova: cenário 180, bloco 9; `AbaEntrega.agendamento.test.jsx`.
 3. Os horários oferecidos cabem nas faixas, com o preparo a partir da abertura, no fuso da loja, inclusive na faixa que
-   vira a meia-noite, e só até o último dia aceito. Prova: 15 casos do bloco 1, mais 60 horários sorteados comparados
-   com `delivery_aberto_agora`; os mesmos 15 casos em `agendamento.test.js`.
+   vira a meia-noite, e só até o último dia aceito. Prova: 19 casos do bloco 1, mais 60 horários sorteados comparados
+   com `delivery_aberto_agora`; os mesmos casos em `agendamento.test.js`.
 4. O banco recusa horário inventado, passado, longe demais, malfeito, com o agendamento ou o horário desligado, e não
    grava nada. Prova: cenário 180, bloco 4 (12 formas).
 5. O agendado não cria comanda, também com o aceite automático. Prova: cenário 180, bloco 3; a guarda.
@@ -162,8 +163,8 @@ Por que cada tela é intuitiva:
 10. Na hora de começar, som e aviso uma vez, em qualquer tela; o atrasado avisa quando o app abre e fica até alguém
     agir. Prova: `ProvedorPedidosDelivery.agendado.test.jsx`.
 11. Começar cria a comanda igual à do pedido normal, com o carimbo de agora, e dois aparelhos juntos criam uma só.
-    Prova: bloco 6 (compara a linha inteira de `pending` com a de um pedido igual feito com a loja aberta; duas conexões
-    ao mesmo tempo).
+    Prova: bloco 6 (compara a linha inteira de `pending` com a de um pedido igual feito com a loja aberta, menos o nome,
+    que leva a hora desde o ajuste 1; duas conexões ao mesmo tempo).
 12. Garçom, desligado, sem cadastro, outra loja, visitante e loja bloqueada não começam; quem é desligado enquanto
     espera também não. Prova: blocos 2 e 6.
 13. O que acabou ou saiu é avisado pelo nome e nada é gravado até a pessoa mandar. Prova: bloco 7 (nove situações);
@@ -176,6 +177,32 @@ Por que cada tela é intuitiva:
     cenários do delivery continuam verdes; a migration aplica duas vezes.
 17. App novo com o banco antigo: o quadro, a configuração e o cardápio funcionam, e a chave trava dizendo por quê. Prova:
     `colunasNovasAusentes.test.js`; "com o banco ainda sem a 20270420".
+
+Do ajuste 1 da revisão:
+
+18. O Caixa padrão (`getPermissions("caixa")`, sem o Delivery) ouve e vê a hora de começar em qualquer tela, no
+    computador e no celular, e começa dali. O pedido de sempre não toca para ele, e nada o leva à tela que ele não abre.
+    Prova: `AvisoDeAgendados.test.jsx`; cenário 180, bloco 6 ("o caixa lê os agendados da loja dele, para o aviso da
+    hora", e o de outra loja e o garçom não leem).
+19. O aviso do Caixa não se perde: o X encolhe para uma linha que reabre, o próximo pedido abre de novo, e o que foi
+    começado ou cancelado em outro aparelho sai sozinho, mesmo com o tempo real caído. Prova: `AvisoDeAgendados.test.jsx`.
+20. No quadro do computador, quem o banco deixa começar tem o botão, e só ele: cancelar e avançar continuam da gerência.
+    Prova: "o Caixa com o Delivery liberado começa daqui também" em `AbaPedidos.agendados.test.jsx`; a guarda compara a
+    lista de cargos do app com a do banco.
+21. Com a loja aberta, o banco só aceita o horário que ainda dá tempo de preparar, com cinco minutos de folga. Prova:
+    cenário 180, quatro casos novos no bloco 1, o sorteio, e "nenhum pedido nasce atrasado" no bloco 4; a guarda confere
+    que a folga é a do "Atrasado" da tela.
+22. A folha do horário só diz que a loja abriu quando ela abriu. Se parou de agendar, diz isso e quando abre, e não segue
+    para o pagamento. Prova: `QuandoReceber.test.jsx`; "a loja desligou o agendamento com ele escolhendo o horário" e
+    "desligou antes, na folha da entrega" em `CardapioPage.agendar.test.jsx`.
+23. O Gerente padrão lê a quem pedir o horário, em vez do botão que não leva a lugar nenhum; a chave diz para atualizar os
+    outros computadores antes de ligar, com que login deixar o sistema aberto e o que fazer antes de um feriado. Prova:
+    `AbaEntrega.agendamento.test.jsx`.
+24. Falhou ao começar: a tela relê a lista, no computador, no celular e no aviso. Prova: "falhou ao começar" nos dois
+    testes de agendados; "cancelado em outro aparelho" em `AvisoDeAgendados.test.jsx`.
+25. A comanda diz para que hora é, e isso sai na via, na reimpressão e na Cozinha. Prova: cenário 180, blocos 3 e 6; "a
+    comanda leva a hora marcada no nome, e cabe na largura do papel de 58 mm" em `agendamento.test.js`;
+    `BotaoReimprimirPedido.test.jsx`.
 
 ## 6. Edge cases
 - **Madrugada:** 00:30 de sábado, da faixa de sexta, aparece no sábado como "00:30 da madrugada". A que cairia depois do
@@ -193,7 +220,11 @@ Por que cada tela é intuitiva:
 - **Produto apagado do cadastro:** é avisado com o nome que o pedido guardou, e a comanda vai com ele.
 - **A opção escolhida foi apagada, não trocada:** não há como saber, e não segura ninguém; o nome está na comanda.
 - **Sem internet na hora de começar:** diz que não deu e o pedido continua agendado.
-- **Som bloqueado pelo navegador:** o aviso aparece na tela, com o botão de ativar o som de sempre.
+- **Som bloqueado pelo navegador:** o aviso aparece na tela, com o botão de ativar o som de sempre. Para o Caixa que não
+  abre o Delivery, o botão só aparece quando há pedido agendado: a loja que não agenda não tem o que ouvir.
+- **Só o garçom ou a cozinha logados:** ninguém é avisado, porque o banco não os deixa ler nem começar o pedido. A chave
+  diz para deixar um aparelho com o login do caixa ou da gerência.
+- **Pedido começado na véspera, a pedido da loja:** a comanda leva a hora, e o dia está no número (`261226-001`).
 
 ## 7. Ordem segura de publicação
 1. **Deploy do app primeiro.** Com o banco antigo: o quadro e a configuração releem sem as colunas novas, a chave fica
@@ -203,7 +234,7 @@ Por que cada tela é intuitiva:
    statement due to lock timeout", nada mudou, é só rodar de novo. Vitrine antiga em cache com o banco novo: continua
    "Fechado no momento" e não agenda.
 3. **Antes de ligar a chave, atualizar o sistema nos computadores que ficam abertos** (tocar em Atualizar no aviso de
-   versão nova). O computador na versão antiga não mostra o cartão do agendado nem avisa a hora.
+   versão nova). O computador na versão antiga não mostra o cartão do agendado nem avisa a hora. A própria chave diz isso.
 4. A ordem contrária (migration antes do app) não quebra nada: ninguém consegue ligar a chave.
 5. **Para voltar atrás:** desligar a chave (`agendar_dias` nulo) para de aceitar na hora, e os pedidos já feitos
    continuam em Agendados para começar ou cancelar. Reaplicar as funções das migrations de origem só depois de não haver
@@ -220,9 +251,66 @@ Não há tabela nova, então não há RLS a configurar no painel.
 4. **Começar muitos agendados no mesmo minuto conta no freio da loja** (20 pedidos por minuto, por `created_at`): começar
    20 em um minuto faria a loja recusar pedido novo por um minuto. Não mexi no freio.
 5. **`src/types/database.ts`** é gerado da produção (`npm run tipos:banco`): regerar depois de aplicar a migration.
-6. **O manual do Delivery** (`src/features/manuais`) precisa do assunto: é da integração.
+6. **O manual do Delivery** (`src/features/manuais`) precisa do assunto, com o caixa começando o agendado pelo aviso: é
+   da integração.
 7. Com o app fechado em todos os aparelhos ninguém avisa a hora de começar. É a decisão de custo zero; o Web Push está
    na fase 2 da notificação do delivery.
+8. **Dias fechados (feriado).** Não há como marcar um dia em que a loja não abre: com o horário automático preenchido, o
+   cliente agenda na noite de 24/12 para as 11:30 de 25/12. A abertura automática já tinha esse limite, e agora ele vira
+   pedido prometido com até 7 dias de antecedência. Por enquanto a chave lembra de desligar antes do feriado, e quem já
+   marcou aparece em Agendados, para cancelar e avisar.
+9. **Avisos desligados no aparelho valem para quem usar aquele aparelho.** O Caixa que não abre o Delivery não tem onde
+   ligar de volta (o botão é do quadro de pedidos). O aviso na tela continua aparecendo, só o som não toca.
+
+## Ajuste 1 da revisão (2026-12-24)
+Os oito pontos foram conferidos no código, e os oito procedem. Um foi resolvido de outro jeito, com prova (o 6).
+
+1. **O Caixa padrão não era avisado e não tinha como começar (obrigatório).** Confirmado: com `getPermissions("caixa")`, o
+   provedor não lia nem tocava nada. Agora quem pode começar e não abre o Delivery recebe um aviso próprio
+   (`AvisoDeAgendados`), por cima de qualquer tela, no computador e no celular, com a hora grande, há quanto tempo
+   atrasou e o **Começar o preparo** ali mesmo. Se algo do pedido acabou, o aviso diz o quê e mostra o telefone do
+   cliente. O aviso não some ao tocar no X, só encolhe, porque é o único caminho dessa pessoa. O cartão do computador
+   também ganhou o botão para o Caixa que tem o Delivery liberado.
+   - Ele lê só os agendados, sem endereço, e a RLS é a de sempre (o caixa já podia ler). Para o resto do sistema a
+     central continua desligada, para o som do Pedir a conta não mudar de regra.
+   - Vale para caixa, gerente e administrador sem o Delivery liberado. O garçom e o plano sem o módulo não leem nada.
+   - Por que é intuitivo: repete o cartão do quadro de pedidos, resolve no lugar em que a pessoa está, e o botão diz o
+     que faz.
+2. **Horário que já não dava tempo de preparar.** A `delivery_janelas` agora exige que a hora de começar não tenha
+   passado, com cinco minutos de folga, a mesma do "Atrasado" da tela. Com a loja fechada nada muda, porque a próxima
+   abertura está à frente. O caso "só o que falta vale" mudou, e entraram quatro.
+3. **"Acabou de abrir" com a loja fechada.** A folha do horário recebe se a loja está aberta e separa os dois casos. Quem
+   está na folha da entrega quando a loja para de agendar também passa por ela, e não por um pagamento que o servidor
+   recusaria.
+4. **"Preencher o horário" sem saída para o Gerente.** Quem não abre as Configurações lê "Peça ao administrador para
+   preencher o horário em Configurações, Delivery."
+5. **Releitura quando começar falha.** No computador, no celular e no aviso, em qualquer falha, e não só na 55000: relendo
+   sem internet, a lista fica como está.
+6. **A comanda sem a hora marcada.** O problema procede, mas a observação (`note`) não resolveria: a via é montada em
+   `viaProducao.js` com o nome da comanda, o apelido, a mesa, o garçom e os itens, a Cozinha lê as colunas de
+   `CAMPOS_COZINHA` sem `note`, e nenhuma tela mostra o campo. A hora foi para o **nome da comanda**, que a via imprime e
+   a Cozinha mostra: "Delivery 261226-001, para 12:30", 31 letras, na linha de 32 do papel de 58 mm. A reimpressão usa o
+   mesmo nome. Nenhum código procura o pedido do delivery pelo nome da comanda (o vínculo é `pending_id`).
+7. **Computador na versão antiga.** A chave desligada diz para tocar em Atualizar nos outros computadores antes de ligar.
+8. **Feriado.** Registrado na seção 8, e a chave ligada lembra de desligar antes.
+
+Fora do que foi pedido, nada mudou. O que era da central e passou a servir também ao aviso do Caixa foi separado em
+`useHoraDosAgendados` e `useSomDosPedidos`, com os testes da central intactos.
+
+**Arquivos novos:** `src/app/AvisoDeAgendados.jsx` e `.css`, `src/app/BotaoAtivarSom.jsx`,
+`hooks/useHoraDosAgendados.js`, `hooks/useSomDosPedidos.js`, e os testes `AvisoDeAgendados.test.jsx` e
+`BotaoReimprimirPedido.test.jsx`.
+
+**Vistos falhando antes, pelo motivo certo:** o aviso do Caixa, 12 (nenhum toque, nenhuma leitura); o quadro, o celular e
+a reimpressão, 4; a chave, 3; o cardápio, 4; o banco antigo, 1; a guarda, 2 com a migration de antes; e o cenário 180
+parou em "na mesma madrugada, com meia hora de preparo o que falta não dá mais tempo" e depois em "a comanda guardada diz
+no nome para que hora é".
+
+As telas novas foram abertas no navegador, com o servidor simulado na própria máquina: o aviso com um e com dois pedidos,
+encolhido e com item em falta, a chave nos três estados e a folha do horário com a loja que parou de agendar.
+
+Conferência final: 25 de 25 critérios em sim, lint limpo, 11.789 testes em 714 arquivos (41 a mais), build limpo e 3.082
+conferências de banco, nenhuma falha, com a migration aplicada duas vezes.
 
 ## Resultado do build (2026-12-24)
 17 de 17 critérios em sim. Vistos falhando antes, pelo motivo certo:

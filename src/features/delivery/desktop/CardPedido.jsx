@@ -15,6 +15,7 @@ import { hojeLocalISO } from "@/utils/datas";
 export default function CardPedido({
   pedido,
   isAdmin,
+  podeComecar = false,
   ehAddon: _ehAddon,
   entregadores = [],
   entregadoresAtivos: ativos = [],
@@ -288,8 +289,10 @@ export default function CardPedido({
         </div>
       )}
 
-      {/* Ações — só admin/gerente toca o pedido */}
-      {isAdmin && !ehTerminal(pedido.status) && (
+      {/* Ações: só a gerência toca o pedido. O agendado é a exceção: ele não tem
+          comanda até alguém começar, então começa quem o banco deixa, também o
+          caixa. */}
+      {(isAdmin || (agendado && podeComecar)) && !ehTerminal(pedido.status) && (
         <div className="delivery-view__pedido-acoes">
           {agendado && !confirmarCancelar && (
             <ComecarPreparo pedido={pedido} operador={operador} onComecou={onComecou} onErro={onErroAoComecar} />
@@ -302,7 +305,7 @@ export default function CardPedido({
               {acao}
             </button>
           )}
-          {podeCancelar(pedido.status) && (
+          {isAdmin && podeCancelar(pedido.status) && (
             confirmarCancelar ? (
               <>
                 <button

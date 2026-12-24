@@ -63,6 +63,15 @@ const ehAgendado = (p) => p?.status === STATUS_AGENDADO;
 /** "para amanhã, 11:30", o que mais importa no aviso do agendado. */
 const paraQuando = (p) => `para ${textoDoHorario(diaEHoraDoPedido(p), hojeLocalISO())}`;
 
+/** O título do aviso de um pedido agendado só. */
+const tituloDoAgendado = (p) =>
+  situacaoDoAgendado(p).etapa === "atrasado" ? "Pedido agendado atrasado" : "Hora de começar um pedido agendado";
+
+/** O título do aviso dos pedidos agendados cuja hora de começar chegou. */
+export function tituloDosAgendados(pedidos) {
+  return pedidos.length === 1 ? tituloDoAgendado(pedidos[0]) : `${pedidos.length} pedidos agendados para começar`;
+}
+
 /**
  * Título de um aviso com vários pedidos: os que chegaram, os agendados cuja hora
  * de começar chegou, ou os dois juntos.
@@ -70,7 +79,7 @@ const paraQuando = (p) => `para ${textoDoHorario(diaEHoraDoPedido(p), hojeLocalI
 function tituloDeVarios(lista) {
   const agendados = lista.filter(ehAgendado).length;
   if (agendados === 0) return `${lista.length} novos pedidos de delivery`;
-  if (agendados === lista.length) return `${lista.length} pedidos agendados para começar`;
+  if (agendados === lista.length) return tituloDosAgendados(lista);
   return `${lista.length} pedidos de delivery esperando você`;
 }
 
@@ -140,7 +149,7 @@ export function textoDoAvisoNaTela(avisados) {
   if (ehAgendado(p)) {
     partes.push(paraQuando(p));
     return {
-      titulo: situacaoDoAgendado(p).etapa === "atrasado" ? "Pedido agendado atrasado" : "Hora de começar um pedido agendado",
+      titulo: tituloDoAgendado(p),
       detalhe: partes.join(", "),
       acao: "Ver pedido",
     };

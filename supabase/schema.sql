@@ -1577,7 +1577,7 @@ CREATE TABLE public.delivery_pedidos (
   agendado_para        timestamptz,  -- para quando é; nulo no pedido que vai para agora
   comecar_em           timestamptz,  -- agendado_para menos o tempo de preparo da hora do pedido
   agendado_em          timestamptz,  -- quando o cliente fez o pedido
-  comanda_agendada     jsonb,        -- a comanda pronta, até comecar_pedido_agendado levá-la para pending
+  comanda_agendada     jsonb,        -- a comanda pronta ("Delivery 261226-001, para 12:30"), até comecar_pedido_agendado levá-la para pending
   CONSTRAINT delivery_pedidos_agendado_completo
     CHECK (status <> 'agendado' OR (agendado_para IS NOT NULL AND comecar_em IS NOT NULL
                                     AND comanda_agendada IS NOT NULL AND pending_id IS NOT NULL))
@@ -1931,7 +1931,8 @@ CREATE TABLE public.vigia_conferencias (
 --    nomes e não começa até a pessoa confirmar; dois aparelhos juntos criam uma comanda só)
 -- delivery_janelas(jsonb, integer, integer, timestamp) / delivery_abertura(jsonb, text, integer, integer, timestamptz) /
 -- delivery_faixas_do_horario(jsonb) → 20270420 (só o servidor: que horários dá para agendar e quando a loja abre, do
---   mesmo config_delivery.horario que a delivery_aberto_agora lê; cardapio_publico oferece e criar_pedido_delivery confere)
+--   mesmo config_delivery.horario que a delivery_aberto_agora lê; com a loja aberta, só o que ainda dá tempo de preparar;
+--   cardapio_publico oferece e criar_pedido_delivery confere)
 -- produto_acabou(bigint, uuid) / combo_acabou(uuid, uuid)   → 20270302 (só o servidor: a regra que cardapio_publico,
 --   montar_grupo_escolha_delivery e criar_pedido_delivery consultam)
 -- salvar_taxa_pagamento(p_estabelecimento uuid, p_metodo text, p_taxa numeric, p_dias int, p_vale_desde date, p_anteriores boolean) → 20270310

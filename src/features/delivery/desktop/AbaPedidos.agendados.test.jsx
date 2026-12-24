@@ -19,6 +19,7 @@ vi.mock("@/features/delivery/dados/admin", async (original) => ({
   carregarConfigDelivery: vi.fn(async () => ({ data: config.atual, error: null })),
 }));
 
+import { getPermissions } from "@/constants/roles";
 import { setAppMock } from "@/test/mockApp";
 import { supabase } from "@/lib/supabase";
 import { CentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
@@ -36,14 +37,14 @@ const EM_PREPARO = agendado(4, "Davi", "2027-04-21T13:30:00Z", "2027-04-21T14:00
 
 let recarregar;
 let aviso;
-async function montar(pedidos, { isAdmin = true } = {}) {
+async function montar(pedidos, { isAdmin = true, role = "admin" } = {}) {
   recarregar = vi.fn(async () => {});
   aviso = vi.fn();
   const lista = { pedidos, carregando: false, erro: null, recarregar };
   await act(async () => {
     render(
       <CentralPedidosDelivery.Provider value={{ lista, avisados: [], registrarPainelAberto: () => () => {} }}>
-        <AbaPedidos isAdmin={isAdmin} aviso={aviso} currentUser={{ username: "dono" }} />
+        <AbaPedidos isAdmin={isAdmin} aviso={aviso} currentUser={{ username: "dono", role, permissions: getPermissions(role) }} />
       </CentralPedidosDelivery.Provider>,
     );
   });
@@ -139,8 +140,26 @@ describe("os agendados no quadro", () => {
     expect(aviso).toHaveBeenCalledWith("Pedido 270421-001 cancelado.", "ok");
   });
 
-  it("quem não toca pedido no quadro só vê", async () => {
-    await montar([ATRASADO], { isAdmin: false });
+  it("falhou ao começar: diz por quê e relê, porque o cancelamento de outro aparelho pode não ter chegado aqui", async () => {
+    supabase.setRpcError("comecar_pedido_agendado", { code: "55000", message: "Este pedido foi cancelado." });
+    await montar([ATRASADO]);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    expect(aviso).toHaveBeenCalledWith("Este pedido foi cancelado em outro aparelho.", "err");
+    expect(recarregar).toHaveBeenCalledTimes(1);
+  });
+
+  it("o Caixa com o Delivery liberado começa daqui também, como o banco deixa; o resto continua da gerência", async () => {
+    supabase.setRpcResult("comecar_pedido_agendado", { data: { ok: true, ja_comecou: false }, error: null });
+    await montar([ATRASADO, EM_PREPARO], { isAdmin: false, role: "caixa" });
+    expect(screen.queryByRole("button", { name: "Cancelar este pedido" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Saiu para entrega" })).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    expect(supabase.calls.find((c) => c.rpc === "comecar_pedido_agendado").args[0].p_pedido_id).toBe(2);
+    expect(aviso).toHaveBeenCalledWith("Pedido 270421-002: em preparo, foi para a cozinha.", "ok");
+  });
+
+  it("quem o banco não deixa começar só vê", async () => {
+    await montar([ATRASADO], { isAdmin: false, role: "garcom" });
     expect(screen.queryByRole("button", { name: "Começar o preparo" })).toBeNull();
     expect(screen.getByText("11:30")).toBeInTheDocument();
   });

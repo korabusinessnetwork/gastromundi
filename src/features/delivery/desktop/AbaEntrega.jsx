@@ -424,7 +424,13 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
       </div>
 
       {/* Agendar pedido com a loja fechada */}
-      <AgendamentoDaLoja config={config} readOnly={readOnly} semColuna={semAgendamento} onSalvar={salvar} />
+      <AgendamentoDaLoja
+        config={config}
+        readOnly={readOnly}
+        podeConfigurar={Boolean(currentUser?.permissions?.configuracoes)}
+        semColuna={semAgendamento}
+        onSalvar={salvar}
+      />
 
       {/* Confirmação no WhatsApp ao aceitar o pedido */}
       <div className="delivery-view__retirada">

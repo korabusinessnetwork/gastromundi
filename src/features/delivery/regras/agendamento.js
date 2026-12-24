@@ -154,8 +154,20 @@ export function situacaoDoHorario({ aberto, janelas, marcado, recusado = false }
 /** O pedido espera a hora de começar? Fora do fluxo de status de sempre. */
 export const STATUS_AGENDADO = "agendado";
 
-/** Quantos minutos depois da hora de começar o pedido passa a atrasado. */
-const TOLERANCIA_MIN = 5;
+/**
+ * Quantos minutos depois da hora de começar o pedido passa a atrasado. O banco
+ * usa a mesma folga para aceitar o horário marcado (delivery_janelas): nenhum
+ * pedido nasce atrasado.
+ */
+export const TOLERANCIA_MIN = 5;
+
+/** Os cargos que o banco deixa começar um pedido agendado (comecar_pedido_agendado). */
+export const CARGOS_QUE_COMECAM = ["caixa", "gerente", "admin"];
+
+/** Esta pessoa pode começar um pedido agendado? É mais gente do que quem abre o Delivery. */
+export function podeComecarAgendado(usuario) {
+  return CARGOS_QUE_COMECAM.includes(usuario?.role);
+}
 
 const instante = (iso) => {
   const t = Date.parse(iso ?? "");
@@ -206,6 +218,16 @@ export function situacaoDoAgendado(pedido, agora = Date.now()) {
   return minutos < TOLERANCIA_MIN
     ? { etapa: "hora", minutos, texto: "Hora de começar" }
     : { etapa: "atrasado", minutos, texto: `Atrasado, era para começar há ${duracao(minutos)}` };
+}
+
+/**
+ * O nome da comanda do pedido, igual ao que o banco escreve
+ * (criar_pedido_delivery): no agendado leva a hora, que é o que diferencia, na via
+ * e na Cozinha, o pedido das 12:30 do que é para já. O dia está no número.
+ */
+export function nomeDaComanda(pedido) {
+  const marcado = diaEHoraDoPedido(pedido);
+  return `${pedido.tipo_entrega === "retirada" ? "Retirada" : "Delivery"} ${pedido.numero}${marcado ? `, para ${marcado.hora}` : ""}`;
 }
 
 /** Do horário mais próximo para o mais distante. Não muda a lista recebida. */

@@ -6,6 +6,9 @@ import { describe, it, expect, afterEach } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { definirFusoDoEstabelecimento, inicioDoDiaNoFuso } from "@/utils/datas";
+import { colunasEscpos } from "@/features/impressao/regras/largura";
+import { formatarViaProducaoEscpos } from "@/features/impressao/regras/escposFormatador";
+import { montarViaProducao } from "@/features/impressao/regras/viaProducao";
 import { deliveryDeveEstarAberto, paraMinutos } from "./deliveryHorario";
 import {
   OPCOES_DE_DIAS,
@@ -14,7 +17,9 @@ import {
   diaEHoraDoPedido,
   janelaNaLista,
   janelasDoCardapio,
+  nomeDaComanda,
   ordenarPorHorario,
+  podeComecarAgendado,
   podeLigarAgendamento,
   quandoAbre,
   rotuloDoDia,
@@ -30,7 +35,7 @@ afterEach(() => definirFusoDoEstabelecimento());
 
 describe("os casos do banco, conferidos com a regra de abertura do app", () => {
   it("há casos de faixa que vira a meia-noite, de outro fuso e de horário incompleto", () => {
-    expect(CASOS.length).toBeGreaterThanOrEqual(15);
+    expect(CASOS.length).toBeGreaterThanOrEqual(19);
     expect(new Set(CASOS.map((c) => c.fuso)).size).toBeGreaterThan(1);
   });
 
@@ -52,6 +57,8 @@ describe("os casos do banco, conferidos com a regra de abertura do app", () => {
         expect(aberta(instante({ dia, hora })), `${dia} ${hora}`).toBe(true);
         expect(aberta(instante({ dia, hora }, c.preparo)), `${dia} ${hora}, preparo`).toBe(true);
         expect(instante({ dia, hora }).getTime()).toBeGreaterThan(Date.parse(c.agora));
+        // E nenhum chega à loja já atrasado.
+        expect(situacaoDoAgendado({ comecar_em: instante({ dia, hora }, c.preparo).toISOString() }, Date.parse(c.agora)).etapa, `${dia} ${hora}, atrasado`).not.toBe("atrasado");
       }
     }
   });
@@ -191,6 +198,22 @@ describe("na loja: a hora de começar", () => {
     expect(agendadosParaComecar(lista, as("14:10")).map((p) => p.id)).toEqual(["ontem", "b"]);
     expect(agendadosParaComecar(null, as("14:10"))).toEqual([]);
     expect(ordenarPorHorario(lista.filter((p) => p?.status === "agendado")).map((p) => p.id)).toEqual(["ontem", "b", "depois"]);
+  });
+
+  it("começa quem o banco deixa: caixa, gerente e administrador", () => {
+    expect(["caixa", "gerente", "admin", "garcom", "plataforma", undefined].map((role) => podeComecarAgendado({ role }))).toEqual([true, true, true, false, false, false]);
+    expect(podeComecarAgendado(null)).toBe(false);
+  });
+
+  it("a comanda leva a hora marcada no nome, e cabe na largura do papel de 58 mm", () => {
+    const p = { numero: "270421-001", agendado_para: "2027-04-21T15:30:00Z" };
+    expect(nomeDaComanda(p)).toBe("Delivery 270421-001, para 12:30");
+    expect(nomeDaComanda({ ...p, tipo_entrega: "retirada" })).toBe("Retirada 270421-001, para 12:30");
+    expect(nomeDaComanda({ numero: "270421-001", tipo_entrega: "entrega", agendado_para: null })).toBe("Delivery 270421-001");
+    // O papel da cozinha imprime o nome da comanda, e não a observação dela.
+    const via = formatarViaProducaoEscpos(montarViaProducao({ pedido: { comanda: nomeDaComanda(p), note: "DELIVERY", items: [{ name: "Marmita", qty: 1 }] } }), colunasEscpos(58));
+    expect(via[0].trim()).toBe("Delivery 270421-001, para 12:30");
+    expect(via.join(" ")).not.toContain("DELIVERY");
   });
 
   it("agendado sem a hora de começar não some nem quebra: conta como na hora", () => {

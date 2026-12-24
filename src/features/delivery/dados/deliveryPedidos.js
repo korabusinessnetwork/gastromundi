@@ -243,6 +243,10 @@ const CAMPOS_PEDIDO =
   "entregador_id,valor_entregador,entregador_pago_em,tipo_entrega,created_at,updated_at," +
   "agendado_para,comecar_em";
 
+// O que o aviso de quem começa o agendado sem abrir o Delivery mostra: quem é,
+// para quando é, e o telefone, para combinar quando algo acabou. Sem o endereço.
+const CAMPOS_AGENDADO = "id,numero,cliente_nome,cliente_telefone,total,tipo_entrega,status,created_at,agendado_para,comecar_em";
+
 const CAMPOS_ITEM = "id,produto_id,combo_id,nome,qtd,preco_unit,complementos,obs,escolhas_texto";
 
 // Colunas que nascem numa migration, da mais nova para a mais velha: a
@@ -303,6 +307,26 @@ export async function listarPedidosDelivery({ encerradosDesde = null } = {}) {
       }
       return consulta.order("created_at", { ascending: false });
     }, CAMPOS_PEDIDO);
+    if (error) return { data: [], error };
+    return { data: data ?? [], error: null };
+  } catch (error) {
+    return { data: [], error };
+  }
+}
+
+/**
+ * Só os pedidos agendados que ninguém começou, para o aviso do Caixa que não
+ * abre o Delivery (AvisoDeAgendados). Nunca lança: erro vira { data: [], error }.
+ */
+export async function listarPedidosAgendados() {
+  try {
+    const { data, error } = await supabase
+      .from("delivery_pedidos")
+      .select(CAMPOS_AGENDADO)
+      .eq("status", STATUS_AGENDADO)
+      .order("created_at", { ascending: false });
+    // O banco de antes da 20270420 não tem as colunas, nem pedido agendado.
+    if (ehColunaInexistente(error)) return { data: [], error: null };
     if (error) return { data: [], error };
     return { data: data ?? [], error: null };
   } catch (error) {

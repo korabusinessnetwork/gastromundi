@@ -12,8 +12,8 @@ const JANELAS = [
 ];
 
 function abrir(props = {}) {
-  const acoes = { onEscolher: vi.fn(), onVoltar: vi.fn(), onAvancar: vi.fn() };
-  render(<QuandoReceber janelas={JANELAS} hoje="2027-04-20" marcado={null} {...acoes} {...props} />);
+  const acoes = { onEscolher: vi.fn(), onVoltar: vi.fn(), onAvancar: vi.fn(), onDesistir: vi.fn() };
+  render(<QuandoReceber janelas={JANELAS} hoje="2027-04-20" marcado={null} aberto={false} abre="Abre hoje às 18:00" {...acoes} {...props} />);
   return acoes;
 }
 
@@ -44,6 +44,30 @@ describe("quando receber", () => {
     expect(screen.getByRole("heading", { name: "Quando você vai buscar?" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sábado, 24/04" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "00:30 da madrugada" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Ir para o pagamento" }));
+    expect(onAvancar).toHaveBeenCalled();
+  });
+
+  it("sem horários com a loja fechada: diz que ela parou de agendar e quando abre, e não manda para o pagamento", async () => {
+    const { onAvancar, onDesistir } = abrir({ janelas: [] });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "O estabelecimento está fechado e não está aceitando pedido agendado agora. Abre hoje às 18:00. Você pode pedir quando ele abrir.",
+    );
+    expect(screen.queryByText(/acabou de abrir/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ir para o pagamento" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Voltar ao cardápio" }));
+    expect(onDesistir).toHaveBeenCalled();
+    expect(onAvancar).not.toHaveBeenCalled();
+  });
+
+  it("sem saber quando abre, não inventa", () => {
+    abrir({ janelas: [], abre: "" });
+    expect(screen.getByRole("status")).toHaveTextContent(/agendado agora\. Você pode pedir quando ele abrir\.$/);
+  });
+
+  it("sem horários porque a loja abriu: segue para o pagamento", async () => {
+    const { onAvancar } = abrir({ janelas: [], aberto: true, abre: "" });
+    expect(screen.getByRole("status")).toHaveTextContent("O estabelecimento acabou de abrir. Seu pedido pode ir agora, sem agendar.");
     await userEvent.click(screen.getByRole("button", { name: "Ir para o pagamento" }));
     expect(onAvancar).toHaveBeenCalled();
   });

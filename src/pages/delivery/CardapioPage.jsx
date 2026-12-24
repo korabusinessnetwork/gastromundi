@@ -628,19 +628,24 @@ export default function CardapioPage() {
           enderecoRetirada={cardapio.endereco_retirada ?? ""}
           onMudar={(patch) => setEntrega((d) => ({ ...d, ...patch }))}
           onVoltar={() => setTela("sacola")}
-          onAvancar={() => setTela(agenda ? "horario" : "pagamento")}
+          // A loja que parou de agendar no meio diz isso na folha do horário, em vez
+          // de um pagamento que o servidor recusaria.
+          onAvancar={() => setTela(agenda || (viuFechada && !aberto) ? "horario" : "pagamento")}
         />
       )}
 
       {tela === "horario" && (
         <QuandoReceber
           janelas={janelas}
+          aberto={aberto}
+          abre={abre}
           hoje={hoje}
           marcado={marcado}
           retirada={retirada}
           onEscolher={(escolha) => setMarcado({ ...escolha, hoje })}
           onVoltar={() => setTela("entrega")}
           onAvancar={() => setTela("pagamento")}
+          onDesistir={() => setTela(null)}
         />
       )}
 

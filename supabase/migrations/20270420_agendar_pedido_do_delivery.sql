@@ -154,7 +154,11 @@ COMMENT ON FUNCTION public.delivery_faixas_do_horario(jsonb) IS
 -- depois de aberta a loja e feito o preparo, o último antes de fechar. Só o que
 -- ainda não passou, e só até p_dias depois de hoje no calendário da loja (a
 -- madrugada da faixa que vira a noite é do dia seguinte, por isso a conta começa
--- na faixa de ontem). p_agora e o resultado são a hora da loja, sem fuso.
+-- na faixa de ontem). Com a loja já aberta, só o que ainda dá tempo de preparar,
+-- com cinco minutos de folga para quem estava confirmando: é a folga do app
+-- (TOLERANCIA_MIN) antes de dizer que o pedido está atrasado, então nenhum nasce
+-- atrasado. Fechada, a próxima abertura está à frente, e isso não corta nada.
+-- p_agora e o resultado são a hora da loja, sem fuso.
 -- As meias horas e os dias são séries de tamanho fixo (dois dias de meias horas,
 -- o prazo maior) com o corte no WHERE: com o tamanho vindo do parâmetro, o
 -- planejador imagina um milhão de linhas e compila a consulta a cada leitura do
@@ -179,6 +183,7 @@ AS $$
      AND meia * 30 - f.abre >= GREATEST(COALESCE(p_preparo, 30), 0)
      AND meia * 30 < f.fecha
      AND j.em > p_agora
+     AND j.em - make_interval(mins => GREATEST(COALESCE(p_preparo, 30), 0)) > p_agora - interval '5 minutes'
      AND j.em::date <= p_agora::date + p_dias;
 $$;
 
@@ -1197,7 +1202,11 @@ BEGIN
     v_numero := v_dia || '-' ||
                 lpad(v_seq::text, greatest(3, length(v_seq::text)), '0');
     v_comanda := v_comanda || jsonb_build_object('comanda',
-      CASE WHEN v_retirada THEN 'Retirada ' ELSE 'Delivery ' END || v_numero);
+      CASE WHEN v_retirada THEN 'Retirada ' ELSE 'Delivery ' END || v_numero
+      -- A hora do agendado vai no nome, que é o que a via imprime e a Cozinha
+      -- mostra: a observação da comanda não sai em nenhuma das duas. O dia já está
+      -- no número. Com ela o nome tem 31 letras, e a linha do papel de 58 mm, 32.
+      || COALESCE(', para ' || to_char(v_marcado, 'HH24:MI'), ''));
 
     BEGIN
       INSERT INTO public.delivery_pedidos (
@@ -1605,6 +1614,8 @@ BEGIN
   IF (SELECT string_agg(to_char(j, 'DD HH24:MI'), ' ' ORDER BY j) FROM public.delivery_janelas(v_horario, 30, 3, '2027-04-22 12:00') j)
        IS DISTINCT FROM '23 22:30 23 23:00 23 23:30 24 00:00 24 00:30'
      OR EXISTS (SELECT 1 FROM public.delivery_janelas(v_horario, 30, NULL, '2027-04-22 12:00'))
+     -- Aberta, na madrugada de sábado: às 00:15 não dá mais para preparar para 00:30.
+     OR EXISTS (SELECT 1 FROM public.delivery_janelas(v_horario, 30, 1, '2027-04-24 00:15'))
      OR public.delivery_abertura(v_horario, 'America/Sao_Paulo', 30, NULL, '2027-04-22 15:00Z')
        IS DISTINCT FROM '{"dia": "2027-04-23", "hora": "22:00", "hoje": "2027-04-22", "janelas": null}'::jsonb
      OR public.delivery_abertura('{}'::jsonb, 'America/Sao_Paulo', 30, 7) IS NOT NULL THEN

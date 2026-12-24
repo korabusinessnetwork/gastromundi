@@ -250,6 +250,13 @@ export default function DeliveryModulo({ onVoltar }) {
     await recarregar();
   };
 
+  // Falhou: pode ser que outro aparelho tenha cancelado e o tempo real tenha
+  // perdido a mudança. Reler tira daqui o cartão que não vale mais.
+  const aoFalharAoComecar = async (texto) => {
+    setMensagem({ tipo: "erro", texto });
+    await recarregar();
+  };
+
   const pedirCancelar = (pedido) => setConfirmandoCancelarId(pedido.id);
   const voltarCancelar = () => setConfirmandoCancelarId(null);
 
@@ -411,7 +418,7 @@ export default function DeliveryModulo({ onVoltar }) {
                   onVoltarCancelar={voltarCancelar}
                   operador={currentUser?.username}
                   onComecou={(r) => aoComecar(pedido, r)}
-                  onErroAoComecar={(texto) => setMensagem({ tipo: "erro", texto })}
+                  onErroAoComecar={aoFalharAoComecar}
                 />
               ))}
             </div>

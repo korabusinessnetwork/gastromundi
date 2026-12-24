@@ -8,7 +8,8 @@
 --   1. os casos do horário, os mesmos que o teste do app lê deste arquivo
 --      (src/features/delivery/regras/agendamento.test.js): quando abre e que
 --      horários o cliente pode escolher, com faixa que vira a meia-noite, fuso da
---      loja, tempo de preparo e dias aceitos;
+--      loja, tempo de preparo e dias aceitos. Com a loja aberta, só o que ainda dá
+--      tempo de preparar;
 --   2. o cardápio diz quando abre para toda loja com horário automático, e
 --      oferece os horários só para a que ligou o agendamento;
 --   3. o pedido agendado não vira comanda, nem em preparo com o aceite
@@ -80,6 +81,9 @@ CREATE OR REPLACE FUNCTION teste.pedido180(p_itens jsonb, p_telefone text, p_ext
 $$;
 CREATE OR REPLACE FUNCTION teste.ultimo180() RETURNS public.delivery_pedidos LANGUAGE sql SECURITY DEFINER AS $$
   SELECT p FROM public.delivery_pedidos p WHERE p.cliente_nome = 'Bia 180' ORDER BY p.created_at DESC, p.numero DESC LIMIT 1;
+$$;
+CREATE OR REPLACE FUNCTION teste.agendados180() RETURNS SETOF public.delivery_pedidos LANGUAGE sql SECURITY DEFINER AS $$
+  SELECT p.* FROM public.delivery_pedidos p WHERE p.cliente_nome = 'Bia 180' AND p.status = 'agendado';
 $$;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA teste TO anon, authenticated;
 
@@ -174,11 +178,30 @@ INSERT INTO teste.casos180 SELECT jsonb_array_elements($casos180$[
    "fuso": "America/Sao_Paulo", "preparo": 30, "dias": 1, "agora": "2027-04-22T15:00:00Z",
    "aberto": false, "abre": {"dia": "2027-04-23", "hora": "22:00"},
    "janelas": [{"dia": "2027-04-23", "horas": ["22:30", "23:00", "23:30"]}]},
-  {"nome": "na madrugada da faixa que virou, a loja está aberta e só o que falta vale",
+  {"nome": "na madrugada da faixa que virou, a loja está aberta e só vale o que dá tempo de preparar",
    "horario": {"auto": true, "dias": [5], "faixas": [{"abre": "22:00", "fecha": "01:00"}]},
-   "fuso": "America/Sao_Paulo", "preparo": 30, "dias": 1, "agora": "2027-04-24T03:15:00Z",
+   "fuso": "America/Sao_Paulo", "preparo": 15, "dias": 1, "agora": "2027-04-24T03:15:00Z",
    "aberto": true, "abre": null,
    "janelas": [{"dia": "2027-04-24", "horas": ["00:30"]}]},
+  {"nome": "na mesma madrugada, com meia hora de preparo o que falta não dá mais tempo",
+   "horario": {"auto": true, "dias": [5], "faixas": [{"abre": "22:00", "fecha": "01:00"}]},
+   "fuso": "America/Sao_Paulo", "preparo": 30, "dias": 1, "agora": "2027-04-24T03:15:00Z",
+   "aberto": true, "abre": null, "janelas": null},
+  {"nome": "a loja abriu há uma hora e o preparo é de 90 minutos: nada que já nasceria atrasado",
+   "horario": {"auto": true, "dias": [0,1,2,3,4,5,6], "faixas": [{"abre": "11:00", "fecha": "15:00"}]},
+   "fuso": "America/Sao_Paulo", "preparo": 90, "dias": 1, "agora": "2027-04-20T15:06:00Z",
+   "aberto": true, "abre": null,
+   "janelas": [{"dia": "2027-04-20", "horas": ["14:00", "14:30"]}, {"dia": "2027-04-21", "horas": ["12:30", "13:00", "13:30", "14:00", "14:30"]}]},
+  {"nome": "quatro minutos depois de abrir, o primeiro horário ainda vale para quem estava confirmando",
+   "horario": {"auto": true, "dias": [2], "faixas": [{"abre": "11:00", "fecha": "13:30"}]},
+   "fuso": "America/Sao_Paulo", "preparo": 90, "dias": 1, "agora": "2027-04-20T14:04:00Z",
+   "aberto": true, "abre": null,
+   "janelas": [{"dia": "2027-04-20", "horas": ["12:30", "13:00"]}]},
+  {"nome": "cinco minutos depois, já não: a loja o receberia como atrasado",
+   "horario": {"auto": true, "dias": [2], "faixas": [{"abre": "11:00", "fecha": "13:30"}]},
+   "fuso": "America/Sao_Paulo", "preparo": 90, "dias": 1, "agora": "2027-04-20T14:05:00Z",
+   "aberto": true, "abre": null,
+   "janelas": [{"dia": "2027-04-20", "horas": ["13:00"]}]},
   {"nome": "só abre na segunda que vem, depois dos dias aceitos",
    "horario": {"auto": true, "dias": [1], "faixas": [{"abre": "11:00", "fecha": "13:00"}]},
    "fuso": "America/Sao_Paulo", "preparo": 30, "dias": 3, "agora": "2027-04-20T13:00:00Z",
@@ -252,7 +275,7 @@ BEGIN
 END $$;
 -- As duas regras do banco concordam em horários sorteados. Para cada um, oito
 -- meias horas sorteadas nos dias seguintes: a oferecida é a que tem a loja aberta
--- nela e também no tempo de preparo antes dela.
+-- nela e também no tempo de preparo antes dela, e ainda dá tempo de preparar.
 SELECT setseed(0.18);
 CREATE TEMP TABLE sorteio180 AS
   SELECT jsonb_build_object('auto', true,
@@ -273,7 +296,8 @@ CREATE TEMP TABLE meias180 AS
      AND NOT EXISTS (SELECT 1 FROM public.delivery_faixas_do_horario(s.horario) f WHERE f.fecha - f.abre >= 1440 - s.preparo);
 SELECT teste.conferir((SELECT count(*) FILTER (WHERE oferecida) > 50 AND count(*) FILTER (WHERE NOT oferecida) > 50
       AND bool_and(oferecida = (public.delivery_aberto_agora(m.horario, false, 'UTC', m.em AT TIME ZONE 'UTC')
-                                AND public.delivery_aberto_agora(m.horario, false, 'UTC', (m.em - make_interval(mins => m.preparo)) AT TIME ZONE 'UTC')))
+                                AND public.delivery_aberto_agora(m.horario, false, 'UTC', (m.em - make_interval(mins => m.preparo)) AT TIME ZONE 'UTC')
+                                AND m.em - make_interval(mins => m.preparo) > m.agora - interval '5 minutes'))
     FROM meias180 m), '1. em horários sorteados, o oferecido é o que cabe com a loja aberta e o preparo feito');
 SELECT teste.conferir((SELECT count(*) = 0 FROM public.delivery_janelas(teste.fechado180(), 2147483647, 7, now()::timestamp))
                   AND (SELECT count(*) = 0 FROM public.delivery_janelas(teste.fechado180(), 30, NULL, now()::timestamp))
@@ -342,6 +366,12 @@ SELECT teste.conferir((SELECT m -> 0 ->> 'status' = 'agendado'
 SELECT teste.conferir((SELECT x.v ->> 'status' = 'agendado' AND x.v ->> 'tipo' = 'retirada' AND x.v ->> 'endereco_retirada' = 'Rua da Loja A, 1'
     FROM (SELECT public.criar_pedido_delivery('loja-a', teste.pedido180('[{"produto_id": 18002, "qtd": 1}]', '51987650181',
       jsonb_build_object('agendar_para', teste.janela180(1), 'entrega', '{"tipo": "retirada"}'::jsonb))) AS v) x), '3. a retirada também agenda');
+RESET ROLE;
+SELECT teste.conferir((SELECT count(*) = 2 AND bool_and(length(p.comanda_agendada ->> 'comanda') <= 32
+      AND p.comanda_agendada ->> 'comanda' = CASE p.tipo_entrega WHEN 'retirada' THEN 'Retirada ' ELSE 'Delivery ' END
+        || p.numero || ', para ' || to_char(timezone('America/Sao_Paulo', p.agendado_para), 'HH24:MI'))
+    FROM public.delivery_pedidos p WHERE p.cliente_nome = 'Bia 180' AND p.status = 'agendado'),
+  '3. a comanda guardada diz no nome para que hora é, e cabe na linha do papel de 58 mm');
 ROLLBACK;
 
 -- ── 4. Só o horário que a loja ofereceu ────────────────────────────
@@ -381,6 +411,20 @@ GRANT SELECT ON aberta180 TO anon;
 SET LOCAL ROLE anon;
 SELECT teste.conferir(teste.agendar180((SELECT j FROM aberta180)) IS NULL AND (SELECT status = 'agendado' FROM teste.ultimo180()),
   '4. a loja abriu enquanto ele confirmava: o pedido marcado continua marcado');
+RESET ROLE;
+-- Com o preparo de 90 minutos, a próxima meia hora está na faixa, mas a hora de
+-- começar já passou há pelo menos uma hora.
+UPDATE public.config_delivery SET tempo_preparo_min = 90 WHERE tenant_id = :A;
+CREATE TEMP TABLE tarde180 AS SELECT jsonb_build_object('dia', to_char(em, 'YYYY-MM-DD'), 'hora', to_char(em, 'HH24:MI')) AS j
+  FROM (SELECT date_bin('30 minutes', timezone('America/Sao_Paulo', now()), '2027-01-01') + interval '30 minutes' AS em) x;
+CREATE TEMP TABLE cabe180 AS SELECT jsonb_build_object('dia', to_char(j, 'YYYY-MM-DD'), 'hora', to_char(j, 'HH24:MI')) AS j
+  FROM public.delivery_janelas(teste.aberto180(), 90, 1, timezone('America/Sao_Paulo', now())) j ORDER BY j LIMIT 1;
+GRANT SELECT ON tarde180, cabe180 TO anon;
+SET LOCAL ROLE anon;
+SELECT teste.conferir(teste.agendar180((SELECT j FROM tarde180)) LIKE 'GMV02 %', '4. com a loja aberta, o horário que não dá mais tempo de preparar é recusado');
+SELECT teste.conferir(teste.agendar180((SELECT j FROM cabe180)) IS NULL
+  AND (SELECT count(*) = 2 AND bool_and(comecar_em > now() - interval '5 minutes') FROM teste.agendados180()),
+  '4. e o primeiro que cabe entra: nenhum pedido nasce atrasado');
 CREATE TEMP TABLE agora180 AS SELECT public.criar_pedido_delivery('loja-a', teste.pedido180('[{"produto_id": 18002, "qtd": 1}]', '51987650183')) AS v;
 RESET ROLE;
 SELECT teste.conferir((SELECT v ->> 'status' = 'recebido' AND v -> 'agendado' = 'null'::jsonb FROM agora180)
@@ -418,8 +462,20 @@ INSERT INTO p180 SELECT 'agendado', (teste.ultimo180()).id;
 CREATE OR REPLACE FUNCTION teste.comecar180(p_mesmo_assim boolean DEFAULT false) RETURNS text LANGUAGE sql AS $$
   SELECT teste.recusa180(format('SELECT public.comecar_pedido_agendado(%L, %L)', (SELECT id FROM p180 WHERE qual = 'agendado'), p_mesmo_assim));
 $$;
+-- O que o aviso do Caixa lê, sem passar pela tela do Delivery (ajuste 1).
+CREATE OR REPLACE FUNCTION teste.aviso180() RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(p.numero || ' ' || p.cliente_nome || ' ' || p.cliente_telefone, ', ')
+    FROM (SELECT id, numero, cliente_nome, cliente_telefone, total, tipo_entrega, status, created_at, agendado_para, comecar_em
+            FROM public.delivery_pedidos WHERE status = 'agendado') p;
+$$;
+GRANT EXECUTE ON FUNCTION teste.aviso180() TO authenticated;
 SET LOCAL ROLE authenticated;
+SELECT teste.como180('caixa', 2);
+SELECT teste.conferir(teste.aviso180() ~ '^[0-9]{6}-[0-9]{3} Bia 180 51987650180$', '6. o caixa lê os agendados da loja dele, para o aviso da hora');
+SELECT teste.como180('caixa', 6, :B);
+SELECT teste.conferir(teste.aviso180() IS NULL, '6. o caixa da loja B não lê o agendado da loja A');
 SELECT teste.como180('garcom', 1);
+SELECT teste.conferir(teste.aviso180() IS NULL, '6. o garçom não lê os pedidos do delivery');
 SELECT teste.conferir(teste.comecar180() LIKE '42501 %', '6. o garçom não começa');
 SELECT teste.como180('caixa', 5);
 SELECT teste.conferir(teste.comecar180() LIKE '42501 %', '6. o caixa desligado, com o token ainda valendo, não começa');
@@ -462,11 +518,11 @@ UPDATE public.config_delivery SET horario = teste.aberto180() WHERE tenant_id = 
 SELECT public.criar_pedido_delivery('loja-a', teste.pedido180(teste.itens180(), '51987650181'));
 INSERT INTO p180 SELECT 'normal', id FROM public.delivery_pedidos WHERE cliente_telefone = '51987650181';
 CREATE TEMP TABLE comandas180 AS
-  SELECT x.qual, to_jsonb(c) AS c, p.numero FROM p180 x JOIN public.delivery_pedidos p ON p.id = x.id JOIN public.pending c ON c.id = p.pending_id AND c.tenant_id = p.tenant_id;
+  SELECT x.qual, to_jsonb(c) AS c, p.numero, to_char(timezone('America/Sao_Paulo', p.agendado_para), 'HH24:MI') AS hora FROM p180 x JOIN public.delivery_pedidos p ON p.id = x.id JOIN public.pending c ON c.id = p.pending_id AND c.tenant_id = p.tenant_id;
 SELECT teste.conferir((SELECT count(*) = 2 FROM comandas180)
-  AND (SELECT (a.c - 'id' - 'comanda') = (n.c - 'id' - 'comanda') AND a.c ->> 'comanda' = 'Delivery ' || a.numero
+  AND (SELECT (a.c - 'id' - 'comanda') = (n.c - 'id' - 'comanda') AND a.c ->> 'comanda' = 'Delivery ' || a.numero || ', para ' || a.hora AND n.c ->> 'comanda' = 'Delivery ' || n.numero
          FROM comandas180 a, comandas180 n WHERE a.qual = 'agendado' AND n.qual = 'normal'),
-  '6. uma comanda só, igual à do pedido normal em tudo: itens, escolhas, observação, pagamento, total, cliente e a hora do lançamento, que é a de agora');
+  '6. uma comanda só, igual à do pedido normal em tudo (itens, escolhas, observação, pagamento, total, cliente e a hora do lançamento, que é a de agora), e o nome diz para que hora é');
 SELECT teste.conferir((SELECT jsonb_array_length(c -> 'items') = 2 AND c -> 'items' -> 0 ->> 'name' = 'Marmita 180'
       AND c -> 'items' -> 0 -> 'obs' ->> 0 LIKE '%Ovo 180%Molho: Molho verde 180%Bebida: Suco de uva 180%sem cebola%'
       AND (c -> 'items' -> 0 ->> 'launched_at')::timestamptz = now() FROM comandas180 WHERE qual = 'agendado'),

@@ -79,6 +79,15 @@ describe("os agendados no celular", () => {
     expect(recarregar).toHaveBeenCalled();
   });
 
+  it("falhou ao começar: diz por quê e relê, porque o cancelamento de outro aparelho pode não ter chegado aqui", async () => {
+    supabase.setRpcError("comecar_pedido_agendado", { code: "55000", message: "Este pedido foi cancelado." });
+    await montar([ATRASADO]);
+    fireEvent.click(screen.getByRole("tab", { name: /Agendados/ }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    expect(screen.getByRole("alert")).toHaveTextContent("Este pedido foi cancelado em outro aparelho.");
+    expect(recarregar).toHaveBeenCalledTimes(1);
+  });
+
   it("com outra etapa na tela, a etapa Agendados chama quando chega a hora de algum", async () => {
     await montar([AMANHA, NOVO]);
     expect(screen.queryByLabelText("Hora de começar")).toBeNull();

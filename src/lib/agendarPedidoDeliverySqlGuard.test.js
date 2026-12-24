@@ -12,7 +12,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { MIGRATIONS_DIR, migracoes } from "@/test/migracoes";
-import { OPCOES_DE_DIAS } from "@/features/delivery/regras/agendamento";
+import { CARGOS_QUE_COMECAM, OPCOES_DE_DIAS, TOLERANCIA_MIN } from "@/features/delivery/regras/agendamento";
 
 const NOME = "20270420_agendar_pedido_do_delivery";
 const RAIZ = join(__dirname, "../..");
@@ -145,6 +145,9 @@ describe("o que o pedido agendado garante, na definição que vale hoje", () => 
     const policy = semComentario(ler("20270207_delivery_seguranca_pedido.sql")).match(/CREATE POLICY "delivery_pedidos_update_caixa_up"[^;]*USING \(\(auth\.jwt\(\)[^)]*\) IN \(([^)]*)\)/)?.[1];
     expect(policy).toBe("'caixa', 'gerente', 'admin'");
     expect(C).toContain(`NOT IN (${policy})`);
+    // E são eles que o app avisa e deixa tocar no botão: um cargo a menos aqui é o
+    // Caixa que passa da hora sem ninguém saber.
+    expect(CARGOS_QUE_COMECAM.map((c) => `'${c}'`).join(", ")).toBe(policy);
     expect(C).toContain("WHERE id = p_pedido_id AND tenant_id = v_tenant FOR UPDATE;");
     const espera = C.indexOf("FOR UPDATE;");
     const cadastro = C.indexOf("(public.gestao_ativa_no_cadastro() OR public.caixa_ativo_no_cadastro()) IS NOT TRUE");
@@ -161,6 +164,16 @@ describe("o que o pedido agendado garante, na definição que vale hoje", () => 
     const S = enxuto(vigente("delivery_status_transicao_check"));
     expect(S).toContain("(OLD.status = 'agendado' AND NEW.status IN ('em_preparo', 'cancelado'))");
     expect(S).toMatch(/IF OLD\.status = 'agendado' THEN IF NEW\.status = 'em_preparo' AND NOT EXISTS \( SELECT 1 FROM public\.pending c WHERE c\.id = NEW\.pending_id AND c\.tenant_id = NEW\.tenant_id \) THEN RAISE EXCEPTION/);
+  });
+
+  it("com a loja aberta, só entra o que ainda dá tempo de preparar, com a mesma folga do atrasado na tela", () => {
+    expect(enxuto(vigente("delivery_janelas"))).toContain(
+      `AND j.em - make_interval(mins => GREATEST(COALESCE(p_preparo, 30), 0)) > p_agora - interval '${TOLERANCIA_MIN} minutes'`,
+    );
+  });
+
+  it("a hora marcada vai no nome da comanda, que é o que a via e a Cozinha mostram", () => {
+    expect(PEDIDO).toContain("CASE WHEN v_retirada THEN 'Retirada ' ELSE 'Delivery ' END || v_numero || COALESCE(', para ' || to_char(v_marcado, 'HH24:MI'), ''));");
   });
 
   it("os prazos do banco são os da tela", () => {

@@ -1,0 +1,308 @@
+// @vitest-environment jsdom
+//
+// Rodada 300, ajuste 1 da revisão. No cargo Caixa o Delivery vem desligado, e a
+// central de pedidos só ligava com ele: a loja que abre de manhã só com o Caixa
+// perdia os pedidos agendados da noite sem ninguém saber. O pedido agendado não
+// tem comanda até alguém começar, então o aviso tem de chegar a quem o banco
+// deixa começar, com o botão ali mesmo.
+//
+// As permissões daqui são as padrão de cada cargo, e não uma inventada no teste.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, act, fireEvent, within } from "@testing-library/react";
+import { MemoryRouter, Routes, Route, useLocation, useNavigate } from "react-router-dom";
+
+const mockSupabase = vi.hoisted(() => ({ atual: null }));
+vi.mock("@/lib/supabase", async () => {
+  const { createMockSupabase } = await import("@/test/mockSupabase");
+  mockSupabase.atual = createMockSupabase();
+  return { supabase: mockSupabase.atual };
+});
+vi.mock("@/context/AppContext", async () => {
+  const { ganchosDoMock } = await import("@/test/mockApp");
+  return { ...ganchosDoMock, AppProvider: ({ children }) => children };
+});
+const som = vi.hoisted(() => ({ estado: "liberado", alertarPedidosNovos: vi.fn(() => ({ tocou: true })), liberarSom: vi.fn(async () => "liberado") }));
+vi.mock("@/features/delivery/regras/deliveryAlertas", async (original) => ({
+  ...(await original()),
+  alertarPedidosNovos: som.alertarPedidosNovos,
+  liberarSom: som.liberarSom,
+  assinarEstadoDoSom: (fn) => { fn(som.estado); return () => {}; },
+  notificacoesSuportadas: () => false,
+}));
+
+import { getPermissions } from "@/constants/roles";
+import MODULOS from "@/constants/modulos";
+import { setAppMock } from "@/test/mockApp";
+import { TENANT_DE_TESTE, TOKEN_DE_TESTE } from "@/test/sessaoDeTeste";
+import { retomarTempoReal } from "@/lib/dados/tempoReal";
+import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
+import ProvedorPedidosDelivery from "./ProvedorPedidosDelivery";
+
+const supa = () => mockSupabase.atual;
+const AGORA = new Date("2027-04-21T13:00:00Z"); // 10:00 em São Paulo
+const agendado = (id, nome, comecar, para) => ({
+  id, numero: `270421-00${id}`, status: "agendado", cliente_nome: nome, cliente_telefone: "51987650180", total: 40, tipo_entrega: "entrega",
+  created_at: "2027-04-20T23:00:00Z", comecar_em: comecar, agendado_para: para,
+});
+const ATRASADO = agendado(1, "Ana", "2027-04-21T12:30:00Z", "2027-04-21T13:00:00Z");
+const NA_HORA = agendado(2, "Bia", "2027-04-21T13:00:00Z", "2027-04-21T13:30:00Z");
+const DAQUI_A_POUCO = agendado(3, "Caio", "2027-04-21T13:01:00Z", "2027-04-21T13:31:00Z");
+const COMECOU = { data: { ok: true, ja_comecou: false }, error: null };
+
+const banco = (pedidos) => supa().setTableResult("delivery_pedidos", { data: pedidos, error: null });
+const leituras = () => supa().calls.filter((c) => c.table === "delivery_pedidos" && c.method === "select").length;
+const passar = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const tocar = (elemento) => act(async () => { fireEvent.click(elemento); });
+const pessoa = (role, extra = {}) => ({ id: 2, name: "Caio", username: "caio", role, permissions: { ...getPermissions(role), ...extra } });
+const entrar = (currentUser, moduloHabilitado = () => true) => setAppMock({ currentUser, moduloHabilitado });
+const comecar = (dentro = screen) => dentro.getByRole("button", { name: "Começar o preparo" });
+const linhas = () => screen.getAllByRole("listitem").map((l) => l.textContent);
+
+function Tela() {
+  const { pathname } = useLocation();
+  const ir = useNavigate();
+  const central = useCentralPedidosDelivery();
+  return (
+    <>
+      <p>Tela {pathname}, central {central ? "ligada" : "desligada"}</p>
+      <input aria-label="Busca" />
+      <button onClick={() => ir("/app/cozinha")}>Outra tela</button>
+    </>
+  );
+}
+async function abrir(caminho = "/app/pdv") {
+  await act(async () => {
+    render(
+      <MemoryRouter initialEntries={[caminho]}>
+        <ProvedorPedidosDelivery>
+          <Routes><Route path="*" element={<Tela />} /></Routes>
+        </ProvedorPedidosDelivery>
+      </MemoryRouter>,
+    );
+  });
+  await passar(0);
+}
+
+beforeEach(() => {
+  retomarTempoReal();
+  supa().reset();
+  vi.clearAllMocks();
+  supa().auth.getSession.mockResolvedValue({ data: { session: { access_token: TOKEN_DE_TESTE } } });
+  localStorage.clear();
+  som.estado = "liberado";
+  entrar(pessoa("caixa"));
+  vi.useFakeTimers({ now: AGORA });
+});
+afterEach(() => vi.useRealTimers());
+
+describe("o Caixa padrão, que não abre o Delivery", () => {
+  it("o cargo é mesmo o que vem sem o Delivery", () => {
+    expect(getPermissions("caixa").produtos).toBe(false);
+  });
+
+  it("ouve e vê o atrasado quando abre o sistema, e começa dali", async () => {
+    banco([ATRASADO]);
+    supa().setRpcResult("comecar_pedido_agendado", COMECOU);
+    await abrir();
+    expect(som.alertarPedidosNovos).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("Pedido agendado atrasado");
+    expect(linhas()).toHaveLength(1);
+    expect(linhas()[0]).toContain("Pedido 270421-001, Ana");
+    expect(linhas()[0]).toContain("Hoje10:00");
+    expect(linhas()[0]).toContain("Atrasado, era para começar há 30 min");
+    // Nada leva para a tela que ele não abre.
+    expect(screen.queryByText(/Ver pedido/)).toBeNull();
+
+    banco([]);
+    await tocar(comecar());
+    expect(supa().calls.find((c) => c.rpc === "comecar_pedido_agendado").args[0]).toEqual({ p_pedido_id: 1, p_mesmo_assim: false });
+    expect(screen.getByRole("status")).toHaveTextContent("Pedido 270421-001: em preparo, foi para a cozinha.");
+    expect(screen.queryByRole("listitem")).toBeNull();
+    expect(screen.getByText(/Tela \/app\/pdv/)).toBeInTheDocument();
+    // O recado se vai sozinho, e a tela volta a ficar livre.
+    await passar(10_000);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("antes da hora fica calado; na hora toca uma vez, também no celular", async () => {
+    banco([DAQUI_A_POUCO]);
+    await abrir("/palm");
+    expect(som.alertarPedidosNovos).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await passar(90_000);
+    expect(som.alertarPedidosNovos).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("Hora de começar um pedido agendado");
+    await passar(10 * 60_000);
+    expect(som.alertarPedidosNovos).toHaveBeenCalledTimes(1);
+    // A frase acompanha o relógio, sem precisar de pedido novo.
+    expect(linhas()[0]).toMatch(/Atrasado, era para começar há 1\d min/);
+  });
+
+  it("lê só os agendados, e só o que o aviso mostra", async () => {
+    banco([NA_HORA]);
+    await abrir();
+    const chamadas = supa().calls.filter((c) => c.table === "delivery_pedidos");
+    expect(chamadas.find((c) => c.method === "eq").args).toEqual(["status", "agendado"]);
+    const campos = chamadas.find((c) => c.method === "select").args[0].split(",");
+    expect(campos).toEqual(expect.arrayContaining(["id", "numero", "cliente_nome", "status", "agendado_para", "comecar_em"]));
+    for (const nao of ["endereco", "bairro", "cep", "comanda_agendada"]) expect(campos).not.toContain(nao);
+    // Para o resto do sistema a central continua desligada (o som do Pedir a conta segue a regra dele).
+    expect(screen.getByText(/central desligada/)).toBeInTheDocument();
+  });
+
+  it("o pedido de sempre não toca para ele: a comanda já vai sozinha para a cozinha", async () => {
+    banco([]);
+    await abrir();
+    await act(async () => {
+      supa().emitRealtime(`delivery-pedidos-realtime:${TENANT_DE_TESTE}`, { eventType: "INSERT", new: { ...NA_HORA, id: 9, status: "recebido", comecar_em: null, agendado_para: null } });
+    });
+    await passar(60_000);
+    expect(som.alertarPedidosNovos).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("vários de uma vez: cada um com o seu botão, na ordem do horário", async () => {
+    banco([NA_HORA, ATRASADO]);
+    supa().setRpcResult("comecar_pedido_agendado", COMECOU);
+    await abrir();
+    expect(som.alertarPedidosNovos).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("2 pedidos agendados para começar");
+    const itens = screen.getAllByRole("listitem");
+    expect(itens.map((i) => i.textContent.match(/Ana|Bia/)[0])).toEqual(["Ana", "Bia"]);
+    banco([ATRASADO]);
+    await tocar(comecar(within(itens[1])));
+    expect(supa().calls.find((c) => c.rpc === "comecar_pedido_agendado").args[0].p_pedido_id).toBe(2);
+    expect(linhas()).toHaveLength(1);
+  });
+
+  it("deixar para depois encolhe o aviso, sem perder o caminho, e o próximo abre de novo", async () => {
+    banco([ATRASADO, DAQUI_A_POUCO]);
+    await abrir();
+    await tocar(screen.getByRole("button", { name: "Deixar para depois" }));
+    expect(screen.queryByRole("listitem")).toBeNull();
+    await tocar(screen.getByRole("button", { name: "1 pedido agendado para começar" }));
+    expect(linhas()).toHaveLength(1);
+
+    await tocar(screen.getByRole("button", { name: "Deixar para depois" }));
+    await passar(90_000);
+    expect(som.alertarPedidosNovos).toHaveBeenCalledTimes(2);
+    expect(linhas()).toHaveLength(2);
+  });
+
+  it("o que acabou é dito pelo nome, com o telefone do cliente para combinar", async () => {
+    banco([NA_HORA]);
+    supa().setRpcResult("comecar_pedido_agendado", { data: { ok: false, em_falta: ["Bolo"] }, error: null });
+    await abrir();
+    await tocar(comecar());
+    expect(screen.getByText("Bolo")).toBeInTheDocument();
+    expect(screen.getByText(/Fale com o cliente antes, \(51\) 98765-0180, ou comece/)).toBeInTheDocument();
+    supa().setRpcResult("comecar_pedido_agendado", COMECOU);
+    banco([]);
+    await tocar(screen.getByRole("button", { name: "Começar mesmo assim" }));
+    expect(screen.getByRole("status")).toHaveTextContent("foi para a cozinha");
+  });
+
+  it("cancelado em outro aparelho: diz isso e relê, e o pedido sai do aviso", async () => {
+    banco([ATRASADO]);
+    supa().setRpcError("comecar_pedido_agendado", { code: "55000", message: "Este pedido foi cancelado." });
+    await abrir();
+    const antes = leituras();
+    banco([]);
+    await tocar(comecar());
+    expect(leituras()).toBeGreaterThan(antes);
+    expect(screen.getByRole("alert")).toHaveTextContent("Este pedido foi cancelado em outro aparelho.");
+    expect(screen.queryByRole("listitem")).toBeNull();
+  });
+
+  it("começado ou cancelado em outro aparelho, some sozinho, também se o tempo real perdeu a mudança", async () => {
+    banco([ATRASADO, NA_HORA]);
+    await abrir();
+    await act(async () => {
+      supa().emitRealtime(`delivery-pedidos-realtime:${TENANT_DE_TESTE}`, { eventType: "UPDATE", new: { ...ATRASADO, status: "em_preparo" } });
+    });
+    expect(linhas()).toHaveLength(1);
+    banco([]);
+    await passar(60_000);
+    expect(screen.queryByRole("listitem")).toBeNull();
+  });
+
+  it("tocar na notificação do sistema traz o aviso, e não leva à tela que ele não abre", async () => {
+    banco([ATRASADO]);
+    await abrir();
+    await tocar(screen.getByRole("button", { name: "Deixar para depois" }));
+    const { aoClicar } = som.alertarPedidosNovos.mock.calls[0][1];
+    await act(async () => aoClicar(ATRASADO));
+    expect(linhas()).toHaveLength(1);
+    expect(screen.getByText(/Tela \/app\/pdv/)).toBeInTheDocument();
+  });
+
+  it("som bloqueado: pede o toque só na loja que tem pedido agendado", async () => {
+    som.estado = "bloqueado";
+    banco([]);
+    await abrir();
+    expect(screen.queryByRole("button", { name: /Ativar som/ })).toBeNull();
+    banco([DAQUI_A_POUCO]);
+    await passar(60_000);
+    await tocar(screen.getByRole("button", { name: /Ativar som dos pedidos/ }));
+    expect(som.liberarSom).toHaveBeenCalled();
+  });
+
+  it("com os avisos desligados neste aparelho não toca, e o aviso na tela continua", async () => {
+    localStorage.setItem("kora.delivery.avisos", "0");
+    som.estado = "bloqueado";
+    banco([ATRASADO]);
+    await abrir();
+    expect(som.alertarPedidosNovos).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /Ativar som/ })).toBeNull();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+  });
+});
+
+describe("quem mais recebe, e quem não", () => {
+  it("o gerente a quem o dono tirou o Delivery também começa pelo aviso", async () => {
+    entrar(pessoa("gerente", { produtos: false }));
+    banco([ATRASADO]);
+    await abrir();
+    expect(comecar()).toBeInTheDocument();
+  });
+
+  it("quem abre o Delivery continua com o aviso de sempre, uma vez só", async () => {
+    entrar(pessoa("caixa", { produtos: true }));
+    banco([ATRASADO]);
+    await abrir();
+    expect(som.alertarPedidosNovos).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /Ver pedido/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Começar o preparo" })).toBeNull();
+  });
+
+  it.each([
+    ["o garçom, que o banco não deixa começar", () => entrar(pessoa("garcom"))],
+    ["o plano sem o módulo Delivery", () => entrar(pessoa("caixa"), (m) => m !== MODULOS.DELIVERY)],
+    ["ninguém logado", () => entrar(null)],
+  ])("%s: não lê nem avisa", async (_nome, preparar) => {
+    preparar();
+    banco([ATRASADO]);
+    await abrir();
+    expect(leituras()).toBe(0);
+    expect(som.alertarPedidosNovos).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("quem sai leva o aviso junto, quem entra depois é avisado, e a tela de baixo não é remontada", async () => {
+    banco([ATRASADO]);
+    await abrir();
+    fireEvent.change(screen.getByLabelText("Busca"), { target: { value: "bolo" } });
+    entrar(null);
+    await tocar(screen.getByText("Outra tela"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await passar(120_000);
+    expect(som.alertarPedidosNovos).toHaveBeenCalledTimes(1);
+
+    entrar(pessoa("gerente", { produtos: false }));
+    await tocar(screen.getByText("Outra tela"));
+    await passar(0);
+    expect(som.alertarPedidosNovos).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText("Busca")).toHaveValue("bolo");
+  });
+});

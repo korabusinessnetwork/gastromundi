@@ -5,7 +5,8 @@
 // Intuitivo porque são dois toques: o dia, em palavras ("Hoje", "Amanhã"), e a
 // hora, em botões grandes. Só aparece horário que a loja aceita, então não há o
 // que digitar nem o que errar, e o botão de seguir só acende com a escolha feita.
-// A lista vem pronta do servidor, na hora da loja.
+// A lista vem pronta do servidor, na hora da loja. Se ela esvazia com a folha na
+// tela, a folha diz qual dos dois foi: a loja abriu, ou parou de agendar.
 // ──────────────────────────────────────────────────────────────────
 import { useState } from "react";
 import { ehMadrugada, janelaNaLista, rotuloDoDia, textoDoHorario } from "@/features/delivery/regras/agendamento";
@@ -17,19 +18,23 @@ const comMaiuscula = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
 /**
  * @param {object} props
  * @param {Array<{dia: string, horas: string[]}>} props.janelas o que a loja
- *   oferece; vazia quando ela abriu com o cliente nesta tela
+ *   oferece; vazia quando ela abriu, ou parou de agendar, com o cliente nesta tela
+ * @param {boolean} props.aberto a loja está aberta agora
+ * @param {string} props.abre "Abre hoje às 18:00", ou vazio sem saber
  * @param {string} props.hoje hoje no calendário da loja, "YYYY-MM-DD"
  * @param {{dia: string, hora: string}|null} props.marcado
  * @param {boolean} [props.retirada]
+ * @param {() => void} props.onDesistir volta ao cardápio, com a sacola como está
  */
-export default function QuandoReceber({ janelas, hoje, marcado, retirada = false, onEscolher, onVoltar, onAvancar }) {
+export default function QuandoReceber({ janelas, aberto, abre, hoje, marcado, retirada = false, onEscolher, onVoltar, onAvancar, onDesistir }) {
   const fundo = useSairDoModal(onVoltar);
   const vale = janelaNaLista(janelas, marcado);
   const [diaAberto, setDiaAberto] = useState(marcado?.dia ?? null);
   // O dia pode sair da lista com a tela aberta (a hora passou, a meia-noite
   // virou): aí vale o primeiro que sobrou.
   const dia = janelas.find((d) => d.dia === diaAberto) ?? janelas[0];
-  const abriu = janelas.length === 0;
+  const semHorarios = janelas.length === 0;
+  const parou = semHorarios && !aberto;
 
   return (
     <div className="modal-fundo" {...fundo}>
@@ -42,7 +47,12 @@ export default function QuandoReceber({ janelas, hoje, marcado, retirada = false
         </div>
 
         <div className="modal-corpo">
-          {abriu ? (
+          {parou ? (
+            <div className="vitrine__aviso" role="status">
+              O estabelecimento está fechado e não está aceitando pedido agendado agora.{" "}
+              {abre && `${abre}. `}Você pode pedir quando ele abrir.
+            </div>
+          ) : semHorarios ? (
             <div className="vitrine__aviso" role="status">
               O estabelecimento acabou de abrir.{" "}
               {marcado
@@ -86,9 +96,15 @@ export default function QuandoReceber({ janelas, hoje, marcado, retirada = false
         </div>
 
         <div className="modal-rodape">
-          <button className="btn btn--primario quando__seguir" onClick={onAvancar} disabled={!abriu && !vale}>
-            {abriu || vale ? "Ir para o pagamento" : "Escolha o horário"}
-          </button>
+          {parou ? (
+            <button className="btn btn--primario quando__seguir" onClick={onDesistir}>
+              Voltar ao cardápio
+            </button>
+          ) : (
+            <button className="btn btn--primario quando__seguir" onClick={onAvancar} disabled={!semHorarios && !vale}>
+              {semHorarios || vale ? "Ir para o pagamento" : "Escolha o horário"}
+            </button>
+          )}
         </div>
       </div>
     </div>

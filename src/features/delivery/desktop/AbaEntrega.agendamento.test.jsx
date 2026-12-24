@@ -15,6 +15,7 @@ vi.mock("@/lib/supabase", async () => {
 });
 vi.mock("./MapaRaioEntrega", () => ({ default: () => null }));
 
+import { getPermissions } from "@/constants/roles";
 import { supabase } from "@/lib/supabase";
 import { instalarConfigDeliveryFalsa } from "@/test/configDeliveryFalsa";
 import { carregarConfigDelivery } from "@/features/delivery/dados/admin";
@@ -33,13 +34,13 @@ function Onde() {
   return <p>Tela {pathname + search}</p>;
 }
 
-async function abrir({ isAdmin = true } = {}) {
+async function abrir({ isAdmin = true, role = "admin" } = {}) {
   render(
     <MemoryRouter initialEntries={["/app/delivery"]}>
       <Routes>
         <Route
           path="/app/delivery"
-          element={<AbaEntrega isAdmin={isAdmin} tenant={{ id: "t1" }} currentUser={{ username: "dono", name: "Dono", role: "admin" }} aviso={aviso} />}
+          element={<AbaEntrega isAdmin={isAdmin} tenant={{ id: "t1" }} currentUser={{ username: "dono", name: "Dono", role, permissions: getPermissions(role) }} aviso={aviso} />}
         />
         <Route path="*" element={<Onde />} />
       </Routes>
@@ -90,6 +91,30 @@ describe("aba Entrega, agendar com a loja fechada", () => {
     expect(screen.getByText(/Antes, preencha o horário de funcionamento/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("link", { name: "Preencher o horário" }));
     expect(screen.getByText("Tela /app/configuracoes?aba=delivery")).toBeInTheDocument();
+  });
+
+  it("o Gerente, que não abre as Configurações, lê a quem pedir, em vez de um botão que não leva a lugar nenhum", async () => {
+    instalar({ horario: {} });
+    expect(await abrir({ role: "gerente" })).toBeDisabled();
+    expect(getPermissions("gerente").configuracoes).toBe(false);
+    expect(screen.queryByRole("link", { name: "Preencher o horário" })).toBeNull();
+    expect(screen.getByText("Peça ao administrador para preencher o horário em Configurações, Delivery.")).toBeInTheDocument();
+  });
+
+  it("antes de ligar, manda atualizar os outros computadores: a versão antiga não mostra o agendado", async () => {
+    instalar();
+    const chave = await abrir();
+    expect(screen.getByText(/Antes de ligar, toque em Atualizar nos outros computadores que mostrarem o aviso de versão nova/)).toBeInTheDocument();
+    await userEvent.click(chave);
+    expect(await screen.findByText(/com o login do caixa ou da gerência/)).toBeInTheDocument();
+    expect(screen.queryByText(/Antes de ligar/)).toBeNull();
+  });
+
+  it("ligada, diz quem ouve o aviso e o que fazer antes de um feriado", async () => {
+    instalar({ agendar_dias: 7 });
+    await abrir();
+    expect(screen.getByText(/Deixe o sistema aberto em pelo menos um aparelho, com o login do caixa ou da gerência\./)).toBeInTheDocument();
+    expect(screen.getByText(/Vai fechar em um feriado\? Desligue esta chave antes, para ninguém agendar para esse dia/)).toBeInTheDocument();
   });
 
   it("ligada e depois sem o horário: diz que está parada, e dá para desligar", async () => {

@@ -30,7 +30,7 @@ function consulta(tabela) {
 
 vi.mock("@/lib/supabase", () => ({ supabase: { from: (t) => consulta(t) } }));
 
-import { listarPedidosDelivery, carregarItensPedido, semColunasNovas } from "./deliveryPedidos";
+import { listarPedidosAgendados, listarPedidosDelivery, carregarItensPedido, semColunasNovas } from "./deliveryPedidos";
 
 beforeEach(() => { pedidas.length = 0; recusaColunaNova = true; recusaAgendado = true; });
 
@@ -59,6 +59,11 @@ describe("leitura do painel antes da migration 20270204", () => {
     expect(pedidas).toHaveLength(2);
     expect(pedidas[1].campos).not.toMatch(/agendado_para|comecar_em/);
     expect(pedidas[1].campos).toMatch(/cartao_tipo/);
+  });
+
+  it("antes da 20270420 o aviso do Caixa não tem o que mostrar: uma leitura, nenhum pedido e nenhum erro", async () => {
+    await expect(listarPedidosAgendados()).resolves.toEqual({ data: [], error: null });
+    expect(pedidas).toHaveLength(1);
   });
 
   it("com as migrations aplicadas, lê uma vez só, com as colunas novas", async () => {
