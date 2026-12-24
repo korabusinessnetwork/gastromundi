@@ -228,6 +228,54 @@ Regras que valem em todas elas:
   configuração do grupo amanhã não altera o preço de uma comanda de hoje.
 - O padrão de grupo novo é `soma` — o comportamento que o sistema sempre teve.
 
+#### O que um combo precisa ter para ser salvo (rodada 296)
+Um combo é salvo quando tem **alguma coisa fixa** (o produto principal, outro
+produto ou um subproduto) ou, sem nada fixo, **ao menos uma escolha que garanta
+que o cliente leva alguma coisa**: mínimo 1 ou mais e alguma opção para escolher
+(a lista com produto, ou a categoria escolhida). Assim valem os três jeitos de
+montar um combo:
+
+- **Só o principal**: a promoção de um produto com outro preço, no modo
+  "Substituir produto", ou o principal com preço de combo. A vitrine mostra o
+  que vem nele, o PDV, a cozinha e a baixa de estoque tratam o principal como
+  sempre trataram.
+- **O principal com escolhas**: "Hambúrguer + escolha a bebida".
+- **Só escolhas** (o combo flexível): "Monte seu lanche", com o lanche e a
+  bebida escolhidos pelo cliente. A lista de combos mostra "Sem produto
+  principal" e quantas escolhas ele tem.
+
+É recusado o combo **vazio** (nada fixo e nenhuma escolha) e o combo só com
+escolhas opcionais ou sem opção, porque ele poderia ser vendido sem nada. A
+tela e o banco (`salvar_combo`, migration 20270407) aplicam a mesma regra com
+as mesmas frases (`src/features/cardapio/regras/composicaoDoCombo.js`). A regra
+vale também para quem grava direto nas tabelas do combo: no fim de cada
+gravação, o banco recusa o combo que ficou vazio (gatilho
+`combo_nao_fica_vazio`), também com duas gravações ao mesmo tempo na mesma
+loja: a conferência de uma espera a outra terminar, e a segunda já enxerga o
+que a primeira tirou do combo. Excluir o combo inteiro continua livre, e
+excluir do cadastro um produto que era opção também (o combo pode ficar com a
+escolha sem opção, e aí vale o que está dito abaixo para a escolha que fica sem
+opção no dia).
+
+O preço do combo precisa ser de pelo menos R$ 0,01 depois de arredondado ao
+centavo, como fica guardado: R$ 0,004 é recusado como preço zero. O preço
+próprio de um produto ou subproduto dentro do combo ("preço para este combo")
+pode ficar vazio ou zerado, e aí o item fica com o preço de catálogo; negativo
+é recusado na tela e no banco, com a mesma frase, que pede para conferir os
+preços dos itens. Essa conferência vem antes da do preço do combo: quando um
+item negativo deixa o preço total calculado zerado ou negativo, a frase aponta
+o item, e não o preço do combo. Ao editar um combo, o preço fixo abre com o
+preço que está valendo, e só muda se a pessoa mudar.
+
+**O combo, o que vem nele e as escolhas gravam juntos**, numa transação só: ou
+tudo, ou nada, com a migration 20270407 aplicada e a página recarregada. Antes
+disso (o app novo com o banco antigo, ou a aba aberta antes da atualização), as
+escolhas vão numa segunda gravação, como antes; se ela falhar, a tela avisa que
+o combo foi salvo sem as escolhas e o "salvar de novo" atualiza o mesmo combo.
+Escolha obrigatória que fica sem opção no dia (as opções pausadas no site)
+aparece vazia na vitrine, e o pedido do combo é recusado pelo nome, como o
+produto que acabou.
+
 ## Validações
 - Caixa aberto para pagamentos em dinheiro; senão, bloquear e orientar abertura.
 - Quantidade > 0 e preço unitário ≥ 0; total da venda = soma dos itens − descontos + acréscimos.

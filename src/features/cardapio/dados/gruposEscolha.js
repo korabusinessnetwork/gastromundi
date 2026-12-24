@@ -167,10 +167,56 @@ export async function carregarTodosGrupos() {
 }
 
 /**
+ * Os grupos do editor no formato das tabelas `grupos_escolha` e
+ * `grupo_escolha_itens`, na ordem da tela. É a mesma normalização para o
+ * produto (salvarGrupos) e para o combo, que manda os grupos para
+ * `salvar_combo` na mesma transação (rodada 296).
+ *
+ * - mínimo nunca negativo; máximo 0 é SEM LIMITE. O piso aqui era 1, e por
+ *   isso "escolha quantos sabores quiser" não tinha como ser gravado: o
+ *   editor mandava 0 e chegava 1 no banco. Com máximo 0 o mínimo continua
+ *   valendo ("ao menos N, quantas quiser acima disso"), então ele não puxa o
+ *   teto para cima como faz na faixa comum;
+ * - categoria só na origem 'categoria', opções só na origem 'lista';
+ * - opção sem produto não vai; acréscimo zero vira nulo.
+ *
+ * @param {Array<object>} grupos - grupos no shape do app
+ * @returns {Array<{nome, minimo, maximo, origem, categoria, regra_preco, itens: Array<{produto_id, preco_customizado, ativo}>}>}
+ */
+export function gruposParaGravar(grupos = []) {
+  return (grupos ?? []).map((g) => {
+    const origem = g.origem === "categoria" ? "categoria" : "lista";
+    const minimo = Math.max(0, Number(g.minimo ?? 1) || 0);
+    const maximo = Math.max(0, Number(g.maximo ?? 1) || 0);
+    return {
+      nome: (g.nome ?? "").trim() || "Escolha",
+      minimo,
+      maximo: maximo === 0 ? 0 : Math.max(maximo, minimo),
+      origem,
+      categoria: origem === "categoria" ? (g.categoria ?? null) : null,
+      regra_preco: regraValida(g.regraPreco),
+      itens: origem === "lista"
+        ? (g.itens ?? [])
+          .filter((it) => it.produtoId != null)
+          .map((it) => ({
+            produto_id: Number(it.produtoId),
+            preco_customizado: Number(it.preco) > 0 ? Number(it.preco) : null,
+            ativo: it.ativo !== false,
+          }))
+        : [],
+    };
+  });
+}
+
+/**
  * Substitui os grupos de um dono (produto OU combo) pelos fornecidos:
  * apaga os atuais e insere os novos. O delete É conferido — se ele falha
  * e os inserts seguem, o dono fica com grupos duplicados (o cliente
  * escolheria duas vezes a mesma coisa). Os itens somem em cascata.
+ *
+ * O combo não passa mais por aqui desde a rodada 296: os grupos dele vão
+ * para `salvar_combo`, junto com o combo. Só o caminho de antes (banco ainda
+ * sem a migration 20270407) chama esta função com `comboId`.
  *
  * @param {{produtoId?: (number|string), comboId?: string, grupos: Array<object>}} params
  * @returns {Promise<{error: (Error|null)}>}
@@ -183,25 +229,13 @@ export async function salvarGrupos({ produtoId = null, comboId = null, grupos = 
   const { error: errDel } = await supabase.from("grupos_escolha").delete().eq(coluna, valor);
   if (errDel) return { error: errDel };
 
-  for (let gi = 0; gi < grupos.length; gi++) {
-    const g = grupos[gi];
-    const origem = g.origem === "categoria" ? "categoria" : "lista";
-    const minimo = Math.max(0, Number(g.minimo ?? 1) || 0);
-    // 0 = SEM LIMITE. O piso aqui era 1, e por isso "escolha quantos
-    // sabores quiser" não tinha como ser gravado — o editor mandava 0 e
-    // chegava 1 no banco. Com máximo 0 o mínimo continua valendo (é
-    // "ao menos N, quantas quiser acima disso"), então ele não puxa o
-    // teto para cima como faz na faixa comum.
-    const maximo = Math.max(0, Number(g.maximo ?? 1) || 0);
+  const linhas = gruposParaGravar(grupos);
+  for (let gi = 0; gi < linhas.length; gi++) {
+    const { itens, ...grupo } = linhas[gi];
     const payload = {
       produto_id: produtoId != null ? Number(produtoId) : null,
       combo_id: comboId != null ? comboId : null,
-      nome: (g.nome ?? "").trim() || "Escolha",
-      minimo,
-      maximo: maximo === 0 ? 0 : Math.max(maximo, minimo),
-      origem,
-      categoria: origem === "categoria" ? (g.categoria ?? null) : null,
-      regra_preco: regraValida(g.regraPreco),
+      ...grupo,
       ordem: gi,
     };
     const { data: grupoRow, error: errG } = await supabase
@@ -211,20 +245,10 @@ export async function salvarGrupos({ produtoId = null, comboId = null, grupos = 
       .single();
     if (errG) return { error: errG };
 
-    if (origem === "lista") {
-      const itensPayload = (g.itens ?? [])
-        .filter((it) => it.produtoId != null)
-        .map((it, idx) => ({
-          grupo_id: grupoRow.id,
-          produto_id: Number(it.produtoId),
-          preco_customizado: Number(it.preco) > 0 ? Number(it.preco) : null,
-          ativo: it.ativo !== false,
-          ordem: idx,
-        }));
-      if (itensPayload.length > 0) {
-        const { error: errI } = await supabase.from("grupo_escolha_itens").insert(itensPayload);
-        if (errI) return { error: errI };
-      }
+    if (itens.length > 0) {
+      const itensPayload = itens.map((it, idx) => ({ grupo_id: grupoRow.id, ...it, ordem: idx }));
+      const { error: errI } = await supabase.from("grupo_escolha_itens").insert(itensPayload);
+      if (errI) return { error: errI };
     }
   }
   return { error: null };
