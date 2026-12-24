@@ -8,6 +8,7 @@ import {
   buscarUsuarioAtivoPorAuth, criarUsuario, atualizarUsuario, excluirUsuario, salvarPermissoesDoCargo, listarPermissoesDosCargos
 } from "@/features/sessao/dados/usuarios";
 import { recusadaPorPermissao } from "@/features/sessao/regras/recusaDePermissao";
+import { cadastroRelidoSemMatriz } from "@/features/sessao/regras/meuCadastroRelido";
 import { moduloHabilitado, addonHabilitado } from "@/features/tenant/dados/tenant";
 import { emailDoLogin } from "@/lib/tenantSlug";
 import { estabelecimentoDoToken } from "@/lib/tokenSessao";
@@ -87,11 +88,22 @@ export function useSessaoCarga() {
 // O que a releitura do próprio cadastro pode mudar em quem está logado (rodada 290).
 const CAMPOS_DO_MEU_CADASTRO = ["name", "username", "role", "permissoesOverride", "permissions"];
 
+// A edição de um usuário grava o que a criação grava, menos o login: ele não muda
+// depois de criado (rodada 290, g16). Mudar só users.username deixava o e-mail da
+// conta de acesso no login antigo, e o login novo, mostrado na lista, não entrava
+// (ajuste 1 da revisão: a trava fica também aqui, e não só na tela).
+const COLUNAS_EDICAO_USERS = COLUNAS_ESCRITA_USERS.filter((coluna) => coluna !== "username");
+
 export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponivelRef, children }) {
   const [users,       setUsersLocal]       = useState([]);
   const [tenant,          setTenantLocal]         = useState(null); // Fase 1 — camada de comercialização (ADR-005)
   const [rolePermissions, setRolePermissionsLocal] = useState({});
   const [loading,       setLoading]          = useState(true);
+  // A matriz por cargo já carregada, para a releitura do próprio cadastro: a
+  // escuta da autenticação é montada uma vez e leria a matriz da primeira
+  // pintura (ajuste 1 da revisão da rodada 290).
+  const matrizCarregadaRef = useRef(rolePermissions);
+  useLayoutEffect(() => { matrizCarregadaRef.current = rolePermissions; }, [rolePermissions]);
 
   // ── Auth ─────────────────────────────────────────────────────
   // `lerSessao` em vez de `loadSession` porque um inicializador de estado não
@@ -318,14 +330,23 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // administrador em outro aparelho deixa de ver as telas de administrador sem
   // recarregar, e o cadastro desligado leva ao login, como antes. A leitura que
   // falha (rede) não muda nada. A resposta de quem já saiu é descartada.
+  // A matriz por cargo que não pôde ser lida não vira o padrão do cargo (ajuste
+  // 1 da revisão): a base é a matriz já carregada, ou as permissões da tela
+  // (`cadastroRelidoSemMatriz`).
   // Fora do aviso do supabase-js: um pedido feito de dentro dele esperaria por ele.
   const conferirMeuCadastro = (conta = usuarioEmUsoRef.current?.auth_id, estabelecimento = tenantIdRef.current) => {
     if (!conta) return;
     const mesmaSessao = acompanharSessao();
     setTimeout(async () => {
-      const { usuario, erro } = await buscarDadosUsuario(conta);
+      const { usuario, erro, matrizLida } = await buscarDadosUsuario(conta);
       if (!mesmaSessao()) return;
-      if (usuario) { aplicarMeuCadastro(usuario); return; }
+      if (usuario) {
+        const naTela = naTelaRef.current?.id === usuario.id ? naTelaRef.current : null;
+        aplicarMeuCadastro(matrizLida
+          ? usuario
+          : cadastroRelidoSemMatriz({ relido: usuario, naTela, matrizCarregada: matrizCarregadaRef.current }));
+        return;
+      }
       if (!perfilInativoConfirmado(erro)) return;
       encerrarSessao();
       await sairNoServidor(estabelecimento);
@@ -516,14 +537,16 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
 
   // A matriz "Permissões por cargo" do estabelecimento, lida junto com o
   // cadastro (rodada 290). Qualquer erro (tabela ausente antes da migration,
-  // rede) resolve para nenhuma linha: o padrão do roles.js, a mesma escolha da
-  // carga do estabelecimento (buscarRolePermissions, em CoordenacaoDaCarga).
+  // rede) resolve para null, a matriz não lida: quem abre a sessão (login, F5)
+  // fica com o padrão do roles.js, a mesma escolha da carga do estabelecimento
+  // (buscarRolePermissions, em CoordenacaoDaCarga); a releitura do próprio
+  // cadastro não troca a matriz conhecida por ele (ajuste 1 da revisão).
   async function lerMatrizDosCargos() {
     try {
       const { data, error } = await listarPermissoesDosCargos();
-      return error ? [] : (data ?? []);
+      return error ? null : (data ?? []);
     } catch {
-      return [];
+      return null;
     }
   }
 
@@ -536,6 +559,8 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // terminar. O override do funcionário (users.permissions) é mesclado por cima.
   // Resiliente à coluna ausente (migration 20260828 não aplicada, erro 42703):
   // repete o select sem ela e desliga o override.
+  // `matrizLida` diz se as permissões saíram da matriz do estabelecimento ou,
+  // com a leitura dela falhando, do padrão do cargo (ajuste 1 da revisão).
   // Devolve `{ usuario, erro }` em vez de só o usuário: sem o erro, quem chama
   // não consegue separar "não existe usuário ativo com este auth_id" (conta
   // desativada → derrubar a sessão) de "a leitura falhou" (rede instável →
@@ -549,9 +574,10 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
       permsColunaIndisponivelRef.current = true;
       ({ data, error } = await selecionar("id,name,username,role,auth_id"));
     }
-    if (!data) return { usuario: null, erro: error ?? null };
+    if (!data) return { usuario: null, erro: error ?? null, matrizLida: false };
     const override = data.permissions ?? null;
-    const doCargo = montarMapaCargos(await matriz)[data.role] || getPermissions(data.role);
+    const linhasDaMatriz = await matriz;
+    const doCargo = montarMapaCargos(linhasDaMatriz ?? [])[data.role] || getPermissions(data.role);
     return {
       usuario: {
         ...data,
@@ -559,6 +585,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
         permissions: mesclarPermissoes(doCargo, override, data.role),
       },
       erro: null,
+      matrizLida: linhasDaMatriz !== null,
     };
   }
 
@@ -815,7 +842,8 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   const updateUser = async (id, changes) => {
     // `permissions` (override do funcionário) É persistido — a menos que a
     // coluna ainda não exista no banco (fail-open, migration pendente).
-    const { campos: payload, ignorados } = separarCampos(changes, COLUNAS_ESCRITA_USERS);
+    // `username` não: o login não muda depois de criado (COLUNAS_EDICAO_USERS).
+    const { campos: payload, ignorados } = separarCampos(changes, COLUNAS_EDICAO_USERS);
     if (ignorados.length > 0) {
       reportarInconsistencia("escrita com coluna fora da allowlist", { acao: "updateUser", tabela: "users", id, ignorados });
     }

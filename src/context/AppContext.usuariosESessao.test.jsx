@@ -302,6 +302,101 @@ describe("quem perde o cargo de administrador estando logado (rodada 290, g21)",
   });
 });
 
+describe("a releitura com a matriz por cargo fora do ar (ajuste 1 da revisão da rodada 290)", () => {
+  // O banco responde o cadastro, mas a leitura da matriz falha (a internet que
+  // acabou de voltar, ainda instável). As permissões montadas pelo padrão do
+  // cargo não valem como a matriz do estabelecimento.
+  const matrizForaDoAr = () => { banco.erros.role_permissions = { code: "57014", message: "canceling statement due to statement timeout" }; };
+  const renovarEEsperar = async () => {
+    await act(async () => { banco.renovar(); });
+    await esperarUmTurno();
+    await respirar();
+  };
+
+  it("a renovação com a matriz fora do ar mantém a tela que a matriz liberou", async () => {
+    const app = await abrir("/login");
+    await entrar("garcom-a");
+    await ir(app, "/app/relatorio");
+    const antes = sessao.atual.currentUser;
+
+    matrizForaDoAr();
+    await renovarEEsperar();
+
+    expect(sessao.atual.currentUser.permissions.relatorio).toBe(true);
+    expect(sessao.atual.currentUser).toBe(antes);
+    expect(ondeEsta(app)).toBe("/app/relatorio");
+    expect(vistas).not.toContain("Palm");
+  });
+
+  it("a renovação com a matriz fora do ar não devolve o acesso que a matriz tirou", async () => {
+    banco.tabelas[A].role_permissions = [{ role: "garcom", permissions: { palm: true, cozinha: false } }];
+    await abrir("/login");
+    await entrar("garcom-a");
+    expect(sessao.atual.currentUser.permissions.cozinha).toBe(false);
+
+    matrizForaDoAr();
+    await renovarEEsperar();
+
+    expect(sessao.atual.currentUser.permissions.cozinha).toBe(false);
+    expect(sessao.atual.users.find((u) => u.id === 2)?.permissions.cozinha).toBe(false);
+  });
+
+  it("o cargo que mudou com a matriz fora do ar usa a matriz já carregada do estabelecimento", async () => {
+    await abrir("/login");
+    await entrar("gerente-a");
+    // O administrador passa o gerente para garçom em outro aparelho. No A, a
+    // matriz dá Relatórios ao garçom, que de fábrica não tem.
+    banco.tabelas[A].users[0].role = "garcom";
+
+    matrizForaDoAr();
+    await renovarEEsperar();
+
+    expect(sessao.atual.currentUser.role).toBe("garcom");
+    expect(sessao.atual.currentUser.permissions.relatorio).toBe(true);
+    expect(sessao.atual.currentUser.permissions.pdv).toBe(false);
+  });
+
+  it("com a matriz de volta, a renovação seguinte aplica o que mudou nela", async () => {
+    await abrir("/login");
+    await entrar("garcom-a");
+    matrizForaDoAr();
+    await renovarEEsperar();
+
+    banco.erros = {};
+    banco.tabelas[A].role_permissions = [{ role: "garcom", permissions: { palm: true, relatorio: false } }];
+    await renovarEEsperar();
+
+    expect(sessao.atual.currentUser.permissions.relatorio).toBe(false);
+  });
+});
+
+describe("o login não muda depois de criado, nem pela sessão (ajuste 1 da revisão da rodada 290, g16)", () => {
+  it("a edição do usuário não grava o login, nem quando alguém o manda", async () => {
+    await abrir("/login");
+    await entrar("admin-b");
+
+    let resposta;
+    await act(async () => { resposta = await sessao.atual.updateUser(50, { name: "Admin do B", username: "outro-login" }); });
+    await respirar();
+
+    expect(resposta.error).toBeNull();
+    const gravada = banco.gravacoes.find((g) => g.tabela === "users" && g.operacao === "update");
+    expect(gravada.linha).toEqual({ name: "Admin do B" });
+    expect(sessao.atual.users.find((u) => u.id === 50)?.username).toBe("admin-b");
+    expect(sessao.atual.currentUser.username).toBe("admin-b");
+  });
+
+  it("o cadastro novo continua gravando o login", async () => {
+    await abrir("/login");
+    await entrar("admin-b");
+
+    await act(async () => { await sessao.atual.addUser({ name: "Caixa do B", username: "caixa.b", role: "caixa", active: true, permissions: null }); });
+
+    const gravada = banco.gravacoes.find((g) => g.tabela === "users" && g.operacao === "insert");
+    expect(gravada.linha.username).toBe("caixa.b");
+  });
+});
+
 describe("a conta da plataforma e o histórico de operadores (rodada 290, g28)", () => {
   it("entrar e sair com a conta da plataforma não manda nada para o histórico", async () => {
     await abrir("/login");

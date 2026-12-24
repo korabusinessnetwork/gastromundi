@@ -89,19 +89,24 @@ servidor.
   Console, entrada por entrada. Login repetido continua recusado no cadastro novo.
 - **g16, campo só de leitura.** Na edição o login é um `<input readOnly>` com `aria-describedby` na
   frase, e o rótulo perde o asterisco de obrigatório ("Usuário (login)"). O PATCH da edição leva só
-  `name`, `role` e `permissions`.
+  `name`, `role` e `permissions`. Desde o ajuste 1 da revisão, o `updateUser` da sessão também não aceita
+  `username` (`COLUNAS_EDICAO_USERS`), para nenhuma tela futura voltar a mandar o campo; o `addUser`
+  continua com ele.
 - **g17, o desenho escolhido (registrado aqui, como pedido): as duas metades juntas.**
   1. **A sessão é aberta com a matriz.** `buscarDadosUsuario` (login, F5, aba nova e a releitura do g21)
      lê a matriz do estabelecimento em paralelo com o cadastro e monta as permissões com
      `montarMapaCargos` (que saiu de `CoordenacaoDaCarga` para `roles.js`). As permissões da sessão nunca
      mais são as do padrão do cargo por cima da matriz: nem perdem o que a matriz dá (o defeito), nem
      ganham o que ela tira (o caixa via, por um instante, a tela que a matriz tinha tirado, até a carga
-     chegar). Erro ao ler a matriz cai no padrão do cargo, a mesma escolha da carga.
+     chegar). Erro ao ler a matriz cai no padrão do cargo no login e no F5, a mesma escolha da carga; na
+     releitura do g21, não (ajuste 1 da revisão, abaixo).
   2. **A rota espera a carga antes de redirecionar por falta de permissão.** Com `loading` (a carga do
      estabelecimento) em andamento e a permissão faltando, `PrivateRoute` mostra "Conferindo o seu
      acesso…" (`role="status"`), sem desenhar a tela e sem mandar para outra. Quando a carga termina, a
-     decisão de sempre: a tela, ou a primeira tela que a pessoa abre. Cobre as permissões guardadas na aba
-     de antes de o administrador mudar a matriz (a sessão é relida na abertura).
+     decisão de sempre: a tela, ou a primeira tela que a pessoa abre. Cobre a permissão que FALTA nas
+     guardadas na aba de antes de o administrador mudar a matriz (a sessão é relida na abertura). A que
+     SOBRA não é coberta: no F5 com a sessão guardada na aba, a tela que a matriz tirou aparece até a
+     leitura do cadastro voltar (ajuste 1 da revisão, registrado em "Resíduos").
   - **Por que não só uma.** Medido no teste de integração (`AppContext.usuariosESessao.test.jsx`):
     sem a espera da rota, 2 dos 5 casos do g17 caem (a permissão dada depois do login some no F5); sem a
     matriz na sessão, os 5 caem, porque a carga desliga o `loading` na mesma pintura em que entrega a
@@ -144,7 +149,10 @@ servidor.
 - `src/features/configuracoes/desktop/UsuariosTab.jsx` e `.css`: o acesso fixo do administrador, o
   formato do login só no cadastro novo, o login só de leitura na edição, sem `username` no PATCH, e a
   releitura na recusa da `manage-user`. Teste: `UsuariosTab.test.jsx`.
-- `src/features/sessao/regras/loginDoFuncionario.js` e `recusaDePermissao.js` (novos, com teste).
+- `src/features/sessao/regras/loginDoFuncionario.js` e `recusaDePermissao.js` (novos, com teste), e
+  `meuCadastroRelido.js` (novo no ajuste 1 da revisão, com teste).
+- `docs/03_REGRAS_DE_NEGOCIO/PDV.md` (o trecho do administrador) e `PONTE.md` (a linha dos registros de
+  operador), no ajuste 1 da revisão.
 - `src/features/sessao/dados/adminAuth.js`: o `status` junto do erro da `manage-user`. Teste:
   `adminAuth.test.js`.
 - `src/features/auditoria/regras/historicoDoOperador.js` (novo, com teste).
@@ -188,8 +196,10 @@ servidor.
 9. **A permissão dada pela matriz depois do login aparece no F5 sem passar por outra tela.** Prova: o
    mesmo arquivo, "a permissão que a matriz deu depois do login aparece no F5, sem mandar para outra tela
    antes".
-10. **A tela que a matriz tirou não aparece nem por um instante.** Prova: o mesmo arquivo, "a tela que a
-    matriz tirou não aparece nem por um instante ao abrir" (antes: `['Cozinha', 'Cozinha', 'Palm']`).
+10. **A tela que a matriz tirou não aparece nem por um instante ao abrir numa aba nova.** Prova: o mesmo
+    arquivo, "a tela que a matriz tirou não aparece nem por um instante ao abrir" (antes:
+    `['Cozinha', 'Cozinha', 'Palm']`). No F5 com a sessão guardada na aba ela aparece por uma ida ao
+    banco (ajuste 1 da revisão, em "Resíduos").
 11. **Com a carga em andamento, a rota espera em vez de redirecionar; com a permissão em mãos, abre.**
     Prova: `PrivateRoute.test.jsx`, os quatro casos da rodada 290, e o caso "enquanto a carga não
     termina, a rota espera em vez de mandar para outra tela" do teste de integração.
@@ -224,8 +234,13 @@ servidor.
   a carga abre pela cópia do aparelho. A rota que a pessoa não tem pela permissão guardada mostra
   "Conferindo o seu acesso…" só até a carga ver a rede caída (ela termina ali, pela cópia) e então
   redireciona, como antes. A Frente de Caixa e o Palm já esperavam a carga com a tela de "Conectando".
-- **A matriz não pôde ser lida, mas o cadastro sim.** As permissões saem do padrão do cargo, a mesma
-  escolha da carga do estabelecimento desde a 20260828. Não piora nada em relação a antes.
+- **A matriz não pôde ser lida, mas o cadastro sim, no login ou no F5.** As permissões saem do padrão do
+  cargo, a mesma escolha da carga do estabelecimento desde a 20260828, e a carga, que lê a matriz de novo,
+  refaz a lista. Antes da rodada o login e o F5 eram sempre assim; não piora nada.
+- **A matriz não pôde ser lida, mas o cadastro sim, na releitura** (renovação do token ou gravação
+  recusada). O padrão do cargo não vale aqui (ajuste 1 da revisão): a base é a matriz já carregada pelo
+  app, com o ajuste por pessoa relido por cima; sem matriz carregada e com o mesmo cargo, as permissões da
+  tela ficam como estão; sem matriz carregada e com o cargo mudado, vale o padrão do cargo novo.
 - **A carga refeita sem recarregar a página** (o "Buscar de novo" da ponte local): a tela que a pessoa
   pode abrir não é desmontada; a espera só vale para a falta de permissão.
 - **Releitura no meio de uma edição em Usuários.** O cargo novo chega à sessão, a tela deixa de ser de
@@ -248,6 +263,82 @@ servidor.
 Só app, sem migration e sem função de servidor: publicar o app. A `manage-user` já devolvia 401/403 e
 aceitava `[a-z0-9._-]` no `create`; o app novo funciona com o servidor de hoje e o banco de hoje.
 
+## Ajuste 1 da revisão
+A revisão independente pediu um ponto obrigatório e três menores. Cada um foi conferido no código antes da
+mudança.
+
+### Obrigatório: a releitura com a matriz fora do ar trocava as permissões pelo padrão do cargo
+- **Confirmado.** `lerMatrizDosCargos` devolvia `[]` no erro, `buscarDadosUsuario` montava as permissões
+  pelo padrão do `roles.js` e `aplicarMeuCadastro` via diferença: trocava quem está logado, a linha da
+  lista e a sessão guardada da aba. Reproduzido no teste: o garçom em `/app/relatorio` (liberado pela
+  matriz), a leitura de `role_permissions` com tempo esgotado e a renovação do token: `relatorio` virou
+  `false`. Antes da rodada, a renovação nunca mexia nas permissões.
+- **Correção.** `lerMatrizDosCargos` devolve `null` no erro, e `buscarDadosUsuario` diz se a matriz foi
+  lida (`matrizLida`). No login e no F5 nada muda (o padrão do cargo, a mesma escolha da carga). Na
+  releitura (`conferirMeuCadastro`), com a matriz não lida, o cadastro passa por
+  `cadastroRelidoSemMatriz` (`src/features/sessao/regras/meuCadastroRelido.js`):
+  1. com a matriz já carregada pelo app, a base é a linha do cargo nela, e o ajuste por pessoa relido vai
+     por cima (vale para o mesmo cargo e para o cargo que mudou);
+  2. sem matriz carregada e com o mesmo cargo, as permissões da tela ficam como estão, com o ajuste por
+     pessoa delas; nome e cargo são aplicados, e o cadastro desligado continua levando ao login;
+  3. sem matriz carregada e com o cargo mudado, vale o padrão do cargo novo, o lado conservador.
+- **Por que as duas saídas juntas.** A revisão sugeriu manter as permissões da tela com o mesmo cargo (e o
+  padrão do cargo novo quando ele muda) ou usar a matriz já carregada. A matriz carregada é o melhor que o
+  app sabe do estabelecimento, e cobre o cargo que mudou com a linha certa (o gerente passado a garçom no
+  A ganha os Relatórios que a matriz dá ao garçom, e não o padrão de fábrica). Ela fica vazia entre o login
+  e o fim da carga e quando o app abre pela cópia sem internet; aí valem os casos 2 e 3.
+- **A matriz carregada por referência.** A escuta da autenticação é montada uma vez e leria a matriz da
+  primeira pintura; `matrizCarregadaRef` acompanha `rolePermissions` num efeito de layout, como o
+  `naTelaRef` acompanha quem está na tela.
+
+### Menor: no F5 com a sessão guardada na aba, a tela que a matriz tirou aparece por uma ida ao banco
+- **Confirmado**, e já era assim antes da rodada. A frase da decisão g17 dizia que a espera da rota
+  cobria as permissões guardadas na aba; ela cobre só a que falta. A frase foi corrigida.
+- **Não corrigido no código; registrado em "Resíduos"**, com a janela e o motivo: a espera com a
+  permissão em mãos poria "Conferindo o seu acesso…" em toda tela a cada F5 e, sem internet com o
+  roteador de pé, seguraria a Cozinha e as outras telas até o prazo de rede do app (20 s). A troca não é
+  barata nem segura para quem opera.
+
+### Menor: o login travado só na tela
+- **Confirmado.** `username` estava em `COLUNAS_ESCRITA_USERS`, e o `updateUser` da sessão o aceitava.
+- **Correção.** O `updateUser` filtra pela lista `COLUNAS_EDICAO_USERS` (a de escrita menos `username`); o
+  `addUser` continua com a lista inteira. A lista compartilhada (`src/lib/camposPermitidos.js`) não mudou.
+  O campo que chega à edição sai do pedido e é avisado como coluna fora da lista
+  (`reportarInconsistencia`), como qualquer outra.
+- **A trava no banco** (gatilho que recusa a troca de `username` depois que `auth_id` existe) pede
+  migration e ficou em "Resíduos".
+
+### Menor: as regras desta rodada nos documentos de regras de negócio
+- **Confirmado.** `PDV.md` tem o trecho "O estabelecimento não fica sem administrador por engano", e
+  `PONTE.md` lista `auth:login` e `auth:logout` sem dizer que a conta da plataforma não grava mais.
+- **Correção.** `PDV.md` ganhou, junto do trecho do administrador, "O administrador nunca perde
+  Configurações" e "O login não muda depois de criado"; `PONTE.md` diz que a conta da plataforma, sem
+  estabelecimento, não manda entrada nem saída para `operator_logs`. A frase do resíduo foi corrigida.
+
+### Critérios de aceite do ajuste 1
+19. **A renovação com a matriz fora do ar mantém a tela que a matriz liberou.** Prova:
+    `AppContext.usuariosESessao.test.jsx`, "a renovação com a matriz fora do ar mantém a tela que a matriz
+    liberou" (a permissão, o mesmo objeto de quem está logado, a rota e nenhuma passagem pelo Palm; antes:
+    `expected false to be true`).
+20. **Nem devolve o acesso que a matriz tirou.** Prova: o mesmo arquivo, "a renovação com a matriz fora do
+    ar não devolve o acesso que a matriz tirou" (quem está logado e a linha da lista; antes:
+    `expected true to be false`).
+21. **O cargo que mudou com a matriz fora do ar usa a matriz já carregada.** Prova: o mesmo arquivo, "o
+    cargo que mudou com a matriz fora do ar usa a matriz já carregada do estabelecimento" (antes:
+    `expected false to be true`).
+22. **Com a matriz de volta, a releitura seguinte aplica o que mudou nela.** Prova: o mesmo arquivo, "com
+    a matriz de volta, a renovação seguinte aplica o que mudou nela" (controle, passa antes e depois).
+23. **A regra da releitura sem matriz tem os três casos e a permissão fixa do administrador.** Prova:
+    `meuCadastroRelido.test.js`, os seis casos.
+24. **A edição do usuário não grava o login, nem quando alguém o manda; o cadastro novo continua
+    gravando.** Prova: `AppContext.usuariosESessao.test.jsx`, "a edição do usuário não grava o login, nem
+    quando alguém o manda" (o pedido ao banco só com `name`, a lista e quem está logado com o login de
+    antes; antes: `expected { name: 'Admin do B', …(1) } to deeply equal { name: 'Admin do B' }`) e "o
+    cadastro novo continua gravando o login" (controle).
+25. **As regras desta rodada estão em `PDV.md` e `PONTE.md`, e os resíduos dizem o que ficou.** Prova:
+    leitura dos dois trechos e da seção "Resíduos".
+26. **Lint, suíte inteira e build passam.** Prova: a seção "Resultado do build".
+
 ## Resultado do build (2026-12-24)
 - `npm run lint`: limpo.
 - `npm test`: 699 arquivos e 11360 testes passando, com prazo de 30 s por teste
@@ -262,6 +353,16 @@ aceitava `[a-z0-9._-]` no `create`; o app novo funciona com o servidor de hoje e
   funcionava e tem de continuar funcionando), que passam antes e depois. Cada metade do desenho do g17
   foi retirada uma de cada vez para medir (seção 3).
 
+### Ajuste 1 da revisão (2026-12-24)
+- `npm run lint`: limpo.
+- `npm test`: 700 arquivos e 11372 testes passando, com o prazo padrão de 5 s por teste.
+- `npm run build`: limpo.
+- Cenários de banco: sem migration, não se aplica.
+- Testes novos vistos falhando antes da correção, pelo motivo certo: os quatro do ajuste no teste de
+  integração (critérios 19, 20, 21 e 24, com as mensagens anotadas em cada um) e a regra pura
+  (`meuCadastroRelido.test.js`, que não existia). Os dois de controle (critérios 22 e 24, o cadastro
+  novo) passam antes e depois.
+
 ## Resíduos (registrados, fora deste item)
 - **A leitura da lista de usuários pelo token antigo** (g21, parte do banco): `users_select_admin` confere
   só o cargo do token; juntar `admin_ativo_no_cadastro()` numa regra RESTRICTIVE de SELECT que mantenha a
@@ -273,5 +374,24 @@ aceitava `[a-z0-9._-]` no `create`; o app novo funciona com o servidor de hoje e
 - **Outras gravações recusadas por permissão** fora da sessão (configuração, caixa, catálogo) não pedem a
   releitura: são de outras rodadas e de outros provedores. A renovação do token cobre todas, no máximo uma
   hora depois.
-- **docs/03_REGRAS_DE_NEGOCIO não tem um trecho de usuários e permissões.** As regras desta rodada ficam
-  neste spec e no manual de equipe; criar o documento do módulo fica para quando o dono quiser.
+- **docs/03_REGRAS_DE_NEGOCIO não tem um documento próprio de usuários e permissões.** O trecho que existe
+  mora em `PDV.md` ("O estabelecimento não fica sem administrador por engano"), e foi lá que o ajuste 1 da
+  revisão acrescentou as duas regras desta rodada (o administrador sempre tem Configurações e o login não
+  muda depois de criado); `PONTE.md` diz que a conta da plataforma não grava entrada nem saída em
+  `operator_logs`. Separar um documento do módulo fica para quando o dono quiser.
+- **No F5 com a sessão guardada na aba, a tela que a matriz tirou aparece até a leitura do cadastro
+  voltar** (ajuste 1 da revisão; já era assim antes da rodada). A sessão da aba é de antes de o
+  administrador mudar a matriz; a rota tem a permissão em mãos e desenha a tela. Quando a leitura do
+  cadastro (com a matriz) volta, a rota manda para a primeira tela que a pessoa abre. A janela é de uma ida
+  ao banco; sem internet, dura até a carga pela cópia terminar, porque a releitura não acontece. Os dados
+  daquela tela continuam com o banco, que decide pelo token. Fechar a janela pede que a rota espere também
+  com a permissão em mãos até a sessão desta abertura ser relida, e isso foi descartado aqui: toda tela
+  passaria a mostrar "Conferindo o seu acesso…" a cada F5, e sem internet, com o roteador de pé e o link
+  do provedor caído (o caso mais comum do restaurante), a espera iria até o prazo de rede do app (20 s),
+  inclusive na Cozinha. A aba nova não tem o problema: não há sessão guardada, e a sessão nasce com a
+  matriz (critério 10).
+- **O login travado também no banco** (g16): `users.username` ainda aceita PATCH do administrador pela API,
+  porque a RLS de `users` deixa o administrador ativo editar a linha. O app não manda mais o campo (nem a
+  tela nem o `updateUser` da sessão), mas quem chamar a API direto consegue deixar o login diferente do
+  e-mail do Auth. A trava no banco é um gatilho que recusa a troca de `username` depois que `auth_id`
+  existe; pede migration.

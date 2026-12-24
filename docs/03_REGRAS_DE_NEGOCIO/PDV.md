@@ -64,6 +64,13 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
 - **O estabelecimento não fica sem administrador por engano.** Em Configurações, Usuários, o único administrador não
   consegue mudar o próprio cargo, e a tela diz para tornar outra pessoa administradora antes. Quando há outro, mudar o
   próprio cargo pede confirmação, porque só outro administrador devolve. Ninguém exclui a si mesmo.
+- **O administrador nunca perde Configurações** (rodada 290). É por lá que ele cuida da equipe: nem o ajuste por pessoa
+  nem a matriz "Permissões por cargo" tiram, e no quadro "Acesso deste funcionário" o botão fica ligado e travado, com o
+  motivo. O cadastro de administrador que tinha Configurações desligada volta a seguir o cargo ao ser salvo.
+- **O login não muda depois de criado** (rodada 290). O login é o que forma o e-mail da conta de acesso; trocar só o
+  cadastro deixava a lista mostrando um login que não entrava. Na edição o campo é só de leitura, com o motivo, e a
+  gravação da edição não leva o login. Para outro login, cria-se outro usuário. O formato (letras minúsculas, números,
+  ponto, hífen e sublinhado) é conferido só no cadastro novo, o mesmo do Console.
 - **A chave nova só vale pelo toque em "Salvar chave Pix"**, nunca pelo Enter do teclado: o dono lê o QR Code
   de teste antes. Se a resposta do salvar se perde, a tela relê a chave do banco antes de dizer qual vale.
 - **A chave fica visível para quem paga.** O cadastro recomenda a chave aleatória ou o CNPJ, em vez do CPF ou
