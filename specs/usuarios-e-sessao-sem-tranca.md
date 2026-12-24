@@ -699,3 +699,13 @@ instante. Cada um foi conferido no código antes da mudança.
   tela nem o `updateUser` da sessão), mas quem chamar a API direto consegue deixar o login diferente do
   e-mail do Auth. A trava no banco é um gatilho que recusa a troca de `username` depois que `auth_id`
   existe; pede migration.
+
+## Ajuste da integração (2026-12-24)
+A revisão da segunda volta achou mais um caminho, da mesma família do ponto 2: o login só passava pela saída
+quando já havia sessão marcada em uso, e a marca só nasce depois da pintura. Dois logins seguidos no mesmo
+ato (o do A e o do B, com a matriz do B fora do ar) deixavam a matriz do A valendo no B, com as células da
+matriz editáveis com os valores do A. No navegador real a pintura acontece antes do segundo login, mas a
+regra é que a matriz de um estabelecimento nunca monte a tela de outro. Agora o login sem sessão em uso
+chama `esquecerMatriz()`; no caminho normal é nada, porque a matriz já está vazia. Teste:
+`AppContext.usuariosESessao.test.jsx`, "dois logins seguidos sem pintura no meio...", visto falhando antes
+(`expected { garcom: ... } to deeply equal {}`).

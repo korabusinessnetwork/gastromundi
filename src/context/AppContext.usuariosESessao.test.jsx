@@ -636,6 +636,35 @@ describe("a matriz por cargo que a carga não conseguiu ler (ajuste da revisão 
     expect(garcomDoB.permissions.financeiro).toBe(false);
   });
 
+  // Integração da rodada 297 (revisão do segundo ajuste): o login só passava
+  // pela saída quando já havia sessão marcada em uso, e a marca só nasce depois
+  // da pintura. Dois logins seguidos no mesmo ato deixavam a matriz do primeiro
+  // estabelecimento valendo no segundo quando a do segundo não era lida.
+  it("dois logins seguidos sem pintura no meio: a matriz do primeiro estabelecimento não fica para o segundo", async () => {
+    await abrir("/login");
+    banco.tabelas[B].users.push({ id: 52, name: "Garçom do B", username: "garcom-b", role: "garcom", auth_id: "auth-garcom-b", active: true, permissions: null });
+    // A matriz do B fora do ar; a do A no ar.
+    Object.defineProperty(banco.erros, "role_permissions", {
+      configurable: true, enumerable: true,
+      get: () => (banco.quem()?.tenant === B ? TEMPO_ESGOTADO : undefined),
+    });
+    let primeiro, segundo;
+    await act(async () => {
+      primeiro = await sessao.atual.login("gerente-a", "SenhaCerta#123");
+      segundo = await sessao.atual.login("admin-b", "SenhaCerta#123");
+    });
+    await respirar();
+
+    expect(primeiro).toEqual({ ok: true });
+    expect(segundo).toEqual({ ok: true });
+    expect(sessao.atual.currentUser.name).toBe("Admin do B");
+    // Antes: a matriz do A (o garçom com Relatórios e Financeiro).
+    expect(sessao.atual.rolePermissions).toEqual({});
+    const garcomDoB = sessao.atual.users.find((u) => u.id === 52);
+    expect(garcomDoB.permissions.relatorio).toBe(false);
+    expect(garcomDoB.permissions.financeiro).toBe(false);
+  });
+
   it("a troca de estabelecimento pelo Sair e depois o login também não usa a matriz do anterior", async () => {
     await abrir("/login");
     await entrar("gerente-a");

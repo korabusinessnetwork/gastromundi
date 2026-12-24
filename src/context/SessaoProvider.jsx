@@ -810,7 +810,13 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     esquecerSaida();
 
     // Entrar com outra sessão ainda em uso nesta aba também é uma saída dela.
+    // Sem sessão marcada em uso (a marca só nasce depois da pintura), a matriz
+    // de um login anterior no mesmo ato ainda pode estar guardada: esquecer
+    // também aqui, para a matriz de um estabelecimento nunca valer em outro
+    // (integração da rodada 297). No caminho normal é nada, porque sem ninguém
+    // em uso a matriz já está vazia.
     if (usuarioEmUsoRef.current) encerrarSessao();
+    else esquecerMatriz();
     const mesmaSessao = acompanharSessao();
     const { usuario: userData, erro: erroPerfil, matriz } = await buscarDadosUsuario(authData.user.id);
     if (!mesmaSessao()) return { error: SAIU_DURANTE_O_LOGIN };
