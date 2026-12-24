@@ -3,12 +3,20 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AE. As vendas leem o login uma vez por consulta (rodada 290, TD059, 2026-12-24)
+
+1. **Aplicar a `20270405_vendas_rls_sem_custo_por_linha`**, de preferência fora do horário de movimento. Ela não depende
+   do app. Conferido só lendo antes, no Postgres 17 da produção: as 23 regras das três tabelas como ela espera. Se uma
+   consulta longa estiver usando as tabelas, ela desiste em 2 s sem mudar nada e pode ser repetida.
+2. **Decisão:** uma rodada para as outras tabelas com o mesmo padrão (TD077: lançamentos, comandas canceladas,
+   fechamentos e movimentos do caixa).
+
 ## AD. Quem pode o quê e o pedido em espera do celular (rodadas 280 e 281, 2026-12-24)
 
-1. **Publicar o app e logo depois aplicar a `20270330_cliente_so_gerencia_exclui`.** Entre os dois, excluir cliente
+1. **[feito em 2026-12-24, com a sua autorização: deploy, migration aplicada e conferida só lendo]** **Publicar o app e logo depois aplicar a `20270330_cliente_so_gerencia_exclui`.** Entre os dois, excluir cliente
    diz "Não foi possível excluir o cliente agora. Tente de novo." e não apaga nada. Conferido só lendo antes: a
    `clientes_delete_gerencia` e a `gestao_ativa_no_cadastro` existem em produção, e a `excluir_cliente` ainda não.
-2. **Republicar a função `jarvas-assistente`**, para a IA usar o guia novo das telas (Relatório, Usuários e Gestão).
+2. **[feito em 2026-12-24, versão 23]** **Republicar a função `jarvas-assistente`**, para a IA usar o guia novo das telas (Relatório, Usuários e Gestão).
    Até lá, as perguntas prontas do painel já usam o texto novo.
 3. **Decisão:** quem libera o Relatório para o Caixa precisa ter a permissão Relatórios? Hoje basta ser gerente ou
    administrador ativo. Fechar isso mexe na conferência de senha usada também pelo cancelamento, pela sangria e pelo
