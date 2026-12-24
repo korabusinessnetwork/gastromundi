@@ -152,6 +152,13 @@ export const MANUAIS = [
         dica: "O aviso precisa de internet. Sem conexão, a tela diz para ir ao caixa.",
       },
       {
+        titulo: "Quando a mesa chama pelo QR Code",
+        passos: [
+          "A mesa que chamou aparece no alto da aba “Comandas”, com há quanto tempo espera. O celular avisa com som.",
+          "Toque em “Já vou” e vá até a mesa. O cliente vê que o chamado foi visto.",
+        ],
+      },
+      {
         titulo: "Excluir um item",
         passos: [
           "No detalhe da comanda, toque na lixeira do item.",

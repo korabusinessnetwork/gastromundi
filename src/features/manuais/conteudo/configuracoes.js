@@ -11,6 +11,8 @@
  * TesteQrPix, TrocasDaChavePix) dentro de MeiosPagamentoTab.
  */
 
+import MODULOS from "@/constants/modulos";
+
 const CONFIGURACOES = { rotulo: "Configurações", rota: "/app/configuracoes" };
 
 export const MANUAIS = [
@@ -337,6 +339,43 @@ export const MANUAIS = [
         passos: [
           "No celular, na aba “Painel”, o quadro “Radar de oportunidades” lista as mesas com a sugestão, como a mesa que pediu comida e não pediu bebida.",
         ],
+      },
+    ],
+  },
+  {
+    id: "configuracoes-qr-code-na-mesa",
+    area: "configuracoes",
+    titulo: "Pôr QR Code nas mesas",
+    resumo: "O cliente aponta a câmera, vê o cardápio, chama o garçom e pede a conta. Você escolhe o que ele vê e imprime os códigos.",
+    modulo: MODULOS.MESAS_COMANDAS,
+    tela: CONFIGURACOES,
+    secoes: [
+      {
+        titulo: "Escolher e ligar",
+        passos: [
+          "No computador, abra “Configurações”, aba “Mesas”, e toque em “QR Code na mesa”.",
+          "Marque as categorias que o cliente pode ver. Deixe de fora o que é só da equipe, como consumo de funcionário.",
+          "Confira ao lado, em “Como fica no celular”, e toque em “Ligar o QR Code”.",
+        ],
+        dica: "Mudou as categorias depois de ligar? Toque em “Salvar categorias”. Até lá, o cliente vê o cardápio de antes. Categoria nova só aparece depois que você marcar.",
+      },
+      {
+        titulo: "Imprimir",
+        passos: [
+          "No quadro “3. Imprima e coloque nas mesas”, imprima todos de uma vez, seis por folha A4, ou toque em “Imprimir” ao lado de uma mesa.",
+          "Recorte e coloque cada um na mesa certa. O número da mesa sai escrito.",
+          "Toque em “Ver” para abrir a página como o cliente vê.",
+        ],
+        dica: "Se um código foi copiado ou está sendo mal usado, toque em “Trocar” ao lado da mesa e em “Sim, trocar”. O impresso antigo para na hora, e você imprime o novo.",
+      },
+      {
+        titulo: "O que o cliente consegue fazer",
+        passos: [
+          "Ver o cardápio com os preços e o que acabou, chamar o garçom e pedir a conta.",
+          "Ele não faz o pedido por ali e não vê os itens nem o total da conta.",
+          "Com o caixa fechado, ele vê o cardápio, mas não consegue chamar.",
+        ],
+        dica: "Para parar tudo de uma vez, toque em “Desligar”. Os códigos impressos voltam a valer quando você ligar de novo.",
       },
     ],
   },
