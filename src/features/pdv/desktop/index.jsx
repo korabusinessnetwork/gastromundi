@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useOutletContext } from "react-router-dom";
 import C from "@/constants/colors";
 import { varColor } from "@/lib/tema";
 import { LuTriangleAlert, LuChevronDown, LuChevronUp, LuLock, LuLockOpen, LuSearch, LuX, LuLayoutGrid, LuList, LuReceipt, LuCalendarCheck } from "react-icons/lu";
@@ -41,7 +42,10 @@ import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedi
 import { tocarBipPedido } from "@/features/delivery/regras/deliveryAlertas";
 
 export default function PDVView({ notify }) {
-  const tela = usePdv({ notify });
+  // O layout do computador oferece a guarda do Sair do menu (rodada 293, g18).
+  // Fora dele (os testes da tela sozinha), não há guarda e nada muda.
+  const doLayout = useOutletContext();
+  const tela = usePdv({ notify, registrarGuardaDeSaida: doLayout?.registrarGuardaDeSaida });
   const ehGestao = ehGerencia(tela.currentUser);
   useAtalhosDeTecla();
   // Primeiros passos do estabelecimento novo (rodada 234). Lido aqui, e não no
@@ -109,6 +113,12 @@ export default function PDVView({ notify }) {
   const esperandoCaixa = bootstrapLoading || (guia.conferindoCaixa && !vendaNaTela);
   const caixaFechado = !caixaAberto || (!vendaNaTela && (guia.caixaPorAbrir || janelaAbrirCaixa.naTela));
   useEffect(() => { if (!esperandoCaixa && !caixaFechado) setVendaNaTela(true); }, [esperandoCaixa, caixaFechado]);
+  // A guarda do Sair do menu vale só com a tela de vender desenhada, que é onde
+  // a pergunta dos itens não lançados aparece (ajuste da revisão da rodada 293,
+  // A-1). Com o caixa fechado ou conectando, o Sair sai direto.
+  const naTelaDeVender = !esperandoCaixa && !caixaFechado;
+  const { ligarGuardaDeSaida } = tela;
+  useEffect(() => (naTelaDeVender ? ligarGuardaDeSaida() : undefined), [naTelaDeVender, ligarGuardaDeSaida]);
 
   if (esperandoCaixa) {
     return (

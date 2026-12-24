@@ -173,14 +173,22 @@ describe("resumoDaEspera e textoDaEspera", () => {
       .toEqual({ motivo: MOTIVO_ESPERA_LOGIN, quantidade: 3 });
     expect(resumoDaEspera([], { tenant: T, cargo: "caixa", loginDaSessao: false })).toEqual({ motivo: null, quantidade: 0 });
     expect(textoDaEspera({ motivo: MOTIVO_ESPERA_LOGIN, quantidade: 2 }))
-      .toBe("2 registros guardados esperando alguém deste estabelecimento entrar de novo neste aparelho");
+      .toBe("Há registros guardados esperando alguém deste estabelecimento entrar de novo neste aparelho");
   });
 
-  it("o texto do aviso diz quantos registros esperam e o quê", () => {
-    expect(textoDaEspera({ motivo: MOTIVO_ESPERA_MENSALIDADE, quantidade: 1 })).toBe("1 registro guardado esperando a mensalidade ser regularizada");
-    expect(textoDaEspera({ motivo: MOTIVO_ESPERA_MENSALIDADE, quantidade: 3 })).toBe("3 registros guardados esperando a mensalidade ser regularizada");
-    expect(textoDaEspera({ motivo: MOTIVO_ESPERA_QUEM_GRAVA, quantidade: 2 })).toBe("2 registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho");
+  // Ajuste da revisão da rodada 293 (g19): a quantidade conta as operações da
+  // fila, e uma venda sem internet são seis. Com a mensalidade bloqueada, a
+  // pessoa lia "6 registros guardados" depois de uma venda só. O aviso diz o
+  // que espera e por quê, sem número, como o resto do indicador.
+  it("o texto do aviso diz o que espera e por quê, sem o número de operações da fila", () => {
+    expect(textoDaEspera({ motivo: MOTIVO_ESPERA_MENSALIDADE, quantidade: 1 })).toBe("Há registros guardados esperando a mensalidade ser regularizada");
+    expect(textoDaEspera({ motivo: MOTIVO_ESPERA_MENSALIDADE, quantidade: 6 })).toBe("Há registros guardados esperando a mensalidade ser regularizada");
+    expect(textoDaEspera({ motivo: MOTIVO_ESPERA_QUEM_GRAVA, quantidade: 2 })).toBe("Há registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho");
+    for (const motivo of [MOTIVO_ESPERA_MENSALIDADE, MOTIVO_ESPERA_QUEM_GRAVA, MOTIVO_ESPERA_LOGIN]) {
+      expect(textoDaEspera({ motivo, quantidade: 6 })).not.toMatch(/\d/);
+    }
     expect(textoDaEspera({ motivo: null, quantidade: 0 })).toBeNull();
+    expect(textoDaEspera({ motivo: MOTIVO_ESPERA_MENSALIDADE, quantidade: 0 })).toBeNull();
     expect(textoDaEspera(undefined)).toBeNull();
   });
 });

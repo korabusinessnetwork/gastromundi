@@ -730,6 +730,40 @@ describe("useFinalizarPagamento, venda de balcão (semComanda)", () => {
   });
 });
 
+// Rodada 293 (g25): a venda da comanda de mesa chegava ao banco com
+// vendas.mesa vazio (QA de 24/12/2026, comandas 32, 35 e 36), enquanto o
+// arquivo das comandas guardava a mesa. A venda leva a mesa da comanda; o PDV
+// rápido do celular continua sem mesa, de propósito.
+describe("useFinalizarPagamento, a venda guarda a mesa da comanda", () => {
+  it("a comanda da mesa 5 vira venda com a mesa 5, até a linha de vendas", async () => {
+    const { mapearVendaParaLinhas } = await import("@/features/caixa/regras/vendas");
+    const { appMock, finalizarPagamento } = setup();
+
+    await finalizarPagamento(selectedComanda, [], payload);
+
+    const [venda] = appMock.addSale.mock.calls[0];
+    expect(venda.mesa).toBe("5");
+    expect(mapearVendaParaLinhas(venda).venda.mesa).toBe("5");
+  });
+
+  it("comanda sem mesa (balcão) vira venda sem mesa, nula e não texto vazio", async () => {
+    const { appMock, finalizarPagamento } = setup();
+
+    await finalizarPagamento({ ...selectedComanda, mesa: "" }, [], payload);
+
+    expect(appMock.addSale.mock.calls[0][0].mesa).toBeNull();
+  });
+
+  it("o PDV rápido do celular (balcão, sem comanda) continua sem mesa", async () => {
+    const { appMock, finalizarPagamento } = setup();
+    const balcao = { id: "b1", comanda: "Balcão", mesa: null, items: [], garcom: null, created_by: "maria" };
+
+    await finalizarPagamento(balcao, [{ id: 1, name: "Hambúrguer", price: 30, qty: 1 }], payload, { semComanda: true });
+
+    expect(appMock.addSale.mock.calls[0][0].mesa).toBeNull();
+  });
+});
+
 describe("useFinalizarPagamento, Fase 4 (billing) NÃO bloqueia nenhuma escrita", () => {
   it("finaliza a venda normalmente mesmo com a assinatura 'bloqueada' (enforcement é só na Fase 5)", async () => {
     const { appMock, finalizarPagamento } = setup({

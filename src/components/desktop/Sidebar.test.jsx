@@ -145,14 +145,43 @@ describe("Sidebar, cancelar venda fechada", () => {
     expect(screen.queryByRole("dialog", { name: "Venda cancelada" })).toBeNull();
   });
 
-  it("sem pendência nenhuma, a janela fecha sozinha", async () => {
+  // Rodada 293 (g23, QA de 24/12/2026): sem pendência, a janela só voltava à
+  // lista, sem aviso nenhum, e quem cancelou não sabia se tinha dado certo. A
+  // janela "Venda cancelada" diz que deu, e o Entendi volta para a lista.
+  it("sem pendência nenhuma, a janela diz Venda cancelada e o Entendi volta para a lista", async () => {
     const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null, notaAutorizada: false, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [] } }));
     const user = userEvent.setup();
     setup({ sales: [VENDA], cancelarVendaFechada });
 
     await abrirCancelamento(user);
 
+    const janela = await screen.findByRole("dialog", { name: "Venda cancelada" });
+    expect(janela).toHaveTextContent("Comanda 12, R$ 6,00. A venda saiu do saldo do dia, dos relatórios e do financeiro.");
+    expect(janela.querySelector("[role='alert']")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Entendi" }));
     expect(screen.queryByRole("dialog", { name: "Venda cancelada" })).toBeNull();
+    expect(screen.queryByPlaceholderText("Senha")).toBeNull();
+    expect(screen.getByText("Comandas Fechadas")).toBeInTheDocument();
+  });
+
+  // A venda do delivery leva o número do pedido como comanda (registrar_venda_delivery).
+  it("a venda do delivery também termina com Venda cancelada, com o nome que a lista mostra", async () => {
+    const DO_DELIVERY = { ...VENDA, id: "v-del", comanda: "261224-011", total: 49 };
+    const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null, notaAutorizada: false, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [] } }));
+    const user = userEvent.setup();
+    setup({ sales: [DO_DELIVERY], cancelarVendaFechada });
+
+    await user.click(screen.getByText("Comandas fechadas"));
+    await user.click(screen.getByText("261224-011"));
+    await user.click(screen.getByRole("button", { name: /Cancelar venda/ }));
+    await user.type(screen.getByPlaceholderText("Ex: cobrança duplicada, pagamento não confirmado..."), "cliente desistiu");
+    await user.type(screen.getByPlaceholderText("Senha"), "1234");
+    const botoes = screen.getAllByRole("button", { name: /Cancelar venda/ });
+    await user.click(botoes[botoes.length - 1]);
+
+    expect(cancelarVendaFechada).toHaveBeenCalledWith("v-del", "cliente desistiu", "1234");
+    expect(await screen.findByRole("dialog", { name: "Venda cancelada" }))
+      .toHaveTextContent("261224-011, R$ 49,00. A venda saiu do saldo do dia, dos relatórios e do financeiro.");
   });
 
   it.each([

@@ -1,5 +1,5 @@
 import { Outlet } from "react-router-dom";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useSessao, useConfig, useCaixa, useOffline } from "@/context/AppContext";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { useResponsive } from "@/utils/hooks";
@@ -64,6 +64,22 @@ export default function DesktopLayout() {
   // (outro aparelho retirou), a janela pede a senha com o número dele.
   const retiradoSemSenha = useMemo(() => totalRetiradoSemSenha(movimentosDoCaixaAberto), [movimentosDoCaixaAberto]);
 
+  // Rodada 293 (g18): a tela aberta pode pedir para ser consultada antes do
+  // Sair do menu. A Frente de Caixa registra uma guarda enquanto a tela de
+  // vender está desenhada (com o caixa fechado ou conectando, não registra):
+  // com itens ainda não lançados, ela faz a mesma pergunta do Voltar e devolve
+  // true (a saída fica com ela); sem nada a perder, devolve false e o Sair sai.
+  // Antes, o Sair ia direto para o login e o carrinho sumia sem aviso.
+  const guardaDeSaida = useRef(null);
+  const registrarGuardaDeSaida = useCallback((guarda) => {
+    guardaDeSaida.current = guarda;
+    return () => { if (guardaDeSaida.current === guarda) guardaDeSaida.current = null; };
+  }, []);
+  const sair = () => {
+    if (guardaDeSaida.current?.(logout)) return;
+    logout();
+  };
+
   const isMob = width < 768;
   const [sidebarRecolhida, setSidebarRecolhida] = useState(false);
   // Largura do drawer: mínimo 200, máximo 260, nunca mais de 85% da tela
@@ -87,7 +103,7 @@ export default function DesktopLayout() {
               onFechamento={() => setShowFechamento(true)}
               onAbertura={() => setShowAbertura(true)}
               onMovimentoCaixa={() => setShowMovimento(true)}
-              onLogout={logout}
+              onLogout={sair}
             />
           </div>
 
@@ -118,7 +134,7 @@ export default function DesktopLayout() {
               onFechamento={() => { setShowFechamento(true); setMenuAberto(false); }}
               onAbertura={() => { setShowAbertura(true); setMenuAberto(false); }}
               onMovimentoCaixa={() => { setShowMovimento(true); setMenuAberto(false); }}
-              onLogout={logout}
+              onLogout={() => { setMenuAberto(false); sair(); }}
               onClose={() => setMenuAberto(false)}
             />
           </div>
@@ -153,7 +169,7 @@ export default function DesktopLayout() {
         <AssinaturaBanner />
 
         <main className="desktop-layout__principal">
-          <Outlet context={{ notify }} />
+          <Outlet context={{ notify, registrarGuardaDeSaida }} />
         </main>
       </div>
 

@@ -87,10 +87,19 @@ function montar(pending, extra = {}) {
     caixaAberto: true, pending, products: [],
     updatePending, cancelarItensComSenha,
     addPending: vi.fn(() => Promise.resolve({ error: null })),
-    removePending: vi.fn(() => Promise.resolve({ error: null })),
+    // Rodada 293 (g6): como o contexto de verdade, a comanda paga sai da lista
+    // na hora (ComandasProvider.removePending). Antes o simulado não tirava, e o
+    // aviso falso de "encerrada em outro dispositivo" passava despercebido.
+    removePending: vi.fn(async (id) => {
+      appMock.pending = appMock.pending.filter((o) => o.id !== id);
+      return { error: null };
+    }),
     ...extra,
   });
-  render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
+  const arvore = () => <MemoryRouter><PDVView notify={notify} /></MemoryRouter>;
+  const tela = render(arvore());
+  // Desenha de novo com o que está no contexto agora (o tempo real chegou).
+  return { redesenhar: () => tela.rerender(arvore()) };
 }
 
 const clicar = async (nome) => {
@@ -101,12 +110,16 @@ const clicar = async (nome) => {
 
 /** Entra na comanda 7 e vai direto para a tela de pagamento. */
 async function irParaOCheckout(items, total, extra) {
-  montar([comanda("ORDEM7", "7", items, total)], extra);
+  const tela = montar([comanda("ORDEM7", "7", items, total)], extra);
   fireEvent.change(screen.getByPlaceholderText("Número da comanda"), { target: { value: "7" } });
   fireEvent.click(screen.getByRole("button", { name: /Comanda 7/ }));
   fireEvent.click(screen.getByRole("button", { name: /Finalizar comanda/ }));
   await clicar("Sim, finalizar");
+  return tela;
 }
+
+const avisoDeOutroDispositivo = () =>
+  notify.mock.calls.filter(([msg]) => /encerrada em outro dispositivo/.test(String(msg)));
 
 const botaoConfirmar = () => screen.getByRole("button", { name: /^✓ Receber/ });
 const campoRecebido  = () => document.querySelector(".checkout-view__troco-input");
@@ -170,6 +183,82 @@ describe("CheckoutView, confirmação pós-venda (espelha o Palm)", () => {
     await clicar("Concluir");
     expect(screen.queryByText("Pagamento confirmado!")).toBeNull();
     expect(screen.getByPlaceholderText("Número da comanda")).toBeInTheDocument();
+    // A comanda que este aparelho cobrou não é "encerrada em outro dispositivo".
+    expect(avisoDeOutroDispositivo()).toEqual([]);
+  });
+
+  // Rodada 293 (g6): a comanda paga sai da lista na hora, e o fim do salvando
+  // derrubava a tela de sucesso com o aviso falso, levando o troco e o botão do
+  // comprovante junto (QA de 24/12/2026, comandas 21 a 24).
+  it("dinheiro com troco: a tela de sucesso fica com o troco e o comprovante, sem o aviso de outro dispositivo", async () => {
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
+
+    await clicar("Dinheiro");
+    fireEvent.change(campoRecebido(), { target: { value: "100" } });
+    await clicar(/^✓ Receber/);
+
+    expect(appMock.removePending).toHaveBeenCalledWith("ORDEM7");
+    expect(appMock.pending).toEqual([]);
+    expect(await screen.findByText("Pagamento confirmado!")).toBeInTheDocument();
+    expect(screen.getByText(/31,70/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Imprimir comprovante/ })).toBeInTheDocument();
+    expect(avisoDeOutroDispositivo()).toEqual([]);
+  });
+
+  it("a comanda encerrada de fato em outro aparelho continua com o aviso, e a tela volta para a grade", async () => {
+    const tela = await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
+    expect(botaoConfirmar()).toBeInTheDocument();
+
+    // O tempo real tirou a comanda: outro aparelho cobrou.
+    appMock.pending = [];
+    act(() => tela.redesenhar());
+
+    expect(notify).toHaveBeenCalledWith("Comanda 7 foi encerrada em outro dispositivo.", "err");
+    expect(screen.queryByRole("button", { name: /^✓ Receber/ })).toBeNull();
+    expect(screen.getByPlaceholderText("Número da comanda")).toBeInTheDocument();
+  });
+
+  // Ajuste da revisão da rodada 293: a marca de "cobrada aqui" só nasce no
+  // sucesso. Quando o pagamento daqui falha e a comanda some por outro aparelho,
+  // o aviso continua, e é ele que evita cobrar a mesma conta duas vezes.
+  it("o pagamento daqui falha e outro aparelho encerra a comanda: o aviso aparece e a tela volta para a grade", async () => {
+    const addSale = vi.fn(() => Promise.reject(new Error("Não foi possível registrar a venda.")));
+    const tela = await irParaOCheckout([CERVEJA_3, BATATA], 68.3, { addSale });
+    await clicar("Pix");
+    await clicar(/^✓ Receber/);
+    expect(addSale).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Pagamento confirmado!")).toBeNull();
+    expect(botaoConfirmar()).toBeInTheDocument();
+
+    // O tempo real tirou a comanda: outro aparelho cobrou.
+    appMock.pending = [];
+    act(() => tela.redesenhar());
+
+    expect(notify).toHaveBeenCalledWith("Comanda 7 foi encerrada em outro dispositivo.", "err");
+    expect(screen.queryByRole("button", { name: /^✓ Receber/ })).toBeNull();
+    expect(screen.getByPlaceholderText("Número da comanda")).toBeInTheDocument();
+  });
+
+  it("depois de cobrar e concluir, a próxima comanda encerrada em outro aparelho também avisa", async () => {
+    const tela = montar([comanda("ORDEM7", "7", [BATATA], 20), comanda("ORDEM8", "8", [BATATA], 20)]);
+    const entrar = async (n) => {
+      fireEvent.change(screen.getByPlaceholderText("Número da comanda"), { target: { value: n } });
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(`Comanda ${n}`) }));
+    };
+    await entrar("7");
+    fireEvent.click(screen.getByRole("button", { name: /Finalizar comanda/ }));
+    await clicar("Sim, finalizar");
+    await clicar("Pix");
+    await clicar(/^✓ Receber/);
+    expect(await screen.findByText("Pagamento confirmado!")).toBeInTheDocument();
+    await clicar("Concluir");
+
+    await entrar("8");
+    appMock.pending = [];
+    act(() => tela.redesenhar());
+
+    expect(notify).toHaveBeenCalledWith("Comanda 8 foi encerrada em outro dispositivo.", "err");
+    expect(avisoDeOutroDispositivo()).toHaveLength(1);
   });
 });
 

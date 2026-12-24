@@ -136,6 +136,56 @@ hora quem está esperando e há quanto tempo (rodada 252).
   20270312). Só as funções do banco gravam.
 - Fora desta regra: a página do Wi-Fi do caixa (Palm da Ponte) ainda não tem o botão.
 
+### O caixa sem aviso falso (rodada 293)
+Sete correções do QA de 24/12/2026 na Frente de Caixa e no celular. Spec: `specs/caixa-sem-aviso-falso.md`.
+
+- **Comanda em aberto é só do salão.** O aviso "N comandas em aberto", o número ao lado de "Frente de Caixa"
+  e a trava de "Fechar Caixa" contam só as comandas do salão (`comandasDoSalao`). O pedido de delivery em
+  andamento não trava o fechamento do caixa: ele tem o caminho dele, pela tela do delivery.
+- **Depois de cobrar, a tela de "Pagamento confirmado!" fica.** O troco e o "Imprimir comprovante" continuam
+  na tela até "Concluir". A comanda que este aparelho acabou de cobrar sai da lista de abertas, e isso não é
+  mais lido como "encerrada em outro dispositivo". A comanda encerrada de fato em outro aparelho continua com
+  o aviso, também quando o pagamento daqui falhou.
+- **Sair com itens não lançados pergunta antes**, no computador e no celular, com as mesmas escolhas do
+  Voltar: "Lançar e sair", "Sair sem lançar" e "Continuar no pedido". "Lançar e sair" só sai quando o pedido
+  foi gravado no banco; se o lançamento falha, a pessoa fica na tela com o carrinho. No celular, "Lançar e
+  sair" abre o lançamento, porque falta dizer a comanda. Sem internet, o pedido vai para a fila do aparelho,
+  que só sobe com alguém no sistema: nem o computador nem o celular saem, e o aviso diz que o pedido ficou
+  guardado e para continuar no sistema, como no envio das esperas (rodada 281). Com pedido em espera, "Sair
+  sem lançar" ainda faz a pergunta da espera, e "Lançar e sair" junta o carrinho às esperas e sai quando
+  todos forem enviados.
+- **O Sair no meio de um lançamento**, tocado na tela de vender do computador, não sai nem pergunta: o aviso
+  diz "O pedido está sendo lançado. Espere terminar para sair.", como o celular no meio de um envio. O Voltar
+  segue a mesma regra, com "O pedido está sendo lançado. Espere terminar para voltar.": a pergunta dos itens
+  não lançados não aparece no meio de um lançamento, porque o pedido já está indo para a cozinha, e a que
+  estava aberta fecha quando ele começa. Sem internet, quando o Sair foi recusado e o pedido desse lançamento
+  foi para a fila do computador, o fim dele mostra o aviso fixo do pedido guardado ("Continue no sistema até
+  lá"), e não "Pedido lançado!". A saída pedida pelo "Lançar e sair" acontece uma vez só, na volta do
+  lançamento gravado, e só se a tela de vender continua desenhada: com o caixa fechado, a tela conectando ao
+  caixa ou outra tela do menu, ela desiste, e o lançamento que volta não tira ninguém do sistema (nem quem
+  entrou depois neste computador). A pergunta nunca fica aberta com o carrinho vazio.
+- **Fora da tela de vender, o Sair não espera o lançamento.** Se a pessoa vai para outra tela do menu, ou o
+  caixa fecha, ou a tela volta a conectar ao caixa, com um lançamento ainda correndo, o Sair sai na hora e o
+  lançamento continua sozinho e grava depois. Sem internet, o pedido fica na fila do computador até alguém
+  entrar de novo nele: é o único caminho em que o computador ainda não segue a regra da rodada 281. Nada se
+  perde, e o lançamento tem limite de 20 segundos. Segurar esse Sair pede uma guarda de envio no layout, que
+  valha fora da Frente de Caixa (resíduo do spec, junto com o Sair por outro item do menu).
+- **Com o caixa fechado não há o que lançar**, e o Sair sai sem perguntar, no computador (também enquanto a
+  tela conecta ao caixa) e no celular. A pergunta que estava aberta quando o caixa fechou não volta sozinha
+  quando ele reabre.
+- **O indicador de internet não promete número.** Ele diz "Sem internet, há pedidos guardados para enviar" e
+  "Enviando os pedidos guardados...". A conta que chega a ele é de operações da fila (uma venda sem internet
+  são seis), e não do que a pessoa fez. O aviso do que espera na fila também é sem número: "Há registros
+  guardados esperando a mensalidade ser regularizada", ou "esperando o caixa, o gerente ou o admin entrar
+  neste aparelho".
+- **As chaves 123 e ABC do teclado da mesa** (Lançar pedido, no celular) recebem o toque em 44 por 44 px,
+  com a mesma altura da pílula, um pouco mais larga. As telinhas da comanda e da mesa descem 14 px.
+- **Cancelar uma venda fechada termina com "Venda cancelada"**, dizendo qual venda saiu e o valor, toda venda,
+  inclusive a do delivery (que aparece pelo número do pedido). Se ficou algo para resolver, como a nota
+  fiscal, a mesma janela diz o que fazer.
+- **A venda guarda a mesa da comanda** em `vendas.mesa`. A venda rápida do celular e a comanda sem mesa
+  continuam sem mesa.
+
 ### Grupos de escolha (combo flexível e produto com seleção)
 Um **grupo de escolha** é a peça única por trás de "combo flexível" (o cliente
 monta o combo) e "produto com seleção" (o produto pede qual). O mesmo editor
