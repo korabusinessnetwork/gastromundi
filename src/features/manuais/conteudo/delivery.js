@@ -115,7 +115,7 @@ export const MANUAIS = [
           "No pedido, escolha quem leva na lista de entregadores. “Sem entregador” deixa em aberto.",
           "Ajuste o valor da corrida, se precisar, e toque no visto para salvar.",
         ],
-        dica: "Quem manda o pedido sair escolhe o entregador: o Caixa, o Gerente e o Administrador. Cadastrar entregador é da gerência, na aba “Entregadores”.",
+        dica: "Quem manda o pedido sair escolhe o entregador, no computador: o Caixa, o Gerente e o Administrador. Depois de entregue, ou com a corrida já paga, só o Gerente e o Administrador trocam o entregador ou o valor. Cadastrar entregador é da gerência, na aba “Entregadores”.",
       },
       {
         titulo: "Cancelar um pedido",

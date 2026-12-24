@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { LuX, LuClipboardList, LuMapPin, LuPhone, LuMessageCircle, LuChevronRight, LuChevronDown, LuBanknote, LuBike, LuCheck } from "react-icons/lu";
+import { mudarEntregadorDoPedido } from "@/features/delivery/regras/acessoAoDelivery";
 import { rotuloAcao, ehTerminal, podeCancelar, resumoEndereco, formatarTelefone, resumoPagamento, tempoDecorrido, carregarItensPedido, STATUS_CANCELADO, linkWhatsAppDoPedido, textoDasEscolhas } from "@/features/delivery/dados/deliveryPedidos";
 import {
   formatarReais
@@ -45,6 +46,9 @@ export default function CardPedido({
   // ── Entregador atribuído a este pedido ──────────────────────────
   const cancelado = pedido.status === STATUS_CANCELADO;
   const atribuidoId = pedido.entregador_id ? String(pedido.entregador_id) : "";
+  // O caixa troca quem leva enquanto o pedido anda; no pedido entregue ou com a
+  // corrida paga, só a gerência (integração da rodada 291).
+  const mudaEntregador = mudarEntregadorDoPedido(acesso, pedido);
   const entregadorAtual = atribuidoId
     ? entregadores.find((e) => String(e.id) === atribuidoId) || null
     : null;
@@ -209,15 +213,16 @@ export default function CardPedido({
 
       {/* Entregador — quem leva o pedido (atribuição + valor da corrida).
           Oculto em pedido cancelado. Quem anda com o pedido (caixa, gerente
-          e administrador) escolhe e ajusta o valor; os demais veem só quem
-          está com o pedido (ajuste da rodada 291). */}
+          e administrador) escolhe e ajusta o valor enquanto ele anda; no
+          entregue ou com a corrida paga, só a gerência (mudarEntregadorDoPedido).
+          Os demais veem só quem está com o pedido. */}
       {!cancelado && (
         <div className="delivery-view__pedido-entregador">
           <span className="delivery-view__pedido-entregador-rotulo">
             <LuBike size={13} /> Entregador
           </span>
 
-          {acesso.atribuirEntregador && onAtribuirEntregador ? (
+          {mudaEntregador && onAtribuirEntregador ? (
             opcoes.length === 0 ? (
               <span className="delivery-view__entregador-vazio">
                 {/* O cadastro é da gerência com a configuração do delivery;
@@ -245,7 +250,7 @@ export default function CardPedido({
             </span>
           )}
 
-          {acesso.atribuirEntregador && atribuidoId && (
+          {mudaEntregador && atribuidoId && (
             <div className="delivery-view__entregador-valor">
               <span className="delivery-view__entregador-valor-cifrao">R$</span>
               <input
@@ -272,7 +277,7 @@ export default function CardPedido({
             </div>
           )}
 
-          {!acesso.atribuirEntregador && atribuidoId && valorSalvo > 0 && (
+          {!mudaEntregador && atribuidoId && valorSalvo > 0 && (
             <span className="delivery-view__entregador-valor-ro">
               {formatarReais(valorSalvo)}
             </span>

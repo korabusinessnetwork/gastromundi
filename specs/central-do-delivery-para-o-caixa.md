@@ -367,3 +367,19 @@ recém ligado com "Fora do site agora" durante a releitura; a vitrine que não e
 delivery nem de gravar a aba Entrega e taxas; a leitura das vendas canceladas sem `.in` nem `.order`; e a
 frase do plural. `npm run lint` sem erro; `npm run build` limpo; `npm test` 710 arquivos e 11428 testes,
 verde. Sem migration e sem cenário de banco.
+
+## Ajuste da integração (2026-12-24)
+Três pontos menores da revisão do ajuste, corrigidos na branch de integração, cada um com o teste visto
+falhando antes:
+- **O caixa trocava o entregador e o valor da corrida também no pedido entregue e na corrida já paga**, o
+  que mexe no pagamento do entregador. A regra ganhou `ajustarCorridaEncerrada` (gerência) e
+  `mudarEntregadorDoPedido(acesso, pedido)`: o caixa troca enquanto o pedido anda; no entregue, ou com
+  `entregador_pago_em` preenchido, só a gerência; no cancelado, ninguém. O cartão usa a regra e mostra ao
+  caixa quem levou e quanto. Testes: `acessoAoDelivery.test.js` ("mudarEntregadorDoPedido...") e
+  `CardPedido.entregador.test.jsx`. O banco continua aceitando o caixa mudando a corrida pela API, como
+  antes desta rodada (pendência do dono, junto com o cancelamento).
+- **Os cartões mandavam tocar em Abrir delivery** quem não tem o botão. O aviso do cartão diz só o que
+  acontece ("Fora do site: o cardápio online ainda não está no ar."); o que fazer fica no cabeçalho, que já
+  separa quem abre a loja de quem pede ao gerente (`DeliveryView.noSite.test.jsx`).
+- **O manual mandava escolher o entregador no celular**, que não tem o seletor. O manual do caixa e o do
+  delivery dizem que a escolha é no computador e que, depois de entregue ou paga, a corrida é da gerência.

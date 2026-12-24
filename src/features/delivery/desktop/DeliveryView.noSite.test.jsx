@@ -190,7 +190,10 @@ describe("DeliveryView, o que está de fato no site", () => {
     expect(await screen.findByText("O cardápio online ainda não está no ar: toque em Abrir delivery ou preencha a aba Entrega e taxas.")).toBeInTheDocument();
     expect(screen.queryByText(/itens? no cardápio online/)).not.toBeInTheDocument();
     const burger = await waitFor(() => card("X-Burger"));
-    expect(within(burger).getByText("Fora do site: o cardápio online ainda não está no ar. Toque em Abrir delivery ou preencha a aba Entrega e taxas.")).toBeInTheDocument();
+    // O cartão diz o que acontece; o que fazer fica só no cabeçalho, que sabe se
+    // esta pessoa tem o botão Abrir delivery (integração da rodada 291).
+    expect(within(burger).getByText("Fora do site: o cardápio online ainda não está no ar.")).toBeInTheDocument();
+    expect(burger).not.toHaveTextContent("Toque em Abrir delivery");
     expect(screen.queryByText(/Confira o cadastro e o que acabou na cozinha/)).not.toBeInTheDocument();
     expect(within(card("Combo Salada")).queryByText(/Molho QA Verif/)).not.toBeInTheDocument();
   });

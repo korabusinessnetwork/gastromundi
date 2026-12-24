@@ -50,7 +50,8 @@ export const CARGOS_QUE_CANCELAM = Object.freeze(["gerente", "admin"]);
  * @returns {{
  *   verPedidos: boolean, avancar: boolean, cancelar: boolean,
  *   atribuirEntregador: boolean, configurar: boolean, fechamento: boolean,
- *   abrirTela: boolean, abrirFecharLoja: boolean, cadastrarEntregadores: boolean
+ *   abrirTela: boolean, abrirFecharLoja: boolean, cadastrarEntregadores: boolean,
+ *   ajustarCorridaEncerrada: boolean
  * }}
  */
 export function acessoAoDelivery(usuario, moduloHabilitado) {
@@ -74,6 +75,9 @@ export function acessoAoDelivery(usuario, moduloHabilitado) {
     cancelar: verPedidos && gerencia,
     // Quem manda sair escolhe quem leva (ajuste da rodada 291).
     atribuirEntregador: verPedidos,
+    // Depois de entregue, ou com a corrida já paga, trocar o entregador ou o
+    // valor mexe no pagamento dele: fica com a gerência (integração da 291).
+    ajustarCorridaEncerrada: verPedidos && gerencia,
     configurar,
     // O Fechamento lê os pedidos e as vendas: só com a configuração e com um
     // cargo que o banco deixa ler os dois, senão a tela mostraria tudo zerado.
@@ -85,4 +89,20 @@ export function acessoAoDelivery(usuario, moduloHabilitado) {
     // O cadastro da aba Entregadores: a mesma conta, pelo mesmo motivo.
     cadastrarEntregadores: configurar && gerencia,
   };
+}
+
+/**
+ * Se quem tem este acesso troca o entregador e o valor da corrida DESTE pedido.
+ * O caixa escolhe quem leva enquanto o pedido anda; no pedido entregue, ou com
+ * a corrida já paga ao entregador, a troca mexe no pagamento dele e fica com a
+ * gerência. No pedido cancelado ninguém troca.
+ *
+ * @param {ReturnType<typeof acessoAoDelivery>|null|undefined} acesso
+ * @param {{ status?: string, entregador_pago_em?: string|null }|null|undefined} pedido
+ */
+export function mudarEntregadorDoPedido(acesso, pedido) {
+  if (!acesso?.atribuirEntregador || !pedido || pedido.status === "cancelado") return false;
+  if (acesso.ajustarCorridaEncerrada) return true;
+  const corridaPaga = pedido.entregador_pago_em != null && pedido.entregador_pago_em !== "";
+  return pedido.status !== "entregue" && !corridaPaga;
 }

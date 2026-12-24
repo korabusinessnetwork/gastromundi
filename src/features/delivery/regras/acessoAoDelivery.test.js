@@ -3,7 +3,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import MODULOS from "@/constants/modulos";
 import { getPermissions } from "@/constants/roles";
-import { acessoAoDelivery, CARGOS_DOS_PEDIDOS, CARGOS_QUE_CANCELAM } from "./acessoAoDelivery";
+import { mudarEntregadorDoPedido, acessoAoDelivery, CARGOS_DOS_PEDIDOS, CARGOS_QUE_CANCELAM } from "./acessoAoDelivery";
 
 // Rodada 291 (QA de 24/12/2026, g4): o computador só abria a central do
 // delivery para quem tinha a permissão de produtos e só mostrava os botões do
@@ -123,5 +123,36 @@ describe("acessoAoDelivery, quem vê e quem mexe no pedido do delivery", () => {
     // E o cadastro de entregadores e a config do delivery ficam com a gerência.
     const equipe = lerMigration("20261129_delivery_entregadores.sql");
     expect(equipe).toMatch(/delivery_entregadores_write_gerente_admin[\s\S]*?IN \('gerente', 'admin'\)/);
+  });
+});
+
+// Integração da rodada 291 (ponto menor da revisão do ajuste): o caixa escolhia o
+// entregador e editava o valor da corrida também no pedido já entregue e na
+// corrida já paga, o que mexe no pagamento do entregador. O caixa escolhe quem
+// leva enquanto o pedido anda; depois disso a corrida é da gerência.
+describe("mudarEntregadorDoPedido, até quando cada um troca quem leva", () => {
+  const caixa = acessoAoDelivery({ role: "caixa", permissions: {} }, true);
+  const gerente = acessoAoDelivery({ role: "gerente", permissions: { produtos: true } }, true);
+
+  it("o caixa troca enquanto o pedido anda", () => {
+    for (const status of ["recebido", "preparando", "saiu_entrega"]) {
+      expect(mudarEntregadorDoPedido(caixa, { status })).toBe(true);
+    }
+  });
+
+  it("o caixa não troca depois de entregue, nem com a corrida paga", () => {
+    expect(mudarEntregadorDoPedido(caixa, { status: "entregue" })).toBe(false);
+    expect(mudarEntregadorDoPedido(caixa, { status: "saiu_entrega", entregador_pago_em: "2026-12-24T20:00:00Z" })).toBe(false);
+  });
+
+  it("a gerência continua ajustando a corrida do pedido entregue", () => {
+    expect(mudarEntregadorDoPedido(gerente, { status: "entregue" })).toBe(true);
+    expect(mudarEntregadorDoPedido(gerente, { status: "entregue", entregador_pago_em: "2026-12-24T20:00:00Z" })).toBe(true);
+  });
+
+  it("ninguém troca no pedido cancelado, e sem o acesso não troca", () => {
+    expect(mudarEntregadorDoPedido(gerente, { status: "cancelado" })).toBe(false);
+    expect(mudarEntregadorDoPedido(acessoAoDelivery({ role: "garcom", permissions: {} }, true), { status: "recebido" })).toBe(false);
+    expect(mudarEntregadorDoPedido(caixa, null)).toBe(false);
   });
 });

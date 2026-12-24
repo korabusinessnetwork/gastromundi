@@ -31,9 +31,13 @@ import { ehCategoriaFixa } from "@/features/cardapio/regras/categoriasProduto";
 const MOTIVO_GENERICO = "Fora do site agora. Confira o cadastro e o que acabou na cozinha.";
 const SEM_PRECO = "Sem preço no cadastro, não aparece no site.";
 
-/** O aviso do cartão quando a loja nunca salvou a configuração do delivery. */
+/**
+ * O aviso do cartão quando a loja nunca salvou a configuração do delivery. Diz
+ * só o que acontece: o que fazer fica no cabeçalho, que sabe se a pessoa tem o
+ * botão Abrir delivery ou precisa pedir a um gerente (integração da rodada 291).
+ */
 export const MOTIVO_SEM_CONFIGURACAO =
-  "Fora do site: o cardápio online ainda não está no ar. Toque em Abrir delivery ou preencha a aba Entrega e taxas.";
+  "Fora do site: o cardápio online ainda não está no ar.";
 
 /**
  * Os ids que a vitrine mostra, a partir da resposta de cardapio_publico.
