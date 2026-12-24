@@ -29,7 +29,7 @@ const DO_PERIODO = { hoje: "de hoje", ontem: "de ontem", semana: "desta semana",
 // período se troca num toque no topo, e a coluna da direita mostra só o que
 // pede ação agora.
 export default function DashboardView() {
-  const { periodo, setPeriodo, vendas, erro, atualizadoEm, meta, definirMeta, certificado, rotulosMetodo, aoVivo, podeDefinirMeta, cmv, definirCmvMaximo, custoNaoConferido, recarregarFichas } = useDashboard();
+  const { periodo, setPeriodo, vendas, erro, atualizadoEm, meta, definirMeta, certificado, rotulosMetodo, aoVivo, podeDefinirMeta, veHistorico, cmv, definirCmvMaximo, custoNaoConferido, recarregarFichas } = useDashboard();
   const [verCmv, setVerCmv] = useState(false);
   const { pendencias } = usePendenciasDeConfiguracao();
   const guia = usePrimeirosPassos();
@@ -131,7 +131,7 @@ export default function DashboardView() {
           </div>
           <div className="dashboard__cartao">
             <h2 className="dashboard__subtitulo">Precisa da sua atenção</h2>
-            <PrecisaAtencao estoqueBaixo={aoVivo.estoqueBaixo} cancelamentos={aoVivo.cancelamentos}
+            <PrecisaAtencao estoqueBaixo={aoVivo.estoqueBaixo} cancelamentos={aoVivo.cancelamentos} veHistorico={veHistorico}
               diasCertificado={certificado ? diasAte(certificado.valido_ate, agora) : null}
               cmv={cmv} onAbrirCmv={() => setVerCmv(true)}
               custoNaoConferido={custoNaoConferido} onConferirCusto={recarregarFichas} />

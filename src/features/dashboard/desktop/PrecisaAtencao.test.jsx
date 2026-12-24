@@ -12,8 +12,8 @@ import PrecisaAtencao from "./PrecisaAtencao";
 
 const SEM_CANCELAMENTO = { itens: 0, valor: 0, vendasCanceladas: 0, valorVendasCanceladas: 0, pessoas: [], pessoasVendas: [] };
 
-function montar(cancelamentos) {
-  render(<PrecisaAtencao estoqueBaixo={[]} cancelamentos={{ ...SEM_CANCELAMENTO, ...cancelamentos }} diasCertificado={null} />);
+function montar(cancelamentos, extras = { veHistorico: true }) {
+  render(<PrecisaAtencao estoqueBaixo={[]} cancelamentos={{ ...SEM_CANCELAMENTO, ...cancelamentos }} diasCertificado={null} {...extras} />);
 }
 
 const avisoCom = (texto) => screen.getByText(texto).closest("li");
@@ -55,9 +55,18 @@ describe("PrecisaAtencao, venda cancelada no dia (g14)", () => {
   });
 
   it("o Painel montado antes desta versão, sem a lista de quem cancelou a venda, não quebra", () => {
-    render(<PrecisaAtencao estoqueBaixo={[]} diasCertificado={null}
+    render(<PrecisaAtencao estoqueBaixo={[]} diasCertificado={null} veHistorico
       cancelamentos={{ itens: 0, valor: 0, vendasCanceladas: 1, valorVendasCanceladas: 40, pessoas: [] }} />);
 
     expect(avisoCom("Hoje: 1 venda cancelada, R$ 40,00")).toHaveTextContent("Relatório, Histórico de ações");
+  });
+
+  it("quem não abre o Histórico de ações (o caixa com permissão de Relatório) não é mandado para lá", () => {
+    montar({ vendasCanceladas: 1, valorVendasCanceladas: 40, pessoasVendas: [{ nome: "Gil Gerente", qtd: 1 }] }, { veHistorico: false });
+
+    const aviso = avisoCom("Hoje: 1 venda cancelada, R$ 40,00");
+    expect(aviso).toHaveTextContent("1 por Gil Gerente");
+    expect(aviso).not.toHaveTextContent("Histórico de ações");
+    expect(aviso).toHaveTextContent("Para saber quem autorizou, fale com o gerente.");
   });
 });

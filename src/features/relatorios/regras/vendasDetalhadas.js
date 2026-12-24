@@ -30,10 +30,11 @@ function partesDaVenda(v) {
     const qtd = it.qty ?? 1;
     const preco = Number(it.price ?? 0);
     // O item cancelado antes de fechar a conta continua na venda, mas não foi
-    // cobrado: aparece marcado, com subtotal zero (o detalhe dele está na aba
+    // cobrado: aparece marcado, com subtotal zero e sem quantidade, para quem
+    // soma a coluna Qtd contar só o que foi vendido (o detalhe dele está na aba
     // Cancelamentos).
     partes.push(it.cancelado
-      ? [it.name ? `${it.name} (cancelado)` : "Item cancelado", qtd, emReais(preco), emReais(0)]
+      ? [it.name ? `${it.name} (cancelado)` : "Item cancelado", "", emReais(preco), emReais(0)]
       : [it.name ?? "—", qtd, emReais(preco), emReais(preco * (Number(qtd) || 0))]);
   }
   if (itens.length === 0) partes.push([SEM_ITENS, "", "", ""]);

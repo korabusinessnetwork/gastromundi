@@ -4,7 +4,7 @@ import "./PrecisaAtencao.css";
 
 // O que o dono deveria olhar hoje. Cada aviso vem com ícone e texto, nunca só
 // com cor. Sem nada para olhar, diz isso.
-export default function PrecisaAtencao({ estoqueBaixo, cancelamentos, diasCertificado, cmv, onAbrirCmv, custoNaoConferido, onConferirCusto }) {
+export default function PrecisaAtencao({ estoqueBaixo, cancelamentos, diasCertificado, cmv, onAbrirCmv, custoNaoConferido, onConferirCusto, veHistorico = false }) {
   const avisos = [];
   // Sem as fichas técnicas não dá para saber se algum custo passou do limite:
   // "nada pedindo atenção" seria falso (achado na rodada 185).
@@ -32,9 +32,12 @@ export default function PrecisaAtencao({ estoqueBaixo, cancelamentos, diasCertif
     avisos.push({
       id: "vendas-canceladas", tom: "grave", Icone: LuCircleX,
       titulo: `Hoje: ${cancelamentos.vendasCanceladas} ${cancelamentos.vendasCanceladas === 1 ? "venda cancelada" : "vendas canceladas"}, ${formatarReais(cancelamentos.valorVendasCanceladas)}`,
-      texto: porQuem
-        ? `${porQuem}. Veja quem autorizou em Relatório, Histórico de ações.`
-        : "Veja quem cancelou e quem autorizou em Relatório, Histórico de ações.",
+      // O Histórico de ações é só da gerência: quem abre o Painel pela
+      // permissão de Relatório (um caixa, por exemplo) não é mandado para uma
+      // aba que não abre.
+      texto: veHistorico
+        ? (porQuem ? `${porQuem}. Veja quem autorizou em Relatório, Histórico de ações.` : "Veja quem cancelou e quem autorizou em Relatório, Histórico de ações.")
+        : `${porQuem ? `${porQuem}. ` : ""}Para saber quem autorizou, fale com o gerente.`,
     });
   }
   if (diasCertificado != null && diasCertificado <= 30) {

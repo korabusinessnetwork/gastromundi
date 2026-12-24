@@ -50,7 +50,10 @@ describe("linhasDoDetalhado", () => {
     }]);
 
     expect(resumo(linhas)).toEqual([["Sobremesa", 32], ["Cerveja (cancelado)", 0], ["Acréscimo", 2]]);
-    expect(linhas[1][QTD]).toBe(1);
+    // A quantidade do item cancelado fica em branco: quem soma a coluna Qtd
+    // conta só o que foi vendido (ajuste da integração da rodada 294).
+    expect(linhas[0][QTD]).toBe(2);
+    expect(linhas[1][QTD]).toBe("");
     expect(linhas[1][UNIT]).toEqual(emReais(10));
   });
 

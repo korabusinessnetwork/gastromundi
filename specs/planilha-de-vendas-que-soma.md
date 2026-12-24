@@ -192,8 +192,9 @@ uma com taxa de serviço e desconto, uma com acréscimo e um item cancelado. Tot
   aviso do item.
 - **Venda vendida ontem e cancelada hoje**: entra no aviso de hoje, como no Histórico de ações de hoje.
 - **Venda cancelada sem a hora do cancelamento** (antiga): conta pelo dia da venda, como antes.
-- **Caixa com a permissão de Relatórios** que vê o Painel: o aviso aponta para o Histórico de ações, que
-  para ele mostra "Acesso restrito a administradores e gerentes" (ver resíduos).
+- **Caixa com a permissão de Relatórios** que vê o Painel: o aviso não aponta para o Histórico de ações,
+  que é só da gerência; diz quem cancelou e "Para saber quem autorizou, fale com o gerente." (ajuste da
+  integração).
 - **Aba aberta antes do deploy**: continua exportando do jeito antigo até recarregar.
 
 ## 7. Ordem segura de publicação
@@ -216,6 +217,16 @@ arquivos de `src/` (`manuaisRotulosGuard`, `conteudoParte1` e `telasSemUseApp`) 
 padrão numa das rodadas da suíte; sozinhos passam, e a suíte inteira com `--testTimeout=60000` fechou
 verde. Nenhum teste falhou por conteúdo.
 
+## Ajuste da integração (2026-12-24)
+Dois pontos menores da revisão, corrigidos na branch de integração, cada um com o teste visto falhando antes:
+- **O caixa com a permissão de Relatórios** era mandado ao Histórico de ações, que para ele mostra "Acesso
+  restrito a administradores e gerentes". Agora o Painel recebe `veHistorico` (gerência, como a própria aba
+  decide) e, sem ele, o aviso diz quem cancelou e "Para saber quem autorizou, fale com o gerente."
+  (`PrecisaAtencao.test.jsx`, "quem não abre o Histórico de ações...").
+- **A quantidade do item cancelado** ia para a coluna Qtd do Detalhado, e quem somava a coluna contava o
+  item como vendido. Agora a célula fica em branco; o nome continua com "(cancelado)" e o preço unitário
+  fica (`vendasDetalhadas.test.js`, "o acréscimo entra positivo...").
+
 ## Resíduos (registrados, fora deste item)
 - **A tela Detalhada não mostra a taxa nem o ajuste**: o cartão de cada venda mostra o total e só os
   produtos, e quem confere de cabeça vê os produtos somando menos que o total. Também mostra o item
@@ -225,9 +236,6 @@ verde. Nenhum teste falhou por conteúdo.
   `vendas.cancelamento_autorizado_por` desde a 20270209, mas a carga do app (`src/app/CoordenacaoDaCarga.jsx`)
   e `COLUNAS_VENDA` (`src/features/caixa/dados/vendas.js`) não leem a coluna; os dois são de outras rodadas.
   Lida a coluna, o aviso pode dizer o nome ali mesmo, como já diz quem cancelou.
-- **O caixa com a permissão de Relatórios** vê o aviso apontar para o Histórico de ações, que é só da
-  gerência. O aviso continua certo sobre onde a venda aparece; dizer quem autorizou no próprio aviso
-  (resíduo anterior) resolve os dois.
 - **Linha de total nas outras planilhas**: Cancelamentos, Delivery e Gestão têm rodapé de total no PDF e
   ainda terminam sem a linha na planilha (os valores já são números, e a SOMA funciona). Fechamentos não tem
   rodapé nem no PDF.
