@@ -105,9 +105,16 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
   const [authLoading, setAuthLoading] = useState(false);
 
   const openAuthRel = () => { setAuthUser(""); setAuthPass(""); setAuthError(""); setShowAuthRel(true); };
+  // Fechar sem conferir (Cancelar ou toque fora) também apaga o usuário e a
+  // senha do gerente, para não ficarem na memória da tela (integração das
+  // rodadas 280 e 281, menor da revisão do ajuste 2).
+  const fecharAuthRel = () => { setAuthUser(""); setAuthPass(""); setAuthError(""); setShowAuthRel(false); };
 
   const handleAuthRelatorio = async () => {
     if (authLoading) return;
+    // A mesma regra do botão travado: o Enter no campo de senha vazio, depois de
+    // uma recusa, não manda nada ao banco.
+    if (!authUser.trim() || !authPass) return;
     // Ajuste 2 da revisão da rodada 280 (segurança A-02): sem Relatórios no
     // plano, a rota mostra o convite do plano, e a senha do gerente seria gasta
     // à toa, com o Histórico de ações anotando uma abertura que não houve. O
@@ -136,7 +143,12 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
     setAuthLoading(true);
     try {
       const { ok, erro } = await verificarSenhaUsuario(username, senha);
-      if (!ok) { setAuthError(erro || "Usuário, senha ou permissão incorretos."); return; }
+      if (!ok) {
+        setAuthError(erro || "Usuário, senha ou permissão incorretos.");
+        // Os campos foram apagados: a próxima ação é digitar o usuário de novo.
+        document.getElementById("auth-rel-user")?.focus();
+        return;
+      }
       // Já dentro do Relatório, a visita está liberada: uma liberação nova
       // ficaria sobrando e abriria a próxima visita sem senha.
       if (location.pathname !== "/app/relatorio") {
@@ -195,7 +207,7 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
     authError, setAuthError, authLoading, setAuthLoading, currentUser, moduloHabilitado,
     metodosCustom, pending, sales, sessaoAbertaEm, cancelarVendaFechada, width, customLabels, sz,
     podeMovimentarCaixa, abertas, naoCanceladas, fechadas, abrirCancelamento,
-    confirmarCancelamento, openAuthRel, handleAuthRelatorio, temRelatorio, relatorioVisivel,
+    confirmarCancelamento, openAuthRel, fecharAuthRel, handleAuthRelatorio, temRelatorio, relatorioVisivel,
     allItems, bottomItems, bloqueadoPorPlano, caixaAberto, onFechamento, onAbertura,
     onMovimentoCaixa, onLogout, onBackToChoice, onClose,
   };

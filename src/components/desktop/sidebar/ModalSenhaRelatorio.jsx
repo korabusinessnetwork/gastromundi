@@ -7,7 +7,7 @@ import { ehGerencia } from "@/constants/roles";
 // senha certa, o Relatório abre de verdade, só até a pessoa sair dele.
 export default function ModalSenhaRelatorio({ tela }) {
   const {
-    setShowAuthRel, authUser, setAuthUser, authPass, setAuthPass, authError, setAuthError, authLoading, handleAuthRelatorio,
+    fecharAuthRel, authUser, setAuthUser, authPass, setAuthPass, authError, setAuthError, authLoading, handleAuthRelatorio,
     currentUser,
   } = tela;
   // Ajuste 2 da revisão da rodada 280: o Gerente com Relatórios desligado também
@@ -17,7 +17,7 @@ export default function ModalSenhaRelatorio({ tela }) {
     : "Um gerente ou administrador digita o usuário e a senha dele. O Relatório fica liberado até você sair dele.";
   return createPortal(
         <div
-          {...fecharAoClicarFora(() => setShowAuthRel(false))}
+          {...fecharAoClicarFora(fecharAuthRel)}
           className="sidebar-janela__overlay sidebar-janela__overlay--escuro"
         >
           <div className="sidebar-janela sidebar-janela--senha">
@@ -39,6 +39,7 @@ export default function ModalSenhaRelatorio({ tela }) {
               <div>
                 <div className="sidebar__form-label sidebar-janela__label">Usuário</div>
                 <input
+                  id="auth-rel-user"
                   autoFocus
                   value={authUser}
                   onChange={e => { setAuthUser(e.target.value); setAuthError(""); }}
@@ -86,7 +87,7 @@ export default function ModalSenhaRelatorio({ tela }) {
             {/* Botões */}
             <div className="sidebar-janela__botoes">
               <button
-                onClick={() => setShowAuthRel(false)}
+                onClick={fecharAuthRel}
                 className="sidebar__modal-btn sidebar-janela__btn sidebar-janela__btn--cancelar"
               >
                 Cancelar

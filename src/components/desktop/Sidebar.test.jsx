@@ -329,6 +329,42 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
     expect(logAction).not.toHaveBeenCalled();
   });
 
+  // Integração das rodadas 280 e 281 (menores da revisão do ajuste 2): depois do
+  // erro, o Enter no campo de senha vazio não manda nada ao banco e o foco volta
+  // ao Usuário; e cancelar não deixa a senha do gerente na memória da tela.
+  it("depois da senha errada, o Enter com os campos vazios não confere de novo e o foco volta ao Usuário", async () => {
+    encerrarLiberacaoDoRelatorio();
+    verificarSenhaUsuario.mockResolvedValueOnce({ ok: false, erro: null });
+    const user = userEvent.setup();
+    montarComRotas();
+
+    await user.click(screen.getByRole("button", { name: /Relat/ }));
+    await user.type(screen.getByPlaceholderText("nome de usuário"), "Gil");
+    await user.type(screen.getByPlaceholderText("••••••••"), "errada{Enter}");
+    expect(await screen.findByText("Usuário, senha ou permissão incorretos.")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("nome de usuário")).toHaveFocus();
+
+    await user.type(screen.getByPlaceholderText("••••••••"), "{Enter}");
+    expect(verificarSenhaUsuario).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancelar a janela apaga o usuário e a senha digitados", async () => {
+    encerrarLiberacaoDoRelatorio();
+    const user = userEvent.setup();
+    montarComRotas();
+
+    await user.click(screen.getByRole("button", { name: /Relat/ }));
+    await user.type(screen.getByPlaceholderText("nome de usuário"), "Gil");
+    await user.type(screen.getByPlaceholderText("••••••••"), "senha-do-gil");
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByText("Acesso Restrito")).toBeNull();
+    expect(document.body.innerHTML).not.toContain("senha-do-gil");
+
+    await user.click(screen.getByRole("button", { name: /Relat/ }));
+    expect(screen.getByPlaceholderText("nome de usuário")).toHaveValue("");
+    expect(screen.getByPlaceholderText("••••••••")).toHaveValue("");
+  });
+
   it("a senha de novo com o Relatório já aberto não deixa uma liberação sobrando para a próxima visita", async () => {
     encerrarLiberacaoDoRelatorio();
     liberarRelatorio(CAIXA.id);
