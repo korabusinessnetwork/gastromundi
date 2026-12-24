@@ -1,0 +1,70 @@
+import { useEffect, useState } from "react";
+import { LuBellRing, LuCheck, LuReceipt } from "react-icons/lu";
+import { chaveDoChamado, tempoDoChamado } from "@/features/qrNaMesa/regras/chamados";
+import { rotuloDaMesa } from "@/features/qrNaMesa/regras/enderecoDaMesa";
+import { useToqueRepetido } from "@/features/contaPedida/hooks/useToqueRepetido";
+import "./MesasChamando.css";
+
+const ATUALIZAR_MS = 20_000;
+
+/**
+ * As mesas que chamaram pelo QR Code (rodada 301), no alto da lista de comandas, no
+ * computador e no celular. Fica numa faixa própria, e não no cartão da comanda, porque
+ * quem chama pode ainda nem ter comanda.
+ *
+ * Intuitivo porque a frase é a da mesa ("Mesa 5, Chama o garçom há 3 min"), quem espera
+ * há mais tempo vem primeiro, e o único botão é a resposta que o garçom daria: "Já vou".
+ */
+export default function MesasChamando({ chamados, onAtender }) {
+  const [agora, setAgora] = useState(() => Date.now());
+  const [ocupado, setOcupado] = useState(null);
+  const alguem = chamados.length > 0;
+  useEffect(() => {
+    if (!alguem) return undefined;
+    setAgora(Date.now());
+    const relogio = setInterval(() => setAgora(Date.now()), ATUALIZAR_MS);
+    return () => clearInterval(relogio);
+  }, [alguem]);
+  // A mesa atendida sai, e a seguinte sobe para debaixo do dedo.
+  const acabouDeTrocar = useToqueRepetido(chamados.map(chaveDoChamado).join());
+
+  if (!alguem) return null;
+
+  const atender = async (chamado) => {
+    if (ocupado || acabouDeTrocar()) return;
+    setOcupado(chaveDoChamado(chamado));
+    try {
+      await onAtender(chamado);
+    } finally {
+      setOcupado(null);
+    }
+  };
+
+  return (
+    <ul className="mesas-chamando" aria-label="Mesas chamando">
+      {chamados.map((chamado) => {
+        const mesa = rotuloDaMesa(chamado.mesa);
+        const conta = chamado.motivo === "conta";
+        return (
+          <li key={chamado.id} className="mesas-chamando__item">
+            {conta ? <LuReceipt className="mesas-chamando__icone" aria-hidden="true" /> : <LuBellRing className="mesas-chamando__icone" aria-hidden="true" />}
+            <span className="mesas-chamando__textos">
+              <strong className="mesas-chamando__mesa">{mesa}</strong>
+              <span className="mesas-chamando__tempo">{tempoDoChamado(chamado, Math.max(agora, Date.parse(chamado.chamado_em)))}</span>
+              {conta && <span className="mesas-chamando__ajuda">Confira na mesa de qual comanda é</span>}
+            </span>
+            <button
+              type="button"
+              className="mesas-chamando__botao"
+              onClick={() => atender(chamado)}
+              disabled={ocupado === chaveDoChamado(chamado)}
+              aria-label={`Já vou, ${mesa}`}
+            >
+              <LuCheck aria-hidden="true" /> Já vou
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

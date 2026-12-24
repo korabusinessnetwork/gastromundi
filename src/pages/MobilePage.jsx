@@ -29,7 +29,7 @@ import {
 import { textoDaListaGuardada } from "@/features/comandas/regras/esperasGuardadas";
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { pedidoDoItem } from "@/features/comandas/regras/cancelamentoNaComanda";
-import { comandasQuePediram, pediramNaFrente } from "@/features/contaPedida/regras/contaPedida";
+import { comandasQuePediram, pedidaPeloCliente, pediramNaFrente } from "@/features/contaPedida/regras/contaPedida";
 import { ehComandaDeDelivery } from "@/features/delivery/dados/deliveryPedidos";
 
 import { fmtComanda, fmtDinheiro, fmtEscolhas } from "@/pages/mobile/fmt";
@@ -56,7 +56,7 @@ import { nomeBateComBusca } from "@/lib/busca";
 export default function MobilePage() {
   const tela = useMobilePage();
   const {
-    aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, naFolha: orderDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem,
+    aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, naFolha: orderDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem, chamados, atenderMesa,
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
   } = tela;
   const { contas } = contaPedida;
@@ -346,6 +346,8 @@ export default function MobilePage() {
               setLimite((l) => Math.min(l + PAGE, TOTAL_COMANDAS))
             }
             barraEsperas={barraEsperas}
+            chamados={chamados}
+            onAtenderMesa={atenderMesa}
           />
         )}
 
@@ -391,7 +393,8 @@ export default function MobilePage() {
           setAba(destino);
         }}
         comandasBadge={abertas.length}
-        contasPedidas={cobra ? abertas.filter((o) => contas[o.id]).length : 0}
+        contasPedidas={abertas.filter((o) => contas[o.id] && (cobra || pedidaPeloCliente(contas[o.id]))).length}
+        chamados={chamados}
       />
 
       {/* ── Sheets (fixas, sobrepõem tudo) ── */}

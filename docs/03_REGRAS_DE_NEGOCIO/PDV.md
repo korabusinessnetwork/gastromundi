@@ -115,6 +115,38 @@ hora quem está esperando e há quanto tempo (rodada 252).
 - O pedido fica guardado com quem pediu, quem encerrou, a hora e como terminou (`pedidos_de_conta`, migration
   20270312). Só as funções do banco gravam.
 - Fora desta regra: a página do Wi-Fi do caixa (Palm da Ponte) ainda não tem o botão.
+- O cliente também pede a conta, pelo QR Code da mesa (abaixo). Entra na mesma lista, e o cartão diz "O cliente pediu pelo
+  celular". Esse pedido avisa também o garçom, com ou sem a Frente de Caixa, porque não foi ninguém da equipe que pediu.
+
+### QR Code na mesa
+O cliente aponta a câmera para o QR Code da mesa e, sem baixar nada nem fazer cadastro, vê o cardápio do salão, chama o
+garçom e pede a conta (rodada 301).
+
+- **O cliente não faz pedido por ali**, por enquanto, e não vê os itens nem o total da conta: quem tem o código pode ser o
+  cliente anterior.
+- **Nasce desligado.** Em Configurações, Mesas, o dono ou o gerente marca as categorias que o cliente vê, com a prévia ao
+  lado, e só então liga. Nada vem marcado, porque é comum haver produto que é só da equipe. Categoria nova não aparece
+  até ser marcada.
+- **O cardápio é o do salão**, e não o do delivery: produto ativo e com preço, sem insumo e sem produção, com o combo no
+  lugar em que a Frente de Caixa o mostra. A foto e a descrição são as do delivery, quando existem. O que acabou na
+  cozinha aparece marcado "Acabou". Custo e estoque nunca saem.
+- **Cada mesa tem um código próprio, longo e aleatório.** Ele não é o número da mesa. Trocar o código mata o QR Code
+  impresso na hora, e excluir a mesa também. O endereço impresso é o do próprio estabelecimento.
+- **Chamar o garçom:** a mesa aparece em destaque na Lista, em Comandas abertas, no Mapa e na aba Comandas do celular,
+  com há quanto tempo chamou, quem espera há mais tempo primeiro. O aviso e o som são os da conta pedida, e no celular vale
+  para todo garçom. **"Já vou"** tira o destaque de todos os aparelhos, e a mesa vê que o chamado foi visto. Atende quem tira
+  pedidos ou tem a Frente de Caixa.
+- **Pedir a conta:** com uma comanda na mesa, é o pedido de conta de sempre. Com mais de uma, ou quando a mesa foi
+  escrita na comanda de um jeito que serve para duas mesas, o sistema não adivinha: vira um chamado, "Pede a conta", para
+  alguém conferir na mesa. Comanda sem item não conta. "5", "05" e "Mesa 5" são a mesma mesa.
+- **Sem repetir à toa:** um chamado aberto por mesa; repetir mostra o que já está aberto; depois de atendido, dois minutos
+  até poder chamar de novo; o que ninguém viu sai sozinho em duas horas; e há limite por lugar de onde vêm os chamados, que
+  cresce com o número de mesas, porque o salão costuma sair pelo mesmo Wi-Fi.
+- **Com o caixa fechado** o cardápio abre, mas os botões ficam travados, porque ninguém veria o chamado.
+- **Depende do plano** (Mesas e comandas) e da mensalidade em dia, conferidos no banco. O QR Code que não vale, por qualquer
+  motivo, mostra a mesma frase, sem dizer qual.
+- Nada disso passa pela venda: pagar, cancelar e juntar comandas não esperam nem dependem do QR Code.
+- No celular, a gestão liga e desliga. Escolher as categorias e imprimir são do computador.
 
 ### Grupos de escolha (combo flexível e produto com seleção)
 Um **grupo de escolha** é a peça única por trás de "combo flexível" (o cliente
@@ -172,6 +204,8 @@ Regras que valem em todas elas:
 | Cancelar venda | ✓ | ✓ | (autorização) | — | — |
 | Pedir a conta e cancelar o pedido | ✓ | ✓ | ✓ | ✓ (com o Palm) | — |
 | Marcar "Conta entregue" (com a Frente de Caixa) | ✓ | ✓ | ✓ | — | — |
+| Atender a mesa que chamou pelo QR Code | ✓ | ✓ | ✓ | ✓ (com o Palm) | — |
+| Configurar, imprimir e trocar o QR Code das mesas | ✓ | ✓ | — | — | — |
 | Cadastrar, trocar ou remover a chave Pix | ✓ | — | — | — | — |
 | Cobrar com o QR Code do Pix | ✓ | ✓ | ✓ | — | — |
 | Mudar preço, produto, combo, subproduto, opções e o cardápio do delivery | ✓ | ✓ | — | — | — |

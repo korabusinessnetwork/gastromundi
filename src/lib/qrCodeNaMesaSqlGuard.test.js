@@ -1,0 +1,170 @@
+// Guarda da 20270421 (rodada 301): o QR Code na mesa abre funções para visitante.
+//
+// Não há Postgres no CI: aqui se confere o TEXTO, na última definição de cada função. O
+// comportamento está provado em scripts/cenarios-banco/181-qr-code-na-mesa.sql.
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "fs";
+import { join } from "path";
+import { MIGRATIONS_DIR, migracoes } from "@/test/migracoes";
+
+const NOME = "20270421_qr_code_na_mesa";
+const ler = (arquivo) => readFileSync(join(MIGRATIONS_DIR, arquivo), "utf8").replace(/\r/g, "").replace(/--.*$/gm, "");
+const SQL_INTEIRO = readFileSync(join(MIGRATIONS_DIR, `${NOME}.sql`), "utf8");
+const SQL = ler(`${NOME}.sql`);
+const DAQUI_EM_DIANTE = migracoes().filter((f) => f >= `${NOME}.sql`).map(ler).join("\n");
+const TABELAS = ["mesa_qr_config", "mesa_qr_codigos", "mesa_qr_origens", "chamados_da_mesa"];
+const DO_VISITANTE = ["mesa_publica", "mesa_situacao", "mesa_chamar"];
+
+/** O corpo da função na ÚLTIMA migration que a define. */
+function corpoVigente(nome) {
+  const marca = `CREATE OR REPLACE FUNCTION public.${nome}(`;
+  const sql = ler(migracoes().filter((f) => ler(f).includes(marca)).at(-1));
+  const inicio = sql.lastIndexOf(marca);
+  return sql.slice(inicio, sql.indexOf("\n$$;", inicio) + 4);
+}
+const gravacoes = (corpo) => [...new Set([...corpo.matchAll(/(?:UPDATE|INSERT INTO|DELETE FROM)\s+public\.(\w+)/g)].map((m) => m[1]))].sort();
+
+describe("as tabelas", () => {
+  it("a migration existe e termina avisando o vigia", () => {
+    expect(migracoes()).toContain(`${NOME}.sql`);
+    expect(SQL_INTEIRO.trimEnd().endsWith(`SELECT public.vigia_aceitar('${NOME}');`)).toBe(true);
+  });
+
+  it.each(TABELAS)("%s nasce com RLS e a RESTRICTIVE do estabelecimento", (t) => {
+    expect(SQL).toMatch(new RegExp(`ALTER TABLE public\\.${t}\\s+ENABLE ROW LEVEL SECURITY;`));
+    expect(SQL).toMatch(new RegExp(`${t}_tenant_isolation ON public\\.${t} AS RESTRICTIVE FOR ALL\\s+USING \\(tenant_id = public\\.tenant_atual_id\\(\\)\\)\\s+WITH CHECK \\(tenant_id = public\\.tenant_atual_id\\(\\)\\);`));
+  });
+
+  it("ninguém grava pelo app, o visitante não lê nenhuma, e o código da mesa nem a equipe lê", () => {
+    expect(SQL).toMatch(/REVOKE ALL ON public\.mesa_qr_config, public\.mesa_qr_codigos, public\.mesa_qr_origens, public\.chamados_da_mesa\s+FROM PUBLIC, anon, authenticated, service_role;/);
+    const permissoes = [...DAQUI_EM_DIANTE.matchAll(/GRANT ([A-Z, ]+) ON (?:TABLE )?public\.(mesa_qr_\w+|chamados_da_mesa) TO ([^;]+);/g)].map((m) => m.slice(1).join(" "));
+    expect(permissoes).toEqual(["SELECT mesa_qr_config authenticated", "SELECT chamados_da_mesa authenticated"]);
+    expect(SQL).toMatch(/mesa_qr_config_select_gerencia ON public\.mesa_qr_config FOR SELECT\s+USING \(\(auth\.jwt\(\) -> 'app_metadata' ->> 'gastro_role'\) IN \('gerente', 'admin'\)\);/);
+  });
+
+  it("só o chamado vai no tempo real, nas duas formas e na etapa 2; o código e a configuração, nunca", () => {
+    expect([...DAQUI_EM_DIANTE.matchAll(/CREATE TRIGGER gm_transmitir [^;]*ON public\.(mesa_qr_\w+|chamados_da_mesa)/g)].map((m) => m[1])).toEqual(["chamados_da_mesa"]);
+    expect([...DAQUI_EM_DIANTE.matchAll(/ADD TABLE public\.(mesa_qr_\w+|chamados_da_mesa)/g)].map((m) => m[1])).toEqual(["chamados_da_mesa"]);
+    const etapa2 = readFileSync(join(MIGRATIONS_DIR, "../ops/TEMPO_REAL_BROADCAST_ETAPA2.sql"), "utf8");
+    expect(etapa2.match(/'chamados_da_mesa'/g)).toHaveLength(2);
+  });
+
+  it("um chamado por mesa e motivo: abuso não enche a tabela", () => {
+    expect(SQL).toMatch(/CONSTRAINT chamados_da_mesa_um_por_motivo UNIQUE \(tenant_id, mesa, motivo\)/);
+    expect(corpoVigente("mesa_chamar")).toMatch(/ON CONFLICT \(tenant_id, mesa, motivo\) DO UPDATE/);
+  });
+});
+
+describe("o que fica aberto para o visitante", () => {
+  it("são só as três funções da página, e a página só chama as três", () => {
+    const abertas = [...DAQUI_EM_DIANTE.matchAll(/GRANT EXECUTE ON FUNCTION public\.(\w+)\([^)]*\) TO ([^;]*\banon\b[^;]*);/g)].map((m) => m[1]);
+    expect(abertas.filter((f) => /mesa|qr|chamado|conta/.test(f))).toEqual(DO_VISITANTE);
+    const dados = readFileSync(join(__dirname, "../features/qrNaMesa/dados/mesaPublica.js"), "utf8");
+    expect([...dados.matchAll(/chamarFuncao\("(\w+)"/g)].map((m) => m[1])).toEqual(DO_VISITANTE);
+    expect(dados).not.toMatch(/\.from\(/);
+  });
+
+  it("toda função tem search_path fixo e fecha o que a permissão padrão abriria", () => {
+    const blocos = SQL.split("CREATE OR REPLACE FUNCTION public.").slice(1);
+    expect(blocos.length).toBeGreaterThan(15);
+    for (const bloco of blocos) {
+      const nome = bloco.slice(0, bloco.indexOf("("));
+      expect(bloco.slice(0, bloco.indexOf("AS $$")), nome).toMatch(/SET search_path = public/);
+      const revoga = bloco.match(new RegExp(`REVOKE ALL ON FUNCTION public\\.${nome}\\([^)]*\\) FROM ([^;]+);`))?.[1] ?? "";
+      expect(revoga, nome).toMatch(/PUBLIC/);
+      expect(revoga, nome).toMatch(/service_role/);
+      if (!DO_VISITANTE.includes(nome)) expect(revoga, nome).toMatch(/\banon\b/);
+    }
+  });
+
+  it("as três partem do código, e ele só vale ligado, com o plano e a mensalidade em dia", () => {
+    for (const nome of DO_VISITANTE) {
+      const corpo = corpoVigente(nome);
+      expect(corpo).toMatch(/FROM public\.mesa_do_codigo\(p_codigo\) m/);
+      expect(corpo).not.toMatch(/tenant_atual_id|auth\.uid|auth\.jwt/);
+      expect(corpo.slice(0, corpo.indexOf(")"))).not.toMatch(/tenant|mesa_numero|slug/);
+    }
+    const porta = corpoVigente("mesa_do_codigo");
+    expect(porta).toMatch(/AND c\.ligado/);
+    expect(porta).toMatch(/WHERE q\.codigo = p_codigo/);
+    expect(porta).toMatch(/public\.tenant_tem_modulo\(q\.tenant_id, 'mesas_comandas'\) IS TRUE/);
+    expect(porta).toMatch(/public\.assinatura_ativa\(q\.tenant_id\) IS TRUE/);
+  });
+
+  it("a resposta tem só estas chaves: nada de id, loja, custo, estoque, comanda, total ou nome de gente", () => {
+    // Os nomes dentro de cada jsonb_build_object, que é o que sai para o visitante.
+    const chaves = (nome) => {
+      const corpo = corpoVigente(nome);
+      const partes = corpo.split("jsonb_build_object(").slice(1);
+      return [...new Set(partes.flatMap((p) => [...p.slice(0, p.search(/ORDER BY|\bFROM\b|;/)).matchAll(/'(\w+)',\s/g)].map((m) => m[1])))];
+    };
+    expect(chaves("cardapio_do_salao")).toEqual(["nome", "preco", "categoria", "foto_url", "descricao", "acabou", "inclui", "qtd"]);
+    expect(chaves("mesa_publica")).toEqual(["nome", "tema", "mesa", "itens", "situacao"]);
+    expect(chaves("situacao_da_mesa")).toEqual(["estado", "hora", "de_novo_em", "atendendo"]);
+    expect(chaves("mesa_chamar").sort()).toEqual(["avisado", "muitos", "resultado", "sem_pedido", "situacao"]);
+    expect(chaves("mesa_situacao")).toEqual([]);
+    expect(corpoVigente("cardapio_do_salao")).not.toMatch(/public\.estoque|unidades_compra|codigo_barras|preco_customizado|custo/);
+  });
+
+  it("o cardápio é o do salão: ligado, com preço, fora das internas e nas categorias escolhidas", () => {
+    const corpo = corpoVigente("cardapio_do_salao");
+    expect(corpo).toMatch(/AND p\.active\s+AND p\.price > 0\s+AND NOT public\.categoria_interna\(p\.category\)/);
+    expect(corpo).toMatch(/WHERE p_categorias IS NULL OR i\.categoria = ANY \(p_categorias\)/);
+    expect(corpoVigente("mesa_publica")).toMatch(/public\.cardapio_do_salao\(m\.tenant_id, c\.categorias\)/);
+    expect(corpo).toMatch(/public\.produto_acabou\(p\.id, p_tenant\)/);
+  });
+
+  it("chamar tem freio: caixa aberto, um aberto por mesa, intervalo e limite por origem antes de gravar", () => {
+    const corpo = corpoVigente("mesa_chamar");
+    const ordem = ["mesa_do_codigo(p_codigo)", "pg_advisory_xact_lock", "'atendendo'", "'ja_avisado'", "'aguarde'", "mesa_qr_origem_liberada(", "registrar_pedido_de_conta(", "INSERT INTO public.chamados_da_mesa"].map((t) => corpo.indexOf(t));
+    expect(ordem.every((p) => p > 0)).toBe(true);
+    expect([...ordem].sort((a, b) => a - b)).toEqual(ordem);
+    expect(corpoVigente("mesa_qr_origem_liberada")).toMatch(/public\.delivery_origem_do_freio\(\)/);
+    expect(corpoVigente("situacao_da_mesa")).toMatch(/interval '2 minutes'/);
+  });
+});
+
+describe("a conta e a venda", () => {
+  it("a comanda só é escolhida quando há uma, sem dúvida, e o pedido sai como do cliente", () => {
+    const corpo = corpoVigente("mesa_chamar");
+    expect(corpo).toMatch(/CASE WHEN count\(\*\) = 1 AND bool_and\(cm\.certa\) THEN min\(cm\.comanda_id\) END/);
+    expect(corpo).toMatch(/public\.registrar_pedido_de_conta\(v_mesa\.tenant_id, v_comanda, 'cliente', 'O cliente', NULL\)/);
+  });
+
+  it("nada daqui grava, trava ou se pendura na comanda", () => {
+    expect(SQL).not.toMatch(/(UPDATE|INSERT INTO|DELETE FROM|ALTER TABLE)\s+(ONLY\s+)?public\.(pending|sales|vendas|venda_itens|venda_pagamentos)\b/);
+    expect(SQL).not.toMatch(/REFERENCES public\.pending/);
+    expect(SQL).not.toMatch(/CREATE TRIGGER \w+[^;]*ON public\.(pending|mesas)\b/);
+    expect(corpoVigente("comandas_da_mesa")).not.toMatch(/FOR (NO KEY )?(UPDATE|SHARE)/);
+    expect(gravacoes(corpoVigente("mesa_chamar"))).toEqual(["chamados_da_mesa"]);
+    expect(gravacoes(corpoVigente("mesa_qr_origem_liberada"))).toEqual(["mesa_qr_origens"]);
+    expect(gravacoes(corpoVigente("atender_chamado_da_mesa"))).toEqual(["chamados_da_mesa"]);
+  });
+});
+
+describe("a equipe e a gestão", () => {
+  it("atender confere quem é, a loja e a vez que a pessoa viu", () => {
+    const corpo = corpoVigente("atender_chamado_da_mesa");
+    expect(corpo.indexOf("public.conta_quem_pede()")).toBeGreaterThan(0);
+    expect(corpo.indexOf("public.conta_quem_pede()")).toBeLessThan(corpo.indexOf("UPDATE public.chamados_da_mesa"));
+    expect(corpo).toMatch(/WHERE c\.id = p_id\s+AND c\.tenant_id = v_tenant\s+AND c\.vez = p_vez\s+AND c\.atendido_em IS NULL/);
+    expect(corpo).toMatch(/WHERE c\.id = p_id\s+AND c\.tenant_id = v_tenant;/);
+  });
+
+  it("configurar, ver os códigos, trocar e a prévia começam pela conferência da gestão ativa", () => {
+    for (const nome of ["salvar_qr_da_mesa", "previa_do_cardapio_da_mesa", "codigos_das_mesas", "trocar_codigo_da_mesa"]) {
+      const corpo = corpoVigente(nome);
+      const inicio = corpo.slice(corpo.indexOf("\nBEGIN") + 6).trim();
+      expect(inicio, nome).toMatch(/^(PERFORM public\.qr_da_mesa_quem_configura\(true\)|v_quem := public\.qr_da_mesa_quem_configura\(p_ligado\));/);
+      expect(corpo, nome).toMatch(/public\.tenant_atual_id\(\)/);
+    }
+    const quem = corpoVigente("qr_da_mesa_quem_configura");
+    expect(quem).toMatch(/OR public\.gestao_ativa_no_cadastro\(\) IS NOT TRUE THEN/);
+    expect(quem).toMatch(/IF public\.assinatura_ativa\(v_tenant\) IS NOT TRUE THEN/);
+    expect(quem).toMatch(/IF p_exige_plano IS NOT FALSE AND public\.tenant_tem_modulo\(v_tenant, 'mesas_comandas'\) IS NOT TRUE THEN/);
+  });
+
+  it("o código da mesa vem do gerador criptográfico, com 128 bits", () => {
+    expect(corpoVigente("novo_codigo_de_mesa")).toMatch(/extensions\.gen_random_bytes\(16\)/);
+  });
+});

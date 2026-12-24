@@ -2,6 +2,10 @@
 //
 // Não há Postgres no CI: aqui se confere o TEXTO. O comportamento está provado
 // em scripts/cenarios-banco/142-pedir-a-conta.sql.
+//
+// Rodada 301 (20270421): a leitura da comanda e a gravação do pedido saíram da
+// pedir_conta para a registrar_pedido_de_conta, que o cliente na mesa também usa. As
+// cobranças abaixo acompanham o corpo para onde ele foi.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
@@ -66,7 +70,7 @@ describe("o pagamento não depende do pedido de conta", () => {
     expect(SQL).not.toMatch(/(UPDATE|INSERT INTO|DELETE FROM|ALTER TABLE)\s+(ONLY\s+)?public\.(pending|sales|vendas|venda_itens|venda_pagamentos)\b/);
     expect(SQL).not.toMatch(/REFERENCES public\.pending/);
     expect(SQL).not.toMatch(/CREATE TRIGGER \w+[^;]*ON public\.pending/);
-    const pedir = corpoVigente("pedir_conta");
+    const pedir = corpoVigente("registrar_pedido_de_conta");
     const leitura = pedir.slice(pedir.indexOf("INTO v_items, v_autor"), pedir.indexOf("IF NOT FOUND"));
     expect(leitura).toContain("FROM public.pending c");
     expect(leitura).not.toMatch(/FOR (NO KEY )?(UPDATE|SHARE)|FOR KEY SHARE/);
@@ -80,8 +84,9 @@ describe("o pagamento não depende do pedido de conta", () => {
     }
   });
 
-  it("as duas funções só gravam nos pedidos de conta", () => {
-    for (const nome of ["pedir_conta", "encerrar_pedido_de_conta"]) {
+  it("as funções só gravam nos pedidos de conta", () => {
+    expect(corpoVigente("pedir_conta")).not.toMatch(/(?:UPDATE|INSERT INTO|DELETE FROM)\s/);
+    for (const nome of ["registrar_pedido_de_conta", "encerrar_pedido_de_conta"]) {
       const gravacoes = [...corpoVigente(nome).matchAll(/(?:UPDATE|INSERT INTO|DELETE FROM)\s+public\.(\w+)/g)].map((m) => m[1]);
       expect(new Set(gravacoes)).toEqual(new Set(["pedidos_de_conta"]));
     }
@@ -128,13 +133,17 @@ describe("quem pode", () => {
   });
 
   it("as duas portas conferem quem é antes de tudo e recortam o estabelecimento em cada leitura e gravação", () => {
-    const pedir = corpoVigente("pedir_conta");
+    const porta = corpoVigente("pedir_conta");
+    const pedir = corpoVigente("registrar_pedido_de_conta");
     const encerrar = corpoVigente("encerrar_pedido_de_conta");
-    expect(pedir.indexOf("public.conta_quem_pede()")).toBeLessThan(pedir.indexOf("FROM public.pending c"));
+    // A porta da equipe confere quem é, e só então registra, no estabelecimento do login.
+    expect(porta.indexOf("public.conta_quem_pede()")).toBeGreaterThan(0);
+    expect(porta.indexOf("public.conta_quem_pede()")).toBeLessThan(porta.indexOf("public.registrar_pedido_de_conta("));
+    expect(porta).toMatch(/public\.registrar_pedido_de_conta\(public\.tenant_atual_id\(\), p_comanda_id, 'equipe', v_quem\.nome, v_quem\.id\)/);
     expect(encerrar.indexOf("public.conta_quem_pede()")).toBeLessThan(encerrar.indexOf("UPDATE public.pedidos_de_conta"));
-    expect(pedir).toMatch(/WHERE c\.id = p_comanda_id\s+AND c\.tenant_id = v_tenant/);
-    expect(pedir).toMatch(/WHERE x\.tenant_id = v_tenant/);
-    expect(pedir).toMatch(/WHERE p\.tenant_id = v_tenant\s+AND p\.comanda_id = p_comanda_id/);
+    expect(pedir).toMatch(/WHERE c\.id = p_comanda_id\s+AND c\.tenant_id = p_tenant/);
+    expect(pedir).toMatch(/WHERE x\.tenant_id = p_tenant/);
+    expect(pedir).toMatch(/WHERE p\.tenant_id = p_tenant\s+AND p\.comanda_id = p_comanda_id/);
     expect(encerrar.match(/WHERE p\.id = p_pedido_id\s+AND p\.tenant_id = v_tenant/g)).toHaveLength(2);
     expect(encerrar).toMatch(/IF p_desfecho = 'entregue' AND v_quem\.no_caixa IS NOT TRUE THEN/);
   });

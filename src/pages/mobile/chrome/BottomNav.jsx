@@ -1,4 +1,5 @@
-import { LuUtensils, LuLayoutGrid, LuChartBar, LuMenu, LuReceipt } from 'react-icons/lu';
+import { LuUtensils, LuLayoutGrid, LuChartBar, LuMenu, LuReceipt, LuBellRing } from 'react-icons/lu';
+import { quantasMesasChamando, textoDeMesasChamando } from '@/features/qrNaMesa/regras/chamados';
 import './BottomNav.css';
 
 /**
@@ -9,8 +10,14 @@ import './BottomNav.css';
  * - onNavegar: (chave) => void
  * - comandasBadge: number (0 = sem badge)
  * - contasPedidas: number, comandas que pediram a conta (rodada 252; 0 = sem marca)
+ * - chamados: os chamados abertos das mesas pelo QR Code (rodada 301), na mesma marca
  */
-export default function BottomNav({ ativa, onNavegar, comandasBadge = 0, contasPedidas = 0 }) {
+export default function BottomNav({ ativa, onNavegar, comandasBadge = 0, contasPedidas = 0, chamados = [] }) {
+  const esperando = [
+    textoDeMesasChamando(chamados),
+    contasPedidas > 0 ? `${contasPedidas} ${contasPedidas === 1 ? 'pediu' : 'pediram'} a conta` : '',
+  ].filter(Boolean);
+  const IconeDaMarca = chamados.length > 0 ? LuBellRing : LuReceipt;
   const abas = [
     { chave: 'pedido', icon: LuUtensils, label: 'Pedido' },
     { chave: 'comandas', icon: LuLayoutGrid, label: 'Comandas' },
@@ -36,14 +43,14 @@ export default function BottomNav({ ativa, onNavegar, comandasBadge = 0, contasP
               {aba.chave === 'comandas' && comandasBadge > 0 && (
                 <span className="bottom-nav__badge">{comandasBadge}</span>
               )}
-              {aba.chave === 'comandas' && contasPedidas > 0 && (
+              {aba.chave === 'comandas' && esperando.length > 0 && (
                 <span
                   className="bottom-nav__conta"
                   role="img"
-                  aria-label={`${contasPedidas} ${contasPedidas === 1 ? 'pediu' : 'pediram'} a conta`}
+                  aria-label={esperando.join(', ')}
                 >
-                  <LuReceipt size={12} aria-hidden="true" />
-                  {contasPedidas}
+                  <IconeDaMarca size={12} aria-hidden="true" />
+                  {quantasMesasChamando(chamados) + contasPedidas}
                 </span>
               )}
             </div>

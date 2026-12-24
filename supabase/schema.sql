@@ -516,14 +516,14 @@ CREATE TABLE public.pending (
 -- comanda encerra o pedido pela leitura, sem gatilho em pending nem chave
 -- estrangeira, para nada daqui segurar o pagamento. A linha que sobrou aberta é
 -- fechada como 'comanda_fechada' pelo próximo pedir_conta do estabelecimento. Só
--- as funções pedir_conta e encerrar_pedido_de_conta escrevem; todos os cargos
--- leem no próprio estabelecimento. Está no tempo real (gatilho gm_transmitir e
+-- as funções pedir_conta, mesa_chamar (o cliente, desde a 20270421) e
+-- encerrar_pedido_de_conta escrevem; todos os cargos leem no próprio estabelecimento. Está no tempo real (gatilho gm_transmitir e
 -- publicação supabase_realtime).
 CREATE TABLE public.pedidos_de_conta (
   id                uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id         uuid        NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) ON DELETE CASCADE,
   comanda_id        text        NOT NULL,   -- pending.id, sem chave estrangeira de propósito
-  origem            text        NOT NULL DEFAULT 'equipe' CHECK (origem IN ('equipe', 'cliente')), -- 'cliente': o QR Code na mesa, que ainda não existe
+  origem            text        NOT NULL DEFAULT 'equipe' CHECK (origem IN ('equipe', 'cliente')), -- 'cliente': o QR Code na mesa (20270421), com pedido_por 'O cliente'
   pedido_em         timestamptz NOT NULL DEFAULT now(),
   pedido_por        text        NOT NULL,   -- o nome de quem pediu, como a tela mostra
   pedido_por_id     bigint,                 -- users.id, sem chave estrangeira: o histórico fica
@@ -1266,6 +1266,62 @@ CREATE TABLE public.mesas (
   PRIMARY KEY (tenant_id, numero)  -- 20260738
 );
 
+-- ── QR Code na mesa — 20270421_qr_code_na_mesa.sql (rodada 301) ──
+-- O cliente abre /mesa/<código>, vê o cardápio do salão, chama o garçom e pede a
+-- conta, sem login. Ligado ou não, e as categorias que ele vê (sem linha: desligado).
+-- Escrita só por salvar_qr_da_mesa; leitura só da gestão.
+CREATE TABLE public.mesa_qr_config (
+  tenant_id       uuid        PRIMARY KEY DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) ON DELETE CASCADE,
+  ligado          boolean     NOT NULL DEFAULT false,
+  categorias      text[]      NOT NULL DEFAULT '{}'::text[],
+  atualizado_em   timestamptz NOT NULL DEFAULT now(),
+  atualizado_por  text
+);
+
+-- O código do QR Code de cada mesa (22 letras, 128 bits). Quem o tem chama o garçom
+-- daquela mesa: só o servidor lê, e a gestão recebe por codigos_das_mesas. Fora de
+-- mesas de propósito, porque ela vai no tempo real para todos os aparelhos.
+CREATE TABLE public.mesa_qr_codigos (
+  tenant_id  uuid        NOT NULL,
+  mesa       text        NOT NULL,
+  codigo     text        NOT NULL,
+  criado_em  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, mesa),
+  CONSTRAINT mesa_qr_codigos_mesa_fkey FOREIGN KEY (tenant_id, mesa)
+    REFERENCES public.mesas (tenant_id, numero) ON UPDATE CASCADE ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX mesa_qr_codigos_codigo_idx ON public.mesa_qr_codigos (codigo);
+
+-- A impressão da origem de rede de cada chamado, por uma hora, para o limite por
+-- origem (o molde de delivery_origens). Só o servidor.
+CREATE TABLE public.mesa_qr_origens (
+  id           bigserial   PRIMARY KEY,
+  tenant_id    uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  origem_hash  text        NOT NULL,
+  criado_em    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX mesa_qr_origens_contagem_idx ON public.mesa_qr_origens (tenant_id, origem_hash, criado_em);
+CREATE INDEX mesa_qr_origens_limpeza_idx ON public.mesa_qr_origens (criado_em);
+
+-- O último chamado de cada mesa, um por motivo, regravado a cada vez: não cresce com os
+-- chamados. Aberto enquanto atendido_em está vazio e chamado_em tem menos de duas
+-- horas. Só mesa_chamar e atender_chamado_da_mesa escrevem; todos os cargos leem. Está
+-- no tempo real (gatilho gm_transmitir e publicação supabase_realtime).
+CREATE TABLE public.chamados_da_mesa (
+  id               uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id        uuid        NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) ON DELETE CASCADE,
+  mesa             text        NOT NULL,
+  motivo           text        NOT NULL CHECK (motivo IN ('garcom', 'conta')), -- 'conta': a mesa tem mais de uma comanda
+  vez              integer     NOT NULL DEFAULT 1,   -- sobe a cada chamado: a tela atrasada não encerra o novo
+  chamado_em       timestamptz NOT NULL DEFAULT now(),
+  atendido_em      timestamptz,
+  atendido_por     text,
+  atendido_por_id  bigint,
+  CONSTRAINT chamados_da_mesa_um_por_motivo UNIQUE (tenant_id, mesa, motivo),
+  CONSTRAINT chamados_da_mesa_mesa_fkey FOREIGN KEY (tenant_id, mesa)
+    REFERENCES public.mesas (tenant_id, numero) ON UPDATE CASCADE ON DELETE CASCADE
+);
+
 -- ── estoque (uma linha por produto — migração 20260705) ───────
 CREATE TABLE public.estoque (
   produto_id bigint  PRIMARY KEY REFERENCES public.products(id) ON DELETE CASCADE,
@@ -1920,7 +1976,20 @@ CREATE TABLE public.vigia_conferencias (
 -- pedir_conta(p_comanda_id text) / encerrar_pedido_de_conta(p_pedido_id uuid, p_desfecho text) → 20270312
 --   (o garçom avisa o caixa de que a mesa pediu a conta; 'entregue' só de quem tem a Frente de Caixa, 'cancelado'
 --    de quem tira pedidos; exigem cadastro ativo, Palm ou Frente de Caixa efetivos e mensalidade em dia; só
---    gravam em pedidos_de_conta. conta_quem_pede() e pedido_de_conta_json() são só do servidor)
+--    gravam em pedidos_de_conta. conta_quem_pede() e pedido_de_conta_json() são só do servidor. Desde a 20270421 o corpo
+--    comum é a registrar_pedido_de_conta(uuid, text, text, text, bigint), só do servidor, que a mesa_chamar também usa)
+-- mesa_publica(p_codigo text) / mesa_situacao(p_codigo text) / mesa_chamar(p_codigo text, p_motivo text) → 20270421
+--   (públicas: anon e authenticated; a página do QR Code da mesa. NULL quando o código não vale, sem dizer por quê: antigo,
+--    mesa excluída, desligado, sem Mesas e comandas no plano, mensalidade bloqueada. Nunca devolvem comanda, item, total,
+--    nome de cliente ou de funcionário, id nem loja. mesa_chamar: caixa aberto, um aberto por mesa e motivo, dois minutos
+--    depois de atendido, limite por origem; a conta com uma comanda vai para pedidos_de_conta, com mais de uma vira chamado)
+-- atender_chamado_da_mesa(p_id uuid, p_vez integer)         → 20270421 (a equipe, pela conta_quem_pede)
+-- salvar_qr_da_mesa(p_ligado boolean, p_categorias text[]) / previa_do_cardapio_da_mesa() / codigos_das_mesas() /
+--   trocar_codigo_da_mesa(p_mesa text)                      → 20270421 (só gestão ativa no cadastro, com a mensalidade em
+--   dia e, menos para desligar, Mesas e comandas no plano, pela qr_da_mesa_quem_configura)
+-- cardapio_do_salao(uuid, text[]) / situacao_da_mesa(uuid, text) / comandas_da_mesa(uuid, text) / mesa_do_codigo(text) /
+--   mesa_normalizada(text) / comanda_tem_item_ativo(jsonb) / mesa_qr_origem_liberada(uuid) / novo_codigo_de_mesa()
+--                                                           → 20270421 (só do servidor)
 -- jarvas_resumo_vendas(p_desde timestamptz, p_limite_produtos int) → 20260709_jarvas_resumo_vendas.sql
 -- jarvas_eventos_autor_do_login() (gatilho BEFORE INSERT em jarvas_eventos: autor, login, hora e id pelo login) → 20270220
 -- id_pelo_banco() (gatilho BEFORE INSERT OR UPDATE OF id em operator_logs, products e users: para quem grava pelo app, o id é
@@ -2033,6 +2102,9 @@ CREATE TABLE public.vigia_conferencias (
 -- estacoes              → 20260823 (leitura auth, escrita gerência)
 -- trabalhos_impressao   → 20260824 (a Ponte KORA consome com o próprio login do tenant)
 -- mesas                 → mesas_select_auth ; mesas_write_gerente_admin
+-- mesa_qr_config        → 20270421: mesa_qr_config_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento e da mensalidade; escrita só pela função
+-- mesa_qr_codigos, mesa_qr_origens → 20270421: só a RESTRICTIVE de isolamento, nenhuma regra de acesso (só as funções)
+-- chamados_da_mesa      → 20270421: chamados_da_mesa_select_auth (qualquer logado) + RESTRICTIVE de isolamento e da mensalidade; escrita só pelas funções
 -- estoque               → estoque_select_auth ; estoque_{insert,update}_caixa_gerencia ; estoque_delete_gerencia
 --                         (desde a 20270211 o gatilho estoque_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o produto da linha)
 -- estoque_liberacoes    → 20270211: só a RESTRICTIVE de isolamento, nenhuma regra de acesso (só as funções)
@@ -2091,5 +2163,5 @@ CREATE TABLE public.vigia_conferencias (
 -- ── Realtime ──────────────────────────────────────────────────
 -- Habilitado no dashboard para: pending, estoque, jarvas_insights, mesas,
 -- delivery_pedidos, trabalhos_impressao ; produtos_em_falta pela 20270302 ;
--- pedidos_de_conta pela 20270312
+-- pedidos_de_conta pela 20270312 ; chamados_da_mesa pela 20270421
 -- (Database → Replication → Tables)
