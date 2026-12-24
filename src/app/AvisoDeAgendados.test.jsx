@@ -33,7 +33,7 @@ vi.mock("@/features/delivery/regras/deliveryAlertas", async (original) => ({
 import { getPermissions } from "@/constants/roles";
 import MODULOS from "@/constants/modulos";
 import { setAppMock } from "@/test/mockApp";
-import { TENANT_DE_TESTE, TOKEN_DE_TESTE } from "@/test/sessaoDeTeste";
+import { TENANT_DE_TESTE, tokenDe } from "@/test/sessaoDeTeste";
 import { retomarTempoReal } from "@/lib/dados/tempoReal";
 import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 import ProvedorPedidosDelivery from "./ProvedorPedidosDelivery";
@@ -54,9 +54,16 @@ const leituras = () => supa().calls.filter((c) => c.table === "delivery_pedidos"
 const passar = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const tocar = (elemento) => act(async () => { fireEvent.click(elemento); });
 const pessoa = (role, extra = {}) => ({ id: 2, name: "Caio", username: "caio", role, permissions: { ...getPermissions(role), ...extra } });
-const entrar = (currentUser, moduloHabilitado = () => true) => setAppMock({ currentUser, moduloHabilitado });
+// A sessão do navegador é a mesma que a tela mostra: estabelecimento e cargo no token.
+const sessao = (token) => supa().auth.getSession.mockResolvedValue({ data: { session: token ? { access_token: token } : null } });
+const entrar = (currentUser, moduloHabilitado = () => true) => {
+  sessao(currentUser ? tokenDe({ tenantId: TENANT_DE_TESTE, cargo: currentUser.role }) : null);
+  setAppMock({ currentUser, moduloHabilitado, tenant: { id: TENANT_DE_TESTE, nome: "Pizzaria Bella" } });
+};
 const comecar = (dentro = screen) => dentro.getByRole("button", { name: "Começar o preparo" });
 const linhas = () => screen.getAllByRole("listitem").map((l) => l.textContent);
+const encolher = () => tocar(screen.getByRole("button", { name: "Deixar para depois" }));
+const faixa = (texto = "1 pedido agendado para começar") => screen.queryByRole("button", { name: texto });
 
 function Tela() {
   const { pathname } = useLocation();
@@ -87,7 +94,6 @@ beforeEach(() => {
   retomarTempoReal();
   supa().reset();
   vi.clearAllMocks();
-  supa().auth.getSession.mockResolvedValue({ data: { session: { access_token: TOKEN_DE_TESTE } } });
   localStorage.clear();
   som.estado = "liberado";
   entrar(pessoa("caixa"));
@@ -255,6 +261,174 @@ describe("o Caixa padrão, que não abre o Delivery", () => {
     expect(som.alertarPedidosNovos).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /Ativar som/ })).toBeNull();
     expect(screen.getByRole("alert")).toBeInTheDocument();
+  });
+});
+
+// Ajuste 2 da revisão: encolhido, o aviso ficava por cima da seta Voltar e do Sair
+// do celular, e o Caixa só saía da tela de cobrar perdendo a venda montada.
+describe("o aviso encolhido não atrapalha o que está embaixo", () => {
+  it("é uma faixa antes da tela, e nenhuma caixa fica por cima dela", async () => {
+    banco([ATRASADO]);
+    await abrir("/palm");
+    await encolher();
+    const tela = screen.getByText(/Tela \/palm/);
+    expect(faixa().compareDocumentPosition(tela) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(faixa().parentElement).toBe(tela.parentElement);
+    expect(document.querySelector(".aviso-delivery")).toBeNull();
+  });
+
+  it("o próximo pedido abre o aviso e a faixa fica: a tela não anda debaixo do dedo", async () => {
+    banco([ATRASADO, DAQUI_A_POUCO]);
+    await abrir();
+    expect(faixa()).toBeNull();
+    await encolher();
+    await passar(90_000);
+    expect(linhas()).toHaveLength(2);
+    expect(faixa("2 pedidos agendados para começar")).toBeInTheDocument();
+    await tocar(faixa("2 pedidos agendados para começar"));
+    expect(linhas()).toHaveLength(2);
+    expect(faixa("2 pedidos agendados para começar")).toBeNull();
+  });
+});
+
+// Ajuste 2 da revisão, a lição da rodada 236: sem sessão, com a de outra loja ou
+// com a mensalidade bloqueada, o banco responde vazio sem erro.
+describe("a leitura vazia só tira o pedido da tela com prova", () => {
+  const minuto = () => passar(60_000);
+
+  it("a sessão que não vale mais deixa o aviso como estava, e o pedido sai quando ela volta", async () => {
+    banco([ATRASADO]);
+    await abrir();
+    sessao(null);
+    banco([]);
+    await minuto();
+    expect(linhas()).toHaveLength(1);
+    entrar(pessoa("caixa"));
+    await minuto();
+    expect(screen.queryByRole("listitem")).toBeNull();
+  });
+
+  it("a sessão que entrou em outra loja, em outra aba, não troca a lista desta", async () => {
+    banco([ATRASADO]);
+    await abrir();
+    sessao(tokenDe({ tenantId: "66666666-6666-6666-6666-666666666666", cargo: "caixa" }));
+    banco([{ ...NA_HORA, cliente_nome: "Cliente de outra loja" }]);
+    await minuto();
+    expect(linhas()).toHaveLength(1);
+    expect(linhas()[0]).toContain("Ana");
+  });
+
+  it.each([
+    ["a mensalidade bloqueada", () => supa().setRpcResult("assinatura_atual_ativa", { data: false, error: null })],
+    ["o cargo que o banco não deixa ler", () => sessao(tokenDe({ tenantId: TENANT_DE_TESTE, cargo: "garcom" }))],
+  ])("%s também não apaga", async (_nome, acontecer) => {
+    banco([ATRASADO]);
+    await abrir();
+    acontecer();
+    banco([]);
+    await minuto();
+    expect(linhas()).toHaveLength(1);
+  });
+
+  it.each([["começou aqui", false], ["já tinha começado em outro aparelho", true]])("mas o que %s sai na hora, sem esperar a releitura", async (_nome, jaComecou) => {
+    banco([ATRASADO, NA_HORA]);
+    supa().setRpcResult("comecar_pedido_agendado", { data: { ok: true, ja_comecou: jaComecou }, error: null });
+    await abrir();
+    await encolher();
+    await tocar(faixa("2 pedidos agendados para começar"));
+    sessao(null);
+    await tocar(comecar(within(screen.getAllByRole("listitem")[0])));
+    await minuto();
+    expect(linhas()).toHaveLength(1);
+    expect(linhas()[0]).toContain("Bia");
+    await tocar(comecar());
+    await minuto();
+    expect(screen.queryByRole("listitem")).toBeNull();
+    expect(screen.queryByRole("button", { name: /agendados? para começar/ })).toBeNull();
+  });
+
+  it("a loja que não tem agendado não paga a conferência a cada minuto", async () => {
+    banco([]);
+    await abrir();
+    await minuto();
+    await minuto();
+    expect(leituras()).toBe(3);
+    expect(supa().calls.some((c) => c.rpc === "assinatura_atual_ativa")).toBe(false);
+  });
+});
+
+// Ajuste 2 da revisão: no quadro do computador, começar abre a mensagem ao cliente
+// na loja que confirma pelo WhatsApp. Pelo aviso do Caixa ninguém avisava ninguém.
+describe("a confirmação ao cliente na loja que usa o WhatsApp", () => {
+  const mensagem = () => screen.queryByRole("link", { name: "Avisar o cliente no WhatsApp" });
+  const texto = (link) => decodeURIComponent(link.getAttribute("href"));
+  const lojaConfirma = (ligada = true) => supa().setTableResult("config_delivery", { data: { whatsapp_no_aceite: ligada, tempo_preparo_min: 30 }, error: null });
+  /** A lista só tem os agendados; o pedido inteiro, com o endereço, é lido pelo id. */
+  function bancoDaLoja(...pedidos) {
+    let resta = pedidos;
+    supa().setTableHandler("delivery_pedidos", ({ args }) => (args[0].includes("forma_pagamento")
+      ? { data: { ...pedidos.find((p) => p.id === supa().calls.findLast((c) => c.table === "delivery_pedidos" && c.method === "eq").args[1]), forma_pagamento: "pix", endereco: "Rua X, 10" }, error: null }
+      : { data: resta, error: null }));
+    supa().setTableResult("delivery_pedido_itens", { data: [{ id: 1, nome: "Pizza Calabresa", qtd: 1 }], error: null });
+    supa().setRpcResult("comecar_pedido_agendado", COMECOU);
+    return (...sobram) => { resta = sobram; };
+  }
+
+  it("oferece a mesma mensagem do quadro, com a hora marcada, os itens e o endereço", async () => {
+    lojaConfirma();
+    const ficam = bancoDaLoja(ATRASADO);
+    await abrir();
+    ficam();
+    await tocar(comecar());
+    expect(mensagem()).toHaveAttribute("target", "_blank");
+    expect(mensagem().getAttribute("href")).toMatch(/^https:\/\/wa\.me\/5551987650180/);
+    expect(texto(mensagem())).toContain("Aqui é da equipe Pizzaria Bella.");
+    expect(texto(mensagem())).toContain("Ele está marcado para hoje, 10:00.");
+    expect(texto(mensagem())).toContain("1× Pizza Calabresa");
+    expect(texto(mensagem())).toContain("*Entrega em:* Rua X, 10");
+    // Não some sozinho: é o único jeito de o cliente saber. Sai ao mandar ou no X.
+    await passar(60_000);
+    fireEvent.click(mensagem());
+    expect(mensagem()).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("dois seguidos: cada cliente com a sua mensagem, e o X tira só aquela", async () => {
+    lojaConfirma();
+    const ficam = bancoDaLoja(ATRASADO, NA_HORA);
+    await abrir();
+    ficam(NA_HORA);
+    await tocar(comecar(within(screen.getAllByRole("listitem")[0])));
+    ficam();
+    await tocar(comecar());
+    const recados = screen.getAllByRole("status");
+    expect(recados.map((r) => r.textContent)).toEqual([expect.stringContaining("270421-001"), expect.stringContaining("270421-002")]);
+    await tocar(within(recados[0]).getByRole("button", { name: "Fechar aviso" }));
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(texto(mensagem())).toContain("Oi, Bia!");
+  });
+
+  it("a loja que não usa não vê nada, e nem o pedido inteiro é lido", async () => {
+    lojaConfirma(false);
+    const ficam = bancoDaLoja(ATRASADO);
+    await abrir();
+    ficam();
+    await tocar(comecar());
+    expect(screen.getByRole("status")).toHaveTextContent("foi para a cozinha");
+    expect(mensagem()).toBeNull();
+    expect(supa().calls.some((c) => c.table === "delivery_pedido_itens")).toBe(false);
+    expect(supa().calls.some((c) => c.table === "delivery_pedidos" && String(c.args?.[0]).includes("endereco"))).toBe(false);
+  });
+
+  it("começado em outro aparelho, a confirmação já saiu de lá", async () => {
+    lojaConfirma();
+    const ficam = bancoDaLoja(ATRASADO);
+    supa().setRpcResult("comecar_pedido_agendado", { data: { ok: true, ja_comecou: true }, error: null });
+    await abrir();
+    ficam();
+    await tocar(comecar());
+    expect(screen.getByRole("status")).toHaveTextContent("já tinha sido começado em outro aparelho");
+    expect(mensagem()).toBeNull();
   });
 });
 

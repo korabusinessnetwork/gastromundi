@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
-import { LuBellRing, LuX } from "react-icons/lu";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { LuBellRing, LuChevronDown, LuMessageCircle, LuX } from "react-icons/lu";
 import ComecarPreparo from "@/features/delivery/componentes/ComecarPreparo";
 import HorarioAgendado from "@/features/delivery/componentes/HorarioAgendado";
+import { linkDaConfirmacaoDoAgendado } from "@/features/delivery/dados/confirmacaoNoWhatsapp";
 import { useHoraDosAgendados } from "@/features/delivery/hooks/useHoraDosAgendados";
 import { useListaPedidosDelivery } from "@/features/delivery/hooks/usePedidosDelivery";
 import { useSomDosPedidos } from "@/features/delivery/hooks/useSomDosPedidos";
@@ -10,7 +11,7 @@ import BotaoAtivarSom from "./BotaoAtivarSom";
 import "./AvisoPedidosDelivery.css";
 import "./AvisoDeAgendados.css";
 
-/** Quanto tempo o recado do que acabou de acontecer fica na tela. */
+/** Quanto tempo fica na tela o recado que só se lê. O que tem botão espera a pessoa. */
 const RECADO_MS = 8_000;
 
 /** De quanto em quanto tempo o "há 12 min" anda. */
@@ -24,13 +25,22 @@ const RELOGIO_MS = 30_000;
  *
  * Intuitivo porque repete o cartão do quadro de pedidos (a hora grande, há quanto
  * tempo atrasou, um botão só) e resolve ali mesmo. Quem está cobrando toca no X e
- * o aviso encolhe para uma linha, que continua à vista até o pedido começar: ele
- * não some, porque é o único caminho que esta pessoa tem.
+ * o aviso encolhe para uma faixa no alto, que empurra a tela para baixo em vez de
+ * cobrir os botões dela (ajuste 2) e continua à vista até o pedido começar: ele
+ * não some, porque é o único caminho que esta pessoa tem. Na loja que confirma pelo
+ * WhatsApp, o recado de que começou traz a mensagem ao cliente pronta, num botão.
  *
- * @param {{ operador?: string }} props login de quem está no sistema
+ * @param {object} props
+ * @param {string} [props.operador] login de quem está no sistema
+ * @param {{ id?: string, nome?: string }} [props.loja] o estabelecimento aberto
  */
-export default function AvisoDeAgendados({ operador }) {
-  const { pedidos, carregando, recarregar } = useListaPedidosDelivery({ soAgendados: true });
+export default function AvisoDeAgendados({ operador, loja }) {
+  const { pedidos: lidos, carregando, recarregar } = useListaPedidosDelivery({ soAgendados: true, tenantId: loja?.id });
+  // O que o banco acabou de dizer que começou sai na hora. A releitura pode falhar
+  // ou voltar vazia sem prova, e aí a lista fica como estava, com o botão de um
+  // pedido que já foi para a cozinha.
+  const [comecados, setComecados] = useState([]);
+  const pedidos = useMemo(() => lidos.filter((p) => !comecados.includes(p.id)), [lidos, comecados]);
   // O gosto deste aparelho, que se muda no quadro de pedidos do Delivery.
   const [avisosLigados] = useState(lerPreferenciaDeAvisos);
   // A loja que não agenda não tem o que ouvir: o som só é assunto quando há pedido.
@@ -38,12 +48,16 @@ export default function AvisoDeAgendados({ operador }) {
   const { som, ativarSom } = useSomDosPedidos({ ativo: comSom });
   const { paraComecar, novos, dispensar, reabrir } = useHoraDosAgendados({ ativo: true, pedidos, carregando, avisosLigados });
 
-  const [recado, setRecado] = useState(null);
+  // Um recado novo toma o lugar do anterior, menos o que ainda tem o cliente para
+  // avisar: começar o pedido seguinte não pode apagar a mensagem do primeiro.
+  const [recados, setRecados] = useState([]);
+  const dizer = useCallback((recado) => setRecados((antes) => [...antes.filter((r) => r.link && r.id !== recado.id), recado]), []);
+  const tirar = (recado) => setRecados((antes) => antes.filter((r) => r !== recado));
   useEffect(() => {
-    if (!recado) return undefined;
-    const t = setTimeout(() => setRecado(null), RECADO_MS);
+    if (!recados.some((r) => !r.link)) return undefined;
+    const t = setTimeout(() => setRecados((antes) => antes.filter((r) => r.link)), RECADO_MS);
     return () => clearTimeout(t);
-  }, [recado]);
+  }, [recados]);
 
   const temAtraso = paraComecar.length > 0;
   const [, redesenhar] = useState(0);
@@ -53,60 +67,90 @@ export default function AvisoDeAgendados({ operador }) {
     return () => clearInterval(t);
   }, [temAtraso]);
 
-  const aoComecar = (pedido, { jaComecou }) => {
-    setRecado({
-      tipo: "ok",
-      texto: jaComecou
-        ? `O pedido ${pedido.numero} já tinha sido começado em outro aparelho.`
-        : `Pedido ${pedido.numero}: em preparo, foi para a cozinha.`,
-    });
+  const aoComecar = async (pedido, { jaComecou }) => {
+    setComecados((antes) => [...antes, pedido.id]);
     recarregar();
+    if (jaComecou) {
+      dizer({ id: pedido.id, tipo: "ok", texto: `O pedido ${pedido.numero} já tinha sido começado em outro aparelho.` });
+      return;
+    }
+    const recado = { id: pedido.id, tipo: "ok", texto: `Pedido ${pedido.numero}: em preparo, foi para a cozinha.` };
+    dizer(recado);
+    const link = await linkDaConfirmacaoDoAgendado(pedido, loja?.nome);
+    if (link) dizer({ ...recado, link });
   };
   const aoFalhar = (texto) => {
-    setRecado({ tipo: "erro", texto });
+    dizer({ id: "falha", tipo: "erro", texto });
     recarregar();
   };
 
   const mostrarSom = comSom && som === "bloqueado";
-  if (!recado && !temAtraso && !mostrarSom) return null;
+  // Com a faixa já na tela, o pedido seguinte abre o aviso e ela fica: tirá-la
+  // faria a tela subir debaixo do dedo de quem está cobrando.
+  const encolhido = paraComecar.length > novos.length;
 
   return (
-    <div className="aviso-delivery">
-      {recado && (
-        <p className={`aviso-agendados__recado aviso-agendados__recado--${recado.tipo}`} role={recado.tipo === "erro" ? "alert" : "status"}>
-          {recado.texto}
-        </p>
-      )}
-
-      {novos.length > 0 && (
-        <section className="aviso-agendados">
-          <div className="aviso-agendados__topo">
-            <LuBellRing className="aviso-delivery__icone" aria-hidden="true" />
-            <p className="aviso-agendados__titulo" role="alert">{tituloDosAgendados(paraComecar)}</p>
-            <button type="button" className="aviso-delivery__fechar" onClick={dispensar} aria-label="Deixar para depois" title="Deixar para depois">
-              <LuX aria-hidden="true" />
-            </button>
-          </div>
-          <ul className="aviso-agendados__lista">
-            {paraComecar.map((pedido) => (
-              <li key={pedido.id} className="aviso-agendados__pedido">
-                <p className="aviso-agendados__quem">{[`Pedido ${pedido.numero}`, pedido.cliente_nome].filter(Boolean).join(", ")}</p>
-                <HorarioAgendado pedido={pedido} />
-                <ComecarPreparo pedido={pedido} operador={operador} onComecou={(r) => aoComecar(pedido, r)} onErro={aoFalhar} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {temAtraso && novos.length === 0 && (
-        <button type="button" className="aviso-agendados__encolhido" onClick={reabrir}>
-          <LuBellRing className="aviso-delivery__icone" aria-hidden="true" />
-          {paraComecar.length === 1 ? "1 pedido agendado para começar" : `${paraComecar.length} pedidos agendados para começar`}
+    <>
+      {encolhido && (
+        <button type="button" className="aviso-agendados__faixa" onClick={reabrir}>
+          <LuBellRing className="aviso-agendados__faixa-icone" aria-hidden="true" />
+          <span className="aviso-agendados__faixa-texto">
+            {paraComecar.length === 1 ? "1 pedido agendado para começar" : `${paraComecar.length} pedidos agendados para começar`}
+          </span>
+          <LuChevronDown className="aviso-agendados__faixa-icone" aria-hidden="true" />
         </button>
       )}
 
-      {mostrarSom && <BotaoAtivarSom onAtivar={ativarSom} />}
-    </div>
+      {(recados.length > 0 || novos.length > 0 || mostrarSom) && (
+        <div className="aviso-delivery">
+          {recados.length > 0 && (
+            <div className="aviso-agendados__recados">
+              {recados.map((recado) => (
+                <div
+                  key={recado.id}
+                  className={`aviso-agendados__recado aviso-agendados__recado--${recado.tipo}${recado.link ? " aviso-agendados__recado--com-acao" : ""}`}
+                  role={recado.tipo === "erro" ? "alert" : "status"}
+                >
+                  <p className="aviso-agendados__recado-texto">{recado.texto}</p>
+                  {recado.link && (
+                    <>
+                      <button type="button" className="aviso-delivery__fechar" onClick={() => tirar(recado)} aria-label="Fechar aviso" title="Fechar aviso">
+                        <LuX aria-hidden="true" />
+                      </button>
+                      <a className="aviso-agendados__avisar" href={recado.link} target="_blank" rel="noopener noreferrer" onClick={() => tirar(recado)}>
+                        <LuMessageCircle aria-hidden="true" /> Avisar o cliente no WhatsApp
+                      </a>
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {novos.length > 0 && (
+            <section className="aviso-agendados">
+              <div className="aviso-agendados__topo">
+                <LuBellRing className="aviso-delivery__icone" aria-hidden="true" />
+                <p className="aviso-agendados__titulo" role="alert">{tituloDosAgendados(paraComecar)}</p>
+                <button type="button" className="aviso-delivery__fechar" onClick={dispensar} aria-label="Deixar para depois" title="Deixar para depois">
+                  <LuX aria-hidden="true" />
+                </button>
+              </div>
+              <ul className="aviso-agendados__lista">
+                {paraComecar.map((pedido) => (
+                  <li key={pedido.id} className="aviso-agendados__pedido">
+                    <p className="aviso-agendados__quem">{[`Pedido ${pedido.numero}`, pedido.cliente_nome].filter(Boolean).join(", ")}</p>
+                    <HorarioAgendado pedido={pedido} />
+                    <ComecarPreparo pedido={pedido} operador={operador} onComecou={(r) => aoComecar(pedido, r)} onErro={aoFalhar} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {mostrarSom && <BotaoAtivarSom onAtivar={ativarSom} />}
+        </div>
+      )}
+    </>
   );
 }

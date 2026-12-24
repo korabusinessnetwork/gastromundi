@@ -66,18 +66,21 @@ export function usePedidosDelivery() {
  * Com `soAgendados` (o aviso do Caixa que não abre o Delivery, rodada 300), a
  * lista é só a dos agendados que ninguém começou. Ela é curta, então a leitura de
  * segurança relê tudo: assim o que foi começado ou cancelado em outro aparelho
- * sai daqui mesmo se o tempo real perdeu a mudança.
+ * sai daqui mesmo se o tempo real perdeu a mudança. Com pedido na tela, a resposta
+ * vazia só vale com prova (listarPedidosAgendados), e por isso o `tenantId`.
  *
- * @param {{ ativo?: boolean, soAgendados?: boolean, intervaloSegurancaMs?: number }} [opcoes]
+ * @param {{ ativo?: boolean, soAgendados?: boolean, tenantId?: string|null, intervaloSegurancaMs?: number }} [opcoes]
  */
-export function useListaPedidosDelivery({ ativo = true, soAgendados = false, intervaloSegurancaMs = INTERVALO_SEGURANCA_MS } = {}) {
+export function useListaPedidosDelivery({ ativo = true, soAgendados = false, tenantId = null, intervaloSegurancaMs = INTERVALO_SEGURANCA_MS } = {}) {
   const [pedidos, setPedidos] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState(null);
+  const temNaTelaRef = useRef(false);
+  temNaTelaRef.current = pedidos.length > 0;
 
   const recarregar = useCallback(async () => {
     const { data, error } = soAgendados
-      ? await listarPedidosAgendados()
+      ? await listarPedidosAgendados(tenantId, { vazioSemProva: !temNaTelaRef.current })
       : await listarPedidosDelivery({ encerradosDesde: inicioDosEncerradosNoQuadro() });
     if (error) {
       // Mantém a lista que já estava na tela, mesma regra de
@@ -93,7 +96,7 @@ export function useListaPedidosDelivery({ ativo = true, soAgendados = false, int
       setPedidos(data ?? []);
     }
     setCarregando(false);
-  }, [soAgendados]);
+  }, [soAgendados, tenantId]);
 
   useEffect(() => {
     if (ativo) recarregar();

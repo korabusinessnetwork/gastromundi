@@ -28,14 +28,15 @@ function ehDoPalm(caminho) {
  * outros é transparente, com uma exceção (rodada 300): o Caixa padrão não abre o
  * Delivery, mas é quem o banco deixa começar o pedido agendado, que não tem
  * comanda até alguém começar. Ele recebe só o aviso da hora, com o botão ali
- * mesmo (AvisoDeAgendados).
+ * mesmo (AvisoDeAgendados). Ele vem antes da tela porque, encolhido, é uma faixa
+ * que a empurra para baixo em vez de cobrir o cabeçalho dela.
  *
  * A árvore de baixo nunca é remontada quando o acesso muda (a carga do
  * estabelecimento chega depois do primeiro desenho), porque o provedor está
- * sempre lá; só o valor dele muda.
+ * sempre lá, e ela, no mesmo lugar; só o valor dele muda.
  */
 export default function ProvedorPedidosDelivery({ children }) {
-  const { currentUser, moduloHabilitado } = useSessao();
+  const { currentUser, moduloHabilitado, tenant } = useSessao();
   const navigate = useNavigate();
   const location = useLocation();
   const temDelivery = Boolean(moduloHabilitado?.(MODULOS.DELIVERY));
@@ -56,9 +57,9 @@ export default function ProvedorPedidosDelivery({ children }) {
 
   return (
     <CentralPedidosDelivery.Provider value={ativo ? central : null}>
+      {soOsAgendados && <AvisoDeAgendados key={currentUser.id} operador={currentUser.username} loja={tenant} />}
       {children}
       {ativo && <AvisoPedidosDelivery central={central} />}
-      {soOsAgendados && <AvisoDeAgendados key={currentUser.id} operador={currentUser.username} />}
     </CentralPedidosDelivery.Provider>
   );
 }

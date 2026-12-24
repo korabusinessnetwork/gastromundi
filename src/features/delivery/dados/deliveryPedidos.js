@@ -23,7 +23,8 @@ import { supabase } from "@/lib/supabase";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { formatarReais } from "@/lib/dinheiro";
 import { hojeLocalISO } from "@/utils/datas";
-import { STATUS_AGENDADO, diaEHoraDoPedido, ordenarPorHorario, textoDoHorario } from "../regras/agendamento";
+import { lerComSessaoConferida } from "@/lib/dados/leituraConferida";
+import { CARGOS_QUE_COMECAM, STATUS_AGENDADO, diaEHoraDoPedido, ordenarPorHorario, textoDoHorario } from "../regras/agendamento";
 
 export { formatarReais };
 
@@ -317,20 +318,42 @@ export async function listarPedidosDelivery({ encerradosDesde = null } = {}) {
 /**
  * Só os pedidos agendados que ninguém começou, para o aviso do Caixa que não
  * abre o Delivery (AvisoDeAgendados). Nunca lança: erro vira { data: [], error }.
+ *
+ * A resposta só vale com a sessão do estabelecimento da tela, e a vazia, com
+ * prova (rodada 236): sem sessão, com a de outra loja aberta em outra aba ou com a
+ * mensalidade bloqueada, o banco responde sem erro, e o pedido atrasado sumiria
+ * calado de quem não tem outro lugar para vê-lo.
+ *
+ * @param {string|null|undefined} tenantId o estabelecimento aberto na tela
+ * @param {{ vazioSemProva?: boolean }} [opcoes] a tela já não mostra nenhum, e não
+ *   há o que perder: poupa a pergunta a mais ao servidor, a cada minuto
  */
-export async function listarPedidosAgendados() {
-  try {
-    const { data, error } = await supabase
+export async function listarPedidosAgendados(tenantId, { vazioSemProva = false } = {}) {
+  const { data, error } = await lerComSessaoConferida(
+    () => supabase
       .from("delivery_pedidos")
       .select(CAMPOS_AGENDADO)
       .eq("status", STATUS_AGENDADO)
-      .order("created_at", { ascending: false });
-    // O banco de antes da 20270420 não tem as colunas, nem pedido agendado.
-    if (ehColunaInexistente(error)) return { data: [], error: null };
-    if (error) return { data: [], error };
-    return { data: data ?? [], error: null };
+      .order("created_at", { ascending: false }),
+    tenantId,
+    { cargos: CARGOS_QUE_COMECAM, vazioSemProva },
+  );
+  // O banco de antes da 20270420 não tem as colunas, nem pedido agendado.
+  if (ehColunaInexistente(error)) return { data: [], error: null };
+  return { data: data ?? [], error };
+}
+
+/** Um pedido inteiro, pelo id, ou null. Nunca lança. */
+export async function carregarPedido(pedidoId) {
+  try {
+    const { data, error } = await lerComColunasNovas((campos) => supabase
+      .from("delivery_pedidos")
+      .select(campos)
+      .eq("id", pedidoId)
+      .maybeSingle(), CAMPOS_PEDIDO);
+    return { data: data ?? null, error };
   } catch (error) {
-    return { data: [], error };
+    return { data: null, error };
   }
 }
 

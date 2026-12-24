@@ -509,6 +509,17 @@ INSERT INTO c180 SELECT public.comecar_pedido_agendado((SELECT id FROM p180 WHER
 SELECT teste.conferir((SELECT v = '{"ok": true, "ja_comecou": false}'::jsonb FROM c180), '6. o caixa começa com um toque');
 SELECT teste.conferir(public.comecar_pedido_agendado((SELECT id FROM p180 WHERE qual = 'agendado')) = '{"ok": true, "ja_comecou": true}'::jsonb,
   '6. o segundo toque responde que já começou');
+-- O que a mensagem de WhatsApp ao cliente lê depois de começar pelo aviso do Caixa
+-- (ajuste 2): a chave da loja, o pedido com o endereço e os itens.
+SELECT teste.conferir((SELECT c.whatsapp_no_aceite IS NOT NULL AND c.tempo_preparo_min IS NOT NULL FROM public.config_delivery c)
+                  AND (SELECT p.endereco = 'Rua X, 10' AND p.forma_pagamento = 'cartao' AND p.status = 'em_preparo' FROM public.delivery_pedidos p WHERE p.id = (SELECT id FROM p180 WHERE qual = 'agendado'))
+                  AND (SELECT count(*) = 2 FROM public.delivery_pedido_itens i WHERE i.pedido_id = (SELECT id FROM p180 WHERE qual = 'agendado')),
+  '6. o caixa lê o que a confirmação ao cliente mostra: a chave da loja, o endereço e os itens');
+SELECT teste.como180('caixa', 6, :B);
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.config_delivery WHERE tenant_id = :A)
+                  AND NOT EXISTS (SELECT 1 FROM public.delivery_pedidos WHERE id = (SELECT id FROM p180 WHERE qual = 'agendado'))
+                  AND NOT EXISTS (SELECT 1 FROM public.delivery_pedido_itens WHERE pedido_id = (SELECT id FROM p180 WHERE qual = 'agendado')),
+  '6. e o caixa da loja B não lê nada disso');
 RESET ROLE;
 SELECT teste.conferir((SELECT p.status = 'em_preparo' AND p.created_at = now() AND p.agendado_em = now() - interval '20 hours'
       AND p.comanda_agendada IS NULL AND p.agendado_para IS NOT NULL FROM public.delivery_pedidos p WHERE p.id = (SELECT id FROM p180)),

@@ -23,13 +23,22 @@ function consulta(tabela) {
     eq() { return q; },
     or() { return q; },
     neq() { return q; },
-    order() { return Promise.resolve(resposta()); },
+    // A resposta só sai quando alguém espera por ela, como no supabase-js: o
+    // cabeçalho com o token entra depois do order().
+    order() { return q; },
+    setHeader() { return q; },
+    then(ok, falhou) { return Promise.resolve(resposta()).then(ok, falhou); },
   };
   return q;
 }
 
-vi.mock("@/lib/supabase", () => ({ supabase: { from: (t) => consulta(t) } }));
+// A leitura do aviso do Caixa vai com a sessão conferida (rodada 300, ajuste 2).
+vi.mock("@/lib/supabase", async () => {
+  const { TOKEN_DE_TESTE } = await import("@/test/sessaoDeTeste");
+  return { supabase: { from: (t) => consulta(t), auth: { getSession: async () => ({ data: { session: { access_token: TOKEN_DE_TESTE } } }) } } };
+});
 
+import { TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
 import { listarPedidosAgendados, listarPedidosDelivery, carregarItensPedido, semColunasNovas } from "./deliveryPedidos";
 
 beforeEach(() => { pedidas.length = 0; recusaColunaNova = true; recusaAgendado = true; });
@@ -62,7 +71,7 @@ describe("leitura do painel antes da migration 20270204", () => {
   });
 
   it("antes da 20270420 o aviso do Caixa não tem o que mostrar: uma leitura, nenhum pedido e nenhum erro", async () => {
-    await expect(listarPedidosAgendados()).resolves.toEqual({ data: [], error: null });
+    await expect(listarPedidosAgendados(TENANT_DE_TESTE)).resolves.toEqual({ data: [], error: null });
     expect(pedidas).toHaveLength(1);
   });
 

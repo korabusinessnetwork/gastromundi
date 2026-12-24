@@ -475,8 +475,15 @@ hora grandes.
   "Atrasado", e avisa de novo quando o app abre.
 - **Quem é avisado é quem pode começar:** o caixa, o gerente e o administrador da loja com o módulo Delivery. O Caixa
   padrão não abre a tela do Delivery, então o aviso dele traz a lista e o botão **Começar o preparo** ali mesmo, no
-  computador e no celular, e ao tocar no X encolhe para uma linha, sem sumir. Com só o garçom ou a cozinha logados,
-  ninguém é avisado, e a chave diz para deixar um aparelho com o login do caixa ou da gerência.
+  computador e no celular. Com só o garçom ou a cozinha logados, ninguém é avisado, e a chave diz para deixar um
+  aparelho com o login do caixa ou da gerência.
+- **O aviso do Caixa, ao tocar no X, encolhe para uma faixa no alto**, que empurra a tela para baixo e não cobre botão
+  nenhum: quem está cobrando termina a venda, e um toque na faixa traz o aviso de volta. Ela fica até o pedido começar
+  ou ser cancelado. O pedido só sai do aviso com prova: se a sessão caiu, se outra aba entrou em outro estabelecimento
+  ou se a mensalidade bloqueou, o banco responde vazio sem erro, e a lista fica como estava.
+- **A confirmação ao cliente** (Confirmar no WhatsApp, na aba Entrega) vale também aqui. No quadro do computador a
+  mensagem abre sozinha ao começar. No aviso do Caixa o recado traz o botão **Avisar o cliente no WhatsApp**, com a
+  mesma mensagem (hora marcada, itens e endereço), e fica até a pessoa avisar ou fechar.
 - **Começar o preparo** (`comecar_pedido_agendado`) cria a comanda, manda para a cozinha e imprime, como um pedido
   normal, e põe o pedido em preparo. Pode quem aceita pedido hoje (caixa, gerente e administrador), ativo no
   cadastro e com a mensalidade em dia. Dois aparelhos ao mesmo tempo criam uma comanda só. Mais de 15 minutos antes

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { usePedidosDelivery } from "@/features/delivery/hooks/usePedidosDelivery";
 import { LuRefreshCw, LuBell, LuBellOff, LuBellRing, LuHourglass, LuWifiOff, LuBike } from "react-icons/lu";
-import { statusLabel, ehTerminal, agruparPorStatus, cancelarPedido, carregarItensPedido, linkWhatsAppDoPedido, mensagemFalhaNaVenda } from "@/features/delivery/dados/deliveryPedidos";
+import { statusLabel, ehTerminal, agruparPorStatus, cancelarPedido, mensagemFalhaNaVenda } from "@/features/delivery/dados/deliveryPedidos";
+import { linkDaConfirmacao } from "@/features/delivery/dados/confirmacaoNoWhatsapp";
 import { useAvancarPedidoDelivery } from "@/features/delivery/hooks/useAvancarPedidoDelivery";
 import { usePainelDePedidosAberto } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { focoRecente } from "@/features/delivery/regras/focoDoPedido";
@@ -104,31 +105,13 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
   );
 
   // A confirmação no WhatsApp, ao aceitar, ao começar um agendado e ao sair para
-  // entrega. Só abre quando o dono ligou a chave e quando há telefone utilizável:
-  // aba que se abre sozinha sem nada dentro é pior que aba nenhuma.
+  // entrega, só na loja que ligou a chave (linkDaConfirmacao).
   const abrirWhatsapp = useCallback(
     async (pedido, status) => {
-      if (!config?.whatsapp_no_aceite) return;
-      // A mensagem é a do estado em que o pedido ACABOU de entrar, não a
-      // do estado em que estava — quem acabou de sair para entrega não
-      // pode receber "recebemos seu pedido".
-      //
-      // Os itens são buscados aqui: a confirmação vale muito mais com a
-      // lista do que sem ela, e é justamente na confirmação que o cliente
-      // pega o item trocado enquanto ainda dá para refazer na cozinha.
-      // Falha ao buscar não impede o aviso — ele sai sem a lista.
-      const { data: itensDoPedido } = await carregarItensPedido(pedido.id);
-      const link = linkWhatsAppDoPedido(
-        { ...pedido, status },
-        {
-          nome: tenant?.nome,
-          tempoPreparo: config?.tempo_preparo_min,
-          entregador: entregadores.find(
-            (e) => String(e.id) === String(pedido.entregador_id),
-          )?.nome,
-        },
-        itensDoPedido ?? [],
-      );
+      const link = await linkDaConfirmacao({ ...pedido, status }, config, {
+        nome: tenant?.nome,
+        entregador: entregadores.find((e) => String(e.id) === String(pedido.entregador_id))?.nome,
+      });
       if (link) window.open(link, "_blank", "noopener,noreferrer");
     },
     [config, tenant, entregadores]

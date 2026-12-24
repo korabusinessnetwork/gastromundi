@@ -184,7 +184,7 @@ Do ajuste 1 da revisão:
     computador e no celular, e começa dali. O pedido de sempre não toca para ele, e nada o leva à tela que ele não abre.
     Prova: `AvisoDeAgendados.test.jsx`; cenário 180, bloco 6 ("o caixa lê os agendados da loja dele, para o aviso da
     hora", e o de outra loja e o garçom não leem).
-19. O aviso do Caixa não se perde: o X encolhe para uma linha que reabre, o próximo pedido abre de novo, e o que foi
+19. O aviso do Caixa não se perde: o X encolhe para uma faixa que reabre, o próximo pedido abre de novo, e o que foi
     começado ou cancelado em outro aparelho sai sozinho, mesmo com o tempo real caído. Prova: `AvisoDeAgendados.test.jsx`.
 20. No quadro do computador, quem o banco deixa começar tem o botão, e só ele: cancelar e avançar continuam da gerência.
     Prova: "o Caixa com o Delivery liberado começa daqui também" em `AbaPedidos.agendados.test.jsx`; a guarda compara a
@@ -204,6 +204,25 @@ Do ajuste 1 da revisão:
     comanda leva a hora marcada no nome, e cabe na largura do papel de 58 mm" em `agendamento.test.js`;
     `BotaoReimprimirPedido.test.jsx`.
 
+Do ajuste 2 da revisão:
+
+26. O aviso encolhido não cobre nada: é uma faixa no fluxo da página, a tela começa abaixo dela e continua terminando no
+    fim do aparelho, com o rodapé à vista. O Voltar, o Sair, o Saldo do dia e a mesa da comanda respondem, no computador
+    e no celular, e a venda montada na tela Cobrar não se perde. Prova: "o aviso encolhido não atrapalha o que está
+    embaixo" em `AvisoDeAgendados.test.jsx`; `avisoPorCimaDaTelaGuard.test.js`; o roteiro no navegador, na seção do
+    ajuste.
+27. A caixa fixa em volta dos avisos não recebe toque, só o que se vê dentro dela, também no aviso de pedido novo de quem
+    abre o Delivery. O recado que só se lê deixa o toque passar. Prova: `avisoPorCimaDaTelaGuard.test.js`.
+28. A leitura vazia só tira o pedido do aviso com prova: sessão que não vale, sessão de outra loja, mensalidade bloqueada
+    e cargo que não lê deixam a lista como estava, e a loja sem agendado não paga pergunta a mais por minuto. Prova: "a
+    leitura vazia só tira o pedido da tela com prova" em `AvisoDeAgendados.test.jsx`.
+29. O pedido que a pessoa acabou de começar sai do aviso na hora, mesmo que a releitura falhe. Prova: "mas o que começou
+    aqui sai na hora, sem esperar a releitura", no mesmo arquivo.
+30. Na loja que confirma pelo WhatsApp, começar pelo aviso do Caixa oferece a mesma mensagem do quadro, uma por cliente,
+    até a pessoa avisar ou fechar. Quem não usa não vê nada, e o que outro aparelho começou não oferece de novo. Prova:
+    "a confirmação ao cliente na loja que usa o WhatsApp" em `AvisoDeAgendados.test.jsx`; cenário 180, bloco 6 ("o caixa
+    lê o que a confirmação ao cliente mostra", e o da loja B não).
+
 ## 6. Edge cases
 - **Madrugada:** 00:30 de sábado, da faixa de sexta, aparece no sábado como "00:30 da madrugada". A que cairia depois do
   último dia aceito fica de fora.
@@ -222,6 +241,10 @@ Do ajuste 1 da revisão:
 - **Sem internet na hora de começar:** diz que não deu e o pedido continua agendado.
 - **Som bloqueado pelo navegador:** o aviso aparece na tela, com o botão de ativar o som de sempre. Para o Caixa que não
   abre o Delivery, o botão só aparece quando há pedido agendado: a loja que não agenda não tem o que ouvir.
+- **A hora chega com o Caixa cobrando:** o aviso abre por cima, o X encolhe, e a venda continua como estava. Se outro
+  pedido chega à hora com a faixa na tela, o aviso abre de novo e a faixa fica, para a tela não andar debaixo do dedo.
+- **Falhou ao ler a chave do WhatsApp ou o pedido depois de começar:** o recado sai sem o botão, ou a mensagem sai sem o
+  endereço. O preparo já começou, e não depende disso.
 - **Só o garçom ou a cozinha logados:** ninguém é avisado, porque o banco não os deixa ler nem começar o pedido. A chave
   diz para deixar um aparelho com o login do caixa ou da gerência.
 - **Pedido começado na véspera, a pedido da loja:** a comanda leva a hora, e o dia está no número (`261226-001`).
@@ -261,6 +284,61 @@ Não há tabela nova, então não há RLS a configurar no painel.
    marcou aparece em Agendados, para cancelar e avisar.
 9. **Avisos desligados no aparelho valem para quem usar aquele aparelho.** O Caixa que não abre o Delivery não tem onde
    ligar de volta (o botão é do quadro de pedidos). O aviso na tela continua aparecendo, só o som não toca.
+
+## Ajuste 2 da revisão (2026-12-24)
+Os três pontos foram conferidos no código e no app de verdade, e os três procedem.
+
+1. **O aviso encolhido desligava o Voltar do celular (obrigatório).** Reproduzido antes de mexer, com o login de caixa
+   padrão: Voltar do PDV, da Cozinha, dos Clientes e da aba Comandas, Sair, Saldo do dia e a mesa da comanda não
+   respondiam, e na tela Cobrar a seta não voltava. Duas correções:
+   - A caixa em volta (`.aviso-delivery`) não recebe mais toque, só o que está dentro dela. Vale também para o aviso de
+     pedido novo de quem abre o Delivery, que usa a mesma caixa.
+   - O encolhido deixou de flutuar. Agora é uma **faixa no alto que empurra a tela para baixo**, com 44 px de altura, e
+     a casca do computador, a do celular, o aviso de caixa fechado e o de sem internet descontam essa altura. A pílula
+     curta foi descartada: em alguma tela ela sempre cairia em cima de um botão. Um lugar livre também não existe, o pé
+     tem as abas do celular, o Jarvas e o aviso de versão nova.
+   - O desconto mora em `AvisoDeAgendados.css`, e a guarda confere em cada arquivo da casca a medida que ele desconta.
+     Quem mudar a altura da casca sem mudar a faixa reprova a suíte.
+   - O recado curto ("em preparo, foi para a cozinha") também fica no alto por 8 segundos, e agora deixa o toque passar.
+   - Por que é intuitivo: a faixa diz quantos pedidos esperam, o alvo é a largura inteira, e nada do que a pessoa usava
+     some de debaixo do dedo.
+2. **Leitura vazia sem prova.** `listarPedidosAgendados` usa `lerComSessaoConferida`, com o estabelecimento da tela e os
+   três cargos. Sem certeza volta erro, e a lista fica como estava. A conferência a mais no servidor só é feita quando há
+   pedido na tela para perder.
+   - Consequência tratada: com a resposta vazia exigindo prova, o pedido que a própria pessoa acabou de começar poderia
+     continuar no aviso, com o botão. Ele sai pela resposta do banco ao toque, sem depender da releitura.
+3. **A mensagem de WhatsApp ao começar.** O recado traz o botão **Avisar o cliente no WhatsApp**, e é um botão, não uma
+   janela que abre sozinha: quem está cobrando não perde a tela da venda. A regra do quadro foi para
+   `dados/confirmacaoNoWhatsapp.js`, usada pelos dois. A configuração e o pedido inteiro só são lidos depois de começar,
+   e o aviso em si continua sem o endereço. A RLS é a de sempre (o caixa já podia ler os três), conferida no cenário 180.
+   - Esse recado tem botão, então recebe o toque e fica por cima do cabeçalho até a pessoa avisar ou tocar no X. É
+     diferente do defeito 1: um toque o tira de vez.
+
+**Correção do registro do ajuste 1:** as telas dele foram abertas numa página isolada, só com o aviso, e por isso o
+defeito 1 não apareceu. Desta vez foi o app inteiro (Vite com o Supabase falso do repositório, `scripts/telas/`), logado
+como caixa com as permissões padrão, com o mesmo roteiro no código de antes e no de agora:
+
+| O que foi tocado, com o aviso encolhido | Antes | Agora |
+| --- | --- | --- |
+| Celular 390x844 e 375x667: Voltar de PDV, Cozinha, Clientes e Comandas, e Sair | Não respondem | Respondem |
+| Celular, tela Cobrar com dois itens (R$ 15,50): a seta Voltar | Nada acontece | Volta aos itens, com os R$ 15,50 |
+| Computador 1366x768: Saldo do dia, e a mesa dentro da comanda 15 | Não respondem | Abrem |
+| Botões com algum ponto coberto pelo aviso, em cada uma dessas telas | 1 ou 2 | Nenhum |
+
+Também no navegador: a hora chegando com a venda montada, o botão do WhatsApp abrindo a conversa com a mensagem certa, dois
+pedidos seguidos, a sessão sumindo com o pedido na tela, o caixa fechado, e as larguras 700, 844 e 1024.
+
+**Arquivos novos:** `dados/confirmacaoNoWhatsapp.js` e `src/lib/avisoPorCimaDaTelaGuard.test.js`. Mudaram
+`AvisoDeAgendados` (tela, estilo e testes), `AvisoPedidosDelivery.css`, `ProvedorPedidosDelivery.jsx` (o aviso vem antes da
+tela), `dados/deliveryPedidos.js`, `hooks/usePedidosDelivery.js`, `desktop/AbaPedidos.jsx`, `colunasNovasAusentes.test.js`
+(a leitura agora tem sessão) e o cenário 180 (duas conferências).
+
+**Vistos falhando antes, pelo motivo certo:** com o código do ajuste 1, 19 dos 22 testes novos. Os outros três guardam o
+que tinha de continuar igual: a loja sem agendado não pergunta a mais, a loja que não usa o WhatsApp não vê nada, e o que
+outro aparelho começou não oferece a mensagem.
+
+Conferência final: 30 de 30 critérios em sim, lint limpo, 11.811 testes em 715 arquivos (22 a mais), build limpo e 3.084
+conferências de banco, nenhuma falha, com a migration aplicada duas vezes. A migration não mudou neste ajuste.
 
 ## Ajuste 1 da revisão (2026-12-24)
 Os oito pontos foram conferidos no código, e os oito procedem. Um foi resolvido de outro jeito, com prova (o 6).
