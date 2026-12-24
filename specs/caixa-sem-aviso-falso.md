@@ -583,6 +583,23 @@ primeira volta; `npm run build` limpo. Sem migration e sem banco.
   Caixa; é a mesma frente do resíduo da navegação acima. O segundo ajuste garante só que a volta desse
   lançamento não tira ninguém do sistema. Desde o ajuste da revisão do segundo ajuste, o PDV.md diz isso (o
   item "Fora da tela de vender, o Sair não espera o lançamento"). É o único caminho em que o computador ainda
-  não segue a regra da rodada 281; é raro (o lançamento tem limite de 20 segundos, `redeTimeout.js`) e nada se
+  não segue a regra da rodada 281; é raro (cada chamada de rede do lançamento tem limite de 20 segundos, `redeTimeout.js`, e o lançamento de uma comanda nova faz até três) e nada se
   perde. A integração registra no backlog uma TD da guarda de envio no layout, junto com o resíduo da
   navegação (o backlog é do integrador).
+
+## Ajuste da integração (2026-12-24)
+A revisão do terceiro ajuste aprovou com três pontos menores, fechados na integração:
+1. **O "Finalizar comanda" no meio da gravação.** Ele grava o carrinho na comanda antes de abrir a conta, e essa
+   gravação não contava como lançamento: o Sair abria a pergunta "eles somem do pedido" com o "Sair sem lançar"
+   livre (a pessoa saía do sistema antes de a gravação voltar), e o Voltar seguido do "Sair sem lançar" fazia a
+   tela dizer "undefined foi encerrada em outro dispositivo." na volta. O problema era anterior à rodada. Agora o
+   `handleFinalizar` liga `lancamentoEmAndamento` enquanto grava, e o Sair e o Voltar pedem para esperar, com as
+   mesmas frases do "Lançar pedido"; um segundo toque no Finalizar no meio da gravação não grava de novo. Testes
+   em `DesktopLayout.sairComCarrinho.test.jsx` ("o Sair e o Voltar no meio do Finalizar comanda"), os dois
+   primeiros vistos falhando antes; o terceiro (a gravação que falha) é controle.
+2. **O limite de 20 segundos** vale para cada chamada de rede, não para o lançamento inteiro: o PDV.md e o
+   resíduo acima dizem isso agora.
+3. **A pergunta aberta fecha quando o "Lançar pedido" é tocado**, e não quando o lançamento começa: o
+   `handleLancar` fecha antes de saber se o lançamento vai começar (comanda em uso em outro aparelho, por
+   exemplo). O efeito é pequeno (o aviso de comanda em uso aparece, o item fica, e o Sair seguinte pergunta de
+   novo) e o caminho só é alcançado pelo teclado por trás da janela; o PDV.md diz o que o código faz.

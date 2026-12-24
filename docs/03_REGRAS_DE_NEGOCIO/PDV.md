@@ -158,7 +158,8 @@ Sete correções do QA de 24/12/2026 na Frente de Caixa e no celular. Spec: `spe
   diz "O pedido está sendo lançado. Espere terminar para sair.", como o celular no meio de um envio. O Voltar
   segue a mesma regra, com "O pedido está sendo lançado. Espere terminar para voltar.": a pergunta dos itens
   não lançados não aparece no meio de um lançamento, porque o pedido já está indo para a cozinha, e a que
-  estava aberta fecha quando ele começa. Sem internet, quando o Sair foi recusado e o pedido desse lançamento
+  estava aberta fecha quando o "Lançar pedido" é tocado. A gravação do carrinho que o "Finalizar comanda" faz
+  antes de abrir a conta segue a mesma regra: no meio dela, o Sair e o Voltar pedem para esperar. Sem internet, quando o Sair foi recusado e o pedido desse lançamento
   foi para a fila do computador, o fim dele mostra o aviso fixo do pedido guardado ("Continue no sistema até
   lá"), e não "Pedido lançado!". A saída pedida pelo "Lançar e sair" acontece uma vez só, na volta do
   lançamento gravado, e só se a tela de vender continua desenhada: com o caixa fechado, a tela conectando ao
@@ -168,7 +169,7 @@ Sete correções do QA de 24/12/2026 na Frente de Caixa e no celular. Spec: `spe
   caixa fecha, ou a tela volta a conectar ao caixa, com um lançamento ainda correndo, o Sair sai na hora e o
   lançamento continua sozinho e grava depois. Sem internet, o pedido fica na fila do computador até alguém
   entrar de novo nele: é o único caminho em que o computador ainda não segue a regra da rodada 281. Nada se
-  perde, e o lançamento tem limite de 20 segundos. Segurar esse Sair pede uma guarda de envio no layout, que
+  perde, e cada chamada de rede do lançamento tem limite de 20 segundos. Segurar esse Sair pede uma guarda de envio no layout, que
   valha fora da Frente de Caixa (resíduo do spec, junto com o Sair por outro item do menu).
 - **Com o caixa fechado não há o que lançar**, e o Sair sai sem perguntar, no computador (também enquanto a
   tela conecta ao caixa) e no celular. A pergunta que estava aberta quando o caixa fechou não volta sozinha

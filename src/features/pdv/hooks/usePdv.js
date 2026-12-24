@@ -564,8 +564,16 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   };
 
   // ── Ir para checkout — acumula itens locais antes de finalizar ─
+  // A gravação do carrinho antes da conta conta como lançamento: no meio dela,
+  // o Sair e o Voltar pedem para esperar, como no "Lançar pedido". Antes a
+  // pergunta abria dizendo "eles somem do pedido" com os itens já sendo
+  // gravados, e o "Sair sem lançar" tirava do sistema ou apagava a comanda da
+  // tela antes de a gravação voltar (integração da rodada 293).
   const handleFinalizar = async () => {
     if (bloqueio) { notify?.(`${fmtComanda(selected?.comanda)} está em uso por ${bloqueio.nome}.`, "err"); return; }
+    if (lancamentoEmAndamento.current) return;
+    lancamentoEmAndamento.current = true;
+    sairRecusadoNoLancamento.current = false;
     try {
       let ordem = selected;
       if (ordem._virtual) {
@@ -589,6 +597,9 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
       // foram gravados geraria divergência entre a conta e a comanda.
       console.error("handleFinalizar error:", resumoErro(err));
       notify?.("Não foi possível salvar os itens antes de fechar a conta. Tente novamente.", "err");
+    } finally {
+      lancamentoEmAndamento.current = false;
+      sairRecusadoNoLancamento.current = false;
     }
   };
 

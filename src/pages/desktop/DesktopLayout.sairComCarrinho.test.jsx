@@ -500,3 +500,65 @@ describe("o Lançar e sair sem internet no computador (ajuste da revisão, A-2)"
     expect(screen.getByRole("alert")).toHaveTextContent(textoDeGuardadosSemInternet(1));
   });
 });
+
+// Integração da rodada 293 (revisão do terceiro ajuste). O "Finalizar comanda"
+// grava o carrinho na comanda antes de abrir a conta, e essa gravação não
+// contava como lançamento: no meio dela, o Sair abria a pergunta "eles somem do
+// pedido" com o "Sair sem lançar" livre (a pessoa saía do sistema antes de a
+// gravação voltar), e o Voltar seguido do "Sair sem lançar" fazia a tela dizer
+// "undefined foi encerrada em outro dispositivo." quando a gravação voltava.
+describe("o Sair e o Voltar no meio do Finalizar comanda (integração da rodada 293)", () => {
+  let soltar;
+  const segurarGravacao = (resposta) => {
+    updatePending = vi.fn(() => new Promise((resolver) => { soltar = () => resolver(resposta); }));
+  };
+  const finalizarSemEsperar = async () => {
+    await clicar(screen.getByRole("button", { name: /Finalizar comanda/ }));
+    await clicar(screen.getByRole("button", { name: "Sim, finalizar" }));
+  };
+  const terminarGravacao = () => act(async () => { soltar(); });
+
+  it("o Sair no meio da gravação não pergunta nem sai: o aviso pede para esperar, e a conta abre quando a gravação volta", async () => {
+    segurarGravacao({ error: null });
+    montar();
+    await entrarComUmItem();
+    await finalizarSemEsperar();
+    await sair();
+    expect(screen.queryByRole("button", { name: "Sair sem lançar" })).toBeNull();
+    expect(screen.getByText(ESPERE_O_LANCAMENTO)).toBeInTheDocument();
+    expect(logout).not.toHaveBeenCalled();
+
+    await terminarGravacao();
+    expect(updatePending).toHaveBeenCalledTimes(1);
+    expect(logout).not.toHaveBeenCalled();
+    expect(screen.queryByText(/foi encerrada em outro dispositivo/)).toBeNull();
+    expect(screen.getAllByText("Finalizar comanda").length).toBeGreaterThan(0);
+  });
+
+  it("o Voltar no meio da gravação não abre a pergunta: o aviso pede para esperar, e a conta abre quando a gravação volta", async () => {
+    segurarGravacao({ error: null });
+    montar();
+    await entrarComUmItem();
+    await finalizarSemEsperar();
+    await clicar(screen.getByRole("button", { name: /Voltar/ }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByText(ESPERE_PARA_VOLTAR)).toBeInTheDocument();
+
+    await terminarGravacao();
+    expect(screen.queryByText(/undefined/)).toBeNull();
+    expect(screen.queryByText(/foi encerrada em outro dispositivo/)).toBeNull();
+    expect(screen.getAllByText("Finalizar comanda").length).toBeGreaterThan(0);
+  });
+
+  it("a gravação que falha: o item fica, a conta não abre, e o Sair seguinte pergunta com as escolhas liberadas", async () => {
+    segurarGravacao({ error: { message: "falhou" } });
+    montar();
+    await entrarComUmItem();
+    await finalizarSemEsperar();
+    await terminarGravacao();
+    expect(screen.getByText(/Adicionando \(1\)/)).toBeInTheDocument();
+    await sair();
+    expect(screen.getByRole("button", { name: "Sair sem lançar" })).toBeEnabled();
+    expect(logout).not.toHaveBeenCalled();
+  });
+});
