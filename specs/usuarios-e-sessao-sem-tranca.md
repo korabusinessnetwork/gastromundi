@@ -151,7 +151,8 @@ servidor.
   `mesclarPermissoes` e `montarMapaCargos` (vindo da carga). Teste: `roles.test.js`.
 - `src/context/SessaoProvider.jsx`: a matriz em `buscarDadosUsuario`, `conferirMeuCadastro` e
   `aplicarMeuCadastro`, a releitura na renovação e na gravação recusada, o histórico só com
-  estabelecimento, o cargo nas mesclas e `conferirMeuCadastro` no valor da sessão. Teste novo:
+  estabelecimento, o cargo nas mesclas e `conferirMeuCadastro` no valor da sessão; na segunda volta do
+  ajuste da revisão, a saída esquece a matriz na hora (`esquecerMatriz`). Teste novo:
   `src/context/AppContext.usuariosESessao.test.jsx`.
 - `src/app/CoordenacaoDaCarga.jsx`: só a carga da matriz (usa `montarMapaCargos` de `roles.js` e passa o
   cargo na mescla dos usuários; desde o ajuste da revisão, a matriz que não pôde ser lida não vira o
@@ -161,7 +162,7 @@ servidor.
 - `src/features/configuracoes/desktop/UsuariosTab.jsx` e `.css`: o acesso fixo do administrador, o
   formato do login só no cadastro novo, o login só de leitura na edição, sem `username` no PATCH, a
   releitura na recusa da `manage-user` e, desde o ajuste da revisão, a matriz por cargo travada enquanto
-  não foi lida. Teste: `UsuariosTab.test.jsx`.
+  não foi lida (na segunda volta, também o quadro "Acesso deste funcionário"). Teste: `UsuariosTab.test.jsx`.
 - `src/features/sessao/regras/loginDoFuncionario.js` e `recusaDePermissao.js` (novos, com teste), e
   `meuCadastroRelido.js` (novo no ajuste 1 da revisão, com teste).
 - `docs/03_REGRAS_DE_NEGOCIO/PDV.md` (o trecho do administrador) e `PONTE.md` (a linha dos registros de
@@ -171,7 +172,7 @@ servidor.
 - `src/features/auditoria/regras/historicoDoOperador.js` (novo, com teste).
 - `src/pages/LoginPage.jsx` e `LoginPage.css`: rótulos ligados e olho de 44 px. Teste: `LoginPage.test.jsx`.
 - `src/features/manuais/conteudo/equipe.js`: o formato do login, o login que não muda e o acesso fixo do
-  administrador. `configuracoes.js` já dizia o certo (a tela de Feedbacks abre com Configurações).
+  administrador; a matriz travada (ajuste da revisão) e o quadro da exceção travado (segunda volta). `configuracoes.js` já dizia o certo (a tela de Feedbacks abre com Configurações).
 - `src/context/AppContext.trocaDeLogin.test.jsx` (teste existente da rodada 235, só o auxiliar
   `sairComACargaACaminho`): o login agora lê a matriz, então a leitura de `role_permissions` do próprio
   login passa e só a da carga fica presa, como o teste sempre quis. O teste continua conferindo que todas
@@ -254,12 +255,21 @@ servidor.
   eram sempre assim; não piora nada. A matriz do app fica vazia (não lida) até alguma leitura dar certo
   (ajuste da revisão).
 - **A carga não consegue ler a matriz** (ajuste da revisão). A matriz do app não é trocada pelo padrão de
-  fábrica: fica a lida com o cadastro de quem entrou ou a da carga anterior, e a lista de usuários é
-  montada com ela. Sem nenhuma lida, cada usuário fica com o padrão do cargo, como a sessão de quem
-  entrou, que também não a leu, e Usuários trava a matriz com a frase "Não conseguimos ler as
-  permissões dos cargos deste estabelecimento. Para não apagar o que já está salvo, elas ficam travadas
-  até a leitura dar certo. Recarregue a página para tentar de novo." Enquanto a carga não termina, a
-  frase é "Lendo as permissões dos cargos deste estabelecimento…".
+  fábrica: fica a lida com o cadastro de quem entrou ou a da carga anterior do mesmo estabelecimento (a
+  saída a esquece na hora, segunda volta do ajuste da revisão), e a lista de usuários é montada com ela.
+  Sem nenhuma lida, cada usuário fica com o padrão do cargo, como a sessão de quem entrou, que também não
+  a leu, e Usuários trava a matriz com a frase "Não conseguimos ler as permissões dos cargos deste
+  estabelecimento. Para não apagar o que já está salvo, elas ficam travadas até a leitura dar certo.
+  Recarregue a página para tentar de novo." Desde a segunda volta, o quadro "Acesso deste funcionário"
+  também trava (os acessos e o "Seguir o cargo"), com a frase "Não conseguimos ler as permissões dos
+  cargos deste estabelecimento. Para não apagar o que já está salvo, o acesso deste funcionário fica
+  travado até a leitura dar certo. O resto do cadastro pode ser salvo normalmente. Recarregue a página
+  para tentar de novo."; salvar o nome, o cargo ou a senha grava a exceção da pessoa como estava. Enquanto
+  a carga não termina, a frase dos dois é "Lendo as permissões dos cargos deste estabelecimento…".
+- **Entrar com outra conta, de outro estabelecimento, sem sair antes** (segunda volta do ajuste da
+  revisão). O login passa pela saída da sessão em uso, que esquece a matriz do estabelecimento anterior na
+  hora, e não só na pintura seguinte. Se a carga do novo não lê a matriz, a lista de usuários sai com o
+  padrão do cargo, nunca com a matriz do anterior.
 - **A matriz não pôde ser lida, mas o cadastro sim, na releitura** (renovação do token ou gravação
   recusada). O padrão do cargo não vale aqui (ajuste 1 da revisão): a base é a matriz já carregada pelo
   app (só a lida de verdade, desde o ajuste da revisão), com o ajuste por pessoa relido por cima; sem matriz carregada e com o mesmo cargo, as permissões da
@@ -322,7 +332,8 @@ mudança.
   cópia sem internet; aí valem os casos 2 e 3.
 - **A matriz carregada por referência.** A escuta da autenticação é montada uma vez e leria a matriz da
   primeira pintura; `matrizCarregadaRef` acompanha `rolePermissions` num efeito de layout, como o
-  `naTelaRef` acompanha quem está na tela.
+  `naTelaRef` acompanha quem está na tela. Desde o ajuste da revisão, `guardarMatriz` acerta a referência
+  na hora; desde a segunda volta, a saída também (`esquecerMatriz`).
 
 ### Menor: no F5 com a sessão guardada na aba, a tela que a matriz tirou aparece até o cadastro ser relido
 - **Confirmado**, e já era assim antes da rodada. A frase da decisão g17 dizia que a espera da rota
@@ -425,11 +436,14 @@ no código antes da mudança.
      cadastro passa a ser a do app (`guardarMatriz`, que acerta `rolePermissions` e a referência na hora).
   3. Na carga, com a matriz não lida, `rolePermissions` não é trocado, e a lista de usuários é montada com
      a matriz que o app já tem (`matrizConhecida()`, no canal da carga). Sem nenhuma, cada usuário fica com
-     o padrão do cargo, como a sessão de quem entrou, que também não leu a matriz.
+     o padrão do cargo, como a sessão de quem entrou, que também não leu a matriz. A referência que
+     `matrizConhecida()` lê só voltava a vazio depois da pintura; desde a segunda volta, a saída a zera na
+     hora, e a matriz de um estabelecimento não monta a lista de outro.
   4. Com isso, `rolePermissions` vazio quer dizer "matriz não lida", e `cadastroRelidoSemMatriz` só vê matriz
      lida de verdade.
   5. Em Usuários, com a matriz não lida, as células ficam travadas e a tela diz por quê (frase na seção 6);
-     enquanto a carga não termina, a frase diz que está lendo.
+     enquanto a carga não termina, a frase diz que está lendo. O quadro "Acesso deste funcionário", da
+     mesma família, ficou de fora aqui e foi travado na segunda volta.
 
 ### Menor 2: o resíduo e o critério 10 diziam "por uma ida ao banco" também sem internet
 - **Confirmado** (é o mesmo achado da segurança A-2, abaixo). O texto foi corrigido no critério 10, na
@@ -504,6 +518,84 @@ no código antes da mudança.
     edita depois de lida" e "Uma gravação recusada não tira ninguém do sistema por engano").
 34. **Lint, suíte inteira e build passam.** Prova: a seção "Resultado do build".
 
+## Ajuste da revisão, segunda volta
+A revisão do ajuste da revisão trouxe dois pontos menores, e o integrador mandou corrigir os dois, com o
+segundo obrigatório: a matriz de um estabelecimento nunca pode montar a tela de outro, nem por um
+instante. Cada um foi conferido no código antes da mudança.
+
+### Menor 1: o quadro "Acesso deste funcionário" com a matriz não lida descartava a exceção da pessoa
+- **Confirmado**, e já era assim antes da rodada (a base era o mesmo padrão de fábrica). Com a matriz não
+  lida (`rolePermissions` vazio), `baseCargoForm = mapaDoCargo(role)` cai no padrão de fábrica, e o
+  `toggleOverridePerm` (`UsuariosTab.jsx`, então linhas 240 a 243) gravava `calcularOverride(desejado,
+  baseCargoForm)`: toda exceção da pessoa que coincide com o padrão de fábrica sumia. Os botões ficavam
+  habilitados, com a frase da matriz travada na mesma tela. Reproduzido pela sonda do revisor
+  (`zzSondaOverride.test.jsx`): o garçom João com `{relatorio: false}`, num estabelecimento que dá
+  Relatórios ao garçom, ao marcar Financeiro e salvar gravava `{relatorio: false, financeiro: true}` com a
+  matriz lida e `{financeiro: true}` com ela não lida. As funções do banco que leem `users.permissions`
+  primeiro (por exemplo `pode_ver_clientes`, 20270117) devolviam o acesso também no banco.
+- **Correção: travar o quadro**, a primeira das duas saídas sugeridas. Com a matriz não lida, os acessos e
+  o "Seguir o cargo" ficam desabilitados, o `toggleOverridePerm` não faz nada, e o quadro mostra a frase
+  própria dele (seção 6), ligada aos botões por `aria-describedby`; enquanto a carga não termina, a frase
+  é a mesma da matriz, "Lendo as permissões dos cargos deste estabelecimento…". O resto do cadastro salva
+  normalmente, e a exceção vai ao banco como estava (`ajusteSemPermissaoFixa` só tira a chave fixa do
+  administrador, como antes).
+- **Por que travar, e não mexer só na chave tocada.** A segunda saída (gravar `{...ajuste, [chave]:
+  valor}` sem recalcular a diferença) guardaria a exceção, mas o quadro continuaria mostrando cada acesso
+  pelo padrão de fábrica: quem quisesse tirar um acesso que a matriz dá e o padrão não dá veria o acesso
+  já desligado e não tocaria nele. Travar é a mesma regra da matriz, na mesma tela, e previne o erro em vez
+  de gravar a partir do que não se sabe.
+- **A frase não é a da matriz ao pé da letra.** A sugestão era a mesma frase; "elas ficam travadas" não
+  diria o que trava no quadro, e quem edita precisa saber que o resto do cadastro continua salvando. O
+  começo e o fim são os mesmos, para as duas se lerem como o mesmo aviso.
+- **O "Seguir o cargo" também trava.** Ele não depende da base para gravar (grava `null`), mas com a
+  matriz não lida a pessoa não vê o que o cargo dá; e o quadro inteiro travado é a regra mais simples de
+  entender.
+
+### Menor 2 (obrigatório): a saída não zerava na hora a referência da matriz
+- **Confirmado.** `matrizConhecida()` lê `matrizCarregadaRef`. O `encerrarSessao` zerava só o estado
+  (`setRolePermissionsLocal(semChaves)`), e a referência só voltava a vazio no `useLayoutEffect`, depois da
+  pintura; o `guardarMatriz`, ao contrário, já acertava a referência na hora. Reproduzido pela sonda do
+  revisor (`zzSondaRev297.test.jsx`, P7b): o gerente do A entra (matriz do A lida) e, no mesmo ato, o
+  administrador do B entra pelo login, que chama `encerrarSessao` porque há sessão em uso, com
+  `role_permissions` fora do ar. Resultado: `rolePermissions` vazio, mas o garçom do B com Relatórios e
+  Financeiro, vindos da matriz do A (o padrão de fábrica dá os dois desligados). Com uma pintura no meio
+  (P7c) e pelo Sair seguido do login (P7), o resultado já saía certo. Antes do ajuste da revisão não
+  existia, porque a falha virava o padrão de fábrica.
+- **Correção.** `esquecerMatriz()`, ao lado do `guardarMatriz`: zera a referência e o estado juntos, e o
+  `encerrarSessao` passa a usá-la. Toda saída passa pelo `encerrarSessao` (o login com sessão em uso, o
+  Sair, a inatividade, o teto de 8 horas, o `SIGNED_OUT`, a troca de estabelecimento no token), então
+  nenhuma deixa a matriz do anterior para a carga seguinte. A função só usa a referência e a troca de
+  estado, como o resto do `encerrarSessao`, e vale também chamada pela escuta da autenticação, que é
+  montada uma vez.
+- **Prova.** O teste de integração da troca de estabelecimento pelo login no mesmo ato (o caso P7b) e o
+  controle pelo Sair seguido do login (o caso P7), no critério 36.
+
+### Critérios de aceite da segunda volta
+35. **Com a matriz não lida, o quadro "Acesso deste funcionário" fica travado, diz por quê, e salvar o
+    resto do cadastro guarda a exceção da pessoa.** Prova: `UsuariosTab.test.jsx`, "sem a matriz lida, os
+    acessos e o Seguir o cargo ficam travados, a tela diz por quê, e salvar o resto guarda a exceção" (os
+    botões desabilitados, a frase como descrição acessível, os cliques sem efeito, e o João grava
+    `{relatorio: false}` com o nome novo; antes: a frase não existia, e sem as conferências da frase e dos
+    botões o salvar gravava `permissions: null`, a exceção perdida) e "enquanto a carga não termina, o
+    quadro diz que está lendo, e os acessos esperam" (antes: a frase não existia). Controle: "com a matriz
+    lida, marcar um acesso guarda a exceção que a pessoa já tinha" (`{relatorio: false, financeiro: true}`,
+    passa antes e depois).
+36. **A matriz de um estabelecimento não monta a lista de usuários de outro, nem sem pintura entre a saída
+    e a carga.** Prova: `AppContext.usuariosESessao.test.jsx`, "a troca de estabelecimento pelo login, sem
+    pintura entre a saída e a carga, não usa a matriz do anterior" (`rolePermissions` vazio e o garçom do B
+    com Relatórios e Financeiro desligados; antes: `expected true to be false`). Controle: "a troca de
+    estabelecimento pelo Sair e depois o login também não usa a matriz do anterior" (passa antes e depois).
+37. **Os testes que mexem no quadro com a matriz lida dizem isso.** Os quatro casos de "o administrador não
+    tira de si as Configurações" passam a montar a tela com a matriz lida (`montarMapaCargos([])`, o padrão
+    de fábrica de todos os cargos), que é a premissa deles; sem ela, o quadro agora trava. Prova: os quatro
+    passam, com as mesmas conferências.
+38. **O spec, o `PDV.md` e o manual dizem o que o código faz.** Prova: leitura da seção 6 (as duas frases
+    e a troca de estabelecimento), da regra "A matriz Permissões por cargo só se edita depois de lida" do
+    `PDV.md` (o quadro travado e a matriz que não passa de um estabelecimento para outro), da dica de "Dar
+    ou tirar um acesso de um funcionário só" no manual de equipe e do resíduo novo (o padrão de fábrica
+    mostrado, travado).
+39. **Lint, suíte inteira e build passam.** Prova: a seção "Resultado do build".
+
 ## Resultado do build (2026-12-24)
 - `npm run lint`: limpo.
 - `npm test`: 699 arquivos e 11360 testes passando, com prazo de 30 s por teste
@@ -541,6 +633,21 @@ no código antes da mudança.
   critério (27, 29, 30, 31 e 32). Os de controle (critério 28, o da matriz lida em Usuários, o da edição que
   grava e o da volta da internet sem releitura) passam antes e depois. A sonda do verificador da segurança
   B-1 foi rodada de novo depois da correção (seção "Ajuste da revisão").
+
+### Ajuste da revisão, segunda volta (2026-12-24)
+- `npm run lint`: limpo.
+- `npm test`: 701 arquivos e 11404 testes, 11403 passando na suíte inteira. O que falhou foi de novo
+  `PDVView.contaPedida.test.jsx` ("Conta entregue tira o destaque e confirma, sem fechar a comanda"), da
+  Frente de Caixa, que troca a sessão inteira por um falso (`vi.mock("@/context/AppContext")`) e não passa
+  por nada deste ajuste; sozinho, o arquivo passa inteiro (21 de 21). Os guardas de travessão, de emoji e
+  dos manuais passam.
+- `npm run build`: limpo.
+- Cenários de banco: sem migration, não se aplica.
+- Testes novos vistos falhando antes da correção, pelo motivo certo: os dois do quadro travado (critério
+  35, a frase que não existia, e numa cópia sem as conferências da frase e dos botões, o salvar gravando
+  `permissions: null`) e o da troca de estabelecimento no mesmo ato (critério 36, `expected true to be
+  false`, a matriz do A no garçom do B). Os de controle (a matriz lida no quadro e a troca pelo Sair)
+  passam antes e depois.
 
 ## Resíduos (registrados, fora deste item)
 - **A leitura da lista de usuários pelo token antigo** (g21, parte do banco): `users_select_admin` confere
@@ -582,6 +689,11 @@ no código antes da mudança.
   cadastro (a sessão seguiu com as permissões guardadas na aba), a rede volta antes de a carga ler, e a carga
   lê a lista de usuários mas não a matriz, não há matriz conhecida: a lista sai com o padrão do cargo, e quem
   está logado fica com ele até a próxima releitura. Pede três falhas seguidas no mesmo instante; fica anotado.
+- **Com a matriz não lida, a tela mostra o padrão de fábrica, travado** (ajuste da revisão e segunda
+  volta). A matriz por cargo e o quadro "Acesso deste funcionário" desenham cada acesso pelo padrão de
+  fábrica (com a exceção da pessoa por cima, no quadro), porque é o que o app tem; nada se edita, e a frase
+  diz que as permissões dos cargos não foram lidas. Mostrar os acessos como "não sabido" pede outro desenho
+  das duas telas; fica anotado.
 - **O login travado também no banco** (g16): `users.username` ainda aceita PATCH do administrador pela API,
   porque a RLS de `users` deixa o administrador ativo editar a linha. O app não manda mais o campo (nem a
   tela nem o `updateUser` da sessão), mas quem chamar a API direto consegue deixar o login diferente do

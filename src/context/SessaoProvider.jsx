@@ -109,6 +109,8 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // foi lida: a leitura que dá certo sempre traz todos os cargos
   // (`montarMapaCargos`), e a que falha não vira mais o padrão de fábrica (ajuste
   // da revisão da rodada 297). A tela de Usuários trava a edição da matriz nesse caso.
+  // Quem guarda a matriz lida e quem a esquece na saída acertam a referência na
+  // hora (`guardarMatriz` e `esquecerMatriz`); o efeito cobre as outras trocas.
   const matrizCarregadaRef = useRef(rolePermissions);
   useLayoutEffect(() => { matrizCarregadaRef.current = rolePermissions; }, [rolePermissions]);
   // A matriz lida junto com o cadastro de quem entra (login e F5) passa a ser a
@@ -117,6 +119,14 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   const guardarMatriz = (mapa) => {
     matrizCarregadaRef.current = mapa;
     setRolePermissionsLocal(mapa);
+  };
+  // A saída esquece a matriz também na hora. Entrar com outra sessão em uso sai
+  // dela e carrega o estabelecimento novo sem pintura no meio: a carga que não
+  // lesse a matriz dele montaria a lista de usuários com a do anterior (segunda
+  // volta do ajuste da revisão da rodada 297).
+  const esquecerMatriz = () => {
+    matrizCarregadaRef.current = semChaves(matrizCarregadaRef.current);
+    setRolePermissionsLocal(semChaves);
   };
 
   // ── Auth ─────────────────────────────────────────────────────
@@ -269,7 +279,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     esquecerAtividade();
     setUsersLocal(semLinhas);
     setTenantLocal(null);
-    setRolePermissionsLocal(semChaves);
+    esquecerMatriz();
     setAvisoSessaoVisivel(false);
     // A carga de quem saiu não desliga mais o loading (a resposta dela é
     // descartada), e a tela de login não pode ficar em "Conectando...".

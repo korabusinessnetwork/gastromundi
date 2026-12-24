@@ -533,7 +533,9 @@ describe("UsuariosTab, o administrador não tira de si as Configurações (rodad
 
   async function editar(user, pessoa, users = [DONA, MARIA]) {
     updateUser = vi.fn(() => Promise.resolve({ error: null }));
-    setAppMock({ users, currentUser: DONA, addUser, updateUser });
+    // A matriz lida (o padrão de fábrica de todos os cargos): sem ela, o quadro
+    // inteiro fica travado (segunda volta do ajuste da revisão, abaixo).
+    setAppMock({ users, currentUser: DONA, addUser, updateUser, rolePermissions: montarMapaCargos([]) });
     renderWithProviders(<UsuariosTab sz={sz} />);
     const linha = screen.getByText(`@${pessoa.username}`).closest("tr");
     await user.click(within(linha).getByRole("button", { name: "Editar" }));
@@ -784,5 +786,70 @@ describe("UsuariosTab, a matriz por cargo que não foi lida não se edita (rodad
     await user.click(celula("Relatórios", "caixa"));
     expect(salvarPermissoesCargo).toHaveBeenCalledWith("caixa", { ...matriz.caixa, relatorio: true });
     expect(salvarPermissoesCargo.mock.calls[0][1].produtos).toBe(true);
+  });
+});
+
+// Ajuste da revisão da rodada 297, segunda volta: o quadro "Acesso deste
+// funcionário" grava o ajuste da pessoa como a diferença para o mapa do cargo. Com
+// a matriz não lida, esse mapa era o padrão de fábrica, e marcar um acesso
+// descartava toda restrição da pessoa que coincidia com ele: o João, sem
+// Relatórios por exceção num estabelecimento que dá Relatórios ao garçom, voltava
+// a ter Relatórios ao salvar, sem aviso.
+describe("UsuariosTab, o acesso de um funcionário com a matriz não lida não se edita (rodada 297)", () => {
+  const DONA = { id: 1, name: "Dona", username: "dona", role: "admin", auth_id: "auth-1", active: true, permissoesOverride: null };
+  const JOAO = { id: 9, name: "João", username: "joao", role: "garcom", auth_id: "auth-9", active: true, permissoesOverride: { relatorio: false } };
+  // O estabelecimento dá Relatórios ao garçom; o João tem a exceção que tira.
+  const MATRIZ = montarMapaCargos([{ role: "garcom", permissions: { palm: true, relatorio: true } }]);
+  const TRAVADO = "Não conseguimos ler as permissões dos cargos deste estabelecimento. Para não apagar o que já está salvo, o acesso deste funcionário fica travado até a leitura dar certo. O resto do cadastro pode ser salvo normalmente. Recarregue a página para tentar de novo.";
+  let updateUser;
+
+  async function editarJoao(user, rolePermissions, extra = {}) {
+    updateUser = vi.fn(() => Promise.resolve({ error: null }));
+    setAppMock({ users: [DONA, JOAO], currentUser: DONA, rolePermissions, updateUser, ...extra });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+    await user.click(within(screen.getByText("@joao").closest("tr")).getByRole("button", { name: "Editar" }));
+    await screen.findByText("Editar Usuário");
+  }
+  const quadro = () => screen.getByText("Acesso deste funcionário").closest(".perm-override");
+  const acesso = (nome) => within(quadro()).getByRole("button", { name: new RegExp(nome) });
+  const salvar = (user) => user.click(screen.getByText("Salvar Alterações"));
+
+  it("com a matriz lida, marcar um acesso guarda a exceção que a pessoa já tinha", async () => {
+    const user = userEvent.setup();
+    await editarJoao(user, MATRIZ);
+    expect(screen.queryByText(TRAVADO)).toBeNull();
+    expect(acesso("Relatórios")).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(acesso("Financeiro"));
+    await salvar(user);
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1));
+    expect(updateUser.mock.calls[0][1].permissions).toEqual({ relatorio: false, financeiro: true });
+  });
+
+  it("sem a matriz lida, os acessos e o Seguir o cargo ficam travados, a tela diz por quê, e salvar o resto guarda a exceção", async () => {
+    const user = userEvent.setup();
+    await editarJoao(user, {});
+
+    expect(within(quadro()).getByText(TRAVADO)).toBeInTheDocument();
+    for (const botao of within(quadro()).getAllByRole("button")) expect(botao).toBeDisabled();
+    expect(acesso("Financeiro")).toHaveAccessibleDescription(TRAVADO);
+    expect(within(quadro()).getByRole("button", { name: "Seguir o cargo" })).toHaveAccessibleDescription(TRAVADO);
+
+    await user.click(acesso("Financeiro"));
+    await user.click(within(quadro()).getByRole("button", { name: "Seguir o cargo" }));
+    await user.type(screen.getByPlaceholderText("Ex: João Silva"), " Silva");
+    await salvar(user);
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1));
+    // Antes do ajuste: { financeiro: true }, e o João voltava a ter Relatórios.
+    expect(updateUser.mock.calls[0][1]).toEqual(expect.objectContaining({ name: "João Silva", permissions: { relatorio: false } }));
+  });
+
+  it("enquanto a carga não termina, o quadro diz que está lendo, e os acessos esperam", async () => {
+    const user = userEvent.setup();
+    await editarJoao(user, {}, { loading: true });
+
+    expect(within(quadro()).getByText("Lendo as permissões dos cargos deste estabelecimento…")).toBeInTheDocument();
+    expect(screen.queryByText(TRAVADO)).toBeNull();
+    expect(acesso("Financeiro")).toBeDisabled();
   });
 });

@@ -75,8 +75,11 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
 - **A matriz "Permissões por cargo" só se edita depois de lida** (rodada 297). Marcar uma célula grava o cargo
   inteiro; se a leitura da matriz falhou, a tela teria só o padrão de fábrica, e a gravação apagaria o que o
   estabelecimento configurou nas outras células daquele cargo. Por isso Usuários diz que não conseguiu ler e trava
-  as células até a leitura dar certo. A matriz que falha também não vira o padrão de fábrica para quem está logado:
-  fica a última lida.
+  as células até a leitura dar certo. O quadro "Acesso deste funcionário" trava do mesmo jeito: a exceção da pessoa é
+  guardada como a diferença para o cargo, e contra o padrão de fábrica a exceção que coincide com ele sumiria ao
+  salvar. O resto do cadastro continua podendo ser salvo, com a exceção guardada como estava. A matriz que falha
+  também não vira o padrão de fábrica para quem está logado: fica a última lida deste estabelecimento. A de um
+  estabelecimento nunca monta a tela de outro, nem quando se entra com outra conta sem sair antes.
 - **Uma gravação recusada não tira ninguém do sistema por engano** (rodada 297). Quando o banco recusa uma gravação
   de Usuários, a sessão relê o próprio cadastro, e o cadastro desligado leva ao login. Se outra aba do mesmo navegador
   entrou com outra conta, a releitura não acontece: ela sairia com o login da outra pessoa e derrubaria a conta dela

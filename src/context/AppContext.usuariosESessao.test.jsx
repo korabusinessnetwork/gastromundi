@@ -610,6 +610,47 @@ describe("a matriz por cargo que a carga não conseguiu ler (ajuste da revisão 
     expect(sessao.atual.rolePermissions).toEqual({});
     expect(sessao.atual.currentUser.permissions.pdv).toBe(true);
   });
+
+  // Segunda volta do ajuste da revisão: a saída zerava só o estado da matriz, e a
+  // referência que a carga consulta só voltava a vazio depois da pintura.
+  it("a troca de estabelecimento pelo login, sem pintura entre a saída e a carga, não usa a matriz do anterior", async () => {
+    await abrir("/login");
+    await entrar("gerente-a");
+    // A matriz do A dá Relatórios e Financeiro ao garçom; o padrão de fábrica, não.
+    expect(sessao.atual.rolePermissions.garcom).toMatchObject({ relatorio: true, financeiro: true });
+
+    banco.tabelas[B].users.push({ id: 52, name: "Garçom do B", username: "garcom-b", role: "garcom", auth_id: "auth-garcom-b", active: true, permissions: null });
+    banco.erros.role_permissions = TEMPO_ESGOTADO;
+    // Entrar com a sessão do A em uso passa pela saída dela, e tudo no mesmo ato:
+    // o React não pinta entre a saída e a carga do B.
+    let resposta;
+    await act(async () => { resposta = await sessao.atual.login("admin-b", "SenhaCerta#123"); });
+    await respirar();
+
+    expect(resposta).toEqual({ ok: true });
+    expect(sessao.atual.currentUser.name).toBe("Admin do B");
+    expect(sessao.atual.rolePermissions).toEqual({});
+    // Antes do ajuste: true e true, da matriz do A.
+    const garcomDoB = sessao.atual.users.find((u) => u.id === 52);
+    expect(garcomDoB.permissions.relatorio).toBe(false);
+    expect(garcomDoB.permissions.financeiro).toBe(false);
+  });
+
+  it("a troca de estabelecimento pelo Sair e depois o login também não usa a matriz do anterior", async () => {
+    await abrir("/login");
+    await entrar("gerente-a");
+    await act(async () => { await sessao.atual.logout(); });
+    await respirar();
+
+    banco.tabelas[B].users.push({ id: 52, name: "Garçom do B", username: "garcom-b", role: "garcom", auth_id: "auth-garcom-b", active: true, permissions: null });
+    banco.erros.role_permissions = TEMPO_ESGOTADO;
+    expect(await entrar("admin-b")).toEqual({ ok: true });
+
+    expect(sessao.atual.rolePermissions).toEqual({});
+    const garcomDoB = sessao.atual.users.find((u) => u.id === 52);
+    expect(garcomDoB.permissions.relatorio).toBe(false);
+    expect(garcomDoB.permissions.financeiro).toBe(false);
+  });
 });
 
 describe("a sessão que abriu sem internet relê o cadastro quando o aparelho reconecta (ajuste da revisão da rodada 297, A-2)", () => {

@@ -28,6 +28,10 @@ const LOGIN_FIXO = "O login não muda depois de criado. Para outro login, crie o
 // isso apagaria o que o estabelecimento configurou nas outras células.
 const MATRIZ_LENDO = "Lendo as permissões dos cargos deste estabelecimento…";
 const MATRIZ_NAO_LIDA = "Não conseguimos ler as permissões dos cargos deste estabelecimento. Para não apagar o que já está salvo, elas ficam travadas até a leitura dar certo. Recarregue a página para tentar de novo.";
+// O mesmo vale para o quadro "Acesso deste funcionário" (segunda volta do ajuste da
+// revisão da rodada 297): a exceção da pessoa é gravada como a diferença para o
+// cargo, e a partir do padrão de fábrica a exceção que coincide com ele sumiria.
+const ACESSO_NAO_LIDO = "Não conseguimos ler as permissões dos cargos deste estabelecimento. Para não apagar o que já está salvo, o acesso deste funcionário fica travado até a leitura dar certo. O resto do cadastro pode ser salvo normalmente. Recarregue a página para tentar de novo.";
 
 export default function UsuariosTab({ sz }) {
   const { users, currentUser, addUser, updateUser, removeUser, rolePermissions, salvarPermissoesCargo, conferirMeuCadastro, loading } = useSessao();
@@ -237,8 +241,10 @@ export default function UsuariosTab({ sz }) {
 
   // Liga/desliga uma permissão do FUNCIONÁRIO no form. Guarda só o override
   // mínimo (diferença do cargo); volta a null quando iguala o cargo.
+  // Sem a matriz lida, a base é o padrão de fábrica, e a diferença para ele
+  // descartaria a exceção que coincide com o padrão: o quadro fica travado.
   const toggleOverridePerm = (key) => {
-    if (!isAdminReal || permissaoFixaDoCargo(form.role, key)) return;
+    if (!isAdminReal || !matrizLida || permissaoFixaDoCargo(form.role, key)) return;
     const desejado = { ...efetivoForm, [key]: !efetivoForm[key] };
     setF("permissions", calcularOverride(desejado, baseCargoForm));
   };
@@ -518,22 +524,34 @@ export default function UsuariosTab({ sz }) {
                   </div>
                 </div>
                 {ajusteForm && isAdminReal && (
-                  <button type="button" className="perm-override__reset" onClick={() => setF("permissions", null)}>
+                  <button
+                    type="button"
+                    className="perm-override__reset"
+                    disabled={!matrizLida}
+                    aria-describedby={matrizLida ? undefined : "usuarios-tab-acesso-nao-lido"}
+                    onClick={() => setF("permissions", null)}
+                  >
                     Seguir o cargo
                   </button>
                 )}
               </div>
+              {!matrizLida && (
+                <p id="usuarios-tab-acesso-nao-lido" className="usuarios-tab__matriz-nao-lida">
+                  {loading ? MATRIZ_LENDO : ACESSO_NAO_LIDO}
+                </p>
+              )}
               <div className="perm-override__grid">
                 {PERMISSION_KEYS.map(key => {
                   const on = !!efetivoForm[key];
                   const custom = !!ajusteForm && Object.prototype.hasOwnProperty.call(ajusteForm, key);
                   const fixa = permissaoFixaDoCargo(form.role, key);
+                  const motivos = [fixa && "usuarios-tab-acesso-fixo", !matrizLida && "usuarios-tab-acesso-nao-lido"].filter(Boolean);
                   return (
                     <button
                       key={key}
                       type="button"
-                      disabled={!isAdminReal || fixa}
-                      aria-describedby={fixa ? "usuarios-tab-acesso-fixo" : undefined}
+                      disabled={!isAdminReal || fixa || !matrizLida}
+                      aria-describedby={motivos.length > 0 ? motivos.join(" ") : undefined}
                       onClick={() => toggleOverridePerm(key)}
                       title={PERMISSION_DESCRICOES[key]}
                       aria-pressed={on}

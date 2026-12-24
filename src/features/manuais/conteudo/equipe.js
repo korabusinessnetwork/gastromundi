@@ -141,7 +141,7 @@ export const MANUAIS = [
           "O quadro passa a dizer “Personalizado, difere do cargo em algumas permissões.”",
           "Toque em “Salvar Alterações”.",
         ],
-        dica: "Só o Administrador mexe nas exceções. No cadastro de um administrador, “Configurações” fica sempre ligada: é por lá que ele cuida da equipe.",
+        dica: "Só o Administrador mexe nas exceções. No cadastro de um administrador, “Configurações” fica sempre ligada: é por lá que ele cuida da equipe. Se o quadro avisar que não conseguiu ler as permissões dos cargos, ele fica travado para não apagar a exceção que já está salva: o nome, o cargo e a senha continuam podendo ser salvos, e para mexer nos acessos recarregue a página.",
       },
       {
         titulo: "Voltar a seguir o cargo",

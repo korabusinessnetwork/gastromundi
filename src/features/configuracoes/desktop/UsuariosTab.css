@@ -47,3 +47,9 @@
   font-weight: 600;
   line-height: var(--lh-sm);
 }
+
+/* "Seguir o cargo" travado enquanto a matriz por cargo não foi lida. */
+.usuarios-tab .perm-override__reset:disabled {
+  cursor: not-allowed;
+  opacity: 0.75;
+}
