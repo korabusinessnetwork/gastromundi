@@ -1,3 +1,12 @@
+## Trava do Console (20270314) aplicada em produção, 2026-12-24
+- PR #335 mesclado na main em 2026-12-23 depois do CI verde. A migration ficou para o dia seguinte, porque a consulta de antes
+  trouxe um segundo cadastro de plataforma, sem conta de acesso, e o combinado com o dono era parar em qualquer diferença.
+- Antes: um super-admin ativo com conta (`console`), confirmado pelo dono; vigia sem diferença. O dono dizia ter entrado e a última
+  entrada não mudava: era a renovação de uma sessão já aberta, vista em auth.sessions.
+- Depois: só is_super_admin() mudou e só super_admin_ativo_no_cadastro() nasceu, iguais às da migration e com uma versão de cada;
+  dono das funções igual ao da tabela users; vigia sem diferença.
+- Aprendizado: last_sign_in_at só muda com usuário e senha digitados. Para saber se alguém está usando uma conta, olhar
+  a renovação da sessão.
 ## Rodadas 280 e 281, em paralelo: tela e servidor concordam (TD068) e espera guardada no celular (TD069), 2026-12-24
 - 280 (TD068): Usuários só do administrador na tela; cadeado do Relatório liberando de verdade (prova no cenário 160
   de que a RLS já entrega ao Caixa o que o Relatório mostra), só com a senha de outra pessoa, só naquela visita e

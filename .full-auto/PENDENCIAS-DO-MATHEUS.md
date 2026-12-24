@@ -21,13 +21,15 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## AC. O super-admin desligado perde na hora o acesso ao Console da Kora (rodada 260)
 
-1. **Publicar o app** (PR e merge). Ele funciona igual antes da migration.
-2. **Consulta só de leitura antes da migration** (specs/super-admin-ativo-no-cadastro.md, seção 8): tem de vir a linha "1. continua
+1. **[feito em 2026-12-23, PR #335]** **Publicar o app** (PR e merge). Ele funciona igual antes da migration.
+2. **[feito: o `console` continua; o cadastro antigo `plataforma`, sem conta de acesso, fica de fora e já não entrava]**
+   **Consulta só de leitura antes da migration** (specs/super-admin-ativo-no-cadastro.md, seção 8): tem de vir a linha "1. continua
    entrando no Console" com o seu login. Ela também lista quem ficaria de fora.
-3. **Aplicar a `20270314_super_admin_ativo_no_cadastro`.** Ela se recusa a entrar se fosse trancar todo mundo para fora.
-4. **Abrir o Console com o seu login** e conferir que a lista de estabelecimentos aparece.
+3. **[feito em 2026-12-24, com a sua autorização, e conferido]** **Aplicar a `20270314_super_admin_ativo_no_cadastro`.** Ela se recusa a entrar se fosse trancar todo mundo para fora.
+4. **FALTA: recarregar o Console com o seu login** e conferir que a lista de estabelecimentos aparece.
 5. Daqui para a frente, para tirar alguém da equipe da Kora, desligue o cadastro da pessoa. Bloquear só a conta em
    Authentication não vale na hora.
+6. Se quiser, desligar o cadastro antigo `plataforma`, que nunca teve login. Não atrapalha nada.
 
 ## AB. Botão Falar com a loja no WhatsApp (rodada 250 do delivery, 2026-12-23)
 

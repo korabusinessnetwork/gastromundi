@@ -30,6 +30,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Na aba Usuários, só o administrador vê os botões de criar, editar e excluir, que é o que o sistema deixa fazer. A aba Acessos do Relatório também ficou só do administrador." },
       { tipo: "corrigido", texto: "Excluir cliente agora é conferido pelo sistema: só o gerente ou o administrador exclui, nunca com fiado em aberto, e o botão espera a conferência do fiado terminar." },
       { tipo: "interno", texto: "Os manuais e as respostas do Jarvas foram atualizados com essas regras." },
+      { tipo: "interno", texto: "A conferência do cadastro da equipe da Kora no Console passou a valer no banco em uso." },
     ],
   },
   {
