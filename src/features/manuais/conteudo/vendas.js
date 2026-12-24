@@ -37,7 +37,7 @@ export const MANUAIS = [
           "Confira o “Total da comanda” e toque em “Lançar pedido”.",
           "Aparece “Pedido lançado!” e a tela volta para a lista. Se a impressão automática estiver ligada em “Configurações”, aba “Impressão”, a comanda sai na impressora da produção.",
         ],
-        dica: "O item só vai para a cozinha depois de “Lançar pedido”. Se tocar em “Voltar” com itens ainda não lançados, o sistema pergunta antes de apagar.",
+        dica: "O item só vai para a cozinha depois de “Lançar pedido”. Se tocar em “Voltar”, ou em “Sair” no menu, com itens ainda não lançados, o sistema pergunta antes de apagar: “Lançar e sair”, “Sair sem lançar” ou “Continuar no pedido”.",
       },
     ],
   },
@@ -370,7 +370,7 @@ export const MANUAIS = [
         titulo: "O que acontece depois",
         passos: [
           "A venda sai do saldo do dia, dos relatórios e do financeiro, e os produtos voltam ao estoque. Não dá para desfazer.",
-          "Se ficou algo para resolver, como uma nota fiscal a cancelar, a janela “Venda cancelada” diz o que fazer. Toque em “Entendi” depois de ler.",
+          "A janela “Venda cancelada” confirma qual venda saiu e o valor. Se ficou algo para resolver, como uma nota fiscal a cancelar, ela diz o que fazer. Toque em “Entendi” depois de ler.",
         ],
       },
     ],

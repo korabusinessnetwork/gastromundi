@@ -116,6 +116,33 @@ hora quem está esperando e há quanto tempo (rodada 252).
   20270312). Só as funções do banco gravam.
 - Fora desta regra: a página do Wi-Fi do caixa (Palm da Ponte) ainda não tem o botão.
 
+### O caixa sem aviso falso (rodada 293)
+Sete correções do QA de 24/12/2026 na Frente de Caixa e no celular. Spec: `specs/caixa-sem-aviso-falso.md`.
+
+- **Comanda em aberto é só do salão.** O aviso "N comandas em aberto", o número ao lado de "Frente de Caixa"
+  e a trava de "Fechar Caixa" contam só as comandas do salão (`comandasDoSalao`). O pedido de delivery em
+  andamento não trava o fechamento do caixa: ele tem o caminho dele, pela tela do delivery.
+- **Depois de cobrar, a tela de "Pagamento confirmado!" fica.** O troco e o "Imprimir comprovante" continuam
+  na tela até "Concluir". A comanda que este aparelho acabou de cobrar sai da lista de abertas, e isso não é
+  mais lido como "encerrada em outro dispositivo". A comanda encerrada de fato em outro aparelho continua com
+  o aviso, também quando o pagamento daqui falhou.
+- **Sair com itens não lançados pergunta antes**, no computador e no celular, com as mesmas escolhas do
+  Voltar: "Lançar e sair", "Sair sem lançar" e "Continuar no pedido". "Lançar e sair" só sai quando o pedido
+  foi gravado; se o lançamento falha, a pessoa fica na tela com o carrinho. No celular, "Lançar e sair" abre o
+  lançamento, porque falta dizer a comanda. Sem internet, o pedido vai para a fila do aparelho e o celular
+  não sai, como no envio das esperas (rodada 281). Com pedido em espera, "Sair sem lançar" ainda faz a
+  pergunta da espera, e "Lançar e sair" junta o carrinho às esperas e sai quando todos forem enviados.
+- **O indicador de internet não promete número.** Ele diz "Sem internet, há pedidos guardados para enviar" e
+  "Enviando os pedidos guardados...". A conta que chega a ele é de operações da fila (uma venda sem internet
+  são seis), e não do que a pessoa fez.
+- **As chaves 123 e ABC do teclado da mesa** (Lançar pedido, no celular) recebem o toque em 44 por 44 px,
+  sem mudar o desenho da pílula.
+- **Cancelar uma venda fechada termina com "Venda cancelada"**, dizendo qual venda saiu e o valor, toda venda,
+  inclusive a do delivery (que aparece pelo número do pedido). Se ficou algo para resolver, como a nota
+  fiscal, a mesma janela diz o que fazer.
+- **A venda guarda a mesa da comanda** em `vendas.mesa`. A venda rápida do celular e a comanda sem mesa
+  continuam sem mesa.
+
 ### Grupos de escolha (combo flexível e produto com seleção)
 Um **grupo de escolha** é a peça única por trás de "combo flexível" (o cliente
 monta o combo) e "produto com seleção" (o produto pede qual). O mesmo editor

@@ -4,11 +4,13 @@ import { createPortal } from "react-dom";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 
 // Pergunta antes de sair da comanda com itens que ainda não foram lançados.
-// Na correria um toque no Voltar apagava o carrinho inteiro sem aviso.
+// Na correria um toque no Voltar apagava o carrinho inteiro sem aviso. Desde a
+// rodada 293 (g18), o Sair do menu faz a mesma pergunta: as respostas vêm do
+// usePdv, que sabe se a saída é só da comanda ou também do sistema.
 export default function ConfirmarVoltar({ tela }) {
-  const { selected, cartItems, setConfirmVoltar, handleBack, handleLancar, salvando } = tela;
+  const { selected, cartItems, continuarNoPedido, sairSemLancar, lancarESair, salvando } = tela;
   const qtd = cartItems.reduce((soma, item) => soma + (Number(item.qty) || 1), 0);
-  const fechar = () => setConfirmVoltar(false);
+  const fechar = continuarNoPedido;
   return createPortal(
     <div {...fecharAoClicarFora(fechar)} className="pdv__confirm-overlay">
       <div className="pdv__confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="pdv-confirm-voltar-titulo">
@@ -32,7 +34,7 @@ export default function ConfirmarVoltar({ tela }) {
           <button
             type="button"
             autoFocus
-            onClick={() => { fechar(); handleLancar(); }}
+            onClick={lancarESair}
             disabled={salvando}
             className="pdv__modal-btn pdv__modal-btn--primario pdv__confirm-btn pdv__confirm-btn-lancar"
           >
@@ -40,7 +42,7 @@ export default function ConfirmarVoltar({ tela }) {
           </button>
           <button
             type="button"
-            onClick={() => { fechar(); handleBack(); }}
+            onClick={sairSemLancar}
             className="pdv__modal-btn pdv__modal-btn--secundario pdv__confirm-btn pdv__confirm-btn-descartar"
           >
             Sair sem lançar

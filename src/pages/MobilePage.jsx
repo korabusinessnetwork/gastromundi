@@ -42,6 +42,7 @@ import CarrinhoSheet from "@/pages/mobile/sheets/lancamento/CarrinhoSheet";
 import LancarSheet from "@/pages/mobile/sheets/lancamento/LancarSheet";
 import EsperasSheet from "@/pages/mobile/sheets/comanda/EsperasSheet";
 import SairComEsperas from "@/pages/mobile/sheets/comanda/SairComEsperas";
+import SairComCarrinho from "@/pages/mobile/sheets/lancamento/SairComCarrinho";
 import EscolhasSheet from "@/pages/mobile/sheets/escolhas/EscolhasSheet";
 import DetalheComandaSheet from "@/pages/mobile/sheets/comanda/DetalheComandaSheet";
 import { temTelaMobile } from "@/pages/mobile/modulos/registro";
@@ -525,6 +526,15 @@ export default function MobilePage() {
       />
 
       {janelaDeSair(revisarAntesDeSair)}
+
+      {/* Rodada 293: Sair com itens no carrinho pergunta antes, como o Voltar do computador. */}
+      <SairComCarrinho
+        aberto={tela.pedindoSairComCarrinho}
+        qtd={qtdTotal}
+        onLancar={tela.lancarESair}
+        onSairSemLancar={tela.sairSemLancar}
+        onContinuar={tela.continuarNoPedidoAoSair}
+      />
 
       <Toast msg={toast} />
     </div>

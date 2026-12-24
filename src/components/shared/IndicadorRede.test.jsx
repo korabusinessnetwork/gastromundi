@@ -22,13 +22,32 @@ describe("IndicadorRede", () => {
 
   it("enquanto algo sai, mostra o envio, e o aviso volta depois", () => {
     const { rerender } = render(<IndicadorRede online pendencias={2} aviso={AVISO} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Enviando 2 pedidos guardados...");
+    expect(screen.getByRole("status")).toHaveTextContent("Enviando os pedidos guardados...");
     rerender(<IndicadorRede online pendencias={0} aviso={AVISO} />);
     expect(screen.getByRole("status")).toHaveTextContent(AVISO);
   });
 
   it("sem internet, vale a frase da internet", () => {
     render(<IndicadorRede online={false} pendencias={1} aviso={AVISO} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Sem internet, 1 pedido guardado para enviar");
+    expect(screen.getByRole("status")).toHaveTextContent("Sem internet, há pedidos guardados para enviar");
+  });
+
+  it("sem internet e sem nada guardado, a frase de sempre", () => {
+    render(<IndicadorRede online={false} pendencias={0} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Sem internet, os pedidos ficam guardados aqui");
+  });
+
+  // Rodada 293 (g19, QA de 24/12/2026): sem internet, uma venda só virou "6
+  // pedidos guardados para enviar". O número que chega aqui conta as operações
+  // da fila (a comanda nova, os itens, a venda, a receita, a baixa de estoque e
+  // a comanda apagada), e não o que a pessoa fez. A frase não promete número.
+  it.each([
+    ["sem internet", false],
+    ["enviando", true],
+  ])("%s, a frase não mostra o número de operações da fila", (_caso, online) => {
+    render(<IndicadorRede online={online} pendencias={6} />);
+    const texto = screen.getByRole("status").textContent;
+    expect(texto).not.toMatch(/\d/);
+    expect(texto).toMatch(/pedidos guardados/);
   });
 });

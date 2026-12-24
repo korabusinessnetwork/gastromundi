@@ -493,13 +493,16 @@
 /* Rótulo (+ toggle 123/ABC na mesa) numa linha só. As DUAS colunas usam
    este mesmo cabeçalho de altura fixa: assim as telinhas de comanda e mesa
    ficam no mesmo nível, mesmo que um rótulo seja maior que o outro. O
-   rótulo nunca quebra (nowrap + ellipsis) pra não empurrar a telinha. */
+   rótulo nunca quebra (nowrap + ellipsis) pra não empurrar a telinha.
+   Rodada 293 (g22): a linha tem a altura do alvo de toque, para a camada de
+   toque das chaves 123/ABC caber nela inteira, sem ser cortada pelo corpo da
+   folha (que rola) e sem cobrir a borda de cima da telinha da mesa. */
 .lancar-sheet__rotulo-linha {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 30px;
+  min-height: var(--tap-min);
 }
 
 .lancar-sheet__rotulo-linha .lancar-sheet__rotulo {
@@ -510,7 +513,10 @@
 }
 
 /* Segmentado 123 / ABC — alterna o teclado da mesa sem sumir com a
-   telinha. Mesmo desenho de "pílula" do resto do app. */
+   telinha. Mesmo desenho de "pílula" do resto do app.
+   Rodada 293 (g22): cada chave recebe o toque em 44x44 px
+   (docs/02_DESIGN_SYSTEM/ESPACAMENTOS.md). A largura é a da própria chave; a
+   altura vem do ::before abaixo, invisível, e a pílula continua baixa. */
 .lancar-sheet__toggle {
   display: inline-flex;
   padding: 2px;
@@ -520,7 +526,8 @@
 }
 
 .lancar-sheet__toggle-opcao {
-  min-width: 30px;
+  position: relative;
+  min-width: var(--tap-min);
   min-height: 24px;
   padding: 0 6px;
   border: none;
@@ -532,6 +539,18 @@
   font-weight: 700;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+/* A área de toque de 44 px de altura, centrada na chave. Não pinta nada: o
+   toque nela é da chave (o ::before é parte do botão). */
+.lancar-sheet__toggle-opcao::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: var(--tap-min);
+  transform: translateY(-50%);
 }
 
 .lancar-sheet__toggle-opcao--ativa {

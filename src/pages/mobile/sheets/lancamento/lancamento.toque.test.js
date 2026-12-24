@@ -1,0 +1,72 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "fs";
+import { join } from "path";
+
+/**
+ * Rodada 293 (g22, QA de 24/12/2026): as chaves 123 e ABC do teclado da mesa,
+ * no Lançar pedido do celular, tinham 32x24 e 38x24 px (toque de 31x23 e
+ * 37x23), quando a regra do produto pede 44x44 em interface de toque
+ * (docs/02_DESIGN_SYSTEM/ESPACAMENTOS.md). A tecla 7 do mesmo teclado tem
+ * 109x64.
+ *
+ * O alvo cresce sem mudar o desenho da pílula: cada chave ganha a largura do
+ * alvo, e a altura vem de uma camada invisível (::before) de 44 px centrada
+ * nela. A linha do rótulo passa a ter a mesma altura, para a camada não ser
+ * cortada pelo corpo da folha (que rola) nem cobrir a telinha da mesa logo
+ * abaixo. As duas colunas usam a mesma linha, e as telinhas continuam
+ * alinhadas.
+ *
+ * jsdom não faz layout: o guard lê o CSS. A medida no navegador está no spec
+ * (specs/caixa-sem-aviso-falso.md).
+ */
+
+const css = readFileSync(join(__dirname, "lancamento.css"), "utf8")
+  .replace(/\/\*[\s\S]*?\*\//g, "");
+
+/** As declarações da regra `seletor { ... }`, como mapa propriedade -> valor. */
+function regra(seletor) {
+  const escapado = seletor.replace(/[.*+?^${}()|[\]\\:]/g, "\\$&");
+  const achou = css.match(new RegExp(`(?:^|\\})\\s*${escapado}\\s*\\{([^}]*)\\}`));
+  if (!achou) return null;
+  return Object.fromEntries(
+    achou[1].split(";").map((d) => d.trim()).filter(Boolean).map((d) => {
+      const i = d.indexOf(":");
+      return [d.slice(0, i).trim(), d.slice(i + 1).trim()];
+    }),
+  );
+}
+
+const ALVO = /^(?:var\(--tap-min\)|44px)$/;
+
+describe("o teclado da mesa no celular tem chaves 123 e ABC de 44 px de toque (g22)", () => {
+  it("cada chave tem a largura do alvo e serve de base para a camada de toque", () => {
+    const chave = regra(".lancar-sheet__toggle-opcao");
+    expect(chave).not.toBeNull();
+    expect(chave["min-width"]).toMatch(ALVO);
+    expect(chave.position).toBe("relative");
+  });
+
+  it("a altura do toque vem de uma camada invisível de 44 px, centrada na chave", () => {
+    const camada = regra(".lancar-sheet__toggle-opcao::before");
+    expect(camada).not.toBeNull();
+    expect(camada.content).toBe('""');
+    expect(camada.position).toBe("absolute");
+    expect(camada.height).toMatch(ALVO);
+    expect(camada.top).toBe("50%");
+    expect(camada.transform).toBe("translateY(-50%)");
+    // Invisível: não pinta nada por cima da pílula.
+    expect(camada.background).toBeUndefined();
+    expect(camada["background-color"]).toBeUndefined();
+  });
+
+  it("o desenho da pílula não muda de altura: a chave continua baixa", () => {
+    const chave = regra(".lancar-sheet__toggle-opcao");
+    expect(chave["min-height"]).toBe("24px");
+    expect(chave.height).toBeUndefined();
+  });
+
+  it("a linha do rótulo tem a altura do alvo, nas duas colunas", () => {
+    const linha = regra(".lancar-sheet__rotulo-linha");
+    expect(linha["min-height"]).toMatch(ALVO);
+  });
+});

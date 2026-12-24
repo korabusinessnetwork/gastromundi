@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { useSessao, useOffline, useConfig, useCatalogo, useComandas, useCaixa } from "@/context/AppContext";
 import { logAction } from "@/features/auditoria/dados/logger";
@@ -32,7 +32,7 @@ import { formatarReais } from "@/lib/dinheiro";
 import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandas";
 // Estado e ações da Frente de Caixa: comandas, carrinho, lançamento, finalização,
 // cancelamento, mesa, cliente, leitor de código de barras e combos.
-export function usePdv({ notify }) {
+export function usePdv({ notify, registrarGuardaDeSaida }) {
   const { currentUser, users, loading: bootstrapLoading } = useSessao();
   const { aindaComQuemPediu } = useOffline();
   const { metodosCustom, diasAlertaValidade, modoPdv } = useConfig();
@@ -132,6 +132,13 @@ export function usePdv({ notify }) {
   // ── Combos ativos e grupos de escolha (B4), com o estado da carga ──
   const { combos, setCombos, gruposPorProduto, cargaOpcoes, tentarCarregarOpcoes } = useOpcoesDeVenda();
 
+  // A comanda que ESTE aparelho acabou de cobrar (rodada 293, g6). A venda tira
+  // a comanda da lista na hora (removePending), e o checkout fica na venda
+  // concluída, com o troco e o comprovante, até o Concluir. Sem esta marca, o
+  // fim do salvando fazia o efeito abaixo tomar a saída por um encerramento em
+  // outro aparelho e derrubar a tela de sucesso com um aviso falso.
+  const cobradaAqui = useRef(null);
+
   // ── Ressincroniza a comanda aberta com o realtime ─────────────
   // Sem isto, `selected` fica congelado no snapshot de quando a comanda
   // foi aberta: itens lançados pelo Palm não entravam na conta e a
@@ -147,6 +154,7 @@ export function usePdv({ notify }) {
     // transferir) navegam por conta própria — só reagimos quando foi
     // OUTRO dispositivo que encerrou, para não cobrar de novo.
     if (salvando || transferindo || cancelandoComanda) return;
+    if (cobradaAqui.current === selected.id) return;
     setSelected(null);
     setCartItems([]);
     setMode("grid");
@@ -303,6 +311,7 @@ export function usePdv({ notify }) {
   };
 
   const handleBack = () => {
+    cobradaAqui.current = null;
     setBuscaComanda("");
     setMode("grid");
     setSelected(null);
@@ -313,8 +322,47 @@ export function usePdv({ notify }) {
   // porque é ele que fecha a tela depois de lançar ou cancelar; só o toque
   // do operador, com itens ainda não lançados, pergunta antes de apagar.
   const pedirVoltar = () => {
+    saidaDoSistema.current = null;
     if (cartItems.length > 0) { setConfirmVoltar(true); return; }
     handleBack();
+  };
+
+  // Rodada 293 (g18): o Sair do menu, com itens ainda não lançados, faz a mesma
+  // pergunta do Voltar. A guarda fica registrada no layout enquanto a Frente de
+  // Caixa está na tela; a saída pedida espera a resposta aqui. Lê o carrinho de
+  // agora por um ref, porque o layout guarda a função de quando ela entrou.
+  const saidaDoSistema = useRef(null);
+  const carrinhoAgora = useRef(cartItems);
+  carrinhoAgora.current = cartItems;
+  useEffect(() => {
+    if (!registrarGuardaDeSaida) return undefined;
+    return registrarGuardaDeSaida((sair) => {
+      if (carrinhoAgora.current.length === 0) return false;
+      saidaDoSistema.current = sair;
+      setConfirmVoltar(true);
+      return true;
+    });
+  }, [registrarGuardaDeSaida, setConfirmVoltar]);
+
+  // As três respostas da pergunta. Do Voltar, "sair" é voltar para a lista; do
+  // Sair do menu, é também sair do sistema, depois de lançar ou de descartar.
+  const fecharPerguntaDeSair = () => {
+    const sair = saidaDoSistema.current;
+    saidaDoSistema.current = null;
+    setConfirmVoltar(false);
+    return sair;
+  };
+  const continuarNoPedido = () => { fecharPerguntaDeSair(); };
+  const sairSemLancar = () => {
+    const sair = fecharPerguntaDeSair();
+    handleBack();
+    sair?.();
+  };
+  // Lançamento que falha não sai: o item fica no carrinho e o aviso diz que
+  // nada foi salvo (handleLancar).
+  const lancarESair = async () => {
+    const sair = fecharPerguntaDeSair();
+    if (await handleLancar()) sair?.();
   };
 
   // ── Adicionar produto ao carrinho ──────────────────────────────
@@ -357,9 +405,11 @@ export function usePdv({ notify }) {
   };
 
   // ── Lançar pedido → acumula itens no Supabase ────────────────
+  // Devolve se lançou: o "Lançar e sair" do Sair do menu só sai quando o
+  // pedido foi gravado (rodada 293, g18).
   const handleLancar = async () => {
-    if (!selected || cartItems.length === 0 || salvando) return;
-    if (bloqueio) { notify?.(`${fmtComanda(selected.comanda)} está em uso por ${bloqueio.nome}.`, "err"); return; }
+    if (!selected || cartItems.length === 0 || salvando) return false;
+    if (bloqueio) { notify?.(`${fmtComanda(selected.comanda)} está em uso por ${bloqueio.nome}.`, "err"); return false; }
     setSalvando(true);
     try {
       // Persiste comanda se ainda for virtual
@@ -399,9 +449,11 @@ export function usePdv({ notify }) {
       setToast(true);
       setTimeout(() => setToast(false), 6000);
       handleBack();
+      return true;
     } catch (err) {
       console.error("Erro ao lançar pedido:", resumoErro(err));
       notify?.("Erro ao lançar o pedido, nada foi salvo. Tente novamente.", "err");
+      return false;
     } finally {
       setSalvando(false);
     }
@@ -456,6 +508,11 @@ export function usePdv({ notify }) {
       });
       // Não volta sozinho: o checkout mostra a venda concluída, com o botão
       // de imprimir o comprovante, e só sai quando o operador toca Concluir.
+      // Marcada antes do finally: quando o salvando cai, a comanda que saiu da
+      // lista é a que este aparelho cobrou, e não há o que avisar (g6). Só no
+      // sucesso: na falha, a comanda que some foi encerrada por outro aparelho,
+      // e o aviso continua valendo para não cobrar duas vezes.
+      cobradaAqui.current = selected.id;
       return { error: null };
     } catch (err) {
       // Só o resumo mascarado: o objeto cru leva o payload da cobrança
@@ -632,7 +689,7 @@ export function usePdv({ notify }) {
     bloqueio, abrirTransferir, handleTransferir, sz, isMob, isCel, location, emPainel,
     painelEnxuto, abertas, travaAtiva, emUsoPorOutro, handleSelectComanda, abrirEditarMesa,
     handleConfirmarMesa, abrirClienteComanda, handleConfirmarClienteComanda, handleBack,
-    pedirVoltar, confirmVoltar, setConfirmVoltar,
+    pedirVoltar, confirmVoltar, setConfirmVoltar, continuarNoPedido, sairSemLancar, lancarESair,
     handleAddProduct, handleBarcodeScan, handleChangeQty, handleChangeObs, handleLancar,
     handleFinalizar, handleConfirmPayment, handleRemoverItemCheckout, handleOpenEmpty,
     persistirVirtual, handleNovaComanda, notify, modoPdv,
