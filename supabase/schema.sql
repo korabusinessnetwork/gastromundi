@@ -687,7 +687,12 @@ CREATE TABLE public.venda_itens (
   cancelamento_autorizado_por text,
   CONSTRAINT venda_itens_composicao_valida CHECK (
     composicao IS NULL OR (jsonb_typeof(composicao) = 'object' AND octet_length(composicao::text) <= 16384)
-  )
+  ),
+  -- 20270411: NaN passava por preco >= 0 e qtd > 0 (20270118). O teto da
+  -- quantidade barra também infinito e o número enorme que derruba o relatório. As
+  -- duas entraram NOT VALID, como a de venda_pagamentos.
+  CONSTRAINT venda_itens_preco_e_numero CHECK (preco <> 'NaN'::numeric),
+  CONSTRAINT venda_itens_qtd_e_numero CHECK (qtd < 1e309)
 );
 CREATE INDEX venda_itens_venda_id_idx   ON public.venda_itens (venda_id);
 CREATE INDEX venda_itens_product_id_idx ON public.venda_itens (product_id);
@@ -697,7 +702,8 @@ CREATE TABLE public.venda_pagamentos (
   venda_id  text    NOT NULL REFERENCES public.vendas(id) ON DELETE CASCADE,
   metodo    text    NOT NULL,
   valor     numeric(12,2) NOT NULL,
-  tenant_id uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
+  tenant_id uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id), -- 20260724
+  CONSTRAINT venda_pagamentos_valor_e_numero CHECK (valor <> 'NaN'::numeric) -- 20270411, NOT VALID
 );
 CREATE INDEX venda_pagamentos_venda_id_idx ON public.venda_pagamentos (venda_id);
 CREATE INDEX venda_pagamentos_metodo_idx   ON public.venda_pagamentos (metodo);

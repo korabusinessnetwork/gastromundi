@@ -50,6 +50,17 @@ describe("os pedidos que valem", () => {
     expect(aplicarPedido({}, {})).toEqual({});
     expect(pedidosDaLista(null)).toEqual({});
   });
+
+  // Ajuste da rodada 291: o id da comanda é texto do banco. Num objeto comum,
+  // contas["constructor"] é uma função, e a comanda aparecia como conta pedida.
+  it.each(["constructor", "__proto__", "toString"])("a comanda de id %s só pediu a conta quando há pedido dela", (id) => {
+    const abertas = [{ id }, comanda("c7")];
+    const semPedido = contasDasComandas(pedidosDaLista([pedido()]), abertas);
+    expect(comandasQuePediram(abertas, semPedido).map((c) => c.id)).toEqual(["c7"]);
+    const comPedido = contasDasComandas(pedidosDaLista([pedido({ id: "p5", comanda_id: id }), pedido()]), abertas);
+    expect(comandasQuePediram(abertas, comPedido).map((c) => c.id)).toEqual([id, "c7"]);
+    expect(comPedido[id].id).toBe("p5");
+  });
 });
 
 describe("como terminou o último pedido", () => {

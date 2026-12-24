@@ -115,7 +115,7 @@ export function useContasPedidas({ aoChegar, comandaDaFolha = null } = {}) {
   // O último pedido que esta tela viu aberto em cada comanda. Não sai de
   // `pedidos`: o que o caixa encerrou com o tempo real fora do ar só some da
   // lista relida, sem dizer que existiu.
-  const vistoAberto = useRef({});
+  const vistoAberto = useRef(Object.create(null));
   for (const pedido of Object.values(contas)) vistoAberto.current[pedido.comanda_id] = pedido;
   // Como terminou o último pedido da comanda. null com um pedido aberto, e quando
   // o último sumiu sem dizer como: o desfecho mais velho que se conhece não serve.

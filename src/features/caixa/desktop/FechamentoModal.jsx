@@ -13,7 +13,7 @@ import { METODOS_POR_ID } from "@/constants/metodosPagamento";
 
 
 import { formatarReais } from "@/lib/dinheiro";
-import { conferirFechamento, LIMITE_SEM_JUSTIFICATIVA } from "@/features/caixa/regras/conferenciaFechamento";
+import { conferirFechamento, ajudaDasFormasDeFora, LIMITE_SEM_JUSTIFICATIVA } from "@/features/caixa/regras/conferenciaFechamento";
 import { inicioSessao, vendasDaSessao } from "@/features/caixa/regras/sessao";
 function fmtR(v) { return formatarReais(v ?? 0); }
 function parsVal(s) { return Math.max(0, parseFloat(String(s ?? "").replace(",", ".")) || 0); }
@@ -272,7 +272,10 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
                   diferença não fechava — agora fica claro que o valor está
                   fora da conferência, e o que fazer para trazê-lo para dentro. */}
               <div className="fechamento-modal__banner-ajuda">
-                Fica fora da conferência do caixa. Ative o método em Configurações para conferi-lo aqui.
+                {ajudaDasFormasDeFora(Object.keys(naoMapeados).map(id => ({
+                  nome: rotuloMetodo(id, customLabels),
+                  noCadastro: Object.hasOwn(METODOS_POR_ID, id) || Object.hasOwn(customLabels, id),
+                })))}
               </div>
             </div>
           </div>

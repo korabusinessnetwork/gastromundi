@@ -99,7 +99,7 @@ export function normalizarPagamentos(sale) {
 }
 
 // Valor em texto ("10.50") soma como número em vez de emendar texto, e o que não
-// é número (o banco aceita "NaN") conta zero.
+// é número conta zero: o banco aceitava "NaN" até a 20270411, e o que entrou fica.
 const numero = (valor) => {
   const n = Number(valor);
   return Number.isFinite(n) ? n : 0;

@@ -321,6 +321,38 @@ describe("FechamentoModal, venda com uma forma de pagamento estranha (rodada 291
   });
 });
 
+// Ajuste da rodada 291: o aviso mandava ativar em Configurações também a forma que não
+// existe lá, e quem fecha o caixa procurava um botão que não há.
+describe("FechamentoModal, o que fazer com a forma que ficou fora da conferência", () => {
+  const NAO_EXISTE = "Fica fora da conferência do caixa. Essa forma não existe no cadastro: confira a venda em Relatórios, Vendas.";
+  const ajuda = (...formas) => {
+    montar({ sales: [venda(1, [{ metodo: "dinheiro", valor: 50 }, ...formas.map((metodo) => ({ metodo, valor: 20 }))])] });
+    return document.querySelector(".fechamento-modal__banner-ajuda").textContent;
+  };
+  const CIELO = { id: "custom_cielo_1", label: "Cielo" };
+
+  it.each([["de fábrica", "pix"], ["criada pelo estabelecimento", CIELO.id]])("forma %s, desligada: ativar resolve", (_qual, metodo) => {
+    setAppMock({ meiosPagamento: ["dinheiro"], metodosCustom: [CIELO] });
+    expect(ajuda(metodo)).toBe("Fica fora da conferência do caixa. Ative o método em Configurações para conferi-lo aqui.");
+  });
+
+  it.each(["constructor", "__proto__", "", "Dinheiro", "fiado", "custom_apagada_2"])("%j não existe no cadastro: conferir a venda", (metodo) => {
+    setAppMock({ meiosPagamento: ["dinheiro"], metodosCustom: [CIELO] });
+    expect(ajuda(metodo)).toBe(NAO_EXISTE);
+  });
+
+  it("mais de uma que não existe: no plural", () => {
+    expect(ajuda("constructor", "fiado"))
+      .toBe("Fica fora da conferência do caixa. Essas formas não existem no cadastro: confira as vendas em Relatórios, Vendas.");
+  });
+
+  it("uma de cada: a frase diz qual é qual", () => {
+    setAppMock({ meiosPagamento: ["dinheiro"], metodosCustom: [CIELO] });
+    expect(ajuda("pix", CIELO.id, "constructor"))
+      .toBe("Fica fora da conferência do caixa. Ative em Configurações para conferir aqui: Pix, Cielo. Não existe no cadastro, confira a venda em Relatórios, Vendas: constructor.");
+  });
+});
+
 // Nenhum total muda para venda normal: a conta de antes, copiada, contra o que a
 // janela grava agora, em sessões sorteadas (sempre as mesmas).
 describe("FechamentoModal, a conta de antes e a de agora em sessões sorteadas (rodada 291)", () => {

@@ -185,12 +185,14 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         pagamentosData = pagamentosRes.data ?? [];
       }
 
-      const itensPorVenda = {};
+      // Sem protótipo (rodada 291): o banco aceita qualquer texto como id da venda, e num
+      // objeto comum a de id "constructor" derrubava a leitura de todas.
+      const itensPorVenda = Object.create(null);
       for (const item of itensData) {
         if (!itensPorVenda[item.venda_id]) itensPorVenda[item.venda_id] = [];
         itensPorVenda[item.venda_id].push(item);
       }
-      const pagamentosPorVenda = {};
+      const pagamentosPorVenda = Object.create(null);
       for (const pag of pagamentosData) {
         if (!pagamentosPorVenda[pag.venda_id]) pagamentosPorVenda[pag.venda_id] = [];
         pagamentosPorVenda[pag.venda_id].push(pag);

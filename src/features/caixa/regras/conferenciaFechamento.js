@@ -18,3 +18,25 @@ export function conferirFechamento({ meios, conferido, diferenca, observacao, li
   const precisaJustificar = Math.abs(Number(diferenca) || 0) > limite + 0.005 && !String(observacao ?? "").trim();
   return { faltamContar, precisaJustificar, podeFechar: faltamContar.length === 0 && !precisaJustificar };
 }
+
+/**
+ * O que fazer com o valor que ficou fora da conferência. A forma que está no cadastro
+ * (de fábrica ou criada pelo estabelecimento) só precisa ser ativada. A que não está,
+ * como a apagada ou a que veio só na venda, não tem o que ativar: olha-se a venda.
+ *
+ * @param {Array<{nome: string, noCadastro: boolean}>} formas
+ * @returns {string}
+ */
+export function ajudaDasFormasDeFora(formas) {
+  const nomes = (noCadastro) => formas.filter((f) => f.noCadastro === noCadastro).map((f) => f.nome);
+  const ativar = nomes(true);
+  const conferir = nomes(false);
+  const fora = "Fica fora da conferência do caixa.";
+  if (conferir.length === 0) return `${fora} Ative o método em Configurações para conferi-lo aqui.`;
+  if (ativar.length > 0) {
+    return `${fora} Ative em Configurações para conferir aqui: ${ativar.join(", ")}. Não existe no cadastro, confira a venda em Relatórios, Vendas: ${conferir.join(", ")}.`;
+  }
+  return conferir.length === 1
+    ? `${fora} Essa forma não existe no cadastro: confira a venda em Relatórios, Vendas.`
+    : `${fora} Essas formas não existem no cadastro: confira as vendas em Relatórios, Vendas.`;
+}

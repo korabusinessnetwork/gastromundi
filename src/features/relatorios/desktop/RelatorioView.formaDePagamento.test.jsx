@@ -112,6 +112,20 @@ describe("aba Vendas, formas do estabelecimento", () => {
     expect(exportado.xlsx[0].rows[0].slice(1)).toEqual([1, "50.00", "0.00", "0.00", "20.00", "70.00", "70.00"]);
   });
 
+  // O rodapé pula as formas com um colSpan: se ele não acompanha a coluna Outras formas,
+  // o total do período aparece embaixo de outra coluna.
+  it.each([["sem", "pix", 8], ["com", "constructor", 9]])("%s a coluna Outras formas, o rodapé tem a largura do cabeçalho e o total fica embaixo de Total", (_qual, forma, colunas) => {
+    abrir({ sales: [vendaComForma(forma)] });
+    fireEvent.click(screen.getByText("Por dia"));
+    const cabecalho = textos("thead th");
+    const rodape = [...document.querySelectorAll("tfoot td")];
+    const largura = (celulas) => celulas.reduce((soma, td) => soma + td.colSpan, 0);
+    expect(cabecalho).toHaveLength(colunas);
+    expect(largura(rodape)).toBe(colunas);
+    const total = rodape.findIndex((td) => td.textContent.trim() === "R$ 70,00");
+    expect(largura(rodape.slice(0, total))).toBe(cabecalho.indexOf("Total"));
+  });
+
   it("a forma criada pelo estabelecimento, quando é a mais usada, aparece com o nome que ele deu", () => {
     abrir({
       sales: [vendaComForma("custom_vale_1", { pagamentos: [{ metodo: "custom_vale_1", valor: 70 }] })],

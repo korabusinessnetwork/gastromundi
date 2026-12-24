@@ -55,9 +55,9 @@ const tela = () => (
     <MemoryRouter><PDVView notify={notify} /></MemoryRouter>
   </CentralPedidosDelivery.Provider>
 );
-async function montar(pedidos = []) {
+async function montar(pedidos = [], pending = [comanda("ORDEM7", "7"), comanda("ORDEM9", "9")]) {
   mock.supabase.setTableResult("pedidos_de_conta", { data: pedidos, error: null });
-  app = setAppMock({ caixaAberto: true, pending: [comanda("ORDEM7", "7"), comanda("ORDEM9", "9")], products: [{ id: 1, name: "Chope", price: 12, category: "Bebidas" }] });
+  app = setAppMock({ caixaAberto: true, pending, products: [{ id: 1, name: "Chope", price: 12, category: "Bebidas" }] });
   render(tela());
   await waitFor(() => expect(mock.supabase.channel.mock.calls.map(([n]) => n)).toContain(CANAL));
 }
@@ -90,6 +90,14 @@ describe("Frente de Caixa, mesa que pediu a conta", () => {
     expect(primeiroCartao()).toHaveTextContent("Bruno avisou");
     expect(notify).not.toHaveBeenCalled();
     expect(som.tocar).not.toHaveBeenCalled();
+  });
+
+  // Ajuste da rodada 291: o id da comanda é texto do banco.
+  it.each(["constructor", "__proto__", "toString"])("comanda de id %s sem pedido: não aparece como conta pedida, nem avisa", async (id) => {
+    await montar([], [comanda(id, "7"), comanda("ORDEM9", "9")]);
+    expect(await screen.findByText("2 comandas em aberto")).toBeInTheDocument();
+    expect(screen.queryByText(/pediu a conta/i)).not.toBeInTheDocument();
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it("chegando agora, avisa de forma discreta com o som que o sistema já tem", async () => {
