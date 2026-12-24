@@ -41,6 +41,7 @@ vi.mock("@/context/AppContext", () => {
 });
 
 import RelatorioView from "./RelatorioView";
+import { emReais, textoDaCelula } from "@/features/relatorios/regras/celulasExportadas";
 
 /** R$ 70 vendidos com R$ 20 em fiado: só R$ 50 podiam ser contados na gaveta. */
 const COM_FIADO = {
@@ -128,8 +129,9 @@ describe("RelatorioView, fechamentos com método sem conferência (Run 1)", () =
 
     const esperadoIdx = headers.indexOf("Esperado em Caixa (R$)");
     const difIdx = headers.indexOf("Diferença (R$)");
-    expect(rows[0][esperadoIdx]).toBe("50.00");
-    expect(rows[0][difIdx]).toBe("0.00"); // antes: "-20.00"
+    // Rodada 294 (g13): o valor vai como número para a planilha, não como texto.
+    expect(rows[0][esperadoIdx]).toEqual(emReais(50));
+    expect(rows[0][difIdx]).toEqual(emReais(0, { comSinal: true })); // antes: "-20.00"
   });
 
   it("o PDF sai com as mesmas colunas da planilha", () => {
@@ -138,7 +140,8 @@ describe("RelatorioView, fechamentos com método sem conferência (Run 1)", () =
 
     expect(exportado.pdf).toHaveLength(1);
     expect(exportado.pdf[0].headers).toContain("Esperado em Caixa (R$)");
-    expect(exportado.pdf[0].rows[0]).toContain("50.00");
+    // No PDF o mesmo valor sai em texto, como sempre: "50.00".
+    expect(exportado.pdf[0].rows[0].map(textoDaCelula)).toContain("50.00");
   });
 });
 

@@ -2,6 +2,7 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import { MARCA_PLATAFORMA } from "@/lib/tema";
+import { textoDaCelula, celulaDaPlanilha } from "@/features/relatorios/regras/celulasExportadas";
 
 // Fallback quando o chamador não informa a identidade do tenant
 // (white-label, decisão 017): nunca assumir a marca de um cliente. Ele
@@ -20,7 +21,7 @@ function periodoLabel(periodo) {
  * Exports tabular data as a PDF file.
  * @param {string}   titulo    - Report title (also used as filename base)
  * @param {string[]} headers   - Column header strings
- * @param {Array[]}  rows      - Row arrays (values are converted to strings)
+ * @param {Array[]}  rows      - Row arrays (values are converted to strings; emReais/emPercentual viram texto com casas fixas)
  * @param {string}   periodo   - Period key for subtitle
  * @param {object}   [opts]    - { landscape: bool, totais: string, empresa: string }
  */
@@ -54,7 +55,7 @@ export function exportToPDF(titulo, headers, rows, periodo, opts = {}) {
   // ── Tabela ───────────────────────────────────────────────────
   autoTable(doc, {
     head:     [headers],
-    body:     rows.map(r => r.map(v => v == null ? "—" : String(v))),
+    body:     rows.map(r => r.map(textoDaCelula)),
     startY:   35,
     margin:   { left: 14, right: 14 },
     styles:         { fontSize: 8.5, cellPadding: 3.5, valign: "middle" },
@@ -76,20 +77,45 @@ export function exportToPDF(titulo, headers, rows, periodo, opts = {}) {
 }
 
 /**
+ * Largura de cada coluna da planilha, pelo texto mais longo dela. Sem isto, o
+ * Excel abre a coluna estreita e mostra "####" no lugar do valor em R$ que não
+ * cabe (o número com formato não transborda para a célula do lado, como o
+ * texto). A linha do cabeçalho com a empresa e o período fica de fora da conta.
+ */
+function largurasDasColunas(linhas) {
+  const larguras = [];
+  for (const linha of linhas) {
+    linha.forEach((celula, i) => {
+      if (celula == null) return;
+      const texto = typeof celula === "object" && celula.z
+        ? XLSX.SSF.format(celula.z, celula.v)
+        : String(typeof celula === "object" ? celula.v : celula);
+      larguras[i] = Math.max(larguras[i] ?? 0, texto.length);
+    });
+  }
+  return Array.from(larguras, (n) => ({ wch: Math.min(Math.max((n ?? 0) + 2, 8), 50) }));
+}
+
+/**
  * Exports tabular data as an XLSX file.
  * @param {string}   titulo    - Sheet name and filename base
  * @param {string[]} headers   - Column header strings
- * @param {Array[]}  rows      - Row arrays
+ * @param {Array[]}  rows      - Row arrays (emReais/emPercentual viram número com formato)
  * @param {string}   periodo   - Period key
- * @param {object}   [opts]    - { empresa: string }
+ * @param {object}   [opts]    - { empresa: string, linhaDeTotal: Array }
+ *
+ * `linhaDeTotal` é a última linha da planilha, o rodapé que o PDF escreve em
+ * `totais`, com o total como número (rodada 294, g20).
  */
 export function exportToXLSX(titulo, headers, rows, periodo, opts = {}) {
   const empresa  = opts.empresa || EMPRESA_FALLBACK;
   const metaRow  = [`${empresa}, ${titulo}`, "", "", `Período: ${periodoLabel(periodo)}`, "", `Gerado em: ${new Date().toLocaleString("pt-BR")}`];
   const emptyRow = [];
 
-  const data = [metaRow, emptyRow, headers, ...rows];
-  const ws   = XLSX.utils.aoa_to_sheet(data);
+  const tabela = [headers, ...rows, ...(opts.linhaDeTotal ? [opts.linhaDeTotal] : [])]
+    .map((linha) => linha.map(celulaDaPlanilha));
+  const ws   = XLSX.utils.aoa_to_sheet([metaRow, emptyRow, ...tabela]);
+  ws["!cols"] = largurasDasColunas(tabela);
   const wb   = XLSX.utils.book_new();
 
   XLSX.utils.book_append_sheet(wb, ws, titulo.slice(0, 31));
