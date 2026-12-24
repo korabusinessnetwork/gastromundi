@@ -1394,9 +1394,9 @@ CREATE TABLE public.estoque_baixas_aplicadas (
   subproduto_id uuid,
   qtd           numeric NOT NULL,
   aplicada_em   timestamptz NOT NULL DEFAULT now(),
-  tipo          text    NOT NULL DEFAULT 'baixa',  -- 20260901
+  tipo          text    NOT NULL DEFAULT 'baixa',  -- 20260901; 20270412 acrescenta 'devolucao' e 'baixa_cancelada'
   saiu          numeric,  -- 20270412: o que a baixa de fato tirou (o saldo para em zero); CHECK saiu >= 0 e finito
-  venda_id      text,     -- 20270412: a venda que fez a baixa (balcão, celular e delivery)
+  venda_id      text,     -- 20270412: a venda cancelada, nas linhas 'devolucao' e 'baixa_cancelada'; nulo nas baixas e entradas comuns
   baixa_op_id   uuid      -- 20270412: na linha 'devolucao', a baixa devolvida
 );
 -- 20270412: índice único (tenant_id, baixa_op_id) WHERE tipo = 'devolucao' (uma devolução por baixa)

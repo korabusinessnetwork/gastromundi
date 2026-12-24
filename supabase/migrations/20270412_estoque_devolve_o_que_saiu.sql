@@ -10,7 +10,7 @@
 -- punha 1: uma unidade sem origem no estoque (ESTOQUE.md, "toda entrada tem
 -- origem"). E a devolução morava no app, fora da transação do cancelamento:
 -- a resposta perdida, a outra aba e o reenvio podiam devolver de novo.
--- Provado no cenário de banco 173.
+-- Provado no cenário de banco 174 (era o 173 antes da junção com a main de 24/12/2026).
 --
 -- O CONSERTO
 -- 1. estoque_baixas_aplicadas ganha `saiu` (o que a baixa de fato tirou do
@@ -54,6 +54,12 @@
 --    se a venda foi cancelada, devolve o estoque na mesma transação. A segunda
 --    chamada é recusada pela própria cancelar_venda_fechada (GMC01), e nada
 --    volta duas vezes. A senha errada volta como antes, sem cancelar.
+-- 5. (revisão da integração) A devolução trava o estoque na ordem do
+--    produto, e a nota fiscal na ordem dos itens dela: com as duas ao mesmo
+--    tempo, o banco pode derrubar a devolução por impasse. Ela tenta de novo,
+--    até três vezes, e as marcas da baixa atrasada ficam fora do trecho que
+--    pode falhar: com qualquer falha da devolução, a baixa da fila sem
+--    internet que chega depois não desconta (cenário 174, blocos 13 e 16).
 --
 -- O QUE CONTINUA IGUAL
 -- - A cancelar_venda_fechada, para a aba aberta antes da publicação.
@@ -374,6 +380,7 @@ DECLARE
   v_a_conferir jsonb := '[]'::jsonb;
   v_ja         jsonb := '[]'::jsonb;
   v_sem        jsonb := '[]'::jsonb;
+  v_tentativa  integer;
 BEGIN
   SELECT v.cancelada INTO v_cancelada
     FROM public.vendas v
@@ -419,6 +426,24 @@ BEGIN
     FROM unnest(v_da_venda) AS p
   ON CONFLICT (op_id) DO NOTHING;
 
+  -- A devolução trava as linhas do estoque na ordem do produto, e a nota
+  -- fiscal e a planilha de estoque travam na ordem delas: com as duas ao
+  -- mesmo tempo, o banco pode derrubar uma por impasse (revisão da integração,
+  -- cenário 174, bloco 16). As marcas acima ficam fora deste trecho e não se
+  -- perdem com ele. Se a devolução cair por impasse, o que ela gravou volta
+  -- atrás, a outra gravação segue, e ela tenta de novo, até três vezes. Outra
+  -- falha, ou o terceiro impasse, responde só o código do erro, como a
+  -- cancelar_venda_devolvendo_estoque: a venda fica cancelada, nada volta, e a
+  -- tela manda conferir.
+  <<tentativas>>
+  FOR v_tentativa IN 1..3 LOOP
+  v_baixas := 0;
+  v_achados := '{}';
+  v_devolvido := '[]'::jsonb;
+  v_nao_saiu := '[]'::jsonb;
+  v_a_conferir := '[]'::jsonb;
+  v_ja := '[]'::jsonb;
+  BEGIN
   -- As baixas da venda, pelas chaves fixas: as dos produtos da venda e as de
   -- todo produto do estabelecimento (a venda cuja composição não foi gravada
   -- ainda acha as baixas do combo). Só as deste estabelecimento, do mesmo
@@ -491,6 +516,20 @@ BEGIN
         END IF;
       END IF;
     END IF;
+  END LOOP;
+  EXIT tentativas;
+  EXCEPTION
+    WHEN deadlock_detected THEN
+      IF v_tentativa = 3 THEN
+        RAISE LOG 'estoque_devolver_da_venda: a devolução do estoque da venda % caiu em impasse três vezes (SQLSTATE %): %',
+          p_venda_id, SQLSTATE, SQLERRM;
+        RETURN jsonb_build_object('falhou', true, 'codigo', SQLSTATE);
+      END IF;
+    WHEN others THEN
+      RAISE LOG 'estoque_devolver_da_venda: a devolução do estoque da venda % falhou (SQLSTATE %): %',
+        p_venda_id, SQLSTATE, SQLERRM;
+      RETURN jsonb_build_object('falhou', true, 'codigo', SQLSTATE);
+  END;
   END LOOP;
 
   SELECT COALESCE(jsonb_agg(jsonb_build_object(

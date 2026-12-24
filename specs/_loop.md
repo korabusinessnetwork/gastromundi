@@ -26,10 +26,18 @@
   290 e foi renumerada, porque outra sessão usou o 290): administrador sem perder Configurações, login fixo, matriz no
   F5, releitura do cadastro. Dois ajustes. Na integração: dois logins seguidos não deixam a matriz de um
   estabelecimento valer no outro.
+- Revisão do que entrou só na integração (dez achados, todos confirmados por verificador; um repetido): o
+  Finalizar e o Lançar do PDV passam a se travar um ao outro (importante, regressão do acerto da 293); a janela de
+  cancelar venda e o manual não prometem mais devolver o subproduto do combo (importante); o Itens do Resumido e
+  o cartão do Detalhado não contam o item cancelado; a 20270413 pede as tabelas sem esperar, de novo a cada 50 ms
+  por até 3 s (com espera por tabela, duas leituras escalonadas derrubavam o cardápio online por impasse; lição em
+  `memory/learnings.md`); a devolução do estoque tenta de novo quando cai em impasse com a nota fiscal, e as
+  marcas da baixa atrasada não se perdem com nenhuma falha (TD087 para a ordem das importações); cabeçalho da
+  20270412, resíduo do spec da 294 e comentário do `schema.sql`. Todos com teste ou cenário visto falhando antes.
 - Verificação com tudo junto: lint sem erro, build limpo, 733 arquivos e 11779 testes, cenários 2967 conferências e 0
   falhas, com a 20270405, a 20270412 e a 20270413 reaplicando.
 - Backlog: TD037 atualizado; TD082 a TD086 novos (nasceram TD079 a TD083 e foram renumerados, porque a main
-  usou esses números). Tipos e schema com as colunas e funções novas.
+  usou esses números), e TD087 da revisão da integração. Tipos e schema com as colunas e funções novas.
 - Migrations 20270412 e 20270413 não aplicadas em produção: esperam o dono. A 20270412 fora do horário de movimento
   (CHECK e índice não concorrente travam as baixas por um instante).
 

@@ -159,7 +159,7 @@ Sete correções do QA de 24/12/2026 na Frente de Caixa e no celular. Spec: `spe
   segue a mesma regra, com "O pedido está sendo lançado. Espere terminar para voltar.": a pergunta dos itens
   não lançados não aparece no meio de um lançamento, porque o pedido já está indo para a cozinha, e a que
   estava aberta fecha quando o "Lançar pedido" é tocado. A gravação do carrinho que o "Finalizar comanda" faz
-  antes de abrir a conta segue a mesma regra: no meio dela, o Sair e o Voltar pedem para esperar. Sem internet, quando o Sair foi recusado e o pedido desse lançamento
+  antes de abrir a conta segue a mesma regra: no meio dela, o Sair e o Voltar pedem para esperar, e o "Lançar pedido" fica travado em "Salvando...". No meio do "Lançar pedido", o "Finalizar comanda" fica travado, e o "Sim, finalizar" que chega com o lançamento no ar diz "O pedido está sendo lançado. Espere terminar para fechar a conta.": os dois nunca gravam o mesmo carrinho juntos. Sem internet, quando o Sair foi recusado e o pedido desse lançamento
   foi para a fila do computador, o fim dele mostra o aviso fixo do pedido guardado ("Continue no sistema até
   lá"), e não "Pedido lançado!". A saída pedida pelo "Lançar e sair" acontece uma vez só, na volta do
   lançamento gravado, e só se a tela de vender continua desenhada: com o caixa fechado, a tela conectando ao

@@ -54,8 +54,9 @@
 --    antes do preço do combo, na ordem da tela, e a conferência do fim recusa
 --    o banco em que quem grava o combo não pode tomar a trava do item 6.
 -- 9. (integração com a 20270331 da main) As cinco tabelas dos gatilhos são
---    pedidas de uma vez, na ordem dos combos, com meio segundo de espera:
---    sem isso, a migration podia parar o cardápio online enquanto esperava.
+--    pedidas de uma vez, na ordem dos combos, sem esperar: se alguma estiver
+--    em uso, a migration solta tudo e tenta de novo, por até 3 segundos. Sem
+--    isso, ela podia parar ou derrubar o cardápio online enquanto esperava.
 --
 -- O DEFEITO (g29)
 -- A semente da 20260718 gravou "(add-on pago, decisão 019)" nas descrições
@@ -350,18 +351,33 @@ COMMENT ON FUNCTION public.combo_nao_fica_vazio() IS
 -- pedidas de uma vez, antes de trocar o primeiro gatilho, na ordem da
 -- 20270331 (combos primeiro, que é a ordem do pedido do site e do salvar
 -- combo: ao contrário, um espera o outro para sempre e o banco derruba o
--- pedido do cliente), e a espera por cada uma é de no máximo meio segundo.
--- Se uma consulta estiver usando alguma delas, vem "canceling statement due
--- to lock timeout", nada muda, e é só rodar de novo. Elas ficam travadas até
--- o fim da transação do SQL Editor, que é logo depois dos gatilhos.
+-- pedido do cliente).
+-- O pedido não espera (NOWAIT): se uma consulta estiver usando alguma delas,
+-- a tentativa desfaz o que pegou e a migration tenta de novo a cada 50 ms,
+-- por até 3 segundos. Esperar com as primeiras já na mão, como na 20270331,
+-- deixava o cliente que já tinha aberto grupos_escolha esperando combos atrás
+-- da migration; com duas esperas seguidas, ele passava de 1 s esperando e o
+-- banco o derrubava por impasse (revisão da integração, cenário 171, bloco
+-- 14). Se o prazo acabar, nada mudou, e a mensagem diz para rodar de novo.
+-- As tabelas ficam travadas até o fim da transação do SQL Editor, que é logo
+-- depois dos gatilhos.
 DO $travas$
 DECLARE
-  v_espera text := current_setting('lock_timeout');
+  v_prazo timestamptz := clock_timestamp() + interval '3 seconds';
 BEGIN
-  PERFORM set_config('lock_timeout', '500ms', true);
-  LOCK TABLE public.combos, public.combo_subprodutos, public.combo_produtos,
-    public.grupos_escolha, public.grupo_escolha_itens IN ACCESS EXCLUSIVE MODE;
-  PERFORM set_config('lock_timeout', v_espera, true);
+  LOOP
+    BEGIN
+      LOCK TABLE public.combos, public.combo_subprodutos, public.combo_produtos,
+        public.grupos_escolha, public.grupo_escolha_itens IN ACCESS EXCLUSIVE MODE NOWAIT;
+      EXIT;
+    EXCEPTION WHEN lock_not_available THEN
+      IF clock_timestamp() >= v_prazo THEN
+        RAISE EXCEPTION 'As tabelas dos combos estão em uso agora. Nada mudou: rode a migration de novo em alguns instantes.'
+          USING ERRCODE = 'lock_not_available';
+      END IF;
+      PERFORM pg_sleep(0.05);
+    END;
+  END LOOP;
 END;
 $travas$;
 

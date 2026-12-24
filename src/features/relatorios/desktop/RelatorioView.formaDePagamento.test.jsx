@@ -99,6 +99,35 @@ describe.each(FORMAS_ESTRANHAS)("aba Vendas com uma venda na forma $caso", ({ id
   });
 });
 
+// Revisão da integração: a Qtd do Detalhado deixou de contar o item cancelado
+// antes de fechar a conta (integração da 294), e o Itens do Resumido continuava
+// contando. Quem conferia uma planilha com a outra achava um item a mais.
+describe("aba Vendas, o item cancelado antes de fechar não conta como item vendido", () => {
+  const COM_CANCELADO = vendaComForma("pix", {
+    total: 60,
+    items: [
+      { uid: "i1", name: "Pizza", price: 30, qty: 2 },
+      { uid: "i2", name: "Cerveja", price: 12, qty: 1, cancelado: true },
+    ],
+    pagamentos: [{ metodo: "pix", valor: 60 }],
+  });
+
+  it("o Itens do Resumido, na tela e na planilha, conta só o que foi vendido, como a Qtd do Detalhado", () => {
+    abrir({ sales: [COM_CANCELADO] });
+    expect(textos("tbody td")[3]).toBe("2");
+    fireEvent.click(screen.getByTitle("Exportar Excel"));
+    expect(exportado.xlsx[0].headers[3]).toBe("Itens");
+    expect(exportado.xlsx[0].rows[0][3]).toBe(2);
+  });
+
+  it("o cartão do Detalhado diz 2 itens, a mesma conta do Resumido", () => {
+    abrir({ sales: [COM_CANCELADO] });
+    fireEvent.click(screen.getByText("Detalhado"));
+    expect(screen.getByText(/^2 itens$/)).toBeInTheDocument();
+    expect(screen.queryByText(/^3 itens$/)).toBeNull();
+  });
+});
+
 describe("aba Vendas, formas do estabelecimento", () => {
   it("filtrar por Dinheiro não traz a venda só com a forma que imita o dinheiro", () => {
     abrir({ sales: [vendaComForma("dinheiro ", { pagamentos: [{ metodo: "dinheiro ", valor: 70 }] })] });

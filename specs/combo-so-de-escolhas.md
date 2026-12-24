@@ -618,15 +618,29 @@ migration desta rodada virou `20270413_combo_so_de_escolhas.sql` (`git mv`, com 
   depois espera na fila atrás da migration. Sem pedir as tabelas antes, a migration pegava `combos`, ficava
   esperando um relatório aberto em `combo_produtos`, e o cliente que abria o cardápio online esperava junto,
   sem fim. Agora as cinco tabelas dos gatilhos são pedidas de uma vez, antes do primeiro gatilho, na ordem da
-  `20270331` (combos primeiro, a ordem do pedido do site e do salvar combo), com meio segundo de espera, e a
-  espera de antes volta no fim. A espera curta também resolve o impasse com a gravação direta pela API, que
-  segura `combo_produtos` e no COMMIT lê `combos`: a migration desiste antes de o banco acusar o impasse
-  (1 s). Prova: guarda `comboSoDeEscolhasSqlGuard.test.js` ("as travas das tabelas na hora de aplicar", três
-  testes, o da ordem lido da própria `20270331`) e cenário 171, bloco 14 (relatório aberto em
-  `combo_produtos`: a migration espera, o cliente é atendido, ela desiste sem trocar gatilho e, repetida, passa
-  e devolve a espera de antes). Vistos falhando antes da correção: a guarda em "pede as cinco tabelas de uma
-  vez" e o bloco 14 em "o cliente que abre o cardápio online nessa hora é atendido", com o cliente parado até
-  o tempo dele (5 s).
+  `20270331` (combos primeiro, a ordem do pedido do site e do salvar combo).
+  - **Primeira versão (d671dc5c), errada com duas esperas:** meio segundo de `lock_timeout`, como a
+    `20270331`. A revisão da integração provou que a espera vale para cada tabela da lista, e a migration
+    segura as primeiras enquanto espera as outras. A `cardapio_publico` abre `grupos_escolha` antes de
+    `combos`; com uma leitura segurando `combo_subprodutos` por 0,45 s e outra `combo_produtos` por 0,9 s, o
+    cliente que abriu o cardápio esperava `combos` atrás da migration por mais de 1 s e o banco o derrubava
+    com "deadlock detected", enquanto a migration terminava normalmente. A afirmação desta seção de que a
+    espera curta resolvia o impasse só valia para uma espera.
+  - **Agora:** o pedido não espera (`NOWAIT`). Com uma das cinco em uso, a tentativa desfaz o que pegou (a
+    subtransação do `BEGIN ... EXCEPTION`) e a migration tenta de novo a cada 50 ms, por até 3 segundos;
+    passado o prazo, para com "As tabelas dos combos estão em uso agora. Nada mudou: rode a migration de novo
+    em alguns instantes." Ela nunca segura uma tabela enquanto espera outra, então nem o cardápio online nem a
+    gravação direta pela API (que segura `combo_produtos` e no COMMIT lê `combos`) ficam presos atrás dela, e
+    o `lock_timeout` de quem aplica não é tocado.
+  - Prova: guarda `comboSoDeEscolhasSqlGuard.test.js` ("as travas das tabelas na hora de aplicar", quatro
+    testes, o da ordem lido da própria `20270331`) e cenário 171, bloco 14: relatório aberto em
+    `combo_produtos` (a migration fica tentando, o cliente é atendido na hora, ela desiste no prazo sem trocar
+    gatilho e, repetida, passa sem mexer no tempo de espera de quem aplica) e duas leituras escalonadas (o
+    cliente é atendido sem impasse, e a migration passa quando elas terminam). O caso das leituras
+    escalonadas foi visto falhando com a primeira versão (o cliente recebeu "deadlock detected") e passou em
+    quatro rodadas seguidas com a correção.
+  - A `20270331` da main, já aplicada em produção, tem o desenho antigo; não roda de novo, e a lição ficou em
+    `memory/learnings.md` para a próxima migration.
 - A `20270412` (estoque) não ganhou o mesmo pedido: ela trava uma tabela só (`estoque_baixas_aplicadas`), que
   nenhum relatório lê, então não há ordem a seguir nem consulta longa na frente; a orientação de aplicar fora
   do horário de movimento continua.

@@ -369,7 +369,7 @@ export const MANUAIS = [
       {
         titulo: "O que acontece depois",
         passos: [
-          "A venda sai do saldo do dia, dos relatórios e do financeiro, e o que ela tirou do estoque volta para ele. O produto vendido com o estoque zerado não volta, porque a venda não tirou nada dele. Não dá para desfazer.",
+          "A venda sai do saldo do dia, dos relatórios e do financeiro, e os produtos que ela tirou do estoque voltam para ele. O produto vendido com o estoque zerado não volta, porque a venda não tirou nada dele. O subproduto do combo não volta sozinho: se ele controla estoque, acerte a quantidade em “Cadastro Produtos”, aba “Subprodutos”. Não dá para desfazer.",
           "A janela “Venda cancelada” confirma qual venda saiu e o valor. Se ficou algo para resolver, como uma nota fiscal a cancelar ou um produto para conferir no estoque, ela diz o que fazer. Toque em “Entendi” depois de ler.",
         ],
       },

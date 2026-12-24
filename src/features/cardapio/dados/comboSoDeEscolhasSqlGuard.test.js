@@ -214,17 +214,26 @@ describe("salvar_combo, migration 20270413 (combo só de escolhas)", () => {
     // Trocar o gatilho (DROP TRIGGER) pede a tabela só para si, e quem chega
     // depois espera na fila atrás da migration, inclusive o cardápio online.
     const TABELAS_DO_GATILHO = ["combos", "combo_subprodutos", "combo_produtos", "grupos_escolha", "grupo_escolha_itens"];
-    const PEDIDO = "DO $travas$ DECLARE v_espera text := current_setting('lock_timeout'); BEGIN "
-      + "PERFORM set_config('lock_timeout', '500ms', true); "
-      + `LOCK TABLE ${TABELAS_DO_GATILHO.map((t) => `public.${t}`).join(", ")} IN ACCESS EXCLUSIVE MODE; `
-      + "PERFORM set_config('lock_timeout', v_espera, true); END; $travas$;";
+    // Revisão da integração: a espera contada por tabela (lock_timeout) deixava
+    // a migration segurar combos enquanto esperava as outras, e o cliente do
+    // cardápio online, atrás dela, passava de 1 s esperando e caía por impasse.
+    // O pedido é sem espera, repetido até um prazo total.
+    const PEDIDO = "DO $travas$ DECLARE v_prazo timestamptz := clock_timestamp() + interval '3 seconds'; BEGIN LOOP BEGIN "
+      + `LOCK TABLE ${TABELAS_DO_GATILHO.map((t) => `public.${t}`).join(", ")} IN ACCESS EXCLUSIVE MODE NOWAIT; EXIT; `
+      + "EXCEPTION WHEN lock_not_available THEN IF clock_timestamp() >= v_prazo THEN "
+      + "RAISE EXCEPTION 'As tabelas dos combos estão em uso agora. Nada mudou: rode a migration de novo em alguns instantes.' "
+      + "USING ERRCODE = 'lock_not_available'; END IF; PERFORM pg_sleep(0.05); END; END LOOP; END; $travas$;";
     const UMA_LINHA = SEM_COMENTARIO.replace(/\s+/g, " ");
 
-    it("pede as cinco tabelas de uma vez, com meio segundo de espera, antes de trocar o primeiro gatilho, e devolve a espera de antes", () => {
+    it("pede as cinco tabelas de uma vez, sem esperar, de novo a cada 50 ms por até 3 segundos, antes de trocar o primeiro gatilho", () => {
       const onde = UMA_LINHA.indexOf(PEDIDO);
       expect(onde).toBeGreaterThan(-1);
       expect(onde).toBeLessThan(UMA_LINHA.indexOf("DROP TRIGGER"));
       expect(UMA_LINHA.split("LOCK TABLE").length).toBe(2);
+    });
+
+    it("não conta a espera por tabela: nenhum lock_timeout na migration", () => {
+      expect(SEM_COMENTARIO).not.toMatch(/lock_timeout/);
     });
 
     it("na mesma ordem da 20270331, que é a do pedido do site e do salvar combo: ao contrário, o banco derruba o pedido do cliente", () => {

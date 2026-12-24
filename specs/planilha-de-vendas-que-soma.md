@@ -239,7 +239,8 @@ Dois pontos menores da revisão, corrigidos na branch de integração, cada um c
 - **Linha de total nas outras planilhas**: Cancelamentos, Delivery e Gestão têm rodapé de total no PDF e
   ainda terminam sem a linha na planilha (os valores já são números, e a SOMA funciona). Fechamentos não tem
   rodapé nem no PDF.
-- **O Por dia tem colunas só para dinheiro, crédito, débito e Pix**: o fiado e os métodos do estabelecimento
-  entram no total do dia, mas não têm coluna, e as colunas de pagamento não somam o total quando há esses
-  métodos. Já era assim.
+- ~~**O Por dia tem colunas só para dinheiro, crédito, débito e Pix**~~: resolvido pela main antes da
+  integração de 24/12/2026. A planilha Por dia ganhou a coluna "Outras formas (R$)" quando há fiado ou
+  método do estabelecimento no período, e a linha de total soma essa coluna também (integração das rodadas
+  291 a 297, `RelatorioView.formaDePagamento.test.jsx`).
 - **O Painel não conta a comanda cancelada inteira** (registrado na rodada 215).

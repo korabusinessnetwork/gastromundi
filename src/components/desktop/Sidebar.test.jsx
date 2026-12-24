@@ -102,13 +102,16 @@ describe("Sidebar, cancelar venda fechada", () => {
 
   // Integração da rodada 295: o cancelamento devolve ao estoque só o que a
   // venda tirou dele, e a janela não promete mais que "os produtos voltam".
-  it("a janela de confirmar diz que volta ao estoque o que a venda tirou dele", async () => {
+  // Revisão da integração: "o que ela tirou do estoque volta" prometia também o
+  // subproduto do combo, que o cancelamento não devolve (a regra da 295).
+  it("a janela de confirmar diz que voltam ao estoque os produtos que a venda tirou dele, e que o subproduto do combo não volta", async () => {
     const user = userEvent.setup();
     setup({ sales: [VENDA], cancelarVendaFechada: vi.fn(() => Promise.resolve({ error: null })) });
     await user.click(screen.getByText("Comandas fechadas"));
     await user.click(screen.getByText("Comanda 12"));
     await user.click(screen.getByRole("button", { name: /Cancelar venda/ }));
-    expect(screen.getByText(/o que ela tirou do estoque volta para ele/)).toBeInTheDocument();
+    expect(screen.getByText(/os produtos que ela tirou do estoque voltam para ele; o subproduto do combo não volta sozinho\./)).toBeInTheDocument();
+    expect(screen.queryByText(/o que ela tirou do estoque volta para ele/)).toBeNull();
     expect(screen.queryByText(/os produtos voltam ao estoque/)).toBeNull();
   });
 

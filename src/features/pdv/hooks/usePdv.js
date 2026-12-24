@@ -39,6 +39,7 @@ import { textoDeGuardadosSemInternet } from "@/features/comandas/regras/esperasG
 // falsa com o pedido já indo para a cozinha.
 const ESPERE_O_LANCAMENTO = "O pedido está sendo lançado. Espere terminar para sair.";
 const ESPERE_PARA_VOLTAR = "O pedido está sendo lançado. Espere terminar para voltar.";
+const ESPERE_PARA_FECHAR = "O pedido está sendo lançado. Espere terminar para fechar a conta.";
 // Estado e ações da Frente de Caixa: comandas, carrinho, lançamento, finalização,
 // cancelamento, mesa, cliente, leitor de código de barras e combos.
 export function usePdv({ notify, registrarGuardaDeSaida }) {
@@ -496,7 +497,7 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   // (rodada 293, g18, e o ajuste da revisão, A-2).
   const NAO_LANCOU = { lancou: false, naFila: false };
   const lancar = async () => {
-    if (!selected || cartItems.length === 0 || salvando) return NAO_LANCOU;
+    if (!selected || cartItems.length === 0 || salvando || lancamentoEmAndamento.current) return NAO_LANCOU;
     if (bloqueio) { notify?.(`${fmtComanda(selected.comanda)} está em uso por ${bloqueio.nome}.`, "err"); return NAO_LANCOU; }
     setSalvando(true);
     lancamentoEmAndamento.current = true;
@@ -569,11 +570,15 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   // pergunta abria dizendo "eles somem do pedido" com os itens já sendo
   // gravados, e o "Sair sem lançar" tirava do sistema ou apagava a comanda da
   // tela antes de a gravação voltar (integração da rodada 293).
+  // Ela também liga o "Salvando": o Lançar pedido trava no meio dela, como o
+  // Finalizar trava no meio do Lançar (CartPanel). Os dois nunca gravam juntos
+  // o mesmo carrinho, e um não solta a guarda do outro (revisão da integração).
   const handleFinalizar = async () => {
     if (bloqueio) { notify?.(`${fmtComanda(selected?.comanda)} está em uso por ${bloqueio.nome}.`, "err"); return; }
-    if (lancamentoEmAndamento.current) return;
+    if (lancamentoEmAndamento.current) { notify?.(ESPERE_PARA_FECHAR, "err"); return; }
     lancamentoEmAndamento.current = true;
     sairRecusadoNoLancamento.current = false;
+    setSalvando(true);
     try {
       let ordem = selected;
       if (ordem._virtual) {
@@ -600,6 +605,7 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
     } finally {
       lancamentoEmAndamento.current = false;
       sairRecusadoNoLancamento.current = false;
+      setSalvando(false);
     }
   };
 

@@ -356,7 +356,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
 
         <button
           onClick={() => setConfirmando(true)}
-          disabled={!temItens}
+          disabled={!temItens || salvando}
           data-atalho="F9"
           aria-keyshortcuts="F9"
           className={`cart-panel__btn-finalizar${temItens ? " cart-panel__btn-finalizar--pode" : ""}`}

@@ -627,3 +627,36 @@ sufixo 174 nas funções auxiliares, nos ids e nos logins. Fica um 173 de propó
 (`c1730000-0000-4000-8000-000000000001` e o produto 17301), porque é a mesma entrada que o teste do app
 confere e as duas precisam dar a mesma chave.
 
+## Revisão da integração (2026-12-24)
+
+A revisão do que entrou só na integração das rodadas 291 a 297 confirmou dois pontos desta rodada.
+
+- **O texto da janela e do manual prometia demais.** "O que ela tirou do estoque volta para ele" incluía o
+  subproduto do combo, que a `estoque_devolver_da_venda` não devolve (a regra desta rodada) e que a janela
+  "Venda cancelada" não lista para conferir. As frases agora:
+  - Janela "Cancelar venda" (`ConfirmarCancelamentoVenda.jsx`): "A venda sai do saldo do dia, dos relatórios e
+    do financeiro, e os produtos que ela tirou do estoque voltam para ele; o subproduto do combo não volta
+    sozinho. Essa ação não pode ser desfeita."
+  - Manual de vendas, "O que acontece depois": acrescenta "O subproduto do combo não volta sozinho: se ele
+    controla estoque, acerte a quantidade em “Cadastro Produtos”, aba “Subprodutos”."
+  - Prova: `Sidebar.test.jsx`, "a janela de confirmar diz que voltam ao estoque os produtos que a venda tirou
+    dele, e que o subproduto do combo não volta", visto falhando com o texto antigo.
+- **Impasse com a nota fiscal.** A devolução trava as linhas do estoque na ordem do produto; a
+  `importar_nota_fiscal` e a `importar_estoque` travam na ordem dos itens. Com as duas ao mesmo tempo, o banco
+  derruba uma. Quando a vítima era o cancelamento, a venda ficava cancelada sem devolver nada (`estoque.falhou`,
+  40P01) e as marcas `baixa_cancelada` se perdiam junto, então a baixa atrasada da fila sem internet descontava
+  de uma venda cancelada. Agora:
+  - as marcas são gravadas fora do trecho que pode falhar, e ficam com qualquer falha da devolução;
+  - a devolução que cai por impasse desfaz só o que ela gravou, deixa a outra gravação seguir e tenta de novo,
+    até três vezes; outra falha, ou o terceiro impasse, responde só o código do erro, como antes.
+  - Prova: cenário 174, bloco 16 (o caso da revisão, com a nota [Molho, Pastel, Coca], a Coca travada pelo
+    cancelamento e o Pastel por outra sessão: visto falhando com `{"falhou": true, "codigo": "40P01"}` e nada
+    devolvido; com a correção, a Coca e o Molho voltam, a nota entra inteira e a baixa atrasada da Batata não
+    desconta; três rodadas seguidas) e bloco 13, continuação (um gatilho que estoura no meio da devolução:
+    visto falhando com a migration anterior, a baixa atrasada do Molho descontava; agora não desconta). O
+    bloco 16 grava os dados de verdade, porque as outras conexões precisam vê-los, e confere no fim que a
+    contagem de todas as tabelas de `public` e `auth` voltou à de antes.
+  - A nota fiscal que cai no impasse é desfeita inteira e o gerente lança de novo, com o erro na tela. A raiz
+    (as importações percorrerem os itens em ordem de produto) redefine funções de produção e ficou no backlog
+    como TD087.
+

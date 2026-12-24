@@ -30,12 +30,16 @@
 --  11. a chave que o app calcula (chaveDaBaixa.js) é a que o banco refaz;
 --  12. a venda não cancelada não devolve, e o produto sem linha vai conferir;
 --  13. a devolução que falha deixa a venda cancelada e responde só o código
---      do erro, sem a mensagem (ajuste 1 da revisão);
+--      do erro, sem a mensagem (ajuste 1 da revisão), e a falha no meio dela
+--      não leva as marcas da baixa atrasada (revisão da integração);
 --  14. a consulta dos cancelamentos de antes, como está no spec, acha o caso
 --      do defeito, lista também o que a marca não pega e separa a nota;
 --  15. uma loja não mexe no estoque nem no histórico de outra pela chave
 --      comum da tabela, e a caixa sem senha não faz o cancelamento dizer que
 --      já devolveu (ajuste 2 da revisão, achados S-1 e B-01 da segurança).
+--  16. o cancelamento e a nota fiscal ao mesmo tempo: a devolução que cai por
+--      impasse tenta de novo, a nota entra inteira, e a baixa atrasada não
+--      desconta (revisão da integração).
 -- A 20270412 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -502,6 +506,38 @@ SELECT teste.conferir(teste.saldo174(17402) = 3 AND teste.devolucoes174(:V2) = 0
   '13. nada volta ao estoque, e a venda continua cancelada');
 ROLLBACK;
 
+-- 13. (continuação, revisão da integração) A falha no meio da devolução, aqui
+-- um gatilho que estoura ao mexer no estoque, desfaz só a devolução: as marcas
+-- da baixa que ainda não chegou ficam, e a baixa do Molho que estava na fila
+-- sem internet chega depois e não desconta. Antes, a falha levava as marcas
+-- junto, e a baixa atrasada descontava de uma venda cancelada.
+BEGIN;
+SELECT teste.funcionarios174();
+SELECT teste.catalogo174();
+SELECT teste.venda174(:V2, :A, '[{"product_id": 17402, "nome": "Coca 174", "qtd": 2}, {"product_id": 17404, "nome": "Molho 174", "qtd": 1}]');
+SELECT teste.como174('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.baixa174(17402, 2, :V2);
+RESET ROLE;
+CREATE FUNCTION teste.estoura174() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'texto do erro que não sai 174' USING ERRCODE = '22P02';
+END $$;
+CREATE TRIGGER estoura174 BEFORE UPDATE ON public.estoque FOR EACH ROW EXECUTE FUNCTION teste.estoura174();
+SELECT teste.como174('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+CREATE TEMP TABLE r174_13b AS SELECT teste.cancela174(:V2, 'cliente desistiu', 'senha-do-gil-174') AS r;
+RESET ROLE;
+DROP TRIGGER estoura174 ON public.estoque;
+SELECT teste.conferir((SELECT r ->> 'cancelada' = 'true' AND r -> 'estoque' = '{"falhou": true, "codigo": "22P02"}'::jsonb
+                              AND position('texto do erro' in r::text) = 0 FROM r174_13b)
+                      AND teste.saldo174(17402) = 3 AND teste.devolucoes174(:V2) = 0,
+  '13. a falha no meio da devolução responde só o código, e nada volta');
+SELECT teste.como174('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.baixa174(17404, 1, :V2);
+RESET ROLE;
+SELECT teste.conferir(teste.saldo174(17404) = 5,
+  '13. e as marcas ficam: a baixa do Molho que chega depois do cancelamento não desconta');
+ROLLBACK;
+
 -- 14. A consulta dos cancelamentos de antes (ajuste 1 da revisão), rodada
 -- exatamente como está no spec. A trilha do caminho de antes é gravada direto
 -- (com as datas no passado, sem os gatilhos): o cancelamento pela
@@ -646,6 +682,111 @@ SELECT teste.conferir((SELECT r ->> 'cancelada' = 'true' AND teste.tamanho174(r,
                       AND teste.saldo174(17402) = 3,
   '15. a devolução de outro produto com a mesma baixa não vale como já devolvida: a Coca vai para conferir');
 ROLLBACK;
+
+-- 16. O cancelamento e a nota fiscal ao mesmo tempo (revisão da integração).
+-- A devolução trava as linhas do estoque na ordem do produto, e a nota na
+-- ordem dos itens dela. A nota [Molho, Pastel, Coca] trava o Molho e espera o
+-- Pastel, que outra sessão segura por 1,2 s; o cancelamento da venda de Coca,
+-- Batata e Molho trava a Coca e espera o Molho. Solto o Pastel, a nota pede a
+-- Coca, e o relógio de impasse do cancelamento, que espera há mais tempo,
+-- dispara primeiro: o banco derruba a devolução. Antes, a venda ficava
+-- cancelada sem devolver nada, e as marcas da baixa que ainda não tinha
+-- chegado (a Batata, na fila sem internet) se perdiam junto: a baixa
+-- atrasada descontava de uma venda cancelada. Os dados precisam estar
+-- gravados para as outras conexões verem, e saem no fim do bloco.
+CREATE OR REPLACE FUNCTION teste.contagens174() RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE
+  v_tabela text;
+  v_n bigint;
+  v jsonb := '{}';
+BEGIN
+  FOR v_tabela IN SELECT format('%I.%I', schemaname, tablename) FROM pg_tables
+                   WHERE schemaname IN ('public', 'auth') ORDER BY 1 LOOP
+    EXECUTE 'SELECT count(*) FROM ' || v_tabela INTO v_n;
+    v := v || jsonb_build_object(v_tabela, v_n);
+  END LOOP;
+  RETURN v;
+END $$;
+CREATE OR REPLACE FUNCTION teste.terminar174(p_conexao text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE
+  v_linhas integer;
+  v_erro text;
+BEGIN
+  LOOP
+    SELECT count(*) INTO v_linhas FROM teste.dblink_get_result(p_conexao, false) AS t(x text);
+    v_erro := teste.dblink_error_message(p_conexao);
+    IF v_erro <> 'OK' THEN
+      PERFORM * FROM teste.dblink_get_result(p_conexao, false) AS t(x text);
+      RETURN v_erro;
+    END IF;
+    IF v_linhas = 0 THEN RETURN 'OK'; END IF;
+  END LOOP;
+END $$;
+CREATE EXTENSION IF NOT EXISTS dblink WITH SCHEMA teste;
+SELECT teste.contagens174() AS contagens_de_antes174 \gset
+DROP TABLE IF EXISTS teste.r174_16;
+CREATE TABLE teste.r174_16 (r jsonb);
+GRANT INSERT ON teste.r174_16 TO authenticated;
+SELECT teste.funcionarios174();
+SELECT teste.catalogo174();
+SELECT teste.venda174(:V5, :A, '[{"product_id": 17402, "nome": "Coca 174", "qtd": 1}, {"product_id": 17403, "nome": "Batata 174", "qtd": 1}, {"product_id": 17404, "nome": "Molho 174", "qtd": 1}]');
+BEGIN;
+SELECT teste.como174('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.baixa174(17402, 1, :V5);
+SELECT teste.baixa174(17404, 1, :V5);
+COMMIT;
+SELECT teste.dblink_connect(c, format('host=%s port=%s dbname=%s user=%s',
+         split_part(current_setting('unix_socket_directories'), ',', 1), current_setting('port'), current_database(), current_user))
+  FROM unnest(ARRAY['trava174', 'nota174', 'caixa174']) AS c;
+SELECT teste.dblink_send_query('trava174', $q$ BEGIN; SELECT quantidade::text FROM public.estoque WHERE produto_id = 17401 FOR UPDATE; SELECT pg_sleep(1.2)::text; COMMIT $q$);
+SELECT pg_sleep(0.1);
+SELECT teste.dblink_send_query('nota174', format($q$ BEGIN; SELECT teste.como174('gerente', %L, 'c1740000-0000-0000-0000-00000000000b')::text; SET LOCAL ROLE authenticated;
+  SELECT count(*)::text FROM public.importar_nota_fiscal('{"numero": "N174", "fornecedor_nome": "Fornecedor 174"}'::jsonb,
+    '[{"product_id": "17404", "quantidade_estoque": "5", "descricao_xml": "MOLHO"},
+      {"product_id": "17401", "quantidade_estoque": "5", "descricao_xml": "PASTEL"},
+      {"product_id": "17402", "quantidade_estoque": "5", "descricao_xml": "COCA"}]'::jsonb); COMMIT $q$, :A));
+SELECT pg_sleep(0.3);
+SELECT teste.dblink_send_query('caixa174', format($q$ BEGIN; SELECT teste.como174('caixa', %L, %L)::text; SET LOCAL ROLE authenticated;
+  INSERT INTO teste.r174_16 SELECT teste.cancela174(%L, 'cliente desistiu', 'senha-do-gil-174'); COMMIT $q$, :A, :CARLA, :V5));
+SELECT teste.terminar174('trava174') AS trava174 \gset
+SELECT teste.terminar174('nota174') AS nota174 \gset
+SELECT teste.terminar174('caixa174') AS caixa174 \gset
+SELECT teste.dblink_disconnect(c) FROM unnest(ARRAY['trava174', 'nota174', 'caixa174']) AS c;
+SELECT teste.conferir(:'trava174' = 'OK' AND :'caixa174' = 'OK' AND (SELECT r ->> 'cancelada' = 'true' FROM teste.r174_16),
+  '16. a venda é cancelada com a nota fiscal entrando ao mesmo tempo');
+SELECT teste.conferir((SELECT r -> 'estoque' -> 'falhou' IS NULL
+                              AND (teste.item174(r, 'devolvido', 17402) ->> 'quantidade')::numeric = 1
+                              AND (teste.item174(r, 'devolvido', 17404) ->> 'quantidade')::numeric = 1 FROM teste.r174_16),
+  '16. a devolução que cai no impasse com a nota tenta de novo e devolve a Coca e o Molho');
+SELECT teste.conferir(:'nota174' = 'OK' AND teste.saldo174(17401) = 5 AND teste.saldo174(17402) = 10 AND teste.saldo174(17404) = 10,
+  '16. e a nota entra inteira: Pastel 0 + 5, Coca e Molho 5 - 1 da venda + 5 da nota + 1 de volta');
+BEGIN;
+SELECT teste.como174('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.baixa174(17403, 1, :V5);
+COMMIT;
+SELECT teste.conferir(teste.saldo174(17403) = 1,
+  '16. a baixa da Batata que estava na fila sem internet chega depois do cancelamento e não desconta');
+-- Tudo o que o bloco gravou sai, para os outros cenários acharem o banco como estava.
+BEGIN;
+SET LOCAL session_replication_role = replica;
+DELETE FROM public.estoque_entradas WHERE nota_fiscal_id IN (SELECT id FROM public.notas_fiscais WHERE tenant_id = :A AND numero = 'N174');
+DELETE FROM public.notas_fiscais_itens WHERE nota_fiscal_id IN (SELECT id FROM public.notas_fiscais WHERE tenant_id = :A AND numero = 'N174');
+DELETE FROM public.notas_fiscais WHERE tenant_id = :A AND numero = 'N174';
+DELETE FROM public.senha_admin_tentativas WHERE auth_id::text LIKE 'c1740000-0000-0000-0000-00000000000_';
+DELETE FROM public.estoque_baixas_aplicadas WHERE tenant_id = :A AND produto_id IN (17401, 17402, 17403, 17404);
+DELETE FROM public.estoque WHERE produto_id IN (17401, 17402, 17403, 17404, 17491);
+DELETE FROM public.estoque_subprodutos WHERE subproduto_id = :SUB;
+DELETE FROM public.subprodutos WHERE id = :SUB;
+DELETE FROM public.venda_itens WHERE venda_id = :V5;
+DELETE FROM public.vendas WHERE id = :V5;
+DELETE FROM public.products WHERE id IN (17401, 17402, 17403, 17404, 17491);
+DELETE FROM public.users WHERE id BETWEEN 17401 AND 17405;
+DELETE FROM auth.users WHERE id::text LIKE 'c1740000-0000-0000-0000-00000000000_';
+COMMIT;
+DROP TABLE teste.r174_16;
+SELECT teste.contagens174() AS contagens_de_depois174 \gset
+SELECT teste.conferir(:'contagens_de_antes174'::jsonb = :'contagens_de_depois174'::jsonb,
+  '16. e o bloco não deixa nada gravado no banco');
 
 -- 11. A chave que o app calcula (src/features/estoque/regras/chaveDaBaixa.test.js)
 -- é a que o banco refaz.

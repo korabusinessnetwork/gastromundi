@@ -603,3 +603,21 @@ A revisão do terceiro ajuste aprovou com três pontos menores, fechados na inte
    `handleLancar` fecha antes de saber se o lançamento vai começar (comanda em uso em outro aparelho, por
    exemplo). O efeito é pequeno (o aviso de comanda em uso aparece, o item fica, e o Sair seguinte pergunta de
    novo) e o caminho só é alcançado pelo teclado por trás da janela; o PDV.md diz o que o código faz.
+
+## Revisão da integração (2026-12-24)
+A revisão do que entrou só na integração achou um ponto importante no item 1 acima, e ele é do integrador:
+- **O Finalizar e o Lançar dividiam a mesma trava sem se enxergar.** O `handleFinalizar` ligava
+  `lancamentoEmAndamento`, mas não o `salvando`, que é o que o botão "Lançar pedido" olha. No meio da gravação do
+  Finalizar, o Lançar continuava tocável e gravava o mesmo carrinho de novo (o item dobrava na comanda, porque cada
+  envio leva `uid` novo); e o primeiro dos dois a voltar soltava a trava do outro, deixando o Sair tirar do sistema
+  no meio do lançamento (regressão do item 1, provada pela revisão com o item 1 desfeito). No sentido contrário, o
+  "Sim, finalizar" confirmado com o Lançar no ar voltava calado.
+- **Agora:** o Finalizar liga o `salvando` enquanto grava, e o Lançar pedido fica travado em "Salvando..."; o
+  botão "Finalizar comanda" (e o F9) fica travado enquanto o `salvando` está ligado; o `lancar` também recusa com
+  `lancamentoEmAndamento` ligado; e o "Sim, finalizar" que chega com um lançamento no ar diz "O pedido está sendo
+  lançado. Espere terminar para fechar a conta.", sem gravar nada. Os dois nunca gravam juntos, então um não solta
+  a trava do outro.
+- Testes em `DesktopLayout.sairComCarrinho.test.jsx`, no bloco "o Sair e o Voltar no meio do Finalizar comanda":
+  "no meio da gravação do Finalizar, o Lançar pedido fica travado com Salvando, e o carrinho é gravado uma vez
+  só", "no meio do Lançar pedido, o Finalizar comanda fica travado" e "o Sim, finalizar confirmado com o
+  lançamento no ar não some calado", os três vistos falhando antes da correção.

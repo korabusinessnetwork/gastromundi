@@ -779,11 +779,12 @@ ROLLBACK;
 
 -- ── 14. Na hora de aplicar, a migration não para o cardápio (integração com a main) ──
 -- Trocar o gatilho (DROP TRIGGER) pede a tabela só para si, e quem chega
--- depois espera na fila atrás da migration. Sem pedir as tabelas antes, com
--- espera curta, a migration pegava combos, ficava esperando um relatório
--- aberto em combo_produtos, e o cliente que abria o cardápio online esperava
--- junto, sem fim. Pedindo as cinco de uma vez, na ordem da 20270331 da main,
--- ela desiste em meio segundo sem mudar nada, o cliente é atendido, e
+-- depois espera na fila atrás da migration. Sem pedir as tabelas antes, a
+-- migration pegava combos, ficava esperando um relatório aberto em
+-- combo_produtos, e o cliente que abria o cardápio online esperava junto, sem
+-- fim. Ela pede as cinco de uma vez, na ordem da 20270331 da main, sem esperar:
+-- com uma delas em uso, solta tudo e tenta de novo, por até 3 segundos. O
+-- cliente é atendido na hora, a migration desiste no prazo sem mudar nada, e
 -- repetida sem ninguém no caminho ela passa.
 \set migracao171 `cat :'raiz'/supabase/migrations/20270413_combo_so_de_escolhas.sql`
 CREATE OR REPLACE FUNCTION teste.gatilhos171() RETURNS text LANGUAGE sql AS $$
@@ -818,21 +819,51 @@ SELECT teste.dblink_exec('relatorio171', 'BEGIN');
 SELECT * FROM teste.dblink('relatorio171', 'SELECT count(*)::text FROM public.combo_produtos') AS t(itens text);
 SELECT teste.dblink_send_query('aplica171', :'migracao171');
 SELECT pg_sleep(0.2);
-SELECT teste.conferir(teste.dblink_is_busy('aplica171') = 1, '14. com um relatório de combos aberto, a migration espera');
-SELECT teste.conferir(EXISTS (SELECT 1 FROM teste.dblink('cliente171', $q$ SELECT coalesce(public.cardapio_publico('loja-a')::text, 'sem cardápio') $q$, false) AS t(cardapio text)),
-  '14. e o cliente que abre o cardápio online nessa hora é atendido antes de o banco desistir dele');
-SELECT teste.conferir(teste.dblink_is_busy('aplica171') = 0, '14. porque a migration já desistiu, com o relatório ainda aberto');
-SELECT teste.dblink_exec('relatorio171', 'COMMIT');
+SELECT teste.conferir(teste.dblink_is_busy('aplica171') = 1, '14. com um relatório de combos aberto, a migration fica tentando');
+SELECT teste.conferir(EXISTS (SELECT 1 FROM teste.dblink('cliente171', $q$ SELECT coalesce(public.cardapio_publico('loja-a')::text, 'sem cardápio') $q$, false) AS t(cardapio text))
+                      AND teste.dblink_is_busy('aplica171') = 1,
+  '14. e o cliente que abre o cardápio online nessa hora é atendido na hora, com a migration ainda tentando');
 SELECT teste.terminar171('aplica171') AS desfecho171 \gset
-SELECT teste.conferir(:'desfecho171' LIKE '%lock timeout%' AND teste.gatilhos171() = :'gatilhos_de_antes171',
-  '14. por causa do tempo de espera, e sem trocar nenhum gatilho');
+SELECT teste.conferir(:'desfecho171' LIKE '%As tabelas dos combos estão em uso agora. Nada mudou: rode a migration de novo em alguns instantes.%'
+                      AND teste.gatilhos171() = :'gatilhos_de_antes171',
+  '14. com o relatório aberto até o fim do prazo, ela desiste sem trocar nenhum gatilho, e a mensagem diz para rodar de novo');
+SELECT teste.dblink_exec('relatorio171', 'COMMIT');
 SELECT teste.dblink_exec('aplica171', $q$ BEGIN; SET LOCAL lock_timeout = '7s' $q$);
 SELECT teste.dblink_send_query('aplica171', :'migracao171');
 SELECT teste.conferir(teste.terminar171('aplica171') = 'OK'
                       AND (SELECT espera = '7s' FROM teste.dblink('aplica171', $q$ SELECT current_setting('lock_timeout') $q$) AS t(espera text)),
-  '14. repetida sem ninguém no caminho, ela passa, e devolve o tempo de espera de antes');
+  '14. repetida sem ninguém no caminho, ela passa, sem mexer no tempo de espera de quem aplica');
 SELECT teste.dblink_exec('aplica171', 'COMMIT');
 SELECT teste.conferir(teste.gatilhos171() LIKE '5 %' AND teste.gatilhos171() <> :'gatilhos_de_antes171',
   '14. com os cinco gatilhos criados de novo');
-SELECT teste.dblink_disconnect(c) FROM unnest(ARRAY['relatorio171', 'aplica171', 'cliente171']) AS c;
+-- Duas leituras escalonadas (revisão da integração): uma segura
+-- combo_subprodutos por 0,45 s e outra combo_produtos por 0,9 s, e o cliente
+-- abre o cardápio logo depois de a migration começar. Com a espera contada
+-- por tabela, a migration segurava combos enquanto esperava as duas leituras
+-- e pedia grupos_escolha, que o cardápio já tinha aberto, mais de 0,5 s depois
+-- de o cliente começar a esperar combos: o banco via o impasse pelo lado do
+-- cliente e derrubava o cardápio ("deadlock detected"). Pedindo as tabelas sem
+-- esperar, de novo a cada tentativa, a migration nunca fica segurando uma
+-- tabela enquanto espera outra.
+SELECT teste.gatilhos171() AS gatilhos_do_meio171 \gset
+SELECT teste.dblink_connect(c, format('host=%s port=%s dbname=%s user=%s',
+         split_part(current_setting('unix_socket_directories'), ',', 1), current_setting('port'), current_database(), current_user))
+  FROM unnest(ARRAY['leitura_a171', 'leitura_b171', 'visitante171']) AS c;
+SELECT teste.dblink_exec('visitante171', $q$ SET statement_timeout = '5s'; SET ROLE anon $q$);
+SELECT teste.dblink_send_query('leitura_a171', $q$ BEGIN; SELECT count(*) FROM public.combo_subprodutos; SELECT pg_sleep(0.45); COMMIT $q$);
+SELECT teste.dblink_send_query('leitura_b171', $q$ BEGIN; SELECT count(*) FROM public.combo_produtos; SELECT pg_sleep(0.9); COMMIT $q$);
+SELECT pg_sleep(0.08);
+SELECT teste.dblink_send_query('aplica171', :'migracao171');
+SELECT pg_sleep(0.12);
+SELECT teste.dblink_send_query('visitante171', $q$ SELECT (public.cardapio_publico('loja-a') ? 'combos')::text $q$);
+SELECT teste.terminar171('visitante171') AS visitante171 \gset
+SELECT teste.terminar171('leitura_a171') AS leitura_a171 \gset
+SELECT teste.terminar171('leitura_b171') AS leitura_b171 \gset
+SELECT teste.terminar171('aplica171') AS desfecho_escalonado171 \gset
+SELECT teste.conferir(:'visitante171' = 'OK',
+  '14. com duas leituras escalonadas no caminho, o cliente que abre o cardápio online é atendido, sem impasse');
+SELECT teste.conferir(:'leitura_a171' = 'OK' AND :'leitura_b171' = 'OK' AND :'desfecho_escalonado171' = 'OK'
+                      AND teste.gatilhos171() LIKE '5 %' AND teste.gatilhos171() <> :'gatilhos_do_meio171',
+  '14. e a migration passa quando as leituras terminam');
+SELECT teste.dblink_disconnect(c) FROM unnest(ARRAY['relatorio171', 'aplica171', 'cliente171', 'leitura_a171', 'leitura_b171', 'visitante171']) AS c;
 DELETE FROM public.config_delivery WHERE tenant_id = :A;

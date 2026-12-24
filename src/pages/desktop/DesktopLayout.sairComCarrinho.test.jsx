@@ -550,6 +550,51 @@ describe("o Sair e o Voltar no meio do Finalizar comanda (integração da rodada
     expect(screen.getAllByText("Finalizar comanda").length).toBeGreaterThan(0);
   });
 
+  // Revisão da integração: o Finalizar marcava o lançamento só para o Sair e o
+  // Voltar, e o Lançar pedido continuava tocável no meio dele. Saíam duas
+  // gravações do mesmo carrinho (o item dobrava na comanda), e a que voltasse
+  // primeiro soltava a guarda da outra, deixando o Sair tirar do sistema no
+  // meio do lançamento.
+  it("no meio da gravação do Finalizar, o Lançar pedido fica travado com Salvando, e o carrinho é gravado uma vez só", async () => {
+    segurarGravacao({ error: null });
+    montar();
+    await entrarComUmItem();
+    await finalizarSemEsperar();
+    expect(screen.queryByRole("button", { name: /Lançar pedido/ })).toBeNull();
+    const salvando = screen.getByRole("button", { name: "Salvando..." });
+    expect(salvando).toBeDisabled();
+    await clicar(salvando);
+    expect(updatePending).toHaveBeenCalledTimes(1);
+
+    await terminarGravacao();
+    expect(updatePending).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByText("Finalizar comanda").length).toBeGreaterThan(0);
+  });
+
+  it("no meio do Lançar pedido, o Finalizar comanda fica travado", async () => {
+    segurarGravacao({ error: null });
+    montar();
+    await entrarComUmItem();
+    await clicar(screen.getByRole("button", { name: /Lançar pedido/ }));
+    expect(screen.getByRole("button", { name: /Finalizar comanda/ })).toBeDisabled();
+    await terminarGravacao();
+    expect(updatePending).toHaveBeenCalledTimes(1);
+  });
+
+  it("o Sim, finalizar confirmado com o lançamento no ar não some calado: a tela pede para esperar e nada é gravado de novo", async () => {
+    segurarGravacao({ error: null });
+    montar();
+    await entrarComUmItem();
+    await clicar(screen.getByRole("button", { name: /Finalizar comanda/ }));
+    // O Lançar pedido tocado por trás da confirmação, que já estava aberta.
+    await clicar(screen.getByRole("button", { name: /Lançar pedido/ }));
+    await clicar(screen.getByRole("button", { name: "Sim, finalizar" }));
+    expect(screen.getByText("O pedido está sendo lançado. Espere terminar para fechar a conta.")).toBeInTheDocument();
+    expect(updatePending).toHaveBeenCalledTimes(1);
+    await terminarGravacao();
+    expect(updatePending).toHaveBeenCalledTimes(1);
+  });
+
   it("a gravação que falha: o item fica, a conta não abre, e o Sair seguinte pergunta com as escolhas liberadas", async () => {
     segurarGravacao({ error: { message: "falhou" } });
     montar();

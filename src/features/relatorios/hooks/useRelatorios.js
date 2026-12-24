@@ -19,7 +19,7 @@ import { COLUNAS_DO_DETALHADO, linhasDoDetalhado } from "@/features/relatorios/r
 import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
 import { nomeExibicaoTenant, marcaComAssinatura } from "@/lib/tema";
-import { ABAS_BASE, SALE_PREFIXES, filtrarPorPeriodo, fmtData, totalOutrasFormas } from "@/features/relatorios/regras/relatorio";
+import { ABAS_BASE, SALE_PREFIXES, filtrarPorPeriodo, fmtData, totalOutrasFormas, quantidadeVendida } from "@/features/relatorios/regras/relatorio";
 import { ehGerencia } from "@/constants/roles";
 
 // A aba Cancelamentos antes de ler o arquivo das comandas no período.
@@ -255,7 +255,7 @@ export function useRelatorios() {
   }, [opLogs, periodo, logTipo, customInicio, customFim]);
 
   // ── Handlers de exportação ────────────────────────────────────
-  const totalItens = (v) => Array.isArray(v.items) ? v.items.reduce((s, it) => s + (it.qty ?? 1), 0) : 0;
+  const totalItens = quantidadeVendida;
 
   // Rodada 294 (QA de 24/12/2026, g12, g13 e g20): os valores em R$ vão como
   // número (emReais), e a planilha termina com a linha de total que o PDF
