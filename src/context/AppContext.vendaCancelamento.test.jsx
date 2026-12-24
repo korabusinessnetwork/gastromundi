@@ -100,17 +100,49 @@ function montarSupabase() {
   // Funções do banco: resposta trocada pelo nome, ex.: `respostas["rpc.cancelar_lancamentos_da_venda"]`.
   // TD035: a função que cancela a venda com a senha aceita, por padrão.
   respostas["rpc.cancelar_venda_fechada"] = { data: { cancelada: true, lancamentos_cancelados: 0 }, error: null };
-  mockSupabase.rpc.mockImplementation((nome) => Promise.resolve(respostas[`rpc.${nome}`] ?? { data: null, error: null }));
+  // Rodada 295 (20270406): o app cancela pela função que também devolve o
+  // estoque. Ela responde como a cancelar_venda_fechada (as recusas, a senha
+  // errada, o GMC01), mais a parte "estoque" quando cancela. Sem resposta
+  // própria preparada, responde o que o teste preparou para a
+  // cancelar_venda_fechada, com o estoque de `respostas.estoqueDoBanco`: por
+  // padrão, a baixa da venda semeada (1 un de X) voltou, e o saldo ficou 4.
+  respostas.estoqueDoBanco = {
+    baixas_da_venda: 1,
+    devolvido: [{ produto_id: 1, nome: "X", quantidade: 1, saldo: 4, minimo: 0 }],
+    nao_saiu: [], a_conferir: [], ja_devolvido: [], sem_baixa: [],
+  };
+  mockSupabase.rpc.mockImplementation((nome) => {
+    if (nome === "cancelar_venda_devolvendo_estoque" && !(`rpc.${nome}` in respostas)) {
+      const doCancelamento = respostas["rpc.cancelar_venda_fechada"] ?? { data: null, error: null };
+      if (doCancelamento?.data?.cancelada !== true) return Promise.resolve(doCancelamento);
+      return Promise.resolve({ ...doCancelamento, data: { ...doCancelamento.data, estoque: respostas.estoqueDoBanco } });
+    }
+    return Promise.resolve(respostas[`rpc.${nome}`] ?? { data: null, error: null });
+  });
 }
 
 /** Chamadas à função do banco que cancela os lançamentos da venda (TD029). */
 const chamadasCancelarLancamentos = () =>
   mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "cancelar_lancamentos_da_venda");
-/** Chamadas à função do banco que cancela a venda conferindo a senha (TD035). */
+/**
+ * Chamadas à função do banco que cancela a venda conferindo a senha (TD035) e,
+ * desde a rodada 295, devolve o estoque na mesma transação (20270406).
+ */
 const chamadasCancelarVenda = () =>
-  mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "cancelar_venda_fechada");
+  mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "cancelar_venda_devolvendo_estoque");
+/** Chamadas às funções que mexem no estoque fora do cancelamento. */
+const entradasNoEstoque = () =>
+  mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "entrada_estoque" || nome === "ajustar_estoque");
 const SENHA = "1234";
 const FRASE_SENHA_RECUSADA = "Senha incorreta. Apenas admin ou gerente pode cancelar vendas.";
+
+/**
+ * Banco sem a 20270406: a função que devolve o estoque não existe, e o app
+ * cancela pela cancelar_venda_fechada, sem devolver nada sozinho.
+ */
+function semADevolucaoNoBanco() {
+  respostas["rpc.cancelar_venda_devolvendo_estoque"] = { data: null, error: { code: "PGRST202", message: "Could not find the function public.cancelar_venda_devolvendo_estoque" } };
+}
 
 /**
  * Banco sem a 20270203: a função nova não existe, e o app volta ao caminho de
@@ -176,17 +208,19 @@ beforeEach(() => {
 
 describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)", () => {
   // R-07: cancelar a venda devolve ao estoque o que ela tinha baixado, e
-  // avisa quando há nota fiscal autorizada para cancelar.
-  it("devolve o estoque dos produtos da venda", async () => {
+  // avisa quando há nota fiscal autorizada para cancelar. Rodada 295: quem
+  // devolve é o banco, na mesma chamada que cancela, e só o que a baixa da
+  // venda de fato tirou; o app não dá entrada nenhuma.
+  it("o estoque volta pelo banco, na mesma chamada que cancela, e o saldo confirmado aparece na hora", async () => {
     const app = montar();
     await comVendaFechada(app);
     mockSupabase.rpc.mockClear();
     await act(async () => {
       await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
     });
-    const entradas = mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "entrada_estoque");
-    expect(entradas).toHaveLength(1);
-    expect(entradas[0][1]).toMatchObject({ p_produto_id: "1", p_delta: 1 });
+    expect(entradasNoEstoque()).toEqual([]);
+    expect(chamadasCancelarVenda()).toHaveLength(1);
+    expect(app.current.estoque["1"]).toBe(4);
   });
 
   it("sem nota autorizada, o retorno diz que não há nota para cancelar", async () => {
@@ -216,8 +250,9 @@ describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)"
 
     expect(retorno).toMatchObject({ error: null });
     expect(chamadasCancelarVenda()).toEqual([
-      ["cancelar_venda_fechada", { p_venda_id: "venda-1", p_motivo: "cliente desistiu", p_senha: SENHA }],
+      ["cancelar_venda_devolvendo_estoque", { p_venda_id: "venda-1", p_motivo: "cliente desistiu", p_senha: SENHA }],
     ]);
+    expect(mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "cancelar_venda_fechada")).toEqual([]);
     // Nem a senha conferida à parte, nem a venda e o lançamento marcados direto:
     // a função faz os três.
     const nomes = mockSupabase.rpc.mock.calls.map(([nome]) => nome);
@@ -812,17 +847,25 @@ describe("cancelarVendaFechada devolve o que ficou pendente", () => {
     expect(reportarFalha).toHaveBeenCalled();
   });
 
-  it("produto que não volta ao estoque vira pendência com o nome", async () => {
+  // Rodada 295: o produto cuja baixa o banco não sabe quanto tirou (a baixa
+  // de antes da 20270406) não volta sozinho: vira pendência a conferir, com o
+  // nome, e vai para o histórico.
+  it("produto que o banco não sabe quanto saiu vira pendência a conferir, com o nome", async () => {
     const app = montar();
     await comVendaFechada(app);
-    respostas["rpc.entrada_estoque"] = { data: null, error: { code: "42501", message: "permission denied" } };
+    respostas.estoqueDoBanco = {
+      baixas_da_venda: 1, devolvido: [], nao_saiu: [], ja_devolvido: [], sem_baixa: [],
+      a_conferir: [{ produto_id: 1, nome: "X", quantidade: 1 }],
+    };
     const retorno = await cancelar(app);
     expect(retorno.error).toBeNull();
-    expect(retorno.pendencias.estoqueNaoDevolvido).toEqual([{ produto_id: "1", nome: "X", quantidade: 1, unidade: "un" }]);
-    expect(avisosDoCancelamento(retorno)).toEqual(["Este produto não voltou ao estoque: 1 un de X. Dê entrada dele no Estoque, nessa quantidade e na mesma unidade."]);
-    // Revisão final: a aba Logs mostra só a frase, então a lista vai nela.
-    const registro = vi.mocked(logAction).mock.calls.find((c) => c[1] === "venda:cancelar:estoque_nao_devolvido");
-    expect(registro[2].msg).toBe("Venda 5 cancelada, mas 1 produto(s) não voltaram ao estoque: 1 un de X");
+    expect(retorno.pendencias.estoqueNaoDevolvido).toEqual([]);
+    expect(retorno.pendencias.estoqueAConferir).toEqual([{ produto_id: "1", nome: "X", quantidade: 1, unidade: "un" }]);
+    expect(avisosDoCancelamento(retorno)).toEqual(["Este produto pode não ter voltado ao estoque: 1 un de X. Conte o que tem na prateleira e compare com o saldo no Estoque: se a contagem passar do saldo em cerca dessa quantidade, dê entrada dela, na mesma unidade."]);
+    expect(entradasNoEstoque()).toEqual([]);
+    // A aba Logs mostra só a frase, então a lista vai nela.
+    const registro = vi.mocked(logAction).mock.calls.find((c) => c[1] === "venda:cancelar:estoque");
+    expect(registro[2].msg).toBe("Venda 5 cancelada. Conferir no estoque: 1 un de X.");
   });
 });
 
@@ -992,18 +1035,33 @@ describe("cancelarVendaFechada, venda relida do banco com combo e escolha (TD038
   const entradas = () => mockSupabase.rpc.mock.calls
     .filter(([nome]) => nome === "entrada_estoque")
     .map(([, args]) => [args.p_produto_id, args.p_delta]);
+  /** O banco (20270406) devolveu o que cada baixa da venda tirou. */
+  const bancoDevolveuTudo = () => {
+    respostas.estoqueDoBanco = {
+      baixas_da_venda: 4,
+      devolvido: [
+        { produto_id: 1, nome: "Combo Casal", quantidade: 1, saldo: 5, minimo: 1 },
+        { produto_id: 2, nome: "Refrigerante", quantidade: 2, saldo: 6, minimo: 1 },
+        { produto_id: 3, nome: "Cheddar", quantidade: 1, saldo: 7, minimo: 1 },
+        { produto_id: 4, nome: "Pastel de carne", quantidade: 2, saldo: 8, minimo: 1 },
+      ],
+      nao_saiu: [], a_conferir: [], ja_devolvido: [], sem_baixa: [],
+    };
+  };
 
-  it("devolve ao estoque o principal, o outro produto do combo e as escolhas", async () => {
+  it("o banco devolve o principal, o outro produto do combo e as escolhas, e nada fica para conferir", async () => {
     const app = await montarLogado();
     await comVendaFechada(app, vendaComCombo);
     await trocarPelaRelida(app);
+    bancoDevolveuTudo();
     mockSupabase.rpc.mockClear();
 
     const retorno = await cancelar(app);
 
     expect(retorno.error).toBeNull();
-    expect(entradas()).toEqual([["1", 1], ["2", 2], ["3", 1], ["4", 2]]);
-    expect(retorno.pendencias.estoqueNaoDevolvido).toEqual([]);
+    expect(entradas()).toEqual([]);
+    expect(retorno.pendencias).toEqual({ financeiroNaoCancelado: false, estoqueNaoDevolvido: [] });
+    expect([1, 2, 3, 4].map((id) => app.current.estoque[String(id)])).toEqual([5, 6, 7, 8]);
   });
 
   it("a venda que já estava cancelada pede para conferir todos os produtos, pelo nome", async () => {
@@ -1027,31 +1085,201 @@ describe("cancelarVendaFechada, venda relida do banco com combo e escolha (TD038
     );
   });
 
-  it("venda antiga, gravada sem a composição, continua devolvendo só o principal", async () => {
+  // Rodada 295: a venda antiga não tem baixa ligada a ela (a chave era
+  // aleatória). Nada volta sozinho, e o que o app sabe da venda vai para conferir.
+  it("venda antiga, gravada sem a composição e sem baixa ligada: nada volta sozinho, e o principal vai para conferir", async () => {
     const app = await montarLogado();
     await comVendaFechada(app, vendaComCombo);
     await trocarPelaRelida(app, { comComposicao: false });
+    respostas.estoqueDoBanco = {
+      baixas_da_venda: 0, devolvido: [], nao_saiu: [], a_conferir: [], ja_devolvido: [],
+      sem_baixa: [{ produto_id: 1, nome: "Combo Casal" }],
+    };
     mockSupabase.rpc.mockClear();
 
     const retorno = await cancelar(app);
 
     expect(retorno.error).toBeNull();
-    expect(entradas()).toEqual([["1", 1]]);
+    expect(entradas()).toEqual([]);
+    expect(retorno.pendencias.estoqueAConferir).toEqual([{ produto_id: "1", nome: "Combo Casal", quantidade: 1, unidade: "un" }]);
   });
 
-  it("a venda da carga do caixa, relida do banco ao abrir o app, também devolve todos os produtos", async () => {
+  it("a venda da carga do caixa, relida do banco ao abrir o app, também não deixa nada para conferir quando o banco devolveu tudo", async () => {
     abrirSessaoDeTeste(mockSupabase);
     respostas["vendas.select"] = { data: [cabecalho()], error: null };
     respostas["venda_itens.select"] = { data: linhasDosItens(true), error: null };
     const app = await montarLogado();
     await waitFor(() => expect(app.current.sales.map((s) => s.id)).toEqual(["venda-1"]));
+    bancoDevolveuTudo();
     mockSupabase.rpc.mockClear();
 
     const retorno = await cancelar(app);
 
     expect(retorno.error).toBeNull();
-    expect(entradas()).toEqual([["1", 1], ["2", 2], ["3", 1], ["4", 2]]);
+    expect(entradas()).toEqual([]);
+    expect(retorno.pendencias).toEqual({ financeiroNaoCancelado: false, estoqueNaoDevolvido: [] });
     const leituraDosItens = chamadas.find((c) => c.tabela === "venda_itens" && c.metodo === "select");
     expect(leituraDosItens.payload).toMatch(/(^|,)composicao(,|$)/);
+  });
+});
+
+// Rodada 295 (defeito g2 do QA de 24/12/2026, migration 20270406). A baixa da
+// venda trava o saldo em zero, e o cancelamento devolvia a quantidade vendida
+// pela entrada_estoque: a venda feita com o saldo zero não tirava nada, e o
+// cancelamento punha 1, uma unidade sem origem. Agora quem devolve é o banco,
+// na mesma transação do cancelamento, e só o que cada baixa da venda de fato
+// tirou. Em nenhum caminho o app dá entrada sozinho.
+describe("cancelarVendaFechada devolve só o que saiu do estoque (rodada 295)", () => {
+  const cancelar = async (app) => {
+    let retorno;
+    await act(async () => {
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
+    });
+    return retorno;
+  };
+  const CONFERIR_X = [{ produto_id: "1", nome: "X", quantidade: 1, unidade: "un" }];
+  const registrosDoEstoque = () => vi.mocked(logAction).mock.calls.filter((c) => c[1] === "venda:cancelar:estoque");
+
+  it("a venda feita com o saldo zero não põe unidade nenhuma no estoque, e a janela fecha sem pendência", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    respostas.estoqueDoBanco = {
+      baixas_da_venda: 1, devolvido: [], a_conferir: [], ja_devolvido: [], sem_baixa: [],
+      nao_saiu: [{ produto_id: 1, nome: "X", quantidade: 1 }],
+    };
+    mockSupabase.rpc.mockClear();
+    vi.mocked(logAction).mockClear();
+
+    const retorno = await cancelar(app);
+
+    expect(entradasNoEstoque()).toEqual([]);
+    expect(retorno).toEqual({ error: null, notaAutorizada: false, autorizadoPor: null, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [] } });
+    expect(avisosDoCancelamento(retorno)).toEqual([]);
+    expect(app.current.estoque["1"]).toBeUndefined();
+    expect(registrosDoEstoque()).toHaveLength(1);
+    expect(registrosDoEstoque()[0][2]).toMatchObject({
+      msg: "Venda 5 cancelada. Não voltou porque a venda não tinha tirado do estoque: 1 un de X.",
+      venda_id: "venda-1",
+      nao_saiu: CONFERIR_X,
+    });
+  });
+
+  it("o que voltou fica no histórico, com a quantidade", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    vi.mocked(logAction).mockClear();
+
+    await cancelar(app);
+
+    expect(registrosDoEstoque()[0][2]).toMatchObject({
+      msg: "Venda 5 cancelada. Voltou ao estoque: 1 un de X.",
+      devolvido: CONFERIR_X,
+    });
+  });
+
+  it("banco sem a 20270406: cancela pela função de antes, não dá entrada nenhuma e manda conferir", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    semADevolucaoNoBanco();
+    mockSupabase.rpc.mockClear();
+
+    const retorno = await cancelar(app);
+
+    expect(mockSupabase.rpc.mock.calls.map(([nome]) => nome).filter((n) => n.startsWith("cancelar_venda"))).toEqual([
+      "cancelar_venda_devolvendo_estoque", "cancelar_venda_fechada",
+    ]);
+    expect(entradasNoEstoque()).toEqual([]);
+    expect(retorno).toEqual({
+      error: null, notaAutorizada: false, autorizadoPor: null,
+      pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [], estoqueAConferir: CONFERIR_X },
+    });
+    expect(avisosDoCancelamento(retorno)).toEqual([
+      "Este produto pode não ter voltado ao estoque: 1 un de X. Conte o que tem na prateleira e compare com o saldo no Estoque: se a contagem passar do saldo em cerca dessa quantidade, dê entrada dela, na mesma unidade.",
+    ]);
+  });
+
+  it("banco antes da 20270203 (o caminho direto na tabela): também não dá entrada, e manda conferir", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    semAFuncaoNova();
+    mockSupabase.rpc.mockClear();
+
+    const retorno = await cancelar(app);
+
+    expect(retorno.error).toBeNull();
+    expect(entradasNoEstoque()).toEqual([]);
+    expect(retorno.pendencias.estoqueAConferir).toEqual(CONFERIR_X);
+  });
+
+  it("a devolução que falhou no banco: a venda fica cancelada, nada volta sozinho e tudo vai para conferir", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    respostas.estoqueDoBanco = { falhou: true };
+
+    const retorno = await cancelar(app);
+
+    expect(retorno.error).toBeNull();
+    expect(app.current.sales.find((s) => s.id === "venda-1").cancelada).toBe(true);
+    expect(entradasNoEstoque()).toEqual([]);
+    expect(retorno.pendencias.estoqueAConferir).toEqual(CONFERIR_X);
+  });
+
+  // Ajuste 1 da revisão: a falha de sempre (outra rodada mudando o formato da
+  // composição, por exemplo) fazia todo cancelamento pedir conferência sem a
+  // equipe saber. Vai para o registro de erros com o código do banco, nunca
+  // com a mensagem.
+  it("a devolução que falhou no banco é reportada à equipe, com o código do erro e sem a mensagem", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    respostas.estoqueDoBanco = { falhou: true, codigo: "22P02" };
+
+    await cancelar(app);
+
+    expect(reportarInconsistencia).toHaveBeenCalledTimes(1);
+    expect(reportarInconsistencia).toHaveBeenCalledWith(
+      "devolução do estoque falhou no banco",
+      { acao: "cancelarVendaFechada", tabela: "estoque", venda_id: "venda-1", codigo: "22P02" },
+    );
+    expect(reportarFalha).not.toHaveBeenCalled();
+  });
+
+  it("a devolução que falhou num banco que ainda não manda o código também é reportada, com o código nulo", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    respostas.estoqueDoBanco = { falhou: true };
+
+    await cancelar(app);
+
+    expect(reportarInconsistencia).toHaveBeenCalledWith(
+      "devolução do estoque falhou no banco",
+      { acao: "cancelarVendaFechada", tabela: "estoque", venda_id: "venda-1", codigo: null },
+    );
+  });
+
+  it("a devolução que deu certo, e o banco sem a função nova, não reportam nada", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    await cancelar(app);
+    expect(reportarInconsistencia).not.toHaveBeenCalled();
+
+    const outra = montar();
+    await comVendaFechada(outra);
+    semADevolucaoNoBanco();
+    await cancelar(outra);
+    expect(reportarInconsistencia).not.toHaveBeenCalled();
+  });
+
+  it("cancelar de novo (GMC01 da função nova) não devolve nada e pede para conferir, como antes", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    respostas["rpc.cancelar_venda_devolvendo_estoque"] = { data: null, error: { code: "GMC01", message: "Esta venda já foi cancelada." } };
+    mockSupabase.rpc.mockClear();
+
+    const retorno = await cancelar(app);
+
+    expect(retorno.error).toEqual({ code: "ja_cancelada", message: "Esta venda já foi cancelada." });
+    expect(entradasNoEstoque()).toEqual([]);
+    expect(retorno.pendencias.estoqueAConferir).toEqual(CONFERIR_X);
+    expect(mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "cancelar_venda_fechada")).toEqual([]);
   });
 });

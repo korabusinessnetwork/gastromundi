@@ -4,7 +4,8 @@ import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { useOffline } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
 import { gravarConfig as gravarNoBanco } from "./gravarConfig";
-import { gravarVendaNormalizada, marcarVendaCancelada, cancelarVendaNoBanco, assinarVendas, buscarVendaCompleta } from "@/features/caixa/dados/vendas";
+import { gravarVendaNormalizada, marcarVendaCancelada, cancelarVendaNoBanco, cancelarVendaDevolvendoEstoqueNoBanco, assinarVendas, buscarVendaCompleta } from "@/features/caixa/dados/vendas";
+import { lerDevolucaoDaVenda, fraseDaDevolucao } from "@/features/estoque/regras/devolucaoDaVenda";
 import { gravarFechamento, registrarMovimento, registrarMovimentoNoBanco, cancelarLancamentosDaVenda, funcaoAindaNaoExiste, lerEstadoDoCaixa, abrirCaixaNoBanco, fecharCaixaNoBanco, listarFechamentos } from "@/features/caixa/dados/caixa";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import {
@@ -81,9 +82,9 @@ export function useCaixaCarga() {
 export function CaixaProvider({ children }) {
   // O usuário logado mora no SessaoProvider, por fora deste (tarefa 2.9).
   const { currentUser } = useSessao();
-  const { products, entradaEstoque } = useCatalogo();
+  const { products, aplicarSaldosDoBanco } = useCatalogo();
   // A fila offline mora no OfflineProvider, por fora deste (tarefa 2.9).
-  const { enfileirarOffline, aindaComQuemPediu } = useOffline();
+  const { enfileirarOffline, aindaComQuemPediu, aindaNesteEstabelecimento } = useOffline();
   const { registrarEvento, registrarAtividade, reportarFalha, reportarInconsistencia } = useRegistrosDaqui();
   const [sales,       setSalesLocal]       = useState([]);
   // Rodada 235: as vendas e as retiradas ainda não vieram do banco. A cópia do aparelho
@@ -173,8 +174,14 @@ export function CaixaProvider({ children }) {
   // TD035: o cancelamento pela função do banco, que confere a senha e cancela
   // venda e lançamentos num passo só. Devolve `{ error }` quando nada foi
   // cancelado, ou a contagem de lançamentos cancelados.
+  //
+  // Rodada 295 (20270406): a função que cancela também devolve o estoque, na
+  // mesma transação, e só o que cada baixa da venda de fato tirou do saldo. A
+  // resposta dela vem em `estoqueDoBanco`. Banco sem a 20270406: a função de
+  // antes, que cancela sem devolver nada (`estoqueDoBanco` nulo).
   const cancelarPelaFuncaoDoBanco = async (vendaId, { motivo, senha, canceladaPor, canceladaEm }) => {
-    const { data, error } = await cancelarVendaNoBanco(vendaId, { motivo, senha });
+    let { data, error } = await cancelarVendaDevolvendoEstoqueNoBanco(vendaId, { motivo, senha });
+    if (funcaoAindaNaoExiste(error)) ({ data, error } = await cancelarVendaNoBanco(vendaId, { motivo, senha }));
     // Banco sem a 20270203 ainda: o caminho de antes, para o merge não
     // depender da ordem de aplicação.
     if (funcaoAindaNaoExiste(error)) return cancelarSemAFuncaoDoBanco(vendaId, { motivo, senha, canceladaPor, canceladaEm });
@@ -213,6 +220,7 @@ export function CaixaProvider({ children }) {
       erroLancamentos: null,
       lancamentosCancelados: Number(data.lancamentos_cancelados ?? 0),
       autorizadoPor: data.autorizado_por ?? null,
+      estoqueDoBanco: data.estoque ?? null,
     };
   };
 
@@ -382,21 +390,41 @@ export function CaixaProvider({ children }) {
 
     setSalesLocal(prev => prev.map(s => (s && s.id === vendaId ? cancelada : s)));
 
-    // R-07: o que a venda tirou do estoque volta. A conta é a mesma da baixa
-    // (estoqueDaVenda). A venda relida do banco traz a composição do combo e
-    // as escolhas desde a 20270206 (TD038); a gravada antes dela, ou lida de
-    // um banco sem ela, devolve só o produto principal (ver
-    // estoqueDaVendaComNomes). Subproduto de combo não volta (não há entrada
-    // de subproduto no banco).
-    const estoqueNaoDevolvido = [];
-    for (const linha of estoqueDaVendaComNomes(alvo)) {
-      const { error: eEntrada } = (await entradaEstoque?.(linha.produto_id, linha.quantidade)) ?? {};
-      if (eEntrada) estoqueNaoDevolvido.push(linha);
+    // R-07: o que a venda tirou do estoque volta. Rodada 295 (defeito g2 do QA,
+    // migration 20270406): quem devolve é o banco, na mesma transação do
+    // cancelamento, e só o que cada baixa da venda de fato tirou do saldo. A
+    // venda feita com o saldo zero não tirou nada, e não volta nada; antes o
+    // app dava entrada da quantidade vendida e criava estoque sem origem. Uma
+    // vez só: cancelar de novo é recusado pelo banco (GMC01). O app não dá
+    // entrada em caminho nenhum. Sem a resposta do banco sobre o estoque (sem a
+    // 20270406, o caminho de antes da 20270203, ou a devolução que falhou lá),
+    // nada volta sozinho, e a janela pede para conferir os produtos da venda
+    // (a conta é a da baixa, estoqueDaVendaComNomes). Subproduto de combo não
+    // volta (não há entrada de subproduto no banco).
+    const devolucao = lerDevolucaoDaVenda(resultado.estoqueDoBanco, estoqueDaVendaComNomes(alvo));
+    // Ajuste 1 da revisão da rodada 295: a devolução que falhou no banco deixa
+    // a venda cancelada e manda conferir, e a equipe fica sabendo. Uma falha de
+    // sempre (outra rodada mudando o formato da composição, por exemplo) faria
+    // todo cancelamento pedir conferência sem ninguém ver. O banco manda só o
+    // código do erro (SQLSTATE), nunca a mensagem.
+    if (resultado.estoqueDoBanco?.falhou) {
+      const codigo = resultado.estoqueDoBanco.codigo;
+      reportarInconsistencia("devolução do estoque falhou no banco", {
+        acao: "cancelarVendaFechada", tabela: "estoque", venda_id: vendaId,
+        codigo: typeof codigo === "string" ? codigo.slice(0, 5) : null,
+      });
     }
-    if (estoqueNaoDevolvido.length) {
-      registrarAtividade(currentUser?.username, "venda:cancelar:estoque_nao_devolvido", {
-        msg: `Venda ${alvo.comanda ?? vendaId} cancelada, mas ${estoqueNaoDevolvido.length} produto(s) não voltaram ao estoque: ${listaDoEstoque(estoqueNaoDevolvido)}`,
-        name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, itens: estoqueNaoDevolvido,
+    // O saldo que o banco confirmou aparece na hora, sem esperar o tempo real,
+    // se ainda é este o estabelecimento da aba.
+    if (devolucao.saldos.length && aindaNesteEstabelecimento()) aplicarSaldosDoBanco?.(devolucao.saldos);
+    // A aba Logs mostra só a frase: o que voltou, o que não tinha saído e o
+    // que conferir vão nela.
+    const fraseDoEstoque = fraseDaDevolucao(devolucao);
+    if (fraseDoEstoque) {
+      registrarAtividade(currentUser?.username, "venda:cancelar:estoque", {
+        msg: `Venda ${alvo.comanda ?? vendaId} cancelada. ${fraseDoEstoque}`,
+        name: currentUser?.name, role: currentUser?.role, venda_id: vendaId,
+        devolvido: devolucao.devolvido, nao_saiu: devolucao.naoSaiu, ja_devolvido: devolucao.jaDevolvido, a_conferir: devolucao.aConferir,
       });
     }
     const notaAutorizada = await vendaTemNotaAutorizada(vendaId);
@@ -409,8 +437,12 @@ export function CaixaProvider({ children }) {
       venda_id: vendaId, total: alvo.total ?? null, motivo,
     }, currentUser?.username);
     // O que ficou pendente volta para a tela, que avisa em vez de fechar
-    // como sucesso total (varredura de 2026-12-16, item 4).
-    return { error: null, notaAutorizada, autorizadoPor, pendencias: { financeiroNaoCancelado, estoqueNaoDevolvido } };
+    // como sucesso total (varredura de 2026-12-16, item 4). O formato é o de
+    // sempre: `estoqueNaoDevolvido` fica vazio (o app não dá mais entrada que
+    // possa falhar), e `estoqueAConferir` só entra quando há o que conferir.
+    const pendencias = { financeiroNaoCancelado, estoqueNaoDevolvido: [] };
+    if (devolucao.aConferir.length) pendencias.estoqueAConferir = devolucao.aConferir;
+    return { error: null, notaAutorizada, autorizadoPor, pendencias };
   };
 
   // ── Actions: Fechamentos ──────────────────────────────────────
