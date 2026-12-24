@@ -637,7 +637,7 @@ CREATE TABLE public.sales (
 -- AppContext, assistente do Jarvas) agora vêm destas tabelas; sales
 -- segue recebendo a gravação dupla como backup até uma futura etapa 3.
 CREATE TABLE public.vendas (
-  id           text        PRIMARY KEY,
+  id           text        PRIMARY KEY,  -- formato do id conferido no INSERT (venda_id_no_formato, 20270411)
   comanda      text,
   mesa         text,
   subtotal     numeric(12,2),
@@ -718,6 +718,12 @@ CREATE INDEX vendas_at_idx ON public.vendas (at DESC);
 -- segue para a chave única ('ja_existia'). A venda do delivery
 -- (registrar_venda_delivery, que roda como dono), o servidor e o dono do
 -- banco passam.
+
+-- 20270411: o gatilho venda_id_no_formato (BEFORE INSERT) só aceita venda nova com
+-- id de 1 a 64 letras, algarismos, hífen ou sublinhado, de quem quer que grave. O id
+-- vai no endereço da leitura das vendas, e um id fora disso atrapalhava o caixa de
+-- todos. A venda já gravada segue para a chave única. Gatilho, e não CHECK, para a
+-- venda antiga continuar podendo ser cancelada.
 
 -- ── autorizacoes_desconto — 20270213_desconto_com_autorizacao.sql ──
 -- A autorização do desconto de cada venda, gravada pela autorizar_desconto

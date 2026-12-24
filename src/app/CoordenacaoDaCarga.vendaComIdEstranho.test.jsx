@@ -5,6 +5,9 @@
 // restaurante inteiro ficava sem Fechar Caixa, sem Retirar / Colocar Dinheiro, sem
 // Saldo do dia e sem o cálculo das taxas. Cancelar a venda não resolvia. O app é o
 // de verdade, com os provedores, as rotas e as telas; de mentira, só o Supabase.
+//
+// Segundo ajuste: as tabelas da venda são lidas pelo cliente de verdade, contra um
+// PostgREST de mentira, porque o id também vai no endereço do pedido.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, act, screen, fireEvent, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
@@ -40,6 +43,7 @@ import { AppProvider, useCaixa } from "@/context/AppContext";
 import { rotasEstabelecimento } from "./rotas/estabelecimento";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { guardarTokenDeTeste, tokenDe } from "@/test/sessaoDeTeste";
+import { criarPostgrestDeTeste } from "@/test/postgrestDeTeste";
 
 const HORA = 60 * 60 * 1000;
 const IDS_ESTRANHOS = ["constructor", "__proto__", "toString"];
@@ -78,7 +82,9 @@ beforeEach(() => {
     ],
     vendas: [], venda_itens: [], venda_pagamentos: [],
   };
+  const rest = criarPostgrestDeTeste(banco);
   mockSupabase.from.mockImplementation((tabela) => {
+    if (tabela.startsWith("venda")) return rest.cliente.from(tabela);
     let um = false;
     const b = {};
     for (const m of ["select", "eq", "neq", "is", "order", "limit", "gt", "gte", "lt", "lte", "not", "or", "range", "in", "insert", "update", "delete", "upsert"]) b[m] = vi.fn(() => b);
@@ -157,5 +163,32 @@ describe("Venda com id que todo objeto do JavaScript já tem", () => {
     await abrirOSistema();
     expect(caixa.faltamVendas).toBe(false);
     expect(caixa.sales.find((v) => v.id === "constructor")).toMatchObject({ items: [], pagamentos: [] });
+  });
+});
+
+describe("Venda com id que atrapalha o endereço do pedido", () => {
+  // Gravada pela API: total zero, sem item nem pagamento, e a mais recente de todas.
+  const gravarVendaFalsa = (id, extra = {}) =>
+    banco.vendas.unshift({ ...banco.vendas[0], id, total: 0, subtotal: 0, at: "2099-01-01T12:00:00.000Z", ...extra });
+  const linhaDoFechamento = (rotulo) => screen.getByText(rotulo).parentElement;
+
+  it.each([
+    ["de 200 mil letras", "x".repeat(200_000), {}],
+    ["de 200 mil letras, já cancelada", "x".repeat(200_000), { cancelada: true, motivo_cancelamento: "Teste" }],
+    ["com aspa e parêntese", 'x")', {}],
+    ["com aspa e parêntese, já cancelada", 'x")', { cancelada: true, motivo_cancelamento: "Teste" }],
+  ])("id %s: a venda verdadeira mantém item e pagamento, e o Fechar Caixa espera o dinheiro dela", async (_caso, id, extra) => {
+    gravarVenda("v-normal", 35);
+    gravarVendaFalsa(id, extra);
+    await abrirOSistema();
+
+    expect(caixa.faltamVendas).toBe(false);
+    expect(caixa.sales).toHaveLength(2);
+    expect(caixa.sales.find((v) => v.id === "v-normal")).toMatchObject({
+      items: [{ name: "Prato de 35" }], pagamentos: [{ metodo: "dinheiro", valor: 35 }],
+    });
+    await tocarNoMenu("Fechar Caixa");
+    expect(linhaDoFechamento("Total de Vendas (sistema)")).toHaveTextContent("R$ 35,00");
+    expect(linhaDoFechamento("Total Esperado em Caixa")).toHaveTextContent("R$ 35,00");
   });
 });

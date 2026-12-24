@@ -24,6 +24,8 @@ O que muda:
 - **O ajuste da revisão (seção 12)** fechou outros jeitos de uma venda falsa atrapalhar o restaurante inteiro: a venda
   de id `constructor`, que deixava todos sem Fechar Caixa, e o valor "NaN", que o banco passa a recusar (migration
   20270411).
+- **O segundo ajuste (seção 13)** fechou o mesmo estrago com qualquer outro id de venda: o enorme, que impedia fechar o
+  caixa, e o que tem aspa e parêntese, que fazia o caixa fechar com R$ 0,00 esperado, sem aviso.
 
 Por que é intuitivo: nada novo para aprender. A linha estranha aparece onde as outras aparecem, com nome e valor, e
 no Fechar Caixa entra no aviso que já existia ("R$ 20,00 em métodos não configurados"). Quem só usa as quatro formas
@@ -56,9 +58,10 @@ de fábrica vê exatamente as mesmas telas de antes.
   - **O emoji que veio como forma aparece como veio.** É dado gravado, não texto que o código escreve.
   - **Venda antiga sem a forma** (nula) continua com o marcador "—" e fora da soma por forma, como antes. Só o texto
     vazio mudou, de "—" para "Forma sem nome", porque ele tem uma linha com valor ao lado.
-  - **Valor em texto soma como número**, e o que não é número conta zero **nas somas feitas no app** (aba Vendas, Saldo
-    do dia, Fechar Caixa). As que o banco faz (Painel, Desempenho e o retrato do Jarvas) viravam NaN com uma venda só.
-    Desde a 20270411 o banco recusa esse valor; a proteção do app fica para a linha gravada antes dela.
+  - **Valor de pagamento em texto soma como número**, e o que não é número conta zero **nas somas por forma feitas no
+    app** (aba Vendas, Saldo do dia, Fechar Caixa). O preço e a quantidade do item não têm essa proteção (seção 13). As
+    que o banco faz (Painel, Desempenho e o retrato do Jarvas) viravam NaN com uma venda só. Desde a 20270411 o banco
+    recusa esse valor; a proteção do app fica para a linha gravada antes dela.
   - **O indicador Método Mais Usado usa o nome que o estabelecimento deu à forma.** Mostrava o nome tirado do código
     interno, diferente da lista logo abaixo.
 
@@ -196,7 +199,8 @@ código, não só do que o pedido já apontava.
 ## 9. Resíduos
 Achados na busca e não mexidos, por estarem fora do território ou serem defeito antigo vizinho:
 
-1. *(Fechado no ajuste, seção 12: a venda com o id `constructor` que impedia a leitura de todas as vendas.)*
+1. *(Fechado nos ajustes: a venda cujo id impedia ou estragava a leitura de todas. Os nomes do JavaScript na seção 12, o
+   id enorme e o com aspa na seção 13. O que sobra do id está no resíduo 14, e o dos outros textos da venda, no 8.)*
 2. **NFC-e com a forma `constructor` sai sem o tipo do pagamento.** `src/features/fiscal/regras/nfceVenda.js`, linha
    48, `TPAG_POR_METODO[chave] ?? "99"`. Só acontece se a forma estiver entre os meios ativos.
 3. **Na resposta livre do Jarvas, "Dinheiro" soma com "dinheiro".** `supabase/functions/_shared/limiteJarvas.ts`,
@@ -215,24 +219,38 @@ Achados na busca e não mexidos, por estarem fora do território ou serem defeit
    igual à nossa também. Nas telas, o valor fica em linha separada e fora do dinheiro da gaveta. **Na resposta pronta do
    Jarvas, não:** ela junta pelo nome, e o `custom_dinheiro_1` soma com o Dinheiro verdadeiro (`respostasProntas.js`,
    linhas 138 a 144). O documento de Relatórios diz a exceção.
-8. **Os textos da venda não têm limite de tamanho no banco** (nome do item, comanda, mesa), nem o número de pagamentos
-   por venda. É a trava que valeria a pena estudar, para a venda inteira, com a mesma cautela da seção 4.
+8. **Os textos da venda não têm limite de tamanho no banco** (nome do item, comanda, mesa, operador), nem o número de
+   pagamentos por venda. Eles não vão no endereço, então não quebram a leitura como o id quebrava, mas pesam: quem grava
+   venda pela API pode encher a abertura de todos com textos de megabytes. Quanto peso impede de abrir não foi medido. É
+   a trava que valeria a pena estudar, para a venda inteira, com a mesma cautela da seção 4.
 9. **Pagamento que soma menos que o total da venda** (forma nula, que a função do banco descarta, lista vazia, valor 0 ou
    0,01): a venda entra inteira no Total de Vendas e a diferença não aparece em linha nenhuma, em tela nenhuma. É antigo e
    é do valor, não da forma. O app nunca grava assim; pela API entra. Fecha com a conta dos pagamentos contra o total no
    banco, que é parte do TD052.
-10. **Venda com data no futuro** (o banco aceita 2099): conta no Fechar Caixa e no Saldo do dia de toda sessão, porque
-    `vendasDaSessao` (`src/features/caixa/regras/sessao.js`, linha 36) só olha o começo. A conta da gaveta já ignora
-    (`dinheiroDasVendasDaSessao`). Cancelar a venda resolve. A data do servidor também é parte do TD052.
+10. **Venda com data no futuro** (o banco aceita 2099): conta em toda sessão no Fechar Caixa (`FechamentoModal.jsx`, linha
+    28) e no dinheiro da sessão do Dashboard (`src/features/dashboard/hooks/useDashboard.js`, linha 126) e do Delivery
+    (`src/features/delivery/desktop/DeliveryView.jsx`, linha 178), porque `vendasDaSessao`
+    (`src/features/caixa/regras/sessao.js`, linha 36) só olha o começo. O Saldo do dia não conta: ele filtra pelo dia
+    (`SaldoModal.jsx`, linha 46). A conta de Retirar / Colocar Dinheiro também já ignora (`dinheiroDasVendasDaSessao`).
+    Cancelar a venda resolve. A data do servidor também é parte do TD052.
 11. **Comanda estragada pela API**, por quem grava comanda (o garçom também): com a quantidade "NaN" num item, a conta
     inteira do computador vira R$ 0,00 (`src/features/pdv/hooks/useCheckout.js`, linha 114: a soma dá NaN, e `round2`
-    troca por zero). Com o id do item em texto, o banco recusa a venda (22P02, `product_id` é número) e a comanda não
-    fecha enquanto o item estiver nela. O arquivo é de outra sessão.
+    troca por zero). Se o item estiver cancelado, quem vira zero é o valor cancelado do período em Relatórios,
+    Cancelamentos, e o cancelado do Saldo do dia. Com o id do item em texto, o banco recusa a venda (22P02, `product_id` é
+    número) e a comanda não fecha enquanto o item estiver nela. O `useCheckout.js` é de outra sessão.
 12. **`products.price` aceita NaN da gestão, pela API**, e dele sai um pedido do delivery com total NaN. Depois da
     20270411, a venda desse pedido é recusada em vez de estragar a soma. O app não grava preço assim (o JSON troca NaN por
     nulo, e a coluna não aceita nulo). As regras de `products` são da rodada 290.
-13. **`lancamentos.valor` e `pending.total` aceitam NaN do caixa, pela API.** Não estragam soma: o Financeiro conta zero
-    para o que não é número, e a comanda soma pelos itens.
+13. **`lancamentos.valor` e `pending.total` aceitam NaN do caixa, pela API.** No app não estragam soma: o Financeiro conta
+    zero para o que não é número, e a comanda soma pelos itens. **No retrato do Jarvas estraga:**
+    `jarvas_retrato_do_negocio` soma `lancamentos.valor` no banco, e um lançamento NaN faz virar NaN o total das contas
+    vencidas ou das que vencem em 7 dias, a receber e a pagar. O revisor viu só a receita, porque a despesa de origem
+    `manual` é recusada ao caixa (42501); a de origem `venda` entra, já que a regra `lancamentos_insert_venda_caixa` só
+    confere a origem. Provado no banco dos cenários, com os dois. A trava em `lancamentos.valor`, e a regra que aceita
+    despesa como se fosse da venda, ficam pendentes: a tabela não é da venda.
+14. **A venda antiga com id que não cabe no endereço** (mais de 64 letras, ou menos quando tem acento ou símbolo, que
+    ocupam mais) aparece sem itens e sem pagamentos: o total dela entra no Total de Vendas, e o pagamento em linha
+    nenhuma. Só existe se foi gravada antes da 20270411, e a consulta da seção 10 conta. Cancelar tira dos relatórios.
 
 ## 10. Ordem segura de publicação
 1. **A consulta abaixo**, no SQL Editor. Só lê.
@@ -241,8 +259,8 @@ Achados na busca e não mexidos, por estarem fora do território ou serem defeit
    `venda_itens` e `venda_pagamentos`, e desiste em 5 segundos se houver consulta longa aberta: é só rodar de novo.
 
 Entre o 2 e o 3 nada muda para ninguém. Na ordem inversa, o único caso recusado seria receber, no app antigo, uma
-comanda que alguém estragou pela API com quantidade "NaN". Voltar atrás é voltar o commit e tirar as três travas
-(`ALTER TABLE ... DROP CONSTRAINT`).
+comanda que alguém estragou pela API com quantidade "NaN". Voltar atrás é voltar o commit, tirar as três travas
+(`ALTER TABLE ... DROP CONSTRAINT`) e o gatilho (`DROP TRIGGER venda_id_no_formato ON public.vendas`).
 
 ### A consulta de antes da 20270411
 
@@ -258,12 +276,17 @@ SELECT 'venda_pagamentos.valor', count(*), string_agg(DISTINCT left(venda_id, 40
 UNION ALL
 SELECT 'vendas', count(*), string_agg(left(id, 40), ', ')
   FROM public.vendas WHERE 'NaN'::numeric IN (subtotal, valor_taxa, valor_ajuste, total)
+UNION ALL
+SELECT 'vendas.id', count(*), string_agg(left(id, 40), ', ')
+  FROM public.vendas WHERE id !~ '^[A-Za-z0-9_-]{1,64}$'
  ORDER BY coluna
 ```
 
 Como ler:
-- **As quatro linhas com 0:** é o esperado. Aplicar a migration e pronto.
-- **Alguma com mais de 0:** a migration aplica do mesmo jeito, e a coluna `vendas` diz quais são. Cancelar essas vendas no
+- **As cinco linhas com 0:** é o esperado. Aplicar a migration e pronto.
+- **`vendas.id` com mais de 0:** são vendas gravadas pela API com um id que o app nunca gera. A migration aplica do mesmo
+  jeito, elas não atrapalham mais as outras, e dá para cancelar as que forem falsas no sistema.
+- **Outra com mais de 0:** a migration aplica do mesmo jeito, e a coluna `vendas` diz quais são. Cancelar essas vendas no
   sistema tira a sujeira dos relatórios (provado no cenário 173). Enquanto a linha existir, apagar do cadastro o produto
   de um item assim é recusado pelo banco, porque ele reescreve a linha: aí é preciso corrigir o valor dela.
 
@@ -280,7 +303,8 @@ caixa, atrapalhar o restaurante inteiro. O dono pediu para impedir.
 1. **A venda que impedia fechar o caixa.** `src/app/CoordenacaoDaCarga.jsx` juntava itens e pagamentos por venda em dois
    objetos comuns. Com uma venda de id `constructor`, `__proto__` ou `toString`, a leitura das vendas falhava em toda
    abertura, para todos, sem Fechar Caixa, Retirar / Colocar Dinheiro, Saldo do dia nem as taxas. Cancelar a venda não
-   resolvia, e com data em 2099 não vencia nunca. São agora dois objetos sem protótipo, e só isso mudou no arquivo.
+   resolvia, e com data em 2099 não vencia nunca. São agora dois objetos sem protótipo, e só isso mudou no arquivo. O
+   mesmo estrago com outros ids está na seção 13.
 2. **A comanda que derrubava o celular do garçom**, achada na busca que o item 1 pediu. O id da comanda também é texto
    livre, e o garçom grava comanda. `contasDasComandas` (`src/features/contaPedida/regras/contaPedida.js`) procurava o
    pedido de conta num objeto comum: a comanda de id `constructor` aparecia como "Pediu a conta" no caixa, e abrir a folha
@@ -366,3 +390,73 @@ frase de ativar continua para a forma do cadastro, e um vigia as próximas migra
 
 `npm run lint` sem erro, `npm test` com 698 arquivos e 11546 testes, verde, `npm run build` limpo. Cenários de banco: 2844
 conferências, 0 falhas, 49 delas do cenário 173, que sem a migration falha.
+
+## 13. Segundo ajuste da revisão
+O revisor independente mostrou que a venda que impede fechar o caixa tinha sido fechada só para os nomes do JavaScript.
+Os quatro pontos foram conferidos no código e no banco. Todos procedem, com uma correção no do Jarvas (item 3).
+
+### O que mudou
+1. **O id da venda vai no endereço do pedido** que lê os itens e os pagamentos (`src/features/caixa/dados/vendas.js`), e o
+   banco aceitava qualquer texto como id. Provado com o PostgREST 12.2.3 de verdade, local, ligado ao banco dos cenários:
+
+   | Id de uma venda falsa | O que acontecia com as outras |
+   |---|---|
+   | 200 mil letras | "Bad Request": nenhuma venda carregava, e o Fechar Caixa não abria para ninguém |
+   | `x")` | O cliente do Supabase põe o id entre aspas sem escapar a aspa de dentro, e a lista terminava ali. As outras vendas do lote de 100 voltavam sem item e sem pagamento, **sem erro**: o caixa fechava com R$ 0,00 esperado |
+   | O id de outra venda, entre aspas | Achado nesta rodada. O servidor lia o id sem as aspas, e com as duas vendas em lotes diferentes o pagamento da verdadeira era somado duas vezes |
+
+   Cancelar a venda não resolvia, e com data em 2099 ela era sempre a primeira do lote mais recente.
+   - **Na leitura,** porque a venda já gravada continua no banco. O id no formato do app vai como sempre foi, no mesmo
+     pedido. O que está fora do formato vai num pedido à parte, escapado. O que não cabe no endereço fica de fora, e só
+     a venda dele aparece sem as linhas (resíduo 14). A abertura do app não mudou.
+   - **Na gravação,** na própria 20270411: um gatilho no INSERT de `vendas` só aceita id novo de 1 a 64 letras,
+     algarismos, hífen ou sublinhado. É gatilho, e não trava na tabela, porque a trava seria conferida de novo ao
+     cancelar a venda antiga. Vale para o servidor também: o estrago é de quem lê, não importa quem gravou.
+   - **Venda paga nunca é recusada por isto.** Conferido no histórico do repositório no GitHub, desde o primeiro commit
+     (2026-06-27): a venda do balcão, a do celular e a da fila sem internet só tiveram `crypto.randomUUID`, e a do
+     delivery, `dlv_` mais 32 algarismos hexadecimais. As duas têm 36 letras. O reenvio de uma venda que já existe
+     continua voltando "ja_existia", mesmo com id fora do formato.
+2. **A consulta do dono** (seção 10) conta também as vendas com id fora do formato.
+3. **O resíduo 13 dizia que `lancamentos.valor` com NaN não estraga soma.** Estraga no retrato do Jarvas. O revisor
+   apontou as contas a receber; as contas a pagar também, porque a despesa de origem `venda` o caixa grava.
+4. **O resíduo 10 dizia que a venda de 2099 conta no Saldo do dia.** Não conta. Conta no Fechar Caixa e no dinheiro da
+   sessão do Dashboard e do Delivery.
+5. **O documento de Relatórios** dizia que preço e quantidade NaN de antes da migration contam zero no app. Só o valor do
+   pagamento conta zero. Preço ou quantidade inválidos zeram o valor cancelado inteiro em Cancelamentos
+   (`useRelatorios.js`, linhas 239 e 240) e no Saldo do dia (`SaldoModal.jsx`, linhas 70 e 71). Corrigido o texto; a
+   conta ficou como está. O mesmo vale para o item cancelado de comanda aberta, que a migration não alcança (resíduo 11).
+
+Procurados os outros lugares que põem uma lista do banco no endereço (`.in(...)` em `src`): as outras listas são de
+números ou ids gerados pelo banco, ou de textos fixos do código. Venda com data que o JavaScript não lê (`infinity`, ou
+antes de Cristo) não derruba a abertura, o Fechar Caixa, as Comandas Fechadas nem o Retirar / Colocar Dinheiro: ela só não
+conta.
+
+### Critérios do segundo ajuste
+28. Com uma venda falsa de id de 200 mil letras, ou `x")`, valendo ou cancelada, ao lado de uma de R$ 35,00 em dinheiro,
+    a verdadeira mantém item e pagamento, e o Fechar Caixa abre com R$ 35,00 no total e no esperado. Prova:
+    `src/app/CoordenacaoDaCarga.vendaComIdEstranho.test.jsx`, com o cliente do Supabase de verdade.
+29. Com 12 formatos de id estranho, cada linha de item e de pagamento vem uma vez só, a dela e as das outras. Prova:
+    `src/features/caixa/dados/vendas.idEstranho.test.js`.
+30. O endereço do pedido nunca passa de 8 mil letras, nem com cem ids que crescem ao serem escritos nele. Só com vendas do
+    app, os pedidos são os de sempre. Prova: o mesmo arquivo.
+31. O banco recusa id novo fora do formato, pela função da venda, direto na tabela, no "gravar ou trocar" da API e pelo
+    servidor, e nada fica gravado. O caixa também não troca o id de uma venda. Prova: cenário 173, item 8.
+32. Os ids do app e do delivery entram. Prova: cenário 173, itens 6 e 8, e `vendaSemValorInvalidoSqlGuard.test.js`, "os ids
+    que o app e o delivery geram passam".
+33. Venda antiga com id fora do formato não impede a migration, volta "ja_existia" no reenvio, pode ser cancelada, e a
+    consulta do dono conta. Prova: cenário 173, itens 5 e 7.
+34. O formato é o mesmo no banco, na consulta do dono e na leitura. Prova: o guarda.
+
+### Arquivos do segundo ajuste
+`src/features/caixa/dados/vendas.js`, a migration 20270411, `supabase/schema.sql`, o cenário 173, o guarda, o teste da
+abertura com id estranho, `vendas.idEstranho.test.js` e `src/test/postgrestDeTeste.js` (novos) e o documento de Relatórios.
+
+### Resultado do segundo ajuste
+34 de 34 critérios em sim. 44 testes novos, 21 deles vistos falhando antes pelo motivo certo: `faltamVendas` preso em
+verdadeiro com o id enorme, a venda verdadeira sem item e sem pagamento com `x")`, a linha repetida com o id entre aspas, o
+"Bad Request" e o formato ausente da migration. Os outros 23 guardam o que já estava certo: os formatos que o cliente já
+lia, os pedidos iguais aos de sempre e os ids do app dentro do formato. Contra o PostgREST de verdade, com 14 vendas de id
+estranho e 2 normais, a leitura antiga trouxe zero linhas, e a nova, uma por venda, menos as duas que não cabem.
+
+`npm run lint` sem erro, `npm test` com 699 arquivos e 11590 testes, verde, `npm run build` limpo. Cenários de banco: 2867
+conferências, 0 falhas, 72 delas do cenário 173, que sem o gatilho falha.
