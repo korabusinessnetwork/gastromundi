@@ -53,6 +53,9 @@
 -- 8. (ajuste da revisão do segundo ajuste) O preço dos itens é conferido
 --    antes do preço do combo, na ordem da tela, e a conferência do fim recusa
 --    o banco em que quem grava o combo não pode tomar a trava do item 6.
+-- 9. (integração com a 20270331 da main) As cinco tabelas dos gatilhos são
+--    pedidas de uma vez, na ordem dos combos, com meio segundo de espera:
+--    sem isso, a migration podia parar o cardápio online enquanto esperava.
 --
 -- O DEFEITO (g29)
 -- A semente da 20260718 gravou "(add-on pago, decisão 019)" nas descrições
@@ -340,6 +343,27 @@ REVOKE ALL ON FUNCTION public.combo_nao_fica_vazio() FROM PUBLIC, anon;
 
 COMMENT ON FUNCTION public.combo_nao_fica_vazio() IS
   'Gatilho de restrição adiado: no fim da transação, recusa o combo que ficou sem nada fixo e sem escolha que garanta alguma coisa por gravação direta nas tabelas. A mesma regra e as mesmas frases de salvar_combo. 20270413.';
+
+-- (integração com a 20270331 da main) Trocar o gatilho (DROP TRIGGER) pede
+-- a tabela só para si, e quem chega depois espera na fila atrás da
+-- migration, inclusive o cliente que abre o cardápio online. As cinco são
+-- pedidas de uma vez, antes de trocar o primeiro gatilho, na ordem da
+-- 20270331 (combos primeiro, que é a ordem do pedido do site e do salvar
+-- combo: ao contrário, um espera o outro para sempre e o banco derruba o
+-- pedido do cliente), e a espera por cada uma é de no máximo meio segundo.
+-- Se uma consulta estiver usando alguma delas, vem "canceling statement due
+-- to lock timeout", nada muda, e é só rodar de novo. Elas ficam travadas até
+-- o fim da transação do SQL Editor, que é logo depois dos gatilhos.
+DO $travas$
+DECLARE
+  v_espera text := current_setting('lock_timeout');
+BEGIN
+  PERFORM set_config('lock_timeout', '500ms', true);
+  LOCK TABLE public.combos, public.combo_subprodutos, public.combo_produtos,
+    public.grupos_escolha, public.grupo_escolha_itens IN ACCESS EXCLUSIVE MODE;
+  PERFORM set_config('lock_timeout', v_espera, true);
+END;
+$travas$;
 
 DROP TRIGGER IF EXISTS combo_nao_fica_vazio ON public.combos;
 CREATE CONSTRAINT TRIGGER combo_nao_fica_vazio

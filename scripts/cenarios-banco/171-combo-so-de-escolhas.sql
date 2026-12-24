@@ -7,7 +7,8 @@
 -- g29: as descrições dos add-ons traziam "(add-on pago, decisão 019)".
 --
 -- Os cadastros são gravados pela função, como o gerente da tela grava (papel
--- authenticated); a vitrine e o pedido rodam como o visitante (anon), e a
+-- authenticated, com o gerente ativo no cadastro, teste.como_em_dia, que a
+-- 20270331 da main exige para gravar em combos e escolhas); a vitrine e o pedido rodam como o visitante (anon), e a
 -- venda do delivery como o caixa, como o PostgREST faz.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -113,7 +114,7 @@ GRANT EXECUTE ON FUNCTION teste.recusa171(text), teste.grupo171(text, int, int, 
 -- chama com os sete parâmetros de antes, e passa a ser atendida.
 BEGIN;
 SELECT teste.loja171();
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa171($$SELECT public.salvar_combo(NULL, 'Promo 171', 17101, 'substituir', 15, '[]', '[]')$$) IS NULL,
   '1. o combo só com o produto principal é aceito, também pela aba de antes do deploy (sete parâmetros)');
 RESET ROLE;
@@ -125,7 +126,7 @@ ROLLBACK;
 -- ── 2. Principal e uma escolha, sem outros itens ───────────────────
 BEGIN;
 SELECT teste.loja171();
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa171($$SELECT public.salvar_combo(NULL, 'Lanche e Bebida 171', 17101, 'combo', 25, '[]', '[]',
     '[{"nome": "Bebida", "minimo": 1, "maximo": 1, "origem": "lista", "categoria": null, "regra_preco": "soma",
        "itens": [{"produto_id": 17102, "preco_customizado": 2, "ativo": true},
@@ -145,7 +146,7 @@ ROLLBACK;
 -- ── 3. O combo só de escolhas ──────────────────────────────────────
 BEGIN;
 SELECT teste.loja171();
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa171(format($$SELECT public.salvar_combo(NULL, 'Monte 171', NULL, 'combo', 25, '[]', '[]', %L)$$,
     jsonb_build_array(teste.grupo171('Lanche', 1, 1, ARRAY[17101]),
                       teste.grupo171('Bebida', 0, 0, ARRAY[]::bigint[], 'categoria', 'Bebidas 171')))) IS NULL,
@@ -164,7 +165,7 @@ BEGIN;
 SELECT teste.loja171();
 CREATE TEMP TABLE antes171 AS SELECT (SELECT count(*) FROM public.combos) AS combos, (SELECT count(*) FROM public.grupos_escolha) AS grupos;
 GRANT SELECT ON antes171 TO authenticated;
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa171($$SELECT public.salvar_combo(NULL, 'Vazio 171', NULL, 'combo', 10, '[]', '[]', '[]')$$)
     = 'P0001 O combo está vazio. Escolha o produto principal, adicione outro produto ou subproduto, ou crie uma escolha para o cliente.',
   '4. sem nada fixo e sem escolha, o combo é recusado com a frase da tela');
@@ -245,7 +246,7 @@ ROLLBACK;
 -- não existe mais o combo salvo sem composição e sem grupo.
 BEGIN;
 SELECT teste.loja171();
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa171(format($$SELECT public.salvar_combo(NULL, 'Quebra 171', NULL, 'combo', 25, '[]', '[]', %L)$$,
     jsonb_build_array(teste.grupo171('Lanche', 1, 1, ARRAY[17101]), teste.grupo171('Bebida', 1, 1, ARRAY[17191]))))
     = 'P0001 Esse item é de outro estabelecimento e não pode ser usado aqui.',
@@ -254,13 +255,13 @@ RESET ROLE;
 SELECT teste.conferir(teste.combo171('Quebra 171') IS NULL,
   '5. o combo novo não ficou gravado sem as escolhas (a janela de antes)');
 
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT public.salvar_combo(NULL, 'Monte 171', NULL, 'combo', 25, '[]', '[]',
   jsonb_build_array(teste.grupo171('Lanche', 1, 1, ARRAY[17101])));
 RESET ROLE;
 CREATE TEMP TABLE grupo_antes171 AS SELECT id FROM public.grupos_escolha WHERE combo_id = teste.combo171('Monte 171');
 GRANT SELECT ON grupo_antes171 TO authenticated;
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa171(format($$SELECT public.salvar_combo(%L, 'Monte Grande 171', NULL, 'combo', 30, '[]', '[]', %L)$$,
     teste.combo171('Monte 171'), jsonb_build_array(teste.grupo171('Bebida', 1, 1, ARRAY[17191]))))
     = 'P0001 Esse item é de outro estabelecimento e não pode ser usado aqui.'
@@ -274,7 +275,7 @@ SELECT teste.conferir((SELECT nome = 'Monte 171' AND preco_total = 25 FROM publi
                           = (SELECT array_agg(id) FROM grupo_antes171),
   '5. depois das recusas, o combo continua com o nome, o preço e o mesmo grupo de antes');
 
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT public.salvar_combo(teste.combo171('Monte 171'), 'Monte Grande 171', NULL, 'combo', 30, '[]', '[]',
   jsonb_build_array(teste.grupo171('Lanche', 1, 2, ARRAY[17101, 17104]), teste.grupo171('Bebida', 1, 1, ARRAY[17102])));
 RESET ROLE;
@@ -288,7 +289,7 @@ ROLLBACK;
 -- função não apaga o que ela vai regravar em seguida.
 BEGIN;
 SELECT teste.loja171();
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT public.salvar_combo(NULL, 'Lanche e Bebida 171', 17101, 'combo', 25, '[]', '[]',
   jsonb_build_array(teste.grupo171('Bebida', 1, 1, ARRAY[17102, 17103])));
 SELECT public.salvar_combo(teste.combo171('Lanche e Bebida 171'), 'Lanche e Bebida 171', 17101, 'combo', 26,
@@ -303,7 +304,7 @@ ROLLBACK;
 -- ── 7. Quem pode salvar continua o mesmo ───────────────────────────
 BEGIN;
 SELECT teste.loja171();
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT public.salvar_combo(NULL, 'Monte 171', NULL, 'combo', 25, '[]', '[]',
   jsonb_build_array(teste.grupo171('Lanche', 1, 1, ARRAY[17101])));
 RESET ROLE;
@@ -320,7 +321,7 @@ SELECT teste.conferir(teste.recusa171(format($$SELECT public.salvar_combo(%L, 'M
 RESET ROLE;
 -- O id é lido antes de trocar de loja: na sessão da loja B o combo da A nem aparece.
 SELECT teste.combo171('Monte 171') AS combo_a171 \gset
-SELECT teste.como('gerente', :B); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :B); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa171(format($$SELECT public.salvar_combo(%L, 'Tomado 171', NULL, 'combo', 1, '[]', '[]', %L)$$,
     :'combo_a171', jsonb_build_array(teste.grupo171('Lanche', 1, 1, ARRAY[17191]))))
     = 'P0002 Este combo não existe mais, ou seu usuário não pode alterá-lo.',
@@ -345,7 +346,7 @@ ROLLBACK;
 -- ── 8. O combo só de escolhas na vitrine, no pedido e na baixa ─────
 BEGIN;
 SELECT teste.loja171();
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT public.salvar_combo(NULL, 'Monte 171', NULL, 'combo', 25, '[]', '[]',
   '[{"nome": "Lanche", "minimo": 1, "maximo": 1, "origem": "lista", "categoria": null, "regra_preco": "soma",
      "itens": [{"produto_id": 17101, "preco_customizado": null, "ativo": true}]},
@@ -407,7 +408,7 @@ ROLLBACK;
 -- O cadastro tinha opção; no dia, as duas bebidas foram pausadas no site.
 BEGIN;
 SELECT teste.loja171();
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT public.salvar_combo(NULL, 'Monte 171', NULL, 'combo', 25, '[]', '[]',
   jsonb_build_array(teste.grupo171('Bebida', 1, 1, ARRAY[17102, 17103])));
 RESET ROLE;
@@ -438,7 +439,7 @@ SELECT teste.conferir((SELECT descricao LIKE '%NFC-e%' AND descricao !~ 'NF-e' F
 -- Cada teste.requisicao171 é uma requisição, conferida no fim, como no COMMIT.
 BEGIN;
 SELECT teste.loja171();
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT public.salvar_combo(NULL, 'Monte 171', NULL, 'combo', 25, '[]', '[]',
   jsonb_build_array(teste.grupo171('Lanche', 1, 1, ARRAY[17101]), teste.grupo171('Extras', 0, 0, ARRAY[17104])));
 SELECT public.salvar_combo(NULL, 'Monte Bebida 171', NULL, 'combo', 12, '[]', '[]',
@@ -449,7 +450,7 @@ SELECT public.salvar_combo(NULL, 'Lanche e Bebida 171', 17101, 'combo', 25, '[]'
 RESET ROLE;
 SELECT teste.combo171('Monte 171') AS monte171, teste.combo171('Monte Bebida 171') AS bebida171,
        teste.combo171('Promo 171') AS promo171, teste.combo171('Lanche e Bebida 171') AS lanchebebida171 \gset
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 
 SELECT teste.conferir(teste.requisicao171($$INSERT INTO public.combos (nome, preco_total) VALUES ('Vazio direto 171', 10)$$)
     = 'P0001 O combo está vazio. Escolha o produto principal, adicione outro produto ou subproduto, ou crie uma escolha para o cliente.',
@@ -478,11 +479,11 @@ SELECT teste.conferir((SELECT count(*) FROM public.combos WHERE nome = 'Vazio di
 -- A corrida com a aba antiga: ela salvou o combo com o principal (sete
 -- parâmetros); a tela nova tirou o principal e pôs uma escolha; por último
 -- chega a segunda chamada da aba antiga, salvarGrupos com a lista vazia.
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT public.salvar_combo(NULL, 'Corrida 171', 17101, 'combo', 25, '[]', '[]');
 RESET ROLE;
 SELECT teste.combo171('Corrida 171') AS corrida171 \gset
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.requisicao171(format($$SELECT public.salvar_combo(%L, 'Corrida 171', NULL, 'combo', 25, '[]', '[]', %L)$$,
     :'corrida171', jsonb_build_array(teste.grupo171('Lanche', 1, 1, ARRAY[17101])))) IS NULL
   AND teste.requisicao171(format($$DELETE FROM public.grupos_escolha WHERE combo_id = %L$$, :'corrida171'))
@@ -496,7 +497,7 @@ SELECT teste.conferir((SELECT item_principal_id IS NULL FROM public.combos WHERE
 -- O que continua livre: a edição pela função, a aba antiga no combo com algo
 -- fixo, os grupos do produto, as chaves do painel do delivery, excluir o
 -- combo inteiro e excluir do cadastro o produto que era opção.
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.requisicao171(format($$SELECT public.salvar_combo(%L, 'Monte 171', NULL, 'combo', 27, '[]', '[]', %L)$$,
     :'monte171', jsonb_build_array(teste.grupo171('Bebida', 1, 1, ARRAY[17102, 17103])))) IS NULL,
   '11. a edição pela função troca as escolhas inteiras do combo só de escolhas (apaga e regrava na mesma requisição)');
@@ -516,7 +517,7 @@ SET LOCAL session_replication_role = replica;
 INSERT INTO public.combos (nome, preco_total, tenant_id) VALUES ('Antigo vazio 171', 9, :A);
 SET LOCAL session_replication_role = origin;
 SELECT teste.combo171('Antigo vazio 171') AS antigo171 \gset
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.requisicao171(format($$UPDATE public.combos SET ativo = false, descricao = 'Pausado', disponivel_delivery = false
         WHERE id = %L$$, :'antigo171')) IS NULL,
   '11. ligar, desligar e mudar a descrição de um combo antigo não esbarra na conferência');
@@ -553,7 +554,7 @@ BEGIN
   PERFORM teste.dblink_connect(p_con, format('host=%s port=%s dbname=%s user=%s',
     split_part(current_setting('unix_socket_directories'), ',', 1), current_setting('port'), current_database(), current_user));
   PERFORM teste.dblink_exec(p_con, format($q$BEGIN; SET LOCAL statement_timeout = '15s';
-    SELECT teste.como('gerente', %L); SET LOCAL ROLE authenticated$q$, p_tenant));
+    SELECT teste.como_em_dia('gerente', %L); SET LOCAL ROLE authenticated$q$, p_tenant));
 END $$;
 
 -- O que a conexão respondeu: o resultado, ou 'ERRO ' e a mensagem da recusa.
@@ -675,13 +676,13 @@ END $$;
 -- Os combos: só de escolhas, com duas escolhas obrigatórias (Lanche e Bebida),
 -- e um combo da loja B.
 BEGIN;
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT public.salvar_combo(NULL, n, NULL, 'combo', 25, '[]', '[]',
          jsonb_build_array(teste.grupo171('Lanche', 1, 1, ARRAY[101]), teste.grupo171('Bebida', 1, 1, ARRAY[102])))
   FROM unnest(ARRAY['Corrida 171', 'Sem trava 171', 'Aba 171', 'Aba linha 171', 'Exclui 171']) AS n;
 COMMIT;
 BEGIN;
-SELECT teste.como('gerente', :B); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :B); SET LOCAL ROLE authenticated;
 SELECT public.salvar_combo(NULL, 'Combo B 171', 201, 'combo', 30, '[]', '[]', '[]');
 COMMIT;
 SELECT id AS combob171 FROM public.combos WHERE nome = 'Combo B 171' AND tenant_id = :B \gset
@@ -775,3 +776,63 @@ SELECT teste.conferir(NOT has_function_privilege('authenticated', 'pg_catalog.ha
                           LIKE 'P0001 combo_nao_fica_vazio: quem grava o combo%',
   '13. e também sem a função que monta a chave da trava');
 ROLLBACK;
+
+-- ── 14. Na hora de aplicar, a migration não para o cardápio (integração com a main) ──
+-- Trocar o gatilho (DROP TRIGGER) pede a tabela só para si, e quem chega
+-- depois espera na fila atrás da migration. Sem pedir as tabelas antes, com
+-- espera curta, a migration pegava combos, ficava esperando um relatório
+-- aberto em combo_produtos, e o cliente que abria o cardápio online esperava
+-- junto, sem fim. Pedindo as cinco de uma vez, na ordem da 20270331 da main,
+-- ela desiste em meio segundo sem mudar nada, o cliente é atendido, e
+-- repetida sem ninguém no caminho ela passa.
+\set migracao171 `cat :'raiz'/supabase/migrations/20270413_combo_so_de_escolhas.sql`
+CREATE OR REPLACE FUNCTION teste.gatilhos171() RETURNS text LANGUAGE sql AS $$
+  SELECT count(*) || ' ' || md5(string_agg(oid::text, ',' ORDER BY oid)) FROM pg_trigger WHERE tgname = 'combo_nao_fica_vazio';
+$$;
+-- Espera a conexão terminar o que mandou e devolve 'OK' ou a mensagem do erro.
+CREATE OR REPLACE FUNCTION teste.terminar171(p_conexao text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE
+  v_linhas integer;
+  v_erro text;
+BEGIN
+  LOOP
+    SELECT count(*) INTO v_linhas FROM teste.dblink_get_result(p_conexao, false) AS t(x text);
+    v_erro := teste.dblink_error_message(p_conexao);
+    IF v_erro <> 'OK' THEN
+      PERFORM * FROM teste.dblink_get_result(p_conexao, false) AS t(x text);
+      RETURN v_erro;
+    END IF;
+    IF v_linhas = 0 THEN RETURN 'OK'; END IF;
+  END LOOP;
+END $$;
+SELECT teste.gatilhos171() AS gatilhos_de_antes171 \gset
+-- O cardápio da loja A no ar, para o cliente ler os combos (sai no fim do bloco:
+-- o cenário 172 grava a configuração da loja A de novo).
+INSERT INTO public.config_delivery (tenant_id, aberto, horario) VALUES (:A, true, '{}'::jsonb);
+SELECT teste.conferir(public.cardapio_publico('loja-a') ? 'combos', '14. o cardápio online da loja A está no ar e lista os combos');
+SELECT teste.dblink_connect(c, format('host=%s port=%s dbname=%s user=%s',
+         split_part(current_setting('unix_socket_directories'), ',', 1), current_setting('port'), current_database(), current_user))
+  FROM unnest(ARRAY['relatorio171', 'aplica171', 'cliente171']) AS c;
+SELECT teste.dblink_exec('cliente171', $q$ SET statement_timeout = '5s'; SET ROLE anon $q$);
+SELECT teste.dblink_exec('relatorio171', 'BEGIN');
+SELECT * FROM teste.dblink('relatorio171', 'SELECT count(*)::text FROM public.combo_produtos') AS t(itens text);
+SELECT teste.dblink_send_query('aplica171', :'migracao171');
+SELECT pg_sleep(0.2);
+SELECT teste.conferir(teste.dblink_is_busy('aplica171') = 1, '14. com um relatório de combos aberto, a migration espera');
+SELECT teste.conferir(EXISTS (SELECT 1 FROM teste.dblink('cliente171', $q$ SELECT coalesce(public.cardapio_publico('loja-a')::text, 'sem cardápio') $q$, false) AS t(cardapio text)),
+  '14. e o cliente que abre o cardápio online nessa hora é atendido antes de o banco desistir dele');
+SELECT teste.conferir(teste.dblink_is_busy('aplica171') = 0, '14. porque a migration já desistiu, com o relatório ainda aberto');
+SELECT teste.dblink_exec('relatorio171', 'COMMIT');
+SELECT teste.terminar171('aplica171') AS desfecho171 \gset
+SELECT teste.conferir(:'desfecho171' LIKE '%lock timeout%' AND teste.gatilhos171() = :'gatilhos_de_antes171',
+  '14. por causa do tempo de espera, e sem trocar nenhum gatilho');
+SELECT teste.dblink_exec('aplica171', $q$ BEGIN; SET LOCAL lock_timeout = '7s' $q$);
+SELECT teste.dblink_send_query('aplica171', :'migracao171');
+SELECT teste.conferir(teste.terminar171('aplica171') = 'OK'
+                      AND (SELECT espera = '7s' FROM teste.dblink('aplica171', $q$ SELECT current_setting('lock_timeout') $q$) AS t(espera text)),
+  '14. repetida sem ninguém no caminho, ela passa, e devolve o tempo de espera de antes');
+SELECT teste.dblink_exec('aplica171', 'COMMIT');
+SELECT teste.conferir(teste.gatilhos171() LIKE '5 %' AND teste.gatilhos171() <> :'gatilhos_de_antes171',
+  '14. com os cinco gatilhos criados de novo');
+SELECT teste.dblink_disconnect(c) FROM unnest(ARRAY['relatorio171', 'aplica171', 'cliente171']) AS c;
+DELETE FROM public.config_delivery WHERE tenant_id = :A;

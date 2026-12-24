@@ -605,3 +605,29 @@ migration desta rodada virou `20270413_combo_so_de_escolhas.sql` (`git mv`, com 
 `20270412` do estoque (rodada 295). A `20270331` pôs regras de gestão ativa em `combos`,
 `combo_produtos` e `combo_subprodutos`; o cenário 171 roda com elas no mesmo banco.
 
+### Ajustes da junção com a main (2026-12-24)
+
+- **Login do cenário.** A `20270331` da main pôs regras de gestão ativa em `combos`, `combo_produtos`,
+  `combo_subprodutos`, `grupos_escolha` e `grupo_escolha_itens`: só grava quem está ativo no cadastro com o
+  cargo de gestão. O cenário 171 entrava com o login só de token (`teste.como`) e parou na primeira gravação
+  ("new row violates row-level security policy combos_insert_so_gestao_ativa"). O gerente das lojas A e B
+  passou a entrar com `teste.como_em_dia`, como a main fez nos cenários 10 e 137; o garçom e o caixa continuam
+  com o login só de token, porque o bloco 7 prova a recusa deles. O cadastro dos dois gerentes é gravado com
+  COMMIT antes das conexões do bloco 12, então a inserção dentro delas não espera ninguém.
+- **Travas na hora de aplicar.** Trocar o gatilho (`DROP TRIGGER`) pede a tabela só para si, e quem chega
+  depois espera na fila atrás da migration. Sem pedir as tabelas antes, a migration pegava `combos`, ficava
+  esperando um relatório aberto em `combo_produtos`, e o cliente que abria o cardápio online esperava junto,
+  sem fim. Agora as cinco tabelas dos gatilhos são pedidas de uma vez, antes do primeiro gatilho, na ordem da
+  `20270331` (combos primeiro, a ordem do pedido do site e do salvar combo), com meio segundo de espera, e a
+  espera de antes volta no fim. A espera curta também resolve o impasse com a gravação direta pela API, que
+  segura `combo_produtos` e no COMMIT lê `combos`: a migration desiste antes de o banco acusar o impasse
+  (1 s). Prova: guarda `comboSoDeEscolhasSqlGuard.test.js` ("as travas das tabelas na hora de aplicar", três
+  testes, o da ordem lido da própria `20270331`) e cenário 171, bloco 14 (relatório aberto em
+  `combo_produtos`: a migration espera, o cliente é atendido, ela desiste sem trocar gatilho e, repetida, passa
+  e devolve a espera de antes). Vistos falhando antes da correção: a guarda em "pede as cinco tabelas de uma
+  vez" e o bloco 14 em "o cliente que abre o cardápio online nessa hora é atendido", com o cliente parado até
+  o tempo dele (5 s).
+- A `20270412` (estoque) não ganhou o mesmo pedido: ela trava uma tabela só (`estoque_baixas_aplicadas`), que
+  nenhum relatório lê, então não há ordem a seguir nem consulta longa na frente; a orientação de aplicar fora
+  do horário de movimento continua.
+

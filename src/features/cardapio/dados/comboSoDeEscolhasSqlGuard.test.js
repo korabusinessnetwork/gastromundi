@@ -210,6 +210,37 @@ describe("salvar_combo, migration 20270413 (combo só de escolhas)", () => {
     });
   });
 
+  describe("as travas das tabelas na hora de aplicar (integração com a 20270331 da main)", () => {
+    // Trocar o gatilho (DROP TRIGGER) pede a tabela só para si, e quem chega
+    // depois espera na fila atrás da migration, inclusive o cardápio online.
+    const TABELAS_DO_GATILHO = ["combos", "combo_subprodutos", "combo_produtos", "grupos_escolha", "grupo_escolha_itens"];
+    const PEDIDO = "DO $travas$ DECLARE v_espera text := current_setting('lock_timeout'); BEGIN "
+      + "PERFORM set_config('lock_timeout', '500ms', true); "
+      + `LOCK TABLE ${TABELAS_DO_GATILHO.map((t) => `public.${t}`).join(", ")} IN ACCESS EXCLUSIVE MODE; `
+      + "PERFORM set_config('lock_timeout', v_espera, true); END; $travas$;";
+    const UMA_LINHA = SEM_COMENTARIO.replace(/\s+/g, " ");
+
+    it("pede as cinco tabelas de uma vez, com meio segundo de espera, antes de trocar o primeiro gatilho, e devolve a espera de antes", () => {
+      const onde = UMA_LINHA.indexOf(PEDIDO);
+      expect(onde).toBeGreaterThan(-1);
+      expect(onde).toBeLessThan(UMA_LINHA.indexOf("DROP TRIGGER"));
+      expect(UMA_LINHA.split("LOCK TABLE").length).toBe(2);
+    });
+
+    it("na mesma ordem da 20270331, que é a do pedido do site e do salvar combo: ao contrário, o banco derruba o pedido do cliente", () => {
+      const daMain = readFileSync(join(RAIZ, "supabase/migrations/20270331_so_gestao_ativa_muda_cardapio_e_fiscal.sql"), "utf8")
+        .replace(/--.*$/gm, "").replace(/\s+/g, " ");
+      const lista = /LOCK TABLE (.*?) IN ACCESS EXCLUSIVE MODE;/.exec(daMain)[1].split(", ").map((t) => t.replace("public.", ""));
+      const naOrdemDaMain = lista.filter((t) => TABELAS_DO_GATILHO.includes(t));
+      expect(naOrdemDaMain).toEqual(TABELAS_DO_GATILHO);
+    });
+
+    it("cada tabela que ganha o gatilho está no pedido", () => {
+      const comGatilho = [...SEM_COMENTARIO.matchAll(/DROP TRIGGER IF EXISTS combo_nao_fica_vazio ON public\.(\w+);/g)].map((m) => m[1]);
+      expect([...comGatilho].sort()).toEqual([...TABELAS_DO_GATILHO].sort());
+    });
+  });
+
   it("termina gravando a referência do vigia do banco", () => {
     expect(SEM_COMENTARIO.trim().endsWith("SELECT public.vigia_aceitar('20270413_combo_so_de_escolhas');")).toBe(true);
   });
