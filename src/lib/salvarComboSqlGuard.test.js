@@ -9,6 +9,10 @@ import { describe, it, expect } from "vitest";
  * combo e composição gravam na mesma transação, com as permissões de quem
  * chama (SECURITY INVOKER herda a RLS de papel e de tenant), e editar um combo
  * que a RLS esconde vira recusa em vez de "deu certo sem gravar nada".
+ *
+ * Esta guarda é da versão da 20261123. A função em vigor é a da 20270407
+ * (combo só de escolhas), guardada por
+ * `src/features/cardapio/dados/comboSoDeEscolhasSqlGuard.test.js`.
  */
 
 const RAIZ = process.cwd();
