@@ -53,12 +53,15 @@ export function textoDaSituacao(motivo, situacao, podeInsistir = false) {
   return texto ? { titulo: `${texto[0]} às ${situacao.hora}`, detalhe: texto[1] } : null;
 }
 
+/** O caixa está fechado: quem diz isso é a situação da mesa, e o toque não repete. */
+export const FECHADO = "O atendimento está fechado agora.";
+
 const RESULTADOS = {
   avisado: "",
   ja_avisado: "",
   aguarde: "",
   sem_pedido: "Ainda não há nenhum pedido nesta mesa. Se você já pediu, chame o garçom.",
-  fechado: "O atendimento está fechado agora.",
+  fechado: "",
   muitos: "Muitos chamados saíram deste lugar nos últimos minutos. Acene para o garçom, por favor.",
 };
 

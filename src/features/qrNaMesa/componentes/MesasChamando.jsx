@@ -17,7 +17,8 @@ const ATUALIZAR_MS = 20_000;
  */
 export default function MesasChamando({ chamados, onAtender }) {
   const [agora, setAgora] = useState(() => Date.now());
-  const [ocupado, setOcupado] = useState(null);
+  // Os que esperam a resposta do banco: cada um trava só o próprio botão.
+  const [ocupados, setOcupados] = useState([]);
   const alguem = chamados.length > 0;
   useEffect(() => {
     if (!alguem) return undefined;
@@ -31,12 +32,13 @@ export default function MesasChamando({ chamados, onAtender }) {
   if (!alguem) return null;
 
   const atender = async (chamado) => {
-    if (ocupado || acabouDeTrocar()) return;
-    setOcupado(chaveDoChamado(chamado));
+    const chave = chaveDoChamado(chamado);
+    if (ocupados.includes(chave) || acabouDeTrocar()) return;
+    setOcupados((antes) => [...antes, chave]);
     try {
       await onAtender(chamado);
     } finally {
-      setOcupado(null);
+      setOcupados((antes) => antes.filter((c) => c !== chave));
     }
   };
 
@@ -57,7 +59,7 @@ export default function MesasChamando({ chamados, onAtender }) {
               type="button"
               className="mesas-chamando__botao"
               onClick={() => atender(chamado)}
-              disabled={ocupado === chaveDoChamado(chamado)}
+              disabled={ocupados.includes(chaveDoChamado(chamado))}
               aria-label={`Já vou, ${mesa}`}
             >
               <LuCheck aria-hidden="true" /> Já vou

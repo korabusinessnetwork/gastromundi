@@ -47,9 +47,8 @@ describe("depois do toque", () => {
 
   it("o que não entrou tem frase, e o que entrou não repete a que já está na tela", () => {
     expect(textoDoResultado("sem_pedido")).toBe("Ainda não há nenhum pedido nesta mesa. Se você já pediu, chame o garçom.");
-    expect(textoDoResultado("fechado")).toMatch(/fechado/);
     expect(textoDoResultado("muitos")).toMatch(/Acene para o garçom/);
-    for (const r of ["avisado", "ja_avisado", "aguarde"]) expect(textoDoResultado(r)).toBe("");
+    for (const r of ["avisado", "ja_avisado", "aguarde", "fechado"]) expect(textoDoResultado(r)).toBe("");
     expect(textoDoResultado("coisa nova")).toBe("Não deu para avisar agora. Toque de novo ou acene para o garçom.");
   });
 

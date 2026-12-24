@@ -132,6 +132,20 @@
   gap: 10px;
 }
 
+.qr-painel__por-salvar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gm-warn) 16%, transparent);
+  font-weight: 600;
+}
+
+.qr-painel__botao.qr-painel__salvar-estreito {
+  display: none;
+}
+
 .qr-painel__celular {
   height: 520px;
   overflow-x: hidden;
@@ -251,5 +265,9 @@
 @media (max-width: 1000px) {
   .qr-painel__colunas {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .qr-painel__botao.qr-painel__salvar-estreito {
+    display: inline-flex;
   }
 }

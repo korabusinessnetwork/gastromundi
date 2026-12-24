@@ -45,8 +45,9 @@ O cliente sentado chama o garçom com a mão e espera o cardápio de papel. O qu
   segura quem tem vários códigos. Só o chamado que entra conta.
 - **Pedir a conta pergunta antes; chamar o garçom, não.** A conta trazida por um toque sem querer interrompe o jantar, e o
   cliente não tem como desfazer.
-- **Mais de uma comanda na mesa vira chamado.** Comanda sem item não conta. "5", "05", "Mesa 5" e "mesa nº 5" são a mesma
-  mesa. Com as mesas 5 e 05 cadastradas, a comanda "05" é da 05, e a "Mesa 5", que serve para as duas, vira chamado.
+- **Mais de uma comanda na mesa vira chamado.** O pedido de uma não responde pelas outras: ele só é a situação da mesa quando
+  nenhuma falta, e o chamado leva só as que ainda não pediram (ajuste 2). Comanda sem item não conta. "5", "05", "Mesa 5" e
+  "mesa nº 5" são a mesma mesa. Com as mesas 5 e 05 cadastradas, a comanda "05" é da 05, e a "Mesa 5", que serve para as duas, vira chamado.
 - **`pedir_conta` foi dividida, sem mudar nenhuma recusa.** O corpo comum é `registrar_pedido_de_conta`, só do servidor. A
   porta da equipe continua conferindo quem pede antes de tudo. `pedido_de_conta_json` ganhou `origem`.
 - **`pedido_por` do cliente é "O cliente"**, para a aba aberta na versão antiga escrever "O cliente avisou" e a folha do
@@ -82,9 +83,12 @@ vai funcionar.
   `ContaDaComanda.jsx`, `SecaoMesas.jsx` e `CartaoQrNaMesa.jsx` (novo).
 - `src/features/mesas/desktop/`: o botão em `MesasAdmin.jsx` e o aviso em `ConfirmarExclusaoMesa.jsx`.
 - Fora do território escrito, por necessidade: `src/features/sessao/regras/paginaSemLogin.js` (a página não usa o login de
-  quem está no mesmo aparelho) e `src/main.jsx` (não registra o service worker nesta página).
-- Guardas: `src/lib/qrCodeNaMesaSqlGuard.test.js` (nova), `src/lib/paginaDeImpressaoGuard.test.js` (nova, ajuste 1) e
-  `src/lib/pedirAContaSqlGuard.test.js` (acompanha o corpo extraído).
+  quem está no mesmo aparelho). No ajuste 2, pedidos por ele: `src/lib/instalacaoDoApp.js` (novo), `src/main.jsx` e
+  `vite.config.js` (a página de cliente não instala o service worker, e a da mesa vem sempre da rede) e
+  `src/lib/observabilidade.js` (o código da mesa não vai para o registro de erros).
+- Guardas: `src/lib/qrCodeNaMesaSqlGuard.test.js` (nova), `src/lib/paginaDeImpressaoGuard.test.js` (nova, ajuste 1),
+  `src/lib/pedirAContaSqlGuard.test.js` (acompanha o corpo extraído) e `src/lib/cardapioEFiscalSoGestaoAtivaSqlGuard.test.js`
+  (só a lista das migrations conferidas, porque as travas de `mesas` têm o mesmo final de nome).
 - `docs/03_REGRAS_DE_NEGOCIO/PDV.md`: a seção QR Code na mesa e duas linhas de permissões.
 
 ## 5. Critérios de aceite
@@ -146,43 +150,58 @@ vai funcionar.
 - **Comanda paga no instante do pedido**: "Ainda não há nenhum pedido nesta mesa", e nada fica marcado.
 - **Cardápio com a categoria escolhida esvaziada**: "O cardápio ainda está sendo preparado. Peça ao garçom.", com os botões.
 - **Estabelecimento sem endereço válido na internet**: a tela não imprime QR Code que não abriria, e diz por quê.
-- **App instalado na versão antiga, no aparelho da equipe**: até atualizar, abrir o QR Code cai na tela de login. O celular do
-  cliente não tem o app, e recebe sempre a versão nova.
+- **App guardado na versão antiga, no aparelho da equipe ou do cliente que já abriu o cardápio online**: na primeira leitura
+  logo depois da publicação o aparelho entrega a versão guardada, que não conhece a página, e cai na tela de login. Sai
+  sozinho com as abas fechadas: a leitura seguinte já abre a mesa. Provado no Chrome (ajuste 2). Quem nunca abriu o cardápio
+  online recebe sempre a versão nova, e quem já está na versão nova também, porque a página da mesa vem sempre da rede.
+- **A comanda que pediu a conta passou para outra mesa**: a equipe vê a mesa de agora. O cliente que lê o QR Code da mesa nova
+  não vê o pedido feito na antiga, e pode pedir de novo.
+- **Quem senta e insiste num chamado sem "Já vou" do cliente anterior** entra na fila com a espera dele, por até duas horas do
+  último toque. Vem antes de quem chamou depois, que é o lado seguro do erro.
 
 ## 7. Ordem segura de publicação
 1. Deploy do app. Sem a migration nada muda para ninguém; o botão QR Code na mesa abre e diz que ainda não está disponível.
 2. Aplicar `20270421_qr_code_na_mesa.sql` no SQL Editor. Ela troca `pedir_conta` por uma versão com as mesmas recusas, e a tela
-   antiga continua servindo.
+   antiga continua servindo. Se vier "canceling statement due to lock timeout", alguém estava com o mapa de mesas aberto naquele
+   instante: nada mudou, e é só rodar de novo.
 3. Conferir só lendo: `SELECT count(*) FROM public.mesa_qr_config;` (zero) e
    `SELECT has_table_privilege('anon', 'public.mesa_qr_codigos', 'SELECT');` (falso). E se a loja já abriu o caixa alguma vez:
    `SELECT tenant_id, value FROM public.config WHERE key = 'caixa_aberto';`. A que não aparece precisa abrir uma vez.
 4. Atualizar os aparelhos do salão **antes** de o dono ligar: a aba antiga mostra a conta pedida pelo cliente, mas não mostra a
    mesa que chamou.
-5. Só então ligar, imprimir e colocar nas mesas.
+5. Só então ligar, imprimir e colocar nas mesas, **de preferência alguns dias depois de publicar**. O celular de quem já abriu o
+   cardápio online guarda a versão antiga do app, e a primeira leitura do QR Code cairia no login da equipe. Ele se atualiza
+   sozinho na próxima vez que a pessoa abre o cardápio online e fecha as abas. Ligar no mesmo dia não quebra nada: para
+   esses clientes, fechar a aba e ler o QR Code outra vez resolve.
 
 Para parar tudo sem mexer em código: desligar em Configurações, Mesas (ou `UPDATE public.mesa_qr_config SET ligado = false`).
-Para voltar atrás no banco: apagar as funções e tabelas novas; `pedir_conta` pode ficar como está.
+Para voltar atrás no banco: apagar as funções e tabelas novas; `pedir_conta` pode ficar como está. As três regras de `mesas` são
+à parte, e valem sem o QR Code; para tirá-las: `DROP POLICY mesas_insert_so_gestao_ativa ON public.mesas;`, e o mesmo com
+`mesas_update_so_gestao_ativa` e `mesas_delete_so_gestao_ativa`.
 
 ## 8. Resíduos e próximos passos
 1. **O cliente fazer o pedido pela mesa** é o próximo passo, e pede decidir quem confirma antes de ir para a cozinha.
 2. **O peso da página.** O código próprio dela é pequeno (cerca de 11 kB, mais 7 kB de estilo), mas o app ainda carrega junto o pacote
    principal, com as telas da equipe (cerca de 680 kB de código e 800 kB de estilo, antes de comprimir), como já acontece no
    cardápio do delivery. Separar as telas da equipe em pacotes sob demanda melhora as duas páginas, e é rodada própria. O
-   service worker, que baixaria mais 2,7 MB, já não é registrado aqui.
+   service worker, que baixaria mais 2,7 MB, já não é instalado aqui nem no cardápio online (ajuste 2).
 3. **Histórico dos chamados** (quantos por noite, tempo até atender) não é guardado. Se o dono quiser o número, é uma tabela à
    parte com limpeza.
 4. **O botão do navegador de imprimir** depende da impressora ligada ao computador; no celular a impressão não é oferecida.
 5. **As opções do produto** (sabor, tamanho) não aparecem: o preço é o de base, como no cartão do delivery.
 6. **O caixa em outra tela do sistema não é avisado**, como na rodada 252.
 7. **O Palm do Wi-Fi do caixa** (página da Ponte) não mostra os chamados, pelo mesmo motivo do resíduo 2 da rodada 252.
-8. **O endereço aberto vai no registro de erros** (Sentry) se a página falhar, com o código da mesa. É registro nosso, e o código
-   só chama o garçom; mascarar mexe em `src/lib/observabilidade.js`, fora desta rodada.
+8. **O app guardado no celular do cliente** que abriu o cardápio online antes desta rodada continua lá, e continua se atualizando
+   (2,7 MB a cada versão). Tirar sozinho mexe em como o app abre na equipe, que usa o mesmo endereço, e é rodada própria.
 9. **O manual do sistema** ainda não fala do QR Code: fica com a integração. O texto precisa dizer que a mesa pode chamar de
    novo depois de cinco minutos sem "Já vou".
 10. **Computador com o relógio adiantado menos de duas horas** mostra a espera maior do que ela é ("há 1h" num chamado de
     agora) e tira o chamado mais cedo, como já acontece com o tempo da comanda e da conta pedida. O chamado sempre aparece.
-11. **Quem insiste volta para o fim da fila** da equipe, porque o tempo conta do último toque. Guardar também a hora do
-    primeiro diria "há 1h50" de uma mesa que talvez já tenha sido atendida, que era o defeito.
+11. **Quem foi rebaixado com a tela de Mesas aberta** não grava mais, mas a tela não diz: o banco responde "zero linhas" sem
+    erro, e a mesa some da tela até recarregar. A mesa e o QR Code continuam no banco. A tela já era assim para qualquer
+    recusa por regra de acesso, e conferir a gravação nela é rodada própria.
+12. **Trocar de aba em Configurações, ou de tela pelo menu, não pergunta** pelas categorias por gravar. A pergunta está no botão
+    Voltar às mesas, como no editor de grupos do delivery.
 
 ## Resultado do build (2026-12-24)
 19 de 19 critérios em sim. Vistos falhando antes, pelo motivo certo: no cenário 181, sem a migration, "relation
@@ -237,7 +256,8 @@ mudou no próprio arquivo.
 
 **Menores**
 3. **A conta já paga saía da página do cliente, e não da tela da equipe.** O chamado de conta passa a guardar de quais comandas é
-   (coluna `comandas`, sem chave estrangeira) e vale enquanto uma delas está aberta, dos dois lados. É melhor do que comparar a
+   (coluna `comandas`, sem chave estrangeira) e vale enquanto uma delas está aberta. Os dois lados só diferem quando a comanda
+   muda de mesa: a página do cliente olha a mesa do QR Code, e a da equipe acompanha a comanda (ajuste 2). É melhor do que comparar a
    mesa de novo no app: não repete a leitura tolerante em dois lugares e resolve o ponto 6.
 4. **O relógio do computador da equipe escondia o chamado.** O vencido agora não sai do banco (regra de leitura da tabela), e o
    aparelho não precisa julgar: se a hora parece vencida ou no futuro, errado é o relógio dele, e a espera conta da chegada.
@@ -281,3 +301,85 @@ limpo; `npm run cenarios-banco` 3097 conferências, 0 falhas, com a migration ap
 mutantes da migration (nunca soltar, a conta do anterior voltar, abrir pedido ao lado do chamado, o vencido sair do banco e insistir
 sem gravar) são acusados pelo cenário e pela guarda. Oito celulares da mesma mesa insistindo no mesmo instante deram um aviso, sete
 "já avisado" e uma linha só. Migration ainda não aplicada no Supabase.
+
+## Ajuste da revisão, segunda volta (ajuste 2, 2026-12-24)
+O revisor aprovou, e a revisão de segurança não achou vazamento entre estabelecimentos. Sobraram nove defeitos de uso normal, todos
+confirmados no código antes de mexer. A migration continua sem ter sido aplicada em lugar nenhum, então mudou no próprio arquivo.
+
+1. **Mesa com mais de uma comanda.** O garçom pedia a conta de uma pessoa, e quem estava na outra comanda lia "A conta foi
+   pedida", com o botão travado e ninguém avisado. Agora `comandas_da_mesa` diz, de cada comanda, qual é a conta já pedida dela
+   (a aberta, ou a encerrada há menos de dez minutos), e a conta só é a situação da mesa quando nenhuma falta. Faltando uma, o
+   botão fica livre, e o chamado guarda só as que ainda não pediram. Entre um pedido da equipe e um chamado aberto, vale o
+   chamado, que tem hora para insistir: assim o pedido da equipe nunca trava a mesa, nem quando ela pede a conta de todas. O que
+   a equipe pediu e ela mesma cancelou é comanda que não pediu.
+2. **O cardápio da mesa parava de se atualizar.** O cardápio e os botões dividiam um contador. Depois do primeiro toque a consulta
+   dos botões passava a sair depois do cardápio, e o jogava fora a cada volta para a aba. São dois contadores: o cardápio que
+   chega com a situação vencida ainda entra, e só não mexe nos botões.
+3. **O cliente do cardápio online caía no login da equipe.** `/cardapio` instalava o service worker, com o app inteiro guardado
+   no mesmo endereço. Agora `/mesa/` vem sempre da rede (`navigateFallbackDenylist`), e a página de cliente nunca instala; onde
+   ele já existe, ela continua registrando, que é o que busca a versão nova. Antes de tirar, conferi no código e nos specs do
+   delivery: a sacola e Meus pedidos moram no `localStorage`, os produtos e os pedidos vêm do banco e não eram guardados, e o
+   aviso com o navegador fechado (`DELIVERY.md`, Nível 2) é do estabelecimento e ainda não existe. Nada do cardápio depende dele.
+   Efeito achado na conferência: com o registro de volta, o aviso "Versão nova do sistema pronta" cobria os dois botões da mesa
+   em quem já tem o app. Na página da mesa ele aparece no alto.
+4. **Quem foi desligado ou rebaixado matava os QR Codes impressos**, gravando direto em `mesas` enquanto o acesso antigo valia. Três
+   regras RESTRICTIVE, com o nome e a guarda da 20270331. Quem grava em `mesas` hoje: a tela de Mesas do computador e a do
+   celular (criar, capacidade, excluir, salvar o mapa) e a aba Reservas, com o login da gestão; e `limpar_reserva_mesa`, no
+   pagamento, que é SECURITY DEFINER e não passa pelas regras. Primeiros passos, o Console da Kora e as funções de borda não
+   gravam, e não existe conta de demonstração no código. Nenhum cenário antigo precisou mudar.
+5. **Quem insistia perdia o lugar na fila.** A linha guarda `esperando_desde`, o primeiro toque, que só recomeça quando a espera
+   de antes já tinha terminado (atendida, vencida ou com as comandas pagas). A equipe lê "Chamou de novo, espera há 14 min" (na
+   conta, "Pediu a conta de novo"), a ordem é por essa hora, e o aviso com som diz "Mesa 5 chamou de novo.". O prazo de duas
+   horas continua contando do último toque.
+6. **A comanda que pediu a conta e mudou de mesa** mandava o garçom à mesa vazia. A faixa, o mapa e o celular mostram a mesa de
+   agora quando todas as que continuam abertas estão juntas em outra; divididas, fica a original.
+7. **A tela de configurar** perdia a escolha ou parecia ter gravado. Com mudança por gravar: o botão Abrir caixa dá lugar à frase
+   que diz o que fazer primeiro; ao lado da prévia aparece "O cliente ainda vê o cardápio de antes. Salve para mudar.", com o
+   botão ali; e sair pergunta, com "Alterações não salvas" do `GrupoEditor.jsx`. Na tela estreita, em que a prévia desce para
+   depois do passo 2, o CSS mostra o mesmo botão também no passo 1.
+8. **Menores.** (a) Com a busca em foco ou a tela baixa, os avisos ficam em uma linha (título e hora), os botões em 44 px, e o
+   cabeçalho e os produtos mais apertados. Medido no Chrome em 360 x 380, com o garçom e a conta pedidos: antes o pé da página
+   passava 21 px por cima da busca, sem lugar para resultado nenhum, e agora são 147 px livres, com um produto inteiro à vista.
+   (b) "Já vou" trava só a mesa em andamento. (c) Com o caixa fechado no meio, a frase aparece uma vez.
+9. **O código da mesa não vai mais para o registro de erros.** Sai `/mesa/[codigo]` no endereço, na página de origem, na navegação,
+   na transação, nos textos e no arquivo da pilha, que é o endereço da página quando o erro é de código posto por outro
+   aplicativo.
+
+**Critérios novos**
+27. A conta pedida de uma comanda não responde pelas outras: a página fica livre, o pedido de quem falta entra como chamado só das
+    que faltam, e só com todas pedidas ela trava. A resposta continua sem dizer quantas há. Prova: no bloco 5 do cenário 181, de
+    "a garçom pediu a conta de uma das duas..." a "só ela"; "o pedido de uma comanda não responde pelas outras..." na guarda.
+28. Um pedido da equipe não impede a mesa de insistir num chamado de conta aberto. Prova: "o pedido da equipe não trava..." e "nem
+    quando ela pede a conta de todas..." no bloco 5.
+29. Depois de tocar num botão, voltar para a aba traz o que acabou e o preço novo, sem apagar o aviso. Prova: "o cardápio continua
+    se atualizando depois de um toque" em `MesaPage.test.jsx`.
+30. A página de cliente não instala o app, e a da mesa nunca vem da versão guardada. Prova: `instalacaoDoApp.test.js`; no Chrome, com
+    o build: em `/cardapio` limpo, nenhum registro e nenhum pedido de `sw.js` (antes, um); com o app instalado, `/mesa/<código>`
+    pedida à rede (antes, da guardada); no PDV, instala como antes; e o aparelho com o app publicado hoje cai no login na primeira
+    leitura e abre a mesa na segunda.
+31. Quem foi desligado, rebaixado ou não tem cadastro não cria, não muda, não salva o mapa e não exclui mesa, e nenhum QR Code
+    morre. Gerente e administrador ativos fazem tudo, e quem está em dia tem o mesmo resultado de antes em cada operação (doze
+    pessoas por seis operações, com e sem as três regras). Prova: bloco 10 do cenário 181; "gravar em mesas exige..." na guarda.
+32. Quem insiste não perde o lugar, a equipe lê que chamou de novo e desde quando espera, e o aviso com som diz isso. Prova: "a mesa
+    continua esperando desde o primeiro toque..." e as outras três de espera no bloco 4; "quem insiste não perde o lugar..." e
+    "a mesa que insiste diz isso..." nas regras; "a mesa que insiste..." no gancho, na Frente de Caixa e no celular.
+33. A conta de quem mudou de mesa aparece na mesa de agora, sem avisar outra vez. Prova: "a conta pedida, e a comanda mudou de mesa"
+    nas regras; os testes de mesmo nome no gancho, na Frente de Caixa, no mapa e no celular; "lê como o banco..." em
+    `enderecoDaMesa.test.js`, que usa a lista do cenário 181.
+34. Com categorias por gravar, nada se perde calado: Abrir caixa espera, a prévia avisa e sair pergunta. Prova: "enquanto há mudança
+    por gravar...", "com categorias por gravar, abrir o caixa espera..." e "sair com mudança por gravar" em
+    `QrNaMesaPainel.test.jsx`.
+35. Em 360 x 380, com o garçom e a conta pedidos, a busca mostra ao menos um produto. Prova: a medida no Chrome descrita acima, e
+    `alturaDaMesa.test.js`, que cobra as pontas dela no CSS.
+36. Duas mesas são atendidas ao mesmo tempo, e o caixa fechado é dito uma vez. Prova: "com uma mesa esperando a resposta..." em
+    `MesasChamando.test.jsx`; "o caixa fechou com a página aberta" em `MesaPage.test.jsx`.
+37. O código da mesa não sai no registro de erros. Prova: "o código do QR Code da mesa não sai..." em `observabilidade.test.js`.
+
+**Resultado do ajuste 2.** 37 de 37 critérios em sim. Vistos falhando antes, pelo motivo certo: 20 conferências do cenário 181 contra a
+migration anterior (14 da mesa com mais de uma comanda, duas da fila, uma da resposta de "Já vou" e três de quem grava em `mesas`), 30
+testes do app, o `instalacaoDoApp` sem o módulo, e no Chrome as três situações do item 3 e a altura do item 8. Testes novos: 58 (232
+na rodada), e 33 conferências a mais no cenário 181 (168). `npm run lint` sem erro; `npm test` 716 arquivos e 11837 testes, verde;
+`npm run build` limpo; `npm run cenarios-banco` 3130 conferências, 0 falhas, com a migration aplicando duas vezes e nenhum cenário
+antigo mudado. Oito mutantes da migration (o pedido de uma responder pelas outras, o chamado levar quem já pediu, o pedido da equipe
+travar o chamado, insistir perder o lugar, a espera nunca recomeçar, o cancelado pela equipe contar como pedido, `mesas` sem a trava
+de excluir e com a de mudar permissiva) são acusados pelo cenário. Migration ainda não aplicada no Supabase.

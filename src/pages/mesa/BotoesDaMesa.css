@@ -10,16 +10,16 @@
 .botoes-mesa__dentro {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: min(10px, var(--mesa-respiro));
   max-width: var(--mesa-publica-largura);
   margin: 0 auto;
-  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  padding: var(--mesa-respiro) 16px calc(var(--mesa-respiro) + env(safe-area-inset-bottom, 0px));
 }
 
 .botoes-mesa__recados {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: min(8px, var(--mesa-respiro));
 }
 
 .botoes-mesa__recados:empty {
@@ -27,6 +27,7 @@
 }
 
 .botoes-mesa__recado {
+  flex: 1 1 260px;
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -44,9 +45,14 @@
 }
 
 .botoes-mesa__recado--certo {
-  padding: 10px 12px;
+  padding: var(--mesa-recado) 12px;
   border-radius: 12px;
   background: color-mix(in srgb, var(--gm-green) 14%, transparent);
+}
+
+/* Com pouca altura some, e o aviso fica em uma linha: o que aconteceu e a hora. */
+.botoes-mesa__detalhe {
+  display: var(--mesa-detalhe);
 }
 
 .botoes-mesa__aviso {
@@ -70,16 +76,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  min-height: 60px;
-  padding: 8px 10px;
+  min-height: var(--mesa-botao);
+  padding: 4px 6px;
   border: 2px solid var(--gm-accent);
   border-radius: 16px;
   background: transparent;
   color: var(--gm-text);
   font: inherit;
-  font-size: var(--fs-lg);
+  font-size: var(--mesa-botao-letra);
   line-height: 1.2;
   font-weight: 700;
   cursor: pointer;
@@ -87,8 +93,8 @@
 
 .botoes-mesa__botao svg {
   flex: none;
-  width: 22px;
-  height: 22px;
+  width: var(--mesa-botao-icone);
+  height: var(--mesa-botao-icone);
 }
 
 .botoes-mesa__botao--cheio {

@@ -33,7 +33,8 @@ const TOKEN = `${b64({ alg: "HS256" })}.${b64({ sub: "u1", app_metadata: { tenan
 const comanda = (id, numero, extra = {}) => ({
   id, comanda: numero, mesa: "", garcom: "Bruno", status: "open", items: [{ uid: "i1", id: 1, name: "Chope", price: 12, qty: 2 }], total: 24, created_at: new Date().toISOString(), ...extra,
 });
-const chamado = (campos = {}) => ({ id: "a", mesa: "5", motivo: "garcom", vez: 1, chamado_em: new Date(Date.now() - 185_000).toISOString(), atendido_em: null, ...campos });
+const haPouco = (ms) => new Date(Date.now() - ms).toISOString();
+const chamado = ({ chamado_em = haPouco(185_000), ...campos } = {}) => ({ id: "a", mesa: "5", motivo: "garcom", vez: 1, chamado_em, esperando_desde: chamado_em, atendido_em: null, ...campos });
 let notify;
 
 async function montar({ chamados = [], pedidos = [], central = { avisosLigados: true } } = {}) {
@@ -76,6 +77,24 @@ describe("Frente de Caixa, mesa que chamou", () => {
     expect(notify).toHaveBeenCalledTimes(1);
     expect(notify).toHaveBeenCalledWith("Mesa 5 chama o garçom.");
     expect(som.tocar).toHaveBeenCalledTimes(1);
+  });
+
+  it("a mesa que insiste: o aviso com som diz que ela chamou de novo, e ela continua na frente de quem chamou depois", async () => {
+    await montar({ chamados: [chamado({ chamado_em: haPouco(14 * 60_000) }), chamado({ id: "b", mesa: "6", chamado_em: haPouco(2 * 60_000) })] });
+    await screen.findByText("Chama o garçom há 14 min");
+    await chega(chamado({ vez: 2, chamado_em: haPouco(0), esperando_desde: haPouco(14 * 60_000) }), "UPDATE");
+    expect(notify).toHaveBeenCalledWith("Mesa 5 chamou de novo.");
+    expect(som.tocar).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("button", { name: /^Já vou/ }).map((b) => b.getAttribute("aria-label"))).toEqual(["Já vou, Mesa 5", "Já vou, Mesa 6"]);
+    expect(screen.getByText("Chamou de novo, espera há 14 min")).toBeInTheDocument();
+  });
+
+  it("a conta pedida e a comanda passada para outra mesa: a faixa e o mapa mostram a mesa de agora", async () => {
+    await montar({ chamados: [chamado({ motivo: "conta", comandas: ["ORDEM7"] })] });
+    expect(await screen.findByRole("button", { name: "Já vou, Mesa 6" })).toBeInTheDocument();
+    await clicar(/^Mapa/);
+    expect(await screen.findByRole("button", { name: /^Mesa 6, Aberta, Pede a conta há 3 min/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Mesa 5, Livre/ })).not.toHaveTextContent("conta");
   });
 
   it("para quem não tem o som do delivery, só o aviso na tela", async () => {

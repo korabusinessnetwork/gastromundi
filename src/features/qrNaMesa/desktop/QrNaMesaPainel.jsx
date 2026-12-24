@@ -9,6 +9,7 @@ import { categoriasDoCardapio } from "@/features/qrNaMesa/regras/mesaDoCliente";
 import { mesmasCategorias } from "@/features/qrNaMesa/regras/configuracao";
 import { enderecoDaMesa, rotuloDaMesa } from "@/features/qrNaMesa/regras/enderecoDaMesa";
 import CardapioDaMesa from "@/features/qrNaMesa/componentes/CardapioDaMesa";
+import ConfirmarSaida from "./ConfirmarSaida";
 import FolhaDeQrCodes from "./FolhaDeQrCodes";
 import "./QrNaMesaPainel.css";
 
@@ -21,7 +22,8 @@ const produtos = (n) => `${n} ${n === 1 ? "produto" : "produtos"}`;
  * Intuitivo porque a prévia fica ao lado das categorias e muda a cada marca, com o mesmo
  * cardápio que o cliente vai abrir: ninguém descobre depois de ligar que o consumo dos
  * funcionários estava à vista. Nada vem marcado, e o passo de imprimir só aparece quando
- * o QR Code impresso já vai funcionar.
+ * o QR Code impresso já vai funcionar. Com mudança por gravar, a prévia diz que o cliente
+ * ainda vê a de antes, com o botão de salvar ali, e sair pergunta.
  */
 export default function QrNaMesaPainel({ onVoltar }) {
   const { tenant, currentUser } = useSessao();
@@ -39,6 +41,7 @@ export default function QrNaMesaPainel({ onVoltar }) {
   const [erro, setErro] = useState("");
   const [trocando, setTrocando] = useState(null);
   const [folhas, setFolhas] = useState(null);
+  const [saindo, setSaindo] = useState(false);
 
   const categorias = useMemo(() => categoriasDoCardapio(previa), [previa]);
   const existentes = categorias.map((c) => c.nome);
@@ -71,11 +74,17 @@ export default function QrNaMesaPainel({ onVoltar }) {
   const mesas = (codigos ?? []).map(({ mesa, codigo }) => ({ mesa, endereco: enderecoDaMesa(tenant?.slug, codigo) }));
   const semEndereco = mesas.some((m) => !m.endereco);
   const imprimir = (quais) => { setErro(""); setFolhas(quais); };
+  const voltar = () => (mudou ? setSaindo(true) : onVoltar());
+  const botaoSalvar = (onde = "") => (
+    <button type="button" className={`qr-painel__botao qr-painel__botao--cheio${onde}`} onClick={salvarCategorias} disabled={ocupado || escolhidas.length === 0}>
+      Salvar categorias
+    </button>
+  );
 
   return (
     <div className="qr-painel">
       <div className="qr-painel__cabecalho">
-        <button type="button" className="qr-painel__voltar" onClick={onVoltar}><LuArrowLeft aria-hidden="true" /> Voltar às mesas</button>
+        <button type="button" className="qr-painel__voltar" onClick={voltar}><LuArrowLeft aria-hidden="true" /> Voltar às mesas</button>
         <div>
           <h2 className="qr-painel__titulo">QR Code na mesa</h2>
           <p className="qr-painel__ajuda">
@@ -121,11 +130,8 @@ export default function QrNaMesaPainel({ onVoltar }) {
                     </li>
                   ))}
                 </ul>
-                {config.ligado && mudou && (
-                  <button type="button" className="qr-painel__botao qr-painel__botao--cheio" onClick={salvarCategorias} disabled={ocupado || escolhidas.length === 0}>
-                    Salvar categorias
-                  </button>
-                )}
+                {/* Só na tela estreita, em que a prévia, com o botão dela, fica lá embaixo. */}
+                {config.ligado && mudou && botaoSalvar(" qr-painel__salvar-estreito")}
               </section>
 
               <section className="qr-painel__cartao" aria-label="Ligar ou desligar">
@@ -135,8 +141,10 @@ export default function QrNaMesaPainel({ onVoltar }) {
                     <p>
                       O caixa ainda não foi aberto. Até lá o cliente vê o cardápio, mas não consegue chamar o garçom nem pedir a conta.
                       {!abreCaixa && " Peça ao responsável para abrir."}
+                      {/* Abrir o caixa é em outra tela, e as categorias marcadas se perderiam. */}
+                      {abreCaixa && mudou && ` ${config.ligado ? "Salve as categorias" : "Ligue o QR Code"} primeiro, e o botão de abrir o caixa aparece aqui.`}
                     </p>
-                    {abreCaixa && (
+                    {abreCaixa && !mudou && (
                       <button type="button" className="qr-painel__botao" onClick={() => navigate("/app/pdv", { state: { abrirCaixa: true } })}>
                         <LuLockOpen aria-hidden="true" /> Abrir caixa
                       </button>
@@ -161,6 +169,13 @@ export default function QrNaMesaPainel({ onVoltar }) {
 
             <section className="qr-painel__previa" aria-label="Prévia do celular do cliente">
               <h3 className="qr-painel__passo">Como fica no celular</h3>
+              {config.ligado && mudou && (
+                <div className="qr-painel__por-salvar">
+                  <p>O cliente ainda vê o cardápio de antes. Salve para mudar.</p>
+                  {escolhidas.length === 0 && <p>Marque pelo menos uma categoria para poder salvar.</p>}
+                  {botaoSalvar()}
+                </div>
+              )}
               <div className="qr-painel__celular">
                 <CardapioDaMesa
                   itens={previa.filter((item) => escolhidas.includes(item.categoria))}
@@ -231,6 +246,8 @@ export default function QrNaMesaPainel({ onVoltar }) {
           )}
         </>
       )}
+
+      {saindo && <ConfirmarSaida ligado={config.ligado} onContinuar={() => setSaindo(false)} onSair={onVoltar} />}
 
       {folhas && (
         <FolhaDeQrCodes

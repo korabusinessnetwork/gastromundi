@@ -26,7 +26,7 @@ const LOJA = "11111111-1111-1111-1111-111111111111";
 const CANAL = `chamados-realtime:${LOJA}`;
 const b64 = (o) => btoa(JSON.stringify(o)).replace(/=+$/, "");
 const TOKEN = `${b64({ alg: "HS256" })}.${b64({ sub: "u1", app_metadata: { tenant_id: LOJA, gastro_role: "garcom" } })}.x`;
-const linha = (campos = {}) => ({ id: "a", mesa: "5", motivo: "garcom", vez: 1, chamado_em: "2026-12-24T23:11:00+00:00", atendido_em: null, ...campos });
+const linha = ({ chamado_em = "2026-12-24T23:11:00+00:00", ...campos } = {}) => ({ id: "a", mesa: "5", motivo: "garcom", vez: 1, chamado_em, esperando_desde: chamado_em, atendido_em: null, ...campos });
 
 let aoChegar;
 const esperar = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -61,7 +61,7 @@ describe("os chamados ao vivo", () => {
     expect(result.current.chamados.map((c) => c.mesa)).toEqual(["5"]);
     expect(aoChegar).not.toHaveBeenCalled();
     const select = mock.supabase.calls.find((c) => c.table === "chamados_da_mesa" && c.method === "select");
-    expect(select.args[0]).toBe("id,mesa,motivo,vez,chamado_em,atendido_em,comandas");
+    expect(select.args[0]).toBe("id,mesa,motivo,vez,chamado_em,esperando_desde,atendido_em,comandas");
     expect(mock.supabase.calls).toContainEqual({ table: "chamados_da_mesa", method: "is", args: ["atendido_em", null] });
   });
 
@@ -78,13 +78,26 @@ describe("os chamados ao vivo", () => {
     expect(aoChegar).toHaveBeenCalledTimes(2);
   });
 
-  it("a mesa que insiste, sem ninguém ter tocado em Já vou, avisa outra vez e conta a espera de novo", async () => {
-    responder([linha({ chamado_em: "2026-12-24T23:08:00Z" })]);
+  it("a mesa que insiste, sem ninguém ter tocado em Já vou, avisa outra vez e não perde o lugar na fila", async () => {
+    responder([linha({ chamado_em: "2026-12-24T23:00:00Z" }), linha({ id: "b", mesa: "7", chamado_em: "2026-12-24T23:12:00Z" })]);
     const { result } = await abrir();
     expect(aoChegar).not.toHaveBeenCalled();
-    chega({ new: linha({ vez: 2, chamado_em: "2026-12-24T23:14:00Z" }) });
+    chega({ new: linha({ vez: 2, esperando_desde: "2026-12-24T23:00:00Z", chamado_em: "2026-12-24T23:14:00Z" }) });
     expect(aoChegar).toHaveBeenCalledTimes(1);
-    expect(result.current.chamados).toEqual([expect.objectContaining({ vez: 2, chamado_em: "2026-12-24T23:14:00Z" })]);
+    expect(aoChegar.mock.calls[0][0]).toEqual([expect.objectContaining({ mesa: "5", vez: 2 })]);
+    expect(result.current.chamados.map((c) => c.mesa)).toEqual(["5", "7"]);
+  });
+
+  it("a comanda que pediu a conta mudou de mesa: a lista mostra a de agora, sem avisar outra vez", async () => {
+    const aberta = (mesa) => ({ id: "c1", comanda: "1", mesa, status: "open", items: [{ uid: "i", qty: 1 }] });
+    setAppMock({ pending: [aberta("5")] });
+    const { result, rerender } = await abrir();
+    chega({ eventType: "INSERT", new: linha({ motivo: "conta", comandas: ["c1"] }) });
+    expect(result.current.chamados[0].mesa).toBe("5");
+    setAppMock({ pending: [aberta("7")] });
+    rerender();
+    expect(result.current.chamados[0].mesa).toBe("7");
+    expect(aoChegar).toHaveBeenCalledTimes(1);
   });
 
   it("a conta de uma mesa com duas comandas sai sozinha quando as duas são pagas", async () => {

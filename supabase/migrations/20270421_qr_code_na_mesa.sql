@@ -34,7 +34,8 @@
 --    de uma comanda, ou quando a mesa foi escrita de um jeito que serve para duas
 --    ("Mesa 5" com as mesas 5 e 05 cadastradas), o banco não adivinha: vira um
 --    chamado do garçom com o motivo 'conta', que guarda de quais comandas é e
---    deixa de valer quando a última delas sai do caixa.
+--    deixa de valer quando a última delas sai do caixa. O pedido de uma comanda só
+--    responde pela mesa quando nenhuma outra comanda dela está sem pedir.
 -- 6. NADA DAQUI RODA NA VENDA: nenhum gatilho em pending, nenhuma chave
 --    estrangeira para ela, nenhuma trava na linha da comanda.
 --
@@ -42,12 +43,16 @@
 -- pedir_conta (20270312) passa a chamar a função extraída: as mesmas
 -- conferências, na mesma ordem, com as mesmas frases. pedido_de_conta_json ganha
 -- 'origem'. O app publicado antes continua lendo tudo: pedido_por do cliente é
--- "O cliente", e a tela antiga escreve "O cliente avisou".
+-- "O cliente", e a tela antiga escreve "O cliente avisou". Gravar em mesas passa a
+-- exigir a gestão ativa agora no cadastro (seção 10), porque excluir a mesa mata o QR
+-- Code impresso dela.
 --
 -- RLS: chamados_da_mesa com leitura para a equipe (menos o que já venceu) e as
 -- RESTRICTIVE de isolamento e da mensalidade; mesa_qr_config com leitura só da gestão e as duas RESTRICTIVE;
 -- mesa_qr_codigos e mesa_qr_origens só do servidor, com a RESTRICTIVE. Nenhuma
--- com escrita pelo app.
+-- com escrita pelo app. mesas ganha as três travas da gestão ativa.
+--
+-- Precisa da 20270313 e da 20270314, já aplicadas: usa as funções delas.
 --
 -- Idempotente. RODAR DEPOIS do deploy do app (a tela nova funciona sem ela, só não
 -- mostra os chamados, e a configuração diz que ainda não está disponível).
@@ -99,6 +104,7 @@ CREATE TABLE IF NOT EXISTS public.chamados_da_mesa (
   motivo           text        NOT NULL CHECK (motivo IN ('garcom', 'conta')),
   vez              integer     NOT NULL DEFAULT 1,
   chamado_em       timestamptz NOT NULL DEFAULT now(),
+  esperando_desde  timestamptz NOT NULL DEFAULT now(),
   comandas         jsonb,
   atendido_em      timestamptz,
   atendido_por     text,
@@ -114,8 +120,10 @@ COMMENT ON COLUMN public.chamados_da_mesa.motivo IS
   'garcom: chamou o garçom; conta: pediu a conta, e a mesa tem mais de uma comanda ou não deu para saber qual é a dela.';
 COMMENT ON COLUMN public.chamados_da_mesa.vez IS
   'Sobe a cada chamado novo da mesma mesa e motivo, e quando a mesa insiste. Quem atende manda a vez que viu: a tela atrasada não encerra o chamado novo.';
+COMMENT ON COLUMN public.chamados_da_mesa.esperando_desde IS
+  'O primeiro toque desta espera. chamado_em é o último, de onde correm os prazos. Quando a mesa insiste só ele muda, e ela não perde o lugar na fila.';
 COMMENT ON COLUMN public.chamados_da_mesa.comandas IS
-  'Só no motivo conta: os ids de pending que estavam na mesa quando ela pediu, sem chave estrangeira. O chamado vale enquanto uma delas está aberta: a conta do cliente que já pagou não fica para o seguinte.';
+  'Só no motivo conta: os ids de pending que estavam na mesa sem ter pedido a conta quando ela pediu, sem chave estrangeira. O chamado vale enquanto uma delas está aberta: a conta do cliente que já pagou não fica para o seguinte.';
 
 ALTER TABLE public.mesa_qr_config   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.mesa_qr_codigos  ENABLE ROW LEVEL SECURITY;
@@ -344,31 +352,47 @@ REVOKE ALL ON FUNCTION public.mesa_normalizada(text) FROM PUBLIC, anon, authenti
 -- As comandas abertas, com item, desta mesa. `certa` é falsa quando o que está
 -- escrito na comanda também serve para outra mesa cadastrada; a escrita igual à de
 -- outra mesa é dela, e não entra aqui.
+-- `pedido_id` é a conta dela já pedida, pelo cliente ou pela equipe: a que está aberta,
+-- ou a encerrada há menos de dez minutos. O que a equipe pediu e ela mesma cancelou não
+-- é pedido, e na dúvida de que mesa é a comanda também não.
 CREATE OR REPLACE FUNCTION public.comandas_da_mesa(p_tenant uuid, p_mesa text)
-RETURNS TABLE (comanda_id text, certa boolean)
+RETURNS TABLE (comanda_id text, certa boolean, pedido_id uuid)
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  SELECT c.id,
-         btrim(c.mesa) = btrim(p_mesa)
-         OR NOT EXISTS (
-              SELECT 1 FROM public.mesas m
-               WHERE m.tenant_id = p_tenant AND m.numero <> p_mesa
-                 AND public.mesa_normalizada(m.numero) = public.mesa_normalizada(p_mesa)
-            )
-    FROM public.pending c
-   WHERE c.tenant_id = p_tenant
-     AND c.status NOT IN ('closed', 'cancelada')
-     AND c.created_by IS DISTINCT FROM 'delivery'
-     AND btrim(COALESCE(c.mesa, '')) <> ''
-     AND public.mesa_normalizada(c.mesa) = public.mesa_normalizada(p_mesa)
-     AND NOT EXISTS (
-           SELECT 1 FROM public.mesas m
-            WHERE m.tenant_id = p_tenant AND m.numero <> p_mesa AND btrim(m.numero) = btrim(c.mesa)
-         )
-     AND public.comanda_tem_item_ativo(c.items);
+  SELECT d.id, d.certa,
+         (SELECT pc.id
+            FROM public.pedidos_de_conta pc
+           WHERE d.certa
+             AND pc.tenant_id = p_tenant
+             AND pc.comanda_id = d.id
+             AND (pc.encerrado_em IS NULL
+                  OR (pc.encerrado_em > now() - interval '10 minutes'
+                      AND (pc.desfecho = 'entregue' OR (pc.desfecho = 'cancelado' AND pc.origem = 'cliente'))))
+           ORDER BY (pc.encerrado_em IS NULL) DESC, pc.encerrado_em DESC
+           LIMIT 1)
+    FROM (
+      SELECT c.id,
+             btrim(c.mesa) = btrim(p_mesa)
+             OR NOT EXISTS (
+                  SELECT 1 FROM public.mesas m
+                   WHERE m.tenant_id = p_tenant AND m.numero <> p_mesa
+                     AND public.mesa_normalizada(m.numero) = public.mesa_normalizada(p_mesa)
+                ) AS certa
+        FROM public.pending c
+       WHERE c.tenant_id = p_tenant
+         AND c.status NOT IN ('closed', 'cancelada')
+         AND c.created_by IS DISTINCT FROM 'delivery'
+         AND btrim(COALESCE(c.mesa, '')) <> ''
+         AND public.mesa_normalizada(c.mesa) = public.mesa_normalizada(p_mesa)
+         AND NOT EXISTS (
+               SELECT 1 FROM public.mesas m
+                WHERE m.tenant_id = p_tenant AND m.numero <> p_mesa AND btrim(m.numero) = btrim(c.mesa)
+             )
+         AND public.comanda_tem_item_ativo(c.items)
+    ) d;
 $$;
 
 REVOKE ALL ON FUNCTION public.comandas_da_mesa(uuid, text) FROM PUBLIC, anon, authenticated, service_role;
@@ -450,8 +474,8 @@ REVOKE ALL ON FUNCTION public.cardapio_do_salao(uuid, text[]) FROM PUBLIC, anon,
 -- novo. É aqui que moram os prazos: sem resposta, a mesa pode insistir em cinco
 -- minutos; o intervalo depois de atendido é de dois; a mesa volta ao começo em dez;
 -- e o chamado vence em duas horas (o mesmo número da regra de leitura e do app).
--- de_novo_em nulo é a conta de uma comanda: está na lista do caixa até alguém
--- responder, e insistir não mudaria nada. Se demorar, o cliente chama o garçom.
+-- de_novo_em nulo é a conta que já está na lista do caixa até alguém responder, e
+-- insistir não mudaria nada. Se demorar, o cliente chama o garçom.
 CREATE OR REPLACE FUNCTION public.situacao_da_mesa(p_tenant uuid, p_mesa text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -472,6 +496,7 @@ BEGIN
   SELECT c.value INTO v_caixa FROM public.config c WHERE c.tenant_id = p_tenant AND c.key = 'caixa_aberto';
 
   FOR v IN
+    WITH da_mesa AS (SELECT * FROM public.comandas_da_mesa(p_tenant, p_mesa))
     SELECT DISTINCT ON (s.motivo) s.motivo, s.estado, s.quando,
            CASE WHEN s.solta_em IS NOT NULL THEN GREATEST(0, ceil(extract(epoch FROM s.solta_em - now())))::integer END AS de_novo_em
       FROM (
@@ -485,21 +510,21 @@ BEGIN
                     ELSE ch.atendido_em > now() - interval '10 minutes' END
            -- Pagas as comandas de quem pediu, o cliente seguinte não vê a conta do
            -- anterior, nem depois de ter a dele.
-           AND (ch.motivo <> 'conta' OR EXISTS (SELECT 1 FROM public.comandas_da_mesa(p_tenant, p_mesa) cm WHERE ch.comandas ? cm.comanda_id))
+           AND (ch.motivo <> 'conta' OR EXISTS (SELECT 1 FROM da_mesa cm WHERE ch.comandas ? cm.comanda_id))
         UNION ALL
-        -- A conta da comanda da mesa, pedida pelo cliente ou pela equipe. A comanda
-        -- paga saiu de pending, e o pedido sai daqui com ela. O que a equipe pediu e ela
-        -- mesma cancelou não é assunto de quem não pediu nada.
+        -- A conta das comandas da mesa, pedida pelo cliente ou pela equipe. A comanda
+        -- paga saiu de pending, e o pedido sai daqui com ela. Só vale para a mesa quando
+        -- todas já pediram: quem está na comanda que ninguém pediu não pode ler que a
+        -- conta dele vem vindo.
         SELECT 'conta', CASE WHEN pc.encerrado_em IS NULL THEN 'esperando' WHEN pc.desfecho = 'cancelado' THEN 'cancelado' ELSE 'atendido' END,
                COALESCE(pc.encerrado_em, pc.pedido_em), pc.encerrado_em + interval '2 minutes'
-          FROM public.comandas_da_mesa(p_tenant, p_mesa) cm
-          JOIN public.pedidos_de_conta pc ON pc.tenant_id = p_tenant AND pc.comanda_id = cm.comanda_id
-         WHERE cm.certa
-           AND (pc.encerrado_em IS NULL
-                OR (pc.encerrado_em > now() - interval '10 minutes'
-                    AND (pc.desfecho = 'entregue' OR (pc.desfecho = 'cancelado' AND pc.origem = 'cliente'))))
+          FROM da_mesa cm
+          JOIN public.pedidos_de_conta pc ON pc.id = cm.pedido_id
+         WHERE NOT EXISTS (SELECT 1 FROM da_mesa falta WHERE falta.pedido_id IS NULL)
       ) s
-     ORDER BY s.motivo, (s.estado = 'esperando') DESC, s.quando DESC
+     -- Entre dois à espera, o chamado, que tem hora para insistir: o pedido da equipe não
+     -- tira da mesa a vez de chamar de novo.
+     ORDER BY s.motivo, (s.estado = 'esperando') DESC, (s.solta_em IS NOT NULL) DESC, s.quando DESC
   LOOP
     IF v_fuso IS NULL THEN
       SELECT cd.fuso INTO v_fuso FROM public.config_delivery cd WHERE cd.tenant_id = p_tenant;
@@ -638,6 +663,7 @@ DECLARE
   v_comandas  integer;
   v_comanda   text;
   v_ids       jsonb;
+  v_insiste   boolean;
 BEGIN
   SELECT m.tenant_id, m.mesa INTO v_mesa FROM public.mesa_do_codigo(p_codigo) m;
   IF NOT FOUND THEN
@@ -653,21 +679,25 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended('mesa_qr:' || v_mesa.tenant_id::text || ':' || v_mesa.mesa, 0));
 
   v_situacao := public.situacao_da_mesa(v_mesa.tenant_id, v_mesa.mesa);
+  -- Daqui em diante, à espera é um chamado aberto que já pode ser renovado.
+  v_insiste := COALESCE(v_situacao #>> ARRAY[p_motivo, 'estado'] = 'esperando', false);
   IF v_situacao -> 'atendendo' <> 'true'::jsonb THEN
     v_resultado := 'fechado';
-  ELSIF v_situacao #>> ARRAY[p_motivo, 'estado'] = 'esperando' AND v_situacao #> ARRAY[p_motivo, 'de_novo_em'] <> '0'::jsonb THEN
+  ELSIF v_insiste AND v_situacao #> ARRAY[p_motivo, 'de_novo_em'] <> '0'::jsonb THEN
     v_resultado := 'ja_avisado';
   ELSIF COALESCE((v_situacao #>> ARRAY[p_motivo, 'de_novo_em'])::integer, 0) > 0 THEN
     v_resultado := 'aguarde';
   ELSIF p_motivo = 'conta' THEN
-    -- A comanda só quando há uma, e sem dúvida de que é desta mesa.
-    SELECT count(*), CASE WHEN count(*) = 1 AND bool_and(cm.certa) THEN min(cm.comanda_id) END, jsonb_agg(cm.comanda_id)
+    -- A comanda só quando há uma, e sem dúvida de que é desta mesa. O chamado leva as
+    -- que ainda não pediram, ou todas quando nenhuma falta (a mesa está pedindo de novo).
+    SELECT count(*), CASE WHEN count(*) = 1 AND bool_and(cm.certa) THEN min(cm.comanda_id) END,
+           COALESCE(jsonb_agg(cm.comanda_id) FILTER (WHERE cm.pedido_id IS NULL), jsonb_agg(cm.comanda_id))
       INTO v_comandas, v_comanda, v_ids
       FROM public.comandas_da_mesa(v_mesa.tenant_id, v_mesa.mesa) cm;
     IF v_comandas = 0 THEN
       v_resultado := 'sem_pedido';
-    ELSIF v_situacao #>> '{conta,estado}' = 'esperando' THEN
-      -- Insistindo num chamado aberto: renova o mesmo, em vez de abrir um pedido ao
+    ELSIF v_insiste THEN
+      -- Num chamado aberto, renova o mesmo, em vez de abrir um pedido ao
       -- lado dele e deixar a mesa duas vezes na tela da equipe.
       v_comanda := NULL;
     END IF;
@@ -692,7 +722,9 @@ BEGIN
     INSERT INTO public.chamados_da_mesa AS ch (tenant_id, mesa, motivo, comandas)
     VALUES (v_mesa.tenant_id, v_mesa.mesa, p_motivo, v_ids)
     ON CONFLICT (tenant_id, mesa, motivo) DO UPDATE
-       SET vez = ch.vez + 1, chamado_em = now(), atendido_em = NULL, atendido_por = NULL, atendido_por_id = NULL, comandas = EXCLUDED.comandas;
+       SET vez = ch.vez + 1, chamado_em = now(), atendido_em = NULL, atendido_por = NULL, atendido_por_id = NULL, comandas = EXCLUDED.comandas,
+           -- A espera só recomeça quando a de antes já tinha terminado.
+           esperando_desde = CASE WHEN v_insiste THEN ch.esperando_desde ELSE now() END;
   END IF;
 
   RETURN jsonb_build_object('resultado', 'avisado', 'situacao', public.situacao_da_mesa(v_mesa.tenant_id, v_mesa.mesa));
@@ -743,7 +775,7 @@ BEGIN
   END IF;
 
   RETURN jsonb_build_object('id', v_chamado.id, 'mesa', v_chamado.mesa, 'motivo', v_chamado.motivo, 'vez', v_chamado.vez,
-                            'chamado_em', v_chamado.chamado_em, 'atendido_em', v_chamado.atendido_em, 'comandas', v_chamado.comandas);
+                            'chamado_em', v_chamado.chamado_em, 'esperando_desde', v_chamado.esperando_desde, 'atendido_em', v_chamado.atendido_em, 'comandas', v_chamado.comandas);
 END;
 $$;
 
@@ -936,6 +968,40 @@ COMMENT ON FUNCTION public.trocar_codigo_da_mesa(text) IS
 
 REVOKE ALL ON FUNCTION public.trocar_codigo_da_mesa(text) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.trocar_codigo_da_mesa(text) TO authenticated;
+
+-- ── 10. Quem grava em mesas ───────────────────────────────────────
+-- Excluir a mesa mata o QR Code impresso dela, e a regra de escrita de mesas olha só o
+-- cargo do token, que vale por até uma hora depois de a pessoa ser desligada ou
+-- rebaixada. As três regras RESTRICTIVE são as da 20270331, com o mesmo nome e a mesma
+-- guarda, por cima das que já existem: nenhuma muda, e ninguém passa a poder mais.
+-- O que continua igual: a leitura; o caixa e o garçom, que já não gravavam; o pagamento,
+-- que tira a reserva por limpar_reserva_mesa (SECURITY DEFINER, não passa por aqui); o
+-- servidor. Provado no cenário 181, bloco 10.
+--
+-- Criar regra pede a tabela só para si, e a espera é de no máximo meio segundo: enquanto
+-- a migration espera, quem abre o mapa de mesas espera junto. Se vier "canceling statement
+-- due to lock timeout", nada muda, e é só rodar de novo.
+DO $travas$
+DECLARE
+  v_espera text := current_setting('lock_timeout');
+BEGIN
+  PERFORM set_config('lock_timeout', '500ms', true);
+  LOCK TABLE public.mesas IN ACCESS EXCLUSIVE MODE;
+
+  DROP POLICY IF EXISTS mesas_insert_so_gestao_ativa ON public.mesas;
+  CREATE POLICY mesas_insert_so_gestao_ativa ON public.mesas AS RESTRICTIVE FOR INSERT
+    WITH CHECK (public.gestao_ativa_no_cadastro() OR public.is_super_admin() IS TRUE);
+  DROP POLICY IF EXISTS mesas_update_so_gestao_ativa ON public.mesas;
+  CREATE POLICY mesas_update_so_gestao_ativa ON public.mesas AS RESTRICTIVE FOR UPDATE
+    USING (public.gestao_ativa_no_cadastro() OR public.is_super_admin() IS TRUE)
+    WITH CHECK (public.gestao_ativa_no_cadastro() OR public.is_super_admin() IS TRUE);
+  DROP POLICY IF EXISTS mesas_delete_so_gestao_ativa ON public.mesas;
+  CREATE POLICY mesas_delete_so_gestao_ativa ON public.mesas AS RESTRICTIVE FOR DELETE
+    USING (public.gestao_ativa_no_cadastro() OR public.is_super_admin() IS TRUE);
+
+  PERFORM set_config('lock_timeout', v_espera, true);
+END;
+$travas$;
 
 -- ── Conferência ───────────────────────────────────────────────────
 -- Nada aqui escreve em tabela.

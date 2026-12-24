@@ -1,4 +1,5 @@
 import { urlDeAcessoDoTenant } from "@/lib/tenantSlug";
+import { normalizarTexto } from "@/features/importacao/regras/planilha";
 
 /**
  * O endereço que vai no QR Code: o do próprio estabelecimento, com o código da
@@ -21,10 +22,15 @@ export function rotuloDaMesa(numero) {
   return /^mesa\b/i.test(nome) ? nome : `Mesa ${nome}`;
 }
 
-/**
- * O endereço aberto é o da página da mesa? Para o `main.jsx`, que decide antes de as
- * rotas existirem: o cliente não instala o app inteiro no celular para ver o cardápio.
- */
-export function ehPaginaDaMesa(caminho) {
-  return /^\/mesa\/[^/]+\/?$/i.test(String(caminho ?? ""));
+/** "5", "05", "Mesa 5" e "mesa nº 5" são a mesma mesa: a conta da `mesa_normalizada` do banco. */
+export function mesaNormalizada(mesa) {
+  const nome = normalizarTexto(mesa);
+  const semMesa = nome.replace(/^mesa\s*(n[ºo°.]{0,2}\s*(?=[0-9]))?[#:.-]*\s*/, "") || nome;
+  return /^[0-9]+$/.test(semMesa) ? semMesa.replace(/^0+(?=[0-9])/, "") : semMesa;
+}
+
+/** As duas escritas são da mesma mesa? Comanda sem mesa não é a mesma de nenhuma. */
+export function mesmaMesa(uma, outra) {
+  const nome = mesaNormalizada(uma);
+  return nome !== "" && nome === mesaNormalizada(outra);
 }

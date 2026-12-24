@@ -225,6 +225,18 @@ describe("chamar o garçom", () => {
   });
 });
 
+describe("o caixa fechou com a página aberta", () => {
+  it("o toque diz uma vez só que o atendimento está fechado, e trava os dois botões", async () => {
+    await abrir();
+    responde("mesa_chamar", { resultado: "fechado", situacao: { ...LIVRE, atendendo: false } });
+    await tocar("Chamar o garçom");
+    expect(screen.getAllByText("O atendimento está fechado agora.")).toHaveLength(1);
+    expect(screen.getByRole("status")).toHaveTextContent("O atendimento está fechado agora.");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Chamar o garçom" })).toBeDisabled();
+  });
+});
+
 describe("pedir a conta", () => {
   it("pergunta antes, porque o cliente não tem como desfazer", async () => {
     await abrir();
@@ -262,6 +274,62 @@ describe("pedir a conta", () => {
     await abrir(pagina({ situacao: { ...LIVRE, garcom: esperando("20:14"), conta: contaNaLista("20:20") } }));
     expect(screen.getByRole("status")).toHaveTextContent("O garçom foi avisado às 20:14");
     expect(screen.getByRole("status")).toHaveTextContent("A conta foi pedida às 20:20");
+  });
+});
+
+describe("o cardápio continua se atualizando depois de um toque", () => {
+  const NOVO = { itens: [item("Chope", "Bebidas", { acabou: true }), item("Picanha", "Pratos", { preco: 95 })] };
+  const chope = () => screen.getByText("Chope").closest("li");
+  const voltarParaAAba = () => act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+  const chamarOGarcom = async () => {
+    responde("mesa_chamar", { resultado: "avisado", situacao: { ...LIVRE, garcom: esperando() } });
+    responde("mesa_situacao", { ...LIVRE, garcom: esperando() });
+    await tocar("Chamar o garçom");
+  };
+
+  // O próximo cardápio pedido só chega quando o teste mandar. As outras funções seguem normais.
+  const segurarOCardapio = () => {
+    const normal = mock.supabase.rpc.getMockImplementation();
+    let chegar;
+    mock.supabase.rpc.mockImplementation((nome, ...resto) => {
+      if (nome !== "mesa_publica") return normal(nome, ...resto);
+      mock.supabase.rpc.mockImplementation(normal);
+      return new Promise((r) => { chegar = r; });
+    });
+    return (dados) => act(async () => { chegar({ data: dados, error: null }); });
+  };
+
+  it("chamou o garçom e voltou para a aba: o que acabou e o preço novo aparecem, e o aviso continua", async () => {
+    await abrir();
+    await chamarOGarcom();
+    responde("mesa_publica", pagina({ ...NOVO, situacao: { ...LIVRE, garcom: esperando() } }));
+    await voltarParaAAba();
+    expect(chope()).toHaveTextContent("Acabou");
+    expect(screen.getByText("Picanha").closest("li")).toHaveTextContent("R$ 95,00");
+    expect(screen.getByRole("status")).toHaveTextContent("O garçom foi avisado às 20:14");
+  });
+
+  it("o cardápio pedido antes do toque e que chega depois dele entra, sem apagar que o garçom foi avisado", async () => {
+    await abrir();
+    responde("mesa_situacao", LIVRE);
+    const chegaOCardapio = segurarOCardapio();
+    await passar(5 * 60_000);
+    await chamarOGarcom();
+    await chegaOCardapio(pagina({ ...NOVO, situacao: LIVRE }));
+    expect(chope()).toHaveTextContent("Acabou");
+    expect(screen.getByRole("status")).toHaveTextContent("O garçom foi avisado às 20:14");
+    expect(screen.getByRole("button", { name: "Garçom avisado" })).toBeDisabled();
+  });
+
+  it("o código trocado no meio: o cardápio que tinha saído antes não traz a página de volta", async () => {
+    await abrir();
+    responde("mesa_situacao", LIVRE);
+    const chegaOCardapio = segurarOCardapio();
+    await passar(5 * 60_000);
+    responde("mesa_chamar", null);
+    await tocar("Chamar o garçom");
+    await chegaOCardapio(pagina());
+    expect(screen.getByRole("heading", { name: "Este QR Code não vale mais" })).toBeInTheDocument();
   });
 });
 

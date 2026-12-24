@@ -4,6 +4,7 @@ import { getSizes } from "@/constants/sizes";
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { formatarReais } from "@/lib/dinheiro";
 import { oQueAMesaPede, tempoDoChamado } from "@/features/qrNaMesa/regras/chamados";
+import { mesmaMesa } from "@/features/qrNaMesa/regras/enderecoDaMesa";
 import FalhaCargaMesas from "./FalhaCargaMesas";
 import "./MesaMapView.css";
 
@@ -89,6 +90,10 @@ export default function MesaMapView({ mesas, loading, erro = false, onRecarregar
 
   const temPosicao = mesas.some((m) => m.posicao_x != null && m.posicao_y != null);
 
+  // A conta de quem mudou de mesa traz o que está escrito na comanda: "06" acende a 6.
+  const cadastradas = new Set(mesas.map((m) => m.numero));
+  const chamando = chamados.map((c) => (cadastradas.has(c.mesa) ? c : { ...c, mesa: mesas.find((m) => mesmaMesa(m.numero, c.mesa))?.numero ?? c.mesa }));
+
   return (
     <div
       className="mesa-map"
@@ -106,13 +111,13 @@ export default function MesaMapView({ mesas, loading, erro = false, onRecarregar
 
       {temPosicao ? (
         <LayoutAbsoluto
-          mesas={mesas} abertas={abertas} contas={contas} chamados={chamados}
+          mesas={mesas} abertas={abertas} contas={contas} chamados={chamando}
           cardW={cardW} cardH={cardH} gap={gap}
           onClickMesa={handleClick}
         />
       ) : (
         <LayoutGrid
-          mesas={mesas} abertas={abertas} contas={contas} chamados={chamados}
+          mesas={mesas} abertas={abertas} contas={contas} chamados={chamando}
           cardW={cardW} gap={gap}
           totalWidth={width - (sz.pad + 4) * 2}
           onClickMesa={handleClick}
@@ -184,8 +189,7 @@ function CardMesa({ mesa, abertas, contas, chamados, onClick }) {
   // Rodada 252: a mesa que pediu a conta diz isso no lugar de "Aberta".
   const pediuConta = Boolean(contas[pedido?.id]);
   const rotulo = pediuConta ? "Pediu a conta" : s.label;
-  // Rodada 301: a mesa que chamou pelo QR Code, com ou sem comanda. O chamado vem com
-  // o número cadastrado, então não depende do que foi escrito na comanda.
+  // Rodada 301: a mesa que chamou pelo QR Code, com ou sem comanda.
   const chamado = chamados.find((c) => c.mesa === mesa.numero);
   // Mesma conta do resto do sistema (itens ativos, arredondada). A soma
   // reescrita aqui podia divergir por centavos do valor cobrado no checkout.
@@ -202,8 +206,9 @@ function CardMesa({ mesa, abertas, contas, chamados, onClick }) {
       aria-label={`Mesa ${mesa.numero}, ${rotulo}${chamado ? `, ${tempoDoChamado(chamado)}` : ""}${total > 0 ? `, ${formatarReais(total)}` : ""}${pedido?.garcom ? `, ${pedido.garcom}` : ""}`}
     >
       <span className="card-mesa__numero">{mesa.numero}</span>
-      {/* A mesa com os dois pedidos mostra os dois; livre ou aberta sai para caber. */}
-      {chamado && <span className="card-mesa__status">{oQueAMesaPede(chamado)}</span>}
+      {/* A mesa com os dois pedidos mostra os dois; livre ou aberta sai para caber. "Pediu
+          a conta de novo" não cabe no cartão, e fica na faixa e no nome dele. */}
+      {chamado && <span className="card-mesa__status">{chamado.motivo === "conta" ? "Pede a conta" : oQueAMesaPede(chamado)}</span>}
       {(pediuConta || !chamado) && <span className="card-mesa__status">{rotulo}</span>}
       {total > 0 && (
         <span className="card-mesa__valor">{formatarReais(total)}</span>

@@ -3,6 +3,13 @@
    a marca em cima e os dois botões embaixo, sempre à vista. */
 .mesa-publica {
   --mesa-publica-largura: 720px;
+  --mesa-respiro: 12px;
+  --mesa-logo: 44px;
+  --mesa-botao: 60px;
+  --mesa-botao-letra: var(--fs-lg);
+  --mesa-botao-icone: 22px;
+  --mesa-recado: 10px;
+  --mesa-detalhe: inline;
 
   display: flex;
   flex-direction: column;
@@ -25,13 +32,13 @@
   gap: 12px;
   max-width: var(--mesa-publica-largura);
   margin: 0 auto;
-  padding: 12px 16px;
+  padding: var(--mesa-respiro) 16px;
 }
 
 .mesa-publica__logo {
   flex: none;
-  width: 44px;
-  height: 44px;
+  width: var(--mesa-logo);
+  height: var(--mesa-logo);
   border-radius: 12px;
   object-fit: contain;
 }
@@ -117,4 +124,48 @@
   font-size: var(--fs-lg);
   font-weight: 700;
   cursor: pointer;
+}
+
+/* Com o teclado aberto (no Android a página encolhe junto, index.html) ou o celular
+   deitado, sobra pouca altura, e ela é do cardápio: com dois avisos na tela, a busca
+   não mostrava nenhum resultado. A busca em foco tem regra própria porque o teclado do
+   iPhone cobre a página sem a encolher, e quem não conhece :has fica com a da altura. */
+@media (max-height: 520px) {
+  .mesa-publica {
+    --mesa-respiro: 6px;
+    --mesa-logo: 32px;
+    --mesa-titulo: 8px;
+    --mesa-item: 8px;
+    --mesa-foto: 72px;
+    --mesa-botao: var(--tap-min);
+    --mesa-botao-icone: 18px;
+    --mesa-botao-letra: var(--fs-sm);
+    --mesa-recado: 3px;
+    --mesa-detalhe: none;
+  }
+
+  /* Quem está escrevendo a busca não está pulando de categoria. */
+  .mesa-publica:has(.cardapio-mesa__busca input:focus) .cardapio-mesa__categorias {
+    display: none;
+  }
+}
+
+.mesa-publica:has(.cardapio-mesa__busca input:focus) {
+  --mesa-respiro: 6px;
+  --mesa-logo: 32px;
+  --mesa-titulo: 8px;
+  --mesa-item: 8px;
+  --mesa-foto: 72px;
+  --mesa-botao: var(--tap-min);
+  --mesa-botao-icone: 18px;
+  --mesa-botao-letra: var(--fs-sm);
+  --mesa-recado: 3px;
+  --mesa-detalhe: none;
+}
+
+/* O aviso de versão nova mora no pé da tela, que aqui é o lugar dos dois botões. Quem
+   já tem o app no aparelho o vê no alto, sem perder o Chamar o garçom. */
+.mesa-publica ~ .aviso-versao {
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  bottom: auto;
 }

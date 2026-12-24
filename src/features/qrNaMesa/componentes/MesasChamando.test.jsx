@@ -4,7 +4,7 @@ import { render, screen, fireEvent, act } from "@testing-library/react";
 import MesasChamando from "./MesasChamando";
 
 const AGORA = Date.parse("2026-12-24T23:14:00Z");
-const chamado = (campos = {}) => ({ id: "a", mesa: "5", motivo: "garcom", vez: 1, chamado_em: "2026-12-24T23:11:00Z", atendido_em: null, ...campos });
+const chamado = ({ chamado_em = "2026-12-24T23:11:00Z", ...campos } = {}) => ({ id: "a", mesa: "5", motivo: "garcom", vez: 1, chamado_em, esperando_desde: chamado_em, atendido_em: null, ...campos });
 let agora;
 beforeEach(() => { agora = AGORA; vi.spyOn(Date, "now").mockImplementation(() => agora); });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -22,6 +22,11 @@ describe("a faixa das mesas que chamaram", () => {
     expect(cinco).not.toHaveTextContent("Confira");
     expect(sete).toHaveTextContent("Mesa 7Pede a conta há 3 min");
     expect(sete).toHaveTextContent("Confira na mesa de qual comanda é");
+  });
+
+  it("a mesa que insiste diz que chamou de novo, e há quanto tempo espera", () => {
+    render(<MesasChamando chamados={[chamado({ vez: 2, esperando_desde: "2026-12-24T23:00:00Z", chamado_em: "2026-12-24T23:13:30Z" })]} onAtender={vi.fn()} />);
+    expect(screen.getByRole("listitem")).toHaveTextContent("Mesa 5Chamou de novo, espera há 14 min");
   });
 
   it("o tempo anda sozinho com a tela parada", () => {
@@ -44,6 +49,25 @@ describe("a faixa das mesas que chamaram", () => {
     expect(botao).toBeDisabled();
     await act(async () => { responder(); });
     expect(botao).toBeEnabled();
+  });
+
+  it("com uma mesa esperando a resposta, dá para atender as outras ao mesmo tempo", async () => {
+    const respostas = {};
+    const onAtender = vi.fn((c) => new Promise((r) => { respostas[c.id] = r; }));
+    render(<MesasChamando chamados={[chamado(), chamado({ id: "b", mesa: "7" }), chamado({ id: "c", mesa: "8" })]} onAtender={onAtender} />);
+    const botao = (mesa) => screen.getByRole("button", { name: `Já vou, ${mesa}` });
+    fireEvent.click(botao("Mesa 5"));
+    fireEvent.click(botao("Mesa 7"));
+    expect(onAtender.mock.calls.map(([c]) => c.id)).toEqual(["a", "b"]);
+    expect(botao("Mesa 5")).toBeDisabled();
+    expect(botao("Mesa 7")).toBeDisabled();
+    expect(botao("Mesa 8")).toBeEnabled();
+    // A primeira que responde solta só o botão dela.
+    await act(async () => { respostas.a(); });
+    expect(botao("Mesa 5")).toBeEnabled();
+    expect(botao("Mesa 7")).toBeDisabled();
+    await act(async () => { respostas.b(); });
+    expect(botao("Mesa 7")).toBeEnabled();
   });
 
   it("o segundo toque de um toque repetido não atende a mesa seguinte, que subiu para o lugar", () => {

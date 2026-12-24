@@ -131,7 +131,9 @@ garçom e pede a conta (rodada 301).
   lugar em que a Frente de Caixa o mostra. A foto e a descrição são as do delivery, quando existem. O que acabou na
   cozinha aparece marcado "Acabou". Custo e estoque nunca saem.
 - **Cada mesa tem um código próprio, longo e aleatório.** Ele não é o número da mesa. Trocar o código mata o QR Code
-  impresso na hora, e excluir a mesa também. O endereço impresso é o do próprio estabelecimento.
+  impresso na hora, e excluir a mesa também. O endereço impresso é o do próprio estabelecimento. Por isso criar, mudar e
+  excluir mesa exige ser gerente ou administrador **ativo agora no cadastro**, e não só no login: quem foi desligado ou
+  rebaixado perde isso na hora (migration 20270421).
 - **Chamar o garçom:** a mesa aparece em destaque na Lista, em Comandas abertas, no Mapa e na aba Comandas do celular,
   com há quanto tempo chamou, quem espera há mais tempo primeiro. O aviso e o som são os da conta pedida, e no celular vale
   para todo garçom. **"Já vou"** tira o destaque de todos os aparelhos, e a mesa vê que o chamado foi visto. Atende quem tira
@@ -140,14 +142,25 @@ garçom e pede a conta (rodada 301).
   escrita na comanda de um jeito que serve para duas mesas, o sistema não adivinha: vira um chamado, "Pede a conta", para
   alguém conferir na mesa. Esse chamado sai sozinho quando as comandas de quem pediu são pagas. Comanda sem item não conta.
   "5", "05" e "Mesa 5" são a mesma mesa.
+- **A conta de uma comanda não responde pelas outras da mesa.** A página só diz que a conta foi pedida, ou entregue, quando
+  todas as comandas da mesa já pediram. Faltando uma, o botão fica livre, e o chamado leva só as que ainda não pediram. A
+  página nunca diz quantas comandas a mesa tem.
+- **A comanda que pediu a conta e mudou de mesa** aparece para a equipe na mesa em que está agora. Se as comandas de quem
+  pediu se dividiram entre mesas, fica a mesa em que a conta foi pedida.
 - **Sem repetir à toa:** um chamado aberto por mesa; repetir mostra o que já está aberto; depois de atendido, dois minutos
   até poder chamar de novo; o que ninguém viu sai sozinho em duas horas; e há limite por lugar de onde vêm os chamados, que
   cresce com o número de mesas, porque o salão costuma sair pelo mesmo Wi-Fi.
 - **Sem resposta em cinco minutos, a mesa pode insistir:** o botão vira "Chamar de novo", e a equipe recebe o aviso e o som
-  outra vez, no mesmo chamado. É comum o garçom ir à mesa sem tocar em "Já vou", e o pedido seguinte não pode se perder. A
+  outra vez, no mesmo chamado. **Quem insiste não perde o lugar na fila:** a equipe lê "Chamou de novo, espera há 14 min",
+  contado do primeiro toque, e a ordem é por ele. É comum o garçom ir à mesa sem tocar em "Já vou", e o pedido seguinte não
+  pode se perder. A
   conta que já está na lista do caixa não se repete: se demorar, a página manda chamar o garçom.
 - **Com o caixa fechado** o cardápio abre, mas os botões ficam travados, porque ninguém veria o chamado. Onde o caixa nunca
   foi aberto, a tela que liga o QR Code avisa e leva a abrir.
+- **Mudança por gravar não engana o dono:** enquanto as categorias marcadas não foram salvas, a prévia avisa que o cliente
+  ainda vê o cardápio de antes, com o botão de salvar ali, e sair da tela pergunta.
+- **O cliente não instala o sistema no celular.** O cardápio online e a página da mesa não guardam o aplicativo no aparelho
+  dele. A página da mesa vem sempre da internet, na versão mais nova.
 - **Depende do plano** (Mesas e comandas) e da mensalidade em dia, conferidos no banco. O QR Code que não vale, por qualquer
   motivo, mostra a mesma frase, sem dizer qual.
 - Nada disso passa pela venda: pagar, cancelar e juntar comandas não esperam nem dependem do QR Code.
@@ -211,6 +224,7 @@ Regras que valem em todas elas:
 | Marcar "Conta entregue" (com a Frente de Caixa) | ✓ | ✓ | ✓ | — | — |
 | Atender a mesa que chamou pelo QR Code | ✓ | ✓ | ✓ | ✓ (com o Palm) | — |
 | Configurar, imprimir e trocar o QR Code das mesas | ✓ | ✓ | — | — | — |
+| Criar, mudar e excluir mesa | ✓ | ✓ | — | — | — |
 | Cadastrar, trocar ou remover a chave Pix | ✓ | — | — | — | — |
 | Cobrar com o QR Code do Pix | ✓ | ✓ | ✓ | — | — |
 | Mudar preço, produto, combo, subproduto, opções e o cardápio do delivery | ✓ | ✓ | — | — | — |

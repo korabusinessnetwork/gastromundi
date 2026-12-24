@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { LuBellRing, LuCheck, LuReceipt } from "react-icons/lu";
-import { botaoDaMesa, textoDaSituacao, textoDoResultado } from "@/features/qrNaMesa/regras/mesaDoCliente";
+import { botaoDaMesa, FECHADO, textoDaSituacao } from "@/features/qrNaMesa/regras/mesaDoCliente";
 import { rotuloDaMesa } from "@/features/qrNaMesa/regras/enderecoDaMesa";
 import "./BotoesDaMesa.css";
 
@@ -38,11 +38,11 @@ export default function BotoesDaMesa({ mesa, situacao, libera, chamando, aviso, 
     <div className="botoes-mesa">
       <div className="botoes-mesa__dentro">
         <div className="botoes-mesa__recados" role="status">
-          {!situacao.atendendo && <p className="botoes-mesa__recado">{textoDoResultado("fechado")}</p>}
+          {!situacao.atendendo && <p className="botoes-mesa__recado">{FECHADO}</p>}
           {recados.map(({ motivo, texto }) => (
             <p key={motivo} className="botoes-mesa__recado botoes-mesa__recado--certo">
               <LuCheck aria-hidden="true" />
-              <span><strong>{texto.titulo}</strong> <span>{texto.detalhe}</span></span>
+              <span><strong>{texto.titulo}</strong> <span className="botoes-mesa__detalhe">{texto.detalhe}</span></span>
             </p>
           ))}
         </div>

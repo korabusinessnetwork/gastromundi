@@ -54,6 +54,14 @@ export const CHAVES_PROIBIDAS =
   /senha|password|token|authorization|apikey|api_key|secret|hash|cpf|cnpj|telefone|celular|endereco|address|email|e_mail|nome|name|cliente|customer|latitude|longitude|(?:^|[_-])(?:lat|lng|lon)(?:$|[_-])|valor|total|preco|price|cookie/i;
 
 /**
+ * O endereço da página do QR Code da mesa leva o código dela, e quem tem o código chama
+ * o garçom daquela mesa (rodada 301). Sai "/mesa/[codigo]". Função pura, nunca lança.
+ */
+export function mascararCodigoDaMesa(texto) {
+  return typeof texto === "string" ? texto.replace(/(\/mesa\/)[\w-]+/gi, "$1[codigo]") : texto;
+}
+
+/**
  * Mascara PII EMBUTIDA EM TEXTO LIVRE (o que o scrub de chaves não alcança).
  * O vetor real: a mensagem de erro do Postgres traz o dado da linha —
  * ex.: `Key (telefone)=(11999998888) already exists`. Aqui isso vira
@@ -67,7 +75,7 @@ export const CHAVES_PROIBIDAS =
  */
 export function mascararPII(texto) {
   if (typeof texto !== "string" || !texto) return texto;
-  return texto
+  return mascararCodigoDaMesa(texto)
     // detalhe de constraint do Postgres: Key (col)=(valor) → Key (col)=(...)
     .replace(/=\([^)]*\)/g, "=(...)")
     // e-mail
@@ -119,7 +127,12 @@ export function scrubDeep(alvo, regex = CHAVES_PROIBIDAS, vistos = new WeakSet()
 export function scrubLGPD(evento) {
   try {
     if (!evento || typeof evento !== "object") return evento ?? null;
-    if (evento.request) delete evento.request.cookies;
+    if (evento.request) {
+      delete evento.request.cookies;
+      if (evento.request.url) evento.request.url = mascararCodigoDaMesa(evento.request.url);
+      if (evento.request.headers?.Referer) evento.request.headers.Referer = mascararCodigoDaMesa(evento.request.headers.Referer);
+    }
+    if (evento.transaction) evento.transaction = mascararCodigoDaMesa(evento.transaction);
     delete evento.user; // não enviar identidade
     // Chaves sensíveis (recursivo). Inclui breadcrumbs — o Sentry anexa
     // fetch/console/xhr por padrão, e um deles pode carregar PII na chave.
@@ -135,6 +148,8 @@ export function scrubLGPD(evento) {
     if (Array.isArray(evento.exception?.values)) {
       for (const v of evento.exception.values) {
         if (v && typeof v.value === "string") v.value = mascararPII(v.value);
+        // O código que outro aplicativo põe na página tem o endereço dela como arquivo.
+        for (const f of v?.stacktrace?.frames ?? []) if (f?.filename) f.filename = mascararCodigoDaMesa(f.filename);
       }
     }
     if (typeof evento.message === "string") evento.message = mascararPII(evento.message);

@@ -22,8 +22,11 @@ export function useMesaPublica(codigo) {
   const [chamando, setChamando] = useState(null);
   const [aviso, setAviso] = useState("");
   // Cada ida ao banco ganha um número, e só a mais nova vale: a consulta que saiu antes
-  // do toque não pode apagar "o garçom foi avisado".
-  const vez = useRef(0);
+  // do toque não pode apagar "o garçom foi avisado". O cardápio tem o número dele, porque
+  // a consulta dos botões, que sai junto quando a pessoa volta para a aba, não o traz: com
+  // um número só, o que acabou e o preço novo eram jogados fora.
+  const vezDoCardapio = useRef(0);
+  const vezDaSituacao = useRef(0);
   const ocupado = useRef(false);
 
   const mostrar = useCallback((nova) => {
@@ -32,9 +35,10 @@ export function useMesaPublica(codigo) {
   }, []);
 
   const carregar = useCallback(async () => {
-    const minha = ++vez.current;
+    const minha = ++vezDoCardapio.current;
+    const situacaoDaqui = ++vezDaSituacao.current;
     const { data, error } = await abrirMesa(codigo);
-    if (minha !== vez.current) return;
+    if (minha !== vezDoCardapio.current) return;
     if (error) {
       // Com o cardápio já na tela, uma piscada da rede não o apaga.
       setFase((atual) => (atual === "pronta" ? atual : isErroDeRede(error) ? "sem-internet" : "falhou"));
@@ -42,6 +46,8 @@ export function useMesaPublica(codigo) {
     }
     if (!data) { setFase("invalido"); return; }
     setPagina(data);
+    // Alguém tocou num botão, ou a consulta saiu depois: os botões já sabem mais que esta resposta.
+    if (situacaoDaqui !== vezDaSituacao.current) return;
     mostrar(data.situacao);
     setFase("pronta");
   }, [codigo, mostrar]);
@@ -62,9 +68,9 @@ export function useMesaPublica(codigo) {
 
   const consultar = async ({ manterAviso = false } = {}) => {
     if (ocupado.current) return;
-    const minha = ++vez.current;
+    const minha = ++vezDaSituacao.current;
     const { data, error } = await lerSituacaoDaMesa(codigo);
-    if (minha !== vez.current || error) return;
+    if (minha !== vezDaSituacao.current || error) return;
     if (!data) { setFase("invalido"); return; }
     mostrar(data);
     if (!manterAviso) setAviso("");
@@ -78,9 +84,9 @@ export function useMesaPublica(codigo) {
     ocupado.current = true;
     setChamando(motivo);
     setAviso("");
-    vez.current += 1;
+    vezDaSituacao.current += 1;
     const { data, error } = await chamarDaMesa(codigo, motivo);
-    vez.current += 1; // o cardápio relido no meio do toque também é de antes dele
+    vezDaSituacao.current += 1; // o que foi lido no meio do toque também é de antes dele
     ocupado.current = false;
     setChamando(null);
     if (error) {

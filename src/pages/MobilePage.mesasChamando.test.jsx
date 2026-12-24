@@ -26,7 +26,7 @@ const LOJA = "11111111-1111-1111-1111-111111111111";
 const b64 = (o) => btoa(JSON.stringify(o)).replace(/=+$/, "");
 const TOKEN = `${b64({ alg: "HS256" })}.${b64({ sub: "u1", app_metadata: { tenant_id: LOJA, gastro_role: "garcom" } })}.x`;
 const AGORA = Date.parse("2026-12-23T00:17:00Z");
-const chamado = (campos = {}) => ({ id: "a", mesa: "5", motivo: "garcom", vez: 1, chamado_em: "2026-12-23T00:14:00Z", atendido_em: null, ...campos });
+const chamado = ({ chamado_em = "2026-12-23T00:14:00Z", ...campos } = {}) => ({ id: "a", mesa: "5", motivo: "garcom", vez: 1, chamado_em, esperando_desde: chamado_em, atendido_em: null, ...campos });
 const pedido = (campos = {}) => ({ id: "p7", comanda_id: "ORDEM7", origem: "cliente", pedido_em: "2026-12-23T00:14:00Z", pedido_por: "O cliente", itens_no_pedido: { i1: 2 }, encerrado_em: null, ...campos });
 const COMANDA = { id: "ORDEM7", comanda: "7", mesa: "7", status: "open", items: [{ uid: "i1", id: 1, name: "Chope", price: 12, qty: 2 }], total: 24, garcom: "Bruno", created_by: "bruno", created_at: "2026-12-23T00:00:00Z" };
 const GARCOM = { id: 3, name: "Bruno", username: "bruno", role: "garcom", permissions: { palm: true, pdv: false } };
@@ -68,6 +68,15 @@ describe("o garçom e a mesa que chamou", () => {
     await montar();
     await chega("chamados-realtime", chamado());
     expect(screen.getByRole("status")).toHaveTextContent("Mesa 5 chama o garçom.");
+  });
+
+  it("a mesa que insiste avisa que chamou de novo; a conta de quem mudou de mesa mostra a de agora", async () => {
+    await montar({ chamados: [chamado({ id: "b", mesa: "5", motivo: "conta", comandas: ["ORDEM7"] })] });
+    await chega("chamados-realtime", chamado({ vez: 2, esperando_desde: "2026-12-23T00:03:00Z", chamado_em: "2026-12-23T00:17:00Z" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Mesa 5 chamou de novo.");
+    await abaComandas();
+    expect(screen.getByText("Chamou de novo, espera há 14 min")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Já vou, Mesa 7" })).toBeInTheDocument();
   });
 
   it("Já vou atende com um toque e tira a mesa da lista", async () => {

@@ -15,13 +15,17 @@
 --   5. pedir a conta: com uma comanda entra em pedidos_de_conta com origem
 --      cliente; com mais de uma, ou com dúvida de qual mesa é, vira chamado do
 --      garçom, que vale enquanto uma daquelas comandas está aberta; "05", "5" e
---      "Mesa 5"; sem pedido, do delivery, fechada e de outra loja não contam;
+--      "Mesa 5"; sem pedido, do delivery, fechada e de outra loja não contam; o
+--      pedido de uma das comandas não responde pelas outras;
 --   6. a equipe: pedir a conta depois do cliente, e as recusas de sempre;
 --   7. atender: quem tira pedidos ou tem a Frente de Caixa; a tela atrasada não
 --      encerra o chamado novo; ninguém grava direto;
 --   8. o visitante não lê tabela nenhuma nem chama função de dentro; quem está
 --      logado em outra loja recebe só a da mesa;
---   9. a venda não depende disto, e o tempo real.
+--   9. a venda não depende disto, e o tempo real;
+--  10. quem grava em mesas: só a gestão ativa agora no cadastro. A gerente rebaixada
+--      e a desligada não matam os QR Codes impressos com o token antigo, e ninguém
+--      que está em dia perde nada.
 -- A 20270421 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -308,6 +312,7 @@ SELECT teste.conferir(teste.recusa181(format('SELECT public.mesa_chamar(%L, ''pi
 RESET ROLE;
 SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(mesa = '5' AND motivo = 'garcom' AND tenant_id = :A AND vez = 1 AND atendido_em IS NULL) FROM public.chamados_da_mesa),
   '4. ficou uma linha só, da mesa e da loja certas');
+SELECT teste.conferir((SELECT esperando_desde = chamado_em FROM public.chamados_da_mesa), '4. a mesa espera desde este toque');
 SELECT teste.conferir((SELECT count(*) FROM public.mesa_qr_origens) = 1, '4. a repetição não conta no limite nem grava nada');
 SELECT teste.conferir((SELECT origem_hash NOT LIKE '%203.0.113%' FROM public.mesa_qr_origens), '4. o endereço de rede não é guardado, só a impressão dele');
 -- Atendido: a mesa sabe, e só chama de novo depois do intervalo.
@@ -318,7 +323,7 @@ SELECT teste.conferir((SELECT v ->> 'resultado' = 'aguarde' AND v #>> '{situacao
                           AND v::text NOT LIKE '%Gabi%' FROM r181 WHERE etapa = 'logo depois'),
   '4. depois de atendido a mesa vê que alguém viu, sem o nome de quem, e espera dois minutos');
 RESET ROLE;
-UPDATE public.chamados_da_mesa SET atendido_em = now() - interval '121 seconds';
+UPDATE public.chamados_da_mesa SET atendido_em = now() - interval '121 seconds', chamado_em = now() - interval '6 minutes', esperando_desde = now() - interval '20 minutes';
 SET LOCAL ROLE anon;
 SELECT teste.conferir(public.mesa_situacao(teste.codigo181('5')) #> '{garcom,de_novo_em}' = '0'::jsonb, '4. passado o intervalo a tela libera o botão');
 INSERT INTO r181 SELECT 'de novo', public.mesa_chamar(teste.codigo181('5'), 'garcom');
@@ -326,6 +331,7 @@ SELECT teste.conferir((SELECT v ->> 'resultado' = 'avisado' FROM r181 WHERE etap
 RESET ROLE;
 SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(vez = 2 AND atendido_em IS NULL AND atendido_por IS NULL) FROM public.chamados_da_mesa),
   '4. na mesma linha: a tabela não cresce com os chamados');
+SELECT teste.conferir((SELECT esperando_desde = now() FROM public.chamados_da_mesa), '4. e a espera recomeça, porque o chamado de antes tinha sido atendido');
 -- O garçom foi à mesa sem tocar em Já vou, ou ninguém viu: em cinco minutos a mesa insiste.
 UPDATE public.chamados_da_mesa SET chamado_em = now() - interval '4 minutes 59 seconds';
 SET LOCAL ROLE anon;
@@ -333,7 +339,7 @@ INSERT INTO r181 SELECT 'cedo', public.mesa_chamar(teste.codigo181('5'), 'garcom
 SELECT teste.conferir((SELECT v ->> 'resultado' = 'ja_avisado' AND v #> '{situacao,garcom,de_novo_em}' = '1'::jsonb FROM r181 WHERE etapa = 'cedo'),
   '4. sem resposta, antes de cinco minutos ainda é o mesmo chamado');
 RESET ROLE;
-UPDATE public.chamados_da_mesa SET chamado_em = now() - interval '110 minutes';
+UPDATE public.chamados_da_mesa SET chamado_em = now() - interval '110 minutes', esperando_desde = now() - interval '118 minutes';
 CREATE TEMP TABLE origens181 AS SELECT count(*) AS n FROM public.mesa_qr_origens;
 SET LOCAL ROLE anon;
 SELECT teste.conferir(public.mesa_situacao(teste.codigo181('5')) #>> '{garcom,estado}' = 'esperando' AND public.mesa_situacao(teste.codigo181('5')) #> '{garcom,de_novo_em}' = '0'::jsonb,
@@ -347,6 +353,8 @@ SELECT teste.conferir((SELECT v ->> 'resultado' = 'avisado' AND v #> '{situacao,
 RESET ROLE;
 SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(vez = 3 AND chamado_em = now() AND atendido_em IS NULL) FROM public.chamados_da_mesa),
   '4. na mesma linha, com a vez acima: a equipe recebe o aviso e o som outra vez');
+SELECT teste.conferir((SELECT esperando_desde = now() - interval '118 minutes' FROM public.chamados_da_mesa),
+  '4. e a mesa continua esperando desde o primeiro toque: quem insiste não perde o lugar na fila');
 SELECT teste.conferir((SELECT count(*) FROM public.mesa_qr_origens) = (SELECT n + 1 FROM origens181), '4. e insistir conta no limite por origem');
 -- O chamado que ninguém viu não atravessa a noite.
 UPDATE public.chamados_da_mesa SET chamado_em = now() - interval '121 minutes';
@@ -354,6 +362,7 @@ SET LOCAL ROLE anon;
 SELECT teste.conferir(public.mesa_situacao(teste.codigo181('5')) ->> 'garcom' IS NULL, '4. chamado de mais de duas horas venceu: a mesa já é de outro cliente');
 SELECT teste.conferir(public.mesa_chamar(teste.codigo181('5'), 'garcom') ->> 'resultado' = 'avisado', '4. e o próximo cliente consegue chamar');
 RESET ROLE;
+SELECT teste.conferir((SELECT esperando_desde = now() FROM public.chamados_da_mesa), '4. com a espera dele, e não a de quem chamou antes');
 UPDATE public.chamados_da_mesa SET atendido_em = now() - interval '11 minutes';
 SET LOCAL ROLE anon;
 SELECT teste.conferir(public.mesa_situacao(teste.codigo181('5')) ->> 'garcom' IS NULL, '4. dez minutos depois de atendido a mesa volta ao começo');
@@ -538,6 +547,7 @@ SELECT teste.conferir(public.mesa_situacao(teste.codigo181('5')) ->> 'conta' IS 
 SELECT teste.conferir(public.mesa_chamar(teste.codigo181('5'), 'conta') ->> 'resultado' = 'avisado', '5. e a conta dele');
 RESET ROLE;
 SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(comanda_id = 'c181-9') FROM public.pedidos_de_conta), '5. vai direto na comanda dele');
+SELECT teste.conferir((SELECT count(*) FROM public.chamados_da_mesa WHERE comandas ? 'c181-9') = 0, '5. sem entrar no chamado do anterior');
 DELETE FROM public.pedidos_de_conta;
 DELETE FROM public.pending;
 DELETE FROM public.chamados_da_mesa;
@@ -558,6 +568,88 @@ SET LOCAL ROLE anon;
 SELECT teste.conferir(public.mesa_chamar(teste.codigo181('5'), 'conta') ->> 'resultado' = 'avisado' , '5. escrita Mesa 5, que serve para as duas, o pedido é aceito');
 RESET ROLE;
 SELECT teste.conferir((SELECT count(*) FROM public.pedidos_de_conta) = 0 AND (SELECT count(*) FROM public.chamados_da_mesa WHERE motivo = 'conta' AND mesa = '5') = 1, '5. como chamado, para o garçom conferir na mesa');
+ROLLBACK;
+
+-- O pedido de uma comanda não responde pelas outras da mesa. `pede181` é o toque da
+-- equipe (a garçom Gabi) na comanda; `cliente181` é o do cliente na página.
+CREATE OR REPLACE FUNCTION teste.pede181(p_comanda text) RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE v jsonb;
+BEGIN
+  PERFORM teste.como_funcionario181('garcom', 'aaaaaaaa-0000-0000-0000-000000000001', 'c1810000-0000-0000-0000-000000000001');
+  SET LOCAL ROLE authenticated;
+  v := public.pedir_conta(p_comanda);
+  RESET ROLE;
+  RETURN v;
+END $$;
+CREATE OR REPLACE FUNCTION teste.cliente181(p_o_que text DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE v jsonb;
+BEGIN
+  PERFORM teste.visitante181();
+  SET LOCAL ROLE anon;
+  IF p_o_que IS NULL THEN v := public.mesa_situacao(teste.codigo181('5'));
+  ELSE v := public.mesa_chamar(teste.codigo181('5'), p_o_que); END IF;
+  RESET ROLE;
+  RETURN v;
+END $$;
+BEGIN;
+SELECT teste.loja_ligada181();
+SELECT teste.comanda181('c181-1', '5');
+SELECT teste.comanda181('c181-2', '05');
+SELECT teste.pede181('c181-1');
+SELECT teste.conferir(teste.cliente181() = '{"atendendo": true, "garcom": null, "conta": null}'::jsonb,
+  '5. a garçom pediu a conta de uma das duas: quem está na outra não lê que a dela foi pedida');
+CREATE TEMP TABLE outra181 AS SELECT teste.cliente181('conta') AS v;
+SELECT teste.conferir((SELECT v ->> 'resultado' = 'avisado' AND v #> '{situacao,conta,de_novo_em}' = '300'::jsonb FROM outra181), '5. e pede a dela, que chega à equipe');
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(motivo = 'conta' AND comandas = '["c181-2"]') FROM public.chamados_da_mesa) AND (SELECT count(*) FROM public.pedidos_de_conta) = 1,
+  '5. como chamado, só com a comanda que ainda não pediu, e sem abrir outro pedido');
+SELECT teste.conferir((SELECT array_agg(k ORDER BY k) = ARRAY['resultado', 'situacao'] FROM outra181, jsonb_object_keys(v) k)
+  AND (SELECT array_agg(k ORDER BY k) = ARRAY['de_novo_em', 'estado', 'hora'] FROM outra181, jsonb_object_keys(v #> '{situacao,conta}') k)
+  AND (SELECT v::text NOT LIKE '%c181-%' FROM outra181), '5. e a resposta não diz quantas comandas a mesa tem');
+-- Ninguém respondeu, e a equipe pede a de quem chamou também: insistir continua valendo.
+UPDATE public.chamados_da_mesa SET chamado_em = now() - interval '6 minutes', esperando_desde = now() - interval '6 minutes';
+UPDATE public.pedidos_de_conta SET pedido_em = now() - interval '1 minute';
+SELECT teste.conferir(teste.cliente181() #> '{conta,de_novo_em}' = '0'::jsonb, '5. o pedido da equipe não trava o chamado que a mesa já abriu');
+SELECT teste.pede181('c181-2');
+SELECT teste.conferir(teste.cliente181() #> '{conta,de_novo_em}' = '0'::jsonb AND teste.cliente181('conta') ->> 'resultado' = 'avisado', '5. nem quando ela pede a conta de todas: a mesa insiste');
+SELECT teste.conferir((SELECT vez = 2 AND comandas @> '["c181-1", "c181-2"]' AND esperando_desde = now() - interval '6 minutes' FROM public.chamados_da_mesa),
+  '5. no mesmo chamado, que continua sendo de comandas abertas e contando a espera desde o primeiro toque');
+ROLLBACK;
+
+BEGIN;
+SELECT teste.loja_ligada181();
+SELECT teste.comanda181('c181-1', '5');
+SELECT teste.conferir(teste.cliente181('conta') ->> 'resultado' = 'avisado' AND teste.cliente181() #>> '{conta,estado}' = 'esperando', '5. o cliente pediu com uma comanda na mesa');
+SELECT teste.comanda181('c181-2', '5');
+SELECT teste.conferir(teste.cliente181() ->> 'conta' IS NULL, '5. chegou a segunda: a conta dela não foi pedida, e o botão está livre');
+SELECT teste.conferir(teste.cliente181('conta') ->> 'resultado' = 'avisado', '5. e o pedido dela entra');
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(comandas = '["c181-2"]') FROM public.chamados_da_mesa) AND (SELECT count(*) FROM public.pedidos_de_conta) = 1, '5. sem mexer no da primeira');
+ROLLBACK;
+
+BEGIN;
+SELECT teste.loja_ligada181();
+SELECT teste.comanda181('c181-1', '5');
+SELECT teste.comanda181('c181-2', '5');
+SELECT teste.comanda181('c181-v', '5', '[]');
+SELECT teste.pede181('c181-1');
+UPDATE public.pedidos_de_conta SET encerrado_em = now() - interval '10 seconds', desfecho = 'entregue';
+SELECT teste.conferir(teste.cliente181() ->> 'conta' IS NULL, '5. entregue a primeira, quem ainda não pediu não lê que a dela foi vista');
+SELECT teste.conferir(teste.cliente181('conta') ->> 'resultado' = 'avisado', '5. nem espera os dois minutos dela');
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(comandas = '["c181-2"]') FROM public.chamados_da_mesa), '5. e o chamado é só da que falta');
+DELETE FROM public.chamados_da_mesa;
+-- Todas pediram: aí sim é a situação da mesa. A comanda vazia não conta.
+SELECT teste.pede181('c181-2');
+SELECT teste.conferir(teste.cliente181() #>> '{conta,estado}' = 'esperando' AND teste.cliente181() #> '{conta,de_novo_em}' = 'null'::jsonb AND teste.cliente181('conta') ->> 'resultado' = 'ja_avisado'
+  AND (SELECT count(*) FROM public.chamados_da_mesa) = 0, '5. pedida a de todas, uma entregue e a outra na lista do caixa, a mesa lê que a conta foi pedida e o botão trava');
+UPDATE public.pedidos_de_conta SET encerrado_em = now() - interval '30 seconds', desfecho = 'entregue' WHERE encerrado_em IS NULL;
+SELECT teste.conferir(teste.cliente181() #>> '{conta,estado}' = 'atendido' AND teste.cliente181('conta') ->> 'resultado' = 'aguarde', '5. entregues as duas, a mesa vê e espera o intervalo');
+UPDATE public.pedidos_de_conta SET encerrado_em = now() - interval '3 minutes';
+SELECT teste.conferir(teste.cliente181('conta') ->> 'resultado' = 'avisado', '5. passado ele, a mesa pode pedir de novo');
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(jsonb_array_length(comandas) = 2) FROM public.chamados_da_mesa), '5. e o chamado vale para as duas');
+DELETE FROM public.chamados_da_mesa;
+-- O que a equipe pediu e ela mesma cancelou é comanda que não pediu.
+UPDATE public.pedidos_de_conta SET desfecho = 'cancelado' WHERE comanda_id = 'c181-2';
+SELECT teste.conferir(teste.cliente181() ->> 'conta' IS NULL AND teste.cliente181('conta') ->> 'resultado' = 'avisado', '5. a que a equipe cancelou volta a poder ser pedida');
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(comandas = '["c181-2"]') FROM public.chamados_da_mesa), '5. só ela');
 ROLLBACK;
 
 -- ── 6. A equipe depois do cliente ──────────────────────────────────
@@ -615,7 +707,7 @@ SELECT teste.como_funcionario181('caixa', :A, 'c1810000-0000-0000-0000-000000000
 INSERT INTO r181 SELECT 'atrasado', public.atender_chamado_da_mesa(id, 1) FROM public.chamados_da_mesa WHERE mesa = '5';
 SELECT teste.conferir((SELECT atendido_em IS NULL AND vez = 2 FROM public.chamados_da_mesa WHERE mesa = '5') AND (SELECT v ->> 'atendido_em' IS NULL AND (v ->> 'vez')::int = 2 FROM r181 WHERE etapa = 'atrasado'),
   '7. a tela atrasada, tocando no chamado antigo, não encerra o novo, e recebe o novo');
-SELECT teste.conferir((SELECT v ? 'comandas' FROM r181 WHERE etapa = 'atrasado'), '7. com as comandas da conta, que a tela usa para tirar a mesa que já pagou');
+SELECT teste.conferir((SELECT v ? 'comandas' AND v ? 'esperando_desde' FROM r181 WHERE etapa = 'atrasado'), '7. com as comandas da conta, que a tela usa para tirar a mesa que já pagou, e desde quando a mesa espera');
 RESET ROLE;
 UPDATE public.chamados_da_mesa SET chamado_em = now() - interval '2 hours' WHERE mesa = '5' AND tenant_id = :A;
 SET LOCAL ROLE authenticated;
@@ -698,4 +790,91 @@ SELECT teste.conferir((SELECT count(*) FROM public.chamados_da_mesa) = 0, '9. o 
 SELECT set_config('request.jwt.claims', '{"role": "authenticated", "app_metadata": {"gastro_role": "admin", "tenant_id": "abc"}}', true);
 SELECT teste.conferir((SELECT count(*) FROM public.chamados_da_mesa) = 0 AND (SELECT count(*) FROM public.mesa_qr_config) = 0, '9. token com lixo no estabelecimento lê sem erro e não vê nada');
 RESET ROLE;
+ROLLBACK;
+
+-- ── 10. Quem grava em mesas ────────────────────────────────────────
+-- Excluir a mesa mata o QR Code impresso dela, e gravar direto na tabela não passava
+-- por nenhuma conferência do cadastro: a gerente rebaixada, ou desligada, matava todos
+-- enquanto o token antigo valia. As três regras são as da 20270331.
+-- Executa como a pessoa e desfaz tudo. "passou: <linhas>" ou "SQLSTATE mensagem".
+CREATE OR REPLACE FUNCTION teste.tentar181(p_papel text, p_token jsonb, p_sql text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE v_linhas integer;
+BEGIN
+  PERFORM set_config('request.jwt.claims', p_token::text, true);
+  EXECUTE format('SET LOCAL ROLE %I', p_papel);
+  EXECUTE p_sql;
+  GET DIAGNOSTICS v_linhas = ROW_COUNT;
+  RAISE EXCEPTION USING ERRCODE = 'ZZ181', MESSAGE = v_linhas;
+EXCEPTION
+  WHEN SQLSTATE 'ZZ181' THEN RETURN 'passou: ' || SQLERRM;
+  WHEN others THEN RETURN SQLSTATE || ' ' || SQLERRM;
+END $$;
+CREATE OR REPLACE FUNCTION teste.token181(p_cargo text, p_n integer, p_tenant uuid DEFAULT 'aaaaaaaa-0000-0000-0000-000000000001') RETURNS jsonb LANGUAGE sql AS $$
+  SELECT jsonb_build_object('sub', 'c1810000-0000-0000-0000-' || lpad(p_n::text, 12, '0'), 'role', 'authenticated', 'app_metadata', jsonb_build_object('gastro_role', p_cargo, 'tenant_id', p_tenant));
+$$;
+-- Quem age, e tudo o que o app faz na tabela: criar, mudar a capacidade, marcar
+-- reservada, salvar o mapa inteiro (upsert), excluir e, no pagamento, tirar a reserva.
+CREATE TABLE teste.quem181 (quem text, papel text, token jsonb, em_dia boolean);
+INSERT INTO teste.quem181 VALUES
+  ('gerente em dia', 'authenticated', teste.token181('gerente', 3), true),
+  ('administradora em dia', 'authenticated', teste.token181('admin', 4), true),
+  ('caixa em dia', 'authenticated', teste.token181('caixa', 2), true),
+  ('garçom em dia', 'authenticated', teste.token181('garcom', 1), true),
+  ('gerente de outra loja', 'authenticated', teste.token181('gerente', 6, 'bbbbbbbb-0000-0000-0000-000000000002'), true),
+  ('super-admin', 'authenticated', teste.token181('plataforma', 8, NULL), true),
+  ('servidor', 'service_role', '{"role": "service_role"}', true),
+  ('visitante', 'anon', '{"role": "anon"}', true),
+  ('gerente que virou garçom', 'authenticated', teste.token181('gerente', 7), false),
+  ('gerente desligada', 'authenticated', teste.token181('gerente', 9), false),
+  ('administradora que virou garçom', 'authenticated', teste.token181('admin', 7), false),
+  ('login de gerente sem cadastro', 'authenticated', teste.token181('gerente', 99), false);
+CREATE TABLE teste.faz181 (faz text, comando text);
+INSERT INTO teste.faz181 VALUES
+  ('criar', $$INSERT INTO public.mesas (tenant_id, numero, capacidade, posicao_x, posicao_y) VALUES ('aaaaaaaa-0000-0000-0000-000000000001', '99', 4, 1, 1)$$),
+  ('mudar', $$UPDATE public.mesas SET capacidade = 9 WHERE numero = '7'$$),
+  ('reservar', $$UPDATE public.mesas SET status_manual = 'reservada' WHERE numero = '7'$$),
+  ('salvar o mapa', $$INSERT INTO public.mesas (tenant_id, numero, capacidade, posicao_x) SELECT 'aaaaaaaa-0000-0000-0000-000000000001', n, 4, 2 FROM unnest(ARRAY['5', '6', '7', 'Varanda']) n
+                       ON CONFLICT (tenant_id, numero) DO UPDATE SET capacidade = EXCLUDED.capacidade, posicao_x = EXCLUDED.posicao_x$$),
+  ('excluir', $$DELETE FROM public.mesas WHERE tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001'$$),
+  ('tirar a reserva', $$SELECT public.limpar_reserva_mesa('6')$$);
+CREATE OR REPLACE FUNCTION teste.rodada181() RETURNS TABLE (quem text, em_dia boolean, faz text, resultado text) LANGUAGE sql AS $$
+  SELECT q.quem, q.em_dia, f.faz, teste.tentar181(q.papel, q.token, f.comando) FROM teste.quem181 q CROSS JOIN teste.faz181 f;
+$$;
+GRANT EXECUTE ON FUNCTION teste.tentar181(text, jsonb, text), teste.token181(text, integer, uuid) TO anon, authenticated;
+
+BEGIN;
+SELECT teste.loja_ligada181();
+INSERT INTO auth.users (id, email) VALUES ('c1810000-0000-0000-0000-000000000008', 'kora181@teste.local'), ('c1810000-0000-0000-0000-000000000009', 'dora181@teste.local');
+INSERT INTO public.users (id, auth_id, name, username, role, active, tenant_id) VALUES
+  (18108, 'c1810000-0000-0000-0000-000000000008', 'Kora', 'kora181', 'plataforma', true, NULL),
+  (18109, 'c1810000-0000-0000-0000-000000000009', 'Dora', 'dora181', 'gerente', false, :A);
+CREATE TEMP TABLE hoje181 AS SELECT * FROM teste.rodada181();
+SELECT teste.conferir((SELECT count(*) = 3 AND bool_and(permissive = 'RESTRICTIVE' AND roles = '{public}') AND array_agg(cmd ORDER BY cmd) = ARRAY['DELETE', 'INSERT', 'UPDATE']
+                          AND bool_and(COALESCE(qual, with_check) = '(gestao_ativa_no_cadastro() OR (is_super_admin() IS TRUE))' AND COALESCE(with_check, qual) = COALESCE(qual, with_check)
+                                       AND policyname = 'mesas_' || lower(cmd) || '_so_gestao_ativa')
+                         FROM pg_policies WHERE schemaname = 'public' AND tablename = 'mesas' AND policyname LIKE '%so_gestao_ativa'), '10. mesas tem as três travas da 20270331, com o mesmo nome e a mesma guarda');
+SELECT teste.conferir((SELECT bool_and(resultado ~ CASE faz WHEN 'salvar o mapa' THEN '^passou: 4$' WHEN 'excluir' THEN '^passou: 4$' ELSE '^passou: 1$' END) AND count(*) = 12
+                         FROM hoje181 WHERE quem IN ('gerente em dia', 'administradora em dia')), '10. a gerente e a administradora em dia fazem tudo o que a tela de Mesas faz');
+SELECT teste.conferir((SELECT bool_and(resultado !~ '^passou: [1-9]') AND count(*) = 20 FROM hoje181 WHERE NOT em_dia AND faz <> 'tirar a reserva'),
+  '10. quem foi desligado, rebaixado ou não tem cadastro não cria, não muda, não salva o mapa e não exclui mesa, com o token antigo');
+SELECT teste.conferir((SELECT resultado = 'passou: 1' FROM hoje181 WHERE quem = 'caixa em dia' AND faz = 'tirar a reserva'), '10. e o pagamento no caixa continua tirando a reserva da mesa');
+-- O gerente rebaixado de verdade, sem desfazer: a mesa e o QR Code impresso continuam.
+SET LOCAL ROLE authenticated;
+SELECT teste.como_funcionario181('gerente', :A, 'c1810000-0000-0000-0000-000000000007');
+DELETE FROM public.mesas;
+SELECT teste.visitante181();
+SET LOCAL ROLE anon;
+SELECT teste.conferir(public.mesa_publica(teste.codigo181('5')) ->> 'mesa' = '5' AND public.mesa_publica(teste.codigo181('Varanda')) IS NOT NULL, '10. a rebaixada que apaga todas as mesas não mata nenhum QR Code');
+RESET ROLE;
+-- A prova de que ninguém em dia perdeu nada: a mesma rodada sem as três regras.
+DROP POLICY mesas_insert_so_gestao_ativa ON public.mesas;
+DROP POLICY mesas_update_so_gestao_ativa ON public.mesas;
+DROP POLICY mesas_delete_so_gestao_ativa ON public.mesas;
+CREATE TEMP TABLE antes181 AS SELECT * FROM teste.rodada181();
+SELECT teste.conferir((SELECT count(*) = 48 AND bool_and(a.resultado = h.resultado) FROM antes181 a JOIN hoje181 h USING (quem, faz) WHERE a.em_dia),
+  '10. quem está em dia tem o mesmo resultado de antes em tudo: gestão, caixa, garçom, outra loja, super-admin, servidor e visitante');
+SELECT teste.conferir((SELECT bool_and(resultado !~ '^passou: [1-9]') FROM antes181 WHERE quem IN ('caixa em dia', 'garçom em dia') AND faz <> 'tirar a reserva'),
+  '10. o caixa e o garçom já não gravavam em mesas, pela regra do cargo');
+SELECT teste.conferir((SELECT count(*) = 20 AND bool_and(resultado ~ '^passou: [1-9]') FROM antes181 WHERE NOT em_dia AND faz <> 'tirar a reserva'),
+  '10. e eram mesmo estas regras que faltavam: sem elas, os quatro de token antigo gravavam');
 ROLLBACK;

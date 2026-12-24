@@ -126,8 +126,14 @@ describe("o que fica aberto para o visitante", () => {
   it("o chamado sem resposta se solta em cinco minutos, renova a mesma linha e passa pelo limite", () => {
     expect(corpoVigente("situacao_da_mesa")).toMatch(/WHEN ch\.atendido_em IS NULL THEN ch\.chamado_em \+ interval '5 minutes'/);
     const corpo = corpoVigente("mesa_chamar");
-    expect(corpo).toMatch(/= 'esperando' AND v_situacao #> ARRAY\[p_motivo, 'de_novo_em'\] <> '0'::jsonb THEN\s+v_resultado := 'ja_avisado'/);
+    expect(corpo).toMatch(/v_insiste := COALESCE\(v_situacao #>> ARRAY\[p_motivo, 'estado'\] = 'esperando', false\);/);
+    expect(corpo).toMatch(/ELSIF v_insiste AND v_situacao #> ARRAY\[p_motivo, 'de_novo_em'\] <> '0'::jsonb THEN\s+v_resultado := 'ja_avisado'/);
     expect(corpo).toMatch(/SET vez = ch\.vez \+ 1, chamado_em = now\(\), atendido_em = NULL/);
+  });
+
+  it("quem insiste não perde o lugar na fila: a espera só recomeça num chamado novo, e a equipe a recebe", () => {
+    expect(corpoVigente("mesa_chamar")).toMatch(/esperando_desde = CASE WHEN v_insiste THEN ch\.esperando_desde ELSE now\(\) END;/);
+    expect(corpoVigente("atender_chamado_da_mesa")).toMatch(/'esperando_desde', v_chamado\.esperando_desde/);
   });
 
   it("chamado vencido não sai do banco: o aparelho com o relógio errado não precisa adivinhar", () => {
@@ -143,10 +149,20 @@ describe("a conta e a venda", () => {
   });
 
   it("o chamado de conta é das comandas de quem pediu, e insistir renova ele em vez de abrir um pedido ao lado", () => {
-    expect(corpoVigente("situacao_da_mesa")).toMatch(/ch\.motivo <> 'conta' OR EXISTS \(SELECT 1 FROM public\.comandas_da_mesa\(p_tenant, p_mesa\) cm WHERE ch\.comandas \? cm\.comanda_id\)/);
+    const situacao = corpoVigente("situacao_da_mesa");
+    expect(situacao).toMatch(/WITH da_mesa AS \(SELECT \* FROM public\.comandas_da_mesa\(p_tenant, p_mesa\)\)/);
+    expect(situacao).toMatch(/ch\.motivo <> 'conta' OR EXISTS \(SELECT 1 FROM da_mesa cm WHERE ch\.comandas \? cm\.comanda_id\)/);
     const corpo = corpoVigente("mesa_chamar");
-    expect(corpo).toMatch(/ELSIF v_situacao #>> '\{conta,estado\}' = 'esperando' THEN\s+v_comanda := NULL;/);
+    expect(corpo).toMatch(/v_resultado := 'sem_pedido';\s+ELSIF v_insiste THEN\s+v_comanda := NULL;/);
     expect(corpo).toMatch(/comandas = EXCLUDED\.comandas/);
+  });
+
+  it("o pedido de uma comanda não responde pelas outras: só vale para a mesa quando nenhuma falta", () => {
+    const situacao = corpoVigente("situacao_da_mesa");
+    expect(situacao).toMatch(/JOIN public\.pedidos_de_conta pc ON pc\.id = cm\.pedido_id\s+WHERE NOT EXISTS \(SELECT 1 FROM da_mesa falta WHERE falta\.pedido_id IS NULL\)/);
+    expect(situacao).toMatch(/ORDER BY s\.motivo, \(s\.estado = 'esperando'\) DESC, \(s\.solta_em IS NOT NULL\) DESC, s\.quando DESC/);
+    expect(corpoVigente("mesa_chamar")).toMatch(/COALESCE\(jsonb_agg\(cm\.comanda_id\) FILTER \(WHERE cm\.pedido_id IS NULL\), jsonb_agg\(cm\.comanda_id\)\)/);
+    expect(corpoVigente("comandas_da_mesa")).toMatch(/WHERE d\.certa\s+AND pc\.tenant_id = p_tenant\s+AND pc\.comanda_id = d\.id\s+AND \(pc\.encerrado_em IS NULL\s+OR \(pc\.encerrado_em > now\(\) - interval '10 minutes'\s+AND \(pc\.desfecho = 'entregue' OR \(pc\.desfecho = 'cancelado' AND pc\.origem = 'cliente'\)\)\)\)/);
   });
 
   it("nada daqui grava, trava ou se pendura na comanda", () => {
@@ -184,5 +200,21 @@ describe("a equipe e a gestão", () => {
 
   it("o código da mesa vem do gerador criptográfico, com 128 bits", () => {
     expect(corpoVigente("novo_codigo_de_mesa")).toMatch(/extensions\.gen_random_bytes\(16\)/);
+  });
+
+  it("gravar em mesas exige a gestão ativa agora: excluir a mesa mata o QR Code impresso", () => {
+    const quem = "\\(public\\.gestao_ativa_no_cadastro\\(\\) OR public\\.is_super_admin\\(\\) IS TRUE\\)";
+    const regras = { insert: `WITH CHECK ${quem}`, update: `USING ${quem}\\s+WITH CHECK ${quem}`, delete: `USING ${quem}` };
+    for (const [comando, regra] of Object.entries(regras)) {
+      const nome = `mesas_${comando}_so_gestao_ativa ON public\\.mesas`;
+      expect(SQL, comando).toMatch(new RegExp(`DROP POLICY IF EXISTS ${nome};\\s+CREATE POLICY ${nome} AS RESTRICTIVE FOR ${comando.toUpperCase()}\\s+${regra};`));
+    }
+    // A leitura continua de todos os cargos, e ninguém tira as travas depois.
+    expect([...DAQUI_EM_DIANTE.matchAll(/(?:CREATE|DROP|ALTER) POLICY (?:IF EXISTS )?"?(\w+)"?\s+ON (?:public\.)?mesas\b/g)].map((m) => m[1]))
+      .toEqual(["insert", "update", "delete"].flatMap((c) => Array(2).fill(`mesas_${c}_so_gestao_ativa`)));
+    // Espera curta: quem abre o mapa de mesas espera junto com a migration.
+    const trava = SQL.slice(SQL.indexOf("DO $travas$"), SQL.indexOf("$travas$;"));
+    expect(trava).toMatch(/set_config\('lock_timeout', '500ms', true\);\s+LOCK TABLE public\.mesas IN ACCESS EXCLUSIVE MODE;/);
+    expect(trava).toMatch(/set_config\('lock_timeout', v_espera, true\);\s+END;\s*$/);
   });
 });

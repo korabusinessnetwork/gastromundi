@@ -1311,10 +1311,11 @@ CREATE TABLE public.chamados_da_mesa (
   id               uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id        uuid        NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) ON DELETE CASCADE,
   mesa             text        NOT NULL,
-  motivo           text        NOT NULL CHECK (motivo IN ('garcom', 'conta')), -- 'conta': a mesa tem mais de uma comanda
+  motivo           text        NOT NULL CHECK (motivo IN ('garcom', 'conta')), -- 'conta': há mais de uma comanda na mesa, e alguma ainda não pediu
   vez              integer     NOT NULL DEFAULT 1,   -- sobe a cada chamado: a tela atrasada não encerra o novo
-  chamado_em       timestamptz NOT NULL DEFAULT now(),
-  comandas         jsonb,       -- motivo 'conta': os ids de pending de quem pediu; vale enquanto um deles está aberto
+  chamado_em       timestamptz NOT NULL DEFAULT now(),   -- o último toque: é dele que correm os prazos
+  esperando_desde  timestamptz NOT NULL DEFAULT now(),   -- o primeiro toque desta espera: insistir não o muda, e a fila é por ele
+  comandas         jsonb,       -- motivo 'conta': os ids de pending que faltavam pedir; vale enquanto um deles está aberto
   atendido_em      timestamptz,
   atendido_por     text,
   atendido_por_id  bigint,
@@ -1983,7 +1984,8 @@ CREATE TABLE public.vigia_conferencias (
 --   (públicas: anon e authenticated; a página do QR Code da mesa. NULL quando o código não vale, sem dizer por quê: antigo,
 --    mesa excluída, desligado, sem Mesas e comandas no plano, mensalidade bloqueada. Nunca devolvem comanda, item, total,
 --    nome de cliente ou de funcionário, id nem loja. mesa_chamar: caixa aberto, um aberto por mesa e motivo, que a mesa
---    renova depois de cinco minutos sem resposta, dois minutos depois de atendido, limite por origem; a conta com uma comanda vai para pedidos_de_conta, com mais de uma vira chamado)
+--    renova depois de cinco minutos sem resposta, dois minutos depois de atendido, limite por origem; a conta com uma comanda vai para pedidos_de_conta, com mais de uma vira chamado das
+--    que ainda não pediram, e o pedido de uma só responde pela mesa quando nenhuma falta)
 -- atender_chamado_da_mesa(p_id uuid, p_vez integer)         → 20270421 (a equipe, pela conta_quem_pede)
 -- salvar_qr_da_mesa(p_ligado boolean, p_categorias text[]) / previa_do_cardapio_da_mesa() / codigos_das_mesas() /
 --   trocar_codigo_da_mesa(p_mesa text)                      → 20270421 (só gestão ativa no cadastro, com a mensalidade em
@@ -2102,7 +2104,8 @@ CREATE TABLE public.vigia_conferencias (
 -- categorias_roteamento → roteamento_select_auth ; roteamento_write_admin
 -- estacoes              → 20260823 (leitura auth, escrita gerência)
 -- trabalhos_impressao   → 20260824 (a Ponte KORA consome com o próprio login do tenant)
--- mesas                 → mesas_select_auth ; mesas_write_gerente_admin
+-- mesas                 → mesas_select_auth ; mesas_write_gerente_admin ; mesas_{insert,update,delete}_so_gestao_ativa
+--                         (20270421, RESTRICTIVE: a gestão ativa agora no cadastro, como no cardápio; excluir a mesa mata o QR Code impresso)
 -- mesa_qr_config        → 20270421: mesa_qr_config_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento e da mensalidade; escrita só pela função
 -- mesa_qr_codigos, mesa_qr_origens → 20270421: só a RESTRICTIVE de isolamento, nenhuma regra de acesso (só as funções)
 -- chamados_da_mesa      → 20270421: chamados_da_mesa_select_auth (qualquer logado, só os de menos de duas horas) + RESTRICTIVE de isolamento e da mensalidade; escrita só pelas funções

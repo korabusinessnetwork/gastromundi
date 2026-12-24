@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { matchPath } from "react-router-dom";
-import { rotaMesaPublica } from "@/app/rotas/mesaPublica";
-import { ehPaginaDaMesa, enderecoDaMesa, rotuloDaMesa } from "./enderecoDaMesa";
+import { readFileSync } from "fs";
+import { join } from "path";
+import { enderecoDaMesa, mesaNormalizada, mesmaMesa, rotuloDaMesa } from "./enderecoDaMesa";
 
 const CODIGO = "aB3_dE6-gH9jK2mN5pQ8rS";
 
@@ -22,15 +22,24 @@ describe("o endereço que vai no QR Code", () => {
   });
 });
 
-describe("reconhecer a página da mesa antes de o app montar", () => {
-  it.each([[`/mesa/${CODIGO}`, true], [`/mesa/${CODIGO}/`, true], ["/Mesa/x", true], ["/mesa", false], ["/mesas/5", false], ["/app/pdv", false], ["/cardapio", false], ["/", false]])("%s", (caminho, sim) => {
-    expect(ehPaginaDaMesa(caminho)).toBe(sim);
-    expect(matchPath(rotaMesaPublica.path, caminho) !== null).toBe(sim);
-  });
-});
-
 describe("o nome da mesa na tela", () => {
   it.each([["5", "Mesa 5"], ["Varanda A", "Mesa Varanda A"], ["Mesa 5", "Mesa 5"], ["mesa VIP", "mesa VIP"], ["Mesanino", "Mesa Mesanino"]])("%s vira %s", (numero, rotulo) => {
     expect(rotuloDaMesa(numero)).toBe(rotulo);
+  });
+});
+
+describe("a mesma mesa escrita de vários jeitos", () => {
+  it("lê como o banco: a lista é a do cenário 181, que confere a mesa_normalizada", () => {
+    const cenario = readFileSync(join(process.cwd(), "scripts/cenarios-banco/181-qr-code-na-mesa.sql"), "utf8");
+    const lista = cenario.slice(cenario.indexOf("public.mesa_normalizada(t) = n"), cenario.indexOf(") v(t, n))"));
+    const pares = [...lista.matchAll(/\((?:'([^']*)'|NULL), '([^']*)'\)/g)].map(([, texto, normal]) => [texto ?? null, normal]);
+    expect(pares.length).toBeGreaterThan(15);
+    expect(pares.map(([texto]) => [texto, mesaNormalizada(texto)])).toEqual(pares);
+  });
+
+  it("mesmaMesa aceita o número guardado como número, e comanda sem mesa não é a mesma de nenhuma", () => {
+    expect(mesmaMesa(7, "Mesa 07")).toBe(true);
+    expect(mesmaMesa("5", "55")).toBe(false);
+    expect(mesmaMesa("", null)).toBe(false);
   });
 });

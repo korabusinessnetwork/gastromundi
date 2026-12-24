@@ -10,7 +10,7 @@ const TABELA = "chamados_da_mesa";
 export function listarChamados() {
   return supabase
     .from(TABELA)
-    .select("id,mesa,motivo,vez,chamado_em,atendido_em,comandas")
+    .select("id,mesa,motivo,vez,chamado_em,esperando_desde,atendido_em,comandas")
     .is("atendido_em", null);
 }
 

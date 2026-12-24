@@ -7,7 +7,7 @@
 import { isErroDeRede } from "@/lib/offline/rede";
 import { recusaDaMensalidade } from "@/features/caixa/regras/avisosDoCancelamento";
 import { tempoDaComanda } from "@/features/comandas/regras/tempoDaComanda";
-import { rotuloDaMesa } from "./enderecoDaMesa";
+import { mesaNormalizada, mesmaMesa, rotuloDaMesa } from "./enderecoDaMesa";
 
 /** O chamado que ninguém viu sai sozinho: a mesa já é de outro cliente. O mesmo prazo do banco. */
 export const VALE_POR_MS = 2 * 60 * 60 * 1000;
@@ -25,9 +25,13 @@ const TECNICO = /permission denied|violates|policy|does not exist|syntax|null va
 function noRelogioDaqui(linha, conhecida, agora) {
   if (linha.atendido_em) return linha;
   // A releitura traz a mesma linha: a espera não recomeça.
-  if (conhecida?.vez === linha.vez) return { ...linha, chamado_em: conhecida.chamado_em };
-  const espera = agora - Date.parse(linha.chamado_em);
-  return espera >= 0 && espera < VALE_POR_MS ? linha : { ...linha, chamado_em: new Date(agora).toISOString() };
+  if (conhecida?.vez === linha.vez) return { ...linha, chamado_em: conhecida.chamado_em, esperando_desde: conhecida.esperando_desde };
+  const tocou = Date.parse(linha.chamado_em);
+  const espera = agora - tocou;
+  if (espera >= 0 && espera < VALE_POR_MS) return linha;
+  // O que a mesa já esperava antes deste toque é conta entre duas horas do banco, e vale.
+  const antesDoToque = tocou - Date.parse(linha.esperando_desde);
+  return { ...linha, chamado_em: new Date(agora).toISOString(), esperando_desde: new Date(agora - antesDoToque).toISOString() };
 }
 
 /**
@@ -51,38 +55,58 @@ export function chamadosDaLista(linhas, antes, agora) {
 const SAIU_DO_CAIXA = ["closed", "cancelada"];
 
 /**
- * Quem está esperando, há mais tempo primeiro. A conta pedida por aqui vale enquanto
- * alguma das comandas de quando ela foi pedida está aberta: a mesa que pagou sai
- * sozinha, como na conta pedida pela equipe.
+ * A conta foi pedida e a comanda passou para outra mesa: o garçom vai à mesa de agora.
+ * Só quando todas as que continuam abertas estão juntas em outra; divididas, ninguém
+ * sabe de quem é, e fica a mesa em que a conta foi pedida.
+ */
+function naMesaDeAgora(chamado, comandasAbertas) {
+  const [mesa, ...outras] = comandasAbertas.map((c) => c.mesa);
+  const juntas = mesaNormalizada(mesa) !== "" && outras.every((outra) => mesmaMesa(outra, mesa));
+  return juntas && !mesmaMesa(mesa, chamado.mesa) ? { ...chamado, mesa: String(mesa) } : chamado;
+}
+
+/**
+ * Quem está esperando, há mais tempo primeiro: quem insiste não perde o lugar. A conta
+ * pedida por aqui vale enquanto alguma das comandas de quando ela foi pedida está
+ * aberta: a mesa que pagou sai sozinha, como na conta pedida pela equipe.
  */
 export function chamadosAbertos(chamados, comandas, agora = Date.now()) {
-  const abertas = new Set((comandas ?? []).filter((c) => !SAIU_DO_CAIXA.includes(c.status)).map((c) => c.id));
+  const abertas = (comandas ?? []).filter((c) => !SAIU_DO_CAIXA.includes(c.status));
   return Object.values(chamados)
     .filter((c) => !c.atendido_em && agora - Date.parse(c.chamado_em) < VALE_POR_MS)
-    .filter((c) => c.motivo !== "conta" || !Array.isArray(c.comandas) || c.comandas.some((id) => abertas.has(id)))
-    .sort((a, b) => Date.parse(a.chamado_em) - Date.parse(b.chamado_em));
+    .flatMap((c) => {
+      if (c.motivo !== "conta" || !Array.isArray(c.comandas)) return c;
+      const dela = abertas.filter((comanda) => c.comandas.includes(comanda.id));
+      return dela.length > 0 ? naMesaDeAgora(c, dela) : [];
+    })
+    .sort((a, b) => Date.parse(a.esperando_desde) - Date.parse(b.esperando_desde));
 }
 
 /** O chamado e a vez dele: o chamado novo da mesma mesa é outro. */
 export const chaveDoChamado = (chamado) => `${chamado.id}:${chamado.vez}`;
 
-/** "Chama o garçom" ou "Pede a conta". */
+// A mesa tocou outra vez num chamado que ninguém tinha respondido.
+const insistiu = (chamado) => Date.parse(chamado.chamado_em) > Date.parse(chamado.esperando_desde);
+
+/** "Chama o garçom" ou "Pede a conta"; de quem insiste, "Chamou de novo". */
 export function oQueAMesaPede(chamado) {
+  if (insistiu(chamado)) return chamado.motivo === "conta" ? "Pediu a conta de novo" : "Chamou de novo";
   return chamado.motivo === "conta" ? "Pede a conta" : "Chama o garçom";
 }
 
-/** "Chama o garçom há 3 min". */
+/** "Chama o garçom há 3 min", ou "Chamou de novo, espera há 14 min", desde o primeiro toque. */
 export function tempoDoChamado(chamado, agora = Date.now()) {
-  const { label } = tempoDaComanda(chamado.chamado_em, agora);
-  return `${oQueAMesaPede(chamado)} ${label === "agora" ? "agora" : `há ${label.replace(/^(\d+)min$/, "$1 min")}`}`;
+  const { label } = tempoDaComanda(chamado.esperando_desde, agora);
+  return `${oQueAMesaPede(chamado)}${insistiu(chamado) ? ", espera" : ""} ${label === "agora" ? "agora" : `há ${label.replace(/^(\d+)min$/, "$1 min")}`}`;
 }
 
 /** O aviso que some sozinho, para um chamado ou para vários que chegaram juntos. */
 export function textoDoAvisoDeChamado(chamados) {
   const [primeiro, ...outros] = chamados;
   const mesa = rotuloDaMesa(primeiro.mesa);
+  const pede = oQueAMesaPede(primeiro);
   return outros.length === 0
-    ? `${mesa} ${primeiro.motivo === "conta" ? "pede a conta" : "chama o garçom"}.`
+    ? `${mesa} ${pede[0].toLowerCase()}${pede.slice(1)}.`
     : `${mesa} e mais ${outros.length} estão chamando.`;
 }
 

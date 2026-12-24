@@ -31,6 +31,9 @@ const clicar = (alvo) => act(async () => { fireEvent.click(alvo); });
 const botao = (nome) => screen.getByRole("button", { name: nome });
 const caixa = (nome) => screen.getByRole("checkbox", { name: nome });
 const previa = () => screen.getByRole("region", { name: "Prévia do celular do cliente" });
+// O botão de salvar fica junto da prévia. Na tela estreita, em que ela desce, o CSS mostra
+// outro igual no passo 1.
+const salvar = () => within(previa()).queryByRole("button", { name: "Salvar categorias" });
 
 function OndeEstou() {
   const { pathname, state } = useLocation();
@@ -107,15 +110,39 @@ describe("com o QR Code ligado", () => {
   it("mudar categoria pede para salvar, e só a salva muda o que o cliente vê", async () => {
     await montar({ config: LIGADO });
     expect(caixa(/Bebidas/)).toBeChecked();
-    expect(screen.queryByRole("button", { name: "Salvar categorias" })).not.toBeInTheDocument();
+    expect(salvar()).not.toBeInTheDocument();
     await clicar(caixa(/Pratos/));
     responde("salvar_qr_da_mesa", { ligado: true, categorias: ["Bebidas", "Pratos"] });
-    await clicar(botao("Salvar categorias"));
+    await clicar(salvar());
     expect(args("salvar_qr_da_mesa")).toEqual([{ p_ligado: true, p_categorias: ["Bebidas", "Pratos"] }]);
-    expect(screen.queryByRole("button", { name: "Salvar categorias" })).not.toBeInTheDocument();
+    expect(salvar()).not.toBeInTheDocument();
     await clicar(caixa(/Bebidas/));
     await clicar(caixa(/Pratos/));
-    expect(botao("Salvar categorias")).toBeDisabled();
+    expect(salvar()).toBeDisabled();
+    expect(within(previa()).getByText("Marque pelo menos uma categoria para poder salvar.")).toBeInTheDocument();
+  });
+
+  it("enquanto há mudança por gravar, a prévia diz que o cliente ainda vê o cardápio de antes", async () => {
+    await montar({ config: { ligado: true, categorias: ["Bebidas", "Pratos"] } });
+    const aviso = "O cliente ainda vê o cardápio de antes. Salve para mudar.";
+    expect(screen.queryByText(aviso)).not.toBeInTheDocument();
+    await clicar(caixa(/Pratos/));
+    expect(within(previa()).queryByText("Picanha")).not.toBeInTheDocument();
+    expect(within(previa()).getByText(aviso)).toBeInTheDocument();
+    responde("salvar_qr_da_mesa", { ligado: true, categorias: ["Bebidas"] });
+    await clicar(salvar());
+    expect(screen.queryByText(aviso)).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Categorias salvas. O cliente já vê o cardápio novo.");
+  });
+
+  it("se salvar não deu certo, a mudança e o aviso continuam na tela", async () => {
+    await montar({ config: LIGADO });
+    await clicar(caixa(/Pratos/));
+    mock.supabase.setRpcError("salvar_qr_da_mesa", { message: "Failed to fetch" });
+    await clicar(salvar());
+    expect(screen.getByRole("alert")).toHaveTextContent("Sem internet");
+    expect(caixa(/Pratos/)).toBeChecked();
+    expect(salvar()).toBeEnabled();
   });
 
   it("desligar mantém as categorias escolhidas, e diz o que acontece com o que já está impresso", async () => {
@@ -130,10 +157,10 @@ describe("com o QR Code ligado", () => {
 
   it("categoria que saiu do cardápio não segura a tela nem volta ao salvar", async () => {
     await montar({ config: { ligado: true, categorias: ["Bebidas", "Categoria antiga"] } });
-    expect(screen.queryByRole("button", { name: "Salvar categorias" })).not.toBeInTheDocument();
+    expect(salvar()).not.toBeInTheDocument();
     await clicar(caixa(/Pratos/));
     responde("salvar_qr_da_mesa", { ligado: true, categorias: ["Bebidas", "Pratos"] });
-    await clicar(botao("Salvar categorias"));
+    await clicar(salvar());
     expect(args("salvar_qr_da_mesa")[0].p_categorias).toEqual(["Bebidas", "Pratos"]);
   });
 
@@ -223,6 +250,19 @@ describe("o caixa que ninguém abriu ainda", () => {
     expect(aviso()).toBeInTheDocument();
   });
 
+  it("com categorias por gravar, abrir o caixa espera: sair da tela perderia a escolha", async () => {
+    await montar({ app: NUNCA });
+    await clicar(caixa(/Bebidas/));
+    expect(aviso()).toHaveTextContent("Ligue o QR Code primeiro, e o botão de abrir o caixa aparece aqui.");
+    expect(screen.queryByRole("button", { name: "Abrir caixa" })).not.toBeInTheDocument();
+    responde("salvar_qr_da_mesa", { ligado: true, categorias: ["Bebidas"] });
+    await clicar(botao("Ligar o QR Code"));
+    expect(botao("Abrir caixa")).toBeInTheDocument();
+    await clicar(caixa(/Pratos/));
+    expect(aviso()).toHaveTextContent("Salve as categorias primeiro, e o botão de abrir o caixa aparece aqui.");
+    expect(screen.queryByRole("button", { name: "Abrir caixa" })).not.toBeInTheDocument();
+  });
+
   it("quem não pode abrir o caixa lê o aviso, sem um botão que seria recusado", async () => {
     await montar({ app: { ...NUNCA, currentUser: { ...DONA, permissions: { pdv: false } } } });
     expect(aviso()).toHaveTextContent("Peça ao responsável para abrir.");
@@ -237,6 +277,42 @@ describe("o caixa que ninguém abriu ainda", () => {
   it("nem o que acabou de ser aberto em outro aparelho", async () => {
     await montar({ app: { ...NUNCA, sessaoAbertaEm: "2026-12-24T20:00:00Z" } });
     expect(aviso()).not.toBeInTheDocument();
+  });
+});
+
+describe("sair com mudança por gravar", () => {
+  const janela = () => screen.queryByRole("dialog", { name: "Alterações não salvas" });
+
+  it("pergunta antes, e continuar editando não perde nada", async () => {
+    const { onVoltar } = await montar({ config: { ligado: true, categorias: ["Bebidas"] } });
+    await clicar(caixa(/Pratos/));
+    await clicar(botao("Voltar às mesas"));
+    expect(onVoltar).not.toHaveBeenCalled();
+    expect(janela()).toHaveTextContent("Se sair agora, elas serão descartadas, e o cliente continua vendo o cardápio de antes.");
+    await clicar(botao("Continuar editando"));
+    expect(janela()).not.toBeInTheDocument();
+    expect(caixa(/Pratos/)).toBeChecked();
+    await clicar(botao("Voltar às mesas"));
+    await clicar(botao("Descartar e sair"));
+    expect(onVoltar).toHaveBeenCalledTimes(1);
+    expect(args("salvar_qr_da_mesa")).toEqual([]);
+  });
+
+  it("antes de ligar também: as categorias marcadas ainda não foram gravadas", async () => {
+    const { onVoltar } = await montar();
+    await clicar(caixa(/Bebidas/));
+    await clicar(botao("Voltar às mesas"));
+    expect(onVoltar).not.toHaveBeenCalled();
+    expect(janela()).toHaveTextContent("Elas só ficam guardadas quando você liga o QR Code.");
+  });
+
+  it("sem mudança, ou desfeita à mão, sai direto", async () => {
+    const { onVoltar } = await montar({ config: { ligado: true, categorias: ["Bebidas"] } });
+    await clicar(caixa(/Pratos/));
+    await clicar(caixa(/Pratos/));
+    await clicar(botao("Voltar às mesas"));
+    expect(janela()).not.toBeInTheDocument();
+    expect(onVoltar).toHaveBeenCalledTimes(1);
   });
 });
 
