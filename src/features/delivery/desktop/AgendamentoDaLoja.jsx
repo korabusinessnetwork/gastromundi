@@ -1,0 +1,111 @@
+import { Link } from "react-router-dom";
+import { LuCalendarClock } from "react-icons/lu";
+import C from "@/constants/colors";
+import { varColor } from "@/lib/tema";
+import { OPCOES_DE_DIAS, cabeAlgumHorario, podeLigarAgendamento } from "@/features/delivery/regras/agendamento";
+import "./AgendamentoDaLoja.css";
+
+/**
+ * A chave "Agendar com a loja fechada", na aba Entrega (rodada 300). Uma coluna
+ * só guarda as duas respostas: agendar_dias nulo é desligado, e 1, 3 ou 7 é até
+ * quando o cliente pode marcar.
+ *
+ * Intuitivo porque a chave não deixa errar: sem o horário automático preenchido
+ * (é dele que saem os horários do cliente) ela não liga, diz o que falta e leva
+ * até lá. Ligada, já vale com o prazo mais curto, e os outros ficam à vista.
+ *
+ * @param {object} props
+ * @param {object} props.config a linha de config_delivery que a aba leu
+ * @param {boolean} props.semColuna o banco ainda sem a 20270420
+ * @param {(campos: object) => void} props.onSalvar grava só os campos recebidos
+ */
+export default function AgendamentoDaLoja({ config, readOnly, semColuna, onSalvar }) {
+  const ligado = OPCOES_DE_DIAS.some((o) => o.dias === config.agendar_dias);
+  const temHorario = podeLigarAgendamento(config.horario);
+  const parado = ligado && !temHorario;
+  const semEspaco = ligado && temHorario && !cabeAlgumHorario(config.horario, config.tempo_preparo_min);
+
+  return (
+    <div className="delivery-view__retirada">
+      <label className="delivery-view__switch">
+        <span>
+          <span className="delivery-view__entrega-titulo">
+            <LuCalendarClock size={16} color={varColor(C.accent)} /> Agendar com a loja fechada
+          </span>
+          <span className="delivery-view__hint delivery-view__retirada-hint">
+            O cliente que entra no cardápio com a loja fechada escolhe o dia e o horário
+            e deixa o pedido feito. Ele espera em <strong>Agendados</strong> e só vai para a
+            cozinha quando alguém tocar em Começar o preparo.
+          </span>
+        </span>
+        <span className="delivery-view__toggle">
+          <input
+            type="checkbox"
+            checked={ligado}
+            // Sem o horário não liga, mas o que já estava ligado dá para desligar.
+            disabled={readOnly || semColuna || (!temHorario && !ligado)}
+            onChange={(e) => onSalvar({ agendar_dias: e.target.checked ? OPCOES_DE_DIAS[0].dias : null })}
+          />
+          <span className="delivery-view__toggle-trilho" aria-hidden="true">
+            <span className="delivery-view__toggle-botao" />
+          </span>
+        </span>
+      </label>
+
+      {semColuna ? (
+        <div className="delivery-view__hint">
+          Esta opção fica disponível assim que a atualização do sistema terminar.
+        </div>
+      ) : (
+        <>
+          {!temHorario && (
+            <div className="agendamento-loja__falta" role={parado ? "alert" : undefined}>
+              <span className={`delivery-view__hint${parado ? " delivery-view__hint--erro" : ""}`}>
+                {parado
+                  ? "Parado: sem o horário automático preenchido, o cliente não consegue agendar."
+                  : "Antes, preencha o horário de funcionamento e ligue a abertura automática. É de lá que saem os horários que o cliente pode escolher."}
+              </span>
+              <Link className="delivery-view__btn delivery-view__btn--sm delivery-view__btn--primario agendamento-loja__ir" to="/app/configuracoes?aba=delivery">
+                Preencher o horário
+              </Link>
+            </div>
+          )}
+
+          {ligado && (
+            <div role="group" aria-label="Até quando o cliente pode agendar">
+              <div className="delivery-view__label">Até quando o cliente pode agendar?</div>
+              <div className="agendamento-loja__prazos">
+                {OPCOES_DE_DIAS.map((o) => (
+                  <button
+                    key={o.dias}
+                    type="button"
+                    disabled={readOnly}
+                    aria-pressed={config.agendar_dias === o.dias}
+                    onClick={() => { if (config.agendar_dias !== o.dias) onSalvar({ agendar_dias: o.dias }); }}
+                    className={`delivery-view__btn delivery-view__btn--sm delivery-view__entrega-modo${config.agendar_dias === o.dias ? " delivery-view__entrega-modo--ativo" : ""}`}
+                  >
+                    {o.rotulo}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {semEspaco && (
+            <div className="delivery-view__hint delivery-view__hint--erro" role="alert">
+              Nenhum horário cabe: o tempo de preparo, {config.tempo_preparo_min} min, é maior que o tempo em
+              que a loja fica aberta. Diminua o preparo ou aumente o horário.
+            </div>
+          )}
+
+          {ligado && !parado && (
+            <div className="delivery-view__hint">
+              Na hora de começar, o sistema avisa com som, em qualquer tela. Deixe o sistema aberto em
+              pelo menos um aparelho.
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

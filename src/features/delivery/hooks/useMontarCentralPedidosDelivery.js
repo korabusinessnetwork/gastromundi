@@ -12,6 +12,13 @@ import {
   permissaoNotificacao,
   pedirPermissaoNotificacao,
 } from "@/features/delivery/regras/deliveryAlertas";
+import { STATUS_AGENDADO, agendadosParaComecar } from "@/features/delivery/regras/agendamento";
+
+/** De quanto em quanto tempo a central olha se chegou a hora de um agendado. */
+const RELOGIO_DOS_AGENDADOS_MS = 20_000;
+
+/** Um mesmo vazio, para a lista vazia não parecer novidade a cada volta. */
+const NENHUM = [];
 
 /** O que o aviso na tela guarda de cada pedido novo. */
 function resumoDoAviso(p) {
@@ -36,6 +43,11 @@ function resumoDoAviso(p) {
  *  • o aviso: som e notificação do sistema (se ligados neste aparelho) e o
  *    aviso clicável por cima da tela, que some sozinho quando alguém mexe no
  *    pedido ou quando o quadro de pedidos está na frente;
+ *  • a hora de começar o pedido agendado (rodada 300): o mesmo som e o mesmo
+ *    aviso, uma vez por pedido em cada vez que o app abre. Não há tarefa no
+ *    servidor: quem olha o relógio é o app aberto. O aviso na tela fica até
+ *    alguém começar, cancelar ou fechar, e por isso o atrasado de ontem aparece
+ *    de novo quando o app abre;
  *  • o som: estado (liberado ou bloqueado pelo navegador) e o botão de
  *    ativar, para o balcão nunca ficar mudo sem saber.
  *
@@ -79,7 +91,16 @@ export function useMontarCentralPedidosDelivery({ ativo, aoAbrirPedido }) {
     if (paineisRef.current === 0) aoAbrirRef.current?.(pedido);
   }, []);
 
-  const dispensarAviso = useCallback(() => setAvisados([]), []);
+  // Os agendados cuja hora chegou, e os que alguém tirou da frente no X.
+  const [paraComecar, setParaComecar] = useState(NENHUM);
+  const [dispensados, setDispensados] = useState(NENHUM);
+  const paraComecarRef = useRef(NENHUM);
+  paraComecarRef.current = paraComecar;
+
+  const dispensarAviso = useCallback(() => {
+    setAvisados([]);
+    setDispensados(paraComecarRef.current.map((p) => p.id));
+  }, []);
 
   // Detecção. `null` = ainda não registrou a primeira carga que deu certo:
   // semear com uma carga que FALHOU (lista vazia) faria a próxima carga boa
@@ -111,6 +132,39 @@ export function useMontarCentralPedidosDelivery({ ativo, aoAbrirPedido }) {
       return [...novos.map(resumoDoAviso), ...seguem];
     });
   }, [ativo, pedidos, carregando, erro, abrirPedido]);
+
+  // A hora do agendado. Olha agora, a cada mudança da lista, e no relógio enquanto
+  // houver algum esperando.
+  const chamadosRef = useRef(new Set());
+  useEffect(() => {
+    if (!ativo) {
+      chamadosRef.current = new Set();
+      setParaComecar(NENHUM);
+      setDispensados(NENHUM);
+      return undefined;
+    }
+    if (carregando) return undefined;
+    const conferir = () => {
+      const prontos = agendadosParaComecar(pedidos);
+      const chegaram = prontos.filter((p) => !chamadosRef.current.has(p.id));
+      for (const p of chegaram) chamadosRef.current.add(p.id);
+      if (chegaram.length > 0 && avisosRef.current) {
+        alertarPedidosNovos(chegaram, { som: true, notificar: true, aoClicar: abrirPedido });
+      }
+      setParaComecar((antes) => (antes.length === prontos.length && prontos.every((p, i) => p === antes[i]) ? antes : prontos));
+    };
+    conferir();
+    if (!pedidos.some((p) => p?.status === STATUS_AGENDADO)) return undefined;
+    const relogio = setInterval(conferir, RELOGIO_DOS_AGENDADOS_MS);
+    return () => clearInterval(relogio);
+  }, [ativo, pedidos, carregando, abrirPedido]);
+
+  // O aviso da tela: os que chegaram, e os agendados que ninguém começou. Estes
+  // não somem só de passar pelo quadro.
+  const naTela = useMemo(
+    () => [...avisados, ...paraComecar.filter((p) => !dispensados.includes(p.id))],
+    [avisados, paraComecar, dispensados],
+  );
 
   const ativarSom = useCallback(async () => {
     // Clique de verdade: é a hora de pedir também a notificação do sistema.
@@ -147,13 +201,13 @@ export function useMontarCentralPedidosDelivery({ ativo, aoAbrirPedido }) {
       alternarAvisos,
       som,
       ativarSom,
-      avisados,
+      avisados: naTela,
       dispensarAviso,
       abrirPedido,
       foco,
       painelAberto: paineisAbertos > 0,
       registrarPainelAberto,
     }),
-    [lista, avisosLigados, alternarAvisos, som, ativarSom, avisados, dispensarAviso, abrirPedido, foco, paineisAbertos, registrarPainelAberto],
+    [lista, avisosLigados, alternarAvisos, som, ativarSom, naTela, dispensarAviso, abrirPedido, foco, paineisAbertos, registrarPainelAberto],
   );
 }

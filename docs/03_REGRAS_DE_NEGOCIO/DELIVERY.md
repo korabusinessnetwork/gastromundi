@@ -49,9 +49,9 @@ confiável):
 
 | RPC | Entra | Sai |
 |---|---|---|
-| `cardapio_publico(slug)` | slug do tenant | categorias, produtos ativos disponíveis p/ delivery (foto, descrição, preço), grupos de complemento **e grupos de escolha do produto** (com a regra de cobrança), combos (com foto, descrição, o que vem neles e grupos de escolha), status aberto/fechado e `recebe_pedidos` (falso quando a assinatura do estabelecimento não está ativa) |
+| `cardapio_publico(slug)` | slug do tenant | categorias, produtos ativos disponíveis p/ delivery (foto, descrição, preço), grupos de complemento **e grupos de escolha do produto** (com a regra de cobrança), combos (com foto, descrição, o que vem neles e grupos de escolha), status aberto/fechado, `recebe_pedidos` (falso quando a assinatura do estabelecimento não está ativa) e, com a loja fechada, `abertura`: quando abre e os horários que dá para agendar (20270420) |
 | `calcular_taxa_entrega(slug, cep)` | slug + CEP | bairro (ViaCEP), taxa da faixa, tempo estimado — ou "fora da área de entrega" |
-| `criar_pedido_delivery(slug, payload)` | carrinho + endereço + pagamento | nº do pedido + status; **revalida cada preço e a taxa server-side** antes de gravar |
+| `criar_pedido_delivery(slug, payload)` | carrinho + endereço + pagamento, e o horário marcado quando o pedido é agendado | nº do pedido + status; **revalida cada preço e a taxa server-side** antes de gravar |
 | `delivery_contato_da_loja(slug)` | slug do tenant | só `{"whatsapp": dígitos ou null}`, o número que a loja cadastrou na aba Entrega para o botão **Falar com a loja no WhatsApp** (20270308); slug desconhecido, loja fora da vitrine e loja sem número respondem igual |
 | `meus_pedidos_delivery(slug, dispositivo)` | slug + UUID do aparelho (um por loja desde 20270207) | os pedidos DAQUELE aparelho naquela loja (máx. 20), com status e, por item, o que o cliente escolheu (produto ou combo, escolhas, observação; 20270303, com até 200 escolhas detalhadas por pedido), para o **Pedir de novo**; o banco compara pela impressão do aparelho por estabelecimento e nunca guarda o id cru |
 
@@ -434,6 +434,64 @@ O caminho contrário da confirmação: o **cliente** chama a loja. Pedido do don
   e nas Configurações do computador e do celular) fica travado com "Este campo
   fica disponível assim que a atualização do sistema terminar." e o resto da
   configuração grava como sempre.
+
+## Agendar pedido com a loja fechada (rodada 300, migration 20270420)
+O cliente que abre o cardápio à noite deixa o pedido feito para o dia seguinte, em vez de ler "está fechado agora"
+e ir embora. Pedido do dono (2026-12-24). Rende mais em marmitaria, padaria e confeitaria.
+
+**Quando abre, para toda loja.** Com a loja fechada e o horário automático preenchido, o selo e o aviso do cardápio
+dizem "Abre hoje às 18:00", "Abre amanhã às 11:00" ou "Abre segunda às 11:00". Daqui a uma semana a data vai junto
+("Abre terça, 27/04, às 11:00"). Sem horário automático, o texto é o de sempre.
+
+**A chave do dono.** Aba Delivery, Entrega, **Agendar com a loja fechada**. Nasce desligada (`agendar_dias` nulo).
+Ligada, o dono escolhe até quando aceita: hoje e amanhã, até 3 dias ou até 7 dias. Só liga com o horário automático
+preenchido; sem ele, a tela diz o que falta e leva até lá. Ligada e depois sem o horário, a tela diz que está parada.
+
+**Que horários o cliente vê** (`delivery_janelas`, no banco):
+- de 30 em 30 minutos, em hora cheia ou meia, dentro das faixas de abertura;
+- o primeiro de cada faixa respeita o tempo de preparo a partir da abertura (abre 11:00 com 30 minutos de preparo:
+  11:30; com 40 minutos: 12:00); o último é antes de fechar;
+- só o que ainda não passou, até o último dia aceito no calendário da loja. A faixa que vira a meia-noite dá horário
+  no dia seguinte, escrito "da madrugada";
+- tudo no fuso da loja (`config_delivery.fuso`).
+
+A lista sai do banco para o cardápio, e o pedido é conferido na mesma lista: a tela não calcula horário. Horário que
+não está nela é recusado (`GMV02`), e nada é gravado.
+
+**A loja abre ou fecha com o cliente na tela.** O que ele marcou para depois continua marcado, mesmo com a loja já
+aberta, e só vai para agora se ele tocar em **Quero para agora**. Quem ainda não tinha marcado segue para agora,
+avisado. Se o horário deixou de valer, nada é enviado até ele escolher outro. A sacola não se perde.
+
+**Na loja.** O pedido nasce no status `agendado`, também com o aceite automático ligado: **não cria a comanda, não vai
+para a cozinha e não imprime**. Fica no grupo **Agendados** (computador e celular), na ordem do horário, com o dia e a
+hora grandes.
+- Na hora de começar (o horário marcado menos o tempo de preparo), o app avisa com o som e o aviso do pedido novo, em
+  qualquer tela. Não há tarefa no servidor: quem avisa é o app aberto. O que ninguém começou fica em destaque,
+  "Atrasado", e avisa de novo quando o app abre.
+- **Começar o preparo** (`comecar_pedido_agendado`) cria a comanda, manda para a cozinha e imprime, como um pedido
+  normal, e põe o pedido em preparo. Pode quem aceita pedido hoje (caixa, gerente e administrador), ativo no
+  cadastro e com a mensalidade em dia. Dois aparelhos ao mesmo tempo criam uma comanda só. Mais de 15 minutos antes
+  da hora, a tela pergunta antes.
+- Produto, combo ou escolha que acabou ou saiu do cardápio depois do pedido é avisado pelo nome antes de começar; a
+  pessoa decide, e a comanda vai inteira.
+- Cancelar é o de sempre.
+
+**O que não conta o agendado que ainda não começou:** aviso de pedido novo, pedidos em andamento, Fechamento, pagamento
+de entregador, relatório, venda e estoque. A avaliação e o Pedir de novo também não aparecem nele.
+
+**Decisões:**
+- O preço é o da hora do pedido. O pagamento continua na entrega ou na retirada.
+- O número do pedido é do dia **para o qual ele é** (feito dia 24 para o dia 26: `261226-001`): a cozinha chama pelo
+  final, e um "003" de anteontem confundiria com o "003" do dia.
+- Ao começar, `created_at` vira a hora em que o pedido entrou em preparo; a hora em que o cliente pediu fica em
+  `agendado_em`. É por `created_at` que o Fechamento, o relatório e o tempo de entrega contam.
+- A mensalidade bloqueada, o pedido mínimo, o que acabou, a taxa e os freios de pedido por origem valem igual.
+
+**Fica para depois:** agendar com a loja aberta ("quero para mais tarde"), limite de pedidos por horário, e a chave nas
+Configurações do computador e do celular.
+
+**Ordem de deploy:** o app antes, a migration depois. Sem a 20270420, a chave fica travada com "Esta opção fica
+disponível assim que a atualização do sistema terminar." e o cardápio não diz quando abre.
 
 ## Impressão da via de produção
 - O pedido de delivery espelha em `pending` **com `launched_at` carimbado** — é

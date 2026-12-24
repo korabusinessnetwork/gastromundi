@@ -1,0 +1,147 @@
+// @vitest-environment jsdom
+//
+// Rodada 300. A chave "Agendar com a loja fechada", na aba Entrega: nasce
+// desligada, só liga com o horário automático preenchido (sem ele, a tela leva a
+// pessoa até lá), e grava só o prazo escolhido. O app sobe antes da migration
+// 20270420: com o banco sem a coluna, a chave trava e o resto continua gravando.
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+
+vi.mock("@/lib/supabase", async () => {
+  const { createMockSupabase } = await import("@/test/mockSupabase");
+  return { supabase: createMockSupabase() };
+});
+vi.mock("./MapaRaioEntrega", () => ({ default: () => null }));
+
+import { supabase } from "@/lib/supabase";
+import { instalarConfigDeliveryFalsa } from "@/test/configDeliveryFalsa";
+import { carregarConfigDelivery } from "@/features/delivery/dados/admin";
+import AbaEntrega from "./AbaEntrega";
+
+const HORARIO = { auto: true, dias: [1, 2, 3, 4, 5], faixas: [{ abre: "11:00", fecha: "14:00" }] };
+
+let aviso;
+beforeEach(() => {
+  supabase.reset();
+  aviso = vi.fn();
+});
+
+function Onde() {
+  const { pathname, search } = useLocation();
+  return <p>Tela {pathname + search}</p>;
+}
+
+async function abrir({ isAdmin = true } = {}) {
+  render(
+    <MemoryRouter initialEntries={["/app/delivery"]}>
+      <Routes>
+        <Route
+          path="/app/delivery"
+          element={<AbaEntrega isAdmin={isAdmin} tenant={{ id: "t1" }} currentUser={{ username: "dono", name: "Dono", role: "admin" }} aviso={aviso} />}
+        />
+        <Route path="*" element={<Onde />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  return screen.findByRole("checkbox", { name: /Agendar com a loja fechada/ });
+}
+
+const prazo = (nome) => screen.queryByRole("button", { name: nome });
+const instalar = (linha = {}) => instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", horario: HORARIO, agendar_dias: null, ...linha });
+
+describe("aba Entrega, agendar com a loja fechada", () => {
+  it("nasce desligada; ligar aceita para hoje e amanhã, e grava só isso", async () => {
+    const banco = instalar();
+    const chave = await abrir();
+    expect(chave).not.toBeChecked();
+    expect(chave).toBeEnabled();
+    expect(prazo("Hoje e amanhã")).toBeNull();
+
+    await userEvent.click(chave);
+    await waitFor(() => expect(banco.escritas).toHaveLength(1));
+    expect(Object.keys(banco.escritas[0]).sort()).toEqual(["agendar_dias", "tenant_id", "updated_at"]);
+    expect(banco.linha.agendar_dias).toBe(1);
+    expect(await screen.findByRole("button", { name: "Hoje e amanhã" })).toHaveAttribute("aria-pressed", "true");
+    expect(chave).toBeChecked();
+  });
+
+  it("troca o prazo num toque, e desligar apaga", async () => {
+    const banco = instalar({ agendar_dias: 1 });
+    const chave = await abrir();
+    await userEvent.click(prazo("Até 7 dias"));
+    await waitFor(() => expect(banco.linha.agendar_dias).toBe(7));
+    expect(await screen.findByRole("button", { name: "Até 7 dias" })).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(chave);
+    await waitFor(() => expect(banco.linha.agendar_dias).toBeNull());
+    expect(prazo("Até 7 dias")).toBeNull();
+  });
+
+  it.each([
+    ["sem horário nenhum", {}],
+    ["com o automático desligado", { ...HORARIO, auto: false }],
+    ["com uma faixa pela metade", { ...HORARIO, faixas: [{ abre: "11:00", fecha: null }] }],
+  ])("%s, a chave não liga e o botão leva ao horário", async (_nome, horario) => {
+    instalar({ horario });
+    const chave = await abrir();
+    expect(chave).toBeDisabled();
+    expect(screen.getByText(/Antes, preencha o horário de funcionamento/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "Preencher o horário" }));
+    expect(screen.getByText("Tela /app/configuracoes?aba=delivery")).toBeInTheDocument();
+  });
+
+  it("ligada e depois sem o horário: diz que está parada, e dá para desligar", async () => {
+    const banco = instalar({ horario: { ...HORARIO, auto: false }, agendar_dias: 3 });
+    const chave = await abrir();
+    expect(screen.getByRole("alert")).toHaveTextContent(/Parado: sem o horário automático preenchido, o cliente não consegue agendar/);
+    expect(chave).toBeEnabled();
+    await userEvent.click(chave);
+    await waitFor(() => expect(banco.linha.agendar_dias).toBeNull());
+  });
+
+  it("com o preparo maior que o tempo aberto, avisa que nenhum horário cabe", async () => {
+    instalar({ agendar_dias: 1, tempo_preparo_min: 200 });
+    await abrir();
+    expect(screen.getByRole("alert")).toHaveTextContent(/Nenhum horário cabe/);
+  });
+
+  it("quem não é da gerência só vê", async () => {
+    instalar({ agendar_dias: 1 });
+    expect(await abrir({ isAdmin: false })).toBeDisabled();
+    expect(prazo("Até 3 dias")).toBeDisabled();
+  });
+});
+
+describe("com o banco ainda sem a 20270420", () => {
+  function instalarSemAColuna() {
+    const banco = { linha: { tenant_id: "t1", horario: HORARIO, whatsapp_loja: "11987654321", pedido_minimo: 0, faixas_taxa: [] }, escritas: [] };
+    const selecao = () => [...supabase.calls].reverse().find((c) => c.table === "config_delivery" && c.method === "select")?.args?.[0] ?? "";
+    supabase.setTableHandler("config_delivery", ({ method, args }) => {
+      if (String(method === "select" ? args[0] : selecao()).includes("agendar_dias")) {
+        return { data: null, error: { code: "42703", message: "column config_delivery.agendar_dias does not exist" } };
+      }
+      if (method === "upsert") { banco.escritas.push(args[0]); banco.linha = { ...banco.linha, ...args[0] }; }
+      return { data: { ...banco.linha }, error: null };
+    });
+    return banco;
+  }
+
+  it("a chave trava e diz por quê, e o WhatsApp da loja, que o banco já tem, continua lá", async () => {
+    const banco = instalarSemAColuna();
+    const chave = await abrir();
+    expect(chave).toBeDisabled();
+    expect(screen.getByText(/fica disponível assim que a atualização do sistema terminar/)).toBeInTheDocument();
+    expect(screen.getByLabelText("WhatsApp da loja")).toHaveValue("(11) 98765-4321");
+    await userEvent.click(screen.getByRole("checkbox", { name: /Confirmar no WhatsApp/ }));
+    await waitFor(() => expect(banco.linha.whatsapp_no_aceite).toBe(true));
+  });
+
+  it("a leitura diz o que falta, e nada além", async () => {
+    instalarSemAColuna();
+    const lida = await carregarConfigDelivery();
+    expect(lida).toMatchObject({ error: null, semAgendamento: true, semWhatsappDaLoja: false });
+    expect(lida.data.whatsapp_loja).toBe("11987654321");
+  });
+});

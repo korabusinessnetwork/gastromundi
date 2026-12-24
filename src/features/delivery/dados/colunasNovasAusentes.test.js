@@ -5,12 +5,15 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // intervalo o painel não pode ficar sem pedido nenhum.
 const pedidas = [];
 let recusaColunaNova = true;
+// A 20270420 (o pedido agendado) é aplicada depois da 20270204: o banco de hoje,
+// com o app novo, tem cartao_tipo e ainda não tem agendado_para.
+let recusaAgendado = false;
 
 function consulta(tabela) {
   let campos = "";
   const resposta = () => {
     pedidas.push({ tabela, campos });
-    if (recusaColunaNova && /cartao_tipo|escolhas_texto/.test(campos)) {
+    if ((recusaColunaNova && /cartao_tipo|escolhas_texto/.test(campos)) || (recusaAgendado && /agendado_para|comecar_em/.test(campos))) {
       return { data: null, error: { code: "42703", message: "column does not exist" } };
     }
     return { data: [{ id: "p1", numero: 7 }], error: null };
@@ -19,6 +22,7 @@ function consulta(tabela) {
     select(c) { campos = c; return q; },
     eq() { return q; },
     or() { return q; },
+    neq() { return q; },
     order() { return Promise.resolve(resposta()); },
   };
   return q;
@@ -28,16 +32,16 @@ vi.mock("@/lib/supabase", () => ({ supabase: { from: (t) => consulta(t) } }));
 
 import { listarPedidosDelivery, carregarItensPedido, semColunasNovas } from "./deliveryPedidos";
 
-beforeEach(() => { pedidas.length = 0; recusaColunaNova = true; });
+beforeEach(() => { pedidas.length = 0; recusaColunaNova = true; recusaAgendado = true; });
 
 describe("leitura do painel antes da migration 20270204", () => {
   it("lista os pedidos sem as colunas novas quando o banco ainda não as tem", async () => {
     const { data, error } = await listarPedidosDelivery();
     expect(error).toBeNull();
     expect(data).toHaveLength(1);
-    expect(pedidas).toHaveLength(2);
-    expect(pedidas[1].campos).not.toMatch(/cartao_tipo/);
-    expect(pedidas[1].campos).toMatch(/forma_pagamento/);
+    expect(pedidas).toHaveLength(3);
+    expect(pedidas[2].campos).not.toMatch(/cartao_tipo|agendado_para|comecar_em/);
+    expect(pedidas[2].campos).toMatch(/forma_pagamento/);
   });
 
   it("carrega os itens sem escolhas_texto quando a coluna ainda não existe", async () => {
@@ -47,14 +51,26 @@ describe("leitura do painel antes da migration 20270204", () => {
     expect(pedidas[1].campos).not.toMatch(/escolhas_texto/);
   });
 
-  it("com a migration aplicada, lê uma vez só, com as colunas novas", async () => {
+  it("antes da 20270420, perde só as colunas do agendado: o crédito ou débito continua no cartão", async () => {
     recusaColunaNova = false;
+    const { data, error } = await listarPedidosDelivery();
+    expect(error).toBeNull();
+    expect(data).toHaveLength(1);
+    expect(pedidas).toHaveLength(2);
+    expect(pedidas[1].campos).not.toMatch(/agendado_para|comecar_em/);
+    expect(pedidas[1].campos).toMatch(/cartao_tipo/);
+  });
+
+  it("com as migrations aplicadas, lê uma vez só, com as colunas novas", async () => {
+    recusaColunaNova = false;
+    recusaAgendado = false;
     await listarPedidosDelivery();
     expect(pedidas).toHaveLength(1);
     expect(pedidas[0].campos).toMatch(/cartao_tipo/);
+    expect(pedidas[0].campos).toMatch(/agendado_para,comecar_em/);
   });
 
-  it("semColunasNovas tira só as duas colunas novas", () => {
-    expect(semColunasNovas("id,cartao_tipo,total,escolhas_texto")).toBe("id,total");
+  it("semColunasNovas tira só as colunas pedidas", () => {
+    expect(semColunasNovas("id,cartao_tipo,total,escolhas_texto", ["cartao_tipo", "escolhas_texto"])).toBe("id,total");
   });
 });

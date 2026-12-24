@@ -14,6 +14,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -86,7 +87,7 @@ const telaCheiaDeErro = () => screen.queryByText(/não conseguimos carregar os p
 const faixaDeErro = () => screen.queryByText(/não conseguimos atualizar agora/i);
 
 async function montar() {
-  render(<DeliveryView notify={vi.fn()} />);
+  render(<DeliveryView notify={vi.fn()} />, { wrapper: MemoryRouter });
   // A view carrega cardápio e config no mount; sem esperar, o React reclama.
   await screen.findByText(/pedido em andamento|nenhum pedido em andamento/i);
 }

@@ -4,6 +4,7 @@ export { formatarReais };
 import { normalizarTexto } from "@/features/importacao/regras/planilha";
 import { ehCategoriaFixa } from "@/features/cardapio/regras/categoriasProduto";
 import { normalizarHorario } from "@/features/delivery/regras/deliveryHorario";
+import { OPCOES_DE_DIAS } from "@/features/delivery/regras/agendamento";
 import { apenasDigitosTelefone, mascararTelefone, telefoneValido } from "@/lib/telefone";
 
 // Regras puras da administração do delivery: publicação, filtros, faixas de taxa, distância, subgrupos e formatação.
@@ -296,6 +297,10 @@ export function sanitizarConfig(config) {
     // apagaria o número salvo sem ninguém pedir: a tela recusa antes
     // (validarWhatsappDaLoja) e o CHECK do banco (20270308) recusa depois.
     whatsapp_loja: apenasDigitosTelefone(config?.whatsapp_loja) || null,
+    // Agendar com a loja fechada (rodada 300): até quantos dias à frente. Só os
+    // três prazos da tela, que são os do CHECK do banco (20270420); o resto é
+    // desligado, que é como nasce.
+    agendar_dias: OPCOES_DE_DIAS.some((o) => o.dias === config?.agendar_dias) ? config.agendar_dias : null,
   };
 }
 

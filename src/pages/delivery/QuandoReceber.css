@@ -1,0 +1,55 @@
+/**
+ * QuandoReceber: o dia e a hora do pedido agendado. Decisão 018 (CSS separado do
+ * JSX) e decisão 023 (`.css` puro, cor sempre pela variável --gm-*).
+ *
+ * O painel com rodapé fixo é o do produto (vitrine.css): a lista de horários rola
+ * e o botão de seguir continua à vista.
+ */
+
+.quando__dias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--gm-border);
+}
+
+/* Três por linha no celular: alvo do tamanho do polegar, sem rolar muito. */
+.quando__horas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+}
+
+/* O mesmo desenho das duas respostas de "Crédito ou débito?". */
+.quando__opcao {
+  min-height: 52px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 2px solid var(--gm-border);
+  background: var(--gm-surface);
+  /* Botão não herda a cor do documento (o navegador aplica `buttontext`). */
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.quando__opcao--ativa {
+  border-color: var(--gm-accent);
+  background: color-mix(in srgb, var(--gm-accent) 12%, transparent);
+  color: var(--gm-accent);
+}
+
+.quando__madrugada {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gm-muted);
+}
+
+.btn.quando__seguir {
+  justify-content: center;
+}

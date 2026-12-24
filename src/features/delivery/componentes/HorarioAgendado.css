@@ -1,0 +1,42 @@
+/* O dia e a hora do pedido agendado, no computador e no celular
+   (HorarioAgendado.jsx). Cor sempre pela variável --gm-* (decisão 023). */
+.horario-agendado {
+  --horario-cor: var(--gm-muted);
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--horario-cor) 35%, transparent);
+  background: color-mix(in srgb, var(--horario-cor) 8%, transparent);
+  color: var(--gm-text);
+}
+.horario-agendado--hora { --horario-cor: var(--gm-warn); }
+.horario-agendado--atrasado { --horario-cor: var(--gm-red); }
+
+.horario-agendado__quando {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.horario-agendado__dia {
+  font-size: 16px;
+  font-weight: 700;
+}
+.horario-agendado__hora {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.horario-agendado__falta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.horario-agendado__falta svg {
+  flex: none;
+  color: var(--horario-cor);
+}

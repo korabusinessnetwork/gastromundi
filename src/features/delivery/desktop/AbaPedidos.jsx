@@ -5,6 +5,7 @@ import { statusLabel, ehTerminal, agruparPorStatus, cancelarPedido, carregarIten
 import { useAvancarPedidoDelivery } from "@/features/delivery/hooks/useAvancarPedidoDelivery";
 import { usePainelDePedidosAberto } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { focoRecente } from "@/features/delivery/regras/focoDoPedido";
+import { STATUS_AGENDADO } from "@/features/delivery/regras/agendamento";
 import { notificacoesSuportadas, permissaoNotificacao, pedirPermissaoNotificacao } from "@/features/delivery/regras/deliveryAlertas";
 import { baseCorStatus, cssCor } from "./corStatus";
 import CardPedido from "./CardPedido";
@@ -18,6 +19,12 @@ import { useSessao } from "@/context/AppContext";
 
 // Por quanto tempo o cartão aberto pelo aviso de pedido novo fica destacado.
 const DESTAQUE_MS = 8000;
+
+/** "2 pedidos em andamento, 1 agendado": o agendado ainda não começou. */
+function resumoDoQuadro(abertos, agendados) {
+  const andamento = abertos > 0 ? `${abertos} pedido${abertos !== 1 ? "s" : ""} em andamento` : "Nenhum pedido em andamento";
+  return agendados > 0 ? `${andamento}, ${agendados} agendado${agendados !== 1 ? "s" : ""}` : andamento;
+}
 
 export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entregadores = [] }) {
   const { pedidos, carregando, erro, recarregar } = usePedidosDelivery();
@@ -90,9 +97,41 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- o `tick` força o cálculo de tempos em tempos, para o "há X min" de cada cartão andar sem pedido novo
   const colunas = useMemo(() => agruparPorStatus(pedidos), [pedidos, tick]);
+  const agendados = useMemo(() => pedidos.filter((p) => p?.status === STATUS_AGENDADO).length, [pedidos]);
   const abertos = useMemo(
-    () => pedidos.filter((p) => !ehTerminal(p?.status ?? "recebido")).length,
-    [pedidos]
+    () => pedidos.filter((p) => !ehTerminal(p?.status ?? "recebido")).length - agendados,
+    [pedidos, agendados]
+  );
+
+  // A confirmação no WhatsApp, ao aceitar, ao começar um agendado e ao sair para
+  // entrega. Só abre quando o dono ligou a chave e quando há telefone utilizável:
+  // aba que se abre sozinha sem nada dentro é pior que aba nenhuma.
+  const abrirWhatsapp = useCallback(
+    async (pedido, status) => {
+      if (!config?.whatsapp_no_aceite) return;
+      // A mensagem é a do estado em que o pedido ACABOU de entrar, não a
+      // do estado em que estava — quem acabou de sair para entrega não
+      // pode receber "recebemos seu pedido".
+      //
+      // Os itens são buscados aqui: a confirmação vale muito mais com a
+      // lista do que sem ela, e é justamente na confirmação que o cliente
+      // pega o item trocado enquanto ainda dá para refazer na cozinha.
+      // Falha ao buscar não impede o aviso — ele sai sem a lista.
+      const { data: itensDoPedido } = await carregarItensPedido(pedido.id);
+      const link = linkWhatsAppDoPedido(
+        { ...pedido, status },
+        {
+          nome: tenant?.nome,
+          tempoPreparo: config?.tempo_preparo_min,
+          entregador: entregadores.find(
+            (e) => String(e.id) === String(pedido.entregador_id),
+          )?.nome,
+        },
+        itensDoPedido ?? [],
+      );
+      if (link) window.open(link, "_blank", "noopener,noreferrer");
+    },
+    [config, tenant, entregadores]
   );
 
   const avancar = useCallback(
@@ -108,32 +147,8 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
 
       // Aceitar é o momento em que o cliente ainda não sabe se a loja viu o
       // pedido dele — é a angústia dos primeiros minutos. A confirmação
-      // abre escrita, para o operador conferir e enviar num toque. Só abre
-      // quando o dono ligou a chave e quando há telefone utilizável: aba
-      // que se abre sozinha sem nada dentro é pior que aba nenhuma.
-      if (config?.whatsapp_no_aceite && (proximo === "em_preparo" || proximo === "saiu_entrega")) {
-        // A mensagem é a do estado em que o pedido ACABOU de entrar, não a
-        // do estado em que estava — quem acabou de sair para entrega não
-        // pode receber "recebemos seu pedido".
-        //
-        // Os itens são buscados aqui: a confirmação vale muito mais com a
-        // lista do que sem ela, e é justamente na confirmação que o cliente
-        // pega o item trocado enquanto ainda dá para refazer na cozinha.
-        // Falha ao buscar não impede o aviso — ele sai sem a lista.
-        const { data: itensDoPedido } = await carregarItensPedido(pedido.id);
-        const link = linkWhatsAppDoPedido(
-          { ...pedido, status: proximo },
-          {
-            nome: tenant?.nome,
-            tempoPreparo: config?.tempo_preparo_min,
-            entregador: entregadores.find(
-              (e) => String(e.id) === String(pedido.entregador_id),
-            )?.nome,
-          },
-          itensDoPedido ?? [],
-        );
-        if (link) window.open(link, "_blank", "noopener,noreferrer");
-      }
+      // abre escrita, para o operador conferir e enviar num toque.
+      if (proximo === "em_preparo" || proximo === "saiu_entrega") await abrirWhatsapp(pedido, proximo);
 
       aviso(
         proximo === "entregue"
@@ -143,7 +158,22 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
       );
       await recarregar();
     },
-    [aviso, recarregar, avancarPedido, config, tenant, entregadores]
+    [aviso, recarregar, avancarPedido, abrirWhatsapp]
+  );
+
+  // O agendado começou (o botão dele é o ComecarPreparo, que fala com o banco).
+  // Se foi outro aparelho, a confirmação ao cliente já saiu de lá.
+  const aoComecar = useCallback(
+    async (pedido, { jaComecou }) => {
+      if (jaComecou) {
+        aviso(`O pedido ${pedido.numero} já tinha sido começado em outro aparelho.`, "info");
+      } else {
+        await abrirWhatsapp(pedido, "em_preparo");
+        aviso(`Pedido ${pedido.numero}: em preparo, foi para a cozinha.`, "ok");
+      }
+      await recarregar();
+    },
+    [aviso, recarregar, abrirWhatsapp]
   );
 
   const cancelar = useCallback(
@@ -180,9 +210,7 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
         <div className="delivery-view__pedidos-resumo">
           {carregando
             ? "Carregando pedidos…"
-            : abertos > 0
-              ? `${abertos} pedido${abertos !== 1 ? "s" : ""} em andamento`
-              : "Nenhum pedido em andamento"}
+            : resumoDoQuadro(abertos, agendados)}
         </div>
         <div className="delivery-view__pedidos-acoes">
           {central && (
@@ -297,6 +325,9 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
                           onAvancar={() => avancar(p)}
                           onCancelar={() => cancelar(p)}
                           onAtribuirEntregador={atribuir}
+                          operador={currentUser?.username}
+                          onComecou={(r) => aoComecar(p, r)}
+                          onErroAoComecar={(mensagem) => aviso(mensagem, "err")}
                         />
                       ))}
                     </div>
