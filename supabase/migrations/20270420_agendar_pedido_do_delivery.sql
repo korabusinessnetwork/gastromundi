@@ -29,12 +29,17 @@
 -- 5. criar_pedido_delivery (a da 20270302): 'agendar_para' {"dia", "hora"}
 --    faz o pedido nascer agendado, sem comanda. A comanda é montada uma vez, e
 --    quem grava é a delivery_lancar_comanda, também quando o agendado começa.
--- 6. comecar_pedido_agendado: cria a comanda e põe o pedido em preparo, numa
+-- 6. delivery_freio_do_agendado: três agendados em aberto por telefone e três por
+--    aparelho, e vinte em doze horas por endereço de rede. Os freios de sempre
+--    contam minutos, e à noite uma pessoa só juntava centenas (780, medido).
+-- 7. comecar_pedido_agendado: cria a comanda e põe o pedido em preparo, numa
 --    transação. O que acabou ou saiu do cardápio nesse meio tempo é avisado
---    antes, e a pessoa decide.
--- 7. delivery_status_transicao_check (a da 20270207): 'agendado' vai para
---    'em_preparo', só com a comanda criada, ou para 'cancelado'.
--- 8. meus_pedidos_delivery (a da 20270303): para quando o pedido é.
+--    antes, e a pessoa decide. O id da comanda (pending_id) é sorteado aqui: o
+--    agendado o guarda nulo.
+-- 8. delivery_status_transicao_check e delivery_pedido_so_operacao (as da
+--    20270207): 'agendado' vai para 'em_preparo' só com a comanda criada, e só
+--    pela função, ou para 'cancelado'.
+-- 9. meus_pedidos_delivery (a da 20270303): para quando o pedido é.
 --
 -- created_at DO AGENDADO: ao começar, passa a ser a hora em que o pedido entrou
 -- em preparo, e a hora em que o cliente pediu fica em agendado_em. É por
@@ -89,7 +94,7 @@ BEGIN
   ALTER TABLE public.delivery_pedidos
     ADD CONSTRAINT delivery_pedidos_agendado_completo
     CHECK (status <> 'agendado' OR (agendado_para IS NOT NULL AND comecar_em IS NOT NULL
-                                    AND comanda_agendada IS NOT NULL AND pending_id IS NOT NULL));
+                                    AND comanda_agendada IS NOT NULL));
 
   PERFORM set_config('lock_timeout', v_espera, true);
 END
@@ -342,6 +347,88 @@ $$;
 
 REVOKE ALL ON FUNCTION public.delivery_status_transicao_check() FROM PUBLIC, anon, authenticated;
 
+-- O que o app muda no pedido direto na tabela. Vem de 20270207 (a única
+-- definição). Entra o bloco do agendado: a comanda que a regra acima confere, quem
+-- tem token de caixa também cria em pending, vazia, e a cozinha receberia essa no
+-- lugar da verdadeira. Pela tela ou pela API, começar é só pela função, que roda
+-- como dona e sai na primeira linha.
+CREATE OR REPLACE FUNCTION public.delivery_pedido_so_operacao()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF current_user NOT IN ('authenticated', 'anon') THEN
+    RETURN NEW;
+  END IF;
+  IF OLD.status = 'agendado' AND NEW.status = 'em_preparo' THEN
+    RAISE EXCEPTION 'Este pedido é agendado. Toque em Começar o preparo para mandar para a cozinha.'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF (to_jsonb(NEW) - ARRAY['status', 'entregador_id', 'valor_entregador', 'entregador_pago_em', 'updated_at'])
+     IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['status', 'entregador_id', 'valor_entregador', 'entregador_pago_em', 'updated_at']) THEN
+    RAISE EXCEPTION 'No pedido do delivery, o painel só muda a etapa e o entregador. Valores, pagamento e dados do cliente ficam como o cliente pediu.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.delivery_pedido_so_operacao() FROM PUBLIC, anon, authenticated;
+
+-- ── O freio do agendado ────────────────────────────────────────────
+-- Os freios de todo pedido (delivery_rate_limit_check, no INSERT) contam minutos,
+-- feitos para a loja aberta, com alguém vendo. O agendado fica em aberto até o dia
+-- seguinte, então aqui conta o que ainda está em aberto: três por telefone e três
+-- por aparelho, nesta loja. Começar ou cancelar libera a vaga.
+--
+-- Telefone e aparelho se trocam, e por isso também o endereço de rede: vinte
+-- agendados em doze horas. É folgado porque escritório e rede de celular põem muita
+-- gente no mesmo endereço. Não há teto por loja de propósito: com ele, uma pessoa
+-- fecharia a agenda para os clientes de verdade.
+--
+-- A delivery_origens (20270127) guarda só a impressão, nunca o endereço, e as duas
+-- funções que escrevem nela apagam o que tem mais de uma hora de criado_em. A linha
+-- do agendado precisa durar doze, então entra com criado_em onze horas à frente, e a
+-- mesma limpeza a leva na hora certa, sem mexer naquelas funções. O '|agendado|' na
+-- impressão separa esta conta da do pedido e da avaliação.
+--
+-- Quem chama já está na fila da loja (a trava 'delivery_freio:'): dois pedidos
+-- juntos não contam a mesma vaga.
+CREATE OR REPLACE FUNCTION public.delivery_freio_do_agendado(p_tenant uuid, p_telefone text, p_aparelho text)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_origem text := public.delivery_origem_do_freio();
+BEGIN
+  IF (SELECT count(*) FROM public.delivery_pedidos p
+       WHERE p.tenant_id = p_tenant AND p.status = 'agendado' AND p.cliente_telefone = p_telefone) >= 3
+     OR (SELECT count(*) FROM public.delivery_pedidos p
+          WHERE p.tenant_id = p_tenant AND p.status = 'agendado' AND p.dispositivo_hash = p_aparelho) >= 3 THEN
+    RAISE EXCEPTION 'Você já tem 3 pedidos agendados aqui. Para marcar mais, fale com o estabelecimento.'
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  IF v_origem IS NOT NULL THEN
+    v_origem := md5(p_tenant::text || '|agendado|' || v_origem);
+    IF (SELECT count(*) FROM public.delivery_origens o
+         WHERE o.tenant_id = p_tenant AND o.origem_hash = v_origem
+           AND o.criado_em > now() - interval '1 hour') >= 20 THEN
+      RAISE EXCEPTION 'Muitos pedidos feitos daqui em pouco tempo. Aguarde alguns minutos e tente de novo, ou fale com o estabelecimento.'
+        USING ERRCODE = 'check_violation';
+    END IF;
+    INSERT INTO public.delivery_origens (tenant_id, origem_hash, criado_em)
+    VALUES (p_tenant, v_origem, now() + interval '11 hours');
+  END IF;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.delivery_freio_do_agendado(uuid, text, text) FROM PUBLIC, anon, authenticated, service_role;
+
 -- ── 6. O cardápio ──────────────────────────────────────────────────
 -- Vem de 20270307 (a última definição). Entra só o bloco da abertura, no fim.
 CREATE OR REPLACE FUNCTION public.cardapio_publico(p_slug text)
@@ -485,9 +572,9 @@ GRANT EXECUTE ON FUNCTION public.cardapio_publico(text) TO anon, authenticated;
 
 -- ── 7. O pedido ────────────────────────────────────────────────────
 -- Vem de 20270302 (a última definição). Mudam: a conferência do horário
--- marcado, o dia do número, o status e as colunas do agendado, e a comanda, que
--- é montada antes do INSERT e gravada pela delivery_lancar_comanda. O resto é o
--- mesmo texto.
+-- marcado, o freio do agendado, o dia do número, o status e as colunas do
+-- agendado, e a comanda, que é montada antes do INSERT e gravada pela
+-- delivery_lancar_comanda. O resto é o mesmo texto.
 CREATE OR REPLACE FUNCTION public.criar_pedido_delivery(p_slug text, p_payload jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -1160,6 +1247,9 @@ BEGIN
   -- chamam pelo final, e "003" de anteontem confundiria com o "003" de hoje.
   IF v_marcado IS NOT NULL THEN
     v_dia := to_char(v_marcado, 'YYMMDD');
+    -- A comanda dele ainda não existe, e o id é sorteado ao começar: guardado no
+    -- pedido, que a equipe lê, outra pessoa criaria antes uma comanda com ele.
+    v_pending_id := NULL;
   END IF;
 
   -- A comanda, montada uma vez só. O nome dela leva o número, no laço abaixo.
@@ -1191,6 +1281,10 @@ BEGIN
   -- valendo para os outros caminhos de INSERT. Nenhuma escrita acontece
   -- antes deste ponto, então a fila não cruza com outra trava.
   PERFORM pg_advisory_xact_lock(hashtextextended('delivery_freio:' || v_tenant::text, 0));
+
+  IF v_marcado IS NOT NULL THEN
+    PERFORM public.delivery_freio_do_agendado(v_tenant, v_telefone, v_dispositivo_hash);
+  END IF;
 
   FOR v_try IN 1..8 LOOP
     SELECT COALESCE(max(split_part(numero, '-', 2)::int), 0) + v_try
@@ -1528,6 +1622,10 @@ DECLARE
   v_tenant uuid := public.tenant_atual_id();
   v_pedido public.delivery_pedidos;
   v_falta  jsonb;
+  -- Sorteado agora, e não na hora do pedido: ninguém o conhece antes de a comanda
+  -- existir, então não há como criar outra no lugar dela, nem travar o botão com
+  -- uma comanda de outra loja (o id de pending é um só para todas).
+  v_pending_id text := 'dlv_' || replace(gen_random_uuid()::text, '-', '');
 BEGIN
   IF v_tenant IS NULL
      OR COALESCE(auth.jwt() -> 'app_metadata' ->> 'gastro_role', '') NOT IN ('caixa', 'gerente', 'admin') THEN
@@ -1569,9 +1667,9 @@ BEGIN
     END IF;
   END IF;
 
-  PERFORM public.delivery_lancar_comanda(v_tenant, v_pedido.pending_id, v_pedido.comanda_agendada, now());
+  PERFORM public.delivery_lancar_comanda(v_tenant, v_pending_id, v_pedido.comanda_agendada, now());
   UPDATE public.delivery_pedidos
-     SET status = 'em_preparo', created_at = now(), updated_at = now()
+     SET status = 'em_preparo', pending_id = v_pending_id, created_at = now(), updated_at = now()
    WHERE id = v_pedido.id AND tenant_id = v_tenant;
 
   RETURN jsonb_build_object('ok', true, 'ja_comecou', false);
@@ -1606,8 +1704,18 @@ BEGIN
   END IF;
   IF position('public.delivery_janelas(v_cfg.horario, v_cfg.tempo_preparo_min, v_cfg.agendar_dias' in v_pedido) = 0
      OR position('IF v_agendado_para IS NULL THEN' in v_pedido) = 0
-     OR position('INSERT INTO public.pending' in v_pedido) > 0 THEN
-    RAISE EXCEPTION 'Agendar pedido: o pedido não confere o horário marcado, ou cria a comanda do agendado.';
+     OR position('INSERT INTO public.pending' in v_pedido) > 0
+     OR position('PERFORM public.delivery_freio_do_agendado(v_tenant, v_telefone, v_dispositivo_hash)' in v_pedido) = 0 THEN
+    RAISE EXCEPTION 'Agendar pedido: o pedido não confere o horário marcado, não passa pelo freio do agendado, ou cria a comanda dele.';
+  END IF;
+  -- Começar é só pela função. O gatilho decide por current_user: como dono, ele
+  -- deixaria todos passarem.
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger
+                  WHERE tgname = 'delivery_pedidos_so_operacao' AND tgrelid = 'public.delivery_pedidos'::regclass
+                    AND tgfoid = 'public.delivery_pedido_so_operacao()'::regprocedure AND tgenabled <> 'D')
+     OR (SELECT p.prosecdef OR position('OLD.status = ''agendado'' AND NEW.status = ''em_preparo''' in p.prosrc) = 0
+           FROM pg_proc p WHERE p.oid = 'public.delivery_pedido_so_operacao()'::regprocedure) THEN
+    RAISE EXCEPTION 'Agendar pedido: o app ainda começa o pedido agendado direto na tabela.';
   END IF;
 
   -- A regra, executada: sexta das 22:00 à 01:00, vista na quinta ao meio-dia.
@@ -1630,6 +1738,8 @@ BEGIN
      OR has_function_privilege('authenticated', 'public.delivery_lancar_comanda(uuid, text, jsonb, timestamptz)', 'EXECUTE')
      OR has_function_privilege('anon', 'public.delivery_lancar_comanda(uuid, text, jsonb, timestamptz)', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.delivery_em_falta(uuid, uuid)', 'EXECUTE')
+     OR has_function_privilege('anon', 'public.delivery_freio_do_agendado(uuid, text, text)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.delivery_freio_do_agendado(uuid, text, text)', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.delivery_janelas(jsonb, integer, integer, timestamp)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Agendar pedido: as permissões das funções mudaram.';
   END IF;

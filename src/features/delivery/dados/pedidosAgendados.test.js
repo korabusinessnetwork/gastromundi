@@ -119,7 +119,15 @@ describe("começar o preparo", () => {
     expect(mensagemFalhaAoComecar({ code: "42501", message: "O estabelecimento está bloqueado pela mensalidade." })).toMatch(/mensalidade/);
     expect(mensagemFalhaAoComecar({ code: "42501", message: "x" })).toMatch(/caixa ou da gerência/);
     expect(mensagemFalhaAoComecar({ code: "55000" })).toMatch(/cancelado/);
-    expect(mensagemFalhaAoComecar({ message: "Failed to fetch" })).toBe("Não foi possível começar este pedido. Ele continua agendado, tente de novo.");
+    // Recusa do banco: nada foi gravado, e dá para dizer isso.
+    expect(mensagemFalhaAoComecar({ code: "57014", message: "canceling statement due to statement timeout" })).toBe("Não foi possível começar este pedido. Ele continua agendado, tente de novo.");
+  });
+
+  it("sem resposta do banco, não afirma que o pedido continua agendado: ele pode ter começado", () => {
+    const semResposta = "A conexão falhou e não deu para confirmar. Se o pedido sair desta lista, ele já foi para a cozinha.";
+    // O que o supabase-js devolve com a rede caída: código vazio. E a resposta que não veio inteira.
+    expect(mensagemFalhaAoComecar({ code: "", message: "TypeError: Failed to fetch" })).toBe(semResposta);
+    expect(mensagemFalhaAoComecar(new Error("Resposta inesperada do servidor."))).toBe(semResposta);
   });
 });
 

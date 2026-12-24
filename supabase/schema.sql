@@ -1556,7 +1556,7 @@ CREATE TABLE public.delivery_pedidos (
   -- agendado (20270420) | recebido | em_preparo | saiu_entrega | entregue | cancelado;
   -- quem garante o caminho é delivery_status_transicao_check
   status               text NOT NULL DEFAULT 'recebido',
-  pending_id           text,
+  pending_id           text,  -- a comanda em pending; nulo no agendado, que só a ganha ao começar (20270420)
   created_at           timestamptz NOT NULL DEFAULT now(),
   updated_at           timestamptz NOT NULL DEFAULT now(),
   entrega_lat          numeric,  -- 20260810
@@ -1580,7 +1580,7 @@ CREATE TABLE public.delivery_pedidos (
   comanda_agendada     jsonb,        -- a comanda pronta ("Delivery 261226-001, para 12:30"), até comecar_pedido_agendado levá-la para pending
   CONSTRAINT delivery_pedidos_agendado_completo
     CHECK (status <> 'agendado' OR (agendado_para IS NOT NULL AND comecar_em IS NOT NULL
-                                    AND comanda_agendada IS NOT NULL AND pending_id IS NOT NULL))
+                                    AND comanda_agendada IS NOT NULL))
 );
 
 CREATE TABLE public.delivery_pedido_itens (
@@ -1808,13 +1808,14 @@ CREATE TABLE public.pautas (
 -- permissiva, sem acesso de anon, authenticated nem service_role. Quem
 -- escreve e lê é o freio delivery_rate_limit_check (SECURITY DEFINER).
 -- LGPD: guarda md5(estabelecimento | endereço de rede), nunca o endereço,
--- e apaga o que passa de uma hora.
+-- e apaga o que passa de uma hora. O pedido agendado deixa outra impressão, por
+-- doze horas (delivery_freio_do_agendado, 20270420: vinte por endereço).
 
 CREATE TABLE public.delivery_origens (
   id           bigserial   PRIMARY KEY,
   tenant_id    uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
   origem_hash  text        NOT NULL,   -- md5(tenant_id | endereço de rede)
-  criado_em    timestamptz NOT NULL DEFAULT now(),
+  criado_em    timestamptz NOT NULL DEFAULT now(),  -- no agendado, onze horas à frente: a limpeza de uma hora o leva em doze
   sem_aparelho boolean     NOT NULL DEFAULT false  -- 20270207: pedido sem aparelho conta num balde comum por origem
 );
 
@@ -1928,7 +1929,10 @@ CREATE TABLE public.vigia_conferencias (
 -- comecar_pedido_agendado(p_pedido_id uuid, p_mesmo_assim boolean) → 20270420
 --   (o pedido agendado do delivery vai para a cozinha: caixa, gerente ou administrador ativo no cadastro e mensalidade
 --    em dia; cria a comanda e põe em preparo na mesma transação; com algo que acabou ou saiu do cardápio, devolve os
---    nomes e não começa até a pessoa confirmar; dois aparelhos juntos criam uma comanda só)
+--    nomes e não começa até a pessoa confirmar; dois aparelhos juntos criam uma comanda só. É o único caminho: direto na
+--    tabela, delivery_pedido_so_operacao recusa)
+-- delivery_freio_do_agendado(uuid, text, text) → 20270420 (só o servidor, chamada pela criar_pedido_delivery: três
+--   agendados em aberto por telefone, três por aparelho e vinte em doze horas por endereço de rede, em cada loja)
 -- delivery_janelas(jsonb, integer, integer, timestamp) / delivery_abertura(jsonb, text, integer, integer, timestamptz) /
 -- delivery_faixas_do_horario(jsonb) → 20270420 (só o servidor: que horários dá para agendar e quando a loja abre, do
 --   mesmo config_delivery.horario que a delivery_aberto_agora lê; com a loja aberta, só o que ainda dá tempo de preparar;

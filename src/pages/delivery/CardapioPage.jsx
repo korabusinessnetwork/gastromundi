@@ -305,6 +305,9 @@ export default function CardapioPage() {
   useEffect(() => {
     if (agenda) setViuFechada(true);
   }, [agenda]);
+  // A loja que parou de agendar no meio diz isso na folha do horário, em vez de um
+  // pagamento que o servidor recusaria.
+  const depoisDaEntrega = agenda || (viuFechada && !aberto) ? "horario" : "pagamento";
   const situacao = situacaoDoHorario({ aberto, janelas, marcado, recusado: marcado?.recusado });
   // Sem poder pedir, a barra da sacola não existe: o pedido refeito entraria
   // escondido. O botão trava e diz por quê.
@@ -626,11 +629,10 @@ export default function CardapioPage() {
           dados={entrega}
           permiteRetirada={!!cardapio.permite_retirada}
           enderecoRetirada={cardapio.endereco_retirada ?? ""}
+          escolheHorario={depoisDaEntrega === "horario"}
           onMudar={(patch) => setEntrega((d) => ({ ...d, ...patch }))}
           onVoltar={() => setTela("sacola")}
-          // A loja que parou de agendar no meio diz isso na folha do horário, em vez
-          // de um pagamento que o servidor recusaria.
-          onAvancar={() => setTela(agenda || (viuFechada && !aberto) ? "horario" : "pagamento")}
+          onAvancar={() => setTela(depoisDaEntrega)}
         />
       )}
 

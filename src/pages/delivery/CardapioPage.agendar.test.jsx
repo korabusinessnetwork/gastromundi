@@ -89,19 +89,24 @@ const relerCardapio = async (c) => {
 const botao = (nome) => screen.getByRole("button", { name: nome });
 const tocar = (user, nome) => user.click(botao(nome));
 
-/** Da sacola até depois da entrega, indo buscar no local. */
-async function passarPelaEntrega(user) {
+const ESCOLHER_HORARIO = "Escolher o dia e o horário";
+/** Da sacola até a folha da entrega preenchida, indo buscar no local. */
+async function preencherEntrega(user) {
   await tocar(user, "Ver a sacola");
   await tocar(user, /Ir para a entrega/);
   await tocar(user, /Retirar no local/);
   await user.type(screen.getByLabelText("Seu nome"), "Ana");
   await user.type(screen.getByLabelText("Telefone"), "11912345678");
-  await tocar(user, "Ir para o pagamento");
+}
+/** E o botão dela, que diz qual é o próximo passo. */
+async function passarPelaEntrega(user, proximo = ESCOLHER_HORARIO) {
+  await preencherEntrega(user);
+  await tocar(user, proximo);
 }
 const escolher = async (user, dia, hora) => {
   await tocar(user, dia);
   await tocar(user, hora);
-  await tocar(user, "Ir para o pagamento");
+  await tocar(user, new RegExp(`^Seguir com ${dia.toLowerCase()}, ${hora}`));
 };
 const enviado = () => m.enviar.mock.calls.at(-1)[1];
 
@@ -126,7 +131,7 @@ describe("a loja fechada diz quando abre", () => {
     comCardapio(ABERTA);
     const user = await abrir();
     expect(screen.getByText("Aberto agora")).toBeInTheDocument();
-    await passarPelaEntrega(user);
+    await passarPelaEntrega(user, "Ir para o pagamento");
     await tocar(user, "Dinheiro");
     await tocar(user, /Confirmar pedido/);
     expect(enviado()).not.toHaveProperty("agendar_para");
@@ -156,7 +161,9 @@ describe("agendar com a loja fechada", () => {
     expect(screen.queryByRole("button", { name: "18:30" })).toBeNull();
     await tocar(user, "11:30");
     expect(botao("11:30")).toHaveAttribute("aria-pressed", "true");
-    await tocar(user, "Ir para o pagamento");
+    // Olhar outro dia não perde a escolha, nem esconde qual ela é.
+    await tocar(user, "Hoje");
+    await tocar(user, "Seguir com amanhã, 11:30");
 
     expect(screen.getByText("amanhã, 11:30")).toBeInTheDocument();
     await tocar(user, "Dinheiro");
@@ -184,6 +191,28 @@ describe("agendar com a loja fechada", () => {
   });
 });
 
+// Ajuste 3 da revisão: os freios do agendado contam os que ainda estão em aberto.
+describe("o cliente já tem três pedidos agendados", () => {
+  it("lê o porquê no pagamento, com a sacola e o horário como estavam", async () => {
+    comCardapio(AGENDA);
+    const user = await abrir();
+    await passarPelaEntrega(user);
+    await escolher(user, "Amanhã", "11:30");
+    await tocar(user, "Dinheiro");
+    const RECUSA = "Você já tem 3 pedidos agendados aqui. Para marcar mais, fale com o estabelecimento.";
+    m.enviar.mockResolvedValueOnce({ data: null, error: { code: "23514", message: RECUSA } });
+    await tocar(user, /Agendar para amanhã, 11:30/);
+    await act(async () => {});
+    expect(screen.getByText(RECUSA)).toBeInTheDocument();
+    expect(screen.getByText("amanhã, 11:30")).toBeInTheDocument();
+    expect(naSacola()).toBe(1);
+    // A loja cancelou um: o mesmo botão manda.
+    await tocar(user, /Agendar para amanhã, 11:30/);
+    expect(enviado().agendar_para).toEqual({ dia: "2027-04-21", hora: "11:30" });
+    expect(screen.getByText("Pedido agendado!")).toBeInTheDocument();
+  });
+});
+
 describe("a loja abre com o cliente na tela", () => {
   it("quem já marcou continua marcado, e só vai para agora se pedir", async () => {
     comCardapio(AGENDA);
@@ -208,6 +237,17 @@ describe("a loja abre com o cliente na tela", () => {
     await tocar(user, "Quero para agora");
     await tocar(user, /Confirmar pedido/);
     expect(enviado()).not.toHaveProperty("agendar_para");
+  });
+
+  it("na folha da entrega o botão diz o próximo passo, e muda quando a loja abre", async () => {
+    comCardapio(AGENDA);
+    const user = await abrir();
+    await preencherEntrega(user);
+    expect(botao(ESCOLHER_HORARIO)).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Ir para o pagamento" })).toBeNull();
+    await relerCardapio(ABERTA);
+    await tocar(user, "Ir para o pagamento");
+    expect(screen.getByRole("heading", { name: "Pagamento" })).toBeInTheDocument();
   });
 
   it("abriu antes de ele chegar na escolha do horário: o pagamento diz que o pedido vai para agora", async () => {
@@ -254,7 +294,7 @@ describe("a loja fecha com o cliente na tela", () => {
   it("o servidor recusa o pedido para agora, e a tela oferece marcar, sem perder nada", async () => {
     comCardapio(ABERTA);
     const user = await abrir();
-    await passarPelaEntrega(user);
+    await passarPelaEntrega(user, "Ir para o pagamento");
     await tocar(user, "Dinheiro");
     m.enviar.mockResolvedValueOnce({ data: null, error: { code: "P0001", message: "Estabelecimento fechado para pedidos no momento." } });
     comCardapio(AGENDA);
@@ -331,13 +371,9 @@ describe("o horário escolhido deixa de valer", () => {
   it("desligou antes, na folha da entrega: também não vai para um pagamento que o servidor recusaria", async () => {
     comCardapio(AGENDA);
     const user = await abrir();
-    await tocar(user, "Ver a sacola");
-    await tocar(user, /Ir para a entrega/);
-    await tocar(user, /Retirar no local/);
-    await user.type(screen.getByLabelText("Seu nome"), "Ana");
-    await user.type(screen.getByLabelText("Telefone"), "11912345678");
+    await preencherEntrega(user);
     await relerCardapio(SO_DIZ_QUANDO_ABRE);
-    await tocar(user, "Ir para o pagamento");
+    await tocar(user, ESCOLHER_HORARIO);
     expect(screen.queryByRole("heading", { name: "Pagamento" })).toBeNull();
     expect(screen.getByText(/não está aceitando pedido agendado agora/)).toBeInTheDocument();
   });

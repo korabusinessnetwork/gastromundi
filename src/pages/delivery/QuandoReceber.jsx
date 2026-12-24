@@ -4,7 +4,8 @@
 //
 // Intuitivo porque são dois toques: o dia, em palavras ("Hoje", "Amanhã"), e a
 // hora, em botões grandes. Só aparece horário que a loja aceita, então não há o
-// que digitar nem o que errar, e o botão de seguir só acende com a escolha feita.
+// que digitar nem o que errar, e o botão de seguir só acende com a escolha feita e
+// diz qual ela é: olhando outro dia, a hora escolhida não está mais na tela.
 // A lista vem pronta do servidor, na hora da loja. Se ela esvazia com a folha na
 // tela, a folha diz qual dos dois foi: a loja abriu, ou parou de agendar.
 // ──────────────────────────────────────────────────────────────────
@@ -102,7 +103,7 @@ export default function QuandoReceber({ janelas, aberto, abre, hoje, marcado, re
             </button>
           ) : (
             <button className="btn btn--primario quando__seguir" onClick={onAvancar} disabled={!semHorarios && !vale}>
-              {semHorarios || vale ? "Ir para o pagamento" : "Escolha o horário"}
+              {semHorarios ? "Ir para o pagamento" : vale ? `Seguir com ${textoDoHorario(marcado, hoje)}` : "Escolha o horário"}
             </button>
           )}
         </div>

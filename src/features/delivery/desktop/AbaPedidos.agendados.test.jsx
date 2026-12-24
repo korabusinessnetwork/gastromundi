@@ -3,7 +3,7 @@
 // Rodada 300: o pedido agendado no quadro do computador. Grupo próprio, na ordem
 // do horário, com o dia e a hora grandes, sem os botões do pedido de sempre.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, act, fireEvent, within } from "@testing-library/react";
+import { render, screen, act, cleanup, fireEvent, within } from "@testing-library/react";
 
 vi.mock("@/lib/supabase", async () => {
   const { createMockSupabase } = await import("@/test/mockSupabase");
@@ -40,14 +40,15 @@ let aviso;
 async function montar(pedidos, { isAdmin = true, role = "admin" } = {}) {
   recarregar = vi.fn(async () => {});
   aviso = vi.fn();
-  const lista = { pedidos, carregando: false, erro: null, recarregar };
-  await act(async () => {
-    render(
-      <CentralPedidosDelivery.Provider value={{ lista, avisados: [], registrarPainelAberto: () => () => {} }}>
-        <AbaPedidos isAdmin={isAdmin} aviso={aviso} currentUser={{ username: "dono", role, permissions: getPermissions(role) }} />
-      </CentralPedidosDelivery.Provider>,
-    );
-  });
+  const quadro = (lidos) => (
+    <CentralPedidosDelivery.Provider value={{ lista: { pedidos: lidos, carregando: false, erro: null, recarregar }, avisados: [], registrarPainelAberto: () => () => {} }}>
+      <AbaPedidos isAdmin={isAdmin} aviso={aviso} currentUser={{ username: "dono", role, permissions: getPermissions(role) }} />
+    </CentralPedidosDelivery.Provider>
+  );
+  let tela;
+  await act(async () => { tela = render(quadro(pedidos)); });
+  /** A releitura da central chegou com outra lista. */
+  return (lidos) => act(async () => { tela.rerender(quadro(lidos)); });
 }
 const cartao = (nome) => screen.getByText(nome).closest(".delivery-view__pedido");
 
@@ -146,6 +147,59 @@ describe("os agendados no quadro", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
     expect(aviso).toHaveBeenCalledWith("Este pedido foi cancelado em outro aparelho.", "err");
     expect(recarregar).toHaveBeenCalledTimes(1);
+  });
+
+  it("a resposta se perdeu: não afirma o estado, e o segundo toque conta como começado aqui, com a mensagem ao cliente", async () => {
+    config.atual = { whatsapp_no_aceite: true, tempo_preparo_min: 30 };
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    supabase.setRpcError("comecar_pedido_agendado", { code: "", message: "TypeError: Failed to fetch" });
+    await montar([ATRASADO]);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    expect(aviso).toHaveBeenLastCalledWith("A conexão falhou e não deu para confirmar. Se o pedido sair desta lista, ele já foi para a cozinha.", "err");
+    expect(recarregar).toHaveBeenCalledTimes(1);
+    supabase.setRpcError("comecar_pedido_agendado", null);
+    supabase.setRpcResult("comecar_pedido_agendado", { data: { ok: true, ja_comecou: true }, error: null });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    expect(aviso).toHaveBeenLastCalledWith("Pedido 270421-002: em preparo, foi para a cozinha.", "ok");
+    expect(open).toHaveBeenCalledTimes(1);
+    open.mockRestore();
+  });
+
+  it("a resposta se perdeu e a releitura mostra o pedido em preparo: diz que começou, sem abrir janela sozinha", async () => {
+    config.atual = { whatsapp_no_aceite: true, tempo_preparo_min: 30 };
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    supabase.setRpcError("comecar_pedido_agendado", { code: "", message: "TypeError: Failed to fetch" });
+    const reler = await montar([ATRASADO, TARDE]);
+    await act(async () => { fireEvent.click(within(cartao("Bia")).getByRole("button", { name: "Começar o preparo" })); });
+    aviso.mockClear();
+    await reler([{ ...ATRASADO, status: "em_preparo" }, TARDE]);
+    expect(aviso.mock.calls).toEqual([["Pedido 270421-002: em preparo, foi para a cozinha. Para avisar o cliente, toque em WhatsApp no cartão dele.", "ok"]]);
+    expect(open).not.toHaveBeenCalled();
+    await reler([{ ...ATRASADO, status: "saiu_entrega" }, TARDE]);
+    expect(aviso).toHaveBeenCalledTimes(1);
+    open.mockRestore();
+  });
+
+  it("a resposta se perdeu e o pedido foi cancelado em outro aparelho: diz isso", async () => {
+    supabase.setRpcError("comecar_pedido_agendado", { code: "", message: "TypeError: Failed to fetch" });
+    const reler = await montar([ATRASADO]);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    aviso.mockClear();
+    await reler([{ ...ATRASADO, status: "cancelado" }]);
+    expect(aviso.mock.calls).toEqual([["O pedido 270421-002 foi cancelado em outro aparelho.", "err"]]);
+  });
+
+  it("algo acabou: o Caixa, que não cancela daqui, lê a quem pedir; a gerência tem o botão no cartão", async () => {
+    supabase.setRpcResult("comecar_pedido_agendado", { data: { ok: false, em_falta: ["Bolo"] }, error: null });
+    await montar([ATRASADO], { isAdmin: false, role: "caixa" });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    expect(screen.getByText(/Se o cliente desistir, peça para a gerência cancelar em Delivery, Pedidos\./)).toBeInTheDocument();
+    cleanup();
+    await montar([ATRASADO]);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    expect(screen.getByText("Bolo")).toBeInTheDocument();
+    expect(screen.queryByText(/Se o cliente desistir/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Cancelar este pedido" })).toBeInTheDocument();
   });
 
   it("o Caixa com o Delivery liberado começa daqui também, como o banco deixa; o resto continua da gerência", async () => {

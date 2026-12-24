@@ -1,19 +1,31 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-// Rodada 300, ajuste 2 da revisão. O aviso da hora de começar, encolhido no X,
+// Rodada 300, ajustes 2 e 3 da revisão. O aviso da hora de começar, encolhido no X,
 // ficava numa caixa fixa da largura do celular: a parte transparente dos dois
 // lados engolia o toque, a seta Voltar parava de responder, e o Caixa só saía da
-// tela de cobrar perdendo a venda montada. O jsdom não calcula empilhamento nem
-// toque, então as duas regras são cobradas no CSS: a caixa em volta dos avisos não
-// recebe toque, e o encolhido é uma faixa que empurra a tela, sem cobrir nada.
-const css = (caminho) => readFileSync(join(__dirname, "..", caminho), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-/** As declarações da regra cujo seletor é exatamente este. */
-function regra(texto, seletor) {
-  const achada = texto.split("}").map((r) => r.split("{")).find(([s]) => s.trim().replace(/\s+/g, " ") === seletor);
-  return achada?.[1] ?? "";
+// tela de cobrar perdendo a venda montada. O encolhido virou uma faixa que empurra a
+// tela, e então a Frente de Caixa, com altura própria de janela inteira, passava do
+// fim da tela: o Finalizar comanda ficava cortado pela metade. O jsdom não calcula
+// empilhamento, toque nem altura, então as regras são cobradas no CSS: a caixa em
+// volta dos avisos não recebe toque, o encolhido é uma faixa que não cobre nada, e
+// toda tela com a altura da janela desconta a faixa.
+const SRC = join(__dirname, "..");
+const semComentario = (texto) => texto.replace(/\/\*[\s\S]*?\*\//g, "");
+const css = (caminho) => semComentario(readFileSync(join(SRC, caminho), "utf8"));
+const enxuto = (texto) => texto.trim().replace(/\s+/g, " ");
+
+/** As declarações de um CSS, uma por seletor, também as de dentro de @media. */
+function declaracoes(texto) {
+  return [...semComentario(texto).matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, seletores, corpo]) =>
+    seletores.split(/,(?![^(]*\))/).flatMap((seletor) =>
+      corpo.split(";").filter((d) => d.includes(":")).map((d) => ({
+        seletor: enxuto(seletor), prop: d.slice(0, d.indexOf(":")).trim(), valor: enxuto(d.slice(d.indexOf(":") + 1)),
+      }))));
 }
+/** As declarações da regra cujo seletor é exatamente este. */
+const regra = (texto, seletor) => declaracoes(texto).filter((d) => d.seletor === seletor).map((d) => `${d.prop}: ${d.valor};`).join(" ");
 const avisos = css("app/AvisoPedidosDelivery.css");
 const agendados = css("app/AvisoDeAgendados.css");
 
@@ -38,22 +50,134 @@ describe("o aviso encolhido é uma faixa que empurra a tela", () => {
     expect(regra(agendados, ":root")).toMatch(/--faixa-agendados:\s*calc\(44px \+ env\(safe-area-inset-top, 0px\)\)/);
   });
 
-  // Se a tela mudar de nome ou de medida, a faixa passaria a empurrar o rodapé
-  // para fora da vista. O que ela desconta é conferido no arquivo de cada uma.
+  // O que é fixo na tela e desce com a faixa. Se mudar de nome ou de medida, ele
+  // voltaria a ficar por baixo dela.
   it.each([
-    ["pages/desktop/DesktopLayout.css", ".desktop-layout", /height:\s*100dvh/, ".aviso-agendados__faixa ~ .desktop-layout", /height:\s*calc\(100dvh - var\(--faixa-agendados\)\)/],
-    ["components/desktop/Sidebar.css", ".sidebar", /height:\s*100dvh/, ".aviso-agendados__faixa ~ .desktop-layout .desktop-layout__painel > .sidebar", /height:\s*calc\(100dvh - var\(--faixa-agendados\)\)/],
-    ["pages/MobilePage.css", ".mobile-page", /height:\s*100dvh/, ".aviso-agendados__faixa ~ .mobile-page", /height:\s*calc\(100dvh - var\(--faixa-agendados\)\)/],
     ["pages/MobilePage.css", ".mobile-page__offline-pill", /top:\s*10px/, ".aviso-agendados__faixa ~ .mobile-page .mobile-page__offline-pill", /top:\s*calc\(var\(--faixa-agendados\) \+ 10px\)/],
     ["pages/mobile/chrome/Guarda.css", ".guarda", /top:\s*0/, ".aviso-agendados__faixa ~ .guarda", /top:\s*var\(--faixa-agendados\)/],
-  ])("%s, %s: começa abaixo dela e continua terminando no fim da tela", (arquivo, seletor, deAntes, comAFaixa, desconta) => {
+  ])("%s, %s: começa abaixo dela", (arquivo, seletor, deAntes, comAFaixa, desconta) => {
     expect(regra(css(arquivo), seletor)).toMatch(deAntes);
     expect(regra(agendados, comAFaixa)).toMatch(desconta);
   });
 
   it("vem antes da tela, porque o desconto é do irmão que vem depois", () => {
-    const provedor = readFileSync(join(__dirname, "../app/ProvedorPedidosDelivery.jsx"), "utf8");
+    const provedor = readFileSync(join(SRC, "app/ProvedorPedidosDelivery.jsx"), "utf8");
     expect(provedor.indexOf("<AvisoDeAgendados")).toBeGreaterThan(0);
     expect(provedor.indexOf("<AvisoDeAgendados")).toBeLessThan(provedor.indexOf("{children}"));
+  });
+});
+
+// ── Toda tela com a altura da janela desconta a faixa ──────────────
+
+/** Onde a faixa nunca aparece: estas superfícies não montam o aviso. */
+const SEM_O_AVISO = {
+  "pages/delivery/": "o cardápio público, do cliente",
+  "pages/apex/": "o site da Kora e a demonstração",
+  "pages/console/": "o Console da plataforma",
+  "features/console/": "o Console da plataforma",
+  "pages/pautas/": "as Pautas da Kora",
+  "features/pautas/": "as Pautas da Kora",
+  "routes/CarregandoApex.css": "a espera do site da Kora",
+  "layouts/referencia/": "desenho de referência, nenhuma tela o importa",
+  "pages/LoginPage.css": "a entrada, antes de alguém estar logado",
+  "app/TelaDeErro.css": "o app estourou, e esta tela fica no lugar dele inteiro",
+};
+
+/**
+ * Têm a altura da janela e não descontam, com o motivo. As que cobrem a faixa dizem
+ * qual regra é a fixa na tela, e isso é conferido.
+ */
+const EXCECOES = {
+  ".assinatura-bloqueada": { motivo: "fica no lugar do app inteiro (PrivateRoute, por fora do provedor do aviso)" },
+  ".jarvas-panel": { motivo: "o painel do Jarvas aberto cobre a faixa, de alto a baixo", fixa: ".jarvas-panel" },
+  ".desktop-layout__gaveta": { motivo: "o menu aberto na tela estreita cobre a faixa, de alto a baixo", fixa: ".desktop-layout__gaveta" },
+  ".aviso-vendas-guardadas": { motivo: "aviso no canto, por cima da faixa", fixa: ".aviso-vendas-guardadas" },
+  ".janela-acabou": { motivo: "janela no meio de um fundo que cobre a faixa", fixa: ".janela-acabou__fundo" },
+};
+
+/**
+ * O que toma a altura da janela: altura ou altura mínima de meia janela para cima, e
+ * qualquer medida feita da janela inteira (o `calc(100vh - 280px)` de uma lista, uma
+ * variável com 100dvh). Janela de `max-height: 90vh` fica de fora: ela mora num
+ * fundo fixo que cobre tudo.
+ */
+function alturasDeTelaInteira(texto) {
+  return declaracoes(texto).filter(({ prop, valor }) => {
+    const partes = [...valor.matchAll(/([\d.]+)[dsl]?v(?:h|b|max)\b/g)].map((m) => Number(m[1]));
+    return partes.some((n) => n >= (/^(min-)?(height|block-size)$/.test(prop) ? 50 : 95));
+  });
+}
+/** A mesma medida com a faixa descontada. */
+function comAFaixa(valor) {
+  const FAIXA = "var(--faixa-agendados)";
+  return /calc\(/.test(valor)
+    ? valor.replace(/calc\(([\d.]+[dsl]?vh) - ([^()]+)\)/, `calc($1 - $2 - ${FAIXA})`)
+    : valor.replace(/([\d.]+[dsl]?vh)/, `calc($1 - ${FAIXA})`);
+}
+const DESCONTOS = declaracoes(agendados)
+  .filter((d) => d.seletor.startsWith(".aviso-agendados__faixa ~ "))
+  .map((d) => ({ ...d, seletor: d.seletor.replace(/:not\([^)]*\)/g, "") }));
+/** O que passaria do fim da tela com a faixa: as alturas sem desconto e fora das exceções. */
+const queCortam = (texto) => alturasDeTelaInteira(texto)
+  .filter((a) => !(a.seletor in EXCECOES))
+  .filter((a) => !DESCONTOS.some((d) => d.seletor.endsWith(` ${a.seletor}`) && d.prop === a.prop && d.valor === comAFaixa(a.valor)))
+  .map((a) => `${a.seletor} { ${a.prop}: ${a.valor} }`);
+
+const arquivos = readdirSync(SRC, { recursive: true }).map((f) => f.replaceAll("\\", "/"));
+const daLoja = (f) => !Object.keys(SEM_O_AVISO).some((p) => f.startsWith(p)) && f !== "app/AvisoDeAgendados.css";
+
+describe("toda tela com a altura da janela desconta a faixa", () => {
+  it("nenhum estilo das telas do estabelecimento passa do fim da tela com ela", () => {
+    const folhas = arquivos.filter((f) => f.endsWith(".css") && daLoja(f));
+    expect(folhas.length).toBeGreaterThan(100);
+    const cortam = folhas.flatMap((f) => queCortam(css(f)).map((c) => `${f}: ${c}`));
+    // Reprovou? Desconte em src/app/AvisoDeAgendados.css (há exemplos lá), ou use
+    // height: 100% com min-height: 0, que já acompanha a casca. Só vai para a lista de
+    // exceções o que cobre a faixa ou nunca aparece com ela.
+    expect(cortam).toEqual([]);
+  });
+
+  it("a casca do computador, o menu e a do celular continuam na conta", () => {
+    for (const [arquivo, seletor] of [["pages/desktop/DesktopLayout.css", ".desktop-layout"], ["components/desktop/Sidebar.css", ".sidebar"], ["pages/MobilePage.css", ".mobile-page"], ["features/pdv/desktop/PDVView.css", ".pdv__raiz"]]) {
+      expect(alturasDeTelaInteira(css(arquivo)).map((a) => a.seletor), arquivo).toContain(seletor);
+    }
+  });
+
+  it("o desconto do aviso de caixa fechado não toca o que mostra os Primeiros passos, que já acompanha a casca", () => {
+    expect(regra(css("features/pdv/desktop/PDVView.css"), ".pdv__lock--guia")).toMatch(/height: 100%;.*min-height: 0;/);
+    expect(declaracoes(agendados).filter((d) => d.seletor.includes(".pdv__lock")).map((d) => d.seletor))
+      .toEqual([".aviso-agendados__faixa ~ .desktop-layout .pdv__lock:not(.pdv__lock--guia)"]);
+  });
+
+  it("nenhuma tela escreve altura de janela no JSX, onde esta guarda não veria", () => {
+    const comAltura = arquivos.filter((f) => /\.jsx?$/.test(f) && !/\.test\./.test(f) && daLoja(f))
+      .filter((f) => /\d[dsl]?vh\b/.test(semComentario(readFileSync(join(SRC, f), "utf8")).replace(/\/\/.*$/gm, "")));
+    expect(comAltura).toEqual([]);
+  });
+
+  it("as exceções existem, e as que dizem cobrir a faixa são fixas na tela", () => {
+    const tudo = arquivos.filter((f) => f.endsWith(".css") && daLoja(f)).map(css).join("\n");
+    const comAltura = alturasDeTelaInteira(tudo).map((a) => a.seletor);
+    for (const [seletor, { fixa }] of Object.entries(EXCECOES)) {
+      expect(comAltura, seletor).toContain(seletor);
+      if (fixa) expect(regra(tudo, fixa), seletor).toMatch(/position: fixed/);
+    }
+    for (const superficie of Object.keys(SEM_O_AVISO)) expect(arquivos.some((f) => f.startsWith(superficie)), superficie).toBe(true);
+  });
+
+  it.each([
+    ["altura inteira", ".tela-nova { height: 100vh; }"],
+    ["altura mínima, na unidade do celular", ".tela-nova { min-height: 100dvh; }"],
+    ["quase inteira", ".tela-nova { height: 92vh }"],
+    ["descontando um cabeçalho", ".lista { overflow: auto; max-height: calc(100vh - 280px); }"],
+    ["dentro de uma regra de largura", "@media (max-width: 900px) { .casca .tela-nova { color: red; height: 100svh; } }"],
+    ["guardada numa variável", ".tela-nova { --altura: 100dvh; }"],
+    ["a de uma tela que hoje desconta, com outra medida", ".pdv__raiz { height: calc(100vh - 20px); }"],
+  ])("tela nova não escapa: %s", (_nome, texto) => {
+    expect(queCortam(texto)).toHaveLength(1);
+  });
+
+  it("e não acusa o que não corta: janela com margem, largura e fração pequena", () => {
+    expect(queCortam(".janela { max-height: 90vh; width: 100vw; } .lista { max-height: 32vh; } .qr { width: max(200px, 31vh); } .tela { height: 100%; }")).toEqual([]);
   });
 });

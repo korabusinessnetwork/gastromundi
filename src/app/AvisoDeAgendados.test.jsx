@@ -202,6 +202,8 @@ describe("o Caixa padrão, que não abre o Delivery", () => {
     await tocar(comecar());
     expect(screen.getByText("Bolo")).toBeInTheDocument();
     expect(screen.getByText(/Fale com o cliente antes, \(51\) 98765-0180, ou comece/)).toBeInTheDocument();
+    // Daqui ele não cancela: o aviso diz a quem pedir.
+    expect(screen.getByText(/Se o cliente desistir, peça para a gerência cancelar em Delivery, Pedidos\./)).toBeInTheDocument();
     supa().setRpcResult("comecar_pedido_agendado", COMECOU);
     banco([]);
     await tocar(screen.getByRole("button", { name: "Começar mesmo assim" }));
@@ -429,6 +431,116 @@ describe("a confirmação ao cliente na loja que usa o WhatsApp", () => {
     await tocar(comecar());
     expect(screen.getByRole("status")).toHaveTextContent("já tinha sido começado em outro aparelho");
     expect(mensagem()).toBeNull();
+  });
+});
+
+// Ajuste 3 da revisão: o banco começou, e a rede caiu antes da resposta. A tela
+// dizia "Ele continua agendado", e no segundo toque, "em outro aparelho".
+describe("a resposta que se perdeu ao começar", () => {
+  const SEM_REDE = { code: "", message: "TypeError: Failed to fetch" };
+  const DUVIDA = "A conexão falhou e não deu para confirmar. Se o pedido sair desta lista, ele já foi para a cozinha.";
+  const mensagem = () => screen.queryByRole("link", { name: "Avisar o cliente no WhatsApp" });
+  const caiu = () => supa().setRpcError("comecar_pedido_agendado", SEM_REDE);
+  const voltou = (resposta) => { supa().setRpcError("comecar_pedido_agendado", null); supa().setRpcResult("comecar_pedido_agendado", resposta); };
+  const JA_COMECOU = { data: { ok: true, ja_comecou: true }, error: null };
+  /** `lista` é o que os agendados respondem agora; `pedido`, a leitura pelo id. */
+  const estado = { lista: null, pedido: null };
+  const lidosPeloId = () => supa().calls.filter((c) => c.table === "delivery_pedidos" && c.method === "eq" && c.args[0] === "id").length;
+
+  beforeEach(() => {
+    estado.lista = { data: [ATRASADO], error: null };
+    estado.pedido = { data: { ...ATRASADO, status: "em_preparo", forma_pagamento: "pix", endereco: "Rua X, 10" }, error: null };
+    supa().setTableHandler("delivery_pedidos", ({ args }) => (args[0].includes("forma_pagamento") ? estado.pedido : estado.lista));
+    supa().setTableResult("config_delivery", { data: { whatsapp_no_aceite: true, tempo_preparo_min: 30 }, error: null });
+    caiu();
+  });
+
+  it("não afirma o que não sabe, e o segundo toque conta como começado aqui, com o WhatsApp do cliente", async () => {
+    await abrir();
+    estado.lista = { data: null, error: SEM_REDE };
+    await tocar(comecar());
+    expect(screen.getByText(DUVIDA)).toBeInTheDocument();
+    expect(screen.queryByText(/continua agendado/)).toBeNull();
+    expect(linhas()).toHaveLength(1);
+    voltou(JA_COMECOU);
+    await tocar(comecar());
+    expect(screen.queryByText(/outro aparelho/)).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Pedido 270421-001: em preparo, foi para a cozinha.");
+    expect(decodeURIComponent(mensagem().getAttribute("href"))).toContain("Oi, Ana!");
+    // E o recado é um só, mesmo quando a releitura mostra que ele saiu da lista.
+    estado.lista = { data: [], error: null };
+    await passar(60_000);
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+  });
+
+  it("a releitura mostra que ele saiu: confere pelo id, diz que foi para a cozinha e oferece o WhatsApp", async () => {
+    await abrir();
+    estado.lista = { data: [], error: null };
+    await tocar(comecar());
+    expect(lidosPeloId()).toBeGreaterThan(0);
+    expect(screen.queryByText(DUVIDA)).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Pedido 270421-001: em preparo, foi para a cozinha.");
+    expect(mensagem()).toBeInTheDocument();
+    expect(screen.queryByRole("listitem")).toBeNull();
+  });
+
+  it("saiu porque foi cancelado: diz isso, e não que foi para a cozinha", async () => {
+    await abrir();
+    estado.lista = { data: [], error: null };
+    estado.pedido = { data: { ...ATRASADO, status: "cancelado" }, error: null };
+    await tocar(comecar());
+    expect(screen.getByRole("alert")).toHaveTextContent("O pedido 270421-001 foi cancelado em outro aparelho.");
+    expect(screen.queryByText(/foi para a cozinha/)).toBeNull();
+    expect(mensagem()).toBeNull();
+    // Uma vez só: o recado se vai e não volta a cada releitura.
+    await passar(180_000);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("o segundo toque responde que foi cancelado: a tela diz isso uma vez", async () => {
+    await abrir();
+    estado.lista = { data: null, error: SEM_REDE };
+    await tocar(comecar());
+    estado.lista = { data: [], error: null };
+    estado.pedido = { data: { ...ATRASADO, status: "cancelado" }, error: null };
+    supa().setRpcError("comecar_pedido_agendado", { code: "55000", message: "Este pedido foi cancelado." });
+    await tocar(comecar());
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual(["Este pedido foi cancelado em outro aparelho."]);
+    expect(lidosPeloId()).toBe(0);
+  });
+
+  it("não deu para conferir pelo id: não inventa, e confere de novo na releitura seguinte", async () => {
+    await abrir();
+    estado.lista = { data: [], error: null };
+    // A sessão que não vale responde vazio sem erro (rodada 236).
+    estado.pedido = { data: null, error: null };
+    await tocar(comecar());
+    expect(screen.getByText(DUVIDA)).toBeInTheDocument();
+    await passar(30_000);
+    expect(screen.queryByRole("status")).toBeNull();
+    estado.pedido = { data: { ...ATRASADO, status: "saiu_entrega", forma_pagamento: "pix" }, error: null };
+    await passar(60_000);
+    expect(screen.getByRole("status")).toHaveTextContent("Pedido 270421-001: em preparo, foi para a cozinha.");
+  });
+
+  it("a recusa do banco não deixa dúvida: se depois outro aparelho começa, é isso que a tela diz", async () => {
+    supa().setRpcError("comecar_pedido_agendado", { code: "57014", message: "canceling statement due to statement timeout" });
+    await abrir();
+    await tocar(comecar());
+    expect(screen.getByText("Não foi possível começar este pedido. Ele continua agendado, tente de novo.")).toBeInTheDocument();
+    voltou(JA_COMECOU);
+    await tocar(comecar());
+    expect(screen.getByText("O pedido 270421-001 já tinha sido começado em outro aparelho.")).toBeInTheDocument();
+    expect(mensagem()).toBeNull();
+  });
+
+  it("e o pedido que outro aparelho começou, sem toque nenhum aqui, sai calado", async () => {
+    await abrir();
+    estado.lista = { data: [], error: null };
+    await passar(60_000);
+    expect(screen.queryByRole("listitem")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(lidosPeloId()).toBe(0);
   });
 });
 

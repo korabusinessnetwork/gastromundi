@@ -467,6 +467,18 @@ aberta, e só vai para agora se ele tocar em **Quero para agora**. Quem ainda n�
 avisado. Se o horário deixou de valer, nada é enviado até ele escolher outro. Se a loja parou de agendar enquanto ele
 escolhia, a folha diz isso e quando ela abre, e não segue para o pagamento. A sacola não se perde.
 
+**Os botões dizem o próximo passo.** Na folha da entrega, "Escolher o dia e o horário" quando é isso que vem, e "Ir para
+o pagamento" com a loja aberta. Na folha do horário, "Seguir com amanhã, 11:30": quem olha outro dia depois de escolher
+não vê mais a hora marcada na lista, e o botão continua dizendo qual ela é.
+
+**Quantos agendados uma pessoa deixa em aberto** (`delivery_freio_do_agendado`). Os freios de todo pedido contam
+minutos, feitos para a loja aberta, com alguém vendo; à noite, uma pessoa só juntaria centenas de pedidos falsos. O
+agendado conta também o que ainda está em aberto naquela loja: **3 por telefone e 3 por aparelho**, e começar ou cancelar
+um libera a vaga. O cliente lê "Você já tem 3 pedidos agendados aqui. Para marcar mais, fale com o estabelecimento.", com
+a sacola e o horário como estavam. E **20 em 12 horas por endereço de rede**, com a frase de excesso de sempre; a
+impressão do endereço (nunca o endereço) fica guardada essas 12 horas, e não a 1 hora do pedido comum. Não há limite por
+loja: com ele, uma pessoa fecharia a agenda para os clientes de verdade. O pedido para agora não muda.
+
 **Na loja.** O pedido nasce no status `agendado`, também com o aceite automático ligado: **não cria a comanda, não vai
 para a cozinha e não imprime**. Fica no grupo **Agendados** (computador e celular), na ordem do horário, com o dia e a
 hora grandes.
@@ -488,11 +500,18 @@ hora grandes.
   normal, e põe o pedido em preparo. Pode quem aceita pedido hoje (caixa, gerente e administrador), ativo no
   cadastro e com a mensalidade em dia. Dois aparelhos ao mesmo tempo criam uma comanda só. Mais de 15 minutos antes
   da hora, a tela pergunta antes. No quadro do computador o caixa também começa; o resto do cartão continua da gerência.
+  É o único caminho: mudar o status direto na API é recusado, também para a gerência, e o id da comanda só é sorteado
+  nessa hora (até lá `pending_id` é nulo), para ninguém criar outra comanda no lugar dela.
+- **A conexão caiu ao começar:** o banco pode ter começado ou não, e a tela não afirma nenhum dos dois ("A conexão falhou
+  e não deu para confirmar. Se o pedido sair desta lista, ele já foi para a cozinha."). Quando a lista volta, ela confere
+  o pedido e diz se foi para a cozinha, com o WhatsApp do cliente à mão, ou se foi cancelado. O segundo toque também
+  conta como começado ali, e não "em outro aparelho".
 - **A comanda diz para que hora é**, no nome: "Delivery 261226-001, para 12:30". O nome é o que a via imprime e a
   Cozinha mostra (a observação da comanda não aparece em nenhuma das duas).
 - Produto, combo ou escolha que acabou ou saiu do cardápio depois do pedido é avisado pelo nome antes de começar; a
   pessoa decide, e a comanda vai inteira.
-- Cancelar é o de sempre.
+- Cancelar é o de sempre. Quem não cancela dali (o Caixa) lê, quando algo acabou, para pedir à gerência em Delivery,
+  Pedidos.
 
 **O que não conta o agendado que ainda não começou:** aviso de pedido novo, pedidos em andamento, Fechamento, pagamento
 de entregador, relatório, venda e estoque. A avaliação e o Pedir de novo também não aparecem nele.
@@ -503,7 +522,8 @@ de entregador, relatório, venda e estoque. A avaliação e o Pedir de novo tamb
   final, e um "003" de anteontem confundiria com o "003" do dia.
 - Ao começar, `created_at` vira a hora em que o pedido entrou em preparo; a hora em que o cliente pediu fica em
   `agendado_em`. É por `created_at` que o Fechamento, o relatório e o tempo de entrega contam.
-- A mensalidade bloqueada, o pedido mínimo, o que acabou, a taxa e os freios de pedido por origem valem igual.
+- A mensalidade bloqueada, o pedido mínimo, o que acabou, a taxa e os freios de todo pedido valem igual, e o agendado
+  tem os dele por cima.
 
 **Fica para depois:** agendar com a loja aberta ("quero para mais tarde"), limite de pedidos por horário, dias em que a
 loja não abre (feriado), e a chave nas Configurações do computador e do celular.

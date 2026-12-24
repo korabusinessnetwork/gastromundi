@@ -1,6 +1,6 @@
 // Guarda da 20270420 (rodada 300): agendar pedido com a loja fechada.
 //
-// Quatro funções públicas ou de gatilho foram copiadas da última definição para
+// Cinco funções públicas ou de gatilho foram copiadas da última definição para
 // ganhar poucas linhas. O jeito mais fácil de estragar é copiar de uma versão
 // velha, ou uma cópia futura perder o agendado: aqui se compara linha a linha com
 // a definição de onde cada uma saiu, e as regras do agendado são cobradas da
@@ -64,7 +64,7 @@ describe("a migration", () => {
     }
     for (const f of ["delivery_faixas_do_horario(jsonb)", "delivery_janelas(jsonb, integer, integer, timestamp)",
       "delivery_abertura(jsonb, text, integer, integer, timestamptz)", "delivery_lancar_comanda(uuid, text, jsonb, timestamptz)",
-      "delivery_em_falta(uuid, uuid)"]) {
+      "delivery_em_falta(uuid, uuid)", "delivery_freio_do_agendado(uuid, text, text)", "delivery_pedido_so_operacao()"]) {
       expect(SQL).toContain(`REVOKE ALL ON FUNCTION public.${f} FROM PUBLIC, anon, authenticated`);
     }
     expect(SQL).toContain("REVOKE ALL ON FUNCTION public.comecar_pedido_agendado(uuid, boolean) FROM PUBLIC, anon, service_role;");
@@ -90,6 +90,21 @@ describe("as funções copiadas não perderam nada", () => {
   it("o gatilho de status só ganhou a linha do agendado no começo da lista", () => {
     expect(linhasQueSumiram(corpoEm("20270207_delivery_seguranca_pedido.sql", "delivery_status_transicao_check"), corpoEm(`${NOME}.sql`, "delivery_status_transicao_check")))
       .toEqual(["IF NOT ((OLD.status = 'recebido'     AND NEW.status IN ('em_preparo', 'cancelado'))"]);
+  });
+
+  it("o que o app muda direto na tabela só ganhou a recusa do agendado, logo depois da saída do servidor", () => {
+    const antes = corpoEm("20270207_delivery_seguranca_pedido.sql", "delivery_pedido_so_operacao");
+    const agora = corpoEm(`${NOME}.sql`, "delivery_pedido_so_operacao");
+    expect(antes).toContain("current_user");
+    const aRecusa = `
+  IF OLD.status = 'agendado' AND NEW.status = 'em_preparo' THEN
+    RAISE EXCEPTION 'Este pedido é agendado. Toque em Começar o preparo para mandar para a cozinha.'
+      USING ERRCODE = 'check_violation';
+  END IF;`;
+    const saida = "    RETURN NEW;\n  END IF;";
+    expect(agora).toBe(antes.replace(saida, saida + aRecusa));
+    // E é ela que o banco usa: nenhuma migration depois a perdeu.
+    expect(enxuto(vigente("delivery_pedido_so_operacao"))).toContain(enxuto(saida + aRecusa));
   });
 
   it("criar_pedido_delivery: só saem o INSERT da comanda, que foi para uma função, e as pontas das linhas mudadas", () => {
@@ -158,6 +173,40 @@ describe("o que o pedido agendado garante, na definição que vale hoje", () => 
     expect(mensalidade).toBeGreaterThan(espera);
     expect(grava).toBeGreaterThan(Math.max(cadastro, mensalidade));
     expect(C).toContain("WHERE id = v_pedido.id AND tenant_id = v_tenant;");
+  });
+
+  it("o id da comanda do agendado é sorteado ao começar, e até lá ninguém o lê no pedido", () => {
+    expect(PEDIDO).toMatch(/IF v_marcado IS NOT NULL THEN v_dia := to_char\(v_marcado, 'YYMMDD'\); v_pending_id := NULL; END IF;/);
+    const C = enxuto(vigente("comecar_pedido_agendado"));
+    expect(C).toContain("v_pending_id text := 'dlv_' || replace(gen_random_uuid()::text, '-', '');");
+    expect(C).toContain("PERFORM public.delivery_lancar_comanda(v_tenant, v_pending_id, v_pedido.comanda_agendada, now()); UPDATE public.delivery_pedidos SET status = 'em_preparo', pending_id = v_pending_id,");
+    expect(C).not.toContain("v_pedido.pending_id");
+    const completo = SQL.match(/CHECK \(status <> 'agendado' OR \(([\s\S]*?)\)\);/)?.[1];
+    expect(completo).toContain("comanda_agendada IS NOT NULL");
+    expect(completo).not.toContain("pending_id");
+    // A foto do banco no repositório diz o mesmo.
+    expect(enxuto(readFileSync(join(RAIZ, "supabase/schema.sql"), "utf8"))).toContain(`CHECK (status <> 'agendado' OR (${enxuto(completo)}))`);
+  });
+
+  it("uma pessoa não junta agendados falsos a noite toda: conta o que está em aberto, dentro da fila da loja e antes de gravar", () => {
+    const fila = PEDIDO.indexOf("PERFORM pg_advisory_xact_lock(hashtextextended('delivery_freio:' || v_tenant::text, 0));");
+    const freio = PEDIDO.indexOf("IF v_marcado IS NOT NULL THEN PERFORM public.delivery_freio_do_agendado(v_tenant, v_telefone, v_dispositivo_hash); END IF;");
+    expect(fila).toBeGreaterThan(0);
+    expect(freio).toBeGreaterThan(fila);
+    expect(freio).toBeLessThan(PEDIDO.indexOf("INSERT INTO"));
+    const F = enxuto(vigente("delivery_freio_do_agendado"));
+    expect(F).toContain("p.tenant_id = p_tenant AND p.status = 'agendado' AND p.cliente_telefone = p_telefone) >= 3");
+    expect(F).toContain("p.tenant_id = p_tenant AND p.status = 'agendado' AND p.dispositivo_hash = p_aparelho) >= 3");
+    // Sem teto por loja: uma pessoa fecharia a agenda para os clientes de verdade.
+    expect([...F.matchAll(/SELECT count\(\*\)/g)]).toHaveLength(3);
+    // Doze horas por endereço de rede: a linha entra onze horas à frente, e a limpeza
+    // de uma hora que já existe a leva. As duas contas têm de continuar somando doze.
+    expect(F).toContain("md5(p_tenant::text || '|agendado|' || v_origem)");
+    expect(F).toContain("o.criado_em > now() - interval '1 hour') >= 20");
+    expect(F).toContain("VALUES (p_tenant, v_origem, now() + interval '11 hours');");
+    for (const quemLimpa of ["delivery_rate_limit_check", "registrar_feedback_cliente"]) {
+      expect(vigente(quemLimpa)).toContain("DELETE FROM public.delivery_origens WHERE criado_em < now() - interval '1 hour';");
+    }
   });
 
   it("fora da função, o agendado não entra em preparo sem a comanda", () => {

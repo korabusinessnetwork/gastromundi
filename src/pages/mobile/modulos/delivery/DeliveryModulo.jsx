@@ -34,6 +34,7 @@ import { carregarConfigDelivery } from "@/features/delivery/dados/admin";
 import { listarEntregadores } from "@/features/delivery/dados/entregadores";
 import { usePedidosDelivery } from "@/features/delivery/hooks/usePedidosDelivery";
 import { useAvancarPedidoDelivery } from "@/features/delivery/hooks/useAvancarPedidoDelivery";
+import { useComecoSemResposta } from "@/features/delivery/hooks/useComecoSemResposta";
 import { usePainelDePedidosAberto } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { focoRecente } from "@/features/delivery/regras/focoDoPedido";
 import { STATUS_AGENDADO, agendadosParaComecar, diaEHoraDoPedido, ordenarPorHorario, textoDoHorario } from "@/features/delivery/regras/agendamento";
@@ -239,20 +240,28 @@ export default function DeliveryModulo({ onVoltar }) {
     await recarregar();
   };
 
-  // O botão do agendado (ComecarPreparo) já falou com o banco.
+  const dizerQueComecou = (pedido) => setMensagem({ tipo: "ok", texto: `Pedido #${pedido.numero}: em preparo, foi para a cozinha.` });
+  const { anotarFalha, tirarDuvida } = useComecoSemResposta({
+    pedidos,
+    aoConfirmar: dizerQueComecou,
+    aoSaberCancelado: (pedido) => setMensagem({ tipo: "erro", texto: `O pedido #${pedido.numero} foi cancelado em outro aparelho.` }),
+  });
+
+  // O botão do agendado (ComecarPreparo) já falou com o banco. Se o toque anterior
+  // daqui ficou sem resposta, foi ele que começou, e não outro aparelho.
   const aoComecar = async (pedido, { jaComecou }) => {
-    setMensagem({
-      tipo: "ok",
-      texto: jaComecou
-        ? `O pedido #${pedido.numero} já tinha sido começado em outro aparelho.`
-        : `Pedido #${pedido.numero}: em preparo, foi para a cozinha.`,
-    });
+    if (!tirarDuvida(pedido) && jaComecou) {
+      setMensagem({ tipo: "ok", texto: `O pedido #${pedido.numero} já tinha sido começado em outro aparelho.` });
+    } else {
+      dizerQueComecou(pedido);
+    }
     await recarregar();
   };
 
   // Falhou: pode ser que outro aparelho tenha cancelado e o tempo real tenha
   // perdido a mudança. Reler tira daqui o cartão que não vale mais.
-  const aoFalharAoComecar = async (texto) => {
+  const aoFalharAoComecar = async (pedido, texto, error) => {
+    anotarFalha(pedido, error);
     setMensagem({ tipo: "erro", texto });
     await recarregar();
   };
@@ -418,7 +427,7 @@ export default function DeliveryModulo({ onVoltar }) {
                   onVoltarCancelar={voltarCancelar}
                   operador={currentUser?.username}
                   onComecou={(r) => aoComecar(pedido, r)}
-                  onErroAoComecar={aoFalharAoComecar}
+                  onErroAoComecar={(texto, error) => aoFalharAoComecar(pedido, texto, error)}
                 />
               ))}
             </div>
@@ -537,7 +546,7 @@ function CartaoPedido({
       {temAcoes ? (
         <div className="delivery-modulo__acoes">
           {agendado ? (
-            <ComecarPreparo pedido={pedido} operador={operador} onComecou={onComecou} onErro={onErroAoComecar} />
+            <ComecarPreparo pedido={pedido} operador={operador} podeCancelar={podeCancelarPedido} onComecou={onComecou} onErro={onErroAoComecar} />
           ) : null}
           {acaoLabel ? (
             <button

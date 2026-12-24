@@ -56,8 +56,8 @@
 /* Encolhido: uma faixa no fluxo da página, antes da tela, que a empurra para baixo.
    Não é fixa nem flutua, então não cobre nada: por cima dela só passam as janelas
    abertas e os avisos que somem sozinhos. A tela desconta a altura dela e continua terminando no fim do aparelho,
-   com o cabeçalho e o rodapé à vista. O desconto é cobrado, arquivo por arquivo, em
-   src/lib/avisoPorCimaDaTelaGuard.test.js. */
+   com o cabeçalho e o rodapé à vista. O desconto de toda tela com a altura da janela
+   é cobrado em src/lib/avisoPorCimaDaTelaGuard.test.js. */
 :root {
   --faixa-agendados: calc(44px + env(safe-area-inset-top, 0px));
 }
@@ -101,6 +101,27 @@
 }
 .aviso-agendados__faixa ~ .desktop-layout .desktop-layout__painel > .sidebar {
   height: calc(100dvh - var(--faixa-agendados));
+}
+/* As telas de dentro da casca com a altura da janela escrita nelas mesmas. Na Frente
+   de Caixa com muitos produtos, os 44 px saíam do Finalizar comanda. O aviso de caixa
+   fechado com os Primeiros passos já acompanha a casca (height: 100%), e fica fora. */
+.aviso-agendados__faixa ~ .desktop-layout .pdv__raiz,
+.aviso-agendados__faixa ~ .desktop-layout .pdv__loading,
+.aviso-agendados__faixa ~ .desktop-layout .pdv__lock:not(.pdv__lock--guia) {
+  height: calc(100vh - var(--faixa-agendados));
+}
+.aviso-agendados__faixa ~ .desktop-layout .sem-acesso {
+  min-height: calc(100vh - var(--faixa-agendados));
+}
+/* O que rola por dentro, na altura que sobra da janela. */
+.aviso-agendados__faixa ~ .desktop-layout .botao-painel__painel {
+  max-height: calc(100vh - 110px - var(--faixa-agendados));
+}
+.aviso-agendados__faixa ~ .desktop-layout .mesas-admin__mapa {
+  max-height: calc(100vh - 280px - var(--faixa-agendados));
+}
+.aviso-agendados__faixa ~ .desktop-layout .layout-comanda__preview-moldura {
+  max-height: max(260px, calc(100vh - 280px - var(--faixa-agendados)));
 }
 /* O celular: a casca, o aviso de sem internet e o aviso de caixa fechado. */
 .aviso-agendados__faixa ~ .mobile-page {

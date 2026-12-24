@@ -3,6 +3,7 @@ import { LuBellRing, LuChevronDown, LuMessageCircle, LuX } from "react-icons/lu"
 import ComecarPreparo from "@/features/delivery/componentes/ComecarPreparo";
 import HorarioAgendado from "@/features/delivery/componentes/HorarioAgendado";
 import { linkDaConfirmacaoDoAgendado } from "@/features/delivery/dados/confirmacaoNoWhatsapp";
+import { useComecoSemResposta } from "@/features/delivery/hooks/useComecoSemResposta";
 import { useHoraDosAgendados } from "@/features/delivery/hooks/useHoraDosAgendados";
 import { useListaPedidosDelivery } from "@/features/delivery/hooks/usePedidosDelivery";
 import { useSomDosPedidos } from "@/features/delivery/hooks/useSomDosPedidos";
@@ -67,10 +68,18 @@ export default function AvisoDeAgendados({ operador, loja }) {
     return () => clearInterval(t);
   }, [temAtraso]);
 
+  // O toque que ficou sem resposta, e só a releitura mostrou no que deu.
+  const { anotarFalha, tirarDuvida } = useComecoSemResposta({
+    pedidos,
+    aoConfirmar: (pedido) => aoComecar(pedido, { jaComecou: false }),
+    aoSaberCancelado: (pedido) => dizer({ id: "falha", tipo: "erro", texto: `O pedido ${pedido.numero} foi cancelado em outro aparelho.` }),
+  });
   const aoComecar = async (pedido, { jaComecou }) => {
+    // Sem a resposta do toque anterior daqui, "já começou" é ele, e não outro aparelho.
+    const foiDaqui = tirarDuvida(pedido) || !jaComecou;
     setComecados((antes) => [...antes, pedido.id]);
     recarregar();
-    if (jaComecou) {
+    if (!foiDaqui) {
       dizer({ id: pedido.id, tipo: "ok", texto: `O pedido ${pedido.numero} já tinha sido começado em outro aparelho.` });
       return;
     }
@@ -79,7 +88,8 @@ export default function AvisoDeAgendados({ operador, loja }) {
     const link = await linkDaConfirmacaoDoAgendado(pedido, loja?.nome);
     if (link) dizer({ ...recado, link });
   };
-  const aoFalhar = (texto) => {
+  const aoFalhar = (pedido, texto, error) => {
+    anotarFalha(pedido, error);
     dizer({ id: "falha", tipo: "erro", texto });
     recarregar();
   };
@@ -141,7 +151,7 @@ export default function AvisoDeAgendados({ operador, loja }) {
                   <li key={pedido.id} className="aviso-agendados__pedido">
                     <p className="aviso-agendados__quem">{[`Pedido ${pedido.numero}`, pedido.cliente_nome].filter(Boolean).join(", ")}</p>
                     <HorarioAgendado pedido={pedido} />
-                    <ComecarPreparo pedido={pedido} operador={operador} onComecou={(r) => aoComecar(pedido, r)} onErro={aoFalhar} />
+                    <ComecarPreparo pedido={pedido} operador={operador} onComecou={(r) => aoComecar(pedido, r)} onErro={(texto, error) => aoFalhar(pedido, texto, error)} />
                   </li>
                 ))}
               </ul>

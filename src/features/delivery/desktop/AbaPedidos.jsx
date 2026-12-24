@@ -4,6 +4,7 @@ import { LuRefreshCw, LuBell, LuBellOff, LuBellRing, LuHourglass, LuWifiOff, LuB
 import { statusLabel, ehTerminal, agruparPorStatus, cancelarPedido, mensagemFalhaNaVenda } from "@/features/delivery/dados/deliveryPedidos";
 import { linkDaConfirmacao } from "@/features/delivery/dados/confirmacaoNoWhatsapp";
 import { useAvancarPedidoDelivery } from "@/features/delivery/hooks/useAvancarPedidoDelivery";
+import { useComecoSemResposta } from "@/features/delivery/hooks/useComecoSemResposta";
 import { usePainelDePedidosAberto } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { focoRecente } from "@/features/delivery/regras/focoDoPedido";
 import { STATUS_AGENDADO, podeComecarAgendado } from "@/features/delivery/regras/agendamento";
@@ -144,11 +145,23 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
     [aviso, recarregar, avancarPedido, abrirWhatsapp]
   );
 
+  // Começou, mas a resposta se perdeu, e só a releitura mostrou. Sem um toque, o
+  // navegador barraria a janela do WhatsApp: o botão dela está no cartão.
+  const { anotarFalha, tirarDuvida } = useComecoSemResposta({
+    pedidos,
+    aoConfirmar: (pedido) => aviso(
+      `Pedido ${pedido.numero}: em preparo, foi para a cozinha.${config?.whatsapp_no_aceite ? " Para avisar o cliente, toque em WhatsApp no cartão dele." : ""}`,
+      "ok",
+    ),
+    aoSaberCancelado: (pedido) => aviso(`O pedido ${pedido.numero} foi cancelado em outro aparelho.`, "err"),
+  });
+
   // O agendado começou (o botão dele é o ComecarPreparo, que fala com o banco).
-  // Se foi outro aparelho, a confirmação ao cliente já saiu de lá.
+  // Se foi outro aparelho, a confirmação ao cliente já saiu de lá. Se o toque
+  // anterior daqui ficou sem resposta, foi ele que começou.
   const aoComecar = useCallback(
     async (pedido, { jaComecou }) => {
-      if (jaComecou) {
+      if (!tirarDuvida(pedido) && jaComecou) {
         aviso(`O pedido ${pedido.numero} já tinha sido começado em outro aparelho.`, "info");
       } else {
         await abrirWhatsapp(pedido, "em_preparo");
@@ -156,17 +169,18 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
       }
       await recarregar();
     },
-    [aviso, recarregar, abrirWhatsapp]
+    [aviso, recarregar, abrirWhatsapp, tirarDuvida]
   );
 
   // Falhou: pode ser que outro aparelho tenha cancelado e o tempo real tenha
   // perdido a mudança. Reler tira daqui o cartão que não vale mais.
   const aoFalharAoComecar = useCallback(
-    async (mensagem) => {
+    async (pedido, mensagem, error) => {
+      anotarFalha(pedido, error);
       aviso(mensagem, "err");
       await recarregar();
     },
-    [aviso, recarregar]
+    [aviso, recarregar, anotarFalha]
   );
 
   const cancelar = useCallback(
@@ -321,7 +335,7 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
                           onAtribuirEntregador={atribuir}
                           operador={currentUser?.username}
                           onComecou={(r) => aoComecar(p, r)}
-                          onErroAoComecar={aoFalharAoComecar}
+                          onErroAoComecar={(mensagem, error) => aoFalharAoComecar(p, mensagem, error)}
                         />
                       ))}
                     </div>

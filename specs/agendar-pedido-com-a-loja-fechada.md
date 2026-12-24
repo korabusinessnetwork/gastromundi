@@ -23,7 +23,8 @@ Por que cada tela é intuitiva:
   a continuar. O caminho até o pagamento é o mesmo de sempre, com um passo a mais.
 - **Escolher o dia e a hora:** dois toques com o polegar, o dia em palavras ("Hoje", "Amanhã", "Sábado, 26/12") e as
   horas em botões grandes. Só aparece horário que a loja aceita, então não há o que digitar nem o que errar, e o botão
-  de seguir fica sempre à vista e só acende com a escolha feita. A madrugada é dita ("00:30 da madrugada"), porque
+  de seguir fica sempre à vista, só acende com a escolha feita e diz qual ela é ("Seguir com amanhã, 11:30"), também com
+  outro dia aberto. A madrugada é dita ("00:30 da madrugada"), porque
   00:30 de sábado é a noite de sexta.
 - **Pagamento:** o horário escolhido aparece ao lado do total, com "Trocar o horário", e o botão repete para quando é.
   Se a loja abre no meio, a tela diz, e a pessoa decide com um botão que diz o que faz.
@@ -76,8 +77,12 @@ Por que cada tela é intuitiva:
   com a via na mão faz a cozinha preparar na véspera, e isso não tem volta. A chave só se liga pela versão nova, e a
   aba antiga mostra o aviso de versão nova e troca sozinha quando fica escondida. A ordem de publicação trata do resto.
 - **O banco não deixa começar por fora.** `agendado` só vai para `em_preparo` com a comanda já criada
-  (`delivery_status_transicao_check`), que é o que a `comecar_pedido_agendado` faz. Uma tela antiga ou uma chamada
-  direta não deixa o pedido em preparo sem a cozinha saber.
+  (`delivery_status_transicao_check`), que é o que a `comecar_pedido_agendado` faz, e a mudança direta na tabela é
+  recusada para qualquer funcionário (`delivery_pedido_so_operacao`, ajuste 3): a comanda exigida, quem tem token de caixa
+  também cria. O id da comanda é sorteado ao começar, e até lá o pedido o guarda nulo.
+- **O freio do agendado conta o que está em aberto** (ajuste 3): três por telefone, três por aparelho e vinte em doze horas
+  por endereço de rede, em cada loja. Sem teto por loja, porque com ele uma pessoa fecharia a agenda para os clientes de
+  verdade. A impressão do endereço do agendado dura doze horas, e não uma; o endereço continua sem ser guardado.
 - **A comanda fica guardada pronta** no pedido (`comanda_agendada`), montada pelo mesmo código do pedido normal, e quem
   grava em `pending` é uma função só (`delivery_lancar_comanda`). O carimbo do lançamento é trocado pela hora de
   começar, porque é por ele que a via sai na impressora. Começado ou cancelado, a cópia é apagada.
@@ -105,13 +110,15 @@ Por que cada tela é intuitiva:
 | Onde | O que faz |
 | --- | --- |
 | `delivery_status_transicao_check` | Ganha a transição, com a comanda exigida |
+| `delivery_pedido_so_operacao` (o que o app muda direto na tabela) | Recusa `agendado` para `em_preparo`: só pela função |
 | `registrar_venda_delivery` e a baixa de estoque (20270306) | Só `saiu_entrega` e `entregue`: não muda |
 | `delivery_cancelado_limpa_espelho` | Sem comanda, não apaga nada: não muda |
-| `delivery_rate_limit_check` | Conta por `created_at`, sem olhar status: vale igual |
+| `delivery_rate_limit_check` | Conta por `created_at`, sem olhar status: vale igual. O agendado tem o freio dele por cima, `delivery_freio_do_agendado` |
 | `meus_pedidos_delivery` | Devolve o status e, só no agendado, o dia e a hora |
 | `registrar_feedback_cliente` | Não olha status, e a tela não oferece a avaliação no agendado |
 | Retrato do Jarvas (20270221) e `supabase/functions` | Não leem `delivery_pedidos`; o retrato lê vendas |
 | `pending` (Cozinha, caixa, impressão, comandas abertas) | O agendado não está lá |
+| Quem lê `pending_id` (nulo no agendado): `delivery_cancelado_limpa_espelho` e `registrar_venda_delivery` | O primeiro já saía sem fazer nada com ele nulo; o segundo só age depois de sair para entrega. O app o lê da tabela e não usa; `cancelar_comanda` e Meus pedidos não olham para ele |
 | `STATUS_FLUXO`, `proximoStatus`, `rotuloAcao` | Fica de fora: não avança pelo botão de sempre |
 | `detectarNovosPedidos` | Só `recebido` e `em_preparo`: não avisa como novo |
 | `listarPedidosDelivery` sem janela (Fechamento, entregadores, relatório) | Passa a pedir ao banco tudo menos `agendado` |
@@ -121,9 +128,10 @@ Por que cada tela é intuitiva:
 ## 4. Arquivos afetados
 - `supabase/migrations/20270420_agendar_pedido_do_delivery.sql` (nova): 1 coluna em `config_delivery`, 4 em
   `delivery_pedidos`; funções novas `delivery_faixas_do_horario`, `delivery_janelas`, `delivery_dia_e_hora`,
-  `delivery_abertura`, `delivery_lancar_comanda`, `delivery_em_falta`, `comecar_pedido_agendado`; recriadas da última
-  definição `cardapio_publico` (20270307), `criar_pedido_delivery` (20270302), `meus_pedidos_delivery` (20270303) e
-  `delivery_status_transicao_check` (20270207).
+  `delivery_abertura`, `delivery_lancar_comanda`, `delivery_freio_do_agendado`, `delivery_em_falta`,
+  `comecar_pedido_agendado`; recriadas da última definição `cardapio_publico` (20270307), `criar_pedido_delivery`
+  (20270302), `meus_pedidos_delivery` (20270303), `delivery_status_transicao_check` e `delivery_pedido_so_operacao`
+  (20270207).
 - `scripts/cenarios-banco/180-agendar-pedido-do-delivery.sql` (novo) e a linha da reaplicação em `rodar.sh`;
   `supabase/schema.sql` (trecho do delivery).
 - `src/lib/agendarPedidoDeliverySqlGuard.test.js` (novo); `pedirDeNovoSqlGuard.test.js` (a coluna nova em Meus pedidos).
@@ -132,9 +140,9 @@ Por que cada tela é intuitiva:
 - Loja: `componentes/HorarioAgendado.jsx` e `componentes/ComecarPreparo.jsx` (novos, do computador e do celular),
   `desktop/AgendamentoDaLoja.jsx` (novo), `desktop/AbaEntrega.jsx`, `desktop/AbaPedidos.jsx`, `desktop/CardPedido.jsx`,
   `desktop/DeliveryView.css`, `hooks/useMontarCentralPedidosDelivery.js`,
-  `src/pages/mobile/modulos/delivery/DeliveryModulo.jsx` e `.css`. Do ajuste 1, os arquivos novos estão na seção dele.
-- Cardápio: `QuandoReceber.jsx` e `HorarioDoPedido.jsx` (novos), `CardapioPage.jsx`, `CheckoutPagamento.jsx`,
-  `Confirmacao.jsx`, `MeusPedidos.jsx` e os `.css`.
+  `src/pages/mobile/modulos/delivery/DeliveryModulo.jsx` e `.css`. Dos ajustes, os arquivos novos estão na seção de cada um.
+- Cardápio: `QuandoReceber.jsx` e `HorarioDoPedido.jsx` (novos), `CardapioPage.jsx`, `CheckoutEntrega.jsx`,
+  `CheckoutPagamento.jsx`, `Confirmacao.jsx`, `MeusPedidos.jsx` e os `.css`.
 - Os testes de cada um; quatro testes antigos da aba Entrega e do painel ganharam o roteador em volta, porque a chave
   tem um link.
 - `docs/03_REGRAS_DE_NEGOCIO/DELIVERY.md` e este spec.
@@ -166,7 +174,7 @@ Por que cada tela é intuitiva:
     Prova: bloco 6 (compara a linha inteira de `pending` com a de um pedido igual feito com a loja aberta, menos o nome,
     que leva a hora desde o ajuste 1; duas conexões ao mesmo tempo).
 12. Garçom, desligado, sem cadastro, outra loja, visitante e loja bloqueada não começam; quem é desligado enquanto
-    espera também não. Prova: blocos 2 e 6.
+    espera também não. Prova: blocos 2 e 6. Nem por fora: critério 32.
 13. O que acabou ou saiu é avisado pelo nome e nada é gravado até a pessoa mandar. Prova: bloco 7 (nove situações);
     `ComecarPreparo.test.jsx`.
 14. Cancelar é o de sempre, também pela tela antiga. Prova: bloco 8; "cancela com os dois toques de sempre".
@@ -223,6 +231,34 @@ Do ajuste 2 da revisão:
     "a confirmação ao cliente na loja que usa o WhatsApp" em `AvisoDeAgendados.test.jsx`; cenário 180, bloco 6 ("o caixa
     lê o que a confirmação ao cliente mostra", e o da loja B não).
 
+Do ajuste 3 da revisão:
+
+31. Com a faixa na tela, o Finalizar comanda fica inteiro e no mesmo lugar, com 60 produtos e uma comanda aberta, em
+    1366x657, 1366x768 e 1920x1080, e nenhuma tela do computador ou do celular corta mais do que sem ela. Tela nova com a
+    altura da janela reprova a suíte se não descontar a faixa. Prova: o roteiro no navegador, na seção do ajuste; "toda
+    tela com a altura da janela desconta a faixa" em `avisoPorCimaDaTelaGuard.test.js`.
+32. Ninguém começa o agendado por fora da função, nem com uma comanda plantada, nem sendo o gerente ativo, e a comanda
+    plantada em qualquer loja não trava o Começar. A cozinha recebe a comanda inteira. Prova: cenário 180, bloco 6 ("o
+    caixa desligado planta uma comanda vazia, e mesmo assim não começa por fora", "nem o gerente ativo, pela API" e "a
+    cozinha recebe a comanda inteira") e "6, de novo: a comanda plantada na loja B"; a guarda compara a
+    `delivery_pedido_so_operacao` com a de origem.
+33. Uma pessoa deixa em aberto no máximo três agendados por telefone e três por aparelho em cada loja, e vinte em doze horas
+    por endereço de rede. Começar ou cancelar libera a vaga, a loja B não conta, o pedido para agora não muda e a rajada
+    simultânea não passa. Prova: cenário 180, "5" e "5, de novo: uma pessoa e a noite inteira", e a corrida no fim; "uma
+    pessoa não junta agendados falsos a noite toda" na guarda.
+34. O cliente recusado lê o porquê no pagamento, com a sacola e o horário como estavam, e o mesmo botão manda quando a vaga
+    volta. Prova: "o cliente já tem três pedidos agendados" em `CardapioPage.agendar.test.jsx`.
+35. Sem a resposta do banco ao começar, a tela não afirma o que não sabe. O segundo toque conta como começado ali, com o
+    WhatsApp do cliente, e quando o pedido sai da lista ela confere a etapa dele antes de dizer que começou ou que foi
+    cancelado. Prova: "a resposta que se perdeu ao começar" em `AvisoDeAgendados.test.jsx`; "a resposta se perdeu" em
+    `AbaPedidos.agendados.test.jsx` e em `DeliveryModulo.agendados.test.jsx`; `pedidosAgendados.test.js`.
+36. Quando algo do pedido acabou, quem não cancela dali lê a quem pedir. Prova: "quem não pode cancelar lê o que fazer se o
+    cliente desistir" em `ComecarPreparo.test.jsx`; "o Caixa, que não cancela daqui, lê a quem pedir" em
+    `AbaPedidos.agendados.test.jsx`.
+37. O botão da folha do horário diz a escolha, também com outro dia aberto, e o da folha da entrega diz o próximo passo.
+    Prova: "o botão de seguir diz o que foi escolhido" em `QuandoReceber.test.jsx`; "na folha da entrega o botão diz o
+    próximo passo, e muda quando a loja abre" em `CardapioPage.agendar.test.jsx`.
+
 ## 6. Edge cases
 - **Madrugada:** 00:30 de sábado, da faixa de sexta, aparece no sábado como "00:30 da madrugada". A que cairia depois do
   último dia aceito fica de fora.
@@ -238,7 +274,12 @@ Do ajuste 2 da revisão:
   marcada o cliente volta a ver o Pedir de novo.
 - **Produto apagado do cadastro:** é avisado com o nome que o pedido guardou, e a comanda vai com ele.
 - **A opção escolhida foi apagada, não trocada:** não há como saber, e não segura ninguém; o nome está na comanda.
-- **Sem internet na hora de começar:** diz que não deu e o pedido continua agendado.
+- **Sem internet na hora de começar:** diz que não deu para confirmar, porque o banco pode ter começado antes de a rede
+  cair. O segundo toque ou a releitura resolvem (ajuste 3). A recusa que o banco responde continua dizendo que o pedido
+  segue agendado.
+- **A resposta se perdeu, o toque daqui nem chegou ao banco, e outro aparelho começou:** a tela trata como começado aqui e
+  oferece o WhatsApp. O pedido foi mesmo para a cozinha; no pior caso o cliente recebe a confirmação duas vezes.
+- **O cliente com três agendados em aberto numa loja:** pede para agora normalmente, quando ela abre.
 - **Som bloqueado pelo navegador:** o aviso aparece na tela, com o botão de ativar o som de sempre. Para o Caixa que não
   abre o Delivery, o botão só aparece quando há pedido agendado: a loja que não agenda não tem o que ouvir.
 - **A hora chega com o Caixa cobrando:** o aviso abre por cima, o X encolhe, e a venda continua como estava. Se outro
@@ -266,8 +307,11 @@ Do ajuste 2 da revisão:
 Não há tabela nova, então não há RLS a configurar no painel.
 
 ## 8. Resíduos e próximos passos (registrados, fora deste item)
-1. **Limite de pedidos por horário.** Trinta pedidos para as 11:30 são aceitos. Os freios por minuto, aparelho e
-   telefone valem, mas não protegem a cozinha.
+1. **Limite de pedidos por horário.** Trinta pedidos de trinta clientes para as 11:30 são aceitos: nada protege a cozinha
+   de um horário cheio. Uma pessoa só não enche a agenda (ajuste 3): vinte em doze horas por endereço de rede, onde antes
+   cabiam 780 numa noite. Quem tem vários endereços (celular, casa, blocos IPv6) multiplica essa conta; a barreira forte é
+   um desafio como o Turnstile, já registrado para o dono na 20270207. E quem souber o telefone de outra pessoa ocupa as
+   três vagas dela naquela loja, até alguém cancelar.
 2. **Agendar com a loja aberta** ("quero para mais tarde"). O banco já aceita; falta oferecer na tela.
 3. **A chave nas Configurações, Delivery, no computador e no celular.** Hoje só na aba Entrega do computador; quem só usa
    o celular não liga. Foi o mesmo caminho do WhatsApp da loja (rodada 250, depois 275).
@@ -284,6 +328,68 @@ Não há tabela nova, então não há RLS a configurar no painel.
    marcou aparece em Agendados, para cancelar e avisar.
 9. **Avisos desligados no aparelho valem para quem usar aquele aparelho.** O Caixa que não abre o Delivery não tem onde
    ligar de volta (o botão é do quadro de pedidos). O aviso na tela continua aparecendo, só o som não toca.
+
+## Ajuste 3 da revisão (2026-12-24)
+Os sete pontos vieram da revisão de segurança, foram conferidos no código, no banco local e no app de verdade, e os sete
+procedem. A migration mudou no próprio arquivo e ainda não foi aplicada.
+
+1. **A faixa cortava o Finalizar comanda.** A Frente de Caixa escreve a altura da janela nela mesma (`height: 100vh`), e com
+   muitos produtos não encolhe: sobravam 44 px para fora. O desconto foi para `AvisoDeAgendados.css`, sem mexer no PDV.
+   - As outras telas de dentro do app com a altura da janela foram procuradas, e descontam também: o aviso de caixa fechado
+     e o carregando do PDV, "sem acesso", os quadros do cabeçalho do PDV, o mapa das Mesas e a prévia da comanda. O aviso de
+     caixa fechado com os Primeiros passos fica fora de propósito: ele já acompanha a casca (`height: 100%`), e o desconto o
+     faria perder a rolagem.
+   - **A guarda agora varre** todo CSS das telas do estabelecimento (altura ou altura mínima de meia janela para cima, e
+     qualquer medida feita de 100vh ou 100dvh, dentro de `@media` ou em variável) e reprova a que não desconta. Cinco
+     exceções, cada uma com o motivo, e as que dizem cobrir a faixa são conferidas como fixas. As superfícies sem o aviso
+     (cardápio, Console, site, Pautas, login) estão numa lista à parte; pasta nova entra na varredura sozinha.
+2. **Começar por fora.** Reproduzido no banco: o caixa desligado criou uma comanda vazia com o id do pedido, mudou o status
+   pela API, e a cozinha recebeu a vazia. A mudança direta agora é recusada, e o agendado não tem mais id de comanda para
+   ninguém copiar (era também o que deixava uma comanda da loja B travar o Começar da loja A para sempre). Nada que lê o
+   `pending_id` muda (tabela da seção 3).
+3. **Centenas de agendados falsos.** `delivery_freio_do_agendado`, chamada dentro da fila da loja que já existia, então dois
+   pedidos juntos não contam a mesma vaga.
+   - `delivery_origens` guardava uma hora só, e as duas funções que escrevem nela (o freio do pedido e a avaliação) apagam o
+     que passa disso: a limpeza atrapalhava. Em vez de recriar as duas, a linha do agendado entra com `criado_em` onze horas
+     à frente, e a mesma limpeza a leva em doze. A guarda confere que as duas contas continuam combinando.
+4. **A resposta perdida ao começar.** Falha sem código do servidor não afirma nada. `useComecoSemResposta` guarda, só
+   enquanto a tela está aberta, os pedidos nessa dúvida, e serve ao aviso do Caixa, ao quadro e ao celular. No quadro, quando
+   é a releitura que mostra o pedido em preparo, a mensagem do WhatsApp não abre sozinha (sem um toque o navegador a
+   barraria): o recado aponta o botão do cartão.
+5. **O cliente desistiu.** "Se o cliente desistir, peça para a gerência cancelar em Delivery, Pedidos.", só para quem não tem
+   o Cancelar naquela tela: o aviso do Caixa e o cartão do Caixa no computador. No celular quem abre o módulo cancela ali.
+6. **A escolha escondida.** O botão de seguir diz o dia e a hora escolhidos.
+7. **O rótulo da folha da entrega.** "Escolher o dia e o horário" pela mesma condição que decide para onde o botão leva.
+
+**No navegador** (o app inteiro com o Supabase falso do repositório, 60 produtos, comanda 15 aberta, login de caixa), com a
+faixa na tela:
+
+| Tela | Finalizar comanda antes | Agora |
+| --- | --- | --- |
+| 1366x657 | de 635 a 683, cortado: a tela acaba em 657 | de 591 a 639, o mesmo lugar de sem a faixa |
+| 1366x768 | a tela rolava 44 px sozinha ao focar o botão, e o alto do cabeçalho sumia | de 702 a 750, e nada rola |
+| 1920x1080 | de 1054 a 1102, cortado: a tela acaba em 1080 | de 1010 a 1058, o mesmo lugar de sem a faixa |
+
+Em 390x844 e 375x667, nada fica cortado em Pedido, Comandas, a comanda aberta, Mais, PDV e Cobrar, e o Sair, o Voltar, o
+Cobrar e o Adicionar respondem de ponta a ponta. As outras 44 telas e abas do computador (Painel, Relatórios, Configurações,
+Estoque, Financeiro, Cozinha, Clientes, Gestão, Feedbacks, Notas e Fiscal), em 1366x657 e 1920x1080, não cortam nada a mais
+com a faixa. Também foram vistos o carregar da resposta perdida (cai, volta, o recado vira "foi para a cozinha" com o
+WhatsApp), o aviso com item em falta em 390, e a recusa dos três agendados em 375.
+
+**Vistos falhando antes, pelo motivo certo:** no banco, 18 conferências do cenário 180 contra a migration do ajuste 2 (entre
+elas o quarto agendado do telefone e o vigésimo primeiro do endereço passando, a comanda vazia na cozinha e o Começar
+travado pela comanda da loja B); na guarda da migration, 4; na guarda da faixa, 2 (as sete telas pelo nome); começar o
+preparo (aviso, quadro, celular, botão e dados), 15; o cardápio, 16.
+
+**Arquivos novos:** `hooks/useComecoSemResposta.js`.
+
+**Fora deste ajuste, visto de passagem:** a Frente de Caixa tem a altura da janela, e não a da casca. Outra faixa que entre
+no fluxo, como a da mensalidade perto de vencer (`AssinaturaBanner`, que o gerente e o administrador veem), deve cortar o
+Finalizar comanda do mesmo jeito, hoje, em produção. Lido no código, não medido. O conserto é `height: 100%` com
+`min-height: 0` em `.pdv__raiz`, e fica para quem estiver com o PDV.
+
+Conferência final: 37 de 37 critérios em sim, lint limpo, 11.843 testes em 715 arquivos (32 a mais), build limpo e 3.105
+conferências de banco (21 a mais), nenhuma falha, com a migration aplicada duas vezes.
 
 ## Ajuste 2 da revisão (2026-12-24)
 Os três pontos foram conferidos no código e no app de verdade, e os três procedem.

@@ -21,10 +21,12 @@ const CEDO_DEMAIS_MIN = 15;
  * @param {object} props
  * @param {object} props.pedido
  * @param {string} [props.operador] login de quem toca, para o registro
+ * @param {boolean} [props.podeCancelar] esta pessoa cancela o pedido desta tela. Quem
+ *   não cancela lê a quem pedir, quando algo acabou e o cliente pode desistir
  * @param {(r: {jaComecou: boolean}) => void} props.onComecou
- * @param {(mensagem: string) => void} props.onErro
+ * @param {(mensagem: string, error: object) => void} props.onErro
  */
-export default function ComecarPreparo({ pedido, operador, onComecou, onErro }) {
+export default function ComecarPreparo({ pedido, operador, podeCancelar = false, onComecou, onErro }) {
   // null: só o botão. "cedo": falta muito. "falta": algo do pedido acabou.
   const [pergunta, setPergunta] = useState(null);
   const [emFalta, setEmFalta] = useState([]);
@@ -39,7 +41,7 @@ export default function ComecarPreparo({ pedido, operador, onComecou, onErro }) 
     ocupado.current = false;
     setEnviando(false);
     if (r.error) {
-      onErro(mensagemFalhaAoComecar(r.error));
+      onErro(mensagemFalhaAoComecar(r.error), r.error);
       return;
     }
     if (r.emFalta.length > 0) {
@@ -78,6 +80,7 @@ export default function ComecarPreparo({ pedido, operador, onComecou, onErro }) 
             {emFalta.map((nome) => <li key={nome}>{nome}</li>)}
           </ul>
           Fale com o cliente antes{pedido.cliente_telefone ? `, ${formatarTelefone(pedido.cliente_telefone)}` : ""}, ou comece se der para fazer.
+          {!podeCancelar && " Se o cliente desistir, peça para a gerência cancelar em Delivery, Pedidos."}
         </div>
       )}
       <div className="comecar-preparo__acoes">

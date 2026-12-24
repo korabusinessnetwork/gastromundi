@@ -39,12 +39,23 @@ describe("quando receber", () => {
     expect(onAvancar).not.toHaveBeenCalled();
   });
 
+  it("o botão de seguir diz o que foi escolhido, também com outro dia aberto", async () => {
+    const { onAvancar } = abrir({ marcado: { dia: "2027-04-24", hora: "11:30" } });
+    const seguir = () => screen.getByRole("button", { name: "Seguir com sábado, 24/04, 11:30" });
+    expect(seguir()).toBeEnabled();
+    // Trocar de dia não troca a escolha: nada marcado na lista de horas, e o botão diz qual é.
+    await userEvent.click(screen.getByRole("button", { name: "Amanhã" }));
+    expect(screen.getByRole("button", { name: "11:30" })).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(seguir());
+    expect(onAvancar).toHaveBeenCalled();
+  });
+
   it("abre no dia já escolhido, e o botão segue", async () => {
     const { onAvancar } = abrir({ marcado: { dia: "2027-04-24", hora: "00:30" }, retirada: true });
     expect(screen.getByRole("heading", { name: "Quando você vai buscar?" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sábado, 24/04" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "00:30 da madrugada" })).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(screen.getByRole("button", { name: "Ir para o pagamento" }));
+    await userEvent.click(screen.getByRole("button", { name: "Seguir com sábado, 24/04, 00:30 da madrugada" }));
     expect(onAvancar).toHaveBeenCalled();
   });
 

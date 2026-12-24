@@ -295,7 +295,7 @@ export default function CardPedido({
       {(isAdmin || (agendado && podeComecar)) && !ehTerminal(pedido.status) && (
         <div className="delivery-view__pedido-acoes">
           {agendado && !confirmarCancelar && (
-            <ComecarPreparo pedido={pedido} operador={operador} onComecou={onComecou} onErro={onErroAoComecar} />
+            <ComecarPreparo pedido={pedido} operador={operador} podeCancelar={isAdmin} onComecou={onComecou} onErro={onErroAoComecar} />
           )}
           {acao && (
             <button

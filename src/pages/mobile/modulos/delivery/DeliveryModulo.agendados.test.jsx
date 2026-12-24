@@ -34,13 +34,15 @@ const NOVO = { id: "n", numero: "270421-002", cliente_nome: "Caio", status: "rec
 let recarregar;
 async function montar(pedidos, extra = {}) {
   recarregar = vi.fn(async () => {});
-  await act(async () => {
-    render(
-      <CentralPedidosDelivery.Provider value={{ lista: { pedidos, carregando: false, erro: null, recarregar }, registrarPainelAberto: () => () => {}, ...extra }}>
-        <DeliveryModulo onVoltar={vi.fn()} />
-      </CentralPedidosDelivery.Provider>,
-    );
-  });
+  const modulo = (lidos) => (
+    <CentralPedidosDelivery.Provider value={{ lista: { pedidos: lidos, carregando: false, erro: null, recarregar }, registrarPainelAberto: () => () => {}, ...extra }}>
+      <DeliveryModulo onVoltar={vi.fn()} />
+    </CentralPedidosDelivery.Provider>
+  );
+  let tela;
+  await act(async () => { tela = render(modulo(pedidos)); });
+  /** A releitura da central chegou com outra lista. */
+  return (lidos) => act(async () => { tela.rerender(modulo(lidos)); });
 }
 const abas = () => screen.getAllByRole("tab").map((t) => t.textContent);
 
@@ -86,6 +88,24 @@ describe("os agendados no celular", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
     expect(screen.getByRole("alert")).toHaveTextContent("Este pedido foi cancelado em outro aparelho.");
     expect(recarregar).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["o segundo toque responde que já começou", async () => {
+      supabase.setRpcError("comecar_pedido_agendado", null);
+      supabase.setRpcResult("comecar_pedido_agendado", { data: { ok: true, ja_comecou: true }, error: null });
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    }, "status", "Pedido #270421-001: em preparo, foi para a cozinha."],
+    ["a releitura o mostra em preparo", (reler) => reler([{ ...ATRASADO, status: "em_preparo" }]), "status", "Pedido #270421-001: em preparo, foi para a cozinha."],
+    ["a releitura o mostra cancelado", (reler) => reler([{ ...ATRASADO, status: "cancelado" }]), "alert", "O pedido #270421-001 foi cancelado em outro aparelho."],
+  ])("a resposta se perdeu ao começar e %s", async (_nome, depois, papel, texto) => {
+    supabase.setRpcError("comecar_pedido_agendado", { code: "", message: "TypeError: Failed to fetch" });
+    const reler = await montar([ATRASADO]);
+    fireEvent.click(screen.getByRole("tab", { name: /Agendados/ }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    expect(screen.getByRole("alert")).toHaveTextContent("A conexão falhou e não deu para confirmar. Se o pedido sair desta lista, ele já foi para a cozinha.");
+    await depois(reler);
+    expect(screen.getByRole(papel)).toHaveTextContent(texto);
   });
 
   it("com outra etapa na tela, a etapa Agendados chama quando chega a hora de algum", async () => {

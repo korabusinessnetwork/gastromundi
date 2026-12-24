@@ -82,11 +82,26 @@ describe("começar o preparo", () => {
     expect(comecarPedidoAgendado).toHaveBeenCalledTimes(1);
   });
 
+  it("quem não pode cancelar lê o que fazer se o cliente desistir, e só quando algo acabou", async () => {
+    comecarPedidoAgendado.mockResolvedValue({ emFalta: ["Bolo"], jaComecou: false, error: null });
+    const semCancelar = "Se o cliente desistir, peça para a gerência cancelar em Delivery, Pedidos.";
+    const { unmount } = render(<ComecarPreparo pedido={pedidoPara(24 * 60)} onComecou={vi.fn()} onErro={vi.fn()} />);
+    await tocar("Começar o preparo");
+    expect(screen.queryByText(/Se o cliente desistir/)).toBeNull();
+    await tocar("Começar agora");
+    expect(screen.getByRole("alert")).toHaveTextContent(semCancelar);
+    unmount();
+    render(<ComecarPreparo pedido={pedidoPara(0)} podeCancelar onComecou={vi.fn()} onErro={vi.fn()} />);
+    await tocar("Começar o preparo");
+    expect(screen.getByRole("alert")).toHaveTextContent("Bolo");
+    expect(screen.queryByText(/Se o cliente desistir/)).toBeNull();
+  });
+
   it("falhou: diz por quê e deixa tentar de novo", async () => {
     comecarPedidoAgendado.mockResolvedValueOnce({ emFalta: [], jaComecou: false, error: { message: "x" } });
     const { onErro, onComecou } = abrir(pedidoPara(0));
     await tocar("Começar o preparo");
-    expect(onErro).toHaveBeenCalledWith("Não deu para começar.");
+    expect(onErro).toHaveBeenCalledWith("Não deu para começar.", { message: "x" });
     expect(onComecou).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Começar o preparo" })).toBeEnabled();
   });

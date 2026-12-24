@@ -858,14 +858,28 @@ export async function comecarPedidoAgendado(pedido, { mesmoAssim = false, operad
   }
 }
 
-/** O que a tela diz quando o banco não deixou começar o pedido agendado. Pura. */
+/** O código da recusa de começar um pedido que já foi cancelado (20270420). */
+export const PEDIDO_CANCELADO = "55000";
+
+/**
+ * A falha veio sem resposta do banco: a rede caiu, ou a resposta não chegou inteira.
+ * O pedido pode ter começado ou não. O banco e a API sempre mandam um código. Pura.
+ */
+export function comecoSemResposta(error) {
+  return Boolean(error) && !error.code;
+}
+
+/** O que a tela diz quando não deu para começar o pedido agendado. Pura. */
 export function mensagemFalhaAoComecar(error) {
+  if (comecoSemResposta(error)) {
+    return "A conexão falhou e não deu para confirmar. Se o pedido sair desta lista, ele já foi para a cozinha.";
+  }
   if (error?.code === "42501") {
     return /mensalidade/i.test(String(error.message ?? ""))
       ? "A loja está bloqueada pela mensalidade. Regularize a assinatura para começar este pedido."
       : "Seu usuário não pode começar um pedido agendado. Peça para alguém do caixa ou da gerência.";
   }
-  if (error?.code === "55000") return "Este pedido foi cancelado em outro aparelho.";
+  if (error?.code === PEDIDO_CANCELADO) return "Este pedido foi cancelado em outro aparelho.";
   return "Não foi possível começar este pedido. Ele continua agendado, tente de novo.";
 }
 
