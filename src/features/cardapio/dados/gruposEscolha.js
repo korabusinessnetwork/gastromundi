@@ -216,7 +216,7 @@ export function gruposParaGravar(grupos = []) {
  *
  * O combo não passa mais por aqui desde a rodada 296: os grupos dele vão
  * para `salvar_combo`, junto com o combo. Só o caminho de antes (banco ainda
- * sem a migration 20270346) chama esta função com `comboId`.
+ * sem a migration 20270401) chama esta função com `comboId`.
  *
  * @param {{produtoId?: (number|string), comboId?: string, grupos: Array<object>}} params
  * @returns {Promise<{error: (Error|null)}>}

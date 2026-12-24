@@ -9,7 +9,7 @@ Dois defeitos do QA de 24/12/2026, frente de combos:
   numa segunda chamada do navegador (`salvarGrupos`): se ela falhasse, o combo ficava gravado sem as
   escolhas. O que muda:
   - A regra do que um combo precisa ter é uma só, na tela e no banco, com as mesmas frases
-    (`src/features/cardapio/regras/composicaoDoCombo.js` e a migration 20270346).
+    (`src/features/cardapio/regras/composicaoDoCombo.js` e a migration 20270401).
   - `salvar_combo` ganha o parâmetro `p_grupos` e grava o combo, a composição e as escolhas na mesma
     transação. A tela manda tudo numa chamada só e não escreve mais nas tabelas de escolha por fora.
   - A lista de combos diz o que o combo tem: "Sem produto principal · 2 escolhas" em vez de "Produto
@@ -68,6 +68,10 @@ Dois defeitos do QA de 24/12/2026, frente de combos:
 - **SECURITY INVOKER, como a 20261123**: valem as políticas de `combos`, `combo_produtos`,
   `combo_subprodutos`, `grupos_escolha` e `grupo_escolha_itens` (gerente e admin gravam, cada loja só a
   sua) e o gatilho de mesma loja da 20270208. `REVOKE` de `PUBLIC` e `anon`, `GRANT` a `authenticated`.
+- **A regra vale também fora da função** (ajuste da revisão, B-1): o gatilho de restrição adiado
+  `combo_nao_fica_vazio`, nas cinco tabelas, confere no fim de cada transação o combo que nasceu, trocou
+  de principal ou perdeu uma linha por gravação direta, com as mesmas frases. Detalhes em "Ajuste da
+  revisão".
 - **App novo com banco antigo**: a chamada com `p_grupos` volta PGRST202 (ou 42883); o app repete sem os
   grupos e grava as escolhas depois, o caminho de antes, guardando o id do combo para o "salvar de novo"
   atualizar o mesmo combo. Se as duas chamadas não acham a função, a tela diz "Não deu para salvar o combo
@@ -83,18 +87,22 @@ Dois defeitos do QA de 24/12/2026, frente de combos:
   - `tef`: "Liga o PDV à maquininha de cartão, para o valor da venda ir direto para ela."
 
 ## 4. Arquivos
-- `supabase/migrations/20270346_combo_so_de_escolhas.sql` (nova)
+- `supabase/migrations/20270401_combo_so_de_escolhas.sql` (nova; nasceu como 20270346, número que não era
+  data, e o ajuste a renumerou)
 - `scripts/cenarios-banco/171-combo-so-de-escolhas.sql` (novo) e `scripts/cenarios-banco/rodar.sh` (o
   trecho desta rodada: a migration nova na lista de reaplicação)
-- `scripts/cenarios-banco/10-salvar-combo.sql` (só a conferência 4, fora do território reservado: ela
+- `scripts/cenarios-banco/10-salvar-combo.sql` (só a conferência 4, fora do território reservado na
+  construção e incluída no território do ajuste; o integrador recebe como fora do território: ela
   exigia que o combo com o principal 101 e nada mais fosse recusado, que é o defeito; passou a mandar o
   combo vazio de verdade, sem principal, sem item e sem escolha, e a esperar a frase nova)
 - `src/features/cardapio/regras/composicaoDoCombo.js` (novo: `RECUSAS_DO_COMBO`, `RECUSA_ABA_ANTIGA`,
   `grupoGaranteEscolha`, `recusaDoCombo`, `resumoDoCombo`)
 - `src/features/cardapio/dados/combos.js` (`p_grupos`, `recusaDoCombo`, `salvarCombo` devolvendo
-  `{ comboId, escolhasSalvas }` com o recuo, a frase da função ausente, `grupos_escolha(id)` na lista)
+  `{ comboId, escolhasSalvas }` com o recuo, a frase da função ausente, `grupos_escolha(id)` na lista; no
+  ajuste, `mensagemDeRecusa` só repassa P0001 e P0002)
 - `src/features/cardapio/dados/gruposEscolha.js` (`gruposParaGravar`, usada por `salvarGrupos`)
-- `src/features/cardapio/desktop/combos/ModalCombo.jsx` (a regra única e a chamada única)
+- `src/features/cardapio/desktop/combos/ModalCombo.jsx` (a regra única e a chamada única; no ajuste, o
+  preço fixo abre com o preço que está valendo)
 - `src/features/cardapio/desktop/CombosView.jsx` (a linha do combo pela `resumoDoCombo`)
 - `docs/03_REGRAS_DE_NEGOCIO/PDV.md` (o que um combo precisa ter, na seção de grupos de escolha)
 - Testes novos: `src/features/cardapio/regras/composicaoDoCombo.test.js`,
@@ -112,7 +120,8 @@ Dois defeitos do QA de 24/12/2026, frente de combos:
 3. O combo só de escolhas é salvo com os grupos de lista e de categoria. Prova: cenário 171, bloco 3; tela:
    "combo só de escolhas grava o combo e as escolhas numa chamada só, sem escrever nas escolhas por fora".
 4. O combo vazio, o só com escolhas opcionais, o com escolha obrigatória sem opção, substituir sem
-   principal, preço zero, vazio ou NaN, nome em branco e grupos fora do formato são recusados pelo banco
+   principal, preço zero, vazio, NaN ou que arredonda para zero centavo (critério 17), nome em branco e
+   grupos fora do formato são recusados pelo banco
    com a frase da tela, sem gravar nada. Prova: cenário 171, bloco 4; guarda do SQL ("cada recusa da tela é
    levantada pelo banco com a mesma frase, byte a byte" e "todas as recusas acontecem antes de gravar
    qualquer coisa").
@@ -152,14 +161,20 @@ Dois defeitos do QA de 24/12/2026, frente de combos:
 - **Grupo de categoria sem categoria escolhida**: não garante escolha (categoria em branco). Cenário 171,
   bloco 4.
 - **Grupo obrigatório só com opções desligadas** (`ativo` falso): conta como opção no cadastro, como a
-  categoria que pode estar vazia no dia; no dia, a vitrine mostra a escolha vazia e o pedido é recusado
-  (critério 12). Recusar no cadastro exigiria olhar estoque e pausa, que mudam a toda hora.
+  categoria que pode estar vazia no dia (ou que nem existe no cardápio); no dia, a vitrine mostra a
+  escolha vazia e o pedido é recusado (critério 12). Recusar no cadastro exigiria olhar estoque e pausa,
+  que mudam a toda hora. A vitrine tirar esse combo de montar é pendência do delivery (Resíduos).
 - **Máximo 0 com mínimo 2**: sem limite, o mínimo continua valendo (`gruposParaGravar`).
 - **Edição que tira todas as escolhas do combo só de escolhas**: recusada como combo vazio, e o combo
   fica com as escolhas de antes (bloco 5).
 - **Aba antiga editando um combo só de escolhas que já existe**: recebe a frase de recarregar; nada muda.
-- **Corrida de duas abas salvando o mesmo combo**: a última gravação vence inteira (combo, composição e
-  escolhas), sem mistura das duas, porque cada uma é uma transação.
+- **Corrida de duas abas salvando o mesmo combo**: entre duas telas novas, a última gravação vence inteira
+  (combo, composição e escolhas), sem mistura das duas, porque cada uma é uma transação. A aba aberta antes
+  do deploy grava em duas transações (o combo, e depois as escolhas); se a tela nova salvar no meio e tirar
+  tudo o que é fixo, a segunda chamada da aba antiga (apagar as escolhas) é recusada pelo gatilho adiado e
+  o combo fica como a tela nova salvou (critério 18). Antes do ajuste, essa chamada esvaziava o combo.
+- **Preço que arredonda para zero** (0,004): a coluna guarda dois decimais e gravaria R$ 0,00; a tela e o
+  banco conferem o preço já arredondado ao centavo (critério 17). Meio centavo vira R$ 0,01 e passa.
 - **Preço NaN**: `numeric` aceita `'NaN'`, e `NaN <= 0` é falso no Postgres; a recusa confere `NaN`
   explicitamente.
 
@@ -167,9 +182,12 @@ Dois defeitos do QA de 24/12/2026, frente de combos:
 1. Deploy do app primeiro. O app novo funciona com e sem a migration: sem ela, a chamada com os grupos
    volta "função não encontrada" e o app cai no caminho de antes (sete parâmetros e as escolhas depois),
    com o combo só com o principal ainda recusado pelo banco antigo, como hoje.
-2. Depois, a migration `20270346_combo_so_de_escolhas.sql` no SQL Editor.
+2. Depois, a migration `20270401_combo_so_de_escolhas.sql` no SQL Editor.
 3. Abas abertas antes do deploy continuam salvando os combos que salvavam (a função atende os sete
-   parâmetros); no combo sem nada fixo, recebem a frase de recarregar. Nada é gravado pela metade.
+   parâmetros), em duas chamadas como antes: se a segunda (as escolhas) falhar, o combo com algo fixo fica
+   salvo sem as escolhas, como já acontecia, e a tela antiga avisa. No combo sem nada fixo, recebem a frase
+   de recarregar, e o gatilho adiado não deixa a segunda chamada esvaziar o combo que outra pessoa salvou
+   na tela nova. Na tela nova, com a migration aplicada, nada é gravado pela metade.
 
 ## Resultado (2026-12-24)
 Vistos falhando antes da correção, pelo motivo certo: na tela, 7 testes (a edição sem `p_grupos`, a lista
@@ -183,11 +201,122 @@ parâmetros)", com as outras 2794 conferências passando.
 Depois da correção: 45 testes novos (16 nas regras, 13 na guarda do SQL, 4 nos add-ons, 6 nos dados e 6
 na tela), mais 1 reescrito nos dados (`salvarCombo` devolve `{ comboId, escolhasSalvas }`); 42
 conferências no cenário 171. `npm run lint` sem erro; `npm run build` limpo; `npm run cenarios-banco`
-2837 conferências, 0 falhas, com a 20270346 aplicando duas vezes. `npm test`: 698 arquivos e 11349
-testes, 11344 passando; das 5 falhas, uma é a guarda do nome das migrations (o número reservado 20270346
-não é data, resíduo abaixo) e quatro estouraram os 5 segundos com a máquina em carga 29
+2837 conferências, 0 falhas, com a migration (então 20270346) aplicando duas vezes. `npm test`: 698
+arquivos e 11349 testes, 11344 passando; das 5 falhas, uma era a guarda do nome das migrations (o número
+reservado 20270346 não era data; o ajuste renumerou para 20270401) e quatro estouraram os 5 segundos com a
+máquina em carga 29
 (`telasSemUseApp`, `manuaisRotulosGuard`, `ProdutoModal` do delivery e `conteudoParte1`), que passam
 rodando sozinhas. Migration nova ainda não aplicada no Supabase.
+
+## Ajuste da revisão (2026-12-24)
+A revisão adversarial trouxe 6 pontos menores; a de segurança confirmou 4 (B-1, B-2, A-1 e A-2); o
+integrador pediu a renumeração da migration, o A-1 obrigatório e o B-1 corrigido ou registrado com motivo.
+Cada ponto foi conferido no código antes de mexer; nenhum foi contestado.
+
+### O que mudou, ponto a ponto
+- **Renumeração (extra do integrador e ponto 5).** `git mv` de `20270346_combo_so_de_escolhas.sql` para
+  `20270401_combo_so_de_escolhas.sql`, uma data de calendário maior que a última migration (20270330). O
+  nome mudou no `vigia_aceitar`, no trecho desta rodada em `rodar.sh`, na guarda do SQL, neste spec, no
+  PDV.md, no cenário 171, na conferência 4 do cenário 10 e nos comentários de `composicaoDoCombo.js`,
+  `combos.js`, `gruposEscolha.js`, `ModalCombo.jsx` e `combos.test.js`. O número antigo só aparece
+  neste spec, onde conta a história.
+- **A-1, editar o combo com principal trocava o preço gravado pelo calculado (obrigatório).** Conferido:
+  `ModalCombo.jsx` só preenchia o preço fixo quando `item_principal_id` era nulo, e `precoFinal` caía no
+  calculado. Agora, na edição, o campo "Preço fixo do combo" abre com o preço que está valendo, com ou
+  sem principal. O preço de um combo que existe só muda se a pessoa mudar esse campo; o "Preço total
+  calculado" continua à vista, e apagar o preço fixo volta a usar o calculado. Escolhido preencher sempre,
+  e não só quando o gravado difere do calculado: não depende da carga da composição nem de comparar
+  centavos, e o preço não muda nem quando o cadastro do produto muda de preço.
+- **B-1 e ponto 1, o combo vazio pela API (corrigido).** Conferido: as policies deixam gerente e
+  administrador gravar direto nas cinco tabelas, e nada no banco conferia a regra depois da gravação. A
+  migration ganhou o gatilho de restrição adiado `combo_nao_fica_vazio` (`DEFERRABLE INITIALLY
+  DEFERRED`), em `combos` (ao inserir ou trocar o principal), `combo_produtos` e `combo_subprodutos` (ao
+  sair linha ou mudar de combo), `grupos_escolha` (ao sair, mudar de combo, de mínimo, de origem ou de
+  categoria) e `grupo_escolha_itens` (ao sair ou mudar de grupo). No fim da transação ele aplica a regra
+  de `composicaoDoCombo` ao combo e recusa com as frases de `RECUSAS_DO_COMBO.vazio` e
+  `RECUSAS_DO_COMBO.escolhaObrigatoria`. Por ser adiado, a `salvar_combo` pode apagar e regravar a
+  composição e as escolhas na mesma chamada. Por não disparar em foto, descrição, chave do site nem
+  ativo, o painel do delivery e o liga/desliga não esbarram nele, nem num combo vazio antigo. É `SECURITY
+  INVOKER` (lê com a RLS de quem gravou, que só grava na própria loja) e sem `EXECUTE` para o visitante.
+  A condição `WHEN (pg_trigger_depth() = 0)` deixa de fora a cascata: excluir o combo inteiro, ou excluir
+  do cadastro o produto que era a única opção de uma escolha, continua livre. Barrar a exclusão do produto
+  com a frase do combo confundiria quem está no cadastro de produtos; esse caso fica como resíduo, junto
+  com a vitrine (abaixo). A parte (a) da sugestão, `combo_indisponivel` tratar o combo vazio como
+  indisponível, é do delivery e fica como pendência.
+- **B-1, a corrida com a aba antiga (corrigido).** A aba de antes do deploy grava em duas transações. Se a
+  tela nova tirar o principal e puser escolhas entre as duas, a segunda chamada da aba antiga (apagar as
+  escolhas) agora é recusada pelo gatilho, e o combo fica como a tela nova salvou. O edge case "corrida de
+  duas abas" foi corrigido acima: dizia que a última gravação vencia inteira, o que não valia para a aba
+  antiga.
+- **B-2 e ponto 2, preço que arredonda para zero (corrigido).** Conferido: a tela fazia `Number(...) > 0`,
+  o banco `p_preco_total <= 0`, e a coluna é `numeric(12,2)`. Agora a tela confere
+  `Math.round(Number(p_preco_total) * 100) > 0` e o banco `round(p_preco_total, 2) <= 0`. Meio centavo
+  arredonda para R$ 0,01 nos dois lados e passa.
+- **A-2, erro técnico em inglês na tela (corrigido).** Conferido: `mensagemDeRecusa` repassava a mensagem
+  crua de qualquer código fora de 42501 e PGRST202/42883. Agora só repassa P0001 e P0002, que são as
+  recusas escritas para o operador (da função, do gatilho do combo e do gatilho de mesma loja). A chave
+  estrangeira (23503, produto excluído do cadastro com o combo aberto) vira "Um produto deste combo foi
+  excluído do cadastro. Tire ele do combo e salve de novo."; o estouro de valor (22003) vira "Um preço
+  deste combo passou do limite. Confira os valores e salve de novo."; o resto, "Não deu para salvar o
+  combo. Tente de novo.". A frase do 22003 vai além da sugestão, porque "tente de novo" não resolve um
+  valor que vai estourar sempre.
+- **Ponto 3, PDV.md sem ressalva.** A frase sobre gravar junto passou a dizer que vale com a migration
+  aplicada e a página recarregada, e o que acontece antes disso. O PDV.md também ganhou a regra fora da
+  função, o preço em centavos e o preço fixo na edição.
+- **Ponto 4, fora do território.** `scripts/cenarios-banco/10-salvar-combo.sql` (conferência 4) segue
+  listado em Arquivos como fora do território da construção. A guarda `src/lib/salvarComboSqlGuard.test.js`
+  continua passando e cobrando o texto da 20261123, que a 20270401 substituiu; `src/lib` não é território
+  desta rodada, e a anotação fica como resíduo.
+- **Ponto 6, combo de montar sem opção no dia aparece na vitrine.** Conferido em `combo_indisponivel`, que
+  só olha o principal e os outros produtos. Registrado como pendência da rodada do delivery (Resíduos),
+  com a categoria que nem existe no cardápio contando como opção no cadastro.
+
+### Critérios novos
+16. A migration tem nome de data real (20270401), e a guarda do nome das migrations passa. Prova:
+    `src/lib/migrationsNomeGuard.test.js` (antes do ajuste caía em "20270346_combo_so_de_escolhas.sql:
+    20270346 não é uma data de calendário"); na guarda do SQL, "termina gravando a referência do vigia do
+    banco" e "a reaplicação dos cenários de banco inclui a migration"; `rodar.sh` reaplica a 20270401.
+17. O preço que arredonda para zero centavo é recusado na tela e no banco, também pela aba antiga, e meio
+    centavo vira R$ 0,01. Prova: `composicaoDoCombo.test.js` ("preço que arredonda para zero centavo é
+    recusado, como o banco grava"); guarda do SQL ("o preço é conferido já arredondado ao centavo, como a
+    coluna guarda"); cenário 171, bloco 4 ("preço que arredonda para zero centavo é recusado, também pela
+    aba antiga; meio centavo passa, como na tela" e "e o meio centavo fica gravado como R$ 0,01").
+18. O combo não fica vazio por fora da `salvar_combo`: o combo criado direto sem nada, apagar as escolhas,
+    mínimo 0, tirar a última opção, apagar a categoria e tirar o principal são recusados no fim da
+    gravação, com a frase da tela; na corrida, a aba antiga não apaga as escolhas da tela nova; continuam
+    livres a edição pela função, a aba antiga no combo com algo fixo, os grupos do produto, o liga/desliga
+    e a descrição, excluir o combo e excluir do cadastro o produto que era opção. Prova: cenário 171, bloco
+    11 (16 conferências); guarda do SQL, "o combo não fica vazio por fora da função" (4 testes); a
+    conferência da migration recusa a falta do gatilho adiado em qualquer das cinco tabelas.
+19. Editar um combo não muda o preço dele sem a pessoa mudar o preço: a promoção só com o principal (R$ 15)
+    e o combo com principal e escolha de bebida (R$ 25) continuam com o preço ao salvar só o nome, e o
+    campo do preço fixo mostra o preço que está valendo. Prova: `CombosView.test.jsx`, "editar não muda o
+    preço do combo sem a pessoa mudar" (3 testes; antes do ajuste, `salvar_combo` recebia 20 nos dois).
+20. Nenhum erro técnico do banco aparece cru na tela ao salvar o combo: só P0001 e P0002 passam como
+    vieram; produto excluído, valor estourado e o resto viram frases em português. Prova: `combos.test.js`,
+    `mensagemDeRecusa` (4 testes) e `salvarCombo` ("opção excluída do cadastro: a exceção leva a frase em
+    português").
+
+### Vistos falhando antes, pelo motivo certo
+- `migrationsNomeGuard`: "20270346 não é uma data de calendário".
+- 9 testes: os 3 da tela recebiam `p_preco_total` 20 no lugar de 15 e 25, e o campo vinha vazio; os 5 dos
+  dados recebiam o texto em inglês do banco ("violates foreign key constraint", "numeric field
+  overflow", "duplicate key value"); a regra aceitava 0,004; a guarda não achava `round(p_preco_total, 2)`.
+- Os 4 testes da guarda do gatilho, com o trecho do gatilho tirado da migration.
+- Cenário 171 num Postgres próprio: com a migration de antes do ajuste aplicada, caiu em "FALHOU: 4. preço
+  que arredonda para zero centavo é recusado, também pela aba antiga; meio centavo passa, como na tela";
+  com o gatilho sem a regra, caiu em "FALHOU: 11. o combo criado direto na tabela, sem nada, é recusado
+  no fim da requisição com a frase da tela". Com a migration do ajuste, as 60 conferências do 171 passam.
+
+### Resultado do ajuste
+14 testes novos (1 nas regras, 5 na guarda do SQL, 5 nos dados e 3 na tela) e 18 conferências novas no
+cenário 171 (2 no bloco 4 e 16 no bloco 11, que é novo), agora com 60. `npm run lint` sem erro; `npm run
+build` limpo; `npm run cenarios-banco` num Postgres próprio (porta 56461, desligado e apagado no fim):
+2855 conferências, 0 falhas, com a 20270401 aplicando duas vezes. `npm test`: 698 arquivos e 11363
+testes, 11360 passando na suíte cheia com a máquina carregada; as 3 falhas foram tempo esgotado em
+arquivos que o ajuste não toca (`LayoutComanda`, `manuaisRotulosGuard` e `telasSemUseApp`), e os três
+passam rodando sozinhos (30 testes). `migrationsNomeGuard` passa. Migration ainda não aplicada no
+Supabase.
 
 ## Resíduos (registrados, fora desta rodada)
 - **Outros produtos de combo sem principal não baixam estoque**, no PDV (`estoqueDaVenda` filtra o item
@@ -196,11 +325,37 @@ rodando sozinhas. Migration nova ainda não aplicada no Supabase.
   escolhas baixam. É do estoque (rodada 295) e do delivery.
 - **`src/types/database.ts`** precisa de `p_grupos?: Json` em `salvar_combo` (é do integrador; o app
   passa o argumento sem depender do tipo).
-- **O número 20270346 não é uma data** (dia 46), e a guarda `src/lib/migrationsNomeGuard.test.js` cobra
-  data real depois de 20260928. O número foi reservado para esta rodada; a integração renumera.
 - **`supabase/schema.sql`**: a nota de `salvar_combo` (oito parâmetros, grupos na transação) é da
   integração.
 - **O nome do add-on "Pagamento por TEF"** usa a sigla; a descrição explica. Trocar o nome muda o que o
   Console mostra em outras telas e fica para o dono.
 - **A janela entre deploy e migration**: até a migration, o app novo usa o caminho de antes, em que as
   escolhas vão numa segunda chamada (com o aviso e o "salvar de novo" no mesmo combo).
+- **Combo de montar que fica sem opção continua na vitrine** (pontos 1, 6 e B-1 (a), pendência da rodada
+  do delivery). `combo_indisponivel` só olha o principal e os outros produtos, então o combo sem nada fixo
+  cuja escolha obrigatória não tem opção disponível aparece na vitrine e só é recusado no fechamento do
+  pedido (bloco 9). Chegam a esse estado: as opções pausadas no dia, a categoria que não existe no
+  cardápio, o produto que era a única opção excluído do cadastro (a cascata passa pelo gatilho de
+  propósito, bloco 11) e o combo vazio gravado antes da 20270401. A correção é de lógica, não de formato:
+  `combo_indisponivel` passar a dar verdadeiro para esse combo, com a regra de `composicaoDoCombo`.
+  Consulta só de leitura que acha o combo vazio no banco:
+
+  ```sql
+  SELECT c.tenant_id, c.id, c.nome, c.ativo
+    FROM public.combos c
+   WHERE c.item_principal_id IS NULL
+     AND NOT EXISTS (SELECT 1 FROM public.combo_produtos cp WHERE cp.combo_id = c.id)
+     AND NOT EXISTS (SELECT 1 FROM public.combo_subprodutos cs WHERE cs.combo_id = c.id)
+     AND NOT EXISTS (
+       SELECT 1 FROM public.grupos_escolha ge
+        WHERE ge.combo_id = c.id AND ge.minimo >= 1
+          AND CASE WHEN ge.origem = 'categoria' THEN COALESCE(ge.categoria, '') ~ '\S'
+                   ELSE EXISTS (SELECT 1 FROM public.grupo_escolha_itens gei WHERE gei.grupo_id = ge.id)
+              END);
+  ```
+- **`src/lib/salvarComboSqlGuard.test.js`** segue cobrando o texto da 20261123, que a 20270401 substituiu
+  (inclusive a regra antiga "jsonb_array_length(v_subs) + jsonb_array_length(v_prods) = 0"). Passa, mas
+  não guarda mais a função em vigor. Numa rodada que possa mexer em `src/lib`, anotar ali que a guarda
+  atual é `comboSoDeEscolhasSqlGuard.test.js`.
+- **`supabase/schema.sql`** também precisa da nota do gatilho `combo_nao_fica_vazio` nas cinco tabelas
+  (integração).

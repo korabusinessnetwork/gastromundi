@@ -1,4 +1,4 @@
--- Cenários da 20270346 (rodada 296): a tela e o banco aceitam o mesmo combo,
+-- Cenários da 20270401 (rodada 296): a tela e o banco aceitam o mesmo combo,
 -- e o combo, a composição e as escolhas gravam juntos.
 --
 -- g11 do QA de 24/12/2026: a tela deixava salvar o combo só com o principal,
@@ -90,9 +90,23 @@ CREATE OR REPLACE FUNCTION teste.opcao171(p_combo uuid, p_produto bigint) RETURN
    WHERE ge.combo_id = p_combo AND gei.produto_id = p_produto;
 $$;
 
+-- Uma requisição do PostgREST: a gravação e, no fim dela, o COMMIT, que é
+-- quando o gatilho adiado combo_nao_fica_vazio confere o combo. Aqui o fim é
+-- antecipado com SET CONSTRAINTS ... IMMEDIATE, para o bloco poder terminar
+-- em ROLLBACK. Devolve 'SQLSTATE mensagem' da recusa, ou NULL.
+CREATE OR REPLACE FUNCTION teste.requisicao171(p_sql text) RETURNS text LANGUAGE plpgsql AS $$
+BEGIN
+  EXECUTE p_sql;
+  SET CONSTRAINTS public.combo_nao_fica_vazio IMMEDIATE;
+  SET CONSTRAINTS public.combo_nao_fica_vazio DEFERRED;
+  RETURN NULL;
+EXCEPTION WHEN others THEN
+  RETURN SQLSTATE || ' ' || SQLERRM;
+END $$;
+
 GRANT EXECUTE ON FUNCTION teste.recusa171(text), teste.grupo171(text, int, int, bigint[], text, text),
   teste.combo171(text), teste.grupos171(uuid), teste.pedido171(jsonb, text), teste.vitrine171(text),
-  teste.opcao171(uuid, bigint) TO anon, authenticated;
+  teste.opcao171(uuid, bigint), teste.requisicao171(text) TO anon, authenticated;
 
 -- ── 1. O defeito: o combo só com o principal ───────────────────────
 -- A tela deixava salvar e o banco recusava. A aba aberta antes do deploy
@@ -177,6 +191,16 @@ SELECT teste.conferir(teste.recusa171($$SELECT public.salvar_combo(NULL, 'Sem pr
   AND teste.recusa171($$SELECT public.salvar_combo(NULL, 'Sem preço 171', 17101, 'combo', 'NaN', '[]', '[]', '[]')$$)
     = 'P0001 Informe o preço do combo.',
   '4. preço zero, vazio ou que não é número é recusado, como na tela');
+-- Ajuste da revisão (B-2): a coluna guarda dois decimais, e 0,004 virava R$ 0,00.
+SELECT teste.conferir(teste.recusa171($$SELECT public.salvar_combo(NULL, 'Quase zero 171', 17101, 'combo', 0.004, '[]', '[]', '[]')$$)
+    = 'P0001 Informe o preço do combo.'
+  AND teste.recusa171($$SELECT public.salvar_combo(NULL, 'Quase zero 171', 17101, 'combo', 0.001, '[]', '[]')$$)
+    = 'P0001 Informe o preço do combo.'
+  AND teste.recusa171($$SELECT public.salvar_combo(NULL, 'Meio centavo 171', 17101, 'combo', 0.005, '[]', '[]', '[]')$$) IS NULL,
+  '4. preço que arredonda para zero centavo é recusado, também pela aba antiga; meio centavo passa, como na tela');
+SELECT teste.conferir((SELECT preco_total FROM public.combos WHERE id = teste.combo171('Meio centavo 171')) = 0.01,
+  '4. e o meio centavo fica gravado como R$ 0,01, nunca R$ 0,00');
+DELETE FROM public.combos WHERE id = teste.combo171('Meio centavo 171');
 SELECT teste.conferir(teste.recusa171($$SELECT public.salvar_combo(NULL, '   ', 17101, 'combo', 10, '[]', '[]', '[]')$$)
     = 'P0001 Informe o nome do combo.',
   '4. nome em branco é recusado, como antes');
@@ -381,3 +405,108 @@ SELECT teste.conferir((SELECT count(*) = 2 AND bool_and(descricao !~* 'decis[aã
   '10. as duas descrições de add-on não citam decisão interna nem "add-on pago"');
 SELECT teste.conferir((SELECT descricao LIKE '%NFC-e%' AND descricao !~ 'NF-e' FROM public.addons WHERE codigo = 'nfe'),
   '10. a da nota fiscal fala da NFC-e, que é a nota que o sistema emite');
+
+-- ── 11. O combo não fica vazio por fora de salvar_combo (ajuste) ────
+-- B-1 da revisão de segurança: a regra só existia dentro da função, e o
+-- gerente, com a própria sessão, gravava direto nas tabelas pelo PostgREST:
+-- o combo vazio ia para a vitrine e era vendido pelo preço cheio. E a aba
+-- aberta antes do deploy, ao gravar as escolhas numa segunda chamada,
+-- apagava as que a tela nova tinha acabado de salvar no combo sem principal.
+-- Cada teste.requisicao171 é uma requisição, conferida no fim, como no COMMIT.
+BEGIN;
+SELECT teste.loja171();
+SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT public.salvar_combo(NULL, 'Monte 171', NULL, 'combo', 25, '[]', '[]',
+  jsonb_build_array(teste.grupo171('Lanche', 1, 1, ARRAY[17101]), teste.grupo171('Extras', 0, 0, ARRAY[17104])));
+SELECT public.salvar_combo(NULL, 'Monte Bebida 171', NULL, 'combo', 12, '[]', '[]',
+  jsonb_build_array(teste.grupo171('Bebida', 1, 1, ARRAY[]::bigint[], 'categoria', 'Bebidas 171')));
+SELECT public.salvar_combo(NULL, 'Promo 171', 17101, 'substituir', 15, '[]', '[]', '[]');
+SELECT public.salvar_combo(NULL, 'Lanche e Bebida 171', 17101, 'combo', 25, '[]', '[]',
+  jsonb_build_array(teste.grupo171('Bebida', 1, 1, ARRAY[17102, 17103])));
+RESET ROLE;
+SELECT teste.combo171('Monte 171') AS monte171, teste.combo171('Monte Bebida 171') AS bebida171,
+       teste.combo171('Promo 171') AS promo171, teste.combo171('Lanche e Bebida 171') AS lanchebebida171 \gset
+SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+
+SELECT teste.conferir(teste.requisicao171($$INSERT INTO public.combos (nome, preco_total) VALUES ('Vazio direto 171', 10)$$)
+    = 'P0001 O combo está vazio. Escolha o produto principal, adicione outro produto ou subproduto, ou crie uma escolha para o cliente.',
+  '11. o combo criado direto na tabela, sem nada, é recusado no fim da requisição com a frase da tela');
+SELECT teste.conferir(teste.requisicao171(format($$DELETE FROM public.grupos_escolha WHERE combo_id = %L$$, :'monte171'))
+    = 'P0001 O combo está vazio. Escolha o produto principal, adicione outro produto ou subproduto, ou crie uma escolha para o cliente.',
+  '11. apagar direto as escolhas do combo só de escolhas é recusado');
+SELECT teste.conferir(teste.requisicao171(format($$UPDATE public.grupos_escolha SET minimo = 0 WHERE combo_id = %L$$, :'monte171'))
+    = 'P0001 No combo só de escolhas, ao menos uma escolha precisa ter opções e mínimo 1 ou mais, para o cliente sempre levar alguma coisa.'
+  AND teste.requisicao171(format($$DELETE FROM public.grupo_escolha_itens WHERE grupo_id IN
+        (SELECT id FROM public.grupos_escolha WHERE combo_id = %L AND nome = 'Lanche')$$, :'monte171'))
+    = 'P0001 No combo só de escolhas, ao menos uma escolha precisa ter opções e mínimo 1 ou mais, para o cliente sempre levar alguma coisa.'
+  AND teste.requisicao171(format($$UPDATE public.grupos_escolha SET categoria = '  ' WHERE combo_id = %L$$, :'bebida171'))
+    = 'P0001 No combo só de escolhas, ao menos uma escolha precisa ter opções e mínimo 1 ou mais, para o cliente sempre levar alguma coisa.',
+  '11. tornar opcional a única escolha obrigatória, tirar a última opção dela ou apagar a categoria também é recusado');
+SELECT teste.conferir(teste.requisicao171(format($$UPDATE public.combos SET item_principal_id = NULL WHERE id = %L$$, :'promo171'))
+    = 'P0001 O combo está vazio. Escolha o produto principal, adicione outro produto ou subproduto, ou crie uma escolha para o cliente.',
+  '11. tirar direto o principal do combo que só tem ele é recusado');
+RESET ROLE;
+SELECT teste.conferir((SELECT count(*) FROM public.combos WHERE nome = 'Vazio direto 171') = 0
+                      AND teste.grupos171(:'monte171') = ARRAY['Lanche 1 1 lista - 17101', 'Extras 0 0 lista - 17104']
+                      AND teste.grupos171(:'bebida171') = ARRAY['Bebida 1 1 categoria Bebidas 171 -']
+                      AND (SELECT item_principal_id FROM public.combos WHERE id = :'promo171') = 17101,
+  '11. depois das recusas, nada ficou gravado pela metade: os combos estão como estavam');
+
+-- A corrida com a aba antiga: ela salvou o combo com o principal (sete
+-- parâmetros); a tela nova tirou o principal e pôs uma escolha; por último
+-- chega a segunda chamada da aba antiga, salvarGrupos com a lista vazia.
+SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT public.salvar_combo(NULL, 'Corrida 171', 17101, 'combo', 25, '[]', '[]');
+RESET ROLE;
+SELECT teste.combo171('Corrida 171') AS corrida171 \gset
+SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.requisicao171(format($$SELECT public.salvar_combo(%L, 'Corrida 171', NULL, 'combo', 25, '[]', '[]', %L)$$,
+    :'corrida171', jsonb_build_array(teste.grupo171('Lanche', 1, 1, ARRAY[17101])))) IS NULL
+  AND teste.requisicao171(format($$DELETE FROM public.grupos_escolha WHERE combo_id = %L$$, :'corrida171'))
+    = 'P0001 O combo está vazio. Escolha o produto principal, adicione outro produto ou subproduto, ou crie uma escolha para o cliente.',
+  '11. na corrida, a segunda chamada da aba antiga não apaga as escolhas que a tela nova gravou no combo sem principal');
+RESET ROLE;
+SELECT teste.conferir((SELECT item_principal_id IS NULL FROM public.combos WHERE id = :'corrida171')
+                      AND teste.grupos171(:'corrida171') = ARRAY['Lanche 1 1 lista - 17101'],
+  '11. e o combo fica inteiro como a tela nova salvou');
+
+-- O que continua livre: a edição pela função, a aba antiga no combo com algo
+-- fixo, os grupos do produto, as chaves do painel do delivery, excluir o
+-- combo inteiro e excluir do cadastro o produto que era opção.
+SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.requisicao171(format($$SELECT public.salvar_combo(%L, 'Monte 171', NULL, 'combo', 27, '[]', '[]', %L)$$,
+    :'monte171', jsonb_build_array(teste.grupo171('Bebida', 1, 1, ARRAY[17102, 17103])))) IS NULL,
+  '11. a edição pela função troca as escolhas inteiras do combo só de escolhas (apaga e regrava na mesma requisição)');
+SELECT teste.conferir(teste.requisicao171(format($$SELECT public.salvar_combo(%L, 'Lanche e Bebida 171', 17101, 'combo', 26, '[]', '[]')$$,
+    :'lanchebebida171')) IS NULL
+  AND teste.requisicao171(format($$DELETE FROM public.grupos_escolha WHERE combo_id = %L$$, :'lanchebebida171')) IS NULL
+  AND teste.requisicao171(format($$INSERT INTO public.grupos_escolha (combo_id, nome, minimo, maximo, origem, regra_preco, ordem)
+        VALUES (%L, 'Bebida', 1, 1, 'lista', 'soma', 0)$$, :'lanchebebida171')) IS NULL,
+  '11. a aba antiga continua salvando o combo com o principal e regravando as escolhas em chamadas separadas');
+SELECT teste.conferir(teste.requisicao171($$INSERT INTO public.grupos_escolha (produto_id, nome, minimo, maximo, origem, regra_preco, ordem)
+        VALUES (17102, 'Gelo', 0, 1, 'lista', 'soma', 0)$$) IS NULL
+  AND teste.requisicao171($$DELETE FROM public.grupos_escolha WHERE produto_id = 17102$$) IS NULL,
+  '11. os grupos de escolha do produto (fora de combo) continuam livres');
+RESET ROLE;
+-- Um combo vazio de antes desta migration, gravado sem passar pelo gatilho.
+SET LOCAL session_replication_role = replica;
+INSERT INTO public.combos (nome, preco_total, tenant_id) VALUES ('Antigo vazio 171', 9, :A);
+SET LOCAL session_replication_role = origin;
+SELECT teste.combo171('Antigo vazio 171') AS antigo171 \gset
+SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.requisicao171(format($$UPDATE public.combos SET ativo = false, descricao = 'Pausado', disponivel_delivery = false
+        WHERE id = %L$$, :'antigo171')) IS NULL,
+  '11. ligar, desligar e mudar a descrição de um combo antigo não esbarra na conferência');
+SELECT teste.conferir(teste.requisicao171(format($$DELETE FROM public.combos WHERE id = %L$$, :'monte171')) IS NULL,
+  '11. excluir o combo inteiro continua livre (as escolhas saem em cascata)');
+SELECT teste.conferir(teste.combo171('Monte 171') IS NULL, '11. e o combo excluído sumiu mesmo');
+-- O Lanche 171 é a única opção da escolha obrigatória do 'Corrida 171'.
+SELECT teste.conferir(teste.requisicao171($$DELETE FROM public.products WHERE id = 17101$$) IS NULL,
+  '11. excluir do cadastro o produto que era a única opção de um combo continua livre (a cascata não passa pela conferência)');
+RESET ROLE;
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.products WHERE id = 17101), '11. e o produto saiu do cadastro');
+-- Resíduo registrado no spec: o combo fica com a escolha sem opção, como a
+-- escolha que esvazia no dia (bloco 9), e o pedido dele é recusado pelo nome.
+SELECT teste.conferir(teste.grupos171(:'corrida171') = ARRAY['Lanche 1 1 lista - -'],
+  '11. o combo cuja única opção foi excluída fica com a escolha vazia (resíduo do spec, como no bloco 9)');
+ROLLBACK;

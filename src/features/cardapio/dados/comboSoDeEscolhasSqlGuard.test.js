@@ -17,7 +17,7 @@ import { RECUSAS_DO_COMBO, RECUSA_ABA_ANTIGA } from "../regras/composicaoDoCombo
  */
 
 const RAIZ = process.cwd();
-const ARQUIVO = join(RAIZ, "supabase/migrations/20270346_combo_so_de_escolhas.sql");
+const ARQUIVO = join(RAIZ, "supabase/migrations/20270401_combo_so_de_escolhas.sql");
 const SQL = existsSync(ARQUIVO) ? readFileSync(ARQUIVO, "utf8") : "";
 const SEM_COMENTARIO = SQL.replace(/--.*$/gm, "");
 const INICIO = SEM_COMENTARIO.indexOf("CREATE OR REPLACE FUNCTION public.salvar_combo");
@@ -25,7 +25,7 @@ const CORPO = INICIO < 0 ? "" : SEM_COMENTARIO.slice(INICIO, SEM_COMENTARIO.inde
 const ANTIGA = "public.salvar_combo(uuid, text, bigint, text, numeric, jsonb, jsonb)";
 const NOVA = "public.salvar_combo(uuid, text, bigint, text, numeric, jsonb, jsonb, jsonb)";
 
-describe("salvar_combo, migration 20270346 (combo só de escolhas)", () => {
+describe("salvar_combo, migration 20270401 (combo só de escolhas)", () => {
   it("a migration existe", () => {
     expect(existsSync(ARQUIVO)).toBe(true);
     expect(CORPO).not.toBe("");
@@ -60,6 +60,11 @@ describe("salvar_combo, migration 20270346 (combo só de escolhas)", () => {
     const frase = CORPO.indexOf(`'${RECUSA_ABA_ANTIGA}' USING ERRCODE = 'P0001'`);
     expect(semGrupos).toBeGreaterThan(-1);
     expect(frase).toBeGreaterThan(semGrupos);
+  });
+
+  it("o preço é conferido já arredondado ao centavo, como a coluna guarda (ajuste da rodada 296)", () => {
+    expect(CORPO).toMatch(/round\(p_preco_total, 2\) <= 0/);
+    expect(CORPO).not.toMatch(/OR p_preco_total <= 0/);
   });
 
   it("todas as recusas acontecem antes de gravar qualquer coisa", () => {
@@ -100,12 +105,55 @@ describe("salvar_combo, migration 20270346 (combo só de escolhas)", () => {
     expect(CORPO).toContain(`'${dublada}' USING ERRCODE = 'P0002'`);
   });
 
+  // Ajuste da rodada 296 (B-1 da revisão de segurança): a regra só existia
+  // dentro de salvar_combo, e a gravação direta nas tabelas deixava o combo
+  // vazio à venda. O cenário 171 (bloco 11) prova rodando.
+  describe("o combo não fica vazio por fora da função", () => {
+    const INICIO_GATILHO = SEM_COMENTARIO.indexOf("CREATE OR REPLACE FUNCTION public.combo_nao_fica_vazio()");
+    const GATILHO = INICIO_GATILHO < 0 ? "" : SEM_COMENTARIO.slice(INICIO_GATILHO, SEM_COMENTARIO.indexOf("$$;", INICIO_GATILHO));
+    const TABELAS = ["combos", "combo_produtos", "combo_subprodutos", "grupos_escolha", "grupo_escolha_itens"];
+
+    it("o gatilho levanta as mesmas frases da tela para o combo vazio e para as escolhas que não garantem nada", () => {
+      expect(GATILHO).not.toBe("");
+      for (const frase of [RECUSAS_DO_COMBO.vazio, RECUSAS_DO_COMBO.escolhaObrigatoria]) {
+        expect(GATILHO).toContain(`'${frase}' USING ERRCODE = 'P0001'`);
+      }
+    });
+
+    it("roda com as permissões de quem gravou e não abre para o visitante", () => {
+      expect(GATILHO).toMatch(/SECURITY INVOKER/);
+      expect(GATILHO).not.toMatch(/SECURITY DEFINER/);
+      expect(GATILHO).toMatch(/SET search_path = public/);
+      expect(SEM_COMENTARIO).toContain("REVOKE ALL ON FUNCTION public.combo_nao_fica_vazio() FROM PUBLIC, anon;");
+    });
+
+    it("é de restrição e adiado nas cinco tabelas, só na gravação direta, e se recria na reaplicação", () => {
+      for (const tabela of TABELAS) {
+        const drop = SEM_COMENTARIO.indexOf(`DROP TRIGGER IF EXISTS combo_nao_fica_vazio ON public.${tabela};`);
+        expect(drop, tabela).toBeGreaterThan(-1);
+        const criacao = SEM_COMENTARIO.slice(drop).match(/CREATE CONSTRAINT TRIGGER combo_nao_fica_vazio[^;]+;/)?.[0] ?? "";
+        expect(criacao, tabela).toContain(`ON public.${tabela}`);
+        expect(criacao, tabela).toMatch(/DEFERRABLE INITIALLY DEFERRED/);
+        expect(criacao, tabela).toMatch(/FOR EACH ROW WHEN \(pg_trigger_depth\(\) = 0\)/);
+        expect(criacao, tabela).toContain("EXECUTE FUNCTION public.combo_nao_fica_vazio()");
+      }
+    });
+
+    it("dispara no que pode esvaziar o combo, e não na troca de foto, descrição ou chave do site", () => {
+      expect(SEM_COMENTARIO).toMatch(/AFTER INSERT OR UPDATE OF item_principal_id ON public\.combos/);
+      expect(SEM_COMENTARIO).toMatch(/AFTER DELETE OR UPDATE OF combo_id ON public\.combo_produtos/);
+      expect(SEM_COMENTARIO).toMatch(/AFTER DELETE OR UPDATE OF combo_id ON public\.combo_subprodutos/);
+      expect(SEM_COMENTARIO).toMatch(/AFTER DELETE OR UPDATE OF combo_id, minimo, origem, categoria ON public\.grupos_escolha/);
+      expect(SEM_COMENTARIO).toMatch(/AFTER DELETE OR UPDATE OF grupo_id ON public\.grupo_escolha_itens/);
+    });
+  });
+
   it("termina gravando a referência do vigia do banco", () => {
-    expect(SEM_COMENTARIO.trim().endsWith("SELECT public.vigia_aceitar('20270346_combo_so_de_escolhas');")).toBe(true);
+    expect(SEM_COMENTARIO.trim().endsWith("SELECT public.vigia_aceitar('20270401_combo_so_de_escolhas');")).toBe(true);
   });
 
   it("a reaplicação dos cenários de banco inclui a migration", () => {
     const rodar = readFileSync(join(RAIZ, "scripts/cenarios-banco/rodar.sh"), "utf8");
-    expect(rodar).toMatch(/\b20270346_combo_so_de_escolhas\b/);
+    expect(rodar).toMatch(/\b20270401_combo_so_de_escolhas\b/);
   });
 });

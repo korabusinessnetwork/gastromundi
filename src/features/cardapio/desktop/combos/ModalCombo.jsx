@@ -26,13 +26,17 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
   // numa transação só (rodada 296).
   const [grupos,     setGrupos]    = useState([]);
   // Preço fixo opcional: substitui o total calculado. Combo só com grupos
-  // não tem o que calcular, e ali ele é obrigatório.
+  // não tem o que calcular, e ali ele é obrigatório. Na edição ele abre com o
+  // preço que está valendo, com ou sem principal: o preço de venda de um combo
+  // que já existe só muda quando a pessoa muda este campo (ajuste da rodada
+  // 296; antes, o combo com principal abria vazio e salvar só o nome gravava
+  // o calculado por cima da promoção).
   const [precoFixo,  setPrecoFixo] = useState(
-    combo && combo.item_principal_id == null && combo.preco_total != null ? String(combo.preco_total) : ""
+    combo && combo.preco_total != null ? String(combo.preco_total) : ""
   );
   // Depois do primeiro salvar, o combo já existe: salvar de novo atualiza
   // este, não cria outro. Só acontece com o banco ainda sem a migration
-  // 20270346, em que as escolhas vão numa segunda chamada e podem falhar.
+  // 20270401, em que as escolhas vão numa segunda chamada e podem falhar.
   const [comboIdSalvo, setComboIdSalvo] = useState(combo?.id ?? null);
   const [itens,      setItens]     = useState([]); // [{ subproduto, quantidade, precoCustom, usarCustom }]
   const [salvando,   setSalvando]  = useState(false);
@@ -187,7 +191,7 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
   const salvar = async () => {
     if (carga !== "ok") return;
     const dados = { comboId: comboIdSalvo, nome, principal, modo, precoTotal: precoFinal, itens, itensProd, grupos };
-    // A mesma regra e a mesma frase do banco (salvar_combo, migration 20270346):
+    // A mesma regra e a mesma frase do banco (salvar_combo, migration 20270401):
     // o que a tela deixa salvar, o banco aceita.
     const recusa = recusaDoCombo(dados);
     if (recusa) { setErro(recusa); return; }

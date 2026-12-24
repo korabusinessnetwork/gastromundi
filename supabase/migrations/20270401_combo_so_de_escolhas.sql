@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270346 · Combo só de escolhas: a tela e o banco aceitam o mesmo combo,
+-- 20270401 · Combo só de escolhas: a tela e o banco aceitam o mesmo combo,
 --            e as escolhas gravam junto com ele. E os add-ons sem jargão.
 --            (rodada 296, g11 e g29 do QA de 24/12/2026)
 --
@@ -35,6 +35,16 @@
 --    nas escolhas (a aba antiga grava depois, como sempre). Sem nada fixo, a
 --    aba antiga recebe uma recusa clara, em vez de gravar o combo vazio à
 --    espera da segunda chamada.
+-- 4. (ajuste da revisão) A mesma regra vale fora da função: um gatilho de
+--    restrição adiado (combo_nao_fica_vazio) confere, no fim de cada
+--    transação, o combo que ganhou linha ou perdeu o que tinha por gravação
+--    direta nas tabelas (o PostgREST deixa o gerente gravar nelas). O combo
+--    vazio pela API, e a corrida em que a aba antiga apaga as escolhas que a
+--    tela nova acabou de gravar, são recusados com a frase da tela. A
+--    exclusão do combo inteiro e a cascata de excluir um produto ficam
+--    livres (pg_trigger_depth() = 0 só olha a gravação direta).
+-- 5. (ajuste da revisão) O preço é conferido arredondado ao centavo, como a
+--    coluna guarda: 0,004 viraria R$ 0,00 à venda no PDV.
 --
 -- O DEFEITO (g29)
 -- A semente da 20260718 gravou "(add-on pago, decisão 019)" nas descrições
@@ -51,14 +61,17 @@
 -- própria função gravou ou achou (v_id); nenhum id de grupo, de opção ou de
 -- estabelecimento vem de quem chama. Nenhuma tabela, policy ou permissão de
 -- tabela nova. A tabela addons só é lida pelo Console (RLS de 20260718).
+-- O gatilho combo_nao_fica_vazio também é SECURITY INVOKER: lê o combo com a
+-- RLS de quem gravou (que só grava na própria loja) e não devolve dado
+-- nenhum, só a recusa.
 --
 -- ORDEM DE PUBLICAÇÃO
 -- Livre. App novo com o banco antigo: a chamada com p_grupos volta PGRST202 e
 -- o app cai no caminho de antes (sete parâmetros e as escolhas depois). App
 -- antigo com o banco novo: a chamada de sete parâmetros é atendida por esta.
 --
--- Idempotente: DROP IF EXISTS da assinatura antiga, CREATE OR REPLACE, UPDATE
--- com o mesmo texto. RODAR MANUALMENTE no SQL Editor.
+-- Idempotente: DROP IF EXISTS da assinatura antiga e dos gatilhos, CREATE OR
+-- REPLACE, UPDATE com o mesmo texto. RODAR MANUALMENTE no SQL Editor.
 -- ══════════════════════════════════════════════════════════════════
 
 DROP FUNCTION IF EXISTS public.salvar_combo(uuid, text, bigint, text, numeric, jsonb, jsonb);
@@ -130,7 +143,8 @@ BEGIN
     END IF;
   END IF;
 
-  IF p_preco_total IS NULL OR p_preco_total = 'NaN'::numeric OR p_preco_total <= 0 THEN
+  -- Arredondado como a coluna guarda (numeric(12,2)): 0,004 viraria R$ 0,00.
+  IF p_preco_total IS NULL OR p_preco_total = 'NaN'::numeric OR round(p_preco_total, 2) <= 0 THEN
     RAISE EXCEPTION 'Informe o preço do combo.' USING ERRCODE = 'P0001';
   END IF;
   IF EXISTS (
@@ -219,7 +233,111 @@ REVOKE ALL ON FUNCTION public.salvar_combo(uuid, text, bigint, text, numeric, js
 GRANT EXECUTE ON FUNCTION public.salvar_combo(uuid, text, bigint, text, numeric, jsonb, jsonb, jsonb) TO authenticated;
 
 COMMENT ON FUNCTION public.salvar_combo(uuid, text, bigint, text, numeric, jsonb, jsonb, jsonb) IS
-  'Grava o combo, a composição e, quando p_grupos vem, as escolhas, numa transação só. Recusa o combo sem nada fixo e sem escolha que garanta alguma coisa. Roda com as permissões de quem chama. 20270346.';
+  'Grava o combo, a composição e, quando p_grupos vem, as escolhas, numa transação só. Recusa o combo sem nada fixo e sem escolha que garanta alguma coisa. Roda com as permissões de quem chama. 20270401.';
+
+-- ── O combo não fica vazio por fora da função (ajuste da revisão) ──
+-- As policies deixam o gerente gravar direto nas cinco tabelas, e isso é de
+-- propósito (o painel do delivery, os grupos do produto, a aba antiga). Sem
+-- esta conferência, POST /combos sem nada, DELETE das escolhas, minimo 0 ou
+-- item_principal_id nulo deixavam à venda um combo que não entrega nada, e a
+-- aba aberta antes do deploy, ao gravar as escolhas numa segunda chamada,
+-- apagava as que a tela nova tinha acabado de salvar no combo sem principal.
+--
+-- O gatilho é de restrição e adiado: confere no fim da transação, depois de
+-- tudo o que ela gravou (salvar_combo apaga e regrava a composição e as
+-- escolhas, e só o resultado final importa). Dispara só no que pode esvaziar
+-- um combo: o combo novo ou que trocou de principal, e a linha que sai (ou
+-- muda de combo) das outras quatro tabelas. Só olha a gravação direta
+-- (pg_trigger_depth() = 0): a cascata de excluir o combo inteiro, ou de
+-- excluir do cadastro o produto que era opção, continua livre.
+CREATE OR REPLACE FUNCTION public.combo_nao_fica_vazio()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE
+  v_combo uuid;
+  v_fixo  boolean;
+BEGIN
+  IF TG_TABLE_NAME = 'combos' THEN
+    v_combo := NEW.id;
+  ELSIF TG_TABLE_NAME = 'grupo_escolha_itens' THEN
+    SELECT ge.combo_id INTO v_combo FROM public.grupos_escolha ge WHERE ge.id = OLD.grupo_id;
+  ELSE
+    v_combo := OLD.combo_id;
+  END IF;
+  IF v_combo IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT c.item_principal_id IS NOT NULL
+         OR EXISTS (SELECT 1 FROM public.combo_produtos cp WHERE cp.combo_id = c.id)
+         OR EXISTS (SELECT 1 FROM public.combo_subprodutos cs WHERE cs.combo_id = c.id)
+    INTO v_fixo
+    FROM public.combos c
+   WHERE c.id = v_combo;
+  IF NOT FOUND OR v_fixo THEN
+    RETURN NULL;
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM public.grupos_escolha ge WHERE ge.combo_id = v_combo) THEN
+    RAISE EXCEPTION 'O combo está vazio. Escolha o produto principal, adicione outro produto ou subproduto, ou crie uma escolha para o cliente.' USING ERRCODE = 'P0001';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.grupos_escolha ge
+     WHERE ge.combo_id = v_combo
+       AND ge.minimo >= 1
+       AND CASE WHEN ge.origem = 'categoria'
+                THEN COALESCE(ge.categoria, '') ~ '\S'
+                ELSE EXISTS (SELECT 1 FROM public.grupo_escolha_itens gei WHERE gei.grupo_id = ge.id)
+           END
+  ) THEN
+    RAISE EXCEPTION 'No combo só de escolhas, ao menos uma escolha precisa ter opções e mínimo 1 ou mais, para o cliente sempre levar alguma coisa.' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.combo_nao_fica_vazio() FROM PUBLIC, anon;
+
+COMMENT ON FUNCTION public.combo_nao_fica_vazio() IS
+  'Gatilho de restrição adiado: no fim da transação, recusa o combo que ficou sem nada fixo e sem escolha que garanta alguma coisa por gravação direta nas tabelas. A mesma regra e as mesmas frases de salvar_combo. 20270401.';
+
+DROP TRIGGER IF EXISTS combo_nao_fica_vazio ON public.combos;
+CREATE CONSTRAINT TRIGGER combo_nao_fica_vazio
+  AFTER INSERT OR UPDATE OF item_principal_id ON public.combos
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW WHEN (pg_trigger_depth() = 0)
+  EXECUTE FUNCTION public.combo_nao_fica_vazio();
+
+DROP TRIGGER IF EXISTS combo_nao_fica_vazio ON public.combo_produtos;
+CREATE CONSTRAINT TRIGGER combo_nao_fica_vazio
+  AFTER DELETE OR UPDATE OF combo_id ON public.combo_produtos
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW WHEN (pg_trigger_depth() = 0)
+  EXECUTE FUNCTION public.combo_nao_fica_vazio();
+
+DROP TRIGGER IF EXISTS combo_nao_fica_vazio ON public.combo_subprodutos;
+CREATE CONSTRAINT TRIGGER combo_nao_fica_vazio
+  AFTER DELETE OR UPDATE OF combo_id ON public.combo_subprodutos
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW WHEN (pg_trigger_depth() = 0)
+  EXECUTE FUNCTION public.combo_nao_fica_vazio();
+
+DROP TRIGGER IF EXISTS combo_nao_fica_vazio ON public.grupos_escolha;
+CREATE CONSTRAINT TRIGGER combo_nao_fica_vazio
+  AFTER DELETE OR UPDATE OF combo_id, minimo, origem, categoria ON public.grupos_escolha
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW WHEN (pg_trigger_depth() = 0)
+  EXECUTE FUNCTION public.combo_nao_fica_vazio();
+
+DROP TRIGGER IF EXISTS combo_nao_fica_vazio ON public.grupo_escolha_itens;
+CREATE CONSTRAINT TRIGGER combo_nao_fica_vazio
+  AFTER DELETE OR UPDATE OF grupo_id ON public.grupo_escolha_itens
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW WHEN (pg_trigger_depth() = 0)
+  EXECUTE FUNCTION public.combo_nao_fica_vazio();
 
 -- ── Os add-ons sem jargão (g29) ────────────────────────────────────
 UPDATE public.addons
@@ -258,6 +376,17 @@ BEGIN
     RAISE EXCEPTION 'salvar_combo com a permissão errada: só quem entrou no sistema executa.';
   END IF;
 
+  IF (SELECT count(*) FROM pg_trigger t JOIN pg_constraint k ON k.oid = t.tgconstraint
+       WHERE t.tgname = 'combo_nao_fica_vazio' AND k.condeferrable AND k.condeferred
+         AND t.tgfoid = 'public.combo_nao_fica_vazio()'::regprocedure
+         AND t.tgrelid IN ('public.combos'::regclass, 'public.combo_produtos'::regclass, 'public.combo_subprodutos'::regclass,
+                           'public.grupos_escolha'::regclass, 'public.grupo_escolha_itens'::regclass)) <> 5 THEN
+    RAISE EXCEPTION 'O combo pode ficar vazio por fora de salvar_combo: falta o gatilho adiado em alguma das cinco tabelas.';
+  END IF;
+  IF (SELECT prosecdef FROM pg_proc WHERE oid = 'public.combo_nao_fica_vazio()'::regprocedure) THEN
+    RAISE EXCEPTION 'combo_nao_fica_vazio passou a rodar como dono.';
+  END IF;
+
   IF EXISTS (SELECT 1 FROM public.addons WHERE descricao ~* 'decis[aã]o|add-?on pago') THEN
     RAISE EXCEPTION 'Ainda há add-on com a descrição de antes.';
   END IF;
@@ -265,4 +394,4 @@ END
 $conf$;
 
 -- ── Referência do vigia do banco ──────────────────────────────────
-SELECT public.vigia_aceitar('20270346_combo_so_de_escolhas');
+SELECT public.vigia_aceitar('20270401_combo_so_de_escolhas');

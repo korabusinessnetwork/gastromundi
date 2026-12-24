@@ -113,6 +113,38 @@ describe("mensagemDeRecusa", () => {
   it("erro sem mensagem ainda diz alguma coisa", () => {
     expect(mensagemDeRecusa({})).toMatch(/não deu para salvar o combo/i);
   });
+
+  // Ajuste da rodada 296 (A-2 da revisão de segurança): com as escolhas na
+  // mesma chamada, o erro técnico de uma opção chegava cru na tela, em inglês.
+  it("a recusa do gatilho de mesma loja (P0001) e a da edição (P0002) passam como vieram", () => {
+    expect(mensagemDeRecusa({ code: "P0001", message: "Esse item é de outro estabelecimento e não pode ser usado aqui." }))
+      .toBe("Esse item é de outro estabelecimento e não pode ser usado aqui.");
+    expect(mensagemDeRecusa({ code: "P0002", message: "Este combo não existe mais, ou seu usuário não pode alterá-lo." }))
+      .toBe("Este combo não existe mais, ou seu usuário não pode alterá-lo.");
+  });
+
+  it("produto excluído do cadastro com o combo aberto vira frase que diz o que fazer, sem o inglês do banco", () => {
+    const frase = mensagemDeRecusa({
+      code: "23503",
+      message: 'insert or update on table "grupo_escolha_itens" violates foreign key constraint "grupo_escolha_itens_produto_id_fkey"',
+    });
+    expect(frase).toBe("Um produto deste combo foi excluído do cadastro. Tire ele do combo e salve de novo.");
+  });
+
+  it("preço acima do que o banco guarda vira frase, sem o inglês do banco", () => {
+    expect(mensagemDeRecusa({ code: "22003", message: "numeric field overflow" }))
+      .toBe("Um preço deste combo passou do limite. Confira os valores e salve de novo.");
+  });
+
+  it("qualquer outro erro técnico vira a frase genérica, nunca a mensagem crua", () => {
+    for (const erro of [
+      { code: "23505", message: 'duplicate key value violates unique constraint "grupo_escolha_itens_grupo_id_produto_id_key"' },
+      { code: "XX000", message: "internal error" },
+      { code: "", message: "TypeError: Failed to fetch" },
+    ]) {
+      expect(mensagemDeRecusa(erro)).toBe("Não deu para salvar o combo. Tente de novo.");
+    }
+  });
 });
 
 describe("recusaDoCombo", () => {
@@ -140,7 +172,7 @@ describe("salvarCombo", () => {
     expect(mockSupabase.current.calls.some((c) => ["grupos_escolha", "grupo_escolha_itens"].includes(c.table))).toBe(false);
   });
 
-  it("banco ainda sem a migration 20270346: cai no caminho de antes, sem p_grupos, e grava os grupos depois", async () => {
+  it("banco ainda sem a migration 20270401: cai no caminho de antes, sem p_grupos, e grava os grupos depois", async () => {
     mockSupabase.current.rpc
       .mockImplementationOnce((name, params) => {
         mockSupabase.current.calls.push({ rpc: name, args: [params] });
@@ -167,6 +199,14 @@ describe("salvarCombo", () => {
   it("função sumida também no caminho de antes vira frase, não inglês técnico", async () => {
     mockSupabase.current.setRpcError("salvar_combo", { code: "PGRST202", message: "Could not find the function" });
     await expect(salvarCombo(MODAL)).rejects.toThrow(/não deu para salvar o combo agora/i);
+  });
+
+  it("opção excluída do cadastro: a exceção leva a frase em português, não a do banco", async () => {
+    mockSupabase.current.setRpcError("salvar_combo", {
+      code: "23503",
+      message: 'insert or update on table "grupo_escolha_itens" violates foreign key constraint "grupo_escolha_itens_produto_id_fkey"',
+    });
+    await expect(salvarCombo({ ...MODAL, grupos: [GRUPO_DO_EDITOR] })).rejects.toThrow(/um produto deste combo foi excluído/i);
   });
 
   it("recusa vira exceção com a frase da tela", async () => {

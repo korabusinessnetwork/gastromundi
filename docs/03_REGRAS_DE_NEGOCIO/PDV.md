@@ -175,14 +175,28 @@ montar um combo:
 
 É recusado o combo **vazio** (nada fixo e nenhuma escolha) e o combo só com
 escolhas opcionais ou sem opção, porque ele poderia ser vendido sem nada. A
-tela e o banco (`salvar_combo`, migration 20270346) aplicam a mesma regra com
-as mesmas frases (`src/features/cardapio/regras/composicaoDoCombo.js`).
+tela e o banco (`salvar_combo`, migration 20270401) aplicam a mesma regra com
+as mesmas frases (`src/features/cardapio/regras/composicaoDoCombo.js`). A regra
+vale também para quem grava direto nas tabelas do combo: no fim de cada
+gravação, o banco recusa o combo que ficou vazio (gatilho
+`combo_nao_fica_vazio`). Excluir o combo inteiro continua livre, e excluir do
+cadastro um produto que era opção também (o combo pode ficar com a escolha sem
+opção, e aí vale o que está dito abaixo para a escolha que fica sem opção no
+dia).
+
+O preço do combo precisa ser de pelo menos R$ 0,01 depois de arredondado ao
+centavo, como fica guardado: R$ 0,004 é recusado como preço zero. Ao editar um
+combo, o preço fixo abre com o preço que está valendo, e só muda se a pessoa
+mudar.
 
 **O combo, o que vem nele e as escolhas gravam juntos**, numa transação só: ou
-tudo, ou nada. Não existe mais o combo salvo sem as escolhas porque a segunda
-gravação falhou. Escolha obrigatória que fica sem opção no dia (as opções
-pausadas no site) aparece vazia na vitrine, e o pedido do combo é recusado pelo
-nome, como o produto que acabou.
+tudo, ou nada, com a migration 20270401 aplicada e a página recarregada. Antes
+disso (o app novo com o banco antigo, ou a aba aberta antes da atualização), as
+escolhas vão numa segunda gravação, como antes; se ela falhar, a tela avisa que
+o combo foi salvo sem as escolhas e o "salvar de novo" atualiza o mesmo combo.
+Escolha obrigatória que fica sem opção no dia (as opções pausadas no site)
+aparece vazia na vitrine, e o pedido do combo é recusado pelo nome, como o
+produto que acabou.
 
 ## Validações
 - Caixa aberto para pagamentos em dinheiro; senão, bloquear e orientar abertura.

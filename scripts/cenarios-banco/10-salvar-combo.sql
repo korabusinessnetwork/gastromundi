@@ -56,7 +56,7 @@ BEGIN
   PERFORM teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
   BEGIN
-    -- Desde a 20270346 (rodada 296) o combo só com o principal vale; vazio é
+    -- Desde a 20270401 (rodada 296) o combo só com o principal vale; vazio é
     -- sem principal, sem item e sem escolha (cenário 171).
     PERFORM public.salvar_combo(NULL, 'Vazio', NULL, 'combo', 10, '[]', '[]', '[]');
     RAISE EXCEPTION 'FALHOU: 4. combo sem item passou';

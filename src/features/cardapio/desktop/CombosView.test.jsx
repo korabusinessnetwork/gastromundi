@@ -396,3 +396,68 @@ describe("CombosView, combo só de escolhas e combo só com o principal (rodada 
     expect(rpcDoCombo()[3].args[0].p_combo_id).toBe("c-antigo");
   });
 });
+
+// Ajuste da rodada 296 (A-1 da revisão de segurança): na edição, o campo do
+// preço fixo só vinha preenchido no combo sem principal. No combo com
+// principal ele abria vazio, e salvar só o nome gravava o preço calculado por
+// cima do preço de venda: a promoção voltava ao preço cheio, e o combo com
+// escolha caía para o preço só do principal.
+describe("CombosView, editar não muda o preço do combo sem a pessoa mudar", () => {
+  const REFRI = { id: 8, name: "Refri", price: 6, category: "Bebidas" };
+  const PROMO = {
+    id: 3, nome: "Promo X", item_principal_id: 7, modo: "substituir", preco_total: 15, ativo: true,
+    combo_subprodutos: [], combo_produtos: [], grupos_escolha: [],
+  };
+  const COM_BEBIDA = {
+    id: 4, nome: "X e bebida", item_principal_id: 7, modo: "combo", preco_total: 25, ativo: true,
+    combo_subprodutos: [], combo_produtos: [], grupos_escolha: [{ id: "g9" }],
+  };
+  const GRUPO_BEBIDA = {
+    id: "g9", produto_id: null, combo_id: 4, nome: "Bebida", minimo: 1, maximo: 1, origem: "lista",
+    categoria: null, regra_preco: "soma", ordem: 0,
+    grupo_escolha_itens: [{ id: "i9", produto_id: 8, preco_customizado: null, ordem: 0, ativo: true }],
+  };
+
+  async function editarSoONome(combo, grupos) {
+    setAppMock({ products: [PRODUTO, REFRI] });
+    mockSupabase.current.setTableResult("combos", { data: [combo], error: null });
+    mockSupabase.current.setTableResult("subprodutos", { data: [SUB], error: null });
+    mockSupabase.current.setTableHandler("grupos_escolha", ({ method }) =>
+      method === "select" ? { data: grupos, error: null } : undefined);
+    mockSupabase.current.setRpcResult("salvar_combo", { data: combo.id, error: null });
+    renderWithProviders(<CombosView sz={sz} />);
+    await screen.findByText(combo.nome);
+    const user = userEvent.setup();
+    await user.click(screen.getByTitle("Editar combo"));
+    const salvar = await screen.findByRole("button", { name: /salvar alterações/i });
+    const nome = screen.getByPlaceholderText(/combo x-burguer clássico/i);
+    await user.clear(nome);
+    await user.type(nome, `${combo.nome} novo`);
+    await user.click(salvar);
+    await waitFor(() => expect(mockSupabase.current.calls.filter((c) => c.rpc === "salvar_combo")).toHaveLength(1));
+    return mockSupabase.current.calls.find((c) => c.rpc === "salvar_combo").args[0];
+  }
+
+  it("a promoção só com o principal abre com o preço dela e continua com ele ao salvar o nome", async () => {
+    const args = await editarSoONome(PROMO, []);
+    expect(args).toMatchObject({ p_nome: "Promo X novo", p_item_principal_id: 7, p_modo: "substituir", p_preco_total: 15 });
+  });
+
+  it("o combo com principal e escolha de bebida continua com o preço dele, não cai para o preço só do principal", async () => {
+    const args = await editarSoONome(COM_BEBIDA, [GRUPO_BEBIDA]);
+    expect(args).toMatchObject({ p_nome: "X e bebida novo", p_item_principal_id: 7, p_preco_total: 25 });
+    expect(args.p_grupos).toHaveLength(1);
+  });
+
+  it("o campo do preço fixo mostra o preço que está valendo", async () => {
+    setAppMock({ products: [PRODUTO, REFRI] });
+    mockSupabase.current.setTableResult("combos", { data: [PROMO], error: null });
+    mockSupabase.current.setTableResult("subprodutos", { data: [SUB], error: null });
+    renderWithProviders(<CombosView sz={sz} />);
+    await screen.findByText(PROMO.nome);
+    const user = userEvent.setup();
+    await user.click(screen.getByTitle("Editar combo"));
+    await screen.findByRole("button", { name: /salvar alterações/i });
+    expect(screen.getByLabelText(/preço fixo do combo/i)).toHaveValue("15");
+  });
+});

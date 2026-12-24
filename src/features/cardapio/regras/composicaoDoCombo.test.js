@@ -93,6 +93,16 @@ describe("recusaDoCombo, o que o combo precisa ter", () => {
     expect(recusaDoCombo(args({ p_item_principal_id: null, p_preco_total: 0 }))).toBe(RECUSAS_DO_COMBO.vazio);
   });
 
+  it("preço que arredonda para zero centavo é recusado, como o banco grava (ajuste da rodada 296)", () => {
+    // A coluna guarda dois decimais: 0,004 viraria R$ 0,00 à venda no PDV.
+    expect(recusaDoCombo(args({ p_preco_total: 0.004 }))).toBe(RECUSAS_DO_COMBO.preco);
+    expect(recusaDoCombo(args({ p_preco_total: 0.001 }))).toBe(RECUSAS_DO_COMBO.preco);
+    expect(recusaDoCombo(args({ p_preco_total: Number.NaN }))).toBe(RECUSAS_DO_COMBO.preco);
+    // Meio centavo arredonda para R$ 0,01, como o round do banco.
+    expect(recusaDoCombo(args({ p_preco_total: 0.005 }))).toBeNull();
+    expect(recusaDoCombo(args({ p_preco_total: 0.01 }))).toBeNull();
+  });
+
   it("as frases não têm travessão", () => {
     for (const frase of Object.values(RECUSAS_DO_COMBO)) expect(frase).not.toContain("—");
   });

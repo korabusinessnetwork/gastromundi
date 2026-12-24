@@ -18,7 +18,7 @@ export function precoCustomizado(item) {
 
 /**
  * Monta os argumentos da RPC `salvar_combo` a partir do estado do modal.
- * Função pura: é o contrato entre a tela e a migration 20270346 (que
+ * Função pura: é o contrato entre a tela e a migration 20270401 (que
  * acrescentou `p_grupos` à 20261123).
  */
 export function argumentosSalvarCombo({ comboId, nome, principal, modo, precoTotal, itens, itensProd, grupos }) {
@@ -54,7 +54,7 @@ export function recusaDoCombo(dadosDoModal) {
 }
 
 // O PostgREST responde PGRST202 e o Postgres 42883 para função que o banco
-// não tem com estes parâmetros: aqui, o banco ainda sem a migration 20270346.
+// não tem com estes parâmetros: aqui, o banco ainda sem a migration 20270401.
 function bancoSemAFuncao(error) {
   return error?.code === "PGRST202" || error?.code === "42883";
 }
@@ -63,7 +63,7 @@ function bancoSemAFuncao(error) {
  * Grava o combo, a composição e as escolhas numa transação só: ou tudo, ou
  * nada. Lança erro com a mensagem do banco quando a gravação é recusada.
  *
- * Banco ainda sem a migration 20270346 (o app sobe antes dela): o caminho de
+ * Banco ainda sem a migration 20270401 (o app sobe antes dela): o caminho de
  * antes, o combo sem `p_grupos` e as escolhas depois. Se as escolhas falharem
  * ali, o combo já está gravado: `escolhasSalvas` volta falso, com o id, para
  * salvar de novo atualizar o mesmo combo em vez de criar outro.
@@ -85,14 +85,21 @@ export async function salvarCombo(dadosDoModal) {
 }
 
 /**
- * Frase para a tela. As recusas da própria função (P0001, P0002) já chegam
- * escritas para o operador. A da RLS (42501) chega em inglês técnico e vira
- * uma frase que diz o que fazer; a função que o banco não acha também.
+ * Frase para a tela. Só as recusas escritas para o operador passam como
+ * vieram: as da função e dos gatilhos do combo (P0001, P0002, e o gatilho de
+ * mesma loja). O resto chega em inglês técnico, com nome de tabela, e vira uma
+ * frase que diz o que fazer (ajuste da rodada 296: com as escolhas na mesma
+ * chamada, o erro de uma opção excluída chegava cru na tela).
  */
 export function mensagemDeRecusa(error) {
-  if (error?.code === "42501") return "Seu usuário não pode alterar combos. Peça a um gerente ou ao administrador.";
+  const code = error?.code;
+  if ((code === "P0001" || code === "P0002") && error?.message) return error.message;
+  if (code === "42501") return "Seu usuário não pode alterar combos. Peça a um gerente ou ao administrador.";
   if (bancoSemAFuncao(error)) return "Não deu para salvar o combo agora. Tente de novo em alguns minutos.";
-  return error?.message || "Não deu para salvar o combo. Tente de novo.";
+  // Chave estrangeira: o produto (ou subproduto) foi excluído do cadastro com o combo aberto.
+  if (code === "23503") return "Um produto deste combo foi excluído do cadastro. Tire ele do combo e salve de novo.";
+  if (code === "22003") return "Um preço deste combo passou do limite. Confira os valores e salve de novo.";
+  return "Não deu para salvar o combo. Tente de novo.";
 }
 
 // ── Leituras e escritas simples da tela de combos (tarefa 1.4) ─────────

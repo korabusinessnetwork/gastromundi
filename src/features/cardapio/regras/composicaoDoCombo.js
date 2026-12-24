@@ -1,5 +1,5 @@
 // O que um combo precisa ter para ser salvo (rodada 296, g11 do QA de
-// 24/12/2026). A tela e o banco (`salvar_combo`, migration 20270346) aceitam
+// 24/12/2026). A tela e o banco (`salvar_combo`, migration 20270401) aceitam
 // exatamente o mesmo: a regra roda sobre os mesmos argumentos que vão para o
 // banco, e o banco levanta as mesmas frases (comboSoDeEscolhasSqlGuard cobra).
 //
@@ -61,7 +61,9 @@ export function recusaDoCombo(args) {
     if (grupos.length === 0) return RECUSAS_DO_COMBO.vazio;
     if (!grupos.some(grupoGaranteEscolha)) return RECUSAS_DO_COMBO.escolhaObrigatoria;
   }
-  if (!(Number(args.p_preco_total) > 0)) return RECUSAS_DO_COMBO.preco;
+  // Em centavos, como a coluna guarda (numeric(12,2)) e o banco confere
+  // (round(p_preco_total, 2)): 0,004 viraria R$ 0,00 à venda.
+  if (!(Math.round(Number(args.p_preco_total) * 100) > 0)) return RECUSAS_DO_COMBO.preco;
   return null;
 }
 
