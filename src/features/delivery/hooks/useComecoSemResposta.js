@@ -16,6 +16,8 @@ const NENHUM = [];
  *     etapa dele, ela é lida pelo id, porque sair da lista também pode ser ter sido
  *     cancelado. Sem conseguir ler, a dúvida fica para a releitura seguinte: a
  *     leitura vazia não é prova de nada (rodada 236).
+ * As duas podem chegar trocadas: a releitura já disse que o pedido foi para a cozinha,
+ * e só depois vem a resposta do segundo toque. `jaConfirmado` diz isso, e a tela cala.
  *
  * Usado pelo aviso do Caixa, pelo quadro do computador e pelo celular.
  *
@@ -23,13 +25,15 @@ const NENHUM = [];
  * @param {Array} p.pedidos a lista da tela
  * @param {(pedido: object) => void} p.aoConfirmar ele começou, com o toque daqui
  * @param {(pedido: object) => void} p.aoSaberCancelado foi cancelado
- * @returns {{ anotarFalha: (pedido: object, error: object) => void, tirarDuvida: (pedido: object) => boolean }}
+ * @returns {{ anotarFalha: (pedido: object, error: object) => void, tirarDuvida: (pedido: object) => boolean, jaConfirmado: (pedido: object) => boolean }}
  *   `anotarFalha` recebe toda falha do toque e guarda a que ficou sem resposta;
- *   `tirarDuvida` responde se o pedido estava em dúvida
+ *   `tirarDuvida` responde se o pedido estava em dúvida;
+ *   `jaConfirmado`, se `aoConfirmar` já falou dele
  */
 export function useComecoSemResposta({ pedidos, aoConfirmar, aoSaberCancelado }) {
   const [emDuvida, setEmDuvida] = useState(NENHUM);
   const emDuvidaRef = useRef(NENHUM);
+  const confirmadosRef = useRef(new Set());
   const acoesRef = useRef(null);
   acoesRef.current = { aoConfirmar, aoSaberCancelado };
 
@@ -43,12 +47,15 @@ export function useComecoSemResposta({ pedidos, aoConfirmar, aoSaberCancelado })
     if (estava) mudar(restam);
     return estava;
   }, [mudar]);
+  const jaConfirmado = useCallback((pedido) => confirmadosRef.current.has(pedido.id), []);
   const anotarFalha = useCallback((pedido, error) => {
+    // A resposta que se perdeu era a de um toque que a releitura já resolveu.
+    if (jaConfirmado(pedido)) return;
     if (comecoSemResposta(error)) mudar([...emDuvidaRef.current.filter((p) => p.id !== pedido.id), pedido]);
     // O banco respondeu que foi cancelado, e a tela já disse isso. As outras recusas
     // não contam o que houve com o toque anterior.
     else if (error?.code === PEDIDO_CANCELADO) tirarDuvida(pedido);
-  }, [mudar, tirarDuvida]);
+  }, [mudar, tirarDuvida, jaConfirmado]);
 
   // Quem sai do sistema, ou da tela, no meio da leitura leva a dúvida junto.
   const naTelaRef = useRef(true);
@@ -62,7 +69,9 @@ export function useComecoSemResposta({ pedidos, aoConfirmar, aoSaberCancelado })
     const concluir = (pedido, etapa) => {
       if (!etapa || etapa === STATUS_AGENDADO || !tirarDuvida(pedido)) return;
       const { aoConfirmar: confirmar, aoSaberCancelado: cancelado } = acoesRef.current;
-      (etapa === STATUS_CANCELADO ? cancelado : confirmar)(pedido);
+      if (etapa === STATUS_CANCELADO) return cancelado(pedido);
+      confirmadosRef.current.add(pedido.id);
+      confirmar(pedido);
     };
     for (const pedido of emDuvida) {
       const naLista = pedidos.find((p) => p.id === pedido.id);
@@ -78,5 +87,5 @@ export function useComecoSemResposta({ pedidos, aoConfirmar, aoSaberCancelado })
     }
   }, [emDuvida, pedidos, tirarDuvida]);
 
-  return { anotarFalha, tirarDuvida };
+  return { anotarFalha, tirarDuvida, jaConfirmado };
 }

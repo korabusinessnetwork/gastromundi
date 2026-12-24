@@ -147,7 +147,7 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
 
   // Começou, mas a resposta se perdeu, e só a releitura mostrou. Sem um toque, o
   // navegador barraria a janela do WhatsApp: o botão dela está no cartão.
-  const { anotarFalha, tirarDuvida } = useComecoSemResposta({
+  const { anotarFalha, tirarDuvida, jaConfirmado } = useComecoSemResposta({
     pedidos,
     aoConfirmar: (pedido) => aviso(
       `Pedido ${pedido.numero}: em preparo, foi para a cozinha.${config?.whatsapp_no_aceite ? " Para avisar o cliente, toque em WhatsApp no cartão dele." : ""}`,
@@ -161,6 +161,8 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
   // anterior daqui ficou sem resposta, foi ele que começou.
   const aoComecar = useCallback(
     async (pedido, { jaComecou }) => {
+      // A releitura chegou antes desta resposta, e o recado certo já foi dado.
+      if (jaComecou && jaConfirmado(pedido)) return;
       if (!tirarDuvida(pedido) && jaComecou) {
         aviso(`O pedido ${pedido.numero} já tinha sido começado em outro aparelho.`, "info");
       } else {
@@ -169,28 +171,31 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
       }
       await recarregar();
     },
-    [aviso, recarregar, abrirWhatsapp, tirarDuvida]
+    [aviso, recarregar, abrirWhatsapp, tirarDuvida, jaConfirmado]
   );
 
   // Falhou: pode ser que outro aparelho tenha cancelado e o tempo real tenha
   // perdido a mudança. Reler tira daqui o cartão que não vale mais.
   const aoFalharAoComecar = useCallback(
     async (pedido, mensagem, error) => {
+      if (jaConfirmado(pedido)) return;
       anotarFalha(pedido, error);
       aviso(mensagem, "err");
       await recarregar();
     },
-    [aviso, recarregar, anotarFalha]
+    [aviso, recarregar, anotarFalha, jaConfirmado]
   );
 
   const cancelar = useCallback(
     async (pedido) => {
       const { error } = await cancelarPedido(pedido, currentUser?.username);
       if (error) return aviso("Não foi possível cancelar. Tente novamente.", "err");
+      // Cancelado por aqui: a releitura não tem mais o que explicar.
+      tirarDuvida(pedido);
       aviso(`Pedido ${pedido.numero} cancelado.`, "ok");
       await recarregar();
     },
-    [aviso, recarregar, currentUser]
+    [aviso, recarregar, currentUser, tirarDuvida]
   );
 
   // Atribui/troca entregador (e valor fotografado) num pedido. entregadorId

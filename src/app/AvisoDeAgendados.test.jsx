@@ -484,6 +484,22 @@ describe("a resposta que se perdeu ao começar", () => {
     expect(screen.queryByRole("listitem")).toBeNull();
   });
 
+  it("a resposta do segundo toque chega depois da releitura: o recado e o WhatsApp do cliente ficam", async () => {
+    await abrir();
+    estado.lista = { data: null, error: SEM_REDE };
+    await tocar(comecar());
+    let responder;
+    supa().rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+    await tocar(comecar());
+    estado.lista = { data: [], error: null };
+    await passar(60_000);
+    expect(mensagem()).toBeInTheDocument();
+    await act(async () => { responder(JA_COMECOU); });
+    expect(screen.queryByText(/outro aparelho/)).toBeNull();
+    expect(mensagem()).toBeInTheDocument();
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+  });
+
   it("saiu porque foi cancelado: diz isso, e não que foi para a cozinha", async () => {
     await abrir();
     estado.lista = { data: [], error: null };

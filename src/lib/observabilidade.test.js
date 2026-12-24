@@ -196,6 +196,29 @@ describe("scrubLGPD", () => {
     expect(ev.request.headers["User-Agent"]).toBe("Chrome");
   });
 
+  // O React escreve no console o erro que o ErrorBoundary pegou, e o Sentry guarda a
+  // escrita como migalha, com os argumentos numa lista: a máscara tem de chegar ao fundo.
+  it("mascara também o que foi escrito no console, em qualquer profundidade da migalha", () => {
+    const CODIGO = "Ab3-_x9KQzT7mNpLrS2vWy";
+    const volta = {};
+    volta.mesma = volta;
+    const ev = scrubLGPD({
+      breadcrumbs: [{
+        category: "console",
+        data: { arguments: [
+          `falhou em https://casa.kora.codes/mesa/${CODIGO}`,
+          { message: "Key (telefone)=(11999998888) already exists", stack: `insertBefore@https://casa.kora.codes/mesa/${CODIGO}:1:210` },
+          volta, 42, null,
+        ] },
+      }],
+    });
+    const [texto, erro, ciclo, numero, nada] = ev.breadcrumbs[0].data.arguments;
+    expect(texto).toBe("falhou em https://casa.kora.codes/mesa/[codigo]");
+    expect(erro).toEqual({ message: "Key (telefone)=(...) already exists", stack: "insertBefore@https://casa.kora.codes/mesa/[codigo]:1:210" });
+    expect(ciclo.mesma).toBe(ciclo);
+    expect([numero, nada]).toEqual([42, null]);
+  });
+
   it("endereço que não é o da mesa sai como está", () => {
     const ev = scrubLGPD({ request: { url: "https://casa.kora.codes/app/mesas" }, transaction: "/app/pdv", exception: { values: [{ value: "Mesa 5 sem posição no mapa" }] } });
     expect(ev).toEqual({ request: { url: "https://casa.kora.codes/app/mesas" }, transaction: "/app/pdv", exception: { values: [{ value: "Mesa 5 sem posição no mapa" }] } });

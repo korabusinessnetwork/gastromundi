@@ -389,7 +389,8 @@ confirmados no código antes de mexer. A migration continua sem ter sido aplicad
     toque..." em `MesaPage.test.jsx`.
 36. Duas mesas são atendidas ao mesmo tempo, e o caixa fechado é dito uma vez. Prova: "com uma mesa esperando a resposta..." em
     `MesasChamando.test.jsx`; "o caixa fechou com a página aberta" em `MesaPage.test.jsx`.
-37. O código da mesa não sai no registro de erros. Prova: "o código do QR Code da mesa não sai..." em `observabilidade.test.js`.
+37. O código da mesa não sai no registro de erros. Prova: "o código do QR Code da mesa não sai..." e "mascara também o que foi
+    escrito no console..." em `observabilidade.test.js`.
 
 **Resultado do ajuste 2.** 37 de 37 critérios em sim. Vistos falhando antes, pelo motivo certo: 20 conferências do cenário 181 contra a
 migration anterior (14 da mesa com mais de uma comanda, duas da fila, uma da resposta de "Já vou" e três de quem grava em `mesas`), 30
@@ -452,3 +453,7 @@ cresciam 300 ms depois. No clique o toque já terminou, então a página volta a
 (`irPara` em `CardapioDaMesa.jsx`, `jaTerminou` em `useBuscaEmFoco.js`). O teste em `MesaPage.test.jsx` foi visto falhando antes.
 Medido no Chromium com o build, cinco categorias de dez produtos, com e sem foto, em 390x844, 412x560, 800x1100 e com mouse em
 1280x800: nas 24 medidas a categoria para encostada na barra de busca.
+
+A revisão de segurança do que mudou no ajuste 2 e no 3 achou um ponto: quando o erro passava pelo console, o código da mesa ainda
+saía no registro de erros, dentro da lista de argumentos da migalha. A máscara agora vale em qualquer profundidade
+(`mascararTextos` em `observabilidade.js`), e o telefone e o e-mail que iam pelo mesmo caminho também ficam de fora.

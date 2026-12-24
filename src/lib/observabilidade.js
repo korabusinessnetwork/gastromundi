@@ -116,6 +116,22 @@ export function scrubDeep(alvo, regex = CHAVES_PROIBIDAS, vistos = new WeakSet()
 }
 
 /**
+ * Mascara todo texto dentro de um objeto ou lista, em qualquer profundidade. A migalha
+ * do console guarda o que foi escrito numa lista, e o erro vai lá com a pilha inteira.
+ *
+ * @param {any} alvo
+ * @param {WeakSet} [vistos] - proteção contra referência circular
+ * @returns {any} o texto mascarado, ou o próprio alvo (mutado in-place)
+ */
+function mascararTextos(alvo, vistos = new WeakSet()) {
+  if (typeof alvo === "string") return mascararPII(alvo);
+  if (!alvo || typeof alvo !== "object" || vistos.has(alvo)) return alvo;
+  vistos.add(alvo);
+  for (const chave of Object.keys(alvo)) alvo[chave] = mascararTextos(alvo[chave], vistos);
+  return alvo;
+}
+
+/**
  * beforeSend do Sentry: raspa o evento antes de sair. Remove cookies,
  * identidade do usuário e toda chave sensível (recursivo). NUNCA lança —
  * na dúvida, se algo der errado no scrub, descarta o evento (return null)
@@ -160,12 +176,9 @@ export function scrubLGPD(evento) {
       for (const b of evento.breadcrumbs) {
         if (!b) continue;
         if (typeof b.message === "string") b.message = mascararPII(b.message);
-        // data do breadcrumb (ex.: url de fetch pode trazer PII no query).
-        if (b.data && typeof b.data === "object") {
-          for (const k of Object.keys(b.data)) {
-            if (typeof b.data[k] === "string") b.data[k] = mascararPII(b.data[k]);
-          }
-        }
+        // data do breadcrumb: a url de fetch pode trazer PII no query, e a migalha do
+        // console, o erro inteiro.
+        mascararTextos(b.data);
       }
     }
     return evento;

@@ -148,3 +148,9 @@
 .desktop-layout:has(.jarvas-bell) .desktop-layout__principal {
   padding-bottom: calc(52px + 18px + 8px);
 }
+/* Com a comanda aberta na Frente de Caixa, quem abre espaço para o sino é o próprio
+   Finalizar comanda, que encolhe ao lado dele (CartPanel.css): os dois juntos
+   deixariam uma faixa vazia no pé da tela. */
+.desktop-layout:has(.jarvas-bell) .desktop-layout__principal:has(.cart-panel) {
+  padding-bottom: 0;
+}

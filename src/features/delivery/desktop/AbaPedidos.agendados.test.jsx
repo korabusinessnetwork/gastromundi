@@ -180,6 +180,31 @@ describe("os agendados no quadro", () => {
     open.mockRestore();
   });
 
+  it("a resposta do segundo toque chega depois da releitura: o recado certo fica, sem falar em outro aparelho", async () => {
+    supabase.setRpcError("comecar_pedido_agendado", { code: "", message: "TypeError: Failed to fetch" });
+    const reler = await montar([ATRASADO]);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    aviso.mockClear();
+    let responder;
+    supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    await reler([{ ...ATRASADO, status: "em_preparo" }]);
+    await act(async () => { responder({ data: { ok: true, ja_comecou: true }, error: null }); });
+    expect(aviso.mock.calls).toEqual([["Pedido 270421-002: em preparo, foi para a cozinha.", "ok"]]);
+  });
+
+  it("a resposta se perdeu e quem cancela é daqui: não diz que foi em outro aparelho", async () => {
+    supabase.setRpcError("comecar_pedido_agendado", { code: "", message: "TypeError: Failed to fetch" });
+    supabase.setTableResult("delivery_pedidos", { data: { ...ATRASADO, status: "cancelado" }, error: null });
+    const reler = await montar([ATRASADO]);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    aviso.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar este pedido" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Cancelar mesmo" })); });
+    await reler([{ ...ATRASADO, status: "cancelado" }]);
+    expect(aviso.mock.calls).toEqual([["Pedido 270421-002 cancelado.", "ok"]]);
+  });
+
   it("a resposta se perdeu e o pedido foi cancelado em outro aparelho: diz isso", async () => {
     supabase.setRpcError("comecar_pedido_agendado", { code: "", message: "TypeError: Failed to fetch" });
     const reler = await montar([ATRASADO]);

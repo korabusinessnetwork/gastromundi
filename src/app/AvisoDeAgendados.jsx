@@ -69,12 +69,14 @@ export default function AvisoDeAgendados({ operador, loja }) {
   }, [temAtraso]);
 
   // O toque que ficou sem resposta, e só a releitura mostrou no que deu.
-  const { anotarFalha, tirarDuvida } = useComecoSemResposta({
+  const { anotarFalha, tirarDuvida, jaConfirmado } = useComecoSemResposta({
     pedidos,
     aoConfirmar: (pedido) => aoComecar(pedido, { jaComecou: false }),
     aoSaberCancelado: (pedido) => dizer({ id: "falha", tipo: "erro", texto: `O pedido ${pedido.numero} foi cancelado em outro aparelho.` }),
   });
   const aoComecar = async (pedido, { jaComecou }) => {
+    // A releitura chegou antes desta resposta, e o recado certo já está na tela.
+    if (jaComecou && jaConfirmado(pedido)) return;
     // Sem a resposta do toque anterior daqui, "já começou" é ele, e não outro aparelho.
     const foiDaqui = tirarDuvida(pedido) || !jaComecou;
     setComecados((antes) => [...antes, pedido.id]);
@@ -89,6 +91,7 @@ export default function AvisoDeAgendados({ operador, loja }) {
     if (link) dizer({ ...recado, link });
   };
   const aoFalhar = (pedido, texto, error) => {
+    if (jaConfirmado(pedido)) return;
     anotarFalha(pedido, error);
     dizer({ id: "falha", tipo: "erro", texto });
     recarregar();

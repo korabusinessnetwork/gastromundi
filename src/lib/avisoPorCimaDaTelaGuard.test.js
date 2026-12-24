@@ -72,6 +72,7 @@ describe("o aviso encolhido é uma faixa que empurra a tela", () => {
 /** Onde a faixa nunca aparece: estas superfícies não montam o aviso. */
 const SEM_O_AVISO = {
   "pages/delivery/": "o cardápio público, do cliente",
+  "pages/mesa/": "a página do QR Code da mesa, do cliente",
   "pages/apex/": "o site da Kora e a demonstração",
   "pages/console/": "o Console da plataforma",
   "features/console/": "o Console da plataforma",
@@ -138,15 +139,20 @@ describe("toda tela com a altura da janela desconta a faixa", () => {
   });
 
   it("a casca do computador, o menu e a do celular continuam na conta", () => {
-    for (const [arquivo, seletor] of [["pages/desktop/DesktopLayout.css", ".desktop-layout"], ["components/desktop/Sidebar.css", ".sidebar"], ["pages/MobilePage.css", ".mobile-page"], ["features/pdv/desktop/PDVView.css", ".pdv__raiz"]]) {
+    for (const [arquivo, seletor] of [["pages/desktop/DesktopLayout.css", ".desktop-layout"], ["components/desktop/Sidebar.css", ".sidebar"], ["pages/MobilePage.css", ".mobile-page"]]) {
       expect(alturasDeTelaInteira(css(arquivo)).map((a) => a.seletor), arquivo).toContain(seletor);
     }
   });
 
-  it("o desconto do aviso de caixa fechado não toca o que mostra os Primeiros passos, que já acompanha a casca", () => {
-    expect(regra(css("features/pdv/desktop/PDVView.css"), ".pdv__lock--guia")).toMatch(/height: 100%;.*min-height: 0;/);
-    expect(declaracoes(agendados).filter((d) => d.seletor.includes(".pdv__lock")).map((d) => d.seletor))
-      .toEqual([".aviso-agendados__faixa ~ .desktop-layout .pdv__lock:not(.pdv__lock--guia)"]);
+  // A Frente de Caixa também fica abaixo da faixa da mensalidade, que não é fixa nem tem
+  // desconto: com a altura da janela, ela cortava o Finalizar comanda (integração da 300).
+  it("a Frente de Caixa acompanha a casca: não tem altura de janela nem desconto", () => {
+    const pdv = declaracoes(css("features/pdv/desktop/PDVView.css"));
+    for (const seletor of [".pdv__raiz", ".pdv__loading", ".pdv__lock"]) {
+      const dela = pdv.filter((d) => d.seletor === seletor && /^(min-)?height$/.test(d.prop)).map((d) => `${d.prop}: ${d.valor}`);
+      expect(dela, seletor).toEqual(["height: 100%", "min-height: 0"]);
+    }
+    expect(declaracoes(agendados).filter((d) => d.seletor.includes(".pdv__"))).toEqual([]);
   });
 
   it("nenhuma tela escreve altura de janela no JSX, onde esta guarda não veria", () => {
@@ -172,7 +178,7 @@ describe("toda tela com a altura da janela desconta a faixa", () => {
     ["descontando um cabeçalho", ".lista { overflow: auto; max-height: calc(100vh - 280px); }"],
     ["dentro de uma regra de largura", "@media (max-width: 900px) { .casca .tela-nova { color: red; height: 100svh; } }"],
     ["guardada numa variável", ".tela-nova { --altura: 100dvh; }"],
-    ["a de uma tela que hoje desconta, com outra medida", ".pdv__raiz { height: calc(100vh - 20px); }"],
+    ["a de uma tela que hoje desconta, com outra medida", ".mesas-admin__mapa { max-height: calc(100vh - 20px); }"],
   ])("tela nova não escapa: %s", (_nome, texto) => {
     expect(queCortam(texto)).toHaveLength(1);
   });

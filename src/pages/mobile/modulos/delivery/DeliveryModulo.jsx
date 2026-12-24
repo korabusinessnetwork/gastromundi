@@ -241,7 +241,7 @@ export default function DeliveryModulo({ onVoltar }) {
   };
 
   const dizerQueComecou = (pedido) => setMensagem({ tipo: "ok", texto: `Pedido #${pedido.numero}: em preparo, foi para a cozinha.` });
-  const { anotarFalha, tirarDuvida } = useComecoSemResposta({
+  const { anotarFalha, tirarDuvida, jaConfirmado } = useComecoSemResposta({
     pedidos,
     aoConfirmar: dizerQueComecou,
     aoSaberCancelado: (pedido) => setMensagem({ tipo: "erro", texto: `O pedido #${pedido.numero} foi cancelado em outro aparelho.` }),
@@ -250,6 +250,8 @@ export default function DeliveryModulo({ onVoltar }) {
   // O botão do agendado (ComecarPreparo) já falou com o banco. Se o toque anterior
   // daqui ficou sem resposta, foi ele que começou, e não outro aparelho.
   const aoComecar = async (pedido, { jaComecou }) => {
+    // A releitura chegou antes desta resposta, e o recado certo já está na tela.
+    if (jaComecou && jaConfirmado(pedido)) return;
     if (!tirarDuvida(pedido) && jaComecou) {
       setMensagem({ tipo: "ok", texto: `O pedido #${pedido.numero} já tinha sido começado em outro aparelho.` });
     } else {
@@ -261,6 +263,7 @@ export default function DeliveryModulo({ onVoltar }) {
   // Falhou: pode ser que outro aparelho tenha cancelado e o tempo real tenha
   // perdido a mudança. Reler tira daqui o cartão que não vale mais.
   const aoFalharAoComecar = async (pedido, texto, error) => {
+    if (jaConfirmado(pedido)) return;
     anotarFalha(pedido, error);
     setMensagem({ tipo: "erro", texto });
     await recarregar();
@@ -280,6 +283,8 @@ export default function DeliveryModulo({ onVoltar }) {
       setMensagem({ tipo: "erro", texto: "Não foi possível cancelar o pedido. Toque para tentar de novo." });
       return;
     }
+    // Cancelado por aqui: a releitura não tem mais o que explicar.
+    tirarDuvida(pedido);
     setMensagem({ tipo: "ok", texto: `Pedido #${pedido.numero} cancelado.` });
     await recarregar();
   };

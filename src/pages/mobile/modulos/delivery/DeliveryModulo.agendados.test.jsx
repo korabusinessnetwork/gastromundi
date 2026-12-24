@@ -108,6 +108,32 @@ describe("os agendados no celular", () => {
     expect(screen.getByRole(papel)).toHaveTextContent(texto);
   });
 
+  it("a resposta do segundo toque chega depois da releitura: o recado certo fica, sem falar em outro aparelho", async () => {
+    supabase.setRpcError("comecar_pedido_agendado", { code: "", message: "TypeError: Failed to fetch" });
+    const reler = await montar([ATRASADO]);
+    fireEvent.click(screen.getByRole("tab", { name: /Agendados/ }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    let responder;
+    supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    await reler([{ ...ATRASADO, status: "em_preparo" }]);
+    await act(async () => { responder({ data: { ok: true, ja_comecou: true }, error: null }); });
+    expect(screen.getByRole("status")).toHaveTextContent("Pedido #270421-001: em preparo, foi para a cozinha.");
+  });
+
+  it("a resposta se perdeu e quem cancela é daqui: não diz que foi em outro aparelho", async () => {
+    supabase.setRpcError("comecar_pedido_agendado", { code: "", message: "TypeError: Failed to fetch" });
+    supabase.setTableResult("delivery_pedidos", { data: { ...ATRASADO, status: "cancelado" }, error: null });
+    const reler = await montar([ATRASADO]);
+    fireEvent.click(screen.getByRole("tab", { name: /Agendados/ }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    fireEvent.click(screen.getByRole("button", { name: /Cancelar/ }));
+    await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: /cancelar/i }).find((b) => /sim|mesmo|confirmar/i.test(b.textContent))); });
+    await reler([{ ...ATRASADO, status: "cancelado" }]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Pedido #270421-001 cancelado.");
+  });
+
   it("com outra etapa na tela, a etapa Agendados chama quando chega a hora de algum", async () => {
     await montar([AMANHA, NOVO]);
     expect(screen.queryByLabelText("Hora de começar")).toBeNull();

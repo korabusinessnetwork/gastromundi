@@ -329,6 +329,24 @@ Não há tabela nova, então não há RLS a configurar no painel.
 9. **Avisos desligados no aparelho valem para quem usar aquele aparelho.** O Caixa que não abre o Delivery não tem onde
    ligar de volta (o botão é do quadro de pedidos). O aviso na tela continua aparecendo, só o som não toca.
 
+## Acertos da integração (2026-12-24)
+A revisão do ajuste 3 aprovou e deixou três pontos menores. Os três entraram, com teste visto falhando antes.
+
+1. **A resposta que chega depois da releitura.** Depois de uma resposta perdida, a releitura já dizia "em preparo, foi para a
+   cozinha", e a resposta atrasada do segundo toque trocava o recado por "já tinha sido começado em outro aparelho" e tirava o
+   botão do WhatsApp. `useComecoSemResposta` guarda o que já confirmou (`jaConfirmado`), e a resposta atrasada cala nas três telas.
+2. **Quem cancela dali.** Cancelar um pedido em dúvida dizia "cancelado" e logo depois "cancelado em outro aparelho". Cancelar
+   agora encerra a dúvida, no quadro e no celular.
+3. **A Frente de Caixa acompanha a casca do app.** `.pdv__raiz`, `.pdv__loading` e `.pdv__lock` passam de `height: 100vh` para
+   `height: 100%` com `min-height: 0`, e o desconto delas saiu de `AvisoDeAgendados.css`. Isso conserta também o que já estava
+   em produção: com a faixa da mensalidade perto de vencer (38 px, vista pelo gerente e pelo administrador), o Finalizar
+   comanda ia de 629 a 677 numa tela de 657, e de 1048 a 1096 numa de 1080. Agora fica de 591 a 639 e de 1010 a 1058, o mesmo
+   lugar de sem faixa nenhuma, também com as duas faixas juntas.
+   - Com o sino do Jarvas na tela, a tela da comanda dispensa o espaço embaixo (`DesktopLayout.css`), porque o próprio botão já
+     encolhe ao lado do sino. A lista de comandas e a de cobrar continuam parando antes dele. Medido em 1366x657.
+   - A guarda da faixa cobra as três alturas, e a página do QR Code da mesa (rodada 301) entrou na lista das superfícies sem o
+     aviso, porque é do cliente e não monta o provedor.
+
 ## Ajuste 3 da revisão (2026-12-24)
 Os sete pontos vieram da revisão de segurança, foram conferidos no código, no banco local e no app de verdade, e os sete
 procedem. A migration mudou no próprio arquivo e ainda não foi aplicada.
@@ -383,10 +401,8 @@ preparo (aviso, quadro, celular, botão e dados), 15; o cardápio, 16.
 
 **Arquivos novos:** `hooks/useComecoSemResposta.js`.
 
-**Fora deste ajuste, visto de passagem:** a Frente de Caixa tem a altura da janela, e não a da casca. Outra faixa que entre
-no fluxo, como a da mensalidade perto de vencer (`AssinaturaBanner`, que o gerente e o administrador veem), deve cortar o
-Finalizar comanda do mesmo jeito, hoje, em produção. Lido no código, não medido. O conserto é `height: 100%` com
-`min-height: 0` em `.pdv__raiz`, e fica para quem estiver com o PDV.
+**Fora deste ajuste, visto de passagem:** a Frente de Caixa tinha a altura da janela, e não a da casca, e a faixa da mensalidade
+perto de vencer cortava o Finalizar comanda. Resolvido na integração (seção acima).
 
 Conferência final: 37 de 37 critérios em sim, lint limpo, 11.843 testes em 715 arquivos (32 a mais), build limpo e 3.105
 conferências de banco (21 a mais), nenhuma falha, com a migration aplicada duas vezes.

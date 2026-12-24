@@ -102,14 +102,8 @@
 .aviso-agendados__faixa ~ .desktop-layout .desktop-layout__painel > .sidebar {
   height: calc(100dvh - var(--faixa-agendados));
 }
-/* As telas de dentro da casca com a altura da janela escrita nelas mesmas. Na Frente
-   de Caixa com muitos produtos, os 44 px saíam do Finalizar comanda. O aviso de caixa
-   fechado com os Primeiros passos já acompanha a casca (height: 100%), e fica fora. */
-.aviso-agendados__faixa ~ .desktop-layout .pdv__raiz,
-.aviso-agendados__faixa ~ .desktop-layout .pdv__loading,
-.aviso-agendados__faixa ~ .desktop-layout .pdv__lock:not(.pdv__lock--guia) {
-  height: calc(100vh - var(--faixa-agendados));
-}
+/* As telas de dentro da casca com a altura da janela escrita nelas mesmas. A Frente de
+   Caixa não está aqui porque acompanha a casca (height: 100%). */
 .aviso-agendados__faixa ~ .desktop-layout .sem-acesso {
   min-height: calc(100vh - var(--faixa-agendados));
 }
