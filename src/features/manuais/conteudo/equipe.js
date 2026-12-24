@@ -37,12 +37,12 @@ export const MANUAIS = [
         passos: [
           "Toque em “Novo Usuário”.",
           "Preencha o “Nome completo”.",
-          "Em “Usuário (login)”, escreva o nome de entrada, só com letras, números e sublinhado, sem espaço.",
+          "Em “Usuário (login)”, escreva o nome de entrada, com letras sem acento, números, ponto, hífen ou sublinhado, sem espaço.",
           "Escolha o “Cargo”: “Administrador”, “Gerente”, “Caixa” ou “Garçom”.",
           "Crie a senha inicial em “Senha” e repita em “Confirmar Senha”.",
           "Toque em “Criar Usuário”.",
         ],
-        dica: "Passe o login e a senha para o funcionário. Ele entra com eles na tela de login, no computador ou no celular.",
+        dica: "Passe o login e a senha para o funcionário. Ele entra com eles na tela de login, no computador ou no celular. O login não muda depois de criado: em “Editar” ele aparece só para leitura. Para outro login, crie outro usuário.",
       },
       {
         titulo: "Excluir um usuário",
@@ -92,6 +92,7 @@ export const MANUAIS = [
         titulo: "Administrador",
         passos: [
           "Acesso total, inclusive “Configurações” e “Gestão”.",
+          "Ninguém tira “Configurações” de um administrador: nem a tabela “Permissões por cargo” nem o quadro “Acesso deste funcionário”, onde esse acesso aparece ligado e travado.",
           "É quem muda as permissões dos cargos, a identidade do estabelecimento, a impressão e os meios de pagamento.",
         ],
         dica: "Algumas telas também dependem do plano. Tela fora do plano aparece no menu com um ícone de brilho e, ao tocar, explica como habilitar.",
@@ -120,7 +121,7 @@ export const MANUAIS = [
           "Cada linha é um acesso, como “Frente de Caixa (PDV)”, “Relatórios” ou “Financeiro”, e cada coluna é um cargo.",
           "Toque no quadrinho do cargo para dar ou tirar o acesso. A mudança é salva na hora e vale para todos do cargo.",
         ],
-        dica: "Só o Administrador muda as permissões. A coluna do Administrador não muda: ele tem acesso total.",
+        dica: "Só o Administrador muda as permissões. A coluna do Administrador não muda: ele tem acesso total. Se a tela avisar que não conseguiu ler as permissões dos cargos, os quadrinhos ficam travados para não apagar o que já está salvo: recarregue a página para tentar de novo.",
       },
     ],
   },
@@ -140,7 +141,7 @@ export const MANUAIS = [
           "O quadro passa a dizer “Personalizado, difere do cargo em algumas permissões.”",
           "Toque em “Salvar Alterações”.",
         ],
-        dica: "Só o Administrador mexe nas exceções.",
+        dica: "Só o Administrador mexe nas exceções. No cadastro de um administrador, “Configurações” fica sempre ligada: é por lá que ele cuida da equipe. Se o quadro avisar que não conseguiu ler as permissões dos cargos, ele fica travado para não apagar a exceção que já está salva: o nome, o cargo e a senha continuam podendo ser salvos, e para mexer nos acessos recarregue a página.",
       },
       {
         titulo: "Voltar a seguir o cargo",

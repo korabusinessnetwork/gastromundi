@@ -64,6 +64,26 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
 - **O estabelecimento não fica sem administrador por engano.** Em Configurações, Usuários, o único administrador não
   consegue mudar o próprio cargo, e a tela diz para tornar outra pessoa administradora antes. Quando há outro, mudar o
   próprio cargo pede confirmação, porque só outro administrador devolve. Ninguém exclui a si mesmo.
+- **O administrador nunca perde Configurações** (rodada 297). É por lá que ele cuida da equipe: nem o ajuste por pessoa
+  nem a matriz "Permissões por cargo" tiram, e no quadro "Acesso deste funcionário" o botão fica ligado e travado, com o
+  motivo. O cadastro de administrador que tinha Configurações desligada volta a seguir o cargo ao ser salvo.
+- **O login não muda depois de criado** (rodada 297). O login é o que forma o e-mail da conta de acesso; trocar só o
+  cadastro deixava a lista mostrando um login que não entrava. Na edição o campo é só de leitura, com o motivo, e a
+  gravação da edição não leva o login. Para outro login, cria-se outro usuário. O formato (letras minúsculas, números,
+  ponto, hífen e sublinhado) é conferido só no cadastro novo, o mesmo do Console. Quem pede a troca do login pela
+  edição recebe o motivo, e nada é gravado.
+- **A matriz "Permissões por cargo" só se edita depois de lida** (rodada 297). Marcar uma célula grava o cargo
+  inteiro; se a leitura da matriz falhou, a tela teria só o padrão de fábrica, e a gravação apagaria o que o
+  estabelecimento configurou nas outras células daquele cargo. Por isso Usuários diz que não conseguiu ler e trava
+  as células até a leitura dar certo. O quadro "Acesso deste funcionário" trava do mesmo jeito: a exceção da pessoa é
+  guardada como a diferença para o cargo, e contra o padrão de fábrica a exceção que coincide com ele sumiria ao
+  salvar. O resto do cadastro continua podendo ser salvo, com a exceção guardada como estava. A matriz que falha
+  também não vira o padrão de fábrica para quem está logado: fica a última lida deste estabelecimento. A de um
+  estabelecimento nunca monta a tela de outro, nem quando se entra com outra conta sem sair antes.
+- **Uma gravação recusada não tira ninguém do sistema por engano** (rodada 297). Quando o banco recusa uma gravação
+  de Usuários, a sessão relê o próprio cadastro, e o cadastro desligado leva ao login. Se outra aba do mesmo navegador
+  entrou com outra conta, a releitura não acontece: ela sairia com o login da outra pessoa e derrubaria a conta dela
+  em todos os aparelhos. A aba mostra só o erro.
 - **A chave nova só vale pelo toque em "Salvar chave Pix"**, nunca pelo Enter do teclado: o dono lê o QR Code
   de teste antes. Se a resposta do salvar se perde, a tela relê a chave do banco antes de dizer qual vale.
 - **A chave fica visível para quem paga.** O cadastro recomenda a chave aleatória ou o CNPJ, em vez do CPF ou

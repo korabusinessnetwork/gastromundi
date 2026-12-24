@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
-import { getPermissions, mesclarPermissoes, ROLES } from "@/constants/roles";
+import { getPermissions, mesclarPermissoes, montarMapaCargos } from "@/constants/roles";
 import { useSessaoCarga, COLUNAS_USERS } from "@/context/SessaoProvider";
 import { useSessao } from "@/context/SessaoContext";
 import { useOfflineCarga } from "@/context/OfflineProvider";
@@ -77,20 +77,9 @@ function esperarFilaHidratada() {
 }
 
 
-// Monta o mapa de permissões por cargo CIENTE do tenant: parte do default
-// do roles.js (fallback white-label, decisão 017) e mescla por cima as
-// linhas customizadas da tabela role_permissions daquele estabelecimento.
-// Cargo sem linha no banco = mantém o default. Puro e estável (nível de
-// módulo) para poder ser chamado no bootstrap com os dados recém-buscados.
-function montarMapaCargos(rows) {
-  const mapa = {};
-  for (const role of Object.keys(ROLES)) mapa[role] = { ...getPermissions(role) };
-  for (const row of rows || []) {
-    if (!row?.role) continue;
-    mapa[row.role] = mesclarPermissoes(getPermissions(row.role), row.permissions);
-  }
-  return mapa;
-}
+// O mapa de permissões por cargo ciente do estabelecimento (`montarMapaCargos`)
+// mora em src/constants/roles.js desde a rodada 297: a sessão também o monta, ao
+// ler o cadastro de quem entra.
 
 /**
  * A coordenação do app (tarefa 2.10 do plano de refatoração): a CARGA do
@@ -252,15 +241,16 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   }
 
   // Matriz de permissões por cargo do tenant. Qualquer erro (tabela ausente
-  // antes da migration, RLS, rede) resolve para lista vazia → o app usa o
-  // default do roles.js. Nunca lança, nunca bloqueia o bootstrap.
+  // antes da migration, RLS, rede) resolve para `data: null`, a matriz não lida.
+  // Nunca lança, nunca bloqueia o bootstrap. Até o ajuste da revisão da rodada
+  // 297 o erro virava lista vazia, e o padrão de fábrica de todos os cargos
+  // entrava no lugar da matriz do estabelecimento.
   async function buscarRolePermissions() {
     try {
       const res = await listarPermissoesDosCargos();
-      if (res.error) return { data: [] };
-      return res;
+      return { data: res.error ? null : (res.data ?? []) };
     } catch {
-      return { data: [] };
+      return { data: null };
     }
   }
 
@@ -398,16 +388,21 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
       }
       if (salesData)               cargaCaixa.definirVendas(salesData);
       if (salesData && movimentosData) cargaCaixa.definirFaltamVendas(false);
-      // Matriz de permissões por cargo deste tenant (fallback no roles.js).
-      const mapaCargos = montarMapaCargos(rolePermsData);
-      cargaSessao.definirPermissoesDosCargos(mapaCargos);
+      // Matriz de permissões por cargo deste tenant (fallback no roles.js). A que
+      // não pôde ser lida não vira o padrão de fábrica (ajuste da revisão da
+      // rodada 297): fica a que o app já tem, a lida com o cadastro de quem entrou
+      // ou a da carga anterior, e a lista de usuários é montada com ela. Sem
+      // nenhuma, a matriz segue vazia (não lida) e cada usuário fica com o padrão
+      // do cargo, como a sessão de quem entrou, que também não a leu.
+      const mapaCargos = rolePermsData ? montarMapaCargos(rolePermsData) : cargaSessao.matrizConhecida();
+      if (rolePermsData) cargaSessao.definirPermissoesDosCargos(mapaCargos);
       if (usersData?.length)       cargaSessao.definirUsuarios(usersData.map(u => ({
         ...u,
         // permissoesOverride = override cru do funcionário (users.permissions);
         // permissions = mapa EFETIVO (cargo do tenant ⊕ override). Consumidores
         // (PrivateRoute/Sidebar/...) leem sempre o efetivo.
         permissoesOverride: u.permissions ?? null,
-        permissions: mesclarPermissoes(mapaCargos[u.role] || getPermissions(u.role), u.permissions),
+        permissions: mesclarPermissoes(mapaCargos[u.role] || getPermissions(u.role), u.permissions, u.role),
       })));
       if (fechamentosData)         cargaCaixa.definirFechamentos(fechamentosData.map(r => r.data));
 

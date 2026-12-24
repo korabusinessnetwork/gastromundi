@@ -128,24 +128,80 @@ export const PERMISSION_DESCRICOES = {
 };
 
 /**
+ * O que um cargo sempre tem, e que nem a matriz do estabelecimento nem o ajuste
+ * por pessoa tiram (rodada 297). O administrador nunca perde Configurações: é
+ * por lá que ele cuida da equipe, e o único administrador que desmarcava o
+ * próprio acesso só voltava com uma correção no banco. É a mesma regra da
+ * coluna travada do administrador na matriz "Permissões por cargo".
+ */
+const PERMISSOES_FIXAS_DO_CARGO = Object.freeze({
+  admin: Object.freeze(["configuracoes"]),
+});
+
+/** A permissão `key` é fixa no cargo `role`: nenhum ajuste a desliga. */
+export const permissaoFixaDoCargo = (role, key) =>
+  Object.prototype.hasOwnProperty.call(PERMISSOES_FIXAS_DO_CARGO, role)
+  && PERMISSOES_FIXAS_DO_CARGO[role].includes(key);
+
+/**
+ * O ajuste por pessoa sem as chaves fixas do cargo. Null quando não sobra
+ * nada: a pessoa volta a seguir o cargo. É o que a tela de Usuários mostra e
+ * grava, para o cadastro do administrador com Configurações desligada (gravada
+ * antes da rodada 297) voltar a seguir o cargo ao ser salvo.
+ *
+ * @param {string} role
+ * @param {Record<string, boolean>|null|undefined} override
+ * @returns {Record<string, boolean>|null}
+ */
+export const ajusteSemPermissaoFixa = (role, override) => {
+  if (!override) return null;
+  const limpo = Object.fromEntries(Object.entries(override).filter(([k]) => !permissaoFixaDoCargo(role, k)));
+  return Object.keys(limpo).length > 0 ? limpo : null;
+};
+
+/**
  * Mescla o mapa de permissões de um cargo (base) com um override parcial.
  * Puro e defensivo: sempre retorna um objeto com TODAS as PERMISSION_KEYS
  * como booleanos. Para cada chave, o override manda quando presente; senão
  * vale o cargo (base). Chaves desconhecidas no override são ignoradas.
+ * Com o cargo, a permissão fixa dele vale sempre (rodada 297): o
+ * administrador fica com Configurações mesmo com o ajuste gravado desligando.
  *
  * @param {Record<string, boolean>|null|undefined} base    - mapa do cargo
  * @param {Record<string, boolean>|null|undefined} override - override do funcionário (parcial)
+ * @param {string} [role] - o cargo de quem recebe o mapa
  * @returns {Record<string, boolean>} mapa efetivo completo
  */
-export const mesclarPermissoes = (base, override) => {
+export const mesclarPermissoes = (base, override, role) => {
   const b = base || {};
   const o = override || {};
   const out = {};
   for (const k of PERMISSION_KEYS) {
+    if (permissaoFixaDoCargo(role, k)) { out[k] = true; continue; }
     out[k] = Object.prototype.hasOwnProperty.call(o, k) ? !!o[k] : !!b[k];
   }
   return out;
 };
+
+/**
+ * Monta o mapa de permissões por cargo CIENTE do estabelecimento: parte do
+ * padrão do roles.js (white-label, decisão 017) e mescla por cima as linhas da
+ * tabela role_permissions dele. Cargo sem linha mantém o padrão. Usado pela
+ * carga do estabelecimento e, desde a rodada 297, também ao abrir a sessão: o
+ * login e o F5 já leem a matriz junto com o cadastro de quem entra.
+ *
+ * @param {Array<{ role: string, permissions: Record<string, boolean> }>|null|undefined} rows
+ * @returns {Record<string, Record<string, boolean>>}
+ */
+export function montarMapaCargos(rows) {
+  const mapa = {};
+  for (const role of Object.keys(ROLES)) mapa[role] = { ...getPermissions(role) };
+  for (const row of rows || []) {
+    if (!row?.role) continue;
+    mapa[row.role] = mesclarPermissoes(getPermissions(row.role), row.permissions, row.role);
+  }
+  return mapa;
+}
 
 /**
  * Calcula o override MÍNIMO de um funcionário: só as chaves cujo valor
