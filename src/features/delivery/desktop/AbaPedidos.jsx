@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { usePedidosDelivery } from "@/features/delivery/hooks/usePedidosDelivery";
 import { LuRefreshCw, LuBell, LuBellOff, LuBellRing, LuHourglass, LuWifiOff, LuBike } from "react-icons/lu";
-import { statusLabel, ehTerminal, agruparPorStatus, cancelarPedido, carregarItensPedido, linkWhatsAppDoPedido, mensagemFalhaNaVenda } from "@/features/delivery/dados/deliveryPedidos";
+import { statusLabel, ehTerminal, agruparPorStatus, cancelarPedido, carregarItensPedido, linkWhatsAppDoPedido, mensagemFalhaNaVenda, mensagemFalhaNaTroca } from "@/features/delivery/dados/deliveryPedidos";
 import { useAvancarPedidoDelivery } from "@/features/delivery/hooks/useAvancarPedidoDelivery";
 import { usePainelDePedidosAberto } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { focoRecente } from "@/features/delivery/regras/focoDoPedido";
@@ -11,6 +11,7 @@ import CardPedido from "./CardPedido";
 import { atribuirEntregadorPedido, entregadoresAtivos } from "@/features/delivery/dados/entregadores";
 import { carregarConfigDelivery } from "@/features/delivery/dados/admin";
 import { useSessao } from "@/context/AppContext";
+import { acessoAoDelivery } from "@/features/delivery/regras/acessoAoDelivery";
 
 // Intuitividade (Princípio nº 1): colunas por etapa (kanban) do fluxo, a
 // próxima ação em destaque no cartão, contato do cliente a um toque
@@ -19,7 +20,7 @@ import { useSessao } from "@/context/AppContext";
 // Por quanto tempo o cartão aberto pelo aviso de pedido novo fica destacado.
 const DESTAQUE_MS = 8000;
 
-export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entregadores = [] }) {
+export default function AbaPedidos({ ehAddon, aviso, entregadores = [] }) {
   const { pedidos, carregando, erro, recarregar } = usePedidosDelivery();
   // O aviso de pedido novo (som, notificação, aviso por cima da tela) mora na
   // central do app e vale em qualquer tela. Esta aba só diz à central que o
@@ -35,7 +36,10 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
   // A config do delivery decide duas coisas desta aba: se a confirmação
   // no WhatsApp abre ao aceitar, e quanto tempo de preparo prometer na
   // mensagem. Falha ao carregar não trava nada — as duas são opcionais.
-  const { tenant } = useSessao();
+  const { tenant, currentUser, moduloHabilitado } = useSessao();
+  // Quem anda com o pedido, quem cancela e quem escolhe o entregador: a regra
+  // única do delivery, a mesma do celular (rodada 291).
+  const acesso = useMemo(() => acessoAoDelivery(currentUser, moduloHabilitado), [currentUser, moduloHabilitado]);
   const [config, setConfig] = useState(null);
   useEffect(() => {
     let ativo = true;
@@ -104,7 +108,7 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
         // sem permissão, etapa errada), ou o "tente de novo" de sempre.
         return aviso(mensagemFalhaNaVenda(error), "err");
       }
-      if (error) return aviso("Não foi possível atualizar o pedido. Tente novamente.", "err");
+      if (error) return aviso(mensagemFalhaNaTroca(error, "Não foi possível atualizar o pedido. Tente novamente."), "err");
 
       // Aceitar é o momento em que o cliente ainda não sabe se a loja viu o
       // pedido dele — é a angústia dos primeiros minutos. A confirmação
@@ -135,10 +139,12 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
         if (link) window.open(link, "_blank", "noopener,noreferrer");
       }
 
+      // A retirada fala de retirada (rodada 291): "pronto para retirar" e
+      // "retirado", nunca "saiu para entrega".
       aviso(
         proximo === "entregue"
-          ? `Pedido ${pedido.numero} entregue, venda registrada.`
-          : `Pedido ${pedido.numero}: ${statusLabel(proximo).toLowerCase()}.`,
+          ? `Pedido ${pedido.numero} ${statusLabel(proximo, pedido.tipo_entrega).toLowerCase()}, venda registrada.`
+          : `Pedido ${pedido.numero}: ${statusLabel(proximo, pedido.tipo_entrega).toLowerCase()}.`,
         "ok",
       );
       await recarregar();
@@ -148,8 +154,8 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
 
   const cancelar = useCallback(
     async (pedido) => {
-      const { error } = await cancelarPedido(pedido, currentUser?.username);
-      if (error) return aviso("Não foi possível cancelar. Tente novamente.", "err");
+      const { error } = await cancelarPedido(pedido, currentUser);
+      if (error) return aviso(mensagemFalhaNaTroca(error, "Não foi possível cancelar. Tente novamente."), "err");
       aviso(`Pedido ${pedido.numero} cancelado.`, "ok");
       await recarregar();
     },
@@ -275,7 +281,7 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
                 // uma vez como custom property e o CSS da coluna, da bolinha, do contador
                 // e do cartão lê `var(--cor-status)`.
                 return (
-                  <div key={col.status} className="delivery-view__coluna" style={{ "--cor-status": cssCor(base) }}>
+                  <div key={col.chave} className="delivery-view__coluna" style={{ "--cor-status": cssCor(base) }}>
                     <div className="delivery-view__coluna-titulo">
                       <span className="delivery-view__coluna-bolinha" />
                       {col.label}
@@ -288,7 +294,7 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
                         <CardPedido
                           key={p.id}
                           pedido={p}
-                          isAdmin={isAdmin}
+                          acesso={acesso}
                           ehAddon={ehAddon}
                           entregadores={entregadores}
                           entregadoresAtivos={ativos}

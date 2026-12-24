@@ -1635,6 +1635,12 @@
 }
 /* Falta o ponto de partida no mapa: sem ele o cálculo por distância não
    funciona, então o aviso é vermelho e não cinza como os outros. */
+/* Rodada 291 (g9): chave ligada, mas o cliente não vê o item. Em âmbar:
+   não é erro de quem cadastrou, é o motivo de o item estar fora do site. */
+.delivery-view__hint--fora-do-site {
+  color: var(--gm-warn);
+  margin-top: 4px;
+}
 .delivery-view__hint--erro {
   color: var(--gm-red);
   margin-top: 6px;

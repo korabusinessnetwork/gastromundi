@@ -8,9 +8,14 @@ import { baseCorStatus, cssCor } from "./corStatus";
 import { sanitizarValorEntrega, valorPadraoParaPedido } from "@/features/delivery/dados/entregadores";
 import BotaoReimprimirPedido from "@/features/delivery/desktop/BotaoReimprimirPedido";
 
+// Sem a regra (cartão montado sozinho), ninguém mexe: só a leitura.
+const SO_LEITURA = Object.freeze({ avancar: false, cancelar: false, atribuirEntregador: false });
+
 export default function CardPedido({
   pedido,
-  isAdmin,
+  // O que este login pode no pedido, pela regra única do delivery
+  // (regras/acessoAoDelivery.js, rodada 291), a mesma do celular.
+  acesso = SO_LEITURA,
   ehAddon: _ehAddon,
   entregadores = [],
   entregadoresAtivos: ativos = [],
@@ -34,7 +39,8 @@ export default function CardPedido({
   const [confirmarCancelar, setConfirmarCancelar] = useState(false);
 
   const base = baseCorStatus(pedido.status);
-  const acao = rotuloAcao(pedido.status);
+  // A retirada tem os botões dela: "Pronto para retirar" e "Confirmar retirada".
+  const acao = rotuloAcao(pedido.status, pedido.tipo_entrega);
   const endereco = resumoEndereco(pedido);
   // ── Entregador atribuído a este pedido ──────────────────────────
   const cancelado = pedido.status === STATUS_CANCELADO;
@@ -202,15 +208,15 @@ export default function CardPedido({
       </div>
 
       {/* Entregador — quem leva o pedido (atribuição + valor da corrida).
-          Oculto em pedido cancelado. Admin escolhe e ajusta o valor; demais
-          veem só quem está com o pedido. */}
+          Oculto em pedido cancelado. A gerência escolhe e ajusta o valor; os
+          demais veem só quem está com o pedido. */}
       {!cancelado && (
         <div className="delivery-view__pedido-entregador">
           <span className="delivery-view__pedido-entregador-rotulo">
             <LuBike size={13} /> Entregador
           </span>
 
-          {isAdmin && onAtribuirEntregador ? (
+          {acesso.atribuirEntregador && onAtribuirEntregador ? (
             opcoes.length === 0 ? (
               <span className="delivery-view__entregador-vazio">
                 Cadastre entregadores na aba “Entregadores”.
@@ -234,7 +240,7 @@ export default function CardPedido({
             </span>
           )}
 
-          {isAdmin && atribuidoId && (
+          {acesso.atribuirEntregador && atribuidoId && (
             <div className="delivery-view__entregador-valor">
               <span className="delivery-view__entregador-valor-cifrao">R$</span>
               <input
@@ -261,7 +267,7 @@ export default function CardPedido({
             </div>
           )}
 
-          {!isAdmin && atribuidoId && valorSalvo > 0 && (
+          {!acesso.atribuirEntregador && atribuidoId && valorSalvo > 0 && (
             <span className="delivery-view__entregador-valor-ro">
               {formatarReais(valorSalvo)}
             </span>
@@ -269,10 +275,11 @@ export default function CardPedido({
         </div>
       )}
 
-      {/* Ações — só admin/gerente toca o pedido */}
-      {isAdmin && !ehTerminal(pedido.status) && (
+      {/* Ações: caixa, gerente e administrador andam com o pedido; cancelar
+          é da gerência (regras/acessoAoDelivery.js). */}
+      {(acesso.avancar || acesso.cancelar) && !ehTerminal(pedido.status) && (
         <div className="delivery-view__pedido-acoes">
-          {acao && (
+          {acesso.avancar && acao && (
             <button
               onClick={onAvancar}
               className="delivery-view__btn delivery-view__btn--sm delivery-view__pedido-avancar"
@@ -280,7 +287,7 @@ export default function CardPedido({
               {acao}
             </button>
           )}
-          {podeCancelar(pedido.status) && (
+          {acesso.cancelar && podeCancelar(pedido.status) && (
             confirmarCancelar ? (
               <>
                 <button

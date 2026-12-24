@@ -37,13 +37,17 @@ import { ajusteAutomaticoAbertura, resumoHorario } from "@/features/delivery/reg
 // fronteira do save sem precisar de limpeza explícita.
 import "./DeliveryView.css";
 
+// Cada aba diz o que da regra única do delivery (regras/acessoAoDelivery.js,
+// rodada 291) ela pede: Pedidos para quem o banco deixa ler o pedido (caixa,
+// gerente e administrador), a configuração para quem tem a permissão de
+// produtos, e o Fechamento para quem tem as duas coisas.
 const ABAS = [
-  { id: "pedidos",      label: "Pedidos" },
-  { id: "fechamento",   label: "Fechamento" },
-  { id: "cardapio",     label: "Cardápio" },
-  { id: "complementos", label: "Complementos" },
-  { id: "entregadores", label: "Entregadores" },
-  { id: "entrega",      label: "Entrega e taxas" },
+  { id: "pedidos",      label: "Pedidos",         pede: "verPedidos" },
+  { id: "fechamento",   label: "Fechamento",      pede: "fechamento" },
+  { id: "cardapio",     label: "Cardápio",        pede: "configurar" },
+  { id: "complementos", label: "Complementos",    pede: "configurar" },
+  { id: "entregadores", label: "Entregadores",    pede: "configurar" },
+  { id: "entrega",      label: "Entrega e taxas", pede: "configurar" },
 ];
 
 import AbaPedidos from "./AbaPedidos";
@@ -58,6 +62,9 @@ import { listarEntregadores } from "@/features/delivery/dados/entregadores";
 import { totalPorMetodo } from "@/utils/pagamentos";
 import AbaFechamento from "@/features/delivery/desktop/AbaFechamento";
 import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
+import { acessoAoDelivery } from "@/features/delivery/regras/acessoAoDelivery";
+import { contarNoSite } from "@/features/delivery/regras/noSiteDoDelivery";
+import { useVitrineDoDelivery } from "@/features/delivery/hooks/useVitrineDoDelivery";
 
 export default function DeliveryView({ notify } = {}) {
   const { tenant, currentUser, moduloHabilitado } = useSessao();
@@ -74,7 +81,12 @@ export default function DeliveryView({ notify } = {}) {
     ? `/cardapio?loja=${encodeURIComponent(tenant.slug)}`
     : "/cardapio";
 
-  const [aba, setAba] = useState("pedidos");
+  const acesso = useMemo(() => acessoAoDelivery(currentUser, moduloHabilitado), [currentUser, moduloHabilitado]);
+  const abasVisiveis = useMemo(() => ABAS.filter((a) => acesso[a.pede]), [acesso]);
+  const [abaEscolhida, setAba] = useState("pedidos");
+  // A aba escolhida só vale se este login a vê; senão, a primeira que ele vê
+  // (o garçom com a permissão de produtos abre no Cardápio).
+  const aba = abasVisiveis.some((a) => a.id === abaEscolhida) ? abaEscolhida : abasVisiveis[0]?.id;
   // O aviso de pedido novo (central do app) leva ao pedido: se esta tela já
   // estava aberta em outra aba (Cardápio, Entregadores...), volta para Pedidos.
   const focoDoAviso = useCentralPedidosDelivery()?.foco;
@@ -161,6 +173,17 @@ export default function DeliveryView({ notify } = {}) {
       })),
     [linhas, porProdutoId]
   );
+
+  // O que o cliente vê de fato (rodada 291, g9): a vitrine lida do banco. É
+  // relida quando o cardápio do delivery ou o catálogo mudam (chave, importar,
+  // editar, produto desabilitado ou que acabou) e quando um combo muda.
+  const { vitrine, recarregar: recarregarVitrine } = useVitrineDoDelivery(tenant?.slug);
+  const primeiraLeitura = useRef(true);
+  useEffect(() => {
+    if (primeiraLeitura.current) { primeiraLeitura.current = false; return; }
+    recarregarVitrine();
+  }, [linhas, products, recarregarVitrine]);
+  const noSite = useMemo(() => contarNoSite({ vitrine, itens: itensCardapio }), [vitrine, itensCardapio]);
 
   const faltamImportar = useMemo(
     () => (ehAddon ? produtosParaImportar(products, linhas) : []),
@@ -265,7 +288,7 @@ export default function DeliveryView({ notify } = {}) {
             <LuBike size={20} color={varColor(C.accent)} /> Delivery
           </div>
           <div className="delivery-view__sub">
-            {itensCardapio.length} {itensCardapio.length === 1 ? "item" : "itens"} no cardápio online
+            {noSite} {noSite === 1 ? "item" : "itens"} no cardápio online
           </div>
         </div>
         <div className="delivery-view__header-acoes">
@@ -344,7 +367,7 @@ export default function DeliveryView({ notify } = {}) {
 
       {/* Abas */}
       <div className="delivery-view__abas">
-        {ABAS.map((a) => {
+        {abasVisiveis.map((a) => {
           const ativo = aba === a.id;
           return (
             <button
@@ -367,10 +390,8 @@ export default function DeliveryView({ notify } = {}) {
 
         {aba === "pedidos" && (
           <AbaPedidos
-            isAdmin={isAdmin}
             ehAddon={ehAddon}
             aviso={aviso}
-            currentUser={currentUser}
             entregadores={entregadores}
           />
         )}
@@ -386,6 +407,8 @@ export default function DeliveryView({ notify } = {}) {
             faltamImportar={faltamImportar}
             products={products}
             linhas={linhas}
+            vitrine={vitrine}
+            recarregarVitrine={recarregarVitrine}
             tenant={tenant}
             addProduct={addProduct}
             updateProduct={updateProduct}

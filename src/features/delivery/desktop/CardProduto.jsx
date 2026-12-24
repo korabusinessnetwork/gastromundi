@@ -5,10 +5,15 @@ import {
   formatarReais
 } from "@/features/delivery/deliveryAdmin";
 
-export default function CardProduto({ item, isAdmin, ehAddon, onEditar, onRemover, onToggle }) {
+// Sem a situação calculada (card montado sozinho), vale a chave, como antes.
+export default function CardProduto({ item, situacao, isAdmin, ehAddon, onEditar, onRemover, onToggle }) {
   const nome = item.produto?.name || "(produto removido do PDV)";
   const preco = item.produto?.price;
   const [confirmar, setConfirmar] = useState(false);
+  // A chave é a do delivery; estar no site depende também do cadastro do PDV
+  // e da cozinha (rodada 291, g9). Chave ligada e fora do site: o card diz
+  // por quê, em vez de afirmar que está no ar.
+  const { noSite, aviso: foraDoSite } = situacao ?? { noSite: !!item.disponivel, aviso: null };
 
   return (
     <div className="delivery-view__card">
@@ -32,9 +37,11 @@ export default function CardProduto({ item, isAdmin, ehAddon, onEditar, onRemove
               role="switch"
               aria-checked={!!item.disponivel}
               aria-label={`Oferecer ${nome} no cardápio online`}
-              title={item.disponivel
+              title={noSite
                 ? "Está no cardápio online. Clique para tirar do ar."
-                : "Fora do cardápio online. Clique para voltar a oferecer."}
+                : item.disponivel
+                  ? `Ligado no delivery, mas fora do cardápio online. ${foraDoSite ?? ""} Clique para tirar do delivery.`.trim()
+                  : "Fora do cardápio online. Clique para voltar a oferecer."}
               className={`delivery-view__disp delivery-view__disp--compacto delivery-view__disp--${item.disponivel ? "on" : "off"}`}
             >
               {/* Só o trilho e a bolinha, sem a palavra. Aqui o card tem
@@ -48,6 +55,9 @@ export default function CardProduto({ item, isAdmin, ehAddon, onEditar, onRemove
               </span>
             </button>
           </div>
+          {foraDoSite && (
+            <div className="delivery-view__hint delivery-view__hint--fora-do-site" role="note">{foraDoSite}</div>
+          )}
           {item.descricao ? (
             <div className="delivery-view__card-desc">{item.descricao}</div>
           ) : (
