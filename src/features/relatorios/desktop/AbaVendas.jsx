@@ -10,7 +10,7 @@ import Td from "./Td";
 import Empty from "./Empty";
 import ChipBtn from "./ChipBtn";
 import ExportBar from "./ExportBar";
-import { METODOS_ICON, fmtData, fmtR } from "./apoio";
+import { iconeDoMetodo, fmtData, fmtR } from "./apoio";
 import SeloOrigemVenda from "./SeloOrigemVenda";
 import BotaoReimprimirComprovante from "./BotaoReimprimirComprovante";
 import "./AbaVendas.css";
@@ -18,7 +18,7 @@ import "./AbaVendas.css";
 // Aba Vendas: indicadores, vendas por dia e a lista do período.
 export default function AbaVendas({ tela }) {
   const {
-    periodo, setPeriodo, origemFilt, setOrigemFilt, metodoFilt, setMetodoFilt, buscaComanda, setBuscaComanda, subVendas, setSubVendas, width, customLabels, sz, vendasFiltradas, kpis, vendasPorDia, exportVendas,
+    periodo, setPeriodo, origemFilt, setOrigemFilt, metodoFilt, setMetodoFilt, buscaComanda, setBuscaComanda, subVendas, setSubVendas, width, customLabels, sz, vendasFiltradas, kpis, vendasPorDia, temOutrasFormas, exportVendas,
   } = tela;
   return (
           <div className="aba-vendas" style={{ "--vendas-gap": `${sz.gap}px`, "--vendas-pad": `${sz.pad}px`, "--vendas-pad-sm": `${sz.padSm}px` }}>
@@ -30,8 +30,8 @@ export default function AbaVendas({ tela }) {
               <KpiCard label="Ticket Médio"      value={fmtR(kpis.ticket)} color={varColor(C.accent)} Icon={LuChartBar}  sz={sz} />
               <KpiCard
                 label="Método Mais Usado"
-                value={kpis.top ? rotuloMetodo(kpis.top[0]) : "—"}
-                color={varColor(C.muted)} Icon={kpis.top ? METODOS_ICON[kpis.top[0]] : LuCreditCard} sz={sz}
+                value={kpis.top ? rotuloMetodo(kpis.top[0], customLabels) : "—"}
+                color={varColor(C.muted)} Icon={kpis.top ? iconeDoMetodo(kpis.top[0]) : LuCreditCard} sz={sz}
               />
             </div>
 
@@ -74,7 +74,7 @@ export default function AbaVendas({ tela }) {
               <div className="aba-vendas__metodos">
                 {["todos", "dinheiro", "credito", "debito", "pix"].map(m => (
                   <ChipBtn key={m} active={metodoFilt === m} onClick={() => setMetodoFilt(m)} sz={sz}>
-                    {m === "todos" ? "Todos" : (() => { const MI = METODOS_ICON[m]; return <>{MI && <MI size={13} className="aba-vendas__metodo-icone" />}{rotuloMetodo(m)}</>; })()}
+                    {m === "todos" ? "Todos" : (() => { const MI = iconeDoMetodo(m); return <>{MI && <MI size={13} className="aba-vendas__metodo-icone" />}{rotuloMetodo(m)}</>; })()}
                   </ChipBtn>
                 ))}
               </div>
@@ -127,7 +127,7 @@ export default function AbaVendas({ tela }) {
                           <Td sz={sz} right>
                             <span className="relatorio-view__metodo-badge aba-vendas__metodo-badge">
                               {normalizarPagamentos(v).map((p, pi) => {
-                                const MI = METODOS_ICON[p.metodo];
+                                const MI = iconeDoMetodo(p.metodo);
                                 return (
                                   <Fragment key={pi}>
                                     {pi > 0 && <span className="aba-vendas__mais">+</span>}
@@ -187,7 +187,7 @@ export default function AbaVendas({ tela }) {
                             <div className="aba-vendas__cartao-grupo">
                               <span className="relatorio-view__metodo-badge aba-vendas__metodo-badge aba-vendas__metodo-badge--largo">
                                 {normalizarPagamentos(v).map((p, pi) => {
-                                const MI = METODOS_ICON[p.metodo];
+                                const MI = iconeDoMetodo(p.metodo);
                                 return (
                                   <Fragment key={pi}>
                                     {pi > 0 && <span className="aba-vendas__mais">+</span>}
@@ -287,6 +287,7 @@ export default function AbaVendas({ tela }) {
                         <Th right>Crédito</Th>
                         <Th right>Débito</Th>
                         <Th right>Pix</Th>
+                        {temOutrasFormas && <Th right>Outras formas</Th>}
                         <Th right>Total</Th>
                         <Th right>Ticket Médio</Th>
                       </tr>
@@ -303,6 +304,7 @@ export default function AbaVendas({ tela }) {
                           <Td sz={sz} right muted>{fmtR(d.metodos.credito ?? 0)}</Td>
                           <Td sz={sz} right muted>{fmtR(d.metodos.debito ?? 0)}</Td>
                           <Td sz={sz} right muted>{fmtR(d.metodos.pix ?? 0)}</Td>
+                          {temOutrasFormas && <Td sz={sz} right muted>{fmtR(d.outras)}</Td>}
                           <Td sz={sz} right color={varColor(C.green)}><span className="aba-vendas__mais-forte">{fmtR(d.total)}</span></Td>
                           <Td sz={sz} right color={varColor(C.accent)}><span className="aba-vendas__forte">{fmtR(d.ticket)}</span></Td>
                         </tr>
@@ -316,7 +318,7 @@ export default function AbaVendas({ tela }) {
                         <td className="relatorio-view__tfoot-cell aba-vendas__rodape-celula aba-vendas__rodape-celula--direita">
                           {vendasPorDia.reduce((s, d) => s + d.comandas, 0)}
                         </td>
-                        <td colSpan={4} />
+                        <td colSpan={temOutrasFormas ? 5 : 4} />
                         <td className="relatorio-view__tfoot-total aba-vendas__rodape-total">
                           {fmtR(vendasPorDia.reduce((s, d) => s + d.total, 0))}
                         </td>

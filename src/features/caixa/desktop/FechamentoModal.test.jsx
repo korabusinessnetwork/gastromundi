@@ -27,7 +27,9 @@ vi.mock("@/context/AppContext", async () => {
 });
 
 import { setAppMock } from "@/test/mockApp";
+import { formatarReais } from "@/lib/dinheiro";
 import FechamentoModal, { inicioSessao } from "./FechamentoModal";
+import { FORMAS_ESTRANHAS, vendaComForma } from "@/test/formasEstranhas";
 
 /** Venda fechada com um ou mais pagamentos, no instante do teste. */
 const venda = (id, pagamentos) => ({
@@ -269,5 +271,97 @@ describe("FechamentoModal, contagem e justificativa (rodada 1.3, R-05)", () => {
     expect(screen.getByText("Justificativa da diferença (obrigatória)")).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText(/Ex: sobra/), { target: { value: "troco dado a mais" } });
     expect(botao).not.toBeDisabled();
+  });
+});
+
+// TD073 (rodada 291): o banco aceita qualquer texto como forma de pagamento. Com
+// "constructor", o valor era somado na função que todo objeto do JavaScript já
+// tem, e sumia do fechamento sem aviso nenhum.
+describe("FechamentoModal, venda com uma forma de pagamento estranha (rodada 291)", () => {
+  it.each(FORMAS_ESTRANHAS)("$caso: o valor aparece no aviso, pelo nome, e o esperado conta só o dinheiro", ({ id, nome }) => {
+    montar({ sales: [vendaComForma(id)], fundoAtual: 100 });
+    contar(150, 0, 0, 0);
+
+    const aviso = document.querySelector(".fechamento-modal__banner-texto").textContent;
+    expect(aviso).toContain("R$ 20,00 em métodos não configurados:");
+    expect(aviso).toContain(`${nome} (R$ 20,00)`);
+    expect(linha("Total de Vendas (sistema)")).toContain("R$ 70,00");
+    expect(linha("Total Esperado em Caixa")).toContain("R$ 150,00");
+    expect(screen.getByText("Caixa Conferido")).toBeInTheDocument();
+  });
+
+  it("todas juntas: a soma do aviso com o dinheiro bate com o total vendido", () => {
+    const sales = FORMAS_ESTRANHAS.map(({ id }, i) => vendaComForma(id, { id: `v${i}` }));
+    montar({ sales });
+    const quantas = sales.length;
+    expect(linha("Total de Vendas (sistema)")).toContain(formatarReais(70 * quantas));
+    expect(linha("Total Esperado em Caixa")).toContain(formatarReais(50 * quantas));
+    expect(document.querySelector(".fechamento-modal__banner-texto").textContent)
+      .toContain(`${formatarReais(20 * quantas)} em métodos não configurados`);
+  });
+
+  it("valor em texto soma como número", () => {
+    montar({ sales: [vendaComForma("fiado", { pagamentos: [{ metodo: "dinheiro", valor: "50.00" }, { metodo: "fiado", valor: "20.00" }] })] });
+    expect(linha("Total Esperado em Caixa")).toContain("R$ 50,00");
+    expect(screen.getByText(/R\$ 20,00 em métodos não configurados/)).toBeInTheDocument();
+  });
+
+  it.each(["constructor", "__proto__", "toString"])("%s entre os meios ativos: a linha abre vazia, pede a contagem e grava o que foi contado", async (id) => {
+    const onConfirm = vi.fn(() => Promise.resolve({ error: null }));
+    setAppMock({ meiosPagamento: ["dinheiro", id] });
+    montar({ sales: [vendaComForma(id)], onConfirm });
+    expect(inputConferido(1).value).toBe("");
+    contar(50);
+    expect(screen.getByText(`Conte e digite o valor de ${id}. Se não tem nada, digite 0.`)).toBeInTheDocument();
+
+    contar(50, 20);
+    expect(linha("Total Esperado em Caixa")).toContain("R$ 70,00");
+    await act(async () => { fireEvent.click(screen.getByText("Confirmar Fechamento")); });
+    expect(Object.entries(onConfirm.mock.calls[0][0].conferidoPorMetodo)).toEqual([["dinheiro", 50], [id, 20]]);
+  });
+});
+
+// Nenhum total muda para venda normal: a conta de antes, copiada, contra o que a
+// janela grava agora, em sessões sorteadas (sempre as mesmas).
+describe("FechamentoModal, a conta de antes e a de agora em sessões sorteadas (rodada 291)", () => {
+  let semente = 2910;
+  const sorteio = () => { semente = (semente * 1103515245 + 12345) % 2147483648; return semente / 2147483648; };
+  const MEIOS = ["dinheiro", "credito", "debito", "pix", "custom_vale_1783529650712"];
+  const FORMAS = [...MEIOS, "fiado", "voucher", "cartao", "custom_apagada_1783529650713"];
+
+  const sistemaDeAntes = (sales, fundo) => {
+    const m = {};
+    const naoMapeados = {};
+    MEIOS.forEach((k) => { m[k] = 0; });
+    sales.forEach((v) => {
+      const porMetodo = v.pagamentos.reduce((acc, p) => { acc[p.metodo] = (acc[p.metodo] ?? 0) + (p.valor ?? 0); return acc; }, {});
+      Object.entries(porMetodo).forEach(([metodo, valor]) => {
+        if (m[metodo] !== undefined) m[metodo] += valor;
+        else naoMapeados[metodo] = (naoMapeados[metodo] ?? 0) + valor;
+      });
+    });
+    m.dinheiro += fundo;
+    return { m, naoMapeados };
+  };
+
+  it("30 sessões: cada linha da coluna Sistema, o esperado e o aviso dão o mesmo", () => {
+    setAppMock({ meiosPagamento: MEIOS });
+    for (let s = 0; s < 30; s++) {
+      const sales = Array.from({ length: 1 + Math.floor(sorteio() * 12) }, (_, i) => venda(i, Array.from(
+        { length: 1 + Math.floor(sorteio() * 3) },
+        () => ({ metodo: FORMAS[Math.floor(sorteio() * FORMAS.length)], valor: Math.round(sorteio() * 30000) / 100 }),
+      )));
+      const fundo = Math.round(sorteio() * 20000) / 100;
+      const { m, naoMapeados } = sistemaDeAntes(sales, fundo);
+      const { unmount } = montar({ sales, fundoAtual: fundo });
+
+      expect([...document.querySelectorAll(".fechamento-modal__valor-sistema")].map((e) => e.textContent))
+        .toEqual(MEIOS.map((k) => formatarReais(m[k])));
+      expect(linha("Total Esperado em Caixa")).toContain(formatarReais(MEIOS.reduce((t, k) => t + m[k], 0)));
+      const fora = Object.values(naoMapeados).reduce((t, v) => t + v, 0);
+      if (Object.keys(naoMapeados).length) expect(document.querySelector(".fechamento-modal__banner-texto").textContent).toContain(`${formatarReais(fora)} em métodos`);
+      else expect(document.querySelector(".fechamento-modal__banner-texto")).toBeNull();
+      unmount();
+    }
   });
 });

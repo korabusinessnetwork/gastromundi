@@ -20,6 +20,7 @@ vi.mock("@/context/AppContext", () => {
 });
 
 import DesempenhoReport from "./DesempenhoReport";
+import { FORMAS_ESTRANHAS } from "@/test/formasEstranhas";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -142,5 +143,23 @@ describe("DesempenhoReport, fichas técnicas que não carregaram", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     await waitFor(() => expect(screen.getByText(/R\$ 180.00 \(60%\)/)).toBeInTheDocument());
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+// TD073 (rodada 291): o relatório do banco devolve a forma como foi gravada.
+describe("DesempenhoReport, faturamento por forma de pagamento com formas estranhas", () => {
+  it("cada uma numa linha, com nome e valor", async () => {
+    mockSupabase.current.setRpcResult("relatorio_vendas", {
+      data: { ...RESUMO_PADRAO, por_metodo: [{ metodo: "dinheiro", total: 200 }, ...FORMAS_ESTRANHAS.map(({ id }) => ({ metodo: id, total: 20 }))] },
+      error: null,
+    });
+    mockSupabase.current.setTableResult("config", { data: { key: "fichas_tecnicas", value: [] }, error: null });
+    render(<DesempenhoReport />);
+    await waitFor(() => expect(screen.getByText("Faturamento por forma de pagamento")).toBeInTheDocument());
+
+    const secao = screen.getByText("Faturamento por forma de pagamento").parentElement;
+    const linhas = [...secao.querySelectorAll(".barra-horizontal-linha")]
+      .map((l) => [l.querySelector(".barra-horizontal-linha__label").textContent, l.querySelector(".barra-horizontal-linha__valor").textContent]);
+    expect(linhas).toEqual([["Dinheiro", "R$ 200,00"], ...FORMAS_ESTRANHAS.map(({ nome }) => [nome, "R$ 20,00"])]);
   });
 });

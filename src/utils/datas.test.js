@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { diaLocalISO, hojeLocalISO, diaLocalDaqui, rotuloDiaBR, agruparVendasPorDia, intervaloPeriodo, intervaloPeriodoAteAgora, agruparVendasPorOperador } from "./datas";
 import { totalPorMetodo } from "./pagamentos";
+import { FORMAS_ESTRANHAS, vendaComForma } from "@/test/formasEstranhas";
 
 describe("diaLocalISO", () => {
   it("resolve o dia local em America/Sao_Paulo (UTC-3)", () => {
@@ -111,6 +112,14 @@ describe("agruparVendasPorDia", () => {
   it("ordena do mais recente para o mais antigo", () => {
     const dias = agruparVendasPorDia(vendas);
     expect(dias[0].dia).toBe("2026-07-22");
+  });
+
+  // TD073 (rodada 291): num objeto comum, "constructor" virava texto e
+  // "__proto__" sumia com o valor do dia.
+  it.each(FORMAS_ESTRANHAS)("a forma $caso soma à parte, e o dia continua batendo com as vendas", ({ id }) => {
+    const [dia] = agruparVendasPorDia([vendaComForma(id), vendaComForma(id)], { totalPorMetodo });
+    expect(Object.entries(dia.metodos)).toEqual(expect.arrayContaining([["dinheiro", 100], [id, 40]]));
+    expect(Object.values(dia.metodos).reduce((s, v) => s + v, 0)).toBe(dia.total);
   });
 
   it("lida com lista vazia/indefinida", () => {

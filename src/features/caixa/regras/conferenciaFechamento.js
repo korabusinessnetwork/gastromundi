@@ -4,6 +4,8 @@
 // e diferença acima do limite exige justificativa. Zero também é contagem,
 // por isso precisa ser digitado: campo vazio é forma que ninguém contou.
 
+import { daForma } from "@/utils/pagamentos";
+
 /** Diferença até este valor (em reais) fecha sem justificativa. */
 export const LIMITE_SEM_JUSTIFICATIVA = 1;
 
@@ -12,7 +14,7 @@ export const LIMITE_SEM_JUSTIFICATIVA = 1;
  * @returns {{faltamContar: string[], precisaJustificar: boolean, podeFechar: boolean}}
  */
 export function conferirFechamento({ meios, conferido, diferenca, observacao, limite = LIMITE_SEM_JUSTIFICATIVA }) {
-  const faltamContar = meios.filter((m) => String(conferido?.[m] ?? "").trim() === "");
+  const faltamContar = meios.filter((m) => String(daForma(conferido, m) ?? "").trim() === "");
   const precisaJustificar = Math.abs(Number(diferenca) || 0) > limite + 0.005 && !String(observacao ?? "").trim();
   return { faltamContar, precisaJustificar, podeFechar: faltamContar.length === 0 && !precisaJustificar };
 }

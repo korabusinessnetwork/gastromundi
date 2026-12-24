@@ -12,6 +12,11 @@ Relatórios consolidam os eventos de todos os módulos (decisão 009): vendas, p
 - Toda métrica respeita o **período** selecionado e o **fuso** do estabelecimento.
 - Indicadores monetários usam algarismos tabulares (ver `02_DESIGN_SYSTEM/TIPOGRAFIA.md`).
 - Multi-tenant: cada estabelecimento vê apenas seus próprios dados (decisão 002).
+- A forma de pagamento é o texto que está na venda, e o banco aceita qualquer um. Cada texto diferente é uma linha
+  separada, mesmo parecido com outro, e nenhum valor fica de fora: sem nome legível vira "Forma sem nome", e o que se
+  lê como uma forma que existe sem ser ela ganha "(forma não cadastrada)". Em Vendas por dia, o que não é Dinheiro,
+  Crédito, Débito nem Pix soma na coluna "Outras formas", que só aparece quando há valor (rodada 291, TD073,
+  `specs/forma-de-pagamento-estranha.md`).
 
 ## Validações
 - Totais de relatório reconciliam com os módulos-fonte (ex.: total de vendas = soma das `venda.finalizada` do período).

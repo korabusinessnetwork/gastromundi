@@ -2,6 +2,7 @@ import { formatarReais } from "@/lib/dinheiro";
 import C from "@/constants/colors";
 import { varColor } from "@/lib/tema";
 import { METODOS_CATALOG } from "@/constants/metodosPagamento";
+import { daForma } from "@/utils/pagamentos";
 
 // "Admin" só entra para role admin (visão consolidada/sensível) — B3.
 
@@ -13,7 +14,10 @@ export const PERIODOS = [
   { id: "custom",  label: "Período" },
 ];
 
-export const METODOS_ICON  = Object.fromEntries(METODOS_CATALOG.map((m) => [m.id, m.Icon]));
+const ICONES_POR_METODO = Object.fromEntries(METODOS_CATALOG.map((m) => [m.id, m.Icon]));
+
+/** O ícone de uma forma de fábrica; as outras ficam sem ícone. */
+export const iconeDoMetodo = (id) => daForma(ICONES_POR_METODO, id);
 
 export const ACTION_TYPE_META = {
   auth:    { label: "Auth",    color: varColor(C.blue)      },

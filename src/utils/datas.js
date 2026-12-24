@@ -169,7 +169,8 @@ export function agruparVendasPorDia(vendas, opts = {}) {
   for (const v of Array.isArray(vendas) ? vendas : []) {
     const dia = diaLocalISO(v?.at, tz);
     if (!dia) continue;
-    if (!mapa.has(dia)) mapa.set(dia, { dia, comandas: 0, total: 0, metodos: {} });
+    // Sem protótipo: a forma de pagamento é texto do banco (TD073, totalPorMetodo).
+    if (!mapa.has(dia)) mapa.set(dia, { dia, comandas: 0, total: 0, metodos: Object.create(null) });
     const g = mapa.get(dia);
     g.comandas += 1;
     g.total += Number(v?.total ?? 0);
