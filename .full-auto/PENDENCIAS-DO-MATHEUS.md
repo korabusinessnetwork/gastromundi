@@ -5,10 +5,10 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## AF. Quem foi desligado não muda preço nem fiscal, e a venda falsa não atrapalha o caixa (rodadas 290 da TD072 e 291)
 
-1. **Publicar o app** (PR e merge). Ele funciona igual antes das duas migrations.
-2. **Consultas só de leitura:** as duas de specs/so-gestao-ativa-muda-cardapio-e-fiscal.md, seção 9 (quem ficaria sem gravar), e a de
+1. **[feito em 2026-12-24, PR #339]** **Publicar o app** (PR e merge). Ele funciona igual antes das duas migrations.
+2. **[feito: as três limpas, ninguém fica sem gravar e nenhuma venda inválida]** **Consultas só de leitura:** as duas de specs/so-gestao-ativa-muda-cardapio-e-fiscal.md, seção 9 (quem ficaria sem gravar), e a de
    specs/forma-de-pagamento-estranha.md, seção 10 (vendas com valor ou código inválido).
-3. **Aplicar, com o caixa parado:** `20270331_so_gestao_ativa_muda_cardapio_e_fiscal` e `20270411_venda_sem_valor_invalido`. As duas
+3. **[feito em 2026-12-24, com a sua autorização, e conferido]** **Aplicar, com o caixa parado:** `20270331_so_gestao_ativa_muda_cardapio_e_fiscal` e `20270411_venda_sem_valor_invalido`. As duas
    desistem sem mudar nada se a tabela estiver ocupada, e podem ser repetidas.
 4. **Decidir (TD081):** a tela deixa liberar o Cadastro de Produtos para caixa e garçom, e o banco nunca aceitou. Recomendo a tela
    parar de oferecer.

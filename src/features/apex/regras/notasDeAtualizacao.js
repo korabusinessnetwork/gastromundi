@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-24",
     titulo: "Pedido em espera guardado no celular, cadeado do Relatório funcionando e exclusão de cliente conferida pelo sistema",
     itens: [
+      { tipo: "interno", texto: "As duas travas de segurança de hoje, no cardápio e na nota, e na gravação da venda, passaram a valer no banco em uso." },
       { tipo: "novo", texto: "No Relatório, as vendas Por dia ganharam a coluna Outras formas, com o que entrou em voucher, fiado e nas formas criadas pelo estabelecimento. Ela só aparece quando há valor." },
       { tipo: "melhoria", texto: "Quem deixa de ser gerente ou administrador perde na hora o poder de mudar preço, cardápio e dados fiscais." },
       { tipo: "melhoria", texto: "Uma venda com dados estranhos não atrapalha mais o Relatório nem o fechamento de caixa: o valor aparece separado, com um aviso." },

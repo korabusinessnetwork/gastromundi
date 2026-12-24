@@ -1,3 +1,11 @@
+## Rodadas 290 (TD072) e 291 (TD073) publicadas e as duas migrations em produção, 2026-12-24
+- PR #339 mesclado na main depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então foram aplicadas a
+  20270331 e a 20270411, cada uma em transação única, de primeira, sem consulta longa no caminho.
+- Antes: as três consultas limpas (ninguém ficaria sem gravar, nenhum restaurante sem gestão ou sem quem emita, nenhuma venda com
+  valor ou código inválido), as três funções iguais às da última migration, vigia sem diferença.
+- Depois: 51 regras em 17 tabelas (39 da gestão, 6 do administrador, 6 de quem emite); as três funções, mais a do código da venda,
+  iguais às das migrations e com uma versão de cada; três travas NOT VALID e o gatilho em vendas; as 70 vendas gravadas até hoje
+  com código que a trava aceita; vigia sem diferença.
 ## Rodadas 290 (TD072) e 291 (TD073), em paralelo: desligado não muda preço nem fiscal, e a venda falsa, 2026-12-24
 - Pedido do dono: "Sim" para os dois consertos. O número 290 saiu igual ao da TD059, feita ao mesmo tempo por outra sessão.
 - 290 (TD072): migration 20270331, cenário 172, spec specs/so-gestao-ativa-muda-cardapio-e-fiscal.md. 51 travas em 17 tabelas e três
