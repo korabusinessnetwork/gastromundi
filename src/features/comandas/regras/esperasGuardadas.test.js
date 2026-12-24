@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   HORAS_DE_VALIDADE, VALIDADE_DA_ESPERA_MS, carimbarEspera, esperasParaGuardar, esperasDoGuardado,
   textoDasEsperasQueVoltaram, perguntaDeSair, explicacaoDeSair, textoDaListaGuardada, textoDeEnviadosAoSair,
+  textoDeGuardadosSemInternet,
 } from "./esperasGuardadas";
 import { adicionarEspera } from "./pedidosEmEspera";
 
@@ -199,6 +200,18 @@ describe("o que a tela diz", () => {
   it("o aviso de quando os pedidos foram enviados e o celular vai sair", () => {
     expect(textoDeEnviadosAoSair(1)).toBe("1 pedido enviado. Saindo do sistema.");
     expect(textoDeEnviadosAoSair(3)).toBe("3 pedidos enviados. Saindo do sistema.");
+  });
+
+  // Segundo ajuste da revisão: sem internet, o pedido vai para a fila do
+  // aparelho, que só sobe com alguém no sistema. A tela não diz que foi enviado
+  // nem sai: diz onde ele está e o que a pessoa faz.
+  it("o aviso de quando, sem internet, os pedidos ficaram para enviar e o celular não sai", () => {
+    expect(textoDeGuardadosSemInternet(1)).toBe(
+      "Sem internet, 1 pedido ficou guardado para enviar e vai para a cozinha quando ela voltar. Continue no sistema até lá.",
+    );
+    expect(textoDeGuardadosSemInternet(2)).toBe(
+      "Sem internet, 2 pedidos ficaram guardados para enviar e vão para a cozinha quando ela voltar. Continue no sistema até lá.",
+    );
   });
 
   it("a linha da folha de esperas diz se elas estão guardadas", () => {

@@ -22,7 +22,7 @@ import {
   adicionarEspera
 } from "@/features/comandas/regras/pedidosEmEspera";
 import {
-  carimbarEspera, textoDasEsperasQueVoltaram, textoDeEnviadosAoSair,
+  carimbarEspera, textoDasEsperasQueVoltaram, textoDeEnviadosAoSair, textoDeGuardadosSemInternet,
 } from "@/features/comandas/regras/esperasGuardadas";
 import { tirarEsperaDoAparelho } from "@/features/comandas/dados/esperasGuardadas";
 import { useTravaComanda } from "@/hooks/useTravaComanda";
@@ -337,10 +337,13 @@ export function useMobilePage() {
   };
 
   /**
-   * Persiste um lançamento: cria a comanda se não existir, atualiza a mesa
-   * se veio nova, e acumula os itens do carrinho. Retorna a order final.
+   * Grava um lançamento: cria a comanda se não existir, atualiza a mesa
+   * se veio nova, e acumula os itens do carrinho. Devolve a order final e se
+   * alguma gravação foi para a fila do aparelho (sem internet), que só sobe
+   * com alguém no sistema (segundo ajuste da revisão da rodada 281).
    */
-  const persistirLancamento = async (nomeComanda, mesa, itensCarrinho, apelido = "") => {
+  const gravarLancamento = async (nomeComanda, mesa, itensCarrinho, apelido = "") => {
+    let naFila = false;
     let order = mapa[nomeComanda];
 
     // D-09: outro aparelho pode ter aberto este número e o celular ainda não
@@ -369,8 +372,9 @@ export function useMobilePage() {
         created_at: agora,
         updated_at: agora,
       };
-      const { error } = await addPending(order);
+      const { error, offline } = await addPending(order);
       if (error) throw error;
+      if (offline) naFila = true;
       // Rodada 220 (E-10): o usuário vem na frente, como no computador. Sem ele,
       // o banco gravava a ação como autor e "[object Object]" como a ação.
       logAction(currentUser?.username, "comanda:abrir", {
@@ -384,8 +388,9 @@ export function useMobilePage() {
       if (mesa && !order.mesa) patch.mesa = mesa;
       if (apelido && !order.apelido) patch.apelido = apelido;
       if (Object.keys(patch).length > 0) {
-        const { error } = await updatePending(order.id, patch);
+        const { error, offline } = await updatePending(order.id, patch);
         if (error) throw error;
+        if (offline) naFila = true;
         order = { ...order, ...patch };
       }
     }
@@ -404,7 +409,7 @@ export function useMobilePage() {
       // inline daqui usava `qty || 0`, então item sem qty valia zero no Palm e
       // 1 no PDV — a mesma comanda tinha dois totais.
       const novoTotal = totalItensAtivos(acumulados);
-      const { error } = await updatePending(
+      const { error, offline } = await updatePending(
         order.id,
         { items: acumulados, total: novoTotal },
         { baseItems: anteriores }
@@ -414,6 +419,7 @@ export function useMobilePage() {
       // Em `enviarEsperas` era pior — a espera contava como enviada e saía
       // da fila para sempre.
       if (error) throw error;
+      if (offline) naFila = true;
       addLancada(order.id);
       logAction(currentUser?.username, "itens:lancar", {
         msg: `Itens lançados na ${fmtComanda(nomeComanda)} · ${novos.length} tipo(s) · ${formatarReais(novoTotal)}`,
@@ -428,8 +434,10 @@ export function useMobilePage() {
       };
     }
 
-    return updatedOrder;
+    return { order: updatedOrder, naFila };
   };
+  /** Grava o lançamento e devolve a order final (o contrato de sempre). */
+  const persistirLancamento = async (...args) => (await gravarLancamento(...args)).order;
 
   const handleLancar = async () => {
     const nomeComanda = lancComanda.trim();
@@ -530,6 +538,7 @@ export function useMobilePage() {
     const dono = donoDasEsperas;
     const erros = new Map();
     let enviados = 0;
+    let naFila = 0;
     for (const esp of esperas) {
       const existente = mapa[esp.comanda];
       if (existente && emUsoPorOutro(existente)) {
@@ -537,8 +546,9 @@ export function useMobilePage() {
         continue;
       }
       try {
-        await persistirLancamento(esp.comanda, esp.mesa || "", esp.items || [], esp.apelido || "");
+        const gravado = await gravarLancamento(esp.comanda, esp.mesa || "", esp.items || [], esp.apelido || "");
         enviados++;
+        if (gravado.naFila) naFila++;
         // Rodada 281: sai do aparelho e da lista assim que chega ao banco (ou à
         // fila sem internet). Quem recarrega no meio do envio não manda de novo
         // o que já foi.
@@ -556,6 +566,16 @@ export function useMobilePage() {
     // passo é dela.
     const sair = sairDepoisDeEnviar.current && erros.size === 0;
     sairDepoisDeEnviar.current = false;
+    // Sem internet o pedido foi para a fila do aparelho, que só sobe com alguém
+    // no sistema: sair agora deixaria a cozinha sem ele até a próxima entrada
+    // neste celular. A tela não sai e diz onde ele está (segundo ajuste da
+    // revisão). O Sair continua a um toque, agora sem pergunta.
+    if (sair && naFila > 0) {
+      setShowEsperas(false);
+      setToast(textoDeGuardadosSemInternet(naFila));
+      depois(() => setToast(""), 6000);
+      return;
+    }
     if (sair) {
       setShowEsperas(false);
       setToast(textoDeEnviadosAoSair(enviados));

@@ -530,6 +530,49 @@ describe("sair do sistema com pedido em espera", () => {
     expect(logout).not.toHaveBeenCalled();
   });
 
+  // Segundo ajuste da revisão (a sonda S2): sem internet, o aviso dizia "1 pedido
+  // enviado. Saindo do sistema." e o celular saía, mas o pedido só tinha entrado
+  // na fila do aparelho, que só sobe com alguém no sistema. A cozinha ficava sem
+  // o pedido até alguém entrar de novo neste celular.
+  it("sem internet, revisar e enviar, vindo da pergunta de sair, não sai: a tela diz que os pedidos ficaram para enviar", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    entrar(LOJA_A, ANA, { redeOnline: false });
+    addPending.mockResolvedValue({ error: null, offline: true });
+    updatePending.mockResolvedValue({ error: null, offline: true });
+    const { result } = await abrirCelular();
+    porEmEspera(result, "7");
+    act(() => result.current.pedirSair());
+    act(() => result.current.revisarAntesDeSair());
+    await act(async () => { await result.current.enviarEsperas(); });
+    expect(result.current.toast).toBe(
+      "Sem internet, 1 pedido ficou guardado para enviar e vai para a cozinha quando ela voltar. Continue no sistema até lá.",
+    );
+    expect(result.current.showEsperas).toBe(false);
+    expect(result.current.esperas).toEqual([]);
+    act(() => { vi.advanceTimersByTime(10000); });
+    expect(logout).not.toHaveBeenCalled();
+  });
+
+  it("a internet cai no meio: com algum pedido na fila do aparelho, revisar e enviar também não sai", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    entrar(LOJA_A, ANA);
+    // A 7 chega ao banco; a 9 cai na fila (a gravação dos itens dá erro de rede).
+    updatePending.mockImplementation((id, mudanca) => Promise.resolve(
+      mudanca.items?.some((i) => i.name === "Pão") ? { error: null, offline: true } : { error: null },
+    ));
+    const { result } = await abrirCelular();
+    porEmEspera(result, "7");
+    porEmEspera(result, "9", [PAO]);
+    act(() => result.current.pedirSair());
+    act(() => result.current.revisarAntesDeSair());
+    await act(async () => { await result.current.enviarEsperas(); });
+    expect(result.current.toast).toBe(
+      "Sem internet, 1 pedido ficou guardado para enviar e vai para a cozinha quando ela voltar. Continue no sistema até lá.",
+    );
+    act(() => { vi.advanceTimersByTime(10000); });
+    expect(logout).not.toHaveBeenCalled();
+  });
+
   it("fechar a lista depois de vir da pergunta de sair desiste da saída", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     entrar(LOJA_A, ANA);

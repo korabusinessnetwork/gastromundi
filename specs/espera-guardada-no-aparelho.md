@@ -18,11 +18,16 @@ Wi-Fi do caixa". O garçom perdia o pedido do cliente sem aviso. O que muda:
   pergunta diz quantas esperas há, que elas ainda não foram para a cozinha e que ficam guardadas neste celular
   só para quem saiu, por até 2 horas. "Revisar e enviar" (a ação mais visível) abre a lista de esperas, e o
   "Enviar todos" dali termina a saída quando tudo foi enviado, com o aviso "2 pedidos enviados. Saindo do
-  sistema."; se algum não vai, a lista fica aberta com o erro e a pessoa continua no sistema (ajuste 2).
+  sistema."; se algum não vai, a lista fica aberta com o erro e a pessoa continua no sistema (ajuste 2). Sem
+  internet, os pedidos vão para a fila do aparelho, que só sobe com alguém no sistema: o celular não sai, e o
+  aviso diz "Sem internet, 1 pedido ficou guardado para enviar e vai para a cozinha quando ela voltar. Continue no
+  sistema até lá." (segundo ajuste da revisão, seção 13).
   "Cancelar" fica; "Sair mesmo assim" sai. No aviso de caixa fechado a lista de esperas não abre, e a pergunta
   não oferece revisar.
 - **Durante o envio, sair não é possível** (ajuste 2): o Sair, na aba Pedido ou no aviso de caixa fechado, não
-  pergunta nem sai, e o aviso diz "Os pedidos estão sendo enviados. Espere terminar para sair."
+  pergunta nem sai, e o aviso diz "Os pedidos estão sendo enviados. Espere terminar para sair." No aviso de caixa
+  fechado, o aviso passageiro ficava atrás dele (a pessoa tocava em Sair e nada aparecia) até o segundo ajuste da
+  revisão (seção 13), que o pôs por cima e o fez quebrar a linha dentro da largura da tela.
 - **Só o necessário vai para o aparelho**: comanda, mesa, nome da comanda e, de cada item, o código do produto,
   nome, preço, quantidade, categoria, se vai para a produção, as escolhas e a observação. Nada do resto do
   produto, nada do aviso de erro da tela, nada de senha, token ou documento de cliente.
@@ -211,9 +216,15 @@ Wi-Fi do caixa". O garçom perdia o pedido do cliente sem aviso. O que muda:
   quando a página recarregou pode ter chegado ao banco sem a resposta voltar; ela volta e o garçom confere na
   folha antes de mandar de novo (o mesmo que acontecia antes com a tela aberta).
 - **Sair no meio do envio** (ajuste 2): o Sair não pergunta nem sai, e diz para esperar o envio terminar, também
-  no aviso de caixa fechado (o caixa pode fechar em outro aparelho no meio do envio). Se a tela sai assim mesmo
-  por outro caminho (a saída automática, por exemplo), o envio continua e tira do aparelho cada espera que chega,
-  sem depender da tela: nada volta para ser enviado de novo.
+  no aviso de caixa fechado (o caixa pode fechar em outro aparelho no meio do envio). No aviso de caixa fechado, o
+  aviso só aparece por cima dele desde o segundo ajuste da revisão (seção 13). Se a tela sai assim mesmo por outro
+  caminho (a saída automática, por exemplo), o envio continua e tira do aparelho cada espera que chega, sem
+  depender da tela: nada volta para ser enviado de novo, desde que nenhuma tela nova abra antes de o envio
+  terminar (se abrir, ver o resíduo "Entrar de novo antes de o envio antigo terminar", na seção 12).
+- **Revisar e enviar sem internet** (segundo ajuste da revisão): os pedidos vão para a fila do aparelho, a lista
+  fecha, o celular não sai e o aviso diz quantos ficaram guardados para enviar e que a pessoa continue no sistema.
+  Se a internet cai no meio e só parte vai para a fila, vale o mesmo, com a quantidade dos que ficaram. O Sair
+  continua a um toque, agora sem pergunta, porque a lista de esperas ficou vazia.
 - **Pedido lançado de novo pela página do caixa** (sem internet): ao voltar, a espera volta também; o manual diz
   para tirá-la da lista antes de enviar.
 - **Caixa fechado com espera guardada**: "Verificar de novo" recarrega, a espera continua guardada e aparece
@@ -253,7 +264,8 @@ versão com esta rodada ler e limpar as vencidas (ver resíduos).
   Sair continua a um toque, e tocar fora cancela, como nas outras folhas do celular.
 - **Quem escolheu "Revisar e enviar" para sair, sai** (ajuste 2): enviado tudo, o aviso diz quantos pedidos foram
   e o celular sai sozinho, sem a pessoa ter de procurar o botão de sair, que fica só na aba Pedido. Se algum não
-  vai, ela fica na lista, vendo o erro, e decide o próximo passo.
+  vai, ela fica na lista, vendo o erro, e decide o próximo passo. Sem internet, ele não sai: o aviso diz onde o
+  pedido está e o que fazer, em vez de afirmar um envio que não aconteceu (segundo ajuste da revisão).
 - **Durante o envio, o Sair explica em vez de obedecer**: "Os pedidos estão sendo enviados. Espere terminar para
   sair." A pessoa entende por que não saiu e sabe quando pode.
 - **A tela não promete o que não fez**: sem conseguir guardar, a pergunta diz que o pedido pode se perder, em
@@ -354,8 +366,9 @@ foram corrigidos, menos o aviso de junção, que fica para a integração.
 
 ### Resíduo novo
 - **O aviso de que não deu para guardar ainda pode se perder na montagem**: se a primeira gravação, logo ao abrir,
-  falha com a tela no carregando ou no aviso de caixa fechado, o aviso passageiro sai sem ninguém ver (desde o
-  ajuste 2 o aviso de caixa fechado desenha o aviso passageiro; fica só o carregando). A folha de
+  falha com a tela no carregando ou no aviso de caixa fechado, o aviso passageiro sai sem ninguém ver (o aviso de
+  caixa fechado desenha o aviso passageiro desde o ajuste 2, mas ele só aparece por cima dele desde o segundo
+  ajuste da revisão, seção 13; fica só o carregando, que não desenha o aviso passageiro). A folha de
   esperas e a pergunta de sair continuam dizendo que não guardou. Esperar a tela principal, como o aviso da volta,
   faria os dois avisos disputarem o mesmo lugar no mesmo instante; fica para quando houver mais de um aviso por
   vez.
@@ -379,7 +392,8 @@ três menores, sobre o commit `4d45d96b`. Todos foram confirmados no código e c
   aparelho, e reenviar dava 7, 9, 7, 9. Duas correções:
   - (a) **Durante o envio, sair não é possível.** O Sair não abre a pergunta nem sai, e o aviso diz "Os pedidos
     estão sendo enviados. Espere terminar para sair." O aviso de caixa fechado usa o mesmo Sair, e o caixa pode
-    fechar em outro aparelho no meio do envio, então ele passou a desenhar o aviso passageiro também. Decisão: o
+    fechar em outro aparelho no meio do envio, então ele passou a desenhar o aviso passageiro também (que ficava
+    atrás dele até o segundo ajuste da revisão, seção 13). Decisão: o
     aviso, e não o botão travado, porque o botão de sair fica na aba Pedido e no aviso de caixa fechado (o
     segundo é de outra parte da tela), e o aviso explica na hora do toque.
   - (b) **A espera enviada sai do aparelho sem depender da tela.** O envio pega o dono da lista no início
@@ -439,7 +453,9 @@ três menores, sobre o commit `4d45d96b`. Todos foram confirmados no código e c
 22. Durante o envio, o Sair não pergunta e não sai, e o aviso diz para esperar o envio terminar, também no aviso de
     caixa fechado. Prova: "durante o envio, sair não pergunta nem sai: a tela pede para esperar o envio terminar"
     (gancho) e "com o envio em andamento, Sair pede para esperar, sem pergunta e sem sair, também no aviso de caixa
-    fechado" (tela). Vistos falhando antes.
+    fechado" (tela). Vistos falhando antes. O teste de tela só confere que o aviso está na página (o jsdom não
+    calcula empilhamento), e o aviso ficava atrás da Guarda; desde o segundo ajuste da revisão vale também o
+    critério 32, que cobra o empilhamento no CSS.
 23. A espera que chega ao banco ou à fila sai do aparelho pela camada de dados, mesmo com a tela desmontada no meio
     do envio: a sonda termina sem nada no aparelho e sem reenvio. Prova: "a tela que sai no meio do envio não deixa
     no aparelho o que o envio continua mandando" (gancho, a sonda: 7 e 9, a 7 segurada, folha fechada, Sair
@@ -447,7 +463,7 @@ três menores, sobre o commit `4d45d96b`. Todos foram confirmados no código e c
     uma vez), visto falhando antes e de novo com a linha da retirada tirada do código; "tirar a espera enviada tira
     só ela (mesma comanda e mesma hora), e a última leva a chave junto" (dados), visto falhando antes; "tirar a
     espera enviada não lança e não mexe em outra pessoa nem sem dono" (dados), guarda.
-24. "Revisar e enviar", da pergunta de sair: enviado tudo, o aviso diz quantos e o celular sai; se algum falha, a
+24. "Revisar e enviar", da pergunta de sair: enviado tudo (com internet; sem ela, critério 33), o aviso diz quantos e o celular sai; se algum falha, a
     lista fica aberta com o erro e não sai; fechar a lista desiste da saída. Prova: "revisar e enviar, vindo da
     pergunta de sair, termina a saída quando tudo foi enviado" (gancho) e "na pergunta de sair, Revisar e enviar
     manda os pedidos e termina a saída, com o aviso de que foram enviados" (tela), vistos falhando antes; "o aviso
@@ -483,11 +499,19 @@ três menores, sobre o commit `4d45d96b`. Todos foram confirmados no código e c
 31. Texto de tela sem travessão e sem emoji. Prova: `travessaoGuard.test.js` e `emojiGuard.test.js` verdes.
 
 ### Resíduos
-- **Entrar de novo antes de o envio antigo terminar** (só quando a tela sai por outro caminho no meio do envio,
-  como a saída automática): a espera que ainda estava no caminho volta para a tela nova, como no recarregar no
-  meio do envio. O envio antigo a tira do aparelho quando chega, mas a tela nova ainda a mostra; se a lista da tela
-  nova mudar, ela grava de novo. A pessoa confere antes de enviar, como no recarregar. Resolver pede uma tela ouvir
-  a outra (o mesmo resíduo das duas abas).
+- **Entrar de novo antes de o envio antigo terminar** (texto corrigido no segundo ajuste da revisão, seção 13; o
+  anterior dizia que só voltava a espera que estava no caminho, e que conferir resolvia). Acontece quando a tela
+  sai no meio do envio sem que o envio morra, e uma tela nova abre antes de ele terminar: o "Abrir caixa" do aviso
+  de caixa fechado (o caixa fechou em outro aparelho no meio do envio), um módulo que abre no computador (pela aba
+  Mais ou pelo "Melhor no computador" de Configurações), ou a saída por outra aba seguida de uma entrada rápida.
+  Voltam para a tela nova **todas** as esperas que o envio antigo ainda não tinha mandado, e não só a que estava no
+  caminho. A sonda da revisão: 7 e 9 em espera, Enviar todos com a 7 segurada, a tela sai sem sair do sistema, a
+  tela nova abre e mostra 7 e 9, e então a 7 é liberada. O envio antigo manda 7 e 9 e esvazia o aparelho, mas a
+  tela nova continua mostrando as duas, com o aviso "Revise e envie", e o "Enviar todos" dela manda 7 e 9 de novo.
+  Conferir na folha não evita o dobro: quando a tela nova as mostra, elas ainda não foram, e o envio antigo as
+  manda logo depois. Se a lista da tela nova mudar, ela também as grava de volta no aparelho. É diferente do
+  recarregar, em que o envio antigo morre junto com a página. O caminho é estreito: o envio dura segundos, e abrir
+  o caixa ou um módulo no computador e voltar leva mais que isso. Por que não foi fechado, ver a seção 13.
 - **Duas mudanças na mesma espera no mesmo milissegundo** teriam a mesma hora, e a falha de gravação acharia a
   versão velha igual. Mudança é toque de pessoa; não acontece.
 
@@ -502,3 +526,110 @@ código restaurado. O teste de dados de `esquecerEsperasGuardadas` saiu com a fu
 sem aviso; `npm test` com 692 arquivos e 11232 testes, verde; `npm run build` limpo. Sem migration, sem banco e
 sem cenário de banco.
 
+
+## 13. Segundo ajuste da revisão (2026-12-24)
+A revisão independente do ajuste 2 (seção 12, commit `d2ac1de7`) pediu um ponto obrigatório e dois menores. Os três
+foram confirmados no código, e o obrigatório também no Chrome sem janela. Nenhuma discordância. O obrigatório e o
+menor da saída sem internet foram corrigidos; o menor da tela nova durante o envio teve o texto do resíduo
+corrigido, e o motivo de não ter sido fechado está abaixo. Nas outras seções, este ajuste aparece como "segundo
+ajuste da revisão".
+
+### O que mudou
+- **Obrigatório: o aviso passageiro ficava atrás do aviso de caixa fechado.** O ajuste 2 pôs o `Toast` ao lado da
+  `Guarda`, mas os dois são fixos e irmãos, e a Guarda (tela inteira, fundo opaco) tinha z-index 1000 contra 500
+  do aviso. O caixa fecha em outro aparelho no meio do envio, a pessoa toca em Sair e nada aparece; o único outro
+  botão ali, "Verificar de novo", recarrega e mata o envio. Reproduzido com os CSS reais numa página de 360px:
+  `elementFromPoint` no centro do aviso devolvia a Guarda. O teste de tela passava porque o jsdom não calcula
+  empilhamento. Agora o aviso tem z-index 1100: acima da Guarda, e ainda abaixo das folhas (9000) e da pergunta
+  de sair (9500), como antes em relação a elas. Com isso ficam verdadeiras as quatro afirmações que a revisão
+  apontou (seção 1, seção 6, critério 22 e o resíduo do carregando na seção 11), agora com a nota de desde
+  quando; o aviso de que não deu para guardar também passa a aparecer no caixa fechado, e só o carregando fica
+  sem aviso passageiro.
+- **Achado no ajuste: o aviso longo saía cortado dos dois lados.** O `.toast` tinha `white-space: nowrap`. Na
+  mesma página de 360px, "Não deu para guardar os pedidos em espera neste celular. Envie antes de sair ou
+  recarregar." ia de -81px a 441px. Agora o aviso quebra a linha dentro da tela (`max-width: calc(100vw - 32px)`,
+  largura do próprio texto, centralizado): o mesmo aviso fica entre 16px e 344px, em duas linhas, e o aviso curto
+  continua do tamanho do texto. É o mesmo princípio do ponto obrigatório (estado sempre visível), e os avisos
+  desta rodada são os mais longos do celular.
+- **Menor: sem internet, "Revisar e enviar" afirmava um envio que não aconteceu e tirava a pessoa do sistema.** A
+  sonda da revisão (sem internet, pergunta de sair, Revisar e enviar, Enviar todos) mostrava "1 pedido enviado.
+  Saindo do sistema." e saía 2 segundos depois, mas o pedido só tinha entrado na fila do aparelho, que só sobe com
+  alguém no sistema (`useDrenoFilaOffline`): a cozinha ficava sem ele até alguém entrar de novo neste celular com
+  internet. Agora, quando algum pedido vai para a fila, a lista fecha, o celular não sai e o aviso diz "Sem
+  internet, 1 pedido ficou guardado para enviar e vai para a cozinha quando ela voltar. Continue no sistema até
+  lá." (com mais de um, "2 pedidos ficaram guardados para enviar e vão"). O manual diz o mesmo no passo de
+  "Revisar e enviar".
+- **Menor: o resíduo "Entrar de novo antes de o envio antigo terminar" dizia menos do que acontece.** Corrigido na
+  seção 12: voltam todas as esperas que o envio antigo ainda não mandou, ele as manda logo depois, e conferir na
+  folha não evita o dobro.
+
+### Decisões
+- **Aviso por cima da Guarda, e não a frase dentro dela.** Uma linha de CSS conserta todos os avisos passageiros
+  do caixa fechado (o de esperar o envio e o de que não deu para guardar), no mesmo lugar e com o mesmo desenho
+  da tela principal. O valor fica abaixo das folhas, como era, para nenhum aviso passar a cobrir o topo de uma
+  folha alta; quem precisa de aviso com folha aberta continua como antes.
+- **A guarda do empilhamento lê o CSS** (`Toast.test.jsx`): o z-index do `.toast` tem de ser maior que o do
+  `.guarda` e menor que o do `.sair-com-esperas`, e o `.toast` não pode ter `nowrap` e tem de ter a largura
+  máxima. É o que o jsdom não vê; a conferência no Chrome fica registrada aqui como prova da tela de verdade.
+- **Sem internet, não sair, em vez de sair com uma frase verdadeira.** Sair deixaria o pedido parado no aparelho
+  até a próxima entrada; a frase verdadeira só avisaria o problema, e a regra é prevenir antes de avisar. Quem
+  precisa sair mesmo assim toca em Sair de novo: a lista de esperas ficou vazia, então sai sem pergunta.
+- **"Foi para a fila" vem do retorno das gravações, e não de `redeOnline`.** `addPending` e `updatePending`
+  devolvem `offline: true` quando guardam na fila, o que também acontece com o aparelho se achando online (a rede
+  cai no meio da gravação) e com o login do navegador trocado em outra aba. `gravarLancamento` devolve a order e
+  se alguma gravação foi para a fila; `persistirLancamento` continua devolvendo só a order, então o lançamento
+  direto e os testes que o chamam não mudam. Se só parte foi para a fila, o celular também não sai, e o aviso
+  conta só os que ficaram.
+- **Por que a tela nova durante o envio não foi fechada neste ajuste.** As duas saídas que a revisão sugeriu têm
+  custo que ela não pediu: (1) travar as navegações de dentro da tela durante o envio fecha o "Abrir caixa" e os
+  módulos que abrem no computador, mas não a saída por outra aba, e prende quem precisa abrir o caixa enquanto o
+  envio não termina; (2) um registro, no escopo do módulo, das esperas em envio, que a tela nova pularia ao ler,
+  perde pedido: a espera que falha no envio antigo fica no aparelho, a tela nova não a leu, e a primeira mudança
+  na lista da tela nova regrava a chave sem ela (`guardarEsperas` troca a lista inteira). Fechar direito pede a
+  tela nova esperar o fim do envio antigo antes de ler o aparelho, da mesma família do resíduo das duas abas.
+
+### Arquivos do ajuste
+- `src/pages/mobile/chrome/Toast.css` e `Toast.test.jsx` (empilhamento e largura, com a guarda que lê os CSS)
+- `src/pages/mobile/hooks/useMobilePage.js` e `useMobilePage.esperasGuardadas.test.jsx` (`gravarLancamento`, a
+  saída que não acontece sem internet)
+- `src/features/comandas/regras/esperasGuardadas.js` e o teste (`textoDeGuardadosSemInternet`)
+- `src/features/manuais/conteudo/celular.js` e `celular.esperas.test.js`
+- este spec (seções 1, 6, 9, 11, 12 e esta)
+
+### Critérios novos
+32. O aviso passageiro aparece por cima do aviso de caixa fechado e abaixo da pergunta de sair, e quebra a linha
+    dentro da largura da tela. Prova: "fica acima da Guarda e abaixo da pergunta de sair" e "quebra a linha dentro
+    da largura da tela, em vez de passar dela" (`Toast.test.jsx`, lendo `Toast.css`, `Guarda.css` e
+    `SairComEsperas.css`), vistos falhando antes (500 contra 1000, e o `nowrap`). Conferência no Chrome sem janela,
+    com os CSS reais numa moldura de 360px: antes, o ponto central do aviso era a Guarda e o aviso longo ia de -81 a
+    441px; depois, o ponto é o aviso, os avisos longos ficam entre 16 e 344px em duas ou três linhas, o curto fica
+    do tamanho do texto, e com a pergunta de sair aberta o ponto é a pergunta.
+33. Sem internet, "Revisar e enviar", da pergunta de sair, não sai: a lista fecha e o aviso diz quantos pedidos
+    ficaram guardados para enviar e que a pessoa continue no sistema; o mesmo quando só parte foi para a fila.
+    Prova: "sem internet, revisar e enviar, vindo da pergunta de sair, não sai: a tela diz que os pedidos ficaram
+    para enviar" e "a internet cai no meio: com algum pedido na fila do aparelho, revisar e enviar também não sai"
+    (gancho, 10 segundos passados sem `logout`), e "o aviso de quando, sem internet, os pedidos ficaram para enviar
+    e o celular não sai" (regra). Vistos falhando antes.
+34. O manual diz que, sem internet, quem revisa e envia continua no sistema até os pedidos irem. Prova: "o passo de
+    revisar e enviar diz que, sem internet, a pessoa continua no sistema até os pedidos irem"
+    (`celular.esperas.test.js`), visto falhando antes; as conferências dos rótulos entre aspas dos manuais, verdes.
+35. Texto de tela sem travessão e sem emoji. Prova: `travessaoGuard.test.js` e `emojiGuard.test.js` verdes.
+
+### Resíduos
+- **Sair depois do aviso sem internet** sai direto (a lista de esperas está vazia), e os pedidos na fila do
+  aparelho só sobem quando alguém entrar de novo neste celular com internet. É o mesmo de qualquer pedido lançado
+  sem internet antes desta rodada; enquanto a pessoa está no sistema, o indicador de rede diz "Sem internet, 1
+  pedido guardado para enviar". Avisar no Sair que a fila do aparelho tem pedido é assunto da fila offline, não da
+  espera.
+- **"Enviar todos" fora da pergunta de sair, sem internet,** ainda diz "✓ 1 comanda(s) enviada(s)!", como o
+  lançamento direto diz "Pedido enviado com sucesso". É anterior a esta rodada (a revisão também registrou), e o
+  indicador de rede mostra que eles estão guardados para enviar.
+- **Entrar de novo antes de o envio antigo terminar**: continua, com o texto corrigido na seção 12.
+
+### Resultado da verificação do ajuste
+35 de 35 critérios em sim. Seis testes novos (dois da guarda do CSS, dois do gancho, um da regra e um do manual),
+todos vistos falhando antes pelo motivo certo: o z-index 500 contra 1000 e o `nowrap` no CSS, "1 pedido enviado.
+Saindo do sistema." e "2 pedidos enviados. Saindo do sistema." no gancho, o texto vazio de um esqueleto de
+`textoDeGuardadosSemInternet` na regra, e o passo do manual sem a frase. Depois da correção, os seis verdes, e a
+conferência no Chrome do critério 32 com o resultado de depois. `npm run lint` sem erro e sem aviso; `npm test`
+com 692 arquivos e 11238 testes, verde; `npm run build` limpo. Sem migration, sem banco e sem cenário de banco.

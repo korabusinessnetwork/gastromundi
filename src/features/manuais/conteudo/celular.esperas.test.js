@@ -30,4 +30,15 @@ describe("manual do celular, sair com pedido em espera", () => {
     expect(secao.dica).toContain("pode se perder");
     expect(secao.dica).not.toContain("o pedido se perde");
   });
+
+  // Segundo ajuste da revisão: sem internet, "Revisar e enviar" não tira a
+  // pessoa do sistema, porque os pedidos guardados para enviar só sobem com
+  // alguém no sistema. O manual diz isso junto do passo.
+  it("o passo de revisar e enviar diz que, sem internet, a pessoa continua no sistema até os pedidos irem", () => {
+    const artigo = MANUAIS.find((a) => a.id === "celular-pedidos-em-espera");
+    const secao = artigo.secoes.find((s) => s.titulo === "Sair com pedido em espera");
+    const passo = secao.passos.find((p) => p.includes("“Revisar e enviar”"));
+    expect(passo).toContain("Sem internet");
+    expect(passo).toContain("continua no sistema até eles irem para a cozinha");
+  });
 });

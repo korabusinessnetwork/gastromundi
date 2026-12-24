@@ -196,3 +196,16 @@ export function explicacaoDeSair(qtd, guardadas) {
  */
 export const textoDeEnviadosAoSair = (qtd) =>
   `${qtd} ${plural(qtd, "pedido enviado", "pedidos enviados")}. Saindo do sistema.`;
+
+/**
+ * O aviso de quando os pedidos, revisados a partir da pergunta de sair, foram
+ * para a fila do aparelho por falta de internet. A fila só sobe com alguém no
+ * sistema, então o celular não sai, e o aviso diz onde o pedido está e o que
+ * fazer (segundo ajuste da revisão). "ela" é a internet.
+ *
+ * @param {number} qtd quantos foram para a fila
+ * @returns {string}
+ */
+export const textoDeGuardadosSemInternet = (qtd) => (qtd === 1
+  ? "Sem internet, 1 pedido ficou guardado para enviar e vai para a cozinha quando ela voltar. Continue no sistema até lá."
+  : `Sem internet, ${qtd} pedidos ficaram guardados para enviar e vão para a cozinha quando ela voltar. Continue no sistema até lá.`);
