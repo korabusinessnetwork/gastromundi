@@ -3,6 +3,18 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AF. Quem foi desligado não muda preço nem fiscal, e a venda falsa não atrapalha o caixa (rodadas 290 da TD072 e 291)
+
+1. **Publicar o app** (PR e merge). Ele funciona igual antes das duas migrations.
+2. **Consultas só de leitura:** as duas de specs/so-gestao-ativa-muda-cardapio-e-fiscal.md, seção 9 (quem ficaria sem gravar), e a de
+   specs/forma-de-pagamento-estranha.md, seção 10 (vendas com valor ou código inválido).
+3. **Aplicar, com o caixa parado:** `20270331_so_gestao_ativa_muda_cardapio_e_fiscal` e `20270411_venda_sem_valor_invalido`. As duas
+   desistem sem mudar nada se a tabela estiver ocupada, e podem ser repetidas.
+4. **Decidir (TD081):** a tela deixa liberar o Cadastro de Produtos para caixa e garçom, e o banco nunca aceitou. Recomendo a tela
+   parar de oferecer.
+5. **Quando o PR 316 (nota fiscal) for juntado:** o cenário 120 dele simula a gestão sem cadastro e vai cair. Trocar teste.como
+   por teste.como_em_dia nas chamadas de caixa, gerente e admin com loja.
+
 ## AE. As vendas leem o login uma vez por consulta (rodada 290, TD059, 2026-12-24)
 
 1. **Aplicar a `20270405_vendas_rls_sem_custo_por_linha`**, de preferência fora do horário de movimento. Ela não depende
@@ -29,13 +41,15 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## AC. O super-admin desligado perde na hora o acesso ao Console da Kora (rodada 260)
 
-1. **Publicar o app** (PR e merge). Ele funciona igual antes da migration.
-2. **Consulta só de leitura antes da migration** (specs/super-admin-ativo-no-cadastro.md, seção 8): tem de vir a linha "1. continua
+1. **[feito em 2026-12-23, PR #335]** **Publicar o app** (PR e merge). Ele funciona igual antes da migration.
+2. **[feito: o `console` continua; o cadastro antigo `plataforma`, sem conta de acesso, fica de fora e já não entrava]**
+   **Consulta só de leitura antes da migration** (specs/super-admin-ativo-no-cadastro.md, seção 8): tem de vir a linha "1. continua
    entrando no Console" com o seu login. Ela também lista quem ficaria de fora.
-3. **Aplicar a `20270314_super_admin_ativo_no_cadastro`.** Ela se recusa a entrar se fosse trancar todo mundo para fora.
-4. **Abrir o Console com o seu login** e conferir que a lista de estabelecimentos aparece.
+3. **[feito em 2026-12-24, com a sua autorização, e conferido]** **Aplicar a `20270314_super_admin_ativo_no_cadastro`.** Ela se recusa a entrar se fosse trancar todo mundo para fora.
+4. **FALTA: recarregar o Console com o seu login** e conferir que a lista de estabelecimentos aparece.
 5. Daqui para a frente, para tirar alguém da equipe da Kora, desligue o cadastro da pessoa. Bloquear só a conta em
    Authentication não vale na hora.
+6. Se quiser, desligar o cadastro antigo `plataforma`, que nunca teve login. Não atrapalha nada.
 
 ## AB. Botão Falar com a loja no WhatsApp (rodada 250 do delivery, 2026-12-23)
 

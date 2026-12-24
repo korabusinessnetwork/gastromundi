@@ -637,7 +637,7 @@ CREATE TABLE public.sales (
 -- AppContext, assistente do Jarvas) agora vêm destas tabelas; sales
 -- segue recebendo a gravação dupla como backup até uma futura etapa 3.
 CREATE TABLE public.vendas (
-  id           text        PRIMARY KEY,
+  id           text        PRIMARY KEY,  -- formato do id conferido no INSERT (venda_id_no_formato, 20270411)
   comanda      text,
   mesa         text,
   subtotal     numeric(12,2),
@@ -687,7 +687,12 @@ CREATE TABLE public.venda_itens (
   cancelamento_autorizado_por text,
   CONSTRAINT venda_itens_composicao_valida CHECK (
     composicao IS NULL OR (jsonb_typeof(composicao) = 'object' AND octet_length(composicao::text) <= 16384)
-  )
+  ),
+  -- 20270411: NaN passava por preco >= 0 e qtd > 0 (20270118). O teto da
+  -- quantidade barra também infinito e o número enorme que derruba o relatório. As
+  -- duas entraram NOT VALID, como a de venda_pagamentos.
+  CONSTRAINT venda_itens_preco_e_numero CHECK (preco <> 'NaN'::numeric),
+  CONSTRAINT venda_itens_qtd_e_numero CHECK (qtd < 1e309)
 );
 CREATE INDEX venda_itens_venda_id_idx   ON public.venda_itens (venda_id);
 CREATE INDEX venda_itens_product_id_idx ON public.venda_itens (product_id);
@@ -697,7 +702,8 @@ CREATE TABLE public.venda_pagamentos (
   venda_id  text    NOT NULL REFERENCES public.vendas(id) ON DELETE CASCADE,
   metodo    text    NOT NULL,
   valor     numeric(12,2) NOT NULL,
-  tenant_id uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
+  tenant_id uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id), -- 20260724
+  CONSTRAINT venda_pagamentos_valor_e_numero CHECK (valor <> 'NaN'::numeric) -- 20270411, NOT VALID
 );
 CREATE INDEX venda_pagamentos_venda_id_idx ON public.venda_pagamentos (venda_id);
 CREATE INDEX venda_pagamentos_metodo_idx   ON public.venda_pagamentos (metodo);
@@ -712,6 +718,12 @@ CREATE INDEX vendas_at_idx ON public.vendas (at DESC);
 -- segue para a chave única ('ja_existia'). A venda do delivery
 -- (registrar_venda_delivery, que roda como dono), o servidor e o dono do
 -- banco passam.
+
+-- 20270411: o gatilho venda_id_no_formato (BEFORE INSERT) só aceita venda nova com
+-- id de 1 a 64 letras, algarismos, hífen ou sublinhado, de quem quer que grave. O id
+-- vai no endereço da leitura das vendas, e um id fora disso atrapalhava o caixa de
+-- todos. A venda já gravada segue para a chave única. Gatilho, e não CHECK, para a
+-- venda antiga continuar podendo ser cancelada.
 
 -- ── autorizacoes_desconto — 20270213_desconto_com_autorizacao.sql ──
 -- A autorização do desconto de cada venda, gravada pela autorizar_desconto
@@ -1147,7 +1159,7 @@ CREATE TABLE public.combo_produtos (
 );
 CREATE INDEX idx_combo_produtos_combo   ON public.combo_produtos (combo_id);
 CREATE INDEX idx_combo_produtos_produto ON public.combo_produtos (produto_id);
--- 20270407: salvar_combo ganha p_grupos jsonb DEFAULT NULL (combo, composição e escolhas numa transação
+-- 20270413: salvar_combo ganha p_grupos jsonb DEFAULT NULL (combo, composição e escolhas numa transação
 -- só; recusa o combo sem nada fixo e sem escolha que garanta alguma coisa, com as frases da tela). O gatilho
 -- de restrição adiado combo_nao_fica_vazio (SECURITY INVOKER, trava de transação por estabelecimento,
 -- WHEN pg_trigger_depth() = 0) em combos, combo_produtos, combo_subprodutos, grupos_escolha e
@@ -1383,11 +1395,11 @@ CREATE TABLE public.estoque_baixas_aplicadas (
   qtd           numeric NOT NULL,
   aplicada_em   timestamptz NOT NULL DEFAULT now(),
   tipo          text    NOT NULL DEFAULT 'baixa',  -- 20260901
-  saiu          numeric,  -- 20270406: o que a baixa de fato tirou (o saldo para em zero); CHECK saiu >= 0 e finito
-  venda_id      text,     -- 20270406: a venda que fez a baixa (balcão, celular e delivery)
-  baixa_op_id   uuid      -- 20270406: na linha 'devolucao', a baixa devolvida
+  saiu          numeric,  -- 20270412: o que a baixa de fato tirou (o saldo para em zero); CHECK saiu >= 0 e finito
+  venda_id      text,     -- 20270412: a venda que fez a baixa (balcão, celular e delivery)
+  baixa_op_id   uuid      -- 20270412: na linha 'devolucao', a baixa devolvida
 );
--- 20270406: índice único (tenant_id, baixa_op_id) WHERE tipo = 'devolucao' (uma devolução por baixa)
+-- 20270412: índice único (tenant_id, baixa_op_id) WHERE tipo = 'devolucao' (uma devolução por baixa)
 
 -- ── grupos_categoria / categoria_grupo — 20260732 ─────────────
 -- Agrupa categorias do cardápio (ex.: "Bebidas" reúne Refrigerante,
@@ -1885,11 +1897,11 @@ CREATE TABLE public.vigia_conferencias (
 --   da mensalidade, a quantidade vazia, NaN, infinita ou negativa (22023, "A quantidade da baixa
 --   do estoque precisa ser um número igual ou maior que zero."); a baixa zero devolve o saldo de
 --   agora sem gravar e sem marcar a chave (na do produto, depois de garantir a linha)
---   Desde 20270406, ela e a baixar_estoque_subproduto gravam em `saiu` o que de fato saiu (o
+--   Desde 20270412, ela e a baixar_estoque_subproduto gravam em `saiu` o que de fato saiu (o
 --   saldo de antes menos o de depois, com a linha travada), e a chave da venda liga a baixa à venda
--- estoque_devolver_da_venda(p_venda_id text) → 20270406 (interna: sem EXECUTE para ninguém do app;
+-- estoque_devolver_da_venda(p_venda_id text) → 20270412 (interna: sem EXECUTE para ninguém do app;
 --   devolve de cada baixa da venda só o que saiu, uma vez só, e responde o que não voltou)
--- cancelar_venda_devolvendo_estoque(p_venda_id text, p_motivo text, p_senha text) → 20270406
+-- cancelar_venda_devolvendo_estoque(p_venda_id text, p_motivo text, p_senha text) → 20270412
 --   (a cancelar_venda_fechada e a devolução no mesmo passo; o app cancela por ela)
 -- liberar_estoque(p_senha text) / bloquear_estoque()      → 20270211_estoque_com_autorizacao.sql
 --   (TD036, terceira parte: confere cargo, cadastro ativo, permissão Estoque e mensalidade
@@ -1966,8 +1978,8 @@ CREATE TABLE public.vigia_conferencias (
 -- tenant_atual_id()          → 20260716 ; lê app_metadata.tenant_id do JWT desde 20260725
 -- is_super_admin()           → gastro_role = 'plataforma' no token (Leva 4 do Console) E, desde a 20270314, super_admin_ativo_no_cadastro(), ou a chave do servidor (o cadastro pago pelo site); sem SECURITY DEFINER, sem SET e STABLE de propósito, para o banco embuti-la nas regras; nunca NULL
 -- super_admin_ativo_no_cadastro() → 20270314 ; quem chama é, agora, super-admin ativo em users; parte de is_super_admin(), que é a guarda a usar; executável também por anon, porque as regras rodam em nome de quem consulta
--- admin_ativo_no_cadastro()  → 20270304 ; quem chama é, agora, administrador ativo deste estabelecimento em users (VOLATILE de propósito); nas travas de users e de role_permissions
--- gestao_ativa_no_cadastro() / caixa_ativo_no_cadastro() → 20270313 ; quem chama é, agora, gerente ou administrador (ou caixa) ativo deste estabelecimento em users (VOLATILE de propósito); nas travas de config
+-- admin_ativo_no_cadastro()  → 20270304 ; quem chama é, agora, administrador ativo deste estabelecimento em users (VOLATILE de propósito); nas travas de users e de role_permissions, e desde a 20270331 nas de tenant_fiscal_config e nfce_inutilizacoes
+-- gestao_ativa_no_cadastro() / caixa_ativo_no_cadastro() → 20270313 ; quem chama é, agora, gerente ou administrador (ou caixa) ativo deste estabelecimento em users (VOLATILE de propósito); nas travas de config, e desde a 20270331 nas do cardápio, de itens_fiscal, nfce_emitidas e nfce_emissao_trava, e dentro de set_contingencia_fiscal, proximo_numero_nfce e excluir_unidade_medida
 -- plano_do_tenant() / tenant_tem_modulo(text) → 20260717_planos_modulos.sql
 -- assinatura_ativa()         → 20260720 ; usada nas policies para bloquear tenant inadimplente
 --
@@ -2003,6 +2015,7 @@ CREATE TABLE public.vigia_conferencias (
 -- users                 → users_{select,insert,update,delete}_admin (só admin) ; RLS por tenant em 20260739
 --                         20270304: users_{insert,update,delete}_so_admin_ativo (RESTRICTIVE): criar, mudar e excluir só com admin_ativo_no_cadastro(), porque o token do rebaixado ou desligado ainda vale; o super-admin não é barrado
 -- products              → products_select_auth ; products_write_gerente_admin
+--                         20270331: <tabela>_{insert,update,delete}_so_gestao_ativa (RESTRICTIVE) em products, produto_delivery, combos, combo_produtos, combo_subprodutos, subprodutos, grupos_escolha, grupo_escolha_itens, grupos_complemento, complementos, produto_grupos, grupo_subgrupos e itens_fiscal: criar, mudar e excluir só com gestao_ativa_no_cadastro(), porque o token do rebaixado ou desligado ainda vale; o super-admin não é barrado
 -- pending               → pending_all_auth (qualquer logado)
 -- pedidos_de_conta      → 20270312: pedidos_de_conta_select_auth (qualquer logado) + RESTRICTIVE de isolamento e da mensalidade (pedidos_de_conta_assinatura); escrita só pelas funções
 --                         (desde a 20270311 o que o usuário comum grava em cozinha_rodadas é jogado fora por gatilho)
@@ -2044,7 +2057,7 @@ CREATE TABLE public.vigia_conferencias (
 -- jarvas_metodo_cardapio, jarvas_importacoes_cardapio → 20270218: *_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções
 -- estoque_subprodutos   → 20260748 (mesmo desenho de estoque)
 --                         (desde a 20270216 o gatilho estoque_subprodutos_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o subproduto da linha)
--- estoque_baixas_aplicadas → 20260830 (só as funções de baixa e de devolução escrevem; colunas saiu, venda_id e baixa_op_id em 20270406)
+-- estoque_baixas_aplicadas → 20260830 (só as funções de baixa e de devolução escrevem; colunas saiu, venda_id e baixa_op_id em 20270412)
 -- grupos_categoria      → 20260732 ; isolamento por tenant em 20260743
 -- categoria_grupo       → 20260732 ; isolamento por tenant em 20260743
 -- role_permissions      → 20260828 (leitura auth do próprio tenant, escrita admin)
@@ -2066,8 +2079,10 @@ CREATE TABLE public.vigia_conferencias (
 -- assinaturas           → leitura do próprio tenant (S1-3 "Minha assinatura") ; escrita só por RPC
 -- assinaturas_pagamentos → idem: leitura do próprio tenant, escrita só por RPC
 -- tenant_fiscal_config  → leitura/escrita do próprio tenant, papel admin (PainelFiscal)
+--                         20270331: tenant_fiscal_config e nfce_inutilizacoes com <tabela>_{insert,update,delete}_so_admin_ativo (RESTRICTIVE, admin_ativo_no_cadastro())
 -- tenant_certificado_fiscal → leitura da ficha pela gerência do próprio tenant ; escrita e segredos só pelas funções fiscal_* (service_role)
 -- nfce_emitidas / nfce_inutilizacoes → leitura gerência do próprio tenant ; escrita pela Edge fiscal
+--                         20270331: nfce_emitidas e nfce_emissao_trava com <tabela>_{insert,update,delete}_so_quem_emite_ativo (RESTRICTIVE, gestão ou caixa ativos no cadastro), porque a emissão grava com o acesso de quem está no caixa
 --
 -- ── Delivery (20260804 e sucessoras) ─────────────────────────
 -- config_delivery / produto_delivery / grupos_complemento / complementos /

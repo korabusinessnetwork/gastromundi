@@ -12,6 +12,25 @@ Relatórios consolidam os eventos de todos os módulos (decisão 009): vendas, p
 - Toda métrica respeita o **período** selecionado e o **fuso** do estabelecimento.
 - Indicadores monetários usam algarismos tabulares (ver `02_DESIGN_SYSTEM/TIPOGRAFIA.md`).
 - Multi-tenant: cada estabelecimento vê apenas seus próprios dados (decisão 002).
+- A forma de pagamento é o texto que está na venda, e o banco aceita qualquer um. Cada texto diferente é uma linha
+  separada, mesmo parecido com outro, e todo pagamento que diz a forma aparece em alguma linha: sem nome legível vira
+  "Forma sem nome", e o que se lê como uma forma que existe sem ser ela ganha "(forma não cadastrada)". Em Vendas por
+  dia, o que não é Dinheiro, Crédito, Débito nem Pix soma na coluna "Outras formas", que só aparece quando há valor
+  (rodada 291, TD073, `specs/forma-de-pagamento-estranha.md`).
+  - **Exceção:** o texto com a cara de uma forma criada pelo estabelecimento, como `custom_dinheiro_1`, sem cadastro,
+    aparece só como "Dinheiro", porque é assim que toda forma apagada ganha nome. Continua em linha separada da
+    verdadeira nas telas. A resposta pronta do Jarvas junta as duas, porque soma pelo nome.
+- As linhas por forma somam os **pagamentos**, e não o total das vendas. A venda cujos pagamentos somam menos que o
+  total dela (sem pagamento, sem a forma, com valor zero ou de um centavo) entra inteira no Total de Vendas, e a
+  diferença não aparece em nenhuma linha. O app não grava venda assim; pela API ela entra (TD052).
+- Valor de pagamento, preço e quantidade de item são sempre números: o banco recusa NaN, e a quantidade também
+  infinita ou acima do que um número do app alcança (migration 20270411). Numa linha gravada antes da migration, o
+  **valor de pagamento** inválido conta zero nas somas por forma feitas no app, mas estraga as que o banco faz (Painel e
+  Desempenho) até a venda ser cancelada. O **preço ou a quantidade** inválidos estragam também as somas por item do app:
+  um item cancelado assim zera o valor cancelado inteiro, e não só o dele, no Saldo do dia até a
+  venda ser cancelada, e em Cancelamentos (do período) até a linha ser corrigida no banco. O item cancelado de uma comanda aberta, que aceita qualquer texto pela API, faz o mesmo.
+- O id da venda nova tem de 1 a 64 letras, algarismos, hífen ou sublinhado, que é o que o app e o delivery geram
+  (migration 20270411). Ele vai no endereço da leitura das vendas, e fora disso atrapalhava o caixa de todos.
 
 ## Validações
 - Totais de relatório reconciliam com os módulos-fonte (ex.: total de vendas = soma das `venda.finalizada` do período).

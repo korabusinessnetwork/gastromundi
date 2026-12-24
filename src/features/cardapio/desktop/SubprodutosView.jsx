@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import {
   listarSubprodutos, listarUsosEmCombos, salvarSubproduto, alterarSituacaoSubproduto, excluirSubproduto,
 } from "@/features/cardapio/dados/subprodutos";
+import { NADA_GRAVADO } from "@/features/cardapio/dados/gravacaoConferida";
 import {
   LuPlus, LuPencil, LuX, LuTriangleAlert, LuPackage, LuTrash2, LuLock, LuLockOpen,
 } from "react-icons/lu";
@@ -364,7 +365,7 @@ export default function SubprodutosView({ sz }) {
     const { error } = await alterarSituacaoSubproduto(s.id, !s.ativo);
     if (error) {
       setLista(prev => prev.map(x => x.id === s.id ? { ...x, ativo: s.ativo } : x));
-      setErroTela(`Não deu para ${s.ativo ? "desativar" : "ativar"} "${s.nome}". Nada mudou, tente de novo.`);
+      setErroTela(error.code === NADA_GRAVADO ? error.message : `Não deu para ${s.ativo ? "desativar" : "ativar"} "${s.nome}". Nada mudou, tente de novo.`);
     }
   };
 

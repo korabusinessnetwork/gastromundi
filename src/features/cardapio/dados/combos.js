@@ -4,6 +4,7 @@
 import { supabase } from "@/lib/supabase";
 import { gruposParaGravar, salvarGrupos } from "./gruposEscolha";
 import { recusaDoCombo as recusaDosArgumentos } from "../regras/composicaoDoCombo";
+import { conferirGravacao } from "./gravacaoConferida";
 
 /**
  * Lê o preço customizado digitado na tela ("8,50", "8.5") como número, ou
@@ -18,7 +19,7 @@ export function precoCustomizado(item) {
 
 /**
  * Monta os argumentos da RPC `salvar_combo` a partir do estado do modal.
- * Função pura: é o contrato entre a tela e a migration 20270407 (que
+ * Função pura: é o contrato entre a tela e a migration 20270413 (que
  * acrescentou `p_grupos` à 20261123).
  */
 export function argumentosSalvarCombo({ comboId, nome, principal, modo, precoTotal, itens, itensProd, grupos }) {
@@ -54,7 +55,7 @@ export function recusaDoCombo(dadosDoModal) {
 }
 
 // O PostgREST responde PGRST202 e o Postgres 42883 para função que o banco
-// não tem com estes parâmetros: aqui, o banco ainda sem a migration 20270407.
+// não tem com estes parâmetros: aqui, o banco ainda sem a migration 20270413.
 function bancoSemAFuncao(error) {
   return error?.code === "PGRST202" || error?.code === "42883";
 }
@@ -63,7 +64,7 @@ function bancoSemAFuncao(error) {
  * Grava o combo, a composição e as escolhas numa transação só: ou tudo, ou
  * nada. Lança erro com a mensagem do banco quando a gravação é recusada.
  *
- * Banco ainda sem a migration 20270407 (o app sobe antes dela): o caminho de
+ * Banco ainda sem a migration 20270413 (o app sobe antes dela): o caminho de
  * antes, o combo sem `p_grupos` e as escolhas depois. Se as escolhas falharem
  * ali, o combo já está gravado: `escolhasSalvas` volta falso, com o id, para
  * salvar de novo atualizar o mesmo combo em vez de criar outro.
@@ -129,12 +130,12 @@ export function carregarProdutosDoCombo(comboId) {
 }
 
 export function alterarSituacaoCombo(comboId, ativo) {
-  return supabase.from("combos").update({ ativo, updated_at: new Date().toISOString() }).eq("id", comboId);
+  return conferirGravacao(supabase.from("combos").update({ ativo, updated_at: new Date().toISOString() }).eq("id", comboId));
 }
 
 /** A composição some em cascata (FK ON DELETE CASCADE); o catálogo não é tocado. */
 export function excluirCombo(comboId) {
-  return supabase.from("combos").delete().eq("id", comboId);
+  return conferirGravacao(supabase.from("combos").delete().eq("id", comboId));
 }
 
 /** Combos à venda, com o que o PDV precisa para montar o item e baixar estoque. */

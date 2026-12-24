@@ -10,7 +10,7 @@ import { describe, it, expect } from "vitest";
  * chama (SECURITY INVOKER herda a RLS de papel e de tenant), e editar um combo
  * que a RLS esconde vira recusa em vez de "deu certo sem gravar nada".
  *
- * Esta guarda é da versão da 20261123. A função em vigor é a da 20270407
+ * Esta guarda é da versão da 20261123. A função em vigor é a da 20270413
  * (combo só de escolhas), guardada por
  * `src/features/cardapio/dados/comboSoDeEscolhasSqlGuard.test.js`.
  */

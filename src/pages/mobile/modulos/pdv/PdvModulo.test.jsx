@@ -101,3 +101,18 @@ describe("PDV do celular, só o que se vende (rodada 203, TD033)", () => {
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Todos", "Bebidas"]);
   });
 });
+
+// TD073 (rodada 291): o ícone da forma era procurado num objeto comum, e um meio
+// ativo chamado "constructor" achava uma função que não é ícone.
+describe("PDV do celular, meio de pagamento com nome que todo objeto do JavaScript tem", () => {
+  it.each(["constructor", "__proto__", "toString"])("%s aparece como as outras formas, com o nome que o estabelecimento deu", async (id) => {
+    setAppMock({
+      caixaAberto: true, products: [CAFE], estoque: [], redeOnline: true,
+      meiosPagamento: ["dinheiro", id], metodosCustom: [{ id, label: "Vale da casa" }],
+      currentUser: { id: 1, username: "caixa1", name: "Caixa", role: "caixa", permissions: { pdv: true } },
+    });
+    await cobrarDoisCafes();
+    const botao = screen.getByRole("button", { name: /Vale da casa/ });
+    expect(botao.querySelector("svg")).not.toBeNull();
+  });
+});

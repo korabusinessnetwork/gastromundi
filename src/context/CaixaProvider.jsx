@@ -175,9 +175,9 @@ export function CaixaProvider({ children }) {
   // venda e lançamentos num passo só. Devolve `{ error }` quando nada foi
   // cancelado, ou a contagem de lançamentos cancelados.
   //
-  // Rodada 295 (20270406): a função que cancela também devolve o estoque, na
+  // Rodada 295 (20270412): a função que cancela também devolve o estoque, na
   // mesma transação, e só o que cada baixa da venda de fato tirou do saldo. A
-  // resposta dela vem em `estoqueDoBanco`. Banco sem a 20270406: a função de
+  // resposta dela vem em `estoqueDoBanco`. Banco sem a 20270412: a função de
   // antes, que cancela sem devolver nada (`estoqueDoBanco` nulo).
   const cancelarPelaFuncaoDoBanco = async (vendaId, { motivo, senha, canceladaPor, canceladaEm }) => {
     let { data, error } = await cancelarVendaDevolvendoEstoqueNoBanco(vendaId, { motivo, senha });
@@ -391,13 +391,13 @@ export function CaixaProvider({ children }) {
     setSalesLocal(prev => prev.map(s => (s && s.id === vendaId ? cancelada : s)));
 
     // R-07: o que a venda tirou do estoque volta. Rodada 295 (defeito g2 do QA,
-    // migration 20270406): quem devolve é o banco, na mesma transação do
+    // migration 20270412): quem devolve é o banco, na mesma transação do
     // cancelamento, e só o que cada baixa da venda de fato tirou do saldo. A
     // venda feita com o saldo zero não tirou nada, e não volta nada; antes o
     // app dava entrada da quantidade vendida e criava estoque sem origem. Uma
     // vez só: cancelar de novo é recusado pelo banco (GMC01). O app não dá
     // entrada em caminho nenhum. Sem a resposta do banco sobre o estoque (sem a
-    // 20270406, o caminho de antes da 20270203, ou a devolução que falhou lá),
+    // 20270412, o caminho de antes da 20270203, ou a devolução que falhou lá),
     // nada volta sozinho, e a janela pede para conferir os produtos da venda
     // (a conta é a da baixa, estoqueDaVendaComNomes). Subproduto de combo não
     // volta (não há entrada de subproduto no banco).

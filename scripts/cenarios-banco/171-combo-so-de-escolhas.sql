@@ -1,4 +1,4 @@
--- Cenários da 20270407 (rodada 296): a tela e o banco aceitam o mesmo combo,
+-- Cenários da 20270413 (rodada 296): a tela e o banco aceitam o mesmo combo,
 -- e o combo, a composição e as escolhas gravam juntos.
 --
 -- g11 do QA de 24/12/2026: a tela deixava salvar o combo só com o principal,
@@ -758,20 +758,20 @@ DROP TABLE teste.gatilho171;
 BEGIN;
 SELECT teste.conferir(has_function_privilege('authenticated', 'pg_catalog.pg_advisory_xact_lock(bigint)', 'EXECUTE')
                       AND has_function_privilege('authenticated', 'pg_catalog.hashtextextended(text, bigint)', 'EXECUTE')
-                      AND teste.recusa171(pg_read_file(:'raiz' || '/supabase/migrations/20270407_combo_so_de_escolhas.sql')) IS NULL,
+                      AND teste.recusa171(pg_read_file(:'raiz' || '/supabase/migrations/20270413_combo_so_de_escolhas.sql')) IS NULL,
   '13. com a trava liberada para quem grava o combo, a migration aplica');
 ROLLBACK;
 BEGIN;
 REVOKE EXECUTE ON FUNCTION pg_catalog.pg_advisory_xact_lock(bigint) FROM PUBLIC;
 SELECT teste.conferir(NOT has_function_privilege('authenticated', 'pg_catalog.pg_advisory_xact_lock(bigint)', 'EXECUTE')
-                      AND teste.recusa171(pg_read_file(:'raiz' || '/supabase/migrations/20270407_combo_so_de_escolhas.sql'))
+                      AND teste.recusa171(pg_read_file(:'raiz' || '/supabase/migrations/20270413_combo_so_de_escolhas.sql'))
                           LIKE 'P0001 combo_nao_fica_vazio: quem grava o combo%',
   '13. sem a trava para quem grava o combo, a migration para, alto, em vez de deixar toda gravação de combo falhar');
 ROLLBACK;
 BEGIN;
 REVOKE EXECUTE ON FUNCTION pg_catalog.hashtextextended(text, bigint) FROM PUBLIC;
 SELECT teste.conferir(NOT has_function_privilege('authenticated', 'pg_catalog.hashtextextended(text, bigint)', 'EXECUTE')
-                      AND teste.recusa171(pg_read_file(:'raiz' || '/supabase/migrations/20270407_combo_so_de_escolhas.sql'))
+                      AND teste.recusa171(pg_read_file(:'raiz' || '/supabase/migrations/20270413_combo_so_de_escolhas.sql'))
                           LIKE 'P0001 combo_nao_fica_vazio: quem grava o combo%',
   '13. e também sem a função que monta a chave da trava');
 ROLLBACK;

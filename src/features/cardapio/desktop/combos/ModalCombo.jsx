@@ -36,7 +36,7 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
   );
   // Depois do primeiro salvar, o combo já existe: salvar de novo atualiza
   // este, não cria outro. Só acontece com o banco ainda sem a migration
-  // 20270407, em que as escolhas vão numa segunda chamada e podem falhar.
+  // 20270413, em que as escolhas vão numa segunda chamada e podem falhar.
   const [comboIdSalvo, setComboIdSalvo] = useState(combo?.id ?? null);
   const [itens,      setItens]     = useState([]); // [{ subproduto, quantidade, precoCustom, usarCustom }]
   const [salvando,   setSalvando]  = useState(false);
@@ -191,7 +191,7 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
   const salvar = async () => {
     if (carga !== "ok") return;
     const dados = { comboId: comboIdSalvo, nome, principal, modo, precoTotal: precoFinal, itens, itensProd, grupos };
-    // A mesma regra e a mesma frase do banco (salvar_combo, migration 20270407):
+    // A mesma regra e a mesma frase do banco (salvar_combo, migration 20270413):
     // o que a tela deixa salvar, o banco aceita.
     const recusa = recusaDoCombo(dados);
     if (recusa) { setErro(recusa); return; }

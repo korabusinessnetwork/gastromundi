@@ -246,7 +246,7 @@ montar um combo:
 
 É recusado o combo **vazio** (nada fixo e nenhuma escolha) e o combo só com
 escolhas opcionais ou sem opção, porque ele poderia ser vendido sem nada. A
-tela e o banco (`salvar_combo`, migration 20270407) aplicam a mesma regra com
+tela e o banco (`salvar_combo`, migration 20270413) aplicam a mesma regra com
 as mesmas frases (`src/features/cardapio/regras/composicaoDoCombo.js`). A regra
 vale também para quem grava direto nas tabelas do combo: no fim de cada
 gravação, o banco recusa o combo que ficou vazio (gatilho
@@ -268,7 +268,7 @@ o item, e não o preço do combo. Ao editar um combo, o preço fixo abre com o
 preço que está valendo, e só muda se a pessoa mudar.
 
 **O combo, o que vem nele e as escolhas gravam juntos**, numa transação só: ou
-tudo, ou nada, com a migration 20270407 aplicada e a página recarregada. Antes
+tudo, ou nada, com a migration 20270413 aplicada e a página recarregada. Antes
 disso (o app novo com o banco antigo, ou a aba aberta antes da atualização), as
 escolhas vão numa segunda gravação, como antes; se ela falhar, a tela avisa que
 o combo foi salvo sem as escolhas e o "salvar de novo" atualiza o mesmo combo.
@@ -293,6 +293,16 @@ produto que acabou.
 | Marcar "Conta entregue" (com a Frente de Caixa) | ✓ | ✓ | ✓ | — | — |
 | Cadastrar, trocar ou remover a chave Pix | ✓ | — | — | — | — |
 | Cobrar com o QR Code do Pix | ✓ | ✓ | ✓ | — | — |
+| Mudar preço, produto, combo, subproduto, opções e o cardápio do delivery | ✓ | ✓ | — | — | — |
+| Dados fiscais do produto (NCM, impostos) | ✓ | ✓ | — | — | — |
+| Configuração fiscal do estabelecimento e inutilizar número de nota | ✓ | — | — | — | — |
+| Emitir e reenviar nota fiscal | ✓ | ✓ | ✓ | — | — |
+
+**Preço, cardápio e dados fiscais só mudam por quem está ativo no cadastro com o cargo da tabela**, e o banco confere
+isso na hora de gravar (migration 20270331, TD072). Quem foi desligado ou rebaixado com o sistema aberto não muda mais
+nenhum deles, mesmo que o acesso antigo ainda valha por até uma hora. Liberar o Cadastro de Produtos para o caixa ou o
+garçom em Configurações, Usuários, mostra a tela, mas o banco já não aceitava a mudança e continua não aceitando. Vender,
+baixar o estoque e avisar que um produto acabou não dependem desta regra.
 
 ## Exceções
 - **Modo offline/resiliência** (roadmap): venda registrada localmente e sincronizada depois — não pode parar o balcão.

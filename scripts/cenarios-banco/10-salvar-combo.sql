@@ -10,7 +10,7 @@ VALUES ('cb000000-0000-0000-0000-00000000000b', 'Combo de B', 201, 'combo', 40, 
 
 -- 1. Gerente cria um combo com produto e subproduto.
 BEGIN;
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 CREATE TEMP TABLE IF NOT EXISTS novo (id uuid) ON COMMIT DROP;
 INSERT INTO novo SELECT public.salvar_combo(NULL, 'Combo Lanche', 101, 'combo', 34,
   '[{"subproduto_id":"5a000000-0000-0000-0000-000000000001","quantidade":1}]',
@@ -23,7 +23,7 @@ COMMIT;
 
 -- 2. Gerente edita: troca a composição inteira.
 BEGIN;
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT public.salvar_combo((SELECT id FROM public.combos WHERE nome = 'Combo Lanche'), 'Combo Lanche Grande', 101, 'combo', 40,
   '[]', '[{"produto_id":102,"quantidade":2}]');
 RESET ROLE;
@@ -36,7 +36,7 @@ COMMIT;
 DO $$
 DECLARE v_id uuid := (SELECT id FROM public.combos WHERE nome = 'Combo Lanche Grande');
 BEGIN
-  PERFORM teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
   BEGIN
     PERFORM public.salvar_combo(v_id, 'Nome que não pode ficar', 101, 'combo', 1,
@@ -53,10 +53,10 @@ END $$;
 DO $$
 DECLARE antes int := (SELECT count(*) FROM public.combos);
 BEGIN
-  PERFORM teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
   BEGIN
-    -- Desde a 20270407 (rodada 296) o combo só com o principal vale; vazio é
+    -- Desde a 20270413 (rodada 296) o combo só com o principal vale; vazio é
     -- sem principal, sem item e sem escolha (cenário 171).
     PERFORM public.salvar_combo(NULL, 'Vazio', NULL, 'combo', 10, '[]', '[]', '[]');
     RAISE EXCEPTION 'FALHOU: 4. combo sem item passou';
@@ -75,7 +75,7 @@ END $$;
 
 -- 6. Combo de outro estabelecimento é invisível.
 BEGIN;
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir((SELECT count(*) FROM public.combos WHERE nome = 'Combo de B') = 0, '6. o combo de B não aparece para A');
 COMMIT;
 
@@ -102,7 +102,7 @@ END $$;
 -- 9. Editar o combo de outro estabelecimento é recusado sem mudar nada.
 DO $$
 BEGIN
-  PERFORM teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
   BEGIN
     PERFORM public.salvar_combo('cb000000-0000-0000-0000-00000000000b', 'Tomado', 101, 'combo', 1, '[]', '[{"produto_id":102,"quantidade":1}]');

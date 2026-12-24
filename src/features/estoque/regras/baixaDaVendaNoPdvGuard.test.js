@@ -1,4 +1,4 @@
-// Ajuste 1 da revisão da rodada 295 (migration 20270406). O cancelamento da
+// Ajuste 1 da revisão da rodada 295 (migration 20270412). O cancelamento da
 // venda devolve ao estoque só o que as baixas da própria venda tiraram, e o
 // banco acha essas baixas pela chave fixa da venda e do produto
 // (chaveDaBaixa.js). A chave só é fixa quando quem baixa passa a venda:
@@ -66,7 +66,7 @@ describe("a baixa da venda do balcão e do celular leva a venda (rodada 295, aju
         + "fila não desconta depois do cancelamento) nos três lugares que hoje dizem o contrário: o parágrafo "
         + "da rodada 295 em docs/03_REGRAS_DE_NEGOCIO/ESTOQUE.md, a seção 1 do spec "
         + "specs/cancelar-venda-devolve-o-que-saiu.md e o cabeçalho da migration "
-        + "supabase/migrations/20270406_estoque_devolve_o_que_saiu.sql.",
+        + "supabase/migrations/20270412_estoque_devolve_o_que_saiu.sql.",
     ).toEqual([]);
   });
 });

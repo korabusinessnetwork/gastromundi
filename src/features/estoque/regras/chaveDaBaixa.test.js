@@ -36,7 +36,7 @@ describe("chaveDaBaixaDaVenda", () => {
     );
   });
 
-  it("é a mesma que o cenário 173 confere no banco (md5(...)::uuid)", () => {
+  it("é a mesma que o cenário 174 confere no banco (md5(...)::uuid)", () => {
     expect(chaveDaBaixaDaVenda("c1730000-0000-4000-8000-000000000001", 17301)).toBe("9973633d-99a1-8fd1-716c-4df8796b6ee8");
   });
 

@@ -1,5 +1,5 @@
 // O que o cancelamento da venda fez com o estoque (rodada 295, migration
-// 20270406, defeito g2 do QA de 24/12/2026).
+// 20270412, defeito g2 do QA de 24/12/2026).
 //
 // Quem devolve é o banco, na mesma transação do cancelamento
 // (cancelar_venda_devolvendo_estoque): ele lê as baixas da própria venda e
@@ -33,7 +33,7 @@ const numeroOuNulo = (valor) => {
  * - `naoSaiu`: a baixa não tirou nada (o saldo já estava em zero); nada volta.
  * - `jaDevolvido`: a devolução já tinha sido feita antes.
  * - `aConferir`: o que o banco não sabe quanto saiu (a baixa de antes da
- *   20270406) e todo produto da venda que o banco não achou (a venda de antes
+ *   20270412) e todo produto da venda que o banco não achou (a venda de antes
  *   desta versão, a baixa que ainda está na fila de outro aparelho). Nada
  *   disso volta sozinho.
  * - `saldos`: o saldo e o mínimo que o banco confirmou depois de devolver,

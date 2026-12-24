@@ -194,7 +194,7 @@ describe("salvarCombo", () => {
     expect(mockSupabase.current.calls.some((c) => ["grupos_escolha", "grupo_escolha_itens"].includes(c.table))).toBe(false);
   });
 
-  it("banco ainda sem a migration 20270407: cai no caminho de antes, sem p_grupos, e grava os grupos depois", async () => {
+  it("banco ainda sem a migration 20270413: cai no caminho de antes, sem p_grupos, e grava os grupos depois", async () => {
     mockSupabase.current.rpc
       .mockImplementationOnce((name, params) => {
         mockSupabase.current.calls.push({ rpc: name, args: [params] });

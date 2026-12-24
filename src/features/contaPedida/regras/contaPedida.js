@@ -78,7 +78,9 @@ export function aplicarPedido(pedidos, linha) {
  */
 export function contasDasComandas(pedidos, comandas) {
   const abertas = new Set((comandas ?? []).map((c) => c.id));
-  const contas = {};
+  // Sem protótipo (rodada 291): o id da comanda é texto do banco, e num objeto comum
+  // contas["constructor"] é uma função, não "não pediu".
+  const contas = Object.create(null);
   for (const p of Object.values(pedidos)) {
     if (p.encerrado_em || !abertas.has(p.comanda_id)) continue;
     const atual = contas[p.comanda_id];

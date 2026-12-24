@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270406 · Cancelar a venda devolve ao estoque só o que de fato saiu.
+-- 20270412 · Cancelar a venda devolve ao estoque só o que de fato saiu.
 -- Rodada 295 (defeito g2 do QA de 24/12/2026; TD037 e TD039, item 1).
 --
 -- O DEFEITO
@@ -99,11 +99,11 @@ ALTER TABLE public.estoque_baixas_aplicadas ADD CONSTRAINT estoque_baixas_aplica
   CHECK (saiu IS NULL OR (saiu >= 0 AND saiu <> 'NaN'::numeric AND saiu <> 'Infinity'::numeric));
 
 COMMENT ON COLUMN public.estoque_baixas_aplicadas.saiu IS
-  'O que a baixa de fato tirou do saldo (20270406): a quantidade pedida, ou menos quando o saldo travou em zero. Nulo nas baixas de antes da 20270406 e nas entradas. É o que o cancelamento da venda devolve.';
+  'O que a baixa de fato tirou do saldo (20270412): a quantidade pedida, ou menos quando o saldo travou em zero. Nulo nas baixas de antes da 20270412 e nas entradas. É o que o cancelamento da venda devolve.';
 COMMENT ON COLUMN public.estoque_baixas_aplicadas.venda_id IS
-  'A venda cancelada (20270406): nas linhas de devolução e nas marcas da baixa que chegar depois do cancelamento. Nulo nas baixas e entradas comuns.';
+  'A venda cancelada (20270412): nas linhas de devolução e nas marcas da baixa que chegar depois do cancelamento. Nulo nas baixas e entradas comuns.';
 COMMENT ON COLUMN public.estoque_baixas_aplicadas.baixa_op_id IS
-  'Na devolução (20270406): a chave da baixa que ela devolveu. Com o estabelecimento, é o que faz a devolução ser uma só (índice estoque_baixas_aplicadas_uma_devolucao_por_baixa). Nulo nas outras linhas.';
+  'Na devolução (20270412): a chave da baixa que ela devolveu. Com o estabelecimento, é o que faz a devolução ser uma só (índice estoque_baixas_aplicadas_uma_devolucao_por_baixa). Nulo nas outras linhas.';
 
 -- Ajuste 2 da revisão (S-1 e B-01): a devolução é uma só por baixa dentro de
 -- cada estabelecimento. A chave da tabela (op_id) é uma só para todos, e a
@@ -117,7 +117,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS estoque_baixas_aplicadas_uma_devolucao_por_bai
   WHERE tipo = 'devolucao';
 
 COMMENT ON COLUMN public.estoque_baixas_aplicadas.tipo IS
-  'baixa (venda/consumo), entrada (compra/reposição), devolucao (o que o cancelamento da venda devolveu, 20270406) ou baixa_cancelada (a chave da baixa da venda já cancelada: a baixa que chegar com ela não desconta, 20270406). Só as funções do banco escrevem aqui.';
+  'baixa (venda/consumo), entrada (compra/reposição), devolucao (o que o cancelamento da venda devolveu, 20270412) ou baixa_cancelada (a chave da baixa da venda já cancelada: a baixa que chegar com ela não desconta, 20270412). Só as funções do banco escrevem aqui.';
 
 -- ── 2. As baixas registram o que saiu ─────────────────────────────
 -- Corpo vigente de cada uma (20270216, bloco 5) mais o saldo de antes, com a
@@ -182,7 +182,7 @@ BEGIN
     ON CONFLICT (op_id) DO NOTHING;
 
     -- Nada inserido = esta baixa já foi aplicada antes, ou a venda dela já
-    -- foi cancelada (20270406, a marca baixa_cancelada). Devolve o saldo de
+    -- foi cancelada (20270412, a marca baixa_cancelada). Devolve o saldo de
     -- agora sem repetir o desconto.
     IF NOT FOUND THEN
       -- Ajuste 2 da revisão (S-1): a chave é uma só para todos os
@@ -203,7 +203,7 @@ BEGIN
     END IF;
   END IF;
 
-  -- 20270406: o saldo de antes, com a linha travada, para saber o que a baixa
+  -- 20270412: o saldo de antes, com a linha travada, para saber o que a baixa
   -- de fato tirou. Com o saldo menor que a venda, ele trava em zero e sai só
   -- o que havia.
   SELECT e.quantidade INTO v_antes
@@ -220,7 +220,7 @@ BEGIN
   RETURNING e.quantidade, e.minimo INTO v_depois, v_minimo;
   v_achou := FOUND;
 
-  -- 20270406: o que saiu fica na linha da chave. Sem a linha do produto neste
+  -- 20270412: o que saiu fica na linha da chave. Sem a linha do produto neste
   -- estabelecimento, nada saiu.
   IF p_op_id IS NOT NULL THEN
     UPDATE public.estoque_baixas_aplicadas b
@@ -306,7 +306,7 @@ BEGIN
     END IF;
   END IF;
 
-  -- 20270406: o saldo de antes, com a linha travada.
+  -- 20270412: o saldo de antes, com a linha travada.
   SELECT e.quantidade INTO v_antes
     FROM public.estoque_subprodutos e
    WHERE e.subproduto_id = p_subproduto_id
@@ -321,7 +321,7 @@ BEGIN
   RETURNING e.quantidade, e.minimo INTO v_depois, v_minimo;
   v_achou := FOUND;
 
-  -- 20270406: o que saiu fica na linha da chave.
+  -- 20270412: o que saiu fica na linha da chave.
   IF p_op_id IS NOT NULL THEN
     UPDATE public.estoque_baixas_aplicadas b
        SET saiu = CASE WHEN v_achou THEN GREATEST(0, v_antes - v_depois) ELSE 0 END
@@ -347,7 +347,7 @@ GRANT  EXECUTE ON FUNCTION public.baixar_estoque_subproduto(uuid, numeric, uuid)
 --   nao_saiu         [{produto_id, nome, quantidade}] a baixa não tirou nada
 --                    (o saldo já estava em zero): nada volta
 --   a_conferir       [{produto_id, nome, quantidade}] a baixa de antes da
---                    20270406, sem o que saiu, ou o produto sem a linha de
+--                    20270412, sem o que saiu, ou o produto sem a linha de
 --                    estoque: nada volta sozinho
 --   ja_devolvido     [{produto_id, nome, quantidade}] a devolução já tinha
 --                    sido feita por esta função, neste estabelecimento, para
@@ -515,7 +515,7 @@ $$;
 REVOKE ALL ON FUNCTION public.estoque_devolver_da_venda(text) FROM PUBLIC, anon, authenticated;
 
 COMMENT ON FUNCTION public.estoque_devolver_da_venda(text) IS
-  'Devolve ao estoque o que as baixas da venda cancelada de fato tiraram (20270406), achadas pelas chaves fixas da venda; uma devolução por baixa em cada estabelecimento. Fechada ao app: só a cancelar_venda_devolvendo_estoque a chama.';
+  'Devolve ao estoque o que as baixas da venda cancelada de fato tiraram (20270412), achadas pelas chaves fixas da venda; uma devolução por baixa em cada estabelecimento. Fechada ao app: só a cancelar_venda_devolvendo_estoque a chama.';
 
 -- ── 4. O cancelamento que devolve o estoque ───────────────────────
 CREATE OR REPLACE FUNCTION public.cancelar_venda_devolvendo_estoque(p_venda_id text, p_motivo text, p_senha text)
@@ -559,7 +559,7 @@ REVOKE ALL ON FUNCTION public.cancelar_venda_devolvendo_estoque(text, text, text
 GRANT EXECUTE ON FUNCTION public.cancelar_venda_devolvendo_estoque(text, text, text) TO authenticated;
 
 COMMENT ON FUNCTION public.cancelar_venda_devolvendo_estoque(text, text, text) IS
-  'Cancela a venda fechada como a cancelar_venda_fechada e, na mesma transação, devolve ao estoque só o que as baixas da venda de fato tiraram (20270406). A resposta é a da cancelar_venda_fechada mais "estoque".';
+  'Cancela a venda fechada como a cancelar_venda_fechada e, na mesma transação, devolve ao estoque só o que as baixas da venda de fato tiraram (20270412). A resposta é a da cancelar_venda_fechada mais "estoque".';
 
 -- ── 5. Conferência ────────────────────────────────────────────────
 DO $conf$
@@ -584,4 +584,4 @@ END
 $conf$;
 
 -- ── Referência do vigia do banco ──────────────────────────────────
-SELECT public.vigia_aceitar('20270406_estoque_devolve_o_que_saiu');
+SELECT public.vigia_aceitar('20270412_estoque_devolve_o_que_saiu');

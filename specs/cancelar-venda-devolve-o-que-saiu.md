@@ -63,7 +63,7 @@ O que muda:
 ## 3. Origem e decisões
 - Rodada 295. Defeito g2 do QA de 24/12/2026 (`qa/frentes/estoque.md`). Relacionado: TD037 (a devolução
   morava no app, fora da função do banco) e TD039 item 1 ("o estoque sobe sem ter descido").
-- Visto falhando antes da correção, pelo motivo certo: no banco dos cenários, sem a migration, o cenário 173
+- Visto falhando antes da correção, pelo motivo certo: no banco dos cenários, sem a migration, o cenário 174
   caiu em "FALHOU: 1. a baixa com saldo zero registra que nada saiu do saldo (o defeito: guardava só a
   quantidade pedida)". No vitest, os 13 testes novos e reescritos do cancelamento falharam (o app chamava a
   `entrada_estoque` e não conhecia a função nova), os 3 da baixa ligada à venda falharam (a chave era
@@ -81,7 +81,7 @@ O que muda:
   - **A chave fixa vem do app**, porque a baixa do balcão roda depois de a venda ser gravada, com a fila sem
     internet no meio; nada no banco liga a baixa à venda de outro jeito sem adivinhar por horário. O app e o
     banco fazem a mesma conta (md5 em UTF-8, formato de uuid); a guarda é o teste de `chaveDaBaixa` contra o
-    md5 do Node e o valor que o Postgres dá (o mesmo no cenário 173, bloco 11).
+    md5 do Node e o valor que o Postgres dá (o mesmo no cenário 174, bloco 11).
   - **A devolução acha as baixas pelos produtos da venda e por todos os produtos do estabelecimento**: os da
     venda vêm do item, da composição do combo e das escolhas (`venda_itens.composicao`, número ou texto); os
     do estabelecimento cobrem a venda cuja composição não foi gravada (acima do teto, ou quantidade estranha)
@@ -112,13 +112,13 @@ O que muda:
   travessão nem emoji no texto de tela.
 
 ## 4. Arquivos afetados
-- `supabase/migrations/20270406_estoque_devolve_o_que_saiu.sql` (nova; era a `20270344` até o ajuste 2):
+- `supabase/migrations/20270412_estoque_devolve_o_que_saiu.sql` (nova; era a `20270344` até o ajuste 2):
   colunas `saiu`, `venda_id` e `baixa_op_id` com a verificação de `saiu`; o índice único
   `estoque_baixas_aplicadas_uma_devolucao_por_baixa`; `baixar_estoque` e `baixar_estoque_subproduto`
   registrando o que saiu e recusando a chave de outro estabelecimento;
   `estoque_devolver_da_venda(text)` (fechada ao app); `cancelar_venda_devolvendo_estoque(text, text, text)`
   (só `authenticated`); conferência das permissões; `vigia_aceitar`.
-- `scripts/cenarios-banco/173-estoque-devolve-o-que-saiu.sql` (novo; era o 170 até o ajuste 2) e
+- `scripts/cenarios-banco/174-estoque-devolve-o-que-saiu.sql` (novo; era o 170 até o ajuste 2 e o 173 até a integração) e
   `scripts/cenarios-banco/rodar.sh` (a migration na lista do "aplica duas vezes").
 - `src/features/estoque/regras/chaveDaBaixa.js` e teste (novos): md5 e a chave da baixa da venda.
 - `src/features/estoque/regras/devolucaoDaVenda.js` e teste (novos): leitura da resposta do banco e frase
@@ -132,40 +132,40 @@ O que muda:
 
 ## 5. Critérios de aceite
 1. A baixa com saldo zero registra que nada saiu, e cancelar a venda não põe unidade nenhuma no estoque; a
-   resposta diz que o produto não voltou porque não tinha saído. Prova: cenário 173, bloco 1 (a segunda
+   resposta diz que o produto não voltou porque não tinha saído. Prova: cenário 174, bloco 1 (a segunda
    conferência é a que falhou antes da migration); vitest "a venda feita com o saldo zero não põe unidade
    nenhuma no estoque, e a janela fecha sem pendência" e `devolucaoDaVenda` "o defeito do QA".
 2. Com saldo, a baixa registra o que saiu e o cancelamento devolve isso, com o saldo e o mínimo de agora e
-   a devolução gravada com a venda. Prova: cenário 173, bloco 2; vitest "o estoque volta pelo banco, na mesma
+   a devolução gravada com a venda. Prova: cenário 174, bloco 2; vitest "o estoque volta pelo banco, na mesma
    chamada que cancela, e o saldo confirmado aparece na hora".
 3. A baixa que tirou só parte devolve só essa parte, mesmo com entrada de mercadoria depois. Prova: cenário
    173, bloco 3.
 4. Combo e escolhas da venda do balcão: cada produto volta pelo que a baixa dele tirou; o que não saiu não
-   volta; o subproduto do combo não volta. Prova: cenário 173, bloco 4; vitest "o banco devolve o principal,
+   volta; o subproduto do combo não volta. Prova: cenário 174, bloco 4; vitest "o banco devolve o principal,
    o outro produto do combo e as escolhas, e nada fica para conferir".
 5. Uma vez só: cancelar de novo é recusado com GMC01 e não devolve; a devolução repetida por dentro não soma;
-   a baixa da fila que chega depois do cancelamento com a chave da venda não desconta. Prova: cenário 173,
+   a baixa da fila que chega depois do cancelamento com a chave da venda não desconta. Prova: cenário 174,
    bloco 5; vitest
    "cancelar de novo (GMC01 da função nova) não devolve nada e pede para conferir, como antes".
-6. A venda do delivery volta pelo mesmo caminho, com combo, e o subproduto não volta. Prova: cenário 173,
+6. A venda do delivery volta pelo mesmo caminho, com combo, e o subproduto não volta. Prova: cenário 174,
    bloco 6.
 7. A venda sem baixa ligada e a baixa de antes da migration não devolvem nada sozinhas e vão para conferir.
-   Prova: cenário 173, bloco 7; vitest "venda antiga, gravada sem a composição e sem baixa ligada" e
+   Prova: cenário 174, bloco 7; vitest "venda antiga, gravada sem a composição e sem baixa ligada" e
    "produto que o banco não sabe quanto saiu vira pendência a conferir, com o nome".
 8. Outro estabelecimento não cancela nem recebe nada; a baixa forjada em outra loja com a chave da venda não
-   volta. Prova: cenário 173, bloco 8.
+   volta. Prova: cenário 174, bloco 8.
 9. Senha errada, garçom e mensalidade bloqueada não cancelam nem devolvem; a função da devolução fica fechada
-   ao app; o visitante não chama o cancelamento. Prova: cenário 173, bloco 9; a conferência no fim da
+   ao app; o visitante não chama o cancelamento. Prova: cenário 174, bloco 9; a conferência no fim da
    migration.
-10. A baixa do subproduto também registra o que saiu. Prova: cenário 173, bloco 10.
+10. A baixa do subproduto também registra o que saiu. Prova: cenário 174, bloco 10.
 11. A chave que o app calcula é a que o banco refaz. Prova: `chaveDaBaixa.test.js` (md5 do Node e o valor
-    do Postgres) e cenário 173, bloco 11.
+    do Postgres) e cenário 174, bloco 11.
 12. A venda que não foi cancelada não devolve; o produto sem a linha de estoque vai para conferir, sem
-    devolução gravada. Prova: cenário 173, bloco 12.
+    devolução gravada. Prova: cenário 174, bloco 12.
 13. A baixa da venda leva a chave da venda e do produto, a mesma no reenvio da fila e no Receber repetido;
     sem a venda, uma chave nova. Prova: vitest "AppContext, a baixa da venda ligada à venda (rodada 295)".
 14. Em nenhum caminho o app dá entrada no cancelamento: sem a função nova, sem as duas funções e com a
-    devolução que falhou, os produtos vão para conferir. Prova: vitest "banco sem a 20270406...", "banco
+    devolução que falhou, os produtos vão para conferir. Prova: vitest "banco sem a 20270412...", "banco
     antes da 20270203..." e "a devolução que falhou no banco...".
 15. O retorno mantém o formato que a janela lê. Prova: vitest "sem nota autorizada, o retorno diz que não há
     nota para cancelar" (igualdade exata, inalterado) e os novos com `toEqual`.
@@ -198,7 +198,7 @@ O que muda:
    venda do balcão e do celular continua com a chave aleatória, e o cancelamento dela manda conferir em vez
    de devolver; nunca cria unidade). Entre o deploy e a migration, o app novo recebe PGRST202 da função
    nova, cancela pela `cancelar_venda_fechada` e manda conferir os produtos da venda, sem dar entrada.
-2. **Logo depois, a migration** `20270406_estoque_devolve_o_que_saiu.sql`. As baixas feitas antes dela ficam
+2. **Logo depois, a migration** `20270412_estoque_devolve_o_que_saiu.sql`. As baixas feitas antes dela ficam
    com `saiu` nulo: o cancelamento delas manda conferir.
 3. Pedir para **tocar em "Atualizar" no aviso de versão nova** em todo aparelho que estava aberto antes do
    deploy (ou fechar todas as janelas do app e abrir de novo). **Só recarregar não troca a versão**: o app é
@@ -213,14 +213,14 @@ O que muda:
 ## Resultado do build (2026-12-24)
 17 de 17 critérios em sim, com a ressalva do PDV (seção "Fora do território"): sem a linha de lá, os
 critérios 2 a 5 valem para a venda do delivery e, na venda do balcão e do celular, o cancelamento manda
-conferir em vez de devolver. Vistos falhando antes da correção, pelo motivo certo: o cenário 173, sem a
+conferir em vez de devolver. Vistos falhando antes da correção, pelo motivo certo: o cenário 174, sem a
 migration, parou em "FALHOU: 1. a baixa com saldo zero registra que nada saiu do saldo (o defeito: guardava
 só a quantidade pedida)"; no vitest, 13 testes do cancelamento (a entrada pelo app, a função nova
 inexistente) e 3 da baixa ligada à venda (chave aleatória); as regras novas não carregavam. No cenário 8,
 a baixa de produto de outra loja é recusada pela trava da `20270208`, e a conferência foi escrita assim.
 Testes novos: 34 no vitest (8 em `chaveDaBaixa`, 15 em `devolucaoDaVenda`, 5 da baixa ligada à venda e 6
 do cancelamento), mais 5 do cancelamento reescritos para o caminho novo e 2 com a chamada conferida pelo nome
-novo; e 49 conferências no cenário 173.
+novo; e 49 conferências no cenário 174.
 `npm run lint` sem erro; `npm run build` limpo; `npm run cenarios-banco` 2844 conferências, 0 falhas, com a
 migration nova aplicando duas vezes. `npm test`: 11333 de 11338 verdes; das 5 falhas, 4 são tempo esgotado
 de 5 segundos com a máquina carregada (carga 34), que passam com mais tempo e não tocam no que esta rodada
@@ -292,7 +292,7 @@ entra. Como ler as colunas:
   janela. A coluna cobre a nota que tenha dado entrada com chave por outro caminho; essas linhas vêm por
   último.
 
-Conferida no cenário de banco 173, bloco 14, que roda esta consulta exatamente como está aqui
+Conferida no cenário de banco 174, bloco 14, que roda esta consulta exatamente como está aqui
 (`consulta-do-doc.sh`). A limpeza periódica de `estoque_baixas_aplicadas` (90 dias, comentário da
 `20260830`) apaga a trilha das devoluções mais velhas, se estiver ligada.
 
@@ -392,7 +392,7 @@ A revisão independente pediu um ponto obrigatório e quatro menores. Cada um fo
    (`20261124`, linha 132), e a `entrada_estoque` só grava linha em `estoque_baixas_aplicadas` quando
    recebe chave (`20270216`, `IF p_op_id IS NOT NULL`). O que cai de verdade na janela sem ser devolução é a
    entrada dada à mão com chave (a tela de Estoque antes da `20270211`, o recuo dela, a própria API); o texto
-   da consulta diz isso. A consulta agora roda no cenário 173, bloco 14, exatamente como está no spec.
+   da consulta diz isso. A consulta agora roda no cenário 174, bloco 14, exatamente como está no spec.
 
 ### Critérios de aceite novos
 18. Enquanto o PDV não passar `{ vendaId: sale.id }` na baixa, a suíte reprova, apontando a linha; com a
@@ -401,7 +401,7 @@ A revisão independente pediu um ponto obrigatório e quatro menores. Cada um fo
 19. ESTOQUE.md, a seção 1 deste spec e o cabeçalho da migration não dão a venda do balcão e do celular como
     ligada à baixa enquanto a linha do PDV não entrar. Prova: leitura dos três trechos.
 20. A devolução que falha deixa a venda cancelada, não devolve nada e responde o código do erro, sem a
-    mensagem; a mensagem fica só no log do banco. Prova: cenário 173, bloco 13 (visto falhando antes da
+    mensagem; a mensagem fica só no log do banco. Prova: cenário 174, bloco 13 (visto falhando antes da
     mudança na migration: "FALHOU: 13. a devolução que falhou deixa a venda cancelada e responde o código do
     erro"); a linha `LOG:` conferida no log do Postgres dos cenários.
 21. A devolução que falhou vai para o registro de erros da equipe, com o código, e a que deu certo, ou o
@@ -411,7 +411,7 @@ A revisão independente pediu um ponto obrigatório e quatro menores. Cada um fo
     era chamada).
 22. A consulta dos cancelamentos de antes acha o caso do defeito no topo, lista também o produto que já tinha
     tido entrada (com a marca falsa), marca a entrada com nota no mesmo minuto e deixa de fora a devolução do
-    caminho novo e a venda não cancelada. Prova: cenário 173, bloco 14 (antes do ajuste, a consulta não
+    caminho novo e a venda não cancelada. Prova: cenário 174, bloco 14 (antes do ajuste, a consulta não
     estava no formato que o bloco lê, e o bloco parou em erro).
 23. O comentário da `entradaEstoque` diz o que ela faz hoje. Prova: `CatalogoProvider.jsx`, acima da
     `registrarEntradaNoEstoque`.
@@ -419,10 +419,10 @@ A revisão independente pediu um ponto obrigatório e quatro menores. Cada um fo
 ### Resultado do ajuste
 Critérios 18 a 23 em sim. O critério 18 é, de propósito, uma falha da suíte até a linha do PDV entrar.
 Vistos falhando antes, pelo motivo certo: a guarda do PDV em `useFinalizarPagamento.js:274`; os dois testes
-do reporte (`reportarInconsistencia` não era chamada); o cenário 173 parou em "FALHOU: 13. a devolução que
+do reporte (`reportarInconsistencia` não era chamada); o cenário 174 parou em "FALHOU: 13. a devolução que
 falhou deixa a venda cancelada e responde o código do erro" antes da mudança na migration, e o bloco 14 parou
 em erro antes de a consulta estar no formato novo.
-Testes novos: 5 no vitest (2 da guarda e 3 do reporte) e 7 conferências no cenário 173 (3 no bloco 13 e 4
+Testes novos: 5 no vitest (2 da guarda e 3 do reporte) e 7 conferências no cenário 174 (3 no bloco 13 e 4
 no bloco 14), que passa a ter 56.
 `npm run lint` sem erro; `npm run build` limpo; `npm run cenarios-banco` 2851 conferências, 0 falhas, com a
 20270344 aplicando duas vezes; a linha `LOG:` da devolução que falhou conferida no log do Postgres dos
@@ -452,7 +452,7 @@ B-01 obrigatórios, A-1 e A-2) e a orientação do integrador. Cada ponto foi co
 
 ### O que foi pedido e o que foi feito
 1. **Menor: o `ESTOQUE.md` e a seção 1 contavam como de hoje uma coisa que hoje não acontece.** Confirmado: a
-   marca `baixa_cancelada` é gravada só com a chave `md5('venda:<venda>:produto:<id>')` (`20270406`, linha
+   marca `baixa_cancelada` é gravada só com a chave `md5('venda:<venda>:produto:<id>')` (`20270412`, linha
    421), e a baixa do balcão e do celular, sem a linha do PDV, tem chave aleatória
    (`useFinalizarPagamento.js:274` chama `baixarEstoque(prodId, qtdEstoque)`, e o `CatalogoProvider` usa
    `crypto.randomUUID()` sem a venda). A baixa atrasada dela não encontra a marca e desconta. O delivery nunca
@@ -464,16 +464,16 @@ B-01 obrigatórios, A-1 e A-2) e a orientação do integrador. Cada ponto foi co
    O `ESTOQUE.md` ficou só com a regra (o balcão e o celular mandam conferir até a baixa levar a venda), sem
    caminho de teste nem "quem aplicar a linha atualiza". O passo a passo de quem integra mora só em "Fora do
    território", com as frases exatas dos três lugares. A mensagem de `baixaDaVendaNoPdvGuard.test.js` passou a
-   pedir os mesmos três lugares: o parágrafo do `ESTOQUE.md`, a seção 1 deste spec e o cabeçalho da `20270406`.
+   pedir os mesmos três lugares: o parágrafo do `ESTOQUE.md`, a seção 1 deste spec e o cabeçalho da `20270412`.
 3. **S-1 (segurança, obrigatório): a chave da devolução valia para todos os estabelecimentos.** Confirmado e
-   reproduzido no cenário 173, bloco 15, antes de mexer na migration: a caixa da loja B planta, pela
+   reproduzido no cenário 174, bloco 15, antes de mexer na migration: a caixa da loja B planta, pela
    `baixar_estoque` e com o Pastel dela, a chave `md5('devolucao:<chave da baixa de A>')`; o cancelamento na
    loja A respondia `ja_devolvido`, não devolvia nada e não pedia conferência.
 4. **B-01 (segurança, obrigatório): a marca "já devolvido" aceitava qualquer linha com a chave.** Confirmado no
    mesmo bloco: a caixa da própria loja A, sem senha, planta a chave da devolução pela `baixar_estoque` (com
    outro produto) e pela `entrada_estoque`, e o cancelamento com a senha do gerente respondia `ja_devolvido`.
 
-   **O conserto dos dois (na `20270406`):**
+   **O conserto dos dois (na `20270412`):**
    - A devolução não usa mais chave previsível. A linha dela tem `op_id` sorteado (`gen_random_uuid()`) e
      grava a chave da baixa que devolveu na coluna nova `baixa_op_id`. "Uma vez só" passou a ser o índice
      único `estoque_baixas_aplicadas_uma_devolucao_por_baixa`, em `(tenant_id, baixa_op_id)` só das linhas
@@ -511,22 +511,22 @@ B-01 obrigatórios, A-1 e A-2) e a orientação do integrador. Cada ponto foi co
 24. A chave da devolução é de cada estabelecimento: a linha plantada antes com a chave de antes
     (`md5('devolucao:<chave da baixa>')`), pela loja B ou pela caixa da loja A (pela baixa ou pela entrada),
     não faz o cancelamento responder `ja_devolvido` nem pedir conferência; as três vendas devolvem o que
-    saiu, e cada devolução fica gravada uma vez, na loja A. Prova: cenário 173, bloco 15 (visto falhando antes
+    saiu, e cada devolução fica gravada uma vez, na loja A. Prova: cenário 174, bloco 15 (visto falhando antes
     da mudança na migration, pelo motivo certo: "FALHOU: 15. a chave plantada antes, pela loja B ou pela caixa
     de A, não faz o cancelamento dizer que já tinha voltado", e as duas conferências seguintes).
 25. O que cada caixa plantou mexe só na própria loja: o Pastel da loja B perde só o que a loja B baixou, e o
-    Molho de A vai e volta pela baixa e pela entrada da própria caixa. Prova: cenário 173, bloco 15.
+    Molho de A vai e volta pela baixa e pela entrada da própria caixa. Prova: cenário 174, bloco 15.
 26. Só conta como já devolvida a devolução deste estabelecimento, desta venda e deste produto: a linha de
     devolução da mesma baixa com outro produto não vale, nada volta, o produto vai para conferir e o banco
-    grava a linha `LOG`. Prova: cenário 173, bloco 15 (continuação); a linha `LOG:` conferida no log do
+    grava a linha `LOG`. Prova: cenário 174, bloco 15 (continuação); a linha `LOG:` conferida no log do
     Postgres dos cenários.
 27. A baixa que chega com uma chave que já é de outro estabelecimento é recusada (`23505`), na baixa do
     produto e na do subproduto, e nos dois sentidos (A com a chave que B ocupou, B com a chave de uma baixa de
     A), sem mudar saldo nenhum; o cancelamento da venda de A não conta a linha de B como baixa de A e manda
-    conferir. Prova: cenário 173, bloco 15 (antes, a baixa de A respondia como já aplicada: "FALHOU: 15. a
+    conferir. Prova: cenário 174, bloco 15 (antes, a baixa de A respondia como já aplicada: "FALHOU: 15. a
     baixa de A com a chave que a loja B ocupou é recusada, e não passa como já aplicada").
 28. A devolução repetida por dentro continua sem somar, agora pelo índice único por estabelecimento, e a
-    devolução fica gravada com a baixa que devolveu. Prova: cenário 173, blocos 5 e 2 (o 2 visto falhando antes
+    devolução fica gravada com a baixa que devolveu. Prova: cenário 174, blocos 5 e 2 (o 2 visto falhando antes
     da coluna nova).
 29. O `ESTOQUE.md` diz a regra de hoje (a baixa atrasada só não desconta com a chave da venda; o balcão e o
     celular mandam conferir até a baixa levar a venda) e não tem instrução de integração; a mensagem da guarda
@@ -550,7 +550,7 @@ pela loja B ou pela caixa de A, não faz o cancelamento dizer que já tinha volt
 que saiu", "cada devolução fica gravada uma vez, na loja A", as três recusas da chave de outro
 estabelecimento, "nada mudou na Coca nem no Guardanapo de A" e "a devolução de outro produto com a mesma baixa
 não vale como já devolvida"). Com a migration nova, todas passam.
-Testes novos: 11 conferências no cenário 173 (bloco 15), que passa a ter 67; a do bloco 2 foi reescrita para a
+Testes novos: 11 conferências no cenário 174 (bloco 15), que passa a ter 67; a do bloco 2 foi reescrita para a
 coluna nova. No vitest, nenhum teste novo: a constante da chave em `chaveDaBaixa.test.js` acompanhou a
 renumeração, e a mensagem da guarda do PDV mudou.
 `npm run lint` sem erro; `npm run build` limpo; `npm run cenarios-banco` 2890 conferências, 0 falhas, com o
@@ -579,15 +579,15 @@ A guarda do nome da migration passou a passar.
   2. A seção 1 deste spec: o item "A baixa da venda do balcão e do celular pode ficar ligada à venda, mas
      ainda não fica" e, no item "Uma vez só", a frase "hoje, sem a linha do PDV, a baixa atrasada do balcão
      e do celular tem chave aleatória, não encontra a marca e ainda desconta".
-  3. O cabeçalho da `20270406`, item 3: "que só vale quando o PDV passar a venda para a baixa" e "até lá a
+  3. O cabeçalho da `20270412`, item 3: "que só vale quando o PDV passar a venda para a baixa" e "até lá a
      baixa atrasada deles, com chave aleatória, ainda desconta".
   O resíduo "Sem a linha do PDV" e o critério 18 deixam de valer no mesmo merge.
 - **A linha do PDV: aplicada na integração (2026-12-24).** `useFinalizarPagamento.js` passa
   `{ vendaId: sale.id }` em toda baixa, as 7 asserções do teste dele conferem o terceiro argumento (a primeira
-  confere o id da venda gravada), e o ESTOQUE.md, a seção 1 deste spec e o cabeçalho da `20270406` passaram a
+  confere o id da venda gravada), e o ESTOQUE.md, a seção 1 deste spec e o cabeçalho da `20270412` passaram a
   dar a venda do balcão e do celular como ligada à baixa. O resíduo "Sem a linha do PDV" e o critério 18
   deixaram de valer.
-- **Ordem de publicação, aplicar fora do horário de movimento** (revisão do ajuste 2): a `20270406` confere a
+- **Ordem de publicação, aplicar fora do horário de movimento** (revisão do ajuste 2): a `20270412` confere a
   coluna `saiu` (CHECK) e monta o índice único das devoluções sem `CONCURRENTLY`; enquanto isso, nenhuma baixa
   nem entrada grava. Deve levar segundos, mas aplicar com a loja parada.
 - **TD037** (`docs/09_BACKLOG/tech-debt.md`, da integração): registrar que o motivo de o caixa ter a
@@ -616,3 +616,14 @@ A guarda do nome da migration passou a passar.
 - **O número da migration e do cenário: resolvido no ajuste 2.** A migration virou
   `20270406_estoque_devolve_o_que_saiu.sql` e o cenário virou `173-estoque-devolve-o-que-saiu.sql` (seção
   "Ajuste da revisão (ajuste 2)"); a `migrationsNomeGuard` passa.
+
+## Renumeração na integração com a main de 24/12/2026
+
+Enquanto as rodadas rodavam, a `main` ganhou a `20270331`, a `20270411` (já aplicadas em produção) e o
+cenário `173-venda-sem-valor-invalido.sql`. A migration desta rodada virou
+`20270412_estoque_devolve_o_que_saiu.sql` (`git mv`, com o nome novo no `vigia_aceitar`, no `rodar.sh`, na
+mensagem da guarda do PDV e nos comentários) e o cenário virou `174-estoque-devolve-o-que-saiu.sql`, com o
+sufixo 174 nas funções auxiliares, nos ids e nos logins. Fica um 173 de propósito, na entrada do bloco 11
+(`c1730000-0000-4000-8000-000000000001` e o produto 17301), porque é a mesma entrada que o teste do app
+confere e as duas precisam dar a mesma chave.
+

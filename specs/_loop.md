@@ -14,21 +14,46 @@
   o Voltar.
 - 294, relatórios (g12, g13, g14, g20), `specs/planilha-de-vendas-que-soma.md`. Na integração: o Painel não manda o
   caixa a uma aba que ele não abre, e o item cancelado sai da soma da Qtd.
-- 295, estoque (g2), `specs/cancelar-venda-devolve-o-que-saiu.md`, migration 20270406 e cenário 173: o cancelamento
+- 295, estoque (g2), `specs/cancelar-venda-devolve-o-que-saiu.md`, migration 20270412 e cenário 174: o cancelamento
   devolve só o que a baixa tirou, no banco. Na integração: a linha do PDV que passa a venda para a baixa.
-- 296, combos (g11, g29), `specs/combo-so-de-escolhas.md`, migration 20270407 (renumerada na integração, nasceu
+- 296, combos (g11, g29), `specs/combo-so-de-escolhas.md`, migration 20270413 (renumerada na integração, nasceu
   20270346 e passou por 20270401) e cenário 171: combo só de escolhas, gatilho do combo vazio com trava por
   estabelecimento, add-ons sem jargão. Três ajustes.
+- Junção com a main de 24/12 (rodadas 290 e 291 da outra sessão, migrations 20270331 e 20270411, cenários 172 e
+  173): a 295 virou migration 20270412 e cenário 174, a 296 virou 20270413; a planilha Por dia junta a coluna Outras
+  formas da main com os valores em número da 294.
 - 297, usuários (g1, g15, g16, g17, g21, g22 do login, g27, g28), `specs/usuarios-e-sessao-sem-tranca.md` (nasceu como
   290 e foi renumerada, porque outra sessão usou o 290): administrador sem perder Configurações, login fixo, matriz no
   F5, releitura do cadastro. Dois ajustes. Na integração: dois logins seguidos não deixam a matriz de um
   estabelecimento valer no outro.
 - Verificação com tudo junto: lint sem erro, build limpo, 733 arquivos e 11779 testes, cenários 2967 conferências e 0
-  falhas, com a 20270405, a 20270406 e a 20270407 reaplicando.
-- Backlog: TD037 atualizado; TD079 a TD083 novos. Tipos e schema com as colunas e funções novas.
-- Migrations 20270406 e 20270407 não aplicadas em produção: esperam o dono. A 20270406 fora do horário de movimento
+  falhas, com a 20270405, a 20270412 e a 20270413 reaplicando.
+- Backlog: TD037 atualizado; TD082 a TD086 novos (nasceram TD079 a TD083 e foram renumerados, porque a main
+  usou esses números). Tipos e schema com as colunas e funções novas.
+- Migrations 20270412 e 20270413 não aplicadas em produção: esperam o dono. A 20270412 fora do horário de movimento
   (CHECK e índice não concorrente travam as baixas por um instante).
 
+## Rodadas 290 (TD072) e 291 (TD073), em paralelo: desligado não muda preço nem fiscal, e a venda falsa, 2026-12-24
+- Pedido do dono: "Sim" para os dois consertos. O número 290 saiu igual ao da TD059, feita ao mesmo tempo por outra sessão.
+- 290 (TD072): migration 20270331, cenário 172, spec specs/so-gestao-ativa-muda-cardapio-e-fiscal.md. 51 travas em 17 tabelas e três
+  funções. Na integração: a conferência repetida depois da espera (provada com duas conexões, vista falhando antes), os combos
+  antes de products no bloqueio e a espera de meio segundo.
+- 291 (TD073): spec specs/forma-de-pagamento-estranha.md. Construída só no app; a revisão de segurança achou vizinhos piores (venda
+  com código ou valor inválido que impede o restaurante de fechar o caixa), e dois ajustes trouxeram a migration 20270411 e o
+  cenário 173. Nenhuma venda paga é recusada: os códigos que o app e o delivery geram passam.
+- Aprendizados: reservar número de migration que seja uma data de verdade (20270340 reprova no guarda). O agente de um fluxo não
+  recebe mensagem enquanto roda: o acerto fica para a integração. A descrição de uma conferência não pode ter a palavra ERROR,
+  que o contador dos cenários lê como falha.
+- Falta o dono: autorizar a publicação e, depois do deploy, as consultas e as duas migrations (seção AF das pendências).
+## Trava do Console (20270314) aplicada em produção, 2026-12-24
+- PR #335 mesclado na main em 2026-12-23 depois do CI verde. A migration ficou para o dia seguinte, porque a consulta de antes
+  trouxe um segundo cadastro de plataforma, sem conta de acesso, e o combinado com o dono era parar em qualquer diferença.
+- Antes: um super-admin ativo com conta (`console`), confirmado pelo dono; vigia sem diferença. O dono dizia ter entrado e a última
+  entrada não mudava: era a renovação de uma sessão já aberta, vista em auth.sessions.
+- Depois: só is_super_admin() mudou e só super_admin_ativo_no_cadastro() nasceu, iguais às da migration e com uma versão de cada;
+  dono das funções igual ao da tabela users; vigia sem diferença.
+- Aprendizado: last_sign_in_at só muda com usuário e senha digitados. Para saber se alguém está usando uma conta, olhar
+  a renovação da sessão.
 ## Rodada 290, TD059: as regras de acesso das vendas leem o login uma vez por consulta, 2026-12-24
 - O defeito: as regras de vendas, venda_itens e venda_pagamentos chamavam tenant_atual_id(), o cargo do token e
   assinatura_atual_ativa() uma vez por linha. Com um ano sintético (300 vendas por dia), o Relatório do ano levava

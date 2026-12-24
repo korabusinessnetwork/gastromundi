@@ -17,7 +17,7 @@ import { RECUSAS_DO_COMBO, RECUSA_ABA_ANTIGA } from "../regras/composicaoDoCombo
  */
 
 const RAIZ = process.cwd();
-const ARQUIVO = join(RAIZ, "supabase/migrations/20270407_combo_so_de_escolhas.sql");
+const ARQUIVO = join(RAIZ, "supabase/migrations/20270413_combo_so_de_escolhas.sql");
 const SQL = existsSync(ARQUIVO) ? readFileSync(ARQUIVO, "utf8") : "";
 const SEM_COMENTARIO = SQL.replace(/--.*$/gm, "");
 const INICIO = SEM_COMENTARIO.indexOf("CREATE OR REPLACE FUNCTION public.salvar_combo");
@@ -25,7 +25,7 @@ const CORPO = INICIO < 0 ? "" : SEM_COMENTARIO.slice(INICIO, SEM_COMENTARIO.inde
 const ANTIGA = "public.salvar_combo(uuid, text, bigint, text, numeric, jsonb, jsonb)";
 const NOVA = "public.salvar_combo(uuid, text, bigint, text, numeric, jsonb, jsonb, jsonb)";
 
-describe("salvar_combo, migration 20270407 (combo só de escolhas)", () => {
+describe("salvar_combo, migration 20270413 (combo só de escolhas)", () => {
   it("a migration existe", () => {
     expect(existsSync(ARQUIVO)).toBe(true);
     expect(CORPO).not.toBe("");
@@ -211,11 +211,11 @@ describe("salvar_combo, migration 20270407 (combo só de escolhas)", () => {
   });
 
   it("termina gravando a referência do vigia do banco", () => {
-    expect(SEM_COMENTARIO.trim().endsWith("SELECT public.vigia_aceitar('20270407_combo_so_de_escolhas');")).toBe(true);
+    expect(SEM_COMENTARIO.trim().endsWith("SELECT public.vigia_aceitar('20270413_combo_so_de_escolhas');")).toBe(true);
   });
 
   it("a reaplicação dos cenários de banco inclui a migration", () => {
     const rodar = readFileSync(join(RAIZ, "scripts/cenarios-banco/rodar.sh"), "utf8");
-    expect(rodar).toMatch(/\b20270407_combo_so_de_escolhas\b/);
+    expect(rodar).toMatch(/\b20270413_combo_so_de_escolhas\b/);
   });
 });

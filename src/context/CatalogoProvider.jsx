@@ -274,7 +274,7 @@ export function CatalogoProvider({ children }) {
     // Identidade desta baixa. Gerada UMA vez aqui e repetida no reenvio:
     // é o que faz a RPC reconhecer "já apliquei essa" quando a primeira
     // tentativa gravou mas a resposta se perdeu na queda de conexão.
-    // Rodada 295 (migration 20270406): a baixa da venda leva a chave fixa da
+    // Rodada 295 (migration 20270412): a baixa da venda leva a chave fixa da
     // venda e do produto, que o banco refaz no cancelamento para devolver só o
     // que esta baixa de fato tirou do saldo. Sem a venda, uma chave nova.
     const opId = chaveDaBaixaDaVenda(vendaId, productId) ?? crypto.randomUUID();
@@ -402,7 +402,7 @@ export function CatalogoProvider({ children }) {
   // tela manda só o QUANTO ENTROU e quem soma é o banco, como na
   // entrada_estoque; a diferença é a senha conferida no banco e a trilha.
   // A entradaEstoque acima não é mais usada pelo cancelamento de venda: desde a
-  // rodada 295 (migration 20270406) quem devolve é o banco, na mesma transação
+  // rodada 295 (migration 20270412) quem devolve é o banco, na mesma transação
   // do cancelamento. No app ela só sobra como o recuo daqui de baixo, no banco
   // sem a ajustar_estoque. O motivo que o TD037 dava para o caixa ter a
   // entrada_estoque sem senha era essa devolução; fechá-la para gerente e admin

@@ -65,14 +65,40 @@ export async function existeAlgumaVenda() {
   return { data: data.length > 0, error: null };
 }
 
+// O id da venda é texto livre no banco, e vai no endereço do pedido (rodada 291). O app
+// e o delivery geram 36 letras, e desde a 20270411 o banco só aceita id novo neste formato.
+const ID_NO_FORMATO = /^[A-Za-z0-9_-]{1,64}$/;
+// O mais que um id fora do formato ocupa no endereço, com as aspas: o mesmo que um de 64
+// letras. Com cem por pedido, o endereço fica abaixo de 8 mil letras.
+const MAIOR_NO_ENDERECO = 70;
+
+/** O texto entre aspas, como o PostgREST lê um valor de lista. O `.in` do cliente não escapa a aspa de dentro. */
+const entreAspas = (texto) => `"${String(texto).replace(/["\\]/g, "\\$&")}"`;
+const cabeNoEndereco = (valor) => new URLSearchParams([["", valor]]).toString().length - 1 <= MAIOR_NO_ENDERECO;
+
+/**
+ * As linhas de `tabela` das vendas pedidas. A venda antiga com id fora do formato vai num
+ * pedido à parte, com o id escapado: no meio das outras, um id com aspa e parêntese
+ * encerrava a lista antes da hora, e elas voltavam sem item e sem pagamento, sem erro. A de
+ * id que não cabe no endereço fica sem as linhas dela, em vez de o servidor recusar tudo.
+ */
+async function lerLinhasDasVendas(tabela, colunas, vendaIds) {
+  const ler = (ids, filtrar) => lerEmLotes(ids, (lote) => lerEmPaginas((de, ate) =>
+    filtrar(supabase.from(tabela).select(colunas), lote).order("id", { ascending: true }).range(de, ate)));
+
+  const noFormato = await ler(vendaIds.filter((id) => ID_NO_FORMATO.test(id)), (busca, lote) => busca.in("venda_id", lote));
+  const outros = vendaIds.filter((id) => !ID_NO_FORMATO.test(id)).map(entreAspas).filter(cabeNoEndereco);
+  if (noFormato.error || outros.length === 0) return noFormato;
+  const foraDoFormato = await ler(outros, (busca, lote) => busca.filter("venda_id", "in", `(${lote.join(",")})`));
+  return foraDoFormato.error ? foraDoFormato : { data: [...noFormato.data, ...foraDoFormato.data], error: null };
+}
+
 export function listarItensDasVendas(vendaIds) {
-  return lerItens((colunas) => lerEmLotes(vendaIds, (lote) => lerEmPaginas((de, ate) =>
-    supabase.from("venda_itens").select(colunas).in("venda_id", lote).order("id", { ascending: true }).range(de, ate))));
+  return lerItens((colunas) => lerLinhasDasVendas("venda_itens", colunas, vendaIds));
 }
 
 export function listarPagamentosDasVendas(vendaIds) {
-  return lerEmLotes(vendaIds, (lote) => lerEmPaginas((de, ate) =>
-    supabase.from("venda_pagamentos").select(COLUNAS_PAGAMENTO).in("venda_id", lote).order("id", { ascending: true }).range(de, ate)));
+  return lerLinhasDasVendas("venda_pagamentos", COLUNAS_PAGAMENTO, vendaIds);
 }
 
 /**
@@ -144,12 +170,12 @@ export function cancelarVendaNoBanco(vendaId, { motivo, senha }) {
 }
 
 /**
- * Rodada 295 (migration 20270406): cancela a venda como a cancelarVendaNoBanco
+ * Rodada 295 (migration 20270412): cancela a venda como a cancelarVendaNoBanco
  * e, na mesma transação, devolve ao estoque só o que as baixas da própria venda
  * de fato tiraram do saldo, uma vez só. A resposta é a da cancelar_venda_fechada
  * mais `estoque`: `{ baixas_da_venda, devolvido, nao_saiu, a_conferir,
  * ja_devolvido, sem_baixa }`, ou `{ falhou: true }` quando a devolução falhou e
- * a venda ficou cancelada assim mesmo. Banco sem a 20270406: PGRST202.
+ * a venda ficou cancelada assim mesmo. Banco sem a 20270412: PGRST202.
  */
 export function cancelarVendaDevolvendoEstoqueNoBanco(vendaId, { motivo, senha }) {
   return supabase.rpc("cancelar_venda_devolvendo_estoque", { p_venda_id: vendaId, p_motivo: motivo, p_senha: senha });

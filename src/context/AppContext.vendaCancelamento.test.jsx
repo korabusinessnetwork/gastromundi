@@ -100,7 +100,7 @@ function montarSupabase() {
   // Funções do banco: resposta trocada pelo nome, ex.: `respostas["rpc.cancelar_lancamentos_da_venda"]`.
   // TD035: a função que cancela a venda com a senha aceita, por padrão.
   respostas["rpc.cancelar_venda_fechada"] = { data: { cancelada: true, lancamentos_cancelados: 0 }, error: null };
-  // Rodada 295 (20270406): o app cancela pela função que também devolve o
+  // Rodada 295 (20270412): o app cancela pela função que também devolve o
   // estoque. Ela responde como a cancelar_venda_fechada (as recusas, a senha
   // errada, o GMC01), mais a parte "estoque" quando cancela. Sem resposta
   // própria preparada, responde o que o teste preparou para a
@@ -126,7 +126,7 @@ const chamadasCancelarLancamentos = () =>
   mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "cancelar_lancamentos_da_venda");
 /**
  * Chamadas à função do banco que cancela a venda conferindo a senha (TD035) e,
- * desde a rodada 295, devolve o estoque na mesma transação (20270406).
+ * desde a rodada 295, devolve o estoque na mesma transação (20270412).
  */
 const chamadasCancelarVenda = () =>
   mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "cancelar_venda_devolvendo_estoque");
@@ -137,7 +137,7 @@ const SENHA = "1234";
 const FRASE_SENHA_RECUSADA = "Senha incorreta. Apenas admin ou gerente pode cancelar vendas.";
 
 /**
- * Banco sem a 20270406: a função que devolve o estoque não existe, e o app
+ * Banco sem a 20270412: a função que devolve o estoque não existe, e o app
  * cancela pela cancelar_venda_fechada, sem devolver nada sozinho.
  */
 function semADevolucaoNoBanco() {
@@ -848,7 +848,7 @@ describe("cancelarVendaFechada devolve o que ficou pendente", () => {
   });
 
   // Rodada 295: o produto cuja baixa o banco não sabe quanto tirou (a baixa
-  // de antes da 20270406) não volta sozinho: vira pendência a conferir, com o
+  // de antes da 20270412) não volta sozinho: vira pendência a conferir, com o
   // nome, e vai para o histórico.
   it("produto que o banco não sabe quanto saiu vira pendência a conferir, com o nome", async () => {
     const app = montar();
@@ -1035,7 +1035,7 @@ describe("cancelarVendaFechada, venda relida do banco com combo e escolha (TD038
   const entradas = () => mockSupabase.rpc.mock.calls
     .filter(([nome]) => nome === "entrada_estoque")
     .map(([, args]) => [args.p_produto_id, args.p_delta]);
-  /** O banco (20270406) devolveu o que cada baixa da venda tirou. */
+  /** O banco (20270412) devolveu o que cada baixa da venda tirou. */
   const bancoDevolveuTudo = () => {
     respostas.estoqueDoBanco = {
       baixas_da_venda: 4,
@@ -1123,7 +1123,7 @@ describe("cancelarVendaFechada, venda relida do banco com combo e escolha (TD038
   });
 });
 
-// Rodada 295 (defeito g2 do QA de 24/12/2026, migration 20270406). A baixa da
+// Rodada 295 (defeito g2 do QA de 24/12/2026, migration 20270412). A baixa da
 // venda trava o saldo em zero, e o cancelamento devolvia a quantidade vendida
 // pela entrada_estoque: a venda feita com o saldo zero não tirava nada, e o
 // cancelamento punha 1, uma unidade sem origem. Agora quem devolve é o banco,
@@ -1177,7 +1177,7 @@ describe("cancelarVendaFechada devolve só o que saiu do estoque (rodada 295)", 
     });
   });
 
-  it("banco sem a 20270406: cancela pela função de antes, não dá entrada nenhuma e manda conferir", async () => {
+  it("banco sem a 20270412: cancela pela função de antes, não dá entrada nenhuma e manda conferir", async () => {
     const app = montar();
     await comVendaFechada(app);
     semADevolucaoNoBanco();

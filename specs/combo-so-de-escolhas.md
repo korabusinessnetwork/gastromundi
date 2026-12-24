@@ -9,7 +9,7 @@ Dois defeitos do QA de 24/12/2026, frente de combos:
   numa segunda chamada do navegador (`salvarGrupos`): se ela falhasse, o combo ficava gravado sem as
   escolhas. O que muda:
   - A regra do que um combo precisa ter é uma só, na tela e no banco, com as mesmas frases
-    (`src/features/cardapio/regras/composicaoDoCombo.js` e a migration 20270407).
+    (`src/features/cardapio/regras/composicaoDoCombo.js` e a migration 20270413).
   - `salvar_combo` ganha o parâmetro `p_grupos` e grava o combo, a composição e as escolhas na mesma
     transação. A tela manda tudo numa chamada só e não escreve mais nas tabelas de escolha por fora.
   - A lista de combos diz o que o combo tem: "Sem produto principal · 2 escolhas" em vez de "Produto
@@ -89,7 +89,7 @@ Dois defeitos do QA de 24/12/2026, frente de combos:
   - `tef`: "Liga o PDV à maquininha de cartão, para o valor da venda ir direto para ela."
 
 ## 4. Arquivos
-- `supabase/migrations/20270407_combo_so_de_escolhas.sql` (nova; nasceu como 20270346, número que não era
+- `supabase/migrations/20270413_combo_so_de_escolhas.sql` (nova; nasceu como 20270346, número que não era
   data, e o ajuste a renumerou)
 - `scripts/cenarios-banco/171-combo-so-de-escolhas.sql` (novo) e `scripts/cenarios-banco/rodar.sh` (o
   trecho desta rodada: a migration nova na lista de reaplicação)
@@ -193,7 +193,7 @@ Dois defeitos do QA de 24/12/2026, frente de combos:
 1. Deploy do app primeiro. O app novo funciona com e sem a migration: sem ela, a chamada com os grupos
    volta "função não encontrada" e o app cai no caminho de antes (sete parâmetros e as escolhas depois),
    com o combo só com o principal ainda recusado pelo banco antigo, como hoje.
-2. Depois, a migration `20270407_combo_so_de_escolhas.sql` no SQL Editor. A conferência do fim dela
+2. Depois, a migration `20270413_combo_so_de_escolhas.sql` no SQL Editor. A conferência do fim dela
    recusa o banco em que quem grava o combo (`authenticated`) não pode tomar a trava do gatilho, e o SQL
    Editor, que roda o script numa transação só, desfaz o resto (critério 25). Em produção, lido em
    24/12/2026 pelo integrador, pode: `authenticated` executa a `pg_advisory_xact_lock(bigint)` e a
@@ -230,7 +230,7 @@ Cada ponto foi conferido no código antes de mexer; nenhum foi contestado.
 
 ### O que mudou, ponto a ponto
 - **Renumeração (extra do integrador e ponto 5).** `git mv` de `20270346_combo_so_de_escolhas.sql` para
-  `20270407_combo_so_de_escolhas.sql`, uma data de calendário maior que a última migration (20270406, na integração). O
+  `20270413_combo_so_de_escolhas.sql`, uma data de calendário maior que a última migration (20270412, na integração). O
   nome mudou no `vigia_aceitar`, no trecho desta rodada em `rodar.sh`, na guarda do SQL, neste spec, no
   PDV.md, no cenário 171, na conferência 4 do cenário 10 e nos comentários de `composicaoDoCombo.js`,
   `combos.js`, `gruposEscolha.js`, `ModalCombo.jsx` e `combos.test.js`. O número antigo só aparece
@@ -280,17 +280,17 @@ Cada ponto foi conferido no código antes de mexer; nenhum foi contestado.
   função, o preço em centavos e o preço fixo na edição.
 - **Ponto 4, fora do território.** `scripts/cenarios-banco/10-salvar-combo.sql` (conferência 4) segue
   listado em Arquivos como fora do território da construção. A guarda `src/lib/salvarComboSqlGuard.test.js`
-  continua passando e cobrando o texto da 20261123, que a 20270407 substituiu; `src/lib` não é território
+  continua passando e cobrando o texto da 20261123, que a 20270413 substituiu; `src/lib` não é território
   desta rodada, e a anotação fica como resíduo.
 - **Ponto 6, combo de montar sem opção no dia aparece na vitrine.** Conferido em `combo_indisponivel`, que
   só olha o principal e os outros produtos. Registrado como pendência da rodada do delivery (Resíduos),
   com a categoria que nem existe no cardápio contando como opção no cadastro.
 
 ### Critérios novos
-16. A migration tem nome de data real (20270407), e a guarda do nome das migrations passa. Prova:
+16. A migration tem nome de data real (20270413), e a guarda do nome das migrations passa. Prova:
     `src/lib/migrationsNomeGuard.test.js` (antes do ajuste caía em "20270346_combo_so_de_escolhas.sql:
     20270346 não é uma data de calendário"); na guarda do SQL, "termina gravando a referência do vigia do
-    banco" e "a reaplicação dos cenários de banco inclui a migration"; `rodar.sh` reaplica a 20270407.
+    banco" e "a reaplicação dos cenários de banco inclui a migration"; `rodar.sh` reaplica a 20270413.
 17. O preço que arredonda para zero centavo é recusado na tela e no banco, também pela aba antiga, e meio
     centavo vira R$ 0,01. Prova: `composicaoDoCombo.test.js` ("preço que arredonda para zero centavo é
     recusado, como o banco grava"); guarda do SQL ("o preço é conferido já arredondado ao centavo, como a
@@ -557,7 +557,7 @@ desligado e apagado no fim): 2871 conferências, 0 falhas, com a 20270407 aplica
   cuja escolha obrigatória não tem opção disponível aparece na vitrine e só é recusado no fechamento do
   pedido (bloco 9). Chegam a esse estado: as opções pausadas no dia, a categoria que não existe no
   cardápio, o produto que era a única opção excluído do cadastro (a cascata passa pelo gatilho de
-  propósito, bloco 11) e o combo vazio gravado antes da 20270407. A correção é de lógica, não de formato:
+  propósito, bloco 11) e o combo vazio gravado antes da 20270413. A correção é de lógica, não de formato:
   `combo_indisponivel` passar a dar verdadeiro para esse combo, com a regra de `composicaoDoCombo`.
   Consulta só de leitura que acha o combo vazio no banco:
 
@@ -574,7 +574,7 @@ desligado e apagado no fim): 2871 conferências, 0 falhas, com a 20270407 aplica
                    ELSE EXISTS (SELECT 1 FROM public.grupo_escolha_itens gei WHERE gei.grupo_id = ge.id)
               END);
   ```
-- **`src/lib/salvarComboSqlGuard.test.js`** segue cobrando o texto da 20261123, que a 20270407 substituiu
+- **`src/lib/salvarComboSqlGuard.test.js`** segue cobrando o texto da 20261123, que a 20270413 substituiu
   (inclusive a regra antiga "jsonb_array_length(v_subs) + jsonb_array_length(v_prods) = 0"). Passa, mas
   não guarda mais a função em vigor. Numa rodada que possa mexer em `src/lib`, anotar ali que a guarda
   atual é `comboSoDeEscolhasSqlGuard.test.js`.
@@ -596,4 +596,12 @@ desligado e apagado no fim): 2871 conferências, 0 falhas, com a 20270407 aplica
 - **A leitura em produção da trava** (ponto menor da revisão do terceiro ajuste): o passo 2 da seção 7 dizia que
   quem grava pode tomar a trava, mas só a `pg_advisory_xact_lock` tinha sido lida. Lida também a
   `hashtextextended(text, bigint)` em 24/12/2026, só leitura: `authenticated` executa as duas.
+
+## Renumeração na integração com a main de 24/12/2026
+
+A `main` ganhou a `20270331` e a `20270411` (já aplicadas em produção) enquanto as rodadas rodavam. A
+migration desta rodada virou `20270413_combo_so_de_escolhas.sql` (`git mv`, com o nome novo no
+`vigia_aceitar`, no `rodar.sh`, na guarda do SQL, no cenário 171 e nos comentários), depois da
+`20270412` do estoque (rodada 295). A `20270331` pôs regras de gestão ativa em `combos`,
+`combo_produtos` e `combo_subprodutos`; o cenário 171 roda com elas no mesmo banco.
 

@@ -1,5 +1,5 @@
 // O que um combo precisa ter para ser salvo (rodada 296, g11 do QA de
-// 24/12/2026). A tela e o banco (`salvar_combo`, migration 20270407) aceitam
+// 24/12/2026). A tela e o banco (`salvar_combo`, migration 20270413) aceitam
 // exatamente o mesmo: a regra roda sobre os mesmos argumentos que vão para o
 // banco, e o banco levanta as mesmas frases (comboSoDeEscolhasSqlGuard cobra).
 //

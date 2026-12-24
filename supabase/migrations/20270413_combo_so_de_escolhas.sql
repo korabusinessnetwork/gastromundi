@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270407 · Combo só de escolhas: a tela e o banco aceitam o mesmo combo,
+-- 20270413 · Combo só de escolhas: a tela e o banco aceitam o mesmo combo,
 --            e as escolhas gravam junto com ele. E os add-ons sem jargão.
 --            (rodada 296, g11 e g29 do QA de 24/12/2026)
 --
@@ -252,7 +252,7 @@ REVOKE ALL ON FUNCTION public.salvar_combo(uuid, text, bigint, text, numeric, js
 GRANT EXECUTE ON FUNCTION public.salvar_combo(uuid, text, bigint, text, numeric, jsonb, jsonb, jsonb) TO authenticated;
 
 COMMENT ON FUNCTION public.salvar_combo(uuid, text, bigint, text, numeric, jsonb, jsonb, jsonb) IS
-  'Grava o combo, a composição e, quando p_grupos vem, as escolhas, numa transação só. Recusa o combo sem nada fixo e sem escolha que garanta alguma coisa. Roda com as permissões de quem chama. 20270407.';
+  'Grava o combo, a composição e, quando p_grupos vem, as escolhas, numa transação só. Recusa o combo sem nada fixo e sem escolha que garanta alguma coisa. Roda com as permissões de quem chama. 20270413.';
 
 -- ── O combo não fica vazio por fora da função (ajuste da revisão) ──
 -- As policies deixam o gerente gravar direto nas cinco tabelas, e isso é de
@@ -339,7 +339,7 @@ $$;
 REVOKE ALL ON FUNCTION public.combo_nao_fica_vazio() FROM PUBLIC, anon;
 
 COMMENT ON FUNCTION public.combo_nao_fica_vazio() IS
-  'Gatilho de restrição adiado: no fim da transação, recusa o combo que ficou sem nada fixo e sem escolha que garanta alguma coisa por gravação direta nas tabelas. A mesma regra e as mesmas frases de salvar_combo. 20270407.';
+  'Gatilho de restrição adiado: no fim da transação, recusa o combo que ficou sem nada fixo e sem escolha que garanta alguma coisa por gravação direta nas tabelas. A mesma regra e as mesmas frases de salvar_combo. 20270413.';
 
 DROP TRIGGER IF EXISTS combo_nao_fica_vazio ON public.combos;
 CREATE CONSTRAINT TRIGGER combo_nao_fica_vazio
@@ -444,4 +444,4 @@ END
 $conf$;
 
 -- ── Referência do vigia do banco ──────────────────────────────────
-SELECT public.vigia_aceitar('20270407_combo_so_de_escolhas');
+SELECT public.vigia_aceitar('20270413_combo_so_de_escolhas');
