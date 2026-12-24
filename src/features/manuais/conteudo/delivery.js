@@ -77,8 +77,9 @@ export const MANUAIS = [
         titulo: "Cardápio online sempre em dia",
         passos: [
           "Ligue “Publicar produto novo automaticamente” para todo produto novo do cadastro já entrar no cardápio online.",
-          "Ligue “Desabilitar no cadastro tira do cardápio online” para o produto desabilitado no cadastro sair também do delivery, e voltar junto quando for reabilitado.",
+          "Ligue “Desabilitar no cadastro tira do cardápio online” para a chave do produto no Delivery desligar junto quando ele for desabilitado no cadastro, e ligar de novo quando for reabilitado.",
         ],
+        dica: "Com a opção ligada ou desligada, o produto desabilitado no cadastro sai do cardápio online, porque o site só mostra o que está à venda no PDV. A opção decide só o que acontece com a chave dele no Delivery.",
       },
     ],
   },
