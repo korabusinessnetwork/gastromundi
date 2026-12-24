@@ -5,6 +5,7 @@ import { rotaInicialPermitida } from "@/features/sessao/regras/navegacaoInicial"
 import UpgradeNecessario from "@/components/desktop/UpgradeNecessario";
 import AssinaturaBloqueada from "@/components/desktop/AssinaturaBloqueada";
 import SemAcesso from "@/components/desktop/SemAcesso";
+import ConferindoAcesso from "@/features/sessao/componentes/ConferindoAcesso";
 
 /**
  * PrivateRoute — redireciona para /login se não autenticado.
@@ -52,6 +53,13 @@ export default function PrivateRoute({ children, requiredPermission, requiredMod
   // abre para quem tem a permissão de alguma seção dela).
   const exigidas = requiredPermission == null ? [] : [].concat(requiredPermission);
   if (exigidas.length && !exigidas.some((p) => currentUser.permissions?.[p])) {
+    // Rodada 290 (g17): com a carga do estabelecimento em andamento, a falta
+    // da permissão ainda não é certa. As permissões da aba podem ser de antes
+    // de o administrador mudar a matriz "Permissões por cargo", e a sessão é
+    // relida na abertura. Redirecionar agora tirava quem pode (o caixa com
+    // Cadastro de produtos voltava para a Frente de Caixa no F5 do Delivery);
+    // mostrar a tela abriria o que talvez não possa. Espera a carga.
+    if (loading) return <ConferindoAcesso />;
     // Manda o usuário para a PRIMEIRA rota que ele realmente pode acessar
     // (mesma permissão/módulo da rota de destino), nunca fixo em /app/pdv:
     // um garçom sem 'pdv' era jogado no PDV, que ele também não tinha,

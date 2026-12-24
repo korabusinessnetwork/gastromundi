@@ -7,6 +7,9 @@ import {
   calcularOverride,
   PERMISSION_DESCRICOES,
   ROLE_FEATURES,
+  montarMapaCargos,
+  permissaoFixaDoCargo,
+  ajusteSemPermissaoFixa,
 } from "./roles";
 
 describe("PERMISSION_KEYS / LABELS", () => {
@@ -184,5 +187,67 @@ describe("permissão Jarvas (rodada 218)", () => {
     expect(ROLE_FEATURES.gerente).toContain("Jarvas, o assistente");
     expect(ROLE_FEATURES.admin).toContain("Jarvas, o assistente");
     expect(ROLE_FEATURES.caixa).not.toContain("Jarvas, o assistente");
+  });
+});
+
+// Rodada 290 (g1): o único administrador desmarcava Configurações no próprio
+// cadastro, salvava e perdia a tela de Usuários. Só uma correção no banco
+// devolvia o acesso. A coluna do administrador na matriz por cargo já era
+// travada; o ajuste por pessoa passa a ser também.
+describe("o administrador nunca perde Configurações (rodada 290)", () => {
+  it("o ajuste por pessoa que tira Configurações do administrador não vale", () => {
+    const efetivo = mesclarPermissoes(getPermissions("admin"), { configuracoes: false }, "admin");
+    expect(efetivo.configuracoes).toBe(true);
+  });
+
+  it("os outros ajustes do administrador continuam valendo", () => {
+    const efetivo = mesclarPermissoes(getPermissions("admin"), { configuracoes: false, financeiro: false }, "admin");
+    expect(efetivo.financeiro).toBe(false);
+    expect(efetivo.configuracoes).toBe(true);
+  });
+
+  it("nem a linha do administrador na matriz do estabelecimento tira Configurações", () => {
+    const mapa = montarMapaCargos([{ role: "admin", permissions: { configuracoes: false } }]);
+    expect(mapa.admin.configuracoes).toBe(true);
+  });
+
+  it("para os outros cargos, o ajuste por pessoa continua tirando Configurações", () => {
+    const efetivo = mesclarPermissoes({ ...getPermissions("gerente"), configuracoes: true }, { configuracoes: false }, "gerente");
+    expect(efetivo.configuracoes).toBe(false);
+  });
+
+  it("só Configurações é fixa, e só para o administrador", () => {
+    expect(permissaoFixaDoCargo("admin", "configuracoes")).toBe(true);
+    expect(permissaoFixaDoCargo("admin", "financeiro")).toBe(false);
+    expect(permissaoFixaDoCargo("gerente", "configuracoes")).toBe(false);
+    expect(permissaoFixaDoCargo("constructor", "configuracoes")).toBe(false);
+  });
+
+  it("o ajuste gravado do administrador perde a chave fixa, e o que sobra vazio volta a seguir o cargo", () => {
+    expect(ajusteSemPermissaoFixa("admin", { configuracoes: false })).toBeNull();
+    expect(ajusteSemPermissaoFixa("admin", { configuracoes: false, financeiro: false })).toEqual({ financeiro: false });
+    expect(ajusteSemPermissaoFixa("gerente", { configuracoes: true })).toEqual({ configuracoes: true });
+    expect(ajusteSemPermissaoFixa("admin", null)).toBeNull();
+  });
+});
+
+// A matriz do estabelecimento sobre o padrão do roles.js. Morava dentro da carga
+// (CoordenacaoDaCarga) e passou a ser lida também ao abrir a sessão (rodada 290).
+describe("montarMapaCargos", () => {
+  it("sem linhas, cada cargo fica com o padrão", () => {
+    const mapa = montarMapaCargos([]);
+    for (const cargo of ["admin", "gerente", "caixa", "garcom"]) expect(mapa[cargo]).toEqual(getPermissions(cargo));
+  });
+
+  it("a linha do estabelecimento muda só as chaves que traz", () => {
+    const mapa = montarMapaCargos([{ role: "caixa", permissions: { produtos: true } }]);
+    expect(mapa.caixa.produtos).toBe(true);
+    expect(mapa.caixa.pdv).toBe(true);
+    expect(mapa.gerente).toEqual(getPermissions("gerente"));
+  });
+
+  it("linha sem cargo é ignorada, e lista ausente é o mesmo que vazia", () => {
+    expect(montarMapaCargos([{ permissions: { pdv: false } }]).caixa.pdv).toBe(true);
+    expect(montarMapaCargos(null).garcom).toEqual(getPermissions("garcom"));
   });
 });

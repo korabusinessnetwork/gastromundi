@@ -81,7 +81,7 @@ export async function verificarSenhaUsuario(username, password) {
 
 /**
  * Chama a Edge Function `manage-user`. NUNCA rejeita: devolve sempre
- * `{ data }` ou `{ error: <texto> }`, que é o contrato que todos os chamadores
+ * `{ data }` ou `{ error: <texto>, status? }`, que é o contrato que todos os chamadores
  * já assumem (`const { error } = await criarAuthUsuario(...)`).
  *
  * Antes, três caminhos escapavam como exceção: `fetch` sem rede, um corpo que
@@ -111,7 +111,9 @@ async function chamarEdge(body) {
   } catch {
     /* corpo vazio ou não-JSON: decide pelo status abaixo */
   }
-  if (!res.ok) return { error: json?.error ?? `Erro na Edge Function (HTTP ${res.status}).` };
+  // O status vai junto (rodada 290): 401 e 403 são recusa por permissão, e a
+  // tela pede à sessão que releia o cadastro de quem está logado.
+  if (!res.ok) return { error: json?.error ?? `Erro na Edge Function (HTTP ${res.status}).`, status: res.status };
   return { data: json };
 }
 

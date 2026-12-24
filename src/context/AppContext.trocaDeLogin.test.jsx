@@ -201,8 +201,17 @@ describe("a resposta que chega depois da saída não é de quem entrou (rodada 2
 
   /** O gerente entra no A com as respostas presas e sai antes de elas chegarem. */
   async function sairComACargaACaminho(app, alvos) {
-    const presas = alvos.map((alvo) => banco.prender(alvo));
+    // Desde a rodada 290 o login lê a matriz "Permissões por cargo" junto com o
+    // cadastro: essa leitura passa, e só a da carga fica presa, como antes.
+    const daMatriz = alvos.includes("role_permissions") ? banco.prender("role_permissions") : null;
+    const presas = alvos.filter((alvo) => alvo !== "role_permissions").map((alvo) => banco.prender(alvo));
     await act(async () => { app.current.useSessao.login("gerente-a", "SenhaCerta#123"); });
+    if (daMatriz) {
+      for (let i = 0; i < 50 && daMatriz.quantas() === 0; i += 1) await act(async () => { await Promise.resolve(); });
+      expect(daMatriz.quantas()).toBe(1);
+      daMatriz.soltar();
+      presas.push(banco.prender("role_permissions"));
+    }
     await respirar();
     expect(app.current.useSessao.currentUser?.name).toBe("Gerente do A");
     expect(presas.every((p) => p.quantas() > 0)).toBe(true);

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
-import { getPermissions, mesclarPermissoes, ROLES } from "@/constants/roles";
+import { getPermissions, mesclarPermissoes, montarMapaCargos } from "@/constants/roles";
 import { useSessaoCarga, COLUNAS_USERS } from "@/context/SessaoProvider";
 import { useSessao } from "@/context/SessaoContext";
 import { useOfflineCarga } from "@/context/OfflineProvider";
@@ -77,20 +77,9 @@ function esperarFilaHidratada() {
 }
 
 
-// Monta o mapa de permissões por cargo CIENTE do tenant: parte do default
-// do roles.js (fallback white-label, decisão 017) e mescla por cima as
-// linhas customizadas da tabela role_permissions daquele estabelecimento.
-// Cargo sem linha no banco = mantém o default. Puro e estável (nível de
-// módulo) para poder ser chamado no bootstrap com os dados recém-buscados.
-function montarMapaCargos(rows) {
-  const mapa = {};
-  for (const role of Object.keys(ROLES)) mapa[role] = { ...getPermissions(role) };
-  for (const row of rows || []) {
-    if (!row?.role) continue;
-    mapa[row.role] = mesclarPermissoes(getPermissions(row.role), row.permissions);
-  }
-  return mapa;
-}
+// O mapa de permissões por cargo ciente do estabelecimento (`montarMapaCargos`)
+// mora em src/constants/roles.js desde a rodada 290: a sessão também o monta, ao
+// ler o cadastro de quem entra.
 
 /**
  * A coordenação do app (tarefa 2.10 do plano de refatoração): a CARGA do
@@ -407,7 +396,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         // permissions = mapa EFETIVO (cargo do tenant ⊕ override). Consumidores
         // (PrivateRoute/Sidebar/...) leem sempre o efetivo.
         permissoesOverride: u.permissions ?? null,
-        permissions: mesclarPermissoes(mapaCargos[u.role] || getPermissions(u.role), u.permissions),
+        permissions: mesclarPermissoes(mapaCargos[u.role] || getPermissions(u.role), u.permissions, u.role),
       })));
       if (fechamentosData)         cargaCaixa.definirFechamentos(fechamentosData.map(r => r.data));
 

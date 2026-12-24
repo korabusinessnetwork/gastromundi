@@ -13,6 +13,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, act, screen } from "@testing-library/react";
 import { Routes, Route } from "react-router-dom";
+import { readFileSync } from "fs";
+import { resolve } from "path";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -249,5 +251,42 @@ describe("LoginPage, conta da plataforma na porta do estabelecimento (Run 5, lev
 
     expect(screen.getByText("PAINEL DA PLATAFORMA")).toBeInTheDocument();
     expect(appMock.logout).not.toHaveBeenCalled();
+  });
+});
+
+// Rodada 290 (g27 e g22): os rótulos Usuário e Senha não estavam ligados aos
+// campos (o leitor de tela lia só o texto de exemplo), e o botão Mostrar senha
+// tinha cerca de 25 px de área de toque. O design system pede 44 x 44 px em
+// interface de toque (docs/02_DESIGN_SYSTEM/ESPACAMENTOS.md).
+describe("LoginPage, campos com rótulo e olho com alvo de toque (rodada 290)", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    setAppMock({ currentUser: null, login: vi.fn(() => Promise.resolve({ ok: true })) });
+  });
+
+  it("os rótulos Usuário e Senha dão nome aos campos", async () => {
+    await abrir();
+    expect(screen.getByLabelText("Usuário")).toBe(screen.getByPlaceholderText("Digite seu usuário"));
+    expect(screen.getByLabelText("Senha")).toBe(screen.getByPlaceholderText("Digite sua senha"));
+  });
+
+  it("o botão Mostrar senha continua fora do rótulo, com nome próprio", async () => {
+    await abrir();
+    const olho = screen.getByRole("button", { name: "Mostrar senha" });
+    expect(olho.closest("label")).toBeNull();
+    fireEvent.click(olho);
+    expect(screen.getByLabelText("Senha")).toHaveAttribute("type", "text");
+  });
+
+  it("o botão do olho tem pelo menos 44 x 44 px, e o campo reserva o espaço dele", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/pages/LoginPage.css"), "utf8");
+    const regra = (seletor) => css.match(new RegExp(`^${seletor.replace(/[.]/g, "\\.")} \\{([^}]*)\\}`, "m"))?.[1] ?? "";
+    const olho = regra(".login-page__olho");
+    expect(olho).toMatch(/min-width:\s*44px/);
+    expect(olho).toMatch(/min-height:\s*44px/);
+    const direita = Number(olho.match(/right:\s*(\d+)px/)?.[1] ?? NaN);
+    const reserva = Number(regra(".login-page__input--senha").match(/padding-right:\s*(\d+)px/)?.[1] ?? NaN);
+    expect(reserva).toBeGreaterThanOrEqual(direita + 44);
   });
 });

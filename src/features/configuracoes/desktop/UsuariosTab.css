@@ -22,3 +22,18 @@
   font-size: var(--fs-sm);
   line-height: var(--lh-sm);
 }
+
+/* O acesso que o cargo sempre tem (rodada 290): o administrador fica com
+   Configurações, e a frase diz por quê, logo abaixo dos acessos. */
+.usuarios-tab__acesso-fixo {
+  margin: 0;
+  color: var(--gm-text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+/* O login não muda depois de criado (rodada 290): o campo da edição é só de
+   leitura, sem o cursor de texto que convida a digitar. */
+.usuarios-tab__login-fixo {
+  cursor: default;
+}

@@ -1,12 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SessaoContext } from "./SessaoContext";
-import { getPermissions, mesclarPermissoes, ROLES } from "@/constants/roles";
+import { getPermissions, mesclarPermissoes, montarMapaCargos, ROLES } from "@/constants/roles";
 import { useIsMobile } from "@/utils/hooks";
 import { obterSessaoAuth, entrarComSenha, sairDoAuth, aoMudarSessaoAuth, naoPedirComoVisitante } from "@/features/sessao/dados/auth";
 import { useInatividade } from "@/features/sessao/hooks/useInatividade";
 import {
-  buscarUsuarioAtivoPorAuth, criarUsuario, atualizarUsuario, excluirUsuario, salvarPermissoesDoCargo
+  buscarUsuarioAtivoPorAuth, criarUsuario, atualizarUsuario, excluirUsuario, salvarPermissoesDoCargo, listarPermissoesDosCargos
 } from "@/features/sessao/dados/usuarios";
+import { recusadaPorPermissao } from "@/features/sessao/regras/recusaDePermissao";
 import { moduloHabilitado, addonHabilitado } from "@/features/tenant/dados/tenant";
 import { emailDoLogin } from "@/lib/tenantSlug";
 import { estabelecimentoDoToken } from "@/lib/tokenSessao";
@@ -19,6 +20,7 @@ import { gerarVariaveisTema, aplicarVariaveisTema, limparVariaveisTema, aplicarT
 import { layoutDoTema, varianteDoHorario, temTrocaAutomatica, variaveisDoLayout, msAteProximaTroca } from "@/layouts";
 import { salvarBrandingCache } from "@/lib/brandingCache";
 import { logAction } from "@/features/auditoria/dados/logger";
+import { vaiParaOHistorico } from "@/features/auditoria/regras/historicoDoOperador";
 import { sanitizeInput } from "@/utils/crypto";
 import { isErroDeRede } from "@/lib/offline/rede";
 import { reportarInconsistencia, setTenantObservabilidade } from "@/lib/observabilidade";
@@ -81,6 +83,9 @@ export function useSessaoCarga() {
   if (!ctx) throw new Error("useSessaoCarga deve ser usado dentro de <SessaoProvider>");
   return ctx;
 }
+
+// O que a releitura do próprio cadastro pode mudar em quem está logado (rodada 290).
+const CAMPOS_DO_MEU_CADASTRO = ["name", "username", "role", "permissoesOverride", "permissions"];
 
 export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponivelRef, children }) {
   const [users,       setUsersLocal]       = useState([]);
@@ -291,15 +296,47 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     setInternetVoltou(true);
   };
 
+  // O cadastro relido de quem está logado (rodada 290, g21) entra na sessão, na
+  // linha dele na lista de usuários (senão a próxima mudança da lista traria o
+  // cargo antigo de volta, pelo efeito [users]) e na sessão guardada da aba.
+  // Sem mudança nenhuma (o normal a cada renovação do token, de hora em hora),
+  // nada é trocado: a sessão, a lista e as telas ficam como estão.
+  const aplicarMeuCadastro = (usuario) => {
+    const naTela = naTelaRef.current;
+    if (naTela?.id === usuario.id
+      && CAMPOS_DO_MEU_CADASTRO.every((campo) => JSON.stringify(naTela[campo]) === JSON.stringify(usuario[campo]))) return;
+    setCurrentUser((atual) => (atual?.id === usuario.id ? { ...atual, ...usuario } : atual));
+    setUsersLocal((lista) => (lista.some((u) => u.id === usuario.id)
+      ? lista.map((u) => (u.id === usuario.id ? { ...u, ...usuario } : u))
+      : lista));
+    if (naTelaRef.current?.id === usuario.id) atualizarUsuarioSessao({ ...naTelaRef.current, ...usuario });
+  };
+
+  // Relê o próprio cadastro: cargo, permissões (com a matriz do estabelecimento)
+  // e se continua ativo. Roda na renovação do token e quando uma gravação volta
+  // recusada por permissão (rodada 290, g21): quem perdeu o cargo de
+  // administrador em outro aparelho deixa de ver as telas de administrador sem
+  // recarregar, e o cadastro desligado leva ao login, como antes. A leitura que
+  // falha (rede) não muda nada. A resposta de quem já saiu é descartada.
   // Fora do aviso do supabase-js: um pedido feito de dentro dele esperaria por ele.
-  const conferirCadastroDesativado = (conta, estabelecimento) => {
+  const conferirMeuCadastro = (conta = usuarioEmUsoRef.current?.auth_id, estabelecimento = tenantIdRef.current) => {
+    if (!conta) return;
     const mesmaSessao = acompanharSessao();
     setTimeout(async () => {
       const { usuario, erro } = await buscarDadosUsuario(conta);
-      if (!mesmaSessao() || usuario || !perfilInativoConfirmado(erro)) return;
+      if (!mesmaSessao()) return;
+      if (usuario) { aplicarMeuCadastro(usuario); return; }
+      if (!perfilInativoConfirmado(erro)) return;
       encerrarSessao();
       await sairNoServidor(estabelecimento);
     }, 0);
+  };
+
+  // A gravação recusada por permissão: o cadastro de quem está logado pode ter
+  // mudado. Devolve o próprio erro, para quem chama seguir como antes.
+  const reconferirSeRecusada = (error) => {
+    if (recusadaPorPermissao(error)) conferirMeuCadastro();
+    return error;
   };
 
   // ── Restaura sessão do Supabase Auth ao carregar ─────────────
@@ -456,7 +493,10 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
         // estabelecimento é o de um cadastro desativado: o servidor não aceita mais
         // nada daqui, e nem sempre com erro (a comanda alterada volta como se tivesse
         // dado certo). Quem confirma é a leitura do cadastro, como ao recarregar.
-        if (!estabelecimentoDoToken(session.access_token)) conferirCadastroDesativado(emUso.auth_id, daqui);
+        // Rodada 290 (g21): na renovação o cadastro é relido sempre. O cargo e as
+        // permissões podem ter mudado em outro aparelho, e a tela seguia com os de
+        // quando a pessoa entrou.
+        if (event === "TOKEN_REFRESHED" || !estabelecimentoDoToken(session.access_token)) conferirMeuCadastro(emUso.auth_id, daqui);
         return;
       }
       if (estabelecimentoDoToken(session.access_token) !== daqui) encerrarSessao();
@@ -474,12 +514,28 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a escuta da autenticação é montada uma vez; ela lê o estado atual pelas referências (`carregarRef`, `tenantIdRef`), e `encerrarSessao` só usa referências e funções de troca de estado
   }, []);
 
+  // A matriz "Permissões por cargo" do estabelecimento, lida junto com o
+  // cadastro (rodada 290). Qualquer erro (tabela ausente antes da migration,
+  // rede) resolve para nenhuma linha: o padrão do roles.js, a mesma escolha da
+  // carga do estabelecimento (buscarRolePermissions, em CoordenacaoDaCarga).
+  async function lerMatrizDosCargos() {
+    try {
+      const { data, error } = await listarPermissoesDosCargos();
+      return error ? [] : (data ?? []);
+    } catch {
+      return [];
+    }
+  }
+
   // Busca nome, role e permissions do usuário pelo auth_id.
-  // No login a matriz do tenant ainda não carregou, então a base é o default
-  // do roles.js; o override do funcionário (users.permissions) é mesclado por
-  // cima. O efeito [users] refina para a matriz do tenant assim que o
-  // bootstrap termina. Resiliente à coluna ausente (migration 20260828 não
-  // aplicada, erro 42703): repete o select sem ela e desliga o override.
+  // Rodada 290 (g17): a matriz do estabelecimento é lida junto, em paralelo, e
+  // a base das permissões é o cargo DESTE estabelecimento. Antes a base era o
+  // padrão do roles.js, e a matriz só chegava com a carga: no F5, a sessão
+  // perdia o que a matriz dava (o caixa com Cadastro de produtos voltava para a
+  // Frente de Caixa no Delivery) e ganhava o que a matriz tirava, até a carga
+  // terminar. O override do funcionário (users.permissions) é mesclado por cima.
+  // Resiliente à coluna ausente (migration 20260828 não aplicada, erro 42703):
+  // repete o select sem ela e desliga o override.
   // Devolve `{ usuario, erro }` em vez de só o usuário: sem o erro, quem chama
   // não consegue separar "não existe usuário ativo com este auth_id" (conta
   // desativada → derrubar a sessão) de "a leitura falhou" (rede instável →
@@ -487,6 +543,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   async function buscarDadosUsuario(authId) {
     const selecionar = (cols) =>
       buscarUsuarioAtivoPorAuth(authId, cols);
+    const matriz = lerMatrizDosCargos();
     let { data, error } = await selecionar("id,name,username,role,auth_id,permissions");
     if (error?.code === "42703") {
       permsColunaIndisponivelRef.current = true;
@@ -494,11 +551,12 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     }
     if (!data) return { usuario: null, erro: error ?? null };
     const override = data.permissions ?? null;
+    const doCargo = montarMapaCargos(await matriz)[data.role] || getPermissions(data.role);
     return {
       usuario: {
         ...data,
         permissoesOverride: override,
-        permissions: mesclarPermissoes(getPermissions(data.role), override),
+        permissions: mesclarPermissoes(doCargo, override, data.role),
       },
       erro: null,
     };
@@ -686,7 +744,11 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     setCurrentUser(userData);
     saveSession(userData);
     retomarTempoReal();
-    logAction(userData.username, "auth:login", { msg: `Login realizado · ${userData.role}`, name: userData.name, role: userData.role });
+    // Rodada 290 (g28): a conta da plataforma não tem estabelecimento, e o banco
+    // recusa a linha do histórico sem ele (403).
+    if (vaiParaOHistorico({ role: userData.role, estabelecimento: tenantIdRef.current })) {
+      logAction(userData.username, "auth:login", { msg: `Login realizado · ${userData.role}`, name: userData.name, role: userData.role });
+    }
     await carregarRef.current();
     return { ok: true };
   };
@@ -704,7 +766,9 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     // Com o token de outra conta, a atividade iria com o nome dela, e a saída no
     // servidor é só deste navegador: ela pode estar trabalhando em outro aparelho.
     const soEsteNavegador = tokenDeOutraConta();
-    if (currentUser && !soEsteNavegador) logAction(currentUser.username, "auth:logout", { msg: "Sessão encerrada", name: currentUser.name, role: currentUser.role });
+    if (currentUser && !soEsteNavegador && vaiParaOHistorico({ role: currentUser.role, estabelecimento: tenantIdRef.current })) {
+      logAction(currentUser.username, "auth:logout", { msg: "Sessão encerrada", name: currentUser.name, role: currentUser.role });
+    }
     // A tela volta para o login na hora — quem clicou em "Sair" não deve
     // esperar a rede para ver que saiu.
     const deQuemSaiu = usuarioEmUsoRef.current ? tenantIdRef.current : null;
@@ -735,10 +799,11 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     const mesmaSessao = acompanharSessao();
     const contaDeQuemPediu = lerContaDoTokenLocal();
     const { data, error } = await criarUsuario(payload, colunasRetornoUsers());
+    if (error) reconferirSeRecusada(error);
     if (data && mesmaSessao()) setUsersLocal(prev => [...prev, {
       ...data,
       permissoesOverride: data.permissions ?? null,
-      permissions: mesclarPermissoes(mapaDoCargo(data.role), data.permissions),
+      permissions: mesclarPermissoes(mapaDoCargo(data.role), data.permissions, data.role),
     }]);
     // Sem erro, a tela cria em seguida a conta de acesso, com a senha digitada e o
     // login guardado na hora. Se já é o de outra pessoa, a conta seria pedida no
@@ -761,14 +826,14 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     // as linhas retornadas, a UI "atualizava" o estado local e fingia
     // sucesso sem nada persistir no banco.
     const { data, error } = await atualizarUsuario(id, payload, colunasRetornoUsers());
-    if (error) return { error };
+    if (error) return { error: reconferirSeRecusada(error) };
     if (!data || data.length === 0) {
       reportarInconsistencia("write afetou 0 linhas", { acao: "updateUser", tabela: "users", id });
       return {
-        error: {
+        error: reconferirSeRecusada({
           code: "no_rows_updated",
           message: "Nenhuma linha atualizada, sem permissão (apenas admin edita usuários) ou usuário inexistente.",
-        },
+        }),
       };
     }
     setUsersLocal(prev => prev.map(u => {
@@ -786,7 +851,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
       return {
         ...merged,
         permissoesOverride: override,
-        permissions: mesclarPermissoes(mapaDoCargo(merged.role), override),
+        permissions: mesclarPermissoes(mapaDoCargo(merged.role), override, merged.role),
       };
     }));
     return { error: null, data };
@@ -798,10 +863,10 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     // supabase-js. Checar as linhas evita sucesso falso (mesmo padrão do
     // updateUser/cancelarVendaFechada).
     const { data, error } = await excluirUsuario(id);
-    if (error) return { error };
+    if (error) return { error: reconferirSeRecusada(error) };
     if (!data || data.length === 0) {
       reportarInconsistencia("write afetou 0 linhas", { acao: "removeUser", tabela: "users", id });
-      return { error: { code: "no_rows_deleted", message: "Nenhuma linha removida, sem permissão (apenas admin remove usuários) ou usuário inexistente." } };
+      return { error: reconferirSeRecusada({ code: "no_rows_deleted", message: "Nenhuma linha removida, sem permissão (apenas admin remove usuários) ou usuário inexistente." }) };
     }
     setUsersLocal(prev => prev.filter(u => u.id !== id));
     return { error: null };
@@ -824,18 +889,18 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     };
     const mesmaSessao = acompanharSessao();
     const { data, error } = await salvarPermissoesDoCargo(payload);
-    if (error) return { error };
+    if (error) return { error: reconferirSeRecusada(error) };
     if (!data || data.length === 0) {
       reportarInconsistencia("write afetou 0 linhas", { acao: "salvarPermissoesCargo", tabela: "role_permissions", role });
-      return { error: { code: "no_rows_updated", message: "Nenhuma linha gravada, só um administrador edita permissões de cargo." } };
+      return { error: reconferirSeRecusada({ code: "no_rows_updated", message: "Nenhuma linha gravada, só um administrador edita permissões de cargo." }) };
     }
     // Gravou, mas quem pediu já saiu: a matriz é a do estabelecimento dele.
     if (!mesmaSessao()) return { error: null };
-    const efetivoCargo = mesclarPermissoes(getPermissions(role), permissoesCompletas);
+    const efetivoCargo = mesclarPermissoes(getPermissions(role), permissoesCompletas, role);
     const novoMapa = { ...rolePermissions, [role]: efetivoCargo };
     setRolePermissionsLocal(novoMapa);
     setUsersLocal(prev => prev.map(u => (
-      u.role !== role ? u : { ...u, permissions: mesclarPermissoes(efetivoCargo, u.permissoesOverride) }
+      u.role !== role ? u : { ...u, permissions: mesclarPermissoes(efetivoCargo, u.permissoesOverride, u.role) }
     )));
     return { error: null };
   };
@@ -885,6 +950,8 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   const updateUserEstavel            = useFuncaoEstavel(updateUser);
   const removeUserEstavel            = useFuncaoEstavel(removeUser);
   const salvarPermissoesCargoEstavel = useFuncaoEstavel(salvarPermissoesCargo);
+  // Sem argumento: a tela só pede a releitura de quem está logado (rodada 290).
+  const conferirMeuCadastroEstavel   = useFuncaoEstavel(() => conferirMeuCadastro());
   const moduloHabilitadoEstavel      = useFuncaoEstavel(moduloHabilitadoNoPlano);
   const addonHabilitadoEstavel       = useFuncaoEstavel(addonHabilitadoNoTenant);
   const valorSessao = useMemo(() => ({
@@ -902,9 +969,10 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     login: loginEstavel, logout: logoutEstavel,
     addUser: addUserEstavel, updateUser: updateUserEstavel, removeUser: removeUserEstavel,
     salvarPermissoesCargo: salvarPermissoesCargoEstavel,
+    conferirMeuCadastro: conferirMeuCadastroEstavel,
   }), [loading, isMobile, currentUser, users, tenant, rolePermissions, aplicarTenantSalvo,
     moduloHabilitadoEstavel, addonHabilitadoEstavel, loginEstavel, logoutEstavel,
-    addUserEstavel, updateUserEstavel, removeUserEstavel, salvarPermissoesCargoEstavel]);
+    addUserEstavel, updateUserEstavel, removeUserEstavel, salvarPermissoesCargoEstavel, conferirMeuCadastroEstavel]);
 
 
   // ── Carga (só a coordenação do AppProvider chama) ───────────────
