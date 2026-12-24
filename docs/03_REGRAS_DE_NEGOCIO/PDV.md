@@ -179,15 +179,19 @@ tela e o banco (`salvar_combo`, migration 20270401) aplicam a mesma regra com
 as mesmas frases (`src/features/cardapio/regras/composicaoDoCombo.js`). A regra
 vale também para quem grava direto nas tabelas do combo: no fim de cada
 gravação, o banco recusa o combo que ficou vazio (gatilho
-`combo_nao_fica_vazio`). Excluir o combo inteiro continua livre, e excluir do
-cadastro um produto que era opção também (o combo pode ficar com a escolha sem
-opção, e aí vale o que está dito abaixo para a escolha que fica sem opção no
-dia).
+`combo_nao_fica_vazio`), também com duas gravações ao mesmo tempo na mesma
+loja: a conferência de uma espera a outra terminar, e a segunda já enxerga o
+que a primeira tirou do combo. Excluir o combo inteiro continua livre, e
+excluir do cadastro um produto que era opção também (o combo pode ficar com a
+escolha sem opção, e aí vale o que está dito abaixo para a escolha que fica sem
+opção no dia).
 
 O preço do combo precisa ser de pelo menos R$ 0,01 depois de arredondado ao
-centavo, como fica guardado: R$ 0,004 é recusado como preço zero. Ao editar um
-combo, o preço fixo abre com o preço que está valendo, e só muda se a pessoa
-mudar.
+centavo, como fica guardado: R$ 0,004 é recusado como preço zero. O preço
+próprio de um produto ou subproduto dentro do combo ("preço para este combo")
+pode ser zero, mas nunca negativo: a tela e o banco recusam, com a mesma frase,
+e pedem para conferir os preços dos itens. Ao editar um combo, o preço fixo
+abre com o preço que está valendo, e só muda se a pessoa mudar.
 
 **O combo, o que vem nele e as escolhas gravam juntos**, numa transação só: ou
 tudo, ou nada, com a migration 20270401 aplicada e a página recarregada. Antes

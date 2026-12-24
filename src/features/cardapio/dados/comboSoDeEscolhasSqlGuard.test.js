@@ -139,6 +139,29 @@ describe("salvar_combo, migration 20270401 (combo só de escolhas)", () => {
       }
     });
 
+    // Segundo ajuste da rodada 296: sem trava, duas requisições ao mesmo tempo
+    // (cada uma apagando uma das duas escolhas obrigatórias) conferiam o combo
+    // no COMMIT vendo a escolha que a outra apagou e ainda não tinha gravado; as
+    // duas passavam e o combo ficava vazio à venda. A trava é do estabelecimento
+    // e de transação (o padrão das outras travas do sistema), tomada antes de
+    // ler o combo: a segunda conferência espera a primeira gravar e já enxerga o
+    // que ela apagou. A trava da linha do combo (FOR NO KEY UPDATE) também
+    // fechava a corrida, mas entrava em impasse com a salvar_combo e com a
+    // exclusão do combo, que já travam a linha e esperam a escolha que a outra
+    // requisição apagou. O cenário 171 (bloco 12) prova as duas coisas com duas
+    // conexões.
+    it("trava o estabelecimento antes de conferir, para duas gravações ao mesmo tempo não esvaziarem o combo", () => {
+      const nulo = GATILHO.indexOf("IF v_combo IS NULL THEN");
+      const loja = GATILHO.indexOf("SELECT c.tenant_id INTO v_tenant FROM public.combos c WHERE c.id = v_combo;");
+      const trava = GATILHO.indexOf("PERFORM pg_advisory_xact_lock(hashtextextended('combo_nao_fica_vazio:' || v_tenant::text, 0));");
+      const conferencia = GATILHO.indexOf("SELECT c.item_principal_id IS NOT NULL");
+      expect(nulo).toBeGreaterThan(-1);
+      expect(loja).toBeGreaterThan(nulo);
+      expect(trava).toBeGreaterThan(loja);
+      expect(conferencia).toBeGreaterThan(trava);
+      expect(GATILHO).not.toMatch(/FOR (NO KEY )?UPDATE/);
+    });
+
     it("dispara no que pode esvaziar o combo, e não na troca de foto, descrição ou chave do site", () => {
       expect(SEM_COMENTARIO).toMatch(/AFTER INSERT OR UPDATE OF item_principal_id ON public\.combos/);
       expect(SEM_COMENTARIO).toMatch(/AFTER DELETE OR UPDATE OF combo_id ON public\.combo_produtos/);

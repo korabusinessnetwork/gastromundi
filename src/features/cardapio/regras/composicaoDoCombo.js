@@ -19,6 +19,9 @@ export const RECUSAS_DO_COMBO = Object.freeze({
   vazio: "O combo está vazio. Escolha o produto principal, adicione outro produto ou subproduto, ou crie uma escolha para o cliente.",
   escolhaObrigatoria: "No combo só de escolhas, ao menos uma escolha precisa ter opções e mínimo 1 ou mais, para o cliente sempre levar alguma coisa.",
   preco: "Informe o preço do combo.",
+  // Segundo ajuste da rodada 296: o campo "preço para este combo" aceita "-5"
+  // digitado, e o banco recusava pela constraint, sem dizer qual campo.
+  precoItem: "Confira os preços dos itens: nenhum pode ser negativo.",
 });
 
 /**
@@ -45,7 +48,8 @@ export function grupoGaranteEscolha(grupo) {
 
 /**
  * A frase da recusa, ou null quando o combo pode ser salvo. A ordem é a do
- * banco: nome, substituir sem principal, o que o combo tem, preço.
+ * banco: nome, substituir sem principal, o que o combo tem, preço, preço dos
+ * itens.
  *
  * @param {object} args - os argumentos de `salvar_combo` (argumentosSalvarCombo)
  * @returns {string|null}
@@ -64,6 +68,8 @@ export function recusaDoCombo(args) {
   // Em centavos, como a coluna guarda (numeric(12,2)) e o banco confere
   // (round(p_preco_total, 2)): 0,004 viraria R$ 0,00 à venda.
   if (!(Math.round(Number(args.p_preco_total) * 100) > 0)) return RECUSAS_DO_COMBO.preco;
+  const itens = [...(args.p_subprodutos ?? []), ...(args.p_produtos ?? [])];
+  if (itens.some((it) => it?.preco_customizado != null && Number(it.preco_customizado) < 0)) return RECUSAS_DO_COMBO.precoItem;
   return null;
 }
 

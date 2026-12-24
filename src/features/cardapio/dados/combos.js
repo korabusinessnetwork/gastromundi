@@ -98,7 +98,8 @@ export function mensagemDeRecusa(error) {
   if (bancoSemAFuncao(error)) return "Não deu para salvar o combo agora. Tente de novo em alguns minutos.";
   // Chave estrangeira: o produto (ou subproduto) foi excluído do cadastro com o combo aberto.
   if (code === "23503") return "Um produto deste combo foi excluído do cadastro. Tire ele do combo e salve de novo.";
-  if (code === "22003") return "Um preço deste combo passou do limite. Confira os valores e salve de novo.";
+  // Estouro de valor: o preço acima do que a coluna guarda, ou a quantidade acima do inteiro.
+  if (code === "22003") return "Um valor deste combo (preço ou quantidade) passou do limite. Confira os valores e salve de novo.";
   return "Não deu para salvar o combo. Tente de novo.";
 }
 

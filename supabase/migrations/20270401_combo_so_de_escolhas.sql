@@ -45,6 +45,11 @@
 --    livres (pg_trigger_depth() = 0 só olha a gravação direta).
 -- 5. (ajuste da revisão) O preço é conferido arredondado ao centavo, como a
 --    coluna guarda: 0,004 viraria R$ 0,00 à venda no PDV.
+-- 6. (segundo ajuste da revisão) O gatilho trava o estabelecimento antes de
+--    conferir: sem isso, duas requisições ao mesmo tempo, cada uma tirando
+--    uma parte do combo, passavam as duas e deixavam o combo vazio.
+-- 7. (segundo ajuste da revisão) O preço próprio negativo de um item é
+--    recusado com a frase da tela, em vez de cair na constraint da tabela.
 --
 -- O DEFEITO (g29)
 -- A semente da 20260718 gravou "(add-on pago, decisão 019)" nas descrições
@@ -153,6 +158,14 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Cada item do combo precisa de quantidade 1 ou mais.' USING ERRCODE = 'P0001';
   END IF;
+  -- (segundo ajuste da revisão) O preço próprio do item caía na constraint
+  -- da tabela (23514), sem dizer qual campo estava errado.
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(v_subs || v_prods) AS e
+    WHERE NULLIF(e->>'preco_customizado', '')::numeric < 0
+  ) THEN
+    RAISE EXCEPTION 'Confira os preços dos itens: nenhum pode ser negativo.' USING ERRCODE = 'P0001';
+  END IF;
 
   -- ── O combo e a composição (o texto da 20261123) ─────────────────
   IF p_combo_id IS NULL THEN
@@ -257,8 +270,9 @@ SECURITY INVOKER
 SET search_path = public
 AS $$
 DECLARE
-  v_combo uuid;
-  v_fixo  boolean;
+  v_combo  uuid;
+  v_tenant uuid;
+  v_fixo   boolean;
 BEGIN
   IF TG_TABLE_NAME = 'combos' THEN
     v_combo := NEW.id;
@@ -270,6 +284,23 @@ BEGIN
   IF v_combo IS NULL THEN
     RETURN NULL;
   END IF;
+
+  -- (segundo ajuste da revisão) Uma conferência por vez em cada loja. Sem
+  -- trava, duas requisições ao mesmo tempo, cada uma tirando uma parte do
+  -- combo, conferiam vendo a parte que a outra tirou e ainda não tinha
+  -- gravado: as duas passavam e o combo ficava vazio. Com a trava, a segunda
+  -- espera a primeira gravar, e as consultas abaixo (cada uma com a foto do
+  -- banco de agora) já enxergam o que ela tirou. A trava é de transação e do
+  -- estabelecimento, como as outras do sistema: a loja B não espera a loja A, e
+  -- quem segura a trava não espera mais nada até gravar. A trava da linha do
+  -- combo (FOR NO KEY UPDATE) também fechava a corrida, mas entrava em impasse
+  -- com a salvar_combo e com a exclusão do combo, que já travam a linha e
+  -- esperam a escolha que a outra requisição apagou (cenário 171, bloco 12).
+  SELECT c.tenant_id INTO v_tenant FROM public.combos c WHERE c.id = v_combo;
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('combo_nao_fica_vazio:' || v_tenant::text, 0));
 
   SELECT c.item_principal_id IS NOT NULL
          OR EXISTS (SELECT 1 FROM public.combo_produtos cp WHERE cp.combo_id = c.id)
@@ -385,6 +416,11 @@ BEGIN
   END IF;
   IF (SELECT prosecdef FROM pg_proc WHERE oid = 'public.combo_nao_fica_vazio()'::regprocedure) THEN
     RAISE EXCEPTION 'combo_nao_fica_vazio passou a rodar como dono.';
+  END IF;
+  SELECT regexp_replace(pg_get_functiondef('public.combo_nao_fica_vazio()'::regprocedure), '--.*', '', 'gn')
+    INTO v_def;
+  IF position('PERFORM pg_advisory_xact_lock(hashtextextended(''combo_nao_fica_vazio:'' || v_tenant::text, 0));' in v_def) = 0 THEN
+    RAISE EXCEPTION 'combo_nao_fica_vazio confere sem a trava do estabelecimento: duas gravações ao mesmo tempo esvaziam o combo.';
   END IF;
 
   IF EXISTS (SELECT 1 FROM public.addons WHERE descricao ~* 'decis[aã]o|add-?on pago') THEN

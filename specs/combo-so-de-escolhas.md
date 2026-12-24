@@ -173,6 +173,12 @@ Dois defeitos do QA de 24/12/2026, frente de combos:
   do deploy grava em duas transações (o combo, e depois as escolhas); se a tela nova salvar no meio e tirar
   tudo o que é fixo, a segunda chamada da aba antiga (apagar as escolhas) é recusada pelo gatilho adiado e
   o combo fica como a tela nova salvou (critério 18). Antes do ajuste, essa chamada esvaziava o combo.
+- **Duas gravações diretas ao mesmo tempo no mesmo combo** (cada uma tirando uma parte): a conferência é
+  uma por vez em cada loja, e a segunda enxerga o que a primeira tirou; a que esvaziaria o combo é
+  recusada (critério 21, segundo ajuste). Antes do segundo ajuste, as duas passavam.
+- **Preço próprio negativo de um item** ("-5" digitado no "preço para este combo"): recusado na tela e no
+  banco com "Confira os preços dos itens: nenhum pode ser negativo." (critério 22). Zero continua
+  valendo.
 - **Preço que arredonda para zero** (0,004): a coluna guarda dois decimais e gravaria R$ 0,00; a tela e o
   banco conferem o preço já arredondado ao centavo (critério 17). Meio centavo vira R$ 0,01 e passa.
 - **Preço NaN**: `numeric` aceita `'NaN'`, e `NaN <= 0` é falso no Postgres; a recusa confere `NaN`
@@ -283,7 +289,8 @@ Cada ponto foi conferido no código antes de mexer; nenhum foi contestado.
     aba antiga; meio centavo passa, como na tela" e "e o meio centavo fica gravado como R$ 0,01").
 18. O combo não fica vazio por fora da `salvar_combo`: o combo criado direto sem nada, apagar as escolhas,
     mínimo 0, tirar a última opção, apagar a categoria e tirar o principal são recusados no fim da
-    gravação, com a frase da tela; na corrida, a aba antiga não apaga as escolhas da tela nova; continuam
+    gravação, com a frase da tela, também com duas gravações ao mesmo tempo (segundo ajuste, critério
+    21); na corrida, a aba antiga não apaga as escolhas da tela nova; continuam
     livres a edição pela função, a aba antiga no combo com algo fixo, os grupos do produto, o liga/desliga
     e a descrição, excluir o combo e excluir do cadastro o produto que era opção. Prova: cenário 171, bloco
     11 (16 conferências); guarda do SQL, "o combo não fica vazio por fora da função" (4 testes); a
@@ -317,6 +324,118 @@ testes, 11360 passando na suíte cheia com a máquina carregada; as 3 falhas for
 arquivos que o ajuste não toca (`LayoutComanda`, `manuaisRotulosGuard` e `telasSemUseApp`), e os três
 passam rodando sozinhos (30 testes). `migrationsNomeGuard` passa. Migration ainda não aplicada no
 Supabase.
+
+## Segundo ajuste da revisão (2026-12-24)
+A revisão independente do ajuste pediu um ponto obrigatório (a corrida de duas gravações ao mesmo tempo
+no gatilho `combo_nao_fica_vazio`) e um menor (as frases do A-2 para o preço negativo de um item e para a
+quantidade estourada). Os dois foram confirmados no código e num Postgres próprio. O ponto obrigatório foi
+corrigido com uma trava diferente da sugerida, pelo motivo e com a prova abaixo. A renumeração da migration
+para 20270401, citada no pedido deste ajuste, já tinha sido feita no primeiro ajuste (`git mv` no commit
+ba8660f): o arquivo `20270346_combo_so_de_escolhas.sql` não existe mais, e nada mudou nisso aqui.
+
+### O que mudou, ponto a ponto
+- **Obrigatório, o combo vazio por duas gravações ao mesmo tempo (corrigido).** Conferido: o gatilho
+  adiado conferia o combo no COMMIT sem travar nada. Em READ COMMITTED, quando duas transações tiram cada
+  uma uma parte do combo, cada conferência ainda vê a parte que a outra tirou, porque a outra não gravou;
+  as duas passam, e o combo fica vazio à venda. Reproduzido num Postgres próprio (porta 56462), com o
+  combo só de escolhas G1 e G2 obrigatórias criado pela `salvar_combo` e duas sessões psql ao mesmo
+  tempo, como gerente da loja A com `SET LOCAL ROLE authenticated`, cada uma apagando uma escolha: 10 de 30
+  combos vazios sem espera, 4 de 20 com `pg_sleep(0.2)` antes do COMMIT. O outro caminho do revisor
+  (tirar o principal e, ao mesmo tempo, apagar a única escolha) deu 4 de 20. As sequências de uma
+  requisição de cada vez continuavam recusadas, como o revisor disse.
+
+  A correção: o gatilho, logo depois de achar o combo, lê o estabelecimento dele e toma
+  `pg_advisory_xact_lock(hashtextextended('combo_nao_fica_vazio:' || v_tenant::text, 0))` antes de
+  conferir. É a trava de transação por estabelecimento, o mesmo padrão das outras travas do sistema
+  (`delivery_freio`, `caixa_retirada`, `chave_pix`, `taxas_pagamento`). A segunda conferência espera a
+  primeira gravar, e as consultas seguintes (cada uma com a foto do banco daquele momento) já enxergam o
+  que a primeira tirou. Com a trava, a mesma sonda deu 0 de 30 sem espera, 0 de 20 com 0,2 s e 0 de 40
+  no caminho do principal com a escolha. A conferência da própria migration recusa o gatilho sem a trava,
+  e a guarda do SQL cobra a linha e a posição dela (depois de achar o combo, antes da primeira consulta da
+  regra), e que o gatilho não trava a linha do combo.
+
+  **Por que não a trava da linha do combo** (`PERFORM 1 FROM public.combos c WHERE c.id = v_combo FOR NO
+  KEY UPDATE`, a sugestão da revisão). Ela também fecha a corrida (0 de 50 na mesma sonda), mas entra em
+  impasse com quem já trava a linha do combo e depois espera uma escolha que a outra requisição apagou.
+  Provado com duas conexões, na sonda e no cenário 171 (bloco 12):
+  - a aba antiga apaga as escolhas (`salvarGrupos`) enquanto a tela nova salva o mesmo combo: a
+    `salvar_combo` trava a linha com o `UPDATE` e espera as escolhas que a aba antiga apagou; a aba
+    antiga, no COMMIT, esperaria a linha. O banco acusa "deadlock detected" e derruba a `salvar_combo`
+    da tela nova, e a aba antiga também é recusada (combo vazio): as duas perdem, e a pessoa da tela nova
+    precisa salvar de novo. Com a trava do estabelecimento, a aba antiga é recusada e a tela nova salva;
+  - excluir o combo enquanto outra requisição tira uma escolha dele: o `DELETE` do combo trava a linha e a
+    cascata espera a escolha; com a trava da linha, a exclusão cai em impasse. Com a do estabelecimento,
+    as duas terminam e o combo sai.
+
+  Quem segura a trava do estabelecimento não espera mais nada até gravar (só lê), então não há ciclo.
+  Também foi descartada a trava de transação por combo (a mesma função com o id do combo na chave): ela
+  ocupa uma entrada da tabela de travas do Postgres por combo tocado, e um POST de milhares de combos com
+  principal tomaria milhares de entradas numa transação só, numa tabela que todas as lojas dividem. A do
+  estabelecimento ocupa uma. O custo é esperar alguns milissegundos quando duas gravações de combo da mesma
+  loja terminam juntas; a loja B não espera a loja A (cenário 171, bloco 12).
+
+  Limite registrado: a garantia vale em READ COMMITTED, que é o nível de toda requisição do PostgREST (não
+  há como pedir outro pela API). Uma sessão direta em REPEATABLE READ conferiria com a foto do começo da
+  transação; isso só está ao alcance de quem tem acesso direto ao banco.
+- **Menor, as frases do A-2 (corrigido).** Conferido: o campo "preço para este combo" do produto ou
+  subproduto é `type=number` com `min=0`, mas aceita "-5" digitado; `precoCustomizado` devolvia -5 e
+  `recusaDoCombo` não conferia preço de item; a `salvar_combo` caía na constraint
+  `combo_produtos_preco_customizado_check` (23514), e a tela mostrava "Não deu para salvar o combo. Tente
+  de novo." a cada clique. E a quantidade 99999999999 dava 22003 ("value is out of range for type
+  integer"), com a tela culpando o preço. Agora:
+  - a tela (`recusaDoCombo`) e a `salvar_combo`, antes de gravar, recusam o preço próprio negativo de um
+    produto ou subproduto do combo com a mesma frase, `RECUSAS_DO_COMBO.precoItem`: "Confira os preços dos
+    itens: nenhum pode ser negativo.". Zero continua valendo, como a constraint aceita. Vale também para a
+    aba antiga (sete parâmetros). As opções das escolhas já não chegavam negativas
+    (`gruposParaGravar` grava acréscimo só quando é maior que zero);
+  - a frase do 22003 passou a "Um valor deste combo (preço ou quantidade) passou do limite. Confira os
+    valores e salve de novo.";
+  - o 23514 não ganhou frase própria em `mensagemDeRecusa`: com a recusa antes, nenhum caminho da tela
+    chega mais a ele, e 23514 é qualquer constraint de verificação (modo, nome, mínimo, máximo), então
+    uma frase de preço poderia mentir. Ele continua caindo na frase genérica.
+
+### Critérios novos
+21. Duas gravações ao mesmo tempo no mesmo combo não o deixam vazio: a conferência da segunda espera a
+    primeira gravar e recusa com a frase da tela; a loja B não espera a trava da loja A; a aba antiga que
+    apaga as escolhas enquanto a tela nova salva, e a exclusão do combo enquanto outra requisição tira uma
+    escolha, terminam sem impasse. Prova: cenário 171, bloco 12 (11 conferências, com duas e três
+    conexões por dblink e a pausa forçada no meio do COMMIT; o mesmo bloco mostra que, sem a trava, a
+    corrida existe, e que a trava da linha do combo cai em impasse); guarda do SQL, "trava o
+    estabelecimento antes de conferir"; a conferência da migration recusa o gatilho sem a trava.
+22. O preço próprio negativo de um produto ou subproduto do combo é recusado na tela e no banco, com a mesma
+    frase, sem gravar nada; zero passa. Prova: `composicaoDoCombo.test.js` ("preço negativo de um item do
+    combo é recusado"), `combos.test.js` ("preço negativo digitado num produto ou subproduto do combo é
+    recusado na tela"), guarda do SQL ("cada recusa da tela é levantada pelo banco com a mesma frase") e
+    cenário 171, bloco 4.
+23. O estouro de valor (22003) diz que pode ser o preço ou a quantidade. Prova: `combos.test.js`
+    (`mensagemDeRecusa`, com o "numeric field overflow" e o "out of range for type integer").
+
+### Vistos falhando antes, pelo motivo certo
+- 4 testes: a regra e os dados não tinham `RECUSAS_DO_COMBO.precoItem` e aceitavam "-5" (`undefined` e
+  `null` no lugar da frase); o 22003 devolvia "Um preço deste combo passou do limite"; a guarda não achava
+  a trava no gatilho (posição -1).
+- Cenário 171 com a migration de antes deste ajuste: caiu em "FALHOU: 4. preço próprio negativo de um
+  produto ou subproduto é recusado com a frase da tela, também pela aba antiga; zero passa" (a recusa
+  vinha como "23514 new row for relation "combo_produtos" violates check constraint"); com essa
+  conferência fora, caiu em "FALHOU: 12. com a trava, a segunda requisição espera a primeira terminar de
+  gravar", e o combo da corrida terminou com 0 escolhas.
+
+### Resultado do segundo ajuste
+3 testes novos (1 nas regras, 1 nos dados e 1 na guarda do SQL) e 1 reescrito nos dados (a frase do
+22003); a guarda "cada recusa da tela é levantada pelo banco com a mesma frase" passou a cobrir também a
+frase nova. 12 conferências novas no cenário 171 (1 no bloco 4 e 11 no bloco 12, que é novo), agora com
+72. `npm run lint` sem erro; `npm run build` limpo; `npm run cenarios-banco` num Postgres próprio (porta
+56462, desligado e apagado no fim): 2867 conferências, 0 falhas, com a 20270401 aplicando duas vezes.
+`npm test`: 698 arquivos e 11366 testes, 11365 passando na suíte cheia com a máquina em carga 20; a falha
+foi tempo esgotado em `manuaisRotulosGuard`, que o ajuste não toca e que passa rodando sozinho (9 testes).
+Migration ainda não aplicada no Supabase.
+
+Para o integrador: é a primeira função `SECURITY INVOKER` do sistema a chamar `pg_advisory_xact_lock`
+(as outras rodam como dono), então quem grava o combo (o papel `authenticated`) executa a trava. A função
+é do próprio Postgres e aberta a todos por padrão, e os cenários provam com o papel `authenticated`; antes
+de aplicar, vale conferir só lendo em produção:
+`SELECT has_function_privilege('authenticated', 'pg_catalog.pg_advisory_xact_lock(bigint)', 'EXECUTE');`
+(tem de dar verdadeiro; falso faria toda gravação de combo ser recusada no COMMIT).
 
 ## Resíduos (registrados, fora desta rodada)
 - **Outros produtos de combo sem principal não baixam estoque**, no PDV (`estoqueDaVenda` filtra o item

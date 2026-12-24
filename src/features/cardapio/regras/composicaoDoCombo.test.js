@@ -103,6 +103,21 @@ describe("recusaDoCombo, o que o combo precisa ter", () => {
     expect(recusaDoCombo(args({ p_preco_total: 0.01 }))).toBeNull();
   });
 
+  it("preço negativo de um item do combo é recusado com a frase que diz o que conferir (segundo ajuste da rodada 296)", () => {
+    // O campo "preço para este combo" aceita "-5" digitado, e o banco recusava
+    // pela constraint, com a tela dizendo só "tente de novo" a cada clique.
+    const frase = "Confira os preços dos itens: nenhum pode ser negativo.";
+    expect(RECUSAS_DO_COMBO.precoItem).toBe(frase);
+    expect(recusaDoCombo(args({ p_produtos: [{ produto_id: 9, quantidade: 1, preco_customizado: -5 }] }))).toBe(frase);
+    expect(recusaDoCombo(args({ p_subprodutos: [{ subproduto_id: "s", quantidade: 1, preco_customizado: -0.01 }] }))).toBe(frase);
+    // Sem preço próprio (nulo) e preço zero continuam valendo, como o banco aceita.
+    expect(recusaDoCombo(args({ p_produtos: [{ produto_id: 9, quantidade: 1, preco_customizado: null }] }))).toBeNull();
+    expect(recusaDoCombo(args({ p_produtos: [{ produto_id: 9, quantidade: 1, preco_customizado: 0 }] }))).toBeNull();
+    // Na ordem do banco: o preço do combo vem antes do preço dos itens.
+    expect(recusaDoCombo(args({ p_preco_total: 0, p_produtos: [{ produto_id: 9, quantidade: 1, preco_customizado: -5 }] })))
+      .toBe(RECUSAS_DO_COMBO.preco);
+  });
+
   it("as frases não têm travessão", () => {
     for (const frase of Object.values(RECUSAS_DO_COMBO)) expect(frase).not.toContain("—");
   });

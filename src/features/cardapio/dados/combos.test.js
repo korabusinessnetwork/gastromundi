@@ -131,9 +131,12 @@ describe("mensagemDeRecusa", () => {
     expect(frase).toBe("Um produto deste combo foi excluído do cadastro. Tire ele do combo e salve de novo.");
   });
 
-  it("preço acima do que o banco guarda vira frase, sem o inglês do banco", () => {
-    expect(mensagemDeRecusa({ code: "22003", message: "numeric field overflow" }))
-      .toBe("Um preço deste combo passou do limite. Confira os valores e salve de novo.");
+  it("preço ou quantidade acima do que o banco guarda vira frase que cita os dois, sem o inglês do banco", () => {
+    // Segundo ajuste da rodada 296: a quantidade 99999999999 também dá 22003
+    // ("value is out of range for type integer"), e a frase culpava o preço.
+    const frase = "Um valor deste combo (preço ou quantidade) passou do limite. Confira os valores e salve de novo.";
+    expect(mensagemDeRecusa({ code: "22003", message: "numeric field overflow" })).toBe(frase);
+    expect(mensagemDeRecusa({ code: "22003", message: "value \"99999999999\" is out of range for type integer" })).toBe(frase);
   });
 
   it("qualquer outro erro técnico vira a frase genérica, nunca a mensagem crua", () => {
@@ -156,6 +159,18 @@ describe("recusaDoCombo", () => {
     expect(recusaDoCombo({ ...MODAL, principal: null, itens: [], itensProd: [], grupos: [soSemProduto] }))
       .toBe(RECUSAS_DO_COMBO.escolhaObrigatoria);
     expect(recusaDoCombo({ ...MODAL, principal: null, itens: [], itensProd: [], grupos: [GRUPO_DO_EDITOR] })).toBeNull();
+  });
+
+  // Segundo ajuste da rodada 296: o campo "preço para este combo" é
+  // type=number com min=0, mas aceita "-5" digitado; o banco recusava pela
+  // constraint e a tela dizia "tente de novo" a cada clique.
+  it("preço negativo digitado num produto ou subproduto do combo é recusado na tela, antes de chamar o banco", () => {
+    const negativoNoProduto = { ...MODAL, itensProd: [{ produto: { id: "9" }, quantidade: 1, usarCustom: true, precoCustom: "-5" }] };
+    const negativoNoSub = { ...MODAL, itens: [{ subproduto: { id: "sub-1" }, quantidade: 1, usarCustom: true, precoCustom: "-0,50" }] };
+    expect(recusaDoCombo(negativoNoProduto)).toBe("Confira os preços dos itens: nenhum pode ser negativo.");
+    expect(recusaDoCombo(negativoNoSub)).toBe("Confira os preços dos itens: nenhum pode ser negativo.");
+    // Desligar o preço próprio volta ao preço de catálogo e passa.
+    expect(recusaDoCombo({ ...negativoNoProduto, itensProd: [{ ...negativoNoProduto.itensProd[0], usarCustom: false }] })).toBeNull();
   });
 });
 

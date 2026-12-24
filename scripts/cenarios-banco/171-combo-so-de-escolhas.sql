@@ -201,6 +201,19 @@ SELECT teste.conferir(teste.recusa171($$SELECT public.salvar_combo(NULL, 'Quase 
 SELECT teste.conferir((SELECT preco_total FROM public.combos WHERE id = teste.combo171('Meio centavo 171')) = 0.01,
   '4. e o meio centavo fica gravado como R$ 0,01, nunca R$ 0,00');
 DELETE FROM public.combos WHERE id = teste.combo171('Meio centavo 171');
+-- Segundo ajuste da revisão: o preço próprio negativo de um item ("-5" digitado
+-- no campo do preço para este combo) caía na constraint da tabela (23514), e a
+-- tela dizia só "tente de novo" a cada clique.
+SELECT teste.conferir(teste.recusa171($$SELECT public.salvar_combo(NULL, 'Item negativo 171', 17101, 'combo', 10, '[]',
+      '[{"produto_id": 17102, "quantidade": 1, "preco_customizado": -5}]', '[]')$$)
+    = 'P0001 Confira os preços dos itens: nenhum pode ser negativo.'
+  AND teste.recusa171($$SELECT public.salvar_combo(NULL, 'Item negativo 171', 17101, 'combo', 10,
+      '[{"subproduto_id": "5a000000-0000-0000-0000-000000000001", "quantidade": 1, "preco_customizado": -0.5}]', '[]')$$)
+    = 'P0001 Confira os preços dos itens: nenhum pode ser negativo.'
+  AND teste.recusa171($$SELECT public.salvar_combo(NULL, 'Item zero 171', 17101, 'combo', 10, '[]',
+      '[{"produto_id": 17102, "quantidade": 1, "preco_customizado": 0}]', '[]')$$) IS NULL,
+  '4. preço próprio negativo de um produto ou subproduto é recusado com a frase da tela, também pela aba antiga; zero passa');
+DELETE FROM public.combos WHERE id = teste.combo171('Item zero 171');
 SELECT teste.conferir(teste.recusa171($$SELECT public.salvar_combo(NULL, '   ', 17101, 'combo', 10, '[]', '[]', '[]')$$)
     = 'P0001 Informe o nome do combo.',
   '4. nome em branco é recusado, como antes');
@@ -510,3 +523,217 @@ SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.products WHERE id = 17101
 SELECT teste.conferir(teste.grupos171(:'corrida171') = ARRAY['Lanche 1 1 lista - -'],
   '11. o combo cuja única opção foi excluída fica com a escolha vazia (resíduo do spec, como no bloco 9)');
 ROLLBACK;
+
+-- ── 12. Duas requisições ao mesmo tempo não esvaziam o combo (segundo ajuste) ──
+-- Revisão independente: o gatilho conferia o combo no COMMIT sem travar nada.
+-- Duas requisições, cada uma apagando uma das duas escolhas obrigatórias,
+-- conferiam vendo a escolha que a outra apagou e ainda não tinha gravado: as
+-- duas passavam, e o combo ficava vazio à venda. Aqui cada requisição é uma
+-- conexão do banco (dblink), na sua transação, como o PostgREST faz, e a
+-- sobreposição é forçada: a primeira para no meio do COMMIT, depois de
+-- conferir o combo (o gatilho de teste pausa171, adiado e enfileirado depois,
+-- espera uma trava que este script segura), e a segunda termina a requisição
+-- nesse meio tempo. Os combos ficam gravados, para as conexões os verem, e
+-- saem no fim do bloco.
+CREATE EXTENSION IF NOT EXISTS dblink WITH SCHEMA teste;
+
+-- Uma requisição de quem gerencia a loja: a conexão com a transação aberta.
+CREATE OR REPLACE FUNCTION teste.sessao171(p_con text, p_tenant uuid) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM teste.dblink_connect(p_con, format('host=%s port=%s dbname=%s user=%s',
+    split_part(current_setting('unix_socket_directories'), ',', 1), current_setting('port'), current_database(), current_user));
+  PERFORM teste.dblink_exec(p_con, format($q$BEGIN; SET LOCAL statement_timeout = '15s';
+    SELECT teste.como('gerente', %L); SET LOCAL ROLE authenticated$q$, p_tenant));
+END $$;
+
+-- O que a conexão respondeu: o resultado, ou 'ERRO ' e a mensagem da recusa.
+CREATE OR REPLACE FUNCTION teste.resposta171(p_con text) RETURNS text LANGUAGE plpgsql
+SET client_min_messages = warning AS $$
+DECLARE
+  v text;
+  n int;
+BEGIN
+  SELECT r INTO v FROM teste.dblink_get_result(p_con, false) AS t(r text);
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n = 0 THEN
+    v := 'ERRO ' || teste.dblink_error_message(p_con);
+  END IF;
+  -- O dblink pede mais uma leitura, vazia, antes de a conexão aceitar outro comando.
+  PERFORM 1 FROM teste.dblink_get_result(p_con, false) AS t(r text);
+  RETURN v;
+END $$;
+
+-- Espera até haver p_travas pedidos de trava na fila do banco (verdadeiro) ou
+-- até a conexão p_con terminar o que estava fazendo (falso), por até 15 s.
+CREATE OR REPLACE FUNCTION teste.espera171(p_travas int, p_con text DEFAULT NULL) RETURNS boolean LANGUAGE plpgsql AS $$
+BEGIN
+  FOR i IN 1..150 LOOP
+    IF (SELECT count(*) FROM pg_locks WHERE NOT granted) >= p_travas THEN
+      RETURN true;
+    END IF;
+    IF p_con IS NOT NULL AND teste.dblink_is_busy(p_con) = 0 THEN
+      RETURN false;
+    END IF;
+    PERFORM pg_sleep(0.1);
+  END LOOP;
+  RETURN false;
+END $$;
+
+-- A pausa no meio do COMMIT: adiada, dispara depois da conferência do combo
+-- (os gatilhos adiados disparam na ordem das gravações) e espera a trava
+-- 'pausa171', que este script segura até a outra requisição terminar.
+DROP TABLE IF EXISTS teste.pausa171;
+CREATE TABLE teste.pausa171 (id int);
+GRANT INSERT ON teste.pausa171 TO authenticated;
+CREATE OR REPLACE FUNCTION teste.pausa171() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('pausa171', 0));
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER pausa171 AFTER INSERT ON teste.pausa171
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION teste.pausa171();
+
+-- A corrida do revisor no combo p_combo (escolhas obrigatórias 'Lanche' e
+-- 'Bebida'): a requisição A apaga o Lanche e para no meio do COMMIT; a B apaga
+-- a Bebida e termina. Enquanto A está parada, a loja B salva o combo dela
+-- (p_combo_b), numa terceira conexão que desiste depois de 5 s de espera.
+CREATE OR REPLACE FUNCTION teste.corrida171(p_combo uuid, p_combo_b uuid) RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE
+  v_pausada boolean;
+  v_esperou boolean;
+  v_loja_b text;
+  v jsonb;
+BEGIN
+  PERFORM pg_advisory_lock(hashtextextended('pausa171', 0));
+  PERFORM teste.sessao171('a171', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.sessao171('b171', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.sessao171('c171', 'bbbbbbbb-0000-0000-0000-000000000002');
+  PERFORM teste.dblink_exec('a171', format($q$DELETE FROM public.grupos_escolha WHERE combo_id = %L AND nome = 'Lanche'$q$, p_combo));
+  PERFORM teste.dblink_exec('a171', 'INSERT INTO teste.pausa171 VALUES (1)');
+  PERFORM teste.dblink_send_query('a171', 'COMMIT');
+  v_pausada := teste.espera171(1, 'a171');
+  PERFORM teste.dblink_exec('b171', format($q$DELETE FROM public.grupos_escolha WHERE combo_id = %L AND nome = 'Bebida'$q$, p_combo));
+  PERFORM teste.dblink_send_query('b171', 'COMMIT');
+  v_esperou := teste.espera171(2, 'b171');
+  PERFORM teste.dblink_exec('c171', $q$SET LOCAL lock_timeout = '5s'$q$);
+  PERFORM 1 FROM teste.dblink('c171', format($q$SELECT public.salvar_combo(%L, 'Combo B 171', 201, 'combo', 31, '[]', '[]', '[]')::text$q$,
+    p_combo_b)) AS t(r text);
+  PERFORM teste.dblink_send_query('c171', 'COMMIT');
+  v_loja_b := teste.resposta171('c171');
+  PERFORM pg_advisory_unlock(hashtextextended('pausa171', 0));
+  v := jsonb_build_object('a_pausada', v_pausada, 'b_esperou', v_esperou, 'loja_b', v_loja_b,
+                          'a', teste.resposta171('a171'), 'b', teste.resposta171('b171'));
+  PERFORM teste.dblink_disconnect(c) FROM unnest(ARRAY['a171', 'b171', 'c171']) AS c;
+  RETURN v;
+END $$;
+
+-- Duas requisições no mesmo combo, a segunda esperando a linha que a primeira
+-- apagou: A grava p_sql_a e fica aberta; B manda p_sql_b e espera; A termina.
+CREATE OR REPLACE FUNCTION teste.duas171(p_sql_a text, p_sql_b text) RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE
+  v_esperou boolean;
+  v jsonb;
+BEGIN
+  PERFORM teste.sessao171('a171', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.sessao171('b171', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.dblink_exec('a171', p_sql_a);
+  PERFORM teste.dblink_send_query('b171', p_sql_b);
+  v_esperou := teste.espera171(1, 'b171');
+  PERFORM teste.dblink_send_query('a171', 'COMMIT');
+  v := jsonb_build_object('b_esperou', v_esperou, 'a', teste.resposta171('a171'), 'b', teste.resposta171('b171'));
+  PERFORM teste.dblink_send_query('b171', 'COMMIT');
+  v := v || jsonb_build_object('b_commit', teste.resposta171('b171'));
+  PERFORM teste.dblink_disconnect(c) FROM unnest(ARRAY['a171', 'b171']) AS c;
+  RETURN v;
+END $$;
+
+-- O gatilho da migration, para trocar a trava e pôr de volta.
+DROP TABLE IF EXISTS teste.gatilho171;
+CREATE TABLE teste.gatilho171 AS SELECT pg_get_functiondef('public.combo_nao_fica_vazio()'::regprocedure) AS def;
+CREATE OR REPLACE FUNCTION teste.trava171(p_no_lugar text) RETURNS boolean LANGUAGE plpgsql AS $$
+DECLARE
+  v_def text := (SELECT def FROM teste.gatilho171);
+  v_trava text := 'PERFORM pg_advisory_xact_lock(hashtextextended(''combo_nao_fica_vazio:'' || v_tenant::text, 0));';
+BEGIN
+  IF position(v_trava in v_def) = 0 THEN
+    RETURN false;
+  END IF;
+  EXECUTE replace(v_def, v_trava, COALESCE(p_no_lugar, v_trava));
+  RETURN true;
+END $$;
+
+-- Os combos: só de escolhas, com duas escolhas obrigatórias (Lanche e Bebida),
+-- e um combo da loja B.
+BEGIN;
+SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT public.salvar_combo(NULL, n, NULL, 'combo', 25, '[]', '[]',
+         jsonb_build_array(teste.grupo171('Lanche', 1, 1, ARRAY[101]), teste.grupo171('Bebida', 1, 1, ARRAY[102])))
+  FROM unnest(ARRAY['Corrida 171', 'Sem trava 171', 'Aba 171', 'Aba linha 171', 'Exclui 171']) AS n;
+COMMIT;
+BEGIN;
+SELECT teste.como('gerente', :B); SET LOCAL ROLE authenticated;
+SELECT public.salvar_combo(NULL, 'Combo B 171', 201, 'combo', 30, '[]', '[]', '[]');
+COMMIT;
+SELECT id AS combob171 FROM public.combos WHERE nome = 'Combo B 171' AND tenant_id = :B \gset
+
+-- Com o gatilho da migration: a segunda espera a primeira gravar e é recusada.
+SELECT teste.corrida171(teste.combo171('Corrida 171'), :'combob171') AS r \gset
+SELECT teste.conferir((:'r'::jsonb ->> 'a_pausada')::boolean AND (:'r'::jsonb ->> 'b_esperou')::boolean,
+  '12. com a trava, a segunda requisição espera a primeira terminar de gravar');
+SELECT teste.conferir(:'r'::jsonb ->> 'a' = 'COMMIT'
+                      AND :'r'::jsonb ->> 'b' LIKE 'ERRO %O combo está vazio. Escolha o produto principal, adicione outro produto ou subproduto, ou crie uma escolha para o cliente.%',
+  '12. terminada a primeira, a segunda vê a escolha que ela apagou e é recusada com a frase da tela');
+SELECT teste.conferir(teste.grupos171(teste.combo171('Corrida 171')) = ARRAY['Bebida 1 1 lista - 102'],
+  '12. e o combo fica com a escolha que a segunda tentou apagar, nunca vazio');
+SELECT teste.conferir(:'r'::jsonb ->> 'loja_b' = 'COMMIT'
+                      AND (SELECT preco_total FROM public.combos WHERE id = :'combob171') = 31,
+  '12. a trava é do estabelecimento: a loja B salva o combo dela sem esperar a loja A');
+
+-- Sem a trava (a linha tirada do gatilho): a corrida existe.
+SELECT teste.conferir(teste.trava171('NULL;'), '12. o gatilho da migration tem a trava do estabelecimento');
+SELECT teste.corrida171(teste.combo171('Sem trava 171'), :'combob171') AS r \gset
+SELECT teste.trava171(NULL);
+SELECT teste.conferir(NOT (:'r'::jsonb ->> 'b_esperou')::boolean
+                      AND :'r'::jsonb ->> 'a' = 'COMMIT' AND :'r'::jsonb ->> 'b' = 'COMMIT'
+                      AND teste.grupos171(teste.combo171('Sem trava 171')) = ARRAY[]::text[],
+  '12. sem a trava, as duas passam e o combo fica vazio: a corrida que a revisão achou existe');
+
+-- A aba antiga apaga as escolhas enquanto a tela nova salva o mesmo combo, e
+-- a exclusão do combo enquanto outra requisição tira uma escolha: a segunda
+-- espera a linha que a primeira apagou. Com a trava do estabelecimento, as
+-- duas terminam como terminavam sem trava nenhuma.
+SELECT teste.duas171(format('DELETE FROM public.grupos_escolha WHERE combo_id = %L', teste.combo171('Aba 171')),
+                     format($q$SELECT public.salvar_combo(%L, 'Aba 171', NULL, 'combo', 30, '[]', '[]', %L)::text$q$,
+                            teste.combo171('Aba 171'), jsonb_build_array(teste.grupo171('Suco', 1, 1, ARRAY[102])))) AS r \gset
+SELECT teste.conferir((:'r'::jsonb ->> 'b_esperou')::boolean
+                      AND :'r'::jsonb ->> 'a' LIKE 'ERRO %O combo está vazio.%'
+                      AND :'r'::jsonb ->> 'b_commit' = 'COMMIT'
+                      AND teste.grupos171(teste.combo171('Aba 171')) = ARRAY['Suco 1 1 lista - 102'],
+  '12. a aba antiga que apaga as escolhas é recusada, e a tela nova, que esperava, salva o combo sem impasse');
+SELECT teste.duas171(format($q$DELETE FROM public.grupos_escolha WHERE combo_id = %L AND nome = 'Lanche'$q$, teste.combo171('Exclui 171')),
+                     format($q$WITH d AS (DELETE FROM public.combos WHERE id = %L RETURNING 1) SELECT count(*)::text FROM d$q$,
+                            teste.combo171('Exclui 171'))) AS r \gset
+SELECT teste.conferir((:'r'::jsonb ->> 'b_esperou')::boolean
+                      AND :'r'::jsonb ->> 'a' = 'COMMIT' AND :'r'::jsonb ->> 'b' = '1' AND :'r'::jsonb ->> 'b_commit' = 'COMMIT'
+                      AND teste.combo171('Exclui 171') IS NULL,
+  '12. excluir o combo enquanto outra requisição tira uma escolha dele termina, sem impasse');
+
+-- Por que não a trava da linha do combo (FOR NO KEY UPDATE, a sugestão da
+-- revisão): a salvar_combo já trava a linha (UPDATE) e espera a escolha que a
+-- aba antiga apagou; a aba antiga, no COMMIT, esperaria a linha: impasse, e o
+-- banco derruba uma das duas.
+SELECT teste.conferir(teste.trava171('PERFORM 1 FROM public.combos c WHERE c.id = v_combo FOR NO KEY UPDATE;'),
+  '12. o gatilho trocado para a trava da linha do combo');
+SELECT teste.duas171(format('DELETE FROM public.grupos_escolha WHERE combo_id = %L', teste.combo171('Aba linha 171')),
+                     format($q$SELECT public.salvar_combo(%L, 'Aba linha 171', NULL, 'combo', 30, '[]', '[]', %L)::text$q$,
+                            teste.combo171('Aba linha 171'), jsonb_build_array(teste.grupo171('Suco', 1, 1, ARRAY[102])))) AS r \gset
+SELECT teste.trava171(NULL);
+SELECT teste.conferir(:'r'::jsonb ->> 'a' LIKE 'ERRO %deadlock detected%' OR :'r'::jsonb ->> 'b' LIKE 'ERRO %deadlock detected%',
+  '12. com a trava da linha, a aba antiga e a tela nova caem em impasse, e o banco derruba uma das duas');
+SELECT teste.conferir(pg_get_functiondef('public.combo_nao_fica_vazio()'::regprocedure) = (SELECT def FROM teste.gatilho171),
+  '12. e o gatilho volta como a migration o deixa');
+
+-- Limpeza do que o bloco 12 gravou fora de transação.
+DELETE FROM public.combos WHERE nome LIKE '% 171' AND tenant_id IN (:A, :B);
+DROP TABLE teste.pausa171;
+DROP TABLE teste.gatilho171;
