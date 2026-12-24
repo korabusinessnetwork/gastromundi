@@ -85,7 +85,8 @@ export const MANUAIS = [
         titulo: "O que pode aparecer",
         passos: [
           "Produtos com estoque baixo, com o nome dos primeiros da lista.",
-          "Itens e vendas cancelados hoje, com o valor e quem cancelou. Os detalhes ficam em “Relatório”, na aba “Cancelamentos”.",
+          "Itens cancelados hoje, com o valor e quem cancelou. Os detalhes ficam em “Relatório”, na aba “Cancelamentos”.",
+          "Vendas canceladas inteiras hoje, com o valor e quem cancelou. Elas não entram na aba “Cancelamentos”: quem cancelou e quem autorizou ficam em “Relatório”, na aba “Histórico de ações”.",
           "O certificado digital da nota fiscal, quando faltam 30 dias ou menos para vencer, ou quando já venceu.",
           "Produtos com custo acima do limite, calculado pela ficha técnica. Toque no aviso para ver a lista com o custo de cada um.",
           "Quando está tudo certo, aparece “Nada pedindo atenção agora.”",
@@ -188,6 +189,8 @@ export const MANUAIS = [
         titulo: "Exportar",
         passos: [
           "Nas abas que têm os botões “PDF” e “Excel”, toque num deles para salvar o que está na tela, no período escolhido.",
+          "Na planilha do Excel, os valores em reais saem como número, prontos para somar, e a planilha de vendas termina com a linha do total.",
+          "Em “Vendas”, no “Detalhado”, cada venda traz também a taxa de entrega ou de serviço e o desconto ou acréscimo numa linha própria, e a coluna com o total da venda. A soma bate com o “Total Arrecadado” da tela.",
         ],
         dica: "Na aba “Cancelamentos”, os botões ficam desligados enquanto a lista carrega, para o arquivo não sair incompleto.",
       },

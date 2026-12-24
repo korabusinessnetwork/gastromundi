@@ -180,12 +180,15 @@ export function resumoComandasAbertas(pending) {
   return { quantidade: abertas.length, total: abertas.reduce((s, c) => s + totalItensAtivos(c.items), 0) };
 }
 
+const porQuantidade = (mapa) => [...mapa.entries()].map(([nome, qtd]) => ({ nome, qtd })).sort((a, b) => b.qtd - a.qtd);
+
 const mesmoDia = (iso, ref) => { const d = new Date(iso); return !Number.isNaN(d.getTime()) && inicioDoDia(d).getTime() === inicioDoDia(ref).getTime(); };
 
 /**
  * Cancelamentos de hoje. Os itens não guardam a hora em que foram cancelados,
  * então conta como de hoje o item de venda feita hoje e o de comanda aberta
- * hoje. Vendas inteiras canceladas hoje vêm à parte.
+ * hoje. Vendas inteiras canceladas hoje vêm à parte, com quem cancelou cada uma
+ * (`pessoasVendas`), porque aparecem em outro lugar do Relatório (rodada 294).
  */
 export function cancelamentosDoDia(sales, pending, agora = new Date()) {
   let itens = 0;
@@ -200,11 +203,17 @@ export function cancelamentosDoDia(sales, pending, agora = new Date()) {
   };
   let vendasCanceladas = 0;
   let valorVendasCanceladas = 0;
+  const pessoasVendas = new Map();
   for (const v of Array.isArray(sales) ? sales : []) {
     if (!v) continue;
-    if (v.cancelada && mesmoDia(v.cancelada_em ?? v.at, agora)) {
+    // Pelo dia do cancelamento, que a venda do app guarda em `canceladaEm`
+    // (montarVendaLegada), como o Histórico de ações mostra. A venda sem a
+    // hora gravada fica com o dia da venda (rodada 294).
+    if (v.cancelada && mesmoDia(v.canceladaEm ?? v.cancelada_em ?? v.at, agora)) {
       vendasCanceladas += 1;
       valorVendasCanceladas += Number(v.total) || 0;
+      const quem = String(v.canceladaPor ?? "").trim();
+      if (quem) pessoasVendas.set(quem, (pessoasVendas.get(quem) ?? 0) + 1);
       continue;
     }
     if (!mesmoDia(v.at, agora)) continue;
@@ -219,7 +228,8 @@ export function cancelamentosDoDia(sales, pending, agora = new Date()) {
     valor: Math.round(valor * 100) / 100,
     vendasCanceladas,
     valorVendasCanceladas: Math.round(valorVendasCanceladas * 100) / 100,
-    pessoas: [...pessoas.entries()].map(([nome, qtd]) => ({ nome, qtd })).sort((a, b) => b.qtd - a.qtd),
+    pessoas: porQuantidade(pessoas),
+    pessoasVendas: porQuantidade(pessoasVendas),
   };
 }
 

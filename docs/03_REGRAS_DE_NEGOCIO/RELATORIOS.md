@@ -56,6 +56,28 @@ Regras:
   canceladas", sem afirmar um total que não inclui o que faltou.
 - A planilha e o PDF exportados levam a coluna "Autorizado por".
 - A venda cancelada inteira (TD035) fica fora desta aba, como de todos os relatórios.
+- O aviso do Painel ("Precisa da sua atenção") separa as duas coisas (rodada 294): o item cancelado
+  aponta para esta aba; a venda cancelada inteira tem aviso próprio, que diz quem cancelou (o nome que a
+  venda guarda) e aponta para "Relatório, Histórico de ações", onde o cancelamento aparece com quem
+  autorizou. A venda conta no dia do cancelamento, como o Histórico de ações mostra.
+
+## Exportação das vendas (planilha e PDF)
+Rodada 294, a partir do QA de 24/12/2026 (`specs/planilha-de-vendas-que-soma.md`):
+- **A planilha soma igual à tela.** No Resumido e no Detalhado, a soma da coluna de valores é o "Total
+  Arrecadado" da tela, no mesmo período e com os mesmos filtros.
+- **Valor em R$ é número.** Em toda planilha exportada pelo Relatório (vendas, por dia, cancelamentos,
+  fechamentos, delivery e gestão), o valor em R$ vai como número com formato de moeda (`"R$" #,##0.00`),
+  arredondado em centavos, e a porcentagem como número com uma casa; nunca como texto. A diferença de
+  caixa guarda o "+" da sobra no formato da célula. O PDF continua com o texto de duas casas ("27.00").
+- **Linha de total.** As planilhas de vendas (Resumido, Detalhado e Por dia) terminam com a linha de
+  total, o mesmo rodapé que o PDF escreve, com o total como número.
+- **Detalhado.** Cada venda traz os produtos e, em linha própria, a taxa ("Taxa de entrega" no delivery,
+  "Taxa de serviço" no salão) e o ajuste ("Desconto", negativo, ou "Acréscimo"), e a coluna "Total da
+  venda (R$)", preenchida só na primeira linha de cada venda. O item cancelado antes de fechar a conta
+  aparece como "(cancelado)", com subtotal zero (o detalhe dele está em Cancelamentos). Se ainda sobrar
+  diferença entre as linhas e o total da venda (quantidade fracionada, o centavo de folga que o banco
+  aceita, venda antiga), ela aparece numa linha "Diferença para o total da venda". O PDF Detalhado tem as
+  mesmas linhas, a mesma coluna e o rodapé de total.
 
 ## Exceções
 - Dados em processamento podem exibir aviso de "parcial/atualizando" em vez de número incompleto.
