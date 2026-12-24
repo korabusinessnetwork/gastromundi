@@ -302,7 +302,8 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
 | Configurar cardápio delivery (foto, descrição, complementos) | ✓ | (parcial) | — | — | — |
 | Configurar faixas de taxa / config | ✓ | (parcial) | — | — | — |
 | Ver/gerenciar pedidos que chegam | ✓ | ✓ | caixa ✓ (aceita, escolhe o entregador, manda sair, confirma); garçom não lê (rodada 291) | não lê o pedido do delivery: a cozinha vê só o espelho dele na produção (o banco só deixa caixa, gerente e admin lerem `delivery_pedidos`) | — |
-| Escolher o entregador e o valor da corrida | ✓ | ✓ | caixa ✓; garçom não (ajuste da rodada 291) | — | — |
+| Escolher o entregador e o valor da corrida | ✓ | ✓ | caixa ✓ enquanto o pedido anda; no pedido entregue ou com a corrida paga, só a gerência (integração da rodada 291); garçom não | — | — |
+| Ver o item Delivery no menu do computador e o cartão no "Mais" do celular | ✓ | ✓ | caixa ✓ (a mesma regra de quem vê os pedidos ou configura, sem depender da permissão de produtos); garçom não (integração da rodada 291) | — | — |
 | Cancelar pedido | ✓ | ✓ | não, na tela; o banco aceita o caixa pela API (pendência do dono, ajuste da rodada 291) | — | — |
 | Abrir e fechar a loja pelo topo do Delivery | ✓ com a permissão de produtos | ✓ com a permissão de produtos | — | — | — |
 | Mini-painel de pedidos (standalone) | ✓ | ✓ | — | — | — |

@@ -22,7 +22,7 @@ export const MODULOS_MAIS = [
   // Rodada 291: o Delivery do celular é a lista de pedidos, e quem a vê é a
   // regra única do delivery (caixa, gerente e administrador). `perm: "pdv"` é
   // o que o filtro de hoje do Mais (MobilePage) entende e bate com a regra nos
-  // cargos de fábrica; `podeVerNoMais` é a regra inteira.
+  // cargos de fábrica; `podeVerNoMais` é a regra inteira, e é ela que o Mais usa.
   { chave: "delivery", perm: "pdv", modulo: MODULOS.DELIVERY, rota: "/app/delivery", icone: "delivery", rotulo: "Delivery", descricao: "Pedidos para entrega" },
   { chave: "financeiro", perm: "financeiro", modulo: MODULOS.FINANCEIRO, rota: "/app/financeiro", icone: "financeiro", rotulo: "Financeiro", descricao: "Contas e fluxo de caixa" },
   { chave: "relatorio", perm: "relatorio", modulo: MODULOS.RELATORIOS, rota: "/app/relatorio", icone: "relatorios", rotulo: "Relatórios", descricao: "Vendas e desempenho" },

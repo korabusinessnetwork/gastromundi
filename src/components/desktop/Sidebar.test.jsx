@@ -100,6 +100,18 @@ describe("Sidebar, cancelar venda fechada", () => {
     await user.click(botoes[botoes.length - 1]);
   }
 
+  // Integração da rodada 295: o cancelamento devolve ao estoque só o que a
+  // venda tirou dele, e a janela não promete mais que "os produtos voltam".
+  it("a janela de confirmar diz que volta ao estoque o que a venda tirou dele", async () => {
+    const user = userEvent.setup();
+    setup({ sales: [VENDA], cancelarVendaFechada: vi.fn(() => Promise.resolve({ error: null })) });
+    await user.click(screen.getByText("Comandas fechadas"));
+    await user.click(screen.getByText("Comanda 12"));
+    await user.click(screen.getByRole("button", { name: /Cancelar venda/ }));
+    expect(screen.getByText(/o que ela tirou do estoque volta para ele/)).toBeInTheDocument();
+    expect(screen.queryByText(/os produtos voltam ao estoque/)).toBeNull();
+  });
+
   // TD035 (rodada 205): a senha vai junto e é conferida no banco, no mesmo
   // passo do cancelamento. A tela não confere mais a senha sozinha antes.
   it("manda o motivo e a senha para o cancelamento, sem conferir a senha à parte", async () => {
@@ -631,5 +643,34 @@ describe("Sidebar, a Gestão aparece para quem tem uma seção dela", () => {
   it("o Caixa de fábrica não vê a Gestão", () => {
     montarComo("caixa", { pdv: true, clientes: true, relatorio: false, financeiro: false, configuracoes: false });
     expect(screen.queryByRole("link", { name: /Gestão/ })).toBeNull();
+  });
+});
+
+// Integração da rodada 291 (g4): o Delivery do menu pedia a permissão de
+// produtos, e o caixa de fábrica, que a regra única do delivery deixa ver os
+// pedidos, não achava a tela no menu (a rota o deixava entrar). O item segue a
+// regra única: quem abre a tela do Delivery vê o item; fora do plano, ele
+// aparece bloqueado, como os outros módulos.
+describe("Sidebar, o Delivery segue a regra única do delivery (integração da rodada 291)", () => {
+  function montarComo(role, permissions, extra = {}) {
+    setAppMock({ currentUser: { id: 9, name: "Pessoa", username: "pessoa", role, permissions }, pending: [], sales: [], users: [], moduloHabilitado: () => true, ...extra });
+    return renderWithProviders(<Sidebar caixaAberto={true} onFechamento={vi.fn()} onAbertura={vi.fn()} onLogout={vi.fn()} />);
+  }
+
+  it("o Caixa de fábrica, sem a permissão de produtos, vê o Delivery no menu", () => {
+    montarComo("caixa", { pdv: true, clientes: true, produtos: false });
+    expect(screen.getByRole("link", { name: /Delivery/ })).toHaveAttribute("href", "/app/delivery");
+  });
+
+  it("o Garçom, que não vê os pedidos nem configura o delivery, não vê o item", () => {
+    montarComo("garcom", { palm: true, pdv: true, produtos: false });
+    expect(screen.queryByRole("link", { name: /Delivery/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Delivery/ })).toBeNull();
+  });
+
+  it("sem o Delivery no plano, o Caixa vê o item bloqueado, e não escondido", () => {
+    montarComo("caixa", { pdv: true, produtos: false }, { moduloHabilitado: (m) => m !== "delivery" });
+    expect(screen.queryByRole("link", { name: /Delivery/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Delivery/ })).toBeInTheDocument();
   });
 });

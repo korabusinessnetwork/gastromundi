@@ -14,6 +14,7 @@ import {
 } from "@/features/caixa/regras/avisosDoCancelamento";
 import { CARGOS_MOVIMENTO_CAIXA } from "@/components/desktop/sidebar/apoio";
 import { comandasDoSalao } from "@/features/delivery/dados/deliveryPedidos";
+import { acessoAoDelivery } from "@/features/delivery/regras/acessoAoDelivery";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { formatarReais } from "@/lib/dinheiro";
 
@@ -196,9 +197,13 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
     { to: "/app/clientes",  label: "Clientes",          perm: "clientes", modulo: MODULOS.CLIENTES },
     { to: "/app/produtos",  label: "Cadastro Produtos", perm: "produtos", modulo: MODULOS.CARDAPIO },
     { to: "/app/estoque",   label: "Estoque",           perm: "estoque",  modulo: MODULOS.ESTOQUE },
-    { to: "/app/delivery",  label: "Delivery",          perm: "produtos", modulo: MODULOS.DELIVERY },
+    // O Delivery segue a regra única do delivery (quem vê os pedidos ou
+    // configura), e não a permissão de produtos: o caixa de fábrica não achava
+    // a tela no menu. O plano fica de fora daqui, para o item fora do plano
+    // aparecer bloqueado como os outros (integração da rodada 291).
+    { to: "/app/delivery",  label: "Delivery",          visivel: acessoAoDelivery(currentUser, true).abrirTela, modulo: MODULOS.DELIVERY },
     { to: "/app/relatorio", label: "Relatório",         perm: "relatorio", extra: relatorioVisivel, modulo: MODULOS.RELATORIOS },
-  ].filter(item => currentUser?.permissions?.[item.perm] || item.extra);
+  ].filter(item => item.visivel ?? (currentUser?.permissions?.[item.perm] || item.extra));
 
   // Financeiro, Notas Fiscais e Config. Fiscal saíram daqui: agora vivem dentro
   // da Área Admin (a sidebar estava lotada). Ver AdminView (SECOES com `to`).

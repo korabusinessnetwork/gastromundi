@@ -70,7 +70,7 @@ export default function ConfirmarCancelamentoVenda({ tela }) {
                 {" · "}{formatarReais(Number(cancelVenda.total ?? 0))}
               </div>
               <div className="sidebar__aviso-irreversivel sidebar-janela__aviso">
-                A venda sai do saldo do dia, dos relatórios e do financeiro, e os produtos voltam ao estoque. Essa ação não pode ser desfeita.
+                A venda sai do saldo do dia, dos relatórios e do financeiro, e o que ela tirou do estoque volta para ele. Essa ação não pode ser desfeita.
               </div>
             </div>
 
