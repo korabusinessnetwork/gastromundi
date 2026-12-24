@@ -1,3 +1,21 @@
+## Rodadas 280 e 281, em paralelo: tela e servidor concordam (TD068) e espera guardada no celular (TD069), 2026-12-24
+- 280 (TD068): Usuários só do administrador na tela; cadeado do Relatório liberando de verdade (prova no cenário 160
+  de que a RLS já entrega ao Caixa o que o Relatório mostra), só com a senha de outra pessoa, só naquela visita e
+  respeitando o plano; Acessos só do administrador (o gerente lê só a própria linha de users); Gestão para quem tem
+  Configurações, Financeiro ou Relatórios, com as seções que gravam pedindo Configurações; exclusão de cliente na
+  função excluir_cliente (gerência ativa, fiado conferido no banco, código GMK01), gatilho contra o UPDATE que
+  anonimiza feito por quem não é gerência e fim do DELETE da linha. Migration 20270330, cenário 160 com 60
+  conferências. Guia do Jarvas e pergunta como_gestao atualizados.
+- 281 (TD069): esperas no localStorage, chave por estabelecimento e conta do token, validade de 2 horas, aviso da
+  volta e do descarte, sair pergunta; ajuste da revisão de segurança (B-1, média, confirmada com sonda): sair durante
+  o Enviar todos deixava pedido em dobro; agora sair espera o envio, e cada espera enviada sai do aparelho pela
+  camada de dados. Gravação que estoura a cota regrava só o que continua igual.
+- Revisões: 280 aprovada depois de dois ajustes (o gerente sem Relatórios liberava para si mesmo; manual dos
+  impostos) e três achados baixos de segurança no cadeado (autopreenchimento da senha, plano, frase). 281 aprovada
+  depois de três ajustes. Na integração: Cancelar e Enter vazio no cadeado, e o aviso passageiro do celular deixando
+  o toque passar para o Sair.
+- Verificação com tudo junto e a main (025df102): lint sem erro, 695 arquivos e 11304 testes, build limpo,
+  cenários 2794 conferências e 0 falhas (a 20270330 aplicando duas vezes).
 ## Rodada 260, o super-admin desligado perde na hora o acesso ao Console da Kora, 2026-12-23
 - Pedido do dono: "Sim" para começar a construir a trava do Console (TD071, achado na rodada 253).
 - Migration 20270314, cenário 144, spec specs/super-admin-ativo-no-cadastro.md, decisão 060.

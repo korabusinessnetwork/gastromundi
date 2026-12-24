@@ -3,6 +3,22 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AD. Quem pode o quê e o pedido em espera do celular (rodadas 280 e 281, 2026-12-24)
+
+1. **Publicar o app e logo depois aplicar a `20270330_cliente_so_gerencia_exclui`.** Entre os dois, excluir cliente
+   diz "Não foi possível excluir o cliente agora. Tente de novo." e não apaga nada. Conferido só lendo antes: a
+   `clientes_delete_gerencia` e a `gestao_ativa_no_cadastro` existem em produção, e a `excluir_cliente` ainda não.
+2. **Republicar a função `jarvas-assistente`**, para a IA usar o guia novo das telas (Relatório, Usuários e Gestão).
+   Até lá, as perguntas prontas do painel já usam o texto novo.
+3. **Decisão:** quem libera o Relatório para o Caixa precisa ter a permissão Relatórios? Hoje basta ser gerente ou
+   administrador ativo. Fechar isso mexe na conferência de senha usada também pelo cancelamento, pela sangria e pelo
+   estoque.
+4. **Decisão:** o Caixa (e o Garçom com Clientes) ainda pode apagar, pela edição comum, o nome e o telefone de um
+   cliente com fiado em aberto, sem marcar como excluído. Barrar só para cliente com fiado?
+5. **Decisão:** recusar no banco a venda fiado para um cliente já excluído (mexe nas funções de venda).
+6. **Decisão:** o pedido em espera guardado no celular vence 2 horas depois da última mudança. Serve?
+7. **Decisão:** guardar também o carrinho montado no celular (o pedido ainda sem comanda), em outra rodada.
+
 ## AC. O super-admin desligado perde na hora o acesso ao Console da Kora (rodada 260)
 
 1. **Publicar o app** (PR e merge). Ele funciona igual antes da migration.

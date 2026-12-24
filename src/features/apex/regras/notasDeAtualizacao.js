@@ -20,6 +20,19 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-24",
+    titulo: "Pedido em espera guardado no celular, cadeado do Relatório funcionando e exclusão de cliente conferida pelo sistema",
+    itens: [
+      { tipo: "corrigido", texto: "No celular, o pedido em espera não some mais ao recarregar a página, ao tocar em Verificar de novo ou no botão de sem internet. Ele fica guardado no aparelho só para quem o fez, por até 2 horas, e sair com pedido em espera pergunta antes." },
+      { tipo: "corrigido", texto: "Sair do celular no meio do Enviar todos não é mais possível: a tela pede para esperar o envio terminar, e nenhum pedido vai duas vezes para a cozinha." },
+      { tipo: "melhoria", texto: "O cadeado do Relatório funciona: com o usuário e a senha de um gerente ou do administrador, o caixa abre o Relatório só naquela visita, e o Histórico de ações anota quem liberou." },
+      { tipo: "melhoria", texto: "O gerente encontra o Financeiro e as Notas Emitidas no menu Gestão. As telas que mudam o cadastro da loja continuam só com quem tem a permissão Configurações." },
+      { tipo: "corrigido", texto: "Na aba Usuários, só o administrador vê os botões de criar, editar e excluir, que é o que o sistema deixa fazer. A aba Acessos do Relatório também ficou só do administrador." },
+      { tipo: "corrigido", texto: "Excluir cliente agora é conferido pelo sistema: só o gerente ou o administrador exclui, nunca com fiado em aberto, e o botão espera a conferência do fiado terminar." },
+      { tipo: "interno", texto: "Os manuais e as respostas do Jarvas foram atualizados com essas regras." },
+    ],
+  },
+  {
     data: "2026-12-23",
     titulo: "Taxa da maquininha no lucro, cozinha por rodada, pedir a conta pelo celular, falar com a loja no WhatsApp e estoque do delivery junto com a venda",
     itens: [
