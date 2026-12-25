@@ -187,6 +187,29 @@ Sete correções do QA de 24/12/2026 na Frente de Caixa e no celular. Spec: `spe
 - **A venda guarda a mesa da comanda** em `vendas.mesa`. A venda rápida do celular e a comanda sem mesa
   continuam sem mesa.
 
+### Comandas e avisos que batem (rodada 299)
+Três correções do reteste do QA de 24/12/2026. Spec: `specs/comandas-e-avisos-que-batem.md`.
+
+- **No celular, comanda em aberto também é só do salão.** O número da aba "Comandas" da barra de baixo, a busca
+  da grade e o Painel do garçom (o total dele e o Radar de oportunidades) usam `comandasDoSalao`, a regra do
+  computador. O espelho do pedido de delivery em `pending` continua existindo para a cozinha ler e a
+  impressora imprimir, mas não conta como comanda: com dois pedidos de delivery em "Novo pedido" e nenhuma
+  mesa, a aba fica sem número, como a tela diz "0 em uso". O pedido do delivery é acompanhado no "Mais",
+  "Delivery", por quem pode ver os pedidos.
+- **Em "Comandas fechadas", o item cancelado antes de fechar a conta não é consumo.** A lista conta os itens
+  como o Relatório (`quantidadeVendida`) e diz quantos foram cancelados ("1 item, 1 cancelado"). No detalhe,
+  "Itens consumidos" traz só o que foi cobrado, e o cancelado aparece à parte, depois do Total, em "Itens
+  cancelados", com "Não cobrado", o motivo e quem autorizou, como no carrinho da Frente de Caixa. Venda sem
+  item cancelado não mostra a parte dos cancelados. Com tudo cancelado, "Itens consumidos" diz "Nenhum item
+  cobrado nesta venda.".
+- **O aviso fixo e o indicador de internet ficam os dois legíveis.** Os dois continuam embaixo, no centro, e
+  os avisos fixos do computador (como o do pedido guardado, que fica até o "Entendi") ficam logo acima do
+  indicador, com 8 px de folga, em vez de ficar por baixo dele. Enquanto está na tela, o indicador diz quanto
+  do fundo ocupa (a distância do fundo mais a própria altura, que cresce quando a frase quebra em mais
+  linhas), na variável `--indicador-rede-ocupa`, e os avisos sobem para cima disso. Sem o indicador, o aviso
+  fica a 24 px do fundo, como antes. Vale em qualquer largura e com mais de um aviso fixo; o "Entendi"
+  continua livre para o toque.
+
 ### Grupos de escolha (combo flexível e produto com seleção)
 Um **grupo de escolha** é a peça única por trás de "combo flexível" (o cliente
 monta o combo) e "produto com seleção" (o produto pede qual). O mesmo editor

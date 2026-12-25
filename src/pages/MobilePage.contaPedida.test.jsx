@@ -192,11 +192,22 @@ describe("o garçom pede a conta", () => {
   it.each([
     ["comanda vazia", { items: [] }],
     ["só com item cancelado", { items: [{ ...CHOPE, cancelado: true }] }],
-    ["comanda do delivery", { created_by: "delivery" }],
   ])("%s não tem conta para pedir", async (_qual, campos) => {
     await montar({ pending: [comanda(campos)] });
     await abrirFolha();
     expect(screen.getByRole("dialog", { name: "Detalhe de Comanda 7" })).toBeInTheDocument();
+    expect(screen.queryByText(/a conta/)).not.toBeInTheDocument();
+  });
+
+  // Rodada 299: o espelho do delivery nem entra na lista do celular (comandasDoSalao,
+  // a regra do computador). Não aparece na busca, não abre folha e não tem conta
+  // para pedir.
+  it("comanda do delivery não aparece na busca e não tem conta para pedir", async () => {
+    await montar({ pending: [comanda({ created_by: "delivery" })] });
+    abaComandas();
+    fireEvent.change(screen.getByPlaceholderText(/Buscar comanda/), { target: { value: "7" } });
+    expect(screen.queryByRole("button", { name: /Comanda 7/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Detalhe de Comanda 7" })).not.toBeInTheDocument();
     expect(screen.queryByText(/a conta/)).not.toBeInTheDocument();
   });
 

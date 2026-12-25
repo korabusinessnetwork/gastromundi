@@ -255,3 +255,27 @@
   color: var(--gm-green);
   flex-shrink: 0;
 }
+
+/* ── Itens cancelados antes de fechar a conta (rodada 299) ──
+   À parte de Itens consumidos e depois do Total: o que foi consumido soma o
+   total, e o cancelado continua à vista para quem confere uma reclamação. */
+
+.fechadas-modal__itens--cancelados {
+  border-color: color-mix(in srgb, var(--gm-red) 20%, transparent);
+}
+
+.fechadas-modal__item-nome--cancelado {
+  color: var(--gm-muted);
+}
+
+.fechadas-modal__item-nao-cobrado {
+  flex-shrink: 0;
+  margin-left: 12px;
+  font-weight: 700;
+  color: var(--gm-muted);
+}
+
+.fechadas-modal__item-motivo {
+  color: var(--gm-muted);
+  margin-top: 3px;
+}

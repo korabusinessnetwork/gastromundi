@@ -359,7 +359,7 @@ export const MANUAIS = [
         titulo: "Cancelar",
         passos: [
           "No menu ao lado, logo abaixo de “Frente de Caixa”, toque em “Comandas fechadas”. O botão aparece quando já há venda paga neste caixa.",
-          "Toque na venda para ver os itens e o total.",
+          "Toque na venda para ver os itens e o total. Em “Itens consumidos” fica só o que foi cobrado. O item cancelado antes de fechar a conta aparece à parte, em “Itens cancelados”, como “Não cobrado”, com o motivo e quem autorizou.",
           "Toque em “Cancelar venda”.",
           "Escreva o motivo em “Motivo (obrigatório)”, e um gerente ou administrador digita a senha em “Senha de gerente ou admin”.",
           "Toque em “Cancelar venda” de novo, para confirmar.",

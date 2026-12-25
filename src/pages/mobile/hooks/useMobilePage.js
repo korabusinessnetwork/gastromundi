@@ -35,6 +35,7 @@ import { produtoNoCardapio, produtoVendavel } from "@/features/cardapio/regras/c
 import { montarItemProdutoEscolhas, mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
 import { porQueSaiuDaVenda } from "@/features/cardapio/regras/acabou";
 import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
+import { comandasDoSalao } from "@/features/delivery/dados/deliveryPedidos";
 import { useContasPedidas } from "@/features/contaPedida/hooks/useContasPedidas";
 import { textoDoAviso } from "@/features/contaPedida/regras/contaPedida";
 
@@ -175,7 +176,10 @@ export function useMobilePage() {
   };
 
   // ── Índice de comandas abertas ────────────────────────────────
-  const abertas = pending.filter((o) => o.status !== "closed");
+  // Só as do salão (rodada 299): o espelho do delivery em `pending` é a comanda
+  // que a cozinha lê, e não entra no número da aba Comandas, na busca da grade
+  // nem no Painel do garçom. A mesma regra do computador (rodada 293, g5).
+  const abertas = comandasDoSalao(pending).filter((o) => o.status !== "closed");
   const mapa = {};
   abertas.forEach((o) => {
     mapa[String(o.comanda)] = o;
