@@ -37,6 +37,8 @@ import { ajusteAutomaticoAbertura, resumoHorario, rotuloDaAberturaAutomatica, so
 // fronteira do save sem precisar de limpeza explícita.
 import "./DeliveryView.css";
 
+const ESPERA_DEPOIS_DA_RECUSA_MS = 10 * 60_000;
+
 const ABAS = [
   { id: "pedidos",      label: "Pedidos" },
   { id: "fechamento",   label: "Fechamento" },
@@ -219,11 +221,13 @@ export default function DeliveryView({ notify } = {}) {
   const configRef = useRef(configDelivery);
   useEffect(() => { configRef.current = configDelivery; }, [configDelivery]);
 
-  // Quem foi desligado com o painel aberto é recusado pelo banco (20270502): sem insistir.
-  const recusadoRef = useRef(false);
+  // Quem foi desligado com o painel aberto é recusado pelo banco (20270502): sem insistir a
+  // cada volta. Tenta de novo bem depois, por quem acabou de virar gerente e ainda está com o
+  // acesso de antes, que se renova sozinho.
+  const recusadoEmRef = useRef(0);
   const reconciliarAuto = useCallback(async () => {
     const cfg = configRef.current;
-    if (recusadoRef.current || !isAdmin || !tenant?.id || !cfg?.horario?.auto) return;
+    if (Date.now() - recusadoEmRef.current < ESPERA_DEPOIS_DA_RECUSA_MS || !isAdmin || !tenant?.id || !cfg?.horario?.auto) return;
     if (!ajusteAutomaticoAbertura(cfg, new Date()).mudar && !soODiaMarcadoFecha(cfg)) return;
     // Revisão do C11 (Rodada 197): a cópia é da montagem, e o horário pode ter
     // sido mudado no celular ou em Configurações depois disso. Decidir por ela
@@ -241,7 +245,7 @@ export default function DeliveryView({ notify } = {}) {
     // a linha inteira, cada virada de horário regravava a cópia da montagem
     // por cima do que a aba Entrega, o celular ou Configurações salvaram.
     const { data, error } = await atualizarConfigDelivery(tenant.id, { aberto });
-    recusadoRef.current = error?.code === "42501";
+    recusadoEmRef.current = error?.code === "42501" ? Date.now() : 0;
     if (error) return; // silencioso: tenta de novo no próximo tick
     setConfigDelivery(data || { ...fresca, aberto });
     logAction(currentUser?.username, "delivery:auto", {

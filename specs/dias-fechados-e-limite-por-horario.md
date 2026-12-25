@@ -330,7 +330,7 @@ conferidos no código, e os dez procedem.
     - **Quem está em dia tem o mesmo resultado de antes**, em cada uma das onze operações, para oito pessoas: gestão, caixa,
       garçom, outra loja, super-admin, servidor e visitante.
     - **A abertura automática no aparelho do desligado** tentava de novo a cada 30 segundos, calada, até o acesso vencer. Agora
-      para na primeira recusa, até o painel ser aberto de novo. Falha de conexão continua tentando.
+      para na primeira recusa e só tenta de novo dez minutos depois (acerto da integração: sem isso, quem acabou de virar gerente, com o acesso de antes, ficava com o rótulo errado até reabrir o painel). Falha de conexão continua tentando.
     - **O que ele lê nos dias fechados:** "Nada foi gravado. Seu acesso pode ter mudado: saia do sistema e entre de novo.", a frase
       que a TD079 já tinha pronta.
 

@@ -119,6 +119,18 @@ describe("o painel de quem foi desligado, na hora de abrir ou fechar sozinho", (
     expect(notify).not.toHaveBeenCalled();
   });
 
+  // Quem acabou de virar gerente é recusado pelo acesso de antes, que ainda diz caixa, e se renova sozinho.
+  it("tenta de novo dez minutos depois: quem foi promovido passa a gravar sem reabrir o painel", async () => {
+    const banco = await montar("2027-12-26T20:59:30Z", { aberto: false });
+    recusar(banco, { code: "42501", message: 'new row violates row-level security policy for table "config_delivery"' });
+    await passar(35_000);
+    expect(tentativas()).toBe(1);
+    const renovado = instalarConfigDeliveryFalsa(supabase, { ...banco.linha });
+    for (let volta = 0; volta < 21; volta += 1) await passar(30_000);
+    await vi.waitFor(() => expect(renovado.linha.aberto).toBe(true));
+    expect(await screen.findByText("Aberto no automático")).toBeInTheDocument();
+  });
+
   it("a falha de conexão continua tentando, e abre quando a internet volta", async () => {
     const banco = await montar("2027-12-26T20:59:30Z", { aberto: false });
     recusar(banco, { code: "", message: "TypeError: Failed to fetch" });
