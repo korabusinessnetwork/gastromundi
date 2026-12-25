@@ -36,6 +36,20 @@ describe("ImpressaoNoKoraPrinter", () => {
     expect(screen.getByRole("link", { name: /Baixar o Kora Printer/ })).toBeTruthy();
   });
 
+  // Ajuste 1 da revisão: sem impressora no programa, a conta sai pela janela do
+  // navegador, que imprime o QR Code. Só avisa quando ela passa mesmo por ele.
+  it.each([
+    ["a conta sai pelo navegador, com o QR Code", false, { driver: "browser-raster" }],
+    ["a conta vai para a térmica pelo perfil do sistema", true, { driver: "escpos-ponte", impressora: { tipo: "windows", nome: "Bematech" } }],
+  ])("versão antiga aberta e sem impressoras, %s: avisa? %s", async (_nome, avisa, perfilImpressora) => {
+    lerConfigImpressaoPonte.mockResolvedValue({ data: { pronto: false }, error: null });
+    programaImprimeQrCode.mockResolvedValue(false);
+    buscarConfigImpressao.mockResolvedValue({ data: { pixNaConta: true, perfilImpressora }, error: null });
+    render(<ImpressaoNoKoraPrinter />);
+    await screen.findByText(/ainda sem impressoras/);
+    expect(screen.queryAllByText(/ainda não imprime o QR Code do Pix/)).toHaveLength(avisa ? 1 : 0);
+  });
+
   it("versão antiga, mas o QR Code na conta está desligado: nada a avisar", async () => {
     lerConfigImpressaoPonte.mockResolvedValue({ data: { pronto: true }, error: null });
     programaImprimeQrCode.mockResolvedValue(false);

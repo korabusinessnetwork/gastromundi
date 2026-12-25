@@ -38,7 +38,7 @@ const AVISOS = {
  * o que é escolha do dono (maquininha, Pix desligado, chave removida) seria um
  * recado repetido em toda conta.
  *
- * @param {string|null|undefined} motivo o de motivoSemQrCode, de confirmarChavePix ou de imprimirDocumento
+ * @param {string|null|undefined} motivo o de motivoSemQrCode, de pedirChavePix ou de imprimirDocumento
  * @returns {string|null}
  */
 export const avisoDaContaSemQrCode = (motivo) => AVISOS[motivo] ?? null;

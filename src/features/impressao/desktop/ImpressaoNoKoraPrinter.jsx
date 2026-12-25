@@ -3,6 +3,7 @@ import { LuPrinter, LuCircleCheck, LuTriangleAlert, LuDownload, LuLoaderCircle }
 import { lerConfigImpressaoPonte, importarConfigImpressaoPonte, esquecerProntoKoraPrinter, programaImprimeQrCode } from "@/features/ponte/dados/ponte";
 import { buscarConfigImpressao } from "@/features/impressao/dados/impressao";
 import { COMO_LER_DE_NOVO } from "@/lib/dados/leituraConferida";
+import { passaPeloPrograma } from "@/features/impressao/regras/drivers";
 import { configParaKoraPrinter } from "@/features/impressao/regras/motorDocumento";
 import { ENDERECO_DOWNLOAD_PONTE } from "@/features/ponte/regras/ponteDownload";
 import "./ImpressaoNoKoraPrinter.css";
@@ -16,13 +17,14 @@ export default function ImpressaoNoKoraPrinter() {
   const [estado, setEstado] = useState("procurando"); // procurando | pronto | sem_config | ausente
   const [levando, setLevando] = useState(false);
   const [erro, setErro] = useState("");
-  const [semQrCode, setSemQrCode] = useState(false); // o QR Code do Pix na conta está ligado, e esta versão não o imprime
+  const [semQrCode, setSemQrCode] = useState(false); // a conta com o QR Code do Pix passa por esta versão, que não o imprime
 
   const conferir = async () => {
     setEstado("procurando");
     const { data, error } = await lerConfigImpressaoPonte();
     const versaoAntiga = !error && Boolean(data) && (await programaImprimeQrCode()) === false;
-    setSemQrCode(versaoAntiga && (await buscarConfigImpressao()).data?.pixNaConta === true);
+    const config = versaoAntiga ? (await buscarConfigImpressao()).data : null;
+    setSemQrCode(config?.pixNaConta === true && passaPeloPrograma(data.pronto, config.perfilImpressora));
     setEstado(error || !data ? "ausente" : data.pronto ? "pronto" : "sem_config");
   };
   useEffect(() => { conferir(); }, []);

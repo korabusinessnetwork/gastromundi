@@ -71,25 +71,38 @@ export function lerChavePix(tenantId, aoChegarDepois) {
   }, aoChegarDepois);
 }
 
-/** Quanto a conta impressa espera a chave: passou disso, ela sai sem o QR Code. */
+/** Até quando, depois do toque em "Imprimir conta", o papel espera pela chave. */
 export const PRAZO_DA_CONFIRMACAO_MS = 2000;
 
 /**
- * A chave para o papel da conta (rodada 323), lida agora. É a mesma leitura da
- * tela, com uma regra a mais: aqui a cópia do aparelho não serve. Na tela, quem
- * cobra lê o aviso de que ela pode ter sido trocada, e o QR Code some; o papel
- * fica na mesa, sem ninguém para avisar, e a chave antiga manda o dinheiro para
- * o lugar errado. Nunca lança nem passa do prazo.
+ * O prazo da chave, contado de agora. Quem já esperou outra coisa desde o toque
+ * o começa lá, e o entrega a `pedirChavePix`.
+ */
+export const comecarPrazoDaChave = () => new Promise((resolve) => { setTimeout(resolve, PRAZO_DA_CONFIRMACAO_MS, DEMOROU); });
+
+/**
+ * Pede a chave para o papel da conta (rodada 323), lida agora. É a mesma leitura
+ * da tela, com uma regra a mais: aqui a cópia do aparelho não serve. Na tela,
+ * quem cobra lê o aviso de que ela pode ter sido trocada, e o QR Code some; o
+ * papel fica na mesa, sem ninguém para avisar, e a chave antiga manda o dinheiro
+ * para o lugar errado.
+ *
+ * A leitura começa já, e quem chama segue com o resto da impressão. A função que
+ * volta é para a hora do papel: responde na hora se a chave chegou ou se o prazo
+ * acabou, e só espera o que faltar dele. Nunca lança.
  *
  * @param {string|null} tenantId o estabelecimento da tela
- * @returns {Promise<{ chave: ChavePix|null, motivo: null|"sem_chave"|"sem_certeza" }>}
+ * @param {Promise<object>} [prazo] o de `comecarPrazoDaChave`, quando começou antes
+ * @returns {() => Promise<{ chave: ChavePix|null, motivo: null|"sem_chave"|"sem_certeza" }>}
  */
-export async function confirmarChavePix(tenantId) {
-  let relogio;
-  const prazo = new Promise((resolve) => { relogio = setTimeout(() => resolve(DEMOROU), PRAZO_DA_CONFIRMACAO_MS); });
-  const { data, error } = await Promise.race([lerChavePix(tenantId), prazo]).finally(() => clearTimeout(relogio));
-  if (error || !tenantId || (data && data.tenant_id !== tenantId)) return { chave: null, motivo: "sem_certeza" };
-  return data ? { chave: data, motivo: null } : { chave: null, motivo: "sem_chave" };
+export function pedirChavePix(tenantId, prazo = comecarPrazoDaChave()) {
+  const leitura = lerChavePix(tenantId);
+  return async () => {
+    // A leitura vem primeiro: com as duas prontas, vale a chave que já chegou.
+    const { data, error } = await Promise.race([leitura, prazo]);
+    if (error || !tenantId || (data && data.tenant_id !== tenantId)) return { chave: null, motivo: "sem_certeza" };
+    return data ? { chave: data, motivo: null } : { chave: null, motivo: "sem_chave" };
+  };
 }
 
 /**

@@ -7,7 +7,7 @@ vi.mock("@/features/ponte/dados/ponte", () => ({
   enviarDocumentoPonte: vi.fn(async () => ({ data: { ok: true }, error: null })),
 }));
 
-const { selecionarDriver, imprimirDocumento, DRIVER_PADRAO, OPCOES_DRIVER } = await import("./index");
+const { selecionarDriver, imprimirDocumento, passaPeloPrograma, DRIVER_PADRAO, OPCOES_DRIVER } = await import("./index");
 const browserRaster = await import("./browserRaster");
 const escposPonte = await import("./escposPonte");
 
@@ -43,6 +43,17 @@ describe("OPCOES_DRIVER", () => {
       expect(opcao.ajuda?.length).toBeGreaterThan(0);
       expect(opcao.label).not.toMatch(/esc\/pos|raster|driver/i);
     }
+  });
+});
+
+describe("passaPeloPrograma, a mesma escolha de imprimirDocumento", () => {
+  it.each([
+    ["Kora Printer com impressora", true, { driver: "browser-raster" }, true],
+    ["Kora Printer sem impressora, janela do navegador", false, { driver: "browser-raster" }, false],
+    ["Kora Printer sem impressora, térmica pelo perfil do sistema", false, { driver: "escpos-ponte" }, true],
+    ["nada escolhido", false, undefined, false],
+  ])("%s", (_nome, koraPronto, perfil, passa) => {
+    expect(passaPeloPrograma(koraPronto, perfil)).toBe(passa);
   });
 });
 

@@ -16,7 +16,7 @@ vi.mock("@/features/impressao/dados/impressao", async (original) => ({
   ...(await original()),
   buscarConfigImpressao: vi.fn(async () => ({ data: banco.config, error: null })),
 }));
-vi.mock("@/features/caixa/dados/chavePix", async (original) => ({ ...(await original()), confirmarChavePix: vi.fn((...a) => banco.ler(...a)) }));
+vi.mock("@/features/caixa/dados/chavePix", async (original) => ({ ...(await original()), pedirChavePix: vi.fn(() => { const resposta = banco.ler(); return () => resposta; }) }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 const programa = vi.hoisted(() => ({ pronto: false, resposta: null }));
 vi.mock("@/features/ponte/dados/ponte", () => ({
@@ -27,7 +27,8 @@ vi.mock("@/features/ponte/dados/ponte", () => ({
 vi.mock("@/lib/qrCodeSvg", () => ({ montarSvgQrCode: vi.fn(async (codigo) => `<svg>${codigo}</svg>`) }));
 
 import { setAppMock } from "@/test/mockApp";
-import { confirmarChavePix } from "@/features/caixa/dados/chavePix";
+import { pedirChavePix } from "@/features/caixa/dados/chavePix";
+import { buscarConfigImpressao } from "@/features/impressao/dados/impressao";
 import { enviarDocumentoPonte } from "@/features/ponte/dados/ponte";
 import ImpressaoAcoes from "./ImpressaoAcoes";
 
@@ -66,7 +67,7 @@ describe("Imprimir conta com o QR Code do Pix", () => {
     expect(papel()).toContain("Recebe: Cantina da Praca");
     expect(screen.getByText("Enviado para impressão")).toBeInTheDocument();
     expect(screen.queryByText(/sem o QR Code/)).toBeNull();
-    expect(confirmarChavePix).toHaveBeenCalledWith("t1");
+    expect(pedirChavePix.mock.calls[0][0]).toBe("t1");
   });
 
   it("cada conta lê a chave de novo: a trocada pelo administrador vale já na próxima, com a tela aberta", async () => {
@@ -79,12 +80,12 @@ describe("Imprimir conta com o QR Code do Pix", () => {
     expect(papel()).not.toContain("52998224725");
   });
 
-  it("desligado, que é o padrão: a conta de sempre, sem ler a chave e sem aviso", async () => {
+  it("desligado, que é o padrão: a conta de sempre, sem esperar a chave e sem aviso", async () => {
     banco.config = { perfilImpressora: { driver: "browser-raster" } };
+    banco.ler = () => new Promise(() => {});
     montar();
     await imprimirConta();
     expect(papel()).not.toMatch(/pix/i);
-    expect(confirmarChavePix).not.toHaveBeenCalled();
     expect(screen.queryByText(/sem o QR Code/)).toBeNull();
   });
 
@@ -99,7 +100,7 @@ describe("Imprimir conta com o QR Code do Pix", () => {
     expect(papel()).toContain("TOTAL");
     expect(papel()).not.toContain("Pague com Pix");
     expect(screen.getByText(frase)).toBeInTheDocument();
-    expect(confirmarChavePix).not.toHaveBeenCalled();
+    expect(pedirChavePix).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -110,7 +111,7 @@ describe("Imprimir conta com o QR Code do Pix", () => {
     await imprimirConta();
     expect(papel()).not.toContain("Pague com Pix");
     expect(screen.queryByText(/sem o QR Code/)).toBeNull();
-    expect(confirmarChavePix).not.toHaveBeenCalled();
+    expect(pedirChavePix).not.toHaveBeenCalled();
   });
 
   it("não deu para confirmar a chave: a conta sai sem o QR Code e diz o que fazer", async () => {
@@ -139,6 +140,18 @@ describe("Imprimir conta com o QR Code do Pix", () => {
     await imprimirConta();
     rerender(<ImpressaoAcoes montarVenda={() => venda({ pagamentos: [{ metodo: null, valor: 37.57 }, { metodo: null, valor: 37.56 }] })} />);
     await act(async () => { responder({ chave: CHAVE, motivo: null }); });
+    expect(papel()).not.toContain("Pague com Pix");
+    expect(screen.getByText(/porque está dividida/)).toBeInTheDocument();
+  });
+
+  it("estava dividida no toque e juntaram antes de imprimir: sai sem o QR Code, que não foi pedido, e diz por quê", async () => {
+    let configurar;
+    buscarConfigImpressao.mockReturnValueOnce(new Promise((r) => { configurar = r; }));
+    const { rerender } = montar({ montarVenda: () => venda({ pagamentos: [{ metodo: null, valor: 37.57 }, { metodo: null, valor: 37.56 }] }) });
+    await imprimirConta();
+    rerender(<ImpressaoAcoes montarVenda={() => venda()} />);
+    await act(async () => { configurar({ data: banco.config, error: null }); });
+    expect(papel()).toContain("TOTAL");
     expect(papel()).not.toContain("Pague com Pix");
     expect(screen.getByText(/porque está dividida/)).toBeInTheDocument();
   });

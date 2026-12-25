@@ -50,6 +50,17 @@ export function selecionarDriver(perfil) {
 }
 
 /**
+ * O papel sai pelo programa da impressora, ou pela janela do navegador? É a
+ * escolha de `imprimirDocumento`, para a tela que fala da versão do programa: o
+ * Kora Printer aberto mas sem impressora não imprime a conta, quem imprime é o
+ * navegador.
+ *
+ * @param {boolean} koraPronto - a resposta de `koraPrinterPronto`
+ * @param {{driver?: string}} [perfil]
+ */
+export const passaPeloPrograma = (koraPronto, perfil) => Boolean(koraPronto) || selecionarDriver(perfil) === escposPonte;
+
+/**
  * @param {object} documento - retorno de montarComprovantePagamento/montarCupomPreNota/montarViaProducao
  * @param {object} [perfil] - perfilImpressora (ver src/features/impressao/dados/impressao.js)
  * @returns {Promise<{error: object|null, qrCode?: "vai_sair"|"nao_sai"|"programa_antigo"}>} `qrCode` só

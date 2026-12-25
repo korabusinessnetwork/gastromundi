@@ -81,13 +81,17 @@ aplicativo do banco, como já conferia.
   `config_impressao`): não muda para onde o dinheiro vai, e por isso o gerente também pode.
 - **O papel e o QR Code dizem o mesmo valor**, o total da tela na hora de imprimir, com taxa, desconto e
   acréscimo. O código é o mesmo da tela (`montarCodigoPix`), e sai logo abaixo do TOTAL.
-- **A chave é lida do banco a cada conta impressa.** Sem confirmar em 2 segundos, ou sem internet, a conta sai sem
-  o QR Code. A chave guardada no aparelho, que a tela aceita com aviso, aqui não serve: o papel fica na mesa sem
-  ninguém para avisar, e a chave antiga manda o dinheiro para o lugar errado.
+- **A chave é lida do banco a cada conta impressa,** desde o toque em "Imprimir conta" e junto com o que a impressão já
+  esperava. Sem confirmar até 2 segundos depois do toque, ou sem internet, a conta sai sem o QR Code: ela não pode deixar
+  de sair por causa do Pix, e o navegador só abre a janela de impressão por poucos segundos depois do toque. A chave
+  guardada no aparelho, que a tela aceita com aviso, aqui não serve: o papel fica na mesa sem ninguém para avisar, e a
+  chave antiga manda o dinheiro para o lugar errado.
 - **Quando a conta sai sem ele:** pagamento dividido (o de cada parte aparece na tela), outra forma já escolhida,
   cargo que não lê a chave (garçom), chave não confirmada, desenho que falhou e programa da impressora antigo. Nesses
   casos a tela diz o motivo embaixo do botão. Pix na maquininha, Pix fora das formas de pagamento, conta zerada e
   loja sem chave não dão recado: é escolha da casa, e ele se repetiria em toda conta.
+- **O papel que está na mesa não muda.** Se a conta mudou depois de impressa (mais um item, desconto, divisão) ou a chave
+  Pix foi trocada, o QR Code impresso continua com o valor e a chave de antes: recolha o papel antigo antes de levar o novo.
 - **A chave Pix nunca sai escrita no papel**, porque pode ser o CPF do dono.
 - **O QR Code não vence nem sabe se já foi pago.** O papel diz de qual conta ele é, o dia e a hora, e "Já pagou? Não
   pague de novo.". O comprovante de depois de pagar, a reimpressão feita no Kora Printer, a segunda via do mesmo

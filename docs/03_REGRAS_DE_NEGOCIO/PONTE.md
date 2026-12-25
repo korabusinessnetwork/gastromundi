@@ -45,7 +45,9 @@ pontos no papel de 58 mm e de 6 no de 80.
   qual entra). As `linhas` são a conta inteira sem ele. O programa antigo ignora o campo e imprime a conta certa, sem
   frase solta. No Kora Printer configurado vai o documento, com `pix`, e o motor antigo também o ignora.
 - **Quem diz se ele vai sair é o programa**, na resposta da impressão (`qrCode: true` ou `false`). A versão antiga não
-  fala disso, e o sistema avisa que falta atualizar. Fora da impressão, `GET /saude` traz `recursos: ["qrCode"]`.
+  fala disso, e o sistema avisa que falta atualizar. Fora da impressão, `GET /saude` traz `recursos: ["qrCode"]`,
+  e as telas de Configurações só avisam da versão antiga quando a conta passa por ela: com o programa aberto mas sem
+  impressora, o papel sai pela janela do navegador, com o QR Code.
 - **QR Code torto não impede o papel de sair**, e só a primeira via o leva. Reimprimir e Tentar de novo, na janela do
   Kora Printer, mandam só as linhas: a conta pode já ter sido paga.
 - **Impressora sem esse comando** (modelo antigo ou genérico) pode imprimir letras no lugar do desenho. Por isso a tela

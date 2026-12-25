@@ -48,8 +48,8 @@ Por que cada tela é intuitiva:
   ele vai. É a regra que o banco já tem para a `config`.
 - **A chave é lida do banco a cada conta, e a cópia do aparelho não serve no papel.** É a mesma leitura da tela
   (`lerChavePix`), com uma regra a mais. Na tela, a cópia entra com aviso para quem cobra, e o QR Code some; o papel fica
-  na mesa, sem ninguém para avisar. Sem internet, ou sem resposta em 2 segundos, a conta sai sem ele. A leitura é na hora
-  de imprimir, e não a que a tela fez ao abrir: a chave trocada com o fechamento aberto já vale.
+  na mesa, sem ninguém para avisar. Sem internet, ou sem resposta até 2 segundos depois do toque, a conta sai sem ele. A
+  leitura é a do toque em "Imprimir conta", e não a que a tela fez ao abrir: a chave trocada com o fechamento aberto já vale.
 - **O valor é um só.** A venda é montada de novo depois da leitura, e o papel e o QR Code saem dela. O último portão é o
   próprio papel: se o valor do QR Code não for o do TOTAL, o bloco não sai.
 - **Conta dividida sai sem QR Code, e a tela diz.** O do total cobraria a mesa inteira de quem paga uma parte. Um por parte
@@ -82,7 +82,7 @@ Por que cada tela é intuitiva:
   `comprovante.css`, `escposFormatador.js`, `motorDocumento.js`, `mudancaNaConfig.js` (comentário), `contaDeExemplo.js`
   (novo, a venda de mentira que morava no editor) e `drivers/`
 - **Dados:** `src/features/impressao/dados/impressao.js` (`pixNaConta`), `src/features/caixa/dados/chavePix.js`
-  (`confirmarChavePix`), `src/features/ponte/dados/ponte.js` (`programaImprimeQrCode`)
+  (`pedirChavePix` e `comecarPrazoDaChave`), `src/features/ponte/dados/ponte.js` (`programaImprimeQrCode`)
 - **Telas:** `src/features/pdv/desktop/ImpressaoAcoes.jsx` e `.css`; em `src/features/pdv/pix/`, `usePixNaConta.js`,
   `qrCodeNaConta.js`, `QrNaConta.jsx`, `QrNaConta.css` e `PreviaDaConta.jsx` (novos) e `CadastroChavePix.jsx`; em
   `src/features/impressao/desktop/`, `ImpressaoNoKoraPrinter.jsx`, `.css` e `LayoutComanda.jsx`
@@ -108,8 +108,11 @@ Por que cada tela é intuitiva:
 6. A chave é a do banco agora; a trocada vale na próxima conta, com a tela aberta. Prova: "cada conta lê a chave de novo".
 7. A cópia do aparelho não vai para o papel, nem a chave de outro estabelecimento. Prova: "com a leitura falha, a guardada
    no aparelho NÃO serve" e "chave de outro estabelecimento" (`chavePix.test.js`).
-8. A impressão não espera o Pix mais que 2 segundos nem falha por causa dele. Prova: "banco parado: desiste no prazo
-   curto", "não deu para desenhar: a conta sai assim mesmo" e, no navegador de verdade, papel em 2,07 s com o banco parado.
+8. A impressão não falha por causa do Pix: com a opção ligada, o papel sai na mesma hora em que sairia com ela desligada
+   ou, se isso levaria menos de 2 segundos, até 2 segundos depois do toque. Prova: os sete casos de "a conta com o QR Code
+   do Pix sai sempre que sairia sem ele" (`ImpressaoAcoes.prazo.test.jsx`), "banco parado: desiste no prazo curto"
+   (`chavePix.test.js`), "não deu para desenhar: a conta sai assim mesmo" e a medição no Chrome (seção 11). A primeira
+   versão deste critério não valia: ver a seção 11.
 9. Conta paga ou abandonada enquanto a chave vinha: o papel sai sem convite. Prova: "a conta foi paga (ou desistiram dela)".
 10. A conta automática segue a mesma regra, uma vez só. Prova: "a conta que sai sozinha ao abrir o fechamento".
 11. Os bytes são os do manual do comando. Prova: "são os do manual: modelo 2, tamanho do quadrinho, correção M, guardar o
@@ -131,8 +134,22 @@ Por que cada tela é intuitiva:
 19. Gerente e administrador mudam, os outros só veem. Prova: "gerente: pode mudar? true, como o banco decide" e o par.
 20. A prévia mostra o papel de verdade, com um código que não cobra nada. Prova: "mostra o papel de verdade, com um QR Code
     que não cobra nada" e, no editor de layout, "ligado: aparece abaixo do TOTAL, nas duas saídas".
-21. O aviso de programa antigo só aparece para quem ligou o QR Code. Prova: "versão antiga, mas o QR Code na conta está
-    desligado: nada a avisar" e "desligada, ou no celular, não procura programa nenhum".
+21. O aviso de programa antigo só aparece para quem ligou o QR Code (e só se a conta passa pelo programa, critério 25).
+    Prova: "versão antiga, mas o QR Code na conta está desligado: nada a avisar" e "desligada, ou no celular, não procura programa nenhum".
+
+Do ajuste 1 da revisão (seção 11):
+
+22. A chave que chegou antes da configuração é usada, mesmo passados os 2 segundos: ninguém esperou por ela. Prova: "a chave
+    que chegou antes da configuração não é jogada fora" e "a que chegou depois do prazo, mas antes do papel, vale".
+23. A configuração sozinha gastou o prazo: a conta sai na hora, sem o QR Code e com o recado de sempre. Prova: "a
+    configuração sozinha gastou o prazo".
+24. A conta automática usa a configuração que já leu, e quem não a usa não lê a chave só por abrir o fechamento. Prova: os
+    dois casos de "a conta automática", em `ImpressaoAcoes.prazo.test.jsx`.
+25. O aviso de programa antigo só aparece quando a conta passa mesmo por ele, nas duas telas. Prova: "versão antiga aberta, mas
+    sem impressora: a conta sai pelo navegador", "a conta vai para a térmica pelo perfil gravado aqui: avisa" e os quatro
+    casos de "passaPeloPrograma, a mesma escolha de imprimirDocumento".
+26. A tela manda recolher o papel também quando a conta muda. Prova: "nasce desligada, com o convite à vista, e liga num toque
+    só" (`QrNaConta.test.jsx`).
 
 ## 6. Edge cases
 - **Chave removida com a opção ligada:** a conta sai como antes, sem recado, e a opção volta a aparecer quando houver chave.
@@ -144,8 +161,17 @@ Por que cada tela é intuitiva:
 - **Nome de quem recebe com letra especial:** vai como está no cadastro, que já é sem acento.
 
 ## 7. Ordem segura de publicação
-Não há migration, e a ordem entre o site e o programa não importa: com a opção desligada nada muda, o programa antigo
-ignora o campo novo, e o programa novo imprime como sempre o que o site antigo manda.
+Não há migration, e nada quebra em ordem nenhuma: com a opção desligada nada muda, o programa antigo ignora o campo novo, e o
+programa novo imprime como sempre o que o site antigo manda. **Para quem usa térmica, porém, a ordem importa.** Com o site no
+ar e o Kora Printer 1.8.0 ainda não publicado, o dono liga a opção, e o fechamento e as duas telas de Configurações mandam
+atualizar. Ele toca em "Procurar atualização" e lê "Você já está na versão mais nova.", porque
+`public/kora-printer/versao.json` ainda diz 1.2.0; e "Baixar o Kora Printer" entrega a versão sem QR Code até haver Release
+nova. É um pedido de atualização que ainda não existe.
+
+**Recomendado:** o Kora Printer 1.8.0 publicado e o `versao.json` atualizado antes de anunciar a novidade, ou no mesmo dia. O
+push na `main` põe o site no ar e gera o instalador, então o caminho mais curto é subir a versão junto desta rodada (passo
+2.1), esperar a Release e, no mesmo dia, subir o `versao.json`. Se não der para publicar junto, a nota de atualização tem de
+dizer que, na impressora térmica, o QR Code chega com a próxima versão do Kora Printer.
 
 1. **Site:** mesclar na `main`. Nenhum estabelecimento muda de papel até alguém ligar a opção.
 2. **Kora Printer (dono).** O push que mexe em `ponte/` ou `printer/` já roda o Actions, que gera e confere o instalador. Ele
@@ -153,8 +179,8 @@ ignora o campo novo, e o programa novo imprime como sempre o que o site antigo m
    1. subir `version` em `printer/package.json` de 1.7.0 para 1.8.0, com o `printer/package-lock.json` junto (é o mesmo
       passo que a pendência G, das rodadas 200 e 204, já pede: uma versão só leva tudo);
    2. mesclar na `main` e esperar a Release `kora-printer-v1.8.0`;
-   3. pôr 1.8.0 e o link dela em `public/kora-printer/versao.json`, que hoje ainda diz 1.2.0. **Sem isto, "Procurar
-      atualização", que as telas mandam tocar, não acha nada**;
+   3. logo em seguida, pôr 1.8.0 e o link dela em `public/kora-printer/versao.json`, que hoje ainda diz 1.2.0. **Sem isto,
+      "Procurar atualização", que as telas mandam tocar, não acha nada.** Não antes da Release: o link daria em página de erro;
    4. em cada computador de caixa, abrir o Kora Printer e tocar em Procurar atualização, ou baixar de novo.
 3. **KoraPonte.exe avulso,** para quem ainda usa: `cd ponte`, `npm install`, `npm run build:exe`, e trocar o arquivo; ou
    passar para o Kora Printer.
@@ -187,7 +213,22 @@ ignora o campo novo, e o programa novo imprime como sempre o que o site antigo m
   Resolver de vez pede QR Code dinâmico, com gateway e custo.
 - **Papel que sai tarde.** Com a impressora parada, o programa insiste por até 30 minutos. A conta pode sair com o QR Code
   depois de paga de outro jeito. O mesmo no instante entre tocar em Receber e a venda ser gravada.
+- **A conta que muda depois de impressa.** O papel sai antes de fechar, e na conta automática antes de qualquer desconto ou
+  divisão. Se a mesa pede mais um item, ganha desconto ou divide, o QR Code que ficou lá cobra o valor antigo: o cliente pode
+  pagar R$ 32,00 de uma conta que já é R$ 50,00. Cada novo toque em "Imprimir conta" põe outro papel, com QR Code que também
+  vale, ao lado do primeiro. O papel traz o dia e a hora, a tela de Configurações pede para recolher o antigo, e o caixa vê o
+  valor que entrou no aplicativo do banco antes de confirmar. Cancelar um QR Code já impresso pede QR Code dinâmico, com
+  gateway e custo.
 - **Contas já nas mesas quando a chave muda** continuam na chave antiga. A tela pede para recolher.
+- **Navegador que não é o Chrome.** O limite de 5 segundos para abrir a janela foi medido no Chrome 159. O do Safari costuma
+  ser bem menor, e lá os 2 segundos da chave podem bastar para a janela ser bloqueada. Não foi medido (não há Safari aqui). O
+  Kora Printer não abre janela, e por isso não tem esse limite.
+- **Conta automática com a internet lenta.** Ela só pede a chave depois de saber que vai sair, com o que sobrou dos 2 segundos:
+  com a configuração levando 1,6 s, sobram 0,4 s, e o mais provável é a conta sair sem o QR Code, com o recado. Um toque em
+  "Imprimir conta" pede a chave desde o começo.
+- **Kora Printer antigo e sem impressoras, com impressora no perfil do sistema.** A tela não avisa, porque a conta sai pelo
+  navegador. Na primeira comanda ele recebe a configuração sozinho, e a conta passa a ir por ele, sem o QR Code: aí o
+  fechamento e as Configurações avisam.
 - **Impressora que não conhece o comando** pode imprimir letras no lugar do desenho, e entre elas está a chave Pix. Não há
   como perguntar isso à impressora pelo Windows. A tela pede a conta de teste.
 - **Defeito antigo, não corrigido:** com desconto de 100%, o papel escreve o subtotal no TOTAL (`Number(venda.total) ||
@@ -199,6 +240,57 @@ ignora o campo novo, e o programa novo imprime como sempre o que o site antigo m
   É de antes desta rodada.
 
 ## 10. Para o manual e as notas (integração)
-- Manual, configurações: onde ligar, "Ver como fica", testar antes com o próprio banco, atualizar o Kora Printer.
+- Manual, configurações: onde ligar, "Ver como fica", testar antes com o próprio banco, atualizar o Kora Printer (só com a
+  versão nova já publicada, seção 7).
 - Manual, vendas: a conta com o QR Code, o que fazer quando o cliente avisa que pagou (conferir no banco, abrir a comanda,
-  Pix, "Recebi o Pix de..."), por que a conta dividida sai sem ele, e recolher as contas da mesa ao trocar a chave.
+  Pix, "Recebi o Pix de..."), por que a conta dividida sai sem ele, e quando recolher o papel da mesa: ao trocar a chave Pix, e
+  sempre que a conta mudar (mais um item, desconto, divisão). **Recolha o papel antigo antes de levar o novo**, e confira no
+  banco se o valor que entrou é o da conta.
+- Notas de atualização: dizer que, na impressora térmica, o QR Code precisa do Kora Printer 1.8.0, e só anunciar com ele
+  publicado ou no mesmo dia.
+
+## 11. Ajuste 1 da revisão
+**O papel que não saía por causa do Pix (importante).** O ponto procede, e foi reproduzido antes de corrigir. Os 2 segundos da
+chave começavam só depois da leitura da configuração, e a pergunta ao Kora Printer vinha depois dos dois. O Chrome só deixa
+abrir a janela de impressão até 5 segundos depois do toque; a soma passava disso, não saía papel nenhum, e a tela culpava o
+navegador. A medição da primeira versão (2,07 s) foi com a configuração rápida. Agora:
+
+- **A chave é pedida no toque,** junto com a configuração, e o prazo de 2 segundos conta dali.
+- **A pergunta ao Kora Printer vem antes da espera da chave,** e não depois. Faltava no ponto do revisor: com o programa
+  travado (3 segundos até o app desistir), a conta também não saía, mesmo com a configuração rápida.
+- **A espera que sobra é a que a conta sempre teve.** Com a opção ligada, o papel sai na mesma hora que sem ela ou, no máximo,
+  2 segundos depois do toque. O prazo gasto não joga fora a chave que já chegou.
+- **A conta automática usa a configuração que já leu,** e o prazo dela conta da abertura do fechamento. A chave só é pedida
+  se a conta vai mesmo sair: pedir antes faria todo estabelecimento ler a chave a cada fechamento aberto, por uma opção que
+  nenhum menu liga mais (seção 9).
+- **Com a opção desligada,** cada conta impressa lê a chave e descarta a resposta, sem esperar por ela. É uma linha,
+  que o cargo já podia ler, e o preço de não esperar a configuração para pedir.
+
+Medido no Chrome 159 com o bloqueador de pop-up ligado, o componente e o cliente do Supabase de verdade numa página
+de teste, e as respostas do banco e do Kora Printer atrasadas de propósito. Tempo do toque ao papel:
+
+| Caso | Desligada | Ligada, antes | Ligada, agora |
+|---|---|---|---|
+| Tudo rápido | 0,16 s | 0,30 s, com QR Code | 0,18 s, com QR Code |
+| Tudo rápido, chave parada | 0,14 s | 2,17 s | 2,05 s |
+| Configuração em 3,2 s, chave parada | 3,29 s | **não saiu** | 3,27 s |
+| Configuração em 3,2 s, chave em 1,9 s | 3,29 s | **não saiu** | 3,33 s, com QR Code |
+| Configuração em 1,2 s, porta do Kora Printer em 2 s, chave parada | 3,27 s | **não saiu** | 3,29 s |
+| Kora Printer travado (3 s), chave parada | 3,14 s | **não saiu** | 3,17 s |
+| Conta automática, configuração em 1,6 s, chave parada | 3,30 s antes, 1,70 s agora | **não saiu** | 2,06 s |
+
+**O aviso que afirmava o que não acontece (menor).** Procede. Com o programa antigo aberto e sem impressoras, a conta sai pela
+janela do navegador, com o QR Code, e as duas telas de Configurações diziam que saía sem ele. Agora só avisam quando a conta
+passa pelo programa: Kora Printer com impressora, ou perfil do sistema que manda para a térmica (`passaPeloPrograma`, ao lado de
+`imprimirDocumento`, que faz a mesma escolha).
+
+**A ordem de publicação (menor).** Procede. A seção 7 foi reescrita, e a ordem recomendada foi para a pendência do dono e para a
+seção 10.
+
+**A conta que muda depois de impressa (menor).** Procede. Entrou nos resíduos, no que o manual precisa contar, na regra do PDV e na
+dica da tela: "Se a conta mudar, ou se você trocar a chave Pix, recolha o papel que já está na mesa: o QR Code impresso
+continua com o valor e a chave de antes."
+
+**Conferido no fim:** lint e build limpos; suíte inteira com 12.231 de 12.232. A que falhou é a intermitente
+`CardapioPage.agendar.test.jsx`, já citada na seção 8, de tela que esta rodada não toca: passou nas duas repetições.
+Continua sem teste em impressora, em banco e em Windows de verdade.

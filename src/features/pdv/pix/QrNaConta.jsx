@@ -6,7 +6,8 @@ import { useConfigImpressaoGravada } from "@/features/impressao/hooks/useConfigI
 import { useSalvarSecao } from "@/features/impressao/hooks/useSalvarSecao";
 import { METODOS_PADRAO } from "@/features/pdv/regras/pagamento";
 import { COMO_LER_DE_NOVO } from "@/lib/dados/leituraConferida";
-import { programaImprimeQrCode } from "@/features/ponte/dados/ponte";
+import { passaPeloPrograma } from "@/features/impressao/regras/drivers";
+import { koraPrinterPronto, programaImprimeQrCode } from "@/features/ponte/dados/ponte";
 import { ENDERECO_DOWNLOAD_PONTE } from "@/features/ponte/regras/ponteDownload";
 import PreviaDaConta from "./PreviaDaConta";
 import "./QrNaConta.css";
@@ -33,14 +34,18 @@ export default function QrNaConta({ nome }) {
   const podeMudar = ehGerencia(currentUser);
   const aceitaPix = (meiosPagamento?.length ? meiosPagamento : METODOS_PADRAO).includes("pix");
 
-  // Só o computador do caixa tem o programa da impressora.
+  // Só o computador do caixa tem o programa da impressora, e a versão dele só
+  // importa se a conta passa por ele: pela janela do navegador o QR Code sai.
   const procurarPrograma = ligado && !isMobile;
+  const driver = gravada?.perfilImpressora?.driver;
   useEffect(() => {
     if (!procurarPrograma) return undefined;
     let vale = true;
-    programaImprimeQrCode().then((sabe) => { if (vale) setProgramaAntigo(sabe === false); });
+    Promise.all([programaImprimeQrCode(), koraPrinterPronto()]).then(([sabe, pronto]) => {
+      if (vale) setProgramaAntigo(sabe === false && passaPeloPrograma(pronto, { driver }));
+    });
     return () => { vale = false; setProgramaAntigo(false); };
-  }, [procurarPrograma]);
+  }, [procurarPrograma, driver]);
 
   return (
     <div className="qr-na-conta">
@@ -109,7 +114,7 @@ export default function QrNaConta({ nome }) {
             <ul className="qr-na-conta__dicas">
               <li>Antes de usar com clientes, imprima uma conta e leia o QR Code com o seu banco. Impressora antiga pode não saber desenhar.</li>
               <li>Conta dividida sai sem ele: o de cada parte aparece na tela do caixa.</li>
-              <li>Se trocar a chave Pix, recolha as contas que já estão nas mesas: o QR Code impresso continua na chave antiga.</li>
+              <li>Se a conta mudar, ou se você trocar a chave Pix, recolha o papel que já está na mesa: o QR Code impresso continua com o valor e a chave de antes.</li>
             </ul>
           )}
 

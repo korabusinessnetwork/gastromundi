@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/context/AppContext", async () => {
@@ -16,8 +16,8 @@ vi.mock("@/features/impressao/dados/impressao", async (original) => ({
   lerConfigImpressaoGravada: vi.fn(async () => (banco.erroLeitura ? { data: null, error: banco.erroLeitura } : { data: { ...banco.gravada }, existe: true, error: null, estabelecimento: "t1" })),
   mudarConfigImpressao: mudar,
 }));
-const programaImprimeQrCode = vi.hoisted(() => vi.fn());
-vi.mock("@/features/ponte/dados/ponte", () => ({ programaImprimeQrCode }));
+const { programaImprimeQrCode, koraPrinterPronto } = vi.hoisted(() => ({ programaImprimeQrCode: vi.fn(), koraPrinterPronto: vi.fn() }));
+vi.mock("@/features/ponte/dados/ponte", () => ({ programaImprimeQrCode, koraPrinterPronto }));
 vi.mock("@/features/ponte/regras/ponteDownload", () => ({ ENDERECO_DOWNLOAD_PONTE: "https://exemplo.invalid/kora" }));
 vi.mock("@/lib/qrCodeSvg", () => ({ montarSvgQrCode: vi.fn(async (t) => `<svg>${t}</svg>`) }));
 
@@ -36,6 +36,7 @@ beforeEach(() => {
   banco.erroLeitura = null;
   banco.erroGravacao = null;
   programaImprimeQrCode.mockResolvedValue(null);
+  koraPrinterPronto.mockResolvedValue(false);
   mudar.mockImplementation(async ({ depois }) => {
     if (banco.erroGravacao) return { data: null, error: banco.erroGravacao, etapa: "gravacao" };
     banco.gravada = { ...banco.gravada, ...depois };
@@ -55,7 +56,8 @@ describe("QrNaConta, a chave do dono", () => {
     // Só esta parte vai para o banco: o resto da impressão não é tocado.
     expect(mudar.mock.calls[0][0]).toMatchObject({ tenantId: "t1", depois: { pixNaConta: true } });
     expect(Object.keys(mudar.mock.calls[0][0].depois)).toEqual(["pixNaConta"]);
-    expect(screen.getByText(/recolha as contas que já estão nas mesas/)).toBeInTheDocument();
+    // O papel na mesa não muda sozinho: nem com a chave nova, nem com mais um item.
+    expect(screen.getByText(/recolha o papel que já está na mesa/)).toHaveTextContent(/Se a conta mudar.*trocar a chave Pix.*o valor e a chave de antes/);
   });
 
   it("ligada, desliga", async () => {
@@ -105,13 +107,31 @@ describe("QrNaConta, a chave do dono", () => {
 describe("QrNaConta, o programa da impressora", () => {
   it("versão antiga neste computador: diz que a conta sai sem ele e como atualizar", async () => {
     programaImprimeQrCode.mockResolvedValue(false);
+    koraPrinterPronto.mockResolvedValue(true);
     montar({ gravada: { pixNaConta: true } });
     expect(await screen.findByText(/ainda não imprime o QR Code/)).toHaveTextContent(/Procurar atualização/);
     expect(screen.getByRole("link", { name: /Baixar o Kora Printer/ })).toHaveAttribute("href", "https://exemplo.invalid/kora");
   });
 
-  it.each([["versão nova", true], ["sem programa: sai pelo navegador", null]])("%s: nenhum aviso", async (_n, resposta) => {
+  // Ajuste 1 da revisão: a tela dizia "a conta sai sem ele", e o papel saía com ele.
+  it("versão antiga aberta, mas sem impressora: a conta sai pelo navegador, com o QR Code, e não há o que avisar", async () => {
+    programaImprimeQrCode.mockResolvedValue(false);
+    montar({ gravada: { pixNaConta: true, perfilImpressora: { driver: "browser-raster", larguraMm: 58 } } });
+    await chave();
+    await waitFor(() => expect(koraPrinterPronto).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByText(/ainda não imprime/)).toBeNull();
+  });
+
+  it("versão antiga sem impressora própria, mas a conta vai para a térmica pelo perfil gravado aqui: avisa", async () => {
+    programaImprimeQrCode.mockResolvedValue(false);
+    montar({ gravada: { pixNaConta: true, perfilImpressora: { driver: "escpos-ponte", impressora: { tipo: "windows", nome: "Bematech" } } } });
+    expect(await screen.findByText(/ainda não imprime o QR Code/)).toBeInTheDocument();
+  });
+
+  it.each([["versão nova", true, true], ["sem programa: sai pelo navegador", null, false]])("%s: nenhum aviso", async (_n, resposta, pronto) => {
     programaImprimeQrCode.mockResolvedValue(resposta);
+    koraPrinterPronto.mockResolvedValue(pronto);
     montar({ gravada: { pixNaConta: true } });
     await chave();
     await waitFor(() => expect(programaImprimeQrCode).toHaveBeenCalled());
