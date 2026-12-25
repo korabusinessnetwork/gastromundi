@@ -2031,7 +2031,8 @@ CREATE TABLE public.vigia_conferencias (
 -- clientes_exclusao_protegida() (gatilho BEFORE UPDATE em clientes; decide por current_user, sem SECURITY DEFINER de propósito) → 20270330
 -- limpar_jarvas_eventos(p_dias, p_dias_documento, p_lote) (só service role; pg_cron limpar-jarvas-eventos todo dia às 7h30 UTC; 90 dias, 1 ano para quem viu o documento) → 20270220
 --   (agregação SQL de vendas 30d/top produtos para o assistente do Jarvas — TD009 etapa 2)
--- jarvas_retrato_do_negocio(p_agora timestamptz, p_limite_produtos int, p_limite_estoque int) → 20270221
+-- jarvas_retrato_do_negocio(p_agora timestamptz, p_limite_produtos int, p_limite_estoque int) → 20270221 e 20270428
+--   (20270428: os mais vendidos com o desempate do Painel, receita, quantidade, nome e código do produto)
 --   (SECURITY INVOKER, a RLS de quem chama vale: o retrato do negócio no fuso do estabelecimento e sem
 --    venda cancelada, com hoje, ontem, semana e mês contra as comparações do Painel, por forma de
 --    pagamento (pelo id inteiro, com quantas houve e os nomes que o estabelecimento deu), origem e hora,
@@ -2054,8 +2055,12 @@ CREATE TABLE public.vigia_conferencias (
 -- jarvas_contar_uso_do_painel(p_canal text, p_pergunta text) → 20270222 (só authenticated: menu, sugestão e recusa pela
 --   jarvas_contar_uso, no estabelecimento do login e no dia de Brasília, com as portas, só o código da pergunta pronta e um
 --   teto de 5000 por dia em cada contador)
--- relatorio_vendas(p_inicio timestamptz, p_fim timestamptz, p_limite_produtos int) → 20260714_relatorio_vendas.sql
---   (faturamento/nº vendas/série diária/por método/top produtos por período — F011, Relatórios)
+-- relatorio_vendas(p_inicio timestamptz, p_fim timestamptz, p_limite_produtos int, p_tz text) → 20260714_relatorio_vendas.sql,
+--   20260746, 20261223 e 20270428
+--   (faturamento/nº vendas/série diária/por método/top produtos por período, F011, Relatórios; SECURITY INVOKER,
+--    a RLS de quem chama vale; desde a 20270428 toda lista sai com ordem fixa: os mais vendidos pela receita,
+--    depois a quantidade, o nome e o código do produto, no corte e na lista; as formas de pagamento pelo total e
+--    pelo id; a origem pelo total e pelo nome; rodada 310, TD078)
 --
 -- ── Multi-tenant ─────────────────────────────────────────────
 -- tenant_atual_id()          → 20260716 ; lê app_metadata.tenant_id do JWT desde 20260725
