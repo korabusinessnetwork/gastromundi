@@ -74,6 +74,41 @@ describe("a conferência antes de lançar", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  // Revisão de segurança do ajuste: sair pelo menu desmonta a Frente de Caixa com a conferência no ar.
+  it("saiu da tela antes de a resposta chegar: não lança, e um aviso que espera a pessoa diz que o pedido continua na lista", async () => {
+    let responder;
+    mock.supabase.setRpcResult("pegar_pedido_da_mesa", resposta("seu"));
+    const { tela, result, unmount } = montar({ cartItems: DA_MESA });
+    mock.supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+    act(() => { result.current.handleLancar(); });
+    unmount();
+    await act(async () => { responder(resposta("seu")); });
+    expect(tela.handleLancar).not.toHaveBeenCalled();
+    expect(tela.notify.mock.calls).toEqual([[
+      "O lançamento parou, porque você saiu da tela antes de ele terminar. O pedido da mesa continua na lista.", "err", { fixo: true, chave: "pedido-da-mesa:ped1" },
+    ]]);
+    // Quem volta e lança de novo, lança uma vez.
+    const outra = montar({ cartItems: DA_MESA });
+    await act(async () => { await outra.result.current.handleLancar(); });
+    expect(outra.tela.handleLancar).toHaveBeenCalledTimes(1);
+  });
+
+  it("saiu da tela com a gravação no ar: ela termina, e a tela nova não grava o mesmo pedido", async () => {
+    let gravar;
+    mock.supabase.setRpcResult("pegar_pedido_da_mesa", resposta("seu"));
+    const primeira = montar({ cartItems: DA_MESA, handleLancar: vi.fn(() => new Promise((r) => { gravar = r; })) });
+    await act(async () => { primeira.result.current.handleLancar(); });
+    expect(primeira.tela.handleLancar).toHaveBeenCalledTimes(1);
+    primeira.unmount();
+    const segunda = montar({ cartItems: DA_MESA, selected: { id: "outra" } });
+    await act(async () => { await segunda.result.current.handleFinalizar(); });
+    expect(segunda.tela.handleFinalizar).not.toHaveBeenCalled();
+    expect(segunda.tela.notify).toHaveBeenCalledWith("O pedido da mesa já está sendo lançado. Espere um instante.", "err");
+    await act(async () => { gravar({ error: null }); });
+    await act(async () => { await segunda.result.current.handleFinalizar(); });
+    expect(segunda.tela.handleFinalizar).toHaveBeenCalledTimes(1);
+  });
+
   // Ajuste 1 da revisão: a prova já está na tela, e não pode depender de a rede responder.
   const JA_LANCADO = [{ id: "o9", comanda: "12", mesa: "5", items: [{ uid: "x", id: 1, name: "Chope", qty: 2, pedidoDaMesa: "ped1" }] }];
   const JA_ESTA = "O pedido da mesa já está na Comanda 12. Os itens dele saíram do carrinho.";

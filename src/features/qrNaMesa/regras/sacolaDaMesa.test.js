@@ -101,7 +101,8 @@ describe("mandar sem repetir e sem perder", () => {
   it("não entrou: tudo continua na sacola, com a frase do porquê", () => {
     for (const [resultado, frase] of [["mudou", /acabou ou saiu do cardápio/], ["fechado", /atendimento está fechado/], ["desligado", /foi desligado/], ["espere", /Chame o garçom/]]) {
       const { sacola, aviso } = depoisDeMandar(mandando, { resultado, fora: [], pedidos: [] });
-      expect(sacola).toEqual({ ...mandando, envio: null });
+      // O número fica: nada foi gravado com ele, e se a outra aba conseguir mandar é por ele que se sabe.
+      expect(sacola).toEqual(mandando);
       expect(aviso).toMatch(frase);
     }
     expect(textoDoEnvio("resultado novo")).toBe("Não deu para mandar agora. Toque de novo ou chame o garçom.");

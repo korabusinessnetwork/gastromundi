@@ -130,11 +130,15 @@ function jaTinhaChegado(sacola, pedidos) {
   return { sacola: limpa, aviso: `O pedido das ${chegou.hora} já tinha chegado${mudou ? ", sem o que você mudou depois" : ""}. ${fim}` };
 }
 
-/** A sacola e o aviso depois da resposta de `mesa_pedir`. */
+/**
+ * A sacola e o aviso depois da resposta de `mesa_pedir`. A recusa não solta o número do
+ * envio: nada foi gravado com ele, e a outra aba pode estar mandando o mesmo. Se entrar por
+ * lá, é por ele que esta sabe, e o que foi não vai de novo.
+ */
 export function depoisDeMandar(sacola, { resultado, pedidos }) {
   if (resultado === "enviado") return { sacola: { ...sacola, linhas: [], envio: null }, aviso: "" };
   if (resultado === "ja_recebido") return jaTinhaChegado(sacola, pedidos);
-  return { sacola: { ...sacola, envio: null }, aviso: textoDoEnvio(resultado) };
+  return { sacola, aviso: textoDoEnvio(resultado) };
 }
 
 /**

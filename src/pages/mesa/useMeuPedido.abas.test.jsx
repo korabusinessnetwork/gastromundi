@@ -122,6 +122,18 @@ describe("uma aba manda, e a pessoa mexe na outra antes da resposta", () => {
     expect(guardada().envio).toBeNull();
   });
 
+  it("as duas mandam juntas, uma lê espere e a outra entra: o que chegou sai das duas, e não vai de novo", async () => {
+    const { primeira, segunda, entrou } = await mandarPelaPrimeira();
+    mock.supabase.setRpcResult("mesa_pedir", { data: { resultado: "espere", fora: [], pedidos: [] }, error: null });
+    await depois(() => { segunda.result.current.mandar(); });
+    expect(segunda.result.current.aviso).toMatch(/Chame o garçom/);
+    const [um, dois] = mandados();
+    expect(dois.p_envio).toBe(um.p_envio);
+    await entrou();
+    expect([itensDa(primeira), itensDa(segunda)]).toEqual([[], []]);
+    expect(guardada().envio).toBeNull();
+  });
+
   it("ninguém mexeu na outra: ela só mostra o pedido enviado, sem aviso", async () => {
     const { primeira, segunda, entrou } = await mandarPelaPrimeira();
     await entrou();

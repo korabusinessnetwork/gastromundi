@@ -63,6 +63,8 @@ async function montar({ pedidos = [pedido()], pending = [comanda("O7", "7", "5")
 const clicar = (nome, dentro = screen) => act(async () => { fireEvent.click(dentro.getByRole("button", { name: nome })); });
 const rpcs = (nome) => mock.supabase.calls.filter((c) => c.rpc === nome && !c.method).map((c) => c.args[0]);
 const carrinho = () => within(screen.getByRole("dialog", { name: "Carrinho" }));
+// Saiu sem toque: a frase fica na tela, em qualquer aba, até alguém tocar em Entendi.
+const esperaLer = (texto) => expect(screen.getByRole("alert")).toHaveTextContent(texto);
 const aviso = (texto) => screen.getAllByRole("status").some((s) => s.textContent.includes(texto));
 
 beforeEach(() => {
@@ -181,9 +183,9 @@ describe("o garçom e o pedido que veio da mesa", () => {
       setAppMock({ ...app, pending: [comanda("O7", "7", "5"), LANCADA], ...extra });
       await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: pedido({ vez: 2 }) }); });
     };
-    const naoLancou = () => {
+    const naoLancou = (disse) => {
       expect(atualizou).not.toHaveBeenCalled();
-      expect(aviso("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho.")).toBe(true);
+      disse("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho.");
       // Vazio, o título dela muda para Abrir Comanda.
       expect(screen.queryByRole("dialog", { name: /Lançar Pedido|Abrir Comanda/ })).not.toBeInTheDocument();
       expect(screen.queryByRole("region", { name: "Pedido da Mesa 5" })).not.toBeInTheDocument();
@@ -199,7 +201,7 @@ describe("o garçom e o pedido que veio da mesa", () => {
     // com ele. A conferência que falha com a marca na tela está em usePdvComPedidoDaMesa.
     it.each([["com internet", {}], ["sem internet", { redeOnline: false }]])("%s, a janela de lançar aberta fecha, e não há o que tocar", async (_como, extra) => {
       await chegaAComandaDoOutro(extra);
-      naoLancou();
+      naoLancou(esperaLer);
       expect(rpcs("pegar_pedido_da_mesa")).toHaveLength(1);
     });
 
@@ -210,7 +212,7 @@ describe("o garçom e o pedido que veio da mesa", () => {
         await clicar(/Adicionar à Comanda/);
         await chegaAComandaDoOutro();
         await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
-        naoLancou();
+        naoLancou((frase) => expect(aviso(frase)).toBe(true));
       } finally { vi.useRealTimers(); }
     });
   });
@@ -350,7 +352,11 @@ describe("o garçom e o pedido que veio da mesa", () => {
       await porNaComanda();
       setAppMock({ ...app, pending: [...app.pending, LANCADA] });
       await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: pedido({ vez: 2 }) }); });
-      expect(aviso("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho.")).toBe(true);
+      esperaLer("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho.");
+      // O carrinho aberto taparia a frase.
+      expect(screen.queryByRole("dialog", { name: "Carrinho" })).not.toBeInTheDocument();
+      await clicar("Entendi");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       semDestino();
     });
 
@@ -393,7 +399,7 @@ describe("o garçom e o pedido que veio da mesa", () => {
     await act(async () => { fireEvent.click(screen.getByRole("tab", { name: /Comandas/ })); });
     setAppMock({ ...app, pending: [...app.pending, comanda("O12", "12", "5", { items: [{ uid: "x1", id: 2, name: "Refri", price: 8, qty: 1, pedidoDaMesa: "ped1" }] })] });
     await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: pedido({ vez: 2, itens: [refri] }) }); });
-    expect(aviso("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho.")).toBe(true);
+    esperaLer("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho.");
     mock.supabase.setRpcResult("pegar_pedido_da_mesa", resposta("seu", daMesa6));
     await clicar("Ver pedido, Mesa 6");
     await clicar("Pôr na comanda");

@@ -289,9 +289,11 @@ describe("outro aparelho lançou, e a marca chega a esta tela", () => {
     await clicar("Ver pedido, Mesa 5");
     await clicar("Pôr na comanda");
   };
-  const naoLancou = (numero) => {
+  const FIXO = { fixo: true, chave: "pedido-da-mesa:ped1" };
+  const naoLancou = (numero, tocou = false) => {
     expect(mock.atualizou).not.toHaveBeenCalled();
-    expect(notify.mock.calls).toEqual([[`O pedido da Mesa 5 já está na Comanda ${numero}. Os itens dele saíram do carrinho.`, "err"]]);
+    // Saiu sem toque: o aviso espera a pessoa ler, porque ela pode estar atendendo a mesa.
+    expect(notify.mock.calls).toEqual([[`O pedido da Mesa 5 já está na Comanda ${numero}. Os itens dele saíram do carrinho.`, "err", ...(tocou ? [] : [FIXO])]]);
     expect(screen.queryByText(/Adicionando/)).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Pedido da Mesa 5" })).not.toBeInTheDocument();
   };
@@ -323,7 +325,7 @@ describe("outro aparelho lançou, e a marca chega a esta tela", () => {
     expect(screen.getByText("Adicionando (3)")).toBeInTheDocument();
     expect(screen.getByText("sem gelo")).toBeInTheDocument();
     await chega([comanda("O7", "7", "5"), comanda("O12", "12", "5", { items: [LANCADA] })]);
-    expect(notify).toHaveBeenCalledWith("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho, e o que você pôs a mais ficou.", "err");
+    expect(notify).toHaveBeenCalledWith("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho, e o que você pôs a mais ficou.", "err", FIXO);
     expect(screen.getByText("Adicionando (1)")).toBeInTheDocument();
     expect(screen.queryByText("sem gelo")).not.toBeInTheDocument();
     await clicar(/Lançar pedido/);
@@ -340,7 +342,7 @@ describe("outro aparelho lançou, e a marca chega a esta tela", () => {
       await chega([comanda("O7", "7", "5"), comanda("O12", "12", "5", { items: [LANCADA] })]);
       await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
     } finally { vi.useRealTimers(); }
-    naoLancou("12");
+    naoLancou("12", true);
   });
 
   it("o que ela somou no + de um item que passou pela escolha também fica, com a escolha", async () => {
@@ -401,9 +403,47 @@ describe("outro aparelho lançou, e a marca chega a esta tela", () => {
     await clicar("Sim, finalizar");
     expect(mock.atualizou).toHaveBeenCalledTimes(1);
     await chega([comanda("O7", "7", "5", { items: ar.items })]);
-    expect(notify).toHaveBeenCalledWith("O pedido da Mesa 5 já está na Comanda 7. Os itens dele saíram do carrinho.", "err");
+    expect(notify).toHaveBeenCalledWith("O pedido da Mesa 5 já está na Comanda 7. Os itens dele saíram do carrinho.", "err", FIXO);
     expect(screen.queryByText(/Adicionando/)).not.toBeInTheDocument();
+    await act(async () => { ar.responder({ error: null }); });
   });
+
+  it("com a pergunta do Voltar aberta, ela fecha: não há mais itens por lançar", async () => {
+    await comItensNoCarrinho();
+    await clicar("Voltar");
+    expect(screen.getByText("2 itens ainda não foram lançados")).toBeInTheDocument();
+    await chega([comanda("O7", "7", "5"), comanda("O12", "12", "5", { items: [LANCADA] })]);
+    expect(screen.queryByText(/ainda não foram lançados/)).not.toBeInTheDocument();
+  });
+
+  // Revisão de segurança do ajuste: a comanda nova ganha um id a cada entrada, e a gravação
+  // no ar era conferida só pelo id da comanda.
+  const FINALIZAR = async () => { await clicar(/Finalizar comanda/); await clicar("Sim, finalizar"); };
+  const LANCAR = async () => { await clicar(/Lançar pedido/); };
+  it.each([["Lançar e depois Finalizar", LANCAR, FINALIZAR], ["Finalizar e depois Lançar", FINALIZAR, LANCAR], ["Finalizar duas vezes", FINALIZAR, FINALIZAR]])(
+    "a mesa ainda não tem comanda, e a gravação da primeira está no ar: %s grava uma vez só", async (_como, primeiro, segundo) => {
+      const abrirANova = async () => {
+        await clicar("Ver pedido, Mesa 5");
+        await clicar("Pôr na comanda");
+        await clicar("Abrir comanda");
+        await clicar(/Entrar na comanda/);
+      };
+      await comGravacao({ pending: [] });
+      let soltar;
+      mock.supabase.setTableHandler("pending", () => new Promise((r) => { soltar = r; }));
+      await abrirANova();
+      await primeiro();
+      const daPrimeira = soltar;
+      await clicar("Voltar");
+      await clicar("Sair sem lançar");
+      mock.supabase.setTableHandler("pending", () => ({ data: null, error: null }));
+      await abrirANova();
+      await segundo();
+      expect(notify).toHaveBeenCalledWith("O pedido da Mesa 5 já está sendo lançado. Espere um instante.", "err");
+      await act(async () => { daPrimeira({ data: null, error: null }); });
+      await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
+      expect(mock.criou).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe("a conferência demora, e a pessoa vai para outra comanda", () => {

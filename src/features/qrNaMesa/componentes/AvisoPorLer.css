@@ -1,0 +1,40 @@
+.aviso-por-ler {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 16px 0;
+  padding: 10px 14px;
+  border: 1.5px solid var(--gm-warn);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--gm-warn) 14%, var(--gm-card));
+  color: var(--gm-text);
+  font-size: var(--fs-base);
+  line-height: 1.4;
+}
+
+.aviso-por-ler > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.aviso-por-ler__texto {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.aviso-por-ler__botao {
+  flex: none;
+  min-height: var(--tap-min);
+  padding: 0 16px;
+  border: 1.5px solid var(--gm-border);
+  border-radius: 12px;
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}

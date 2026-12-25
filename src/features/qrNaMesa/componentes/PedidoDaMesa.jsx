@@ -1,5 +1,6 @@
 import FolhaDoPedidoDaMesa from "./FolhaDoPedidoDaMesa";
 import PedidoPorLancar from "./PedidoPorLancar";
+import AvisoPorLer from "./AvisoPorLer";
 import { porQueForaDaVenda } from "@/features/qrNaMesa/regras/pedidoDaMesa";
 
 const tituloDaEscolha = ({ titulo, qtd, obs }, todas) =>
@@ -8,7 +9,8 @@ const tituloDaEscolha = ({ titulo, qtd, obs }, todas) =>
 /**
  * Tudo o que a tela da equipe mostra do pedido da mesa (rodada 320), num lugar só para a
  * Frente de Caixa e o celular ligarem com uma linha: a folha do pedido, a faixa de quando
- * ele está no carrinho e a janela de escolhas, que é a de cada tela (`Seletor`).
+ * ele está no carrinho e a janela de escolhas, que é a de cada tela (`Seletor`). No celular,
+ * também a frase que espera a pessoa ler; na Frente de Caixa quem a mostra é o aviso fixo.
  *
  * @param {{ tela: object, chamados: object[], Seletor: Function, noCarrinho: boolean }} p
  *   `noCarrinho`: a tela está onde se vê o carrinho
@@ -20,6 +22,7 @@ export default function PedidoDaMesa({ tela, chamados, Seletor, noCarrinho }) {
   return (
     <>
       <FolhaDoPedidoDaMesa pedido={pedido} chamados={chamados} abertas={abertas} />
+      {pedido.porLer && <AvisoPorLer texto={pedido.porLer} onLi={pedido.jaLi} />}
       {mostraAFaixa && <PedidoPorLancar pedido={pedido} />}
       {mostraAFaixa && esperando && (
         <Seletor

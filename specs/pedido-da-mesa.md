@@ -364,6 +364,22 @@ reconferidos no lugar de um. Medido no Postgres dos cenários, com 80 comandas d
 `npm run lint` sem erro; `npm test` 739 arquivos e 12280 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 3417 conferências, 0 falhas, com a migration aplicando
 duas vezes.
 
+## Acertos da integração (2026-12-25)
+A última revisão aprovou com um ponto menor, e a segunda revisão de segurança, só do que o ajuste mudou, não achou vazamento, permissão burlada nem trava
+entre chamadas. Sobraram quatro pontos de baixa gravidade no app, todos reproduzidos pelos verificadores e corrigidos com teste visto falhando antes:
+
+1. **O aviso do que faltava mandar** não aparece mais depois de a pessoa já ter mandado o resto (`useMeuPedido.js`).
+2. **O mesmo pedido, com a gravação no ar.** O que segurava era o id da comanda, e a comanda nova ganha um a cada entrada: com a mesa ainda sem comanda, voltar,
+   pegar de novo e tocar em Finalizar gravava duas vezes. Agora segura também pelo pedido, fora do gancho, e a tela diz "O pedido da Mesa 5 já está sendo
+   lançado. Espere um instante.". Vale para quem sai da Frente de Caixa pelo menu e volta.
+3. **Saiu da tela antes de a conferência responder:** nada é lançado, e um aviso que espera a pessoa diz que o pedido continua na lista. Antes, a tela que já não
+   existia lançava com as comandas de quando ela saiu. No celular a página é uma só; se ela inteira fecha, não há onde mostrar a frase, e o pedido continua na
+   faixa.
+4. **O pedido que sai do carrinho sem toque** avisa e espera a pessoa tocar em Entendi: na Frente de Caixa pelo aviso fixo, no celular numa linha no alto, em qualquer
+   aba. A saída que responde a um toque continua com o aviso comum. A pergunta do Voltar fecha junto, em vez de dizer "0 itens".
+5. **Recusado numa aba, aceito na outra:** a recusa não solta mais o número do envio. Nada foi gravado com ele, e se entrar pela outra aba é por ele que as duas
+   sabem o que já foi. Efeito colateral: depois de uma recusa a página consulta a cada 15 segundos, e não a cada 60.
+
 ## Resultado do build (2026-12-25)
 22 de 22 critérios em sim (os de antes do ajuste). Vistos falhando antes, pelo motivo certo: no cenário 190, sem a migration, "function
 public.mesa_pedir(text, text, text, jsonb) does not exist"; no app, os 21 testes da Frente de Caixa e os 7 do celular caíram por não

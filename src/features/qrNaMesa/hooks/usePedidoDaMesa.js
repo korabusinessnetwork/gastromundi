@@ -40,9 +40,11 @@ const SEM_OPCOES = "Não deu para carregar as opções dos produtos. Toque de no
  * (`tirarDoCarrinho`), aí com o aviso e o carrinho sem o que era dele.
  *
  * @param {{ products: object[], abertas: object[], cartItems: object[], setCartItems: Function, emUsoPorOutro: (order: object) => boolean,
- *   avisar: (texto: string) => void, entrar: (destino: object, naMao: object) => void,
- *   impedimento?: (p: { vendo: object, naMao: object|null }) => string, aoCompletar?: () => void, aoPerder?: () => void }} p
- *   `aoPerder`: o pedido saiu do carrinho sem a pessoa tirar
+ *   avisar: (texto: string, porLer?: string) => void, entrar: (destino: object, naMao: object) => void,
+ *   impedimento?: (p: { vendo: object, naMao: object|null }) => string, aoCompletar?: () => void, aoPerder?: (semToque: boolean) => void }} p
+ *   `aoPerder`: o pedido saiu do carrinho sem a pessoa tirar; `semToque`, sem ela ter acabado
+ *   de tocar em nada. Aí ela pode nem estar olhando, e `avisar` recebe em `porLer` o pedido
+ *   de que a frase fala: a tela a mostra até alguém dizer que leu.
  */
 export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, emUsoPorOutro, avisar, entrar, impedimento, aoCompletar, aoPerder }) {
   const { redeOnline, aindaComQuemPediu } = useOffline();
@@ -184,16 +186,16 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
   const semNada = Boolean(naMao?.entrou) && naMao.porEscolher.length === 0 && !pedidosNoCarrinho(cartItems).includes(naMao.id);
   useEffect(() => { if (semNada) { setNaMao(null); setEscolhendo(null); } }, [semNada]);
   /** O pedido já não se lança daqui. `fora`: `[{ id, motivo }]`, com a frase de por quê. */
-  const tirarDoCarrinho = (fora) => {
+  const tirarDoCarrinho = (fora, semToque = false) => {
     for (const { id, motivo } of fora) {
       const { naMao: mao, cartItems: itens } = deAgora.current;
       const veio = mao?.id === id ? mao.prontos : [];
       const ficou = semOPedido(itens.filter((i) => i.pedidoDaMesa === id), id, veio).length > 0;
       setCartItems((atuais) => semOPedido(atuais, id, veio));
       if (mao?.id === id) largar();
-      avisar(`${motivo} Os itens dele saíram do carrinho${ficou ? ", e o que você pôs a mais ficou" : ""}.`);
+      avisar(`${motivo} Os itens dele saíram do carrinho${ficou ? ", e o que você pôs a mais ficou" : ""}.`, semToque ? id : undefined);
     }
-    aoPerder?.();
+    aoPerder?.(semToque);
   };
 
   const semEscolher = (mao, chave, quantos) => ({
@@ -276,6 +278,17 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
     return fora;
   };
 
+  const nomeDaMesa = (ids) => {
+    const { naMao: mao } = deAgora.current;
+    return mao?.mesa && ids.includes(mao.id) ? rotuloDaMesa(mao.mesa) : "mesa";
+  };
+  /** A pessoa tocou em lançar um pedido que este aparelho ainda está gravando. */
+  const avisarQueJaVai = (ids) => avisar(`O pedido da ${nomeDaMesa(ids)} já está sendo lançado. Espere um instante.`);
+  /** Ela tocou em lançar e saiu da tela antes da resposta: nada foi gravado. */
+  const avisarQueParou = (ids) => {
+    if (aindaComQuemPediu()) avisar(`O lançamento parou, porque você saiu da tela antes de ele terminar. O pedido da ${nomeDaMesa(ids)} continua na lista.`, ids[0]);
+  };
+
   /** Lançou: o banco confere a marca na comanda e avisa o cliente e os outros aparelhos. */
   const avisarQueLancou = (ids) => {
     if (redeOnline === false || !aindaComQuemPediu()) return;
@@ -290,6 +303,6 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
     jaLancado: naMao?.entrou && !semNada ? jaEstaNaComanda(naMao.id) : "",
     esperando, escolhendo, escolher: (chave, todas) => setEscolhendo({ chave, todas }), fecharEscolha: () => setEscolhendo(null), confirmarEscolha, tirar,
     esquecerFora: () => setNaMao((mao) => (mao ? { ...mao, fora: [] } : mao)),
-    faltaEscolher, conferirAntesDeLancar, avisarQueLancou,
+    faltaEscolher, conferirAntesDeLancar, avisarQueLancou, avisarQueJaVai, avisarQueParou,
   };
 }

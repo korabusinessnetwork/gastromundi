@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePedidoDaMesa } from "./usePedidoDaMesa";
 import { useLancarConferindo } from "./useLancarConferindo";
 import { rotuloDaMesa } from "@/features/qrNaMesa/regras/enderecoDaMesa";
@@ -22,7 +22,11 @@ const SEM_ESPERA = "O pedido da mesa é lançado direto, sem ficar em espera.";
 export function useCelularComPedidoDaMesa(tela) {
   const relogio = useRef(null);
   useEffect(() => () => clearTimeout(relogio.current), []);
-  const avisar = (texto) => {
+  // A frase que espera a pessoa ler: o aviso comum some em segundos, e o celular pode estar
+  // no bolso.
+  const [porLer, setPorLer] = useState("");
+  const avisar = (texto, esperar) => {
+    if (esperar) { setPorLer(texto); return; }
     tela.setToast(texto);
     clearTimeout(relogio.current);
     relogio.current = setTimeout(() => tela.setToast(""), AVISO_MS);
@@ -54,7 +58,11 @@ export function useCelularComPedidoDaMesa(tela) {
     },
     aoCompletar: () => tela.setCartAberto(true),
     // Com a janela de lançar aberta, ela ficaria pedindo a comanda de um pedido que já saiu.
-    aoPerder: () => tela.setShowLancar(false),
+    // O carrinho aberto taparia a frase que espera a pessoa.
+    aoPerder: (semToque) => {
+      tela.setShowLancar(false);
+      if (semToque) tela.setCartAberto(false);
+    },
   });
   const { acao, conferindo } = useLancarConferindo(tela, pedido, (t) => t.lancComanda.trim());
 
@@ -100,6 +108,6 @@ export function useCelularComPedidoDaMesa(tela) {
       if (lancou === false) tela.setShowLancar(false);
     },
     porEmEspera: () => (naMao ? tela.setLancErro(SEM_ESPERA) : tela.porEmEspera()),
-    pedidoDaMesa: pedido,
+    pedidoDaMesa: { ...pedido, porLer, jaLi: () => setPorLer("") },
   };
 }

@@ -24,8 +24,10 @@ export function usePdvComPedidoDaMesa(tela) {
     cartItems: tela.cartItems,
     setCartItems: tela.setCartItems,
     emUsoPorOutro: tela.emUsoPorOutro,
-    avisar: (texto) => tela.notify?.(texto, "err"),
+    avisar: (texto, porLer) => tela.notify?.(texto, "err", ...(porLer ? [{ fixo: true, chave: `pedido-da-mesa:${porLer}` }] : [])),
     entrar,
+    // A pergunta do Voltar conta os itens por lançar, e eles acabaram de sair.
+    aoPerder: () => tela.setConfirmVoltar?.(false),
   });
   const { acao, conferindo } = useLancarConferindo(tela, pedido, (t) => t.selected?.id);
 
