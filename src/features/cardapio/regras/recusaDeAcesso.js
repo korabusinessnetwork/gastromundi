@@ -104,15 +104,39 @@ function emLista(nomes) {
 /**
  * O produto gravado sem resposta cuja linha a pessoa tirou do painel: ele não
  * entra no grupo, e a tela diz que existe e onde está (segundo ajuste da revisão
- * da rodada 300).
+ * da rodada 300). Ajuste 4 da integração: a tela continua lembrando dele, e o nome
+ * escrito de novo numa linha o acha (sem um segundo cadastro); a frase diz isso,
+ * porque o Insumo não aparece na busca do grupo e esse é o caminho para pô-lo lá.
  *
  * @param {string[]} nomes
  */
 export function gravadosForaDoGrupo(nomes) {
   if (nomes.length === 1) {
-    return `${emLista(nomes)} já tinha sido gravado e ficou fora do grupo, porque a linha foi tirada. Ele está no Cadastro de Produtos.`;
+    return `${emLista(nomes)} já tinha sido gravado e ficou fora do grupo, porque a linha foi tirada. Ele está no Cadastro de Produtos. Para pô-lo no grupo, escreva o nome de novo numa linha e toque em Cadastrar: ele entra sem repetir.`;
   }
-  return `${emLista(nomes)} já tinham sido gravados e ficaram fora do grupo, porque as linhas foram tiradas. Eles estão no Cadastro de Produtos.`;
+  return `${emLista(nomes)} já tinham sido gravados e ficaram fora do grupo, porque as linhas foram tiradas. Eles estão no Cadastro de Produtos. Para pô-los no grupo, escreva os nomes de novo nas linhas e toque em Cadastrar: eles entram sem repetir.`;
+}
+
+/**
+ * O produto gravado sem resposta, achado na lista relida, cuja linha mudou depois
+ * da tentativa (o nome corrigido, o preço, o nome apagado para reescrever): ele
+ * espera o Cadastrar, que grava a mudança nele antes de pô-lo no grupo (ajuste 4 da
+ * integração da rodada 300). Antes, a tela ficava calada, ou dizia que a linha sem
+ * nome tinha sido tirada.
+ *
+ * @param {string[]} nomes - os nomes como estão gravados
+ * @param {{ semNome?: boolean }} [opcoes] - `semNome`: a linha está sem nome
+ */
+export function gravadosEsperandoOCadastrar(nomes, { semNome = false } = {}) {
+  const um = nomes.length === 1;
+  const gravado = um ? "já foi gravado" : "já foram gravados";
+  const entrar = um ? "ele entrar" : "eles entrarem";
+  if (semNome) {
+    const escreva = um ? "escreva o nome na linha" : "escreva os nomes nas linhas";
+    return `${emLista(nomes)} ${gravado}: ${escreva} e toque em Cadastrar para ${entrar} no grupo, sem repetir.`;
+  }
+  const comoEsta = um ? "como está na linha" : "como estão nas linhas";
+  return `${emLista(nomes)} ${gravado}: toque em Cadastrar para ${entrar} no grupo ${comoEsta}, sem repetir.`;
 }
 
 /**

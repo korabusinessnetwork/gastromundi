@@ -112,6 +112,48 @@ describe("conferirCadastrosSemResposta", () => {
     expect(achados.map((a) => a.produto.id)).toEqual([8, 9]);
   });
 
+  // Ajuste 4 da integração da rodada 300 (ponto 2): o banco arredonda o preço de
+  // três casas meio para longe do zero, sobre o texto decimal, e a conta em ponto
+  // flutuante arredondava para o outro lado; o produto gravado não era achado.
+  it.each([
+    [1.005, 1.01],
+    ["32.995", "33.00"],
+    [2.135, 2.14],
+  ])("o preço tentado de três casas (%s) bate com o que o banco gravou (%s)", (tentado, gravado) => {
+    const { achados } = conferirCadastrosSemResposta({
+      idsAntes: new Set(),
+      produtos: [{ id: 8, name: "X-BACON", price: gravado, category: "Delivery" }],
+      pendentes: [{ nome: "X-BACON", categoria: "Delivery", preco: tentado }],
+    });
+    expect(achados.map((a) => a.produto.id)).toEqual([8]);
+  });
+
+  // Ajuste 4 da integração da rodada 300 (ponto 1): o grupo de escolha guarda uma
+  // lista só de candidatos, cada um com a lista de antes da sua tentativa, e o
+  // produto que um candidato já achou não serve a outro.
+  it("cada cadastro pode trazer a lista de antes da sua tentativa, no lugar da geral", () => {
+    const { achados, semProduto } = conferirCadastrosSemResposta({
+      idsAntes: new Set(),
+      produtos: [PICANTE, NOVO],
+      pendentes: [
+        { nome: "Molho da casa", categoria: "Insumo", idsAntes: idsDosProdutos([PICANTE, NOVO]) },
+        { nome: "Molho picante", categoria: "Molhos", idsAntes: new Set() },
+      ],
+    });
+    expect(achados.map((a) => a.produto.id)).toEqual([1]);
+    expect(semProduto.map((p) => p.nome)).toEqual(["Molho da casa"]);
+  });
+
+  it("o produto já tomado por outro cadastro não serve a este", () => {
+    const { achados } = conferirCadastrosSemResposta({
+      idsAntes: new Set(),
+      tomados: new Set(["p9"]),
+      produtos: [NOVO],
+      pendentes: [{ nome: "Molho da casa", categoria: "Insumo" }],
+    });
+    expect(achados).toEqual([]);
+  });
+
   it("sem preço no cadastro, o preço não é conferido", () => {
     const { achados } = conferirCadastrosSemResposta({
       idsAntes: new Set(),

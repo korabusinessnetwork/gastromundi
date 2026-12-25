@@ -721,7 +721,9 @@ produção, e as migrations 20270412, 20270413 e 20270414 não foram tocadas.
   é a da memória do aparelho, e um produto de mesmo nome e categoria cadastrado por outro aparelho depois da carga era
   adotado; o Salvar seguinte regravava nele o preço (`updateProduct(50, { price: 32 })` na prova da revisão) e a
   camada do delivery (foto vazia, disponível, ordem 0). Agora a janela guarda o preço tentado com o nome e a
-  categoria, e a regra (`conferirCadastrosSemResposta`) só aceita um produto com o mesmo preço; o produto de outro
+  categoria, e a regra (`conferirCadastrosSemResposta`) só aceita um produto com o mesmo preço (no "Ajuste 3 da
+  integração", abaixo: o preço tentado vai com duas casas, como o banco grava, e os centavos são contados pelo texto
+  decimal; antes, o preço de três casas não batia e o produto era cadastrado de novo); o produto de outro
   preço não é tomado, e o Salvar cadastra o produto desta pessoa. Sobra o produto do outro aparelho com o mesmo nome,
   a mesma categoria e o mesmo preço, cadastrado enquanto este estava sem resposta (resíduo, abaixo). A regra e a
   decisão (preço, e não reler antes) estão no spec da rodada 300.
@@ -765,10 +767,13 @@ produção, e as migrations 20270412, 20270413 e 20270414 não foram tocadas.
 37. **A tela da impressão que sai durante o gravar não deixa temporizador.** **Prova:** `useSalvarSecao.test.jsx`, "a
     tela que sai durante o gravar não deixa temporizador nem muda o aviso depois" (com temporizadores falsos), e as 23
     telas e ganchos de `src/features/impressao/` passando.
-38. **O produto de mesmo nome e categoria e outro preço não é tomado pelo cadastro sem resposta, nem regravado.**
-    **Prova:** `ModalProduto.test.jsx`, "o produto de mesmo nome e outro preço, cadastrado por outro aparelho depois da
-    carga, não é tomado pelo cadastro sem resposta" (o cadastro chamado 2 vezes, nenhum `updateProduct`, a camada só no
-    produto novo).
+38. **O produto de mesmo nome e categoria e outro preço não é tomado pelo cadastro sem resposta, nem regravado; o
+    preço bate em centavos como o banco arredonda o numeric(12,2), também o de três casas.** **Prova:**
+    `ModalProduto.test.jsx`, "o produto de mesmo nome e outro preço, cadastrado por outro aparelho depois da carga, não
+    é tomado pelo cadastro sem resposta" (o cadastro chamado 2 vezes, nenhum `updateProduct`, a camada só no produto
+    novo), e o critério 42, abaixo. (Corrigido no ajuste 3 da integração: com o preço de três casas, o mesmo produto
+    não batia, e era cadastrado outro. Este é, neste spec, o critério do preço que no spec da rodada 300 é o 43; não
+    há critério 43 aqui antes do ajuste 3.)
 39. **O produto achado na lista relida fica no registro de ações como criado por quem salvou.** **Prova:**
     `ModalProduto.test.jsx`, "o produto achado na lista relida fica no registro de auditoria como criado por quem
     salvou".
@@ -828,3 +833,90 @@ Um commit só com o lado do Cadastro de Produtos (no spec da rodada 300).
 - Sem banco: nenhuma migration nem cenário mudou; nada foi lido nem testado em produção.
 - Nenhum servidor Vite nem de teste foi aberto neste ajuste.
 
+## Ajuste 3 da integração
+Último ajuste da integração das rodadas 298, 299 e 300 (branch `integracao-qa-2412`, base c75a893d). A revisão
+independente do c75a893d aprovou o commit e apontou dois pontos menores, os dois capazes de duplicar produto e os dois
+regressão do próprio c75a893d. O ponto 2 (o preço de três casas) fica aqui; o ponto 1 (o produto gravado sem resposta
+que o grupo de escolha esquecia) e a parte do ponto 2 no grupo de escolha estão no "Ajuste 4 da integração" de
+`specs/acesso-mudado-com-frase-clara.md`. Conferido no código antes de mexer, e se confirmou. Sem migration e sem
+cenário de banco; nada foi lido nem testado em produção, e as migrations 20270412, 20270413 e 20270414 não foram
+tocadas.
+
+- **Ponto 2, o preço de três casas.** Conferido no código do c75a893d: a conferência do cadastro sem resposta
+  (`cadastroSemResposta.js`) comparava o preço com `Math.round(Number(v) * 100)`, mas `products.price` é
+  numeric(12,2), e o banco arredonda o preço tentado meio para longe do zero, sobre o texto decimal. Nenhuma das duas
+  telas impede a terceira casa (o campo de número com `step="0.01"` não valida sem formulário; a janela do produto só
+  exige o preço maior que zero). Num Postgres 16 descartável (porta 55507, desligado e apagado no fim), 1.005 virou
+  1.01, 32.995 virou 33.00 e 2.135 virou 2.14, e a conta em ponto flutuante dá 100, 3299 e 213. Efeito, refeito nos
+  testes: na janela do produto do Delivery, com "32.995" sem resposta e a lista relida com 33, o Salvar seguinte
+  chamava o cadastro de novo e a camada do delivery ia para o produto novo (o mesmo com 1.005 e 2.135); no grupo de
+  escolha, com "1.005" sem resposta e a lista relida com 1.01, 2 cadastros. **A correção**, como pedido: uma função
+  pura nova, `arredondarPreco` e `centavosDoPreco` (`src/features/cardapio/regras/arredondarPreco.js`, com teste), que
+  arredonda nos dígitos do texto decimal, meio para longe do zero, sem passar por binário (o número vira o texto com
+  que vai para o banco, `String(n)`, o mesmo do JSON). As duas telas mandam o preço já com duas casas, e é esse o
+  preço tentado; a regra conta os centavos do preço tentado e do relido pelo texto decimal. Na janela do produto, a
+  conferência "Preço deve ser maior que zero." passou a olhar o preço com duas casas: "0.004" seria gravado zerado.
+  Procurado no projeto uma função de dinheiro que já fizesse isso (`src/lib` e `src/features/*/regras`): o `round2` do
+  caixa (`src/features/caixa/regras/vendas.js`) soma `Number.EPSILON` e faz a conta em binário, e dá 32.99 para 32.995;
+  o `formatarReais` (`src/lib/dinheiro.js`) é só para mostrar; os outros `centavos` locais (combos, taxas, painel)
+  usam `Math.round`. Nenhum serve, e nenhum foi mexido (são de outros territórios). Conferência com o banco, além dos
+  três da revisão: 3013 preços de 3 a 5 casas (aleatórios, um quarto deles com o meio exato, e um décimo negativos) e
+  os casos de borda, gravados num numeric(12,2) do Postgres 16 pelo texto e pelo JSON (`json_populate_record`, como o
+  PostgREST grava): `centavosDoPreco` bateu em todos; o `Math.round(v * 100)` de antes errou 188 deles.
+
+### Arquivos do ajuste 3 da integração (lado do Delivery)
+- `src/features/delivery/desktop/ModalProduto.jsx` e `.test.jsx`.
+- `src/features/cardapio/regras/arredondarPreco.js` e `.test.js` (novos) e `cadastroSemResposta.js` e `.test.js`
+  (registrados no spec da rodada 300).
+- `docs/03_REGRAS_DE_NEGOCIO/DELIVERY.md` e este spec. `fraseDoProdutoDoDelivery.js` não mudou: nenhuma frase fala do
+  preço.
+
+### Critérios novos
+42. **Na janela do produto do Delivery, o preço de três casas vai com duas casas, como o banco grava, e o Salvar
+    seguinte a um cadastro sem resposta acha o produto gravado, sem cadastrar de novo, e a camada vai para ele.**
+    **Prova:** `ModalProduto.test.jsx`, "o preço de três casas (%s) vai arredondado como o banco grava, ..." (3 testes,
+    com 1.005, 32.995 e 2.135: o cadastro chamado 1 vez, com o preço de duas casas, a camada no produto 88 e nenhum
+    `updateProduct`).
+43. **O preço que arredonda para zero não é aceito na janela do produto.** **Prova:** `ModalProduto.test.jsx`, "o
+    preço que arredonda para zero não é aceito".
+44. **A regra arredonda como o banco.** **Prova:** `arredondarPreco.test.js` (18 testes: os três preços da revisão
+    como texto e como número, o meio, o negativo, as duas casas, a vírgula e o expoente, o que não é número e o grande
+    demais, e o texto que vai no JSON) e `cadastroSemResposta.test.js`, "o preço tentado de três casas (%s) bate com o
+    que o banco gravou (%s)" (3 testes); a conferência com o banco descartável, acima.
+45. **Sem travessão e sem emoji no texto novo.** **Prova:** `travessaoGuard.test.js` e `emojiGuard.test.js` na suíte.
+
+### Os testes vistos falhando antes
+Os testes foram escritos antes do código, com o código do c75a893d no lugar; para a prova final, a minha versão foi
+guardada fora do repositório, a do c75a893d foi posta com `git show c75a893d:<arquivo>` (e `arredondarPreco.js`
+saiu), os testes rodaram e a minha versão voltou, conferida com `cmp`; nenhum `git stash`. Saída em
+`/tmp/claude-0/s/870365890291/scratchpad/aj4/vermelho-final.txt`.
+- `ModalProduto.test.jsx`: os 3 do preço de três casas falham pelo motivo certo ("expected "vi.fn()" to be called 1
+  times, but got 2 times", o cadastro chamado de novo); o do zero falha sem a frase "Preço deve ser maior que zero."
+  (o cadastro foi chamado com "0.004").
+- `cadastroSemResposta.test.js`: os 3 de três casas falham ("expected [] to deeply equal [ 8 ]", o produto gravado não
+  achado).
+- `arredondarPreco.test.js` é de módulo novo e falha na importação sem ele.
+
+### Decisões do ajuste 3 da integração
+- **Arredondar na tela, e não só comparar diferente.** Com o preço já de duas casas, o banco grava exatamente o preço
+  tentado, e a conferência compara o mesmo valor; a contagem dos centavos pelo texto decimal cobre também o preço que
+  chegar de outro jeito.
+- **Uma função nova em `src/features/cardapio/regras/`.** A que existia (`round2`) faz a conta em binário e erra o
+  32.995, e mora no caixa; mudá-la mexeria no total das vendas, fora deste ajuste.
+
+### Por que a tela continua intuitiva
+- A pessoa que digita uma casa a mais vê o produto gravado com o preço que o banco guarda, e salvar de novo depois de
+  uma falha de internet não repete o produto.
+
+### Resultado do ajuste 3 da integração
+Um commit só com o ajuste 4 da integração do spec da rodada 300.
+- **Testes novos: 38**, 4 deste lado (3 do preço de três casas e 1 do zero, em `ModalProduto.test.jsx`) e 34 do lado do
+  Cadastro de Produtos e da regra (no spec da rodada 300, com os 18 de `arredondarPreco.test.js` e os 3 de três casas
+  de `cadastroSemResposta.test.js`).
+- `npm run lint`: limpo.
+- `npm test`: 759 arquivos e 12408 testes; 12407 passaram, e 1 estourou o tempo de 5 s com a máquina carregada
+  (`manuaisRotulosGuard.test.js`, 5588 ms), que rodado de novo sozinho passou (detalhe no spec da rodada 300).
+- `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
+- Sem banco de cenários; o Postgres descartável da conferência do preço (porta 55507) foi desligado e apagado. Nada foi
+  lido nem testado em produção.
+- Nenhum servidor Vite nem de teste foi aberto neste ajuste.

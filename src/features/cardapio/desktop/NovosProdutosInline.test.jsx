@@ -529,7 +529,7 @@ describe("NovosProdutosInline, a linha mexida entre as tentativas (segundo ajust
 
     expect(criados).not.toHaveBeenCalled();
     expect(cancelou).not.toHaveBeenCalled();
-    expect(await screen.findByText("“Molho da casa” já tinha sido gravado e ficou fora do grupo, porque a linha foi tirada. Ele está no Cadastro de Produtos.")).toBeInTheDocument();
+    expect(await screen.findByText("“Molho da casa” já tinha sido gravado e ficou fora do grupo, porque a linha foi tirada. Ele está no Cadastro de Produtos. Para pô-lo no grupo, escreva o nome de novo numa linha e toque em Cadastrar: ele entra sem repetir.")).toBeInTheDocument();
   });
 
   it("a linha tirada, no Cadastrar seguinte: só a outra linha entra no grupo, e a tela diz que o produto ficou fora", async () => {
@@ -547,7 +547,7 @@ describe("NovosProdutosInline, a linha mexida entre as tentativas (segundo ajust
     expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["p12"]);
     expect(addProduct).toHaveBeenCalledTimes(2);
     expect(cancelou).not.toHaveBeenCalled();
-    expect(screen.getByText("“Molho da casa” já tinha sido gravado e ficou fora do grupo, porque a linha foi tirada. Ele está no Cadastro de Produtos.")).toBeInTheDocument();
+    expect(screen.getByText("“Molho da casa” já tinha sido gravado e ficou fora do grupo, porque a linha foi tirada. Ele está no Cadastro de Produtos. Para pô-lo no grupo, escreva o nome de novo numa linha e toque em Cadastrar: ele entra sem repetir.")).toBeInTheDocument();
   });
 
   it("a linha tirada e escrita de novo com o mesmo nome: o produto achado entra no grupo, sem um segundo cadastro", async () => {
@@ -591,5 +591,211 @@ describe("NovosProdutosInline, a linha mexida entre as tentativas (segundo ajust
     expect(screen.queryByText(/Sem internet|permission/)).toBeNull();
     expect(addProduct).toHaveBeenCalledTimes(1);
     expect(criados).not.toHaveBeenCalled();
+  });
+});
+
+// Ajuste 4 da integração das rodadas 298, 299 e 300 (ponto 1): o produto gravado
+// sem resposta era esquecido. A releitura só casava com as linhas que tinham nome, e
+// tratava como tirada a linha cujo nome a pessoa apagou para reescrever; o produto
+// saía da conferência e só o nome ia para a frase de "fora do grupo", que o
+// Cadastrar zerava. E o Cadastrar esquecia o produto achado cuja linha saiu, sem
+// casá-lo pelo nome com uma linha nova. Escrever o mesmo nome de novo cadastrava um
+// segundo produto. Agora a tela guarda uma lista só de candidatos (o produto tentado
+// sem resposta, e o id quando a releitura o acha), e um candidato só sai quando
+// entra no grupo, quando a pessoa fecha o painel, ou quando a lista relida no
+// Cadastrar mostra que ele não foi gravado.
+describe("NovosProdutosInline, o produto gravado sem resposta não é esquecido (ajuste 4 da integração da rodada 300)", () => {
+  const SEM_INTERNET = { message: "TypeError: Failed to fetch" };
+  const PICANTE = { id: "p1", name: "Molho picante", price: 4, category: "Molhos" };
+  const GRAVADO = { id: "p9", name: "Molho da casa", price: 0, category: "Insumo" };
+  let recarregarProdutos;
+  let updateProduct;
+  let products;
+  const montarSemResposta = (leituras, { nomeInicial = "Molho da casa", lista = [PICANTE] } = {}) => {
+    montar({ nomeInicial });
+    products = lista;
+    updateProduct = vi.fn(async () => ({ error: null }));
+    recarregarProdutos = vi.fn(async () => {
+      const leitura = leituras.shift() ?? { error: null };
+      if (leitura.error) return { error: leitura.error };
+      if (leitura.lista) products = leitura.lista;
+      setAppMock({ addProduct, updateProduct, recarregarProdutos, products });
+      return { error: null };
+    });
+    setAppMock({ addProduct, updateProduct, recarregarProdutos, products });
+    // Só a primeira tentativa fica sem resposta. Um segundo cadastro responderia com
+    // outro produto (p12), e o teste mostra a duplicata em vez de esperar à toa.
+    addProduct
+      .mockImplementationOnce(async () => ({ data: null, error: SEM_INTERNET }))
+      .mockImplementation(async ({ name }) => ({ data: { id: "p12", name, category: "Insumo" }, error: null }));
+  };
+  const desligarAvulso = () => userEvent.click(screen.getByRole("checkbox", { name: /Vender também avulso/i }));
+  const semResposta = async () => {
+    await userEvent.click(botaoCriar());
+    await screen.findByText(/^Sem internet, não deu para saber/);
+  };
+  const releituraDaVolta = async () => {
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(recarregarProdutos).toHaveBeenCalledTimes(2));
+    await new Promise((ok) => { setTimeout(ok, 20); });
+  };
+  const tirarLinha = (i = 0) => userEvent.click(screen.getAllByRole("button", { name: "Tirar esta linha" })[i]);
+  const FORA = /ficou fora do grupo|foram tiradas/;
+
+  it("(a) o nome apagado para reescrever: a releitura não diz que a linha foi tirada, e o mesmo nome escrito de novo põe o produto no grupo sem um segundo cadastro", async () => {
+    montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, GRAVADO] }]);
+    await desligarAvulso();
+    await semResposta();
+
+    await userEvent.clear(nomes()[0]);
+    await releituraDaVolta();
+
+    // As frases são conferidas sem parar o teste, para ele mostrar também o cadastro repetido.
+    expect.soft(screen.queryByText(FORA)).toBeNull();
+    expect.soft(screen.queryByText("“Molho da casa” já foi gravado: escreva o nome na linha e toque em Cadastrar para ele entrar no grupo, sem repetir.")).toBeInTheDocument();
+    expect(criados).not.toHaveBeenCalled();
+    expect(cancelou).not.toHaveBeenCalled();
+
+    await userEvent.type(nomes()[0], "Molho da casa");
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(criados.mock.calls[0][0]).toEqual([GRAVADO]);
+    expect(addProduct).toHaveBeenCalledTimes(1);
+    expect(updateProduct).not.toHaveBeenCalled();
+    expect(cancelou).toHaveBeenCalledTimes(1);
+  });
+
+  it("(b) a linha tirada e escrita de novo depois da releitura: o produto lembrado entra no grupo, sem um segundo cadastro", async () => {
+    montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, GRAVADO] }]);
+    await desligarAvulso();
+    await semResposta();
+
+    await tirarLinha();
+    await releituraDaVolta();
+    expect(screen.getByText(FORA)).toBeInTheDocument();
+
+    await userEvent.type(nomes()[0], "Molho da casa");
+    // A linha escrita de novo é a do produto lembrado: a frase deixa de dizer que ele ficou fora.
+    expect.soft(screen.queryByText(FORA)).toBeNull();
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(criados.mock.calls[0][0]).toEqual([GRAVADO]);
+    expect(addProduct).toHaveBeenCalledTimes(1);
+    expect(cancelou).toHaveBeenCalledTimes(1);
+  });
+
+  it("(c) o nome corrigido, guardado pela releitura, com a linha tirada e escrita de novo com o nome corrigido: o produto é renomeado e entra no grupo, sem um segundo cadastro", async () => {
+    const COM_ERRO = { ...GRAVADO, name: "Molho da csa" };
+    montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, COM_ERRO] }], { nomeInicial: "Molho da csa" });
+    await desligarAvulso();
+    await semResposta();
+    await userEvent.clear(nomes()[0]);
+    await userEvent.type(nomes()[0], "Molho da casa");
+    await releituraDaVolta();
+    expect.soft(screen.queryByText("“Molho da csa” já foi gravado: toque em Cadastrar para ele entrar no grupo como está na linha, sem repetir.")).toBeInTheDocument();
+    expect(criados).not.toHaveBeenCalled();
+
+    await tirarLinha();
+    await userEvent.type(nomes()[0], "Molho da casa");
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(addProduct).toHaveBeenCalledTimes(1);
+    expect(updateProduct).toHaveBeenCalledWith("p9", { name: "Molho da casa" });
+    expect(criados.mock.calls[0][0]).toEqual([{ ...COM_ERRO, name: "Molho da casa" }]);
+    expect(screen.queryByText(/Molho da csa/)).toBeNull();
+  });
+
+  it("a linha tirada, depois de um Cadastrar de outra linha: o produto continua lembrado, e o nome escrito de novo o põe no grupo sem repetir", async () => {
+    montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, GRAVADO] }]);
+    await desligarAvulso();
+    await semResposta();
+
+    await tirarLinha();
+    await userEvent.type(nomes()[0], "Maionese verde");
+    await userEvent.click(botaoCriar());
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["p12"]);
+    expect(screen.getByText(FORA)).toBeInTheDocument();
+
+    await userEvent.type(nomes()[0], "Molho da casa");
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(2));
+    expect(criados.mock.calls[1][0]).toEqual([GRAVADO]);
+    expect(addProduct).toHaveBeenCalledTimes(2);
+    expect(cancelou).toHaveBeenCalledTimes(1);
+  });
+
+  it("a linha sem nome do produto achado fica no painel depois do Cadastrar de outra linha, e o painel não fecha", async () => {
+    montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, GRAVADO] }]);
+    await desligarAvulso();
+    await semResposta();
+    await userEvent.click(screen.getByRole("button", { name: /Acrescentar linha/i }));
+    await userEvent.type(nomes()[1], "Maionese verde");
+    await userEvent.clear(nomes()[0]);
+    await releituraDaVolta();
+
+    await userEvent.click(botaoCriar());
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["p12"]);
+    expect(cancelou).not.toHaveBeenCalled();
+    expect(nomes()).toHaveLength(1);
+    expect(screen.getByText("“Molho da casa” já foi gravado: escreva o nome na linha e toque em Cadastrar para ele entrar no grupo, sem repetir.")).toBeInTheDocument();
+
+    await userEvent.type(nomes()[0], "Molho da casa");
+    await userEvent.click(botaoCriar());
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(2));
+    expect(criados.mock.calls[1][0]).toEqual([GRAVADO]);
+    expect(addProduct).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Ajuste 4 da integração das rodadas 298, 299 e 300 (ponto 2): products.price é
+// numeric(12,2), e o banco arredonda o preço de três casas meio para longe do zero,
+// sobre o texto decimal (1.005 vira 1.01). A conferência pelo preço fazia a conta em
+// ponto flutuante (100 centavos), não achava o produto gravado e cadastrava outro.
+// Agora o preço vai arredondado como o banco grava, e é esse o preço tentado.
+describe("NovosProdutosInline, o preço de três casas (ajuste 4 da integração da rodada 300)", () => {
+  const SEM_INTERNET = { message: "TypeError: Failed to fetch" };
+
+  it.each([
+    ["1.005", 1.01],
+    ["32.995", 33],
+    ["2.135", 2.14],
+  ])("%s vai arredondado como o banco grava, e o gravado sem resposta é achado na lista relida, sem um segundo cadastro", async (digitado, gravado) => {
+    const COCA = { id: "p7", name: "Coca lata", price: gravado, category: "Bebidas" };
+    const leituras = [{ error: SEM_INTERNET }, { lista: [COCA] }];
+    montar({ nomeInicial: "Coca lata" });
+    let products = [];
+    const recarregarProdutos = vi.fn(async () => {
+      const leitura = leituras.shift() ?? {};
+      if (leitura.error) return { error: leitura.error };
+      if (leitura.lista) products = leitura.lista;
+      setAppMock({ addProduct, recarregarProdutos, products });
+      return { error: null };
+    });
+    setAppMock({ addProduct, recarregarProdutos, products });
+    addProduct
+      .mockImplementationOnce(async () => ({ data: null, error: SEM_INTERNET }))
+      .mockImplementation(async ({ name }) => ({ data: { id: "p70", name, category: "Bebidas" }, error: null }));
+
+    await userEvent.type(precos()[0], digitado);
+    await userEvent.click(botaoCriar());
+    await screen.findByText(/^Sem internet, não deu para saber/);
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(criados.mock.calls[0][0]).toEqual([COCA]);
+    expect(addProduct).toHaveBeenCalledTimes(1);
+    expect(addProduct.mock.calls[0][0].price).toBe(gravado);
+  });
+
+  it("o preço que arredonda para zero não deixa cadastrar o produto de cardápio", async () => {
+    montar({ nomeInicial: "Coca lata" });
+    await userEvent.type(precos()[0], "0.004");
+    expect(botaoCriar()).toBeDisabled();
   });
 });

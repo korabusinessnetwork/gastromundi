@@ -14,8 +14,15 @@
 // produto do outro aparelho só seria tomado pelo da tentativa com o mesmo nome, a
 // mesma categoria e o mesmo preço.
 //
+// O preço é comparado em centavos como o banco arredonda o numeric(12,2), meio para
+// longe do zero sobre o texto decimal (ajuste 4 da integração da rodada 300): o
+// preço de três casas tentado (1.005) e o que o banco gravou (1.01) batem. A conta
+// em ponto flutuante dava 100 e 101, e o produto gravado não era achado.
+//
 // Usado no produto novo dentro de um grupo de escolha (NovosProdutosInline) e na
 // janela do produto do Delivery (ModalProduto).
+
+import { centavosDoPreco } from "./arredondarPreco";
 
 /**
  * Os ids da lista de produtos, como texto, para comparar com a lista relida.
@@ -28,32 +35,35 @@ export function idsDosProdutos(produtos) {
 }
 
 const comparavel = (texto) => String(texto ?? "").trim().toLocaleLowerCase("pt-BR");
-// O preço em centavos: o banco pode devolver "32.50", e a tela mandou 32.5.
-const centavos = (valor) => Math.round(Number(valor) * 100);
 
 /**
  * Para cada cadastro sem resposta, o produto que ele pode ter gravado: um que não
  * estava na lista antes da tentativa, com o mesmo nome e a mesma categoria. Cada
  * produto achado serve a um cadastro só (duas linhas com o mesmo nome não ficam
- * com o mesmo produto). Com o preço tentado, o preço também tem de ser o mesmo.
+ * com o mesmo produto), e o que outro cadastro já tomou (`tomados`) não serve. Com
+ * o preço tentado, o preço também tem de ser o mesmo, em centavos como o banco
+ * arredonda. Cada cadastro pode trazer os ids de antes da sua tentativa
+ * (`pendente.idsAntes`, ajuste 4 da integração da rodada 300), no lugar dos gerais.
  * Pura.
  *
  * @param {{
- *   idsAntes: Set<string>,
+ *   idsAntes?: Set<string>,
+ *   tomados?: Set<string>,
  *   produtos: Array<{ id: string|number, name?: string, category?: string, price?: number|string }>,
- *   pendentes: Array<{ nome: string, categoria?: string|null, preco?: number|null }>,
+ *   pendentes: Array<{ nome: string, categoria?: string|null, preco?: number|string|null, idsAntes?: Set<string> }>,
  * }} args - `categoria` e `preco` nulos ou ausentes não são conferidos
  * @returns {{ achados: Array<{ pendente: object, produto: object }>, semProduto: Array<object> }}
  */
-export function conferirCadastrosSemResposta({ idsAntes, produtos, pendentes }) {
-  const antes = idsAntes ?? new Set();
-  const usados = new Set();
+export function conferirCadastrosSemResposta({ idsAntes, tomados, produtos, pendentes }) {
+  const geral = idsAntes ?? new Set();
+  const usados = new Set(tomados ?? []);
   const achados = [];
   const semProduto = [];
   for (const pendente of pendentes ?? []) {
+    const antes = pendente?.idsAntes ?? geral;
     const nome = comparavel(pendente?.nome);
     const categoria = pendente?.categoria == null ? null : comparavel(pendente.categoria);
-    const preco = pendente?.preco == null ? null : centavos(pendente.preco);
+    const preco = pendente?.preco == null ? null : centavosDoPreco(pendente.preco);
     const produto = nome
       ? (produtos ?? []).find((p) => {
         const id = String(p?.id);
@@ -61,7 +71,7 @@ export function conferirCadastrosSemResposta({ idsAntes, produtos, pendentes }) 
           && !usados.has(id)
           && comparavel(p?.name) === nome
           && (categoria === null || comparavel(p?.category) === categoria)
-          && (preco === null || centavos(p?.price) === preco);
+          && (preco === null || centavosDoPreco(p?.price) === preco);
       })
       : undefined;
     if (produto) {
