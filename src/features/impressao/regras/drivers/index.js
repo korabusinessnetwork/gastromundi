@@ -1,6 +1,7 @@
 import * as browserRaster from "./browserRaster";
 import * as escposPonte from "./escposPonte";
 import { koraPrinterPronto, enviarDocumentoPonte } from "@/features/ponte/dados/ponte";
+import { resultadoDoQrCode } from "../pixNaConta";
 
 /**
  * F020 — registro de drivers de impressão (decisão 025). Cada driver
@@ -49,9 +50,21 @@ export function selecionarDriver(perfil) {
 }
 
 /**
+ * O papel sai pelo programa da impressora, ou pela janela do navegador? É a
+ * escolha de `imprimirDocumento`, para a tela que fala da versão do programa: o
+ * Kora Printer aberto mas sem impressora não imprime a conta, quem imprime é o
+ * navegador.
+ *
+ * @param {boolean} koraPronto - a resposta de `koraPrinterPronto`
+ * @param {{driver?: string}} [perfil]
+ */
+export const passaPeloPrograma = (koraPronto, perfil) => Boolean(koraPronto) || selecionarDriver(perfil) === escposPonte;
+
+/**
  * @param {object} documento - retorno de montarComprovantePagamento/montarCupomPreNota/montarViaProducao
  * @param {object} [perfil] - perfilImpressora (ver src/features/impressao/dados/impressao.js)
- * @returns {Promise<{error: object|null}>}
+ * @returns {Promise<{error: object|null, qrCode?: "vai_sair"|"nao_sai"|"programa_antigo"}>} `qrCode` só
+ *   existe quando o documento levava o QR Code do Pix (rodada 323)
  */
 export async function imprimirDocumento(documento, perfil) {
   // Com o Kora Printer aberto e configurado neste computador, todo papel sai
@@ -60,7 +73,7 @@ export async function imprimirDocumento(documento, perfil) {
   // Ele monta o papel com o layout dele, por isso vai o documento, não as linhas.
   if (await koraPrinterPronto()) {
     const r = await enviarDocumentoPonte({ tipo: "papel", documento, area: perfil?.areaKora ?? "padrao", id: perfil?.idImpressao });
-    return { error: r.error ? { message: r.error.message } : null };
+    return r.error ? { error: { message: r.error.message } } : { error: null, qrCode: resultadoDoQrCode(documento, r.data) };
   }
   const driver = selecionarDriver(perfil);
   return driver.imprimir(documento, perfil);

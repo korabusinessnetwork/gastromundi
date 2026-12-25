@@ -9,7 +9,7 @@ vi.mock("@/lib/supabase", async () => {
 });
 
 import {
-  lerChavePix, listarTrocasDaChavePix, salvarChavePix, removerChavePix,
+  lerChavePix, pedirChavePix, comecarPrazoDaChave, PRAZO_DA_CONFIRMACAO_MS, listarTrocasDaChavePix, salvarChavePix, removerChavePix,
   guardarCopiaDaChavePix, lerCopiaDaChavePix, CHAVE_COPIA_CHAVE_PIX, TETO_DA_LEITURA_MS,
 } from "./chavePix";
 import { isErroDeRede } from "@/lib/offline/rede";
@@ -240,5 +240,85 @@ describe("cópia da chave no aparelho, para cobrar sem internet", () => {
     expect(lerCopiaDaChavePix()).toBeNull();
     window.localStorage.setItem(CHAVE_COPIA_CHAVE_PIX, JSON.stringify({ __tenant: TENANT_DE_TESTE, chavePix: "texto" }));
     expect(lerCopiaDaChavePix()).toBeNull();
+  });
+});
+
+// Rodada 323: o papel fica na mesa, e a chave que vai nele tem de ser a de agora.
+describe("pedirChavePix, a chave que vai no papel da conta", () => {
+  it("a que o banco acabou de responder", async () => {
+    entrarComo(TENANT_DE_TESTE);
+    mock.supabase.setTableResult("chave_pix", { data: [LINHA], error: null });
+    expect(await pedirChavePix(TENANT_DE_TESTE)()).toEqual({ chave: LINHA, motivo: null });
+  });
+
+  it("não há chave cadastrada", async () => {
+    entrarComo(TENANT_DE_TESTE);
+    mock.supabase.setTableResult("chave_pix", { data: [], error: null });
+    expect(await pedirChavePix(TENANT_DE_TESTE)()).toEqual({ chave: null, motivo: "sem_chave" });
+  });
+
+  it("com a leitura falha, a guardada no aparelho NÃO serve: pode ser a de antes da troca", async () => {
+    entrarComo(TENANT_DE_TESTE);
+    expect(guardarCopiaDaChavePix(LINHA)).toBe(true);
+    mock.supabase.setTableError("chave_pix", { message: "Failed to fetch" });
+    expect(await pedirChavePix(TENANT_DE_TESTE)()).toEqual({ chave: null, motivo: "sem_certeza" });
+    expect(lerCopiaDaChavePix()).toEqual(LINHA);
+  });
+
+  it("chave de outro estabelecimento, ou sem saber qual é o da tela, também não", async () => {
+    entrarComo("tenant-b", "admin");
+    mock.supabase.setTableResult("chave_pix", { data: [{ ...LINHA, tenant_id: "tenant-b" }], error: null });
+    expect(await pedirChavePix(TENANT_DE_TESTE)()).toEqual({ chave: null, motivo: "sem_certeza" });
+    expect(await pedirChavePix(null)()).toEqual({ chave: null, motivo: "sem_certeza" });
+  });
+
+  describe("o prazo", () => {
+    /** O banco leva `ms` para responder; `Infinity` é o banco parado. */
+    const bancoEm = (ms) => mock.supabase.setTableHandler("chave_pix", () => new Promise((r) => { if (ms !== Infinity) setTimeout(r, ms, { data: [LINHA], error: null }); }));
+    beforeEach(() => { vi.useFakeTimers(); entrarComo(TENANT_DE_TESTE); });
+
+    it("a leitura começa no pedido, sem esperar a hora do papel", () => {
+      bancoEm(Infinity);
+      pedirChavePix(TENANT_DE_TESTE);
+      return vi.advanceTimersByTimeAsync(0).then(() => expect(chamadas("chave_pix")).not.toHaveLength(0));
+    });
+
+    it("banco parado: desiste no prazo curto, porque a conta não espera o Pix", async () => {
+      bancoEm(Infinity);
+      let resposta;
+      void pedirChavePix(TENANT_DE_TESTE)().then((r) => { resposta = r; });
+      await vi.advanceTimersByTimeAsync(PRAZO_DA_CONFIRMACAO_MS - 1);
+      expect(resposta).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(resposta).toEqual({ chave: null, motivo: "sem_certeza" });
+      expect(PRAZO_DA_CONFIRMACAO_MS).toBeLessThanOrEqual(2000);
+    });
+
+    it("conta do pedido, e não de quando o papel precisa dela: prazo gasto, responde na hora", async () => {
+      bancoEm(Infinity);
+      const chaveDoPapel = pedirChavePix(TENANT_DE_TESTE);
+      await vi.advanceTimersByTimeAsync(PRAZO_DA_CONFIRMACAO_MS + 500);
+      let resposta;
+      void chaveDoPapel().then((r) => { resposta = r; });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(resposta).toEqual({ chave: null, motivo: "sem_certeza" });
+    });
+
+    it("a que chegou depois do prazo, mas antes do papel, vale: é a de agora, e ninguém esperou", async () => {
+      bancoEm(PRAZO_DA_CONFIRMACAO_MS + 600);
+      const chaveDoPapel = pedirChavePix(TENANT_DE_TESTE);
+      await vi.advanceTimersByTimeAsync(PRAZO_DA_CONFIRMACAO_MS + 700);
+      expect(await chaveDoPapel()).toEqual({ chave: LINHA, motivo: null });
+    });
+
+    it("o prazo que começou antes do pedido continua o mesmo", async () => {
+      bancoEm(Infinity);
+      const prazo = comecarPrazoDaChave();
+      await vi.advanceTimersByTimeAsync(1600);
+      let resposta;
+      void pedirChavePix(TENANT_DE_TESTE, prazo)().then((r) => { resposta = r; });
+      await vi.advanceTimersByTimeAsync(PRAZO_DA_CONFIRMACAO_MS - 1600);
+      expect(resposta).toEqual({ chave: null, motivo: "sem_certeza" });
+    });
   });
 });

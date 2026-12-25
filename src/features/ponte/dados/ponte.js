@@ -41,6 +41,19 @@ export async function pingPonte() {
   return { data: error ? null : data, error };
 }
 
+/**
+ * O programa da impressora deste computador imprime o QR Code do Pix na conta
+ * (rodada 323)? `null` sem programa nenhum: o papel sai pelo navegador, que o
+ * imprime. `false` é versão antiga: a conta sai certa, só que sem ele.
+ *
+ * @returns {Promise<boolean|null>}
+ */
+export async function programaImprimeQrCode() {
+  const { data } = await pingPonte();
+  if (data?.nome !== "KORA Ponte") return null;
+  return Array.isArray(data.recursos) && data.recursos.includes("qrCode");
+}
+
 /** Info de gestão: token, endereços da rede, pendentes. (GET /info) */
 export async function buscarInfoPonte() {
   return chamarPonte("/info");
@@ -149,7 +162,11 @@ let sequenciaImpressao = 0;
 // deduplicação precisa.
 const marcaDaAba = Math.random().toString(36).slice(2, 8);
 
-/** O que faz este trabalho ser "o mesmo" trabalho, para efeito de reenvio. */
+/**
+ * O que faz este trabalho ser "o mesmo" trabalho, para efeito de reenvio. O QR
+ * Code do Pix fica de fora de propósito: a mesma conta reenviada, com ele ou sem
+ * ele, é o mesmo papel, e não pode sair duas vezes.
+ */
 function assinarTrabalho(trabalho) {
   return JSON.stringify([
     trabalho?.destino ?? null,
@@ -186,8 +203,9 @@ function idDaTentativa(assinatura, agora) {
  * fosse repassado como veio, quem chamou acharia que ativou a proteção sem
  * ter ativado nada.
  *
- * @param {{destino: object, linhas: string[], cortaPapel?: boolean, copias?: number, id?: string}} trabalho
- * @returns {Promise<{data: {id: string, estado?: string, duplicado?: boolean}|null, error: Error|null}>}
+ * @param {{destino: object, linhas: string[], qrCode?: object, cortaPapel?: boolean, copias?: number, id?: string}} trabalho
+ * @returns {Promise<{data: {id: string, estado?: string, duplicado?: boolean, qrCode?: boolean}|null, error: Error|null}>}
+ *   `qrCode` diz se o QR Code foi junto; a versão antiga do programa não o manda (ver resultadoDoQrCode)
  */
 export async function enviarImpressaoPonte(trabalho) {
   const idDeQuemChamou = typeof trabalho?.id === "string" && trabalho.id.length >= ID_MINIMO_CARACTERES

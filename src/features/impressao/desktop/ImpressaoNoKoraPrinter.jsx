@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { LuPrinter, LuCircleCheck, LuTriangleAlert, LuDownload, LuLoaderCircle } from "react-icons/lu";
-import { lerConfigImpressaoPonte, importarConfigImpressaoPonte, esquecerProntoKoraPrinter } from "@/features/ponte/dados/ponte";
+import { lerConfigImpressaoPonte, importarConfigImpressaoPonte, esquecerProntoKoraPrinter, programaImprimeQrCode } from "@/features/ponte/dados/ponte";
 import { buscarConfigImpressao } from "@/features/impressao/dados/impressao";
 import { COMO_LER_DE_NOVO } from "@/lib/dados/leituraConferida";
+import { passaPeloPrograma } from "@/features/impressao/regras/drivers";
 import { configParaKoraPrinter } from "@/features/impressao/regras/motorDocumento";
 import { ENDERECO_DOWNLOAD_PONTE } from "@/features/ponte/regras/ponteDownload";
 import "./ImpressaoNoKoraPrinter.css";
@@ -16,10 +17,14 @@ export default function ImpressaoNoKoraPrinter() {
   const [estado, setEstado] = useState("procurando"); // procurando | pronto | sem_config | ausente
   const [levando, setLevando] = useState(false);
   const [erro, setErro] = useState("");
+  const [semQrCode, setSemQrCode] = useState(false); // a conta com o QR Code do Pix passa por esta versão, que não o imprime
 
   const conferir = async () => {
     setEstado("procurando");
     const { data, error } = await lerConfigImpressaoPonte();
+    const versaoAntiga = !error && Boolean(data) && (await programaImprimeQrCode()) === false;
+    const config = versaoAntiga ? (await buscarConfigImpressao()).data : null;
+    setSemQrCode(config?.pixNaConta === true && passaPeloPrograma(data.pronto, config.perfilImpressora));
     setEstado(error || !data ? "ausente" : data.pronto ? "pronto" : "sem_config");
   };
   useEffect(() => { conferir(); }, []);
@@ -92,6 +97,23 @@ export default function ImpressaoNoKoraPrinter() {
           </div>
         </div>
       )}
+
+      {semQrCode && estado !== "procurando" && (
+        <div className="impressao-kora__bloco">
+          <p className="impressao-kora__estado impressao-kora__estado--alerta"><LuTriangleAlert size={16} aria-hidden="true" className="impressao-kora__icone-alerta" /> <span>Esta versão do Kora Printer ainda não imprime o QR Code do Pix na conta. Abra a janela dele e toque em Procurar atualização.</span></p>
+          {ENDERECO_DOWNLOAD_PONTE && (
+            <div className="impressao-kora__acoes">
+              <a href={ENDERECO_DOWNLOAD_PONTE} target="_blank" rel="noreferrer" className="impressao-kora__btn">
+                <LuDownload size={16} aria-hidden="true" /> Baixar o Kora Printer
+              </a>
+            </div>
+          )}
+        </div>
+      )}
+
+      <p className="impressao-kora__ajuda">
+        O QR Code do Pix na conta que vai para a mesa você liga em Configurações, Meios de Pagamento, junto da chave Pix.
+      </p>
 
       {erro && <div className="impressao-kora__erro" role="alert">{erro}</div>}
     </section>

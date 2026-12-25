@@ -36,6 +36,23 @@ Existem **dois interruptores em série** — a Ponte só funciona quando os dois
   - A página e a conferência na Ponte só valem com o programa local atualizado; o catálogo enxuto vale com o deploy do site.
 - **O prato que a cozinha avisou que acabou não vai no catálogo** (rodada 231, `specs/acabou-na-cozinha.md`). A página do Wi-Fi não o vende, nem sozinho nem como opção de escolha, e a Ponte recusa o pedido montado antes com "não está no cardápio". Vale com o programa local já instalado, porque quem corta é o caixa ao mandar o catálogo. Limites: o catálogo vai no máximo uma vez por minuto (ou quando muda uma comanda), então o aviso e o Voltou levam até um minuto para chegar à página; e o caixa que recarrega a tela sem internet perde o aviso, e aí a página volta a vender o prato, como o próprio caixa. Enquanto está fora, o prato também some da lista de áreas por produto do Kora Printer, como o pausado; a área já escolhida continua guardada.
 
+### O QR Code do Pix no papel
+A conta pode levar o QR Code do Pix (rodada 323, regra em `PDV.md`). Quem desenha é a própria impressora, pelo
+comando de QR Code do ESC/POS (`GS ( k`, em `ponte/lib/qrCode.js`): modelo 2, correção de erro M, quadrinho de 5
+pontos no papel de 58 mm e de 6 no de 80.
+
+- **O código viaja num campo à parte** (`qrCode`, com os textos que só fazem sentido junto dele e a linha depois da
+  qual entra). As `linhas` são a conta inteira sem ele. O programa antigo ignora o campo e imprime a conta certa, sem
+  frase solta. No Kora Printer configurado vai o documento, com `pix`, e o motor antigo também o ignora.
+- **Quem diz se ele vai sair é o programa**, na resposta da impressão (`qrCode: true` ou `false`). A versão antiga não
+  fala disso, e o sistema avisa que falta atualizar. Fora da impressão, `GET /saude` traz `recursos: ["qrCode"]`,
+  e as telas de Configurações só avisam da versão antiga quando a conta passa por ela: com o programa aberto mas sem
+  impressora, o papel sai pela janela do navegador, com o QR Code.
+- **QR Code torto não impede o papel de sair**, e só a primeira via o leva. Reimprimir e Tentar de novo, na janela do
+  Kora Printer, mandam só as linhas: a conta pode já ter sido paga.
+- **Impressora sem esse comando** (modelo antigo ou genérico) pode imprimir letras no lugar do desenho. Por isso a tela
+  pede para imprimir uma conta de teste antes de usar com clientes.
+
 ### A configuração de impressão guardada no sistema (`config_impressao`)
 Desde 2026-11-30 as impressoras, as áreas e o papel são escolhidos no Kora Printer. A configuração que o sistema já tinha continua numa linha da tabela `config`, um objeto só, e ainda manda em três coisas: ela é levada ao Kora Printer na primeira vez, decide se o papel sai sozinho ao lançar o pedido, e é por ela que o computador sem Kora Printer imprime.
 

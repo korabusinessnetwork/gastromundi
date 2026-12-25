@@ -126,6 +126,17 @@ td { padding: 6px 4px; border-bottom: 1px dashed #ccc; }
   border-radius: 6px; padding: 6px 8px; margin: 10px 0;
 }
 
+/* ── QR Code do Pix na conta (rodada 323) ─────────────────────────────
+   Em milímetros, porque é a câmera que lê: 44 mm dão mais de meio milímetro
+   por quadrinho, e no papel estreito ele usa a largura que houver. Preto no
+   branco sempre, e nunca partido em duas folhas. */
+.pix { text-align: center; margin: 10px 0; break-inside: avoid; }
+.pix__titulo { font-weight: bold; }
+.pix__valor { font-size: 1.3em; font-weight: bold; }
+.pix__qr { display: block; width: 44mm; max-width: 100%; margin: 0 auto; }
+.pix__recebe { font-weight: bold; }
+.pix__texto { font-size: 0.85em; margin-top: 4px; }
+
 /* ── Comprovantes de caixa (F005) ─────────────────────────────────────
    Sangria, suprimento e fechamento não passam pelo editor de blocos (não
    são a comanda do cliente), então estas classes continuam cuidando do

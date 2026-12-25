@@ -211,7 +211,7 @@ vai imprimir).
 | Rota | O que faz |
 | --- | --- |
 | `GET /impressoras` | Lista as impressoras instaladas no Windows (`{ impressoras: [{ nome, padrao }] }`) |
-| `POST /imprimir` | Põe um documento na fila. Corpo: `{ destino, linhas: ["..."], cortaPapel?: true, copias?: 1 }`. Responde `202 { id }` |
+| `POST /imprimir` | Põe um documento na fila. Corpo: `{ destino, linhas: ["..."], cortaPapel?: true, copias?: 1, qrCode? }`. Responde `202 { id, qrCode }` |
 | `GET /impressao` | Mostra a fila e o histórico (`{ trabalhos, pendentes }`) |
 | `POST /impressao/limpar` | Apaga da fila os trabalhos já concluídos/falhados |
 
@@ -221,6 +221,11 @@ Exemplos de `destino`:
 { "tipo": "windows", "nome": "EPSON TM-T20" }
 { "tipo": "rede", "host": "192.168.0.50", "porta": 9100 }
 ```
+
+O `qrCode` é o QR Code do Pix na conta (`lib/qrCode.js`), desenhado pela própria impressora:
+`{ texto, modulo, depoisDaLinha, acima: ["..."], abaixo: ["..."] }`. Fora do formato, o papel sai sem ele. A resposta diz
+se ele foi junto (`true` ou `false`), e `GET /saude` traz `recursos: ["qrCode"]`: é assim que o sistema sabe que esta
+versão o conhece.
 
 > Essas rotas só respondem em `localhost`. Ninguém no Wi-Fi consegue acionar
 > a impressora — o celular manda **pedido**, quem manda **imprimir** é o caixa.
@@ -234,6 +239,9 @@ só pela rede local (HTTP na porta 8123), com um contrato combinado dos dois lad
 - **Tamanho mínimo do id do trabalho de impressão:** `ID_IMPRESSAO_MINIMO` em `servidor.js` e
   `ID_MINIMO_CARACTERES` em `src/features/ponte/dados/ponte.js` (8 caracteres). Se mudar de um lado, muda do
   outro.
+- **O QR Code do Pix na conta** (rodada 323): os campos de `qrCode`, a resposta `qrCode` e `recursos` em `/saude`. O
+  sistema monta em `src/features/impressao/regras/escposFormatador.js`, e `lib/qrCode.test.js` passa o papel dele por
+  aqui, até os bytes.
 - **A conta das escolhas do produto** (sabor, ponto, tamanho, adicionais; rodada 200): `lib/escolhas.js`, que
   confere o pedido, e a própria `palm.html` repetem a regra de `src/features/cardapio/regras/combos.js` e de
   `src/features/cardapio/dados/gruposEscolha.js`. `lib/escolhas.test.js` e `lib/palm.test.js` comparam os dois
