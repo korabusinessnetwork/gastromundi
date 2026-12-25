@@ -54,6 +54,30 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("os agendados no celular", () => {
+  // Reteste 3 pela tela (rodada 298): o celular passava só o login, e o
+  // Histórico de ações mostrava o Começar o preparo sem frase, nome nem cargo.
+  it("começar fica no Histórico de ações como a troca de sempre, com o nome e o cargo de quem tocou", async () => {
+    setAppMock({ currentUser: { id: 3, username: "caio", name: "Caio Caixa", role: "caixa", permissions: {} }, moduloHabilitado: () => true });
+    supabase.setRpcResult("comecar_pedido_agendado", { data: { ok: true, ja_comecou: false }, error: null });
+    await montar([ATRASADO]);
+    fireEvent.click(screen.getByRole("tab", { name: /Agendados/ }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    const registros = supabase.calls.filter((c) => c.table === "operator_logs" && c.method === "insert").map((c) => c.args[0]);
+    expect(registros).toEqual([{
+      operator_id: "caio",
+      action_type: "delivery:status",
+      payload: {
+        msg: "Pedido 270421-001: Agendado para Em preparo",
+        name: "Caio Caixa",
+        role: "caixa",
+        pedido_id: "a",
+        numero: "270421-001",
+        de: "agendado",
+        para: "em_preparo",
+      },
+    }]);
+  });
+
   it("ganham a primeira etapa quando existem, fora dos Recebidos e da conta do dia", async () => {
     await montar([AMANHA, NOVO, ATRASADO]);
     expect(abas()[0]).toBe("Agendados2");

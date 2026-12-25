@@ -32,7 +32,8 @@ const RELOGIO_MS = 30_000;
  * WhatsApp, o recado de que começou traz a mensagem ao cliente pronta, num botão.
  *
  * @param {object} props
- * @param {string} [props.operador] login de quem está no sistema
+ * @param {{username?: string, name?: string, role?: string}} [props.operador] quem está no
+ *   sistema, inteiro: o login, o nome e o cargo vão para o registro do Começar o preparo
  * @param {{ id?: string, nome?: string }} [props.loja] o estabelecimento aberto
  */
 export default function AvisoDeAgendados({ operador, loja }) {

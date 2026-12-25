@@ -66,7 +66,7 @@ export default function ProvedorPedidosDelivery({ children }) {
 
   return (
     <CentralPedidosDelivery.Provider value={ativo ? central : null}>
-      {soOsAgendados && <AvisoDeAgendados key={currentUser.id} operador={currentUser.username} loja={tenant} />}
+      {soOsAgendados && <AvisoDeAgendados key={currentUser.id} operador={currentUser} loja={tenant} />}
       {children}
       {ativo && <AvisoPedidosDelivery central={central} />}
     </CentralPedidosDelivery.Provider>

@@ -60,8 +60,9 @@ pagamento) e manual dos relatórios (filtro Delivery e a linha "Fora destas cont
 
 ## 2. Fora de escopo
 - O número da aba Comandas no celular contando os espelhos do delivery (é da rodada 299).
-- As abas Complementos e Entrega e taxas, que também ficam travadas para quem não é da gerência sem dizer
-  por quê (não foram achados do reteste; ficam nos resíduos).
+- As abas Complementos e Entrega e taxas, que também ficavam travadas para quem não é da gerência sem dizer
+  por quê (não foram achados do reteste; ficaram nos resíduos e foram resolvidas no "Reteste 3 pela tela", no
+  fim deste spec).
 - A exportação do Histórico de ações, que ainda leva o código da ação (`useRelatorios.js`, fora do trecho do
   filtro que esta rodada pode mexer; resíduo).
 - O quadro "Delivery x Frente de caixa", que soma pelas vendas (`compararOrigens`), e não pelos pedidos: a
@@ -275,7 +276,10 @@ tema em 280 e 240 px; por isso o grupo divide só o espaço que sobra.
 ## Resíduos
 - **A planilha exportada do Histórico de ações** leva o `action_type` cru (`useRelatorios.js`, na montagem
   das linhas da exportação), fora do trecho que esta rodada podia mexer.
-- **Complementos e Entrega e taxas** também ficam travadas para quem não é da gerência sem dizer por quê.
+- **Complementos e Entrega e taxas** ficavam travadas para quem não é da gerência sem dizer por quê.
+  Resolvido no "Reteste 3 pela tela", no fim deste spec (critérios 49 a 53): as duas abas dizem no alto que
+  são da gerência, a chave e o campo travados dizem o mesmo, e o que manda agir só aparece para quem pode.
+  Saiu dos resíduos.
 - **A exportação da aba Delivery com a leitura falhando** já não sai com zeros (ajuste 1), e os botões "PDF"
   e "Excel" ficam desligados com a dica à vista enquanto a aba lê e com a leitura falhando (ajuste da
   integração, ponto 2). Saiu dos resíduos.
@@ -994,3 +998,184 @@ Um commit só com o ajuste 5 da integração do spec da rodada 300.
 - `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
 - Sem banco; nada foi lido nem testado em produção.
 - Nenhum servidor Vite nem de teste foi aberto neste ajuste.
+
+## Reteste 3 pela tela
+Dois achados menores do reteste pela tela no espelho local (o commit 323ca85b da `integracao-qa-2412`, que já tem a
+main de 25/12 junta, com o pedido agendado da rodada 300 da main). Ajuste na branch `integ-reteste3-ajuste-a`, por
+cima do 654e3f01. Evidências do reteste em `/tmp/claude-0/s/870365890291/scratchpad/qa/delivery-reteste3/shots`
+(`110_admin_historico_delivery_comecar_agendado.png`, `76_caixa_entrega_taxas.png`,
+`76b_caixa_entrega_taxas_baixo.png`, `97_caixa_entrega_agendar_ligado.png` e `74_caixa_complementos.png`). Os dois
+foram conferidos no código antes de mexer e se confirmaram; nenhum discordado. Sem migration e sem cenário de banco;
+nada foi lido nem testado em produção, e as migrations 20270412, 20270413 e 20270430 desta branch e 20270420, 20270421
+e 20270428 da main não foram tocadas.
+
+### Ajuste da revisão
+1. **(menor, convivência com a main) O Começar o preparo do agendado fica no Histórico de ações como a troca de
+   etapa de sempre.** Conferido no código: `comecarPedidoAgendado` (`deliveryPedidos.js`) gravava
+   `logAction(operador, "delivery:status", { pedido_id, numero, para: "em_preparo" })`, sem `msg`, `name`, `role` e
+   `de`, e os três chamadores passavam só o login (`currentUser?.username` no quadro do computador, no celular e no
+   provedor que monta o aviso dos agendados). No Relatório, Histórico de ações, a linha saía "Delivery,
+   caixa-delivery, cargo vazio, delivery:status" (shot 110). Agora o registro tem a forma de
+   `atualizarStatusPedido`: `quemOpera(operador)` para o login, o nome e o cargo, e `msg` de
+   `fraseDaTrocaDeEtapa({ numero, de: "agendado", para: "em_preparo", tipoEntrega })`, que dá "Pedido 261225-005:
+   Agendado para Em preparo" (na retirada também: `statusLabel` só troca os nomes de `saiu_entrega` e `entregue`, e
+   "Agendado" e "Em preparo" são os mesmos), mais `pedido_id`, `numero`, `de` e `para`. O `de` é sempre "agendado":
+   `comecar_pedido_agendado` (20270420) só começa o pedido nesse status e responde `ja_comecou` para qualquer outro,
+   e aí não há registro, como antes. `fraseDaTrocaDeEtapa` e `statusLabel` não precisaram mudar. Os chamadores
+   passam a pessoa inteira, como o `cancelarPedido` já fazia: `AbaPedidos` (computador, para o `CardPedido`),
+   `DeliveryModulo` (celular) e `ProvedorPedidosDelivery` (o aviso dos agendados); `ComecarPreparo` e
+   `AvisoDeAgendados` só repassam, e o comentário deles diz agora que é a pessoa inteira. `quemOpera` continua
+   aceitando o login em texto.
+2. **(menor, resíduo da rodada 298 que a main piorou) Entrega e taxas e Complementos dizem para quem não é da
+   gerência que só a gerência muda.** Conferido no código: as duas abas recebem `isAdmin` (`ehGerencia`, a mesma regra
+   da aba Cardápio) e travavam as chaves e os campos sem dizer por quê; os textos que mandam agir apareciam para
+   todos (shots 74, 76, 76b e 97). Agora, para quem não é da gerência, seguindo o padrão da aba Cardápio:
+   - **no alto**, com o cadeado e `role="note"`: "Só a gerência muda a entrega e as taxas. Aqui você confere a entrega
+     e as taxas do delivery." e "Só a gerência muda os complementos. Aqui você confere os complementos do delivery.",
+     este também com um grupo aberto;
+   - **ao passar o mouse**: cada chave travada diz "Só a gerência muda esta chave." (Retirada no local, Aceitar
+     pedidos automaticamente, Agendar com a loja fechada e Confirmar no WhatsApp), cada campo "Só a gerência muda este
+     campo." (Pedido mínimo, Tempo de preparo, WhatsApp da loja, o endereço do estabelecimento e, no grupo aberto, o
+     nome e o máximo, que para a gerência segue "0 = sem limite") e os botões de escolha "Só a gerência muda esta
+     escolha." (o prazo do agendamento, Opcional e Obrigatório);
+   - **o que manda agir some ou diz quem faz**: "Vai fechar em um feriado? Desligue esta chave antes..." não
+     aparece; com o horário vazio, no lugar de "Antes, preencha..." e de "Peça ao administrador para preencher o
+     horário em Configurações, Delivery." (como se o horário fosse o único impedimento), a aba diz "A chave só liga com
+     o horário de funcionamento preenchido e a abertura automática ligada. É de lá que saem os horários que o cliente
+     pode escolher." e "A gerência precisa preencher o horário em Configurações, Delivery.", sem o atalho "Preencher o
+     horário" nem para o caixa a quem deram as Configurações (a tela delas grava `config_delivery`, que o banco só
+     aceita da gestão); "Deixe vazio para esconder o botão." vira "Sem número, o botão não aparece."; a retirada sem
+     endereço, o preparo que não cabe no horário e o ponto de partida que falta terminam em "A gerência precisa
+     ..."; a explicação da taxa descreve como ela é cobrada em vez de mandar marcar no mapa e criar anéis; o aceite
+     automático diz "A gerência continua podendo cancelar um pedido." (cancelar é da gerência pela regra única); a
+     confirmação no WhatsApp não sugere deixar a chave desligada; em Complementos, a explicação é "Cada grupo (ex.:
+     “Adicionais”, “Molhos”) aparece nos produtos marcados nele. Toque num card para ver o grupo." (o card continua
+     abrindo o grupo para conferir) e, sem grupo nenhum, "A gerência ainda não criou grupos de complementos.", no
+     lugar de "Crie o primeiro grupo"; e "Toque num card para editar" não aparece.
+   - O que o caixa pode fazer continua: "Deixe o sistema aberto em pelo menos um aparelho, com o login do caixa ou da
+     gerência." no agendamento.
+   A gerência continua vendo tudo como hoje: sem o aviso, sem os title novos, com os mesmos textos e o atalho do
+   horário (ou "Peça ao administrador...", para o gerente sem as Configurações). O celular não tem essas duas abas.
+
+### Arquivos do reteste 3
+- `src/features/delivery/dados/deliveryPedidos.js` (`comecarPedidoAgendado`) e `pedidosAgendados.test.js`.
+- `src/features/delivery/desktop/AbaPedidos.jsx`, `src/pages/mobile/modulos/delivery/DeliveryModulo.jsx` e
+  `src/app/ProvedorPedidosDelivery.jsx` (a pessoa inteira), `src/app/AvisoDeAgendados.jsx` e
+  `src/features/delivery/componentes/ComecarPreparo.jsx` (só o comentário), com os testes
+  `AbaPedidos.agendados.test.jsx`, `DeliveryModulo.agendados.test.jsx`, `AvisoDeAgendados.test.jsx` e
+  `ComecarPreparo.test.jsx`.
+- `src/features/delivery/desktop/AbaEntrega.jsx`, `AgendamentoDaLoja.jsx`, `AbaComplementos.jsx` e `GrupoEditor.jsx`;
+  teste novo `DeliveryView.abasSoLeitura.test.jsx`. Nenhum `.css` mudou: o aviso usa as classes do da aba Cardápio
+  (na Entrega e taxas, sem a margem de baixo, porque a coluna já tem o espaço entre os blocos).
+- `docs/03_REGRAS_DE_NEGOCIO/DELIVERY.md` (tabela de Permissões, o registro da troca de etapa e a seção "Sem sobra do
+  reteste"), `src/features/manuais/conteudo/delivery.js` (as dicas de Complementos, Entrega e taxas e do agendar) e
+  este spec (o "Fora de escopo" e o resíduo das duas abas, agora resolvido).
+
+### Critérios novos
+49. **O Começar o preparo registra como a troca de etapa de sempre.** Com a pessoa inteira, `operator_logs` recebe
+    `delivery:status` com o login, `msg` "Pedido 270421-001: Agendado para Em preparo", o nome, o cargo,
+    `pedido_id`, `numero`, `de` "agendado" e `para` "em_preparo"; na retirada, as mesmas chaves e a mesma pessoa da
+    troca de sempre; sem número, "Pedido: Agendado para Em preparo". **Prova:** `pedidosAgendados.test.js`, "pede ao
+    banco, sem mexer no status por fora, e registra quem começou com a frase, o nome e o cargo" (reescrito), "o
+    registro tem a mesma forma da troca de etapa de sempre, também na retirada" e "o pedido sem número também
+    registra, como na troca de sempre".
+50. **O computador, o celular e o aviso passam a pessoa inteira.** Tocar em Começar o preparo grava no Histórico o
+    nome e o cargo de quem tocou, e não o login no lugar do nome com o cargo vazio. **Prova:**
+    `AbaPedidos.agendados.test.jsx` (o caixa, num pedido de retirada), `DeliveryModulo.agendados.test.jsx` e
+    `AvisoDeAgendados.test.jsx`, cada um com "começar ... fica no Histórico de ações ...", conferindo a linha inteira
+    gravada em `operator_logs`; `ComecarPreparo.test.jsx` repassa a pessoa inteira.
+51. **Sem registro quando não começou aqui.** Com algo em falta, ou com outro aparelho tendo começado antes, nada é
+    registrado. **Prova:** `pedidosAgendados.test.js`, "com algo em falta, devolve os nomes e não registra nada" e
+    "outro aparelho começou antes: não é erro, e quem começou já ficou registrado" (sem mudar).
+52. **Entrega e taxas diz no alto que é da gerência, para quem não é.** **Prova:**
+    `DeliveryView.abasSoLeitura.test.jsx`, "diz no alto que é da gerência" (Entrega e taxas).
+53. **Cada chave, campo e escolha travados da Entrega e taxas dizem que só a gerência muda.** **Prova:** o mesmo
+    arquivo, "cada chave e cada campo travados dizem que só a gerência muda" (as 4 chaves, os 4 campos e os 3
+    prazos).
+54. **Nenhum texto da Entrega e taxas manda quem não é da gerência fazer o que ele não pode, e o horário vazio diz a
+    verdade.** Com tudo ligado (retirada sem endereço, aceite automático, WhatsApp, agendar com o preparo que não
+    cabe, taxa por distância sem o ponto de partida), nenhum texto, title ou aria-label da aba manda desligar,
+    deixar vazio, preencher, diminuir, marcar, criar, ligar, tocar ou clicar, nem pedir ao administrador; o que falta
+    diz "A gerência precisa ..."; sem horário (desligada ou ligada e parada), a aba diz que quem preenche é a
+    gerência, sem o atalho, também para o caixa com as Configurações. **Prova:** o mesmo arquivo, "nenhum texto manda
+    o caixa fazer o que ele não pode, e o que falta diz que é a gerência" e os 2 casos de "o horário vazio diz a
+    verdade: quem preenche é a gerência".
+55. **Complementos diz no alto que é da gerência, também com o grupo aberto, sem mandar criar nem editar, e os
+    campos travados do grupo dizem que só a gerência muda.** **Prova:** o mesmo arquivo, "diz no alto que é da
+    gerência, e explica o card sem mandar editar", "sem grupo nenhum, diz que a gerência ainda não criou, em vez de
+    mandar criar" e "o grupo aberto continua dizendo que é da gerência, e cada campo travado diz o mesmo".
+56. **A gerência vê as duas abas como antes.** Sem o aviso, sem title de "Só a gerência", com as chaves soltas e os
+    textos que mandam agir (o feriado, deixar vazio, preencher o endereço, diminuir o preparo, marcar o ponto, criar
+    anéis, cancelar, deixar desligado, criar o grupo, tocar para editar). **Prova:** o mesmo arquivo, os 4 casos "a
+    gerência ..." (2 de cada aba), e `AbaEntrega.agendamento.test.jsx` inteiro, sem mudar (o atalho do horário para o
+    administrador e "Peça ao administrador ..." para o gerente).
+57. **Sem travessão e sem emoji no texto novo, e os manuais só citam o que existe na tela.** **Prova:**
+    `travessaoGuard.test.js`, `emojiGuard.test.js` e `manuaisRotulosGuard.test.js` na suíte.
+
+### Os testes vistos falhando antes
+Os testes foram escritos antes do código. Para a prova final, a minha versão dos 10 arquivos de produção foi guardada
+fora do repositório, a do 654e3f01 foi posta no lugar com `git show 654e3f01:<arquivo>`, os 6 arquivos de teste
+rodaram e a minha versão voltou, conferida com `cmp`; nenhum `git stash`. Saídas em
+`/tmp/claude-0/s/870365890291/scratchpad/aj-reteste3/`.
+- `vermelho-final.txt`: 14 falhas, todas pelo motivo certo. Em `pedidosAgendados.test.js`, os 3 do registro (o
+  `logAction` sem `msg`, `name`, `role` e `de`); em `AbaPedidos.agendados.test.jsx`, `DeliveryModulo.agendados.test.jsx`
+  e `AvisoDeAgendados.test.jsx`, a linha gravada em `operator_logs` sem a frase, o nome e o cargo; e os 8 do caixa em
+  `DeliveryView.abasSoLeitura.test.jsx` (sem o aviso no alto, a chave sem title, "Desligue" no texto da aba, "Antes,
+  preencha ..." no lugar da frase do horário, sem "A gerência precisa preencher o horário ...", sem "A gerência ainda
+  não criou grupos de complementos."). Os 4 da gerência passam antes e depois: prendem o que não pode mudar.
+- `vermelho-chamadores.txt`: com o `deliveryPedidos.js` novo e os chamadores do 654e3f01, os testes do computador e
+  do celular falham porque o chamador passava só o login: `name` "dono" e "caio" (o login) no lugar de "Dona Lia" e
+  "Caio Caixa", e `role` nulo no lugar de "caixa".
+- `vermelho-abas-rascunho.txt`: o teste das abas contra o código de antes do ajuste, já com o teste na forma final
+  dos dados (8 falhas do caixa, 4 da gerência passando).
+
+### Decisões do reteste 3
+- **O `de` do registro é "agendado" fixo, e não o status que a tela viu.** A função do banco só começa o pedido
+  agendado; o que estava noutro status volta `ja_comecou` e não é registrado. Ler da tela poderia gravar um status
+  velho.
+- **A mesma regra de quem pode mudar da aba Cardápio** (`isAdmin`, que é `ehGerencia`), e não a regra única do
+  delivery: as duas abas já recebiam essa conta, e é ela que bate com o que o banco aceita gravar.
+- **Sem o atalho "Preencher o horário" para quem não é da gerência**, mesmo com a permissão de Configurações: a tela
+  das Configurações, Delivery grava `config_delivery`, que o banco só aceita da gestão, e o atalho levaria a uma
+  gravação recusada.
+- **O texto que manda agir vira quem faz, quando há algo faltando**, e some quando é só uma sugestão (o feriado, o
+  "talvez prefira deixar desligado"). Assim o caixa sabe a quem pedir sem ler uma ordem que não pode cumprir.
+- **O card de Complementos continua abrindo o grupo para quem só confere**, como antes: é o único jeito de ver os itens
+  e o máximo. A explicação diz "para ver o grupo", e não "para editar".
+- **O aviso é escrito em cada aba**, como na aba Cardápio, e não num componente comum: o da aba Cardápio é de outro
+  território neste ajuste.
+
+### Por que a tela continua intuitiva
+- O caixa que abre Entrega e taxas ou Complementos lê na primeira linha que ali ele confere, e que mudar é da
+  gerência; a chave travada responde o mesmo a quem tenta, em vez de não responder.
+- Nenhum texto manda fazer o que a tela não deixa: quando algo falta, a frase diz que é a gerência quem precisa
+  fazer, e o caixa sabe a quem pedir.
+- No Histórico de ações, o Começar o preparo aparece como as outras trocas de etapa, com a frase, o nome e o cargo de
+  quem tocou, e não com um código.
+
+### Resíduos do reteste 3
+- **O ponto de partida nulo vira 0, 0 na aba Entrega e taxas.** `origem` (`AbaEntrega.jsx`) usa
+  `Number.isFinite(Number(config.origem_lat))`, e `Number(null)` é 0: com as colunas nulas no banco, a aba acha que o
+  ponto existe, e o aviso "Marque o ponto de partida no mapa ..." (e o "A gerência precisa marcar" novo) só aparece
+  quando a linha vem sem as colunas. Visto ao escrever o teste; não é achado do reteste e vale para a gerência
+  também, então fica para uma rodada própria (o teste deste ajuste monta a linha sem as colunas da origem).
+- **A aba Entregadores** não foi achado deste reteste e não foi conferida aqui para quem não é da gerência.
+- **O spec da rodada 300 da main** (`specs/agendar-pedido-com-a-loja-fechada.md`) não descreve o registro do Começar o
+  preparo e não foi mexido (fora do território).
+
+### Resultado do reteste 3
+Um commit só, por cima do 654e3f01.
+- **Testes novos: 17**, mais 1 reescrito: 2 novos e 1 reescrito em `pedidosAgendados.test.js`, 1 em cada um de
+  `AbaPedidos.agendados.test.jsx`, `DeliveryModulo.agendados.test.jsx` e `AvisoDeAgendados.test.jsx`, e 12 em
+  `DeliveryView.abasSoLeitura.test.jsx` (novo). `ComecarPreparo.test.jsx` só passou a montar com a pessoa inteira.
+  14 vistos falhando antes, pelo motivo certo (os 13 novos que não são da gerência e o reescrito); os 4 da gerência
+  passam antes e depois.
+- `npm run lint`: limpo.
+- `npm test`: 792 arquivos e 12922 testes. Na primeira rodada, com a máquina carregada, 1 falhou
+  (`PDVView.mesasChamando.test.jsx`, "a mesa que insiste ...", que conta minutos pelo relógio de verdade e não é
+  deste ajuste); rodado sozinho, passou, e a suíte completa rodada de novo passou inteira, sem falha e sem estourar
+  o tempo.
+- `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
+- Sem banco: nenhuma migration nem cenário mudou; nada foi lido nem testado em produção.
+- Nenhum servidor Vite nem de teste foi aberto. A conferência foi pelos testes de tela (jsdom); o único elemento novo
+  na tela é o aviso, com as mesmas classes do da aba Cardápio.

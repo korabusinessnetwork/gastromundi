@@ -93,7 +93,7 @@ function MontagemDoProvedor({ children }) {
   const monta = Boolean(moduloHabilitado?.(MODULOS.DELIVERY)) && podeComecarAgendado(currentUser);
   return (
     <>
-      {monta && <AvisoDeAgendados key={currentUser.id} operador={currentUser.username} loja={tenant} />}
+      {monta && <AvisoDeAgendados key={currentUser.id} operador={currentUser} loja={tenant} />}
       {children}
     </>
   );
@@ -151,6 +151,30 @@ describe("o aviso só dos agendados, para quem começa e não abre o Delivery", 
     // O recado se vai sozinho, e a tela volta a ficar livre.
     await passar(10_000);
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  // Reteste 3 pela tela (rodada 298): o registro do Começar o preparo ia sem a
+  // frase, o nome e o cargo; o aviso recebe a pessoa inteira, como o quadro.
+  it("começar pelo aviso fica no Histórico de ações com a frase, o nome e o cargo", async () => {
+    banco([ATRASADO]);
+    supa().setRpcResult("comecar_pedido_agendado", COMECOU);
+    await abrir();
+    banco([]);
+    await tocar(comecar());
+    const registros = supa().calls.filter((c) => c.table === "operator_logs" && c.method === "insert").map((c) => c.args[0]);
+    expect(registros).toEqual([{
+      operator_id: "caio",
+      action_type: "delivery:status",
+      payload: {
+        msg: "Pedido 270421-001: Agendado para Em preparo",
+        name: "Caio",
+        role: "caixa",
+        pedido_id: 1,
+        numero: "270421-001",
+        de: "agendado",
+        para: "em_preparo",
+      },
+    }]);
   });
 
   it("antes da hora fica calado; na hora toca uma vez, também no celular", async () => {

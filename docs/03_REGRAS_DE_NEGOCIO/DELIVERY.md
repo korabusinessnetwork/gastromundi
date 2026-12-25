@@ -304,8 +304,8 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
 | Ação | admin | gerente | operador (caixa/garcom) | cozinha (permissão) | cliente (anon) |
 |------|------|---------|----------------------------|---------|----------------|
 | Ver cardápio público / pedir | — | — | — | — | ✓ (sem login) |
-| Configurar cardápio delivery (foto, descrição, complementos) | ✓ | (parcial) | não; com a permissão de produtos, o caixa abre a aba Cardápio só para ver, e a tela diz "Só a gerência muda o cardápio online" (rodada 298) | — | — |
-| Configurar faixas de taxa / config | ✓ | (parcial) | — | — | — |
+| Configurar cardápio delivery (foto, descrição, complementos) | ✓ | (parcial) | não; com a permissão de produtos, o caixa abre as abas Cardápio e Complementos só para ver, e a tela diz "Só a gerência muda o cardápio online" e "Só a gerência muda os complementos" (rodada 298 e reteste 3 dela) | — | — |
+| Configurar faixas de taxa / config | ✓ | (parcial) | não; com a permissão de produtos, o caixa abre a aba Entrega e taxas só para ver, e a tela diz "Só a gerência muda a entrega e as taxas" (reteste 3 da rodada 298) | — | — |
 | Ver/gerenciar pedidos que chegam | ✓ | ✓ | caixa ✓ (aceita, escolhe o entregador, manda sair, confirma); garçom não lê (rodada 291) | não lê o pedido do delivery: a cozinha vê só o espelho dele na produção (o banco só deixa caixa, gerente e admin lerem `delivery_pedidos`) | — |
 | Escolher o entregador e o valor da corrida | ✓ | ✓ | caixa ✓ enquanto o pedido anda; no pedido entregue ou com a corrida paga, só a gerência (integração da rodada 291); garçom não. Só na entrega: a retirada não tem entregador para ninguém, e o banco recusa (rodada 298, migration 20270430) | — | — |
 | Ver o item Delivery no menu do computador e o cartão no "Mais" do celular | ✓ | ✓ | caixa ✓ (a mesma regra de quem vê os pedidos ou configura, sem depender da permissão de produtos); garçom não (integração da rodada 291) | — | — |
@@ -796,6 +796,13 @@ invalidar um id que já tenha vazado antes da correção.
   que a tela viu (`UPDATE ... WHERE status = de`): com duas abas, a segunda não grava de
   novo; se o pedido já está na etapa pedida é sucesso sem registro, e se está noutra a
   tela recebe "Este pedido mudou em outro aparelho".
+  O **Começar o preparo** do pedido agendado (`comecarPedidoAgendado`) grava o mesmo
+  registro, na mesma forma: "Pedido 261225-005: Agendado para Em preparo" (igual na
+  retirada, que não muda esses dois nomes), com o nome e o cargo de quem tocou, `de`
+  "agendado" e `para` "em_preparo". O quadro do computador, o celular e o aviso dos
+  agendados passam a pessoa inteira, como o cancelar já fazia (reteste 3 pela tela da
+  rodada 298: antes ia só o login, e o Histórico de ações mostrava o código cru, sem
+  frase nem cargo). Quando outro aparelho já tinha começado, não há registro novo.
 
 ## Sem sobra do reteste (rodada 298, reteste do QA de 24/12/2026)
 - **Retirada não tem entregador nem corrida.** O cliente busca no balcão, então o cartão
@@ -836,6 +843,30 @@ invalidar um id que já tenha vazado antes da correção.
   descrição diz só "Sem descrição." (a gerência segue lendo "clique em editar para
   caprichar"), e o cardápio vazio diz "A gerência ainda não pôs produtos no cardápio
   online." no lugar de mandar tocar em "Novo produto" ou em importar.
+- **Entrega e taxas e Complementos só para ver, para quem não é da gerência** (reteste 3
+  pela tela da rodada 298). A mesma regra da aba Cardápio (`ehGerencia`; o banco só aceita
+  a gestão gravando `config_delivery` e os complementos). No alto de cada aba: "Só a
+  gerência muda a entrega e as taxas. Aqui você confere a entrega e as taxas do delivery."
+  e "Só a gerência muda os complementos. Aqui você confere os complementos do delivery."
+  (também com um grupo aberto). Cada chave travada diz "Só a gerência muda esta chave." ao
+  passar o mouse, cada campo "Só a gerência muda este campo." e os botões de escolha (o
+  prazo do agendamento, Opcional e Obrigatório) "Só a gerência muda esta escolha.". O que
+  manda agir some ou diz quem faz:
+  - na Entrega e taxas, "Vai fechar em um feriado? Desligue esta chave antes" não aparece;
+    o horário vazio diz "A chave só liga com o horário de funcionamento preenchido e a
+    abertura automática ligada." e "A gerência precisa preencher o horário em
+    Configurações, Delivery.", sem o atalho "Preencher o horário" (a tela das
+    Configurações também só grava para a gerência); "Deixe vazio para esconder o botão."
+    vira "Sem número, o botão não aparece."; a retirada sem endereço, o preparo que não
+    cabe no horário e o ponto de partida que falta dizem "A gerência precisa ..."; a
+    explicação da taxa descreve como ela é cobrada ("A taxa é por distância ..." ou "A
+    taxa é por bairro ou por faixa de CEP ...") em vez de mandar marcar e criar anéis; o
+    aceite automático diz "A gerência continua podendo cancelar um pedido." (cancelar é
+    da gerência); e a confirmação no WhatsApp não sugere deixar a chave desligada;
+  - em Complementos, a explicação é "Cada grupo (ex.: “Adicionais”, “Molhos”) aparece nos
+    produtos marcados nele. Toque num card para ver o grupo." e, sem grupo nenhum, "A
+    gerência ainda não criou grupos de complementos." no lugar de mandar criar o primeiro.
+  Para a gerência, as duas abas continuam como antes.
 - **No Relatório, a aba Delivery e o Histórico de ações** seguem as regras de
   RELATORIOS.md: o pedido entregue com a venda cancelada no caixa sai de toda a aba
   Delivery, pela mesma separação do Fechamento (`separarVendaCancelada`), e o registro

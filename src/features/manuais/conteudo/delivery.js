@@ -143,7 +143,7 @@ export const MANUAIS = [
           "Na tela “Delivery”, aba “Entrega e taxas”, ligue “Agendar com a loja fechada”.",
           "Escolha “Até quando o cliente pode agendar?”: hoje e amanhã, até 3 dias ou até 7 dias.",
         ],
-        dica: "Vai fechar num feriado? Desligue a chave antes, para ninguém agendar para esse dia. Os pedidos já agendados continuam valendo.",
+        dica: "Vai fechar num feriado? Desligue a chave antes, para ninguém agendar para esse dia. Os pedidos já agendados continuam valendo. Ligar e desligar a chave é do Gerente e do Administrador.",
       },
       {
         titulo: "O que o cliente vê",
@@ -236,6 +236,7 @@ export const MANUAIS = [
           "Escreva o nome do grupo no campo “Novo grupo (ex.: Adicionais)” e toque em “Grupo”.",
           "Toque no cartão do grupo para editar.",
         ],
+        dica: "Só o Gerente e o Administrador criam e mudam os complementos. Quem mais abrir a aba “Complementos” confere os grupos, com o aviso “Só a gerência muda os complementos”, e os campos ficam travados.",
       },
       {
         titulo: "Configurar o grupo",
@@ -313,7 +314,7 @@ export const MANUAIS = [
           "Crie os anéis: em “Até quantos km”, a distância, e em “Taxa R$”, o valor. Toque em “Adicionar”.",
           "Fora do maior anel, o cliente não consegue pedir.",
         ],
-        dica: "Só o Gerente e o Administrador mudam a entrega e as taxas.",
+        dica: "Só o Gerente e o Administrador mudam a entrega e as taxas. Quem mais abrir a aba “Entrega e taxas” confere como está, com o aviso “Só a gerência muda a entrega e as taxas”, e as chaves e os campos ficam travados.",
       },
     ],
   },
