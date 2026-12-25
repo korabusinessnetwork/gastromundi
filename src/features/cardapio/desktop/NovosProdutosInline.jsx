@@ -45,10 +45,14 @@ import "./NovosProdutosInline.css";
  * grupo), e cada um esquecia o produto num caso diferente.
  *
  * Ajuste 5 da integração (a revisão do e52815b9), com o desenho de cima mantido: o
- * produto que já entrou no grupo não serve a outro candidato; o candidato sem produto
- * e sem linha não segura o painel aberto; e a linha que casou com um candidato pelo
- * nome passa a ser a linha dele na edição. O conserto de vez é o banco dizer quem
- * cadastrou (TD093, numa rodada própria, com migration).
+ * produto que já entrou no grupo não serve a outro candidato, e o candidato sem
+ * produto e sem linha não segura o painel aberto. Ajuste 6 (a revisão do 734fac2a): a
+ * linha que casou com um candidato pelo nome continua ligada a ele só pelo nome, como
+ * no 323ca85b. Com o nome mudado, a ligação se perde: o Cadastrar cadastra a linha
+ * como um produto novo, e o candidato fica fora do grupo, com a frase. Renomear calado
+ * um produto já gravado é pior do que o produto repetido que a tela anuncia. O
+ * conserto de vez é o banco dizer quem cadastrou (TD093, numa rodada própria, com
+ * migration).
  */
 
 // Categoria de sistema para o que não é item de cardápio (ver
@@ -207,18 +211,12 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
     atuais.current = { linhas, opcoes, onCriados, onCancelar };
   });
 
-  const alterar = (i, patch) => {
-    // Ajuste 5 da integração: a linha que casou com um candidato pelo nome (a linha
-    // tirada e escrita de novo) passa a ser a linha dele, pela chave, como a linha da
-    // tentativa: o nome corrigido continua ligado ao produto, e o Cadastrar grava a
-    // mudança nele em vez de cadastrar outro. Antes, a ligação acabava assim que o
-    // nome deixava de ser igual.
-    const linha = linhas[i];
-    const casadas = casarComAsLinhas(candidatosAgora.current, linhas);
-    const pelo = candidatosAgora.current.find((c) => casadas.get(c) === linha && c.chave !== linha.chave);
-    if (pelo) mudarCandidatos(candidatosAgora.current.map((c) => (c === pelo ? { ...c, chave: linha.chave } : c)));
-    setLinhas(linhas.map((l, n) => (n === i ? { ...l, ...patch } : l)));
-  };
+  // A edição não muda a quem a linha está ligada. A linha casada com um candidato pelo
+  // nome continua ligada só enquanto o nome for igual (ajuste 6 da integração: o
+  // ajuste 5 passava a chave dela para o candidato na primeira tecla, e a linha nova a
+  // caminho de outro nome que começa igual entrava no grupo sozinha na releitura, ou
+  // renomeava no Cadastrar o produto gravado, o que a pessoa não pediu).
+  const alterar = (i, patch) => setLinhas(linhas.map((l, n) => (n === i ? { ...l, ...patch } : l)));
   const remover = (i) => {
     // O candidato da linha tirada guarda o nome que ela tinha: escrito de novo numa
     // linha, o nome a acha (o nome corrigido também, e não só o tentado).
@@ -257,13 +255,16 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
   const podeCriar = preenchidas.length > 0 && !grandeDemais && !semPreco && !semCategoria && !salvando;
 
   // Logo depois da releitura que deu certo, com o painel aberto e sem um
-  // Cadastrar em curso: o produto achado cuja linha está como foi tentada entra no
-  // grupo e a linha sai. O resto espera o Cadastrar, que relê de novo antes o que
-  // não foi achado (esta releitura pode ter vindo antes de o banco terminar de
-  // gravar): a linha mudada (o nome corrigido, o nome apagado para reescrever, a
-  // linha escrita de novo), porque a pessoa pode estar no meio da digitação e o
-  // toque é a confirmação; e o produto da linha tirada, que fica lembrado, fora do
-  // grupo, com a frase dizendo onde está.
+  // Cadastrar em curso: só entra no grupo sozinho o produto achado cuja linha da
+  // tentativa (a mesma chave) está como foi tentada, e a linha sai. O resto espera o
+  // Cadastrar, que relê de novo antes o que não foi achado (esta releitura pode ter
+  // vindo antes de o banco terminar de gravar): a linha da tentativa mudada (o nome
+  // corrigido, o nome apagado para reescrever), porque a pessoa pode estar no meio
+  // da digitação e o toque é a confirmação; a linha nova casada pelo nome, mesmo com
+  // o nome igual ao gravado, porque pode estar a caminho de outro nome que começa
+  // igual ("Coca " a caminho de "Coca zero", ajuste 6 da integração), e ela só fica
+  // ligada ao produto enquanto o nome for igual; e o produto da linha tirada, que
+  // fica lembrado, fora do grupo, com a frase dizendo onde está.
   const conferirDepoisDaReleitura = async () => {
     if (!montado.current) return;
     setConferencia(null);

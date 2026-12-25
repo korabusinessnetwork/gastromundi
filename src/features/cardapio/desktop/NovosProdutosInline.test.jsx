@@ -808,7 +808,9 @@ describe("NovosProdutosInline, o preço de três casas (ajuste 4 da integração
 // 2. O candidato sem produto e sem linha (a linha tirada) que a releitura não achou
 //    segurava o painel aberto, vazio e sem frase.
 // 3. A linha ligada a um candidato pelo nome perdia a ligação assim que o nome
-//    mudava: o nome corrigido cadastrava um segundo produto.
+//    mudava: o nome corrigido cadastrava um segundo produto. A correção do ajuste 5
+//    (passar a chave da linha para o candidato) foi desfeita no ajuste 6, e S2 e S12
+//    documentam o resíduo como ele é (ver o bloco do ajuste 6, mais abaixo).
 // O conserto de vez é o banco dizer quem cadastrou (TD093); aqui, a correção mínima.
 describe("NovosProdutosInline, o ajuste da revisão do e52815b9 (ajuste 5 da integração da rodada 300)", () => {
   const SEM_INTERNET = { message: "TypeError: Failed to fetch" };
@@ -854,6 +856,7 @@ describe("NovosProdutosInline, o ajuste da revisão do e52815b9 (ajuste 5 da int
   };
   const COM_ERRO = { id: "p9", name: "Molho da csa", price: 0, category: "Insumo" };
   const NAO_SABE = "Sem internet, não deu para saber se o cadastro foi gravado.";
+  const ESPERA_O_CADASTRAR = "“Molho da csa” já foi gravado: toque em Cadastrar para ele entrar no grupo como está na linha, sem repetir.";
 
   it("S11: duas linhas iguais sem resposta e só uma gravada: a releitura põe a gravada no grupo, e o Cadastrar da outra cadastra um produto, sem entregar a gravada de novo", async () => {
     const COCA = { id: "p7", name: "Coca lata", price: 8, category: "Bebidas" };
@@ -896,52 +899,236 @@ describe("NovosProdutosInline, o ajuste da revisão do e52815b9 (ajuste 5 da int
     expect(addProduct).toHaveBeenCalledTimes(2);
   });
 
-  it("S2: depois da releitura, a linha tirada, o nome escrito de novo e corrigido: o produto achado é renomeado e entra no grupo, sem um segundo cadastro", async () => {
+  // S2 e S12, desde o ajuste 6 da integração: a passagem da chave do ajuste 5 foi
+  // desfeita (renomear calado um produto já gravado é pior do que o produto repetido
+  // que a tela anuncia). Os dois testes documentam o resíduo como ele é, conferido na
+  // sonda: a linha escrita de novo com o nome do candidato e depois corrigida perde a
+  // ligação pelo nome, e o Cadastrar cadastra outro produto; o gravado fica fora do
+  // grupo, com a frase. O conserto de vez é a TD093.
+  it("S2 (resíduo, TD093): depois da releitura, a linha tirada, o nome escrito de novo e corrigido: a ligação se perde, o Cadastrar cadastra outro produto, e o gravado fica fora do grupo com a frase", async () => {
     montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, COM_ERRO] }], { nomeInicial: "Molho da csa" });
     await desligarAvulso();
     await semResposta();
     await tirarLinha();
     await releituraDaVolta();
-    expect(screen.getByText(/“Molho da csa” já tinha sido gravado e ficou fora do grupo/)).toBeInTheDocument();
+    // Depois da releitura, com a linha tirada: a frase de fora do grupo.
+    expect(screen.getByText(/^“Molho da csa” já tinha sido gravado e ficou fora do grupo/)).toBeInTheDocument();
 
     await userEvent.type(nomes()[0], "Molho da csa");
-    expect(screen.getByText("“Molho da csa” já foi gravado: toque em Cadastrar para ele entrar no grupo como está na linha, sem repetir.")).toBeInTheDocument();
-    // A correção, como a pessoa faria: apaga o fim e escreve certo.
+    // O nome escrito de novo casa pelo nome: a frase do produto que espera o Cadastrar.
+    expect(screen.getByText(ESPERA_O_CADASTRAR)).toBeInTheDocument();
+    expect(screen.queryByText(/ficou fora do grupo/)).toBeNull();
     await userEvent.type(nomes()[0], "{backspace}{backspace}asa");
     expect(nomes()[0]).toHaveValue("Molho da casa");
-    // A linha continua sendo a do produto gravado, e a frase continua dizendo isso.
-    expect.soft(screen.queryByText(/ficou fora do grupo/)).toBeNull();
-    expect.soft(screen.queryByText("“Molho da csa” já foi gravado: toque em Cadastrar para ele entrar no grupo como está na linha, sem repetir.")).toBeInTheDocument();
+    // Com o nome corrigido, a ligação pelo nome se perde: volta a frase de fora do
+    // grupo, e a do produto que espera o Cadastrar sai. (Conferidas sem parar o teste,
+    // para ele mostrar também o que o Cadastrar faz.)
+    expect.soft(screen.queryByText(/^“Molho da csa” já tinha sido gravado e ficou fora do grupo/)).toBeInTheDocument();
+    expect.soft(screen.queryByText(ESPERA_O_CADASTRAR)).toBeNull();
 
     await userEvent.click(botaoCriar());
 
+    // O Cadastrar cadastra a linha como um produto novo e não mexe no gravado.
     await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
-    expect(addProduct).toHaveBeenCalledTimes(1);
-    expect(updateProduct).toHaveBeenCalledWith("p9", { name: "Molho da casa" });
-    expect(criados.mock.calls[0][0]).toEqual([{ ...COM_ERRO, name: "Molho da casa" }]);
-    expect(cancelou).toHaveBeenCalledTimes(1);
+    expect(addProduct).toHaveBeenCalledTimes(2);
+    expect(addProduct.mock.calls[1][0]).toMatchObject({ name: "Molho da casa", category: "Insumo" });
+    expect(updateProduct).not.toHaveBeenCalled();
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["n21"]);
+    // O gravado continua fora do grupo, lembrado: o painel fica aberto, com uma linha
+    // vazia e a frase dizendo onde ele está.
+    expect(cancelou).not.toHaveBeenCalled();
+    expect(nomes()).toHaveLength(1);
+    expect(nomes()[0]).toHaveValue("");
+    expect(screen.getByText(/^“Molho da csa” já tinha sido gravado e ficou fora do grupo/)).toBeInTheDocument();
   });
 
-  it("S12: antes da releitura, a linha tirada, o nome escrito de novo e corrigido: a frase continua, e o Cadastrar renomeia o produto gravado, sem um segundo cadastro", async () => {
+  it("S12 (resíduo, TD093): antes da releitura, a linha tirada, o nome escrito de novo e corrigido: a frase de sem resposta sai, o Cadastrar relê, cadastra outro produto, e o gravado fica fora do grupo com a frase", async () => {
+    montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, COM_ERRO] }], { nomeInicial: "Molho da csa" });
+    await desligarAvulso();
+    await semResposta();
+    await tirarLinha();
+    // Antes da releitura, com a linha tirada: nenhuma frase do candidato.
+    expect(screen.queryByText(new RegExp(`^${NAO_SABE}`))).toBeNull();
+
+    await userEvent.type(nomes()[0], "Molho da csa");
+    // O nome escrito de novo casa pelo nome: a frase de sem resposta volta.
+    expect(screen.getByText(new RegExp(`^${NAO_SABE}`))).toBeInTheDocument();
+    await userEvent.type(nomes()[0], "{backspace}{backspace}asa");
+    expect(nomes()[0]).toHaveValue("Molho da casa");
+    // Com o nome corrigido, a ligação pelo nome se perde, e a frase de sem resposta sai.
+    expect.soft(screen.queryByText(new RegExp(`^${NAO_SABE}`))).toBeNull();
+    expect.soft(screen.queryByText(/Molho da csa/)).toBeNull();
+
+    await userEvent.click(botaoCriar());
+
+    // O Cadastrar relê, acha o gravado (p9) sem linha, e cadastra a linha como um
+    // produto novo, sem mexer no gravado.
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(recarregarProdutos).toHaveBeenCalledTimes(2);
+    expect(addProduct).toHaveBeenCalledTimes(2);
+    expect(addProduct.mock.calls[1][0]).toMatchObject({ name: "Molho da casa", category: "Insumo" });
+    expect(updateProduct).not.toHaveBeenCalled();
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["n21"]);
+    // O gravado fica fora do grupo, lembrado, com a frase; o painel fica aberto.
+    expect(cancelou).not.toHaveBeenCalled();
+    expect(nomes()).toHaveLength(1);
+    expect(nomes()[0]).toHaveValue("");
+    expect(screen.getByText(/^“Molho da csa” já tinha sido gravado e ficou fora do grupo/)).toBeInTheDocument();
+  });
+});
+
+// Ajuste 6 da integração das rodadas 298, 299 e 300 (a revisão do 734fac2a, pontos 1 e
+// 2). O ajuste 5 passava a chave da linha casada pelo nome para o candidato na
+// primeira edição. Decisão do integrador: desfazer só essa passagem e voltar, para a
+// linha casada pelo nome, ao comportamento do 323ca85b (a ligação pelo nome se perde
+// quando o nome muda, o Cadastrar cadastra a linha nova, e o candidato fica fora do
+// grupo com a frase). Renomear calado um produto já gravado, o que a pessoa não pediu,
+// é pior do que o produto repetido que a tela anuncia. As sequências são as da revisão
+// (sondas R9, R3, R1 e R8).
+// 1. Com a chave passada, a releitura tratava a linha nova como a da tentativa e, no
+//    meio da digitação de um nome que começa igual, punha o produto no grupo e fechava
+//    o painel.
+// 2. A linha que teve o nome do candidato em algum momento e depois foi editada para
+//    outro nome renomeava o produto gravado no Cadastrar.
+// O conserto de vez é o banco dizer quem cadastrou (TD093).
+describe("NovosProdutosInline, o ajuste da revisão do 734fac2a (ajuste 6 da integração da rodada 300)", () => {
+  const SEM_INTERNET = { message: "TypeError: Failed to fetch" };
+  const PICANTE = { id: "p1", name: "Molho picante", price: 4, category: "Molhos" };
+  let recarregarProdutos;
+  let updateProduct;
+  let products;
+  // A primeira tentativa de cadastro fica sem resposta; as seguintes respondem com um
+  // produto novo (n21), e o teste mostra o cadastro da linha nova.
+  const montarSemResposta = (leituras, { nomeInicial, lista = [PICANTE] } = {}) => {
+    montar({ nomeInicial });
+    products = lista;
+    updateProduct = vi.fn(async () => ({ error: null }));
+    recarregarProdutos = vi.fn(async () => {
+      const leitura = leituras.shift() ?? { error: null };
+      if (leitura.error) return { error: leitura.error };
+      if (leitura.lista) products = leitura.lista;
+      setAppMock({ addProduct, updateProduct, recarregarProdutos, products });
+      return { error: null };
+    });
+    setAppMock({ addProduct, updateProduct, recarregarProdutos, products });
+    addProduct
+      .mockImplementationOnce(async () => ({ data: null, error: SEM_INTERNET }))
+      .mockImplementation(async ({ name, category, price }) => ({ data: { id: "n21", name, category, price }, error: null }));
+  };
+  const desligarAvulso = () => userEvent.click(screen.getByRole("checkbox", { name: /Vender também avulso/i }));
+  const tirarLinha = (i = 0) => userEvent.click(screen.getAllByRole("button", { name: "Tirar esta linha" })[i]);
+  const semResposta = async () => {
+    await userEvent.click(botaoCriar());
+    await screen.findByText(/^Sem internet, não deu para saber/);
+    // A releitura imediata falhou e ficou esperando a internet voltar.
+    await waitFor(() => expect(recarregarProdutos).toHaveBeenCalledTimes(1));
+  };
+  const releituraDaVolta = async () => {
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(recarregarProdutos).toHaveBeenCalledTimes(2));
+    await new Promise((ok) => { setTimeout(ok, 20); });
+  };
+  const COCA_INSUMO = { id: "p7", name: "Coca", price: 0, category: "Insumo" };
+  const COM_ERRO = { id: "p9", name: "Molho da csa", price: 0, category: "Insumo" };
+  const espera = (nome) => `“${nome}” já foi gravado: toque em Cadastrar para ele entrar no grupo como está na linha, sem repetir.`;
+  const fora = (nome) => new RegExp(`^“${nome}” já tinha sido gravado e ficou fora do grupo`);
+
+  it("R9: a linha nova a caminho de outro nome que começa igual não põe o gravado no grupo na releitura, e o painel fica aberto esperando o Cadastrar", async () => {
+    montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, COCA_INSUMO] }], { nomeInicial: "Coca" });
+    await desligarAvulso();
+    await semResposta();
+    await tirarLinha();
+
+    // A pessoa digita "Coca zero" numa linha nova; a releitura chega no meio.
+    await userEvent.type(nomes()[0], "Coca ");
+    await releituraDaVolta();
+
+    expect(criados).not.toHaveBeenCalled();
+    expect(cancelou).not.toHaveBeenCalled();
+    expect(nomes()[0]).toHaveValue("Coca ");
+    expect(screen.getByText(espera("Coca"))).toBeInTheDocument();
+
+    await userEvent.type(nomes()[0], "zero");
+    // O nome terminado é outro: o gravado volta a ficar fora do grupo, com a frase.
+    expect.soft(screen.queryByText(fora("Coca"))).toBeInTheDocument();
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(addProduct).toHaveBeenCalledTimes(2);
+    expect(addProduct.mock.calls[1][0]).toMatchObject({ name: "Coca zero", category: "Insumo" });
+    expect(updateProduct).not.toHaveBeenCalled();
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["n21"]);
+    expect(cancelou).not.toHaveBeenCalled();
+    expect(screen.getByText(fora("Coca"))).toBeInTheDocument();
+  });
+
+  it("R3: o nome escrito de novo depois de um erro de digitação desfeito não põe o gravado no grupo sozinho na releitura: ele espera o Cadastrar", async () => {
     montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, COM_ERRO] }], { nomeInicial: "Molho da csa" });
     await desligarAvulso();
     await semResposta();
     await tirarLinha();
 
-    await userEvent.type(nomes()[0], "Molho da csa");
-    expect(screen.getByText(new RegExp(`^${NAO_SABE}`))).toBeInTheDocument();
-    await userEvent.type(nomes()[0], "{backspace}{backspace}asa");
-    expect(nomes()[0]).toHaveValue("Molho da casa");
-    // Com o nome corrigido, a tela ainda avisa que o cadastro pode ter sido gravado.
-    expect.soft(screen.queryByText(new RegExp(`^${NAO_SABE}`))).toBeInTheDocument();
+    await userEvent.type(nomes()[0], "Molho da csa x");
+    await userEvent.type(nomes()[0], "{backspace}{backspace}");
+    expect(nomes()[0]).toHaveValue("Molho da csa");
+    await releituraDaVolta();
 
+    expect(criados).not.toHaveBeenCalled();
+    expect(cancelou).not.toHaveBeenCalled();
+    expect(screen.getByText(espera("Molho da csa"))).toBeInTheDocument();
+
+    // O toque é a confirmação: o gravado entra no grupo, sem um segundo cadastro.
+    await userEvent.click(botaoCriar());
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(criados.mock.calls[0][0]).toEqual([COM_ERRO]);
+    expect(addProduct).toHaveBeenCalledTimes(1);
+    expect(updateProduct).not.toHaveBeenCalled();
+    expect(cancelou).toHaveBeenCalledTimes(1);
+  });
+
+  it("R1: a linha nova com outro nome que começa igual ao gravado é cadastrada, sem renomear o gravado, que fica fora do grupo com a frase", async () => {
+    const COCA = { id: "p7", name: "Coca", price: 8, category: "Bebidas" };
+    montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, COCA] }], { nomeInicial: "Coca" });
+    await userEvent.type(precos()[0], "8");
+    await semResposta();
+    await tirarLinha();
+
+    await userEvent.type(nomes()[0], "Cocada");
+    await userEvent.type(precos()[0], "5");
     await userEvent.click(botaoCriar());
 
     await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
-    expect(addProduct).toHaveBeenCalledTimes(1);
-    expect(updateProduct).toHaveBeenCalledWith("p9", { name: "Molho da casa" });
-    expect(criados.mock.calls[0][0]).toEqual([{ ...COM_ERRO, name: "Molho da casa" }]);
-    expect(cancelou).toHaveBeenCalledTimes(1);
+    expect(updateProduct).not.toHaveBeenCalled();
+    expect(addProduct).toHaveBeenCalledTimes(2);
+    expect(addProduct.mock.calls[1][0]).toMatchObject({ name: "Cocada", price: 5, category: "Bebidas" });
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["n21"]);
+    expect(cancelou).not.toHaveBeenCalled();
+    expect(screen.getByText(fora("Coca"))).toBeInTheDocument();
+  });
+
+  it("R8: a linha escrita de novo com o nome do gravado, apagada e reescrita com outro nome, é cadastrada, sem renomear o gravado, que fica fora do grupo com a frase", async () => {
+    montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, COM_ERRO] }], { nomeInicial: "Molho da csa" });
+    await desligarAvulso();
+    await semResposta();
+    await tirarLinha();
+    await releituraDaVolta();
+    expect(screen.getByText(fora("Molho da csa"))).toBeInTheDocument();
+
+    await userEvent.type(nomes()[0], "Molho da csa");
+    expect(screen.getByText(espera("Molho da csa"))).toBeInTheDocument();
+    await userEvent.clear(nomes()[0]);
+    await userEvent.type(nomes()[0], "Ketchup");
+    // Conferida sem parar o teste, para ele mostrar também o que o Cadastrar faz.
+    expect.soft(screen.queryByText(fora("Molho da csa"))).toBeInTheDocument();
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(updateProduct).not.toHaveBeenCalled();
+    expect(addProduct).toHaveBeenCalledTimes(2);
+    expect(addProduct.mock.calls[1][0]).toMatchObject({ name: "Ketchup", category: "Insumo" });
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["n21"]);
+    expect(cancelou).not.toHaveBeenCalled();
+    expect(screen.getByText(fora("Molho da csa"))).toBeInTheDocument();
   });
 });
 
