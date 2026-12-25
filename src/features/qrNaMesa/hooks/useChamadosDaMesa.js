@@ -46,7 +46,7 @@ function useAnotarOsLancados({ linhas, aplicar }) {
 
 /**
  * As mesas que esperam alguém pelo QR Code: as que chamaram (rodada 301) e as que
- * mandaram pedido (rodada 310), numa lista só, há mais tempo primeiro. Quem usa são as
+ * mandaram pedido (rodada 320), numa lista só, há mais tempo primeiro. Quem usa são as
  * mesmas duas telas da conta pedida: a Frente de Caixa e o celular do garçom. Mora na
  * tela, e não num provedor, para morrer com ela na saída.
  *

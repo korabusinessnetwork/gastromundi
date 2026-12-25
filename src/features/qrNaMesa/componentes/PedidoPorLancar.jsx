@@ -5,7 +5,7 @@ import { rotuloDaMesa } from "@/features/qrNaMesa/regras/enderecoDaMesa";
 import "./PedidoPorLancar.css";
 
 /**
- * Com os itens do pedido da mesa no carrinho (rodada 310): de quem é, para que comanda
+ * Com os itens do pedido da mesa no carrinho (rodada 320): de quem é, para que comanda
  * vai, e o que ainda falta resolver. O item que pede sabor ou tamanho só entra no carrinho
  * depois da escolha, e o Lançar pedido espera por ele.
  *
@@ -21,7 +21,7 @@ export default function PedidoPorLancar({ pedido }) {
         <LuSmartphone aria-hidden="true" />
         <span>
           <strong>Pedido da {rotuloDaMesa(mesa)}, das {horaDoSalao(enviado_em)}.</strong>{" "}
-          {porEscolher.length > 0 ? `Vai para a ${fmtComanda(destino.comanda)}. Falta escolher:` : `Confira o carrinho e toque em Lançar pedido. Vai para a ${fmtComanda(destino.comanda)}.`}
+          {porEscolher.length > 0 ? `Vai para a ${fmtComanda(destino.comanda)}. Falta escolher${porEscolher.length > 1 ? ` ${porEscolher.length} itens` : ""}:` : `Confira o carrinho e toque em Lançar pedido. Vai para a ${fmtComanda(destino.comanda)}.`}
         </span>
       </p>
       {fora.length > 0 && (

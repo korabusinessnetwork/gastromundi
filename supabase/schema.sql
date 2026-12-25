@@ -1325,7 +1325,7 @@ CREATE TABLE public.chamados_da_mesa (
     REFERENCES public.mesas (tenant_id, numero) ON UPDATE CASCADE ON DELETE CASCADE
 );
 
--- ── Pedido pela mesa — 20270501_pedido_da_mesa.sql (rodada 310) ──
+-- ── Pedido pela mesa — 20270501_pedido_da_mesa.sql (rodada 320) ──
 -- O que o cliente mandou pela página do QR Code, à espera da equipe. É um rascunho: não é
 -- comanda, e nada daqui vai para a cozinha. Vira 'anotado' quando a marca dele (o campo
 -- pedidoDaMesa do item) aparece numa comanda, em pending ou em comandas_arquivadas: não há

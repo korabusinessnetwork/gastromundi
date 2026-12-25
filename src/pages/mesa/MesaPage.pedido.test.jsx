@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Rodada 310: o cliente escolhe na página da mesa, manda para a equipe conferir e
+// Rodada 320: o cliente escolhe na página da mesa, manda para a equipe conferir e
 // acompanha o que ele mandou.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, act, within } from "@testing-library/react";
@@ -206,6 +206,147 @@ describe("mandar", () => {
     responde("mesa_pedir", null);
     await tocar("Mandar para o garçom");
     expect(screen.getByRole("heading", { name: "Este QR Code não vale mais" })).toBeInTheDocument();
+  });
+});
+
+// Ajuste 1 da revisão: ler o QR Code de novo costuma abrir outra aba do mesmo celular.
+describe("duas abas do mesmo celular", () => {
+  const CHAVE = "k".repeat(22);
+  const ENVIO = "e".repeat(22);
+  const guardada = () => JSON.parse(localStorage.getItem(GUARDADA));
+  // O que a outra aba grava, um segundo depois do que esta mostra.
+  const outraAba = async (sacola) => {
+    await passar(1_000);
+    localStorage.setItem(GUARDADA, JSON.stringify({ chave: CHAVE, linhas: [], envio: null, mexidaEm: Date.now(), mandouEm: Date.now(), ...sacola }));
+  };
+  const AVISOS = [
+    ["o navegador avisa", () => window.dispatchEvent(new StorageEvent("storage", { key: GUARDADA }))],
+    ["a pessoa volta para ela", () => document.dispatchEvent(new Event("visibilitychange"))],
+  ];
+  const escolher = async () => {
+    await abrir();
+    await tocar("Adicionar Chope ao pedido");
+    responde("mesa_meus_pedidos", [doPedido({ envio: ENVIO, itens: [{ nome: "Chope", qtd: 1, preco: 12, obs: null }] })]);
+  };
+
+  it.each(AVISOS)("mandou na outra, e %s: esta mostra o pedido enviado, e não o que já foi", async (_quando, avisar) => {
+    await escolher();
+    await outraAba();
+    await act(async () => { avisar(); });
+    expect(screen.queryByRole("button", { name: /Ver pedido/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Pedido enviado às 20:14/ })).toBeInTheDocument();
+    expect(chamadas("mesa_meus_pedidos").at(-1)).toEqual({ p_codigo: CODIGO, p_chave: CHAVE });
+  });
+
+  it.each(AVISOS)("o que a outra gravou antes não apaga o que se escolheu aqui depois, quando %s", async (_quando, avisar) => {
+    await escolher();
+    localStorage.setItem(GUARDADA, JSON.stringify({ ...guardada(), linhas: [], mexidaEm: Date.now() - 60_000 }));
+    await act(async () => { avisar(); });
+    expect(screen.getByRole("button", { name: /Ver pedido/ })).toHaveTextContent("Ver pedido (1)");
+  });
+
+  it("sem aviso nenhum, mandar por esta não cria um segundo pedido: ela mostra o que mudou e pede para conferir", async () => {
+    await escolher();
+    await tocar(/Ver pedido/);
+    await outraAba();
+    await tocar("Mandar para o garçom");
+    expect(chamadas("mesa_pedir")).toEqual([]);
+    expect(folha().getByRole("alert")).toHaveTextContent("Este pedido mudou em outra aba deste celular. Confira antes de mandar.");
+    expect(folha().getByText("Pedido enviado às 20:14")).toBeInTheDocument();
+  });
+
+  it("com o envio da outra ainda sem resposta, mandar o mesmo por esta leva o mesmo número, e não dobra", async () => {
+    await escolher();
+    await tocar(/Ver pedido/);
+    await outraAba({ linhas: guardada().linhas, envio: ENVIO });
+    responde("mesa_pedir", { resultado: "ja_recebido", fora: [], pedidos: [doPedido({ envio: ENVIO, itens: [{ nome: "Chope", qtd: 1, preco: 12, obs: null }] })] });
+    await tocar("Mandar para o garçom");
+    expect(chamadas("mesa_pedir")).toEqual([expect.objectContaining({ p_chave: CHAVE, p_envio: ENVIO })]);
+    expect(folha().getByText("Pedido enviado às 20:14")).toBeInTheDocument();
+  });
+
+  it("adicionar por esta não apaga do aparelho a chave nem o número do envio: recarregada, ela ainda mostra o pedido", async () => {
+    const { unmount } = await abrir();
+    await outraAba({ envio: ENVIO, linhas: [{ ref: "p2", nome: "Refri", qtd: 1, obs: "" }] });
+    await tocar("Adicionar Chope ao pedido");
+    expect(guardada()).toEqual(expect.objectContaining({ chave: CHAVE, envio: ENVIO }));
+    expect(guardada().linhas.map((l) => [l.nome, l.qtd])).toEqual([["Refri", 1], ["Chope", 1]]);
+    unmount();
+    responde("mesa_meus_pedidos", [doPedido({ envio: "x".repeat(22) })]);
+    await abrir();
+    expect(screen.getByRole("button", { name: /Ver pedido/ })).toHaveTextContent("Pedido enviado às 20:14");
+  });
+
+  it("no meio de um envio daqui, o que a outra grava espera a resposta", async () => {
+    await escolher();
+    await tocar(/Ver pedido/);
+    let responder;
+    mock.supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+    await tocar("Mandar para o garçom");
+    const { envio } = guardada();
+    await outraAba({ chave: guardada().chave, linhas: guardada().linhas, envio });
+    await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: GUARDADA })); });
+    expect(folha().getByRole("button", { name: "Mandando…" })).toBeInTheDocument();
+    await act(async () => { responder({ data: { resultado: "enviado", fora: [], pedidos: [doPedido({ envio, itens: [{ nome: "Chope", qtd: 1, preco: 12, obs: null }] })] }, error: null }); });
+    expect(folha().getByText("Pedido enviado às 20:14")).toBeInTheDocument();
+    expect(folha().queryByRole("button", { name: "Mandar para o garçom" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["ainda com o número deste envio", (envio) => envio],
+    ["já sabendo que ele chegou", () => null],
+  ])("a outra põe mais um item no meio do envio daqui, %s: a resposta não apaga o que ela pôs", async (_como, numero) => {
+    await escolher();
+    await tocar(/Ver pedido/);
+    let responder;
+    mock.supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+    await tocar("Mandar para o garçom");
+    const { chave, linhas, envio } = guardada();
+    const refri = { ref: "p2", nome: "Refri", qtd: 1, obs: "" };
+    await outraAba({ chave, linhas: numero(envio) ? [...linhas, refri] : [refri], envio: numero(envio) });
+    await act(async () => { responder({ data: { resultado: "enviado", fora: [], pedidos: [doPedido({ envio, itens: [{ nome: "Chope", qtd: 1, preco: 12, obs: null }] })] }, error: null }); });
+    expect(guardada()).toEqual(expect.objectContaining({ chave, envio: null }));
+    expect(guardada().linhas.at(-1)).toEqual(refri);
+    expect(folha().getByText("Pedido enviado às 20:14")).toBeInTheDocument();
+    if (numero(envio)) expect(folha().getByRole("alert")).toHaveTextContent("O pedido das 20:14 já tinha chegado. Deixe aqui só o que falta, e mande de novo.");
+    else expect(folha().queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("a outra mexe no meio, e o envio daqui é recusado: o motivo aparece, e o que ela pôs fica", async () => {
+    await escolher();
+    await tocar(/Ver pedido/);
+    let responder;
+    mock.supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+    await tocar("Mandar para o garçom");
+    const { chave, envio } = guardada();
+    await outraAba({ chave, envio, linhas: [{ ref: "p2", nome: "Refri", qtd: 1, obs: "" }] });
+    await act(async () => { responder({ data: { resultado: "espere", fora: [], pedidos: [] }, error: null }); });
+    expect(folha().getByRole("alert")).toHaveTextContent("Não dá para receber mais pedidos por aqui neste momento. Chame o garçom, por favor.");
+    expect(folha().getByText("Refri")).toBeInTheDocument();
+    expect(guardada().chave).toBe(chave);
+  });
+
+  it("escolher na outra aba não faz esta perguntar ao banco a cada letra; mandar por ela, sim", async () => {
+    await escolher();
+    const MANDOU = Date.now() - 1_000;
+    const naOutra = async (sacola) => {
+      await outraAba({ mandouEm: MANDOU, ...sacola });
+      await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: GUARDADA })); });
+      return chamadas("mesa_meus_pedidos").length;
+    };
+    const chope = (obs) => ({ linhas: [{ ref: "p1", nome: "Chope", qtd: 1, obs }] });
+    const antes = await naOutra(chope("s"));
+    expect(antes).toBeGreaterThan(0);
+    expect(await naOutra(chope("se"))).toBe(antes);
+    expect(await naOutra(chope("sem gelo"))).toBe(antes);
+    expect(guardada().linhas[0].obs).toBe("sem gelo");
+    // Saiu, e o banco ainda não tem: a resposta que a outra recebe é o que traz o pedido aqui.
+    responde("mesa_meus_pedidos", []);
+    const indo = await naOutra({ ...chope("sem gelo"), envio: ENVIO, mandouEm: Date.now() });
+    expect(indo).toBeGreaterThan(antes);
+    responde("mesa_meus_pedidos", [doPedido({ envio: ENVIO })]);
+    expect(await naOutra({})).toBeGreaterThan(indo);
+    expect(screen.getByRole("button", { name: /Pedido enviado às 20:14/ })).toBeInTheDocument();
   });
 });
 

@@ -2,21 +2,28 @@ import { useEffect, useRef, useState } from "react";
 import { lerMeusPedidos, mandarPedido } from "@/features/qrNaMesa/dados/mesaPublica";
 import { guardarSacola, lerSacola } from "@/features/qrNaMesa/dados/sacolaGuardada";
 import {
-  avisoDoPreco, chaveAleatoria, comObservacao, comQuantidade, depoisDeConsultar, depoisDeMandar, naTela, paraMandar, podeMandar, quantosItens,
-  textoDaFalhaDoEnvio, totalDaSacola, MAX_ITENS, VALE_POR_MS,
+  avisoDoPreco, chaveAleatoria, comObservacao, comQuantidade, depoisDeConsultar, depoisDeMandar, depoisDeMandarComOutraAba, naTela, paraMandar,
+  podeMandar, quantosItens, textoDaFalhaDoEnvio, totalDaSacola, MAX_ITENS, MUDOU_EM_OUTRA_ABA, VALE_POR_MS,
 } from "@/features/qrNaMesa/regras/sacolaDaMesa";
 import { useRepetirEnquantoVisivel } from "@/pages/delivery/useRepetirEnquantoVisivel";
+import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 
 const ESPERANDO_MS = 15_000;
 const PARADO_MS = 60_000;
 const SEM_PEDIDOS = [];
+const iguais = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const doEnvio = ({ chave, envio, mandouEm }) => [chave, envio, mandouEm];
 
 /**
- * O pedido do cliente na página da mesa (rodada 310): o que ele está escolhendo, guardado
+ * O pedido do cliente na página da mesa (rodada 320): o que ele está escolhendo, guardado
  * no celular dele, e o que ele já mandou, consultado de tempos em tempos.
  *
  * O envio leva um número sorteado antes de sair. Sem resposta, ninguém sabe se ele chegou:
  * a sacola fica como está, repetir manda o mesmo número, e o banco não cria outro.
+ *
+ * Ler o QR Code de novo costuma abrir outra aba, com a mesma sacola guardada. A que foi
+ * mexida por último é a que vale nas duas: cada uma a relê quando a outra grava, quando a
+ * pessoa volta para ela, e antes de mexer ou mandar.
  *
  * @param {string} codigo o do QR Code
  * @param {{ pagina: object|null, pronta: boolean, recarregar: () => void, invalidar: () => void }} p da `useMesaPublica`
@@ -36,16 +43,21 @@ export function useMeuPedido(codigo, { pagina, pronta, recarregar, invalidar }) 
     setSacola(nova);
     guardarSacola(codigo, nova);
   };
-  const mexer = (linhas) => {
-    if (ocupado.current) return;
-    setAviso("");
-    mudar({ ...deAgora.current, linhas, mexidaEm: Date.now() });
+  /** Fica com a sacola guardada, se outra aba a mexeu por último. Diz se alguma coisa mudou. */
+  const adotar = () => {
+    const guardada = lerSacola(codigo);
+    if (ocupado.current || guardada.mexidaEm < deAgora.current.mexidaEm || iguais(guardada, deAgora.current)) return false;
+    if (!iguais(guardada.linhas, deAgora.current.linhas)) setAviso("");
+    deAgora.current = guardada;
+    setSacola(guardada);
+    return true;
   };
 
   const ativo = pagina?.pede === true;
   const linhas = ativo ? naTela(sacola.linhas, pagina.itens) : [];
 
   const consultar = async () => {
+    adotar();
     const { chave } = deAgora.current;
     if (ocupado.current || !chave) return;
     const minha = ++vez.current;
@@ -53,10 +65,31 @@ export function useMeuPedido(codigo, { pagina, pronta, recarregar, invalidar }) 
     if (minha !== vez.current || error) return;
     if (!data) { invalidar(); return; }
     setPedidos(data);
+    adotar();
     const acerto = depoisDeConsultar(deAgora.current, data);
     if (!acerto) return;
     mudar(acerto.sacola);
     setAviso(acerto.aviso);
+  };
+  const reler = useFuncaoEstavel(() => {
+    const antes = doEnvio(deAgora.current);
+    // A outra mandou: traz em que pé está. O que ela só escolheu não pede ida ao banco.
+    if (adotar() && !iguais(antes, doEnvio(deAgora.current))) consultar();
+  });
+  useEffect(() => {
+    globalThis.addEventListener("storage", reler);
+    document.addEventListener("visibilitychange", reler);
+    return () => {
+      globalThis.removeEventListener("storage", reler);
+      document.removeEventListener("visibilitychange", reler);
+    };
+  }, [reler]);
+  /** `como` recebe as linhas de agora, que outra aba pode ter mudado, e devolve as novas. */
+  const mexer = (como) => {
+    if (ocupado.current) return;
+    reler();
+    setAviso("");
+    mudar({ ...deAgora.current, linhas: como(deAgora.current.linhas), mexidaEm: Date.now() });
   };
   const acompanhando = pronta && Boolean(sacola.chave) && Date.now() - sacola.mandouEm < VALE_POR_MS;
   const consultarAgora = useRef(consultar);
@@ -67,15 +100,18 @@ export function useMeuPedido(codigo, { pagina, pronta, recarregar, invalidar }) 
 
   const mandar = async () => {
     if (ocupado.current || !podeMandar(linhas)) return;
+    // O que a pessoa está vendo pode já ter ido pela outra aba.
+    const vistas = deAgora.current.linhas;
+    reler();
+    if (!iguais(vistas, deAgora.current.linhas)) { setAviso(MUDOU_EM_OUTRA_ABA); return; }
     ocupado.current = true;
     setMandando(true);
     setAviso("");
     const agora = Date.now();
     const antes = deAgora.current;
     const totalVisto = totalDaSacola(linhas);
-    // Outra aba desta mesa pode já ter sorteado a chave do aparelho. Guardada antes de sair:
-    // fechar a página no meio do envio não perde o número dele.
-    const chave = antes.chave || lerSacola(codigo).chave || chaveAleatoria();
+    // Guardada antes de sair: fechar a página no meio do envio não perde o número dele.
+    const chave = antes.chave || chaveAleatoria();
     const envio = antes.envio ?? chaveAleatoria();
     mudar({ ...antes, chave, envio, mexidaEm: agora, mandouEm: agora });
     vez.current += 1;
@@ -84,12 +120,12 @@ export function useMeuPedido(codigo, { pagina, pronta, recarregar, invalidar }) 
     ocupado.current = false;
     setMandando(false);
     if (error) {
-      setAviso(textoDaFalhaDoEnvio(error));
       consultar();
+      setAviso(textoDaFalhaDoEnvio(error));
       return;
     }
     if (!data) { invalidar(); return; }
-    const depois = depoisDeMandar(deAgora.current, data);
+    const depois = adotar() ? depoisDeMandarComOutraAba(deAgora.current, data) : depoisDeMandar(deAgora.current, data);
     const entrou = data.resultado === "enviado" ? data.pedidos.find((p) => p.envio === envio) : null;
     const preco = entrou ? avisoDoPreco(totalVisto, entrou) : "";
     mudar(depois.sacola);
@@ -110,8 +146,8 @@ export function useMeuPedido(codigo, { pagina, pronta, recarregar, invalidar }) 
     mandando,
     aviso,
     quantidadeDe: (ref) => linhas.find((l) => l.ref === ref)?.qtd ?? 0,
-    porQuantidade: (item, qtd) => mexer(comQuantidade(deAgora.current.linhas, item, qtd)),
-    anotar: (ref, obs) => mexer(comObservacao(deAgora.current.linhas, ref, obs)),
+    porQuantidade: (item, qtd) => mexer((atuais) => comQuantidade(atuais, item, qtd)),
+    anotar: (ref, obs) => mexer((atuais) => comObservacao(atuais, ref, obs)),
     mandar,
   };
 }

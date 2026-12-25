@@ -229,7 +229,7 @@ describe("troca de login na mesma aba", () => {
   });
 });
 
-// Rodada 310: o pedido que o cliente mandou pela página entra na mesma lista.
+// Rodada 320: o pedido que o cliente mandou pela página entra na mesma lista.
 describe("os pedidos das mesas ao vivo", () => {
   const CANAL_DOS_PEDIDOS = `pedidos-da-mesa-realtime:${LOJA}`;
   const pedido = (campos = {}) => ({

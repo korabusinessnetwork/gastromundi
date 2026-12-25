@@ -1,4 +1,4 @@
-/* A barra do pedido na página da mesa (rodada 310). A altura acompanha a dos dois botões:
+/* A barra do pedido na página da mesa (rodada 320). A altura acompanha a dos dois botões:
    com pouca altura ou a busca em foco, encolhe com eles. */
 .barra-pedido {
   display: flex;

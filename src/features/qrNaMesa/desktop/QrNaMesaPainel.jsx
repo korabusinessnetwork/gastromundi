@@ -67,7 +67,7 @@ export default function QrNaMesaPainel({ onVoltar }) {
   };
   const desligar = () => tentar(() => qr.salvar(false, null), "QR Code desligado. Os QR Codes impressos voltam a funcionar quando você ligar de novo.");
   const mudarPedidos = () => tentar(() => qr.salvarPedidos(!pedidos), pedidos
-    ? "Pedido pelo celular desligado. O cliente continua vendo o cardápio, chamando o garçom e pedindo a conta."
+    ? `Pedido pelo celular desligado.${config.ligado ? " O cliente continua vendo o cardápio, chamando o garçom e pedindo a conta." : ""}`
     : "O cliente já pode mandar pedido pela mesa. Ele aparece na Frente de Caixa e no celular dos garçons para alguém conferir.");
   const trocar = async (mesa) => {
     setTrocando(null);
@@ -169,16 +169,20 @@ export default function QrNaMesaPainel({ onVoltar }) {
                 )}
               </section>
 
-              {/* Rodada 310. Vale na hora, separada das categorias e de ligar o QR Code. */}
+              {/* Rodada 320. Vale na hora, separada das categorias e de ligar o QR Code. */}
               {pedidos !== null && (
                 <section className="qr-painel__cartao" aria-label="Pedido pelo celular">
                   <h3 className="qr-painel__passo">Deixar o cliente pedir pelo celular</h3>
                   <div className="qr-painel__linha">
-                    <p className="qr-painel__ajuda">
-                      {pedidos && <strong className="qr-painel__ligado">Ligado</strong>}
-                      O cliente escolhe e manda, e a mesa aparece na Frente de Caixa e no celular dos garçons. Nada vai sozinho para a cozinha: alguém da equipe confere e lança na comanda.
-                      {!config.ligado && !pedidos && " Ligue o QR Code primeiro."}
-                    </p>
+                    {pedidos && !config.ligado ? (
+                      <p className="qr-painel__ajuda">Com o QR Code desligado, o cliente não consegue pedir. Volta a valer quando você ligar o QR Code.</p>
+                    ) : (
+                      <p className="qr-painel__ajuda">
+                        {pedidos && <strong className="qr-painel__ligado">Ligado</strong>}
+                        O cliente escolhe e manda, e a mesa aparece na Frente de Caixa e no celular dos garçons. Nada vai sozinho para a cozinha: alguém da equipe confere e lança na comanda.
+                        {!config.ligado && " Ligue o QR Code primeiro."}
+                      </p>
+                    )}
                     {pedidos ? (
                       <button type="button" className="qr-painel__botao" onClick={mudarPedidos} disabled={ocupado} aria-label="Desligar o pedido pelo celular">Desligar</button>
                     ) : (

@@ -1,15 +1,18 @@
 import { useEffect, useRef } from "react";
 import { usePedidoDaMesa } from "./usePedidoDaMesa";
 import { useLancarConferindo } from "./useLancarConferindo";
-import { pedidosNoCarrinho } from "@/features/qrNaMesa/regras/pedidoDaMesa";
+import { rotuloDaMesa } from "@/features/qrNaMesa/regras/enderecoDaMesa";
 
 const AVISO_MS = 5_000;
 const CARRINHO_OCUPADO = "Há um pedido no seu carrinho que ainda não foi lançado. Lance ou limpe o carrinho primeiro.";
 const COM_ESPERA = "Há pedidos em espera neste celular. Envie os que estão em espera primeiro.";
+// Com o carrinho vazio, o que falta escolher ainda prende a vez: sem isto, o segundo pedido
+// tirava o primeiro da tela sem dizer nada.
+const faltaEscolher = ({ mesa }) => `Ainda falta escolher itens do pedido da ${rotuloDaMesa(mesa)}. Termine, ou tire o que falta, na aba Pedido.`;
 const SEM_ESPERA = "O pedido da mesa é lançado direto, sem ficar em espera.";
 
 /**
- * O celular do garçom com o pedido da mesa (rodada 310): recebe o que `useMobilePage`
+ * O celular do garçom com o pedido da mesa (rodada 320): recebe o que `useMobilePage`
  * devolve e devolve a mesma coisa, mais `pedidoDaMesa`. No celular o carrinho é um só, e a
  * comanda é dita na hora de lançar: aqui ela já vem preenchida.
  *
@@ -38,7 +41,11 @@ export function useCelularComPedidoDaMesa(tela) {
     setCartItems: tela.setCartItems,
     emUsoPorOutro: tela.emUsoPorOutro,
     avisar,
-    impedimento: () => (tela.cartItems.length > 0 ? CARRINHO_OCUPADO : tela.esperas.length > 0 ? COM_ESPERA : ""),
+    impedimento: ({ vendo, naMao: emMaos }) => {
+      if (tela.cartItems.length > 0) return CARRINHO_OCUPADO;
+      if (tela.esperas.length > 0) return COM_ESPERA;
+      return emMaos?.porEscolher.length > 0 && emMaos.id !== vendo.id ? faltaEscolher(emMaos) : "";
+    },
     entrar: (_destino, mao) => {
       preencher(mao.destino);
       tela.setCartItems(mao.prontos);
@@ -47,20 +54,14 @@ export function useCelularComPedidoDaMesa(tela) {
     },
     aoCompletar: () => tela.setCartAberto(true),
   });
-  const { acao, conferindo } = useLancarConferindo(tela, pedido);
+  const { acao, conferindo } = useLancarConferindo(tela, pedido, (t) => t.lancComanda.trim());
 
   const { naMao, chegou, largar } = pedido;
-  const vazio = tela.cartItems.length === 0;
-  const estavaVazio = useRef(true);
+  // No celular não há comanda para esperar abrir: os itens já entraram.
   useEffect(() => {
-    // "Limpar carrinho" desiste do pedido inteiro, também do que esperava a escolha.
-    const limpou = vazio && !estavaVazio.current;
-    estavaVazio.current = vazio;
-    if (!naMao) return;
-    if (!naMao.entrou) chegou();
-    else if (limpou) largar();
+    if (naMao && !naMao.entrou) chegou();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [naMao, vazio]);
+  }, [naMao]);
 
   const [falta] = naMao?.porEscolher ?? [];
   const comAComanda = (abrir) => () => {
@@ -71,13 +72,19 @@ export function useCelularComPedidoDaMesa(tela) {
   return {
     ...tela,
     salvando: tela.salvando || conferindo,
+    // A tela só mexe no carrinho direto para esvaziá-lo, no Limpar carrinho: aí a pessoa
+    // desiste do pedido inteiro. Tirar item a item não desiste do que falta escolher.
+    setCartItems: (itens) => {
+      if (Array.isArray(itens) && itens.length === 0) largar();
+      tela.setCartItems(itens);
+    },
     abrirModalLancar: comAComanda(tela.abrirModalLancar),
     ...(tela.lancarESair ? { lancarESair: comAComanda(tela.lancarESair) } : {}),
     handleLancar: async () => {
       const lancou = await acao("handleLancar")();
       if (lancou === false) tela.setShowLancar(false);
     },
-    porEmEspera: () => (pedidosNoCarrinho(tela.cartItems).length > 0 ? tela.setLancErro(SEM_ESPERA) : tela.porEmEspera()),
+    porEmEspera: () => (naMao ? tela.setLancErro(SEM_ESPERA) : tela.porEmEspera()),
     pedidoDaMesa: pedido,
   };
 }

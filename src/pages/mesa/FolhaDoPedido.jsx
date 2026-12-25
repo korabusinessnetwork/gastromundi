@@ -56,7 +56,7 @@ function Escolhendo({ pedido, atendendo }) {
 }
 
 /**
- * O pedido do cliente (rodada 310): o que ele está escolhendo, com a quantidade e a
+ * O pedido do cliente (rodada 320): o que ele está escolhendo, com a quantidade e a
  * observação, e embaixo o que ele já mandou deste celular. Nada daqui é a conta da mesa.
  *
  * Intuitivo porque há um botão só, com o que vai acontecer escrito nele, e a frase de que

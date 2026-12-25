@@ -12,7 +12,7 @@ import "./BotoesDaMesa.css";
  * no meio do jantar, e o cliente não tem como desfazer. O "Ainda não" fica no lugar em
  * que o dedo acabou de tocar, então o segundo toque de um toque repetido não pede nada.
  *
- * `children` é a barra do pedido (rodada 310), em cima de tudo.
+ * `children` é a barra do pedido (rodada 320), em cima de tudo.
  */
 export default function BotoesDaMesa({ mesa, situacao, libera, chamando, aviso, onChamar, children }) {
   const [confirmando, setConfirmando] = useState(false);

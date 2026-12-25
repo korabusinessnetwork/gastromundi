@@ -170,14 +170,15 @@ garçom e pede a conta (rodada 301).
 - No celular, a gestão liga e desliga. Escolher as categorias e imprimir são do computador.
 
 ### O cliente pede pela mesa
-Na página do QR Code, o cliente escolhe os produtos e manda o pedido (rodada 310). **Nada vai sozinho para a cozinha nem para
+Na página do QR Code, o cliente escolhe os produtos e manda o pedido (rodada 320). **Nada vai sozinho para a cozinha nem para
 a comanda: alguém da equipe confere e lança**, sempre, sem opção de ir direto.
 
 - **Nasce desligado**, e é uma chave separada de ligar o QR Code: "Deixar o cliente pedir pelo celular", em Configurações,
   Mesas, QR Code na mesa, e no celular da gestão. Desligada, a página do cliente é a de antes.
 - **O cliente** põe no pedido só o que está à vista e não acabou, com a quantidade e uma observação curta por item, e lê o
   total só do que está escolhendo. O produto que pede opção (sabor, ponto) avisa que o garçom pergunta. O que ele escolheu
-  fica guardado no celular dele por seis horas, e recarregar não perde.
+  fica guardado no celular dele por seis horas, e recarregar não perde. Com a página aberta em duas abas do mesmo celular,
+  vale o que foi mexido por último, e o que já foi mandado por uma não vai de novo pela outra.
 - **Depois de mandar ele acompanha só o que mandou daquele celular**: enviado, com a hora; anotado; "O garçom vai falar com
   você"; ou ninguém respondeu, depois de duas horas. Quem senta depois na mesma mesa não vê nada disso.
 - **A equipe** vê a mesa na mesma faixa de quem chamou o garçom, com o mesmo aviso e o mesmo som. "Ver pedido" mostra os itens e
@@ -190,12 +191,20 @@ a comanda: alguém da equipe confere e lança**, sempre, sem opção de ir diret
   carrinho e desiste não perde o pedido: ele continua na faixa.
 - **Um aparelho de cada vez.** Quem põe no carrinho segura o pedido por um minuto; depois disso outro pode pegar, lendo quem foi e
   a que horas. Ao lançar, o sistema confere de novo: se outro já lançou, os itens saem do carrinho e a tela diz em qual
-  comanda estão. Sem internet na hora de lançar, o lançamento segue, como qualquer outro.
+  comanda estão. Vale também sem internet, ou com ela falhando, quando a comanda do outro já chegou neste aparelho. Se ela
+  ainda não chegou, o lançamento segue, como qualquer outro.
+- **Só lança a comanda em que a pessoa tocou.** Se ela sai e abre outra enquanto o sistema confere, a resposta atrasada não
+  lança nada sozinha.
+- **A comanda escolhida pelo número que ainda não tem mesa** abre a janela da mesa com a do pedido já escrita. No celular do
+  garçom, a mesa vai junto no lançamento.
 - **"Não vou lançar"** pergunta antes, tira o pedido de todos os aparelhos e avisa o cliente de que o garçom vai falar com ele.
-- **No celular do garçom** o pedido da mesa pede o carrinho vazio e nenhuma espera guardada, e não vai para a espera.
+- **No celular do garçom** o pedido da mesa pede o carrinho vazio e nenhuma espera guardada, e não vai para a espera. Limpar
+  carrinho desiste do pedido inteiro; tirar um item só tira aquele, e o que falta escolher continua à vista. Enquanto faltar
+  escolher, o pedido de outra mesa espera, com o aviso.
 - **Contra abuso:** só com o caixa aberto; até oito pedidos à espera por mesa; limite por lugar de onde vêm os pedidos, que cresce
   com o número de mesas; até 20 itens diferentes, 20 de cada um e 120 letras de observação. As recusas de limite dizem a
-  mesma coisa, para não contar a um estranho o que há na mesa. Se incomodar, o dono troca o QR Code da mesa ou desliga a chave.
+  mesma coisa, sem o motivo. Quem tem a foto do QR Code e insiste consegue deduzir quantos pedidos daquela mesa esperam, mas
+  não vê os itens nem quem mandou. Se incomodar, o dono troca o QR Code da mesa ou desliga a chave.
 - Guardado em `pedidos_da_mesa` (migration 20270501), por três dias. Nada disso passa pela venda.
 
 ### Grupos de escolha (combo flexível e produto com seleção)

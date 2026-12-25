@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useOffline } from "@/context/AppContext";
+import { useComandas, useOffline } from "@/context/AppContext";
 import { sessaoMudou } from "@/context/sessaoMudou";
 import { reportarFalha } from "@/lib/observabilidade";
 import { listarCombosParaVenda } from "@/features/cardapio/dados/combos";
@@ -8,8 +8,8 @@ import { nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { pegarPedido, recusarPedido, anotarPedido } from "@/features/qrNaMesa/dados/pedidosDaMesa";
 import {
-  comandasParaOPedido, itemEscolhido, montarItensDoPedido, numeroSugerido, pedidoSemExplicacao, pedidosNoCarrinho, porQueForaDaVenda,
-  porQueNaoPego, recusaDoPedido, semOPedido,
+  comandaDoPedido, comandasParaOPedido, itemEscolhido, montarItensDoPedido, numeroSugerido, pedidoSemExplicacao, pedidosNoCarrinho,
+  porQueForaDaVenda, porQueNaoPego, recusaDoPedido, semOPedido,
 } from "@/features/qrNaMesa/regras/pedidoDaMesa";
 
 // Com a internet ruim, a conferência não pode segurar o Lançar pedido: sem resposta nesse
@@ -22,7 +22,7 @@ const SEM_OPCOES = "Não deu para carregar as opções dos produtos. Toque de no
 
 /**
  * O pedido que o cliente mandou pela mesa, do toque em "Ver pedido" até o Lançar pedido
- * de sempre (rodada 310). Aqui só há o que é comum ao computador e ao celular; quem sabe
+ * de sempre (rodada 320). Aqui só há o que é comum ao computador e ao celular; quem sabe
  * entrar na comanda é cada tela, por `entrar`.
  *
  * O banco dá o pedido a um aparelho de cada vez. Ele é pego ao pôr no carrinho, e a vez é
@@ -31,10 +31,12 @@ const SEM_OPCOES = "Não deu para carregar as opções dos produtos. Toque de no
  * sai da lista quando a marca dele aparece numa comanda gravada.
  *
  * @param {{ products: object[], abertas: object[], cartItems: object[], setCartItems: Function, emUsoPorOutro: (order: object) => boolean,
- *   avisar: (texto: string) => void, entrar: (destino: object, naMao: object) => void, impedimento?: () => string, aoCompletar?: () => void }} p
+ *   avisar: (texto: string) => void, entrar: (destino: object, naMao: object) => void,
+ *   impedimento?: (p: { vendo: object, naMao: object|null }) => string, aoCompletar?: () => void }} p
  */
 export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, emUsoPorOutro, avisar, entrar, impedimento, aoCompletar }) {
   const { redeOnline, aindaComQuemPediu } = useOffline();
+  const { pending } = useComandas();
   // O pedido aberto na folha, e em que passo ela está: "pedido", "comanda" ou "recusar".
   const [vendo, setVendo] = useState(null);
   const [passo, setPasso] = useState("pedido");
@@ -48,7 +50,7 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
   // A tela de quando a resposta chega, e não a de quando a pessoa tocou: nesse meio tempo a
   // comanda da mesa pode ter sido paga, ou o produto, acabado.
   const deAgora = useRef(null);
-  deAgora.current = { products, abertas, emUsoPorOutro, entrar };
+  deAgora.current = { products, abertas, pending, emUsoPorOutro, entrar };
   // A folha que estava aberta quando a pessoa tocou: fechada no meio, a resposta não abre nada.
   const folha = useRef(0);
   const montado = useRef(true);
@@ -103,7 +105,7 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
 
   const porNaComanda = async () => {
     if (ocupado || !vendo) return;
-    const impede = impedimento?.();
+    const impede = impedimento?.({ vendo, naMao });
     if (impede) { setErro(impede); return; }
     // A comanda da mesa está aberta em outro aparelho: nem pega o pedido, para quem está
     // nela poder pegar.
@@ -201,10 +203,30 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
     if (escolhendo?.chave === chave) setEscolhendo(null);
   };
 
+  /** Por que este pedido não pode mais ser lançado daqui, ou "". */
+  const porQueNaoLancar = async (id) => {
+    // O que o tempo real já trouxe vale sem perguntar a ninguém: com a marca numa comanda
+    // desta tela, lançar seria a segunda vez, haja ou não internet.
+    const jaLancado = () => {
+      const onde = comandaDoPedido(deAgora.current.pending, id);
+      return onde ? porQueNaoPego({ resultado: "anotado", comanda: onde.comanda, pedido: { mesa: naMao?.id === id ? naMao.mesa : "" } }) : "";
+    };
+    const antes = jaLancado();
+    if (antes || redeOnline === false || !aindaComQuemPediu()) return antes;
+    let resposta;
+    try {
+      resposta = await Promise.race([pegarPedido(id), semResposta()]);
+    } catch (error) {
+      resposta = { data: null, error };
+    }
+    // Sem resposta do banco, a comanda do outro aparelho pode ter chegado na espera.
+    return resposta.data ? porQueNaoPego(resposta.data) : jaLancado();
+  };
+
   /**
-   * Antes de lançar: falta escolher alguma opção? O pedido ainda é deste aparelho? Sem
-   * internet segue, como todo lançamento: ele foi pego com internet, e quem o quiser
-   * depois lê que ele está aqui.
+   * Antes de lançar: falta escolher alguma opção? O pedido ainda é deste aparelho, e não
+   * está em comanda nenhuma? Sem internet, e sem a marca dele nas comandas da tela, segue,
+   * como todo lançamento: ele foi pego com internet, e quem o quiser depois lê que está aqui.
    */
   const conferirAntesDeLancar = async (ids) => {
     const [falta] = naMao?.porEscolher ?? [];
@@ -215,14 +237,7 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
     }
     let pode = true;
     for (const id of ids) {
-      if (redeOnline === false || !aindaComQuemPediu()) return pode;
-      let resposta;
-      try {
-        resposta = await Promise.race([pegarPedido(id), semResposta()]);
-      } catch (error) {
-        resposta = { data: null, error };
-      }
-      const motivo = resposta.data ? porQueNaoPego(resposta.data) : "";
+      const motivo = await porQueNaoLancar(id);
       if (!motivo) continue;
       pode = false;
       setCartItems((itens) => semOPedido(itens, id));

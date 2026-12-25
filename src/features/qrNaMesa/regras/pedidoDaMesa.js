@@ -1,4 +1,4 @@
-// O pedido que o cliente mandou pela página da mesa (rodada 310), do lado da equipe.
+// O pedido que o cliente mandou pela página da mesa (rodada 320), do lado da equipe.
 //
 // Ele é um rascunho: nada foi para a cozinha. A equipe o põe no carrinho e lança pelo
 // caminho de sempre. O item do carrinho leva `pedidoDaMesa` com o id do pedido, e é essa
@@ -46,6 +46,11 @@ export function pedidosNasComandas(comandas) {
     for (const item of Array.isArray(comanda.items) ? comanda.items : []) if (item?.pedidoDaMesa) ids.add(item.pedidoDaMesa);
   }
   return ids;
+}
+
+/** A comanda da tela onde o pedido já está, ou null. */
+export function comandaDoPedido(comandas, id) {
+  return (comandas ?? []).find((comanda) => pedidosNasComandas([comanda]).has(id)) ?? null;
 }
 
 /** Os pedidos da mesa que têm item no carrinho, por lançar. */
@@ -135,7 +140,7 @@ export function numeroSugerido(mesa, abertas) {
 
 /** Por que este aparelho não pode pôr o pedido na comanda. Vazio quando pode. */
 export function porQueNaoPego({ resultado, comanda, pedido }) {
-  const qual = `pedido da ${rotuloDaMesa(pedido.mesa)}`;
+  const qual = pedido.mesa ? `pedido da ${rotuloDaMesa(pedido.mesa)}` : "pedido da mesa";
   switch (resultado) {
     case "com_outro": return `${pedido.pego_por} acabou de pegar o ${qual}. Se em um minuto não estiver na comanda, toque de novo.`;
     case "anotado": return `O ${qual} já está na ${comanda ? fmtComanda(comanda) : "comanda"}.`;

@@ -1,4 +1,4 @@
-// O que o cliente está escolhendo na página da mesa, e o que ele já mandou (rodada 310).
+// O que o cliente está escolhendo na página da mesa, e o que ele já mandou (rodada 320).
 //
 // Tudo aqui é do celular dele. O banco só recebe a referência, a quantidade e a
 // observação, e devolve em que pé está cada pedido deste aparelho. Quem lê é o cliente
@@ -13,6 +13,9 @@ export const MAX_ITENS = 20;
 export const MAX_OBS = 120;
 /** A sacola e os pedidos são desta refeição: no dia seguinte a mesa é de outra pessoa. */
 export const VALE_POR_MS = 6 * 60 * 60 * 1000;
+
+/** O que a página mostrava já não é o que está guardado: outra aba mexeu, ou já mandou. */
+export const MUDOU_EM_OUTRA_ABA = "Este pedido mudou em outra aba deste celular. Confira antes de mandar.";
 
 const NAO_DEU = "Não deu para mandar agora. Toque de novo ou chame o garçom.";
 const REF = /^(p\d{1,18}|c[0-9a-f-]{36})$/;
@@ -128,6 +131,14 @@ export function avisoDoPreco(totalVisto, { itens }) {
 /** A consulta mostrou o envio que tinha ficado sem resposta? null quando não há nada a mudar. */
 export function depoisDeConsultar(sacola, pedidos) {
   return sacola.envio && pedidos.some((p) => p.envio === sacola.envio) ? jaTinhaChegado(sacola, pedidos) : null;
+}
+
+/**
+ * A resposta de `mesa_pedir` quando outra aba deste celular mexeu na sacola enquanto o
+ * pedido ia: o que ela pôs fica, e a lista de pedidos diz se este chegou, como na consulta.
+ */
+export function depoisDeMandarComOutraAba(sacola, { resultado, pedidos }) {
+  return { sacola, aviso: Object.hasOwn(RESULTADOS, resultado) ? RESULTADOS[resultado] : "", ...depoisDeConsultar(sacola, pedidos) };
 }
 
 const ESTADOS = {

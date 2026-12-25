@@ -33,7 +33,7 @@ function Recado({ Icone, titulo, children, acao }) {
  * Intuitivo porque a pessoa chega vendo o que foi buscar (o cardápio) e, sempre embaixo
  * do polegar, os dois únicos botões, com o nome do que ela diria em voz alta. Não há
  * menu, nem passo, nem palavra do sistema. Quando o dono deixa pedir pelo celular (rodada
- * 310), cada item ganha o Adicionar, e uma barra em cima dos botões leva ao pedido.
+ * 320), cada item ganha o Adicionar, e uma barra em cima dos botões leva ao pedido.
  *
  * Quem diz de que estabelecimento é a página é o código, e não o endereço. Por isso a
  * marca não é lida nem gravada no aparelho: num endereço dividido, ela vestiria o login

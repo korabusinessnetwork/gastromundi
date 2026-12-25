@@ -49,7 +49,7 @@ function ItemDoCardapio({ item, pedido }) {
  * O cardápio que o cliente vê na mesa (rodada 301): por categoria, com busca. É o mesmo
  * componente na página do cliente e na prévia do dono, para a prévia não mentir.
  *
- * Com `pedido` (rodada 310, o de `useMeuPedido`), cada item à venda ganha o Adicionar; sem
+ * Com `pedido` (rodada 320, o de `useMeuPedido`), cada item à venda ganha o Adicionar; sem
  * ele é só leitura, e nada parece botão. Na prévia, `{ exemplo: true }` só desenha.
  * `onFocoNaBusca(true ou false)` é para a página, que se aperta enquanto a pessoa escreve;
  * com `{ jaTerminou: true }`, ela volta ao tamanho normal na hora.

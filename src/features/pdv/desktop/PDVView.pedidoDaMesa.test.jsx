@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Rodada 310: o pedido que o cliente mandou pela mesa, na Frente de Caixa. Ele só vira
+// Rodada 320: o pedido que o cliente mandou pela mesa, na Frente de Caixa. Ele só vira
 // comanda pelo Lançar pedido de sempre, uma vez, e nunca se perde.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, act, waitFor, within } from "@testing-library/react";
@@ -273,6 +273,115 @@ describe("nem duas vezes", () => {
     expect(folha().queryByRole("button", { name: "Pôr na comanda" })).not.toBeInTheDocument();
     await clicar("Entendi");
     expect(screen.queryByText(/Fez um pedido/)).not.toBeInTheDocument();
+  });
+});
+
+// Ajuste 1 da revisão: a comanda que o outro aparelho gravou já está nesta tela, e a
+// conferência com o banco não responde.
+describe("nem duas vezes, com a prova já na tela", () => {
+  const LANCADA = { uid: "x1", id: 1, name: "Chope", price: 13, qty: 2, pedidoDaMesa: "ped1" };
+  const chegaAComandaDoOutro = async (pending) => {
+    setAppMock({ ...app, pending });
+    await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: pedido({ vez: 2 }) }); });
+  };
+  const comItensNoCarrinho = async (extra) => {
+    await comGravacao(extra);
+    await clicar("Ver pedido, Mesa 5");
+    await clicar("Pôr na comanda");
+    expect(screen.getByText("Adicionando (2)")).toBeInTheDocument();
+  };
+  const naoLancou = (numero) => {
+    expect(mock.atualizou).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith(`O pedido da Mesa 5 já está na Comanda ${numero}. Os itens dele saíram do carrinho.`, "err");
+    expect(screen.queryByText(/Adicionando/)).not.toBeInTheDocument();
+  };
+
+  it.each([
+    ["por falta de rede", { message: "Failed to fetch" }],
+    ["por erro do banco", { code: "57014", message: "canceling statement due to statement timeout" }],
+  ])("a conferência falha %s, e a marca está em outra comanda da mesa", async (_quando, erro) => {
+    await comItensNoCarrinho();
+    await chegaAComandaDoOutro([comanda("O7", "7", "5"), comanda("O12", "12", "5", { items: [LANCADA] })]);
+    mock.supabase.setRpcError("pegar_pedido_da_mesa", erro);
+    await clicar(/Lançar pedido/);
+    naoLancou("12");
+  });
+
+  it("a conferência não responde em cinco segundos, e a comanda do outro chega nesse meio tempo", async () => {
+    await comItensNoCarrinho();
+    mock.supabase.rpc.mockImplementationOnce(() => new Promise(() => {}));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await clicar(/Lançar pedido/);
+      await chegaAComandaDoOutro([comanda("O7", "7", "5"), comanda("O12", "12", "5", { items: [LANCADA] })]);
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    } finally { vi.useRealTimers(); }
+    naoLancou("12");
+  });
+
+  it("sem internet, e a marca já está na própria comanda aberta", async () => {
+    await comItensNoCarrinho();
+    app = { ...app, redeOnline: false };
+    await chegaAComandaDoOutro([comanda("O7", "7", "5", { items: [LANCADA] })]);
+    await clicar(/Lançar pedido/);
+    naoLancou("7");
+  });
+});
+
+describe("a conferência demora, e a pessoa vai para outra comanda", () => {
+  it("a resposta atrasada não lança o que está na tela de agora", async () => {
+    await comGravacao({ pending: [comanda("O7", "7", "5"), comanda("O9", "9", "6")], products: [CHOPE, REFRI, COCA, { id: 4, name: "Água", price: 5, category: "Bebidas", active: true }] });
+    await clicar("Ver pedido, Mesa 5");
+    await clicar("Pôr na comanda");
+    let responder;
+    mock.supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+    await clicar(/Lançar pedido/);
+    await clicar("Voltar");
+    await clicar("Sair sem lançar");
+    await act(async () => { fireEvent.click(screen.getByText("9", { selector: ".comanda-card__numero" })); });
+    await act(async () => { fireEvent.click(screen.getByText("Água")); });
+    expect(screen.getByText("Adicionando (1)")).toBeInTheDocument();
+    await act(async () => { responder(resposta("seu")); });
+    expect(mock.atualizou).not.toHaveBeenCalled();
+    expect(screen.getByText("Adicionando (1)")).toBeInTheDocument();
+    await clicar(/Lançar pedido/);
+    await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
+    expect(mock.atualizou.mock.calls[0][0]).toBe("O9");
+  });
+});
+
+describe("a comanda escolhida pelo número ainda não tem mesa", () => {
+  const escolher9 = async (nova) => {
+    await comGravacao({ pending: [nova] });
+    await clicar("Ver pedido, Mesa 5");
+    await clicar("Pôr na comanda");
+    fireEvent.change(folha().getByLabelText("Número da comanda"), { target: { value: "9" } });
+    expect(screen.getByRole("dialog")).toHaveTextContent("A Comanda 9 já está aberta, sem mesa. Os itens vão para ela.");
+    await clicar("Usar esta");
+  };
+
+  it.each([
+    ["vazia", []],
+    ["com item, lançada pelo celular", [{ uid: "i1", id: 1, name: "Chope", price: 12, qty: 1 }]],
+  ])("%s: a janela da mesa abre com a do pedido escrita, e a comanda fica com ela", async (_como, items) => {
+    await escolher9(comanda("O9", "9", "", { items, apelido: "Bia" }));
+    expect(screen.getByPlaceholderText(/Ex: 5, Varanda/)).toHaveValue("5");
+    expect(screen.getByPlaceholderText(/João, Família/)).toHaveValue("Bia");
+    expect(screen.queryByText(/Adicionando/)).not.toBeInTheDocument();
+    await clicar(/Entrar na comanda/);
+    expect(mock.atualizou.mock.calls).toEqual([["O9", { mesa: "5", apelido: "Bia" }]]);
+    expect(screen.getByText("Adicionando (2)")).toBeInTheDocument();
+    await clicar(/Lançar pedido/);
+    await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(2));
+    expect(lancado().at(-1).pedidoDaMesa).toBe("ped1");
+  });
+
+  it("quem cancela a janela não entra na comanda, e o pedido continua na faixa", async () => {
+    await escolher9(comanda("O9", "9", ""));
+    await clicar("Cancelar");
+    expect(mock.atualizou).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Ver pedido, Mesa 5" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Pedido da Mesa 5" })).not.toBeInTheDocument();
   });
 });
 

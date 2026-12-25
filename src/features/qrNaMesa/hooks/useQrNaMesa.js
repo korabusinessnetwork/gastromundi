@@ -17,7 +17,7 @@ const DESLIGADO = { ligado: false, categorias: [] };
  * `fase`: "sem-plano", "carregando", "indisponivel" (o banco ainda sem a migration),
  * "erro" ou "pronto". Com `completo: false` (o celular) só a chave de ligar é lida.
  *
- * `pedidos`: o cliente pode mandar pedido pela página (rodada 310). null quando o banco
+ * `pedidos`: o cliente pode mandar pedido pela página (rodada 320). null quando o banco
  * ainda não tem essa chave, ou ela não pôde ser lida: a tela não a oferece.
  *
  * Toda ação devolve `{ error }`, com a frase pronta para a tela.

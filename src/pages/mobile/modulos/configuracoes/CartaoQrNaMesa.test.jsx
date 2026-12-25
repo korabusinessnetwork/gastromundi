@@ -58,7 +58,7 @@ describe("o QR Code das mesas no celular", () => {
     expect(screen.getByText(/O caixa ainda não foi aberto, e por isso o cliente vê o cardápio mas não consegue chamar\./)).toBeInTheDocument();
   });
 
-  // Rodada 310.
+  // Rodada 320.
   it("com o QR Code ligado, a chave do pedido pelo celular também está aqui, e vale na hora", async () => {
     mock.supabase.setRpcResult("salvar_pedido_pela_mesa", { data: { aceita_pedidos: true }, error: null });
     await montar({ ligado: true, categorias: ["Bebidas"], aceita_pedidos: false });

@@ -45,7 +45,7 @@ describe("a página da mesa na tela baixa", () => {
   });
 });
 
-// Rodada 310: a barra do pedido tomou 50 px do que sobrava. Medido no Chrome, em 360 x 380,
+// Rodada 320: a barra do pedido tomou 50 px do que sobrava. Medido no Chrome, em 360 x 380,
 // com a barra, o garçom e a conta pedidos: 157 px livres, e o produto achado cabe inteiro,
 // mesmo com o nome em três linhas.
 describe("a página da mesa na tela baixa, com o pedido", () => {

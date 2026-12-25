@@ -1,4 +1,4 @@
-// Guarda da 20270501 (rodada 310): o visitante manda pedido pela página da mesa, e nada
+// Guarda da 20270501 (rodada 320): o visitante manda pedido pela página da mesa, e nada
 // dele chega à comanda sem alguém da equipe lançar.
 //
 // Não há Postgres no CI: aqui se confere o TEXTO, na última definição de cada função. O

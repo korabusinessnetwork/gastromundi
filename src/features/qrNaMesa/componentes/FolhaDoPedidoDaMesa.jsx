@@ -61,7 +61,7 @@ function QualComanda({ pedido, abertas, mesa }) {
 }
 
 /**
- * O pedido que o cliente mandou pela mesa, antes de virar comanda (rodada 310): o que ele
+ * O pedido que o cliente mandou pela mesa, antes de virar comanda (rodada 320): o que ele
  * quer, e as duas respostas que a equipe pode dar.
  *
  * Intuitivo porque a folha é o pedido escrito, com a quantidade na frente e a observação

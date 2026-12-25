@@ -145,7 +145,7 @@
     --mesa-detalhe: none;
   }
 
-  /* Com a barra do pedido (rodada 310), o que aconteceu com o garçom e a conta fica só
+  /* Com a barra do pedido (rodada 320), o que aconteceu com o garçom e a conta fica só
      escrito no botão de cada um ("Garçom avisado"), e o item que se pode pedir, com o
      nome, o preço e o Adicionar ao lado. */
   .mesa-publica .barra-pedido ~ .botoes-mesa__recados .botoes-mesa__recado--certo {

@@ -13,7 +13,7 @@ const CONFERIR_PRAZO_MS = 30_000;
 
 /**
  * O que as mesas mandam pelo QR Code, ao vivo: os chamados (rodada 301) e os pedidos
- * (rodada 310), cada um na sua tabela e com as mesmas regras de leitura.
+ * (rodada 320), cada um na sua tabela e com as mesmas regras de leitura.
  *
  * O canal ao vivo só abre depois da primeira leitura boa, então o app publicado antes
  * da migration não abre um canal que o banco recusaria.

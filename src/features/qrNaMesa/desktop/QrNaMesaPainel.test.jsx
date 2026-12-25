@@ -357,7 +357,7 @@ describe("quando não dá para configurar", () => {
   });
 });
 
-// Rodada 310: a chave de deixar o cliente mandar pedido, separada de ligar o QR Code.
+// Rodada 320: a chave de deixar o cliente mandar pedido, separada de ligar o QR Code.
 describe("deixar o cliente pedir pelo celular", () => {
   const LIGADO = { ligado: true, categorias: ["Bebidas"] };
   const ligar = () => screen.queryByRole("button", { name: "Ligar o pedido pelo celular" });
@@ -386,12 +386,18 @@ describe("deixar o cliente pedir pelo celular", () => {
     expect(screen.getByText(/Ligue o QR Code primeiro\./)).toBeInTheDocument();
   });
 
-  it("e, se já estava ligada, dá para desligar", async () => {
+  it("e, se já estava ligada, não diz que o cliente está pedindo, e dá para desligar", async () => {
     await montar({ config: { ...LIGADO, ligado: false, aceita_pedidos: true } });
+    const cartao = screen.getByRole("region", { name: "Pedido pelo celular" });
+    expect(cartao).toHaveTextContent("Com o QR Code desligado, o cliente não consegue pedir. Volta a valer quando você ligar o QR Code.");
+    expect(within(cartao).queryByText("Ligado")).not.toBeInTheDocument();
+    expect(cartao).not.toHaveTextContent("a mesa aparece na Frente de Caixa");
     responde("salvar_pedido_pela_mesa", { aceita_pedidos: false });
     await clicar(desligar());
     expect(args("salvar_pedido_pela_mesa")).toEqual([{ p_ligado: false }]);
     expect(ligar()).toBeInTheDocument();
+    // Com o QR Code desligado o cliente não vê cardápio nenhum: o recado não pode dizer que vê.
+    expect(screen.getByRole("status")).toHaveTextContent(/^Pedido pelo celular desligado\.$/);
   });
 
   it("a recusa do banco aparece, e a chave fica como estava", async () => {

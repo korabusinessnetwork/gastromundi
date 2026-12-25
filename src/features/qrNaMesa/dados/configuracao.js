@@ -8,7 +8,7 @@ export function lerConfigDoQr() {
 }
 
 /**
- * O cliente pode mandar pedido pela página da mesa? (rodada 310, migration 20270501). Lida à
+ * O cliente pode mandar pedido pela página da mesa? (rodada 320, migration 20270501). Lida à
  * parte: no banco sem a coluna, só esta leitura falha, e o resto do painel é o de antes.
  */
 export function lerPedidoPelaMesa() {

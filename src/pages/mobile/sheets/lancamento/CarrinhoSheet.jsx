@@ -147,7 +147,7 @@ export default function CarrinhoSheet({
                       {escolhas ? (
                         <span className="carrinho-sheet__item-escolhas">{escolhas}</span>
                       ) : null}
-                      {/* O que o cliente escreveu no pedido da mesa (rodada 310). */}
+                      {/* O que o cliente escreveu no pedido da mesa (rodada 320). */}
                       {Array.isArray(item.obs) && item.obs.length > 0 ? (
                         <span className="carrinho-sheet__item-escolhas">“{item.obs.join(", ")}”</span>
                       ) : null}

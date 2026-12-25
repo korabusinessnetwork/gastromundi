@@ -15,7 +15,7 @@ const SEM_PEDIR = "Desligado. Ligue para o cliente mandar o pedido pela mesa. Al
 
 /**
  * Ligar e desligar o QR Code das mesas pelo celular (rodada 301), e o pedido do cliente
- * por ele (rodada 310). Escolher as
+ * por ele (rodada 320). Escolher as
  * categorias com a prévia ao lado e imprimir são do computador, e o cartão diz isso.
  */
 export default function CartaoQrNaMesa() {

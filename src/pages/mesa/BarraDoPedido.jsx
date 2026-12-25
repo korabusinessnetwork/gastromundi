@@ -6,7 +6,7 @@ import "./BarraDoPedido.css";
 const ICONES = { enviado: LuClock, anotado: LuClipboardCheck, recusado: LuMessageCircle, venceu: LuTriangleAlert };
 
 /**
- * A barra que leva ao pedido (rodada 310): quantos itens ele está montando e quanto dá, ou,
+ * A barra que leva ao pedido (rodada 320): quantos itens ele está montando e quanto dá, ou,
  * sem nada na mão, em que pé está o que ele já mandou. Sem um nem outro, não ocupa lugar.
  */
 export default function BarraDoPedido({ pedido, onVer }) {

@@ -307,7 +307,7 @@ export default function PDVView({ notify }) {
       {emPainel && chamados.length > 0 && (
         <div className="pdv__chamados"><MesasChamando chamados={chamados} onAtender={handleAtenderMesa} onVerPedido={tela.pedidoDaMesa.abrir} /></div>
       )}
-      {/* O pedido que o cliente mandou pela mesa (rodada 310). */}
+      {/* O pedido que o cliente mandou pela mesa (rodada 320). */}
       <PedidoDaMesaNoPdv tela={tela} chamados={chamados} />
 
       {/* ── Busca de comandas (lista e comandas abertas) ─────────── */}

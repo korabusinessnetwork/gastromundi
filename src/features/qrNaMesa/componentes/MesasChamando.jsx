@@ -15,7 +15,7 @@ const ATUALIZAR_MS = 20_000;
  *
  * Intuitivo porque a frase é a da mesa ("Mesa 5, Chama o garçom há 3 min"), quem espera
  * há mais tempo vem primeiro, e o único botão é a resposta que o garçom daria: "Já vou".
- * A mesa que mandou pedido (rodada 310) está na mesma fila, e o botão dela é "Ver pedido".
+ * A mesa que mandou pedido (rodada 320) está na mesma fila, e o botão dela é "Ver pedido".
  */
 export default function MesasChamando({ chamados, onAtender, onVerPedido }) {
   const [agora, setAgora] = useState(() => Date.now());

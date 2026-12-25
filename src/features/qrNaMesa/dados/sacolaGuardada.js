@@ -1,4 +1,4 @@
-// O que o cliente está escolhendo na mesa, guardado no celular dele (rodada 310): recarregar
+// O que o cliente está escolhendo na mesa, guardado no celular dele (rodada 320): recarregar
 // a página ou fechar o navegador sem querer não perde o pedido. Uma por mesa, e nada da
 // identidade do estabelecimento entra aqui.
 import { abrirSacola } from "@/features/qrNaMesa/regras/sacolaDaMesa";

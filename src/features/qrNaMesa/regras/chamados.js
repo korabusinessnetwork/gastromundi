@@ -5,7 +5,7 @@
 // ficam as contas puras: qual linha vale, quem está esperando e o que a tela
 // escreve.
 //
-// O pedido que o cliente manda pela página (rodada 310, `pedidoDaMesa.js`) entra na mesma
+// O pedido que o cliente manda pela página (rodada 320, `pedidoDaMesa.js`) entra na mesma
 // lista, com o motivo "pedido": para a equipe é a mesma coisa, uma mesa esperando.
 import { isErroDeRede } from "@/lib/offline/rede";
 import { recusaDaMensalidade } from "@/features/caixa/regras/avisosDoCancelamento";

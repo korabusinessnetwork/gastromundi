@@ -1,4 +1,4 @@
-// Os pedidos que os clientes mandam pela página da mesa (rodada 310, migration 20270501),
+// Os pedidos que os clientes mandam pela página da mesa (rodada 320, migration 20270501),
 // do lado da equipe. A leitura é direta na tabela, com a RLS do estabelecimento; tudo o
 // que grava passa pelas funções do banco, que conferem a permissão.
 import { supabase } from "@/lib/supabase";

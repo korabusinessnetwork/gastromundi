@@ -1,4 +1,4 @@
-// A página do QR Code da mesa (rodada 301, migration 20270421, e o pedido da rodada 310,
+// A página do QR Code da mesa (rodada 301, migration 20270421, e o pedido da rodada 320,
 // 20270501): as cinco funções do banco abertas para visitante. Só o código vai; de que
 // estabelecimento e de que mesa ele é, quem sabe é o banco. `data` null, sem erro, é QR
 // Code que não vale.

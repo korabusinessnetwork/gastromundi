@@ -3,11 +3,21 @@ import { usePedidoDaMesa } from "./usePedidoDaMesa";
 import { useLancarConferindo } from "./useLancarConferindo";
 
 /**
- * A Frente de Caixa com o pedido da mesa (rodada 310): recebe o que `usePdv` devolve e
+ * A Frente de Caixa com o pedido da mesa (rodada 320): recebe o que `usePdv` devolve e
  * devolve a mesma coisa, mais `pedidoDaMesa`. Entrar na comanda, abrir outra e lançar são
  * os caminhos de sempre; aqui só se espera a comanda abrir para pôr os itens no carrinho.
  */
 export function usePdvComPedidoDaMesa(tela) {
+  const entrar = ({ order, numero }, { mesa }) => {
+    if (!order) { tela.handleOpenEmpty(numero, { mesa }); return; }
+    if (order.mesa) { tela.handleSelectComanda(order); return; }
+    // A comanda aberta sem mesa entra pela mesma janela, com a do pedido já escrita. Sem
+    // ela, o próximo pedido e a conta pedida por este QR Code não achariam a comanda.
+    tela.setMesaInput(mesa);
+    tela.setApelidoInput(order.apelido || "");
+    tela.setMesaPendingOrder(order);
+    tela.setShowMesa(true);
+  };
   const pedido = usePedidoDaMesa({
     products: tela.products,
     abertas: tela.abertas,
@@ -15,9 +25,9 @@ export function usePdvComPedidoDaMesa(tela) {
     setCartItems: tela.setCartItems,
     emUsoPorOutro: tela.emUsoPorOutro,
     avisar: (texto) => tela.notify?.(texto, "err"),
-    entrar: ({ order, numero }, { mesa }) => (order ? tela.handleSelectComanda(order) : tela.handleOpenEmpty(numero, { mesa })),
+    entrar,
   });
-  const { acao, conferindo } = useLancarConferindo(tela, pedido);
+  const { acao, conferindo } = useLancarConferindo(tela, pedido, (t) => t.selected?.id);
 
   // A comanda nova passa pela janela da mesa, e entrar limpa o carrinho: os itens só
   // entram com a comanda na tela. Quem cancela a janela, volta para a lista, ou perde a

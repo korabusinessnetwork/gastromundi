@@ -83,7 +83,7 @@ describe("a faixa das mesas que chamaram", () => {
     expect(onAtender).toHaveBeenCalledTimes(1);
   });
 
-  // Rodada 310.
+  // Rodada 320.
   it("a mesa que mandou pedido oferece Ver pedido, que só abre a folha, e diz se alguém já pegou", () => {
     const onVerPedido = vi.fn();
     const onAtender = vi.fn();

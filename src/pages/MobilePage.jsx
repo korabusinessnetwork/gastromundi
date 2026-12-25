@@ -313,7 +313,7 @@ export default function MobilePage() {
       ) : null}
 
       <div className="mobile-page__conteudo">
-        {/* O pedido que o cliente mandou pela mesa (rodada 310). */}
+        {/* O pedido que o cliente mandou pela mesa (rodada 320). */}
         <PedidoDaMesa tela={tela} chamados={chamados} Seletor={EscolhasSheet} noCarrinho={aba === "pedido"} />
         {aba === "pedido" && (
           <PedidoTab

@@ -2,7 +2,7 @@ import { LuMinus, LuPlus } from "react-icons/lu";
 import "./QuantidadeDoItem.css";
 
 /**
- * Pôr no pedido, com a quantidade ali mesmo (rodada 310). Sem nenhum, é um botão com a
+ * Pôr no pedido, com a quantidade ali mesmo (rodada 320). Sem nenhum, é um botão com a
  * palavra; com um ou mais, os três toques de sempre: menos, quantos, mais.
  *
  * `exemplo`: na prévia do dono, onde tocar não faz nada, é só o desenho.

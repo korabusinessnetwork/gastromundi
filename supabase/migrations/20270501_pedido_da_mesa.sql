@@ -1,6 +1,6 @@
 -- ══════════════════════════════════════════════════════════════════
 -- 20270501 · O cliente pede pela mesa, e a equipe confere antes de lançar
---            (rodada 310, specs/pedido-da-mesa.md)
+--            (rodada 320, specs/pedido-da-mesa.md)
 --
 -- O QUE ENTRA
 -- Na página do QR Code da mesa (20270421) o cliente escolhe produtos e manda o
@@ -29,7 +29,9 @@
 --    impressão dela. Quem senta depois na mesma mesa não vê o que o anterior mandou.
 -- 7. ABUSO: caixa aberto, até oito pedidos à espera por mesa, limite por origem de rede,
 --    tamanho do pedido, da quantidade e da observação, duas horas de validade. As duas
---    recusas de limite respondem igual, para não contar a um estranho o que há na mesa.
+--    recusas de limite respondem igual e não dizem o motivo, mas isso não esconde a mesa:
+--    quem insiste com a foto do QR Code deduz quantos pedidos esperam (os que entram antes
+--    da recusa são o que faltava para oito). Os itens e quem mandou ele não vê.
 -- 8. NADA DAQUI RODA NA VENDA: nenhum gatilho em pending, nenhuma chave estrangeira
 --    para ela, nenhuma trava nem gravação na comanda.
 --
@@ -471,9 +473,9 @@ REVOKE ALL ON FUNCTION public.pedido_da_mesa_origem_liberada(uuid) FROM PUBLIC, 
 --   mudou        algum item não se vende mais: `fora` traz a referência, e nada entra;
 --   fechado      o caixa está fechado, e ninguém veria;
 --   desligado    o dono desligou o pedido pelo celular;
---   espere       o limite da mesa ou o da origem. A mesma resposta para os dois, e ela
---                não diz qual: um estranho com a foto do QR Code não descobre se há
---                pedido na mesa.
+--   espere       o limite da mesa ou o da origem. A mesma resposta para os dois, sem
+--                dizer qual. Como o da origem é bem maior, quem insiste deduz quantos
+--                pedidos da mesa esperam, e só isso.
 -- `pedidos` são os deste aparelho, com o que acabou de entrar.
 CREATE OR REPLACE FUNCTION public.mesa_pedir(p_codigo text, p_chave text, p_envio text, p_itens jsonb)
 RETURNS jsonb

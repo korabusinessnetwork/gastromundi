@@ -162,7 +162,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Adicionar ao pedido (rodada 310), embaixo do preço: a foto continua do lado, e o nome
+/* Adicionar ao pedido (rodada 320), embaixo do preço: a foto continua do lado, e o nome
    comprido não disputa lugar com o botão. */
 .cardapio-mesa__pedir {
   grid-area: pedir;

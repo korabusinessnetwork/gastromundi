@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  comoChamado, pedidosNasComandas, pedidosNoCarrinho, semOPedido, montarItensDoPedido, itemEscolhido,
+  comoChamado, comandaDoPedido, pedidosNasComandas, pedidosNoCarrinho, semOPedido, montarItensDoPedido, itemEscolhido,
   comandasParaOPedido, porQueNaoPego, recusaDoPedido, numeroSugerido,
 } from "./pedidoDaMesa";
 import { chamadosAbertos, chaveDoChamado, oQueAMesaPede, tempoDoChamado, textoDoAvisoDeChamado, quantasMesasChamando, aplicarChamado } from "./chamados";
@@ -39,6 +39,9 @@ describe("o pedido da mesa na faixa de quem chamou", () => {
     const comandas = [{ id: "o1", status: "open", items: [{ name: "Chope", pedidoDaMesa: "p1" }] }, { id: "o2", status: "open", items: null }];
     expect(chamadosAbertos(linhas, comandas, AGORA).map((c) => c.id)).toEqual(["p2"]);
     expect([...pedidosNasComandas(comandas)]).toEqual(["p1"]);
+    // A comanda, para dizer à pessoa onde ele está.
+    const abertas = [{ comanda: "7", items: null }, { comanda: "12", items: [{ name: "Chope" }, { name: "Suco", cancelado: true, pedidoDaMesa: "p1" }] }];
+    expect([comandaDoPedido(abertas, "p1"), comandaDoPedido(abertas, "p2"), comandaDoPedido(undefined, "p1")]).toEqual([abertas[1], null, null]);
   });
 
   it("no computador com o relógio adiantado, pegar o pedido não recomeça a espera", () => {
@@ -146,6 +149,7 @@ describe("o que a tela diz quando não pega", () => {
     expect(porQueNaoPego(resposta("recusado"))).toBe("O pedido da Mesa 5 já foi encerrado sem lançar: a mesa espera alguém ir lá.");
     expect(porQueNaoPego(resposta("venceu"))).toBe("O pedido da Mesa 5 tem mais de duas horas. Confirme na mesa antes de lançar.");
     expect(porQueNaoPego(resposta("seu"))).toBe("");
+    expect(porQueNaoPego({ resultado: "anotado", comanda: "12", pedido: { mesa: "" } })).toBe("O pedido da mesa já está na Comanda 12.");
   });
 
   it("a recusa do banco vira frase da tela, sem texto técnico", () => {

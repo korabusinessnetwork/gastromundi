@@ -6,7 +6,7 @@ const tituloDaEscolha = ({ titulo, qtd, obs }, todas) =>
   `${titulo}${qtd > 1 ? (todas ? `, ${qtd} iguais` : `, faltam ${qtd}`) : ""}${obs ? `, “${obs}”` : ""}`;
 
 /**
- * Tudo o que a tela da equipe mostra do pedido da mesa (rodada 310), num lugar só para a
+ * Tudo o que a tela da equipe mostra do pedido da mesa (rodada 320), num lugar só para a
  * Frente de Caixa e o celular ligarem com uma linha: a folha do pedido, a faixa de quando
  * ele está no carrinho e a janela de escolhas, que é a de cada tela (`Seletor`).
  *

@@ -1,4 +1,7 @@
-# Rodada 310: o cliente pede pela mesa, e a equipe confere antes de lançar
+# Rodada 320: o cliente pede pela mesa, e a equipe confere antes de lançar
+
+Nasceu como rodada 310. Outra sessão ficou com os números 310 a 319, e esta passou a se chamar 320; os números de migration (20270501) e
+de cenário (190) continuam os mesmos.
 
 ## 1. Escopo
 Na página do QR Code da mesa (rodada 301) o cliente vê o cardápio, mas para pedir ainda precisa do garçom com o bloco na mão. O
@@ -40,8 +43,9 @@ que muda:
   sem bateria não prende o pedido nem precisa avisar.
 - **Conferir ao lançar entra na frente das ações da tela, sem mexer dentro delas** (`useLancarConferindo`): Lançar pedido, Finalizar
   comanda e o Lançar e sair do PR 340, quando existir. Sem item de pedido da mesa no carrinho não há ida nenhuma ao banco.
-- **Sem internet na hora de lançar, segue.** O pedido foi pego com internet, e travar a venda seria pior. Quem quiser pegá-lo
-  depois lê quem está com ele. O caso extremo está no resíduo 1.
+- **Sem internet na hora de lançar, segue, se a marca não está em nenhuma comanda da tela.** O pedido foi pego com internet, e
+  travar a venda seria pior. Quem quiser pegá-lo depois lê quem está com ele. A marca que o tempo real já trouxe vale antes de
+  qualquer resposta do banco (Ajuste 1). O caso extremo está no resíduo 1.
 - **O preço é o do Lançar pedido**, do catálogo daquele instante. O banco grava nome e preço no envio só para mostrar. Se o preço
   mudou depois de o cardápio abrir, o cliente lê o total de verdade assim que manda.
 - **O que se pode pedir é o que está à vista, por construção.** O corpo da `cardapio_do_salao` saiu para `itens_do_salao`, igual linha a
@@ -52,8 +56,9 @@ que muda:
   novo: ele não vai em dobro.". Se ele mexeu na sacola nesse meio tempo, o que pôs fica, com o aviso.
 - **A chave do aparelho do cliente** são 128 bits sorteados no celular dele, uma por mesa. O banco guarda só a impressão (sha256,
   com a loja junto).
-- **As duas recusas de limite respondem igual** ("espere"): dizer "esta mesa já tem pedidos demais" contaria a um estranho com a foto
-  do QR Code o que há na mesa. A chave errada devolve lista vazia, haja ou não pedido de outra pessoa.
+- **As duas recusas de limite respondem igual** ("espere"), sem dizer o motivo. Isso não esconde a mesa: o limite da origem é bem
+  maior que o da mesa, e quem insiste deduz quantos pedidos esperam (resíduo 4). Os itens e quem mandou ninguém vê: a chave errada
+  devolve lista vazia, haja ou não pedido de outra pessoa.
 - **Limites:** oito pedidos à espera por mesa (cada pessoa da mesa pode mandar o seu), 40 em dez minutos por origem de rede ou duas
   vezes o número de mesas, contados à parte dos chamados, 20 itens diferentes, 20 de cada um, 120 letras de observação, o
   tamanho que o carrinho da Frente de Caixa já aceita.
@@ -184,23 +189,105 @@ dois imports, a linha `const tela = usePdvComPedidoDaMesa(usePdv({ notify }))`, 
 pela conferência, sem mudança (`usePdvComPedidoDaMesa.test.jsx`).
 
 ## 8. Resíduos e próximos passos
-1. **Lançado sem internet e lançado de novo por outro.** Quem pegou o pedido fica sem internet e lança para a fila do aparelho. Mais de um
-   minuto depois, outra pessoa, com internet, lê "Ana pegou às 20:15, falta lançar", e lança assim mesmo. Quando a fila sobe, os itens
-   estão nas duas. O aviso existe para isso não acontecer calado; impedir de vez pediria travar o lançamento sem internet.
+1. **Dois aparelhos que não se veem ainda podem lançar os dois.** A conferência tem duas provas: a resposta do banco, e a marca nas
+   comandas que este aparelho já recebeu. Só quando faltam as duas o pedido entra em duas comandas (ou duas vezes na mesma):
+   - quem pegou ficou sem internet e lançou para a fila do aparelho; mais de um minuto depois outra pessoa, com internet, lê "Ana
+     pegou às 20:15, falta lançar", e lança assim mesmo. Este tem aviso;
+   - o contrário: a outra pessoa lançou, e o aparelho de quem pegou primeiro não tem a comanda dela na tela e também não consegue
+     perguntar ao banco. Ou ela ainda não chegou (caiu a internet, ou só o tempo real), ou chegou, foi paga e já saiu da lista. Este
+     não tem aviso.
+   Impedir de vez pediria travar o lançamento sem internet, ou o banco recusar a marca repetida ao gravar a comanda, o que muda a
+   forma como a comanda é gravada. Fica para o dono decidir.
 2. **O item somado pela grade** a um que veio da mesa entra na mesma linha, com a observação do cliente, como já acontece com qualquer item
    com observação.
 3. **O cliente cancelar o pedido** antes de alguém pegar, e **escolher as opções** do produto, são os próximos passos naturais.
 4. **Quem tem a foto do QR Code** pode encher a mesa com oito pedidos falsos, e os de verdade esperam até alguém tocar em Não vou lançar. É
-   o mesmo risco do chamado; trocar o QR Code da mesa ou desligar a chave resolve.
+   o mesmo risco do chamado; trocar o QR Code da mesa ou desligar a chave resolve. Fazendo isso ele também **deduz quantos pedidos
+   daquela mesa esperavam** (oito menos os que entraram antes da recusa); não vê os itens nem quem mandou. Esconder também isso pede um
+   limite por aparelho e origem na mesma mesa, menor que o da mesa, e atrapalharia a família no mesmo Wi-Fi. Fica para o dono decidir.
 5. **Um canal ao vivo a mais por aparelho** no modo antigo do tempo real, como na rodada 301. Com o Broadcast ligado não há custo.
 6. **O celular do garçom sem combo na grade** (memory/bugs.md) continua: o combo só entra por aqui.
 7. **O Palm do Wi-Fi do caixa** (página da Ponte) não mostra os pedidos.
-8. **O cabeçalho da comanda em 960 px** corta o Cancelar comanda, já antes desta rodada.
+8. **O cabeçalho da comanda em 960 px** corta o Cancelar comanda, já antes desta rodada. **Com escolhas por fazer, a linha do carrinho ainda
+   fica cortada ou some** em janela com perto de 600 px de altura ou com menos de 800 de largura, e em 960x657 enquanto o aviso do que
+   ficou de fora está aberto (até o toque em Entendi). O Lançar pedido e o Finalizar comanda continuam inteiros em todas, e a linha volta
+   quando as escolhas acabam.
 9. **O manual do sistema** precisa contar: como ligar a chave (Configurações, Mesas, QR Code na mesa), o que o cliente vê, e "Quando a mesa
    manda um pedido" em Vendas e no Celular (Ver pedido, Pôr na comanda, escolher a opção, Não vou lançar).
 
+## Ajuste 1 da revisão (2026-12-25)
+Os dois obrigatórios e os seis menores foram reproduzidos antes de corrigir, e nenhum foi contestado.
+
+1. **A prova que já está na tela** (obrigatório). `conferirAntesDeLancar` procura a marca do pedido nas comandas de agora antes de ir ao banco,
+   e outra vez quando a resposta falha ou passa dos cinco segundos. Com a marca numa comanda, não lança: os itens saem do carrinho e a tela
+   diz em qual ela está, com a frase de sempre. Vale sem internet. Enquanto o lançamento grava, outro toque não confere: a comanda da tela
+   já tem a marca deste mesmo lançamento, e ela seria lida como a de outro.
+2. **Tirar do carrinho não é desistir do pedido** (obrigatório). No celular, só o Limpar carrinho larga o pedido inteiro. Tirar o último item pronto
+   mantém a faixa com o que falta escolher, como no computador. Como a faixa agora sobrevive ao carrinho vazio, duas coisas mudaram junto:
+   nada vai para a espera com escolha por fazer (o item escolhido depois se juntaria à espera sem a marca), e o pedido de outra mesa
+   espera, com a frase "Ainda falta escolher itens do pedido da Mesa 5. Termine, ou tire o que falta, na aba Pedido.". Sem ela, o
+   segundo pedido tirava o primeiro da tela calado.
+3. **Nada é lançado sem toque.** O toque guarda a comanda e os pedidos. A resposta atrasada só segue se a comanda aberta ainda é aquela e o carrinho
+   ainda tem os itens daqueles pedidos. A espera também é só daquela comanda: na outra, o botão não fica preso.
+4. **Duas abas do mesmo celular.** Vale a sacola mexida por último. Cada aba relê a guardada quando a outra grava, quando a pessoa volta para ela,
+   e antes de mexer, consultar ou mandar, então a chave e o número do envio nunca são trocados por vazio. Se o que estava à vista mudou, o Mandar
+   não manda: "Este pedido mudou em outra aba deste celular. Confira antes de mandar.". O que a outra põe no meio de um envio daqui também
+   fica: a resposta só tira o que foi. Escolher e escrever numa aba não faz a outra perguntar ao banco; mandar, sim.
+5. **A comanda sem mesa.** Escolhida pelo número na Frente de Caixa, ela abre a janela da mesa de sempre, com a mesa do pedido e o apelido dela já
+   escritos, vazia ou com itens. Também no modo balcão, em que a mesa costuma ser opcional: aqui ela é conhecida. Cancelar deixa o pedido na faixa.
+6. **O texto do limite** na migration, aqui (seção 3 e resíduo 4) e no PDV.md diz o que ele faz de verdade.
+7. **O painel com o QR Code desligado** troca o selo Ligado por "Com o QR Code desligado, o cliente não consegue pedir. Volta a valer quando você ligar o
+   QR Code.", e o recado de desligar a chave não diz mais que o cliente continua vendo o cardápio.
+8. **A tela baixa.** Até 820 px de altura, a lista do que falta escolher mostra dois itens e rola; em 960 px de largura com até 700 de altura, onde o
+   carrinho é uma aba, mostra um, porque com dois sobravam 20 px para o carrinho. Mostra um também enquanto o aviso do que ficou de fora
+   está aberto. O título passou a dizer quantos são: "Falta escolher 6 itens:".
+
+**Critérios novos**
+
+23. Com a marca do pedido já numa comanda da tela, Lançar e Finalizar não gravam quando a conferência falha por rede, por erro do banco, por
+    tempo, ou sem internet; os itens saem do carrinho e a tela diz em qual comanda estão. Prova: "nem duas vezes, com a prova já na tela" em
+    `PDVView.pedidoDaMesa.test.jsx`; "nem duas vezes, com a comanda do outro aparelho já na tela" em `MobilePage.pedidoDaMesa.test.jsx`; "a conferência
+    antes de lançar" em `usePdvComPedidoDaMesa.test.jsx`.
+24. No celular, tirar o único item pronto mantém a faixa com o que falta escolher, a escolha entra e é lançada; Limpar carrinho desiste de tudo; com
+    escolha por fazer, nada vai para a espera e o pedido de outra mesa não toma o lugar calado. Prova: "tirar do carrinho não é desistir do pedido" em `MobilePage.pedidoDaMesa.test.jsx`.
+25. A resposta que chega depois de a pessoa trocar de comanda não lança nada, e a outra comanda não fica presa. Prova: "a conferência demora, e a pessoa vai
+    para outra comanda" em `PDVView.pedidoDaMesa.test.jsx`; "a resposta que chega depois..." em `usePdvComPedidoDaMesa.test.jsx`; "o número da comanda mudou
+    enquanto..." em `MobilePage.pedidoDaMesa.test.jsx`.
+26. Com duas abas do mesmo celular, o que foi mandado por uma não vai de novo pela outra, adicionar por uma não apaga a chave nem o envio da outra, e a
+    resposta de um envio não apaga o que a outra pôs no meio dele. Prova:
+    "duas abas do mesmo celular" em `MesaPage.pedido.test.jsx`, e duas abas de verdade no Chromium (abaixo).
+27. A comanda sem mesa, vazia ou com itens, fica com a mesa do pedido; cancelar a janela não perde o pedido. Prova: "a comanda escolhida pelo número ainda
+    não tem mesa" em `PDVView.pedidoDaMesa.test.jsx`.
+28. Com o QR Code desligado, o painel não diz que o pedido pelo celular está ligado. Prova: "e, se já estava ligada, não diz que..." em `QrNaMesaPainel.test.jsx`.
+29. Com seis itens por escolher e o sino do Jarvas, em 1366x657 e em 960x657 o carrinho mostra ao menos a primeira linha do item, e os dois botões
+    aparecem inteiros, sem o sino por cima. Prova: medidas e imagens no Chromium (abaixo); `PedidoPorLancar.test.jsx`.
+
+**Resultado do ajuste.** 29 de 29 critérios em sim. 44 testes novos e 3 ampliados. Contra o código de antes do ajuste caem 42, pelo motivo certo:
+a gravação aconteceu quando não devia, a faixa sumiu, a chave guardada ficou vazia, o segundo pedido saiu. Os outros 5 guardam o que já
+funcionava e poderia quebrar com a mudança (a sacola mais velha não apaga a mais nova, Limpar carrinho desiste de tudo, um só não conta).
+Onze mutações do código novo, uma por vez, são todas acusadas.
+
+`npm run lint` sem erro; `npm test` 738 arquivos e 12252 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 3409 conferências, 0 falhas,
+com a migration aplicando duas vezes. Na migration e no cenário 190 só mudaram comentários e o nome de uma conferência.
+
+No Chromium, com o app de antes e o de agora:
+
+| Seis itens por escolher | Lista do carrinho | Lançar pedido | Finalizar comanda | Sino do Jarvas |
+|---|---|---|---|---|
+| 1366x657, antes | 5 px | até y=583 | até y=639 | não cobre botão |
+| 1366x657, agora | 95 px | até y=583 | até y=639 | não cobre botão |
+| 960x657, antes | 0 px | até y=655, com o sino na ponta | de y=663 a 712, fora da tela | cobre o Lançar pedido |
+| 960x657, agora | 70 px | até y=585 | até y=641 | não cobre botão |
+
+Sem o sino as alturas são as mesmas, e o Finalizar comanda ocupa a largura toda. Com dois itens fora da venda, até o toque em Entendi, a lista
+tem 79 px em 1366x657 e 4 px em 960x657 (resíduo 8).
+
+Duas abas de verdade, no mesmo celular: antes, mandar na segunda deixava a primeira com "Ver pedido (1)", e adicionar um Refri por ela apagava a
+chave e mandava outro pedido com o Chope repetido, com outra chave. Agora a primeira passa sozinha a "Pedido enviado às 20:14", a chave
+continua guardada, e o banco fica com 1 Chope num pedido e 1 Refri no outro, da mesma chave.
+
 ## Resultado do build (2026-12-25)
-22 de 22 critérios em sim. Vistos falhando antes, pelo motivo certo: no cenário 190, sem a migration, "function
+22 de 22 critérios em sim (os de antes do ajuste). Vistos falhando antes, pelo motivo certo: no cenário 190, sem a migration, "function
 public.mesa_pedir(text, text, text, jsonb) does not exist"; no app, os 21 testes da Frente de Caixa e os 7 do celular caíram por não
 haver folha nem Pôr na comanda, 16 da página do cliente por não haver Adicionar, e os das regras por o módulo não existir. O caso da
 comanda paga enquanto o banco respondia foi achado na releitura, e o teste falha com a tela de quando a pessoa tocou.

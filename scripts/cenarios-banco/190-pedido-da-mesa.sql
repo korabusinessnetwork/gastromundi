@@ -1,4 +1,4 @@
--- Cenários da 20270501 (rodada 310): o cliente manda o pedido pela página da mesa, e a
+-- Cenários da 20270501 (rodada 320): o cliente manda o pedido pela página da mesa, e a
 -- equipe confere, põe no carrinho e lança pelo caminho de sempre.
 --
 -- O que se confere aqui:
@@ -287,7 +287,7 @@ GRANT ALL ON r190 TO anon, authenticated;
 SET LOCAL ROLE anon;
 SELECT teste.conferir((SELECT bool_and(teste.pede190('p' || n, 'e' || n) ->> 'resultado' = 'enviado') FROM generate_series(1, 8) n), '3. oito pessoas da mesma mesa mandam cada uma o seu');
 INSERT INTO r190 SELECT 'mesa cheia', teste.pede190('estranho', 'e9');
-SELECT teste.conferir((SELECT v = '{"resultado": "espere", "fora": [], "pedidos": []}'::jsonb FROM r190 WHERE etapa = 'mesa cheia'), '3. o nono espera a equipe resolver algum, e a resposta não diz que há pedido na mesa');
+SELECT teste.conferir((SELECT v = '{"resultado": "espere", "fora": [], "pedidos": []}'::jsonb FROM r190 WHERE etapa = 'mesa cheia'), '3. o nono espera a equipe resolver algum, e a resposta não diz o motivo nem mostra pedido de ninguém');
 SELECT teste.conferir(teste.pede190('p1', 'e10', p_mesa => '6') ->> 'resultado' = 'enviado', '3. a mesa ao lado não paga por ela');
 RESET ROLE;
 UPDATE public.pedidos_da_mesa SET situacao = 'recusado' WHERE envio = teste.chave190('e1');
