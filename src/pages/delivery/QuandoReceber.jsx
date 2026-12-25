@@ -9,7 +9,7 @@
 // A lista vem pronta do servidor, na hora da loja. Se ela esvazia com a folha na
 // tela, a folha diz qual dos dois foi: a loja abriu, ou parou de agendar.
 //
-// Na loja que limita os pedidos por horário (rodada 311), o cheio continua no lugar
+// Na loja que limita os pedidos por horário (rodada 321), o cheio continua no lugar
 // dele, escrito "lotado" e sem toque: sumir da lista faria a pessoa procurar.
 // ──────────────────────────────────────────────────────────────────
 import { useState } from "react";

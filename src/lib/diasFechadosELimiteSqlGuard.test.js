@@ -1,4 +1,4 @@
-// Guarda da 20270502 (rodada 311): os dias em que a loja não abre e o limite de pedidos
+// Guarda da 20270502 (rodada 321): os dias em que a loja não abre e o limite de pedidos
 // agendados por horário.
 //
 // Cinco funções que já estavam em produção foram copiadas da última definição para
@@ -54,16 +54,35 @@ describe("a migration", () => {
 
   it("espera pouco pela tabela, e só acrescenta: nenhuma coluna sai", () => {
     expect(SQL).toContain("set_config('lock_timeout', '500ms', true)");
-    expect(SQL).not.toMatch(/DROP (COLUMN|TABLE|FUNCTION|POLICY)/);
+    expect(SQL).not.toMatch(/DROP (COLUMN|TABLE|FUNCTION)/);
     expect(enxuto(SQL)).toContain("ADD COLUMN IF NOT EXISTS dias_fechados jsonb NOT NULL DEFAULT '[]'::jsonb, ADD COLUMN IF NOT EXISTS agendar_limite smallint;");
   });
 
   it("a coluna confere cada item da lista, e que as duas datas existem no calendário", () => {
     const regra = enxuto(SQL).match(/ADD CONSTRAINT config_delivery_dias_fechados_valido CHECK \((.*?) ELSE false END\)/)?.[1] ?? "";
-    // No modo strict, a lista dentro da lista não passa por ser desembrulhada.
+    // No modo strict, a lista dentro da lista não passa por ser desembrulhada. O ano vai
+    // de 1000 em diante: no 0000 o banco aceita o 31 de fevereiro.
     expect(regra).toContain("jsonb_array_length(dias_fechados) = jsonb_array_length(jsonb_path_query_array(dias_fechados, 'strict $[*] ? (");
-    expect([...regra.matchAll(/@\.(\w+) like_regex "\^\[0-9\]\{4\}-\(0\[1-9\]\|1\[0-2\]\)-\(0\[1-9\]\|\[12\]\[0-9\]\|3\[01\]\)\$"/g)].map((x) => x[1])).toEqual(["de", "ate"]);
+    expect([...regra.matchAll(/@\.(\w+) like_regex "\^\[1-9\]\[0-9\]\{3\}-\(0\[1-9\]\|1\[0-2\]\)-\(0\[1-9\]\|\[12\]\[0-9\]\|3\[01\]\)\$"/g)].map((x) => x[1])).toEqual(["de", "ate"]);
     expect(regra).toContain('@.de.datetime("YYYY-MM-DD") <= @.ate.datetime("YYYY-MM-DD")');
+  });
+
+  it("gravar em config_delivery exige a gestão ativa agora: os dias marcados fecham o cardápio por meses", () => {
+    const quem = "\\(public\\.gestao_ativa_no_cadastro\\(\\) OR public\\.is_super_admin\\(\\) IS TRUE\\)";
+    const regras = { insert: `WITH CHECK ${quem}`, update: `USING ${quem}\\s+WITH CHECK ${quem}`, delete: `USING ${quem}` };
+    for (const [comando, regra] of Object.entries(regras)) {
+      const nome = `config_delivery_${comando}_so_gestao_ativa ON public\\.config_delivery`;
+      expect(SQL, comando).toMatch(new RegExp(`DROP POLICY IF EXISTS ${nome};\\s+CREATE POLICY ${nome} AS RESTRICTIVE FOR ${comando.toUpperCase()}\\s+${regra};`));
+    }
+    // A leitura continua de todos os cargos, e ninguém tira as travas depois.
+    const daquiEmDiante = migracoes().filter((f) => f >= `${NOME}.sql`).map((f) => semComentario(ler(f))).join("\n");
+    expect([...daquiEmDiante.matchAll(/(?:CREATE|DROP|ALTER) POLICY (?:IF EXISTS )?"?(\w+)"?\s+ON (?:public\.)?config_delivery\b/g)].map((m) => m[1]))
+      .toEqual(["insert", "update", "delete"].flatMap((c) => Array(2).fill(`config_delivery_${c}_so_gestao_ativa`)));
+    // Espera curta: quem abre o cardápio espera junto com a migration.
+    const trava = SQL.slice(SQL.indexOf("DO $travas$"), SQL.indexOf("$travas$;"));
+    expect(trava).toMatch(/set_config\('lock_timeout', '500ms', true\);\s+LOCK TABLE public\.config_delivery IN ACCESS EXCLUSIVE MODE;/);
+    expect(trava).toMatch(/set_config\('lock_timeout', v_espera, true\);\s+END;\s*$/);
+    expect(readFileSync(join(RAIZ, "supabase/schema.sql"), "utf8")).toContain("config_delivery_{insert,update,delete}_so_gestao_ativa");
   });
 
   it("os números do limite são os da tela, nos dois lugares", () => {

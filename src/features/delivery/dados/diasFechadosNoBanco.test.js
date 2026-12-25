@@ -1,4 +1,4 @@
-// Rodada 311. Marcar e tirar um dia em que a loja não abre: a lista é relida do banco
+// Rodada 321. Marcar e tirar um dia em que a loja não abre: a lista é relida do banco
 // antes de gravar, e vai só ela (com o aberto que o horário pede para agora). O app
 // sobe antes da migration 20270502: com o banco sem as colunas, o resto da
 // configuração continua lendo e gravando.
@@ -50,6 +50,12 @@ describe("marcar e tirar dias", () => {
     const banco = instalar({ horario: { ...HORARIO, auto: false } });
     await marcar(NATAL);
     expect(chaves(banco.escritas[0])).toEqual(["dias_fechados", "tenant_id", "updated_at"]);
+  });
+
+  it("quem pediu saiu enquanto o banco respondia: nada é gravado com o login de outra pessoa", async () => {
+    const banco = instalar();
+    await expect(marcar(NATAL, { aindaPode: () => false })).resolves.toMatchObject({ mudou: false, data: null, error: { code: "sessao_mudou" } });
+    expect(banco.escritas).toEqual([]);
   });
 
   it("o dia que outro aparelho marcou depois que a tela abriu não se perde", async () => {

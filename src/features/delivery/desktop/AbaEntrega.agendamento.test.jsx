@@ -116,6 +116,8 @@ describe("aba Entrega, agendar com a loja fechada", () => {
     expect(screen.getByText(/Deixe o sistema aberto em pelo menos um aparelho, com o login do caixa ou da gerência\./)).toBeInTheDocument();
     expect(screen.getByText(/Vai fechar em um feriado, ou tirar férias\? Marque os dias, e ninguém agenda para eles\./)).toBeInTheDocument();
     expect(screen.queryByText(/Desligue esta chave antes/)).toBeNull();
+    // Todo link desta chave é um botão da tela: sem a cor de um deles, sai no azul do navegador.
+    expect(screen.getByRole("link", { name: "Marcar os dias" })).toHaveClass("delivery-view__btn--secundario");
     await userEvent.click(screen.getByRole("link", { name: "Marcar os dias" }));
     expect(screen.getByText("Tela /app/configuracoes?aba=delivery")).toBeInTheDocument();
   });
@@ -127,7 +129,7 @@ describe("aba Entrega, agendar com a loja fechada", () => {
     expect(screen.queryByRole("link", { name: "Marcar os dias" })).toBeNull();
   });
 
-  // Rodada 311.
+  // Rodada 321.
   it("o limite por horário nasce sem limite, e trocar grava só ele", async () => {
     const banco = instalar({ agendar_dias: 1 });
     await abrir();

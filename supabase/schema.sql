@@ -1584,8 +1584,8 @@ CREATE TABLE public.config_delivery (
                               CHECK (agendar_dias IS NULL OR agendar_dias IN (1, 3, 7)),
   -- 20270502: os dias em que a loja não abre, em períodos {"de", "ate"}
   -- (AAAA-MM-DD, os dois inclusive), até sessenta. Só valem com o horário automático
-  -- ligado. O CHECK (config_delivery_dias_fechados_valido, na migration) confere a forma e
-  -- que as datas existem.
+  -- ligado. O CHECK (config_delivery_dias_fechados_valido, na migration) confere a forma, que
+  -- as datas existem e o ano de 1000 em diante.
   dias_fechados             jsonb NOT NULL DEFAULT '[]',
   -- 20270502: quantos pedidos agendados cabem no mesmo horário; nulo é sem limite.
   agendar_limite            smallint CONSTRAINT config_delivery_agendar_limite_valido
@@ -2190,6 +2190,9 @@ CREATE TABLE public.vigia_conferencias (
 -- produto_grupos / grupo_subgrupos → leitura PÚBLICA (anon) filtrada pelo
 --   slug do tenant, para o cardápio abrir sem login ; escrita só gerência
 --   do próprio tenant.
+--   20270502: config_delivery_{insert,update,delete}_so_gestao_ativa (RESTRICTIVE, a mesma da
+--   20270331): só com gestao_ativa_no_cadastro(), porque os dias fechados que o desligado marcasse
+--   com o token antigo fechariam o cardápio por meses ; o super-admin não é barrado
 -- delivery_pedidos / delivery_pedido_itens → insert público (o cliente faz
 --   o pedido sem conta) ; leitura e update só pelo tenant dono.
 -- delivery_entregadores (20260919) → PERMISSIVE leitura p/ authenticated +

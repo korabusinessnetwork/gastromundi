@@ -392,7 +392,7 @@ describe("o horário escolhido deixa de valer", () => {
   });
 });
 
-// Rodada 311: a loja aceita um número de pedidos por horário.
+// Rodada 321: a loja aceita um número de pedidos por horário.
 describe("o horário lota", () => {
   const LOTOU = { data: null, error: { code: "GMV02", details: "lotado", message: "Esse horário acabou de lotar. Escolha outro horário para agendar." } };
   const cheio = (janelas, lotados) => ({ ...FECHADA, abertura: { ...ABERTURA, janelas, lotados } });

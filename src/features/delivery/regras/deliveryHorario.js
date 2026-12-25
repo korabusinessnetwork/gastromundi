@@ -123,10 +123,10 @@ export function normalizarHorario(bruto) {
   };
 }
 
-const DIA_ISO = /^\d{4}-\d{2}-\d{2}$/;
+const DIA_ISO = /^[1-9]\d{3}-\d{2}-\d{2}$/;
 
 /**
- * "AAAA-MM-DD" de um dia que existe. O ano com um número a mais ("20277-01-15", que o
+ * "AAAA-MM-DD" de um dia que existe, com o ano de 1000 em diante, como o banco cobra. O ano com um número a mais ("20277-01-15", que o
  * campo de data do navegador entrega) e o 31 de fevereiro não são dia nenhum: a conta de
  * dias com eles dá NaN, e escrever a data em palavras quebraria a tela.
  * @param {*} dia

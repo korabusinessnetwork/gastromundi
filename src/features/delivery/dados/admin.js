@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { sessaoMudou } from "@/context/sessaoMudou";
 import { hojeLocalISO } from "@/utils/datas";
 import { produtosParaImportar, sanitizarCamposConfig, aplicarMudancaDeFaixa } from "../regras/admin";
 import { deliveryDeveEstarAberto } from "../regras/deliveryHorario";
@@ -15,7 +16,7 @@ const COLUNAS_CONFIG_ANTES_DA_20270308 =
   "tenant_id, aberto, pedido_minimo, tempo_preparo_min, horario, faixas_taxa, origem_lat, origem_lng, endereco_origem, endereco_origem_bloqueado, permite_retirada, whatsapp_no_aceite, aceite_automatico, espelhar_desabilitado, sincronizar_automatico, updated_at";
 
 // O WhatsApp da loja (rodada 250) nasce na 20270308, os dias do agendamento (rodada
-// 300) na 20270420, e o limite por horário com os dias fechados (rodada 311) na
+// 300) na 20270420, e o limite por horário com os dias fechados (rodada 321) na
 // 20270502. A Vercel publica o app a cada push na main, e a
 // migration é aplicada no Supabase depois: nesse intervalo, pedir a coluna nova
 // faz o banco recusar a consulta inteira, e todas as telas que leem esta
@@ -145,7 +146,7 @@ export async function mudarFaixaDeTaxa(tenantId, mudanca) {
 }
 
 /**
- * Marca ou tira um período em que a loja não abre (rodada 311). A lista é relida do
+ * Marca ou tira um período em que a loja não abre (rodada 321). A lista é relida do
  * banco na hora e a mudança é aplicada sobre ela, como em mudarFaixaDeTaxa: o dia que
  * outro aparelho marcou não se perde. Com o horário automático governando, vai junto o
  * `aberto` que ele pede para agora: marcar hoje já fecha a loja no painel.
@@ -156,11 +157,13 @@ export async function mudarFaixaDeTaxa(tenantId, mudanca) {
  *
  * @param {string} tenantId
  * @param {{acao: "marcar"|"tirar", periodo: {de: string, ate: string}}} mudanca
- * @param {{temLinha?: boolean}} [opcoes] a tela já leu a configuração desta loja
+ * @param {{temLinha?: boolean, aindaPode?: () => boolean}} [opcoes] `temLinha`: a tela já
+ *   leu a configuração desta loja. `aindaPode`: quem pediu continua logado (rodada 235),
+ *   perguntado depois da leitura, para não gravar com o login de outra pessoa
  * @returns {{ data: object|null, error: any, mudou: boolean }} `data` é a linha como
  *   ficou no banco; `mudou` falso, sem erro, é que não havia o que gravar
  */
-export async function mudarDiasFechados(tenantId, mudanca, { temLinha = false } = {}) {
+export async function mudarDiasFechados(tenantId, mudanca, { temLinha = false, aindaPode = () => true } = {}) {
   if (!tenantId) return { data: null, error: new Error("tenant ausente"), mudou: false };
   const { data: lida, error: falha } = await carregarConfigDelivery();
   if (falha) return { data: null, error: falha, mudou: false };
@@ -169,6 +172,7 @@ export async function mudarDiasFechados(tenantId, mudanca, { temLinha = false } 
   }
   const dias = aplicarMudancaDeDias(lida?.dias_fechados, mudanca, hojeLocalISO());
   if (dias === null) return { data: lida, error: null, mudou: false };
+  if (!aindaPode()) return { data: null, error: sessaoMudou("Nada foi salvo"), mudou: false };
   const aberto = deliveryDeveEstarAberto(lida?.horario, new Date(), dias);
   const { data, error } = await atualizarConfigDelivery(tenantId, { dias_fechados: dias, ...(aberto === null ? {} : { aberto }) });
   return { data, error, mudou: !error };

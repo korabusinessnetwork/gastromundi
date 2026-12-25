@@ -1,6 +1,6 @@
 -- ══════════════════════════════════════════════════════════════════
 -- 20270502 · Dias em que a loja não abre e limite de pedidos agendados por
---            horário (rodada 311, specs/dias-fechados-e-limite-por-horario.md)
+--            horário (rodada 321, specs/dias-fechados-e-limite-por-horario.md)
 --
 -- O QUE FALTAVA
 -- Com o horário automático e o agendamento ligados (20270420), o cliente marcava
@@ -27,6 +27,9 @@
 --    A vitrine na versão anterior não conhece a chave e não oferece o cheio.
 -- 6. criar_pedido_delivery (a da 20270420): conta o horário dentro da fila da loja,
 --    que já existia, e recusa o que passaria do limite.
+-- 7. Gravar em config_delivery passa a exigir a gestão ativa agora no cadastro (seção
+--    9): quem foi desligado marcava meses de dias fechados com o acesso antigo, e o que
+--    ele gravou ficava.
 --
 -- O QUE É O DIA FECHADO
 -- É a abertura daquele dia que não acontece. A faixa que começou na véspera e
@@ -43,12 +46,13 @@
 --   nada, e o cardápio continua fechado.
 --
 -- RLS: nenhuma tabela nova. As duas colunas entram em config_delivery, que já tem a
--- RESTRICTIVE de isolamento, e só a gestão ativa da loja grava. As funções de
--- dentro ficam fechadas para a API.
+-- RESTRICTIVE de isolamento e ganha as três travas da gestão ativa (seção 9). As
+-- funções de dentro ficam fechadas para a API.
 --
 -- ORDEM DE PUBLICAÇÃO: o app antes, a migration depois. Ver o spec, seção 7.
 --
--- Precisa da 20260903 e da 20270420. Idempotente.
+-- Precisa da 20260903, da 20270420 e da 20270313, já aplicadas: a gestão ativa é a
+-- função desta última. Idempotente.
 -- ══════════════════════════════════════════════════════════════════
 
 -- ── 1. As colunas ──────────────────────────────────────────────────
@@ -60,7 +64,8 @@
 -- a do calendário, e nenhuma leitura converte nada. A regra é a mesma do app
 -- (normalizarDiasFechados): todo item da lista é um período de duas datas em ordem, e
 -- as duas existem. O .datetime recusa o 31 de fevereiro, e a forma recusa o dia e o
--- mês 00, que ele leria como 01.
+-- mês 00, que ele leria como 01, e o ano antes do 1000: no 0000 ele aceita até o 31 de
+-- fevereiro, e o período fecharia o cardápio sem aparecer em nenhuma tela da loja.
 DO $colunas$
 DECLARE
   v_espera text := current_setting('lock_timeout');
@@ -78,8 +83,8 @@ BEGIN
     CHECK (CASE WHEN jsonb_typeof(dias_fechados) = 'array'
              THEN jsonb_array_length(dias_fechados) <= 60
                   AND jsonb_array_length(dias_fechados) = jsonb_array_length(jsonb_path_query_array(dias_fechados, 'strict $[*] ? (
-                        @.de like_regex "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
-                        && @.ate like_regex "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+                        @.de like_regex "^[1-9][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+                        && @.ate like_regex "^[1-9][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
                         && @.de.datetime("YYYY-MM-DD") <= @.ate.datetime("YYYY-MM-DD"))'))
              ELSE false END),
     ADD CONSTRAINT config_delivery_agendar_limite_valido
@@ -1386,6 +1391,45 @@ $$;
 
 REVOKE ALL ON FUNCTION public.criar_pedido_delivery(text, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.criar_pedido_delivery(text, jsonb) TO anon, authenticated, service_role;
+
+-- ── 9. Quem grava em config_delivery ─────────────────────────────
+-- Os dias fechados fecham o cardápio por meses, e a regra de escrita de config_delivery
+-- olha só o cargo do token, que vale por até uma hora depois de a pessoa ser desligada ou
+-- rebaixada. As três regras RESTRICTIVE são as da 20270331, com o mesmo nome e a mesma
+-- guarda, por cima das que já existem: nenhuma muda, e ninguém passa a poder mais.
+-- O que continua igual: a leitura; o caixa e o garçom, que já não gravavam; o cardápio e
+-- o pedido, que só leem, por funções SECURITY DEFINER; o servidor, que semeia o endereço
+-- da loja que nasce pelo Console; e a loja apagada, que leva a linha em cascata. Nenhuma
+-- função do banco grava nesta tabela. Provado no cenário 191, bloco 6.
+--
+-- Criar regra pede a tabela só para si, e a espera é de no máximo meio segundo, como na
+-- seção 1: enquanto a migration espera, quem abre o cardápio espera junto. Se vier
+-- "canceling statement due to lock timeout", é só rodar de novo.
+DO $travas$
+DECLARE
+  v_espera text := current_setting('lock_timeout');
+BEGIN
+  PERFORM set_config('lock_timeout', '500ms', true);
+  LOCK TABLE public.config_delivery IN ACCESS EXCLUSIVE MODE;
+
+  -- Ligada desde a 20260804, num laço que não diz o nome da tabela: sem ela, regra
+  -- nenhuma vale, e o guarda cobra o nome escrito.
+  ALTER TABLE public.config_delivery ENABLE ROW LEVEL SECURITY;
+
+  DROP POLICY IF EXISTS config_delivery_insert_so_gestao_ativa ON public.config_delivery;
+  CREATE POLICY config_delivery_insert_so_gestao_ativa ON public.config_delivery AS RESTRICTIVE FOR INSERT
+    WITH CHECK (public.gestao_ativa_no_cadastro() OR public.is_super_admin() IS TRUE);
+  DROP POLICY IF EXISTS config_delivery_update_so_gestao_ativa ON public.config_delivery;
+  CREATE POLICY config_delivery_update_so_gestao_ativa ON public.config_delivery AS RESTRICTIVE FOR UPDATE
+    USING (public.gestao_ativa_no_cadastro() OR public.is_super_admin() IS TRUE)
+    WITH CHECK (public.gestao_ativa_no_cadastro() OR public.is_super_admin() IS TRUE);
+  DROP POLICY IF EXISTS config_delivery_delete_so_gestao_ativa ON public.config_delivery;
+  CREATE POLICY config_delivery_delete_so_gestao_ativa ON public.config_delivery AS RESTRICTIVE FOR DELETE
+    USING (public.gestao_ativa_no_cadastro() OR public.is_super_admin() IS TRUE);
+
+  PERFORM set_config('lock_timeout', v_espera, true);
+END;
+$travas$;
 
 -- ── Conferência ───────────────────────────────────────────────────
 -- Nada aqui escreve em tabela. Comentário fica de fora da busca no texto das

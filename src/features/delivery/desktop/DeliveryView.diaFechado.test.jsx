@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Rodada 311. O painel abre e fecha o delivery sozinho pelo horário: no dia em que a loja
+// Rodada 321. O painel abre e fecha o delivery sozinho pelo horário: no dia em que a loja
 // não abre ele tem de concordar com o banco, e não brigar com ele. E diz por que está
 // fechado, porque com o relógio dentro do horário pareceria defeito.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -38,11 +38,12 @@ afterEach(() => vi.useRealTimers());
 async function montar(em, linha) {
   vi.setSystemTime(new Date(em));
   const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", horario: HORARIO, dias_fechados: [NATAL], ...linha });
-  render(<DeliveryView notify={vi.fn()} />, { wrapper: MemoryRouter });
+  render(<DeliveryView notify={notify} />, { wrapper: MemoryRouter });
   await screen.findByText(/no automático|dia marcado/);
   await act(async () => {});
   return banco;
 }
+const notify = vi.fn();
 const passar = (ms) => act(async () => { vi.advanceTimersByTime(ms); });
 
 describe("o painel no dia em que a loja não abre", () => {
@@ -96,5 +97,35 @@ describe("o painel no dia em que a loja não abre", () => {
     await passar(65_000);
     expect(banco.escritas).toEqual([]);
     expect(await screen.findByText("Hoje não abre, dia marcado")).toBeInTheDocument();
+  });
+});
+
+// O banco só aceita gravação da gestão ativa agora (20270502). Quem foi desligado com o
+// painel aberto continua com o acesso antigo por até uma hora.
+describe("o painel de quem foi desligado, na hora de abrir ou fechar sozinho", () => {
+  const tentativas = () => supabase.calls.filter((c) => c.table === "config_delivery" && c.method === "upsert").length;
+  const recusar = (banco, error) => supabase.setTableHandler("config_delivery", ({ method }) => (method === "select"
+    ? { data: { ...banco.linha }, error: null } : { data: null, error }));
+
+  it("recusado uma vez, não fica tentando nem lendo a cada volta, e não mostra erro", async () => {
+    const banco = await montar("2027-12-26T20:59:30Z", { aberto: false }); // 17:59
+    recusar(banco, { code: "42501", message: 'new row violates row-level security policy for table "config_delivery"' });
+    await passar(35_000);
+    expect(tentativas()).toBe(1);
+    const leituras = supabase.calls.length;
+    for (let volta = 0; volta < 10; volta += 1) await passar(30_000);
+    expect(tentativas()).toBe(1);
+    expect(supabase.calls.length).toBe(leituras);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("a falha de conexão continua tentando, e abre quando a internet volta", async () => {
+    const banco = await montar("2027-12-26T20:59:30Z", { aberto: false });
+    recusar(banco, { code: "", message: "TypeError: Failed to fetch" });
+    await passar(65_000);
+    expect(tentativas()).toBeGreaterThan(0);
+    const deVolta = instalarConfigDeliveryFalsa(supabase, { ...banco.linha });
+    await passar(35_000);
+    await vi.waitFor(() => expect(deVolta.linha.aberto).toBe(true));
   });
 });

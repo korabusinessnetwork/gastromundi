@@ -2,7 +2,7 @@ import { partesNoFuso } from "@/utils/datas";
 import { DIAS_SEMANA, deliveryDeveEstarAberto, ehDiaDoCalendario, normalizarDiasFechados, normalizarHorario, paraMinutos } from "./deliveryHorario";
 
 // ──────────────────────────────────────────────────────────────────
-// Os dias em que a loja não abre (rodada 311, migration 20270502): feriado, folga,
+// Os dias em que a loja não abre (rodada 321, migration 20270502): feriado, folga,
 // férias. Moram em config_delivery.dias_fechados, em períodos { de, ate }
 // ("AAAA-MM-DD", os dois inclusive), no calendário da loja.
 //
@@ -190,7 +190,34 @@ export function fechaAgora(config, periodo, agora = new Date()) {
   return aberto(marcados) === true && aberto([...marcados, periodo]) === false;
 }
 
+/**
+ * Como o delivery ficou depois de marcar o período, pela linha que o banco devolveu. A
+ * cópia da tela não serve: outro aparelho pode ter ligado ou desligado o horário
+ * automático depois que ela abriu.
+ *   • "fechado": o automático governa e fechou por causa deste período;
+ *   • "aberto no manual": hoje está no período e o delivery continua recebendo, porque
+ *     no controle manual quem fecha é a pessoa;
+ *   • "": nada a dizer do delivery de agora.
+ * @param {*} linha linha de config_delivery, como o banco devolveu
+ * @param {{de: string, ate: string}} periodo
+ * @param {Date} [agora]
+ */
+export function comoFicouAgora(linha, periodo, agora = new Date()) {
+  const peloHorario = deliveryDeveEstarAberto(linha?.horario, agora);
+  if (peloHorario === null) {
+    const { dia } = partesNoFuso(agora);
+    return linha?.aberto === true && periodo.de <= dia && dia <= periodo.ate ? "aberto no manual" : "";
+  }
+  const este = deliveryDeveEstarAberto(linha.horario, agora, [periodo]);
+  return peloHorario && este === false && linha.aberto === false ? "fechado" : "";
+}
+
 // ── Os pedidos agendados ───────────────────────────────────────────
+
+/** "2 pedidos já estão agendados para esses dias", no singular quando é um só. */
+export function textoDosAgendados(quantos, umDia) {
+  return `${quantos === 1 ? "1 pedido já está agendado" : `${quantos} pedidos já estão agendados`} para ${umDia ? "esse dia" : "esses dias"}`;
+}
 
 /** Alguma faixa entra na madrugada do dia seguinte? */
 export function temNoiteQueVira(horario) {

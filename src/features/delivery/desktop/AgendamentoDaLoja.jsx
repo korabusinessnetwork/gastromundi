@@ -11,7 +11,7 @@ import "./AgendamentoDaLoja.css";
  * A chave "Agendar com a loja fechada", na aba Entrega (rodada 300). Uma coluna
  * só guarda as duas respostas: agendar_dias nulo é desligado, e 1, 3 ou 7 é até
  * quando o cliente pode marcar. Ligada, pergunta também quantos pedidos cabem no
- * mesmo horário e diz onde se marcam os dias em que a loja não abre (rodada 311).
+ * mesmo horário e diz onde se marcam os dias em que a loja não abre (rodada 321).
  *
  * Intuitivo porque a chave não deixa errar: sem o horário automático preenchido
  * (é dele que saem os horários do cliente) ela não liga, diz o que falta e leva
@@ -139,7 +139,7 @@ export default function AgendamentoDaLoja({ config, readOnly, podeConfigurar, se
                       : "Peça ao administrador para marcar os dias em Configurações, Delivery, e ninguém agenda para eles."}
                   </span>
                   {podeConfigurar && (
-                    <Link className="delivery-view__btn delivery-view__btn--sm agendamento-loja__ir" to="/app/configuracoes?aba=delivery">
+                    <Link className="delivery-view__btn delivery-view__btn--sm delivery-view__btn--secundario agendamento-loja__ir" to="/app/configuracoes?aba=delivery">
                       Marcar os dias
                     </Link>
                   )}

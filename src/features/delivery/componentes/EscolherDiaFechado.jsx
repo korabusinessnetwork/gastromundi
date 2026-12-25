@@ -8,7 +8,8 @@ const VAZIO = { de: "", ate: "" };
  * A data escolhida à mão, para o feriado da cidade, a folga ou as férias. Fechado, é um
  * botão. O segundo campo só serve a quem fecha mais de um dia, e diz isso. O botão de
  * marcar escreve o que vai acontecer, então a data trocada se vê antes de gravar, e o
- * dia que fecharia o delivery aberto agora pergunta antes.
+ * dia que fecharia o delivery aberto agora pergunta antes. O recado do que aconteceu fica
+ * aqui: embaixo dos botões quando não foi, e no lugar do formulário, que fecha, quando foi.
  *
  * O máximo nos campos não é só o fim do calendário: sem ele, o navegador aceita ano de
  * seis números.
@@ -19,43 +20,57 @@ const VAZIO = { de: "", ate: "" };
  * @param {(periodo: {de: string, ate: string}) => boolean} props.fechaAgora
  * @param {(periodo: {de: string, ate: string}) => Promise<boolean>} props.onMarcar
  *   verdadeiro quando gravou
+ * @param {boolean} props.perguntando a pergunta aberta no cartão é a desta data
+ * @param {(sim: boolean) => void} props.onPerguntar
+ * @param {React.ReactNode} props.resposta o recado do último toque daqui, ou null
+ * @param {() => void} props.onDispensar o recado não é mais do que está na tela
  */
-export default function EscolherDiaFechado({ hoje, salvando, fechaAgora, onMarcar }) {
+export default function EscolherDiaFechado({ hoje, salvando, fechaAgora, onMarcar, perguntando, onPerguntar, resposta, onDispensar }) {
   const id = useId();
   const [aberto, setAberto] = useState(false);
   const [datas, setDatas] = useState(VAZIO);
-  const [perguntando, setPerguntando] = useState(false);
   const { periodo, erro } = periodoEscolhido(datas, hoje);
   // O ano digitado com um número a mais fica "0277" no campo, igual ao que ainda está
   // sendo escrito: o botão diz onde olhar, sem acusar quem está no meio da data.
   const anoPelaMetade = Boolean(datas.de) && !periodo && !erro;
 
+  const abrir = () => {
+    onDispensar();
+    setAberto(true);
+  };
   if (!aberto) {
     return (
-      <button type="button" className="dias-fechados__botao dias-fechados__abrir" onClick={() => setAberto(true)} disabled={salvando}>
-        Escolher outra data
-      </button>
+      <>
+        {resposta}
+        <button type="button" className="dias-fechados__botao dias-fechados__abrir" onClick={abrir} disabled={salvando}>
+          Escolher outra data
+        </button>
+      </>
     );
   }
 
   const fechar = () => {
     setAberto(false);
     setDatas(VAZIO);
-    setPerguntando(false);
+    onPerguntar(false);
+  };
+  const desistir = () => {
+    onDispensar();
+    fechar();
   };
   const mudarData = (campo) => (e) => {
     const { value } = e.target;
     setDatas((d) => ({ ...d, [campo]: value }));
-    setPerguntando(false);
+    onPerguntar(false);
   };
   const marcar = async () => {
-    setPerguntando(false);
+    onPerguntar(false);
     if (await onMarcar(periodo)) fechar();
   };
   const tocarEmMarcar = (e) => {
     e.preventDefault();
     if (!periodo) return;
-    if (fechaAgora(periodo)) setPerguntando(true);
+    if (fechaAgora(periodo)) onPerguntar(true);
     else marcar();
   };
 
@@ -92,11 +107,14 @@ export default function EscolherDiaFechado({ hoje, salvando, fechaAgora, onMarca
         <button type="submit" className="dias-fechados__botao dias-fechados__botao--principal" disabled={!periodo || salvando}>
           {salvando ? "Salvando…" : periodo ? `Marcar ${textoDoPeriodo(periodo, hoje)}` : anoPelaMetade ? "Confira o ano" : "Escolha o dia"}
         </button>
-        <button type="button" className="dias-fechados__botao" onClick={fechar} disabled={salvando}>
+        <button type="button" className="dias-fechados__botao" onClick={desistir} disabled={salvando}>
           Desistir
         </button>
       </div>
-      {perguntando && <PerguntaFechaAgora salvando={salvando} onSim={marcar} onNao={() => setPerguntando(false)} />}
+      {perguntando && periodo && fechaAgora(periodo) && (
+        <PerguntaFechaAgora salvando={salvando} onSim={marcar} onNao={() => onPerguntar(false)} />
+      )}
+      {resposta}
     </form>
   );
 }

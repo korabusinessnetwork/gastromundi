@@ -134,7 +134,7 @@ describe("os horários que o cardápio oferece", () => {
   });
 });
 
-// Rodada 311: o horário cheio vem à parte, e a lista do que dá para marcar continua a mesma.
+// Rodada 321: o horário cheio vem à parte, e a lista do que dá para marcar continua a mesma.
 describe("o horário lotado", () => {
   const JANELAS = [{ dia: "2027-04-21", horas: ["11:30", "12:30"] }, { dia: "2027-04-23", horas: ["11:30"] }];
   const LOTADOS = [{ dia: "2027-04-21", horas: ["12:00"] }, { dia: "2027-04-22", horas: ["11:30", "12:00"] }];

@@ -4,9 +4,12 @@ import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedi
 import { useDiasFechados } from "@/features/delivery/hooks/useDiasFechados";
 import { podeLigarAgendamento } from "@/features/delivery/regras/agendamento";
 import { diaPorExtenso, fechaAgora, pedidosNoPeriodo, proximosFeriados, semDiasFechados, temNoiteQueVira } from "@/features/delivery/regras/diasFechados";
+import ConferenciaDosPedidos from "./ConferenciaDosPedidos";
 import DiaFechadoLinha from "./DiaFechadoLinha";
 import EscolherDiaFechado from "./EscolherDiaFechado";
 import PerguntaFechaAgora from "./PerguntaFechaAgora";
+import RespostaDosDias from "./RespostaDosDias";
+import { trazerParaATela } from "./trazerParaATela";
 import "./DiasFechados.css";
 
 /** Quantos feriados ficam à vista: enche as linhas com três no computador e dois no celular. */
@@ -14,33 +17,75 @@ const QUANTOS_FERIADOS = 6;
 
 /**
  * Os dias em que a loja não abre, junto do horário automático, nas Configurações do
- * computador e do celular (rodada 311).
+ * computador e do celular (rodada 321).
  *
  * Intuitivo porque a pergunta que a pessoa tem ("e no Natal?") já está respondida com um
  * botão: os próximos feriados aparecem pelo nome, e um toque marca. Só pergunta antes
  * quando é hoje e o delivery está aberto, porque aí ele fecha na hora. A lista do que vem
  * pela frente fica em cima, em palavras, e o dia que passou sai sozinho. O que a loja
  * ainda precisa fazer (falar com quem já agendou para o dia) aparece na própria linha,
- * com o caminho.
+ * com o caminho. E o recado de cada toque aparece onde a pessoa tocou, porque quem marca
+ * pela data já não está vendo a lista.
  *
  * @param {object} props
  * @param {object} props.config a linha de config_delivery que a tela leu
  * @param {(mudar: (config: object) => object) => void} props.onMudarConfig o setConfig dela
  * @param {string} [props.className] a moldura do cartão de cada tela
  */
-export default function DiasFechados({ config, onMudarConfig, className = "" }) {
+export default function DiasFechados({ config: daTela, onMudarConfig, className = "" }) {
   const idTitulo = useId();
   const central = useCentralPedidosDelivery();
-  const { hoje, periodos, salvando, recado, pedidos, naoConferiu, conferirPedidos, marcar, tirar } = useDiasFechados({ config, onMudarConfig });
+  const { hoje, config, periodos, salvando, recado, dispensarRecado, pedidos, conferencia, marcar, tirar } = useDiasFechados({ config: daTela, onMudarConfig });
   const noAutomatico = podeLigarAgendamento(config?.horario);
   const feriados = proximosFeriados(hoje, config?.dias_fechados, QUANTOS_FERIADOS);
+  // Uma pergunta de cada vez no cartão, a do feriado (o dia dele) ou a da data ("data"), e
+  // só enquanto é verdade que o delivery está aberto e fecharia.
   const [perguntando, setPerguntando] = useState("");
+  const fecha = (periodo) => fechaAgora(config, periodo);
   const tocarNoFeriado = ({ dia }, confirmado = false) => {
     const periodo = { de: dia, ate: dia };
-    const perguntar = !confirmado && fechaAgora(config, periodo);
+    const perguntar = !confirmado && fecha(periodo);
     setPerguntando(perguntar ? dia : "");
-    if (!perguntar) marcar(periodo);
+    if (!perguntar) marcar(periodo, "feriados");
   };
+
+  const idDaLinha = (p) => `${idTitulo}-${p.de}`;
+  const verNaLista = ({ de, ate }) => {
+    const linha = document.getElementById(idDaLinha(periodos.find((p) => p.de <= de && ate <= p.ate) ?? { de }));
+    linha?.focus({ preventScroll: true });
+    trazerParaATela(linha);
+  };
+  const resposta = (onde) => recado?.onde === onde && (
+    <RespostaDosDias
+      recado={recado}
+      pedidos={pedidos}
+      horario={config.horario}
+      conferencia={conferencia}
+      salvando={salvando}
+      onVerNaLista={() => verNaLista(recado.periodo)}
+      onVerPedido={central?.abrirPedido}
+    />
+  );
+
+  const linhas = periodos.map((p, posicao) => (
+    <DiaFechadoLinha
+      key={`${p.de} ${p.ate}`}
+      id={idDaLinha(p)}
+      periodo={p}
+      hoje={hoje}
+      pedidos={pedidosNoPeriodo(pedidos, p, config.horario)}
+      noAutomatico={noAutomatico}
+      salvando={salvando}
+      onTirar={() => {
+        setPerguntando("");
+        tirar(p, posicao);
+      }}
+      onVerPedido={central?.abrirPedido}
+    />
+  ));
+  // O recado de tirar fica no lugar da linha que saiu, ou embaixo da que não saiu.
+  const daLinha = typeof recado?.onde === "number" && resposta(recado.onde);
+  if (daLinha) linhas.splice(recado.onde + (recado.tipo === "erro" ? 1 : 0), 0, <li key="recado">{daLinha}</li>);
 
   const topo = (
     <div>
@@ -54,7 +99,7 @@ export default function DiasFechados({ config, onMudarConfig, className = "" }) 
     </div>
   );
 
-  if (semDiasFechados(config)) {
+  if (semDiasFechados(daTela)) {
     return (
       <section className={`dias-fechados ${className}`} aria-labelledby={idTitulo}>
         {topo}
@@ -75,38 +120,18 @@ export default function DiasFechados({ config, onMudarConfig, className = "" }) 
       )}
 
       {periodos.length > 0 ? (
-        <ul className="dias-fechados__lista">
-          {periodos.map((p) => (
-            <DiaFechadoLinha
-              key={`${p.de} ${p.ate}`}
-              periodo={p}
-              hoje={hoje}
-              pedidos={pedidosNoPeriodo(pedidos, p, config?.horario)}
-              salvando={salvando}
-              onTirar={() => tirar(p)}
-              onVerPedido={central?.abrirPedido}
-            />
-          ))}
-        </ul>
+        <ul className="dias-fechados__lista">{linhas}</ul>
       ) : (
-        <p className="dias-fechados__vazio">
-          Nenhum dia marcado.{noAutomatico && " O delivery abre em todos os dias de atendimento."}
-        </p>
+        <>
+          {daLinha}
+          <p className="dias-fechados__vazio">
+            Nenhum dia marcado.{noAutomatico && " O delivery abre em todos os dias de atendimento."}
+          </p>
+        </>
       )}
 
-      {naoConferiu && (
-        <div className="dias-fechados__aviso" role="alert">
-          <span>Não deu para conferir se há pedido agendado para os dias marcados.</span>
-          <button type="button" className="dias-fechados__botao" onClick={conferirPedidos} disabled={salvando}>
-            Conferir de novo
-          </button>
-        </div>
-      )}
-
-      {recado && (
-        <p className={`dias-fechados__recado dias-fechados__recado--${recado.tipo}`} role={recado.tipo === "erro" ? "alert" : "status"}>
-          {recado.texto}
-        </p>
+      {periodos.length > 0 && (
+        <ConferenciaDosPedidos {...conferencia} para="os dias marcados" tem={periodos.some((p) => pedidosNoPeriodo(pedidos, p, config.horario).length > 0)} salvando={salvando} papel="alert" />
       )}
 
       <div>
@@ -127,16 +152,26 @@ export default function DiasFechados({ config, onMudarConfig, className = "" }) 
                   <span className="dias-fechados__data">{diaPorExtenso(f.dia, hoje)}</span>
                 </span>
               </button>
-              {perguntando === f.dia && (
+              {perguntando === f.dia && fecha({ de: f.dia, ate: f.dia }) && (
                 <PerguntaFechaAgora salvando={salvando} onSim={() => tocarNoFeriado(f, true)} onNao={() => setPerguntando("")} />
               )}
             </Fragment>
           ))}
         </div>
+        {resposta("feriados")}
         <p className="dias-fechados__ajuda">Feriado da cidade ou do estado não aparece aqui: escolha a data.</p>
       </div>
 
-      <EscolherDiaFechado hoje={hoje} salvando={salvando} fechaAgora={(p) => fechaAgora(config, p)} onMarcar={marcar} />
+      <EscolherDiaFechado
+        hoje={hoje}
+        salvando={salvando}
+        fechaAgora={fecha}
+        onMarcar={(p) => marcar(p, "data")}
+        perguntando={perguntando === "data"}
+        onPerguntar={(sim) => setPerguntando((qual) => (sim ? "data" : qual === "data" ? "" : qual))}
+        resposta={resposta("data")}
+        onDispensar={dispensarRecado}
+      />
 
       {temNoiteQueVira(config?.horario) && (
         <p className="dias-fechados__ajuda">

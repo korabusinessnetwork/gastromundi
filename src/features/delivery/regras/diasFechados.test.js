@@ -1,4 +1,4 @@
-// Rodada 311: os dias em que a loja não abre. Os casos do dia fechado são os mesmos do
+// Rodada 321: os dias em que a loja não abre. Os casos do dia fechado são os mesmos do
 // cenário de banco 191, lidos do próprio arquivo dele: quem decide para o cliente é o
 // banco, e aqui se prova que a regra de abertura do app concorda com cada caso.
 import { describe, it, expect, afterEach } from "vitest";
@@ -10,6 +10,7 @@ import { quandoAbre } from "./agendamento";
 import {
   MAXIMO_DE_DIAS,
   aplicarMudancaDeDias,
+  comoFicouAgora,
   diaPorExtenso,
   diasDoPeriodo,
   fechaAgora,
@@ -22,6 +23,7 @@ import {
   proximosFeriados,
   temNoiteQueVira,
   textoDoPeriodo,
+  textoDosAgendados,
   ultimaDataParaMarcar,
 } from "./diasFechados";
 
@@ -93,7 +95,7 @@ describe("o painel no dia fechado", () => {
 });
 
 describe("a data que não existe no calendário", () => {
-  const NAO_EXISTEM = ["2027-02-29", "2027-02-31", "2027-04-31", "2027-13-01", "2027-00-10", "2027-12-00", "2027-13-45", "20277-01-15", "0", "", null, undefined, 20271225];
+  const NAO_EXISTEM = ["2027-02-29", "2027-02-31", "2027-04-31", "2027-13-01", "2027-00-10", "2027-12-00", "2027-13-45", "20277-01-15", "0000-02-31", "0999-12-31", "0", "", null, undefined, 20271225];
 
   it("é reconhecida, e o 29 de fevereiro do ano bissexto existe", () => {
     expect(NAO_EXISTEM.filter(ehDiaDoCalendario)).toEqual([]);
@@ -334,4 +336,36 @@ describe("os pedidos agendados que caem no dia fechado", () => {
     expect(temNoiteQueVira({ ...NOITE, faixas: [{ abre: "11:00", fecha: "14:00" }] })).toBe(false);
     expect(temNoiteQueVira(null)).toBe(false);
   });
+});
+
+describe("como o delivery ficou depois de marcar, pela linha que o banco devolveu", () => {
+  const horario = { auto: true, dias: [0, 1, 2, 3, 4, 5, 6], faixas: [{ abre: "18:00", fecha: "02:00" }] };
+  const ficou = (linha, periodo = NATAL, em = "2027-12-25T23:00:00Z") => comoFicouAgora({ horario, dias_fechados: [periodo], ...linha }, periodo, new Date(em));
+
+  it("fechou, só quando o automático governa, o aberto é falso e foi este período", () => {
+    expect(ficou({ aberto: false })).toBe("fechado");
+    expect(ficou({ aberto: true })).toBe("");
+    expect(ficou({ aberto: false }, dia("2028-01-01"))).toBe("");
+    // Fora do horário, e na madrugada do dia marcado com a noite da véspera aberta.
+    expect(ficou({ aberto: false }, NATAL, "2027-12-25T15:00:00Z")).toBe("");
+    expect(ficou({ aberto: true }, NATAL, "2027-12-25T04:00:00Z")).toBe("");
+  });
+
+  it("no controle manual, aberto e com hoje no período, continua aberto", () => {
+    for (const manual of [{ ...horario, auto: false }, {}, { auto: true, dias: [], faixas: [] }]) {
+      expect(ficou({ aberto: true, horario: manual })).toBe("aberto no manual");
+      expect(ficou({ aberto: true, horario: manual }, dia("2027-12-24", "2027-12-26"))).toBe("aberto no manual");
+      expect(ficou({ aberto: false, horario: manual })).toBe("");
+      expect(ficou({ aberto: true, horario: manual }, dia("2028-01-01"))).toBe("");
+    }
+  });
+
+  it("sem linha, não diz nada", () => {
+    expect(comoFicouAgora(null, NATAL, new Date("2027-12-25T23:00:00Z"))).toBe("");
+  });
+});
+
+it("quantos já estão agendados, no singular e no plural", () => {
+  expect(textoDosAgendados(1, true)).toBe("1 pedido já está agendado para esse dia");
+  expect(textoDosAgendados(3, false)).toBe("3 pedidos já estão agendados para esses dias");
 });

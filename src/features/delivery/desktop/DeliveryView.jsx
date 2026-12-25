@@ -219,9 +219,11 @@ export default function DeliveryView({ notify } = {}) {
   const configRef = useRef(configDelivery);
   useEffect(() => { configRef.current = configDelivery; }, [configDelivery]);
 
+  // Quem foi desligado com o painel aberto é recusado pelo banco (20270502): sem insistir.
+  const recusadoRef = useRef(false);
   const reconciliarAuto = useCallback(async () => {
     const cfg = configRef.current;
-    if (!isAdmin || !tenant?.id || !cfg?.horario?.auto) return;
+    if (recusadoRef.current || !isAdmin || !tenant?.id || !cfg?.horario?.auto) return;
     if (!ajusteAutomaticoAbertura(cfg, new Date()).mudar && !soODiaMarcadoFecha(cfg)) return;
     // Revisão do C11 (Rodada 197): a cópia é da montagem, e o horário pode ter
     // sido mudado no celular ou em Configurações depois disso. Decidir por ela
@@ -239,6 +241,7 @@ export default function DeliveryView({ notify } = {}) {
     // a linha inteira, cada virada de horário regravava a cópia da montagem
     // por cima do que a aba Entrega, o celular ou Configurações salvaram.
     const { data, error } = await atualizarConfigDelivery(tenant.id, { aberto });
+    recusadoRef.current = error?.code === "42501";
     if (error) return; // silencioso: tenta de novo no próximo tick
     setConfigDelivery(data || { ...fresca, aberto });
     logAction(currentUser?.username, "delivery:auto", {

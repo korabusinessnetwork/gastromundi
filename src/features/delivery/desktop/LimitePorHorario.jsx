@@ -3,7 +3,7 @@ import { OPCOES_DE_LIMITE } from "@/features/delivery/regras/agendamento";
 const pedidos = (n) => `${n} ${n === 1 ? "pedido" : "pedidos"}`;
 
 /**
- * Quantos pedidos agendados cabem no mesmo horário (rodada 311), dentro da chave
+ * Quantos pedidos agendados cabem no mesmo horário (rodada 321), dentro da chave
  * "Agendar com a loja fechada". O estilo é o dos prazos da mesma chave.
  *
  * Intuitivo porque é a pergunta que a cozinha faz, com os números prontos, e a frase

@@ -22,7 +22,7 @@ export const OPCOES_DE_DIAS = [
 ];
 
 /**
- * Quantos pedidos cabem no mesmo horário (rodada 311). É a trava do banco
+ * Quantos pedidos cabem no mesmo horário (rodada 321). É a trava do banco
  * (agendar_limite); sem limite é nulo.
  */
 export const OPCOES_DE_LIMITE = [1, 2, 3, 5, 10, 15, 20];

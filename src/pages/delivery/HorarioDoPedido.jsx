@@ -19,7 +19,7 @@ import "./HorarioDoPedido.css";
  * @param {boolean} props.aberto a loja está aberta agora
  * @param {boolean} props.temHorarios a loja oferece horário para marcar agora
  * @param {boolean} [props.acabouDeAbrir] ele chegou com a loja fechada, e ela abriu
- * @param {boolean} [props.lotou] o horário escolhido encheu (rodada 311)
+ * @param {boolean} [props.lotou] o horário escolhido encheu (rodada 321)
  * @param {string} [props.abre] "Abre hoje às 18:00", para quando tudo lotou
  */
 export default function HorarioDoPedido({ situacao, marcado, hoje, aberto, temHorarios, acabouDeAbrir = false, lotou = false, abre = "", onEscolher, onParaAgora }) {

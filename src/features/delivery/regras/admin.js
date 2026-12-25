@@ -301,7 +301,7 @@ export function sanitizarConfig(config) {
     // três prazos da tela, que são os do CHECK do banco (20270420); o resto é
     // desligado, que é como nasce.
     agendar_dias: OPCOES_DE_DIAS.some((o) => o.dias === config?.agendar_dias) ? config.agendar_dias : null,
-    // Rodada 311 (20270502): quantos pedidos agendados cabem no mesmo horário, só os
+    // Rodada 321 (20270502): quantos pedidos agendados cabem no mesmo horário, só os
     // números da tela, e os dias em que a loja não abre, que têm coluna própria.
     agendar_limite: OPCOES_DE_LIMITE.includes(config?.agendar_limite) ? config.agendar_limite : null,
     dias_fechados: normalizarDiasFechados(config?.dias_fechados),

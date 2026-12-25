@@ -83,7 +83,7 @@ describe("quando receber", () => {
     expect(onAvancar).toHaveBeenCalled();
   });
 
-  // Rodada 311: o limite de pedidos por horário.
+  // Rodada 321: o limite de pedidos por horário.
   describe("com horário lotado", () => {
     const LOTADOS = [{ dia: "2027-04-21", horas: ["12:30"] }, { dia: "2027-04-22", horas: ["11:30", "12:00"] }];
 

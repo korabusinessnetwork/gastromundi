@@ -1,4 +1,6 @@
-# Rodada 311: dias em que a loja não abre e limite de pedidos agendados por horário
+# Rodada 321: dias em que a loja não abre e limite de pedidos agendados por horário
+
+Construída como 311. Outra sessão ficou com os números de 310 a 319, e ela passou a ser a 321.
 
 ## 1. Escopo
 A rodada 300 deixou o cliente agendar com a loja fechada, com dois buracos (resíduos 1 e 8 do spec dela): a loja não tinha
@@ -6,18 +8,22 @@ como dizer que não abre no feriado, e nada protegia a cozinha de trinta pedidos
 
 - **Dias em que a loja não abre**, em Configurações, Delivery, junto do horário automático, no computador e no celular. Os
   próximos feriados aparecem pelo nome e um toque marca; a data à mão marca um dia ou um período. A lista mostra o que vem
-  pela frente, tira com uma pergunta, e o dia que passou sai sozinho.
+  pela frente, tira com uma pergunta, e o dia que passou sai sozinho. O recado de cada toque aparece onde a pessoa tocou.
 - **O dia marcado vale em todo lugar que decide se a loja está aberta:** o cardápio online não abre e diz o próximo dia de
   verdade, o dia não é oferecido para agendar, e o painel não abre o delivery sozinho, e diz por quê.
-- **O pedido que já estava agendado para o dia** é contado na linha dele, com o caminho até lá. Marcar não cancela nada.
+- **O pedido que já estava agendado para o dia** é contado na linha dele e no recado de quem marcou, com o caminho até lá.
+  Marcar não cancela nada.
 - **Quantos pedidos cabem no mesmo horário**, dentro da chave Agendar com a loja fechada: sem limite, que é como nasce, ou 1,
   2, 3, 5, 10, 15 ou 20. O horário cheio aparece para o cliente como lotado, sem toque, e o dia todo cheio diz isso. O banco
   confere na hora de gravar, e de dois clientes na última vaga só um entra.
+- **Quem foi desligado não grava mais nada na configuração do delivery** (ajuste da revisão), nem com o acesso antigo, que vale
+  por até uma hora: os meses que ele marcasse ficariam.
 - **No banco**: migration `20270502_dias_fechados_e_limite_por_horario.sql`.
 
 Por que cada tela é intuitiva:
 - **Dias em que a loja não abre:** a pergunta do dono ("e no Natal?") já está na tela com um botão. O que ele marcou fica em
-  palavras ("Natal, sexta, 25/12"), e o que ainda falta fazer, falar com quem agendou, aparece na própria linha.
+  palavras ("Natal, sexta, 25/12"), e o que ainda falta fazer, falar com quem agendou, aparece na própria linha e no recado,
+  que fica debaixo do dedo de quem marcou.
 - **Escolher outra data:** o botão escreve o que vai acontecer ("Marcar de segunda, 04/01/2027, a sexta, 15/01/2027"), então a
   data trocada se vê antes de gravar.
 - **O limite:** é a pergunta que a cozinha faz, com os números prontos, e a frase embaixo diz o que o cliente vai ver.
@@ -27,12 +33,13 @@ Por que cada tela é intuitiva:
 - Agendar com a loja aberta ("quero para mais tarde"): continua fora, como na 300.
 - Horário especial num dia (abrir só até 15:00 na véspera de Natal): o dia inteiro abre ou não abre.
 - Avisar sozinho o cliente do pedido agendado, ou cancelar por ele: quem fala com o cliente é a loja.
+- As outras telas do delivery na recusa do banco: continuam com "Não foi possível salvar", que é verdade. É o assunto da TD079.
 - A chave de agendar, e por isso o limite, nas Configurações e no celular: é o resíduo 3 da rodada 300.
 - O cardápio do QR Code na mesa (rodada 301): quem está na mesa está com a loja aberta, e ele não olha o horário do delivery.
 - Notas de atualização, backlog, pendências, manuais e histórico do loop: integração. Aplicar a migration: o dono.
 
 ## 3. Origem e decisões que este item honra
-- Pedido do dono (2026-12-25): "Pode começar as próximas features em paralelo". Roda junto com a 310 e a 312.
+- Pedido do dono (2026-12-25): "Pode começar as próximas features em paralelo". Rodou junto com outras duas.
 - CLAUDE.md: intuitividade, sem travessão nem emoji na tela, regra pura com teste, banco isolado por estabelecimento, custo
   zero, cada loja com a sua configuração.
 - As 20270420 e 20270421 estão em produção: nada nelas foi editado.
@@ -63,7 +70,8 @@ não cancelado, começado ou não.
   continua valendo; o das 00:30 do dia seguinte cai junto. O pedido de uma hora em que a loja nem abre mais vai pelo
   calendário.
 - **A tela lê os pedidos com prova** (`listarPedidosAgendados`, rodada 236), e de novo depois de marcar, quando mais ninguém
-  agenda para o dia. Sem conseguir ler, diz que não conferiu, em vez de parecer que não há nenhum.
+  agenda para o dia. Sem conseguir ler, diz que não conferiu, em vez de parecer que não há nenhum. Conferindo, não deu e
+  conferiu são três estados à vista (ajuste da revisão).
 - **A gravação relê a lista antes** (`mudarDiasFechados`, como a faixa de taxa), e o dia que outro aparelho marcou não se perde.
   A linha que volta de outro estabelecimento, ou que some sem erro, não é lista vazia: nada é gravado.
 - **Os feriados saem de uma conta no aparelho** (a Páscoa pelo algoritmo de Meeus). Entram também o Carnaval, a Páscoa e o
@@ -78,19 +86,21 @@ não cancelado, começado ou não.
 
 ## 4. Arquivos afetados
 - `supabase/migrations/20270502_dias_fechados_e_limite_por_horario.sql` (nova): 2 colunas em `config_delivery`, 1 índice em
-  `delivery_pedidos` (só dos agendados); funções novas `delivery_horario_com_fechados`, `delivery_dia_fechado` e
+  `delivery_pedidos` (só dos agendados), 3 regras RESTRICTIVE em `config_delivery`; funções novas `delivery_horario_com_fechados`, `delivery_dia_fechado` e
   `delivery_separar_lotados`; recriadas da última definição `delivery_aberto_agora` (20260903), `delivery_janelas`,
   `delivery_abertura`, `cardapio_publico` e `criar_pedido_delivery` (20270420).
 - `scripts/cenarios-banco/191-dias-fechados-e-limite-por-horario.sql` (novo) e a reaplicação em `rodar.sh`; `supabase/schema.sql`
-  (trecho do delivery).
+  (trecho do delivery). O cenário 138 gravava com login sem cadastro, e passou a usar `teste.como_em_dia`.
+- `scripts/telas/diasFechados.mjs` (novo, ajuste da revisão): o app inteiro no Chromium, medindo onde cada recado aparece.
 - Guardas: `src/lib/diasFechadosELimiteSqlGuard.test.js` (nova); `src/lib/deliveryEspelhoSqlGuard.test.js`, que procurava o
   INSERT da comanda na mesma migration do pedido, e desde a 20270420 ele mora na `delivery_lancar_comanda`.
 - Regras e dados: `regras/diasFechados.js` (novo), `regras/deliveryHorario.js`, `regras/agendamento.js`, `regras/admin.js`,
   `dados/admin.js`, `dados/pedido.js`, `delivery.js`, `deliveryAdmin.js`.
 - Loja: `componentes/DiasFechados.jsx` e `.css`, `componentes/DiaFechadoLinha.jsx`, `componentes/EscolherDiaFechado.jsx`,
   `hooks/useDiasFechados.js` e `desktop/LimitePorHorario.jsx` (novos); `desktop/AgendamentoDaLoja.jsx` e `.css`; a ligação em
-  `DeliveryTab.jsx` (3 linhas), `DeliveryView.jsx` (2 linhas, e mais uma no ajuste 1) e `SecaoDelivery.jsx` (3 linhas). A
-  `AbaEntrega.jsx` não mudou. No ajuste 1, `componentes/PerguntaFechaAgora.jsx`.
+  `DeliveryTab.jsx` (3 linhas), `DeliveryView.jsx` (2 linhas, mais uma no ajuste 1 e quatro no da revisão) e
+  `SecaoDelivery.jsx` (3 linhas). A `AbaEntrega.jsx` não mudou. No ajuste 1, `componentes/PerguntaFechaAgora.jsx`. No da
+  revisão, `componentes/RespostaDosDias.jsx`, `componentes/ConferenciaDosPedidos.jsx` e `componentes/trazerParaATela.js`.
 - Cardápio: `QuandoReceber.jsx` e `.css`, `HorarioDoPedido.jsx`, `CheckoutPagamento.jsx` e `CardapioPage.jsx`.
 - Os testes de cada um, `docs/03_REGRAS_DE_NEGOCIO/DELIVERY.md` e este spec.
 
@@ -120,8 +130,9 @@ não cancelado, começado ou não.
     segundo toque resolve. Prova: `diasFechadosNoBanco.test.js`; "quando a gravação não vai" em `DiasFechados.test.jsx`.
 12. Marcar um dia não perde nem grava o horário que a pessoa estava mudando, e salvar o horário no dia fechado não manda abrir
     a loja. Prova: "ao lado do horário, que tem o Salvar dele" em `DiasFechados.test.jsx`.
-13. A coluna só aceita períodos de datas que existem no calendário (ajuste 1), até sessenta, e o limite só os números da tela; só a gestão da loja grava, e o
-    visitante não lê nem chama as funções de dentro. Prova: bloco 3.
+13. A coluna só aceita períodos de datas que existem no calendário (ajuste 1), até sessenta, e o limite só os números da tela;
+    só a gestão ativa agora no cadastro grava (critério 33), e o visitante não lê nem chama as funções de dentro. Prova:
+    blocos 3 e 6.
 14. O limite nasce desligado e troca num toque, gravando só ele. Prova: `AbaEntrega.agendamento.test.jsx`.
 15. O horário cheio aparece como lotado, sem toque; o dia todo cheio diz isso; com tudo cheio o cardápio diz isso e quando
     abre. O cardápio não diz quantos pedidos há nem quantos cabem. Prova: bloco 4; `QuandoReceber.test.jsx`;
@@ -136,7 +147,8 @@ não cancelado, começado ou não.
     `DiasFechados.test.jsx`.
 
 ## 6. Edge cases
-- **Marcar hoje com a loja aberta:** pergunta antes (ajuste 1), e com o sim fecha na hora, no cardápio e no painel. O cliente que ia confirmar para agora lê que o
+- **Marcar hoje com a loja aberta:** pergunta antes (ajuste 1), e com o sim fecha na hora, no cardápio e no painel. O recado só
+  diz que fechou se o banco devolveu que fechou (ajuste da revisão). O cliente que ia confirmar para agora lê que o
   estabelecimento fechou, com a sacola como está.
 - **Marcar hoje de madrugada, com a noite de ontem aberta:** ela continua até a hora de fechar, e a tela diz isso.
 - **Véspera, aceitando só hoje e amanhã:** não sobra horário para agendar, e o cardápio só diz quando abre.
@@ -155,15 +167,16 @@ não cancelado, começado ou não.
 1. **Deploy do app primeiro.** Com o banco antigo, a configuração é relida sem as colunas novas: os dias e o limite dizem "Esta
    opção fica disponível assim que a atualização do sistema terminar.", a chave de agendar mantém o aviso de desligar antes do
    feriado, e o cardápio não muda.
-2. **Depois, a migration** `20270502_dias_fechados_e_limite_por_horario.sql`. Precisa da 20260903 e da 20270420, já aplicadas.
-   Muda uma tabela e cria um índice em outra, e espera no máximo meio segundo por cada uma: se vier "canceling statement due to
-   lock timeout", nada mudou, é só rodar de novo.
+2. **Depois, a migration** `20270502_dias_fechados_e_limite_por_horario.sql`. Precisa da 20260903, da 20270313 e da 20270420, já
+   aplicadas. Muda uma tabela, com três regras de acesso nela, e cria um índice em outra, e espera no máximo meio segundo por
+   cada uma: se vier "canceling statement due to lock timeout", é só rodar de novo.
 3. A ordem contrária não quebra nada: ninguém consegue marcar dia nem limite, e as respostas do banco são as de antes.
 4. **O computador na versão antiga** diz "Aberto no automático" no dia fechado, e o cardápio está fechado. Atualizar resolve.
 5. **Para voltar atrás:** tirar os dias da lista e pôr Sem limite para o efeito na hora. Desfazer as funções é reaplicar as
-   definições da 20260903 e da 20270420.
+   definições da 20260903 e da 20270420. Desfazer as regras de acesso:
+   `DROP POLICY config_delivery_insert_so_gestao_ativa ON public.config_delivery;`, e o mesmo com `_update_` e `_delete_`.
 
-Não há tabela nova, então não há RLS a configurar no painel. `src/types/database.ts` é gerado da produção
+Não há tabela nova, e as três regras de acesso vêm na própria migration, então não há RLS a configurar no painel. `src/types/database.ts` é gerado da produção
 (`npm run tipos:banco`): regerar depois de aplicar.
 
 ## 8. Resíduos (registrados, fora deste item)
@@ -189,7 +202,17 @@ Não há tabela nova, então não há RLS a configurar no painel. `src/types/dat
 6. **O Gerente padrão não abre as Configurações**, então não marca dia: a chave de agendar diz para pedir ao administrador, como
    já fazia com o horário.
 7. **O manual do Delivery**: a integração precisa contar os dias em que a loja não abre, o limite por horário, que o feriado
-   não pede mais para desligar a chave, e que marcar hoje com o delivery aberto fecha na hora, depois de uma pergunta.
+   não pede mais para desligar a chave, que marcar hoje com o delivery aberto fecha na hora, depois de uma pergunta, que o
+   recado de marcar já diz quantos pedidos estão agendados e leva até eles, e que no controle manual o dia marcado não fecha
+   nem abre nada.
+8. **A tela leu o controle manual, e outro aparelho ligou o automático:** marcar hoje não pergunta, porque pela cópia da tela
+   não fecharia nada. O delivery fecha, e o recado diz. Perguntar exigiria ler o banco antes de cada toque.
+9. **A pergunta de hoje aberta na tela na hora em que a loja fecha sozinha** continua ali até a pessoa tocar em alguma coisa. Com
+   o Sim, o dia é marcado, e o recado não diz que fechou nada.
+10. **O desligado com o painel aberto** continua vendo o painel até o acesso vencer. Ele não grava, e o rótulo do delivery dele
+    pode ficar velho. O cardápio e os outros aparelhos não dependem dele.
+11. **`remover_tenant_provisionado` e `apagar_dados_estabelecimento`** falham no banco de teste por motivo antigo, sem relação com
+    esta rodada (TD063). O cenário 191 prova a exclusão em cascata tirando antes os grupos de categoria.
 
 ## Ajuste 1 da revisão (2026-12-25)
 O ponto obrigatório e os três menores foram conferidos no código, e os quatro procedem. O obrigatório ia além do que foi
@@ -212,8 +235,8 @@ relatado, e a trava da coluna deixava passar mais coisa.
 3. **Marcar hoje fechava o delivery num toque, sem dizer.** Com o delivery aberto pelo horário automático, e só aí, a tela
    pergunta: "O delivery está aberto agora e vai fechar na hora. Marcar assim mesmo?". Vale no feriado e na data à mão. Com o
    sim, o recado termina em "O delivery está fechado agora.".
-   - A pergunta abre embaixo do botão tocado, que não sai do lugar: o toque dobrado não cai no sim. O foco vai para "Não
-     marcar".
+   - A pergunta abre embaixo do botão tocado, e o foco vai para "Não marcar". Aqui se dizia que o toque dobrado não caía no
+     sim, e caía: o foco rolava a tela. O ajuste da revisão, item 6, fechou.
    - Não pergunta quando nada fecha agora: outro dia, delivery já fechado, controle manual, ou a madrugada de hoje com a noite
      da véspera aberta, que continua até a hora de fechar.
    - Por que é intuitivo: a pergunta só existe quando o toque tem efeito para o cliente naquele minuto, e os botões dizem o que
@@ -232,7 +255,8 @@ relatado, e a trava da coluna deixava passar mais coisa.
 22. O período com data que não existe não entra na coluna, e se já estivesse lá não derruba a tela, sai da lista e a próxima
     gravação limpa. Prova: cenário 191, bloco 3; "a data que não existe no calendário" em `diasFechados.test.js`; "gravada por
     fora da tela" em `DiasFechados.test.jsx`; a guarda da migration.
-23. Marcar um período que fecha o delivery agora pergunta antes, não grava com o não, e com o sim diz que ele está fechado.
+23. Marcar um período que fecha o delivery agora pergunta antes, não grava com o não, e com o sim diz que ele está fechado, se o
+    banco devolveu que está (critério 27).
     Marcar o que não fecha nada continua num toque. Prova: "marcar um dia fecha o delivery agora?" em `diasFechados.test.js`;
     "marcar hoje com o delivery aberto" em `DiasFechados.test.jsx`.
 24. O dia tirado em outro aparelho chega ao painel aberto, dentro do horário, sem gravar nada, e fora dele o painel não fica
@@ -252,6 +276,94 @@ rodapé, e passou para logo abaixo do botão de hoje; e ela ganhou a moldura de 
 
 Conferência final: 24 de 24 critérios em sim, lint limpo, 12.239 testes em 735 arquivos (25 novos), build limpo e 3.389
 conferências de banco, nenhuma falha, com a migration aplicada duas vezes.
+
+## Ajuste da revisão (rodada 321, 2026-12-25)
+O revisor aprovou, e a revisão de segurança não achou vazamento nem burla entre lojas. Os dez pontos que sobraram foram
+conferidos no código, e os dez procedem.
+
+1. **O recado aparecia fora da tela (o mais importante).** Medido no Chromium, com o app inteiro: marcando pela data, o recado
+   e os pedidos já agendados ficavam embaixo do cabeçalho em 1366x657 e 960x657, e acima da janela em 390x844; o motivo da
+   recusa, embaixo do cabeçalho em 1366x657. Tirando o primeiro de uma lista de doze, aparecia a 1.200 pixels, abaixo da janela.
+   Agora ele aparece no lugar do toque: embaixo dos feriados; no formulário quando não foi, e no lugar dele quando foi; e no
+   lugar da linha tirada. Depois de marcar, diz quantos pedidos já estão agendados, com Ver os pedidos e **Ver na lista**, que leva até a linha do dia e a
+   contorna. A folga embaixo desconta o Salvar, a barra das abas e a área segura do celular.
+   - **A tela não vai sozinha até a linha.** Ir tiraria o recado de debaixo do dedo, e quem marca três feriados seguidos perderia
+     o lugar. O recado já traz quantos pedidos são e o caminho até eles.
+2. **O link Marcar os dias** ganhou a classe de botão secundário da própria tela. O contraste era 1,8 no tema escuro, no azul do
+   navegador, e passou de 4,5 nos dois temas.
+3. **"O delivery está fechado agora."** sai da linha que o banco devolveu (`comoFicouAgora`): só com o horário automático
+   governando, `aberto` falso, e este período sendo o motivo. No controle manual, com hoje marcado e o delivery aberto, diz que
+   ele continua aberto e que quem fecha é a pessoa. O cartão passa a decidir pelo horário que veio com a gravação, sem mexer no
+   rascunho do horário ao lado, que não é dele.
+4. **A conferência dos pedidos** tem três estados à vista, na lista e no recado. Conferir de novo mostra "Conferindo…" por pelo
+   menos meio segundo, porque o erro sem internet volta na hora, e a segunda falha diz "Ainda não deu para conferir (...).
+   Confira a internet.".
+5. **No controle manual, tirar um dia** pergunta "No controle manual, quem abre e fecha o delivery é você, e isso não muda. Tirar
+   da lista?".
+6. **O toque dobrado caía no Sim.** Reproduzido nas três janelas: com o botão perto da borda de baixo, o foco rolava a tela e o
+   segundo toque gravava. Ficaram as duas correções, porque cada uma cobre o que a outra deixa: o foco não rola, e a tela só
+   anda depois do tempo de um toque dobrado; e o Sim demora o dobro disso para responder, para quem tocou de novo por não ver a
+   pergunta. O Não responde sempre, porque não muda nada.
+7. **No celular, os botões da pergunta** ficavam cobertos pelo Salvar. A folga era de 104 pixels e são precisos 117, mais a área
+   segura. Agora é a conta dessas peças com 24 de sobra, e vale para as três peças até onde a tela é levada.
+8. **Uma pergunta de cada vez no cartão**, e só enquanto é verdade. Responder uma não deixa a outra dizendo que o delivery está
+   aberto.
+9. **O ano 0000.** O banco aceitava seis datas que não existem nele (30 e 31 de fevereiro e o dia 31 dos quatro meses de trinta).
+   As duas expressões do CHECK, e a do app, pedem o ano de 1000 em diante.
+10. **Quem foi desligado ainda gravava.** Provado no banco: com o acesso antigo, a gerente e a administradora desligadas, as
+    rebaixadas e um login sem cadastro gravavam tudo em `config_delivery`. Três regras RESTRICTIVE, iguais às da 20270331 e às
+    que a 20270421 pôs em `mesas`.
+    - **Tudo o que grava ali**, levantado no código e no catálogo do banco: as telas mandam upsert só com o que mudou, pelo mesmo
+      caminho (`atualizarConfigDelivery`): o painel (botão e abertura automática), a aba Entrega e as Configurações do computador e
+      do celular. Fora delas, só a função de borda do Console, que semeia o endereço da loja nova com a chave do servidor, e a
+      exclusão da loja, em cascata. Nenhuma função do banco, gatilho ou visão grava ali, nem a `provisionar_tenant` nem o
+      cadastro pago pelo site, e o cenário cobra que continue assim.
+    - **Quem está em dia tem o mesmo resultado de antes**, em cada uma das onze operações, para oito pessoas: gestão, caixa,
+      garçom, outra loja, super-admin, servidor e visitante.
+    - **A abertura automática no aparelho do desligado** tentava de novo a cada 30 segundos, calada, até o acesso vencer. Agora
+      para na primeira recusa, até o painel ser aberto de novo. Falha de conexão continua tentando.
+    - **O que ele lê nos dias fechados:** "Nada foi gravado. Seu acesso pode ter mudado: saia do sistema e entre de novo.", a frase
+      que a TD079 já tinha pronta.
+
+Também entrou a lição da rodada 235: `mudarDiasFechados` lê antes de gravar, e entre as duas confere se quem pediu continua logado.
+
+**Critérios novos:**
+
+25. O recado de marcar e o de tirar, o motivo da recusa, os pedidos já agendados e o caminho até eles aparecem inteiros na tela,
+    junto do toque, sem nada por cima; e Ver na lista deixa a linha do dia inteira à vista. Prova: `scripts/telas/diasFechados.mjs`,
+    em 1366x657, 960x657 e 390x844 (com 34 pixels de área segura); "o recado aparece junto de onde a pessoa tocou" em
+    `DiasFechados.test.jsx`, no computador e no celular.
+26. O link Marcar os dias se lê nos temas claro e escuro, com as cores da tela. Prova: o mesmo roteiro (contraste de pelo menos
+    4,5); `AbaEntrega.agendamento.test.jsx`.
+27. O recado só diz que o delivery fechou quando o banco devolveu que fechou, nos dois sentidos da troca de controle. Prova: "o
+    recado diz o que o banco devolveu" em `DiasFechados.test.jsx`; "como o delivery ficou depois de marcar" em
+    `diasFechados.test.js`.
+28. Conferindo, não deu e conferiu se distinguem, e o Conferir de novo que falha mostra que tentou. Prova: "a conferência dos
+    pedidos diz em que pé está" em `DiasFechados.test.jsx`.
+29. No controle manual, tirar um dia não promete que a loja abre. Prova: "tirar um dia no controle manual" em
+    `DiasFechados.test.jsx`.
+30. O toque dobrado não grava nem responde a pergunta, com o botão em qualquer altura da janela e o segundo toque de 0 a 420
+    milissegundos depois. Prova: o roteiro do Chromium, 304 toques nas três janelas; "a pergunta de hoje, com o dedo ainda na
+    tela" em `DiasFechados.test.jsx`.
+31. A pergunta fica inteira acima do Salvar do celular e da área segura. Prova: o roteiro do Chromium, na mesma varredura.
+32. O cartão nunca tem duas perguntas, nem uma que deixou de ser verdade. Prova: "uma pergunta de cada vez" e "a pergunta some" em
+    `DiasFechados.test.jsx`.
+33. Só a gestão ativa agora no cadastro grava em `config_delivery`, e ninguém em dia perdeu nada. Prova: cenário 191, bloco 6; a
+    guarda da migration, que cobra o nome, a guarda e a espera curta.
+34. O período com o ano antes do 1000 não entra na coluna. Prova: cenário 191, bloco 3; `diasFechados.test.js`; a guarda.
+35. Recusada uma vez pelo cadastro, a abertura automática não grava, não lê e não mostra nada nas voltas seguintes; a falha de
+    conexão continua tentando. Prova: "o painel de quem foi desligado" em `DeliveryView.diaFechado.test.jsx`.
+
+**Vistos falhando antes, pelo motivo certo:** 27 dos 32 testes novos, e oito dos que já existiam, com a expectativa nova. Os outros
+cinco novos já passavam, e guardam o que não podia mudar (a falha de conexão continua tentando, o controle manual não fala do
+delivery de agora ao marcar outro dia). No banco, o cenário 191 parou primeiro nas sete datas de antes do ano 1000, aceitas, e,
+sem elas, na falta das três regras: os cinco acessos antigos gravavam nas onze operações. No Chromium, com o app de antes, 21 de
+32 conferências falharam, entre elas o toque dobrado gravando nas três janelas e o link com contraste 1,8. A folga do celular foi
+provada também sozinha: com os 104 pixels de antes, ou sem a área segura, o Salvar cobre a pergunta.
+
+**Conferência final:** lint limpo, 12.271 testes em 735 arquivos (32 novos), build limpo, 3.404 conferências de banco (15 novas),
+nenhuma falha, com a migration aplicada duas vezes, e 35 de 35 no roteiro do Chromium. As telas foram olhadas nas fotos dele, nas
+três janelas e nos dois temas.
 
 ## Resultado do build (2026-12-25)
 19 de 19 critérios em sim. Vistos falhando antes, pelo motivo certo:

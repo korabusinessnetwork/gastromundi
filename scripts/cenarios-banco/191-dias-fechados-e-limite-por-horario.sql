@@ -1,4 +1,4 @@
--- Cenários da 20270502 (rodada 311): os dias em que a loja não abre e o limite de
+-- Cenários da 20270502 (rodada 321): os dias em que a loja não abre e o limite de
 -- pedidos agendados por horário.
 --
 -- O QUE FALTAVA: com o agendamento ligado, o cliente marcava pedido para o feriado,
@@ -15,7 +15,10 @@
 --   3. o que a coluna aceita, e quem grava;
 --   4. o limite por horário: o cheio aparece como lotado, sem dizer quantos são, o
 --      pedido é recusado, e cancelar libera a vaga;
---   5. dois clientes na última vaga, no mesmo instante.
+--   5. dois clientes na última vaga, no mesmo instante;
+--   6. quem grava em config_delivery: só a gestão ativa agora no cadastro. Quem foi
+--      desligado não marca dia com o acesso antigo, e quem está em dia tem o mesmo
+--      resultado de antes em tudo o que o sistema grava ali.
 -- A 20270502 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -360,7 +363,9 @@ SELECT teste.conferir(count(*) = 0, '3. recusa o que não é um período de data
  WHERE teste.gravar191(j::jsonb) IS NULL OR teste.gravar191(j::jsonb) NOT LIKE '23514 %';
 -- Quem grava direto pela API não passa pela tela: a data tem de existir no calendário.
 SELECT teste.conferir(count(*) = 0, '3. recusa a data que não existe: ' || coalesce(string_agg(d, '; '), '')) FROM unnest(ARRAY[
-    '2027-02-29', '2027-02-31', '2027-04-31', '2027-13-01', '2027-00-10', '2027-12-00', '2027-12-45', '20277-01-15']) d
+    '2027-02-29', '2027-02-31', '2027-04-31', '2027-13-01', '2027-00-10', '2027-12-00', '2027-12-45', '20277-01-15',
+    -- No ano 0000 o banco lê como data o que não existe em ano nenhum.
+    '0000-02-30', '0000-02-31', '0000-04-31', '0000-06-31', '0000-09-31', '0000-11-31', '0999-12-31']) d
  WHERE coalesce(teste.gravar191(jsonb_build_array(jsonb_build_object('de', '2027-01-04', 'ate', d))), '') NOT LIKE '23514 %'
     OR coalesce(teste.gravar191(jsonb_build_array(jsonb_build_object('de', d, 'ate', '2099-12-31'))), '') NOT LIKE '23514 %';
 SELECT teste.conferir(teste.gravar191((SELECT jsonb_agg('{"de": "2027-12-25", "ate": "2027-12-25"}'::jsonb) FROM generate_series(1, 61))) LIKE '23514 %'
@@ -481,6 +486,160 @@ SELECT teste.dblink_exec('bia191', 'ROLLBACK');
 SELECT teste.conferir((SELECT r = 'agendado' FROM teste.dblink('bia191', teste.envio191(2, 2)) AS t(r text)), '5. e marca o horário seguinte');
 SELECT teste.dblink_disconnect('ana191'), teste.dblink_disconnect('bia191');
 
+-- ── 6. Quem grava em config_delivery ───────────────────────────────
+-- A regra de escrita olhava só o cargo do token, que vale por até uma hora depois do
+-- desligamento: a gerente desligada marcava meses de dias fechados, e eles ficavam. As
+-- três regras são as da 20270331, com o mesmo nome e a mesma guarda.
+-- Executa como a pessoa e desfaz tudo, o preparo inclusive, que roda como dono do
+-- banco. "passou: <linhas>" ou "SQLSTATE mensagem".
+CREATE OR REPLACE FUNCTION teste.tentar191(p_papel text, p_token jsonb, p_sql text, p_preparo text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE v_linhas integer;
+BEGIN
+  IF p_preparo IS NOT NULL THEN EXECUTE p_preparo; END IF;
+  PERFORM set_config('request.jwt.claims', p_token::text, true);
+  EXECUTE format('SET LOCAL ROLE %I', p_papel);
+  EXECUTE p_sql;
+  GET DIAGNOSTICS v_linhas = ROW_COUNT;
+  RAISE EXCEPTION USING ERRCODE = 'ZZ191', MESSAGE = v_linhas;
+EXCEPTION
+  WHEN SQLSTATE 'ZZ191' THEN RETURN 'passou: ' || SQLERRM;
+  WHEN others THEN RETURN SQLSTATE || ' ' || SQLERRM;
+END $$;
+CREATE OR REPLACE FUNCTION teste.token191(p_cargo text, p_n integer, p_tenant uuid DEFAULT 'aaaaaaaa-0000-0000-0000-000000000001') RETURNS jsonb LANGUAGE sql AS $$
+  SELECT jsonb_build_object('sub', teste.login191(p_n), 'role', 'authenticated', 'app_metadata', jsonb_build_object('gastro_role', p_cargo, 'tenant_id', p_tenant));
+$$;
+CREATE TABLE teste.quem191 (quem text, papel text, token jsonb, em_dia boolean);
+INSERT INTO teste.quem191 VALUES
+  ('gerente em dia', 'authenticated', teste.token191('gerente', 3), true),
+  ('administradora em dia', 'authenticated', teste.token191('admin', 5), true),
+  ('caixa em dia', 'authenticated', teste.token191('caixa', 2), true),
+  ('garçom em dia', 'authenticated', teste.token191('garcom', 6), true),
+  ('gerente de outra loja', 'authenticated', teste.token191('gerente', 4, 'bbbbbbbb-0000-0000-0000-000000000002'), true),
+  ('super-admin', 'authenticated', teste.token191('plataforma', 7, NULL), true),
+  ('servidor', 'service_role', '{"role": "service_role"}', true),
+  ('visitante', 'anon', '{"role": "anon"}', true),
+  ('gerente desligada', 'authenticated', teste.token191('gerente', 8), false),
+  ('administradora desligada', 'authenticated', teste.token191('admin', 9), false),
+  ('gerente que virou garçom', 'authenticated', teste.token191('gerente', 6), false),
+  ('administradora que virou caixa', 'authenticated', teste.token191('admin', 2), false),
+  ('login de gerente sem cadastro', 'authenticated', teste.token191('gerente', 99), false);
+-- Tudo o que grava na tabela. As telas mandam um upsert só com os campos mudados
+-- (atualizarConfigDelivery): o painel e a abertura automática dele mandam o aberto; a
+-- aba Entrega, as taxas, a retirada, o agendamento e o WhatsApp; as Configurações, do
+-- computador e do celular, o horário, as chaves e os dias. Quem nunca salvou o delivery
+-- cria a linha pelo mesmo caminho. O Console e o servidor, mais abaixo.
+CREATE OR REPLACE FUNCTION teste.upsert191(p_campos jsonb) RETURNS text LANGUAGE sql AS $$
+  SELECT format('INSERT INTO public.config_delivery (tenant_id, updated_at, %1$s) SELECT %2$L, now(), %1$s FROM jsonb_populate_record(NULL::public.config_delivery, %3$L)
+                 ON CONFLICT (tenant_id) DO UPDATE SET updated_at = excluded.updated_at, %4$s RETURNING tenant_id',
+    string_agg(quote_ident(c), ', '), 'aaaaaaaa-0000-0000-0000-000000000001', p_campos, string_agg(format('%1$I = excluded.%1$I', c), ', ')) FROM jsonb_object_keys(p_campos) c;
+$$;
+CREATE TABLE teste.faz191 (faz text, comando text, preparo text);
+INSERT INTO teste.faz191 (faz, comando) VALUES
+  ('abrir e fechar, na mão ou no automático', teste.upsert191('{"aberto": true}')),
+  ('o horário', teste.upsert191('{"horario": {"auto": true, "dias": [1], "faixas": [{"abre": "11:00", "fecha": "14:00"}]}, "aberto": false}')),
+  ('os dias fechados', teste.upsert191('{"dias_fechados": [{"de": "2028-01-01", "ate": "2028-03-30"}], "aberto": false}')),
+  ('o agendamento e o limite', teste.upsert191('{"agendar_dias": 7, "agendar_limite": 5}')),
+  ('a faixa de taxa', teste.upsert191('{"faixas_taxa": [{"bairro": "Centro", "taxa": 5}]}')),
+  ('a entrega e a retirada', teste.upsert191('{"pedido_minimo": 20, "tempo_preparo_min": 45, "endereco_origem": "Rua Nova, 9", "endereco_origem_bloqueado": true, "origem_lat": -30, "origem_lng": -51, "permite_retirada": false}')),
+  ('as chaves', teste.upsert191('{"whatsapp_no_aceite": true, "aceite_automatico": true, "espelhar_desabilitado": true, "sincronizar_automatico": true}')),
+  ('o WhatsApp da loja', teste.upsert191('{"whatsapp_loja": "51999990191"}')),
+  ('mudar direto pela API', $$UPDATE public.config_delivery SET dias_fechados = '[]' WHERE tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001'$$),
+  ('excluir direto pela API', $$DELETE FROM public.config_delivery WHERE tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001'$$);
+INSERT INTO teste.faz191 VALUES
+  ('a primeira gravação da loja', teste.upsert191('{"dias_fechados": [], "aberto": false}'), $$DELETE FROM public.config_delivery WHERE tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001'$$);
+CREATE OR REPLACE FUNCTION teste.rodada191() RETURNS TABLE (quem text, em_dia boolean, faz text, resultado text) LANGUAGE sql AS $$
+  SELECT q.quem, q.em_dia, f.faz, teste.tentar191(q.papel, q.token, f.comando, f.preparo) FROM teste.quem191 q CROSS JOIN teste.faz191 f;
+$$;
+-- As duas lojas e as pessoas de 1 a 4 são as do bloco 5, que ficou gravado.
+CREATE OR REPLACE FUNCTION teste.pessoas191() RETURNS void LANGUAGE sql AS $$
+  INSERT INTO auth.users (id, email) SELECT teste.login191(n), 'pessoa191-' || n || '@teste.local' FROM generate_series(5, 9) n;
+  INSERT INTO public.users (id, auth_id, name, username, role, active, tenant_id) VALUES
+    (19105, teste.login191(5), 'Dora', 'dora191', 'admin', true, 'aaaaaaaa-0000-0000-0000-000000000001'),
+    (19106, teste.login191(6), 'Nico', 'nico191', 'garcom', true, 'aaaaaaaa-0000-0000-0000-000000000001'),
+    (19107, teste.login191(7), 'Kora', 'kora191', 'plataforma', true, NULL),
+    (19108, teste.login191(8), 'Rita', 'rita191', 'gerente', false, 'aaaaaaaa-0000-0000-0000-000000000001'),
+    (19109, teste.login191(9), 'Lena', 'lena191', 'admin', false, 'aaaaaaaa-0000-0000-0000-000000000001');
+$$;
+GRANT EXECUTE ON FUNCTION teste.tentar191(text, jsonb, text, text), teste.token191(text, integer, uuid) TO anon, authenticated;
+
+BEGIN;
+SELECT teste.pessoas191();
+CREATE TEMP TABLE hoje191 AS SELECT * FROM teste.rodada191();
+SELECT teste.conferir((SELECT count(*) = 3 AND bool_and(permissive = 'RESTRICTIVE' AND roles = '{public}') AND array_agg(cmd ORDER BY cmd) = ARRAY['DELETE', 'INSERT', 'UPDATE']
+                          AND bool_and(COALESCE(qual, with_check) = '(gestao_ativa_no_cadastro() OR (is_super_admin() IS TRUE))' AND COALESCE(with_check, qual) = COALESCE(qual, with_check)
+                                       AND policyname = 'config_delivery_' || lower(cmd) || '_so_gestao_ativa')
+                         FROM pg_policies WHERE schemaname = 'public' AND tablename = 'config_delivery' AND policyname LIKE '%so_gestao_ativa'),
+  '6. config_delivery tem as três travas da 20270331, com o mesmo nome e a mesma guarda');
+SELECT teste.conferir((SELECT count(*) = 22 AND bool_and(resultado = 'passou: 1') FROM hoje191 WHERE quem IN ('gerente em dia', 'administradora em dia')),
+  '6. a gerente e a administradora em dia gravam tudo o que as telas do delivery gravam, e a primeira gravação da loja');
+SELECT teste.conferir((SELECT count(*) = 55 AND bool_and(resultado !~ '^passou: [1-9]') FROM hoje191 WHERE NOT em_dia),
+  '6. quem foi desligado, rebaixado ou não tem cadastro não grava nada, com o acesso antigo: '
+  || COALESCE((SELECT string_agg(quem || ', ' || faz, '; ') FROM hoje191 WHERE NOT em_dia AND resultado ~ '^passou: [1-9]'), ''));
+-- O app grava por upsert, e a recusa chega como erro, com o código que a tela conhece.
+-- Zero linhas, calado, pareceria que gravou.
+SELECT teste.conferir((SELECT count(*) = 45 AND bool_and(resultado LIKE '42501 %') FROM hoje191 WHERE NOT em_dia AND faz NOT LIKE '%direto pela API'),
+  '6. e a recusa do que o app manda é sempre o erro 42501, nunca zero linhas em silêncio');
+-- O caso inteiro, sem desfazer: a desligada marca meses, e o cardápio continua abrindo.
+UPDATE public.config_delivery SET horario = teste.aberto191() WHERE tenant_id = :A;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', teste.token191('gerente', 8)::text, true);
+SELECT teste.conferir(teste.recusa191(teste.upsert191(jsonb_build_object('dias_fechados', teste.dias191(0, 89), 'aberto', false))) LIKE '42501 %', '6. a gerente desligada marca três meses de dias fechados, e é recusada');
+RESET ROLE;
+SELECT teste.conferir((SELECT dias_fechados = '[]' FROM public.config_delivery WHERE tenant_id = :A) AND (teste.cardapio191() ->> 'aberto')::boolean, '6. nada ficou, e o cardápio continua aberto');
+-- A prova de que ninguém em dia perdeu nada: a mesma rodada sem as três regras.
+DROP POLICY config_delivery_insert_so_gestao_ativa ON public.config_delivery;
+DROP POLICY config_delivery_update_so_gestao_ativa ON public.config_delivery;
+DROP POLICY config_delivery_delete_so_gestao_ativa ON public.config_delivery;
+CREATE TEMP TABLE antes191 AS SELECT * FROM teste.rodada191();
+SELECT teste.conferir((SELECT count(*) = 88 AND bool_and(a.resultado = h.resultado) FROM antes191 a JOIN hoje191 h USING (quem, faz) WHERE a.em_dia),
+  '6. quem está em dia tem o mesmo resultado de antes em tudo: gestão, caixa, garçom, outra loja, super-admin, servidor e visitante');
+SELECT teste.conferir((SELECT count(*) = 22 AND bool_and(resultado !~ '^passou: [1-9]') FROM antes191 WHERE quem IN ('caixa em dia', 'garçom em dia')),
+  '6. o caixa e o garçom já não gravavam ali, pela regra do cargo');
+SELECT teste.conferir((SELECT count(*) = 55 AND bool_and(resultado = 'passou: 1') FROM antes191 WHERE NOT em_dia),
+  '6. e eram mesmo estas regras que faltavam: sem elas, os cinco de token antigo gravavam tudo');
+ROLLBACK;
+
+-- O que grava ali sem ser tela: pelo catálogo, nenhuma função, gatilho ou visão do
+-- banco. Sobram a loja que nasce pelo Console (o servidor semeia o endereço) e a que é
+-- apagada, que leva a linha em cascata. O cadastro pago pelo site cria a loja
+-- por criar_estabelecimento_do_cadastro, que não toca na tabela.
+SELECT teste.conferir(count(*) = 0, '6. nenhuma função do banco grava em config_delivery pelo nome; quem passar a gravar precisa de prova aqui: ' || COALESCE(string_agg(p.oid::regprocedure::text, ', '), ''))
+  FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prosrc ~* '(insert\s+into|update|delete\s+from|merge\s+into)\s+(only\s+)?(public\.)?config_delivery\y';
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.config_delivery'::regclass AND NOT tgisinternal)
+  AND NOT EXISTS (SELECT 1 FROM pg_views WHERE schemaname = 'public' AND definition LIKE '%config_delivery%'), '6. e a tabela não tem gatilho nem visão por cima');
+BEGIN;
+SELECT teste.pessoas191();
+CREATE TEMP TABLE nova191 (id uuid);
+GRANT ALL ON nova191 TO authenticated, service_role;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', teste.token191('plataforma', 7, NULL)::text, true);
+INSERT INTO nova191 SELECT id FROM public.provisionar_tenant('Loja nova 191');
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claims', '{"role": "service_role"}', true);
+INSERT INTO public.config_delivery (tenant_id, endereco_origem, origem_lat, origem_lng, updated_at) SELECT id, 'Rua Nova, 1', -30, -51, now() FROM nova191
+  ON CONFLICT (tenant_id) DO UPDATE SET endereco_origem = excluded.endereco_origem;
+RESET ROLE;
+SELECT teste.conferir((SELECT endereco_origem = 'Rua Nova, 1' AND dias_fechados = '[]' FROM public.config_delivery WHERE tenant_id = (SELECT id FROM nova191)), '6. a loja nova nasce pelo Console, com o endereço do delivery');
+SAVEPOINT nasceu;
+-- Desfazer a loja esbarra nos grupos de categoria que ela já nasce tendo, com ou sem
+-- esta rodada (TD063, como a apagar_dados_estabelecimento): aqui eles saem antes.
+DELETE FROM public.grupos_categoria WHERE tenant_id = (SELECT id FROM nova191);
+DELETE FROM public.unidades_medida WHERE tenant_id = (SELECT id FROM nova191);
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', teste.token191('plataforma', 7, NULL)::text, true);
+SELECT teste.conferir(public.remover_tenant_provisionado((SELECT id FROM nova191)), '6. o Console desfaz a loja que não terminou de nascer');
+RESET ROLE;
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.config_delivery WHERE tenant_id = (SELECT id FROM nova191)), '6. e a configuração do delivery dela sai junto, em cascata');
+ROLLBACK TO SAVEPOINT nasceu;
+-- A primeira gravação do administrador da loja que acabou de nascer.
+INSERT INTO auth.users (id, email) VALUES (teste.login191(10), 'pessoa191-10@teste.local');
+INSERT INTO public.users (id, auth_id, name, username, role, active, tenant_id) SELECT 19110, teste.login191(10), 'Novo', 'novo191', 'admin', true, id FROM nova191;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', teste.token191('admin', 10, (SELECT id FROM nova191))::text, true);
+UPDATE public.config_delivery SET dias_fechados = '[{"de": "2028-01-01", "ate": "2028-01-01"}]';
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(jsonb_array_length(dias_fechados) = 1) FROM public.config_delivery), '6. o administrador da loja nova configura o delivery no primeiro acesso');
+ROLLBACK;
+
 -- Arruma a casa: os outros cenários rodam no mesmo banco.
 DELETE FROM public.delivery_pedidos WHERE cliente_nome = 'Lia 191';
 DELETE FROM public.clientes WHERE nome = 'Lia 191';
@@ -488,4 +647,4 @@ DELETE FROM public.products WHERE id IN (19101, 19102);
 DELETE FROM public.config_delivery WHERE tenant_id IN (:A, :B);
 DELETE FROM public.users WHERE id BETWEEN 19101 AND 19104;
 DELETE FROM auth.users WHERE id IN (SELECT teste.login191(n) FROM generate_series(1, 4) n);
-DROP TABLE teste.corrida191, teste.casos191;
+DROP TABLE teste.corrida191, teste.casos191, teste.quem191, teste.faz191;
