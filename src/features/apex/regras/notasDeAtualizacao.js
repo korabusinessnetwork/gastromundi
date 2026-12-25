@@ -20,6 +20,13 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-25",
+    titulo: "Ranking dos mais vendidos sem pular de lugar",
+    itens: [
+      { tipo: "corrigido", texto: "O ranking dos mais vendidos não troca mais de lugar sozinho: entre produtos com a mesma receita, vem primeiro quem vendeu mais unidades, depois pela ordem do nome. Vale no Painel, no Relatório, no celular e nas respostas do Jarvas." },
+    ],
+  },
+  {
     data: "2026-12-24",
     titulo: "QR Code na mesa, pedido agendado no cardápio online, pedido em espera guardado no celular e cadeado do Relatório funcionando",
     itens: [
