@@ -11,8 +11,11 @@
 // que vem no login), para o aviso nunca aparecer a outra pessoa que entrar na mesma
 // aba. Nada de token, e-mail, nome de login ou permissão.
 //
-// Ele só volta quando uma releitura do cadastro traz o mesmo cargo: se o cargo mudou
-// de novo, a frase guardada já não é verdade, e vale o que a releitura disser.
+// Ele só volta com o mesmo cargo: o que a releitura do cadastro trouxer ou, na
+// abertura sem internet, o da sessão da aba (ajuste da revisão do reteste 3). Se o
+// cargo mudou de novo, a frase guardada já não é verdade, e vale o que a releitura
+// disser. Só o aviso que muda o cargo é guardado; o de telas mudadas sem mudar o
+// cargo fica só na tela (SessaoProvider).
 
 export const CHAVE_AVISO_DE_ACESSO = "kora.aviso-de-acesso.v1";
 

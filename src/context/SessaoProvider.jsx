@@ -221,13 +221,20 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // do fim da sessão, que é justamente o que ela explica, e fica até o próximo login.
   // Reteste 3 pela tela: o aviso de cargo mudado também fica guardado na aba
   // (avisoDeAcessoGuardado.js), porque o F5 o apagava sem ninguém tocar em Entendi.
-  // Volta só para a mesma conta, no mesmo estabelecimento, quando a releitura do
-  // cadastro traz o mesmo cargo. O do cadastro desligado não é guardado: a sessão já
-  // terminou, e a tela de login é de quem vier depois.
+  // Volta só para a mesma conta, no mesmo estabelecimento, com o mesmo cargo. O do
+  // cadastro desligado não é guardado: a sessão já terminou, e a tela de login é de
+  // quem vier depois.
+  // Ajuste da revisão do reteste 3, ponto 1: só o aviso que muda o cargo é guardado.
+  // O de telas mudadas sem mudar o cargo fica só na tela, como antes: guardado, ele
+  // voltava depois do F5 mesmo com o administrador tendo desfeito a mudança, com o
+  // menu já inteiro, e só o cargo não diz se a frase ainda é verdade. Ele também tira
+  // da aba o de cargo que estava ali: a aba guarda só o aviso de cargo que está na
+  // tela, e a renovação seguinte não troca a frase da tela pela de antes.
   const [avisoDeAcesso, setAvisoDeAcesso] = useState(null);
-  const mostrarAvisoDeAcesso = (mensagem, quem) => {
+  const mostrarAvisoDeAcesso = (mensagem, quem, { mudouOCargo }) => {
     setAvisoDeAcesso(mensagem);
-    guardarAvisoDeAcesso({ ...quem, mensagem });
+    if (mudouOCargo) guardarAvisoDeAcesso({ ...quem, mensagem });
+    else esquecerAvisoDeAcesso();
   };
   // O Entendi, o Sair e o login.
   const apagarAvisoDeAcesso = () => {
@@ -240,6 +247,17 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   const retomarAvisoGuardado = (quem) => {
     const guardado = avisoDeAcessoQueVolta(quem);
     if (guardado) setAvisoDeAcesso(guardado);
+  };
+  // Ajuste da revisão do reteste 3, ponto 2: a abertura sem internet não relê o
+  // cadastro, e a sessão segue com a conta e o cargo guardados na aba (kora_session).
+  // O aviso guardado volta já na abertura se for dessa conta, desse cargo e do
+  // estabelecimento do login: é o cargo com que a tela já está, então nenhuma frase de
+  // cargo antigo pisca. Esperar a releitura o escondia por até uma hora com o link do
+  // provedor caído, que volta sem o evento "online". A releitura que vier depois troca
+  // ou tira o aviso, como em qualquer releitura.
+  const retomarAvisoDaSessaoDaAba = () => {
+    const { user } = lerSessao();
+    if (user) retomarAvisoGuardado({ conta: user.auth_id, estabelecimento: tenantIdRef.current, cargo: user.role });
   };
   useInatividade(currentUser ? (currentUser.id ?? currentUser.username) : null, logoutCallback, aoAvisarSessao);
 
@@ -424,12 +442,13 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
           ? usuario
           : cadastroRelidoSemMatriz({ relido: usuario, naTela, matrizCarregada: matrizCarregadaRef.current });
         // Rodada 300: o cargo ou as telas mudaram, e a tela seguinte diz por quê.
-        // Sem mudança, o aviso guardado na aba volta se o cargo relido for o dele
-        // (a abertura sem internet, que não releu o cadastro; reteste 3 pela tela).
+        // Só o aviso que muda o cargo fica guardado na aba (ajuste da revisão do
+        // reteste 3). Sem mudança, o aviso guardado fica (ou volta) se o cargo relido
+        // for o dele; se não for, sai da aba.
         const aviso = avisoDoAcessoMudado(naTela, relido);
         aplicarMeuCadastro(relido);
         const quem = { conta, estabelecimento, cargo: relido.role };
-        if (aviso) mostrarAvisoDeAcesso(aviso, quem);
+        if (aviso) mostrarAvisoDeAcesso(aviso, quem, { mudouOCargo: naTela.role !== relido.role });
         else retomarAvisoGuardado(quem);
         return;
       }
@@ -518,6 +537,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
           // ativo) segue caindo nos ramos de baixo: este ramo nunca decide
           // conta desativada, e falha de rede nunca vira logout.
           cadastroNaoLidoRef.current = true;
+          retomarAvisoDaSessaoDaAba();
           retomarTempoReal();
           await carregarRef.current();
         } else if (perfilInativoConfirmado(erroPerfil)) {
@@ -548,6 +568,9 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
         // cópia offline ser aceita e o trabalho novo sair carimbado.
         const vencido = lerTokenAuthLocal();
         tenantIdRef.current = estabelecimentoDoToken(vencido);
+        // O aviso de cargo mudado também volta aqui, como na abertura sem internet de
+        // cima (ajuste da revisão do reteste 3); a releitura vem com o login renovado.
+        retomarAvisoDaSessaoDaAba();
         // O canal abre quando a internet voltar e o token for renovado.
         retomarTempoReal();
         // Nenhum pedido sai sem o login renovado (`naoPedirComoVisitante`), mesmo com

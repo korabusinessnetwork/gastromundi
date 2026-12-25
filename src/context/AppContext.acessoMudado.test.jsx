@@ -593,12 +593,14 @@ describe("o aviso de cargo mudado sobrevive ao F5 (reteste 3 pela tela da rodada
     expect(guardadosNaAba()).toEqual([]);
   });
 
-  it("o F5 sem internet não traz o aviso sem a releitura; quando a internet volta, a releitura confirma o cargo e ele volta", async () => {
+  // Ajuste da revisão do reteste 3: a abertura sem internet já não espera a
+  // releitura para trazer o aviso (o teste dizia que ele só voltava com a internet).
+  it("o F5 sem internet traz o aviso que bate com a sessão da aba; quando a internet volta, a releitura confirma o cargo e ele fica", async () => {
     const router = await gerenteRebaixadoComAviso();
     banco.online = false;
     await recarregar(router);
     expect(app.sessao.currentUser.role).toBe("caixa");
-    expect(aviso()).toBeNull();
+    expect(aviso()).toHaveTextContent(FRASE);
 
     banco.online = true;
     await act(async () => { window.dispatchEvent(new Event("online")); });
@@ -606,5 +608,165 @@ describe("o aviso de cargo mudado sobrevive ao F5 (reteste 3 pela tela da rodada
     await respirar();
 
     expect(aviso()).toHaveTextContent(FRASE);
+    expect(guardadosNaAba()).toHaveLength(1);
+  });
+
+  // Ajuste da revisão do reteste 3 (rodada 300), ponto 1: o reteste 3 guardava também
+  // o aviso de telas mudadas sem mudança de cargo, e só conferia o cargo. Com o
+  // administrador desfazendo a mudança antes do F5, a frase "Algumas telas saíram do
+  // seu menu." voltava com o menu já inteiro, presa até o Entendi. Agora a aba guarda
+  // só o aviso que muda o cargo, e o de telas fica só na tela, como antes.
+  describe("só o aviso que muda o cargo fica guardado (ajuste da revisão do reteste 3, ponto 1)", () => {
+    const TELAS_SAIRAM = "O administrador mudou o seu acesso. Algumas telas saíram do seu menu.";
+    const sobrescreverGerenteDoA = (permissoes) => { banco.tabelas[A].users[0].permissions = permissoes; };
+    const renovarOLogin = async () => {
+      await act(async () => { banco.renovar(); });
+      await esperarUmTurno();
+      await respirar();
+    };
+
+    /** O gerente do A, no Cadastro de Produtos, perde a tela pela exceção dele (o cargo segue gerente). */
+    async function gerenteSemProdutosComAviso() {
+      const router = await abrir("/login");
+      await entrar("gerente-a");
+      await ir(router, "/app/produtos");
+      sobrescreverGerenteDoA({ produtos: false });
+      await renovarOLogin();
+      expect(app.sessao.currentUser.role).toBe("gerente");
+      expect(app.sessao.currentUser.permissions.produtos).toBe(false);
+      expect(aviso()).toHaveTextContent(TELAS_SAIRAM);
+      return router;
+    }
+
+    it("a sonda P1: o administrador desfaz a exceção antes do F5, e a frase de telas não volta com o menu já inteiro", async () => {
+      const router = await gerenteSemProdutosComAviso();
+
+      sobrescreverGerenteDoA(null);
+      await recarregar(router);
+
+      expect(app.sessao.currentUser.role).toBe("gerente");
+      expect(app.sessao.currentUser.permissions.produtos).toBe(true);
+      expect(aviso()).toBeNull();
+      expect(guardadosNaAba()).toEqual([]);
+    });
+
+    it("o aviso de telas mudadas sem mudar o cargo fica só na tela: a aba não o guarda, e o F5 o perde com o menu relido", async () => {
+      const router = await gerenteSemProdutosComAviso();
+      expect(guardadosNaAba()).toEqual([]);
+
+      await recarregar(router);
+
+      expect(app.sessao.currentUser.permissions.produtos).toBe(false);
+      expect(aviso()).toBeNull();
+    });
+
+    it("o aviso de telas que toma o lugar do de cargo na tela tira o de cargo da aba: o F5 não traz frase nenhuma", async () => {
+      const router = await gerenteRebaixadoComAviso();
+      expect(guardadosNaAba()).toHaveLength(1);
+
+      // O caixa ganha o Cadastro de Produtos pela exceção: o cargo não muda.
+      sobrescreverGerenteDoA({ produtos: true });
+      await renovarOLogin();
+      expect(aviso()).toHaveTextContent("O administrador mudou o seu acesso. Novas telas entraram no seu menu.");
+      expect(guardadosNaAba()).toEqual([]);
+
+      // A renovação seguinte, sem mudança, não troca a frase da tela pela de antes.
+      await renovarOLogin();
+      expect(aviso()).toHaveTextContent("Novas telas entraram no seu menu.");
+
+      await recarregar(router);
+      expect(app.sessao.currentUser.role).toBe("caixa");
+      expect(app.sessao.currentUser.permissions.produtos).toBe(true);
+      expect(aviso()).toBeNull();
+    });
+
+    it("o aviso que muda o cargo continua guardado, com o cargo relido", async () => {
+      await gerenteRebaixadoComAviso();
+
+      expect(guardadosNaAba().map(([, bruto]) => JSON.parse(bruto))).toEqual([
+        { conta: "auth-gerente-a", estabelecimento: A, cargo: "caixa", mensagem: FRASE },
+      ]);
+    });
+  });
+
+  // Ajuste da revisão do reteste 3 (rodada 300), ponto 2: aberta com o link do
+  // provedor caído e o navigator.onLine ainda true, a aba não recebe o evento
+  // "online" quando o link volta, e o aviso só voltava com a renovação do login (até
+  // uma hora), uma gravação recusada ou outro F5. Agora a abertura sem internet traz o
+  // aviso guardado que bate com a sessão da aba: a mesma conta e o mesmo cargo com que
+  // a aba segue, e o estabelecimento do login. Sem releitura possível, a aba já roda
+  // com esse cargo, e nenhuma frase de cargo antigo pisca.
+  describe("a abertura sem internet traz o aviso guardado da sessão da aba (ajuste da revisão do reteste 3, ponto 2)", () => {
+    const GUARDADO = { conta: "auth-gerente-a", estabelecimento: A, cargo: "caixa", mensagem: FRASE };
+    const trocarOGuardado = (mudanca) => {
+      const [[chave]] = guardadosNaAba();
+      window.sessionStorage.setItem(chave, JSON.stringify({ ...GUARDADO, ...mudanca }));
+    };
+
+    it("a sonda P5: com o banco fora e sem o evento \"online\", o aviso aparece já na abertura e fica quando o banco volta", async () => {
+      const router = await gerenteRebaixadoComAviso();
+      banco.online = false;
+      await recarregar(router);
+
+      expect(app.sessao.currentUser.role).toBe("caixa");
+      expect(aviso()).toHaveTextContent(FRASE);
+
+      // O link volta sem o navegador avisar: nada muda até a releitura.
+      banco.online = true;
+      await respirar();
+      expect(aviso()).toHaveTextContent(FRASE);
+
+      // A renovação do login relê o cadastro, confirma o cargo, e o aviso fica.
+      await act(async () => { banco.renovar(); });
+      await esperarUmTurno();
+      await respirar();
+      expect(app.sessao.currentUser.role).toBe("caixa");
+      expect(aviso()).toHaveTextContent(FRASE);
+      expect(guardadosNaAba()).toHaveLength(1);
+    });
+
+    it("também com o login vencido sem internet (a abertura pela cópia do aparelho)", async () => {
+      const router = await gerenteRebaixadoComAviso();
+      Object.assign(banco, { online: false, tokenVencido: true });
+      await recarregar(router);
+
+      expect(app.sessao.currentUser.role).toBe("caixa");
+      expect(aviso()).toHaveTextContent(FRASE);
+    });
+
+    it.each([
+      ["de outra conta", { conta: "auth-garcom-a" }],
+      ["de outro estabelecimento", { estabelecimento: B }],
+      ["de outro cargo", { cargo: "garcom", mensagem: "Seu cargo mudou para Garçom. O seu menu mudou." }],
+    ])("não traz o aviso guardado %s, e ele sai da aba", async (_caso, mudanca) => {
+      const router = await gerenteRebaixadoComAviso();
+      trocarOGuardado(mudanca);
+      banco.online = false;
+      await recarregar(router);
+
+      expect(app.sessao.currentUser.name).toBe("Gerente do A");
+      expect(app.sessao.currentUser.role).toBe("caixa");
+      expect(aviso()).toBeNull();
+      expect(guardadosNaAba()).toEqual([]);
+    });
+
+    it("a releitura que vem depois com outro cargo troca o aviso trazido na abertura", async () => {
+      const router = await gerenteRebaixadoComAviso();
+      banco.online = false;
+      await recarregar(router);
+      expect(aviso()).toHaveTextContent(FRASE);
+
+      // Com a aba sem internet, o administrador muda o cargo de novo.
+      rebaixarGerenteDoA("garcom");
+      banco.online = true;
+      await act(async () => { banco.renovar(); });
+      await esperarUmTurno();
+      await respirar();
+
+      expect(app.sessao.currentUser.role).toBe("garcom");
+      expect(aviso()).toHaveTextContent("Seu cargo mudou para Garçom.");
+      expect(screen.queryByText(/Seu cargo mudou para Caixa/)).toBeNull();
+      expect(guardadosNaAba().map(([, bruto]) => JSON.parse(bruto).cargo)).toEqual(["garcom"]);
+    });
   });
 });
