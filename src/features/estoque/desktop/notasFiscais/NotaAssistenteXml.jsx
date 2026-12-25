@@ -13,6 +13,7 @@ import Stepper from "./Stepper";
 import VinculaRow from "./VinculaRow";
 import PrecosDaNota from "./PrecosDaNota";
 import { fmtDt, fmtR, fmtCnpj } from "./apoio";
+import { plural } from "@/features/jarvas/regras/plural";
 
 // Assistente que importa a nota pelo XML, em passos.
 export default function NotaAssistenteXml({ nf, onFichasAtualizadas, onAbrirFichas, gravandoCustos, onGravandoCustos }) {
@@ -166,8 +167,8 @@ export default function NotaAssistenteXml({ nf, onFichasAtualizadas, onAbrirFich
               <div>
                 <div className="nf-tab__title nf-tab__title--forte">Vincular itens a produtos</div>
                 <div className="nf-tab__sub nf-tab__muted nf-assist__vinc-resumo">
-                  {vinculados.length} de {itensVinc.length} itens vinculados
-                  {naoVinculados.length > 0 && <span className="nf-assist__vinc-ignorados">· {naoVinculados.length} sem vínculo serão ignorados</span>}
+                  {vinculados.length} de {plural(itensVinc.length, "item vinculado", "itens vinculados")}
+                  {naoVinculados.length > 0 && <span className="nf-assist__vinc-ignorados">· {plural(naoVinculados.length, "sem vínculo será ignorado", "sem vínculo serão ignorados")}</span>}
                 </div>
               </div>
             </div>
