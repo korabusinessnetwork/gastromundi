@@ -139,7 +139,25 @@ export const MANUAIS = [
           "Na tela “Delivery”, aba “Entrega e taxas”, ligue “Agendar com a loja fechada”.",
           "Escolha “Até quando o cliente pode agendar?”: hoje e amanhã, até 3 dias ou até 7 dias.",
         ],
-        dica: "Vai fechar num feriado? Desligue a chave antes, para ninguém agendar para esse dia. Os pedidos já agendados continuam valendo.",
+        dica: "Vai fechar num feriado? Marque o dia em que a loja não abre, explicado abaixo. Não precisa mais desligar a chave.",
+      },
+      {
+        titulo: "Limitar quantos pedidos cabem em cada horário",
+        passos: [
+          "Com a chave ligada, em “Quantos pedidos você aceita no mesmo horário?”, escolha de 1 a 20. O normal é “Sem limite”.",
+          "Quando o horário enche, ele aparece como lotado e o cliente escolhe outro.",
+          "Cancelar um pedido agendado libera a vaga na hora.",
+        ],
+      },
+      {
+        titulo: "Marcar os dias em que a loja não abre",
+        passos: [
+          "Em “Configurações”, aba “Delivery”, no quadro “Dias em que a loja não abre”, toque no feriado. Para folga, férias ou feriado da cidade, use “Escolher outra data”.",
+          "Nesses dias o cardápio online não abre, diz quando volta a abrir, e ninguém agenda pedido para eles.",
+          "Se já há pedido agendado para o dia, a tela diz quantos são e leva até eles. Marcar não cancela nenhum: fale com os clientes.",
+          "Mudou de ideia? Tire o dia da lista. O dia que passou sai sozinho.",
+        ],
+        dica: "Vale com “Abrir e fechar automaticamente” ligado. No controle manual, quem abre e fecha é você, e o dia marcado não muda nada. Marcar hoje com o delivery aberto fecha na hora, depois de uma pergunta. A noite da véspera continua até a hora de fechar, mesmo depois da meia-noite.",
       },
       {
         titulo: "O que o cliente vê",

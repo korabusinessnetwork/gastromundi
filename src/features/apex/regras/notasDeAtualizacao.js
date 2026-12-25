@@ -21,8 +21,15 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-25",
-    titulo: "QR Code na mesa e pedido agendado liberados, e ranking dos mais vendidos sem pular de lugar",
+    titulo: "O cliente pede pela mesa, Pix na conta impressa, preço de venda sugerido e dias em que a loja não abre",
     itens: [
+      { tipo: "novo", texto: "O cliente pode pedir pelo celular, na página do QR Code da mesa. Nada vai sozinho para a cozinha: a mesa aparece na Frente de Caixa e no celular dos garçons, e alguém confere e lança na comanda. Vem desligado. Liga em Configurações, Mesas, QR Code na mesa." },
+      { tipo: "novo", texto: "A conta impressa pode sair com o QR Code do Pix no valor certo, para o cliente pagar da mesa. Vem desligado e liga em Configurações, Meios de Pagamento, no quadro da chave Pix. Na impressora térmica, precisa do Kora Printer atualizado. Antes de usar com clientes, imprima uma conta e leia com o aplicativo do seu banco." },
+      { tipo: "novo", texto: "Preço de venda sugerido: com a ficha técnica completa, o sistema diz quanto cobrar para o custo dos ingredientes caber no máximo da loja. Aparece na Ficha Técnica, no cadastro do produto e na lista de produtos com custo alto do Painel. Nenhum preço muda sozinho." },
+      { tipo: "novo", texto: "Delivery: marque os feriados e os dias em que a loja não abre, em Configurações, Delivery. O cardápio online não abre nesses dias e ninguém agenda pedido para eles. Não é mais preciso desligar o agendamento antes do feriado." },
+      { tipo: "novo", texto: "Delivery: escolha quantos pedidos agendados cabem no mesmo horário. O horário cheio aparece como lotado e o cliente escolhe outro." },
+      { tipo: "melhoria", texto: "Quem deixa de ser gerente ou administrador perde na hora o poder de mudar as configurações do delivery." },
+      { tipo: "melhoria", texto: "Os Manuais explicam as quatro novidades." },
       { tipo: "novo", texto: "O QR Code na mesa e o pedido agendado no cardápio online já podem ser ligados. Antes, recarregue os caixas, os computadores do delivery e os celulares. Os dois vêm desligados." },
       { tipo: "corrigido", texto: "O ranking dos mais vendidos não troca mais de lugar sozinho: entre produtos com a mesma receita, vem primeiro quem vendeu mais unidades, depois pela ordem do nome. Vale no Painel, no Relatório, no celular e nas respostas do Jarvas." },
     ],

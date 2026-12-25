@@ -1,3 +1,18 @@
+## Rodadas 320 a 323, em paralelo: pedido pela mesa, dias fechados, preço sugerido e Pix na conta impressa, 2026-12-25
+- Pedido do dono: "Pode começar as próximas features em paralelo". Construir e testar, sem publicar. Nada em produção.
+- 320: migration 20270501, cenário 190, specs/pedido-da-mesa.md. O cliente manda, a equipe confere e lança. Dois ajustes.
+- 321: migration 20270502, cenário 191, specs/dias-fechados-e-limite-por-horario.md. Três ajustes. Fecha config_delivery na TD072.
+- 322: sem migration, specs/preco-de-venda-sugerido.md. 323: sem migration, specs/pix-na-conta-impressa.md, depende do Kora Printer 1.8.0
+  na impressora térmica.
+- Nasceram como 310 a 313 e trocaram de número: outra sessão tinha ficado com 310 a 319.
+- O limite de uso parou os fluxos três vezes; os parciais foram guardados em commit e os fluxos voltaram do ponto em que pararam.
+- Na integração, com teste visto falhando antes: a releitura dos produtos que não era tentada de novo; o registro de preço que afirmava
+  autoria sem saber; a conta que não saía quando a resposta guardada do Kora Printer vencia; o mesmo pedido da mesa gravado duas vezes
+  numa comanda nova; o lançamento feito por uma tela que já não existia; o aviso que sumia antes de alguém ler; e a sacola do cliente que
+  soltava o número do envio na recusa.
+- Um teste da 323 passava sem provar nada: a espera montada antes de abrir a tela era gasta pela leitura da abertura. Montar a espera
+  depois de abrir, e conferir que nada saiu antes de soltar.
+
 ## Rodadas 300 e 301 publicadas e as duas migrations em produção, 2026-12-25
 - PR #341 mesclado na main (13a69ff8) depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então foram
   aplicadas a 20270420 e a 20270421, cada uma em transação única, de primeira, sem consulta longa no caminho.
