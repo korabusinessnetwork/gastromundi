@@ -297,3 +297,108 @@ por cima), o centro do "Entendi", o aviso inteiro dentro da tela e um clique (ou
   - **Pendência do dono:** reservar o login `delivery` no cadastro de funcionários (a tela e a função
     `manage-user`), para o carimbo deixar de coincidir com um login. Não muda o banco nem a função de borda
     nesta correção, e não é preciso para o app separar certo.
+
+## Reteste 3 pela tela (ajuste da revisão da rodada 299, depois do reteste 3 no espelho local)
+Achado novo do reteste 3 pela tela no espelho local (commit 323ca85b), confirmado por um verificador
+independente nas comandas 45 e 46: na Frente de Caixa do computador, o Finalizar comanda perguntava
+"Finalizar comanda? | Comanda 12 | 1 item consumidos | Vai para a tela de pagamento | TOTAL R$ 15,00". O
+"consumidos" era fixo no plural (`src/features/pdv/desktop/CartPanel.jsx`, `{qtdGeral} {qtdGeral === 1 ?
+"item" : "itens"} consumidos`). Conferido no código antes de mexer: o achado procede.
+
+- **A pergunta concorda com o número.** Agora diz "1 item consumido" e "N itens consumidos". A conta usa
+  `plural` de `src/features/jarvas/regras/plural.js` (rodada 217), a função de plural que já existia em
+  `src/features/*/regras` (em `src/lib` não há nenhuma). As duas cópias locais (`plural` de `avisosJarvas.js`
+  e de `conversaDoCardapio.js`) fazem a mesma conta sem formatar o número; a da rodada 217 formata em pt-BR,
+  e para contagem inteira abaixo de mil o texto sai igual ao de antes.
+- **A procura no repositório inteiro.** Foram lidos todos os textos que montam "item"/"itens" com um
+  número (o ternário `=== 1 ? "item" : "itens"`, o "itens" fixo depois de um número, o "item(ns)" e o
+  `ite${...}`), e as palavras "consumidos", "cancelados", "lançados", "pendentes", "vinculados",
+  "ignorados" e afins depois de uma contagem, em `src`, `ponte`, `bot`, `printer`, `executavel` e
+  `android-garcom`. Dois outros textos de tela erravam a concordância com 1 e foram corrigidos (só a linha
+  do texto, com a mesma `plural`):
+  - **Nota pelo XML, passo Vínculos** (Estoque, Notas fiscais,
+    `src/features/estoque/desktop/notasFiscais/NotaAssistenteXml.jsx`): a nota de um item só dizia "0 de 1
+    itens vinculados" e "1 sem vínculo serão ignorados". Agora: "0 de 1 item vinculado", "1 de 1 item
+    vinculado", "2 de 3 itens vinculados", "1 sem vínculo será ignorado" e "2 sem vínculo serão ignorados".
+    A palavra concorda com o total da nota, como em "1 de 3 itens vinculados".
+  - **Avisos da importação do cardápio** (Configurações, Importar e exportar, pelo PDF em texto e pela
+    leitura por IA, `src/features/importacao/regras/pdfCardapio.js`): "1 item(ns) sem seção no PDF entraram
+    em ..." e "1 item(ns) vieram sem nome ou preço válido e foram ignorados". Agora: "1 item sem seção no PDF
+    entrou em ...", "2 itens sem seção no PDF entraram em ...", "1 item sem seção entrou em ...", "1 item
+    veio sem nome ou preço válido e foi ignorado" e "4 itens vieram sem nome ou preço válido e foram
+    ignorados". O arquivo é de regras, mas o texto é o que a tela mostra na lista de avisos da importação.
+- **O que já concordava e ficou como estava.** Computador: o cabeçalho do pedido ("1 item a lançar"), o
+  Voltar com itens não lançados ("1 item ainda não foi lançado"), o Cancelar comanda ("1 item será
+  cancelado"), o Cancelar pedido não salvo, o Saldo do dia ("1 item cancelado"), a grade de comandas, o
+  Finalizar da tela de pagamento ("Comanda 12 · 1 item"), o Precisa de atenção do Painel ("1 item
+  cancelado"), o Resumo do financeiro ("1 item vendido sem ficha técnica"), as Compras, os Impostos e o
+  Relatório de vendas. Comandas fechadas: "1 item, 1 cancelado" (rodada 299). Celular (`/palm`): o
+  carrinho do Lançar pedido, a barra do pedido, o PDV rápido, o Sair com o carrinho cheio ("1 item ainda
+  não foi lançado") e o Estoque ("1 item ajustado"). Cupom (`escposFormatador.js`, `renderizar.js`): não
+  monta contagem de itens, só "Nx" por linha e "Nenhum item produzível nesta comanda.". Manual
+  (`src/features/manuais/conteudo`): texto fixo, sem contagem montada. Planilha e PDF dos relatórios: só o
+  "item(ns) cancelado(s)" abaixo, que não erra a concordância.
+
+### Critérios de aceite do reteste 3
+R3-1. No Finalizar comanda, a comanda com 1 item diz "1 item consumido", sem "consumidos" na pergunta, com
+o Total de R$ 15,00 (o caso do reteste). Prova: `src/features/pdv/desktop/CartPanel.finalizar.test.jsx`,
+"com 1 item diz 1 item consumido, no singular (o caso do reteste)".
+
+R3-2. O item cancelado não entra na contagem: a Batata e o Suco cancelado dão "1 item consumido". Prova: o
+mesmo arquivo, "o item cancelado não conta".
+
+R3-3. Com mais de um, continua "N itens consumidos", somando a quantidade das linhas e o que ainda não foi
+lançado ("3 itens consumidos" com 2 Batatas lançadas e 1 Refrigerante novo; "2 itens consumidos" com duas
+linhas de 1). Prova: o mesmo arquivo, "com mais de um, diz itens consumidos" e "uma linha com quantidade 1 e
+outra com 1".
+
+R3-4. No passo Vínculos da nota pelo XML, a nota de um item diz "0 de 1 item vinculado" e "· 1 sem vínculo
+será ignorado", ou "1 de 1 item vinculado" sem a parte dos ignorados; a de três diz "2 de 3 itens
+vinculados" com "· 1 sem vínculo será ignorado", e "1 de 3 itens vinculados" com "· 2 sem vínculo serão
+ignorados". Prova: `src/features/estoque/desktop/notasFiscais/NotaAssistenteXml.vinculos.test.jsx`, os
+quatro testes.
+
+R3-5. Os avisos da importação do cardápio concordam com 1 e com mais de um, no PDF em texto ("1 item sem
+seção no PDF entrou", "2 itens sem seção no PDF entraram") e na leitura por IA ("1 item sem seção entrou",
+"3 itens sem seção entraram", "1 item veio sem nome ou preço válido e foi ignorado", "4 itens vieram sem
+nome ou preço válido e foram ignorados"), e nenhum diz "item(ns)". Prova:
+`src/features/importacao/regras/pdfCardapio.test.js`, o bloco "os avisos da importação concordam com a
+contagem" (seis testes). Os testes de antes do arquivo continuam passando.
+
+R3-6. Nenhum texto novo tem travessão nem emoji. Prova: `src/lib/travessaoGuard.test.js` e
+`src/lib/emojiGuard.test.js` na suíte.
+
+### Vistos falhando antes da correção, pelo motivo certo
+A versão deste ajuste dos três arquivos de produção foi copiada para fora do repositório, a da base 2ffeb411
+foi posta no lugar com `git show`, os três arquivos de teste rodaram e a cópia voltou (sem `git stash`): 11
+dos 14 testes novos falham.
+- `CartPanel.finalizar.test.jsx`: 2 de 4, os dois com "expected '1 item consumidos' to be '1 item
+  consumido'". Os dois do plural ("3 itens consumidos" e "2 itens consumidos") são os controles e passam
+  antes e depois, porque o plural já estava certo.
+- `NotaAssistenteXml.vinculos.test.jsx`: 3 de 4, com "expected '0 de 1 itens vinculados· 1 sem víncul…' to
+  match /^0 de 1 item vinculado·/", "expected '1 de 1 itens vinculados' to be '1 de 1 item vinculado'" e
+  "expected '· 1 sem vínculo serão ignorados' to be '· 1 sem vínculo será ignorado'". O de "2 sem vínculo
+  serão ignorados" é o controle.
+- `pdfCardapio.test.js`: 6 de 6 do bloco novo. Com 1, a base dava "1 item(ns) sem seção no PDF entraram",
+  "1 item(ns) sem seção entraram" e "1 item(ns) vieram sem nome ou preço válido e foram ignorados"; com mais
+  de um, "2 item(ns) ... entraram", "3 item(ns) ... entraram" e "4 item(ns) vieram ...".
+
+### Resultado do build do reteste 3 (2026-12-25)
+- `npm run lint`: limpo.
+- `npm test`: 795 arquivos e 12974 testes passando, nenhum falhando (os guardas de travessão, de emoji e dos
+  rótulos dos manuais incluídos).
+- `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%`, que vem do ambiente).
+- Sem banco: sem migration e sem cenário, nada muda no banco.
+
+### Resíduos do reteste 3
+- **Fora do território deste ajuste (outras frentes em paralelo), só registrado:** no Delivery, a janela
+  de importar produtos (`src/features/delivery/desktop/ModalImportar.jsx`) diz "{marcados} de {candidatos}
+  marcados", e com um candidato só sai "0 de 1 marcados" ou "1 de 1 marcados". Não é texto de "item"/"itens",
+  mas é a mesma concordância fixa no plural. Em `src/context/**`, `src/app/**` e `src/features/usuarios/**`
+  nada errado foi achado.
+- **O "item(ns)" que sobrou** não erra a concordância (cobre os dois números), por isso não mudou: o Saldo do
+  dia ("N item(ns)" em cada comanda, `SaldoModal.jsx`), o rodapé do Relatório de cancelamentos e o total da
+  planilha e do PDF dele ("N item(ns) cancelado(s)", `AbaCancelamentos.jsx` e `useRelatorios.js`), o resumo
+  das esperas do celular ("N pedido(s) · N item(ns)", `MobilePage.jsx`) e a linha da transferência no
+  Histórico de ações ("Transferência: N item(ns) de ...", `acoesTransferencia.js`). Trocar pela mesma `plural`
+  é uma linha em cada, se o dono quiser o texto sem parênteses.

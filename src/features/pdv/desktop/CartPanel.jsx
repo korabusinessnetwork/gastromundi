@@ -12,6 +12,7 @@ import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { formatarReais } from "@/lib/dinheiro";
+import { plural } from "@/features/jarvas/regras/plural";
 
 
 // `balcao`: o estabelecimento cobra na hora (Configurações, Como é o atendimento).
@@ -531,7 +532,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
             <div className="cart-panel__resumo-finalizar">
               <div>
                 <div className="cart-panel__resumo-linha-titulo">
-                  {qtdGeral} {qtdGeral === 1 ? "item" : "itens"} consumidos
+                  {plural(qtdGeral, "item consumido", "itens consumidos")}
                 </div>
                 <div className="cart-panel__resumo-linha-sub">Vai para a tela de pagamento</div>
                 {temItensNovos && (

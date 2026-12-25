@@ -16,6 +16,7 @@
 // ──────────────────────────────────────────────────────────────────
 
 import { parsearPrecoBR, LIMITE_LINHAS } from "./planilha";
+import { plural } from "@/features/jarvas/regras/plural";
 
 export const CATEGORIA_PADRAO = "Sem categoria";
 
@@ -138,7 +139,7 @@ export function extrairProdutosDoTextoPdf(linhas) {
   } else if (semCategoria > 0) {
     avisos.push({
       linha: 0,
-      mensagem: `${semCategoria} item(ns) sem seção no PDF entraram em "${CATEGORIA_PADRAO}", ajuste a categoria na tela de Produtos depois.`,
+      mensagem: `${plural(semCategoria, "item sem seção no PDF entrou", "itens sem seção no PDF entraram")} em "${CATEGORIA_PADRAO}", ajuste a categoria na tela de Produtos depois.`,
     });
   }
 
@@ -223,13 +224,13 @@ export function normalizarItensIA(entrada) {
     if (semCategoria > 0) {
       avisos.push({
         linha: 0,
-        mensagem: `${semCategoria} item(ns) sem seção entraram em "${CATEGORIA_PADRAO}", ajuste a categoria na tela de Produtos depois.`,
+        mensagem: `${plural(semCategoria, "item sem seção entrou", "itens sem seção entraram")} em "${CATEGORIA_PADRAO}", ajuste a categoria na tela de Produtos depois.`,
       });
     }
     if (descartados > 0) {
       avisos.push({
         linha: 0,
-        mensagem: `${descartados} item(ns) vieram sem nome ou preço válido e foram ignorados, confira o cardápio na prévia.`,
+        mensagem: `${plural(descartados, "item veio sem nome ou preço válido e foi ignorado", "itens vieram sem nome ou preço válido e foram ignorados")}, confira o cardápio na prévia.`,
       });
     }
   }
