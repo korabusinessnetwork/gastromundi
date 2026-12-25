@@ -562,11 +562,18 @@ hora grandes.
   nenhum cargo o recebe (TD094).
 - **O X do aviso encolhe o agendado para uma faixa no alto**, "1 pedido agendado para começar", que empurra a tela
   para baixo e não cobre botão nenhum, nem o aviso de pedido novo, que abre abaixo dela: quem está cobrando termina a
-  venda, e um toque na faixa traz o aviso de volta. Ela fica, também ao trocar de tela, até o pedido começar ou ser
+  venda, e um toque na faixa traz o aviso de volta. Com só agendados no aviso, o X diz **Deixar para depois** (no
+  nome e na dica do mouse), como o do aviso só dos agendados; com um pedido de sempre junto, diz "Fechar aviso",
+  fecha o pedido de sempre e encolhe o agendado. Ela fica, também ao trocar de tela, até o pedido começar ou ser
   cancelado, aqui ou em outro aparelho, ou até a pessoa sair. O agendado seguinte que chega à hora abre o aviso de
-  novo, e a faixa fica, contando os dois. No quadro de pedidos a faixa não aparece, como o aviso, porque o pedido
-  está ali; ao sair do quadro sem começar, ela volta. O pedido novo que não é agendado continua só saindo da frente
-  no X. (Até o reteste 3 da rodada 298, o X tirava o agendado da frente até recarregar a página.)
+  novo, e a faixa fica, contando os dois. **Na tela do Delivery a faixa não aparece**, porque o pedido está ali, no
+  grupo Agendados: no computador, em todas as abas (a tela inteira, e não só a aba Pedidos), e no celular, no módulo
+  Delivery. Por aba, ela entraria no Cardápio e sairia em Pedidos, e a tela inteira desceria e subiria debaixo do
+  mouse a cada troca. O X dado numa aba de configuração (o aviso aparece nelas, porque o quadro não está à vista)
+  não põe a faixa ali: o pedido está a um toque, na aba Pedidos. Ao sair da tela do Delivery sem começar, a faixa
+  volta. O pedido novo que não é agendado continua só saindo da frente no X. (Até o reteste 3 da rodada 298, o X
+  tirava o agendado da frente até recarregar a página; até o ajuste da revisão dele, a faixa saía só com a aba
+  Pedidos na tela.)
 - **O aviso e a faixa seguem a lista do quadro de pedidos**, relida pelo tempo real e pela leitura de segurança de
   sempre. Ela não confere a sessão antes de aceitar a resposta vazia, como o aviso só dos agendados conferia (rodada
   236): se a sessão caiu, o pedido sai do aviso e da faixa até a próxima leitura boa, junto com o resto do quadro.

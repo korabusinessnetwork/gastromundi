@@ -7,7 +7,9 @@ import "./AvisoDeAgendados.css";
  * O aviso da hora de começar o pedido agendado, encolhido: uma faixa no alto, que
  * empurra a tela para baixo em vez de cobrir os botões dela (rodada 300 da main,
  * ajuste 2). Um toque traz o aviso de volta. Ela fica enquanto houver pedido
- * agendado que alguém tirou da frente e ninguém começou ou cancelou.
+ * agendado que alguém tirou da frente e ninguém começou ou cancelou. A da central
+ * sai na tela do Delivery, a tela inteira e não por aba, para a casca não descer e
+ * subir dentro da mesma tela (useMontarCentralPedidosDelivery).
  *
  * Duas montagens, o mesmo desenho: a central de pedidos do delivery, para quem lê os
  * pedidos (caixa, gerente e administrador, reteste 3 da rodada 298), e o aviso só

@@ -159,7 +159,7 @@ export const MANUAIS = [
           "O pedido espera na coluna “Agendados”, com o dia e a hora grandes, e não vai para a cozinha nem imprime.",
           "Quando chega a hora, o sistema avisa com som, em qualquer tela. Toque em “Ver pedido”: o pedido abre na coluna “Agendados”.",
           "Toque em “Começar o preparo”: o pedido vai para a cozinha e segue como os outros.",
-          "Está no meio de uma venda? Toque no X do aviso: ele vira uma faixa no alto, “1 pedido agendado para começar”, que não cobre nada da tela. Quando puder, toque na faixa e o aviso volta. Ela some quando o pedido começa ou é cancelado.",
+          "Está no meio de uma venda? Toque no X do aviso: ele vira uma faixa no alto, “1 pedido agendado para começar”, que não cobre nada da tela. Quando puder, toque na faixa e o aviso volta. Ela some quando o pedido começa ou é cancelado, e não aparece na tela do Delivery, onde o pedido já está, na coluna “Agendados”.",
           "Se um item acabou depois do pedido, a tela diz qual e mostra o telefone do cliente. Combine com ele antes ou toque em “Começar mesmo assim”.",
         ],
         dica: "Deixe o sistema aberto em pelo menos um aparelho, com o login do caixa ou da gerência: é ele que avisa. O Caixa, o Gerente e o Administrador recebem o aviso e começam o preparo, no computador e no celular.",
