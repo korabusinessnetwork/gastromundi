@@ -21,9 +21,10 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-25",
-    titulo: "QR Code na mesa e pedido agendado liberados",
+    titulo: "QR Code na mesa e pedido agendado liberados, e ranking dos mais vendidos sem pular de lugar",
     itens: [
       { tipo: "novo", texto: "O QR Code na mesa e o pedido agendado no cardápio online já podem ser ligados. Antes, recarregue os caixas, os computadores do delivery e os celulares. Os dois vêm desligados." },
+      { tipo: "corrigido", texto: "O ranking dos mais vendidos não troca mais de lugar sozinho: entre produtos com a mesma receita, vem primeiro quem vendeu mais unidades, depois pela ordem do nome. Vale no Painel, no Relatório, no celular e nas respostas do Jarvas." },
     ],
   },
   {

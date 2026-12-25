@@ -6,6 +6,31 @@
 - Depois: as funções das duas iguais às das migrations, com uma versão de cada; as quatro tabelas novas com RLS, sem gravação para quem
   está logado e sem nada para o visitante, que alcança só mesa_publica, mesa_situacao e mesa_chamar; as três travas em mesas; as duas
   novidades desligadas nas duas lojas; vigia sem diferença.
+## Rodada 310, TD078: o ranking dos mais vendidos não pula mais, 2026-12-25
+- O defeito: relatorio_vendas ordenava os mais vendidos só pela receita, e a lista dentro do jsonb_agg não tinha ordem
+  nenhuma; dois empatados trocavam de lugar conforme o plano (visto na rodada 290), e o corte podia levar um ou outro.
+- Migration 20270428: redefine relatorio_vendas (a partir da 20261223) e jarvas_retrato_do_negocio (a partir da
+  20270221) mudando só as ordens: receita, quantidade, nome e código, com o item sem produto por último, no corte e na
+  lista; formas de pagamento pelo total e pelo código; origem pelo total e pelo nome. O resto é cópia letra por letra,
+  e o guarda prova isso contra a migration anterior.
+- Cenário 195 com 31 conferências: seis leituras com planos forçados a ser diferentes dão a mesma resposta, igual à
+  da função antiga fora a ordem, e as recusas e permissões ficam idênticas. O app não mudou; testes travam que ele
+  mantém a ordem do banco.
+- Revisão aprovada; revisão de segurança com três focos sem achado. Produção conferida só lendo: os corpos de antes
+  são os esperados.
+- Verificação com a main junta: ver o commit de registros.
+- Antes desta rodada, a TD077 foi juntada à TD072 por decisão do dono: recado mandado à sessão "Lote de tarefas
+  paralelas" para pôr o subselect nas regras que ela reescrever. Números desta sessão: rodadas 310 a 319, migrations
+  20270425 a 20270429, cenários 195 a 199.
+
+## Merge da rodada 290 e migration 20270405 aplicada em produção, 2026-12-24
+- PR #338 mesclado na main (6d7f20b6) depois do CI verde, com a autorização do dono; deploy de produção 8820194708.
+- Antes, só lendo, a consulta da seção 9 do spec: zero linhas (as 23 regras como a migration espera). Aplicada a
+  20270405_vendas_rls_sem_custo_por_linha; a conferência de chegada da própria migration passou no Postgres 17.
+- Depois, só lendo: 6 regras com subselect em cada uma das três tabelas (18 no total), as 5 sempre falsas intactas,
+  os mesmos comandos, tipos e papéis; o texto do catálogo é o que a migration espera; vigia sem diferença e a
+  20270405 registrada. TD059 fechado em produção; pendência AE 1 feita.
+
 ## Rodadas 300 e 301, em paralelo: agendar pedido com a loja fechada e QR Code na mesa, 2026-12-24 e 25
 - Pedido do dono: "Sim, pode começar as duas novidades". As duas nascem desligadas. Nada em produção.
 - 300: migration 20270420, cenário 180, spec specs/agendar-pedido-com-a-loja-fechada.md. O pedido agendado só vira comanda quando

@@ -30,12 +30,17 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 5. **Quando o PR 316 (nota fiscal) for juntado:** o cenário 120 dele simula a gestão sem cadastro e vai cair. Trocar teste.como
    por teste.como_em_dia nas chamadas de caixa, gerente e admin com loja.
 
+## AF. O ranking dos mais vendidos não pula mais (rodada 310, TD078, 2026-12-25)
+
+1. **Aplicar a `20270428_relatorio_vendas_desempate`.** Não depende do app e não trava venda. Conferido só lendo
+   antes: os corpos de `relatorio_vendas` e `jarvas_retrato_do_negocio` na produção são os que ela espera.
+
 ## AE. As vendas leem o login uma vez por consulta (rodada 290, TD059, 2026-12-24)
 
-1. **Aplicar a `20270405_vendas_rls_sem_custo_por_linha`**, de preferência fora do horário de movimento. Ela não depende
+1. **[feito em 2026-12-24, com a sua autorização, conferido só lendo]** **Aplicar a `20270405_vendas_rls_sem_custo_por_linha`**, de preferência fora do horário de movimento. Ela não depende
    do app. Conferido só lendo antes, no Postgres 17 da produção: as 23 regras das três tabelas como ela espera. Se uma
    consulta longa estiver usando as tabelas, ela desiste em 2 s sem mudar nada e pode ser repetida.
-2. **Decisão:** uma rodada para as outras tabelas com o mesmo padrão (TD077: lançamentos, comandas canceladas,
+2. **[decidido em 2026-12-25: juntar na TD072; recado mandado à sessão que cuida dela]** **Decisão:** uma rodada para as outras tabelas com o mesmo padrão (TD077: lançamentos, comandas canceladas,
    fechamentos e movimentos do caixa).
 
 ## AD. Quem pode o quê e o pedido em espera do celular (rodadas 280 e 281, 2026-12-24)
