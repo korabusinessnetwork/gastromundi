@@ -24,9 +24,9 @@ export function useCelularComPedidoDaMesa(tela) {
   useEffect(() => () => clearTimeout(relogio.current), []);
   // A frase que espera a pessoa ler: o aviso comum some em segundos, e o celular pode estar
   // no bolso.
-  const [porLer, setPorLer] = useState("");
+  const [porLer, setPorLer] = useState(null);
   const avisar = (texto, esperar) => {
-    if (esperar) { setPorLer(texto); return; }
+    if (esperar) { setPorLer({ id: esperar, texto }); return; }
     tela.setToast(texto);
     clearTimeout(relogio.current);
     relogio.current = setTimeout(() => tela.setToast(""), AVISO_MS);
@@ -45,6 +45,7 @@ export function useCelularComPedidoDaMesa(tela) {
     setCartItems: tela.setCartItems,
     emUsoPorOutro: tela.emUsoPorOutro,
     avisar,
+    tirarAviso: (id) => setPorLer((atual) => (atual?.id === id ? null : atual)),
     impedimento: ({ vendo, naMao: emMaos }) => {
       if (tela.cartItems.length > 0) return CARRINHO_OCUPADO;
       if (tela.esperas.length > 0) return COM_ESPERA;
@@ -108,6 +109,6 @@ export function useCelularComPedidoDaMesa(tela) {
       if (lancou === false) tela.setShowLancar(false);
     },
     porEmEspera: () => (naMao ? tela.setLancErro(SEM_ESPERA) : tela.porEmEspera()),
-    pedidoDaMesa: { ...pedido, porLer, jaLi: () => setPorLer("") },
+    pedidoDaMesa: { ...pedido, porLer: porLer?.texto, jaLi: () => setPorLer(null) },
   };
 }

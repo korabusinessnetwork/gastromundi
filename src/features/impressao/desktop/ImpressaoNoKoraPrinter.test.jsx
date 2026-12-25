@@ -15,9 +15,12 @@ const buscarConfigImpressao = vi.fn();
 vi.mock("@/features/impressao/dados/impressao", () => ({ buscarConfigImpressao: (...a) => buscarConfigImpressao(...a) }));
 vi.mock("@/features/ponte/regras/ponteDownload", () => ({ ENDERECO_DOWNLOAD_PONTE: "https://drive.exemplo.invalid/kora" }));
 
+vi.mock("@/context/AppContext", async () => (await import("@/test/mockApp")).ganchosDoMock);
+
+import { setAppMock } from "@/test/mockApp";
 import ImpressaoNoKoraPrinter from "./ImpressaoNoKoraPrinter";
 
-beforeEach(() => { vi.clearAllMocks(); programaImprimeQrCode.mockResolvedValue(true); });
+beforeEach(() => { vi.clearAllMocks(); setAppMock(); programaImprimeQrCode.mockResolvedValue(true); });
 
 describe("ImpressaoNoKoraPrinter", () => {
   it("Kora Printer configurado: diz que está imprimindo", async () => {
@@ -48,6 +51,19 @@ describe("ImpressaoNoKoraPrinter", () => {
     render(<ImpressaoNoKoraPrinter />);
     await screen.findByText(/ainda sem impressoras/);
     expect(screen.queryAllByText(/ainda não imprime o QR Code do Pix/)).toHaveLength(avisa ? 1 : 0);
+  });
+
+  it.each([
+    ["na maquininha", { addonHabilitado: (a) => a === "tef", metodosTef: ["pix"] }],
+    ["fora das formas de pagamento", { meiosPagamento: ["dinheiro"] }],
+  ])("versão antiga, mas o Pix está %s: atualizar não faria o QR Code sair", async (_nome, app) => {
+    setAppMock(app);
+    lerConfigImpressaoPonte.mockResolvedValue({ data: { pronto: true }, error: null });
+    programaImprimeQrCode.mockResolvedValue(false);
+    buscarConfigImpressao.mockResolvedValue({ data: { pixNaConta: true }, error: null });
+    render(<ImpressaoNoKoraPrinter />);
+    await screen.findByText(/está configurado e imprimindo/);
+    expect(screen.queryByText(/ainda não imprime/)).toBeNull();
   });
 
   it("versão antiga, mas o QR Code na conta está desligado: nada a avisar", async () => {

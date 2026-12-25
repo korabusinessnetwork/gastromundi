@@ -188,7 +188,7 @@ foram conferidos no código e todos procediam.
      provedor da sessão.
    - **Ela é conferida** no próximo toque, ao fechar a janela e ao abrir de novo, sempre relendo os produtos: até lá este aparelho pode
      estar cobrando o preço de antes.
-   - **O registro nesse caso** diz "Preço de X está em R$ 19,90. Era R$ 14,00 quando esta mudança foi pedida, e a resposta do banco se
+   - **O registro nesse caso** diz "Preço de X está em R$ 19,90. A tela mostrava R$ 14,00 quando esta mudança foi pedida, e a resposta do banco se
      perdeu". Não afirma que foi a pessoa que mudou, porque outra pode ter posto o mesmo valor nesse meio.
 2. **Enter segurado.** A repetição da tecla é ignorada no campo.
 3. **Quem não abre a Ficha Técnica** lê "Peça ao administrador para cadastrar (completar, corrigir) a ficha técnica". A regra é uma só
@@ -220,6 +220,8 @@ que falhou é tentada de novo ao fechar e ao abrir a janela, mesmo com a dúvida
 perdeu leva sempre a ressalva, também quando o preço é lido na hora, porque o valor sugerido é igual para todos e outra pessoa podia já
 ter posto o mesmo; a frase da ficha que rende mais de uma porção só manda corrigir "nesse caso", o de quem vende a receita inteira; e
 os produtos com complementos do cardápio online são lidos em páginas, sem o teto de linhas da API.
+A leitura independente achou mais dois, também corrigidos: o registro da resposta perdida diz o que a tela mostrava, e não que o preço era
+aquele; e a releitura que falha marca de novo que falta reler, porque uma de antes pode terminar bem no meio e apagar a marca.
 
 ## Resíduos (registrados, fora deste item)
 1. **Combo** não tem preço sugerido. O custo dele soma vários produtos, subprodutos sem ficha e escolhas.

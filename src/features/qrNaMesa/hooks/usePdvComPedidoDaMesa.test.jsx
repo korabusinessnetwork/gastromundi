@@ -74,6 +74,48 @@ describe("a conferência antes de lançar", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  const POR_LER = { fixo: true, chave: "pedido-da-mesa:ped1" };
+  const PAROU = (fim) => `O lançamento parou, porque você saiu da comanda antes de ele terminar. ${fim}`;
+  const A_MAIS = " O que você pôs a mais também não foi lançado: ponha de novo.";
+  // Tocar em Frente de Caixa no menu não desmonta a tela: ela volta para a lista e esvazia o carrinho.
+  const SAIDAS = [
+    ["foi para outra tela", (m) => m.unmount()],
+    ["tocou em Frente de Caixa no menu", (m) => m.rerender({ ...m.tela, mode: "grid", selected: null, cartItems: [] })],
+  ];
+  it.each(SAIDAS)("%s com a conferência no ar: lê que parou, e que o que pôs a mais não foi", async (_como, sair) => {
+    let responder;
+    mock.supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+    const m = montar({ cartItems: [...DA_MESA, { id: 2, name: "Água", qty: 1 }] });
+    act(() => { m.result.current.handleLancar(); });
+    sair(m);
+    await act(async () => { responder(resposta("seu")); });
+    expect(m.tela.handleLancar).not.toHaveBeenCalled();
+    expect(m.tela.notify.mock.calls).toEqual([[PAROU("O pedido da mesa continua na lista.") + A_MAIS, "err", POR_LER]]);
+  });
+
+  it.each(SAIDAS)("%s, e o banco responde que o pedido já não é daqui: a pessoa também lê, com o motivo", async (_como, sair) => {
+    let responder;
+    mock.supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+    const m = montar({ cartItems: DA_MESA });
+    act(() => { m.result.current.handleLancar(); });
+    sair(m);
+    await act(async () => { responder(resposta("anotado")); });
+    expect(m.tela.notify.mock.calls).toEqual([[PAROU("O pedido da Mesa 5 já está na Comanda 12."), "err", POR_LER]]);
+  });
+
+  it("quem escolheu Sair sem lançar não lê nada: foi o que pediu", async () => {
+    let responder;
+    mock.supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+    const m = montar({ cartItems: DA_MESA, handleBack: vi.fn() });
+    act(() => { m.result.current.handleLancar(); });
+    act(() => { m.result.current.handleBack(); });
+    m.rerender({ ...m.tela, mode: "grid", selected: null, cartItems: [] });
+    await act(async () => { responder(resposta("seu")); });
+    expect(m.tela.handleBack).toHaveBeenCalledTimes(1);
+    expect(m.tela.notify).not.toHaveBeenCalled();
+    expect(m.tela.handleLancar).not.toHaveBeenCalled();
+  });
+
   // Revisão de segurança do ajuste: sair pelo menu desmonta a Frente de Caixa com a conferência no ar.
   it("saiu da tela antes de a resposta chegar: não lança, e um aviso que espera a pessoa diz que o pedido continua na lista", async () => {
     let responder;
@@ -84,9 +126,7 @@ describe("a conferência antes de lançar", () => {
     unmount();
     await act(async () => { responder(resposta("seu")); });
     expect(tela.handleLancar).not.toHaveBeenCalled();
-    expect(tela.notify.mock.calls).toEqual([[
-      "O lançamento parou, porque você saiu da tela antes de ele terminar. O pedido da mesa continua na lista.", "err", { fixo: true, chave: "pedido-da-mesa:ped1" },
-    ]]);
+    expect(tela.notify.mock.calls).toEqual([[PAROU("O pedido da mesa continua na lista."), "err", POR_LER]]);
     // Quem volta e lança de novo, lança uma vez.
     const outra = montar({ cartItems: DA_MESA });
     await act(async () => { await outra.result.current.handleLancar(); });

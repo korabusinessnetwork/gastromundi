@@ -307,3 +307,7 @@ A segunda revisão aprovou, e a de segurança não achou falha. Entraram os cinc
 - **Com o Pix na maquininha, ou fora das formas de pagamento, a chave não promete o QR Code**, ligada ou desligada, e diz o motivo ao
   lado.
 - **O resíduo do Kora Printer antigo sem impressoras** foi reescrito como o código faz.
+- **Da leitura independente:** a loja que tirou a chave Pix não lê mais "O de cada parte aparece aqui na tela" na conta dividida; o garçom
+  lê a frase do cargo, e não a da divisão; com o Pix na maquininha ou fora das formas de pagamento, as dicas e o aviso do programa antigo
+  somem, nas duas telas; e com o programa antigo o quadro não promete o QR Code. **As telas mandam tocar em Procurar atualização: a
+  versão 1.8.0 e o `versao.json` precisam sair junto com o app** (pendência G).

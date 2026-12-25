@@ -9,16 +9,17 @@ import { montarCodigoPix } from "@/features/caixa/regras/codigoPix";
  * @param {{ venda: object, naMaquininha: boolean, aceitaPix: boolean, podeLer: boolean }} p
  *   `aceitaPix`: o Pix está entre as formas de pagamento da casa; `podeLer`: o
  *   cargo lê a chave Pix no banco
- * @returns {"maquininha"|"nao_aceita_pix"|"zerada"|"dividida"|"outra_forma"|"cargo"|null}
+ * @returns {"maquininha"|"nao_aceita_pix"|"zerada"|"cargo"|"dividida"|"outra_forma"|null}
  */
 export function motivoSemQrCode({ venda, naMaquininha, aceitaPix, podeLer }) {
   if (naMaquininha) return "maquininha";
   if (!aceitaPix) return "nao_aceita_pix";
   if (!(venda?.total > 0)) return "zerada";
+  if (!podeLer) return "cargo";
   const pagamentos = venda.pagamentos ?? [];
   if (pagamentos.length > 1) return "dividida";
   if (pagamentos[0]?.metodo && pagamentos[0].metodo !== "pix") return "outra_forma";
-  return podeLer ? null : "cargo";
+  return null;
 }
 
 const SEM = "A conta foi sem o QR Code do Pix";

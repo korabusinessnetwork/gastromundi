@@ -175,10 +175,11 @@ export const MANUAIS = [
       {
         titulo: "Saber quanto cobrar",
         passos: [
-          "Embaixo do custo por porção, a ficha mostra o “Preço de hoje” do prato, quanto dele vai em ingrediente e o “Preço sugerido”. A conta muda enquanto você mexe nos ingredientes.",
+          "Embaixo do custo por porção, a ficha mostra o “Preço de hoje” do prato, quanto dele vai em ingrediente e, quando o custo passa do máximo da loja, o “Preço sugerido”. A conta muda enquanto você mexe nos ingredientes.",
           "O preço sugerido é o que faz o ingrediente caber no custo máximo da loja, arredondado para cima.",
+          "Se o preço de hoje já cabe no custo máximo, a tela diz que não precisa mudar e a partir de quanto dá para cobrar.",
           "Se faltar o custo de algum ingrediente, o sistema não sugere: diz qual falta.",
-          "Para mudar o preço, abra o produto em “Cadastro Produtos”: o mesmo quadro aparece embaixo do preço, com o botão de usar o valor sugerido. Ele só preenche o campo, e quem grava é o salvar.",
+          "Para mudar o preço, abra o produto em “Cadastro Produtos”. Para o gerente e o administrador, o mesmo quadro aparece embaixo do preço, com o botão de usar o valor sugerido. Ele só preenche o campo, e quem grava é o salvar.",
         ],
         dica: "A conta olha só os ingredientes. Aluguel, salário, gás, imposto e taxa da maquininha ficam por sua conta, e as opções e os complementos que o cliente escolhe também não entram. O preço é o de uma porção: quem vende a receita inteira, como uma pizza, põe rendimento 1.",
       },

@@ -312,7 +312,7 @@ export default function MobilePage() {
         </button>
       ) : null}
 
-      <div className="mobile-page__conteudo">
+      <div className={`mobile-page__conteudo${aba === "pedido" ? " mobile-page__conteudo--pedido" : ""}`}>
         {/* O pedido que o cliente mandou pela mesa (rodada 320). */}
         <PedidoDaMesa tela={tela} chamados={chamados} Seletor={EscolhasSheet} noCarrinho={aba === "pedido"} />
         {aba === "pedido" && (

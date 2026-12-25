@@ -166,7 +166,7 @@ export const MANUAIS = [
           "No quadro “Pix com QR Code”, com a chave cadastrada, toque em “Ver como fica” para ver o papel antes de ligar.",
           "Ligue “Imprimir o QR Code do Pix na conta”. Vale na próxima conta.",
           "Antes de usar com clientes, imprima uma conta e leia o QR Code com o aplicativo do seu banco. Confira o valor e o nome de quem recebe.",
-          "Se aparecer que o Kora Printer é de uma versão que não imprime o QR Code, abra a janela dele no computador do caixa e toque em Procurar atualização.",
+          "Na impressora térmica, o QR Code precisa do Kora Printer 1.8.0 ou mais novo. Se a tela disser que a versão é antiga, abra a janela dele no computador do caixa e toque em Procurar atualização.",
         ],
         dica: "Nasce desligado, e só o gerente e o administrador ligam. Quem confere se o dinheiro entrou continua sendo você, no aplicativo do banco. Ao trocar a chave Pix, recolha as contas que já estão nas mesas: o papel continua com a chave de antes.",
       },
@@ -390,12 +390,12 @@ export const MANUAIS = [
       {
         titulo: "Deixar o cliente pedir pelo celular",
         passos: [
-          "Com o QR Code ligado, toque em “Ligar o pedido pelo celular”, no mesmo quadro.",
+          "Com o QR Code ligado, vá ao quadro “Deixar o cliente pedir pelo celular” e toque em “Ligar o pedido pelo celular”.",
           "Na página da mesa, o cliente escolhe a quantidade, escreve uma observação se quiser e toca em “Mandar para o garçom”.",
           "A mesa aparece na Frente de Caixa e no celular dos garçons. Nada vai sozinho para a cozinha: alguém da equipe confere e lança na comanda.",
           "O cliente acompanha só o que mandou daquele celular: se foi enviado, se foi anotado ou se o garçom vai falar com ele.",
         ],
-        dica: "Antes de ligar, atualize a tela dos computadores e dos celulares do salão, porque o aparelho com a versão antiga aberta não mostra o pedido da mesa. Para parar, toque em “Desligar” ao lado dele: o cardápio e os chamados continuam.",
+        dica: "Antes de ligar, atualize a tela dos computadores e dos celulares do salão, porque o aparelho com a versão antiga aberta não mostra o pedido da mesa. Para parar só o pedido, toque em “Desligar” nesse mesmo quadro: o cardápio e os chamados continuam. O “Desligar” do quadro 2 desliga tudo.",
       },
     ],
   },

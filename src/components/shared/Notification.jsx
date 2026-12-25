@@ -16,7 +16,7 @@ const TEMPO_DO_AVISO = 2500;
  *
  * `chave` é o assunto do aviso, quando o fixo pode deixar de ser verdade (o pedido que
  * não deu para confirmar, e depois se soube). O aviso novo com a mesma chave, fixo ou
- * comum, tira o anterior: senão a tela ficaria dizendo as duas coisas.
+ * comum, tira o anterior: senão a tela ficaria dizendo as duas coisas. Sem texto, só tira.
  */
 export function useNotification() {
   const [notif, setNotif] = useState(null);
@@ -26,6 +26,7 @@ export function useNotification() {
 
   const notify = (msg, type = "ok", { fixo = false, chave = null } = {}) => {
     if (chave) setFixos((lista) => lista.filter((f) => f.chave !== chave));
+    if (!msg) return;
     if (fixo) {
       const id = ++proximoId.current;
       setFixos((lista) => [...lista, { id, msg, type, chave }]);

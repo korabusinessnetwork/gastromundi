@@ -149,7 +149,7 @@ describe("useMudarPreco", () => {
   describe("a resposta da gravação se perdeu", () => {
     const NAO_CONFIRMOU = "Não deu para confirmar se o preço mudou. Confira a internet e toque de novo.";
     // Diz o que se sabe: o preço que está valendo, o de antes e que a resposta se perdeu.
-    const COM_RESSALVA = "Preço de Misto quente está em R$ 19,90. Era R$ 14,00 quando esta mudança foi pedida, e a resposta do banco se perdeu";
+    const COM_RESSALVA = "Preço de Misto quente está em R$ 19,90. A tela mostrava R$ 14,00 quando esta mudança foi pedida, e a resposta do banco se perdeu";
 
     it("ela tinha entrado: lê o preço na hora, registra, atualiza os produtos e dá como mudado", async () => {
       cairInternet({ entrou: true });
@@ -181,6 +181,27 @@ describe("useMudarPreco", () => {
       await montar();
       expect(recarregarProdutos).toHaveBeenCalledTimes(3);
       expect(registros()).toHaveLength(1);
+    });
+
+    it("a releitura de antes chega depois da mudança nova, e a da mudança falha: continua faltando reler", async () => {
+      cairInternet({ entrou: true, leituras: 1 });
+      recarregarProdutos = vi.fn(async () => ({ error: SEM_RESPOSTA }));
+      const antes = await montar();
+      await mudar(antes, 19.9);
+      await antes.fechar(); // resolve a dúvida, e a releitura falha
+      let daAbertura;
+      recarregarProdutos.mockImplementationOnce(() => new Promise((r) => { daAbertura = r; }));
+      const janela = await montar();
+      let daMudanca;
+      recarregarProdutos.mockImplementationOnce(() => new Promise((r) => { daMudanca = r; }));
+      let mudou;
+      await act(async () => { mudou = janela.current.mudarPreco({ ...PRATO, price: 19.9 }, 21); });
+      await act(async () => { daAbertura({ error: null }); });
+      await act(async () => { daMudanca({ error: SEM_RESPOSTA }); await mudou; });
+      expect(recarregarProdutos).toHaveBeenCalledTimes(3);
+      recarregarProdutos.mockImplementation(async () => ({ error: null }));
+      await janela.fechar();
+      expect(recarregarProdutos).toHaveBeenCalledTimes(4);
     });
 
     it("ela não tinha entrado: diz que não mudou, e o mesmo preço posto depois por outra pessoa não sai com este nome", async () => {

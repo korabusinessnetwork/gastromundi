@@ -41,7 +41,7 @@ const daSessao = (mapa, sessao) => {
 
 /** Outra pessoa pode ter posto o mesmo valor, que é o sugerido a todos: o registro diz só o que se sabe. */
 const registroComRessalva = ({ nome, de, para }) =>
-  `Preço de ${nome} está em ${formatarReais(para)}. Era ${formatarReais(de)} quando esta mudança foi pedida, e a resposta do banco se perdeu`;
+  `Preço de ${nome} está em ${formatarReais(para)}. A tela mostrava ${formatarReais(de)} quando esta mudança foi pedida, e a resposta do banco se perdeu`;
 
 /**
  * Mudar o preço de UM produto fora do cadastro (rodada 322). Grava só o preço, e
@@ -75,7 +75,9 @@ export function useMudarPreco() {
     faltaReler.add(deQuem);
     const lido = await noPrazo(semQuebrar(recarregarProdutos()));
     const emDia = Boolean(lido) && !lido.error;
+    // Falhou: marca outra vez, porque uma releitura de antes pode ter terminado no meio.
     if (emDia) faltaReler.delete(deQuem);
+    else faltaReler.add(deQuem);
     return emDia;
   };
 

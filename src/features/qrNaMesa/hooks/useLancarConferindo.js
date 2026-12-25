@@ -20,8 +20,10 @@ const gravandoAgora = new Set();
  * responde, a pessoa pode voltar, abrir outra comanda, ou pegar o mesmo pedido outra vez na
  * mesma: a resposta atrasada não lança o que está na tela de agora, nem mexe no carrinho.
  *
- * Sair da tela antes da resposta também não lança, e a pessoa lê isso: as comandas que este
- * gancho conhece param no tempo quando a tela sai, e a prova de que já foi lançado some junto.
+ * Sair da comanda antes da resposta também não lança, e a pessoa lê isso: ela tocou em lançar
+ * e o carrinho dela sumiu. Vale para quem vai a outra tela, em que este gancho para no tempo, e
+ * para quem toca no próprio menu da Frente de Caixa, que volta para a lista. Quem escolheu sair
+ * sem lançar (`desistir`) não precisa ler nada.
  *
  * Fora de um lançamento, a marca do pedido que aparece numa comanda é de outro aparelho: ele
  * sai do carrinho na hora, sem esperar alguém tocar em Lançar.
@@ -29,8 +31,9 @@ const gravandoAgora = new Set();
  * @param {object} tela o que o gancho da tela devolve
  * @param {ReturnType<typeof import("./usePedidoDaMesa").usePedidoDaMesa>} pedido
  * @param {(tela: object) => string|undefined} comandaDaTela para onde o carrinho vai
+ * @param {(tela: object) => boolean} [foraDaComanda] a tela já não está em comanda nenhuma
  */
-export function useLancarConferindo(tela, pedido, comandaDaTela) {
+export function useLancarConferindo(tela, pedido, comandaDaTela, foraDaComanda = () => false) {
   // O lançamento em andamento: a comanda e a entrada do toque, e se já está gravando.
   const [emAndamento, setEmAndamento] = useState(null);
   const ultimo = useRef(null);
@@ -48,6 +51,10 @@ export function useLancarConferindo(tela, pedido, comandaDaTela) {
   // pode ser deste lançamento.
   const segura = (qual, { comanda, entrada }) => qual !== null && qual.comanda === comanda && (qual.gravando || qual.entrada === entrada);
 
+  const marcar = (qual) => { ultimo.current = qual; setEmAndamento(qual); };
+  /** A pessoa saiu porque quis. O que já está gravando termina. */
+  const desistir = () => { if (ultimo.current && !ultimo.current.gravando) marcar(null); };
+
   const acao = (nome) => async (...args) => {
     const ids = pedidosNoCarrinho(agora.current.tela.cartItems);
     if (ids.length === 0 && !agora.current.pedido.naMao?.porEscolher.length) return agora.current.tela[nome](...args);
@@ -56,8 +63,8 @@ export function useLancarConferindo(tela, pedido, comandaDaTela) {
     if (ids.some((id) => gravandoAgora.has(id))) { agora.current.pedido.avisarQueJaVai(ids); return undefined; }
     if (agora.current.pedido.faltaEscolher()) return false;
     let este = { ...aqui, gravando: false };
-    const marcar = (qual) => { ultimo.current = qual; setEmAndamento(qual); };
     marcar(este);
+    const noToque = agora.current.pedido.oQueVai(ids);
     const aindaAqui = () => {
       const { comanda, entrada } = lugar();
       const noCarrinho = pedidosNoCarrinho(agora.current.tela.cartItems);
@@ -65,11 +72,11 @@ export function useLancarConferindo(tela, pedido, comandaDaTela) {
     };
     try {
       const fora = await agora.current.pedido.conferirAntesDeLancar(ids);
-      if (!aindaAqui()) return undefined;
-      if (!montado.current) {
-        if (fora.length === 0) agora.current.pedido.avisarQueParou(ids);
+      if (ultimo.current === este && (!montado.current || foraDaComanda(agora.current.tela))) {
+        agora.current.pedido.avisarQueParou(ids, fora, noToque);
         return undefined;
       }
+      if (!aindaAqui()) return undefined;
       if (fora.length > 0) { agora.current.pedido.tirarDoCarrinho(fora); return false; }
       if (agora.current.pedido.faltaEscolher()) return false;
       este = { ...este, gravando: true };
@@ -95,5 +102,5 @@ export function useLancarConferindo(tela, pedido, comandaDaTela) {
     if (deOutro) tirarDoCarrinho([{ id: naMao.id, motivo: deOutro }], true);
   }, [deOutro]);
 
-  return { acao, conferindo: segura(emAndamento, lugar()) };
+  return { acao, desistir, conferindo: segura(emAndamento, lugar()) };
 }

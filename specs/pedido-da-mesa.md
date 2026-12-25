@@ -372,11 +372,16 @@ entre chamadas. Sobraram quatro pontos de baixa gravidade no app, todos reproduz
 2. **O mesmo pedido, com a gravação no ar.** O que segurava era o id da comanda, e a comanda nova ganha um a cada entrada: com a mesa ainda sem comanda, voltar,
    pegar de novo e tocar em Finalizar gravava duas vezes. Agora segura também pelo pedido, fora do gancho, e a tela diz "O pedido da Mesa 5 já está sendo
    lançado. Espere um instante.". Vale para quem sai da Frente de Caixa pelo menu e volta.
-3. **Saiu da tela antes de a conferência responder:** nada é lançado, e um aviso que espera a pessoa diz que o pedido continua na lista. Antes, a tela que já não
-   existia lançava com as comandas de quando ela saiu. No celular a página é uma só; se ela inteira fecha, não há onde mostrar a frase, e o pedido continua na
+3. **Saiu da comanda antes de a conferência responder,** para outra tela ou pelo próprio menu da Frente de Caixa: nada é lançado, e um aviso que espera a pessoa diz
+   que o lançamento parou, o que houve com o pedido e se o que ela pôs a mais também não foi. Quem escolheu Sair sem lançar não lê nada. Pôr o pedido na comanda de
+   novo tira o aviso. Antes, a tela que já não existia lançava com as comandas de quando ela saiu, e pelo menu o carrinho sumia calado. No celular a página é uma só; se ela inteira fecha, não há onde mostrar a frase, e o pedido continua na
    faixa.
 4. **O pedido que sai do carrinho sem toque** avisa e espera a pessoa tocar em Entendi: na Frente de Caixa pelo aviso fixo, no celular numa linha no alto, em qualquer
    aba. A saída que responde a um toque continua com o aviso comum. A pergunta do Voltar fecha junto, em vez de dizer "0 itens".
+   A leitura independente mediu isso no Chromium e achou dois defeitos de tela no celular, corrigidos: com a lista de Comandas rolada, a frase ficava fora da vista (agora
+   fica presa no alto); e a frase, ou a faixa do pedido, empurrava para fora da tela a barra que abre o carrinho (agora quem encolhe é a lista de produtos). Medido em
+   390x844 e 360x640, com a faixa, com a frase e com as duas. Sobra um caso em 360x640: a frase e três escolhas por fazer juntas ainda escondem a barra, até o toque
+   em Entendi. Na Frente de Caixa com menos de 1180 px de largura, o aviso fixo passou para o alto: embaixo, cobria Lançar pedido e Finalizar comanda.
 5. **Recusado numa aba, aceito na outra:** a recusa não solta mais o número do envio. Nada foi gravado com ele, e se entrar pela outra aba é por ele que as duas
    sabem o que já foi. Efeito colateral: depois de uma recusa a página consulta a cada 15 segundos, e não a cada 60.
 

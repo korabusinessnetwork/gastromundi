@@ -1,16 +1,15 @@
 import { useEffect, useState } from "react";
 import { LuCircleCheck, LuDownload, LuReceipt, LuTriangleAlert } from "react-icons/lu";
-import { useConfig, useSessao } from "@/context/AppContext";
+import { useSessao } from "@/context/AppContext";
 import { ehGerencia } from "@/constants/roles";
 import { useConfigImpressaoGravada } from "@/features/impressao/hooks/useConfigImpressaoGravada";
 import { useSalvarSecao } from "@/features/impressao/hooks/useSalvarSecao";
-import { METODOS_PADRAO } from "@/features/pdv/regras/pagamento";
-import { pixNaMaquininha } from "@/features/pdv/regras/pixNaMaquininha";
 import { COMO_LER_DE_NOVO } from "@/lib/dados/leituraConferida";
 import { passaPeloPrograma } from "@/features/impressao/regras/drivers";
 import { koraPrinterPronto, programaImprimeQrCode } from "@/features/ponte/dados/ponte";
 import { ENDERECO_DOWNLOAD_PONTE } from "@/features/ponte/regras/ponteDownload";
 import PreviaDaConta from "./PreviaDaConta";
+import { usePixNoCaixa } from "./usePixNoCaixa";
 import "./QrNaConta.css";
 
 /**
@@ -25,23 +24,22 @@ import "./QrNaConta.css";
  * @param {{ nome: string }} p quem recebe, como está no cadastro da chave
  */
 export default function QrNaConta({ nome }) {
-  const { currentUser, isMobile, addonHabilitado } = useSessao();
-  const { meiosPagamento, metodosTef } = useConfig();
+  const { currentUser, isMobile } = useSessao();
+  const { naMaquininha, aceitaPix } = usePixNoCaixa();
   const { gravada, carregando, erroCarga, carregar, salvar } = useConfigImpressaoGravada();
   const { salvando, aviso, salvar: gravar } = useSalvarSecao((pixNaConta) => salvar({ pixNaConta }));
   const [vendo, setVendo] = useState(false);
   const [programaAntigo, setProgramaAntigo] = useState(false);
   const ligado = gravada?.pixNaConta === true;
   const podeMudar = ehGerencia(currentUser);
-  const aceitaPix = (meiosPagamento?.length ? meiosPagamento : METODOS_PADRAO).includes("pix");
   // Com um destes, a conta sai sem ele mesmo com a chave ligada: a tela não promete o contrário.
-  const impedimento = pixNaMaquininha({ tefLigado: addonHabilitado?.("tef"), metodosTef })
+  const impedimento = naMaquininha
     ? "O Pix está marcado para passar na maquininha, então a conta sai sem o QR Code."
     : aceitaPix ? null : "O Pix está desligado nas formas de pagamento, então a conta sai sem o QR Code.";
 
   // Só o computador do caixa tem o programa da impressora, e a versão dele só
   // importa se a conta passa por ele: pela janela do navegador o QR Code sai.
-  const procurarPrograma = ligado && !isMobile;
+  const procurarPrograma = ligado && !impedimento && !isMobile;
   const driver = gravada?.perfilImpressora?.driver;
   useEffect(() => {
     if (!procurarPrograma) return undefined;
@@ -70,9 +68,10 @@ export default function QrNaConta({ nome }) {
               <h4 className="qr-na-conta__titulo"><LuReceipt aria-hidden="true" /> <span id="qr-na-conta-rotulo">Imprimir o QR Code do Pix na conta</span></h4>
               <span className="chave-pix__ajuda">
                 {impedimento && "Hoje a conta sai sem ele, com a chave ligada ou desligada."}
-                {!impedimento && (ligado
-                  ? "A conta sai com o QR Code do valor dela, e o cliente paga da mesa. Você confere a entrada no aplicativo do seu banco, como hoje."
-                  : "Hoje a conta sai sem ele. Ligue para o cliente pagar com Pix da mesa, com o valor certo.")}
+                {!impedimento && !ligado && "Hoje a conta sai sem ele. Ligue para o cliente pagar com Pix da mesa, com o valor certo."}
+                {!impedimento && ligado && (programaAntigo
+                  ? "Ligado, mas a conta impressa por este computador ainda sai sem ele."
+                  : "A conta sai com o QR Code do valor dela, e o cliente paga da mesa. Você confere a entrada no aplicativo do seu banco, como hoje.")}
               </span>
             </div>
             <button
@@ -116,7 +115,7 @@ export default function QrNaConta({ nome }) {
               </div>
             </div>
           )}
-          {ligado && (
+          {ligado && !impedimento && (
             <ul className="qr-na-conta__dicas">
               <li>Antes de usar com clientes, imprima uma conta e leia o QR Code com o seu banco. Impressora antiga pode não saber desenhar.</li>
               <li>Conta dividida sai sem ele: o de cada parte aparece na tela do caixa.</li>

@@ -1,9 +1,8 @@
 import { useEffect, useRef } from "react";
-import { useConfig, useOffline, useSessao } from "@/context/AppContext";
+import { useOffline, useSessao } from "@/context/AppContext";
 import { pedirChavePix } from "@/features/caixa/dados/chavePix";
 import { QUEM_LE_A_CHAVE_PIX } from "@/features/caixa/regras/chavePix";
-import { METODOS_PADRAO } from "@/features/pdv/regras/pagamento";
-import { pixNaMaquininha } from "@/features/pdv/regras/pixNaMaquininha";
+import { usePixNoCaixa } from "./usePixNoCaixa";
 import { motivoSemQrCode, qrCodeDaConta } from "./qrCodeNaConta";
 
 const CONTA_QUALQUER = { total: 1 };
@@ -27,9 +26,9 @@ const CONTA_QUALQUER = { total: 1 };
  *   que a conta sai sem ele (ver avisoDaContaSemQrCode)
  */
 export function usePixNaConta() {
-  const { tenant, currentUser, addonHabilitado } = useSessao();
+  const { tenant, currentUser } = useSessao();
+  const pixNoCaixa = usePixNoCaixa();
   const { redeOnline } = useOffline();
-  const { meiosPagamento, metodosTef } = useConfig();
   // O fechamento ainda está aberto? Saiu dele: a conta foi paga ou desistiram.
   const aberto = useRef(true);
   useEffect(() => {
@@ -39,8 +38,7 @@ export function usePixNaConta() {
 
   const motivoDe = (venda) => motivoSemQrCode({
     venda,
-    naMaquininha: pixNaMaquininha({ tefLigado: addonHabilitado?.("tef"), metodosTef }),
-    aceitaPix: (meiosPagamento?.length ? meiosPagamento : METODOS_PADRAO).includes("pix"),
+    ...pixNoCaixa,
     podeLer: QUEM_LE_A_CHAVE_PIX.includes(currentUser?.role),
   });
 
@@ -49,12 +47,16 @@ export function usePixNaConta() {
     // só o que não depende da conta. Nesses casos a chave é pedida, e ninguém a espera.
     const noToque = motivoDe(CONTA_QUALQUER) ?? (redeOnline ? null : "sem_certeza");
     const chaveDoPapel = noToque ? null : pedirChavePix(tenant?.id ?? null, prazo);
+    // A casa sem chave não tem QR Code em lugar nenhum: o recado da conta dividida mandaria
+    // olhar um que não existe. Só vale se a resposta já chegou.
+    let semChave = false;
+    chaveDoPapel?.().then(({ motivo }) => { semChave = motivo === "sem_chave"; });
 
     return async (ligado) => {
       const antes = montarVenda();
       if (!ligado) return { venda: antes, pix: null, motivo: null };
       const semQr = motivoDe(antes) ?? noToque;
-      if (semQr) return { venda: antes, pix: null, motivo: semQr };
+      if (semQr) return { venda: antes, pix: null, motivo: semChave ? "sem_chave" : semQr };
 
       const { chave, motivo } = await chaveDoPapel();
       const venda = montarVenda();

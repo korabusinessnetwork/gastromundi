@@ -25,11 +25,12 @@ export function usePdvComPedidoDaMesa(tela) {
     setCartItems: tela.setCartItems,
     emUsoPorOutro: tela.emUsoPorOutro,
     avisar: (texto, porLer) => tela.notify?.(texto, "err", ...(porLer ? [{ fixo: true, chave: `pedido-da-mesa:${porLer}` }] : [])),
+    tirarAviso: (id) => tela.notify?.("", "ok", { chave: `pedido-da-mesa:${id}` }),
     entrar,
     // A pergunta do Voltar conta os itens por lançar, e eles acabaram de sair.
     aoPerder: () => tela.setConfirmVoltar?.(false),
   });
-  const { acao, conferindo } = useLancarConferindo(tela, pedido, (t) => t.selected?.id);
+  const { acao, conferindo, desistir } = useLancarConferindo(tela, pedido, (t) => t.selected?.id, (t) => t.mode !== "pedido" || !t.selected);
 
   // A comanda nova passa pela janela da mesa, e entrar limpa o carrinho: os itens só
   // entram com a comanda na tela. Quem cancela a janela, volta para a lista, ou perde a
@@ -53,6 +54,7 @@ export function usePdvComPedidoDaMesa(tela) {
   return {
     ...tela,
     salvando: tela.salvando || conferindo,
+    handleBack: (...args) => { desistir(); return tela.handleBack(...args); },
     handleLancar: acao("handleLancar"),
     handleFinalizar: acao("handleFinalizar"),
     // O "Lançar e sair" da pergunta do Sair, quando a tela o tem.

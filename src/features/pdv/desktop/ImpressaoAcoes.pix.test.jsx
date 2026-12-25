@@ -116,6 +116,17 @@ describe("Imprimir conta com o QR Code do Pix", () => {
     expect(pedirChavePix).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["dividida", { pagamentos: [{ metodo: null, valor: 37.57 }, { metodo: null, valor: 37.56 }] }],
+    ["com outra forma escolhida", { pagamentos: [{ metodo: "credito", valor: 75.13 }] }],
+  ])("a loja já não tem chave Pix, e a conta está %s: sem recado que manda olhar um QR Code que não existe", async (_nome, daVenda) => {
+    banco.ler = async () => ({ chave: null, motivo: "sem_chave" });
+    montar({ montarVenda: () => venda(daVenda) });
+    await imprimirConta();
+    expect(papel()).toContain("TOTAL");
+    expect(screen.queryByText(/sem o QR Code/)).toBeNull();
+  });
+
   it("não deu para confirmar a chave: a conta sai sem o QR Code e diz o que fazer", async () => {
     banco.ler = async () => ({ chave: null, motivo: "sem_certeza" });
     montar();

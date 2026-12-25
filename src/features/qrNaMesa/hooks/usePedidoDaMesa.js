@@ -40,13 +40,13 @@ const SEM_OPCOES = "Não deu para carregar as opções dos produtos. Toque de no
  * (`tirarDoCarrinho`), aí com o aviso e o carrinho sem o que era dele.
  *
  * @param {{ products: object[], abertas: object[], cartItems: object[], setCartItems: Function, emUsoPorOutro: (order: object) => boolean,
- *   avisar: (texto: string, porLer?: string) => void, entrar: (destino: object, naMao: object) => void,
+ *   avisar: (texto: string, porLer?: string) => void, tirarAviso?: (id: string) => void, entrar: (destino: object, naMao: object) => void,
  *   impedimento?: (p: { vendo: object, naMao: object|null }) => string, aoCompletar?: () => void, aoPerder?: (semToque: boolean) => void }} p
  *   `aoPerder`: o pedido saiu do carrinho sem a pessoa tirar; `semToque`, sem ela ter acabado
  *   de tocar em nada. Aí ela pode nem estar olhando, e `avisar` recebe em `porLer` o pedido
- *   de que a frase fala: a tela a mostra até alguém dizer que leu.
+ *   de que a frase fala: a tela a mostra até alguém dizer que leu, ou até `tirarAviso`.
  */
-export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, emUsoPorOutro, avisar, entrar, impedimento, aoCompletar, aoPerder }) {
+export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, emUsoPorOutro, avisar, tirarAviso, entrar, impedimento, aoCompletar, aoPerder }) {
   const { redeOnline, aindaComQuemPediu } = useOffline();
   const { pending } = useComandas();
   // O pedido aberto na folha, e em que passo ela está: "pedido", "comanda" ou "recusar".
@@ -111,6 +111,8 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
     entradas.current += 1;
     const mao = { ...quais, entrada: entradas.current, entrou: false, destino: { comanda: String(order?.comanda ?? destino.numero), mesa: order?.mesa || quais.mesa, apelido: order?.apelido ?? "" } };
     fechar();
+    // "O pedido continua na lista" deixou de ser verdade: ele está no carrinho.
+    tirarAviso?.(mao.id);
     setNaMao(mao);
     deAgora.current.entrar(destino, mao);
     if (mao.porEscolher.length > 0) setEscolhendo({ chave: mao.porEscolher[0].chave, todas: mao.porEscolher[0].qtd === 1 });
@@ -284,9 +286,17 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
   };
   /** A pessoa tocou em lançar um pedido que este aparelho ainda está gravando. */
   const avisarQueJaVai = (ids) => avisar(`O pedido da ${nomeDaMesa(ids)} já está sendo lançado. Espere um instante.`);
-  /** Ela tocou em lançar e saiu da tela antes da resposta: nada foi gravado. */
-  const avisarQueParou = (ids) => {
-    if (aindaComQuemPediu()) avisar(`O lançamento parou, porque você saiu da tela antes de ele terminar. O pedido da ${nomeDaMesa(ids)} continua na lista.`, ids[0]);
+  /** De que mesa são estes pedidos, e se há mais no carrinho do que veio deles. */
+  const oQueVai = (ids) => {
+    const { naMao: mao, cartItems: itens } = deAgora.current;
+    const sobra = ids.reduce((resto, id) => semOPedido(resto, id, mao?.id === id ? mao.prontos : []), itens);
+    return { mesa: nomeDaMesa(ids), aMais: sobra.length > 0 };
+  };
+  /** Ela tocou em lançar e saiu da comanda antes da resposta: nada foi gravado, e o carrinho sumiu. */
+  const avisarQueParou = (ids, fora, { mesa, aMais }) => {
+    if (!aindaComQuemPediu()) return;
+    const doPedido = fora.length > 0 ? fora.map((f) => f.motivo).join(" ") : `O pedido da ${mesa} continua na lista.`;
+    avisar(`O lançamento parou, porque você saiu da comanda antes de ele terminar. ${doPedido}${aMais ? " O que você pôs a mais também não foi lançado: ponha de novo." : ""}`, ids[0]);
   };
 
   /** Lançou: o banco confere a marca na comanda e avisa o cliente e os outros aparelhos. */
@@ -303,6 +313,6 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
     jaLancado: naMao?.entrou && !semNada ? jaEstaNaComanda(naMao.id) : "",
     esperando, escolhendo, escolher: (chave, todas) => setEscolhendo({ chave, todas }), fecharEscolha: () => setEscolhendo(null), confirmarEscolha, tirar,
     esquecerFora: () => setNaMao((mao) => (mao ? { ...mao, fora: [] } : mao)),
-    faltaEscolher, conferirAntesDeLancar, avisarQueLancou, avisarQueJaVai, avisarQueParou,
+    faltaEscolher, conferirAntesDeLancar, avisarQueLancou, avisarQueJaVai, oQueVai, avisarQueParou,
   };
 }

@@ -102,6 +102,8 @@ describe("QrNaConta, a chave do dono", () => {
     ["marcado para a maquininha", { addonHabilitado: (a) => a === "tef", metodosTef: ["pix"] }, /O Pix está marcado para passar na maquininha/],
   ])("com o Pix %s, diz que a conta sai sem ele, e não promete o contrário em nenhuma posição", async (_nome, app, frase) => {
     const user = userEvent.setup();
+    programaImprimeQrCode.mockResolvedValue(false);
+    koraPrinterPronto.mockResolvedValue(true);
     montar({ app });
     await chave();
     expect(screen.getByText(frase)).toBeInTheDocument();
@@ -111,6 +113,9 @@ describe("QrNaConta, a chave do dono", () => {
     expect(screen.getByText(frase)).toBeInTheDocument();
     expect(screen.queryByText(/A conta sai com o QR Code/)).toBeNull();
     expect(screen.queryByText(/vale na próxima conta/)).toBeNull();
+    // As dicas e o programa antigo falam de um QR Code que não vai sair de jeito nenhum.
+    expect(screen.queryByText(/Conta dividida sai sem ele/)).toBeNull();
+    expect(screen.queryByText(/Procurar atualização/)).toBeNull();
   });
 });
 
@@ -120,6 +125,9 @@ describe("QrNaConta, o programa da impressora", () => {
     koraPrinterPronto.mockResolvedValue(true);
     montar({ gravada: { pixNaConta: true } });
     expect(await screen.findByText(/ainda não imprime o QR Code/)).toHaveTextContent(/Procurar atualização/);
+    // A frase de cima não diz o contrário da de baixo.
+    expect(screen.queryByText(/^A conta sai com o QR Code/)).toBeNull();
+    expect(screen.getByText("Ligado, mas a conta impressa por este computador ainda sai sem ele.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Baixar o Kora Printer/ })).toHaveAttribute("href", "https://exemplo.invalid/kora");
   });
 

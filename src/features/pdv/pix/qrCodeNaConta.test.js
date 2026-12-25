@@ -27,6 +27,8 @@ describe("motivoSemQrCode, quando a conta sai sem o QR Code", () => {
 
   it("garçom não lê a chave Pix: regra do banco", () => {
     expect(caso({ podeLer: false })).toBe("cargo");
+    // Vem antes da conta dividida: a frase dela manda olhar um QR Code que o garçom não vê.
+    expect(caso({ podeLer: false, venda: venda({ pagamentos: [{ metodo: null, valor: 39.05 }, { metodo: null, valor: 39.05 }] }) })).toBe("cargo");
   });
 });
 

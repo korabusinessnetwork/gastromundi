@@ -288,6 +288,9 @@ describe("outro aparelho lançou, e a marca chega a esta tela", () => {
     await comGravacao(extra);
     await clicar("Ver pedido, Mesa 5");
     await clicar("Pôr na comanda");
+    // Pôr na comanda tira da tela o aviso antigo deste pedido, que já não é verdade.
+    expect(notify.mock.calls).toEqual([["", "ok", { chave: "pedido-da-mesa:ped1" }]]);
+    notify.mockClear();
   };
   const FIXO = { fixo: true, chave: "pedido-da-mesa:ped1" };
   const naoLancou = (numero, tocou = false) => {
@@ -507,7 +510,7 @@ describe("a conferência demora, e a pessoa volta e pega o mesmo pedido outra ve
   it("a recusa atrasada também é da entrada de antes: não tira do carrinho o que entrou agora", async () => {
     const responder = await lancarVoltarEPegarDeNovo();
     await responder(resposta("com_outro"));
-    expect(notify).not.toHaveBeenCalled();
+    expect(notify.mock.calls.filter(([texto]) => texto)).toEqual([]);
     expect(screen.getByText("Adicionando (2)")).toBeInTheDocument();
   });
 });

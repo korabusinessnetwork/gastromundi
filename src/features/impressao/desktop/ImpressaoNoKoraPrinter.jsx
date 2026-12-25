@@ -6,6 +6,7 @@ import { COMO_LER_DE_NOVO } from "@/lib/dados/leituraConferida";
 import { passaPeloPrograma } from "@/features/impressao/regras/drivers";
 import { configParaKoraPrinter } from "@/features/impressao/regras/motorDocumento";
 import { ENDERECO_DOWNLOAD_PONTE } from "@/features/ponte/regras/ponteDownload";
+import { usePixNoCaixa } from "@/features/pdv/pix/usePixNoCaixa";
 import "./ImpressaoNoKoraPrinter.css";
 
 // Desde 2026-11-30 as impressoras, as áreas (cozinha, bar...), o que vai para
@@ -17,6 +18,8 @@ export default function ImpressaoNoKoraPrinter() {
   const [estado, setEstado] = useState("procurando"); // procurando | pronto | sem_config | ausente
   const [levando, setLevando] = useState(false);
   const [erro, setErro] = useState("");
+  // Com o Pix na maquininha, ou fora das formas de pagamento, atualizar não faria o QR Code sair.
+  const { naMaquininha, aceitaPix } = usePixNoCaixa();
   const [semQrCode, setSemQrCode] = useState(false); // a conta com o QR Code do Pix passa por esta versão, que não o imprime
 
   const conferir = async () => {
@@ -98,7 +101,7 @@ export default function ImpressaoNoKoraPrinter() {
         </div>
       )}
 
-      {semQrCode && estado !== "procurando" && (
+      {semQrCode && aceitaPix && !naMaquininha && estado !== "procurando" && (
         <div className="impressao-kora__bloco">
           <p className="impressao-kora__estado impressao-kora__estado--alerta"><LuTriangleAlert size={16} aria-hidden="true" className="impressao-kora__icone-alerta" /> <span>Esta versão do Kora Printer ainda não imprime o QR Code do Pix na conta. Abra a janela dele e toque em Procurar atualização.</span></p>
           {ENDERECO_DOWNLOAD_PONTE && (

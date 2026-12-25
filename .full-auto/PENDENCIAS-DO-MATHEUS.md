@@ -468,6 +468,9 @@ ao contador e custo) e os 76 achados em `raio-x-nota-fiscal-2026-12-20-achados.m
 A 1.8.0 leva também a rodada 204: preço das escolhas em centavos exatos, só o vendável na página, e a
 Ponte tirando categoria e "vai para a cozinha" do cardápio do caixa.
 
+Leva também o QR Code do Pix na conta impressa (rodada 323): sem ela, na impressora térmica a conta sai certa, só que sem o código, e a
+tela manda procurar uma atualização que ainda não existe. **Publicar junto com o app da seção AH, ou deixar a opção do Pix desligada até lá.**
+
 Decisões pequenas que ficaram para você: o item de produção continua exigindo preço maior que zero no
 cadastro, embora não seja vendido em tela nenhuma; e o módulo Cardápio do celular ainda lista insumo e
 item de produção junto dos produtos (com Pausar e Reativar).
