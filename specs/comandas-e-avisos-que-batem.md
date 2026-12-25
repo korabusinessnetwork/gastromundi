@@ -448,9 +448,10 @@ cabia numa linha, o ponto colava no rótulo, no balcão e no salão, até em 192
 - **Com o sino** (gerente e admin, com o Jarvas do plano), a regra de antes continua: o botão abre 64 px para o
   sino e o valor sai do botão. De 1024 a 1279 px o botão fica com 223 px (uns 197 px por dentro), e a carteira,
   o rótulo do balcão e o F9 pedem uns 205 px: o rótulo partia (73,6 px, medido antes). Ali a carteira sai do
-  botão (`@media (max-width: 1279px)`, a mesma divisa em que o carrinho passa de 320 para 350 px em
-  `getSizes`), e "Finalizar comanda F9" cabe inteiro, no balcão e no salão. De 1280 px para cima a carteira
-  fica.
+  botão (`@media (min-width: 1024px) and (max-width: 1279px)`, a faixa `sm` de `getSizes`, em cuja divisa de
+  cima o carrinho passa de 320 para 350 px), e "Finalizar comanda F9" cabe inteiro, no balcão e no salão. Fora
+  dessa faixa a carteira fica: de 1280 px para cima e no tablet, abaixo de 1024 px, onde o carrinho tem a
+  largura toda (o limite de baixo veio da revisão, seção do integrador no fim).
 - **No toque** o F9 some (a regra da `.gm-atalho`, em `PDVView.css`, que não mudou) e sobra lugar: no balcão em
   1400x900, com toque, o R$ 15,00 volta a caber na linha.
 - **A carteira.** Na linha comum ela se apoiava na base do texto e subia uns 2 px; desceu `0.15em`, para o meio
@@ -477,7 +478,7 @@ cabia numa linha, o ponto colava no rótulo, no balcão e no salão, até em 192
     cobrar".
 20. O CSS segura o desenho: o rótulo com `white-space: nowrap`; a linha com `height: 1lh`, `overflow: hidden` e
     `min-width: min-content`; o valor com `nowrap` e, com o sino, `display: none`; e, com o sino de 1024 a 1279
-    px, a carteira com `display: none`. Prova: o mesmo arquivo, o bloco "CartPanel.css, o que segura o botão
+    px, a carteira com `display: none`, só nessa faixa. Prova: o mesmo arquivo, o bloco "CartPanel.css, o que segura o botão
     Finalizar comanda numa linha" (4 testes).
 21. Pela tela, caixa em 1400x900 (balcão, sem o sino, botão de 309 px): com R$ 7,00 o botão mostra "Finalizar
     comanda · R$ 7,00 F9" numa linha, com 4,7 px dos dois lados do ponto; com R$ 15,00, R$ 24,00, R$ 37,00,
@@ -509,22 +510,32 @@ cabia numa linha, o ponto colava no rótulo, no balcão e no salão, até em 192
 - **Fonte mais larga que a do espelho.** A regra do valor e a do rótulo não dependem da fonte. A da carteira
   com o sino foi medida com Arial, a fonte do botão no Chromium do espelho (a carteira, o rótulo do balcão e o
   F9 pedem 205 px, e uns 209 px em Inter, contra 197 px). Com uma fonte bem mais larga, como a DejaVu Sans
-  (175 px só o rótulo do balcão, contra 148 px em Arial), o rótulo e o F9 não cabem em 1024 px com o sino: o
-  rótulo continua inteiro, porque a linha não fica mais estreita que ele, e o F9 passaria da borda do botão.
+  (175 px só o rótulo do balcão, contra 148 px em Arial), o rótulo e o F9 não cabem no espaço de dentro do botão
+  em 1024 px com o sino: o rótulo continua inteiro, porque a linha não fica mais estreita que ele, e o conjunto
+  centralizado entra no padding dos dois lados por igual (medido pela revisão em 1024x768: 5,2 px de cada borda).
+  Nada passa da borda; só passaria com uma fonte ainda mais larga.
+- **Fonte do navegador em "Grande"** (o `html` com 20 px): em 1024 e 1280 px com o sino, no balcão, o conteúdo
+  encosta nas duas bordas (-0,5 px e 0 px, medido pela revisão), com o "F" de "Finalizar" colado na borda
+  esquerda; o rótulo continua inteiro e numa linha. Não é regressão: na base esse caso partia o rótulo em duas
+  linhas, com o botão de 85,5 px.
 - **Navegador sem `1lh`** (Chrome anterior ao 109): a altura da linha é ignorada, e o valor que não cabe desce
   para uma segunda linha, visível e inteiro; nada é cortado.
 - **Garçom:** no espelho, o login do garçom entra no `/palm` também no computador, e o `/palm` não usa este
   botão (conferido: `garcom-caixa` e `garcom-combos` não chegam à Frente de Caixa). O botão do caixa sem o sino
   vale para qualquer cargo sem o sino.
-- **Abaixo de 1024 px** (tablet, o carrinho com a largura toda): o botão fica mais largo que no computador, e a
-  mesma regra vale. Não foi medido.
+- **Abaixo de 1024 px** (tablet, o carrinho com a largura toda): o botão fica com 304 a 415 px, e com o sino a
+  carteira continua nele, como na base. A primeira versão deste ajuste tirava a carteira ali também (a regra não
+  tinha limite de baixo); a revisão mediu 800x600, 1000x700 e 1023x700 com o sino, com a carteira fora na branch
+  e dentro na base, e o rótulo numa linha nas duas. Corrigido pelo integrador (seção no fim).
 
 ### Como foi conferido pela tela
 O build desta branch e o da base 7c502b1b, cada um com o Supabase local, servidos na porta 4175 (a 4173 não foi
 tocada), no Chromium do Playwright com `deviceScaleFactor` 1. Comandas de teste 91 a 96 foram inseridas no
 espelho nos estabelecimentos `qacaixa` (balcão) e `qacombos` (salão), com R$ 7,00, R$ 15,00, R$ 1.234,56,
 R$ 12.345,67, R$ 24,00 e R$ 37,00 (os produtos do espelho têm preço inteiro, e os centavos não sairiam deles),
-marcadas por `created_by` e apagadas no fim; nenhuma virou venda. Em cada caso, com a comanda aberta na Frente
+marcadas por `created_by` (`teste-botao-r4`) e tiradas de `pending` no fim; nenhuma virou venda. A saída de
+`pending` deixou 12 cópias em `comandas_arquivadas` (o gatilho de arquivo copia a comanda que sai), com a mesma
+marca; não apareciam em nenhuma tela, e o integrador as apagou do espelho pela marca depois da revisão. Em cada caso, com a comanda aberta na Frente
 de Caixa, foram medidos: a altura e a largura do botão; o número de linhas do texto do rótulo (os topos
 diferentes dos `getClientRects` só do texto "Finalizar comanda"); se o rótulo e o F9 ficam inteiros dentro do
 botão; se o valor fica dentro da linha visível; a distância do fim de "comanda" ao ponto e do ponto ao "R$"; o
@@ -592,5 +603,38 @@ dos 27 testes falham.
 - **No balcão, o valor quase só aparece em tela larga** (R$ 7,00 a partir de 1280 px, dois dígitos a partir de
   1440 px, quatro ou mais só em 1920 px). Se o dono quiser o valor sempre dentro do botão no balcão, o caminho é
   a segunda linha, que aqui ficou de fora para o botão não mudar de altura enquanto o caixa lança itens.
-- **Fonte muito larga em 1024 px com o sino** (edge cases acima): o F9 pode passar da borda; o rótulo fica
-  inteiro.
+- **Fonte do navegador em "Grande" com o sino** (edge cases acima): em 1024 e 1280 px, no balcão, o conteúdo
+  encosta nas bordas do botão; o rótulo fica inteiro e numa linha.
+- **O rótulo muda de lugar quando o valor entra ou sai** (revisão do ajuste). Nas larguras mais comuns do balcão
+  (1280, 1366 e 1400 px) o valor aparece só com total abaixo de R$ 10: quando o caixa lança mais um item e o total
+  passa de R$ 9,xx para R$ 10 ou mais, o "· R$ ..." sai e o rótulo anda uns 37 px na horizontal (começa em x=106
+  com R$ 7,00 e em x=143 com R$ 15,00, no recorte medido). Sem o sino, com o valor fora, o F9 fica na ponta
+  direita, longe do rótulo; com o sino, junto dele. A altura não muda e não há risco de cobrar errado (o Total da
+  comanda, logo acima, e a pergunta do Finalizar mostram o total). Decisão do dono, entre três: deixar como está;
+  nunca mostrar o valor no botão do balcão, como já acontece com o sino (o botão fica igual com qualquer total);
+  ou o valor numa segunda linha visível, com o botão mais alto enquanto há item.
+
+## Ajuste do integrador sobre o ajuste do botão (revisão do 58004d36)
+A revisão independente aprovou o 58004d36 com quatro pontos menores. Três foram resolvidos aqui; o quarto é
+decisão do dono e está nos resíduos do reteste 4 ("O rótulo muda de lugar quando o valor entra ou sai").
+- **A carteira no tablet.** A regra que tira a carteira com o sino era `@media (max-width: 1279px)`, sem limite de
+  baixo, e valia também de 768 a 1023 px, onde o carrinho tem a largura toda e o botão sobra. Agora é
+  `@media (min-width: 1024px) and (max-width: 1279px)`, a faixa `sm` de `getSizes`.
+- **As cópias das comandas de teste.** As 12 linhas de `comandas_arquivadas` marcadas com `teste-botao-r4` foram
+  apagadas do espelho local pela marca; nada disso existe fora do espelho.
+- **Os dois casos de fonte** foram reescritos com as medidas da revisão (a DejaVu Sans entra no padding por
+  igual e não passa da borda; a fonte do navegador em "Grande" encosta nas bordas sem partir o rótulo).
+
+### Critérios de aceite do ajuste do integrador
+28. Com o sino, a carteira sai do botão só de 1024 a 1279 px: a regra é
+    `@media (min-width: 1024px) and (max-width: 1279px)`. Prova:
+    `src/features/pdv/desktop/CartPanel.botaoFinalizar.test.jsx`, "com o sino, no computador de 1024 a 1279 px,
+    o ícone sai para o rótulo e o F9 caberem".
+29. Abaixo de 1024 px (tablet) a carteira continua no botão com o sino: nenhuma regra só com
+    `max-width: 1279px` tira a carteira. Prova: o mesmo arquivo, "abaixo de 1024 px (tablet) a carteira continua
+    no botão com o sino".
+
+### Vistos falhando antes do ajuste do integrador
+Com o teste de guarda apertado e o CSS do 58004d36, os dois falham pelo motivo certo: "expected ... to match
+/@media \(min-width: 1024px\) and \(ma.../" e "expected ... not to match /@media \(max-width: 1279px\).../". Com
+o limite de baixo no CSS, os 28 testes do arquivo e os 344 de `src/features/pdv/desktop/` passam.

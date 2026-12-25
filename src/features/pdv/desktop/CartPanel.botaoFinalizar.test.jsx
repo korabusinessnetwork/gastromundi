@@ -116,6 +116,12 @@ describe("CartPanel.css, o que segura o botão Finalizar comanda numa linha", ()
   });
 
   it("com o sino, no computador de 1024 a 1279 px, o ícone sai para o rótulo e o F9 caberem", () => {
-    expect(css).toMatch(/@media \(max-width: 1279px\)\s*\{\s*body:has\(\.jarvas-bell\) \.cart-panel__btn-finalizar \.cart-panel__icone-botao\s*\{\s*display: none;\s*\}/);
+    expect(css).toMatch(/@media \(min-width: 1024px\) and \(max-width: 1279px\)\s*\{\s*body:has\(\.jarvas-bell\) \.cart-panel__btn-finalizar \.cart-panel__icone-botao\s*\{\s*display: none;\s*\}/);
+  });
+
+  // Revisão do ajuste: sem o limite de baixo, a carteira saía também no tablet
+  // (768 a 1023 px), onde o carrinho tem a largura toda e o botão sobra.
+  it("abaixo de 1024 px (tablet) a carteira continua no botão com o sino", () => {
+    expect(css).not.toMatch(/@media \(max-width: 1279px\)\s*\{\s*body:has\(\.jarvas-bell\) \.cart-panel__btn-finalizar \.cart-panel__icone-botao/);
   });
 });

@@ -61,6 +61,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "O aviso do pedido agendado não some mais no X: ele vira uma faixa no alto da tela, que traz o aviso de volta com um toque e fica até o pedido começar ou ser cancelado." },
       { tipo: "corrigido", texto: "O aviso de que o seu cargo mudou continua na tela depois de recarregar a página, até você tocar em Entendi." },
       { tipo: "corrigido", texto: "Com um item só, a pergunta do Finalizar comanda, os vínculos da nota pelo XML e os avisos da importação do cardápio falam no singular, como em 1 item consumido." },
+      { tipo: "corrigido", texto: "O botão Finalizar comanda não quebra mais em duas linhas na Frente de Caixa. Quando o valor não cabe ao lado do nome, ele fica só no Total da comanda, logo acima, e o botão mantém o mesmo tamanho com qualquer total." },
       { tipo: "corrigido", texto: "A confirmação de cancelar um pedido do delivery cabe inteira no cartão." },
       { tipo: "corrigido", texto: "A janela do produto no Delivery mostra os erros em português do dia a dia. Se a internet cair no meio do cadastro, o Salvar seguinte não cria o produto repetido, e se só a foto falhar, o produto entra no cardápio do delivery e a tela avisa da foto." },
       { tipo: "corrigido", texto: "Um usuário criado com o login delivery não esconde mais as comandas do salão." },

@@ -384,8 +384,9 @@ body:has(.jarvas-bell) .cart-panel__btn-finalizar .cart-panel__valor-inteiro {
    dentro, e a carteira, o rótulo do balcão (fonte maior) e o F9 pedem uns
    205 px: o rótulo partia. Ali a carteira sai, e o rótulo e o F9 cabem
    inteiros, no balcão e no salão. O carrinho muda de largura nesta mesma
-   divisa (getSizes, 320 px abaixo de 1280). */
-@media (max-width: 1279px) {
+   divisa (getSizes, 320 px abaixo de 1280). Abaixo de 1024 px (tablet) o
+   carrinho tem a largura toda, o botão sobra, e a carteira fica. */
+@media (min-width: 1024px) and (max-width: 1279px) {
   body:has(.jarvas-bell) .cart-panel__btn-finalizar .cart-panel__icone-botao {
     display: none;
   }
