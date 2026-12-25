@@ -24,6 +24,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     titulo: "Ranking dos mais vendidos sem pular de lugar",
     itens: [
       { tipo: "corrigido", texto: "O ranking dos mais vendidos não troca mais de lugar sozinho: entre produtos com a mesma receita, vem primeiro quem vendeu mais unidades, depois pela ordem do nome. Vale no Painel, no Relatório, no celular e nas respostas do Jarvas." },
+      { tipo: "interno", texto: "O trabalho de uma sessão passa para a seguinte com um resumo do que foi decidido e aprendido." },
     ],
   },
   {
