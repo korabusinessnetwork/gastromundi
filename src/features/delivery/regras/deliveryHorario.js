@@ -126,15 +126,28 @@ export function normalizarHorario(bruto) {
 const DIA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
+ * "AAAA-MM-DD" de um dia que existe. O ano com um número a mais ("20277-01-15", que o
+ * campo de data do navegador entrega) e o 31 de fevereiro não são dia nenhum: a conta de
+ * dias com eles dá NaN, e escrever a data em palavras quebraria a tela.
+ * @param {*} dia
+ * @returns {boolean}
+ */
+export function ehDiaDoCalendario(dia) {
+  if (typeof dia !== "string" || !DIA_ISO.test(dia)) return false;
+  const em = new Date(`${dia}T00:00:00Z`);
+  return Number.isFinite(em.getTime()) && em.toISOString().slice(0, 10) === dia;
+}
+
+/**
  * Os dias em que a loja não abre (config_delivery.dias_fechados, 20270502): só os
- * períodos { de, ate } com as duas datas escritas como AAAA-MM-DD, em ordem. É a mesma
- * forma que o CHECK do banco aceita.
+ * períodos { de, ate } com as duas datas escritas como AAAA-MM-DD, que existam, em
+ * ordem. É a mesma régua do CHECK do banco.
  * @param {*} bruto
  * @returns {{de: string, ate: string}[]}
  */
 export function normalizarDiasFechados(bruto) {
   return (Array.isArray(bruto) ? bruto : [])
-    .filter((p) => typeof p?.de === "string" && typeof p?.ate === "string" && DIA_ISO.test(p.de) && DIA_ISO.test(p.ate) && p.de <= p.ate)
+    .filter((p) => ehDiaDoCalendario(p?.de) && ehDiaDoCalendario(p?.ate) && p.de <= p.ate)
     .map(({ de, ate }) => ({ de, ate }))
     .sort((a, b) => a.de.localeCompare(b.de) || a.ate.localeCompare(b.ate));
 }
@@ -225,6 +238,19 @@ export function ajusteAutomaticoAbertura(config, agora = new Date()) {
   const atual = !!config?.aberto;
   if (desejado === null || desejado === atual) return { mudar: false, aberto: atual };
   return { mudar: true, aberto: desejado };
+}
+
+/**
+ * É só o dia marcado que segura o delivery fechado agora? Pelo horário ele estaria
+ * aberto. Nessa hora o painel confere o banco: se o dia foi tirado em outro aparelho, o
+ * cardápio já abriu, e a cópia que ele tem não vê nada a mudar.
+ * @param {*} config  linha de config_delivery
+ * @param {Date} [agora]
+ * @returns {boolean}
+ */
+export function soODiaMarcadoFecha(config, agora = new Date()) {
+  return deliveryDeveEstarAberto(config?.horario, agora) === true
+    && deliveryDeveEstarAberto(config?.horario, agora, config?.dias_fechados) === false;
 }
 
 /**

@@ -1,11 +1,12 @@
-import { useId } from "react";
+import { Fragment, useId, useState } from "react";
 import { LuCalendarOff, LuPlus } from "react-icons/lu";
 import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { useDiasFechados } from "@/features/delivery/hooks/useDiasFechados";
 import { podeLigarAgendamento } from "@/features/delivery/regras/agendamento";
-import { diaPorExtenso, pedidosNoPeriodo, proximosFeriados, semDiasFechados, temNoiteQueVira } from "@/features/delivery/regras/diasFechados";
+import { diaPorExtenso, fechaAgora, pedidosNoPeriodo, proximosFeriados, semDiasFechados, temNoiteQueVira } from "@/features/delivery/regras/diasFechados";
 import DiaFechadoLinha from "./DiaFechadoLinha";
 import EscolherDiaFechado from "./EscolherDiaFechado";
+import PerguntaFechaAgora from "./PerguntaFechaAgora";
 import "./DiasFechados.css";
 
 /** Quantos feriados ficam à vista: enche as linhas com três no computador e dois no celular. */
@@ -16,7 +17,8 @@ const QUANTOS_FERIADOS = 6;
  * computador e do celular (rodada 311).
  *
  * Intuitivo porque a pergunta que a pessoa tem ("e no Natal?") já está respondida com um
- * botão: os próximos feriados aparecem pelo nome, e um toque marca. A lista do que vem
+ * botão: os próximos feriados aparecem pelo nome, e um toque marca. Só pergunta antes
+ * quando é hoje e o delivery está aberto, porque aí ele fecha na hora. A lista do que vem
  * pela frente fica em cima, em palavras, e o dia que passou sai sozinho. O que a loja
  * ainda precisa fazer (falar com quem já agendou para o dia) aparece na própria linha,
  * com o caminho.
@@ -32,6 +34,13 @@ export default function DiasFechados({ config, onMudarConfig, className = "" }) 
   const { hoje, periodos, salvando, recado, pedidos, naoConferiu, conferirPedidos, marcar, tirar } = useDiasFechados({ config, onMudarConfig });
   const noAutomatico = podeLigarAgendamento(config?.horario);
   const feriados = proximosFeriados(hoje, config?.dias_fechados, QUANTOS_FERIADOS);
+  const [perguntando, setPerguntando] = useState("");
+  const tocarNoFeriado = ({ dia }, confirmado = false) => {
+    const periodo = { de: dia, ate: dia };
+    const perguntar = !confirmado && fechaAgora(config, periodo);
+    setPerguntando(perguntar ? dia : "");
+    if (!perguntar) marcar(periodo);
+  };
 
   const topo = (
     <div>
@@ -104,26 +113,30 @@ export default function DiasFechados({ config, onMudarConfig, className = "" }) 
         <div className="dias-fechados__rotulo">Próximos feriados</div>
         <div className="dias-fechados__feriados">
           {feriados.map((f) => (
-            <button
-              key={f.dia}
-              type="button"
-              className="dias-fechados__feriado"
-              onClick={() => marcar({ de: f.dia, ate: f.dia })}
-              disabled={salvando}
-              aria-label={`Marcar ${f.nome}, ${diaPorExtenso(f.dia, hoje)}`}
-            >
-              <LuPlus aria-hidden="true" />
-              <span>
-                <strong>{f.nome}</strong>
-                <span className="dias-fechados__data">{diaPorExtenso(f.dia, hoje)}</span>
-              </span>
-            </button>
+            <Fragment key={f.dia}>
+              <button
+                type="button"
+                className="dias-fechados__feriado"
+                onClick={() => tocarNoFeriado(f)}
+                disabled={salvando}
+                aria-label={`Marcar ${f.nome}, ${diaPorExtenso(f.dia, hoje)}`}
+              >
+                <LuPlus aria-hidden="true" />
+                <span>
+                  <strong>{f.nome}</strong>
+                  <span className="dias-fechados__data">{diaPorExtenso(f.dia, hoje)}</span>
+                </span>
+              </button>
+              {perguntando === f.dia && (
+                <PerguntaFechaAgora salvando={salvando} onSim={() => tocarNoFeriado(f, true)} onNao={() => setPerguntando("")} />
+              )}
+            </Fragment>
           ))}
         </div>
         <p className="dias-fechados__ajuda">Feriado da cidade ou do estado não aparece aqui: escolha a data.</p>
       </div>
 
-      <EscolherDiaFechado hoje={hoje} salvando={salvando} onMarcar={marcar} />
+      <EscolherDiaFechado hoje={hoje} salvando={salvando} fechaAgora={(p) => fechaAgora(config, p)} onMarcar={marcar} />
 
       {temNoiteQueVira(config?.horario) && (
         <p className="dias-fechados__ajuda">

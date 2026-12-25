@@ -4,7 +4,7 @@ import { logAction } from "@/features/auditoria/dados/logger";
 import { hojeLocalISO } from "@/utils/datas";
 import { mudarDiasFechados } from "@/features/delivery/dados/admin";
 import { listarPedidosAgendados } from "@/features/delivery/dados/deliveryPedidos";
-import { periodosPelaFrente, textoDoPeriodo } from "@/features/delivery/regras/diasFechados";
+import { fechaAgora, periodosPelaFrente, textoDoPeriodo } from "@/features/delivery/regras/diasFechados";
 import { COMO_LER_DE_NOVO } from "@/lib/dados/leituraConferida";
 
 /** O que dizer quando a gravação não foi, sem afirmar o que não se sabe. */
@@ -66,6 +66,7 @@ export function useDiasFechados({ config, onMudarConfig }) {
   const mudar = async (acao, periodo) => {
     if (salvando) return false;
     const texto = textoDoPeriodo(periodo, hoje);
+    const fecha = acao === "marcar" && fechaAgora(config, periodo);
     setSalvando(true);
     setRecado(null);
     const { data, error, mudou } = await mudarDiasFechados(tenantId, { acao, periodo }, { temLinha: Boolean(config?.tenant_id) });
@@ -84,7 +85,7 @@ export function useDiasFechados({ config, onMudarConfig }) {
     }
     if (data) onMudarConfig((c) => ({ ...c, tenant_id: data.tenant_id, dias_fechados: data.dias_fechados, aberto: data.aberto }));
     if (acao === "marcar") {
-      setRecado({ tipo: "ok", texto: `Marcado: ${texto}.` });
+      setRecado({ tipo: "ok", texto: `Marcado: ${texto}.${fecha ? " O delivery está fechado agora." : ""}` });
       // O primeiro dia da lista já dispara a leitura (o efeito acima).
       if (temDias) conferirPedidos();
     } else {

@@ -5,13 +5,14 @@ import { describe, it, expect, afterEach } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { definirFusoDoEstabelecimento, inicioDoDiaNoFuso } from "@/utils/datas";
-import { ajusteAutomaticoAbertura, deliveryDeveEstarAberto, paraMinutos, rotuloDaAberturaAutomatica } from "./deliveryHorario";
+import { ajusteAutomaticoAbertura, deliveryDeveEstarAberto, ehDiaDoCalendario, normalizarDiasFechados, paraMinutos, rotuloDaAberturaAutomatica, soODiaMarcadoFecha } from "./deliveryHorario";
 import { quandoAbre } from "./agendamento";
 import {
   MAXIMO_DE_DIAS,
   aplicarMudancaDeDias,
   diaPorExtenso,
   diasDoPeriodo,
+  fechaAgora,
   feriadosDoAno,
   mesmoPeriodo,
   nomeDoPeriodo,
@@ -21,6 +22,7 @@ import {
   proximosFeriados,
   temNoiteQueVira,
   textoDoPeriodo,
+  ultimaDataParaMarcar,
 } from "./diasFechados";
 
 const CENARIO = readFileSync(join(__dirname, "../../../../scripts/cenarios-banco/191-dias-fechados-e-limite-por-horario.sql"), "utf8");
@@ -87,6 +89,62 @@ describe("o painel no dia fechado", () => {
 
   it("na madrugada dele, com a noite da véspera aberta, diz que está aberto", () => {
     expect(em("2027-12-25T03:30:00Z", { aberto: true })).toBe("Aberto no automático");
+  });
+});
+
+describe("a data que não existe no calendário", () => {
+  const NAO_EXISTEM = ["2027-02-29", "2027-02-31", "2027-04-31", "2027-13-01", "2027-00-10", "2027-12-00", "2027-13-45", "20277-01-15", "0", "", null, undefined, 20271225];
+
+  it("é reconhecida, e o 29 de fevereiro do ano bissexto existe", () => {
+    expect(NAO_EXISTEM.filter(ehDiaDoCalendario)).toEqual([]);
+    expect(["2027-12-25", "2028-02-29", "2027-02-28"].every(ehDiaDoCalendario)).toBe(true);
+  });
+
+  it("gravada por fora da tela, sai da lista em vez de derrubar quem a lê, e a próxima gravação limpa", () => {
+    const lista = [...NAO_EXISTEM.flatMap((d) => [{ de: "2027-01-04", ate: d }, { de: d, ate: "2099-12-31" }]), NATAL];
+    expect(normalizarDiasFechados(lista)).toEqual([NATAL]);
+    expect(periodosPelaFrente(lista, "2027-12-20").map((p) => textoDoPeriodo(p, "2027-12-20"))).toEqual(["sábado, 25/12"]);
+    expect(aplicarMudancaDeDias(lista, { acao: "marcar", periodo: dia("2028-01-01") }, "2027-12-20")).toEqual([NATAL, dia("2028-01-01")]);
+    expect(aplicarMudancaDeDias([], { acao: "marcar", periodo: dia("2027-12-24", "2027-12-32") }, "2027-12-20")).toBeNull();
+  });
+});
+
+describe("marcar um dia fecha o delivery agora?", () => {
+  const horario = { auto: true, dias: [0, 1, 2, 3, 4, 5, 6], faixas: [{ abre: "18:00", fecha: "02:00" }] };
+  const as = (iso, periodo, resto = {}) => fechaAgora({ horario, dias_fechados: [], ...resto }, periodo, new Date(iso));
+  const NOITE_DE_NATAL = "2027-12-25T23:00:00Z"; // 20:00
+
+  it("sim, com ele aberto pelo horário e o período pegando a abertura de agora", () => {
+    expect(as(NOITE_DE_NATAL, NATAL)).toBe(true);
+    expect(as(NOITE_DE_NATAL, dia("2027-12-24", "2028-01-10"))).toBe(true);
+    // 00:30 de domingo: a noite aberta ainda é a de sábado.
+    expect(as("2027-12-26T03:30:00Z", dia("2027-12-25", "2027-12-26"))).toBe(true);
+  });
+
+  it("não, quando ele já está fechado, o dia é outro, ou a noite aberta é a da véspera", () => {
+    expect(as("2027-12-25T15:00:00Z", NATAL)).toBe(false);
+    expect(as(NOITE_DE_NATAL, dia("2027-12-26"))).toBe(false);
+    expect(as("2027-12-25T04:00:00Z", NATAL)).toBe(false);
+    expect(as(NOITE_DE_NATAL, dia("2027-12-25", "2027-12-26"), { dias_fechados: [NATAL] })).toBe(false);
+  });
+
+  it("nem no controle manual, em que quem fecha é a pessoa", () => {
+    expect(as(NOITE_DE_NATAL, NATAL, { horario: { ...horario, auto: false }, aberto: true })).toBe(false);
+    expect(as(NOITE_DE_NATAL, NATAL, { horario: undefined })).toBe(false);
+  });
+});
+
+describe("o painel só confere o banco de novo quando é o dia marcado que segura a loja fechada", () => {
+  const horario = { auto: true, dias: [0, 1, 2, 3, 4, 5, 6], faixas: [{ abre: "18:00", fecha: "02:00" }] };
+  const as = (iso, resto = {}) => soODiaMarcadoFecha({ aberto: false, horario, dias_fechados: [NATAL], ...resto }, new Date(iso));
+
+  it("dentro do horário do dia marcado, sim; fora dele, sem dia ou no manual, não", () => {
+    expect(as("2027-12-25T23:00:00Z")).toBe(true);
+    expect(as("2027-12-25T15:00:00Z")).toBe(false);
+    expect(as("2027-12-25T04:00:00Z")).toBe(false);
+    expect(as("2027-12-25T23:00:00Z", { dias_fechados: undefined })).toBe(false);
+    expect(as("2027-12-25T23:00:00Z", { horario: { ...horario, auto: false } })).toBe(false);
+    expect(soODiaMarcadoFecha(null)).toBe(false);
   });
 });
 
@@ -220,6 +278,27 @@ describe("a data escolhida à mão", () => {
     expect(ver("2028-01-01", "2028-03-31")).toEqual({ periodo: null, erro: "Marque no máximo 90 dias de cada vez." });
     expect(ver("2028-12-19").erro).toBe("");
     expect(ver("2029-01-05")).toEqual({ periodo: null, erro: "Marque até um ano à frente." });
+  });
+
+  it("com um número a mais no ano, diz em que campo, em vez de tomar a data por boa", () => {
+    // O campo do navegador entrega o ano de cinco e de seis números como ele foi digitado.
+    expect(ver("2028-01-04", "20288-01-15")).toEqual({ periodo: null, erro: "Confira o ano do último dia." });
+    expect(ver("2028-01-04", "202800-01-15")).toEqual({ periodo: null, erro: "Confira o ano do último dia." });
+    expect(ver("20277-12-24")).toEqual({ periodo: null, erro: "Confira o ano do primeiro dia." });
+    expect(ver("20277-12-24", "20277-12-26")).toEqual({ periodo: null, erro: "Confira o ano do primeiro dia." });
+    // O do relato do revisor, com o hoje dele.
+    expect(periodoEscolhido({ de: "2027-01-04", ate: "20277-01-15" }, "2026-12-25")).toEqual({ periodo: null, erro: "Confira o ano do último dia." });
+  });
+
+  it("a data que não existe também não passa, no navegador sem campo de data", () => {
+    expect(ver("2028-02-30")).toEqual({ periodo: null, erro: "Confira o primeiro dia." });
+    expect(ver("2028-01-04", "2028-01-32")).toEqual({ periodo: null, erro: "Confira o último dia." });
+  });
+
+  it("o último dia também tem até um ano à frente, e é o que o calendário mostra", () => {
+    expect(ultimaDataParaMarcar(HOJE)).toBe("2028-12-20");
+    expect(ver("2028-12-01", "2028-12-20").erro).toBe("");
+    expect(ver("2028-12-01", "2028-12-21")).toEqual({ periodo: null, erro: "Marque até um ano à frente." });
   });
 });
 

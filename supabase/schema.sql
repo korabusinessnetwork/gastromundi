@@ -1584,7 +1584,8 @@ CREATE TABLE public.config_delivery (
                               CHECK (agendar_dias IS NULL OR agendar_dias IN (1, 3, 7)),
   -- 20270502: os dias em que a loja não abre, em períodos {"de", "ate"}
   -- (AAAA-MM-DD, os dois inclusive), até sessenta. Só valem com o horário automático
-  -- ligado. O CHECK (config_delivery_dias_fechados_valido, na migration) confere a forma.
+  -- ligado. O CHECK (config_delivery_dias_fechados_valido, na migration) confere a forma e
+  -- que as datas existem.
   dias_fechados             jsonb NOT NULL DEFAULT '[]',
   -- 20270502: quantos pedidos agendados cabem no mesmo horário; nulo é sem limite.
   agendar_limite            smallint CONSTRAINT config_delivery_agendar_limite_valido

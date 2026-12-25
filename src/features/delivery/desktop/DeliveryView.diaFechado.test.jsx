@@ -68,6 +68,27 @@ describe("o painel no dia em que a loja não abre", () => {
     expect(await screen.findByText("Hoje não abre, dia marcado")).toBeInTheDocument();
   });
 
+  it("o celular tirou o dia com o painel aberto: ele confere o banco e diz que está aberto, sem gravar nada", async () => {
+    const banco = await montar("2027-12-25T21:30:00Z", { aberto: false });
+    expect(screen.getByText("Hoje não abre, dia marcado")).toBeInTheDocument();
+    Object.assign(banco.linha, { aberto: true, dias_fechados: [] });
+    await passar(35_000);
+    expect(await screen.findByText("Aberto no automático")).toBeInTheDocument();
+    expect(banco.escritas).toEqual([]);
+  });
+
+  it("antes da hora de abrir, não fica conferindo; na hora, abre com o banco dizendo que o dia saiu", async () => {
+    const banco = await montar("2027-12-25T20:58:30Z", { aberto: false }); // 17:58
+    Object.assign(banco.linha, { dias_fechados: [] });
+    const leituras = () => supabase.calls.filter((c) => c.table === "config_delivery" && c.method === "select").length;
+    const antes = leituras();
+    await passar(65_000); // 17:59
+    expect(leituras()).toBe(antes);
+    await passar(60_000); // 18:00
+    await vi.waitFor(() => expect(banco.linha.aberto).toBe(true));
+    expect(await screen.findByText("Aberto no automático")).toBeInTheDocument();
+  });
+
   it("aberto desde ontem, sem saber do dia que o celular marcou depois: relê antes de abrir, e não abre", async () => {
     const banco = await montar("2027-12-25T20:59:30Z", { aberto: false, dias_fechados: [] }); // 17:59
     expect(screen.getByText("Fechado no automático")).toBeInTheDocument();

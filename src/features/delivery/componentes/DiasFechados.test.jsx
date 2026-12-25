@@ -117,6 +117,48 @@ describe.each(TELAS)("dias em que a loja não abre, %s", (_onde, tela) => {
     semBotao(/Marcar Natal/);
   });
 
+  it("um número a mais no ano é dito na tela, que continua de pé, e nada é gravado", async () => {
+    instalar();
+    const user = await abrir(tela);
+    await user.click(botao("Escolher outra data"));
+    data("Primeiro dia", "2028-01-03");
+    data(/Último dia/, "20288-01-16");
+    expect(within(cartao()).getByRole("alert")).toHaveTextContent("Confira o ano do último dia.");
+    expect(botao("Escolha o dia")).toBeDisabled();
+    // O outro campo também: o ano comprido parecia uma data deste ano.
+    data("Primeiro dia", "20277-12-24");
+    data(/Último dia/, "");
+    expect(within(cartao()).getByRole("alert")).toHaveTextContent("Confira o ano do primeiro dia.");
+    data("Primeiro dia", "2028-01-03");
+    data(/Último dia/, "2028-01-16");
+    await user.click(botao("Marcar de segunda, 03/01/2028, a domingo, 16/01/2028"));
+    await within(cartao()).findByRole("status");
+    expect(banco.linha.dias_fechados).toEqual([FERIAS]);
+  });
+
+  it("com o ano ainda pela metade, o botão diz para conferir o ano, sem acusar erro", async () => {
+    instalar();
+    const user = await abrir(tela);
+    await user.click(botao("Escolher outra data"));
+    data("Primeiro dia", "0277-12-24");
+    expect(botao("Confira o ano")).toBeDisabled();
+    expect(within(cartao()).queryByRole("alert")).toBeNull();
+    data("Primeiro dia", "2028-01-03");
+    data(/Último dia/, "0277-01-16");
+    expect(botao("Confira o ano")).toBeDisabled();
+    data(/Último dia/, "");
+    expect(botao("Marcar segunda, 03/01/2028")).toBeEnabled();
+  });
+
+  it("o campo de data não deixa passar de um ano à frente", async () => {
+    instalar();
+    const user = await abrir(tela);
+    await user.click(botao("Escolher outra data"));
+    // Com o máximo no campo, o navegador só aceita quatro números no ano.
+    expect(within(cartao()).getByLabelText("Primeiro dia")).toHaveAttribute("max", "2028-12-20");
+    expect(within(cartao()).getByLabelText(/Último dia/)).toHaveAttribute("max", "2028-12-20");
+  });
+
   it("com pedido agendado para o dia, diz quantos são e leva até eles, sem cancelar nenhum", async () => {
     instalar();
     supabase.setTableResult("delivery_pedidos", { data: PEDIDOS, error: null });
@@ -151,6 +193,12 @@ describe("a lista e o que ela diz", () => {
     instalar({ horario: {} });
     await abrir();
     expect(within(cartao()).getByText("Nenhum dia marcado.")).toBeInTheDocument();
+  });
+
+  it("a data que não existe, gravada por fora da tela, não derruba a lista", async () => {
+    instalar({ dias_fechados: [{ de: "2027-12-21", ate: "2027-13-45" }, { de: "2028-13-01", ate: "2028-13-01" }, NATAL] });
+    await abrir();
+    expect(linhas()).toEqual([expect.stringMatching(/^Natal.*sábado, 25\/12/)]);
   });
 
   it("o dia que passou não aparece, e o período que já começou, sim", async () => {
@@ -198,6 +246,81 @@ describe("a lista e o que ela diz", () => {
     instalar({ horario: { ...NOITE, faixas: [{ abre: "11:00", fecha: "14:00" }] } });
     await abrir();
     expect(within(cartao()).queryByText(/A noite da véspera/)).toBeNull();
+  });
+});
+
+describe("marcar hoje com o delivery aberto", () => {
+  const HOJE = { de: "2027-12-25", ate: "2027-12-25" };
+  const PERGUNTA = "O delivery está aberto agora e vai fechar na hora. Marcar assim mesmo?";
+  // 20:00 de Natal, dentro do horário.
+  beforeEach(() => vi.setSystemTime(new Date("2027-12-25T23:00:00Z")));
+
+  it.each(TELAS)("o feriado de hoje pergunta antes, e só fecha com o sim, %s", async (_onde, tela) => {
+    instalar({ aberto: true });
+    const user = await abrir(tela);
+    await user.click(botao("Marcar Natal, hoje, 25/12"));
+    expect(within(cartao()).getByText(PERGUNTA)).toBeInTheDocument();
+    // O foco vai para a resposta que não muda nada.
+    expect(botao("Não marcar")).toHaveFocus();
+    await user.click(botao("Não marcar"));
+    expect(within(cartao()).queryByText(PERGUNTA)).toBeNull();
+    expect(banco.escritas).toHaveLength(0);
+    await user.click(botao("Marcar Natal, hoje, 25/12"));
+    await user.click(botao("Sim, marcar e fechar"));
+    expect(await within(cartao()).findByRole("status")).toHaveTextContent("Marcado: hoje, 25/12. O delivery está fechado agora.");
+    expect(banco.linha).toMatchObject({ aberto: false, dias_fechados: [HOJE] });
+    expect(within(cartao()).queryByText(PERGUNTA)).toBeNull();
+  });
+
+  it("a data à mão que pega hoje também pergunta, e trocar a data tira a pergunta", async () => {
+    instalar({ aberto: true });
+    const user = await abrir();
+    await user.click(botao("Escolher outra data"));
+    data("Primeiro dia", "2027-12-25");
+    await user.click(botao("Marcar hoje, 25/12"));
+    expect(within(cartao()).getByText(PERGUNTA)).toBeInTheDocument();
+    expect(banco.escritas).toHaveLength(0);
+    data(/Último dia/, "2027-12-26");
+    expect(within(cartao()).queryByText(PERGUNTA)).toBeNull();
+    await user.click(botao("Marcar de hoje, 25/12, a amanhã, 26/12"));
+    await user.click(botao("Sim, marcar e fechar"));
+    expect(await within(cartao()).findByRole("status")).toHaveTextContent("Marcado: de hoje, 25/12, a amanhã, 26/12. O delivery está fechado agora.");
+    expect(banco.linha.dias_fechados).toEqual([{ de: "2027-12-25", ate: "2027-12-26" }]);
+    expect(within(cartao()).queryByLabelText("Primeiro dia")).toBeNull();
+  });
+
+  it("o dia que não é hoje marca num toque, com o delivery aberto", async () => {
+    instalar({ aberto: true });
+    const user = await abrir();
+    await user.click(botao("Marcar Natal, hoje, 25/12"));
+    await user.click(botao("Marcar Ano Novo, sábado, 01/01/2028"));
+    expect(await within(cartao()).findByRole("status")).toHaveTextContent(/^Marcado: sábado, 01\/01\/2028\.$/);
+    // A pergunta de hoje, que ficou sem resposta, sai: a pessoa foi para outro dia.
+    expect(within(cartao()).queryByText(PERGUNTA)).toBeNull();
+    expect(banco.linha).toMatchObject({ aberto: true, dias_fechados: [{ de: "2028-01-01", ate: "2028-01-01" }] });
+  });
+
+  it("com o delivery fechado agora, hoje marca num toque, e não diz que fechou nada", async () => {
+    vi.setSystemTime(new Date("2027-12-25T15:00:00Z"));
+    instalar();
+    const user = await abrir();
+    await user.click(botao("Marcar Natal, hoje, 25/12"));
+    expect(await within(cartao()).findByRole("status")).toHaveTextContent(/^Marcado: hoje, 25\/12\.$/);
+  });
+
+  it("a gravação que não foi não diz que fechou, e a data continua no campo", async () => {
+    instalar({ aberto: true });
+    const user = await abrir();
+    await user.click(botao("Escolher outra data"));
+    data("Primeiro dia", "2027-12-25");
+    supabase.setTableHandler("config_delivery", ({ method }) => (method === "select"
+      ? { data: { ...banco.linha }, error: null }
+      : { data: null, error: { code: "42501", message: "new row violates row-level security policy" } }));
+    await user.click(botao("Marcar hoje, 25/12"));
+    await user.click(botao("Sim, marcar e fechar"));
+    expect(await within(cartao()).findByRole("alert")).toHaveTextContent("Não foi possível salvar. Nada mudou.");
+    expect(within(cartao()).getByLabelText("Primeiro dia")).toHaveValue("2027-12-25");
+    expect(within(cartao()).queryByText(PERGUNTA)).toBeNull();
   });
 });
 

@@ -89,7 +89,8 @@ não cancelado, começado ou não.
   `dados/admin.js`, `dados/pedido.js`, `delivery.js`, `deliveryAdmin.js`.
 - Loja: `componentes/DiasFechados.jsx` e `.css`, `componentes/DiaFechadoLinha.jsx`, `componentes/EscolherDiaFechado.jsx`,
   `hooks/useDiasFechados.js` e `desktop/LimitePorHorario.jsx` (novos); `desktop/AgendamentoDaLoja.jsx` e `.css`; a ligação em
-  `DeliveryTab.jsx` (3 linhas), `DeliveryView.jsx` (2 linhas) e `SecaoDelivery.jsx` (3 linhas). A `AbaEntrega.jsx` não mudou.
+  `DeliveryTab.jsx` (3 linhas), `DeliveryView.jsx` (2 linhas, e mais uma no ajuste 1) e `SecaoDelivery.jsx` (3 linhas). A
+  `AbaEntrega.jsx` não mudou. No ajuste 1, `componentes/PerguntaFechaAgora.jsx`.
 - Cardápio: `QuandoReceber.jsx` e `.css`, `HorarioDoPedido.jsx`, `CheckoutPagamento.jsx` e `CardapioPage.jsx`.
 - Os testes de cada um, `docs/03_REGRAS_DE_NEGOCIO/DELIVERY.md` e este spec.
 
@@ -119,7 +120,7 @@ não cancelado, começado ou não.
     segundo toque resolve. Prova: `diasFechadosNoBanco.test.js`; "quando a gravação não vai" em `DiasFechados.test.jsx`.
 12. Marcar um dia não perde nem grava o horário que a pessoa estava mudando, e salvar o horário no dia fechado não manda abrir
     a loja. Prova: "ao lado do horário, que tem o Salvar dele" em `DiasFechados.test.jsx`.
-13. A coluna só aceita períodos de datas, até sessenta, e o limite só os números da tela; só a gestão da loja grava, e o
+13. A coluna só aceita períodos de datas que existem no calendário (ajuste 1), até sessenta, e o limite só os números da tela; só a gestão da loja grava, e o
     visitante não lê nem chama as funções de dentro. Prova: bloco 3.
 14. O limite nasce desligado e troca num toque, gravando só ele. Prova: `AbaEntrega.agendamento.test.jsx`.
 15. O horário cheio aparece como lotado, sem toque; o dia todo cheio diz isso; com tudo cheio o cardápio diz isso e quando
@@ -135,7 +136,7 @@ não cancelado, começado ou não.
     `DiasFechados.test.jsx`.
 
 ## 6. Edge cases
-- **Marcar hoje com a loja aberta:** fecha na hora, no cardápio e no painel. O cliente que ia confirmar para agora lê que o
+- **Marcar hoje com a loja aberta:** pergunta antes (ajuste 1), e com o sim fecha na hora, no cardápio e no painel. O cliente que ia confirmar para agora lê que o
   estabelecimento fechou, com a sacola como está.
 - **Marcar hoje de madrugada, com a noite de ontem aberta:** ela continua até a hora de fechar, e a tela diz isso.
 - **Véspera, aceitando só hoje e amanhã:** não sobra horário para agendar, e o cardápio só diz quando abre.
@@ -143,7 +144,7 @@ não cancelado, começado ou não.
 - **Feriado dentro das férias:** a linha das férias fica sem o nome dele.
 - **Páscoa em 21/04 (2030):** aparece uma vez, "Tiradentes e Páscoa".
 - **Tirar um dia que outro aparelho juntou num período maior:** nada é gravado, e a tela pede para conferir a lista.
-- **O ano ainda sendo digitado no campo de data:** a tela espera, sem acusar erro.
+- **O ano ainda sendo digitado no campo de data:** a tela espera, sem acusar erro, e o botão diz "Confira o ano" (ajuste 1).
 - **A loja que nunca salvou o delivery:** marcar cria a configuração dela, com o resto no padrão.
 - **O dono baixa o limite depois:** os pedidos já marcados ficam, e o horário acima do novo limite passa a lotado.
 - **O horário escolhido lota com o cliente no pagamento:** o cardápio se relê a cada 2 minutos e diz antes de ele mandar.
@@ -173,17 +174,84 @@ Não há tabela nova, então não há RLS a configurar no painel. `src/types/dat
 2. **Pedido cuja resposta se perdeu.** Se a conexão cai logo depois de o banco gravar, o cliente lê "Tente novamente", como já
    era. Com limite, se ele tinha pegado a última vaga, o horário aparece lotado por causa do pedido dele mesmo, e ele pode
    marcar outro. O repetido já acontecia antes desta rodada; o conserto é uma chave por envio, que muda o pedido inteiro.
-3. **O painel do computador aberto enquanto alguém marca hoje no celular** continua dizendo "Aberto no automático" até a
-   próxima virada, porque ele só relê a configuração quando vai mudar alguma coisa. Já era assim com o horário. O cardápio fecha
-   na hora. Não mexi na releitura, que é do território do PR 340.
+3. **O painel do computador aberto enquanto alguém mexe nos dias pelo celular.** Eram dois sentidos, e o ajuste 1 fechou o
+   segundo:
+   - **Marcar hoje no celular:** o painel continua dizendo "Aberto no automático" até a próxima virada, porque ele só relê a
+     configuração quando vai mudar alguma coisa. Já era assim com o horário. O cardápio fecha na hora, então o que se perde é o
+     aviso à equipe, e não um pedido. Reler sempre, com a loja aberta, seria uma leitura a cada 30 segundos em todo painel
+     aberto, em toda loja: fica para quando o painel ouvir a configuração em tempo real.
+   - **Tirar hoje no celular:** dentro do horário, o painel confere o banco e volta a dizer "Aberto no automático" em até 30
+     segundos. Antes da hora de abrir ele ainda diz "Hoje não abre, dia marcado", e se corrige na hora de abrir.
 4. **Dois aparelhos marcando dias no mesmo instante:** entre a releitura e a gravação sobra o tempo de uma ida e volta ao banco,
    como nas faixas de taxa (TD032).
 5. **Um cliente que confirma no mesmo segundo em que o dono marca o dia** pode entrar depois da conta da tela. Ele aparece em
    Agendados e na próxima vez que a tela abrir.
 6. **O Gerente padrão não abre as Configurações**, então não marca dia: a chave de agendar diz para pedir ao administrador, como
    já fazia com o horário.
-7. **O manual do Delivery**: a integração precisa contar os dias em que a loja não abre, o limite por horário e que o feriado
-   não pede mais para desligar a chave.
+7. **O manual do Delivery**: a integração precisa contar os dias em que a loja não abre, o limite por horário, que o feriado
+   não pede mais para desligar a chave, e que marcar hoje com o delivery aberto fecha na hora, depois de uma pergunta.
+
+## Ajuste 1 da revisão (2026-12-25)
+O ponto obrigatório e os três menores foram conferidos no código, e os quatro procedem. O obrigatório ia além do que foi
+relatado, e a trava da coluna deixava passar mais coisa.
+
+1. **Um número a mais no ano derrubava o sistema (obrigatório).** Reproduzido no Chromium com o app inteiro: a tela toda vira
+   "Unexpected Application Error!". O relato dizia que só o **Último dia** caía, e o **Primeiro dia** também caía quando o ano
+   é o de hoje: em 25/12/2026, com 31/12/20266, a data passava por ser "2026" seguido de um 6. Agora:
+   - `periodoEscolhido` só devolve período com as duas datas no calendário (`ehDiaDoCalendario`: a forma AAAA-MM-DD, e a mesma
+     data de volta depois de lida). Fora disso, "Confira o ano do último dia." ou "Confira o ano do primeiro dia.".
+   - O último dia também vai só até um ano à frente. Antes o limite valia para o primeiro.
+   - Os dois campos ganharam o máximo. Com ele o navegador só aceita quatro números no ano, e o 20277 vira 0277 no campo,
+     igual a um ano que ainda está sendo escrito. Por isso o botão, nesse estado, diz "Confira o ano", e não "Escolha o dia".
+2. **A data que não existe, gravada por fora da tela.** `normalizarDiasFechados` descarta o período, a lista abre com os
+   outros, e a próxima gravação o limpa. O CHECK recusa a data que não existe, inclusive 31 de fevereiro e 29 de fevereiro
+   fora do ano bissexto. Só apertar o mês e o dia, como sugerido, deixaria esses dois; só ler como data (`.datetime`)
+   deixaria o mês e o dia 00, que o Postgres lê como 01. Ficaram os dois. Ao conferir apareceu mais um buraco: a lista dentro
+   da lista (`[[]]`) e a data dentro de lista (`"de": ["2027-12-25"]`) passavam, porque o caminho desembrulhava sozinho.
+   Agora a conta é a do contrário, e no modo estrito: todo item da lista tem de ser um período.
+3. **Marcar hoje fechava o delivery num toque, sem dizer.** Com o delivery aberto pelo horário automático, e só aí, a tela
+   pergunta: "O delivery está aberto agora e vai fechar na hora. Marcar assim mesmo?". Vale no feriado e na data à mão. Com o
+   sim, o recado termina em "O delivery está fechado agora.".
+   - A pergunta abre embaixo do botão tocado, que não sai do lugar: o toque dobrado não cai no sim. O foco vai para "Não
+     marcar".
+   - Não pergunta quando nada fecha agora: outro dia, delivery já fechado, controle manual, ou a madrugada de hoje com a noite
+     da véspera aberta, que continua até a hora de fechar.
+   - Por que é intuitivo: a pergunta só existe quando o toque tem efeito para o cliente naquele minuto, e os botões dizem o que
+     cada um faz.
+4. **Tirar o dia pelo celular não chegava ao painel.** Coube numa linha do `DeliveryView.jsx`, sem encostar no que o PR 340
+   muda (conferido no diff dele): quando é só o dia marcado que segura o delivery fechado, dentro do horário, o painel relê a
+   configuração na volta de 30 segundos que já existia. Fora dessa hora não lê nada. Os dois sentidos estão no resíduo 3.
+
+**Critérios novos:**
+
+20. Data com o ano comprido, em qualquer dos dois campos, ou que não existe, nunca vira período: a tela continua de pé, diz em
+    que campo está e não grava. Prova: "a data escolhida à mão" em `diasFechados.test.js`; "um número a mais no ano" em
+    `DiasFechados.test.jsx`, no computador e no celular.
+21. Os dois campos vão até um ano à frente, no calendário e na regra, e o botão diz "Confira o ano" enquanto ele não fecha.
+    Prova: "o campo de data não deixa passar de um ano à frente" e "com o ano ainda pela metade" em `DiasFechados.test.jsx`.
+22. O período com data que não existe não entra na coluna, e se já estivesse lá não derruba a tela, sai da lista e a próxima
+    gravação limpa. Prova: cenário 191, bloco 3; "a data que não existe no calendário" em `diasFechados.test.js`; "gravada por
+    fora da tela" em `DiasFechados.test.jsx`; a guarda da migration.
+23. Marcar um período que fecha o delivery agora pergunta antes, não grava com o não, e com o sim diz que ele está fechado.
+    Marcar o que não fecha nada continua num toque. Prova: "marcar um dia fecha o delivery agora?" em `diasFechados.test.js`;
+    "marcar hoje com o delivery aberto" em `DiasFechados.test.jsx`.
+24. O dia tirado em outro aparelho chega ao painel aberto, dentro do horário, sem gravar nada, e fora dele o painel não fica
+    lendo o banco. Prova: dois casos em `DeliveryView.diaFechado.test.jsx`.
+
+**Vistos falhando antes, pelo motivo certo:** 24 dos 25 testes novos. Os da tela com o ano comprido e com a data que não
+existe, com o mesmo TypeError que derrubava o sistema; os da pergunta, porque o toque gravava direto; os do painel, porque ele
+não relia; a guarda, com a migration de antes. O outro ("com o delivery fechado agora, hoje marca num toque") já passava, e
+guarda que a pergunta não apareça à toa. No banco, o cenário 191 com a trava de antes aceitou as sete datas que não existem, e
+com só a leitura como data ainda aceitou o mês e o dia 00.
+
+As telas foram abertas no Chromium, com o app inteiro e o Supabase falso: a pergunta no feriado e na data à mão em 1366x657,
+960x657 e 390x844, nos temas claro e escuro, com toque dobrado (nenhuma gravação); o ano 20277 digitado no teclado, antes e
+depois; e o painel com o dia tirado por fora, antes ("Hoje não abre, dia marcado", sem reler) e depois ("Aberto no automático"
+em 31 segundos). Isso mudou duas coisas: no celular a pergunta ficava embaixo dos seis feriados, escondida pelo Salvar do
+rodapé, e passou para logo abaixo do botão de hoje; e ela ganhou a moldura de aviso, porque sumia entre os botões.
+
+Conferência final: 24 de 24 critérios em sim, lint limpo, 12.239 testes em 735 arquivos (25 novos), build limpo e 3.389
+conferências de banco, nenhuma falha, com a migration aplicada duas vezes.
 
 ## Resultado do build (2026-12-25)
 19 de 19 critérios em sim. Vistos falhando antes, pelo motivo certo:

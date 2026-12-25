@@ -30,7 +30,7 @@ import { LuBike, LuTruck, LuStore, LuPower, LuPowerOff, LuClock, LuExternalLink,
 import {
   carregarConfigDelivery, atualizarConfigDelivery, listarProdutosDelivery, produtosParaImportar
 } from "@/features/delivery/deliveryAdmin";
-import { ajusteAutomaticoAbertura, resumoHorario, rotuloDaAberturaAutomatica } from "@/features/delivery/regras/deliveryHorario";
+import { ajusteAutomaticoAbertura, resumoHorario, rotuloDaAberturaAutomatica, soODiaMarcadoFecha } from "@/features/delivery/regras/deliveryHorario";
 // TD015: as faixas de taxa entram e saem do meio da lista, então a chave de
 // renderização não pode ser a posição. O `uid` vive só no state desta tela:
 // `sanitizarConfig` reconstrói cada faixa antes de gravar, então ele morre na
@@ -222,7 +222,7 @@ export default function DeliveryView({ notify } = {}) {
   const reconciliarAuto = useCallback(async () => {
     const cfg = configRef.current;
     if (!isAdmin || !tenant?.id || !cfg?.horario?.auto) return;
-    if (!ajusteAutomaticoAbertura(cfg, new Date()).mudar) return;
+    if (!ajusteAutomaticoAbertura(cfg, new Date()).mudar && !soODiaMarcadoFecha(cfg)) return;
     // Revisão do C11 (Rodada 197): a cópia é da montagem, e o horário pode ter
     // sido mudado no celular ou em Configurações depois disso. Decidir por ela
     // gravava `aberto` com o automático já desligado no banco, e esse `aberto`

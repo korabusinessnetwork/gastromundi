@@ -537,7 +537,8 @@ disponível assim que a atualização do sistema terminar." e o cardápio não d
 O feriado, a folga e as férias. Em **Configurações, Delivery**, junto do horário automático, no computador e no celular:
 **Dias em que a loja não abre**. Os próximos feriados aparecem pelo nome, e um toque marca; **Escolher outra data** marca
 um dia ou um período de até 90 dias, até um ano à frente. A lista mostra o que vem pela frente, e o dia que passou sai
-sozinho. Tirar pergunta antes.
+sozinho. Tirar pergunta antes. Marcar também pergunta quando é hoje e o delivery está aberto pelo horário automático,
+porque ele fecha na hora. Só entra data que existe no calendário, na tela e no banco (o CHECK da coluna).
 
 **Os feriados** são calculados no aparelho, sem serviço de fora: os nacionais de data fixa, a Sexta-feira Santa, e também o
 Carnaval (a terça), a Páscoa e o Corpus Christi, que muita loja fecha. O da cidade e o do estado não aparecem, e a tela
@@ -547,7 +548,8 @@ diz para escolher a data.
 - o cardápio online não abre nesse dia e diz o próximo dia de verdade: "Abre sábado às 18:00", ou com a data quando é daqui
   a uma semana ou mais ("Abre segunda, 18/01, às 18:00");
 - o dia não é oferecido para agendar, e o cliente que estava com a lista na tela é recusado (`GMV02`), sem perder a sacola;
-- o painel não abre o delivery sozinho, e diz "Hoje não abre, dia marcado".
+- o painel não abre o delivery sozinho, e diz "Hoje não abre, dia marcado". Dentro do horário em que ele abriria, o painel
+  confere o banco a cada 30 segundos: se o dia foi tirado em outro aparelho, volta a dizer que está aberto.
 
 **O que fecha é a abertura daquele dia.** A noite da véspera que passa da meia-noite continua até a hora de fechar, e a
 madrugada seguinte, que seria da noite do dia marcado, fica fechada. O dia é o do calendário da loja (`config_delivery.fuso`).

@@ -58,6 +58,14 @@ describe("a migration", () => {
     expect(enxuto(SQL)).toContain("ADD COLUMN IF NOT EXISTS dias_fechados jsonb NOT NULL DEFAULT '[]'::jsonb, ADD COLUMN IF NOT EXISTS agendar_limite smallint;");
   });
 
+  it("a coluna confere cada item da lista, e que as duas datas existem no calendário", () => {
+    const regra = enxuto(SQL).match(/ADD CONSTRAINT config_delivery_dias_fechados_valido CHECK \((.*?) ELSE false END\)/)?.[1] ?? "";
+    // No modo strict, a lista dentro da lista não passa por ser desembrulhada.
+    expect(regra).toContain("jsonb_array_length(dias_fechados) = jsonb_array_length(jsonb_path_query_array(dias_fechados, 'strict $[*] ? (");
+    expect([...regra.matchAll(/@\.(\w+) like_regex "\^\[0-9\]\{4\}-\(0\[1-9\]\|1\[0-2\]\)-\(0\[1-9\]\|\[12\]\[0-9\]\|3\[01\]\)\$"/g)].map((x) => x[1])).toEqual(["de", "ate"]);
+    expect(regra).toContain('@.de.datetime("YYYY-MM-DD") <= @.ate.datetime("YYYY-MM-DD")');
+  });
+
   it("os números do limite são os da tela, nos dois lugares", () => {
     const m = SQL.match(/CHECK \(agendar_limite IS NULL OR agendar_limite IN \(([^)]*)\)\)/);
     expect(m?.[1].split(",").map(Number)).toEqual(OPCOES_DE_LIMITE);

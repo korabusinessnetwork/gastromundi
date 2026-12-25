@@ -348,14 +348,21 @@ CREATE OR REPLACE FUNCTION teste.gravar191(p_dias jsonb) RETURNS text LANGUAGE s
   SELECT teste.recusa191(format('UPDATE public.config_delivery SET dias_fechados = %L WHERE tenant_id = %L', p_dias, 'aaaaaaaa-0000-0000-0000-000000000001'));
 $$;
 SELECT teste.conferir((SELECT bool_and(teste.gravar191(j::jsonb) IS NULL) FROM unnest(ARRAY[
-    '[]', '[{"de": "2027-12-25", "ate": "2027-12-25"}]', '[{"de": "2028-01-01", "ate": "2028-01-15"}, {"de": "2027-12-24", "ate": "2027-12-25"}]']) j)
+    '[]', '[{"de": "2027-12-25", "ate": "2027-12-25"}]', '[{"de": "2028-01-01", "ate": "2028-01-15"}, {"de": "2027-12-24", "ate": "2027-12-25"}]',
+    '[{"de": "2028-02-29", "ate": "2028-02-29"}]']) j)
   AND teste.gravar191((SELECT jsonb_agg('{"de": "2027-12-25", "ate": "2027-12-25"}'::jsonb) FROM generate_series(1, 60))) IS NULL,
-  '3. aceita nenhum período, um, vários, e até sessenta');
+  '3. aceita nenhum período, um, vários, o 29 de fevereiro do ano bissexto, e até sessenta');
 SELECT teste.conferir(count(*) = 0, '3. recusa o que não é um período de datas: ' || coalesce(string_agg(j, '; '), '')) FROM unnest(ARRAY[
     '{}', '"2027-12-25"', 'null', '[1]', '["2027-12-25"]', '[null]', '[{}]', '[{"de": "2027-12-25"}]', '[{"de": "2027-12-25", "ate": null}]',
     '[{"de": 20271225, "ate": 20271225}]', '[{"de": "2027-12-25", "ate": 20271225}]', '[{"de": "2027-12-26", "ate": "2027-12-25"}]',
-    '[{"de": "25/12/2027", "ate": "25/12/2027"}]', '[{"de": "0", "ate": "9"}]', '[{"de": "2027-12-25", "ate": "2027-12-25"}, {"de": "x", "ate": "y"}]']) j
+    '[{"de": "25/12/2027", "ate": "25/12/2027"}]', '[{"de": "0", "ate": "9"}]', '[{"de": "2027-12-25", "ate": "2027-12-25"}, {"de": "x", "ate": "y"}]',
+    '[[]]', '[[{"de": "2027-12-25", "ate": "2027-12-25"}]]', '[{"de": ["2027-12-25"], "ate": "2027-12-25"}]']) j
  WHERE teste.gravar191(j::jsonb) IS NULL OR teste.gravar191(j::jsonb) NOT LIKE '23514 %';
+-- Quem grava direto pela API não passa pela tela: a data tem de existir no calendário.
+SELECT teste.conferir(count(*) = 0, '3. recusa a data que não existe: ' || coalesce(string_agg(d, '; '), '')) FROM unnest(ARRAY[
+    '2027-02-29', '2027-02-31', '2027-04-31', '2027-13-01', '2027-00-10', '2027-12-00', '2027-12-45', '20277-01-15']) d
+ WHERE coalesce(teste.gravar191(jsonb_build_array(jsonb_build_object('de', '2027-01-04', 'ate', d))), '') NOT LIKE '23514 %'
+    OR coalesce(teste.gravar191(jsonb_build_array(jsonb_build_object('de', d, 'ate', '2099-12-31'))), '') NOT LIKE '23514 %';
 SELECT teste.conferir(teste.gravar191((SELECT jsonb_agg('{"de": "2027-12-25", "ate": "2027-12-25"}'::jsonb) FROM generate_series(1, 61))) LIKE '23514 %'
   AND teste.recusa191('UPDATE public.config_delivery SET dias_fechados = NULL') LIKE '23502 %', '3. e nem mais de sessenta, nem vazio de verdade');
 SELECT teste.conferir((SELECT bool_and(teste.recusa191(format('UPDATE public.config_delivery SET agendar_limite = %s', n)) IS NULL) FROM unnest(ARRAY['1', '2', '3', '5', '10', '15', '20', 'NULL']) n)

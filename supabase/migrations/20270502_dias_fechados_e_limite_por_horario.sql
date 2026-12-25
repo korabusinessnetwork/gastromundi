@@ -57,8 +57,10 @@
 -- timeout", nada mudou, e é só rodar de novo.
 -- A forma dos períodos é conferida aqui porque é o cardápio público que os lê, e
 -- comparando texto: com as datas escritas sempre do mesmo jeito, a ordem do texto é
--- a do calendário, e nenhuma leitura converte nada. O "is unknown" pega a data que
--- não é texto.
+-- a do calendário, e nenhuma leitura converte nada. A regra é a mesma do app
+-- (normalizarDiasFechados): todo item da lista é um período de duas datas em ordem, e
+-- as duas existem. O .datetime recusa o 31 de fevereiro, e a forma recusa o dia e o
+-- mês 00, que ele leria como 01.
 DO $colunas$
 DECLARE
   v_espera text := current_setting('lock_timeout');
@@ -75,9 +77,10 @@ BEGIN
     ADD CONSTRAINT config_delivery_dias_fechados_valido
     CHECK (CASE WHEN jsonb_typeof(dias_fechados) = 'array'
              THEN jsonb_array_length(dias_fechados) <= 60
-                  AND NOT jsonb_path_exists(dias_fechados, '$[*] ? (
-                        !(@.de like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" && @.ate like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" && @.de <= @.ate)
-                        || (@.de like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" && @.ate like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" && @.de <= @.ate) is unknown)')
+                  AND jsonb_array_length(dias_fechados) = jsonb_array_length(jsonb_path_query_array(dias_fechados, 'strict $[*] ? (
+                        @.de like_regex "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+                        && @.ate like_regex "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+                        && @.de.datetime("YYYY-MM-DD") <= @.ate.datetime("YYYY-MM-DD"))'))
              ELSE false END),
     ADD CONSTRAINT config_delivery_agendar_limite_valido
     CHECK (agendar_limite IS NULL OR agendar_limite IN (1, 2, 3, 5, 10, 15, 20));

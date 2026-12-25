@@ -1,7 +1,7 @@
 /**
  * DiasFechados.css: os dias em que a loja não abre (rodada 311), nas Configurações do
- * computador e do celular. Vale também para as duas peças do cartão, DiaFechadoLinha e
- * EscolherDiaFechado. A moldura (fundo, borda, canto e respiro) é a do cartão de cada
+ * computador e do celular. Vale também para as peças do cartão, DiaFechadoLinha,
+ * EscolherDiaFechado e PerguntaFechaAgora. A moldura (fundo, borda, canto e respiro) é a do cartão de cada
  * tela (.geral-tab__card e .cfg-card), que chega pela classe de fora.
  *
  * Cores só por tokens --gm-* (ADR-007). Todo botão tem o alvo de --tap-min, porque a
@@ -136,6 +136,32 @@
   color: var(--gm-text);
   font-size: var(--fs-sm);
   line-height: var(--lh-sm);
+}
+
+/* Marcar hoje fecha o delivery que está aberto. */
+.dias-fechados__pergunta--agora {
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--gm-warn) 45%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--gm-warn) 12%, transparent);
+}
+
+/* O feriado de hoje é sempre o primeiro da lista: a pergunta abre logo embaixo da linha
+   dele, na largura toda, e o botão tocado não sai do lugar. */
+.dias-fechados__feriados > .dias-fechados__pergunta--agora {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+
+/* No celular, o Salvar do rodapé fica por cima do fim da tela, e o foco que leva até a
+   resposta tem de parar acima dele. */
+.dias-fechados__pergunta--agora .dias-fechados__botao {
+  scroll-margin-bottom: 104px;
+}
+
+/* A borda de sempre some no fundo do aviso. */
+.dias-fechados__pergunta--agora .dias-fechados__botao:not(.dias-fechados__botao--tirar) {
+  border-color: var(--gm-input-border);
 }
 
 /* ── Marcar ── */

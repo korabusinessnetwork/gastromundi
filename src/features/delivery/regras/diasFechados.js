@@ -1,5 +1,5 @@
 import { partesNoFuso } from "@/utils/datas";
-import { DIAS_SEMANA, deliveryDeveEstarAberto, normalizarDiasFechados, normalizarHorario, paraMinutos } from "./deliveryHorario";
+import { DIAS_SEMANA, deliveryDeveEstarAberto, ehDiaDoCalendario, normalizarDiasFechados, normalizarHorario, paraMinutos } from "./deliveryHorario";
 
 // ──────────────────────────────────────────────────────────────────
 // Os dias em que a loja não abre (rodada 311, migration 20270502): feriado, folga,
@@ -20,6 +20,9 @@ const DIAS_A_FRENTE = 366;
 const UM_DIA_MS = 24 * 60 * 60 * 1000;
 const emMs = (dia) => Date.parse(`${dia}T00:00:00Z`);
 const maisDias = (dia, n) => new Date(emMs(dia) + n * UM_DIA_MS).toISOString().slice(0, 10);
+
+/** A última data que dá para marcar, para o campo de data não oferecer além dela. */
+export const ultimaDataParaMarcar = (hoje) => maisDias(hoje, DIAS_A_FRENTE);
 
 export const mesmoPeriodo = (a, b) => a?.de === b?.de && a?.ate === b?.ate;
 /** Quantos dias o período tem, contando o primeiro e o último. */
@@ -153,19 +156,38 @@ export function aplicarMudancaDeDias(fechados, mudanca, hoje) {
 /**
  * O que a pessoa pôs nos dois campos de data. O campo do navegador entrega vazio
  * enquanto falta uma parte, e o ano pela metade ("0202") enquanto ele é digitado: nos
- * dois casos ainda não há erro para mostrar.
+ * dois casos ainda não há erro para mostrar. O ano com um número a mais ("20277") ele
+ * entrega como foi digitado, e aí o erro diz em qual dos dois campos está. Só sai daqui
+ * período com as duas datas no calendário.
  * @returns {{periodo: {de: string, ate: string}|null, erro: string}}
  */
 export function periodoEscolhido({ de, ate }, hoje) {
   const nada = (erro = "") => ({ periodo: null, erro });
   const pelaMetade = (dia) => !dia || Number(dia.slice(0, 4)) < 2000;
   if (pelaMetade(de) || (ate && pelaMetade(ate))) return nada();
+  for (const [dia, qual] of [[de, "primeiro dia"], [ate || de, "último dia"]]) {
+    if (!ehDiaDoCalendario(dia)) return nada(/^\d{5}/.test(dia) ? `Confira o ano do ${qual}.` : `Confira o ${qual}.`);
+  }
   const periodo = { de, ate: ate || de };
   if (periodo.de < hoje) return nada("Esse dia já passou.");
   if (periodo.ate < periodo.de) return nada("O último dia vem antes do primeiro.");
-  if (periodo.de > maisDias(hoje, DIAS_A_FRENTE)) return nada("Marque até um ano à frente.");
+  if (periodo.ate > ultimaDataParaMarcar(hoje)) return nada("Marque até um ano à frente.");
   if (diasDoPeriodo(periodo) > MAXIMO_DE_DIAS) return nada(`Marque no máximo ${MAXIMO_DE_DIAS} dias de cada vez.`);
   return { periodo, erro: "" };
+}
+
+/**
+ * Marcar este período fecha o delivery agora? Só quando o horário automático o tem
+ * aberto e a abertura de agora é de um dos dias: no dia marcado de madrugada, com a
+ * noite da véspera aberta, ele continua até a hora de fechar.
+ * @param {*} config linha de config_delivery
+ * @param {{de: string, ate: string}} periodo
+ * @param {Date} [agora]
+ */
+export function fechaAgora(config, periodo, agora = new Date()) {
+  const aberto = (dias) => deliveryDeveEstarAberto(config?.horario, agora, dias);
+  const marcados = normalizarDiasFechados(config?.dias_fechados);
+  return aberto(marcados) === true && aberto([...marcados, periodo]) === false;
 }
 
 // ── Os pedidos agendados ───────────────────────────────────────────
