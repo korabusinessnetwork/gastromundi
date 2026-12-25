@@ -629,14 +629,27 @@ export function mensagemFalhaNaVenda(error) {
  * O espelho em `pending` existe para a COZINHA ler e a impressora
  * imprimir — não para o garçom atender nem para o caixa fechar.
  *
- * `created_by` é o carimbo que a RPC pública põe em todo espelho
- * (`'delivery'`), e é o único jeito de distinguir a comanda espelho de
- * uma comanda de mesa olhando só para `pending`. Pura.
+ * O espelho é a linha que a RPC pública `criar_pedido_delivery` grava, e
+ * só ela: o carimbo `created_by = 'delivery'`, nenhum garçom e o id
+ * `'dlv_' || uuid` (todas as versões da RPC, desde a 20260804). O carimbo
+ * sozinho não basta (integração da rodada 298, segurança S-1 da rodada
+ * 299): a comanda do salão grava em `created_by` o LOGIN de quem abriu
+ * (usePdv, useMobilePage), e o funcionário com o login "delivery" tinha as
+ * comandas dele tomadas por espelho. O garçom também não basta: a comanda do
+ * salão grava o nome de quem abriu, mas o banco aceita nome vazio no cadastro.
+ * O id fecha: o app abre a comanda do salão com crypto.randomUUID, ninguém o
+ * digita, e nenhuma gravação do app muda id, garcom ou created_by de uma
+ * comanda aberta (COLUNAS_ESCRITA_PENDING). O nome da comanda ("Delivery
+ * <n>", "Retirada <n>") não entra: ele é digitado à mão no salão. Pura, sem
+ * leitura extra.
  *
  * @param {object} comanda - linha de `pending`
  */
 export function ehComandaDeDelivery(comanda) {
-  return comanda?.created_by === "delivery";
+  return comanda?.created_by === "delivery"
+    && !comanda.garcom
+    && typeof comanda.id === "string"
+    && comanda.id.startsWith("dlv_");
 }
 
 /** As comandas do salão — sem os espelhos do delivery. Pura. */

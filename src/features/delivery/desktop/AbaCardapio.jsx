@@ -243,6 +243,13 @@ export default function AbaCardapio({
           recarregarProdutos={recarregarProdutos}
           aviso={aviso}
           onFechar={() => setModal(null)}
+          // O Salvar que falhou pode ter gravado o produto (sem resposta do
+          // banco, ou cadastrado sem a camada do delivery): a lista é relida ao
+          // fechar a janela (ajuste da integração da rodada 298).
+          onReler={() => {
+            void recarregarProdutos?.();
+            void recarregar();
+          }}
           onSalvo={async () => {
             setModal(null);
             await recarregar();

@@ -336,7 +336,7 @@ export const MANUAIS = [
           "O pedido entregue cuja venda foi cancelada no caixa não entra em nenhuma conta da aba. Ele aparece numa linha embaixo da “Operação do delivery”, que começa com “Fora destas contas”, com a quantidade e o valor.",
           "Mais abaixo ficam “Bairros que mais pedem” e “Como o delivery paga”.",
         ],
-        dica: "O período é o do alto da tela, o mesmo das outras abas. Se a aba avisar que não foi possível carregar, toque em “Tentar de novo”: até os números carregarem, o “PDF” e o “Excel” não geram arquivo.",
+        dica: "O período é o do alto da tela, o mesmo das outras abas. Até os números do delivery chegarem, o “PDF” e o “Excel” ficam desligados, com o motivo ao lado. Se a aba avisar que não foi possível carregar, toque em “Tentar de novo”.",
       },
     ],
   },

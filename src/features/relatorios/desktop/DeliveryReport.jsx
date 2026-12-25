@@ -99,10 +99,11 @@ export default function DeliveryReport({ vendas, periodo, customInicio, customFi
   // Quem chama monta o PDF/planilha: aqui só entregamos as linhas prontas.
   // Lendo, ou com a leitura falhando, não há número certo do delivery: null faz
   // a exportação não montar arquivo, em vez de sair com o resumo zerado
-  // (ajuste 1 da revisão da rodada 298).
+  // (ajuste 1 da revisão da rodada 298). `falhou` diz a quem chama qual dos dois
+  // é, para a barra desligada dizer por quê (ajuste da integração).
   useEffect(() => {
     if (carregando || erro) {
-      onExportar?.(null);
+      onExportar?.(null, { falhou: Boolean(erro) });
       return;
     }
     onExportar?.({ comparacao, resumo, bairros, pagamentos, tempoMedio });
@@ -114,8 +115,11 @@ export default function DeliveryReport({ vendas, periodo, customInicio, customFi
 
   // Com a leitura falhando, os números do delivery não são mostrados, nem
   // zerados: zero ali seria um número falso. A comparação, que vem das vendas,
-  // continua (rodada 298).
-  const semMovimento = !erro && comparacao.vendas === 0 && resumo.pedidos === 0;
+  // continua (rodada 298). O pedido que ficou de fora pela venda cancelada
+  // também é movimento: sem ele na conta, o período cujo único pedido é esse
+  // dizia "Nenhum movimento" e escondia a linha "Fora destas contas" (ajuste da
+  // integração da rodada 298, segurança A-1).
+  const semMovimento = !erro && comparacao.vendas === 0 && resumo.pedidos === 0 && foraPorVendaCancelada === 0;
 
   return (
     <div className="delivery-report">

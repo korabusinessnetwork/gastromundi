@@ -233,6 +233,21 @@ describe("DeliveryReport, venda cancelada no caixa", () => {
     )).toBeInTheDocument();
   });
 
+  // Ajuste da integração da rodada 298 (segurança A-1): o "sem movimento" era
+  // decidido depois de tirar o pedido da venda cancelada, e o período cujo único
+  // movimento era ele trocava a aba inteira por "Nenhum movimento", sem a linha
+  // do que ficou de fora, enquanto o Delivery mostra o pedido entregue.
+  it("com o pedido da venda cancelada como único movimento, mostra a Operação zerada e a linha do que ficou de fora", async () => {
+    listarPedidosDelivery.mockResolvedValue({ data: [ENTREGUE_CANCELADA], error: null });
+    render(<DeliveryReport vendas={[]} {...PROPS} />);
+    expect(await screen.findByText(
+      "Fora destas contas: 1 pedido entregue com a venda cancelada no caixa (R$ 37,00).",
+    )).toBeInTheDocument();
+    expect(screen.queryByText(/nenhum movimento no período/i)).toBeNull();
+    expect(kpi("Pedidos")).toBe("0");
+    expect(kpi("Faturamento")).toBe("R$ 0,00");
+  });
+
   it("pede as vendas canceladas só dos pedidos entregues lidos", async () => {
     render(<DeliveryReport vendas={VENDAS} {...PROPS} />);
     await waitFor(() => expect(listarVendasCanceladasDoDelivery).toHaveBeenCalled());
@@ -308,7 +323,8 @@ describe("DeliveryReport, exportação sem número falso", () => {
     const onExportar = vi.fn();
     render(<DeliveryReport vendas={VENDAS} {...PROPS} onExportar={onExportar} />);
     expect(screen.getByText(/carregando o movimento do delivery/i)).toBeInTheDocument();
-    expect(onExportar).toHaveBeenCalledWith(null);
+    // Lendo não é falha: a barra diz que os números ainda não chegaram.
+    expect(onExportar).toHaveBeenCalledWith(null, { falhou: false });
     expect(comDados(onExportar)).toEqual([]);
   });
 
@@ -317,7 +333,7 @@ describe("DeliveryReport, exportação sem número falso", () => {
     const onExportar = vi.fn();
     render(<DeliveryReport vendas={VENDAS} {...PROPS} onExportar={onExportar} />);
     expect(await screen.findByText(/não foi possível conferir as vendas canceladas/i)).toBeInTheDocument();
-    expect(onExportar.mock.calls.at(-1)[0]).toBeNull();
+    expect(onExportar.mock.calls.at(-1)).toEqual([null, { falhou: true }]);
     expect(comDados(onExportar)).toEqual([]);
   });
 
@@ -326,7 +342,7 @@ describe("DeliveryReport, exportação sem número falso", () => {
     const onExportar = vi.fn();
     render(<DeliveryReport vendas={VENDAS} {...PROPS} onExportar={onExportar} />);
     expect(await screen.findByText(/não foi possível carregar os pedidos de delivery/i)).toBeInTheDocument();
-    expect(onExportar.mock.calls.at(-1)[0]).toBeNull();
+    expect(onExportar.mock.calls.at(-1)).toEqual([null, { falhou: true }]);
     expect(comDados(onExportar)).toEqual([]);
   });
 

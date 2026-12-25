@@ -24,6 +24,7 @@ export default function RelatorioView() {
   const tela = useRelatorios();
   const {
     aba, setAba, periodo, setPeriodo, customInicio, setCustomInicio, customFim, setCustomFim, fechDetalhe, setFechDetalhe, customLabels, sz, isAdmin, isSuperAdmin, ABAS, sales, guardarDadosDelivery, exportDelivery,
+    podeExportarDelivery, dicaExportarDelivery,
   } = tela;
 
   return (
@@ -109,8 +110,16 @@ export default function RelatorioView() {
         {/* ══ DELIVERY (comparação com a frente de caixa) ══ */}
         {aba === "Delivery" && (
           <div className="relatorio-view__delivery">
+            {/* Sem os números do delivery (lendo, ou a leitura falhou), o
+                arquivo não sai: os botões ficam desligados e a dica diz por quê
+                (ajuste da integração da rodada 298). */}
             <div className="relatorio-view__delivery-barra">
-              <ExportBar onPDF={() => exportDelivery("pdf")} onXLSX={() => exportDelivery("xlsx")} />
+              <ExportBar
+                onPDF={() => exportDelivery("pdf")}
+                onXLSX={() => exportDelivery("xlsx")}
+                desabilitado={!podeExportarDelivery}
+                dica={dicaExportarDelivery}
+              />
             </div>
             <div className="relatorio-view__delivery-conteudo">
               <DeliveryReport

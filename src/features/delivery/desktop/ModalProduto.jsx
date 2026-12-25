@@ -13,13 +13,14 @@ import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { desvincularGrupoProduto, listarBibliotecaGrupos, vincularGrupoProduto } from "@/features/delivery/dados/admin";
 import NovoGrupoExtrasInline from "@/features/delivery/desktop/NovoGrupoExtrasInline";
 import { srcDaFoto } from "@/features/delivery/regras/fotoDoDelivery";
+import { fraseDoSalvarDoProduto } from "@/features/delivery/regras/fraseDoProdutoDoDelivery";
 
 // Modal criar/editar item do delivery.
 // Addon: só a camada de delivery (foto/descrição/disponível/ordem) —
 //   nome/preço vêm do PDV e aparecem só para referência.
 // Standalone: nome/preço/categoria + a camada de delivery, tudo junto.
 export default function ModalProduto({
-  modo, item, ehAddon, products, tenant, currentUser, addProduct, updateProduct, recarregarProdutos, aviso, onFechar, onSalvo,
+  modo, item, ehAddon, products, tenant, currentUser, addProduct, updateProduct, recarregarProdutos, aviso, onFechar, onSalvo, onReler,
 }) {
   const prod = item?.produto || null;
   const [nome, setNome] = useState(prod?.name || "");
@@ -96,6 +97,20 @@ export default function ModalProduto({
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
 
+  // Ajuste da integração da rodada 298. O produto novo cadastrado neste Salvar:
+  // daqui em diante o Salvar é edição dele, e a foto ou a camada do delivery
+  // que falharam não levam um segundo cadastro do mesmo produto. Guarda o id e
+  // o que foi gravado, para gravar de novo só se a pessoa mudou nome, preço ou
+  // categoria.
+  const produtoCriado = useRef(null);
+  // O Salvar que falhou pode ter gravado alguma coisa (o cadastro sem resposta,
+  // o produto sem a camada do delivery): fechar a janela relê a lista.
+  const relerAoFechar = useRef(false);
+  const fechar = () => {
+    if (relerAoFechar.current) onReler?.();
+    onFechar();
+  };
+
   // Menu de escolha (clicar na foto) + modal da galeria.
   const {
     menuFotoAberto, menuPos, alternarMenuFoto, fecharMenuFoto,
@@ -166,6 +181,15 @@ export default function ModalProduto({
     setErro("");
 
     let produtoId = item?.produto_id;
+    const novo = modo === "novo";
+    let produtoGravado = false;
+    // Nunca o texto do banco ou do navegador na tela: a frase diz o que já foi
+    // gravado e o que resolve (fraseDoSalvarDoProduto).
+    const falhou = (erroDaEtapa, etapa, { comoEdicao = false } = {}) => {
+      setSalvando(false);
+      relerAoFechar.current = true;
+      setErro(fraseDoSalvarDoProduto(erroDaEtapa, { etapa, novo: novo && !comoEdicao, produtoGravado }));
+    };
 
     // Cria/atualiza o produto em products (este é o cadastro dele).
     if (criaProduto) {
@@ -174,21 +198,28 @@ export default function ModalProduto({
         price: parseFloat(String(preco).replace(",", ".")),
         category: categoria.trim() || "Delivery",
       };
-      if (modo === "novo") {
+      if (novo && !produtoCriado.current) {
         const { data, error } = await addProduct(payload);
-        if (error || !data?.id) {
-          setSalvando(false);
-          return setErro(error?.message || "Não foi possível criar o produto.");
-        }
-        produtoId = data.id;
+        // Sem resposta, o cadastro pode ter sido gravado: a frase do Cadastro
+        // de Produtos manda conferir a lista, que é relida ao fechar.
+        if (error || !data?.id) return falhou(error ?? {}, "produto");
+        produtoCriado.current = { id: data.id, payload };
         logAction(currentUser?.username, "delivery:produto:criar", { msg: `Produto de delivery criado: ${payload.name}`, name: currentUser?.name, role: currentUser?.role });
+      } else if (novo) {
+        // O produto novo já foi cadastrado num Salvar anterior que falhou depois.
+        const antes = produtoCriado.current.payload;
+        const mudou = antes.name !== payload.name || antes.price !== payload.price || antes.category !== payload.category;
+        if (mudou) {
+          const { error } = await updateProduct(produtoCriado.current.id, payload);
+          if (error) return falhou(error, "produto", { comoEdicao: true });
+          produtoCriado.current = { ...produtoCriado.current, payload };
+        }
       } else {
         const { error } = await updateProduct(item.produto_id, payload);
-        if (error) {
-          setSalvando(false);
-          return setErro(error.message || "Não foi possível salvar o produto.");
-        }
+        if (error) return falhou(error, "produto");
       }
+      if (novo) produtoId = produtoCriado.current.id;
+      produtoGravado = true;
     }
 
     // Foto: se o dono escolheu uma nova, sobe agora (produto_id já existe).
@@ -199,10 +230,7 @@ export default function ModalProduto({
         tenantId: tenant?.id,
         produtoId,
       });
-      if (eFoto) {
-        setSalvando(false);
-        return setErro(eFoto.message || "Não foi possível enviar a foto.");
-      }
+      if (eFoto) return falhou(eFoto, "foto");
       fotoFinal = url;
     } else if (fotoGaleriaOrigem) {
       // Escolheu da galeria: copia para o slot próprio do produto (independência).
@@ -211,14 +239,11 @@ export default function ModalProduto({
         produtoId,
         origemPath: fotoGaleriaOrigem,
       });
-      if (eCopy) {
-        setSalvando(false);
-        return setErro(eCopy.message || "Não foi possível usar a foto da galeria.");
-      }
+      if (eCopy) return falhou(eCopy, "galeria");
       fotoFinal = url;
     }
 
-    // Camada de delivery (sempre).
+    // Camada de delivery (sempre). Um upsert por produto: repetir não duplica.
     const { error } = await salvarProdutoDelivery({
       id: item?.id,
       produto_id: produtoId,
@@ -227,10 +252,7 @@ export default function ModalProduto({
       disponivel,
       ordem: item?.ordem ?? 0,
     });
-    if (error) {
-      setSalvando(false);
-      return setErro(error.message || "Não foi possível salvar no delivery.");
-    }
+    if (error) return falhou(error, "delivery");
 
     // Extras: só o que MUDOU. O produto e a camada de delivery já estão
     // gravados, então uma falha aqui não desfaz o cadastro — avisa e deixa
@@ -250,6 +272,7 @@ export default function ModalProduto({
 
     setSalvando(false);
     if (falhouExtra) {
+      relerAoFechar.current = true;
       return setErro("O produto foi salvo, mas não deu para ajustar os extras. Tente de novo pela aba Complementos.");
     }
 
@@ -260,13 +283,13 @@ export default function ModalProduto({
 
   return createPortal(
     <>
-    <div className="delivery-view__overlay" {...fecharAoClicarFora(onFechar)}>
+    <div className="delivery-view__overlay" {...fecharAoClicarFora(fechar)}>
       <div className="delivery-view__modal">
         <div className="delivery-view__modal-topo">
           <div className="delivery-view__modal-titulo">
             {modo === "novo" ? "Novo produto do delivery" : "Editar produto do delivery"}
           </div>
-          <button aria-label="Fechar" onClick={onFechar} className="delivery-view__modal-fechar">
+          <button aria-label="Fechar" onClick={fechar} className="delivery-view__modal-fechar">
             <LuX size={18} />
           </button>
         </div>
@@ -454,7 +477,7 @@ export default function ModalProduto({
         )}
 
         <div className="delivery-view__modal-botoes">
-          <button onClick={onFechar} className="delivery-view__btn delivery-view__btn--secundario">Cancelar</button>
+          <button onClick={fechar} className="delivery-view__btn delivery-view__btn--secundario">Cancelar</button>
           <button onClick={salvar} disabled={salvando} className="delivery-view__btn delivery-view__btn--primario">
             {salvando ? "Salvando…" : "Salvar"}
           </button>

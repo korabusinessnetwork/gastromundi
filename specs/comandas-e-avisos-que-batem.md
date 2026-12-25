@@ -267,11 +267,31 @@ por cima), o centro do "Entendi", o aviso inteiro dentro da tela e um clique (ou
   pedidos." Saiu da lista de resíduos. Prova: `conteudoParte1.test.js`, `conteudoParte2.test.js` e
   `manuaisRotulosGuard.test.js` na suíte (os nomes entre aspas curvas existem no código), e os guardas de travessão e
   de emoji.
-- **A colisão de `ehComandaDeDelivery` fica com o integrador, sem correção aqui.** A regra que separa o espelho do
-  delivery das comandas do salão (`src/features/delivery/dados/deliveryPedidos.js`) olha só
-  `created_by === "delivery"`. Um funcionário cujo login seja `delivery` grava as comandas dele com o mesmo
-  `created_by`, e as comandas do salão dele somem da grade, do número da aba, da busca e do Painel do celular como
-  se fossem espelhos, como já sumiam do computador (`usePdv` e `useSidebar` usam a mesma regra). O arquivo é de
-  `src/features/delivery/**` (rodada 298, ainda em paralelo) e a correção pede outra marca no espelho, ou recusar o
-  login `delivery` no cadastro. Não foi corrigido aqui: o ponto está com a integração, e o integrador corrige depois
-  que a rodada 298 entrar.
+- **A colisão de `ehComandaDeDelivery` foi corrigida no ajuste da integração da rodada 298 (segurança S-1).** A
+  regra que separa o espelho do delivery das comandas do salão (`src/features/delivery/dados/deliveryPedidos.js`)
+  olhava só `created_by === "delivery"`. Um funcionário cujo login fosse `delivery` gravava as comandas dele com o
+  mesmo `created_by`, e as comandas do salão dele sumiam da grade, do número da aba, da busca e do Painel do
+  celular, do aviso e do selo do menu, do Fechar Caixa e do Saldo do dia, como se fossem espelhos (`usePdv`,
+  `useSidebar` e `useMobilePage` usam a mesma regra). Agora o espelho é a linha com as três marcas que só a RPC
+  `criar_pedido_delivery` grava, juntas: `created_by = "delivery"`, nenhum garçom e o id `dlv_` seguido do uuid
+  (todas as versões da RPC, desde a 20260804).
+  - Conferido no código antes: (a) nada grava garçom num espelho. As gravações do app em `pending` passam por
+    `COLUNAS_ESCRITA_PENDING` (`src/lib/camposPermitidos.js`), que não tem `garcom` nem `created_by`; a
+    transferência e a ponte local só inserem comanda nova, com o garçom de quem lança (a ponte grava
+    `created_by` igual ao garçom do Palm, ou `palm-local`); nenhuma função do banco muda `pending.garcom`. (b) A
+    comanda do salão sempre grava o nome de quem abriu em `garcom` (`usePdv`, `useMobilePage`), mas o banco aceita
+    nome vazio no cadastro (`users.name` é `NOT NULL` sem conferência de vazio; a tela recusa, a API não), por
+    isso a regra pede também o id: o app abre a comanda do salão com `crypto.randomUUID`, que nunca começa por
+    `dlv_`, e ninguém digita o id. O nome da comanda ("Delivery n") não entra porque é digitado à mão no salão
+    (resíduo acima). A regra continua pura, sem leitura a mais.
+  - Testes, vistos falhando antes da correção pelo motivo certo (a comanda do login `delivery` sumia):
+    `deliveryPedidos.test.js`, "ehComandaDeDelivery, o espelho e o funcionário com o login delivery" (4 dos 6
+    falhavam); `MobilePage.espelhoDelivery.test.jsx`, "a comanda do salão de quem entra com o login delivery" (4,
+    a aba, a busca, o nome vazio e o Radar); `MobilePage.contaPedida.test.jsx`, "a comanda do salão aberta pelo
+    login delivery tem conta para pedir"; `Sidebar.comandasDoSalao.test.jsx`, "a comanda do salão de quem entra
+    com o login delivery" (2, o aviso, o selo e o Fechar Caixa travado, com e sem nome). Os espelhos dos testes
+    passaram a ter o id e o garçom que a RPC grava. O código de `usePdv`, `useSidebar`, `useMobilePage`,
+    `MobilePage` e `SaldoModal` não mudou: todos chamam a mesma regra.
+  - **Pendência do dono:** reservar o login `delivery` no cadastro de funcionários (a tela e a função
+    `manage-user`), para o carimbo deixar de coincidir com um login. Não muda o banco nem a função de borda
+    nesta correção, e não é preciso para o app separar certo.

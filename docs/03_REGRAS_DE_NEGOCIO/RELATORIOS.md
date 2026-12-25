@@ -100,9 +100,19 @@ Regras:
   de caixa" continua, porque vem das vendas, e o botão "Tentar de novo" relê tudo. Com a
   leitura falhando, e enquanto a aba lê, a exportação também não sai com zeros: a aba não
   entrega números a ela, e o PDF e o Excel não geram arquivo até a leitura dar certo (ajuste 1
-  da revisão da rodada 298). Os dois botões continuam com cara de disponíveis, sem dizer por
-  quê, e o arquivo exportado não leva a linha "Fora destas contas" (resíduos: a barra e a
-  montagem do arquivo ficam em `RelatorioView.jsx` e `useRelatorios.js`).
+  da revisão da rodada 298). Nesse tempo os dois botões ficam **desligados, com a dica à
+  vista** ao lado deles, como na aba Cancelamentos: "Os números do delivery ainda não
+  chegaram." enquanto a aba lê, e "Os números do delivery não carregaram. Use o Tentar de
+  novo antes de exportar." com a leitura falhando; dando certo o "Tentar de novo", os botões
+  voltam (ajuste da integração da rodada 298). O dado que a aba entrega à exportação é estado
+  do gancho `useRelatorios` (antes um `useRef`, que não redesenhava a barra); só a aba
+  Delivery o escreve, e a barra das outras abas não o lê. O arquivo exportado ainda não leva
+  a linha "Fora destas contas" (resíduo: a montagem é do `exportDelivery`).
+- **O período cujo único movimento é o pedido da venda cancelada** mostra a Operação zerada,
+  com a linha "Fora destas contas" embaixo, e não "Nenhum movimento no período selecionado"
+  (ajuste da integração da rodada 298, segurança A-1): o pedido que ficou de fora também conta
+  para decidir se houve movimento, porque o Delivery o mostra como entregue e o Fechamento o
+  mostra à parte.
 - **O Histórico de ações mostra o delivery pelo nome.** A troca de etapa do pedido
   (`delivery:status`) e as outras ações que começam com `delivery:` aparecem como
   "Delivery" na coluna do tipo, e o filtro ganhou o chip "Delivery", que mostra só elas. A

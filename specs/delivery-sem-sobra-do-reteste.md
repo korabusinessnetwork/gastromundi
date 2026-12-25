@@ -188,8 +188,8 @@ pagamento) e manual dos relatórios (filtro Delivery e a linha "Fora destas cont
   contas" não aparece. Com entregues só fora do período, a linha também não aparece.
 - **Retirada antiga já paga ao entregador:** o app não a conta mais em nada do Pagamento: ela sai de A pagar,
   e sai também do valor pago e do Total da tela (`calcularFechamento` pula a retirada antes de somar). O
-  carimbo `entregador_pago_em` no pedido e a retirada do caixa feita naquele pagamento ("Pagamento entregador
-  X, 4 entregas") ficam como foram gravados. Num período com esse caso, o pago da tela fica menor que o
+  carimbo `entregador_pago_em` no pedido e a saída do caixa feita naquele pagamento (a sangria "Pagamento
+  entregador X, 4 entregas") ficam como foram gravados. Num período com esse caso, o pago da tela fica menor que o
   dinheiro que saiu do caixa (texto corrigido no ajuste 1; a outra saída está nos resíduos).
 - **App antigo depois da migration** (ordem errada): o seletor ainda aparece na retirada e, ao escolher, o
   caixa lê "Não foi possível atribuir o entregador. Tente novamente.", sem gravar nada.
@@ -198,7 +198,10 @@ pagamento) e manual dos relatórios (filtro Delivery e a linha "Fora destas cont
 - **Fonte maior escolhida pelo estabelecimento:** os botões da confirmação podem quebrar o texto em duas
   linhas, mas continuam dentro do cartão (conferido com uma fonte mais larga, a 17 px, nas quatro larguras).
 - **Leitura que falha e volta:** "Tentar de novo" relê os pedidos e as vendas canceladas; enquanto lê, a aba
-  mostra "Carregando o movimento do delivery...", e o botão não fica disponível para dois toques seguidos.
+  mostra "Carregando o movimento do delivery...", e o botão não fica disponível para dois toques seguidos. O
+  "PDF" e o "Excel" da aba ficam desligados, com a dica ao lado, até a leitura dar certo (ajuste da integração).
+- **Período cujo único movimento é o pedido da venda cancelada:** a Operação aparece zerada, com a linha "Fora
+  destas contas" embaixo, e não "Nenhum movimento no período selecionado" (ajuste da integração).
 
 ## 7. Ordem segura de publicação
 1. Publicar o app desta rodada (merge e deploy). Ele já esconde o seletor na retirada e já ignora a retirada
@@ -271,19 +274,16 @@ tema em 280 e 240 px; por isso o grupo divide só o espaço que sobra.
 - **A planilha exportada do Histórico de ações** leva o `action_type` cru (`useRelatorios.js`, na montagem
   das linhas da exportação), fora do trecho que esta rodada podia mexer.
 - **Complementos e Entrega e taxas** também ficam travadas para quem não é da gerência sem dizer por quê.
-- **A exportação da aba Delivery com a leitura falhando** já não sai com zeros (ajuste 1: a aba entrega
-  `null` à exportação enquanto lê e enquanto a leitura falha, e o `exportDelivery` não monta arquivo). Fica
-  de resíduo: os botões "PDF" e "Excel" continuam com cara de disponíveis e, tocados nesse momento, não fazem
-  nada nem dizem por quê. O `ExportBar` já aceita `desabilitado` e `dica`; falta `RelatorioView.jsx` passar
-  isso na aba Delivery, com um estado (hoje o dado fica num `useRef` de `useRelatorios.js`, que não redesenha
-  a tela). Os dois arquivos estão fora do território desta rodada.
+- **A exportação da aba Delivery com a leitura falhando** já não sai com zeros (ajuste 1), e os botões "PDF"
+  e "Excel" ficam desligados com a dica à vista enquanto a aba lê e com a leitura falhando (ajuste da
+  integração, ponto 2). Saiu dos resíduos.
 - **O PDF e a planilha da aba Delivery não dizem quantos pedidos ficaram fora** por venda cancelada: o
   arquivo mostra menos pedidos que o Delivery sem a linha "Fora destas contas". A montagem está em
   `exportDelivery` (`useRelatorios.js`), fora do território; os números já existem em `operacaoDoDelivery`
   (`vendasCanceladas.length` e `valorVendasCanceladas`), e basta a aba passá-los junto quando a montagem os
   usar.
 - **Retirada antiga já paga e o valor pago da tela.** Com a retirada fora de `calcularFechamento`, a corrida
-  antiga que já foi paga sai do valor pago e do Total, e a retirada do caixa daquele pagamento continua lá
+  antiga que já foi paga sai do valor pago e do Total, e a saída do caixa daquele pagamento continua lá
   (caso de borda corrigido no ajuste 1). A outra saída, se o dono preferir que o pago da tela bata sempre com
   o dinheiro que saiu, é continuar contando em Entregues, Total e pago só a retirada antiga já paga, e nunca
   a não paga (A pagar e o botão Pagar seguem sem ela). Fica para o dono decidir; o caso só existe em retirada
@@ -318,11 +318,12 @@ no código e confirmados; nenhum discordado.
    a leitura falha, `DeliveryReport` chama `onExportar(null)`, e o `exportDelivery` (que já sai sem fazer
    nada quando não recebe dados) não monta arquivo. Dando certo o "Tentar de novo", a exportação volta a
    receber os números sem a venda cancelada. Desligar os botões com uma dica e pôr a linha "Fora destas
-   contas" no arquivo ficam nos resíduos (`RelatorioView.jsx` e `useRelatorios.js`, fora do território).
+   contas" no arquivo ficaram nos resíduos (`RelatorioView.jsx` e `useRelatorios.js`, fora do território); o
+   primeiro foi feito no ajuste da integração.
 3. **(menor) O spec e o `DELIVERY.md` dizem o que o código faz.**
    (a) O caso de borda da retirada antiga já paga dizia que "o histórico de pagamento já feito não muda".
    Não é o que a tela mostra: `calcularFechamento` pula a retirada antes de somar, então a corrida antiga
-   já paga sai também do valor pago e do Total, enquanto a retirada do caixa "Pagamento entregador X, 4
+   já paga sai também do valor pago e do Total, enquanto a saída do caixa "Pagamento entregador X, 4
    entregas" fica no caixa. O texto do spec, do `DELIVERY.md` e do manual do Pagamento passa a dizer isso. A
    outra saída (continuar contando só a retirada antiga já paga) muda a regra e fica para o dono, nos
    resíduos; o ajuste seguiu a correção principal pedida, que é a do texto.
@@ -343,7 +344,8 @@ no código e confirmados; nenhum discordado.
 16. O `scripts/cenarios-banco/rodar.sh` é igual ao de 753833a3. **Prova:** `git diff 753833a3 --
     scripts/cenarios-banco/rodar.sh` vazio.
 17. Enquanto a aba Delivery lê, e com a leitura dos pedidos ou das vendas canceladas falhando, a exportação
-    recebe `null`, e nenhum aviso com o resumo zerado sai; com o "Tentar de novo" dando certo, ela recebe os
+    recebe `null` (com `{ falhou }` dizendo se é falha, desde o ajuste da integração), e nenhum aviso com o
+    resumo zerado sai; com o "Tentar de novo" dando certo, ela recebe os
     números sem a venda cancelada, e só eles. **Prova:** `DeliveryReport.test.jsx`, "DeliveryReport,
     exportação sem número falso".
 18. Para o caixa com a permissão de produtos, nenhum texto da aba Cardápio (o texto da tela e os `title` e
@@ -379,3 +381,139 @@ no código e confirmados; nenhum discordado.
   integrador; as 27 do cenário 175 passam, com a 175.6 aplicando a migration de novo por cima do banco já
   montado com ela.
 - **Fora do território:** nada. O `rodar.sh` voltou a ser igual ao da base.
+
+## Ajuste da integração
+Ajuste da revisão da integração (branch `integracao-qa-2412`, commit 651a256c, com as rodadas 298, 299 e 300
+juntas). A revisão pediu cinco pontos; os cinco foram conferidos no código e confirmados, nenhum discordado.
+Os pontos 1, 2, 3 e 5 ficam aqui. O ponto 4 (a segurança S-1 da rodada 299, `ehComandaDeDelivery`) está
+registrado no "Ajuste da revisão" de `specs/comandas-e-avisos-que-batem.md` e no `DELIVERY.md`.
+
+1. **(baixo, segurança A-1) O período cujo único movimento é o pedido da venda cancelada mostra a Operação
+   zerada e a linha do que ficou de fora.** `DeliveryReport` decidia "Nenhum movimento no período
+   selecionado" olhando só as vendas e os pedidos que valem, então o período com um único pedido entregue e a
+   venda dele cancelada no caixa dizia que não houve movimento, enquanto o Delivery mostrava o pedido entregue e
+   o Fechamento o mostrava à parte. Agora o pedido que ficou de fora também conta (`foraPorVendaCancelada`): a
+   Operação aparece com Pedidos 0 e Faturamento R$ 0,00, e a linha "Fora destas contas: 1 pedido entregue com a
+   venda cancelada no caixa (R$ 37,00)." embaixo.
+2. **(menor) O "PDF" e o "Excel" da aba Delivery ficam desligados, com a dica à vista, enquanto os números
+   não chegam.** O ajuste 1 já impedia o arquivo com zeros, mas os botões continuavam com cara de disponíveis e,
+   tocados, não faziam nada nem diziam por quê: o dado da exportação ficava num `useRef` de `useRelatorios.js`,
+   que não redesenha a tela. Agora é estado do gancho (`exportacaoDelivery`, com `dados` e `falhou`), e a aba
+   Delivery passa `desabilitado` e `dica` ao `ExportBar`, como a aba Cancelamentos já faz. `DeliveryReport`
+   chama `onExportar(null, { falhou })`: lendo, a dica é "Os números do delivery ainda não chegaram."; com a
+   leitura dos pedidos ou das vendas canceladas falhando, "Os números do delivery não carregaram. Use o Tentar
+   de novo antes de exportar.". Dando certo o "Tentar de novo", os botões voltam e exportam os números sem a
+   venda cancelada. O estado novo só é escrito pela aba Delivery e só é lido pela barra dela: a barra das outras
+   abas continua ligada e sem dica, e a leitura do delivery terminando não redesenha a aba que está à vista. O
+   recorte por período ("Hoje", "30 dias") continua valendo para o quadro "Delivery x Frente de caixa" exportado.
+3. **(menor, texto) "Retirada" só quer dizer o pedido que o cliente busca, no Pagamento.** O texto do manual
+   e do `DELIVERY.md` usava "retirada" também para o dinheiro que sai do caixa ao pagar o entregador, na mesma
+   frase em que falava da retirada antiga. O manual passa a dizer "Se a corrida desse pedido já tinha sido
+   paga, o dinheiro que saiu do caixa naquele pagamento continua registrado, mas o valor não aparece mais como
+   pago na tabela.", e o `DELIVERY.md`, "a saída do caixa feita naquele pagamento (a sangria "Pagamento
+   entregador ...")". Procurando o mesmo nos textos da rodada: o passo de antes, no mesmo trecho do manual,
+   dizia "O valor sai do caixa como uma retirada." e passa a dizer "como uma sangria." (o nome que o movimento
+   tem no caixa); este spec dizia "a retirada do caixa" em três lugares (o caso de borda, o resíduo da retirada
+   antiga e o ajuste 1) e passa a dizer "a saída do caixa".
+5. **(menor, podia repetir produto) A janela do produto do Delivery fala em português e não cadastra o
+   mesmo produto duas vezes.** O Salvar de `ModalProduto.jsx` mostrava o texto cru da falha ("TypeError: Failed
+   to fetch", a mensagem do banco). E, no produto novo, a falha depois do cadastro (a foto, a galeria ou a
+   camada do delivery) e a falta de resposta do banco deixavam a pessoa tocar em Salvar de novo, e o segundo
+   Salvar criava outro produto. Agora:
+   - a etapa do cadastro usa `fraseDaGravacaoDoProduto` do Cadastro de Produtos (só importada, nada mudou em
+     `src/features/cardapio/**`), com `{ novo: true }` no produto novo: sem resposta, "Sem internet, não deu
+     para saber se o cadastro foi gravado. Feche a janela e confira a lista antes de cadastrar de novo.",
+     que não afirma que nada foi gravado; na recusa de acesso, "Nada foi gravado. Seu acesso pode ter mudado:
+     saia do sistema e entre de novo.";
+   - a foto, a galeria e a camada do delivery têm frases próprias (`fraseDoSalvarDoProduto`, em
+     `src/features/delivery/regras/fraseDoProdutoDoDelivery.js`), que dizem o que já ficou gravado e o que
+     resolve: "O produto foi cadastrado, mas a foto não foi enviada. Confira a internet e toque em Salvar de
+     novo.", "... mas ainda não entrou no cardápio do delivery. Toque em Salvar de novo.", e na recusa de acesso
+     a frase de acesso sem o "Nada foi gravado";
+   - o produto novo cadastrado vira edição dele na mesma janela, como a janela do Cadastro de Produtos faz
+     desde a rodada 300: o Salvar seguinte não chama o cadastro outra vez, e só regrava nome, preço e categoria
+     se a pessoa os mudou. A foto vai para o mesmo lugar do produto e a camada do delivery é um upsert por
+     produto, então repetir as duas não duplica nada;
+   - o Salvar que falhou depois de começar a gravar (inclusive o dos extras) relê a lista de produtos e o
+     cardápio do delivery ao fechar a janela (`onReler`, passado por `AbaCardapio`).
+
+### Critérios novos
+21. Com o pedido da venda cancelada como único movimento do período, a aba mostra a Operação com Pedidos 0 e
+    Faturamento R$ 0,00 e a linha "Fora destas contas", e não "Nenhum movimento". **Prova:**
+    `DeliveryReport.test.jsx`, "com o pedido da venda cancelada como único movimento, mostra a Operação zerada
+    e a linha do que ficou de fora".
+22. Enquanto a aba Delivery lê, o "PDF" e o "Excel" ficam desligados, a dica "Os números do delivery ainda não
+    chegaram." aparece ao lado e tocar não exporta nada. **Prova:** `RelatorioView.exportarDelivery.test.jsx`,
+    "enquanto os números do delivery não chegam, PDF e Excel ficam desligados, com a dica à vista".
+23. Com a leitura dos pedidos ou das vendas canceladas falhando, os botões ficam desligados com a dica "Os
+    números do delivery não carregaram. Use o Tentar de novo antes de exportar."; com o "Tentar de novo" dando
+    certo, voltam e o Excel sai com os números do delivery. `DeliveryReport` passa `{ falhou: false }` lendo e
+    `{ falhou: true }` com a falha. **Prova:** o mesmo arquivo, "com a leitura falhando, a dica manda usar o
+    Tentar de novo; dando certo, os botões voltam e exportam" e "sem conseguir conferir as vendas canceladas,
+    também fica desligado com a dica da falha"; `DeliveryReport.test.jsx`, "DeliveryReport, exportação sem
+    número falso".
+24. As outras abas exportam como antes: a aba Vendas segue com os botões ligados e sem dica depois de passar
+    pelo Delivery que ainda lia, não redesenha quando a leitura do delivery termina, e o PDF dela sai com o
+    título dela. O período vale para a exportação do Delivery ("Hoje" só com a venda de hoje, "30 dias" com as
+    duas). **Prova:** o mesmo arquivo, "as outras abas exportam como antes e não redesenham quando a leitura do
+    delivery termina" e "o arquivo leva os números do período escolhido, e trocar o período troca o arquivo"; `PlanilhaDeVendas.test.jsx`.
+25. No Pagamento, o manual e o `DELIVERY.md` usam "retirada" só para o pedido que o cliente busca; o dinheiro
+    do pagamento é "o dinheiro que saiu do caixa", "a saída do caixa" ou "sangria". **Prova:** leitura; os
+    testes de conteúdo dos manuais, o `manuaisRotulosGuard`, o `travessaoGuard` e o `emojiGuard`.
+26. No produto novo sem resposta do banco, a janela mostra "Sem internet, não deu para saber se o cadastro foi
+    gravado. Feche a janela e confira a lista antes de cadastrar de novo.", sem "fetch" na tela, e fechar relê
+    a lista de produtos e o cardápio do delivery; na recusa de acesso, a frase de acesso, sem o texto do banco.
+    **Prova:** `ModalProduto.test.jsx`, "ModalProduto do Delivery, produto novo sem resposta do banco" (3).
+27. Com o produto novo cadastrado e a foto ou a camada do delivery falhando, a frase diz que o produto foi
+    cadastrado e o que tocar, sem o texto do banco, e o Salvar seguinte não chama o cadastro outra vez (grava a
+    foto e a camada no mesmo produto, e o nome novo, se mudou, no mesmo produto). **Prova:** o mesmo arquivo,
+    "ModalProduto do Delivery, produto cadastrado e a etapa seguinte que falha" (3).
+28. Nenhuma frase do Salvar do produto leva o texto do banco ou do navegador, em nenhuma etapa. **Prova:**
+    `fraseDoProdutoDoDelivery.test.js` (13).
+
+### Por que a tela continua intuitiva
+- Botão que não faz nada agora aparece desligado e diz por quê, ao lado dele, no mesmo padrão da aba
+  Cancelamentos; quando os números chegam, a barra fica como sempre foi.
+- O período que só tem o pedido desfeito no caixa mostra zero com a explicação embaixo, em vez de dizer que não
+  houve movimento enquanto o Delivery mostra um pedido entregue.
+- A janela do produto diz o que aconteceu em palavras do dia a dia: o que ficou gravado, o que faltou e o que
+  tocar. Sem resposta do banco, manda conferir a lista em vez de convidar a cadastrar de novo, e a lista se relê
+  sozinha ao fechar.
+- Tocar em Salvar de novo depois de uma falha termina o mesmo produto, sem criar um repetido.
+- No manual do Pagamento, "retirada" é só o pedido que o cliente busca; o dinheiro que sai do caixa tem o nome
+  que o caixa mostra.
+
+### Resíduos do ajuste
+- **A janela do combo do Delivery** (`ModalComboDelivery.jsx`) ainda mostra o texto cru da falha da foto. Não
+  repete combo (o combo nasce no Cadastro de Produtos), e fica fora do ponto pedido.
+- **No modo só delivery, o produto gravado sem a camada do delivery** (a resposta perdida no cadastro, com a
+  janela fechada antes de salvar de novo) fica em `products` sem aparecer na aba Cardápio; no integrado ele
+  aparece em "Escolher e importar". Tocar em Salvar de novo antes de fechar resolve nos dois.
+- **O arquivo exportado do Delivery** ainda não leva a linha "Fora destas contas" (resíduo de antes, sem
+  mudança).
+- **O realtime do Delivery** (`usePedidosDelivery`) relê os pedidos quando nasce uma linha em `pending` com o
+  carimbo `delivery`; a comanda do salão aberta pelo login `delivery` provoca uma releitura a mais, sem mudar
+  nada na tela. Some quando o dono reservar o login (pendência registrada no spec da rodada 299).
+- **Para o integrador, a nota de atualização** pode ganhar: "No Relatório, o PDF e o Excel da aba Delivery
+  ficam desligados, com o motivo ao lado, até os números chegarem. A janela do produto do Delivery diz em
+  palavras simples o que não foi salvo e não repete o produto ao salvar de novo. As comandas do salão de quem
+  entra com o login delivery voltam a aparecer."
+
+### Resultado do ajuste da integração
+- **Testes novos: 38**, nos cinco pontos (o ponto 4 entra na conta; o registro dele está no spec da rodada
+  299). Rodados com os arquivos de produção da base (651a256c) no lugar dos deste ajuste, 35 falharam pelo
+  motivo certo: a linha "Fora destas contas" não aparecia com o pedido de fora sozinho (1); os botões da aba
+  Delivery não ficavam desligados nem mostravam a dica (4); a comanda do salão do login `delivery` sumia (11);
+  a janela do produto mostrava "TypeError: Failed to fetch" e o texto do banco, não relia a lista ao fechar e
+  chamava o cadastro de novo no segundo Salvar (6); e o módulo das frases não existia (13). Os outros 3 prendem
+  o que não pode mudar e passam antes e depois: o espelho e a retirada continuam espelho, sem marca nenhuma
+  não é espelho, e o período do alto vale para a exportação do delivery. Três testes que já existiam em
+  `DeliveryReport.test.jsx` passaram a conferir o `{ falhou }` e falham com a base pelo mesmo motivo.
+- **Lint e build** limpos.
+- **Suíte completa:** 753 arquivos e 12280 testes passando, nenhum estourou o tempo.
+- **Cenários de banco:** sem banco (nenhuma migration nem cenário mudou; a 20270414 continua igual).
+- **Conferência no navegador:** não feita neste ajuste; a barra desligada usa o mesmo `ExportBar` da aba
+  Cancelamentos, com o mesmo estilo de dica.
+- **Fora do território:** nada. `src/features/cardapio/**` só foi importado; o código de `usePdv`,
+  `useSidebar`, `useMobilePage`, `MobilePage` e `SaldoModal` não mudou, só os testes ligados à regra do
+  espelho; `PDV.md` não foi tocado.

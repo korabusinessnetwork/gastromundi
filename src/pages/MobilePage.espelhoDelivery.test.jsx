@@ -29,9 +29,12 @@ import MobilePage from "./MobilePage";
  */
 
 const BATATA = { uid: "b1", id: 1, name: "Batata Frita", price: 15, qty: 1, category: "Porções" };
+// O espelho como a RPC pública grava: id "dlv_" + uuid, carimbo "delivery" e
+// nenhum garçom (integração da rodada 298).
 const espelho = (numero, tipo = "Delivery") => ({
-  id: `esp-${numero}`, comanda: `${tipo} ${numero}`, status: "open", items: [BATATA], total: 15,
-  created_by: "delivery", note: tipo === "Delivery" ? "DELIVERY · Pix" : "RETIRADA NO LOCAL · Pix",
+  id: `dlv_${numero.replace("-", "")}0000000000000000000000`, comanda: `${tipo} ${numero}`, status: "open",
+  items: [BATATA], total: 15, created_by: "delivery", garcom: null,
+  note: tipo === "Delivery" ? "DELIVERY · Pix" : "RETIRADA NO LOCAL · Pix",
   created_at: "2026-12-24T19:00:00Z",
 });
 const ESPELHOS = [espelho("261224-026"), espelho("261224-027", "Retirada")];
@@ -108,5 +111,45 @@ describe("o espelho do delivery não é comanda em aberto no celular (rodada 299
     const meu = screen.getByRole("region", { name: "Meus lançamentos no caixa" });
     expect(meu.querySelector(".painelTab__kpiValor")).toHaveTextContent(/R\$\s?15,00/);
     expect(meu.querySelector(".painelTab__kpiItemValor")).toHaveTextContent("1");
+  });
+});
+
+// Integração da rodada 298 (segurança S-1 da rodada 299): a regra do espelho
+// olhava só o carimbo `created_by === "delivery"`, e a comanda do salão grava em
+// `created_by` o login de quem abriu. Quem entrava com o login "delivery" abria a
+// comanda e ela sumia do número da aba, da tela Comandas, da busca e do Painel.
+describe("a comanda do salão de quem entra com o login delivery (integração da rodada 298)", () => {
+  const DANI = { id: 5, name: "Dani", username: "delivery", role: "caixa", permissions: { palm: true, pdv: true } };
+  const DA_DANI = {
+    id: "3f2a8c1e-9b4d-4e6f-a7c2-5d8e1f0b3a9c", comanda: "9", mesa: "4", status: "open",
+    items: [{ ...BATATA, uid: "b9" }], total: 15, garcom: "Dani", created_by: "delivery",
+    created_at: "2026-12-24T19:00:00Z",
+  };
+
+  it("conta no número da aba e aparece na tela Comandas, com os espelhos fora", async () => {
+    await montar({ pending: [...ESPELHOS, DA_DANI], currentUser: DANI });
+    expect(numeroDaAba()).toBe("1");
+    await irPara("Comandas");
+    expect(screen.getByText("1 em uso")).toBeInTheDocument();
+  });
+
+  it("a busca acha a comanda dela pelo número", async () => {
+    await montar({ pending: [...ESPELHOS, DA_DANI], currentUser: DANI });
+    await irPara("Comandas");
+    fireEvent.change(screen.getByPlaceholderText(/Buscar comanda/), { target: { value: "9" } });
+    expect(screen.getByRole("button", { name: /Comanda 9/ })).toBeInTheDocument();
+  });
+
+  it("com o nome do cadastro vazio, a comanda dela continua do salão", async () => {
+    await montar({ pending: [...ESPELHOS, { ...DA_DANI, garcom: "" }], currentUser: { ...DANI, name: "" } });
+    expect(numeroDaAba()).toBe("1");
+  });
+
+  it("o Radar do Painel mostra a comanda dela e não o espelho", async () => {
+    await montar({ pending: [...ESPELHOS, DA_DANI], currentUser: DANI });
+    await irPara("Painel");
+    const radar = screen.getByRole("region", { name: "Radar de oportunidades" });
+    expect(within(radar).getByText("Comanda 9")).toBeInTheDocument();
+    expect(within(radar).queryAllByText(/261224/)).toHaveLength(0);
   });
 });

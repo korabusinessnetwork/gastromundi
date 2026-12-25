@@ -360,6 +360,23 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
   venda. Ele continua existindo para o que sempre foi útil de fato: a comanda que
   a **Cozinha** lê e a impressora imprime. O PDV não o lista mais
   (`comandasDoSalao`), nem na grade de comandas nem no total em aberto do caixa.
+- **Como o app reconhece o espelho** (`ehComandaDeDelivery`, ajuste da integração da
+  rodada 298, segurança S-1 da rodada 299). O espelho é a linha que a RPC pública
+  `criar_pedido_delivery` grava, e só ela: `created_by = 'delivery'`, nenhum garçom
+  (`garcom` nulo) e o id `'dlv_' || uuid` (todas as versões da RPC, desde a 20260804). As
+  três coisas juntas. O carimbo sozinho não basta: a comanda do salão grava em
+  `created_by` o **login** de quem abriu, e o funcionário com o login `delivery` tinha as
+  comandas dele tomadas por espelho (sumiam do celular, do Fechar Caixa, do Saldo do dia
+  e do menu). A comanda do salão sempre grava o nome de quem abriu em `garcom`, mas o
+  banco aceita nome vazio no cadastro (`users.name` é `NOT NULL` sem conferência de
+  vazio), então o id fecha a regra: o app abre a comanda do salão com `crypto.randomUUID`,
+  ninguém o digita, e nenhuma gravação do app muda `id`, `garcom` ou `created_by` de uma
+  comanda aberta (`COLUNAS_ESCRITA_PENDING`; a ponte local grava `created_by` igual ao
+  garçom do Palm, ou `palm-local`). O nome da comanda ("Delivery n", "Retirada n") não
+  entra na regra porque é digitado à mão no salão. A regra é pura e não lê nada a mais
+  (o vínculo `delivery_pedidos.pending_id`, da 20260904, pediria uma leitura).
+  **Pendência do dono:** reservar o login `delivery` no cadastro de funcionários (tela e
+  função `manage-user`), para o carimbo deixar de coincidir com um login.
 - **Desde 20270205 (revisão de 2026-12-18):**
   - Só **caixa, gerente ou admin** confirmam a entrega, e só com o pedido em rota.
   - A **receita** entra no Financeiro pela própria RPC, na mesma transação da
@@ -691,8 +708,8 @@ invalidar um id que já tenha vazado antes da correção.
   `idsAPagarDoEntregador`) ignora a retirada, inclusive a antiga com entregador: ela não
   entra em Entregues, Em rota, Total, A pagar nem no valor pago, e não é marcada como paga
   junto. A retirada antiga cuja corrida já foi paga também sai do valor pago e do Total da
-  tela, mas a retirada do caixa feita naquele pagamento ("Pagamento entregador ...") fica
-  no caixa como foi registrada: num período com esse caso, o pago da tela fica menor que o
+  tela, mas a saída do caixa feita naquele pagamento (a sangria "Pagamento entregador ...")
+  fica no caixa como foi registrada: num período com esse caso, o pago da tela fica menor que o
   dinheiro que saiu (resíduo da rodada 298; a outra saída, continuar contando só a corrida
   antiga já paga, é decisão do dono). O
   banco recusa também (migration 20270414, que troca só o corpo de
@@ -725,6 +742,27 @@ invalidar um id que já tenha vazado antes da correção.
   RELATORIOS.md: o pedido entregue com a venda cancelada no caixa sai de toda a aba
   Delivery, pela mesma separação do Fechamento (`separarVendaCancelada`), e o registro
   `delivery:status` aparece como "Delivery", com um filtro próprio.
+- **A janela do produto do delivery não repete o produto nem mostra o texto do banco**
+  (ajuste da integração da rodada 298). O Salvar grava em etapas: o cadastro do produto
+  (no produto novo e no modo só delivery), a foto (enviada ou copiada da galeria) e a
+  camada do delivery (`produto_delivery`, um upsert por produto, que repetir não
+  duplica). Cada falha tem uma frase do dia a dia (`fraseDoSalvarDoProduto`), nunca o
+  texto do banco ou do navegador:
+  - o cadastro usa a mesma frase do Cadastro de Produtos (`fraseDaGravacaoDoProduto`,
+    rodada 300): no produto novo sem resposta do banco, "Sem internet, não deu para saber
+    se o cadastro foi gravado. Feche a janela e confira a lista antes de cadastrar de
+    novo."; na recusa de acesso, "Nada foi gravado. Seu acesso pode ter mudado: saia do
+    sistema e entre de novo."; na mensalidade, a frase da mensalidade;
+  - depois do produto cadastrado, a frase diz isso e o que faltou ("O produto foi
+    cadastrado, mas a foto não foi enviada. Confira a internet e toque em Salvar de
+    novo.", "... mas ainda não entrou no cardápio do delivery. Toque em Salvar de novo.");
+    na edição do modo só delivery, "O nome e o preço foram salvos, mas ...";
+  - o produto novo cadastrado vira edição dele: o Salvar seguinte não cria outro, e só
+    regrava nome, preço e categoria se a pessoa os mudou;
+  - o Salvar que falhou relê a lista de produtos e o cardápio do delivery ao fechar a
+    janela. No integrado, o produto gravado sem a camada do delivery aparece em
+    "Escolher e importar" (ou já no cardápio, com "Publicar produto novo
+    automaticamente" ligado); no modo só delivery ele não aparece na aba (resíduo).
 
 ## Exceções
 - Falha do ViaCEP → permitir cadastro manual do bairro/endereço; nunca travar o

@@ -235,8 +235,8 @@ export const MANUAIS = [
         titulo: "Pagar",
         passos: [
           "Toque em “Pagamento” e escolha o período em “De” e “Até”.",
-          "A tabela mostra as entregas de cada um e o valor “A pagar”. As corridas ainda na rua não entram, e o pedido de retirada também não, mesmo que um entregador tenha sido escolhido nele antes. Se essa corrida já tinha sido paga, a retirada do caixa daquele pagamento continua lá, mas o valor não aparece mais como pago na tabela.",
-          "Toque em “Pagar” e confirme em “Confirmar”. O valor sai do caixa como uma retirada.",
+          "A tabela mostra as entregas de cada um e o valor “A pagar”. As corridas ainda na rua não entram, e o pedido de retirada também não, mesmo que um entregador tenha sido escolhido nele antes. Se a corrida desse pedido já tinha sido paga, o dinheiro que saiu do caixa naquele pagamento continua registrado, mas o valor não aparece mais como pago na tabela.",
+          "Toque em “Pagar” e confirme em “Confirmar”. O valor sai do caixa como uma sangria.",
         ],
         dica: "Para pagar, o caixa precisa estar aberto e ter dinheiro suficiente na gaveta. Só o Gerente e o Administrador pagam.",
       },

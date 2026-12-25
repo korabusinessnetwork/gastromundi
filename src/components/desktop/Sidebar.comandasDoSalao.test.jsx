@@ -32,7 +32,9 @@ const CAIXA = {
 };
 
 const doSalao = (id, numero) => ({ id, comanda: numero, status: "open", created_by: "caixa1", items: [], total: 0 });
-const doDelivery = (id, numero) => ({ id, comanda: numero, status: "open", created_by: "delivery", items: [], total: 0 });
+// O espelho como a RPC pública grava: id "dlv_" + uuid, carimbo "delivery" e
+// nenhum garçom (integração da rodada 298).
+const doDelivery = (id, numero) => ({ id: `dlv_${id}`, comanda: `Delivery ${numero}`, status: "open", created_by: "delivery", garcom: null, items: [], total: 0 });
 
 function montar(pending) {
   setAppMock({ currentUser: CAIXA, pending, sales: [], users: [] });
@@ -78,5 +80,30 @@ describe("Sidebar, o pedido do delivery em andamento não é comanda do salão (
 
     expect(seloDaFrente()).toHaveTextContent("1");
     expect(screen.getByText("1 comanda em aberto")).toBeInTheDocument();
+  });
+});
+
+// Integração da rodada 298 (segurança S-1 da rodada 299): a comanda do salão
+// grava em created_by o login de quem abriu. Com o login "delivery", a regra
+// antiga a tomava por espelho: o menu dizia que não havia comanda aberta e o
+// Fechar Caixa ficava liberado com a comanda dela por cobrar.
+describe("Sidebar, a comanda do salão de quem entra com o login delivery (integração da rodada 298)", () => {
+  const daDani = (id, numero, garcom = "Dani") => ({
+    id, comanda: numero, status: "open", created_by: "delivery", garcom, items: [], total: 0,
+  });
+
+  it("conta no aviso, no selo e trava o Fechar Caixa, e os espelhos continuam fora", () => {
+    montar([daDani("3f2a8c1e-9b4d-4e6f-a7c2-5d8e1f0b3a9c", "9"), doDelivery("d1", "261224-004")]);
+
+    expect(screen.getByText("1 comanda em aberto")).toBeInTheDocument();
+    expect(seloDaFrente()).toHaveTextContent("1");
+    expect(fecharCaixa()).toBeDisabled();
+  });
+
+  it("com o nome do cadastro vazio, também", () => {
+    montar([daDani("3f2a8c1e-9b4d-4e6f-a7c2-5d8e1f0b3a9c", "9", "")]);
+
+    expect(screen.getByText("1 comanda em aberto")).toBeInTheDocument();
+    expect(fecharCaixa()).toBeDisabled();
   });
 });

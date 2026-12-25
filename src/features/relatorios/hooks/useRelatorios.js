@@ -311,12 +311,27 @@ export function useRelatorios() {
   };
 
   // A aba Delivery calcula os próprios números (pedidos lidos do banco) e
-  // entrega aqui o que a planilha precisa.
-  const dadosDeliveryRef = useRef(null);
-  const guardarDadosDelivery = useCallback((d) => { dadosDeliveryRef.current = d; }, []);
+  // entrega aqui o que a planilha precisa. Fica num estado, e não num useRef,
+  // para a barra da aba redesenhar: enquanto os números não chegam, ou com a
+  // leitura falhando (`null`), o PDF e o Excel ficam desligados e a dica diz
+  // por quê (ajuste da integração da rodada 298). Só o DeliveryReport chama
+  // `guardarDadosDelivery`, e ele só existe com a aba Delivery aberta: as
+  // outras abas não redesenham por causa deste estado nem o leem.
+  const [exportacaoDelivery, setExportacaoDelivery] = useState({ dados: null, falhou: false });
+  const guardarDadosDelivery = useCallback((dados, { falhou = false } = {}) => {
+    setExportacaoDelivery((antes) => (
+      antes.dados === dados && antes.falhou === falhou ? antes : { dados, falhou }
+    ));
+  }, []);
+  const podeExportarDelivery = exportacaoDelivery.dados != null;
+  const dicaExportarDelivery = podeExportarDelivery
+    ? ""
+    : exportacaoDelivery.falhou
+      ? "Os números do delivery não carregaram. Use o Tentar de novo antes de exportar."
+      : "Os números do delivery ainda não chegaram.";
 
   const exportDelivery = (fmt) => {
-    const d = dadosDeliveryRef.current;
+    const d = exportacaoDelivery.dados;
     if (!d) return;
     const headers = ["Recorte", "Faturamento (R$)", "Pedidos/Vendas", "Ticket Médio (R$)", "Participação (%)"];
     const rows = [
@@ -425,6 +440,8 @@ export function useRelatorios() {
     setOrigemFilt,
     guardarDadosDelivery,
     exportDelivery,
+    podeExportarDelivery,
+    dicaExportarDelivery,
     buscaComanda,
     setBuscaComanda,
     logTipo,
