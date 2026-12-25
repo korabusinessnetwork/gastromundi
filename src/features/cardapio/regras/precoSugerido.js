@@ -131,13 +131,14 @@ export const oQueFazerComAFicha = (usuario, verbo) => (usuario?.permissions?.con
 
 /**
  * O custo da conta é o de UMA porção: quem vende a pizza inteira com a ficha rendendo 8
- * veria uma sugestão barata sem saber por quê. Vazio quando a ficha rende uma só.
+ * veria uma sugestão barata sem saber por quê. Corrigir só vale nesse caso: a feijoada
+ * que rende 10 e sai por porção está certa. Vazio quando a ficha rende uma só.
  *
  * @param {number} rendimento
  * @param {string} comoCorrigir - o caminho até o rendimento, para quem está lendo
  */
 export const fraseDaPorcao = (rendimento, comoCorrigir) => (rendimento > 1
-  ? `A ficha técnica rende ${String(rendimento).replace(".", ",")} porções: o custo e o preço são de uma só. Se você vende a receita inteira, como uma pizza, o rendimento certo é 1. ${comoCorrigir}`
+  ? `A ficha técnica rende ${String(rendimento).replace(".", ",")} porções: o custo e o preço são de uma só. Se você vende a receita inteira, como uma pizza, o rendimento certo é 1: nesse caso, ${comoCorrigir.charAt(0).toLowerCase()}${comoCorrigir.slice(1)}`
   : "");
 
 /**

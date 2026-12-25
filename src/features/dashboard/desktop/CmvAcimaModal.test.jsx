@@ -102,7 +102,7 @@ describe("CmvAcimaModal", () => {
     await montar();
     expect(linha("Pizza")).toHaveTextContent("com R$ 5,00 de custo por porção");
     expect(linha("Pizza")).toHaveTextContent(
-      "A ficha técnica rende 8 porções: o custo e o preço são de uma só. Se você vende a receita inteira, como uma pizza, o rendimento certo é 1. Corrija a ficha em Gestão, Ficha Técnica.",
+      "A ficha técnica rende 8 porções: o custo e o preço são de uma só. Se você vende a receita inteira, como uma pizza, o rendimento certo é 1: nesse caso, corrija a ficha em Gestão, Ficha Técnica.",
     );
     expect(linha("Suco")).not.toHaveTextContent("rende");
   });

@@ -32,10 +32,16 @@ async function lerPreco(id) {
  * que era da sessão de antes fica inalcançável sozinho.
  */
 const semRespostaPorSessao = new WeakMap();
-const semRespostaDe = (sessao) => {
-  if (!semRespostaPorSessao.has(sessao)) semRespostaPorSessao.set(sessao, new Set());
-  return semRespostaPorSessao.get(sessao);
+/** De quem é a lista de produtos deste aparelho que ainda precisa ser relida: ela pode estar cobrando o preço de antes. */
+const faltaRelerPorSessao = new WeakMap();
+const daSessao = (mapa, sessao) => {
+  if (!mapa.has(sessao)) mapa.set(sessao, new Set());
+  return mapa.get(sessao);
 };
+
+/** Outra pessoa pode ter posto o mesmo valor, que é o sugerido a todos: o registro diz só o que se sabe. */
+const registroComRessalva = ({ nome, de, para }) =>
+  `Preço de ${nome} está em ${formatarReais(para)}. Era ${formatarReais(de)} quando esta mudança foi pedida, e a resposta do banco se perdeu`;
 
 /**
  * Mudar o preço de UM produto fora do cadastro (rodada 322). Grava só o preço, e
@@ -55,7 +61,8 @@ export function useMudarPreco() {
   const { aindaComQuemPediu } = useOffline();
   const podeMudar = ehGerencia(currentUser) && Boolean(currentUser?.permissions?.produtos);
   const deQuem = `${tenant?.id}|${currentUser?.id}`;
-  const semResposta = semRespostaDe(aindaComQuemPediu);
+  const semResposta = daSessao(semRespostaPorSessao, aindaComQuemPediu);
+  const faltaReler = daSessao(faltaRelerPorSessao, aindaComQuemPediu);
   const duvidas = () => [...semResposta].filter((d) => d.deQuem === deQuem);
 
   // Quem pediu pode ter saído durante a espera, e outra pessoa ter entrado nesta
@@ -65,34 +72,37 @@ export function useMudarPreco() {
   };
   const relerProdutos = async () => {
     if (!aindaComQuemPediu()) return false;
+    faltaReler.add(deQuem);
     const lido = await noPrazo(semQuebrar(recarregarProdutos()));
-    return Boolean(lido) && !lido.error;
+    const emDia = Boolean(lido) && !lido.error;
+    if (emDia) faltaReler.delete(deQuem);
+    return emDia;
   };
 
   /**
    * O preço que está no banco responde a estas dúvidas. Devolve se uma delas tinha
-   * entrado, e a registra. Outra pessoa pode ter posto o mesmo valor nesse meio, então
-   * o registro diz o que se sabe: o preço, o de antes e que a resposta se perdeu.
+   * entrado, e a registra.
    */
   const responderDuvidas = (quais, noBanco) => {
     let entrou = false;
     for (const d of quais) {
       if (!semResposta.delete(d) || entrou || d.para !== noBanco) continue;
       entrou = true;
-      registrar(`Preço de ${d.nome} está em ${formatarReais(d.para)}. Era ${formatarReais(d.de)} quando esta mudança foi pedida, e a resposta do banco se perdeu`);
+      registrar(registroComRessalva(d));
     }
     return entrou;
   };
 
   // O que ficou em dúvida é conferido ao fechar a janela e ao abrir de novo: até os
-  // produtos serem relidos, este aparelho pode estar cobrando o preço de antes.
+  // produtos serem relidos, este aparelho pode estar cobrando o preço de antes. A
+  // releitura que falhou também volta aqui, mesmo com a dúvida já resolvida.
   const conferirDuvidas = async () => {
     const quais = podeMudar && aindaComQuemPediu() ? duvidas() : [];
     const ids = [...new Set(quais.map((d) => d.id))];
     const precos = await Promise.all(ids.map(lerPreco));
     const lidos = ids.map((id, i) => ({ id, preco: precos[i] })).filter(({ preco }) => preco != null);
     for (const { id, preco } of lidos) responderDuvidas(quais.filter((d) => d.id === id), preco);
-    if (lidos.length > 0) await relerProdutos();
+    if (lidos.length > 0 || (podeMudar && faltaReler.has(deQuem))) await relerProdutos();
   };
   useEffect(() => {
     conferirDuvidas();
@@ -124,7 +134,8 @@ export function useMudarPreco() {
     const tinhaEntrado = responderDuvidas(duvidas().filter((d) => d.id === produto.id), error ? noBanco : de);
     if (error && noBanco === de) return naoMudou(emDuvida ? "A internet falhou no meio do caminho: tente de novo." : ACESSO_MUDOU);
     if (noBanco === para) {
-      if (!error || (emDuvida && !tinhaEntrado)) registrar(`Preço de ${produto.name} mudou de ${formatarReais(de)} para ${formatarReais(para)}`);
+      if (!error) registrar(`Preço de ${produto.name} mudou de ${formatarReais(de)} para ${formatarReais(para)}`);
+      else if (emDuvida && !tinhaEntrado) registrar(registroComRessalva({ nome: produto.name, de, para }));
       return { ok: true, precoAgora: para, telaEmDia: await relerProdutos() };
     }
     return {

@@ -174,7 +174,7 @@ describe("as frases, iguais em todas as telas", () => {
 
   it("ficha que rende mais de uma porção diz quantas, que o preço é o de uma, e como corrigir se o que se vende é o inteiro", () => {
     expect(fraseDaPorcao(8, "Corrija a ficha em Gestão, Ficha Técnica.")).toBe(
-      "A ficha técnica rende 8 porções: o custo e o preço são de uma só. Se você vende a receita inteira, como uma pizza, o rendimento certo é 1. Corrija a ficha em Gestão, Ficha Técnica.",
+      "A ficha técnica rende 8 porções: o custo e o preço são de uma só. Se você vende a receita inteira, como uma pizza, o rendimento certo é 1: nesse caso, corrija a ficha em Gestão, Ficha Técnica.",
     );
     expect(fraseDaPorcao(2.5, "")).toMatch(/rende 2,5 porções/);
     expect([fraseDaPorcao(1, "x"), fraseDaPorcao(0.5, "x"), fraseDaPorcao(undefined, "x")]).toEqual(["", "", ""]);

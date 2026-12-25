@@ -98,7 +98,7 @@ describe("cadastro do produto, preço sugerido", () => {
     await abrir();
     expect(quadro()).toHaveTextContent("Preço sugeridoR$ 14,50");
     expect(quadro()).toHaveTextContent(
-      "A ficha técnica rende 8 porções: o custo e o preço são de uma só. Se você vende a receita inteira, como uma pizza, o rendimento certo é 1. Peça ao administrador para corrigir a ficha técnica.",
+      "A ficha técnica rende 8 porções: o custo e o preço são de uma só. Se você vende a receita inteira, como uma pizza, o rendimento certo é 1: nesse caso, peça ao administrador para corrigir a ficha técnica.",
     );
     // Também quando o preço já cabe: é a pizza inteira de R$ 60,00 que "pode custar R$ 14,50".
     fireEvent.change(campoPreco(), { target: { value: "60" } });

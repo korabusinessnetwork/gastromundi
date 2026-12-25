@@ -33,8 +33,17 @@ describe("lerBaseDoPreco", () => {
     sb.current.setTableResult("produto_grupos", { data: [{ produto_id: 3 }, { produto_id: 3 }], error: null });
     expect(await lerBaseDoPreco("t1")).toEqual({ data: { fichas: [FICHA], limite: 30, combosNoLugar: [combo], comOpcoes: [2], comComplementos: [3, 3] }, error: null });
     // Preso ao mesmo token da leitura já conferida, como as outras.
-    expect(passos("produto_grupos").map(([metodo]) => metodo)).toEqual(["select", "setHeader"]);
+    expect(passos("produto_grupos").map(([metodo]) => metodo)).toEqual(["select", "order", "range", "setHeader"]);
     expect(passos("combos")).toEqual(expect.arrayContaining([["select", "nome, preco_total, item_principal_id"], ["eq", "ativo", true], ["eq", "modo", "substituir"]]));
+  });
+
+  it("a loja com mais de mil ligações lê todas as páginas: cortada, parte dos produtos ficaria sem o aviso", async () => {
+    const pagina = (n, id) => Array.from({ length: n }, () => ({ produto_id: id }));
+    let lidas = 0;
+    sb.current.setTableHandler("produto_grupos", () => ({ data: lidas++ === 0 ? pagina(1000, 7) : pagina(3, 8), error: null }));
+    const { data } = await lerBaseDoPreco("t1");
+    expect(data.comComplementos).toHaveLength(1003);
+    expect(passos("produto_grupos").filter(([m]) => m === "range")).toEqual([["range", 0, 999], ["range", 1000, 1999]]);
   });
 
   it("quem nunca escolheu o custo máximo, ou tem um que não vale, fica sem ele", async () => {

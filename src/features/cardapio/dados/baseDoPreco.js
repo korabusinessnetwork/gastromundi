@@ -6,6 +6,7 @@
 
 import { supabase } from "@/lib/supabase";
 import { lerConfig } from "@/lib/dados/mudarConfig";
+import { lerEmPaginas } from "@/lib/dados/paginacao";
 
 const FICHAS = "fichas_tecnicas";
 const CUSTO_MAXIMO = "cmv_maximo";
@@ -30,7 +31,7 @@ export async function lerBaseDoPreco(tenantId) {
     const [combos, opcoes, complementos] = await Promise.all([
       nestaSessao(supabase.from("combos").select("nome, preco_total, item_principal_id").eq("ativo", true).eq("modo", "substituir")),
       nestaSessao(supabase.from("grupos_escolha").select("produto_id").not("produto_id", "is", null)),
-      nestaSessao(supabase.from("produto_grupos").select("produto_id")),
+      lerEmPaginas((de, ate) => nestaSessao(supabase.from("produto_grupos").select("produto_id").order("id").range(de, ate))),
     ]);
     const erro = combos.error ?? opcoes.error ?? complementos.error;
     if (erro) return { data: null, error: erro };

@@ -75,7 +75,7 @@ describe("Ficha Técnica, preço sugerido", () => {
     expect(quadro()).not.toHaveTextContent("rende");
     fireEvent.change(screen.getByPlaceholderText("1"), { target: { value: "8" } });
     expect(quadro()).toHaveTextContent(
-      "A ficha técnica rende 8 porções: o custo e o preço são de uma só. Se você vende a receita inteira, como uma pizza, o rendimento certo é 1. Corrija no campo Rendimento, no começo desta janela.",
+      "A ficha técnica rende 8 porções: o custo e o preço são de uma só. Se você vende a receita inteira, como uma pizza, o rendimento certo é 1: nesse caso, corrija no campo Rendimento, no começo desta janela.",
     );
   });
 

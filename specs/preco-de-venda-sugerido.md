@@ -214,6 +214,13 @@ segundos, que é o tempo de o supabase-js repetir a leitura.
 Lint e build limpos. Sem migration, sem banco. Suíte inteira: 738 arquivos, 12238 testes, 12237 verdes. O que falhou é o mesmo teste
 instável do delivery citado acima ("lê o porquê no pagamento"), que passou rodado sozinho.
 
+## Acertos da integração (2026-12-25)
+A última revisão aprovou e deixou quatro pontos menores. Entraram os quatro, com teste visto falhando antes: a releitura dos produtos
+que falhou é tentada de novo ao fechar e ao abrir a janela, mesmo com a dúvida já resolvida; o registro da gravação cuja resposta se
+perdeu leva sempre a ressalva, também quando o preço é lido na hora, porque o valor sugerido é igual para todos e outra pessoa podia já
+ter posto o mesmo; a frase da ficha que rende mais de uma porção só manda corrigir "nesse caso", o de quem vende a receita inteira; e
+os produtos com complementos do cardápio online são lidos em páginas, sem o teto de linhas da API.
+
 ## Resíduos (registrados, fora deste item)
 1. **Combo** não tem preço sugerido. O custo dele soma vários produtos, subprodutos sem ficha e escolhas.
 2. **O Salvar do cadastro continua gravando o produto inteiro**, sem conferir se outro aparelho mudou o preço, o nome ou a unidade

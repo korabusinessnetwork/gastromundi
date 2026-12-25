@@ -154,7 +154,8 @@ describe("useMudarPreco", () => {
     it("ela tinha entrado: lê o preço na hora, registra, atualiza os produtos e dá como mudado", async () => {
       cairInternet({ entrou: true });
       expect(await mudar(await montar(), 19.9)).toEqual({ ok: true, precoAgora: 19.9, telaEmDia: true });
-      expect(registros()).toEqual(["Preço de Misto quente mudou de R$ 14,00 para R$ 19,90"]);
+      // Com ressalva: outra pessoa podia já ter posto o mesmo valor, que é o sugerido a todos.
+      expect(registros()).toEqual([COM_RESSALVA]);
       expect(recarregarProdutos).toHaveBeenCalledTimes(1);
     });
 
@@ -162,6 +163,24 @@ describe("useMudarPreco", () => {
       cairInternet({ entrou: true });
       recarregarProdutos = vi.fn(async () => ({ error: SEM_RESPOSTA }));
       expect(await mudar(await montar(), 19.9)).toEqual({ ok: true, precoAgora: 19.9, telaEmDia: false });
+    });
+
+    it("os produtos não se atualizaram: tenta de novo ao fechar e ao abrir a janela, até conseguir", async () => {
+      cairInternet({ entrou: true, leituras: 1 });
+      recarregarProdutos = vi.fn(async () => ({ error: SEM_RESPOSTA }));
+      const antes = await montar();
+      await mudar(antes, 19.9);
+      await antes.fechar();
+      expect(registros()).toEqual([COM_RESSALVA]);
+      expect(recarregarProdutos).toHaveBeenCalledTimes(1);
+      const meio = await montar();
+      expect(recarregarProdutos).toHaveBeenCalledTimes(2);
+      recarregarProdutos.mockImplementation(async () => ({ error: null }));
+      await meio.fechar();
+      expect(recarregarProdutos).toHaveBeenCalledTimes(3);
+      await montar();
+      expect(recarregarProdutos).toHaveBeenCalledTimes(3);
+      expect(registros()).toHaveLength(1);
     });
 
     it("ela não tinha entrado: diz que não mudou, e o mesmo preço posto depois por outra pessoa não sai com este nome", async () => {
