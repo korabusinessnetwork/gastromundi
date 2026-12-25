@@ -56,6 +56,8 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Pedido de retirada não tem mais entregador nem corrida: o cartão não oferece escolher, e o Pagamento dos entregadores não conta a retirada." },
       { tipo: "corrigido", texto: "O Histórico de ações mostra as mudanças do delivery com o nome Delivery, e dá para filtrar só elas." },
       { tipo: "melhoria", texto: "Na aba Cardápio do Delivery, quem não é da gerência vê um aviso de que só a gerência muda o cardápio online." },
+      { tipo: "melhoria", texto: "As abas Entrega e taxas e Complementos do Delivery também avisam, para quem não é da gerência, que só a gerência muda o que está ali, e deixam de pedir para desligar, criar ou editar o que essa pessoa não pode mexer." },
+      { tipo: "corrigido", texto: "Começar o preparo de um pedido agendado aparece no Histórico de ações como as outras etapas do delivery, com o número do pedido, o nome e o cargo de quem começou." },
       { tipo: "corrigido", texto: "A confirmação de cancelar um pedido do delivery cabe inteira no cartão." },
       { tipo: "corrigido", texto: "A janela do produto no Delivery mostra os erros em português do dia a dia. Se a internet cair no meio do cadastro, o Salvar seguinte não cria o produto repetido, e se só a foto falhar, o produto entra no cardápio do delivery e a tela avisa da foto." },
       { tipo: "corrigido", texto: "Um usuário criado com o login delivery não esconde mais as comandas do salão." },
