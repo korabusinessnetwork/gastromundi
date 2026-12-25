@@ -1583,3 +1583,176 @@ código:
 - **O update e o delete sem linha pela mensalidade** continuam com a frase de acesso (ponto 4): o banco não dá erro
   nenhum nesses casos, e não há como saber o motivo sem outra leitura. Sair e entrar de novo leva à tela da assinatura
   bloqueada.
+
+## Reteste 3 pela tela
+Ajuste da revisão da rodada 300 (branch `integ-r3-acesso-ajuste-a`, por cima do 2ffeb411 da `integracao-qa-2412`).
+Achado novo do reteste 3 pela tela no espelho local (commit 323ca85b), confirmado duas vezes por um verificador
+independente: com o gerente rebaixado a caixa no Cadastro de Produtos e com o administrador rebaixado na matriz. Sem
+migration e sem cenário de banco; nada foi lido nem testado em produção, e as migrations da branch não foram tocadas.
+
+### O que mudou
+- **O aviso de cargo mudado sumia com um F5 (menor).** Prints do verificador
+  (`/tmp/claude-0/s/870365890291/scratchpad/qa/acesso-reteste3-verificacao/shots/`): `v1-02-gil-4s-apos-salvar.png`
+  mostra "Seu cargo mudou para Caixa. Algumas telas saíram do seu menu." na Frente de Caixa, e
+  `v1-03-gil-9s-depois-do-f5.png` e `v3-02-gil-8s-depois-do-f5.png`, a mesma tela depois do F5, como caixa e com o menu
+  menor, sem o aviso e sem ninguém ter tocado em Entendi. Conferido no código do 2ffeb411: o aviso morava só no
+  `useState` do `SessaoProvider` (`avisoDeAcesso`), e a abertura da página (`restaurar`) relê o cadastro e põe o cargo
+  novo na sessão sem nunca pôr o aviso de volta. O F5 não encerra a sessão (`kora_session` segue no sessionStorage),
+  mas apagava a explicação, contra a Decisão "O aviso fica até Entendi", que lista o que o apaga: o fim da sessão e o
+  próximo login. Os 12 testes novos de integração, escritos antes do código, falham todos com o `SessaoProvider.jsx`
+  do 2ffeb411 pelo mesmo motivo: depois do F5 o aviso é `null`.
+- **A correção.** O aviso de cargo ou de telas mudadas passa a ficar guardado na aba, no sessionStorage, com a chave
+  `kora.aviso-de-acesso.v1` (`src/features/usuarios/regras/avisoDeAcessoGuardado.js`, novo). Guarda quatro campos: a
+  frase (`mensagem`), o cargo novo (`cargo`), a conta do login (`conta`, o `auth_id`) e o estabelecimento
+  (`estabelecimento`). A releitura do cadastro que mostra o aviso o guarda (`mostrarAvisoDeAcesso`, em
+  `conferirMeuCadastro`). Ele volta (`retomarAvisoGuardado`) quando uma releitura do cadastro confirma o cargo: a da
+  abertura da página com internet (o F5) e a de quando a internet volta, depois de uma abertura sem internet. Só volta
+  se a conta, o estabelecimento e o cargo relido forem os guardados; se não forem, sai da aba e não aparece. O Entendi,
+  o Sair e o login apagam o aviso da tela e da aba (`apagarAvisoDeAcesso`), e todo fim de sessão (`encerrarSessao`) o
+  tira da aba, com ou sem alguém em uso. O aviso do cadastro desligado não é guardado.
+
+### O motivo do spec irmão não vale aqui
+O `specs/aviso-fixo-ate-entendi.md` deixa "Guardar o aviso fixo entre recargas da página" em Fora de escopo, sem dar
+motivo: é um corte de escopo daquele item, e não uma regra. Os avisos dele contam um acontecimento que passou (o fiado
+que não entrou na conta do cliente, o pedido do celular que não saiu na produção). O aviso de cargo mudado explica um
+estado que continua depois do F5: a pessoa segue com o menu menor, e o F5 é justamente o que ela tenta quando o menu
+muda sem ela entender. A decisão desta rodada é que ele fica até o Entendi, e nada no spec irmão impede guardá-lo.
+
+### Arquivos do ajuste
+- `src/features/usuarios/regras/avisoDeAcessoGuardado.js` (novo) e `avisoDeAcessoGuardado.test.js` (novo, 9 testes).
+- `src/context/SessaoProvider.jsx` (só o aviso de acesso: guardar, retomar e apagar) e
+  `src/context/AppContext.acessoMudado.test.jsx` (12 testes novos, no bloco "o aviso de cargo mudado sobrevive ao F5").
+- `src/features/usuarios/componentes/AvisoAcessoMudado.jsx` (só o comentário do componente).
+- `docs/03_REGRAS_DE_NEGOCIO/PDV.md` (o parágrafo do aviso de cargo mudado) e esta seção.
+
+### Critérios de aceite do reteste 3 pela tela
+67. **O F5 com o aviso de cargo mudado à vista traz o aviso de volta, na mesma tela, com o cargo novo, e de F5 em F5
+    até o Entendi.** **Prova:** `AppContext.acessoMudado.test.jsx`, "o F5 com o aviso à vista traz o aviso de volta, na
+    mesma tela, com o cargo novo" (o gerente rebaixado a caixa, dois F5 seguidos; antes: o aviso `null` depois do
+    primeiro F5).
+68. **A aba guarda só a frase, o cargo novo, a conta e o estabelecimento: nada de token, e-mail, nome de login, nome ou
+    permissão, e nada no localStorage.** **Prova:** o mesmo arquivo, "a aba guarda só a frase, o cargo novo e de quem
+    é..." (as chaves do que foi guardado são exatamente as quatro, o valor não contém o token guardado, `@`, o login
+    `"gerente-a"`, o nome nem permissões, e nenhum valor do localStorage tem a frase; antes: nada guardado), e
+    `avisoDeAcessoGuardado.test.js`, "guarda só a frase, o cargo novo, a conta e o estabelecimento" (o que vier a mais,
+    como token, e-mail e permissões, fica de fora).
+69. **O Entendi tira o aviso da tela e da aba, antes ou depois de um F5: o F5 seguinte não o traz.** **Prova:** o
+    mesmo arquivo, "Entendi tira o aviso da aba também: o F5 seguinte não o traz de volta" e "o Entendi antes de
+    qualquer F5 também vale: o F5 não traz o aviso".
+70. **Outro login na mesma aba não vê o aviso de quem estava, do mesmo estabelecimento ou de outro, nem depois do F5;
+    e o aviso de outra conta que sobrasse na aba não aparece, mesmo com o cargo igual.** **Prova:** o mesmo arquivo,
+    "outro login na mesma aba não vê o aviso de quem estava, nem depois do F5" (o garçom do A entra sem o Sair), "o
+    login de outro estabelecimento na mesma aba também não vê o aviso" (o administrador do B) e "o aviso guardado de
+    outra conta não aparece para quem está na aba, mesmo com o cargo igual" (o aviso do gerente posto de volta na aba
+    à mão, com o garçom do A também rebaixado a caixa: só a conta difere); `avisoDeAcessoGuardado.test.js`, "não volta
+    para outro login" e "não volta para outro estabelecimento".
+71. **O Sair e o fim da sessão por outro caminho tiram o aviso da aba: a mesma pessoa, entrando de novo, não o vê.**
+    **Prova:** o mesmo arquivo, "o Sair leva o aviso guardado junto: a mesma pessoa, entrando de novo, não o vê" (o
+    gerente do A entra de novo, ainda caixa: sem o Sair apagar a aba, a conta, o estabelecimento e o cargo bateriam) e
+    "o fim da sessão por outra aba também apaga o aviso guardado"; os testes do ajuste da revisão (o SIGNED_OUT e a
+    saída feita em outra aba) continuam passando.
+72. **O cargo que mudou de novo antes do F5 não traz o aviso guardado: ele sai da aba, e a sessão fica com o cargo
+    relido.** **Prova:** o mesmo arquivo, "o cargo que mudou de novo (a garçom) antes do F5..." e "o cargo que mudou de
+    novo (de volta a gerente) antes do F5..." (primeiro um F5 com o mesmo cargo traz o aviso, depois o administrador
+    muda o cargo e o F5 seguinte não traz "Seu cargo mudou para Caixa"); `avisoDeAcessoGuardado.test.js`, "não volta
+    quando a releitura traz outro cargo".
+73. **Aberta sem internet, a aba não traz o aviso sem a releitura; quando a internet volta, a releitura confirma o
+    cargo e o aviso volta.** **Prova:** o mesmo arquivo, "o F5 sem internet não traz o aviso sem a releitura; quando a
+    internet volta, a releitura confirma o cargo e ele volta".
+74. **O navegador sem armazenamento e o conteúdo que não é um aviso guardado por aqui não quebram a tela nem mostram
+    texto estranho.** **Prova:** `avisoDeAcessoGuardado.test.js`, "o que não é um aviso guardado por aqui não aparece,
+    e sai da aba", "o navegador sem armazenamento não quebra a tela" e "sem conta, sem cargo ou sem frase não guarda
+    nada".
+75. **O `PDV.md` diz que o F5 não apaga o aviso, o que fica guardado, para quem ele volta, o cargo que mudou de novo, a
+    abertura sem internet e que o aviso do cadastro desligado não é guardado.** **Prova:** leitura;
+    `travessaoGuard.test.js` e `emojiGuard.test.js` na suíte.
+
+### Os testes vistos falhando antes do reteste 3 pela tela
+Os testes foram escritos antes do código e rodados com o código do 2ffeb411: os 12 novos de
+`AppContext.acessoMudado.test.jsx` falharam e os 16 de antes passaram
+(`/tmp/claude-0/s/870365890291/scratchpad/aj-r3-acesso/vermelho-base-primeiro.txt`). Para a prova final, a minha
+versão de `SessaoProvider.jsx` foi guardada fora do repositório, a do 2ffeb411 foi posta com
+`git show 2ffeb411:src/context/SessaoProvider.jsx`, o arquivo de teste rodou e a minha versão voltou (conferida com
+`cmp`); nenhum `git stash`. Saída em `/tmp/claude-0/s/870365890291/scratchpad/aj-r3-acesso/vermelho-final.txt`: 12
+falhas e 16 passando. Nove param na primeira conferência depois do F5 ("received value must be a Node. Received has
+type: Null", o aviso que sumiu); dois ("a aba guarda..." e "o Entendi antes de qualquer F5...") param em "expected []
+to have a length of 1 but got +0" (nada guardado na aba); o da volta da internet para no fim, com o aviso `null`
+depois da releitura. `avisoDeAcessoGuardado.test.js` falha na
+importação sem o módulo novo.
+
+Para ver que cada teste cobra a sua regra, e não só o F5, a minha versão foi trocada por uma versão com uma regra a
+menos de cada vez, e restaurada depois (conferida com `cmp`):
+- sem conferir o cargo guardado: falham só os 2 do cargo que mudou de novo;
+- sem conferir a conta: falha só "o aviso guardado de outra conta não aparece...";
+- o Entendi sem tirar da aba: falham só os 2 do Entendi;
+- o fim da sessão sem tirar da aba: falha só "o fim da sessão por outra aba...";
+- o Sair e o fim da sessão sem tirar da aba: falham o do Sair e o do fim da sessão;
+- o login e o fim da sessão sem tirar da aba: falham o do outro login e o do fim da sessão.
+
+### Decisões do reteste 3 pela tela
+- **Na aba (sessionStorage), e não no localStorage.** O sessionStorage é desta aba e morre com ela, como a sessão
+  `kora_session`; o localStorage é de todas as abas, e outra aba pode estar com outra conta.
+- **O que fica guardado vai um pouco além de "só o que a tela mostra", e com motivo.** O pedido era guardar só o que a
+  tela mostra (o cargo novo). Ficam a frase e o cargo novo, que são o que a tela mostra, e mais a conta (o `auth_id`
+  do login, que a sessão da aba já guarda em `kora_session`) e o estabelecimento (o id que vem no login). Sem esses
+  dois ids, "só volta para o mesmo login e o mesmo estabelecimento" dependeria de todo caminho de saída lembrar de
+  apagar a aba; com eles, o aviso de outra conta não aparece nem se um caminho esquecer, e o teste "o aviso guardado
+  de outra conta não aparece..." prova isso (falha sem a conferência da conta). Os dois são identificadores, e não
+  credencial: nenhum token, senha, e-mail, nome de login, nome ou permissão. A alternativa, prender o aviso ao relógio
+  da sessão dentro de `kora_session`, mexeria em `src/utils/session.js`, fora do território deste ajuste.
+- **A frase é guardada, e não refeita.** A parte do menu ("Algumas telas saíram do seu menu.") vem da comparação com a
+  tela de antes, que o F5 perde; só o cargo não basta para refazê-la.
+- **O aviso só volta depois de uma releitura do cadastro, e não na primeira pintura.** Mostrar o guardado antes da
+  releitura faria a frase do cargo de antes piscar na tela quando o cargo mudou de novo. A abertura sem internet não
+  relê o cadastro, e o aviso espera a releitura de quando a internet volta (critério 73). A renovação do login, de hora
+  em hora, também passa por `retomarAvisoGuardado`: com o aviso na tela é nada; com o Entendi já tocado, a aba está
+  vazia e nada volta.
+- **Comparar só o cargo, como pedido.** As permissões não são guardadas (a mesma regra do que fica guardado); o cargo
+  basta para saber se a frase ainda é verdade.
+- **O F5 não faz um aviso novo.** Quando o cargo mudou de novo antes do F5, o guardado sai e vale o cargo relido, sem
+  outra frase: a abertura da página nunca comparou o cargo de antes com o relido, e continua sem comparar (Resíduos
+  abaixo).
+- **O aviso do cadastro desligado não é guardado.** Ele aparece na tela de login, depois do fim da sessão: não há
+  sessão a que prendê-lo, e guardá-lo o mostraria a quem abrisse o login depois na mesma aba, num PDV dividido. Quem
+  tenta entrar de novo lê "Usuário não encontrado ou inativo."
+- **Todo fim de sessão tira o aviso da aba, com ou sem alguém em uso.** Na tela, o aviso só sai do estado com alguém em
+  uso, porque o SIGNED_OUT da saída do cadastro desligado chega depois do aviso dele (ajuste da revisão, ponto 7). Na
+  aba não há esse caso: o do desligado nunca é guardado.
+
+### Edge cases do reteste 3 pela tela
+- **A aba duplicada.** O navegador copia o sessionStorage para a aba nova, com a sessão e o aviso: as duas mostram o
+  aviso até o Entendi de cada uma, como as duas seguem com a mesma sessão.
+- **Só as telas mudaram, sem mudar o cargo** ("O administrador mudou o seu acesso. ..."). Se o administrador desfez a
+  mudança antes do F5, o aviso volta assim mesmo, porque o cargo é o mesmo; a frase continua verdade sobre o que
+  aconteceu, e o menu na tela é o relido.
+- **O navegador sem sessionStorage** (bloqueio, modo privado de alguns aparelhos): o aviso funciona como antes, só na
+  tela, e o F5 o apaga.
+- **O teto de 8 horas e a inatividade** encerram a sessão, e o aviso sai da aba com ela.
+
+### Por que a tela continua intuitiva
+O aviso diz por que o menu mudou e fica até a pessoa dizer que entendeu. O F5, que é a primeira coisa que muita gente
+tenta quando o menu muda sem explicação, não apaga mais a explicação; e ela nunca aparece para outra pessoa que entra
+na mesma aba, nem depois de o cargo mudar de novo, quando já não seria verdade.
+
+### Resíduos do reteste 3 pela tela
+- **O cargo que muda e o F5 antes de qualquer releitura com a tela aberta.** Quando o administrador muda o cargo e a
+  pessoa aperta F5 antes de a releitura acontecer (a renovação do login, uma gravação recusada), a abertura põe o cargo
+  novo sem frase nenhuma, como antes desta rodada: ela nunca comparou o cargo de antes do F5 com o relido. O mesmo vale
+  para o cargo que mudou de novo depois de um aviso (critério 72). Dizer o cargo novo também nesse caso pede comparar,
+  na abertura, a sessão da aba com o cadastro relido, com cuidado com a matriz por cargo que não pôde ser lida (que
+  daria um aviso falso de telas mudadas); fica para um item próprio.
+
+### Resultado do build do reteste 3 pela tela
+- **Testes novos: 21.** 12 em `AppContext.acessoMudado.test.jsx` (todos vistos falhando com o `SessaoProvider.jsx` do
+  2ffeb411) e 9 em `avisoDeAcessoGuardado.test.js` (o módulo é novo; sem ele, o arquivo falha na importação).
+- `npm run lint`: limpo.
+- `npm test`: 794 arquivos e 12981 testes; 12978 passaram e 3 falharam com a máquina carregada pelos três ajustes em
+  paralelo (carga perto de 12): dois estouraram o tempo de 5 s (`manuaisRotulosGuard.test.js` e um teste de
+  `src/pages/delivery/ProdutoModal.test.jsx`) e um de `src/features/relatorios/desktop/DeliveryReport.test.jsx` ("sem
+  conseguir ler os pedidos, também") recebeu `{ falhou: false }` na última exportação. Nenhum dos três toca na sessão
+  nem neste ajuste. Rodados de novo sozinhos, os três arquivos passaram (78 de 78), e o do Delivery passou mais três
+  vezes seguidas (22 de 22 em cada).
+- `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
+- Sem banco: nenhuma migration nem cenário mudou, e nenhum banco foi aberto neste ajuste; nada foi lido nem testado em
+  produção.
+- Nenhum servidor Vite nem de teste foi aberto neste ajuste; o espelho local (portas 54322 e 4173) não foi tocado.

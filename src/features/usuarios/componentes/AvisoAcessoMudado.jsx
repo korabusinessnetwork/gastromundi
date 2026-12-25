@@ -113,7 +113,9 @@ function useLugarLivre(ativo, ref) {
  * foi desmontada quando a rota protegida a manda para outra, e a frase tem de
  * aparecer na tela seguinte, seja ela a primeira que o cargo novo abre, seja o
  * login (o cadastro desligado). Fica até a pessoa tocar em Entendi; não some
- * sozinho, porque quem estava atendendo pode não ter olhado para a tela.
+ * sozinho, porque quem estava atendendo pode não ter olhado para a tela. O de cargo
+ * mudado também não some com o F5: a sessão o guarda na aba
+ * (avisoDeAcessoGuardado.js, reteste 3 pela tela).
  *
  * Por que é intuitivo: uma frase diz o que aconteceu, com o nome do cargo novo,
  * e explica por que o menu e a tela mudaram; o único botão só tira o aviso. E

@@ -119,7 +119,13 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
   telas mudaram, sem mudar o cargo, a frase é "O administrador mudou o seu acesso.", seguida do que mudou no menu. O
   cadastro desligado leva ao login com "Seu acesso a este estabelecimento foi desligado. Para voltar a entrar, fale com
   o administrador." O aviso fica até a pessoa tocar em "Entendi" e some quando a sessão termina: no Sair, na saída feita
-  em outra aba e no próximo login. Fica no alto da tela; quando outro aviso está ali, vai para o lugar livre mais perto:
+  em outra aba e no próximo login. O F5 não o apaga (reteste 3 pela tela): o de cargo ou de telas mudadas fica guardado
+  nesta aba do navegador, só com a frase, o cargo novo e de quem é (nada de senha, token, e-mail ou permissão), e volta
+  depois do F5 para a mesma pessoa, no mesmo estabelecimento, quando a releitura do cadastro traz o mesmo cargo. Se o
+  cargo mudou de novo antes do F5, a frase guardada não volta, e vale o cargo relido. Outra pessoa que entra na mesma
+  aba nunca vê o aviso de quem estava. Aberta sem internet, a aba não relê o cadastro e o aviso espera: volta quando a
+  internet voltar e a releitura confirmar o cargo. O aviso do cadastro desligado, que aparece na tela de login, não é
+  guardado: a sessão já terminou, e a tela de login é de quem vier depois. Fica no alto da tela; quando outro aviso está ali, vai para o lugar livre mais perto:
   desce para baixo dos avisos do alto (o pedido novo do delivery, a internet que voltou, a carga que falhou) ou vai para
   o lado das vendas guardadas e do selo delas, e foge também do aviso do PDV que estiver à vista. Fica inteiro na tela.
   Nas telas pequenas, sem lugar livre, cobre só o texto de outro aviso; em três casos de tela muito pequena com quase

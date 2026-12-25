@@ -29,6 +29,7 @@ import { separarCampos, COLUNAS_ESCRITA_USERS } from "@/lib/camposPermitidos";
 import AvisoSessao from "@/components/shared/AvisoSessao";
 import AvisoAcessoMudado from "@/features/usuarios/componentes/AvisoAcessoMudado";
 import { avisoDoAcessoMudado, ACESSO_DESLIGADO } from "@/features/usuarios/regras/acessoMudado";
+import { guardarAvisoDeAcesso, avisoDeAcessoQueVolta, esquecerAvisoDeAcesso } from "@/features/usuarios/regras/avisoDeAcessoGuardado";
 import {
   saveSession, loadSession, clearSession, lerSessao, tokenDeOutraConta, atualizarUsuarioSessao, msRestantesDaSessao, esquecerTokenAuthLocal, lerTokenAuthLocal, lerContaDoTokenLocal, tokenLocalDoEstabelecimento, marcarSaida, esquecerSaida, saidaPelaMetade, aoSairEmOutraAba, perfilInativoConfirmado, outraAbaEmUso, esquecerAtividade, getAttempts, setAttempts, clearAttempts, MAX_ATTEMPTS, LOCKOUT_MS, AVISO_INATIVIDADE_MS
 } from "@/utils/session";
@@ -218,7 +219,28 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // em uso), e não só o Sair e o login: a frase de quem saiu por outra aba ficava
   // na tela de login de quem vem depois. A do cadastro desligado é posta depois
   // do fim da sessão, que é justamente o que ela explica, e fica até o próximo login.
+  // Reteste 3 pela tela: o aviso de cargo mudado também fica guardado na aba
+  // (avisoDeAcessoGuardado.js), porque o F5 o apagava sem ninguém tocar em Entendi.
+  // Volta só para a mesma conta, no mesmo estabelecimento, quando a releitura do
+  // cadastro traz o mesmo cargo. O do cadastro desligado não é guardado: a sessão já
+  // terminou, e a tela de login é de quem vier depois.
   const [avisoDeAcesso, setAvisoDeAcesso] = useState(null);
+  const mostrarAvisoDeAcesso = (mensagem, quem) => {
+    setAvisoDeAcesso(mensagem);
+    guardarAvisoDeAcesso({ ...quem, mensagem });
+  };
+  // O Entendi, o Sair e o login.
+  const apagarAvisoDeAcesso = () => {
+    setAvisoDeAcesso(null);
+    esquecerAvisoDeAcesso();
+  };
+  // A releitura do cadastro confirma o aviso guardado: o mesmo cargo o traz de
+  // volta (ou o deixa como está); outro cargo, outra conta ou outro estabelecimento
+  // o tiram da aba.
+  const retomarAvisoGuardado = (quem) => {
+    const guardado = avisoDeAcessoQueVolta(quem);
+    if (guardado) setAvisoDeAcesso(guardado);
+  };
   useInatividade(currentUser ? (currentUser.id ?? currentUser.username) : null, logoutCallback, aoAvisarSessao);
 
   // Teto absoluto da sessão: 8 horas contadas do login. O `lerSessao` só é
@@ -287,6 +309,8 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     naTelaRef.current = null;
     setCurrentUser(null);
     clearSession();
+    // O aviso guardado é da sessão que terminou, com ou sem alguém em uso.
+    esquecerAvisoDeAcesso();
     esquecerAtividade();
     setUsersLocal(semLinhas);
     setTenantLocal(null);
@@ -400,9 +424,13 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
           ? usuario
           : cadastroRelidoSemMatriz({ relido: usuario, naTela, matrizCarregada: matrizCarregadaRef.current });
         // Rodada 300: o cargo ou as telas mudaram, e a tela seguinte diz por quê.
+        // Sem mudança, o aviso guardado na aba volta se o cargo relido for o dele
+        // (a abertura sem internet, que não releu o cadastro; reteste 3 pela tela).
         const aviso = avisoDoAcessoMudado(naTela, relido);
         aplicarMeuCadastro(relido);
-        if (aviso) setAvisoDeAcesso(aviso);
+        const quem = { conta, estabelecimento, cargo: relido.role };
+        if (aviso) mostrarAvisoDeAcesso(aviso, quem);
+        else retomarAvisoGuardado(quem);
         return;
       }
       if (!perfilInativoConfirmado(erro)) return;
@@ -469,6 +497,9 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
           // Preserva o relógio quando esta aba já tem sessão; só carimba um
           // `at` novo quando é aba nova (aí é começo de sessão de verdade).
           if (!atualizarUsuarioSessao(userData)) saveSession(userData);
+          // O F5 com o aviso de cargo mudado à vista: ele volta, se o cargo relido
+          // for o mesmo (reteste 3 pela tela da rodada 300).
+          retomarAvisoGuardado({ conta: session.user.id, estabelecimento: tenantIdRef.current, cargo: userData.role });
           retomarTempoReal();
           await carregarRef.current();
         } else if (loadSession() && (isErroDeRede(erroPerfil) || (typeof navigator !== "undefined" && navigator.onLine === false))) {
@@ -851,8 +882,8 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     clearAttempts(clean);
     tenantIdRef.current = estabelecimentoDoToken(authData.session?.access_token);
     if (matriz) guardarMatriz(matriz);
-    // O aviso de acesso mudado era de quem saiu (rodada 300).
-    setAvisoDeAcesso(null);
+    // O aviso de acesso mudado era de quem saiu (rodada 300), na tela e na aba.
+    apagarAvisoDeAcesso();
     setCurrentUser(userData);
     saveSession(userData);
     retomarTempoReal();
@@ -868,8 +899,9 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // `automatica`: a falta de uso e o teto de 8 horas. Ninguém clicou em Sair.
   const sair = async ({ automatica }) => {
     // Quem tocou em Sair (ou saiu pela inatividade) já não precisa do aviso de
-    // acesso mudado: a tela de login é de quem vem depois (rodada 300).
-    setAvisoDeAcesso(null);
+    // acesso mudado: a tela de login é de quem vem depois (rodada 300). O guardado
+    // na aba sai junto (reteste 3 pela tela).
+    apagarAvisoDeAcesso();
     // Outra aba entrou com outra conta, e o token guardado já é o dela. Com alguém
     // trabalhando lá, só esta aba sai: avisar o servidor encerraria a outra. Sem
     // ninguém (a aba foi fechada sem Sair), poupar o token deixaria o próximo entrar
@@ -1128,7 +1160,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
         totalMs={AVISO_INATIVIDADE_MS}
         onContinuar={() => setAvisoSessaoVisivel(false)}
       />
-      <AvisoAcessoMudado mensagem={avisoDeAcesso} onFechar={() => setAvisoDeAcesso(null)} />
+      <AvisoAcessoMudado mensagem={avisoDeAcesso} onFechar={apagarAvisoDeAcesso} />
       </SessaoContext.Provider>
     </SessaoCargaContext.Provider>
   );
