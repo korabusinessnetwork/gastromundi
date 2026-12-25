@@ -49,15 +49,28 @@ const NAO_SALVOU = "Não deu para salvar. Nada foi gravado, tente de novo.";
 /**
  * O produto novo cadastrado dentro de um grupo de escolha que ficou sem resposta
  * do banco (ajuste 2 da integração). Como na janela do produto, a frase não afirma
- * que nada foi gravado; mas fechar a janela ali perderia o grupo que está sendo
- * montado, e quem confere é a busca do próprio grupo, que mostra a lista relida.
+ * que nada foi gravado.
+ *
+ * Ajuste 3 da integração: o Cadastrar seguinte (ou a releitura que a internet de
+ * volta dispara) confere na lista relida e põe no grupo o produto já gravado, sem
+ * cadastrar de novo (`conferirCadastrosSemResposta`); a frase manda tocar nele. Se a
+ * pessoa cancelar, o produto de cardápio aparece na busca do grupo, com a lista
+ * relida; o Insumo ("Vender também avulso" desligado), não: a busca do grupo
+ * esconde o Insumo, e ele só aparece no Cadastro de Produtos.
  *
  * @param {number} quantos - quantos produtos ficaram sem resposta
+ * @param {{ insumo?: boolean }} [opcoes] - `insumo`: o produto nasce como Insumo
  */
-export function semRespostaNoProdutoDoGrupo(quantos) {
-  return quantos === 1
-    ? `${NAO_SABE_SE_GRAVOU} Procure o nome na busca do grupo antes de cadastrar de novo.`
-    : `Sem internet, não deu para saber se os ${quantos} cadastros foram gravados. Procure os nomes na busca do grupo antes de cadastrar de novo.`;
+export function semRespostaNoProdutoDoGrupo(quantos, { insumo = false } = {}) {
+  const um = quantos === 1;
+  const naoSabe = um ? NAO_SABE_SE_GRAVOU : `Sem internet, não deu para saber se os ${quantos} cadastros foram gravados.`;
+  const toque = um
+    ? "Quando a internet voltar, toque em Cadastrar: se ele já foi gravado, entra no grupo sem repetir."
+    : "Quando a internet voltar, toque em Cadastrar: o que já foi gravado entra no grupo sem repetir.";
+  const seCancelar = insumo
+    ? "Não cancele antes: o que entra como Insumo não aparece na busca do grupo, só no Cadastro de Produtos."
+    : `Se cancelar, procure ${um ? "o nome" : "os nomes"} na busca do grupo antes de cadastrar de novo.`;
+  return `${naoSabe} ${toque} ${seCancelar}`;
 }
 
 /** A recusa pela mensalidade: a do banco, ou a que já passou por `comFraseDaRecusa`. */

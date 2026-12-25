@@ -14,6 +14,10 @@ import { desvincularGrupoProduto, listarBibliotecaGrupos, vincularGrupoProduto }
 import NovoGrupoExtrasInline from "@/features/delivery/desktop/NovoGrupoExtrasInline";
 import { srcDaFoto } from "@/features/delivery/regras/fotoDoDelivery";
 import { fraseDoSalvarDoProduto } from "@/features/delivery/regras/fraseDoProdutoDoDelivery";
+import { conferirCadastrosSemResposta, idsDosProdutos } from "@/features/cardapio/regras/cadastroSemResposta";
+import { fraseDaRecusa } from "@/features/cardapio/regras/recusaDeAcesso";
+import { useRelerProdutos } from "@/features/cardapio/hooks/useRelerProdutos";
+import { isErroDeRede } from "@/lib/offline/rede";
 
 // Modal criar/editar item do delivery.
 // Addon: só a camada de delivery (foto/descrição/disponível/ordem) —
@@ -103,6 +107,13 @@ export default function ModalProduto({
   // o que foi gravado, para gravar de novo só se a pessoa mudou nome, preço ou
   // categoria.
   const produtoCriado = useRef(null);
+  // Ajuste 3 da integração das rodadas 298 a 300: o cadastro do produto novo que
+  // ficou sem resposta do banco pode ter sido gravado. Guarda os ids da lista de
+  // antes dele e o nome e a categoria tentados; o Salvar seguinte relê a lista e,
+  // achando um produto que não estava nela, com o mesmo nome e a mesma categoria,
+  // segue como edição dele, sem chamar o cadastro de novo.
+  const cadastroSemResposta = useRef(null);
+  const { reler } = useRelerProdutos(products, recarregarProdutos);
   // O Salvar que falhou pode ter gravado alguma coisa (o cadastro sem resposta,
   // o produto sem a camada do delivery): fechar a janela relê a lista.
   const relerAoFechar = useRef(false);
@@ -185,10 +196,12 @@ export default function ModalProduto({
     let produtoGravado = false;
     // Nunca o texto do banco ou do navegador na tela: a frase diz o que já foi
     // gravado e o que resolve (fraseDoSalvarDoProduto).
-    const falhou = (erroDaEtapa, etapa, { comoEdicao = false } = {}) => {
+    const falhou = (erroDaEtapa, etapa, { comoEdicao = false, ...doQueFoiGravado } = {}) => {
       setSalvando(false);
       relerAoFechar.current = true;
-      setErro(fraseDoSalvarDoProduto(erroDaEtapa, { etapa, novo: novo && !comoEdicao, produtoGravado }));
+      setErro(fraseDoSalvarDoProduto(erroDaEtapa, {
+        etapa, novo: novo && !comoEdicao, produtoGravado, integrado: ehAddon, ...doQueFoiGravado,
+      }));
     };
 
     // Cria/atualiza o produto em products (este é o cadastro dele).
@@ -198,15 +211,46 @@ export default function ModalProduto({
         price: parseFloat(String(preco).replace(",", ".")),
         category: categoria.trim() || "Delivery",
       };
+      let listaAntes = products;
+      if (novo && !produtoCriado.current && cadastroSemResposta.current) {
+        // O cadastro anterior ficou sem resposta: a lista relida diz se ele foi
+        // gravado. Sem ela, não dá para saber, e o cadastro não é chamado de novo.
+        const { error: erroDaReleitura, produtos } = await reler();
+        if (erroDaReleitura) return falhou(erroDaReleitura, "conferir");
+        const tentativa = cadastroSemResposta.current;
+        cadastroSemResposta.current = null;
+        listaAntes = produtos;
+        const { achados } = conferirCadastrosSemResposta({
+          idsAntes: tentativa.idsAntes,
+          produtos,
+          pendentes: [{ nome: tentativa.nome, categoria: tentativa.categoria }],
+        });
+        const achado = achados[0]?.produto;
+        if (achado) {
+          // É o produto gravado sem resposta: daqui em diante, edição dele. O que
+          // está gravado é o que o banco tem; o Salvar regrava só se mudou.
+          produtoCriado.current = {
+            id: achado.id,
+            payload: { name: achado.name, price: Number(achado.price), category: achado.category },
+          };
+        }
+      }
       if (novo && !produtoCriado.current) {
+        const idsAntes = idsDosProdutos(listaAntes);
         const { data, error } = await addProduct(payload);
-        // Sem resposta, o cadastro pode ter sido gravado: a frase do Cadastro
-        // de Produtos manda conferir a lista, que é relida ao fechar.
-        if (error || !data?.id) return falhou(error ?? {}, "produto");
+        if (error || !data?.id) {
+          // Sem resposta, o cadastro pode ter sido gravado: o Salvar seguinte
+          // confere na lista relida antes de cadastrar de novo.
+          if (error && !fraseDaRecusa(error) && isErroDeRede(error)) {
+            cadastroSemResposta.current = { idsAntes, nome: payload.name, categoria: payload.category };
+          }
+          return falhou(error ?? {}, "produto");
+        }
         produtoCriado.current = { id: data.id, payload };
         logAction(currentUser?.username, "delivery:produto:criar", { msg: `Produto de delivery criado: ${payload.name}`, name: currentUser?.name, role: currentUser?.role });
       } else if (novo) {
-        // O produto novo já foi cadastrado num Salvar anterior que falhou depois.
+        // O produto novo já foi cadastrado num Salvar anterior que falhou depois
+        // (ou foi achado na lista relida, depois de um cadastro sem resposta).
         const antes = produtoCriado.current.payload;
         const mudou = antes.name !== payload.name || antes.price !== payload.price || antes.category !== payload.category;
         if (mudou) {
@@ -223,15 +267,20 @@ export default function ModalProduto({
     }
 
     // Foto: se o dono escolheu uma nova, sobe agora (produto_id já existe).
+    // Ajuste 3 da integração (ponto 7): a foto que falha não segura o resto. A
+    // camada do delivery é gravada com a foto que já estava (nenhuma, no produto
+    // novo), e a frase fala só da foto; o Salvar seguinte tenta a foto de novo.
     let fotoFinal = fotoUrl.trim() || null;
+    let falhaDaFoto = null;
+    let fotoEnviada = false;
     if (fotoFile) {
       const { url, error: eFoto } = await enviarFotoProduto({
         file: fotoFile,
         tenantId: tenant?.id,
         produtoId,
       });
-      if (eFoto) return falhou(eFoto, "foto");
-      fotoFinal = url;
+      if (eFoto) falhaDaFoto = { erro: eFoto, etapa: "foto" };
+      else { fotoFinal = url; fotoEnviada = true; }
     } else if (fotoGaleriaOrigem) {
       // Escolheu da galeria: copia para o slot próprio do produto (independência).
       const { url, error: eCopy } = await copiarFotoParaProduto({
@@ -239,9 +288,11 @@ export default function ModalProduto({
         produtoId,
         origemPath: fotoGaleriaOrigem,
       });
-      if (eCopy) return falhou(eCopy, "galeria");
-      fotoFinal = url;
+      if (eCopy) falhaDaFoto = { erro: eCopy, etapa: "galeria" };
+      else { fotoFinal = url; fotoEnviada = true; }
     }
+    // A foto da galeria é de outro produto: sem a cópia, fica a que já estava.
+    if (falhaDaFoto) fotoFinal = item?.foto_url || null;
 
     // Camada de delivery (sempre). Um upsert por produto: repetir não duplica.
     const { error } = await salvarProdutoDelivery({
@@ -252,7 +303,9 @@ export default function ModalProduto({
       disponivel,
       ordem: item?.ordem ?? 0,
     });
-    if (error) return falhou(error, "delivery");
+    // A foto nova já enviada trocou o arquivo do produto, no mesmo lugar que o
+    // site usa: a frase não diz que nada foi gravado.
+    if (error) return falhou(error, "delivery", { fotoEnviada, fotoFalhou: falhaDaFoto?.etapa ?? false });
 
     // Extras: só o que MUDOU. O produto e a camada de delivery já estão
     // gravados, então uma falha aqui não desfaz o cadastro — avisa e deixa
@@ -271,6 +324,13 @@ export default function ModalProduto({
     }
 
     setSalvando(false);
+    if (falhaDaFoto) {
+      // O resto está gravado; só a foto faltou. A janela fica, com a foto
+      // escolhida, para o Salvar seguinte tentar de novo.
+      relerAoFechar.current = true;
+      const daFoto = fraseDoSalvarDoProduto(falhaDaFoto.erro, { etapa: falhaDaFoto.etapa, novo, produtoGravado, integrado: ehAddon });
+      return setErro(falhouExtra ? `${daFoto} Os extras também não foram ajustados: tente de novo pela aba Complementos.` : daFoto);
+    }
     if (falhouExtra) {
       relerAoFechar.current = true;
       return setErro("O produto foi salvo, mas não deu para ajustar os extras. Tente de novo pela aba Complementos.");

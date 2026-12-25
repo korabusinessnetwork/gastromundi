@@ -258,7 +258,7 @@ export default function FechamentoEntregadores({
             Paga-se apenas a corrida concluída (entregue). Pedidos em rota
             aparecem para acompanhamento e entram no pagamento quando forem
             confirmados. Ao confirmar o pagamento, o valor sai do caixa como
-            uma retirada (sangria) e as corridas ficam marcadas como pagas.
+            uma sangria e as corridas ficam marcadas como pagas.
           </p>
         </div>
       )}

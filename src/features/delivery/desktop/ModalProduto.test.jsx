@@ -6,8 +6,11 @@
 // a resposta se perdeu, ou se o produto foi cadastrado e a foto ou a camada do
 // delivery falharam depois, o próximo Salvar criava um produto repetido. É o
 // defeito que o ajuste da rodada 300 corrigiu na janela do Cadastro de Produtos;
-// aqui vale a mesma frase, e a lista do delivery é relida ao fechar.
+// a lista do delivery é relida ao fechar. Desde o ajuste 3 da integração das
+// rodadas 298 a 300, o produto novo sem resposta tem frase própria e o Salvar
+// seguinte confere na lista relida antes de cadastrar (blocos do fim).
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { useState } from "react";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 
 vi.mock("@/lib/supabase", async () => {
@@ -39,10 +42,16 @@ vi.mock("@/features/delivery/dados/admin", async (original) => ({
 }));
 
 import AbaCardapio from "./AbaCardapio";
+import ModalProduto from "./ModalProduto";
 import { ACESSO_PODE_TER_MUDADO } from "@/features/cardapio/regras/recusaDeAcesso";
 
 const SEM_REDE = { message: "TypeError: Failed to fetch" };
-const SEM_INTERNET_NO_NOVO = "Sem internet, não deu para saber se o cadastro foi gravado. Feche a janela e confira a lista antes de cadastrar de novo.";
+// Ajuste 3 da integração das rodadas 298 a 300 (ponto 6): a frase mandava fechar
+// a janela e conferir a lista, e a lista do Cardápio do delivery não mostra o
+// produto gravado sem a camada do delivery.
+const NAO_SABE = "Sem internet, não deu para saber se o cadastro foi gravado. Deixe a janela aberta e toque em Salvar quando a internet voltar: se ele já foi gravado, o Salvar termina o mesmo produto.";
+const SEM_INTERNET_NO_NOVO = `${NAO_SABE} Fechada a janela, ele pode ficar gravado sem aparecer no cardápio do delivery.`;
+const SEM_INTERNET_NO_NOVO_INTEGRADO = `${NAO_SABE} Se fechar, procure o nome no cardápio e em “Escolher e importar” antes de cadastrar de novo.`;
 const GERENTE = { id: 1, name: "Gil", username: "gil", role: "gerente" };
 
 let props;
@@ -76,7 +85,7 @@ beforeEach(() => {
 });
 
 describe("ModalProduto do Delivery, produto novo sem resposta do banco", () => {
-  it("não mostra o texto do navegador, não afirma que nada foi gravado e manda conferir a lista", async () => {
+  it("não mostra o texto do navegador, não afirma que nada foi gravado e manda deixar a janela aberta e tocar em Salvar", async () => {
     abrirNovo();
     props.addProduct.mockResolvedValue({ data: null, error: SEM_REDE });
     await salvar();
@@ -109,20 +118,23 @@ describe("ModalProduto do Delivery, produto novo sem resposta do banco", () => {
 });
 
 describe("ModalProduto do Delivery, produto cadastrado e a etapa seguinte que falha", () => {
-  it("a foto que falha diz que o produto foi cadastrado, e o Salvar de novo não cria outro", async () => {
+  it("a foto que falha não segura a camada do delivery: o produto entra sem foto, a frase fala só da foto, e o Salvar de novo não cria outro", async () => {
     abrirNovo();
     escolherFoto();
     props.addProduct.mockResolvedValue({ data: { id: 77 }, error: null });
     dados.enviarFotoProduto.mockResolvedValueOnce({ url: null, error: { name: "StorageUnknownError", message: "Failed to fetch" } });
     await salvar();
 
-    expect(screen.getByText("O produto foi cadastrado, mas a foto não foi enviada. Confira a internet e toque em Salvar de novo.")).toBeInTheDocument();
+    // A camada foi gravada sem foto: o produto aparece no cardápio do delivery.
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledTimes(1);
+    expect(dados.salvarProdutoDelivery).toHaveBeenLastCalledWith(expect.objectContaining({ produto_id: 77, foto_url: null }));
+    expect(screen.getByText("O produto entrou no cardápio do delivery, mas a foto não foi enviada. Confira a internet e toque em Salvar de novo.")).toBeInTheDocument();
     expect(textoDaJanela()).not.toMatch(/fetch/i);
 
     await salvar();
     expect(props.addProduct).toHaveBeenCalledTimes(1);
     expect(dados.enviarFotoProduto).toHaveBeenLastCalledWith(expect.objectContaining({ produtoId: 77 }));
-    expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 77, foto_url: "https://fotos/bacon.jpg?v=1" }));
+    expect(dados.salvarProdutoDelivery).toHaveBeenLastCalledWith(expect.objectContaining({ produto_id: 77, foto_url: "https://fotos/bacon.jpg?v=1" }));
     expect(props.aviso).toHaveBeenCalledWith("Produto adicionado ao delivery.", "ok");
     expect(props.recarregar).toHaveBeenCalled();
   });
@@ -154,5 +166,150 @@ describe("ModalProduto do Delivery, produto cadastrado e a etapa seguinte que fa
     await salvar();
     expect(props.addProduct).toHaveBeenCalledTimes(1);
     expect(props.updateProduct).toHaveBeenCalledWith(77, expect.objectContaining({ name: "X-BACON DUPLO" }));
+  });
+});
+
+// Ajuste 3 da integração das rodadas 298 a 300, ponto 6: no produto novo sem
+// resposta do banco, o Salvar continuava ligado e o segundo Salvar chamava o
+// cadastro outra vez (o produto só vira edição quando o cadastro responde com o
+// id). Agora a janela guarda os ids da lista antes do cadastro, e o Salvar
+// seguinte relê a lista: achando um produto que não estava nela, com o mesmo nome
+// e a mesma categoria, segue como edição dele, sem chamar o cadastro.
+describe("ModalProduto do Delivery, o Salvar seguinte a um cadastro sem resposta (ajuste 3 da integração)", () => {
+  const GRAVADO = { id: 88, name: "X-BACON", price: 32, category: "Delivery" };
+  let releituras;
+  function abrirNovoComCatalogo({ ehAddon = false, inicial = [], leituras = [] } = {}) {
+    props = {
+      isAdmin: true, ehAddon, carregando: false, itens: [], faltamImportar: [], linhas: [],
+      tenant: { id: "t1", slug: "loja" }, currentUser: GERENTE, vitrine: null, recarregarVitrine: vi.fn(),
+      addProduct: vi.fn(), updateProduct: vi.fn(() => Promise.resolve({ error: null })),
+      aviso: vi.fn(), recarregar: vi.fn(() => Promise.resolve()),
+    };
+    releituras = vi.fn();
+    function Tela() {
+      const [products, setProducts] = useState(inicial);
+      const recarregarProdutos = async () => {
+        releituras();
+        const leitura = leituras.shift() ?? {};
+        if (leitura.error) return { error: leitura.error };
+        if (leitura.lista) setProducts(leitura.lista);
+        return { error: null };
+      };
+      return <AbaCardapio {...props} products={products} recarregarProdutos={recarregarProdutos} />;
+    }
+    render(<Tela />);
+    fireEvent.click(screen.getAllByRole("button", { name: /Novo produto/ })[0]);
+    fireEvent.change(screen.getByPlaceholderText("Ex: X-Salada"), { target: { value: "X-Bacon" } });
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "32" } });
+  }
+
+  it("acha na lista relida o produto gravado sem resposta e termina o mesmo produto, sem cadastrar de novo", async () => {
+    abrirNovoComCatalogo({ leituras: [{ lista: [GRAVADO] }] });
+    props.addProduct.mockResolvedValue({ data: null, error: SEM_REDE });
+    await salvar();
+    // Só o começo, que a frase de antes também tinha: o teste prova o comportamento.
+    expect(screen.getByText(/^Sem internet, não deu para saber/)).toBeInTheDocument();
+
+    await salvar();
+
+    expect(props.addProduct).toHaveBeenCalledTimes(1);
+    expect(releituras).toHaveBeenCalled();
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 88 }));
+    // Nome, preço e categoria são os que já estão gravados: nada a regravar.
+    expect(props.updateProduct).not.toHaveBeenCalled();
+    expect(props.aviso).toHaveBeenCalledWith("Produto adicionado ao delivery.", "ok");
+  });
+
+  it("no integrado, a frase diz onde procurar se a janela for fechada", async () => {
+    abrirNovoComCatalogo({ ehAddon: true });
+    props.addProduct.mockResolvedValue({ data: null, error: SEM_REDE });
+    await salvar();
+
+    expect(screen.getByText(SEM_INTERNET_NO_NOVO_INTEGRADO)).toBeInTheDocument();
+  });
+
+  it("com a releitura ainda falhando, o Salvar seguinte não chama o cadastro: sem a lista, não dá para saber", async () => {
+    abrirNovoComCatalogo({ leituras: [{ error: SEM_REDE }] });
+    props.addProduct.mockResolvedValue({ data: null, error: SEM_REDE });
+    await salvar();
+    await salvar();
+
+    expect(releituras).toHaveBeenCalledTimes(1);
+    expect(props.addProduct).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(SEM_INTERNET_NO_NOVO)).toBeInTheDocument();
+    expect(dados.salvarProdutoDelivery).not.toHaveBeenCalled();
+  });
+
+  it("o produto achado com o preço mudado depois da falha regrava o preço no mesmo produto", async () => {
+    abrirNovoComCatalogo({ leituras: [{ lista: [GRAVADO] }] });
+    props.addProduct.mockResolvedValue({ data: null, error: SEM_REDE });
+    await salvar();
+
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "34" } });
+    await salvar();
+
+    expect(props.addProduct).toHaveBeenCalledTimes(1);
+    expect(props.updateProduct).toHaveBeenCalledWith(88, expect.objectContaining({ name: "X-BACON", price: 34 }));
+  });
+
+  it("um produto de mesmo nome que já estava na lista antes do cadastro não conta: sem produto novo, cadastra", async () => {
+    const ANTIGO = { id: 5, name: "X-BACON", price: 30, category: "Delivery" };
+    abrirNovoComCatalogo({ inicial: [ANTIGO], leituras: [{ lista: [ANTIGO] }] });
+    props.addProduct
+      .mockResolvedValueOnce({ data: null, error: SEM_REDE })
+      .mockResolvedValueOnce({ data: { id: 99 }, error: null });
+    await salvar();
+    await salvar();
+
+    expect(props.addProduct).toHaveBeenCalledTimes(2);
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 99 }));
+  });
+});
+
+// Ajuste 3 da integração das rodadas 298 a 300, ponto 7, na edição: a foto que
+// falhava saía antes da camada do delivery, e a descrição ficava sem gravar; e,
+// no integrado, a foto já enviada (o arquivo do produto trocado no mesmo lugar)
+// com a camada falhando dizia "Nada foi gravado".
+describe("ModalProduto do Delivery, a foto e a camada na edição (ajuste 3 da integração)", () => {
+  const ITEM = {
+    id: "pd1", produto_id: 5, foto_url: "https://fotos/t1/5.jpg?v=1", descricao: "Antiga", disponivel: true, ordem: 2,
+    produto: { id: 5, name: "X-SALADA", price: 30, category: "Lanches" },
+  };
+  function abrirEdicao({ ehAddon = true } = {}) {
+    props = {
+      aviso: vi.fn(), onFechar: vi.fn(), onSalvo: vi.fn(), onReler: vi.fn(),
+      addProduct: vi.fn(), updateProduct: vi.fn(() => Promise.resolve({ error: null })),
+      recarregarProdutos: vi.fn(() => Promise.resolve({ error: null })),
+    };
+    render(
+      <ModalProduto
+        modo="editar" item={ITEM} ehAddon={ehAddon} products={[ITEM.produto]} tenant={{ id: "t1" }} currentUser={GERENTE}
+        {...props}
+      />,
+    );
+    fireEvent.change(screen.getByPlaceholderText("Ex: Pão, hambúrguer, queijo, alface e tomate."), { target: { value: "Nova" } });
+  }
+
+  it("a foto que falha não segura a descrição: a camada é gravada com a foto de antes, e a frase fala só da foto", async () => {
+    abrirEdicao();
+    escolherFoto();
+    dados.enviarFotoProduto.mockResolvedValueOnce({ url: null, error: SEM_REDE });
+    await salvar();
+
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({
+      id: "pd1", produto_id: 5, descricao: "Nova", foto_url: "https://fotos/t1/5.jpg?v=1",
+    }));
+    expect(screen.getByText("O resto foi salvo, mas a foto não foi enviada. Confira a internet e toque em Salvar de novo.")).toBeInTheDocument();
+    expect(props.onSalvo).not.toHaveBeenCalled();
+  });
+
+  it("no integrado, a foto já enviada com a camada que falha não diz que nada foi gravado", async () => {
+    abrirEdicao();
+    escolherFoto();
+    dados.salvarProdutoDelivery.mockResolvedValueOnce({ data: null, error: { code: "23503", message: "violates foreign key constraint" } });
+    await salvar();
+
+    expect(screen.getByText("A foto nova foi enviada, mas a descrição não foi salva. Toque em Salvar de novo.")).toBeInTheDocument();
+    expect(textoDaJanela()).not.toMatch(/Nada foi gravado/);
   });
 });

@@ -244,26 +244,45 @@ describe("NovosProdutosInline, a recusa pela mensalidade (ajuste da revisão da 
 // INSERT pode ter sido gravado e só a resposta se perdeu. A tela dizia "Não deu
 // para cadastrar este produto. Verifique a internet e tente de novo." e devolvia a
 // linha; o "Cadastrar" seguinte repetia o produto (o banco gera o id). Agora a
-// frase não afirma que não foi cadastrado, manda procurar antes de cadastrar de
-// novo, e a lista de produtos é relida, como na janela do produto.
-describe("NovosProdutosInline, sem resposta do banco (ajuste 2 da integração da rodada 300)", () => {
+// frase não afirma que não foi cadastrado, e a lista de produtos é relida.
+//
+// Ajuste 3 da integração, ponto 1: mandar procurar na busca do grupo não bastava.
+// O produto com "Vender também avulso" desligado nasce como Insumo, e a busca do
+// grupo esconde o Insumo: o produto gravado sem resposta não aparecia, e a lista
+// oferecia "Cadastrar como produto novo", que o repetia. Agora a tela guarda os
+// ids da lista antes da tentativa, e na tentativa seguinte (ou logo depois da
+// releitura que a internet de volta dispara) procura na lista relida um produto
+// novo de mesmo nome e categoria: achando, ele entra no grupo pelo onCriados, a
+// linha sai, e o cadastro não é chamado de novo.
+describe("NovosProdutosInline, sem resposta do banco (ajustes 2 e 3 da integração da rodada 300)", () => {
   const SEM_INTERNET = { message: "TypeError: Failed to fetch" };
+  const PICANTE = { id: "p1", name: "Molho picante", price: 4, category: "Molhos" };
   let recarregarProdutos;
-  const montarSemResposta = (leituras = [{ error: null }]) => {
-    montar();
-    recarregarProdutos = vi.fn(async () => leituras.shift() ?? { error: null });
-    setAppMock({ addProduct, recarregarProdutos });
+  let products;
+  // Cada leitura é { error } ou { lista }: a lista relida passa a ser a do catálogo.
+  const montarSemResposta = (leituras = [{ error: null }], { nomeInicial = "Heineken 600ml", lista = [PICANTE] } = {}) => {
+    montar({ nomeInicial });
+    products = lista;
+    recarregarProdutos = vi.fn(async () => {
+      const leitura = leituras.shift() ?? { error: null };
+      if (leitura.error) return { error: leitura.error };
+      if (leitura.lista) products = leitura.lista;
+      setAppMock({ addProduct, recarregarProdutos, products });
+      return { error: null };
+    });
+    setAppMock({ addProduct, recarregarProdutos, products });
     addProduct.mockImplementation(async () => ({ data: null, error: SEM_INTERNET }));
   };
+  const desligarAvulso = () => userEvent.click(screen.getByRole("checkbox", { name: /Vender também avulso/i }));
 
-  it("não afirma que o produto não foi cadastrado, manda procurar antes de cadastrar de novo, e relê a lista", async () => {
+  it("não afirma que o produto não foi cadastrado, manda tocar em Cadastrar quando a internet voltar, e relê a lista", async () => {
     montarSemResposta();
 
     await userEvent.type(precos()[0], "12");
     await userEvent.click(botaoCriar());
 
     expect(await screen.findByText(
-      "Sem internet, não deu para saber se o cadastro foi gravado. Procure o nome na busca do grupo antes de cadastrar de novo.",
+      "Sem internet, não deu para saber se o cadastro foi gravado. Quando a internet voltar, toque em Cadastrar: se ele já foi gravado, entra no grupo sem repetir. Se cancelar, procure o nome na busca do grupo antes de cadastrar de novo.",
     )).toBeInTheDocument();
     expect(screen.queryByText(/Não deu para cadastrar/)).toBeNull();
     await waitFor(() => expect(recarregarProdutos).toHaveBeenCalledTimes(1));
@@ -279,9 +298,7 @@ describe("NovosProdutosInline, sem resposta do banco (ajuste 2 da integração d
     await userEvent.type(precos()[1], "8");
     await userEvent.click(botaoCriar());
 
-    expect(await screen.findByText(
-      "Sem internet, não deu para saber se os 2 cadastros foram gravados. Procure os nomes na busca do grupo antes de cadastrar de novo.",
-    )).toBeInTheDocument();
+    expect(await screen.findByText(/^Sem internet, não deu para saber se os 2 cadastros foram gravados\. Quando a internet voltar, toque em Cadastrar: o que já foi gravado entra no grupo sem repetir\./)).toBeInTheDocument();
   });
 
   it("se a releitura também falha, a lista é relida quando a internet volta, até uma leitura dar certo", async () => {
@@ -298,5 +315,105 @@ describe("NovosProdutosInline, sem resposta do banco (ajuste 2 da integração d
     window.dispatchEvent(new Event("online"));
     await new Promise((ok) => { setTimeout(ok, 20); });
     expect(recarregarProdutos).toHaveBeenCalledTimes(2);
+  });
+
+  it("no Insumo, a frase não manda procurar na busca do grupo, que não o mostra", async () => {
+    montarSemResposta([{ error: SEM_INTERNET }], { nomeInicial: "Molho da casa" });
+
+    await desligarAvulso();
+    await userEvent.click(botaoCriar());
+
+    expect(await screen.findByText(
+      "Sem internet, não deu para saber se o cadastro foi gravado. Quando a internet voltar, toque em Cadastrar: se ele já foi gravado, entra no grupo sem repetir. Não cancele antes: o que entra como Insumo não aparece na busca do grupo, só no Cadastro de Produtos.",
+    )).toBeInTheDocument();
+  });
+
+  it("o Insumo gravado sem resposta: o Cadastrar seguinte acha o produto na lista relida e o entrega ao grupo, sem cadastrar de novo", async () => {
+    const GRAVADO = { id: "p9", name: "Molho da casa", price: 0, category: "Insumo" };
+    montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, GRAVADO] }], { nomeInicial: "Molho da casa" });
+
+    await desligarAvulso();
+    await userEvent.click(botaoCriar());
+    await screen.findByText(/^Sem internet, não deu para saber/);
+    expect(addProduct).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(criados.mock.calls[0][0]).toEqual([GRAVADO]);
+    expect(addProduct).toHaveBeenCalledTimes(1);
+    expect(recarregarProdutos).toHaveBeenCalledTimes(2);
+    expect(cancelou).toHaveBeenCalledTimes(1); // a linha saiu, e o painel fecha como no sucesso
+  });
+
+  it("logo depois da releitura que a internet de volta dispara, o produto achado entra no grupo sem ninguém tocar em nada", async () => {
+    const GRAVADO = { id: "p9", name: "Molho da casa", price: 0, category: "Insumo" };
+    montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, GRAVADO] }], { nomeInicial: "Molho da casa" });
+
+    await desligarAvulso();
+    await userEvent.click(botaoCriar());
+    await screen.findByText(/^Sem internet, não deu para saber/);
+
+    window.dispatchEvent(new Event("online"));
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(criados.mock.calls[0][0]).toEqual([GRAVADO]);
+    expect(addProduct).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(cancelou).toHaveBeenCalledTimes(1));
+  });
+
+  it("o Cadastrar seguinte ainda sem internet não chama o cadastro de novo: sem a lista relida, não dá para saber", async () => {
+    montarSemResposta([{ error: SEM_INTERNET }, { error: SEM_INTERNET }], { nomeInicial: "Molho da casa" });
+
+    await desligarAvulso();
+    await userEvent.click(botaoCriar());
+    await screen.findByText(/^Sem internet, não deu para saber/);
+
+    await userEvent.click(botaoCriar());
+    await waitFor(() => expect(recarregarProdutos).toHaveBeenCalledTimes(2));
+
+    expect(addProduct).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/^Sem internet, não deu para saber/)).toBeInTheDocument();
+    expect(criados).not.toHaveBeenCalled();
+    expect(nomes()[0]).toHaveValue("Molho da casa");
+  });
+
+  it("um produto de mesmo nome que já existia antes da tentativa não conta: sem produto novo na lista relida, cadastra", async () => {
+    const ANTIGO = { id: "p0", name: "Molho da casa", price: 0, category: "Insumo" };
+    montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, ANTIGO] }], { nomeInicial: "Molho da casa", lista: [PICANTE, ANTIGO] });
+    addProduct
+      .mockImplementationOnce(async () => ({ data: null, error: SEM_INTERNET }))
+      .mockImplementationOnce(async ({ name }) => ({ data: { id: "p10", name, category: "Insumo" }, error: null }));
+
+    await desligarAvulso();
+    await userEvent.click(botaoCriar());
+    await screen.findByText(/^Sem internet, não deu para saber/);
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(addProduct).toHaveBeenCalledTimes(2);
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["p10"]);
+  });
+
+  it("com duas linhas sem resposta e só uma gravada, a gravada entra no grupo e só a outra é cadastrada", async () => {
+    const COCA = { id: "p7", name: "Coca lata", price: 8, category: "Bebidas" };
+    montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, COCA] }], { nomeInicial: "Coca lata" });
+
+    await userEvent.type(precos()[0], "8");
+    await userEvent.click(screen.getByRole("button", { name: /Acrescentar linha/i }));
+    await userEvent.type(nomes()[1], "Skol lata");
+    await userEvent.type(precos()[1], "7");
+    await userEvent.click(botaoCriar());
+    await screen.findByText(/^Sem internet, não deu para saber se os 2 cadastros/);
+    expect(nomes()).toHaveLength(2);
+
+    addProduct.mockImplementation(async ({ name }) => ({ data: { id: "p11", name, category: "Bebidas" }, error: null }));
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(addProduct).toHaveBeenCalledTimes(3);
+    expect(addProduct.mock.calls[2][0]).toMatchObject({ name: "Skol lata" });
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["p7", "p11"]);
+    expect(cancelou).toHaveBeenCalledTimes(1);
   });
 });

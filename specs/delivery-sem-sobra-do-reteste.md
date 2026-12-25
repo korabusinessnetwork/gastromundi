@@ -419,16 +419,20 @@ registrado no "Ajuste da revisão" de `specs/comandas-e-avisos-que-batem.md` e n
    mesmo produto duas vezes.** O Salvar de `ModalProduto.jsx` mostrava o texto cru da falha ("TypeError: Failed
    to fetch", a mensagem do banco). E, no produto novo, a falha depois do cadastro (a foto, a galeria ou a
    camada do delivery) e a falta de resposta do banco deixavam a pessoa tocar em Salvar de novo, e o segundo
-   Salvar criava outro produto. Agora:
+   Salvar criava outro produto. Agora (corrigido no ajuste 2 da integração, abaixo: este ajuste resolveu a falha
+   depois do cadastro, mas não a falta de resposta, porque o produto só virava edição quando o cadastro respondia
+   com o id; o segundo Salvar depois de um cadastro sem resposta ainda chamava o cadastro outra vez):
    - a etapa do cadastro usa `fraseDaGravacaoDoProduto` do Cadastro de Produtos (só importada, nada mudou em
      `src/features/cardapio/**`), com `{ novo: true }` no produto novo: sem resposta, "Sem internet, não deu
      para saber se o cadastro foi gravado. Feche a janela e confira a lista antes de cadastrar de novo.",
-     que não afirma que nada foi gravado; na recusa de acesso, "Nada foi gravado. Seu acesso pode ter mudado:
+     que não afirma que nada foi gravado (trocada no ajuste 2 da integração: a lista do Cardápio do delivery não
+     mostra o produto gravado sem a camada do delivery, e fechar a janela perdia a conferência); na recusa de acesso, "Nada foi gravado. Seu acesso pode ter mudado:
      saia do sistema e entre de novo.";
    - a foto, a galeria e a camada do delivery têm frases próprias (`fraseDoSalvarDoProduto`, em
      `src/features/delivery/regras/fraseDoProdutoDoDelivery.js`), que dizem o que já ficou gravado e o que
      resolve: "O produto foi cadastrado, mas a foto não foi enviada. Confira a internet e toque em Salvar de
-     novo.", "... mas ainda não entrou no cardápio do delivery. Toque em Salvar de novo.", e na recusa de acesso
+     novo." (trocada no ajuste 2 da integração: a foto que falha não segura mais a camada do delivery), "... mas
+     ainda não entrou no cardápio do delivery. Toque em Salvar de novo.", e na recusa de acesso
      a frase de acesso sem o "Nada foi gravado";
    - o produto novo cadastrado vira edição dele na mesma janela, como a janela do Cadastro de Produtos faz
      desde a rodada 300: o Salvar seguinte não chama o cadastro outra vez, e só regrava nome, preço e categoria
@@ -461,15 +465,22 @@ registrado no "Ajuste da revisão" de `specs/comandas-e-avisos-que-batem.md` e n
     do pagamento é "o dinheiro que saiu do caixa", "a saída do caixa" ou "sangria". **Prova:** leitura; os
     testes de conteúdo dos manuais, o `manuaisRotulosGuard`, o `travessaoGuard` e o `emojiGuard`.
 26. No produto novo sem resposta do banco, a janela mostra "Sem internet, não deu para saber se o cadastro foi
-    gravado. Feche a janela e confira a lista antes de cadastrar de novo.", sem "fetch" na tela, e fechar relê
-    a lista de produtos e o cardápio do delivery; na recusa de acesso, a frase de acesso, sem o texto do banco.
+    gravado. Deixe a janela aberta e toque em Salvar quando a internet voltar: se ele já foi gravado, o Salvar
+    termina o mesmo produto." e o que vale no modo (critério 30), sem "fetch" na tela, e fechar relê a lista de
+    produtos e o cardápio do delivery; na recusa de acesso, a frase de acesso, sem o texto do banco. (Reescrito no
+    ajuste 2 da integração; a frase de antes mandava fechar a janela e conferir a lista.)
     **Prova:** `ModalProduto.test.jsx`, "ModalProduto do Delivery, produto novo sem resposta do banco" (3).
-27. Com o produto novo cadastrado e a foto ou a camada do delivery falhando, a frase diz que o produto foi
-    cadastrado e o que tocar, sem o texto do banco, e o Salvar seguinte não chama o cadastro outra vez (grava a
-    foto e a camada no mesmo produto, e o nome novo, se mudou, no mesmo produto). **Prova:** o mesmo arquivo,
-    "ModalProduto do Delivery, produto cadastrado e a etapa seguinte que falha" (3).
+27. Com o produto novo cadastrado e a foto ou a camada do delivery falhando, a frase diz o que ficou gravado e o
+    que tocar, sem o texto do banco, e o Salvar seguinte não chama o cadastro outra vez (grava a foto e a camada
+    no mesmo produto, e o nome novo, se mudou, no mesmo produto). Desde o ajuste 2 da integração, a foto que falha
+    não segura a camada: o produto entra no cardápio do delivery sem foto (a foto de antes, na edição), e a frase
+    é "O produto entrou no cardápio do delivery, mas a foto não foi enviada. Confira a internet e toque em Salvar
+    de novo."; a camada que falha diz "O produto foi cadastrado, mas ainda não entrou no cardápio do delivery.
+    Toque em Salvar de novo." **Prova:** o mesmo arquivo, "ModalProduto do Delivery, produto cadastrado e a etapa
+    seguinte que falha" (3, o da foto reescrito no ajuste 2 da integração), e `fraseDoProdutoDoDelivery.test.js`.
 28. Nenhuma frase do Salvar do produto leva o texto do banco ou do navegador, em nenhuma etapa. **Prova:**
-    `fraseDoProdutoDoDelivery.test.js` (13).
+    `fraseDoProdutoDoDelivery.test.js` (13 neste ajuste, 17 desde o ajuste 2 da integração, com a etapa
+    "conferir", o modo e a foto já enviada).
 
 ### Por que a tela continua intuitiva
 - Botão que não faz nada agora aparece desligado e diz por quê, ao lado dele, no mesmo padrão da aba
@@ -477,9 +488,11 @@ registrado no "Ajuste da revisão" de `specs/comandas-e-avisos-que-batem.md` e n
 - O período que só tem o pedido desfeito no caixa mostra zero com a explicação embaixo, em vez de dizer que não
   houve movimento enquanto o Delivery mostra um pedido entregue.
 - A janela do produto diz o que aconteceu em palavras do dia a dia: o que ficou gravado, o que faltou e o que
-  tocar. Sem resposta do banco, manda conferir a lista em vez de convidar a cadastrar de novo, e a lista se relê
-  sozinha ao fechar.
-- Tocar em Salvar de novo depois de uma falha termina o mesmo produto, sem criar um repetido.
+  tocar. Sem resposta do banco, não convida a cadastrar de novo, e a lista se relê sozinha ao fechar. (Desde o
+  ajuste 2 da integração, manda deixar a janela aberta e tocar em Salvar, que confere na lista relida.)
+- Tocar em Salvar de novo depois de uma falha na foto ou na camada do delivery termina o mesmo produto, sem criar
+  um repetido. Depois de um cadastro sem resposta, isso não valia neste ajuste: o segundo Salvar chamava o
+  cadastro de novo. Passou a valer no ajuste 2 da integração.
 - No manual do Pagamento, "retirada" é só o pedido que o cliente busca; o dinheiro que sai do caixa tem o nome
   que o caixa mostra.
 
@@ -488,7 +501,9 @@ registrado no "Ajuste da revisão" de `specs/comandas-e-avisos-que-batem.md` e n
   repete combo (o combo nasce no Cadastro de Produtos), e fica fora do ponto pedido.
 - **No modo só delivery, o produto gravado sem a camada do delivery** (a resposta perdida no cadastro, com a
   janela fechada antes de salvar de novo) fica em `products` sem aparecer na aba Cardápio; no integrado ele
-  aparece em "Escolher e importar". Tocar em Salvar de novo antes de fechar resolve nos dois.
+  aparece em "Escolher e importar". "Tocar em Salvar de novo antes de fechar resolve nos dois" não era verdade
+  neste ajuste (o segundo Salvar cadastrava de novo); passou a ser no ajuste 2 da integração, abaixo, e o que
+  sobra está nos resíduos dele.
 - **O arquivo exportado do Delivery** ainda não leva a linha "Fora destas contas" (resíduo de antes, sem
   mudança).
 - **O realtime do Delivery** (`usePedidosDelivery`) relê os pedidos quando nasce uma linha em `pending` com o
@@ -517,3 +532,165 @@ registrado no "Ajuste da revisão" de `specs/comandas-e-avisos-que-batem.md` e n
 - **Fora do território:** nada. `src/features/cardapio/**` só foi importado; o código de `usePdv`,
   `useSidebar`, `useMobilePage`, `MobilePage` e `SaldoModal` não mudou, só os testes ligados à regra do
   espelho; `PDV.md` não foi tocado.
+
+## Ajuste 2 da integração
+Ajuste da revisão do a30f38c5, feito no ajuste 3 da integração (`integracao-qa-2412`, base 889b4f54, com as rodadas
+298, 299 e 300 e os ajustes juntos). Os pontos 6 a 9 ficam aqui; os pontos 1 a 5 (da revisão do b3908aa3 e do
+integrador) estão no "Ajuste 3 da integração" de `specs/acesso-mudado-com-frase-clara.md`. Os quatro foram conferidos
+no código antes de mexer e se confirmaram; nenhum discordado. Sem migration e sem cenário de banco; nada foi lido nem
+testado em produção, e a 20270414 não foi tocada.
+
+6. **(podia repetir produto) O Salvar seguinte a um cadastro sem resposta confere na lista relida antes de
+   cadastrar.** Conferido no código: no a30f38c5, o produto novo só virava edição quando o `addProduct` respondia com
+   o id; sem resposta, o `produtoCriado` ficava vazio, e o segundo Salvar chamava o `addProduct` de novo, repetindo o
+   produto que tinha sido gravado. Agora vale o mesmo princípio do produto novo do grupo de escolha (ponto 1 do ajuste
+   3 da integração), pela mesma regra pura (`conferirCadastrosSemResposta`, de
+   `src/features/cardapio/regras/cadastroSemResposta.js`) e pelo mesmo gancho de releitura (`useRelerProdutos`): antes
+   do `addProduct`, a janela guarda os ids da lista; na falha de rede (sem ser recusa de acesso nem da mensalidade),
+   guarda o nome e a categoria tentados. O Salvar seguinte relê a lista: com um produto que não estava nela, com o
+   mesmo nome e a mesma categoria, segue como edição dele (sem `addProduct`; o nome, o preço e a categoria só são
+   regravados se a pessoa os mudou), e grava a foto e a camada do delivery nele. Sem produto novo na lista relida,
+   cadastra. Com a releitura falhando, não cadastra nada e repete a frase. Um produto de mesmo nome que já existia
+   antes não conta. A frase diz a verdade sobre onde o produto aparece, conferido no código: no modo só delivery, o
+   produto gravado sem a camada do delivery não aparece no Cardápio do delivery, a não ser com "Publicar produto novo
+   automaticamente" ligado (o gatilho `publicar_produto_novo_no_delivery`, da 20261215, olha só
+   `config_delivery.sincronizar_automatico`, e não o módulo); no integrado, aparece na conta de "Escolher e importar
+   (N)" (`produtosParaImportar`), ou já no cardápio com a mesma chave ligada. Frase do produto novo sem resposta:
+   "Sem internet, não deu para saber se o cadastro foi gravado. Deixe a janela aberta e toque em Salvar quando a
+   internet voltar: se ele já foi gravado, o Salvar termina o mesmo produto." e, no integrado, "Se fechar, procure o
+   nome no cardápio e em “Escolher e importar” antes de cadastrar de novo."; no só delivery, "Fechada a janela, ele
+   pode ficar gravado sem aparecer no cardápio do delivery." As frases falsas deste spec foram corrigidas: "Tocar em
+   Salvar de novo depois de uma falha termina o mesmo produto, sem criar um repetido." e "Tocar em Salvar de novo
+   antes de fechar resolve nos dois." (que não valiam para o cadastro sem resposta), a introdução do item 5 do ajuste
+   da integração, a frase citada nele e o critério 26.
+7. **(texto e o que fica gravado) A foto ou a galeria que falham não seguram a camada do delivery, e a foto já enviada
+   não vira "Nada foi gravado".** Conferido no código: no a30f38c5, a falha da foto saía antes da camada do delivery,
+   então o produto novo ficava fora do cardápio do delivery e a frase só falava da foto; e na edição do integrado, com
+   a foto nova já enviada (o arquivo do produto trocado no mesmo lugar, com upsert) e a camada falhando, a frase era a
+   da edição: "Não deu para salvar. Nada foi gravado, tente de novo.". Das duas saídas pedidas, (a) gravar a camada do
+   delivery com a foto anterior e avisar só da foto, ou (b) completar as frases, a escolhida foi a (a): o produto entra
+   no cardápio do delivery na hora, com a descrição, a disponibilidade e os extras gravados, e só a foto fica para o
+   Salvar seguinte, que é o que a frase diz; com a (b), o produto continuaria fora do cardápio por causa de uma foto, e
+   a frase teria de explicar duas faltas. Agora a camada é gravada com a foto que já estava (nenhuma, no produto novo;
+   a foto da galeria é de outro produto e nunca é usada sem a cópia), os extras também, e no fim a frase fala só da
+   foto: "O produto entrou no cardápio do delivery, mas a foto não foi enviada. Confira a internet e toque em Salvar de
+   novo." (na edição, "O resto foi salvo, mas ..."; na galeria, "a foto da galeria não foi usada"). A janela fica com a
+   foto escolhida. A camada que falha leva em conta a foto: com a foto já enviada, no integrado, "A foto nova foi
+   enviada, mas a descrição não foi salva. Toque em Salvar de novo."; no só delivery, "O nome e o preço foram salvos e
+   a foto nova foi enviada, mas a descrição não."; no produto novo com a foto também falhando, "O produto foi
+   cadastrado, mas a foto não foi enviada e ele ainda não entrou no cardápio do delivery."; sem internet, nenhuma
+   delas afirma que não entrou ("sem internet não deu para saber se ..."). O critério 27 foi atualizado.
+8. **(texto) A nota do pagamento do entregador fala em sangria, e não em retirada.** Conferido no código: a nota da
+   aba Entregadores (`FechamentoEntregadores.jsx`) dizia "o valor sai do caixa como uma retirada (sangria)", e
+   "retirada" no Delivery é o pedido que o cliente busca. Agora: "Ao confirmar o pagamento, o valor sai do caixa como
+   uma sangria e as corridas ficam marcadas como pagas.", igual ao manual. Procurado o mesmo duplo sentido nos outros
+   textos do Delivery (as telas, os manuais e o `DELIVERY.md`): só esta nota.
+9. **(teste instável) O "Salvo" das telas da impressão limpa o temporizador.** Conferido no código: `useSalvarSecao.js`
+   (rodada 254, usado por `SecaoQuandoImprimir`, `PerfilImpressora`, `SecaoRoteamento`, `SecaoPontos` e
+   `LayoutComanda`) chamava `setTimeout` de 2,5 s a cada Salvar, sem guardar nem limpar. Com a máquina carregada, o
+   temporizador disparava depois do fim do ambiente de teste, e o Vitest saía com erro com os testes passando; na
+   tela, o "Salvo" de um segundo Salvar sumia pelo tempo do primeiro. Agora o temporizador é guardado, limpo quando um
+   Salvar novo começa e quando a tela sai. Procurado o mesmo padrão nos 51 arquivos de código tocados pelas rodadas
+   298, 299 e 300 (de 753833a3 a 889b4f54): `AvisoAcessoMudado.jsx` cancela o quadro no fim, `useMobilePage.js` e as
+   linhas 234 e 745 de `SessaoProvider.jsx` limpam os seus; sobra a linha 393 de `SessaoProvider.jsx` (resíduo,
+   abaixo). Nenhum teste mostrou falha por ela, e o arquivo é de `src/context`, fora do território deste ajuste.
+
+### Arquivos do ajuste 2 da integração
+- `src/features/delivery/desktop/ModalProduto.jsx` e `.test.jsx`; `src/features/delivery/regras/fraseDoProdutoDoDelivery.js`
+  e `.test.js` (pontos 6 e 7). A regra e o gancho vêm de `src/features/cardapio/` (ajuste 3 da integração, no spec da
+  rodada 300).
+- `src/features/delivery/desktop/FechamentoEntregadores.jsx` e `FechamentoEntregadores.test.jsx` (novo; ponto 8).
+- `src/features/impressao/hooks/useSalvarSecao.js` e `useSalvarSecao.test.jsx` (novo; ponto 9).
+- `docs/03_REGRAS_DE_NEGOCIO/DELIVERY.md` e este spec. Os manuais não mudaram: o do Delivery já dizia "O valor sai do
+  caixa como uma sangria." e não cita as frases da janela do produto.
+
+### Critérios novos
+29. **O Salvar seguinte a um cadastro sem resposta não cadastra de novo o produto que foi gravado.** Com o produto na
+    lista relida, segue como edição dele: o cadastro é chamado uma vez só, a camada do delivery vai para o id achado, e
+    o preço mudado depois da falha é regravado no mesmo produto; com a releitura ainda falhando, o cadastro não é
+    chamado e a frase fica; um produto de mesmo nome que já existia antes não conta, e o Salvar cadastra. **Prova:**
+    `ModalProduto.test.jsx`, "ModalProduto do Delivery, o Salvar seguinte a um cadastro sem resposta (ajuste 3 da
+    integração)" (5 testes, com a lista de produtos num estado que a releitura muda).
+30. **A frase do produto novo sem resposta manda deixar a janela aberta e diz onde o produto aparece em cada modo.**
+    **Prova:** `fraseDoProdutoDoDelivery.test.js`, os 3 primeiros testes de "a etapa do cadastro" (o só delivery, o
+    integrado e a releitura que falha), e `ModalProduto.test.jsx`, "no integrado, a frase diz onde procurar se a janela
+    for fechada" e o bloco "produto novo sem resposta do banco".
+31. **A foto ou a galeria que falham não seguram a camada do delivery, e a frase fala só da foto.** No produto novo, a
+    camada é gravada sem foto e o Salvar seguinte grava a foto no mesmo produto; na edição, a camada vai com a foto de
+    antes e a descrição nova. **Prova:** `ModalProduto.test.jsx`, "a foto que falha não segura a camada do delivery: o
+    produto entra sem foto, a frase fala só da foto, e o Salvar de novo não cria outro" e "a foto que falha não segura
+    a descrição: a camada é gravada com a foto de antes, e a frase fala só da foto"; `fraseDoProdutoDoDelivery.test.js`,
+    "a foto e a galeria (a camada do delivery já foi gravada)" (3).
+32. **A foto nova já enviada com a camada do delivery falhando não diz "Nada foi gravado".** **Prova:**
+    `ModalProduto.test.jsx`, "no integrado, a foto já enviada com a camada que falha não diz que nada foi gravado";
+    `fraseDoProdutoDoDelivery.test.js`, os testes da foto já enviada no só delivery e no integrado, o da foto e da
+    camada falhando juntas, e "nenhuma frase leva o texto do banco ou do navegador" (todas as etapas, modos e casos).
+33. **A nota do pagamento do entregador diz "sangria", sem "retirada".** **Prova:** `FechamentoEntregadores.test.jsx`.
+34. **O temporizador do "Salvo" não fica para depois do desmonte, e um Salvar novo recomeça a contagem.** **Prova:**
+    `useSalvarSecao.test.jsx` (4 testes, com temporizadores falsos: o "Salvo" some em 2,5 s, o aviso de que não entrou
+    fica, nenhum temporizador depois do desmonte, e um temporizador só depois de dois Salvar), e as 23 telas e
+    ganchos de `src/features/impressao/` passando.
+35. **Sem travessão e sem emoji no texto novo.** **Prova:** `travessaoGuard.test.js` e `emojiGuard.test.js` na suíte.
+
+### Os testes vistos falhando antes
+Para cada um, a minha versão foi guardada fora do repositório, a da base foi posta com `git show 889b4f54:<arquivo>`,
+o teste rodou e a minha versão voltou; nenhum `git stash`. Os testes foram escritos antes do código. Saídas em
+`/tmp/claude-0/s/870365890291/scratchpad/aj3/`.
+- Pontos 6 e 7 (`vermelho-pontos-6-7.txt`, `ModalProduto.jsx` e `fraseDoProdutoDoDelivery.js` da base): 18 falhas
+  em 30. Em `fraseDoProdutoDoDelivery.test.js`, 10 (as frases novas, a etapa "conferir", a foto já enviada e a
+  conferência de todas as etapas, que na base dava "undefined" na etapa "conferir", que ela não conhecia). Em `ModalProduto.test.jsx`, 8; na
+  primeira volta, dois testes de comportamento paravam antes, na frase nova. Com a espera neutra ("Sem internet, não
+  deu para saber", que a base já tinha) e as conferências do que foi gravado antes da frase, a segunda volta
+  (`vermelho-pontos-6-7-comportamento.txt`, só o `ModalProduto.test.jsx`) falhou pelo motivo certo: o cadastro chamado
+  2 vezes, e não 1, no Salvar seguinte com o produto na lista relida e com o preço mudado; a releitura chamada 0
+  vezes com ela falhando; a camada do delivery chamada 0 vezes com a foto do produto novo falhando, e não chamada com
+  a foto de antes e a descrição nova na edição; "A foto nova foi enviada ..." ausente com a camada falhando; e as
+  frases novas do produto sem resposta (só delivery e integrado). Passa na base o do produto de mesmo nome que já
+  existia, que é guarda.
+- Ponto 8 (`vermelho-ponto8.txt`): a nota dizia "como uma retirada (sangria)".
+- Ponto 9 (`vermelho-ponto9.txt`, o gancho da base): 2 de 4 falham, "expected 1 to be +0" (o temporizador vivo depois
+  do desmonte) e "expected 2 to be 1" (dois temporizadores depois de dois Salvar). Os 2 que passam prendem o que não
+  pode mudar (o "Salvo" some em 2,5 s; o aviso de que não entrou fica).
+
+### Decisões do ajuste 2 da integração
+- **A camada do delivery antes da foto (opção a).** O produto aparece no cardápio do delivery na hora, e a falha fica
+  do tamanho do que faltou: a foto. A frase fica curta e verdadeira, e o Salvar seguinte só tenta a foto de novo
+  (a camada é um upsert por produto, que repetir não duplica).
+- **Sem a lista relida, o Salvar não cadastra.** O mesmo do grupo de escolha: cadastrar às cegas é o que repetia o
+  produto. A janela fica aberta, com a frase, até a internet voltar.
+- **O produto achado entra como está gravado.** O nome, o preço e a categoria que o banco tem são a base; o Salvar só
+  regrava o que a pessoa mudou depois da falha, como já fazia com o produto cadastrado que vira edição.
+- **A frase diz onde o produto aparece em cada modo**, em vez de mandar conferir uma lista que, no só delivery, não o
+  mostra. A janela passa `integrado` (o `ehAddon`) para `fraseDoSalvarDoProduto`.
+
+### Por que a tela continua intuitiva
+- Sem resposta do banco, a janela diz o que fazer (deixar aberta e tocar em Salvar) e o Salvar faz a conferência
+  sozinho: a pessoa não precisa procurar o produto nem saber se ele foi gravado.
+- A foto que não foi não esconde o produto do cardápio do delivery, e a frase fala só dela.
+- A nota do pagamento usa a palavra que o caixa mostra, sangria; "retirada" fica só para o pedido que o cliente busca.
+
+### Resíduos do ajuste 2 da integração
+- **O produto gravado sem resposta com a janela fechada**, no modo só delivery e com "Publicar produto novo
+  automaticamente" desligado, fica em `products` sem aparecer no Delivery, e um "Novo produto" com o mesmo nome cria
+  outro (a conferência é da janela aberta). A frase avisa antes de fechar. Resolver pede guardar a tentativa fora da
+  janela ou mostrar no Delivery os produtos sem a camada, e fica para uma rodada própria.
+- **A janela do combo do Delivery** (`ModalComboDelivery.jsx`) continua mostrando o texto cru da falha da foto e do
+  salvar (`error.message`), como no resíduo do ajuste da integração.
+- **O temporizador da linha 393 de `src/context/SessaoProvider.jsx`** (`conferirMeuCadastro`, rodada 297, mexido na
+  300): um `setTimeout` sem guardar o id, que tira a releitura do cadastro de dentro do aviso do supabase-js. É de 0
+  ms e tem as guardas da sessão e do token, mas não é cancelado quando o provedor sai. Nenhum teste mostrou falha por
+  ele; o arquivo é de `src/context`, fora do território deste ajuste.
+
+### Resultado do ajuste 2 da integração
+Um commit só com o ajuste 3 da integração (pontos 1 a 9; os pontos 1 a 5 estão no spec da rodada 300).
+- **Testes novos: 16** nos pontos 6 a 9 (4 a mais em `fraseDoProdutoDoDelivery.test.js`, reescrito para as frases
+  novas, com 9 testes novos no lugar de 5 antigos; 7 em `ModalProduto.test.jsx`, com 2 reescritos; 1 em `FechamentoEntregadores.test.jsx`; 4 em
+  `useSalvarSecao.test.jsx`). Com os 19 dos pontos 1 a 5, 35 no ajuste.
+- `npm run lint`: limpo.
+- `npm test`: 758 arquivos e 12345 testes, todos passando, nenhum estourou o tempo. Durante a suíte, os arquivos da
+  base de `ModalProduto.jsx` e `fraseDoProdutoDoDelivery.js` ficaram no lugar por alguns segundos, para a segunda
+  volta dos testes vistos falhando; depois de restaurados, `src/features/delivery/` rodou de novo sozinho (60
+  arquivos e 1017 testes, todos passando), com a versão final dos testes.
+- `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
+- Sem banco: nenhuma migration nem cenário mudou; nada foi lido nem testado em produção.
+- Nenhum servidor Vite nem de teste ficou aberto (nenhum foi aberto neste ajuste).

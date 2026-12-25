@@ -487,8 +487,8 @@ produção, e as migrations 20270412 e 20270413 não foram tocadas. `src/feature
   visível: escondido ele fica no DOM com opacidade zero), e também os avisos do pé (`.aviso-versao`,
   `.notification-fixos`, `.indicador-rede` e `.aviso-impressao-ponte`), para saber onde há lugar. O lugar sai da
   função pura `lugarDoAvisoDeAcesso` (`src/features/usuarios/regras/lugarDoAvisoDeAcesso.js`, com teste), com esta
-  ordem: (1) nunca embaixo de um aviso que mora por cima dele (o da impressora, z-index 9550, e o indicador de rede,
-  9500); (2) o lugar livre mais perto do de sempre, sem cobrir aviso nenhum: descer para baixo dos avisos do alto, ou
+  ordem: (1) o mínimo possível embaixo de um aviso que mora por cima dele (só quando não há lugar fora dele; o da
+  impressora, z-index 9550, e o indicador de rede, 9500); (2) o lugar livre mais perto do de sempre, sem cobrir aviso nenhum: descer para baixo dos avisos do alto, ou
   ir para o lado do aviso que está num canto (as vendas guardadas e o selo); (3) sem lugar livre, o mais perto que
   cobre só texto de outro aviso, sem botão nem campo; (4) senão, o que cobre menos botões. Sempre inteiro na tela: o
   topo calculado nunca passa de `altura da tela - 8 px - altura do aviso`, e a esquerda fica a 16 px das bordas. O
@@ -528,7 +528,10 @@ produção, e as migrations 20270412 e 20270413 não foram tocadas. `src/feature
   novo."), pela nova `semRespostaNoProdutoDoGrupo` em `recusaDeAcesso.js`, que começa com a mesma frase da janela do
   produto. A linha fica, para cadastrar se não tinha sido gravado, e a lista de produtos é relida na hora
   (`recarregarProdutos`); se a releitura também falha, de novo a cada volta da internet, até uma leitura dar certo,
-  mesmo com o painel já fechado. Com a lista relida, a busca do grupo mostra o produto gravado. Os erros que o banco
+  mesmo com o painel já fechado. Com a lista relida, a busca do grupo mostra o produto gravado se ele é de cardápio;
+  o que entra como Insumo ("Vender também avulso" desligado) a busca do grupo não mostra (`CATS_NAO_VENDAVEIS`), e o
+  "Cadastrar" seguinte cadastrava de novo (corrigido no ajuste 3 da integração: a tela acha o produto gravado na
+  lista relida e o põe no grupo, nos dois casos). Os erros que o banco
   respondeu e que não são de acesso nem da mensalidade dizem "Não deu para cadastrar este produto. Tente de novo.",
   sem mandar conferir a internet. O mesmo caso no Delivery é da rodada 298 e ficou como resíduo.
 - **Ponto 4, o celular (Mais, Cardápio).** O pausar e o reativar recusados dizem `fraseDaRecusa(erro) ?? "Toque de
@@ -639,15 +642,17 @@ contra a base (saídas `vermelho-*.txt` em `/tmp/claude-0/s/870365890291/scratch
   "Entendi" dele tem de estar livre; o botão de outro aviso coberto é um toque perdido, o texto coberto se lê depois
   de "Entendi". Em 800x600 com 3 ou 6 vendas guardadas, fica no alto, sobre o topo do painel delas, com o "Recolher" livre;
   no celular, logo abaixo do "Recolher" das vendas guardadas, sobre a lista; em 320x568 com o pedido e os fixos, sobre
-  o texto do fixo. Nunca embaixo do aviso da impressora nem do indicador de rede, que moram por cima dele: lá ele
-  ficaria escondido, com o "Entendi" coberto.
+  o texto do fixo. O mínimo possível embaixo de um aviso que mora por cima dele (só quando não há lugar fora dele), o
+  da impressora e o indicador de rede: lá ele fica escondido, e o "Entendi" pode ficar coberto (corrigido no ajuste 3
+  da integração; o texto dizia "nunca", e a medida de 320x568 mostra o aviso 87 px embaixo da impressora).
 - **Para o lado, e não só para baixo.** As vendas guardadas podem ter a altura da tela inteira; descer para baixo
   delas tiraria o aviso da tela. No computador há lugar à esquerda delas, no alto, onde as pessoas já viam o aviso.
 - **Uma função pura, com teste, para o lugar.** A regra tem ordem e casos de tela pequena, e não cabia em CSS; a
   medida (o que está na tela) fica no componente, e a escolha (onde ficar) na função, testada sem navegador.
 - **A frase do produto novo no grupo de escolha não é a da janela do produto.** A da janela manda fechar a janela e
   conferir a lista; ali, fechar perderia o produto ou o combo que está sendo montado. A primeira frase é a mesma; a
-  segunda manda procurar na busca do próprio grupo, que mostra a lista relida.
+  segunda manda procurar na busca do próprio grupo, que mostra a lista relida, menos o Insumo (corrigido no ajuste 3
+  da integração: a tela acha o produto gravado sozinha, e a frase do Insumo manda não cancelar).
 - **A releitura da lista não depende do painel aberto.** Quem fecha o painel sem internet e volta depois tem de achar o
   produto gravado sem resposta; por isso o ouvinte da volta da internet sai só quando uma leitura dá certo.
 - **Meios de Pagamento pelo gancho.** A frase e a releitura moram em `useFormasDePagamentoAtivas`, que o computador e o
@@ -664,17 +669,153 @@ contra a base (saídas `vermelho-*.txt` em `/tmp/claude-0/s/870365890291/scratch
 - A medida no navegador foi refeita com a versão final do componente (igual à de depois), e o servidor Vite da página
   de teste foi encerrado pelo PID.
 
+## Ajuste 3 da integração (base 889b4f54, rodadas 298, 299 e 300 e os ajustes juntos)
+Ajuste da revisão da integração (`integracao-qa-2412`, commit 889b4f54). Os pontos 1 a 4 vêm da revisão do
+b3908aa3, o 5 do integrador. Os pontos 6 a 9 (da revisão do a30f38c5) estão registrados no "Ajuste 2 da integração"
+de `specs/delivery-sem-sobra-do-reteste.md`; o 6 usa a mesma regra do ponto 1. Os cinco foram conferidos no código
+antes de mexer, e todos se confirmaram; nenhum discordado. Sem migration e sem cenário de banco; nada foi lido nem
+testado em produção, e as migrations 20270412, 20270413 e 20270414 não foram tocadas.
+
+### O que mudou
+- **Ponto 1, o produto novo do grupo de escolha gravado sem resposta é achado pela tela, e não pela busca.** O ajuste
+  2 relia a lista e mandava procurar o nome na busca do grupo, mas o que entra como Insumo ("Vender também avulso"
+  desligado) a busca do grupo não mostra (`CATS_NAO_VENDAVEIS`): a pessoa não achava, tocava em "Cadastrar" de novo,
+  e o Insumo ficava repetido. Conferido no código: o `NovosProdutosInline` cria o Insumo com a categoria `Insumo`, e o
+  `EditorGruposEscolha` tira essa categoria da busca. Agora vale o princípio pedido, numa regra pura só, usada no
+  grupo e na janela do produto do Delivery (ponto 6): `conferirCadastrosSemResposta`
+  (`src/features/cardapio/regras/cadastroSemResposta.js`, com teste). Antes do cadastro, a tela guarda os ids da lista
+  (`idsDosProdutos`); na falha de rede (`isErroDeRede`, sem ser recusa de acesso nem da mensalidade), guarda o nome e
+  a categoria de cada linha sem resposta. Depois da releitura, um produto que não estava na lista de antes, com o mesmo
+  nome e a mesma categoria (sem diferença de maiúsculas nem de espaço nas pontas), é o cadastro que ficou sem
+  resposta: a tela o entrega ao grupo pelo `onCriados` e tira a linha, sem chamar o cadastro. Isso acontece logo
+  depois da releitura (na hora, ou na que a volta da internet dispara) e também no "Cadastrar" seguinte, que relê a
+  lista antes de cadastrar; sem a lista relida, o "Cadastrar" não cadastra nada e a frase fica. Um produto de mesmo
+  nome que já existia antes não conta, e cada produto achado serve a um cadastro só. A releitura que espera a lista
+  nova desenhada mora no gancho `useRelerProdutos` (`src/features/cardapio/hooks/`, com teste), porque o
+  `recarregarProdutos` do catálogo devolve só o erro, e a lista chega pelo desenho seguinte. A frase
+  (`semRespostaNoProdutoDoGrupo`) passou a mandar tocar em "Cadastrar" quando a internet voltar: "Sem internet, não
+  deu para saber se o cadastro foi gravado. Quando a internet voltar, toque em Cadastrar: se ele já foi gravado,
+  entra no grupo sem repetir." e, no produto de cardápio, "Se cancelar, procure o nome na busca do grupo antes de
+  cadastrar de novo."; no Insumo, "Não cancele antes: o que entra como Insumo não aparece na busca do grupo, só no
+  Cadastro de Produtos." (com mais de um, "os N cadastros", "o que já foi gravado entra no grupo" e "os nomes"). As
+  frases falsas foram corrigidas: a do "O que mudou" do ajuste 2 ("Com a lista relida, a busca do grupo mostra o
+  produto gravado"), a da Decisão do ajuste 2 sobre a busca do grupo, e a do `PDV.md` ("para a busca do grupo mostrar
+  o produto se ele foi gravado"), que agora descreve os dois casos (o produto de cardápio e o Insumo).
+- **Ponto 2, o texto da regra do lugar do aviso de acesso.** O spec dizia "nunca embaixo de um aviso que mora por cima
+  dele" em dois lugares (a ordem da regra no "O que mudou" do ajuste 2 e a Decisão do ajuste 2), mas a regra e a
+  medida dizem outra coisa: em 320x568, com o pedido, a versão nova e a impressora, o aviso fica 87 px embaixo da
+  impressora. Os dois lugares passaram a dizer "o mínimo possível embaixo de um aviso que mora por cima dele (só
+  quando não há lugar fora dele)", e o resíduo de 320x568 foi completado com a medida (o aviso de acesso de y 417 a
+  560, 87 px embaixo da impressora, 25056 px² sob o z-index 9550 dela, com a frase escondida e só o "Entendi" à
+  vista). O nome do teste em `lugarDoAvisoDeAcesso.test.js` ("nunca fica embaixo de um aviso que mora por cima dele
+  (a impressora), nem que precise cobrir um botão") continua: o arquivo é de `src/features/usuarios/`, fora do
+  território deste ajuste, e o caso que ele prova (a tela com lugar fora da impressora) segue verdadeiro.
+- **Ponto 3, o `PDV.md` do aviso de acesso.** As linhas que diziam "desce para baixo do aviso de pedido novo do
+  delivery, do de internet que voltou e do de carga que falhou, sem cobrir nenhum deles" foram reescritas com a regra
+  de agora: o lugar livre mais perto, descendo para baixo dos avisos do alto ou indo para o lado das vendas guardadas
+  e do selo, fugindo do aviso do PDV à vista, sempre inteiro na tela e com o "Entendi" livre; nas telas pequenas sem
+  lugar livre, por cima só do texto de outro aviso; nos 3 casos do resíduo, pode cobrir um botão. Os manuais não
+  repetem a frase (procurado em `src/features/manuais/conteudo/*.js`) e não mudaram.
+- **Ponto 4, a quebra de linha que faltava nos Resíduos** ("... o arquivo é da rodada 298." e "- **A exclusão de
+  combo e de subproduto**" estavam grudados numa linha só).
+- **Ponto 5, os dois resíduos do Delivery** foram atualizados: os dois foram resolvidos no a30f38c5
+  (`fraseDoSalvarDoProduto` nas etapas da foto, da galeria e da camada, `fraseDaGravacaoDoProduto` no cadastro, o
+  produto cadastrado que vira edição e o `onReler` ao fechar), e o segundo ficou só em parte: o Salvar seguinte a um
+  cadastro sem resposta ainda cadastrava de novo, e a frase mandava conferir uma lista que, no modo só delivery, não
+  mostra o produto. Os pontos 6 e 7 resolvem o que sobrava. O que ainda sobra está escrito em cada resíduo.
+
+### Arquivos do ajuste 3 (pontos 1 a 5)
+- `src/features/cardapio/regras/cadastroSemResposta.js` e `.test.js` (novos); `src/features/cardapio/hooks/useRelerProdutos.js`
+  e `.test.jsx` (novos).
+- `src/features/cardapio/regras/recusaDeAcesso.js` e `.test.js`; `src/features/cardapio/desktop/NovosProdutosInline.jsx`
+  e `.test.jsx`; `src/features/cardapio/desktop/EditorGruposEscolha.test.jsx`.
+- `docs/03_REGRAS_DE_NEGOCIO/PDV.md` e este spec. Os manuais não mudaram.
+
+### Critérios de aceite do ajuste 3
+38. **O produto novo do grupo de escolha gravado sem resposta do banco entra no grupo sem um segundo cadastro, também
+    o Insumo.** Achado na lista relida, logo depois da releitura (na hora ou na volta da internet) ou no "Cadastrar"
+    seguinte, ele vai para o grupo pelo `onCriados` e a linha sai, sem chamar o cadastro; sem a lista relida, o
+    "Cadastrar" não chama o cadastro; com duas linhas e só uma gravada, a gravada entra e só a outra é cadastrada.
+    **Prova:** `NovosProdutosInline.test.jsx`, o bloco "sem resposta do banco (ajustes 2 e 3 da integração da rodada
+    300)" (9 testes, entre eles "o Insumo gravado sem resposta: o Cadastrar seguinte acha o produto na lista relida e
+    o entrega ao grupo, sem cadastrar de novo"), e `EditorGruposEscolha.test.jsx`, "o Insumo gravado sem resposta do
+    banco" (com o editor de verdade: o Insumo aparece entre as opções do grupo e o cadastro é chamado uma vez).
+39. **Um produto de mesmo nome que já existia antes da tentativa não conta.** **Prova:** `cadastroSemResposta.test.js`
+    (8 testes: os ids como texto, o produto novo achado, maiúsculas e espaços, o de antes que não conta, outra
+    categoria, sem categoria, um produto para um cadastro só, e nenhum achado) e o teste do mesmo nome em
+    `NovosProdutosInline.test.jsx`, que passa antes e depois e prende o que não pode mudar.
+40. **A releitura devolve a lista já desenhada, e o erro quando falha ou lança.** **Prova:** `useRelerProdutos.test.jsx`
+    (3 testes).
+41. **A frase do grupo manda tocar em "Cadastrar" quando a internet voltar, e no Insumo não manda procurar na busca
+    do grupo.** **Prova:** `recusaDeAcesso.test.js`, "a frase do produto novo do grupo de escolha sem resposta (ajuste
+    3 da integração)" (3 testes: um, vários e o Insumo), e os testes de frase de `NovosProdutosInline.test.jsx`.
+42. **O spec e o `PDV.md` dizem a regra de agora** (o lugar do aviso de acesso, a busca do grupo, a medida de 320x568,
+    a quebra de linha e os resíduos do Delivery). **Prova:** leitura; `travessaoGuard.test.js` e `emojiGuard.test.js`
+    na suíte.
+
+### Os testes vistos falhando antes do ajuste 3
+Para cada um, a minha versão foi guardada fora do repositório, a da base foi posta com `git show 889b4f54:<arquivo>`,
+o teste rodou e a minha versão voltou; nenhum `git stash`. Os testes novos foram escritos antes do código. Saídas
+`vermelho-*.txt` em `/tmp/claude-0/s/870365890291/scratchpad/aj3/`.
+- `NovosProdutosInline.test.jsx`, `EditorGruposEscolha.test.jsx` e `recusaDeAcesso.test.js` com o código da base: na
+  primeira volta (`vermelho-ponto1.txt`), 12 falhas, a maioria pela frase nova. Para provar o comportamento, e não só a
+  frase, as esperas dos testes de comportamento passaram a usar só o começo que a base já tinha ("Sem internet, não
+  deu para saber"), e a segunda volta (`vermelho-ponto1-comportamento.txt`) falhou pelo motivo certo: o editor não
+  mostrou o Insumo entre as opções do grupo; o `onCriados` foi chamado 0 vezes nos dois casos de adoção (no
+  "Cadastrar" seguinte e logo depois da releitura); o cadastro foi chamado 2 vezes, e não 1, ainda sem internet; e 4
+  vezes, e não 3, nas duas linhas com só uma gravada. Mais as 3 de frase do componente e as 3 de `recusaDeAcesso`.
+  Passa na base o do produto de mesmo nome que já existia, que é guarda.
+- `cadastroSemResposta.test.js` e `useRelerProdutos.test.jsx` são de módulos novos, e falham na importação sem eles.
+
+### Decisões do ajuste 3
+- **Achar o produto, e não mandar procurar.** A busca do grupo não mostra o Insumo, e quem não acha cadastra de novo.
+  A tela sabe o nome, a categoria e quais produtos existiam antes: ela mesma acha o produto gravado e o põe no grupo.
+  A frase continua dizendo o que fazer se a pessoa cancelar, porque cancelar perde a conferência.
+- **Sem a lista relida, nada é cadastrado.** Cadastrar às cegas é o que repetia o produto. Prevenir o repetido vale
+  mais que o toque a mais: a frase fica, e o "Cadastrar" seguinte, com a internet de volta, confere e segue.
+- **Nome e categoria, e só produtos novos.** O mesmo nome com outra categoria é outro produto; o que já existia antes
+  da tentativa não é o cadastro sem resposta, mesmo com o mesmo nome. Os produtos criados na mesma tentativa entram
+  nos ids de antes da conferência seguinte, para uma linha não adotar o produto que a outra acabou de criar.
+- **Uma regra e um gancho só para o grupo e para o Delivery.** Os dois casos são o mesmo (o banco gera o id e a
+  resposta se perde), e moram em `src/features/cardapio/`, onde o Delivery já buscava a frase do cadastro.
+
+### Resultado do build do ajuste 3
+Um commit só para os pontos 1 a 9, com o ajuste 2 da integração da rodada 298.
+- **Testes novos: 35**, 19 nos pontos 1 a 5 (8 da regra, 3 do gancho, 6 do `NovosProdutosInline`, 1 do
+  `EditorGruposEscolha` e 1 de `recusaDeAcesso`, fora 2 reescritos) e 16 nos pontos 6 a 9 (no spec da rodada 298).
+- `npm run lint`: limpo.
+- `npm test`: 758 arquivos e 12345 testes, todos passando, nenhum estourou o tempo. Durante a suíte, os arquivos da
+  base de `ModalProduto.jsx` e `fraseDoProdutoDoDelivery.js` ficaram no lugar por alguns segundos, para a segunda
+  volta dos testes vistos falhando; depois de restaurados, `src/features/delivery/` rodou de novo sozinho (60
+  arquivos e 1017 testes, todos passando), com a versão final dos testes.
+- `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
+- Sem banco: nenhuma migration nem cenário mudou; nada foi lido nem testado em produção.
+- Nenhum servidor Vite nem de teste ficou aberto (nenhum foi aberto neste ajuste).
+
 ## Resíduos (registrados, fora deste item)
 - **O Delivery** (`src/features/delivery/desktop/ModalProduto.jsx`, rodada 298): a recusa de acesso já chega com a
   frase em português (pelo provedor), mas outros erros do banco no salvar do produto ainda aparecem como vieram
-  (`error.message`). Usar `fraseDaGravacaoDoProduto`.
+  (`error.message`). Usar `fraseDaGravacaoDoProduto`. **Resolvido no a30f38c5** (ajuste da integração da rodada 298,
+  ponto 5, registrado em `specs/delivery-sem-sobra-do-reteste.md`): o cadastro usa `fraseDaGravacaoDoProduto`, e a
+  foto, a galeria e a camada do delivery usam `fraseDoSalvarDoProduto`
+  (`src/features/delivery/regras/fraseDoProdutoDoDelivery.js`); nenhuma etapa mostra o texto do banco. Sobra a janela
+  do combo do Delivery (`ModalComboDelivery.jsx`), que ainda mostra o texto cru da falha da foto (resíduo do spec da
+  rodada 298).
 - **O produto novo do Delivery sem resposta do banco** (`src/features/delivery/desktop/ModalProduto.jsx`, rodada 298;
   achado no ajuste 2 da integração, para o integrador). É o mesmo caso do produto novo dentro do grupo de escolha
-  (ponto 3 do ajuste 2): o `addProduct` sem resposta mostra o texto do erro (por exemplo "TypeError: Failed to fetch")
-  ou "Não foi possível criar o produto.", a janela continua aberta com o Salvar ligado, e o Salvar seguinte cria o
-  produto de novo se o primeiro tinha sido gravado (o banco gera o id). Usar `fraseDaGravacaoDoProduto(erro, { novo:
-  true })` e reler a lista com `recarregarProdutos`, como a janela do produto do Cadastro de Produtos. Não mexido aqui:
-  o arquivo é da rodada 298.- **A exclusão de combo e de subproduto** mostra `error.message` quando o erro não é de acesso (por exemplo, uma
+  (ponto 3 do ajuste 2): o `addProduct` sem resposta mostrava o texto do erro (por exemplo "TypeError: Failed to
+  fetch") ou "Não foi possível criar o produto.", a janela continuava aberta com o Salvar ligado, e o Salvar seguinte
+  criava o produto de novo se o primeiro tinha sido gravado (o banco gera o id). **Resolvido em parte no a30f38c5**: a
+  frase não afirma que nada foi gravado, o produto cadastrado vira edição dele na mesma janela, e fechar relê a lista
+  de produtos e o cardápio do delivery (`onReler`). Sobravam dois pontos, que o ajuste 2 da integração da rodada 298
+  (feito no ajuste 3 desta integração, pontos 6 e 7) resolve: o Salvar seguinte a um cadastro sem resposta ainda
+  chamava o cadastro de novo (o produto só virava edição quando o cadastro respondia com o id), e agora relê a lista e
+  segue como edição do produto achado; e a frase mandava fechar a janela e conferir a lista, que no modo só delivery
+  não mostra o produto gravado sem a camada do delivery, e agora manda deixar a janela aberta e diz onde ele aparece
+  em cada modo. Sobra: com a janela fechada antes de salvar de novo, no modo só delivery e com "Publicar produto novo
+  automaticamente" desligado, o produto fica gravado sem aparecer no Delivery, e um "Novo produto" com o mesmo nome
+  cria outro (registrado no spec da rodada 298).
+- **A exclusão de combo e de subproduto** mostra `error.message` quando o erro não é de acesso (por exemplo, uma
   chave estrangeira), que pode ser texto do banco.
 - **A configuração e quem perdeu o cargo de administrador** (reescrito no ajuste 2 da integração, ponto 2, depois de
   conferir as migrations; o texto do primeiro ajuste generalizava demais). São dois casos.
@@ -712,7 +853,9 @@ contra a base (saídas `vermelho-*.txt` em `/tmp/claude-0/s/870365890291/scratch
   sobre o cartão do pedido, com "Ver pedido" e o fechar embaixo); em 320x568, todos os avisos do primeiro ajuste
   juntos (cobre o "Entendi" do fixo, um botão só); e em 320x568, o pedido com a versão nova e o aviso da impressora (o
   aviso da impressora, que mora por cima, é mais alto que a tela; o aviso de acesso vai para o pé, com o "Entendi"
-  livre, e cobre o "Depois" e o "Atualizar" da versão nova). Nessas telas os outros avisos já se cobrem entre si.
+  livre, e cobre o "Depois" e o "Atualizar" da versão nova; e o aviso de acesso, de y 417 a 560, fica 87 px embaixo
+  do aviso da impressora, 25056 px² sob o z-index 9550 dela, com a frase escondida e só o "Entendi" à vista;
+  completado no ajuste 3 da integração). Nessas telas os outros avisos já se cobrem entre si.
   Resolver pede uma pilha única para todos os avisos da tela, que mexe em arquivos de outras rodadas.
 - **A recusa pela mensalidade nos subprodutos ainda pede a releitura** (ajuste da revisão, ponto 4). O erro do
   `salvar_subproduto` chega com a frase do estoque e o código 42501, e `recusaDeAcesso` o conta como acesso. A frase na

@@ -743,26 +743,50 @@ invalidar um id que já tenha vazado antes da correção.
   Delivery, pela mesma separação do Fechamento (`separarVendaCancelada`), e o registro
   `delivery:status` aparece como "Delivery", com um filtro próprio.
 - **A janela do produto do delivery não repete o produto nem mostra o texto do banco**
-  (ajuste da integração da rodada 298). O Salvar grava em etapas: o cadastro do produto
-  (no produto novo e no modo só delivery), a foto (enviada ou copiada da galeria) e a
-  camada do delivery (`produto_delivery`, um upsert por produto, que repetir não
-  duplica). Cada falha tem uma frase do dia a dia (`fraseDoSalvarDoProduto`), nunca o
-  texto do banco ou do navegador:
+  (ajuste da integração da rodada 298 e ajuste 2 da integração dela). O Salvar grava em
+  etapas: o cadastro do produto (no produto novo e no modo só delivery), a foto (enviada
+  ou copiada da galeria) e a camada do delivery (`produto_delivery`, um upsert por
+  produto, que repetir não duplica). Cada falha tem uma frase do dia a dia
+  (`fraseDoSalvarDoProduto`), nunca o texto do banco ou do navegador:
   - o cadastro usa a mesma frase do Cadastro de Produtos (`fraseDaGravacaoDoProduto`,
-    rodada 300): no produto novo sem resposta do banco, "Sem internet, não deu para saber
-    se o cadastro foi gravado. Feche a janela e confira a lista antes de cadastrar de
-    novo."; na recusa de acesso, "Nada foi gravado. Seu acesso pode ter mudado: saia do
-    sistema e entre de novo."; na mensalidade, a frase da mensalidade;
-  - depois do produto cadastrado, a frase diz isso e o que faltou ("O produto foi
-    cadastrado, mas a foto não foi enviada. Confira a internet e toque em Salvar de
-    novo.", "... mas ainda não entrou no cardápio do delivery. Toque em Salvar de novo.");
-    na edição do modo só delivery, "O nome e o preço foram salvos, mas ...";
+    rodada 300): na recusa de acesso, "Nada foi gravado. Seu acesso pode ter mudado: saia
+    do sistema e entre de novo."; na mensalidade, a frase da mensalidade;
+  - o produto novo sem resposta do banco pode ter sido gravado (o banco gera o id). A
+    janela guarda quais produtos existiam antes do cadastro, e o Salvar seguinte relê a
+    lista: se ela tem um produto que não existia antes, com o mesmo nome e a mesma
+    categoria, ele é o cadastro que ficou sem resposta, e o Salvar segue como edição dele,
+    sem cadastrar de novo (a mesma regra do produto novo dentro de um grupo de escolha,
+    `conferirCadastrosSemResposta`). Um produto de mesmo nome que já existia antes não
+    conta. Sem a lista relida, o Salvar não cadastra nada. A frase manda deixar a janela
+    aberta: "Sem internet, não deu para saber se o cadastro foi gravado. Deixe a janela
+    aberta e toque em Salvar quando a internet voltar: se ele já foi gravado, o Salvar
+    termina o mesmo produto." e diz onde ele aparece se a janela for fechada. No
+    integrado: "Se fechar, procure o nome no cardápio e em “Escolher e importar” antes de
+    cadastrar de novo." (o produto gravado sem a camada do delivery entra na conta de
+    "Escolher e importar (N)", ou já no cardápio, com "Publicar produto novo
+    automaticamente" ligado). No modo só delivery: "Fechada a janela, ele pode ficar
+    gravado sem aparecer no cardápio do delivery." (ele só aparece no Cardápio do delivery
+    com "Publicar produto novo automaticamente" ligado, porque a publicação automática
+    olha só essa chave, e não o módulo);
+  - a foto ou a foto da galeria que falha não segura o resto: a camada do delivery é
+    gravada com a foto que já estava (nenhuma, no produto novo), e a frase fala só da
+    foto: "O produto entrou no cardápio do delivery, mas a foto não foi enviada. Confira a
+    internet e toque em Salvar de novo." (na edição, "O resto foi salvo, mas ..."). A
+    janela fica com a foto escolhida, para o Salvar seguinte tentar de novo;
+  - a camada do delivery que falha diz o que já ficou gravado: "O produto foi cadastrado,
+    mas ainda não entrou no cardápio do delivery. Toque em Salvar de novo." (com a foto
+    também falhando, "... mas a foto não foi enviada e ele ainda não entrou ..."); na
+    edição do modo só delivery, "O nome e o preço foram salvos, mas ..."; e com a foto
+    nova já enviada (o arquivo do produto é trocado no mesmo lugar, que o site usa), nunca
+    "Nada foi gravado": no integrado, "A foto nova foi enviada, mas a descrição não foi
+    salva. Toque em Salvar de novo."; no só delivery, "O nome e o preço foram salvos e a
+    foto nova foi enviada, mas a descrição não.";
   - o produto novo cadastrado vira edição dele: o Salvar seguinte não cria outro, e só
     regrava nome, preço e categoria se a pessoa os mudou;
   - o Salvar que falhou relê a lista de produtos e o cardápio do delivery ao fechar a
-    janela. No integrado, o produto gravado sem a camada do delivery aparece em
-    "Escolher e importar" (ou já no cardápio, com "Publicar produto novo
-    automaticamente" ligado); no modo só delivery ele não aparece na aba (resíduo).
+    janela. Com a janela fechada antes de salvar de novo, no modo só delivery e com a
+    publicação automática desligada, o produto gravado sem a camada do delivery fica fora
+    do Delivery (resíduo, `specs/delivery-sem-sobra-do-reteste.md`).
 
 ## Exceções
 - Falha do ViaCEP → permitir cadastro manual do bairro/endereço; nunca travar o

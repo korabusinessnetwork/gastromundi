@@ -119,8 +119,12 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
   telas mudaram, sem mudar o cargo, a frase é "O administrador mudou o seu acesso.", seguida do que mudou no menu. O
   cadastro desligado leva ao login com "Seu acesso a este estabelecimento foi desligado. Para voltar a entrar, fale com
   o administrador." O aviso fica até a pessoa tocar em "Entendi" e some quando a sessão termina: no Sair, na saída feita
-  em outra aba e no próximo login. Fica no alto da tela e desce para baixo do aviso de pedido novo do delivery, do de
-  internet que voltou e do de carga que falhou, sem cobrir nenhum deles. A renovação do login,
+  em outra aba e no próximo login. Fica no alto da tela; quando outro aviso está ali, vai para o lugar livre mais perto:
+  desce para baixo dos avisos do alto (o pedido novo do delivery, a internet que voltou, a carga que falhou) ou vai para
+  o lado das vendas guardadas e do selo delas, e foge também do aviso do PDV que estiver à vista. Fica sempre inteiro na
+  tela, com o "Entendi" livre. Nas telas pequenas, sem lugar livre, cobre só o texto de outro aviso; em três casos de
+  tela muito pequena com quase todos os avisos juntos (`specs/acesso-mudado-com-frase-clara.md`, Resíduos), pode cobrir
+  um botão de outro aviso. Quando os outros avisos saem, ele volta ao lugar de sempre. A renovação do login,
   de hora em hora, que também relê o cadastro, mostra o mesmo aviso quando algo mudou, e nada quando não mudou.
 - **A chave nova só vale pelo toque em "Salvar chave Pix"**, nunca pelo Enter do teclado: o dono lê o QR Code
   de teste antes. Se a resposta do salvar se perde, a tela relê a chave do banco antes de dizer qual vale.
@@ -388,10 +392,16 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   conexão cair. No produto novo: "Sem internet, não deu para saber se o cadastro foi gravado. Feche a janela e confira a
   lista antes de cadastrar de novo.", e a lista é relida ao fechar a janela (ou quando a internet volta). Na edição, que
   regravar não repete: "Sem internet, não deu para saber se a mudança foi gravada. Confira a internet e salve de novo."
-  No produto novo cadastrado dentro de um grupo de escolha (ajuste 2 da integração), fechar a janela perderia o
-  produto ou o combo que está sendo montado: a tela diz "Sem internet, não deu para saber se o cadastro foi gravado.
-  Procure o nome na busca do grupo antes de cadastrar de novo.", a linha fica, e a lista de produtos é relida na hora
-  (ou quando a internet volta), para a busca do grupo mostrar o produto se ele foi gravado.
+  No produto novo cadastrado dentro de um grupo de escolha (ajustes 2 e 3 da integração), fechar a janela perderia o
+  produto ou o combo que está sendo montado: a linha fica, a tela guarda quais produtos existiam antes do cadastro, e a
+  lista é relida na hora (ou quando a internet volta). Se a lista relida tem um produto que não existia antes, com o
+  mesmo nome e a mesma categoria, ele é o cadastro que ficou sem resposta: entra no grupo e a linha sai, sem cadastrar
+  de novo. Isso vale também para o que entra como Insumo ("Vender também avulso" desligado), que a busca do grupo não
+  mostra. Sem a lista relida, a tela diz "Sem internet, não deu para saber se o cadastro foi gravado. Quando a internet
+  voltar, toque em Cadastrar: se ele já foi gravado, entra no grupo sem repetir." e, no produto de cardápio, "Se
+  cancelar, procure o nome na busca do grupo antes de cadastrar de novo."; no Insumo, "Não cancele antes: o que entra
+  como Insumo não aparece na busca do grupo, só no Cadastro de Produtos." O "Cadastrar" seguinte relê a lista antes de
+  cadastrar, e sem ela não cadastra nada. Um produto de mesmo nome que já existia antes não conta.
 - **O número grande demais** (o preço, ou quanto uma unidade vendida gasta do estoque) diz "Não deu para salvar: um
   número é grande demais. Confira o preço e quanto uma unidade vendida gasta do estoque."
 - **Qualquer outro erro do banco** vira "Não deu para salvar. Nada foi gravado, tente de novo."
