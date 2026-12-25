@@ -43,7 +43,11 @@ const pedido = (campos = {}) => ({
   id: "p7", comanda_id: "ORDEM7", pedido_em: new Date(Date.now() - 185_000).toISOString(), pedido_por: "Bruno",
   itens_no_pedido: { i1: 2 }, encerrado_em: null, ...campos,
 });
-const ENCERRADO = (desfecho) => pedido({ encerrado_em: new Date().toISOString(), desfecho });
+// O encerrado é a mesma linha do aberto, com o desfecho. Montado de outra chamada a
+// pedido(), o pedido_em sai do relógio daquele instante: se o milissegundo vira entre
+// as duas, o aberto parece mais novo que o encerrado e a tela (desfechoDe) trata o
+// desfecho como de um pedido anterior. Quem monta os dois no mesmo teste passa o aberto.
+const ENCERRADO = (desfecho, aberto = pedido()) => ({ ...aberto, encerrado_em: new Date().toISOString(), desfecho });
 let notify;
 let app;
 let central; // a dos pedidos do delivery; null para quem não tem o Delivery
@@ -156,8 +160,9 @@ describe("Frente de Caixa, mesa que pediu a conta", () => {
   });
 
   it("Conta entregue tira o destaque e confirma, sem fechar a comanda", async () => {
-    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: ENCERRADO("entregue"), error: null });
-    await montar([pedido()]);
+    const aberto = pedido();
+    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: ENCERRADO("entregue", aberto), error: null });
+    await montar([aberto]);
     await screen.findByText(/1 pediu a conta/);
     andar(1000);
     await clicar("Conta entregue, Comanda 7");
