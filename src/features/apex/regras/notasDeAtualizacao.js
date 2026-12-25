@@ -66,6 +66,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Quando uma gravação é recusada por falta de acesso, a tela diz para sair e entrar de novo, em vez do texto do sistema; quando é pela mensalidade, diz isso." },
       { tipo: "corrigido", texto: "Em Meios de Pagamento, no computador e no celular, a tela espera a lista salva chegar e o Salvar não apaga mais as formas criadas pelo estabelecimento." },
       { tipo: "corrigido", texto: "Sem internet no meio do cadastro de um produto, a tela não leva mais a cadastrar o mesmo produto duas vezes: quando a internet volta, ela confere a lista antes." },
+      { tipo: "melhoria", texto: "Ao cadastrar um produto, o preço com mais de duas casas depois da vírgula é arredondado do mesmo jeito que o sistema guarda (1,005 vira 1,01), e um preço grande demais é recusado na hora, com o maior valor aceito escrito na tela." },
       { tipo: "melhoria", texto: "Quem não é da gerência vê Combos e Subprodutos sem os botões de mudar, que o sistema recusaria." },
       { tipo: "melhoria", texto: "Em Configurações, Delivery, o recado das chaves que gravam na hora aparece no próprio cartão da chave." },
       { tipo: "melhoria", texto: "No Console, a janela de add-ons diz que a nota fiscal já vem no pacote, sem custo extra." },
