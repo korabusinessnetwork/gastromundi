@@ -1,5 +1,8 @@
 import { supabase } from "@/lib/supabase";
+import { hojeLocalISO } from "@/utils/datas";
 import { produtosParaImportar, sanitizarCamposConfig, aplicarMudancaDeFaixa } from "../regras/admin";
+import { deliveryDeveEstarAberto } from "../regras/deliveryHorario";
+import { aplicarMudancaDeDias } from "../regras/diasFechados";
 
 // Acesso a dados da administração do delivery: configuração, produtos publicados, grupos e complementos.
 // ════════════════════════════════════════════════════════════════
@@ -11,16 +14,18 @@ import { produtosParaImportar, sanitizarCamposConfig, aplicarMudancaDeFaixa } fr
 const COLUNAS_CONFIG_ANTES_DA_20270308 =
   "tenant_id, aberto, pedido_minimo, tempo_preparo_min, horario, faixas_taxa, origem_lat, origem_lng, endereco_origem, endereco_origem_bloqueado, permite_retirada, whatsapp_no_aceite, aceite_automatico, espelhar_desabilitado, sincronizar_automatico, updated_at";
 
-// O WhatsApp da loja (rodada 250) nasce na 20270308, e os dias do agendamento
-// (rodada 300) na 20270420. A Vercel publica o app a cada push na main, e a
+// O WhatsApp da loja (rodada 250) nasce na 20270308, os dias do agendamento (rodada
+// 300) na 20270420, e o limite por horário com os dias fechados (rodada 311) na
+// 20270502. A Vercel publica o app a cada push na main, e a
 // migration é aplicada no Supabase depois: nesse intervalo, pedir a coluna nova
 // faz o banco recusar a consulta inteira, e todas as telas que leem esta
 // configuração (painel, aba Pedidos, celular) ficariam sem ela. Com a recusa de
 // coluna inexistente, a leitura é refeita sem a coluna mais nova, e depois sem a
 // anterior, como em lerComColunasNovas (dados/deliveryPedidos.js).
 const COLUNAS_CONFIG_ANTES_DA_20270420 = `${COLUNAS_CONFIG_ANTES_DA_20270308}, whatsapp_loja`;
-const COLUNAS_CONFIG = `${COLUNAS_CONFIG_ANTES_DA_20270420}, agendar_dias`;
-const COLUNAS_CONFIG_POR_BANCO = [COLUNAS_CONFIG, COLUNAS_CONFIG_ANTES_DA_20270420, COLUNAS_CONFIG_ANTES_DA_20270308];
+const COLUNAS_CONFIG_ANTES_DA_20270502 = `${COLUNAS_CONFIG_ANTES_DA_20270420}, agendar_dias`;
+const COLUNAS_CONFIG = `${COLUNAS_CONFIG_ANTES_DA_20270502}, agendar_limite, dias_fechados`;
+const COLUNAS_CONFIG_POR_BANCO = [COLUNAS_CONFIG, COLUNAS_CONFIG_ANTES_DA_20270502, COLUNAS_CONFIG_ANTES_DA_20270420, COLUNAS_CONFIG_ANTES_DA_20270308];
 
 /**
  * O banco recusou por causa de uma coluna que ele ainda não tem: 42703 é o
@@ -50,7 +55,8 @@ async function comAsColunasDoBanco(consultar) {
  * Lê a config do delivery do tenant (ou null se ainda não existe).
  * `semWhatsappDaLoja` e `semAgendamento` vêm true quando o banco ainda não tem a
  * coluna (antes da 20270308 e da 20270420): a aba Entrega trava o campo e diz por
- * quê, e o resto da tela funciona igual.
+ * quê, e o resto da tela funciona igual. Sem a 20270502, a linha vem sem as colunas
+ * dela, e é por aí que as telas sabem (semDiasFechados).
  * @returns {Promise<{data: object|null, error: any, semWhatsappDaLoja: boolean, semAgendamento: boolean}>}
  */
 export async function carregarConfigDelivery() {
@@ -61,7 +67,7 @@ export async function carregarConfigDelivery() {
     data,
     error,
     semWhatsappDaLoja: !error && colunas === COLUNAS_CONFIG_ANTES_DA_20270308,
-    semAgendamento: !error && colunas !== COLUNAS_CONFIG,
+    semAgendamento: !error && !colunas.includes("agendar_dias"),
   };
 }
 
@@ -135,6 +141,36 @@ export async function mudarFaixaDeTaxa(tenantId, mudanca) {
   const faixas = aplicarMudancaDeFaixa(lida.data?.faixas_taxa, mudanca);
   if (faixas === null) return { data: lida.data, error: null, mudou: false };
   const { data, error } = await atualizarConfigDelivery(tenantId, { faixas_taxa: faixas });
+  return { data, error, mudou: !error };
+}
+
+/**
+ * Marca ou tira um período em que a loja não abre (rodada 311). A lista é relida do
+ * banco na hora e a mudança é aplicada sobre ela, como em mudarFaixaDeTaxa: o dia que
+ * outro aparelho marcou não se perde. Com o horário automático governando, vai junto o
+ * `aberto` que ele pede para agora: marcar hoje já fecha a loja no painel.
+ *
+ * O banco responde vazio, sem erro, quando a sessão não vale (rodada 236): gravar por
+ * cima disso apagaria os dias já marcados. Por isso a linha tem de ser deste
+ * estabelecimento, e só quem nunca viu a linha pode criá-la.
+ *
+ * @param {string} tenantId
+ * @param {{acao: "marcar"|"tirar", periodo: {de: string, ate: string}}} mudanca
+ * @param {{temLinha?: boolean}} [opcoes] a tela já leu a configuração desta loja
+ * @returns {{ data: object|null, error: any, mudou: boolean }} `data` é a linha como
+ *   ficou no banco; `mudou` falso, sem erro, é que não havia o que gravar
+ */
+export async function mudarDiasFechados(tenantId, mudanca, { temLinha = false } = {}) {
+  if (!tenantId) return { data: null, error: new Error("tenant ausente"), mudou: false };
+  const { data: lida, error: falha } = await carregarConfigDelivery();
+  if (falha) return { data: null, error: falha, mudou: false };
+  if (lida ? lida.tenant_id !== tenantId : temLinha) {
+    return { data: null, error: { code: "leitura_sem_certeza", message: "a leitura não prova que é deste estabelecimento" }, mudou: false };
+  }
+  const dias = aplicarMudancaDeDias(lida?.dias_fechados, mudanca, hojeLocalISO());
+  if (dias === null) return { data: lida, error: null, mudou: false };
+  const aberto = deliveryDeveEstarAberto(lida?.horario, new Date(), dias);
+  const { data, error } = await atualizarConfigDelivery(tenantId, { dias_fechados: dias, ...(aberto === null ? {} : { aberto }) });
   return { data, error, mudou: !error };
 }
 

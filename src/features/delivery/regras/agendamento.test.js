@@ -12,11 +12,14 @@ import { montarViaProducao } from "@/features/impressao/regras/viaProducao";
 import { deliveryDeveEstarAberto, paraMinutos } from "./deliveryHorario";
 import {
   OPCOES_DE_DIAS,
+  OPCOES_DE_LIMITE,
   agendadosParaComecar,
   cabeAlgumHorario,
   diaEHoraDoPedido,
+  diasParaEscolher,
   janelaNaLista,
   janelasDoCardapio,
+  lotadosDoCardapio,
   nomeDaComanda,
   ordenarPorHorario,
   podeComecarAgendado,
@@ -128,6 +131,36 @@ describe("os horários que o cardápio oferece", () => {
     expect(textoDoHorario({ dia: "2027-04-24", hora: "00:30" }, "2027-04-20")).toBe("sábado, 24/04, 00:30 da madrugada");
     expect(rotuloDoDia("2027-04-24", "2027-04-20")).toBe("sábado, 24/04");
     expect(textoDoHorario(null, "2027-04-20")).toBe("");
+  });
+});
+
+// Rodada 311: o horário cheio vem à parte, e a lista do que dá para marcar continua a mesma.
+describe("o horário lotado", () => {
+  const JANELAS = [{ dia: "2027-04-21", horas: ["11:30", "12:30"] }, { dia: "2027-04-23", horas: ["11:30"] }];
+  const LOTADOS = [{ dia: "2027-04-21", horas: ["12:00"] }, { dia: "2027-04-22", horas: ["11:30", "12:00"] }];
+
+  it("só com a loja fechada, e só quando o servidor mandou", () => {
+    expect(lotadosDoCardapio({ aberto: false, abertura: { janelas: null, lotados: LOTADOS } })).toEqual(LOTADOS);
+    expect(lotadosDoCardapio({ aberto: true, abertura: { lotados: LOTADOS } })).toEqual([]);
+    expect(lotadosDoCardapio({ aberto: false, abertura: { janelas: JANELAS } })).toEqual([]);
+    expect(lotadosDoCardapio(null)).toEqual([]);
+  });
+
+  it("entra no lugar dele, na ordem da hora e do dia, e o dia sem nenhum livre diz que lotou", () => {
+    expect(diasParaEscolher(JANELAS, LOTADOS)).toEqual([
+      { dia: "2027-04-21", lotado: false, horas: [{ hora: "11:30", lotado: false }, { hora: "12:00", lotado: true }, { hora: "12:30", lotado: false }] },
+      { dia: "2027-04-22", lotado: true, horas: [{ hora: "11:30", lotado: true }, { hora: "12:00", lotado: true }] },
+      { dia: "2027-04-23", lotado: false, horas: [{ hora: "11:30", lotado: false }] },
+    ]);
+  });
+
+  it("sem nada lotado, são os dias de sempre", () => {
+    expect(diasParaEscolher(JANELAS, []).map((d) => [d.dia, d.lotado, d.horas.length])).toEqual([["2027-04-21", false, 2], ["2027-04-23", false, 1]]);
+    expect(diasParaEscolher([], [])).toEqual([]);
+  });
+
+  it("os números prontos do limite", () => {
+    expect(OPCOES_DE_LIMITE).toEqual([1, 2, 3, 5, 10, 15, 20]);
   });
 });
 

@@ -5,7 +5,7 @@
 // pessoa até lá), e grava só o prazo escolhido. O app sobe antes da migration
 // 20270420: com o banco sem a coluna, a chave trava e o resto continua gravando.
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
@@ -50,7 +50,7 @@ async function abrir({ isAdmin = true, role = "admin" } = {}) {
 }
 
 const prazo = (nome) => screen.queryByRole("button", { name: nome });
-const instalar = (linha = {}) => instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", horario: HORARIO, agendar_dias: null, ...linha });
+const instalar = (linha = {}) => instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", horario: HORARIO, agendar_dias: null, agendar_limite: null, dias_fechados: [], ...linha });
 
 describe("aba Entrega, agendar com a loja fechada", () => {
   it("nasce desligada; ligar aceita para hoje e amanhã, e grava só isso", async () => {
@@ -110,10 +110,61 @@ describe("aba Entrega, agendar com a loja fechada", () => {
     expect(screen.queryByText(/Antes de ligar/)).toBeNull();
   });
 
-  it("ligada, diz quem ouve o aviso e o que fazer antes de um feriado", async () => {
+  it("ligada, diz quem ouve o aviso, e leva até onde se marcam os dias em que a loja não abre", async () => {
     instalar({ agendar_dias: 7 });
     await abrir();
     expect(screen.getByText(/Deixe o sistema aberto em pelo menos um aparelho, com o login do caixa ou da gerência\./)).toBeInTheDocument();
+    expect(screen.getByText(/Vai fechar em um feriado, ou tirar férias\? Marque os dias, e ninguém agenda para eles\./)).toBeInTheDocument();
+    expect(screen.queryByText(/Desligue esta chave antes/)).toBeNull();
+    await userEvent.click(screen.getByRole("link", { name: "Marcar os dias" }));
+    expect(screen.getByText("Tela /app/configuracoes?aba=delivery")).toBeInTheDocument();
+  });
+
+  it("o Gerente, que não abre as Configurações, lê a quem pedir para marcar os dias", async () => {
+    instalar({ agendar_dias: 7 });
+    await abrir({ role: "gerente" });
+    expect(screen.getByText(/Peça ao administrador para marcar os dias em Configurações, Delivery, e ninguém agenda para eles\./)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Marcar os dias" })).toBeNull();
+  });
+
+  // Rodada 311.
+  it("o limite por horário nasce sem limite, e trocar grava só ele", async () => {
+    const banco = instalar({ agendar_dias: 1 });
+    await abrir();
+    const grupo = within(screen.getByRole("group", { name: "Quantos pedidos você aceita no mesmo horário?" }));
+    expect(grupo.getAllByRole("button").map((b) => b.textContent)).toEqual(["Sem limite", "1", "2", "3", "5", "10", "15", "20"]);
+    expect(grupo.getByRole("button", { name: "Sem limite" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Vários clientes podem marcar o mesmo horário.")).toBeInTheDocument();
+
+    await userEvent.click(grupo.getByRole("button", { name: "3 pedidos" }));
+    await waitFor(() => expect(banco.linha.agendar_limite).toBe(3));
+    expect(Object.keys(banco.escritas[0]).sort()).toEqual(["agendar_limite", "tenant_id", "updated_at"]);
+    expect(await screen.findByText(/Com 3 pedidos marcados, o horário aparece como lotado e o cliente escolhe outro\. Pedido cancelado libera a vaga\./)).toBeInTheDocument();
+    expect(grupo.getByRole("button", { name: "3 pedidos" })).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(grupo.getByRole("button", { name: "Sem limite" }));
+    await waitFor(() => expect(banco.linha.agendar_limite).toBeNull());
+  });
+
+  it("um pedido só por horário fala no singular, e quem não é da gerência só vê", async () => {
+    instalar({ agendar_dias: 1, agendar_limite: 1 });
+    await abrir({ isAdmin: false });
+    expect(screen.getByText(/Com 1 pedido marcado, o horário aparece como lotado/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sem limite" })).toBeDisabled();
+  });
+
+  it("com a chave desligada, não pergunta o limite", async () => {
+    instalar({ agendar_limite: 3 });
+    await abrir();
+    expect(screen.queryByText("Quantos pedidos você aceita no mesmo horário?")).toBeNull();
+  });
+
+  it("com o banco ainda sem a 20270502, o limite não aparece pela metade, e o feriado continua com o aviso de antes", async () => {
+    instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", horario: HORARIO, agendar_dias: 7 });
+    await abrir();
+    expect(screen.queryByRole("button", { name: "Sem limite" })).toBeNull();
+    expect(screen.getByText("Quantos pedidos você aceita no mesmo horário?")).toBeInTheDocument();
+    expect(screen.getByText("Esta opção fica disponível assim que a atualização do sistema terminar.")).toBeInTheDocument();
     expect(screen.getByText(/Vai fechar em um feriado\? Desligue esta chave antes, para ninguém agendar para esse dia/)).toBeInTheDocument();
   });
 

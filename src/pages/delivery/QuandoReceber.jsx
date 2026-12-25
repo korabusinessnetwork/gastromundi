@@ -8,32 +8,42 @@
 // diz qual ela é: olhando outro dia, a hora escolhida não está mais na tela.
 // A lista vem pronta do servidor, na hora da loja. Se ela esvazia com a folha na
 // tela, a folha diz qual dos dois foi: a loja abriu, ou parou de agendar.
+//
+// Na loja que limita os pedidos por horário (rodada 311), o cheio continua no lugar
+// dele, escrito "lotado" e sem toque: sumir da lista faria a pessoa procurar.
 // ──────────────────────────────────────────────────────────────────
 import { useState } from "react";
-import { ehMadrugada, janelaNaLista, rotuloDoDia, textoDoHorario } from "@/features/delivery/regras/agendamento";
+import { diasParaEscolher, ehMadrugada, janelaNaLista, rotuloDoDia, textoDoHorario } from "@/features/delivery/regras/agendamento";
 import { useSairDoModal } from "./useSairDoModal";
 import "./QuandoReceber.css";
 
 const comMaiuscula = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
+/** Um mesmo vazio, para a loja sem limite. */
+const NENHUM = [];
+
 /**
  * @param {object} props
  * @param {Array<{dia: string, horas: string[]}>} props.janelas o que a loja
  *   oferece; vazia quando ela abriu, ou parou de agendar, com o cliente nesta tela
+ * @param {Array<{dia: string, horas: string[]}>} [props.lotados] os horários que já
+ *   encheram
  * @param {boolean} props.aberto a loja está aberta agora
  * @param {string} props.abre "Abre hoje às 18:00", ou vazio sem saber
  * @param {string} props.hoje hoje no calendário da loja, "YYYY-MM-DD"
- * @param {{dia: string, hora: string}|null} props.marcado
+ * @param {{dia: string, hora: string, recusado?: boolean}|null} props.marcado
+ *   recusado pelo servidor, não conta mais como escolha
  * @param {boolean} [props.retirada]
  * @param {() => void} props.onDesistir volta ao cardápio, com a sacola como está
  */
-export default function QuandoReceber({ janelas, aberto, abre, hoje, marcado, retirada = false, onEscolher, onVoltar, onAvancar, onDesistir }) {
+export default function QuandoReceber({ janelas, lotados = NENHUM, aberto, abre, hoje, marcado, retirada = false, onEscolher, onVoltar, onAvancar, onDesistir }) {
   const fundo = useSairDoModal(onVoltar);
-  const vale = janelaNaLista(janelas, marcado);
+  const vale = !marcado?.recusado && janelaNaLista(janelas, marcado);
   const [diaAberto, setDiaAberto] = useState(marcado?.dia ?? null);
+  const dias = diasParaEscolher(janelas, lotados);
   // O dia pode sair da lista com a tela aberta (a hora passou, a meia-noite
-  // virou): aí vale o primeiro que sobrou.
-  const dia = janelas.find((d) => d.dia === diaAberto) ?? janelas[0];
+  // virou): aí vale o primeiro que ainda tem horário.
+  const dia = dias.find((d) => d.dia === diaAberto) ?? dias.find((d) => !d.lotado);
   const semHorarios = janelas.length === 0;
   const parou = semHorarios && !aberto;
 
@@ -50,8 +60,10 @@ export default function QuandoReceber({ janelas, aberto, abre, hoje, marcado, re
         <div className="modal-corpo">
           {parou ? (
             <div className="vitrine__aviso" role="status">
-              O estabelecimento está fechado e não está aceitando pedido agendado agora.{" "}
-              {abre && `${abre}. `}Você pode pedir quando ele abrir.
+              {lotados.length > 0
+                ? "Os horários para agendar estão todos lotados."
+                : "O estabelecimento está fechado e não está aceitando pedido agendado agora."}{" "}
+              {abre && `${abre}. `}Você pode pedir quando {lotados.length > 0 ? "o estabelecimento" : "ele"} abrir.
             </div>
           ) : semHorarios ? (
             <div className="vitrine__aviso" role="status">
@@ -63,7 +75,7 @@ export default function QuandoReceber({ janelas, aberto, abre, hoje, marcado, re
           ) : (
             <>
               <div className="quando__dias" role="group" aria-label="Dia">
-                {janelas.map((d) => (
+                {dias.map((d) => (
                   <button
                     key={d.dia}
                     type="button"
@@ -72,22 +84,30 @@ export default function QuandoReceber({ janelas, aberto, abre, hoje, marcado, re
                     onClick={() => setDiaAberto(d.dia)}
                   >
                     {comMaiuscula(rotuloDoDia(d.dia, hoje))}
+                    {d.lotado && <> <span className="quando__detalhe">lotado</span></>}
                   </button>
                 ))}
               </div>
+              {dia.lotado && (
+                <div className="vitrine__aviso" role="status">
+                  Todos os horários desse dia estão lotados. Escolha outro dia.
+                </div>
+              )}
               <div className="quando__horas" role="group" aria-label={`Horário, ${rotuloDoDia(dia.dia, hoje)}`}>
-                {dia.horas.map((hora) => {
-                  const ativa = marcado?.dia === dia.dia && marcado.hora === hora;
+                {dia.horas.map(({ hora, lotado }) => {
+                  const ativa = vale && marcado.dia === dia.dia && marcado.hora === hora;
                   return (
                     <button
                       key={hora}
                       type="button"
                       className={`quando__opcao${ativa ? " quando__opcao--ativa" : ""}`}
                       aria-pressed={ativa}
+                      disabled={lotado}
                       onClick={() => onEscolher({ dia: dia.dia, hora })}
                     >
                       {hora}
-                      {ehMadrugada(hora) && <> <span className="quando__madrugada">da madrugada</span></>}
+                      {ehMadrugada(hora) && <> <span className="quando__detalhe">da madrugada</span></>}
+                      {lotado && <> <span className="quando__detalhe">lotado</span></>}
                     </button>
                   );
                 })}

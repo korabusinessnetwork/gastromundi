@@ -1,6 +1,7 @@
 /* A chave de agendar com a loja fechada (AgendamentoDaLoja.jsx). O cartão, a
    chave e os botões são os das outras opções da aba Entrega (DeliveryView.css);
-   aqui fica só o encaixe do que é próprio dela. */
+   aqui fica só o encaixe do que é próprio dela, e do limite por horário
+   (LimitePorHorario.jsx), que mora dentro dela. */
 .agendamento-loja__falta {
   display: flex;
   flex-wrap: wrap;
@@ -19,5 +20,16 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin-top: 6px;
+}
+
+/* Números soltos dão botão estreito demais para o dedo. */
+.agendamento-loja__limite {
+  justify-content: center;
+  min-width: 44px;
+  min-height: 40px;
+}
+
+.agendamento-loja__nota {
   margin-top: 6px;
 }

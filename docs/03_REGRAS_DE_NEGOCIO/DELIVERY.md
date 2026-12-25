@@ -49,7 +49,7 @@ confiável):
 
 | RPC | Entra | Sai |
 |---|---|---|
-| `cardapio_publico(slug)` | slug do tenant | categorias, produtos ativos disponíveis p/ delivery (foto, descrição, preço), grupos de complemento **e grupos de escolha do produto** (com a regra de cobrança), combos (com foto, descrição, o que vem neles e grupos de escolha), status aberto/fechado, `recebe_pedidos` (falso quando a assinatura do estabelecimento não está ativa) e, com a loja fechada, `abertura`: quando abre e os horários que dá para agendar (20270420) |
+| `cardapio_publico(slug)` | slug do tenant | categorias, produtos ativos disponíveis p/ delivery (foto, descrição, preço), grupos de complemento **e grupos de escolha do produto** (com a regra de cobrança), combos (com foto, descrição, o que vem neles e grupos de escolha), status aberto/fechado, `recebe_pedidos` (falso quando a assinatura do estabelecimento não está ativa) e, com a loja fechada, `abertura`: quando abre, os horários que dá para agendar (20270420) e, com limite por horário, os que já lotaram (20270502) |
 | `calcular_taxa_entrega(slug, cep)` | slug + CEP | bairro (ViaCEP), taxa da faixa, tempo estimado — ou "fora da área de entrega" |
 | `criar_pedido_delivery(slug, payload)` | carrinho + endereço + pagamento, e o horário marcado quando o pedido é agendado | nº do pedido + status; **revalida cada preço e a taxa server-side** antes de gravar |
 | `delivery_contato_da_loja(slug)` | slug do tenant | só `{"whatsapp": dígitos ou null}`, o número que a loja cadastrou na aba Entrega para o botão **Falar com a loja no WhatsApp** (20270308); slug desconhecido, loja fora da vitrine e loja sem número respondem igual |
@@ -446,8 +446,8 @@ dizem "Abre hoje às 18:00", "Abre amanhã às 11:00" ou "Abre segunda às 11:00
 **A chave do dono.** Aba Delivery, Entrega, **Agendar com a loja fechada**. Nasce desligada (`agendar_dias` nulo).
 Ligada, o dono escolhe até quando aceita: hoje e amanhã, até 3 dias ou até 7 dias. Só liga com o horário automático
 preenchido; sem ele, a tela diz o que falta e leva até lá (o Gerente, que não abre as Configurações, lê que é para pedir
-ao administrador). Ligada e depois sem o horário, a tela diz que está parada. Não há como marcar um dia em que a loja não
-abre: antes de um feriado é preciso desligar a chave, e a tela lembra disso.
+ao administrador). Ligada e depois sem o horário, a tela diz que está parada. O feriado e as férias se marcam nos dias em
+que a loja não abre (seção seguinte), e a chave leva até lá.
 
 **Que horários o cliente vê** (`delivery_janelas`, no banco):
 - de 30 em 30 minutos, em hora cheia ou meia, dentro das faixas de abertura;
@@ -527,11 +527,62 @@ de entregador, relatório, venda e estoque. A avaliação e o Pedir de novo tamb
 - A mensalidade bloqueada, o pedido mínimo, o que acabou, a taxa e os freios de todo pedido valem igual, e o agendado
   tem os dele por cima.
 
-**Fica para depois:** agendar com a loja aberta ("quero para mais tarde"), limite de pedidos por horário, dias em que a
-loja não abre (feriado), e a chave nas Configurações do computador e do celular.
+**Fica para depois:** agendar com a loja aberta ("quero para mais tarde") e a chave nas Configurações do computador e do
+celular.
 
 **Ordem de deploy:** o app antes, a migration depois. Sem a 20270420, a chave fica travada com "Esta opção fica
 disponível assim que a atualização do sistema terminar." e o cardápio não diz quando abre.
+
+## Dias em que a loja não abre (rodada 311, migration 20270502)
+O feriado, a folga e as férias. Em **Configurações, Delivery**, junto do horário automático, no computador e no celular:
+**Dias em que a loja não abre**. Os próximos feriados aparecem pelo nome, e um toque marca; **Escolher outra data** marca
+um dia ou um período de até 90 dias, até um ano à frente. A lista mostra o que vem pela frente, e o dia que passou sai
+sozinho. Tirar pergunta antes.
+
+**Os feriados** são calculados no aparelho, sem serviço de fora: os nacionais de data fixa, a Sexta-feira Santa, e também o
+Carnaval (a terça), a Páscoa e o Corpus Christi, que muita loja fecha. O da cidade e o do estado não aparecem, e a tela
+diz para escolher a data.
+
+**O que o dia marcado faz** (`config_delivery.dias_fechados`):
+- o cardápio online não abre nesse dia e diz o próximo dia de verdade: "Abre sábado às 18:00", ou com a data quando é daqui
+  a uma semana ou mais ("Abre segunda, 18/01, às 18:00");
+- o dia não é oferecido para agendar, e o cliente que estava com a lista na tela é recusado (`GMV02`), sem perder a sacola;
+- o painel não abre o delivery sozinho, e diz "Hoje não abre, dia marcado".
+
+**O que fecha é a abertura daquele dia.** A noite da véspera que passa da meia-noite continua até a hora de fechar, e a
+madrugada seguinte, que seria da noite do dia marcado, fica fechada. O dia é o do calendário da loja (`config_delivery.fuso`).
+
+**Só vale com o horário automático ligado e preenchido.** No controle manual, quem abre e fecha é a pessoa, e a tela diz isso.
+
+**Pedido que já estava agendado para o dia** continua marcado: a loja precisa falar com o cliente. A linha do dia diz quantos
+são e leva até o primeiro, em Agendados. A conta é a dos pedidos da abertura daquele dia: 00:30 do dia marcado, da noite da
+véspera, não entra. Se não der para ler os pedidos, a tela diz que não conferiu.
+
+**Por que uma coluna própria**, e não um campo dentro de `horario`: as telas gravam o `horario` inteiro, e a aba aberta na
+versão anterior apagaria os dias. Ela também grava `aberto` nesse dia, porque não sabe que é fechado; com o horário
+automático ligado esse campo não decide nada, e o cardápio continua fechado.
+
+**A regra mora em dois lugares**, como a do horário: no banco (`delivery_dia_fechado`, usada por `delivery_aberto_agora`,
+`delivery_janelas` e `delivery_abertura`) e no app (`deliveryDeveEstarAberto`). Os casos do cenário 191 conferem os dois.
+
+## Quantos pedidos cabem no mesmo horário (rodada 311, migration 20270502)
+Dentro da chave Agendar com a loja fechada: **Quantos pedidos você aceita no mesmo horário?** Sem limite, que é como nasce,
+ou 1, 2, 3, 5, 10, 15 ou 20 (`agendar_limite`).
+
+- Conta o pedido agendado para aquele horário que não foi cancelado, começado ou não. Cancelar libera a vaga.
+- Cheio, o horário continua na lista do cliente, apagado, escrito "lotado" e sem toque. O dia sem nenhum livre diz "Todos os
+  horários desse dia estão lotados. Escolha outro dia.", e com tudo cheio o cardápio diz isso e quando a loja abre.
+- O banco conta de novo na hora de gravar, dentro da fila da loja: de dois clientes na última vaga, o segundo lê "O horário
+  que você escolheu, amanhã, 11:30, acabou de lotar.", com a sacola inteira, e escolhe outro. A recusa é o `GMV02` de sempre,
+  com o detalhe `lotado`: a vitrine na versão anterior já sabe pedir outro horário por ela.
+- O cardápio diz que lotou, e não quantos pedidos há nem quantos cabem. `abertura.janelas` continua sendo só o que dá para
+  marcar, e os cheios vão em `abertura.lotados`.
+- Baixar o limite só muda o que ainda dá para marcar. O pedido para agora não tem limite.
+- Quem quisesse encher horário com pedido falso encontra o freio do agendado (3 em aberto por aparelho, 20 em 12 horas por
+  endereço de rede). Com limite baixo, uma pessoa ainda enche alguns horários; cancelar os falsos libera na hora.
+
+**Ordem de deploy das duas:** o app antes, a migration depois. Sem a 20270502, os dias e o limite dizem "Esta opção fica
+disponível assim que a atualização do sistema terminar.", e o resto funciona como antes.
 
 ## Impressão da via de produção
 - O pedido de delivery espelha em `pending` **com `launched_at` carimbado** — é

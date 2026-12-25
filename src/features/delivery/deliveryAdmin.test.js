@@ -276,12 +276,30 @@ describe("sanitizarConfig", () => {
       // Sem número, sem botão "Falar com a loja no WhatsApp" no cardápio.
       whatsapp_loja: null,
       agendar_dias: null,
+      agendar_limite: null,
+      dias_fechados: [],
     });
   });
 
   it("agendar com a loja fechada: só os três prazos, o resto é desligado", () => {
     for (const dias of [1, 3, 7]) expect(sanitizarConfig({ agendar_dias: dias }).agendar_dias).toBe(dias);
     for (const ruim of [0, 2, 30, "7", true, null, undefined]) expect(sanitizarConfig({ agendar_dias: ruim }).agendar_dias).toBeNull();
+  });
+
+  it("os dias em que a loja não abre: só períodos de datas, em ordem", () => {
+    const natal = { de: "2027-12-25", ate: "2027-12-25" };
+    const ferias = { de: "2027-07-01", ate: "2027-07-15" };
+    expect(sanitizarConfig({ dias_fechados: [{ ...natal, nome: "x" }, null, { de: "25/12", ate: "25/12" }, ferias] }).dias_fechados).toEqual([ferias, natal]);
+    expect(sanitizarConfig({}).dias_fechados).toEqual([]);
+    // Gravar outra coisa não leva os dias junto.
+    expect(Object.keys(sanitizarCamposConfig({ horario: {} }))).toEqual(["horario"]);
+    // E o horário salvo nunca os leva escondidos dentro dele.
+    expect(sanitizarConfig({ horario: { auto: true, dias: [1], faixas: [], fechados: [natal] } }).horario).not.toHaveProperty("fechados");
+  });
+
+  it("o limite por horário: só os números da tela, e o resto é sem limite", () => {
+    for (const n of [1, 2, 3, 5, 10, 15, 20]) expect(sanitizarConfig({ agendar_limite: n }).agendar_limite).toBe(n);
+    for (const ruim of [0, 4, -1, "5", true, null, undefined]) expect(sanitizarConfig({ agendar_limite: ruim }).agendar_limite).toBeNull();
   });
 
   it("horario inválido vira o agendamento desligado (forma completa)", () => {
