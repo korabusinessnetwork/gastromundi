@@ -69,7 +69,7 @@ describe("mudança de preço sem resposta, com o AppProvider de verdade", () => 
   it("fechar e abrir a janela: a dúvida é resolvida, e este aparelho passa a ter o preço novo", async () => {
     expect(app.produtos[0].price).toBe(40);
     await desenhar(true);
-    expect(registros()).toEqual(["Preço de Prato do A está em R$ 45,00. Era R$ 40,00 quando esta mudança foi pedida, e a resposta do banco se perdeu"]);
+    expect(registros()).toEqual(["Preço de Prato do A está em R$ 45,00. A tela mostrava R$ 40,00 quando esta mudança foi pedida, e a resposta do banco se perdeu"]);
     expect(app.produtos[0].price).toBe(45);
   });
 

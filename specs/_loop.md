@@ -10,6 +10,11 @@
   autoria sem saber; a conta que não saía quando a resposta guardada do Kora Printer vencia; o mesmo pedido da mesa gravado duas vezes
   numa comanda nova; o lançamento feito por uma tela que já não existia; o aviso que sumia antes de alguém ler; e a sacola do cliente que
   soltava o número do envio na recusa.
+- A leitura independente dos acertos achou três importantes que os testes não viam: a barra do carrinho empurrada para fora da tela do
+  celular, o aviso fora da vista com a lista rolada e o lançamento perdido calado pelo menu da Frente de Caixa. Peça nova na tela do
+  celular pede medida no Chromium, com a lista rolada e com o carrinho cheio.
+- Verificação com tudo junto: lint e build limpos; 3.568 conferências de banco, 0 falhas; suíte com 763 arquivos e 12.804 testes, em que só
+  um falhou, por esperar a frase antiga do registro de preço: corrigido e repetido com os 63 da pasta dele.
 - Um teste da 323 passava sem provar nada: a espera montada antes de abrir a tela era gasta pela leitura da abertura. Montar a espera
   depois de abrir, e conferir que nada saiu antes de soltar.
 
