@@ -97,10 +97,20 @@ describe("QrNaConta, a chave do dono", () => {
     }
   });
 
-  it("com o Pix desligado nas formas de pagamento, diz que a conta sai sem ele", async () => {
-    montar({ gravada: { pixNaConta: true }, app: { meiosPagamento: ["dinheiro"] } });
+  it.each([
+    ["desligado nas formas de pagamento", { meiosPagamento: ["dinheiro"] }, /O Pix está desligado nas formas de pagamento/],
+    ["marcado para a maquininha", { addonHabilitado: (a) => a === "tef", metodosTef: ["pix"] }, /O Pix está marcado para passar na maquininha/],
+  ])("com o Pix %s, diz que a conta sai sem ele, e não promete o contrário em nenhuma posição", async (_nome, app, frase) => {
+    const user = userEvent.setup();
+    montar({ app });
     await chave();
-    expect(screen.getByText(/O Pix está desligado nas formas de pagamento/)).toBeInTheDocument();
+    expect(screen.getByText(frase)).toBeInTheDocument();
+    expect(screen.queryByText(/Ligue para o cliente pagar/)).toBeNull();
+    await user.click(await chave());
+    await waitFor(async () => expect(await chave()).toHaveAttribute("aria-checked", "true"));
+    expect(screen.getByText(frase)).toBeInTheDocument();
+    expect(screen.queryByText(/A conta sai com o QR Code/)).toBeNull();
+    expect(screen.queryByText(/vale na próxima conta/)).toBeNull();
   });
 });
 

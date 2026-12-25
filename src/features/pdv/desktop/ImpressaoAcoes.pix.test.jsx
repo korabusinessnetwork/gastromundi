@@ -90,17 +90,19 @@ describe("Imprimir conta com o QR Code do Pix", () => {
   });
 
   it.each([
-    ["conta dividida", { pagamentos: [{ metodo: "pix", valor: 40 }, { metodo: null, valor: 35.13 }] }, {}, /porque está dividida/],
-    ["cartão já escolhido", { pagamentos: [{ metodo: "credito", valor: 75.13 }] }, {}, /a forma de pagamento escolhida é outra/],
-    ["garçom", {}, { currentUser: { id: 2, role: "garcom" } }, /só sai para caixa, gerente ou administrador/],
-    ["sem internet", {}, { redeOnline: false }, /não deu para confirmar a chave/],
-  ])("%s: a conta sai na hora, sem QR Code, e a tela diz por quê", async (_nome, daVenda, app, frase) => {
+    ["conta dividida", { pagamentos: [{ metodo: "pix", valor: 40 }, { metodo: null, valor: 35.13 }] }, {}, /porque está dividida/, 1],
+    ["cartão já escolhido", { pagamentos: [{ metodo: "credito", valor: 75.13 }] }, {}, /a forma de pagamento escolhida é outra/, 1],
+    ["garçom", {}, { currentUser: { id: 2, role: "garcom" } }, /só sai para caixa, gerente ou administrador/, 0],
+    ["sem internet", {}, { redeOnline: false }, /não deu para confirmar a chave/, 0],
+  ])("%s: a conta sai na hora, sem QR Code, e a tela diz por quê", async (_nome, daVenda, app, frase, leituras) => {
+    banco.ler = () => new Promise(() => {});
     montar({ montarVenda: () => venda(daVenda) }, app);
     await imprimirConta();
     expect(papel()).toContain("TOTAL");
     expect(papel()).not.toContain("Pague com Pix");
     expect(screen.getByText(frase)).toBeInTheDocument();
-    expect(pedirChavePix).not.toHaveBeenCalled();
+    // Dividir e trocar a forma podem mudar até o papel: a chave é pedida, e ninguém a espera.
+    expect(pedirChavePix).toHaveBeenCalledTimes(leituras);
   });
 
   it.each([
@@ -144,16 +146,20 @@ describe("Imprimir conta com o QR Code do Pix", () => {
     expect(screen.getByText(/porque está dividida/)).toBeInTheDocument();
   });
 
-  it("estava dividida no toque e juntaram antes de imprimir: sai sem o QR Code, que não foi pedido, e diz por quê", async () => {
+  it.each([
+    ["estava dividida no toque e juntaram", { pagamentos: [{ metodo: null, valor: 37.57 }, { metodo: null, valor: 37.56 }] }, {}],
+    ["era crédito no toque e trocaram para Pix", { pagamentos: [{ metodo: "credito", valor: 75.13 }] }, { pagamentos: [{ metodo: "pix", valor: 75.13 }] }],
+  ])("%s antes de imprimir: vale a conta do papel, com o QR Code", async (_nome, noToque, noPapel) => {
     let configurar;
+    const { rerender } = montar({ montarVenda: () => venda(noToque) });
+    // Depois de montar: abrir o fechamento também lê a configuração, e gastaria esta espera.
     buscarConfigImpressao.mockReturnValueOnce(new Promise((r) => { configurar = r; }));
-    const { rerender } = montar({ montarVenda: () => venda({ pagamentos: [{ metodo: null, valor: 37.57 }, { metodo: null, valor: 37.56 }] }) });
     await imprimirConta();
-    rerender(<ImpressaoAcoes montarVenda={() => venda()} />);
+    expect(papeis).toHaveLength(0);
+    rerender(<ImpressaoAcoes montarVenda={() => venda(noPapel)} />);
     await act(async () => { configurar({ data: banco.config, error: null }); });
-    expect(papel()).toContain("TOTAL");
-    expect(papel()).not.toContain("Pague com Pix");
-    expect(screen.getByText(/porque está dividida/)).toBeInTheDocument();
+    expect(papel()).toContain("540575.13");
+    expect(screen.queryByText(/sem o QR Code/)).toBeNull();
   });
 
   it("a conta foi paga (ou desistiram dela) enquanto a chave vinha: o papel sai sem convite para pagar", async () => {
@@ -202,7 +208,7 @@ describe("pelo Kora Printer", () => {
     await imprimirConta();
     // Um recado só: "a conta foi" já diz que ela saiu.
     expect(screen.queryByText("Enviado para impressão")).toBeNull();
-    expect(screen.getByRole("status")).toHaveTextContent(/A conta foi sem o QR Code do Pix\. Atualize o Kora Printer/);
+    expect(screen.getByRole("status")).toHaveTextContent(/A conta foi sem o QR Code do Pix\. Abra o Kora Printer e toque em Procurar atualização/);
   });
 
   it("a conta não saiu: só o erro, sem falar de QR Code", async () => {
@@ -217,11 +223,11 @@ describe("pelo Kora Printer", () => {
     programa.resposta = { data: { ok: true, id: "x" }, error: null };
     montar();
     await imprimirConta();
-    expect(screen.getByText(/Atualize o Kora Printer/)).toBeInTheDocument();
+    expect(screen.getByText(/toque em Procurar atualização/)).toBeInTheDocument();
     // A próxima nem saiu: sobra só o erro dela.
     programa.resposta = { data: null, error: { message: "O Kora Printer não está aberto neste computador." } };
     await imprimirConta();
-    expect(screen.queryByText(/Atualize o Kora Printer/)).toBeNull();
+    expect(screen.queryByText(/toque em Procurar atualização/)).toBeNull();
     expect(screen.getByText(/não está aberto/)).toBeInTheDocument();
   });
 });

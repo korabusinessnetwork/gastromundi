@@ -40,7 +40,7 @@ describe("avisoDaContaSemQrCode, o que quem imprimiu lê", () => {
     for (const motivo of ["maquininha", "nao_aceita_pix", "zerada", "sem_chave", "vai_sair", null, undefined]) expect(avisoDaContaSemQrCode(motivo)).toBeNull();
   });
   it("programa antigo: diz que falta atualizar, e onde ver como", () => {
-    expect(avisoDaContaSemQrCode("programa_antigo")).toMatch(/Atualize o Kora Printer: veja como em Configurações, Impressão/);
+    expect(avisoDaContaSemQrCode("programa_antigo")).toMatch(/Abra o Kora Printer e toque em Procurar atualização/);
   });
 });
 

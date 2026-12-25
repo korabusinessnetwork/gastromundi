@@ -29,7 +29,7 @@ const AVISOS = {
   outra_forma: `${SEM}, porque a forma de pagamento escolhida é outra.`,
   cargo: `${SEM}, que só sai para caixa, gerente ou administrador.`,
   sem_certeza: `${SEM}, não deu para confirmar a chave. Confira a internet e tente de novo.`,
-  programa_antigo: `${SEM}. Atualize o Kora Printer: veja como em Configurações, Impressão.`,
+  programa_antigo: `${SEM}. Abra o Kora Printer e toque em Procurar atualização.`,
   nao_sai: `${SEM}, não deu para fazer o desenho. Mostre o da tela.`,
 };
 

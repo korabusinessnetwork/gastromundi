@@ -21,7 +21,7 @@ vi.mock("@/lib/supabase", async () => {
 
 import { setAppMock } from "@/test/mockApp";
 import { TENANT_DE_TESTE, guardarTokenDeTeste, tokenDe } from "@/test/sessaoDeTeste";
-import { esquecerProntoKoraPrinter } from "@/features/ponte/dados/ponte";
+import { esquecerProntoKoraPrinter, koraPrinterPronto } from "@/features/ponte/dados/ponte";
 import ImpressaoAcoes from "./ImpressaoAcoes";
 
 const CHAVE = { tenant_id: TENANT_DE_TESTE, tipo: "cpf", chave: "52998224725", nome: "Cantina da Praca", cidade: "Sao Paulo" };
@@ -46,10 +46,11 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
  * Uma conta, do toque ao papel. Cada demora é em milissegundos: `config` e
  * `chave` são as leituras do banco, e `porta` é o computador respondendo que não
  * há Kora Printer aberto (`PARADO`: o programa travou, e o app desiste em 3 s).
+ * `guardadaHa` é há quanto tempo outro papel já tinha feito essa pergunta.
  *
  * @returns {Promise<{ saiuEm: number|null, papel: string|null }>} `saiuEm` null: o navegador bloqueou a janela
  */
-async function conta({ ligado, config = 0, chave = 0, porta = 0, automatica = false }) {
+async function conta({ ligado, config = 0, chave = 0, porta = 0, automatica = false, guardadaHa = null }) {
   esquecerProntoKoraPrinter();
   mock.supabase.reset();
   const valor = { pixNaConta: ligado, imprimirContaNoCheckout: automatica, perfilImpressora: { driver: "browser-raster", larguraMm: 80 } };
@@ -59,6 +60,12 @@ async function conta({ ligado, config = 0, chave = 0, porta = 0, automatica = fa
     signal.addEventListener("abort", () => recusar(new DOMException("abortado", "AbortError")));
     if (porta !== PARADO) setTimeout(() => recusar(new TypeError("Failed to fetch")), porta);
   })));
+  if (guardadaHa !== null) {
+    const pergunta = koraPrinterPronto();
+    await vi.advanceTimersByTimeAsync(Math.min(porta, 3000));
+    await pergunta;
+    await vi.advanceTimersByTimeAsync(guardadaHa);
+  }
   const toque = Date.now();
   const saida = { saiuEm: null, papel: null };
   vi.stubGlobal("open", vi.fn(() => {
@@ -81,6 +88,8 @@ describe("a conta com o QR Code do Pix sai sempre que sairia sem ele", () => {
     ["configuração em 1,2 s, porta do Kora Printer em 2 s, chave parada", { config: 1200, porta: 2000, chave: PARADO }],
     ["tudo rápido, chave parada", { config: 80, chave: PARADO }],
     ["Kora Printer travado, chave parada", { config: 80, porta: PARADO, chave: PARADO }],
+    ["resposta do Kora Printer guardada há 8,5 s, que vence na espera da chave parada", { config: 80, porta: PARADO, chave: PARADO, guardadaHa: 8500 }],
+    ["resposta guardada há 9,5 s, porta em 2 s, chave parada", { config: 80, porta: 2000, chave: PARADO, guardadaHa: 9500 }],
     ["conta automática, configuração em 1,6 s, chave parada", { config: 1600, chave: PARADO, automatica: true }],
     ["conta automática, configuração em 1,2 s, porta em 2 s, chave parada", { config: 1200, porta: 2000, chave: PARADO, automatica: true }],
   ])("%s", async (_nome, demoras) => {

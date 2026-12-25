@@ -6,6 +6,8 @@ import { METODOS_PADRAO } from "@/features/pdv/regras/pagamento";
 import { pixNaMaquininha } from "@/features/pdv/regras/pixNaMaquininha";
 import { motivoSemQrCode, qrCodeDaConta } from "./qrCodeNaConta";
 
+const CONTA_QUALQUER = { total: 1 };
+
 /**
  * A conta que vai para a mesa com o QR Code do Pix (rodada 323), em duas partes.
  *
@@ -43,7 +45,9 @@ export function usePixNaConta() {
   });
 
   return (montarVenda, prazo) => {
-    const noToque = motivoDe(montarVenda()) ?? (redeOnline ? null : "sem_certeza");
+    // Dividir, trocar a forma e zerar podem mudar até o papel, e são decididos lá: aqui
+    // só o que não depende da conta. Nesses casos a chave é pedida, e ninguém a espera.
+    const noToque = motivoDe(CONTA_QUALQUER) ?? (redeOnline ? null : "sem_certeza");
     const chaveDoPapel = noToque ? null : pedirChavePix(tenant?.id ?? null, prazo);
 
     return async (ligado) => {

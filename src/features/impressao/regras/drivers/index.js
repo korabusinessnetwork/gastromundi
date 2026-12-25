@@ -63,15 +63,17 @@ export const passaPeloPrograma = (koraPronto, perfil) => Boolean(koraPronto) || 
 /**
  * @param {object} documento - retorno de montarComprovantePagamento/montarCupomPreNota/montarViaProducao
  * @param {object} [perfil] - perfilImpressora (ver src/features/impressao/dados/impressao.js)
+ * @param {{koraPronto?: boolean}} [quem] - `koraPronto`: a resposta de `koraPrinterPronto` que quem
+ *   chamou já tem. Ela é guardada por 10 segundos, e perguntar de novo pode custar mais 3.
  * @returns {Promise<{error: object|null, qrCode?: "vai_sair"|"nao_sai"|"programa_antigo"}>} `qrCode` só
  *   existe quando o documento levava o QR Code do Pix (rodada 323)
  */
-export async function imprimirDocumento(documento, perfil) {
+export async function imprimirDocumento(documento, perfil, { koraPronto } = {}) {
   // Com o Kora Printer aberto e configurado neste computador, todo papel sai
   // por ele, na área padrão (ou na área pedida): é lá que a impressora é
   // escolhida desde 2026-11-30, não mais no navegador.
   // Ele monta o papel com o layout dele, por isso vai o documento, não as linhas.
-  if (await koraPrinterPronto()) {
+  if (koraPronto ?? await koraPrinterPronto()) {
     const r = await enviarDocumentoPonte({ tipo: "papel", documento, area: perfil?.areaKora ?? "padrao", id: perfil?.idImpressao });
     return r.error ? { error: { message: r.error.message } } : { error: null, qrCode: resultadoDoQrCode(documento, r.data) };
   }

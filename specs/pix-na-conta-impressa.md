@@ -17,7 +17,7 @@ confere no aplicativo do banco, como já confere.
 
 Por que cada tela é intuitiva:
 - **Fechamento:** nenhum toque a mais. O botão é o mesmo, no mesmo lugar, e o recado, quando há, é uma linha que diz o que
-  houve e o que fazer ("Atualize o Kora Printer: veja como em Configurações, Impressão.").
+  houve e o que fazer ("Abra o Kora Printer e toque em Procurar atualização.").
 - **Configurações:** uma chave só, junto da chave Pix, com um texto que muda com a posição, e o papel de exemplo à vista
   antes de ligar.
 - **Papel:** quem lê sabe quanto, para quem, como, a quem avisar e que não paga duas vezes.
@@ -109,7 +109,7 @@ Por que cada tela é intuitiva:
 7. A cópia do aparelho não vai para o papel, nem a chave de outro estabelecimento. Prova: "com a leitura falha, a guardada
    no aparelho NÃO serve" e "chave de outro estabelecimento" (`chavePix.test.js`).
 8. A impressão não falha por causa do Pix: com a opção ligada, o papel sai na mesma hora em que sairia com ela desligada
-   ou, se isso levaria menos de 2 segundos, até 2 segundos depois do toque. Prova: os sete casos de "a conta com o QR Code
+   ou, se isso levaria menos de 2 segundos, até 2 segundos depois do toque. Prova: os nove casos de "a conta com o QR Code
    do Pix sai sempre que sairia sem ele" (`ImpressaoAcoes.prazo.test.jsx`), "banco parado: desiste no prazo curto"
    (`chavePix.test.js`), "não deu para desenhar: a conta sai assim mesmo" e a medição no Chrome (seção 11). A primeira
    versão deste critério não valia: ver a seção 11.
@@ -226,8 +226,8 @@ dizer que, na impressora térmica, o QR Code chega com a próxima versão do Kor
 - **Conta automática com a internet lenta.** Ela só pede a chave depois de saber que vai sair, com o que sobrou dos 2 segundos:
   com a configuração levando 1,6 s, sobram 0,4 s, e o mais provável é a conta sair sem o QR Code, com o recado. Um toque em
   "Imprimir conta" pede a chave desde o começo.
-- **Kora Printer antigo e sem impressoras, com impressora no perfil do sistema.** A tela não avisa, porque a conta sai pelo
-  navegador. Na primeira comanda ele recebe a configuração sozinho, e a conta passa a ir por ele, sem o QR Code: aí o
+- **Kora Printer antigo e sem impressoras, com o perfil do sistema em "Janela de impressão do navegador" e impressora gravada
+  nele ou nos pontos.** A tela não avisa, porque a conta sai pelo navegador. Com o perfil na térmica, ela já avisa. Na primeira comanda ele recebe a configuração sozinho, e a conta passa a ir por ele, sem o QR Code: aí o
   fechamento e as Configurações avisam.
 - **Impressora que não conhece o comando** pode imprimir letras no lugar do desenho, e entre elas está a chave Pix. Não há
   como perguntar isso à impressora pelo Windows. A tela pede a conta de teste.
@@ -294,3 +294,16 @@ continua com o valor e a chave de antes."
 **Conferido no fim:** lint e build limpos; suíte inteira com 12.231 de 12.232. A que falhou é a intermitente
 `CardapioPage.agendar.test.jsx`, já citada na seção 8, de tela que esta rodada não toca: passou nas duas repetições.
 Continua sem teste em impressora, em banco e em Windows de verdade.
+
+## 12. Acertos da integração (2026-12-25)
+
+A segunda revisão aprovou, e a de segurança não achou falha. Entraram os cinco pontos menores, com teste visto falhando antes:
+- **Uma pergunta só ao Kora Printer por papel.** A resposta guardada por 10 segundos podia vencer na espera da chave, e a segunda
+  pergunta passava do tempo em que o navegador deixa imprimir. A resposta agora vai junto para `imprimirDocumento`.
+- **Dividida, outra forma e zerada valem na hora do papel**, e não na do toque: quem juntou a conta ou trocou para Pix no meio leva o
+  QR Code. A chave é pedida mesmo assim, e quando não serve ninguém a espera.
+- **O recado do programa antigo diz o que qualquer cargo faz ali** ("Abra o Kora Printer e toque em Procurar atualização."): o caixa
+  não abre Configurações.
+- **Com o Pix na maquininha, ou fora das formas de pagamento, a chave não promete o QR Code**, ligada ou desligada, e diz o motivo ao
+  lado.
+- **O resíduo do Kora Printer antigo sem impressoras** foi reescrito como o código faz.

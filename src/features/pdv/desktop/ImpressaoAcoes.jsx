@@ -49,11 +49,12 @@ export default function ImpressaoAcoes({ montarVenda }) {
       const leitura = automatica ? { data: automatica.config } : buscarConfigImpressao();
       const terminarConta = prepararConta(() => montarVendaRef.current(), automatica?.prazo);
       const { data: configImpressao } = await leitura;
-      // A resposta fica guardada, e imprimirDocumento não espera de novo.
-      await koraPrinterPronto();
+      // Uma pergunta só por papel: a resposta guardada pode vencer enquanto se espera a
+      // chave, e perguntar de novo passaria do tempo em que o navegador deixa imprimir.
+      const koraPronto = await koraPrinterPronto();
       const { venda, pix, motivo } = await terminarConta(configImpressao?.pixNaConta === true);
       const dados = montarCupomPreNota({ venda, tenant, configImpressao, pix });
-      const { error, qrCode } = await imprimirDocumento(dados, configImpressao?.perfilImpressora);
+      const { error, qrCode } = await imprimirDocumento(dados, configImpressao?.perfilImpressora, { koraPronto });
       if (error) {
         setMensagemErro(mensagemDeFalha(error, "Não foi possível imprimir agora. Confira se a impressora está ligada."));
         setStatus("erro");

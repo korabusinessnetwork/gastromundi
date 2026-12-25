@@ -5,6 +5,7 @@ import { ehGerencia } from "@/constants/roles";
 import { useConfigImpressaoGravada } from "@/features/impressao/hooks/useConfigImpressaoGravada";
 import { useSalvarSecao } from "@/features/impressao/hooks/useSalvarSecao";
 import { METODOS_PADRAO } from "@/features/pdv/regras/pagamento";
+import { pixNaMaquininha } from "@/features/pdv/regras/pixNaMaquininha";
 import { COMO_LER_DE_NOVO } from "@/lib/dados/leituraConferida";
 import { passaPeloPrograma } from "@/features/impressao/regras/drivers";
 import { koraPrinterPronto, programaImprimeQrCode } from "@/features/ponte/dados/ponte";
@@ -24,8 +25,8 @@ import "./QrNaConta.css";
  * @param {{ nome: string }} p quem recebe, como está no cadastro da chave
  */
 export default function QrNaConta({ nome }) {
-  const { currentUser, isMobile } = useSessao();
-  const { meiosPagamento } = useConfig();
+  const { currentUser, isMobile, addonHabilitado } = useSessao();
+  const { meiosPagamento, metodosTef } = useConfig();
   const { gravada, carregando, erroCarga, carregar, salvar } = useConfigImpressaoGravada();
   const { salvando, aviso, salvar: gravar } = useSalvarSecao((pixNaConta) => salvar({ pixNaConta }));
   const [vendo, setVendo] = useState(false);
@@ -33,6 +34,10 @@ export default function QrNaConta({ nome }) {
   const ligado = gravada?.pixNaConta === true;
   const podeMudar = ehGerencia(currentUser);
   const aceitaPix = (meiosPagamento?.length ? meiosPagamento : METODOS_PADRAO).includes("pix");
+  // Com um destes, a conta sai sem ele mesmo com a chave ligada: a tela não promete o contrário.
+  const impedimento = pixNaMaquininha({ tefLigado: addonHabilitado?.("tef"), metodosTef })
+    ? "O Pix está marcado para passar na maquininha, então a conta sai sem o QR Code."
+    : aceitaPix ? null : "O Pix está desligado nas formas de pagamento, então a conta sai sem o QR Code.";
 
   // Só o computador do caixa tem o programa da impressora, e a versão dele só
   // importa se a conta passa por ele: pela janela do navegador o QR Code sai.
@@ -64,9 +69,10 @@ export default function QrNaConta({ nome }) {
             <div className="qr-na-conta__textos">
               <h4 className="qr-na-conta__titulo"><LuReceipt aria-hidden="true" /> <span id="qr-na-conta-rotulo">Imprimir o QR Code do Pix na conta</span></h4>
               <span className="chave-pix__ajuda">
-                {ligado
+                {impedimento && "Hoje a conta sai sem ele, com a chave ligada ou desligada."}
+                {!impedimento && (ligado
                   ? "A conta sai com o QR Code do valor dela, e o cliente paga da mesa. Você confere a entrada no aplicativo do seu banco, como hoje."
-                  : "Hoje a conta sai sem ele. Ligue para o cliente pagar com Pix da mesa, com o valor certo."}
+                  : "Hoje a conta sai sem ele. Ligue para o cliente pagar com Pix da mesa, com o valor certo.")}
               </span>
             </div>
             <button
@@ -83,7 +89,7 @@ export default function QrNaConta({ nome }) {
           </div>
 
           {!podeMudar && <p className="chave-pix__nota">Só o gerente e o administrador ligam ou desligam o QR Code na conta.</p>}
-          {aviso === "salvo" && <p className="chave-pix__ok" role="status"><LuCircleCheck aria-hidden="true" /> <span>Salvo, vale na próxima conta.</span></p>}
+          {aviso === "salvo" && <p className="chave-pix__ok" role="status"><LuCircleCheck aria-hidden="true" /> <span>{impedimento ? "Salvo." : "Salvo, vale na próxima conta."}</span></p>}
           {aviso?.mensagem && (
             <div className="chave-pix__linha">
               <p className="chave-pix__erro" role="alert">{aviso.mensagem}</p>
@@ -91,8 +97,8 @@ export default function QrNaConta({ nome }) {
             </div>
           )}
 
-          {ligado && !aceitaPix && (
-            <p className="qr-na-conta__atencao"><LuTriangleAlert aria-hidden="true" /> <span>O Pix está desligado nas formas de pagamento, então a conta sai sem o QR Code.</span></p>
+          {impedimento && (
+            <p className="qr-na-conta__atencao"><LuTriangleAlert aria-hidden="true" /> <span>{impedimento}</span></p>
           )}
           {programaAntigo && (
             <div className="qr-na-conta__atencao">
