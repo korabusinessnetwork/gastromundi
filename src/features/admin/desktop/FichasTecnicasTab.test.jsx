@@ -3,6 +3,8 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+// Rodada 312: a ficha lê o custo máximo da loja, para o preço sugerido.
+vi.mock("@/context/AppContext", async () => (await import("@/test/mockApp")).ganchosDoMock);
 const { mockSupabase } = vi.hoisted(() => ({ mockSupabase: { current: null } }));
 vi.mock("@/lib/supabase", async () => {
   const { createMockSupabase } = await import("@/test/mockSupabase");
@@ -11,6 +13,7 @@ vi.mock("@/lib/supabase", async () => {
 });
 
 import "@/lib/supabase";
+import { setAppMock } from "@/test/mockApp";
 import FichasTecnicasTab from "./FichasTecnicasTab";
 
 const PIZZA = { id: 10, name: "Pizza Margherita", category: "Pizzas", unidade_estoque: "un" };
@@ -45,6 +48,7 @@ const campoUnidade = () => screen.getByPlaceholderText("un");
 
 beforeEach(() => {
   mockSupabase.current.reset();
+  setAppMock({});
   onSave = vi.fn(() => Promise.resolve({ error: null }));
   produtos = [PIZZA, QUEIJO, PRESUNTO];
   responderNota(linhaDaNota("KG", 1));
