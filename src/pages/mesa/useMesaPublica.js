@@ -100,5 +100,7 @@ export function useMesaPublica(codigo) {
     setAviso(textoDoResultado(data.resultado));
   };
 
-  return { fase, pagina, situacao, libera, chamando, aviso, chamar, tentarDeNovo };
+  const invalidar = useCallback(() => setFase("invalido"), []);
+
+  return { fase, pagina, situacao, libera, chamando, aviso, chamar, tentarDeNovo, recarregar: carregar, invalidar };
 }

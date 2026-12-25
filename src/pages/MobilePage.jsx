@@ -29,6 +29,8 @@ import {
 import { textoDaListaGuardada } from "@/features/comandas/regras/esperasGuardadas";
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { pedidoDoItem } from "@/features/comandas/regras/cancelamentoNaComanda";
+import { useCelularComPedidoDaMesa } from "@/features/qrNaMesa/hooks/useCelularComPedidoDaMesa";
+import PedidoDaMesa from "@/features/qrNaMesa/componentes/PedidoDaMesa";
 import { comandasQuePediram, pedidaPeloCliente, pediramNaFrente } from "@/features/contaPedida/regras/contaPedida";
 import { ehComandaDeDelivery } from "@/features/delivery/dados/deliveryPedidos";
 
@@ -54,7 +56,7 @@ import { ticketMedio } from "@/features/caixa/regras/vendas";
 import { nomeBateComBusca } from "@/lib/busca";
 
 export default function MobilePage() {
-  const tela = useMobilePage();
+  const tela = useCelularComPedidoDaMesa(useMobilePage());
   const {
     aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, naFolha: orderDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem, chamados, atenderMesa,
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
@@ -311,6 +313,8 @@ export default function MobilePage() {
       ) : null}
 
       <div className="mobile-page__conteudo">
+        {/* O pedido que o cliente mandou pela mesa (rodada 320). */}
+        <PedidoDaMesa tela={tela} chamados={chamados} Seletor={EscolhasSheet} noCarrinho={aba === "pedido"} />
         {aba === "pedido" && (
           <PedidoTab
             usuarioNome={currentUser?.name?.split(" ")[0]}
@@ -348,6 +352,7 @@ export default function MobilePage() {
             barraEsperas={barraEsperas}
             chamados={chamados}
             onAtenderMesa={atenderMesa}
+            onVerPedido={tela.pedidoDaMesa.abrir}
           />
         )}
 

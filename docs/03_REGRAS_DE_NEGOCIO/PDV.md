@@ -150,8 +150,8 @@ hora quem está esperando e há quanto tempo (rodada 252).
 O cliente aponta a câmera para o QR Code da mesa e, sem baixar nada nem fazer cadastro, vê o cardápio do salão, chama o
 garçom e pede a conta (rodada 301).
 
-- **O cliente não faz pedido por ali**, por enquanto, e não vê os itens nem o total da conta: quem tem o código pode ser o
-  cliente anterior.
+- **O cliente não vê os itens nem o total da conta**: quem tem o código pode ser o cliente anterior. Pedir por ali é uma
+  chave à parte, desligada de fábrica (abaixo).
 - **Nasce desligado.** Em Configurações, Mesas, o dono ou o gerente marca as categorias que o cliente vê, com a prévia ao
   lado, e só então liga. Nada vem marcado, porque é comum haver produto que é só da equipe. Categoria nova não aparece
   até ser marcada.
@@ -196,6 +196,54 @@ garçom e pede a conta (rodada 301).
   motivo, mostra a mesma frase, sem dizer qual.
 - Nada disso passa pela venda: pagar, cancelar e juntar comandas não esperam nem dependem do QR Code.
 - No celular, a gestão liga e desliga. Escolher as categorias e imprimir são do computador.
+
+### O cliente pede pela mesa
+Na página do QR Code, o cliente escolhe os produtos e manda o pedido (rodada 320). **Nada vai sozinho para a cozinha nem para
+a comanda: alguém da equipe confere e lança**, sempre, sem opção de ir direto.
+
+- **Nasce desligado**, e é uma chave separada de ligar o QR Code: "Deixar o cliente pedir pelo celular", em Configurações,
+  Mesas, QR Code na mesa, e no celular da gestão. Desligada, a página do cliente é a de antes.
+- **O cliente** põe no pedido só o que está à vista e não acabou, com a quantidade e uma observação curta por item, e lê o
+  total só do que está escolhendo. O produto que pede opção (sabor, ponto) avisa que o garçom pergunta. O que ele escolheu
+  fica guardado no celular dele por seis horas, e recarregar não perde. Se um item acaba antes de ele mandar, o pedido não
+  vai, e a linha do item aparece marcada na hora, com o Tirar ao lado.
+- **Duas abas do mesmo celular mostram o mesmo pedido**, e vale o que foi mexido por último. O que uma mandou e chegou ao
+  restaurante sai do pedido nas duas, mesmo que ele tenha mexido na outra antes da resposta: fica só o que ele pôs a mais, e
+  a tela diz isso. O que ele mudou no que já foi (menos um, outra observação) não chega sozinho, e a tela também diz.
+- **Depois de mandar ele acompanha só o que mandou daquele celular**: enviado, com a hora; anotado; "O garçom vai falar com
+  você"; ou ninguém respondeu, depois de duas horas. Quem senta depois na mesma mesa não vê nada disso.
+- **A equipe** vê a mesa na mesma faixa de quem chamou o garçom, com o mesmo aviso e o mesmo som. "Ver pedido" mostra os itens e
+  as observações. **"Pôr na comanda"** leva à comanda da mesa com os itens no carrinho, por lançar. Com mais de uma comanda, ou
+  quando não dá para ter certeza de qual é, a pessoa escolhe; sem nenhuma, diz o número e a nova abre com a mesa preenchida.
+- **O item que pede opção só entra no carrinho depois da escolha**, e o Lançar pedido espera por ele. O que acabou ou saiu da
+  venda depois do envio fica de fora, com o aviso para falar com a mesa.
+- **O preço é o do Lançar pedido.** O que o cliente viu é o do momento em que ele mandou.
+- **O pedido conta como anotado quando um item dele está numa comanda gravada**, e não quando alguém toca num botão. Quem põe no
+  carrinho e desiste não perde o pedido: ele continua na faixa.
+- **Um aparelho de cada vez.** Quem põe no carrinho segura o pedido por um minuto; depois disso outro pode pegar, lendo quem foi e
+  a que horas. Se outro lançou, os itens saem do carrinho e a tela diz em qual comanda estão: na hora em que a comanda do
+  outro chega a este aparelho, sem ninguém tocar em nada e também com escolha por fazer, ou ao lançar, quando o sistema
+  confere de novo. Vale também sem internet, ou com ela falhando, se a comanda do outro já chegou. Se ela ainda não chegou, o
+  lançamento segue, como qualquer outro.
+- **Do carrinho sai só o que veio do pedido.** O que a pessoa somou ao item do cliente, tocando na grade ou no "+", fica, sem a
+  observação dele, e o aviso diz que ficou. Enquanto está no carrinho, o que ela soma entra na mesma linha, como em qualquer
+  item com observação.
+- **Só lança o que a pessoa mandou lançar.** Se ela sai e abre outra comanda enquanto o sistema confere, ou volta e pega o mesmo
+  pedido outra vez, a resposta atrasada não lança nada sozinha.
+- **A comanda escolhida pelo número que ainda não tem mesa** abre a janela da mesa com a do pedido já escrita. No celular do
+  garçom, a mesa vai junto no lançamento.
+- **"Não vou lançar"** pergunta antes, tira o pedido de todos os aparelhos e avisa o cliente de que o garçom vai falar com ele. Se
+  os itens estavam no carrinho deste celular, saem dele.
+- **No celular do garçom** o pedido da mesa pede o carrinho vazio e nenhuma espera guardada, e não vai para a espera. Limpar
+  carrinho desiste do pedido inteiro; tirar um item só tira aquele, e o que falta escolher continua à vista. Enquanto faltar
+  escolher, o pedido de outra mesa espera, com o aviso. A comanda para onde o pedido ia fica em uso por este celular só
+  enquanto ele está no carrinho: quando sai, por qualquer motivo, ela é solta. O número que a pessoa digitou fica.
+- **Contra abuso:** só com o caixa aberto; até oito pedidos à espera por mesa; limite por lugar de onde vêm os pedidos, que cresce
+  com o número de mesas; até 20 itens diferentes, 20 de cada um e 120 letras de observação. As recusas de limite dizem a
+  mesma coisa, sem o motivo. Quem tem a foto do QR Code e insiste consegue deduzir quantos pedidos daquela mesa esperam, mas
+  não vê os itens nem quem mandou. O que ele deixa acumulado na mesa não atrasa a equipe. Se incomodar, o dono troca o QR
+  Code da mesa ou desliga a chave.
+- Guardado em `pedidos_da_mesa` (migration 20270501), por três dias. Nada disso passa pela venda.
 
 ### Grupos de escolha (combo flexível e produto com seleção)
 Um **grupo de escolha** é a peça única por trás de "combo flexível" (o cliente
@@ -254,7 +302,8 @@ Regras que valem em todas elas:
 | Pedir a conta e cancelar o pedido | ✓ | ✓ | ✓ | ✓ (com o Palm) | — |
 | Marcar "Conta entregue" (com a Frente de Caixa) | ✓ | ✓ | ✓ | — | — |
 | Atender a mesa que chamou pelo QR Code | ✓ | ✓ | ✓ | ✓ (com o Palm) | — |
-| Configurar, imprimir e trocar o QR Code das mesas | ✓ | ✓ | — | — | — |
+| Conferir, pôr na comanda ou recusar o pedido que veio da mesa | ✓ | ✓ | ✓ | ✓ (com o Palm) | — |
+| Configurar, imprimir e trocar o QR Code das mesas, e deixar o cliente pedir | ✓ | ✓ | — | — | — |
 | Criar, mudar e excluir mesa | ✓ | ✓ | — | — | — |
 | Cadastrar, trocar ou remover a chave Pix | ✓ | — | — | — | — |
 | Cobrar com o QR Code do Pix | ✓ | ✓ | ✓ | — | — |

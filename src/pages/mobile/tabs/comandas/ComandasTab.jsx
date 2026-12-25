@@ -94,6 +94,7 @@ export default function ComandasTab({
   barraEsperas,
   chamados = [],
   onAtenderMesa,
+  onVerPedido,
 }) {
   const comAtividade = comandas.filter((c) => c.estado !== "vazia").length;
   const buscaVazia = busca && comandas.length === 0;
@@ -115,7 +116,7 @@ export default function ComandasTab({
         </button>
       </header>
 
-      <MesasChamando chamados={chamados} onAtender={onAtenderMesa} />
+      <MesasChamando chamados={chamados} onAtender={onAtenderMesa} onVerPedido={onVerPedido} />
 
       <label className="comandas-tab__busca">
         <LuSearch aria-hidden="true" />

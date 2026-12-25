@@ -781,14 +781,15 @@ SELECT teste.conferir((SELECT atendido_em IS NULL FROM public.chamados_da_mesa W
 ROLLBACK;
 
 -- ── 8. O que o visitante alcança ───────────────────────────────────
+-- As funções do pedido pela mesa (20270501) são do cenário 190.
 BEGIN;
 SELECT teste.loja_ligada181();
 SELECT teste.visitante181();
 SELECT teste.conferir((SELECT array_agg(p.proname::text ORDER BY p.proname) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ 'mesa|qr|chamado|cardapio_do_salao|item_ativo|registrar_pedido_de_conta'
-    AND has_function_privilege('anon', p.oid, 'EXECUTE') AND p.proname NOT IN ('limpar_reserva_mesa'))
+    AND has_function_privilege('anon', p.oid, 'EXECUTE') AND p.proname NOT IN ('limpar_reserva_mesa') AND p.proname !~ 'pedido_(da|pela)_mesa|mesa_pedir|mesa_meus_pedidos')
   = ARRAY['mesa_chamar', 'mesa_publica', 'mesa_situacao'], '8. das funções desta rodada, o visitante só chama as três da página');
 SELECT teste.conferir((SELECT array_agg(p.proname::text ORDER BY p.proname) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ 'mesa|qr|chamado|cardapio_do_salao|item_ativo|registrar_pedido_de_conta'
-    AND has_function_privilege('authenticated', p.oid, 'EXECUTE') AND p.proname NOT IN ('limpar_reserva_mesa'))
+    AND has_function_privilege('authenticated', p.oid, 'EXECUTE') AND p.proname NOT IN ('limpar_reserva_mesa') AND p.proname !~ 'pedido_(da|pela)_mesa|mesa_pedir|mesa_meus_pedidos')
   = ARRAY['atender_chamado_da_mesa', 'codigos_das_mesas', 'mesa_chamar', 'mesa_publica', 'mesa_situacao', 'previa_do_cardapio_da_mesa', 'salvar_qr_da_mesa', 'trocar_codigo_da_mesa'],
   '8. e quem está logado, essas e as cinco da equipe');
 SET LOCAL ROLE anon;

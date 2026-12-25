@@ -1,123 +1,67 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useSessao, useOffline, useComandas } from "@/context/AppContext";
+import { useEffect, useMemo } from "react";
+import { useOffline, useComandas } from "@/context/AppContext";
 import { sessaoMudou } from "@/context/sessaoMudou";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
-import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
 import { reportarFalha } from "@/lib/observabilidade";
-import { listarChamados, semTabelaDeChamados, atenderChamado, assinarChamados } from "@/features/qrNaMesa/dados/chamados";
-import {
-  aplicarChamado, chamadosDaLista, chamadosAbertos, chaveDoChamado, recusaDoChamado, falhaSemExplicacao, ATENDER_SEM_INTERNET,
-} from "@/features/qrNaMesa/regras/chamados";
+import { listarChamados, atenderChamado, assinarChamados } from "@/features/qrNaMesa/dados/chamados";
+import { listarPedidosDaMesa, assinarPedidosDaMesa, anotarPedido } from "@/features/qrNaMesa/dados/pedidosDaMesa";
+import { emOrdemDeEspera, recusaDoChamado, falhaSemExplicacao, ATENDER_SEM_INTERNET } from "@/features/qrNaMesa/regras/chamados";
+import { comoChamado, pedidosNasComandas } from "@/features/qrNaMesa/regras/pedidoDaMesa";
+import { useAoVivoDaMesa } from "./useAoVivoDaMesa";
 
-const NOVA_TENTATIVA_MS = 30_000;
-// O canal ao vivo entra em até 10 s. Passado isso, a segunda leitura pega o que
-// chegou entre a primeira e a entrada no canal (o mesmo de useContasPedidas).
-const CONFERIR_DEPOIS_DO_CANAL_MS = 12_000;
-const CONFERIR_PRAZO_MS = 30_000;
+const ANOTAR_DEPOIS_DE_MS = 4_000;
+const ANOTAR_DE_NOVO_MS = 30_000;
 
 /**
- * As mesas que chamaram pelo QR Code (rodada 301). Quem usa são as mesmas duas telas
- * da conta pedida: a Frente de Caixa e o celular do garçom. Mora na tela, e não num
- * provedor, para morrer com ela na saída.
+ * O pedido cuja marca já está numa comanda da tela, e que o banco ainda dá como aberto: o
+ * aparelho que o lançou caiu, ou ficou sem internet, antes de avisar. Qualquer aparelho
+ * da equipe avisa por ele, e quem confere é o banco. Um tempo sorteado, para não irem
+ * todos juntos: o primeiro que chega tira dos outros.
+ */
+function useAnotarOsLancados({ linhas, aplicar }) {
+  const { pending } = useComandas();
+  const { aindaComQuemPediu } = useOffline();
+  const porAnotar = useMemo(() => {
+    const lancados = pedidosNasComandas(pending);
+    return Object.values(linhas).filter((p) => !p.atendido_em && lancados.has(p.id)).map((p) => p.id).join();
+  }, [linhas, pending]);
+  const anotar = useFuncaoEstavel(async (ids) => {
+    for (const id of ids) {
+      if (!aindaComQuemPediu()) return;
+      try {
+        const { data } = await anotarPedido(id);
+        if (data?.pedido && aindaComQuemPediu()) aplicar(data.pedido);
+      } catch { /* sem resposta: tenta na próxima volta */ }
+    }
+  });
+  useEffect(() => {
+    if (!porAnotar) return undefined;
+    const ids = porAnotar.split(",");
+    let relogio;
+    const daquiA = (ms) => { relogio = setTimeout(() => { anotar(ids); daquiA(ANOTAR_DE_NOVO_MS); }, ms); };
+    daquiA(ANOTAR_DEPOIS_DE_MS * (1 + Math.random()));
+    return () => clearTimeout(relogio);
+  }, [porAnotar, anotar]);
+}
+
+/**
+ * As mesas que esperam alguém pelo QR Code: as que chamaram (rodada 301) e as que
+ * mandaram pedido (rodada 320), numa lista só, há mais tempo primeiro. Quem usa são as
+ * mesmas duas telas da conta pedida: a Frente de Caixa e o celular do garçom. Mora na
+ * tela, e não num provedor, para morrer com ela na saída.
  *
- * O canal ao vivo só abre depois da primeira leitura boa, então o app publicado antes
- * da migration não abre um canal que o banco recusaria.
- *
- * `aoChegar(chamados)` é chamada uma vez para cada chamado que chega com a tela aberta,
- * nunca para os que já estavam lá.
+ * `aoChegar(chamados)` é chamada uma vez para cada um que chega com a tela aberta, nunca
+ * para os que já estavam lá.
  *
  * @param {{ aoChegar?: (chamados: object[]) => void }} [p]
  * @returns {{ chamados: object[], atender: (chamado: object) => Promise<{error: {message: string}|null}> }}
  */
 export function useChamadosDaMesa({ aoChegar } = {}) {
-  const { currentUser } = useSessao();
   const { redeOnline, aindaComQuemPediu } = useOffline();
-  const { pending } = useComandas();
-  const [linhas, setLinhas] = useState({});
-  const [disponivel, setDisponivel] = useState(false);
-  const [agora, setAgora] = useState(() => Date.now());
-  // Conta o que chegou por fora da leitura: ela pode ter saído do banco antes.
-  const mudancas = useRef(0);
-  const lerDeNovo = useRef(() => {});
-  // Os chamados que não são novidade. null: a primeira leitura ainda não veio.
-  const conhecidos = useRef(null);
-  const quem = currentUser?.id ?? currentUser?.username ?? null;
-
-  useEffect(() => {
-    if (quem === null || redeOnline === false) return undefined;
-    let ativo = true;
-    let novaTentativa = null;
-    const ler = async () => {
-      clearTimeout(novaTentativa);
-      const antes = mudancas.current;
-      let resposta;
-      try {
-        resposta = await listarChamados();
-      } catch (error) {
-        resposta = { data: null, error };
-      }
-      // Rodada 235: a resposta pode ser a do login de outro estabelecimento, que
-      // entrou por outra aba enquanto esta esperava.
-      if (!ativo || !aindaComQuemPediu()) return;
-      if (resposta.error) {
-        if (!semTabelaDeChamados(resposta.error)) novaTentativa = setTimeout(ler, NOVA_TENTATIVA_MS);
-        return;
-      }
-      if (mudancas.current !== antes) {
-        await ler();
-        return;
-      }
-      conhecidos.current ??= new Set((resposta.data ?? []).map(chaveDoChamado));
-      const chegou = Date.now();
-      setLinhas((prev) => chamadosDaLista(resposta.data, prev, chegou));
-      setAgora(chegou);
-      setDisponivel(true);
-    };
-    ler();
-    lerDeNovo.current = ler;
-    const pararDeOuvir = aoVoltarParaOApp(ler);
-    return () => {
-      ativo = false;
-      clearTimeout(novaTentativa);
-      pararDeOuvir();
-    };
-  }, [quem, redeOnline, aindaComQuemPediu]);
-
-  useEffect(() => {
-    if (!disponivel) return undefined;
-    const conferir = setTimeout(() => lerDeNovo.current(), CONFERIR_DEPOIS_DO_CANAL_MS);
-    const cancelar = assinarChamados((evento) => {
-      mudancas.current += 1;
-      const chegou = Date.now();
-      setAgora(chegou);
-      // A mesa excluída leva o chamado dela. Do que saiu, só vem o id.
-      if (evento.eventType === "DELETE") setLinhas(({ [evento.old?.id]: _saiu, ...resto }) => resto);
-      else setLinhas((prev) => aplicarChamado(prev, evento.new, chegou));
-    });
-    return () => {
-      clearTimeout(conferir);
-      cancelar();
-    };
-  }, [disponivel]);
-
-  const chamados = useMemo(() => chamadosAbertos(linhas, pending, agora), [linhas, pending, agora]);
-
-  // Enquanto há alguém esperando, o relógio anda: o chamado que venceu sai sozinho.
-  const esperando = chamados.length > 0;
-  useEffect(() => {
-    if (!esperando) return undefined;
-    const relogio = setInterval(() => setAgora(Date.now()), CONFERIR_PRAZO_MS);
-    return () => clearInterval(relogio);
-  }, [esperando]);
-
-  const avisar = useFuncaoEstavel((novos) => aoChegar?.(novos));
-  useEffect(() => {
-    if (!conhecidos.current) return;
-    const novos = chamados.filter((c) => !conhecidos.current.has(chaveDoChamado(c)));
-    if (novos.length === 0) return;
-    for (const c of novos) conhecidos.current.add(chaveDoChamado(c));
-    avisar(novos);
-  }, [chamados, avisar]);
+  const daMesa = useAoVivoDaMesa({ listar: listarChamados, assinar: assinarChamados, aoChegar });
+  const pedidos = useAoVivoDaMesa({ listar: listarPedidosDaMesa, assinar: assinarPedidosDaMesa, comoChamado, aoChegar });
+  useAnotarOsLancados(pedidos);
+  const chamados = useMemo(() => emOrdemDeEspera([...daMesa.chamados, ...pedidos.chamados]), [daMesa.chamados, pedidos.chamados]);
 
   // Nunca vai para a fila sem internet: a mesa leria "já viram o seu chamado" meia
   // hora depois.
@@ -138,9 +82,7 @@ export function useChamadosDaMesa({ aoChegar } = {}) {
       }
       return { error: { message } };
     }
-    mudancas.current += 1;
-    const chegou = Date.now();
-    setLinhas((prev) => aplicarChamado(prev, resposta.data, chegou));
+    daMesa.aplicar(resposta.data);
     return { error: null };
   };
 
