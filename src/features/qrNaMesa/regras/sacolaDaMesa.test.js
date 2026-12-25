@@ -8,7 +8,7 @@ const AGORA = Date.parse("2026-12-24T23:14:00Z");
 const CHOPE = { ref: "p1", nome: "Chope", preco: 12, acabou: false, escolhe: false };
 const REFRI = { ref: "p2", nome: "Refri", preco: 8, acabou: false, escolhe: true };
 const linhas = [{ ref: "p1", nome: "Chope", qtd: 2, obs: "" }, { ref: "p2", nome: "Refri", qtd: 1, obs: "diet" }];
-const pedido = (extra = {}) => ({ envio: "envio-1", estado: "enviado", hora: "20:14", itens: [{ nome: "Chope", qtd: 2, preco: 12, obs: null }, { nome: "Refri", qtd: 1, preco: 8, obs: "diet" }], ...extra });
+const pedido = (extra = {}) => ({ envio: "envio-1", estado: "enviado", hora: "20:14", itens: [{ ref: "p1", nome: "Chope", qtd: 2, preco: 12, obs: null }, { ref: "p2", nome: "Refri", qtd: 1, preco: 8, obs: "diet" }], ...extra });
 
 describe("o que o cliente está escolhendo", () => {
   it("põe, soma, tira, e nunca passa do limite que o banco aceita", () => {
@@ -27,6 +27,8 @@ describe("o que o cliente está escolhendo", () => {
     expect(tela.map((l) => [l.nome, l.preco, l.fora])).toEqual([["Chope", 15, false], ["Refri", 0, true]]);
     expect(totalDaSacola(tela)).toBe(30);
     expect(podeMandar(tela)).toBe(false);
+    // O banco disse agora qual acabou, e o cardápio desta página ainda não sabe.
+    expect(naTela(linhas, [CHOPE, REFRI], ["p1"]).map((l) => [l.nome, l.preco, l.fora])).toEqual([["Chope", 0, true], ["Refri", 8, false]]);
     expect(podeMandar(naTela(linhas, [CHOPE, REFRI]))).toBe(true);
     expect(podeMandar([])).toBe(false);
     expect(quantosItens(linhas)).toBe(3);
@@ -73,12 +75,27 @@ describe("mandar sem repetir e sem perder", () => {
     expect(depoisDeMandar(mandando, { resultado: "ja_recebido", fora: [], pedidos: [pedido()] }).sacola.linhas).toEqual([]);
   });
 
-  it("já tinha chegado, e o cliente mexeu depois: não apaga o que ele pôs, e diz o que houve", () => {
-    const mexida = { ...mandando, linhas: comQuantidade(linhas, CHOPE, 5) };
-    const { sacola, aviso } = depoisDeMandar(mexida, { resultado: "ja_recebido", fora: [], pedidos: [pedido()] });
-    expect(sacola.linhas).toHaveLength(2);
-    expect(sacola.envio).toBeNull();
-    expect(aviso).toBe("O pedido das 20:14 já tinha chegado. Deixe aqui só o que falta, e mande de novo.");
+  it("o que o banco tira da observação (invisíveis) não é mudança do cliente", () => {
+    const comInvisivel = comObservacao(linhas, "p2", "diet\u200D bem\u2060gelado");
+    const gravado = pedido({ itens: [pedido().itens[0], { ...pedido().itens[1], obs: "diet bem gelado" }] });
+    expect(depoisDeConsultar({ ...mandando, linhas: comInvisivel }, [gravado])).toEqual({ sacola: { ...mandando, linhas: [], envio: null }, aviso: "" });
+  });
+
+  it("já tinha chegado, e o cliente mexeu depois: o que foi sai, o que ele pôs a mais fica, e a frase diz o que houve", () => {
+    const SUCO = { ref: "p3", nome: "Suco" };
+    const resposta = { resultado: "ja_recebido", fora: [], pedidos: [pedido()] };
+    const comMais = depoisDeMandar({ ...mandando, linhas: comQuantidade(comQuantidade(linhas, CHOPE, 5), SUCO, 1) }, resposta);
+    expect(comMais.sacola).toEqual({ ...mandando, envio: null, linhas: [{ ref: "p1", nome: "Chope", qtd: 3, obs: "" }, { ref: "p3", nome: "Suco", qtd: 1, obs: "" }] });
+    expect(comMais.aviso).toBe("O pedido das 20:14 já tinha chegado. Aqui ficou só o que falta mandar.");
+    // Tirou, diminuiu ou mudou a observação do que já foi: não há o que mandar, e ele fica sabendo.
+    for (const mexida of [comQuantidade(linhas, CHOPE, 1), comQuantidade(linhas, REFRI, 0), comObservacao(linhas, "p2", "normal")]) {
+      const { sacola, aviso } = depoisDeMandar({ ...mandando, linhas: mexida }, resposta);
+      expect(sacola.linhas).toEqual([]);
+      expect(aviso).toBe("O pedido das 20:14 já tinha chegado, sem o que você mudou depois. Se precisar mudar, chame o garçom.");
+    }
+    const osDois = depoisDeMandar({ ...mandando, linhas: comQuantidade(comObservacao(linhas, "p2", "normal"), SUCO, 1) }, resposta);
+    expect(osDois.sacola.linhas.map((l) => l.nome)).toEqual(["Suco"]);
+    expect(osDois.aviso).toBe("O pedido das 20:14 já tinha chegado, sem o que você mudou depois. Aqui ficou só o que falta mandar.");
   });
 
   it("não entrou: tudo continua na sacola, com a frase do porquê", () => {

@@ -16,7 +16,6 @@ vi.mock("@/lib/supabase", async () => {
   return { supabase: mock.supabase };
 });
 vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
-vi.mock("@/hooks/useTravaComanda", () => ({ useTravaComanda: () => ({ bloqueio: null }) }));
 
 import { setAppMock } from "@/test/mockApp";
 import { pausarTempoReal, retomarTempoReal } from "@/lib/dados/tempoReal";
@@ -43,13 +42,19 @@ let agora;
 let app;
 let atualizou;
 let criou;
+// As comandas que este celular segura agora, pela trava de verdade.
+let seguras;
+const trava = {
+  adquirirTrava: (id) => { seguras.add(id); return Promise.resolve({ ok: true }); },
+  liberarTrava: (id) => { seguras.delete(id); return Promise.resolve({ error: null }); },
+};
 
 async function montar({ pedidos = [pedido()], pending = [comanda("O7", "7", "5")] } = {}) {
   mock.supabase.setTableResult("pedidos_da_mesa", { data: pedidos, error: null });
   mock.supabase.setTableResult("grupos_escolha", { data: [GRUPO], error: null });
   mock.supabase.setTableResult("combos", { data: [COMBO], error: null });
   mock.supabase.setRpcResult("pegar_pedido_da_mesa", resposta("seu", pedidos[0]));
-  setAppMock(app = { caixaAberto: true, currentUser: GARCOM, pending, products: [CHOPE, REFRI, COCA], sales: [], updatePending: atualizou, addPending: criou });
+  setAppMock(app = { caixaAberto: true, currentUser: GARCOM, pending, products: [CHOPE, REFRI, COCA], sales: [], updatePending: atualizou, addPending: criou, ...trava });
   render(<MemoryRouter><MobilePage /></MemoryRouter>);
   await act(async () => {});
   await act(async () => { fireEvent.click(screen.getByRole("tab", { name: /Comandas/ })); });
@@ -69,6 +74,7 @@ beforeEach(() => {
   vi.spyOn(Date, "now").mockImplementation(() => agora);
   atualizou = vi.fn(() => Promise.resolve({ error: null }));
   criou = vi.fn(() => Promise.resolve({ error: null }));
+  seguras = new Set();
 });
 afterEach(() => { pausarTempoReal(); vi.restoreAllMocks(); });
 
@@ -178,7 +184,8 @@ describe("o garçom e o pedido que veio da mesa", () => {
     const naoLancou = () => {
       expect(atualizou).not.toHaveBeenCalled();
       expect(aviso("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho.")).toBe(true);
-      expect(screen.queryByRole("dialog", { name: "Lançar Pedido" })).not.toBeInTheDocument();
+      // Vazio, o título dela muda para Abrir Comanda.
+      expect(screen.queryByRole("dialog", { name: /Lançar Pedido|Abrir Comanda/ })).not.toBeInTheDocument();
       expect(screen.queryByRole("region", { name: "Pedido da Mesa 5" })).not.toBeInTheDocument();
     };
     beforeEach(async () => {
@@ -188,14 +195,12 @@ describe("o garçom e o pedido que veio da mesa", () => {
       await clicar(/^Lançar pedido/, carrinho());
     });
 
-    it.each([
-      ["por falta de rede", { message: "Failed to fetch" }],
-      ["por erro do banco", { code: "57014", message: "canceling statement due to statement timeout" }],
-    ])("a conferência falha %s", async (_quando, erro) => {
-      await chegaAComandaDoOutro();
-      mock.supabase.setRpcError("pegar_pedido_da_mesa", erro);
-      await clicar(/Adicionar à Comanda/);
+    // Ajuste da revisão: a marca que chega tira o pedido na hora, e a janela de lançar fecha
+    // com ele. A conferência que falha com a marca na tela está em usePdvComPedidoDaMesa.
+    it.each([["com internet", {}], ["sem internet", { redeOnline: false }]])("%s, a janela de lançar aberta fecha, e não há o que tocar", async (_como, extra) => {
+      await chegaAComandaDoOutro(extra);
       naoLancou();
+      expect(rpcs("pegar_pedido_da_mesa")).toHaveLength(1);
     });
 
     it("a conferência não responde em cinco segundos", async () => {
@@ -207,12 +212,6 @@ describe("o garçom e o pedido que veio da mesa", () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
         naoLancou();
       } finally { vi.useRealTimers(); }
-    });
-
-    it("sem internet", async () => {
-      await chegaAComandaDoOutro({ redeOnline: false });
-      await clicar(/Adicionar à Comanda/);
-      naoLancou();
     });
   });
 
@@ -302,5 +301,124 @@ describe("o garçom e o pedido que veio da mesa", () => {
     expect(criou).not.toHaveBeenCalled();
     expect(lancar().getByRole("button", { name: "Editar número da comanda" })).toHaveTextContent("71");
     expect(lancar().getByRole("button", { name: /Criar e Lançar/ })).toBeEnabled();
+  });
+
+  // Ajuste da revisão: a comanda de destino é do pedido, e sai com ele.
+  describe("a comanda de destino não fica presa depois que o pedido sai do carrinho", () => {
+    const LANCADA = comanda("O12", "12", "5", { items: [{ uid: "x1", id: 1, name: "Chope", price: 13, qty: 2, pedidoDaMesa: "ped1" }] });
+    const daFolhaDeLancar = (nome) => screen.getByRole("button", { name: nome, hidden: true });
+    const semDestino = () => {
+      expect([...seguras]).toEqual([]);
+      expect(daFolhaDeLancar("Editar número da comanda")).toHaveTextContent("Toque nos números");
+      expect(daFolhaDeLancar("Editar mesa")).toHaveTextContent("Toque para digitar");
+      expect(screen.getByLabelText(/Nome \/ complemento/)).toHaveValue("");
+      expect(screen.queryByRole("region", { name: "Pedido da Mesa 5" })).not.toBeInTheDocument();
+    };
+    const ped = [pedido({ itens: [item({ qtd: 1 })] })];
+    const porNaComanda = async (extra) => {
+      await montar({ pedidos: ped, pending: [comanda("O7", "7", "5", { apelido: "Ana" }), comanda("O71", "71", "9")], ...extra });
+      await clicar("Ver pedido, Mesa 5");
+      await clicar("Pôr na comanda");
+      expect([...seguras]).toEqual(["O7"]);
+    };
+
+    it("tirado item a item", async () => {
+      await porNaComanda();
+      await clicar("Remover Chope", carrinho());
+      semDestino();
+    });
+
+    it("com Limpar carrinho", async () => {
+      await porNaComanda();
+      await clicar("Limpar carrinho", carrinho());
+      semDestino();
+    });
+
+    it.each([
+      ["já lançado por outro", () => resposta("anotado", ped[0], { comanda: "12" })],
+      ["recusado em outro aparelho", () => resposta("recusado", ped[0])],
+    ])("%s, que a conferência descobre ao lançar", async (_como, responde) => {
+      await porNaComanda();
+      await clicar(/^Lançar pedido/, carrinho());
+      mock.supabase.setRpcResult("pegar_pedido_da_mesa", responde());
+      await clicar(/Adicionar à Comanda/);
+      expect(atualizou).not.toHaveBeenCalled();
+      semDestino();
+    });
+
+    it("já lançado por outro, que o tempo real conta antes de qualquer toque", async () => {
+      await porNaComanda();
+      setAppMock({ ...app, pending: [...app.pending, LANCADA] });
+      await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: pedido({ vez: 2 }) }); });
+      expect(aviso("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho.")).toBe(true);
+      semDestino();
+    });
+
+    it("recusado por esta pessoa, na folha, com os itens no carrinho", async () => {
+      await porNaComanda();
+      await clicar("Fechar", carrinho());
+      await act(async () => { fireEvent.click(screen.getByRole("tab", { name: /Comandas/ })); });
+      mock.supabase.setRpcResult("recusar_pedido_da_mesa", resposta("recusado", ped[0]));
+      await clicar("Ver pedido, Mesa 5");
+      await clicar("Não vou lançar");
+      await clicar("Sim, avisar a mesa");
+      await act(async () => { fireEvent.click(screen.getByRole("tab", { name: "Pedido" })); });
+      expect(screen.getByRole("dialog", { name: "Carrinho", hidden: true })).toHaveTextContent("Carrinho vazio");
+      semDestino();
+    });
+
+    it("o número que a pessoa digitou não é do pedido, e fica", async () => {
+      await porNaComanda();
+      await clicar(/^Lançar pedido/, carrinho());
+      const lancar = within(screen.getByRole("dialog", { name: "Lançar Pedido" }));
+      await clicar("1", lancar);
+      expect([...seguras]).toEqual(["O71"]);
+      await clicar("Fechar", lancar);
+      await clicar("Abrir carrinho do pedido");
+      await clicar("Remover Chope", carrinho());
+      expect([...seguras]).toEqual(["O71"]);
+      expect(daFolhaDeLancar("Editar número da comanda")).toHaveTextContent("71");
+      expect(daFolhaDeLancar("Editar mesa")).toHaveTextContent("Toque para digitar");
+    });
+  });
+
+  // Ajuste da revisão: a marca que chega com a escolha por fazer.
+  it("outro lançou com a escolha daqui por fazer: a faixa sai, e o pedido de outra mesa já pode entrar", async () => {
+    const refri = item({ produto_id: 2, nome: "Refri", qtd: 1, obs: null });
+    const daMesa6 = pedido({ id: "ped2", mesa: "6", itens: [item({ qtd: 1, obs: null })] });
+    await montar({ pedidos: [pedido({ itens: [refri] }), daMesa6], pending: [comanda("O7", "7", "5"), comanda("O9", "9", "6")] });
+    await clicar("Ver pedido, Mesa 5");
+    await clicar("Pôr na comanda");
+    await clicar("Fechar", within(screen.getByRole("dialog", { name: "Refri" })));
+    await act(async () => { fireEvent.click(screen.getByRole("tab", { name: /Comandas/ })); });
+    setAppMock({ ...app, pending: [...app.pending, comanda("O12", "12", "5", { items: [{ uid: "x1", id: 2, name: "Refri", price: 8, qty: 1, pedidoDaMesa: "ped1" }] })] });
+    await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: pedido({ vez: 2, itens: [refri] }) }); });
+    expect(aviso("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho.")).toBe(true);
+    mock.supabase.setRpcResult("pegar_pedido_da_mesa", resposta("seu", daMesa6));
+    await clicar("Ver pedido, Mesa 6");
+    await clicar("Pôr na comanda");
+    expect(screen.getByRole("region", { name: "Pedido da Mesa 6" })).toHaveTextContent("Vai para a Comanda 9.");
+  });
+
+  it("o que o garçom somou na grade fica no carrinho, sem a marca nem a observação do cliente", async () => {
+    await montar();
+    await clicar("Ver pedido, Mesa 5");
+    await clicar("Pôr na comanda");
+    await clicar("Fechar", carrinho());
+    await clicar(/^2\s?Chope/);
+    await clicar("Abrir carrinho do pedido");
+    await clicar(/^Lançar pedido/, carrinho());
+    mock.supabase.setRpcResult("pegar_pedido_da_mesa", resposta("anotado", pedido(), { comanda: "12" }));
+    await clicar(/Adicionar à Comanda/);
+    expect(aviso("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho, e o que você pôs a mais ficou.")).toBe(true);
+    await clicar("Abrir carrinho do pedido");
+    expect(carrinho().queryByText("“sem gelo”")).not.toBeInTheDocument();
+    await clicar(/^Lançar pedido/, carrinho());
+    const lancar = within(screen.getByRole("dialog", { name: "Lançar Pedido" }));
+    await clicar("7", lancar);
+    await clicar(/Adicionar à Comanda/, lancar);
+    await waitFor(() => expect(atualizou).toHaveBeenCalledTimes(1));
+    const [posto] = atualizou.mock.calls[0][1].items.slice(1);
+    expect([posto.name, posto.qty, posto.obs, posto.pedidoDaMesa]).toEqual(["Chope", 1, undefined, undefined]);
   });
 });

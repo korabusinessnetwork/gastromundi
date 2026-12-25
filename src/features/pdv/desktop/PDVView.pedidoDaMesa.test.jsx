@@ -276,11 +276,11 @@ describe("nem duas vezes", () => {
   });
 });
 
-// Ajuste 1 da revisão: a comanda que o outro aparelho gravou já está nesta tela, e a
-// conferência com o banco não responde.
-describe("nem duas vezes, com a prova já na tela", () => {
+// Ajuste da revisão: o que está no carrinho e o pedido na mão andam juntos. A comanda que o
+// outro aparelho gravou chega a esta tela, e o pedido sai daqui na hora, sem ninguém tocar.
+describe("outro aparelho lançou, e a marca chega a esta tela", () => {
   const LANCADA = { uid: "x1", id: 1, name: "Chope", price: 13, qty: 2, pedidoDaMesa: "ped1" };
-  const chegaAComandaDoOutro = async (pending) => {
+  const chega = async (pending) => {
     setAppMock({ ...app, pending });
     await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: pedido({ vez: 2 }) }); });
   };
@@ -288,23 +288,47 @@ describe("nem duas vezes, com a prova já na tela", () => {
     await comGravacao(extra);
     await clicar("Ver pedido, Mesa 5");
     await clicar("Pôr na comanda");
-    expect(screen.getByText("Adicionando (2)")).toBeInTheDocument();
   };
   const naoLancou = (numero) => {
     expect(mock.atualizou).not.toHaveBeenCalled();
-    expect(notify).toHaveBeenCalledWith(`O pedido da Mesa 5 já está na Comanda ${numero}. Os itens dele saíram do carrinho.`, "err");
+    expect(notify.mock.calls).toEqual([[`O pedido da Mesa 5 já está na Comanda ${numero}. Os itens dele saíram do carrinho.`, "err"]]);
     expect(screen.queryByText(/Adicionando/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Pedido da Mesa 5" })).not.toBeInTheDocument();
   };
 
-  it.each([
-    ["por falta de rede", { message: "Failed to fetch" }],
-    ["por erro do banco", { code: "57014", message: "canceling statement due to statement timeout" }],
-  ])("a conferência falha %s, e a marca está em outra comanda da mesa", async (_quando, erro) => {
+  it("com os itens no carrinho, eles saem e a tela diz em qual comanda está", async () => {
     await comItensNoCarrinho();
-    await chegaAComandaDoOutro([comanda("O7", "7", "5"), comanda("O12", "12", "5", { items: [LANCADA] })]);
-    mock.supabase.setRpcError("pegar_pedido_da_mesa", erro);
-    await clicar(/Lançar pedido/);
+    await chega([comanda("O7", "7", "5"), comanda("O12", "12", "5", { items: [LANCADA] })]);
     naoLancou("12");
+  });
+
+  it("sem internet, e a marca na própria comanda aberta, também", async () => {
+    await comItensNoCarrinho();
+    app = { ...app, redeOnline: false };
+    await chega([comanda("O7", "7", "5", { items: [LANCADA] })]);
+    naoLancou("7");
+  });
+
+  it("com escolhas por fazer: a janela e a faixa saem, e ninguém continua escolhendo à toa", async () => {
+    await comItensNoCarrinho({ pedidos: [pedido({ itens: [item({ produto_id: 2, nome: "Refri", qtd: 2, obs: null })] })] });
+    expect(screen.getByText("Refri, faltam 2")).toBeInTheDocument();
+    await chega([comanda("O7", "7", "5"), comanda("O12", "12", "5", { items: [LANCADA] })]);
+    naoLancou("12");
+    expect(screen.queryByText(/faltam 2/)).not.toBeInTheDocument();
+  });
+
+  it("o que a pessoa somou na grade fica, sem a marca nem a observação do cliente", async () => {
+    await comItensNoCarrinho();
+    await act(async () => { fireEvent.click(screen.getByText("Chope", { selector: ".produto-card__nome" })); });
+    expect(screen.getByText("Adicionando (3)")).toBeInTheDocument();
+    expect(screen.getByText("sem gelo")).toBeInTheDocument();
+    await chega([comanda("O7", "7", "5"), comanda("O12", "12", "5", { items: [LANCADA] })]);
+    expect(notify).toHaveBeenCalledWith("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho, e o que você pôs a mais ficou.", "err");
+    expect(screen.getByText("Adicionando (1)")).toBeInTheDocument();
+    expect(screen.queryByText("sem gelo")).not.toBeInTheDocument();
+    await clicar(/Lançar pedido/);
+    await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
+    expect([lancado().at(-1).name, lancado().at(-1).qty, lancado().at(-1).obs, lancado().at(-1).pedidoDaMesa]).toEqual(["Chope", 1, undefined, undefined]);
   });
 
   it("a conferência não responde em cinco segundos, e a comanda do outro chega nesse meio tempo", async () => {
@@ -313,18 +337,72 @@ describe("nem duas vezes, com a prova já na tela", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       await clicar(/Lançar pedido/);
-      await chegaAComandaDoOutro([comanda("O7", "7", "5"), comanda("O12", "12", "5", { items: [LANCADA] })]);
+      await chega([comanda("O7", "7", "5"), comanda("O12", "12", "5", { items: [LANCADA] })]);
       await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
     } finally { vi.useRealTimers(); }
     naoLancou("12");
   });
 
-  it("sem internet, e a marca já está na própria comanda aberta", async () => {
-    await comItensNoCarrinho();
-    app = { ...app, redeOnline: false };
-    await chegaAComandaDoOutro([comanda("O7", "7", "5", { items: [LANCADA] })]);
+  it("o que ela somou no + de um item que passou pela escolha também fica, com a escolha", async () => {
+    await comItensNoCarrinho({ pedidos: [pedido({ itens: [item({ produto_id: 2, nome: "Refri", qtd: 1, obs: "com limão" })] })] });
+    await clicar("Coca");
+    await clicar("Adicionar ao pedido");
+    await clicar("Aumentar quantidade");
+    expect(screen.getByText("Adicionando (2)")).toBeInTheDocument();
+    await chega([comanda("O7", "7", "5"), comanda("O12", "12", "5", { items: [LANCADA] })]);
     await clicar(/Lançar pedido/);
-    naoLancou("7");
+    await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
+    const posto = lancado().at(-1);
+    expect([posto.name, posto.qty, posto.obs, posto.combo.escolhas[0].nome, posto.pedidoDaMesa]).toEqual(["Refri", 1, undefined, "Coca", undefined]);
+  });
+
+  // A gravação daqui põe a marca na comanda da tela antes de o banco responder.
+  const gravacaoNoAr = () => {
+    const ar = {};
+    mock.atualizou = vi.fn((_id, { items }) => new Promise((responder) => { Object.assign(ar, { items, responder }); }));
+    return ar;
+  };
+
+  it.each([
+    ["Lançar pedido", async () => { await clicar(/Lançar pedido/); }],
+    ["Finalizar comanda", async () => { await clicar(/Finalizar comanda/); await clicar("Sim, finalizar"); }],
+  ])("a marca do próprio lançamento não é lida como a de outro: %s", async (_como, lancar) => {
+    const ar = gravacaoNoAr();
+    await comItensNoCarrinho();
+    await lancar();
+    await chega([comanda("O7", "7", "5", { items: ar.items })]);
+    expect(screen.getByText("Adicionando (2)")).toBeInTheDocument();
+    await act(async () => { ar.responder({ error: null }); });
+    expect(screen.queryByText(/Adicionando/)).not.toBeInTheDocument();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("nem quando a gravação daqui falha e a marca some da tela: os itens continuam no carrinho", async () => {
+    const ar = gravacaoNoAr();
+    await comItensNoCarrinho();
+    await clicar(/Lançar pedido/);
+    await chega([comanda("O7", "7", "5", { items: ar.items })]);
+    await chega([comanda("O7", "7", "5")]);
+    await act(async () => { ar.responder({ error: { message: "caiu" } }); });
+    expect(notify.mock.calls).toEqual([[expect.stringMatching(/^Erro ao lançar o pedido/), "err"]]);
+    expect(screen.getByText("Adicionando (2)")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Pedido da Mesa 5" })).toBeInTheDocument();
+  });
+
+  it("com a gravação daqui ainda no ar, voltar e pegar de novo não grava uma segunda vez; a marca que chega tira o pedido", async () => {
+    const ar = gravacaoNoAr();
+    await comItensNoCarrinho();
+    await clicar(/Lançar pedido/);
+    await clicar("Voltar");
+    await clicar("Sair sem lançar");
+    await clicar("Ver pedido, Mesa 5");
+    await clicar("Pôr na comanda");
+    await clicar(/Finalizar comanda/);
+    await clicar("Sim, finalizar");
+    expect(mock.atualizou).toHaveBeenCalledTimes(1);
+    await chega([comanda("O7", "7", "5", { items: ar.items })]);
+    expect(notify).toHaveBeenCalledWith("O pedido da Mesa 5 já está na Comanda 7. Os itens dele saíram do carrinho.", "err");
+    expect(screen.queryByText(/Adicionando/)).not.toBeInTheDocument();
   });
 });
 
@@ -347,6 +425,50 @@ describe("a conferência demora, e a pessoa vai para outra comanda", () => {
     await clicar(/Lançar pedido/);
     await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
     expect(mock.atualizou.mock.calls[0][0]).toBe("O9");
+  });
+});
+
+// Ajuste da revisão: voltar e pegar o mesmo pedido de novo, na mesma comanda, é outra entrada.
+describe("a conferência demora, e a pessoa volta e pega o mesmo pedido outra vez", () => {
+  const REFRI_DA_MESA = item({ produto_id: 2, nome: "Refri", qtd: 1, obs: null });
+  const lancarVoltarEPegarDeNovo = async (extra) => {
+    await comGravacao(extra);
+    await clicar("Ver pedido, Mesa 5");
+    await clicar("Pôr na comanda");
+    if (extra) { await clicar("Coca"); await clicar("Adicionar ao pedido"); }
+    let responder;
+    mock.supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+    await clicar(/Lançar pedido/);
+    await clicar("Voltar");
+    await clicar("Sair sem lançar");
+    await clicar("Ver pedido, Mesa 5");
+    await clicar("Pôr na comanda");
+    return (r) => act(async () => { responder(r); });
+  };
+
+  it("a primeira resposta não lança o que entrou agora, e o toque de agora confere e lança uma vez", async () => {
+    const responder = await lancarVoltarEPegarDeNovo();
+    expect(screen.getByRole("button", { name: /Lançar pedido/ })).toBeEnabled();
+    await responder(resposta("seu"));
+    expect(mock.atualizou).not.toHaveBeenCalled();
+    expect(screen.getByText("Adicionando (2)")).toBeInTheDocument();
+    await clicar(/Lançar pedido/);
+    await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
+    expect(lancado().at(-1)).toEqual(expect.objectContaining({ qty: 2, pedidoDaMesa: "ped1" }));
+  });
+
+  it("com opção por escolher, não vai só metade", async () => {
+    const responder = await lancarVoltarEPegarDeNovo({ pedidos: [pedido({ itens: [item(), REFRI_DA_MESA] })] });
+    await responder(resposta("seu"));
+    expect(mock.atualizou).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "Pedido da Mesa 5" })).toHaveTextContent("Falta escolher:1× Refri");
+  });
+
+  it("a recusa atrasada também é da entrada de antes: não tira do carrinho o que entrou agora", async () => {
+    const responder = await lancarVoltarEPegarDeNovo();
+    await responder(resposta("com_outro"));
+    expect(notify).not.toHaveBeenCalled();
+    expect(screen.getByText("Adicionando (2)")).toBeInTheDocument();
   });
 });
 

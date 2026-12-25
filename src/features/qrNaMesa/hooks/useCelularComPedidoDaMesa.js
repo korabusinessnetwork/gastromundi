@@ -53,6 +53,8 @@ export function useCelularComPedidoDaMesa(tela) {
       if (mao.porEscolher.length === 0) tela.setCartAberto(true);
     },
     aoCompletar: () => tela.setCartAberto(true),
+    // Com a janela de lançar aberta, ela ficaria pedindo a comanda de um pedido que já saiu.
+    aoPerder: () => tela.setShowLancar(false),
   });
   const { acao, conferindo } = useLancarConferindo(tela, pedido, (t) => t.lancComanda.trim());
 
@@ -60,6 +62,19 @@ export function useCelularComPedidoDaMesa(tela) {
   // No celular não há comanda para esperar abrir: os itens já entraram.
   useEffect(() => {
     if (naMao && !naMao.entrou) chegou();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [naMao]);
+  // A comanda escrita no lançamento fica presa em uso por este celular enquanto a aba Pedido
+  // está aberta. Ela é do pedido, e sai da mão com ele; a que a pessoa digitou fica.
+  const destino = useRef(null);
+  useEffect(() => {
+    const doPedido = destino.current;
+    destino.current = naMao?.destino ?? null;
+    if (!doPedido || naMao) return;
+    const soltar = (mudar, escrito) => mudar((atual) => (atual === escrito ? "" : atual));
+    soltar(tela.setLancComanda, doPedido.comanda);
+    soltar(tela.setLancMesa, doPedido.mesa);
+    soltar(tela.setLancApelido, doPedido.apelido);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [naMao]);
 

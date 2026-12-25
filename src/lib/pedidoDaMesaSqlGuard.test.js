@@ -97,7 +97,9 @@ describe("o que fica aberto para o visitante", () => {
   });
 
   it("a resposta tem só estas chaves: nada de id, comanda, nome de gente ou pedido de outro aparelho", () => {
-    expect(chaves("pedidos_do_aparelho")).toEqual(["envio", "estado", "hora", "itens", "nome", "qtd", "preco", "obs"]);
+    // `ref` é a que o próprio celular mandou, a do cardápio à vista: diz o que já foi e não pode ir de novo.
+    expect(chaves("pedidos_do_aparelho")).toEqual(["envio", "estado", "hora", "itens", "ref", "nome", "qtd", "preco", "obs"]);
+    expect(corpoVigente("pedidos_do_aparelho")).toMatch(/'ref', public\.ref_do_item\(/);
     expect(corpoVigente("mesa_pedir")).toMatch(/RETURN jsonb_build_object\('resultado', v_resultado,\s+'fora',\s+COALESCE\(v_fora, '\[\]'::jsonb\),\s+'pedidos',\s+public\.pedidos_do_aparelho\(v_mesa\.tenant_id, v_mesa\.mesa, v_aparelho\)\);/);
     expect(corpoVigente("mesa_meus_pedidos")).toMatch(/RETURN public\.pedidos_do_aparelho\(v_mesa\.tenant_id, v_mesa\.mesa, v_aparelho\);/);
     expect(corpoVigente("pedidos_do_aparelho")).toMatch(/WHERE p\.tenant_id = p_tenant\s+AND p\.mesa = p_mesa\s+AND p\.aparelho = p_aparelho/);
@@ -112,7 +114,7 @@ describe("o que fica aberto para o visitante", () => {
 
   it("mandar tem freio, na ordem: formato, trava da mesa, repetido, chave do dono, caixa, item à venda, limites, gravar", () => {
     const corpo = corpoVigente("mesa_pedir");
-    const ordem = ["mesa_do_codigo(p_codigo)", "impressao_do_aparelho(", "jsonb_array_length(p_itens) NOT BETWEEN 1 AND 20", "anotar_pedidos_lancados(", "'ja_recebido'", "'desligado'", "'fechado'",
+    const ordem = ["mesa_do_codigo(p_codigo)", "impressao_do_aparelho(", "jsonb_array_length(p_itens) NOT BETWEEN 1 AND 20", "travar_pedidos_da_mesa(", "anotar_pedidos_lancados(", "'ja_recebido'", "'desligado'", "'fechado'",
       "itens_do_salao(", "'mudou'", ">= 8", "pedido_da_mesa_origem_liberada(", "'espere'", "INSERT INTO public.pedidos_da_mesa"].map((t) => corpo.indexOf(t));
     expect(ordem.every((p) => p > 0)).toBe(true);
     expect([...ordem].sort((a, b) => a - b)).toEqual(ordem);
@@ -121,8 +123,26 @@ describe("o que fica aberto para o visitante", () => {
     expect(corpo).toMatch(/p\.situacao = 'aberto'\s+AND p\.enviado_em > now\(\) - interval '2 hours'\) >= 8\s+OR NOT public\.pedido_da_mesa_origem_liberada/);
     // O limite da mesa e o da origem não se distinguem na resposta.
     expect(corpo.match(/v_resultado := 'espere'/g)).toHaveLength(1);
-    expect(corpoVigente("anotar_pedidos_lancados")).toMatch(/BEGIN\s+PERFORM public\.travar_pedidos_da_mesa\(p_tenant, p_mesa\);/);
     expect(SQL).toMatch(/CONSTRAINT pedidos_da_mesa_um_por_envio UNIQUE \(tenant_id, mesa, aparelho, envio\)/);
+  });
+
+  it("o que se acumula na mesa não pesa: cada chamada só procura nas comandas a marca dos pedidos que diz", () => {
+    const lista = (nome) => semEspaco(corpoVigente(nome).match(/anotar_pedidos_lancados\(([\s\S]+?)\);/)[1]);
+    expect(corpoVigente("anotar_pedidos_lancados")).toMatch(/WHERE x\.id = ANY \(p_ids\)\s+AND x\.tenant_id = p_tenant\s+AND x\.situacao <> 'anotado'\s+AND public\.comanda_do_pedido_da_mesa\(/);
+    // Os que contam no limite, no mesmo prazo dele.
+    expect(lista("mesa_pedir")).toMatch(/p\.mesa = v_mesa\.mesa AND p\.situacao = 'aberto' AND p\.enviado_em > now\(\) - interval '2 hours'\)$/);
+    // Os deste aparelho, no mesmo prazo da resposta.
+    expect(lista("mesa_meus_pedidos")).toMatch(/p\.aparelho = v_aparelho AND p\.situacao <> 'anotado' AND p\.enviado_em > now\(\) - interval '6 hours'\)$/);
+    expect(corpoVigente("pedidos_do_aparelho")).toMatch(/p\.enviado_em > now\(\) - interval '6 hours'/);
+    // E a equipe, só o que ela tocou.
+    for (const nome of ["pedido_da_mesa_da_equipe", "anotar_pedido_da_mesa"]) expect(lista(nome), nome).toMatch(/, ARRAY\[p_id\]$/);
+  });
+
+  it("só trava a mesa quem decide: a página do cliente, que consulta a toda hora, não segura a equipe", () => {
+    const travam = ["mesa_pedir", "mesa_meus_pedidos", "pedido_da_mesa_da_equipe", "anotar_pedidos_lancados", "anotar_pedido_da_mesa"].filter((nome) => /travar_pedidos_da_mesa\(/.test(corpoVigente(nome)));
+    expect(travam).toEqual(["mesa_pedir", "pedido_da_mesa_da_equipe"]);
+    // Sem a trava, a linha a mudar é travada sempre na mesma ordem, e o já anotado não muda de novo.
+    expect(corpoVigente("anotar_pedidos_lancados")).toMatch(/ORDER BY x\.id\s+FOR UPDATE\);/);
   });
 
   it("a tabela não cresce sem limite", () => {
@@ -163,7 +183,9 @@ describe("a equipe e a comanda", () => {
     expect(corpoVigente("recusar_pedido_da_mesa")).toMatch(/IF v_pedido\.pego_aparelho <> p_aparelho AND v_pedido\.pego_em > now\(\) - interval '1 minute' THEN\s+RETURN public\.resposta_do_pedido_da_mesa\('com_outro', v_pedido\);/);
     // Ler e gravar com a mesa travada, na ordem: a trava, passar a limpo, e só então ler.
     const equipe = corpoVigente("pedido_da_mesa_da_equipe");
-    expect(equipe.indexOf("anotar_pedidos_lancados(")).toBeLessThan(equipe.indexOf("SELECT p.* INTO v_pedido"));
+    const ordem = ["travar_pedidos_da_mesa(", "anotar_pedidos_lancados(", "SELECT p.* INTO v_pedido"].map((t) => equipe.indexOf(t));
+    expect(ordem.every((p) => p > 0)).toBe(true);
+    expect([...ordem].sort((a, b) => a - b)).toEqual(ordem);
   });
 
   it("a chave do dono passa pela conferência da gestão ativa, e não mexe nas categorias nem no QR Code", () => {

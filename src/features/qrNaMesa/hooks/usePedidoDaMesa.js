@@ -6,6 +6,7 @@ import { listarCombosParaVenda } from "@/features/cardapio/dados/combos";
 import { carregarTodosGrupos } from "@/features/cardapio/dados/gruposEscolha";
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
+import { rotuloDaMesa } from "@/features/qrNaMesa/regras/enderecoDaMesa";
 import { pegarPedido, recusarPedido, anotarPedido } from "@/features/qrNaMesa/dados/pedidosDaMesa";
 import {
   comandaDoPedido, comandasParaOPedido, itemEscolhido, montarItensDoPedido, numeroSugerido, pedidoSemExplicacao, pedidosNoCarrinho,
@@ -30,11 +31,20 @@ const SEM_OPCOES = "Não deu para carregar as opções dos produtos. Toque de no
  * lançado não lança outra vez. Desistir não precisa avisar ninguém, porque o pedido só
  * sai da lista quando a marca dele aparece numa comanda gravada.
  *
+ * `naMao` é o dono do que liga o pedido ao carrinho, e nada disso se guarda em outro lugar:
+ * de qual pedido são os itens, o que veio dele e quanto (`prontos`), o que falta escolher,
+ * para qual comanda vai (`destino`) e em qual entrada (`entrada`, um número por toque em Pôr
+ * na comanda). Quando ele fica null, tudo isso deixa de valer junto: a comanda de destino é
+ * solta, e a conferência que estava no ar não lança mais nada. Fica null quando a pessoa
+ * tira tudo, limpa ou volta (`largar`), e quando o pedido já não se lança daqui
+ * (`tirarDoCarrinho`), aí com o aviso e o carrinho sem o que era dele.
+ *
  * @param {{ products: object[], abertas: object[], cartItems: object[], setCartItems: Function, emUsoPorOutro: (order: object) => boolean,
  *   avisar: (texto: string) => void, entrar: (destino: object, naMao: object) => void,
- *   impedimento?: (p: { vendo: object, naMao: object|null }) => string, aoCompletar?: () => void }} p
+ *   impedimento?: (p: { vendo: object, naMao: object|null }) => string, aoCompletar?: () => void, aoPerder?: () => void }} p
+ *   `aoPerder`: o pedido saiu do carrinho sem a pessoa tirar
  */
-export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, emUsoPorOutro, avisar, entrar, impedimento, aoCompletar }) {
+export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, emUsoPorOutro, avisar, entrar, impedimento, aoCompletar, aoPerder }) {
   const { redeOnline, aindaComQuemPediu } = useOffline();
   const { pending } = useComandas();
   // O pedido aberto na folha, e em que passo ela está: "pedido", "comanda" ou "recusar".
@@ -44,13 +54,13 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
   const [erro, setErro] = useState("");
   // Pego por este aparelho, à espera de a pessoa dizer a comanda.
   const [pego, setPego] = useState(null);
-  // Os itens que estão no carrinho, ou que faltam para ele ficar completo.
   const [naMao, setNaMao] = useState(null);
+  const entradas = useRef(0);
   const [escolhendo, setEscolhendo] = useState(null);
   // A tela de quando a resposta chega, e não a de quando a pessoa tocou: nesse meio tempo a
   // comanda da mesa pode ter sido paga, ou o produto, acabado.
   const deAgora = useRef(null);
-  deAgora.current = { products, abertas, pending, emUsoPorOutro, entrar };
+  deAgora.current = { products, abertas, pending, cartItems, naMao, emUsoPorOutro, entrar };
   // A folha que estava aberta quando a pessoa tocou: fechada no meio, a resposta não abre nada.
   const folha = useRef(0);
   const montado = useRef(true);
@@ -96,7 +106,8 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
   const levar = (destino, quais) => {
     const { order } = destino;
     if (emUso(order)) return;
-    const mao = { ...quais, entrou: false, destino: { comanda: String(order?.comanda ?? destino.numero), mesa: order?.mesa || quais.mesa, apelido: order?.apelido ?? "" } };
+    entradas.current += 1;
+    const mao = { ...quais, entrada: entradas.current, entrou: false, destino: { comanda: String(order?.comanda ?? destino.numero), mesa: order?.mesa || quais.mesa, apelido: order?.apelido ?? "" } };
     fechar();
     setNaMao(mao);
     deAgora.current.entrar(destino, mao);
@@ -160,15 +171,30 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
     if (error || !data) { recusado(error); setPasso("pedido"); return; }
     if (data.resultado !== "recusado") { setErro(porQueNaoPego(data)); setPasso("pedido"); return; }
     fechar();
+    // No celular dá para recusar com os itens dele no carrinho.
+    if (deAgora.current.naMao?.id === data.pedido.id) tirarDoCarrinho([{ id: data.pedido.id, motivo: `O pedido da ${rotuloDaMesa(data.pedido.mesa)} não vai ser lançado.` }]);
   };
 
   /** A tela entrou na comanda, e os itens estão no carrinho. */
   const chegou = () => setNaMao((mao) => (mao ? { ...mao, entrou: true } : mao));
   /** O carrinho não é mais deste pedido. Ele continua na lista, se não foi lançado. */
   const largar = () => { setNaMao(null); setEscolhendo(null); };
-  // A pessoa tirou do carrinho tudo o que era do pedido, e não falta escolher nada.
+  // A pessoa tirou do carrinho tudo o que era do pedido, e não falta escolher nada. É também
+  // como o pedido que acabou de ser lançado daqui sai da mão: o carrinho esvaziou.
   const semNada = Boolean(naMao?.entrou) && naMao.porEscolher.length === 0 && !pedidosNoCarrinho(cartItems).includes(naMao.id);
   useEffect(() => { if (semNada) { setNaMao(null); setEscolhendo(null); } }, [semNada]);
+  /** O pedido já não se lança daqui. `fora`: `[{ id, motivo }]`, com a frase de por quê. */
+  const tirarDoCarrinho = (fora) => {
+    for (const { id, motivo } of fora) {
+      const { naMao: mao, cartItems: itens } = deAgora.current;
+      const veio = mao?.id === id ? mao.prontos : [];
+      const ficou = semOPedido(itens.filter((i) => i.pedidoDaMesa === id), id, veio).length > 0;
+      setCartItems((atuais) => semOPedido(atuais, id, veio));
+      if (mao?.id === id) largar();
+      avisar(`${motivo} Os itens dele saíram do carrinho${ficou ? ", e o que você pôs a mais ficou" : ""}.`);
+    }
+    aoPerder?.();
+  };
 
   const semEscolher = (mao, chave, quantos) => ({
     ...mao,
@@ -190,8 +216,9 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
     const fora = porQueForaDaVenda(esperando, products);
     if (fora) return fora;
     const quantos = escolhendo.todas ? esperando.qtd : 1;
-    setCartItems((itens) => [...itens, itemEscolhido(naMao.id, esperando, escolhas, quantos)]);
-    const mao = semEscolher(naMao, esperando.chave, quantos);
+    const item = itemEscolhido(naMao.id, esperando, escolhas, quantos);
+    setCartItems((itens) => [...itens, item]);
+    const mao = { ...semEscolher(naMao, esperando.chave, quantos), prontos: [...naMao.prontos, item] };
     // Uma por uma: a próxima unidade do mesmo item já abre em seguida.
     if (mao.porEscolher.some((p) => p.chave === esperando.chave)) setNaMao(mao);
     else seguirEscolhendo(mao);
@@ -203,15 +230,16 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
     if (escolhendo?.chave === chave) setEscolhendo(null);
   };
 
+  // O que o tempo real já trouxe vale sem perguntar a ninguém: com a marca numa comanda desta
+  // tela, lançar seria a segunda vez, haja ou não internet.
+  const jaEstaNaComanda = (id) => {
+    const { pending: comandas, naMao: mao } = deAgora.current;
+    const onde = comandaDoPedido(comandas, id);
+    return onde ? porQueNaoPego({ resultado: "anotado", comanda: onde.comanda, pedido: { mesa: mao?.id === id ? mao.mesa : "" } }) : "";
+  };
   /** Por que este pedido não pode mais ser lançado daqui, ou "". */
   const porQueNaoLancar = async (id) => {
-    // O que o tempo real já trouxe vale sem perguntar a ninguém: com a marca numa comanda
-    // desta tela, lançar seria a segunda vez, haja ou não internet.
-    const jaLancado = () => {
-      const onde = comandaDoPedido(deAgora.current.pending, id);
-      return onde ? porQueNaoPego({ resultado: "anotado", comanda: onde.comanda, pedido: { mesa: naMao?.id === id ? naMao.mesa : "" } }) : "";
-    };
-    const antes = jaLancado();
+    const antes = jaEstaNaComanda(id);
     if (antes || redeOnline === false || !aindaComQuemPediu()) return antes;
     let resposta;
     try {
@@ -219,31 +247,33 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
     } catch (error) {
       resposta = { data: null, error };
     }
-    // Sem resposta do banco, a comanda do outro aparelho pode ter chegado na espera.
-    return resposta.data ? porQueNaoPego(resposta.data) : jaLancado();
+    // A comanda do outro aparelho pode ter chegado na espera, também depois de o banco ter
+    // dito que o pedido ainda era daqui.
+    return (resposta.data && porQueNaoPego(resposta.data)) || jaEstaNaComanda(id);
+  };
+
+  /** Falta escolher alguma opção? Diz qual, e abre a escolha. */
+  const faltaEscolher = () => {
+    const [falta] = naMao?.porEscolher ?? [];
+    if (!falta) return false;
+    avisar(`Falta escolher a opção de ${falta.titulo}. Escolha, ou tire do pedido.`);
+    setEscolhendo({ chave: falta.chave, todas: falta.qtd === 1 });
+    return true;
   };
 
   /**
-   * Antes de lançar: falta escolher alguma opção? O pedido ainda é deste aparelho, e não
-   * está em comanda nenhuma? Sem internet, e sem a marca dele nas comandas da tela, segue,
-   * como todo lançamento: ele foi pego com internet, e quem o quiser depois lê que está aqui.
+   * Antes de lançar: o pedido ainda é deste aparelho, e não está em comanda nenhuma? Devolve
+   * os que não podem ir, `[{ id, motivo }]`. Sem internet, e sem a marca dele nas comandas da
+   * tela, pode, como todo lançamento: ele foi pego com internet, e quem o quiser depois lê
+   * que está aqui.
    */
   const conferirAntesDeLancar = async (ids) => {
-    const [falta] = naMao?.porEscolher ?? [];
-    if (falta) {
-      avisar(`Falta escolher a opção de ${falta.titulo}. Escolha, ou tire do pedido.`);
-      setEscolhendo({ chave: falta.chave, todas: falta.qtd === 1 });
-      return false;
-    }
-    let pode = true;
+    const fora = [];
     for (const id of ids) {
       const motivo = await porQueNaoLancar(id);
-      if (!motivo) continue;
-      pode = false;
-      setCartItems((itens) => semOPedido(itens, id));
-      avisar(`${motivo} Os itens dele saíram do carrinho.`);
+      if (motivo) fora.push({ id, motivo });
     }
-    return pode;
+    return fora;
   };
 
   /** Lançou: o banco confere a marca na comanda e avisa o cliente e os outros aparelhos. */
@@ -255,9 +285,11 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
   return {
     vendo, abrir: mudarFolha, fechar, passo, setPasso, ocupado, erro, porNaComanda, naoVouLancar,
     pego, escolherComanda,
-    naMao, chegou, largar,
+    naMao, chegou, largar, tirarDoCarrinho,
+    // O pedido que está na mão já apareceu numa comanda desta tela: a frase, ou "".
+    jaLancado: naMao?.entrou && !semNada ? jaEstaNaComanda(naMao.id) : "",
     esperando, escolhendo, escolher: (chave, todas) => setEscolhendo({ chave, todas }), fecharEscolha: () => setEscolhendo(null), confirmarEscolha, tirar,
     esquecerFora: () => setNaMao((mao) => (mao ? { ...mao, fora: [] } : mao)),
-    conferirAntesDeLancar, avisarQueLancou,
+    faltaEscolher, conferirAntesDeLancar, avisarQueLancou,
   };
 }

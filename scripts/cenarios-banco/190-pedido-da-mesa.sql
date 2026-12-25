@@ -13,9 +13,10 @@
 --   5. a equipe: um aparelho de cada vez, quem pode, o que já está na comanda, o vencido;
 --   6. "não vou lançar", e a comanda que aparece depois dele;
 --   7. a marca vale na comanda aberta, paga e cancelada, e só na loja dela;
---   8. dois aparelhos no mesmo instante, e o mesmo envio repetido no mesmo instante;
+--   8. dois aparelhos no mesmo instante, e o mesmo envio repetido no mesmo instante; a página
+--      do cliente não espera a equipe, nem a faz esperar;
 --   9. o que o visitante alcança, o tempo real, e a venda que não depende disto;
---  10. a tabela não cresce sem limite.
+--  10. a tabela não cresce sem limite, e o que se acumula numa mesa não pesa em quem a usa.
 -- A 20270501 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -225,8 +226,9 @@ INSERT INTO r190 SELECT 'enviado', teste.pede190('ana', 'e1', $$[{"ref": "p19001
   {"ref": "p19002", "qtd": 1, "obs": null}, {"ref": "cc1900000-0000-0000-0000-0000000000c1", "qtd": 1}]$$);
 SELECT teste.conferir((SELECT v ->> 'resultado' = 'enviado' AND v -> 'fora' = '[]'::jsonb AND jsonb_array_length(v -> 'pedidos') = 1 FROM r190 WHERE etapa = 'enviado'), '3. o pedido entra');
 SELECT teste.conferir((SELECT v #> '{pedidos,0}' = jsonb_build_object('envio', teste.chave190('e1'), 'estado', 'enviado', 'hora', to_char(now() AT TIME ZONE 'America/Sao_Paulo', 'HH24:MI'), 'itens',
-    '[{"nome": "Chope 190", "qtd": 2, "preco": 12.00, "obs": "bem gelado"}, {"nome": "Refri 190", "qtd": 1, "preco": 8.00, "obs": null}, {"nome": "Executivo 190", "qtd": 1, "preco": 99.00, "obs": null}]'::jsonb)
-  FROM r190 WHERE etapa = 'enviado'), '3. com o nome e o preço do banco, e não os que o celular mandou, a observação limpa e a hora do estabelecimento');
+    '[{"ref": "p19001", "nome": "Chope 190", "qtd": 2, "preco": 12.00, "obs": "bem gelado"}, {"ref": "p19002", "nome": "Refri 190", "qtd": 1, "preco": 8.00, "obs": null},
+      {"ref": "cc1900000-0000-0000-0000-0000000000c1", "nome": "Executivo 190", "qtd": 1, "preco": 99.00, "obs": null}]'::jsonb)
+  FROM r190 WHERE etapa = 'enviado'), '3. com a referência que ele mandou, o nome e o preço do banco, e não os do celular, a observação limpa e a hora do estabelecimento');
 SELECT teste.conferir((SELECT v::text !~* 'aaaaaaaa-0000|tenant|aparelho|produto_id|combo_id|"id"' FROM r190 WHERE etapa = 'enviado'), '3. e nenhum id na resposta');
 INSERT INTO r190 SELECT 'repetido', teste.pede190('ana', 'e1');
 SELECT teste.conferir((SELECT v ->> 'resultado' = 'ja_recebido' AND jsonb_array_length(v -> 'pedidos') = 1 AND jsonb_array_length(v #> '{pedidos,0,itens}') = 3 FROM r190 WHERE etapa = 'repetido'),
@@ -539,6 +541,33 @@ SELECT teste.conferir((SELECT r::jsonb ->> 'resultado' = 'com_outro' FROM teste.
 SELECT teste.comanda190('c190-8', (teste.do_envio190('e1')).id);
 SELECT teste.conferir((SELECT r::jsonb ->> 'resultado' = 'anotado' AND r::jsonb ->> 'comanda' = 'c190-8' FROM teste.dblink('dois190', $q$ SELECT teste.pega190('e1', 'caio')::text $q$) AS t(r text)), '8. e, gravada, ele lê em qual comanda está');
 SELECT teste.dblink_exec('dois190', 'COMMIT');
+-- Só quem decide trava a mesa: com a equipe no meio de um pedido, a página do cliente lê o
+-- estado dele sem esperar; e a consulta dele, sem terminar, não segura a equipe.
+UPDATE public.pending SET items = '[]' WHERE id = 'c190-8';
+UPDATE public.pedidos_da_mesa SET situacao = 'aberto', pego_em = NULL;
+SELECT teste.abrir190('um190', $q$teste.como190('garcom', 1)$q$), teste.abrir190('dois190', 'teste.visitante190()');
+SELECT count(*) FROM teste.dblink('um190', $q$ SELECT teste.pega190('e1', 'gabi')::text $q$) AS t(r text);
+SELECT teste.dblink_exec('dois190', $q$ SET LOCAL lock_timeout = '500ms' $q$);
+SELECT teste.conferir((SELECT r::jsonb #>> '{0,estado}' = 'enviado' FROM teste.dblink('dois190', $q$ SELECT teste.meus190('ana')::text $q$, false) AS t(r text)), '8. com a equipe pegando o pedido em outra conexão, a página do cliente não espera');
+SELECT teste.dblink_exec('um190', 'COMMIT');
+SELECT teste.dblink_exec('dois190', 'ROLLBACK', false);
+SELECT teste.abrir190('um190', $q$teste.como190('garcom', 1)$q$), teste.abrir190('dois190', 'teste.visitante190()');
+SELECT count(*) FROM teste.dblink('dois190', $q$ SELECT teste.meus190('ana')::text $q$) AS t(r text);
+SELECT teste.dblink_exec('um190', $q$ SET LOCAL lock_timeout = '500ms' $q$);
+SELECT teste.conferir((SELECT r::jsonb ->> 'resultado' = 'seu' FROM teste.dblink('um190', $q$ SELECT teste.pega190('e1', 'gabi')::text $q$, false) AS t(r text)), '8. e a consulta dele, sem terminar, não segura quem vai lançar');
+SELECT teste.dblink_exec(c, 'ROLLBACK', false) FROM (VALUES ('um190'), ('dois190')) x(c);
+UPDATE public.pending SET items = jsonb_build_array(jsonb_build_object('uid', 'u2', 'name', 'Chope 190', 'price', 12, 'qty', 2, 'pedidoDaMesa', (SELECT id FROM public.pedidos_da_mesa))) WHERE id = 'c190-8';
+-- O cliente e a equipe passam a limpo o mesmo pedido, no mesmo instante: é anotado uma vez.
+SELECT vez AS vez_antes FROM public.pedidos_da_mesa \gset
+SELECT teste.abrir190('um190', 'teste.visitante190()'), teste.abrir190('dois190', $q$teste.como190('caixa', 2)$q$);
+SELECT teste.conferir((SELECT r::jsonb #>> '{0,estado}' = 'anotado' FROM teste.dblink('um190', $q$ SELECT teste.meus190('ana')::text $q$) AS t(r text)), '8. o cliente lê anotado, e a gravação disso ainda não terminou');
+SELECT teste.dblink_send_query('dois190', $q$ SELECT teste.pega190('e1', 'caio')::text $q$);
+SELECT pg_sleep(0.4);
+SELECT teste.dblink_exec('um190', 'COMMIT');
+SELECT teste.conferir((SELECT r::jsonb ->> 'resultado' = 'anotado' FROM teste.dblink_get_result('dois190') AS t(r text)), '8. a equipe, no mesmo instante, também lê que já está na comanda');
+SELECT count(*) FROM teste.dblink_get_result('dois190') AS t(r text);
+SELECT teste.dblink_exec('dois190', 'COMMIT');
+SELECT teste.conferir((SELECT situacao = 'anotado' AND vez = :vez_antes + 1 FROM public.pedidos_da_mesa), '8. e ele foi anotado uma vez só');
 -- Gravar na comanda não espera nada daqui.
 SELECT teste.abrir190('um190', $q$teste.como190('garcom', 1)$q$);
 SELECT count(*) FROM teste.dblink('um190', $q$ SELECT teste.pega190('e1', 'gabi')::text $q$) AS t(r text);
@@ -573,7 +602,7 @@ SELECT teste.conferir(teste.recusa190('SELECT * FROM public.pedidos_da_mesa') LI
   '9. nem lê nem grava a tabela');
 SELECT teste.conferir((SELECT bool_and(teste.recusa190(f) LIKE '42501%') FROM unnest(ARRAY['SELECT public.pegar_pedido_da_mesa(gen_random_uuid(), ''a'')', 'SELECT public.recusar_pedido_da_mesa(gen_random_uuid(), ''a'')',
     'SELECT public.anotar_pedido_da_mesa(gen_random_uuid())', 'SELECT public.salvar_pedido_pela_mesa(true)', 'SELECT * FROM public.itens_do_salao(gen_random_uuid(), NULL)',
-    'SELECT public.pedidos_do_aparelho(gen_random_uuid(), ''5'', ''a'')', 'SELECT public.anotar_pedidos_lancados(gen_random_uuid(), ''5'')']) f), '9. nem chama o que é da equipe ou de dentro do banco');
+    'SELECT public.pedidos_do_aparelho(gen_random_uuid(), ''5'', ''a'')', 'SELECT public.anotar_pedidos_lancados(gen_random_uuid(), ''{}'')']) f), '9. nem chama o que é da equipe ou de dentro do banco');
 RESET ROLE;
 -- Logado em outra loja, jantando na A: a página é a do código, e o pedido é da A.
 SET LOCAL ROLE authenticated;
@@ -607,4 +636,46 @@ SELECT teste.pede190('ana', 'e1');
 RESET ROLE;
 SELECT teste.conferir((SELECT count(*) FROM public.pedidos_da_mesa WHERE tenant_id = :A AND envio LIKE 'v%') = 3, '10. o que tem mais de três dias sai no próximo envio');
 SELECT teste.conferir((SELECT count(*) FROM public.pedidos_da_mesa WHERE tenant_id = :B) = 6, '10. só do estabelecimento de quem mandou');
+ROLLBACK;
+
+-- O que se acumula na mesa. Reconferir um pedido é procurar a marca dele nas comandas, e
+-- cada chamada só procura a dos que interessam a ela. Um visitante com a foto do QR Code
+-- junta dezenas de pedidos vencidos e recusados, e nenhum deles pesa em quem usa a mesa.
+BEGIN;
+SELECT teste.loja_pedindo190();
+SET LOCAL track_functions = 'all';
+CREATE TEMP TABLE reconferidos190 (chamada text, mesa text, n bigint);
+-- Quantas marcas uma chamada procurou, contadas pelo próprio Postgres nesta transação.
+CREATE OR REPLACE FUNCTION teste.medir190(p_chamada text, p_mesa text, p_como text, p_sql text) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+  v_antes bigint;
+BEGIN
+  SELECT COALESCE(sum(f.calls), 0) INTO v_antes FROM pg_stat_xact_user_functions f WHERE f.funcname = 'comanda_do_pedido_da_mesa';
+  EXECUTE 'SELECT ' || p_como;
+  EXECUTE p_sql;
+  INSERT INTO reconferidos190 SELECT p_chamada, p_mesa, COALESCE(sum(f.calls), 0) - v_antes FROM pg_stat_xact_user_functions f WHERE f.funcname = 'comanda_do_pedido_da_mesa';
+END $$;
+CREATE OR REPLACE FUNCTION teste.medir_a_mesa190(p_mesa text) RETURNS void LANGUAGE sql AS $$
+  SELECT teste.medir190('o cliente manda', p_mesa, 'teste.visitante190()', format('SELECT teste.pede190(''ana'', ''m%s'', p_mesa => %L)', p_mesa, p_mesa));
+  SELECT teste.medir190('o cliente consulta', p_mesa, 'teste.visitante190()', format('SELECT teste.meus190(''ana'', %L)', p_mesa));
+  SELECT teste.medir190('quem não mandou consulta', p_mesa, 'teste.visitante190()', format('SELECT teste.meus190(''bia'', %L)', p_mesa));
+  SELECT teste.medir190('pôr na comanda', p_mesa, 'teste.como190(''garcom'', 1)', format('SELECT teste.pega190(''m%s'', ''gabi'')', p_mesa));
+  SELECT teste.medir190('avisar que lançou', p_mesa, 'teste.como190(''garcom'', 1)', format('SELECT public.anotar_pedido_da_mesa((teste.do_envio190(''m%s'')).id)', p_mesa));
+  SELECT teste.medir190('não vou lançar', p_mesa, 'teste.como190(''garcom'', 1)', format('SELECT teste.recusa_pedido190(''m%s'', ''gabi'')', p_mesa));
+$$;
+-- Nas duas mesas há um pedido de outra pessoa à espera; na 6, mais 60 vencidos e 60 recusados.
+SELECT teste.pede190('caio', 'c' || m, p_mesa => m) FROM unnest(ARRAY['5', '6']) m;
+INSERT INTO public.pedidos_da_mesa (tenant_id, mesa, aparelho, envio, itens, situacao, enviado_em)
+SELECT :A, '6', 'estranho', k || n, '[]', k, now() - CASE k WHEN 'aberto' THEN interval '3 hours' ELSE interval '10 minutes' END FROM generate_series(1, 60) n, unnest(ARRAY['aberto', 'recusado']) k;
+SELECT teste.medir_a_mesa190('5');
+SELECT teste.medir_a_mesa190('6');
+SELECT teste.conferir((SELECT jsonb_object_agg(chamada, n) = '{"o cliente manda": 1, "o cliente consulta": 1, "quem não mandou consulta": 0, "pôr na comanda": 1, "avisar que lançou": 1, "não vou lançar": 1}'::jsonb
+    FROM reconferidos190 WHERE mesa = '5'),
+  '10. mandar reconfere os que contam no limite, consultar só os deste celular, e a equipe só o que ela tocou: ' || (SELECT string_agg(chamada || ' ' || n, ', ' ORDER BY chamada) FROM reconferidos190 WHERE mesa = '5'));
+SELECT teste.conferir(NOT EXISTS (SELECT chamada, n FROM reconferidos190 WHERE mesa = '6' EXCEPT SELECT chamada, n FROM reconferidos190 WHERE mesa = '5'),
+  '10. com 60 vencidos e 60 recusados na mesa, são os mesmos: ' || (SELECT string_agg(chamada || ' ' || n, ', ' ORDER BY chamada) FROM reconferidos190 WHERE mesa = '6'));
+-- O dono do celular que mandou há mais de seis horas não o vê, e ninguém procura a marca dele.
+UPDATE public.pedidos_da_mesa SET situacao = 'aberto', enviado_em = now() - interval '361 minutes' WHERE envio = teste.chave190('m5');
+SELECT teste.medir190('consulta depois de seis horas', '5', 'teste.visitante190()', 'SELECT teste.meus190(''ana'')');
+SELECT teste.conferir((SELECT n = 0 FROM reconferidos190 WHERE chamada = 'consulta depois de seis horas'), '10. o que já saiu da página do cliente também não é procurado');
 ROLLBACK;

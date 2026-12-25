@@ -58,9 +58,21 @@ export function pedidosNoCarrinho(itens) {
   return [...new Set((itens ?? []).map((i) => i.pedidoDaMesa).filter(Boolean))];
 }
 
-/** O carrinho sem os itens daquele pedido; o que a pessoa pôs por conta própria fica. */
-export function semOPedido(itens, id) {
-  return itens.filter((i) => i.pedidoDaMesa !== id);
+/**
+ * O carrinho sem o que veio daquele pedido. `veio` são os itens como entraram, com a mesma
+ * `_key`: o toque na grade no mesmo produto soma na linha que veio da mesa, e o que passa
+ * do que o cliente pediu é da pessoa. Fica, sem a marca nem a observação dele.
+ */
+export function semOPedido(itens, id, veio = []) {
+  return itens.flatMap((item) => {
+    if (item.pedidoDaMesa !== id) return item;
+    const entrou = veio.find((v) => v._key === item._key);
+    const somado = entrou ? item.qty - entrou.qty : 0;
+    if (somado <= 0) return [];
+    const { pedidoDaMesa: _marca, obs, ...resto } = item;
+    const daPessoa = (obs ?? []).filter((o) => !(entrou.obs ?? []).includes(o));
+    return { ...resto, qty: somado, ...(daPessoa.length > 0 ? { obs: daPessoa } : {}) };
+  });
 }
 
 const comAMarca = (item, id, obs, qty) => ({ ...item, qty, ...(obs ? { obs: [obs] } : {}), pedidoDaMesa: id, _key: Date.now() + Math.random() });

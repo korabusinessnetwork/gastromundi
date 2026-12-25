@@ -2053,14 +2053,15 @@ CREATE TABLE public.vigia_conferencias (
 -- mesa_pedir(p_codigo text, p_chave text, p_envio text, p_itens jsonb) / mesa_meus_pedidos(p_codigo text, p_chave text) → 20270501
 --   (públicas: anon e authenticated; o cliente manda o pedido e acompanha só os do aparelho dele. NULL quando o código não
 --    vale. O item é a referência que mesa_publica mandou, conferida de novo; nome e preço são do banco. Exigem a chave
---    aceita_pedidos ligada e o caixa aberto; até oito à espera por mesa e limite por origem, com a mesma resposta)
+--    aceita_pedidos ligada e o caixa aberto; até oito à espera por mesa e limite por origem, com a mesma resposta. Só a
+--    mesa_pedir trava a mesa, como a pegar e a recusar da equipe; a consulta do cliente não segura ninguém)
 -- pegar_pedido_da_mesa(p_id uuid, p_aparelho text) / recusar_pedido_da_mesa(p_id uuid, p_aparelho text) /
 --   anotar_pedido_da_mesa(p_id uuid)                        → 20270501 (a equipe, pela conta_quem_pede: um aparelho de cada
 --   vez; nenhuma grava na comanda, que é do Lançar pedido)
 -- salvar_pedido_pela_mesa(p_ligado boolean)                 → 20270501 (só gestão ativa, pela qr_da_mesa_quem_configura)
 -- itens_do_salao(uuid, text[]) (o corpo que era da cardapio_do_salao) / cardapio_para_pedir(uuid, text[]) /
 --   item_pede_escolha(uuid, bigint, uuid) / ref_do_item(bigint, uuid) / comanda_do_pedido_da_mesa(uuid, uuid, timestamptz) /
---   travar_pedidos_da_mesa(uuid, text) / anotar_pedidos_lancados(uuid, text) / texto_do_cliente(text) /
+--   travar_pedidos_da_mesa(uuid, text) / anotar_pedidos_lancados(uuid, uuid[]) / texto_do_cliente(text) /
 --   impressao_do_aparelho(uuid, text) / pedidos_do_aparelho(uuid, text, text) / pedido_da_mesa_origem_liberada(uuid) /
 --   pedido_da_mesa_da_equipe(uuid, text) / resposta_do_pedido_da_mesa(text, pedidos_da_mesa) → 20270501 (só do servidor)
 -- jarvas_resumo_vendas(p_desde timestamptz, p_limite_produtos int) → 20260709_jarvas_resumo_vendas.sql

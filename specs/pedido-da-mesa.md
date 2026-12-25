@@ -53,7 +53,7 @@ que muda:
   ("p12" ou "c" e o id do combo) que só existe no que está à venda, a quantidade e a observação.
 - **O envio leva um número sorteado antes de sair.** A resposta pode se perder depois de o banco gravar. Repetir manda o mesmo número
   e o banco devolve o que já tem. A frase não diz que foi nem que não foi: "não deu para saber se o pedido chegou. Toque de
-  novo: ele não vai em dobro.". Se ele mexeu na sacola nesse meio tempo, o que pôs fica, com o aviso.
+  novo: ele não vai em dobro.". Se ele mexeu na sacola nesse meio tempo, o que foi sai dela e o que pôs a mais fica, com o aviso.
 - **A chave do aparelho do cliente** são 128 bits sorteados no celular dele, uma por mesa. O banco guarda só a impressão (sha256,
   com a loja junto).
 - **As duas recusas de limite respondem igual** ("espere"), sem dizer o motivo. Isso não esconde a mesa: o limite da origem é bem
@@ -68,6 +68,8 @@ que muda:
 - **O que saiu da venda** entre o envio e o carrinho fica de fora, com o nome e o motivo, para a pessoa avisar a mesa.
 - **O número da comanda nova é perguntado**, com o da mesa já escrito quando está livre: há salão com comanda de papel numerada. O
   número de uma comanda aberta em outra mesa também serve, com o aviso de para onde os itens vão.
+- **O pedido na mão tem um dono só** (`naMao`, em `usePedidoDaMesa`): de qual pedido são os itens, o que veio dele e quanto, o que falta
+  escolher, para qual comanda e em qual entrada. Quando ele deixa de valer, tudo deixa junto (Ajuste da revisão).
 - **No celular do garçom** o carrinho é um só. Com itens nele, ou com espera guardada, a tela pede para resolver antes: as linhas de duas
   mesas se juntariam, e na espera a marca se perderia.
 - **O combo que veio da mesa entra pelo celular**, embora a grade de lá ainda não o venda: o item é montado pela mesma função do
@@ -115,7 +117,8 @@ mostrando o botão que o cliente vai ver.
    `sacolaDaMesa.test.js`; a prova de ponta a ponta (seção Resultado).
 6. Caixa fechado, chave desligada, limite da mesa, limite da origem e tamanho recusam, e as duas recusas de limite são idênticas.
    Prova: bloco 3.
-7. O cliente só vê o que mandou deste aparelho e desta mesa, sem id, comanda nem nome de gente; a chave errada recebe lista vazia.
+7. O cliente só vê o que mandou deste aparelho e desta mesa, sem comanda, nome de gente nem id além da referência do cardápio que ele
+   mesmo mandou; a chave errada recebe lista vazia.
    Prova: bloco 4; "a resposta tem só estas chaves" na guarda.
 8. O estado do cliente acompanha a comanda: enviado com a hora, anotado, recusado e vencido. Prova: blocos 4 a 7; "acompanhar" em
    `MesaPage.pedido.test.jsx`.
@@ -165,6 +168,7 @@ mostrando o botão que o cliente vai ver.
 - **A pessoa tirou do carrinho tudo o que era do pedido e lançou outra coisa:** nada dele foi para a comanda, e ele continua na faixa.
 - **Pedido de duas horas sem ninguém:** sai da lista da equipe, e o cliente lê que ninguém respondeu e que ele não foi feito. Quem já
   estava com ele no carrinho termina.
+- **Recusado em outro aparelho com os itens no carrinho daqui:** este descobre ao lançar. Os itens saem, com o motivo.
 - **"Não vou lançar" e outro aparelho sem internet lançou depois:** vale a comanda, e o cliente passa a ler anotado.
 - **Relógio do computador da equipe errado:** a espera conta de quando o pedido chegou ali, como no chamado, e não recomeça quando alguém pega.
 - **Tela baixa (360 x 380, teclado aberto) com a barra, o garçom e a conta pedidos:** o que aconteceu fica escrito só nos botões, e o produto
@@ -199,12 +203,13 @@ pela conferência, sem mudança (`usePdvComPedidoDaMesa.test.jsx`).
    Impedir de vez pediria travar o lançamento sem internet, ou o banco recusar a marca repetida ao gravar a comanda, o que muda a
    forma como a comanda é gravada. Fica para o dono decidir.
 2. **O item somado pela grade** a um que veio da mesa entra na mesma linha, com a observação do cliente, como já acontece com qualquer item
-   com observação.
+   com observação: quem lança lê a linha antes. Se o pedido sai do carrinho, o que passa do que veio dele fica, sem a observação.
 3. **O cliente cancelar o pedido** antes de alguém pegar, e **escolher as opções** do produto, são os próximos passos naturais.
 4. **Quem tem a foto do QR Code** pode encher a mesa com oito pedidos falsos, e os de verdade esperam até alguém tocar em Não vou lançar. É
    o mesmo risco do chamado; trocar o QR Code da mesa ou desligar a chave resolve. Fazendo isso ele também **deduz quantos pedidos
    daquela mesa esperavam** (oito menos os que entraram antes da recusa); não vê os itens nem quem mandou. Esconder também isso pede um
    limite por aparelho e origem na mesma mesa, menor que o da mesa, e atrapalharia a família no mesmo Wi-Fi. Fica para o dono decidir.
+   O que ele acumula na mesa (vencido, recusado) já não pesa em ninguém.
 5. **Um canal ao vivo a mais por aparelho** no modo antigo do tempo real, como na rodada 301. Com o Broadcast ligado não há custo.
 6. **O celular do garçom sem combo na grade** (memory/bugs.md) continua: o combo só entra por aqui.
 7. **O Palm do Wi-Fi do caixa** (página da Ponte) não mostra os pedidos.
@@ -245,9 +250,8 @@ Os dois obrigatórios e os seis menores foram reproduzidos antes de corrigir, e 
 **Critérios novos**
 
 23. Com a marca do pedido já numa comanda da tela, Lançar e Finalizar não gravam quando a conferência falha por rede, por erro do banco, por
-    tempo, ou sem internet; os itens saem do carrinho e a tela diz em qual comanda estão. Prova: "nem duas vezes, com a prova já na tela" em
-    `PDVView.pedidoDaMesa.test.jsx`; "nem duas vezes, com a comanda do outro aparelho já na tela" em `MobilePage.pedidoDaMesa.test.jsx`; "a conferência
-    antes de lançar" em `usePdvComPedidoDaMesa.test.jsx`.
+    tempo, ou sem internet; os itens saem do carrinho e a tela diz em qual comanda estão. Prova: "a conferência antes de lançar" em
+    `usePdvComPedidoDaMesa.test.jsx`. Desde o ajuste da revisão a marca que chega tira o pedido antes do toque (critério 32).
 24. No celular, tirar o único item pronto mantém a faixa com o que falta escolher, a escolha entra e é lançada; Limpar carrinho desiste de tudo; com
     escolha por fazer, nada vai para a espera e o pedido de outra mesa não toma o lugar calado. Prova: "tirar do carrinho não é desistir do pedido" em `MobilePage.pedidoDaMesa.test.jsx`.
 25. A resposta que chega depois de a pessoa trocar de comanda não lança nada, e a outra comanda não fica presa. Prova: "a conferência demora, e a pessoa vai
@@ -285,6 +289,80 @@ tem 79 px em 1366x657 e 4 px em 960x657 (resíduo 8).
 Duas abas de verdade, no mesmo celular: antes, mandar na segunda deixava a primeira com "Ver pedido (1)", e adicionar um Refri por ela apagava a
 chave e mandava outro pedido com o Chope repetido, com outra chave. Agora a primeira passa sozinha a "Pedido enviado às 20:14", a chave
 continua guardada, e o banco fica com 1 Chope num pedido e 1 Refri no outro, da mesma chave.
+
+## Ajuste da revisão (2026-12-25)
+A rodada foi aprovada, e a revisão de segurança não achou vazamento nem permissão burlada. Os oito pontos que sobraram foram reproduzidos antes de
+corrigir, e nenhum foi contestado. Os quatro primeiros eram o mesmo defeito: o pedido na mão e o que está no carrinho deixavam de combinar.
+
+**O dono do estado.** `naMao`, em `usePedidoDaMesa`, guarda tudo o que liga um pedido ao carrinho: qual é, o que veio dele e quanto (`prontos`, os itens como
+entraram), o que falta escolher, para qual comanda vai (`destino`) e em qual entrada (`entrada`, um número por toque em Pôr na comanda). Ele fica vazio
+por dois caminhos: a pessoa tirou tudo, limpou ou voltou (`largar`), ou o pedido já não se lança daqui (`tirarDoCarrinho`, com o aviso). Nos dois, o resto
+deixa de valer junto.
+
+1. **A comanda de destino sai com o pedido**, no celular do garçom. Tirado item a item, recusado ou já lançado por outro, a comanda, a mesa e o nome escritos no
+   lançamento são apagados, e a trava é solta. Cada campo só é apagado se ainda é o do pedido: o número que a pessoa digitou fica. Se a janela de lançar está
+   aberta quando o pedido sai sozinho, ela fecha: ficaria pedindo a comanda de um carrinho vazio. "Não vou lançar" com os itens dele no carrinho também os tira.
+2. **Do carrinho sai só o que veio do pedido.** A soma na grade, ou no "+", continua na mesma linha, como em qualquer item com observação. O que passa do que o
+   cliente pediu fica, sem a marca nem a observação dele, e a frase diz: "Os itens dele saíram do carrinho, e o que você pôs a mais ficou.". Preferi isso a a grade
+   criar outra linha: a linha nova não resolveria o "+" da própria linha, e mudaria a grade para todo item com observação.
+3. **A marca que chega tira o pedido na hora**, com itens no carrinho ou só com escolhas por fazer, haja ou não internet, e o de outra mesa já pode entrar. A marca do
+   próprio lançamento não é confundida: enquanto ele não termina, nada sai; terminado, o carrinho já está vazio. Se a gravação daqui falha, os itens continuam. A
+   marca que chega durante a conferência também vale, mesmo que o banco tenha respondido, antes dela, que o pedido ainda era daqui.
+4. **Cada entrada tem identidade.** O toque em Lançar vale para a comanda e para a entrada em que foi dado. Voltar e pegar o mesmo pedido de novo, na mesma
+   comanda, é outra entrada: a resposta de antes não lança, não tira nada do carrinho e não prende o botão. Com escolha por fazer quando a resposta chega, nada é
+   lançado. O que já está gravando continua segurando a comanda, qualquer que seja a entrada.
+5. **O que chegou ao restaurante sai da sacola nas duas abas**, mesmo mexida no meio do envio. O banco passou a devolver, em cada item do que o aparelho mandou, a
+   referência que ele mesmo mandou, e é por ela que a página desconta: fica só o que passa do que foi. A frase diz o que houve também na aba em que a pessoa
+   mexeu: "O pedido das 20:14 já tinha chegado. Aqui ficou só o que falta mandar.". Se ela diminuiu, tirou ou mudou a observação do que já foi, a frase diz que isso
+   não chegou. Vale igual com uma aba só, quando a resposta se perde e ele mexe antes de tocar de novo.
+6. **O item que acabou é marcado na hora**, pela referência que o banco devolve em `fora`, sem depender de o cardápio recarregar. O próximo cardápio que chega é
+   quem manda: o item que voltou à venda volta a poder ser pedido.
+7. **Reconferir custa só o que interessa.** `anotar_pedidos_lancados` recebe os pedidos a procurar: em `mesa_pedir`, os abertos no prazo, que são os que contam no limite
+   (oito, no máximo); em pegar, recusar e anotar, só o pedido tocado; em `mesa_meus_pedidos`, só os do aparelho, nas mesmas seis horas da resposta. **A consulta do
+   cliente não precisa da trava da mesa**, e não a toma mais, nem o aviso de que lançou: os dois só gravam o que a comanda já diz, e dá no mesmo em qualquer
+   ordem. Trava quem decide: mandar, pegar e recusar. Sem a trava, a linha a mudar é travada sempre na mesma ordem, e o já anotado não muda de novo.
+8. **O PDV.md** e as seções 3, 5, 6 e 8 daqui dizem o que o sistema faz depois disto.
+
+**Critérios novos**
+
+30. No celular do garçom, quando o pedido sai do carrinho (tirado item a item, Limpar carrinho, recusado aqui ou em outro aparelho, já lançado por outro), nenhuma
+    comanda continua em uso por ele, e a comanda, a mesa e o nome do lançamento ficam em branco; o número que a pessoa digitou fica, e a comanda dele também. Prova:
+    "a comanda de destino não fica presa depois que o pedido sai do carrinho" em `MobilePage.pedidoDaMesa.test.jsx`, com o `useTravaComanda` de verdade.
+31. Quando o pedido sai, o que a pessoa somou na grade ou no "+" fica no carrinho, sem a marca nem a observação do cliente, e o aviso diz isso. Prova: "o que a pessoa
+    somou na grade fica..." e "o que ela somou no + ..." em `PDVView.pedidoDaMesa.test.jsx`; "o que o garçom somou na grade..." em `MobilePage.pedidoDaMesa.test.jsx`;
+    "o que passa do que veio do pedido..." em `pedidoDaMesa.test.js`.
+32. A marca do pedido que aparece numa comanda da tela o tira na hora, com o aviso, também com escolha por fazer e sem internet, e o de outra mesa pode entrar; a do
+    próprio lançamento, dando certo ou falhando, não. Prova: "outro aparelho lançou, e a marca chega a esta tela" em `PDVView.pedidoDaMesa.test.jsx`; "outro lançou com a
+    escolha daqui por fazer..." e "nem duas vezes, com a comanda do outro aparelho já na tela" em `MobilePage.pedidoDaMesa.test.jsx`; "o banco disse que o pedido é
+    daqui..." em `usePdvComPedidoDaMesa.test.jsx`.
+33. Voltar e pegar o mesmo pedido de novo, na mesma comanda, com a conferência de antes no ar: a resposta dela não lança, não lança pela metade e não tira nada do
+    carrinho, e o toque de agora confere e lança uma vez; com a gravação de antes no ar, não grava outra. Prova: "a conferência demora, e a pessoa volta e pega o mesmo
+    pedido outra vez" e "com a gravação daqui ainda no ar..." em `PDVView.pedidoDaMesa.test.jsx`.
+34. Com duas abas, o que chegou num envio sai da sacola nas duas, mexida ou não no meio; fica só o que passa, que vai com outro número, e a aba mexida lê o que houve;
+    também se a que mandou foi fechada. Prova: `useMeuPedido.abas.test.jsx`, com dois ganchos sobre o mesmo `localStorage`; "mandar sem repetir e sem perder" em
+    `sacolaDaMesa.test.js`.
+35. O item que acabou é marcado na hora, com o cardápio sem recarregar, e só ele. Prova: "um item acabou e o cardápio não recarregou..." em `MesaPage.pedido.test.jsx`.
+36. Com 60 pedidos vencidos e 60 recusados na mesa, cada chamada reconfere os mesmos que sem eles: um, neste cenário, e nenhum para quem não mandou nada. A página do
+    cliente não espera a equipe nem a faz esperar, e o pedido que os dois passam a limpo juntos é anotado uma vez. Prova: blocos 8 e 10 do cenário 190; "o que se
+    acumula na mesa não pesa..." e "só trava a mesa quem decide..." na guarda.
+
+**Resultado do ajuste da revisão.** 36 de 36 critérios em sim. 34 testes novos (seis deram lugar a eles) e 6 ampliados. Contra o código de antes caem 35, pelo motivo
+certo: a comanda continuava em uso, a soma sumia, a faixa continuava pedindo a escolha, a gravação saía sem toque, o Chope que já tinha ido continuava na sacola, a linha do
+item que acabou não era marcada. Os outros 5 guardam o que não podia quebrar com a mudança (Limpar carrinho solta a comanda, a marca do próprio lançamento não o derruba, a
+gravação que falha deixa os itens, a aba em que ninguém mexeu não recebe aviso). Quatorze mutações do código do app e sete da migration, uma por vez, são todas acusadas; quatro
+delas passavam na primeira volta, e os testes foram reforçados.
+
+No cenário 190, oito conferências a mais. Vistas falhando antes: com a trava na consulta do cliente, "a página do cliente não espera"; com a lista de antes, 122 e 123 pedidos
+reconferidos no lugar de um. Medido no Postgres dos cenários, com 80 comandas de 25 itens, 3040 arquivadas e 120 pedidos acumulados na mesa:
+
+| Chamada | Antes | Agora |
+|---|---|---|
+| Pôr na comanda, e conferir ao lançar | 1451 a 1476 ms | 18 a 22 ms |
+| O cliente consulta | 1541 ms | 19 ms |
+| O cliente manda | 1515 ms | 20 ms |
+
+`npm run lint` sem erro; `npm test` 739 arquivos e 12280 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 3417 conferências, 0 falhas, com a migration aplicando
+duas vezes.
 
 ## Resultado do build (2026-12-25)
 22 de 22 critérios em sim (os de antes do ajuste). Vistos falhando antes, pelo motivo certo: no cenário 190, sem a migration, "function

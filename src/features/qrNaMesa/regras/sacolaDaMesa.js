@@ -68,9 +68,13 @@ export function comObservacao(linhas, ref, obs) {
   return linhas.map((l) => (l.ref === ref ? { ...l, obs: obs.slice(0, MAX_OBS) } : l));
 }
 
-/** As linhas com o nome e o preço do cardápio de agora. `fora`: saiu dele, ou acabou. */
-export function naTela(linhas, itens) {
-  const porRef = new Map(itens.filter((i) => i.ref).map((i) => [i.ref, i]));
+/**
+ * As linhas com o nome e o preço do cardápio de agora. `fora`: saiu dele, ou acabou.
+ * `recusadas` são as referências que o banco acabou de dizer que não se vendem mais, e que
+ * este cardápio ainda mostra.
+ */
+export function naTela(linhas, itens, recusadas = []) {
+  const porRef = new Map(itens.filter((i) => i.ref && !recusadas.includes(i.ref)).map((i) => [i.ref, i]));
   return linhas.map((l) => {
     const item = porRef.get(l.ref);
     return { ...l, nome: item?.nome ?? l.nome, preco: Number(item?.preco) || 0, escolhe: Boolean(item?.escolhe), fora: !item };
@@ -82,8 +86,9 @@ export const totalDaSacola = (tela) => tela.reduce((soma, l) => soma + l.preco *
 export const podeMandar = (tela) => tela.length > 0 && tela.every((l) => !l.fora);
 export const paraMandar = (linhas) => linhas.map(({ ref, qtd, obs }) => ({ ref, qtd, obs }));
 
-const emUmaLinha = (texto) => String(texto ?? "").replace(/\s+/g, " ").trim();
-const conteudo = (itens) => JSON.stringify(itens.map((i) => [i.nome, i.qtd, emUmaLinha(i.obs)]));
+// Como o banco limpa a observação (`texto_do_cliente`): sem isto, um emoji composto que a
+// pessoa digitou pareceria mudança dela no que já foi.
+const emUmaLinha = (texto) => String(texto ?? "").replace(/[\s\u00AD\u200B-\u200F\u2028-\u202F\u2060-\u206F]+/g, " ").trim();
 
 const RESULTADOS = {
   mudou: "Um item do seu pedido acabou ou saiu do cardápio. Tire ele para mandar o resto.",
@@ -103,13 +108,26 @@ export function textoDaFalhaDoEnvio(error) {
 }
 
 /**
- * O pedido que tinha ficado sem resposta chegou. Se a sacola ainda é ele, esvazia; se o
- * cliente mexeu depois, o que ele pôs fica, com o aviso.
+ * O pedido que tinha ficado sem resposta chegou. O que foi nele sai da sacola: o banco diz
+ * item por item, porque a pessoa pode ter mexido nela no meio, nesta aba ou em outra. O que
+ * ela pôs a mais fica para mandar. O que mudou no que já foi não vai de novo, e ela lê isso.
  */
 function jaTinhaChegado(sacola, pedidos) {
   const chegou = pedidos.find((p) => p.envio === sacola.envio);
-  if (!chegou || conteudo(sacola.linhas) === conteudo(chegou.itens)) return { sacola: { ...sacola, linhas: [], envio: null }, aviso: "" };
-  return { sacola: { ...sacola, envio: null }, aviso: `O pedido das ${chegou.hora} já tinha chegado. Deixe aqui só o que falta, e mande de novo.` };
+  const daSacola = (ref) => sacola.linhas.find((l) => l.ref === ref);
+  const foram = chegou?.itens ?? sacola.linhas;
+  const linhas = sacola.linhas.flatMap((l) => {
+    const falta = l.qtd - (foram.find((i) => i.ref === l.ref)?.qtd ?? 0);
+    return falta > 0 ? { ...l, qtd: falta } : [];
+  });
+  const mudou = foram.some((i) => {
+    const agora = daSacola(i.ref);
+    return !agora || agora.qtd < i.qtd || emUmaLinha(agora.obs) !== emUmaLinha(i.obs);
+  });
+  const limpa = { ...sacola, linhas, envio: null };
+  if (!mudou && linhas.length === 0) return { sacola: limpa, aviso: "" };
+  const fim = linhas.length > 0 ? "Aqui ficou só o que falta mandar." : "Se precisar mudar, chame o garçom.";
+  return { sacola: limpa, aviso: `O pedido das ${chegou.hora} já tinha chegado${mudou ? ", sem o que você mudou depois" : ""}. ${fim}` };
 }
 
 /** A sacola e o aviso depois da resposta de `mesa_pedir`. */
@@ -135,7 +153,8 @@ export function depoisDeConsultar(sacola, pedidos) {
 
 /**
  * A resposta de `mesa_pedir` quando outra aba deste celular mexeu na sacola enquanto o
- * pedido ia: o que ela pôs fica, e a lista de pedidos diz se este chegou, como na consulta.
+ * pedido ia: a lista de pedidos diz se este chegou, como na consulta. O que foi sai, e o que
+ * a outra pôs a mais fica.
  */
 export function depoisDeMandarComOutraAba(sacola, { resultado, pedidos }) {
   return { sacola, aviso: Object.hasOwn(RESULTADOS, resultado) ? RESULTADOS[resultado] : "", ...depoisDeConsultar(sacola, pedidos) };

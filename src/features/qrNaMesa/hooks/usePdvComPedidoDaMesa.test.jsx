@@ -125,6 +125,19 @@ describe("a conferência antes de lançar", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  // Ajuste da revisão: o "seu" pode ter saído do banco antes de a comanda do outro ser gravada.
+  it("o banco disse que o pedido é daqui, e a comanda do outro chegou à tela antes da resposta: não lança", async () => {
+    let responder;
+    mock.supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+    const { tela, result, rerender } = montar({ cartItems: DA_MESA });
+    act(() => { result.current.handleLancar(); });
+    setAppMock({ pending: JA_LANCADO });
+    rerender({ ...tela });
+    await act(async () => { responder(resposta("seu")); });
+    expect(tela.handleLancar).not.toHaveBeenCalled();
+    expect(tela.notify).toHaveBeenCalledWith(JA_ESTA, "err");
+  });
+
   describe("a resposta que chega depois de a pessoa mudar de lugar", () => {
     const presa = () => {
       let responder;

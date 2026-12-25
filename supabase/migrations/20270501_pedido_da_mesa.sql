@@ -31,7 +31,10 @@
 --    tamanho do pedido, da quantidade e da observação, duas horas de validade. As duas
 --    recusas de limite respondem igual e não dizem o motivo, mas isso não esconde a mesa:
 --    quem insiste com a foto do QR Code deduz quantos pedidos esperam (os que entram antes
---    da recusa são o que faltava para oito). Os itens e quem mandou ele não vê.
+--    da recusa são o que faltava para oito). Os itens e quem mandou ele não vê. O que ele
+--    deixa acumulado na mesa (vencido, recusado) não pesa na equipe: cada chamada só
+--    procura nas comandas a marca do que interessa a ela, e a página do cliente não segura
+--    a trava da mesa.
 -- 8. NADA DAQUI RODA NA VENDA: nenhum gatilho em pending, nenhuma chave estrangeira
 --    para ela, nenhuma trava nem gravação na comanda.
 --
@@ -325,9 +328,11 @@ COMMENT ON FUNCTION public.comanda_do_pedido_da_mesa(uuid, uuid, timestamptz) IS
 
 REVOKE ALL ON FUNCTION public.comanda_do_pedido_da_mesa(uuid, uuid, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
 
--- Um de cada vez por mesa, em tudo que grava aqui: o limite conta certo, o mesmo envio
--- repetido não entra duas vezes, e duas pessoas da equipe tocando no mesmo instante são uma
--- depois da outra. A trava é um número daqui, e não a linha da mesa nem a da comanda.
+-- Um de cada vez por mesa, em quem decide: o cliente que manda (o limite conta certo, e o
+-- mesmo envio repetido não entra duas vezes) e a equipe que pega ou recusa (dois toques no
+-- mesmo instante são um depois do outro). Quem só lê o estado, ou só avisa que lançou, não
+-- trava: passar a limpo grava o que a comanda já diz, e dá no mesmo em qualquer ordem. A
+-- trava é um número daqui, e não a linha da mesa nem a da comanda.
 CREATE OR REPLACE FUNCTION public.travar_pedidos_da_mesa(p_tenant uuid, p_mesa text)
 RETURNS void
 LANGUAGE sql
@@ -339,29 +344,33 @@ $$;
 
 REVOKE ALL ON FUNCTION public.travar_pedidos_da_mesa(uuid, text) FROM PUBLIC, anon, authenticated, service_role;
 
--- Passa a limpo os pedidos da mesa cuja marca já está numa comanda. Toda função daqui
--- começa por ela, então ninguém depende de o aparelho que lançou ter conseguido avisar.
--- O recusado também: se alguém lançou depois, o que vale é a comanda.
-CREATE OR REPLACE FUNCTION public.anotar_pedidos_lancados(p_tenant uuid, p_mesa text)
+-- Passa a limpo, dos pedidos dados, os que têm a marca numa comanda. Toda função daqui
+-- passa por ela, então ninguém depende de o aparelho que lançou ter conseguido avisar. O
+-- recusado também: se alguém lançou depois, o que vale é a comanda.
+--
+-- Procurar a marca lê as comandas da loja, e é o que custa: cada chamada diz quais pedidos
+-- interessam a ela, e o que se acumulou na mesa não pesa em ninguém. Só a linha que vai
+-- mudar é travada, e sempre na mesma ordem, porque nem todo mundo aqui trava a mesa.
+CREATE OR REPLACE FUNCTION public.anotar_pedidos_lancados(p_tenant uuid, p_ids uuid[])
 RETURNS void
-LANGUAGE plpgsql
+LANGUAGE sql
 VOLATILE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-BEGIN
-  PERFORM public.travar_pedidos_da_mesa(p_tenant, p_mesa);
   UPDATE public.pedidos_da_mesa p
      SET situacao = 'anotado', resolvido_em = now(), resolvido_por = p.pego_por, resolvido_por_id = NULL, vez = p.vez + 1
-   WHERE p.tenant_id = p_tenant
-     AND p.mesa = p_mesa
-     AND p.situacao <> 'anotado'
-     AND p.enviado_em > now() - interval '12 hours'
-     AND public.comanda_do_pedido_da_mesa(p_tenant, p.id, p.enviado_em) IS NOT NULL;
-END;
+   WHERE p.situacao <> 'anotado'
+     AND p.id IN (SELECT x.id FROM public.pedidos_da_mesa x
+                   WHERE x.id = ANY (p_ids)
+                     AND x.tenant_id = p_tenant
+                     AND x.situacao <> 'anotado'
+                     AND public.comanda_do_pedido_da_mesa(p_tenant, x.id, x.enviado_em) IS NOT NULL
+                   ORDER BY x.id
+                     FOR UPDATE);
 $$;
 
-REVOKE ALL ON FUNCTION public.anotar_pedidos_lancados(uuid, text) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.anotar_pedidos_lancados(uuid, uuid[]) FROM PUBLIC, anon, authenticated, service_role;
 
 -- ── 5. O cliente manda e acompanha ─────────────────────────────────
 -- A observação é texto de estranho, e sai na tela da equipe e no papel da cozinha: sem
@@ -394,7 +403,9 @@ $$;
 REVOKE ALL ON FUNCTION public.impressao_do_aparelho(uuid, text) FROM PUBLIC, anon, authenticated, service_role;
 
 -- O que este aparelho mandou desta mesa nas últimas seis horas, do mais novo para o mais
--- velho. A resposta é pública: nenhum id, nome de gente, comanda ou pedido de outro.
+-- velho. A resposta é pública: nenhum id, nome de gente, comanda ou pedido de outro. A
+-- referência de cada item é a que ele mesmo mandou, e diz à página o que já foi e não pode
+-- ir de novo.
 CREATE OR REPLACE FUNCTION public.pedidos_do_aparelho(p_tenant uuid, p_mesa text, p_aparelho text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -416,7 +427,8 @@ BEGIN
                             WHEN p.enviado_em > now() - interval '2 hours' THEN 'enviado'
                             ELSE 'venceu' END,
              'hora',   to_char(p.enviado_em AT TIME ZONE v_fuso, 'HH24:MI'),
-             'itens',  (SELECT jsonb_agg(jsonb_build_object('nome', e.item -> 'nome', 'qtd', e.item -> 'qtd',
+             'itens',  (SELECT jsonb_agg(jsonb_build_object('ref', public.ref_do_item((e.item ->> 'produto_id')::bigint, (e.item ->> 'combo_id')::uuid),
+                                                            'nome', e.item -> 'nome', 'qtd', e.item -> 'qtd',
                                                             'preco', e.item -> 'preco', 'obs', e.item -> 'obs') ORDER BY e.n)
                           FROM jsonb_array_elements(p.itens) WITH ORDINALITY AS e(item, n))
            ) ORDER BY p.enviado_em DESC), '[]'::jsonb)
@@ -516,8 +528,12 @@ BEGIN
     RAISE EXCEPTION 'Confira os itens do pedido.' USING ERRCODE = 'invalid_parameter_value';
   END IF;
 
-  -- Trava a mesa e passa a limpo o que já foi lançado, para o limite contar certo.
-  PERFORM public.anotar_pedidos_lancados(v_mesa.tenant_id, v_mesa.mesa);
+  -- Trava a mesa e passa a limpo os que contam no limite, que são os abertos no prazo.
+  PERFORM public.travar_pedidos_da_mesa(v_mesa.tenant_id, v_mesa.mesa);
+  PERFORM public.anotar_pedidos_lancados(v_mesa.tenant_id, ARRAY(
+    SELECT p.id FROM public.pedidos_da_mesa p
+     WHERE p.tenant_id = v_mesa.tenant_id AND p.mesa = v_mesa.mesa AND p.situacao = 'aberto'
+       AND p.enviado_em > now() - interval '2 hours'));
 
   SELECT c.aceita_pedidos, c.categorias INTO v_config FROM public.mesa_qr_config c WHERE c.tenant_id = v_mesa.tenant_id;
   IF EXISTS (SELECT 1 FROM public.pedidos_da_mesa p
@@ -589,11 +605,12 @@ BEGIN
     RETURN NULL;
   END IF;
   v_aparelho := public.impressao_do_aparelho(v_mesa.tenant_id, p_chave);
-  -- Quem não tem pedido aqui não faz o banco procurar em comanda nenhuma.
-  IF EXISTS (SELECT 1 FROM public.pedidos_da_mesa p
-              WHERE p.tenant_id = v_mesa.tenant_id AND p.mesa = v_mesa.mesa AND p.aparelho = v_aparelho AND p.situacao <> 'anotado') THEN
-    PERFORM public.anotar_pedidos_lancados(v_mesa.tenant_id, v_mesa.mesa);
-  END IF;
+  -- Só os deste aparelho, e no prazo da resposta: quem não tem nenhum não faz o banco
+  -- procurar em comanda nenhuma. Sem a trava da mesa, porque aqui nada se decide.
+  PERFORM public.anotar_pedidos_lancados(v_mesa.tenant_id, ARRAY(
+    SELECT p.id FROM public.pedidos_da_mesa p
+     WHERE p.tenant_id = v_mesa.tenant_id AND p.mesa = v_mesa.mesa AND p.aparelho = v_aparelho
+       AND p.situacao <> 'anotado' AND p.enviado_em > now() - interval '6 hours'));
   RETURN public.pedidos_do_aparelho(v_mesa.tenant_id, v_mesa.mesa, v_aparelho);
 END;
 $$;
@@ -626,7 +643,8 @@ BEGIN
   -- do outro, e o segundo lê, aqui embaixo, o que o primeiro gravou.
   SELECT p.mesa INTO v_mesa FROM public.pedidos_da_mesa p WHERE p.id = p_id AND p.tenant_id = v_tenant;
   IF FOUND THEN
-    PERFORM public.anotar_pedidos_lancados(v_tenant, v_mesa);
+    PERFORM public.travar_pedidos_da_mesa(v_tenant, v_mesa);
+    PERFORM public.anotar_pedidos_lancados(v_tenant, ARRAY[p_id]);
     SELECT p.* INTO v_pedido FROM public.pedidos_da_mesa p WHERE p.id = p_id AND p.tenant_id = v_tenant;
   END IF;
   IF v_pedido.id IS NULL THEN
@@ -770,7 +788,7 @@ BEGIN
   IF NOT FOUND THEN
     RETURN NULL;
   END IF;
-  PERFORM public.anotar_pedidos_lancados(v_pedido.tenant_id, v_pedido.mesa);
+  PERFORM public.anotar_pedidos_lancados(v_pedido.tenant_id, ARRAY[p_id]);
   SELECT p.* INTO v_pedido FROM public.pedidos_da_mesa p WHERE p.id = p_id;
   RETURN public.resposta_do_pedido_da_mesa(v_pedido.situacao, v_pedido);
 END;
@@ -842,7 +860,7 @@ BEGIN
   END LOOP;
   FOREACH v_nome IN ARRAY ARRAY['itens_do_salao(uuid, text[])', 'cardapio_do_salao(uuid, text[])', 'cardapio_para_pedir(uuid, text[])',
                                 'item_pede_escolha(uuid, bigint, uuid)', 'ref_do_item(bigint, uuid)', 'texto_do_cliente(text)',
-                                'comanda_do_pedido_da_mesa(uuid, uuid, timestamptz)', 'anotar_pedidos_lancados(uuid, text)',
+                                'comanda_do_pedido_da_mesa(uuid, uuid, timestamptz)', 'anotar_pedidos_lancados(uuid, uuid[])',
                                 'impressao_do_aparelho(uuid, text)', 'pedidos_do_aparelho(uuid, text, text)',
                                 'pedido_da_mesa_origem_liberada(uuid)', 'travar_pedidos_da_mesa(uuid, text)', 'pedido_da_mesa_da_equipe(uuid, text)',
                                 'resposta_do_pedido_da_mesa(text, public.pedidos_da_mesa)'] LOOP

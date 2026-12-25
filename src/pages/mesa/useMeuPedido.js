@@ -11,6 +11,7 @@ import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 const ESPERANDO_MS = 15_000;
 const PARADO_MS = 60_000;
 const SEM_PEDIDOS = [];
+const NADA_RECUSADO = { pagina: null, refs: [] };
 const iguais = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const doEnvio = ({ chave, envio, mandouEm }) => [chave, envio, mandouEm];
 
@@ -23,7 +24,8 @@ const doEnvio = ({ chave, envio, mandouEm }) => [chave, envio, mandouEm];
  *
  * Ler o QR Code de novo costuma abrir outra aba, com a mesma sacola guardada. A que foi
  * mexida por último é a que vale nas duas: cada uma a relê quando a outra grava, quando a
- * pessoa volta para ela, e antes de mexer ou mandar.
+ * pessoa volta para ela, e antes de mexer ou mandar. O envio que chega tira da sacola o que
+ * foi nele, mesmo mexida no meio, e quem estava com ela aberta na outra aba lê o que houve.
  *
  * @param {string} codigo o do QR Code
  * @param {{ pagina: object|null, pronta: boolean, recarregar: () => void, invalidar: () => void }} p da `useMesaPublica`
@@ -33,10 +35,16 @@ export function useMeuPedido(codigo, { pagina, pronta, recarregar, invalidar }) 
   const [pedidos, setPedidos] = useState(SEM_PEDIDOS);
   const [mandando, setMandando] = useState(false);
   const [aviso, setAviso] = useState("");
+  // O que o banco disse que não se vende mais, enquanto esta página não relê o cardápio.
+  const [recusadas, setRecusadas] = useState(NADA_RECUSADO);
   // Só a resposta mais nova vale, como nos botões da mesa.
   const vez = useRef(0);
   const ocupado = useRef(false);
   const deAgora = useRef(sacola);
+  const paginaDeAgora = useRef(pagina);
+  paginaDeAgora.current = pagina;
+  // A sacola que esta aba mostrava com um envio sem resposta, se foi a outra que o resolveu.
+  const porContar = useRef(null);
 
   const mudar = (nova) => {
     deAgora.current = nova;
@@ -48,13 +56,14 @@ export function useMeuPedido(codigo, { pagina, pronta, recarregar, invalidar }) 
     const guardada = lerSacola(codigo);
     if (ocupado.current || guardada.mexidaEm < deAgora.current.mexidaEm || iguais(guardada, deAgora.current)) return false;
     if (!iguais(guardada.linhas, deAgora.current.linhas)) setAviso("");
+    if (deAgora.current.envio && guardada.envio !== deAgora.current.envio) porContar.current = deAgora.current;
     deAgora.current = guardada;
     setSacola(guardada);
     return true;
   };
 
   const ativo = pagina?.pede === true;
-  const linhas = ativo ? naTela(sacola.linhas, pagina.itens) : [];
+  const linhas = ativo ? naTela(sacola.linhas, pagina.itens, recusadas.pagina === pagina ? recusadas.refs : []) : [];
 
   const consultar = async () => {
     adotar();
@@ -67,9 +76,11 @@ export function useMeuPedido(codigo, { pagina, pronta, recarregar, invalidar }) 
     setPedidos(data);
     adotar();
     const acerto = depoisDeConsultar(deAgora.current, data);
-    if (!acerto) return;
-    mudar(acerto.sacola);
-    setAviso(acerto.aviso);
+    if (acerto) mudar(acerto.sacola);
+    // A outra aba já acertou a sacola, e quem mexeu nela foi a pessoa que está nesta.
+    const contar = acerto ?? (porContar.current && depoisDeConsultar(porContar.current, data));
+    porContar.current = null;
+    if (acerto || contar?.aviso) setAviso(contar.aviso);
   };
   const reler = useFuncaoEstavel(() => {
     const antes = doEnvio(deAgora.current);
@@ -131,6 +142,7 @@ export function useMeuPedido(codigo, { pagina, pronta, recarregar, invalidar }) 
     mudar(depois.sacola);
     setAviso(depois.aviso || preco);
     setPedidos(data.pedidos);
+    if (data.resultado === "mudou") setRecusadas({ pagina: paginaDeAgora.current, refs: data.fora });
     // O cardápio ou a situação desta página está velho: traz o de agora.
     if (preco || ["mudou", "desligado", "fechado"].includes(data.resultado)) recarregar();
   };

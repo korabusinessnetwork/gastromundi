@@ -22,7 +22,7 @@ const pagina = (extra = {}) => ({
   nome: "Cantina da Praça", tema: {}, mesa: "5", pede: true, situacao: LIVRE,
   itens: [item("Chope", "p1"), item("Refri", "p2", { preco: 8, escolhe: true }), item("Suco", null, { acabou: true })], ...extra,
 });
-const doPedido = (extra = {}) => ({ envio: "x".repeat(22), estado: "enviado", hora: "20:14", itens: [{ nome: "Chope", qtd: 2, preco: 12, obs: null }], ...extra });
+const doPedido = (extra = {}) => ({ envio: "x".repeat(22), estado: "enviado", hora: "20:14", itens: [{ ref: "p1", nome: "Chope", qtd: 2, preco: 12, obs: null }], ...extra });
 const responde = (nome, data) => { mock.supabase.setRpcError(nome, null); mock.supabase.setRpcResult(nome, { data, error: null }); };
 const chamadas = (nome) => mock.supabase.calls.filter((c) => c.rpc === nome && c.args).map((c) => c.args[0]);
 const passar = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -145,7 +145,7 @@ describe("mandar", () => {
     mock.supabase.setRpcError("mesa_meus_pedidos", { message: "Failed to fetch" });
     await tocar("Mandar para o garçom");
     const { p_envio } = chamadas("mesa_pedir")[0];
-    responde("mesa_meus_pedidos", [doPedido({ envio: p_envio, itens: [{ nome: "Chope", qtd: 2, preco: 12, obs: "sem gelo" }] })]);
+    responde("mesa_meus_pedidos", [doPedido({ envio: p_envio, itens: [{ ref: "p1", nome: "Chope", qtd: 2, preco: 12, obs: "sem gelo" }] })]);
     await passar(15_000);
     expect(folha().getByText("Pedido enviado às 20:14")).toBeInTheDocument();
     expect(folha().queryByRole("alert")).not.toBeInTheDocument();
@@ -154,7 +154,7 @@ describe("mandar", () => {
 
   it("o preço mudou depois de o cardápio abrir: o pedido vai, e ele lê o total de verdade", async () => {
     await montarPedido();
-    mock.supabase.rpc.mockImplementationOnce((nome, args) => Promise.resolve({ data: { resultado: "enviado", fora: [], pedidos: [doPedido({ envio: args.p_envio, itens: [{ nome: "Chope", qtd: 2, preco: 15, obs: "sem gelo" }] })] }, error: null }));
+    mock.supabase.rpc.mockImplementationOnce((nome, args) => Promise.resolve({ data: { resultado: "enviado", fora: [], pedidos: [doPedido({ envio: args.p_envio, itens: [{ ref: "p1", nome: "Chope", qtd: 2, preco: 15, obs: "sem gelo" }] })] }, error: null }));
     await tocar("Mandar para o garçom");
     expect(folha().getByRole("alert")).toHaveTextContent(/este pedido deu R\$\s30,00\./);
     expect(folha().getByText("Pedido enviado às 20:14")).toBeInTheDocument();
@@ -170,6 +170,29 @@ describe("mandar", () => {
     expect(folha().getByRole("button", { name: "Mandar para o garçom" })).toBeDisabled();
     await tocar("Tirar Chope", folha());
     expect(screen.queryByText("Acabou ou saiu do cardápio")).not.toBeInTheDocument();
+  });
+
+  it("um item acabou e o cardápio não recarregou: a linha dele é marcada na hora, pelo que o banco respondeu", async () => {
+    await montarPedido();
+    await tocar("Fechar", folha());
+    await tocar("Adicionar Refri ao pedido");
+    await tocar(/Ver pedido/);
+    responde("mesa_meus_pedidos", []);
+    responde("mesa_pedir", { resultado: "mudou", fora: ["p1"], pedidos: [] });
+    mock.supabase.setRpcError("mesa_publica", { message: "Failed to fetch" });
+    await tocar("Mandar para o garçom");
+    expect(folha().getByText("Chope").closest("li")).toHaveTextContent("Acabou ou saiu do cardápio");
+    expect(folha().getByText("Refri").closest("li")).not.toHaveTextContent("Acabou ou saiu do cardápio");
+    expect(folha().getByRole("button", { name: "Mandar para o garçom" })).toBeDisabled();
+    await tocar("Tirar Chope", folha());
+    expect(folha().getByRole("button", { name: "Mandar para o garçom" })).toBeEnabled();
+    // O cardápio que chega depois é quem manda: voltou à venda, volta a dar para pedir.
+    await tocar("Fechar", folha());
+    await tocar("Adicionar Chope ao pedido");
+    responde("mesa_publica", pagina());
+    await passar(5 * 60_000);
+    await tocar(/Ver pedido/);
+    expect(folha().queryByText("Acabou ou saiu do cardápio")).not.toBeInTheDocument();
   });
 
   it("o limite não diz nada sobre a mesa, e a sacola fica", async () => {
@@ -226,7 +249,7 @@ describe("duas abas do mesmo celular", () => {
   const escolher = async () => {
     await abrir();
     await tocar("Adicionar Chope ao pedido");
-    responde("mesa_meus_pedidos", [doPedido({ envio: ENVIO, itens: [{ nome: "Chope", qtd: 1, preco: 12, obs: null }] })]);
+    responde("mesa_meus_pedidos", [doPedido({ envio: ENVIO, itens: [{ ref: "p1", nome: "Chope", qtd: 1, preco: 12, obs: null }] })]);
   };
 
   it.each(AVISOS)("mandou na outra, e %s: esta mostra o pedido enviado, e não o que já foi", async (_quando, avisar) => {
@@ -259,7 +282,7 @@ describe("duas abas do mesmo celular", () => {
     await escolher();
     await tocar(/Ver pedido/);
     await outraAba({ linhas: guardada().linhas, envio: ENVIO });
-    responde("mesa_pedir", { resultado: "ja_recebido", fora: [], pedidos: [doPedido({ envio: ENVIO, itens: [{ nome: "Chope", qtd: 1, preco: 12, obs: null }] })] });
+    responde("mesa_pedir", { resultado: "ja_recebido", fora: [], pedidos: [doPedido({ envio: ENVIO, itens: [{ ref: "p1", nome: "Chope", qtd: 1, preco: 12, obs: null }] })] });
     await tocar("Mandar para o garçom");
     expect(chamadas("mesa_pedir")).toEqual([expect.objectContaining({ p_chave: CHAVE, p_envio: ENVIO })]);
     expect(folha().getByText("Pedido enviado às 20:14")).toBeInTheDocument();
@@ -287,7 +310,7 @@ describe("duas abas do mesmo celular", () => {
     await outraAba({ chave: guardada().chave, linhas: guardada().linhas, envio });
     await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: GUARDADA })); });
     expect(folha().getByRole("button", { name: "Mandando…" })).toBeInTheDocument();
-    await act(async () => { responder({ data: { resultado: "enviado", fora: [], pedidos: [doPedido({ envio, itens: [{ nome: "Chope", qtd: 1, preco: 12, obs: null }] })] }, error: null }); });
+    await act(async () => { responder({ data: { resultado: "enviado", fora: [], pedidos: [doPedido({ envio, itens: [{ ref: "p1", nome: "Chope", qtd: 1, preco: 12, obs: null }] })] }, error: null }); });
     expect(folha().getByText("Pedido enviado às 20:14")).toBeInTheDocument();
     expect(folha().queryByRole("button", { name: "Mandar para o garçom" })).not.toBeInTheDocument();
   });
@@ -304,11 +327,11 @@ describe("duas abas do mesmo celular", () => {
     const { chave, linhas, envio } = guardada();
     const refri = { ref: "p2", nome: "Refri", qtd: 1, obs: "" };
     await outraAba({ chave, linhas: numero(envio) ? [...linhas, refri] : [refri], envio: numero(envio) });
-    await act(async () => { responder({ data: { resultado: "enviado", fora: [], pedidos: [doPedido({ envio, itens: [{ nome: "Chope", qtd: 1, preco: 12, obs: null }] })] }, error: null }); });
+    await act(async () => { responder({ data: { resultado: "enviado", fora: [], pedidos: [doPedido({ envio, itens: [{ ref: "p1", nome: "Chope", qtd: 1, preco: 12, obs: null }] })] }, error: null }); });
     expect(guardada()).toEqual(expect.objectContaining({ chave, envio: null }));
-    expect(guardada().linhas.at(-1)).toEqual(refri);
+    expect(guardada().linhas).toEqual([refri]);
     expect(folha().getByText("Pedido enviado às 20:14")).toBeInTheDocument();
-    if (numero(envio)) expect(folha().getByRole("alert")).toHaveTextContent("O pedido das 20:14 já tinha chegado. Deixe aqui só o que falta, e mande de novo.");
+    if (numero(envio)) expect(folha().getByRole("alert")).toHaveTextContent("O pedido das 20:14 já tinha chegado. Aqui ficou só o que falta mandar.");
     else expect(folha().queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -397,7 +420,7 @@ describe("acompanhar", () => {
 
   it("o texto de quem pede nunca vira HTML", async () => {
     localStorage.setItem(GUARDADA, JA_MANDOU);
-    responde("mesa_meus_pedidos", [doPedido({ itens: [{ nome: "Chope", qtd: 1, preco: 12, obs: "<img src=x onerror=alert(1)>" }] })]);
+    responde("mesa_meus_pedidos", [doPedido({ itens: [{ ref: "p1", nome: "Chope", qtd: 1, preco: 12, obs: "<img src=x onerror=alert(1)>" }] })]);
     const { baseElement } = await abrir();
     await tocar(/Pedido enviado/);
     expect(folha().getByText(/<img src=x/)).toBeInTheDocument();
