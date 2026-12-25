@@ -50,7 +50,8 @@ função de servidor e não tem cenário de banco.
   salvas…"; se a leitura falhou, "Não deu para ler as formas de pagamento salvas. Para não apagar nenhuma, a lista
   fica travada. Recarregue a página para tentar de novo." A gravação
   recusada não diz mais "Configurações salvas": diz "Não deu para salvar as formas de pagamento. Nada foi alterado,
-  tente de novo." e mantém o rascunho. O celular (Mais, Configurações, Meios de pagamento) tinha o mesmo defeito e
+  tente de novo." e mantém o rascunho (desde o ajuste 2 da integração, a recusa a quem perdeu o cargo diz a frase de
+  acesso e relê o cadastro, e a da mensalidade diz a frase dela). O celular (Mais, Configurações, Meios de pagamento) tinha o mesmo defeito e
   segue a mesma regra desde o ajuste da revisão (ponto 2).
 - **Item 5 (menor), o recado da chave do Delivery fica junto dela.** Em 1440x900 o recado de depois do toque em
   "Desabilitar no cadastro tira do cardápio online" aparecia embaixo do cartão do WhatsApp, fora da tela e sem
@@ -77,8 +78,13 @@ função de servidor e não tem cenário de banco.
   seção Meios de pagamento (ponto 2) e no manual (ponto 12); o resto dele ganha a releitura e a frase pelo provedor.
 - As frases já em português dos combos e subprodutos ("Seu usuário não pode alterar combos. Peça a um gerente ou ao
   administrador.", "Este combo não existe mais, ou seu usuário não pode alterá-lo.") ficam: só ganharam a releitura.
-- A recusa de gravação da configuração (Meios de Pagamento, aba Delivery) não pede a releitura do cadastro. Hoje o
-  banco nem recusa essas gravações a quem perdeu o cargo de administrador (Resíduos, ajuste da revisão, ponto 9).
+- A trava do banco na configuração para quem perdeu o cargo, em dois casos (reescrito no ajuste 2 da integração, ponto
+  2; Resíduos). (a) Na aba Delivery (`config_delivery`, só com a regra `config_delivery_write_gerente_admin`, que olha o
+  cargo do token) e no administrador rebaixado a gerente em Meios de Pagamento, o banco não recusa, e a tela só se
+  ajusta quando o token é renovado. (b) O administrador rebaixado a caixa ou a garçom, ou desligado, tem a gravação de
+  Meios de Pagamento recusada pelas regras RESTRICTIVE `config_insert_so_gestao_ativa` e
+  `config_update_so_gestao_ativa` (20270313); essa recusa, que mandava tentar de novo sem reler, passou a reler o
+  cadastro e a dizer a frase de acesso no ajuste 2. Fica de fora a trava do caso (a), que pede migration.
 - A descrição do add-on `nfe` no banco (migration 20270413), que já diz "Já vem no pacote, sem custo extra." e não muda.
 
 ## 3. Decisões
@@ -97,8 +103,9 @@ função de servidor e não tem cenário de banco.
   sozinho seria perdido. Todo fim de sessão o apaga (`encerrarSessao` com alguém em uso: o Sair, a saída feita em outra
   aba, o SIGNED_OUT), e o próximo login também; o aviso do cadastro desligado é posto depois do fim da sessão, que é o
   que ele explica, e fica até o próximo login (ajuste da revisão, ponto 7). Fica no alto da tela, para não cobrir o
-  aviso de versão nova nem os avisos fixos, no pé, e desce para baixo dos avisos do alto que estiverem na mesma faixa
-  (ponto 1).
+  aviso de versão nova nem os avisos fixos, no pé, e foge dos outros avisos: desce para baixo dos do alto ou vai para o
+  lado das vendas guardadas, sempre inteiro na tela; quando não há lugar livre, fica por cima de texto, e não de botão
+  (ajuste da revisão, ponto 1, e ajuste 2 da integração, ponto 1).
 - **O que conta como recusa de acesso** (`recusaDeAcesso`, `src/features/cardapio/regras/recusaDeAcesso.js`): a da
   sessão (`recusadaPorPermissao`: 42501, "permission denied", "policy", 401, 403 e as gravações sem linha), a
   gravação conferida do cardápio sem linha (`nada_gravado`) e o P0002 de `salvar_combo` e `salvar_subproduto` ("não
@@ -206,7 +213,8 @@ função de servidor e não tem cenário de banco.
     add-ons pagos deste estabelecimento").
 19. **O produto novo cadastrado dentro de um grupo de escolha, recusado por acesso, diz o que resolve.** Prova:
     `NovosProdutosInline.test.jsx`, o bloco da rodada 300, com um e com dois produtos recusados (antes: "Verifique a
-    internet e tente de novo."). A falha de rede continua com a frase da internet (o teste "quando o banco falha").
+    internet e tente de novo."). A falha de rede tem frase própria desde o ajuste 2 da integração (critério 34); o
+    teste "quando o banco falha" passou a usar uma recusa do banco que não é de acesso.
 20. **Meios de Pagamento não destrava com a configuração lida de outro estabelecimento.** Prova:
     `MeiosPagamentoTab.test.jsx`, "a configuração lida de outro estabelecimento (outra conta entrou na aba) não destrava
     a lista" (antes do ajuste da revisão desta rodada: o Salvar ficava ligado).
@@ -380,7 +388,10 @@ Treze pontos da revisão. Os pontos 12 e 13 são da rodada 299 e estão na seç�
     e o toque em "Ver pedido" não chegava (o Playwright acusou que o aviso de acesso recebia o clique), cobria a
     internet que voltou e a carga que falhou, e o aviso curto em 800 px e no celular. Depois: 61 de 63 casos sem
     sobreposição, com "Ver pedido" e "Entendi" livres; o aviso desce com o pedido (em 1440x900, de 16 para 156 px) e volta
-    a 16 quando ele sai. As 2 falhas que sobram são da tela de 320x568 (resíduo). Em jsdom,
+    a 16 quando ele sai. As 2 falhas que sobram são da tela de 320x568 (resíduo). **Corrigido no ajuste 2 da integração:** a
+    medida não tinha as vendas guardadas, o toast do PDV nem o pedido com o fixo e o indicador sem a versão nova, que
+    já punha o aviso de acesso sobre 288x104 px de `.notification-fixos` em 320x568, com o "Entendi" do fixo embaixo
+    (critério 32). Em jsdom,
     `src/features/usuarios/componentes/AvisoAcessoMudado.test.jsx` (4 testes; com o componente e o CSS da base, 3
     falham: a variável não existe; passa o do aviso curto no canto, que é guarda).
 23. **O celular não mostra a forma personalizada desligada nem a tira no Salvar, e não grava antes da leitura.** Prova:
@@ -435,7 +446,10 @@ o teste rodou e a versão do ajuste voltou; nenhum `git stash`.
 ### Decisões do ajuste
 - **O aviso desce, em vez de ir para outro canto.** No pé moram o aviso de versão nova e os fixos, que a rodada 299
   acabou de acertar com `--indicador-rede-ocupa`; no canto direito, o aviso curto. Embaixo dos avisos do alto, o de
-  acesso continua no lugar em que as pessoas já o viam, e todos ficam à vista e com o toque livre. Medir no navegador
+  acesso continua no lugar em que as pessoas já o viam, e os avisos medidos ficam à vista e com o toque livre, menos na
+  tela de 320x568. **Corrigido no ajuste 2 da integração:** a frase dizia "todos ficam à vista e com o toque livre", e
+  não era verdade: as vendas guardadas e o toast do PDV não eram medidos (o aviso de acesso os cobria), e em 320x568 o
+  pedido com o fixo e o indicador, sem a versão nova, já punha o aviso sobre o "Entendi" do fixo. Medir no navegador
   é o único jeito de saber a altura do cartão do pedido, que muda com o texto e a largura; o `MutationObserver` mede de
   novo quando um aviso entra, sai ou troca de texto, no máximo uma vez por quadro, e só enquanto o aviso de acesso está
   na tela.
@@ -460,25 +474,227 @@ o teste rodou e a versão do ajuste voltou; nenhum `git stash`.
 - Sem banco: nenhuma migration e nenhum cenário; nada foi lido nem testado em produção.
 - A medida no navegador foi refeita com a versão final do componente: os mesmos 61 de 63 casos sem sobreposição.
 
+## Ajuste 2 da integração (base 08dbce8f, rodadas 299 e 300 e o primeiro ajuste)
+Cinco pontos da revisão do primeiro ajuste. Sem migration e sem cenário de banco; nada foi lido nem testado em
+produção, e as migrations 20270412 e 20270413 não foram tocadas. `src/features/delivery/**`, `src/features/caixa/**`
+(o CSS das vendas guardadas) e `src/features/pdv/**` (o toast) não mudaram.
+
+### O que mudou
+- **Ponto 1, o aviso de acesso foge também das vendas guardadas e do toast do PDV, e nunca sai da tela.** O
+  `AvisoAcessoMudado.jsx` passou a medir, além dos avisos do primeiro ajuste, as vendas guardadas
+  (`.aviso-vendas-guardadas`, no canto de cima à direita, até `100vh - 24px` de altura), o selo delas
+  (`.aviso-vendas-guardadas-selo`) e o toast do PDV (`.pdv__toast--flutuante.pdv__toast--visivel`, que só conta
+  visível: escondido ele fica no DOM com opacidade zero), e também os avisos do pé (`.aviso-versao`,
+  `.notification-fixos`, `.indicador-rede` e `.aviso-impressao-ponte`), para saber onde há lugar. O lugar sai da
+  função pura `lugarDoAvisoDeAcesso` (`src/features/usuarios/regras/lugarDoAvisoDeAcesso.js`, com teste), com esta
+  ordem: (1) nunca embaixo de um aviso que mora por cima dele (o da impressora, z-index 9550, e o indicador de rede,
+  9500); (2) o lugar livre mais perto do de sempre, sem cobrir aviso nenhum: descer para baixo dos avisos do alto, ou
+  ir para o lado do aviso que está num canto (as vendas guardadas e o selo); (3) sem lugar livre, o mais perto que
+  cobre só texto de outro aviso, sem botão nem campo; (4) senão, o que cobre menos botões. Sempre inteiro na tela: o
+  topo calculado nunca passa de `altura da tela - 8 px - altura do aviso`, e a esquerda fica a 16 px das bordas. O
+  lado vai pela variável `--aviso-acesso-esquerda` e pela classe `aviso-acesso--ao-lado` (`left` pela variável, sem o
+  `translateX(-50%)`), e o topo continua pela `--aviso-acesso-topo`; o `style` só atribui as variáveis. A medida
+  roda de novo quando um aviso entra, sai ou troca de classe (o toast aparece pela classe `--visivel`), no fim de uma
+  transição (o toast desliza), quando a lista das vendas guardadas rola e quando a janela muda de tamanho, no máximo
+  uma vez por quadro e só com o aviso de acesso na tela. Os botões das vendas guardadas que rolaram para fora da lista
+  não contam. Quando os outros avisos saem, ele volta ao lugar de sempre.
+- **Ponto 1, as frases erradas do primeiro ajuste foram corrigidas.** "Todos ficam à vista e com o toque livre"
+  (Decisões e Decisões do ajuste) não era verdade, e o resíduo de 320x568 dizia que o problema só aparecia com a
+  versão nova, quando o pedido com o aviso fixo e o indicador de rede, sem a versão nova, já punha o aviso de acesso
+  sobre 288x104 px de `.notification-fixos` (medido de novo aqui, com o "Entendi" do fixo embaixo). Corrigidos nas
+  Decisões, no critério 22, nas Decisões do ajuste e no resíduo.
+- **Ponto 2, Meios de Pagamento e quem perdeu o cargo.** Conferidas as migrations: as regras RESTRICTIVE
+  `config_insert_so_gestao_ativa`, `config_update_so_gestao_ativa` e `config_delete_so_gestao_ativa`, com
+  `gestao_ativa_no_cadastro()`, estão em `public.config` desde a 20270313 (a 20270331 usa a mesma função só no
+  cardápio e no fiscal); `config_delivery` só tem `config_delivery_write_gerente_admin`, que olha o cargo do token. O
+  resíduo e a linha de Fora de escopo foram reescritos com os dois casos (o banco não recusa; o banco recusa). O caso
+  em que o banco recusa era barato e seguro de resolver só no app: o gancho `useFormasDePagamentoAtivas` devolve
+  `fraseDaRecusaDaGravacao(erro, opcoes)`, que na recusa de acesso (`recusaDeAcesso`) pede a releitura
+  (`conferirMeuCadastro`) e devolve a frase de acesso, na da mensalidade devolve a frase dela sem reler, e no resto
+  devolve `null`, para a tela pôr a sua. No computador, o Salvar recusado por acesso diz "Não deu para salvar as
+  formas de pagamento. Nada foi gravado. Seu acesso pode ter mudado: saia do sistema e entre de novo." No celular, o
+  mesmo vale para o Salvar ("Não deu para salvar os meios de pagamento. ..."), a maquininha ("Não deu para mudar quais
+  métodos passam pela maquininha. ..."), o Adicionar e o Remover; as frases que já disseram o que foi gravado ("... foi
+  criada, mas não deu para ativá-la." e "A forma de pagamento foi removida, mas ...") vão com a frase curta, sem "Nada
+  foi gravado". A falha de internet e os outros erros continuam com as frases de antes. A releitura faz o resto, como
+  no Cadastro de Produtos: se o cargo mudou mesmo, a rota tira a pessoa de onde ela não pode mais estar, e a tela
+  seguinte diz por quê.
+- **Ponto 3, o produto novo dentro de um grupo de escolha sem resposta do banco.** O `NovosProdutosInline` dizia
+  "Não deu para cadastrar este produto. Verifique a internet e tente de novo." e devolvia a linha; como o banco gera o
+  id, o "Cadastrar" seguinte repetia o produto que tinha sido gravado sem resposta. Agora a falha de rede
+  (`isErroDeRede`, e só quando não é recusa de acesso nem da mensalidade) diz "Sem internet, não deu para saber se o
+  cadastro foi gravado. Procure o nome na busca do grupo antes de cadastrar de novo." (com mais de um: "Sem internet,
+  não deu para saber se os N cadastros foram gravados. Procure os nomes na busca do grupo antes de cadastrar de
+  novo."), pela nova `semRespostaNoProdutoDoGrupo` em `recusaDeAcesso.js`, que começa com a mesma frase da janela do
+  produto. A linha fica, para cadastrar se não tinha sido gravado, e a lista de produtos é relida na hora
+  (`recarregarProdutos`); se a releitura também falha, de novo a cada volta da internet, até uma leitura dar certo,
+  mesmo com o painel já fechado. Com a lista relida, a busca do grupo mostra o produto gravado. Os erros que o banco
+  respondeu e que não são de acesso nem da mensalidade dizem "Não deu para cadastrar este produto. Tente de novo.",
+  sem mandar conferir a internet. O mesmo caso no Delivery é da rodada 298 e ficou como resíduo.
+- **Ponto 4, o celular (Mais, Cardápio).** O pausar e o reativar recusados dizem `fraseDaRecusa(erro) ?? "Toque de
+  novo."`: a recusa de acesso, `Não deu para pausar "X". Nada foi gravado. Seu acesso pode ter mudado: saia do sistema
+  e entre de novo.`, como o "À venda" do computador; a da mensalidade, a frase da mensalidade; o resto continua com
+  "Toque de novo." A releitura do cadastro já vinha pelo `updateProduct` do catálogo. O item saiu dos resíduos.
+- **Ponto 5, o teste instável do `MeiosPagamentoTab.test.jsx`.** Causa confirmada: a segunda rolagem até o cartão
+  das taxas roda num efeito (`useEffect` de `CadastroTaxas.jsx`, que depende do `estado` da leitura), depois do
+  desenho; o `findByRole` volta assim que o botão "Cadastrar taxa de Crédito" aparece. A leitura das taxas chega por
+  uma promessa, fora do `act`, e o React agenda os efeitos numa tarefa própria do agendador (o `setImmediate` do
+  Node); o `findBy` termina com um `setTimeout(0)` de 1 ms. Na máquina folgada a tarefa dos efeitos roda antes; na
+  carregada, quando passa 1 ms, o teste confere antes do efeito, e vê uma rolagem só ("expected [h3] to deeply equal
+  [h3, h3]"). Prova, fora do repositório (`/tmp/claude-0/s/870365890291/scratchpad/r300ajb/instavel/`, uma
+  configuração do Vitest que estende a de sempre): com o componente de verdade e o agendador do React atrasado em 30
+  ms (`agendadorLento.js`, como um processo que perde a vez na CPU), o teste falha sempre com a mesma mensagem; com
+  uma cópia do `CadastroTaxas` cujo efeito da lista pronta roda 20 ms depois, falham esse e "o pedido vale uma vez
+  só". Correção só no teste, sem mudar a tela: a rolagem que deve acontecer espera com `waitFor`; a que não deve
+  acontecer ("quem já foi para outro campo", "o pedido vale uma vez só" na segunda montagem e "quem abre a aba sem o
+  atalho") redesenha a aba antes de conferir (`comOsEfeitosEmDia`), porque o React roda os efeitos pendentes antes de
+  qualquer desenho novo; sem isso, a conferência passava antes do efeito e não provava nada. Em
+  `src/features/financeiro/taxas/*.test.jsx` (só o `CadastroTaxas.test.jsx`) não há conferência de rolagem; as duas
+  conferências de efeito logo depois de um `findBy` (o `onEditando(false)` depois de "Taxa de Crédito salva." e de
+  "Nada foi alterado") passaram a esperar com `waitFor`. Elas não falharam no experimento com o agendador atrasado
+  (3 a 20 ms), mas dependem do mesmo efeito.
+
+### Arquivos do ajuste 2
+- `src/features/usuarios/regras/lugarDoAvisoDeAcesso.js` e `.test.js` (novos);
+  `src/features/usuarios/componentes/AvisoAcessoMudado.jsx`, `.css` e `.test.jsx`.
+- `src/features/configuracoes/hooks/useFormasDePagamentoAtivas.js`; `src/features/configuracoes/desktop/MeiosPagamentoTab.jsx`
+  e `.test.jsx`; `src/pages/mobile/modulos/configuracoes/SecaoPagamentos.jsx` e `.test.jsx`.
+- `src/features/cardapio/regras/recusaDeAcesso.js` e `.test.js`; `src/features/cardapio/desktop/NovosProdutosInline.jsx`
+  e `.test.jsx`.
+- `src/pages/mobile/modulos/cardapio/CardapioModulo.jsx` e `.test.jsx`; `src/context/AppContext.acessoMudado.test.jsx`.
+- `src/features/financeiro/taxas/CadastroTaxas.test.jsx` (só o ponto 5).
+- `docs/03_REGRAS_DE_NEGOCIO/PDV.md`. Os manuais não mudaram: nenhum deles cita as frases que mudaram.
+
+### Critérios de aceite do ajuste 2
+32. **O aviso de acesso não cobre as vendas guardadas, o selo delas nem o toast do PDV visível, nunca sai da tela, e
+    sem lugar livre não cobre botão de outro aviso quando há como evitar.** Prova no navegador (Chromium do
+    Playwright, `/opt/node-tools/node_modules/playwright`, sem `playwright install`), numa página de teste fora do
+    repositório, na cópia própria `/tmp/claude-0/s/870365890291/scratchpad/r300ajb/harness/`: um Vite com `@`
+    apontando para o `src` desta worktree, o Supabase e o contexto trocados por falsos (com N vendas guardadas pela
+    URL), o reset global do `index.html` do app, e os componentes e o CSS de verdade (`Notification`, `IndicadorRede`,
+    `AvisoInternetVoltou`, `AvisoFalhaNaCarga`, `AvisoImpressaoPonte`, `AvisoPedidosDelivery`, `AvisoVendasGuardadas`,
+    o selo, o toast do PDV com o CSS do PDV, o aviso de versão nova e o `AvisoAcessoMudado`). O script (`medir.cjs`)
+    mede o aviso de acesso em 8 telas (1440x900, 1366x768, 1280x800, 1024x768, 800x600, 390x844, 360x640 e 320x568) e
+    19 casos (os 8 do primeiro ajuste; as vendas guardadas com 1, 3 e 6 vendas; o selo; o toast visível e o escondido;
+    o pedido e a internet que voltou com as vendas guardadas; o pedido com o fixo e o indicador; o pedido com a versão
+    nova e a impressora; o toast com as vendas guardadas), mais o toast que aparece e some em cada tela, 160
+    medidas. Em cada uma: se o aviso está inteiro na tela, que avisos ele cobre e quanto, se algum botão ou campo de
+    outro aviso fica embaixo dele (`elementFromPoint` no centro do botão), se ele está embaixo de um aviso de cima, e
+    se o centro do "Entendi" recebe o toque. **Antes** (o componente da base, posto com `git show 08dbce8f`, e o meu
+    guardado fora e restaurado): 97 sem cobrir nada, 34 cobrindo só texto de outro aviso e 29 falhas; o aviso cobria
+    o toast do PDV em todas as telas e as vendas guardadas de 1280 px para baixo, cobria o "Recolher" das vendas
+    guardadas no celular, cobria o
+    "Entendi" do fixo em 320x568 no pedido com o fixo e o indicador (288x104 px de `.notification-fixos`), e ficava
+    embaixo do aviso da impressora em 360x640 e 320x568, com o próprio "Entendi" coberto. **Depois:** 147 sem cobrir
+    nada, 10 cobrindo só texto (nenhum botão) e 3 falhas, as do resíduo de telas pequenas; o "Entendi" livre e o
+    aviso inteiro na tela nas 160. Exemplos: em 1280x800, com as vendas guardadas, o aviso vai para a esquerda delas
+    (x de 360 para 320 px, no alto); em 1024x768, para x 64; no celular de 390x844, desce para baixo delas (y 338); com
+    o toast do PDV, desce para y 63 e volta a 16 quando ele some. A medida foi refeita com a versão final do componente
+    (`final.txt`, igual a `depois.txt`). Em jsdom: `lugarDoAvisoDeAcesso.test.js` (12 testes) e
+    `AvisoAcessoMudado.test.jsx`, o bloco "o aviso de acesso não cobre as vendas guardadas nem o toast do PDV" (3
+    testes).
+33. **Meios de Pagamento recusado a quem perdeu o cargo relê o cadastro e diz o que resolve, no computador e no
+    celular; a mensalidade diz a frase dela; a falha comum não muda.** Prova: `MeiosPagamentoTab.test.jsx`, o bloco "o
+    Salvar recusado a quem perdeu o cargo" (3 testes), e `SecaoPagamentos.test.jsx`, o bloco "a recusa a quem perdeu o
+    cargo" (3 testes: o Salvar, a maquininha e a falha comum).
+34. **O produto novo dentro de um grupo de escolha sem resposta do banco não afirma que não foi cadastrado, manda
+    procurar antes de cadastrar de novo, e relê a lista de produtos.** Prova: `NovosProdutosInline.test.jsx`, o bloco
+    "sem resposta do banco" (3 testes: a frase e a releitura, a frase com dois, e a releitura que espera a internet
+    voltar até dar certo), e `recusaDeAcesso.test.js`, o bloco da frase do produto novo do grupo de escolha (2 testes).
+35. **O pausar e o reativar do celular recusados por acesso dizem o que resolve; os recusados pela mensalidade dizem a
+    frase da mensalidade.** Prova: `CardapioModulo.test.jsx`, o bloco do ajuste 2 (3 testes), e
+    `AppContext.acessoMudado.test.jsx`, "no celular, o pausar recusado a quem perdeu o cargo" (com o catálogo e a
+    sessão de verdade: relê, vira caixa, e o cartão diz a frase de acesso). A falha de rede continua com "Toque de
+    novo." (os testes de antes).
+36. **O teste das taxas não depende mais da hora em que o efeito roda.** Prova: com a configuração do experimento
+    (agendador atrasado em 30 ms, e também com a cópia do efeito atrasado e com a do desenho lento), a versão da base
+    do teste falha e a nova passa (4 de 4); e com uma cópia do `CadastroTaxas` sem a guarda do foco, a versão nova de
+    "quem já foi para outro campo" falha, e a da base passava sem notar. Saídas em
+    `/tmp/claude-0/s/870365890291/scratchpad/r300ajb/instavel/`.
+37. **Sem travessão e sem emoji no texto novo.** Prova: `travessaoGuard.test.js` e `emojiGuard.test.js` na suíte.
+
+### Os testes vistos falhando antes do ajuste 2
+Para cada um, a minha versão foi guardada fora do repositório, a da base foi posta com `git show 08dbce8f:<arquivo>`,
+o teste rodou e a minha versão voltou; nenhum `git stash`. Os testes novos foram escritos antes do código e rodados
+contra a base (saídas `vermelho-*.txt` em `/tmp/claude-0/s/870365890291/scratchpad/r300ajb/`).
+- `AvisoAcessoMudado.test.jsx` com o componente e o CSS da base: os 3 novos falham (o aviso não vai para o lado das
+  vendas guardadas nem do selo, e não desce com o toast); `lugarDoAvisoDeAcesso.test.js` falha na importação. O teste
+  "nunca fica embaixo de um aviso que mora por cima dele" foi visto falhando antes da regra do aviso de cima.
+- `MeiosPagamentoTab.test.jsx` com o código da base: 2 dos 3 novos falham ("Nada foi alterado, tente de novo." no
+  lugar da frase de acesso e da mensalidade, e a releitura não pedida); passa o da falha de internet, que é guarda.
+- `SecaoPagamentos.test.jsx` com o código da base: 2 dos 3 novos falham (o Salvar e a maquininha com "tente de novo"
+  e sem releitura); passa o da falha comum, que é guarda.
+- `NovosProdutosInline.test.jsx` com o código da base: os 3 novos falham ("Não deu para cadastrar este produto.
+  Verifique a internet e tente de novo." e nenhuma releitura). `recusaDeAcesso.test.js` com o `recusaDeAcesso.js` da
+  base: os 2 novos falham (`semRespostaNoProdutoDoGrupo is not a function`).
+- `CardapioModulo.test.jsx` com o código da base: os 3 novos falham (`Não deu para pausar "Café expresso". Toque de
+  novo.`), e o novo de `AppContext.acessoMudado.test.jsx` também (`Não deu para pausar "Prato secreto do A". Toque de
+  novo.`).
+- `MeiosPagamentoTab.test.jsx`, o teste instável, falhou com a versão da base nas três configurações do experimento
+  (critério 36); `CadastroTaxas.test.jsx` não falhou com o agendador atrasado de 3 a 20 ms (ver ponto 5).
+
+### Decisões do ajuste 2
+- **Onde o aviso fica quando não há faixa livre.** Por cima de texto de outro aviso, nunca de botão quando há como
+  evitar, e o mais perto possível do lugar de sempre: o aviso de acesso é o que explica por que a tela mudou, e o
+  "Entendi" dele tem de estar livre; o botão de outro aviso coberto é um toque perdido, o texto coberto se lê depois
+  de "Entendi". Em 800x600 com 3 ou 6 vendas guardadas, fica no alto, sobre o topo do painel delas, com o "Recolher" livre;
+  no celular, logo abaixo do "Recolher" das vendas guardadas, sobre a lista; em 320x568 com o pedido e os fixos, sobre
+  o texto do fixo. Nunca embaixo do aviso da impressora nem do indicador de rede, que moram por cima dele: lá ele
+  ficaria escondido, com o "Entendi" coberto.
+- **Para o lado, e não só para baixo.** As vendas guardadas podem ter a altura da tela inteira; descer para baixo
+  delas tiraria o aviso da tela. No computador há lugar à esquerda delas, no alto, onde as pessoas já viam o aviso.
+- **Uma função pura, com teste, para o lugar.** A regra tem ordem e casos de tela pequena, e não cabia em CSS; a
+  medida (o que está na tela) fica no componente, e a escolha (onde ficar) na função, testada sem navegador.
+- **A frase do produto novo no grupo de escolha não é a da janela do produto.** A da janela manda fechar a janela e
+  conferir a lista; ali, fechar perderia o produto ou o combo que está sendo montado. A primeira frase é a mesma; a
+  segunda manda procurar na busca do próprio grupo, que mostra a lista relida.
+- **A releitura da lista não depende do painel aberto.** Quem fecha o painel sem internet e volta depois tem de achar o
+  produto gravado sem resposta; por isso o ouvinte da volta da internet sai só quando uma leitura dá certo.
+- **Meios de Pagamento pelo gancho.** A frase e a releitura moram em `useFormasDePagamentoAtivas`, que o computador e o
+  celular já usam, para os dois dizerem a mesma coisa.
+
+### Resultado do build do ajuste 2
+- `npm run lint`: limpo.
+- `npm test`: 747 arquivos e 12.232 testes (30 novos neste ajuste); 12.231 passaram, e 1 estourou o tempo de 5
+  segundos com a máquina carregada (`src/lib/manuaisRotulosGuard.test.js`, "todo rótulo entre aspas curvas de um
+  manual aparece num texto de tela de src/", que este ajuste não toca). Rodado de novo sozinho, o arquivo passou (9 de
+  9, em 3,4 s). Os arquivos deste ajuste foram rodados de novo juntos no fim, todos passando.
+- `npm run build`: limpo.
+- Sem banco: nenhuma migration e nenhum cenário; nada foi lido nem testado em produção.
+- A medida no navegador foi refeita com a versão final do componente (igual à de depois), e o servidor Vite da página
+  de teste foi encerrado pelo PID.
+
 ## Resíduos (registrados, fora deste item)
-- **O celular** (`src/pages/mobile/modulos/cardapio/CardapioModulo.jsx`, rodada 299): o pausar e reativar recusado
-  por acesso já pede a releitura (pelo provedor), mas a frase continua "Toque de novo." Trocar por
-  `fraseDaRecusa(error) ?? ...`, como no computador (fora dos pontos deste ajuste, que só pedem a seção Meios de
-  pagamento e o manual no celular).
 - **O Delivery** (`src/features/delivery/desktop/ModalProduto.jsx`, rodada 298): a recusa de acesso já chega com a
   frase em português (pelo provedor), mas outros erros do banco no salvar do produto ainda aparecem como vieram
   (`error.message`). Usar `fraseDaGravacaoDoProduto`.
-- **A exclusão de combo e de subproduto** mostra `error.message` quando o erro não é de acesso (por exemplo, uma
+- **O produto novo do Delivery sem resposta do banco** (`src/features/delivery/desktop/ModalProduto.jsx`, rodada 298;
+  achado no ajuste 2 da integração, para o integrador). É o mesmo caso do produto novo dentro do grupo de escolha
+  (ponto 3 do ajuste 2): o `addProduct` sem resposta mostra o texto do erro (por exemplo "TypeError: Failed to fetch")
+  ou "Não foi possível criar o produto.", a janela continua aberta com o Salvar ligado, e o Salvar seguinte cria o
+  produto de novo se o primeiro tinha sido gravado (o banco gera o id). Usar `fraseDaGravacaoDoProduto(erro, { novo:
+  true })` e reler a lista com `recarregarProdutos`, como a janela do produto do Cadastro de Produtos. Não mexido aqui:
+  o arquivo é da rodada 298.- **A exclusão de combo e de subproduto** mostra `error.message` quando o erro não é de acesso (por exemplo, uma
   chave estrangeira), que pode ser texto do banco.
-- **A configuração ainda aceita quem perdeu o cargo de administrador** (reescrito no ajuste da revisão, ponto 9). A aba
-  Delivery grava em `config_delivery`, que só tem a regra `config_delivery_write_gerente_admin`: ela olha o cargo que
-  está no token, e não o cadastro. O gerente ou administrador rebaixado ou desligado continua mudando as chaves do
-  Delivery até o token vencer (até uma hora); é a linha "Média, Delivery" da seção 11 de
-  `specs/so-gestao-ativa-muda-a-config.md`, ainda aberta. Em Meios de Pagamento, o administrador rebaixado a gerente
-  continua gravando, porque a 20270313 deixa a gestão ativa (gerente ou administrador ativos) mudar a configuração, e a
-  tela é só do administrador. Como o banco não recusa, não há recusa para pedir a releitura: a tela só se ajusta na
-  renovação do token. Falta a trava no banco (regras RESTRICTIVE que conferem o cadastro em `config_delivery`, e o
-  cargo de administrador para as chaves das formas de pagamento), numa rodada própria, com migration.
+- **A configuração e quem perdeu o cargo de administrador** (reescrito no ajuste 2 da integração, ponto 2, depois de
+  conferir as migrations; o texto do primeiro ajuste generalizava demais). São dois casos.
+  (a) **O banco não recusa.** A aba Delivery grava em `config_delivery`, que só tem a regra
+  `config_delivery_write_gerente_admin`: ela olha o cargo que está no token, e não o cadastro. O gerente ou
+  administrador rebaixado ou desligado continua mudando as chaves do Delivery até o token vencer (até uma hora); é a
+  linha "Média, Delivery" da seção 11 de `specs/so-gestao-ativa-muda-a-config.md`, ainda aberta. Em Meios de
+  Pagamento, o administrador rebaixado a gerente continua gravando, porque as regras da 20270313 deixam a gestão ativa
+  (gerente ou administrador ativos no cadastro) mudar a configuração, e a tela é só do administrador. Nos dois, não há
+  recusa para pedir a releitura: a tela só se ajusta quando o token é renovado.
+  (b) **O banco recusa.** O administrador rebaixado a caixa ou a garçom, ou desligado, tem a gravação de Meios de
+  Pagamento (a tabela `config`) recusada pelas regras RESTRICTIVE `config_insert_so_gestao_ativa` e
+  `config_update_so_gestao_ativa` (20270313, com `gestao_ativa_no_cadastro()`). Até o ajuste 2 essa recusa mandava
+  tentar de novo e não pedia a releitura. **Resolvido no ajuste 2** (barato e seguro, só app): a recusa de acesso pede
+  a releitura (`conferirMeuCadastro`) e diz a frase de acesso, no computador e no celular (critério 33).
+  Falta a trava do caso (a) no banco (regras RESTRICTIVE que conferem o cadastro em `config_delivery`, e o cargo de
+  administrador para as chaves das formas de pagamento), numa rodada própria, com migration.
+- **No computador, a maquininha, o Adicionar e o Remover de Meios de Pagamento não dizem nada quando a gravação
+  falha** (achado no ajuste 2 da integração, de antes desta rodada). Só o Salvar mostra o erro; os três gravam e não
+  olham a resposta. No celular, os mesmos três mostram a frase (e, desde o ajuste 2, a de acesso e a da mensalidade).
 - **A frase de Usuários** ("Sem permissão...") ainda aparece por um instante antes da rota tirar a pessoa da tela;
   agora a tela seguinte diz por quê.
 - **O tipo da categoria não é recusado pelo banco** (ajuste da revisão, ponto 8). `categoria_grupo` e `grupos_categoria`
@@ -487,12 +703,17 @@ o teste rodou e a versão do ajuste voltou; nenhum `git stash`.
   deu certo e nada é relido. É a linha "Baixa, Organização da casa" da seção 11 de
   `specs/so-gestao-ativa-muda-a-config.md`. Falta a trava: regras RESTRICTIVE com `gestao_ativa_no_cadastro()` em
   `categoria_grupo` e `grupos_categoria`, numa rodada própria, com migration. A releitura do lado do app já está pronta.
-- **A tela de 320x568 com quase todos os avisos juntos** (ajuste da revisão, ponto 1). Com o cartão do pedido (196 a
-  287 px de altura nessa largura), o aviso fixo de baixo (cerca de 204 px) e o de versão nova ao mesmo tempo, não sobra
-  faixa livre: o aviso de acesso, embaixo do cartão, cobre parte do aviso fixo, e nessa tela os outros avisos já se
-  cobrem entre si (o cartão do pedido com os fixos, a versão nova com os fixos). Os dois casos medidos são "o pedido com
-  versão nova, fixo e indicador" e "todos juntos"; "Entendi" e "Ver pedido" continuam livres. Resolver pede uma pilha
-  única para todos os avisos da tela, que mexe em arquivos de outras rodadas.
+- **As telas pequenas com quase todos os avisos juntos** (ajuste da revisão, ponto 1; corrigido no ajuste 2 da
+  integração). O primeiro ajuste dizia que o problema só aparecia com a versão nova; a medida do ajuste 2 mostrou que,
+  em 320x568, o pedido com o aviso fixo e o indicador de rede, sem a versão nova, já punha o aviso de acesso sobre
+  288x104 px de `.notification-fixos`, com o "Entendi" do fixo embaixo. Desde o ajuste 2, esse caso e o mesmo com a
+  versão nova ficam por cima só do texto do fixo, com os botões livres. Sobram 3 casos de 160 em que não há lugar sem
+  cobrir um botão: em 360x640, o pedido com a versão nova e o aviso da impressora (o aviso de acesso fica no alto,
+  sobre o cartão do pedido, com "Ver pedido" e o fechar embaixo); em 320x568, todos os avisos do primeiro ajuste
+  juntos (cobre o "Entendi" do fixo, um botão só); e em 320x568, o pedido com a versão nova e o aviso da impressora (o
+  aviso da impressora, que mora por cima, é mais alto que a tela; o aviso de acesso vai para o pé, com o "Entendi"
+  livre, e cobre o "Depois" e o "Atualizar" da versão nova). Nessas telas os outros avisos já se cobrem entre si.
+  Resolver pede uma pilha única para todos os avisos da tela, que mexe em arquivos de outras rodadas.
 - **A recusa pela mensalidade nos subprodutos ainda pede a releitura** (ajuste da revisão, ponto 4). O erro do
   `salvar_subproduto` chega com a frase do estoque e o código 42501, e `recusaDeAcesso` o conta como acesso. A frase na
   tela já é a da mensalidade; a releitura que sobra não muda nada (o cadastro é o mesmo). Separar pede olhar a frase em

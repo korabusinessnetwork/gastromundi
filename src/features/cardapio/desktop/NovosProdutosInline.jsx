@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useCatalogo } from "@/context/AppContext";
-import { fraseDaRecusa } from "@/features/cardapio/regras/recusaDeAcesso";
+import { fraseDaRecusa, semRespostaNoProdutoDoGrupo } from "@/features/cardapio/regras/recusaDeAcesso";
+import { isErroDeRede } from "@/lib/offline/rede";
 import { LuPlus, LuX, LuCircleAlert } from "react-icons/lu";
 import "@/styles/chave.css";
 import "./NovosProdutosInline.css";
@@ -30,8 +31,26 @@ const CATEGORIA_INTERNA = "Insumo";
 
 const linhaVazia = () => ({ nome: "", preco: "" });
 
+/**
+ * Relê a lista de produtos agora e, se não der, a cada volta da internet, até uma
+ * leitura dar certo (ajuste 2 da integração). Não depende deste painel continuar
+ * aberto: quem fecha o painel sem internet e volta depois tem de achar na busca o
+ * produto que foi gravado sem resposta.
+ */
+function relerAteDarCerto(recarregarProdutos) {
+  if (!recarregarProdutos) return;
+  const ler = () => Promise.resolve(recarregarProdutos()).then((r) => !r?.error, () => false);
+  ler().then((leu) => {
+    if (leu) return;
+    const aoVoltar = () => {
+      ler().then((ok) => { if (ok) window.removeEventListener("online", aoVoltar); });
+    };
+    window.addEventListener("online", aoVoltar);
+  });
+}
+
 export default function NovosProdutosInline({ nomeInicial = "", categorias = [], onCriados, onCancelar }) {
-  const { addProduct } = useCatalogo();
+  const { addProduct, recarregarProdutos } = useCatalogo();
 
   const [linhas, setLinhas] = useState([{ nome: nomeInicial, preco: "" }]);
   const [vendeAvulso, setVendeAvulso] = useState(true);
@@ -68,6 +87,9 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
 
     const criados = [];
     const falharam = [];
+    // Sem resposta do banco (ajuste 2 da integração): o produto pode ter sido
+    // gravado e só a resposta se perdeu.
+    const semResposta = [];
     let recusa = null;
     for (const linha of preenchidas) {
       const { data, error } = await addProduct({
@@ -77,26 +99,43 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
         active: true,
         produzivel: vaiParaCozinha,
       });
-      if (error || !data) falharam.push(linha);
-      else criados.push(data);
-      recusa = recusa ?? fraseDaRecusa(error);
+      if (!error && data) {
+        criados.push(data);
+        continue;
+      }
+      const frase = fraseDaRecusa(error);
+      if (!frase && isErroDeRede(error)) {
+        semResposta.push(linha);
+        continue;
+      }
+      falharam.push(linha);
+      recusa = recusa ?? frase;
     }
 
     setSalvando(false);
     // Os que deram certo entram no grupo mesmo se outro falhou — refazer o
     // que já funcionou seria criar produto repetido.
     if (criados.length > 0) onCriados(criados);
-    if (falharam.length > 0) {
-      setLinhas(falharam);
-      // Rodada 300: a recusa a quem perdeu o cargo de gestão não se resolve com
-      // a internet nem tentando de novo (o catálogo já pediu a releitura do cadastro).
-      // A da mensalidade também não, e tem a frase dela (ajuste da revisão).
-      const oQueFazer = recusa ?? "Verifique a internet e tente de novo.";
-      setErro(
-        falharam.length === 1
-          ? `Não deu para cadastrar este produto. ${oQueFazer}`
-          : `Não deu para cadastrar ${falharam.length} produtos. ${oQueFazer}`,
-      );
+    // O que ficou sem resposta pode estar gravado: a lista é relida, e a busca do
+    // grupo passa a mostrá-lo.
+    if (semResposta.length > 0) relerAteDarCerto(recarregarProdutos);
+    if (falharam.length > 0 || semResposta.length > 0) {
+      setLinhas(preenchidas.filter((l) => falharam.includes(l) || semResposta.includes(l)));
+      const partes = [];
+      if (falharam.length > 0) {
+        // Rodada 300: a recusa a quem perdeu o cargo de gestão não se resolve
+        // tentando de novo (o catálogo já pediu a releitura do cadastro). A da
+        // mensalidade também não, e tem a frase dela (ajuste da revisão). O resto
+        // é o banco que respondeu recusando: nada foi gravado.
+        const oQueFazer = recusa ?? "Tente de novo.";
+        partes.push(
+          falharam.length === 1
+            ? `Não deu para cadastrar este produto. ${oQueFazer}`
+            : `Não deu para cadastrar ${falharam.length} produtos. ${oQueFazer}`,
+        );
+      }
+      if (semResposta.length > 0) partes.push(semRespostaNoProdutoDoGrupo(semResposta.length));
+      setErro(partes.join(" "));
       return;
     }
     onCancelar();

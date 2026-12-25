@@ -46,7 +46,9 @@ export default function SecaoPagamentos() {
   // seção, a padrão quando ela abria antes da configuração chegar, e o Salvar
   // tirava a forma personalizada ativa. Agora segue a configuração, com o
   // rascunho só do que a pessoa marcou, e nada se grava antes da leitura.
-  const { ativos, configLida, avisoDeLeitura, alternar, descartarRascunho } = useFormasDePagamentoAtivas();
+  // Ajuste 2 da integração: a recusa a quem perdeu o cargo relê o cadastro e
+  // diz o que resolve, em vez de mandar tentar de novo.
+  const { ativos, configLida, avisoDeLeitura, alternar, descartarRascunho, fraseDaRecusaDaGravacao } = useFormasDePagamentoAtivas();
   const podeEditar = isAdmin && configLida;
   const [salvando, setSalvando] = useState(false);
   const [okMsg, setOkMsg] = useState(false);
@@ -90,7 +92,7 @@ export default function SecaoPagamentos() {
     const { error } = await setMetodosTef(
       listaTef.includes(id) ? listaTef.filter((m) => m !== id) : [...listaTef, id],
     );
-    if (error) setErro("Não deu para mudar quais métodos passam pela maquininha. Tente de novo.");
+    if (error) setErro(`Não deu para mudar quais métodos passam pela maquininha. ${fraseDaRecusaDaGravacao(error) ?? "Tente de novo."}`);
   };
 
   const salvar = async () => {
@@ -101,7 +103,7 @@ export default function SecaoPagamentos() {
     setSalvando(false);
     if (error) {
       setOkMsg(false);
-      setErro("Não deu para salvar os meios de pagamento. Nada foi alterado, tente de novo.");
+      setErro(`Não deu para salvar os meios de pagamento. ${fraseDaRecusaDaGravacao(error) ?? "Nada foi alterado, tente de novo."}`);
       return;
     }
     descartarRascunho();
@@ -122,7 +124,7 @@ export default function SecaoPagamentos() {
     const { error: erroCustom } = await setMetodosCustom(novosCustom);
     if (erroCustom) {
       setAdicionando(false);
-      setErro("Não deu para criar a forma de pagamento. Tente de novo.");
+      setErro(`Não deu para criar a forma de pagamento. ${fraseDaRecusaDaGravacao(erroCustom) ?? "Tente de novo."}`);
       return;
     }
     // O método já existe no banco; falta só ativá-lo. A mensagem diz
@@ -130,7 +132,7 @@ export default function SecaoPagamentos() {
     const { error: erroAtivos } = await setMeiosPagamento(novosAtivos);
     if (erroAtivos) {
       setAdicionando(false);
-      setErro(`"${nome}" foi criada, mas não deu para ativá-la. Ative na lista e salve de novo.`);
+      setErro(`"${nome}" foi criada, mas não deu para ativá-la. ${fraseDaRecusaDaGravacao(erroAtivos, { composta: true }) ?? "Ative na lista e salve de novo."}`);
       return;
     }
     descartarRascunho();
@@ -148,12 +150,12 @@ export default function SecaoPagamentos() {
 
     const { error: erroCustom } = await setMetodosCustom(novosCustom);
     if (erroCustom) {
-      setErro("Não deu para remover a forma de pagamento. Ela continua disponível.");
+      setErro(`Não deu para remover a forma de pagamento. ${fraseDaRecusaDaGravacao(erroCustom) ?? "Ela continua disponível."}`);
       return;
     }
     const { error: erroAtivos } = await setMeiosPagamento(novosAtivos);
     if (erroAtivos) {
-      setErro("A forma de pagamento foi removida, mas não deu para atualizar a lista de ativos. Salve de novo.");
+      setErro(`A forma de pagamento foi removida, mas não deu para atualizar a lista de ativos. ${fraseDaRecusaDaGravacao(erroAtivos, { composta: true }) ?? "Salve de novo."}`);
       return;
     }
     descartarRascunho();

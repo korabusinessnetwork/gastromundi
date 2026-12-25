@@ -24,6 +24,7 @@ vi.mock("@/components/shared/ImpressaoLancamentosBridge", () => ({ default: () =
 
 import { AppProvider, useSessao, useCatalogo } from "./AppContext";
 import LoginPage from "@/pages/LoginPage";
+import CardapioModulo from "@/pages/mobile/modulos/cardapio/CardapioModulo";
 import PrivateRoute from "@/routes/PrivateRoute";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { banco, A, B, CHAVE_TOKEN } from "./bancoDaTrocaDeLogin";
@@ -62,6 +63,7 @@ async function abrir(caminho) {
     protegida("/app/produtos", "produtos", "Cadastro de Produtos"),
     protegida("/app/configuracoes", "configuracoes", "Configurações"),
     protegida("/palm", "palm", "Palm"),
+    { path: "/celular/cardapio", element: <PrivateRoute><CardapioModulo onVoltar={() => {}} /></PrivateRoute> },
   ], { initialEntries: [caminho] });
   await act(async () => { render(<AppProvider><Sonda /><RouterProvider router={router} /></AppProvider>); });
   await respirar();
@@ -354,5 +356,35 @@ describe("o aviso de acesso some em todo fim de sessão (ajuste da revisão da r
     expect(app.sessao.currentUser).toBeNull();
     expect(ondeEsta(router)).toBe("/login");
     expect(aviso()).toBeNull();
+  });
+});
+
+// Ajuste 2 da integração das rodadas 299 e 300, ponto 4: no celular (Mais,
+// Cardápio), o pausar recusado a quem perdeu o cargo mandava "Toque de novo.", e
+// o banco recusaria de novo. O catálogo de verdade já pedia a releitura; agora o
+// cartão diz o que resolve, como o "À venda" do computador.
+describe("no celular, o pausar recusado a quem perdeu o cargo (ajuste 2 da integração da rodada 300)", () => {
+  it("relê o cadastro pelo catálogo, e o cartão diz o que resolve, sem mandar tocar de novo", async () => {
+    const router = await abrir("/login");
+    await entrar("gerente-a");
+    await ir(router, "/celular/cardapio");
+    expect(screen.getByText("Prato secreto do A")).toBeTruthy();
+
+    rebaixarGerenteDoA();
+    const presa = banco.prender("gravar:products");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Pausar/ }));
+      await quandoChegar(presa);
+      presa.soltarCom({ data: [], error: null });
+    });
+    await esperarUmTurno();
+    await respirar();
+
+    expect(app.sessao.currentUser.role).toBe("caixa");
+    const alertas = screen.getAllByRole("alert");
+    const doCartao = alertas.find((el) => el.textContent.includes("Não deu para pausar"));
+    expect(doCartao).toHaveTextContent(`Não deu para pausar "Prato secreto do A". ${COMO_SAIR}`);
+    expect(doCartao).not.toHaveTextContent(/Toque de novo/);
+    expect(alertas.some((el) => el.textContent.includes("Seu cargo mudou para Caixa."))).toBe(true);
   });
 });

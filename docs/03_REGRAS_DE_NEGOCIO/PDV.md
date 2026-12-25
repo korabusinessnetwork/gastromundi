@@ -35,9 +35,17 @@ Registrar vendas de forma rápida e confiável no balcão, na mesa ou no deliver
   novo." Antes, o Salvar nesse estado tirava a forma personalizada das formas aceitas no caixa.
 - **A gravação recusada não diz que salvou.** Diz "Não deu para salvar as formas de pagamento. Nada foi alterado, tente
   de novo.", e o que a pessoa marcou continua marcado para a próxima tentativa.
+- **Quem perdeu o cargo fica sabendo** (ajuste 2 da integração da rodada 300). O administrador rebaixado a caixa ou a
+  garçom, ou desligado, com a aba aberta, tem o Salvar recusado pelo banco (as regras `config_*_so_gestao_ativa`, da
+  20270313). A tela não manda mais tentar de novo: diz "Não deu para salvar as formas de pagamento. Nada foi gravado.
+  Seu acesso pode ter mudado: saia do sistema e entre de novo." e relê o cadastro, como o Cadastro de Produtos. A
+  recusa pela mensalidade diz a frase da mensalidade, sem reler. O administrador rebaixado a gerente ainda grava,
+  porque o banco deixa a gestão ativa mudar a configuração (falta a trava, numa rodada com migration); a tela se ajusta
+  quando o acesso é renovado.
 - **O celular segue a mesma regra** (ajuste da revisão da rodada 300). Mais, Configurações, Meios de pagamento mostra a
   lista do banco, trava as formas, o Adicionar, a maquininha e o "Salvar configurações" até a leitura, com as mesmas
-  frases, e não grava a lista padrão por cima da salva.
+  frases, e não grava a lista padrão por cima da salva. A recusa a quem perdeu o cargo também relê o cadastro e diz a
+  frase de acesso, no Salvar, na maquininha, no Adicionar e no Remover (ajuste 2 da integração).
 
 ### Pix com QR Code no valor certo
 Com a chave Pix do estabelecimento cadastrada, escolher Pix no caixa do computador ou na venda rápida do
@@ -102,7 +110,7 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
 - **Quem perde o cargo com a tela aberta fica sabendo** (rodada 300, `specs/acesso-mudado-com-frase-clara.md`). A
   releitura do próprio cadastro vale também para o Cadastro de Produtos: o produto, o liga e desliga "À venda", a
   exclusão, as categorias, as opções de escolha, o produto novo cadastrado dentro de um grupo de escolha, os
-  subprodutos e os combos. A falha de internet não pede a releitura, e a recusa pela mensalidade também não (o cadastro
+  subprodutos e os combos; e, desde o ajuste 2 da integração, para Meios de Pagamento, no computador e no celular. A falha de internet não pede a releitura, e a recusa pela mensalidade também não (o cadastro
   não mudou). O tipo da categoria (o grupo do Radar) ainda não é recusado pelo banco a quem perdeu o cargo: as tabelas
   dele só olham o cargo do login, que vale até a renovação (`specs/so-gestao-ativa-muda-a-config.md`, seção 11, rodada
   própria com migration). Quando a releitura
@@ -366,7 +374,10 @@ a internet, que não resolveriam; a falha de internet continua pedindo outra ten
 que já disse o que foi gravado ("O produto foi salvo, mas as opções de escolha não.", "A categoria “X” foi criada, mas o
 tipo dela não foi salvo.", "A categoria virou “X”, mas o grupo dela no Radar não foi atualizado."), ela é só "Seu
 acesso pode ter mudado: saia do sistema e entre de novo.", sem o "Nada foi gravado" que a contradiria. A recusa também
-pede a releitura do cadastro (ver "Quem perde o cargo com a tela aberta fica sabendo").
+pede a releitura do cadastro (ver "Quem perde o cargo com a tela aberta fica sabendo"). No celular (Mais, Cardápio), o
+pausar e o reativar recusados por acesso dizem a mesma frase (`Não deu para pausar "X". Nada foi gravado. Seu acesso
+pode ter mudado: saia do sistema e entre de novo.`), e os recusados pela mensalidade, a frase da mensalidade; a falha
+de internet continua com "Toque de novo." (ajuste 2 da integração da rodada 300).
 
 No Salvar do produto (ajuste da revisão da rodada 300):
 - **A mensalidade vencida** com a tela aberta (o banco recusa pela regra da assinatura) mostra a frase do resto do
@@ -377,6 +388,10 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   conexão cair. No produto novo: "Sem internet, não deu para saber se o cadastro foi gravado. Feche a janela e confira a
   lista antes de cadastrar de novo.", e a lista é relida ao fechar a janela (ou quando a internet volta). Na edição, que
   regravar não repete: "Sem internet, não deu para saber se a mudança foi gravada. Confira a internet e salve de novo."
+  No produto novo cadastrado dentro de um grupo de escolha (ajuste 2 da integração), fechar a janela perderia o
+  produto ou o combo que está sendo montado: a tela diz "Sem internet, não deu para saber se o cadastro foi gravado.
+  Procure o nome na busca do grupo antes de cadastrar de novo.", a linha fica, e a lista de produtos é relida na hora
+  (ou quando a internet volta), para a busca do grupo mostrar o produto se ele foi gravado.
 - **O número grande demais** (o preço, ou quanto uma unidade vendida gasta do estoque) diz "Não deu para salvar: um
   número é grande demais. Confira o preço e quanto uma unidade vendida gasta do estoque."
 - **Qualquer outro erro do banco** vira "Não deu para salvar. Nada foi gravado, tente de novo."

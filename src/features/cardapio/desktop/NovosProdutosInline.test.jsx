@@ -164,9 +164,11 @@ describe("NovosProdutosInline — não deixa nascer torto", () => {
 describe("NovosProdutosInline — quando o banco falha", () => {
   it("o que deu certo entra no grupo e só o que falhou continua na tela", async () => {
     montar();
+    // Uma recusa do banco que não é de acesso (o ajuste 2 da integração separou a
+    // falha de internet, que pode ter gravado; ver o bloco abaixo).
     addProduct.mockImplementation(async ({ name }) =>
       name === "Skol lata"
-        ? { data: null, error: { message: "Failed to fetch" } }
+        ? { data: null, error: { code: "P0001", message: "regra do cadastro" } }
         : { data: { id: 1, name }, error: null },
     );
 
@@ -235,5 +237,66 @@ describe("NovosProdutosInline, a recusa pela mensalidade (ajuste da revisão da 
 
     expect(await screen.findByText(`Não deu para cadastrar este produto. ${MENSALIDADE}`)).toBeInTheDocument();
     expect(screen.queryByText(/Verifique a internet|acesso/i)).toBeNull();
+  });
+});
+
+// Ajuste 2 da integração das rodadas 299 e 300, ponto 3: sem resposta do banco, o
+// INSERT pode ter sido gravado e só a resposta se perdeu. A tela dizia "Não deu
+// para cadastrar este produto. Verifique a internet e tente de novo." e devolvia a
+// linha; o "Cadastrar" seguinte repetia o produto (o banco gera o id). Agora a
+// frase não afirma que não foi cadastrado, manda procurar antes de cadastrar de
+// novo, e a lista de produtos é relida, como na janela do produto.
+describe("NovosProdutosInline, sem resposta do banco (ajuste 2 da integração da rodada 300)", () => {
+  const SEM_INTERNET = { message: "TypeError: Failed to fetch" };
+  let recarregarProdutos;
+  const montarSemResposta = (leituras = [{ error: null }]) => {
+    montar();
+    recarregarProdutos = vi.fn(async () => leituras.shift() ?? { error: null });
+    setAppMock({ addProduct, recarregarProdutos });
+    addProduct.mockImplementation(async () => ({ data: null, error: SEM_INTERNET }));
+  };
+
+  it("não afirma que o produto não foi cadastrado, manda procurar antes de cadastrar de novo, e relê a lista", async () => {
+    montarSemResposta();
+
+    await userEvent.type(precos()[0], "12");
+    await userEvent.click(botaoCriar());
+
+    expect(await screen.findByText(
+      "Sem internet, não deu para saber se o cadastro foi gravado. Procure o nome na busca do grupo antes de cadastrar de novo.",
+    )).toBeInTheDocument();
+    expect(screen.queryByText(/Não deu para cadastrar/)).toBeNull();
+    await waitFor(() => expect(recarregarProdutos).toHaveBeenCalledTimes(1));
+    expect(criados).not.toHaveBeenCalled();
+  });
+
+  it("com mais de um sem resposta, a frase diz quantos", async () => {
+    montarSemResposta();
+
+    await userEvent.type(precos()[0], "12");
+    await userEvent.click(screen.getByRole("button", { name: /Acrescentar linha/i }));
+    await userEvent.type(nomes()[1], "Skol lata");
+    await userEvent.type(precos()[1], "8");
+    await userEvent.click(botaoCriar());
+
+    expect(await screen.findByText(
+      "Sem internet, não deu para saber se os 2 cadastros foram gravados. Procure os nomes na busca do grupo antes de cadastrar de novo.",
+    )).toBeInTheDocument();
+  });
+
+  it("se a releitura também falha, a lista é relida quando a internet volta, até uma leitura dar certo", async () => {
+    montarSemResposta([{ error: SEM_INTERNET }, { error: null }]);
+
+    await userEvent.type(precos()[0], "12");
+    await userEvent.click(botaoCriar());
+    await waitFor(() => expect(recarregarProdutos).toHaveBeenCalledTimes(1));
+
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(recarregarProdutos).toHaveBeenCalledTimes(2));
+
+    // Leu: a próxima volta da internet não relê de novo.
+    window.dispatchEvent(new Event("online"));
+    await new Promise((ok) => { setTimeout(ok, 20); });
+    expect(recarregarProdutos).toHaveBeenCalledTimes(2);
   });
 });
