@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { LuBellRing, LuChevronDown, LuMessageCircle, LuX } from "react-icons/lu";
+import { LuBellRing, LuMessageCircle, LuX } from "react-icons/lu";
 import ComecarPreparo from "@/features/delivery/componentes/ComecarPreparo";
 import HorarioAgendado from "@/features/delivery/componentes/HorarioAgendado";
 import { linkDaConfirmacaoDoAgendado } from "@/features/delivery/dados/confirmacaoNoWhatsapp";
@@ -9,6 +9,7 @@ import { useListaPedidosDelivery } from "@/features/delivery/hooks/usePedidosDel
 import { useSomDosPedidos } from "@/features/delivery/hooks/useSomDosPedidos";
 import { lerPreferenciaDeAvisos, tituloDosAgendados } from "@/features/delivery/regras/deliveryAlertas";
 import BotaoAtivarSom from "./BotaoAtivarSom";
+import FaixaDosAgendados from "./FaixaDosAgendados";
 import "./AvisoPedidosDelivery.css";
 import "./AvisoDeAgendados.css";
 
@@ -48,7 +49,7 @@ export default function AvisoDeAgendados({ operador, loja }) {
   // A loja que não agenda não tem o que ouvir: o som só é assunto quando há pedido.
   const comSom = avisosLigados && pedidos.length > 0;
   const { som, ativarSom } = useSomDosPedidos({ ativo: comSom });
-  const { paraComecar, novos, dispensar, reabrir } = useHoraDosAgendados({ ativo: true, pedidos, carregando, avisosLigados });
+  const { paraComecar, novos, naFaixa, dispensar, reabrir } = useHoraDosAgendados({ ativo: true, pedidos, carregando, avisosLigados });
 
   // Um recado novo toma o lugar do anterior, menos o que ainda tem o cliente para
   // avisar: começar o pedido seguinte não pode apagar a mensagem do primeiro.
@@ -99,21 +100,12 @@ export default function AvisoDeAgendados({ operador, loja }) {
   };
 
   const mostrarSom = comSom && som === "bloqueado";
-  // Com a faixa já na tela, o pedido seguinte abre o aviso e ela fica: tirá-la
-  // faria a tela subir debaixo do dedo de quem está cobrando.
-  const encolhido = paraComecar.length > novos.length;
 
   return (
     <>
-      {encolhido && (
-        <button type="button" className="aviso-agendados__faixa" onClick={reabrir}>
-          <LuBellRing className="aviso-agendados__faixa-icone" aria-hidden="true" />
-          <span className="aviso-agendados__faixa-texto">
-            {paraComecar.length === 1 ? "1 pedido agendado para começar" : `${paraComecar.length} pedidos agendados para começar`}
-          </span>
-          <LuChevronDown className="aviso-agendados__faixa-icone" aria-hidden="true" />
-        </button>
-      )}
+      {/* Com a faixa já na tela, o pedido seguinte abre o aviso e ela fica: tirá-la
+          faria a tela subir debaixo do dedo de quem está cobrando. */}
+      <FaixaDosAgendados quantos={naFaixa} onAbrir={reabrir} />
 
       {(recados.length > 0 || novos.length > 0 || mostrarSom) && (
         <div className="aviso-delivery">

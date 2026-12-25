@@ -36,7 +36,10 @@ function resumoDoAviso(p) {
  *    aviso clicável por cima da tela, que some sozinho quando alguém mexe no
  *    pedido ou quando o quadro de pedidos está na frente;
  *  • a hora de começar o pedido agendado (useHoraDosAgendados): o mesmo som e o
- *    mesmo aviso. Na tela ele fica até alguém começar, cancelar ou fechar;
+ *    mesmo aviso. Na tela ele fica até alguém começar ou cancelar; o X o encolhe
+ *    para a faixa no alto (FaixaDosAgendados), que o traz de volta com um toque e
+ *    fica até o pedido começar ou ser cancelado. Antes, o X tirava o agendado da
+ *    frente até recarregar a página (reteste 3 da rodada 298);
  *  • o som: estado (liberado ou bloqueado pelo navegador) e o botão de
  *    ativar, para o balcão nunca ficar mudo sem saber.
  *
@@ -110,7 +113,7 @@ export function useMontarCentralPedidosDelivery({ ativo, aoAbrirPedido }) {
     });
   }, [ativo, pedidos, carregando, erro, abrirPedido]);
 
-  const { novos: paraComecar, dispensar } = useHoraDosAgendados({ ativo, pedidos, carregando, avisosLigados, aoClicar: abrirPedido });
+  const { novos: paraComecar, naFaixa, dispensar, reabrir: reabrirAgendados } = useHoraDosAgendados({ ativo, pedidos, carregando, avisosLigados, aoClicar: abrirPedido });
   const dispensarAviso = useCallback(() => {
     setAvisados([]);
     dispensar();
@@ -119,6 +122,10 @@ export function useMontarCentralPedidosDelivery({ ativo, aoAbrirPedido }) {
   // O aviso da tela: os que chegaram, e os agendados que ninguém começou. Estes
   // não somem só de passar pelo quadro.
   const naTela = useMemo(() => [...avisados, ...paraComecar], [avisados, paraComecar]);
+  // A faixa dos agendados tirados da frente. Com um quadro de pedidos na tela ela
+  // sai, como o aviso: o pedido está ali, no grupo Agendados, e um toque nela não
+  // teria aviso para trazer. Ao sair do quadro sem começar, ela volta.
+  const agendadosNaFaixa = paineisAbertos > 0 ? 0 : naFaixa;
 
   /**
    * Liga ou desliga os avisos deste aparelho. Ao ligar (é um clique), libera
@@ -148,11 +155,13 @@ export function useMontarCentralPedidosDelivery({ ativo, aoAbrirPedido }) {
       ativarSom,
       avisados: naTela,
       dispensarAviso,
+      agendadosNaFaixa,
+      reabrirAgendados,
       abrirPedido,
       foco,
       painelAberto: paineisAbertos > 0,
       registrarPainelAberto,
     }),
-    [lista, avisosLigados, alternarAvisos, som, ativarSom, naTela, dispensarAviso, abrirPedido, foco, paineisAbertos, registrarPainelAberto],
+    [lista, avisosLigados, alternarAvisos, som, ativarSom, naTela, dispensarAviso, agendadosNaFaixa, reabrirAgendados, abrirPedido, foco, paineisAbertos, registrarPainelAberto],
   );
 }

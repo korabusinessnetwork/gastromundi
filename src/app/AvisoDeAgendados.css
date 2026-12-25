@@ -54,6 +54,9 @@
 }
 
 /* Encolhido: uma faixa no fluxo da página, antes da tela, que a empurra para baixo.
+   O desenho é o de FaixaDosAgendados.jsx, montada por este aviso e, para quem ouve o
+   agendado pela central (caixa, gerente e administrador), pelo provedor (reteste 3
+   da rodada 298); o desconto de cada tela abaixo vale para as duas.
    Não é fixa nem flutua, então não cobre nada: por cima dela só passam as janelas
    abertas e os avisos que somem sozinhos. A tela desconta a altura dela e continua terminando no fim do aparelho,
    com o cabeçalho e o rodapé à vista. O desconto de toda tela com a altura da janela
