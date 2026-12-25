@@ -86,7 +86,7 @@ describe("os agendados no celular", () => {
     await montar([ATRASADO]);
     fireEvent.click(screen.getByRole("tab", { name: /Agendados/ }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
-    expect(screen.getByRole("alert")).toHaveTextContent("Este pedido foi cancelado em outro aparelho.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Este pedido foi cancelado.");
     expect(recarregar).toHaveBeenCalledTimes(1);
   });
 
@@ -103,7 +103,7 @@ describe("os agendados no celular", () => {
     const reler = await montar([ATRASADO]);
     fireEvent.click(screen.getByRole("tab", { name: /Agendados/ }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
-    expect(screen.getByRole("alert")).toHaveTextContent("A conexão falhou e não deu para confirmar. Se o pedido sair desta lista, ele já foi para a cozinha.");
+    expect(screen.getByRole("alert")).toHaveTextContent("A conexão falhou e não deu para confirmar. Se o pedido continuar nesta lista, toque de novo em Começar o preparo.");
     await depois(reler);
     expect(screen.getByRole(papel)).toHaveTextContent(texto);
   });
@@ -142,6 +142,8 @@ describe("os agendados no celular", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
     fireEvent.click(screen.getByRole("button", { name: /Cancelar/ }));
     await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: /cancelar/i }).find((b) => /sim|mesmo|confirmar/i.test(b.textContent))); });
+    // Uma releitura do toque em Começar, outra do Cancelar que falhou.
+    expect(recarregar).toHaveBeenCalledTimes(2);
     await reler([{ ...ATRASADO, status: "cancelado" }]);
     expect(screen.getByRole("alert")).toHaveTextContent("O pedido #270421-001 foi cancelado.");
     expect(screen.queryByText(/outro aparelho/)).toBeNull();

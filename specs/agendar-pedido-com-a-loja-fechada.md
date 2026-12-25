@@ -345,7 +345,9 @@ com teste visto falhando antes.
    - **A frase do endereço de rede** mandava esperar "alguns minutos" numa espera de até doze horas. Agora: "Já foram agendados
      muitos pedidos por esta internet. Tente por outra internet, ou peça quando o estabelecimento abrir."
    - **Os recados da resposta perdida no computador** sumiam em 2,5 segundos, e um deles é o único a dizer que o cliente não foi
-     avisado. Agora ficam até a pessoa tocar em Entendi.
+     avisado. Agora ficam até a pessoa tocar em Entendi, dizem qual é o pedido, e o que se sabe depois (começou, foi cancelado) tira
+     o de antes: `notify` ganhou a `chave` do assunto. A frase da falha passou a dizer o que fazer, porque "se sair desta lista, já
+     foi para a cozinha" era falso para o cancelado: "Se o pedido continuar nesta lista, toque de novo em Começar o preparo."
    - **Quem cancela dali**, com a resposta do cancelar também perdida, ainda lia "em outro aparelho". A dúvida se cala enquanto o
      cancelar vai e volta (`cancelarDaqui`), e a frase não diz mais por quem: "O pedido X foi cancelado."
 4. **A Frente de Caixa acompanha a casca do app.** `.pdv__raiz`, `.pdv__loading` e `.pdv__lock` passam de `height: 100vh` para
@@ -353,8 +355,9 @@ com teste visto falhando antes.
    em produção: com a faixa da mensalidade perto de vencer (38 px, vista pelo gerente e pelo administrador), o Finalizar
    comanda ia de 629 a 677 numa tela de 657, e de 1048 a 1096 numa de 1080. Agora fica de 591 a 639 e de 1010 a 1058, o mesmo
    lugar de sem faixa nenhuma, também com as duas faixas juntas.
-   - Com o sino do Jarvas na tela, a tela da comanda dispensa o espaço embaixo (`DesktopLayout.css`), porque o próprio botão já
-     encolhe ao lado do sino. A lista de comandas e a de cobrar continuam parando antes dele. Medido em 1366x657.
+   - Com o sino do Jarvas na tela, a comanda aberta e a tela de cobrar dispensam o espaço embaixo (`DesktopLayout.css`), porque o
+     próprio botão principal encolhe ao lado do sino. A lista de comandas e a venda concluída continuam parando antes dele. A última
+     leitura independente achou que, sem isso na de cobrar, as formas de pagamento sumiam em janela estreita e baixa (960x657).
    - A guarda da faixa cobra as três alturas, e a página do QR Code da mesa (rodada 301) entrou na lista das superfícies sem o
      aviso, porque é do cliente e não monta o provedor.
 

@@ -218,7 +218,7 @@ describe("o Caixa padrão, que não abre o Delivery", () => {
     banco([]);
     await tocar(comecar());
     expect(leituras()).toBeGreaterThan(antes);
-    expect(screen.getByRole("alert")).toHaveTextContent("Este pedido foi cancelado em outro aparelho.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Este pedido foi cancelado.");
     expect(screen.queryByRole("listitem")).toBeNull();
   });
 
@@ -438,7 +438,7 @@ describe("a confirmação ao cliente na loja que usa o WhatsApp", () => {
 // dizia "Ele continua agendado", e no segundo toque, "em outro aparelho".
 describe("a resposta que se perdeu ao começar", () => {
   const SEM_REDE = { code: "", message: "TypeError: Failed to fetch" };
-  const DUVIDA = "A conexão falhou e não deu para confirmar. Se o pedido sair desta lista, ele já foi para a cozinha.";
+  const DUVIDA = "A conexão falhou e não deu para confirmar. Se o pedido continuar nesta lista, toque de novo em Começar o preparo.";
   const mensagem = () => screen.queryByRole("link", { name: "Avisar o cliente no WhatsApp" });
   const caiu = () => supa().setRpcError("comecar_pedido_agendado", SEM_REDE);
   const voltou = (resposta) => { supa().setRpcError("comecar_pedido_agendado", null); supa().setRpcResult("comecar_pedido_agendado", resposta); };
@@ -521,7 +521,7 @@ describe("a resposta que se perdeu ao começar", () => {
     estado.pedido = { data: { ...ATRASADO, status: "cancelado" }, error: null };
     supa().setRpcError("comecar_pedido_agendado", { code: "55000", message: "Este pedido foi cancelado." });
     await tocar(comecar());
-    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual(["Este pedido foi cancelado em outro aparelho."]);
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual(["Este pedido foi cancelado."]);
     expect(lidosPeloId()).toBe(0);
   });
 

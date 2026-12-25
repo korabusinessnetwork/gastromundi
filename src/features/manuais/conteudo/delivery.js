@@ -100,7 +100,7 @@ export const MANUAIS = [
       {
         titulo: "Andar com o pedido",
         passos: [
-          "Os pedidos ficam em colunas: “Novo pedido”, “Em preparo”, “Saiu para entrega”, “Entregue” e “Cancelado” Quem recebe pedido agendado vê antes a coluna “Agendados”.",
+          "Os pedidos ficam em colunas: “Novo pedido”, “Em preparo”, “Saiu para entrega”, “Entregue” e “Cancelado”. Quem recebe pedido agendado vê antes a coluna “Agendados”.",
           "No pedido novo, toque em “Aceitar e preparar”.",
           "Quando o pedido sair, toque em “Saiu para entrega”.",
           "Na entrega, toque em “Confirmar entrega”. A venda é registrada nessa hora.",

@@ -355,8 +355,8 @@ REVOKE ALL ON FUNCTION public.mesa_normalizada(text) FROM PUBLIC, anon, authenti
 -- `pedido_id` é a conta dela já pedida, pelo cliente ou pela equipe: a que está aberta,
 -- ou a encerrada há menos de dez minutos. O que a equipe pediu e ela mesma cancelou não
 -- é pedido, e na dúvida de que mesa é a comanda também não. O que o cliente pediu e a
--- equipe cancelou só conta sozinho: com a conta de outra comanda pedida, a página diria
--- a quem foi cancelado que a dele vem vindo.
+-- equipe cancelou só conta sozinho. Havendo outra comanda, ele é de quem não pediu: a
+-- página diria que a conta dele vem vindo, ou o chamado novo sairia sem a comanda dele.
 CREATE OR REPLACE FUNCTION public.comandas_da_mesa(p_tenant uuid, p_mesa text)
 RETURNS TABLE (comanda_id text, certa boolean, pedido_id uuid)
 LANGUAGE sql
@@ -366,7 +366,7 @@ SET search_path = public
 AS $$
   SELECT d.id, d.certa,
          CASE WHEN pedido.desfecho = 'cancelado'
-                   AND bool_or(pedido.id IS NOT NULL AND pedido.desfecho IS DISTINCT FROM 'cancelado') OVER () THEN NULL
+                   AND bool_or(pedido.desfecho IS DISTINCT FROM 'cancelado') OVER () THEN NULL
               ELSE pedido.id END
     FROM (
       SELECT c.id,

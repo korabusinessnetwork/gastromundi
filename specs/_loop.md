@@ -1,3 +1,19 @@
+## Rodadas 300 e 301, em paralelo: agendar pedido com a loja fechada e QR Code na mesa, 2026-12-24 e 25
+- Pedido do dono: "Sim, pode começar as duas novidades". As duas nascem desligadas. Nada em produção.
+- 300: migration 20270420, cenário 180, spec specs/agendar-pedido-com-a-loja-fechada.md. O pedido agendado só vira comanda quando
+  alguém toca em Começar o preparo, e o aviso da hora chega também ao Caixa que não abre o Delivery. Três ajustes.
+- 301: migration 20270421, cenário 181, spec specs/qr-code-na-mesa.md. Página pública por um código de 128 bits por mesa, com três
+  funções para o visitante e nenhuma tabela. Dois ajustes.
+- O limite de uso parou os fluxos três vezes. O trabalho parcial do segundo ajuste da 300 foi guardado num commit e aproveitado, e
+  os fluxos voltaram do ponto em que pararam.
+- Na integração, com teste ou cenário visto falhando antes: a categoria tocada com a busca aberta; a resposta de Começar o preparo que
+  chega depois da releitura; a Frente de Caixa com a altura da casca (a faixa da mensalidade cortava o Finalizar comanda em
+  produção); a página da mesa que trocava a versão da Frente de Caixa em uso; o limite por telefone, que contava a um estranho o que
+  a pessoa tinha marcado; a conta cancelada que respondia pela da outra comanda; e a máscara do registro de erros em profundidade.
+- Aprendizados: um ajuste aprovado também abre defeito (foram três assim), então o que muda depois da revisão de segurança passa por
+  outra, só do que mudou. O app instalado é um só por endereço: página pública que o registra mexe nas abas da equipe. Um limite que
+  recusa por dado de outra pessoa conta algo sobre ela.
+- Falta o dono: autorizar a publicação e, depois do deploy, as consultas e as duas migrations (seção AG das pendências).
 ## Rodadas 290 (TD072) e 291 (TD073) publicadas e as duas migrations em produção, 2026-12-24
 - PR #339 mesclado na main depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então foram aplicadas a
   20270331 e a 20270411, cada uma em transação única, de primeira, sem consulta longa no caminho.

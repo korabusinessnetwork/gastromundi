@@ -155,6 +155,19 @@ describe("toda tela com a altura da janela desconta a faixa", () => {
     expect(declaracoes(agendados).filter((d) => d.seletor.includes(".pdv__"))).toEqual([]);
   });
 
+  // O sino do Jarvas mora no canto de baixo. As telas param antes dele, menos as duas em
+  // que o botão principal encolhe ao lado: nelas, os dois juntos tirariam 78 px de onde a
+  // janela baixa mais precisa (as formas de pagamento sumiam em 960x657).
+  it("com o sino na tela, a comanda aberta e a de cobrar usam a altura toda, e o botão principal abre espaço para ele", () => {
+    const casca = css("pages/desktop/DesktopLayout.css");
+    expect(regra(casca, ".desktop-layout:has(.jarvas-bell) .desktop-layout__principal")).toMatch(/padding-bottom: calc/);
+    for (const tela of [".cart-panel", ".checkout-view:not(.checkout-view--concluido)"]) {
+      expect(regra(casca, `.desktop-layout:has(.jarvas-bell) .desktop-layout__principal:has(${tela})`), tela).toMatch(/padding-bottom: 0;/);
+    }
+    expect(regra(css("features/pdv/desktop/CartPanel.css"), "body:has(.jarvas-bell) .cart-panel__btn-finalizar")).toMatch(/width: calc\(100% - 64px\)/);
+    expect(regra(css("features/pdv/desktop/CheckoutView.css"), "body:has(.jarvas-bell) .checkout-view__btn-confirmar")).toMatch(/width: calc\(100% - 64px\)/);
+  });
+
   it("nenhuma tela escreve altura de janela no JSX, onde esta guarda não veria", () => {
     const comAltura = arquivos.filter((f) => /\.jsx?$/.test(f) && !/\.test\./.test(f) && daLoja(f))
       .filter((f) => /\d[dsl]?vh\b/.test(semComentario(readFileSync(join(SRC, f), "utf8")).replace(/\/\/.*$/gm, "")));

@@ -161,6 +161,8 @@ describe("a conta e a venda", () => {
     const situacao = corpoVigente("situacao_da_mesa");
     expect(situacao).toMatch(/JOIN public\.pedidos_de_conta pc ON pc\.id = cm\.pedido_id\s+WHERE NOT EXISTS \(SELECT 1 FROM da_mesa falta WHERE falta\.pedido_id IS NULL\)/);
     expect(situacao).toMatch(/ORDER BY s\.motivo, \(s\.estado = 'esperando'\) DESC, \(s\.solta_em IS NOT NULL\) DESC, s\.quando DESC/);
+    // A cancelada pela equipe só conta quando não há outra comanda na mesa que valha.
+    expect(corpoVigente("comandas_da_mesa")).toMatch(/CASE WHEN pedido\.desfecho = 'cancelado'\s+AND bool_or\(pedido\.desfecho IS DISTINCT FROM 'cancelado'\) OVER \(\) THEN NULL\s+ELSE pedido\.id END/);
     expect(corpoVigente("mesa_chamar")).toMatch(/COALESCE\(jsonb_agg\(cm\.comanda_id\) FILTER \(WHERE cm\.pedido_id IS NULL\), jsonb_agg\(cm\.comanda_id\)\)/);
     expect(corpoVigente("comandas_da_mesa")).toMatch(/WHERE d\.certa\s+AND pc\.tenant_id = p_tenant\s+AND pc\.comanda_id = d\.id\s+AND \(pc\.encerrado_em IS NULL\s+OR \(pc\.encerrado_em > now\(\) - interval '10 minutes'\s+AND \(pc\.desfecho = 'entregue' OR \(pc\.desfecho = 'cancelado' AND pc\.origem = 'cliente'\)\)\)\)/);
   });

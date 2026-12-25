@@ -281,6 +281,8 @@ export default function DeliveryModulo({ onVoltar }) {
     setConfirmandoCancelarId(null);
     if (error) {
       setMensagem({ tipo: "erro", texto: "Não foi possível cancelar o pedido. Toque para tentar de novo." });
+      // A resposta pode ter se perdido com o pedido cancelado: a releitura diz.
+      await recarregar();
       return;
     }
     setMensagem({ tipo: "ok", texto: `Pedido #${pedido.numero} cancelado.` });

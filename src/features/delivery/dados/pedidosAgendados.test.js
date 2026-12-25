@@ -124,7 +124,7 @@ describe("começar o preparo", () => {
   });
 
   it("sem resposta do banco, não afirma que o pedido continua agendado: ele pode ter começado", () => {
-    const semResposta = "A conexão falhou e não deu para confirmar. Se o pedido sair desta lista, ele já foi para a cozinha.";
+    const semResposta = "A conexão falhou e não deu para confirmar. Se o pedido continuar nesta lista, toque de novo em Começar o preparo.";
     // O que o supabase-js devolve com a rede caída: código vazio. E a resposta que não veio inteira.
     expect(mensagemFalhaAoComecar({ code: "", message: "TypeError: Failed to fetch" })).toBe(semResposta);
     expect(mensagemFalhaAoComecar(new Error("Resposta inesperada do servidor."))).toBe(semResposta);

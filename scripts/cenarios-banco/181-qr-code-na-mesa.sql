@@ -682,6 +682,10 @@ SELECT teste.conferir(teste.cliente181('conta') ->> 'resultado' = 'avisado', '5.
 UPDATE public.pedidos_de_conta SET encerrado_em = now() - interval '5 minutes', desfecho = 'cancelado';
 SELECT teste.conferir(teste.cliente181() #>> '{conta,estado}' = 'cancelado', '5. a equipe cancelou, e com ela só na mesa a página diz isso');
 SELECT teste.comanda181('c181-2', '5');
+SAVEPOINT sem_pedido;
+SELECT teste.conferir(teste.cliente181('conta') ->> 'resultado' = 'avisado', '5. chegou outra comanda, que não pediu: quem foi cancelado pede de novo');
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(comandas @> '["c181-1", "c181-2"]' AND jsonb_array_length(comandas) = 2) FROM public.chamados_da_mesa), '5. e o chamado leva a comanda dele também');
+ROLLBACK TO SAVEPOINT sem_pedido;
 SELECT teste.pede181('c181-2');
 SELECT teste.conferir(teste.cliente181() ->> 'conta' IS NULL, '5. chegou outra comanda e a conta dela foi pedida: quem foi cancelado não lê que a dele vem vindo');
 SELECT teste.conferir(teste.cliente181('conta') ->> 'resultado' = 'avisado', '5. e pode pedir de novo na hora');

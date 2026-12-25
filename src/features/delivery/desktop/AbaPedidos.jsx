@@ -28,6 +28,9 @@ function resumoDoQuadro(abertos, agendados) {
   return agendados > 0 ? `${andamento}, ${agendados} agendado${agendados !== 1 ? "s" : ""}` : andamento;
 }
 
+/** O assunto dos avisos de começar um agendado: o que se soube depois tira o de antes. */
+const assuntoDoComeco = (pedido) => `comeco-${pedido.id}`;
+
 export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entregadores = [] }) {
   const { pedidos, carregando, erro, recarregar } = usePedidosDelivery();
   // O aviso de pedido novo (som, notificação, aviso por cima da tela) mora na
@@ -153,9 +156,9 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
     aoConfirmar: (pedido) => aviso(
       `Pedido ${pedido.numero}: em preparo, foi para a cozinha.${config?.whatsapp_no_aceite ? " Para avisar o cliente, toque em WhatsApp no cartão dele." : ""}`,
       "ok",
-      { fixo: Boolean(config?.whatsapp_no_aceite) },
+      { fixo: Boolean(config?.whatsapp_no_aceite), chave: assuntoDoComeco(pedido) },
     ),
-    aoSaberCancelado: (pedido) => aviso(`O pedido ${pedido.numero} foi cancelado.`, "err"),
+    aoSaberCancelado: (pedido) => aviso(`O pedido ${pedido.numero} foi cancelado.`, "err", { fixo: true, chave: assuntoDoComeco(pedido) }),
   });
 
   // O agendado começou (o botão dele é o ComecarPreparo, que fala com o banco).
@@ -166,10 +169,10 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
       // A releitura chegou antes desta resposta, e o recado certo já foi dado.
       if (jaComecou && jaConfirmado(pedido)) return;
       if (!tirarDuvida(pedido) && jaComecou) {
-        aviso(`O pedido ${pedido.numero} já tinha sido começado em outro aparelho.`, "info");
+        aviso(`O pedido ${pedido.numero} já tinha sido começado em outro aparelho.`, "info", { chave: assuntoDoComeco(pedido) });
       } else {
         await abrirWhatsapp(pedido, "em_preparo");
-        aviso(`Pedido ${pedido.numero}: em preparo, foi para a cozinha.`, "ok");
+        aviso(`Pedido ${pedido.numero}: em preparo, foi para a cozinha.`, "ok", { chave: assuntoDoComeco(pedido) });
       }
       await recarregar();
     },
@@ -182,9 +185,10 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
     async (pedido, mensagem, error) => {
       if (jaConfirmado(pedido)) return;
       anotarFalha(pedido, error);
-      // A que ficou sem resposta diz o que fazer, e some só quando a pessoa ler.
-      if (comecoSemResposta(error)) aviso(mensagem, "err", { fixo: true });
-      else aviso(mensagem, "err");
+      // A que ficou sem resposta diz o que fazer, e fica até a pessoa ler ou a tela saber.
+      const chave = assuntoDoComeco(pedido);
+      if (comecoSemResposta(error)) aviso(`Pedido ${pedido.numero}: ${mensagem.charAt(0).toLowerCase()}${mensagem.slice(1)}`, "err", { fixo: true, chave });
+      else aviso(mensagem, "err", { chave });
       await recarregar();
     },
     [aviso, recarregar, anotarFalha, jaConfirmado]
@@ -193,8 +197,9 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
   const cancelar = useCallback(
     async (pedido) => {
       const { error } = await cancelarDaqui(pedido, () => cancelarPedido(pedido, currentUser?.username));
-      if (error) return aviso("Não foi possível cancelar. Tente novamente.", "err");
-      aviso(`Pedido ${pedido.numero} cancelado.`, "ok");
+      if (error) aviso("Não foi possível cancelar. Tente novamente.", "err");
+      else aviso(`Pedido ${pedido.numero} cancelado.`, "ok", { chave: assuntoDoComeco(pedido) });
+      // Relê também quando falhou: a resposta pode ter se perdido com o pedido cancelado.
       await recarregar();
     },
     [aviso, recarregar, currentUser, cancelarDaqui]

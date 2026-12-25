@@ -465,6 +465,6 @@ nenhuma permissão burlada. Os achados entraram, cada um com teste ou cenário v
    `contexts` (`mascararTextos`), também com o endereço codificado. O telefone e o e-mail que iam pelo mesmo caminho ficam de fora.
 3. **A conta cancelada pela equipe respondia pela da outra comanda (baixa).** Cancelada a conta que o cliente pediu e pedida a de
    outra comanda da mesma mesa, quem foi cancelado lia por até dez minutos que a dele vinha vindo. Em `comandas_da_mesa`, a
-   cancelada só conta quando não há outra pedida, e o chamado leva a dela.
+   cancelada só conta quando não há outra comanda valendo na mesa, e o chamado leva a dela.
 
-Com tudo junto, o cenário 181 tem 179 conferências, todas passando.
+Com tudo junto, o cenário 181 tem 181 conferências, todas passando.

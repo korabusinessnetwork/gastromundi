@@ -505,7 +505,7 @@ hora grandes.
   É o único caminho: mudar o status direto na API é recusado, também para a gerência, e o id da comanda só é sorteado
   nessa hora (até lá `pending_id` é nulo), para ninguém criar outra comanda no lugar dela.
 - **A conexão caiu ao começar:** o banco pode ter começado ou não, e a tela não afirma nenhum dos dois ("A conexão falhou
-  e não deu para confirmar. Se o pedido sair desta lista, ele já foi para a cozinha."). Quando a lista volta, ela confere
+  e não deu para confirmar. Se o pedido continuar nesta lista, toque de novo em Começar o preparo."). Quando a lista volta, ela confere
   o pedido e diz se foi para a cozinha, com o WhatsApp do cliente à mão, ou se foi cancelado. O segundo toque também
   conta como começado ali, e não "em outro aparelho".
 - **A comanda diz para que hora é**, no nome: "Delivery 261226-001, para 12:30". O nome é o que a via imprime e a

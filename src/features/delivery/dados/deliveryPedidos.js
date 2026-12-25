@@ -872,14 +872,14 @@ export function comecoSemResposta(error) {
 /** O que a tela diz quando não deu para começar o pedido agendado. Pura. */
 export function mensagemFalhaAoComecar(error) {
   if (comecoSemResposta(error)) {
-    return "A conexão falhou e não deu para confirmar. Se o pedido sair desta lista, ele já foi para a cozinha.";
+    return "A conexão falhou e não deu para confirmar. Se o pedido continuar nesta lista, toque de novo em Começar o preparo.";
   }
   if (error?.code === "42501") {
     return /mensalidade/i.test(String(error.message ?? ""))
       ? "A loja está bloqueada pela mensalidade. Regularize a assinatura para começar este pedido."
       : "Seu usuário não pode começar um pedido agendado. Peça para alguém do caixa ou da gerência.";
   }
-  if (error?.code === PEDIDO_CANCELADO) return "Este pedido foi cancelado em outro aparelho.";
+  if (error?.code === PEDIDO_CANCELADO) return "Este pedido foi cancelado.";
   return "Não foi possível começar este pedido. Ele continua agendado, tente de novo.";
 }
 

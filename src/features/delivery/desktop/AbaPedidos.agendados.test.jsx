@@ -23,6 +23,7 @@ import { getPermissions } from "@/constants/roles";
 import { setAppMock } from "@/test/mockApp";
 import { supabase } from "@/lib/supabase";
 import { CentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
+import Notification, { useNotification } from "@/components/shared/Notification";
 import AbaPedidos from "./AbaPedidos";
 
 const AGORA = new Date("2027-04-21T14:10:00Z"); // 11:10 em São Paulo
@@ -106,7 +107,7 @@ describe("os agendados no quadro", () => {
     await montar([ATRASADO]);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
     expect(supabase.calls.find((c) => c.rpc === "comecar_pedido_agendado").args[0]).toEqual({ p_pedido_id: 2, p_mesmo_assim: false });
-    expect(aviso).toHaveBeenCalledWith("Pedido 270421-002: em preparo, foi para a cozinha.", "ok");
+    expect(aviso).toHaveBeenCalledWith("Pedido 270421-002: em preparo, foi para a cozinha.", "ok", { chave: "comeco-2" });
     expect(recarregar).toHaveBeenCalled();
   });
 
@@ -126,7 +127,7 @@ describe("os agendados no quadro", () => {
     supabase.setRpcResult("comecar_pedido_agendado", { data: { ok: true, ja_comecou: true }, error: null });
     await montar([ATRASADO]);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
-    expect(aviso).toHaveBeenCalledWith("O pedido 270421-002 já tinha sido começado em outro aparelho.", "info");
+    expect(aviso).toHaveBeenCalledWith("O pedido 270421-002 já tinha sido começado em outro aparelho.", "info", { chave: "comeco-2" });
     expect(open).not.toHaveBeenCalled();
     expect(recarregar).toHaveBeenCalled();
     open.mockRestore();
@@ -138,14 +139,14 @@ describe("os agendados no quadro", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancelar este pedido" }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Cancelar mesmo" })); });
     expect(supabase.calls.find((c) => c.method === "update").args[0]).toMatchObject({ status: "cancelado" });
-    expect(aviso).toHaveBeenCalledWith("Pedido 270421-001 cancelado.", "ok");
+    expect(aviso).toHaveBeenCalledWith("Pedido 270421-001 cancelado.", "ok", { chave: "comeco-1" });
   });
 
   it("falhou ao começar: diz por quê e relê, porque o cancelamento de outro aparelho pode não ter chegado aqui", async () => {
     supabase.setRpcError("comecar_pedido_agendado", { code: "55000", message: "Este pedido foi cancelado." });
     await montar([ATRASADO]);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
-    expect(aviso).toHaveBeenCalledWith("Este pedido foi cancelado em outro aparelho.", "err");
+    expect(aviso).toHaveBeenCalledWith("Este pedido foi cancelado.", "err", { chave: "comeco-2" });
     expect(recarregar).toHaveBeenCalledTimes(1);
   });
 
@@ -155,12 +156,12 @@ describe("os agendados no quadro", () => {
     supabase.setRpcError("comecar_pedido_agendado", { code: "", message: "TypeError: Failed to fetch" });
     await montar([ATRASADO]);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
-    expect(aviso).toHaveBeenLastCalledWith("A conexão falhou e não deu para confirmar. Se o pedido sair desta lista, ele já foi para a cozinha.", "err", { fixo: true });
+    expect(aviso).toHaveBeenLastCalledWith("Pedido 270421-002: a conexão falhou e não deu para confirmar. Se o pedido continuar nesta lista, toque de novo em Começar o preparo.", "err", { fixo: true, chave: "comeco-2" });
     expect(recarregar).toHaveBeenCalledTimes(1);
     supabase.setRpcError("comecar_pedido_agendado", null);
     supabase.setRpcResult("comecar_pedido_agendado", { data: { ok: true, ja_comecou: true }, error: null });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
-    expect(aviso).toHaveBeenLastCalledWith("Pedido 270421-002: em preparo, foi para a cozinha.", "ok");
+    expect(aviso).toHaveBeenLastCalledWith("Pedido 270421-002: em preparo, foi para a cozinha.", "ok", { chave: "comeco-2" });
     expect(open).toHaveBeenCalledTimes(1);
     open.mockRestore();
   });
@@ -173,7 +174,7 @@ describe("os agendados no quadro", () => {
     await act(async () => { fireEvent.click(within(cartao("Bia")).getByRole("button", { name: "Começar o preparo" })); });
     aviso.mockClear();
     await reler([{ ...ATRASADO, status: "em_preparo" }, TARDE]);
-    expect(aviso.mock.calls).toEqual([["Pedido 270421-002: em preparo, foi para a cozinha. Para avisar o cliente, toque em WhatsApp no cartão dele.", "ok", { fixo: true }]]);
+    expect(aviso.mock.calls).toEqual([["Pedido 270421-002: em preparo, foi para a cozinha. Para avisar o cliente, toque em WhatsApp no cartão dele.", "ok", { fixo: true, chave: "comeco-2" }]]);
     expect(open).not.toHaveBeenCalled();
     await reler([{ ...ATRASADO, status: "saiu_entrega" }, TARDE]);
     expect(aviso).toHaveBeenCalledTimes(1);
@@ -190,7 +191,7 @@ describe("os agendados no quadro", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
     await reler([{ ...ATRASADO, status: "em_preparo" }]);
     await act(async () => { responder({ data: { ok: true, ja_comecou: true }, error: null }); });
-    expect(aviso.mock.calls).toEqual([["Pedido 270421-002: em preparo, foi para a cozinha.", "ok", { fixo: false }]]);
+    expect(aviso.mock.calls).toEqual([["Pedido 270421-002: em preparo, foi para a cozinha.", "ok", { fixo: false, chave: "comeco-2" }]]);
   });
 
   it("a resposta se perdeu e quem cancela é daqui: não diz que foi em outro aparelho", async () => {
@@ -202,7 +203,7 @@ describe("os agendados no quadro", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancelar este pedido" }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Cancelar mesmo" })); });
     await reler([{ ...ATRASADO, status: "cancelado" }]);
-    expect(aviso.mock.calls).toEqual([["Pedido 270421-002 cancelado.", "ok"]]);
+    expect(aviso.mock.calls).toEqual([["Pedido 270421-002 cancelado.", "ok", { chave: "comeco-2" }]]);
   });
 
   it("nem quando a releitura mostra o cancelado antes da resposta, ou a resposta também se perde", async () => {
@@ -214,7 +215,7 @@ describe("os agendados no quadro", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancelar este pedido" }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Cancelar mesmo" })); });
     await reler([{ ...ATRASADO, status: "cancelado" }]);
-    expect(aviso.mock.calls).toEqual([["Não foi possível cancelar. Tente novamente.", "err"], ["O pedido 270421-002 foi cancelado.", "err"]]);
+    expect(aviso.mock.calls).toEqual([["Não foi possível cancelar. Tente novamente.", "err"], ["O pedido 270421-002 foi cancelado.", "err", { fixo: true, chave: "comeco-2" }]]);
   });
 
   it("a resposta se perdeu e o pedido foi cancelado: diz isso, sem dizer por quem", async () => {
@@ -223,7 +224,100 @@ describe("os agendados no quadro", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
     aviso.mockClear();
     await reler([{ ...ATRASADO, status: "cancelado" }]);
-    expect(aviso.mock.calls).toEqual([["O pedido 270421-002 foi cancelado.", "err"]]);
+    expect(aviso.mock.calls).toEqual([["O pedido 270421-002 foi cancelado.", "err", { fixo: true, chave: "comeco-2" }]]);
+  });
+
+  // Com o aviso de verdade: o que importa é o que sobra na tela depois que o tempo passa.
+  describe("o recado da resposta perdida não fica na tela contradizendo o que houve", () => {
+    const CAIU = { code: "", message: "TypeError: Failed to fetch" };
+    const fixos = () => [...document.querySelectorAll(".notification-fixo__texto")].map((f) => f.textContent.trim());
+    const comecar = () => act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    const passar = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    async function montarComAviso(pedidos) {
+      recarregar = vi.fn(async () => {});
+      function Tela({ lidos }) {
+        const { notif, notify, fixos: lista, dispensar } = useNotification();
+        const usuario = { username: "dono", role: "admin", permissions: getPermissions("admin") };
+        return (
+          <CentralPedidosDelivery.Provider value={{ lista: { pedidos: lidos, carregando: false, erro: null, recarregar }, avisados: [], registrarPainelAberto: () => () => {} }}>
+            <AbaPedidos isAdmin aviso={notify} currentUser={usuario} />
+            <Notification notif={notif} fixos={lista} onDispensar={dispensar} />
+          </CentralPedidosDelivery.Provider>
+        );
+      }
+      let tela;
+      await act(async () => { tela = render(<Tela lidos={pedidos} />); });
+      return (lidos) => act(async () => { tela.rerender(<Tela lidos={lidos} />); });
+    }
+
+    it("três toques com a rede caída são um recado só, com o número do pedido", async () => {
+      supabase.setRpcError("comecar_pedido_agendado", CAIU);
+      await montarComAviso([ATRASADO]);
+      await comecar();
+      await comecar();
+      await comecar();
+      await passar(5_000);
+      expect(fixos()).toEqual(["Pedido 270421-002: a conexão falhou e não deu para confirmar. Se o pedido continuar nesta lista, toque de novo em Começar o preparo."]);
+    });
+
+    it.each([
+      ["começou", "em_preparo", []],
+      ["foi cancelado", "cancelado", ["O pedido 270421-002 foi cancelado."]],
+    ])("a releitura mostra que ele %s: o da falha sai", async (_nome, status, sobra) => {
+      supabase.setRpcError("comecar_pedido_agendado", CAIU);
+      const reler = await montarComAviso([ATRASADO]);
+      await comecar();
+      expect(fixos()).toHaveLength(1);
+      await reler([{ ...ATRASADO, status }]);
+      await passar(5_000);
+      expect(fixos()).toEqual(sobra);
+    });
+
+    it("a própria pessoa cancela: o da falha também sai", async () => {
+      supabase.setRpcError("comecar_pedido_agendado", CAIU);
+      supabase.setTableResult("delivery_pedidos", { data: { ...ATRASADO, status: "cancelado" }, error: null });
+      await montarComAviso([ATRASADO]);
+      await comecar();
+      fireEvent.click(screen.getByRole("button", { name: "Cancelar este pedido" }));
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Cancelar mesmo" })); });
+      expect(fixos()).toEqual([]);
+    });
+
+    it("o segundo toque dá certo: o da falha também sai", async () => {
+      supabase.setRpcError("comecar_pedido_agendado", CAIU);
+      await montarComAviso([ATRASADO]);
+      await comecar();
+      expect(fixos()).toHaveLength(1);
+      supabase.setRpcError("comecar_pedido_agendado", null);
+      supabase.setRpcResult("comecar_pedido_agendado", { data: { ok: true, ja_comecou: true }, error: null });
+      await comecar();
+      expect(fixos()).toEqual([]);
+    });
+
+    it("a releitura chega antes da resposta que começou de verdade: com o WhatsApp aberto, não manda avisar de novo", async () => {
+      config.atual = { whatsapp_no_aceite: true, tempo_preparo_min: 30 };
+      const open = vi.spyOn(window, "open").mockReturnValue(null);
+      supabase.setRpcError("comecar_pedido_agendado", CAIU);
+      const reler = await montarComAviso([ATRASADO]);
+      await comecar();
+      let responder;
+      supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+      await comecar();
+      await reler([{ ...ATRASADO, status: "em_preparo" }]);
+      expect(fixos()).toEqual([expect.stringContaining("toque em WhatsApp no cartão dele")]);
+      await act(async () => { responder({ data: { ok: true, ja_comecou: false }, error: null }); });
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(fixos()).toEqual([]);
+      open.mockRestore();
+    });
+
+    it("o cancelar falhou: relê a lista, para o cartão não ficar com a etapa de antes", async () => {
+      supabase.setTableResult("delivery_pedidos", { data: null, error: CAIU });
+      await montarComAviso([ATRASADO]);
+      fireEvent.click(screen.getByRole("button", { name: "Cancelar este pedido" }));
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Cancelar mesmo" })); });
+      expect(recarregar).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("algo acabou: o Caixa, que não cancela daqui, lê a quem pedir; a gerência tem o botão no cartão", async () => {
@@ -246,7 +340,7 @@ describe("os agendados no quadro", () => {
     expect(screen.queryByRole("button", { name: "Saiu para entrega" })).toBeNull();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
     expect(supabase.calls.find((c) => c.rpc === "comecar_pedido_agendado").args[0].p_pedido_id).toBe(2);
-    expect(aviso).toHaveBeenCalledWith("Pedido 270421-002: em preparo, foi para a cozinha.", "ok");
+    expect(aviso).toHaveBeenCalledWith("Pedido 270421-002: em preparo, foi para a cozinha.", "ok", { chave: "comeco-2" });
   });
 
   it("quem o banco não deixa começar só vê", async () => {
