@@ -1548,3 +1548,31 @@ Um commit só, por cima do 83602a04.
 - `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
 - Sem banco: nenhuma migration nem cenário mudou; nada foi lido nem testado em produção.
 - Nenhum servidor Vite nem de teste foi aberto, e o espelho local não foi tocado.
+
+### Ajuste do integrador sobre o ajuste do aviso do agendado (revisão do fd55fe87)
+A revisão independente do fd55fe87 aprovou com dois pontos menores, os dois conferidos no código e corrigidos pelo
+integrador na própria branch de integração.
+
+1. **A janela de importar misturava dois formatos de número.** A função `plural` formata o total com o milhar de
+   pt-BR, e o número de marcados e o botão saíam crus: com 1.200 produtos, "1200 de 1.200 marcados" e "Importar
+   1200". Agora os dois números e o botão usam `formatarQuantidade`, da mesma `plural.js`.
+2. **A tela do Delivery diferenciava maiúsculas e o roteador não.** O React Router casa as rotas sem diferenciar
+   maiúsculas (o `caseSensitive` vem desligado), então `/app/Delivery` digitado na barra abre a tela do Delivery, mas
+   o `ehDaTelaDoDelivery` comparava o texto e dava falso, e a faixa voltava a entrar e sair a cada troca de aba. Agora
+   ele usa `matchPath` com a rota do Delivery, a mesma regra do roteador. O `aoAbrirPedido` continua comparando o
+   texto: em `/app/Delivery` ele leva para `/app/delivery`, que é a mesma tela, então não há o que corrigir ali.
+
+Critérios:
+
+75. Na janela de importar, com mil produtos ou mais, os dois números e o botão saem no mesmo formato: "1.200 de 1.200
+    marcados", "Importar 1.200", e, desmarcado um, "1.199 de 1.200 marcados" e "Importar 1.199". Prova:
+    `ModalImportar.test.jsx`, "com mil ou mais, os dois números e o botão usam o mesmo formato de milhar". Visto
+    falhando antes com "1200 de 1.200 marcados". O padrão de busca do teste passou a aceitar o ponto do milhar.
+76. Com o endereço `/app/Delivery`, a faixa segue a regra da tela do Delivery: o X numa aba não a põe ali, e a casca
+    fica no alto na ida e volta entre Pedidos e Cardápio, para o gerente, o administrador e o caixa com a permissão de
+    produtos. Prova: `ProvedorPedidosDelivery.faixaNaTelaDoDelivery.test.jsx`, "com o endereço digitado com
+    maiúscula, a tela do Delivery é a mesma, e a casca não pula". Visto falhando antes nos 3 cargos, com a faixa na
+    tela depois do X.
+
+Resíduo: o `NotaAssistenteXml.jsx`, que serviu de modelo, tem o mesmo número cru antes do total formatado ("1200 de
+1.200 itens vinculados"). Isso já existia antes e é de outro território; fica anotado aqui.

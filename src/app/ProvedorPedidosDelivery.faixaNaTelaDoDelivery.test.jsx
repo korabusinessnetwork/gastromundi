@@ -206,4 +206,18 @@ describe.each([
     expect(aviso()).toHaveTextContent("Pedido agendado atrasado");
     expect(alertarPedidosNovos).toHaveBeenCalledTimes(1);
   });
+
+  // O roteador abre /app/Delivery digitado na barra (as rotas não diferenciam
+  // maiúsculas), então a tela é a mesma, e a faixa segue a mesma regra.
+  it("com o endereço digitado com maiúscula, a tela do Delivery é a mesma, e a casca não pula", async () => {
+    ler([ATRASADO]);
+    await abrir("/app/Delivery");
+    await tocar(aba("Cardápio"));
+    await deixarParaDepois();
+    expect(faixa()).toBeNull();
+    expect(await trocarDeAbas(["Pedidos", "Cardápio"])).toEqual([
+      ["Pedidos", "no alto"],
+      ["Cardápio", "no alto"],
+    ]);
+  });
 });

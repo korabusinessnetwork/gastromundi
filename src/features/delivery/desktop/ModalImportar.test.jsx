@@ -10,7 +10,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import ModalImportar from "./ModalImportar";
 
 const produto = (id, name) => ({ id, name, category: "Lanches", price: 20 });
-const contagem = () => screen.getByText(/ de \d+ marcado/);
+const contagem = () => screen.getByText(/ de [\d.]+ marcado/);
 
 function abrir(candidatos) {
   render(<ModalImportar candidatos={candidatos} importando={false} onFechar={vi.fn()} onConfirmar={vi.fn()} />);
@@ -37,5 +37,15 @@ describe("a contagem do que vai ser importado concorda com o total", () => {
     fireEvent.click(screen.getAllByRole("checkbox")[1]);
     fireEvent.click(screen.getAllByRole("checkbox")[2]);
     expect(contagem()).toHaveTextContent(/^1 de 3 marcados$/);
+  });
+
+  it("com mil ou mais, os dois números e o botão usam o mesmo formato de milhar", () => {
+    abrir(Array.from({ length: 1200 }, (_, i) => produto(i + 1, `Produto ${i + 1}`)));
+    expect(contagem()).toHaveTextContent(/^1\.200 de 1\.200 marcados$/);
+    expect(screen.getByRole("button", { name: "Importar 1.200" })).toBeEnabled();
+
+    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+    expect(contagem()).toHaveTextContent(/^1\.199 de 1\.200 marcados$/);
+    expect(screen.getByRole("button", { name: "Importar 1.199" })).toBeEnabled();
   });
 });

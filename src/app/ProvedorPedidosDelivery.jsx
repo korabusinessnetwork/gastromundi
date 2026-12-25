@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { matchPath, useLocation, useNavigate } from "react-router-dom";
 import MODULOS from "@/constants/modulos";
 import { useSessao } from "@/context/AppContext";
 import { acessoAoDelivery } from "@/features/delivery/regras/acessoAoDelivery";
@@ -17,9 +17,13 @@ function ehDoPalm(caminho) {
   return caminho === "/palm" || caminho.startsWith("/palm/");
 }
 
-/** O caminho é da tela do Delivery do computador, em qualquer aba? */
+/**
+ * O caminho é da tela do Delivery do computador, em qualquer aba? Pela regra do
+ * próprio roteador, que não diferencia maiúsculas: /app/Delivery digitado na barra
+ * abre a mesma tela, e a faixa tem de saber disso.
+ */
 function ehDaTelaDoDelivery(caminho) {
-  return caminho === ROTA_DELIVERY || caminho.startsWith(`${ROTA_DELIVERY}/`);
+  return matchPath({ path: ROTA_DELIVERY, end: false }, caminho) !== null;
 }
 
 /**
