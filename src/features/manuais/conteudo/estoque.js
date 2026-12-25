@@ -172,6 +172,16 @@ export const MANUAIS = [
         ],
         dica: "A ficha serve para custo e conferência, e o custo por porção entra na margem dos produtos nos relatórios. Vender o prato baixa o próprio produto, e não os ingredientes da ficha. Quando uma nota de entrada muda o preço de um ingrediente, a própria importação da nota oferece atualizar o custo dos pratos.",
       },
+      {
+        titulo: "Saber quanto cobrar",
+        passos: [
+          "Embaixo do custo por porção, a ficha mostra o “Preço de hoje” do prato, quanto dele vai em ingrediente e o “Preço sugerido”. A conta muda enquanto você mexe nos ingredientes.",
+          "O preço sugerido é o que faz o ingrediente caber no custo máximo da loja, arredondado para cima.",
+          "Se faltar o custo de algum ingrediente, o sistema não sugere: diz qual falta.",
+          "Para mudar o preço, abra o produto em “Cadastro Produtos”: o mesmo quadro aparece embaixo do preço, com o botão de usar o valor sugerido. Ele só preenche o campo, e quem grava é o salvar.",
+        ],
+        dica: "A conta olha só os ingredientes. Aluguel, salário, gás, imposto e taxa da maquininha ficam por sua conta, e as opções e os complementos que o cliente escolhe também não entram. O preço é o de uma porção: quem vende a receita inteira, como uma pizza, põe rendimento 1.",
+      },
     ],
   },
   {

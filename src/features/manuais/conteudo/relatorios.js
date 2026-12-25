@@ -87,9 +87,18 @@ export const MANUAIS = [
           "Produtos com estoque baixo, com o nome dos primeiros da lista.",
           "Itens e vendas cancelados hoje, com o valor e quem cancelou. Os detalhes ficam em “Relatório”, na aba “Cancelamentos”.",
           "O certificado digital da nota fiscal, quando faltam 30 dias ou menos para vencer, ou quando já venceu.",
-          "Produtos com custo acima do limite, calculado pela ficha técnica. Toque no aviso para ver a lista com o custo de cada um.",
+          "Produtos com custo acima do limite, calculado pela ficha técnica. Toque no aviso para ver a lista, com o preço de hoje, o custo e quanto cobrar em cada um.",
           "Quando está tudo certo, aparece “Nada pedindo atenção agora.”",
         ],
+      },
+      {
+        titulo: "Acertar o preço de um produto com custo alto",
+        passos: [
+          "Toque no aviso dos produtos com custo acima do limite.",
+          "No produto, toque em “Mudar preço”. O preço sugerido já vem escrito, e você pode digitar outro.",
+          "Confira o preço de antes e o novo e confirme. Um produto de cada vez.",
+        ],
+        dica: "Quem muda o preço é a gerência com a permissão Cadastro de produtos. Se aparecer “Não deu para confirmar se o preço mudou”, confira a internet e toque de novo.",
       },
       {
         titulo: "Mudar o limite de custo",
