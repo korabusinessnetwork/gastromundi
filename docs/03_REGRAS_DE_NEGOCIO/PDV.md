@@ -120,16 +120,20 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
   cadastro desligado leva ao login com "Seu acesso a este estabelecimento foi desligado. Para voltar a entrar, fale com
   o administrador." O aviso fica até a pessoa tocar em "Entendi" e some quando a sessão termina: no Sair, na saída feita
   em outra aba e no próximo login. O F5 não apaga o aviso de cargo mudado (reteste 3 pela tela): ele fica guardado
-  nesta aba do navegador, só com a frase, o cargo novo e de quem é (nada de senha, token, e-mail ou permissão), e volta
-  depois do F5 para a mesma pessoa, no mesmo estabelecimento, com o mesmo cargo. Só o aviso que muda o cargo é guardado
+  nesta aba do navegador, só com o cargo novo e de quem é (nada de frase, senha, token, e-mail ou permissão), e volta
+  depois do F5 para a mesma pessoa, no mesmo estabelecimento, com o mesmo cargo. Depois do F5, com ou sem internet, ele
+  volta só com a frase do cargo, "Seu cargo mudou para Caixa." (segundo ajuste da revisão do reteste 3): o cargo diz se
+  essa frase ainda é verdade, mas o que saiu ou entrou no menu só a tela de antes do F5 confirmava, e o administrador
+  pode ter mudado as telas da pessoa antes do F5. Antes do F5, a frase continua inteira, e a renovação do login sem
+  mudança não a encurta. Só o aviso que muda o cargo é guardado
   (ajuste da revisão do reteste 3): o de telas mudadas sem mudar o cargo ("O administrador mudou o seu acesso.") fica só
   na tela, e o F5 o apaga, com o menu relido, porque o administrador pode ter desfeito a mudança antes do F5 e só o
   cargo não diz se a frase ainda é verdade. Quando ele toma o lugar do aviso de cargo na tela, o de cargo sai da aba
-  também. Se o cargo mudou de novo antes do F5, a frase guardada não volta, e vale o cargo relido. Outra pessoa que entra
+  também. Se o cargo mudou de novo antes do F5, o aviso guardado não volta, e vale o cargo relido. Outra pessoa que entra
   na mesma aba nunca vê o aviso de quem estava. Aberta sem internet (o aparelho desconectado ou o link do provedor caído,
   que volta sem o navegador avisar), a aba não relê o cadastro e segue com o cargo que tinha: o aviso guardado volta já
-  na abertura, se for dessa pessoa, desse estabelecimento e desse cargo. Quando a releitura vier (a internet que volta,
-  a renovação do login ou uma gravação recusada), ela confere o cargo e, se ele mudou de novo, troca o aviso pelo do
+  na abertura, também só com a frase do cargo, se for dessa pessoa, desse estabelecimento e desse cargo. Quando a
+  releitura vier (a internet que volta, a renovação do login ou uma gravação recusada), ela confere o cargo e, se ele mudou de novo, troca o aviso pelo do
   cargo novo. O aviso do cadastro desligado, que aparece na tela de login, não é
   guardado: a sessão já terminou, e a tela de login é de quem vier depois. Fica no alto da tela; quando outro aviso está ali, vai para o lugar livre mais perto:
   desce para baixo dos avisos do alto (o pedido novo do delivery, a internet que voltou, a carga que falhou) ou vai para

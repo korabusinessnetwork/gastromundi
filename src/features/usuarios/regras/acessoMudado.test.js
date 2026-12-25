@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { avisoDoAcessoMudado, ACESSO_DESLIGADO } from "./acessoMudado";
+import { avisoDoAcessoMudado, fraseDoCargoMudado, ACESSO_DESLIGADO } from "./acessoMudado";
 
 // Rodada 300: a releitura do próprio cadastro (rodada 297, g21) troca o cargo e
 // as telas de quem está logado. A tela seguinte diz por quê.
@@ -63,6 +63,48 @@ describe("o aviso de acesso mudado (rodada 300)", () => {
     for (const frase of frases) {
       expect(frase).not.toContain("—");
       expect(frase).toMatch(/\.$/);
+    }
+  });
+});
+
+// Segundo ajuste da revisão do reteste 3 (rodada 300): depois do F5, o aviso guardado
+// volta só com a frase do cargo, montada pelo cargo guardado. A parte do menu vem da
+// comparação com a tela de antes do F5, e só ela a confirmava (sonda R1).
+describe("a frase do cargo mudado, sozinha (segundo ajuste da revisão do reteste 3)", () => {
+  it("diz o cargo novo pelo nome que a tela usa", () => {
+    expect(fraseDoCargoMudado("caixa")).toBe("Seu cargo mudou para Caixa.");
+    expect(fraseDoCargoMudado("gerente")).toBe("Seu cargo mudou para Gerente.");
+    expect(fraseDoCargoMudado("admin")).toBe("Seu cargo mudou para Administrador.");
+    expect(fraseDoCargoMudado("garcom")).toBe("Seu cargo mudou para Garçom.");
+  });
+
+  it("cargo que o sistema não conhece não aparece cru: só diz que o cargo mudou", () => {
+    for (const cargo of ["estagiario", "", undefined, null, "toString", "__proto__"]) {
+      expect(fraseDoCargoMudado(cargo)).toBe("Seu cargo mudou.");
+    }
+  });
+
+  it("é o começo do aviso da tela quando o cargo muda: as duas frases nunca divergem", () => {
+    const casos = [
+      [ADMIN, GERENTE],
+      [GERENTE, CAIXA],
+      [CAIXA, GERENTE],
+      [GERENTE, { ...CAIXA, role: "estagiario" }],
+      [GERENTE, { ...CAIXA, permissions: GERENTE.permissions }],
+    ];
+    for (const [antes, depois] of casos) {
+      const frase = fraseDoCargoMudado(depois.role);
+      const naTela = avisoDoAcessoMudado(antes, depois);
+      expect(naTela === frase || naTela.startsWith(`${frase} `)).toBe(true);
+    }
+    // Sem telas mudadas, a frase da tela é só a do cargo.
+    expect(avisoDoAcessoMudado(GERENTE, { ...CAIXA, permissions: GERENTE.permissions })).toBe(fraseDoCargoMudado("caixa"));
+  });
+
+  it("segue as regras de escrita da tela", () => {
+    for (const cargo of ["caixa", "gerente", "admin", "garcom", "estagiario"]) {
+      expect(fraseDoCargoMudado(cargo)).not.toContain("—");
+      expect(fraseDoCargoMudado(cargo)).toMatch(/\.$/);
     }
   });
 });

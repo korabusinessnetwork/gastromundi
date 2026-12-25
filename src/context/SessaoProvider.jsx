@@ -230,10 +230,14 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // menu já inteiro, e só o cargo não diz se a frase ainda é verdade. Ele também tira
   // da aba o de cargo que estava ali: a aba guarda só o aviso de cargo que está na
   // tela, e a renovação seguinte não troca a frase da tela pela de antes.
+  // Segundo ajuste da revisão do reteste 3: a aba guarda só a conta, o estabelecimento
+  // e o cargo, sem a frase. O que volta dela depois do F5 é só a frase do cargo,
+  // montada pelo cargo guardado: a parte do menu vinha da comparação com a tela de
+  // antes do F5, e o administrador pode ter mudado as telas antes do F5 (sonda R1).
   const [avisoDeAcesso, setAvisoDeAcesso] = useState(null);
   const mostrarAvisoDeAcesso = (mensagem, quem, { mudouOCargo }) => {
     setAvisoDeAcesso(mensagem);
-    if (mudouOCargo) guardarAvisoDeAcesso({ ...quem, mensagem });
+    if (mudouOCargo) guardarAvisoDeAcesso(quem);
     else esquecerAvisoDeAcesso();
   };
   // O Entendi, o Sair e o login.
@@ -243,10 +247,12 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   };
   // A releitura do cadastro confirma o aviso guardado: o mesmo cargo o traz de
   // volta (ou o deixa como está); outro cargo, outra conta ou outro estabelecimento
-  // o tiram da aba.
+  // o tiram da aba. Volta só a frase do cargo, e só para a tela sem frase (a do F5):
+  // a frase que já está na tela é a mesma do aviso guardado, e antes do F5 é a inteira,
+  // que a renovação sem mudança não troca pela do cargo sozinha.
   const retomarAvisoGuardado = (quem) => {
-    const guardado = avisoDeAcessoQueVolta(quem);
-    if (guardado) setAvisoDeAcesso(guardado);
+    const doCargo = avisoDeAcessoQueVolta(quem);
+    if (doCargo) setAvisoDeAcesso((naTela) => naTela ?? doCargo);
   };
   // Ajuste da revisão do reteste 3, ponto 2: a abertura sem internet não relê o
   // cadastro, e a sessão segue com a conta e o cargo guardados na aba (kora_session).
@@ -517,7 +523,8 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
           // `at` novo quando é aba nova (aí é começo de sessão de verdade).
           if (!atualizarUsuarioSessao(userData)) saveSession(userData);
           // O F5 com o aviso de cargo mudado à vista: ele volta, se o cargo relido
-          // for o mesmo (reteste 3 pela tela da rodada 300).
+          // for o mesmo (reteste 3 pela tela da rodada 300), só com a frase do cargo
+          // (segundo ajuste da revisão do reteste 3).
           retomarAvisoGuardado({ conta: session.user.id, estabelecimento: tenantIdRef.current, cargo: userData.role });
           retomarTempoReal();
           await carregarRef.current();
