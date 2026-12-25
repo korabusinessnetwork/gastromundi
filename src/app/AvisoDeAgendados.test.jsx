@@ -7,6 +7,13 @@
 // deixa começar, com o botão ali mesmo.
 //
 // As permissões daqui são as padrão de cada cargo, e não uma inventada no teste.
+//
+// Integração com as rodadas 291 a 300 do QA de 24/12: a regra única do delivery
+// (regras/acessoAoDelivery.js) deu ao Caixa padrão a central inteira, pelo cargo,
+// e o aviso só dos agendados ficou para um cargo que comece o agendado e não leia
+// os pedidos, que hoje não existe. O comportamento do aviso é testado montado como
+// o provedor o monta nesse caso (MontagemDoProvedor); quem recebe o quê, pelo
+// provedor de verdade, no fim do arquivo.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, act, fireEvent, within } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, useLocation, useNavigate } from "react-router-dom";
@@ -36,6 +43,9 @@ import { setAppMock } from "@/test/mockApp";
 import { TENANT_DE_TESTE, tokenDe } from "@/test/sessaoDeTeste";
 import { retomarTempoReal } from "@/lib/dados/tempoReal";
 import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
+import { useSessao } from "@/context/AppContext";
+import { podeComecarAgendado } from "@/features/delivery/regras/agendamento";
+import AvisoDeAgendados from "./AvisoDeAgendados";
 import ProvedorPedidosDelivery from "./ProvedorPedidosDelivery";
 
 const supa = () => mockSupabase.atual;
@@ -77,18 +87,31 @@ function Tela() {
     </>
   );
 }
-async function abrir(caminho = "/app/pdv") {
+/** O aviso como o provedor o monta para quem começa o agendado e não lê os pedidos. */
+function MontagemDoProvedor({ children }) {
+  const { currentUser, moduloHabilitado, tenant } = useSessao();
+  const monta = Boolean(moduloHabilitado?.(MODULOS.DELIVERY)) && podeComecarAgendado(currentUser);
+  return (
+    <>
+      {monta && <AvisoDeAgendados key={currentUser.id} operador={currentUser.username} loja={tenant} />}
+      {children}
+    </>
+  );
+}
+async function abrirCom(Envolve, caminho) {
   await act(async () => {
     render(
       <MemoryRouter initialEntries={[caminho]}>
-        <ProvedorPedidosDelivery>
+        <Envolve>
           <Routes><Route path="*" element={<Tela />} /></Routes>
-        </ProvedorPedidosDelivery>
+        </Envolve>
       </MemoryRouter>,
     );
   });
   await passar(0);
 }
+const abrir = (caminho = "/app/pdv") => abrirCom(MontagemDoProvedor, caminho);
+const abrirNoProvedor = (caminho = "/app/pdv") => abrirCom(ProvedorPedidosDelivery, caminho);
 
 beforeEach(() => {
   retomarTempoReal();
@@ -101,8 +124,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-describe("o Caixa padrão, que não abre o Delivery", () => {
-  it("o cargo é mesmo o que vem sem o Delivery", () => {
+describe("o aviso só dos agendados, para quem começa e não abre o Delivery", () => {
+  it("o cargo do teste é o que vem sem a configuração do Delivery", () => {
     expect(getPermissions("caixa").produtos).toBe(false);
   });
 
@@ -560,18 +583,30 @@ describe("a resposta que se perdeu ao começar", () => {
   });
 });
 
-describe("quem mais recebe, e quem não", () => {
-  it("o gerente a quem o dono tirou o Delivery também começa pelo aviso", async () => {
+describe("quem recebe o quê, pelo provedor de verdade", () => {
+  it("o Caixa padrão lê os pedidos pelo cargo (rodada 291): ouve o agendado pela central, e o aviso só dos agendados não aparece", async () => {
+    banco([ATRASADO]);
+    await abrirNoProvedor();
+    expect(screen.getByText(/central ligada/)).toBeInTheDocument();
+    expect(som.alertarPedidosNovos).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /Ver pedido/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Começar o preparo" })).toBeNull();
+  });
+
+  it("o gerente a quem o dono tirou a configuração do Delivery também ouve pela central: quem decide é o cargo", async () => {
     entrar(pessoa("gerente", { produtos: false }));
     banco([ATRASADO]);
-    await abrir();
-    expect(comecar()).toBeInTheDocument();
+    await abrirNoProvedor();
+    expect(screen.getByText(/central ligada/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Ver pedido/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Começar o preparo" })).toBeNull();
   });
 
   it("quem abre o Delivery continua com o aviso de sempre, uma vez só", async () => {
     entrar(pessoa("caixa", { produtos: true }));
     banco([ATRASADO]);
-    await abrir();
+    await abrirNoProvedor();
     expect(som.alertarPedidosNovos).toHaveBeenCalledTimes(1);
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.getByRole("button", { name: /Ver pedido/ })).toBeInTheDocument();
@@ -585,7 +620,7 @@ describe("quem mais recebe, e quem não", () => {
   ])("%s: não lê nem avisa", async (_nome, preparar) => {
     preparar();
     banco([ATRASADO]);
-    await abrir();
+    await abrirNoProvedor();
     expect(leituras()).toBe(0);
     expect(som.alertarPedidosNovos).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -593,7 +628,7 @@ describe("quem mais recebe, e quem não", () => {
 
   it("quem sai leva o aviso junto, quem entra depois é avisado, e a tela de baixo não é remontada", async () => {
     banco([ATRASADO]);
-    await abrir();
+    await abrirNoProvedor();
     fireEvent.change(screen.getByLabelText("Busca"), { target: { value: "bolo" } });
     entrar(null);
     await tocar(screen.getByText("Outra tela"));

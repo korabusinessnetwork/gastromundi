@@ -38,12 +38,15 @@ const EM_PREPARO = agendado(4, "Davi", "2027-04-21T13:30:00Z", "2027-04-21T14:00
 
 let recarregar;
 let aviso;
-async function montar(pedidos, { isAdmin = true, role = "admin" } = {}) {
+// Quem está no sistema vem da sessão, e o que cada cargo pode, da regra única do
+// delivery (regras/acessoAoDelivery.js, rodada 291), como no quadro de verdade.
+async function montar(pedidos, { role = "admin" } = {}) {
   recarregar = vi.fn(async () => {});
   aviso = vi.fn();
+  setAppMock({ currentUser: { username: "dono", role, permissions: getPermissions(role) }, moduloHabilitado: () => true });
   const quadro = (lidos) => (
     <CentralPedidosDelivery.Provider value={{ lista: { pedidos: lidos, carregando: false, erro: null, recarregar }, avisados: [], registrarPainelAberto: () => () => {} }}>
-      <AbaPedidos isAdmin={isAdmin} aviso={aviso} currentUser={{ username: "dono", role, permissions: getPermissions(role) }} />
+      <AbaPedidos aviso={aviso} />
     </CentralPedidosDelivery.Provider>
   );
   let tela;
@@ -235,12 +238,12 @@ describe("os agendados no quadro", () => {
     const passar = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
     async function montarComAviso(pedidos) {
       recarregar = vi.fn(async () => {});
+      setAppMock({ currentUser: { username: "dono", role: "admin", permissions: getPermissions("admin") }, moduloHabilitado: () => true });
       function Tela({ lidos }) {
         const { notif, notify, fixos: lista, dispensar } = useNotification();
-        const usuario = { username: "dono", role: "admin", permissions: getPermissions("admin") };
         return (
           <CentralPedidosDelivery.Provider value={{ lista: { pedidos: lidos, carregando: false, erro: null, recarregar }, avisados: [], registrarPainelAberto: () => () => {} }}>
-            <AbaPedidos isAdmin aviso={notify} currentUser={usuario} />
+            <AbaPedidos aviso={notify} />
             <Notification notif={notif} fixos={lista} onDispensar={dispensar} />
           </CentralPedidosDelivery.Provider>
         );
@@ -322,7 +325,7 @@ describe("os agendados no quadro", () => {
 
   it("algo acabou: o Caixa, que não cancela daqui, lê a quem pedir; a gerência tem o botão no cartão", async () => {
     supabase.setRpcResult("comecar_pedido_agendado", { data: { ok: false, em_falta: ["Bolo"] }, error: null });
-    await montar([ATRASADO], { isAdmin: false, role: "caixa" });
+    await montar([ATRASADO], { role: "caixa" });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
     expect(screen.getByText(/Se o cliente desistir, peça para a gerência cancelar em Delivery, Pedidos\./)).toBeInTheDocument();
     cleanup();
@@ -333,18 +336,19 @@ describe("os agendados no quadro", () => {
     expect(screen.getByRole("button", { name: "Cancelar este pedido" })).toBeInTheDocument();
   });
 
-  it("o Caixa com o Delivery liberado começa daqui também, como o banco deixa; o resto continua da gerência", async () => {
+  it("o Caixa começa daqui também, como o banco deixa, e anda com o pedido (rodada 291); cancelar continua da gerência", async () => {
     supabase.setRpcResult("comecar_pedido_agendado", { data: { ok: true, ja_comecou: false }, error: null });
-    await montar([ATRASADO, EM_PREPARO], { isAdmin: false, role: "caixa" });
+    await montar([ATRASADO, EM_PREPARO], { role: "caixa" });
     expect(screen.queryByRole("button", { name: "Cancelar este pedido" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Saiu para entrega" })).toBeNull();
+    // O EM_PREPARO é de retirada: o botão dele é o da retirada.
+    expect(screen.getByRole("button", { name: "Pronto para retirar" })).toBeInTheDocument();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
     expect(supabase.calls.find((c) => c.rpc === "comecar_pedido_agendado").args[0].p_pedido_id).toBe(2);
     expect(aviso).toHaveBeenCalledWith("Pedido 270421-002: em preparo, foi para a cozinha.", "ok", { chave: "comeco-2" });
   });
 
   it("quem o banco não deixa começar só vê", async () => {
-    await montar([ATRASADO], { isAdmin: false, role: "garcom" });
+    await montar([ATRASADO], { role: "garcom" });
     expect(screen.queryByRole("button", { name: "Começar o preparo" })).toBeNull();
     expect(screen.getByText("11:30")).toBeInTheDocument();
   });
