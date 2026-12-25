@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/context/AppContext", async () => {
@@ -21,8 +21,10 @@ vi.mock("@/features/financeiro/dados/taxas", () => ({
 import { setAppMock } from "@/test/mockApp";
 import MeiosPagamentoTab from "./MeiosPagamentoTab";
 
+// `configLidaDe`: a configuração já veio do banco (rodada 300, a lista só se
+// edita depois da leitura).
 const montar = (role) => {
-  setAppMock({ currentUser: { id: 1, username: "ana", name: "Ana", role, permissions: {} } });
+  setAppMock({ currentUser: { id: 1, username: "ana", name: "Ana", role, permissions: {} }, configLidaDe: "t1" });
   render(<MeiosPagamentoTab sz={{ pad: 20, padSm: 12, gap: 12 }} />);
 };
 beforeEach(() => vi.clearAllMocks());
@@ -116,5 +118,97 @@ describe("MeiosPagamentoTab, vindo do atalho Cadastrar taxas do Financeiro", () 
     await screen.findByRole("button", { name: "Cadastrar taxa de Crédito" });
     expect(rolou).toEqual([]);
     expect(titulo()).not.toHaveFocus();
+  });
+});
+
+// Rodada 300, item 4 do reteste do QA: aberta pelo endereço (ou com F5), a aba
+// nascia antes da configuração chegar do banco e guardava a lista padrão uma
+// vez só. A forma personalizada ativa aparecia "Desativado", e o Salvar a tirava
+// das formas aceitas no caixa.
+describe("MeiosPagamentoTab, aberta antes da configuração chegar (rodada 300)", () => {
+  const ADMIN = { id: 1, username: "ana", name: "Ana", role: "admin", permissions: {} };
+  const VALE = { id: "custom_vale_1", label: "Vale refeição" };
+  const SZ = { pad: 20, padSm: 12, gap: 12 };
+  const antesDaCarga = (extra = {}) => setAppMock({
+    currentUser: ADMIN, loading: true, configLidaDe: null,
+    meiosPagamento: ["dinheiro", "credito", "debito", "pix"], metodosCustom: [], ...extra,
+  });
+  const depoisDaCarga = (extra = {}) => setAppMock({
+    currentUser: ADMIN, loading: false, configLidaDe: "t1",
+    meiosPagamento: ["dinheiro", "credito", "debito", "pix", VALE.id], metodosCustom: [VALE], ...extra,
+  });
+  // O cartão da forma: o nome dele junta o rótulo, a descrição e a situação.
+  const cartao = (nome) => screen.getByRole("button", { name: new RegExp(`^${nome}.*(Ativo|Desativado)$`) });
+
+  it("a forma personalizada ativa aparece Ativo assim que a configuração chega", () => {
+    antesDaCarga();
+    const { rerender } = render(<MeiosPagamentoTab sz={SZ} />);
+    depoisDaCarga();
+    rerender(<MeiosPagamentoTab sz={SZ} />);
+
+    expect(cartao("Vale refeição")).toHaveAttribute("aria-pressed", "true");
+    expect(within(cartao("Vale refeição")).getByText("Ativo")).toBeInTheDocument();
+  });
+
+  it("o Salvar depois da carga grava a forma personalizada junto", async () => {
+    const user = userEvent.setup();
+    antesDaCarga();
+    const { rerender } = render(<MeiosPagamentoTab sz={SZ} />);
+    const setMeiosPagamento = vi.fn(() => Promise.resolve({ error: null }));
+    depoisDaCarga({ setMeiosPagamento });
+    rerender(<MeiosPagamentoTab sz={SZ} />);
+
+    await user.click(screen.getByRole("button", { name: "Salvar Configurações" }));
+
+    expect(setMeiosPagamento).toHaveBeenCalledWith(expect.arrayContaining([VALE.id, "pix"]));
+  });
+
+  it("antes da carga nada se grava: o Salvar, as formas e a maquininha ficam travados", async () => {
+    const user = userEvent.setup();
+    const setMeiosPagamento = vi.fn(() => Promise.resolve({ error: null }));
+    const setMetodosTef = vi.fn();
+    antesDaCarga({ setMeiosPagamento, setMetodosTef });
+    render(<MeiosPagamentoTab sz={SZ} />);
+
+    expect(screen.getByText("Lendo as formas de pagamento salvas…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar Configurações" })).toBeDisabled();
+    expect(cartao("Pix")).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Adicionar/ })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: /^Crédito( · maquininha)?$/ }));
+    expect(setMetodosTef).not.toHaveBeenCalled();
+    expect(setMeiosPagamento).not.toHaveBeenCalled();
+  });
+
+  it("a leitura que falhou mantém tudo travado e diz por quê", () => {
+    antesDaCarga({ loading: false });
+    render(<MeiosPagamentoTab sz={SZ} />);
+
+    expect(screen.getByText(/Não deu para ler as formas de pagamento salvas\. Para não apagar nenhuma, a lista fica travada\. Recarregue a página para tentar de novo\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar Configurações" })).toBeDisabled();
+  });
+
+  it("a configuração lida de outro estabelecimento (outra conta entrou na aba) não destrava a lista", async () => {
+    const user = userEvent.setup();
+    const setMeiosPagamento = vi.fn(() => Promise.resolve({ error: null }));
+    depoisDaCarga({ configLidaDe: "t2", setMeiosPagamento });
+    render(<MeiosPagamentoTab sz={SZ} />);
+
+    expect(screen.getByRole("button", { name: "Salvar Configurações" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Salvar Configurações" }));
+    expect(setMeiosPagamento).not.toHaveBeenCalled();
+  });
+
+  it("o Salvar que o banco recusa não diz que salvou e mantém o que foi marcado", async () => {
+    const user = userEvent.setup();
+    const setMeiosPagamento = vi.fn(() => Promise.resolve({ error: { message: "TypeError: Failed to fetch" } }));
+    depoisDaCarga({ setMeiosPagamento });
+    render(<MeiosPagamentoTab sz={SZ} />);
+
+    await user.click(cartao("Pix"));
+    await user.click(screen.getByRole("button", { name: "Salvar Configurações" }));
+
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Não deu para salvar as formas de pagamento. Nada foi alterado, tente de novo."));
+    expect(screen.queryByText(/Configurações salvas/)).toBeNull();
+    expect(cartao("Pix")).toHaveAttribute("aria-pressed", "false");
   });
 });

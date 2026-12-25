@@ -5,6 +5,7 @@ import {
   listarCombos, listarSubprodutosAtivos, alterarSituacaoCombo, excluirCombo
 } from "@/features/cardapio/dados/combos";
 import { NADA_GRAVADO } from "@/features/cardapio/dados/gravacaoConferida";
+import { recusaDeAcesso } from "@/features/cardapio/regras/recusaDeAcesso";
 import { useCatalogo } from "@/context/AppContext";
 import {
   LuPlus, LuPencil, LuPackage, LuTrash2, LuTriangleAlert
@@ -14,7 +15,12 @@ import ModalCombo from "./combos/ModalCombo";
 import { fmtBRL } from "./combos/apoio";
 import { resumoDoCombo } from "@/features/cardapio/regras/composicaoDoCombo";
 
-export default function CombosView({ sz }) {
+/**
+ * `aoRecusarAcesso`: chamado quando o banco recusa uma gravação por acesso
+ * (rodada 300). A tela de Produtos passa a releitura do cadastro da sessão: quem
+ * perdeu o cargo em outro aparelho sai da tela com o aviso do cargo novo.
+ */
+export default function CombosView({ sz, aoRecusarAcesso }) {
   const { products } = useCatalogo();
   const [combos,      setCombos]      = useState([]);
   const [subprodutos, setSubprodutos] = useState([]);
@@ -60,6 +66,7 @@ export default function CombosView({ sz }) {
     setCombos(prev => prev.map(x => x.id === c.id ? { ...x, ativo: !x.ativo } : x));
     const { error } = await alterarSituacaoCombo(c.id, !c.ativo);
     if (error) {
+      if (recusaDeAcesso(error)) aoRecusarAcesso?.();
       setCombos(prev => prev.map(x => x.id === c.id ? { ...x, ativo: c.ativo } : x));
       setErroTela(error.code === NADA_GRAVADO ? error.message : "Não deu para mudar a situação do combo. Tente de novo.");
     }
@@ -74,6 +81,7 @@ export default function CombosView({ sz }) {
     setErroDelete("");
     const { error } = await excluirCombo(excluindo.id);
     if (error) {
+      if (recusaDeAcesso(error)) aoRecusarAcesso?.();
       setErroDelete(error.message ?? "Não foi possível excluir o combo.");
       setDeletando(false);
       return;
@@ -197,6 +205,7 @@ export default function CombosView({ sz }) {
           subprodutos={subprodutos}
           onClose={fecharModal}
           onSalvo={aoSalvar}
+          aoRecusarAcesso={aoRecusarAcesso}
           sz={sz}
         />
       )}

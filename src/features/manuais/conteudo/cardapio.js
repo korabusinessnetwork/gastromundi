@@ -33,6 +33,7 @@ export const MANUAIS = [
           "Mude o que precisar, como o preço ou a categoria, e toque em “Salvar Alterações”.",
           "O preço novo vale para os próximos lançamentos. O que já foi lançado numa comanda continua com o preço daquela hora.",
         ],
+        dica: "Se a tela disser “Nada foi gravado. Seu acesso pode ter mudado: saia do sistema e entre de novo.”, o seu cargo pode ter mudado em outro aparelho. O sistema confere o seu cadastro na hora e, se o cargo mudou mesmo, ajusta o menu e avisa no alto da tela.",
       },
       {
         titulo: "Comprar em uma unidade e estocar em outra",

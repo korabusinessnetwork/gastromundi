@@ -631,6 +631,23 @@
   font-weight: 600;
 }
 
+/* Rodada 300: a gravação recusada e a lista que ainda não veio do banco. */
+.meios-pagamento-tab__erro-salvar {
+  font-size: 16px;
+  color: var(--gm-red);
+  font-weight: 600;
+}
+
+.meios-pagamento-tab__aviso-leitura {
+  margin-bottom: var(--meios-pad-sm);
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 16px;
+  color: var(--gm-text);
+  background: color-mix(in srgb, var(--gm-warn) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gm-warn) 30%, transparent);
+}
+
 .meios-pagamento-tab__btn-salvar {
   padding: 12px 24px;
   border-radius: 10px;

@@ -137,7 +137,7 @@ export const MANUAIS = [
           "Toque no cartão de cada forma para deixar “Ativo” ou “Desativado”.",
           "Toque em “Salvar Configurações”.",
         ],
-        dica: "Precisa ficar pelo menos uma forma ativa. Só o Administrador muda as formas de pagamento.",
+        dica: "Precisa ficar pelo menos uma forma ativa. Só o Administrador muda as formas de pagamento. Logo depois de abrir a aba ou recarregar a página, os cartões ficam travados por um instante, com “Lendo as formas de pagamento salvas…”, até a lista chegar: assim nenhum Salvar apaga uma forma que já estava gravada. Se a leitura falhar, a tela pede para recarregar a página.",
       },
       {
         titulo: "Criar uma forma nova",

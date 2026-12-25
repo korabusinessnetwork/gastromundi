@@ -2249,7 +2249,9 @@ describe("ConsolePage, atalho para o cardápio do estabelecimento", () => {
     const card = screen.getByRole("link", { name: /Ver cardápio de Bar do Zé/i }).closest("li");
 
     expect(within(card).getByTitle("Trocar o layout deste estabelecimento")).toBeInTheDocument();
-    expect(within(card).getByTitle(/add-ons pagos deste estabelecimento/i)).toBeInTheDocument();
+    // Rodada 300: a nota fiscal vem no pacote (decisão 040), e o botão não chama mais os add-ons de pagos.
+    expect(within(card).getByTitle("Ligar ou desligar os add-ons deste estabelecimento. A nota fiscal já vem no pacote.")).toBeInTheDocument();
+    expect(within(card).queryByTitle(/pagos/i)).toBeNull();
   });
 });
 

@@ -519,3 +519,64 @@ describe("CombosView, editar não muda o preço do combo sem a pessoa mudar", ()
     expect(screen.getByLabelText(/preço fixo do combo/i)).toHaveValue("15");
   });
 });
+
+// Rodada 300, item 1: a recusa de acesso nos combos pede a releitura do
+// cadastro, como no Cadastro de Produtos. Quem perdeu o cargo em outro aparelho
+// sai da tela com o aviso do cargo novo, em vez de seguir tentando.
+describe("CombosView, recusa de acesso pede a releitura do cadastro (rodada 300)", () => {
+  it("o liga e desliga que não pega linha nenhuma pede a releitura", async () => {
+    mockSupabase.current.setTableResult("combos", { data: [COMBO], error: null });
+    mockSupabase.current.setTableResult("subprodutos", { data: [SUB], error: null });
+    const aoRecusarAcesso = vi.fn();
+    renderWithProviders(<CombosView sz={sz} aoRecusarAcesso={aoRecusarAcesso} />);
+    await screen.findByText("Combo X");
+    mockSupabase.current.setTableHandler("combos", ({ method }) => (method === "update" ? { data: [], error: null } : undefined));
+
+    await userEvent.setup().click(screen.getByText("Ativo"));
+
+    await waitFor(() => expect(aoRecusarAcesso).toHaveBeenCalledTimes(1));
+  });
+
+  it("a exclusão que não apaga linha nenhuma pede a releitura", async () => {
+    mockSupabase.current.setTableResult("combos", { data: [COMBO], error: null });
+    mockSupabase.current.setTableResult("subprodutos", { data: [SUB], error: null });
+    const aoRecusarAcesso = vi.fn();
+    renderWithProviders(<CombosView sz={sz} aoRecusarAcesso={aoRecusarAcesso} />);
+    await screen.findByText("Combo X");
+    mockSupabase.current.setTableHandler("combos", ({ method }) => (method === "delete" ? { data: [], error: null } : undefined));
+    const user = userEvent.setup();
+
+    await user.click(screen.getByTitle("Excluir combo"));
+    await user.click(screen.getByText("Sim, excluir"));
+
+    await waitFor(() => expect(aoRecusarAcesso).toHaveBeenCalledTimes(1));
+  });
+
+  it("o salvar recusado pela regra do banco pede a releitura; a falha de rede, não", async () => {
+    mockSupabase.current.setTableResult("combos", { data: [COMBO], error: null });
+    mockSupabase.current.setTableResult("subprodutos", { data: [SUB], error: null });
+    mockSupabase.current.setTableHandler("combo_subprodutos", ({ method }) =>
+      method === "select" ? { data: [{ id: 11, quantidade: 1, preco_customizado: null, subprodutos: SUB }], error: null } : undefined);
+    mockSupabase.current.setTableHandler("combo_produtos", ({ method }) =>
+      method === "select" ? { data: [], error: null } : undefined);
+    const aoRecusarAcesso = vi.fn();
+    renderWithProviders(<CombosView sz={sz} aoRecusarAcesso={aoRecusarAcesso} />);
+    await screen.findByText("Combo X");
+    const user = userEvent.setup();
+    await user.click(screen.getByTitle("Editar combo"));
+    await screen.findByText(SUB.nome);
+
+    mockSupabase.current.setRpcError("salvar_combo", { message: "TypeError: Failed to fetch" });
+    await user.click(screen.getByRole("button", { name: /salvar alterações/i }));
+    await screen.findByText(/não deu para salvar o combo/i);
+    expect(aoRecusarAcesso).not.toHaveBeenCalled();
+
+    mockSupabase.current.setRpcError("salvar_combo", {
+      code: "P0002",
+      message: "Este combo não existe mais, ou seu usuário não pode alterá-lo.",
+    });
+    await user.click(screen.getByRole("button", { name: /salvar alterações/i }));
+    await screen.findByText(/este combo não existe mais/i);
+    expect(aoRecusarAcesso).toHaveBeenCalledTimes(1);
+  });
+});

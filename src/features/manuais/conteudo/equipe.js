@@ -98,6 +98,16 @@ export const MANUAIS = [
         dica: "Algumas telas também dependem do plano. Tela fora do plano aparece no menu com um ícone de brilho e, ao tocar, explica como habilitar.",
       },
       {
+        titulo: "Quando o cargo muda com o sistema aberto",
+        passos: [
+          "A mudança de cargo ou de acesso feita pelo Administrador chega a quem está com o sistema aberto em outro aparelho na renovação do login, que acontece sozinha de hora em hora, ou quando o sistema recusa uma gravação em Usuários ou no Cadastro de Produtos.",
+          "Nessa hora o menu passa a ser o do cargo novo. Quem estava numa tela que saiu do menu vai para a primeira tela que o cargo abre, e um aviso no alto diz o nome do cargo novo e que algumas telas saíram do menu.",
+          "Toque em “Entendi” para tirar o aviso.",
+          "Quem foi desligado volta para a tela de entrada, com o aviso de que o acesso a este estabelecimento foi desligado.",
+        ],
+        dica: "Quando o Administrador muda só os acessos de alguém, sem mudar o cargo, o aviso diz que o administrador mudou o acesso.",
+      },
+      {
         titulo: "Onde conferir",
         passos: [
           "Em “Configurações”, aba “Usuários”, o quadro “Guia de Cargos e Permissões” resume cada cargo.",
