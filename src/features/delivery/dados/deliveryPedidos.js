@@ -1069,8 +1069,16 @@ export async function avancarPedido(pedido, operador) {
  * cardápio desde que ele foi feito, o banco não começa e devolve os nomes; a
  * tela mostra, e a pessoa decide (`mesmoAssim`). Nunca lança.
  *
- * @param {{id: string, numero?: string}} pedido
- * @param {{mesmoAssim?: boolean, operador?: string}} [opcoes]
+ * O registro em operator_logs tem a forma da troca de etapa de sempre
+ * (atualizarStatusPedido): a frase "Pedido 261225-005: Agendado para Em
+ * preparo", o nome e o cargo de quem tocou, e o pedido, de e para (reteste 3
+ * pela tela da rodada 298: antes ia sem a frase, o nome e o cargo, e o
+ * Histórico de ações mostrava o código cru).
+ *
+ * @param {{id: string, numero?: string, tipo_entrega?: string}} pedido
+ * @param {{mesmoAssim?: boolean, operador?: string|{username?: string, name?: string, role?: string}}} [opcoes]
+ *   `operador`: o usuário da sessão inteiro (ou o login em texto, como era); vai
+ *   para o registro (quemOpera)
  * @returns {Promise<{emFalta: string[], jaComecou: boolean, error: object|null}>}
  *   começou quando não há erro nem nada em falta; `jaComecou` quando foi outro
  *   aparelho
@@ -1087,9 +1095,20 @@ export async function comecarPedidoAgendado(pedido, { mesmoAssim = false, operad
     const emFalta = Array.isArray(data?.em_falta) ? data.em_falta : [];
     if (emFalta.length > 0) return { emFalta, jaComecou: false, error: null };
     if (!data?.ok) return falhou(new Error("Resposta inesperada do servidor."));
-    // Auditoria da transição, como nas outras (fire-and-forget).
+    // Auditoria da transição, como nas outras (fire-and-forget). O banco só
+    // começa o que está agendado, então a troca é sempre de "agendado".
     if (!data.ja_comecou) {
-      logAction(operador, "delivery:status", { pedido_id: pedido.id, numero: pedido.numero ?? null, para: "em_preparo" });
+      const quem = quemOpera(operador);
+      const numero = pedido.numero ?? null;
+      logAction(quem.id, "delivery:status", {
+        msg: fraseDaTrocaDeEtapa({ numero, de: STATUS_AGENDADO, para: "em_preparo", tipoEntrega: pedido.tipo_entrega }),
+        name: quem.name,
+        role: quem.role,
+        pedido_id: pedido.id,
+        numero,
+        de: STATUS_AGENDADO,
+        para: "em_preparo",
+      });
     }
     return { emFalta: [], jaComecou: Boolean(data.ja_comecou), error: null };
   } catch (error) {

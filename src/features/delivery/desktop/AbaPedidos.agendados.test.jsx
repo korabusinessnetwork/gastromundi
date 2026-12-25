@@ -43,7 +43,7 @@ let aviso;
 async function montar(pedidos, { role = "admin" } = {}) {
   recarregar = vi.fn(async () => {});
   aviso = vi.fn();
-  setAppMock({ currentUser: { username: "dono", role, permissions: getPermissions(role) }, moduloHabilitado: () => true });
+  setAppMock({ currentUser: { username: "dono", name: "Dona Lia", role, permissions: getPermissions(role) }, moduloHabilitado: () => true });
   const quadro = (lidos) => (
     <CentralPedidosDelivery.Provider value={{ lista: { pedidos: lidos, carregando: false, erro: null, recarregar }, avisados: [], registrarPainelAberto: () => () => {} }}>
       <AbaPedidos aviso={aviso} />
@@ -112,6 +112,29 @@ describe("os agendados no quadro", () => {
     expect(supabase.calls.find((c) => c.rpc === "comecar_pedido_agendado").args[0]).toEqual({ p_pedido_id: 2, p_mesmo_assim: false });
     expect(aviso).toHaveBeenCalledWith("Pedido 270421-002: em preparo, foi para a cozinha.", "ok", { chave: "comeco-2" });
     expect(recarregar).toHaveBeenCalled();
+  });
+
+  // Reteste 3 pela tela (rodada 298): no Histórico de ações, o Começar o preparo
+  // saía como "caixa-delivery, cargo vazio, delivery:status". O quadro passava só
+  // o login, e o registro não tinha a frase.
+  it("começar fica no Histórico de ações como a troca de sempre, com o nome e o cargo de quem tocou", async () => {
+    supabase.setRpcResult("comecar_pedido_agendado", { data: { ok: true, ja_comecou: false }, error: null });
+    await montar([ATRASADO], { role: "caixa" });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    const registros = supabase.calls.filter((c) => c.table === "operator_logs" && c.method === "insert").map((c) => c.args[0]);
+    expect(registros).toEqual([{
+      operator_id: "dono",
+      action_type: "delivery:status",
+      payload: {
+        msg: "Pedido 270421-002: Agendado para Em preparo",
+        name: "Dona Lia",
+        role: "caixa",
+        pedido_id: 2,
+        numero: "270421-002",
+        de: "agendado",
+        para: "em_preparo",
+      },
+    }]);
   });
 
   it("com a confirmação no WhatsApp ligada, abre a mensagem com a hora marcada", async () => {

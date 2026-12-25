@@ -351,7 +351,7 @@ export default function AbaPedidos({ ehAddon, aviso, entregadores = [] }) {
                           onAvancar={() => avancar(p)}
                           onCancelar={() => cancelar(p)}
                           onAtribuirEntregador={atribuir}
-                          operador={currentUser?.username}
+                          operador={currentUser}
                           onComecou={(r) => aoComecar(p, r)}
                           onErroAoComecar={(mensagem, error) => aoFalharAoComecar(p, mensagem, error)}
                         />

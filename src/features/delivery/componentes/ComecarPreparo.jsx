@@ -20,7 +20,8 @@ const CEDO_DEMAIS_MIN = 15;
  *
  * @param {object} props
  * @param {object} props.pedido
- * @param {string} [props.operador] login de quem toca, para o registro
+ * @param {{username?: string, name?: string, role?: string}} [props.operador] quem toca,
+ *   inteiro: o login, o nome e o cargo vão para o registro (reteste 3 pela tela, rodada 298)
  * @param {boolean} [props.podeCancelar] esta pessoa cancela o pedido desta tela. Quem
  *   não cancela lê a quem pedir, quando algo acabou e o cliente pode desistir
  * @param {(r: {jaComecou: boolean}) => void} props.onComecou

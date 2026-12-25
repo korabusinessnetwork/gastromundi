@@ -487,7 +487,7 @@ export default function DeliveryModulo({ onVoltar }) {
                   onPedirCancelar={() => pedirCancelar(pedido)}
                   onConfirmarCancelar={() => confirmarCancelar(pedido)}
                   onVoltarCancelar={voltarCancelar}
-                  operador={currentUser?.username}
+                  operador={currentUser}
                   onComecou={(r) => aoComecar(pedido, r)}
                   onErroAoComecar={(texto, error) => aoFalharAoComecar(pedido, texto, error)}
                 />
