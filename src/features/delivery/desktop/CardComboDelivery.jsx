@@ -2,6 +2,18 @@ import { LuPencil, LuLayers } from "react-icons/lu";
 import { formatarReais } from "@/features/delivery/deliveryAdmin";
 import { srcDaFoto } from "@/features/delivery/regras/fotoDoDelivery";
 
+// O que a chave diz ao passar o mouse. Travada (quem não é da gerência, que o
+// banco recusa), ela diz de quem é a decisão, sem convidar a clicar (rodada
+// 298, reteste do QA).
+function tituloDaChave({ noSite, ligado, foraDoSite, podeMudar }) {
+  if (noSite) return podeMudar ? "Está no cardápio online. Clique para tirar do ar só do site." : "Está no cardápio online. Só a gerência tira do site.";
+  if (ligado) {
+    const fim = podeMudar ? "Clique para tirar do ar só do site." : "Só a gerência muda esta chave.";
+    return `Ligado, mas fora do cardápio online. ${foraDoSite ?? ""} ${fim}`.replace(/\s+/g, " ");
+  }
+  return podeMudar ? "Fora do cardápio online. Clique para voltar a oferecer." : "Fora do cardápio online. Só a gerência volta a oferecer.";
+}
+
 // Card do combo no painel do delivery. Mesmo desenho do card de produto
 // (CardProduto): a chave do site ao lado do nome, porque tirar do ar é a
 // ação mais frequente, e o editar embaixo. Não tem "remover": o combo é do
@@ -34,11 +46,7 @@ export default function CardComboDelivery({ combo, situacao, isAdmin, salvando, 
               role="switch"
               aria-checked={chave}
               aria-label={`Oferecer ${combo.nome} no cardápio online`}
-              title={noSite
-                ? "Está no cardápio online. Clique para tirar do ar só do site."
-                : chave
-                  ? `Ligado, mas fora do cardápio online. ${foraDoSite ?? ""} Clique para tirar do ar só do site.`.trim()
-                  : "Fora do cardápio online. Clique para voltar a oferecer."}
+              title={tituloDaChave({ noSite, ligado: chave, foraDoSite, podeMudar: isAdmin })}
               className={`delivery-view__disp delivery-view__disp--compacto delivery-view__disp--${chave ? "on" : "off"}`}
             >
               <span className="delivery-view__disp-trilho" aria-hidden="true">

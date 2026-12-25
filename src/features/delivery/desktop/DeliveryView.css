@@ -1032,10 +1032,33 @@
   color: var(--gm-text);
   margin-top: 2px;
 }
+/* A linha quebra: com a confirmação de cancelar aberta, ela desce para uma
+   linha própria em vez de empurrar o "Voltar" para fora do cartão (rodada 298,
+   reteste do QA: 348 px de botões numa coluna de 312 px úteis, que encolhe
+   até 216 px). */
 .delivery-view__pedido-acoes {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 6px;
+}
+/* "Cancelar mesmo" e "Voltar": a linha inteira, cada um com a largura do
+   próprio texto e o que sobra dividido entre os dois (com metade para cada,
+   "Cancelar mesmo" quebrava em duas linhas na coluna de 280 px). Sem largura
+   mínima e com o texto podendo quebrar, os dois cabem no cartão em qualquer
+   largura da coluna (240 a 340 px) e com a fonte que o estabelecimento
+   escolher. */
+.delivery-view__pedido-confirmar {
+  display: flex;
+  flex: 1 1 100%;
+  gap: 8px;
+}
+.delivery-view__pedido-confirmar > .delivery-view__btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
 }
 /* Ação principal do cartão: pintada com a cor da etapa atual, ocupando a
    linha — é a "próxima ação óbvia" do Princípio nº 1.

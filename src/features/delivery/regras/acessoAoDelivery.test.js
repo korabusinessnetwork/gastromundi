@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
+import { ultimaDefinicaoDe } from "@/test/migracoes";
 import MODULOS from "@/constants/modulos";
 import { getPermissions } from "@/constants/roles";
 import { mudarEntregadorDoPedido, acessoAoDelivery, CARGOS_DOS_PEDIDOS, CARGOS_QUE_CANCELAM } from "./acessoAoDelivery";
@@ -154,5 +155,35 @@ describe("mudarEntregadorDoPedido, até quando cada um troca quem leva", () => {
     expect(mudarEntregadorDoPedido(gerente, { status: "cancelado" })).toBe(false);
     expect(mudarEntregadorDoPedido(acessoAoDelivery({ role: "garcom", permissions: {} }, true), { status: "recebido" })).toBe(false);
     expect(mudarEntregadorDoPedido(caixa, null)).toBe(false);
+  });
+});
+
+// Rodada 298 (reteste do QA de 24/12/2026): o cartão da retirada oferecia
+// escolher entregador, a regra deixava, e o banco gravava entregador e corrida
+// num pedido que o cliente busca no balcão. Retirada não tem entregador nem
+// corrida (DELIVERY.md, Como receber).
+describe("mudarEntregadorDoPedido, a retirada não tem entregador", () => {
+  const caixa = acessoAoDelivery({ role: "caixa", permissions: {} }, true);
+  const gerente = acessoAoDelivery({ role: "gerente", permissions: { produtos: true } }, true);
+
+  it("ninguém escolhe entregador na retirada, em etapa nenhuma", () => {
+    for (const status of ["recebido", "em_preparo", "saiu_entrega", "entregue"]) {
+      expect(mudarEntregadorDoPedido(caixa, { status, tipo_entrega: "retirada" }), status).toBe(false);
+      expect(mudarEntregadorDoPedido(gerente, { status, tipo_entrega: "retirada" }), status).toBe(false);
+    }
+  });
+
+  it("a entrega segue como era, e o pedido antigo sem o tipo conta como entrega", () => {
+    expect(mudarEntregadorDoPedido(caixa, { status: "em_preparo", tipo_entrega: "entrega" })).toBe(true);
+    expect(mudarEntregadorDoPedido(caixa, { status: "em_preparo" })).toBe(true);
+  });
+
+  it("o banco também recusa: o gatilho do painel não deixa pôr entregador nem corrida na retirada", () => {
+    const sql = ultimaDefinicaoDe("delivery_pedido_so_operacao").replace(/--.*$/gm, "");
+    const inicio = sql.lastIndexOf("CREATE OR REPLACE FUNCTION public.delivery_pedido_so_operacao(");
+    const corpo = sql.slice(inicio, sql.indexOf("\n$$;", inicio));
+    expect(corpo).toMatch(/NEW\.tipo_entrega = 'retirada'/);
+    expect(corpo).toMatch(/NEW\.entregador_id IS NOT NULL OR NEW\.valor_entregador IS NOT NULL/);
+    expect(corpo).toMatch(/Pedido de retirada não tem entregador/);
   });
 });

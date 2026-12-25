@@ -217,3 +217,34 @@ describe("idsAPagarDoEntregador", () => {
     expect(idsAPagarDoEntregador(mistos, "1")).toEqual(["10"]);
   });
 });
+
+// Rodada 298 (reteste do QA de 24/12/2026): escolher entregador num pedido de
+// retirada gravava a corrida, e o Pagamento passava a contar a retirada no "A
+// pagar" (Carlos Moto, 3 entregues e R$ 18,00 viraram 4 e R$ 24,00). Retirada
+// não tem entregador nem corrida (DELIVERY.md, Como receber). Nem o dado antigo
+// que já tenha entregador entra no pagamento.
+describe("pagamento do entregador sem retirada", () => {
+  const entregadores = [{ id: "e1", nome: "Carlos Moto" }];
+  const pedidos = [
+    { id: "p1", entregador_id: "e1", status: "entregue", valor_entregador: 6, tipo_entrega: "entrega" },
+    { id: "p2", entregador_id: "e1", status: "entregue", valor_entregador: 6 },
+    { id: "p3", entregador_id: "e1", status: "entregue", valor_entregador: 6, tipo_entrega: "retirada" },
+    { id: "p4", entregador_id: "e1", status: "saiu_entrega", valor_entregador: 6, tipo_entrega: "retirada" },
+  ];
+
+  it("a retirada com entregador gravado não entra nos entregues, no em rota nem no A pagar", () => {
+    const r = calcularFechamento(pedidos, entregadores);
+    expect(r.linhas).toEqual([expect.objectContaining({ nome: "Carlos Moto", entregues: 2, emRota: 0, totalPagar: 12, aPagar: 12 })]);
+    expect(r.totalAPagar).toBe(12);
+  });
+
+  it("o entregador que só tem retirada não aparece no pagamento", () => {
+    const r = calcularFechamento([pedidos[2], pedidos[3]], entregadores);
+    expect(r.linhas).toEqual([]);
+    expect(r.totalGeral).toBe(0);
+  });
+
+  it("o botão Pagar não marca a retirada como paga", () => {
+    expect(idsAPagarDoEntregador(pedidos, "e1")).toEqual(["p1", "p2"]);
+  });
+});

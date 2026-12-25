@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { intervaloPeriodo } from "@/utils/datas";
 import { formatarReais } from "@/lib/dinheiro";
-import { listarPedidosDelivery, formatarFormaPagamento } from "@/features/delivery/dados/deliveryPedidos";
-import {
-  compararOrigens, resumoDelivery, agruparPorBairro,
-  agruparPorFormaPagamento, tempoMedioEntregaMin,
-} from "@/features/relatorios/regras/relatorioDelivery";
+import { listarPedidosDelivery, listarVendasCanceladasDoDelivery, formatarFormaPagamento } from "@/features/delivery/dados/deliveryPedidos";
+import { compararOrigens, operacaoDoDelivery } from "@/features/relatorios/regras/relatorioDelivery";
 import {
   LuStore, LuBike, LuBanknote, LuReceipt, LuChartBar,
   LuMapPin, LuClock, LuTruck, LuCircleX, LuCircleAlert,
@@ -25,24 +22,51 @@ import "./DeliveryReport.css";
  * operação da entrega sai de `delivery_pedidos`, o histórico próprio do
  * delivery. As duas listas são recortadas pelo MESMO período escolhido
  * no topo da tela.
+ *
+ * O pedido entregue cuja venda foi cancelada no caixa sai da operação do
+ * delivery, dos bairros e das formas de pagamento, como sai do cartão de
+ * comparação e do Fechamento do delivery (rodada 298). As vendas canceladas
+ * são lidas como no Fechamento: só as dos pedidos entregues lidos.
  */
 export default function DeliveryReport({ vendas, periodo, customInicio, customFim, onExportar }) {
   const [pedidos, setPedidos] = useState([]);
+  const [vendasCanceladas, setVendasCanceladas] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState(null);
+  // "Tentar de novo" soma uma tentativa, e a leitura roda outra vez.
+  const [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
     let vivo = true;
     setCarregando(true);
     setErro(null);
-    listarPedidosDelivery().then(({ data, error }) => {
+    (async () => {
+      const lidos = await listarPedidosDelivery();
+      if (!vivo) return;
+      if (lidos.error) {
+        setCarregando(false);
+        setErro("Não foi possível carregar os pedidos de delivery agora.");
+        return;
+      }
+      const lista = lidos.data ?? [];
+      // Todos os entregues lidos, e não só os do período: trocar o período no
+      // topo não relê nada, e a venda cancelada tem de continuar fora.
+      const entregues = lista.filter((p) => p?.status === "entregue").map((p) => p.id);
+      const canceladas = await listarVendasCanceladasDoDelivery(entregues);
       if (!vivo) return;
       setCarregando(false);
-      if (error) { setErro("Não foi possível carregar os pedidos de delivery agora."); return; }
-      setPedidos(data ?? []);
-    });
+      if (canceladas.error) {
+        // Sem saber o que foi desfeito no caixa, a operação não é mostrada:
+        // somar a venda cancelada como faturamento é o defeito que esta
+        // leitura existe para evitar.
+        setErro("Não foi possível conferir as vendas canceladas no caixa agora. Os números do delivery ficam de fora até carregar.");
+        return;
+      }
+      setPedidos(lista);
+      setVendasCanceladas(canceladas.data ?? []);
+    })();
     return () => { vivo = false; };
-  }, []);
+  }, [tentativa]);
 
   const { ini, fim } = useMemo(
     () => intervaloPeriodo(periodo, customInicio, customFim),
@@ -65,27 +89,43 @@ export default function DeliveryReport({ vendas, periodo, customInicio, customFi
   );
 
   const comparacao = useMemo(() => compararOrigens(vendasPeriodo), [vendasPeriodo]);
-  const resumo = useMemo(() => resumoDelivery(pedidosPeriodo), [pedidosPeriodo]);
-  const bairros = useMemo(() => agruparPorBairro(pedidosPeriodo), [pedidosPeriodo]);
-  const pagamentos = useMemo(() => agruparPorFormaPagamento(pedidosPeriodo), [pedidosPeriodo]);
-  const tempoMedio = useMemo(() => tempoMedioEntregaMin(pedidosPeriodo), [pedidosPeriodo]);
+  const operacao = useMemo(
+    () => operacaoDoDelivery(pedidosPeriodo, vendasCanceladas),
+    [pedidosPeriodo, vendasCanceladas],
+  );
+  const { resumo, bairros, pagamentos, tempoMedio } = operacao;
+  const foraPorVendaCancelada = operacao.vendasCanceladas.length;
 
   // Quem chama monta o PDF/planilha: aqui só entregamos as linhas prontas.
+  // Lendo, ou com a leitura falhando, não há número certo do delivery: null faz
+  // a exportação não montar arquivo, em vez de sair com o resumo zerado
+  // (ajuste 1 da revisão da rodada 298).
   useEffect(() => {
+    if (carregando || erro) {
+      onExportar?.(null);
+      return;
+    }
     onExportar?.({ comparacao, resumo, bairros, pagamentos, tempoMedio });
-  }, [onExportar, comparacao, resumo, bairros, pagamentos, tempoMedio]);
+  }, [onExportar, carregando, erro, comparacao, resumo, bairros, pagamentos, tempoMedio]);
 
   if (carregando) {
     return <div className="delivery-report__estado">Carregando o movimento do delivery...</div>;
   }
 
-  const semMovimento = comparacao.vendas === 0 && resumo.pedidos === 0;
+  // Com a leitura falhando, os números do delivery não são mostrados, nem
+  // zerados: zero ali seria um número falso. A comparação, que vem das vendas,
+  // continua (rodada 298).
+  const semMovimento = !erro && comparacao.vendas === 0 && resumo.pedidos === 0;
 
   return (
     <div className="delivery-report">
       {erro && (
-        <div className="delivery-report__erro">
-          <LuCircleAlert size={16} /> {erro}
+        <div className="delivery-report__erro" role="alert">
+          <LuCircleAlert size={16} />
+          <span className="delivery-report__erro-texto">{erro}</span>
+          <button type="button" className="delivery-report__tentar" onClick={() => setTentativa((t) => t + 1)}>
+            Tentar de novo
+          </button>
         </div>
       )}
 
@@ -136,43 +176,54 @@ export default function DeliveryReport({ vendas, periodo, customInicio, customFi
             </div>
           </section>
 
-          {/* ── O delivery por dentro ── */}
-          <section>
-            <h3 className="delivery-report__secao">Operação do delivery</h3>
-            <div className="delivery-report__kpis">
-              <Kpi label="Pedidos"            valor={resumo.pedidos}                       Icon={LuReceipt}  cor="var(--gm-blue)" />
-              <Kpi label="Entregues"          valor={resumo.entregues}                     Icon={LuTruck}    cor="var(--gm-green)" />
-              <Kpi label="Em andamento"       valor={resumo.emAndamento}                   Icon={LuClock}    cor="var(--gm-warn)" />
-              <Kpi label="Cancelados"         valor={resumo.cancelados}                    Icon={LuCircleX}  cor="var(--gm-red)" />
-              <Kpi label="Faturamento"        valor={formatarReais(resumo.faturamento)}    Icon={LuBanknote} cor="var(--gm-green)" />
-              <Kpi label="Taxas de entrega"   valor={formatarReais(resumo.taxaEntrega)}    Icon={LuBike}     cor="var(--gm-accent)" />
-              <Kpi label="Ticket médio"       valor={formatarReais(resumo.ticket)}         Icon={LuChartBar} cor="var(--gm-accent)" />
-              <Kpi
-                label="Tempo até entregar"
-                valor={tempoMedio == null ? "—" : `${Math.round(tempoMedio)} min`}
-                Icon={LuClock}
-                cor="var(--gm-muted)"
-              />
-            </div>
-          </section>
+          {/* ── O delivery por dentro, que só aparece com a leitura certa ── */}
+          {!erro && (
+            <>
+              <section>
+                <h3 className="delivery-report__secao">Operação do delivery</h3>
+                <div className="delivery-report__kpis">
+                  <Kpi label="Pedidos"            valor={resumo.pedidos}                       Icon={LuReceipt}  cor="var(--gm-blue)" />
+                  <Kpi label="Entregues"          valor={resumo.entregues}                     Icon={LuTruck}    cor="var(--gm-green)" />
+                  <Kpi label="Em andamento"       valor={resumo.emAndamento}                   Icon={LuClock}    cor="var(--gm-warn)" />
+                  <Kpi label="Cancelados"         valor={resumo.cancelados}                    Icon={LuCircleX}  cor="var(--gm-red)" />
+                  <Kpi label="Faturamento"        valor={formatarReais(resumo.faturamento)}    Icon={LuBanknote} cor="var(--gm-green)" />
+                  <Kpi label="Taxas de entrega"   valor={formatarReais(resumo.taxaEntrega)}    Icon={LuBike}     cor="var(--gm-accent)" />
+                  <Kpi label="Ticket médio"       valor={formatarReais(resumo.ticket)}         Icon={LuChartBar} cor="var(--gm-accent)" />
+                  <Kpi
+                    label="Tempo até entregar"
+                    valor={tempoMedio == null ? "—" : `${Math.round(tempoMedio)} min`}
+                    Icon={LuClock}
+                    cor="var(--gm-muted)"
+                  />
+                </div>
+                {foraPorVendaCancelada > 0 && (
+                  <p className="delivery-report__nota" role="note">
+                    Fora destas contas: {foraPorVendaCancelada}{" "}
+                    {foraPorVendaCancelada === 1 ? "pedido entregue" : "pedidos entregues"} com a venda cancelada no caixa
+                    ({formatarReais(operacao.valorVendasCanceladas)}).
+                  </p>
+                )}
+              </section>
 
-          {/* ── Onde vende e como paga ── */}
-          <div className="delivery-report__colunas">
-            <section>
-              <h3 className="delivery-report__secao"><LuMapPin size={14} /> Bairros que mais pedem</h3>
-              <Ranking linhas={bairros} vazio="Nenhum pedido de entrega no período." />
-            </section>
-            <section>
-              <h3 className="delivery-report__secao"><LuBanknote size={14} /> Como o delivery paga</h3>
-              {/* O delivery tem vocabulário próprio de pagamento
-                  ("Cartão na entrega"); o rotuloMetodo do PDV não conhece
-                  "cartao" e mostraria o código cru. */}
-              <Ranking
-                linhas={pagamentos.map((l) => ({ ...l, nome: formatarFormaPagamento(l.nome) }))}
-                vazio="Nenhum pagamento registrado no período."
-              />
-            </section>
-          </div>
+              {/* ── Onde vende e como paga ── */}
+              <div className="delivery-report__colunas">
+                <section>
+                  <h3 className="delivery-report__secao"><LuMapPin size={14} /> Bairros que mais pedem</h3>
+                  <Ranking linhas={bairros} vazio="Nenhum pedido de entrega no período." />
+                </section>
+                <section>
+                  <h3 className="delivery-report__secao"><LuBanknote size={14} /> Como o delivery paga</h3>
+                  {/* O delivery tem vocabulário próprio de pagamento
+                      ("Cartão na entrega"); o rotuloMetodo do PDV não conhece
+                      "cartao" e mostraria o código cru. */}
+                  <Ranking
+                    linhas={pagamentos.map((l) => ({ ...l, nome: formatarFormaPagamento(l.nome) }))}
+                    vazio="Nenhum pagamento registrado no período."
+                  />
+                </section>
+              </div>
+            </>
+          )}
         </>
       )}
     </div>

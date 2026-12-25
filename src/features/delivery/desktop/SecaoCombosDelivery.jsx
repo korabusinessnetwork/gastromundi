@@ -63,8 +63,9 @@ export default function SecaoCombosDelivery({
     <section className="secao-combos-delivery">
       <h3 className="secao-combos-delivery__titulo">Combos</h3>
       <p className="delivery-view__hint secao-combos-delivery__desc">
-        Os combos do Cadastro de Combos entram no site sozinhos. Use a chave para tirar um
-        combo só do site, e o editar para colocar foto e descrição.
+        {isAdmin
+          ? "Os combos do Cadastro de Combos entram no site sozinhos. Use a chave para tirar um combo só do site, e o editar para colocar foto e descrição."
+          : "Os combos do Cadastro de Combos entram no site sozinhos. Só a gerência tira um combo do site ou muda a foto e a descrição."}
       </p>
       <div className="delivery-view__cards">
         {ativos.map((c) => (

@@ -304,10 +304,10 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
 | Ação | admin | gerente | operador (caixa/garcom) | cozinha (permissão) | cliente (anon) |
 |------|------|---------|----------------------------|---------|----------------|
 | Ver cardápio público / pedir | — | — | — | — | ✓ (sem login) |
-| Configurar cardápio delivery (foto, descrição, complementos) | ✓ | (parcial) | — | — | — |
+| Configurar cardápio delivery (foto, descrição, complementos) | ✓ | (parcial) | não; com a permissão de produtos, o caixa abre a aba Cardápio só para ver, e a tela diz "Só a gerência muda o cardápio online" (rodada 298) | — | — |
 | Configurar faixas de taxa / config | ✓ | (parcial) | — | — | — |
 | Ver/gerenciar pedidos que chegam | ✓ | ✓ | caixa ✓ (aceita, escolhe o entregador, manda sair, confirma); garçom não lê (rodada 291) | não lê o pedido do delivery: a cozinha vê só o espelho dele na produção (o banco só deixa caixa, gerente e admin lerem `delivery_pedidos`) | — |
-| Escolher o entregador e o valor da corrida | ✓ | ✓ | caixa ✓ enquanto o pedido anda; no pedido entregue ou com a corrida paga, só a gerência (integração da rodada 291); garçom não | — | — |
+| Escolher o entregador e o valor da corrida | ✓ | ✓ | caixa ✓ enquanto o pedido anda; no pedido entregue ou com a corrida paga, só a gerência (integração da rodada 291); garçom não. Só na entrega: a retirada não tem entregador para ninguém, e o banco recusa (rodada 298, migration 20270414) | — | — |
 | Ver o item Delivery no menu do computador e o cartão no "Mais" do celular | ✓ | ✓ | caixa ✓ (a mesma regra de quem vê os pedidos ou configura, sem depender da permissão de produtos); garçom não (integração da rodada 291) | — | — |
 | Cancelar pedido | ✓ | ✓ | não, na tela; o banco aceita o caixa pela API (pendência do dono, ajuste da rodada 291) | — | — |
 | Abrir e fechar a loja pelo topo do Delivery | ✓ com a permissão de produtos | ✓ com a permissão de produtos | — | — | — |
@@ -681,6 +681,50 @@ invalidar um id que já tenha vazado antes da correção.
   que a tela viu (`UPDATE ... WHERE status = de`): com duas abas, a segunda não grava de
   novo; se o pedido já está na etapa pedida é sucesso sem registro, e se está noutra a
   tela recebe "Este pedido mudou em outro aparelho".
+
+## Sem sobra do reteste (rodada 298, reteste do QA de 24/12/2026)
+- **Retirada não tem entregador nem corrida.** O cliente busca no balcão, então o cartão
+  da retirada não mostra o bloco Entregador para ninguém, em nenhuma etapa, nem o
+  entregador que um dado antigo tenha gravado. A regra única
+  (`mudarEntregadorDoPedido`, que usa `pedidoTemEntregador`) recusa a troca na retirada
+  para qualquer cargo, e o **Pagamento dos entregadores** (`calcularFechamento` e
+  `idsAPagarDoEntregador`) ignora a retirada, inclusive a antiga com entregador: ela não
+  entra em Entregues, Em rota, Total, A pagar nem no valor pago, e não é marcada como paga
+  junto. A retirada antiga cuja corrida já foi paga também sai do valor pago e do Total da
+  tela, mas a retirada do caixa feita naquele pagamento ("Pagamento entregador ...") fica
+  no caixa como foi registrada: num período com esse caso, o pago da tela fica menor que o
+  dinheiro que saiu (resíduo da rodada 298; a outra saída, continuar contando só a corrida
+  antiga já paga, é decisão do dono). O
+  banco recusa também (migration 20270414, que troca só o corpo de
+  `delivery_pedido_so_operacao`): o login do app que põe ou troca entregador ou valor da
+  corrida num pedido de retirada lê "Pedido de retirada não tem entregador: o cliente
+  busca no balcão." É regra do dado, não do cargo, e vale para caixa, gerente e admin.
+  Tirar (os dois nulos) continua valendo, e a retirada antiga com entregador anda de
+  etapa, chega a entregue e é marcada como paga normalmente, porque o gatilho só recusa
+  quando o entregador ou o valor da corrida mudam e um deles fica preenchido; mudar a
+  etapa, marcar como paga e tirar os dois passam. O servidor (fora do app) segue passando direto. A migration não pede a tabela
+  `delivery_pedidos` (CREATE OR REPLACE FUNCTION, sem LOCK TABLE; cenário 175).
+- **Confirmação de cancelar que cabe no cartão.** Com "Aceitar e preparar" ao lado,
+  "Cancelar mesmo" e "Voltar" passavam da borda (no reteste, 23 px na coluna de 340 px;
+  a coluna encolhe até 240 px). A linha das ações quebra, e a confirmação ocupa uma linha
+  própria, embaixo de "Aceitar e preparar": cada botão com a largura do próprio texto e o que
+  sobra dividido entre os dois, e o texto podendo quebrar se a fonte for maior. Conferido no
+  navegador nas colunas de 340 a 240 px, o máximo e o mínimo da coluna do quadro.
+- **Cardápio só para ver, para quem não é da gerência.** Quem tem a permissão de produtos
+  sem ser gerente ou admin abre a aba Cardápio, mas só a gestão grava o cardápio online
+  (o banco recusa o resto, 20270331). A aba diz "Só a gerência muda o cardápio online.
+  Aqui você confere o cardápio do delivery." (ela lista também o que está fora do site), a
+  chave continua travada e o texto ao passar o mouse diz de quem é a decisão ("Está no
+  cardápio online. Só a gerência tira do ar."), sem "Clique". Na seção de combos, a
+  explicação passa a ser "Só a gerência tira um combo do site ou muda a foto e a
+  descrição." Nenhum texto da aba convida a clicar quem não tem o botão: o produto sem
+  descrição diz só "Sem descrição." (a gerência segue lendo "clique em editar para
+  caprichar"), e o cardápio vazio diz "A gerência ainda não pôs produtos no cardápio
+  online." no lugar de mandar tocar em "Novo produto" ou em importar.
+- **No Relatório, a aba Delivery e o Histórico de ações** seguem as regras de
+  RELATORIOS.md: o pedido entregue com a venda cancelada no caixa sai de toda a aba
+  Delivery, pela mesma separação do Fechamento (`separarVendaCancelada`), e o registro
+  `delivery:status` aparece como "Delivery", com um filtro próprio.
 
 ## Exceções
 - Falha do ViaCEP → permitir cadastro manual do bairro/endereço; nunca travar o
