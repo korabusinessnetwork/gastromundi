@@ -214,8 +214,10 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // as telas de quem está logado, ou acha o cadastro desligado. A rota tira a
   // pessoa da tela na hora, e a frase de erro da tela que saiu some com ela: o
   // aviso mora aqui, por fora das rotas, e fica até a pessoa tocar em Entendi.
-  // A saída não o apaga (a do cadastro desligado é justamente o que ele explica);
-  // o Sair e o próximo login, sim.
+  // Ajuste da revisão: todo fim de sessão o apaga (`encerrarSessao`, com alguém
+  // em uso), e não só o Sair e o login: a frase de quem saiu por outra aba ficava
+  // na tela de login de quem vem depois. A do cadastro desligado é posta depois
+  // do fim da sessão, que é justamente o que ela explica, e fica até o próximo login.
   const [avisoDeAcesso, setAvisoDeAcesso] = useState(null);
   useInatividade(currentUser ? (currentUser.id ?? currentUser.username) : null, logoutCallback, aoAvisarSessao);
 
@@ -290,6 +292,10 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     setTenantLocal(null);
     esquecerMatriz();
     setAvisoSessaoVisivel(false);
+    // O aviso de acesso mudado era de quem saiu (ajuste da revisão da rodada 300).
+    // Sem ninguém em uso a sessão já tinha terminado: o SIGNED_OUT da saída do
+    // cadastro desligado chega depois do aviso dele, e não o apaga.
+    if (emUso) setAvisoDeAcesso(null);
     // A carga de quem saiu não desliga mais o loading (a resposta dela é
     // descartada), e a tela de login não pode ficar em "Conectando...".
     setLoading(false);

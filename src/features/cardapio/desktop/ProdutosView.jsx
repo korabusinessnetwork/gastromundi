@@ -67,10 +67,10 @@ export default function ProdutosView() {
       </div>
 
       {/* Subprodutos */}
-      {abaAtiva === "subprodutos" && <SubprodutosView sz={sz} aoRecusarAcesso={tela.conferirMeuCadastro} />}
+      {abaAtiva === "subprodutos" && <SubprodutosView sz={sz} aoRecusarAcesso={tela.conferirMeuCadastro} podeMudar={tela.isAdmin} />}
 
       {/* Combos */}
-      {abaAtiva === "combos" && <CombosView sz={sz} aoRecusarAcesso={tela.conferirMeuCadastro} />}
+      {abaAtiva === "combos" && <CombosView sz={sz} aoRecusarAcesso={tela.conferirMeuCadastro} podeMudar={tela.isAdmin} />}
 
       {/* Produtos — Categorias + Busca + Tabela */}
       {abaAtiva === "produtos" && <>

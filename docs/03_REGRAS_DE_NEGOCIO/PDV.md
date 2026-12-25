@@ -35,6 +35,9 @@ Registrar vendas de forma rápida e confiável no balcão, na mesa ou no deliver
   novo." Antes, o Salvar nesse estado tirava a forma personalizada das formas aceitas no caixa.
 - **A gravação recusada não diz que salvou.** Diz "Não deu para salvar as formas de pagamento. Nada foi alterado, tente
   de novo.", e o que a pessoa marcou continua marcado para a próxima tentativa.
+- **O celular segue a mesma regra** (ajuste da revisão da rodada 300). Mais, Configurações, Meios de pagamento mostra a
+  lista do banco, trava as formas, o Adicionar, a maquininha e o "Salvar configurações" até a leitura, com as mesmas
+  frases, e não grava a lista padrão por cima da salva.
 
 ### Pix com QR Code no valor certo
 Com a chave Pix do estabelecimento cadastrada, escolher Pix no caixa do computador ou na venda rápida do
@@ -98,13 +101,18 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
   em todos os aparelhos. A aba mostra só o erro.
 - **Quem perde o cargo com a tela aberta fica sabendo** (rodada 300, `specs/acesso-mudado-com-frase-clara.md`). A
   releitura do próprio cadastro vale também para o Cadastro de Produtos: o produto, o liga e desliga "À venda", a
-  exclusão, as categorias, o tipo da categoria, as opções de escolha, o produto novo cadastrado dentro de um grupo de
-  escolha, os subprodutos e os combos. A falha de internet não pede a releitura. Quando a releitura
+  exclusão, as categorias, as opções de escolha, o produto novo cadastrado dentro de um grupo de escolha, os
+  subprodutos e os combos. A falha de internet não pede a releitura, e a recusa pela mensalidade também não (o cadastro
+  não mudou). O tipo da categoria (o grupo do Radar) ainda não é recusado pelo banco a quem perdeu o cargo: as tabelas
+  dele só olham o cargo do login, que vale até a renovação (`specs/so-gestao-ativa-muda-a-config.md`, seção 11, rodada
+  própria com migration). Quando a releitura
   muda o cargo ou as telas de quem está logado, a tela tira a pessoa de onde ela não pode mais estar, e a tela seguinte
   diz por quê, com o nome do cargo novo: "Seu cargo mudou para Gerente. Algumas telas saíram do seu menu." Quando só as
   telas mudaram, sem mudar o cargo, a frase é "O administrador mudou o seu acesso.", seguida do que mudou no menu. O
   cadastro desligado leva ao login com "Seu acesso a este estabelecimento foi desligado. Para voltar a entrar, fale com
-  o administrador." O aviso fica até a pessoa tocar em "Entendi" e some no Sair e no próximo login. A renovação do login,
+  o administrador." O aviso fica até a pessoa tocar em "Entendi" e some quando a sessão termina: no Sair, na saída feita
+  em outra aba e no próximo login. Fica no alto da tela e desce para baixo do aviso de pedido novo do delivery, do de
+  internet que voltou e do de carga que falhou, sem cobrir nenhum deles. A renovação do login,
   de hora em hora, que também relê o cadastro, mostra o mesmo aviso quando algo mudou, e nada quando não mudou.
 - **A chave nova só vale pelo toque em "Salvar chave Pix"**, nunca pelo Enter do teclado: o dono lê o QR Code
   de teste antes. Se a resposta do salvar se perde, a tela relê a chave do banco antes de dizer qual vale.
@@ -354,9 +362,29 @@ acesso, a tela diz "Nada foi gravado. Seu acesso pode ter mudado: saia do sistem
 técnico do banco (antes: "Nenhuma linha atualizada, sem permissão ou produto inexistente." no Salvar, e a frase da regra
 do banco em inglês no produto novo). O liga e desliga "À venda", a exclusão, as categorias, as opções de escolha e o
 produto novo cadastrado dentro de um grupo de escolha, recusados por acesso, não mandam mais tentar de novo nem conferir
-a internet, que não resolveriam; a falha de internet continua pedindo outra tentativa. Qualquer outro erro do banco no Salvar do produto
-vira "Não deu para salvar. Nada foi gravado, tente de novo.", e sem internet, "Nada foi gravado. Confira a internet e
-tente de novo." A recusa também pede a releitura do cadastro (ver "Quem perde o cargo com a tela aberta fica sabendo").
+a internet, que não resolveriam; a falha de internet continua pedindo outra tentativa. Quando a frase vem depois de outra
+que já disse o que foi gravado ("O produto foi salvo, mas as opções de escolha não.", "A categoria “X” foi criada, mas o
+tipo dela não foi salvo.", "A categoria virou “X”, mas o grupo dela no Radar não foi atualizado."), ela é só "Seu
+acesso pode ter mudado: saia do sistema e entre de novo.", sem o "Nada foi gravado" que a contradiria. A recusa também
+pede a releitura do cadastro (ver "Quem perde o cargo com a tela aberta fica sabendo").
+
+No Salvar do produto (ajuste da revisão da rodada 300):
+- **A mensalidade vencida** com a tela aberta (o banco recusa pela regra da assinatura) mostra a frase do resto do
+  sistema: "O sistema está bloqueado pela mensalidade. O dono ou o gerente pode regularizar em Configurações, Minha
+  assinatura.", sem falar de acesso e sem reler o cadastro. Vale também para o "À venda", a exclusão, as categorias e o
+  produto novo dentro de um grupo de escolha.
+- **Sem internet**, a tela não afirma que nada foi gravado, porque o pedido pode ter chegado ao banco antes de a
+  conexão cair. No produto novo: "Sem internet, não deu para saber se o cadastro foi gravado. Feche a janela e confira a
+  lista antes de cadastrar de novo.", e a lista é relida ao fechar a janela (ou quando a internet volta). Na edição, que
+  regravar não repete: "Sem internet, não deu para saber se a mudança foi gravada. Confira a internet e salve de novo."
+- **O número grande demais** (o preço, ou quanto uma unidade vendida gasta do estoque) diz "Não deu para salvar: um
+  número é grande demais. Confira o preço e quanto uma unidade vendida gasta do estoque."
+- **Qualquer outro erro do banco** vira "Não deu para salvar. Nada foi gravado, tente de novo."
+
+**Quem não é da gerência só olha** (ajuste da revisão da rodada 300). O caixa ou o garçom com o Cadastro de Produtos
+liberado pela matriz vê os produtos, os subprodutos e os combos, sem os botões de criar, editar e excluir, e com o selo
+"Ativo" e o "À venda" travados. Quem perde a gerência com a tela aberta e continua nela tem a janela que estava aberta
+(produto, categorias, subproduto, combo, confirmação de exclusão) fechada, com o aviso do cargo novo no alto.
 
 ## Exceções
 - **Modo offline/resiliência** (roadmap): venda registrada localmente e sincronizada depois — não pode parar o balcão.

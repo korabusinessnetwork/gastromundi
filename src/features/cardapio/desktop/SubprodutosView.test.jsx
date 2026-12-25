@@ -676,3 +676,30 @@ describe("SubprodutosView, recusa de acesso pede a releitura do cadastro (rodada
     expect(screen.getByRole("button", { name: /criar subproduto/i })).toBeInTheDocument();
   });
 });
+
+// Ajuste da revisão da rodada 300, ponto 10: o caixa com o Cadastro de Produtos
+// liberado pela matriz vê a aba, mas o banco só deixa a gerência mudar
+// subprodutos (20270331). Cada toque era uma recusa que relia o cadastro.
+describe("SubprodutosView, quem não é da gerência só vê (ajuste da revisão da rodada 300)", () => {
+  it("sem Novo Subproduto, Editar nem Excluir, e a situação não muda no toque", async () => {
+    render(<SubprodutosView sz={SZ} podeMudar={false} />);
+    await screen.findByText("Batata média");
+
+    expect(screen.queryByRole("button", { name: /Novo Subproduto/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Editar/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Excluir subproduto" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Ativo" })).toBeDisabled();
+  });
+
+  it("a janela do subproduto aberta fecha quando a pessoa deixa de ser da gerência", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Batata média");
+    await user.click(screen.getByRole("button", { name: /Novo Subproduto/ }));
+    expect(await screen.findByText("Novo Subproduto", { selector: ".subprodutos-view__modal-titulo" })).toBeInTheDocument();
+
+    rerender(<SubprodutosView sz={SZ} podeMudar={false} />);
+
+    await waitFor(() => expect(screen.queryByText("Novo Subproduto", { selector: ".subprodutos-view__modal-titulo" })).toBeNull());
+  });
+});

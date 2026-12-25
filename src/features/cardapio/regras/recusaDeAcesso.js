@@ -1,5 +1,8 @@
 import { recusadaPorPermissao } from "@/features/sessao/regras/recusaDePermissao";
 import { isErroDeRede } from "@/lib/offline/rede";
+import { recusaPelaMensalidade } from "@/features/caixa/regras/esperaDaFila";
+import { CODIGO_MENSALIDADE_ATRASADA } from "@/features/caixa/regras/avisosDoCancelamento";
+import { ACABOU_MENSALIDADE } from "./acabou";
 
 // A gravação do cardápio recusada a quem perdeu o cargo de gestão com a tela
 // aberta (rodada 300). Desde a 20270331 o banco confere o cadastro em cada
@@ -7,42 +10,96 @@ import { isErroDeRede } from "@/lib/offline/rede";
 // em inglês, e o update e o delete só não pegam linha nenhuma. Tentar de novo
 // nunca resolve; sair e entrar de novo, sim, nos dois casos possíveis (o cargo
 // mudou, ou outra pessoa já tinha excluído o item).
+//
+// Ajuste da revisão: a mensalidade vencida com a tela aberta também recusa
+// (as regras RESTRICTIVE *_assinatura_* da 20260720, em products e config), e
+// tem a frase dela, a mesma do resto do app, sem pedir a releitura do cadastro.
 
 /** A gravação conferida (`gravacaoConferida.js`) que não pegou linha nenhuma. */
 export const NADA_GRAVADO = "nada_gravado";
 
-/** A frase da main (rodada 290) para a recusa: diz o que houve e a única coisa que resolve. */
+/**
+ * O que resolve a recusa de acesso, sozinho. É o que vai depois de uma frase que
+ * já disse o que foi gravado ("O produto foi salvo, mas as opções de escolha
+ * não."), que o "Nada foi gravado" contradiria (ajuste da revisão, A-2).
+ */
+export const ACESSO_MUDOU_SAIA_E_ENTRE = "Seu acesso pode ter mudado: saia do sistema e entre de novo.";
+
+/**
+ * A frase da main (rodada 290) para a recusa: diz o que houve e a única coisa que resolve.
+ * Escrita por extenso, porque o manual a cita e o guarda dos manuais procura o texto
+ * inteiro no código; o teste confere que ela continua sendo a de cima com "Nada foi gravado.".
+ */
 export const ACESSO_PODE_TER_MUDADO = "Nada foi gravado. Seu acesso pode ter mudado: saia do sistema e entre de novo.";
 
-const SEM_INTERNET = "Nada foi gravado. Confira a internet e tente de novo.";
+/** A frase da mensalidade, a mesma do "Acabou", do caixa e da conta pedida. */
+export const BLOQUEADO_PELA_MENSALIDADE = ACABOU_MENSALIDADE;
+
+// Sem resposta do banco: o pedido pode ter chegado e gravado antes de a conexão
+// cair (ajuste da revisão). O produto novo não tem id do app (o banco gera), e
+// cadastrar de novo o repetiria; a edição regrava os mesmos valores.
+const SEM_INTERNET_NO_NOVO = "Sem internet, não deu para saber se o cadastro foi gravado. Feche a janela e confira a lista antes de cadastrar de novo.";
+const SEM_INTERNET_NA_EDICAO = "Sem internet, não deu para saber se a mudança foi gravada. Confira a internet e salve de novo.";
+// 22003: o preço passou de numeric(12,2), ou o quanto uma unidade vendida gasta do
+// estoque passou de numeric(10,4). Tentar de novo nunca resolve (ajuste da revisão).
+const NUMERO_GRANDE_DEMAIS = "Não deu para salvar: um número é grande demais. Confira o preço e quanto uma unidade vendida gasta do estoque.";
 const NAO_SALVOU = "Não deu para salvar. Nada foi gravado, tente de novo.";
+
+/** A recusa pela mensalidade: a do banco, ou a que já passou por `comFraseDaRecusa`. */
+function pelaMensalidade(erro) {
+  return erro?.code === CODIGO_MENSALIDADE_ATRASADA || recusaPelaMensalidade(erro);
+}
 
 /**
  * A recusa que pode ser de acesso: a da sessão (42501, "permission denied",
  * "policy" e as gravações sem linha), a conferida do cardápio e o P0002 das
  * funções do cadastro (`salvar_combo` e `salvar_subproduto`: "não existe mais,
- * ou seu usuário não pode alterá-lo", o mesmo "sem linha" do update).
+ * ou seu usuário não pode alterá-lo", o mesmo "sem linha" do update). A da
+ * mensalidade, que o banco diz pelo nome da regra ou pela frase das funções,
+ * não conta: reler o cadastro não a resolve.
  *
  * @param {{ code?: string, message?: string, status?: number }|null|undefined} erro
  */
 export function recusaDeAcesso(erro) {
-  if (!erro) return false;
+  if (!erro || pelaMensalidade(erro)) return false;
   return erro.code === NADA_GRAVADO || erro.code === "P0002" || recusadaPorPermissao(erro);
 }
 
-/** O mesmo erro com a frase da tela no lugar do texto do banco; o código fica, para quem decide por ele. */
-export function comFraseDeAcesso(erro) {
+/**
+ * A frase da recusa que tentar de novo não resolve: a da mensalidade ou a do
+ * acesso. `null` quando não é nenhuma das duas, para quem chama pôr a sua.
+ * `composta`: a frase vai depois de outra que já disse o que foi gravado.
+ */
+export function fraseDaRecusa(erro, { composta = false } = {}) {
+  if (pelaMensalidade(erro)) return BLOQUEADO_PELA_MENSALIDADE;
+  if (recusaDeAcesso(erro)) return composta ? ACESSO_MUDOU_SAIA_E_ENTRE : ACESSO_PODE_TER_MUDADO;
+  return null;
+}
+
+/**
+ * O mesmo erro com a frase da tela no lugar do texto do banco. Na recusa de
+ * acesso o código fica, para quem decide por ele; na da mensalidade vira o
+ * código da mensalidade do app, para a recusa continuar reconhecida depois.
+ */
+export function comFraseDaRecusa(erro) {
+  if (pelaMensalidade(erro)) return { ...erro, code: CODIGO_MENSALIDADE_ATRASADA, message: BLOQUEADO_PELA_MENSALIDADE };
   return recusaDeAcesso(erro) ? { ...erro, message: ACESSO_PODE_TER_MUDADO } : erro;
 }
 
 /**
- * A frase do Salvar do Cadastro de Produtos. Nunca o texto do banco: a recusa
- * de acesso diz o que resolve, sem internet pede a internet, a frase da sessão
- * que mudou (escrita por nós) passa como veio, e o resto vira uma frase só.
+ * A frase do Salvar do Cadastro de Produtos. Nunca o texto do banco: a
+ * mensalidade e o acesso dizem o que resolve, a frase da sessão que mudou
+ * (escrita por nós) passa como veio, sem internet não afirma que nada foi
+ * gravado, o número grande demais diz o que conferir, e o resto vira uma frase só.
+ *
+ * @param {object|null|undefined} erro
+ * @param {{ novo?: boolean }} [opcoes] - `novo`: o cadastro de um produto, e não a edição
  */
-export function fraseDaGravacaoDoProduto(erro) {
-  if (recusaDeAcesso(erro)) return ACESSO_PODE_TER_MUDADO;
+export function fraseDaGravacaoDoProduto(erro, { novo = false } = {}) {
+  const recusa = fraseDaRecusa(erro);
+  if (recusa) return recusa;
   if (erro?.code === "sessao_mudou" && erro.message) return erro.message;
-  if (isErroDeRede(erro)) return SEM_INTERNET;
+  if (isErroDeRede(erro)) return novo ? SEM_INTERNET_NO_NOVO : SEM_INTERNET_NA_EDICAO;
+  if (erro?.code === "22003") return NUMERO_GRANDE_DEMAIS;
   return NAO_SALVOU;
 }

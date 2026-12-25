@@ -22,6 +22,7 @@ vi.mock("@/lib/supabase", async () => {
   return { supabase: mockSupabase.current };
 });
 
+import { MemoryRouter } from "react-router-dom";
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
 import CombosView from "./CombosView";
 import { RECUSAS_DO_COMBO } from "@/features/cardapio/regras/composicaoDoCombo";
@@ -578,5 +579,37 @@ describe("CombosView, recusa de acesso pede a releitura do cadastro (rodada 300)
     await user.click(screen.getByRole("button", { name: /salvar alterações/i }));
     await screen.findByText(/este combo não existe mais/i);
     expect(aoRecusarAcesso).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Ajuste da revisão da rodada 300, ponto 10: o caixa com o Cadastro de Produtos
+// liberado pela matriz vê a aba, mas o banco só deixa a gerência mudar combos
+// (20270331). Cada toque era uma recusa que relia o cadastro.
+describe("CombosView, quem não é da gerência só vê (ajuste da revisão da rodada 300)", () => {
+  it("sem Criar Combo, Editar nem Excluir, e a situação não muda no toque", async () => {
+    mockSupabase.current.setTableResult("combos", { data: [COMBO], error: null });
+    mockSupabase.current.setTableResult("subprodutos", { data: [SUB], error: null });
+    renderWithProviders(<CombosView sz={sz} podeMudar={false} />);
+    await waitFor(() => expect(screen.getByText("Combo X")).toBeInTheDocument());
+
+    expect(screen.queryByRole("button", { name: /Criar Combo/ })).toBeNull();
+    expect(screen.queryByTitle("Editar combo")).toBeNull();
+    expect(screen.queryByTitle("Excluir combo")).toBeNull();
+    expect(screen.getByRole("button", { name: "Ativo" })).toBeDisabled();
+  });
+
+  it("a janela do combo aberta fecha quando a pessoa deixa de ser da gerência", async () => {
+    const user = userEvent.setup();
+    mockSupabase.current.setTableResult("combos", { data: [COMBO], error: null });
+    mockSupabase.current.setTableResult("subprodutos", { data: [SUB], error: null });
+    const { rerender } = renderWithProviders(<CombosView sz={sz} />);
+    await waitFor(() => expect(screen.getByText("Combo X")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: /Criar Combo/ }));
+    const tituloDaJanela = () => screen.queryByText("Criar Combo", { selector: ".combos-view__modal-titulo" });
+    await waitFor(() => expect(tituloDaJanela()).toBeInTheDocument());
+
+    rerender(<MemoryRouter><CombosView sz={sz} podeMudar={false} /></MemoryRouter>);
+
+    await waitFor(() => expect(tituloDaJanela()).toBeNull());
   });
 });

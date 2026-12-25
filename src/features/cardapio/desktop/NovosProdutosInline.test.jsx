@@ -218,3 +218,22 @@ describe("NovosProdutosInline, a recusa a quem perdeu o acesso (rodada 300)", ()
     expect(await screen.findByText(`Não deu para cadastrar 2 produtos. ${COMO_SAIR}`)).toBeInTheDocument();
   });
 });
+
+// Ajuste da revisão da rodada 300, ponto 4: a mensalidade vencida com a tela
+// aberta (products_assinatura_insert, 20260720) tem a frase dela, a do resto do
+// app. A tela mandava conferir a internet.
+describe("NovosProdutosInline, a recusa pela mensalidade (ajuste da revisão da rodada 300)", () => {
+  const MENSALIDADE = "O sistema está bloqueado pela mensalidade. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.";
+
+  it("diz a frase da mensalidade, sem mandar conferir a internet nem falar de acesso", async () => {
+    montar();
+    // Como o catálogo devolve a recusa da mensalidade (comFraseDaRecusa).
+    addProduct.mockImplementation(async () => ({ data: null, error: { code: "mensalidade_atrasada", message: MENSALIDADE } }));
+
+    await userEvent.type(precos()[0], "12");
+    await userEvent.click(botaoCriar());
+
+    expect(await screen.findByText(`Não deu para cadastrar este produto. ${MENSALIDADE}`)).toBeInTheDocument();
+    expect(screen.queryByText(/Verifique a internet|acesso/i)).toBeNull();
+  });
+});

@@ -5,6 +5,7 @@ import { ehGerencia } from "@/constants/roles";
 import { METODOS_TEF_PADRAO, podeUsarTef } from "@/features/pdv/regras/tef";
 import "./SecaoPagamentos.css";
 import { METODOS_CATALOG } from "@/constants/metodosPagamento";
+import { useFormasDePagamentoAtivas } from "@/features/configuracoes/hooks/useFormasDePagamentoAtivas";
 import CadastroChavePix from "@/features/pdv/pix/CadastroChavePix";
 import CadastroTaxas from "@/features/financeiro/taxas/CadastroTaxas";
 
@@ -29,18 +30,24 @@ import CadastroTaxas from "@/features/financeiro/taxas/CadastroTaxas";
  *   erro > mensagem de erro).
  * - O botão Salvar mora no rodapé fixo (.mod-rodape), sempre ao alcance do
  *   polegar — igual às outras seções de Configurações do Palm.
+ * - Enquanto a configuração não chegou do banco, a lista fica travada e a nota
+ *   do topo diz por quê: gravar antes disso trocaria a lista salva pela padrão
+ *   (ajuste da revisão da rodada 300, a mesma regra do computador).
  */
 
 
 export default function SecaoPagamentos() {
   const { currentUser } = useSessao();
-  const { meiosPagamento, setMeiosPagamento, metodosCustom, setMetodosCustom, metodosTef, setMetodosTef } = useConfig();
+  const { setMeiosPagamento, metodosCustom, setMetodosCustom, metodosTef, setMetodosTef } = useConfig();
 
   const isAdmin = currentUser?.role === "admin";
 
-  const [ativos, setAtivos] = useState(
-    meiosPagamento?.length ? meiosPagamento : METODOS_CATALOG.map((m) => m.id),
-  );
+  // Ajuste da revisão da rodada 300: a lista seguia a cópia feita ao abrir a
+  // seção, a padrão quando ela abria antes da configuração chegar, e o Salvar
+  // tirava a forma personalizada ativa. Agora segue a configuração, com o
+  // rascunho só do que a pessoa marcou, e nada se grava antes da leitura.
+  const { ativos, configLida, avisoDeLeitura, alternar, descartarRascunho } = useFormasDePagamentoAtivas();
+  const podeEditar = isAdmin && configLida;
   const [salvando, setSalvando] = useState(false);
   const [okMsg, setOkMsg] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -67,8 +74,8 @@ export default function SecaoPagamentos() {
   );
 
   const toggleAtivo = (id) => {
-    if (!isAdmin) return;
-    setAtivos((prev) => (prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id]));
+    if (!podeEditar) return;
+    alternar(id);
     setOkMsg(false);
     setErro("");
   };
@@ -78,7 +85,7 @@ export default function SecaoPagamentos() {
   // `config` recusava a gravação (o papel caixa falhava em silêncio), e o
   // operador só descobria no checkout seguinte, com o método antigo de volta.
   const toggleTef = async (id) => {
-    if (!isAdmin) return;
+    if (!podeEditar) return;
     setErro("");
     const { error } = await setMetodosTef(
       listaTef.includes(id) ? listaTef.filter((m) => m !== id) : [...listaTef, id],
@@ -87,7 +94,7 @@ export default function SecaoPagamentos() {
   };
 
   const salvar = async () => {
-    if (ativos.length === 0 || salvando) return;
+    if (ativos.length === 0 || salvando || !podeEditar) return;
     setSalvando(true);
     setErro("");
     const { error } = await setMeiosPagamento(ativos);
@@ -97,12 +104,13 @@ export default function SecaoPagamentos() {
       setErro("Não deu para salvar os meios de pagamento. Nada foi alterado, tente de novo.");
       return;
     }
+    descartarRascunho();
     setOkMsg(true);
   };
 
   const adicionarCustom = async () => {
     const nome = novoNome.trim();
-    if (!nome || adicionando) return;
+    if (!nome || adicionando || !podeEditar) return;
     setAdicionando(true);
     setErro("");
     setOkMsg(false);
@@ -125,13 +133,14 @@ export default function SecaoPagamentos() {
       setErro(`"${nome}" foi criada, mas não deu para ativá-la. Ative na lista e salve de novo.`);
       return;
     }
-    setAtivos(novosAtivos);
+    descartarRascunho();
     setNovoNome("");
     setShowForm(false);
     setAdicionando(false);
   };
 
   const confirmarRemocao = async (id) => {
+    if (!podeEditar) return;
     setErro("");
     setOkMsg(false);
     const novosCustom = (metodosCustom ?? []).filter((m) => m.id !== id);
@@ -147,7 +156,7 @@ export default function SecaoPagamentos() {
       setErro("A forma de pagamento foi removida, mas não deu para atualizar a lista de ativos. Salve de novo.");
       return;
     }
-    setAtivos(novosAtivos);
+    descartarRascunho();
     setRemovendoId(null);
   };
 
@@ -160,6 +169,10 @@ export default function SecaoPagamentos() {
         </p>
       )}
 
+      {avisoDeLeitura && (
+        <p className="cfg-nota" role="status">{avisoDeLeitura}</p>
+      )}
+
       {/* Catálogo de métodos: liga/desliga + personalizados */}
       <div className="cfg-card cfg-card--coluna">
         <div className="cfg-pagamentos__topo">
@@ -168,6 +181,7 @@ export default function SecaoPagamentos() {
             <button
               type="button"
               onClick={() => { setShowForm((v) => !v); setNovoNome(""); }}
+              disabled={!configLida}
               className="mod-botao mod-botao--fantasma cfg-pagamentos__btnAdicionar"
               aria-pressed={showForm}
             >
@@ -180,7 +194,7 @@ export default function SecaoPagamentos() {
           Ative ou desative as formas de pagamento disponíveis no checkout e no fechamento de caixa.
         </p>
 
-        {showForm && isAdmin && (
+        {showForm && podeEditar && (
           <div className="cfg-pagamentos__formNovo">
             <input
               autoFocus
@@ -241,7 +255,7 @@ export default function SecaoPagamentos() {
                       <span className="cfg-pagamentos__nome">{m.label}</span>
                       <span className="cfg-pagamentos__desc">{m.desc}</span>
                     </div>
-                    {m.custom && isAdmin && (
+                    {m.custom && podeEditar && (
                       <button
                         type="button"
                         onClick={() => setRemovendoId(m.id)}
@@ -255,7 +269,7 @@ export default function SecaoPagamentos() {
                     <button
                       type="button"
                       onClick={() => toggleAtivo(m.id)}
-                      disabled={!isAdmin}
+                      disabled={!podeEditar}
                       className={`cfg-toggle${ativo ? " cfg-toggle--on" : ""}`}
                       aria-pressed={ativo}
                       aria-label={`${ativo ? "Desativar" : "Ativar"} ${m.label}`}
@@ -304,7 +318,7 @@ export default function SecaoPagamentos() {
                 key={m.id}
                 type="button"
                 onClick={() => toggleTef(m.id)}
-                disabled={!isAdmin}
+                disabled={!podeEditar}
                 className={`mod-chip${usaTef ? " mod-chip--ativo" : ""}`}
                 aria-pressed={usaTef}
               >
@@ -340,7 +354,7 @@ export default function SecaoPagamentos() {
             <button
               type="button"
               onClick={salvar}
-              disabled={salvando || ativos.length === 0}
+              disabled={salvando || ativos.length === 0 || !configLida}
               className="mod-botao mod-botao--primario mod-botao--bloco"
             >
               {salvando ? "Salvando…" : "Salvar configurações"}

@@ -12,7 +12,7 @@ import { listarProdutos, criarProduto, atualizarProduto, excluirProduto } from "
 import { removerGrupoDaCategoria, definirGrupoDaCategoria, listarGruposCategoria, listarCategoriaGrupos } from "@/features/cardapio/dados/gruposCategoria";
 import { useAcabou } from "@/features/cardapio/hooks/useAcabou";
 import { comAcabou } from "@/features/cardapio/regras/acabou";
-import { recusaDeAcesso, comFraseDeAcesso } from "@/features/cardapio/regras/recusaDeAcesso";
+import { recusaDeAcesso, comFraseDaRecusa } from "@/features/cardapio/regras/recusaDeAcesso";
 import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
 import { useRegistrosDaqui } from "./useRegistrosDaqui";
 import { sessaoMudou } from "./sessaoMudou";
@@ -88,10 +88,11 @@ export function CatalogoProvider({ children }) {
   // quisesse. A recusa pede a releitura do próprio cadastro, como Usuários já
   // pedia (rodada 297, g21), e a tela se ajusta ao cargo novo. A frase volta em
   // português, com o código de antes, para quem decide pelo código.
+  // Ajuste da revisão: a recusa pela mensalidade (products_assinatura_*, 20260720)
+  // tem a frase dela e não relê o cadastro, que não mudou.
   const conferirSeRecusada = (error) => {
-    if (!recusaDeAcesso(error)) return error;
-    conferirMeuCadastro?.();
-    return comFraseDeAcesso(error);
+    if (recusaDeAcesso(error)) conferirMeuCadastro?.();
+    return comFraseDaRecusa(error);
   };
 
   // ── Actions: Products ─────────────────────────────────────────

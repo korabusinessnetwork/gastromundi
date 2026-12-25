@@ -287,8 +287,14 @@ function ModalSubproduto({ item, onClose, onSalvo, onSemInternet, liberacao, avi
 /**
  * `aoRecusarAcesso`: chamado quando o banco recusa uma gravação por acesso
  * (rodada 300). A tela de Produtos passa a releitura do cadastro da sessão.
+ *
+ * `podeMudar`: a pessoa é da gerência, a única que o banco deixa mudar
+ * subprodutos (20270331). Sem ela, quem vê a aba pela matriz (o caixa com o
+ * Cadastro de Produtos liberado) só olha: sem Novo, Editar e Excluir, com a
+ * situação travada, e a janela que estava aberta fecha (ajuste da revisão da
+ * rodada 300).
  */
-export default function SubprodutosView({ sz, aoRecusarAcesso }) {
+export default function SubprodutosView({ sz, aoRecusarAcesso, podeMudar = true }) {
   const [lista,     setLista]     = useState([]);
   const [loading,   setLoading]   = useState(true);
   const [modal,     setModal]     = useState(false);
@@ -351,6 +357,16 @@ export default function SubprodutosView({ sz, aoRecusarAcesso }) {
     return () => window.removeEventListener("online", aoVoltarARede);
   }, []);
 
+  // Quem deixa de ser da gerência com a janela aberta não fica com um Salvar
+  // que o banco recusa (ajuste da revisão da rodada 300).
+  useEffect(() => {
+    if (podeMudar) return;
+    setModal(false);
+    setEditando(null);
+    setExcluindo(null);
+    setAvisoLiberacao("");
+  }, [podeMudar]);
+
   const abrirNovo    = () => { setEditando(null); setModal(true); };
   const abrirEditar  = (s) => { setEditando(s); setModal(true); };
   // A senha digitada não fica guardada para a próxima janela.
@@ -367,6 +383,7 @@ export default function SubprodutosView({ sz, aoRecusarAcesso }) {
   // Otimista com desfazer: a gravação não era conferida, então o badge virava
   // "Inativo" na tela e o subproduto continuava à venda no cardápio.
   const toggleAtivo = async (s) => {
+    if (!podeMudar) return;
     setErroTela("");
     setLista(prev => prev.map(x => x.id === s.id ? { ...x, ativo: !x.ativo } : x));
     const { error } = await alterarSituacaoSubproduto(s.id, !s.ativo);
@@ -425,12 +442,14 @@ export default function SubprodutosView({ sz, aoRecusarAcesso }) {
               <LuLockOpen size={15} aria-hidden="true" /> {liberacao.autorizadoPor ? `Estoque liberado por ${liberacao.autorizadoPor}` : "Estoque liberado"} · Bloquear
             </button>
           )}
-          <button
-            onClick={abrirNovo}
-            className="subprodutos-view__btn-novo"
-          >
-            <LuPlus size={15} /> Novo Subproduto
-          </button>
+          {podeMudar && (
+            <button
+              onClick={abrirNovo}
+              className="subprodutos-view__btn-novo"
+            >
+              <LuPlus size={15} /> Novo Subproduto
+            </button>
+          )}
         </div>
       </div>
 
@@ -512,27 +531,30 @@ export default function SubprodutosView({ sz, aoRecusarAcesso }) {
                     <td className="subprodutos-view__td subprodutos-view__td--centro">
                       <button
                         onClick={() => toggleAtivo(s)}
+                        disabled={!podeMudar}
                         className={`subprodutos-view__badge-status subprodutos-view__badge-status--${s.ativo ? "ativo" : "inativo"}`}
                       >
                         {s.ativo ? "Ativo" : "Inativo"}
                       </button>
                     </td>
                     <td className="subprodutos-view__td subprodutos-view__td--direita">
-                      <div className="subprodutos-view__acoes">
-                        <button
-                          onClick={() => abrirEditar(s)}
-                          className="subprodutos-view__btn-editar"
-                        >
-                          <LuPencil size={13} /> Editar
-                        </button>
-                        <button aria-label="Excluir subproduto"
-                          onClick={() => { setErroDelete(""); setExcluindo(s); }}
-                          className="subprodutos-view__btn-excluir"
-                          title="Excluir subproduto"
-                        >
-                          <LuTrash2 size={13} />
-                        </button>
-                      </div>
+                      {podeMudar && (
+                        <div className="subprodutos-view__acoes">
+                          <button
+                            onClick={() => abrirEditar(s)}
+                            className="subprodutos-view__btn-editar"
+                          >
+                            <LuPencil size={13} /> Editar
+                          </button>
+                          <button aria-label="Excluir subproduto"
+                            onClick={() => { setErroDelete(""); setExcluindo(s); }}
+                            className="subprodutos-view__btn-excluir"
+                            title="Excluir subproduto"
+                          >
+                            <LuTrash2 size={13} />
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -8,22 +8,17 @@ import ToggleChip from "./ToggleChip";
 import MetodoPagamentoCard from "./MetodoPagamentoCard";
 import { validarNomeMetodo } from "@/features/pdv/regras/nomeMetodo";
 import { METODOS_CATALOG } from "@/constants/metodosPagamento";
+import { useFormasDePagamentoAtivas } from "@/features/configuracoes/hooks/useFormasDePagamentoAtivas";
 import CadastroChavePix from "@/features/pdv/pix/CadastroChavePix";
 import CadastroTaxas from "@/features/financeiro/taxas/CadastroTaxas";
 
 export default function MeiosPagamentoTab({ sz }) {
-  const { currentUser, loading, tenant } = useSessao();
-  const { meiosPagamento, setMeiosPagamento, metodosCustom, setMetodosCustom, metodosTef, setMetodosTef, configLidaDe } = useConfig();
-  // Rodada 300: a lista na tela segue a configuração do estabelecimento, e só o
-  // que a pessoa marcou e ainda não salvou fica no rascunho. Antes a aba copiava
-  // a lista uma vez, ao abrir: aberta pelo endereço ou com F5, a cópia era a
-  // padrão, de antes da carga, e o Salvar tirava a forma personalizada ativa.
-  const [rascunho,     setRascunho]    = useState(null);
-  const ativos = rascunho ?? (meiosPagamento?.length ? meiosPagamento : METODOS_CATALOG.map(m => m.id));
-  // Só se grava a lista que veio do banco, e deste estabelecimento: antes disso,
-  // qualquer gravação trocaria a lista salva pela padrão (e a da maquininha pela
-  // padrão dela), ou pela do estabelecimento da conta que estava antes na aba.
-  const configLida = Boolean(tenant?.id) && configLidaDe === tenant.id;
+  const { currentUser } = useSessao();
+  const { setMeiosPagamento, metodosCustom, setMetodosCustom, metodosTef, setMetodosTef } = useConfig();
+  // Rodada 300: a lista na tela segue a configuração do estabelecimento, e só se
+  // grava a que veio do banco, deste estabelecimento. A regra é a mesma do
+  // celular (useFormasDePagamentoAtivas, ajuste da revisão).
+  const { ativos, configLida, avisoDeLeitura, alternar, descartarRascunho } = useFormasDePagamentoAtivas();
   const [salvando,     setSalvando]    = useState(false);
   const [okMsg,        setOkMsg]       = useState(false);
   const [erroSalvar,   setErroSalvar]  = useState("");
@@ -39,7 +34,7 @@ export default function MeiosPagamentoTab({ sz }) {
 
   const toggle = (id) => {
     if (!podeEditar) return;
-    setRascunho(ativos.includes(id) ? ativos.filter(m => m !== id) : [...ativos, id]);
+    alternar(id);
     setOkMsg(false);
     setErroSalvar("");
   };
@@ -56,7 +51,7 @@ export default function MeiosPagamentoTab({ sz }) {
       setErroSalvar("Não deu para salvar as formas de pagamento. Nada foi alterado, tente de novo.");
       return;
     }
-    setRascunho(null);
+    descartarRascunho();
     setOkMsg(true);
   };
 
@@ -71,7 +66,7 @@ export default function MeiosPagamentoTab({ sz }) {
     const novosAtivos = [...ativos, id];
     await setMetodosCustom(novosCustom);
     await setMeiosPagamento(novosAtivos);
-    setRascunho(null);
+    descartarRascunho();
     setNovoNome("");
     setShowForm(false);
     setAdicionando(false);
@@ -94,7 +89,7 @@ export default function MeiosPagamentoTab({ sz }) {
     const novosAtivos = ativos.filter(a => a !== id);
     await setMetodosCustom(novosCustom);
     await setMeiosPagamento(novosAtivos);
-    setRascunho(null);
+    descartarRascunho();
     setOkMsg(false);
   };
 
@@ -121,11 +116,9 @@ export default function MeiosPagamentoTab({ sz }) {
         <div className="meios-pagamento-tab__ajuda meios-pagamento-tab__ajuda--antes">
           Ative ou desative as formas de pagamento disponíveis no checkout e no fechamento de caixa.
         </div>
-        {!configLida && (
+        {avisoDeLeitura && (
           <div className="meios-pagamento-tab__aviso-leitura" role="status">
-            {loading
-              ? "Lendo as formas de pagamento salvas…"
-              : "Não deu para ler as formas de pagamento salvas. Para não apagar nenhuma, a lista fica travada. Recarregue a página para tentar de novo."}
+            {avisoDeLeitura}
           </div>
         )}
 

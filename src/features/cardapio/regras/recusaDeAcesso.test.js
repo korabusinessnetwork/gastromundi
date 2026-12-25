@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-  NADA_GRAVADO, ACESSO_PODE_TER_MUDADO, recusaDeAcesso, comFraseDeAcesso, fraseDaGravacaoDoProduto,
+  NADA_GRAVADO, ACESSO_PODE_TER_MUDADO, ACESSO_MUDOU_SAIA_E_ENTRE, BLOQUEADO_PELA_MENSALIDADE,
+  recusaDeAcesso, fraseDaRecusa, comFraseDaRecusa, fraseDaGravacaoDoProduto,
 } from "./recusaDeAcesso";
 
 // Rodada 300: a gravação do cardápio recusada a quem perdeu o cargo de gestão
@@ -31,11 +32,11 @@ describe("a recusa por acesso no cardápio (rodada 300)", () => {
   });
 
   it("troca só a frase, e o código continua para quem decide pela recusa", () => {
-    const traduzido = comFraseDeAcesso(RLS_DO_INSERT);
+    const traduzido = comFraseDaRecusa(RLS_DO_INSERT);
     expect(traduzido).toEqual({ code: "42501", message: ACESSO_PODE_TER_MUDADO });
     const rede = { message: "TypeError: Failed to fetch" };
-    expect(comFraseDeAcesso(rede)).toBe(rede);
-    expect(comFraseDeAcesso(null)).toBeNull();
+    expect(comFraseDaRecusa(rede)).toBe(rede);
+    expect(comFraseDaRecusa(null)).toBeNull();
   });
 
   it("a frase é a da main, a única coisa que resolve", () => {
@@ -50,8 +51,24 @@ describe("a frase do salvar do produto (rodada 300)", () => {
       .toBe(ACESSO_PODE_TER_MUDADO);
   });
 
-  it("sem internet, diz para conferir a internet", () => {
-    expect(fraseDaGravacaoDoProduto({ message: "TypeError: Failed to fetch" })).toBe("Nada foi gravado. Confira a internet e tente de novo.");
+  // Ajuste da revisão, ponto 3: a falha de rede pode chegar depois de o banco
+  // gravar (a resposta se perdeu). Dizer "Nada foi gravado" levava a cadastrar
+  // de novo, e o produto ficava repetido.
+  it("sem internet, não afirma que nada foi gravado e manda conferir a lista antes de cadastrar de novo", () => {
+    const novo = fraseDaGravacaoDoProduto({ message: "TypeError: Failed to fetch" }, { novo: true });
+    expect(novo).toBe("Sem internet, não deu para saber se o cadastro foi gravado. Feche a janela e confira a lista antes de cadastrar de novo.");
+    const edicao = fraseDaGravacaoDoProduto({ message: "TypeError: Failed to fetch" });
+    expect(edicao).toBe("Sem internet, não deu para saber se a mudança foi gravada. Confira a internet e salve de novo.");
+    expect(novo).not.toMatch(/Nada foi gravado/);
+    expect(edicao).not.toMatch(/Nada foi gravado/);
+  });
+
+  // Ajuste da revisão, ponto 5: o número acima do que a coluna guarda nunca se
+  // resolve tentando de novo.
+  it("o número grande demais diz qual campo conferir", () => {
+    const estouro = { code: "22003", message: "numeric field overflow", details: "A field with precision 12, scale 2 must round to an absolute value less than 10^10." };
+    expect(fraseDaGravacaoDoProduto(estouro)).toBe("Não deu para salvar: um número é grande demais. Confira o preço e quanto uma unidade vendida gasta do estoque.");
+    expect(fraseDaGravacaoDoProduto(estouro, { novo: true })).not.toMatch(/tente de novo/i);
   });
 
   it("a frase da sessão que mudou, que é nossa, passa como veio", () => {
@@ -63,5 +80,50 @@ describe("a frase do salvar do produto (rodada 300)", () => {
     const frase = fraseDaGravacaoDoProduto({ code: "22P02", message: 'invalid input syntax for type numeric: "abc"' });
     expect(frase).toBe("Não deu para salvar. Nada foi gravado, tente de novo.");
     expect(fraseDaGravacaoDoProduto(undefined)).toBe("Não deu para salvar. Nada foi gravado, tente de novo.");
+  });
+});
+
+// Ajuste da revisão, ponto 4: products e config têm as regras RESTRICTIVE da
+// mensalidade (20260720). Com a assinatura vencida e a tela aberta, o insert
+// volta 42501 com o nome da regra, que a recusa de acesso também pegava: a tela
+// mandava sair e entrar de novo e relia o cadastro à toa.
+describe("a recusa pela mensalidade não é recusa de acesso (ajuste da revisão)", () => {
+  const PELA_MENSALIDADE = {
+    code: "42501",
+    message: 'new row violates row-level security policy "products_assinatura_insert" for table "products"',
+  };
+  const DA_FUNCAO = { code: "42501", message: "O estabelecimento está bloqueado pela mensalidade." };
+
+  it("não conta como acesso, e a frase é a da mensalidade, a mesma do resto do app", () => {
+    expect(recusaDeAcesso(PELA_MENSALIDADE)).toBe(false);
+    expect(recusaDeAcesso(DA_FUNCAO)).toBe(false);
+    expect(BLOQUEADO_PELA_MENSALIDADE).toBe("O sistema está bloqueado pela mensalidade. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.");
+    expect(fraseDaRecusa(PELA_MENSALIDADE)).toBe(BLOQUEADO_PELA_MENSALIDADE);
+    expect(fraseDaRecusa(DA_FUNCAO)).toBe(BLOQUEADO_PELA_MENSALIDADE);
+    expect(fraseDaGravacaoDoProduto(PELA_MENSALIDADE, { novo: true })).toBe(BLOQUEADO_PELA_MENSALIDADE);
+  });
+
+  it("o erro traduzido leva o código da mensalidade, e continua sendo da mensalidade depois", () => {
+    const traduzido = comFraseDaRecusa(PELA_MENSALIDADE);
+    expect(traduzido).toEqual({ code: "mensalidade_atrasada", message: BLOQUEADO_PELA_MENSALIDADE });
+    expect(recusaDeAcesso(traduzido)).toBe(false);
+    expect(fraseDaRecusa(traduzido)).toBe(BLOQUEADO_PELA_MENSALIDADE);
+  });
+
+  it("a regra de cargo sem nome e a gravação sem linha continuam sendo de acesso", () => {
+    expect(recusaDeAcesso({ code: "42501", message: 'new row violates row-level security policy for table "config"' })).toBe(true);
+    expect(recusaDeAcesso({ code: "no_rows_updated" })).toBe(true);
+    expect(fraseDaRecusa({ code: "no_rows_updated" })).toBe(ACESSO_PODE_TER_MUDADO);
+  });
+});
+
+// Ajuste da revisão, ponto 6 (segurança A-2): a frase composta já disse que a
+// primeira gravação deu certo; o "Nada foi gravado" a contradizia.
+describe("a frase da recusa depois de outra que diz o que já foi gravado (ajuste da revisão)", () => {
+  it("só diz o que resolve, sem o Nada foi gravado", () => {
+    expect(ACESSO_MUDOU_SAIA_E_ENTRE).toBe("Seu acesso pode ter mudado: saia do sistema e entre de novo.");
+    expect(ACESSO_PODE_TER_MUDADO).toBe(`Nada foi gravado. ${ACESSO_MUDOU_SAIA_E_ENTRE}`);
+    expect(fraseDaRecusa(RLS_DO_INSERT, { composta: true })).toBe(ACESSO_MUDOU_SAIA_E_ENTRE);
+    expect(fraseDaRecusa({ message: "TypeError: Failed to fetch" }, { composta: true })).toBeNull();
   });
 });

@@ -26,7 +26,7 @@ import { AppProvider, useSessao, useCatalogo } from "./AppContext";
 import LoginPage from "@/pages/LoginPage";
 import PrivateRoute from "@/routes/PrivateRoute";
 import { filaOffline } from "@/lib/offline/filaApp";
-import { banco, A, B } from "./bancoDaTrocaDeLogin";
+import { banco, A, B, CHAVE_TOKEN } from "./bancoDaTrocaDeLogin";
 
 const respirar = async (vezes = 10) => { for (let i = 0; i < vezes; i++) await act(async () => {}); };
 const esperarUmTurno = () => act(async () => { await new Promise((ok) => { setTimeout(ok, 5); }); });
@@ -158,15 +158,40 @@ describe("o gerente rebaixado com o Cadastro de Produtos aberto (rodada 300, ite
     expect(app.sessao.currentUser.role).toBe("caixa");
   });
 
-  it("o tipo da categoria recusado também relê o cadastro", async () => {
+  // Ajuste da revisão (segurança B-1): o banco de hoje NÃO recusa esta gravação.
+  // categoria_grupo e grupos_categoria só têm a regra que olha o cargo do token
+  // (20260732), sem a trava do cadastro (a 20270331 não as incluiu): o rebaixado
+  // com o token antigo grava, e nada é relido. O teste simula uma recusa que o
+  // banco ainda não faz, para a releitura ficar pronta para quando ele fizer
+  // (specs/so-gestao-ativa-muda-a-config.md, §11; rodada própria, com migration).
+  it("o tipo da categoria, se um dia for recusado (o banco ainda não recusa), relê o cadastro", async () => {
     await abrir("/login");
     await entrar("gerente-a");
 
     rebaixarGerenteDoA();
     await gravarRecusado("gravar:categoria_grupo",
-      () => app.catalogo.setCategoriaGrupo("Pratos do A", 1), { data: null, error: RLS_DO_INSERT });
+      () => app.catalogo.setCategoriaGrupo("Pratos do A", 1),
+      { data: null, error: { code: "42501", message: 'new row violates row-level security policy for table "categoria_grupo"' } });
 
     expect(app.sessao.currentUser.role).toBe("caixa");
+  });
+
+  // Ajuste da revisão, ponto 4: a mensalidade vencida com a tela aberta. A regra
+  // products_assinatura_insert (20260720) recusa o insert com o nome dela, e a
+  // tela mandava sair e entrar de novo e relia o cadastro, que não mudou.
+  it("o produto novo recusado pela mensalidade diz a frase da mensalidade e não relê o cadastro", async () => {
+    await abrir("/login");
+    await entrar("gerente-a");
+    const releitura = banco.prender("users");
+
+    const resposta = await gravarRecusado("gravar:products",
+      () => app.catalogo.addProduct({ name: "Suco", price: 9, category: "Bebidas" }),
+      { data: null, error: { code: "42501", message: 'new row violates row-level security policy "products_assinatura_insert" for table "products"' } });
+
+    expect(resposta.error.message).toBe("O sistema está bloqueado pela mensalidade. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.");
+    expect(resposta.error.message).not.toMatch(/acesso/);
+    expect(releitura.quantas()).toBe(0);
+    expect(aviso()).toBeNull();
   });
 
   it("o gerente desligado vai para o login, e o login diz por quê", async () => {
@@ -282,6 +307,52 @@ describe("o administrador rebaixado em Usuários (rodada 300, item 3)", () => {
     await entrar("admin-b");
 
     expect(app.sessao.currentUser.role).toBe("admin");
+    expect(aviso()).toBeNull();
+  });
+});
+
+// Ajuste da revisão, ponto 7: o aviso só saía no Sair e no login. A sessão que
+// terminava por outro caminho (a saída em outra aba, o SIGNED_OUT) deixava a
+// frase da pessoa anterior na tela de login de quem vem depois.
+describe("o aviso de acesso some em todo fim de sessão (ajuste da revisão da rodada 300)", () => {
+  async function adminRebaixadoComAviso() {
+    const router = await abrir("/login");
+    await entrar("admin-b");
+    await ir(router, "/app/configuracoes");
+    banco.tabelas[B].users[0].role = "gerente";
+    await act(async () => { banco.renovar(); });
+    await esperarUmTurno();
+    await respirar();
+    expect(aviso()).toHaveTextContent("Seu cargo mudou para Gerente.");
+    return router;
+  }
+
+  it("a sessão que termina pelo aviso de saída do login (SIGNED_OUT) leva o aviso junto", async () => {
+    const router = await adminRebaixadoComAviso();
+
+    await act(async () => {
+      window.localStorage.removeItem(CHAVE_TOKEN);
+      banco.avisar("SIGNED_OUT", null);
+    });
+    await respirar();
+
+    expect(app.sessao.currentUser).toBeNull();
+    expect(ondeEsta(router)).toBe("/login");
+    expect(aviso()).toBeNull();
+  });
+
+  it("a saída feita em outra aba também leva o aviso junto", async () => {
+    const router = await adminRebaixadoComAviso();
+
+    await act(async () => {
+      const antes = window.localStorage.getItem(CHAVE_TOKEN);
+      window.localStorage.removeItem(CHAVE_TOKEN);
+      window.dispatchEvent(new StorageEvent("storage", { key: CHAVE_TOKEN, oldValue: antes, newValue: null }));
+    });
+    await respirar();
+
+    expect(app.sessao.currentUser).toBeNull();
+    expect(ondeEsta(router)).toBe("/login");
     expect(aviso()).toBeNull();
   });
 });

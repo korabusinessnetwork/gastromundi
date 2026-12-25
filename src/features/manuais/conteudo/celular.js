@@ -134,6 +134,7 @@ export const MANUAIS = [
           "Toque na aba “Comandas”. Cada quadrado é um número de comanda, marcado como “Aberta”, “Em andamento” ou “Vazio”.",
           "Procure no campo “Buscar comanda…”.",
           "A comanda que outra pessoa está mexendo aparece como “Em uso”.",
+          "O pedido do delivery não aparece aqui nem conta no número da aba: ele fica no “Mais”, em “Delivery”, para quem pode ver os pedidos.",
         ],
       },
       {

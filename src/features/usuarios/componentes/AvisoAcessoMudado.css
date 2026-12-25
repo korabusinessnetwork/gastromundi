@@ -1,11 +1,14 @@
 /* Aviso de cargo ou acesso mudado (rodada 300). Vale no computador, no celular
    e na tela de login, então segue o molde do aviso de versão nova: cores do tema
    do estabelecimento quando existem, com valores de reserva. Fica no topo para
-   não cobrir o aviso de versão nova, que mora no pé da tela. */
+   não cobrir o aviso de versão nova nem os avisos fixos, que moram no pé da
+   tela. Ajuste da revisão: com outro aviso no alto (o pedido novo do delivery,
+   a internet que voltou, a carga que falhou, o aviso curto), o componente mede
+   onde ele termina e publica --aviso-acesso-topo, e este desce para baixo dele. */
 .aviso-acesso {
   position: fixed;
   left: 50%;
-  top: calc(16px + env(safe-area-inset-top, 0px));
+  top: var(--aviso-acesso-topo, calc(16px + env(safe-area-inset-top, 0px)));
   transform: translateX(-50%);
   z-index: 9001;
   display: flex;

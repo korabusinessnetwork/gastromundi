@@ -38,6 +38,9 @@ function montar({ falha = {}, metodosCustom = [] } = {}) {
     setMeiosPagamento,
     setMetodosCustom,
     setMetodosTef,
+    // A configuração já veio do banco (ajuste da revisão da rodada 300: antes
+    // disso a lista fica travada, como no computador).
+    configLidaDe: "t1",
   });
   render(<SecaoPagamentos />);
 }
@@ -185,9 +188,80 @@ describe("SecaoPagamentos, taxas das maquininhas (rodada 250)", () => {
   });
 
   it("o gerente cadastra a taxa, e a nota do topo não diz que ele só pode olhar", async () => {
-    setAppMock({ currentUser: { username: "gil", role: "gerente" } });
+    setAppMock({ currentUser: { username: "gil", role: "gerente" }, configLidaDe: "t1" });
     render(<SecaoPagamentos />);
     expect(await screen.findByRole("button", { name: "Cadastrar taxa de Crédito" })).toBeInTheDocument();
     expect(screen.getByText("Só o administrador pode alterar os meios de pagamento. Você pode mudar as taxas.")).toBeInTheDocument();
+  });
+});
+
+// Ajuste da revisão da rodada 300, ponto 2: o celular tinha o defeito do item 4
+// do reteste. A seção copiava a lista uma vez, ao abrir; aberta antes da
+// configuração chegar, a cópia era a padrão, a forma personalizada ativa
+// aparecia desligada, e o Salvar a tirava das formas aceitas no caixa.
+describe("SecaoPagamentos, aberta antes da configuração chegar (ajuste da revisão da rodada 300)", () => {
+  const ADMIN = { id: 1, username: "ana", name: "Ana", role: "admin", permissions: {} };
+  const antesDaCarga = (extra = {}) => setAppMock({
+    currentUser: ADMIN, loading: true, configLidaDe: null,
+    meiosPagamento: ["dinheiro", "credito", "debito", "pix"], metodosCustom: [], metodosTef: ["credito"], ...extra,
+  });
+  const depoisDaCarga = (extra = {}) => setAppMock({
+    currentUser: ADMIN, loading: false, configLidaDe: "t1",
+    meiosPagamento: ["dinheiro", "credito", "debito", "pix", CUSTOM.id], metodosCustom: [CUSTOM], metodosTef: ["credito"], ...extra,
+  });
+
+  it("a forma personalizada ativa aparece ligada assim que a configuração chega", () => {
+    antesDaCarga();
+    const { rerender } = render(<SecaoPagamentos />);
+    depoisDaCarga();
+    rerender(<SecaoPagamentos />);
+
+    expect(screen.getByRole("button", { name: `Desativar ${CUSTOM.label}` })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("o Salvar depois da carga grava a forma personalizada junto", async () => {
+    const user = userEvent.setup();
+    antesDaCarga();
+    const { rerender } = render(<SecaoPagamentos />);
+    const gravar = vi.fn(() => Promise.resolve({ error: null }));
+    depoisDaCarga({ setMeiosPagamento: gravar });
+    rerender(<SecaoPagamentos />);
+
+    await user.click(screen.getByRole("button", { name: /salvar configurações/i }));
+
+    expect(gravar).toHaveBeenCalledWith(expect.arrayContaining([CUSTOM.id, "pix"]));
+  });
+
+  it("antes da carga nada se grava: o Salvar, as formas, o Adicionar e a maquininha ficam travados, e a tela diz por quê", async () => {
+    const user = userEvent.setup();
+    const gravar = vi.fn(() => Promise.resolve({ error: null }));
+    const gravarTef = vi.fn(() => Promise.resolve({ error: null }));
+    antesDaCarga({ setMeiosPagamento: gravar, setMetodosTef: gravarTef });
+    render(<SecaoPagamentos />);
+
+    expect(screen.getByText("Lendo as formas de pagamento salvas…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /salvar configurações/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /desativar pix/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /adicionar/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^crédito/i })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: /^crédito/i }));
+    expect(gravarTef).not.toHaveBeenCalled();
+    expect(gravar).not.toHaveBeenCalled();
+  });
+
+  it("a leitura que falhou mantém tudo travado e diz por quê", () => {
+    antesDaCarga({ loading: false });
+    render(<SecaoPagamentos />);
+
+    expect(screen.getByText("Não deu para ler as formas de pagamento salvas. Para não apagar nenhuma, a lista fica travada. Recarregue a página para tentar de novo.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /salvar configurações/i })).toBeDisabled();
+  });
+
+  it("a configuração lida de outro estabelecimento não destrava a lista", () => {
+    depoisDaCarga({ configLidaDe: "t2" });
+    render(<SecaoPagamentos />);
+
+    expect(screen.getByRole("button", { name: /salvar configurações/i })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: `Remover ${CUSTOM.label}` })).toBeNull();
   });
 });

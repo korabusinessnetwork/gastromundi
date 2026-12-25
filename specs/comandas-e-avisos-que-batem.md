@@ -31,8 +31,9 @@ Três achados do reteste do QA de 24/12/2026, feito no espelho local com a vers�
   território), como antes. Esta rodada só muda o que o celular conta e mostra como comanda.
 - O Relatório (coluna Itens do Resumido, planilha e PDF, frente relatórios, novo-1): é da rodada 298, em
   `src/features/relatorios/**`. Esta rodada só importa `quantidadeVendida`, sem editar.
-- O manual do celular (`src/features/manuais/conteudo/celular.js`) não está no território: a linha sobre o
-  número da aba entrou no manual do caixa, no "Antes de fechar" (seção Resíduos).
+- O manual do celular (`src/features/manuais/conteudo/celular.js`) não estava no território: a linha sobre o
+  número da aba entrou no manual do caixa, no "Antes de fechar". A frase do "Ver as comandas" entrou no ajuste
+  (seção "Ajuste da revisão").
 - O indicador estreito no celular (quebra em três linhas numa tela de 390 px, porque `left: 50%` limita a
   largura dele a meia tela) e o indicador por cima da barra de baixo do `/palm`: são de antes, não escondem
   texto do aviso, e ficam como resíduo.
@@ -243,10 +244,6 @@ por cima), o centro do "Entendi", o aviso inteiro dentro da tela e um clique (ou
 - Cenários de banco: sem migration, não rodados (nada muda no banco).
 
 ## Resíduos
-- **O manual do celular** (`src/features/manuais/conteudo/celular.js`, "Ver as comandas") não diz que o pedido
-  do delivery não aparece na grade. Fica fora do território; a linha entrou no manual do caixa ("Antes de
-  fechar"). Sugestão para a integração, no "Ver as comandas": "O pedido do delivery não aparece aqui nem conta
-  no número da aba: ele fica no “Mais”, em “Delivery”, para quem pode ver os pedidos."
 - **O nome do espelho digitado à mão** no Lançar pedido (seção 6) não é recusado, no celular nem no computador.
   Recusar nome de comanda que começa por "Delivery " ou "Retirada " pede uma regra na abertura de comanda, que
   não é desta rodada.
@@ -262,3 +259,19 @@ por cima), o centro do "Entendi", o aviso inteiro dentro da tela e um clique (ou
   tempo; não foi medido pelo QA e fica para quando o aviso da impressora entrar na mesma pilha.
 - **A janela Comandas fechadas não mostra desconto, taxa de serviço nem taxa de entrega**, então a soma de
   "Itens consumidos" só bate com o Total quando a venda não tem ajuste (seção 6).
+
+## Ajuste da revisão (feito no ajuste da revisão da rodada 300, depois da integração das rodadas 299 e 300)
+- **O manual do celular diz onde fica o pedido do delivery.** No "Ver as comandas" de
+  `src/features/manuais/conteudo/celular.js` entrou a frase que estava como sugestão nos resíduos: "O pedido do
+  delivery não aparece aqui nem conta no número da aba: ele fica no “Mais”, em “Delivery”, para quem pode ver os
+  pedidos." Saiu da lista de resíduos. Prova: `conteudoParte1.test.js`, `conteudoParte2.test.js` e
+  `manuaisRotulosGuard.test.js` na suíte (os nomes entre aspas curvas existem no código), e os guardas de travessão e
+  de emoji.
+- **A colisão de `ehComandaDeDelivery` fica com o integrador, sem correção aqui.** A regra que separa o espelho do
+  delivery das comandas do salão (`src/features/delivery/dados/deliveryPedidos.js`) olha só
+  `created_by === "delivery"`. Um funcionário cujo login seja `delivery` grava as comandas dele com o mesmo
+  `created_by`, e as comandas do salão dele somem da grade, do número da aba, da busca e do Painel do celular como
+  se fossem espelhos, como já sumiam do computador (`usePdv` e `useSidebar` usam a mesma regra). O arquivo é de
+  `src/features/delivery/**` (rodada 298, ainda em paralelo) e a correção pede outra marca no espelho, ou recusar o
+  login `delivery` no cadastro. Não foi corrigido aqui: o ponto está com a integração, e o integrador corrige depois
+  que a rodada 298 entrar.
