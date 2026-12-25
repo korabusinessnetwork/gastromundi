@@ -15,7 +15,7 @@ import NovoGrupoExtrasInline from "@/features/delivery/desktop/NovoGrupoExtrasIn
 import { srcDaFoto } from "@/features/delivery/regras/fotoDoDelivery";
 import { fraseDoSalvarDoProduto } from "@/features/delivery/regras/fraseDoProdutoDoDelivery";
 import { conferirCadastrosSemResposta, idsDosProdutos } from "@/features/cardapio/regras/cadastroSemResposta";
-import { arredondarPreco } from "@/features/cardapio/regras/arredondarPreco";
+import { arredondarPreco, fraseDoPrecoGrandeDemais, precoGrandeDemais } from "@/features/cardapio/regras/arredondarPreco";
 import { fraseDaRecusa } from "@/features/cardapio/regras/recusaDeAcesso";
 import { useRelerProdutos } from "@/features/cardapio/hooks/useRelerProdutos";
 import { isErroDeRede } from "@/lib/offline/rede";
@@ -192,11 +192,15 @@ export default function ModalProduto({
     // Quem cria o produto precisa de nome+preço. O preço vai com duas casas, como
     // o banco grava (numeric(12,2), meio para longe do zero sobre o texto decimal):
     // é esse o preço tentado que a conferência do cadastro sem resposta compara, e
-    // "0.004" seria gravado zerado (ajuste 3 da integração da rodada 298).
+    // "0.004" seria gravado zerado (ajuste 3 da integração da rodada 298). O preço que
+    // não cabe no banco (mais de R$ 9.999.999.999,99, ou grande demais para um número
+    // exato, que iria nulo) é recusado aqui, com a frase do que fazer (ajuste 4 da
+    // integração da rodada 298): o banco o recusaria com a frase genérica.
     const precoGravado = arredondarPreco(preco);
     if (criaProduto) {
       if (!nome.trim()) return setErro("Informe o nome do produto.");
-      if (!(precoGravado > 0)) return setErro("Preço deve ser maior que zero.");
+      if (precoGrandeDemais(preco)) return setErro(fraseDoPrecoGrandeDemais());
+      if (!(Number.isFinite(precoGravado) && precoGravado > 0)) return setErro("Preço deve ser maior que zero.");
     }
     setSalvando(true);
     setErro("");

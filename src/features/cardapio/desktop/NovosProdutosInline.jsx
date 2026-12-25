@@ -5,7 +5,9 @@ import {
   semRespostaNoProdutoDoGrupo,
 } from "@/features/cardapio/regras/recusaDeAcesso";
 import { conferirCadastrosSemResposta, idsDosProdutos } from "@/features/cardapio/regras/cadastroSemResposta";
-import { arredondarPreco, centavosDoPreco } from "@/features/cardapio/regras/arredondarPreco";
+import {
+  arredondarPreco, centavosDoPreco, fraseDoPrecoGrandeDemais, precoGrandeDemais,
+} from "@/features/cardapio/regras/arredondarPreco";
 import { useRelerProdutos } from "@/features/cardapio/hooks/useRelerProdutos";
 import { isErroDeRede } from "@/lib/offline/rede";
 import { LuPlus, LuX, LuCircleAlert } from "react-icons/lu";
@@ -41,6 +43,16 @@ import "./NovosProdutosInline.css";
  * ele não foi gravado (e a linha dele é cadastrada de novo). Antes eram três
  * guardados soltos (os sem resposta, os achados por chave e os nomes de fora do
  * grupo), e cada um esquecia o produto num caso diferente.
+ *
+ * Ajuste 5 da integração (a revisão do e52815b9), com o desenho de cima mantido: o
+ * produto que já entrou no grupo não serve a outro candidato, e o candidato sem
+ * produto e sem linha não segura o painel aberto. Ajuste 6 (a revisão do 734fac2a): a
+ * linha que casou com um candidato pelo nome continua ligada a ele só pelo nome, como
+ * no 323ca85b. Com o nome mudado, a ligação se perde: o Cadastrar cadastra a linha
+ * como um produto novo, e o candidato fica fora do grupo, com a frase. Renomear calado
+ * um produto já gravado é pior do que o produto repetido que a tela anuncia. O
+ * conserto de vez é o banco dizer quem cadastrou (TD093, numa rodada própria, com
+ * migration).
  */
 
 // Categoria de sistema para o que não é item de cardápio (ver
@@ -114,10 +126,14 @@ function casarComAsLinhas(candidatos, linhas) {
 /**
  * Os candidatos com o produto que a lista relida tem para cada um que ainda não
  * tinha (cada um com os ids de antes da sua tentativa); o produto que um candidato
- * já tomou não serve a outro. Os não achados continuam sem produto.
+ * já tomou não serve a outro, nem o que este painel já entregou ao grupo
+ * (`entregues`, ajuste 5 da integração: o candidato que entrou no grupo sai da
+ * lista, e o produto dele ficava livre para o outro candidato da mesma tentativa).
+ * Os não achados continuam sem produto.
  */
-function acharOsGravados(candidatos, produtos) {
-  const tomados = new Set(candidatos.filter((c) => c.produto).map((c) => String(c.produto.id)));
+function acharOsGravados(candidatos, produtos, entregues) {
+  const tomados = new Set(entregues);
+  for (const c of candidatos) if (c.produto) tomados.add(String(c.produto.id));
   const { achados } = conferirCadastrosSemResposta({ tomados, produtos, pendentes: candidatos.filter((c) => !c.produto) });
   const achadoDe = new Map(achados.map((a) => [a.pendente, a.produto]));
   return candidatos.map((c) => (achadoDe.has(c) ? { ...c, produto: achadoDe.get(c) } : c));
@@ -173,6 +189,13 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
     candidatosAgora.current = novos;
     setCandidatosNaTela(novos);
   };
+  // Ajuste 5 da integração: os ids que este painel já entregou ao grupo, pela
+  // releitura e pelo Cadastrar. Não servem a outro candidato.
+  const entregues = useRef(new Set());
+  const entregarAoGrupo = (entregar, produtos) => {
+    for (const p of produtos) entregues.current.add(String(p.id));
+    entregar(produtos);
+  };
   // Um Cadastrar em curso: a conferência que vem da releitura espera por ele.
   const ocupado = useRef(false);
   const montado = useRef(true);
@@ -188,6 +211,11 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
     atuais.current = { linhas, opcoes, onCriados, onCancelar };
   });
 
+  // A edição não muda a quem a linha está ligada. A linha casada com um candidato pelo
+  // nome continua ligada só enquanto o nome for igual (ajuste 6 da integração: o
+  // ajuste 5 passava a chave dela para o candidato na primeira tecla, e a linha nova a
+  // caminho de outro nome que começa igual entrava no grupo sozinha na releitura, ou
+  // renomeava no Cadastrar o produto gravado, o que a pessoa não pediu).
   const alterar = (i, patch) => setLinhas(linhas.map((l, n) => (n === i ? { ...l, ...patch } : l)));
   const remover = (i) => {
     // O candidato da linha tirada guarda o nome que ela tinha: escrito de novo numa
@@ -214,26 +242,36 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
   // e o cardápio público nem publica (migration 20261128). Melhor exigir
   // aqui do que deixar cadastrar e quebrar depois. Insumo não tem preço de
   // venda, então a exigência não vale para ele. O preço que o banco grava é o de
-  // duas casas: "0.004" seria gravado zerado (ajuste 4 da integração).
-  const semPreco = vendeAvulso && preenchidas.some((l) => !(arredondarPreco(l.preco) > 0));
+  // duas casas: "0.004" seria gravado zerado (ajuste 4 da integração). O preço que
+  // não cabe no banco (mais de R$ 9.999.999.999,99, ou grande demais para um número
+  // exato, que iria nulo) não deixa cadastrar, e a tela diz o que fazer (ajuste 5).
+  const grandeDemais = vendeAvulso ? preenchidas.find((l) => precoGrandeDemais(l.preco)) : undefined;
+  const fraseDoPreco = grandeDemais ? fraseDoPrecoGrandeDemais(grandeDemais.nome.trim()) : null;
+  const semPreco = vendeAvulso && preenchidas.some((l) => {
+    const preco = arredondarPreco(l.preco);
+    return !(Number.isFinite(preco) && preco > 0);
+  });
   const semCategoria = vendeAvulso && !categoria.trim();
-  const podeCriar = preenchidas.length > 0 && !semPreco && !semCategoria && !salvando;
+  const podeCriar = preenchidas.length > 0 && !grandeDemais && !semPreco && !semCategoria && !salvando;
 
   // Logo depois da releitura que deu certo, com o painel aberto e sem um
-  // Cadastrar em curso: o produto achado cuja linha está como foi tentada entra no
-  // grupo e a linha sai. O resto espera o Cadastrar, que relê de novo antes o que
-  // não foi achado (esta releitura pode ter vindo antes de o banco terminar de
-  // gravar): a linha mudada (o nome corrigido, o nome apagado para reescrever, a
-  // linha escrita de novo), porque a pessoa pode estar no meio da digitação e o
-  // toque é a confirmação; e o produto da linha tirada, que fica lembrado, fora do
-  // grupo, com a frase dizendo onde está.
+  // Cadastrar em curso: só entra no grupo sozinho o produto achado cuja linha da
+  // tentativa (a mesma chave) está como foi tentada, e a linha sai. O resto espera o
+  // Cadastrar, que relê de novo antes o que não foi achado (esta releitura pode ter
+  // vindo antes de o banco terminar de gravar): a linha da tentativa mudada (o nome
+  // corrigido, o nome apagado para reescrever), porque a pessoa pode estar no meio
+  // da digitação e o toque é a confirmação; a linha nova casada pelo nome, mesmo com
+  // o nome igual ao gravado, porque pode estar a caminho de outro nome que começa
+  // igual ("Coca " a caminho de "Coca zero", ajuste 6 da integração), e ela só fica
+  // ligada ao produto enquanto o nome for igual; e o produto da linha tirada, que
+  // fica lembrado, fora do grupo, com a frase dizendo onde está.
   const conferirDepoisDaReleitura = async () => {
     if (!montado.current) return;
     setConferencia(null);
     if (ocupado.current || !candidatosAgora.current.some((c) => !c.produto)) return;
     const produtos = await esperarDesenho();
     if (!montado.current || ocupado.current) return;
-    const depois = acharOsGravados(candidatosAgora.current, produtos);
+    const depois = acharOsGravados(candidatosAgora.current, produtos, entregues.current);
     const { linhas: linhasAgora, opcoes: opcoesAgora, onCriados: entregar, onCancelar: fechar } = atuais.current;
     const linhaDe = casarComAsLinhas(depois, linhasAgora);
     const entram = [];
@@ -247,10 +285,14 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
     }
     mudarCandidatos(ficam);
     if (entram.length === 0) return;
-    entregar(entram);
+    entregarAoGrupo(entregar, entram);
     const restantes = linhasAgora.filter((l) => !saem.has(l));
+    // Ajuste 5 da integração: o candidato sem produto e sem linha (a linha tirada, e a
+    // releitura não o achou) não tem frase nem linha a esperar, e não segura o painel
+    // aberto: fica lembrado enquanto o painel estiver aberto por outro motivo.
+    const seguram = ficam.some((c) => c.produto || linhaDe.get(c));
     if (restantes.some((l) => l.nome.trim())) setLinhas(restantes);
-    else if (ficam.length > 0) setLinhas(restantes.length > 0 ? restantes : [novaLinha()]);
+    else if (seguram) setLinhas(restantes.length > 0 ? restantes : [novaLinha()]);
     else fechar();
   };
 
@@ -277,7 +319,7 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
       lista = produtos;
       // O candidato que a lista relida não tem não foi gravado: sai, e a linha dele
       // é cadastrada como as outras.
-      lembrados = acharOsGravados(lembrados, produtos).filter((c) => c.produto);
+      lembrados = acharOsGravados(lembrados, produtos, entregues.current).filter((c) => c.produto);
     }
     // O produto achado como está na lista agora; o que saiu dela (excluído por
     // alguém) não existe mais, e a linha dele é cadastrada.
@@ -356,7 +398,7 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
     // que já funcionou seria criar produto repetido. Os achados na lista relida
     // entram junto, numa entrega só.
     const entram = [...jaGravados, ...criados];
-    if (entram.length > 0) onCriados(entram);
+    if (entram.length > 0) entregarAoGrupo(onCriados, entram);
     // O que ficou sem resposta pode estar gravado: a lista é relida, e o produto
     // que não estava nela antes, com o mesmo nome, a mesma categoria e o mesmo
     // preço, é o gravado.
@@ -411,6 +453,7 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
     ? semRespostaNoProdutoDoGrupo(semSaber.length, { insumo })
     : null;
   const erro = [
+    fraseDoPreco,
     falha,
     fraseDaConferencia,
     fraseDoAviso,
@@ -531,10 +574,10 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
           onClick={criar}
           disabled={!podeCriar}
           title={
-            semPreco ? "Falta o preço de algum produto"
+            fraseDoPreco ?? (semPreco ? "Falta o preço de algum produto"
               : semCategoria ? "Escolha a categoria"
                 : preenchidas.length === 0 ? "Escreva ao menos um nome"
-                  : undefined
+                  : undefined)
           }
           className="novos-produtos__criar"
         >

@@ -859,7 +859,10 @@ invalidar um id que já tenha vazado antes da correção.
     Um produto de outro preço, ou que já estava na lista, não conta. O preço vai para o
     banco com duas casas, arredondado como o banco grava (meio para longe do zero:
     32,995 vira 33,00), e é esse o preço tentado; o preço que arredonda para zero não é
-    aceito ("Preço deve ser maior que zero."). "Antes" é a lista
+    aceito ("Preço deve ser maior que zero."), nem o que não cabe no banco, mais de
+    R$ 9.999.999.999,99 ("O preço é grande demais: o maior que o sistema guarda é
+    R$ 9.999.999.999,99. Confira o preço digitado.", ajuste 4 da integração da rodada
+    298; antes o banco recusava e a frase mandava tentar de novo). "Antes" é a lista
     deste aparelho, e não o banco: os produtos não chegam em tempo real, e um produto de
     mesmo nome, categoria e preço que outro aparelho cadastre enquanto este está sem
     resposta seria tomado pelo da tentativa (resíduo,

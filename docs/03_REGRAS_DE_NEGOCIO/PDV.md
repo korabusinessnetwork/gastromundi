@@ -455,10 +455,14 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   produto ou o combo que está sendo montado: a linha fica, a tela guarda quais produtos estavam na lista deste aparelho
   antes do cadastro, e a lista é relida na hora (ou quando a internet volta). Se a lista relida tem um produto que não
   estava nela antes, com o mesmo nome, a mesma categoria e o mesmo preço tentados, ele é o cadastro que ficou sem
-  resposta: entra no grupo e a linha sai, sem cadastrar de novo. O preço vai para o banco com duas casas, arredondado
-  como o banco grava (meio para longe do zero: 1,005 vira 1,01), e é esse o preço tentado; o preço que arredonda para
-  zero conta como sem preço. Isso vale também para o que entra como Insumo
-  ("Vender também avulso" desligado), que a busca do grupo não mostra. Sem a lista relida, a tela diz "Sem internet,
+  resposta: entra no grupo e a linha sai, sem cadastrar de novo. Essa conferência vale também para o que entra como
+  Insumo ("Vender também avulso" desligado), que a busca do grupo não mostra. O preço vale só para o produto de
+  cardápio (o Insumo não tem preço de venda, e o que ficou no campo escondido não conta): ele vai para o banco com duas
+  casas, arredondado como o banco grava (meio para longe do zero: 1,005 vira 1,01), e é esse o preço tentado; o preço
+  que arredonda para zero conta como sem preço; e o preço que não cabe no banco (mais de R$ 9.999.999.999,99) não deixa
+  cadastrar, e a tela diz "O preço de “Coca lata” é grande demais: o maior que o sistema guarda é
+  R$ 9.999.999.999,99. Confira o preço digitado." (ajuste 5 da integração; antes o banco recusava e a frase mandava
+  tentar de novo). Sem a lista relida, a tela diz "Sem internet,
   não deu para saber se o cadastro foi gravado. Quando a internet voltar, toque em Cadastrar: se ele já foi gravado,
   entra no grupo sem repetir." e, no produto de cardápio, "Se cancelar, procure o nome na busca do grupo antes de
   cadastrar de novo."; no Insumo, "Não cancele antes: o que entra como Insumo não aparece na busca do grupo, só no
@@ -475,6 +479,15 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   4 da integração): a tela o guarda até ele entrar no grupo ou o painel ser fechado. A linha cujo nome foi apagado
   para reescrever não conta como tirada; o nome escrito de novo numa linha (o tentado, o gravado ou o que a linha
   tinha quando foi tirada) acha o produto, antes ou depois da releitura e de outro "Cadastrar", sem cadastrar outro.
+  Essa linha escrita de novo fica ligada ao produto só enquanto o nome for um desses (ajuste 6 da integração, que
+  desfez a regra do ajuste 5 de ela passar a ser a linha do produto na primeira tecla): ela não põe o produto no grupo
+  sozinha na releitura, espera o "Cadastrar", porque a pessoa pode estar a caminho de outro nome que começa igual
+  ("Coca" a caminho de "Coca zero"); e, com o nome mudado para outro, a ligação se perde, o "Cadastrar" cadastra a
+  linha como um produto novo e não mexe no gravado, que fica fora do grupo, com a frase de onde ele está (depois da
+  releitura, a frase volta assim que o nome muda; antes dela, a tela não diz nada do gravado até o "Cadastrar", e a
+  frase aparece depois dele). Renomear calado um produto já gravado seria pior do que o produto repetido que a tela
+  anuncia; resolver de vez é o banco dizer quem cadastrou (TD093). Desde o ajuste 5 da integração, o produto que já entrou no grupo não entra de novo nem serve
+  a outra linha, e a linha tirada cujo produto a releitura não achou não segura o painel aberto.
   Achado com a linha mudada, a tela diz "“Molho da csa” já foi gravado: toque em Cadastrar para ele entrar no grupo
   como está na linha, sem repetir." (com a linha sem nome, "escreva o nome na linha e toque em Cadastrar para ele
   entrar no grupo, sem repetir."). "Antes" é a lista que este aparelho

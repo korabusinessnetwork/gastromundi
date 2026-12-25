@@ -66,3 +66,35 @@ export function arredondarPreco(valor) {
   if (centavos === 0) return 0;
   return centavos / 100;
 }
+
+// O maior preço que products.price guarda (ajuste 5 da integração da rodada 300):
+// numeric(12,2) tem dez dígitos antes da vírgula e duas casas. O que passa disso,
+// também depois de arredondado (9999999999.995 vira 10000000000.00), o banco recusa
+// com 22003; e o grande demais para um número exato, que centavosDoPreco dá como
+// infinito, iria nulo no JSON e seria recusado pelo NOT NULL. Nos dois casos a frase
+// era a genérica, que manda tentar de novo e não resolve.
+const CENTAVOS_MAXIMOS = 999999999999;
+
+/**
+ * O preço positivo que não cabe no banco, depois de arredondado como o banco
+ * arredonda. O negativo, o zero e o que não é número ficam com a conferência do
+ * "maior que zero". Pura.
+ *
+ * @param {number|string|null|undefined} valor
+ * @returns {boolean}
+ */
+export function precoGrandeDemais(valor) {
+  return centavosDoPreco(valor) > CENTAVOS_MAXIMOS;
+}
+
+/**
+ * A frase do preço que não cabe: diz o maior que cabe e o que fazer (a mesma ideia
+ * da frase do 22003 do Cadastro de Produtos, "um número é grande demais").
+ *
+ * @param {string} [nome] - o produto, na tela de uma linha por produto (o grupo de
+ *   escolha); sem ele, a frase da janela de um produto só (o Delivery)
+ */
+export function fraseDoPrecoGrandeDemais(nome) {
+  const doProduto = nome ? `O preço de “${nome}”` : "O preço";
+  return `${doProduto} é grande demais: o maior que o sistema guarda é R$ 9.999.999.999,99. Confira o preço digitado.`;
+}
