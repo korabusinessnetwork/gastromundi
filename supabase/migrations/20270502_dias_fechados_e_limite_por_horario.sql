@@ -1399,8 +1399,10 @@ GRANT EXECUTE ON FUNCTION public.criar_pedido_delivery(text, jsonb) TO anon, aut
 -- guarda, por cima das que já existem: nenhuma muda, e ninguém passa a poder mais.
 -- O que continua igual: a leitura; o caixa e o garçom, que já não gravavam; o cardápio e
 -- o pedido, que só leem, por funções SECURITY DEFINER; o servidor, que semeia o endereço
--- da loja que nasce pelo Console; e a loja apagada, que leva a linha em cascata. Nenhuma
--- função do banco grava nesta tabela. Provado no cenário 191, bloco 6.
+-- da loja que nasce pelo Console; e a loja desfeita, que leva a linha em cascata.
+-- Nenhuma função do banco grava nesta tabela pelo nome. A apagar_dados_estabelecimento,
+-- da plataforma, apaga a linha na varredura por tenant_id, e não é barrada: ela só atende
+-- o super-admin, que as três regras deixam passar. Provado no cenário 191, bloco 6.
 --
 -- Criar regra pede a tabela só para si, e a espera é de no máximo meio segundo, como na
 -- seção 1: enquanto a migration espera, quem abre o cardápio espera junto. Se vier

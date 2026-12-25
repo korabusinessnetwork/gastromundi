@@ -2,6 +2,7 @@ import { Fragment, useId, useState } from "react";
 import { LuCalendarOff, LuPlus } from "react-icons/lu";
 import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { useDiasFechados } from "@/features/delivery/hooks/useDiasFechados";
+import { useToqueDobrado } from "@/features/delivery/hooks/useToqueDobrado";
 import { podeLigarAgendamento } from "@/features/delivery/regras/agendamento";
 import { diaPorExtenso, fechaAgora, pedidosNoPeriodo, proximosFeriados, semDiasFechados, temNoiteQueVira } from "@/features/delivery/regras/diasFechados";
 import ConferenciaDosPedidos from "./ConferenciaDosPedidos";
@@ -25,7 +26,8 @@ const QUANTOS_FERIADOS = 6;
  * pela frente fica em cima, em palavras, e o dia que passou sai sozinho. O que a loja
  * ainda precisa fazer (falar com quem já agendou para o dia) aparece na própria linha,
  * com o caminho. E o recado de cada toque aparece onde a pessoa tocou, porque quem marca
- * pela data já não está vendo a lista.
+ * pela data já não está vendo a lista. O feriado marcado sai da grade e o seguinte vem
+ * para o lugar dele: tocar duas vezes no mesmo ponto marca um só (useToqueDobrado).
  *
  * @param {object} props
  * @param {object} props.config a linha de config_delivery que a tela leu
@@ -36,6 +38,7 @@ export default function DiasFechados({ config: daTela, onMudarConfig, className 
   const idTitulo = useId();
   const central = useCentralPedidosDelivery();
   const { hoje, config, periodos, salvando, recado, dispensarRecado, pedidos, conferencia, marcar, tirar } = useDiasFechados({ config: daTela, onMudarConfig });
+  const { assentando, anotar, dobrado } = useToqueDobrado(salvando);
   const noAutomatico = podeLigarAgendamento(config?.horario);
   const feriados = proximosFeriados(hoje, config?.dias_fechados, QUANTOS_FERIADOS);
   // Uma pergunta de cada vez no cartão, a do feriado (o dia dele) ou a da data ("data"), e
@@ -109,7 +112,7 @@ export default function DiasFechados({ config: daTela, onMudarConfig, className 
   }
 
   return (
-    <section className={`dias-fechados ${className}`} aria-labelledby={idTitulo}>
+    <section className={`dias-fechados ${className}`} aria-labelledby={idTitulo} onClick={anotar}>
       {topo}
 
       {!noAutomatico && (
@@ -142,8 +145,8 @@ export default function DiasFechados({ config: daTela, onMudarConfig, className 
               <button
                 type="button"
                 className="dias-fechados__feriado"
-                onClick={() => tocarNoFeriado(f)}
-                disabled={salvando}
+                onClick={(e) => dobrado(e) || tocarNoFeriado(f)}
+                disabled={salvando || assentando}
                 aria-label={`Marcar ${f.nome}, ${diaPorExtenso(f.dia, hoje)}`}
               >
                 <LuPlus aria-hidden="true" />

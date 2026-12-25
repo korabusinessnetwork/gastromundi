@@ -6,7 +6,8 @@
 // que o defeito foi medido, e cada conferência é de POSIÇÃO: a peça inteira dentro da
 // janela, e sem nada por cima (o cabeçalho, o Salvar do rodapé do celular, a barra das
 // abas). O toque dobrado também só existe aqui: ele depende de quem está debaixo do dedo
-// no segundo toque.
+// no segundo toque. A gravação demora de propósito, e menos que o intervalo entre os toques:
+// se demora mais, o segundo cai no botão ainda apagado, e o defeito se esconde.
 //
 // Uso:
 //   node scripts/telas/diasFechados.mjs              confere tudo e sai com erro se falhar
@@ -71,7 +72,7 @@ async function abrir([width, height], { linha = {}, tema = {}, agora = NATAL_A_N
   await instalarSupabaseFalso(contexto, origem);
   const banco = {
     linha: { tenant_id: LOJA, aberto: true, horario: NOITE, dias_fechados: [], agendar_dias: 7, agendar_limite: null, pedido_minimo: 0, tempo_preparo_min: 30, faixas_taxa: [], whatsapp_loja: null, ...linha },
-    pedidos: PEDIDOS, gravacoes: [], recusar: null, pedidosFalham: false,
+    pedidos: PEDIDOS, gravacoes: [], recusar: null, pedidosFalham: false, atraso: 0,
   };
   const loja = { id: LOJA, nome: "Loja Demo", plano_codigo: "completo", tema, slug: "loja", created_at: "2026-01-01T00:00:00.000Z" };
   const umaOuLista = (route, um) => json(route, (route.request().headers().accept ?? "").includes("vnd.pgrst.object") ? um : [um]);
@@ -79,9 +80,10 @@ async function abrir([width, height], { linha = {}, tema = {}, agora = NATAL_A_N
   await contexto.route(/\/rest\/v1\/planos_modulos/, (route) => json(route, MODULOS.map((m) => ({ modulo_codigo: m }))));
   await contexto.route(/\/rest\/v1\/(tenant_addons|assinaturas)/, (route) => json(route, []));
   await contexto.route(/\/rest\/v1\/rpc\/assinatura_atual_ativa/, (route) => (route.request().method() === "OPTIONS" ? route.fallback() : json(route, true)));
-  await contexto.route(/\/rest\/v1\/config_delivery/, (route) => {
+  await contexto.route(/\/rest\/v1\/config_delivery/, async (route) => {
     const req = route.request();
     if (req.method() === "OPTIONS") return route.fallback();
+    if (banco.atraso) await new Promise((pronto) => { setTimeout(pronto, banco.atraso); });
     if (req.method() === "GET") return umaOuLista(route, banco.linha);
     const corpo = JSON.parse(req.postData() || "{}");
     if (banco.recusar) return json(route, { code: banco.recusar, message: "new row violates row-level security policy" }, 403);
@@ -144,6 +146,8 @@ async function aVista(alvo) {
 }
 const foto = (page, nome) => (process.env.FOTOS ? page.screenshot({ path: join(process.env.FOTOS, `${nome}.png`) }) : null);
 const assentar = (page) => page.waitForTimeout(1300);
+/** Passa o tempo de um toque dobrado: o próximo toque já é outro gesto, e a grade responde. */
+const outroGesto = (page) => page.waitForTimeout(500);
 const recado = (cartao) => cartao.locator(".dias-fechados__recado, .dias-fechados__resposta");
 
 /** Preenche o período de 04 a 15/01/2027 na data à mão, rolando como a pessoa rola. */
@@ -218,37 +222,47 @@ const LINHAS = {
 };
 
 /**
+ * Rola até o meio do botão ficar na altura pedida, e devolve o ponto do dedo, ou null se
+ * ali outra peça está por cima.
+ */
+async function porNaAltura(alvo, y) {
+  await alvo.evaluate((el, meio) => {
+    let pai = el.parentElement;
+    while (pai && !(pai.scrollHeight > pai.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(pai).overflowY))) pai = pai.parentElement;
+    const r = el.getBoundingClientRect();
+    (pai ?? document.scrollingElement).scrollTop += r.top + r.height / 2 - meio;
+  }, y);
+  const r = await alvo.boundingBox();
+  const ponto = [r.x + r.width / 2, r.y + r.height / 2];
+  const livre = await alvo.evaluate((el, [px, py]) => el.contains(document.elementFromPoint(px, py)), ponto);
+  return livre ? ponto : null;
+}
+const dedo = ({ page, celular }, ponto) => (celular ? page.touchscreen.tap(...ponto) : page.mouse.click(...ponto));
+
+/**
  * O segundo toque no mesmo lugar, com o botão a várias alturas da janela: na borda de
  * baixo é onde a tela anda e o Sim vinha parar debaixo do dedo.
  */
 async function toqueDobrado(janela, em) {
   const tela = await abrir(janela);
-  const { page, cartao, celular, banco } = tela;
+  const { page, cartao, banco } = tela;
   const alvos = {
     "no feriado": cartao.getByRole("button", { name: /^Marcar Natal/ }),
     "na data à mão": cartao.getByRole("button", { name: "Marcar hoje, 25/12" }),
   };
   await cartao.getByRole("button", { name: "Escolher outra data" }).click();
   await cartao.getByLabel("Primeiro dia").fill("2026-12-25");
+  await outroGesto(page);
   for (const [onde, alvo] of Object.entries(alvos)) {
     let tentativas = 0;
     for (const espera of [0, 90, 250, 420]) {
       for (let y = 60; y < janela[1] - 20; y += 45) {
-        await alvo.evaluate((el, meio) => {
-          let pai = el.parentElement;
-          while (pai && !(pai.scrollHeight > pai.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(pai).overflowY))) pai = pai.parentElement;
-          const r = el.getBoundingClientRect();
-          (pai ?? document.scrollingElement).scrollTop += r.top + r.height / 2 - meio;
-        }, y);
-        const r = await alvo.boundingBox();
-        const ponto = [r.x + r.width / 2, r.y + r.height / 2];
-        const livre = await alvo.evaluate((el, [px, py]) => el.contains(document.elementFromPoint(px, py)), ponto);
-        if (!livre) continue;
-        const tocar = () => (celular ? page.touchscreen.tap(...ponto) : page.mouse.click(...ponto));
+        const ponto = await porNaAltura(alvo, y);
+        if (!ponto) continue;
         tentativas += 1;
-        await tocar();
+        await dedo(tela, ponto);
         await page.waitForTimeout(espera);
-        await tocar();
+        await dedo(tela, ponto);
         await assentar(page);
         const perguntando = await cartao.getByText(/vai fechar na hora/).count();
         const coberto = perguntando ? await aVista(cartao.locator(".dias-fechados__pergunta--agora")) : "";
@@ -259,9 +273,84 @@ async function toqueDobrado(janela, em) {
           return conferir(false, `${em}, toque dobrado ${onde}, a ${Math.round(ponto[1])}px com ${espera}ms`, oQue);
         }
         await cartao.getByRole("button", { name: "Não marcar" }).first().click();
+        await outroGesto(page);
       }
     }
     conferir(tentativas > 20, `${em}, toque dobrado ${onde}: nada foi gravado, e a pergunta ficou inteira à vista, em ${tentativas} toques`);
+  }
+  return tela.contexto.close();
+}
+
+const UM_DIA = { dias_fechados: [{ de: "2026-12-31", ate: "2026-12-31" }] };
+const feriado = (nome) => (c) => c.getByRole("button", { name: new RegExp(`^Marcar ${nome}`) });
+const perguntarDeHoje = async ({ cartao, tocar, page }) => {
+  await tocar(feriado("Natal")(cartao));
+  await page.waitForTimeout(1000);
+};
+const abrirData = async ({ cartao, tocar }) => {
+  await tocar(cartao.getByRole("button", { name: "Escolher outra data" }));
+  await cartao.getByLabel("Primeiro dia").fill("2027-01-04");
+};
+/**
+ * Os toques do cartão que mudam a grade de feriados de lugar, com o que cada um pede para
+ * gravar: a pessoa tocou duas vezes no mesmo ponto, e o que aparece ali na segunda não
+ * pode gravar por ela. `antes` prepara a tela, e o que ele grava não conta.
+ */
+const GESTOS = {
+  "num feriado que não pergunta": { alvo: feriado("Ano Novo"), pede: ["2027-01-01"], tempos: [[40, 200], [120, 300], [120, 400]] },
+  "num feriado que não pergunta, com um dia na lista": { linha: UM_DIA, alvo: feriado("Ano Novo"), pede: ["2026-12-31", "2027-01-01"], tempos: [[40, 200], [120, 300], [120, 400]] },
+  "em Sim, marcar e fechar": { antes: perguntarDeHoje, alvo: (c) => c.getByRole("button", { name: "Sim, marcar e fechar" }), pede: ["2026-12-25"] },
+  "em Não marcar": { antes: perguntarDeHoje, alvo: (c) => c.getByRole("button", { name: "Não marcar" }) },
+  "em Tirar": { linha: UM_DIA, alvo: (c) => c.getByRole("button", { name: /^Tirar/ }) },
+  "em Deixar marcado": {
+    linha: UM_DIA, antes: ({ cartao, tocar }) => tocar(cartao.getByRole("button", { name: /^Tirar/ })), alvo: (c) => c.getByRole("button", { name: "Deixar marcado" }),
+  },
+  "em Sim, tirar": {
+    linha: UM_DIA, antes: ({ cartao, tocar }) => tocar(cartao.getByRole("button", { name: /^Tirar/ })), alvo: (c) => c.getByRole("button", { name: "Sim, tirar" }), pede: [],
+  },
+  "em Ver na lista": {
+    antes: async ({ cartao, tocar }) => { await tocar(feriado("Ano Novo")(cartao)); await cartao.getByText(/^Nenhum pedido agendado para esse dia/).waitFor(); },
+    alvo: (c) => c.getByRole("button", { name: "Ver na lista" }),
+  },
+  "em Desistir": { antes: abrirData, alvo: (c) => c.getByRole("button", { name: "Desistir" }) },
+  "em Marcar, na data à mão": { antes: abrirData, alvo: (c) => c.getByRole("button", { name: "Marcar segunda, 04/01/2027" }), pede: ["2027-01-04"] },
+};
+async function toqueDobradoNaGrade(janela, em) {
+  const tela = await abrir(janela);
+  const { page, cartao, banco, celular } = tela;
+  const deNovo = async (linha) => {
+    banco.linha = { ...banco.linha, aberto: true, dias_fechados: [], ...linha };
+    if (celular) await page.getByRole("button", { name: /^Voltar/ }).first().click();
+    else await page.locator(".configuracoes-view__abas").getByRole("button", { name: "Geral" }).click();
+    if (celular) await page.getByRole("button", { name: /^Delivery/ }).first().click();
+    else await page.locator(".configuracoes-view__abas").getByRole("button", { name: "Delivery" }).click();
+    await cartao.waitFor();
+  };
+  for (const [onde, { linha, antes, alvo, pede, tempos = [[40, 200]] }] of Object.entries(GESTOS)) {
+    let tentativas = 0;
+    const aMais = [];
+    for (const [atraso, espera] of tempos) {
+      for (const parte of [0.2, 0.35, 0.5, 0.65, 0.8]) {
+        await deNovo(linha);
+        await antes?.(tela);
+        await page.waitForTimeout(500);
+        const ponto = await porNaAltura(alvo(cartao), Math.round(janela[1] * parte));
+        if (!ponto) continue;
+        const [gravadas, lista] = [banco.gravacoes.length, JSON.stringify(banco.linha.dias_fechados)];
+        banco.atraso = atraso;
+        tentativas += 1;
+        await dedo(tela, ponto);
+        await page.waitForTimeout(espera);
+        await dedo(tela, ponto);
+        await page.waitForTimeout(700);
+        banco.atraso = 0;
+        const [depois, quis] = [JSON.stringify(banco.linha.dias_fechados), pede ? JSON.stringify(pede.map((d) => ({ de: d, ate: d }))) : lista];
+        if (depois === quis && banco.gravacoes.length === gravadas + (pede ? 1 : 0)) continue;
+        aMais.push(`a ${Math.round(ponto[1])}px, ${atraso}ms de rede e ${espera}ms entre os toques, ficou ${depois.replace(/"|de:|ate:/g, "")}`);
+        if (aMais.length === 1) await foto(page, `toque-dobrado-${onde}-${em}`);
+      }
+    }
+    conferir(tentativas > 0 && !aMais.length, `${em}, toque dobrado ${onde}: gravou só o que o primeiro toque pediu, em ${tentativas} tentativas`, `${aMais.length} de ${tentativas}, a primeira ${aMais[0]}`);
   }
   return tela.contexto.close();
 }
@@ -305,7 +394,8 @@ try {
       await caso(tela, em).catch((e) => conferir(false, `${em}, ${nome}`, e.message.split("\n")[0]));
       await tela.contexto.close();
     }
-    if (quais.test(`${em} toque dobrado`)) await toqueDobrado(janela, em);
+    if (quais.test(`${em} toque dobrado na pergunta`)) await toqueDobrado(janela, em);
+    if (quais.test(`${em} toque dobrado na grade`)) await toqueDobradoNaGrade(janela, em);
   }
   if (quais.test("link")) {
     await linkNoTema("escuro", {});

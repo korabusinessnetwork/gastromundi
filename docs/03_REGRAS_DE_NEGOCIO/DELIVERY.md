@@ -538,9 +538,11 @@ O feriado, a folga e as férias. Em **Configurações, Delivery**, junto do hor�
 **Dias em que a loja não abre**. Os próximos feriados aparecem pelo nome, e um toque marca; **Escolher outra data** marca
 um dia ou um período de até 90 dias, até um ano à frente. A lista mostra o que vem pela frente, e o dia que passou sai
 sozinho. Tirar pergunta antes. Marcar também pergunta quando é hoje e o delivery está aberto pelo horário automático,
-porque ele fecha na hora. O segundo toque de um toque dobrado não responde essa pergunta: a tela não anda enquanto ele pode
-estar a caminho, e o Sim só responde quase um segundo depois. Só entra data que existe no calendário, com o ano de 1000 em
-diante, na tela e no banco (o CHECK da coluna).
+porque ele fecha na hora. O segundo toque de um toque dobrado não responde essa pergunta: a tela não anda enquanto ele
+pode estar a caminho, e o Sim só responde quase um segundo depois. Ele também não marca outro feriado: o que foi marcado
+sai da grade, os outros andam uma casa, e a grade fica apagada enquanto salva e por mais meio segundo. O mesmo vale
+depois de qualquer outro toque do cartão que mude a tela de lugar, como Não marcar e Ver na lista (`useToqueDobrado`). Só
+entra data que existe no calendário, com o ano de 1000 em diante, na tela e no banco (o CHECK da coluna).
 
 **O recado aparece onde a pessoa tocou:** embaixo dos feriados, no lugar do formulário da data ou no lugar da linha tirada,
 com o motivo quando não foi. Depois de marcar ele diz também quantos pedidos já estão agendados para aqueles dias, com

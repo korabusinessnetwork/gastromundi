@@ -6,8 +6,7 @@
 // caminho até ele. Marcar não cancela nada. Onde o recado aparece na tela, com a altura
 // de verdade, é medido no Chromium por scripts/telas/diasFechados.mjs.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
-import { fireEvent } from "@testing-library/react";
+import { act, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/context/AppContext", async () => {
@@ -73,6 +72,12 @@ const semBotao = (nome) => expect(within(cartao()).queryByRole("button", { name:
 const dizerSim = async (user) => {
   await vi.waitFor(() => expect(botao("Sim, marcar e fechar")).toBeEnabled(), { timeout: 3000 });
   await user.click(botao("Sim, marcar e fechar"));
+};
+// Passa o tempo de um toque dobrado: o próximo toque num feriado já é outro gesto. A hora
+// do evento, no jsdom, é a do relógio falso.
+const outroGesto = async () => {
+  await act(() => new Promise((pronto) => { setTimeout(pronto, 500); }));
+  vi.setSystemTime(Date.now() + 500);
 };
 const data = (rotulo, valor) => fireEvent.change(within(cartao()).getByLabelText(rotulo), { target: { value: valor } });
 
@@ -280,6 +285,7 @@ describe("marcar hoje com o delivery aberto", () => {
     await user.click(botao("Não marcar"));
     expect(within(cartao()).queryByText(PERGUNTA)).toBeNull();
     expect(banco.escritas).toHaveLength(0);
+    await outroGesto();
     await user.click(botao("Marcar Natal, hoje, 25/12"));
     await dizerSim(user);
     expect(await within(cartao()).findByRole("status")).toHaveTextContent("Marcado: hoje, 25/12. O delivery está fechado agora.");
@@ -308,6 +314,7 @@ describe("marcar hoje com o delivery aberto", () => {
     instalar({ aberto: true });
     const user = await abrir();
     await user.click(botao("Marcar Natal, hoje, 25/12"));
+    await outroGesto();
     await user.click(botao("Marcar Ano Novo, sábado, 01/01/2028"));
     expect(await within(cartao()).findByRole("status")).toHaveTextContent(/^Marcado: sábado, 01\/01\/2028\.(?!.*delivery)/);
     // A pergunta de hoje, que ficou sem resposta, sai: a pessoa foi para outro dia.
@@ -595,6 +602,7 @@ describe("a pergunta de hoje, com o dedo ainda na tela", () => {
     data("Primeiro dia", "2027-12-25");
     await user.click(botao("Marcar hoje, 25/12"));
     expect(within(cartao()).getAllByText(PERGUNTA)).toHaveLength(1);
+    await outroGesto();
     await user.click(botao("Marcar Natal, hoje, 25/12"));
     expect(within(cartao()).getAllByText(PERGUNTA)).toHaveLength(1);
     await dizerSim(user);
@@ -620,12 +628,105 @@ describe("a pergunta de hoje, com o dedo ainda na tela", () => {
   });
 });
 
+// Rodada 321, segundo ajuste da revisão: a gravação volta, o feriado marcado sai da grade, e
+// o seguinte para debaixo do dedo. Quem estava lá na hora do segundo toque é medido no
+// Chromium; aqui se cobra que a grade não atenda ninguém nesse meio tempo.
+describe("o segundo toque do mesmo gesto não marca outro feriado", () => {
+  const ANO_NOVO = "Marcar Ano Novo, sábado, 01/01/2028";
+  /** Um toque com a hora marcada, em milissegundos: é o que separa o toque dobrado de outro gesto. */
+  const tocarAos = (ms, alvo) => act(async () => {
+    const toque = createEvent.click(alvo);
+    Object.defineProperty(toque, "timeStamp", { value: ms });
+    fireEvent(alvo, toque);
+  });
+  const marcados = () => banco.linha.dias_fechados.map((p) => p.de);
+
+  it.each(TELAS)("marcado um, os outros esperam apagados e voltam a responder logo depois, %s", async (_onde, tela) => {
+    instalar();
+    const user = await abrir(tela);
+    await tocarAos(1000, botao("Marcar Natal, sábado, 25/12"));
+    await vi.waitFor(() => expect(linhas()).toHaveLength(1));
+    // Salvou, e o resto do cartão já responde. A grade, que mudou de lugar, ainda não.
+    expect(botao("Ver na lista")).toBeEnabled();
+    expect(botao(ANO_NOVO)).toBeDisabled();
+    await user.click(botao(ANO_NOVO));
+    expect(marcados()).toEqual(["2027-12-25"]);
+    await vi.waitFor(() => expect(botao(ANO_NOVO)).toBeEnabled(), { timeout: 3000 });
+    await user.click(botao(ANO_NOVO));
+    await vi.waitFor(() => expect(marcados()).toEqual(["2027-12-25", "2028-01-01"]));
+  });
+
+  it("a gravação demorada não gasta a espera: ela conta de quando a grade muda", async () => {
+    instalar();
+    await abrir();
+    let soltar;
+    const linha = { ...banco.linha };
+    supabase.setTableHandler("config_delivery", ({ method }) => (method === "select"
+      ? { data: linha, error: null }
+      : new Promise((ok) => { soltar = () => ok({ data: { ...linha, dias_fechados: [NATAL] }, error: null }); })));
+    await tocarAos(1000, botao("Marcar Natal, sábado, 25/12"));
+    await vi.waitFor(() => expect(soltar).toBeTypeOf("function"));
+    await outroGesto();
+    await act(async () => soltar());
+    expect(linhas()).toHaveLength(1);
+    expect(botao(ANO_NOVO)).toBeDisabled();
+    await vi.waitFor(() => expect(botao(ANO_NOVO)).toBeEnabled(), { timeout: 3000 });
+  });
+
+  it.each([
+    ["Não marcar", async () => {
+      vi.setSystemTime(new Date("2027-12-25T23:00:00Z"));
+      instalar({ aberto: true });
+      await abrir();
+      await tocarAos(1000, botao("Marcar Natal, hoje, 25/12"));
+    }],
+    ["Deixar marcado", async () => {
+      instalar({ dias_fechados: [NATAL] });
+      await abrir();
+      await tocarAos(1000, botao("Tirar Natal, sábado, 25/12"));
+    }],
+    ["Desistir", async () => {
+      instalar();
+      await abrir();
+      await tocarAos(1000, botao("Escolher outra data"));
+    }],
+  ])("%s também muda a grade de lugar: o segundo toque não marca, e o próximo gesto marca", async (nome, preparar) => {
+    await preparar();
+    await tocarAos(5000, botao(nome));
+    expect(botao(ANO_NOVO)).toBeEnabled();
+    for (const ms of [5010, 5200, 5440]) {
+      await tocarAos(ms, botao(ANO_NOVO));
+      expect(banco.escritas).toEqual([]);
+    }
+    // O toque que não valeu não recomeça a conta: quem insiste é atendido.
+    await tocarAos(5460, botao(ANO_NOVO));
+    await vi.waitFor(() => expect(marcados()).toContain("2028-01-01"));
+  });
+
+  it("Ver na lista leva a tela até a linha, e o segundo toque não marca o que passou por baixo", async () => {
+    instalar();
+    await abrir();
+    await tocarAos(1000, botao("Marcar Natal, sábado, 25/12"));
+    await vi.waitFor(() => expect(botao(ANO_NOVO)).toBeEnabled(), { timeout: 3000 });
+    await tocarAos(5000, botao("Ver na lista"));
+    await tocarAos(5200, botao(ANO_NOVO));
+    expect(marcados()).toEqual(["2027-12-25"]);
+  });
+
+  it("quem toca pela primeira vez no cartão é atendido na hora", async () => {
+    instalar();
+    await abrir();
+    await tocarAos(10, botao(ANO_NOVO));
+    await vi.waitFor(() => expect(marcados()).toEqual(["2028-01-01"]));
+  });
+});
+
 describe("quando a gravação não vai", () => {
   const falhar = (error) => {
     supabase.setTableHandler("config_delivery", ({ method }) => (method === "select" ? { data: { ...banco.linha }, error: null } : { data: null, error }));
   };
 
-  it("sem resposta, não afirma o que não sabe, e o segundo toque resolve", async () => {
+  it("sem resposta, não afirma o que não sabe, e tocar de novo resolve", async () => {
     instalar();
     const user = await abrir();
     const { linha } = banco;
@@ -633,8 +734,9 @@ describe("quando a gravação não vai", () => {
     await user.click(botao("Marcar Natal, sábado, 25/12"));
     expect(await within(cartao()).findByRole("alert")).toHaveTextContent("A conexão falhou e não deu para confirmar se salvou. Confira a internet e toque de novo.");
     expect(linhas()).toEqual([]);
-    // Tinha salvado: o segundo toque acha o dia no banco, e a lista mostra.
+    // Tinha salvado: tocar de novo acha o dia no banco, e a lista mostra.
     linha.dias_fechados = [NATAL];
+    await outroGesto();
     await user.click(botao("Marcar Natal, sábado, 25/12"));
     expect(await within(cartao()).findByRole("status")).toHaveTextContent("Marcado: sábado, 25/12.");
     expect(linhas()).toHaveLength(1);

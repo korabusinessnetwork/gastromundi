@@ -100,7 +100,8 @@ não cancelado, começado ou não.
   `hooks/useDiasFechados.js` e `desktop/LimitePorHorario.jsx` (novos); `desktop/AgendamentoDaLoja.jsx` e `.css`; a ligação em
   `DeliveryTab.jsx` (3 linhas), `DeliveryView.jsx` (2 linhas, mais uma no ajuste 1 e quatro no da revisão) e
   `SecaoDelivery.jsx` (3 linhas). A `AbaEntrega.jsx` não mudou. No ajuste 1, `componentes/PerguntaFechaAgora.jsx`. No da
-  revisão, `componentes/RespostaDosDias.jsx`, `componentes/ConferenciaDosPedidos.jsx` e `componentes/trazerParaATela.js`.
+  revisão, `componentes/RespostaDosDias.jsx`, `componentes/ConferenciaDosPedidos.jsx` e `componentes/trazerParaATela.js`. No
+  segundo, `hooks/useToqueDobrado.js`.
 - Cardápio: `QuandoReceber.jsx` e `.css`, `HorarioDoPedido.jsx`, `CheckoutPagamento.jsx` e `CardapioPage.jsx`.
 - Os testes de cada um, `docs/03_REGRAS_DE_NEGOCIO/DELIVERY.md` e este spec.
 
@@ -212,7 +213,13 @@ Não há tabela nova, e as três regras de acesso vêm na própria migration, en
 10. **O desligado com o painel aberto** continua vendo o painel até o acesso vencer. Ele não grava, e o rótulo do delivery dele
     pode ficar velho. O cardápio e os outros aparelhos não dependem dele.
 11. **`remover_tenant_provisionado` e `apagar_dados_estabelecimento`** falham no banco de teste por motivo antigo, sem relação com
-    esta rodada (TD063). O cenário 191 prova a exclusão em cascata tirando antes os grupos de categoria.
+    esta rodada (TD063): a primeira, nos grupos de categoria com que a loja já nasce; a segunda, só quando a loja tem pessoas
+    com login. O cenário 191 prova a cascata tirando antes os grupos, e a varredura com a loja que ainda não tem ninguém.
+12. **Quem marca feriados em sequência muito rápida** espera a grade assentar: os botões ficam apagados enquanto salva e por mais
+    450 milissegundos. É o preço de o toque dobrado não marcar o que ninguém escolheu.
+13. **Uma pergunta de tirar deixada aberta.** O segundo toque de quem dobrou Ver na lista pode, em tese, cair no "Sim, tirar" de uma
+    linha que a pessoa já tinha deixado perguntando. Não foi medido. A mesma espera ali atrapalharia quem toca em
+    Tirar e responde logo, e o dia tirado volta com um toque.
 
 ## Ajuste 1 da revisão (2026-12-25)
 O ponto obrigatório e os três menores foram conferidos no código, e os quatro procedem. O obrigatório ia além do que foi
@@ -316,8 +323,10 @@ conferidos no código, e os dez procedem.
     - **Tudo o que grava ali**, levantado no código e no catálogo do banco: as telas mandam upsert só com o que mudou, pelo mesmo
       caminho (`atualizarConfigDelivery`): o painel (botão e abertura automática), a aba Entrega e as Configurações do computador e
       do celular. Fora delas, só a função de borda do Console, que semeia o endereço da loja nova com a chave do servidor, e a
-      exclusão da loja, em cascata. Nenhuma função do banco, gatilho ou visão grava ali, nem a `provisionar_tenant` nem o
-      cadastro pago pelo site, e o cenário cobra que continue assim.
+      exclusão da loja. Nenhuma função grava nesta tabela pelo nome, nem a `provisionar_tenant` nem o cadastro pago pelo site, e
+      ela não tem gatilho nem visão. A `apagar_dados_estabelecimento`, da plataforma, apaga a linha na varredura por
+      `tenant_id`, e não é barrada, porque só atende o super-admin; a `remover_tenant_provisionado` a leva em cascata. O cenário
+      cobra que continue assim (texto corrigido no segundo ajuste).
     - **Quem está em dia tem o mesmo resultado de antes**, em cada uma das onze operações, para oito pessoas: gestão, caixa,
       garçom, outra loja, super-admin, servidor e visitante.
     - **A abertura automática no aparelho do desligado** tentava de novo a cada 30 segundos, calada, até o acesso vencer. Agora
@@ -344,12 +353,14 @@ Também entrou a lição da rodada 235: `mudarDiasFechados` lê antes de gravar,
     `DiasFechados.test.jsx`.
 30. O toque dobrado não grava nem responde a pergunta, com o botão em qualquer altura da janela e o segundo toque de 0 a 420
     milissegundos depois. Prova: o roteiro do Chromium, 304 toques nas três janelas; "a pergunta de hoje, com o dedo ainda na
-    tela" em `DiasFechados.test.jsx`.
+    tela" em `DiasFechados.test.jsx`. E no feriado que não pergunta, ou em qualquer botão do cartão que muda a grade de lugar,
+    ele grava só o que o primeiro toque pediu (segundo ajuste). Prova: o mesmo roteiro, "toque dobrado na grade", com a gravação
+    demorando de propósito; "o segundo toque do mesmo gesto não marca outro feriado" em `DiasFechados.test.jsx`.
 31. A pergunta fica inteira acima do Salvar do celular e da área segura. Prova: o roteiro do Chromium, na mesma varredura.
 32. O cartão nunca tem duas perguntas, nem uma que deixou de ser verdade. Prova: "uma pergunta de cada vez" e "a pergunta some" em
     `DiasFechados.test.jsx`.
-33. Só a gestão ativa agora no cadastro grava em `config_delivery`, e ninguém em dia perdeu nada. Prova: cenário 191, bloco 6; a
-    guarda da migration, que cobra o nome, a guarda e a espera curta.
+33. Só a gestão ativa agora no cadastro grava em `config_delivery`, e ninguém em dia perdeu nada, nem a plataforma ao apagar uma
+    loja. Prova: cenário 191, bloco 6; a guarda da migration, que cobra o nome, a guarda e a espera curta.
 34. O período com o ano antes do 1000 não entra na coluna. Prova: cenário 191, bloco 3; `diasFechados.test.js`; a guarda.
 35. Recusada uma vez pelo cadastro, a abertura automática não grava, não lê e não mostra nada nas voltas seguintes; a falha de
     conexão continua tentando. Prova: "o painel de quem foi desligado" em `DeliveryView.diaFechado.test.jsx`.
@@ -364,6 +375,53 @@ provada também sozinha: com os 104 pixels de antes, ou sem a área segura, o Sa
 **Conferência final:** lint limpo, 12.271 testes em 735 arquivos (32 novos), build limpo, 3.404 conferências de banco (15 novas),
 nenhuma falha, com a migration aplicada duas vezes, e 35 de 35 no roteiro do Chromium. As telas foram olhadas nas fotos dele, nas
 três janelas e nos dois temas.
+
+## Segundo ajuste da revisão (rodada 321, 2026-12-25)
+O ponto obrigatório e o menor foram conferidos, e os dois procedem. O obrigatório ia além do que foi relatado.
+
+1. **O toque dobrado num feriado que não pergunta marcava também o seguinte (obrigatório).** Reproduzido no Chromium, com o app
+   inteiro e a gravação demorando de propósito: a resposta chega, o feriado marcado sai da grade, os outros andam uma casa, e o
+   segundo toque grava o que parou debaixo do dedo. Medindo os outros botões do cartão, apareceram mais três com o mesmo
+   defeito, e o pior era justamente **Não marcar**: a pergunta fecha, a grade sobe, e o segundo toque marcava um feriado que
+   ninguém escolheu, em todas as alturas medidas.
+
+   | Toque dobrado em | 1366x657 | 960x657 | 390x844 |
+   |---|---|---|---|
+   | Um feriado que não pergunta | 3 de 12 | 6 de 15 | 9 de 15 |
+   | O mesmo, com um dia na lista | 3 de 12 | 6 de 15 | 6 de 15 |
+   | Não marcar | 4 de 4 | 4 de 4 | 5 de 5 |
+   | Sim, marcar e fechar | 2 de 4 | 2 de 4 | 3 de 5 |
+   | Ver na lista | 1 de 5 | 1 de 5 | 2 de 5 |
+
+   Quantas vezes gravou um feriado a mais, antes deste ajuste. Agora, zero em todas. Os botões Deixar marcado, "Sim, tirar",
+   Desistir e Marcar na data à mão não gravavam a mais, e ficaram no roteiro, junto com Tirar, para continuar assim.
+
+   Uma regra só cobre todos (`useToqueDobrado`): a grade não atende o segundo toque do mesmo gesto, venha ele de onde vier.
+   - **Enquanto salva, e por mais 450 milissegundos depois que a grade mudou**, os feriados ficam apagados. A conta é da mudança, e
+     não do toque, porque a rede pode demorar mais que o gesto inteiro.
+   - **Depois de qualquer outro toque do cartão**, o segundo não vale durante os mesmos 450 milissegundos, e nada se apaga: não há
+     nada sendo salvo, e a grade piscaria à toa. O toque que não valeu não recomeça a conta, então quem insiste é atendido.
+   - **Por que não deixar o feriado marcado no lugar, como "Marcado"**, a outra saída sugerida: resolveria o primeiro caso, e não o de
+     Não marcar nem o de Ver na lista, em que a grade anda sem perder ninguém.
+   - **O roteiro não pegava** porque só dobrava o toque quando havia pergunta. Agora a gravação também demora, sempre menos que o
+     intervalo entre os toques: se demora mais, o segundo cai no botão ainda apagado, e o defeito se esconde.
+   - **Por que é intuitivo:** um toque continua marcando um feriado. A espera aparece, nos botões apagados, só quando a pessoa pode
+     notar, que é depois de salvar.
+2. **Nem toda gravação no banco escreve o nome da tabela (menor).** A `apagar_dados_estabelecimento` varre toda tabela com
+   `tenant_id`, e `config_delivery` está entre elas. O texto da migration, o do cenário e o do item 10 acima dizem isso agora. No
+   catálogo, ela é a única assim. O bloco 6 ganhou três conferências: que continua sendo a única, que a plataforma apaga a loja com
+   as três regras no lugar, e que não sobra linha dela.
+
+**Conferido e deixado como está:** o toque dobrado em Delivery, na lista das Configurações do celular, não alcança a grade da tela
+que abre, em 390x844, 360x640 e 320x568, com e sem o horário automático.
+
+**Vistos falhando antes, pelo motivo certo:** 7 dos 8 testes novos. O oitavo ("quem toca pela primeira vez no cartão é atendido na
+hora") já passava, e guarda que a espera não atrase ninguém. Quatro testes que já existiam tocavam no feriado logo depois de outro
+toque, e passaram a esperar outro gesto. No Chromium, 15 conferências falhavam, cinco em cada janela.
+
+**Conferência final:** lint limpo, 12.279 testes em 735 arquivos (8 novos), build limpo, 3.407 conferências de banco (3 novas),
+nenhuma falha, com a migration aplicada duas vezes, e 65 de 65 no roteiro do Chromium (30 novas): os 304 toques dobrados na
+pergunta e mais 194 na grade, nas três janelas. As fotos da grade apagada e de volta foram olhadas no computador e no celular.
 
 ## Resultado do build (2026-12-25)
 19 de 19 critérios em sim. Vistos falhando antes, pelo motivo certo:

@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { TOQUE_DOBRADO_MS } from "@/features/delivery/hooks/useToqueDobrado";
 import { trazerParaATela } from "./trazerParaATela";
-
-/** O tempo em que um segundo toque ainda é do toque dobrado. */
-const TOQUE_DOBRADO_MS = 450;
 
 /**
  * Marcar hoje fecha o delivery na hora, para todo mundo que está com o cardápio na mão.

@@ -18,7 +18,7 @@
 --   5. dois clientes na última vaga, no mesmo instante;
 --   6. quem grava em config_delivery: só a gestão ativa agora no cadastro. Quem foi
 --      desligado não marca dia com o acesso antigo, e quem está em dia tem o mesmo
---      resultado de antes em tudo o que o sistema grava ali.
+--      resultado de antes em tudo o que o sistema grava ali, a exclusão da loja inclusive.
 -- A 20270502 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -599,12 +599,16 @@ SELECT teste.conferir((SELECT count(*) = 55 AND bool_and(resultado = 'passou: 1'
   '6. e eram mesmo estas regras que faltavam: sem elas, os cinco de token antigo gravavam tudo');
 ROLLBACK;
 
--- O que grava ali sem ser tela: pelo catálogo, nenhuma função, gatilho ou visão do
--- banco. Sobram a loja que nasce pelo Console (o servidor semeia o endereço) e a que é
--- apagada, que leva a linha em cascata. O cadastro pago pelo site cria a loja
+-- O que grava ali sem ser tela. Pelo catálogo, nenhuma função escreve o nome da tabela, e
+-- ela não tem gatilho nem visão. A apagar_dados_estabelecimento, da plataforma, apaga a
+-- linha sem escrever o nome, na varredura por tenant_id, e é a única que faz isso. Sobram a
+-- loja que nasce pelo Console (o servidor semeia o endereço) e a que é desfeita antes de
+-- terminar de nascer, que leva a linha em cascata. O cadastro pago pelo site cria a loja
 -- por criar_estabelecimento_do_cadastro, que não toca na tabela.
 SELECT teste.conferir(count(*) = 0, '6. nenhuma função do banco grava em config_delivery pelo nome; quem passar a gravar precisa de prova aqui: ' || COALESCE(string_agg(p.oid::regprocedure::text, ', '), ''))
   FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prosrc ~* '(insert\s+into|update|delete\s+from|merge\s+into)\s+(only\s+)?(public\.)?config_delivery\y';
+SELECT teste.conferir(string_agg(p.oid::regprocedure::text, ', ') = 'apagar_dados_estabelecimento(uuid,text)', '6. e a única que grava sem escrever o nome da tabela é a varredura da plataforma; outra que surgir precisa de prova aqui: ' || COALESCE(string_agg(p.oid::regprocedure::text, ', '), 'nenhuma'))
+  FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prosrc ~* '(insert\s+into|update|delete\s+from|merge\s+into)\s+(only\s+)?(public\.)?%';
 SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.config_delivery'::regclass AND NOT tgisinternal)
   AND NOT EXISTS (SELECT 1 FROM pg_views WHERE schemaname = 'public' AND definition LIKE '%config_delivery%'), '6. e a tabela não tem gatilho nem visão por cima');
 BEGIN;
@@ -621,8 +625,16 @@ INSERT INTO public.config_delivery (tenant_id, endereco_origem, origem_lat, orig
 RESET ROLE;
 SELECT teste.conferir((SELECT endereco_origem = 'Rua Nova, 1' AND dias_fechados = '[]' FROM public.config_delivery WHERE tenant_id = (SELECT id FROM nova191)), '6. a loja nova nasce pelo Console, com o endereço do delivery');
 SAVEPOINT nasceu;
+-- A loja que a plataforma apaga, com as três regras no lugar.
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', teste.token191('plataforma', 7, NULL)::text, true);
+SELECT teste.conferir((SELECT public.apagar_dados_estabelecimento(t.id, COALESCE(NULLIF(btrim(t.slug), ''), t.nome)) -> 'linhas' ->> 'config_delivery' FROM public.tenants t WHERE t.id = (SELECT id FROM nova191)) = '1',
+  '6. a plataforma apaga os dados da loja, e a configuração do delivery sai na varredura');
+RESET ROLE;
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.config_delivery WHERE tenant_id = (SELECT id FROM nova191)), '6. e não sobra nada dela em config_delivery');
+ROLLBACK TO SAVEPOINT nasceu;
 -- Desfazer a loja esbarra nos grupos de categoria que ela já nasce tendo, com ou sem
--- esta rodada (TD063, como a apagar_dados_estabelecimento): aqui eles saem antes.
+-- esta rodada (TD063): aqui eles saem antes.
 DELETE FROM public.grupos_categoria WHERE tenant_id = (SELECT id FROM nova191);
 DELETE FROM public.unidades_medida WHERE tenant_id = (SELECT id FROM nova191);
 SET LOCAL ROLE authenticated;
