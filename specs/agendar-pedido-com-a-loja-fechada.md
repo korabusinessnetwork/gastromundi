@@ -80,7 +80,7 @@ Por que cada tela é intuitiva:
   (`delivery_status_transicao_check`), que é o que a `comecar_pedido_agendado` faz, e a mudança direta na tabela é
   recusada para qualquer funcionário (`delivery_pedido_so_operacao`, ajuste 3): a comanda exigida, quem tem token de caixa
   também cria. O id da comanda é sorteado ao começar, e até lá o pedido o guarda nulo.
-- **O freio do agendado conta o que está em aberto** (ajuste 3): três por telefone, três por aparelho e vinte em doze horas
+- **O freio do agendado conta o que está em aberto** (ajuste 3): três por aparelho e vinte em doze horas
   por endereço de rede, em cada loja. Sem teto por loja, porque com ele uma pessoa fecharia a agenda para os clientes de
   verdade. A impressão do endereço do agendado dura doze horas, e não uma; o endereço continua sem ser guardado.
 - **A comanda fica guardada pronta** no pedido (`comanda_agendada`), montada pelo mesmo código do pedido normal, e quem
@@ -242,8 +242,8 @@ Do ajuste 3 da revisão:
     caixa desligado planta uma comanda vazia, e mesmo assim não começa por fora", "nem o gerente ativo, pela API" e "a
     cozinha recebe a comanda inteira") e "6, de novo: a comanda plantada na loja B"; a guarda compara a
     `delivery_pedido_so_operacao` com a de origem.
-33. Uma pessoa deixa em aberto no máximo três agendados por telefone e três por aparelho em cada loja, e vinte em doze horas
-    por endereço de rede. Começar ou cancelar libera a vaga, a loja B não conta, o pedido para agora não muda e a rajada
+33. Um aparelho deixa em aberto no máximo três agendados em cada loja, e cada endereço de rede marca vinte em doze horas.
+    Começar ou cancelar libera a vaga do aparelho, a do endereço só volta com o tempo, o telefone não entra na conta, a loja B não conta, o pedido para agora não muda e a rajada
     simultânea não passa. Prova: cenário 180, "5" e "5, de novo: uma pessoa e a noite inteira", e a corrida no fim; "uma
     pessoa não junta agendados falsos a noite toda" na guarda.
 34. O cliente recusado lê o porquê no pagamento, com a sacola e o horário como estavam, e o mesmo botão manda quando a vaga
@@ -310,8 +310,9 @@ Não há tabela nova, então não há RLS a configurar no painel.
 1. **Limite de pedidos por horário.** Trinta pedidos de trinta clientes para as 11:30 são aceitos: nada protege a cozinha
    de um horário cheio. Uma pessoa só não enche a agenda (ajuste 3): vinte em doze horas por endereço de rede, onde antes
    cabiam 780 numa noite. Quem tem vários endereços (celular, casa, blocos IPv6) multiplica essa conta; a barreira forte é
-   um desafio como o Turnstile, já registrado para o dono na 20270207. E quem souber o telefone de outra pessoa ocupa as
-   três vagas dela naquela loja, até alguém cancelar.
+   um desafio como o Turnstile, já registrado para o dono na 20270207. Quem divide a
+   rede com o autor do trote fica até doze horas sem agendar naquela loja por ali, mesmo depois de a loja cancelar os falsos: a
+   frase diz para tentar por outra internet, e pedir para agora continua funcionando.
 2. **Agendar com a loja aberta** ("quero para mais tarde"). O banco já aceita; falta oferecer na tela.
 3. **A chave nas Configurações, Delivery, no computador e no celular.** Hoje só na aba Entrega do computador; quem só usa
    o celular não liga. Foi o mesmo caminho do WhatsApp da loja (rodada 250, depois 275).
@@ -329,14 +330,25 @@ Não há tabela nova, então não há RLS a configurar no painel.
    ligar de volta (o botão é do quadro de pedidos). O aviso na tela continua aparecendo, só o som não toca.
 
 ## Acertos da integração (2026-12-24)
-A revisão do ajuste 3 aprovou e deixou três pontos menores. Os três entraram, com teste visto falhando antes.
+A revisão do ajuste 3 aprovou e deixou três pontos menores. Entraram todos, com o que a segunda revisão de segurança achou, cada um
+com teste visto falhando antes.
 
 1. **A resposta que chega depois da releitura.** Depois de uma resposta perdida, a releitura já dizia "em preparo, foi para a
    cozinha", e a resposta atrasada do segundo toque trocava o recado por "já tinha sido começado em outro aparelho" e tirava o
    botão do WhatsApp. `useComecoSemResposta` guarda o que já confirmou (`jaConfirmado`), e a resposta atrasada cala nas três telas.
 2. **Quem cancela dali.** Cancelar um pedido em dúvida dizia "cancelado" e logo depois "cancelado em outro aparelho". Cancelar
    agora encerra a dúvida, no quadro e no celular.
-3. **A Frente de Caixa acompanha a casca do app.** `.pdv__raiz`, `.pdv__loading` e `.pdv__lock` passam de `height: 100vh` para
+3. **O que a segunda revisão de segurança achou** (três focos, com verificador; tudo de gravidade baixa, sem vazamento entre lojas):
+   - **O limite por telefone saiu.** A recusa contava a um estranho quantos pedidos um telefone tinha marcados naquela loja, até
+     sem gravar nada, e deixava ocupar as três vagas de outra pessoa. Quem abusa troca de telefone a cada pedido, então ele não
+     protegia. Ficam o do aparelho e o do endereço de rede.
+   - **A frase do endereço de rede** mandava esperar "alguns minutos" numa espera de até doze horas. Agora: "Já foram agendados
+     muitos pedidos por esta internet. Tente por outra internet, ou peça quando o estabelecimento abrir."
+   - **Os recados da resposta perdida no computador** sumiam em 2,5 segundos, e um deles é o único a dizer que o cliente não foi
+     avisado. Agora ficam até a pessoa tocar em Entendi.
+   - **Quem cancela dali**, com a resposta do cancelar também perdida, ainda lia "em outro aparelho". A dúvida se cala enquanto o
+     cancelar vai e volta (`cancelarDaqui`), e a frase não diz mais por quem: "O pedido X foi cancelado."
+4. **A Frente de Caixa acompanha a casca do app.** `.pdv__raiz`, `.pdv__loading` e `.pdv__lock` passam de `height: 100vh` para
    `height: 100%` com `min-height: 0`, e o desconto delas saiu de `AvisoDeAgendados.css`. Isso conserta também o que já estava
    em produção: com a faixa da mensalidade perto de vencer (38 px, vista pelo gerente e pelo administrador), o Finalizar
    comanda ia de 629 a 677 numa tela de 657, e de 1048 a 1096 numa de 1080. Agora fica de 591 a 639 e de 1010 a 1058, o mesmo

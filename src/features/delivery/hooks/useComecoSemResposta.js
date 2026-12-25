@@ -24,11 +24,14 @@ const NENHUM = [];
  * @param {object} p
  * @param {Array} p.pedidos a lista da tela
  * @param {(pedido: object) => void} p.aoConfirmar ele começou, com o toque daqui
- * @param {(pedido: object) => void} p.aoSaberCancelado foi cancelado
- * @returns {{ anotarFalha: (pedido: object, error: object) => void, tirarDuvida: (pedido: object) => boolean, jaConfirmado: (pedido: object) => boolean }}
+ * @param {(pedido: object) => void} p.aoSaberCancelado foi cancelado, e não se sabe por
+ *   quem: a resposta do cancelar desta tela também pode ter se perdido
+ * @returns {{ anotarFalha: (pedido: object, error: object) => void, tirarDuvida: (pedido: object) => boolean, jaConfirmado: (pedido: object) => boolean, cancelarDaqui: (pedido: object, cancelar: () => Promise<{error: any}>) => Promise<{error: any}> }}
  *   `anotarFalha` recebe toda falha do toque e guarda a que ficou sem resposta;
  *   `tirarDuvida` responde se o pedido estava em dúvida;
- *   `jaConfirmado`, se `aoConfirmar` já falou dele
+ *   `jaConfirmado`, se `aoConfirmar` já falou dele;
+ *   `cancelarDaqui` cala a dúvida enquanto o cancelar desta tela vai e volta, e a
+ *   devolve se ele falhar: o pedido pode ter começado mesmo assim
  */
 export function useComecoSemResposta({ pedidos, aoConfirmar, aoSaberCancelado }) {
   const [emDuvida, setEmDuvida] = useState(NENHUM);
@@ -56,6 +59,13 @@ export function useComecoSemResposta({ pedidos, aoConfirmar, aoSaberCancelado })
     // não contam o que houve com o toque anterior.
     else if (error?.code === PEDIDO_CANCELADO) tirarDuvida(pedido);
   }, [mudar, tirarDuvida, jaConfirmado]);
+
+  const cancelarDaqui = useCallback(async (pedido, cancelar) => {
+    const estava = tirarDuvida(pedido);
+    const resposta = await cancelar();
+    if (estava && resposta.error) mudar([...emDuvidaRef.current.filter((p) => p.id !== pedido.id), pedido]);
+    return resposta;
+  }, [mudar, tirarDuvida]);
 
   // Quem sai do sistema, ou da tela, no meio da leitura leva a dúvida junto.
   const naTelaRef = useRef(true);
@@ -87,5 +97,5 @@ export function useComecoSemResposta({ pedidos, aoConfirmar, aoSaberCancelado })
     }
   }, [emDuvida, pedidos, tirarDuvida]);
 
-  return { anotarFalha, tirarDuvida, jaConfirmado };
+  return { anotarFalha, tirarDuvida, jaConfirmado, cancelarDaqui };
 }

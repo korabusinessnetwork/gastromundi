@@ -1989,8 +1989,8 @@ CREATE TABLE public.vigia_conferencias (
 --    em dia; cria a comanda e põe em preparo na mesma transação; com algo que acabou ou saiu do cardápio, devolve os
 --    nomes e não começa até a pessoa confirmar; dois aparelhos juntos criam uma comanda só. É o único caminho: direto na
 --    tabela, delivery_pedido_so_operacao recusa)
--- delivery_freio_do_agendado(uuid, text, text) → 20270420 (só o servidor, chamada pela criar_pedido_delivery: três
---   agendados em aberto por telefone, três por aparelho e vinte em doze horas por endereço de rede, em cada loja)
+-- delivery_freio_do_agendado(uuid, text) → 20270420 (só o servidor, chamada pela criar_pedido_delivery: três
+--   agendados em aberto por aparelho e vinte em doze horas por endereço de rede, em cada loja)
 -- delivery_janelas(jsonb, integer, integer, timestamp) / delivery_abertura(jsonb, text, integer, integer, timestamptz) /
 -- delivery_faixas_do_horario(jsonb) → 20270420 (só o servidor: que horários dá para agendar e quando a loja abre, do
 --   mesmo config_delivery.horario que a delivery_aberto_agora lê; com a loja aberta, só o que ainda dá tempo de preparar;

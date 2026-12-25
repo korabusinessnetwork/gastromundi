@@ -354,7 +354,9 @@ REVOKE ALL ON FUNCTION public.mesa_normalizada(text) FROM PUBLIC, anon, authenti
 -- outra mesa é dela, e não entra aqui.
 -- `pedido_id` é a conta dela já pedida, pelo cliente ou pela equipe: a que está aberta,
 -- ou a encerrada há menos de dez minutos. O que a equipe pediu e ela mesma cancelou não
--- é pedido, e na dúvida de que mesa é a comanda também não.
+-- é pedido, e na dúvida de que mesa é a comanda também não. O que o cliente pediu e a
+-- equipe cancelou só conta sozinho: com a conta de outra comanda pedida, a página diria
+-- a quem foi cancelado que a dele vem vindo.
 CREATE OR REPLACE FUNCTION public.comandas_da_mesa(p_tenant uuid, p_mesa text)
 RETURNS TABLE (comanda_id text, certa boolean, pedido_id uuid)
 LANGUAGE sql
@@ -363,16 +365,9 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
   SELECT d.id, d.certa,
-         (SELECT pc.id
-            FROM public.pedidos_de_conta pc
-           WHERE d.certa
-             AND pc.tenant_id = p_tenant
-             AND pc.comanda_id = d.id
-             AND (pc.encerrado_em IS NULL
-                  OR (pc.encerrado_em > now() - interval '10 minutes'
-                      AND (pc.desfecho = 'entregue' OR (pc.desfecho = 'cancelado' AND pc.origem = 'cliente'))))
-           ORDER BY (pc.encerrado_em IS NULL) DESC, pc.encerrado_em DESC
-           LIMIT 1)
+         CASE WHEN pedido.desfecho = 'cancelado'
+                   AND bool_or(pedido.id IS NOT NULL AND pedido.desfecho IS DISTINCT FROM 'cancelado') OVER () THEN NULL
+              ELSE pedido.id END
     FROM (
       SELECT c.id,
              btrim(c.mesa) = btrim(p_mesa)
@@ -392,7 +387,19 @@ AS $$
                 WHERE m.tenant_id = p_tenant AND m.numero <> p_mesa AND btrim(m.numero) = btrim(c.mesa)
              )
          AND public.comanda_tem_item_ativo(c.items)
-    ) d;
+    ) d
+    LEFT JOIN LATERAL (
+      SELECT pc.id, pc.desfecho
+        FROM public.pedidos_de_conta pc
+       WHERE d.certa
+         AND pc.tenant_id = p_tenant
+         AND pc.comanda_id = d.id
+         AND (pc.encerrado_em IS NULL
+              OR (pc.encerrado_em > now() - interval '10 minutes'
+                  AND (pc.desfecho = 'entregue' OR (pc.desfecho = 'cancelado' AND pc.origem = 'cliente'))))
+       ORDER BY (pc.encerrado_em IS NULL) DESC, pc.encerrado_em DESC
+       LIMIT 1
+    ) pedido ON true;
 $$;
 
 REVOKE ALL ON FUNCTION public.comandas_da_mesa(uuid, text) FROM PUBLIC, anon, authenticated, service_role;

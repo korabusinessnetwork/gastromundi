@@ -328,11 +328,9 @@ confirmados no código antes de mexer. A migration continua sem ter sido aplicad
    chega com a situação vencida ainda entra, e só não mexe nos botões.
 3. **O cliente do cardápio online caía no login da equipe.** `/cardapio` instalava o service worker, com o app inteiro guardado
    no mesmo endereço. Agora `/mesa/` vem sempre da rede (`navigateFallbackDenylist`), e a página de cliente nunca instala; onde
-   ele já existe, ela continua registrando, que é o que busca a versão nova. Antes de tirar, conferi no código e nos specs do
+   ele já existe, ela só manda buscar a versão nova, sem trocar (integração). Antes de tirar, conferi no código e nos specs do
    delivery: a sacola e Meus pedidos moram no `localStorage`, os produtos e os pedidos vêm do banco e não eram guardados, e o
    aviso com o navegador fechado (`DELIVERY.md`, Nível 2) é do estabelecimento e ainda não existe. Nada do cardápio depende dele.
-   Efeito achado na conferência: com o registro de volta, o aviso "Versão nova do sistema pronta" cobria os dois botões da mesa
-   em quem já tem o app. Na página da mesa ele aparece no alto.
 4. **Quem foi desligado ou rebaixado matava os QR Codes impressos**, gravando direto em `mesas` enquanto o acesso antigo valia. Três
    regras RESTRICTIVE, com o nome e a guarda da 20270331. Quem grava em `mesas` hoje: a tela de Mesas do computador e a do
    celular (criar, capacidade, excluir, salvar o mapa) e a aba Reservas, com o login da gestão; e `limpar_reserva_mesa`, no
@@ -370,7 +368,7 @@ confirmados no código antes de mexer. A migration continua sem ter sido aplicad
 30. A página de cliente não instala o app, e a da mesa nunca vem da versão guardada. Prova: `instalacaoDoApp.test.js`; no Chrome, com
     o build: em `/cardapio` limpo, nenhum registro e nenhum pedido de `sw.js` (antes, um); com o app instalado, `/mesa/<código>`
     pedida à rede (antes, da guardada); no PDV, instala como antes; e o aparelho com o app publicado hoje cai no login na primeira
-    leitura e abre a mesa na segunda.
+    leitura e abre a mesa na segunda. A página da mesa numa aba de trás não troca a versão da Frente de Caixa em uso (integração).
 31. Quem foi desligado, rebaixado ou não tem cadastro não cria, não muda, não salva o mapa e não exclui mesa, e nenhum QR Code
     morre. Gerente e administrador ativos fazem tudo, e quem está em dia tem o mesmo resultado de antes em cada operação (doze
     pessoas por seis operações, com e sem as três regras). Prova: bloco 10 do cenário 181; "gravar em mesas exige..." na guarda.
@@ -454,6 +452,19 @@ cresciam 300 ms depois. No clique o toque já terminou, então a página volta a
 Medido no Chromium com o build, cinco categorias de dez produtos, com e sem foto, em 390x844, 412x560, 800x1100 e com mouse em
 1280x800: nas 24 medidas a categoria para encostada na barra de busca.
 
-A revisão de segurança do que mudou no ajuste 2 e no 3 achou um ponto: quando o erro passava pelo console, o código da mesa ainda
-saía no registro de erros, dentro da lista de argumentos da migalha. A máscara agora vale em qualquer profundidade
-(`mascararTextos` em `observabilidade.js`), e o telefone e o e-mail que iam pelo mesmo caminho também ficam de fora.
+**Revisão de segurança do que mudou nos ajustes 2 e 3** (três focos, com verificador): nenhum vazamento entre estabelecimentos e
+nenhuma permissão burlada. Os achados entraram, cada um com teste ou cenário visto falhando antes:
+
+1. **A aba da mesa esquecida atrás recarregava a Frente de Caixa em uso (média).** A página de cliente registrava o app onde ele já
+   estava, com a troca de versão junto, e o app instalado é um só por endereço: com a aba da mesa escondida (o botão Ver do painel
+   abre uma), a versão nova entrava sozinha em todas, e o pedido ainda não lançado se perdia. Agora ela só manda buscar a versão
+   nova (`buscarVersaoNova`), que espera as abas se fecharem ou o Atualizar da equipe. Provado no Chromium com os dois builds: antes,
+   o que estava montado na aba da equipe sumiu; agora fica, com o aviso na tela. O aviso não aparece mais na página da mesa.
+2. **O código da mesa ainda saía no registro de erros (baixa)** quando o erro passava pelo console, dentro da lista de argumentos da
+   migalha, e no objeto de uma promessa rejeitada (`extra`). A máscara vale em qualquer profundidade de `breadcrumbs`, `extra` e
+   `contexts` (`mascararTextos`), também com o endereço codificado. O telefone e o e-mail que iam pelo mesmo caminho ficam de fora.
+3. **A conta cancelada pela equipe respondia pela da outra comanda (baixa).** Cancelada a conta que o cliente pediu e pedida a de
+   outra comanda da mesma mesa, quem foi cancelado lia por até dez minutos que a dele vinha vindo. Em `comandas_da_mesa`, a
+   cancelada só conta quando não há outra pedida, e o chamado leva a dela.
+
+Com tudo junto, o cenário 181 tem 179 conferências, todas passando.

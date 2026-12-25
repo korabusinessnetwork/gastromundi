@@ -219,6 +219,16 @@ describe("scrubLGPD", () => {
     expect([numero, nada]).toEqual([42, null]);
   });
 
+  it("e nos campos que o Sentry preenche sozinho com o objeto rejeitado, e com o endereço codificado", () => {
+    const CODIGO = "Ab3-_x9KQzT7mNpLrS2vWy";
+    const ev = scrubLGPD({
+      extra: { __serialized__: { url: `https://casa.kora.codes/mesa/${CODIGO}`, nada: 1 } },
+      contexts: { pagina: { de: [`/login?voltar=%2Fmesa%2F${CODIGO}`] } },
+    });
+    expect(ev.extra.__serialized__).toEqual({ url: "https://casa.kora.codes/mesa/[codigo]", nada: 1 });
+    expect(ev.contexts.pagina.de).toEqual(["/login?voltar=%2Fmesa%2F[codigo]"]);
+  });
+
   it("endereço que não é o da mesa sai como está", () => {
     const ev = scrubLGPD({ request: { url: "https://casa.kora.codes/app/mesas" }, transaction: "/app/pdv", exception: { values: [{ value: "Mesa 5 sem posição no mapa" }] } });
     expect(ev).toEqual({ request: { url: "https://casa.kora.codes/app/mesas" }, transaction: "/app/pdv", exception: { values: [{ value: "Mesa 5 sem posição no mapa" }] } });

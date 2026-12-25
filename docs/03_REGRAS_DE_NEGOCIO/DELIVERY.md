@@ -473,11 +473,13 @@ não vê mais a hora marcada na lista, e o botão continua dizendo qual ela é.
 
 **Quantos agendados uma pessoa deixa em aberto** (`delivery_freio_do_agendado`). Os freios de todo pedido contam
 minutos, feitos para a loja aberta, com alguém vendo; à noite, uma pessoa só juntaria centenas de pedidos falsos. O
-agendado conta também o que ainda está em aberto naquela loja: **3 por telefone e 3 por aparelho**, e começar ou cancelar
+agendado conta também o que ainda está em aberto naquela loja: **3 por aparelho**, e começar ou cancelar
 um libera a vaga. O cliente lê "Você já tem 3 pedidos agendados aqui. Para marcar mais, fale com o estabelecimento.", com
-a sacola e o horário como estavam. E **20 em 12 horas por endereço de rede**, com a frase de excesso de sempre; a
+a sacola e o horário como estavam. E **20 em 12 horas por endereço de rede**, com "Já foram agendados muitos
+pedidos por esta internet. Tente por outra internet, ou peça quando o estabelecimento abrir."; cancelar não devolve essa vaga. A
 impressão do endereço (nunca o endereço) fica guardada essas 12 horas, e não a 1 hora do pedido comum. Não há limite por
-loja: com ele, uma pessoa fecharia a agenda para os clientes de verdade. O pedido para agora não muda.
+loja: com ele, uma pessoa fecharia a agenda para os clientes de verdade. Nem por telefone: a recusa contaria a um estranho que
+aquela pessoa tem pedido marcado ali. O pedido para agora não muda.
 
 **Na loja.** O pedido nasce no status `agendado`, também com o aceite automático ligado: **não cria a comanda, não vai
 para a cozinha e não imprime**. Fica no grupo **Agendados** (computador e celular), na ordem do horário, com o dia e a

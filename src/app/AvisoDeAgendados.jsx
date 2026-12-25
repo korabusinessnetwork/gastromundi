@@ -72,7 +72,7 @@ export default function AvisoDeAgendados({ operador, loja }) {
   const { anotarFalha, tirarDuvida, jaConfirmado } = useComecoSemResposta({
     pedidos,
     aoConfirmar: (pedido) => aoComecar(pedido, { jaComecou: false }),
-    aoSaberCancelado: (pedido) => dizer({ id: "falha", tipo: "erro", texto: `O pedido ${pedido.numero} foi cancelado em outro aparelho.` }),
+    aoSaberCancelado: (pedido) => dizer({ id: "falha", tipo: "erro", texto: `O pedido ${pedido.numero} foi cancelado.` }),
   });
   const aoComecar = async (pedido, { jaComecou }) => {
     // A releitura chegou antes desta resposta, e o recado certo já está na tela.

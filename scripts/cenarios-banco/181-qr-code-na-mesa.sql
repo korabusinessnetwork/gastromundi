@@ -673,6 +673,21 @@ SELECT teste.conferir(teste.cliente181() ->> 'conta' IS NULL AND teste.cliente18
 SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(comandas = '["c181-2"]') FROM public.chamados_da_mesa), '5. só ela');
 ROLLBACK;
 
+-- A conta que o cliente pediu e a equipe cancelou só responde pela mesa enquanto não há
+-- outra pedida: senão quem foi cancelado leria que a conta dele vem vindo.
+BEGIN;
+SELECT teste.loja_ligada181();
+SELECT teste.comanda181('c181-1', '5');
+SELECT teste.conferir(teste.cliente181('conta') ->> 'resultado' = 'avisado', '5. o cliente pediu a conta da primeira');
+UPDATE public.pedidos_de_conta SET encerrado_em = now() - interval '5 minutes', desfecho = 'cancelado';
+SELECT teste.conferir(teste.cliente181() #>> '{conta,estado}' = 'cancelado', '5. a equipe cancelou, e com ela só na mesa a página diz isso');
+SELECT teste.comanda181('c181-2', '5');
+SELECT teste.pede181('c181-2');
+SELECT teste.conferir(teste.cliente181() ->> 'conta' IS NULL, '5. chegou outra comanda e a conta dela foi pedida: quem foi cancelado não lê que a dele vem vindo');
+SELECT teste.conferir(teste.cliente181('conta') ->> 'resultado' = 'avisado', '5. e pode pedir de novo na hora');
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(comandas = '["c181-1"]') FROM public.chamados_da_mesa), '5. com o chamado só da cancelada');
+ROLLBACK;
+
 -- ── 6. A equipe depois do cliente ──────────────────────────────────
 BEGIN;
 SELECT teste.loja_ligada181();

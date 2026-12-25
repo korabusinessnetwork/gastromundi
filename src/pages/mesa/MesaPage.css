@@ -163,10 +163,3 @@
   --mesa-recado: 3px;
   --mesa-detalhe: none;
 }
-
-/* O aviso de versão nova mora no pé da tela, que aqui é o lugar dos dois botões. Quem
-   já tem o app no aparelho o vê no alto, sem perder o Chamar o garçom. */
-.mesa-publica ~ .aviso-versao {
-  top: calc(8px + env(safe-area-inset-top, 0px));
-  bottom: auto;
-}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { usePedidosDelivery } from "@/features/delivery/hooks/usePedidosDelivery";
 import { LuRefreshCw, LuBell, LuBellOff, LuBellRing, LuHourglass, LuWifiOff, LuBike } from "react-icons/lu";
-import { statusLabel, ehTerminal, agruparPorStatus, cancelarPedido, mensagemFalhaNaVenda } from "@/features/delivery/dados/deliveryPedidos";
+import { statusLabel, ehTerminal, agruparPorStatus, cancelarPedido, comecoSemResposta, mensagemFalhaNaVenda } from "@/features/delivery/dados/deliveryPedidos";
 import { linkDaConfirmacao } from "@/features/delivery/dados/confirmacaoNoWhatsapp";
 import { useAvancarPedidoDelivery } from "@/features/delivery/hooks/useAvancarPedidoDelivery";
 import { useComecoSemResposta } from "@/features/delivery/hooks/useComecoSemResposta";
@@ -146,14 +146,16 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
   );
 
   // Começou, mas a resposta se perdeu, e só a releitura mostrou. Sem um toque, o
-  // navegador barraria a janela do WhatsApp: o botão dela está no cartão.
-  const { anotarFalha, tirarDuvida, jaConfirmado } = useComecoSemResposta({
+  // navegador barraria a janela do WhatsApp: o botão dela está no cartão. O recado
+  // fica até a pessoa ler, porque é o único a dizer que o cliente não foi avisado.
+  const { anotarFalha, tirarDuvida, jaConfirmado, cancelarDaqui } = useComecoSemResposta({
     pedidos,
     aoConfirmar: (pedido) => aviso(
       `Pedido ${pedido.numero}: em preparo, foi para a cozinha.${config?.whatsapp_no_aceite ? " Para avisar o cliente, toque em WhatsApp no cartão dele." : ""}`,
       "ok",
+      { fixo: Boolean(config?.whatsapp_no_aceite) },
     ),
-    aoSaberCancelado: (pedido) => aviso(`O pedido ${pedido.numero} foi cancelado em outro aparelho.`, "err"),
+    aoSaberCancelado: (pedido) => aviso(`O pedido ${pedido.numero} foi cancelado.`, "err"),
   });
 
   // O agendado começou (o botão dele é o ComecarPreparo, que fala com o banco).
@@ -180,7 +182,9 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
     async (pedido, mensagem, error) => {
       if (jaConfirmado(pedido)) return;
       anotarFalha(pedido, error);
-      aviso(mensagem, "err");
+      // A que ficou sem resposta diz o que fazer, e some só quando a pessoa ler.
+      if (comecoSemResposta(error)) aviso(mensagem, "err", { fixo: true });
+      else aviso(mensagem, "err");
       await recarregar();
     },
     [aviso, recarregar, anotarFalha, jaConfirmado]
@@ -188,14 +192,12 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
 
   const cancelar = useCallback(
     async (pedido) => {
-      const { error } = await cancelarPedido(pedido, currentUser?.username);
+      const { error } = await cancelarDaqui(pedido, () => cancelarPedido(pedido, currentUser?.username));
       if (error) return aviso("Não foi possível cancelar. Tente novamente.", "err");
-      // Cancelado por aqui: a releitura não tem mais o que explicar.
-      tirarDuvida(pedido);
       aviso(`Pedido ${pedido.numero} cancelado.`, "ok");
       await recarregar();
     },
-    [aviso, recarregar, currentUser, tirarDuvida]
+    [aviso, recarregar, currentUser, cancelarDaqui]
   );
 
   // Atribui/troca entregador (e valor fotografado) num pedido. entregadorId

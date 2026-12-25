@@ -43,8 +43,4 @@ describe("a página da mesa na tela baixa", () => {
     expect(readFileSync(join(process.cwd(), "index.html"), "utf8")).toMatch(/interactive-widget=resizes-content/);
     expect(PAGINA).toMatch(/height: 100dvh/);
   });
-
-  it("o aviso de versão nova não cobre os dois botões", () => {
-    expect(corpo(PAGINA, ".mesa-publica ~ .aviso-versao {")).toMatch(/top: [^;]+;\s*bottom: auto;/);
-  });
 });

@@ -97,7 +97,7 @@ describe("os agendados no celular", () => {
       await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
     }, "status", "Pedido #270421-001: em preparo, foi para a cozinha."],
     ["a releitura o mostra em preparo", (reler) => reler([{ ...ATRASADO, status: "em_preparo" }]), "status", "Pedido #270421-001: em preparo, foi para a cozinha."],
-    ["a releitura o mostra cancelado", (reler) => reler([{ ...ATRASADO, status: "cancelado" }]), "alert", "O pedido #270421-001 foi cancelado em outro aparelho."],
+    ["a releitura o mostra cancelado", (reler) => reler([{ ...ATRASADO, status: "cancelado" }]), "alert", "O pedido #270421-001 foi cancelado."],
   ])("a resposta se perdeu ao começar e %s", async (_nome, depois, papel, texto) => {
     supabase.setRpcError("comecar_pedido_agendado", { code: "", message: "TypeError: Failed to fetch" });
     const reler = await montar([ATRASADO]);
@@ -132,6 +132,19 @@ describe("os agendados no celular", () => {
     await reler([{ ...ATRASADO, status: "cancelado" }]);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent("Pedido #270421-001 cancelado.");
+  });
+
+  it("nem quando a resposta do cancelar também se perde", async () => {
+    supabase.setRpcError("comecar_pedido_agendado", { code: "", message: "TypeError: Failed to fetch" });
+    supabase.setTableResult("delivery_pedidos", { data: null, error: { code: "", message: "TypeError: Failed to fetch" } });
+    const reler = await montar([ATRASADO]);
+    fireEvent.click(screen.getByRole("tab", { name: /Agendados/ }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    fireEvent.click(screen.getByRole("button", { name: /Cancelar/ }));
+    await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: /cancelar/i }).find((b) => /sim|mesmo|confirmar/i.test(b.textContent))); });
+    await reler([{ ...ATRASADO, status: "cancelado" }]);
+    expect(screen.getByRole("alert")).toHaveTextContent("O pedido #270421-001 foi cancelado.");
+    expect(screen.queryByText(/outro aparelho/)).toBeNull();
   });
 
   it("com outra etapa na tela, a etapa Agendados chama quando chega a hora de algum", async () => {

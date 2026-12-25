@@ -64,7 +64,7 @@ describe("a migration", () => {
     }
     for (const f of ["delivery_faixas_do_horario(jsonb)", "delivery_janelas(jsonb, integer, integer, timestamp)",
       "delivery_abertura(jsonb, text, integer, integer, timestamptz)", "delivery_lancar_comanda(uuid, text, jsonb, timestamptz)",
-      "delivery_em_falta(uuid, uuid)", "delivery_freio_do_agendado(uuid, text, text)", "delivery_pedido_so_operacao()"]) {
+      "delivery_em_falta(uuid, uuid)", "delivery_freio_do_agendado(uuid, text)", "delivery_pedido_so_operacao()"]) {
       expect(SQL).toContain(`REVOKE ALL ON FUNCTION public.${f} FROM PUBLIC, anon, authenticated`);
     }
     expect(SQL).toContain("REVOKE ALL ON FUNCTION public.comecar_pedido_agendado(uuid, boolean) FROM PUBLIC, anon, service_role;");
@@ -190,19 +190,24 @@ describe("o que o pedido agendado garante, na definição que vale hoje", () => 
 
   it("uma pessoa não junta agendados falsos a noite toda: conta o que está em aberto, dentro da fila da loja e antes de gravar", () => {
     const fila = PEDIDO.indexOf("PERFORM pg_advisory_xact_lock(hashtextextended('delivery_freio:' || v_tenant::text, 0));");
-    const freio = PEDIDO.indexOf("IF v_marcado IS NOT NULL THEN PERFORM public.delivery_freio_do_agendado(v_tenant, v_telefone, v_dispositivo_hash); END IF;");
+    const freio = PEDIDO.indexOf("IF v_marcado IS NOT NULL THEN PERFORM public.delivery_freio_do_agendado(v_tenant, v_dispositivo_hash); END IF;");
     expect(fila).toBeGreaterThan(0);
     expect(freio).toBeGreaterThan(fila);
     expect(freio).toBeLessThan(PEDIDO.indexOf("INSERT INTO"));
     const F = enxuto(vigente("delivery_freio_do_agendado"));
-    expect(F).toContain("p.tenant_id = p_tenant AND p.status = 'agendado' AND p.cliente_telefone = p_telefone) >= 3");
+    // Nem por telefone: quem sabe o de outra pessoa ocuparia as vagas dela, e a recusa
+    // diria que ela tem pedido marcado ali.
+    expect(F).not.toMatch(/telefone/);
     expect(F).toContain("p.tenant_id = p_tenant AND p.status = 'agendado' AND p.dispositivo_hash = p_aparelho) >= 3");
     // Sem teto por loja: uma pessoa fecharia a agenda para os clientes de verdade.
-    expect([...F.matchAll(/SELECT count\(\*\)/g)]).toHaveLength(3);
+    expect([...F.matchAll(/SELECT count\(\*\)/g)]).toHaveLength(2);
     // Doze horas por endereço de rede: a linha entra onze horas à frente, e a limpeza
     // de uma hora que já existe a leva. As duas contas têm de continuar somando doze.
     expect(F).toContain("md5(p_tenant::text || '|agendado|' || v_origem)");
     expect(F).toContain("o.criado_em > now() - interval '1 hour') >= 20");
+    // A espera pode ser de doze horas, e a frase do pedido comum manda esperar minutos.
+    expect(F).toContain("'Já foram agendados muitos pedidos por esta internet. Tente por outra internet, ou peça quando o estabelecimento abrir.'");
+    expect(F).not.toMatch(/alguns minutos/);
     expect(F).toContain("VALUES (p_tenant, v_origem, now() + interval '11 hours');");
     for (const quemLimpa of ["delivery_rate_limit_check", "registrar_feedback_cliente"]) {
       expect(vigente(quemLimpa)).toContain("DELETE FROM public.delivery_origens WHERE criado_em < now() - interval '1 hour';");

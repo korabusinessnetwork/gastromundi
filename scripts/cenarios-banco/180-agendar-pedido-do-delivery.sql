@@ -449,7 +449,7 @@ UPDATE public.config_delivery SET pedido_minimo = 100 WHERE tenant_id = :A;
 SELECT teste.conferir(teste.agendar_com180('[{"produto_id": 18001, "qtd": 1}]', '51987650184') LIKE 'P0001 Pedido abaixo do mínimo%', '5. o pedido mínimo vale');
 UPDATE public.config_delivery SET pedido_minimo = 0 WHERE tenant_id = :A;
 -- O agendado fica em aberto até o dia seguinte, e à noite ninguém está vendo: além
--- dos freios de sempre, três em aberto por aparelho e três por telefone.
+-- dos freios de sempre, três em aberto por aparelho.
 SELECT teste.conferir((SELECT count(*) FILTER (WHERE r IS NULL) = 3 AND count(*) FILTER (WHERE r = '23514 Você já tem 3 pedidos agendados aqui. Para marcar mais, fale com o estabelecimento.') = 1
     FROM (SELECT teste.agendar_com180('[{"produto_id": 18001, "qtd": 1}]', '5198765019' || n, '{"dispositivo_id": "d1800000-0000-4000-8000-000000000002"}') AS r FROM generate_series(1, 4) n) x),
   '5. três agendados em aberto por aparelho, com telefones diferentes; o quarto é recusado com o que fazer');
@@ -481,27 +481,37 @@ CREATE OR REPLACE FUNCTION teste.envelhecer180(p_min integer) RETURNS void LANGU
   UPDATE public.delivery_pedidos SET created_at = created_at - make_interval(mins => p_min) WHERE cliente_nome = 'Bia 180';
   UPDATE public.delivery_origens SET criado_em = criado_em - make_interval(mins => p_min) WHERE tenant_id IN ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002');
 $$;
--- O telefone, sem origem de rede no cabeçalho e um aparelho por pedido.
+-- O aparelho, sem origem de rede no cabeçalho e um telefone por pedido.
 CREATE TEMP TABLE tel180 AS SELECT 0 AS n, NULL::text AS r;
 DO $$
 BEGIN
   FOR n IN 1..4 LOOP
-    INSERT INTO tel180 SELECT n, teste.noite180('loja-a', n, '51987650180');
+    INSERT INTO tel180 SELECT n, teste.noite180('loja-a', 1, '5198765018' || n);
     PERFORM teste.envelhecer180(30);
   END LOOP;
 END $$;
 SELECT teste.conferir((SELECT bool_and(r IS NULL) FROM tel180 WHERE n BETWEEN 1 AND 3)
   AND (SELECT r = '23514 Você já tem 3 pedidos agendados aqui. Para marcar mais, fale com o estabelecimento.' FROM tel180 WHERE n = 4),
-  '5. três agendados em aberto por telefone, mesmo um de cada vez, trocando de aparelho e a noite toda');
-SELECT teste.conferir(teste.noite180('loja-b', 5, '51987650180') IS NULL AND teste.noite180('loja-a', 6, '51987650189') IS NULL,
-  '5. a conta é da loja: o mesmo telefone agenda na loja B, e outro cliente agenda na A');
+  '5. três agendados em aberto por aparelho, mesmo um de cada vez, trocando de telefone e a noite toda');
+SELECT teste.conferir(teste.noite180('loja-b', 1, '51987650185') IS NULL AND teste.noite180('loja-a', 6, '51987650189') IS NULL,
+  '5. a conta é da loja: o mesmo aparelho agenda na loja B, e outro cliente agenda na A');
+-- O telefone não entra na conta: quem soubesse o de outra pessoa ocuparia as vagas
+-- dela, e pela recusa saberia que ela tem pedido marcado ali.
+DO $$
+BEGIN
+  FOR n IN 5..8 LOOP
+    PERFORM teste.envelhecer180(30);
+    INSERT INTO tel180 SELECT n, teste.noite180('loja-a', 20 + n, '51987650188');
+  END LOOP;
+END $$;
+SELECT teste.conferir((SELECT count(*) = 4 AND bool_and(r IS NULL) FROM tel180 WHERE n BETWEEN 5 AND 8), '5. a recusa não conta a um estranho quantos pedidos um telefone tem marcados');
 SELECT teste.envelhecer180(30);
 SELECT teste.como180('caixa', 2);
-SELECT teste.conferir((public.comecar_pedido_agendado((SELECT id FROM teste.agendados180() WHERE cliente_telefone = '51987650180' AND tenant_id = :A ORDER BY numero LIMIT 1)) ->> 'ok')::boolean
-  AND teste.noite180('loja-a', 7, '51987650180') IS NULL, '5. começar um libera a vaga');
+SELECT teste.conferir((public.comecar_pedido_agendado((SELECT id FROM teste.agendados180() WHERE cliente_telefone = '51987650181' AND tenant_id = :A ORDER BY numero LIMIT 1)) ->> 'ok')::boolean
+  AND teste.noite180('loja-a', 1, '51987650186') IS NULL, '5. começar um libera a vaga');
 SELECT teste.envelhecer180(30);
 UPDATE public.config_delivery SET horario = teste.aberto180() WHERE tenant_id = :A;
-SELECT teste.conferir(teste.noite180('loja-a', 8, '51987650180', false) IS NULL, '5. com a loja aberta, quem tem três agendados pede para agora como sempre');
+SELECT teste.conferir(teste.noite180('loja-a', 1, '51987650187', false) IS NULL, '5. com a loja aberta, quem tem três agendados pede para agora como sempre');
 UPDATE public.config_delivery SET horario = teste.fechado180() WHERE tenant_id = :A;
 -- A origem de rede: um pedido a cada meia hora, cada um com telefone e aparelho.
 SELECT teste.envelhecer180(30);
@@ -515,7 +525,7 @@ BEGIN
   END LOOP;
 END $$;
 SELECT teste.conferir((SELECT count(*) = 20 AND bool_and(r IS NULL) FROM noite180 WHERE n BETWEEN 1 AND 20)
-  AND (SELECT r = '23514 Muitos pedidos feitos daqui em pouco tempo. Aguarde alguns minutos e tente de novo, ou fale com o estabelecimento.' FROM noite180 WHERE n = 21),
+  AND (SELECT r = '23514 Já foram agendados muitos pedidos por esta internet. Tente por outra internet, ou peça quando o estabelecimento abrir.' FROM noite180 WHERE n = 21),
   '5. vinte agendados em doze horas por endereço de rede, trocando de telefone e de aparelho');
 SELECT teste.conferir(teste.noite180('loja-b', 130) IS NULL, '5. o endereço que encheu a cota na loja A agenda na B');
 UPDATE public.config_delivery SET horario = teste.aberto180() WHERE tenant_id = :A;
@@ -802,17 +812,17 @@ SELECT teste.dblink_exec('caio180', 'COMMIT');
 SELECT teste.conferir(teste.recusa180($q$ SELECT * FROM teste.dblink_get_result('gil180') AS t(r text) $q$) LIKE '42501 %'
   AND (SELECT status = 'agendado' FROM public.delivery_pedidos WHERE id = (SELECT id FROM teste.corrida180 WHERE qual = 'b')),
   '6. desligado enquanto esperava, não começa');
--- Dois toques juntos em Agendar com o mesmo telefone e a última vaga: o segundo
+-- Dois toques juntos em Agendar no mesmo aparelho, com a última vaga: o segundo
 -- espera o primeiro gravar, e conta com ele.
 UPDATE public.delivery_pedidos SET created_at = now() - interval '3 hours' WHERE cliente_nome = 'Bia 180';
-SELECT public.criar_pedido_delivery('loja-a', teste.pedido180('[{"produto_id": 18002, "qtd": 1}]', '51987650182', jsonb_build_object('agendar_para', teste.janela180(1)))) FROM generate_series(1, 2);
+SELECT public.criar_pedido_delivery('loja-a', teste.pedido180('[{"produto_id": 18002, "qtd": 1}]', '51987650182', jsonb_build_object('agendar_para', teste.janela180(1), 'dispositivo_id', 'd1820000-0000-4000-8000-000000000001'))) FROM generate_series(1, 2);
 CREATE OR REPLACE FUNCTION teste.vaga180() RETURNS text LANGUAGE sql AS $$
-  SELECT format('SELECT public.criar_pedido_delivery(''loja-a'', %L) ->> ''status''', teste.pedido180('[{"produto_id": 18002, "qtd": 1}]', '51987650182', jsonb_build_object('agendar_para', teste.janela180(1))));
+  SELECT format('SELECT public.criar_pedido_delivery(''loja-a'', %L) ->> ''status''', teste.pedido180('[{"produto_id": 18002, "qtd": 1}]', '51987650182', jsonb_build_object('agendar_para', teste.janela180(1), 'dispositivo_id', 'd1820000-0000-4000-8000-000000000001')));
 $$;
 UPDATE public.delivery_pedidos SET created_at = now() - interval '3 hours' WHERE cliente_nome = 'Bia 180';
 SELECT teste.dblink_disconnect(c), teste.dblink_connect(c, current_setting('teste.conexao180')),
        teste.dblink_exec(c, $q$ BEGIN; SET LOCAL statement_timeout = '15s'; SET LOCAL ROLE anon $q$) FROM (VALUES ('caio180'), ('gil180')) x(c);
-SELECT teste.conferir((SELECT r = 'agendado' FROM teste.dblink('caio180', teste.vaga180()) AS t(r text)), '5. o terceiro agendado do telefone entra, e a gravação ainda não terminou');
+SELECT teste.conferir((SELECT r = 'agendado' FROM teste.dblink('caio180', teste.vaga180()) AS t(r text)), '5. o terceiro agendado do aparelho entra, e a gravação ainda não terminou');
 SELECT teste.dblink_send_query('gil180', teste.vaga180());
 SELECT pg_sleep(0.5);
 SELECT teste.conferir(teste.dblink_is_busy('gil180') = 1, '5. o quarto, no mesmo instante, espera a vez');

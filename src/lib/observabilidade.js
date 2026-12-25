@@ -58,7 +58,7 @@ export const CHAVES_PROIBIDAS =
  * o garçom daquela mesa (rodada 301). Sai "/mesa/[codigo]". Função pura, nunca lança.
  */
 export function mascararCodigoDaMesa(texto) {
-  return typeof texto === "string" ? texto.replace(/(\/mesa\/)[\w-]+/gi, "$1[codigo]") : texto;
+  return typeof texto === "string" ? texto.replace(/((?:\/|%2F)mesa(?:\/|%2F))[\w-]+/gi, "$1[codigo]") : texto;
 }
 
 /**
@@ -172,6 +172,9 @@ export function scrubLGPD(evento) {
     if (evento.logentry && typeof evento.logentry.message === "string") {
       evento.logentry.message = mascararPII(evento.logentry.message);
     }
+    // O objeto de uma promessa rejeitada e o que o app anexar vão nestes dois.
+    mascararTextos(evento.extra);
+    mascararTextos(evento.contexts);
     if (Array.isArray(evento.breadcrumbs)) {
       for (const b of evento.breadcrumbs) {
         if (!b) continue;

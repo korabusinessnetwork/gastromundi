@@ -505,7 +505,7 @@ describe("a resposta que se perdeu ao começar", () => {
     estado.lista = { data: [], error: null };
     estado.pedido = { data: { ...ATRASADO, status: "cancelado" }, error: null };
     await tocar(comecar());
-    expect(screen.getByRole("alert")).toHaveTextContent("O pedido 270421-001 foi cancelado em outro aparelho.");
+    expect(screen.getByRole("alert")).toHaveTextContent("O pedido 270421-001 foi cancelado.");
     expect(screen.queryByText(/foi para a cozinha/)).toBeNull();
     expect(mensagem()).toBeNull();
     // Uma vez só: o recado se vai e não volta a cada releitura.

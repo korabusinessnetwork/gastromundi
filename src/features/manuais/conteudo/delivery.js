@@ -146,7 +146,7 @@ export const MANUAIS = [
         passos: [
           "Com o horário automático, o cardápio fechado sempre diz quando abre, mesmo com a chave desligada.",
           "Com a chave ligada, o cliente monta a sacola, escolhe o dia e o horário e confirma. O pagamento é na entrega ou na retirada, como nos outros pedidos.",
-          "Cada telefone pode ter até 3 pedidos agendados esperando. Para marcar mais, o cliente fala com você.",
+          "Cada celular pode ter até 3 pedidos agendados esperando. Para marcar mais, o cliente fala com você.",
         ],
       },
       {

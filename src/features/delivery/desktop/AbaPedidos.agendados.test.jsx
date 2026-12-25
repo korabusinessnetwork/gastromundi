@@ -155,7 +155,7 @@ describe("os agendados no quadro", () => {
     supabase.setRpcError("comecar_pedido_agendado", { code: "", message: "TypeError: Failed to fetch" });
     await montar([ATRASADO]);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
-    expect(aviso).toHaveBeenLastCalledWith("A conexão falhou e não deu para confirmar. Se o pedido sair desta lista, ele já foi para a cozinha.", "err");
+    expect(aviso).toHaveBeenLastCalledWith("A conexão falhou e não deu para confirmar. Se o pedido sair desta lista, ele já foi para a cozinha.", "err", { fixo: true });
     expect(recarregar).toHaveBeenCalledTimes(1);
     supabase.setRpcError("comecar_pedido_agendado", null);
     supabase.setRpcResult("comecar_pedido_agendado", { data: { ok: true, ja_comecou: true }, error: null });
@@ -173,7 +173,7 @@ describe("os agendados no quadro", () => {
     await act(async () => { fireEvent.click(within(cartao("Bia")).getByRole("button", { name: "Começar o preparo" })); });
     aviso.mockClear();
     await reler([{ ...ATRASADO, status: "em_preparo" }, TARDE]);
-    expect(aviso.mock.calls).toEqual([["Pedido 270421-002: em preparo, foi para a cozinha. Para avisar o cliente, toque em WhatsApp no cartão dele.", "ok"]]);
+    expect(aviso.mock.calls).toEqual([["Pedido 270421-002: em preparo, foi para a cozinha. Para avisar o cliente, toque em WhatsApp no cartão dele.", "ok", { fixo: true }]]);
     expect(open).not.toHaveBeenCalled();
     await reler([{ ...ATRASADO, status: "saiu_entrega" }, TARDE]);
     expect(aviso).toHaveBeenCalledTimes(1);
@@ -190,7 +190,7 @@ describe("os agendados no quadro", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
     await reler([{ ...ATRASADO, status: "em_preparo" }]);
     await act(async () => { responder({ data: { ok: true, ja_comecou: true }, error: null }); });
-    expect(aviso.mock.calls).toEqual([["Pedido 270421-002: em preparo, foi para a cozinha.", "ok"]]);
+    expect(aviso.mock.calls).toEqual([["Pedido 270421-002: em preparo, foi para a cozinha.", "ok", { fixo: false }]]);
   });
 
   it("a resposta se perdeu e quem cancela é daqui: não diz que foi em outro aparelho", async () => {
@@ -205,13 +205,25 @@ describe("os agendados no quadro", () => {
     expect(aviso.mock.calls).toEqual([["Pedido 270421-002 cancelado.", "ok"]]);
   });
 
-  it("a resposta se perdeu e o pedido foi cancelado em outro aparelho: diz isso", async () => {
+  it("nem quando a releitura mostra o cancelado antes da resposta, ou a resposta também se perde", async () => {
+    supabase.setRpcError("comecar_pedido_agendado", { code: "", message: "TypeError: Failed to fetch" });
+    supabase.setTableResult("delivery_pedidos", { data: null, error: { code: "", message: "TypeError: Failed to fetch" } });
+    const reler = await montar([ATRASADO]);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
+    aviso.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar este pedido" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Cancelar mesmo" })); });
+    await reler([{ ...ATRASADO, status: "cancelado" }]);
+    expect(aviso.mock.calls).toEqual([["Não foi possível cancelar. Tente novamente.", "err"], ["O pedido 270421-002 foi cancelado.", "err"]]);
+  });
+
+  it("a resposta se perdeu e o pedido foi cancelado: diz isso, sem dizer por quem", async () => {
     supabase.setRpcError("comecar_pedido_agendado", { code: "", message: "TypeError: Failed to fetch" });
     const reler = await montar([ATRASADO]);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Começar o preparo" })); });
     aviso.mockClear();
     await reler([{ ...ATRASADO, status: "cancelado" }]);
-    expect(aviso.mock.calls).toEqual([["O pedido 270421-002 foi cancelado em outro aparelho.", "err"]]);
+    expect(aviso.mock.calls).toEqual([["O pedido 270421-002 foi cancelado.", "err"]]);
   });
 
   it("algo acabou: o Caixa, que não cancela daqui, lê a quem pedir; a gerência tem o botão no cartão", async () => {

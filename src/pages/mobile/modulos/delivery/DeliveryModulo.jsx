@@ -241,10 +241,10 @@ export default function DeliveryModulo({ onVoltar }) {
   };
 
   const dizerQueComecou = (pedido) => setMensagem({ tipo: "ok", texto: `Pedido #${pedido.numero}: em preparo, foi para a cozinha.` });
-  const { anotarFalha, tirarDuvida, jaConfirmado } = useComecoSemResposta({
+  const { anotarFalha, tirarDuvida, jaConfirmado, cancelarDaqui } = useComecoSemResposta({
     pedidos,
     aoConfirmar: dizerQueComecou,
-    aoSaberCancelado: (pedido) => setMensagem({ tipo: "erro", texto: `O pedido #${pedido.numero} foi cancelado em outro aparelho.` }),
+    aoSaberCancelado: (pedido) => setMensagem({ tipo: "erro", texto: `O pedido #${pedido.numero} foi cancelado.` }),
   });
 
   // O botão do agendado (ComecarPreparo) já falou com o banco. Se o toque anterior
@@ -276,15 +276,13 @@ export default function DeliveryModulo({ onVoltar }) {
     if (processando[pedido.id]) return;
     setProcessando((prev) => ({ ...prev, [pedido.id]: true }));
     setMensagem(null);
-    const { error } = await cancelarPedido(pedido, currentUser?.username);
+    const { error } = await cancelarDaqui(pedido, () => cancelarPedido(pedido, currentUser?.username));
     setProcessando((prev) => ({ ...prev, [pedido.id]: false }));
     setConfirmandoCancelarId(null);
     if (error) {
       setMensagem({ tipo: "erro", texto: "Não foi possível cancelar o pedido. Toque para tentar de novo." });
       return;
     }
-    // Cancelado por aqui: a releitura não tem mais o que explicar.
-    tirarDuvida(pedido);
     setMensagem({ tipo: "ok", texto: `Pedido #${pedido.numero} cancelado.` });
     await recarregar();
   };
