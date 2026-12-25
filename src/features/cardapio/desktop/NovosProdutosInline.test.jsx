@@ -14,7 +14,7 @@
 //     prevenir vale mais que avisar depois (princípio nº 1).
 //  4. Que uma falha no meio do lote não desfaça o que já deu certo.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/context/AppContext", async () => {
@@ -797,5 +797,193 @@ describe("NovosProdutosInline, o preço de três casas (ajuste 4 da integração
     montar({ nomeInicial: "Coca lata" });
     await userEvent.type(precos()[0], "0.004");
     expect(botaoCriar()).toBeDisabled();
+  });
+});
+
+// Ajuste 5 da integração das rodadas 298, 299 e 300 (a revisão do e52815b9, pontos 1
+// a 3). As sequências são as da revisão (sondas S11, S1, S2 e S12).
+// 1. O produto que a releitura pôs no grupo deixou de estar protegido contra o outro
+//    candidato da mesma tentativa: o "Cadastrar" seguinte o adotava de novo e o grupo
+//    recebia o mesmo produto duas vezes, sem cadastrar o segundo.
+// 2. O candidato sem produto e sem linha (a linha tirada) que a releitura não achou
+//    segurava o painel aberto, vazio e sem frase.
+// 3. A linha ligada a um candidato pelo nome perdia a ligação assim que o nome
+//    mudava: o nome corrigido cadastrava um segundo produto.
+// O conserto de vez é o banco dizer quem cadastrou (TD093); aqui, a correção mínima.
+describe("NovosProdutosInline, o ajuste da revisão do e52815b9 (ajuste 5 da integração da rodada 300)", () => {
+  const SEM_INTERNET = { message: "TypeError: Failed to fetch" };
+  const PICANTE = { id: "p1", name: "Molho picante", price: 4, category: "Molhos" };
+  let recarregarProdutos;
+  let updateProduct;
+  let products;
+  // `semResposta`: quantas tentativas de cadastro ficam sem resposta; as seguintes
+  // respondem com um produto novo (n21), e o teste mostra o segundo cadastro.
+  const montarSemResposta = (leituras, { nomeInicial, lista = [PICANTE], semResposta = 1 } = {}) => {
+    montar({ nomeInicial });
+    products = lista;
+    updateProduct = vi.fn(async () => ({ error: null }));
+    recarregarProdutos = vi.fn(async () => {
+      const leitura = leituras.shift() ?? { error: null };
+      if (leitura.error) return { error: leitura.error };
+      if (leitura.lista) products = leitura.lista;
+      setAppMock({ addProduct, updateProduct, recarregarProdutos, products });
+      return { error: null };
+    });
+    setAppMock({ addProduct, updateProduct, recarregarProdutos, products });
+    let faltam = semResposta;
+    addProduct.mockImplementation(async ({ name, category }) => {
+      if (faltam > 0) {
+        faltam -= 1;
+        return { data: null, error: SEM_INTERNET };
+      }
+      return { data: { id: "n21", name, category }, error: null };
+    });
+  };
+  const desligarAvulso = () => userEvent.click(screen.getByRole("checkbox", { name: /Vender também avulso/i }));
+  const acrescentarLinha = () => userEvent.click(screen.getByRole("button", { name: /Acrescentar linha/i }));
+  const tirarLinha = (i = 0) => userEvent.click(screen.getAllByRole("button", { name: "Tirar esta linha" })[i]);
+  const semResposta = async () => {
+    await userEvent.click(botaoCriar());
+    await screen.findByText(/^Sem internet, não deu para saber/);
+  };
+  const umInstante = () => new Promise((ok) => { setTimeout(ok, 20); });
+  const releituraDaVolta = async (vezes = 2) => {
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(recarregarProdutos).toHaveBeenCalledTimes(vezes));
+    await umInstante();
+  };
+  const COM_ERRO = { id: "p9", name: "Molho da csa", price: 0, category: "Insumo" };
+  const NAO_SABE = "Sem internet, não deu para saber se o cadastro foi gravado.";
+
+  it("S11: duas linhas iguais sem resposta e só uma gravada: a releitura põe a gravada no grupo, e o Cadastrar da outra cadastra um produto, sem entregar a gravada de novo", async () => {
+    const COCA = { id: "p7", name: "Coca lata", price: 8, category: "Bebidas" };
+    montarSemResposta([{ lista: [PICANTE, COCA] }], { nomeInicial: "Coca lata", semResposta: 2 });
+    await userEvent.type(precos()[0], "8");
+    await acrescentarLinha();
+    await userEvent.type(nomes()[1], "Coca lata");
+    await userEvent.type(precos()[1], "8");
+    await userEvent.click(botaoCriar());
+
+    // A releitura que vem logo depois acha um produto só: ele entra no grupo, e a
+    // linha do outro candidato fica.
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(criados.mock.calls[0][0]).toEqual([COCA]);
+    await waitFor(() => expect(nomes()).toHaveLength(1));
+
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(2));
+    expect(criados.mock.calls[1][0].map((p) => p.id)).toEqual(["n21"]);
+    expect(addProduct).toHaveBeenCalledTimes(3);
+    expect(cancelou).toHaveBeenCalledTimes(1);
+  });
+
+  it("S1: a linha tirada que a releitura não achou não segura o painel aberto: o achado entra no grupo e o painel fecha", async () => {
+    const MOLHO = { id: "pA", name: "Molho da casa", price: 0, category: "Insumo" };
+    montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, MOLHO] }], { nomeInicial: "Maionese verde", semResposta: 2 });
+    await desligarAvulso();
+    await acrescentarLinha();
+    await userEvent.type(nomes()[1], "Molho da casa");
+    await userEvent.click(botaoCriar());
+    await screen.findByText(/^Sem internet, não deu para saber se os 2 cadastros/);
+
+    await tirarLinha(0);
+    await releituraDaVolta();
+
+    expect(criados).toHaveBeenCalledTimes(1);
+    expect(criados.mock.calls[0][0]).toEqual([MOLHO]);
+    expect(cancelou).toHaveBeenCalledTimes(1);
+    expect(addProduct).toHaveBeenCalledTimes(2);
+  });
+
+  it("S2: depois da releitura, a linha tirada, o nome escrito de novo e corrigido: o produto achado é renomeado e entra no grupo, sem um segundo cadastro", async () => {
+    montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, COM_ERRO] }], { nomeInicial: "Molho da csa" });
+    await desligarAvulso();
+    await semResposta();
+    await tirarLinha();
+    await releituraDaVolta();
+    expect(screen.getByText(/“Molho da csa” já tinha sido gravado e ficou fora do grupo/)).toBeInTheDocument();
+
+    await userEvent.type(nomes()[0], "Molho da csa");
+    expect(screen.getByText("“Molho da csa” já foi gravado: toque em Cadastrar para ele entrar no grupo como está na linha, sem repetir.")).toBeInTheDocument();
+    // A correção, como a pessoa faria: apaga o fim e escreve certo.
+    await userEvent.type(nomes()[0], "{backspace}{backspace}asa");
+    expect(nomes()[0]).toHaveValue("Molho da casa");
+    // A linha continua sendo a do produto gravado, e a frase continua dizendo isso.
+    expect.soft(screen.queryByText(/ficou fora do grupo/)).toBeNull();
+    expect.soft(screen.queryByText("“Molho da csa” já foi gravado: toque em Cadastrar para ele entrar no grupo como está na linha, sem repetir.")).toBeInTheDocument();
+
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(addProduct).toHaveBeenCalledTimes(1);
+    expect(updateProduct).toHaveBeenCalledWith("p9", { name: "Molho da casa" });
+    expect(criados.mock.calls[0][0]).toEqual([{ ...COM_ERRO, name: "Molho da casa" }]);
+    expect(cancelou).toHaveBeenCalledTimes(1);
+  });
+
+  it("S12: antes da releitura, a linha tirada, o nome escrito de novo e corrigido: a frase continua, e o Cadastrar renomeia o produto gravado, sem um segundo cadastro", async () => {
+    montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, COM_ERRO] }], { nomeInicial: "Molho da csa" });
+    await desligarAvulso();
+    await semResposta();
+    await tirarLinha();
+
+    await userEvent.type(nomes()[0], "Molho da csa");
+    expect(screen.getByText(new RegExp(`^${NAO_SABE}`))).toBeInTheDocument();
+    await userEvent.type(nomes()[0], "{backspace}{backspace}asa");
+    expect(nomes()[0]).toHaveValue("Molho da casa");
+    // Com o nome corrigido, a tela ainda avisa que o cadastro pode ter sido gravado.
+    expect.soft(screen.queryByText(new RegExp(`^${NAO_SABE}`))).toBeInTheDocument();
+
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(addProduct).toHaveBeenCalledTimes(1);
+    expect(updateProduct).toHaveBeenCalledWith("p9", { name: "Molho da casa" });
+    expect(criados.mock.calls[0][0]).toEqual([{ ...COM_ERRO, name: "Molho da casa" }]);
+    expect(cancelou).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Ajuste 4 da integração da rodada 298 e ajuste 5 da integração da rodada 300 (ponto
+// 4): o preço grande demais. centavosDoPreco dá infinito de propósito para o que não
+// cabe num número exato, mas a tela só conferia "maior que zero": o preço passava, ia
+// nulo no JSON e o banco recusava com a frase genérica "Tente de novo.", que não
+// resolve. O que passa de numeric(12,2) (R$ 9.999.999.999,99) o banco também recusa.
+// O campo de número aceita "1e300" (o "1e400" ele mesmo esvazia, por não ser finito).
+describe("NovosProdutosInline, o preço grande demais (ajuste 5 da integração da rodada 300)", () => {
+  const GRANDE_DEMAIS = "O preço de “Coca lata” é grande demais: o maior que o sistema guarda é R$ 9.999.999.999,99. Confira o preço digitado.";
+  const digitarPreco = (valor) => fireEvent.change(precos()[0], { target: { value: valor } });
+
+  it.each(["99999999999999999", "1e300", "10000000000", "9999999999.995"])(
+    "%s não deixa cadastrar, e a tela diz o que fazer",
+    (valor) => {
+      montar({ nomeInicial: "Coca lata" });
+      digitarPreco(valor);
+
+      expect(precos()[0]).toHaveValue(Number(valor));
+      expect(botaoCriar()).toBeDisabled();
+      expect(screen.getByText(GRANDE_DEMAIS)).toBeInTheDocument();
+      expect(botaoCriar()).toHaveAttribute("title", GRANDE_DEMAIS);
+    },
+  );
+
+  it("o maior preço que o banco guarda passa", async () => {
+    montar({ nomeInicial: "Coca lata" });
+    digitarPreco("9999999999.99");
+
+    expect(screen.queryByText(/grande demais/)).toBeNull();
+    await userEvent.click(botaoCriar());
+    await waitFor(() => expect(addProduct).toHaveBeenCalledTimes(1));
+    expect(addProduct.mock.calls[0][0].price).toBe(9999999999.99);
+  });
+
+  it("no Insumo, sem preço de venda, o preço que ficou no campo escondido não conta", async () => {
+    montar({ nomeInicial: "Coca lata" });
+    digitarPreco("1e300");
+    await userEvent.click(screen.getByRole("checkbox", { name: /Vender também avulso/i }));
+
+    expect(screen.queryByText(/grande demais/)).toBeNull();
+    expect(botaoCriar()).toBeEnabled();
   });
 });

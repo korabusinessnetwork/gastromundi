@@ -457,7 +457,10 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   estava nela antes, com o mesmo nome, a mesma categoria e o mesmo preço tentados, ele é o cadastro que ficou sem
   resposta: entra no grupo e a linha sai, sem cadastrar de novo. O preço vai para o banco com duas casas, arredondado
   como o banco grava (meio para longe do zero: 1,005 vira 1,01), e é esse o preço tentado; o preço que arredonda para
-  zero conta como sem preço. Isso vale também para o que entra como Insumo
+  zero conta como sem preço. O preço que não cabe no banco (mais de R$ 9.999.999.999,99) não deixa cadastrar, e a tela
+  diz "O preço de “Coca lata” é grande demais: o maior que o sistema guarda é R$ 9.999.999.999,99. Confira o preço
+  digitado." (ajuste 5 da integração; antes o banco recusava e a frase mandava tentar de novo). Isso vale também para o
+  que entra como Insumo
   ("Vender também avulso" desligado), que a busca do grupo não mostra. Sem a lista relida, a tela diz "Sem internet,
   não deu para saber se o cadastro foi gravado. Quando a internet voltar, toque em Cadastrar: se ele já foi gravado,
   entra no grupo sem repetir." e, no produto de cardápio, "Se cancelar, procure o nome na busca do grupo antes de
@@ -475,6 +478,9 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   4 da integração): a tela o guarda até ele entrar no grupo ou o painel ser fechado. A linha cujo nome foi apagado
   para reescrever não conta como tirada; o nome escrito de novo numa linha (o tentado, o gravado ou o que a linha
   tinha quando foi tirada) acha o produto, antes ou depois da releitura e de outro "Cadastrar", sem cadastrar outro.
+  Desde o ajuste 5 da integração, essa linha passa a ser a do produto: o nome corrigido nela depois é gravado no
+  produto, como na linha da tentativa, sem um segundo cadastro; o produto que já entrou no grupo não entra de novo nem
+  serve a outra linha; e a linha tirada cujo produto a releitura não achou não segura o painel aberto.
   Achado com a linha mudada, a tela diz "“Molho da csa” já foi gravado: toque em Cadastrar para ele entrar no grupo
   como está na linha, sem repetir." (com a linha sem nome, "escreva o nome na linha e toque em Cadastrar para ele
   entrar no grupo, sem repetir."). "Antes" é a lista que este aparelho

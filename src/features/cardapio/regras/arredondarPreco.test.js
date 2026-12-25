@@ -6,7 +6,7 @@
 // binário é 1,00499999...), e a tela que conferia o preço tentado assim não achava
 // o produto gravado sem resposta e cadastrava outro.
 import { describe, it, expect } from "vitest";
-import { arredondarPreco, centavosDoPreco } from "./arredondarPreco";
+import { arredondarPreco, centavosDoPreco, fraseDoPrecoGrandeDemais, precoGrandeDemais } from "./arredondarPreco";
 
 describe("centavosDoPreco, como o banco arredonda o numeric(12,2)", () => {
   it.each([
@@ -85,5 +85,27 @@ describe("arredondarPreco", () => {
   it("o zero não ganha sinal, e o que não é número continua NaN", () => {
     expect(Object.is(arredondarPreco("-0.001"), 0)).toBe(true);
     expect(arredondarPreco("")).toBeNaN();
+  });
+});
+
+// Ajuste 5 da integração da rodada 300 (ponto 4): o preço que não cabe no banco.
+// products.price é numeric(12,2): dez dígitos antes da vírgula e duas casas. O que
+// passa disso (também depois de arredondado) o banco recusa, e o infinito do grande
+// demais iria nulo no JSON.
+describe("precoGrandeDemais e a frase dele", () => {
+  it.each(["99999999999999999", "1e400", "10000000000", "9999999999.995", 1e11])("%s não cabe", (valor) => {
+    expect(precoGrandeDemais(valor)).toBe(true);
+  });
+
+  it.each(["9999999999.99", "9999999999.994", 9999999999.99, "12", "0.004", "", "abc", null, "-1e400", "-99999999999999999"])(
+    "%s não é grande demais (o negativo e o vazio têm a frase deles)",
+    (valor) => {
+      expect(precoGrandeDemais(valor)).toBe(false);
+    },
+  );
+
+  it("a frase diz o maior preço e o que fazer, com o nome do produto quando há", () => {
+    expect(fraseDoPrecoGrandeDemais()).toBe("O preço é grande demais: o maior que o sistema guarda é R$ 9.999.999.999,99. Confira o preço digitado.");
+    expect(fraseDoPrecoGrandeDemais("Coca lata")).toBe("O preço de “Coca lata” é grande demais: o maior que o sistema guarda é R$ 9.999.999.999,99. Confira o preço digitado.");
   });
 });

@@ -499,3 +499,61 @@ describe("ModalProduto do Delivery, os extras depois de um Salvar que terminou c
     expect(props.aviso).toHaveBeenCalledWith("Produto adicionado ao delivery.", "ok");
   });
 });
+
+// Ajuste 4 da integração da rodada 298 (ajuste 5 da integração da rodada 300, ponto
+// 4): o preço grande demais. centavosDoPreco dá infinito de propósito para o que não
+// cabe num número exato, mas a janela só conferia "maior que zero": o preço passava,
+// ia nulo no JSON, o banco recusava e a frase era a genérica, que não resolve. O que
+// passa de numeric(12,2) (R$ 9.999.999.999,99) o banco também recusa. O campo de
+// número aceita "1e300" (o "1e400" ele mesmo esvazia, por não ser finito).
+describe("ModalProduto do Delivery, o preço grande demais (ajuste 4 da integração da rodada 298)", () => {
+  const GRANDE_DEMAIS = "O preço é grande demais: o maior que o sistema guarda é R$ 9.999.999.999,99. Confira o preço digitado.";
+
+  it.each(["99999999999999999", "1e300", "10000000000", "9999999999.995"])(
+    "no produto novo, %s não é salvo, e a janela diz o que fazer",
+    async (valor) => {
+      abrirNovo();
+      fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: valor } });
+      props.addProduct.mockResolvedValue({ data: { id: 77 }, error: null });
+      await salvar();
+
+      expect(props.addProduct).not.toHaveBeenCalled();
+      expect(screen.getByText(GRANDE_DEMAIS)).toBeInTheDocument();
+      expect(dados.salvarProdutoDelivery).not.toHaveBeenCalled();
+    },
+  );
+
+  it("na edição do produto só do delivery, o preço grande demais também não é salvo", async () => {
+    const ITEM = {
+      id: "pd1", produto_id: 5, foto_url: null, descricao: "", disponivel: true, ordem: 2,
+      produto: { id: 5, name: "X-SALADA", price: 30, category: "Lanches" },
+    };
+    props = {
+      aviso: vi.fn(), onFechar: vi.fn(), onSalvo: vi.fn(), onReler: vi.fn(),
+      addProduct: vi.fn(), updateProduct: vi.fn(() => Promise.resolve({ error: null })),
+      recarregarProdutos: vi.fn(() => Promise.resolve({ error: null })),
+    };
+    render(
+      <ModalProduto
+        modo="editar" item={ITEM} ehAddon={false} products={[ITEM.produto]} tenant={{ id: "t1" }} currentUser={GERENTE}
+        {...props}
+      />,
+    );
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "1e300" } });
+    await salvar();
+
+    expect(props.updateProduct).not.toHaveBeenCalled();
+    expect(screen.getByText(GRANDE_DEMAIS)).toBeInTheDocument();
+  });
+
+  it("o maior preço que o banco guarda passa", async () => {
+    abrirNovo();
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "9999999999.99" } });
+    props.addProduct.mockResolvedValue({ data: { id: 77 }, error: null });
+    await salvar();
+
+    expect(props.addProduct).toHaveBeenCalledTimes(1);
+    expect(props.addProduct.mock.calls[0][0].price).toBe(9999999999.99);
+    expect(screen.queryByText(/grande demais/)).toBeNull();
+  });
+});

@@ -922,3 +922,75 @@ Um commit só com o ajuste 4 da integração do spec da rodada 300.
 - Sem banco de cenários; o Postgres descartável da conferência do preço (porta 55507) foi desligado e apagado. Nada foi
   lido nem testado em produção.
 - Nenhum servidor Vite nem de teste foi aberto neste ajuste.
+
+## Ajuste 4 da integração (ajuste da revisão do e52815b9)
+Último ajuste da integração das rodadas 298, 299 e 300 (branch `integracao-qa-2412`, base 323ca85b, que já tem a
+`main` de 25/12 junta e o e52815b9). A revisão independente do e52815b9 aprovou o commit com quatro pontos menores. O
+ponto 4 (o preço grande demais) fica aqui, na parte da janela do produto do Delivery; a parte dele no grupo de escolha
+e os pontos 1 a 3 (o produto gravado sem resposta no grupo de escolha) estão no "Ajuste 5 da integração" de
+`specs/acesso-mudado-com-frase-clara.md`. Conferido no código antes de mexer, e se confirmou. Sem migration e sem
+cenário de banco; nada foi lido nem testado em produção, e as migrations 20270412, 20270413 e 20270430 desta branch e
+20270420, 20270421 e 20270428 da `main` não foram tocadas.
+
+- **Ponto 4, o preço grande demais** (já existia). Conferido no código do 323ca85b: para a entrada grande demais
+  ("99999999999999999", "1e300"), `centavosDoPreco` dá infinito de propósito, e `arredondarPreco` também; o Salvar da
+  janela só conferia `precoGravado > 0`, e infinito passa. O cadastro ia com `price: Infinity`, que vira `null` no
+  JSON, e o banco recusava pelo NOT NULL; o preço finito que passa de numeric(12,2) ("10000000000", ou
+  "9999999999.995", que o banco arredonda para 10000000000.00) era recusado com 22003. Nos dois casos a frase era a
+  genérica do cadastro, que manda tentar de novo e não resolve. Refeito no teste: o `addProduct` chamado com
+  `price: Infinity` e com `price: 10000000000`. **A correção**, como pedido: o Salvar exige
+  `Number.isFinite(precoGravado)` junto com o maior que zero, e o preço que não cabe no banco (`precoGrandeDemais`,
+  função pura nova em `src/features/cardapio/regras/arredondarPreco.js`, a mesma do grupo de escolha) é recusado na
+  janela, antes de gravar qualquer coisa, com "O preço é grande demais: o maior que o sistema guarda é
+  R$ 9.999.999.999,99. Confira o preço digitado." (`fraseDoPrecoGrandeDemais`; a mesma ideia da frase do 22003 da
+  rodada 300, "um número é grande demais", dizendo o maior que cabe). Vale no produto novo e na edição do modo só
+  delivery, os dois que gravam o preço. O preço negativo continua com "Preço deve ser maior que zero.". "1e400" não
+  chega à janela: o próprio campo de número esvazia o valor que não é finito (visto no jsdom, que segue a regra de
+  saneamento do campo de número), e a janela diz "Preço deve ser maior que zero.".
+
+### Arquivos do ajuste 4 da integração (lado do Delivery)
+- `src/features/delivery/desktop/ModalProduto.jsx` e `.test.jsx`.
+- `src/features/cardapio/regras/arredondarPreco.js` e `.test.js` (registrados no spec da rodada 300).
+- `docs/03_REGRAS_DE_NEGOCIO/DELIVERY.md` e este spec. `fraseDoProdutoDoDelivery.js` não mudou: a frase do preço é
+  dita antes de gravar, e não depois de uma falha.
+
+### Critérios novos
+46. **Na janela do produto do Delivery, o preço que não cabe no banco não é salvo, e a janela diz o maior preço e o
+    que fazer; o maior preço que cabe passa.** **Prova:** `ModalProduto.test.jsx`, o bloco "o preço grande demais" (4
+    testes do produto novo com "99999999999999999", "1e300", "10000000000" e "9999999999.995": nem o cadastro nem a
+    camada do delivery chamados, e a frase na janela; 1 da edição do modo só delivery, sem `updateProduct`; e 1 do
+    maior preço, R$ 9.999.999.999,99, que vai para o cadastro).
+47. **A regra diz o que cabe no numeric(12,2), depois de arredondado como o banco arredonda.** **Prova:**
+    `arredondarPreco.test.js`, o bloco "precoGrandeDemais e a frase dele" (16 testes).
+48. **Sem travessão e sem emoji no texto novo.** **Prova:** `travessaoGuard.test.js` e `emojiGuard.test.js` na suíte.
+
+### Os testes vistos falhando antes
+Os testes foram escritos antes do código e rodados com o código do 323ca85b; para a prova final, a minha versão foi
+guardada fora do repositório, a do 323ca85b foi posta com `git show 323ca85b:<arquivo>`, os testes rodaram e a minha
+versão voltou, conferida com `cmp`; nenhum `git stash`. Saída em
+`/tmp/claude-0/s/870365890291/scratchpad/aj5/vermelho-final.txt`.
+- `ModalProduto.test.jsx`: os 4 do produto novo falham pelo motivo certo ("expected "vi.fn()" to not be called at
+  all, but actually been called 1 times", o cadastro chamado com `price: Infinity` ou `price: 10000000000`); o da
+  edição, sem a frase. O do maior preço que cabe passa antes e prende o que não pode mudar.
+- `arredondarPreco.test.js`: os 16 novos falham na importação ("precoGrandeDemais is not a function").
+
+### Decisões do ajuste 4 da integração
+- **Recusar na janela, e não só trocar a frase da falha.** O banco recusaria de qualquer jeito; a janela já sabe o
+  limite e diz o que fazer antes de gravar, sem uma ida ao banco que não pode dar certo.
+- **A regra junto do arredondamento.** O limite é do mesmo numeric(12,2) que `arredondarPreco` imita, e o
+  "9999999999.995" só passa do limite depois de arredondado.
+
+### Por que a tela continua intuitiva
+- Quem digita um preço com dígitos a mais lê, no Salvar, o maior preço possível e o que fazer, em vez de uma falha que
+  manda tentar de novo.
+
+### Resultado do ajuste 4 da integração
+Um commit só com o ajuste 5 da integração do spec da rodada 300.
+- **Testes novos: 32**, 6 deste lado (os 4 do produto novo, o da edição e o do maior preço que cabe, em
+  `ModalProduto.test.jsx`) e 26 do lado do grupo de escolha e da regra (no spec da rodada 300, com os 16 de
+  `arredondarPreco.test.js`).
+- `npm run lint`: limpo.
+- `npm test`: 791 arquivos e 12937 testes, todos passando.
+- `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
+- Sem banco; nada foi lido nem testado em produção.
+- Nenhum servidor Vite nem de teste foi aberto neste ajuste.
