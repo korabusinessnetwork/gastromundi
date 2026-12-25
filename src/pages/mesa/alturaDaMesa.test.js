@@ -44,3 +44,22 @@ describe("a página da mesa na tela baixa", () => {
     expect(PAGINA).toMatch(/height: 100dvh/);
   });
 });
+
+// Rodada 310: a barra do pedido tomou 50 px do que sobrava. Medido no Chrome, em 360 x 380,
+// com a barra, o garçom e a conta pedidos: 157 px livres, e o produto achado cabe inteiro,
+// mesmo com o nome em três linhas.
+describe("a página da mesa na tela baixa, com o pedido", () => {
+  it("a barra encolhe com os botões, e o item que se pode pedir fica só com o nome, o preço e o Adicionar", () => {
+    const barra = ler("BarraDoPedido.css");
+    expect(barra).toMatch(/min-height: var\(--mesa-botao\);/);
+    expect(barra).toMatch(/\.barra-pedido__situacao \{\s*display: var\(--mesa-detalhe\);/);
+    // As mesmas duas regras, na tela baixa e com a busca em foco.
+    const baixa = PAGINA.slice(PAGINA.indexOf("@media (max-height: 520px)"), PAGINA.lastIndexOf("\n.mesa-publica--buscando {"));
+    for (const [onde, inicio] of [[baixa, ".mesa-publica"], [PAGINA, ".mesa-publica--buscando"]]) {
+      // O botão de cada um já diz "Garçom avisado" e "Conta pedida".
+      expect(corpo(onde, `${inicio} .barra-pedido ~ .botoes-mesa__recados .botoes-mesa__recado--certo {`)).toMatch(/display: none;/);
+      expect(corpo(onde, `${inicio} .cardapio-mesa__item--pede {`)).toMatch(/grid-template: "texto pedir" \/ minmax\(0, 1fr\) auto;/);
+      expect(corpo(onde, `${inicio} .cardapio-mesa__item--pede :is(.cardapio-mesa__descricao, .cardapio-mesa__foto) {`)).toMatch(/display: none;/);
+    }
+  });
+});

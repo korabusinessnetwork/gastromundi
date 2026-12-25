@@ -4,7 +4,8 @@ import { sessaoMudou } from "@/context/sessaoMudou";
 import MODULOS from "@/constants/modulos";
 import { logAction } from "@/features/auditoria/dados/logger";
 import {
-  lerCodigosDasMesas, lerConfigDoQr, lerPreviaDoCardapio, salvarConfigDoQr, semQrNoBanco, trocarCodigoDaMesa,
+  lerCodigosDasMesas, lerConfigDoQr, lerPedidoPelaMesa, lerPreviaDoCardapio, salvarConfigDoQr, salvarPedidoPelaMesa, semQrNoBanco,
+  trocarCodigoDaMesa,
 } from "@/features/qrNaMesa/dados/configuracao";
 import { recusaDoQr } from "@/features/qrNaMesa/regras/configuracao";
 
@@ -16,6 +17,9 @@ const DESLIGADO = { ligado: false, categorias: [] };
  * `fase`: "sem-plano", "carregando", "indisponivel" (o banco ainda sem a migration),
  * "erro" ou "pronto". Com `completo: false` (o celular) só a chave de ligar é lida.
  *
+ * `pedidos`: o cliente pode mandar pedido pela página (rodada 310). null quando o banco
+ * ainda não tem essa chave, ou ela não pôde ser lida: a tela não a oferece.
+ *
  * Toda ação devolve `{ error }`, com a frase pronta para a tela.
  */
 export function useQrNaMesa({ completo = true } = {}) {
@@ -25,6 +29,7 @@ export function useQrNaMesa({ completo = true } = {}) {
   const [fase, setFase] = useState("carregando");
   const [erro, setErro] = useState("");
   const [config, setConfig] = useState(DESLIGADO);
+  const [pedidos, setPedidos] = useState(null);
   const [previa, setPrevia] = useState([]);
   const [codigos, setCodigos] = useState(null);
   const [erroCodigos, setErroCodigos] = useState("");
@@ -57,8 +62,8 @@ export function useQrNaMesa({ completo = true } = {}) {
 
   const carregar = useCallback(async () => {
     setFase("carregando");
-    const [lida, cardapio] = await Promise.all([pedir(lerConfigDoQr), completo ? pedir(lerPreviaDoCardapio) : { data: [] }]);
-    if (lida.saiu || cardapio.saiu) return;
+    const [lida, cardapio, chave] = await Promise.all([pedir(lerConfigDoQr), completo ? pedir(lerPreviaDoCardapio) : { data: [] }, pedir(lerPedidoPelaMesa)]);
+    if (lida.saiu || cardapio.saiu || chave.saiu) return;
     // A prévia recusa quem não está mais com o login valendo: sem ela, a configuração
     // vazia não prova que nunca foi feita (rodada 236).
     const error = cardapio.error ?? lida.error;
@@ -70,6 +75,7 @@ export function useQrNaMesa({ completo = true } = {}) {
     const nova = lida.data ?? DESLIGADO;
     setConfig(nova);
     setPrevia(cardapio.data ?? []);
+    setPedidos(chave.error ? null : chave.data?.aceita_pedidos === true);
     setFase("pronto");
     if (completo && nova.ligado) await carregarCodigos();
   }, [pedir, completo, carregarCodigos]);
@@ -91,6 +97,17 @@ export function useQrNaMesa({ completo = true } = {}) {
     return { error: null };
   };
 
+  const salvarPedidos = async (ligado) => {
+    setOcupado(true);
+    const { data, error, saiu } = await pedir(() => salvarPedidoPelaMesa(ligado));
+    if (saiu) return { error: null };
+    setOcupado(false);
+    if (error || !data) return { error: { message: recusaDoQr(error) } };
+    setPedidos(data.aceita_pedidos);
+    registrar(`Pedido do cliente pelo QR Code da mesa ${ligado ? "ligado" : "desligado"}`);
+    return { error: null };
+  };
+
   const trocar = async (mesa) => {
     setOcupado(true);
     const { data, error, saiu } = await pedir(() => trocarCodigoDaMesa(mesa));
@@ -102,5 +119,5 @@ export function useQrNaMesa({ completo = true } = {}) {
     return { error: null };
   };
 
-  return { fase: noPlano ? fase : "sem-plano", erro, config, previa, codigos, erroCodigos, ocupado, carregar, carregarCodigos, salvar, trocar };
+  return { fase: noPlano ? fase : "sem-plano", erro, config, pedidos, previa, codigos, erroCodigos, ocupado, carregar, carregarCodigos, salvar, salvarPedidos, trocar };
 }

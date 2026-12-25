@@ -11,8 +11,10 @@ import "./BotoesDaMesa.css";
  * Pedir a conta pergunta antes: um toque sem querer, rolando o cardápio, traria a conta
  * no meio do jantar, e o cliente não tem como desfazer. O "Ainda não" fica no lugar em
  * que o dedo acabou de tocar, então o segundo toque de um toque repetido não pede nada.
+ *
+ * `children` é a barra do pedido (rodada 310), em cima de tudo.
  */
-export default function BotoesDaMesa({ mesa, situacao, libera, chamando, aviso, onChamar }) {
+export default function BotoesDaMesa({ mesa, situacao, libera, chamando, aviso, onChamar, children }) {
   const [confirmando, setConfirmando] = useState(false);
   const [agora, setAgora] = useState(() => Date.now());
   // O botão que espera se solta sozinho, sem depender da consulta, e cada um na sua hora.
@@ -37,6 +39,7 @@ export default function BotoesDaMesa({ mesa, situacao, libera, chamando, aviso, 
   return (
     <div className="botoes-mesa">
       <div className="botoes-mesa__dentro">
+        {children}
         <div className="botoes-mesa__recados" role="status">
           {!situacao.atendendo && <p className="botoes-mesa__recado">{FECHADO}</p>}
           {recados.map(({ motivo, texto }) => (

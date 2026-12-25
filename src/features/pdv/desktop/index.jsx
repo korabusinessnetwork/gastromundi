@@ -13,6 +13,8 @@ import MesaMapView   from "./MesaMapView";
 import MesaReservasView from "./MesaReservasView";
 import ModalCupomNfce from "@/features/fiscal/desktop/ModalCupomNfce";
 import SaldoModal from "./pdv/SaldoModal";
+import { usePdvComPedidoDaMesa } from "@/features/qrNaMesa/hooks/usePdvComPedidoDaMesa";
+import PedidoDaMesaNoPdv from "@/features/qrNaMesa/desktop/PedidoDaMesaNoPdv";
 import { useCaixa, useOffline } from "@/context/AppContext";
 import FaltamVendasModal from "@/features/caixa/desktop/FaltamVendasModal";
 import { usePdv } from "@/features/pdv/hooks/usePdv";
@@ -44,7 +46,7 @@ import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedi
 import { tocarBipPedido } from "@/features/delivery/regras/deliveryAlertas";
 
 export default function PDVView({ notify }) {
-  const tela = usePdv({ notify });
+  const tela = usePdvComPedidoDaMesa(usePdv({ notify }));
   const ehGestao = ehGerencia(tela.currentUser);
   useAtalhosDeTecla();
   // Primeiros passos do estabelecimento novo (rodada 234). Lido aqui, e não no
@@ -303,8 +305,10 @@ export default function PDVView({ notify }) {
 
       {/* ── Mesas que chamaram pelo QR Code (rodada 301) ──────────── */}
       {emPainel && chamados.length > 0 && (
-        <div className="pdv__chamados"><MesasChamando chamados={chamados} onAtender={handleAtenderMesa} /></div>
+        <div className="pdv__chamados"><MesasChamando chamados={chamados} onAtender={handleAtenderMesa} onVerPedido={tela.pedidoDaMesa.abrir} /></div>
       )}
+      {/* O pedido que o cliente mandou pela mesa (rodada 310). */}
+      <PedidoDaMesaNoPdv tela={tela} chamados={chamados} />
 
       {/* ── Busca de comandas (lista e comandas abertas) ─────────── */}
       {(mode === "grid" || mode === "abertas") && (

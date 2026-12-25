@@ -4,15 +4,18 @@ import { LuSearch, LuUtensils, LuX } from "react-icons/lu";
 import { formatarReais } from "@/lib/dinheiro";
 import { textoDoCombo } from "@/features/delivery/regras/carrinho";
 import { porCategoria } from "@/features/qrNaMesa/regras/mesaDoCliente";
+import { MAX_POR_ITEM } from "@/features/qrNaMesa/regras/sacolaDaMesa";
+import QuantidadeDoItem from "./QuantidadeDoItem";
 import "./CardapioDaMesa.css";
 
-function ItemDoCardapio({ item }) {
+function ItemDoCardapio({ item, pedido }) {
   // Foto apagada ou link velho: o item fica como os que não têm foto, sem o ícone de
   // imagem quebrada.
   const [fotoFalhou, setFotoFalhou] = useState(false);
   const descricao = item.descricao || textoDoCombo(item.inclui);
+  const pede = pedido && !item.acabou;
   return (
-    <li className={`cardapio-mesa__item${item.acabou ? " cardapio-mesa__item--acabou" : ""}`}>
+    <li className={`cardapio-mesa__item${item.acabou ? " cardapio-mesa__item--acabou" : ""}${pede ? " cardapio-mesa__item--pede" : ""}`}>
       <div className="cardapio-mesa__texto">
         <span className="cardapio-mesa__nome">{item.nome}</span>
         {descricao && <span className="cardapio-mesa__descricao">{descricao}</span>}
@@ -21,6 +24,20 @@ function ItemDoCardapio({ item }) {
           {item.acabou && <span className="cardapio-mesa__acabou">Acabou</span>}
         </span>
       </div>
+      {pede && (
+        <span className="cardapio-mesa__pedir">
+          <QuantidadeDoItem
+            nome={item.nome}
+            exemplo={pedido.exemplo}
+            qtd={pedido.exemplo ? 0 : pedido.quantidadeDe(item.ref)}
+            max={MAX_POR_ITEM}
+            cheio={pedido.cheio}
+            travado={pedido.mandando}
+            onMudar={(qtd) => pedido.porQuantidade(item, qtd)}
+          />
+          {item.escolhe && <span className="cardapio-mesa__descricao">O garçom pergunta a opção</span>}
+        </span>
+      )}
       {item.foto_url && !fotoFalhou && (
         <img className="cardapio-mesa__foto" src={item.foto_url} alt={item.nome} loading="lazy" onError={() => setFotoFalhou(true)} />
       )}
@@ -32,11 +49,12 @@ function ItemDoCardapio({ item }) {
  * O cardápio que o cliente vê na mesa (rodada 301): por categoria, com busca. É o mesmo
  * componente na página do cliente e na prévia do dono, para a prévia não mentir.
  *
- * Só leitura: nesta rodada o cliente não pede por aqui, então nada parece botão.
+ * Com `pedido` (rodada 310, o de `useMeuPedido`), cada item à venda ganha o Adicionar; sem
+ * ele é só leitura, e nada parece botão. Na prévia, `{ exemplo: true }` só desenha.
  * `onFocoNaBusca(true ou false)` é para a página, que se aperta enquanto a pessoa escreve;
  * com `{ jaTerminou: true }`, ela volta ao tamanho normal na hora.
  */
-export default function CardapioDaMesa({ itens, vazio = "O cardápio ainda está sendo preparado. Peça ao garçom.", onFocoNaBusca }) {
+export default function CardapioDaMesa({ itens, vazio = "O cardápio ainda está sendo preparado. Peça ao garçom.", onFocoNaBusca, pedido = null }) {
   const [busca, setBusca] = useState("");
   const secoes = useRef(new Map());
 
@@ -105,8 +123,8 @@ export default function CardapioDaMesa({ itens, vazio = "O cardápio ainda está
         >
           <h2 className="cardapio-mesa__titulo">{nome}</h2>
           <ul className="cardapio-mesa__lista">
-            {/* Sem id na resposta do banco, de propósito: o nome e a posição bastam. */}
-            {lista.map((item, i) => <ItemDoCardapio key={`${item.nome}-${i}`} item={item} />)}
+            {/* Sem o pedido pelo celular o banco não manda referência nenhuma: o nome e a posição bastam. */}
+            {lista.map((item, i) => <ItemDoCardapio key={`${item.nome}-${i}`} item={item} pedido={pedido} />)}
           </ul>
         </section>
       ))}

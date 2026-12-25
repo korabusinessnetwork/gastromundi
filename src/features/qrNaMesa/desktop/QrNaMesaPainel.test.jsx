@@ -356,3 +356,61 @@ describe("quando não dá para configurar", () => {
     expect(onVoltar).toHaveBeenCalled();
   });
 });
+
+// Rodada 310: a chave de deixar o cliente mandar pedido, separada de ligar o QR Code.
+describe("deixar o cliente pedir pelo celular", () => {
+  const LIGADO = { ligado: true, categorias: ["Bebidas"] };
+  const ligar = () => screen.queryByRole("button", { name: "Ligar o pedido pelo celular" });
+  const desligar = () => screen.queryByRole("button", { name: "Desligar o pedido pelo celular" });
+
+  it("vem desligada, diz que nada vai sozinho para a cozinha, e ligar vale na hora, sem mexer nas categorias", async () => {
+    await montar({ config: LIGADO });
+    expect(desligar()).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Pedido pelo celular" })).toHaveTextContent("Nada vai sozinho para a cozinha");
+    expect(within(previa()).queryByText("Adicionar")).not.toBeInTheDocument();
+    responde("salvar_pedido_pela_mesa", { aceita_pedidos: true });
+    await clicar(ligar());
+    expect(args("salvar_pedido_pela_mesa")).toEqual([{ p_ligado: true }]);
+    expect(args("salvar_qr_da_mesa")).toEqual([]);
+    expect(desligar()).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("O cliente já pode mandar pedido pela mesa.");
+    // A prévia mostra o botão que o cliente vai ver, sem ser um botão de verdade.
+    expect(within(previa()).getAllByText("Adicionar").length).toBeGreaterThan(0);
+    expect(within(previa()).queryByRole("button", { name: /Adicionar/ })).not.toBeInTheDocument();
+    expect(logAction).toHaveBeenCalledWith("teste", "mesas:qr", expect.objectContaining({ msg: "Pedido do cliente pelo QR Code da mesa ligado" }));
+  });
+
+  it("com o QR Code desligado, espera ele ser ligado", async () => {
+    await montar({ config: { ...LIGADO, ligado: false } });
+    expect(ligar()).toBeDisabled();
+    expect(screen.getByText(/Ligue o QR Code primeiro\./)).toBeInTheDocument();
+  });
+
+  it("e, se já estava ligada, dá para desligar", async () => {
+    await montar({ config: { ...LIGADO, ligado: false, aceita_pedidos: true } });
+    responde("salvar_pedido_pela_mesa", { aceita_pedidos: false });
+    await clicar(desligar());
+    expect(args("salvar_pedido_pela_mesa")).toEqual([{ p_ligado: false }]);
+    expect(ligar()).toBeInTheDocument();
+  });
+
+  it("a recusa do banco aparece, e a chave fica como estava", async () => {
+    await montar({ config: { ...LIGADO, aceita_pedidos: true } });
+    mock.supabase.setRpcError("salvar_pedido_pela_mesa", { message: "Failed to fetch" });
+    await clicar(desligar());
+    expect(screen.getByRole("alert")).toHaveTextContent("Sem internet");
+    expect(desligar()).toBeInTheDocument();
+  });
+
+  it("banco sem a migration do pedido: o painel é o de antes", async () => {
+    let lidas = 0;
+    mock.supabase.setTableHandler("mesa_qr_config", ({ method, args: [colunas] }) => {
+      if (method === "select" && colunas === "aceita_pedidos") { lidas += 1; return { data: null, error: { code: "42703", message: "column does not exist" } }; }
+      return undefined;
+    });
+    await montar({ config: LIGADO });
+    expect(lidas).toBe(1);
+    expect(screen.getByText("Ligado")).toBeInTheDocument();
+    expect(screen.queryByText(/pedir pelo celular/)).not.toBeInTheDocument();
+  });
+});

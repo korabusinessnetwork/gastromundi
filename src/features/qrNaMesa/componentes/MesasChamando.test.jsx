@@ -82,4 +82,19 @@ describe("a faixa das mesas que chamaram", () => {
     fireEvent.click(screen.getByRole("button", { name: "Já vou, Mesa 7" }));
     expect(onAtender).toHaveBeenCalledTimes(1);
   });
+
+  // Rodada 310.
+  it("a mesa que mandou pedido oferece Ver pedido, que só abre a folha, e diz se alguém já pegou", () => {
+    const onVerPedido = vi.fn();
+    const onAtender = vi.fn();
+    const pedido = chamado({ id: "p", motivo: "pedido", itens: [] });
+    const { rerender } = render(<MesasChamando chamados={[pedido]} onAtender={onAtender} onVerPedido={onVerPedido} />);
+    expect(screen.getByRole("listitem")).toHaveTextContent("Mesa 5Fez um pedido há 3 min");
+    expect(screen.queryByRole("button", { name: /Já vou/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ver pedido, Mesa 5" }));
+    expect(onVerPedido).toHaveBeenCalledWith(pedido);
+    expect(onAtender).not.toHaveBeenCalled();
+    rerender(<MesasChamando chamados={[{ ...pedido, pego_por: "Ana", pego_em: "2026-12-24T23:13:00Z" }]} onAtender={onAtender} onVerPedido={onVerPedido} />);
+    expect(screen.getByText("Ana pegou às 20:13, falta lançar")).toBeInTheDocument();
+  });
 });

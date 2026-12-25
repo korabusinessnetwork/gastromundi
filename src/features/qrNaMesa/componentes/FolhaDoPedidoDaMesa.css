@@ -1,0 +1,282 @@
+/* O pedido que o cliente mandou pela mesa (rodada 310): um cartão no meio da tela no
+   computador, e uma folha presa embaixo no celular, no alcance do polegar. */
+.pedido-mesa__fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 9100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.pedido-mesa {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 480px;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 20px;
+  border: 1px solid var(--gm-border);
+  border-radius: 20px;
+  outline: none;
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto, inherit);
+  font-size: var(--fs-base);
+  line-height: 1.45;
+}
+
+.pedido-mesa p {
+  margin: 0;
+}
+
+.pedido-mesa__topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pedido-mesa__titulo {
+  margin: 0;
+  font-size: var(--fs-2xl);
+  line-height: 1.2;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.pedido-mesa__ajuda {
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+
+.pedido-mesa__fechar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  margin: -6px -6px 0 0;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--gm-muted);
+  cursor: pointer;
+}
+
+.pedido-mesa__fechar svg {
+  width: 22px;
+  height: 22px;
+}
+
+.pedido-mesa__itens,
+.pedido-mesa__comandas {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pedido-mesa__itens {
+  min-height: 72px;
+  overflow-y: auto;
+  border-block: 1px solid var(--gm-border);
+}
+
+.pedido-mesa__item {
+  display: flex;
+  gap: 12px;
+  padding: 12px 0;
+}
+
+.pedido-mesa__item + .pedido-mesa__item {
+  border-top: 1px solid var(--gm-border);
+}
+
+.pedido-mesa__qtd {
+  flex: none;
+  min-width: 34px;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.pedido-mesa__item-textos {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.pedido-mesa__item-textos strong {
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+}
+
+/* O que o cliente escreveu é o que mais se perde na pressa. */
+.pedido-mesa__obs {
+  font-weight: 600;
+}
+
+.pedido-mesa__atencao,
+.pedido-mesa__erro {
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+
+.pedido-mesa__atencao {
+  background: color-mix(in srgb, var(--gm-warn) 16%, transparent);
+}
+
+.pedido-mesa__erro {
+  background: color-mix(in srgb, var(--gm-red) 12%, transparent);
+  color: var(--gm-red);
+}
+
+.pedido-mesa__botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pedido-mesa__botao {
+  flex: 1 1 170px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 1.5px solid var(--gm-border);
+  border-radius: 14px;
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pedido-mesa__botao svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+}
+
+.pedido-mesa__botao--cheio {
+  border-color: var(--gm-accent);
+  background: var(--gm-accent);
+  color: #fff;
+}
+
+.pedido-mesa__botao--perigo {
+  border-color: var(--gm-red);
+  background: var(--gm-red);
+  color: #fff;
+}
+
+.pedido-mesa__botao:focus-visible,
+.pedido-mesa__comanda:focus-visible {
+  outline: 3px solid var(--gm-accent);
+  outline-offset: 2px;
+}
+
+.pedido-mesa__botao:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pedido-mesa__comandas {
+  gap: 8px;
+}
+
+.pedido-mesa__comanda {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 16px;
+  border: 1.5px solid var(--gm-accent);
+  border-radius: 14px;
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pedido-mesa__comanda > span {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+.pedido-mesa__comanda strong {
+  font-size: var(--fs-lg);
+}
+
+.pedido-mesa__comanda svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.pedido-mesa__nova {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pedido-mesa__nova label {
+  font-weight: 700;
+}
+
+.pedido-mesa__linha {
+  display: flex;
+  gap: 10px;
+}
+
+/* 16px: abaixo disso o iPhone aproxima a tela ao tocar no campo. */
+.pedido-mesa__linha input {
+  flex: 1 1 90px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1.5px solid var(--gm-input-border);
+  border-radius: 14px;
+  background: var(--gm-input-bg);
+  color: var(--gm-text);
+  font: inherit;
+  font-size: max(16px, var(--fs-lg));
+  font-weight: 700;
+}
+
+.pedido-mesa__linha .pedido-mesa__botao {
+  flex: 0 1 auto;
+}
+
+@media (max-width: 600px) {
+  .pedido-mesa__fundo {
+    align-items: flex-end;
+    padding: 32px 0 0;
+  }
+
+  .pedido-mesa {
+    max-width: none;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    border-radius: 20px 20px 0 0;
+  }
+}

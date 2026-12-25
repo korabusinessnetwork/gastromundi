@@ -228,3 +228,84 @@ describe("troca de login na mesma aba", () => {
     expect(leituras()).toBe(0);
   });
 });
+
+// Rodada 310: o pedido que o cliente mandou pela página entra na mesma lista.
+describe("os pedidos das mesas ao vivo", () => {
+  const CANAL_DOS_PEDIDOS = `pedidos-da-mesa-realtime:${LOJA}`;
+  const pedido = (campos = {}) => ({
+    id: "p1", mesa: "7", itens: [{ produto_id: 1, nome: "Chope", qtd: 2, preco: 12 }], enviado_em: "2026-12-24T23:09:00+00:00", vez: 1, situacao: "aberto",
+    pego_em: null, pego_por: null, pego_aparelho: null, resolvido_em: null, ...campos,
+  });
+  const comPedidos = (linhas) => mock.supabase.setTableResult("pedidos_da_mesa", { data: linhas, error: null });
+  const chegaPedido = (evento) => act(() => { expect(mock.supabase.emitRealtime(CANAL_DOS_PEDIDOS, { eventType: "UPDATE", ...evento })).toBeGreaterThan(0); });
+  const anotou = () => rpcs().filter((c) => c.rpc === "anotar_pedido_da_mesa").map((c) => c.args[0].p_id);
+  const comanda = (items) => ({ id: "o1", comanda: "7", mesa: "7", status: "open", items });
+
+  it("os dois na mesma lista, quem espera há mais tempo primeiro, e quem já estava lá não avisa", async () => {
+    responder([linha()]);
+    comPedidos([pedido()]);
+    const { result } = await abrir();
+    expect(result.current.chamados.map((c) => [c.motivo, c.mesa])).toEqual([["pedido", "7"], ["garcom", "5"]]);
+    expect(aoChegar).not.toHaveBeenCalled();
+    expect(mock.supabase.calls).toContainEqual({ table: "pedidos_da_mesa", method: "eq", args: ["situacao", "aberto"] });
+    expect(mock.supabase.calls.find((c) => c.table === "pedidos_da_mesa" && c.method === "select").args[0]).not.toMatch(/\baparelho\b|envio\b|\*/);
+  });
+
+  it("o que chega avisa uma vez; alguém pegar não avisa de novo; resolvido, sai", async () => {
+    const { result } = await abrir();
+    chegaPedido({ eventType: "INSERT", new: pedido() });
+    expect(aoChegar).toHaveBeenCalledTimes(1);
+    chegaPedido({ new: pedido({ vez: 2, pego_por: "Ana", pego_em: "2026-12-24T23:14:00Z" }) });
+    expect(aoChegar).toHaveBeenCalledTimes(1);
+    expect(result.current.chamados[0].pego_por).toBe("Ana");
+    // O aviso atrasado, de antes de ela pegar, não apaga o nome dela.
+    chegaPedido({ new: pedido() });
+    expect(result.current.chamados[0].pego_por).toBe("Ana");
+    chegaPedido({ new: pedido({ vez: 3, situacao: "recusado", resolvido_em: "2026-12-24T23:14:30Z" }) });
+    expect(result.current.chamados).toEqual([]);
+  });
+
+  it("a marca numa comanda o tira na hora, e, se quem lançou caiu antes de avisar, este aparelho avisa o banco", async () => {
+    comPedidos([pedido()]);
+    setAppMock({ pending: [] });
+    const { result, rerender } = await abrir();
+    expect(result.current.chamados).toHaveLength(1);
+    setAppMock({ pending: [comanda([{ name: "Chope", qty: 2, pedidoDaMesa: "p1" }])] });
+    rerender();
+    expect(result.current.chamados).toEqual([]);
+    expect(anotou()).toEqual([]);
+    mock.supabase.setRpcResult("anotar_pedido_da_mesa", { data: { resultado: "aberto", pedido: pedido() }, error: null });
+    await esperar(8_000);
+    expect(anotou()).toEqual(["p1"]);
+    // Ainda na fila sem internet de quem lançou: tenta de novo, e para quando o banco confirma.
+    mock.supabase.setRpcResult("anotar_pedido_da_mesa", { data: { resultado: "anotado", pedido: pedido({ vez: 3, situacao: "anotado", resolvido_em: "2026-12-24T23:14:40Z" }) }, error: null });
+    await esperar(30_000);
+    expect(anotou()).toEqual(["p1", "p1"]);
+    await esperar(120_000);
+    expect(anotou()).toHaveLength(2);
+    // Paga a comanda, ele não volta.
+    setAppMock({ pending: [] });
+    rerender();
+    expect(result.current.chamados).toEqual([]);
+  });
+
+  it("o lançamento que falhou e saiu da tela traz o pedido de volta: nada se perde", async () => {
+    comPedidos([pedido()]);
+    setAppMock({ pending: [comanda([{ name: "Chope", qty: 2, pedidoDaMesa: "p1" }])] });
+    const { result, rerender } = await abrir();
+    expect(result.current.chamados).toEqual([]);
+    setAppMock({ pending: [comanda([])] });
+    rerender();
+    expect(result.current.chamados.map((c) => c.id)).toEqual(["p1"]);
+    await esperar(60_000);
+    expect(anotou()).toEqual([]);
+  });
+
+  it("banco sem a migration do pedido: os chamados funcionam como antes, e o canal novo não abre", async () => {
+    responder([linha()]);
+    mock.supabase.setTableError("pedidos_da_mesa", { code: "PGRST205", message: "Could not find the table" });
+    const { result } = await abrir();
+    expect(result.current.chamados.map((c) => c.id)).toEqual(["a"]);
+    expect(mock.supabase.channel.mock.calls.map(([nome]) => nome)).toEqual([CANAL]);
+  });
+});

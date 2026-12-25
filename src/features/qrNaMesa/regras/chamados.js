@@ -4,10 +4,14 @@
 // 20270421) e a regrava a cada chamado novo, com a `vez` um número acima. Aqui
 // ficam as contas puras: qual linha vale, quem está esperando e o que a tela
 // escreve.
+//
+// O pedido que o cliente manda pela página (rodada 310, `pedidoDaMesa.js`) entra na mesma
+// lista, com o motivo "pedido": para a equipe é a mesma coisa, uma mesa esperando.
 import { isErroDeRede } from "@/lib/offline/rede";
 import { recusaDaMensalidade } from "@/features/caixa/regras/avisosDoCancelamento";
 import { tempoDaComanda } from "@/features/comandas/regras/tempoDaComanda";
 import { mesaNormalizada, mesmaMesa, rotuloDaMesa } from "./enderecoDaMesa";
+import { pedidosNasComandas } from "./pedidoDaMesa";
 
 /** O chamado que ninguém viu sai sozinho: a mesa já é de outro cliente. O mesmo prazo do banco. */
 export const VALE_POR_MS = 2 * 60 * 60 * 1000;
@@ -24,8 +28,9 @@ const TECNICO = /permission denied|violates|policy|does not exist|syntax|null va
 // aqui: antes, o computador adiantado escondia a mesa que tinha acabado de chamar.
 function noRelogioDaqui(linha, conhecida, agora) {
   if (linha.atendido_em) return linha;
-  // A releitura traz a mesma linha: a espera não recomeça.
-  if (conhecida?.vez === linha.vez) return { ...linha, chamado_em: conhecida.chamado_em, esperando_desde: conhecida.esperando_desde };
+  // A releitura traz a mesma linha: a espera não recomeça. A do pedido também não, quando
+  // alguém o pega: a hora dele é a do envio, e não muda.
+  if (conhecida && (conhecida.vez === linha.vez || linha.motivo === "pedido")) return { ...linha, chamado_em: conhecida.chamado_em, esperando_desde: conhecida.esperando_desde };
   const tocou = Date.parse(linha.chamado_em);
   const espera = agora - tocou;
   if (espera >= 0 && espera < VALE_POR_MS) return linha;
@@ -52,6 +57,10 @@ export function chamadosDaLista(linhas, antes, agora) {
   return (linhas ?? []).reduce((chamados, linha) => aplicarChamado(chamados, linha, agora), base);
 }
 
+const quemEsperaMais = (a, b) => Date.parse(a.esperando_desde) - Date.parse(b.esperando_desde);
+/** Quem espera há mais tempo primeiro, seja chamado ou pedido. */
+export const emOrdemDeEspera = (chamados) => [...chamados].sort(quemEsperaMais);
+
 const SAIU_DO_CAIXA = ["closed", "cancelada"];
 
 /**
@@ -68,28 +77,32 @@ function naMesaDeAgora(chamado, comandasAbertas) {
 /**
  * Quem está esperando, há mais tempo primeiro: quem insiste não perde o lugar. A conta
  * pedida por aqui vale enquanto alguma das comandas de quando ela foi pedida está
- * aberta: a mesa que pagou sai sozinha, como na conta pedida pela equipe.
+ * aberta: a mesa que pagou sai sozinha, como na conta pedida pela equipe. O pedido sai
+ * assim que a marca dele aparece numa comanda, sem esperar o banco dizer.
  */
 export function chamadosAbertos(chamados, comandas, agora = Date.now()) {
   const abertas = (comandas ?? []).filter((c) => !SAIU_DO_CAIXA.includes(c.status));
+  const lancados = pedidosNasComandas(comandas);
   return Object.values(chamados)
     .filter((c) => !c.atendido_em && agora - Date.parse(c.chamado_em) < VALE_POR_MS)
     .flatMap((c) => {
+      if (lancados.has(c.id)) return [];
       if (c.motivo !== "conta" || !Array.isArray(c.comandas)) return c;
       const dela = abertas.filter((comanda) => c.comandas.includes(comanda.id));
       return dela.length > 0 ? naMesaDeAgora(c, dela) : [];
     })
-    .sort((a, b) => Date.parse(a.esperando_desde) - Date.parse(b.esperando_desde));
+    .sort(quemEsperaMais);
 }
 
-/** O chamado e a vez dele: o chamado novo da mesma mesa é outro. */
-export const chaveDoChamado = (chamado) => `${chamado.id}:${chamado.vez}`;
+/** O chamado e a vez dele: o chamado novo da mesma mesa é outro. O pedido é sempre o mesmo, pegue quem pegar. */
+export const chaveDoChamado = (chamado) => (chamado.motivo === "pedido" ? chamado.id : `${chamado.id}:${chamado.vez}`);
 
 // A mesa tocou outra vez num chamado que ninguém tinha respondido.
 const insistiu = (chamado) => Date.parse(chamado.chamado_em) > Date.parse(chamado.esperando_desde);
 
-/** "Chama o garçom" ou "Pede a conta"; de quem insiste, "Chamou de novo". */
+/** "Chama o garçom", "Pede a conta" ou "Fez um pedido"; de quem insiste, "Chamou de novo". */
 export function oQueAMesaPede(chamado) {
+  if (chamado.motivo === "pedido") return "Fez um pedido";
   if (insistiu(chamado)) return chamado.motivo === "conta" ? "Pediu a conta de novo" : "Chamou de novo";
   return chamado.motivo === "conta" ? "Pede a conta" : "Chama o garçom";
 }
