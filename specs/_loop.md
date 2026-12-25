@@ -1,3 +1,11 @@
+## Rodadas 300 e 301 publicadas e as duas migrations em produção, 2026-12-25
+- PR #341 mesclado na main (13a69ff8) depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então foram
+  aplicadas a 20270420 e a 20270421, cada uma em transação única, de primeira, sem consulta longa no caminho.
+- Antes: vigia sem diferença; as sete funções que as migrations recriam iguais às da última versão; nada novo já existente; 6 mesas em
+  2 lojas, todas com gestão ativa, e ninguém ficaria sem mexer nelas; as 2 lojas já abriram o caixa alguma vez.
+- Depois: as funções das duas iguais às das migrations, com uma versão de cada; as quatro tabelas novas com RLS, sem gravação para quem
+  está logado e sem nada para o visitante, que alcança só mesa_publica, mesa_situacao e mesa_chamar; as três travas em mesas; as duas
+  novidades desligadas nas duas lojas; vigia sem diferença.
 ## Rodadas 300 e 301, em paralelo: agendar pedido com a loja fechada e QR Code na mesa, 2026-12-24 e 25
 - Pedido do dono: "Sim, pode começar as duas novidades". As duas nascem desligadas. Nada em produção.
 - 300: migration 20270420, cenário 180, spec specs/agendar-pedido-com-a-loja-fechada.md. O pedido agendado só vira comanda quando
