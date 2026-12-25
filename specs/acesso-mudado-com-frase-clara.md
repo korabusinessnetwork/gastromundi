@@ -1600,16 +1600,19 @@ migration e sem cenário de banco; nada foi lido nem testado em produção, e as
   novo na sessão sem nunca pôr o aviso de volta. O F5 não encerra a sessão (`kora_session` segue no sessionStorage),
   mas apagava a explicação, contra a Decisão "O aviso fica até Entendi", que lista o que o apaga: o fim da sessão e o
   próximo login. Os 12 testes novos de integração, escritos antes do código, falham todos com o `SessaoProvider.jsx`
-  do 2ffeb411 pelo mesmo motivo: depois do F5 o aviso é `null`.
-- **A correção.** O aviso de cargo ou de telas mudadas passa a ficar guardado na aba, no sessionStorage, com a chave
+  do 2ffeb411, sem o aviso guardado: nove param no aviso `null` depois do F5, dois na aba vazia e um no fim, depois da
+  volta da internet (conferido de novo no ajuste da revisão do reteste 3, abaixo).
+- **A correção.** O aviso de cargo mudado passa a ficar guardado na aba, no sessionStorage, com a chave
   `kora.aviso-de-acesso.v1` (`src/features/usuarios/regras/avisoDeAcessoGuardado.js`, novo). Guarda quatro campos: a
   frase (`mensagem`), o cargo novo (`cargo`), a conta do login (`conta`, o `auth_id`) e o estabelecimento
   (`estabelecimento`). A releitura do cadastro que mostra o aviso o guarda (`mostrarAvisoDeAcesso`, em
   `conferirMeuCadastro`). Ele volta (`retomarAvisoGuardado`) quando uma releitura do cadastro confirma o cargo: a da
-  abertura da página com internet (o F5) e a de quando a internet volta, depois de uma abertura sem internet. Só volta
-  se a conta, o estabelecimento e o cargo relido forem os guardados; se não forem, sai da aba e não aparece. O Entendi,
-  o Sair e o login apagam o aviso da tela e da aba (`apagarAvisoDeAcesso`), e todo fim de sessão (`encerrarSessao`) o
-  tira da aba, com ou sem alguém em uso. O aviso do cadastro desligado não é guardado.
+  abertura da página com internet (o F5) e as que vêm depois. Só volta se a conta, o estabelecimento e o cargo relido
+  forem os guardados; se não forem, sai da aba e não aparece. O Entendi, o Sair e o login apagam o aviso da tela e da
+  aba (`apagarAvisoDeAcesso`), e todo fim de sessão (`encerrarSessao`) o tira da aba, com ou sem alguém em uso. O
+  aviso do cadastro desligado não é guardado. O ajuste da revisão do reteste 3 (seção no fim) mudou duas coisas daqui:
+  o aviso de telas mudadas sem mudar o cargo, que também era guardado, fica só na tela, e a abertura sem internet já
+  traz o aviso guardado, conferido com a conta e o cargo da sessão da aba, em vez de esperar a internet voltar.
 
 ### O motivo do spec irmão não vale aqui
 O `specs/aviso-fixo-ate-entendi.md` deixa "Guardar o aviso fixo entre recargas da página" em Fora de escopo, sem dar
@@ -1656,9 +1659,11 @@ muda sem ela entender. A decisão desta rodada é que ele fica até o Entendi, e
     novo (de volta a gerente) antes do F5..." (primeiro um F5 com o mesmo cargo traz o aviso, depois o administrador
     muda o cargo e o F5 seguinte não traz "Seu cargo mudou para Caixa"); `avisoDeAcessoGuardado.test.js`, "não volta
     quando a releitura traz outro cargo".
-73. **Aberta sem internet, a aba não traz o aviso sem a releitura; quando a internet volta, a releitura confirma o
-    cargo e o aviso volta.** **Prova:** o mesmo arquivo, "o F5 sem internet não traz o aviso sem a releitura; quando a
-    internet volta, a releitura confirma o cargo e ele volta".
+73. **Aberta sem internet, a aba traz o aviso guardado que bate com a sessão da aba já na abertura, sem esperar a
+    internet voltar; quando a internet volta, a releitura confirma o cargo e ele fica.** (Reescrito no ajuste da
+    revisão do reteste 3: antes dizia que o aviso esperava a releitura de quando a internet voltasse, o que o escondia
+    por até uma hora com o link do provedor caído; ver o critério 78.) **Prova:** o mesmo arquivo, "o F5 sem internet
+    traz o aviso que bate com a sessão da aba; quando a internet volta, a releitura confirma o cargo e ele fica".
 74. **O navegador sem armazenamento e o conteúdo que não é um aviso guardado por aqui não quebram a tela nem mostram
     texto estranho.** **Prova:** `avisoDeAcessoGuardado.test.js`, "o que não é um aviso guardado por aqui não aparece,
     e sai da aba", "o navegador sem armazenamento não quebra a tela" e "sem conta, sem cargo ou sem frase não guarda
@@ -1702,13 +1707,15 @@ menos de cada vez, e restaurada depois (conferida com `cmp`):
   da sessão dentro de `kora_session`, mexeria em `src/utils/session.js`, fora do território deste ajuste.
 - **A frase é guardada, e não refeita.** A parte do menu ("Algumas telas saíram do seu menu.") vem da comparação com a
   tela de antes, que o F5 perde; só o cargo não basta para refazê-la.
-- **O aviso só volta depois de uma releitura do cadastro, e não na primeira pintura.** Mostrar o guardado antes da
-  releitura faria a frase do cargo de antes piscar na tela quando o cargo mudou de novo. A abertura sem internet não
-  relê o cadastro, e o aviso espera a releitura de quando a internet volta (critério 73). A renovação do login, de hora
-  em hora, também passa por `retomarAvisoGuardado`: com o aviso na tela é nada; com o Entendi já tocado, a aba está
-  vazia e nada volta.
+- **Com internet, o aviso só volta depois da releitura do cadastro, e não na primeira pintura.** Mostrar o guardado
+  antes da releitura faria a frase do cargo de antes piscar na tela quando o cargo mudou de novo. A abertura sem
+  internet não relê o cadastro e segue com o cargo da sessão da aba: desde o ajuste da revisão do reteste 3 ela traz o
+  aviso guardado que bate com esse cargo, sem esperar a internet voltar (critério 73, reescrito). A renovação do login,
+  de hora em hora, também passa por `retomarAvisoGuardado`: com o aviso na tela é nada; com o Entendi já tocado, a aba
+  está vazia e nada volta.
 - **Comparar só o cargo, como pedido.** As permissões não são guardadas (a mesma regra do que fica guardado); o cargo
-  basta para saber se a frase ainda é verdade.
+  basta para saber se a frase de cargo mudado ainda é verdade. Para a frase de telas mudadas sem mudar o cargo ele não
+  basta, e por isso ela não é guardada (ajuste da revisão do reteste 3).
 - **O F5 não faz um aviso novo.** Quando o cargo mudou de novo antes do F5, o guardado sai e vale o cargo relido, sem
   outra frase: a abertura da página nunca comparou o cargo de antes com o relido, e continua sem comparar (Resíduos
   abaixo).
@@ -1722,9 +1729,9 @@ menos de cada vez, e restaurada depois (conferida com `cmp`):
 ### Edge cases do reteste 3 pela tela
 - **A aba duplicada.** O navegador copia o sessionStorage para a aba nova, com a sessão e o aviso: as duas mostram o
   aviso até o Entendi de cada uma, como as duas seguem com a mesma sessão.
-- **Só as telas mudaram, sem mudar o cargo** ("O administrador mudou o seu acesso. ..."). Se o administrador desfez a
-  mudança antes do F5, o aviso volta assim mesmo, porque o cargo é o mesmo; a frase continua verdade sobre o que
-  aconteceu, e o menu na tela é o relido.
+- **Só as telas mudaram, sem mudar o cargo** ("O administrador mudou o seu acesso. ..."). Este aviso não é guardado
+  (ajuste da revisão do reteste 3): fica só na tela, e o F5 o apaga, com o menu relido. Guardado, ele voltava mesmo com
+  o administrador tendo desfeito a mudança antes do F5, com o menu já inteiro, e ficava preso até o Entendi.
 - **O navegador sem sessionStorage** (bloqueio, modo privado de alguns aparelhos): o aviso funciona como antes, só na
   tela, e o F5 o apaga.
 - **O teto de 8 horas e a inatividade** encerram a sessão, e o aviso sai da aba com ela.
@@ -1749,9 +1756,193 @@ na mesma aba, nem depois de o cargo mudar de novo, quando já não seria verdade
 - `npm test`: 794 arquivos e 12981 testes; 12978 passaram e 3 falharam com a máquina carregada pelos três ajustes em
   paralelo (carga perto de 12): dois estouraram o tempo de 5 s (`manuaisRotulosGuard.test.js` e um teste de
   `src/pages/delivery/ProdutoModal.test.jsx`) e um de `src/features/relatorios/desktop/DeliveryReport.test.jsx` ("sem
-  conseguir ler os pedidos, também") recebeu `{ falhou: false }` na última exportação. Nenhum dos três toca na sessão
+  conseguir ler os pedidos, também") recebeu `{ falhou: false }` na última exportação (a corrida do teste foi corrigida
+  no ajuste da revisão do reteste 3, critério 81). Nenhum dos três toca na sessão
   nem neste ajuste. Rodados de novo sozinhos, os três arquivos passaram (78 de 78), e o do Delivery passou mais três
   vezes seguidas (22 de 22 em cada).
+- `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
+- Sem banco: nenhuma migration nem cenário mudou, e nenhum banco foi aberto neste ajuste; nada foi lido nem testado em
+  produção.
+- Nenhum servidor Vite nem de teste foi aberto neste ajuste; o espelho local (portas 54322 e 4173) não foi tocado.
+
+## Ajuste da revisão do reteste 3
+Ajuste da revisão da rodada 300 (branch `integ-r3-acesso2-ajuste-a`, por cima do e2aba4a1 da `integracao-qa-2412`). A
+revisão independente do 6214f8ec (o aviso de cargo mudado que sobrevive ao F5, já mesclado no e2aba4a1) aprovou com
+quatro pontos menores. Os quatro foram conferidos no código antes de mexer, e os quatro se confirmaram. Sem migration e
+sem cenário de banco; nada foi lido nem testado em produção, e as migrations da branch (20270412, 20270413 e 20270430)
+não foram tocadas.
+
+### O que mudou
+- **Ponto 1, a frase de telas mudadas ficava presa depois do F5 (menor).** Conferido no e2aba4a1: `conferirMeuCadastro`
+  guardava na aba todo aviso que a releitura mostrava, inclusive "O administrador mudou o seu acesso. Algumas telas
+  saíram do seu menu.", que aparece quando só as telas mudam e o cargo não; e `avisoDeAcessoQueVolta` só confere a
+  conta, o estabelecimento e o cargo. A sonda P1 da revisão, refeita como teste: o gerente do A, no Cadastro de
+  Produtos, ganha a exceção `{ produtos: false }`, a renovação do login relê o cadastro e mostra o aviso; o
+  administrador desfaz a exceção (volta a `null`); depois do F5, `currentUser.permissions.produtos` é `true` e a mesma
+  frase continuava na tela, presa até o Entendi, porque as releituras seguintes comparam o estado de depois do F5 com
+  ele mesmo. Agora só o aviso que muda o cargo vai para a aba (`mostrarAvisoDeAcesso(aviso, quem, { mudouOCargo })`,
+  com `mudouOCargo` quando o cargo relido é diferente do da tela). O de telas mudadas fica só na tela, como antes do
+  reteste 3, e o F5 o apaga, com o menu relido. Quando ele toma o lugar de um aviso de cargo na tela, o de cargo sai da
+  aba também: a aba guarda só o aviso de cargo que está na tela (Decisões, abaixo).
+- **Ponto 2, a abertura sem internet escondia o aviso por até uma hora (menor).** Conferido no e2aba4a1: no ramo da
+  abertura sem internet (`cadastroNaoLidoRef.current = true`, o cadastro não lido por falha de rede), nada retomava o
+  aviso guardado, e a releitura só vinha com o evento "online", a renovação do login, uma gravação recusada ou outro
+  F5. Com o link do provedor caído e o `navigator.onLine` ainda `true` (o caso que o próprio `SessaoProvider` chama de
+  "o mais comum do restaurante"), a volta do link não dispara o evento "online", e o aviso ficava escondido até a
+  renovação do login, de hora em hora. A sonda P5 da revisão, refeita como teste: F5 com o banco fora, o aviso `null` e
+  o cargo caixa; o banco volta sem o evento, e o aviso continuava `null`. Agora a abertura sem internet chama
+  `retomarAvisoDaSessaoDaAba`, que confere o aviso guardado com a conta e o cargo da própria sessão da aba
+  (`lerSessao().user.auth_id` e `.role`) e com o estabelecimento do login (`tenantIdRef`, tirado do token na mesma
+  abertura). Sem releitura possível, a aba já roda com o cargo do `kora_session`, então nenhuma frase de cargo antigo
+  pisca. Quando a releitura vem e o cargo é outro, ela troca o aviso pelo do cargo novo, como em qualquer releitura;
+  com o mesmo cargo, ele fica. O mesmo vale para a outra abertura sem internet, a do login vencido que não pôde ser
+  renovado, que abre pela cópia do aparelho (Decisões, abaixo).
+- **Ponto 3, a corrida de `src/features/relatorios/desktop/DeliveryReport.test.jsx` (menor, fora do diff).**
+  Conferido: "sem conseguir ler as vendas canceladas, a exportação recebe null, e não zeros" e "sem conseguir ler os
+  pedidos, também" conferiam `onExportar.mock.calls.at(-1)` logo depois do `findByText`. O efeito que chama
+  `onExportar` roda depois da pintura, e a frase de erro pode estar na tela antes dele: com a máquina carregada, a
+  última chamada ainda era a de "lendo", `[null, { falhou: false }]`. As duas conferências viraram
+  `await waitFor(() => expect(onExportar.mock.calls.at(-1)).toEqual([null, { falhou: true }]))`. As outras leituras
+  de `mock.calls.at(-1)` no arquivo já vêm depois de um `waitFor` sobre a mesma chamada, e a de "enquanto lê" roda
+  logo depois do `render`, cujo `act` já roda os efeitos; ficaram como estão. O componente não mudou.
+- **Ponto 4, o texto do reteste 3 (menor).** "O que mudou", primeiro item, dizia que os 12 testes falham "todos ...
+  pelo mesmo motivo: depois do F5 o aviso é `null`", e "Os testes vistos falhando" dizia, certo, que dois param na aba
+  vazia e um só no fim. Rodado de novo o arquivo de teste do e2aba4a1 com o `SessaoProvider.jsx` do 2ffeb411
+  (`/tmp/claude-0/s/870365890291/scratchpad/aj-r300-acesso2/item4-2ffeb411.txt`, 12 falhas e 16 passando): nove
+  param no aviso `null` depois do F5 (sete testes e os dois casos do `it.each` do cargo que mudou de novo, linhas 443,
+  473, 501, 517, 536, 550, 566 e 586), dois na aba vazia ("expected [] to have a length of 1 but got +0", linhas 455
+  e 487) e um no fim, depois da volta da internet (linha 608). O primeiro item agora diz isso.
+
+### Arquivos do ajuste
+- `src/context/SessaoProvider.jsx` (só o aviso de acesso: `mostrarAvisoDeAcesso` com `mudouOCargo`, e
+  `retomarAvisoDaSessaoDaAba` nas duas aberturas sem internet) e `src/context/AppContext.acessoMudado.test.jsx` (10
+  testes novos e o do critério 73 reescrito).
+- `src/features/usuarios/regras/avisoDeAcessoGuardado.js` (só o comentário do começo).
+- `src/features/relatorios/desktop/DeliveryReport.test.jsx` (só as duas conferências).
+- `docs/03_REGRAS_DE_NEGOCIO/PDV.md` (o parágrafo do aviso de cargo mudado) e este spec: esta seção e, no reteste 3,
+  "O que mudou", o critério 73, as Decisões, o Edge case das telas e uma nota no resultado do build.
+
+### Critérios de aceite do ajuste da revisão do reteste 3
+76. **Só o aviso que muda o cargo fica guardado na aba. O de telas mudadas sem mudar o cargo fica só na tela, e o F5 o
+    apaga com o menu relido; na sonda P1, a frase não fica presa depois de o administrador desfazer a mudança.**
+    **Prova:** `AppContext.acessoMudado.test.jsx`, "a sonda P1: o administrador desfaz a exceção antes do F5, e a frase
+    de telas não volta com o menu já inteiro" (antes: o aviso continuava na tela depois do F5, linha 649), "o aviso de
+    telas mudadas sem mudar o cargo fica só na tela: a aba não o guarda, e o F5 o perde com o menu relido" (antes: a aba
+    guardava a frase, linha 655) e "o aviso que muda o cargo continua guardado, com o cargo relido" (passa antes e
+    depois; falha se o aviso de cargo deixar de ser guardado).
+77. **O aviso de telas que toma o lugar do de cargo na tela tira o de cargo da aba; a renovação seguinte, sem mudança,
+    não troca a frase da tela pela de antes, e o F5 não traz frase nenhuma.** **Prova:** o mesmo arquivo, "o aviso de
+    telas que toma o lugar do de cargo na tela tira o de cargo da aba: o F5 não traz frase nenhuma" (antes: a aba
+    guardava o de telas, linha 671).
+78. **Aberta sem internet, com o link do provedor caído e sem o evento "online", a aba traz já na abertura o aviso
+    guardado que bate com a sessão da aba; ele fica quando o banco volta e quando a renovação do login relê o cadastro
+    com o mesmo cargo. Vale também para a abertura com o login vencido sem internet.** **Prova:** o mesmo arquivo, "a
+    sonda P5: com o banco fora e sem o evento "online", o aviso aparece já na abertura e fica quando o banco volta"
+    (antes: `null` na abertura, linha 712), "também com o login vencido sem internet (a abertura pela cópia do
+    aparelho)" (antes: `null`, linha 734) e o teste do critério 73, reescrito (antes: `null` na abertura, linha 603).
+79. **A abertura sem internet não traz o aviso guardado de outra conta, de outro estabelecimento ou de outro cargo que
+    o da sessão da aba, e ele sai da aba.** **Prova:** o mesmo arquivo, "não traz o aviso guardado de outra conta, e
+    ele sai da aba", "... de outro estabelecimento ..." e "... de outro cargo ..." (o guardado trocado à mão, com o
+    gerente do A como caixa na aba; antes: a abertura sem internet nem olhava a aba, e os três paravam na aba que
+    continuava com o aviso, linha 750).
+80. **A releitura que vem depois da abertura sem internet, com outro cargo, troca o aviso trazido na abertura pelo do
+    cargo novo, e a aba passa a guardar o novo.** **Prova:** o mesmo arquivo, "a releitura que vem depois com outro
+    cargo troca o aviso trazido na abertura" (antes: não havia aviso a trocar, linha 757).
+81. **`DeliveryReport.test.jsx` espera o efeito da exportação, sem corrida, e o componente não muda.** **Prova:** com
+    um atraso de 30 ms no efeito que avisa a exportação quando a leitura falha (só nesse caso, e cancelado quando o
+    efeito sai, como um efeito de verdade), guardado fora do repositório e desfeito depois, os dois testes de antes
+    falham com "expected [ null, { falhou: false } ] to deeply equal [ null, { falhou: true } ]", a mesma falha do CI
+    carregado (`delivery-corrida-antes.txt`), e os de agora passam com o mesmo atraso (22 de 22,
+    `delivery-corrida-depois-com-atraso.txt`); sem o atraso, o arquivo passou cinco vezes seguidas (22 de 22 em cada,
+    `delivery-estavel-5x.txt`); o `git diff` do componente está vazio.
+82. **O "O que mudou" do reteste 3 diz os números certos dos testes vistos falhando: nove no aviso `null` depois do
+    F5, dois na aba vazia e um no fim, depois da volta da internet.** **Prova:** o arquivo de teste do e2aba4a1 rodado
+    de novo com o `SessaoProvider.jsx` do 2ffeb411 (`item4-2ffeb411.txt`, ponto 4 acima).
+83. **O `PDV.md` e o spec dizem a regra de agora: só o aviso que muda o cargo é guardado; o de telas fica só na tela e
+    tira da aba o de cargo; a abertura sem internet traz o aviso guardado que bate com a sessão da aba, e a releitura
+    que vem depois o troca se o cargo mudou.** **Prova:** leitura (`PDV.md`, o item "Quem perde o cargo com a tela
+    aberta fica sabendo"; este spec, no reteste 3: "O que mudou", o critério 73, as Decisões e o Edge case "Só as telas
+    mudaram"); `travessaoGuard.test.js` e `emojiGuard.test.js` na suíte.
+
+### Os testes vistos falhando antes do ajuste da revisão do reteste 3
+Os arquivos citados ficam em `/tmp/claude-0/s/870365890291/scratchpad/aj-r300-acesso2/`. Os testes foram escritos antes
+do código e rodados com o `SessaoProvider.jsx` do e2aba4a1 (`vermelho-base-primeiro.txt`): 10 falhas e 28 passando.
+Para a prova final, a minha versão foi guardada fora do repositório, a do e2aba4a1 foi posta com
+`git show e2aba4a1:src/context/SessaoProvider.jsx`, o arquivo de teste rodou e a minha versão voltou (conferida com
+`cmp`); nenhum `git stash`. Saída em `vermelho-final.txt`: as mesmas 10 falhas, cada uma no motivo do seu critério (a
+linha está em cada critério acima). O décimo teste novo, "o aviso que muda o cargo continua guardado, com o cargo
+relido", passa com o código de antes de propósito: ele protege o que o ponto 1 não podia mudar.
+
+Para ver que cada teste cobra a sua regra, a minha versão foi trocada por uma versão com uma regra a menos de cada vez,
+e restaurada depois (conferida com `cmp`):
+- guardar todo aviso, sem olhar se o cargo mudou: falham só os 3 do ponto 1 que falharam antes;
+- nunca guardar aviso nenhum: falham 20 testes, entre eles "o aviso que muda o cargo continua guardado, com o cargo
+  relido", o único teste novo que passa com o código de antes;
+- o aviso de telas sem tirar o de cargo da aba: falha só "o aviso de telas que toma o lugar do de cargo...";
+- sem retomar no ramo do cadastro não lido: falham os 6 desse ramo (o do critério 73, a sonda P5, os três de outra
+  conta, outro estabelecimento e outro cargo, e o da troca);
+- sem retomar no ramo do login vencido: falha só "também com o login vencido sem internet...";
+- retomar sem conferir (mostrar o que estiver na aba): falham só os três de outra conta, outro estabelecimento e outro
+  cargo.
+
+### Decisões do ajuste da revisão do reteste 3
+- **O aviso de telas que toma o lugar do de cargo tira o de cargo da aba.** Havia duas saídas. Deixado na aba, o
+  guardado deixa de ser o que está na tela: a renovação do login seguinte, sem mudança, passa por
+  `retomarAvisoGuardado` e trocaria sozinha a frase da tela pela de antes, e o F5 mostraria uma frase que já não estava
+  na tela. Tirado, a regra fica simples: a aba guarda o aviso de cargo que está na tela, e mais nada. O custo é o F5
+  depois do aviso de telas não trazer frase nenhuma, como o de telas sozinho, com o menu relido.
+- **As duas aberturas sem internet retomam o aviso, e não só a do cadastro não lido.** A revisão apontou o ramo do
+  `cadastroNaoLidoRef`. O outro, o do login vencido que não pôde ser renovado (`navigator.onLine === false`, ou o
+  servidor de login sem resposta), também abre sem ler o cadastro e com o cargo da sessão da aba. Sem o aviso ali, o
+  `PDV.md` precisaria de uma regra para cada ramo, e quem abrisse sem internet mais de uma hora depois da última
+  renovação ficaria sem o aviso até a internet voltar. A conferência é a mesma: a conta da aba (a abertura já confirmou,
+  com `tokenDeOutraConta`, que o token guardado é dela), o estabelecimento do token vencido (o mesmo que carimba a
+  cópia e a fila) e o cargo da aba.
+- **A conta e o cargo vêm da sessão da aba, e o estabelecimento, do token.** Como pediu a revisão. O `kora_session` não
+  guarda o estabelecimento, e o token é de onde a abertura já tira o da sessão. Um `kora_session` sem `auth_id` não bate
+  com nada, e o guardado sai da aba (falha fechado).
+- **Os três testes de outra conta, de outro estabelecimento e de outro cargo param, antes, na aba que continua com o
+  aviso.** Com o código de antes, a abertura sem internet nem olhava a aba: o aviso não aparecia por isso, e não por
+  conferir. O que separa os três de um teste que passaria à toa é a aba vazia depois da abertura (o
+  `avisoDeAcessoQueVolta` tira da aba o que não bate) e a mutação "retomar sem conferir", que só eles pegam.
+- **O teste do critério 73 foi reescrito, e não apagado.** Ele dizia que a abertura sem internet não trazia o aviso,
+  que é justamente a regra que o ponto 2 muda. Agora diz que traz, e continua conferindo que a volta da internet (o
+  evento "online") relê o cadastro e mantém o aviso.
+- **O evento "online" continua.** A releitura dele segue valendo para confirmar o cargo, as telas e o cadastro
+  desligado; o ponto 2 só deixa de depender dele para mostrar o aviso.
+- **Nada novo é guardado.** O aviso guardado continua só com a frase, o cargo, a conta (`auth_id`) e o
+  estabelecimento; a retomada só lê a sessão da aba, que já existia, e nada vai para log nem console.
+
+### Edge cases do ajuste da revisão do reteste 3
+- **A carga com internet trocou o cargo sem aviso** (a lista de usuários traz o cargo novo pelo efeito `[users]`, sem
+  a releitura comparar): a sessão da aba fica com o cargo novo, e o aviso guardado, com o antigo. Na abertura sem
+  internet seguinte ele não bate e sai da aba (o caso "de outro cargo" do critério 79).
+- **A releitura depois da abertura sem internet acha o cadastro desligado:** `encerrarSessao` tira o aviso da tela e
+  da aba, e o login mostra a frase do desligado, como antes.
+- **A aba duplicada sem internet:** as duas abrem com a mesma sessão e o mesmo aviso, até o Entendi de cada uma.
+- **O aviso de telas com a aba vazia, na renovação de hora em hora:** `retomarAvisoGuardado` não acha nada, e a tela
+  fica com o aviso de telas até o Entendi.
+
+### Por que a tela continua intuitiva
+A frase na tela continua sendo verdade sobre o que a pessoa vê. A de cargo volta depois do F5 só com o cargo conferido;
+a de telas, que só a tela de antes do F5 podia confirmar, não volta com o menu já diferente. Sem internet, quem aperta
+F5 continua vendo por que o menu mudou, já na abertura, sem depender de um aviso do navegador que, com o link do
+provedor caído, nunca chega.
+
+### Resíduos do ajuste da revisão do reteste 3
+- **O aviso de telas não sobrevive ao F5.** É a saída 1 da revisão: só o cargo não diz se a frase de telas ainda é
+  verdade. Guardar também as telas que mudaram, para conferir no F5, guardaria permissões na aba, contra a regra do que
+  fica guardado.
+- **O F5 antes de qualquer releitura continua sem frase** (Resíduos do reteste 3); este ajuste não mexe nisso.
+
+### Resultado do build do ajuste da revisão do reteste 3
+- **Testes novos: 10**, todos em `AppContext.acessoMudado.test.jsx`, mais o do critério 73 reescrito. Nove dos novos e
+  o reescrito foram vistos falhando com o `SessaoProvider.jsx` do e2aba4a1, cada um no motivo do seu critério; o décimo
+  novo protege o que não podia mudar (passa antes e depois, e falha sem guardar o aviso de cargo).
+  `DeliveryReport.test.jsx` não ganhou teste: as duas conferências mudaram, com a corrida mostrada antes e o arquivo
+  estável depois (critério 81).
+- `npm run lint`: limpo.
+- `npm test`: 796 arquivos e 13005 testes, todos passando (com a máquina em carga perto de 8).
 - `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
 - Sem banco: nenhuma migration nem cenário mudou, e nenhum banco foi aberto neste ajuste; nada foi lido nem testado em
   produção.

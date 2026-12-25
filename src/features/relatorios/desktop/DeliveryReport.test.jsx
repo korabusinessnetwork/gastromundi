@@ -333,7 +333,9 @@ describe("DeliveryReport, exportação sem número falso", () => {
     const onExportar = vi.fn();
     render(<DeliveryReport vendas={VENDAS} {...PROPS} onExportar={onExportar} />);
     expect(await screen.findByText(/não foi possível conferir as vendas canceladas/i)).toBeInTheDocument();
-    expect(onExportar.mock.calls.at(-1)).toEqual([null, { falhou: true }]);
+    // O efeito que avisa a exportação pode chegar depois da frase na tela, com a
+    // máquina carregada: espera por ele (ajuste da revisão do reteste 3, rodada 300).
+    await waitFor(() => expect(onExportar.mock.calls.at(-1)).toEqual([null, { falhou: true }]));
     expect(comDados(onExportar)).toEqual([]);
   });
 
@@ -342,7 +344,7 @@ describe("DeliveryReport, exportação sem número falso", () => {
     const onExportar = vi.fn();
     render(<DeliveryReport vendas={VENDAS} {...PROPS} onExportar={onExportar} />);
     expect(await screen.findByText(/não foi possível carregar os pedidos de delivery/i)).toBeInTheDocument();
-    expect(onExportar.mock.calls.at(-1)).toEqual([null, { falhou: true }]);
+    await waitFor(() => expect(onExportar.mock.calls.at(-1)).toEqual([null, { falhou: true }]));
     expect(comDados(onExportar)).toEqual([]);
   });
 
