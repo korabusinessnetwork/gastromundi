@@ -116,12 +116,12 @@ export const MANUAIS = [
           "No pedido, escolha quem leva na lista de entregadores. “Sem entregador” deixa em aberto.",
           "Ajuste o valor da corrida, se precisar, e toque no visto para salvar.",
         ],
-        dica: "Quem manda o pedido sair escolhe o entregador, no computador: o Caixa, o Gerente e o Administrador. Depois de entregue, ou com a corrida já paga, só o Gerente e o Administrador trocam o entregador ou o valor. Cadastrar entregador é da gerência, na aba “Entregadores”.",
+        dica: "Quem manda o pedido sair escolhe o entregador, no computador: o Caixa, o Gerente e o Administrador. Depois de entregue, ou com a corrida já paga, só o Gerente e o Administrador trocam o entregador ou o valor. O pedido de retirada não tem entregador nem corrida, porque o cliente busca no balcão. Cadastrar entregador é da gerência, na aba “Entregadores”.",
       },
       {
         titulo: "Cancelar um pedido",
         passos: [
-          "Toque no X do pedido e confirme em “Cancelar mesmo”. Para desistir, toque em “Voltar”.",
+          "Toque no X do pedido. Os botões “Cancelar mesmo” e “Voltar” aparecem numa linha própria, embaixo: confirme em “Cancelar mesmo” ou, para desistir, toque em “Voltar”.",
           "Pedido já entregue não se cancela por aqui.",
         ],
         dica: "O Caixa, o Gerente e o Administrador andam com o pedido e escolhem o entregador. Cancelar é do Gerente e do Administrador.",
@@ -181,7 +181,7 @@ export const MANUAIS = [
           "Com a chave ligada, o cartão avisa quando o cliente não vê o item e diz por quê: desabilitado no PDV, acabou na cozinha, sem preço, ou, no combo, o produto ou o subproduto que está desativado. O alto da tela conta só o que o cliente vê, e logo depois de mexer numa chave mostra que está conferindo o cardápio online.",
           "Para tirar de vez, toque na lixeira e confirme em “Confirmar remoção”.",
         ],
-        dica: "Só o Gerente e o Administrador mexem no cardápio do delivery.",
+        dica: "Só o Gerente e o Administrador mexem no cardápio do delivery. Quem mais abrir a aba “Cardápio” vê o que está no site, com o aviso “Só a gerência muda o cardápio online”, e a chave fica travada.",
       },
     ],
   },
@@ -235,7 +235,7 @@ export const MANUAIS = [
         titulo: "Pagar",
         passos: [
           "Toque em “Pagamento” e escolha o período em “De” e “Até”.",
-          "A tabela mostra as entregas de cada um e o valor “A pagar”. As corridas ainda na rua não entram.",
+          "A tabela mostra as entregas de cada um e o valor “A pagar”. As corridas ainda na rua não entram, e o pedido de retirada também não, mesmo que um entregador tenha sido escolhido nele antes.",
           "Toque em “Pagar” e confirme em “Confirmar”. O valor sai do caixa como uma retirada.",
         ],
         dica: "Para pagar, o caixa precisa estar aberto e ter dinheiro suficiente na gaveta. Só o Gerente e o Administrador pagam.",

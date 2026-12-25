@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { LuX, LuClipboardList, LuMapPin, LuPhone, LuMessageCircle, LuChevronRight, LuChevronDown, LuBanknote, LuBike, LuCheck } from "react-icons/lu";
-import { mudarEntregadorDoPedido } from "@/features/delivery/regras/acessoAoDelivery";
+import { mudarEntregadorDoPedido, pedidoTemEntregador } from "@/features/delivery/regras/acessoAoDelivery";
 import { rotuloAcao, ehTerminal, podeCancelar, resumoEndereco, formatarTelefone, resumoPagamento, tempoDecorrido, carregarItensPedido, STATUS_CANCELADO, linkWhatsAppDoPedido, textoDasEscolhas } from "@/features/delivery/dados/deliveryPedidos";
 import {
   formatarReais
@@ -45,7 +45,10 @@ export default function CardPedido({
   const endereco = resumoEndereco(pedido);
   // ── Entregador atribuído a este pedido ──────────────────────────
   const cancelado = pedido.status === STATUS_CANCELADO;
-  const atribuidoId = pedido.entregador_id ? String(pedido.entregador_id) : "";
+  // A retirada não tem entregador nem corrida (rodada 298): nem o seletor nem
+  // o entregador que um dado antigo tenha gravado.
+  const temEntregador = pedidoTemEntregador(pedido);
+  const atribuidoId = temEntregador && pedido.entregador_id ? String(pedido.entregador_id) : "";
   // O caixa troca quem leva enquanto o pedido anda; no pedido entregue ou com a
   // corrida paga, só a gerência (integração da rodada 291).
   const mudaEntregador = mudarEntregadorDoPedido(acesso, pedido);
@@ -212,11 +215,12 @@ export default function CardPedido({
       </div>
 
       {/* Entregador — quem leva o pedido (atribuição + valor da corrida).
-          Oculto em pedido cancelado. Quem anda com o pedido (caixa, gerente
+          Oculto em pedido cancelado e na retirada, que o cliente busca no
+          balcão (rodada 298). Quem anda com o pedido (caixa, gerente
           e administrador) escolhe e ajusta o valor enquanto ele anda; no
           entregue ou com a corrida paga, só a gerência (mudarEntregadorDoPedido).
           Os demais veem só quem está com o pedido. */}
-      {!cancelado && (
+      {!cancelado && temEntregador && (
         <div className="delivery-view__pedido-entregador">
           <span className="delivery-view__pedido-entregador-rotulo">
             <LuBike size={13} /> Entregador
@@ -299,7 +303,11 @@ export default function CardPedido({
           )}
           {acesso.cancelar && podeCancelar(pedido.status) && (
             confirmarCancelar ? (
-              <>
+              // A confirmação ocupa uma linha própria, com os dois botões
+              // dividindo a largura: ao lado do "Aceitar e preparar" os três
+              // não cabiam no cartão e o "Voltar" vazava pela borda (rodada
+              // 298, reteste do QA).
+              <div className="delivery-view__pedido-confirmar" role="group" aria-label="Cancelar este pedido?">
                 <button
                   onClick={onCancelar}
                   className="delivery-view__btn delivery-view__btn--sm delivery-view__pedido-cancelar-confirma"
@@ -312,7 +320,7 @@ export default function CardPedido({
                 >
                   Voltar
                 </button>
-              </>
+              </div>
             ) : (
               <button aria-label="Cancelar este pedido"
                 onClick={() => setConfirmarCancelar(true)}

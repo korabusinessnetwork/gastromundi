@@ -303,7 +303,7 @@ export const MANUAIS = [
         titulo: "Histórico de ações",
         passos: [
           "Abra “Relatório” e toque em “Histórico de ações”.",
-          "Filtre por “Todos”, “Vendas” ou “Caixa”. O filtro “Auth” mostra as entradas no sistema.",
+          "Filtre por “Todos”, “Vendas”, “Caixa” ou “Delivery”. O filtro “Delivery” mostra as trocas de etapa dos pedidos do delivery, com o número do pedido e as duas etapas. O filtro “Auth” mostra as entradas no sistema.",
           "Toque em “Atualizar” para buscar as ações mais recentes.",
         ],
         dica: "Só o Gerente e o Administrador veem esta aba.",
@@ -333,6 +333,7 @@ export const MANUAIS = [
           "Abra “Relatório” e toque na aba “Delivery”.",
           "O quadro “Delivery x Frente de caixa” mostra quanto cada lado vendeu.",
           "Em “Operação do delivery” ficam os pedidos entregues, em andamento e cancelados, as taxas de entrega e o tempo até entregar.",
+          "O pedido entregue cuja venda foi cancelada no caixa não entra em nenhuma conta da aba. Ele aparece numa linha embaixo da “Operação do delivery”, que começa com “Fora destas contas”, com a quantidade e o valor.",
           "Mais abaixo ficam “Bairros que mais pedem” e “Como o delivery paga”.",
         ],
         dica: "O período é o do alto da tela, o mesmo das outras abas.",

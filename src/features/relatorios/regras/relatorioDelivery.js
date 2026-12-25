@@ -15,6 +15,7 @@
 //
 // Tudo aqui é função pura — testada em relatorioDelivery.test.js.
 // ──────────────────────────────────────────────────────────────────
+import { separarVendaCancelada } from "@/features/delivery/regras/fechamentoDelivery";
 
 /** Origem de uma venda: 'delivery' quando marcada assim, senão 'pdv'. */
 /** Rótulo de cada origem, o mesmo na tela e na planilha. */
@@ -161,4 +162,40 @@ export function tempoMedioEntregaMin(pedidos) {
   }
   if (duracoes.length === 0) return null;
   return duracoes.reduce((s, d) => s + d, 0) / duracoes.length;
+}
+
+/**
+ * A operação do delivery do período, sem o pedido entregue cuja venda foi
+ * cancelada no caixa (rodada 298, reteste do QA de 24/12/2026). A venda
+ * cancelada fica fora de todos os relatórios (RELATORIOS.md); o cartão
+ * "Delivery x Frente de caixa" já a tirava, porque lê `vendas`, mas os
+ * números de baixo leem `delivery_pedidos`, onde o pedido continua entregue.
+ * O cruzamento é o do Fechamento do delivery (separarVendaCancelada), para as
+ * duas telas nunca discordarem.
+ *
+ * O pedido de venda cancelada sai de tudo (da contagem de pedidos também, para
+ * Pedidos continuar sendo Entregues + Em andamento + Cancelados) e volta à
+ * parte em `vendasCanceladas`.
+ *
+ * @param {Array<object>} pedidos - já recortados pelo período
+ * @param {Array<object>} [vendasCanceladas] - listarVendasCanceladasDoDelivery
+ * @returns {{
+ *   resumo: ReturnType<typeof resumoDelivery>,
+ *   bairros: ReturnType<typeof agruparPorBairro>,
+ *   pagamentos: ReturnType<typeof agruparPorFormaPagamento>,
+ *   tempoMedio: number|null,
+ *   vendasCanceladas: Array<{pedidoId: string, numero: string|null, total: number, motivo: string|null}>,
+ *   valorVendasCanceladas: number
+ * }}
+ */
+export function operacaoDoDelivery(pedidos, vendasCanceladas = []) {
+  const { valendo, comVendaCancelada } = separarVendaCancelada(pedidos, vendasCanceladas);
+  return {
+    resumo: resumoDelivery(valendo),
+    bairros: agruparPorBairro(valendo),
+    pagamentos: agruparPorFormaPagamento(valendo),
+    tempoMedio: tempoMedioEntregaMin(valendo),
+    vendasCanceladas: comVendaCancelada,
+    valorVendasCanceladas: comVendaCancelada.reduce((s, v) => s + v.total, 0),
+  };
 }

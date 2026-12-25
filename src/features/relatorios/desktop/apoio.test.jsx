@@ -20,3 +20,13 @@ describe("tipoLog", () => {
     expect(tipoLog(null).label).toBe("—");
   });
 });
+
+// Rodada 298 (reteste do QA de 24/12/2026): cada troca de etapa de um pedido do
+// delivery aparecia no Histórico de ações com o código cru "delivery:status".
+describe("tipoLog do delivery", () => {
+  it("a troca de etapa e as outras ações do delivery aparecem como Delivery", () => {
+    expect(tipoLog("delivery:status").label).toBe("Delivery");
+    expect(tipoLog("delivery:config").label).toBe("Delivery");
+    expect(tipoLog("delivery:entregue:estoque_falhou").label).toBe("Delivery");
+  });
+});

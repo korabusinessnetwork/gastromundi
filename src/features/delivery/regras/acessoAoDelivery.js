@@ -92,16 +92,28 @@ export function acessoAoDelivery(usuario, moduloHabilitado) {
 }
 
 /**
+ * O pedido leva entregador? Só a entrega: na retirada o cliente busca no balcão,
+ * sem entregador nem corrida (DELIVERY.md, Como receber; rodada 298). O pedido
+ * antigo, de antes de `tipo_entrega`, era sempre entrega.
+ *
+ * @param {{ tipo_entrega?: string|null }|null|undefined} pedido
+ */
+export function pedidoTemEntregador(pedido) {
+  return Boolean(pedido) && pedido.tipo_entrega !== "retirada";
+}
+
+/**
  * Se quem tem este acesso troca o entregador e o valor da corrida DESTE pedido.
  * O caixa escolhe quem leva enquanto o pedido anda; no pedido entregue, ou com
  * a corrida já paga ao entregador, a troca mexe no pagamento dele e fica com a
- * gerência. No pedido cancelado ninguém troca.
+ * gerência. No pedido cancelado ninguém troca, e na retirada também não: ela não
+ * tem entregador (rodada 298; o banco recusa desde a 20270414).
  *
  * @param {ReturnType<typeof acessoAoDelivery>|null|undefined} acesso
- * @param {{ status?: string, entregador_pago_em?: string|null }|null|undefined} pedido
+ * @param {{ status?: string, tipo_entrega?: string|null, entregador_pago_em?: string|null }|null|undefined} pedido
  */
 export function mudarEntregadorDoPedido(acesso, pedido) {
-  if (!acesso?.atribuirEntregador || !pedido || pedido.status === "cancelado") return false;
+  if (!acesso?.atribuirEntregador || !pedidoTemEntregador(pedido) || pedido.status === "cancelado") return false;
   if (acesso.ajustarCorridaEncerrada) return true;
   const corridaPaga = pedido.entregador_pago_em != null && pedido.entregador_pago_em !== "";
   return pedido.status !== "entregue" && !corridaPaga;

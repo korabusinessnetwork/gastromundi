@@ -33,6 +33,20 @@
   color: var(--gm-red);
   font-weight: 600;
 }
+.delivery-report__erro-texto { flex: 1; }
+/* "Tentar de novo" na faixa do erro (rodada 298): a leitura que falhou
+   esconde os números do delivery, e este botão é o caminho de volta. */
+.delivery-report__tentar {
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  background: var(--gm-card);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  padding: 8px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
 
 .delivery-report__estado {
   display: flex;
@@ -274,3 +288,13 @@
 .delivery-report__barra-delivery { background: var(--gm-accent); }
 .delivery-report__marca--pdv { background: var(--gm-blue); }
 .delivery-report__marca--delivery { background: var(--gm-accent); }
+
+/* O pedido entregue cuja venda foi cancelada no caixa sai das contas de cima
+   (rodada 298); esta linha diz quanto ficou de fora, para o número não parecer
+   menor do que os pedidos que a pessoa lembra de ter entregado. */
+.delivery-report__nota {
+  margin: 10px 0 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}

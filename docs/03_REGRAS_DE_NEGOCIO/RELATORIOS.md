@@ -80,6 +80,31 @@ Regras:
   venda guarda) e aponta para "Relatório, Histórico de ações", onde o cancelamento aparece com quem
   autorizou. A venda conta no dia do cancelamento, como o Histórico de ações mostra.
 
+## Aba Delivery e Histórico de ações (rodada 298, reteste do QA de 24/12/2026)
+- **A venda cancelada no caixa fica fora da aba Delivery.** O pedido entregue cuja venda
+  foi cancelada no caixa continua entregue no Delivery, mas sai de todos os blocos da aba:
+  Operação do delivery (Pedidos, Entregues, Em andamento, Faturamento, Taxas de entrega,
+  Ticket médio e Tempo até entregar), Bairros que mais pedem e Como o delivery paga, e da
+  planilha e do PDF exportados. O pedido sai também da contagem de Pedidos, para Pedidos
+  continuar sendo Entregues mais Em andamento mais Cancelados.
+  A separação é a mesma do Fechamento do Delivery (`separarVendaCancelada`, em
+  `fechamentoDelivery.js`); a aba não tem regra própria. Embaixo da Operação, uma linha diz o
+  que ficou de fora: "Fora destas contas: 1 pedido entregue com a venda cancelada no caixa
+  (R$ 37,00)". As vendas canceladas são lidas só para os pedidos entregues que a aba leu,
+  pelos ids (`listarVendasCanceladasDoDelivery`), e trocar o período não relê.
+- **Leitura que falha não vira zero.** Sem conseguir ler as vendas canceladas, a aba mostra
+  "Não foi possível conferir as vendas canceladas no caixa agora. Os números do delivery ficam
+  de fora até carregar." em vez de somar o que foi desfeito; sem conseguir ler os pedidos, "Não
+  foi possível carregar os pedidos de delivery agora.". Nos dois casos, a Operação do delivery,
+  os Bairros e Como o delivery paga ficam escondidos (nem zerados), o quadro "Delivery x Frente
+  de caixa" continua, porque vem das vendas, e o botão "Tentar de novo" relê tudo.
+- **O Histórico de ações mostra o delivery pelo nome.** A troca de etapa do pedido
+  (`delivery:status`) e as outras ações que começam com `delivery:` aparecem como
+  "Delivery" na coluna do tipo, e o filtro ganhou o chip "Delivery", que mostra só elas. A
+  frase da linha continua a do registro ("Pedido 261224-011: Saiu para entrega para
+  Entregue"). A planilha exportada do Histórico ainda leva o código da ação (resíduo da
+  rodada 298).
+
 ## Exportação das vendas (planilha e PDF)
 Rodada 294, a partir do QA de 24/12/2026 (`specs/planilha-de-vendas-que-soma.md`):
 - **A planilha soma igual à tela.** No Resumido e no Detalhado, a soma da coluna de valores é o "Total

@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { logAction } from "@/features/auditoria/dados/logger";
 import C from "@/constants/colors";
 import { varColor } from "@/lib/tema";
-import { LuDownload, LuPlus, LuHourglass, LuBike } from "react-icons/lu";
+import { LuDownload, LuPlus, LuHourglass, LuBike, LuLock } from "react-icons/lu";
 import {
   salvarProdutoDelivery, removerProdutoDelivery, importarProdutosDelivery
 } from "@/features/delivery/deliveryAdmin";
@@ -64,6 +64,16 @@ export default function AbaCardapio({
 
   return (
     <>
+      {/* Quem tem a permissão de produtos sem ser da gerência abre esta aba,
+          mas só a gestão grava o cardápio online (o banco recusa o resto). As
+          chaves ficam travadas; o aviso diz por quê antes de alguém tentar
+          (rodada 298, reteste do QA). */}
+      {!isAdmin && (
+        <div className="delivery-view__aviso delivery-view__aviso--info delivery-view__aviso--espacado" role="note">
+          <LuLock size={14} className="gm-icone-texto" aria-hidden="true" /> Só a gerência muda o cardápio online. Aqui você vê o que está no site.
+        </div>
+      )}
+
       {/* Ação principal por modo */}
       {isAdmin && ehAddon && (
         <div className="delivery-view__import">

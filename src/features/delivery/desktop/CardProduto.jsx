@@ -5,6 +5,18 @@ import {
   formatarReais
 } from "@/features/delivery/deliveryAdmin";
 
+// O que a chave diz ao passar o mouse. Travada (quem não é da gerência, que o
+// banco recusa), ela diz de quem é a decisão, sem convidar a clicar (rodada
+// 298, reteste do QA).
+function tituloDaChave({ noSite, ligado, foraDoSite, podeMudar }) {
+  if (noSite) return podeMudar ? "Está no cardápio online. Clique para tirar do ar." : "Está no cardápio online. Só a gerência tira do ar.";
+  if (ligado) {
+    const fim = podeMudar ? "Clique para tirar do delivery." : "Só a gerência muda esta chave.";
+    return `Ligado no delivery, mas fora do cardápio online. ${foraDoSite ?? ""} ${fim}`.replace(/\s+/g, " ");
+  }
+  return podeMudar ? "Fora do cardápio online. Clique para voltar a oferecer." : "Fora do cardápio online. Só a gerência volta a oferecer.";
+}
+
 // Sem a situação calculada (card montado sozinho), vale a chave, como antes.
 export default function CardProduto({ item, situacao, isAdmin, ehAddon, onEditar, onRemover, onToggle }) {
   const nome = item.produto?.name || "(produto removido do PDV)";
@@ -37,11 +49,7 @@ export default function CardProduto({ item, situacao, isAdmin, ehAddon, onEditar
               role="switch"
               aria-checked={!!item.disponivel}
               aria-label={`Oferecer ${nome} no cardápio online`}
-              title={noSite
-                ? "Está no cardápio online. Clique para tirar do ar."
-                : item.disponivel
-                  ? `Ligado no delivery, mas fora do cardápio online. ${foraDoSite ?? ""} Clique para tirar do delivery.`.trim()
-                  : "Fora do cardápio online. Clique para voltar a oferecer."}
+              title={tituloDaChave({ noSite, ligado: !!item.disponivel, foraDoSite, podeMudar: isAdmin })}
               className={`delivery-view__disp delivery-view__disp--compacto delivery-view__disp--${item.disponivel ? "on" : "off"}`}
             >
               {/* Só o trilho e a bolinha, sem a palavra. Aqui o card tem

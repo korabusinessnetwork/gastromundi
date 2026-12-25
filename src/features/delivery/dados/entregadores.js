@@ -20,6 +20,7 @@
 // os inserts não precisam passá-lo.
 // ──────────────────────────────────────────────────────────────────
 import { supabase } from "@/lib/supabase";
+import { pedidoTemEntregador } from "@/features/delivery/regras/acessoAoDelivery";
 
 // ════════════════════════════════════════════════════════════════
 // FUNÇÕES PURAS (testadas) — nada de I/O aqui
@@ -136,7 +137,9 @@ function pedidoPago(p) {
  *                  nulo). É o que o botão de pagamento registra como sangria;
  *   • jaPago     — parte de totalPagar já registrada como saída de caixa.
  *
- * Pedidos sem entregador atribuído são ignorados. Entregador que já foi
+ * Pedidos sem entregador atribuído são ignorados, e a retirada também, mesmo
+ * com entregador gravado por um dado antigo: ela não tem corrida (rodada 298).
+ * Entregador que já foi
  * removido (id no pedido, mas fora da lista) aparece como "Entregador
  * removido" para o histórico não sumir.
  *
@@ -169,6 +172,7 @@ export function calcularFechamento(pedidos, entregadores = []) {
   };
   for (const p of lista) {
     if (!p || p.entregador_id == null) continue; // não atribuído: fora do fechamento
+    if (!pedidoTemEntregador(p)) continue; // retirada: sem corrida
     const linha = garantir(p.entregador_id);
     if (p.status === "entregue") {
       const valor = sanitizarValorEntrega(p.valor_entregador);
@@ -195,7 +199,8 @@ export function calcularFechamento(pedidos, entregadores = []) {
 
 /**
  * IDs das corridas de um entregador que entram NESTE pagamento: entregas
- * confirmadas ('entregue') ainda não pagas (entregador_pago_em nulo). É o
+ * confirmadas ('entregue') ainda não pagas (entregador_pago_em nulo), nunca a
+ * retirada (rodada 298). É o
  * conjunto que o botão de pagamento carimba como pago ao registrar a sangria
  * — casando 1:1 o valor da saída de caixa com as corridas quitadas.
  * @param {Array} pedidos  já filtrados pelo período do fechamento
@@ -211,6 +216,7 @@ export function idsAPagarDoEntregador(pedidos, entregadorId) {
         p &&
         p.id != null &&
         String(p.entregador_id) === alvo &&
+        pedidoTemEntregador(p) &&
         p.status === "entregue" &&
         !pedidoPago(p)
     )
