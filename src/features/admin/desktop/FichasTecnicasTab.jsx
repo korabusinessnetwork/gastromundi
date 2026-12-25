@@ -60,7 +60,7 @@ export default function FichasTecnicasTab({ fichas, semLeitura, products, estoqu
   }));
 
   const { preencherCusto, mudarUnidade, recadoDaCompra } = useCustoDaUltimaCompra(setForm);
-  // O custo máximo da loja, para o preço sugerido (rodada 312). A ficha é a da janela.
+  // O custo máximo da loja, para o preço sugerido (rodada 322). A ficha é a da janela.
   const leituraDoPreco = useBaseDoPreco();
 
   // Adiciona produto do estoque como ingrediente, já com o custo da última compra

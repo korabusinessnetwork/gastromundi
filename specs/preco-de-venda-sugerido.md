@@ -1,4 +1,4 @@
-# Rodada 312: preço de venda sugerido pelo custo dos ingredientes
+# Rodada 322: preço de venda sugerido pelo custo dos ingredientes
 
 ## 1. Escopo
 O sistema já sabe quanto custa cada prato e avisa quando o custo passa do máximo da loja. Faltava responder "então quanto eu
@@ -12,7 +12,8 @@ devo cobrar?". A resposta aparece em três lugares, com a mesma conta e as mesma
   campo já com o sugerido, o de antes e o novo lado a lado, o efeito do valor digitado e o botão "Mudar para R$ 34,50".
 
 A linguagem é em reais: "De cada R$ 10,00, R$ 4,80 vão em ingrediente". As colunas "Custo da mercadoria (%)" e "Preço sobre
-custo" saíram da lista. As três telas dizem o que a conta não olha: aluguel, salário, gás, imposto e taxa da maquininha.
+custo" saíram da lista. As três telas dizem o que a conta não olha (aluguel, salário, gás, imposto e taxa da maquininha) e, quando
+a ficha rende mais de uma porção, que o custo e o preço são de uma só.
 
 ## 2. Fora de escopo
 - Mudar preço sozinho, em lote ou com um toque só (decisão tomada antes da rodada).
@@ -41,13 +42,15 @@ custo" saíram da lista. As três telas dizem o que a conta não olha: aluguel, 
   então o banco confere e grava de uma vez. Nome, categoria e unidades velhos da tela não vão junto. Sem linha gravada, o app lê o
   preço que está lá e diz qual dos casos foi: outro aparelho mudou (mostra o valor de agora), acesso que mudou, produto que não
   aparece mais, ou não deu para saber.
-- **Resposta que se perdeu.** Tocar de novo confirma sem gravar duas vezes, e o registro de atividades fica com uma linha só.
+- **Resposta que se perdeu.** O app lê o preço na hora e diz o que houve. Sem conseguir ler, a dúvida fica guardada até o próximo
+  toque, ou até a janela fechar ou abrir de novo, e o registro de atividades fica com uma linha só (detalhe em "Ajuste da revisão").
 - **Quem muda** é quem já podia: gerência com a permissão Cadastro de produtos, e o banco confere o cargo ativo (20270331). Quem
   abre o Painel sem isso vê a sugestão sem o botão. No cadastro, o custo só é lido e mostrado para a gerência, e não vai para
   nenhuma cópia guardada no aparelho.
 - **O registro de atividades** usa a mesma ação do cadastro (`produto:editar`), dizendo de quanto para quanto.
 - **O produto com opções usa o mesmo preço**, somado ao que o cliente escolhe, e o delivery e o QR Code da mesa também leem o preço
-  do cadastro. O custo do que o cliente escolhe não está na ficha, então a tela avisa nesses produtos.
+  do cadastro. O custo do que o cliente escolhe, nas opções ou nos complementos do cardápio online, não está na ficha, então a tela
+  avisa nesses produtos.
 - **O combo que substitui o produto tem preço próprio.** Mudar o preço do produto não muda o que a Frente de Caixa cobra enquanto
   o combo está ligado. A tela diz o nome e o preço do combo.
 - **Enquanto grava, a janela não fecha** e nenhum outro preço começa a mudar: a recusa do banco sairia da tela sem ninguém ler.
@@ -60,7 +63,8 @@ quem digitou 3490 no lugar de 34,90 lê "Mudar para R$ 3.490,00" antes de confir
 
 ## 4. Arquivos
 - `src/features/cardapio/regras/precoSugerido.js` (novo): a conta, o que falta na ficha e as frases.
-- `src/features/cardapio/dados/baseDoPreco.js` (novo): fichas, custo máximo, combos no lugar do produto e produtos com opções.
+- `src/features/cardapio/dados/baseDoPreco.js` (novo): fichas, custo máximo, combos no lugar do produto e produtos com opções ou com
+  complementos do cardápio online.
 - `src/features/cardapio/dados/produtos.js`: `mudarPrecoDoProduto` e `lerPrecoDoProduto`.
 - `src/features/cardapio/hooks/useBaseDoPreco.js` e `useMudarPreco.js` (novos).
 - `src/features/cardapio/desktop/produtos/`: `PrecoPelaFicha.jsx` e `.css`, `PrecoNoCadastro.jsx`, `AvisosDoProduto.jsx` (novos) e
@@ -71,6 +75,7 @@ quem digitou 3490 no lugar de 34,90 lê "Mudar para R$ 3.490,00" antes de confir
 - `src/features/dashboard/regras/painel.js`: uma linha, a folga do ponto flutuante.
 - `docs/03_REGRAS_DE_NEGOCIO/ESTOQUE.md`: a regra e a fase 8.
 - Testes novos: `precoSugerido.test.js`, `baseDoPreco.test.js`, `useBaseDoPreco.test.jsx`, `useMudarPreco.test.jsx`,
+  `useMudarPreco.saida.test.jsx`,
   `PrecoNoCadastro.test.jsx`, `FichasTecnicasPrecoSugerido.test.jsx`, `CmvAcimaModal.test.jsx`. Ajustados:
   `DashboardView.test.jsx` (as colunas que saíram) e `FichasTecnicasTab.test.jsx` (a sessão, que a aba passou a ler).
 
@@ -98,15 +103,40 @@ quem digitou 3490 no lugar de 34,90 lê "Mudar para R$ 3.490,00" antes de confir
     (`useMudarPreco.test.jsx`) e "preço que outro aparelho mudou não é trocado" (`CmvAcimaModal.test.jsx`).
 12. Zero linha gravada nunca vira sucesso, e cada motivo tem a própria frase. Prova: "quem foi rebaixado com a tela aberta", "produto
     excluído, ou login vencido" e "não deu para ver por que não gravou".
-13. Resposta perdida e tocar de novo: um registro só. Prova: "a gravação entrou e só a resposta se perdeu".
+13. Resposta perdida e tocar de novo: um registro só. Prova: "sem conseguir ler também, continua em dúvida, e tocar de novo resolve
+    com um registro só, sem afirmar demais" (`useMudarPreco.test.jsx`).
 14. Quem não pode mudar preço vê a sugestão sem o botão. Prova: os dois testes "vê a sugestão, sem o botão" e a tabela de cargos em
     `useMudarPreco.test.jsx`.
 15. Troca de estabelecimento ou de pessoa na mesma aba: nada do anterior aparece, a resposta atrasada não entra, e nada é registrado
     com o login de outro. Prova: `useBaseDoPreco.test.jsx` e "quem pediu já saiu".
 16. Durante a gravação, Esc, o X e o toque fora não fecham a janela. Prova: "enquanto grava, a janela não fecha".
-17. Produto com opções e produto trocado por combo avisam o que a conta não vê. Prova: "produto com opções e produto trocado por
-    combo" e "produto trocado por combo ou com opções".
+17. Produto com opções, com complementos do cardápio online e trocado por combo avisam o que a conta não vê. Prova: "produto com
+    opções, com complementos e trocado por combo" e "produto trocado por combo, com opções ou com complementos".
 18. Nenhuma tela mostra CMV nem markup, nem texto com travessão ou emoji. Prova: "sem jargão" e os guardas do projeto.
+
+Do ajuste da revisão:
+
+19. Resposta perdida: o preço é lido na hora. Já é o novo: registra, relê os produtos e dá como mudado. É o de antes: diz que não
+    mudou, e nada fica guardado. Prova: "ela tinha entrado: lê o preço na hora", "ela não tinha entrado" (`useMudarPreco.test.jsx`) e
+    "a resposta se perdeu e a mudança tinha entrado" (`CmvAcimaModal.test.jsx`).
+20. A dúvida que ficou sobrevive a fechar a janela, é conferida ao fechar e ao abrir, com os produtos relidos, e o registro diz só o
+    que se sabe. Prova: "ao fechar a janela, confere sozinho", "fechar e abrir a janela sem internet não esquece", "ainda sem internet
+    ao abrir de novo" e "fechar e abrir no mesmo instante".
+21. A dúvida não passa para outra sessão, outra conta nem outro estabelecimento. Prova: "a dúvida de antes não vai junto" (três casos)
+    e, com o AppProvider de verdade, "sair e entrar de novo, com a mesma conta" (`useMudarPreco.saida.test.jsx`).
+22. Recusa com código do banco diz que o preço não mudou e o que fazer, não fala de internet, e nunca põe o nome de quem foi recusado no
+    preço que outra pessoa mudou depois. Prova: grupo "o banco recusou, com o código dele".
+23. Segurar o Enter que abriu o campo não muda o preço; um Enter novo muda. Prova: "segurar o Enter que abriu o campo"
+    (`CmvAcimaModal.test.jsx`), com a repetição de verdade do teclado, e conferido no Chromium.
+24. Só quem abre a Ficha Técnica é mandado para lá. Os outros leem "Peça ao administrador". Prova: "manda para a Ficha Técnica só quem
+    abre", "a permissão que a frase olha é a que a seção Ficha Técnica pede" (`precoSugerido.test.js`), "quem não abre a Ficha Técnica
+    não é mandado para lá, nem na linha nem no rodapé" e os dois testes "sem ficha" (`PrecoNoCadastro.test.jsx`).
+25. As três telas dizem que o custo é de uma porção, e a ficha que rende mais avisa quantas, que o preço é o de uma e como corrigir.
+    Prova: "ficha que rende mais de uma porção diz quantas", "pizza inteira com ficha que rende 8", "a ficha que rende mais de uma
+    porção explica o preço baixo na linha do produto" e "rendendo mais de uma porção, diz que o preço é o de cada uma".
+26. Outro aparelho já pôs um preço que cabe: a lista informa, sem mandar escolher de novo. Se ainda não cabe, manda. Prova: "outro
+    aparelho já resolveu" e "preço que outro aparelho mudou não é trocado".
+27. A base que some com o campo aberto não quebra a tela, e o campo volta com ela. Prova: "a base some com o campo aberto".
 
 ## 6. Edge cases
 - **Custo maior que o preço**: "O preço não paga os ingredientes: eles custam R$ 12,00.", em vez de "de cada R$ 10,00, R$ 14,00".
@@ -118,6 +148,11 @@ quem digitou 3490 no lugar de 34,90 lê "Mudar para R$ 3.490,00" antes de confir
 - **Ficha de produto que saiu do cadastro**: não há com o que comparar, e o quadro não aparece.
 - **Preço mudado e a lista de produtos não se atualizou**: o produto sai da lista e a tela pede para recarregar a página.
 - **O preço digitado ainda passa do máximo**: a tela diz, e deixa. A decisão é da pessoa.
+- **O produto não aparece na leitura depois da resposta perdida**: pode ser o login que venceu, então continua em dúvida, e os
+  produtos não são relidos (a lista voltaria vazia).
+- **Duas respostas perdidas com valores diferentes**: vale o que o banco diz que entrou, e só ele vai para o registro.
+- **A dúvida entrou, os produtos se atualizaram sozinhos e a pessoa mudou de novo**: as duas mudanças ficam no registro.
+- **Ficha que rende menos de uma porção** (0,5): vale a conta de sempre, sem o aviso das porções.
 
 ## 7. Ordem segura de publicação
 Só o deploy do app. Não há migration, e tudo o que o app novo lê já existe em produção. Voltar atrás é voltar o deploy: os preços
@@ -136,7 +171,48 @@ mudados ficam como qualquer preço mudado pelo cadastro.
 - Suíte inteira: 737 arquivos, 12198 testes, 12197 verdes nas duas passadas. O que falhou, nas duas, é antigo e do delivery:
   "lê o porquê no pagamento, com a sacola e o horário como estavam" (`CardapioPage.agendar.test.jsx`), que confere a tela sem
   esperar a resposta. Passa seis vezes em seis rodado sozinho, não importa nenhum arquivo desta rodada, e falha do mesmo jeito no
-  commit de partida com a máquina cheia (duas vezes em três). O arquivo é do território da rodada 311.
+  commit de partida com a máquina cheia (duas vezes em três). O arquivo é do território de outra rodada.
+
+## Ajuste da revisão (2026-12-25)
+A rodada nasceu como 312 e passou a se chamar 322, porque outra sessão ficou com os números de 310 a 319. Os oito pontos da revisão
+foram conferidos no código e todos procediam.
+
+1. **Resposta perdida e registro de atividades.** A memória do que ficou sem resposta saiu do gancho, que morria com a janela.
+   - **O que deixa dúvida** é a resposta sem código do banco, e não a mensagem (`isErroDeRede`). O supabase-js só devolve código quando
+     o banco ou a API responderam: rede caída, prazo estourado e página de erro do servidor vêm sem ele. Pela mensagem, a gravação que
+     o banco desistiu de fazer por demora (57014, "statement timeout") pareceria falha de internet, e a página de erro do servidor não.
+   - **Recusa com código** tem três frases: acesso que mudou, valor que não foi aceito e "não conseguiu gravar agora".
+   - **Na dúvida**, o app lê o preço, com o prazo que já existia. Só sem conseguir ler fica "Não deu para confirmar".
+   - **A dúvida que continua** fica na memória do módulo, por estabelecimento, conta e produto, presa à função do provedor de quem está
+     logado (`aindaComQuemPediu`). Ela nasce de novo a cada saída, então o que era da sessão de antes some sozinho, sem mexer no
+     provedor da sessão.
+   - **Ela é conferida** no próximo toque, ao fechar a janela e ao abrir de novo, sempre relendo os produtos: até lá este aparelho pode
+     estar cobrando o preço de antes.
+   - **O registro nesse caso** diz "Preço de X está em R$ 19,90. Era R$ 14,00 quando esta mudança foi pedida, e a resposta do banco se
+     perdeu". Não afirma que foi a pessoa que mudou, porque outra pode ter posto o mesmo valor nesse meio.
+2. **Enter segurado.** A repetição da tecla é ignorada no campo.
+3. **Quem não abre a Ficha Técnica** lê "Peça ao administrador para cadastrar (completar, corrigir) a ficha técnica". A regra é uma só
+   (`oQueFazerComAFicha`), usada no quadro, na linha da lista e no rodapé, e um teste a prende à permissão que a seção pede.
+4. **O preço é de uma porção.** O rótulo diz "Custo de uma porção" no cadastro e "de custo por porção" na lista. A frase das porções é a
+   mesma nas três telas (`fraseDaPorcao`); só muda onde corrigir, que na Ficha Técnica é o campo Rendimento da própria janela.
+5. **Outro aparelho já resolveu.** A mesma conta que tira o produto da lista decide o tom: informação quando o preço de agora cabe,
+   "Confira e escolha de novo" quando ele continua. Nos dois casos a tela avisa se este aparelho ficou com o preço de antes.
+6. **A base que some com o campo aberto.** O campo espera por ela.
+7. **Complementos do cardápio online.** Entraram na leitura: uma consulta a mais, só a coluna do produto (`produto_grupos`), presa ao
+   mesmo token das outras. A tela usa a palavra da aba do Delivery, Complementos.
+8. **Painel e lista.** Ficou como resíduo 11, com a linha que resolve.
+
+Testes: 40 a mais (47 nomes novos, 7 no lugar de antigos). 43 dos 47 foram vistos falhando com o código de antes; os outros quatro são
+guardas do que já valia. 28 defeitos plantados: os 2 que passaram de primeira (registro em dobro da mesma dúvida) ganharam três
+testes, e hoje todos são acusados.
+
+Chromium, em 1366x657 e 390x844, com o Supabase falso, como dona e como gerente sem a permissão Configurações: lista, cadastro com e sem
+ficha, Ficha Técnica, preço que outro aparelho mudou (cabe e não cabe), Enter segurado (nenhuma gravação), resposta perdida e resposta
+perdida com a internet fora. Nada passa da largura, na página nem dentro dos quadros. Sem internet, a frase da dúvida leva cerca de 7
+segundos, que é o tempo de o supabase-js repetir a leitura.
+
+Lint e build limpos. Sem migration, sem banco. Suíte inteira: 738 arquivos, 12238 testes, 12237 verdes. O que falhou é o mesmo teste
+instável do delivery citado acima ("lê o porquê no pagamento"), que passou rodado sozinho.
 
 ## Resíduos (registrados, fora deste item)
 1. **Combo** não tem preço sugerido. O custo dele soma vários produtos, subprodutos sem ficha e escolhas.
@@ -153,3 +229,11 @@ mudados ficam como qualquer preço mudado pelo cadastro.
 8. **O custo máximo só se muda pela lista dos produtos acima dele.** Sem nenhum produto acima, a janela não abre. Já era assim.
 9. **O Painel usa 35% calado quando não consegue ler o custo máximo** (`useDashboard`). A janela da lista lê de novo e avisa.
 10. **Preparo da casa não muda em cascata** (resíduo 2 da rodada 233): o custo do molho dentro do prato é o que foi digitado.
+11. **O aviso do Painel não relê as fichas.** Corrigida a ficha em outro aparelho, a lista já mostra certo e o aviso continua contando o
+    produto, até recarregar a página. O arquivo é do PR 340. Resolve com uma linha em
+    `src/features/dashboard/desktop/DashboardView.jsx`, onde a janela é montada: trocar `onFechar={() => setVerCmv(false)}` por
+    `onFechar={() => { setVerCmv(false); recarregarFichas(); }}` (`recarregarFichas` já vem de `useDashboard` ali).
+12. **A leitura logo depois da queda pode ver o preço de antes com a gravação ainda a caminho.** A tela diz que não mudou, e a mudança
+    entra um instante depois, sem registro. Tocar de novo diz que mudou. Fechar pede um número por pedido no banco (migration).
+13. **Na Ficha Técnica, "Para mudar o preço, abra o produto em Cadastro Produtos"** aparece também para quem tem Configurações e não tem
+    Cadastro de produtos. Só acontece com permissão montada à mão: nenhum cargo de fábrica é assim.

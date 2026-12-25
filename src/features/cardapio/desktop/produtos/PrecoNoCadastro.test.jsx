@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Rodada 312: o custo e o preço sugerido no cadastro do produto, para a gerência.
+// Rodada 322: o custo e o preço sugerido no cadastro do produto, para a gerência.
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
@@ -21,6 +21,7 @@ import ModalCadastroProduto from "./ModalCadastroProduto";
 const PRATO = { id: 10, name: "X-Burger", category: "Lanches", price: 25, active: true, unidade_estoque: "un" };
 const FICHA = { id: "f1", produtoId: 10, rendimento: "1", ingredientes: [{ produtoId: null, nome: "Carne", qtd: "1", unidade: "un", custoUnit: "12" }] };
 const GERENTE = { id: 2, name: "Gina", username: "gina", role: "gerente", permissions: { produtos: true } };
+const DONA = { ...GERENTE, id: 1, name: "Ana", username: "ana", role: "admin", permissions: { produtos: true, configuracoes: true } };
 
 let banco;
 let updateProduct;
@@ -70,17 +71,46 @@ describe("cadastro do produto, preço sugerido", () => {
     expect(quadro()).toHaveTextContent("Dá para cobrar a partir de R$ 34,50.");
   });
 
-  it("só diz que não tem ficha com a leitura provada; leitura que falhou é outra frase", async () => {
+  it("sem ficha, diz isso e o que fazer: quem não abre a Ficha Técnica não é mandado para lá", async () => {
     banco.t1.fichas_tecnicas = [];
     await abrir();
-    expect(quadro()).toHaveTextContent("Este produto não tem ficha técnica");
+    expect(quadro()).toHaveTextContent("Este produto não tem ficha técnica, então o sistema não sabe quanto ele custa. Peça ao administrador para cadastrar a ficha técnica.");
+    expect(quadro()).not.toHaveTextContent("em Gestão");
+  });
+
+  it("sem ficha, quem abre a Ficha Técnica lê o caminho", async () => {
+    banco.t1.fichas_tecnicas = [];
+    preparar({ currentUser: DONA });
+    await abrir();
+    expect(quadro()).toHaveTextContent("Cadastre a ficha em Gestão, Ficha Técnica.");
+  });
+
+  it("o custo é dito de uma porção, e a ficha que rende mais avisa que o preço é o de cada uma", async () => {
+    await abrir();
+    expect(quadro()).toHaveTextContent("Custo de uma porçãoR$ 12,00");
+    expect(quadro()).not.toHaveTextContent("rende");
+  });
+
+  it("pizza inteira com ficha que rende 8: explica o preço baixo e como corrigir", async () => {
+    // R$ 40,00 em 8 porções: R$ 5,00 cada, e 5 / 0,35 = 14,29.
+    banco.t1.fichas_tecnicas = [{ ...FICHA, rendimento: "8", ingredientes: [{ ...FICHA.ingredientes[0], custoUnit: "40" }] }];
+    preparar({ products: [{ ...PRATO, price: 12 }] });
+    await abrir();
+    expect(quadro()).toHaveTextContent("Preço sugeridoR$ 14,50");
+    expect(quadro()).toHaveTextContent(
+      "A ficha técnica rende 8 porções: o custo e o preço são de uma só. Se você vende a receita inteira, como uma pizza, o rendimento certo é 1. Peça ao administrador para corrigir a ficha técnica.",
+    );
+    // Também quando o preço já cabe: é a pizza inteira de R$ 60,00 que "pode custar R$ 14,50".
+    fireEvent.change(campoPreco(), { target: { value: "60" } });
+    expect(quadro()).toHaveTextContent("A ficha técnica rende 8 porções");
   });
 
   it("ficha pela metade: diz o que falta e onde completar, em vez de sugerir barato", async () => {
+    preparar({ currentUser: DONA });
     banco.t1.fichas_tecnicas = [{ ...FICHA, ingredientes: [...FICHA.ingredientes, { nome: "Água", qtd: "1", unidade: "un", custoUnit: "0" }] }];
     await abrir();
     expect(quadro()).toHaveTextContent("Ainda não dá para sugerir o preço. Falta na ficha técnica: custo de Água.");
-    expect(quadro()).toHaveTextContent("Complete em Gestão, Ficha Técnica. Ingrediente que sai de graça, como água, pode sair da lista.");
+    expect(quadro()).toHaveTextContent("Complete a ficha em Gestão, Ficha Técnica. Ingrediente que sai de graça, como água, pode sair da lista.");
     expect(screen.queryByRole("button", { name: /^Usar/ })).toBeNull();
   });
 
@@ -92,11 +122,12 @@ describe("cadastro do produto, preço sugerido", () => {
     expect(quadro()).not.toHaveTextContent("não tem ficha técnica");
   });
 
-  it("produto com opções e produto trocado por combo: diz o que a conta não vê", async () => {
+  it("produto com opções, com complementos e trocado por combo: diz o que a conta não vê", async () => {
     sb.current.setTableHandler("combos", () => ({ data: [{ nome: "Combo da casa", preco_total: 39, item_principal_id: 10 }], error: null }));
     sb.current.setTableHandler("grupos_escolha", ({ args }) => ({ data: args[0] === "produto_id" ? [{ produto_id: 10 }] : [], error: null }));
+    sb.current.setTableHandler("produto_grupos", () => ({ data: [{ produto_id: 10 }], error: null }));
     await abrir();
-    expect(quadro()).toHaveTextContent("O custo do que o cliente escolhe nas opções também não está na conta.");
+    expect(quadro()).toHaveTextContent("O custo do que o cliente escolhe nas opções e nos complementos do cardápio online também não está na conta.");
     expect(quadro()).toHaveTextContent("Na Frente de Caixa, no lugar deste produto sai o combo “Combo da casa”, por R$ 39,00. Mudar o preço do produto não muda o do combo.");
   });
 

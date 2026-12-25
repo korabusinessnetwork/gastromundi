@@ -1,4 +1,4 @@
-// Preço de venda sugerido pelo custo dos ingredientes (rodada 312). Uma conta
+// Preço de venda sugerido pelo custo dos ingredientes (rodada 322). Uma conta
 // só, usada na Ficha Técnica, no cadastro do produto e na lista do Dashboard, e
 // as frases dela, para as três telas dizerem a mesma coisa. Nada aqui grava.
 
@@ -37,8 +37,12 @@ export const fichaDoProduto = (fichas, produtoId) => lista(fichas).filter((f) =>
 /** O combo ligado que a Frente de Caixa vende no lugar do produto, com preço próprio. */
 export const comboQueSubstitui = (base, produtoId) => lista(base?.combosNoLugar).find((c) => mesmoId(c.item_principal_id, produtoId)) ?? null;
 
-/** O cliente escolhe opções deste produto (sabor, acompanhamento)? Elas não estão na ficha. */
-export const temOpcoes = (base, produtoId) => lista(base?.comOpcoes).some((id) => mesmoId(id, produtoId));
+/** O que o cliente escolhe a mais neste produto não está na ficha. Vazio quando ele não escolhe nada. */
+export function fraseDasEscolhas(base, produtoId) {
+  const tem = (ids) => lista(ids).some((id) => mesmoId(id, produtoId));
+  const onde = [tem(base?.comOpcoes) && "nas opções", tem(base?.comComplementos) && "nos complementos do cardápio online"].filter(Boolean);
+  return onde.length > 0 ? `O custo do que o cliente escolhe ${onde.join(" e ")} também não está na conta.` : "";
+}
 
 /**
  * O que impede a ficha de valer como custo, ou `null` quando ela está completa.
@@ -73,7 +77,7 @@ export function oQueFaltaNaFicha(ficha, produtos) {
  * @param {number} [dados.preco] - o preço em jogo, quando a pessoa está digitando outro
  * @param {number|null} dados.limite - o custo máximo, em % do preço
  * @param {object[]} [dados.produtos] - para o nome de agora dos ingredientes
- * @returns {{ situacao: "semFicha"|"interno"|"desabilitado"|"incompleta"|"pronta", falta?: object, custo?: number, limite?: number,
+ * @returns {{ situacao: "semFicha"|"interno"|"desabilitado"|"incompleta"|"pronta", falta?: object, custo?: number, rendimento?: number, limite?: number,
  *   preco?: number, dentroDoMaximo?: boolean, sugerido?: number, diferenca?: number|null }}
  */
 export function sugerirPreco({ ficha, produto, preco, limite, produtos }) {
@@ -89,7 +93,7 @@ export function sugerirPreco({ ficha, produto, preco, limite, produtos }) {
   const emJogo = preco === undefined ? hoje : numero(preco);
   const sugerido = precoPraticado((custo * 100) / maximo);
   return {
-    situacao: "pronta", custo, limite: maximo, preco: emJogo,
+    situacao: "pronta", custo, rendimento: numero(ficha.rendimento), limite: maximo, preco: emJogo,
     dentroDoMaximo: emJogo > 0 && (custo / emJogo) * 100 <= maximo + RUIDO,
     sugerido, diferenca: hoje > 0 ? aoCentavo(sugerido - hoje) : null,
   };
@@ -111,6 +115,30 @@ export function textoDoQueFalta(falta) {
   ].filter(Boolean);
   return `Falta na ficha técnica: ${partes.join("; ")}.`;
 }
+
+const FAZER = { cadastrar: "Cadastre", completar: "Complete", corrigir: "Corrija" };
+
+/**
+ * O que fazer com a ficha técnica, para quem está lendo: a Ficha Técnica da Gestão só
+ * abre com a permissão Configurações (`SECOES`, em admin/desktop/apoio.jsx).
+ *
+ * @param {object|null} usuario
+ * @param {"cadastrar"|"completar"|"corrigir"} verbo
+ */
+export const oQueFazerComAFicha = (usuario, verbo) => (usuario?.permissions?.configuracoes
+  ? `${FAZER[verbo]} a ficha em Gestão, Ficha Técnica.`
+  : `Peça ao administrador para ${verbo} a ficha técnica.`);
+
+/**
+ * O custo da conta é o de UMA porção: quem vende a pizza inteira com a ficha rendendo 8
+ * veria uma sugestão barata sem saber por quê. Vazio quando a ficha rende uma só.
+ *
+ * @param {number} rendimento
+ * @param {string} comoCorrigir - o caminho até o rendimento, para quem está lendo
+ */
+export const fraseDaPorcao = (rendimento, comoCorrigir) => (rendimento > 1
+  ? `A ficha técnica rende ${String(rendimento).replace(".", ",")} porções: o custo e o preço são de uma só. Se você vende a receita inteira, como uma pizza, o rendimento certo é 1. ${comoCorrigir}`
+  : "");
 
 /**
  * Quanto do preço vai em ingrediente, em reais, sem porcentagem. Vazio sem preço.

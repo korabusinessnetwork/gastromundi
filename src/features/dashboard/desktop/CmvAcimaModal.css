@@ -12,6 +12,8 @@
 .cmv-modal__recado > svg { flex-shrink: 0; }
 .cmv-modal__recado--ok { border-color: color-mix(in srgb, var(--gm-green) 40%, transparent); background: color-mix(in srgb, var(--gm-green) 10%, transparent); }
 .cmv-modal__recado--ok > svg { color: var(--gm-green); }
+.cmv-modal__recado--info { border-color: color-mix(in srgb, var(--gm-blue) 40%, transparent); background: color-mix(in srgb, var(--gm-blue) 10%, transparent); }
+.cmv-modal__recado--info > svg { color: var(--gm-blue); }
 .cmv-modal__recado--erro { border-color: color-mix(in srgb, var(--gm-red) 40%, transparent); background: color-mix(in srgb, var(--gm-red) 10%, transparent); }
 .cmv-modal__recado--erro > svg { color: var(--gm-red); }
 .cmv-modal__vazio { margin: 0; color: var(--gm-muted); }

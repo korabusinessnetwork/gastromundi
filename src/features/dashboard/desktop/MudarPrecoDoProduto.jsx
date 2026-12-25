@@ -18,12 +18,15 @@ export default function MudarPrecoDoProduto({ item, ocupado, mudando, onConfirma
     if (vale && !ocupado) onConfirmar(novo);
   };
 
+  // O Enter que abriu o campo, ainda segurado, enviaria o sugerido sem ninguém confirmar.
+  const ignorarEnterSegurado = (e) => { if (e.key === "Enter" && e.repeat) e.preventDefault(); };
+
   return (
     <form className="mudar-preco" onSubmit={confirmar}>
       <label className="mudar-preco__campo">
         <span aria-hidden="true">Novo preço (R$)</span>
         <input type="text" inputMode="decimal" aria-label={`Novo preço de ${nome} (R$)`} value={texto} placeholder="0,00" autoFocus disabled={ocupado}
-          onFocus={(e) => e.target.select()} onChange={(e) => setTexto(e.target.value)} />
+          onFocus={(e) => e.target.select()} onChange={(e) => setTexto(e.target.value)} onKeyDown={ignorarEnterSegurado} />
       </label>
       <div className="mudar-preco__resumo" aria-live="polite">
         {vale && <strong>De {formatarReais(preco)} para {formatarReais(novo)}</strong>}

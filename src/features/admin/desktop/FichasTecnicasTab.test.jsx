@@ -3,7 +3,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-// Rodada 312: a ficha lê o custo máximo da loja, para o preço sugerido.
+// Rodada 322: a ficha lê o custo máximo da loja, para o preço sugerido.
 vi.mock("@/context/AppContext", async () => (await import("@/test/mockApp")).ganchosDoMock);
 const { mockSupabase } = vi.hoisted(() => ({ mockSupabase: { current: null } }));
 vi.mock("@/lib/supabase", async () => {

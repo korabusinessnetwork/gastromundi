@@ -251,7 +251,7 @@
   color: var(--gm-muted);
 }
 
-/* O custo na tela estreita, que não tem a coluna dele (rodada 312). */
+/* O custo na tela estreita, que não tem a coluna dele (rodada 322). */
 .fichas-tab__ing-custo-estreito {
   grid-column: 1 / -1;
   display: grid;

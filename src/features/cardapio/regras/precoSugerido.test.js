@@ -1,9 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
-  comboQueSubstitui, fichaDoProduto, fraseDaMudanca, fraseDoCusto, fraseDoMaximo, lerPrecoDigitado, oQueFaltaNaFicha,
-  precoPraticado, sugerirPreco, temOpcoes, textoDoQueFalta,
+  comboQueSubstitui, fichaDoProduto, fraseDaMudanca, fraseDaPorcao, fraseDasEscolhas, fraseDoCusto, fraseDoMaximo, lerPrecoDigitado,
+  oQueFaltaNaFicha, oQueFazerComAFicha, precoPraticado, sugerirPreco, textoDoQueFalta,
 } from "./precoSugerido";
 import { cmvAcimaDoEsperado } from "@/features/dashboard/regras/painel";
+import { SECOES } from "@/features/admin/desktop/apoio";
 
 const ing = (nome, qtd, custoUnit, extra = {}) => ({ produtoId: null, nome, qtd, unidade: "un", custoUnit, ...extra });
 const fichaDe = (custo, extra = {}) => ({ id: "f1", produtoId: 1, rendimento: "1", ingredientes: [ing("Carne", "1", String(custo))], ...extra });
@@ -38,7 +39,7 @@ describe("sugerirPreco", () => {
   it("usa a mesma conta da ficha: rendimento e unidade de consumo inclusive", () => {
     const ficha = { produtoId: 1, rendimento: "8", ingredientes: [ing("Queijo", "400", "0.042", { unidade: "g" }), ing("Massa", "2", "3")] };
     // (400 x 0,042 + 6) / 8 = 2,85 por porção; 2,85 / 0,3 = 9,5
-    expect(sugerirPreco({ ficha, produto: PRATO, limite: 30, produtos: [] })).toMatchObject({ sugerido: 9.5 });
+    expect(sugerirPreco({ ficha, produto: PRATO, limite: 30, produtos: [] })).toMatchObject({ sugerido: 9.5, rendimento: 8 });
   });
 
   it("o preço sugerido tira o produto da lista do Dashboard, também quando a conta cai exata", () => {
@@ -170,6 +171,29 @@ describe("as frases, iguais em todas as telas", () => {
     expect(fraseDaMudanca(0)).toBe("igual ao de hoje");
     expect(fraseDaMudanca(null)).toBe("");
   });
+
+  it("ficha que rende mais de uma porção diz quantas, que o preço é o de uma, e como corrigir se o que se vende é o inteiro", () => {
+    expect(fraseDaPorcao(8, "Corrija a ficha em Gestão, Ficha Técnica.")).toBe(
+      "A ficha técnica rende 8 porções: o custo e o preço são de uma só. Se você vende a receita inteira, como uma pizza, o rendimento certo é 1. Corrija a ficha em Gestão, Ficha Técnica.",
+    );
+    expect(fraseDaPorcao(2.5, "")).toMatch(/rende 2,5 porções/);
+    expect([fraseDaPorcao(1, "x"), fraseDaPorcao(0.5, "x"), fraseDaPorcao(undefined, "x")]).toEqual(["", "", ""]);
+  });
+
+  it("manda para a Ficha Técnica só quem abre a Ficha Técnica", () => {
+    const comAcesso = { role: "admin", permissions: { configuracoes: true } };
+    const semAcesso = { role: "gerente", permissions: { produtos: true, configuracoes: false } };
+    expect(oQueFazerComAFicha(comAcesso, "cadastrar")).toBe("Cadastre a ficha em Gestão, Ficha Técnica.");
+    expect(oQueFazerComAFicha(comAcesso, "completar")).toBe("Complete a ficha em Gestão, Ficha Técnica.");
+    expect(oQueFazerComAFicha(semAcesso, "cadastrar")).toBe("Peça ao administrador para cadastrar a ficha técnica.");
+    expect(oQueFazerComAFicha(semAcesso, "corrigir")).toBe("Peça ao administrador para corrigir a ficha técnica.");
+    expect(oQueFazerComAFicha(null, "corrigir")).toBe("Peça ao administrador para corrigir a ficha técnica.");
+  });
+
+  it("a permissão que a frase olha é a que a seção Ficha Técnica pede", () => {
+    const { perm } = SECOES.find((s) => s.id === "fichas");
+    expect(oQueFazerComAFicha({ permissions: { [perm]: true } }, "cadastrar")).toMatch(/^Cadastre/);
+  });
 });
 
 describe("lerPrecoDigitado", () => {
@@ -186,10 +210,13 @@ describe("o que mais se sabe do produto", () => {
     expect(fichaDoProduto(undefined, 1)).toBeNull();
   });
 
-  it("acha o combo que é vendido no lugar do produto e o produto com opções", () => {
-    const base = { combosNoLugar: [{ nome: "Combo X", preco_total: 30, item_principal_id: "1" }], comOpcoes: [2] };
+  it("acha o combo que é vendido no lugar do produto, e diz as escolhas que não estão na conta", () => {
+    const base = { combosNoLugar: [{ nome: "Combo X", preco_total: 30, item_principal_id: "1" }], comOpcoes: [2, 4], comComplementos: [3, 4] };
     expect(comboQueSubstitui(base, 1).nome).toBe("Combo X");
     expect(comboQueSubstitui(base, 2)).toBeNull();
-    expect([temOpcoes(base, "2"), temOpcoes(base, 1)]).toEqual([true, false]);
+    expect(fraseDasEscolhas(base, 1)).toBe("");
+    expect(fraseDasEscolhas(base, "2")).toBe("O custo do que o cliente escolhe nas opções também não está na conta.");
+    expect(fraseDasEscolhas(base, 3)).toBe("O custo do que o cliente escolhe nos complementos do cardápio online também não está na conta.");
+    expect(fraseDasEscolhas(base, 4)).toBe("O custo do que o cliente escolhe nas opções e nos complementos do cardápio online também não está na conta.");
   });
 });

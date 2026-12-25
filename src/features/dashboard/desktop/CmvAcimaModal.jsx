@@ -1,25 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { LuCheck, LuTriangleAlert, LuX } from "react-icons/lu";
+import { LuCheck, LuInfo, LuTriangleAlert, LuX } from "react-icons/lu";
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
-import { fraseDoMaximo, O_QUE_NAO_ENTRA } from "@/features/cardapio/regras/precoSugerido";
+import { fraseDoMaximo, oQueFazerComAFicha, O_QUE_NAO_ENTRA } from "@/features/cardapio/regras/precoSugerido";
 import { useProdutosAcimaDoMaximo } from "@/features/dashboard/hooks/useProdutosAcimaDoMaximo";
 import ProdutoAcimaDoMaximo from "./ProdutoAcimaDoMaximo";
 import "./CmvAcimaModal.css";
 
 const pct = (v) => `${String(v).replace(".", ",")}%`;
+const ICONE_DO_RECADO = { ok: LuCheck, info: LuInfo, erro: LuTriangleAlert };
 const lerPct = (texto) => Number(String(texto).replace(",", "."));
 const pctVale = (valor) => Number.isFinite(valor) && valor > 0 && valor < 100;
 
 // Lista dos produtos com custo acima do máximo, aberta pelo aviso do Dashboard
 // para não encher a tela. Cada um com quanto cobrar, e quem pode mudar preço muda
-// ali mesmo, um por um (rodada 312). O dono ajusta o máximo aqui também.
+// ali mesmo, um por um (rodada 322). O dono ajusta o máximo aqui também.
 //
 // Por que é intuitivo: o aviso dizia o problema, e a lista agora traz a resposta
 // ao lado dele, em reais. O valor já vem no campo, o de antes e o novo ficam
 // juntos antes de confirmar, e o botão diz o preço que vai ficar valendo.
 export default function CmvAcimaModal({ cmv, podeAjustar, onAjustarLimite, onFechar }) {
-  const { estado, base, itens, semFicha, limite, tentarDeNovo, mudarLimite, podeMudar, mudar, mudandoId, recado } = useProdutosAcimaDoMaximo(cmv);
+  const { estado, base, itens, semFicha, limite, tentarDeNovo, mudarLimite, podeMudar, mudar, mudandoId, recado, usuario } = useProdutosAcimaDoMaximo(cmv);
   const [abertoId, setAbertoId] = useState(null);
   const [editando, setEditando] = useState(false);
   const [texto, setTexto] = useState("");
@@ -28,6 +29,7 @@ export default function CmvAcimaModal({ cmv, podeAjustar, onAjustarLimite, onFec
   // Enquanto grava, a janela não fecha: a recusa do banco sairia da tela sem ninguém ler.
   const ocupado = mudandoId !== null;
   const temAberto = itens.some((i) => i.id === abertoId);
+  const IconeDoRecado = ICONE_DO_RECADO[recado?.tom];
 
   useEffect(() => {
     const esc = (e) => {
@@ -69,8 +71,8 @@ export default function CmvAcimaModal({ cmv, podeAjustar, onAjustarLimite, onFec
           </div>
         )}
         {recado && (
-          <div ref={avisoRef} tabIndex={-1} className={`cmv-modal__recado cmv-modal__recado--${recado.ok ? "ok" : "erro"}`} role={recado.ok ? "status" : "alert"}>
-            {recado.ok ? <LuCheck size={16} aria-hidden="true" /> : <LuTriangleAlert size={16} aria-hidden="true" />}
+          <div ref={avisoRef} tabIndex={-1} className={`cmv-modal__recado cmv-modal__recado--${recado.tom}`} role={recado.tom === "erro" ? "alert" : "status"}>
+            <IconeDoRecado size={16} aria-hidden="true" />
             <span><strong>{recado.texto}</strong> {recado.resto}</span>
           </div>
         )}
@@ -81,7 +83,7 @@ export default function CmvAcimaModal({ cmv, podeAjustar, onAjustarLimite, onFec
           ) : (
             <ul className="cmv-modal__lista">
               {itens.map((item) => (
-                <ProdutoAcimaDoMaximo key={item.id} item={item} base={base} limite={limite} podeMudar={podeMudar}
+                <ProdutoAcimaDoMaximo key={item.id} item={item} base={base} limite={limite} usuario={usuario} podeMudar={podeMudar}
                   aberto={abertoId === item.id} ocupado={ocupado} mudando={mudandoId === item.id}
                   onAbrir={() => setAbertoId((id) => (id === item.id ? null : item.id))}
                   onConfirmar={async (para) => { if (await mudar(item, para)) setAbertoId(null); }} />
@@ -91,7 +93,7 @@ export default function CmvAcimaModal({ cmv, podeAjustar, onAjustarLimite, onFec
 
           <div className="cmv-modal__rodape">
             {semFicha > 0 && (
-              <span>{semFicha} {semFicha === 1 ? "produto à venda está" : "produtos à venda estão"} sem ficha técnica e não entram na conta. Cadastre a ficha na Gestão, Ficha Técnica.</span>
+              <span>{semFicha} {semFicha === 1 ? "produto à venda está sem ficha técnica e não entra" : "produtos à venda estão sem ficha técnica e não entram"} na conta. {oQueFazerComAFicha(usuario, "cadastrar")}</span>
             )}
             {podeAjustar && (editando ? (
               <div className="cmv-modal__limite">

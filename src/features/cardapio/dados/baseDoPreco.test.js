@@ -25,12 +25,15 @@ beforeEach(() => {
 });
 
 describe("lerBaseDoPreco", () => {
-  it("traz as fichas, o custo máximo, os combos no lugar do produto e os produtos com opções", async () => {
+  it("traz as fichas, o custo máximo, os combos no lugar do produto e os produtos com opções ou com complementos do cardápio online", async () => {
     banco.t1.cmv_maximo = 30;
     const combo = { nome: "Combo X", preco_total: 30, item_principal_id: 1 };
     sb.current.setTableResult("combos", { data: [combo], error: null });
     sb.current.setTableResult("grupos_escolha", { data: [{ produto_id: 2 }], error: null });
-    expect(await lerBaseDoPreco("t1")).toEqual({ data: { fichas: [FICHA], limite: 30, combosNoLugar: [combo], comOpcoes: [2] }, error: null });
+    sb.current.setTableResult("produto_grupos", { data: [{ produto_id: 3 }, { produto_id: 3 }], error: null });
+    expect(await lerBaseDoPreco("t1")).toEqual({ data: { fichas: [FICHA], limite: 30, combosNoLugar: [combo], comOpcoes: [2], comComplementos: [3, 3] }, error: null });
+    // Preso ao mesmo token da leitura já conferida, como as outras.
+    expect(passos("produto_grupos").map(([metodo]) => metodo)).toEqual(["select", "setHeader"]);
     expect(passos("combos")).toEqual(expect.arrayContaining([["select", "nome, preco_total, item_principal_id"], ["eq", "ativo", true], ["eq", "modo", "substituir"]]));
   });
 
@@ -64,7 +67,7 @@ describe("lerBaseDoPreco", () => {
     expect((await lerBaseDoPreco("t1")).data).toBeNull();
   });
 
-  it.each(["combos", "grupos_escolha"])("sem conseguir ler %s, é falha inteira: a tela não pode calar o que não sabe", async (tabela) => {
+  it.each(["combos", "grupos_escolha", "produto_grupos"])("sem conseguir ler %s, é falha inteira: a tela não pode calar o que não sabe", async (tabela) => {
     sb.current.setTableError(tabela, { message: "caiu" });
     expect(await lerBaseDoPreco("t1")).toEqual({ data: null, error: { message: "caiu" } });
   });

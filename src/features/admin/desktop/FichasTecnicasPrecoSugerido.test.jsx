@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Rodada 312: a Ficha Técnica diz quanto cobrar, enquanto a pessoa edita os ingredientes.
+// Rodada 322: a Ficha Técnica diz quanto cobrar, enquanto a pessoa edita os ingredientes.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
@@ -68,6 +68,15 @@ describe("Ficha Técnica, preço sugerido", () => {
     fireEvent.change(screen.getByPlaceholderText("1"), { target: { value: "2" } });
     // 6,50 por porção cabe em 25,00: não manda baixar o preço, só diz até onde dá.
     expect(quadro()).toHaveTextContent("Pelo custo, não precisa mudar o preço. Dá para cobrar a partir de R$ 16,50.");
+  });
+
+  it("rendendo mais de uma porção, diz que o preço é o de cada uma, e onde corrigir na própria janela", async () => {
+    await abrir();
+    expect(quadro()).not.toHaveTextContent("rende");
+    fireEvent.change(screen.getByPlaceholderText("1"), { target: { value: "8" } });
+    expect(quadro()).toHaveTextContent(
+      "A ficha técnica rende 8 porções: o custo e o preço são de uma só. Se você vende a receita inteira, como uma pizza, o rendimento certo é 1. Corrija no campo Rendimento, no começo desta janela.",
+    );
   });
 
   it("sem conseguir ler o custo máximo, não inventa o de fábrica: avisa e deixa tentar de novo", async () => {
