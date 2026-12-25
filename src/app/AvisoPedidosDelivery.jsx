@@ -10,7 +10,10 @@ import "./AvisoPedidosDelivery.css";
  *  • Pedido novo: quem pediu e quanto, num cartão que leva ao pedido com um
  *    toque. Some sozinho quando alguém aceita, cancela ou abre o quadro de
  *    pedidos, e tem o X para tirar da frente. Com o quadro de pedidos na tela
- *    ele não aparece: o pedido já está ali, e o aviso seria repetido.
+ *    ele não aparece: o pedido já está ali, e o aviso seria repetido. O agendado
+ *    cuja hora chegou também vem aqui; o X o encolhe para a faixa no alto
+ *    (FaixaDosAgendados, montada pelo provedor antes da tela), e este aviso,
+ *    quando volta a abrir, fica abaixo dela (AvisoDeAgendados.css).
  *  • Som bloqueado: o navegador só toca som depois que alguém tocou na
  *    página (recarga sozinha por versão nova, computador que acabou de
  *    ligar). Aí aparece o botão "Ativar som dos pedidos" (BotaoAtivarSom).

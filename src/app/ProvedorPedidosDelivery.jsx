@@ -8,6 +8,7 @@ import { useMontarCentralPedidosDelivery } from "@/features/delivery/hooks/useMo
 import { podeComecarAgendado } from "@/features/delivery/regras/agendamento";
 import AvisoDeAgendados from "./AvisoDeAgendados";
 import AvisoPedidosDelivery from "./AvisoPedidosDelivery";
+import FaixaDosAgendados from "./FaixaDosAgendados";
 
 const ROTA_DELIVERY = "/app/delivery";
 
@@ -40,6 +41,10 @@ function ehDoPalm(caminho) {
  * vem antes da tela porque, encolhido, é uma faixa que a empurra para baixo em vez
  * de cobrir o cabeçalho dela.
  *
+ * Quem ouve o agendado pela central também não o perde no X (reteste 3 da rodada
+ * 298): o aviso encolhe para a mesma faixa (FaixaDosAgendados), que vem antes da
+ * tela pelo mesmo motivo e fica até o pedido começar ou ser cancelado.
+ *
  * A árvore de baixo nunca é remontada quando o acesso muda (a carga do
  * estabelecimento chega depois do primeiro desenho), porque o provedor está
  * sempre lá, e ela, no mesmo lugar; só o valor dele muda.
@@ -67,6 +72,7 @@ export default function ProvedorPedidosDelivery({ children }) {
   return (
     <CentralPedidosDelivery.Provider value={ativo ? central : null}>
       {soOsAgendados && <AvisoDeAgendados key={currentUser.id} operador={currentUser} loja={tenant} />}
+      {ativo && <FaixaDosAgendados quantos={central.agendadosNaFaixa} onAbrir={central.reabrirAgendados} />}
       {children}
       {ativo && <AvisoPedidosDelivery central={central} />}
     </CentralPedidosDelivery.Provider>

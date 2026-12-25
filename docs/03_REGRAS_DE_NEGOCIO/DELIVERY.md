@@ -552,17 +552,27 @@ hora grandes.
 - Na hora de começar (o horário marcado menos o tempo de preparo), o app avisa com o som e o aviso do pedido novo, em
   qualquer tela. Não há tarefa no servidor: quem avisa é o app aberto. O que ninguém começou fica em destaque,
   "Atrasado", e avisa de novo quando o app abre.
-- **Quem é avisado é quem pode começar:** o caixa, o gerente e o administrador da loja com o módulo Delivery. O Caixa
-  padrão não abre a tela do Delivery, então o aviso dele traz a lista e o botão **Começar o preparo** ali mesmo, no
-  computador e no celular. Com só o garçom ou a cozinha logados, ninguém é avisado, e a chave diz para deixar um
-  aparelho com o login do caixa ou da gerência.
-- **O aviso do Caixa, ao tocar no X, encolhe para uma faixa no alto**, que empurra a tela para baixo e não cobre botão
-  nenhum: quem está cobrando termina a venda, e um toque na faixa traz o aviso de volta. Ela fica até o pedido começar
-  ou ser cancelado. O pedido só sai do aviso com prova: se a sessão caiu, se outra aba entrou em outro estabelecimento
-  ou se a mensalidade bloqueou, o banco responde vazio sem erro, e a lista fica como estava.
+- **Quem é avisado é quem pode começar:** o caixa, o gerente e o administrador da loja com o módulo Delivery, no
+  computador e no celular. Pela regra única do delivery (rodada 291 do QA), os três abrem a tela do Delivery, e o
+  aviso é o do pedido novo: "Hora de começar um pedido agendado" (ou "Pedido agendado atrasado"), com o número, o
+  cliente e para quando, e o botão **Ver pedido**, que abre Delivery, Pedidos no computador e o Delivery no celular,
+  onde o pedido está no grupo Agendados com o botão **Começar o preparo**. Com só o garçom ou a cozinha logados,
+  ninguém é avisado, e a chave diz para deixar um aparelho com o login do caixa ou da gerência. O aviso com a lista e
+  o Começar o preparo ali mesmo foi feito na rodada 300 para o Caixa que não abria o Delivery; com a regra única,
+  nenhum cargo o recebe (TD094).
+- **O X do aviso encolhe o agendado para uma faixa no alto**, "1 pedido agendado para começar", que empurra a tela
+  para baixo e não cobre botão nenhum, nem o aviso de pedido novo, que abre abaixo dela: quem está cobrando termina a
+  venda, e um toque na faixa traz o aviso de volta. Ela fica, também ao trocar de tela, até o pedido começar ou ser
+  cancelado, aqui ou em outro aparelho, ou até a pessoa sair. O agendado seguinte que chega à hora abre o aviso de
+  novo, e a faixa fica, contando os dois. No quadro de pedidos a faixa não aparece, como o aviso, porque o pedido
+  está ali; ao sair do quadro sem começar, ela volta. O pedido novo que não é agendado continua só saindo da frente
+  no X. (Até o reteste 3 da rodada 298, o X tirava o agendado da frente até recarregar a página.)
+- **O aviso e a faixa seguem a lista do quadro de pedidos**, relida pelo tempo real e pela leitura de segurança de
+  sempre. Ela não confere a sessão antes de aceitar a resposta vazia, como o aviso só dos agendados conferia (rodada
+  236): se a sessão caiu, o pedido sai do aviso e da faixa até a próxima leitura boa, junto com o resto do quadro.
 - **A confirmação ao cliente** (Confirmar no WhatsApp, na aba Entrega) vale também aqui. No quadro do computador a
-  mensagem abre sozinha ao começar. No aviso do Caixa o recado traz o botão **Avisar o cliente no WhatsApp**, com a
-  mesma mensagem (hora marcada, itens e endereço), e fica até a pessoa avisar ou fechar.
+  mensagem abre sozinha ao começar, para quem começar, o caixa também. No celular ela não abre: o recado diz que o
+  pedido foi para a cozinha.
 - **Começar o preparo** (`comecar_pedido_agendado`) cria a comanda, manda para a cozinha e imprime, como um pedido
   normal, e põe o pedido em preparo. Pode quem aceita pedido hoje (caixa, gerente e administrador), ativo no
   cadastro e com a mensalidade em dia. Dois aparelhos ao mesmo tempo criam uma comanda só. Mais de 15 minutos antes
