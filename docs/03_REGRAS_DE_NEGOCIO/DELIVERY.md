@@ -855,8 +855,8 @@ invalidar um id que já tenha vazado antes da correção.
   - na Entrega e taxas, "Vai fechar em um feriado? Desligue esta chave antes" não aparece;
     o horário vazio diz "A chave só liga com o horário de funcionamento preenchido e a
     abertura automática ligada." e "A gerência precisa preencher o horário em
-    Configurações, Delivery.", sem o atalho "Preencher o horário" (a tela das
-    Configurações também só grava para a gerência); "Deixe vazio para esconder o botão."
+    Configurações, Delivery.", sem o atalho "Preencher o horário" (a aba Delivery das
+    Configurações só aparece para a gerência, e o atalho levava o caixa à aba Geral); "Deixe vazio para esconder o botão."
     vira "Sem número, o botão não aparece."; a retirada sem endereço, o preparo que não
     cabe no horário e o ponto de partida que falta dizem "A gerência precisa ..."; a
     explicação da taxa descreve como ela é cobrada ("A taxa é por distância ..." ou "A

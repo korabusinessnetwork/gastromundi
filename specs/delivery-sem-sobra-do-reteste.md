@@ -1083,7 +1083,10 @@ e 20270428 da main não foram tocadas.
     nome e o cargo de quem tocou, e não o login no lugar do nome com o cargo vazio. **Prova:**
     `AbaPedidos.agendados.test.jsx` (o caixa, num pedido de retirada), `DeliveryModulo.agendados.test.jsx` e
     `AvisoDeAgendados.test.jsx`, cada um com "começar ... fica no Histórico de ações ...", conferindo a linha inteira
-    gravada em `operator_logs`; `ComecarPreparo.test.jsx` repassa a pessoa inteira.
+    gravada em `operator_logs`; `ComecarPreparo.test.jsx` repassa a pessoa inteira. O `AvisoDeAgendados.test.jsx`
+    monta o aviso por uma cópia do provedor; o provedor de verdade é provado por
+    `ProvedorPedidosDelivery.avisoReserva.test.jsx` ("entrega ao aviso a pessoa inteira..."), que força o caminho de
+    reserva (TD094) e falha com o provedor do 654e3f01 ("expected 'caixa-delivery' to match object").
 51. **Sem registro quando não começou aqui.** Com algo em falta, ou com outro aparelho tendo começado antes, nada é
     registrado. **Prova:** `pedidosAgendados.test.js`, "com algo em falta, devolve os nomes e não registra nada" e
     "outro aparelho começou antes: não é erro, e quem começou já ficou registrado" (sem mudar).
@@ -1135,9 +1138,10 @@ rodaram e a minha versão voltou, conferida com `cmp`; nenhum `git stash`. Saíd
   velho.
 - **A mesma regra de quem pode mudar da aba Cardápio** (`isAdmin`, que é `ehGerencia`), e não a regra única do
   delivery: as duas abas já recebiam essa conta, e é ela que bate com o que o banco aceita gravar.
-- **Sem o atalho "Preencher o horário" para quem não é da gerência**, mesmo com a permissão de Configurações: a tela
-  das Configurações, Delivery grava `config_delivery`, que o banco só aceita da gestão, e o atalho levaria a uma
-  gravação recusada.
+- **Sem o atalho "Preencher o horário" para quem não é da gerência**, mesmo com a permissão de Configurações: a aba
+  Delivery das Configurações só aparece para a gerência (`gerenteOnly`), e as Configurações abrem na aba Geral para
+  quem não a vê, então o atalho levava o caixa à aba Geral, sem o horário. O banco também recusa a gravação de
+  `config_delivery` fora da gestão (20260807).
 - **O texto que manda agir vira quem faz, quando há algo faltando**, e some quando é só uma sugestão (o feriado, o
   "talvez prefira deixar desligado"). Assim o caixa sabe a quem pedir sem ler uma ordem que não pode cumprir.
 - **O card de Complementos continua abrindo o grupo para quem só confere**, como antes: é o único jeito de ver os itens
@@ -1179,3 +1183,17 @@ Um commit só, por cima do 654e3f01.
 - Sem banco: nenhuma migration nem cenário mudou; nada foi lido nem testado em produção.
 - Nenhum servidor Vite nem de teste foi aberto. A conferência foi pelos testes de tela (jsdom); o único elemento novo
   na tela é o aviso, com as mesmas classes do da aba Cardápio.
+
+### Ajuste do integrador sobre o reteste 3 (revisão do 9c29fd84)
+A revisão independente do 9c29fd84 aprovou com dois pontos menores, os dois corrigidos aqui, sem mudar o que a tela
+faz:
+- **O provedor de verdade sem teste.** O `AvisoDeAgendados.test.jsx` monta o aviso por uma cópia do provedor, e a
+  sonda da revisão mostrou que voltar o `src/app/ProvedorPedidosDelivery.jsx` para o login não derrubava nenhum
+  teste. Novo `src/app/ProvedorPedidosDelivery.avisoReserva.test.jsx`, com o provedor de verdade e o caminho de
+  reserva forçado (nenhum cargo chega a esse aviso hoje, TD094): visto falhando com o provedor do 654e3f01 e
+  passando com o de agora. O critério 50 cita esse teste.
+- **O motivo de tirar o atalho do horário estava errado** no spec (Decisões do reteste 3), no `DELIVERY.md`, no
+  comentário do `AgendamentoDaLoja.jsx` e no do teste (`CAIXA_COM_CONFIGURACOES`): dizia que o atalho levaria a uma
+  gravação recusada pelo banco, mas a aba Delivery das Configurações só aparece para a gerência
+  (`src/features/configuracoes/desktop/apoio.jsx`, `gerenteOnly`), e o caixa com as Configurações caía na aba Geral,
+  sem o horário. Os quatro textos dizem isso agora; o banco também recusa, e isso ficou como segundo motivo.

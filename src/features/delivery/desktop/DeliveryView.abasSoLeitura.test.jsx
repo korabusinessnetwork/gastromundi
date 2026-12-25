@@ -50,7 +50,8 @@ const usuario = (role, extra = {}) => ({
 });
 const CAIXA = usuario("caixa", { produtos: true });
 // O caixa a quem o administrador deu também as Configurações: o atalho para o
-// horário levaria a uma tela que grava o que o banco só aceita da gerência.
+// horário o levaria à aba Geral, porque a aba Delivery das Configurações só
+// aparece para a gerência.
 const CAIXA_COM_CONFIGURACOES = usuario("caixa", { produtos: true, configuracoes: true });
 const GERENTE = usuario("gerente", { produtos: true });
 

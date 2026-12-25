@@ -17,8 +17,9 @@ import "./AgendamentoDaLoja.css";
  *
  * Quem só confere (`readOnly`, quem não é da gerência) não lê o que não pode
  * fazer: nada de desligar antes do feriado nem de diminuir o preparo, e o
- * horário vazio diz que quem preenche é a gerência, sem o atalho para uma tela
- * cuja gravação o banco só aceita da gestão (reteste 3 pela tela da rodada 298).
+ * horário vazio diz que quem preenche é a gerência, sem o atalho: a aba Delivery
+ * das Configurações só aparece para a gerência, e o atalho levava o caixa à aba
+ * Geral, sem o horário (reteste 3 pela tela da rodada 298).
  *
  * @param {object} props
  * @param {object} props.config a linha de config_delivery que a aba leu
