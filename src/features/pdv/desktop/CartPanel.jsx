@@ -362,8 +362,19 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
           aria-keyshortcuts="F9"
           className={`cart-panel__btn-finalizar${temItens ? " cart-panel__btn-finalizar--pode" : ""}`}
         >
-          <LuWallet size={15} className="cart-panel__icone-botao" />
-          Finalizar comanda{totalGeral > 0 && <span className="cart-panel__valor-inteiro">{` · ${formatarReais(totalGeral)}`}</span>}
+          {/* Reteste 4 (rodada 299): o rótulo e o valor moram numa linha comum,
+              fora do flex do botão. Soltos no flex, o rótulo encolhia e partia em
+              "Finalizar" e "comanda", e o espaço antes do ponto sumia (espaço no
+              começo de item de flex é descartado). O espaço agora é texto entre os
+              dois; quando o valor não cabe inteiro na linha, ele sai do botão (o
+              CSS esconde a segunda linha) e continua no Total da comanda, acima. */}
+          <span className="cart-panel__finalizar-linha">
+            <span className="cart-panel__finalizar-rotulo">
+              <LuWallet size={15} className="cart-panel__icone-botao" />
+              Finalizar comanda
+            </span>
+            {totalGeral > 0 && <>{" "}<span className="cart-panel__valor-inteiro">· {formatarReais(totalGeral)}</span></>}
+          </span>
           <kbd className="gm-atalho" aria-hidden="true">F9</kbd>
         </button>
       </div>

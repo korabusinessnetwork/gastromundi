@@ -403,3 +403,194 @@ dos 14 testes novos falham.
   das esperas do celular ("N pedido(s) · N item(ns)", `MobilePage.jsx`) e a linha da transferência no
   Histórico de ações ("Transferência: N item(ns) de ...", `acoesTransferencia.js`). Trocar pela mesma `plural`
   é uma linha em cada, se o dono quiser o texto sem parênteses.
+
+## Reteste 4 pela tela, o botão Finalizar comanda
+Achado A1 do reteste 4 pela tela, confirmado por um verificador adversarial (menor; existe igual na `main` e não
+veio desta rodada). No computador de 1400x900, com o login `caixa-caixa` (sem o sino do Jarvas, então o botão
+tem a largura toda, 309 px), na Frente de Caixa, a comanda de R$ 15,00 (Batata Frita) deixava o botão verde do
+rodapé com 73,6 px e "Finalizar" e "comanda" em duas linhas, com "· R$ 15,00" separado à direita; igual com
+R$ 24,00, R$ 32,00 e R$ 37,00. Com R$ 7,00 ficava numa linha, mas sem o espaço antes do ponto: "Finalizar
+comanda· R$ 7,00".
+
+Conferido no código antes de mexer: o achado procede, pela causa que o reteste apontou. O botão
+(`.cart-panel__btn-finalizar`, em `src/features/pdv/desktop/CartPanel.jsx`) é `display: flex`, e o texto solto
+"Finalizar comanda" e o `<span>` do valor viravam itens do flex. O texto encolhia e quebrava, porque o valor
+(`white-space: nowrap`) e o F9 não encolhem; e o espaço do começo do `<span>` (`` ` · ${valor}` ``) sumia,
+porque espaço no começo de um item de flex é descartado. O estabelecimento do caixa no espelho (`qacaixa`)
+atende no balcão, por isso o botão do reteste era o verde cheio, com a fonte maior (`--fs-lg`, 17 px) e 56 px.
+
+Reproduzido no espelho local antes de mexer, com o build da base 7c502b1b: em 1400x900, 73,6 px e o texto do
+rótulo em duas linhas com R$ 15,00, R$ 24,00, R$ 37,00, R$ 1.234,56 e R$ 12.345,67, e 0 px entre o fim de
+"comanda" e o ponto com R$ 7,00 (com 4,7 px entre o ponto e o "R$"). Partia também em 1024x768 com qualquer
+total, até R$ 7,00, no balcão sem o sino e com ele (gerente, botão de 223 px); e no salão (`qacombos`, fonte
+de 15 px) com R$ 1.234,56 e R$ 12.345,67 em 1024x768 e com R$ 12.345,67 em 1400x900 (71 px). Sempre que o valor
+cabia numa linha, o ponto colava no rótulo, no balcão e no salão, até em 1920x1080.
+
+### Ajuste da revisão
+- **A marcação.** O rótulo e o valor moram agora numa linha comum, `.cart-panel__finalizar-linha`, que é um
+  item do flex do botão; o F9 fica ao lado, fora dela, como antes. Dentro da linha, o rótulo é um elemento
+  próprio, `.cart-panel__finalizar-rotulo` (a carteira e "Finalizar comanda", com `white-space: nowrap`);
+  quando há valor, vêm um espaço de texto e o valor, "· R$ 15,00", que começa pelo ponto. Numa linha comum o
+  espaço entre os dois é texto de verdade: aparece dos dois lados do ponto com qualquer total (4,7 px no balcão
+  e 4,2 px no salão, medidos dos dois lados), e é também o único lugar onde a linha pode quebrar.
+- **A decisão: quando o rótulo, o valor e o F9 não cabem numa linha, o valor sai do botão, inteiro.** Ele não
+  vai para uma segunda linha. Os motivos, pensando em quem cobra no ritmo do caixa: o botão fica com a mesma
+  altura com qualquer total (56 px no balcão e 48,5 px no salão, medidos), e o rodapé não pula enquanto o
+  caixa lança itens e o total cresce; é a lógica que o CSS já tinha para o sino ("o valor já está no Total da
+  comanda, logo acima"); o valor continua no "Total da comanda", grande e verde, logo acima do botão; e uma
+  segunda linha começaria por um ponto solto ("· R$ 15,00"). Como: a linha tem a altura de uma linha
+  (`height: 1lh`) e esconde o que passa dela (`overflow: hidden`); o valor, que não quebra, desce inteiro para a
+  segunda linha quando não cabe, e ela fica escondida; a largura mínima da linha é a do rótulo
+  (`min-width: min-content`), então o rótulo nunca é cortado. Nada é medido em px no código: a regra vale para
+  qualquer fonte e para o F9 que some no toque.
+- **O rótulo e o F9 nunca partem nem são cortados.** O rótulo não quebra e a linha não fica mais estreita que
+  ele; o F9 fica do tamanho do "F9" e fora da linha que esconde o valor.
+- **Com o sino** (gerente e admin, com o Jarvas do plano), a regra de antes continua: o botão abre 64 px para o
+  sino e o valor sai do botão. De 1024 a 1279 px o botão fica com 223 px (uns 197 px por dentro), e a carteira,
+  o rótulo do balcão e o F9 pedem uns 205 px: o rótulo partia (73,6 px, medido antes). Ali a carteira sai do
+  botão (`@media (max-width: 1279px)`, a mesma divisa em que o carrinho passa de 320 para 350 px em
+  `getSizes`), e "Finalizar comanda F9" cabe inteiro, no balcão e no salão. De 1280 px para cima a carteira
+  fica.
+- **No toque** o F9 some (a regra da `.gm-atalho`, em `PDVView.css`, que não mudou) e sobra lugar: no balcão em
+  1400x900, com toque, o R$ 15,00 volta a caber na linha.
+- **A carteira.** Na linha comum ela se apoiava na base do texto e subia uns 2 px; desceu `0.15em`, para o meio
+  do rótulo, onde o flex a deixava (0,5 px do meio do texto, contra 0,4 px antes).
+- **O nome do botão** continua começando por "Finalizar comanda" (os testes usam `/^Finalizar comanda/`) e
+  agora tem o espaço antes do ponto: "Finalizar comanda · R$ 15,00" (antes, no cálculo do Testing Library,
+  "Finalizar comanda· R$ 15,00"). Quando o valor está fora da linha, ele continua no nome e no `innerText` do
+  botão: o leitor de tela lê o que o botão cobra, e quem olha vê "Finalizar comanda F9". Por isso a conferência
+  pela tela mediu o que aparece pelo retângulo do valor contra a linha visível, e não só pelo `innerText`.
+- Só `CartPanel.jsx` e `CartPanel.css` mudaram. O Lançar pedido e o Confirmar da tela de pagamento ficaram como
+  estavam. O resto deste spec continua valendo como está: nenhuma seção anterior fala do desenho deste botão.
+
+### Critérios de aceite do reteste 4
+17. O botão Finalizar comanda tem o rótulo num elemento próprio, "Finalizar comanda", dentro da linha do
+    rótulo e do valor, e o F9 fora dessa linha, com R$ 7,00, R$ 15,00, R$ 24,00, R$ 32,00, R$ 37,00,
+    R$ 1.234,56 e R$ 12.345,67. Prova: `src/features/pdv/desktop/CartPanel.botaoFinalizar.test.jsx`, "o rótulo
+    fica inteiro num elemento só" (7 casos).
+18. O espaço antes do ponto é um texto " " entre o rótulo e o valor, e o valor começa pelo ponto ("· R$
+    15,00"), nos mesmos totais. Prova: o mesmo arquivo, "o espaço antes do ponto é texto entre o rótulo e o
+    valor" (7 casos).
+19. O nome acessível é "Finalizar comanda · R$ (total)", com o espaço dos dois lados do ponto e sem o F9; no
+    modo balcão, o mesmo; sem valor a cobrar, só "Finalizar comanda", sem ponto solto. Prova: o mesmo arquivo,
+    "o nome do botão continua Finalizar comanda" (7 casos), "no modo balcão a marcação é a mesma" e "sem valor a
+    cobrar".
+20. O CSS segura o desenho: o rótulo com `white-space: nowrap`; a linha com `height: 1lh`, `overflow: hidden` e
+    `min-width: min-content`; o valor com `nowrap` e, com o sino, `display: none`; e, com o sino de 1024 a 1279
+    px, a carteira com `display: none`. Prova: o mesmo arquivo, o bloco "CartPanel.css, o que segura o botão
+    Finalizar comanda numa linha" (4 testes).
+21. Pela tela, caixa em 1400x900 (balcão, sem o sino, botão de 309 px): com R$ 7,00 o botão mostra "Finalizar
+    comanda · R$ 7,00 F9" numa linha, com 4,7 px dos dois lados do ponto; com R$ 15,00, R$ 24,00, R$ 37,00,
+    R$ 1.234,56 e R$ 12.345,67 mostra "Finalizar comanda F9". Em todos, 56 px de altura, o texto do rótulo em
+    uma linha (os `getClientRects` do texto com um topo só), e o rótulo e o F9 inteiros dentro do botão. Prova:
+    a conferência pela tela, abaixo.
+22. Pela tela, caixa em 1024x768 (balcão, 287 px): "Finalizar comanda F9" de R$ 7,00 a R$ 12.345,67, 56 px, o
+    rótulo em uma linha. Prova: a mesma conferência.
+23. Pela tela, gerente e admin com o sino (o plano `avancado` do espelho tem o Jarvas): de 1024 a 1920 px,
+    "Finalizar comanda F9" em uma linha, sem o valor, com a mesma altura do botão sem o sino; em 1024x768, sem
+    a carteira. Prova: a mesma conferência.
+24. Pela tela, no salão (`qacombos`, 15 px, 48,5 px): o rótulo em uma linha em toda largura e todo total; o
+    valor aparece com os dois espaços quando cabe e sai inteiro quando não cabe (a tabela abaixo). Prova: a
+    mesma conferência.
+25. A altura do botão não muda com o total em nenhuma combinação medida: 56 px no balcão e 48,5 px no salão, com
+    e sem o sino, de 1024 a 1920 px, com mouse e com toque. Prova: a mesma conferência.
+26. No toque o F9 some e o rótulo continua inteiro; o valor volta quando cabe sem o F9 (R$ 15,00 no balcão em
+    1400x900). Prova: a mesma conferência.
+27. Nenhum texto novo de tela tem travessão nem emoji. Prova: `src/lib/travessaoGuard.test.js` e
+    `src/lib/emojiGuard.test.js` na suíte.
+
+### Edge cases do reteste 4
+- **Numa mesma tela, o valor pode aparecer com um total e sair com outro** (no balcão em 1280x800, aparece com
+  R$ 7,00 e sai com R$ 15,00). O botão não muda de altura nem de rótulo; só o "· R$ ..." entra ou sai, inteiro.
+  O total está sempre no "Total da comanda", logo acima.
+- **Total zero** (só itens de preço zero): o botão diz "Finalizar comanda", sem ponto, como antes.
+- **Botão desligado** (comanda sem item, ou salvando): a mesma marcação, com a borda de 1 px; o desenho não
+  muda.
+- **Fonte mais larga que a do espelho.** A regra do valor e a do rótulo não dependem da fonte. A da carteira
+  com o sino foi medida com Arial, a fonte do botão no Chromium do espelho (a carteira, o rótulo do balcão e o
+  F9 pedem 205 px, e uns 209 px em Inter, contra 197 px). Com uma fonte bem mais larga, como a DejaVu Sans
+  (175 px só o rótulo do balcão, contra 148 px em Arial), o rótulo e o F9 não cabem em 1024 px com o sino: o
+  rótulo continua inteiro, porque a linha não fica mais estreita que ele, e o F9 passaria da borda do botão.
+- **Navegador sem `1lh`** (Chrome anterior ao 109): a altura da linha é ignorada, e o valor que não cabe desce
+  para uma segunda linha, visível e inteiro; nada é cortado.
+- **Garçom:** no espelho, o login do garçom entra no `/palm` também no computador, e o `/palm` não usa este
+  botão (conferido: `garcom-caixa` e `garcom-combos` não chegam à Frente de Caixa). O botão do caixa sem o sino
+  vale para qualquer cargo sem o sino.
+- **Abaixo de 1024 px** (tablet, o carrinho com a largura toda): o botão fica mais largo que no computador, e a
+  mesma regra vale. Não foi medido.
+
+### Como foi conferido pela tela
+O build desta branch e o da base 7c502b1b, cada um com o Supabase local, servidos na porta 4175 (a 4173 não foi
+tocada), no Chromium do Playwright com `deviceScaleFactor` 1. Comandas de teste 91 a 96 foram inseridas no
+espelho nos estabelecimentos `qacaixa` (balcão) e `qacombos` (salão), com R$ 7,00, R$ 15,00, R$ 1.234,56,
+R$ 12.345,67, R$ 24,00 e R$ 37,00 (os produtos do espelho têm preço inteiro, e os centavos não sairiam deles),
+marcadas por `created_by` e apagadas no fim; nenhuma virou venda. Em cada caso, com a comanda aberta na Frente
+de Caixa, foram medidos: a altura e a largura do botão; o número de linhas do texto do rótulo (os topos
+diferentes dos `getClientRects` só do texto "Finalizar comanda"); se o rótulo e o F9 ficam inteiros dentro do
+botão; se o valor fica dentro da linha visível; a distância do fim de "comanda" ao ponto e do ponto ao "R$"; o
+`innerText`; se a carteira aparece; e um print do rodapé.
+
+- **Depois: 146 de 146 casos passam.** Balcão e salão; caixa (sem o sino) em 1024x768, 1280x800, 1366x768,
+  1400x900, 1440x900, 1600x900 e 1920x1080, com os quatro totais (e R$ 24,00 e R$ 37,00 em 1400x900); gerente
+  (com o sino) nas mesmas sete larguras; admin (com o sino) em 1024x768, 1440x900 e 1920x1080; com toque, caixa
+  em 1400x900 e gerente em 1024x768. O texto do rótulo em uma linha e inteiro em todos; 56 px em todo o balcão
+  e 48,5 px em todo o salão. O que o botão mostra, sem o sino (com o sino, sempre "Finalizar comanda F9"):
+
+  | Tela | Balcão, R$ 7,00 | Balcão, R$ 15,00 | Balcão, R$ 1.234,56 e R$ 12.345,67 | Salão, R$ 7,00 e R$ 15,00 | Salão, R$ 1.234,56 | Salão, R$ 12.345,67 |
+  |---|---|---|---|---|---|---|
+  | 1024x768 | sem o valor | sem o valor | sem o valor | só o R$ 7,00 | sem o valor | sem o valor |
+  | 1280x800, 1366x768, 1400x900 | com o valor | sem o valor | sem o valor | com o valor | com o valor | sem o valor |
+  | 1440x900, 1600x900 | com o valor | com o valor | sem o valor | com o valor | com o valor | com o valor |
+  | 1920x1080 | com o valor | com o valor | com o valor | com o valor | com o valor | com o valor |
+
+  "Com o valor" é "Finalizar comanda · R$ (total) F9" numa linha, com 4,7 px (balcão) ou 4,2 px (salão) dos dois
+  lados do ponto; "sem o valor" é "Finalizar comanda F9". Em 1400x900 no balcão, R$ 24,00 e R$ 37,00 ficam sem o
+  valor, como o R$ 15,00; no salão, com o valor.
+- **Antes (a base): 19 de 21 casos falham.** Balcão em 1400x900: R$ 7,00 numa linha com 0 px entre "comanda" e o
+  ponto; R$ 15,00, R$ 24,00, R$ 37,00, R$ 1.234,56 e R$ 12.345,67 com 73,6 px e o rótulo em duas linhas. Balcão
+  em 1024x768: 73,6 px e duas linhas com os quatro totais. Balcão em 1920x1080: numa linha, mas com 0 px antes do
+  ponto (R$ 7,00 e R$ 12.345,67). Gerente com o sino em 1024x768, no balcão: 73,6 px e duas linhas. Salão em
+  1024x768: 0 px antes do ponto com R$ 7,00 e R$ 15,00, e 71 px com duas linhas com R$ 1.234,56 e R$ 12.345,67;
+  salão em 1400x900: 0 px com R$ 1.234,56, e 71 px com duas linhas com R$ 12.345,67. Os dois que passavam são o
+  gerente em 1920x1080 (balcão) e em 1024x768 (salão), em que o valor já saía pelo sino e o rótulo cabia.
+- **Os prints e as medidas** ficaram na pasta da sessão, `qa/botao-r4/shots/` e `qa/botao-r4/medidas-*.json`
+  (apagáveis): o caso do reteste antes e depois (`antes2_qacaixa_caixa-caixa_1400x900_c92.png` e
+  `depois-shots_qacaixa_caixa-caixa_1400x900_c92.png`), o R$ 7,00 com os dois espaços
+  (`depois-balcao_qacaixa_caixa-caixa_1400x900_c91.png`), o balcão em 1024x768
+  (`depois-balcao_qacaixa_caixa-caixa_1024x768_c94.png`), o gerente com o sino em 1024x768 sem a carteira
+  (`depois-shots_qacaixa_gerente-caixa_1024x768_c92.png`), o salão em 1920x1080 com R$ 12.345,67
+  (`depois-salao_qacombos_caixa-combos_1920x1080_c94.png`) e o toque
+  (`depois-shots_qacaixa_caixa-caixa_1400x900-toque_c92.png`).
+
+### Vistos falhando antes da correção, pelo motivo certo
+A versão deste ajuste de `CartPanel.jsx` e `CartPanel.css` foi copiada para fora do repositório, a da base
+7c502b1b foi posta no lugar com `git show`, o arquivo de teste novo rodou e a cópia voltou (sem `git stash`): 25
+dos 27 testes falham.
+- "o rótulo fica inteiro num elemento só", 7 de 7: "o rótulo não tem elemento próprio: expected null not to be
+  null".
+- "o espaço antes do ponto é texto entre o rótulo e o valor", 7 de 7: "expected ' · R$ 15,00' to be '· R$
+  15,00'", e o mesmo com os outros totais.
+- "o nome do botão continua Finalizar comanda", 7 de 7: o nome era "Finalizar comanda· R$ 15,00", sem o espaço
+  antes do ponto, e o mesmo com os outros totais.
+- "no modo balcão a marcação é a mesma": sem o elemento do rótulo.
+- No bloco do CSS, 3 de 4: o rótulo sem `nowrap`, a linha sem `1lh`, `overflow` e `min-width`, e a carteira com
+  o sino (as regras não existiam).
+- Os 2 que passam antes e depois são os controles: "sem valor a cobrar" (o botão já não punha ponto sem valor)
+  e "o valor continua inteiro, e com o sino continua fora do botão" (as duas regras já existiam).
+
+### Resultado do build do reteste 4 (2026-12-25)
+- `npm run lint`: limpo.
+- `npm test`: 800 arquivos e 13092 testes passando, nenhum falhando (os guardas de travessão, de emoji e dos
+  rótulos dos manuais incluídos; o arquivo novo tem 27).
+- `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%`, que vem do ambiente).
+- Sem banco: sem migration e sem cenário, nada muda no banco.
+
+### Resíduos do reteste 4
+- **O valor escondido continua no `innerText` e no nome do botão.** É de propósito (o leitor de tela ouve o que
+  o botão cobra), mas quem conferir o botão pelo `innerText` vai ler o valor mesmo quando ele não aparece; o que
+  aparece se confere pelo retângulo do valor, como acima.
+- **No balcão, o valor quase só aparece em tela larga** (R$ 7,00 a partir de 1280 px, dois dígitos a partir de
+  1440 px, quatro ou mais só em 1920 px). Se o dono quiser o valor sempre dentro do botão no balcão, o caminho é
+  a segunda linha, que aqui ficou de fora para o botão não mudar de altura enquanto o caixa lança itens.
+- **Fonte muito larga em 1024 px com o sino** (edge cases acima): o F9 pode passar da borda; o rótulo fica
+  inteiro.
