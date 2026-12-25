@@ -175,7 +175,8 @@ describe("DeliveryReport", () => {
         onExportar={onExportar}
       />,
     );
-    await waitFor(() => expect(onExportar).toHaveBeenCalled());
+    // Enquanto lê, a exportação recebe null; o que vale é o último aviso com dados.
+    await waitFor(() => expect(onExportar.mock.calls.at(-1)?.[0]).toBeTruthy());
     const fora = onExportar.mock.calls.at(-1)[0];
     expect(fora.resumo.pedidos).toBe(0);
     expect(fora.comparacao.total).toBe(0);
@@ -279,5 +280,63 @@ describe("DeliveryReport, venda cancelada no caixa", () => {
     expect(listarVendasCanceladasDoDelivery).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     await waitFor(() => expect(kpi("Faturamento")).toBe("R$ 400,00"));
+  });
+});
+
+// Ajuste 1 da revisão da rodada 298: a tela já escondia a Operação com a
+// leitura falhando, mas a exportação continuava recebendo o resumo zerado, e o
+// PDF saía com "Delivery: 0 pedido(s)". Sem os números certos, quem chama
+// recebe null, e o exportDelivery não monta arquivo nenhum.
+describe("DeliveryReport, exportação sem número falso", () => {
+  const ENTREGUE_CANCELADA = {
+    id: "p4", numero: "261224-021", status: "entregue", total: 37, taxa_entrega: 5,
+    bairro: "Vila Nova", forma_pagamento: "pix",
+    created_at: "2026-09-01T15:00:00Z", updated_at: "2026-09-01T15:20:00Z",
+  };
+  const comDados = (fn) => fn.mock.calls.filter(([d]) => d != null);
+
+  beforeEach(() => {
+    listarPedidosDelivery.mockResolvedValue({ data: [...PEDIDOS, ENTREGUE_CANCELADA], error: null });
+    listarVendasCanceladasDoDelivery.mockResolvedValue({
+      data: [{ id: "dlv_x", delivery_pedido_id: "p4", total: 37, motivo_cancelamento: "Cliente devolveu" }],
+      error: null,
+    });
+  });
+
+  it("enquanto lê, a exportação não recebe o resumo vazio", async () => {
+    listarPedidosDelivery.mockReturnValue(new Promise(() => {}));
+    const onExportar = vi.fn();
+    render(<DeliveryReport vendas={VENDAS} {...PROPS} onExportar={onExportar} />);
+    expect(screen.getByText(/carregando o movimento do delivery/i)).toBeInTheDocument();
+    expect(onExportar).toHaveBeenCalledWith(null);
+    expect(comDados(onExportar)).toEqual([]);
+  });
+
+  it("sem conseguir ler as vendas canceladas, a exportação recebe null, e não zeros", async () => {
+    listarVendasCanceladasDoDelivery.mockResolvedValue({ data: [], error: { message: "boom" } });
+    const onExportar = vi.fn();
+    render(<DeliveryReport vendas={VENDAS} {...PROPS} onExportar={onExportar} />);
+    expect(await screen.findByText(/não foi possível conferir as vendas canceladas/i)).toBeInTheDocument();
+    expect(onExportar.mock.calls.at(-1)[0]).toBeNull();
+    expect(comDados(onExportar)).toEqual([]);
+  });
+
+  it("sem conseguir ler os pedidos, também", async () => {
+    listarPedidosDelivery.mockResolvedValue({ data: [], error: { message: "boom" } });
+    const onExportar = vi.fn();
+    render(<DeliveryReport vendas={VENDAS} {...PROPS} onExportar={onExportar} />);
+    expect(await screen.findByText(/não foi possível carregar os pedidos de delivery/i)).toBeInTheDocument();
+    expect(onExportar.mock.calls.at(-1)[0]).toBeNull();
+    expect(comDados(onExportar)).toEqual([]);
+  });
+
+  it("Tentar de novo que dá certo devolve à exportação os números sem a venda cancelada", async () => {
+    listarVendasCanceladasDoDelivery.mockResolvedValueOnce({ data: [], error: { message: "boom" } });
+    const onExportar = vi.fn();
+    render(<DeliveryReport vendas={VENDAS} {...PROPS} onExportar={onExportar} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(onExportar.mock.calls.at(-1)[0]?.resumo.faturamento).toBe(400));
+    // Nenhum aviso com dados saiu antes da leitura dar certo.
+    expect(comDados(onExportar).every(([d]) => d.resumo.faturamento === 400)).toBe(true);
   });
 });

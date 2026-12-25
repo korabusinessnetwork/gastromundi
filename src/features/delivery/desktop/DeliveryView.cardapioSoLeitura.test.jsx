@@ -55,7 +55,9 @@ const COMBO = {
   item_principal_id: 1, combo_produtos: [], combo_subprodutos: [],
 };
 
-const AVISO = "Só a gerência muda o cardápio online. Aqui você vê o que está no site.";
+// A aba lista também o que está fora do site (chave desligada), então o aviso
+// não diz "o que está no site" (ajuste 1 da revisão da rodada 298).
+const AVISO = "Só a gerência muda o cardápio online. Aqui você confere o cardápio do delivery.";
 
 async function abrirCardapio(currentUser) {
   setAppMock({ currentUser, products: PRODUTOS });
@@ -65,6 +67,14 @@ async function abrirCardapio(currentUser) {
 }
 const card = (nome) => screen.getByText(nome, { selector: ".delivery-view__card-nome" }).closest(".delivery-view__card");
 const chave = (nome) => within(card(nome)).getByRole("switch");
+// Tudo o que a aba escreve para quem olha: o texto e os title e aria-label.
+const textosDaAba = () => {
+  const area = document.querySelector(".delivery-view__area");
+  const atributos = [...area.querySelectorAll("[title], [aria-label]")]
+    .flatMap((n) => [n.getAttribute("title"), n.getAttribute("aria-label")])
+    .filter(Boolean);
+  return [area.textContent, ...atributos];
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -117,5 +127,33 @@ describe("DeliveryView, o cardápio que o caixa só confere", () => {
     const c = await waitFor(() => card("Combo Salada"));
     expect(within(c).getByRole("switch")).toHaveAttribute("title", "Está no cardápio online. Clique para tirar do ar só do site.");
     expect(screen.getByText(/Use a chave para tirar um combo só do site/)).toBeInTheDocument();
+  });
+
+  // Ajuste 1 da revisão: o produto sem descrição dizia "clique em editar para
+  // caprichar" também para o caixa, que não tem o botão Editar.
+  it("nenhum texto da aba convida o caixa a clicar, nem o do produto sem descrição", async () => {
+    await abrirCardapio(usuario("caixa", { produtos: true }));
+    await waitFor(() => card("Combo Salada"));
+    expect(within(card("X-Burger")).getByText("Sem descrição.")).toBeInTheDocument();
+    expect(within(card("X-Burger")).queryByRole("button", { name: /editar/i })).toBeNull();
+    for (const texto of textosDaAba()) {
+      expect(texto).not.toMatch(/clique/i);
+    }
+  });
+
+  it("com o cardápio vazio, o caixa não é mandado a clicar num botão que não tem", async () => {
+    listarProdutosDelivery.mockResolvedValue({ data: [], error: null });
+    await abrirCardapio(usuario("caixa", { produtos: true }));
+    expect(await screen.findByText("Nenhum produto no delivery ainda")).toBeInTheDocument();
+    expect(screen.getByText("A gerência ainda não pôs produtos no cardápio online.")).toBeInTheDocument();
+    for (const texto of textosDaAba()) {
+      expect(texto).not.toMatch(/clique|use .Importar/i);
+    }
+  });
+
+  it("para a gerência, o produto sem descrição segue chamando para editar", async () => {
+    await abrirCardapio(usuario("gerente", { produtos: true }));
+    await waitFor(() => card("X-Burger"));
+    expect(within(card("X-Burger")).getByText("Sem descrição, clique em editar para caprichar.")).toBeInTheDocument();
   });
 });

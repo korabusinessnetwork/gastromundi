@@ -70,7 +70,9 @@ export default function CardProduto({ item, situacao, isAdmin, ehAddon, onEditar
             <div className="delivery-view__card-desc">{item.descricao}</div>
           ) : (
             <div className="delivery-view__card-desc delivery-view__card-desc--vazia">
-              Sem descrição, clique em editar para caprichar.
+              {/* Só a gerência tem o Editar: para quem só confere, o convite
+                  a clicar seria para um botão que não existe. */}
+              {isAdmin ? "Sem descrição, clique em editar para caprichar." : "Sem descrição."}
             </div>
           )}
         </div>

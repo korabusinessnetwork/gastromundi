@@ -181,7 +181,7 @@ export const MANUAIS = [
           "Com a chave ligada, o cartão avisa quando o cliente não vê o item e diz por quê: desabilitado no PDV, acabou na cozinha, sem preço, ou, no combo, o produto ou o subproduto que está desativado. O alto da tela conta só o que o cliente vê, e logo depois de mexer numa chave mostra que está conferindo o cardápio online.",
           "Para tirar de vez, toque na lixeira e confirme em “Confirmar remoção”.",
         ],
-        dica: "Só o Gerente e o Administrador mexem no cardápio do delivery. Quem mais abrir a aba “Cardápio” vê o que está no site, com o aviso “Só a gerência muda o cardápio online”, e a chave fica travada.",
+        dica: "Só o Gerente e o Administrador mexem no cardápio do delivery. Quem mais abrir a aba “Cardápio” confere o cardápio do delivery, com o aviso “Só a gerência muda o cardápio online”, e a chave fica travada.",
       },
     ],
   },
@@ -235,7 +235,7 @@ export const MANUAIS = [
         titulo: "Pagar",
         passos: [
           "Toque em “Pagamento” e escolha o período em “De” e “Até”.",
-          "A tabela mostra as entregas de cada um e o valor “A pagar”. As corridas ainda na rua não entram, e o pedido de retirada também não, mesmo que um entregador tenha sido escolhido nele antes.",
+          "A tabela mostra as entregas de cada um e o valor “A pagar”. As corridas ainda na rua não entram, e o pedido de retirada também não, mesmo que um entregador tenha sido escolhido nele antes. Se essa corrida já tinha sido paga, a retirada do caixa daquele pagamento continua lá, mas o valor não aparece mais como pago na tabela.",
           "Toque em “Pagar” e confirme em “Confirmar”. O valor sai do caixa como uma retirada.",
         ],
         dica: "Para pagar, o caixa precisa estar aberto e ter dinheiro suficiente na gaveta. Só o Gerente e o Administrador pagam.",

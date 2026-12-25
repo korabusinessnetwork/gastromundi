@@ -70,7 +70,7 @@ export default function AbaCardapio({
           (rodada 298, reteste do QA). */}
       {!isAdmin && (
         <div className="delivery-view__aviso delivery-view__aviso--info delivery-view__aviso--espacado" role="note">
-          <LuLock size={14} className="gm-icone-texto" aria-hidden="true" /> Só a gerência muda o cardápio online. Aqui você vê o que está no site.
+          <LuLock size={14} className="gm-icone-texto" aria-hidden="true" /> Só a gerência muda o cardápio online. Aqui você confere o cardápio do delivery.
         </div>
       )}
 
@@ -156,9 +156,12 @@ export default function AbaCardapio({
           <div className="delivery-view__vazio-emoji"><LuBike aria-hidden="true" /></div>
           <div className="delivery-view__vazio-titulo">Nenhum produto no delivery ainda</div>
           <div className="delivery-view__vazio-desc">
-            {ehAddon
-              ? "Use “Importar cardápio do PDV” acima para trazer seus produtos."
-              : "Clique em “Novo produto” para começar seu cardápio online."}
+            {/* Os botões de importar e de produto novo são só da gerência. */}
+            {!isAdmin
+              ? "A gerência ainda não pôs produtos no cardápio online."
+              : ehAddon
+                ? "Use “Importar cardápio do PDV” acima para trazer seus produtos."
+                : "Clique em “Novo produto” para começar seu cardápio online."}
           </div>
         </div>
       ) : (

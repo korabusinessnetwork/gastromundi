@@ -97,9 +97,16 @@ export default function DeliveryReport({ vendas, periodo, customInicio, customFi
   const foraPorVendaCancelada = operacao.vendasCanceladas.length;
 
   // Quem chama monta o PDF/planilha: aqui só entregamos as linhas prontas.
+  // Lendo, ou com a leitura falhando, não há número certo do delivery: null faz
+  // a exportação não montar arquivo, em vez de sair com o resumo zerado
+  // (ajuste 1 da revisão da rodada 298).
   useEffect(() => {
+    if (carregando || erro) {
+      onExportar?.(null);
+      return;
+    }
     onExportar?.({ comparacao, resumo, bairros, pagamentos, tempoMedio });
-  }, [onExportar, comparacao, resumo, bairros, pagamentos, tempoMedio]);
+  }, [onExportar, carregando, erro, comparacao, resumo, bairros, pagamentos, tempoMedio]);
 
   if (carregando) {
     return <div className="delivery-report__estado">Carregando o movimento do delivery...</div>;

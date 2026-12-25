@@ -18,8 +18,10 @@
 --   5. o servidor (fora do app) segue passando direto, e o gatilho do painel
 --      continua barrando o que barrava;
 --   6. a migration não pede delivery_pedidos: aplica com uma gravação do painel
---      aberta na tabela, sem esperar, e não segura trava nenhuma nela.
--- A 20270414 aplicar duas vezes é conferido no fim do rodar.sh.
+--      aberta na tabela, sem esperar, e não segura trava nenhuma nela. É também
+--      a reaplicação que vale nesta rodada: o banco já vem montado com a
+--      20270414, e o bloco 6 a aplica de novo por cima, sem erro. Pôr a
+--      20270414 na lista de reaplicação do fim do rodar.sh é do integrador.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
 
@@ -192,7 +194,7 @@ SELECT teste.conferir((SELECT count(*) > 0 FROM pg_locks l JOIN pg_stat_activity
 BEGIN;
 SET LOCAL lock_timeout = '2s';
 \i :raiz/supabase/migrations/20270414_retirada_sem_entregador.sql
-SELECT teste.conferir(true, '175.6 a migration aplica com a gravação aberta, sem esperar por ela');
+SELECT teste.conferir(true, '175.6 a migration aplica de novo, por cima do banco já montado com ela, com a gravação aberta e sem esperar por ela');
 SELECT teste.conferir((SELECT count(*) = 0 FROM pg_locks
                         WHERE pid = pg_backend_pid() AND relation IN ('public.delivery_pedidos'::regclass, 'public.delivery_pedido_itens'::regclass)),
   '175.6 e não segura trava em delivery_pedidos nem nos itens: o site e o caixa não ficam na fila atrás dela');

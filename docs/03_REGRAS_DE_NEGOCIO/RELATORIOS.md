@@ -97,7 +97,12 @@ Regras:
   de fora até carregar." em vez de somar o que foi desfeito; sem conseguir ler os pedidos, "Não
   foi possível carregar os pedidos de delivery agora.". Nos dois casos, a Operação do delivery,
   os Bairros e Como o delivery paga ficam escondidos (nem zerados), o quadro "Delivery x Frente
-  de caixa" continua, porque vem das vendas, e o botão "Tentar de novo" relê tudo.
+  de caixa" continua, porque vem das vendas, e o botão "Tentar de novo" relê tudo. Com a
+  leitura falhando, e enquanto a aba lê, a exportação também não sai com zeros: a aba não
+  entrega números a ela, e o PDF e o Excel não geram arquivo até a leitura dar certo (ajuste 1
+  da revisão da rodada 298). Os dois botões continuam com cara de disponíveis, sem dizer por
+  quê, e o arquivo exportado não leva a linha "Fora destas contas" (resíduos: a barra e a
+  montagem do arquivo ficam em `RelatorioView.jsx` e `useRelatorios.js`).
 - **O Histórico de ações mostra o delivery pelo nome.** A troca de etapa do pedido
   (`delivery:status`) e as outras ações que começam com `delivery:` aparecem como
   "Delivery" na coluna do tipo, e o filtro ganhou o chip "Delivery", que mostra só elas. A

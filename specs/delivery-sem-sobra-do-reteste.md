@@ -39,8 +39,9 @@ correção.
    `useRelatorios.js` não mudou.
 4. **(menor) Cardápio do delivery só para ver, explicado.** Com a permissão de produtos e sem ser gerente
    ou admin, o caixa abria a aba Cardápio com a chave travada e o texto ao passar o mouse dizendo "Clique
-   para tirar do ar". Agora a aba mostra "Só a gerência muda o cardápio online. Aqui você vê o que está no
-   site.", e o texto da chave diz de quem é a decisão, sem "Clique": "Está no cardápio online. Só a gerência
+   para tirar do ar". Agora a aba mostra "Só a gerência muda o cardápio online. Aqui você confere o cardápio
+   do delivery." (texto do ajuste 1; o rascunho dizia "Aqui você vê o que está no site.", mas a aba lista
+   também o que está fora do site), e o texto da chave diz de quem é a decisão, sem "Clique": "Está no cardápio online. Só a gerência
    tira do ar." (produto), "Está no cardápio online. Só a gerência tira do site." (combo), "Fora do cardápio
    online. Só a gerência volta a oferecer." e, ligado e fora da vitrine, o motivo seguido de "Só a gerência
    muda esta chave." Na seção de combos, a explicação "Use a chave para tirar um combo..." vira "Só a
@@ -126,8 +127,9 @@ pagamento) e manual dos relatórios (filtro Delivery e a linha "Fora destas cont
 - `src/features/relatorios/desktop/apoio.jsx` e o teste; `AbaLogs.jsx`; teste novo
   `AbaLogs.delivery.test.jsx`.
 - `supabase/migrations/20270414_retirada_sem_entregador.sql` e
-  `scripts/cenarios-banco/175-retirada-sem-entregador.sql` (novos); `scripts/cenarios-banco/rodar.sh`, só a
-  migration nova no fim da lista de reaplicação.
+  `scripts/cenarios-banco/175-retirada-sem-entregador.sql` (novos). O `scripts/cenarios-banco/rodar.sh` é do
+  integrador e não muda nesta rodada (o ajuste 1 desfez a linha que o rascunho tinha trocado): a 20270414
+  entra no fim da lista de reaplicação na integração.
 - `docs/03_REGRAS_DE_NEGOCIO/DELIVERY.md`, `docs/03_REGRAS_DE_NEGOCIO/RELATORIOS.md`,
   `src/features/manuais/conteudo/delivery.js` e `relatorios.js`.
 
@@ -161,8 +163,9 @@ pagamento) e manual dos relatórios (filtro Delivery e a linha "Fora destas cont
 10. O servidor passa direto; a função segue sem SECURITY DEFINER, fechada ao app, e o gatilho é o mesmo.
     **Prova:** cenário 175, bloco 5, e `deliverySegurancaPedidoSqlGuard.test.js`.
 11. A migration aplica com uma gravação do painel aberta em `delivery_pedidos`, sem esperar, sem segurar
-    trava na tabela, e aplica duas vezes sem erro. **Prova:** cenário 175, bloco 6, e a reaplicação no fim
-    do `rodar.sh`.
+    trava na tabela, e aplica duas vezes sem erro. **Prova:** cenário 175, bloco 6, que aplica a migration de
+    novo por cima do banco já montado com ela (o `montar.sh` aplica todas as migrations antes dos cenários).
+    A reaplicação no fim do `rodar.sh` fica com o integrador (ajuste 1).
 12. O Histórico de ações mostra "Delivery" na linha de `delivery:status`, e o chip "Delivery" filtra só o
     delivery; "Todos" volta a mostrar tudo. **Prova:** `apoio.test.jsx`, "tipoLog do delivery", e
     `AbaLogs.delivery.test.jsx`.
@@ -183,8 +186,11 @@ pagamento) e manual dos relatórios (filtro Delivery e a linha "Fora destas cont
   separação só tira o entregue com venda cancelada.
 - **Nenhum pedido entregue lido:** a leitura das vendas não vai ao banco (lista vazia), e a linha "Fora destas
   contas" não aparece. Com entregues só fora do período, a linha também não aparece.
-- **Retirada antiga já paga ao entregador:** o app não a conta mais em A pagar; o histórico de pagamento já
-  feito não muda.
+- **Retirada antiga já paga ao entregador:** o app não a conta mais em nada do Pagamento: ela sai de A pagar,
+  e sai também do valor pago e do Total da tela (`calcularFechamento` pula a retirada antes de somar). O
+  carimbo `entregador_pago_em` no pedido e a retirada do caixa feita naquele pagamento ("Pagamento entregador
+  X, 4 entregas") ficam como foram gravados. Num período com esse caso, o pago da tela fica menor que o
+  dinheiro que saiu do caixa (texto corrigido no ajuste 1; a outra saída está nos resíduos).
 - **App antigo depois da migration** (ordem errada): o seletor ainda aparece na retirada e, ao escolher, o
   caixa lê "Não foi possível atribuir o entregador. Tente novamente.", sem gravar nada.
 - **Pedido sem `tipo_entrega`** (anterior à coluna): é entrega, como sempre foi (a coluna nasceu com
@@ -250,7 +256,8 @@ tema em 280 e 240 px; por isso o grupo divide só o espaço que sobra.
   novo"). Os outros 4 prendem o que não pode mudar e passam antes e depois: a entrega mantém o seletor e a
   regra, "Voltar" desfaz a confirmação, e a gerência continua com a chave que convida a mexer.
 - **Cenário 175:** 27 conferências passando, com o bloco 1 mostrando o defeito com o gatilho de antes; a
-  20270414 aplica de novo sem erro no fim do `rodar.sh`.
+  20270414 aplicava de novo sem erro no fim do `rodar.sh`, com a linha que o ajuste 1 desfez (agora a
+  reaplicação desta rodada é a do bloco 6).
 - **Lint e build** limpos.
 - **Suíte completa:** 742 arquivos e 12120 testes passando. Com a máquina carregada por outras sessões, o
   `manuaisRotulosGuard` (que não é desta rodada) passou do limite de 5 s duas vezes; sozinho ele leva de 3,3 a
@@ -264,15 +271,111 @@ tema em 280 e 240 px; por isso o grupo divide só o espaço que sobra.
 - **A planilha exportada do Histórico de ações** leva o `action_type` cru (`useRelatorios.js`, na montagem
   das linhas da exportação), fora do trecho que esta rodada podia mexer.
 - **Complementos e Entrega e taxas** também ficam travadas para quem não é da gerência sem dizer por quê.
-- **A exportação da aba Delivery com a leitura falhando** ainda leva a Operação zerada na planilha e no PDF
-  (a tela já esconde): a montagem é `exportDelivery` em `useRelatorios.js`, fora do trecho que esta rodada
-  podia mexer. Pedir a exportação nesse momento é raro, porque a tela mostra o erro e "Tentar de novo".
+- **A exportação da aba Delivery com a leitura falhando** já não sai com zeros (ajuste 1: a aba entrega
+  `null` à exportação enquanto lê e enquanto a leitura falha, e o `exportDelivery` não monta arquivo). Fica
+  de resíduo: os botões "PDF" e "Excel" continuam com cara de disponíveis e, tocados nesse momento, não fazem
+  nada nem dizem por quê. O `ExportBar` já aceita `desabilitado` e `dica`; falta `RelatorioView.jsx` passar
+  isso na aba Delivery, com um estado (hoje o dado fica num `useRef` de `useRelatorios.js`, que não redesenha
+  a tela). Os dois arquivos estão fora do território desta rodada.
+- **O PDF e a planilha da aba Delivery não dizem quantos pedidos ficaram fora** por venda cancelada: o
+  arquivo mostra menos pedidos que o Delivery sem a linha "Fora destas contas". A montagem está em
+  `exportDelivery` (`useRelatorios.js`), fora do território; os números já existem em `operacaoDoDelivery`
+  (`vendasCanceladas.length` e `valorVendasCanceladas`), e basta a aba passá-los junto quando a montagem os
+  usar.
+- **Retirada antiga já paga e o valor pago da tela.** Com a retirada fora de `calcularFechamento`, a corrida
+  antiga que já foi paga sai do valor pago e do Total, e a retirada do caixa daquele pagamento continua lá
+  (caso de borda corrigido no ajuste 1). A outra saída, se o dono preferir que o pago da tela bata sempre com
+  o dinheiro que saiu, é continuar contando em Entregues, Total e pago só a retirada antiga já paga, e nunca
+  a não paga (A pagar e o botão Pagar seguem sem ela). Fica para o dono decidir; o caso só existe em retirada
+  que teve entregador escolhido antes desta rodada e foi paga.
 - **Retiradas antigas com entregador gravado** continuam no banco; o app as ignora, e a consulta de leitura
   está no cabeçalho da migration.
-- **Para o integrador:** `supabase/schema.sql` e os tipos do banco não mudam (só o corpo de uma função). A
-  migration 20270414 entrou no fim da lista de reaplicação do `rodar.sh`. A nota de atualização desta rodada
+- **Para o integrador:** `supabase/schema.sql` e os tipos do banco não mudam (só o corpo de uma função).
+  `20270414_retirada_sem_entregador` entra no fim da lista de reaplicação do `rodar.sh` (esta rodada não
+  mexe no arquivo, que é do integrador). A nota de atualização desta rodada
   fica para a integração: "No Delivery, o pedido de retirada não tem mais entregador nem corrida, a
   confirmação de cancelar cabe no cartão e o cardápio diz quando só a gerência pode mudar. No Relatório, a
   aba Delivery deixa de fora o pedido com a venda cancelada no caixa, e o Histórico de ações mostra o
   delivery pelo nome, com filtro próprio."
 - **A migration 20270414** fica para o dono aplicar, depois do deploy.
+
+## Ajuste 1 da revisão
+A revisão independente da rodada 298 pediu um ponto obrigatório e três menores. Os quatro foram conferidos
+no código e confirmados; nenhum discordado.
+
+1. **(obrigatório) `scripts/cenarios-banco/rodar.sh` volta ao que está em 753833a3.** O rascunho tinha
+   trocado a linha da lista de reaplicação para pôr a 20270414 no fim, e o arquivo é do integrador: a linha é
+   uma só, todas as rodadas com migration a editam, e o merge com as rodadas 299, 300 e a integração dava
+   conflito certo. A reaplicação que vale nesta rodada é a do bloco 6 do cenário 175: o `montar.sh` já monta
+   o banco com a 20270414 (aplica todas as migrations), e o bloco 6 a aplica de novo por cima, com
+   `ON_ERROR_STOP`, com uma gravação do painel aberta e sem esperar. O cabeçalho do cenário 175 e o texto da
+   conferência 175.6 passam a dizer isso, o critério 11 também, e os resíduos dizem ao integrador:
+   "`20270414_retirada_sem_entregador` entra no fim da lista de reaplicação do `rodar.sh`".
+2. **(menor) A exportação da aba Delivery não sai com números falsos.** Com a leitura dos pedidos ou das
+   vendas canceladas falhando, a tela já escondia a Operação, mas o `useEffect` continuava passando a
+   `onExportar` o resumo zerado, e o PDF saía com "Delivery: 0 pedido(s), 0 cancelado(s) · Taxas: R$ 0,00",
+   sem bairros nem formas de pagamento. O mesmo acontecia enquanto a aba lia. Agora, enquanto lê e enquanto
+   a leitura falha, `DeliveryReport` chama `onExportar(null)`, e o `exportDelivery` (que já sai sem fazer
+   nada quando não recebe dados) não monta arquivo. Dando certo o "Tentar de novo", a exportação volta a
+   receber os números sem a venda cancelada. Desligar os botões com uma dica e pôr a linha "Fora destas
+   contas" no arquivo ficam nos resíduos (`RelatorioView.jsx` e `useRelatorios.js`, fora do território).
+3. **(menor) O spec e o `DELIVERY.md` dizem o que o código faz.**
+   (a) O caso de borda da retirada antiga já paga dizia que "o histórico de pagamento já feito não muda".
+   Não é o que a tela mostra: `calcularFechamento` pula a retirada antes de somar, então a corrida antiga
+   já paga sai também do valor pago e do Total, enquanto a retirada do caixa "Pagamento entregador X, 4
+   entregas" fica no caixa. O texto do spec, do `DELIVERY.md` e do manual do Pagamento passa a dizer isso. A
+   outra saída (continuar contando só a retirada antiga já paga) muda a regra e fica para o dono, nos
+   resíduos; o ajuste seguiu a correção principal pedida, que é a do texto.
+   (b) O `DELIVERY.md` dizia que a retirada antiga anda "porque o gatilho só recusa quando as duas colunas
+   mudam". O gatilho recusa quando o entregador ou o valor da corrida mudam e um deles fica preenchido
+   (cenário 175, blocos 2 e 4, que recusam "só com o entregador", "só com a corrida" e `entregador_id = NULL`
+   sozinho). A frase passa a ser essa, com "mudar a etapa, marcar como paga e tirar os dois passam".
+4. **(menor) O cardápio que o caixa só confere não convida a clicar em nada.** O produto sem descrição dizia
+   "Sem descrição, clique em editar para caprichar." também para quem não é da gerência, que não tem o
+   Editar; agora diz "Sem descrição.", e a gerência segue lendo o convite. O aviso da aba trocou "Aqui você vê
+   o que está no site." por "Aqui você confere o cardápio do delivery.", porque a aba lista também o que está
+   fora do site. Na mesma aba, o cardápio vazio mandava o caixa tocar em "Novo produto" ou em "Importar
+   cardápio do PDV", botões que ele não tem; agora diz "A gerência ainda não pôs produtos no cardápio online."
+   (achado na conferência do critério novo, que olha todos os textos da aba). A dica do manual do cardápio
+   acompanha o aviso novo.
+
+### Critérios novos
+16. O `scripts/cenarios-banco/rodar.sh` é igual ao de 753833a3. **Prova:** `git diff 753833a3 --
+    scripts/cenarios-banco/rodar.sh` vazio.
+17. Enquanto a aba Delivery lê, e com a leitura dos pedidos ou das vendas canceladas falhando, a exportação
+    recebe `null`, e nenhum aviso com o resumo zerado sai; com o "Tentar de novo" dando certo, ela recebe os
+    números sem a venda cancelada, e só eles. **Prova:** `DeliveryReport.test.jsx`, "DeliveryReport,
+    exportação sem número falso".
+18. Para o caixa com a permissão de produtos, nenhum texto da aba Cardápio (o texto da tela e os `title` e
+    `aria-label`) tem "clique": o produto sem descrição diz "Sem descrição.", o aviso diz "Só a gerência
+    muda o cardápio online. Aqui você confere o cardápio do delivery.", e o cardápio vazio diz "A gerência
+    ainda não pôs produtos no cardápio online."; a gerência segue com "Sem descrição, clique em editar para
+    caprichar.". **Prova:** `DeliveryView.cardapioSoLeitura.test.jsx`.
+19. O cenário 175 continua passando inteiro, com a conferência 175.6 dizendo que a migration aplica de novo
+    por cima do banco já montado com ela. **Prova:** `npm run cenarios-banco`.
+20. O spec, o `DELIVERY.md`, o `RELATORIOS.md` e os manuais dizem o que o código faz sobre a retirada antiga
+    já paga, sobre quando o gatilho recusa e sobre a exportação com a leitura falhando. **Prova:** leitura
+    contra `calcularFechamento`, o corpo da 20270414 e o cenário 175; os testes de conteúdo dos manuais.
+
+### Por que a tela continua intuitiva
+- Quem só confere o cardápio não lê convite para um botão que não tem, nem no cartão, nem no cardápio vazio.
+- O aviso da aba diz o que a pessoa faz ali (conferir), sem prometer que tudo o que aparece está no site.
+- O arquivo exportado nunca mostra zero como se fosse verdade; a tela já diz o que faltou e oferece "Tentar
+  de novo".
+
+### Resultado do ajuste 1
+- **Testes novos: 7.** Seis vistos falhando antes da correção, pelo motivo certo: os quatro da exportação
+  (a aba passava o resumo zerado, e não `null`, ao ler e com as duas leituras falhando, e um aviso com
+  faturamento zero saía antes do "Tentar de novo" dar certo), o do produto sem descrição ("Sem descrição."
+  não existia; o texto era o convite a clicar) e o do cardápio vazio (a frase da gerência não existia). O
+  sétimo prende o que não pode mudar e passa antes e depois: a gerência segue com o convite a editar. O teste
+  do aviso da aba mudou de frase e falhou antes pelo mesmo motivo. O teste "o recorte por período vale para
+  as vendas e para os pedidos" passou a esperar o último aviso com dados, porque o primeiro agora é `null`.
+- **Lint e build** limpos.
+- **Suíte completa:** 742 arquivos e 12127 testes passando (12120 da rodada mais os 7 novos).
+- **Cenários completos:** 3148 conferências, nenhuma falha, numa pasta e porta próprias desta volta
+  (`/var/lib/postgresql/gm-cen-r298-aj1`, porta 55981; o Postgres foi parado e a pasta apagada no fim). São
+  as 3149 da rodada menos a reaplicação da 20270414 no fim do `rodar.sh`, que saiu com a linha devolvida ao
+  integrador; as 27 do cenário 175 passam, com a 175.6 aplicando a migration de novo por cima do banco já
+  montado com ela.
+- **Fora do território:** nada. O `rodar.sh` voltou a ser igual ao da base.
