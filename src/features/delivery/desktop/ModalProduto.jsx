@@ -15,6 +15,7 @@ import NovoGrupoExtrasInline from "@/features/delivery/desktop/NovoGrupoExtrasIn
 import { srcDaFoto } from "@/features/delivery/regras/fotoDoDelivery";
 import { fraseDoSalvarDoProduto } from "@/features/delivery/regras/fraseDoProdutoDoDelivery";
 import { conferirCadastrosSemResposta, idsDosProdutos } from "@/features/cardapio/regras/cadastroSemResposta";
+import { arredondarPreco } from "@/features/cardapio/regras/arredondarPreco";
 import { fraseDaRecusa } from "@/features/cardapio/regras/recusaDeAcesso";
 import { useRelerProdutos } from "@/features/cardapio/hooks/useRelerProdutos";
 import { isErroDeRede } from "@/lib/offline/rede";
@@ -188,11 +189,14 @@ export default function ModalProduto({
 
   const salvar = async () => {
     if (salvando) return;
-    // Quem cria o produto precisa de nome+preço.
+    // Quem cria o produto precisa de nome+preço. O preço vai com duas casas, como
+    // o banco grava (numeric(12,2), meio para longe do zero sobre o texto decimal):
+    // é esse o preço tentado que a conferência do cadastro sem resposta compara, e
+    // "0.004" seria gravado zerado (ajuste 3 da integração da rodada 298).
+    const precoGravado = arredondarPreco(preco);
     if (criaProduto) {
       if (!nome.trim()) return setErro("Informe o nome do produto.");
-      const p = parseFloat(String(preco).replace(",", "."));
-      if (isNaN(p) || p <= 0) return setErro("Preço deve ser maior que zero.");
+      if (!(precoGravado > 0)) return setErro("Preço deve ser maior que zero.");
     }
     setSalvando(true);
     setErro("");
@@ -214,7 +218,7 @@ export default function ModalProduto({
     if (criaProduto) {
       const payload = {
         name: nome.trim().toUpperCase(),
-        price: parseFloat(String(preco).replace(",", ".")),
+        price: precoGravado,
         category: categoria.trim() || "Delivery",
       };
       let listaAntes = products;

@@ -455,7 +455,9 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   produto ou o combo que está sendo montado: a linha fica, a tela guarda quais produtos estavam na lista deste aparelho
   antes do cadastro, e a lista é relida na hora (ou quando a internet volta). Se a lista relida tem um produto que não
   estava nela antes, com o mesmo nome, a mesma categoria e o mesmo preço tentados, ele é o cadastro que ficou sem
-  resposta: entra no grupo e a linha sai, sem cadastrar de novo. Isso vale também para o que entra como Insumo
+  resposta: entra no grupo e a linha sai, sem cadastrar de novo. O preço vai para o banco com duas casas, arredondado
+  como o banco grava (meio para longe do zero: 1,005 vira 1,01), e é esse o preço tentado; o preço que arredonda para
+  zero conta como sem preço. Isso vale também para o que entra como Insumo
   ("Vender também avulso" desligado), que a busca do grupo não mostra. Sem a lista relida, a tela diz "Sem internet,
   não deu para saber se o cadastro foi gravado. Quando a internet voltar, toque em Cadastrar: se ele já foi gravado,
   entra no grupo sem repetir." e, no produto de cardápio, "Se cancelar, procure o nome na busca do grupo antes de
@@ -468,7 +470,14 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   isso espera o "Cadastrar" (a releitura sozinha não põe no grupo a linha mudada); se não dá para gravar a mudança, a
   linha fica com "O produto já estava cadastrado, mas não deu para salvar a mudança nele. Tente de novo."; a linha
   tirada não entra no grupo, o painel não fecha por isso, e a tela diz "“Molho da casa” já tinha sido gravado e ficou
-  fora do grupo, porque a linha foi tirada. Ele está no Cadastro de Produtos." "Antes" é a lista que este aparelho
+  fora do grupo, porque a linha foi tirada. Ele está no Cadastro de Produtos. Para pô-lo no grupo, escreva o nome de
+  novo numa linha e toque em Cadastrar: ele entra sem repetir." O produto gravado sem resposta não é esquecido (ajuste
+  4 da integração): a tela o guarda até ele entrar no grupo ou o painel ser fechado. A linha cujo nome foi apagado
+  para reescrever não conta como tirada; o nome escrito de novo numa linha (o tentado, o gravado ou o que a linha
+  tinha quando foi tirada) acha o produto, antes ou depois da releitura e de outro "Cadastrar", sem cadastrar outro.
+  Achado com a linha mudada, a tela diz "“Molho da csa” já foi gravado: toque em Cadastrar para ele entrar no grupo
+  como está na linha, sem repetir." (com a linha sem nome, "escreva o nome na linha e toque em Cadastrar para ele
+  entrar no grupo, sem repetir."). "Antes" é a lista que este aparelho
   tinha, e não o banco: os produtos não chegam em tempo real, e um produto de mesmo nome, categoria e preço que outro
   aparelho cadastre enquanto este está sem resposta seria tomado pelo da tentativa (resíduo,
   `specs/acesso-mudado-com-frase-clara.md`). Um de outro preço, ou que já estava na lista, não conta.

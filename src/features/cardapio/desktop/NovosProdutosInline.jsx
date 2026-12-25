@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useCatalogo } from "@/context/AppContext";
 import {
-  conferenciaQueFalhouNoGrupo, fraseDaRecusa, gravadosForaDoGrupo, jaCadastradosSemAjuste, semRespostaNoProdutoDoGrupo,
+  conferenciaQueFalhouNoGrupo, fraseDaRecusa, gravadosEsperandoOCadastrar, gravadosForaDoGrupo, jaCadastradosSemAjuste,
+  semRespostaNoProdutoDoGrupo,
 } from "@/features/cardapio/regras/recusaDeAcesso";
 import { conferirCadastrosSemResposta, idsDosProdutos } from "@/features/cardapio/regras/cadastroSemResposta";
+import { arredondarPreco, centavosDoPreco } from "@/features/cardapio/regras/arredondarPreco";
 import { useRelerProdutos } from "@/features/cardapio/hooks/useRelerProdutos";
 import { isErroDeRede } from "@/lib/offline/rede";
 import { LuPlus, LuX, LuCircleAlert } from "react-icons/lu";
@@ -27,6 +29,18 @@ import "./NovosProdutosInline.css";
  * cardápio: conta estoque, tem margem, vende sozinha) e um item que só
  * existe dentro do combo — este entra como Insumo, a categoria que o
  * sistema já usa para o que não é item de cardápio.
+ *
+ * O produto gravado sem resposta do banco (ajustes 2 e 3 da integração das
+ * rodadas 298, 299 e 300, e o segundo ajuste da revisão) pode ter sido gravado: o
+ * banco gera o id, e cadastrar de novo o repetiria. Ajuste 4 da integração: a tela
+ * guarda uma lista só de CANDIDATOS, cada um com a chave da linha da tentativa, o
+ * nome, a categoria e o preço tentados, os ids da lista deste aparelho antes da
+ * tentativa, e o produto quando a lista relida o acha. Um candidato só sai da
+ * lista quando entra no grupo, quando a pessoa fecha o painel (o Cancelar, depois
+ * de a frase dizer onde ele está), ou quando a lista relida no Cadastrar mostra que
+ * ele não foi gravado (e a linha dele é cadastrada de novo). Antes eram três
+ * guardados soltos (os sem resposta, os achados por chave e os nomes de fora do
+ * grupo), e cada um esquecia o produto num caso diferente.
  */
 
 // Categoria de sistema para o que não é item de cardápio (ver
@@ -34,13 +48,11 @@ import "./NovosProdutosInline.css";
 const CATEGORIA_INTERNA = "Insumo";
 
 // Cada linha tem uma chave que não muda quando a pessoa a edita: é por ela que o
-// cadastro sem resposta reconhece a linha depois, mesmo com o nome corrigido
-// (segundo ajuste da revisão da rodada 300).
+// candidato reconhece a linha depois, mesmo com o nome corrigido ou apagado.
 let ultimaChave = 0;
 const novaLinha = (nome = "") => ({ chave: ++ultimaChave, nome, preco: "" });
 
 const nomeComparavel = (texto) => String(texto ?? "").trim().toLocaleLowerCase("pt-BR");
-const centavos = (valor) => Math.round(Number(valor) * 100);
 
 /**
  * Relê a lista de produtos agora e, se não der, a cada volta da internet, até uma
@@ -67,34 +79,57 @@ function relerAteDarCerto(recarregarProdutos, aoLer) {
 }
 
 /**
- * A linha de cada cadastro sem resposta: a mesma linha (pela chave), mesmo que a
- * pessoa tenha mudado o nome ou o preço; se ela foi tirada, uma linha com o mesmo
- * nome (a pessoa tirou e escreveu de novo); senão, nenhuma (a linha foi tirada).
- * Cada linha serve a um cadastro só.
+ * A linha de cada candidato, cada linha servindo a um só: (1) a linha da tentativa
+ * (pela chave), com nome; (2) uma linha com o nome tentado, o nome gravado ou o
+ * nome que a linha tinha quando foi tirada (a pessoa tirou e escreveu de novo);
+ * (3) a linha da tentativa sem nome (a pessoa apagou o nome para reescrever). Sem
+ * nenhuma, a linha foi tirada. O nome vem antes da linha sem nome para o nome
+ * escrito numa linha nova não virar um segundo cadastro.
  *
  * @returns {Map<object, object|null>}
  */
-function casarComAsLinhas(pendentes, linhas) {
+function casarComAsLinhas(candidatos, linhas) {
   const livres = new Set(linhas);
   const linhaDe = new Map();
-  for (const pendente of pendentes) {
-    const linha = linhas.find((l) => livres.has(l) && l.chave === pendente.chave);
-    if (linha) { linhaDe.set(pendente, linha); livres.delete(linha); }
+  const tomar = (candidato, linha) => { linhaDe.set(candidato, linha); livres.delete(linha); };
+  for (const c of candidatos) {
+    const linha = linhas.find((l) => livres.has(l) && l.chave === c.chave && l.nome.trim());
+    if (linha) tomar(c, linha);
   }
-  for (const pendente of pendentes) {
-    if (linhaDe.has(pendente)) continue;
-    const linha = linhas.find((l) => livres.has(l) && nomeComparavel(l.nome) === nomeComparavel(pendente.nome));
-    linhaDe.set(pendente, linha ?? null);
-    if (linha) livres.delete(linha);
+  for (const c of candidatos) {
+    if (linhaDe.has(c)) continue;
+    const nomes = new Set([c.nome, c.produto?.name, c.nomeDaLinha].filter(Boolean).map(nomeComparavel));
+    const linha = linhas.find((l) => livres.has(l) && l.nome.trim() && nomes.has(nomeComparavel(l.nome)));
+    if (linha) tomar(c, linha);
+  }
+  for (const c of candidatos) {
+    if (linhaDe.has(c)) continue;
+    const linha = linhas.find((l) => livres.has(l) && l.chave === c.chave);
+    if (linha) tomar(c, linha);
+    else linhaDe.set(c, null);
   }
   return linhaDe;
+}
+
+/**
+ * Os candidatos com o produto que a lista relida tem para cada um que ainda não
+ * tinha (cada um com os ids de antes da sua tentativa); o produto que um candidato
+ * já tomou não serve a outro. Os não achados continuam sem produto.
+ */
+function acharOsGravados(candidatos, produtos) {
+  const tomados = new Set(candidatos.filter((c) => c.produto).map((c) => String(c.produto.id)));
+  const { achados } = conferirCadastrosSemResposta({ tomados, produtos, pendentes: candidatos.filter((c) => !c.produto) });
+  const achadoDe = new Map(achados.map((a) => [a.pendente, a.produto]));
+  return candidatos.map((c) => (achadoDe.has(c) ? { ...c, produto: achadoDe.get(c) } : c));
 }
 
 /** O produto como a linha manda cadastrar, com as chaves do painel de agora. */
 function produtoDaLinha(linha, { vendeAvulso, categoria, vaiParaCozinha }) {
   return {
     name: linha.nome.trim(),
-    price: vendeAvulso ? Number(linha.preco) : 0,
+    // Com duas casas, como o banco grava (ajuste 4 da integração): é esse o preço
+    // tentado que a conferência compara.
+    price: vendeAvulso ? arredondarPreco(linha.preco) : 0,
     category: vendeAvulso ? categoria.trim() : CATEGORIA_INTERNA,
     produzivel: vaiParaCozinha,
   };
@@ -107,7 +142,7 @@ function produtoDaLinha(linha, { vendeAvulso, categoria, vaiParaCozinha }) {
 function mudancasNoProduto(produto, alvo) {
   const mudancas = {};
   if (String(produto.name ?? "") !== alvo.name) mudancas.name = alvo.name;
-  if (centavos(produto.price) !== centavos(alvo.price)) mudancas.price = alvo.price;
+  if (centavosDoPreco(produto.price) !== centavosDoPreco(alvo.price)) mudancas.price = alvo.price;
   if (String(produto.category ?? "") !== alvo.category) mudancas.category = alvo.category;
   if (produto.produzivel !== undefined && Boolean(produto.produzivel) !== alvo.produzivel) mudancas.produzivel = alvo.produzivel;
   return Object.keys(mudancas).length > 0 ? mudancas : null;
@@ -122,25 +157,22 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
   const [vaiParaCozinha, setVaiParaCozinha] = useState(true);
   const [categoria, setCategoria] = useState(categorias[0] ?? "");
   const [salvando, setSalvando] = useState(false);
-  // A frase das linhas que o banco recusou (nada foi gravado nelas).
+  // A frase das linhas que o banco recusou (nada foi gravado nelas) e das que não
+  // deu para ajustar.
   const [falha, setFalha] = useState(null);
-  // Os cadastros que ficaram sem resposta do banco, e se nasceram como Insumo.
-  // A frase conta só os que ainda têm a linha no painel.
-  const [aviso, setAviso] = useState(null);
   // Segundo ajuste da revisão da rodada 300: o erro da releitura que falhou no
-  // Cadastrar (o toque é respondido, em vez de a tela ficar igual), e os nomes
-  // dos produtos gravados sem resposta cuja linha foi tirada.
+  // Cadastrar (o toque é respondido, em vez de a tela ficar igual).
   const [conferencia, setConferencia] = useState(null);
-  const [foraDoGrupo, setForaDoGrupo] = useState([]);
 
-  // Ajuste 3 da integração: os cadastros sem resposta, com os ids da lista de
-  // antes da tentativa. O Cadastrar seguinte, ou a releitura que a internet de
-  // volta dispara, procura na lista relida o produto que cada um pode ter gravado.
-  const semResposta = useRef(null);
-  // Os produtos achados na lista relida cuja linha mudou depois da tentativa (o
-  // nome corrigido): pela chave da linha. O Cadastrar grava a mudança neles antes
-  // de pô-los no grupo, sem cadastrar outro (segundo ajuste da revisão da 300).
-  const jaCadastrados = useRef(new Map());
+  // Ajuste 4 da integração: os candidatos (ver o comentário do topo). A conferência
+  // que vem da releitura roda fora do desenho e lê a lista de agora pelo ref; a
+  // tela desenha a cópia do estado.
+  const [candidatos, setCandidatosNaTela] = useState([]);
+  const candidatosAgora = useRef([]);
+  const mudarCandidatos = (novos) => {
+    candidatosAgora.current = novos;
+    setCandidatosNaTela(novos);
+  };
   // Um Cadastrar em curso: a conferência que vem da releitura espera por ele.
   const ocupado = useRef(false);
   const montado = useRef(true);
@@ -157,7 +189,16 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
   });
 
   const alterar = (i, patch) => setLinhas(linhas.map((l, n) => (n === i ? { ...l, ...patch } : l)));
-  const remover = (i) => setLinhas(linhas.length === 1 ? [novaLinha()] : linhas.filter((_, n) => n !== i));
+  const remover = (i) => {
+    // O candidato da linha tirada guarda o nome que ela tinha: escrito de novo numa
+    // linha, o nome a acha (o nome corrigido também, e não só o tentado).
+    const tirada = linhas[i];
+    const nome = tirada?.nome.trim();
+    if (nome && candidatosAgora.current.some((c) => c.chave === tirada.chave)) {
+      mudarCandidatos(candidatosAgora.current.map((c) => (c.chave === tirada.chave ? { ...c, nomeDaLinha: nome } : c)));
+    }
+    setLinhas(linhas.length === 1 ? [novaLinha()] : linhas.filter((_, n) => n !== i));
+  };
   const acrescentar = () => setLinhas([...linhas, novaLinha()]);
 
   // Enter na última linha acrescenta outra: quem está cadastrando seis
@@ -172,51 +213,44 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
   // Produto de cardápio sem preço é produto que ninguém consegue vender —
   // e o cardápio público nem publica (migration 20261128). Melhor exigir
   // aqui do que deixar cadastrar e quebrar depois. Insumo não tem preço de
-  // venda, então a exigência não vale para ele.
-  const semPreco = vendeAvulso && preenchidas.some((l) => !(Number(l.preco) > 0));
+  // venda, então a exigência não vale para ele. O preço que o banco grava é o de
+  // duas casas: "0.004" seria gravado zerado (ajuste 4 da integração).
+  const semPreco = vendeAvulso && preenchidas.some((l) => !(arredondarPreco(l.preco) > 0));
   const semCategoria = vendeAvulso && !categoria.trim();
   const podeCriar = preenchidas.length > 0 && !semPreco && !semCategoria && !salvando;
 
   // Logo depois da releitura que deu certo, com o painel aberto e sem um
-  // Cadastrar em curso: o produto achado entra no grupo e a linha sai. O que
-  // não foi achado fica para o Cadastrar seguinte, que relê de novo antes (esta
-  // releitura pode ter vindo antes de o banco terminar de gravar).
-  // Segundo ajuste da revisão da rodada 300: só entra sozinho o produto cuja
-  // linha está como foi tentada. A linha mudada (o nome corrigido) espera o
-  // Cadastrar, que grava a mudança antes; a linha tirada não entra, e a tela diz
-  // que o produto ficou fora do grupo, sem fechar o painel.
+  // Cadastrar em curso: o produto achado cuja linha está como foi tentada entra no
+  // grupo e a linha sai. O resto espera o Cadastrar, que relê de novo antes o que
+  // não foi achado (esta releitura pode ter vindo antes de o banco terminar de
+  // gravar): a linha mudada (o nome corrigido, o nome apagado para reescrever, a
+  // linha escrita de novo), porque a pessoa pode estar no meio da digitação e o
+  // toque é a confirmação; e o produto da linha tirada, que fica lembrado, fora do
+  // grupo, com a frase dizendo onde está.
   const conferirDepoisDaReleitura = async () => {
     if (!montado.current) return;
     setConferencia(null);
-    const alvo = semResposta.current;
-    if (ocupado.current || !alvo) return;
+    if (ocupado.current || !candidatosAgora.current.some((c) => !c.produto)) return;
     const produtos = await esperarDesenho();
-    if (!montado.current || ocupado.current || semResposta.current !== alvo) return;
-    const { achados } = conferirCadastrosSemResposta({ ...alvo, produtos });
-    if (achados.length === 0) return;
+    if (!montado.current || ocupado.current) return;
+    const depois = acharOsGravados(candidatosAgora.current, produtos);
     const { linhas: linhasAgora, opcoes: opcoesAgora, onCriados: entregar, onCancelar: fechar } = atuais.current;
-    const linhaDe = casarComAsLinhas(achados.map((a) => a.pendente), linhasAgora.filter((l) => l.nome.trim()));
+    const linhaDe = casarComAsLinhas(depois, linhasAgora);
     const entram = [];
     const saem = new Set();
-    const fora = [];
-    for (const { pendente, produto } of achados) {
-      const linha = linhaDe.get(pendente);
-      if (!linha) fora.push(produto.name);
-      else if (mudancasNoProduto(produto, produtoDaLinha(linha, opcoesAgora))) jaCadastrados.current.set(linha.chave, produto);
-      else { entram.push(produto); saem.add(linha); }
+    const ficam = [];
+    for (const c of depois) {
+      const linha = linhaDe.get(c);
+      const comoFoiTentada = c.produto && linha && linha.chave === c.chave
+        && !mudancasNoProduto(c.produto, produtoDaLinha(linha, opcoesAgora));
+      if (comoFoiTentada) { entram.push(c.produto); saem.add(linha); } else ficam.push(c);
     }
-    const resolvidos = new Set(achados.map((a) => a.pendente));
-    const pendentes = alvo.pendentes.filter((p) => !resolvidos.has(p));
-    const idsAntes = new Set(alvo.idsAntes);
-    for (const { produto } of achados) idsAntes.add(String(produto.id));
-    semResposta.current = pendentes.length > 0 ? { ...alvo, idsAntes, pendentes } : null;
-    setAviso(pendentes.length > 0 ? { pendentes, insumo: alvo.insumo } : null);
-    if (fora.length > 0) setForaDoGrupo((antes) => [...antes, ...fora]);
+    mudarCandidatos(ficam);
     if (entram.length === 0) return;
     entregar(entram);
     const restantes = linhasAgora.filter((l) => !saem.has(l));
     if (restantes.some((l) => l.nome.trim())) setLinhas(restantes);
-    else if (fora.length > 0) setLinhas([novaLinha()]);
+    else if (ficam.length > 0) setLinhas(restantes.length > 0 ? restantes : [novaLinha()]);
     else fechar();
   };
 
@@ -225,14 +259,12 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
     ocupado.current = true;
     setSalvando(true);
     setConferencia(null);
-    setForaDoGrupo([]);
 
     let lista = products;
-    const fora = [];
-    // O que a tentativa anterior gravou sem resposta entra no grupo sem um
-    // segundo cadastro (ajuste 3 da integração).
-    const anterior = semResposta.current;
-    if (anterior) {
+    let lembrados = candidatosAgora.current.map((c) => ({ ...c, ajusteFalhou: false }));
+    // O que a tentativa anterior pode ter gravado sem resposta é conferido na lista
+    // relida antes de cadastrar (ajuste 3 da integração).
+    if (lembrados.some((c) => !c.produto)) {
       const { error: erroDaReleitura, produtos } = await reler();
       if (erroDaReleitura) {
         // Sem a lista relida não dá para saber se a tentativa anterior gravou:
@@ -243,64 +275,54 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
         return;
       }
       lista = produtos;
-      const { achados } = conferirCadastrosSemResposta({ ...anterior, produtos });
-      semResposta.current = null;
-      setAviso(null);
-      const linhaDe = casarComAsLinhas(achados.map((a) => a.pendente), preenchidas);
-      for (const { pendente, produto } of achados) {
-        const linha = linhaDe.get(pendente);
-        if (linha) jaCadastrados.current.set(linha.chave, produto);
-        else fora.push(produto.name);
-      }
+      // O candidato que a lista relida não tem não foi gravado: sai, e a linha dele
+      // é cadastrada como as outras.
+      lembrados = acharOsGravados(lembrados, produtos).filter((c) => c.produto);
     }
+    // O produto achado como está na lista agora; o que saiu dela (excluído por
+    // alguém) não existe mais, e a linha dele é cadastrada.
+    lembrados = lembrados.flatMap((c) => {
+      const atual = lista.find((p) => String(p.id) === String(c.produto.id));
+      return atual ? [{ ...c, produto: atual }] : [];
+    });
     setFalha(null);
 
-    // Os produtos já cadastrados (gravados sem resposta e achados na lista
-    // relida) entram no grupo como a linha está agora: a mudança feita entre as
-    // tentativas (o nome corrigido) é gravada neles antes, sem cadastrar outro.
-    // A linha tirada não entra.
-    const chaves = new Set(preenchidas.map((l) => l.chave));
-    for (const [chave, produto] of jaCadastrados.current) {
-      if (chaves.has(chave)) continue;
-      jaCadastrados.current.delete(chave);
-      fora.push(produto.name);
-    }
+    // Cada linha com nome é casada com um candidato antes de cadastrar: achando, o
+    // produto achado entra no grupo como a linha está agora (a mudança feita entre
+    // as tentativas é gravada nele antes), sem um segundo cadastro.
+    const linhaDe = casarComAsLinhas(lembrados, linhas);
+    const candidatoDaLinha = new Map();
+    for (const [c, linha] of linhaDe) if (linha && linha.nome.trim()) candidatoDaLinha.set(linha, c);
     const jaGravados = [];
-    const entregues = new Set();
+    const entrou = new Set();
     const naoAjustados = [];
     let recusaDoAjuste = null;
     for (const linha of preenchidas) {
-      const achado = jaCadastrados.current.get(linha.chave);
-      if (!achado) continue;
-      const produto = lista.find((p) => String(p.id) === String(achado.id));
-      if (!produto) {
-        // Saiu da lista (excluído por alguém): a linha é cadastrada.
-        jaCadastrados.current.delete(linha.chave);
-        continue;
-      }
-      const mudancas = mudancasNoProduto(produto, produtoDaLinha(linha, opcoes));
+      const c = candidatoDaLinha.get(linha);
+      if (!c) continue;
+      const mudancas = mudancasNoProduto(c.produto, produtoDaLinha(linha, opcoes));
       if (mudancas) {
-        const { error } = await updateProduct(produto.id, mudancas);
+        const { error } = await updateProduct(c.produto.id, mudancas);
         if (error) {
+          // Continua lembrado, agora pela chave desta linha, e não é cadastrado de novo.
           naoAjustados.push(linha);
           recusaDoAjuste = recusaDoAjuste ?? fraseDaRecusa(error, { composta: true });
+          c.chave = linha.chave;
+          c.ajusteFalhou = true;
           continue;
         }
       }
-      jaGravados.push(mudancas ? { ...produto, ...mudancas } : produto);
-      entregues.add(linha);
-      jaCadastrados.current.delete(linha.chave);
+      jaGravados.push(mudancas ? { ...c.produto, ...mudancas } : c.produto);
+      entrou.add(c);
     }
-    // O que não deu para ajustar continua em jaCadastrados: a linha fica, e não é
-    // cadastrada de novo.
-    const aCadastrar = preenchidas.filter((l) => !entregues.has(l) && !naoAjustados.includes(l));
+    const aCadastrar = preenchidas.filter((l) => !candidatoDaLinha.has(l));
 
     const idsAntes = idsDosProdutos(lista);
     const criados = [];
     const falharam = [];
     // Sem resposta do banco (ajuste 2 da integração): o produto pode ter sido
-    // gravado e só a resposta se perdeu.
-    const semRespostaAgora = [];
+    // gravado e só a resposta se perdeu. Vira candidato.
+    const novos = [];
     let recusa = null;
     for (const linha of aCadastrar) {
       const produto = produtoDaLinha(linha, opcoes);
@@ -313,33 +335,37 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
       if (!frase && isErroDeRede(error)) {
         // O preço tentado também é conferido na lista relida (segundo ajuste da
         // revisão): outro aparelho pode ter cadastrado o mesmo nome.
-        semRespostaAgora.push({ nome: produto.name, categoria: produto.category, preco: produto.price, chave: linha.chave });
+        novos.push({ chave: linha.chave, nome: produto.name, categoria: produto.category, preco: produto.price, produto: null });
         continue;
       }
       falharam.push(linha);
       recusa = recusa ?? frase;
     }
+    if (novos.length > 0) {
+      // Os cadastrados agora não contam como o produto de um candidato.
+      const ids = new Set(idsAntes);
+      for (const p of criados) ids.add(String(p.id));
+      for (const n of novos) n.idsAntes = ids;
+    }
 
     ocupado.current = false;
     setSalvando(false);
+    const ficamLembrados = [...lembrados.filter((c) => !entrou.has(c)), ...novos];
+    mudarCandidatos(ficamLembrados);
     // Os que deram certo entram no grupo mesmo se outro falhou — refazer o
     // que já funcionou seria criar produto repetido. Os achados na lista relida
     // entram junto, numa entrega só.
     const entram = [...jaGravados, ...criados];
     if (entram.length > 0) onCriados(entram);
-    if (fora.length > 0) setForaDoGrupo(fora);
-    if (semRespostaAgora.length > 0) {
-      // O que ficou sem resposta pode estar gravado: a lista é relida, e o
-      // produto que não estava nela antes, com o mesmo nome, a mesma categoria e
-      // o mesmo preço, é o gravado. Os cadastrados agora não contam.
-      const ids = new Set(idsAntes);
-      for (const p of criados) ids.add(String(p.id));
-      semResposta.current = { idsAntes: ids, pendentes: semRespostaAgora, insumo: !vendeAvulso };
-      setAviso({ pendentes: semRespostaAgora, insumo: !vendeAvulso });
-      relerAteDarCerto(recarregarProdutos, conferirDepoisDaReleitura);
-    }
-    const ficam = preenchidas.filter((l) =>
-      falharam.includes(l) || naoAjustados.includes(l) || semRespostaAgora.some((s) => s.chave === l.chave));
+    // O que ficou sem resposta pode estar gravado: a lista é relida, e o produto
+    // que não estava nela antes, com o mesmo nome, a mesma categoria e o mesmo
+    // preço, é o gravado.
+    if (novos.length > 0) relerAteDarCerto(recarregarProdutos, conferirDepoisDaReleitura);
+
+    // Ficam as linhas que falharam e as dos candidatos que ficaram (a sem resposta,
+    // a que não deu para ajustar e a linha sem nome de um produto achado).
+    const chavesLembradas = new Set(ficamLembrados.map((c) => c.chave));
+    const ficam = linhas.filter((l) => falharam.includes(l) || chavesLembradas.has(l.chave));
     if (ficam.length > 0) {
       setLinhas(ficam);
       const frases = [];
@@ -357,29 +383,41 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
       setFalha(frases.length > 0 ? frases.join(" ") : null);
       return;
     }
-    // O produto da linha tirada ficou fora do grupo: o painel fica aberto, vazio,
-    // para a pessoa ler onde ele está.
-    if (fora.length > 0) {
+    // Um produto gravado que ficou fora do grupo continua lembrado: o painel fica
+    // aberto, vazio, para a pessoa ler onde ele está e poder pô-lo no grupo.
+    if (ficamLembrados.length > 0) {
       setLinhas([novaLinha()]);
       return;
     }
     onCancelar();
   };
 
-  // Os cadastros sem resposta que ainda têm a linha no painel: a linha tirada não
-  // entra no grupo, e a frase não fala dela.
-  const quantosSemResposta = aviso
-    ? [...casarComAsLinhas(aviso.pendentes, preenchidas).values()].filter(Boolean).length
-    : 0;
+  // A frase diz o que é verdade de cada candidato. Os sem resposta que ainda têm a
+  // linha no painel: não se sabe se foram gravados. Os achados com a linha mudada:
+  // já foram gravados e esperam o Cadastrar. Os achados sem linha: ficaram fora do
+  // grupo. O sem resposta cuja linha foi tirada não tem frase até ser achado.
+  const linhaDosCandidatos = casarComAsLinhas(candidatos, linhas);
+  const linhaDe = (c) => linhaDosCandidatos.get(c);
+  const semSaber = candidatos.filter((c) => !c.produto && linhaDe(c));
+  const insumo = semSaber.some((c) => c.categoria === CATEGORIA_INTERNA);
+  const esperando = candidatos.filter((c) => c.produto && linhaDe(c) && !c.ajusteFalhou);
+  const esperandoComNome = esperando.filter((c) => linhaDe(c).nome.trim()).map((c) => c.produto.name);
+  const esperandoSemNome = esperando.filter((c) => !linhaDe(c).nome.trim()).map((c) => c.produto.name);
+  const fora = candidatos.filter((c) => c.produto && !linhaDe(c)).map((c) => c.produto.name);
   const fraseDaConferencia = conferencia
-    ? conferenciaQueFalhouNoGrupo(conferencia, quantosSemResposta, { insumo: aviso?.insumo })
+    ? conferenciaQueFalhouNoGrupo(conferencia, semSaber.length, { insumo })
     : null;
-  const fraseDoAviso = !fraseDaConferencia && quantosSemResposta > 0
-    ? semRespostaNoProdutoDoGrupo(quantosSemResposta, { insumo: aviso.insumo })
+  const fraseDoAviso = !fraseDaConferencia && semSaber.length > 0
+    ? semRespostaNoProdutoDoGrupo(semSaber.length, { insumo })
     : null;
-  const erro = [falha, fraseDaConferencia, fraseDoAviso, foraDoGrupo.length > 0 ? gravadosForaDoGrupo(foraDoGrupo) : null]
-    .filter(Boolean)
-    .join(" ");
+  const erro = [
+    falha,
+    fraseDaConferencia,
+    fraseDoAviso,
+    esperandoComNome.length > 0 ? gravadosEsperandoOCadastrar(esperandoComNome) : null,
+    esperandoSemNome.length > 0 ? gravadosEsperandoOCadastrar(esperandoSemNome, { semNome: true }) : null,
+    fora.length > 0 ? gravadosForaDoGrupo(fora) : null,
+  ].filter(Boolean).join(" ");
 
   return (
     <div className="novos-produtos">

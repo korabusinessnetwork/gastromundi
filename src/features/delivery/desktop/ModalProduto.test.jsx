@@ -299,6 +299,42 @@ describe("ModalProduto do Delivery, o Salvar seguinte a um cadastro sem resposta
     expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 99 }));
   });
 
+  // Ajuste 3 da integração da rodada 298 (ajuste 4 da integração da rodada 300,
+  // ponto 2): products.price é numeric(12,2), e o banco arredonda o preço de três
+  // casas meio para longe do zero, sobre o texto decimal (32.995 vira 33.00). A
+  // conferência fazia a conta em ponto flutuante (3299 centavos), não achava o
+  // produto gravado, cadastrava outro e a camada ia para ele. Agora o preço vai
+  // arredondado como o banco grava, e é esse o preço tentado.
+  it.each([
+    ["1.005", 1.01],
+    ["32.995", 33],
+    ["2.135", 2.14],
+  ])("o preço de três casas (%s) vai arredondado como o banco grava, e o Salvar seguinte acha o produto gravado sem resposta, sem cadastrar de novo", async (digitado, gravado) => {
+    abrirNovoComCatalogo({ leituras: [{ lista: [{ ...GRAVADO, price: gravado }] }] });
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: digitado } });
+    props.addProduct
+      .mockResolvedValueOnce({ data: null, error: SEM_REDE })
+      .mockResolvedValueOnce({ data: { id: 99 }, error: null });
+    await salvar();
+    await salvar();
+
+    expect(props.addProduct).toHaveBeenCalledTimes(1);
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledTimes(1);
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 88 }));
+    expect(props.updateProduct).not.toHaveBeenCalled();
+    expect(props.addProduct.mock.calls[0][0].price).toBe(gravado);
+  });
+
+  it("o preço que arredonda para zero não é aceito", async () => {
+    abrirNovoComCatalogo();
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "0.004" } });
+    props.addProduct.mockResolvedValue({ data: null, error: SEM_REDE });
+    await salvar();
+
+    expect(screen.getByText("Preço deve ser maior que zero.")).toBeInTheDocument();
+    expect(props.addProduct).not.toHaveBeenCalled();
+  });
+
   it("a releitura recusada pelo acesso diz a frase de acesso, sem mandar esperar a internet, e não cadastra", async () => {
     abrirNovoComCatalogo({ leituras: [{ error: { code: "42501", message: "permission denied for table products" } }] });
     props.addProduct.mockResolvedValue({ data: null, error: SEM_REDE });

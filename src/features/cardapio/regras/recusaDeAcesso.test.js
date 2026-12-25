@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   semRespostaNoProdutoDoGrupo, conferenciaQueFalhouNoGrupo, gravadosForaDoGrupo, jaCadastradosSemAjuste,
+  gravadosEsperandoOCadastrar,
   NADA_GRAVADO, ACESSO_PODE_TER_MUDADO, ACESSO_MUDOU_SAIA_E_ENTRE, BLOQUEADO_PELA_MENSALIDADE,
   recusaDeAcesso, fraseDaRecusa, comFraseDaRecusa, fraseDaGravacaoDoProduto,
 } from "./recusaDeAcesso";
@@ -183,11 +184,29 @@ describe("as frases do produto novo do grupo de escolha depois do cadastro sem r
       .toBe("Não deu para conferir se o cadastro foi gravado. Toque em Cadastrar de novo.");
   });
 
-  it("o produto gravado de uma linha tirada: diz que ficou fora do grupo e onde está", () => {
+  // Ajuste 4 da integração: a frase diz também como pô-lo no grupo, porque o
+  // produto continua lembrado e o nome escrito de novo o acha, sem repetir.
+  it("o produto gravado de uma linha tirada: diz que ficou fora do grupo, onde está e como pô-lo no grupo", () => {
     expect(gravadosForaDoGrupo(["Molho da casa"]))
-      .toBe("“Molho da casa” já tinha sido gravado e ficou fora do grupo, porque a linha foi tirada. Ele está no Cadastro de Produtos.");
+      .toBe("“Molho da casa” já tinha sido gravado e ficou fora do grupo, porque a linha foi tirada. Ele está no Cadastro de Produtos. Para pô-lo no grupo, escreva o nome de novo numa linha e toque em Cadastrar: ele entra sem repetir.");
     expect(gravadosForaDoGrupo(["Molho da casa", "Maionese", "Vinagrete"]))
-      .toBe("“Molho da casa”, “Maionese” e “Vinagrete” já tinham sido gravados e ficaram fora do grupo, porque as linhas foram tiradas. Eles estão no Cadastro de Produtos.");
+      .toBe("“Molho da casa”, “Maionese” e “Vinagrete” já tinham sido gravados e ficaram fora do grupo, porque as linhas foram tiradas. Eles estão no Cadastro de Produtos. Para pô-los no grupo, escreva os nomes de novo nas linhas e toque em Cadastrar: eles entram sem repetir.");
+  });
+
+  // Ajuste 4 da integração: o produto achado cuja linha mudou espera o Cadastrar,
+  // e a tela diz isso, em vez de ficar calada (ou dizer que a linha foi tirada).
+  it("o produto gravado cuja linha mudou: diz que já foi gravado e que o Cadastrar o põe no grupo como a linha está", () => {
+    expect(gravadosEsperandoOCadastrar(["Molho da csa"]))
+      .toBe("“Molho da csa” já foi gravado: toque em Cadastrar para ele entrar no grupo como está na linha, sem repetir.");
+    expect(gravadosEsperandoOCadastrar(["Molho da csa", "Maionese"]))
+      .toBe("“Molho da csa” e “Maionese” já foram gravados: toque em Cadastrar para eles entrarem no grupo como estão nas linhas, sem repetir.");
+  });
+
+  it("o produto gravado cuja linha está sem nome: manda escrever o nome antes do Cadastrar", () => {
+    expect(gravadosEsperandoOCadastrar(["Molho da casa"], { semNome: true }))
+      .toBe("“Molho da casa” já foi gravado: escreva o nome na linha e toque em Cadastrar para ele entrar no grupo, sem repetir.");
+    expect(gravadosEsperandoOCadastrar(["Molho da casa", "Maionese"], { semNome: true }))
+      .toBe("“Molho da casa” e “Maionese” já foram gravados: escreva os nomes nas linhas e toque em Cadastrar para eles entrarem no grupo, sem repetir.");
   });
 
   it("o produto já cadastrado que não deu para ajustar como a linha está agora", () => {

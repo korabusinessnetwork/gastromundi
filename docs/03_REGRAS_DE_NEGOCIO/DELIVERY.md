@@ -856,7 +856,10 @@ invalidar um id que já tenha vazado antes da correção.
     resposta, e o Salvar segue como edição dele, sem cadastrar de novo (a mesma regra do
     produto novo dentro de um grupo de escolha, `conferirCadastrosSemResposta`), e o
     registro de ações guarda a criação, com a nota de que ele foi achado na lista relida.
-    Um produto de outro preço, ou que já estava na lista, não conta. "Antes" é a lista
+    Um produto de outro preço, ou que já estava na lista, não conta. O preço vai para o
+    banco com duas casas, arredondado como o banco grava (meio para longe do zero:
+    32,995 vira 33,00), e é esse o preço tentado; o preço que arredonda para zero não é
+    aceito ("Preço deve ser maior que zero."). "Antes" é a lista
     deste aparelho, e não o banco: os produtos não chegam em tempo real, e um produto de
     mesmo nome, categoria e preço que outro aparelho cadastre enquanto este está sem
     resposta seria tomado pelo da tentativa (resíduo,

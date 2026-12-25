@@ -813,7 +813,9 @@ foram tocadas.
   nome que já existia antes da tentativa não conta" não era verdade com vários aparelhos. Das saídas pedidas, a
   escolhida foi conferir também o preço tentado: `conferirCadastrosSemResposta` recebe o `preco` de cada cadastro sem
   resposta e só aceita um produto com o mesmo preço, em centavos (o banco pode devolver "32.50" para 32.5); sem
-  preço, o preço não é conferido. O grupo de escolha (`NovosProdutosInline`) e a janela do produto do Delivery
+  preço, o preço não é conferido. (Corrigido no ajuste 4 da integração: a conta em centavos era em ponto flutuante,
+  e o banco arredonda o preço de três casas para o outro lado; agora a tela manda o preço com duas casas, como o banco
+  grava, e a regra compara pelo texto decimal, `centavosDoPreco`.) O grupo de escolha (`NovosProdutosInline`) e a janela do produto do Delivery
   mandam o preço que tentaram gravar (o Insumo, 0). O produto do outro aparelho só seria tomado pelo da tentativa com
   o mesmo nome, a mesma categoria e o mesmo preço, cadastrado enquanto este aparelho estava sem resposta (resíduo,
   abaixo). Reler a lista antes da primeira tentativa foi descartado: uma leitura a mais em todo cadastro, que pode
@@ -825,8 +827,10 @@ foram tocadas.
   produto entrava no grupo na releitura e o painel fechava sozinho. Agora cada linha tem uma chave que não muda
   quando a pessoa a edita, e cada cadastro sem resposta guarda a chave da sua linha. Na conferência, a linha é achada
   pela chave; se ela foi tirada, por uma linha com o mesmo nome (a pessoa tirou e escreveu de novo); senão, a linha foi
-  tirada. (1) A linha mudada (nome, preço, categoria ou a chave da cozinha) grava a mudança no produto achado
-  (`updateProduct`, como a janela do produto faz) antes de ele entrar no grupo, sem um segundo cadastro. Isso só
+  tirada. (Corrigido no ajuste 4 da integração: a releitura só olhava as linhas com nome, e a linha cujo nome foi
+  apagado para reescrever contava como tirada; o produto da linha tirada era esquecido. Agora vale a lista de
+  candidatos do ajuste 4.) (1) A linha mudada (nome, preço, categoria ou a chave da cozinha) grava a mudança no
+  produto achado (`updateProduct`, como a janela do produto faz) antes de ele entrar no grupo, sem um segundo cadastro. Isso só
   acontece no "Cadastrar": a releitura sozinha não põe no grupo a linha mudada (a pessoa pode estar no meio da
   digitação), e guarda o produto achado para o "Cadastrar" seguinte, que não relê de novo. Se a mudança não é
   gravada, a linha fica, com "O produto já estava cadastrado, mas não deu para salvar a mudança nele. Tente de novo."
@@ -835,7 +839,8 @@ foram tocadas.
   linha tirada não entra no grupo, nem na releitura nem no "Cadastrar", e o painel não fecha por isso. Como o
   produto existe e ficou fora do grupo, a tela diz: "“Molho da casa” já tinha sido gravado e ficou fora do grupo,
   porque a linha foi tirada. Ele está no Cadastro de Produtos." (com mais de um, "“A” e “B” já tinham sido gravados
-  e ficaram fora do grupo, porque as linhas foram tiradas. Eles estão no Cadastro de Produtos."). A frase de sem
+  e ficaram fora do grupo, porque as linhas foram tiradas. Eles estão no Cadastro de Produtos."; desde o ajuste 4 da
+  integração, a frase continua com como pô-lo no grupo, e o produto continua lembrado). A frase de sem
   resposta conta só os cadastros que ainda têm a linha no painel. As frases são funções puras em `recusaDeAcesso.js`
   (`jaCadastradosSemAjuste` e `gravadosForaDoGrupo`), ao lado de `semRespostaNoProdutoDoGrupo`.
 - **Menor 6, no grupo de escolha, o "Cadastrar" com a releitura falhando responde.** Conferido no código: o
@@ -866,16 +871,26 @@ foram tocadas.
 
 ### Critérios de aceite do segundo ajuste da revisão
 43. **Um produto de mesmo nome e categoria e outro preço não é tomado pelo cadastro sem resposta; o preço bate em
-    centavos, como número ou texto; sem preço, não é conferido.** **Prova:** `cadastroSemResposta.test.js` (3 testes
-    novos) e `NovosProdutosInline.test.jsx`, "o produto de mesmo nome e outro preço, cadastrado por outro aparelho
-    depois da carga, não é tomado pelo cadastro sem resposta".
+    centavos como o banco arredonda o numeric(12,2) (meio para longe do zero, sobre o texto decimal), como número ou
+    texto, também o de três casas (1.005 e 1.01, 32.995 e 33.00, 2.135 e 2.14); a tela manda o preço com duas casas,
+    e é esse o preço tentado; sem preço, não é conferido.** **Prova:** `cadastroSemResposta.test.js` (3 testes do
+    segundo ajuste e 3 do ajuste 4 da integração, os de três casas), `arredondarPreco.test.js` (18 testes, ajuste 4) e
+    `NovosProdutosInline.test.jsx`, "o produto de mesmo nome e outro preço, cadastrado por outro aparelho depois da
+    carga, não é tomado pelo cadastro sem resposta" e o bloco "o preço de três casas" (4 testes, ajuste 4).
+    (Corrigido no ajuste 4 da integração: a conta em centavos era em ponto flutuante, e no preço de três casas o
+    produto gravado não batia e era cadastrado outro.)
 44. **O nome corrigido entre as tentativas é gravado no produto achado, sem um segundo cadastro, só no "Cadastrar";
     a mudança que não é gravada deixa a linha, com a frase, e o "Cadastrar" seguinte não cadastra outro.** **Prova:**
     `NovosProdutosInline.test.jsx`, o bloco "a linha mexida entre as tentativas" (os três testes do nome corrigido).
 45. **A linha tirada não entra no grupo, nem na releitura nem no "Cadastrar", o painel não fecha por isso, e a tela
-    diz que o produto ficou fora do grupo; a linha tirada e escrita de novo com o mesmo nome continua achando o
-    produto.** **Prova:** o mesmo bloco (três testes; o da linha escrita de novo passa antes e depois e prende o que não
-    pode mudar).
+    diz que o produto ficou fora do grupo e como pô-lo nele; o produto continua lembrado, e a linha escrita de novo com
+    o mesmo nome (o tentado, o gravado ou o que a linha tinha quando foi tirada), antes ou depois da releitura e antes
+    ou depois de um "Cadastrar" de outra linha, o põe no grupo sem um segundo cadastro. A linha cujo nome foi apagado
+    para reescrever não conta como tirada.** **Prova:** o mesmo bloco (três testes, com a frase nova; o da linha
+    escrita de novo antes da releitura passa antes e depois e prende o que não pode mudar) e o bloco "o produto gravado
+    sem resposta não é esquecido" (5 testes, ajuste 4 da integração). (Corrigido no ajuste 4 da integração: o critério
+    dizia que a linha escrita de novo continuava achando o produto, e isso só valia antes da releitura; depois dela,
+    ou depois de outro "Cadastrar", o produto tinha sido esquecido e era cadastrado de novo.)
 46. **O "Cadastrar" com a releitura falhando responde: "Ainda sem internet." sem internet, e a frase da recusa, sem
     falar de internet, com o acesso recusado.** **Prova:** `NovosProdutosInline.test.jsx`, "o Cadastrar seguinte ainda
     sem internet não chama o cadastro de novo" (reescrito) e "a releitura recusada pelo acesso no Cadastrar";
@@ -904,11 +919,15 @@ Os testes foram escritos antes do código; "antes" é o 3f8281cc (o commit revis
   outro aparelho sem custo nenhum; reler antes de cada cadastro custaria uma leitura que pode falhar sozinha e ainda
   deixaria um intervalo.
 - **A chave da linha, e o nome só quando a linha saiu.** A chave reconhece a linha editada; o nome cobre quem tira a
-  linha e escreve de novo, que sem ele cadastraria um repetido.
+  linha e escreve de novo, que sem ele cadastraria um repetido. (No ajuste 4 da integração, o nome vale também antes
+  da linha da tentativa que está sem nome, e conta também o nome que a linha tinha quando foi tirada.)
 - **A mudança da linha espera o "Cadastrar".** Gravar sozinho na releitura poderia gravar um nome pela metade; o
   toque é a confirmação de que a linha está pronta.
-- **A linha tirada não some calada.** O produto pode ter sido gravado; dizer onde ele está evita o repetido depois,
-  principalmente no Insumo, que a busca do grupo não mostra.
+- **A linha tirada não some calada, e o produto dela não é esquecido.** O produto pode ter sido gravado; dizer onde
+  ele está evita o repetido depois, principalmente no Insumo, que a busca do grupo não mostra. (Corrigido no ajuste 4
+  da integração: a tela dizia onde ele estava, mas o esquecia, e o nome escrito de novo cadastrava um repetido; a linha
+  cujo nome foi apagado contava como tirada, com a frase falsa. Agora o produto fica na lista de candidatos até entrar
+  no grupo ou o painel ser fechado, e a frase diz como pô-lo no grupo.)
 
 ### Por que a tela continua intuitiva
 - A pessoa corrige o nome e toca em "Cadastrar", como faria sem a falha: a tela acerta o produto que já existia, sem
@@ -924,6 +943,162 @@ Um commit só com o lado do Delivery (no spec da rodada 298).
 - `npm test`: 758 arquivos e 12370 testes, todos passando, nenhum estourou o tempo e nenhum erro solto.
 - `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
 - Sem banco: nenhuma migration nem cenário mudou; nada foi lido nem testado em produção.
+- Nenhum servidor Vite nem de teste foi aberto neste ajuste.
+
+## Ajuste 4 da integração (base c75a893d, último ajuste da integração das rodadas 298, 299 e 300)
+A revisão independente do c75a893d (branch `integracao-qa-2412`) aprovou o commit e apontou dois pontos menores, os
+dois capazes de duplicar produto e os dois regressão do próprio c75a893d. O ponto 1 (o produto gravado sem resposta
+que o grupo de escolha esquecia) fica aqui; o ponto 2 (o preço de três casas) está no "Ajuste 3 da integração" de
+`specs/delivery-sem-sobra-do-reteste.md`, e a parte dele no grupo de escolha também aqui, no critério 43 corrigido e
+no critério 52. Os dois foram conferidos no código antes de mexer e se confirmaram; nenhum discordado. Sem migration e
+sem cenário de banco; nada foi lido nem testado em produção, e as migrations 20270412, 20270413 e 20270414 não foram
+tocadas. Um Postgres 16 descartável (porta 55507, desligado e apagado no fim) serviu só para conferir o arredondamento
+do preço (ponto 2).
+
+### O que mudou
+- **Ponto 1, o produto gravado sem resposta não é mais esquecido.** Conferido no código do c75a893d: a releitura
+  (`conferirDepoisDaReleitura`) casava os cadastros sem resposta só com as linhas que tinham nome
+  (`linhasAgora.filter((l) => l.nome.trim())`), então a linha cujo nome a pessoa apagou para reescrever contava como
+  tirada: o cadastro saía de `semResposta`, o produto não ficava guardado em lugar nenhum, só o nome ia para
+  `foraDoGrupo`, e o "Cadastrar" zerava `foraDoGrupo`. O "Cadastrar" também tirava de `jaCadastrados` o produto cuja
+  chave saiu, sem casá-lo pelo nome com uma linha nova. As três sequências da revisão, refeitas nos testes, com o
+  Insumo "Molho da casa" sem resposta: (a) o nome apagado, a releitura com o campo vazio, a frase falsa ("já tinha
+  sido gravado e ficou fora do grupo, porque a linha foi tirada", com a linha lá) e o mesmo nome escrito de novo: o
+  cadastro chamado 2 vezes e o grupo com o produto novo, com o gravado solto (no 3f8281cc a mesma sequência punha o
+  gravado no grupo, sem duplicar); (b) a linha tirada, a releitura e o mesmo nome escrito de novo (o único jeito de pôr
+  no grupo um Insumo, que a busca do grupo não mostra): 2 cadastros; (c) o nome corrigido, guardado pela releitura,
+  com a linha tirada e escrita de novo com o nome corrigido: 2 cadastros, e a frase citando "Molho da csa" como fora.
+  **O desenho pedido, com dois ajustes.** Os três guardados soltos (`semResposta`, `jaCadastrados` e `foraDoGrupo`, e
+  o `aviso`) viraram uma lista só de candidatos no `NovosProdutosInline`: cada candidato é o produto tentado sem
+  resposta, com a chave da linha, o nome, a categoria e o preço tentados (o preço com duas casas, ponto 2), os ids da
+  lista deste aparelho antes da tentativa, o nome que a linha tinha quando foi tirada, e o produto quando a lista
+  relida o acha. Um candidato só sai da lista quando entra no grupo, quando a pessoa fecha o painel ("Cancelar",
+  depois de a frase dizer onde ele está), ou quando a lista relida no "Cadastrar" mostra que ele não foi gravado (aí a
+  linha dele é cadastrada como as outras, como já era). Cada linha é casada com um candidato, cada uma servindo a um
+  só, nesta ordem: a linha da tentativa (pela chave) com nome; uma linha com o nome tentado, o nome gravado ou o nome
+  que a linha tinha quando foi tirada; a linha da tentativa sem nome (o nome apagado para reescrever, que não conta
+  mais como tirada). Sem nenhuma, a linha foi tirada. A releitura só põe sozinho no grupo o produto achado cuja linha
+  da tentativa está como foi tentada; o resto espera o "Cadastrar". O "Cadastrar" casa cada linha com nome antes de
+  chamar o cadastro: achando um candidato com o produto, usa o produto achado (com `updateProduct` se a linha mudou de
+  nome, preço, categoria ou cozinha) em vez de cadastrar outro. A linha sem nome de um produto achado fica no painel
+  depois do "Cadastrar" das outras linhas, e o painel não fecha enquanto houver candidato; o produto da linha tirada
+  continua lembrado, e o painel fica aberto, vazio, com a frase. A conferência na lista relida
+  (`conferirCadastrosSemResposta`) ganhou os ids de antes por cadastro (`pendente.idsAntes`) e os ids já tomados por
+  outro candidato (`tomados`), para o produto de um candidato não servir a outro.
+  **A frase diz só o que é verdade em cada caso.** Sem resposta e com a linha no painel (também a sem nome): a frase
+  de sempre ("Sem internet, não deu para saber se o cadastro foi gravado. ..."). Achado, com a linha mudada: "“Molho
+  da csa” já foi gravado: toque em Cadastrar para ele entrar no grupo como está na linha, sem repetir." (com mais de
+  um, "já foram gravados ... para eles entrarem no grupo como estão nas linhas"). Achado, com a linha sem nome:
+  "“Molho da casa” já foi gravado: escreva o nome na linha e toque em Cadastrar para ele entrar no grupo, sem
+  repetir." Achado, com a linha tirada: a frase do segundo ajuste, com uma frase a mais, "Para pô-lo no grupo, escreva
+  o nome de novo numa linha e toque em Cadastrar: ele entra sem repetir." (com mais de um, "Para pô-los no grupo,
+  escreva os nomes de novo nas linhas e toque em Cadastrar: eles entram sem repetir."). Sem resposta e com a linha
+  tirada: nenhuma frase, como antes, até ele ser achado. O produto que não deu para ajustar tem só a frase do segundo
+  ajuste ("O produto já estava cadastrado, mas não deu para salvar a mudança nele."). As frases novas são funções puras
+  em `recusaDeAcesso.js` (`gravadosEsperandoOCadastrar`, e `gravadosForaDoGrupo` com a frase a mais).
+  **Os dois ajustes ao desenho sugerido.** (1) A linha escrita de novo é casada pelo nome só, e não pelo nome, a
+  categoria e o preço: todas as linhas do painel têm a mesma categoria, e quem tira a linha e escreve o mesmo nome com
+  outro preço quer o mesmo produto com o preço novo; casar também pelo preço cadastraria um repetido, que é o que o
+  ajuste quer evitar. A diferença de preço ou de categoria vira `updateProduct`, como na linha da tentativa. O produto
+  de outro aparelho já é barrado antes, na conferência da lista relida, pelo nome, a categoria e o preço tentados. (2)
+  O descarte é fechar o painel, sem um botão a mais: a frase diz onde o produto está e como pô-lo no grupo, e o
+  "Cancelar" já é o gesto de quem não quer mais nada do painel.
+- **Ponto 2, no grupo de escolha.** O preço de cada linha vai para o cadastro com duas casas, arredondado como o banco
+  grava (`arredondarPreco`, ponto 2 no spec da rodada 298), e é esse o preço tentado do candidato; a mudança de preço
+  na linha é conferida pelos mesmos centavos. O preço que arredonda para zero ("0.004") conta como sem preço, e o
+  "Cadastrar" do produto de cardápio fica desligado com "Falta o preço de algum produto", como no preço vazio.
+
+### Arquivos do ajuste 4
+- `src/features/cardapio/desktop/NovosProdutosInline.jsx` e `.test.jsx` (pontos 1 e 2).
+- `src/features/cardapio/regras/recusaDeAcesso.js` e `.test.js` (as frases).
+- `src/features/cardapio/regras/cadastroSemResposta.js` e `.test.js` (os ids de antes por cadastro, os tomados e o
+  preço pelo texto decimal).
+- `src/features/cardapio/regras/arredondarPreco.js` e `.test.js` (novos, ponto 2).
+- `src/features/delivery/desktop/ModalProduto.jsx` e `.test.jsx` (ponto 2, no spec da rodada 298).
+- `docs/03_REGRAS_DE_NEGOCIO/PDV.md`, `docs/03_REGRAS_DE_NEGOCIO/DELIVERY.md`, este spec e o da rodada 298.
+
+### Critérios de aceite do ajuste 4
+48. **A linha cujo nome foi apagado para reescrever não conta como tirada (sequência a).** A releitura que acha o
+    produto não diz que a linha foi tirada, diz que ele já foi gravado e manda escrever o nome; o mesmo nome escrito de
+    novo põe o produto achado no grupo, sem um segundo cadastro e sem `updateProduct`, e o painel fecha. **Prova:**
+    `NovosProdutosInline.test.jsx`, "(a) o nome apagado para reescrever: ...".
+49. **A linha tirada e escrita de novo depois da releitura acha o produto lembrado (sequência b), também com o nome
+    corrigido (sequência c).** Com o mesmo nome, o produto entra no grupo sem um segundo cadastro, e a frase de fora do
+    grupo some quando o nome é escrito; com o nome corrigido, guardado pela releitura, o produto é renomeado
+    (`updateProduct("p9", { name: "Molho da casa" })`) e entra no grupo, e a tela não cita "Molho da csa" como fora.
+    **Prova:** `NovosProdutosInline.test.jsx`, "(b) ..." e "(c) ...".
+50. **O produto lembrado não é esquecido por um "Cadastrar" de outra linha.** O produto da linha tirada continua
+    lembrado depois do "Cadastrar" de outra linha, e o nome escrito de novo o põe no grupo sem um segundo cadastro; a
+    linha sem nome de um produto achado fica no painel depois do "Cadastrar" das outras, o painel não fecha, e o nome
+    escrito nela o põe no grupo. **Prova:** `NovosProdutosInline.test.jsx`, "a linha tirada, depois de um Cadastrar de
+    outra linha: ..." e "a linha sem nome do produto achado fica no painel ...".
+51. **As frases dizem o que é verdade em cada caso.** **Prova:** `recusaDeAcesso.test.js`, "o produto gravado de uma
+    linha tirada: diz que ficou fora do grupo, onde está e como pô-lo no grupo" (reescrito), "o produto gravado cuja
+    linha mudou: ..." e "o produto gravado cuja linha está sem nome: ..." (2 novos); e os testes de frase de
+    `NovosProdutosInline.test.jsx`. Os testes dos ajustes anteriores continuam passando (o nome corrigido, a linha
+    tirada, o Insumo, o outro aparelho, a releitura recusada), dois deles com a frase de fora do grupo nova.
+52. **No grupo de escolha, o preço de três casas vai com duas casas, como o banco grava, e o produto gravado sem
+    resposta é achado (ponto 2); o preço que arredonda para zero não deixa cadastrar o produto de cardápio.**
+    **Prova:** `NovosProdutosInline.test.jsx`, o bloco "o preço de três casas" (3 testes com 1.005, 32.995 e 2.135, e 1
+    do zero); a regra no critério 43.
+53. **A conferência na lista relida aceita os ids de antes de cada cadastro e não dá a um cadastro o produto que outro
+    já tomou.** **Prova:** `cadastroSemResposta.test.js`, os 2 testes novos do ajuste 4.
+54. **O spec e o `PDV.md` dizem a regra de agora** (o critério 43, o 45, a Decisão da linha tirada, o "O que mudou" do
+    segundo ajuste e o resíduo do painel cancelado corrigidos). **Prova:** leitura; `travessaoGuard.test.js` e
+    `emojiGuard.test.js` na suíte.
+
+### Os testes vistos falhando antes do ajuste 4
+Os testes foram escritos antes do código, com o código do c75a893d no lugar. Para a prova final, com os testes já na
+forma de agora, a minha versão de `NovosProdutosInline.jsx`, `cadastroSemResposta.js`, `recusaDeAcesso.js` e
+`ModalProduto.jsx` foi guardada fora do repositório, a do c75a893d foi posta com `git show c75a893d:<arquivo>`,
+`arredondarPreco.js` saiu (não existe no c75a893d), os testes rodaram e a minha versão voltou (conferida com `cmp`);
+nenhum `git stash`. Saídas em `/tmp/claude-0/s/870365890291/scratchpad/aj4/` (`vermelho-final.txt`, a rodada com os 5
+arquivos de teste: 23 falhas e o arquivo da regra nova sem importar; `vermelho-ponto1-comportamento.txt`, só o bloco do
+ponto 1).
+- Ponto 1, pelo motivo certo: (a) a frase "ficou fora do grupo" na tela com a linha lá, e o grupo recebendo `[p12]` (o
+  segundo cadastro) e não `[p9]`; (b) a frase de fora do grupo que não some com o nome escrito de novo, e o grupo com
+  `[p12]`; (c) a frase do produto que espera o "Cadastrar" ausente e o cadastro chamado 2 vezes, e não 1; o produto da
+  linha tirada depois de outro "Cadastrar": o grupo com `[p12]`, e não `[p9]`; a linha sem nome: o painel fechado
+  (`onCancelar` chamado 1 vez) com o produto achado esquecido. As frases do componente e de `recusaDeAcesso.test.js`
+  falham pela frase nova ("gravadosEsperandoOCadastrar is not a function" e a frase de fora do grupo sem a frase a
+  mais), e os dois testes da linha tirada do segundo ajuste falham só pela frase nova.
+- Ponto 2 no grupo de escolha: com 1.005, 32.995 e 2.135, o grupo recebeu `[p70]` (o segundo cadastro) e não `[p7]`; o
+  "Cadastrar" com "0.004" ficou ligado. Na regra, o produto de três casas não foi achado ("expected [] to deeply equal
+  [ 8 ]"), e os ids de antes por cadastro e os tomados não eram lidos.
+- `arredondarPreco.test.js` é de módulo novo e falha na importação sem ele.
+
+### Decisões do ajuste 4
+- **Uma lista só, e o produto sai dela só resolvido.** Cada guardado solto esquecia o produto num caso; com uma lista
+  só, não há caso em que o produto achado fique sem dono. O "não gravado" da lista relida no "Cadastrar" também
+  resolve: o produto não existe, e a linha é cadastrada.
+- **O nome antes da linha sem nome.** Quem apaga o nome e escreve o mesmo nome numa linha nova teria o produto preso à
+  linha vazia, e a linha nova cadastraria outro; pelo nome primeiro, a linha nova acha o produto.
+- **A linha escrita de novo espera o "Cadastrar".** Como a linha mudada: a pessoa pode estar no meio da digitação, e
+  um nome parecido com o começo de outro não deve pôr nada no grupo sozinho.
+- **O preço com duas casas na tela, e não só na conferência.** Mandar o preço já arredondado faz o banco gravar
+  exatamente o preço tentado, qualquer que seja o arredondamento; a conferência pelo texto decimal cobre também o
+  preço que chegar de outro jeito.
+
+### Por que a tela continua intuitiva
+- Apagar o nome para reescrever, ou tirar a linha e escrever de novo, é o que a pessoa faria sem a falha: a tela acha o
+  produto gravado e não cadastra outro.
+- Cada frase diz o que aconteceu e o próximo passo: já gravado e o "Cadastrar" o põe no grupo; ficou fora e como
+  pô-lo de volta.
+
+### Resultado do build do ajuste 4
+Um commit só com o ajuste 3 da integração do spec da rodada 298.
+- **Testes novos: 38.** 34 registrados aqui (18 em `arredondarPreco.test.js`, 5 em `cadastroSemResposta.test.js`, 2 em
+  `recusaDeAcesso.test.js` e 9 em `NovosProdutosInline.test.jsx`, fora 3 reescritos só pela frase de fora do grupo nova)
+  e 4 em `ModalProduto.test.jsx` (no spec da rodada 298).
+- `npm run lint`: limpo.
+- `npm test`: 759 arquivos e 12408 testes; 12407 passaram, e 1 estourou o tempo de 5 s com a máquina carregada (carga
+  perto de 10 em 4 núcleos, com outras sessões): `manuaisRotulosGuard.test.js`, "todo rótulo entre aspas curvas de um
+  manual aparece num texto de tela de src/" (5588 ms). Rodado de novo sozinho, junto com `travessaoGuard.test.js` e
+  `emojiGuard.test.js` (depois dos specs e dos docs escritos), passou: 3 arquivos e 16 testes.
+- `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
+- Sem banco de cenários: nenhuma migration nem cenário mudou; nada foi lido nem testado em produção. O Postgres
+  descartável da conferência do preço (porta 55507, em `/var/lib/postgresql/gm-aj-r300-preco`) foi desligado e
+  apagado.
 - Nenhum servidor Vite nem de teste foi aberto neste ajuste.
 
 ## Resíduos (registrados, fora deste item)
@@ -960,7 +1135,11 @@ Um commit só com o lado do Delivery (no spec da rodada 298).
 - **O produto achado guardado para o "Cadastrar" com o painel cancelado** (segundo ajuste da revisão, menor 3). A
   releitura que acha o produto de uma linha mudada o guarda para o "Cadastrar"; se a pessoa cancela o painel antes,
   ele fica no cadastro, fora do grupo, com o nome de antes, sem a frase de que ficou fora. A frase de sem resposta já
-  mandava procurar o nome antes de cadastrar de novo.
+  mandava procurar o nome antes de cadastrar de novo. **Resolvido em parte no ajuste 4 da integração:** a tela agora
+  diz, logo depois da releitura, que ele já foi gravado e que o "Cadastrar" o põe no grupo como a linha está, e o
+  produto da linha tirada fica lembrado, com a frase de onde está e de como pô-lo no grupo; fechar o painel depois
+  disso é o descarte. Sobra: fechado o painel, a correção da linha (o nome, o preço) não é gravada no produto, que
+  fica no cadastro como foi tentado, fora do grupo. A tela não guarda nada depois de fechada.
 - **A configuração e quem perdeu o cargo de administrador** (reescrito no ajuste 2 da integração, ponto 2, depois de
   conferir as migrations; o texto do primeiro ajuste generalizava demais). São dois casos.
   (a) **O banco não recusa.** A aba Delivery grava em `config_delivery`, que só tem a regra
