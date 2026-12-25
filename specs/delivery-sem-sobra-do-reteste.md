@@ -1226,7 +1226,9 @@ migrations 20270412, 20270413 e 20270430 desta branch e 20270420, 20270421 e 202
    - `useHoraDosAgendados` devolve também `naFaixa`, quantos pedidos a faixa conta (0 sem faixa): aparece quando algum
      que espera foi tirado da frente, e conta todos os que esperam. A conta era do `AvisoDeAgendados` (`encolhido`);
      morar no gancho faz as duas montagens não divergirem.
-   - A central expõe `agendadosNaFaixa` (o `naFaixa`, ou 0 com um quadro de pedidos na tela) e `reabrirAgendados` (o
+   - A central expõe `agendadosNaFaixa` (o `naFaixa`, ou 0 com a tela do Delivery na frente: a rota inteira no
+     computador, em qualquer aba, e o módulo Delivery no celular; até o ajuste da revisão do aviso do agendado, no fim
+     deste arquivo, era 0 só com um quadro de pedidos na tela) e `reabrirAgendados` (o
      `reabrir` do gancho). O provedor monta `<FaixaDosAgendados>` antes da tela quando a central está ligada (`ativo`),
      no mesmo lugar em que o `AvisoDeAgendados` monta a dele; a regra de quem monta o `AvisoDeAgendados` não mudou.
    - O que fica igual: o som toca uma vez por pedido, o toque na faixa não toca de novo, o pedido novo que não é
@@ -1279,7 +1281,9 @@ recebe esse aviso: o provedor monta em volta do `/palm` também.
     faixa traz o aviso dos dois e o X os encolhe de novo. **Prova:** "o próximo agendado que chega na hora abre o aviso
     de novo, abaixo da faixa, que fica".
 63. **No quadro de pedidos a faixa sai, como o aviso, e volta ao sair dele sem começar.** **Prova:** "no quadro de
-    pedidos a faixa sai, porque o pedido está ali, e volta ao sair dele sem começar".
+    pedidos a faixa sai, porque o pedido está ali, e volta ao sair dele sem começar". O ajuste da revisão do aviso do
+    agendado alargou a regra: no computador ela sai com a tela do Delivery inteira, em qualquer aba, e não só com o
+    quadro (critérios 69 e 70); este critério continua valendo e passando.
 64. **Quem sai leva a faixa junto, e quem entra depois recebe o aviso aberto.** **Prova:** "quem sai leva a faixa junto,
     e quem entra depois recebe o aviso aberto".
 65. **O X do pedido novo que não é agendado continua só tirando da frente.** **Prova:** "o pedido novo que não é agendado
@@ -1313,11 +1317,18 @@ guardada fora do repositório, a do 2ffeb411 foi posta no lugar com `git show 2f
 - **A mesma faixa, em componente próprio, e o CSS onde estava.** A guarda (`src/lib/avisoPorCimaDaTelaGuard.test.js`,
   fora do território) lê a faixa e os descontos de `AvisoDeAgendados.css`, e trata qualquer outro `.css` com a altura
   da janela como tela que não desconta. A `FaixaDosAgendados.jsx` importa esse CSS e diz por quê.
-- **No quadro de pedidos a faixa sai.** O aviso já não aparece com o quadro na tela, porque o pedido está ali, no grupo
-  Agendados; com a faixa na tela, um toque nela não teria aviso para trazer, e ela sumiria sem nada no lugar. Ao sair
-  do quadro sem começar, ela volta. É uma troca de tela, então a casca subir ou descer ali não acontece debaixo do dedo.
+- **Na tela do Delivery a faixa sai, a tela inteira e não por aba** (frase corrigida no ajuste da revisão do aviso do
+  agendado). O aviso já não aparece com o quadro na tela, porque o pedido está ali, no grupo Agendados; com a faixa na
+  tela, um toque nela não teria aviso para trazer. A primeira versão tirava a faixa só com o quadro e dizia "é uma troca
+  de tela, então a casca subir ou descer ali não acontece debaixo do dedo". Isso valia para o celular, em que o quadro é
+  o módulo Delivery inteiro, mas não para o computador: lá o quadro é a aba Pedidos, montada só com ela escolhida, e a
+  faixa entrava no Cardápio e saía em Pedidos, com a casca inteira descendo e subindo 44px debaixo do mouse a cada
+  troca de aba na mesma tela. Agora ela sai com a rota do Delivery inteira no computador, em qualquer aba, e com o
+  módulo Delivery no celular, e volta ao sair da tela sem começar: a casca só muda de lugar quando a tela toda troca.
 - **O X continua "Fechar aviso".** O cartão pode ter também pedido novo de sempre, que o X fecha de verdade; para o
-  agendado, a faixa aparece na hora e mostra o que aconteceu.
+  agendado, a faixa aparece na hora e mostra o que aconteceu. *Revisto no ajuste da revisão do aviso do agendado:* com
+  só agendados no cartão o X agora diz "Deixar para depois", como o do aviso só dos agendados, e "Fechar aviso" fica
+  para o cartão com pedido de sempre (critério 71).
 - **Sem número no Delivery do menu.** O menu nunca teve contador do Delivery (`useSidebar.js` só conta as comandas da
   Frente de Caixa), e o pedido agendado não conta em pedido em andamento. A regra da main pede a faixa, e ela é o
   caminho de volta ao aviso.
@@ -1326,8 +1337,8 @@ guardada fora do repositório, a do 2ffeb411 foi posta no lugar com `git show 2f
 - Quem está cobrando toca no X e continua a venda: o aviso vira uma faixa que diz quantos pedidos esperam, não cobre
   nenhum botão e não deixa o pedido sumir. Um toque na faixa traz o aviso com o "Ver pedido".
 - É o mesmo desenho que a regra da main já ensinava, agora para todo mundo que recebe o agendado.
-- A faixa some sozinha quando o pedido começa ou é cancelado, aqui ou em outro aparelho, e não insiste no quadro de
-  pedidos, onde o pedido já está à vista.
+- A faixa some sozinha quando o pedido começa ou é cancelado, aqui ou em outro aparelho, e não insiste na tela do
+  Delivery, onde o pedido já está à vista (a tela inteira, desde o ajuste da revisão do aviso do agendado).
 
 ### O que sobra da TD094
 Depois do ajuste, o `AvisoDeAgendados` continua sem montar para cargo nenhum: `soOsAgendados` não mudou, e os cargos
@@ -1368,6 +1379,172 @@ Um commit só, por cima do 2ffeb411.
   5 segundos, nenhum deste ajuste: `manuaisRotulosGuard.test.js` ("todo rótulo entre aspas curvas ...", 7,5 s) e
   `ProdutoModal.test.jsx` ("no grupo sem máximo, a opção para em 500 porções ...", 5,7 s). Rodados sozinhos, os dois
   arquivos passaram inteiros (9 e 47 testes).
+- `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
+- Sem banco: nenhuma migration nem cenário mudou; nada foi lido nem testado em produção.
+- Nenhum servidor Vite nem de teste foi aberto, e o espelho local não foi tocado.
+
+## Ajuste da revisão do aviso do agendado
+A revisão independente do 524d759a (a faixa dos agendados para quem recebe o agendado pela central:
+`src/app/FaixaDosAgendados.jsx`, `useHoraDosAgendados.js`, `useMontarCentralPedidosDelivery.js` e
+`src/app/ProvedorPedidosDelivery.jsx`, já mesclado na `integracao-qa-2412` no 83602a04) aprovou com três pontos menores.
+Ajuste na branch `integ-r3-agendado2-ajuste-a`, por cima do 83602a04 (rodada 298). Os três foram conferidos no código
+antes de mexer e se confirmaram; nenhum discordado. Sem migration e sem cenário de banco; nada foi lido nem testado em
+produção, e as migrations 20270412, 20270413 e 20270430 desta branch não foram tocadas.
+
+### Os pontos
+1. **(menor, a tela pula) No computador, a faixa entrava e saía a cada troca de aba dentro da tela do Delivery.**
+   Conferido no código: a central fazia `agendadosNaFaixa = paineisAbertos > 0 ? 0 : naFaixa`, e quem registra o
+   quadro (`usePainelDePedidosAberto`) é a `AbaPedidos` no computador e o `DeliveryModulo` no celular; o `DeliveryView`
+   monta a `AbaPedidos` só com `aba === "pedidos"`. Como a faixa vem antes da casca e a casca desconta a altura dela
+   (`.aviso-agendados__faixa ~ .desktop-layout`, em `AvisoDeAgendados.css`), a `.desktop-layout` inteira descia e subia
+   44px debaixo do mouse a cada troca entre Cardápio e Pedidos, na mesma rota `/app/delivery`. O teste novo, com o
+   provedor e o `DeliveryView` de verdade, reproduz a sonda da revisão na base: a casca fica "44px abaixo" no Cardápio,
+   "no alto" em Pedidos e "44px abaixo" de novo no Cardápio, para o gerente, o administrador e o caixa com a permissão de
+   produtos (os que veem as duas abas). A frase da decisão ("É uma troca de tela, então a casca subir ou descer ali não
+   acontece debaixo do dedo") não valia para as abas do computador; foi corrigida acima, nas decisões do reteste 3, o
+   aviso do agendado.
+   - **A escolha foi a (b): a faixa sai com a tela do Delivery inteira, e não por aba.** O critério é que a casca não
+     pode pular dentro da mesma tela. Com a (a), a faixa ficaria também com o quadro na tela, e o critério cairia por
+     outro lado: começar o pedido pelo próprio quadro tira a faixa, e a casca subiria 44px debaixo do dedo que acabou
+     de tocar em "Começar o preparo". Além disso, o toque nela no quadro pediria comportamento novo (reabrir um aviso
+     que o quadro esconde, ou levar ao grupo Agendados, que já está à vista logo abaixo). Com a (b), dentro da tela do
+     Delivery a faixa não existe, então nada ali a faz entrar ou sair; ela só muda quando a tela toda troca, que é o
+     que a regra da main aceita. E é a menor: uma condição a mais na central.
+   - **Como.** O provedor diz à central se o computador está na rota do Delivery (`ehDaTelaDoDelivery`: `/app/delivery`
+     e o que vier abaixo dela), pelo `location` que ele já lê para o "Ver pedido", e a central passa a fazer
+     `agendadosNaFaixa = naTelaDoDelivery || paineisAbertos > 0 ? 0 : naFaixa` (o parâmetro novo `naTelaDoDelivery`
+     de `useMontarCentralPedidosDelivery`, falso por padrão).
+   - **O celular não mudou, porque já era por tela.** O `DeliveryModulo` chama `usePainelDePedidosAberto()` no topo do
+     módulo (`src/pages/mobile/modulos/delivery/DeliveryModulo.jsx`, junto dos outros ganchos), então o registro dura
+     o módulo inteiro, qualquer que seja a etapa escolhida nos chips. O território citava
+     `src/features/mobile/**/delivery/**`, que não existe; o módulo mora em `src/pages/mobile/modulos/delivery/` e não
+     foi preciso mexer nele.
+   - **O aviso continua como estava.** Ele flutua por cima da tela (`position: fixed` em `AvisoPedidosDelivery.css`) e
+     não move a casca; aparece nas abas de configuração porque ali o quadro não está à vista, e o "Ver pedido" leva à
+     aba Pedidos.
+   - **Consequência, registrada:** o X dado numa aba de configuração da tela do Delivery (o aviso aparece ali) não põe a
+     faixa na tela. O pedido está a um toque, na aba Pedidos, no grupo Agendados, e a faixa aparece ao sair da tela
+     sem começar. O DELIVERY.md diz isso.
+2. **(menor, acessibilidade) O X do aviso da central dizia "Fechar aviso" também quando só encolhia o aviso para a
+   faixa.** Conferido: `src/app/AvisoPedidosDelivery.jsx` tinha `aria-label` e `title` fixos em "Fechar aviso". Os itens
+   do cartão são os pedidos novos (`avisados`, só `recebido` ou `em_preparo`, pelo `STATUS_DE_CHEGADA` de
+   `deliveryAlertas.js`) e os agendados cuja hora chegou (`agendado`), e o X fecha os primeiros e encolhe os segundos.
+   O X equivalente da main (`AvisoDeAgendados.jsx`) diz "Deixar para depois". Agora o nome e a dica do X são "Deixar
+   para depois" quando todos os itens do cartão são agendados, e "Fechar aviso" quando há pedido de sempre. A conta é
+   a do `ehAgendado` de `deliveryAlertas.js`, que é privado e mora fora do território: o aviso compara o status com o
+   `STATUS_AGENDADO` de `regras/agendamento.js`. O que o X faz não mudou.
+3. **(menor, texto, resíduo da frente do caixa) A janela de importar dizia "0 de 1 marcados".** Conferido:
+   `src/features/delivery/desktop/ModalImportar.jsx` tinha `{marcados.size} de {candidatos.length} marcados`, com o
+   "marcados" fixo no plural. Agora usa a `plural` de `src/features/jarvas/regras/plural.js`, como o `CartPanel.jsx` e o
+   `NotaAssistenteXml.jsx` da frente do caixa: `{marcados.size} de {plural(candidatos.length, "marcado", "marcados")}`.
+   A palavra concorda com o total, como em "1 de 3 itens vinculados": "0 de 1 marcado", "1 de 1 marcado", "2 de 3
+   marcados". O resíduo saiu da seção "Reteste 3 pela tela" de `specs/comandas-e-avisos-que-batem.md`, que diz agora
+   que foi resolvido aqui.
+
+### Arquivos do ajuste da revisão do aviso do agendado
+- `src/features/delivery/hooks/useMontarCentralPedidosDelivery.js` (o parâmetro `naTelaDoDelivery`) e
+  `src/app/ProvedorPedidosDelivery.jsx` (`ehDaTelaDoDelivery`, passado à central); só o comentário em
+  `src/app/FaixaDosAgendados.jsx`.
+- `src/app/AvisoPedidosDelivery.jsx` (o nome e a dica do X).
+- `src/features/delivery/desktop/ModalImportar.jsx` (a contagem com `plural`).
+- Testes novos: `src/app/ProvedorPedidosDelivery.faixaNaTelaDoDelivery.test.jsx` (o provedor e o `DeliveryView` de
+  verdade), o bloco "o X do aviso diz o que faz" em `src/app/ProvedorPedidosDelivery.faixaDosAgendados.test.jsx` e
+  `src/features/delivery/desktop/ModalImportar.test.jsx`.
+- Testes existentes que mudaram, só no nome do botão com que acham o X do cartão só de agendados ("Fechar aviso" virou
+  "Deixar para depois"): os 28 do `ProvedorPedidosDelivery.faixaDosAgendados.test.jsx` que dão o X num agendado e o
+  "dispensar tira o aviso da frente, e o próximo agendado avisa de novo" do `ProvedorPedidosDelivery.agendado.test.jsx`.
+  O "o pedido novo que não é agendado não vira faixa" continua achando "Fechar aviso", sem mudar.
+- `docs/03_REGRAS_DE_NEGOCIO/DELIVERY.md` (só o trecho do X e da faixa), `src/features/manuais/conteudo/delivery.js` (só o
+  passo da faixa), `specs/comandas-e-avisos-que-batem.md` (só o resíduo da janela de importar) e este spec (esta seção e
+  o que ela tornou falso na seção do reteste 3, o aviso do agendado: a frase da decisão da faixa no quadro, a decisão
+  do "Fechar aviso", o que a central expõe, o critério 63 e um item do "por que a tela continua intuitiva").
+
+### Critérios novos
+69. **Na tela do Delivery do computador, a faixa sai com a tela inteira, em qualquer aba, e a casca não desce nem sobe
+    ao trocar de aba.** Para o gerente, o administrador e o caixa com a permissão de produtos: o X na Frente de Caixa
+    vira a faixa (casca "44px abaixo"); ao abrir o Delivery, a faixa sai (é a tela toda que troca); ida e volta entre
+    Cardápio e Pedidos, a casca fica "no alto" em todas; ao sair para a Frente de Caixa sem começar, a faixa volta, e um
+    toque nela traz o aviso sem tocar de novo. **Prova:** "a faixa sai com a tela inteira, em qualquer aba, e a casca
+    não pula ao trocar de aba", 3 casos em `ProvedorPedidosDelivery.faixaNaTelaDoDelivery.test.jsx`.
+70. **O X dado numa aba de configuração da tela do Delivery não põe a faixa ali; ela aparece ao sair da tela.** Na aba
+    Pedidos o aviso não repete o que o quadro mostra; no Cardápio ele aparece, o "Deixar para depois" o tira, e nem a
+    faixa nem a casca mudam nas trocas de aba seguintes; na Frente de Caixa a faixa aparece e o toque traz o aviso.
+    **Prova:** "o X dado numa aba da tela do Delivery não põe a faixa ali; ela aparece ao sair, e um toque traz o
+    aviso", 3 casos no mesmo arquivo.
+71. **O X do aviso da central diz o que faz.** Com só agendados no cartão (um ou dois), o nome e a dica do mouse são
+    "Deixar para depois", e não há "Fechar aviso", para o caixa, o gerente e o administrador; com um pedido de sempre
+    junto, são "Fechar aviso", o toque fecha o pedido de sempre e encolhe o agendado para a faixa, e o aviso que a faixa
+    traz de volta, só com o agendado, diz "Deixar para depois"; só com pedido de sempre, continua "Fechar aviso".
+    **Prova:** o bloco "o X do aviso diz o que faz" em `ProvedorPedidosDelivery.faixaDosAgendados.test.jsx` (5 testes).
+72. **A janela de importar concorda com o total.** Com um produto só: "1 de 1 marcado" e, desmarcado, "0 de 1 marcado",
+    com o "Importar 0" travado; com três: "3 de 3 marcados", "2 de 3 marcados" e "1 de 3 marcados". **Prova:**
+    `src/features/delivery/desktop/ModalImportar.test.jsx` (2 testes).
+73. **O que não podia mudar continua.** Os critérios 58 a 65 continuam passando, no computador e no celular, com o nome
+    novo do X; no celular a faixa continua saindo com o módulo Delivery e voltando ao sair dele (critério 63, casos do
+    celular); o aviso só dos agendados não mudou. **Prova:** `ProvedorPedidosDelivery.faixaDosAgendados.test.jsx`
+    inteiro, `ProvedorPedidosDelivery.agendado.test.jsx`, `ProvedorPedidosDelivery.test.jsx`,
+    `ProvedorPedidosDelivery.avisoReserva.test.jsx`, `AvisoDeAgendados.test.jsx` (sem mudar) e
+    `avisoPorCimaDaTelaGuard.test.js` (sem mudar), na suíte.
+74. **O DELIVERY.md e o manual dizem a regra de agora, sem travessão e sem emoji, e o manual só cita o que existe na
+    tela** (“1 pedido agendado para começar” e “Agendados”). **Prova:** `travessaoGuard.test.js`, `emojiGuard.test.js`
+    e `manuaisRotulosGuard.test.js` na suíte.
+
+### Os testes vistos falhando antes
+Os testes foram escritos antes do código, e cada ponto foi provado sozinho: a minha versão dos arquivos de produção foi
+guardada fora do repositório, a do 83602a04 foi posta no lugar com `git show 83602a04:<arquivo>` só nos arquivos daquele
+ponto, os 7 arquivos de teste do aviso e da janela rodaram, e a minha versão voltou, conferida com `cmp`; nenhum `git
+stash`. Saídas em `/tmp/claude-0/s/870365890291/scratchpad/aj-r298-faixa2/`.
+- `vermelho-ponto1.txt` (o gancho e o provedor da base): 6 falhas, as 6 do critério 69 e 70, pelo motivo certo. As 3 do
+  69 param em `expected [ [ 'Cardápio', '44px abaixo' ], …(3) ] to deeply equal [ [ 'Cardápio', 'no alto' ], …(3) ]`,
+  com Cardápio "44px abaixo", Pedidos "no alto", Cardápio "44px abaixo" e Pedidos "no alto": a sonda da revisão. As 3 do
+  70 param em `expect(faixa()).toBeNull()` logo depois do X no Cardápio. Os outros 102 testes passam.
+- `vermelho-ponto2.txt` (o aviso da base): os 3 "com só agendados no cartão" param em "Unable to find an accessible
+  element with the role "button" and name "Deixar para depois""; o "com um pedido de sempre no cartão" passa pelo
+  "Fechar aviso" do cartão misturado e para no fim, no aviso que a faixa traz de volta só com o agendado, que na base
+  ainda diz "Fechar aviso". O "só com pedido de sempre" é o controle e passa antes e depois. As outras 35 falhas desse
+  arquivo de saída são os testes que acham o X pelo nome novo (os 28 e o 1 que mudaram, e os 6 do ponto 1), todas pelo
+  mesmo "Unable to find ... Deixar para depois".
+- `vermelho-ponto3.txt` (a janela da base): o "com um produto só" para em `Expected /^1 de 1 marcado$/, Received "1 de 1
+  marcados"`. O "com mais de um" é o controle e passa antes e depois, porque o plural já estava certo.
+- `vermelho-ponto1-rascunho.txt` e `rascunho-base.txt`: o primeiro rascunho contra a base, com os mesmos motivos.
+
+### Decisões do ajuste da revisão do aviso do agendado
+- **Pela rota, e não por um registro da tela do Delivery.** Fazer o `DeliveryView` registrar-se na central também
+  serviria, mas pediria um segundo contador e só tiraria a faixa no efeito, depois do primeiro desenho da tela nova. O
+  provedor já lê a rota para o "Ver pedido", e pela rota a faixa sai no mesmo desenho em que a tela troca. O quadro
+  registrado continua valendo, e é o que cobre o celular.
+- **O aviso continua por aba.** Ele flutua e não move nada, e na aba de configuração ele é o único jeito de saber do
+  agendado; tirá-lo da tela do Delivery inteira mudaria o que a revisão não pediu.
+- **O nome do X segue o conteúdo do cartão, e não o tipo do aviso.** Com o pedido de sempre junto, o X fecha de verdade
+  esse pedido, e "Deixar para depois" prometeria que ele volta, o que não acontece.
+
+### Por que a tela continua intuitiva
+- Trocar de aba no Delivery não mexe na tela: os botões e as abas ficam no mesmo lugar debaixo do mouse. A faixa só
+  aparece ou some quando a tela inteira troca, e aí a pessoa já está olhando outra coisa.
+- Na tela do Delivery, o pedido agendado está à vista na aba Pedidos, e o "Ver pedido" do aviso leva até ele; fora
+  dela, a faixa diz quantos esperam e traz o aviso de volta.
+- O X diz o que vai acontecer: "Deixar para depois" para o agendado, que volta pela faixa, e "Fechar aviso" quando
+  fecha o pedido de sempre. Quem usa leitor de tela ouve o mesmo que quem passa o mouse.
+- "0 de 1 marcado" e "2 de 3 marcados" leem como português do dia a dia.
+
+### Resíduos do ajuste da revisão do aviso do agendado
+- **O `ehAgendado` de `deliveryAlertas.js` é privado** e o arquivo é de outro território; o aviso compara o status com
+  `STATUS_AGENDADO`. Se as regras passarem a exportá-lo, o aviso pode usá-lo.
+- **O aviso só dos agendados (`AvisoDeAgendados`, sem cargo hoje, TD094) não tira a faixa na tela do Delivery**, como
+  nunca tirou; ele também não a tira por aba, então a casca não pula com ele. Quem decidir a TD094 decide isso junto.
+- **Conferência no navegador.** Não foi aberto servidor nem tocado o espelho local; a prova é dos testes de tela (jsdom)
+  com o provedor e o `DeliveryView` de verdade, que conferem a casca pelo seletor do desconto da altura.
+
+### Resultado do ajuste da revisão do aviso do agendado
+Um commit só, por cima do 83602a04.
+- **Testes novos: 13**: 6 em `ProvedorPedidosDelivery.faixaNaTelaDoDelivery.test.jsx` (2 para cada um dos 3 cargos), 5
+  no bloco "o X do aviso diz o que faz" de `ProvedorPedidosDelivery.faixaDosAgendados.test.jsx` e 2 em
+  `ModalImportar.test.jsx`. 11 vistos falhando antes, pelo motivo certo; os 2 controles (o "só com pedido de sempre" e
+  o "com mais de um" da janela) passam antes e depois. 29 testes existentes mudaram só o nome com que acham o X do
+  cartão só de agendados.
+- `npm run lint`: limpo.
+- `npm test`: 799 arquivos e 13037 testes passando, nenhum falhando e nenhum estouro de tempo. Os guardas de texto
+  (travessão, emoji e rótulos dos manuais) rodaram de novo depois da última mudança nos textos e passaram.
 - `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
 - Sem banco: nenhuma migration nem cenário mudou; nada foi lido nem testado em produção.
 - Nenhum servidor Vite nem de teste foi aberto, e o espelho local não foi tocado.

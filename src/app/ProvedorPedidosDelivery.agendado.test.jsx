@@ -147,7 +147,7 @@ describe("a hora de começar um pedido agendado", () => {
   it("dispensar tira o aviso da frente, e o próximo agendado avisa de novo", async () => {
     ler([DE_ONTEM, DAQUI_A_POUCO]);
     await abrir();
-    fireEvent.click(screen.getByRole("button", { name: "Fechar aviso" }));
+    fireEvent.click(screen.getByRole("button", { name: "Deixar para depois" }));
     expect(screen.queryByRole("alert")).toBeNull();
     await passar(90_000);
     expect(alertarPedidosNovos).toHaveBeenCalledTimes(2);

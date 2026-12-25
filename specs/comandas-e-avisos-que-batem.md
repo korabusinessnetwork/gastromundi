@@ -391,11 +391,12 @@ dos 14 testes novos falham.
 - Sem banco: sem migration e sem cenário, nada muda no banco.
 
 ### Resíduos do reteste 3
-- **Fora do território deste ajuste (outras frentes em paralelo), só registrado:** no Delivery, a janela
-  de importar produtos (`src/features/delivery/desktop/ModalImportar.jsx`) diz "{marcados} de {candidatos}
-  marcados", e com um candidato só sai "0 de 1 marcados" ou "1 de 1 marcados". Não é texto de "item"/"itens",
-  mas é a mesma concordância fixa no plural. Em `src/context/**`, `src/app/**` e `src/features/usuarios/**`
-  nada errado foi achado.
+- **Resolvido no ajuste da revisão do aviso do agendado** (rodada 298, seção "Ajuste da revisão do aviso do
+  agendado" de `specs/delivery-sem-sobra-do-reteste.md`, critério 72): a janela de importar produtos do
+  Delivery (`src/features/delivery/desktop/ModalImportar.jsx`), que dizia "0 de 1 marcados" e "1 de 1
+  marcados", usa agora a mesma `plural` e diz "0 de 1 marcado", "1 de 1 marcado" e "2 de 3 marcados", com a
+  palavra concordando com o total, como em "1 de 3 itens vinculados". Em `src/context/**`, `src/app/**` e
+  `src/features/usuarios/**` nada errado foi achado.
 - **O "item(ns)" que sobrou** não erra a concordância (cobre os dois números), por isso não mudou: o Saldo do
   dia ("N item(ns)" em cada comanda, `SaldoModal.jsx`), o rodapé do Relatório de cancelamentos e o total da
   planilha e do PDF dele ("N item(ns) cancelado(s)", `AbaCancelamentos.jsx` e `useRelatorios.js`), o resumo

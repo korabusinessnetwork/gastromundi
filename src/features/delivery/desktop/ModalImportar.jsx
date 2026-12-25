@@ -2,6 +2,7 @@ import { LuX } from "react-icons/lu";
 import { createPortal } from "react-dom";
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { formatarReais } from "@/features/delivery/regras/admin";
+import { plural } from "@/features/jarvas/regras/plural";
 import { useMemo, useState } from "react";
 
 
@@ -101,8 +102,9 @@ export default function ModalImportar({ candidatos, importando, onFechar, onConf
           <button type="button" onClick={alternarVisiveis} className="delivery-view__btn delivery-view__btn--sm">
             {todosVisiveisMarcados ? "Desmarcar estes" : "Marcar estes"}
           </button>
+          {/* A palavra concorda com o total: "0 de 1 marcado", "2 de 3 marcados". */}
           <span className="delivery-view__hint">
-            {marcados.size} de {candidatos.length} marcados
+            {marcados.size} de {plural(candidatos.length, "marcado", "marcados")}
           </span>
         </div>
 

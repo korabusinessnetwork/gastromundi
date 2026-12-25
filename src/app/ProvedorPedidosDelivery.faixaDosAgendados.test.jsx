@@ -12,7 +12,7 @@
 //
 // As permissões são as padrão de cada cargo, e o provedor é o de verdade.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, act, fireEvent } from "@testing-library/react";
+import { render, screen, act, fireEvent, within } from "@testing-library/react";
 import { useState } from "react";
 import { MemoryRouter, Routes, Route, useNavigate } from "react-router-dom";
 
@@ -63,6 +63,9 @@ const entrar = (currentUser) => setAppMock({ currentUser, moduloHabilitado: () =
 
 const aviso = () => screen.queryByRole("alert");
 const faixa = (texto = "1 pedido agendado para começar") => screen.queryByRole("button", { name: texto });
+// O X do cartão só de agendados encolhe para a faixa e diz isso (ajuste da revisão do
+// aviso do agendado); com um pedido de sempre no cartão, ele continua "Fechar aviso".
+const deixarParaDepois = () => tocar(screen.getByRole("button", { name: "Deixar para depois" }));
 const fecharAviso = () => tocar(screen.getByRole("button", { name: "Fechar aviso" }));
 const botao = (nome) => screen.getByRole("button", { name: nome });
 
@@ -157,7 +160,7 @@ describe.each([
       expect(aviso()).toHaveTextContent("Pedido agendado atrasado");
       expect(faixa()).toBeNull();
 
-      await fecharAviso();
+      await deixarParaDepois();
       expect(aviso()).toBeNull();
       expect(faixa()).toBeInTheDocument();
       // A faixa vem antes da casca, que é quem desconta a altura dela
@@ -175,7 +178,7 @@ describe.each([
     it("a faixa fica com o tempo e ao trocar de tela, e some quando o pedido começa em outro aparelho", async () => {
       ler([ATRASADO]);
       await abrir(caminho);
-      await fecharAviso();
+      await deixarParaDepois();
       await passar(10 * 60_000);
       await tocar(botao("Outra tela"));
       expect(faixa()).toBeInTheDocument();
@@ -192,7 +195,7 @@ describe.each([
     it("a faixa some quando o pedido é cancelado", async () => {
       ler([ATRASADO]);
       await abrir(caminho);
-      await fecharAviso();
+      await deixarParaDepois();
       expect(faixa()).toBeInTheDocument();
 
       await mudou({ ...ATRASADO, status: "cancelado" });
@@ -203,7 +206,7 @@ describe.each([
     it("o próximo agendado que chega na hora abre o aviso de novo, abaixo da faixa, que fica", async () => {
       ler([ATRASADO, DAQUI_A_POUCO]);
       await abrir(caminho);
-      await fecharAviso();
+      await deixarParaDepois();
       expect(faixa()).toBeInTheDocument();
 
       await passar(90_000);
@@ -219,7 +222,7 @@ describe.each([
       expect(aviso()).toHaveTextContent("2 pedidos agendados para começar");
       expect(faixa("2 pedidos agendados para começar")).toBeNull();
 
-      await fecharAviso();
+      await deixarParaDepois();
       expect(aviso()).toBeNull();
       expect(faixa("2 pedidos agendados para começar")).toBeInTheDocument();
     });
@@ -227,7 +230,7 @@ describe.each([
     it("no quadro de pedidos a faixa sai, porque o pedido está ali, e volta ao sair dele sem começar", async () => {
       ler([ATRASADO]);
       await abrir(caminho);
-      await fecharAviso();
+      await deixarParaDepois();
 
       await tocar(botao("Abrir os pedidos"));
       expect(screen.getByText("Pedidos")).toBeInTheDocument();
@@ -242,7 +245,7 @@ describe.each([
     it("começar pelo quadro daqui tira a faixa de vez", async () => {
       ler([ATRASADO]);
       await abrir(caminho);
-      await fecharAviso();
+      await deixarParaDepois();
       expect(faixa()).toBeInTheDocument();
       await tocar(botao("Abrir os pedidos"));
 
@@ -256,7 +259,7 @@ describe.each([
     it("quem sai leva a faixa junto, e quem entra depois recebe o aviso aberto", async () => {
       ler([ATRASADO]);
       await abrir(caminho);
-      await fecharAviso();
+      await deixarParaDepois();
       expect(faixa()).toBeInTheDocument();
 
       entrar(null);
@@ -288,5 +291,65 @@ describe("o X do pedido de sempre continua só tirando da frente", () => {
     await fecharAviso();
     expect(aviso()).toBeNull();
     expect(screen.queryByRole("button", { name: /agendado/ })).toBeNull();
+  });
+});
+
+// Ajuste da revisão do aviso do agendado (rodada 298): o X do cartão só de agendados
+// já não fecha nada, só encolhe o aviso para a faixa, e dizia "Fechar aviso". O X do
+// aviso só dos agendados da main (AvisoDeAgendados) diz "Deixar para depois".
+describe("o X do aviso diz o que faz", () => {
+  const NOVO = { id: 9, numero: "270421-009", status: "recebido", cliente_nome: "Bia", total: 30, created_at: AGORA.toISOString() };
+  const chegaONovo = async (pedidos) => {
+    ler(pedidos);
+    await act(async () => {
+      mockSupabase.atual.emitRealtime(`delivery-pedidos-realtime:${TENANT_DE_TESTE}`, { eventType: "INSERT", new: NOVO });
+    });
+  };
+
+  it.each([
+    ["o caixa", "caixa"],
+    ["o gerente", "gerente"],
+    ["o administrador", "admin"],
+  ])("com só agendados no cartão, o X de %s diz Deixar para depois, para quem lê e para quem passa o mouse", async (_quem, cargo) => {
+    entrar(pessoa(cargo));
+    ler([ATRASADO, DAQUI_A_POUCO]);
+    await abrir("/app/pdv");
+    const x = within(aviso()).getByRole("button", { name: "Deixar para depois" });
+    expect(x).toHaveAttribute("title", "Deixar para depois");
+    expect(screen.queryByRole("button", { name: "Fechar aviso" })).toBeNull();
+
+    // Com dois agendados no cartão, o mesmo.
+    await passar(90_000);
+    expect(aviso()).toHaveTextContent("2 pedidos agendados para começar");
+    expect(within(aviso()).getByRole("button", { name: "Deixar para depois" })).toHaveAttribute("title", "Deixar para depois");
+  });
+
+  it("com um pedido de sempre no cartão, o X diz Fechar aviso: fecha o pedido de sempre e encolhe o agendado para a faixa", async () => {
+    entrar(pessoa("caixa"));
+    ler([ATRASADO]);
+    await abrir("/app/pdv");
+    await chegaONovo([ATRASADO, NOVO]);
+    expect(aviso()).toHaveTextContent("2 pedidos de delivery esperando você");
+    const x = within(aviso()).getByRole("button", { name: "Fechar aviso" });
+    expect(x).toHaveAttribute("title", "Fechar aviso");
+    expect(screen.queryByRole("button", { name: "Deixar para depois" })).toBeNull();
+
+    await tocar(x);
+    expect(aviso()).toBeNull();
+    expect(faixa()).toBeInTheDocument();
+    await tocar(faixa());
+    expect(aviso()).toHaveTextContent("Pedido agendado atrasado");
+    expect(aviso()).not.toHaveTextContent("Bia");
+    expect(within(aviso()).getByRole("button", { name: "Deixar para depois" })).toBeInTheDocument();
+  });
+
+  it("só com pedido de sempre, o X continua Fechar aviso", async () => {
+    entrar(pessoa("gerente"));
+    ler([]);
+    await abrir("/app/pdv");
+    await chegaONovo([NOVO]);
+    expect(aviso()).toHaveTextContent("Novo pedido de delivery");
+    expect(within(aviso()).getByRole("button", { name: "Fechar aviso" })).toHaveAttribute("title", "Fechar aviso");
+    expect(screen.queryByRole("button", { name: "Deixar para depois" })).toBeNull();
   });
 });
