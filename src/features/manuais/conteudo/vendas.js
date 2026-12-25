@@ -168,7 +168,10 @@ export const MANUAIS = [
         titulo: "A conta, antes de pagar",
         passos: [
           "Na tela de pagamento, toque em “Imprimir conta”, no alto, para entregar a conta ao cliente.",
+          "Se o estabelecimento ligou o QR Code do Pix na conta, o papel sai com ele, no valor certo. O cliente lê no aplicativo do banco e avisa quem atende.",
+          "Quando o cliente avisar, confira o dinheiro no aplicativo do banco, escolha “Pix” na tela de pagamento e toque no botão verde “Recebi o Pix de”.",
         ],
+        dica: "A conta dividida sai sem o QR Code, porque o código do total cobraria a mesa inteira de uma pessoa só: o de cada parte aparece na tela. Também sai sem ele quando outra forma já foi escolhida, quando falta internet e quando quem imprime é o garçom, e o motivo aparece embaixo do botão. Se a conta mudar depois de impressa, recolha o papel e imprima outra.",
       },
       {
         titulo: "O comprovante, depois de pagar",

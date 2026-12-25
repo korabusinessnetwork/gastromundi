@@ -161,6 +161,16 @@ export const MANUAIS = [
         dica: "Enquanto a chave está sendo editada, o “Salvar Configurações” do fim da tela some: salve ou cancele a chave primeiro. Prefira a “Chave aleatória” ou o CNPJ, porque a chave fica visível para quem paga. Só o Administrador cadastra ou troca a chave.",
       },
       {
+        titulo: "Pôr o QR Code do Pix na conta impressa",
+        passos: [
+          "No quadro “Pix com QR Code”, com a chave cadastrada, toque em “Ver como fica” para ver o papel antes de ligar.",
+          "Ligue “Imprimir o QR Code do Pix na conta”. Vale na próxima conta.",
+          "Antes de usar com clientes, imprima uma conta e leia o QR Code com o aplicativo do seu banco. Confira o valor e o nome de quem recebe.",
+          "Se aparecer que o Kora Printer é de uma versão que não imprime o QR Code, abra a janela dele no computador do caixa e toque em Procurar atualização.",
+        ],
+        dica: "Nasce desligado, e só o gerente e o administrador ligam. Quem confere se o dinheiro entrou continua sendo você, no aplicativo do banco. Ao trocar a chave Pix, recolha as contas que já estão nas mesas: o papel continua com a chave de antes.",
+      },
+      {
         titulo: "Taxas das maquininhas",
         passos: [
           "No quadro “Taxas das maquininhas”, toque em “Cadastrar taxa” na linha da forma de pagamento.",
