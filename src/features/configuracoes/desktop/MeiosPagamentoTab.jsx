@@ -18,7 +18,7 @@ export default function MeiosPagamentoTab({ sz }) {
   // Rodada 300: a lista na tela segue a configuração do estabelecimento, e só se
   // grava a que veio do banco, deste estabelecimento. A regra é a mesma do
   // celular (useFormasDePagamentoAtivas, ajuste da revisão).
-  const { ativos, configLida, avisoDeLeitura, alternar, descartarRascunho } = useFormasDePagamentoAtivas();
+  const { ativos, configLida, avisoDeLeitura, alternar, descartarRascunho, fraseDaRecusaDaGravacao } = useFormasDePagamentoAtivas();
   const [salvando,     setSalvando]    = useState(false);
   const [okMsg,        setOkMsg]       = useState(false);
   const [erroSalvar,   setErroSalvar]  = useState("");
@@ -46,9 +46,10 @@ export default function MeiosPagamentoTab({ sz }) {
     const { error } = (await setMeiosPagamento(ativos)) ?? {};
     setSalvando(false);
     // A gravação recusada volta a configuração de antes; o rascunho fica, com o
-    // que a pessoa marcou, para ela tentar de novo sem refazer tudo.
+    // que a pessoa marcou, para ela tentar de novo sem refazer tudo. A recusa a
+    // quem perdeu o cargo relê o cadastro e diz o que resolve (ajuste 2 da integração).
     if (error) {
-      setErroSalvar("Não deu para salvar as formas de pagamento. Nada foi alterado, tente de novo.");
+      setErroSalvar(`Não deu para salvar as formas de pagamento. ${fraseDaRecusaDaGravacao(error) ?? "Nada foi alterado, tente de novo."}`);
       return;
     }
     descartarRascunho();

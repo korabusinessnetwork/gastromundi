@@ -27,7 +27,7 @@ const CUSTOM = { id: "custom_vale_1", label: "Vale-refeição" };
 
 let setMeiosPagamento, setMetodosCustom, setMetodosTef;
 
-function montar({ falha = {}, metodosCustom = [] } = {}) {
+function montar({ falha = {}, metodosCustom = [], extra = {} } = {}) {
   setMeiosPagamento = vi.fn(() => Promise.resolve({ error: falha.meios ?? null }));
   setMetodosCustom = vi.fn(() => Promise.resolve({ error: falha.custom ?? null }));
   setMetodosTef = vi.fn(() => Promise.resolve({ error: falha.tef ?? null }));
@@ -41,6 +41,7 @@ function montar({ falha = {}, metodosCustom = [] } = {}) {
     // A configuração já veio do banco (ajuste da revisão da rodada 300: antes
     // disso a lista fica travada, como no computador).
     configLidaDe: "t1",
+    ...extra,
   });
   render(<SecaoPagamentos />);
 }
@@ -263,5 +264,53 @@ describe("SecaoPagamentos, aberta antes da configuração chegar (ajuste da revi
 
     expect(screen.getByRole("button", { name: /salvar configurações/i })).toBeDisabled();
     expect(screen.queryByRole("button", { name: `Remover ${CUSTOM.label}` })).toBeNull();
+  });
+});
+
+// Ajuste 2 da integração das rodadas 299 e 300, ponto 2: o administrador rebaixado
+// a caixa ou a garçom, ou desligado, tem a gravação recusada pelas regras
+// config_*_so_gestao_ativa (20270313). A seção mandava tentar de novo e não relia
+// o cadastro; agora faz como o computador.
+describe("SecaoPagamentos, a recusa a quem perdeu o cargo (ajuste 2 da integração da rodada 300)", () => {
+  const DO_UPSERT = { code: "42501", message: 'new row violates row-level security policy for table "config"' };
+  const COMO_SAIR = "Nada foi gravado. Seu acesso pode ter mudado: saia do sistema e entre de novo.";
+  let conferirMeuCadastro;
+  const montarComReleitura = (falha) => {
+    conferirMeuCadastro = vi.fn();
+    montar({ falha, extra: { conferirMeuCadastro } });
+  };
+
+  it("o Salvar recusado relê o cadastro e diz o que resolve", async () => {
+    const user = userEvent.setup();
+    montarComReleitura({ meios: DO_UPSERT });
+
+    await user.click(screen.getByRole("button", { name: /ativar débito/i }));
+    await user.click(screen.getByRole("button", { name: /salvar configurações/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(`Não deu para salvar os meios de pagamento. ${COMO_SAIR}`);
+    expect(conferirMeuCadastro).toHaveBeenCalledTimes(1);
+  });
+
+  it("a maquininha recusada também relê o cadastro e não manda tentar de novo", async () => {
+    const user = userEvent.setup();
+    montarComReleitura({ tef: DO_UPSERT });
+
+    await user.click(screen.getByRole("button", { name: /^débito$/i }));
+
+    const aviso = await screen.findByRole("alert");
+    expect(aviso).toHaveTextContent(`Não deu para mudar quais métodos passam pela maquininha. ${COMO_SAIR}`);
+    expect(aviso).not.toHaveTextContent(/Tente de novo/);
+    expect(conferirMeuCadastro).toHaveBeenCalledTimes(1);
+  });
+
+  it("a falha comum continua com a frase de sempre, sem reler", async () => {
+    const user = userEvent.setup();
+    montarComReleitura({ meios: { message: "TypeError: Failed to fetch" } });
+
+    await user.click(screen.getByRole("button", { name: /ativar débito/i }));
+    await user.click(screen.getByRole("button", { name: /salvar configurações/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para salvar os meios de pagamento. Nada foi alterado, tente de novo.");
+    expect(conferirMeuCadastro).not.toHaveBeenCalled();
   });
 });

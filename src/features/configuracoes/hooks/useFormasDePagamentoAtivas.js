@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useSessao, useConfig } from "@/context/AppContext";
 import { METODOS_CATALOG } from "@/constants/metodosPagamento";
+import { fraseDaRecusa, recusaDeAcesso } from "@/features/cardapio/regras/recusaDeAcesso";
 
 export const LENDO_AS_FORMAS = "Lendo as formas de pagamento salvas…";
 export const NAO_LEU_AS_FORMAS =
@@ -19,9 +20,16 @@ export const NAO_LEU_AS_FORMAS =
  * nada se grava, porque qualquer gravação trocaria a lista salva pela padrão (ou
  * pela do estabelecimento da conta que estava antes na tela). `avisoDeLeitura`
  * diz à pessoa por que a lista está travada, ou é `null` quando não está.
+ *
+ * `fraseDaRecusaDaGravacao` (ajuste 2 da integração): a gravação recusada a quem
+ * perdeu o cargo de administrador (rebaixado a caixa ou a garçom, ou desligado,
+ * pelas regras config_*_so_gestao_ativa da 20270313) pede a releitura do próprio
+ * cadastro, como o Cadastro de Produtos, e devolve a frase que resolve; a da
+ * mensalidade devolve a frase dela, sem releitura. `null` no resto, para a tela
+ * pôr a sua.
  */
 export function useFormasDePagamentoAtivas() {
-  const { loading, tenant } = useSessao();
+  const { loading, tenant, conferirMeuCadastro } = useSessao();
   const { meiosPagamento, configLidaDe } = useConfig();
   const [rascunho, setRascunho] = useState(null);
 
@@ -34,5 +42,10 @@ export function useFormasDePagamentoAtivas() {
   /** A lista gravada passa a ser a da configuração de novo. */
   const descartarRascunho = () => setRascunho(null);
 
-  return { ativos, configLida, avisoDeLeitura, alternar, descartarRascunho };
+  const fraseDaRecusaDaGravacao = (error, opcoes) => {
+    if (recusaDeAcesso(error)) conferirMeuCadastro?.();
+    return fraseDaRecusa(error, opcoes);
+  };
+
+  return { ativos, configLida, avisoDeLeitura, alternar, descartarRascunho, fraseDaRecusaDaGravacao };
 }

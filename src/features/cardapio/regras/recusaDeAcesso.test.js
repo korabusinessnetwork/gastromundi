@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  semRespostaNoProdutoDoGrupo,
   NADA_GRAVADO, ACESSO_PODE_TER_MUDADO, ACESSO_MUDOU_SAIA_E_ENTRE, BLOQUEADO_PELA_MENSALIDADE,
   recusaDeAcesso, fraseDaRecusa, comFraseDaRecusa, fraseDaGravacaoDoProduto,
 } from "./recusaDeAcesso";
@@ -125,5 +126,19 @@ describe("a frase da recusa depois de outra que diz o que já foi gravado (ajust
     expect(ACESSO_PODE_TER_MUDADO).toBe(`Nada foi gravado. ${ACESSO_MUDOU_SAIA_E_ENTRE}`);
     expect(fraseDaRecusa(RLS_DO_INSERT, { composta: true })).toBe(ACESSO_MUDOU_SAIA_E_ENTRE);
     expect(fraseDaRecusa({ message: "TypeError: Failed to fetch" }, { composta: true })).toBeNull();
+  });
+});
+
+// Ajuste 2 da integração, ponto 3: o produto novo dentro do grupo de escolha sem
+// resposta do banco. A primeira frase é a da janela do produto; a segunda manda
+// procurar na busca do grupo, porque fechar a janela ali perderia o grupo.
+describe("a frase do produto novo do grupo de escolha sem resposta (ajuste 2 da integração)", () => {
+  it("não afirma que não foi cadastrado, e manda procurar antes de cadastrar de novo", () => {
+    expect(semRespostaNoProdutoDoGrupo(1)).toBe("Sem internet, não deu para saber se o cadastro foi gravado. Procure o nome na busca do grupo antes de cadastrar de novo.");
+    expect(fraseDaGravacaoDoProduto({ message: "TypeError: Failed to fetch" }, { novo: true }).startsWith("Sem internet, não deu para saber se o cadastro foi gravado.")).toBe(true);
+  });
+
+  it("com mais de um, diz quantos", () => {
+    expect(semRespostaNoProdutoDoGrupo(3)).toBe("Sem internet, não deu para saber se os 3 cadastros foram gravados. Procure os nomes na busca do grupo antes de cadastrar de novo.");
   });
 });

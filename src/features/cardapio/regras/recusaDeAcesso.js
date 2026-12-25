@@ -38,12 +38,27 @@ export const BLOQUEADO_PELA_MENSALIDADE = ACABOU_MENSALIDADE;
 // Sem resposta do banco: o pedido pode ter chegado e gravado antes de a conexão
 // cair (ajuste da revisão). O produto novo não tem id do app (o banco gera), e
 // cadastrar de novo o repetiria; a edição regrava os mesmos valores.
-const SEM_INTERNET_NO_NOVO = "Sem internet, não deu para saber se o cadastro foi gravado. Feche a janela e confira a lista antes de cadastrar de novo.";
+const NAO_SABE_SE_GRAVOU = "Sem internet, não deu para saber se o cadastro foi gravado.";
+const SEM_INTERNET_NO_NOVO = `${NAO_SABE_SE_GRAVOU} Feche a janela e confira a lista antes de cadastrar de novo.`;
 const SEM_INTERNET_NA_EDICAO = "Sem internet, não deu para saber se a mudança foi gravada. Confira a internet e salve de novo.";
 // 22003: o preço passou de numeric(12,2), ou o quanto uma unidade vendida gasta do
 // estoque passou de numeric(10,4). Tentar de novo nunca resolve (ajuste da revisão).
 const NUMERO_GRANDE_DEMAIS = "Não deu para salvar: um número é grande demais. Confira o preço e quanto uma unidade vendida gasta do estoque.";
 const NAO_SALVOU = "Não deu para salvar. Nada foi gravado, tente de novo.";
+
+/**
+ * O produto novo cadastrado dentro de um grupo de escolha que ficou sem resposta
+ * do banco (ajuste 2 da integração). Como na janela do produto, a frase não afirma
+ * que nada foi gravado; mas fechar a janela ali perderia o grupo que está sendo
+ * montado, e quem confere é a busca do próprio grupo, que mostra a lista relida.
+ *
+ * @param {number} quantos - quantos produtos ficaram sem resposta
+ */
+export function semRespostaNoProdutoDoGrupo(quantos) {
+  return quantos === 1
+    ? `${NAO_SABE_SE_GRAVOU} Procure o nome na busca do grupo antes de cadastrar de novo.`
+    : `Sem internet, não deu para saber se os ${quantos} cadastros foram gravados. Procure os nomes na busca do grupo antes de cadastrar de novo.`;
+}
 
 /** A recusa pela mensalidade: a do banco, ou a que já passou por `comFraseDaRecusa`. */
 function pelaMensalidade(erro) {

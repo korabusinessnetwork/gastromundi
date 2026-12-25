@@ -5,7 +5,7 @@
 // posições medidas, está na spec (specs/acesso-mudado-com-frase-clara.md,
 // "Ajuste da revisão"); aqui fica a regra: o aviso desce para baixo do aviso do
 // alto que está na mesma faixa, e volta ao alto quando ele sai.
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import AvisoAcessoMudado from "./AvisoAcessoMudado";
 
@@ -31,11 +31,15 @@ function porNaTela(classe, caixa) {
 }
 
 const topo = () => screen.getByRole("alert").style.getPropertyValue("--aviso-acesso-topo");
+const esquerda = () => screen.getByRole("alert").style.getPropertyValue("--aviso-acesso-esquerda");
 
 afterEach(() => {
   vi.restoreAllMocks();
-  for (const classe of Object.keys(caixas)) if (classe !== "aviso-acesso") delete caixas[classe];
-  document.body.querySelectorAll(".aviso-delivery, .notification").forEach((el) => el.remove());
+  for (const classe of Object.keys(caixas)) {
+    if (classe === "aviso-acesso") continue;
+    document.body.querySelectorAll(`.${classe}`).forEach((el) => el.remove());
+    delete caixas[classe];
+  }
 });
 
 describe("o aviso de acesso não cobre os outros avisos do alto (ajuste da revisão da rodada 300)", () => {
@@ -76,5 +80,56 @@ describe("o aviso de acesso não cobre os outros avisos do alto (ajuste da revis
     await act(async () => { porNaTela("aviso-delivery", { top: 12, bottom: 196, left: 490, right: 950 }); });
 
     await waitFor(() => expect(topo()).toBe("204px"));
+  });
+});
+
+// Ajuste 2 da integração, ponto 1: o aviso das vendas guardadas (no canto
+// direito, até a altura da tela), o selo delas e o toast do PDV também moram no
+// alto, e o de acesso os cobria. O toast fica sempre na página e só conta
+// quando está à vista. A regra de onde ficar está em lugarDoAvisoDeAcesso.test.js.
+describe("o aviso de acesso não cobre as vendas guardadas nem o toast do PDV (ajuste 2 da integração da rodada 300)", () => {
+  // A tela do jsdom tem 1024x768: o aviso de acesso, no meio, vai de 232 a 792.
+  beforeEach(() => {
+    caixas["aviso-acesso"] = { top: 16, bottom: 86, left: 232, right: 792 };
+  });
+  afterEach(() => {
+    caixas["aviso-acesso"] = { top: 16, bottom: 80, left: 440, right: 1000 };
+  });
+
+  it("com as vendas guardadas no canto direito, desliza para o lado delas, no alto", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () { return caixaDe(this); });
+    porNaTela("aviso-vendas-guardadas", { top: 12, bottom: 330, left: 632, right: 1012 });
+
+    render(<AvisoAcessoMudado mensagem={FRASE} onFechar={() => {}} />);
+
+    expect(topo()).toBe("");
+    expect(esquerda()).toBe("64px");
+    expect(screen.getByRole("alert")).toHaveClass("aviso-acesso--ao-lado");
+  });
+
+  it("o selo das vendas guardadas também conta", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () { return caixaDe(this); });
+    porNaTela("aviso-vendas-guardadas-selo", { top: 12, bottom: 56, left: 760, right: 1012 });
+
+    render(<AvisoAcessoMudado mensagem={FRASE} onFechar={() => {}} />);
+
+    expect(esquerda()).toBe("192px");
+  });
+
+  it("o toast do PDV escondido não empurra; quando aparece, o aviso desce, e volta quando ele some", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () { return caixaDe(this); });
+    const toast = porNaTela("pdv__toast", { top: 12, bottom: 51, left: 428, right: 597 });
+    toast.className = "pdv__toast pdv__toast--flutuante";
+    toast.textContent = "";
+
+    render(<AvisoAcessoMudado mensagem={FRASE} onFechar={() => {}} />);
+    expect(topo()).toBe("");
+
+    // Só a classe muda quando o toast aparece.
+    await act(async () => { toast.classList.add("pdv__toast--visivel"); });
+    await waitFor(() => expect(topo()).toBe("59px"));
+
+    await act(async () => { toast.classList.remove("pdv__toast--visivel"); });
+    await waitFor(() => expect(topo()).toBe(""));
   });
 });
