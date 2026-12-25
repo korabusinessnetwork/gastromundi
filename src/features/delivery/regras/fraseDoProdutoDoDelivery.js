@@ -23,6 +23,12 @@ import { isErroDeRede } from "@/lib/offline/rede";
 //   foto que já estava (nenhuma, no produto novo), e a frase fala só da foto;
 // - a foto nova já enviada (o arquivo do produto é trocado no mesmo lugar, que o
 //   site usa) com a camada do delivery que falha não diz "Nada foi gravado".
+//
+// Segundo ajuste da revisão da rodada 300: a releitura que falha antes do Salvar
+// seguinte ("conferir") só diz que não há internet quando é falta de internet. A
+// recusa de acesso ou da mensalidade tem a frase dela, e o resto manda tocar em
+// Salvar de novo; antes, tudo virava "Sem internet", e a pessoa esperava uma
+// internet que já tinha voltado.
 
 const CONFIRA_A_INTERNET = "Confira a internet e toque em Salvar de novo.";
 
@@ -37,6 +43,8 @@ const NAO_SABE_SE_GRAVOU = "Sem internet, não deu para saber se o cadastro foi 
 const TOQUE_EM_SALVAR = "Deixe a janela aberta e toque em Salvar quando a internet voltar: se ele já foi gravado, o Salvar termina o mesmo produto.";
 const SE_FECHAR_NO_INTEGRADO = "Se fechar, procure o nome no cardápio e em “Escolher e importar” antes de cadastrar de novo.";
 const SE_FECHAR_NO_SO_DELIVERY = "Fechada a janela, ele pode ficar gravado sem aparecer no cardápio do delivery.";
+const NAO_DEU_PARA_CONFERIR = "Não deu para conferir se o cadastro foi gravado.";
+const SALVAR_DE_NOVO_CONFERE = "Toque em Salvar de novo: se ele já foi gravado, o Salvar termina o mesmo produto.";
 
 /**
  * O produto novo do delivery cujo cadastro ficou sem resposta do banco. Não
@@ -46,7 +54,22 @@ const SE_FECHAR_NO_SO_DELIVERY = "Fechada a janela, ele pode ficar gravado sem a
  * @param {{ integrado?: boolean }} contexto - `integrado`: o Delivery junto com o PDV
  */
 function semRespostaNoProdutoNovo({ integrado = false } = {}) {
-  return `${NAO_SABE_SE_GRAVOU} ${TOQUE_EM_SALVAR} ${integrado ? SE_FECHAR_NO_INTEGRADO : SE_FECHAR_NO_SO_DELIVERY}`;
+  return `${NAO_SABE_SE_GRAVOU} ${TOQUE_EM_SALVAR} ${seFechar(integrado)}`;
+}
+
+function seFechar(integrado) {
+  return integrado ? SE_FECHAR_NO_INTEGRADO : SE_FECHAR_NO_SO_DELIVERY;
+}
+
+/**
+ * A releitura da lista que falhou antes do Salvar seguinte a um cadastro sem
+ * resposta. Sem internet, a frase do cadastro sem resposta; na recusa de acesso ou
+ * da mensalidade, a frase da recusa; no resto, tocar em Salvar de novo.
+ */
+function fraseDaConferencia(erro, { integrado = false } = {}) {
+  const recusa = fraseDaRecusa(erro, { composta: true });
+  if (!recusa && isErroDeRede(erro)) return semRespostaNoProdutoNovo({ integrado });
+  return `${NAO_DEU_PARA_CONFERIR} ${recusa ?? SALVAR_DE_NOVO_CONFERE} ${seFechar(integrado)}`;
 }
 
 /** A foto que não foi, depois de "mas". */
@@ -99,7 +122,8 @@ function fraseDaCamada(erro, { novo, produtoGravado, fotoEnviada, fotoFalhou }) 
  *   fotoFalhou?: false|"foto"|"galeria",
  * }} contexto
  *   `etapa`: "conferir" é a releitura da lista antes do Salvar seguinte a um
- *   cadastro sem resposta; "foto" e "galeria" são a foto que falhou com a camada
+ *   cadastro sem resposta (o erro é o da releitura: sem internet, recusa ou
+ *   outro); "foto" e "galeria" são a foto que falhou com a camada
  *   do delivery já gravada; "delivery" é a camada que falhou.
  *   `novo`: o cadastro de um produto, e não a edição. `produtoGravado`: o nome e
  *   o preço já foram gravados (neste Salvar, ou num anterior do mesmo produto
@@ -110,7 +134,7 @@ function fraseDaCamada(erro, { novo, produtoGravado, fotoEnviada, fotoFalhou }) 
 export function fraseDoSalvarDoProduto(erro, {
   etapa, novo = false, produtoGravado = false, integrado = false, fotoEnviada = false, fotoFalhou = false,
 } = {}) {
-  if (etapa === "conferir") return semRespostaNoProdutoNovo({ integrado });
+  if (etapa === "conferir") return fraseDaConferencia(erro, { integrado });
   if (etapa === "produto") {
     const semResposta = novo && !fraseDaRecusa(erro) && erro?.code !== "sessao_mudou" && isErroDeRede(erro);
     return semResposta ? semRespostaNoProdutoNovo({ integrado }) : fraseDaGravacaoDoProduto(erro, { novo });

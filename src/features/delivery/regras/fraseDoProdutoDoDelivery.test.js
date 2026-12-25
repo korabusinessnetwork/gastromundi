@@ -33,9 +33,24 @@ describe("fraseDoSalvarDoProduto, a etapa do cadastro", () => {
     expect(fraseDoSalvarDoProduto(SEM_REDE, { etapa: "produto", novo: true, integrado: true })).toBe(SEM_RESPOSTA_INTEGRADO);
   });
 
-  it("a releitura antes do Salvar seguinte que falha diz o mesmo: ainda não dá para saber", () => {
+  it("a releitura antes do Salvar seguinte que falha sem internet diz o mesmo: ainda não dá para saber", () => {
     expect(fraseDoSalvarDoProduto(SEM_REDE, { etapa: "conferir", novo: true })).toBe(SEM_RESPOSTA_SO_DELIVERY);
-    expect(fraseDoSalvarDoProduto(DO_BANCO, { etapa: "conferir", novo: true, integrado: true })).toBe(SEM_RESPOSTA_INTEGRADO);
+    expect(fraseDoSalvarDoProduto(SEM_REDE, { etapa: "conferir", novo: true, integrado: true })).toBe(SEM_RESPOSTA_INTEGRADO);
+  });
+
+  // Segundo ajuste da revisão da rodada 300: qualquer falha da releitura dava a
+  // frase de sem internet. Com o acesso recusado, a pessoa esperava uma internet
+  // que já tinha voltado, e o Salvar nunca seguia.
+  it("a releitura recusada pelo acesso ou pela mensalidade diz a frase da recusa, e não manda esperar a internet", () => {
+    expect(fraseDoSalvarDoProduto(RECUSA, { etapa: "conferir", novo: true }))
+      .toBe(`Não deu para conferir se o cadastro foi gravado. ${ACESSO_MUDOU_SAIA_E_ENTRE} Fechada a janela, ele pode ficar gravado sem aparecer no cardápio do delivery.`);
+    expect(fraseDoSalvarDoProduto(MENSALIDADE, { etapa: "conferir", novo: true, integrado: true }))
+      .toBe(`Não deu para conferir se o cadastro foi gravado. ${BLOQUEADO_PELA_MENSALIDADE} Se fechar, procure o nome no cardápio e em “Escolher e importar” antes de cadastrar de novo.`);
+  });
+
+  it("a releitura que falha por outro motivo manda tocar em Salvar de novo, sem falar de internet", () => {
+    expect(fraseDoSalvarDoProduto(DO_BANCO, { etapa: "conferir", novo: true, integrado: true }))
+      .toBe("Não deu para conferir se o cadastro foi gravado. Toque em Salvar de novo: se ele já foi gravado, o Salvar termina o mesmo produto. Se fechar, procure o nome no cardápio e em “Escolher e importar” antes de cadastrar de novo.");
   });
 
   it("edição sem internet: manda salvar de novo", () => {

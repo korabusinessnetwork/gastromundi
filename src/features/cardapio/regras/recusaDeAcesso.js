@@ -73,6 +73,65 @@ export function semRespostaNoProdutoDoGrupo(quantos, { insumo = false } = {}) {
   return `${naoSabe} ${toque} ${seCancelar}`;
 }
 
+/**
+ * O "Cadastrar" do grupo de escolha cuja releitura da lista falhou (segundo ajuste
+ * da revisão da rodada 300). Antes, o toque voltava sem nada mudar na tela, e
+ * toda falha da releitura era tratada como falta de internet. Sem internet, diz
+ * que ela ainda não voltou e repete a frase do cadastro sem resposta; na recusa
+ * de acesso ou da mensalidade, a frase da recusa; no resto, tocar de novo.
+ *
+ * @param {object} erro - o da releitura
+ * @param {number} quantos - os cadastros sem resposta com a linha ainda no painel
+ * @param {{ insumo?: boolean }} [opcoes]
+ */
+export function conferenciaQueFalhouNoGrupo(erro, quantos, { insumo = false } = {}) {
+  const recusa = fraseDaRecusa(erro, { composta: true });
+  if (!recusa && isErroDeRede(erro)) {
+    return quantos > 0 ? `Ainda sem internet. ${semRespostaNoProdutoDoGrupo(quantos, { insumo })}` : "Ainda sem internet.";
+  }
+  const naoConferiu = quantos > 1
+    ? `Não deu para conferir se os ${quantos} cadastros foram gravados.`
+    : "Não deu para conferir se o cadastro foi gravado.";
+  return `${naoConferiu} ${recusa ?? "Toque em Cadastrar de novo."}`;
+}
+
+const entreAspas = (nome) => `“${nome}”`;
+function emLista(nomes) {
+  const comAspas = nomes.map(entreAspas);
+  return comAspas.length === 1 ? comAspas[0] : `${comAspas.slice(0, -1).join(", ")} e ${comAspas[comAspas.length - 1]}`;
+}
+
+/**
+ * O produto gravado sem resposta cuja linha a pessoa tirou do painel: ele não
+ * entra no grupo, e a tela diz que existe e onde está (segundo ajuste da revisão
+ * da rodada 300).
+ *
+ * @param {string[]} nomes
+ */
+export function gravadosForaDoGrupo(nomes) {
+  if (nomes.length === 1) {
+    return `${emLista(nomes)} já tinha sido gravado e ficou fora do grupo, porque a linha foi tirada. Ele está no Cadastro de Produtos.`;
+  }
+  return `${emLista(nomes)} já tinham sido gravados e ficaram fora do grupo, porque as linhas foram tiradas. Eles estão no Cadastro de Produtos.`;
+}
+
+/**
+ * O produto gravado sem resposta, achado na lista relida, cuja linha mudou entre
+ * as tentativas (o nome corrigido, o preço): a tela grava a mudança nele antes de
+ * pô-lo no grupo, e esta é a frase de quando essa gravação falha (segundo ajuste
+ * da revisão da rodada 300). A linha fica, e o Cadastrar seguinte tenta de novo
+ * sem cadastrar outro.
+ *
+ * @param {number} quantos
+ * @param {string|null} recusa - a frase da recusa, na forma composta, ou null
+ */
+export function jaCadastradosSemAjuste(quantos, recusa) {
+  const comeco = quantos === 1
+    ? "O produto já estava cadastrado, mas não deu para salvar a mudança nele."
+    : `${quantos} produtos já estavam cadastrados, mas não deu para salvar a mudança neles.`;
+  return `${comeco} ${recusa ?? "Tente de novo."}`;
+}
+
 /** A recusa pela mensalidade: a do banco, ou a que já passou por `comFraseDaRecusa`. */
 function pelaMensalidade(erro) {
   return erro?.code === CODIGO_MENSALIDADE_ATRASADA || recusaPelaMensalidade(erro);

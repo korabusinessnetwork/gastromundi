@@ -752,12 +752,22 @@ invalidar um id que já tenha vazado antes da correção.
     rodada 300): na recusa de acesso, "Nada foi gravado. Seu acesso pode ter mudado: saia
     do sistema e entre de novo."; na mensalidade, a frase da mensalidade;
   - o produto novo sem resposta do banco pode ter sido gravado (o banco gera o id). A
-    janela guarda quais produtos existiam antes do cadastro, e o Salvar seguinte relê a
-    lista: se ela tem um produto que não existia antes, com o mesmo nome e a mesma
-    categoria, ele é o cadastro que ficou sem resposta, e o Salvar segue como edição dele,
-    sem cadastrar de novo (a mesma regra do produto novo dentro de um grupo de escolha,
-    `conferirCadastrosSemResposta`). Um produto de mesmo nome que já existia antes não
-    conta. Sem a lista relida, o Salvar não cadastra nada. A frase manda deixar a janela
+    janela guarda quais produtos estavam na lista deste aparelho antes do cadastro, e o
+    Salvar seguinte relê a lista: se ela tem um produto que não estava nela antes, com o
+    mesmo nome, a mesma categoria e o mesmo preço tentados, ele é o cadastro que ficou sem
+    resposta, e o Salvar segue como edição dele, sem cadastrar de novo (a mesma regra do
+    produto novo dentro de um grupo de escolha, `conferirCadastrosSemResposta`), e o
+    registro de ações guarda a criação, com a nota de que ele foi achado na lista relida.
+    Um produto de outro preço, ou que já estava na lista, não conta. "Antes" é a lista
+    deste aparelho, e não o banco: os produtos não chegam em tempo real, e um produto de
+    mesmo nome, categoria e preço que outro aparelho cadastre enquanto este está sem
+    resposta seria tomado pelo da tentativa (resíduo,
+    `specs/delivery-sem-sobra-do-reteste.md`). Sem a lista relida, o Salvar não cadastra
+    nada: sem internet, a frase é a de baixo; com a releitura recusada, "Não deu para
+    conferir se o cadastro foi gravado." e a frase da recusa (do acesso ou da
+    mensalidade); com outra falha, "Toque em Salvar de novo: se ele já foi gravado, o
+    Salvar termina o mesmo produto.", as duas seguidas de onde ele aparece se a janela
+    for fechada. A frase manda deixar a janela
     aberta: "Sem internet, não deu para saber se o cadastro foi gravado. Deixe a janela
     aberta e toque em Salvar quando a internet voltar: se ele já foi gravado, o Salvar
     termina o mesmo produto." e diz onde ele aparece se a janela for fechada. No
@@ -769,10 +779,15 @@ invalidar um id que já tenha vazado antes da correção.
     com "Publicar produto novo automaticamente" ligado, porque a publicação automática
     olha só essa chave, e não o módulo);
   - a foto ou a foto da galeria que falha não segura o resto: a camada do delivery é
-    gravada com a foto que já estava (nenhuma, no produto novo), e a frase fala só da
-    foto: "O produto entrou no cardápio do delivery, mas a foto não foi enviada. Confira a
-    internet e toque em Salvar de novo." (na edição, "O resto foi salvo, mas ..."). A
-    janela fica com a foto escolhida, para o Salvar seguinte tentar de novo;
+    gravada com a foto que já estava (nenhuma, no produto novo), os extras também, e a
+    frase fala só da foto: "O produto entrou no cardápio do delivery, mas a foto não foi
+    enviada. Confira a internet e toque em Salvar de novo." (na edição, "O resto foi
+    salvo, mas ..."). A janela fica com a foto escolhida, para o Salvar seguinte tentar
+    de novo;
+  - os extras que o Salvar gravou passam a ser a base do Salvar seguinte (segundo ajuste
+    da revisão da rodada 300): com a janela aberta depois de um Salvar que terminou com
+    erro (a foto ou um extra que falhou), o que a pessoa muda nos extras antes de salvar
+    de novo é gravado, e o extra que falhou é tentado de novo;
   - a camada do delivery que falha diz o que já ficou gravado: "O produto foi cadastrado,
     mas ainda não entrou no cardápio do delivery. Toque em Salvar de novo." (com a foto
     também falhando, "... mas a foto não foi enviada e ele ainda não entrou ..."); na

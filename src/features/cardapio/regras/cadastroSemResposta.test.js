@@ -2,6 +2,11 @@
 // ficou sem resposta do banco pode ter sido gravado. A regra acha, na lista
 // relida, o produto que a tentativa criou: um que não estava na lista antes, com o
 // mesmo nome e a mesma categoria. Um de mesmo nome que já existia não conta.
+//
+// Segundo ajuste da revisão da rodada 300: "antes" é a lista que este aparelho
+// tinha, e os produtos não chegam em tempo real. Um produto de mesmo nome e
+// categoria cadastrado por outro aparelho depois da carga era adotado como o
+// cadastro sem resposta. Agora o preço tentado também é conferido.
 import { describe, it, expect } from "vitest";
 import { conferirCadastrosSemResposta, idsDosProdutos } from "./cadastroSemResposta";
 
@@ -85,5 +90,34 @@ describe("conferirCadastrosSemResposta", () => {
     });
     expect(achados).toEqual([]);
     expect(semProduto).toEqual([pendente]);
+  });
+
+  it("o preço tentado também é conferido: o de outro preço, cadastrado por outro aparelho, não conta", () => {
+    const DO_OUTRO = { id: 50, name: "X-BACON", price: 30, category: "Delivery" };
+    const { achados, semProduto } = conferirCadastrosSemResposta({
+      idsAntes: new Set(),
+      produtos: [DO_OUTRO],
+      pendentes: [{ nome: "X-BACON", categoria: "Delivery", preco: 32 }],
+    });
+    expect(achados).toEqual([]);
+    expect(semProduto).toHaveLength(1);
+  });
+
+  it("o preço bate em centavos, venha ele como número ou como texto do banco", () => {
+    const { achados } = conferirCadastrosSemResposta({
+      idsAntes: new Set(),
+      produtos: [{ id: 8, name: "X-BACON", price: "32.50", category: "Delivery" }, { id: 9, name: "Coca lata", price: 0, category: "Insumo" }],
+      pendentes: [{ nome: "X-BACON", categoria: "Delivery", preco: 32.5 }, { nome: "Coca lata", categoria: "Insumo", preco: 0 }],
+    });
+    expect(achados.map((a) => a.produto.id)).toEqual([8, 9]);
+  });
+
+  it("sem preço no cadastro, o preço não é conferido", () => {
+    const { achados } = conferirCadastrosSemResposta({
+      idsAntes: new Set(),
+      produtos: [{ ...NOVO, price: 3 }],
+      pendentes: [{ nome: "Molho da casa", categoria: "Insumo" }],
+    });
+    expect(achados.map((a) => a.produto.id)).toEqual(["p9"]);
   });
 });

@@ -9,6 +9,11 @@
 // a lista do delivery é relida ao fechar. Desde o ajuste 3 da integração das
 // rodadas 298 a 300, o produto novo sem resposta tem frase própria e o Salvar
 // seguinte confere na lista relida antes de cadastrar (blocos do fim).
+//
+// Segundo ajuste da revisão da rodada 300 (último bloco): os extras gravados com a
+// foto que falhou passam a ser a base do Salvar seguinte; o produto de outro
+// preço não é tomado pelo cadastro sem resposta; a adoção fica no registro de
+// auditoria; e a releitura recusada não manda esperar a internet.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useState } from "react";
 import { render, screen, fireEvent, act } from "@testing-library/react";
@@ -26,6 +31,8 @@ const dados = vi.hoisted(() => ({
   enviarFotoProduto: vi.fn(),
   copiarFotoParaProduto: vi.fn(),
   listarBibliotecaGrupos: vi.fn(),
+  vincularGrupoProduto: vi.fn(),
+  desvincularGrupoProduto: vi.fn(),
 }));
 vi.mock("@/features/delivery/deliveryAdmin", async (original) => ({
   ...(await original()),
@@ -39,11 +46,14 @@ vi.mock("@/features/delivery/dados/deliveryFotos", async (original) => ({
 vi.mock("@/features/delivery/dados/admin", async (original) => ({
   ...(await original()),
   listarBibliotecaGrupos: dados.listarBibliotecaGrupos,
+  vincularGrupoProduto: dados.vincularGrupoProduto,
+  desvincularGrupoProduto: dados.desvincularGrupoProduto,
 }));
 
 import AbaCardapio from "./AbaCardapio";
 import ModalProduto from "./ModalProduto";
-import { ACESSO_PODE_TER_MUDADO } from "@/features/cardapio/regras/recusaDeAcesso";
+import { ACESSO_PODE_TER_MUDADO, ACESSO_MUDOU_SAIA_E_ENTRE } from "@/features/cardapio/regras/recusaDeAcesso";
+import { logAction } from "@/features/auditoria/dados/logger";
 
 const SEM_REDE = { message: "TypeError: Failed to fetch" };
 // Ajuste 3 da integração das rodadas 298 a 300 (ponto 6): a frase mandava fechar
@@ -80,6 +90,8 @@ beforeEach(() => {
   dados.listarBibliotecaGrupos.mockResolvedValue({ data: [], error: null });
   dados.salvarProdutoDelivery.mockResolvedValue({ data: { id: "pd1" }, error: null });
   dados.enviarFotoProduto.mockResolvedValue({ url: "https://fotos/bacon.jpg?v=1", error: null });
+  dados.vincularGrupoProduto.mockResolvedValue({ error: null });
+  dados.desvincularGrupoProduto.mockResolvedValue({ error: null });
   URL.createObjectURL = vi.fn(() => "blob:previa");
   URL.revokeObjectURL = vi.fn();
 });
@@ -252,6 +264,52 @@ describe("ModalProduto do Delivery, o Salvar seguinte a um cadastro sem resposta
     expect(props.updateProduct).toHaveBeenCalledWith(88, expect.objectContaining({ name: "X-BACON", price: 34 }));
   });
 
+  // Segundo ajuste da revisão da rodada 300: a adoção não deixava rastro de quem
+  // cadastrou o produto (o registro só rodava com a resposta do cadastro).
+  it("o produto achado na lista relida fica no registro de auditoria como criado por quem salvou", async () => {
+    abrirNovoComCatalogo({ leituras: [{ lista: [GRAVADO] }] });
+    props.addProduct.mockResolvedValue({ data: null, error: SEM_REDE });
+    await salvar();
+    expect(logAction).not.toHaveBeenCalled();
+
+    await salvar();
+
+    expect(logAction).toHaveBeenCalledTimes(1);
+    expect(logAction).toHaveBeenCalledWith("gil", "delivery:produto:criar", expect.objectContaining({
+      msg: "Produto de delivery criado: X-BACON (achado na lista relida, depois de um cadastro sem resposta)",
+      name: "Gil", role: "gerente",
+    }));
+  });
+
+  // Segundo ajuste da revisão da rodada 300: a lista de antes é a deste aparelho,
+  // e outro aparelho pode ter cadastrado o mesmo nome depois da carga. O preço
+  // tentado também é conferido; o produto do outro não é regravado.
+  it("o produto de mesmo nome e outro preço, cadastrado por outro aparelho depois da carga, não é tomado pelo cadastro sem resposta", async () => {
+    const DO_OUTRO = { id: 50, name: "X-BACON", price: 30, category: "Delivery" };
+    abrirNovoComCatalogo({ leituras: [{ lista: [DO_OUTRO] }] });
+    props.addProduct
+      .mockResolvedValueOnce({ data: null, error: SEM_REDE })
+      .mockResolvedValueOnce({ data: { id: 99 }, error: null });
+    await salvar();
+    await salvar();
+
+    expect(props.addProduct).toHaveBeenCalledTimes(2);
+    expect(props.updateProduct).not.toHaveBeenCalled();
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledTimes(1);
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 99 }));
+  });
+
+  it("a releitura recusada pelo acesso diz a frase de acesso, sem mandar esperar a internet, e não cadastra", async () => {
+    abrirNovoComCatalogo({ leituras: [{ error: { code: "42501", message: "permission denied for table products" } }] });
+    props.addProduct.mockResolvedValue({ data: null, error: SEM_REDE });
+    await salvar();
+    await salvar();
+
+    expect(props.addProduct).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(`Não deu para conferir se o cadastro foi gravado. ${ACESSO_MUDOU_SAIA_E_ENTRE} Fechada a janela, ele pode ficar gravado sem aparecer no cardápio do delivery.`)).toBeInTheDocument();
+    expect(textoDaJanela()).not.toMatch(/Sem internet|permission/i);
+  });
+
   it("um produto de mesmo nome que já estava na lista antes do cadastro não conta: sem produto novo, cadastra", async () => {
     const ANTIGO = { id: 5, name: "X-BACON", price: 30, category: "Delivery" };
     abrirNovoComCatalogo({ inicial: [ANTIGO], leituras: [{ lista: [ANTIGO] }] });
@@ -311,5 +369,97 @@ describe("ModalProduto do Delivery, a foto e a camada na edição (ajuste 3 da i
 
     expect(screen.getByText("A foto nova foi enviada, mas a descrição não foi salva. Toque em Salvar de novo.")).toBeInTheDocument();
     expect(textoDaJanela()).not.toMatch(/Nada foi gravado/);
+  });
+});
+
+// Segundo ajuste da revisão da rodada 300 (obrigatório): com a foto falhando, o
+// Salvar grava os extras e termina com a janela aberta, mas a base dos extras
+// continuava a de quando a janela abriu. A mudança feita entre as duas tentativas
+// se perdia: o Salvar seguinte não ligava nem desligava nada e dizia que deu
+// certo. Agora o que foi gravado passa a ser a base.
+describe("ModalProduto do Delivery, os extras depois de um Salvar que terminou com erro (segundo ajuste da revisão da rodada 300)", () => {
+  const MOLHOS = { id: "gA", nome: "Molhos", min_escolhas: 0, itens: [], produtoIds: [5] };
+  const BEBIDAS = { id: "gB", nome: "Bebidas", min_escolhas: 0, itens: [], produtoIds: [] };
+  const ITEM = {
+    id: "pd1", produto_id: 5, foto_url: "https://fotos/t1/5.jpg?v=1", descricao: "Antiga", disponivel: true, ordem: 2,
+    produto: { id: 5, name: "X-SALADA", price: 30, category: "Lanches" },
+  };
+  const extra = (nome) => screen.findByRole("checkbox", { name: new RegExp(nome) });
+
+  async function abrirEdicaoComExtras() {
+    dados.listarBibliotecaGrupos.mockResolvedValue({ data: [MOLHOS, BEBIDAS], error: null });
+    props = {
+      aviso: vi.fn(), onFechar: vi.fn(), onSalvo: vi.fn(), onReler: vi.fn(),
+      addProduct: vi.fn(), updateProduct: vi.fn(() => Promise.resolve({ error: null })),
+      recarregarProdutos: vi.fn(() => Promise.resolve({ error: null })),
+    };
+    render(
+      <ModalProduto
+        modo="editar" item={ITEM} ehAddon products={[ITEM.produto]} tenant={{ id: "t1" }} currentUser={GERENTE}
+        {...props}
+      />,
+    );
+    expect(await extra("Molhos")).toBeChecked();
+  }
+
+  it("a foto falha, a pessoa muda os extras e salva de novo: a mudança é gravada, contra o que o Salvar anterior gravou", async () => {
+    await abrirEdicaoComExtras();
+    fireEvent.click(await extra("Bebidas"));
+    fireEvent.click(await extra("Molhos"));
+    escolherFoto();
+    dados.enviarFotoProduto.mockResolvedValueOnce({ url: null, error: SEM_REDE });
+    await salvar();
+
+    expect(dados.vincularGrupoProduto).toHaveBeenCalledWith("gB", 5);
+    expect(dados.desvincularGrupoProduto).toHaveBeenCalledWith("gA", 5);
+    expect(screen.getByText("O resto foi salvo, mas a foto não foi enviada. Confira a internet e toque em Salvar de novo.")).toBeInTheDocument();
+
+    dados.vincularGrupoProduto.mockClear();
+    dados.desvincularGrupoProduto.mockClear();
+    fireEvent.click(await extra("Molhos"));
+    fireEvent.click(await extra("Bebidas"));
+    await salvar();
+
+    expect(dados.vincularGrupoProduto).toHaveBeenCalledTimes(1);
+    expect(dados.vincularGrupoProduto).toHaveBeenCalledWith("gA", 5);
+    expect(dados.desvincularGrupoProduto).toHaveBeenCalledTimes(1);
+    expect(dados.desvincularGrupoProduto).toHaveBeenCalledWith("gB", 5);
+    expect(props.onSalvo).toHaveBeenCalledTimes(1);
+  });
+
+  it("o extra que falhou é tentado de novo no Salvar seguinte, e o que deu certo não", async () => {
+    await abrirEdicaoComExtras();
+    fireEvent.click(await extra("Bebidas"));
+    fireEvent.click(await extra("Molhos"));
+    dados.vincularGrupoProduto.mockResolvedValueOnce({ error: SEM_REDE });
+    await salvar();
+    expect(screen.getByText("O produto foi salvo, mas não deu para ajustar os extras. Tente de novo pela aba Complementos.")).toBeInTheDocument();
+
+    dados.vincularGrupoProduto.mockClear();
+    dados.desvincularGrupoProduto.mockClear();
+    await salvar();
+
+    expect(dados.vincularGrupoProduto).toHaveBeenCalledTimes(1);
+    expect(dados.vincularGrupoProduto).toHaveBeenCalledWith("gB", 5);
+    expect(dados.desvincularGrupoProduto).not.toHaveBeenCalled();
+    expect(props.onSalvo).toHaveBeenCalledTimes(1);
+  });
+
+  it("no produto novo, o extra desmarcado depois da foto que falhou é desligado no Salvar seguinte", async () => {
+    dados.listarBibliotecaGrupos.mockResolvedValue({ data: [{ ...MOLHOS, produtoIds: [] }, BEBIDAS], error: null });
+    abrirNovo();
+    fireEvent.click(await extra("Molhos"));
+    escolherFoto();
+    props.addProduct.mockResolvedValue({ data: { id: 77 }, error: null });
+    dados.enviarFotoProduto.mockResolvedValueOnce({ url: null, error: SEM_REDE });
+    await salvar();
+    expect(dados.vincularGrupoProduto).toHaveBeenCalledWith("gA", 77);
+
+    fireEvent.click(await extra("Molhos"));
+    await salvar();
+
+    expect(props.addProduct).toHaveBeenCalledTimes(1);
+    expect(dados.desvincularGrupoProduto).toHaveBeenCalledWith("gA", 77);
+    expect(props.aviso).toHaveBeenCalledWith("Produto adicionado ao delivery.", "ok");
   });
 });

@@ -56,9 +56,13 @@ export default function ModalProduto({
   const [extras, setExtras] = useState(() => new Set());
   // Painel de criar grupo sem sair daqui. null = fechado.
   const [criandoGrupo, setCriandoGrupo] = useState(null);
-  // Os vínculos como estavam ao abrir: o salvar aplica só a DIFERENÇA, em
+  // Os vínculos como estão gravados: o salvar aplica só a DIFERENÇA, em
   // vez de apagar tudo e regravar. Regravar mexeria em vínculos que esta
   // tela nem mostrou, e cada escrita é uma chance de falhar no meio.
+  // Segundo ajuste da revisão da rodada 300: começa com os de quando a janela
+  // abriu e avança a cada vínculo gravado. O Salvar que termina com erro (a foto
+  // ou um extra que falhou) deixa a janela aberta, e o seguinte compara com o que
+  // já foi gravado, e não com o de antes.
   const extrasOriginais = useRef(new Set());
 
   useEffect(() => {
@@ -111,7 +115,9 @@ export default function ModalProduto({
   // ficou sem resposta do banco pode ter sido gravado. Guarda os ids da lista de
   // antes dele e o nome e a categoria tentados; o Salvar seguinte relê a lista e,
   // achando um produto que não estava nela, com o mesmo nome e a mesma categoria,
-  // segue como edição dele, sem chamar o cadastro de novo.
+  // segue como edição dele, sem chamar o cadastro de novo. A lista de antes é a
+  // deste aparelho, e outro pode ter cadastrado o mesmo nome depois da carga: o
+  // preço tentado também é conferido (segundo ajuste da revisão da rodada 300).
   const cadastroSemResposta = useRef(null);
   const { reler } = useRelerProdutos(products, recarregarProdutos);
   // O Salvar que falhou pode ter gravado alguma coisa (o cadastro sem resposta,
@@ -223,7 +229,7 @@ export default function ModalProduto({
         const { achados } = conferirCadastrosSemResposta({
           idsAntes: tentativa.idsAntes,
           produtos,
-          pendentes: [{ nome: tentativa.nome, categoria: tentativa.categoria }],
+          pendentes: [{ nome: tentativa.nome, categoria: tentativa.categoria, preco: tentativa.preco }],
         });
         const achado = achados[0]?.produto;
         if (achado) {
@@ -233,6 +239,13 @@ export default function ModalProduto({
             id: achado.id,
             payload: { name: achado.name, price: Number(achado.price), category: achado.category },
           };
+          // O cadastro foi desta pessoa, e só agora se sabe: fica no registro como
+          // o cadastro que respondeu (segundo ajuste da revisão da rodada 300).
+          logAction(currentUser?.username, "delivery:produto:criar", {
+            msg: `Produto de delivery criado: ${achado.name} (achado na lista relida, depois de um cadastro sem resposta)`,
+            name: currentUser?.name,
+            role: currentUser?.role,
+          });
         }
       }
       if (novo && !produtoCriado.current) {
@@ -242,7 +255,7 @@ export default function ModalProduto({
           // Sem resposta, o cadastro pode ter sido gravado: o Salvar seguinte
           // confere na lista relida antes de cadastrar de novo.
           if (error && !fraseDaRecusa(error) && isErroDeRede(error)) {
-            cadastroSemResposta.current = { idsAntes, nome: payload.name, categoria: payload.category };
+            cadastroSemResposta.current = { idsAntes, nome: payload.name, categoria: payload.category, preco: payload.price };
           }
           return falhou(error ?? {}, "produto");
         }
@@ -310,18 +323,24 @@ export default function ModalProduto({
     // Extras: só o que MUDOU. O produto e a camada de delivery já estão
     // gravados, então uma falha aqui não desfaz o cadastro — avisa e deixa
     // o resto salvo, em vez de fingir que nada aconteceu.
+    // Cada vínculo gravado vira a base do Salvar seguinte; o que falhou continua
+    // na diferença e é tentado de novo.
     const antes = extrasOriginais.current;
     const ligar = [...extras].filter((id) => !antes.has(id));
     const desligar = [...antes].filter((id) => !extras.has(id));
+    const gravados = new Set(antes);
     let falhouExtra = false;
     for (const id of ligar) {
       const { error: e } = await vincularGrupoProduto(id, produtoId);
       if (e) falhouExtra = true;
+      else gravados.add(id);
     }
     for (const id of desligar) {
       const { error: e } = await desvincularGrupoProduto(id, produtoId);
       if (e) falhouExtra = true;
+      else gravados.delete(id);
     }
+    extrasOriginais.current = gravados;
 
     setSalvando(false);
     if (falhaDaFoto) {

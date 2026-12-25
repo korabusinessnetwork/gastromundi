@@ -7,6 +7,10 @@
 // ("ReferenceError: window is not defined", um erro não tratado) com todos os
 // testes passando. Agora o temporizador é guardado e limpo no desmonte e quando
 // um Salvar novo começa; o "Salvo" continua sumindo 2,5 s depois do último Salvar.
+//
+// Segundo ajuste da revisão da rodada 300: a tela que sai durante o gravar ainda
+// deixava um temporizador. Ele nascia depois do await, com a tela já fora, e
+// ninguém o limpava. Agora, depois do gravar, nada acontece se a tela já saiu.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useSalvarSecao } from "./useSalvarSecao";
@@ -69,5 +73,20 @@ describe("useSalvarSecao, o Salvo por um instante", () => {
     expect(result.current.aviso).toBe("salvo");
     act(() => { vi.advanceTimersByTime(1900); });
     expect(result.current.aviso).toBeNull();
+  });
+
+  it("a tela que sai durante o gravar não deixa temporizador nem muda o aviso depois", async () => {
+    let terminar;
+    const gravar = vi.fn(() => new Promise((ok) => { terminar = ok; }));
+    const { result, unmount } = renderHook(() => useSalvarSecao(gravar));
+
+    let salvando;
+    act(() => { salvando = result.current.salvar(); });
+    expect(gravar).toHaveBeenCalledTimes(1);
+
+    unmount();
+    await act(async () => { terminar({ config: {} }); await salvando; });
+
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

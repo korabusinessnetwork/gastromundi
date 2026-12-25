@@ -550,8 +550,9 @@ testado em produção, e a 20270414 não foi tocada.
    guarda o nome e a categoria tentados. O Salvar seguinte relê a lista: com um produto que não estava nela, com o
    mesmo nome e a mesma categoria, segue como edição dele (sem `addProduct`; o nome, o preço e a categoria só são
    regravados se a pessoa os mudou), e grava a foto e a camada do delivery nele. Sem produto novo na lista relida,
-   cadastra. Com a releitura falhando, não cadastra nada e repete a frase. Um produto de mesmo nome que já existia
-   antes não conta. A frase diz a verdade sobre onde o produto aparece, conferido no código: no modo só delivery, o
+   cadastra. Com a releitura falhando, não cadastra nada e repete a frase (no segundo ajuste da revisão, a frase da
+   releitura recusada é a da recusa). Um produto de mesmo nome que já existia antes não conta (no segundo ajuste da
+   revisão: "antes" é a lista deste aparelho, e o preço tentado também é conferido). A frase diz a verdade sobre onde o produto aparece, conferido no código: no modo só delivery, o
    produto gravado sem a camada do delivery não aparece no Cardápio do delivery, a não ser com "Publicar produto novo
    automaticamente" ligado (o gatilho `publicar_produto_novo_no_delivery`, da 20261215, olha só
    `config_delivery.sincronizar_automatico`, e não o módulo); no integrado, aparece na conta de "Escolher e importar
@@ -629,7 +630,8 @@ testado em produção, e a 20270414 não foi tocada.
 34. **O temporizador do "Salvo" não fica para depois do desmonte, e um Salvar novo recomeça a contagem.** **Prova:**
     `useSalvarSecao.test.jsx` (4 testes, com temporizadores falsos: o "Salvo" some em 2,5 s, o aviso de que não entrou
     fica, nenhum temporizador depois do desmonte, e um temporizador só depois de dois Salvar), e as 23 telas e
-    ganchos de `src/features/impressao/` passando.
+    ganchos de `src/features/impressao/` passando. Valia só para o desmonte depois do gravar; o desmonte durante o
+    gravar entrou no segundo ajuste da revisão (critério 37).
 35. **Sem travessão e sem emoji no texto novo.** **Prova:** `travessaoGuard.test.js` e `emojiGuard.test.js` na suíte.
 
 ### Os testes vistos falhando antes
@@ -694,3 +696,135 @@ Um commit só com o ajuste 3 da integração (pontos 1 a 9; os pontos 1 a 5 est�
 - `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
 - Sem banco: nenhuma migration nem cenário mudou; nada foi lido nem testado em produção.
 - Nenhum servidor Vite nem de teste ficou aberto (nenhum foi aberto neste ajuste).
+
+## Segundo ajuste da revisão
+Ajuste da revisão independente do 3f8281cc (o ajuste 3 da integração das rodadas 298, 299 e 300), na branch
+`integ-final-ajuste-b`. A revisão pediu um ponto obrigatório e seis menores. Aqui ficam o obrigatório, os menores 2 e
+4 e a parte do Delivery dos menores 1 e 6; os menores 3 e 5, e a parte do grupo de escolha dos menores 1 e 6, estão no
+"Segundo ajuste da revisão" de `specs/acesso-mudado-com-frase-clara.md`. Todos foram conferidos no código antes de
+mexer e se confirmaram; nenhum discordado. Sem migration e sem cenário de banco; nada foi lido nem testado em
+produção, e as migrations 20270412, 20270413 e 20270414 não foram tocadas.
+
+- **Obrigatório, ponto 7 (a): os extras gravados com a foto que falhou passam a ser a base do Salvar seguinte.**
+  Conferido no código: desde o 3f8281cc, com a foto falhando, o Salvar grava a camada do delivery e os extras e termina
+  com erro, com a janela aberta; mas `extrasOriginais` só era preenchido na leitura inicial da biblioteca. O Salvar
+  seguinte calculava o que ligar e desligar contra os extras de quando a janela abriu, e a mudança feita entre as duas
+  tentativas se perdia, com a tela dizendo que deu certo. Antes do 3f8281cc a falha da foto saía antes dos extras, e
+  o caso não existia. Exemplo da revisão, refeito no teste: extras {Molhos}; a pessoa troca por {Bebidas}, escolhe uma
+  foto e ela falha (liga Bebidas, desliga Molhos, "O resto foi salvo, mas a foto não foi enviada."); a pessoa volta a
+  marcar Molhos, desmarca Bebidas e salva: nenhuma chamada de ligar nem de desligar, "Alterações salvas.", e no banco
+  ficava {Bebidas} com {Molhos} na tela. Agora cada ligar ou desligar que deu certo atualiza a base (põe ou tira o
+  grupo); o que falhou continua na diferença e é tentado de novo no Salvar seguinte. Vale também para o Salvar que
+  termina com "não deu para ajustar os extras", e para o produto novo (o extra desmarcado depois da foto que falhou é
+  desligado).
+- **Menor 1, no Delivery: o preço tentado também é conferido na lista relida.** Conferido no código: a lista de antes
+  é a da memória do aparelho, e um produto de mesmo nome e categoria cadastrado por outro aparelho depois da carga era
+  adotado; o Salvar seguinte regravava nele o preço (`updateProduct(50, { price: 32 })` na prova da revisão) e a
+  camada do delivery (foto vazia, disponível, ordem 0). Agora a janela guarda o preço tentado com o nome e a
+  categoria, e a regra (`conferirCadastrosSemResposta`) só aceita um produto com o mesmo preço; o produto de outro
+  preço não é tomado, e o Salvar cadastra o produto desta pessoa. Sobra o produto do outro aparelho com o mesmo nome,
+  a mesma categoria e o mesmo preço, cadastrado enquanto este estava sem resposta (resíduo, abaixo). A regra e a
+  decisão (preço, e não reler antes) estão no spec da rodada 300.
+- **Menor 2, o "Salvo" das telas da impressão e a tela que sai durante o gravar.** Conferido no código: o
+  temporizador era criado depois do `await gravar(...)`, sem conferir se a tela ainda estava montada; com a tela
+  fechada durante o gravar, ele nascia depois do desmonte e ninguém o limpava (na prova, `vi.getTimerCount()` 1 em vez
+  de 0). Agora `useSalvarSecao` guarda se a tela está montada (posto em falso no desmonte, junto com a limpeza do
+  temporizador) e, depois do gravar, não muda o aviso, não muda o "salvando" nem cria o temporizador se a tela já saiu.
+  Procurado o mesmo padrão (um `setTimeout` depois de um `await`, sem conferir o desmonte) nos ganchos de
+  `src/features/impressao/hooks/`: só este.
+- **Menor 4, o produto achado na lista relida fica no registro de ações.** Conferido no código: o `logAction`
+  "delivery:produto:criar" só rodava quando o cadastro respondia com o id; na adoção, o produto que esta pessoa
+  cadastrou na tentativa sem resposta seguia como edição e não deixava rastro de quem o cadastrou. Agora a adoção
+  registra "delivery:produto:criar" com "Produto de delivery criado: X-BACON (achado na lista relida, depois de um
+  cadastro sem resposta)", com o nome e o cargo de quem salvou, uma vez só (o Salvar seguinte já é edição). O registro
+  continua sem esperar resposta, como os outros.
+- **Menor 6, no Delivery: a releitura que falha antes do Salvar seguinte só fala de internet quando é falta de
+  internet.** Conferido no código: a etapa "conferir" de `fraseDoSalvarDoProduto` devolvia sempre a frase de sem
+  internet, sem olhar o erro; com o acesso recusado, a pessoa ficava presa, esperando uma internet que já tinha
+  voltado. Agora, sem internet, a frase de sempre; na recusa de acesso ou da mensalidade, "Não deu para conferir se o
+  cadastro foi gravado." e a frase curta da recusa ("Seu acesso pode ter mudado: saia do sistema e entre de novo." ou
+  a da mensalidade); no resto, "Não deu para conferir se o cadastro foi gravado. Toque em Salvar de novo: se ele já
+  foi gravado, o Salvar termina o mesmo produto."; nos dois, seguida de onde ele aparece se a janela for fechada (no
+  integrado, "Se fechar, procure o nome no cardápio e em “Escolher e importar” antes de cadastrar de novo."; no só
+  delivery, "Fechada a janela, ele pode ficar gravado sem aparecer no cardápio do delivery."). "Nada foi gravado" não
+  aparece: o cadastro sem resposta pode ter sido gravado. O teste antigo que pedia a frase de sem internet para um
+  erro do banco na releitura foi reescrito (ele prendia o defeito).
+
+### Arquivos do segundo ajuste da revisão (lado do Delivery)
+- `src/features/delivery/desktop/ModalProduto.jsx` e `.test.jsx` (obrigatório e menores 1, 4 e 6).
+- `src/features/delivery/regras/fraseDoProdutoDoDelivery.js` e `.test.js` (menor 6).
+- `src/features/impressao/hooks/useSalvarSecao.js` e `useSalvarSecao.test.jsx` (menor 2).
+- `docs/03_REGRAS_DE_NEGOCIO/DELIVERY.md` e este spec. Os manuais não mudaram: não citam as frases da janela do
+  produto.
+
+### Critérios novos
+36. **Os extras gravados por um Salvar que terminou com erro são a base do seguinte.** Com a foto falhando, a mudança
+    feita nos extras antes de salvar de novo é ligada e desligada; o extra que falhou é tentado de novo, e o que deu
+    certo não; no produto novo, o extra desmarcado depois da foto que falhou é desligado. **Prova:**
+    `ModalProduto.test.jsx`, o bloco "os extras depois de um Salvar que terminou com erro" (3 testes).
+37. **A tela da impressão que sai durante o gravar não deixa temporizador.** **Prova:** `useSalvarSecao.test.jsx`, "a
+    tela que sai durante o gravar não deixa temporizador nem muda o aviso depois" (com temporizadores falsos), e as 23
+    telas e ganchos de `src/features/impressao/` passando.
+38. **O produto de mesmo nome e categoria e outro preço não é tomado pelo cadastro sem resposta, nem regravado.**
+    **Prova:** `ModalProduto.test.jsx`, "o produto de mesmo nome e outro preço, cadastrado por outro aparelho depois da
+    carga, não é tomado pelo cadastro sem resposta" (o cadastro chamado 2 vezes, nenhum `updateProduct`, a camada só no
+    produto novo).
+39. **O produto achado na lista relida fica no registro de ações como criado por quem salvou.** **Prova:**
+    `ModalProduto.test.jsx`, "o produto achado na lista relida fica no registro de auditoria como criado por quem
+    salvou".
+40. **A releitura que falha antes do Salvar seguinte só fala de internet sem internet.** **Prova:**
+    `fraseDoProdutoDoDelivery.test.js`, "a releitura recusada pelo acesso ou pela mensalidade diz a frase da recusa, e
+    não manda esperar a internet" e "a releitura que falha por outro motivo manda tocar em Salvar de novo, sem falar de
+    internet" (com o de sem internet reescrito); `ModalProduto.test.jsx`, "a releitura recusada pelo acesso diz a frase
+    de acesso, sem mandar esperar a internet, e não cadastra".
+41. **Sem travessão e sem emoji no texto novo.** **Prova:** `travessaoGuard.test.js` e `emojiGuard.test.js` na suíte.
+
+### Os testes vistos falhando antes
+Os testes foram escritos antes do código; "antes" é o 3f8281cc (o commit revisado, base deste ajuste). Para o teste
+que precisou de um arquivo de antes com o resto já corrigido, a minha versão foi guardada fora do repositório, a do
+3f8281cc foi posta com `git show 3f8281cc:<arquivo>`, o teste rodou e a minha versão voltou; nenhum `git stash`.
+Saídas em `/tmp/claude-0/s/870365890291/scratchpad/ajb2/`.
+- Obrigatório e menores 1 e 4 (`vermelho-modal.txt`, o `ModalProduto.jsx` do 3f8281cc): 5 falhas, pelo motivo certo:
+  com a foto falhando e os extras mudados de novo, ligar chamado 0 vezes, e não 1; com o extra que falhou, desligar
+  chamado de novo (o que já tinha dado certo); no produto novo, desligar não chamado para o extra desmarcado; com o
+  produto de outro preço, o cadastro chamado 1 vez, e não 2 (o produto do outro adotado); e o registro de ações
+  chamado 0 vezes na adoção.
+- Menor 6 (`vermelho-frase-conferir.txt`, o `fraseDoProdutoDoDelivery.js` do 3f8281cc): os 2 novos falham (a frase de
+  sem internet para a recusa e para o erro do banco). `vermelho-modal-conferir.txt`: o teste da janela, com o
+  `fraseDoProdutoDoDelivery.js` do 3f8281cc posto no lugar e restaurado, falha sem a frase da recusa.
+- Menor 2 (`vermelho-salvar-secao.txt`, o gancho do 3f8281cc): "expected 1 to be +0" (o temporizador nascido depois
+  do desmonte).
+
+### Decisões do segundo ajuste da revisão
+- **A base dos extras avança por vínculo gravado, e não pelo conjunto da tela.** Pôr a base igual ao que está
+  marcado só quando nada falhou deixaria o extra que deu certo ser regravado no Salvar seguinte; avançar um a um deixa
+  na diferença exatamente o que falhou.
+- **A tela que saiu não recebe mais nada do gravar.** O aviso e o temporizador só têm sentido com a tela à vista;
+  guardar se ela está montada é o padrão que o `NovosProdutosInline` já usa.
+- **A adoção é a criação.** Para quem lê o registro, o produto foi criado por quem salvou; a nota diz como se soube.
+
+### Por que a tela continua intuitiva
+- O que a pessoa marca nos extras é o que fica gravado, também depois de uma foto que não foi.
+- Com o acesso recusado, a frase diz o que resolve (sair e entrar de novo), em vez de mandar esperar a internet.
+
+### Resíduos do segundo ajuste da revisão
+- **O produto de mesmo nome, categoria e preço cadastrado por outro aparelho** enquanto este está sem resposta do
+  banco seria tomado pelo da tentativa, e o Salvar regravaria nele a camada do delivery (a foto vazia, disponível,
+  ordem 0). Não regravar a camada de um produto achado que já tem camada com conteúdo pediria mais uma leitura no
+  caminho da conferência (a camada do produto achado), que pode falhar sozinha, para um caso que agora pede o mesmo
+  nome, a mesma categoria e o mesmo preço no mesmo intervalo; fica para a rodada que resolver o "quem cadastrou" no
+  banco (resíduo no spec da rodada 300).
+- **O extra que falhou sem resposta e depois foi desmarcado**: a falha deixa o extra fora da base, e desmarcá-lo antes
+  do Salvar seguinte não chama o desligar; se o ligar sem resposta tinha sido gravado, o extra fica ligado. A frase da
+  falha manda conferir pela aba Complementos.
+
+### Resultado do segundo ajuste da revisão
+Um commit só com o lado do Cadastro de Produtos (no spec da rodada 300).
+- **Testes novos: 25**, 9 deste lado (6 em `ModalProduto.test.jsx`, 2 em `fraseDoProdutoDoDelivery.test.js`, fora 1
+  reescrito, e 1 em `useSalvarSecao.test.jsx`) e 16 do lado do Cadastro de Produtos (no spec da rodada 300).
+- `npm run lint`: limpo.
+- `npm test`: 758 arquivos e 12370 testes, todos passando, nenhum estourou o tempo e nenhum erro solto.
+- `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
+- Sem banco: nenhuma migration nem cenário mudou; nada foi lido nem testado em produção.
+- Nenhum servidor Vite nem de teste foi aberto neste ajuste.
+

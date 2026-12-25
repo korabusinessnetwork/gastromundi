@@ -12,6 +12,9 @@ const TEMPO_DO_SALVO_MS = 2500;
  * ambiente, e o Vitest saía com erro), e o "Salvo" de um segundo Salvar sumia
  * pelo tempo do primeiro.
  *
+ * A tela que sai durante o gravar (segundo ajuste da revisão da rodada 300): depois
+ * do gravar, nada muda e nenhum temporizador nasce, porque ninguém o limparia.
+ *
  * @template R
  * @param {(...args: any[]) => Promise<R & ({config: object}|{mensagem: string})>} gravar
  */
@@ -20,12 +23,19 @@ export function useSalvarSecao(gravar) {
   // null | "salvo" | { mensagem, carregarDeNovo } (ver NaoSalvou.jsx)
   const [aviso, setAviso] = useState(null);
   const temporizador = useRef(null);
+  const montado = useRef(true);
 
   const pararTemporizador = () => {
     if (temporizador.current !== null) clearTimeout(temporizador.current);
     temporizador.current = null;
   };
-  useEffect(() => pararTemporizador, []);
+  useEffect(() => {
+    montado.current = true;
+    return () => {
+      montado.current = false;
+      pararTemporizador();
+    };
+  }, []);
 
   const salvar = async (...args) => {
     if (salvando) return;
@@ -33,6 +43,7 @@ export function useSalvarSecao(gravar) {
     setSalvando(true);
     setAviso(null);
     const resposta = await gravar(...args);
+    if (!montado.current) return;
     setAviso(resposta.config ? "salvo" : resposta);
     setSalvando(false);
     temporizador.current = setTimeout(() => {

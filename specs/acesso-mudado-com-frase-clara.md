@@ -690,7 +690,8 @@ testado em produção, e as migrations 20270412, 20270413 e 20270414 não foram 
   resposta: a tela o entrega ao grupo pelo `onCriados` e tira a linha, sem chamar o cadastro. Isso acontece logo
   depois da releitura (na hora, ou na que a volta da internet dispara) e também no "Cadastrar" seguinte, que relê a
   lista antes de cadastrar; sem a lista relida, o "Cadastrar" não cadastra nada e a frase fica. Um produto de mesmo
-  nome que já existia antes não conta, e cada produto achado serve a um cadastro só. A releitura que espera a lista
+  nome que já existia antes não conta (no segundo ajuste da revisão: "antes" é a lista deste aparelho, e não o banco,
+  e o preço tentado também é conferido), e cada produto achado serve a um cadastro só. A releitura que espera a lista
   nova desenhada mora no gancho `useRelerProdutos` (`src/features/cardapio/hooks/`, com teste), porque o
   `recarregarProdutos` do catálogo devolve só o erro, e a lista chega pelo desenho seguinte. A frase
   (`semRespostaNoProdutoDoGrupo`) passou a mandar tocar em "Cadastrar" quando a internet voltar: "Sem internet, não
@@ -714,7 +715,9 @@ testado em produção, e as migrations 20270412, 20270413 e 20270414 não foram 
   delivery, do de internet que voltou e do de carga que falhou, sem cobrir nenhum deles" foram reescritas com a regra
   de agora: o lugar livre mais perto, descendo para baixo dos avisos do alto ou indo para o lado das vendas guardadas
   e do selo, fugindo do aviso do PDV à vista, sempre inteiro na tela e com o "Entendi" livre; nas telas pequenas sem
-  lugar livre, por cima só do texto de outro aviso; nos 3 casos do resíduo, pode cobrir um botão. Os manuais não
+  lugar livre, por cima só do texto de outro aviso; nos 3 casos do resíduo, pode cobrir um botão (corrigido no segundo
+  ajuste da revisão: o "sempre ... com o Entendi livre" contradizia a Decisão do ajuste 2 e a regra, que não garante o
+  "Entendi" quando o aviso fica embaixo da impressora; o `PDV.md` passou a dizer esse caso). Os manuais não
   repetem a frase (procurado em `src/features/manuais/conteudo/*.js`) e não mudaram.
 - **Ponto 4, a quebra de linha que faltava nos Resíduos** ("... o arquivo é da rodada 298." e "- **A exclusão de
   combo e de subproduto**" estavam grudados numa linha só).
@@ -792,6 +795,137 @@ Um commit só para os pontos 1 a 9, com o ajuste 2 da integração da rodada 298
 - Sem banco: nenhuma migration nem cenário mudou; nada foi lido nem testado em produção.
 - Nenhum servidor Vite nem de teste ficou aberto (nenhum foi aberto neste ajuste).
 
+## Segundo ajuste da revisão (base 3f8281cc, ajuste 3 da integração das rodadas 298, 299 e 300)
+A revisão independente do 3f8281cc (branch `integ-final-ajuste-b`, sobre `integracao-qa-2412`) pediu um ponto obrigatório e
+seis menores. Aqui ficam os do lado do Cadastro de Produtos e do PDV (os menores 1, 3, 5 e 6, na parte do grupo de
+escolha); o obrigatório e os menores 2 e 4, e a parte do Delivery dos menores 1 e 6, estão no "Segundo ajuste da
+revisão" de `specs/delivery-sem-sobra-do-reteste.md`. Todos foram conferidos no código antes de mexer e se
+confirmaram; nenhum discordado. Todos os menores eram baratos e seguros e foram corrigidos, menos uma parte do menor
+1 (não regravar a camada do delivery de um produto de outro aparelho), que ficou como resíduo, abaixo. Sem migration
+e sem cenário de banco; nada foi lido nem testado em produção, e as migrations 20270412, 20270413 e 20270414 não
+foram tocadas.
+
+### O que mudou
+- **Menor 1, o que "antes" quer dizer, e o preço na conferência.** Conferido no código: os ids de antes vêm da lista
+  que está na memória do aparelho (`products`), e o `CatalogoProvider` diz que os produtos não chegam em tempo real
+  (são relidos ao voltar para o app, no máximo uma vez por minuto). Um produto de mesmo nome e categoria cadastrado
+  por outro aparelho depois da carga contava como "não existia antes" e era adotado. A frase "Um produto de mesmo
+  nome que já existia antes da tentativa não conta" não era verdade com vários aparelhos. Das saídas pedidas, a
+  escolhida foi conferir também o preço tentado: `conferirCadastrosSemResposta` recebe o `preco` de cada cadastro sem
+  resposta e só aceita um produto com o mesmo preço, em centavos (o banco pode devolver "32.50" para 32.5); sem
+  preço, o preço não é conferido. O grupo de escolha (`NovosProdutosInline`) e a janela do produto do Delivery
+  mandam o preço que tentaram gravar (o Insumo, 0). O produto do outro aparelho só seria tomado pelo da tentativa com
+  o mesmo nome, a mesma categoria e o mesmo preço, cadastrado enquanto este aparelho estava sem resposta (resíduo,
+  abaixo). Reler a lista antes da primeira tentativa foi descartado: uma leitura a mais em todo cadastro, que pode
+  falhar sozinha, e ainda com o intervalo entre a leitura e o cadastro. O comentário da regra, o `PDV.md`, o
+  `DELIVERY.md` e as frases deste spec e do da rodada 298 passaram a dizer que "antes" é a lista deste aparelho.
+- **Menor 3, a linha mexida entre as tentativas.** Conferido no código: o `tirarLinhas` achava a linha pelo objeto ou
+  pelo nome, e a linha editada é um objeto novo. (1) Com o nome corrigido ("Molho da csa" para "Molho da casa"), o
+  produto com o erro de digitação entrava no grupo e um segundo produto era cadastrado. (2) Com a linha tirada, o
+  produto entrava no grupo na releitura e o painel fechava sozinho. Agora cada linha tem uma chave que não muda
+  quando a pessoa a edita, e cada cadastro sem resposta guarda a chave da sua linha. Na conferência, a linha é achada
+  pela chave; se ela foi tirada, por uma linha com o mesmo nome (a pessoa tirou e escreveu de novo); senão, a linha foi
+  tirada. (1) A linha mudada (nome, preço, categoria ou a chave da cozinha) grava a mudança no produto achado
+  (`updateProduct`, como a janela do produto faz) antes de ele entrar no grupo, sem um segundo cadastro. Isso só
+  acontece no "Cadastrar": a releitura sozinha não põe no grupo a linha mudada (a pessoa pode estar no meio da
+  digitação), e guarda o produto achado para o "Cadastrar" seguinte, que não relê de novo. Se a mudança não é
+  gravada, a linha fica, com "O produto já estava cadastrado, mas não deu para salvar a mudança nele. Tente de novo."
+  (com mais de um, "N produtos já estavam cadastrados, mas não deu para salvar a mudança neles."; na recusa, a frase
+  curta da recusa no lugar de "Tente de novo."), e o "Cadastrar" seguinte tenta de novo, sem cadastrar outro. (2) A
+  linha tirada não entra no grupo, nem na releitura nem no "Cadastrar", e o painel não fecha por isso. Como o
+  produto existe e ficou fora do grupo, a tela diz: "“Molho da casa” já tinha sido gravado e ficou fora do grupo,
+  porque a linha foi tirada. Ele está no Cadastro de Produtos." (com mais de um, "“A” e “B” já tinham sido gravados
+  e ficaram fora do grupo, porque as linhas foram tiradas. Eles estão no Cadastro de Produtos."). A frase de sem
+  resposta conta só os cadastros que ainda têm a linha no painel. As frases são funções puras em `recusaDeAcesso.js`
+  (`jaCadastradosSemAjuste` e `gravadosForaDoGrupo`), ao lado de `semRespostaNoProdutoDoGrupo`.
+- **Menor 6, no grupo de escolha, o "Cadastrar" com a releitura falhando responde.** Conferido no código: o
+  "Cadastrar" voltava sem nada mudar na tela, e a frase continuava a de sem internet, também com o acesso recusado. Agora
+  `conferenciaQueFalhouNoGrupo` (`recusaDeAcesso.js`) dá a frase: sem internet, "Ainda sem internet." seguida da
+  frase de sem resposta; na recusa de acesso ou da mensalidade, "Não deu para conferir se o cadastro foi gravado." e
+  a frase curta da recusa ("Seu acesso pode ter mudado: saia do sistema e entre de novo." ou a da mensalidade), sem
+  falar de internet; no resto, "Não deu para conferir se o cadastro foi gravado. Toque em Cadastrar de novo." O
+  "Cadastrar" seguinte tira a frase, e a releitura da volta da internet também, quando ainda há uma esperando. "Nada foi
+  gravado" não aparece: o cadastro sem resposta pode ter sido gravado. A parte do Delivery está no spec da rodada 298.
+- **Menor 5, o texto do aviso de acesso no `PDV.md`.** Conferido: o `PDV.md` dizia "Fica sempre inteiro na tela, com o
+  "Entendi" livre.", a Decisão do ajuste 2 diz que embaixo da impressora "o Entendi pode ficar coberto", e a regra
+  (`lugarDoAvisoDeAcesso`) só diminui a área embaixo dos avisos que moram por cima, sem proteger o "Entendi". O
+  `PDV.md` passou a dizer: "Fica inteiro na tela." e, depois dos casos das telas pequenas, que só quando não há lugar
+  fora do aviso da impressora ou do indicador de rede ele fica o mínimo possível embaixo deles, e ali pode ficar
+  escondido: em 320x568, com o pedido, a versão nova e a impressora, a frase fica embaixo do aviso da impressora e só o
+  "Entendi" fica à vista (medido; a regra não garante o "Entendi" livre nesse caso). A frase do "O que mudou" do
+  ajuste 3 (ponto 3) que repetia o "sempre ... com o Entendi livre" ganhou a correção. O comentário de
+  `lugarDoAvisoDeAcesso.js` ainda diz "nunca embaixo de um aviso que mora por cima dele" antes de dizer a exceção; o
+  arquivo é de `src/features/usuarios/`, fora do território, e não mudou. Os manuais não citam essa frase (procurado
+  em `src/features/manuais/conteudo/*.js`) e não mudaram.
+
+### Arquivos do segundo ajuste da revisão (lado do Cadastro de Produtos)
+- `src/features/cardapio/regras/cadastroSemResposta.js` e `.test.js` (o preço).
+- `src/features/cardapio/regras/recusaDeAcesso.js` e `.test.js` (as três frases novas).
+- `src/features/cardapio/desktop/NovosProdutosInline.jsx` e `.test.jsx`.
+- `docs/03_REGRAS_DE_NEGOCIO/PDV.md` e este spec.
+
+### Critérios de aceite do segundo ajuste da revisão
+43. **Um produto de mesmo nome e categoria e outro preço não é tomado pelo cadastro sem resposta; o preço bate em
+    centavos, como número ou texto; sem preço, não é conferido.** **Prova:** `cadastroSemResposta.test.js` (3 testes
+    novos) e `NovosProdutosInline.test.jsx`, "o produto de mesmo nome e outro preço, cadastrado por outro aparelho
+    depois da carga, não é tomado pelo cadastro sem resposta".
+44. **O nome corrigido entre as tentativas é gravado no produto achado, sem um segundo cadastro, só no "Cadastrar";
+    a mudança que não é gravada deixa a linha, com a frase, e o "Cadastrar" seguinte não cadastra outro.** **Prova:**
+    `NovosProdutosInline.test.jsx`, o bloco "a linha mexida entre as tentativas" (os três testes do nome corrigido).
+45. **A linha tirada não entra no grupo, nem na releitura nem no "Cadastrar", o painel não fecha por isso, e a tela
+    diz que o produto ficou fora do grupo; a linha tirada e escrita de novo com o mesmo nome continua achando o
+    produto.** **Prova:** o mesmo bloco (três testes; o da linha escrita de novo passa antes e depois e prende o que não
+    pode mudar).
+46. **O "Cadastrar" com a releitura falhando responde: "Ainda sem internet." sem internet, e a frase da recusa, sem
+    falar de internet, com o acesso recusado.** **Prova:** `NovosProdutosInline.test.jsx`, "o Cadastrar seguinte ainda
+    sem internet não chama o cadastro de novo" (reescrito) e "a releitura recusada pelo acesso no Cadastrar";
+    `recusaDeAcesso.test.js`, o bloco "as frases do produto novo do grupo de escolha depois do cadastro sem resposta"
+    (5 testes).
+47. **O `PDV.md` diz a regra do aviso de acesso como ela é, com o caso de 320x568.** **Prova:** leitura;
+    `travessaoGuard.test.js` e `emojiGuard.test.js` na suíte.
+
+### Os testes vistos falhando antes do segundo ajuste da revisão
+Os testes foram escritos antes do código; "antes" é o 3f8281cc (o commit revisado, base deste ajuste). Saídas em
+`/tmp/claude-0/s/870365890291/scratchpad/ajb2/`; nenhum `git stash`.
+- `cadastroSemResposta.test.js` (`vermelho-cadastro-preco.txt`): o do outro preço falhou ("expected [ { pendente,
+  produto } ] to deeply equal []", o produto do outro aparelho adotado); os dois outros passam antes e prendem o que
+  não pode mudar (o preço como texto e sem preço).
+- `NovosProdutosInline.test.jsx` (`vermelho-novos.txt`, o componente do 3f8281cc): 8 falhas, pelo motivo certo: o
+  cadastro chamado 2 vezes, e não 1, com o nome corrigido; o `onCriados` chamado sozinho na releitura com o nome
+  corrigido; o produto da linha tirada entregue na releitura (`onCriados` chamado) e no "Cadastrar" (`[p9, p12]`, e
+  não `[p12]`); o cadastro chamado 1 vez, e não 2, com o produto de outro preço; e as frases novas ausentes ("Ainda sem
+  internet.", a da recusa na releitura e a do produto que não deu para ajustar, que no 3f8281cc era cadastrado de
+  novo). Passa antes o da linha tirada e escrita de novo, que é guarda.
+- `recusaDeAcesso.test.js` (`vermelho-frases-grupo.txt`): os 5 novos falham na importação das funções novas
+  ("conferenciaQueFalhouNoGrupo is not a function").
+
+### Decisões do segundo ajuste da revisão
+- **O preço, e não outra leitura.** O preço tentado é conhecido pela tela e fecha a porta para quase todo produto do
+  outro aparelho sem custo nenhum; reler antes de cada cadastro custaria uma leitura que pode falhar sozinha e ainda
+  deixaria um intervalo.
+- **A chave da linha, e o nome só quando a linha saiu.** A chave reconhece a linha editada; o nome cobre quem tira a
+  linha e escreve de novo, que sem ele cadastraria um repetido.
+- **A mudança da linha espera o "Cadastrar".** Gravar sozinho na releitura poderia gravar um nome pela metade; o
+  toque é a confirmação de que a linha está pronta.
+- **A linha tirada não some calada.** O produto pode ter sido gravado; dizer onde ele está evita o repetido depois,
+  principalmente no Insumo, que a busca do grupo não mostra.
+
+### Por que a tela continua intuitiva
+- A pessoa corrige o nome e toca em "Cadastrar", como faria sem a falha: a tela acerta o produto que já existia, sem
+  pedir nada a mais.
+- O toque em "Cadastrar" sempre tem resposta: "Ainda sem internet." ou o que resolve.
+- A linha tirada não volta sozinha para o grupo, e a tela diz onde o produto gravado ficou.
+
+### Resultado do build do segundo ajuste da revisão
+Um commit só com o lado do Delivery (no spec da rodada 298).
+- **Testes novos: 25**, 16 deste lado (3 em `cadastroSemResposta.test.js`, 5 em `recusaDeAcesso.test.js` e 8 em
+  `NovosProdutosInline.test.jsx`, fora 1 reescrito) e 9 do lado do Delivery (no spec da rodada 298).
+- `npm run lint`: limpo.
+- `npm test`: 758 arquivos e 12370 testes, todos passando, nenhum estourou o tempo e nenhum erro solto.
+- `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
+- Sem banco: nenhuma migration nem cenário mudou; nada foi lido nem testado em produção.
+- Nenhum servidor Vite nem de teste foi aberto neste ajuste.
+
 ## Resíduos (registrados, fora deste item)
 - **O Delivery** (`src/features/delivery/desktop/ModalProduto.jsx`, rodada 298): a recusa de acesso já chega com a
   frase em português (pelo provedor), mas outros erros do banco no salvar do produto ainda aparecem como vieram
@@ -817,6 +951,16 @@ Um commit só para os pontos 1 a 9, com o ajuste 2 da integração da rodada 298
   cria outro (registrado no spec da rodada 298).
 - **A exclusão de combo e de subproduto** mostra `error.message` quando o erro não é de acesso (por exemplo, uma
   chave estrangeira), que pode ser texto do banco.
+- **O produto de mesmo nome, categoria e preço cadastrado por outro aparelho** enquanto este está sem resposta do banco
+  (segundo ajuste da revisão, menor 1). "Antes" é a lista deste aparelho, e os produtos não chegam em tempo real: esse
+  produto seria tomado pelo da tentativa. No grupo de escolha, o efeito é pôr no grupo o produto do outro, igual ao
+  que seria cadastrado (o mesmo nome, categoria e preço). Na janela do produto do Delivery, a camada do delivery do
+  produto do outro seria regravada (resíduo no spec da rodada 298). Resolver de vez pede o banco dizer quem cadastrou
+  (uma coluna de quem criou, ou o id gerado pelo app), numa rodada própria, com migration.
+- **O produto achado guardado para o "Cadastrar" com o painel cancelado** (segundo ajuste da revisão, menor 3). A
+  releitura que acha o produto de uma linha mudada o guarda para o "Cadastrar"; se a pessoa cancela o painel antes,
+  ele fica no cadastro, fora do grupo, com o nome de antes, sem a frase de que ficou fora. A frase de sem resposta já
+  mandava procurar o nome antes de cadastrar de novo.
 - **A configuração e quem perdeu o cargo de administrador** (reescrito no ajuste 2 da integração, ponto 2, depois de
   conferir as migrations; o texto do primeiro ajuste generalizava demais). São dois casos.
   (a) **O banco não recusa.** A aba Delivery grava em `config_delivery`, que só tem a regra

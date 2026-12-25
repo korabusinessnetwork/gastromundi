@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  semRespostaNoProdutoDoGrupo,
+  semRespostaNoProdutoDoGrupo, conferenciaQueFalhouNoGrupo, gravadosForaDoGrupo, jaCadastradosSemAjuste,
   NADA_GRAVADO, ACESSO_PODE_TER_MUDADO, ACESSO_MUDOU_SAIA_E_ENTRE, BLOQUEADO_PELA_MENSALIDADE,
   recusaDeAcesso, fraseDaRecusa, comFraseDaRecusa, fraseDaGravacaoDoProduto,
 } from "./recusaDeAcesso";
@@ -156,5 +156,44 @@ describe("a frase do produto novo do grupo de escolha sem resposta (ajuste 3 da 
     );
     expect(semRespostaNoProdutoDoGrupo(2, { insumo: true })).toMatch(/os 2 cadastros.*Não cancele antes: o que entra como Insumo não aparece na busca do grupo/);
     expect(semRespostaNoProdutoDoGrupo(2, { insumo: true })).not.toMatch(/procure/i);
+  });
+});
+
+// Segundo ajuste da revisão da rodada 300: o Cadastrar com a releitura falhando
+// voltava sem nada mudar na tela, e toda falha da releitura virava "sem internet";
+// a linha mexida entre as tentativas precisa de frase própria.
+describe("as frases do produto novo do grupo de escolha depois do cadastro sem resposta (segundo ajuste da revisão da rodada 300)", () => {
+  const SEM_REDE = { message: "TypeError: Failed to fetch" };
+
+  it("a releitura que falha sem internet: diz que a internet ainda não voltou e repete a frase", () => {
+    expect(conferenciaQueFalhouNoGrupo(SEM_REDE, 1)).toBe(`Ainda sem internet. ${semRespostaNoProdutoDoGrupo(1)}`);
+    expect(conferenciaQueFalhouNoGrupo(SEM_REDE, 2, { insumo: true })).toBe(`Ainda sem internet. ${semRespostaNoProdutoDoGrupo(2, { insumo: true })}`);
+    expect(conferenciaQueFalhouNoGrupo(SEM_REDE, 0)).toBe("Ainda sem internet.");
+  });
+
+  it("a releitura recusada: a frase da recusa, sem falar de internet", () => {
+    expect(conferenciaQueFalhouNoGrupo(RLS_DO_INSERT, 1))
+      .toBe(`Não deu para conferir se o cadastro foi gravado. ${ACESSO_MUDOU_SAIA_E_ENTRE}`);
+    expect(conferenciaQueFalhouNoGrupo({ code: "mensalidade_atrasada", message: BLOQUEADO_PELA_MENSALIDADE }, 2))
+      .toBe(`Não deu para conferir se os 2 cadastros foram gravados. ${BLOQUEADO_PELA_MENSALIDADE}`);
+  });
+
+  it("a releitura que falha por outro motivo: manda tocar em Cadastrar de novo", () => {
+    expect(conferenciaQueFalhouNoGrupo({ code: "PGRST301", message: "JWT expired" }, 1))
+      .toBe("Não deu para conferir se o cadastro foi gravado. Toque em Cadastrar de novo.");
+  });
+
+  it("o produto gravado de uma linha tirada: diz que ficou fora do grupo e onde está", () => {
+    expect(gravadosForaDoGrupo(["Molho da casa"]))
+      .toBe("“Molho da casa” já tinha sido gravado e ficou fora do grupo, porque a linha foi tirada. Ele está no Cadastro de Produtos.");
+    expect(gravadosForaDoGrupo(["Molho da casa", "Maionese", "Vinagrete"]))
+      .toBe("“Molho da casa”, “Maionese” e “Vinagrete” já tinham sido gravados e ficaram fora do grupo, porque as linhas foram tiradas. Eles estão no Cadastro de Produtos.");
+  });
+
+  it("o produto já cadastrado que não deu para ajustar como a linha está agora", () => {
+    expect(jaCadastradosSemAjuste(1, null))
+      .toBe("O produto já estava cadastrado, mas não deu para salvar a mudança nele. Tente de novo.");
+    expect(jaCadastradosSemAjuste(2, ACESSO_MUDOU_SAIA_E_ENTRE))
+      .toBe(`2 produtos já estavam cadastrados, mas não deu para salvar a mudança neles. ${ACESSO_MUDOU_SAIA_E_ENTRE}`);
   });
 });
