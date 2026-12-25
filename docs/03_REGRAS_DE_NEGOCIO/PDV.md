@@ -69,7 +69,31 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
 - **A chave fica visível para quem paga.** O cadastro recomenda a chave aleatória ou o CNPJ, em vez do CPF ou
   celular do dono, e mostra um QR Code de teste (R$ 0,01 ou o valor que o dono quiser) para conferir o nome
   no aplicativo do banco antes de salvar.
-- Fora desta regra: o delivery (decisão 031) e a conta impressa em papel.
+- Fora desta regra: o delivery (decisão 031). A conta impressa em papel tem a regra dela, logo abaixo.
+
+### QR Code do Pix na conta impressa
+"Imprimir conta", a conta que vai para a mesa antes de pagar, pode sair com o QR Code do Pix no valor dela
+(rodada 323, `specs/pix-na-conta-impressa.md`). O cliente paga da mesa, e o caixa confere a entrada no
+aplicativo do banco, como já conferia.
+
+- **Nasce desligado.** Quem liga é o gerente ou o administrador, em Configurações, Meios de Pagamento, no cartão
+  da chave Pix, com "Ver como fica" ao lado. A escolha mora na configuração de impressão (`pixNaConta`, em
+  `config_impressao`): não muda para onde o dinheiro vai, e por isso o gerente também pode.
+- **O papel e o QR Code dizem o mesmo valor**, o total da tela na hora de imprimir, com taxa, desconto e
+  acréscimo. O código é o mesmo da tela (`montarCodigoPix`), e sai logo abaixo do TOTAL.
+- **A chave é lida do banco a cada conta impressa.** Sem confirmar em 2 segundos, ou sem internet, a conta sai sem
+  o QR Code. A chave guardada no aparelho, que a tela aceita com aviso, aqui não serve: o papel fica na mesa sem
+  ninguém para avisar, e a chave antiga manda o dinheiro para o lugar errado.
+- **Quando a conta sai sem ele:** pagamento dividido (o de cada parte aparece na tela), outra forma já escolhida,
+  cargo que não lê a chave (garçom), chave não confirmada, desenho que falhou e programa da impressora antigo. Nesses
+  casos a tela diz o motivo embaixo do botão. Pix na maquininha, Pix fora das formas de pagamento, conta zerada e
+  loja sem chave não dão recado: é escolha da casa, e ele se repetiria em toda conta.
+- **A chave Pix nunca sai escrita no papel**, porque pode ser o CPF do dono.
+- **O QR Code não vence nem sabe se já foi pago.** O papel diz de qual conta ele é, o dia e a hora, e "Já pagou? Não
+  pague de novo.". O comprovante de depois de pagar, a reimpressão feita no Kora Printer, a segunda via do mesmo
+  papel, a conta do delivery e a via da cozinha não levam QR Code.
+- **Impressora térmica:** precisa do Kora Printer atualizado (ver `PONTE.md`). Com o antigo, a conta sai certa, sem o
+  QR Code, e a tela diz que falta atualizar.
 
 ### Pedir a conta pelo celular do garçom
 Quando a mesa pede a conta, o garçom toca em "Pedir a conta" na comanda aberta do celular, e o caixa vê na
@@ -230,6 +254,8 @@ Regras que valem em todas elas:
 | Criar, mudar e excluir mesa | ✓ | ✓ | — | — | — |
 | Cadastrar, trocar ou remover a chave Pix | ✓ | — | — | — | — |
 | Cobrar com o QR Code do Pix | ✓ | ✓ | ✓ | — | — |
+| Ligar o QR Code do Pix na conta impressa | ✓ | ✓ | — | — | — |
+| Imprimir a conta com o QR Code do Pix | ✓ | ✓ | ✓ | — (sai sem ele) | — |
 | Mudar preço, produto, combo, subproduto, opções e o cardápio do delivery | ✓ | ✓ | — | — | — |
 | Dados fiscais do produto (NCM, impostos) | ✓ | ✓ | — | — | — |
 | Configuração fiscal do estabelecimento e inutilizar número de nota | ✓ | — | — | — | — |

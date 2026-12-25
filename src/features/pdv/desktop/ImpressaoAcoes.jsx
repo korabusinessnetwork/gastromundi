@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { LuReceipt, LuCircleCheck, LuCircleAlert } from "react-icons/lu";
+import { LuReceipt, LuCircleCheck, LuCircleAlert, LuQrCode } from "react-icons/lu";
 import { useSessao } from "@/context/AppContext";
 import { montarCupomPreNota, buscarConfigImpressao } from "@/features/impressao/dados/impressao";
 import { imprimirDocumento } from "@/features/impressao/regras/drivers";
+import { usePixNaConta } from "@/features/pdv/pix/usePixNaConta";
+import { avisoDaContaSemQrCode } from "@/features/pdv/pix/qrCodeNaConta";
 import "./ImpressaoAcoes.css";
 import { mensagemDeFalha } from "@/features/pdv/regras/mensagemDeFalha";
 
@@ -17,27 +19,38 @@ import { mensagemDeFalha } from "@/features/pdv/regras/mensagemDeFalha";
  * o formato de venda a partir do estado local do carrinho/pagamento;
  * este componente só cuida de buscar a config de impressão, montar o
  * template certo e abrir a janela de impressão.
+ *
+ * Com a chave "QR Code do Pix na conta" ligada (rodada 323), a conta sai com o
+ * código do valor dela. Quando não dá, ela sai do mesmo jeito, sem ele, e o
+ * motivo fica escrito embaixo do botão até a próxima impressão.
  */
 export default function ImpressaoAcoes({ montarVenda }) {
   const { tenant } = useSessao();
   const [status, setStatus] = useState(null); // null | "imprimindo" | "erro" | "sucesso"
   const [mensagemErro, setMensagemErro] = useState("");
+  const [avisoPix, setAvisoPix] = useState(null);
   const contaAutomaticaRef = useRef(false);
+  const prepararConta = usePixNaConta();
+  // A conta que está na tela agora: entre o toque e o papel há leituras do banco.
+  const montarVendaRef = useRef(montarVenda);
+  useEffect(() => { montarVendaRef.current = montarVenda; });
 
   const imprimir = async () => {
     if (status === "imprimindo") return;
     setStatus("imprimindo");
+    setAvisoPix(null);
     try {
       const { data: configImpressao } = await buscarConfigImpressao();
-      const venda = montarVenda();
-      const dados = montarCupomPreNota({ venda, tenant, configImpressao });
-      const { error } = await imprimirDocumento(dados, configImpressao?.perfilImpressora);
+      const { venda, pix, motivo } = await prepararConta({ ligado: configImpressao?.pixNaConta === true, montarVenda: () => montarVendaRef.current() });
+      const dados = montarCupomPreNota({ venda, tenant, configImpressao, pix });
+      const { error, qrCode } = await imprimirDocumento(dados, configImpressao?.perfilImpressora);
       if (error) {
         setMensagemErro(mensagemDeFalha(error, "Não foi possível imprimir agora. Confira se a impressora está ligada."));
         setStatus("erro");
         return;
       }
       setStatus("sucesso");
+      setAvisoPix(avisoDaContaSemQrCode(motivo ?? qrCode));
       setTimeout(() => setStatus((s) => (s === "sucesso" ? null : s)), 2500);
     } catch (err) {
       setMensagemErro(mensagemDeFalha(err, "Não foi possível imprimir agora. Confira se a impressora está ligada."));
@@ -64,7 +77,7 @@ export default function ImpressaoAcoes({ montarVenda }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="impressao-acoes">
+    <div className={`impressao-acoes${avisoPix ? " impressao-acoes--com-aviso" : ""}`}>
       <button
         type="button"
         className="impressao-acoes__botao"
@@ -78,10 +91,15 @@ export default function ImpressaoAcoes({ montarVenda }) {
           <LuCircleAlert size={13} /> {mensagemErro}
         </span>
       )}
-      {status === "sucesso" && (
+      {status === "sucesso" && !avisoPix && (
         <span className="impressao-acoes__status impressao-acoes__status--sucesso">
           <LuCircleCheck size={13} /> Enviado para impressão
         </span>
+      )}
+      {avisoPix && (
+        <p className="impressao-acoes__aviso-pix" role="status">
+          <LuQrCode size={16} aria-hidden="true" /> <span>{avisoPix}</span>
+        </p>
       )}
     </div>
   );

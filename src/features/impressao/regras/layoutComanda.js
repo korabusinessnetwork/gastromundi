@@ -2,6 +2,7 @@ import { rotuloMetodo } from "@/utils/pagamentos";
 import { fmtComanda as fmtComandaBase } from "@/features/comandas/regras/rotuloComanda";
 
 import { formatarReais } from "@/lib/dinheiro";
+import { blocoDoPix } from "./pixNaConta";
 /**
  * F020 — LAYOUT EDITÁVEL DA COMANDA (Leva 16).
  *
@@ -613,6 +614,9 @@ export function resolverBlocosComanda(layout, dados) {
   const valorTaxa = Number(d.valorTaxa) || 0;
   const valorAjuste = Number(d.valorAjuste) || 0;
   const trocoTotal = Number(d.trocoTotal) || 0;
+  // O QR Code do Pix não é um bloco do layout: segue o TOTAL aonde ele for, e
+  // por isso sai também no layout gravado no Kora Printer, que não o conhece.
+  let pix = blocoDoPix(d, agora);
 
   const saida = [];
 
@@ -695,6 +699,8 @@ export function resolverBlocosComanda(layout, dados) {
       }
       case "total": {
         saida.push({ tipo: "valor", estilo, destaque: true, rotulo: "TOTAL", valor: fmtR(d.total) });
+        if (pix) saida.push(pix);
+        pix = null;
         break;
       }
       case "troco": {
@@ -745,6 +751,8 @@ export function resolverBlocosComanda(layout, dados) {
     }
   }
 
+  // TOTAL escondido no layout: o QR Code, que diz o valor, fica no fim.
+  if (pix) saida.push(pix);
   return limparBordas(saida);
 }
 

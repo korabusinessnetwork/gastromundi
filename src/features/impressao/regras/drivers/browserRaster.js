@@ -1,6 +1,7 @@
 import { renderizarRecibo, renderizarViaProducao, renderizarComprovanteCaixa, abrirJanelaImpressao } from "../renderizar";
 import { larguraEmPx } from "../largura";
 import { resolverCor } from "@/lib/tema";
+import { montarSvgQrCode } from "@/lib/qrCodeSvg";
 
 /**
  * Driver "browser-raster" — F020 (decisão 025). DEFAULT, gratuito:
@@ -65,10 +66,30 @@ export function gerarHtmlComPerfil(documento, perfil) {
 }
 
 /**
+ * O documento com o QR Code do Pix desenhado (rodada 323). Se não der para
+ * desenhar, volta sem o desenho, e o papel sai sem nada de Pix.
+ *
+ * @param {object} documento
+ * @returns {Promise<object>}
+ */
+export async function comQrCodeDesenhado(documento) {
+  if (!documento?.pix) return documento;
+  try {
+    // Quatro quadrinhos de borda clara, como na tela: sem ela a câmera não acha o código.
+    return { ...documento, pix: { ...documento.pix, svg: await montarSvgQrCode(documento.pix.codigo, { margin: 4 }) } };
+  } catch {
+    return documento;
+  }
+}
+
+/**
  * @param {object} documento - retorno de montarComprovantePagamento/montarCupomPreNota/montarViaProducao
  * @param {object} [perfil] - perfilImpressora (largura/margem/fonte) — ver src/features/impressao/dados/impressao.js
- * @returns {Promise<{error: object|null}>}
+ * @returns {Promise<{error: object|null, qrCode?: "vai_sair"|"nao_sai"}>}
  */
 export async function imprimir(documento, perfil) {
-  return abrirJanelaImpressao(gerarHtmlComPerfil(documento, perfil));
+  const desenhado = await comQrCodeDesenhado(documento);
+  const { error } = abrirJanelaImpressao(gerarHtmlComPerfil(desenhado, perfil));
+  if (error || !documento?.pix) return { error };
+  return { error: null, qrCode: desenhado.pix.svg ? "vai_sair" : "nao_sai" };
 }

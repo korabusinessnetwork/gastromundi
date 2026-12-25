@@ -71,6 +71,27 @@ export function lerChavePix(tenantId, aoChegarDepois) {
   }, aoChegarDepois);
 }
 
+/** Quanto a conta impressa espera a chave: passou disso, ela sai sem o QR Code. */
+export const PRAZO_DA_CONFIRMACAO_MS = 2000;
+
+/**
+ * A chave para o papel da conta (rodada 323), lida agora. É a mesma leitura da
+ * tela, com uma regra a mais: aqui a cópia do aparelho não serve. Na tela, quem
+ * cobra lê o aviso de que ela pode ter sido trocada, e o QR Code some; o papel
+ * fica na mesa, sem ninguém para avisar, e a chave antiga manda o dinheiro para
+ * o lugar errado. Nunca lança nem passa do prazo.
+ *
+ * @param {string|null} tenantId o estabelecimento da tela
+ * @returns {Promise<{ chave: ChavePix|null, motivo: null|"sem_chave"|"sem_certeza" }>}
+ */
+export async function confirmarChavePix(tenantId) {
+  let relogio;
+  const prazo = new Promise((resolve) => { relogio = setTimeout(() => resolve(DEMOROU), PRAZO_DA_CONFIRMACAO_MS); });
+  const { data, error } = await Promise.race([lerChavePix(tenantId), prazo]).finally(() => clearTimeout(relogio));
+  if (error || !tenantId || (data && data.tenant_id !== tenantId)) return { chave: null, motivo: "sem_certeza" };
+  return data ? { chave: data, motivo: null } : { chave: null, motivo: "sem_chave" };
+}
+
 /**
  * As mudanças da chave, da mais nova para a mais velha (só o administrador lê),
  * cada uma com `conta`: o nome e o usuário de hoje de quem a fez, ou null se a

@@ -1,5 +1,6 @@
 import { quebrarLinha } from "./largura";
 import { resolverBlocosComanda, fmtComanda, fmtR, largurasEmCaracteres } from "./layoutComanda";
+import { moduloDoQrCode } from "./pixNaConta";
 
 /**
  * F020 — formata os dados já montados por `src/features/impressao/dados/impressao.js`
@@ -115,12 +116,18 @@ function linhasDoItemEmColunas(item, larg, mostrarUnitario) {
  * logo (é imagem) e o tamanho/negrito de cada bloco — a Ponte manda
  * texto puro, a letra é a da própria impressora.
  *
+ * O QR Code do Pix vai À PARTE (`qrCode`), com os textos que só fazem sentido
+ * junto dele e a linha depois da qual ele entra. As `linhas` são o papel inteiro
+ * sem ele: o programa da impressora que ainda não o conhece ignora o campo e
+ * imprime a conta certa, sem frase solta (rodada 323, ponte/lib/qrCode.js).
+ *
  * @param {object} dados - retorno de montarComprovantePagamento/montarCupomPreNota
  * @param {number} colunas
- * @returns {string[]}
+ * @returns {{linhas: string[], qrCode: {texto: string, modulo: number, depoisDaLinha: number, acima: string[], abaixo: string[]}|null}}
  */
-export function formatarComprovanteEscpos(dados, colunas) {
+export function montarPapelEscpos(dados, colunas) {
   const linhas = [];
+  let qrCode = null;
 
   for (const bloco of resolverBlocosComanda(dados?.layout, dados)) {
     const alinhamento = bloco.estilo?.alinhamento ?? "esquerda";
@@ -151,12 +158,29 @@ export function formatarComprovanteEscpos(dados, colunas) {
       case "espaco":
         for (let i = 0; i < bloco.linhas; i += 1) linhas.push("");
         break;
+      case "pix": {
+        const { titulo, valor, recebe, como, validade } = bloco.textos;
+        const centro = (textos) => linhasAlinhadas(textos, colunas, "centro");
+        qrCode = {
+          texto: bloco.codigo,
+          modulo: moduloDoQrCode(colunas),
+          depoisDaLinha: linhas.length,
+          acima: ["", ...centro([titulo, valor])],
+          abaixo: [...centro([recebe, como, validade]), ""],
+        };
+        break;
+      }
       default:
         break;
     }
   }
 
-  return linhas;
+  return { linhas, qrCode };
+}
+
+/** Só as linhas do papel, sem o QR Code (ver montarPapelEscpos). */
+export function formatarComprovanteEscpos(dados, colunas) {
+  return montarPapelEscpos(dados, colunas).linhas;
 }
 
 /**

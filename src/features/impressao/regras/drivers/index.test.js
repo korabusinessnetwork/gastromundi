@@ -68,4 +68,18 @@ describe("imprimirDocumento", () => {
     expect(r).toEqual({ error: null });
     pronto = false;
   });
+
+  it("no Kora Printer, a resposta dele diz se o QR Code do Pix vai sair", async () => {
+    pronto = true;
+    const { enviarDocumentoPonte } = await import("@/features/ponte/dados/ponte");
+    const conta = { tipo: "cupom_pre_nota", pix: { codigo: "0002PIX", valor: 5, nome: "Cantina" } };
+    enviarDocumentoPonte.mockResolvedValueOnce({ data: { ok: true, qrCode: true }, error: null });
+    expect(await imprimirDocumento(conta, {})).toEqual({ error: null, qrCode: "vai_sair" });
+    // A versão antiga imprime a conta e não fala de QR Code.
+    enviarDocumentoPonte.mockResolvedValueOnce({ data: { ok: true, id: "x" }, error: null });
+    expect(await imprimirDocumento(conta, {})).toEqual({ error: null, qrCode: "programa_antigo" });
+    enviarDocumentoPonte.mockResolvedValueOnce({ data: null, error: { message: "fechado" } });
+    expect(await imprimirDocumento(conta, {})).toEqual({ error: { message: "fechado" } });
+    pronto = false;
+  });
 });
