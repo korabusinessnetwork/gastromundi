@@ -388,3 +388,223 @@ describe("no celular, o pausar recusado a quem perdeu o cargo (ajuste 2 da integ
     expect(alertas.some((el) => el.textContent.includes("Seu cargo mudou para Caixa."))).toBe(true);
   });
 });
+
+// Reteste 3 pela tela (rodada 300): o aviso do cargo mudado sumia com um F5, sem
+// ninguém tocar em Entendi. A sessão seguia como caixa, com o menu menor, e a
+// explicação se perdia: ele morava só no estado do SessaoProvider. Agora ele fica
+// guardado na aba até o Entendi, só para o mesmo login e o mesmo estabelecimento,
+// e só volta se a releitura do cadastro trouxer o mesmo cargo.
+describe("o aviso de cargo mudado sobrevive ao F5 (reteste 3 pela tela da rodada 300)", () => {
+  const FRASE = "Seu cargo mudou para Caixa. Algumas telas saíram do seu menu.";
+
+  /** O F5: a página sobe do zero na mesma aba, com a sessão da aba e o login guardados. */
+  async function recarregar(router) {
+    const caminho = ondeEsta(router);
+    cleanup();
+    app.sessao = null;
+    app.catalogo = null;
+    const depois = await abrir(caminho);
+    await esperarUmTurno();
+    await respirar(20);
+    return depois;
+  }
+
+  /** O que a aba guarda com a frase do aviso: [chave, valor]. */
+  const guardadosNaAba = () => {
+    const achados = [];
+    for (let i = 0; i < window.sessionStorage.length; i++) {
+      const chave = window.sessionStorage.key(i);
+      const valor = window.sessionStorage.getItem(chave);
+      if (/cargo mudou|mudou o seu acesso/i.test(valor)) achados.push([chave, valor]);
+    }
+    return achados;
+  };
+
+  /** O gerente do A rebaixado a caixa no Cadastro de Produtos, com o aviso na tela. */
+  async function gerenteRebaixadoComAviso() {
+    const router = await abrir("/login");
+    await entrar("gerente-a");
+    await ir(router, "/app/produtos");
+    rebaixarGerenteDoA();
+    await gravarRecusado("gravar:products", () => app.catalogo.updateProduct("prod-a", { price: 0.01 }), { data: [], error: null });
+    expect(aviso()).toHaveTextContent(FRASE);
+    expect(ondeEsta(router)).not.toBe("/app/produtos");
+    return router;
+  }
+
+  it("o F5 com o aviso à vista traz o aviso de volta, na mesma tela, com o cargo novo", async () => {
+    const antes = await gerenteRebaixadoComAviso();
+    const tela = ondeEsta(antes);
+
+    const router = await recarregar(antes);
+
+    expect(app.sessao.currentUser.role).toBe("caixa");
+    expect(ondeEsta(router)).toBe(tela);
+    expect(aviso()).toHaveTextContent(FRASE);
+
+    // E segue até o Entendi, de F5 em F5.
+    const deNovo = await recarregar(router);
+    expect(aviso()).toHaveTextContent(FRASE);
+    expect(ondeEsta(deNovo)).toBe(tela);
+  });
+
+  it("a aba guarda só a frase, o cargo novo e de quem é: nada de token, e-mail, login ou permissão", async () => {
+    await gerenteRebaixadoComAviso();
+
+    const guardados = guardadosNaAba();
+    expect(guardados).toHaveLength(1);
+    const [, bruto] = guardados[0];
+    const guardado = JSON.parse(bruto);
+    expect(Object.keys(guardado).sort()).toEqual(["cargo", "conta", "estabelecimento", "mensagem"]);
+    expect(guardado).toEqual({ conta: "auth-gerente-a", estabelecimento: A, cargo: "caixa", mensagem: FRASE });
+    const token = JSON.parse(window.localStorage.getItem(CHAVE_TOKEN)).access_token;
+    expect(bruto).not.toContain(token);
+    // Nem o login ("gerente-a"), nem o nome, nem o e-mail, nem as permissões.
+    expect(bruto).not.toMatch(/@|"gerente-a"|Gerente do A|permiss|"pdv"|"produtos"|SenhaCerta/i);
+    // Nada disso vai para o localStorage, que é de todas as abas.
+    for (let i = 0; i < window.localStorage.length; i++) {
+      expect(window.localStorage.getItem(window.localStorage.key(i))).not.toContain("cargo mudou");
+    }
+  });
+
+  it("Entendi tira o aviso da aba também: o F5 seguinte não o traz de volta", async () => {
+    let router = await gerenteRebaixadoComAviso();
+    router = await recarregar(router);
+    expect(aviso()).toHaveTextContent(FRASE);
+
+    fireEvent.click(screen.getByRole("button", { name: "Entendi" }));
+    await respirar();
+    expect(aviso()).toBeNull();
+    expect(guardadosNaAba()).toEqual([]);
+
+    await recarregar(router);
+    expect(app.sessao.currentUser.role).toBe("caixa");
+    expect(aviso()).toBeNull();
+  });
+
+  it("o Entendi antes de qualquer F5 também vale: o F5 não traz o aviso", async () => {
+    const router = await gerenteRebaixadoComAviso();
+    expect(guardadosNaAba()).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Entendi" }));
+    await respirar();
+    expect(guardadosNaAba()).toEqual([]);
+
+    await recarregar(router);
+    expect(app.sessao.currentUser.role).toBe("caixa");
+    expect(aviso()).toBeNull();
+  });
+
+  it("outro login na mesma aba não vê o aviso de quem estava, nem depois do F5", async () => {
+    let router = await gerenteRebaixadoComAviso();
+    router = await recarregar(router);
+    expect(aviso()).toHaveTextContent(FRASE);
+
+    // Outra pessoa do mesmo estabelecimento entra na mesma aba, sem o Sair.
+    await entrar("garcom-a");
+    expect(app.sessao.currentUser.name).toBe("Garçom do A");
+    expect(aviso()).toBeNull();
+    expect(guardadosNaAba()).toEqual([]);
+
+    await recarregar(router);
+    expect(app.sessao.currentUser.name).toBe("Garçom do A");
+    expect(aviso()).toBeNull();
+  });
+
+  it("o aviso guardado de outra conta não aparece para quem está na aba, mesmo com o cargo igual", async () => {
+    let router = await gerenteRebaixadoComAviso();
+    router = await recarregar(router);
+    expect(aviso()).toHaveTextContent(FRASE);
+    const [[chave, doGerente]] = guardadosNaAba();
+
+    // O garçom do A também vira caixa. Mesmo que o aviso do gerente sobrasse na
+    // aba, ele é de outro login, e não aparece.
+    banco.tabelas[A].users[1].role = "caixa";
+    await entrar("garcom-a");
+    window.sessionStorage.setItem(chave, doGerente);
+    await recarregar(router);
+
+    expect(app.sessao.currentUser.name).toBe("Garçom do A");
+    expect(app.sessao.currentUser.role).toBe("caixa");
+    expect(aviso()).toBeNull();
+    expect(guardadosNaAba()).toEqual([]);
+  });
+
+  it("o login de outro estabelecimento na mesma aba também não vê o aviso", async () => {
+    let router = await gerenteRebaixadoComAviso();
+    router = await recarregar(router);
+    expect(aviso()).toHaveTextContent(FRASE);
+
+    await entrar("admin-b");
+    expect(app.sessao.currentUser.name).toBe("Admin do B");
+    expect(aviso()).toBeNull();
+
+    await recarregar(router);
+    expect(app.sessao.currentUser.name).toBe("Admin do B");
+    expect(aviso()).toBeNull();
+  });
+
+  it("o Sair leva o aviso guardado junto: a mesma pessoa, entrando de novo, não o vê", async () => {
+    let router = await gerenteRebaixadoComAviso();
+    router = await recarregar(router);
+    expect(aviso()).toHaveTextContent(FRASE);
+
+    await act(async () => { await app.sessao.logout(); });
+    await respirar();
+    expect(aviso()).toBeNull();
+    expect(guardadosNaAba()).toEqual([]);
+
+    await entrar("gerente-a");
+    expect(app.sessao.currentUser.role).toBe("caixa");
+    expect(aviso()).toBeNull();
+    await recarregar(router);
+    expect(aviso()).toBeNull();
+  });
+
+  it("o fim da sessão por outra aba também apaga o aviso guardado", async () => {
+    await recarregar(await gerenteRebaixadoComAviso());
+    expect(aviso()).toHaveTextContent(FRASE);
+
+    await act(async () => {
+      const antes = window.localStorage.getItem(CHAVE_TOKEN);
+      window.localStorage.removeItem(CHAVE_TOKEN);
+      window.dispatchEvent(new StorageEvent("storage", { key: CHAVE_TOKEN, oldValue: antes, newValue: null }));
+    });
+    await respirar();
+
+    expect(app.sessao.currentUser).toBeNull();
+    expect(aviso()).toBeNull();
+    expect(guardadosNaAba()).toEqual([]);
+  });
+
+  it.each([
+    ["a garçom", "garcom", "Garçom do A"],
+    ["de volta a gerente", "gerente", "Gerente do A"],
+  ])("o cargo que mudou de novo (%s) antes do F5: o aviso de caixa não volta, vale a releitura", async (_nome, cargo) => {
+    let router = await gerenteRebaixadoComAviso();
+    router = await recarregar(router);
+    expect(aviso()).toHaveTextContent(FRASE);
+
+    rebaixarGerenteDoA(cargo);
+    await recarregar(router);
+
+    expect(app.sessao.currentUser.role).toBe(cargo);
+    expect(screen.queryByText(/Seu cargo mudou para Caixa/)).toBeNull();
+    expect(guardadosNaAba()).toEqual([]);
+  });
+
+  it("o F5 sem internet não traz o aviso sem a releitura; quando a internet volta, a releitura confirma o cargo e ele volta", async () => {
+    const router = await gerenteRebaixadoComAviso();
+    banco.online = false;
+    await recarregar(router);
+    expect(app.sessao.currentUser.role).toBe("caixa");
+    expect(aviso()).toBeNull();
+
+    banco.online = true;
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    await esperarUmTurno();
+    await respirar();
+
+    expect(aviso()).toHaveTextContent(FRASE);
+  });
+});
