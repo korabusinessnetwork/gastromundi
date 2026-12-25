@@ -22,6 +22,10 @@ export default function DeliveryTab({ sz }) {
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [okMsg, setOkMsg] = useState("");
+  // Rodada 300: o recado do toque numa chave fica no cartão dela, onde a pessoa
+  // está olhando. No pé da aba ele caía embaixo do cartão do WhatsApp, fora da
+  // tela num computador comum, e sem ser anunciado. `{ campo, texto, erro }`.
+  const [recadoDaChave, setRecadoDaChave] = useState(null);
 
   // WhatsApp da loja (rodada 275): o número do botão "Falar com a loja no
   // WhatsApp" do cardápio online, o mesmo campo da aba Entrega do delivery, com
@@ -55,12 +59,13 @@ export default function DeliveryTab({ sz }) {
     return () => { ativo = false; };
   }, [carregarWhatsapp]);
 
-  const setCampo = (patch) => { setHorario((h) => ({ ...h, ...patch })); setOkMsg(""); };
+  const setCampo = (patch) => { setHorario((h) => ({ ...h, ...patch })); setOkMsg(""); setRecadoDaChave(null); };
 
   // Ligar o agendamento pela 1ª vez parte de um padrão amigável (todos os
   // dias, 18:00–23:00) para o dono ajustar — nunca liga vazio.
   const alternarAuto = () => {
     setOkMsg("");
+    setRecadoDaChave(null);
     setHorario((h) => {
       if (h.auto) return { ...h, auto: false };
       const vazio = h.faixas.length === 0 && h.dias.length === 0;
@@ -98,12 +103,13 @@ export default function DeliveryTab({ sz }) {
     setConfig(proximo);
     setOkMsg("");
     setErro("");
+    setRecadoDaChave(null);
     setSalvando(true);
     const { data, error } = await atualizarConfigDelivery(tenant.id, { [campo]: !anterior });
     setSalvando(false);
     if (error) {
       setConfig((c) => ({ ...c, [campo]: anterior }));
-      setErro("Não foi possível salvar essa opção. Nada mudou.");
+      setRecadoDaChave({ campo, texto: "Não foi possível salvar essa opção. Nada mudou.", erro: true });
       return;
     }
     setConfig(data || proximo);
@@ -111,8 +117,19 @@ export default function DeliveryTab({ sz }) {
     // aparelho pode tê-lo trocado): o campo acompanha, se a pessoa não está
     // mexendo nele.
     if (data) whatsapp.acompanhar(data);
-    setOkMsg(anterior ? mensagens.desligou : mensagens.ligou);
+    setRecadoDaChave({ campo, texto: anterior ? mensagens.desligou : mensagens.ligou, erro: false });
   };
+
+  // O recado da chave, dentro do cartão dela: o de sucesso é status, o de
+  // falha é alerta, e os dois o leitor de tela anuncia.
+  const recadoDa = (campo) => recadoDaChave?.campo === campo && (
+    <div
+      role={recadoDaChave.erro ? "alert" : "status"}
+      className={`delivery-tab__recado-chave delivery-tab__recado-chave--${recadoDaChave.erro ? "erro" : "ok"}`}
+    >
+      {recadoDaChave.texto}
+    </div>
+  );
 
   const valido = horario ? horarioValido(horario) : false;
   const horarioAlterado =
@@ -132,6 +149,7 @@ export default function DeliveryTab({ sz }) {
     // o horário. Um Salvar que grava metade deixaria a pessoa achando que o
     // número também foi.
     const numero = whatsapp.conferir();
+    setRecadoDaChave(null);
     if (!numero.ok) {
       setOkMsg("");
       setErro(NADA_SALVO_WHATSAPP);
@@ -221,6 +239,7 @@ export default function DeliveryTab({ sz }) {
               ? "Ligado: todo produto novo do Cadastro Produtos já entra no cardápio online. Insumo, item de produção e produto sem preço nunca entram."
               : "Desligado: o produto novo só vai para o delivery quando você importar. Use isso se o cardápio online for menor que o do salão."}
           </div>
+          {recadoDa("sincronizar_automatico")}
         </div>
         <button
           type="button"
@@ -257,6 +276,7 @@ export default function DeliveryTab({ sz }) {
               ? "Ligado: desabilitar em Cadastro Produtos tira o produto do cardápio online e desliga também a chave dele no Delivery. Ao reabilitar, a chave do Delivery liga, mesmo que estivesse desligada antes, e o produto volta ao cardápio online. Tirar do delivery nunca tira do balcão."
               : "Desligado: desabilitar em Cadastro Produtos tira o produto do cardápio online do mesmo jeito, porque o cardápio online só mostra o que está à venda no PDV. Só a chave dele no Delivery continua como estava: ao reabilitar, o produto volta ao cardápio online se essa chave estiver ligada. Tirar do delivery nunca tira do balcão."}
           </div>
+          {recadoDa("espelhar_desabilitado")}
         </div>
         <button
           type="button"
@@ -409,8 +429,8 @@ export default function DeliveryTab({ sz }) {
         </div>
       </div>
 
-      {erro && <div className="delivery-tab__estado delivery-tab__estado--erro">{erro}</div>}
-      {okMsg && <div className="delivery-tab__estado delivery-tab__estado--ok">{okMsg}</div>}
+      {erro && <div className="delivery-tab__estado delivery-tab__estado--erro" role="alert">{erro}</div>}
+      {okMsg && <div className="delivery-tab__estado delivery-tab__estado--ok" role="status">{okMsg}</div>}
 
       <div className="delivery-tab__acoes">
         <button

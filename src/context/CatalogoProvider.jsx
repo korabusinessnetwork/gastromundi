@@ -12,6 +12,7 @@ import { listarProdutos, criarProduto, atualizarProduto, excluirProduto } from "
 import { removerGrupoDaCategoria, definirGrupoDaCategoria, listarGruposCategoria, listarCategoriaGrupos } from "@/features/cardapio/dados/gruposCategoria";
 import { useAcabou } from "@/features/cardapio/hooks/useAcabou";
 import { comAcabou } from "@/features/cardapio/regras/acabou";
+import { recusaDeAcesso, comFraseDeAcesso } from "@/features/cardapio/regras/recusaDeAcesso";
 import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
 import { useRegistrosDaqui } from "./useRegistrosDaqui";
 import { sessaoMudou } from "./sessaoMudou";
@@ -64,7 +65,7 @@ export function aplicarNumeroRemoto(mapa, produtoId, valor) {
 
 export function CatalogoProvider({ children }) {
   // O usuário logado mora no SessaoProvider, por fora deste (tarefa 2.9).
-  const { currentUser } = useSessao();
+  const { currentUser, conferirMeuCadastro } = useSessao();
   // A fila offline mora no OfflineProvider, por fora deste (tarefa 2.9).
   const { enfileirarOffline, redeOnline, aindaNesteEstabelecimento, aindaComQuemPediu } = useOffline();
   const { registrarEvento, reportarFalha, reportarInconsistencia } = useRegistrosDaqui();
@@ -81,6 +82,18 @@ export function CatalogoProvider({ children }) {
     useAcabou({ usuario: currentUser, redeOnline });
   const produtosComAcabou = useMemo(() => comAcabou(products, avisos, agora), [products, avisos, agora]);
 
+  // A gravação do cardápio recusada por permissão (rodada 300): quem perdeu o
+  // cargo de gestão em outro aparelho continuava com a tela de gerente até a
+  // renovação do token (até uma hora) ou um F5, e podia tentar quantas vezes
+  // quisesse. A recusa pede a releitura do próprio cadastro, como Usuários já
+  // pedia (rodada 297, g21), e a tela se ajusta ao cargo novo. A frase volta em
+  // português, com o código de antes, para quem decide pelo código.
+  const conferirSeRecusada = (error) => {
+    if (!recusaDeAcesso(error)) return error;
+    conferirMeuCadastro?.();
+    return comFraseDeAcesso(error);
+  };
+
   // ── Actions: Products ─────────────────────────────────────────
   const addProduct = async (product) => {
     // omite o id gerado pelo app — o banco gera o uuid via default
@@ -89,7 +102,8 @@ export function CatalogoProvider({ children }) {
     // sequência esperam o banco entre um e outro. Com outra pessoa já nesta aba,
     // o resto da lista nasceria no estabelecimento dela.
     if (!aindaComQuemPediu()) return { data: null, error: sessaoMudou("O produto não foi cadastrado") };
-    const { data, error } = await criarProduto(payload);
+    const { data, error: erroDoBanco } = await criarProduto(payload);
+    const error = erroDoBanco ? conferirSeRecusada(erroDoBanco) : erroDoBanco;
     if (data) {
       setProductsLocal(prev => [...prev, data]);
       // Produto nasce com linha de estoque (saldo 0, mínimo padrão do banco).
@@ -114,10 +128,10 @@ export function CatalogoProvider({ children }) {
     // admin) ou o id não bate. Sem checar as linhas, a UI fingiria sucesso
     // sem nada persistir (mesmo padrão do updateUser/cancelarVendaFechada).
     const { data, error } = await atualizarProduto(id, changes);
-    if (error) return { error };
+    if (error) return { error: conferirSeRecusada(error) };
     if (!data || data.length === 0) {
       reportarInconsistencia("write afetou 0 linhas", { acao: "updateProduct", tabela: "products", id });
-      return { error: { code: "no_rows_updated", message: "Nenhuma linha atualizada, sem permissão ou produto inexistente." } };
+      return { error: conferirSeRecusada({ code: "no_rows_updated", message: "Nenhuma linha atualizada, sem permissão ou produto inexistente." }) };
     }
     setProductsLocal(prev => prev.map(p => p.id === id ? { ...p, ...changes } : p));
     return { error: null };
@@ -127,10 +141,10 @@ export function CatalogoProvider({ children }) {
     // .select() após o delete: 0 linhas removidas (RLS ou id inexistente)
     // resolve { error: null } no supabase-js — checagem evita sucesso falso.
     const { data, error } = await excluirProduto(id);
-    if (error) return { error };
+    if (error) return { error: conferirSeRecusada(error) };
     if (!data || data.length === 0) {
       reportarInconsistencia("write afetou 0 linhas", { acao: "removeProduct", tabela: "products", id });
-      return { error: { code: "no_rows_deleted", message: "Nenhuma linha removida, sem permissão ou produto inexistente." } };
+      return { error: conferirSeRecusada({ code: "no_rows_deleted", message: "Nenhuma linha removida, sem permissão ou produto inexistente." }) };
     }
     setProductsLocal(prev => prev.filter(p => p.id !== id));
     return { error: null };
@@ -539,7 +553,7 @@ export function CatalogoProvider({ children }) {
       if (error) {
         reportarFalha(error, { acao: "setCategoriaGrupo", tabela: "categoria_grupo", operacao: "delete", category: cat });
         setCategoriaGruposLocal(anterior);
-        return { error };
+        return { error: conferirSeRecusada(error) };
       }
       return { error: null };
     }
@@ -552,7 +566,7 @@ export function CatalogoProvider({ children }) {
     if (error) {
       reportarFalha(error, { acao: "setCategoriaGrupo", tabela: "categoria_grupo", operacao: "upsert", category: cat });
       setCategoriaGruposLocal(anterior);
-      return { error };
+      return { error: conferirSeRecusada(error) };
     }
     return { error: null };
   };

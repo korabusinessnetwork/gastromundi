@@ -186,3 +186,35 @@ describe("NovosProdutosInline — quando o banco falha", () => {
     expect(cancelou).not.toHaveBeenCalled(); // painel fica aberto para tentar de novo
   });
 });
+
+// Rodada 300: quem perdeu o cargo de gestão com a tela aberta tem o produto
+// novo recusado pelo banco. A frase mandava conferir a internet, e tentar de
+// novo nunca resolve; diz a única coisa que resolve, como o Cadastro de Produtos.
+describe("NovosProdutosInline, a recusa a quem perdeu o acesso (rodada 300)", () => {
+  const COMO_SAIR = "Nada foi gravado. Seu acesso pode ter mudado: saia do sistema e entre de novo.";
+
+  it("não manda conferir a internet, diz o que resolve", async () => {
+    montar();
+    addProduct.mockImplementation(async () => ({ data: null, error: { code: "42501", message: COMO_SAIR } }));
+
+    await userEvent.type(precos()[0], "12");
+    await userEvent.click(botaoCriar());
+
+    expect(await screen.findByText(`Não deu para cadastrar este produto. ${COMO_SAIR}`)).toBeInTheDocument();
+    expect(screen.queryByText(/Verifique a internet/i)).toBeNull();
+    expect(criados).not.toHaveBeenCalled();
+  });
+
+  it("com mais de um recusado, a frase diz quantos e o que resolve", async () => {
+    montar();
+    addProduct.mockImplementation(async () => ({ data: null, error: { code: "no_rows_updated", message: COMO_SAIR } }));
+
+    await userEvent.type(precos()[0], "12");
+    await userEvent.click(screen.getByRole("button", { name: /Acrescentar linha/i }));
+    await userEvent.type(nomes()[1], "Skol lata");
+    await userEvent.type(precos()[1], "8");
+    await userEvent.click(botaoCriar());
+
+    expect(await screen.findByText(`Não deu para cadastrar 2 produtos. ${COMO_SAIR}`)).toBeInTheDocument();
+  });
+});

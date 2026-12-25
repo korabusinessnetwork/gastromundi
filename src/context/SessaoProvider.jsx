@@ -27,6 +27,8 @@ import { isErroDeRede } from "@/lib/offline/rede";
 import { reportarInconsistencia, setTenantObservabilidade } from "@/lib/observabilidade";
 import { separarCampos, COLUNAS_ESCRITA_USERS } from "@/lib/camposPermitidos";
 import AvisoSessao from "@/components/shared/AvisoSessao";
+import AvisoAcessoMudado from "@/features/usuarios/componentes/AvisoAcessoMudado";
+import { avisoDoAcessoMudado, ACESSO_DESLIGADO } from "@/features/usuarios/regras/acessoMudado";
 import {
   saveSession, loadSession, clearSession, lerSessao, tokenDeOutraConta, atualizarUsuarioSessao, msRestantesDaSessao, esquecerTokenAuthLocal, lerTokenAuthLocal, lerContaDoTokenLocal, tokenLocalDoEstabelecimento, marcarSaida, esquecerSaida, saidaPelaMetade, aoSairEmOutraAba, perfilInativoConfirmado, outraAbaEmUso, esquecerAtividade, getAttempts, setAttempts, clearAttempts, MAX_ATTEMPTS, LOCKOUT_MS, AVISO_INATIVIDADE_MS
 } from "@/utils/session";
@@ -208,6 +210,13 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // cronômetro reinicia e ninguém nunca chega aos 30 minutos.
   const [avisoSessaoVisivel, setAvisoSessaoVisivel] = useState(false);
   const aoAvisarSessao = useCallback((visivel) => setAvisoSessaoVisivel(visivel), []);
+  // Rodada 300: a frase de quando a releitura do próprio cadastro muda o cargo ou
+  // as telas de quem está logado, ou acha o cadastro desligado. A rota tira a
+  // pessoa da tela na hora, e a frase de erro da tela que saiu some com ela: o
+  // aviso mora aqui, por fora das rotas, e fica até a pessoa tocar em Entendi.
+  // A saída não o apaga (a do cadastro desligado é justamente o que ele explica);
+  // o Sair e o próximo login, sim.
+  const [avisoDeAcesso, setAvisoDeAcesso] = useState(null);
   useInatividade(currentUser ? (currentUser.id ?? currentUser.username) : null, logoutCallback, aoAvisarSessao);
 
   // Teto absoluto da sessão: 8 horas contadas do login. O `lerSessao` só é
@@ -381,13 +390,18 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
       if (usuario) {
         cadastroNaoLidoRef.current = false;
         const naTela = naTelaRef.current?.id === usuario.id ? naTelaRef.current : null;
-        aplicarMeuCadastro(matrizLida
+        const relido = matrizLida
           ? usuario
-          : cadastroRelidoSemMatriz({ relido: usuario, naTela, matrizCarregada: matrizCarregadaRef.current }));
+          : cadastroRelidoSemMatriz({ relido: usuario, naTela, matrizCarregada: matrizCarregadaRef.current });
+        // Rodada 300: o cargo ou as telas mudaram, e a tela seguinte diz por quê.
+        const aviso = avisoDoAcessoMudado(naTela, relido);
+        aplicarMeuCadastro(relido);
+        if (aviso) setAvisoDeAcesso(aviso);
         return;
       }
       if (!perfilInativoConfirmado(erro)) return;
       encerrarSessao();
+      setAvisoDeAcesso(ACESSO_DESLIGADO);
       await sairNoServidor(estabelecimento);
     }, 0);
   };
@@ -831,6 +845,8 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     clearAttempts(clean);
     tenantIdRef.current = estabelecimentoDoToken(authData.session?.access_token);
     if (matriz) guardarMatriz(matriz);
+    // O aviso de acesso mudado era de quem saiu (rodada 300).
+    setAvisoDeAcesso(null);
     setCurrentUser(userData);
     saveSession(userData);
     retomarTempoReal();
@@ -845,6 +861,9 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
 
   // `automatica`: a falta de uso e o teto de 8 horas. Ninguém clicou em Sair.
   const sair = async ({ automatica }) => {
+    // Quem tocou em Sair (ou saiu pela inatividade) já não precisa do aviso de
+    // acesso mudado: a tela de login é de quem vem depois (rodada 300).
+    setAvisoDeAcesso(null);
     // Outra aba entrou com outra conta, e o token guardado já é o dela. Com alguém
     // trabalhando lá, só esta aba sai: avisar o servidor encerraria a outra. Sem
     // ninguém (a aba foi fechada sem Sair), poupar o token deixaria o próximo entrar
@@ -1103,6 +1122,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
         totalMs={AVISO_INATIVIDADE_MS}
         onContinuar={() => setAvisoSessaoVisivel(false)}
       />
+      <AvisoAcessoMudado mensagem={avisoDeAcesso} onFechar={() => setAvisoDeAcesso(null)} />
       </SessaoContext.Provider>
     </SessaoCargaContext.Provider>
   );

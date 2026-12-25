@@ -5,6 +5,7 @@ import {
   salvarCombo, recusaDoCombo, carregarSubprodutosDoCombo, carregarProdutosDoCombo
 } from "@/features/cardapio/dados/combos";
 import { carregarGruposDoCombo } from "@/features/cardapio/dados/gruposEscolha";
+import { recusaDeAcesso } from "@/features/cardapio/regras/recusaDeAcesso";
 import EditorGruposEscolha from "../EditorGruposEscolha";
 import { LuPlus, LuX, LuMinus, LuSearch, LuLayers, LuToggleRight, LuTriangleAlert, LuPackage } from "react-icons/lu";
 import Toggle from "./Toggle";
@@ -12,7 +13,7 @@ import { CATS_NAO_VENDAVEIS, fmtBRL } from "./apoio";
 import { nomeBateComBusca } from "@/lib/busca";
 
 import { formatarReais } from "@/lib/dinheiro";
-export default function ModalCombo({ combo, products, subprodutos, onClose, onSalvo }) {
+export default function ModalCombo({ combo, products, subprodutos, onClose, onSalvo, aoRecusarAcesso }) {
   const isEdit = !!combo;
 
   const [nome,       setNome]      = useState(combo?.nome ?? "");
@@ -209,6 +210,8 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
       }
       onSalvo();
     } catch (e) {
+      // Rodada 300: a recusa de acesso pede a releitura do cadastro.
+      if (recusaDeAcesso(e)) aoRecusarAcesso?.();
       setErro(e.message ?? "Erro ao salvar.");
     } finally {
       setSalvando(false);

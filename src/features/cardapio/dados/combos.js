@@ -75,14 +75,22 @@ export async function salvarCombo(dadosDoModal) {
   const argumentos = argumentosSalvarCombo(dadosDoModal);
   const { data, error } = await supabase.rpc("salvar_combo", argumentos);
   if (!error) return { comboId: data, escolhasSalvas: true };
-  if (!bancoSemAFuncao(error)) throw new Error(mensagemDeRecusa(error));
+  if (!bancoSemAFuncao(error)) throw recusaComCodigo(error);
 
   const { p_grupos: _grupos, ...semGrupos } = argumentos;
   const antigo = await supabase.rpc("salvar_combo", semGrupos);
-  if (antigo.error) throw new Error(mensagemDeRecusa(antigo.error));
+  if (antigo.error) throw recusaComCodigo(antigo.error);
   const comboId = antigo.data ?? dadosDoModal.comboId;
   const { error: errG } = await salvarGrupos({ comboId, grupos: dadosDoModal.grupos ?? [] });
   return { comboId, escolhasSalvas: !errG };
+}
+
+/**
+ * A recusa com a frase da tela e o código do banco: a tela decide pelo código se
+ * pede a releitura do cadastro (rodada 300), como no subproduto.
+ */
+function recusaComCodigo(error) {
+  return Object.assign(new Error(mensagemDeRecusa(error)), { code: error?.code ?? null });
 }
 
 /**

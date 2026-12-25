@@ -176,3 +176,68 @@ describe("Configurações › Delivery, o texto da opção de desabilitar diz o 
     expect(screen.queryByText(/independentes/)).toBeNull();
   });
 });
+
+// Rodada 300, item 5 do reteste do QA: em 1440x900 o recado de depois do toque
+// aparecia no pé da aba, embaixo do cartão do WhatsApp, fora da tela e sem ser
+// anunciado. Agora ele fica no próprio cartão da chave, como status (e o erro
+// como alerta), e o leitor de tela o lê.
+describe("Configurações › Delivery, o recado da chave fica junto dela (rodada 300)", () => {
+  const NOME_DA_CHAVE = "Desabilitar no cadastro do PDV tira o produto do cardápio online";
+  const cartaoDa = (nome) => screen.getByRole("button", { name: nome }).closest(".geral-tab__card");
+
+  it("ligar a opção mostra o recado no cartão dela, como status", async () => {
+    instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", espelhar_desabilitado: false });
+    const user = userEvent.setup();
+    await montar();
+
+    await user.click(screen.getByRole("button", { name: NOME_DA_CHAVE }));
+
+    const recado = await screen.findByRole("status");
+    expect(recado).toHaveTextContent("Desabilitar no cadastro agora desliga também a chave do produto no Delivery.");
+    expect(cartaoDa(NOME_DA_CHAVE)).toContainElement(recado);
+  });
+
+  it("a publicação automática também diz no próprio cartão", async () => {
+    instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", sincronizar_automatico: false });
+    const user = userEvent.setup();
+    await montar();
+    const nome = "Publicar produto novo do PDV automaticamente no cardápio online";
+
+    await user.click(screen.getByRole("button", { name: nome }));
+
+    const recado = await screen.findByRole("status");
+    expect(recado).toHaveTextContent("Produto novo passa a entrar sozinho no cardápio online.");
+    expect(cartaoDa(nome)).toContainElement(recado);
+  });
+
+  it("a gravação recusada avisa no cartão da chave, como alerta", async () => {
+    instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", espelhar_desabilitado: false });
+    const user = userEvent.setup();
+    await montar();
+    supabase.setTableHandler("config_delivery", ({ method }) => (
+      method === "upsert" || method === "update" ? { data: null, error: { message: "TypeError: Failed to fetch" } } : undefined
+    ));
+
+    await user.click(screen.getByRole("button", { name: NOME_DA_CHAVE }));
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent("Não foi possível salvar essa opção. Nada mudou.");
+    expect(cartaoDa(NOME_DA_CHAVE)).toContainElement(alerta);
+    expect(screen.getByRole("button", { name: NOME_DA_CHAVE })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("tocar em outra chave tira o recado da anterior", async () => {
+    instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1" });
+    const user = userEvent.setup();
+    await montar();
+    const outra = "Publicar produto novo do PDV automaticamente no cardápio online";
+
+    await user.click(screen.getByRole("button", { name: NOME_DA_CHAVE }));
+    await screen.findByText("Desabilitar no cadastro agora desliga também a chave do produto no Delivery.");
+    await user.click(screen.getByRole("button", { name: outra }));
+    await screen.findByText("Produto novo passa a entrar sozinho no cardápio online.");
+
+    expect(screen.queryByText("Desabilitar no cadastro agora desliga também a chave do produto no Delivery.")).toBeNull();
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+  });
+});

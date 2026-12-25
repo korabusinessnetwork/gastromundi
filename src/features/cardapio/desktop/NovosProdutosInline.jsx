@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useCatalogo } from "@/context/AppContext";
+import { recusaDeAcesso, ACESSO_PODE_TER_MUDADO } from "@/features/cardapio/regras/recusaDeAcesso";
 import { LuPlus, LuX, LuCircleAlert } from "react-icons/lu";
 import "@/styles/chave.css";
 import "./NovosProdutosInline.css";
@@ -67,6 +68,7 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
 
     const criados = [];
     const falharam = [];
+    let semAcesso = false;
     for (const linha of preenchidas) {
       const { data, error } = await addProduct({
         name: linha.nome.trim(),
@@ -77,6 +79,7 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
       });
       if (error || !data) falharam.push(linha);
       else criados.push(data);
+      if (recusaDeAcesso(error)) semAcesso = true;
     }
 
     setSalvando(false);
@@ -85,10 +88,13 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
     if (criados.length > 0) onCriados(criados);
     if (falharam.length > 0) {
       setLinhas(falharam);
+      // Rodada 300: a recusa a quem perdeu o cargo de gestão não se resolve com
+      // a internet nem tentando de novo (o catálogo já pediu a releitura do cadastro).
+      const oQueFazer = semAcesso ? ACESSO_PODE_TER_MUDADO : "Verifique a internet e tente de novo.";
       setErro(
         falharam.length === 1
-          ? "Não deu para cadastrar este produto. Verifique a internet e tente de novo."
-          : `Não deu para cadastrar ${falharam.length} produtos. Verifique a internet e tente de novo.`,
+          ? `Não deu para cadastrar este produto. ${oQueFazer}`
+          : `Não deu para cadastrar ${falharam.length} produtos. ${oQueFazer}`,
       );
       return;
     }

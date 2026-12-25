@@ -177,6 +177,11 @@ nos preços de **hoje**. Nada é enviado: o caminho até confirmar é o de sempr
   O texto de cada estado é também a descrição da chave para o leitor de tela
   (`aria-describedby`), porque o título sozinho, com a chave desligada, sugere que
   desabilitar não tira do site.
+- **O recado do toque fica junto da chave** (rodada 300). Depois de tocar nesta opção
+  ou em "Publicar produto novo automaticamente", o recado do que mudou (ou "Não foi
+  possível salvar essa opção. Nada mudou.") aparece no próprio cartão da chave, à
+  vista sem rolar a aba, e o leitor de tela o anuncia. Antes ele nascia no pé da aba,
+  embaixo do cartão do WhatsApp da loja, fora da tela num computador comum.
 
 ## Pagamento na entrega (grátis — sem gateway)
 O cliente **seleciona a forma pro motoboy levar**:

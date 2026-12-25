@@ -380,9 +380,11 @@ describe("ProdutosView, excluir produto que o banco recusa", () => {
     expect(logAction).not.toHaveBeenCalledWith(expect.anything(), "produto:remover", expect.anything());
   });
 
+  // A recusa sem linha (quem perdeu o acesso) tem frase própria desde a rodada 300
+  // (ProdutosView.acessoMudado.test.jsx): tentar de novo nunca a resolve.
   it("outra recusa: a janela fica aberta, diz que nada foi apagado", async () => {
     const user = userEvent.setup();
-    const removeProduct = vi.fn(() => Promise.resolve({ error: { code: "no_rows_deleted", message: "Nenhuma linha removida" } }));
+    const removeProduct = vi.fn(() => Promise.resolve({ error: { message: "TypeError: Failed to fetch" } }));
     await excluir(user, removeProduct);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para excluir o produto. Nada foi apagado, tente de novo.");

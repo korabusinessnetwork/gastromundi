@@ -304,7 +304,7 @@ export default function ModalCadastroProduto({ tela }) {
             )}
 
             {erro && (
-              <div className="produtos-view__erro produtos-view__erro--caixa">
+              <div role="alert" className="produtos-view__erro produtos-view__erro--caixa">
                 <LuTriangleAlert size={14} className="gm-icone-texto" aria-hidden="true" /> {erro}
               </div>
             )}

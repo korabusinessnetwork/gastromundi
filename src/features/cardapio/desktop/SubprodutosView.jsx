@@ -5,6 +5,7 @@ import {
   listarSubprodutos, listarUsosEmCombos, salvarSubproduto, alterarSituacaoSubproduto, excluirSubproduto,
 } from "@/features/cardapio/dados/subprodutos";
 import { NADA_GRAVADO } from "@/features/cardapio/dados/gravacaoConferida";
+import { recusaDeAcesso } from "@/features/cardapio/regras/recusaDeAcesso";
 import {
   LuPlus, LuPencil, LuX, LuTriangleAlert, LuPackage, LuTrash2, LuLock, LuLockOpen,
 } from "react-icons/lu";
@@ -51,7 +52,7 @@ function Toggle({ value, onChange, rotulo }) {
 // que mora na tela de subprodutos e vale para as próximas janelas até sair da
 // tela ou passar 15 minutos sem gravar). O campo da senha só aparece quando a
 // quantidade muda: salvar o nome, o preço ou o mínimo não pede senha.
-function ModalSubproduto({ item, onClose, onSalvo, onSemInternet, liberacao, avisoLiberacao, limparAviso }) {
+function ModalSubproduto({ item, onClose, onSalvo, onSemInternet, liberacao, avisoLiberacao, limparAviso, aoRecusarAcesso }) {
   const [form, setForm]       = useState(item ? {
     nome:             item.nome,
     categoria:        item.categoria ?? "Acompanhamentos",
@@ -114,6 +115,8 @@ function ModalSubproduto({ item, onClose, onSalvo, onSemInternet, liberacao, avi
       // digitado, e pede a senha de novo (o aviso vem do gancho).
       if (e?.code === CODIGO_LIBERACAO_VENCIDA_NO_BANCO) liberacao.venceu();
       else setErro(e.message ?? "Erro ao salvar.");
+      // Rodada 300: a recusa de acesso pede a releitura do cadastro.
+      if (recusaDeAcesso(e)) aoRecusarAcesso?.();
       if (e?.semInternet) onSemInternet();
     } finally {
       setSalvando(false);
@@ -281,7 +284,11 @@ function ModalSubproduto({ item, onClose, onSalvo, onSemInternet, liberacao, avi
 
 // ── View principal ─────────────────────────────────────────────────
 
-export default function SubprodutosView({ sz }) {
+/**
+ * `aoRecusarAcesso`: chamado quando o banco recusa uma gravação por acesso
+ * (rodada 300). A tela de Produtos passa a releitura do cadastro da sessão.
+ */
+export default function SubprodutosView({ sz, aoRecusarAcesso }) {
   const [lista,     setLista]     = useState([]);
   const [loading,   setLoading]   = useState(true);
   const [modal,     setModal]     = useState(false);
@@ -364,6 +371,7 @@ export default function SubprodutosView({ sz }) {
     setLista(prev => prev.map(x => x.id === s.id ? { ...x, ativo: !x.ativo } : x));
     const { error } = await alterarSituacaoSubproduto(s.id, !s.ativo);
     if (error) {
+      if (recusaDeAcesso(error)) aoRecusarAcesso?.();
       setLista(prev => prev.map(x => x.id === s.id ? { ...x, ativo: s.ativo } : x));
       setErroTela(error.code === NADA_GRAVADO ? error.message : `Não deu para ${s.ativo ? "desativar" : "ativar"} "${s.nome}". Nada mudou, tente de novo.`);
     }
@@ -378,6 +386,7 @@ export default function SubprodutosView({ sz }) {
     setErroDelete("");
     const { error } = await excluirSubproduto(excluindo.id);
     if (error) {
+      if (recusaDeAcesso(error)) aoRecusarAcesso?.();
       setErroDelete(error.message ?? "Não foi possível excluir o subproduto.");
       setDeletando(false);
       return;
@@ -542,6 +551,7 @@ export default function SubprodutosView({ sz }) {
           liberacao={liberacao}
           avisoLiberacao={avisoLiberacao}
           limparAviso={() => setAvisoLiberacao("")}
+          aoRecusarAcesso={aoRecusarAcesso}
           sz={sz}
         />
       )}

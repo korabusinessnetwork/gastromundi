@@ -19,6 +19,7 @@ import { COMO_LER_DE_NOVO } from "@/lib/dados/leituraConferida";
 import { noPrazo } from "@/lib/dados/mudarConfig";
 import { estabelecimentoDoToken } from "@/lib/tokenSessao";
 import { lerTokenAuthLocal } from "@/utils/session";
+import { recusaDeAcesso, ACESSO_PODE_TER_MUDADO, fraseDaGravacaoDoProduto } from "@/features/cardapio/regras/recusaDeAcesso";
 
 const CATEGORIAS_NAO_CARREGARAM = `Não deu para carregar as categorias personalizadas, e por isso criar, renomear e excluir estão travados. ${COMO_LER_DE_NOVO}`;
 
@@ -37,7 +38,10 @@ const MOTIVOS = {
 // Estado e ações da tela de Produtos: lista, filtros, cadastro e exclusão do
 // produto e as categorias personalizadas.
 export function useProdutos() {
-  const { currentUser, loading, tenant } = useSessao();
+  // `conferirMeuCadastro`: a gravação recusada por acesso relê o cadastro (rodada
+  // 300). As do catálogo (produto e tipo da categoria) já pedem pelo provedor; as
+  // categorias e as opções de escolha gravam por fora dele e pedem daqui.
+  const { currentUser, loading, tenant, conferirMeuCadastro } = useSessao();
   const { products, addProduct, updateProduct, removeProduct, recarregarProdutos, categoriaGrupos, setCategoriaGrupo, gruposCategoria, marcarVoltou } = useCatalogo();
   const { aindaComQuemPediu } = useOffline();
   const tenantId = tenant?.id;
@@ -162,7 +166,11 @@ export function useProdutos() {
       },
     });
     if (error) {
-      setCatErro(`Não deu para ${oQueNaoDeu}. ${MOTIVOS[etapa]}`);
+      // Rodada 300: a gravação que o banco recusou a quem perdeu o cargo de gestão.
+      // Tentar de novo nunca resolve, e a sessão relê o cadastro.
+      const semAcesso = etapa === "gravacao" && recusaDeAcesso(error);
+      if (semAcesso) conferirMeuCadastro?.();
+      setCatErro(`Não deu para ${oQueNaoDeu}. ${semAcesso ? ACESSO_PODE_TER_MUDADO : MOTIVOS[etapa]}`);
       // A lista da tela deixou de valer: a próxima mudança parte do que está no banco.
       if (etapa === "vazia") setCatExtraCarregado(false);
       return null;
@@ -222,7 +230,7 @@ export function useProdutos() {
     }
     if (catNovaTipo !== TIPO_OUTRO) {
       const r = await setCategoriaGrupo(nome, Number(catNovaTipo));
-      if (r?.error) setCatErro(`A categoria "${nome}" foi criada, mas o tipo dela não foi salvo. Escolha o tipo de novo na lista.`);
+      if (r?.error) setCatErro(`A categoria "${nome}" foi criada, mas o tipo dela não foi salvo. ${recusaDeAcesso(r.error) ? ACESSO_PODE_TER_MUDADO : "Escolha o tipo de novo na lista."}`);
     }
     setCatOpLoading(false);
     setCatNova("");
@@ -238,7 +246,7 @@ export function useProdutos() {
   /** Grava o tipo escolhido ("outro" tira do Radar). Devolve `{ error }`. */
   const definirTipoCategoria = async (nome, valor) => {
     const r = await setCategoriaGrupo(nome, valor === TIPO_OUTRO ? null : Number(valor));
-    if (r?.error) setCatErro(`Não deu para salvar o tipo de "${nome}". Tente de novo.`);
+    if (r?.error) setCatErro(`Não deu para salvar o tipo de "${nome}". ${recusaDeAcesso(r.error) ? ACESSO_PODE_TER_MUDADO : "Tente de novo."}`);
     return r ?? { error: null };
   };
 
@@ -262,7 +270,10 @@ export function useProdutos() {
     if (grupoId != null) {
       const novo = await setCategoriaGrupo(novoNome, grupoId);
       const velho = novo?.error ? null : await setCategoriaGrupo(nomeAntigo, null);
-      if (novo?.error || velho?.error) setCatErro(`A categoria virou "${novoNome}", mas o grupo dela no Radar não foi atualizado. Confira em Configurações, Radar de oportunidades.`);
+      if (novo?.error || velho?.error) {
+        const semAcesso = recusaDeAcesso(novo?.error) || recusaDeAcesso(velho?.error);
+        setCatErro(`A categoria virou "${novoNome}", mas o grupo dela no Radar não foi atualizado. ${semAcesso ? ACESSO_PODE_TER_MUDADO : "Confira em Configurações, Radar de oportunidades."}`);
+      }
     }
     if (catFiltro === nomeAntigo) setCatFiltro(novoNome);
     setCatEditando(null);
@@ -437,8 +448,10 @@ export function useProdutos() {
     if (error) {
       // Insumo e item de produção não se vendem (TD033): religar é voltar a usar.
       const religar = ehCategoriaFixa(p.category) ? "voltar a usar" : "voltar a vender";
+      // Rodada 300: a recusa a quem perdeu o cargo não manda tentar de novo, que
+      // nunca resolve (o catálogo já pediu a releitura do cadastro).
       setErroVenda(
-        `Não deu para ${ligando ? religar : "desabilitar"} "${p.name}". Nada foi alterado. Tente de novo.`,
+        `Não deu para ${ligando ? religar : "desabilitar"} "${p.name}". ${recusaDeAcesso(error) ? ACESSO_PODE_TER_MUDADO : "Nada foi alterado. Tente de novo."}`,
       );
     }
   };
@@ -510,12 +523,20 @@ export function useProdutos() {
       dbError = error;
       if (!error) logAction(currentUser?.username, isInsumo ? "insumo:editar" : isProducao ? "producao:editar" : "produto:editar", { msg: `${tipo} editado: ${payload.name}`, name: currentUser?.name, role: currentUser?.role });
     }
-    if (dbError) { setSalvando(false); setErro(dbError.message ?? "Erro ao salvar. Verifique o console."); return; }
+    // Rodada 300: nunca o texto do banco na tela (fraseDaGravacaoDoProduto).
+    if (dbError) { setSalvando(false); setErro(fraseDaGravacaoDoProduto(dbError)); return; }
 
     if (!isInsumo && !isProducao && produtoId != null) {
       const { error: erroGrupos } = await salvarGrupos({ produtoId, grupos });
       if (erroGrupos) {
         setSalvando(false);
+        // As opções gravam por fora do catálogo: a recusa por acesso pede a
+        // releitura do cadastro daqui (rodada 300).
+        if (recusaDeAcesso(erroGrupos)) {
+          conferirMeuCadastro?.();
+          setErro(`O produto foi salvo, mas as opções de escolha não. ${ACESSO_PODE_TER_MUDADO}`);
+          return;
+        }
         setErro("O produto foi salvo, mas não deu para salvar as opções de escolha. Clique em salvar de novo.");
         return;
       }
@@ -539,6 +560,7 @@ export function useProdutos() {
     if (error) {
       setErroDelete(error.code === "23503"
         ? "Este produto faz parte de um combo. Tire ele do combo antes de excluir."
+        : recusaDeAcesso(error) ? ACESSO_PODE_TER_MUDADO
         : "Não deu para excluir o produto. Nada foi apagado, tente de novo.");
       setDeletando(false);
       return;
@@ -563,6 +585,8 @@ export function useProdutos() {
   ];
 
   return {
+    // A releitura do cadastro para as abas de subprodutos e combos (rodada 300).
+    conferirMeuCadastro,
     modal,
     setModal,
     form,
