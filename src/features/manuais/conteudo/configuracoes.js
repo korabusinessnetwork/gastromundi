@@ -382,10 +382,20 @@ export const MANUAIS = [
         titulo: "O que o cliente consegue fazer",
         passos: [
           "Ver o cardápio com os preços e o que acabou, chamar o garçom e pedir a conta.",
-          "Ele não faz o pedido por ali e não vê os itens nem o total da conta.",
+          "Pedir pelo celular, só se você ligar. Ele nunca vê os itens nem o total da conta.",
           "Com o caixa fechado, ele vê o cardápio, mas não consegue chamar.",
         ],
         dica: "Para parar tudo de uma vez, toque em “Desligar”. Os códigos impressos voltam a valer quando você ligar de novo.",
+      },
+      {
+        titulo: "Deixar o cliente pedir pelo celular",
+        passos: [
+          "Com o QR Code ligado, toque em “Ligar o pedido pelo celular”, no mesmo quadro.",
+          "Na página da mesa, o cliente escolhe a quantidade, escreve uma observação se quiser e toca em “Mandar para o garçom”.",
+          "A mesa aparece na Frente de Caixa e no celular dos garçons. Nada vai sozinho para a cozinha: alguém da equipe confere e lança na comanda.",
+          "O cliente acompanha só o que mandou daquele celular: se foi enviado, se foi anotado ou se o garçom vai falar com ele.",
+        ],
+        dica: "Antes de ligar, atualize a tela dos computadores e dos celulares do salão, porque o aparelho com a versão antiga aberta não mostra o pedido da mesa. Para parar, toque em “Desligar” ao lado dele: o cardápio e os chamados continuam.",
       },
     ],
   },
