@@ -1610,9 +1610,11 @@ migration e sem cenário de banco; nada foi lido nem testado em produção, e as
   abertura da página com internet (o F5) e as que vêm depois. Só volta se a conta, o estabelecimento e o cargo relido
   forem os guardados; se não forem, sai da aba e não aparece. O Entendi, o Sair e o login apagam o aviso da tela e da
   aba (`apagarAvisoDeAcesso`), e todo fim de sessão (`encerrarSessao`) o tira da aba, com ou sem alguém em uso. O
-  aviso do cadastro desligado não é guardado. O ajuste da revisão do reteste 3 (seção no fim) mudou duas coisas daqui:
-  o aviso de telas mudadas sem mudar o cargo, que também era guardado, fica só na tela, e a abertura sem internet já
-  traz o aviso guardado, conferido com a conta e o cargo da sessão da aba, em vez de esperar a internet voltar.
+  aviso do cadastro desligado não é guardado. O ajuste da revisão do reteste 3 (seção mais abaixo) mudou duas coisas
+  daqui: o aviso de telas mudadas sem mudar o cargo, que também era guardado, fica só na tela, e a abertura sem internet
+  já traz o aviso guardado, conferido com a conta e o cargo da sessão da aba, em vez de esperar a internet voltar. O
+  segundo ajuste da revisão do reteste 3 (seção no fim) tirou a frase do que é guardado: ficam três campos (a conta, o
+  estabelecimento e o cargo), e o aviso que volta da aba depois do F5 é só a frase do cargo, montada pelo cargo guardado.
 
 ### O motivo do spec irmão não vale aqui
 O `specs/aviso-fixo-ate-entendi.md` deixa "Guardar o aviso fixo entre recargas da página" em Fora de escopo, sem dar
@@ -1633,12 +1635,14 @@ muda sem ela entender. A decisão desta rodada é que ele fica até o Entendi, e
     até o Entendi.** **Prova:** `AppContext.acessoMudado.test.jsx`, "o F5 com o aviso à vista traz o aviso de volta, na
     mesma tela, com o cargo novo" (o gerente rebaixado a caixa, dois F5 seguidos; antes: o aviso `null` depois do
     primeiro F5).
-68. **A aba guarda só a frase, o cargo novo, a conta e o estabelecimento: nada de token, e-mail, nome de login, nome ou
-    permissão, e nada no localStorage.** **Prova:** o mesmo arquivo, "a aba guarda só a frase, o cargo novo e de quem
-    é..." (as chaves do que foi guardado são exatamente as quatro, o valor não contém o token guardado, `@`, o login
-    `"gerente-a"`, o nome nem permissões, e nenhum valor do localStorage tem a frase; antes: nada guardado), e
-    `avisoDeAcessoGuardado.test.js`, "guarda só a frase, o cargo novo, a conta e o estabelecimento" (o que vier a mais,
-    como token, e-mail e permissões, fica de fora).
+68. **A aba guarda só o cargo novo, a conta e o estabelecimento: nada de frase, token, e-mail, nome de login, nome ou
+    permissão, e nada no localStorage.** (Reescrito no segundo ajuste da revisão do reteste 3: antes a frase também era
+    guardada; ver o critério 87.) **Prova:** o mesmo arquivo, "a aba guarda só o cargo novo e de quem é, sem a
+    frase..." (as chaves do que foi guardado são exatamente as três, nenhum valor da aba tem a frase, o valor não contém
+    o token guardado, `@`, o login `"gerente-a"`, o nome nem permissões, e nenhum valor do localStorage tem o aviso nem
+    a frase; antes do reteste 3: nada guardado), e `avisoDeAcessoGuardado.test.js`, "guarda só a conta, o
+    estabelecimento e o cargo novo, sem a frase" (o que vier a mais, como a frase, token, e-mail e permissões, fica de
+    fora).
 69. **O Entendi tira o aviso da tela e da aba, antes ou depois de um F5: o F5 seguinte não o traz.** **Prova:** o
     mesmo arquivo, "Entendi tira o aviso da aba também: o F5 seguinte não o traz de volta" e "o Entendi antes de
     qualquer F5 também vale: o F5 não traz o aviso".
@@ -1666,8 +1670,9 @@ muda sem ela entender. A decisão desta rodada é que ele fica até o Entendi, e
     traz o aviso que bate com a sessão da aba; quando a internet volta, a releitura confirma o cargo e ele fica".
 74. **O navegador sem armazenamento e o conteúdo que não é um aviso guardado por aqui não quebram a tela nem mostram
     texto estranho.** **Prova:** `avisoDeAcessoGuardado.test.js`, "o que não é um aviso guardado por aqui não aparece,
-    e sai da aba", "o navegador sem armazenamento não quebra a tela" e "sem conta, sem cargo ou sem frase não guarda
-    nada".
+    e sai da aba", "o navegador sem armazenamento não quebra a tela" e "sem conta ou sem cargo não guarda nada" (era
+    "sem conta, sem cargo ou sem frase" até o segundo ajuste da revisão do reteste 3, que tirou a frase do que é
+    guardado).
 75. **O `PDV.md` diz que o F5 não apaga o aviso, o que fica guardado, para quem ele volta, o cargo que mudou de novo, a
     abertura sem internet e que o aviso do cadastro desligado não é guardado.** **Prova:** leitura;
     `travessaoGuard.test.js` e `emojiGuard.test.js` na suíte.
@@ -1699,23 +1704,33 @@ menos de cada vez, e restaurada depois (conferida com `cmp`):
   `kora_session`; o localStorage é de todas as abas, e outra aba pode estar com outra conta.
 - **O que fica guardado vai um pouco além de "só o que a tela mostra", e com motivo.** O pedido era guardar só o que a
   tela mostra (o cargo novo). Ficam a frase e o cargo novo, que são o que a tela mostra, e mais a conta (o `auth_id`
-  do login, que a sessão da aba já guarda em `kora_session`) e o estabelecimento (o id que vem no login). Sem esses
+  do login, que a sessão da aba já guarda em `kora_session`) e o estabelecimento (o id que vem no login); desde o
+  segundo ajuste da revisão do reteste 3, a frase não fica, e o resto continua igual. Sem esses
   dois ids, "só volta para o mesmo login e o mesmo estabelecimento" dependeria de todo caminho de saída lembrar de
   apagar a aba; com eles, o aviso de outra conta não aparece nem se um caminho esquecer, e o teste "o aviso guardado
   de outra conta não aparece..." prova isso (falha sem a conferência da conta). Os dois são identificadores, e não
   credencial: nenhum token, senha, e-mail, nome de login, nome ou permissão. A alternativa, prender o aviso ao relógio
   da sessão dentro de `kora_session`, mexeria em `src/utils/session.js`, fora do território deste ajuste.
-- **A frase é guardada, e não refeita.** A parte do menu ("Algumas telas saíram do seu menu.") vem da comparação com a
-  tela de antes, que o F5 perde; só o cargo não basta para refazê-la.
+- **A frase era guardada, e não refeita, até o segundo ajuste da revisão do reteste 3.** A parte do menu ("Algumas
+  telas saíram do seu menu.") vem da comparação com a tela de antes, que o F5 perde; só o cargo não basta para
+  refazê-la, e também não basta para saber se ela ainda é verdade (sonda R1). Por isso a frase deixou de ser guardada e
+  de voltar inteira: a aba guarda o cargo, e o que volta é só a frase do cargo, refeita por `fraseDoCargoMudado`, a
+  mesma do começo do aviso da tela (decisão abaixo).
 - **Com internet, o aviso só volta depois da releitura do cadastro, e não na primeira pintura.** Mostrar o guardado
   antes da releitura faria a frase do cargo de antes piscar na tela quando o cargo mudou de novo. A abertura sem
   internet não relê o cadastro e segue com o cargo da sessão da aba: desde o ajuste da revisão do reteste 3 ela traz o
   aviso guardado que bate com esse cargo, sem esperar a internet voltar (critério 73, reescrito). A renovação do login,
   de hora em hora, também passa por `retomarAvisoGuardado`: com o aviso na tela é nada; com o Entendi já tocado, a aba
   está vazia e nada volta.
-- **Comparar só o cargo, como pedido.** As permissões não são guardadas (a mesma regra do que fica guardado); o cargo
-  basta para saber se a frase de cargo mudado ainda é verdade. Para a frase de telas mudadas sem mudar o cargo ele não
-  basta, e por isso ela não é guardada (ajuste da revisão do reteste 3).
+- **Comparar só o cargo, como pedido, e por isso voltar só a frase do cargo** (corrigida no segundo ajuste da revisão
+  do reteste 3). As permissões não são guardadas (a mesma regra do que fica guardado). O cargo basta para saber se a
+  frase do cargo ("Seu cargo mudou para Caixa.") ainda é verdade, mas não basta para a parte do menu ("Algumas telas
+  saíram do seu menu."), que vem da comparação com a tela de antes do F5: antes do F5, o administrador pode dar ao
+  caixa uma exceção com todas as telas, e depois do F5 ele é caixa com mais telas do que o gerente tinha (sonda R1).
+  Por isso, em todo caminho em que o aviso volta da aba (a releitura da abertura com internet e as duas aberturas sem
+  internet), ele volta só com a frase do cargo, montada pelo cargo guardado; antes do F5, a frase da tela continua
+  inteira. Para a frase de telas mudadas sem mudar o cargo o cargo também não basta, e por isso ela não é guardada
+  (ajuste da revisão do reteste 3).
 - **O F5 não faz um aviso novo.** Quando o cargo mudou de novo antes do F5, o guardado sai e vale o cargo relido, sem
   outra frase: a abertura da página nunca comparou o cargo de antes com o relido, e continua sem comparar (Resíduos
   abaixo).
@@ -1890,7 +1905,8 @@ e restaurada depois (conferida com `cmp`):
   guardado deixa de ser o que está na tela: a renovação do login seguinte, sem mudança, passa por
   `retomarAvisoGuardado` e trocaria sozinha a frase da tela pela de antes, e o F5 mostraria uma frase que já não estava
   na tela. Tirado, a regra fica simples: a aba guarda o aviso de cargo que está na tela, e mais nada. O custo é o F5
-  depois do aviso de telas não trazer frase nenhuma, como o de telas sozinho, com o menu relido.
+  depois do aviso de telas não trazer frase nenhuma, como o de telas sozinho, com o menu relido. (Desde o segundo
+  ajuste da revisão do reteste 3, a volta da aba nunca troca a frase que já está na tela; o motivo que fica é o do F5.)
 - **As duas aberturas sem internet retomam o aviso, e não só a do cadastro não lido.** A revisão apontou o ramo do
   `cadastroNaoLidoRef`. O outro, o do login vencido que não pôde ser renovado (`navigator.onLine === false`, ou o
   servidor de login sem resposta), também abre sem ler o cadastro e com o cargo da sessão da aba. Sem o aviso ali, o
@@ -1911,7 +1927,8 @@ e restaurada depois (conferida com `cmp`):
 - **O evento "online" continua.** A releitura dele segue valendo para confirmar o cargo, as telas e o cadastro
   desligado; o ponto 2 só deixa de depender dele para mostrar o aviso.
 - **Nada novo é guardado.** O aviso guardado continua só com a frase, o cargo, a conta (`auth_id`) e o
-  estabelecimento; a retomada só lê a sessão da aba, que já existia, e nada vai para log nem console.
+  estabelecimento (a frase saiu no segundo ajuste da revisão do reteste 3); a retomada só lê a sessão da aba, que já
+  existia, e nada vai para log nem console.
 
 ### Edge cases do ajuste da revisão do reteste 3
 - **A carga com internet trocou o cargo sem aviso** (a lista de usuários traz o cargo novo pelo efeito `[users]`, sem
@@ -1943,6 +1960,170 @@ provedor caído, nunca chega.
   estável depois (critério 81).
 - `npm run lint`: limpo.
 - `npm test`: 796 arquivos e 13005 testes, todos passando (com a máquina em carga perto de 8).
+- `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
+- Sem banco: nenhuma migration nem cenário mudou, e nenhum banco foi aberto neste ajuste; nada foi lido nem testado em
+  produção.
+- Nenhum servidor Vite nem de teste foi aberto neste ajuste; o espelho local (portas 54322 e 4173) não foi tocado.
+
+## Segundo ajuste da revisão do reteste 3
+Ajuste da revisão da rodada 300 (branch `integ-r3-acesso3-ajuste-a`, por cima do da520c7d da `integracao-qa-2412`). A
+revisão independente do b126f3c7 (o ajuste da revisão do reteste 3, já mesclado no da520c7d) aprovou com um ponto
+menor, conferido no código antes de mexer e confirmado. Sem migration e sem cenário de banco; nada foi lido nem testado
+em produção, e as migrations da branch (20270412, 20270413 e 20270430) não foram tocadas.
+
+### O que mudou
+- **A frase do menu voltava depois do F5 sem a tela de antes para confirmá-la (menor).** Conferido no da520c7d:
+  `avisoDeAcessoQueVolta` devolvia a frase guardada inteira (`guardado.mensagem`) sempre que a conta, o
+  estabelecimento e o cargo batiam, e a decisão "Comparar só o cargo" dizia que o cargo bastava para saber se a frase
+  ainda é verdade. Basta para a frase do cargo, e não para a do menu, que `avisoDoAcessoMudado` monta comparando as
+  telas de antes e de depois, e a tela de antes o F5 perde. A sonda R1 da revisão, refeita como teste: o gerente do A
+  é rebaixado a caixa e vê "Seu cargo mudou para Caixa. Algumas telas saíram do seu menu." (guardado com o cargo
+  caixa); antes do F5 o administrador dá ao caixa uma exceção com todas as telas; depois do F5 com internet, a sessão é
+  caixa com todas as permissões ligadas, mais do que o gerente tinha, e a mesma frase voltava, presa até o Entendi (as
+  releituras seguintes comparam o estado de depois do F5 com ele mesmo).
+- **A correção, decidida pelo integrador.** Em todo caminho em que o aviso volta da aba (a releitura da abertura com
+  internet e as duas aberturas sem internet: a do cadastro não lido e a do login vencido), ele volta só com a frase do
+  cargo, montada pelo cargo guardado: "Seu cargo mudou para Caixa.", ou "Seu cargo mudou." quando o sistema não conhece
+  o cargo. A montagem saiu de `avisoDoAcessoMudado` para uma função exportada, `fraseDoCargoMudado(cargo)`, em
+  `src/features/usuarios/regras/acessoMudado.js`: o aviso da tela a usa no começo da frase, e `avisoDeAcessoQueVolta`
+  devolve `fraseDoCargoMudado(guardado.cargo)`. As duas frases nunca divergem. Antes do F5, a frase da tela continua
+  inteira.
+- **A frase deixou de ser guardada.** Como ela já não é usada na volta, a aba guarda só a conta, o estabelecimento e o
+  cargo (`guardarAvisoDeAcesso({ conta, estabelecimento, cargo })`), na mesma chave `kora.aviso-de-acesso.v1`. O aviso
+  guardado no formato antigo, com `mensagem`, continua funcionando: os três campos que a volta confere estão nele, e a
+  frase dele nunca é lida; volta a do cargo (Decisões, abaixo).
+- **A volta da aba não troca a frase que já está na tela.** A releitura sem mudança (a renovação do login, de hora em
+  hora) também passa por `retomarAvisoGuardado`. Antes do F5 a tela tem a frase inteira, e a volta trocaria por conta
+  própria "Seu cargo mudou para Caixa. Algumas telas saíram do seu menu." por "Seu cargo mudou para Caixa.". Agora a
+  volta só preenche a tela sem frase (`setAvisoDeAcesso((naTela) => naTela ?? doCargo)`), que é a do F5.
+
+### Arquivos do ajuste
+- `src/features/usuarios/regras/acessoMudado.js` (`fraseDoCargoMudado`, nova, usada por `avisoDoAcessoMudado`) e
+  `acessoMudado.test.js` (4 testes novos).
+- `src/features/usuarios/regras/avisoDeAcessoGuardado.js` (guarda três campos, devolve a frase do cargo, e o comentário
+  do topo) e `avisoDeAcessoGuardado.test.js` (2 testes novos e os outros ajustados ao formato sem a frase).
+- `src/context/SessaoProvider.jsx` (só o aviso de acesso: `mostrarAvisoDeAcesso` guarda sem a frase, e
+  `retomarAvisoGuardado` só preenche a tela sem frase) e `src/context/AppContext.acessoMudado.test.jsx` (5 testes
+  novos; os que conferem a frase depois do F5 passam a conferir a frase do cargo, exata, e os de antes do F5 continuam
+  com a inteira).
+- `docs/03_REGRAS_DE_NEGOCIO/PDV.md` (o parágrafo do aviso de cargo mudado) e este spec: esta seção e, mais acima, a
+  decisão "Comparar só o cargo", a decisão "A frase era guardada", a decisão do que fica guardado, "A correção" do
+  reteste 3, os critérios 68 e 74 e duas decisões do ajuste da revisão do reteste 3, que diziam que a frase é guardada
+  ou que a volta da aba troca a frase da tela.
+
+### Critérios de aceite do segundo ajuste da revisão do reteste 3
+84. **Depois do F5 com internet, o aviso guardado volta só com a frase do cargo, montada pelo cargo guardado; na sonda
+    R1, a frase do menu não volta, nem com a renovação seguinte, e o Entendi tira o aviso.** **Prova:**
+    `AppContext.acessoMudado.test.jsx`, "a sonda R1: o caixa ganha todas as telas antes do F5, e a frase do menu não
+    volta" (a sessão depois do F5 é caixa com todas as permissões; antes: a frase inteira, linha 816), e os testes do
+    reteste 3 que conferem a frase depois do F5 com internet, agora com a frase exata (`fraseDoAviso()`, o texto do
+    aviso inteiro, e não um pedaço): "o F5 com o aviso à vista traz o aviso de volta..." (linha 462), "Entendi tira o
+    aviso da aba também..." (494), "outro login na mesma aba..." (522), "o aviso guardado de outra conta..." (538), "o
+    login de outro estabelecimento..." (557), "o Sair leva o aviso guardado junto..." (571), "o fim da sessão por outra
+    aba..." (587) e os dois casos de "o cargo que mudou de novo..." (607); antes, todos com a frase inteira.
+85. **Nas duas aberturas sem internet, o aviso guardado também volta só com a frase do cargo, e a releitura que vem
+    depois com o mesmo cargo o mantém assim.** **Prova:** o mesmo arquivo, o teste do critério 73 (linha 624), "a sonda
+    P5..." (733), "também com o login vencido sem internet..." (755) e "a releitura que vem depois com outro cargo troca
+    o aviso trazido na abertura" (778, que confere a frase do cargo trazida na abertura antes da troca); antes, todos
+    com a frase inteira.
+86. **Antes do F5, a frase da tela continua inteira: a releitura que muda o cargo mostra a frase com o menu, e a
+    renovação sem mudança não a troca pela do cargo sozinha.** **Prova:** o mesmo arquivo, `gerenteRebaixadoComAviso`
+    confere a frase inteira e exata em todos os testes que partem dele, e "antes do F5, a renovação sem mudança deixa a
+    frase inteira na tela" (passa antes e depois de propósito: protege o que não podia mudar; com a volta da aba
+    trocando a frase da tela, `setAvisoDeAcesso(doCargo)`, falha só ele, `mutacao-set-direto.txt`).
+87. **A aba guarda só a conta, o estabelecimento e o cargo, sem a frase, e nada vai para o localStorage.** **Prova:** o
+    mesmo arquivo, "a aba guarda só o cargo novo e de quem é, sem a frase..." (antes: as quatro chaves, com
+    `mensagem`, linha 479) e "o aviso que muda o cargo continua guardado, com o cargo relido" (antes: com `mensagem`,
+    linha 707); `avisoDeAcessoGuardado.test.js`, "guarda só a conta, o estabelecimento e o cargo novo, sem a frase"
+    (antes: com a frase, linha 39).
+88. **O aviso guardado no formato antigo, com a frase inteira, continua valendo: a frase dele nunca é lida, e volta a do
+    cargo, com internet, sem internet e com o login vencido; quando não bate, sai da aba como qualquer outro.**
+    **Prova:** o mesmo arquivo, os três casos de "o aviso guardado no formato de antes, com a frase inteira, volta ...
+    só com a frase do cargo" (o guardado reescrito à mão com `mensagem`; antes: a frase inteira, linha 853);
+    `avisoDeAcessoGuardado.test.js`, "o aviso guardado no formato de antes, com a frase inteira, continua valendo, mas
+    volta só a frase do cargo" (antes: a frase inteira, linha 64).
+89. **A frase do cargo é montada num lugar só, `fraseDoCargoMudado`, usada pelo aviso da tela e pela volta da aba; o
+    cargo que o sistema não conhece não aparece cru.** **Prova:** `acessoMudado.test.js`, os quatro testes de "a frase
+    do cargo mudado, sozinha" (o nome que a tela usa; o cargo desconhecido, vazio, nulo, `toString` e `__proto__` dão
+    "Seu cargo mudou."; o aviso da tela começa por ela em todo caso de cargo mudado; as regras de escrita); antes, a
+    função não existia ("fraseDoCargoMudado is not a function"). `avisoDeAcessoGuardado.test.js`, "a frase que volta é
+    a do cargo guardado, montada como na tela" (antes: linha 54). Os testes de `avisoDoAcessoMudado` de antes passam sem
+    mudança.
+90. **O `PDV.md`, a decisão "Comparar só o cargo", o comentário do topo de `avisoDeAcessoGuardado.js` e as passagens do
+    spec que diziam que a frase é guardada dizem a regra de agora.** **Prova:** leitura (`PDV.md`, o item "Quem perde o
+    cargo com a tela aberta fica sabendo"; este spec, os lugares listados em Arquivos do ajuste);
+    `travessaoGuard.test.js` e `emojiGuard.test.js` na suíte.
+
+### Os testes vistos falhando antes do segundo ajuste da revisão do reteste 3
+Os arquivos citados ficam em `/tmp/claude-0/s/870365890291/scratchpad/aj2-r300-acesso3/`. Os testes foram escritos
+antes do código e rodados com o código do da520c7d (`vermelho-base-primeiro.txt`): 27 falhas e 53 passando nos quatro
+arquivos de regra e de sessão. Para a prova final, as minhas versões de `SessaoProvider.jsx`,
+`avisoDeAcessoGuardado.js` e `acessoMudado.js` foram guardadas fora do repositório, as do da520c7d foram postas com
+`git show da520c7d:<caminho> > <caminho>`, os três arquivos de teste rodaram e as minhas versões voltaram (conferidas
+com `cmp`); nenhum `git stash`. Saída em `vermelho-final.txt`: 27 falhas e 41 passando.
+- 10 dos 11 testes novos falham: os 4 de `acessoMudado.test.js` (a função não existia), os 2 de
+  `avisoDeAcessoGuardado.test.js` (a frase inteira, ou a função que não existia) e 4 de `AppContext.acessoMudado`
+  (a sonda R1 e os três do formato antigo, com a frase inteira depois do F5). O décimo primeiro, "antes do F5, a
+  renovação sem mudança deixa a frase inteira na tela", passa antes de propósito (critério 86).
+- 17 testes ajustados falham, cada um no motivo da regra nova: 15 de `AppContext.acessoMudado` (13 com a frase inteira
+  depois do F5, e os dois do que é guardado, com a chave `mensagem`) e 2 de `avisoDeAcessoGuardado.test.js` (o que é
+  guardado, com a frase, e o que volta, a frase inteira, ou nada sem ela). A linha de cada um está nos critérios.
+
+Para ver que o teste de guarda cobra a sua regra, a minha versão de `SessaoProvider.jsx` foi trocada por uma em que a
+volta da aba troca a frase da tela (`setAvisoDeAcesso(doCargo)`) e restaurada depois (conferida com `cmp`): falha só
+"antes do F5, a renovação sem mudança deixa a frase inteira na tela", com "expected 'Seu cargo mudou para Caixa.' to be
+'Seu cargo mudou para Caixa. Algumas t…'" (`mutacao-set-direto.txt`).
+
+### Decisões do segundo ajuste da revisão do reteste 3
+- **A frase sai do que é guardado, e o formato antigo continua funcionando, em vez de ser descartado.** O guardado
+  antigo tem os três campos que a volta confere, e a frase dele nunca é lida: volta a do cargo, como no novo.
+  Descartá-lo apagaria a explicação de quem estivesse com o aviso à vista na hora da publicação, sem ganho nenhum. A
+  frase antiga fica na aba até o Entendi, o Sair ou o fim da sessão, como qualquer aviso guardado, e era o mesmo texto
+  que já estava na tela; nada novo vai para a aba.
+- **A chave continua `kora.aviso-de-acesso.v1`.** O formato novo é o antigo sem um campo, e o código novo lê os dois.
+  Uma chave nova deixaria o guardado antigo esquecido na aba, fora do alcance do Entendi e do Sair. Se a publicação
+  for desfeita, o código de antes lê o guardado novo (sem `mensagem`) como inválido, tira da aba sem erro, e o aviso
+  some no F5, como antes do reteste 3.
+- **A volta da aba só preenche a tela sem frase.** A frase na tela e o aviso guardado são sempre o mesmo aviso: a aba
+  guarda só o aviso de cargo que está na tela (ajuste da revisão do reteste 3), e todo caminho que tira a frase da tela
+  tira o guardado da aba (o Entendi, o Sair, o login, o fim da sessão). Então não trocar a frase da tela não perde
+  nada, e garante que antes do F5 ela continua inteira. Depois do F5 a tela começa sem frase, e a do cargo entra.
+- **A releitura que muda as telas depois do F5 continua trocando a frase do cargo pela de telas**, como antes: ela
+  compara a tela de depois do F5 com o cadastro relido, e a frase dela é verdade sobre o menu que a pessoa vê; o de
+  telas tira o de cargo da aba (ajuste da revisão do reteste 3).
+- **Sem guardar as permissões para manter a parte do menu.** Conferir no F5 se a parte do menu ainda é verdade pediria
+  guardar as telas de antes na aba, contra a regra do que fica guardado; a frase do cargo é verdade com o cargo
+  conferido, e o menu que a pessoa vê já mostra as telas.
+
+### Edge cases do segundo ajuste da revisão do reteste 3
+- **A sonda R1 sem internet.** A abertura sem internet segue com as permissões da sessão da aba, de antes da exceção, e
+  traz só a frase do cargo. Quando a releitura vem, ela compara a tela com o cadastro relido e mostra "O administrador
+  mudou o seu acesso. Novas telas entraram no seu menu.", que tira o de cargo da aba.
+- **O cargo que o sistema não conhece** (um cargo novo sem rótulo): a volta diz "Seu cargo mudou.", como o aviso da
+  tela, sem o nome cru.
+- **O guardado antigo com a frase quebrada** (não texto): a frase nunca é lida, e a volta segue pelos três campos.
+- **A aba duplicada:** as duas trazem a frase do cargo até o Entendi de cada uma.
+
+### Por que a tela continua intuitiva
+A frase na tela é sempre verdade sobre o que a pessoa vê. Na hora em que o cargo muda, ela diz o cargo novo e o que
+aconteceu com o menu, comparado com a tela que estava aberta. Depois do F5, a tela de antes já não existe para
+comparar, e a frase diz só o que o cargo confirma: "Seu cargo mudou para Caixa."; o próprio menu mostra as telas.
+Nenhuma frase do menu fica presa dizendo que telas saíram quando entraram.
+
+### Resíduos do segundo ajuste da revisão do reteste 3
+- **Depois do F5 o aviso não diz se o menu perdeu ou ganhou telas.** É a correção decidida: só a tela de antes do F5
+  confirmava essa parte. O menu à vista mostra as telas.
+- **O F5 antes de qualquer releitura continua sem frase** (Resíduos do reteste 3); este ajuste não mexe nisso.
+
+### Resultado do build do segundo ajuste da revisão do reteste 3
+- **Testes novos: 11.** 4 em `acessoMudado.test.js`, 2 em `avisoDeAcessoGuardado.test.js` e 5 em
+  `AppContext.acessoMudado.test.jsx`. Dez foram vistos falhando com o código do da520c7d, cada um no motivo do seu
+  critério; o décimo primeiro protege o que não podia mudar (passa antes e depois, e falha na mutação que troca a frase
+  da tela). Mais 17 testes ajustados à regra nova, também vistos falhando com o código do da520c7d.
+- `npm run lint`: limpo.
+- `npm test`: 797 arquivos e 13045 testes, todos passando (com a máquina em carga perto de 4); os guardas de
+  `src/lib/` (travessão, emoji e os outros) rodaram de novo depois da última edição deste spec: 155 arquivos e 2063
+  testes passando.
 - `npm run build`: limpo (só o aviso de sempre do `%VITE_ROOT_DOMAIN%` sem valor na máquina).
 - Sem banco: nenhuma migration nem cenário mudou, e nenhum banco foi aberto neste ajuste; nada foi lido nem testado em
   produção.

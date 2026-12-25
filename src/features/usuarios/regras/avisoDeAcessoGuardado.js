@@ -1,3 +1,5 @@
+import { fraseDoCargoMudado } from "./acessoMudado";
+
 // O aviso de cargo mudado guardado na aba (reteste 3 pela tela da rodada 300).
 //
 // O aviso fica até o Entendi (acessoMudado.js): quem estava atendendo pode não ter
@@ -6,16 +8,25 @@
 // explicação se perdia. Agora ele fica guardado no sessionStorage, que é desta aba e
 // morre com ela, até o Entendi, o Sair ou o fim da sessão.
 //
-// O que fica guardado é o que a tela mostra (a frase e o cargo novo) e de quem ela é:
-// a conta (o id do login, que a sessão da aba já guarda) e o estabelecimento (o id
-// que vem no login), para o aviso nunca aparecer a outra pessoa que entrar na mesma
-// aba. Nada de token, e-mail, nome de login ou permissão.
+// O que fica guardado é o cargo novo e de quem é o aviso: a conta (o id do login, que a
+// sessão da aba já guarda) e o estabelecimento (o id que vem no login), para o aviso
+// nunca aparecer a outra pessoa que entrar na mesma aba. Nada de frase, token, e-mail,
+// nome de login ou permissão.
 //
 // Ele só volta com o mesmo cargo: o que a releitura do cadastro trouxer ou, na
 // abertura sem internet, o da sessão da aba (ajuste da revisão do reteste 3). Se o
-// cargo mudou de novo, a frase guardada já não é verdade, e vale o que a releitura
-// disser. Só o aviso que muda o cargo é guardado; o de telas mudadas sem mudar o
-// cargo fica só na tela (SessaoProvider).
+// cargo mudou de novo, o aviso já não é verdade, e vale o que a releitura disser. Só
+// o aviso que muda o cargo é guardado; o de telas mudadas sem mudar o cargo fica só na
+// tela (SessaoProvider).
+//
+// Segundo ajuste da revisão do reteste 3: o que volta é só a frase do cargo, montada
+// pelo cargo guardado (fraseDoCargoMudado, a mesma do começo do aviso da tela), e não a
+// frase inteira de antes do F5. O cargo diz se "Seu cargo mudou para Caixa." ainda é
+// verdade, mas não a parte do menu ("Algumas telas saíram do seu menu."), que vem da
+// comparação com a tela de antes do F5: o administrador pode ter dado ao caixa, antes
+// do F5, uma exceção com mais telas do que ele tinha (sonda R1). Por isso a frase
+// deixou de ser guardada. O aviso guardado no formato de antes, com a frase
+// (`mensagem`), continua valendo: a frase dele nunca é lida, e volta a do cargo.
 
 export const CHAVE_AVISO_DE_ACESSO = "kora.aviso-de-acesso.v1";
 
@@ -40,26 +51,27 @@ export function esquecerAvisoDeAcesso(aba = abaDoNavegador()) {
 }
 
 /**
- * Guarda o aviso que acabou de aparecer. Só os quatro campos: o que vier a mais
- * (token, e-mail, permissões) fica de fora.
+ * Guarda o aviso de cargo que acabou de aparecer. Só os três campos: o que vier a
+ * mais (a frase, token, e-mail, permissões) fica de fora.
  *
- * @param {{ conta: string, estabelecimento: string|null, cargo: string, mensagem: string }} aviso
+ * @param {{ conta: string, estabelecimento: string|null, cargo: string }} aviso
  * @param {Storage|null} [aba]
  */
-export function guardarAvisoDeAcesso({ conta, estabelecimento, cargo, mensagem }, aba = abaDoNavegador()) {
-  if (!aba || !preenchido(conta) || !preenchido(cargo) || !preenchido(mensagem)) return;
+export function guardarAvisoDeAcesso({ conta, estabelecimento, cargo }, aba = abaDoNavegador()) {
+  if (!aba || !preenchido(conta) || !preenchido(cargo)) return;
   try {
-    aba.setItem(CHAVE_AVISO_DE_ACESSO, JSON.stringify({ conta, estabelecimento: estabelecimento ?? null, cargo, mensagem }));
+    aba.setItem(CHAVE_AVISO_DE_ACESSO, JSON.stringify({ conta, estabelecimento: estabelecimento ?? null, cargo }));
   } catch {
     /* sem armazenamento: o aviso fica só na tela, como antes */
   }
 }
 
 /**
- * A frase guardada, se ela é desta conta, deste estabelecimento e do cargo que a
- * releitura do cadastro trouxe; senão null, e o que estava guardado sai da aba (é de
+ * A frase do cargo guardado ("Seu cargo mudou para Caixa."), se o aviso é desta
+ * conta, deste estabelecimento e do cargo que a releitura do cadastro trouxe (ou o da
+ * sessão da aba, sem internet); senão null, e o que estava guardado sai da aba (é de
  * outra pessoa, de outro estabelecimento ou de um cargo que já mudou). Continua
- * guardada até o Entendi.
+ * guardado até o Entendi.
  *
  * @param {{ conta: string, estabelecimento: string|null, cargo: string }} quem - a sessão e o cargo relido
  * @param {Storage|null} [aba]
@@ -77,11 +89,11 @@ export function avisoDeAcessoQueVolta({ conta, estabelecimento, cargo }, aba = a
     return null;
   }
   const valeAqui = guardado !== null && typeof guardado === "object"
-    && preenchido(guardado.mensagem) && preenchido(guardado.conta) && preenchido(guardado.cargo)
+    && preenchido(guardado.conta) && preenchido(guardado.cargo)
     && guardado.conta === conta
     && (guardado.estabelecimento ?? null) === (estabelecimento ?? null)
     && guardado.cargo === cargo;
-  if (valeAqui) return guardado.mensagem;
+  if (valeAqui) return fraseDoCargoMudado(guardado.cargo);
   esquecerAvisoDeAcesso(aba);
   return null;
 }
