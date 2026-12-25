@@ -638,3 +638,13 @@ decisão do dono e está nos resíduos do reteste 4 ("O rótulo muda de lugar qu
 Com o teste de guarda apertado e o CSS do 58004d36, os dois falham pelo motivo certo: "expected ... to match
 /@media \(min-width: 1024px\) and \(ma.../" e "expected ... not to match /@media \(max-width: 1279px\).../". Com
 o limite de baixo no CSS, os 28 testes do arquivo e os 344 de `src/features/pdv/desktop/` passam.
+
+### Conferido pela tela pelo integrador (f980f096)
+No espelho local, com o build do f980f096 na porta 4173 e duas comandas de teste em `qacaixa` (balcão), marcadas
+por `created_by` e apagadas no fim junto com as cópias de `comandas_arquivadas`:
+- Caixa, 1400x900, R$ 7,00: "Finalizar comanda · R$ 7,00 F9" numa linha, 4,7 px dos dois lados do ponto, 56 px.
+- Caixa, 1400x900, R$ 15,00: "Finalizar comanda F9", 56 px, o rótulo numa linha.
+- Gerente com o sino, 1280x800: com a carteira, "Finalizar comanda F9", 56 px.
+- Gerente com o sino, 1024x768: sem a carteira, "Finalizar comanda F9", 56 px.
+- Gerente com o sino, tablet 1000x700 e 800x600 (o carrinho na aba Carrinho, botão de 724 e 524 px): com a
+  carteira, "Finalizar comanda F9", 56 px, o rótulo numa linha.

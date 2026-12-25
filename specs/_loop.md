@@ -1,3 +1,102 @@
+## Rodadas 298 a 300 do QA de 24/12 e a junção com a main de 25/12, 2026-12-25
+- Pedido do dono: "Pode corrigir", para os 14 achados do reteste da versão integrada (seção "Correção e reteste" do
+  documento de QA). Três frentes pelo método paralelo, sobre o 753833a3 da branch `integracao-qa-2412`.
+- 298, delivery, `specs/delivery-sem-sobra-do-reteste.md`, migration 20270414 (hoje 20270430) e cenário 175: a aba
+  Delivery do Relatório deixa de fora o pedido da venda cancelada no caixa ("Fora destas contas"); o pedido de
+  retirada não tem entregador nem corrida, e o banco recusa; o Histórico de ações legível; a chave travada diz por
+  quê; a confirmação de cancelar cabe no cartão.
+- 299, caixa, `specs/comandas-e-avisos-que-batem.md`, sem migration: as comandas do celular seguem a regra do
+  computador (sem o delivery); o item cancelado sai dos consumidos, à parte e depois do Total; os avisos sobem acima
+  do indicador de internet.
+- 300, acesso, `specs/acesso-mudado-com-frase-clara.md`, sem migration: o Cadastro de Produtos relê o cadastro de quem
+  foi rebaixado; a recusa diz o que resolve, nunca o texto do banco; a tela seguinte diz por que o menu mudou; Meios de
+  Pagamento não grava antes de ler a lista do banco; o recado da chave do Delivery junto dela; o topo dos add-ons.
+- Ajustes da revisão na integração: o espelho do delivery só com as três marcas juntas (S-1, a comanda do salão de
+  quem entra com o login delivery voltava a sumir); a exportação da aba Delivery desligada com a dica enquanto lê ou
+  falha; a janela do produto do Delivery sem texto cru e sem produto repetido; o produto gravado sem resposta achado na
+  lista relida pelo nome, a categoria e o preço, no grupo de escolha e no Delivery; a foto que falha não segura a
+  camada do delivery; os extras gravados viram a base do Salvar seguinte; o Salvo sem temporizador solto.
+- Preço e produto fora do grupo (e52815b9, 734fac2a, af4d8b2b e 2edc3aaf): o painel de novos produtos guarda uma
+  lista só de candidatos; o preço de três casas é arredondado como o sistema guarda (1,005 vira 1,01) e o grande demais
+  é recusado na tela com o maior valor aceito; o produto já entregue ao grupo não serve a outra linha; o candidato sem
+  linha e sem produto não segura o painel. O 734fac2a passava a chave para a linha casada pelo nome, e a revisão achou
+  que isso renomeava calado um produto gravado e o punha no grupo no meio da digitação (sondas R1, R3, R8 e R9): o
+  ajuste 6 desfez só essa passagem, e o produto repetido que a tela anuncia ficou como resíduo da TD093. A revisão do
+  ajuste 6 achou mais um caso no meio da digitação (o espaço no fim na própria linha da tentativa, sonda P5), corrigido
+  com teste visto falhando antes, e o texto da regra passou a dizer as exceções (P1 e P3, na TD093).
+- Junção com a main de 25/12 (rodadas 300 e 301 da outra sessão e a 310 da TD078; migrations 20270420, 20270421 e
+  20270428; cenários 180, 181 e 195):
+  - Os números de rodada colidem: a main usou 291 (TD073) e 300 (agendar pedido). Os desta branch ficam como estão,
+    cada rodada identificada pelo spec, como a main fez com a 290: os números estão em 696 linhas e nas mensagens de
+    commit já empurradas.
+  - Os TD082 a TD087 desta branch viraram TD085 a TD090 (a main usou TD082 a TD084).
+  - A 20270414 virou 20270430: a 20270420 redefiniu a mesma função (`delivery_pedido_so_operacao`). A 20270430 tem o
+    corpo da 20270420 letra por letra mais a recusa da retirada, e para no começo se a 20270420 não foi aplicada. O
+    cenário 175 ganhou um pedido agendado (a recusa do agendado continua) e o bloco 7 (antes da 20270420 a 20270430 não
+    aplica); a reaplicação do `rodar.sh` põe as da main e depois a 20270412, a 20270413 e a 20270430.
+  - A regra única do delivery (291) com o agendado (300 da main): o Caixa começa o agendado e anda com o pedido, e
+    cancelar continua da gerência. O aviso só dos agendados não chega a montar (TD094); os testes dele o montam direto,
+    e quem recebe o quê é testado pelo provedor de verdade.
+  - Na junção, com teste visto falhando antes: a espera "Conferindo acesso" (297) desconta a faixa dos agendados (o
+    guarda da main pegou), e o teste do agendar da main espera a resposta do envio (falhava 6 de 6 com a máquina
+    carregada, passa 6 de 6).
+- Reteste 3 pela tela no espelho local (o 323ca85b, com a main junta), cada resultado conferido por um verificador:
+  delivery D1, D2, D5, D6 e D7, caixa C1 a C5 e acesso A1 a A7 passaram. D3 (o Histórico de ações com o código cru do
+  Começar o preparo) e D4 (as abas do Delivery travadas para o caixa sem dizer por quê) falharam e foram corrigidos
+  (9c29fd84 e 97a644ab: o registro do Começar o preparo leva o número, o nome e o cargo, e as abas que só a gerência
+  muda dizem isso). A razão escrita para tirar o atalho do caixa estava errada (dizia que o banco recusava; era a aba
+  da gerência) e foi corrigida em quatro lugares.
+- Três achados novos do reteste 3, todos corrigidos com teste visto falhando antes, cada ajuste com revisão
+  independente e os menores dela corrigidos pelo integrador:
+  - "1 item consumidos" e mais frases no plural com um item (8521b6ab, e o "0 de 1 marcado" da janela de importar no
+    fd55fe87; o 00241e81 formata os dois números iguais com mil ou mais).
+  - O X do aviso do agendado o perdia para quem recebe pela central: agora vira a faixa que traz o aviso de volta
+    (524d759a), que sai com a tela do Delivery inteira e não por aba, para a casca não pular (fd55fe87), também no
+    endereço digitado com maiúscula (00241e81). O X diz "Deixar para depois" quando só há agendado. A TD094 diz o que
+    fica se o aviso só dos agendados sair.
+  - O aviso de cargo mudado se perdia no F5: fica guardado na aba (sessionStorage) até o Entendi, o Sair ou o fim da
+    sessão, só para a mesma conta, o mesmo estabelecimento e o mesmo cargo (6214f8ec). Só o aviso de cargo é guardado,
+    e a abertura sem internet o retoma (b126f3c7); depois do F5 volta só a frase do cargo, porque a do menu só a tela
+    de antes confirmava, e a aba guarda só a conta, o estabelecimento e o cargo (3fccac46); o aviso de telas do
+    primeiro formato guardado não volta como de cargo (d06a1886).
+- Na verificação, um teste da main (rodada 252, o Conta entregue) falhou uma vez com a máquina carregada: montava o
+  pedido encerrado e o aberto com o relógio de dois instantes. Corrigido no teste (7c502b1b), com o milissegundo
+  forçado entre as linhas falhando antes e passando depois.
+- Reteste 4 pela tela no espelho local (o d06a1886), cada resultado conferido por um verificador adversarial que refez
+  o caminho: delivery D3, D4, F1 a F4 e D6r, caixa N1, N1b, N1c, C2r e C5r, acesso N2, N2b, N2c, N2d e A1r, e produtos
+  P1 a P5, 23 pontos, todos passaram. O N2d (a abertura sem internet com o aviso guardado) não abriu no espelho com
+  a rede desligada pelo navegador (o service worker fica bloqueado lá); o verificador o conferiu imitando a falta de
+  internet, com o aviso voltando só com a frase do cargo. Dois achados novos, os dois de antes desta branch:
+  - O botão Finalizar comanda partia o rótulo em duas linhas com total de dois dígitos e perdia o espaço antes do
+    ponto com um dígito (A1). Corrigido (58004d36): o rótulo nunca quebra, o espaço dos dois lados do
+    ponto é texto, e o valor que não cabe sai do botão inteiro (continua no Total da comanda, logo acima), com a
+    mesma altura em qualquer total; 146 casos medidos pela tela passam, contra 19 de 21 que falhavam na base. A
+    revisão aprovou com quatro menores: a carteira que saía também no tablet com o sino (f980f096, guarda visto
+    falhando antes), dois casos de fonte no spec, as cópias das comandas de teste no espelho (apagadas), e o
+    rótulo que anda uns 37 px quando o valor entra ou sai no balcão, que ficou para o dono. Conferido pela tela
+    pelo integrador em cinco larguras, do tablet a 1400 px.
+  - Com o navegador em inglês, os campos de dinheiro descartam a vírgula e 1,005 vira 1005 (N1). São 29 telas com o
+    campo de número do navegador, desde antes desta branch: virou a TD096, para uma rodada própria.
+- Verificação no f980f096, com a main de 25/12 junta: lint limpo; suíte com 800 arquivos e 13.093 testes, nenhum
+  falhando; build limpo; cenários de banco com 3.512 conferências, 0 falhas, e as 62 migrations reaplicando sem erro
+  (as três desta branch e as três da main incluídas). Depois dele entraram só registros.
+- Revisão de segurança com as skills `security-review` e `security-audit` e mais dois focos, cada um com verificador
+  adversarial, em duas vezes: até o ef0a5df8 (as rodadas, a junção com a main e os testes dela) e de lá até o 2edc3aaf
+  (o preço e o produto fora do grupo), uma terceira no ajuste do reteste 3 (654e3f01 a 9c29fd84) e uma quarta no que
+  veio depois (91fa73a1 a d06a1886: o aviso guardado na aba, a faixa e o singular, com sondas de forja do que fica
+  guardado, troca de pessoa na mesma aba e a faixa por cargo e estabelecimento). Nenhum achado confirmado; a terceira apontou, como coisa de antes, o nome e o cargo do Histórico de ações vindos do aparelho
+  (TD095). O caminho de outro login gravar o espelho do delivery
+  pela API não é novo (TD040 e TD049) e virou texto corrigido e a TD092; o preço foi comparado com o `numeric(12,2)` do
+  banco em cerca de 500 mil entradas, sem divergência, e nenhum cargo de um estabelecimento vê ou muda produto de outro. Depois do d06a1886 só mudaram o desenho do botão
+  Finalizar comanda, testes e registros, sem dado, acesso nem banco, e não houve revisão de segurança nova.
+- Backlog: TD079 em parte; TD091 (três gravações da gestão sem trava no banco), TD092 (o login `delivery`), TD093 (o
+  produto igual de outro aparelho), TD094 (o aviso só dos agendados) e TD095 (o Histórico de ações mostra o nome que o
+  aparelho mandou) e TD096 (a vírgula do preço com o navegador em inglês) novos.
+- Migrations sem aplicar em produção: 20270412, 20270413 e 20270430 desta branch. Esperam o dono. As da main (20270420,
+  20270421 e 20270428) já estão em produção, conferido só lendo em 25/12 pelos objetos de cada uma (a produção não tem a
+  tabela de histórico de migrations); com isso a condição da 20270430 (a 20270420 antes) já vale lá.
+
+
 ## Rodada 310, TD078: o ranking dos mais vendidos não pula mais, 2026-12-25
 - O defeito: relatorio_vendas ordenava os mais vendidos só pela receita, e a lista dentro do jsonb_agg não tinha ordem
   nenhuma; dois empatados trocavam de lugar conforme o plano (visto na rodada 290), e o corte podia levar um ou outro.
