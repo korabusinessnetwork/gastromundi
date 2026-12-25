@@ -40,6 +40,9 @@ describe("RelatoriosModulo, resumo de vendas", () => {
 // o item sem produto não tem código: trocar de período mostra a lista nova inteira,
 // sem linha repetida, fora de ordem ou da lista anterior (a lista some enquanto
 // carrega).
+// As listas falsas abaixo fogem de propósito da ordem que o banco mandaria (por
+// exemplo, "Bolo novo" antes de "Suco" com a mesma receita): se a tela reordenasse,
+// o teste pegaria. Integração da rodada 310, menor da revisão.
 describe("RelatoriosModulo, mais vendidos na ordem do banco", () => {
   const nomes = () => [...document.querySelectorAll("section[aria-label='Produtos mais vendidos'] .mod-linha > span")].map((e) => e.textContent);
   const top = (lista) => ({ data: { faturamento: 150, numero_vendas: 3, top_produtos: lista }, error: null });

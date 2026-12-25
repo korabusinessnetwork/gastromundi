@@ -45,7 +45,10 @@ lê.
   é o "mais vendido". A maior primeiro.
 - **O código do produto fecha o desempate.** Os grupos da lista são por código e nome, então nome e código juntos
   nunca empatam. No retrato o nome vai cortado em 60 letras: duas linhas com o mesmo código e os mesmos 60 primeiros
-  caracteres saem idênticas, e a ordem entre elas não se vê.
+  caracteres saem idênticas, e a ordem entre elas não se vê. E o retrato desempata pelo nome cortado, enquanto o
+  Relatório usa o nome inteiro: dois produtos de códigos diferentes, com as mesmas 60 primeiras letras e a mesma receita
+  e quantidade, podem sair em ordem diferente no Painel e no Jarvas. Na tela não se vê diferença, porque o Jarvas mostra
+  o nome cortado e os mesmos números (integração, menor da revisão).
 - **O corte e a lista usam a mesma regra.** A ordem antes do LIMIT decide quem entra nos N primeiros; a ordem dentro do
   `jsonb_agg` decide a ordem da lista que volta. Antes, o `jsonb_agg` do Relatório não dizia ordem nenhuma e confiava
   na ordem da subconsulta, o que o Postgres não garante.
@@ -148,8 +151,8 @@ Receita e quantidade da maior para a menor; nome e código em ordem crescente, c
   fixa, mas não necessariamente a ordem alfabética do nome que o estabelecimento deu à forma personalizada.
 - **App antigo guardado no celular:** a ordem vem do banco, então quem ainda está numa versão antiga do app também vê o
   ranking parado depois da migration.
-- **Desempenho:** a ordem nova custa uma ordenação a mais do tamanho do corte pedido (5 no Painel, 20 no Desempenho e
-  no celular, até 50 no retrato). Os grupos já eram ordenados antes; agora com mais colunas. Sem diferença medível.
+- **Desempenho:** a ordem nova custa uma ordenação a mais do tamanho do corte pedido (5 no Painel, 20 no Desempenho,
+  10 no celular, até 50 no retrato). Os grupos já eram ordenados antes; agora com mais colunas. Sem diferença medível.
 
 ## 8. O que o dono vê de diferente na tela
 - **Painel, "Mais vendidos":** o ranking para de pular. Atualizar o Painel ou voltar a ele mostra sempre os mesmos
@@ -219,3 +222,8 @@ que cada um vê:
    dono saber, só leitura: `SELECT datcollate FROM pg_database WHERE datname = current_database();`.
 5. **Medido só no Postgres 16 local.** A produção roda o 17; a ordem com desempate é a mesma em qualquer versão, e o
    cenário não depende da versão para isso, mas as provas do defeito antigo (195.4) usam os planos do 16.
+
+## 12. Integração (2026-12-25)
+- Menores da revisão, só texto: o tamanho dos cortes na seção 7 (o celular pede 10), o nome cortado do retrato na
+  seção 3, e os comentários dos testes do app dizendo que as listas falsas fogem de propósito da ordem do banco, para
+  provar que a tela não reordena.

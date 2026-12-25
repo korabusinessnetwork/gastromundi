@@ -34,6 +34,9 @@ describe("MaisVendidos, a ordem é a do banco", () => {
     expect(nomes(container)).toEqual(["Suco", "Abacaxi", "Batata", "Coxinha", "Coxinha"]);
   });
 
+  // As listas falsas abaixo fogem de propósito da ordem que o banco mandaria (por
+  // exemplo, "Bolo novo" antes de "Suco" com a mesma receita): se a tela reordenasse,
+  // o teste pegaria. Integração da rodada 310, menor da revisão.
   it("trocando de período, com o mesmo produto em dois nomes, a tela segue a lista nova sem repetir nem sobrar linha", () => {
     const { container, rerender } = render(<MaisVendidos produtos={[produto(7, "Bolo velho", 2, 40), produto(7, "Bolo novo", 2, 40), produto(1, "Suco", 1, 10)]} />);
     expect(nomes(container)).toEqual(["Bolo velho", "Bolo novo", "Suco"]);

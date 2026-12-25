@@ -169,6 +169,9 @@ describe("DesempenhoReport, faturamento por forma de pagamento com formas estran
 // produto pode vir em duas linhas, uma por nome (produto renomeado), e o item sem
 // produto não tem código: trocar de período mostra a lista nova inteira, sem linha
 // repetida, fora de ordem ou da lista anterior (a tabela some enquanto carrega).
+// As listas falsas abaixo fogem de propósito da ordem que o banco mandaria (por
+// exemplo, "Bolo novo" antes de "Suco" com a mesma receita): se a tela reordenasse,
+// o teste pegaria. Integração da rodada 310, menor da revisão.
 describe("DesempenhoReport, mais vendidos na ordem do banco", () => {
   const nomes = () => [...document.querySelectorAll(".tabela-produtos__nome")].map((e) => e.textContent);
   const comTop = (top_produtos) => ({ data: { ...RESUMO_PADRAO, top_produtos }, error: null });
