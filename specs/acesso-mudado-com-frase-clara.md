@@ -928,7 +928,8 @@ Os testes foram escritos antes do código; "antes" é o 3f8281cc (o commit revis
   linha e escreve de novo, que sem ele cadastraria um repetido. (No ajuste 4 da integração, o nome vale também antes
   da linha da tentativa que está sem nome, e conta também o nome que a linha tinha quando foi tirada. No ajuste 5 da
   integração, a linha casada pelo nome recebia a chave na primeira edição, e daí seguia a regra da linha da tentativa;
-  o ajuste 6 desfez isso: a linha casada pelo nome nunca recebe a chave, e fica ligada só enquanto o nome é igual.)
+  o ajuste 6 desfez isso: a linha casada pelo nome não recebe a chave na edição, e fica ligada só enquanto o nome é
+  igual. A exceção, que já existia no 323ca85b, é o ajuste recusado no "Cadastrar", nos resíduos do ajuste 6.)
 - **A mudança da linha espera o "Cadastrar".** Gravar sozinho na releitura poderia gravar um nome pela metade; o
   toque é a confirmação de que a linha está pronta.
 - **A linha tirada não some calada, e o produto dela não é esquecido.** O produto pode ter sido gravado; dizer onde
@@ -1334,8 +1335,8 @@ migrations da branch não foram tocadas.
   ("Molho da csa" escrito de novo depois da releitura, apagado e reescrito como "Ketchup"):
   `updateProduct("p9", { name: "Ketchup" })`. No 323ca85b as quatro sequências não põem nada no grupo sozinho e não
   renomeiam nada. **A correção:** `alterar` voltou a ser o do 323ca85b, só a troca do campo da linha; a linha casada
-  pelo nome nunca recebe a chave e fica ligada ao candidato só enquanto o nome é igual (o tentado, o gravado ou o que
-  a linha tinha quando foi tirada). O comentário do topo do componente, o de `alterar` e o de
+  pelo nome não recebe a chave na edição e fica ligada ao candidato só enquanto o nome é igual (o tentado, o gravado
+  ou o que a linha tinha quando foi tirada). A exceção é o ajuste recusado no "Cadastrar" (resíduo P1, abaixo). O comentário do topo do componente, o de `alterar` e o de
   `conferirDepoisDaReleitura` dizem a regra de agora: na releitura, só entra no grupo sozinho o produto cuja linha da
   tentativa (a mesma chave) está como foi tentada; a linha nova casada pelo nome espera o "Cadastrar" mesmo com o nome
   igual, porque pode estar a caminho de outro nome que começa igual.
@@ -1434,10 +1435,13 @@ componente do 323ca85b, em que os 6 passam e só falham os 6 dos pontos 1, 2 e 4
   vale para o Insumo, e o preço inteiro (duas casas, zero e limite) só para o produto de cardápio.
 
 ### Por que a tela continua intuitiva
-- Quem digita um nome que começa igual ao do produto gravado não vê o painel fechar no meio da digitação nem um
-  produto entrar no grupo sozinho; o toque no "Cadastrar" continua sendo a confirmação.
-- Nenhum produto gravado muda de nome sem a pessoa pedir. O repetido que pode sobrar é anunciado pela frase de fora do
-  grupo, que diz onde o gravado está e como pô-lo no grupo.
+- Quem escreve numa linha nova um nome que começa igual ao do produto gravado não vê o painel fechar no meio da
+  digitação nem um produto entrar no grupo sozinho; o toque no "Cadastrar" continua sendo a confirmação. Na própria
+  linha da tentativa, o espaço no fim do nome também espera o toque (critério 66).
+- A linha escrita de novo nunca renomeia o produto gravado pela edição. O repetido que pode sobrar é anunciado pela
+  frase de fora do grupo, que diz onde o gravado está e como pô-lo no grupo. A linha da tentativa, editada pela
+  pessoa, renomeia o gravado no "Cadastrar" de propósito (é a linha dele); os dois casos em que isso acontece sem a
+  tela avisar estão nos resíduos P1 e P3.
 
 ### Resíduos do ajuste 6 (registrados, não corrigidos, apontando para a TD093)
 - **A linha escrita de novo com o nome do candidato e depois corrigida cadastra outro produto** (o resíduo do 323ca85b
@@ -1447,6 +1451,37 @@ componente do 323ca85b, em que os 6 passam e só falham os 6 dos pontos 1, 2 e 4
   releitura, a tela não fala do gravado entre a correção e o toque, e a frase de fora do grupo aparece depois do
   "Cadastrar" (critério 62). Distinguir quem corrige de quem escreve outro nome não dá pela tela; resolver de vez é a
   TD093.
+- **P1, o ajuste recusado no "Cadastrar" passa a chave para a linha escrita de novo** (já era assim no 323ca85b e no
+  734fac2a; a sonda da revisão deu o mesmo nas três versões). "Coca" a R$ 8 sem resposta, a releitura imediata falha,
+  a linha é tirada e "Coca" a R$ 9 é escrita numa linha nova. O "Cadastrar" relê, acha p7, e o
+  `updateProduct("p7", { price: 9 })` é recusado, com a frase "O produto já estava cadastrado, mas não deu para salvar
+  a mudança nele. Tente de novo." (`criar`, `c.chave = linha.chave`). Daí em diante a linha é a do produto: se a
+  pessoa troca o nome para "Cocada" e toca em "Cadastrar", sai `updateProduct("p7", { name: "Cocada", price: 9 })`, p7
+  renomeado entra no grupo e o painel fecha. Tirar a passagem ali faria o "Cadastrar" seguinte cadastrar um repetido
+  depois de a tela dizer que o produto já estava cadastrado; resolver de vez é a TD093.
+- **P3, a linha da tentativa renomeada antes da releitura renomeia o gravado no "Cadastrar"**, e a frase de sem
+  resposta ("se ele já foi gravado, entra no grupo sem repetir") não diz que o nome novo vai para o produto gravado. É a
+  regra da linha da tentativa desde o segundo ajuste da rodada 300 (o teste "o nome corrigido depois do cadastro sem
+  resposta: o produto achado é renomeado..."): a pessoa corrigiu a própria linha, e o produto fica com o nome que ela
+  escreveu, sem repetir. Fica registrado porque a frase não avisa; resolver de vez é a TD093.
+
+## Ajuste do integrador sobre o ajuste 6 (revisão do af4d8b2b)
+
+A revisão independente do af4d8b2b aprovou, com três pontos menores, todos de texto e em caminhos que já eram assim
+no 323ca85b: a regra escrita como absoluta ("nunca recebe a chave", "nenhum produto muda de nome sem a pessoa pedir"),
+que as sondas P1, P3 e P5 contradizem, e a TD093 sem os casos que os ajustes 5 e 6 mandam para ela. O texto foi
+corrigido acima (Decisões, "A correção", "Por que a tela continua intuitiva", resíduos P1 e P3), no `PDV.md`, no
+comentário do topo do componente e na linha da TD093. A sonda P5 era uma falha de verdade e pequena, e foi corrigida no
+código:
+
+66. **Na própria linha da tentativa, o nome com espaço no fim não põe o gravado no grupo na releitura.** Sonda P5: o
+    Insumo "Coca" sem resposta, a releitura imediata falhando, a pessoa digita um espaço na mesma linha a caminho de
+    "Coca zero" e chega a releitura do evento online: antes, a comparação sem o espaço contava a linha como "como foi
+    tentada", e o produto entrava no grupo e o painel fechava no meio da digitação. Agora o nome com espaço sobrando
+    conta como mexido (`conferirDepoisDaReleitura`), a tela mostra "“Coca” já foi gravado: toque em Cadastrar...", e o
+    toque entrega p7 sem repetir e sem `updateProduct`. **Prova:** `NovosProdutosInline.test.jsx`, "P5: a própria
+    linha da tentativa com um espaço no fim...", visto falhando antes ("expected vi.fn() to not be called at all, but
+    actually been called 1 times", no `onCriados`) e passando depois, com os 631 testes de `src/features/cardapio`.
 
 ### Resultado do build do ajuste 6
 - **Testes novos: 4** em `NovosProdutosInline.test.jsx` (R9, R3, R1 e R8), e 2 reescritos (S2 e S12, que passaram a

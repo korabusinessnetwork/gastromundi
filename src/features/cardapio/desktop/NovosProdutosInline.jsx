@@ -49,7 +49,9 @@ import "./NovosProdutosInline.css";
  * produto e sem linha não segura o painel aberto. Ajuste 6 (a revisão do 734fac2a): a
  * linha que casou com um candidato pelo nome continua ligada a ele só pelo nome, como
  * no 323ca85b. Com o nome mudado, a ligação se perde: o Cadastrar cadastra a linha
- * como um produto novo, e o candidato fica fora do grupo, com a frase. Renomear calado
+ * como um produto novo, e o candidato fica fora do grupo, com a frase. A exceção é
+ * o ajuste recusado no Cadastrar, que passa a chave para a linha (em `criar`), para
+ * o toque seguinte não repetir o produto. Renomear calado
  * um produto já gravado é pior do que o produto repetido que a tela anuncia. O
  * conserto de vez é o banco dizer quem cadastrou (TD093, numa rodada própria, com
  * migration).
@@ -279,7 +281,10 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
     const ficam = [];
     for (const c of depois) {
       const linha = linhaDe.get(c);
+      // O nome com espaço sobrando é o de quem ainda digita ("Coca " a caminho de
+      // "Coca zero"): conta como mexido, e o gravado espera o Cadastrar.
       const comoFoiTentada = c.produto && linha && linha.chave === c.chave
+        && linha.nome === linha.nome.trim()
         && !mudancasNoProduto(c.produto, produtoDaLinha(linha, opcoesAgora));
       if (comoFoiTentada) { entram.push(c.produto); saem.add(linha); } else ficam.push(c);
     }

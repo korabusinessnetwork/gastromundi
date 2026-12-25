@@ -1062,6 +1062,28 @@ describe("NovosProdutosInline, o ajuste da revisão do 734fac2a (ajuste 6 da int
     expect(screen.getByText(fora("Coca"))).toBeInTheDocument();
   });
 
+  it("P5: a própria linha da tentativa com um espaço no fim, a caminho de outro nome, não põe o gravado no grupo na releitura; o Cadastrar o entrega sem repetir", async () => {
+    montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, COCA_INSUMO] }], { nomeInicial: "Coca" });
+    await desligarAvulso();
+    await semResposta();
+
+    // A pessoa segue digitando "Coca zero" na mesma linha; a releitura chega no espaço.
+    await userEvent.type(nomes()[0], " ");
+    await releituraDaVolta();
+
+    expect(criados).not.toHaveBeenCalled();
+    expect(cancelou).not.toHaveBeenCalled();
+    expect(nomes()[0]).toHaveValue("Coca ");
+    expect(screen.getByText(espera("Coca"))).toBeInTheDocument();
+
+    // Parou no espaço e tocou em Cadastrar: o gravado entra como está, sem repetir.
+    await userEvent.click(botaoCriar());
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["p7"]);
+    expect(addProduct).toHaveBeenCalledTimes(1);
+    expect(updateProduct).not.toHaveBeenCalled();
+  });
+
   it("R3: o nome escrito de novo depois de um erro de digitação desfeito não põe o gravado no grupo sozinho na releitura: ele espera o Cadastrar", async () => {
     montarSemResposta([{ error: SEM_INTERNET }, { lista: [PICANTE, COM_ERRO] }], { nomeInicial: "Molho da csa" });
     await desligarAvulso();

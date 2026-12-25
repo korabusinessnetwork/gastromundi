@@ -486,7 +486,12 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   linha como um produto novo e não mexe no gravado, que fica fora do grupo, com a frase de onde ele está (depois da
   releitura, a frase volta assim que o nome muda; antes dela, a tela não diz nada do gravado até o "Cadastrar", e a
   frase aparece depois dele). Renomear calado um produto já gravado seria pior do que o produto repetido que a tela
-  anuncia; resolver de vez é o banco dizer quem cadastrou (TD093). Desde o ajuste 5 da integração, o produto que já entrou no grupo não entra de novo nem serve
+  anuncia; resolver de vez é o banco dizer quem cadastrou (TD093). A exceção, que já existia antes, é o "Cadastrar"
+  que acha o produto e não consegue salvar a mudança nele ("O produto já estava cadastrado, mas não deu para salvar a
+  mudança nele. Tente de novo."): dali em diante a linha passa a ser a do produto, e o nome mudado nela é gravado no
+  produto, para o toque seguinte não cadastrar um repetido. Na própria linha da tentativa, o nome mudado também vai
+  para o produto no "Cadastrar" (a pessoa corrigiu a linha dele), e o nome com espaço no fim ("Coca " a caminho de
+  "Coca zero") espera o toque, sem entrar no grupo sozinho na releitura. Desde o ajuste 5 da integração, o produto que já entrou no grupo não entra de novo nem serve
   a outra linha, e a linha tirada cujo produto a releitura não achou não segura o painel aberto.
   Achado com a linha mudada, a tela diz "“Molho da csa” já foi gravado: toque em Cadastrar para ele entrar no grupo
   como está na linha, sem repetir." (com a linha sem nome, "escreva o nome na linha e toque em Cadastrar para ele
