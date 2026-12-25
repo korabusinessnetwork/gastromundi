@@ -123,6 +123,37 @@ export function normalizarHorario(bruto) {
   };
 }
 
+const DIA_ISO = /^[1-9]\d{3}-\d{2}-\d{2}$/;
+
+/**
+ * "AAAA-MM-DD" de um dia que existe, com o ano de 1000 em diante, como o banco cobra. O ano com um número a mais ("20277-01-15", que o
+ * campo de data do navegador entrega) e o 31 de fevereiro não são dia nenhum: a conta de
+ * dias com eles dá NaN, e escrever a data em palavras quebraria a tela.
+ * @param {*} dia
+ * @returns {boolean}
+ */
+export function ehDiaDoCalendario(dia) {
+  if (typeof dia !== "string" || !DIA_ISO.test(dia)) return false;
+  const em = new Date(`${dia}T00:00:00Z`);
+  return Number.isFinite(em.getTime()) && em.toISOString().slice(0, 10) === dia;
+}
+
+/**
+ * Os dias em que a loja não abre (config_delivery.dias_fechados, 20270502): só os
+ * períodos { de, ate } com as duas datas escritas como AAAA-MM-DD, que existam, em
+ * ordem. É a mesma régua do CHECK do banco.
+ * @param {*} bruto
+ * @returns {{de: string, ate: string}[]}
+ */
+export function normalizarDiasFechados(bruto) {
+  return (Array.isArray(bruto) ? bruto : [])
+    .filter((p) => ehDiaDoCalendario(p?.de) && ehDiaDoCalendario(p?.ate) && p.de <= p.ate)
+    .map(({ de, ate }) => ({ de, ate }))
+    .sort((a, b) => a.de.localeCompare(b.de) || a.ate.localeCompare(b.ate));
+}
+
+const diaFechado = (fechados, dia) => fechados.some((p) => p.de <= dia && dia <= p.ate);
+
 // Uma faixa individual está completa (abre e fecha válidos e diferentes)?
 function faixaCompleta(f) {
   return f.abre != null && f.fecha != null && f.abre !== f.fecha;
@@ -155,20 +186,27 @@ export function horarioValido(horario) {
  * dia ANTERIOR era um dia de atendimento. Com múltiplas faixas, basta UMA
  * estar aberta para o delivery estar aberto.
  *
+ * O dia fechado (20270502) é a abertura dele que não acontece: a noite da véspera
+ * que virou continua até fechar, e a madrugada seguinte, que seria dele, não abre.
+ * Só decide com o agendamento governando.
+ *
  * @param {*} horario  objeto de config_delivery.horario
  * @param {Date} [agora]
+ * @param {*} [fechados]  config_delivery.dias_fechados
  * @returns {boolean|null}
  */
-export function deliveryDeveEstarAberto(horario, agora = new Date()) {
+export function deliveryDeveEstarAberto(horario, agora = new Date(), fechados = []) {
   const h = normalizarHorario(horario);
   if (!h.auto) return null;
   // Incompleto ⇒ não governa (não fecha a loja por engano).
   if (!horarioValido(h)) return null;
 
   // Relógio do estabelecimento (R-08), não o do aparelho.
-  const { diaDaSemana: dia, minutos } = partesNoFuso(agora);
+  const { dia: hoje, diaDaSemana: dia, minutos } = partesNoFuso(agora);
   const diaAnterior = (dia + 6) % 7;
-  const ativo = (d) => h.dias.includes(d);
+  const ontem = new Date(Date.parse(`${hoje}T00:00:00Z`) - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const naoAbre = normalizarDiasFechados(fechados);
+  const ativo = (d) => h.dias.includes(d) && !diaFechado(naoAbre, d === dia ? hoje : ontem);
 
   const faixaAberta = (f) => {
     const abre = paraMinutos(f.abre);
@@ -191,15 +229,42 @@ export function deliveryDeveEstarAberto(horario, agora = new Date()) {
  * é preciso mudar o flag — o coração da reconciliação client-side.
  *   • { mudar:false } quando o agendamento não governa OU já está no estado certo.
  *   • { mudar:true, aberto } quando o flag precisa virar para `aberto`.
- * @param {*} config  linha de config_delivery (usa .aberto e .horario)
+ * @param {*} config  linha de config_delivery (usa .aberto, .horario e .dias_fechados)
  * @param {Date} [agora]
  * @returns {{mudar:boolean, aberto:boolean}}
  */
 export function ajusteAutomaticoAbertura(config, agora = new Date()) {
-  const desejado = deliveryDeveEstarAberto(config?.horario, agora);
+  const desejado = deliveryDeveEstarAberto(config?.horario, agora, config?.dias_fechados);
   const atual = !!config?.aberto;
   if (desejado === null || desejado === atual) return { mudar: false, aberto: atual };
   return { mudar: true, aberto: desejado };
+}
+
+/**
+ * É só o dia marcado que segura o delivery fechado agora? Pelo horário ele estaria
+ * aberto. Nessa hora o painel confere o banco: se o dia foi tirado em outro aparelho, o
+ * cardápio já abriu, e a cópia que ele tem não vê nada a mudar.
+ * @param {*} config  linha de config_delivery
+ * @param {Date} [agora]
+ * @returns {boolean}
+ */
+export function soODiaMarcadoFecha(config, agora = new Date()) {
+  return deliveryDeveEstarAberto(config?.horario, agora) === true
+    && deliveryDeveEstarAberto(config?.horario, agora, config?.dias_fechados) === false;
+}
+
+/**
+ * O que o painel diz do delivery com a abertura automática no comando. No dia marcado
+ * em que a loja não abre, diz isso: só "fechado", com o relógio dentro do horário,
+ * pareceria defeito.
+ * @param {*} config  linha de config_delivery
+ * @param {Date} [agora]
+ */
+export function rotuloDaAberturaAutomatica(config, agora = new Date()) {
+  if (config?.aberto) return "Aberto no automático";
+  return diaFechado(normalizarDiasFechados(config?.dias_fechados), partesNoFuso(agora).dia)
+    ? "Hoje não abre, dia marcado"
+    : "Fechado no automático";
 }
 
 // Junta dias contíguos em "Seg a Sex"; senão lista "Dom, Sáb". Para exibição.

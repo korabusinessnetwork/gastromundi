@@ -8,6 +8,7 @@ import {
   DIAS_SEMANA, HORARIO_PADRAO, normalizarHorario, horarioValido, resumoHorario, deliveryDeveEstarAberto
 } from "@/features/delivery/regras/deliveryHorario";
 import { faixaNova, horarioParaEdicao } from "@/features/delivery/regras/edicaoHorario";
+import DiasFechados from "@/features/delivery/componentes/DiasFechados";
 import "./DeliveryTab.css";
 
 // A frase de quando o Salvar encontra o WhatsApp da loja com um número que não
@@ -146,7 +147,7 @@ export default function DeliveryTab({ sz }) {
     // desfaria a troca feita em outro aparelho (rodada 275).
     const campos = {};
     if (horarioAlterado) {
-      const desejado = deliveryDeveEstarAberto(horario, new Date());
+      const desejado = deliveryDeveEstarAberto(horario, new Date(), config?.dias_fechados);
       campos.horario = horario;
       if (desejado !== null) campos.aberto = desejado;
     }
@@ -346,6 +347,8 @@ export default function DeliveryTab({ sz }) {
           </div>
         </div>
       )}
+
+      <DiasFechados className="geral-tab__card" config={config} onMudarConfig={setConfig} />
 
       {/* WhatsApp da loja: o número do botão "Falar com a loja no WhatsApp" do
           cardápio online, o mesmo campo da aba Entrega do delivery. Fica por

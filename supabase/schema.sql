@@ -1611,7 +1611,15 @@ CREATE TABLE public.config_delivery (
   -- 20270420: com a loja fechada, até quantos dias à frente o cliente agenda o
   -- pedido; nulo é desligado. Só vale com o horário automático preenchido.
   agendar_dias              smallint CONSTRAINT config_delivery_agendar_dias_valido
-                              CHECK (agendar_dias IS NULL OR agendar_dias IN (1, 3, 7))
+                              CHECK (agendar_dias IS NULL OR agendar_dias IN (1, 3, 7)),
+  -- 20270502: os dias em que a loja não abre, em períodos {"de", "ate"}
+  -- (AAAA-MM-DD, os dois inclusive), até sessenta. Só valem com o horário automático
+  -- ligado. O CHECK (config_delivery_dias_fechados_valido, na migration) confere a forma, que
+  -- as datas existem e o ano de 1000 em diante.
+  dias_fechados             jsonb NOT NULL DEFAULT '[]',
+  -- 20270502: quantos pedidos agendados cabem no mesmo horário; nulo é sem limite.
+  agendar_limite            smallint CONSTRAINT config_delivery_agendar_limite_valido
+                              CHECK (agendar_limite IS NULL OR agendar_limite IN (1, 2, 3, 5, 10, 15, 20))
 );
 
 CREATE TABLE public.delivery_entregadores (
@@ -2025,6 +2033,12 @@ CREATE TABLE public.vigia_conferencias (
 -- delivery_faixas_do_horario(jsonb) → 20270420 (só o servidor: que horários dá para agendar e quando a loja abre, do
 --   mesmo config_delivery.horario que a delivery_aberto_agora lê; com a loja aberta, só o que ainda dá tempo de preparar;
 --   cardapio_publico oferece e criar_pedido_delivery confere)
+--   Desde a 20270502 as duas primeiras, e a delivery_aberto_agora (20260903), sabem dos dias em que a loja não abre: a
+--   cardapio_publico e a criar_pedido_delivery juntam config_delivery.dias_fechados ao horário antes de chamá-las
+--   (delivery_horario_com_fechados), e delivery_dia_fechado(jsonb, date) responde
+-- delivery_separar_lotados(jsonb, uuid, integer, text) → 20270502 (só o servidor: com limite por horário, os cheios saem
+--   de 'janelas' e vão em 'lotados'; a criar_pedido_delivery conta o mesmo dentro da fila da loja e recusa com GMV02 e o
+--   detalhe 'lotado')
 -- produto_acabou(bigint, uuid) / combo_acabou(uuid, uuid)   → 20270302 (só o servidor: a regra que cardapio_publico,
 --   montar_grupo_escolha_delivery e criar_pedido_delivery consultam)
 -- salvar_taxa_pagamento(p_estabelecimento uuid, p_metodo text, p_taxa numeric, p_dias int, p_vale_desde date, p_anteriores boolean) → 20270310
@@ -2226,6 +2240,9 @@ CREATE TABLE public.vigia_conferencias (
 -- produto_grupos / grupo_subgrupos → leitura PÚBLICA (anon) filtrada pelo
 --   slug do tenant, para o cardápio abrir sem login ; escrita só gerência
 --   do próprio tenant.
+--   20270502: config_delivery_{insert,update,delete}_so_gestao_ativa (RESTRICTIVE, a mesma da
+--   20270331): só com gestao_ativa_no_cadastro(), porque os dias fechados que o desligado marcasse
+--   com o token antigo fechariam o cardápio por meses ; o super-admin não é barrado
 -- delivery_pedidos / delivery_pedido_itens → insert público (o cliente faz
 --   o pedido sem conta) ; leitura e update só pelo tenant dono.
 -- delivery_entregadores (20260919) → PERMISSIVE leitura p/ authenticated +
