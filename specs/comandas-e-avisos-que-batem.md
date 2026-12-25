@@ -272,9 +272,11 @@ por cima), o centro do "Entendi", o aviso inteiro dentro da tela e um clique (ou
   olhava só `created_by === "delivery"`. Um funcionário cujo login fosse `delivery` gravava as comandas dele com o
   mesmo `created_by`, e as comandas do salão dele sumiam da grade, do número da aba, da busca e do Painel do
   celular, do aviso e do selo do menu, do Fechar Caixa e do Saldo do dia, como se fossem espelhos (`usePdv`,
-  `useSidebar` e `useMobilePage` usam a mesma regra). Agora o espelho é a linha com as três marcas que só a RPC
-  `criar_pedido_delivery` grava, juntas: `created_by = "delivery"`, nenhum garçom e o id `dlv_` seguido do uuid
-  (todas as versões da RPC, desde a 20260804).
+  `useSidebar` e `useMobilePage` usam a mesma regra). Agora o espelho é a linha com as três marcas que, no app, só a
+  RPC `criar_pedido_delivery` grava, juntas: `created_by = "delivery"`, nenhum garçom e o id `dlv_` seguido do uuid
+  (todas as versões da RPC, desde a 20260804). Pela API, qualquer login do estabelecimento ainda grava em `pending`
+  uma linha com as três marcas, ou põe garçom num espelho: o banco não confere id, garçom nem `created_by` (revisão
+  de segurança da integração, 25/12; o efeito é o mesmo do TD040, e a trava no banco fica no TD092).
   - Conferido no código antes: (a) nada grava garçom num espelho. As gravações do app em `pending` passam por
     `COLUNAS_ESCRITA_PENDING` (`src/lib/camposPermitidos.js`), que não tem `garcom` nem `created_by`; a
     transferência e a ponte local só inserem comanda nova, com o garçom de quem lança (a ponte grava

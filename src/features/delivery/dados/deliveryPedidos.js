@@ -715,9 +715,12 @@ export function mensagemFalhaNaVenda(error) {
  * salão grava o nome de quem abriu, mas o banco aceita nome vazio no cadastro.
  * O id fecha: o app abre a comanda do salão com crypto.randomUUID, ninguém o
  * digita, e nenhuma gravação do app muda id, garcom ou created_by de uma
- * comanda aberta (COLUNAS_ESCRITA_PENDING). O nome da comanda ("Delivery
- * <n>", "Retirada <n>") não entra: ele é digitado à mão no salão. Pura, sem
- * leitura extra.
+ * comanda aberta (COLUNAS_ESCRITA_PENDING). As três marcas valem para o que o
+ * app grava: pela API, qualquer login do estabelecimento ainda grava uma linha
+ * em `pending` com as três, ou põe garçom num espelho, porque o banco não confere
+ * id, garcom nem created_by (TD092, junto do TD040). O nome da comanda
+ * ("Delivery <n>", "Retirada <n>") não entra: ele é digitado à mão no salão.
+ * Pura, sem leitura extra.
  *
  * @param {object} comanda - linha de `pending`
  */
