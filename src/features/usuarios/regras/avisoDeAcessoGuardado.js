@@ -25,8 +25,9 @@ import { fraseDoCargoMudado } from "./acessoMudado";
 // verdade, mas não a parte do menu ("Algumas telas saíram do seu menu."), que vem da
 // comparação com a tela de antes do F5: o administrador pode ter dado ao caixa, antes
 // do F5, uma exceção com mais telas do que ele tinha (sonda R1). Por isso a frase
-// deixou de ser guardada. O aviso guardado no formato de antes, com a frase
-// (`mensagem`), continua valendo: a frase dele nunca é lida, e volta a do cargo.
+// deixou de ser guardada. O aviso de cargo guardado no formato de antes, com a frase
+// (`mensagem`), continua valendo e volta só com a frase do cargo; o aviso de telas que
+// o primeiro formato também guardava é descartado (ehAvisoDeCargo).
 
 export const CHAVE_AVISO_DE_ACESSO = "kora.aviso-de-acesso.v1";
 
@@ -67,6 +68,17 @@ export function guardarAvisoDeAcesso({ conta, estabelecimento, cargo }, aba = ab
 }
 
 /**
+ * O guardado é de um aviso de cargo? O de agora não tem frase e é sempre de cargo. O
+ * de antes tinha a frase (`mensagem`), e o primeiro deles (6214f8ec) guardava também o
+ * aviso de telas sem mudança de cargo, com o cargo de sempre: esse não começa pela
+ * frase do cargo e não pode voltar como "Seu cargo mudou para ..." (sonda S5).
+ */
+function ehAvisoDeCargo(guardado) {
+  if (!Object.hasOwn(guardado, "mensagem")) return true;
+  return typeof guardado.mensagem === "string" && guardado.mensagem.startsWith(fraseDoCargoMudado(guardado.cargo));
+}
+
+/**
  * A frase do cargo guardado ("Seu cargo mudou para Caixa."), se o aviso é desta
  * conta, deste estabelecimento e do cargo que a releitura do cadastro trouxe (ou o da
  * sessão da aba, sem internet); senão null, e o que estava guardado sai da aba (é de
@@ -90,6 +102,7 @@ export function avisoDeAcessoQueVolta({ conta, estabelecimento, cargo }, aba = a
   }
   const valeAqui = guardado !== null && typeof guardado === "object"
     && preenchido(guardado.conta) && preenchido(guardado.cargo)
+    && ehAvisoDeCargo(guardado)
     && guardado.conta === conta
     && (guardado.estabelecimento ?? null) === (estabelecimento ?? null)
     && guardado.cargo === cargo;

@@ -67,6 +67,34 @@ describe("o aviso de acesso guardado na aba (reteste 3 pela tela da rodada 300)"
     expect(aba.getItem(CHAVE_AVISO_DE_ACESSO)).toBeNull();
   });
 
+  // Revisão do segundo ajuste (sonda S5): o formato de antes não era um só. No
+  // primeiro guardado (6214f8ec), a mesma chave guardava também o aviso de telas sem
+  // mudança de cargo, com o cargo de sempre. Lido como aviso de cargo, ele diria
+  // "Seu cargo mudou para Gerente." a quem nunca teve o cargo mudado.
+  it("o aviso de telas guardado no primeiro formato, com o cargo de sempre, não volta como aviso de cargo, e sai da aba", () => {
+    const DO_GERENTE = { conta: "auth-gerente", estabelecimento: "tenant-a", cargo: "gerente" };
+    aba.setItem(CHAVE_AVISO_DE_ACESSO, JSON.stringify({
+      ...DO_GERENTE, mensagem: "O administrador mudou o seu acesso. Algumas telas saíram do seu menu.",
+    }));
+
+    expect(avisoDeAcessoQueVolta(DO_GERENTE, aba)).toBeNull();
+    expect(aba.getItem(CHAVE_AVISO_DE_ACESSO)).toBeNull();
+  });
+
+  it("o guardado com a frase que não é texto nunca foi escrito por aqui: não volta, e sai da aba", () => {
+    aba.setItem(CHAVE_AVISO_DE_ACESSO, JSON.stringify({ ...DO_GIL, mensagem: 123 }));
+
+    expect(avisoDeAcessoQueVolta(DO_GIL, aba)).toBeNull();
+    expect(aba.getItem(CHAVE_AVISO_DE_ACESSO)).toBeNull();
+  });
+
+  it("o aviso de cargo sem rótulo conhecido, no formato de antes, continua valendo", () => {
+    const SEM_ROTULO = { ...DO_GIL, cargo: "cargo-novo" };
+    aba.setItem(CHAVE_AVISO_DE_ACESSO, JSON.stringify({ ...SEM_ROTULO, mensagem: "Seu cargo mudou. O seu menu mudou." }));
+
+    expect(avisoDeAcessoQueVolta(SEM_ROTULO, aba)).toBe("Seu cargo mudou.");
+  });
+
   it.each([
     ["outro login", { conta: "auth-outro" }],
     ["outro estabelecimento", { estabelecimento: "tenant-b" }],

@@ -1990,8 +1990,8 @@ em produção, e as migrations da branch (20270412, 20270413 e 20270430) não fo
   inteira.
 - **A frase deixou de ser guardada.** Como ela já não é usada na volta, a aba guarda só a conta, o estabelecimento e o
   cargo (`guardarAvisoDeAcesso({ conta, estabelecimento, cargo })`), na mesma chave `kora.aviso-de-acesso.v1`. O aviso
-  guardado no formato antigo, com `mensagem`, continua funcionando: os três campos que a volta confere estão nele, e a
-  frase dele nunca é lida; volta a do cargo (Decisões, abaixo).
+  de cargo guardado no formato antigo, com `mensagem`, continua funcionando e volta só com a frase do cargo; o aviso de
+  telas que o primeiro formato também guardava é descartado (Decisões, abaixo, e o ajuste do integrador no fim).
 - **A volta da aba não troca a frase que já está na tela.** A releitura sem mudança (a renovação do login, de hora em
   hora) também passa por `retomarAvisoGuardado`. Antes do F5 a tela tem a frase inteira, e a volta trocaria por conta
   própria "Seu cargo mudou para Caixa. Algumas telas saíram do seu menu." por "Seu cargo mudou para Caixa.". Agora a
@@ -2076,7 +2076,8 @@ volta da aba troca a frase da tela (`setAvisoDeAcesso(doCargo)`) e restaurada de
 
 ### Decisões do segundo ajuste da revisão do reteste 3
 - **A frase sai do que é guardado, e o formato antigo continua funcionando, em vez de ser descartado.** O guardado
-  antigo tem os três campos que a volta confere, e a frase dele nunca é lida: volta a do cargo, como no novo.
+  antigo tem os três campos que a volta confere: volta a frase do cargo, como no novo. (Ajuste do integrador, no fim:
+  o formato antigo não era um só, e o aviso de telas do primeiro deles é descartado.)
   Descartá-lo apagaria a explicação de quem estivesse com o aviso à vista na hora da publicação, sem ganho nenhum. A
   frase antiga fica na aba até o Entendi, o Sair ou o fim da sessão, como qualquer aviso guardado, e era o mesmo texto
   que já estava na tela; nada novo vai para a aba.
@@ -2101,8 +2102,10 @@ volta da aba troca a frase da tela (`setAvisoDeAcesso(doCargo)`) e restaurada de
   mudou o seu acesso. Novas telas entraram no seu menu.", que tira o de cargo da aba.
 - **O cargo que o sistema não conhece** (um cargo novo sem rótulo): a volta diz "Seu cargo mudou.", como o aviso da
   tela, sem o nome cru.
-- **O guardado antigo com a frase quebrada** (não texto): a frase nunca é lida, e a volta segue pelos três campos.
-- **A aba duplicada:** as duas trazem a frase do cargo até o Entendi de cada uma.
+- **O guardado antigo com a frase quebrada** (não texto): nenhum formato escreveu isso; é descartado e sai da aba
+  (ajuste do integrador, no fim).
+- **A aba duplicada:** abre como um F5 e traz só a frase do cargo; a original segue com a frase que já tinha (inteira,
+  se ainda não foi recarregada), cada uma até o seu Entendi.
 
 ### Por que a tela continua intuitiva
 A frase na tela é sempre verdade sobre o que a pessoa vê. Na hora em que o cargo muda, ela diz o cargo novo e o que
@@ -2128,3 +2131,30 @@ Nenhuma frase do menu fica presa dizendo que telas saíram quando entraram.
 - Sem banco: nenhuma migration nem cenário mudou, e nenhum banco foi aberto neste ajuste; nada foi lido nem testado em
   produção.
 - Nenhum servidor Vite nem de teste foi aberto neste ajuste; o espelho local (portas 54322 e 4173) não foi tocado.
+
+### Ajuste do integrador sobre o segundo ajuste (revisão do 3fccac46)
+A revisão independente do 3fccac46 aprovou com dois pontos menores, conferidos no código e corrigidos pelo integrador
+na própria branch de integração.
+
+1. **O formato antigo com `mensagem` não era um só.** No primeiro guardado (6214f8ec, antes do b126f3c7), a mesma chave
+   guardava também o aviso de telas sem mudança de cargo, com o cargo de sempre, por exemplo `{ cargo: "gerente",
+   mensagem: "O administrador mudou o seu acesso. Algumas telas saíram do seu menu." }`. O 3fccac46 nunca lia a
+   `mensagem` e devolvia a frase do cargo, então depois do F5 a tela dizia "Seu cargo mudou para Gerente." a quem nunca
+   teve o cargo mudado (sonda S5). O alcance era pequeno (só uma aba que rodou o build do 6214f8ec, que não chegou à
+   main nem à produção), mas a frase seria falsa. Agora `avisoDeAcessoQueVolta` só aceita o guardado com `mensagem`
+   quando ela começa pela frase do cargo guardado (`ehAvisoDeCargo`); o resto é descartado e sai da aba. O guardado de
+   agora, sem `mensagem`, é sempre de cargo e não muda. A frase que não é texto também é descartada: nenhum formato a
+   escreveu.
+2. **A aba duplicada.** O edge case dizia que as duas abas trazem a frase do cargo. A duplicada abre como um F5 e traz
+   só a frase do cargo; a original segue com a frase que já tinha. O texto foi corrigido; o código já fazia isso.
+
+Critérios:
+
+91. O aviso de telas guardado no primeiro formato, com o cargo de sempre, não volta como aviso de cargo e sai da aba.
+    Prova: `avisoDeAcessoGuardado.test.js`, "o aviso de telas guardado no primeiro formato, com o cargo de sempre, não
+    volta como aviso de cargo, e sai da aba". Visto falhando antes (voltava "Seu cargo mudou para Gerente.").
+92. O aviso de cargo do formato de antes continua valendo, também com o cargo sem rótulo conhecido ("Seu cargo mudou.
+    O seu menu mudou." volta como "Seu cargo mudou."), e o guardado com a frase que não é texto é descartado. Prova: o
+    mesmo arquivo, "o aviso de cargo sem rótulo conhecido, no formato de antes, continua valendo" (controle, passa antes
+    e depois), "o guardado com a frase que não é texto nunca foi escrito por aqui" e o teste de antes do formato antigo
+    com a frase inteira, que continua passando.
