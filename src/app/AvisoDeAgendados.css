@@ -107,6 +107,10 @@
 .aviso-agendados__faixa ~ .desktop-layout .sem-acesso {
   min-height: calc(100vh - var(--faixa-agendados));
 }
+/* A espera da rota protegida (rodada 297 do QA), no meio da área da tela. */
+.aviso-agendados__faixa ~ .desktop-layout .conferindo-acesso {
+  min-height: calc(60vh - var(--faixa-agendados));
+}
 /* O que rola por dentro, na altura que sobra da janela. */
 .aviso-agendados__faixa ~ .desktop-layout .botao-painel__painel {
   max-height: calc(100vh - 110px - var(--faixa-agendados));

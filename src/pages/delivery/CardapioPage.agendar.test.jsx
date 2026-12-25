@@ -134,6 +134,7 @@ describe("a loja fechada diz quando abre", () => {
     await passarPelaEntrega(user, "Ir para o pagamento");
     await tocar(user, "Dinheiro");
     await tocar(user, /Confirmar pedido/);
+    await act(async () => {});
     expect(enviado()).not.toHaveProperty("agendar_para");
     expect(screen.queryByText(/abriu enquanto você escolhia/)).toBeNull();
     expect(screen.getByText("Pedido enviado!")).toBeInTheDocument();
@@ -168,6 +169,7 @@ describe("agendar com a loja fechada", () => {
     expect(screen.getByText("amanhã, 11:30")).toBeInTheDocument();
     await tocar(user, "Dinheiro");
     await tocar(user, /Agendar para amanhã, 11:30/);
+    await act(async () => {});
     expect(enviado().agendar_para).toEqual({ dia: "2027-04-21", hora: "11:30" });
 
     expect(screen.getByText("Pedido agendado!")).toBeInTheDocument();
@@ -206,8 +208,10 @@ describe("o cliente já tem três pedidos agendados", () => {
     expect(screen.getByText(RECUSA)).toBeInTheDocument();
     expect(screen.getByText("amanhã, 11:30")).toBeInTheDocument();
     expect(naSacola()).toBe(1);
-    // A loja cancelou um: o mesmo botão manda.
+    // A loja cancelou um: o mesmo botão manda. A resposta chega depois do toque,
+    // como na recusa acima: sem esperar por ela, a tela ainda está enviando.
     await tocar(user, /Agendar para amanhã, 11:30/);
+    await act(async () => {});
     expect(enviado().agendar_para).toEqual({ dia: "2027-04-21", hora: "11:30" });
     expect(screen.getByText("Pedido agendado!")).toBeInTheDocument();
   });
