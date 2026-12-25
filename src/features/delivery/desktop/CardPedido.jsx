@@ -8,6 +8,10 @@ import {
 import { baseCorStatus, cssCor } from "./corStatus";
 import { sanitizarValorEntrega, valorPadraoParaPedido } from "@/features/delivery/dados/entregadores";
 import BotaoReimprimirPedido from "@/features/delivery/desktop/BotaoReimprimirPedido";
+import ComecarPreparo from "@/features/delivery/componentes/ComecarPreparo";
+import HorarioAgendado from "@/features/delivery/componentes/HorarioAgendado";
+import { STATUS_AGENDADO, diaEHoraDoPedido, situacaoDoAgendado, textoDoHorario } from "@/features/delivery/regras/agendamento";
+import { hojeLocalISO } from "@/utils/datas";
 
 // Sem a regra (cartão montado sozinho), ninguém mexe: só a leitura.
 const SO_LEITURA = Object.freeze({ avancar: false, cancelar: false, atribuirEntregador: false, cadastrarEntregadores: false });
@@ -17,6 +21,8 @@ export default function CardPedido({
   // O que este login pode no pedido, pela regra única do delivery
   // (regras/acessoAoDelivery.js, rodada 291), a mesma do celular.
   acesso = SO_LEITURA,
+  // Quem o banco deixa começar o pedido agendado (rodada 300 da main).
+  podeComecar = false,
   ehAddon: _ehAddon,
   entregadores = [],
   entregadoresAtivos: ativos = [],
@@ -24,6 +30,9 @@ export default function CardPedido({
   onAvancar,
   onCancelar,
   onAtribuirEntregador,
+  operador,
+  onComecou,
+  onErroAoComecar,
   destacado = false,
 }) {
   // O aviso de pedido novo leva até este cartão: ele rola para a vista e fica
@@ -45,6 +54,11 @@ export default function CardPedido({
   const endereco = resumoEndereco(pedido);
   // ── Entregador atribuído a este pedido ──────────────────────────
   const cancelado = pedido.status === STATUS_CANCELADO;
+  // O agendado (rodada 300 da main) ainda não começou: não tem via para
+  // reimprimir nem entregador para escolher, e o botão dele é o de começar.
+  const agendado = pedido.status === STATUS_AGENDADO;
+  const atrasado = agendado && situacaoDoAgendado(pedido).etapa === "atrasado";
+  const marcado = agendado || ehTerminal(pedido.status) ? "" : textoDoHorario(diaEHoraDoPedido(pedido), hojeLocalISO());
   // A retirada não tem entregador nem corrida (rodada 298): nem o seletor nem
   // o entregador que um dado antigo tenha gravado.
   const temEntregador = pedidoTemEntregador(pedido);
@@ -117,16 +131,23 @@ export default function CardPedido({
   };
 
   return (
-    <div ref={cartaoRef} className={`delivery-view__pedido${destacado ? " delivery-view__pedido--destacado" : ""}`}>
+    <div ref={cartaoRef} className={`delivery-view__pedido${destacado ? " delivery-view__pedido--destacado" : ""}${atrasado ? " delivery-view__pedido--atrasado" : ""}`}>
       {/* Cabeçalho: número + tempo */}
       <div className="delivery-view__pedido-topo">
         <span className="delivery-view__pedido-num">
           <LuClipboardList size={14} color={cssCor(base)} /> {pedido.numero}
         </span>
-        <span className="delivery-view__pedido-tempo">
-          {tempoDecorrido(pedido.created_at)}
-        </span>
+        {/* No agendado, há quanto tempo ele foi feito não diz nada: o que conta é
+            para quando é, logo abaixo. */}
+        {!agendado && (
+          <span className="delivery-view__pedido-tempo">
+            {tempoDecorrido(pedido.created_at)}
+          </span>
+        )}
       </div>
+
+      {agendado && <HorarioAgendado pedido={pedido} />}
+      {marcado && <div className="delivery-view__pedido-marcado">Marcado para {marcado}</div>}
 
       {/* Cliente */}
       <div className="delivery-view__pedido-cliente">
@@ -179,7 +200,7 @@ export default function CardPedido({
           {aberto ? <LuChevronDown size={14} /> : <LuChevronRight size={14} />}
           {aberto ? "Ocultar itens" : "Ver itens"}
         </button>
-        <BotaoReimprimirPedido pedido={pedido} />
+        {!agendado && <BotaoReimprimirPedido pedido={pedido} />}
       </div>
       {aberto && (
         <div className="delivery-view__pedido-itens">
@@ -215,12 +236,12 @@ export default function CardPedido({
       </div>
 
       {/* Entregador — quem leva o pedido (atribuição + valor da corrida).
-          Oculto em pedido cancelado e na retirada, que o cliente busca no
-          balcão (rodada 298). Quem anda com o pedido (caixa, gerente
-          e administrador) escolhe e ajusta o valor enquanto ele anda; no
-          entregue ou com a corrida paga, só a gerência (mudarEntregadorDoPedido).
-          Os demais veem só quem está com o pedido. */}
-      {!cancelado && temEntregador && (
+          Oculto em pedido cancelado, no agendado, que ainda não começou, e na
+          retirada, que o cliente busca no balcão (rodada 298). Quem anda com o
+          pedido (caixa, gerente e administrador) escolhe e ajusta o valor
+          enquanto ele anda; no entregue ou com a corrida paga, só a gerência
+          (mudarEntregadorDoPedido). Os demais veem só quem está com o pedido. */}
+      {!cancelado && !agendado && temEntregador && (
         <div className="delivery-view__pedido-entregador">
           <span className="delivery-view__pedido-entregador-rotulo">
             <LuBike size={13} /> Entregador
@@ -290,9 +311,13 @@ export default function CardPedido({
       )}
 
       {/* Ações: caixa, gerente e administrador andam com o pedido; cancelar
-          é da gerência (regras/acessoAoDelivery.js). */}
-      {(acesso.avancar || acesso.cancelar) && !ehTerminal(pedido.status) && (
+          é da gerência (regras/acessoAoDelivery.js). O agendado não tem
+          comanda até alguém começar, e começa quem o banco deixa. */}
+      {(acesso.avancar || acesso.cancelar || (agendado && podeComecar)) && !ehTerminal(pedido.status) && (
         <div className="delivery-view__pedido-acoes">
+          {agendado && podeComecar && !confirmarCancelar && (
+            <ComecarPreparo pedido={pedido} operador={operador} podeCancelar={acesso.cancelar} onComecou={onComecou} onErro={onErroAoComecar} />
+          )}
           {acesso.avancar && acao && (
             <button
               onClick={onAvancar}

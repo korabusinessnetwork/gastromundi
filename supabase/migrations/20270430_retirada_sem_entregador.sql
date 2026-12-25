@@ -1,6 +1,11 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270414 · Pedido de retirada não tem entregador (rodada 298, reteste do QA
+-- 20270430 · Pedido de retirada não tem entregador (rodada 298, reteste do QA
 --            de 24/12/2026)
+--
+-- Nasceu como 20270414, em cima da 20270207. Na integração com a main, a
+-- 20270420 (agendar pedido, rodada 300 da main) redefiniu esta mesma função
+-- com a recusa do agendado; esta migration passou para depois dela, com o corpo
+-- da 20270420 e a recusa da retirada a mais.
 --
 -- O DEFEITO
 -- O cartão do pedido de retirada oferecia escolher entregador, e o banco
@@ -20,10 +25,15 @@
 -- pode o quê.
 --
 -- O QUE MUDA
--- Só o corpo de delivery_pedido_so_operacao (20270207), o gatilho que já
--- limita as colunas que o painel muda no pedido. A primeira conferência fica
--- igual; entra uma segunda: no pedido de retirada, o painel não põe nem troca
--- entregador ou valor da corrida. Tirar (os dois nulos) continua valendo.
+-- Só o corpo de delivery_pedido_so_operacao (o da 20270420), o gatilho que já
+-- limita as colunas que o painel muda no pedido. A recusa do agendado e a
+-- conferência das colunas ficam iguais, letra por letra; entra uma terceira: no
+-- pedido de retirada, o painel não põe nem troca entregador ou valor da corrida.
+-- Tirar (os dois nulos) continua valendo.
+--
+-- ORDEM ENTRE AS MIGRATIONS: esta só aplica depois da 20270420. Antes dela, ela
+-- recusa no começo, sem mudar nada: aplicada primeiro, a 20270420 viria depois e
+-- trocaria o corpo pelo dela, sem a recusa da retirada.
 --
 -- O QUE JÁ ESTÁ GRAVADO
 -- A retirada que já tem entregador fica como está: mudar a etapa dela ou
@@ -52,15 +62,26 @@
 -- mostraria o seletor e, ao escolher, "Não foi possível atribuir o entregador.
 -- Tente novamente.", sem gravar nada.
 --
--- PARA VOLTAR ATRÁS: reaplicar o CREATE OR REPLACE FUNCTION da 20270207.
+-- PARA VOLTAR ATRÁS: reaplicar o CREATE OR REPLACE FUNCTION da 20270420.
 --
 -- Idempotente. Provado em scripts/cenarios-banco/175-retirada-sem-entregador.sql.
 -- RODAR MANUALMENTE no SQL Editor do Supabase.
 -- ══════════════════════════════════════════════════════════════════
 
--- As colunas que o painel muda, e o que ele não pode na retirada. "Usuário do
--- app" é decidido por current_user ('authenticated' ou 'anon'), como em
--- 20270207: por isso esta função NÃO é SECURITY DEFINER.
+-- Antes da 20270420 esta migration não aplica: a recusa do agendado tem de estar
+-- no corpo de agora, senão a 20270420, aplicada depois, apagaria a da retirada.
+DO $antes$
+BEGIN
+  IF (SELECT position('OLD.status = ''agendado'' AND NEW.status = ''em_preparo''' in p.prosrc) = 0
+        FROM pg_proc p WHERE p.oid = 'public.delivery_pedido_so_operacao()'::regprocedure) THEN
+    RAISE EXCEPTION 'Retirada sem entregador: aplique antes a 20270420_agendar_pedido_do_delivery.';
+  END IF;
+END
+$antes$;
+
+-- As colunas que o painel muda, e o que ele não pode no agendado e na retirada.
+-- "Usuário do app" é decidido por current_user ('authenticated' ou 'anon'), como
+-- em 20270207: por isso esta função NÃO é SECURITY DEFINER.
 CREATE OR REPLACE FUNCTION public.delivery_pedido_so_operacao()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -69,6 +90,10 @@ AS $$
 BEGIN
   IF current_user NOT IN ('authenticated', 'anon') THEN
     RETURN NEW;
+  END IF;
+  IF OLD.status = 'agendado' AND NEW.status = 'em_preparo' THEN
+    RAISE EXCEPTION 'Este pedido é agendado. Toque em Começar o preparo para mandar para a cozinha.'
+      USING ERRCODE = 'check_violation';
   END IF;
   IF (to_jsonb(NEW) - ARRAY['status', 'entregador_id', 'valor_entregador', 'entregador_pago_em', 'updated_at'])
      IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['status', 'entregador_id', 'valor_entregador', 'entregador_pago_em', 'updated_at']) THEN
@@ -91,4 +116,4 @@ $$;
 REVOKE ALL ON FUNCTION public.delivery_pedido_so_operacao() FROM PUBLIC, anon, authenticated;
 
 -- ── Referência do vigia do banco ──────────────────────────────────
-SELECT public.vigia_aceitar('20270414_retirada_sem_entregador');
+SELECT public.vigia_aceitar('20270430_retirada_sem_entregador');

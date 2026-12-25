@@ -13,15 +13,16 @@ describe("paginaSemLogin (ajuste final da rodada 235)", () => {
     const abertas = rotas(true).filter((path) => !DO_SISTEMA.includes(path));
     expect(abertas).toContain("/comecar");
     expect(abertas).toContain("/cardapio");
+    expect(abertas).toContain("/mesa/:codigo");
     expect(abertas.filter((path) => !paginaSemLogin(path, true))).toEqual([]);
   });
 
-  it("no endereço do estabelecimento, só o cardápio: as do site levam ao login", () => {
-    expect(rotas(false).filter((path) => paginaSemLogin(path, false))).toEqual(["/cardapio"]);
+  it("no endereço do estabelecimento, só o cardápio e a página da mesa: as do site levam ao login", () => {
+    expect(rotas(false).filter((path) => paginaSemLogin(path, false))).toEqual(["/cardapio", "/mesa/:codigo"]);
   });
 
   it("as telas do sistema nunca contam, em nenhum endereço", () => {
-    for (const caminho of ["/login", "/palm", "/app", "/app/pdv", "/console", "/qualquer", "/cardapio/x"]) {
+    for (const caminho of ["/login", "/palm", "/app", "/app/pdv", "/console", "/qualquer", "/cardapio/x", "/mesa", "/mesa/", "/mesa/x/y"]) {
       expect(paginaSemLogin(caminho, true)).toBe(false);
       expect(paginaSemLogin(caminho, false)).toBe(false);
     }
@@ -30,5 +31,11 @@ describe("paginaSemLogin (ajuste final da rodada 235)", () => {
   it("aceita o endereço do jeito que o roteador aceita", () => {
     expect(paginaSemLogin("/cardapio/", false)).toBe(true);
     expect(paginaSemLogin("/Cardapio", false)).toBe(true);
+  });
+
+  // Rodada 301: o dono testa o QR Code no aparelho em que está logado.
+  it("a página da mesa não usa o login, em qualquer endereço", () => {
+    expect(paginaSemLogin("/mesa/aB3_dE6-gH9jK2mN5pQ8rS", false)).toBe(true);
+    expect(paginaSemLogin("/mesa/aB3_dE6-gH9jK2mN5pQ8rS", true)).toBe(true);
   });
 });

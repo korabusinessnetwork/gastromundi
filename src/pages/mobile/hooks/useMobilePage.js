@@ -37,7 +37,9 @@ import { porQueSaiuDaVenda } from "@/features/cardapio/regras/acabou";
 import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { comandasDoSalao } from "@/features/delivery/dados/deliveryPedidos";
 import { useContasPedidas } from "@/features/contaPedida/hooks/useContasPedidas";
-import { textoDoAviso } from "@/features/contaPedida/regras/contaPedida";
+import { pedidaPeloCliente, textoDoAviso } from "@/features/contaPedida/regras/contaPedida";
+import { useChamadosDaMesa } from "@/features/qrNaMesa/hooks/useChamadosDaMesa";
+import { textoDoAvisoDeChamado } from "@/features/qrNaMesa/regras/chamados";
 
 
 import { PAGE } from "@/pages/mobile/pagina/apoio";
@@ -188,15 +190,32 @@ export function useMobilePage() {
   const daFolha = detalheVisible ? detalheComanda?.id ?? null : null;
 
   // Rodada 252: as mesas que pediram a conta. O aviso é de quem cobra, e não
-  // entra na frente de uma venda no PDV rápido.
+  // entra na frente de uma venda no PDV rápido. A conta que o cliente pediu pelo QR
+  // Code (rodada 301) é novidade também para o garçom: não foi ninguém da equipe.
   const contaPedida = useContasPedidas({
     comandaDaFolha: daFolha,
-    aoChegar: (comandas) => {
-      if (!currentUser?.permissions?.pdv || moduloAberto === "pdv") return;
-      setToast(textoDoAviso(comandas));
+    aoChegar: (comandas, contas) => {
+      const avisar = currentUser?.permissions?.pdv ? comandas : comandas.filter((c) => pedidaPeloCliente(contas[c.id]));
+      if (avisar.length === 0 || moduloAberto === "pdv") return;
+      setToast(textoDoAviso(avisar));
       depois(() => setToast(""), 4000);
     },
   });
+
+  // Rodada 301: as mesas que chamaram pelo QR Code. O aviso é de todo garçom.
+  const chamadosDaMesa = useChamadosDaMesa({
+    aoChegar: (novos) => {
+      if (moduloAberto === "pdv") return;
+      setToast(textoDoAvisoDeChamado(novos));
+      depois(() => setToast(""), 4000);
+    },
+  });
+  const atenderMesa = async (chamado) => {
+    const { error } = await chamadosDaMesa.atender(chamado);
+    if (!error) return;
+    setToast(error.message);
+    depois(() => setToast(""), 4000);
+  };
 
   // A comanda da folha saiu do caixa (paga, cancelada ou juntada em outro
   // aparelho): a folha fecha com aviso, em vez de mostrar a conta paga como se
@@ -677,6 +696,7 @@ export function useMobilePage() {
     abrirModalLancar, selecionarComanda, persistirLancamento, handleLancar, porEmEspera,
     enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas,
     fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem,
+    chamados: chamadosDaMesa.chamados, atenderMesa,
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
     pedindoSairComCarrinho, continuarNoPedidoAoSair, sairSemLancar, lancarESair,
   };

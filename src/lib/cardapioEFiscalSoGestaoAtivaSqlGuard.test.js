@@ -67,8 +67,10 @@ const corpoDe = (sql, funcao) => {
   return inicio < 0 ? "" : sql.slice(inicio, sql.indexOf("END; $$;", inicio));
 };
 
-// Migrations posteriores que mexem em trava com estes nomes, conferidas uma a uma.
-const CONFERIDAS = [];
+// Migrations posteriores que mexem em trava com estes nomes, conferidas uma a uma. A
+// 20270421 cria as mesmas três travas em mesas, e não toca nas daqui (o
+// qrCodeNaMesaSqlGuard cobra as dela).
+const CONFERIDAS = ["20270421_qr_code_na_mesa.sql"];
 const NOMES_DAS_TRAVAS = GRUPOS.flatMap(([sufixo, , tabelas]) => tabelas.map((t) => `${t}_\\w+_${sufixo}`)).join("|");
 const NOMES_DAS_FUNCOES = [...FUNCOES.map(([f]) => f), "(gestao_ativa|caixa_ativo|admin_ativo)_no_cadastro"].join("|");
 const MEXE_NUMA_TRAVA = new RegExp(`\\b(${NOMES_DAS_TRAVAS})\\b`, "i");

@@ -38,6 +38,9 @@ import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { useContasPedidas } from "@/features/contaPedida/hooks/useContasPedidas";
 import { pediramNaFrente, textoDoAviso, textoDoJaEncerrado } from "@/features/contaPedida/regras/contaPedida";
 import AvisoContaEntregue from "@/features/contaPedida/componentes/AvisoContaEntregue";
+import { useChamadosDaMesa } from "@/features/qrNaMesa/hooks/useChamadosDaMesa";
+import { textoDoAvisoDeChamado, textoDeMesasChamando } from "@/features/qrNaMesa/regras/chamados";
+import MesasChamando from "@/features/qrNaMesa/componentes/MesasChamando";
 import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { tocarBipPedido } from "@/features/delivery/regras/deliveryAlertas";
 
@@ -76,6 +79,18 @@ export default function PDVView({ notify }) {
       if (somDoDelivery) tocarBipPedido();
     },
   });
+  // Rodada 301: as mesas que chamaram pelo QR Code, com o mesmo aviso e o mesmo som.
+  const { chamados, atender } = useChamadosDaMesa({
+    aoChegar: (novos) => {
+      if (mode === "checkout") return;
+      notify?.(textoDoAvisoDeChamado(novos));
+      if (somDoDelivery) tocarBipPedido();
+    },
+  });
+  const handleAtenderMesa = async (chamado) => {
+    const { error } = await atender(chamado);
+    if (error) notify?.(error.message, "err");
+  };
   // A comanda que saiu da lista de quem espera, enquanto dá para desfazer. Só na
   // lista e no mapa: quem abriu uma comanda ou está cobrando não leva o aviso. Sem
   // o que mostrar, é esquecida na hora: a resposta do banco pode demorar, e o aviso
@@ -177,7 +192,7 @@ export default function PDVView({ notify }) {
 
       {/* ── Header (oculto no checkout — ele tem o próprio — e no painel
              enxuto do celular, onde a tela é só busca + lista) ────────── */}
-      {mode !== "checkout" && !painelEnxuto && <CabecalhoPdv tela={tela} guia={guia} abrirCaixa={janelaAbrirCaixa.abrir} contasPedidas={abertas.filter((o) => contas[o.id]).length} />}
+      {mode !== "checkout" && !painelEnxuto && <CabecalhoPdv tela={tela} guia={guia} abrirCaixa={janelaAbrirCaixa.abrir} contasPedidas={abertas.filter((o) => contas[o.id]).length} mesasChamando={textoDeMesasChamando(chamados)} />}
       {janelaDoCaixa}
 
       {/* ── Alerta de estoque (mapa + lista; fora do painel enxuto) ─── */}
@@ -296,6 +311,11 @@ export default function PDVView({ notify }) {
         </div>
       )}
 
+      {/* ── Mesas que chamaram pelo QR Code (rodada 301) ──────────── */}
+      {emPainel && chamados.length > 0 && (
+        <div className="pdv__chamados"><MesasChamando chamados={chamados} onAtender={handleAtenderMesa} /></div>
+      )}
+
       {/* ── Busca de comandas (lista e comandas abertas) ─────────── */}
       {(mode === "grid" || mode === "abertas") && (
         <div className="pdv__busca">
@@ -337,6 +357,7 @@ export default function PDVView({ notify }) {
             onRecarregar={recarregarMesas}
             abertas={pediramNaFrente(abertas, contas)}
             contas={contas}
+            chamados={chamados}
             onSelectComanda={handleSelectComanda}
             onOpenEmpty={handleOpenEmpty}
           />

@@ -658,5 +658,5 @@ A revisão do que entrou só na integração das rodadas 291 a 297 confirmou doi
     contagem de todas as tabelas de `public` e `auth` voltou à de antes.
   - A nota fiscal que cai no impasse é desfeita inteira e o gerente lança de novo, com o erro na tela. A raiz
     (as importações percorrerem os itens em ordem de produto) redefine funções de produção e ficou no backlog
-    como TD087.
+    como TD090.
 

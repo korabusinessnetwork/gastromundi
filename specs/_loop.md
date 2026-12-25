@@ -1,3 +1,53 @@
+## Rodada 310, TD078: o ranking dos mais vendidos não pula mais, 2026-12-25
+- O defeito: relatorio_vendas ordenava os mais vendidos só pela receita, e a lista dentro do jsonb_agg não tinha ordem
+  nenhuma; dois empatados trocavam de lugar conforme o plano (visto na rodada 290), e o corte podia levar um ou outro.
+- Migration 20270428: redefine relatorio_vendas (a partir da 20261223) e jarvas_retrato_do_negocio (a partir da
+  20270221) mudando só as ordens: receita, quantidade, nome e código, com o item sem produto por último, no corte e na
+  lista; formas de pagamento pelo total e pelo código; origem pelo total e pelo nome. O resto é cópia letra por letra,
+  e o guarda prova isso contra a migration anterior.
+- Cenário 195 com 31 conferências: seis leituras com planos forçados a ser diferentes dão a mesma resposta, igual à
+  da função antiga fora a ordem, e as recusas e permissões ficam idênticas. O app não mudou; testes travam que ele
+  mantém a ordem do banco.
+- Revisão aprovada; revisão de segurança com três focos sem achado. Produção conferida só lendo: os corpos de antes
+  são os esperados.
+- Verificação com a main junta: ver o commit de registros.
+- Antes desta rodada, a TD077 foi juntada à TD072 por decisão do dono: recado mandado à sessão "Lote de tarefas
+  paralelas" para pôr o subselect nas regras que ela reescrever. Números desta sessão: rodadas 310 a 319, migrations
+  20270425 a 20270429, cenários 195 a 199.
+
+## Merge da rodada 290 e migration 20270405 aplicada em produção, 2026-12-24
+- PR #338 mesclado na main (6d7f20b6) depois do CI verde, com a autorização do dono; deploy de produção 8820194708.
+- Antes, só lendo, a consulta da seção 9 do spec: zero linhas (as 23 regras como a migration espera). Aplicada a
+  20270405_vendas_rls_sem_custo_por_linha; a conferência de chegada da própria migration passou no Postgres 17.
+- Depois, só lendo: 6 regras com subselect em cada uma das três tabelas (18 no total), as 5 sempre falsas intactas,
+  os mesmos comandos, tipos e papéis; o texto do catálogo é o que a migration espera; vigia sem diferença e a
+  20270405 registrada. TD059 fechado em produção; pendência AE 1 feita.
+
+## Rodadas 300 e 301, em paralelo: agendar pedido com a loja fechada e QR Code na mesa, 2026-12-24 e 25
+- Pedido do dono: "Sim, pode começar as duas novidades". As duas nascem desligadas. Nada em produção.
+- 300: migration 20270420, cenário 180, spec specs/agendar-pedido-com-a-loja-fechada.md. O pedido agendado só vira comanda quando
+  alguém toca em Começar o preparo, e o aviso da hora chega também ao Caixa que não abre o Delivery. Três ajustes.
+- 301: migration 20270421, cenário 181, spec specs/qr-code-na-mesa.md. Página pública por um código de 128 bits por mesa, com três
+  funções para o visitante e nenhuma tabela. Dois ajustes.
+- O limite de uso parou os fluxos três vezes. O trabalho parcial do segundo ajuste da 300 foi guardado num commit e aproveitado, e
+  os fluxos voltaram do ponto em que pararam.
+- Na integração, com teste ou cenário visto falhando antes: a categoria tocada com a busca aberta; a resposta de Começar o preparo que
+  chega depois da releitura; a Frente de Caixa com a altura da casca (a faixa da mensalidade cortava o Finalizar comanda em
+  produção); a página da mesa que trocava a versão da Frente de Caixa em uso; o limite por telefone, que contava a um estranho o que
+  a pessoa tinha marcado; a conta cancelada que respondia pela da outra comanda; e a máscara do registro de erros em profundidade.
+- Aprendizados: um ajuste aprovado também abre defeito (foram três assim), então o que muda depois da revisão de segurança passa por
+  outra, só do que mudou. O app instalado é um só por endereço: página pública que o registra mexe nas abas da equipe. Um limite que
+  recusa por dado de outra pessoa conta algo sobre ela.
+- Falta o dono: autorizar a publicação e, depois do deploy, as consultas e as duas migrations (seção AG das pendências).
+## Rodadas 290 (TD072) e 291 (TD073) publicadas e as duas migrations em produção, 2026-12-24
+- PR #339 mesclado na main depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então foram aplicadas a
+  20270331 e a 20270411, cada uma em transação única, de primeira, sem consulta longa no caminho.
+- Antes: as três consultas limpas (ninguém ficaria sem gravar, nenhum restaurante sem gestão ou sem quem emita, nenhuma venda com
+  valor ou código inválido), as três funções iguais às da última migration, vigia sem diferença.
+- Depois: 51 regras em 17 tabelas (39 da gestão, 6 do administrador, 6 de quem emite); as três funções, mais a do código da venda,
+  iguais às das migrations e com uma versão de cada; três travas NOT VALID e o gatilho em vendas; as 70 vendas gravadas até hoje
+  com código que a trava aceita; vigia sem diferença.
+
 ## Rodadas 291 a 297, em paralelo: as correções do QA de 24/12 (29 defeitos, g1 a g29), 2026-12-24
 - Sete frentes pelo método paralelo (decisão 052), cada uma com construção, revisão adversarial, revisão de
   segurança e ajustes, e a integração uma de cada vez na branch `integracao-qa-2412`.
@@ -32,12 +82,12 @@
   o cartão do Detalhado não contam o item cancelado; a 20270413 pede as tabelas sem esperar, de novo a cada 50 ms
   por até 3 s (com espera por tabela, duas leituras escalonadas derrubavam o cardápio online por impasse; lição em
   `memory/learnings.md`); a devolução do estoque tenta de novo quando cai em impasse com a nota fiscal, e as
-  marcas da baixa atrasada não se perdem com nenhuma falha (TD087 para a ordem das importações); cabeçalho da
+  marcas da baixa atrasada não se perdem com nenhuma falha (TD090 para a ordem das importações); cabeçalho da
   20270412, resíduo do spec da 294 e comentário do `schema.sql`. Todos com teste ou cenário visto falhando antes.
 - Verificação com tudo junto: lint sem erro, build limpo, 733 arquivos e 11779 testes, cenários 2967 conferências e 0
   falhas, com a 20270405, a 20270412 e a 20270413 reaplicando.
-- Backlog: TD037 atualizado; TD082 a TD086 novos (nasceram TD079 a TD083 e foram renumerados, porque a main
-  usou esses números), e TD087 da revisão da integração. Tipos e schema com as colunas e funções novas.
+- Backlog: TD037 atualizado; TD085 a TD089 novos (nasceram TD079 a TD083 e foram renumerados duas vezes, porque a
+  main usou esses números), e TD090 da revisão da integração. Tipos e schema com as colunas e funções novas.
 - Migrations 20270412 e 20270413 não aplicadas em produção: esperam o dono. A 20270412 fora do horário de movimento
   (CHECK e índice não concorrente travam as baixas por um instante).
 

@@ -62,7 +62,7 @@ export const MANUAIS = [
           "Cobre ou cancele as que sobraram. Na “Frente de Caixa”, a aba “Comandas abertas” mostra só as que ainda não foram pagas.",
           "O pedido do delivery não entra nessa conta e não trava o botão, nem conta no número da aba “Comandas” do celular. Ele se resolve na tela “Delivery”, aba “Pedidos”, que abre para o caixa, o gerente e o administrador: toque no aviso “Novo pedido de delivery” ou, no celular, em “Delivery” no “Mais”. O caixa aceita, manda sair e confirma a entrega, e no computador escolhe o entregador enquanto o pedido anda; cancelar é do gerente e do administrador.",
         ],
-        dica: "Antes de fechar, confira na tela “Delivery”, aba “Pedidos”, se ficou pedido sem entregar: ele não aparece na conta das comandas em aberto.",
+        dica: "Antes de fechar, confira na tela “Delivery”, aba “Pedidos”, se ficou pedido sem entregar: ele não aparece na conta das comandas em aberto. O pedido agendado que ainda não começou também não trava o fechamento.",
       },
       {
         titulo: "Contar e fechar",

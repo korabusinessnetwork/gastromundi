@@ -1,0 +1,92 @@
+/* A folha de QR Codes (rodada 301). Só existe no papel: na tela fica escondida. As
+   cores são preto e branco de propósito, e não as do estabelecimento: contraste é o que
+   faz a câmera ler. O QR Code tem 5,6 cm, que se lê a mais de meio metro. */
+.folha-qr {
+  display: none;
+}
+
+/* Com nome, e nunca um @page solto: este arquivo continua carregado depois que a tela sai,
+   e o solto mudaria o papel de tudo que o computador imprimisse até recarregar. O cupom
+   fiscal, que usa o papel da impressora de 80 mm, sairia em A4 (paginaDeImpressaoGuard). */
+@page folha-qr {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+@media print {
+  /* A página do app não rola e tem a altura da tela: na impressão ela precisa crescer,
+     senão só a primeira folha sai. */
+  html.imprimindo-qr,
+  html.imprimindo-qr > body {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+
+  html.imprimindo-qr > body > *:not(.folha-qr) {
+    display: none;
+  }
+
+  /* A regra de impressão do cupom fiscal esconde tudo que não é cupom. */
+  html.imprimindo-qr > body > .folha-qr,
+  html.imprimindo-qr > body > .folha-qr * {
+    visibility: visible;
+  }
+
+  html.imprimindo-qr > body > .folha-qr {
+    page: folha-qr;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    color: #000;
+    font-family: Arial, Helvetica, sans-serif;
+  }
+
+  /* A linha tracejada é por onde recortar. */
+  .folha-qr__cartao {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    height: 92mm;
+    padding: 4mm;
+    border: 1px dashed #999;
+    text-align: center;
+    break-inside: avoid;
+  }
+
+  .folha-qr__nome {
+    max-width: 100%;
+    max-height: 10mm;
+    overflow: hidden;
+    font-size: 12pt;
+    line-height: 1.2;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  .folha-qr__mesa {
+    max-width: 100%;
+    font-size: 21pt;
+    line-height: 1.1;
+    font-weight: 800;
+    overflow-wrap: anywhere;
+  }
+
+  .folha-qr__codigo {
+    flex: none;
+    width: 56mm;
+    height: 56mm;
+    image-rendering: pixelated;
+  }
+
+  .folha-qr__ajuda {
+    font-size: 9pt;
+    line-height: 1.25;
+  }
+
+  .folha-qr__ajuda strong {
+    display: block;
+    font-size: 11pt;
+  }
+}

@@ -7,6 +7,7 @@ import {
 } from "react-icons/lu";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
 import SeloContaPedida from "@/features/contaPedida/componentes/SeloContaPedida";
+import MesasChamando from "@/features/qrNaMesa/componentes/MesasChamando";
 import "./ComandasTab.css";
 
 /**
@@ -91,6 +92,8 @@ export default function ComandasTab({
   total,
   onVerMais,
   barraEsperas,
+  chamados = [],
+  onAtenderMesa,
 }) {
   const comAtividade = comandas.filter((c) => c.estado !== "vazia").length;
   const buscaVazia = busca && comandas.length === 0;
@@ -111,6 +114,8 @@ export default function ComandasTab({
           Voltar
         </button>
       </header>
+
+      <MesasChamando chamados={chamados} onAtender={onAtenderMesa} />
 
       <label className="comandas-tab__busca">
         <LuSearch aria-hidden="true" />

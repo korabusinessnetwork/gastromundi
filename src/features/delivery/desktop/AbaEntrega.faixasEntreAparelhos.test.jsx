@@ -10,6 +10,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 
 vi.mock("@/lib/supabase", async () => {
   const { createMockSupabase } = await import("@/test/mockSupabase");
@@ -36,12 +37,14 @@ beforeEach(() => {
 
 async function abrir() {
   render(
-    <AbaEntrega
-      isAdmin
-      tenant={{ id: "t1" }}
-      currentUser={{ username: "dono", name: "Dono", role: "admin" }}
-      aviso={aviso}
-    />,
+    <MemoryRouter>
+      <AbaEntrega
+        isAdmin
+        tenant={{ id: "t1" }}
+        currentUser={{ username: "dono", name: "Dono", role: "admin" }}
+        aviso={aviso}
+      />
+    </MemoryRouter>,
   );
   await screen.findByPlaceholderText("Bairro");
 }

@@ -28,8 +28,9 @@ correção.
      gravado;
    - o Pagamento dos entregadores (`calcularFechamento` e `idsAPagarDoEntregador`, em `entregadores.js`)
      ignora a retirada, inclusive a antiga com entregador: não conta e não é marcada como paga junto;
-   - **o banco recusa** (migration `20270414_retirada_sem_entregador.sql`): o corpo de
-     `delivery_pedido_so_operacao` ganha uma segunda conferência, que recusa o login do app pondo ou trocando
+   - **o banco recusa** (migration `20270430_retirada_sem_entregador.sql`, que nasceu como 20270414 e passou
+     para depois da 20270420 da main na integração): o corpo de `delivery_pedido_so_operacao` ganha mais uma
+     conferência, que recusa o login do app pondo ou trocando
      entregador ou valor da corrida num pedido de retirada, com "Pedido de retirada não tem entregador: o
      cliente busca no balcão." (`check_violation`).
 3. **(menor) Histórico de ações legível.** A linha da troca de etapa mostrava o código `delivery:status`. A
@@ -206,12 +207,13 @@ pagamento) e manual dos relatórios (filtro Delivery e a linha "Fora destas cont
 ## 7. Ordem segura de publicação
 1. Publicar o app desta rodada (merge e deploy). Ele já esconde o seletor na retirada e já ignora a retirada
    no Pagamento; funciona com o banco de antes.
-2. Depois, aplicar `supabase/migrations/20270414_retirada_sem_entregador.sql` no SQL Editor (o dono). Ela não
-   pede a tabela, então pode ir no horário de operação.
+2. Depois, aplicar `supabase/migrations/20270430_retirada_sem_entregador.sql` no SQL Editor (o dono), sempre
+   depois da 20270420 (agendar pedido, da main): antes dela, a 20270430 para no começo sem mudar nada. Ela
+   não pede a tabela, então pode ir no horário de operação.
 3. Conferir só lendo: `SELECT pg_get_functiondef('public.delivery_pedido_so_operacao()'::regprocedure)` mostra
    a frase "Pedido de retirada não tem entregador"; a consulta de leitura do cabeçalho da migration conta as
    retiradas antigas com entregador.
-4. Para voltar atrás: reaplicar o CREATE OR REPLACE FUNCTION da 20270207.
+4. Para voltar atrás: reaplicar o CREATE OR REPLACE FUNCTION da 20270420.
 
 As migrations 20270412 e 20270413, da base, não foram tocadas e seguem pendentes em produção.
 
@@ -297,7 +299,7 @@ tema em 280 e 240 px; por isso o grupo divide só o espaço que sobra.
   confirmação de cancelar cabe no cartão e o cardápio diz quando só a gerência pode mudar. No Relatório, a
   aba Delivery deixa de fora o pedido com a venda cancelada no caixa, e o Histórico de ações mostra o
   delivery pelo nome, com filtro próprio."
-- **A migration 20270414** fica para o dono aplicar, depois do deploy.
+- **A migration 20270414** (hoje 20270430) fica para o dono aplicar, depois do deploy.
 
 ## Ajuste 1 da revisão
 A revisão independente da rodada 298 pediu um ponto obrigatório e três menores. Os quatro foram conferidos

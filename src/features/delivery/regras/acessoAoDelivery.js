@@ -107,7 +107,7 @@ export function pedidoTemEntregador(pedido) {
  * O caixa escolhe quem leva enquanto o pedido anda; no pedido entregue, ou com
  * a corrida já paga ao entregador, a troca mexe no pagamento dele e fica com a
  * gerência. No pedido cancelado ninguém troca, e na retirada também não: ela não
- * tem entregador (rodada 298; o banco recusa desde a 20270414).
+ * tem entregador (rodada 298; o banco recusa desde a 20270430).
  *
  * @param {ReturnType<typeof acessoAoDelivery>|null|undefined} acesso
  * @param {{ status?: string, tipo_entrega?: string|null, entregador_pago_em?: string|null }|null|undefined} pedido

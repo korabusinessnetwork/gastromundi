@@ -163,3 +163,39 @@ describe("DesempenhoReport, faturamento por forma de pagamento com formas estran
     expect(linhas).toEqual([["Dinheiro", "R$ 200,00"], ...FORMAS_ESTRANHAS.map(({ nome }) => [nome, "R$ 20,00"])]);
   });
 });
+
+// Rodada 310 (TD078): o banco manda os mais vendidos já desempatados (migration
+// 20270428), e a tabela mostra a lista na ordem dela, sem ordenar de novo. O mesmo
+// produto pode vir em duas linhas, uma por nome (produto renomeado), e o item sem
+// produto não tem código: trocar de período mostra a lista nova inteira, sem linha
+// repetida, fora de ordem ou da lista anterior (a tabela some enquanto carrega).
+// As listas falsas abaixo fogem de propósito da ordem que o banco mandaria (por
+// exemplo, "Bolo novo" antes de "Suco" com a mesma receita): se a tela reordenasse,
+// o teste pegaria. Integração da rodada 310, menor da revisão.
+describe("DesempenhoReport, mais vendidos na ordem do banco", () => {
+  const nomes = () => [...document.querySelectorAll(".tabela-produtos__nome")].map((e) => e.textContent);
+  const comTop = (top_produtos) => ({ data: { ...RESUMO_PADRAO, top_produtos }, error: null });
+
+  it("mostra a lista na ordem do banco e, trocando de período, segue a lista nova", async () => {
+    const user = userEvent.setup();
+    mockSupabase.current.setRpcResult("relatorio_vendas", comTop([
+      { produto_id: 1, nome: "Suco", unidades: 6, receita: 60 },
+      { produto_id: 7, nome: "Bolo velho", unidades: 2, receita: 40 },
+      { produto_id: 7, nome: "Bolo novo", unidades: 2, receita: 40 },
+      { produto_id: null, nome: "Avulso", unidades: 1, receita: 30 },
+    ]));
+    mockSupabase.current.setTableResult("config", { data: { key: "fichas_tecnicas", value: [] }, error: null });
+
+    render(<DesempenhoReport />);
+    await waitFor(() => expect(nomes()).toEqual(["Suco", "Bolo velho", "Bolo novo", "Avulso"]));
+
+    mockSupabase.current.setRpcResult("relatorio_vendas", comTop([
+      { produto_id: 7, nome: "Bolo novo", unidades: 3, receita: 60 },
+      { produto_id: 1, nome: "Suco", unidades: 6, receita: 60 },
+      { produto_id: 7, nome: "Bolo velho", unidades: 1, receita: 20 },
+      { produto_id: 3, nome: "Pastel", unidades: 1, receita: 5 },
+    ]));
+    await user.click(screen.getByRole("button", { name: "30 dias" }));
+    await waitFor(() => expect(nomes()).toEqual(["Bolo novo", "Suco", "Bolo velho", "Pastel"]));
+  });
+});

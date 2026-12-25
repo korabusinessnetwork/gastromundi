@@ -1,9 +1,12 @@
 import { useCallback } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import MODULOS from "@/constants/modulos";
 import { useSessao } from "@/context/AppContext";
 import { acessoAoDelivery } from "@/features/delivery/regras/acessoAoDelivery";
 import { CentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { useMontarCentralPedidosDelivery } from "@/features/delivery/hooks/useMontarCentralPedidosDelivery";
+import { podeComecarAgendado } from "@/features/delivery/regras/agendamento";
+import AvisoDeAgendados from "./AvisoDeAgendados";
 import AvisoPedidosDelivery from "./AvisoPedidosDelivery";
 
 const ROTA_DELIVERY = "/app/delivery";
@@ -25,15 +28,29 @@ function ehDoPalm(caminho) {
  * (regras/acessoAoDelivery.js, rodada 291): o cargo que o banco deixa ler o
  * pedido (caixa, gerente e administrador) e o módulo Delivery no plano. Antes
  * pedia a permissão de produtos, e o caixa, que confirma a entrega, nunca
- * ouvia o pedido novo. Para os outros é transparente. A árvore de baixo nunca é remontada quando o acesso
- * muda (a carga do estabelecimento chega depois do primeiro desenho), porque o
- * provedor está sempre lá; só o valor dele muda.
+ * ouvia o pedido novo. Para os outros é transparente.
+ *
+ * O pedido agendado (rodada 300 da main, specs/agendar-pedido-com-a-loja-fechada.md)
+ * só vira comanda quando alguém toca em Começar o preparo, e a hora de começar
+ * chega pela central, com o mesmo som do pedido novo. A main nasceu com a regra
+ * antiga, em que o Caixa padrão não abria o Delivery, e deu a ele só o aviso da
+ * hora (AvisoDeAgendados). Com a regra da rodada 291, quem começa o agendado
+ * (CARGOS_QUE_COMECAM) já lê os pedidos e ouve a central inteira; o aviso só dos
+ * agendados fica para um cargo que comece e não leia, o que hoje não existe. Ele
+ * vem antes da tela porque, encolhido, é uma faixa que a empurra para baixo em vez
+ * de cobrir o cabeçalho dela.
+ *
+ * A árvore de baixo nunca é remontada quando o acesso muda (a carga do
+ * estabelecimento chega depois do primeiro desenho), porque o provedor está
+ * sempre lá, e ela, no mesmo lugar; só o valor dele muda.
  */
 export default function ProvedorPedidosDelivery({ children }) {
-  const { currentUser, moduloHabilitado } = useSessao();
+  const { currentUser, moduloHabilitado, tenant } = useSessao();
   const navigate = useNavigate();
   const location = useLocation();
   const ativo = acessoAoDelivery(currentUser, moduloHabilitado).verPedidos;
+  const temDelivery = Boolean(moduloHabilitado?.(MODULOS.DELIVERY));
+  const soOsAgendados = temDelivery && !ativo && podeComecarAgendado(currentUser);
 
   const caminho = location.pathname;
   const aoAbrirPedido = useCallback(() => {
@@ -49,6 +66,7 @@ export default function ProvedorPedidosDelivery({ children }) {
 
   return (
     <CentralPedidosDelivery.Provider value={ativo ? central : null}>
+      {soOsAgendados && <AvisoDeAgendados key={currentUser.id} operador={currentUser.username} loja={tenant} />}
       {children}
       {ativo && <AvisoPedidosDelivery central={central} />}
     </CentralPedidosDelivery.Provider>

@@ -3,24 +3,44 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AG. Agendar pedido com a loja fechada e QR Code na mesa (rodadas 300 e 301)
+
+1. **Publicar o app** (PR e merge). Ele funciona igual antes das duas migrations: as chaves novas aparecem travadas, dizendo que
+   a atualização ainda não terminou.
+2. **Consultas só de leitura** antes: vigia sem diferença, as funções que as duas migrations recriam iguais às da última
+   definição, e quais lojas já abriram o caixa alguma vez (chave `caixa_aberto` em `config`), porque sem isso o QR Code não chama.
+3. **Aplicar, depois do deploy:** `20270420_agendar_pedido_do_delivery` e `20270421_qr_code_na_mesa`, nesta ordem. As duas desistem
+   sem mudar nada se a tabela estiver ocupada, e podem ser repetidas. Depois, `npm run tipos:banco`.
+4. **Recarregar os caixas, os computadores do delivery e os celulares** antes de ligar qualquer uma das duas.
+5. **Agendar:** ligar em Delivery, Entrega e taxas, com o horário automático preenchido. Desligar antes de feriado.
+6. **QR Code:** ligar em Configurações, Mesas, de preferência alguns dias depois de publicar: quem já abriu o cardápio online antes
+   pode cair no login na primeira leitura, até o celular se atualizar.
+7. **Decidir depois:** o cliente poder fazer o pedido pela mesa (quem confirma antes da cozinha?), limite de pedidos por horário,
+   agendar com a loja aberta, e marcar os dias em que a loja não abre.
+
 ## AF. Quem foi desligado não muda preço nem fiscal, e a venda falsa não atrapalha o caixa (rodadas 290 da TD072 e 291)
 
-1. **Publicar o app** (PR e merge). Ele funciona igual antes das duas migrations.
-2. **Consultas só de leitura:** as duas de specs/so-gestao-ativa-muda-cardapio-e-fiscal.md, seção 9 (quem ficaria sem gravar), e a de
+1. **[feito em 2026-12-24, PR #339]** **Publicar o app** (PR e merge). Ele funciona igual antes das duas migrations.
+2. **[feito: as três limpas, ninguém fica sem gravar e nenhuma venda inválida]** **Consultas só de leitura:** as duas de specs/so-gestao-ativa-muda-cardapio-e-fiscal.md, seção 9 (quem ficaria sem gravar), e a de
    specs/forma-de-pagamento-estranha.md, seção 10 (vendas com valor ou código inválido).
-3. **Aplicar, com o caixa parado:** `20270331_so_gestao_ativa_muda_cardapio_e_fiscal` e `20270411_venda_sem_valor_invalido`. As duas
+3. **[feito em 2026-12-24, com a sua autorização, e conferido]** **Aplicar, com o caixa parado:** `20270331_so_gestao_ativa_muda_cardapio_e_fiscal` e `20270411_venda_sem_valor_invalido`. As duas
    desistem sem mudar nada se a tabela estiver ocupada, e podem ser repetidas.
 4. **Decidir (TD081):** a tela deixa liberar o Cadastro de Produtos para caixa e garçom, e o banco nunca aceitou. Recomendo a tela
    parar de oferecer.
 5. **Quando o PR 316 (nota fiscal) for juntado:** o cenário 120 dele simula a gestão sem cadastro e vai cair. Trocar teste.como
    por teste.como_em_dia nas chamadas de caixa, gerente e admin com loja.
 
+## AF. O ranking dos mais vendidos não pula mais (rodada 310, TD078, 2026-12-25)
+
+1. **Aplicar a `20270428_relatorio_vendas_desempate`.** Não depende do app e não trava venda. Conferido só lendo
+   antes: os corpos de `relatorio_vendas` e `jarvas_retrato_do_negocio` na produção são os que ela espera.
+
 ## AE. As vendas leem o login uma vez por consulta (rodada 290, TD059, 2026-12-24)
 
-1. **Aplicar a `20270405_vendas_rls_sem_custo_por_linha`**, de preferência fora do horário de movimento. Ela não depende
+1. **[feito em 2026-12-24, com a sua autorização, conferido só lendo]** **Aplicar a `20270405_vendas_rls_sem_custo_por_linha`**, de preferência fora do horário de movimento. Ela não depende
    do app. Conferido só lendo antes, no Postgres 17 da produção: as 23 regras das três tabelas como ela espera. Se uma
    consulta longa estiver usando as tabelas, ela desiste em 2 s sem mudar nada e pode ser repetida.
-2. **Decisão:** uma rodada para as outras tabelas com o mesmo padrão (TD077: lançamentos, comandas canceladas,
+2. **[decidido em 2026-12-25: juntar na TD072; recado mandado à sessão que cuida dela]** **Decisão:** uma rodada para as outras tabelas com o mesmo padrão (TD077: lançamentos, comandas canceladas,
    fechamentos e movimentos do caixa).
 
 ## AD. Quem pode o quê e o pedido em espera do celular (rodadas 280 e 281, 2026-12-24)

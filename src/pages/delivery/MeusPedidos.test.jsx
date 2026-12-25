@@ -12,7 +12,7 @@ vi.mock("@/lib/supabase", async () => {
   return { supabase: createMockSupabase() };
 });
 
-import MeusPedidos, { rotuloAtualizacao } from "./MeusPedidos";
+import MeusPedidos, { rotuloAtualizacao, situacaoDoPedido } from "./MeusPedidos";
 
 const MIN = 60 * 1000;
 
@@ -122,5 +122,36 @@ describe("MeusPedidos, atualização por baixo", () => {
     expect(screen.getByText(/Não conseguimos atualizar agora/)).toBeInTheDocument();
     expect(screen.getByText("Atualizado há 3 min")).toBeInTheDocument();
     expect(screen.getByText("Pedido 260730-001")).toBeInTheDocument();
+  });
+});
+
+describe("MeusPedidos, o pedido agendado (rodada 300)", () => {
+  // Marcado para daqui a exatamente um dia, no relógio de uma loja três horas
+  // atrás do UTC, como o servidor manda.
+  const em = new Date(Date.now() + 24 * 60 * MIN);
+  const naLoja = new Date(em.getTime() - 180 * MIN).toISOString();
+  const agendado = { dia: naLoja.slice(0, 10), hora: naLoja.slice(11, 16), em: em.toISOString() };
+  const AGENDADO = { ...PEDIDO, status: "agendado", agendado };
+  const madrugada = Number(agendado.hora.slice(0, 2)) < 5 ? " da madrugada" : "";
+
+  it("diz que está agendado e para quando, e a trilha começa no Agendado", () => {
+    abrir({ pedidos: [AGENDADO] });
+    expect(screen.getByText(`Para amanhã, ${agendado.hora}${madrugada}`)).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Situação: Agendado" })).toBeInTheDocument();
+    expect(screen.queryByText("Pedido recebido")).toBeNull();
+    expect(situacaoDoPedido(AGENDADO)).toMatchObject({ indice: 0, rotulo: "Agendado", cancelado: false });
+  });
+
+  it("em preparo, continua dizendo para quando é", () => {
+    abrir({ pedidos: [{ ...AGENDADO, status: "em_preparo" }] });
+    expect(situacaoDoPedido({ ...AGENDADO, status: "em_preparo" })).toMatchObject({ indice: 1, rotulo: "Em preparo" });
+    expect(screen.getByText(/^Para amanhã, /)).toBeInTheDocument();
+  });
+
+  it("entregue ou cancelado, o horário não importa mais; e o pedido de sempre fica como sempre", () => {
+    abrir({ pedidos: [{ ...AGENDADO, status: "cancelado" }, { ...AGENDADO, numero: "2", status: "entregue" }, { ...PEDIDO, numero: "3", agendado: null }] });
+    expect(screen.queryByText(/^Para /)).toBeNull();
+    expect(situacaoDoPedido({ ...PEDIDO, agendado: null }).etapas[0].cliente).toBe("Pedido recebido");
+    expect(situacaoDoPedido({ ...AGENDADO, tipo_entrega: "retirada" }).etapas.map((e) => e.cliente)).toEqual(["Agendado", "Em preparo", "Pronto para retirar", "Retirado"]);
   });
 });

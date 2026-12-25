@@ -1,0 +1,186 @@
+/* O aviso da hora de começar para quem não abre o Delivery (AvisoDeAgendados.jsx).
+   O lugar, o ícone e o X são os do aviso de pedido (AvisoPedidosDelivery.css);
+   aqui fica o cartão com a lista. Cor sempre pela variável --gm-* (decisão 023). */
+.aviso-agendados {
+  overflow: hidden;
+  border-radius: 14px;
+  border: 2px solid var(--gm-accent, #473ca8);
+  background: var(--gm-card, #1b1930);
+  color: var(--gm-text, #fff);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+}
+
+.aviso-agendados__topo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding-left: 14px;
+  border-bottom: 1px solid var(--gm-border, rgba(255, 255, 255, 0.15));
+}
+.aviso-agendados__topo .aviso-delivery__fechar {
+  align-self: stretch;
+}
+.aviso-agendados__titulo {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 0;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+/* Muitos pedidos rolam aqui dentro: o aviso nunca toma a tela inteira. */
+.aviso-agendados__lista {
+  max-height: min(56vh, 460px);
+  margin: 0;
+  padding: 0 14px;
+  overflow-y: auto;
+  list-style: none;
+}
+.aviso-agendados__pedido {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+}
+.aviso-agendados__pedido + .aviso-agendados__pedido {
+  border-top: 1px solid var(--gm-border, rgba(255, 255, 255, 0.15));
+}
+.aviso-agendados__quem {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* Encolhido: uma faixa no fluxo da página, antes da tela, que a empurra para baixo.
+   Não é fixa nem flutua, então não cobre nada: por cima dela só passam as janelas
+   abertas e os avisos que somem sozinhos. A tela desconta a altura dela e continua terminando no fim do aparelho,
+   com o cabeçalho e o rodapé à vista. O desconto de toda tela com a altura da janela
+   é cobrado em src/lib/avisoPorCimaDaTelaGuard.test.js. */
+:root {
+  --faixa-agendados: calc(44px + env(safe-area-inset-top, 0px));
+}
+.aviso-agendados__faixa {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: var(--faixa-agendados);
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top, 0px) 16px 0;
+  border: none;
+  background: var(--gm-accent, #473ca8);
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.aviso-agendados__faixa:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+.aviso-agendados__faixa-icone {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.aviso-agendados__faixa-texto {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* O computador: a casca do app e o menu lateral, que têm a altura da tela. */
+.aviso-agendados__faixa ~ .desktop-layout {
+  height: calc(100dvh - var(--faixa-agendados));
+}
+.aviso-agendados__faixa ~ .desktop-layout .desktop-layout__painel > .sidebar {
+  height: calc(100dvh - var(--faixa-agendados));
+}
+/* As telas de dentro da casca com a altura da janela escrita nelas mesmas. A Frente de
+   Caixa não está aqui porque acompanha a casca (height: 100%). */
+.aviso-agendados__faixa ~ .desktop-layout .sem-acesso {
+  min-height: calc(100vh - var(--faixa-agendados));
+}
+/* O que rola por dentro, na altura que sobra da janela. */
+.aviso-agendados__faixa ~ .desktop-layout .botao-painel__painel {
+  max-height: calc(100vh - 110px - var(--faixa-agendados));
+}
+.aviso-agendados__faixa ~ .desktop-layout .mesas-admin__mapa {
+  max-height: calc(100vh - 280px - var(--faixa-agendados));
+}
+.aviso-agendados__faixa ~ .desktop-layout .layout-comanda__preview-moldura {
+  max-height: max(260px, calc(100vh - 280px - var(--faixa-agendados)));
+}
+/* O celular: a casca, o aviso de sem internet e o aviso de caixa fechado. */
+.aviso-agendados__faixa ~ .mobile-page {
+  height: calc(100dvh - var(--faixa-agendados));
+}
+.aviso-agendados__faixa ~ .mobile-page .mobile-page__offline-pill {
+  top: calc(var(--faixa-agendados) + 10px);
+}
+.aviso-agendados__faixa ~ .guarda {
+  top: var(--faixa-agendados);
+}
+/* O próximo pedido abre o aviso abaixo da faixa que já estava na tela. */
+.aviso-agendados__faixa ~ .aviso-delivery {
+  top: calc(var(--faixa-agendados) + 8px);
+}
+
+/* O recado que só se lê some sozinho e deixa o toque passar, como o aviso
+   passageiro do celular (Toast.css). O que tem botão recebe o toque e tem o X. */
+.aviso-agendados__recados {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 32vh;
+  overflow-y: auto;
+}
+.aviso-delivery > .aviso-agendados__recados {
+  pointer-events: none;
+}
+.aviso-agendados__recado {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  border-radius: 14px;
+  border: 2px solid var(--gm-green, #1f9d61);
+  background: var(--gm-card, #1b1930);
+  color: var(--gm-text, #fff);
+  overflow: hidden;
+}
+.aviso-agendados__recado--erro {
+  border-color: var(--gm-red, #d64545);
+}
+.aviso-agendados__recado--com-acao {
+  pointer-events: auto;
+}
+.aviso-agendados__recado-texto {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 14px;
+  font-weight: 700;
+}
+.aviso-agendados__avisar {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  background: var(--gm-accent, #473ca8);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+.aviso-agendados__avisar svg {
+  width: 20px;
+  height: 20px;
+}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   LuArrowLeft,
+  LuBellRing,
   LuBike,
   LuChevronDown,
   LuChevronRight,
@@ -35,9 +36,14 @@ import { carregarConfigDelivery } from "@/features/delivery/dados/admin";
 import { listarEntregadores } from "@/features/delivery/dados/entregadores";
 import { usePedidosDelivery } from "@/features/delivery/hooks/usePedidosDelivery";
 import { useAvancarPedidoDelivery } from "@/features/delivery/hooks/useAvancarPedidoDelivery";
+import { useComecoSemResposta } from "@/features/delivery/hooks/useComecoSemResposta";
 import { usePainelDePedidosAberto } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { focoRecente } from "@/features/delivery/regras/focoDoPedido";
 import { acessoAoDelivery } from "@/features/delivery/regras/acessoAoDelivery";
+import { STATUS_AGENDADO, agendadosParaComecar, diaEHoraDoPedido, ordenarPorHorario, textoDoHorario } from "@/features/delivery/regras/agendamento";
+import ComecarPreparo from "@/features/delivery/componentes/ComecarPreparo";
+import HorarioAgendado from "@/features/delivery/componentes/HorarioAgendado";
+import { hojeLocalISO } from "@/utils/datas";
 import "../modulos.css";
 import "./DeliveryModulo.css";
 
@@ -67,6 +73,7 @@ const PRONTO_PARA_RETIRAR = "pronto_para_retirar";
 const CHIPS = ["recebido", "em_preparo", "saiu_entrega", PRONTO_PARA_RETIRAR, "entregue"];
 
 const ROTULOS_CHIP = {
+  agendado: "Agendados",
   recebido: "Recebidos",
   em_preparo: "Em preparo",
   saiu_entrega: "Saiu p/ entrega",
@@ -130,7 +137,8 @@ function classeBadge(status) {
 
 function pedidosDoDia(pedidos) {
   const hoje = new Date().toDateString();
-  return pedidos.filter((p) => new Date(p.created_at).toDateString() === hoje).length;
+  // O agendado conta no dia em que começar (rodada 300).
+  return pedidos.filter((p) => p.status !== STATUS_AGENDADO && new Date(p.created_at).toDateString() === hoje).length;
 }
 
 export default function DeliveryModulo({ onVoltar }) {
@@ -173,7 +181,7 @@ export default function DeliveryModulo({ onVoltar }) {
     return () => { vivo = false; };
   }, []);
 
-  const [filtro, setFiltro] = useState(STATUS_FLUXO[0]);
+  const [filtroEscolhido, setFiltro] = useState(STATUS_FLUXO[0]);
   // Toque no aviso ou na notificação do sistema: mostra a etapa em que o
   // pedido está. Só o toque de agora há pouco; o foco de um toque de horas
   // atrás fica guardado na central e não pode mudar o filtro de quem abre o
@@ -183,7 +191,7 @@ export default function DeliveryModulo({ onVoltar }) {
   // lista para saber o tipo.
   const tipoDoFoco = foco ? (pedidosBrutos ?? []).find((p) => String(p?.id) === String(foco.id))?.tipo_entrega : undefined;
   useEffect(() => {
-    if (focoRecente(foco) && STATUS_FLUXO.includes(foco.status)) {
+    if (focoRecente(foco) && [STATUS_AGENDADO, ...STATUS_FLUXO].includes(foco.status)) {
       setFiltro(chipDoPedido({ status: foco.status, tipo_entrega: tipoDoFoco }));
     }
   }, [foco, tipoDoFoco]);
@@ -214,7 +222,7 @@ export default function DeliveryModulo({ onVoltar }) {
   }, []);
 
   const porStatus = useMemo(() => {
-    const grupos = { recebido: [], em_preparo: [], saiu_entrega: [], [PRONTO_PARA_RETIRAR]: [], entregue: [] };
+    const grupos = { agendado: [], recebido: [], em_preparo: [], saiu_entrega: [], [PRONTO_PARA_RETIRAR]: [], entregue: [] };
     for (const pedido of pedidos) {
       const chip = chipDoPedido(pedido);
       grupos[grupos[chip] ? chip : "recebido"].push(pedido);
@@ -228,13 +236,22 @@ export default function DeliveryModulo({ onVoltar }) {
     grupos.saiu_entrega.sort(porCriacao);
     grupos[PRONTO_PARA_RETIRAR].sort(porCriacao);
     grupos.entregue.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    grupos.agendado = ordenarPorHorario(grupos.agendado);
     return grupos;
   }, [pedidos]);
 
+  // A etapa Agendados só existe quando há algum: a loja que não agenda vê a tela
+  // de sempre, e começado o último a lista volta para os Recebidos (rodada 300
+  // da main). O chip da retirada pronta só aparece na loja que aceita retirada,
+  // ou quando há pedido nele, ou quando é o escolhido (rodada 291).
+  const chipsVisiveis = [
+    ...(porStatus.agendado.length > 0 ? [STATUS_AGENDADO] : []),
+    ...CHIPS.filter(
+      (c) => c !== PRONTO_PARA_RETIRAR || permiteRetirada || porStatus[c].length > 0 || filtroEscolhido === c,
+    ),
+  ];
+  const filtro = chipsVisiveis.includes(filtroEscolhido) ? filtroEscolhido : STATUS_FLUXO[0];
   const lista = porStatus[filtro] ?? [];
-  const chipsVisiveis = CHIPS.filter(
-    (c) => c !== PRONTO_PARA_RETIRAR || permiteRetirada || porStatus[c].length > 0 || filtro === c,
-  );
 
   const emRota = porStatus.saiu_entrega.length;
   const hoje = pedidosDoDia(pedidos);
@@ -268,6 +285,35 @@ export default function DeliveryModulo({ onVoltar }) {
     await recarregar();
   };
 
+  const dizerQueComecou = (pedido) => setMensagem({ tipo: "ok", texto: `Pedido #${pedido.numero}: em preparo, foi para a cozinha.` });
+  const { anotarFalha, tirarDuvida, jaConfirmado, cancelarDaqui } = useComecoSemResposta({
+    pedidos,
+    aoConfirmar: dizerQueComecou,
+    aoSaberCancelado: (pedido) => setMensagem({ tipo: "erro", texto: `O pedido #${pedido.numero} foi cancelado.` }),
+  });
+
+  // O botão do agendado (ComecarPreparo) já falou com o banco. Se o toque anterior
+  // daqui ficou sem resposta, foi ele que começou, e não outro aparelho.
+  const aoComecar = async (pedido, { jaComecou }) => {
+    // A releitura chegou antes desta resposta, e o recado certo já está na tela.
+    if (jaComecou && jaConfirmado(pedido)) return;
+    if (!tirarDuvida(pedido) && jaComecou) {
+      setMensagem({ tipo: "ok", texto: `O pedido #${pedido.numero} já tinha sido começado em outro aparelho.` });
+    } else {
+      dizerQueComecou(pedido);
+    }
+    await recarregar();
+  };
+
+  // Falhou: pode ser que outro aparelho tenha cancelado e o tempo real tenha
+  // perdido a mudança. Reler tira daqui o cartão que não vale mais.
+  const aoFalharAoComecar = async (pedido, texto, error) => {
+    if (jaConfirmado(pedido)) return;
+    anotarFalha(pedido, error);
+    setMensagem({ tipo: "erro", texto });
+    await recarregar();
+  };
+
   const pedirCancelar = (pedido) => setConfirmandoCancelarId(pedido.id);
   const voltarCancelar = () => setConfirmandoCancelarId(null);
 
@@ -275,11 +321,13 @@ export default function DeliveryModulo({ onVoltar }) {
     if (processando[pedido.id]) return;
     setProcessando((prev) => ({ ...prev, [pedido.id]: true }));
     setMensagem(null);
-    const { error } = await cancelarPedido(pedido, currentUser);
+    const { error } = await cancelarDaqui(pedido, () => cancelarPedido(pedido, currentUser));
     setProcessando((prev) => ({ ...prev, [pedido.id]: false }));
     setConfirmandoCancelarId(null);
     if (error) {
       setMensagem({ tipo: "erro", texto: mensagemFalhaNaTroca(error, "Não foi possível cancelar o pedido. Toque para tentar de novo.") });
+      // A resposta pode ter se perdido com o pedido cancelado: a releitura diz.
+      await recarregar();
       return;
     }
     setMensagem({ tipo: "ok", texto: `Pedido #${pedido.numero} cancelado.` });
@@ -348,6 +396,11 @@ export default function DeliveryModulo({ onVoltar }) {
               onClick={() => setFiltro(status)}
             >
               {ROTULOS_CHIP[status]}
+              {/* Uma etapa de cada vez na tela: a hora de começar não pode passar
+                  calada com os Recebidos na frente. */}
+              {status === STATUS_AGENDADO && agendadosParaComecar(porStatus.agendado).length > 0 ? (
+                <LuBellRing className="delivery-modulo__chamando" role="img" aria-label="Hora de começar" />
+              ) : null}
               <span className="mod-chip__contador">{porStatus[status].length}</span>
             </button>
           ))}
@@ -434,6 +487,9 @@ export default function DeliveryModulo({ onVoltar }) {
                   onPedirCancelar={() => pedirCancelar(pedido)}
                   onConfirmarCancelar={() => confirmarCancelar(pedido)}
                   onVoltarCancelar={voltarCancelar}
+                  operador={currentUser?.username}
+                  onComecou={(r) => aoComecar(pedido, r)}
+                  onErroAoComecar={(texto, error) => aoFalharAoComecar(pedido, texto, error)}
                 />
               ))}
             </div>
@@ -469,6 +525,9 @@ function CartaoPedido({
   onPedirCancelar,
   onConfirmarCancelar,
   onVoltarCancelar,
+  operador,
+  onComecou,
+  onErroAoComecar,
 }) {
   const corClasse = classeCorStatus(pedido.status);
   const acaoLabel = podeAvancar ? rotuloAcao(pedido.status, pedido.tipo_entrega) : null;
@@ -480,7 +539,12 @@ function CartaoPedido({
   const zap = linkWhatsAppDoPedido(pedido, loja, itensInfo?.dados ?? []);
   // Cancelar é da gerência (regras/acessoAoDelivery.js).
   const podeCancelarPedido = podeCancelarNoCargo && podeCancelar(pedido.status);
-  const temAcoes = Boolean(acaoLabel) || Boolean(zap) || podeCancelarPedido;
+  const agendado = pedido.status === STATUS_AGENDADO;
+  // Começa o agendado quem anda com o pedido: o caixa, o gerente e o
+  // administrador, os mesmos que o banco deixa começar (CARGOS_QUE_COMECAM).
+  const comecar = agendado && podeAvancar;
+  const marcado = agendado || pedido.status === "entregue" ? "" : textoDoHorario(diaEHoraDoPedido(pedido), hojeLocalISO());
+  const temAcoes = comecar || Boolean(acaoLabel) || Boolean(zap) || podeCancelarPedido;
 
   return (
     <article className={`mod-cartao mod-cartao--${corClasse}`}>
@@ -494,8 +558,11 @@ function CartaoPedido({
           <span className="mod-cartao__titulo">
             #{pedido.numero} · {pedido.cliente_nome || "Cliente"}
           </span>
-          <span className="mod-cartao__sub">{tempoDecorrido(pedido.created_at)}</span>
+          {!agendado && <span className="mod-cartao__sub">{tempoDecorrido(pedido.created_at)}</span>}
         </div>
+
+        {agendado ? <HorarioAgendado pedido={pedido} /> : null}
+        {marcado ? <p className="delivery-modulo__marcado">Marcado para {marcado}</p> : null}
 
         {endereco ? <p className="delivery-modulo__endereco">{endereco}</p> : null}
 
@@ -546,6 +613,9 @@ function CartaoPedido({
 
       {temAcoes ? (
         <div className="delivery-modulo__acoes">
+          {comecar ? (
+            <ComecarPreparo pedido={pedido} operador={operador} podeCancelar={podeCancelarPedido} onComecou={onComecou} onErro={onErroAoComecar} />
+          ) : null}
           {acaoLabel ? (
             <button
               type="button"

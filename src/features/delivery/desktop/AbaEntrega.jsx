@@ -8,6 +8,7 @@ import {
 } from "@/features/delivery/deliveryAdmin";
 import { useCampoWhatsappDaLoja } from "@/features/delivery/hooks/useCampoWhatsappDaLoja";
 import MapaRaioEntrega from "./MapaRaioEntrega";
+import AgendamentoDaLoja from "./AgendamentoDaLoja";
 import { geocodificarEndereco, sugerirEnderecos } from "@/features/delivery/delivery";
 import { comUid } from "@/lib/uidLista";
 import "./AbaEntrega.css";
@@ -64,6 +65,8 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
   // simplesmente não abria.
   const [erroConfig, setErroConfig] = useState("");
   const [tentativa, setTentativa] = useState(0);
+  // O banco ainda sem a coluna do agendamento (antes da 20270420).
+  const [semAgendamento, setSemAgendamento] = useState(false);
 
   // WhatsApp da loja (rodada 250): o número do botão "Falar com a loja no
   // WhatsApp" do cardápio online. O campo guarda só os dígitos e mostra com a
@@ -90,7 +93,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
     let ativo = true;
     (async () => {
       setCarregando(true);
-      const { data, error, semWhatsappDaLoja: semColuna } = await carregarConfigDelivery();
+      const { data, error, semWhatsappDaLoja: semColuna, semAgendamento: semAgenda } = await carregarConfigDelivery();
       if (!ativo) return;
       setCarregando(false);
       if (error) {
@@ -103,6 +106,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
       ultimoSalvo.current = cfg;
       setConfig({ ...cfg, faixas_taxa: comUid(cfg.faixas_taxa ?? []) });
       setEnderecoOrigem(cfg.endereco_origem || "");
+      setSemAgendamento(!!semAgenda);
       carregarWhatsapp(cfg, { semWhatsappDaLoja: semColuna });
       setModoTaxa(temFaixasKm(cfg.faixas_taxa) ? "km" : "area");
     })();
@@ -423,6 +427,15 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
           </div>
         )}
       </div>
+
+      {/* Agendar pedido com a loja fechada */}
+      <AgendamentoDaLoja
+        config={config}
+        readOnly={readOnly}
+        podeConfigurar={Boolean(currentUser?.permissions?.configuracoes)}
+        semColuna={semAgendamento}
+        onSalvar={salvar}
+      />
 
       {/* Confirmação no WhatsApp ao aceitar o pedido */}
       <div className="delivery-view__retirada">

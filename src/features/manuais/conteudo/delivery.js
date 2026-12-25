@@ -8,8 +8,8 @@
  * BotaoReimprimirPedido, AbaFechamento, AbaCardapio, CardProduto,
  * ModalProduto, ModalImportar, AbaComplementos, GrupoEditor,
  * SeletorProdutoComplemento, AbaEntregadores, EquipeEntregadores,
- * EntregadorLinha, FechamentoEntregadores, AbaEntrega e, nas Configurações,
- * DeliveryTab. Os status e botões do pedido vêm de deliveryPedidos.
+ * EntregadorLinha, FechamentoEntregadores, AbaEntrega, AgendamentoDaLoja,
+ * ComecarPreparo e, nas Configurações, DeliveryTab. Os status e botões do pedido vêm de deliveryPedidos.
  */
 
 const DELIVERY = { rotulo: "Delivery", rota: "/app/delivery" };
@@ -102,7 +102,7 @@ export const MANUAIS = [
       {
         titulo: "Andar com o pedido",
         passos: [
-          "Os pedidos ficam em colunas: “Novo pedido”, “Em preparo”, “Saiu para entrega”, “Pronto para retirar”, “Entregue” e “Cancelado”.",
+          "Os pedidos ficam em colunas: “Novo pedido”, “Em preparo”, “Saiu para entrega”, “Pronto para retirar”, “Entregue” e “Cancelado”. Quem recebe pedido agendado vê antes a coluna “Agendados”.",
           "No pedido novo, toque em “Aceitar e preparar”.",
           "Quando o pedido sair, toque em “Saiu para entrega”.",
           "Na entrega, toque em “Confirmar entrega”. A venda é registrada nessa hora.",
@@ -125,6 +125,42 @@ export const MANUAIS = [
           "Pedido já entregue não se cancela por aqui.",
         ],
         dica: "O Caixa, o Gerente e o Administrador andam com o pedido e escolhem o entregador. Cancelar é do Gerente e do Administrador.",
+      },
+    ],
+  },
+  {
+    id: "delivery-agendar-com-a-loja-fechada",
+    area: "delivery",
+    titulo: "Receber pedidos agendados com a loja fechada",
+    resumo: "O cliente que entra no cardápio online com a loja fechada escolhe o dia e o horário. O pedido só vai para a cozinha quando você tocar em Começar o preparo.",
+    modulo: "delivery",
+    tela: DELIVERY,
+    secoes: [
+      {
+        titulo: "Ligar",
+        passos: [
+          "Primeiro deixe o horário pronto: em “Configurações”, aba “Delivery”, ligue “Abrir e fechar automaticamente” e preencha os dias e os horários. É de lá que saem os horários que o cliente escolhe.",
+          "Na tela “Delivery”, aba “Entrega e taxas”, ligue “Agendar com a loja fechada”.",
+          "Escolha “Até quando o cliente pode agendar?”: hoje e amanhã, até 3 dias ou até 7 dias.",
+        ],
+        dica: "Vai fechar num feriado? Desligue a chave antes, para ninguém agendar para esse dia. Os pedidos já agendados continuam valendo.",
+      },
+      {
+        titulo: "O que o cliente vê",
+        passos: [
+          "Com o horário automático, o cardápio fechado sempre diz quando abre, mesmo com a chave desligada.",
+          "Com a chave ligada, o cliente monta a sacola, escolhe o dia e o horário e confirma. O pagamento é na entrega ou na retirada, como nos outros pedidos.",
+          "Cada celular pode ter até 3 pedidos agendados esperando. Para marcar mais, o cliente fala com você.",
+        ],
+      },
+      {
+        titulo: "Na hora de preparar",
+        passos: [
+          "O pedido espera na coluna “Agendados”, com o dia e a hora grandes, e não vai para a cozinha nem imprime.",
+          "Quando chega a hora, o sistema avisa com som, em qualquer tela. Toque em “Começar o preparo”: o pedido vai para a cozinha e segue como os outros.",
+          "Se um item acabou depois do pedido, a tela diz qual e mostra o telefone do cliente. Combine com ele antes ou toque em “Começar mesmo assim”.",
+        ],
+        dica: "Deixe o sistema aberto em pelo menos um aparelho, com o login do caixa ou da gerência: é ele que avisa. Quem está no caixa e não abre o Delivery também recebe o aviso, com o botão ali mesmo.",
       },
     ],
   },

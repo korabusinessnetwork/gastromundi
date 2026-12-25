@@ -955,6 +955,16 @@
   outline: 3px solid var(--gm-accent);
   outline-offset: 2px;
 }
+/* O agendado que ninguém começou na hora: fica assim até alguém agir. */
+.delivery-view__pedido--atrasado {
+  border-color: var(--gm-red);
+  border-left-width: 6px;
+}
+/* Depois de começar, o cartão continua dizendo para quando o pedido é. */
+.delivery-view__pedido-marcado {
+  color: var(--gm-text);
+  font-weight: 700;
+}
 .delivery-view__pedido-topo {
   display: flex;
   align-items: center;

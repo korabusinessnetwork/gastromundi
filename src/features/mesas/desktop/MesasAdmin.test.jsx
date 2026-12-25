@@ -19,6 +19,10 @@ vi.mock("@/features/mesas/dados/mesas", () => ({
   salvarLayoutMesas: vi.fn(() => Promise.resolve({ error: null })),
 }));
 
+vi.mock("@/features/qrNaMesa/desktop/QrNaMesaPainel", () => ({
+  default: ({ onVoltar }) => <div>painel do QR Code<button onClick={onVoltar}>voltar</button></div>,
+}));
+
 import { criarMesa, excluirMesa } from "@/features/mesas/dados/mesas";
 import MesasAdmin from "./MesasAdmin";
 
@@ -85,5 +89,23 @@ describe("MesasAdmin", () => {
     await clicar(screen.getByRole("button", { name: "Sim, remover" }));
     expect(excluirMesa).toHaveBeenCalledWith("1");
     expect(screen.queryByTitle("Remover")).toBeNull();
+  });
+});
+
+// Rodada 301: o QR Code na mesa mora na área de Mesas.
+describe("QR Code na mesa", () => {
+  it("abre pelo cabeçalho e volta para o mapa, sem perder o que foi arrastado", async () => {
+    await montar();
+    await clicar(screen.getByRole("button", { name: "QR Code na mesa" }));
+    expect(await screen.findByText("painel do QR Code")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Editar mesa 1" })).toBeNull();
+    await clicar(screen.getByRole("button", { name: "voltar" }));
+    expect(screen.getByRole("button", { name: "Editar mesa 1" })).toBeInTheDocument();
+  });
+
+  it("excluir a mesa avisa que o QR Code dela para", async () => {
+    await montar();
+    await clicar(screen.getByTitle("Remover"));
+    expect(screen.getByText(/Se ela tem QR Code, o impresso para de funcionar/)).toBeInTheDocument();
   });
 });

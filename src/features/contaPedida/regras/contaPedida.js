@@ -132,6 +132,16 @@ export function quandoPediu(pedido, agora = Date.now()) {
   return comAHora("Conta pedida", pedido.pedido_em, agora);
 }
 
+/** O pedido veio do celular do cliente, pelo QR Code da mesa (rodada 301), e não da equipe. */
+export function pedidaPeloCliente(pedido) {
+  return pedido?.origem === "cliente";
+}
+
+/** "Bruno avisou o caixa", ou quem foi de verdade quando ninguém da equipe avisou. */
+export function quemPediu(pedido, daEquipe) {
+  return pedidaPeloCliente(pedido) ? "O cliente pediu pelo celular" : `${pedido.pedido_por} ${daEquipe}`;
+}
+
 const DESFECHOS = { entregue: "Conta entregue", cancelado: "Pedido de conta cancelado" };
 
 /** "Conta entregue às 21:16". null quando não há o que dizer à pessoa. */

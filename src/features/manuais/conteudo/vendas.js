@@ -197,6 +197,15 @@ export const MANUAIS = [
         dica: "Ao fechar a comanda, o pedido de conta some sozinho.",
       },
       {
+        titulo: "Quando a mesa chama pelo QR Code",
+        passos: [
+          "A mesa que chamou o garçom ou pediu a conta aparece no alto das comandas e em destaque na aba “Mapa”, com há quanto tempo espera.",
+          "Toque em “Já vou”. O destaque sai de todos os aparelhos, e o cliente vê que o chamado foi visto.",
+          "Se ninguém responder em cinco minutos, o cliente pode chamar outra vez, e aparece “Chamou de novo”.",
+        ],
+        dica: "Na mesa com uma comanda só, a conta pedida pelo cliente marca a comanda, como a pedida pelo garçom. Com mais de uma, confira na mesa de qual comanda é.",
+      },
+      {
         titulo: "Ir para o pagamento",
         passos: [
           "Com a comanda aberta, toque em “Finalizar comanda”, embaixo do pedido.",
