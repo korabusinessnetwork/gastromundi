@@ -29,9 +29,10 @@ import DocumentoProtegido from "@/components/shared/DocumentoProtegido";
  * campo, como o DocumentoProtegido já mostra.
  *
  * Rodada 313: nome e telefone em branco travam o Salvar e a tela diz por quê,
- * embaixo do campo. O banco também recusa, para quem não é da gerência, apagar o
- * contato de quem tem fiado em aberto (GMK02); a recusa dele aparece com a frase
- * dele, e o texto técnico vira a frase geral.
+ * embaixo do campo; o nome sem nenhuma letra nem algarismo também (ajuste da
+ * revisão), com o mesmo critério do banco. O banco recusa, para quem não é da
+ * gerência, deixar qualquer cliente sem nome ou com telefone inválido (GMK02);
+ * a recusa dele aparece com a frase dele, e o texto técnico vira a frase geral.
  */
 export default function ClienteEdicao({ cliente, usuario, podeVerDocumento = false, onClose, onSalvo }) {
   const cpfProtegido = Boolean(cliente.documento) && cliente.documento_tipo !== "cnpj";

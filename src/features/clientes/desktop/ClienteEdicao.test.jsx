@@ -4,10 +4,11 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 /**
- * Rodada 313 (decisão do dono de 2026-12-26): o cliente com fiado em aberto não
- * perde o nome nem o telefone pela edição comum. O banco recusa (GMK02, 20270426)
- * quando quem grava não é da gerência; a tela previne antes, dizendo por quê, e
- * quando o banco recusa mostra a frase dele, nunca o texto técnico.
+ * Rodada 313 (decisões do dono de 2026-12-26): o cliente não fica sem nome nem
+ * com telefone inválido pela edição comum. O banco recusa (GMK02, 20270426)
+ * quando quem grava não é da gerência, para qualquer cliente desde o ajuste da
+ * revisão ("Fechar para todos"); a tela previne antes, dizendo por quê, e quando
+ * o banco recusa mostra a frase dele, nunca o texto técnico.
  */
 
 vi.mock("@/context/AppContext", async () => {
@@ -27,7 +28,7 @@ import { setAppMock } from "@/test/mockApp";
 import ClienteEdicao from "./ClienteEdicao";
 
 const QUEM_DEVE = { id: "c1", nome: "João Silva", telefone: "11977776666", documento: null, documento_tipo: null, endereco: "Rua A, 1", observacoes: null, data_nascimento: null };
-const FRASE_FIADO = "Este cliente tem fiado em aberto. Só o gerente ou o administrador pode apagar o nome ou o telefone dele.";
+const FRASE_CONTATO = "Só o gerente ou o administrador pode deixar o cliente sem nome ou com um telefone inválido.";
 
 let onSalvo;
 beforeEach(() => {
@@ -72,6 +73,30 @@ describe("ClienteEdicao, nome e telefone não ficam em branco", () => {
     expect(screen.getByText("O telefone não pode ficar em branco. É o contato para cobrar o fiado e para o delivery.")).toBeInTheDocument();
   });
 
+  // Ajuste da revisão: o nome feito de caracteres que o trim não tira (o espaço
+  // do braile, por exemplo) ou só de pontuação deixava o Salvar livre, e o banco
+  // recusava depois. Agora o Salvar trava e a tela diz o que falta.
+  it("nome sem nenhuma letra nem algarismo trava o Salvar e diz o que falta", async () => {
+    const user = userEvent.setup();
+    abrir();
+    const nome = screen.getByPlaceholderText("Nome do cliente");
+    await user.clear(nome);
+    await user.type(nome, "\u2800");
+
+    expect(salvar()).toBeDisabled();
+    expect(screen.getByText("O nome precisa ter pelo menos uma letra ou um número.")).toBeInTheDocument();
+
+    await user.clear(nome);
+    await user.type(nome, "...");
+    expect(salvar()).toBeDisabled();
+    expect(screen.getByText("O nome precisa ter pelo menos uma letra ou um número.")).toBeInTheDocument();
+
+    await user.clear(nome);
+    await user.type(nome, "Ó");
+    expect(salvar()).toBeEnabled();
+    expect(screen.queryByText("O nome precisa ter pelo menos uma letra ou um número.")).not.toBeInTheDocument();
+  });
+
   it("trocar o nome por outro, para corrigir a grafia, continua salvando", async () => {
     const user = userEvent.setup();
     mockSupabase.current.setTableResult("clientes", { data: { ...QUEM_DEVE, nome: "João da Silva" }, error: null });
@@ -88,16 +113,16 @@ describe("ClienteEdicao, nome e telefone não ficam em branco", () => {
 });
 
 describe("ClienteEdicao, a recusa do banco", () => {
-  it("o banco recusa pelo fiado em aberto: a tela mostra a frase dele, e a edição não fecha", async () => {
+  it("o banco recusa o contato apagado: a tela mostra a frase dele, e a edição não fecha", async () => {
     const user = userEvent.setup();
-    mockSupabase.current.setTableError("clientes", { code: "GMK02", message: FRASE_FIADO });
+    mockSupabase.current.setTableError("clientes", { code: "GMK02", message: FRASE_CONTATO });
     abrir();
     const nome = screen.getByPlaceholderText("Nome do cliente");
     await user.clear(nome);
     await user.type(nome, "J");
     await user.click(salvar());
 
-    expect(await screen.findByText(FRASE_FIADO)).toBeInTheDocument();
+    expect(await screen.findByText(FRASE_CONTATO)).toBeInTheDocument();
     expect(onSalvo).not.toHaveBeenCalled();
   });
 

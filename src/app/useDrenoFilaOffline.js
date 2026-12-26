@@ -143,10 +143,19 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
   // uma venda que já entrou, recusada porque o cliente foi excluído enquanto ela
   // esperava (GMK03), vai de novo, com o mesmo id, sem o cliente: o dinheiro foi
   // recebido e a receita não precisa dele. O fiado recusado segue como antes.
+  // Ajuste da revisão: a segunda gravação confere a sessão de novo, com a mesma
+  // pergunta do continuar() da passada, porque a primeira esperou o banco. Com a
+  // sessão trocada, devolve a recusa da primeira: a passada vê a sessão trocada
+  // e para ali, sem gravar e sem descartar, e a receita sobe no próximo login.
   const reenviarLancamento = async (op) => {
+    const sessao = sessaoRef.current;
+    const tenant = tenantIdRef.current;
     const resposta = await criarLancamento(op.dados, op.usuario);
     const semCliente = receitaSemOClienteExcluido(op.dados, resposta?.error);
-    return semCliente ? criarLancamento(semCliente, op.usuario) : resposta;
+    if (!semCliente) return resposta;
+    const mesmaSessao = montadoRef.current && sessao !== null && sessaoRef.current === sessao
+      && tenantIdRef.current === tenant && tokenLocalDoEstabelecimento(tenant);
+    return mesmaSessao ? criarLancamento(semCliente, op.usuario) : resposta;
   };
 
   // Reemissão da NFC-e de uma venda cuja primeira tentativa nem chegou ao

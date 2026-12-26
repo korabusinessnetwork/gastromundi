@@ -1,8 +1,8 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270426 · Cliente com fiado não perde o nome nem o telefone, e cliente
---            excluído não recebe venda nem fiado.
+-- 20270426 · O contato do cliente só a gerência apaga, e cliente excluído
+--            não recebe venda nem fiado.
 -- Rodada 313 (duas decisões do dono de 2026-12-26, as duas com a resposta
--- recomendada).
+-- recomendada, e a terceira no ajuste da revisão: "Fechar para todos").
 --
 -- O DEFEITO
 -- (a) A regra clientes_update_operacional (20270117) deixa o caixa, e o garçom
@@ -18,31 +18,33 @@
 --     telefone. Provado no cenário de banco 197.
 --
 -- O CONSERTO
--- (a) Gatilho clientes_quem_deve_mantem_contato (AFTER UPDATE OF nome,
+-- (a) Gatilho clientes_contato_so_gerencia_apaga (AFTER UPDATE OF nome,
 --     telefone em clientes). Para quem grava pelo app e não é gerência ativa no
---     cadastro, recusa (GMK02) o UPDATE que deixa o nome em branco (vazio ou só
---     espaços, os invisíveis junto) ou o telefone sem os dez algarismos de DDD e
---     número, quando o cliente tem fiado em aberto: receita prevista ou vencida,
---     do estabelecimento dele, a mesma conta da tela e da exclusão. Trocar o nome
---     por outro, corrigir o telefone e editar o resto continuam. Sem fiado em
---     aberto, todos editam como antes. A gerência continua podendo apagar.
---     SECURITY DEFINER para ler o fiado, que a RLS de lancamentos esconde do
---     caixa. Por isso decide quem grava pelo token (auth.role()), como
---     venda_so_cancelamento: dentro de SECURITY DEFINER, current_user é sempre
---     o dono. O servidor e o dono do banco seguem livres (correção
---     administrativa). A exclusão tem a trava dela (clientes_exclusao_protegida,
---     um gatilho BEFORE, que roda antes deste) e não passa por esta.
---     A recusa diz à caixa que o cliente deve: a decisão do dono pede que a tela
---     avise por quê, e a mesma resposta já sairia de uma tentativa de apagar.
---     AFTER, e não BEFORE (ajuste 1 da revisão): o BEFORE respondia antes da
+--     cadastro, recusa (GMK02) o UPDATE que deixa QUALQUER cliente com o nome
+--     sem nenhuma letra nem algarismo (o vazio, os espaços, os invisíveis de
+--     qualquer faixa, a pontuação sozinha) ou com o telefone fora da regra de
+--     telefoneValido (src/lib/telefone.js), a mesma da tela. Trocar o nome por
+--     outro, corrigir o telefone e editar o resto continuam. A gerência continua
+--     podendo apagar. Só conta o valor que muda de verdade.
+--     Ajuste da revisão (decisão do dono, "Fechar para todos"): a primeira
+--     versão recusava só para o cliente com fiado em aberto, e a resposta
+--     diferente dizia à caixa quem deve. Pela API, o pedido que pede uma linha de
+--     volta e altera duas é desfeito pelo PostgREST (PGRST116), e a caixa
+--     descobria quem deve sem mudar nada: GMK02 se ele devia, PGRST116 se não.
+--     Agora a resposta é a mesma para qualquer cliente, e o gatilho nem lê o
+--     fiado. Por isso não precisa mais de SECURITY DEFINER. Decide quem grava
+--     pelo token (auth.role()), como venda_so_cancelamento: o servidor e o dono
+--     do banco seguem livres (correção administrativa). A exclusão tem a trava
+--     dela (clientes_exclusao_protegida, um gatilho BEFORE) e não passa por esta.
+--     AFTER, e não BEFORE (ajuste 1 da revisão): a recusa só aparece depois da
 --     regra de acesso (WITH CHECK) e das regras da tabela (CHECK, NOT NULL), e a
---     tentativa que nunca gravaria, por um desses motivos ou junto com um
---     cliente excluído, dizia à caixa quem deve sem mudar nada. O AFTER roda
---     depois de tudo isso, no fim da instrução: a recusa só aparece quando a
---     gravação teria dado certo, e a exceção desfaz a instrução inteira do mesmo
---     jeito.
--- (b) Gatilho vendas_so_de_cliente_ativo e lancamentos_so_de_cliente_ativo
---     (BEFORE INSERT OR UPDATE OF cliente_id, tenant_id), os dois lugares onde a
+--     exceção desfaz a instrução inteira do mesmo jeito.
+--     O nome conta as letras e os algarismos pela classificação do banco, e a
+--     migration começa conferindo que o banco reconhece letras acentuadas como
+--     letras: sem isso, nada é aplicado.
+-- (b) Gatilho vendas_so_de_cliente_ativo (BEFORE INSERT OR UPDATE OF
+--     cliente_id, tenant_id) e lancamentos_so_de_cliente_ativo (o mesmo, mais
+--     status, valor e tipo), os dois lugares onde a
 --     venda e o fiado prendem o cliente. Recusa (GMK03) o cliente excluído, por
 --     qualquer caminho de gravação: a função de venda do app, o INSERT direto, o
 --     lançamento manual, a troca de cliente do lançamento, o dono do banco.
@@ -58,6 +60,12 @@
 --     'ja_existia'; o UPDATE que não muda o cliente nem o estabelecimento passa,
 --     então a venda antiga de quem foi excluído continua podendo ser cancelada e
 --     o fiado antigo, recebido. O SET NULL da chave estrangeira também passa.
+--     Ajuste da revisão: no lançamento, o gatilho também olha o status, o valor
+--     e o tipo, e o UPDATE que volta a pôr o cliente excluído devendo é recusado
+--     (GMK03), mesmo sem trocar o cliente: reabrir o que já fechou (recebido,
+--     cancelado ou pago de volta a previsto ou vencido) e aumentar a conta a
+--     receber em aberto. Receber, cancelar, baixar, marcar como vencido e
+--     diminuir continuam.
 --
 -- A FILA SEM INTERNET
 -- A venda guardada sem internet com um cliente que foi excluído nesse meio
@@ -75,26 +83,40 @@
 --
 -- ORDEM DE PUBLICAÇÃO: o app desta rodada primeiro, esta migration logo depois.
 -- O app novo já trata as duas recusas (a frase do banco na edição do cliente e
--- no fechamento da conta, o motivo próprio na fila) e, sem a migration, nada
--- muda para ele. Na ordem inversa, o app antigo mostra a frase do banco na
--- edição (ele mostrava a mensagem do erro) e, no fechamento da conta, a frase
--- genérica de falha, sem perder nada.
+-- no fechamento da conta, o motivo próprio na fila), trava o Salvar com o mesmo
+-- critério de nome e de telefone e, sem a migration, nada muda para ele. Na
+-- ordem inversa, o app antigo mostra a frase do banco na edição (ele mostrava a
+-- mensagem do erro) e, no fechamento da conta, a frase genérica de falha, sem
+-- perder nada.
 --
--- PARA VOLTAR ATRÁS: DROP TRIGGER clientes_quem_deve_mantem_contato ON
+-- PARA VOLTAR ATRÁS: DROP TRIGGER clientes_contato_so_gerencia_apaga ON
 -- public.clientes; DROP TRIGGER vendas_so_de_cliente_ativo ON public.vendas;
 -- DROP TRIGGER lancamentos_so_de_cliente_ativo ON public.lancamentos; DROP
--- FUNCTION clientes_quem_deve_mantem_contato() e
+-- FUNCTION clientes_contato_so_gerencia_apaga() e
 -- venda_e_fiado_so_de_cliente_ativo().
 --
 -- Idempotente: CREATE OR REPLACE, DROP ... IF EXISTS. RODAR MANUALMENTE no SQL
 -- Editor do Supabase, depois do deploy do app.
 -- ══════════════════════════════════════════════════════════════════
 
--- ── 1. O cliente que deve não perde o nome nem o telefone ──────────
-CREATE OR REPLACE FUNCTION public.clientes_quem_deve_mantem_contato()
+-- ── 0. O banco reconhece letras acentuadas como letras ───────────────
+-- A regra do nome em branco (abaixo) conta as letras e os algarismos pela
+-- classificação do próprio banco. Num banco que não reconhecesse "É" como letra,
+-- o nome "Érica" continuaria valendo pelo "rica", mas um nome só de letras
+-- acentuadas ou de outra escrita seria recusado para quem não é da gerência.
+-- Antes de qualquer outra coisa, a conferência: se faltar, nada é aplicado.
+DO $$
+BEGIN
+  IF NOT ('É' ~ '[[:alnum:]]' AND 'é' ~ '[[:alnum:]]' AND 'ç' ~ '[[:alnum:]]' AND 'ã' ~ '[[:alnum:]]' AND 'ô' ~ '[[:alnum:]]') THEN
+    RAISE EXCEPTION 'Este banco não reconhece letras acentuadas como letras, e a regra do nome em branco depende disso. Nada foi aplicado.';
+  END IF;
+END
+$$;
+
+-- ── 1. Só a gerência deixa um cliente sem nome ou com telefone inválido ──
+CREATE OR REPLACE FUNCTION public.clientes_contato_so_gerencia_apaga()
 RETURNS trigger
 LANGUAGE plpgsql
-SECURITY DEFINER
 SET search_path = public, auth, extensions
 AS $$
 BEGIN
@@ -109,48 +131,42 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  -- Só o UPDATE que apaga o nome ou o telefone (sem os dez algarismos de DDD e
-  -- número). Nome apagado é o vazio, ou o feito só de espaços e de caracteres
-  -- que não aparecem na tela: o espaço rígido, o hífen invisível, o juntor de
-  -- grafemas, as marcas de direção, os espaços de largura zero e os juntores
-  -- (U+2000 a U+200F), os separadores e marcas de U+2028 a U+202F e de U+205F a
-  -- U+206F, o espaço ideográfico, os preenchimentos do coreano, os seletores de
-  -- variação e o BOM. O que não muda não conta: o cadastro antigo com telefone
-  -- curto continua editável no resto.
+  -- Só o UPDATE que deixa o nome sem nenhuma letra nem algarismo, ou o telefone
+  -- fora da regra de telefoneValido (src/lib/telefone.js): os algarismos, sem a
+  -- máscara, são DDD de 11 a 99 e um celular de nove começando em 9 ou um fixo
+  -- de oito sem 0 nem 1 na frente. O nome conta as letras de qualquer escrita e
+  -- os algarismos, pela classificação do banco, depois de tirar os quatro
+  -- preenchimentos do coreano (U+115F, U+1160, U+3164 e U+FFA0), que o banco
+  -- conta como letra e não aparecem na tela. Assim o vazio, os espaços, os
+  -- caracteres invisíveis de qualquer faixa e a pontuação sozinha são nome em
+  -- branco, sem lista de caracteres a manter. O que não muda não conta: o
+  -- cadastro antigo com telefone fora da regra continua editável no resto.
   IF NOT (
-       (NEW.nome IS DISTINCT FROM OLD.nome AND regexp_replace(coalesce(NEW.nome, ''), '[[:space:]\u00a0\u00ad\u034f\u061c\u115f\u1160\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0]', '', 'g') = '')
-    OR (NEW.telefone IS DISTINCT FROM OLD.telefone AND length(regexp_replace(coalesce(NEW.telefone, ''), '[^0-9]', '', 'g')) < 10)
+       (NEW.nome IS DISTINCT FROM OLD.nome AND regexp_replace(coalesce(NEW.nome, ''), '[\u115f\u1160\u3164\uffa0]', '', 'g') !~ '[[:alnum:]]')
+    OR (NEW.telefone IS DISTINCT FROM OLD.telefone AND regexp_replace(coalesce(NEW.telefone, ''), '[^0-9]', '', 'g') !~ '^(1[1-9]|[2-9][0-9])(9[0-9]{8}|[2-9][0-9]{7})$')
   ) THEN
     RETURN NULL;
   END IF;
 
-  -- O cargo pelo cadastro de quem grava, agora, e não pelo token. O fiado em
-  -- aberto é o da tela e o da exclusão: receita prevista ou vencida do cliente,
-  -- no estabelecimento dele.
-  IF public.gestao_ativa_no_cadastro() IS NOT TRUE AND EXISTS (
-    SELECT 1
-      FROM public.lancamentos l
-     WHERE l.tenant_id = OLD.tenant_id
-       AND l.cliente_id = OLD.id
-       AND l.tipo = 'receita'
-       AND l.status IN ('previsto', 'vencido')
-  ) THEN
-    RAISE EXCEPTION 'Este cliente tem fiado em aberto. Só o gerente ou o administrador pode apagar o nome ou o telefone dele.'
+  -- O cargo pelo cadastro de quem grava, agora, e não pelo token. A resposta
+  -- não depende do cliente: o gatilho nem olha o fiado.
+  IF public.gestao_ativa_no_cadastro() IS NOT TRUE THEN
+    RAISE EXCEPTION 'Só o gerente ou o administrador pode deixar o cliente sem nome ou com um telefone inválido.'
       USING ERRCODE = 'GMK02';
   END IF;
   RETURN NULL;
 END;
 $$;
 
-COMMENT ON FUNCTION public.clientes_quem_deve_mantem_contato() IS
-  'Gatilho AFTER (20270426): para quem grava pelo app e não é gerência ativa no cadastro, recusa (GMK02) apagar o nome ou o telefone do cliente com fiado em aberto, só depois da regra de acesso e das regras da tabela. Trocar por outro nome ou telefone continua. SECURITY DEFINER para ler o fiado; decide quem grava pelo token.';
+COMMENT ON FUNCTION public.clientes_contato_so_gerencia_apaga() IS
+  'Gatilho AFTER (20270426): para quem grava pelo app e não é gerência ativa no cadastro, recusa (GMK02) deixar qualquer cliente sem nome (nenhuma letra nem algarismo) ou com o telefone fora da regra de telefoneValido, só depois da regra de acesso e das regras da tabela. A resposta não depende do fiado. Decide quem grava pelo token.';
 
-REVOKE ALL ON FUNCTION public.clientes_quem_deve_mantem_contato() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.clientes_contato_so_gerencia_apaga() FROM PUBLIC, anon, authenticated;
 
-DROP TRIGGER IF EXISTS clientes_quem_deve_mantem_contato ON public.clientes;
-CREATE TRIGGER clientes_quem_deve_mantem_contato
+DROP TRIGGER IF EXISTS clientes_contato_so_gerencia_apaga ON public.clientes;
+CREATE TRIGGER clientes_contato_so_gerencia_apaga
   AFTER UPDATE OF nome, telefone ON public.clientes
-  FOR EACH ROW EXECUTE FUNCTION public.clientes_quem_deve_mantem_contato();
+  FOR EACH ROW EXECUTE FUNCTION public.clientes_contato_so_gerencia_apaga();
 
 -- ── 2. Venda e fiado só de cliente ativo, deste estabelecimento ────
 CREATE OR REPLACE FUNCTION public.venda_e_fiado_so_de_cliente_ativo()
@@ -169,10 +185,24 @@ BEGIN
 
   -- O que não muda o cliente nem o estabelecimento passa: o cancelamento da
   -- venda antiga, a baixa do fiado antigo, o SET NULL da chave estrangeira.
+  -- Menos, no lançamento, o que volta a pôr o cliente devendo (ajuste da
+  -- revisão): reabrir o que já fechou (recebido, cancelado ou pago de volta a
+  -- previsto ou vencido) e aumentar a conta a receber em aberto (mais valor, ou
+  -- a despesa em aberto que vira receita). Esses seguem para a conferência do
+  -- cliente, como um fiado novo. O IF de dentro só é lido no lançamento: a venda
+  -- não tem status, valor nem tipo.
   IF TG_OP = 'UPDATE'
      AND NEW.cliente_id IS NOT DISTINCT FROM OLD.cliente_id
      AND NEW.tenant_id IS NOT DISTINCT FROM OLD.tenant_id THEN
-    RETURN NEW;
+    IF TG_TABLE_NAME <> 'lancamentos' THEN
+      RETURN NEW;
+    END IF;
+    IF NOT (
+         (OLD.status IN ('recebido', 'cancelado', 'pago') AND NEW.status IN ('previsto', 'vencido'))
+      OR (NEW.tipo = 'receita' AND NEW.status IN ('previsto', 'vencido') AND (OLD.tipo <> 'receita' OR NEW.valor > OLD.valor))
+    ) THEN
+      RETURN NEW;
+    END IF;
   END IF;
 
   -- A linha que já existe segue para a chave única: o reenvio da fila, o
@@ -217,7 +247,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.venda_e_fiado_so_de_cliente_ativo() IS
-  'Gatilho (20270426) de vendas e lancamentos: recusa (GMK03) venda e fiado novos para cliente excluído, por qualquer caminho, e o cliente de outro estabelecimento (P0002). Trava o cliente antes de ler. A linha que já existe segue para a chave única, e o UPDATE que não muda o cliente passa.';
+  'Gatilho (20270426) de vendas e lancamentos: recusa (GMK03) venda e fiado novos para cliente excluído, por qualquer caminho, e o cliente de outro estabelecimento (P0002). Trava o cliente antes de ler. A linha que já existe segue para a chave única, e o UPDATE que não muda o cliente passa, menos o lançamento reaberto ou aumentado do cliente excluído.';
 
 REVOKE ALL ON FUNCTION public.venda_e_fiado_so_de_cliente_ativo() FROM PUBLIC, anon, authenticated;
 
@@ -228,7 +258,7 @@ CREATE TRIGGER vendas_so_de_cliente_ativo
 
 DROP TRIGGER IF EXISTS lancamentos_so_de_cliente_ativo ON public.lancamentos;
 CREATE TRIGGER lancamentos_so_de_cliente_ativo
-  BEFORE INSERT OR UPDATE OF cliente_id, tenant_id ON public.lancamentos
+  BEFORE INSERT OR UPDATE OF cliente_id, tenant_id, status, valor, tipo ON public.lancamentos
   FOR EACH ROW EXECUTE FUNCTION public.venda_e_fiado_so_de_cliente_ativo();
 
 -- ── Referência do vigia do banco ──────────────────────────────────

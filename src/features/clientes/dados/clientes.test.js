@@ -53,6 +53,19 @@ describe("validarCadastroCliente", () => {
   it("trata espaços em branco como vazio", () => {
     expect(validarCadastroCliente({ nome: "   ", telefone: "11999999999" }).valido).toBe(false);
   });
+
+  // Ajuste da revisão da rodada 313: o banco recusa, para quem não é da gerência,
+  // o nome sem nenhuma letra nem algarismo. O trim não tira o espaço do braile, os
+  // controles nem os preenchimentos do coreano, e a tela deixava salvar.
+  it("o nome sem nenhuma letra nem algarismo não vale, com o mesmo critério do banco", () => {
+    const semLetra = { valido: false, erro: "O nome precisa ter pelo menos uma letra ou um número." };
+    expect(validarCadastroCliente({ nome: "\u2800", telefone: "11999999999" })).toEqual(semLetra);
+    expect(validarCadastroCliente({ nome: "\u200b\u17b4\u180b\ufff0\u0001\u009f", telefone: "11999999999" })).toEqual(semLetra);
+    expect(validarCadastroCliente({ nome: "\u3164\u115f", telefone: "11999999999" })).toEqual(semLetra);
+    expect(validarCadastroCliente({ nome: "...", telefone: "11999999999" })).toEqual(semLetra);
+    expect(validarCadastroCliente({ nome: "Ó", telefone: "11999999999" }).valido).toBe(true);
+    expect(validarCadastroCliente({ nome: "123", telefone: "11999999999" }).valido).toBe(true);
+  });
 });
 
 describe("cadastrarCliente", () => {

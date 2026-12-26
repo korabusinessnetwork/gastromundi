@@ -110,6 +110,31 @@ describe("useFinalizarPagamento, fiado recusado porque o cliente foi excluído",
     });
   });
 
+  // Ajuste da revisão: a segunda gravação saía sem conferir o login de novo. A
+  // primeira esperou o banco, e nesse meio tempo a pessoa pode ter saído e outra
+  // ter entrado, até de outro estabelecimento: a receita iria com o login dela.
+  // Agora a segunda confere, e com o login trocado vai para a fila, já sem o
+  // cliente, como o primeiro passo faz.
+  it("se o login mudou durante a primeira gravação, a receita sem o cliente vai para a fila, sem gravar com o login novo", async () => {
+    let comQuemPediu = true;
+    criarLancamentoMock.mockImplementationOnce(async () => {
+      comQuemPediu = false; // a caixa saiu enquanto o banco respondia
+      return { data: null, error: { code: "GMK03", message: FRASE } };
+    });
+    const { appMock, finalizarPagamento } = setup();
+    appMock.aindaComQuemPediu.mockImplementation(() => comQuemPediu);
+
+    await finalizarPagamento(comanda, [], { ...payloadFiado, pagamentos: [{ metodo: "pix", valor: 30 }] }, {});
+
+    await waitFor(() => expect(appMock.enfileirarOffline).toHaveBeenCalledTimes(1));
+    expect(criarLancamentoMock).toHaveBeenCalledTimes(1);
+    expect(appMock.enfileirarOffline.mock.calls[0][0]).toEqual({
+      tipo: "insert_lancamento",
+      dados: { ...criarLancamentoMock.mock.calls[0][0], cliente_id: null },
+      usuario: "maria",
+    });
+  });
+
   it("o fiado recusado pelo cliente excluído não é gravado sem o cliente", async () => {
     criarLancamentoMock.mockResolvedValueOnce({ data: null, error: { code: "GMK03", message: FRASE } });
     const { finalizarPagamento } = setup();

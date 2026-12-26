@@ -152,7 +152,7 @@ export const MANUAIS = [
         passos: [
           "Na lista, toque no cliente para abrir a ficha dele.",
           "Toque em “Editar”, mude o que precisar e toque em “Salvar”.",
-          "O “Nome” e o “Telefone” não podem ficar em branco: o “Salvar” fica travado e a tela diz por quê, embaixo do campo. Para corrigir a grafia, troque o nome pelo certo.",
+          "O “Nome” e o “Telefone” não podem ficar em branco, e o nome precisa ter pelo menos uma letra ou um número: o “Salvar” fica travado e a tela diz por quê, embaixo do campo. Para corrigir a grafia, troque o nome pelo certo.",
         ],
         dica: "O nome e o telefone são o que permite cobrar o fiado. Mudou o número do cliente? Troque pelo novo, com DDD.",
       },

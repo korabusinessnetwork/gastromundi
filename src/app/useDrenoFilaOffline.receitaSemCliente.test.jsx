@@ -38,7 +38,7 @@ import { criarFila } from "@/lib/offline/fila";
 import { reportarFalha } from "@/lib/observabilidade";
 import { CLIENTE_EXCLUIDO } from "@/features/clientes/regras/clienteComFiado";
 import { useDrenoFilaOffline } from "./useDrenoFilaOffline";
-import { guardarTokenDeTeste, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
+import { guardarTokenDeTeste, tokenDe, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
 
 const criarStorage = () => {
   const mapa = new Map();
@@ -93,6 +93,26 @@ describe("useDrenoFilaOffline, receita de cliente excluído", () => {
     expect(segunda[0]).toEqual({ ...primeira[0], cliente_id: null });
     expect(segunda[1]).toBe("carla");
     expect(filaTeste.atual.tamanho()).toBe(0);
+    expect(reportarFalha).not.toHaveBeenCalled();
+  });
+
+  // Ajuste da revisão: a segunda gravação saía sem conferir a sessão de novo. Se
+  // outro estabelecimento entrou nesta aba enquanto a primeira esperava o banco,
+  // a receita iria com o login dele. Agora a passada para ali, sem gravar e sem
+  // descartar: a receita fica na fila para o próximo login do estabelecimento dela.
+  it("se a sessão mudou durante a primeira gravação, a segunda não sai e a receita fica na fila", async () => {
+    criarLancamentoMock.mockImplementationOnce(async () => {
+      guardarTokenDeTeste(tokenDe({ tenantId: "66666666-6666-6666-6666-666666666666", cargo: "caixa" }));
+      return { data: null, error: RECUSA };
+    });
+    filaTeste.atual.enfileirar(receita());
+
+    renderHook(() => useDrenoFilaOffline(props()));
+    await act(async () => {});
+
+    expect(criarLancamentoMock).toHaveBeenCalledTimes(1);
+    expect(filaTeste.atual.tamanho()).toBe(1);
+    expect(filaTeste.atual.listar()[0].dados).toMatchObject({ id: "receita-9", cliente_id: "cli-9" });
     expect(reportarFalha).not.toHaveBeenCalled();
   });
 

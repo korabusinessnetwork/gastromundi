@@ -160,7 +160,7 @@ export function useFinalizarPagamento() {
                 valor: valorPagamento, competencia: hoje, status: "recebido",
                 origem: "venda", venda_id: sale.id, cliente_id: clienteId ?? null,
               };
-          const naFila = !aindaComQuemPediu();
+          let naFila = !aindaComQuemPediu();
           let gravar = dados;
           let { error } = naFila ? { error: null } : await criarLancamento(gravar, currentUser?.username);
           // Ajuste 1 da revisão da rodada 313: o cliente foi excluído entre a
@@ -170,7 +170,11 @@ export function useFinalizarPagamento() {
           const semCliente = naFila ? null : receitaSemOClienteExcluido(gravar, error);
           if (semCliente) {
             gravar = semCliente;
-            ({ error } = await criarLancamento(gravar, currentUser?.username));
+            // Ajuste da revisão: a primeira gravação esperou o banco, e a pessoa
+            // pode ter saído nesse meio tempo. Com o login trocado, a receita vai
+            // para a fila, já sem o cliente, como no primeiro passo.
+            naFila = !aindaComQuemPediu();
+            if (!naFila) ({ error } = await criarLancamento(gravar, currentUser?.username));
           }
           // Sem internet a receita não se perde: entra na fila local e é
           // recriada no reenvio. Outros erros seguem fire-and-forget (a

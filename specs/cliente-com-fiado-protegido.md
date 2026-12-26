@@ -1,4 +1,8 @@
-# Cliente com fiado não perde nome nem telefone, e cliente excluído não recebe fiado (rodada 313)
+# Só a gerência apaga o contato do cliente, e cliente excluído não recebe fiado (rodada 313)
+
+> **Ajuste da revisão (2026-12-26):** o dono decidiu "Fechar para todos". A regra (a), que valia só para o cliente
+> com fiado em aberto, vale agora para qualquer cliente, e a resposta não depende do fiado. O texto abaixo está
+> corrigido; a seção "Ajuste da revisão" no fim conta o que mudou e por quê.
 
 ## 1. Escopo
 Duas decisões do dono (2026-12-26), as duas com a resposta recomendada:
@@ -13,19 +17,21 @@ Duas decisões do dono (2026-12-26), as duas com a resposta recomendada:
 A rodada 280 (`specs/tela-e-servidor-concordam.md`, migration 20270330) criou a exclusão pelo banco e registrou os
 dois casos como resíduo. O que entra:
 
-1. **Banco, (a).** Gatilho novo `clientes_quem_deve_mantem_contato` (AFTER UPDATE OF nome, telefone em `clientes`,
-   AFTER desde o ajuste 1 da revisão):
-   para quem grava pelo app e não é gerência ativa no cadastro, recusa (**GMK02**) o UPDATE que deixa o nome em
-   branco (vazio, só espaços, espaços invisíveis) ou o telefone sem os dez algarismos de DDD e número, quando o
-   cliente tem fiado em aberto (receita prevista ou vencida, do estabelecimento dele). Frase: "Este cliente tem fiado
-   em aberto. Só o gerente ou o administrador pode apagar o nome ou o telefone dele."
-2. **Banco, (b).** Gatilhos novos `vendas_so_de_cliente_ativo` e `lancamentos_so_de_cliente_ativo` (BEFORE INSERT OR
-   UPDATE OF cliente_id, tenant_id), os dois lugares onde a venda e o fiado prendem o cliente: recusam (**GMK03**) o
-   cliente excluído, por qualquer caminho de gravação, e o cliente de outro estabelecimento (P0002, a frase do cliente
-   de fora de `excluir_cliente`). Frase: "Este cliente foi excluído do cadastro e não pode receber venda nem fiado.
-   Escolha outro cliente."
+1. **Banco, (a).** Gatilho novo `clientes_contato_so_gerencia_apaga` (AFTER UPDATE OF nome, telefone em `clientes`,
+   AFTER desde o ajuste 1 da revisão; o nome e a regra mudaram no ajuste da revisão):
+   para quem grava pelo app e não é gerência ativa no cadastro, recusa (**GMK02**) o UPDATE que deixa qualquer
+   cliente com o nome sem nenhuma letra nem algarismo (vazio, espaços, invisíveis de qualquer faixa, pontuação
+   sozinha) ou com o telefone fora da regra de `telefoneValido` (`src/lib/telefone.js`), com ou sem fiado. Só conta
+   o valor que muda de verdade. Frase: "Só o gerente ou o administrador pode deixar o cliente sem nome ou com um
+   telefone inválido."
+2. **Banco, (b).** Gatilhos novos `vendas_so_de_cliente_ativo` (BEFORE INSERT OR UPDATE OF cliente_id, tenant_id) e
+   `lancamentos_so_de_cliente_ativo` (o mesmo, mais status, valor e tipo desde o ajuste da revisão), os dois lugares
+   onde a venda e o fiado prendem o cliente: recusam (**GMK03**) o cliente excluído, por qualquer caminho de gravação,
+   o lançamento dele reaberto ou aumentado, e o cliente de outro estabelecimento (P0002, a frase do cliente de fora
+   de `excluir_cliente`). Frase: "Este cliente foi excluído do cadastro e não pode receber venda nem fiado. Escolha
+   outro cliente."
 3. **Edição do cliente.** Nome ou telefone em branco travam o "Salvar" (já travavam) e agora a tela diz por quê,
-   embaixo do campo. A recusa do banco aparece com a frase dele; texto técnico vira "Não foi possível salvar as
+   embaixo do campo; o nome sem letra nem algarismo também (ajuste da revisão), com o critério do banco. A recusa do banco aparece com a frase dele; texto técnico vira "Não foi possível salvar as
    alterações. Tente de novo." (antes ia a mensagem crua, em inglês às vezes).
 4. **Fechamento da conta.** O seletor do fiado já não oferecia cliente excluído (a busca só lista os ativos, conferido).
    Quando o cliente é excluído em outro aparelho com a conta aberta, a recusa aparece com a frase do banco e o cliente
@@ -40,8 +46,9 @@ dois casos como resíduo. O que entra:
    novo" (a resposta seria a mesma).
 7. **Manuais** de clientes (`financeiro.js`) e de vendas guardadas (`caixa.js`).
 
-Por que é intuitivo: o caixa que apaga o nome ou o telefone vê na hora, embaixo do campo, por que o "Salvar" travou,
-antes de qualquer recusa. Se ainda assim o banco recusa (pedido por fora da tela), a frase diz quem pode e por quê. No
+Por que é intuitivo: o caixa que apaga o nome ou o telefone, ou digita um nome sem nenhuma letra, vê na hora,
+embaixo do campo, por que o "Salvar" travou, antes de qualquer recusa; a tela e o banco usam a mesma regra, então a
+recusa do banco não aparece pela tela. Se ainda assim o banco recusa (pedido por fora da tela), a frase diz quem pode e por quê. No
 fechamento da conta, o cliente excluído some da venda e a próxima ação é a óbvia: escolher outro cliente no fiado, ou
 receber de novo nas outras formas. Na fila, a venda guardada diz exatamente o que aconteceu.
 
@@ -57,25 +64,23 @@ receber de novo nas outras formas. Na fila, a venda guardada diz exatamente o qu
 
 ## 3. Decisões
 - **(a) por gatilho irmão, e não estendendo `clientes_exclusao_protegida`.** Estender exigiria recriar a função da
-  20270330, que o guarda dela trava ("nenhuma migration depois desta recria"), e chamar uma pergunta do fiado que
-  responda ao caixa, que a 20270330 recusou de propósito (`cliente_tem_fiado_em_aberto` só responde à gerência). O
-  gatilho novo é **SECURITY DEFINER**, para ler o fiado que a RLS de `lancamentos` esconde do caixa, sem expor função
-  nova a ninguém. Por isso decide quem grava pelo token (`auth.role()`), como `venda_so_cancelamento`, e não por
-  `current_user`, que dentro de SECURITY DEFINER é sempre o dono. O servidor e o dono do banco seguem livres (correção
-  administrativa), como na 20270330.
-- **O que é "apagar".** Nome em branco: vazio ou só espaços, os invisíveis junto (a lista exata está no ajuste 1 da
-  revisão). Telefone apagado: menos de dez algarismos (DDD e número), o que pega o vazio e o "1" que
-  serviria para burlar. Trocar o nome por outro não vazio e o telefone por outro com DDD continua. Só conta a coluna
-  que mudou: o cadastro antigo com telefone curto continua editável no resto.
+  20270330, que o guarda dela trava ("nenhuma migration depois desta recria"). Até o ajuste da revisão, o gatilho era
+  SECURITY DEFINER para ler o fiado que a RLS esconde do caixa; com a regra para todos, ele não lê o fiado e não
+  precisa mais disso. Decide quem grava pelo token (`auth.role()`), como `venda_so_cancelamento`: o servidor e o dono
+  do banco seguem livres (correção administrativa), como na 20270330.
+- **O que é "apagar" (ajuste da revisão).** Nome em branco: sem nenhuma letra nem algarismo, pela classificação do
+  banco (`[[:alnum:]]`), depois de tirar os quatro preenchimentos do coreano, que contam como letra e não aparecem.
+  Telefone apagado: fora da regra de `telefoneValido` (10 ou 11 algarismos, DDD de 11 a 99, celular começando em 9,
+  fixo sem 0 nem 1 na frente). Trocar o nome por outro com letra e o telefone por outro válido continua. Só conta a
+  coluna que mudou: o cadastro antigo com telefone fora da regra continua editável no resto.
 - **O cargo vale pelo cadastro** (`gestao_ativa_no_cadastro()`), como na exclusão: a rebaixada e o desligado com o
   token antigo não apagam; a promovida, com o token de caixa, apaga.
-- **A recusa diz à caixa que o cliente deve.** A 20270330 não deixa a caixa perguntar pelo fiado. A decisão do dono
-  pede que a tela avise por quê, e a mesma resposta sairia de uma tentativa de apagar. O gatilho é AFTER (ajuste 1 da
-  revisão) para a tentativa que o banco recusaria por outro motivo não virar consulta de quem deve; a outra loja nem
-  alcança o cliente. O que ainda sobra pelo PostgREST está em Resíduos.
+- **A recusa não diz à caixa quem deve (ajuste da revisão).** A 20270330 não deixa a caixa perguntar pelo fiado. A
+  primeira versão recusava só para quem devia, e a diferença entre as respostas virava consulta, mesmo com o gatilho
+  AFTER (ajuste 1), pelo PostgREST. Com a regra para todos, a resposta é a mesma para qualquer cliente.
 - **A tela não precisa saber do fiado para prevenir.** A edição já não salvava nome nem telefone em branco para
-  ninguém (`validarCadastroCliente`); faltava dizer por quê. Para a caixa, a ficha nem mostra o fiado (RLS), então a
-  prevenção é a mesma para todos, e o banco cobre o pedido por fora da tela.
+  ninguém (`validarCadastroCliente`); faltava dizer por quê, e (ajuste da revisão) faltava o nome sem letra. A
+  prevenção é a mesma para todos, com a regra do banco, e o banco cobre o pedido por fora da tela.
 - **(b) recusa para todos, e não só para quem grava pelo app.** Nenhum caminho legítimo grava venda ou fiado novos
   para cliente excluído: o delivery não leva `cliente_id`, e a exclusão de estabelecimento pelo Console só apaga (o
   SET NULL da chave estrangeira passa). Recusar também o dono do banco fecha a correção administrativa errada.
@@ -97,7 +102,9 @@ receber de novo nas outras formas. Na fila, a venda guardada diz exatamente o qu
   aparelho, como as outras recusas da fila (rodada 212), com motivo próprio e o aviso "O cliente desta venda foi
   excluído do cadastro enquanto ela esperava para subir, e o sistema não registra venda para cliente excluído. Anote a
   comanda e o total e fale com o suporte." Sem "Tentar de novo". A receita e o fiado dela esperam com ela.
-- **Códigos:** GMK02 e GMK03, na família GMK dos clientes (a GMK01 é o fiado na exclusão).
+- **Códigos:** GMK02 e GMK03, na família GMK dos clientes (a GMK01 é o fiado na exclusão). A GMK02 continua sendo a
+  recusa do contato apagado; como a migration ainda não foi aplicada, o código fica, e só o sentido mudou (antes, o
+  contato de quem deve; agora, o de qualquer cliente).
 - **No fechamento da conta, o cliente sai da venda na recusa**, em vez de só mostrar a frase: no fiado o "Receber"
   trava até escolher outro, e nas outras formas o próximo "Receber" funciona. O id da venda é o mesmo (a primeira
   tentativa não gravou nada).
@@ -117,6 +124,7 @@ Novos:
 
 Alterados:
 - `src/features/clientes/desktop/ClienteEdicao.jsx` (o porquê embaixo do campo e a frase da recusa)
+- `src/features/clientes/dados/clientes.js` (ajuste da revisão: `validarCadastroCliente` recusa o nome sem letra)
 - `src/features/pdv/hooks/useCheckout.js` (a recusa GMK03 tira o cliente da venda)
 - `src/features/pdv/hooks/useFinalizarPagamento.js` (o aviso do fiado recusado; a receita sem o cliente excluído)
 - `src/app/useDrenoFilaOffline.js` (ajuste 1 da revisão: a receita da fila recusada pelo cliente excluído vai sem ele)
@@ -128,18 +136,21 @@ Alterados:
 
 ## 5. Critérios de aceite
 1. A caixa não apaga o nome (vazio, só espaços, espaços invisíveis) nem o telefone (vazio, nulo, sem DDD e número) de
-   quem tem fiado em aberto, nem os dois de uma vez; o vencido também conta; a recusa vem com a frase da tela; ela
+   quem tem fiado em aberto, nem os dois de uma vez; o vencido também; a recusa vem com a frase da tela; ela
    continua editando o resto e trocando o nome e o telefone por outros. Prova: cenário 197, bloco 1. **Visto falhando
    antes**: no banco da `main`, os oito UPDATEs da caixa passaram.
 2. O garçom com Clientes, o mesmo; o garçom sem Clientes nem enxerga o cliente. Prova: cenário 197, bloco 2. **Visto
    falhando antes**: os dois UPDATEs do garçom passaram.
-3. Sem fiado em aberto (nenhum, pago, cancelado), caixa e garçom editam como antes, inclusive apagando. Prova: cenário
-   197, bloco 3.
+3. **(Mudou no ajuste da revisão.)** A regra vale para quem não deve: sem fiado em aberto (nenhum, pago, cancelado),
+   caixa e garçom também não deixam o cliente sem nome nem com telefone inválido, e a resposta é a mesma para quem
+   deve e para quem não deve, lida na mesma execução; eles continuam editando o resto. Prova: cenário 197, bloco 3.
+   **Visto falhando antes**: com a migration do ajuste 1, 16 conferências do bloco caíram (a caixa e o garçom
+   apagaram o contato de quem não deve, e os 12 telefones inválidos da lista passaram).
 4. A gerência ativa no cadastro apaga; a rebaixada, o desligado e o login de outra loja com o token desta não apagam;
    a promovida, com o token antigo, apaga. Prova: cenário 197, bloco 4. **Visto falhando antes**: os três que não
    podiam apagaram.
-5. A outra loja nunca alcança o cliente; na loja dela a regra é a mesma; o fiado de outra loja não trava o cadastro
-   desta. Prova: cenário 197, bloco 5. **Visto falhando antes**: a caixa da loja B apagou o telefone de quem deve lá.
+5. A outra loja nunca alcança o cliente; na loja dela a regra é a mesma. Prova: cenário 197, bloco 5 (a conferência
+   "o fiado de outra loja não trava o cadastro desta" saiu no ajuste da revisão: a regra não olha o fiado). **Visto falhando antes**: a caixa da loja B apagou o telefone de quem deve lá.
 6. O dono do banco apaga (correção administrativa). Prova: cenário 197, bloco 6.
 7. A exclusão da 20270330 continua igual: o gerente exclui, os dados saem, a caixa é recusada com a frase de antes e o
    excluído não muda. Prova: cenário 197, bloco 7, e o cenário 160 inteiro, verde com a migration nova.
@@ -154,13 +165,13 @@ Alterados:
     falhando antes**: a loja B gravou venda e fiado presos a clientes da loja A.
 11. A venda gravada enquanto a exclusão do mesmo cliente termina espera a exclusão e é recusada. Prova: cenário 197,
     bloco 11. **Visto falhando antes**: a venda esperava (a chave estrangeira) e depois entrava presa ao excluído.
-12. A migration tem os dois gatilhos SECURITY DEFINER com search_path fixo, a decisão pelo token em (a) e nenhuma
-    exceção em (b), a guarda `IS NOT TRUE`, a trava antes da leitura, as saídas do reenvio e do UPDATE sem mudança, os
+12. A migration tem os gatilhos com search_path fixo (o de (b) SECURITY DEFINER; o de (a) sem, desde o ajuste da
+    revisão), a decisão pelo token em (a) e nenhuma exceção em (b), a guarda `IS NOT TRUE`, a trava antes da leitura, as saídas do reenvio e do UPDATE sem mudança, os
     REVOKE, as frases iguais às do app, nenhuma policy nem função de venda mexida, nada da 20270330 recriado, e o aceite
     do vigia; o guarda pega cada trava tirada (18 mutações). Prova: `clienteComFiadoProtegidoSqlGuard.test.js`.
     **Visto falhando antes**: o arquivo não carregava (sem as regras) e sem a migration.
 13. A edição do cliente diz por quê embaixo do nome e do telefone em branco; trocar o nome salva; a recusa do banco
-    (fiado em aberto, cliente excluído) aparece com a frase dele; o texto técnico vira a frase geral. Prova:
+    (contato apagado, cliente excluído) aparece com a frase dele; o texto técnico vira a frase geral. Prova:
     `ClienteEdicao.test.jsx` (7) e `clienteComFiado.test.js`. **Visto falhando antes**: quatro testes da tela.
 14. No fechamento da conta, a recusa GMK03 mostra a frase do banco e tira o cliente: no fiado o "Receber" trava e o
     seletor pede outro; no Pix, o próximo "Receber" vai sem cliente, com o mesmo id; outra recusa mantém o cliente.
@@ -172,19 +183,21 @@ Alterados:
 16. A fila guarda a venda recusada pelo cliente excluído com o motivo próprio, e o aviso diz por quê, sem "Tentar de
     novo". Prova: `AvisoVendasGuardadas.clienteExcluido.test.jsx`. **Visto falhando antes**: o motivo saía nulo (a
     venda caía no aviso genérico).
-17. Os manuais dizem o que a tela faz: nome e telefone não ficam em branco, só a gerência apaga o contato de quem
-    deve, o cliente excluído não recebe venda nem fiado, e a venda guardada do cliente excluído. Prova:
+17. Os manuais dizem o que a tela faz: nome e telefone não ficam em branco, o nome precisa de uma letra ou um número
+    (ajuste da revisão), o cliente excluído não recebe venda nem fiado, e a venda guardada do cliente excluído. Prova:
     `conteudoParte1.test.js` e `conteudoParte2.test.js` (as aspas curvas existem no código).
 18. Lint, suíte completa, build e cenários de banco limpos. Prova: seção Resultado.
 
 ## 6. Edge cases
 - **Renomear para "x"**: passa. A decisão é recusar o nome em branco; trocar por outro nome é corrigir a grafia, e a
-  tela não salva nome vazio.
-- **Telefone com máscara e DDI** ("+55 (11) 91970-0102"): conta os algarismos e passa.
-- **Cadastro antigo com telefone curto**: editar o endereço passa, porque o telefone não mudou.
+  tela não salva nome vazio. Renomear para "..." não passa desde o ajuste da revisão: não tem letra nem algarismo.
+- **Telefone com máscara** ("(11) 91970-0102"): conta os algarismos e passa. Com DDI ("+55 (11) 91970-0102") não passa
+  desde o ajuste da revisão, como na tela: são 13 algarismos.
+- **Cadastro antigo com telefone fora da regra**: editar o endereço passa, porque o telefone não mudou (o app manda o
+  telefone igual).
 - **Excluir quem deve**: a trava da exclusão (GMK01) vem antes e continua a mesma; esta não entra.
-- **A corrida entre apagar o telefone e gravar o fiado no mesmo instante**: o UPDATE do cliente e o fiado novo não se
-  travam (Resíduos).
+- **A corrida entre apagar o telefone e gravar o fiado no mesmo instante**: deixou de existir no ajuste da revisão,
+  porque a regra não olha o fiado.
 - **A venda de Pix com o cliente da comanda que foi excluído**: recusada; o próximo "Receber" vai sem cliente. Sem
   internet, ela fica guardada com o motivo.
 - **A venda entra e o cliente é excluído antes do fiado**: a exclusão vê o fiado em aberto só depois que ele entra;
@@ -200,7 +213,10 @@ Alterados:
    acontecem, e o porquê embaixo do campo é só tela.
 2. A migration `20270426_cliente_com_fiado_protegido.sql` no SQL Editor (idempotente, termina no aceite do vigia).
    Antes, só lendo o catálogo, sem dado de cliente nem de venda: conferir que existem `gestao_ativa_no_cadastro()`
-   (20270313), `tenant_atual_id()` e o gatilho `clientes_exclusao_protegida` (20270330).
+   (20270313), `tenant_atual_id()` e o gatilho `clientes_exclusao_protegida` (20270330), e ler a classificação de
+   letras do banco (`SELECT datctype FROM pg_database WHERE datname = current_database();`): com `C` ou `POSIX`, a
+   migration para no primeiro passo, sem aplicar nada (ajuste da revisão), e a decisão volta para o dono; com
+   `C.UTF-8` ou `en_US.UTF-8`, passa.
 3. Na ordem inversa não se perde nada: o app antigo mostra a frase do banco na edição (ele mostrava a mensagem do
    erro), e no fechamento da conta mostra a frase genérica de falha e mantém o cliente; na fila, a venda recusada fica
    guardada com o aviso genérico.
@@ -259,9 +275,10 @@ coreano), U+1680, U+180E (separador de vogal mongol), U+2000 a U+200F (espaços 
 marcas de direção), U+2028 a U+202F (separadores, controles de direção e o espaço estreito), U+205F a U+206F (espaço
 matemático, juntor de palavra, operadores invisíveis e isolamentos de direção), U+3000 (espaço ideográfico), U+3164
 (preenchimento do coreano), U+FE00 a U+FE0F (seletores de variação), U+FEFF (BOM) e U+FFA0 (preenchimento do coreano de
-meia largura). Fica de fora o que está acima de U+FFFF (os caracteres de etiqueta U+E0000 a U+E007F, as marcas
-invisíveis da notação musical) e qualquer caractere que aparece na tela, como um ponto: a decisão do dono já aceita
-trocar o nome por qualquer outro não vazio.
+meia largura). **(Substituído no ajuste da revisão.)** A lista saiu: o nome em branco passou a ser o nome sem
+nenhuma letra nem algarismo, o que pega os invisíveis de qualquer faixa, acima de U+FFFF inclusive (as etiquetas de
+U+E0000 a U+E007F, as marcas invisíveis da notação musical), e também a pontuação sozinha, como um ponto. Os quatro
+preenchimentos do coreano continuam tirados à parte, porque contam como letra.
 
 ### Critérios novos
 19. A recusa do contato de quem deve só aparece quando a gravação teria dado certo: a tentativa que fere uma regra da
@@ -270,10 +287,10 @@ trocar o nome por qualquer outro não vazio.
     não deve é recusada inteira. Prova: cenário 197, bloco 12. **Visto falhando antes**: com o gatilho BEFORE, a
     primeira sonda respondeu GMK02 para quem deve e 23514 para quem não deve, e o cenário parou ali.
 20. O nome só com juntores, preenchimentos, marcas de direção, hífen invisível e seletores de variação é nome em branco;
-    o nome de verdade com um juntor no meio continua valendo. Prova: cenário 197, bloco 12. **Visto falhando antes**: o
-    U+200C sozinho passou (1 linha).
-21. O guarda cobra o AFTER, o retorno NULL e a classe nova, e pega o gatilho voltado para BEFORE e a classe encolhida
-    (21 mutações). Prova: `clienteComFiadoProtegidoSqlGuard.test.js`. **Visto falhando antes**: quatro problemas na
+    o nome de verdade com um juntor no meio continua valendo. Prova: cenário 197, bloco 12 (desde o ajuste da revisão,
+    na lista de casos do critério 28). **Visto falhando antes**: o U+200C sozinho passou (1 linha).
+21. O guarda cobra o AFTER e o retorno NULL, e pega o gatilho voltado para BEFORE (21 mutações no ajuste 1; a classe de
+    caracteres deu lugar à regra da letra no ajuste da revisão, critério 33). Prova: `clienteComFiadoProtegidoSqlGuard.test.js`. **Visto falhando antes**: quatro problemas na
     migration da construção (BEFORE, a classe antiga e os dois retornos).
 22. A receita de Pix, dinheiro ou cartão recusada pelo cliente excluído é gravada de novo sem ele, com o mesmo id, na
     cobrança e no reenvio da fila; sem internet na segunda tentativa, entra na fila já sem o cliente; o fiado recusado
@@ -300,12 +317,136 @@ trocar o nome por qualquer outro não vazio.
   na cobrança e na fila). É o tratamento da recusa no app, mas o arquivo é da fila, central; o integrador confere a
   junção se outra rodada mexer nele.
 
+## Ajuste da revisão (2026-12-26)
+A revisão de segurança e a revisão independente do ajuste 1 trouxeram seis pontos, e o dono decidiu o primeiro
+("Fecho?", resposta "Fechar para todos"). Cada um foi conferido no código e, os do banco, no banco local da rodada
+com a migration do ajuste 1 antes de qualquer mudança; os seis procedem.
+
+**1. A recusa do contato dizia quem deve (decisão do dono).** Confirmado no código: o gatilho recusava só para o
+cliente com fiado em aberto, e o resíduo do ajuste 1 já mostrava a sonda pelo PostgREST (o pedido que pede uma linha
+de volta e altera duas é desfeito com PGRST116; GMK02 se o cliente devia, PGRST116 se não). Conserto: o gatilho virou
+`clientes_contato_so_gerencia_apaga` e recusa, para quem não é da gerência, deixar **qualquer** cliente sem nome ou com
+telefone inválido, com ou sem fiado. Ele nem lê o fiado, então deixou de ser SECURITY DEFINER (não há mais o que ler
+além do que a regra de acesso já deixa). Continua AFTER, decidindo pelo token, e só conta o valor que muda de verdade
+(`IS DISTINCT FROM`), para o cadastro antigo com telefone fora da regra continuar editável no resto quando o app manda
+o telefone igual. A GMK02 ficou (a migration não foi aplicada, nada lê o código antigo); a frase deixou de falar de
+fiado: "Só o gerente ou o administrador pode deixar o cliente sem nome ou com um telefone inválido." A tela não muda
+para quem usa: ela já não deixava ninguém salvar nome ou telefone em branco. No cenário, o bloco 3 virou a prova do
+contrário (a regra vale para quem não deve, com a resposta igual à de quem deve, lida na mesma execução), o bloco 12
+ganhou a sonda de dois clientes, e o bloco 5 perdeu a conferência "o fiado de outra loja não trava o cadastro
+desta", que deixou de ter sentido.
+
+**2. Nome em branco feito de invisíveis fora da lista (S-01 e B-01).** Confirmado no banco do ajuste 1, logado como a
+caixa ativa, com fiado em aberto: o nome só com U+2800 (o espaço do braile), só com controles (U+0001 e U+001F) e só
+com U+17B4 foram gravados (1 linha cada). Conserto: a lista de caracteres saiu, e o nome em branco passou a ser o nome
+sem nenhuma letra nem algarismo, no banco (`[[:alnum:]]`, a classificação do próprio banco) e na tela
+(`nomeSemLetraNemAlgarismo`, usada por `validarCadastroCliente` e `campoEmBrancoNaEdicao`). Dois achados mudaram o
+desenho sugerido:
+- **Os preenchimentos do coreano contam como letra.** U+115F, U+1160, U+3164 e U+FFA0 são letras para o Unicode
+  (categoria Lo) e para o banco (`[[:alnum:]]` respondeu verdadeiro no C.UTF-8 local), e não aparecem na tela. Só a
+  regra da letra reabriria o que o ajuste 1 fechou. Os quatro são tirados antes de procurar a letra, nos dois lados.
+- **`\p{Nd}\p{Nl}` em vez de `\p{N}` no JS.** O banco não conta fração nem expoente (½, ², ¹) como algarismo, e o
+  `\p{N}` conta. Com `\p{N}`, o nome "½" passaria na tela e seria recusado pelo banco. Com letra, algarismo e
+  número romano, a tela e o banco dão o mesmo resultado nos 34 casos do cenário, que o guarda lê e confere.
+- **A collation do banco.** `[[:alnum:]]` reconhece letra acentuada pela classificação do banco: no C.UTF-8 local,
+  "É", "ç", "李" e "Иван" são letra. Num banco com classificação `C`, não seriam, e o nome "Ó" seria recusado para
+  quem não é da gerência. A classificação de produção não foi lida (não há acesso de leitura nesta sessão). A
+  migration começa conferindo "É", "é", "ç", "ã" e "ô" e para, sem aplicar nada, se o banco não os reconhecer;
+  conferido num banco local criado com classificação `C` (parou com a frase) e no C.UTF-8 (passou).
+A tela ganhou a frase "O nome precisa ter pelo menos uma letra ou um número." para o nome que tem algo digitado mas
+nenhuma letra (o vazio continua com "O nome não pode ficar em branco."), e o manual de Editar cliente diz isso.
+
+**3. Telefone apagado pela regra da tela (B-03, fechado pela decisão do ponto 1).** Confirmado no banco do ajuste 1:
+"00000000000" (onze algarismos, DDD 00) foi gravado para quem deve. Conserto: telefone apagado é o que não passa em
+`telefoneValido`; o banco usa a mesma regra, escrita como uma expressão sobre os algarismos
+(`^(1[1-9]|[2-9][0-9])(9[0-9]{8}|[2-9][0-9]{7})$`). Duas provas de que concordam: os 19 casos do bloco 3 (7 válidos,
+12 inválidos, com máscara, com DDI, com algarismos de largura cheia) passam pelo gatilho de verdade e o guarda confere
+os mesmos com `telefoneValido`; e o guarda lê a expressão da migration e compara com `telefoneValido` em 6000 números
+(todos os começos de três algarismos, de 8 a 13 algarismos). Efeito que muda o edge case de antes: o telefone com DDI
+("+55 ...", 13 algarismos) passou a ser recusado para quem não é da gerência, como a tela já recusava.
+
+**4. A gerência reabria o fiado do cliente excluído (B-02).** Confirmado no código: o UPDATE que não troca o cliente
+saía cedo do gatilho. Conserto: em `lancamentos`, o gatilho também dispara em UPDATE OF status, valor e tipo; com o
+cliente e o estabelecimento iguais, segue para a conferência do cliente quando o lançamento volta a pôr o cliente
+devendo: de recebido, cancelado ou pago para previsto ou vencido, ou receita em aberto com valor maior (ou a despesa
+em aberto que vira receita). Cliente excluído: GMK03, para todos (o dono do banco junto, como o resto de (b)). O IF
+com status, valor e tipo fica dentro de outro IF que só o lançamento alcança, porque a venda não tem essas colunas.
+Receber, cancelar, baixar, marcar como vencido e diminuir continuam; para o cliente ativo, nada muda. Bloco 13 do
+cenário, com os dois lados.
+
+**5. A segunda gravação da receita sem o cliente não conferia o login (A-01).** Confirmado em `useFinalizarPagamento`
+e no reenvio da fila (mesmo padrão). Conserto: na cobrança, antes da segunda gravação, `aindaComQuemPediu()` de novo;
+com o login trocado, a receita vai para a fila, já sem o cliente, como o primeiro passo faz. Na fila, a segunda
+gravação confere a mesma sessão que o `continuar()` da passada (a mesma pessoa, o mesmo estabelecimento e o token dele
+guardado); com a sessão trocada, devolve a recusa da primeira, a passada vê a sessão trocada e para ali, sem gravar e
+sem descartar, e a receita sobe no próximo login do estabelecimento dela.
+
+**6. O texto do menor 4 do ajuste 1.** Corrigido: com a regra da letra, os invisíveis acima de U+FFFF também são nome
+em branco (está em Resíduos, como fechado).
+
+### Critérios novos
+26. Para quem não é da gerência, nenhum cliente fica sem nome nem com telefone inválido, com ou sem fiado, e a
+    resposta é a mesma para quem deve e para quem não deve, lida na mesma execução; a sonda de dois clientes de uma
+    vez responde igual com e sem quem deve entre eles; a gerência continua apagando. Prova: cenário 197, blocos 3, 4 e
+    12. **Visto falhando antes**: com a migration do ajuste 1, as quatro conferências de pessoa do bloco 3 e a sonda do
+    bloco 12.
+27. O telefone segue a regra de `telefoneValido`: os 19 casos do cenário dão no banco o que dão na tela, a expressão do
+    banco concorda com `telefoneValido` em 6000 números, e o cadastro antigo com telefone fora da regra continua
+    editável no resto. Prova: cenário 197, bloco 3, e `clienteComFiadoProtegidoSqlGuard.test.js`. **Visto falhando
+    antes**: os 12 inválidos passaram no banco do ajuste 1, e "00000000000" passou para quem deve; o guarda não achou
+    a expressão.
+28. O nome sem nenhuma letra nem algarismo é nome em branco, no banco e na tela, com os mesmos 34 casos (23 em branco:
+    espaços, controles, os invisíveis da revisão e os acima de U+FFFF, os preenchimentos do coreano, pontuação, fração
+    e expoente, emoji; 11 que valem: letra acentuada, de outras escritas, algarismo, número romano, juntor no meio,
+    preenchimento com letra, acento combinado). Prova: cenário 197, bloco 12, o guarda, `clienteComFiado.test.js` e
+    `clientes.test.js`. **Visto falhando antes**: os 23 passaram para quem não deve no banco do ajuste 1, e para quem
+    deve passaram o U+2800, os controles e o U+17B4; os testes do app caíram sem a regra.
+29. A migration confere, antes de tudo, que o banco reconhece letras acentuadas, e para sem aplicar nada se não
+    reconhecer. Prova: o guarda (o texto e a ordem) e a execução do primeiro passo num banco local com classificação
+    `C` (parou com a frase) e no C.UTF-8 (passou).
+30. A edição do cliente trava o Salvar no nome sem letra nem algarismo e diz "O nome precisa ter pelo menos uma letra
+    ou um número."; com "Ó", libera. Prova: `ClienteEdicao.test.jsx`. **Visto falhando antes**: o Salvar ficava livre.
+31. O lançamento do cliente excluído não volta a ficar em aberto nem aumenta (aumentar o valor, reabrir o recebido com
+    e sem valor novo, o cancelado, a despesa paga, a despesa em aberto que vira receita, o dono do banco), e receber,
+    cancelar, baixar, marcar como vencido e diminuir continuam; o do cliente ativo reabre e muda de valor. Prova:
+    cenário 197, bloco 13. **Visto falhando antes**: as 8 conferências de recusa do bloco.
+32. A segunda gravação da receita sem o cliente confere o login: na cobrança, com o login trocado no meio, vai para a
+    fila sem o cliente e não grava com o login novo; na fila, com a sessão trocada no meio, não grava e a receita fica.
+    Prova: `useFinalizarPagamento.clienteExcluido.test.jsx` e `useDrenoFilaOffline.receitaSemCliente.test.jsx`.
+    **Visto falhando antes**: os dois (a segunda gravação saiu).
+33. O guarda cobra a regra nova, o nome novo do gatilho, a falta de SECURITY DEFINER e de leitura do fiado em (a), a
+    reabertura em (b), a conferência da collation e a concordância com a tela, e pega cada trava tirada (24
+    mutações). Prova: `clienteComFiadoProtegidoSqlGuard.test.js`. **Visto falhando antes**: 13 problemas na migration
+    do ajuste 1.
+34. Lint, suíte completa, build e cenários de banco limpos. Prova: Resultado do ajuste da revisão.
+
+### Resultado do ajuste da revisão (2026-12-26)
+- Antes de tudo, a `main` de 26/12 entrou por merge (sem reescrever histórico); a junção de
+  `scripts/cenarios-banco/rodar.sh` pôs a 20270426 no fim da lista de reaplicação, que agora segue a ordem de entrada
+  na `main` (depois da 20270425).
+- `npm run lint`: limpo.
+- `npm test`: 838 arquivos, 13867 testes, todos passando.
+- `npm run build`: limpo.
+- `npm run cenarios-banco` (banco local da rodada em pasta própria, porta 55631, desligado e apagado no fim): 3952
+  conferências passaram, 0 falharam; o cenário 197 com 138 conferências, e a 20270426 aplica de novo sem erro.
+- **Visto falhando antes**: o cenário 197 novo contra o banco montado com a migration do ajuste 1, com as
+  conferências contadas sem parar na primeira: 89 passaram e 49 falharam, todas nos pontos deste ajuste (bloco 1: a
+  frase; bloco 3: 16, as quatro de pessoa e os 12 telefones inválidos; bloco 12: a sonda de dois clientes e os 23
+  nomes em branco; bloco 13: as 8 recusas). À parte, no mesmo banco, a caixa gravou para quem deve o nome só com
+  U+2800, só com controles e só com U+17B4, e o telefone "00000000000". O guarda acusou 13 problemas na migration do
+  ajuste 1; os testes do app (11) caíram pelo motivo certo: a regra e a frase que não existiam, e a segunda gravação
+  saindo com o login trocado.
+- Produção não foi lida nem tocada: a classificação de letras do banco de produção fica para a conferência só de
+  catálogo da Ordem segura de publicação, e a própria migration para se ela não servir.
+
 ## Linhas para o integrador em `docs/03_REGRAS_DE_NEGOCIO/CLIENTES.md`
-- Em **Regras**: "Cliente com fiado em aberto não perde o nome nem o telefone: só a gerência (gerente ou administrador
-  ativo no cadastro) pode apagá-los. Os outros cargos editam o resto e trocam o nome por outro (20270426, GMK02)."
+- Em **Regras**: "O contato do cliente não fica apagado: só a gerência (gerente ou administrador ativo no cadastro)
+  pode deixar um cliente sem nome (nenhuma letra nem algarismo) ou com telefone inválido (a regra da tela: DDD e
+  número). Os outros cargos editam o resto e trocam o nome e o telefone por outros válidos, com ou sem fiado
+  (20270426, GMK02)."
 - Em **Regras**: "Cliente excluído não recebe venda nem fiado, por nenhum caminho; venda e fiado também não apontam
   para cliente de outro estabelecimento (20270426, GMK03 e P0002). A venda e o fiado antigos de quem foi excluído
-  continuam, e podem ser cancelados e recebidos."
+  continuam, e podem ser cancelados e recebidos, mas o fiado dele não volta a ficar em aberto nem aumenta."
 - Em **Exceções**: "A venda guardada sem internet com um cliente que foi excluído nesse meio tempo é recusada ao subir
   e fica guardada no aparelho, com o motivo no aviso."
 
@@ -317,14 +458,12 @@ trocar o nome por qualquer outro não vazio.
 - **O fiado da fila de uma venda que já entrou**, recusado porque o cliente foi excluído depois, sai da fila como as
   outras recusas de lançamento, com o registro no diagnóstico. O caso pede a venda subir antes da exclusão e o fiado
   depois, com a internet caindo entre os dois.
-- **A corrida entre apagar o telefone e gravar o fiado no mesmo instante**: o UPDATE do cliente (FOR NO KEY UPDATE) e o
-  fiado novo (FOR KEY SHARE) não se esperam, e a conferência pode não enxergar o fiado que ainda não terminou.
-- **A edição de cliente do celular** (`src/pages/mobile/`, rodada 314): o banco já recusa lá também; conferir se a
-  tela do celular mostra a frase da recusa e diz por quê embaixo do campo.
-- **A recusa conta à caixa que o cliente deve** (decisão do dono: a tela avisa por quê). A ficha continua sem mostrar
-  o fiado a ela.
-- **A tentativa que grava e é desfeita depois por quem pediu (ajuste 1 da revisão).** O AFTER fecha as sondas que o
-  banco recusaria por outro motivo, mas não a que daria certo e é desfeita pelo próprio pedido. Pela documentação e
+- **A edição de cliente do celular** (`src/pages/mobile/`, rodada 314): o banco já recusa lá também, agora para
+  qualquer cliente; a tela do celular precisa usar `validarCadastroCliente` (o mesmo critério de nome e de telefone)
+  para a recusa não aparecer pela tela, e mostrar a frase dela quando aparecer.
+- **(Fechado no ajuste da revisão, decisão do dono "Fechar para todos".) A tentativa que grava e é desfeita depois por
+  quem pediu (ajuste 1 da revisão).** O AFTER fecha as sondas que o banco recusaria por outro motivo, mas não a que
+  daria certo e é desfeita pelo próprio pedido. Pela documentação e
   pelo código do PostgREST, o pedido que pede uma linha só de volta (`.single()` no supabase-js, cabeçalho
   `Accept: application/vnd.pgrst.object+json`) e altera duas é desfeito com o erro PGRST116, e o mesmo vale para
   `Prefer: handling=strict, max-affected`. A caixa que manda apagar o nome de dois clientes de uma vez, um que ela sabe
@@ -334,8 +473,8 @@ trocar o nome por qualquer outro não vazio.
   fiado para quem não é da gerência, por exemplo recusar apagar o nome ou o telefone de qualquer cliente para esses
   cargos (a tela já não deixa ninguém apagar, então nada muda na tela); isso muda a decisão "sem fiado, como antes" do
   critério 3 e é decisão do dono.
-- **Caracteres invisíveis acima de U+FFFF** (etiquetas, marcas da notação musical) não contam como nome em branco
-  (ajuste 1 da revisão). A decisão do dono já aceita trocar o nome por qualquer outro não vazio.
+- **(Fechado no ajuste da revisão.) Caracteres invisíveis acima de U+FFFF** (etiquetas, marcas da notação musical):
+  com a regra da letra ou do algarismo, eles contam como nome em branco.
 - **O topo do quadro das vendas guardadas** diz "O dinheiro já foi recebido", o que não vale para a venda fiado. É de
   antes desta rodada.
 - **21 mensagens com travessão em `RAISE EXCEPTION` de migrations antigas** continuam (CLAUDE.md); as desta rodada não

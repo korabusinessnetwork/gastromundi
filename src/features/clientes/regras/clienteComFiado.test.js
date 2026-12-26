@@ -1,11 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
-  CODIGO_CONTATO_DE_QUEM_DEVE,
+  CODIGO_CONTATO_SO_GERENCIA,
   CODIGO_CLIENTE_EXCLUIDO,
-  CONTATO_DE_QUEM_DEVE,
+  CONTATO_SO_GERENCIA,
   CLIENTE_EXCLUIDO,
   EDICAO_NAO_SALVA,
   NOME_EM_BRANCO,
+  NOME_SEM_LETRA,
   TELEFONE_EM_BRANCO,
   MOTIVO_CLIENTE_EXCLUIDO,
   VENDA_GUARDADA_CLIENTE_EXCLUIDO,
@@ -16,31 +17,38 @@ import {
   avisoDoFiadoSemCliente,
   campoEmBrancoNaEdicao,
   receitaSemOClienteExcluido,
+  nomeSemLetraNemAlgarismo,
 } from "./clienteComFiado";
 
 /**
- * Rodada 313: o cliente com fiado não perde o nome nem o telefone (GMK02), e o
- * cliente excluído não recebe venda nem fiado (GMK03). As frases são as do
+ * Rodada 313: só a gerência deixa um cliente sem nome ou com telefone inválido
+ * (GMK02; até o ajuste da revisão, só o cliente com fiado), e o cliente excluído
+ * não recebe venda nem fiado (GMK03). As frases são as do
  * banco (20270426), conferidas byte a byte pelo guarda
  * src/lib/clienteComFiadoProtegidoSqlGuard.test.js.
  */
 describe("os códigos e as frases da rodada 313", () => {
   it("os códigos são da família GM, dos clientes", () => {
-    expect(CODIGO_CONTATO_DE_QUEM_DEVE).toBe("GMK02");
+    expect(CODIGO_CONTATO_SO_GERENCIA).toBe("GMK02");
     expect(CODIGO_CLIENTE_EXCLUIDO).toBe("GMK03");
     expect(MOTIVO_CLIENTE_EXCLUIDO).toBe("cliente_excluido");
   });
 
+  it("a recusa do contato não fala de fiado: ela vale para qualquer cliente (ajuste da revisão)", () => {
+    expect(CONTATO_SO_GERENCIA).toBe("Só o gerente ou o administrador pode deixar o cliente sem nome ou com um telefone inválido.");
+    expect(CONTATO_SO_GERENCIA).not.toMatch(/fiado|deve/);
+  });
+
   it("as frases de tela não têm travessão nem nome de tabela", () => {
-    const frases = [CONTATO_DE_QUEM_DEVE, CLIENTE_EXCLUIDO, EDICAO_NAO_SALVA, NOME_EM_BRANCO, TELEFONE_EM_BRANCO,
+    const frases = [CONTATO_SO_GERENCIA, CLIENTE_EXCLUIDO, EDICAO_NAO_SALVA, NOME_EM_BRANCO, NOME_SEM_LETRA, TELEFONE_EM_BRANCO,
       VENDA_GUARDADA_CLIENTE_EXCLUIDO, CLIENTE_EXCLUIDO_SAIU_DA_VENDA, avisoDoFiadoSemCliente(30)];
     for (const f of frases) expect(f, f).not.toMatch(/—|clientes|lancamentos|anonimizado|GMK/);
   });
 });
 
 describe("mensagemDaEdicaoRecusada", () => {
-  it("a recusa do fiado vem com a frase do banco", () => {
-    expect(mensagemDaEdicaoRecusada({ code: "GMK02", message: CONTATO_DE_QUEM_DEVE })).toBe(CONTATO_DE_QUEM_DEVE);
+  it("a recusa do contato vem com a frase do banco", () => {
+    expect(mensagemDaEdicaoRecusada({ code: "GMK02", message: CONTATO_SO_GERENCIA })).toBe(CONTATO_SO_GERENCIA);
   });
 
   it("o cliente excluído no meio da edição também vem com a frase do banco", () => {
@@ -63,7 +71,7 @@ describe("mensagemDaEdicaoRecusada", () => {
 describe("recusaPorClienteExcluido e mensagemDoClienteExcluido", () => {
   it("só o GMK03 é a recusa do cliente excluído", () => {
     expect(recusaPorClienteExcluido({ code: "GMK03", message: CLIENTE_EXCLUIDO })).toBe(true);
-    expect(recusaPorClienteExcluido({ code: "GMK02", message: CONTATO_DE_QUEM_DEVE })).toBe(false);
+    expect(recusaPorClienteExcluido({ code: "GMK02", message: CONTATO_SO_GERENCIA })).toBe(false);
     expect(recusaPorClienteExcluido({ code: "P0001", message: CLIENTE_EXCLUIDO })).toBe(false);
     expect(recusaPorClienteExcluido(null)).toBe(false);
   });
@@ -96,6 +104,31 @@ describe("campoEmBrancoNaEdicao", () => {
 
   it("preenchido, nada a dizer", () => {
     expect(campoEmBrancoNaEdicao({ nome: "João", telefone: "(11) 97777-6666" })).toEqual({ nome: null, telefone: null });
+  });
+
+  // Ajuste da revisão: o nome sem nenhuma letra nem algarismo, com caracteres que
+  // o trim não tira, deixava o Salvar livre e o banco recusava depois.
+  it("o nome sem letra nem algarismo diz que precisa de uma letra ou um número", () => {
+    expect(campoEmBrancoNaEdicao({ nome: "\u2800", telefone: "(11) 97777-6666" })).toEqual({ nome: NOME_SEM_LETRA, telefone: null });
+    expect(campoEmBrancoNaEdicao({ nome: "---", telefone: "(11) 97777-6666" })).toEqual({ nome: NOME_SEM_LETRA, telefone: null });
+  });
+});
+
+// Ajuste da revisão: o mesmo critério do banco (a 20270426 conta as letras e os
+// algarismos pela classificação dele, depois de tirar os preenchimentos do
+// coreano). A lista que o cenário 197 passa pelo banco é conferida no guarda.
+describe("nomeSemLetraNemAlgarismo", () => {
+  it("o vazio, os espaços, os invisíveis de qualquer faixa e a pontuação sozinha não têm letra", () => {
+    for (const nome of ["", "   ", "\u00a0\u3000", "\u2800", "\u17b4\u17b5", "\u180b\u180f", "\ufff0\ufffb", "\u0001\u001f\u007f\u009f",
+      "\u{e0020}\u{1d173}", "\u3164\u115f\u1160\uffa0", "...", "-", "\u00b9\u00bd", null, undefined]) {
+      expect(nomeSemLetraNemAlgarismo(nome), JSON.stringify(nome)).toBe(true);
+    }
+  });
+
+  it("letra de qualquer escrita, acentuada ou não, e algarismo valem", () => {
+    for (const nome of ["Ana", "É", "Ó", "\u674e", "Иван", "123", "Ana\u200cLu", "\u3164B", "\u2160", "\u0661", "Jose\u0301"]) {
+      expect(nomeSemLetraNemAlgarismo(nome), nome).toBe(false);
+    }
   });
 });
 
