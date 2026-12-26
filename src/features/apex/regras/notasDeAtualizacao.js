@@ -20,6 +20,13 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-26",
+    titulo: "As correções de 25/12 valem por inteiro",
+    itens: [
+      { tipo: "interno", texto: "O banco recebeu a parte que faltava das correções de 25/12: o cancelamento que devolve ao estoque só o que a venda tirou, o combo só de escolhas e a retirada sem entregador já valem também por dentro." },
+    ],
+  },
+  {
     data: "2026-12-25",
     titulo: "Caixa no Delivery, retirada sem entregador, cancelamento que devolve ao estoque o que saiu, planilhas que somam, combo só de escolhas, aviso de acesso mudado e ranking dos mais vendidos sem pular de lugar",
     itens: [

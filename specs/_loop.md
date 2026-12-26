@@ -1,3 +1,31 @@
+## Merge do PR #340 e migrations 20270413, 20270430 e 20270412 aplicadas em produção, 2026-12-26
+- Pedido do dono: "Go ahead" para mesclar o PR #340 e aplicar a 20270413 e a 20270430 logo depois, deixando a 20270412
+  para depois do fechamento; depois, "You can" para a 20270412.
+- Antes do merge, a main tinha andado (09d0ef56: rodada 311 e o Kora Cérebro) e o PR ficou com conflito. Junção
+  2cd873af: o teste do Conta entregue ficou com o arquivo da main (mesmo código do 7c502b1b) e o histórico do loop com
+  as duas entradas. Testes e lint dos arquivos que a main trouxe passando (8 arquivos, 80 testes); CI verde no
+  2cd873af (lint, testes e build, CodeQL e as análises). A verificação inteira continua a do f980f096: lint sem erro,
+  800 arquivos e 13093 testes, build limpo, cenários 3512 conferências e 0 falhas, com as 62 migrations reaplicando.
+- PR #340 mesclado na main (2cd873af) por avanço rápido, sem reescrever nada; deploy de produção 8865273263 com sucesso
+  antes de qualquer migration.
+- Antes, só lendo: salvar_combo com a assinatura de sete parâmetros, sem combo_nao_fica_vazio, e
+  delivery_pedido_so_operacao com a recusa do agendado e sem a da retirada. Aplicadas a 20270413 (13 objetos aceitos
+  pelo vigia) e a 20270430 (1).
+- 20270412: aplicada às 13h40 de sábado (Brasília), com o "You can" do dono. Antes, só lendo: estoque_baixas_aplicadas
+  com 10 linhas (48 kB) e a última baixa em 10/08, nenhuma na última hora, então o CHECK e o índice não concorrente
+  não tinham baixa para travar; só existiam baixar_estoque e baixar_estoque_subproduto. Aplicada (5 objetos aceitos).
+- Depois, só lendo: os corpos de salvar_combo, combo_nao_fica_vazio, delivery_pedido_so_operacao, baixar_estoque,
+  baixar_estoque_subproduto, cancelar_venda_devolvendo_estoque e estoque_devolver_da_venda iguais, hash a hash, aos
+  das migrations; o gatilho combo_nao_fica_vazio nas cinco tabelas do combo; as colunas saiu, venda_id e baixa_op_id,
+  o CHECK e o índice único da devolução no lugar. Permissões: nenhuma para anon; authenticated executa salvar_combo,
+  as duas baixas e cancelar_venda_devolvendo_estoque; estoque_devolver_da_venda só por dentro. Vigia: 0 diferenças
+  entre o catálogo e a referência, 0 divergências abertas.
+- Tipos: `npm run tipos:banco` contra produção não muda nada destas rodadas (as funções e colunas novas já estavam em
+  `src/types/database.ts`); só acrescenta objetos de outras rodadas da main (QR Code na mesa, agendar pedido, cozinha,
+  conta pedida e outros), que a pendência AG 3 já prevê. Não foi gravado aqui, para não misturar com aquela frente.
+- Ficam com o dono as decisões do PR #340 (Pendências do dono, na descrição dele), entre elas o valor no botão
+  Finalizar comanda do balcão e a TD096.
+
 ## Rodadas 298 a 300 do QA de 24/12 e a junção com a main de 25/12, 2026-12-25
 - Pedido do dono: "Pode corrigir", para os 14 achados do reteste da versão integrada (seção "Correção e reteste" do
   documento de QA). Três frentes pelo método paralelo, sobre o 753833a3 da branch `integracao-qa-2412`.
