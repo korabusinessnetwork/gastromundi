@@ -355,12 +355,9 @@ Sete correções do QA de 24/12/2026 na Frente de Caixa e no celular. Spec: `spe
   lançamento gravado, e só se a tela de vender continua desenhada: com o caixa fechado, a tela conectando ao
   caixa ou outra tela do menu, ela desiste, e o lançamento que volta não tira ninguém do sistema (nem quem
   entrou depois neste computador). A pergunta nunca fica aberta com o carrinho vazio.
-- **Fora da tela de vender, o Sair não espera o lançamento.** Se a pessoa vai para outra tela do menu, ou o
-  caixa fecha, ou a tela volta a conectar ao caixa, com um lançamento ainda correndo, o Sair sai na hora e o
-  lançamento continua sozinho e grava depois. Sem internet, o pedido fica na fila do computador até alguém
-  entrar de novo nele: é o único caminho em que o computador ainda não segue a regra da rodada 281. Nada se
-  perde, e cada chamada de rede do lançamento tem limite de 20 segundos. Segurar esse Sair pede uma guarda de envio no layout, que
-  valha fora da Frente de Caixa (resíduo do spec, junto com o Sair por outro item do menu).
+- **Fora da tela de vender, o Sair também espera o lançamento** desde a rodada 334 (TD086): com o caixa
+  fechado ou a tela conectando ao caixa no meio dele, ou em outra tela, o Sair e a troca de tela pelo menu
+  pedem para esperar. Ver a seção "O Sair e o menu esperam o lançamento (rodada 334)".
 - **Com o caixa fechado não há o que lançar**, e o Sair sai sem perguntar, no computador (também enquanto a
   tela conecta ao caixa) e no celular. A pergunta que estava aberta quando o caixa fechou não volta sozinha
   quando ele reabre.
@@ -376,6 +373,45 @@ Sete correções do QA de 24/12/2026 na Frente de Caixa e no celular. Spec: `spe
   fiscal, a mesma janela diz o que fazer.
 - **A venda guarda a mesa da comanda** em `vendas.mesa`. A venda rápida do celular e a comanda sem mesa
   continuam sem mesa.
+
+### O Sair e o menu esperam o lançamento (rodada 334)
+Resíduo da rodada 293 (TD086). Spec: `specs/sair-espera-o-lancamento.md`.
+
+- **Enquanto um pedido está sendo lançado, o Sair espera, em qualquer tela do computador.** Vale para o
+  "Lançar pedido", o "Lançar e sair" e a gravação que o "Finalizar comanda" faz antes de abrir a conta, também
+  com o caixa fechado ou a tela conectando ao caixa no meio dele, e com a pessoa em outra tela. O Sair não sai
+  nem pergunta, e o aviso diz "O pedido está sendo lançado. Espere terminar para sair.", a frase do Voltar da
+  rodada 293. A saída recusada não fica guardada: terminado o lançamento, a pessoa toca no Sair de novo. Sem
+  internet, se o pedido desse lançamento foi para a fila do computador, o fim dele mostra o aviso fixo do
+  pedido guardado ("Continue no sistema até lá"), e não "Pedido lançado!". Quem sabe dos lançamentos em curso
+  é o layout do computador, que fica de pé quando a tela de vender sai: a Frente de Caixa avisa ao começar e
+  ao terminar cada um.
+- **A troca de tela pelo menu também espera o lançamento**, com "O pedido está sendo lançado. Espere terminar
+  para trocar de tela.". Vale para todo item do menu, inclusive "Frente de Caixa" tocada de novo e o
+  "Relatório" com cadeado (a janela da senha não abre). Na tela estreita, a gaveta do menu fecha para o aviso
+  ficar à vista.
+- **O menu com itens não lançados pergunta como o Voltar**: "1 item ainda não foi lançado", com "Lançar e
+  sair", "Sair sem lançar" e "Continuar no pedido". Aqui "sair" é sair do pedido e abrir a tela tocada, sem
+  tirar do sistema. "Lançar e sair" grava e depois troca de tela; se o lançamento falha, fica na Frente de
+  Caixa com o item e o aviso de que nada foi salvo. Sem internet, o pedido vai para a fila e a tela troca
+  mesmo assim, porque a pessoa continua no sistema e a fila sobe quando a internet voltar. "Frente de Caixa"
+  tocada de novo, que antes apagava o carrinho calada, também pergunta. No "Relatório" com cadeado, "Lançar e
+  sair" e "Sair sem lançar" abrem a janela da senha. Com o caixa fechado no meio, a pergunta fecha e a troca de
+  tela desiste.
+- **Sem internet, o Sair com pedido guardado neste computador pergunta antes.** "Sair com pedidos guardados?",
+  com "Sem internet, há pedidos guardados neste computador que ainda não foram lançados. Eles só são enviados
+  quando a internet voltar, com alguém no sistema neste computador. Continue no sistema até lá." A ação mais
+  visível é "Continuar no sistema" (o caminho da regra da rodada 281); "Sair mesmo assim" sai. Esc e o toque
+  fora são o mesmo que continuar. Conta como guardado o que o indicador de internet chama de "pedidos guardados
+  para enviar": a fila da sessão, menos o que espera outra coisa (a mensalidade, ou alguém do caixa entrar), que
+  continuar no sistema não faria subir. Conta como sem internet o navegador sem rede, o computador que abriu
+  sem alcançar o banco, ou um lançamento daqui que foi para a fila (o link caído com o navegador dizendo que há
+  internet); essa marca cai quando a fila esvazia. Com internet, a fila já está sendo enviada e o Sair sai
+  como antes. A pergunta vale também depois do "Sair sem lançar" e do "Lançar e sair" da pergunta dos itens,
+  como a pergunta da espera no celular depois do "Sair sem lançar".
+- **O celular continua com as guardas dele** (rodadas 281 e 293): no meio de um envio o Sair pede para
+  esperar, o carrinho pergunta antes, e o "Lançar e sair" sem internet não sai. O Sair comum do celular, sem
+  carrinho e sem espera, com pedido na fila, ainda sai sem perguntar (resíduo do spec).
 
 ### Comandas e avisos que batem (rodada 299)
 Três correções do reteste do QA de 24/12/2026. Spec: `specs/comandas-e-avisos-que-batem.md`.

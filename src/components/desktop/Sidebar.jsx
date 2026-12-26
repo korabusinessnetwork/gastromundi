@@ -12,7 +12,11 @@ import ModalUpgradePlano from "./sidebar/ModalUpgradePlano";
 import BotaoFeedback from "@/components/shared/BotaoFeedback";
 import "./Sidebar.css";
 
-export default function Sidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoCaixa, onLogout, onBackToChoice, onClose }) {
+// `antesDeTrocarDeTela(ir)` (rodada 334): o layout do computador confere antes de
+// trocar de tela pelo menu (o lançamento em curso, os itens não lançados da
+// Frente de Caixa). Devolve true quando ficou com a troca, e chama `ir` depois,
+// se for o caso; sem ele, o menu troca na hora, como antes.
+export default function Sidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoCaixa, onLogout, onBackToChoice, onClose, antesDeTrocarDeTela }) {
   const tela = useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoCaixa, onLogout, onBackToChoice, onClose });
   const {
     upgradeInfo, setUpgradeInfo, showFechadas, setShowFechadas, cancelVenda, showAuthRel, currentUser, sz, podeMovimentarCaixa, abertas, fechadas, openAuthRel, temRelatorio, allItems, bottomItems, bloqueadoPorPlano, navigate, location,
@@ -32,8 +36,11 @@ export default function Sidebar({ caixaAberto, onFechamento, onAbertura, onMovim
         className={classeItem(isActive)}
         onClick={e => {
           e.preventDefault();
-          navigate(item.to, { state: { ts: Date.now() } });
+          // A gaveta fecha antes, para a pergunta ou o aviso ficarem à vista.
           onClose?.();
+          const ir = () => navigate(item.to, { state: { ts: Date.now() } });
+          if (antesDeTrocarDeTela?.(ir)) return;
+          ir();
         }}
       >
         <Icon size={sz.fontBase} />
@@ -117,7 +124,7 @@ export default function Sidebar({ caixaAberto, onFechamento, onAbertura, onMovim
               <LockedByPlanoItem item={item} />
             ) : guardado ? (
               <button
-                onClick={openAuthRel}
+                onClick={() => { if (!antesDeTrocarDeTela?.(openAuthRel)) openAuthRel(); }}
                 className={classeItem(isActive)}
               >
                 <LuChartBar size={17} />

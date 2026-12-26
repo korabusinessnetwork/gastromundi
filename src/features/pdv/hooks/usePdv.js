@@ -34,15 +34,17 @@ import { textoDeGuardadosSemInternet } from "@/features/comandas/regras/esperasG
 
 // O Sair tocado no meio de um lançamento não sai nem pergunta: a mesma regra do
 // celular no meio de um envio (rodada 281), no computador desde o segundo ajuste
-// da revisão da rodada 293. O Voltar segue a mesma regra desde o ajuste da
-// revisão do segundo ajuste: a pergunta "N itens ainda não foram lançados" seria
-// falsa com o pedido já indo para a cozinha.
-const ESPERE_O_LANCAMENTO = "O pedido está sendo lançado. Espere terminar para sair.";
+// da revisão da rodada 293. Desde a rodada 334 quem segura o Sair (e a troca de
+// tela pelo menu) é a guarda de envio do layout, em qualquer tela: a Frente de
+// Caixa avisa ao começar e ao terminar cada lançamento (comecarEnvio). O Voltar
+// segue a mesma regra desde o ajuste da revisão do segundo ajuste: a pergunta
+// "N itens ainda não foram lançados" seria falsa com o pedido já indo para a
+// cozinha.
 const ESPERE_PARA_VOLTAR = "O pedido está sendo lançado. Espere terminar para voltar.";
 const ESPERE_PARA_FECHAR = "O pedido está sendo lançado. Espere terminar para fechar a conta.";
 // Estado e ações da Frente de Caixa: comandas, carrinho, lançamento, finalização,
 // cancelamento, mesa, cliente, leitor de código de barras e combos.
-export function usePdv({ notify, registrarGuardaDeSaida }) {
+export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
   const { currentUser, users, loading: bootstrapLoading } = useSessao();
   const { aindaComQuemPediu } = useOffline();
   const { metodosCustom, diasAlertaValidade, modoPdv } = useConfig();
@@ -336,7 +338,7 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   // para esperar, como o do Sair (ajuste da revisão do segundo ajuste).
   const pedirVoltar = () => {
     if (lancamentoEmAndamento.current) { notify?.(ESPERE_PARA_VOLTAR, "err"); return; }
-    saidaDoSistema.current = null;
+    saidaPedida.current = null;
     if (cartItems.length > 0) { setConfirmVoltar(true); return; }
     handleBack();
   };
@@ -344,12 +346,12 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   // Rodada 293 (g18): o Sair do menu, com itens ainda não lançados, faz a mesma
   // pergunta do Voltar. A saída pedida espera a resposta aqui, guardada enquanto
   // a pergunta está aberta. Lê o carrinho de agora por um ref, porque o layout
-  // guarda a função de quando ela entrou.
-  const saidaDoSistema = useRef(null);
+  // guarda a função de quando ela entrou. Desde a rodada 334, a troca de tela
+  // pelo menu faz a mesma pergunta: a saída pedida é { ir, doSistema }, e só a
+  // do Sair (doSistema) segue a regra da fila sem internet.
+  const saidaPedida = useRef(null);
   const carrinhoAgora = useRef(cartItems);
   carrinhoAgora.current = cartItems;
-  const avisoAgora = useRef(notify);
-  avisoAgora.current = notify;
   // Segundo ajuste da revisão da rodada 293. O lançamento em andamento, lido na
   // hora pela guarda (o estado "salvando" só chega no próximo desenho), e a
   // saída que o "Lançar e sair" pediu, que só vale enquanto o fluxo que a pediu
@@ -362,7 +364,9 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   const saidaAoLancar = useRef(null);
   // O Sair recusado no meio do lançamento (ajuste da revisão do segundo
   // ajuste): quem tocou queria sair. Se o pedido foi para a fila deste
-  // computador, o fim do lançamento diz isso, e não "Pedido lançado!".
+  // computador, o fim do lançamento diz isso, e não "Pedido lançado!". Desde a
+  // rodada 334 quem recusa é o layout, em qualquer tela, e ele conta ao fim do
+  // lançamento (o `terminar` do envio) se alguém tentou sair no meio.
   const sairRecusadoNoLancamento = useRef(false);
 
   // Ajuste da revisão da rodada 293 (A-1): a pergunta só aparece na tela de
@@ -373,38 +377,36 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   // fecha, para não aparecer sozinha quando o caixa reabrir e tirar do sistema
   // quem acabou de abrir.
   //
-  // No meio de um lançamento, o Sair não sai nem pergunta, e o aviso pede para
-  // esperar: o pedido já está indo para a cozinha, então "Sair sem lançar" não
-  // seria verdade, e sair agora deixaria o envio correndo sem ninguém no
-  // sistema (sem internet, ele cairia na fila do aparelho sem aviso). Terminado
-  // o lançamento, o Sair seguinte decide com o carrinho de então.
+  // No meio de um lançamento, o Sair e a troca de tela pelo menu não chegam
+  // aqui: a guarda de envio do layout os segura antes, com o aviso de esperar
+  // (rodada 334; até ela, esta guarda recusava o Sair, só na tela de vender).
+  // Terminado o lançamento, o Sair seguinte decide com o carrinho de então.
+  //
+  // `ir` é o que o layout faz depois: sair do sistema, ou, com `trocaDeTela`,
+  // abrir a tela que a pessoa tocou no menu (rodada 334).
   const ligarGuardaDeSaida = useCallback(() => {
-    const soltar = registrarGuardaDeSaida?.((sair) => {
-      if (lancamentoEmAndamento.current) {
-        sairRecusadoNoLancamento.current = true;
-        avisoAgora.current?.(ESPERE_O_LANCAMENTO, "err");
-        return true;
-      }
+    const soltar = registrarGuardaDeSaida?.((ir, { trocaDeTela = false } = {}) => {
       if (carrinhoAgora.current.length === 0) return false;
-      saidaDoSistema.current = sair;
+      saidaPedida.current = { ir, doSistema: !trocaDeTela };
       setConfirmVoltar(true);
       return true;
     });
     return () => {
       soltar?.();
-      saidaDoSistema.current = null;
+      saidaPedida.current = null;
       saidaAoLancar.current = null;
       setConfirmVoltar(false);
     };
   }, [registrarGuardaDeSaida, setConfirmVoltar]);
 
   // As três respostas da pergunta. Do Voltar, "sair" é voltar para a lista; do
-  // Sair do menu, é também sair do sistema, depois de lançar ou de descartar.
+  // Sair do menu, é também sair do sistema, e da troca de tela pelo menu, abrir
+  // a outra tela, depois de lançar ou de descartar.
   const fecharPerguntaDeSair = () => {
-    const sair = saidaDoSistema.current;
-    saidaDoSistema.current = null;
+    const saida = saidaPedida.current;
+    saidaPedida.current = null;
     setConfirmVoltar(false);
-    return sair;
+    return saida;
   };
   // A pergunta é sobre o carrinho: sem nada nele, não há o que perguntar. O
   // carrinho esvazia com a pergunta aberta quando o tempo real tira a comanda
@@ -412,15 +414,15 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   // o que houve, e a saída pedida desiste (ajuste da revisão da rodada 293).
   useEffect(() => {
     if (!confirmVoltar || cartItems.length > 0) return;
-    saidaDoSistema.current = null;
+    saidaPedida.current = null;
     setConfirmVoltar(false);
   }, [confirmVoltar, cartItems.length, setConfirmVoltar]);
   const continuarNoPedido = () => { fecharPerguntaDeSair(); };
   const sairSemLancar = () => {
-    const sair = fecharPerguntaDeSair();
+    const saida = fecharPerguntaDeSair();
     saidaAoLancar.current = null;
     handleBack();
-    sair?.();
+    saida?.ir();
   };
   // Depois de um lançamento que gravou. Com a saída do sistema pedida, sai; sem
   // internet, o pedido foi para a fila deste computador, que só sobe com alguém
@@ -430,12 +432,16 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   // O mesmo aviso vale quando o Sair foi recusado no meio do lançamento: o
   // "Espere terminar para sair" daria a entender que, terminado, sair é seguro
   // (ajuste da revisão do segundo ajuste). Sem ninguém querendo sair, o
-  // "Pedido lançado!" de sempre.
-  const depoisDeLancar = (sair, naFila) => {
-    const quisSair = Boolean(sair) || sairRecusadoNoLancamento.current;
+  // "Pedido lançado!" de sempre. A troca de tela pelo menu não tira do sistema
+  // (rodada 334): ela acontece também com o pedido na fila, que sobe com a
+  // pessoa ainda aqui.
+  const depoisDeLancar = (saida, naFila) => {
+    const quisSairDoSistema = Boolean(saida?.doSistema) || sairRecusadoNoLancamento.current;
     sairRecusadoNoLancamento.current = false;
-    if (naFila && quisSair) { notify?.(textoDeGuardadosSemInternet(1), "err", { fixo: true }); return; }
-    if (sair) { sair(); return; }
+    const ficaNoSistema = naFila && quisSairDoSistema;
+    if (ficaNoSistema) notify?.(textoDeGuardadosSemInternet(1), "err", { fixo: true });
+    if (saida && !(ficaNoSistema && saida.doSistema)) { saida.ir(); return; }
+    if (ficaNoSistema) return;
     setToast(true);
     setTimeout(() => setToast(false), 6000);
   };
@@ -444,12 +450,12 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
   // este pedido: na volta, só sai se ela ainda for a deste pedido, e quem a
   // usa a apaga, para acontecer uma vez só (segundo ajuste da revisão).
   const lancarESair = async () => {
-    const pedido = { sair: fecharPerguntaDeSair() };
+    const pedido = { saida: fecharPerguntaDeSair() };
     saidaAoLancar.current = pedido;
     const { lancou, naFila } = await lancar();
     const aindaPedida = saidaAoLancar.current === pedido;
     if (aindaPedida) saidaAoLancar.current = null;
-    if (lancou) depoisDeLancar(aindaPedida ? pedido.sair : null, naFila);
+    if (lancou) depoisDeLancar(aindaPedida ? pedido.saida : null, naFila);
   };
 
   // ── Adicionar produto ao carrinho ──────────────────────────────
@@ -502,10 +508,13 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
     setSalvando(true);
     lancamentoEmAndamento.current = true;
     sairRecusadoNoLancamento.current = false;
+    // O layout sabe deste lançamento até ele voltar, mesmo que esta tela saia
+    // (rodada 334): o Sair e o menu esperam por ele em qualquer tela.
+    const envio = comecarEnvio?.();
+    let naFila = false;
     try {
       // Persiste comanda se ainda for virtual
       let ordem = selected;
-      let naFila = false;
       if (ordem._virtual) {
         ({ ordem, naFila } = await gravarComandaVirtual(ordem));
         setSelected(ordem);
@@ -547,6 +556,7 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
       return NAO_LANCOU;
     } finally {
       lancamentoEmAndamento.current = false;
+      if (envio?.terminar({ naFila })) sairRecusadoNoLancamento.current = true;
       setSalvando(false);
     }
   };
@@ -579,11 +589,14 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
     lancamentoEmAndamento.current = true;
     sairRecusadoNoLancamento.current = false;
     setSalvando(true);
+    // O layout também espera esta gravação (rodada 334).
+    const envio = comecarEnvio?.();
+    let naFila = false;
     try {
       let ordem = selected;
       if (ordem._virtual) {
         if (cartItems.length === 0) return; // não faz sentido finalizar sem itens
-        ordem = await persistirVirtual(ordem);
+        ({ ordem, naFila } = await gravarComandaVirtual(ordem));
         setSelected(ordem);
       }
       if (cartItems.length > 0) {
@@ -591,8 +604,9 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
         const novos      = cartItems.map(({ _key, ...rest }) => rest);
         const acumulados = [...anteriores, ...novos];
         const novoTotal  = totalItensAtivos(acumulados);
-        const { error } = await updatePending(ordem.id, { items: acumulados, total: novoTotal }, { baseItems: anteriores });
+        const { error, offline } = await updatePending(ordem.id, { items: acumulados, total: novoTotal }, { baseItems: anteriores });
         if (error) throw error;
+        if (offline) naFila = true;
         setSelected(prev => ({ ...prev, items: acumulados, total: novoTotal }));
         setCartItems([]);
       }
@@ -605,6 +619,7 @@ export function usePdv({ notify, registrarGuardaDeSaida }) {
     } finally {
       lancamentoEmAndamento.current = false;
       sairRecusadoNoLancamento.current = false;
+      envio?.terminar({ naFila });
       setSalvando(false);
     }
   };
