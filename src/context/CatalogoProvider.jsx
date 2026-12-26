@@ -5,7 +5,7 @@ import { useOffline } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
 import {
   listarSaldos, garantirLinhaDeSaldo, gravarSaldo, gravarMinimo, baixarEstoqueNoBanco,
-  entradaEstoqueNoBanco, baixarEstoqueSubprodutoNoBanco, ajustarEstoqueNoBanco, assinarSaldos,
+  baixarEstoqueSubprodutoNoBanco, ajustarEstoqueNoBanco, assinarSaldos,
 } from "@/features/estoque/dados/saldos";
 import { recusaDoEstoque, ESTOQUE_SEM_CONFIRMACAO } from "@/features/estoque/regras/liberacaoEstoque";
 import { listarProdutos, criarProduto, atualizarProduto, excluirProduto } from "@/features/cardapio/dados/produtos";
@@ -348,80 +348,14 @@ export function CatalogoProvider({ children }) {
     return { error: null };
   };
 
-  // Entrada de mercadoria atômica no servidor (Run 4, leva 4).
-  //
-  // Antes a tela somava no saldo que ELA tinha em memória e gravava o
-  // TOTAL absoluto por upsert. Dois aparelhos conferindo a mesma nota ao
-  // mesmo tempo perdiam mercadoria: saldo 40, um lança 5 e grava 45, o
-  // outro (que ainda via 40) lança 3 e grava 43 — os 5 do primeiro somem
-  // sem nenhum erro na tela. Agora quem soma é o banco
-  // (migration 20260901_entrada_estoque_atomica.sql) e a tela manda só o
-  // quanto entrou. O opId impede que um reenvio some duas vezes.
-  const entradaEstoque = async (productId, delta) => {
-    const quantoEntrou = Number(delta);
-    if (!Number.isFinite(quantoEntrou) || quantoEntrou <= 0) {
-      return { error: { message: "Quantidade de entrada inválida." } };
-    }
-    const tinhaLinha = estoque[productId] !== undefined;
-    const anterior = Number(estoque[productId] ?? 0);
-    setEstoqueLocal(prev => ({ ...prev, [productId]: anterior + quantoEntrou })); // otimista
-
-    const opId = crypto.randomUUID();
-    let data = null, error = null;
-    try {
-      ({ data, error } = await entradaEstoqueNoBanco(productId, quantoEntrou, opId));
-    } catch (err) {
-      error = { message: err?.message ?? String(err) };
-    }
-
-    // Banco ainda sem a função (app publicado antes da migration rodar):
-    // usa o caminho antigo em vez de impedir o recebimento de mercadoria.
-    // Volta a ser um read-modify-write nessa janela — é o comportamento
-    // que já existia, não uma piora.
-    if (error && isRpcAusente(error)) {
-      return updateEstoque(productId, anterior + quantoEntrou);
-    }
-    if (error) {
-      setEstoqueLocal(prev => {
-        const next = { ...prev };
-        // Produto que ainda não tinha linha de estoque volta a NÃO ter. Deixar
-        // a chave valendo 0 faria a tela e o Jarvas tratarem como ruptura um
-        // produto que simplesmente não controla estoque.
-        if (tinhaLinha) next[productId] = anterior;
-        else delete next[productId];
-        return next;
-      });
-      reportarFalha(error, { acao: "entradaEstoque", tabela: "estoque", produto_id: productId, quantidade: quantoEntrou });
-      registrarEvento("estoque.entrada.falhou", "estoque", {
-        produto_id: productId,
-        quantidade: quantoEntrou,
-        erro: error?.message ?? error?.code ?? String(error),
-      }, currentUser?.username);
-      return { error };
-    }
-
-    // Saldo que o banco confirmou — pode diferir do otimista quando outro
-    // aparelho mexeu no mesmo produto, e é ele que vale.
-    const linha = Array.isArray(data) ? data[0] : data;
-    if (linha?.quantidade != null) {
-      setEstoqueLocal(prev => ({ ...prev, [productId]: Number(linha.quantidade) }));
-    }
-    if (linha?.minimo != null) {
-      setEstoqueMinimosLocal(prev => ({ ...prev, [productId]: Number(linha.minimo) }));
-    }
-    registrarEvento("estoque.entrada", "estoque", { produto_id: productId, quantidade: quantoEntrou }, currentUser?.username);
-    return { error: null };
-  };
-
   // Entrada de mercadoria da tela de Estoque, com a liberação (rodada 209). A
-  // tela manda só o QUANTO ENTROU e quem soma é o banco, como na
-  // entrada_estoque; a diferença é a senha conferida no banco e a trilha.
-  // A entradaEstoque acima não é mais usada pelo cancelamento de venda: desde a
-  // rodada 295 (migration 20270412) quem devolve é o banco, na mesma transação
-  // do cancelamento. No app ela só sobra como o recuo daqui de baixo, no banco
-  // sem a ajustar_estoque. O motivo que o TD037 dava para o caixa ter a
-  // entrada_estoque sem senha era essa devolução; fechá-la para gerente e admin
-  // é decisão do dono (registrado no spec da rodada 295).
+  // tela manda só o QUANTO ENTROU e quem soma é o banco (Run 4, leva 4: a tela
+  // que somava na memória e gravava o total apagava a entrada de outro
+  // aparelho); a ajustar_estoque confere a senha e deixa a trilha. É o único
+  // caminho de entrada do app: desde a rodada 333 (TD037, migration 20270512) a
+  // entrada_estoque, que soma sem senha, é só do gerente e do administrador
+  // (a nota fiscal soma por ela, dentro do banco), e o recuo que a chamava
+  // quando o banco não tinha a ajustar_estoque saiu.
   const registrarEntradaNoEstoque = async (productId, delta) => {
     const quantoEntrou = Number(delta);
     if (!Number.isFinite(quantoEntrou) || quantoEntrou <= 0) {
@@ -432,11 +366,6 @@ export function CatalogoProvider({ children }) {
     setEstoqueLocal(prev => ({ ...prev, [productId]: Number(anterior ?? 0) + quantoEntrou })); // otimista
 
     const { data, error } = await ajustarNoBanco(productId, "entrada", quantoEntrou);
-    // Banco ainda sem a função: a entrada de antes, pela entrada_estoque.
-    if (error && isRpcAusente(error)) {
-      voltarSaldo(productId, tinhaLinha, anterior);
-      return entradaEstoque(productId, quantoEntrou);
-    }
     if (error || data?.ajustado !== true) {
       voltarSaldo(productId, tinhaLinha, anterior);
       const contexto = { acao: "registrarEntradaNoEstoque", produto_id: productId, quantidade: quantoEntrou };
@@ -634,7 +563,6 @@ export function CatalogoProvider({ children }) {
   const recarregarProdutosEstavel     = useFuncaoEstavel(recarregarProdutos);
   const updateEstoqueEstavel          = useFuncaoEstavel(updateEstoque);
   const baixarEstoqueEstavel          = useFuncaoEstavel(baixarEstoque);
-  const entradaEstoqueEstavel         = useFuncaoEstavel(entradaEstoque);
   const registrarEntradaNoEstoqueEstavel = useFuncaoEstavel(registrarEntradaNoEstoque);
   const baixarEstoqueSubprodutoEstavel = useFuncaoEstavel(baixarEstoqueSubproduto);
   const aplicarSaldosDoBancoEstavel   = useFuncaoEstavel(aplicarSaldosDoBanco);
@@ -649,14 +577,14 @@ export function CatalogoProvider({ children }) {
     addProduct: addProductEstavel, updateProduct: updateProductEstavel,
     removeProduct: removeProductEstavel, recarregarProdutos: recarregarProdutosEstavel,
     updateEstoque: updateEstoqueEstavel, baixarEstoque: baixarEstoqueEstavel,
-    entradaEstoque: entradaEstoqueEstavel, registrarEntradaNoEstoque: registrarEntradaNoEstoqueEstavel,
+    registrarEntradaNoEstoque: registrarEntradaNoEstoqueEstavel,
     baixarEstoqueSubproduto: baixarEstoqueSubprodutoEstavel, aplicarSaldosDoBanco: aplicarSaldosDoBancoEstavel,
     setMinimoEstoque: setMinimoEstoqueEstavel, recarregarEstoque: recarregarEstoqueEstavel,
     setCategoriaGrupo: setCategoriaGrupoEstavel,
     acabouDisponivel, marcarAcabou: marcarAcabouEstavel, marcarVoltou: marcarVoltouEstavel,
   }), [produtosComAcabou, estoque, estoqueMinimos, gruposCategoria, categoriaGrupos, categoriaGrupoMapMemo,
     addProductEstavel, updateProductEstavel, removeProductEstavel, recarregarProdutosEstavel,
-    updateEstoqueEstavel, baixarEstoqueEstavel, entradaEstoqueEstavel, registrarEntradaNoEstoqueEstavel,
+    updateEstoqueEstavel, baixarEstoqueEstavel, registrarEntradaNoEstoqueEstavel,
     baixarEstoqueSubprodutoEstavel, aplicarSaldosDoBancoEstavel,
     setMinimoEstoqueEstavel, recarregarEstoqueEstavel, setCategoriaGrupoEstavel,
     acabouDisponivel, marcarAcabouEstavel, marcarVoltouEstavel]);

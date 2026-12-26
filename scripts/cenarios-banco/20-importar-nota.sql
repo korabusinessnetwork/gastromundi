@@ -5,7 +5,7 @@
 DO $$
 DECLARE antes numeric := COALESCE((SELECT quantidade FROM public.estoque WHERE produto_id = 102 AND tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001'), 0);
 BEGIN
-  PERFORM teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
   PERFORM public.importar_nota_fiscal(
     '{"chave_acesso":"35261100000000000001550010000000011000000011","numero":"1","serie":"1","data_emissao":"2026-11-18","fornecedor_nome":"Atacado","valor_total":"54"}',
@@ -23,7 +23,7 @@ END $$;
 DO $$
 DECLARE antes numeric := (SELECT quantidade FROM public.estoque WHERE produto_id = 102 AND tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001');
 BEGIN
-  PERFORM teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
   BEGIN
     PERFORM public.importar_nota_fiscal('{"chave_acesso":"35261100000000000001550010000000011000000011","numero":"1"}',
@@ -40,7 +40,7 @@ END $$;
 DO $$
 DECLARE antes numeric := (SELECT quantidade FROM public.estoque WHERE produto_id = 102 AND tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001');
 BEGIN
-  PERFORM teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
   BEGIN
     PERFORM public.importar_nota_fiscal('{"chave_acesso":"35261100000000000001550010000000022000000022","numero":"2"}',
@@ -53,7 +53,7 @@ BEGIN
   PERFORM teste.conferir((SELECT count(*) FROM public.estoque_entradas WHERE quantidade = 6) = 0, '3. nenhum histórico fica gravado');
   PERFORM teste.conferir((SELECT quantidade FROM public.estoque WHERE produto_id = 102 AND tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001') = antes, '3. a soma do primeiro item é desfeita');
 
-  PERFORM teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
   PERFORM public.importar_nota_fiscal('{"chave_acesso":"35261100000000000001550010000000022000000022","numero":"2"}',
     '[{"product_id":"102","quantidade":"1","quantidade_estoque":"6"}]');
@@ -64,7 +64,7 @@ END $$;
 -- 5. Item vinculado sem quantidade para o estoque é recusado antes de gravar.
 DO $$
 BEGIN
-  PERFORM teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
   BEGIN
     PERFORM public.importar_nota_fiscal('{"numero":"3"}', '[{"product_id":"102","quantidade":"1","quantidade_estoque":"0"}]');

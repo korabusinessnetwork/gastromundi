@@ -1380,8 +1380,11 @@ CREATE TABLE public.estoque (
 -- linha nasce com zero. Entrada e ajuste da tela de Estoque e da contagem do
 -- celular vão pela ajustar_estoque, com a liberação dada pela senha de um
 -- gerente ou admin (liberar_estoque); a planilha da admin pela importar_estoque.
--- Venda, fila, delivery, nota fiscal e a devolução do cancelamento seguem pela
--- baixar_estoque e pela entrada_estoque (abertas ao caixa até o TD037).
+-- Venda, fila e delivery seguem pela baixar_estoque; a devolução do
+-- cancelamento é do banco (estoque_devolver_da_venda, 20270412); a nota fiscal
+-- soma pela entrada_estoque, só do gerente e do administrador ativos no
+-- cadastro desde a 20270512 (TD037). O zerar pela baixar_estoque continua
+-- aberto à caixa (resíduo do TD037).
 
 -- ── estoque_liberacoes — 20270211_estoque_com_autorizacao.sql ──
 -- Quem liberou o estoque para cada login (o gerente ou admin dono da senha, o
@@ -1472,12 +1475,14 @@ CREATE TABLE public.estoque_subprodutos (
 -- venda segue pela baixar_estoque_subproduto.
 
 -- ── estoque_baixas_aplicadas — 20260830_idempotencia_baixa_estoque.sql ──
--- Idempotência da baixa: op_id é a PK, então reenviar a mesma operação
--- (retry de rede, clique duplo) não baixa o estoque duas vezes.
+-- Idempotência da baixa: a chave da operação é a PK, então reenviar a mesma
+-- operação (retry de rede, clique duplo) não baixa o estoque duas vezes.
 -- tipo (20260901) distingue 'baixa' de 'estorno'.
+-- 20270512 (TD085): a PK é (tenant_id, op_id), e tenant_id é obrigatório:
+-- cada estabelecimento tem as suas chaves, e a que outro gravou não conflita.
 CREATE TABLE public.estoque_baixas_aplicadas (
-  op_id         uuid    PRIMARY KEY,
-  tenant_id     uuid,
+  op_id         uuid    NOT NULL,
+  tenant_id     uuid    NOT NULL,  -- 20270512
   produto_id    bigint,
   subproduto_id uuid,
   qtd           numeric NOT NULL,
@@ -1485,7 +1490,8 @@ CREATE TABLE public.estoque_baixas_aplicadas (
   tipo          text    NOT NULL DEFAULT 'baixa',  -- 20260901; 20270412 acrescenta 'devolucao' e 'baixa_cancelada'
   saiu          numeric,  -- 20270412: o que a baixa de fato tirou (o saldo para em zero); CHECK saiu >= 0 e finito
   venda_id      text,     -- 20270412: a venda cancelada, nas linhas 'devolucao' e 'baixa_cancelada'; nulo nas baixas e entradas comuns
-  baixa_op_id   uuid      -- 20270412: na linha 'devolucao', a baixa devolvida
+  baixa_op_id   uuid,     -- 20270412: na linha 'devolucao', a baixa devolvida
+  CONSTRAINT estoque_baixas_aplicadas_pkey PRIMARY KEY (tenant_id, op_id)  -- 20270512 (antes, op_id sozinho)
 );
 -- 20270412: índice único (tenant_id, baixa_op_id) WHERE tipo = 'devolucao' (uma devolução por baixa)
 
@@ -2016,6 +2022,14 @@ CREATE TABLE public.vigia_conferencias (
 --   agora sem gravar e sem marcar a chave (na do produto, depois de garantir a linha)
 --   Desde 20270412, ela e a baixar_estoque_subproduto gravam em `saiu` o que de fato saiu (o
 --   saldo de antes menos o de depois, com a linha travada), e a chave da venda liga a baixa à venda
+--   Desde 20270512 (TD085), ela, a baixar_estoque_subproduto, a entrada_estoque e a devolução
+--   usam a chave (tenant_id, op_id): a chave que outro estabelecimento gravou não conflita, e a
+--   recusa da 20270412 para a chave de outro estabelecimento saiu (o caso ficou impossível)
+-- entrada_estoque(p_produto_id bigint, p_delta numeric, p_op_id uuid) → 20260901 ; 20270216 ; 20270512
+--   (soma sem senha; desde 20270512, TD037, só gerente e admin ativos no cadastro, pela
+--    gestao_ativa_no_cadastro; é a soma da importar_nota_fiscal; a tela usa a ajustar_estoque)
+-- importar_nota_fiscal(p_nota jsonb, p_itens jsonb) → 20261124 ; 20270512 (desde 20270512, TD090,
+--   soma o saldo na ordem do produto, a mesma da devolução do cancelamento)
 -- estoque_devolver_da_venda(p_venda_id text) → 20270412 (interna: sem EXECUTE para ninguém do app;
 --   devolve de cada baixa da venda só o que saiu, uma vez só, e responde o que não voltou)
 -- cancelar_venda_devolvendo_estoque(p_venda_id text, p_motivo text, p_senha text) → 20270412
@@ -2031,6 +2045,7 @@ CREATE TABLE public.vigia_conferencias (
 --    e quem liberou ainda ativo, gerente ou admin, no estabelecimento e com a permissão Estoque, senão GME01;
 --    idempotente por op_id; trilha em estoque_ajustes; renova o prazo)
 -- importar_estoque(p_itens jsonb)                          → 20270211 (a planilha, só a admin, com a trilha)
+--   (desde 20270512, TD090, confere a planilha inteira antes e grava na ordem do produto)
 -- ajustar_estoque_subproduto(p_subproduto_id uuid, p_modo text, p_quantidade numeric, p_op_id uuid) → 20270216
 --   (a ajustar_estoque com o saldo de subproduto: a mesma liberação, os mesmos limites e a trilha em
 --    estoque_ajustes com subproduto_id; a salvar_subproduto a chama quando a quantidade do cadastro muda)
@@ -2229,7 +2244,7 @@ CREATE TABLE public.vigia_conferencias (
 -- jarvas_metodo_cardapio, jarvas_importacoes_cardapio → 20270218: *_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções
 -- estoque_subprodutos   → 20260748 (mesmo desenho de estoque)
 --                         (desde a 20270216 o gatilho estoque_subprodutos_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o subproduto da linha)
--- estoque_baixas_aplicadas → 20260830 (só as funções de baixa e de devolução escrevem; colunas saiu, venda_id e baixa_op_id em 20270412)
+-- estoque_baixas_aplicadas → 20260830 (só as funções de baixa e de devolução escrevem; colunas saiu, venda_id e baixa_op_id em 20270412; chave (tenant_id, op_id) em 20270512)
 -- grupos_categoria      → 20260732 ; isolamento por tenant em 20260743
 -- categoria_grupo       → 20260732 ; isolamento por tenant em 20260743
 -- role_permissions      → 20260828 (leitura auth do próprio tenant, escrita admin)
