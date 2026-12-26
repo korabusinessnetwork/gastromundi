@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useSessao } from "@/context/AppContext";
 import { DIAS_SEMANA, HORARIO_PADRAO, deliveryDeveEstarAberto, horarioValido, normalizarHorario, resumoHorario } from "@/features/delivery/regras/deliveryHorario";
 import { faixaNova, horarioParaEdicao } from "@/features/delivery/regras/edicaoHorario";
+import DiasFechados from "@/features/delivery/componentes/DiasFechados";
 import { carregarConfigDelivery, atualizarConfigDelivery } from "@/features/delivery/deliveryAdmin";
 import { mensagemDoSalvarDoDelivery } from "@/features/delivery/regras/admin";
 import { useCampoWhatsappDaLoja } from "@/features/delivery/hooks/useCampoWhatsappDaLoja";
@@ -159,7 +160,7 @@ export default function SecaoDelivery() {
     // desfaria a troca feita em outro aparelho (rodada 275).
     const campos = {};
     if (horarioAlterado) {
-      const desejado = deliveryDeveEstarAberto(horario, new Date());
+      const desejado = deliveryDeveEstarAberto(horario, new Date(), config?.dias_fechados);
       campos.horario = horario;
       if (desejado !== null) campos.aberto = desejado;
     }
@@ -327,6 +328,8 @@ export default function SecaoDelivery() {
           </p>
         </div>
       ) : null}
+
+      <DiasFechados className="cfg-card" config={config} onMudarConfig={setConfig} />
 
       {/* WhatsApp da loja: o número do botão "Falar com a loja no WhatsApp" do
           cardápio online. Fica por último, logo acima do Salvar do rodapé, que

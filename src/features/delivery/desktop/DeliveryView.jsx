@@ -30,12 +30,14 @@ import { LuBike, LuTruck, LuStore, LuPower, LuPowerOff, LuClock, LuExternalLink,
 import {
   carregarConfigDelivery, atualizarConfigDelivery, listarProdutosDelivery, produtosParaImportar
 } from "@/features/delivery/deliveryAdmin";
-import { ajusteAutomaticoAbertura, resumoHorario } from "@/features/delivery/regras/deliveryHorario";
+import { ajusteAutomaticoAbertura, resumoHorario, rotuloDaAberturaAutomatica, soODiaMarcadoFecha } from "@/features/delivery/regras/deliveryHorario";
 // TD015: as faixas de taxa entram e saem do meio da lista, então a chave de
 // renderização não pode ser a posição. O `uid` vive só no state desta tela:
 // `sanitizarConfig` reconstrói cada faixa antes de gravar, então ele morre na
 // fronteira do save sem precisar de limpeza explícita.
 import "./DeliveryView.css";
+
+const ESPERA_DEPOIS_DA_RECUSA_MS = 10 * 60_000;
 
 // Cada aba diz o que da regra única do delivery (regras/acessoAoDelivery.js,
 // rodada 291) ela pede: Pedidos para quem o banco deixa ler o pedido (caixa,
@@ -267,10 +269,14 @@ export default function DeliveryView({ notify } = {}) {
   const configRef = useRef(configDelivery);
   useEffect(() => { configRef.current = configDelivery; }, [configDelivery]);
 
+  // Quem foi desligado com o painel aberto é recusado pelo banco (20270502): sem insistir a
+  // cada volta. Tenta de novo bem depois, por quem acabou de virar gerente e ainda está com o
+  // acesso de antes, que se renova sozinho.
+  const recusadoEmRef = useRef(0);
   const reconciliarAuto = useCallback(async () => {
     const cfg = configRef.current;
-    if (!isAdmin || !tenant?.id || !cfg?.horario?.auto) return;
-    if (!ajusteAutomaticoAbertura(cfg, new Date()).mudar) return;
+    if (Date.now() - recusadoEmRef.current < ESPERA_DEPOIS_DA_RECUSA_MS || !isAdmin || !tenant?.id || !cfg?.horario?.auto) return;
+    if (!ajusteAutomaticoAbertura(cfg, new Date()).mudar && !soODiaMarcadoFecha(cfg)) return;
     // Revisão do C11 (Rodada 197): a cópia é da montagem, e o horário pode ter
     // sido mudado no celular ou em Configurações depois disso. Decidir por ela
     // gravava `aberto` com o automático já desligado no banco, e esse `aberto`
@@ -287,6 +293,7 @@ export default function DeliveryView({ notify } = {}) {
     // a linha inteira, cada virada de horário regravava a cópia da montagem
     // por cima do que a aba Entrega, o celular ou Configurações salvaram.
     const { data, error } = await atualizarConfigDelivery(tenant.id, { aberto });
+    recusadoEmRef.current = error?.code === "42501" ? Date.now() : 0;
     if (error) return; // silencioso: tenta de novo no próximo tick
     setConfigDelivery(data || { ...fresca, aberto });
     logAction(currentUser?.username, "delivery:auto", {
@@ -362,7 +369,7 @@ export default function DeliveryView({ notify } = {}) {
                 }
               >
                 <LuClock size={14} />
-                {configDelivery.aberto ? "Aberto no automático" : "Fechado no automático"}
+                {rotuloDaAberturaAutomatica(configDelivery)}
               </span>
             ) : (
               <button

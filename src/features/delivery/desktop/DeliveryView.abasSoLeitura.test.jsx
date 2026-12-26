@@ -188,7 +188,7 @@ describe("Entrega e taxas, que o caixa só confere", () => {
     expect(screen.getByRole("button", { name: "Até 3 dias" })).not.toHaveAttribute("title");
     for (const texto of [
       /Deixe vazio para esconder o botão\./,
-      /Vai fechar em um feriado\? Desligue esta chave antes, para ninguém agendar para esse dia\./,
+      /Vai fechar em um feriado, ou tirar férias\? .*para eles\./,
       /Preencha em “Endereço do estabelecimento”, no modo de taxa por distância\./,
       /Diminua o preparo ou aumente o horário\./,
       /Marque o ponto de partida no mapa, sem ele o cálculo por distância não funciona\./,

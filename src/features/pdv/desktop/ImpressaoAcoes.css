@@ -65,3 +65,28 @@
     justify-content: center;
   }
 }
+
+/* A conta foi, mas sem o QR Code do Pix (rodada 323). O motivo fica numa linha
+   só dele, embaixo do cabeçalho: com `contents`, o botão continua no lugar em
+   que estava, e só o aviso desce. */
+.impressao-acoes--com-aviso {
+  display: contents;
+}
+
+.impressao-acoes__aviso-pix {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+  color: var(--gm-text);
+}
+
+.impressao-acoes__aviso-pix svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--gm-warn);
+}

@@ -14,6 +14,8 @@ import MesaMapView   from "./MesaMapView";
 import MesaReservasView from "./MesaReservasView";
 import ModalCupomNfce from "@/features/fiscal/desktop/ModalCupomNfce";
 import SaldoModal from "./pdv/SaldoModal";
+import { usePdvComPedidoDaMesa } from "@/features/qrNaMesa/hooks/usePdvComPedidoDaMesa";
+import PedidoDaMesaNoPdv from "@/features/qrNaMesa/desktop/PedidoDaMesaNoPdv";
 import { useCaixa, useOffline } from "@/context/AppContext";
 import FaltamVendasModal from "@/features/caixa/desktop/FaltamVendasModal";
 import { usePdv } from "@/features/pdv/hooks/usePdv";
@@ -48,7 +50,7 @@ export default function PDVView({ notify }) {
   // O layout do computador oferece a guarda do Sair do menu (rodada 293, g18).
   // Fora dele (os testes da tela sozinha), não há guarda e nada muda.
   const doLayout = useOutletContext();
-  const tela = usePdv({ notify, registrarGuardaDeSaida: doLayout?.registrarGuardaDeSaida });
+  const tela = usePdvComPedidoDaMesa(usePdv({ notify, registrarGuardaDeSaida: doLayout?.registrarGuardaDeSaida }));
   const ehGestao = ehGerencia(tela.currentUser);
   useAtalhosDeTecla();
   // Primeiros passos do estabelecimento novo (rodada 234). Lido aqui, e não no
@@ -313,8 +315,10 @@ export default function PDVView({ notify }) {
 
       {/* ── Mesas que chamaram pelo QR Code (rodada 301) ──────────── */}
       {emPainel && chamados.length > 0 && (
-        <div className="pdv__chamados"><MesasChamando chamados={chamados} onAtender={handleAtenderMesa} /></div>
+        <div className="pdv__chamados"><MesasChamando chamados={chamados} onAtender={handleAtenderMesa} onVerPedido={tela.pedidoDaMesa.abrir} /></div>
       )}
+      {/* O pedido que o cliente mandou pela mesa (rodada 320). */}
+      <PedidoDaMesaNoPdv tela={tela} chamados={chamados} />
 
       {/* ── Busca de comandas (lista e comandas abertas) ─────────── */}
       {(mode === "grid" || mode === "abertas") && (

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { LuCloudOff, LuQrCode, LuWifiOff } from "react-icons/lu";
 import {
@@ -7,9 +7,12 @@ import {
 import { layoutDoTema, varianteDoHorario, variaveisDoLayout } from "@/layouts";
 import CardapioDaMesa from "@/features/qrNaMesa/componentes/CardapioDaMesa";
 import { rotuloDaMesa } from "@/features/qrNaMesa/regras/enderecoDaMesa";
+import BarraDoPedido from "./BarraDoPedido";
 import BotoesDaMesa from "./BotoesDaMesa";
+import FolhaDoPedido from "./FolhaDoPedido";
 import { useBuscaEmFoco } from "./useBuscaEmFoco";
 import { useMesaPublica } from "./useMesaPublica";
+import { useMeuPedido } from "./useMeuPedido";
 import "./MesaPage.css";
 
 function Recado({ Icone, titulo, children, acao }) {
@@ -29,7 +32,8 @@ function Recado({ Icone, titulo, children, acao }) {
  *
  * Intuitivo porque a pessoa chega vendo o que foi buscar (o cardápio) e, sempre embaixo
  * do polegar, os dois únicos botões, com o nome do que ela diria em voz alta. Não há
- * menu, nem passo, nem palavra do sistema.
+ * menu, nem passo, nem palavra do sistema. Quando o dono deixa pedir pelo celular (rodada
+ * 320), cada item ganha o Adicionar, e uma barra em cima dos botões leva ao pedido.
  *
  * Quem diz de que estabelecimento é a página é o código, e não o endereço. Por isso a
  * marca não é lida nem gravada no aparelho: num endereço dividido, ela vestiria o login
@@ -37,8 +41,10 @@ function Recado({ Icone, titulo, children, acao }) {
  */
 export default function MesaPage() {
   const { codigo } = useParams();
-  const { fase, pagina, situacao, libera, chamando, aviso, chamar, tentarDeNovo } = useMesaPublica(codigo);
+  const { fase, pagina, situacao, libera, chamando, aviso, chamar, tentarDeNovo, recarregar, invalidar } = useMesaPublica(codigo);
   const [buscando, avisarFoco] = useBuscaEmFoco();
+  const pedido = useMeuPedido(codigo, { pagina, pronta: fase === "pronta", recarregar, invalidar });
+  const [vendoPedido, setVendoPedido] = useState(false);
 
   const nome = pagina ? nomeExibicaoTenant(pagina.tema, pagina.nome) : "";
   useEffect(() => {
@@ -78,9 +84,12 @@ export default function MesaPage() {
         </div>
       </header>
       <main className="mesa-publica__rolagem">
-        <div className="mesa-publica__conteudo"><CardapioDaMesa itens={pagina.itens} onFocoNaBusca={avisarFoco} /></div>
+        <div className="mesa-publica__conteudo"><CardapioDaMesa itens={pagina.itens} onFocoNaBusca={avisarFoco} pedido={pedido.ativo ? pedido : null} /></div>
       </main>
-      <BotoesDaMesa mesa={pagina.mesa} situacao={situacao} libera={libera} chamando={chamando} aviso={aviso} onChamar={chamar} />
+      <BotoesDaMesa mesa={pagina.mesa} situacao={situacao} libera={libera} chamando={chamando} aviso={aviso} onChamar={chamar}>
+        <BarraDoPedido pedido={pedido} onVer={() => setVendoPedido(true)} />
+      </BotoesDaMesa>
+      {vendoPedido && <FolhaDoPedido pedido={pedido} mesa={pagina.mesa} atendendo={situacao.atendendo} onFechar={() => setVendoPedido(false)} />}
     </div>
   );
 }

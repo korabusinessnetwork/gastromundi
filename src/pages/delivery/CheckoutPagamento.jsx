@@ -49,6 +49,8 @@ export default function CheckoutPagamento({
   lojaAberta = true,
   temHorarios = false,
   acabouDeAbrir = false,
+  lotou = false,
+  abre = "",
   onEscolherHorario,
   onParaAgora,
 }) {
@@ -234,6 +236,8 @@ export default function CheckoutPagamento({
             aberto={lojaAberta}
             temHorarios={temHorarios}
             acabouDeAbrir={acabouDeAbrir}
+            lotou={lotou}
+            abre={abre}
             onEscolher={onEscolherHorario}
             onParaAgora={onParaAgora}
           />

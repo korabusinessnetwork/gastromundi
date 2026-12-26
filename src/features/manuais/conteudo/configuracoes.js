@@ -161,6 +161,16 @@ export const MANUAIS = [
         dica: "Enquanto a chave está sendo editada, o “Salvar Configurações” do fim da tela some: salve ou cancele a chave primeiro. Prefira a “Chave aleatória” ou o CNPJ, porque a chave fica visível para quem paga. Só o Administrador cadastra ou troca a chave.",
       },
       {
+        titulo: "Pôr o QR Code do Pix na conta impressa",
+        passos: [
+          "No quadro “Pix com QR Code”, com a chave cadastrada, toque em “Ver como fica” para ver o papel antes de ligar.",
+          "Ligue “Imprimir o QR Code do Pix na conta”. Vale na próxima conta.",
+          "Antes de usar com clientes, imprima uma conta e leia o QR Code com o aplicativo do seu banco. Confira o valor e o nome de quem recebe.",
+          "Na impressora térmica, o QR Code precisa do Kora Printer 1.8.0 ou mais novo. Se a tela disser que a versão é antiga, abra a janela dele no computador do caixa e toque em Procurar atualização.",
+        ],
+        dica: "Nasce desligado, e só o gerente e o administrador ligam. Quem confere se o dinheiro entrou continua sendo você, no aplicativo do banco. Ao trocar a chave Pix, recolha as contas que já estão nas mesas: o papel continua com a chave de antes.",
+      },
+      {
         titulo: "Taxas das maquininhas",
         passos: [
           "No quadro “Taxas das maquininhas”, toque em “Cadastrar taxa” na linha da forma de pagamento.",
@@ -372,10 +382,20 @@ export const MANUAIS = [
         titulo: "O que o cliente consegue fazer",
         passos: [
           "Ver o cardápio com os preços e o que acabou, chamar o garçom e pedir a conta.",
-          "Ele não faz o pedido por ali e não vê os itens nem o total da conta.",
+          "Pedir pelo celular, só se você ligar. Ele nunca vê os itens nem o total da conta.",
           "Com o caixa fechado, ele vê o cardápio, mas não consegue chamar.",
         ],
         dica: "Para parar tudo de uma vez, toque em “Desligar”. Os códigos impressos voltam a valer quando você ligar de novo.",
+      },
+      {
+        titulo: "Deixar o cliente pedir pelo celular",
+        passos: [
+          "Com o QR Code ligado, vá ao quadro “Deixar o cliente pedir pelo celular” e toque em “Ligar o pedido pelo celular”.",
+          "Na página da mesa, o cliente escolhe a quantidade, escreve uma observação se quiser e toca em “Mandar para o garçom”.",
+          "A mesa aparece na Frente de Caixa e no celular dos garçons. Nada vai sozinho para a cozinha: alguém da equipe confere e lança na comanda.",
+          "O cliente acompanha só o que mandou daquele celular: se foi enviado, se foi anotado ou se o garçom vai falar com ele.",
+        ],
+        dica: "Antes de ligar, atualize a tela dos computadores e dos celulares do salão, porque o aparelho com a versão antiga aberta não mostra o pedido da mesa. Para parar só o pedido, toque em “Desligar” nesse mesmo quadro: o cardápio e os chamados continuam. O “Desligar” do quadro 2 desliga tudo.",
       },
     ],
   },

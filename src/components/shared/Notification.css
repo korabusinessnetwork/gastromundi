@@ -49,6 +49,14 @@
   gap: 8px;
   width: min(560px, calc(100vw - 32px));
 }
+/* Em tela estreita o carrinho da Frente de Caixa chega ao meio, e embaixo o aviso cobriria
+   o Lançar pedido e o Finalizar comanda. No alto, abaixo do aviso que some sozinho. */
+@media (max-width: 1179px) {
+  .notification-fixos {
+    top: 76px;
+    bottom: auto;
+  }
+}
 .notification-fixo {
   display: flex;
   align-items: center;

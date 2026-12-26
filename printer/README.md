@@ -33,6 +33,9 @@ e não mais no navegador:
   desligados, na ordem escolhida com ↑ e ↓ (a lista segue a ordem do papel, com as
   linhas divisórias), e os textos (endereço, CNPJ, rodapé).
 
+O QR Code do Pix na conta não é um bloco desta lista: ele sai logo abaixo do TOTAL, e quem
+liga é o dono, no sistema, em Configurações, Meios de Pagamento.
+
 O sistema manda o pedido inteiro (`POST /documento`) e o Kora Printer separa por
 área e monta o papel com o motor do sistema (`ponte/gerado/motorImpressao.js`,
 gerado por `npm run gerar-motor`). Na primeira vez, o sistema entrega a

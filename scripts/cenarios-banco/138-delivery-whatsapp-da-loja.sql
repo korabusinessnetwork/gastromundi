@@ -128,7 +128,7 @@ ROLLBACK;
 BEGIN;
 SELECT teste.lojas_138(NULL, '5133334444');
 UPDATE public.config_delivery SET pedido_minimo = 20 WHERE tenant_id = :A;
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.linhas_138($$INSERT INTO public.config_delivery (tenant_id, whatsapp_loja, updated_at)
                                           VALUES ('aaaaaaaa-0000-0000-0000-000000000001', '11987654321', now())
                                           ON CONFLICT (tenant_id) DO UPDATE SET whatsapp_loja = excluded.whatsapp_loja, updated_at = excluded.updated_at$$) = '1',
@@ -141,13 +141,13 @@ RESET ROLE;
 SELECT teste.conferir(teste.numero_138(:A) = '11987654321'
                       AND (SELECT pedido_minimo = 20 FROM public.config_delivery WHERE tenant_id = :A),
   '4. o número ficou gravado, e o resto da configuração ficou como estava');
-SELECT teste.como('admin', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('admin', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.linhas_138($$UPDATE public.config_delivery SET whatsapp_loja = NULL$$) = '1',
   '4. o administrador da A apaga o número da A, e só a linha da A é tocada');
 RESET ROLE;
 SELECT teste.conferir(teste.numero_138(:A) IS NULL AND teste.numero_138(:B) = '5133334444',
   '4. apagar o número da A não mexe no da B');
-SELECT teste.como('caixa', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('caixa', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.linhas_138($$UPDATE public.config_delivery SET whatsapp_loja = '11911112222'$$) = '0',
   '4. o caixa da A não grava o WhatsApp da loja (a escrita da configuração é do gerente e do administrador)');
 RESET ROLE;
@@ -157,7 +157,7 @@ ROLLBACK;
 -- 5. O funcionário de B não grava o número de A.
 BEGIN;
 SELECT teste.lojas_138('11987654321', '5133334444');
-SELECT teste.como('admin', :B); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('admin', :B); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.linhas_138($$UPDATE public.config_delivery SET whatsapp_loja = '51999990138'
                                           WHERE tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001'$$) = '0',
   '5. o administrador de B não acha a linha de A para mudar');

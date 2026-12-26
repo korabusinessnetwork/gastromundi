@@ -173,6 +173,12 @@ celular do garçom (specs/pedir-a-conta.md).
 (specs/agendar-pedido-com-a-loja-fechada.md) e QR Code na mesa, com cardápio, chamar o garçom e pedir a conta
 (specs/qr-code-na-mesa.md). As duas nascem desligadas.
 
+**Construídas (rodadas 320 a 323), 2026-12-25:** o cliente pede pela mesa e a equipe confere e lança
+(specs/pedido-da-mesa.md), dias em que a loja não abre e limite de pedidos agendados por horário
+(specs/dias-fechados-e-limite-por-horario.md), preço de venda sugerido pelo custo dos ingredientes
+(specs/preco-de-venda-sugerido.md) e QR Code do Pix na conta impressa (specs/pix-na-conta-impressa.md). A primeira e a
+última nascem desligadas; o limite nasce em "Sem limite".
+
 **Na fila, na ordem recomendada:**
 
 1. **Dividir a conta por item, com a mesa aberta** (grande). Mexe em dinheiro: item pago não pode voltar à conta por um
@@ -180,7 +186,7 @@ celular do garçom (specs/pedir-a-conta.md).
 2. **Taxa de serviço repartida por garçom** (grande). Começar por partes iguais e por relatório, depois de ouvir um
    contador.
 
-**Segundas partes do que foi construído:** o cliente fazer o pedido pela mesa (decidir quem confirma antes da cozinha), limite
-de pedidos agendados por horário, agendar com a loja aberta, marcar os dias fechados (feriado), Pix no cardápio online (reabre a decisão 031), QR Code do Pix na conta
-impressa, preço de venda sugerido, últimas compras por fornecedor, último pedido em destaque no topo do cardápio e
+**Segundas partes do que foi construído:** agendar com a loja aberta, o cliente cancelar o pedido
+da mesa e escolher as opções do produto no próprio celular, Pix no cardápio online (reabre a decisão 031), preço sugerido também
+para combo, últimas compras por fornecedor, último pedido em destaque no topo do cardápio e
 avaliação depois da entrega.

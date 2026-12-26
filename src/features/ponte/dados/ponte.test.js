@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   PONTE_URL,
   pingPonte,
+  programaImprimeQrCode,
   buscarInfoPonte,
   enviarSnapshotPonte,
   buscarPedidosPonte,
@@ -42,6 +43,23 @@ describe("pingPonte", () => {
     const { data, error } = await pingPonte();
     expect(data).toBeNull();
     expect(error).toBeInstanceOf(Error);
+  });
+});
+
+// Rodada 323: a tela do Pix avisa quando o programa precisa ser atualizado.
+describe("programaImprimeQrCode", () => {
+  it("a versão nova diz que sabe; a antiga não fala disso", async () => {
+    fetch.mockResolvedValue(respostaJson({ ok: true, nome: "KORA Ponte", versao: "1.0.0", recursos: ["qrCode"] }));
+    expect(await programaImprimeQrCode()).toBe(true);
+    fetch.mockResolvedValue(respostaJson({ ok: true, nome: "KORA Ponte", versao: "1.0.0" }));
+    expect(await programaImprimeQrCode()).toBe(false);
+  });
+
+  it("sem programa neste computador, ou outro programa na porta, não há o que atualizar", async () => {
+    fetch.mockRejectedValue(new TypeError("Failed to fetch"));
+    expect(await programaImprimeQrCode()).toBeNull();
+    fetch.mockResolvedValue(respostaJson({ ok: true }));
+    expect(await programaImprimeQrCode()).toBeNull();
   });
 });
 
