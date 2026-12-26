@@ -1,0 +1,51 @@
+<!--
+  E-mail de confirmação do cadastro (kora.codes/comecar), em português.
+  Assunto: Confirme seu e-mail para criar sua conta KORA
+  Onde colar: Supabase, Authentication, Emails, Templates, "Confirm signup".
+  Passo a passo: docs/05_FLUXOS/email-captcha-e-alerta-de-erros.md
+  Sem imagem nem link externo além do botão: e-mail limpo cai menos no spam.
+  O nome digitado no cadastro fica de fora de propósito, para ninguém usar o
+  campo para mandar texto montado no e-mail de outra pessoa.
+-->
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Confirme seu e-mail</title>
+  </head>
+  <body style="margin:0;padding:0;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#18181b;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;padding:24px 0;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:12px;padding:32px;">
+            <tr>
+              <td style="font-size:22px;font-weight:bold;padding-bottom:16px;">Falta só confirmar o seu e-mail</td>
+            </tr>
+            <tr>
+              <td style="font-size:16px;line-height:24px;padding-bottom:24px;">
+                Olá. Recebemos o pedido para criar uma conta na KORA com este e-mail. Toque no botão abaixo para confirmar e continuar o cadastro de onde você parou.
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding-bottom:24px;">
+                <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;font-size:16px;font-weight:bold;padding:14px 28px;border-radius:8px;">Confirmar meu e-mail</a>
+              </td>
+            </tr>
+            <tr>
+              <td style="font-size:14px;line-height:20px;color:#52525b;">
+                Se o botão não abrir, copie este endereço no navegador:<br />
+                <span style="word-break:break-all;">{{ .ConfirmationURL }}</span>
+              </td>
+            </tr>
+            <tr>
+              <td style="font-size:14px;line-height:20px;color:#52525b;padding-top:24px;">
+                Não pediu esta conta? Pode ignorar este e-mail. Sem a confirmação, a conta não é liberada.
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
