@@ -6,6 +6,8 @@ import {
   situacaoNoSite,
   contarNoSite,
   MOTIVO_SEM_CONFIGURACAO,
+  MOTIVO_COMBO_SEM_OPCAO,
+  MOTIVO_COMBO_VAZIO,
 } from "./noSiteDoDelivery";
 
 // Rodada 291 (QA de 24/12/2026, g9): o painel do delivery dizia "Está no
@@ -108,6 +110,75 @@ describe("motivoComboForaDoSite", () => {
 
   it("sem preço continua com o aviso de sempre", () => {
     expect(motivoComboForaDoSite(combo({ preco_total: 0 }), PRODUTOS, LINHAS)).toBe("Sem preço no cadastro, não aparece no site.");
+  });
+});
+
+// Rodada 331 (TD087): o combo de montar (sem nada fixo) que fica sem opção
+// sai da vitrine (combo_indisponivel, 20270510). O card dizia o aviso geral
+// "Confira o cadastro e o que acabou na cozinha"; agora diz o porquê.
+describe("motivoComboForaDoSite, combo de montar sem opção (rodada 331)", () => {
+  const catalogo = new Map([
+    ["1", produto()],
+    ["3", produto({ id: 3, name: "X-Salada", price: 20, category: "Lanches" })],
+    ["4", produto({ id: 4, name: "X-Bacon", price: 24, category: "Lanches" })],
+    ["9", produto({ id: 9, name: "Pão", price: 1, category: "Insumo" })],
+  ]);
+  const linhas = new Map([["3", linha({ id: "l3", produto_id: 3 })], ["4", linha({ id: "l4", produto_id: 4 })]]);
+  const lanche = (over = {}) => ({
+    minimo: 1, origem: "lista", categoria: null,
+    grupo_escolha_itens: [{ produto_id: 3, ativo: true }, { produto_id: 4, ativo: true }],
+    ...over,
+  });
+  const monte = (grupos) => combo({ item_principal_id: null, combo_produtos: [], combo_subprodutos: [], grupos_escolha: grupos });
+
+  it("com uma opção à venda, o combo de montar está no ar", () => {
+    expect(motivoComboForaDoSite(monte([lanche()]), catalogo, linhas)).toBeNull();
+  });
+
+  it("as opções pausadas no site, que acabaram ou desabilitadas no PDV tiram o combo, com o porquê", () => {
+    const pausadas = new Map([["3", linha({ produto_id: 3, disponivel: false })], ["4", linha({ produto_id: 4, disponivel: false })]]);
+    expect(motivoComboForaDoSite(monte([lanche()]), catalogo, pausadas)).toBe(MOTIVO_COMBO_SEM_OPCAO);
+
+    const acabouEDesligado = new Map(catalogo)
+      .set("3", produto({ id: 3, name: "X-Salada", category: "Lanches", acabou: { acabou_por: "Bea" } }))
+      .set("4", produto({ id: 4, name: "X-Bacon", category: "Lanches", active: false }));
+    expect(motivoComboForaDoSite(monte([lanche()]), acabouEDesligado, linhas)).toBe(MOTIVO_COMBO_SEM_OPCAO);
+  });
+
+  it("opção desligada na escolha, ou cujo produto saiu do cadastro, não conta", () => {
+    const grupo = lanche({ grupo_escolha_itens: [{ produto_id: 3, ativo: false }, { produto_id: 99, ativo: true }] });
+    expect(motivoComboForaDoSite(monte([grupo]), catalogo, linhas)).toBe(MOTIVO_COMBO_SEM_OPCAO);
+  });
+
+  it("escolha pela categoria: vale com um produto dela à venda; categoria sem produto ou de uso interno tira o combo", () => {
+    expect(motivoComboForaDoSite(monte([lanche({ origem: "categoria", categoria: "Lanches", grupo_escolha_itens: [] })]), catalogo, linhas)).toBeNull();
+    expect(motivoComboForaDoSite(monte([lanche({ origem: "categoria", categoria: "Sobremesas", grupo_escolha_itens: [] })]), catalogo, linhas))
+      .toBe(MOTIVO_COMBO_SEM_OPCAO);
+    expect(motivoComboForaDoSite(monte([lanche({ origem: "categoria", categoria: "Insumo", grupo_escolha_itens: [] })]), catalogo, linhas))
+      .toBe(MOTIVO_COMBO_SEM_OPCAO);
+  });
+
+  it("o combo vazio de antes da 20270413, ou só com escolhas opcionais, pede para completar o cadastro", () => {
+    expect(motivoComboForaDoSite(monte([]), catalogo, linhas)).toBe(MOTIVO_COMBO_VAZIO);
+    expect(motivoComboForaDoSite(monte([lanche({ minimo: 0 })]), catalogo, linhas)).toBe(MOTIVO_COMBO_VAZIO);
+    expect(motivoComboForaDoSite(monte([lanche({ grupo_escolha_itens: [] })]), catalogo, linhas)).toBe(MOTIVO_COMBO_VAZIO);
+  });
+
+  it("sem as escolhas na leitura, não inventa motivo", () => {
+    expect(motivoComboForaDoSite(monte(undefined), catalogo, linhas)).toBeNull();
+  });
+
+  it("combo com algo fixo fica fora desta regra, como no banco", () => {
+    const pausadas = new Map([["3", linha({ produto_id: 3, disponivel: false })], ["4", linha({ produto_id: 4, disponivel: false })]]);
+    expect(motivoComboForaDoSite(combo({ grupos_escolha: [lanche()] }), new Map([...PRODUTOS, ...catalogo]), new Map([...LINHAS, ...pausadas])))
+      .toBeNull();
+  });
+
+  it("as frases são do dia a dia, sem travessão", () => {
+    for (const frase of [MOTIVO_COMBO_SEM_OPCAO, MOTIVO_COMBO_VAZIO]) {
+      expect(frase.startsWith("Fora do site: ")).toBe(true);
+      expect(frase).not.toContain("—");
+    }
   });
 });
 

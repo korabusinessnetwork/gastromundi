@@ -280,7 +280,10 @@ export function CaixaProvider({ children }) {
   // da 20270206, ou lida de um banco que ainda não a tem, continua só com o
   // produto de cada linha, e aí volta só o principal; não há de onde recuperar
   // a composição dela. Produto com quantidade zero (fator de conversão muito
-  // pequeno) não tem nada a voltar e fica de fora.
+  // pequeno) não tem nada a voltar e fica de fora. Desde a rodada 331 (TD088)
+  // a conta inclui os outros produtos do combo sem principal; na venda feita
+  // antes dela eles não saíram do estoque, o banco não acha baixa deles e a
+  // janela os põe na lista a conferir, sem dar entrada de nada.
   const estoqueDaVendaComNomes = (alvo) => Object.entries(estoqueDaVenda(alvo.items)).map(([prodId, qtd]) => {
     const produto = (products ?? []).find((p) => String(p.id) === String(prodId));
     return {

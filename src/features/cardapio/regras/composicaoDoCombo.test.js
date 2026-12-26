@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
   RECUSAS_DO_COMBO,
+  comboDeMontarSemOpcao,
+  comboTemAlgoFixo,
   grupoGaranteEscolha,
   recusaDoCombo,
   resumoDoCombo,
@@ -138,6 +140,52 @@ describe("grupoGaranteEscolha", () => {
     expect(grupoGaranteEscolha({ ...OBRIGATORIA, itens: [] })).toBe(false);
     expect(grupoGaranteEscolha({ ...OBRIGATORIA, origem: "categoria", categoria: null, itens: [] })).toBe(false);
     expect(grupoGaranteEscolha(null)).toBe(false);
+  });
+});
+
+// Rodada 331 (TD087): o combo de montar que fica sem opção continuava na
+// vitrine e à venda no PDV. A regra é a de recusaDoCombo, com a
+// disponibilidade de agora no lugar do cadastro; quem chama diz o que é
+// "opção à venda agora" no seu canal.
+describe("comboDeMontarSemOpcao, o combo de montar sem nada para vender agora", () => {
+  const semNadaFixo = { item_principal_id: null, combo_produtos: [], combo_subprodutos: [] };
+  const lanche = { id: "g1", minimo: 1 };
+  const bebida = { id: "g2", minimo: 1 };
+  const extras = { id: "g3", minimo: 0 };
+  const comOpcao = (...ids) => (g) => ids.includes(g.id);
+
+  it("combo com algo fixo nunca entra na regra, mesmo sem opção nas escolhas", () => {
+    expect(comboDeMontarSemOpcao({ ...semNadaFixo, item_principal_id: 7 }, [lanche], comOpcao())).toBe(false);
+    expect(comboDeMontarSemOpcao({ ...semNadaFixo, combo_produtos: [{ produto_id: 5 }] }, [lanche], comOpcao())).toBe(false);
+    expect(comboDeMontarSemOpcao({ ...semNadaFixo, combo_subprodutos: [{ subproduto_id: "s1" }] }, [lanche], comOpcao())).toBe(false);
+  });
+
+  it("sem nada fixo, vale se uma escolha obrigatória tem opção à venda agora", () => {
+    expect(comboDeMontarSemOpcao(semNadaFixo, [lanche, bebida], comOpcao("g2"))).toBe(false);
+  });
+
+  it("sem nada fixo e nenhuma escolha obrigatória com opção agora: sem opção", () => {
+    expect(comboDeMontarSemOpcao(semNadaFixo, [lanche, bebida], comOpcao())).toBe(true);
+  });
+
+  it("escolha opcional com opção não basta, como no cadastro", () => {
+    expect(comboDeMontarSemOpcao(semNadaFixo, [extras], comOpcao("g3"))).toBe(true);
+  });
+
+  it("o combo vazio gravado antes da 20270413 (sem nada fixo e sem escolha) está sem opção", () => {
+    expect(comboDeMontarSemOpcao(semNadaFixo, [], comOpcao())).toBe(true);
+    expect(comboDeMontarSemOpcao({}, undefined, comOpcao())).toBe(true);
+  });
+
+  it("sem combo, não há o que dizer", () => {
+    expect(comboDeMontarSemOpcao(null, [], comOpcao())).toBe(false);
+  });
+
+  it("comboTemAlgoFixo olha o principal, os outros produtos e os subprodutos", () => {
+    expect(comboTemAlgoFixo(semNadaFixo)).toBe(false);
+    expect(comboTemAlgoFixo({ item_principal_id: 0 })).toBe(true);
+    expect(comboTemAlgoFixo({ combo_produtos: [{}] })).toBe(true);
+    expect(comboTemAlgoFixo({ combo_subprodutos: [{}] })).toBe(true);
   });
 });
 

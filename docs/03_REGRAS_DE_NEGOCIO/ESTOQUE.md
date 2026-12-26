@@ -9,6 +9,7 @@ O Estoque é alimentado automaticamente pela venda (decisão 009): ao finalizar 
 ## Regras Gerais
 - Cada produto/insumo tem **saldo atual**, **unidade de medida** e níveis de **estoque mínimo** e (opcional) **ponto de reposição**.
 - **Baixa automática** ocorre em `venda.finalizada`. Produtos com **ficha técnica** baixam seus insumos (ex.: 1 hambúrguer = 1 pão + 1 carne).
+- **O combo baixa tudo o que vem nele, com ou sem produto principal** (rodada 331, TD088): o principal, os outros produtos fixos, os subprodutos que controlam estoque e as opções escolhidas, no PDV (`estoqueDaVenda` e `subprodutosDaVenda`) e no delivery (`delivery_baixas_da_venda`, `20270510`). Antes, o combo sem principal baixava só as escolhas (e, no PDV, nem os subprodutos). A conta é um total por produto: o mesmo produto fixo, escolhido e avulso sai numa baixa só, com a chave da venda e do produto, e o cancelamento devolve só o que saiu. Na venda feita antes da correção, os outros produtos do combo sem principal não saíram; se ela for cancelada, aparecem na lista a conferir, e nada entra sozinho.
 - **Entradas** por compra/recebimento aumentam o saldo; **ajustes** (perda, quebra, inventário) corrigem o saldo com motivo.
 - Níveis de status (ver `02_DESIGN_SYSTEM/CORES.md`): **ok** (≥ mínimo), **baixo** (≤ mínimo), **ruptura** (= 0).
 - Estoque baixo/zerado **alerta**, mas por padrão **não bloqueia** a venda (configurável por estabelecimento) — o balcão não para.

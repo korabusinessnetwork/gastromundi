@@ -9,6 +9,8 @@ import { LuSearch, LuX } from "react-icons/lu";
 import { filtrarPorBusca, normalizarBusca, produtoDoEnter } from "@/features/pdv/regras/buscaProduto";
 import { produtoNoCardapio, produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { porQueSaiuDaVenda, produtoAcabadoNoCombo, quemAvisou } from "@/features/cardapio/regras/acabou";
+import { comboDeMontarSemOpcao } from "@/features/cardapio/regras/composicaoDoCombo";
+import { resolverOpcoes } from "@/features/cardapio/dados/gruposEscolha";
 import "./ProductGrid.css";
 
 const CAT_COMBOS = "Combos";
@@ -189,7 +191,14 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
             onSelecionar={clicarProduto}
           />
         ) : (
-          <ComboCard key={`combo-${card.combo.id}`} combo={card.combo} produto={card.produto} acabado={produtoAcabadoNoCombo(card.combo, products)} onSelecionar={clicarCombo} />
+          <ComboCard
+            key={`combo-${card.combo.id}`}
+            combo={card.combo}
+            produto={card.produto}
+            acabado={produtoAcabadoNoCombo(card.combo, products)}
+            semOpcao={comboDeMontarSemOpcao(card.combo, card.combo.grupos, (g) => resolverOpcoes(g, products).length > 0)}
+            onSelecionar={clicarCombo}
+          />
         ))}
         {cards.length === 0 && (
           <div className="produto-grid__vazio">
@@ -295,8 +304,11 @@ function AvisoAcabou({ titulo, aviso }) {
 }
 
 // `acabado`: o produto do combo que a cozinha avisou que acabou. Sem ele o
-// combo não sai, então o cartão trava e diz o que falta.
-function ComboCard({ combo, produto, acabado, onSelecionar }) {
+// combo não sai, então o cartão trava e diz o que falta. `semOpcao`: o combo
+// de montar (nada fixo) cujas escolhas obrigatórias não têm nenhuma opção à
+// venda agora (rodada 331, a mesma regra que tira o combo do site); a janela
+// abriria com "Nenhuma opção disponível." e o botão travado.
+function ComboCard({ combo, produto, acabado, semOpcao, onSelecionar }) {
   const [pressed, realcar] = useRealceDoToque();
 
   const handleClick = () => {
@@ -316,12 +328,13 @@ function ComboCard({ combo, produto, acabado, onSelecionar }) {
   // operador vê o que o cliente vai montar.
   const grupos = (combo.grupos ?? []).filter(g => g?.nome).map(g => g.nome);
   const itens = [...produtosAdd, ...subs, ...grupos];
+  const travado = Boolean(acabado) || semOpcao;
 
   return (
     <button
       onClick={handleClick}
-      disabled={Boolean(acabado)}
-      className={`produto-card produto-card--combo${pressed ? " produto-card--pressed" : ""}${acabado ? " produto-card--acabou" : ""}`}
+      disabled={travado}
+      className={`produto-card produto-card--combo${pressed ? " produto-card--pressed" : ""}${travado ? " produto-card--acabou" : ""}`}
     >
       <div className="produto-card__badge-combo">COMBO</div>
       <div className="produto-card__nome">
@@ -334,6 +347,11 @@ function ComboCard({ combo, produto, acabado, onSelecionar }) {
       )}
       {acabado ? (
         <AvisoAcabou titulo={`Acabou: ${acabado.name}`} aviso={acabado.acabou} />
+      ) : semOpcao ? (
+        <div className="produto-card__acabou">
+          <span className="produto-card__acabou-titulo">Sem opção agora</span>
+          <span className="produto-card__acabou-quem">Nenhuma opção das escolhas está à venda.</span>
+        </div>
       ) : (
         <div className="produto-card__preco">
           {formatarReais(Number(combo.preco_total ?? 0))}

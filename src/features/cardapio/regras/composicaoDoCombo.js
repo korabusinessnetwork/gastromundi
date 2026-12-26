@@ -75,6 +75,43 @@ export function recusaDoCombo(args) {
   return null;
 }
 
+/**
+ * O combo tem alguma coisa fixa: o produto principal, outro produto ou um
+ * subproduto (as linhas de `combo_produtos` e `combo_subprodutos` contam, como
+ * no banco).
+ *
+ * @param {{item_principal_id?: any, combo_produtos?: any[], combo_subprodutos?: any[]}|null} combo
+ */
+export function comboTemAlgoFixo(combo) {
+  return combo?.item_principal_id != null
+    || (combo?.combo_produtos?.length ?? 0) > 0
+    || (combo?.combo_subprodutos?.length ?? 0) > 0;
+}
+
+/**
+ * O combo de montar que agora não tem o que vender (rodada 331, TD087): nada
+ * fixo, e nenhuma escolha obrigatória com alguma opção à venda agora. É a
+ * regra de `recusaDoCombo` com a disponibilidade de agora no lugar do
+ * cadastro: as opções pausadas no dia, a categoria sem produto no cardápio, o
+ * produto que era a única opção excluído e o combo vazio gravado antes da
+ * 20270413 chegam aqui. O combo com algo fixo nunca entra nesta regra.
+ *
+ * Quem chama diz o que é opção à venda no seu canal: o banco usa a mesma regra
+ * em `combo_indisponivel` (20270510), com as opções da vitrine; o painel do
+ * delivery (`noSiteDoDelivery`) e o PDV (`ProductGrid`, com `resolverOpcoes`),
+ * com as deles.
+ *
+ * @param {object|null} combo - linha de combos com item_principal_id, combo_produtos e combo_subprodutos
+ * @param {Array<{minimo?: any}>} grupos - as escolhas do combo
+ * @param {(grupo: object) => boolean} temOpcaoAgora - o grupo tem alguma opção à venda agora
+ * @returns {boolean}
+ */
+export function comboDeMontarSemOpcao(combo, grupos, temOpcaoAgora) {
+  if (!combo || comboTemAlgoFixo(combo)) return false;
+  const lista = Array.isArray(grupos) ? grupos : [];
+  return !lista.some((g) => Number(g?.minimo) >= 1 && temOpcaoAgora(g));
+}
+
 function contar(qtd, singular, plural) {
   return `${qtd} ${qtd === 1 ? singular : plural}`;
 }

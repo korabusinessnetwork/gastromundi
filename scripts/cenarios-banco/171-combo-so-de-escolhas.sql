@@ -415,8 +415,10 @@ RESET ROLE;
 SELECT teste.combo171('Monte 171') AS monte171 \gset
 INSERT INTO public.produto_delivery (tenant_id, produto_id, disponivel) VALUES (:A, 17102, false), (:A, 17103, false);
 SET LOCAL ROLE anon;
-SELECT teste.conferir(teste.vitrine171('Monte 171') -> 'grupos' -> 0 -> 'itens' = '[]'::jsonb,
-  '9. a vitrine mostra a escolha obrigatória sem opção');
+-- Rodada 331 (TD087, 20270510): o combo de montar sem opção sai da vitrine;
+-- até ela, aparecia com a escolha obrigatória vazia.
+SELECT teste.conferir(teste.vitrine171('Monte 171') IS NULL,
+  '9. a vitrine não mostra o combo de montar com a escolha obrigatória sem opção');
 SELECT teste.conferir(teste.recusa171(format($$SELECT public.criar_pedido_delivery('loja-a', %L::jsonb)$$, teste.pedido171(
     jsonb_build_array(jsonb_build_object('combo_id', :'monte171', 'qtd', 1)), '51999171003')))
     = 'P0001 Monte 171 acabou, tire da sacola para continuar.',
