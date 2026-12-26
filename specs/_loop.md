@@ -1,3 +1,19 @@
+## Merge das rodadas 320 a 323, migrations 20270501 e 20270502 e Kora Printer 1.8.0 em produção, 2026-12-26
+- Pedido do dono: "Sim" ao PR, à publicação do sistema e do Kora Printer 1.8.0, às consultas só de leitura e às duas migrations.
+- Antes do PR, a main tinha ganhado o PR #340 (303 arquivos). Junção eae1b574: o pedido da mesa passou a caber no "Lançar e sair" do Voltar
+  e do Sair, no computador e no celular; débitos renumerados (TD097 a TD101), e a seção das pendências virou AI. O roteiro de cenários
+  segue a ordem da main, que é a da produção, com as duas migrations no fim.
+- Verificação: lint e build limpos; 830 arquivos e 13.791 testes no CI do PR; 3.760 conferências de banco, 0 falhas. Um cenário de impasse
+  (174, item 16) caiu com a suíte rodando ao mesmo tempo e passou sozinho: ele depende de tempo, e não deve dividir a máquina.
+- PR #346 mesclado por avanço rápido (69e59c56); deploy 8867417705 com sucesso antes das migrations.
+- Antes, só lendo: vigia sem diferença, as funções recriadas iguais às da última definição, 0 consultas longas, ninguém da gestão deixaria
+  de gravar a configuração do delivery, nenhum pedido agendado em aberto, nenhuma das 2 lojas no horário automático.
+- 20270501 e 20270502 aplicadas de primeira, cada uma numa transação. Depois: as 29 funções iguais às das migrations, uma versão de cada;
+  RLS ligada; o visitante alcança só mesa_publica, mesa_situacao, mesa_chamar, mesa_pedir e mesa_meus_pedidos, e lê zero linhas de
+  config_delivery; as três travas novas no lugar; tudo desligado; vigia sem diferença.
+- Kora Printer 1.8.0 publicado pelo Actions, e o versao.json aponta para ele: o programa instalado passa a oferecer a atualização.
+- Falta: regerar os tipos (`npm run tipos:banco`), atualizar o programa em cada caixa e testar o Pix no papel com o aplicativo do banco.
+
 ## Rodadas 320 a 323, em paralelo: pedido pela mesa, dias fechados, preço sugerido e Pix na conta impressa, 2026-12-25
 - Pedido do dono: "Pode começar as próximas features em paralelo". Construir e testar, sem publicar. Nada em produção.
 - 320: migration 20270501, cenário 190, specs/pedido-da-mesa.md. O cliente manda, a equipe confere e lança. Dois ajustes.

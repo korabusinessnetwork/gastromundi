@@ -30,6 +30,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "novo", texto: "Delivery: escolha quantos pedidos agendados cabem no mesmo horário. O horário cheio aparece como lotado e o cliente escolhe outro." },
       { tipo: "melhoria", texto: "Quem deixa de ser gerente ou administrador perde na hora o poder de mudar as configurações do delivery." },
       { tipo: "melhoria", texto: "Kora Printer 1.8.0: imprime o QR Code do Pix na conta, e a página do Wi-Fi do caixa pergunta sabor e tamanho. Em cada computador de caixa, abra a janela do Kora Printer e toque em Procurar atualização." },
+      { tipo: "novo", texto: "As novidades de hoje já podem ser usadas. Antes, toque em Atualizar no aviso de versão nova, em cada computador e celular. O pedido pela mesa e o Pix na conta impressa vêm desligados." },
       { tipo: "melhoria", texto: "Os Manuais explicam as quatro novidades." },
       { tipo: "interno", texto: "O banco recebeu a parte que faltava das correções de 25/12: o cancelamento que devolve ao estoque só o que a venda tirou, o combo só de escolhas e a retirada sem entregador já valem também por dentro." },
     ],
