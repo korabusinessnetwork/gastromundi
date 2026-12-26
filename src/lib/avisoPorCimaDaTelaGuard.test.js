@@ -27,18 +27,13 @@ function declaracoes(texto) {
 /** As declarações da regra cujo seletor é exatamente este. */
 const regra = (texto, seletor) => declaracoes(texto).filter((d) => d.seletor === seletor).map((d) => `${d.prop}: ${d.valor};`).join(" ");
 const avisos = css("app/AvisoPedidosDelivery.css");
-const agendados = css("app/AvisoDeAgendados.css");
+const agendados = css("app/FaixaDosAgendados.css");
 
 describe("os avisos do delivery por cima da tela não engolem o toque", () => {
   it("a caixa fixa em volta deixa o toque passar, e só o que se vê responde", () => {
     expect(regra(avisos, ".aviso-delivery")).toMatch(/position:\s*fixed/);
     expect(regra(avisos, ".aviso-delivery")).toMatch(/pointer-events:\s*none/);
     expect(regra(avisos, ".aviso-delivery > *")).toMatch(/pointer-events:\s*auto/);
-  });
-
-  it("o recado que só se lê também deixa passar, como o aviso passageiro do celular", () => {
-    expect(regra(agendados, ".aviso-delivery > .aviso-agendados__recados")).toMatch(/pointer-events:\s*none/);
-    expect(regra(agendados, ".aviso-agendados__recado--com-acao")).toMatch(/pointer-events:\s*auto/);
   });
 });
 
@@ -60,10 +55,12 @@ describe("o aviso encolhido é uma faixa que empurra a tela", () => {
     expect(regra(agendados, comAFaixa)).toMatch(desconta);
   });
 
+  // Rodada 335 (TD094): o aviso só dos agendados saiu, e a faixa é montada só pelo
+  // provedor, para quem ouve o agendado pela central.
   it("vem antes da tela, porque o desconto é do irmão que vem depois", () => {
     const provedor = readFileSync(join(SRC, "app/ProvedorPedidosDelivery.jsx"), "utf8");
-    expect(provedor.indexOf("<AvisoDeAgendados")).toBeGreaterThan(0);
-    expect(provedor.indexOf("<AvisoDeAgendados")).toBeLessThan(provedor.indexOf("{children}"));
+    expect(provedor.indexOf("<FaixaDosAgendados")).toBeGreaterThan(0);
+    expect(provedor.indexOf("<FaixaDosAgendados")).toBeLessThan(provedor.indexOf("{children}"));
   });
 });
 
@@ -125,14 +122,14 @@ const queCortam = (texto) => alturasDeTelaInteira(texto)
   .map((a) => `${a.seletor} { ${a.prop}: ${a.valor} }`);
 
 const arquivos = readdirSync(SRC, { recursive: true }).map((f) => f.replaceAll("\\", "/"));
-const daLoja = (f) => !Object.keys(SEM_O_AVISO).some((p) => f.startsWith(p)) && f !== "app/AvisoDeAgendados.css";
+const daLoja = (f) => !Object.keys(SEM_O_AVISO).some((p) => f.startsWith(p)) && f !== "app/FaixaDosAgendados.css";
 
 describe("toda tela com a altura da janela desconta a faixa", () => {
   it("nenhum estilo das telas do estabelecimento passa do fim da tela com ela", () => {
     const folhas = arquivos.filter((f) => f.endsWith(".css") && daLoja(f));
     expect(folhas.length).toBeGreaterThan(100);
     const cortam = folhas.flatMap((f) => queCortam(css(f)).map((c) => `${f}: ${c}`));
-    // Reprovou? Desconte em src/app/AvisoDeAgendados.css (há exemplos lá), ou use
+    // Reprovou? Desconte em src/app/FaixaDosAgendados.css (há exemplos lá), ou use
     // height: 100% com min-height: 0, que já acompanha a casca. Só vai para a lista de
     // exceções o que cobre a faixa ou nunca aparece com ela.
     expect(cortam).toEqual([]);

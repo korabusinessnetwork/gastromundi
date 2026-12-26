@@ -95,6 +95,12 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
   gravação da edição não leva o login. Para outro login, cria-se outro usuário. O formato (letras minúsculas, números,
   ponto, hífen e sublinhado) é conferido só no cadastro novo, o mesmo do Console. Quem pede a troca do login pela
   edição recebe o motivo, e nada é gravado.
+- **O login `delivery` é reservado** (rodada 335, TD092). A comanda que o pedido do cardápio online gera leva o autor
+  `delivery`, e a comanda do salão leva o login de quem a abriu. No cadastro novo, a tela recusa esse login antes de
+  gravar, sem diferença de maiúscula e de espaço: "O usuário delivery é reservado para os pedidos do delivery. Escolha
+  outro nome de usuário." A função `manage-user` e o banco (migration 20270513) recusam do mesmo jeito, também a troca
+  do login pela API. Quem já tinha esse login continua entrando e sendo editado normalmente. Detalhe em
+  `DELIVERY.md`, "Só o servidor grava o espelho".
 - **A matriz "Permissões por cargo" só se edita depois de lida** (rodada 297). Marcar uma célula grava o cargo
   inteiro; se a leitura da matriz falhou, a tela teria só o padrão de fábrica, e a gravação apagaria o que o
   estabelecimento configurou nas outras células daquele cargo. Por isso Usuários diz que não conseguiu ler e trava

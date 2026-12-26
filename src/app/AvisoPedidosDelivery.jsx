@@ -14,7 +14,7 @@ import "./AvisoPedidosDelivery.css";
  *    ele não aparece: o pedido já está ali, e o aviso seria repetido. O agendado
  *    cuja hora chegou também vem aqui; o X o encolhe para a faixa no alto
  *    (FaixaDosAgendados, montada pelo provedor antes da tela), e este aviso,
- *    quando volta a abrir, fica abaixo dela (AvisoDeAgendados.css). O X diz o
+ *    quando volta a abrir, fica abaixo dela (FaixaDosAgendados.css). O X diz o
  *    que faz: "Deixar para depois" quando o cartão só tem agendados, que ele só
  *    encolhe, como o X do aviso só dos agendados, e "Fechar aviso" quando há
  *    pedido de sempre, que ele fecha de verdade (ajuste da revisão do aviso do
