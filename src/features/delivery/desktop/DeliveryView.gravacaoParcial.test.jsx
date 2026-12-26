@@ -67,8 +67,9 @@ async function abrirAbaEntrega(user) {
   await screen.findByPlaceholderText("Bairro");
 }
 
+// O pedido mínimo é o campo de dinheiro desde a rodada 330: texto, com vírgula.
 const campoPedidoMinimo = () =>
-  within(screen.getByText("Pedido mínimo (R$)").parentElement).getByRole("spinbutton");
+  within(screen.getByText("Pedido mínimo (R$)").parentElement).getByRole("textbox");
 
 describe("DeliveryView, cada caminho grava só o que mudou (C11)", () => {
   it("fechar a loja no topo não desfaz a taxa salva na aba Entrega", async () => {

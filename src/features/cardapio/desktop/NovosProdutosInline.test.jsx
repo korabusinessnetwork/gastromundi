@@ -758,14 +758,28 @@ describe("NovosProdutosInline, o produto gravado sem resposta não é esquecido 
 // sobre o texto decimal (1.005 vira 1.01). A conferência pelo preço fazia a conta em
 // ponto flutuante (100 centavos), não achava o produto gravado e cadastrava outro.
 // Agora o preço vai arredondado como o banco grava, e é esse o preço tentado.
+// Rodada 330: o campo de dinheiro não aceita a terceira casa (recusa e diz por
+// quê, em vez de arredondar calado), então o preço tentado já chega com duas; a
+// conferência pelo preço gravado continua sendo o que acha o produto.
 describe("NovosProdutosInline, o preço de três casas (ajuste 4 da integração da rodada 300)", () => {
   const SEM_INTERNET = { message: "TypeError: Failed to fetch" };
 
   it.each([
-    ["1.005", 1.01],
-    ["32.995", 33],
-    ["2.135", 2.14],
-  ])("%s vai arredondado como o banco grava, e o gravado sem resposta é achado na lista relida, sem um segundo cadastro", async (digitado, gravado) => {
+    ["1,005"],
+    ["32,995"],
+    ["2,135"],
+  ])("%s é recusado no campo, com a frase do que fazer, e não deixa cadastrar", async (digitado) => {
+    montar({ nomeInicial: "Coca lata" });
+    await userEvent.type(precos()[0], digitado);
+    expect(screen.getByRole("alert")).toHaveTextContent("Use no máximo dois números depois da vírgula. Exemplo: 8,50");
+    expect(botaoCriar()).toBeDisabled();
+  });
+
+  it.each([
+    ["1,01", 1.01],
+    ["33", 33],
+    ["2,14", 2.14],
+  ])("%s: o gravado sem resposta é achado na lista relida, sem um segundo cadastro", async (digitado, gravado) => {
     const COCA = { id: "p7", name: "Coca lata", price: gravado, category: "Bebidas" };
     const leituras = [{ error: SEM_INTERNET }, { lista: [COCA] }];
     montar({ nomeInicial: "Coca lata" });
@@ -1159,21 +1173,26 @@ describe("NovosProdutosInline, o ajuste da revisão do 734fac2a (ajuste 6 da int
 // cabe num número exato, mas a tela só conferia "maior que zero": o preço passava, ia
 // nulo no JSON e o banco recusava com a frase genérica "Tente de novo.", que não
 // resolve. O que passa de numeric(12,2) (R$ 9.999.999.999,99) o banco também recusa.
-// O campo de número aceita "1e300" (o "1e400" ele mesmo esvazia, por não ser finito).
+// Rodada 330: o campo de dinheiro recusa já na digitação o que não cabe (e o
+// "1e300", que não é como se escreve dinheiro), com a frase junto do campo; a
+// frase da tela (fraseDoPrecoGrandeDemais) fica de rede de segurança.
 describe("NovosProdutosInline, o preço grande demais (ajuste 5 da integração da rodada 300)", () => {
-  const GRANDE_DEMAIS = "O preço de “Coca lata” é grande demais: o maior que o sistema guarda é R$ 9.999.999.999,99. Confira o preço digitado.";
   const digitarPreco = (valor) => fireEvent.change(precos()[0], { target: { value: valor } });
 
-  it.each(["99999999999999999", "1e300", "10000000000", "9999999999.995"])(
-    "%s não deixa cadastrar, e a tela diz o que fazer",
-    (valor) => {
+  it.each([
+    ["99999999999999999", "Valor grande demais: o maior que o sistema guarda é R$ 9.999.999.999,99."],
+    ["10000000000", "Valor grande demais: o maior que o sistema guarda é R$ 9.999.999.999,99."],
+    ["1e300", "Digite só números, com vírgula nos centavos. Exemplo: 8,50"],
+    ["9999999999,995", "Use no máximo dois números depois da vírgula. Exemplo: 8,50"],
+  ])(
+    "%s não deixa cadastrar, e o campo diz o que fazer",
+    (valor, frase) => {
       montar({ nomeInicial: "Coca lata" });
       digitarPreco(valor);
 
-      expect(precos()[0]).toHaveValue(Number(valor));
+      expect(precos()[0]).toHaveValue(valor);
       expect(botaoCriar()).toBeDisabled();
-      expect(screen.getByText(GRANDE_DEMAIS)).toBeInTheDocument();
-      expect(botaoCriar()).toHaveAttribute("title", GRANDE_DEMAIS);
+      expect(screen.getByRole("alert")).toHaveTextContent(frase);
     },
   );
 
@@ -1194,5 +1213,32 @@ describe("NovosProdutosInline, o preço grande demais (ajuste 5 da integração 
 
     expect(screen.queryByText(/grande demais/)).toBeNull();
     expect(botaoCriar()).toBeEnabled();
+  });
+});
+
+// Rodada 330 (TD096): o preço era o campo de número do navegador, que com a
+// interface em inglês descartava a vírgula ("8,50" virava 850).
+describe("NovosProdutosInline, preço digitado com vírgula (rodada 330)", () => {
+  it("\"8,50\" cadastra o produto a R$ 8,50", async () => {
+    montar({ nomeInicial: "Coca lata" });
+    await userEvent.type(precos()[0], "8,50");
+    await userEvent.click(botaoCriar());
+    await waitFor(() => expect(addProduct).toHaveBeenCalledTimes(1));
+    expect(addProduct.mock.calls[0][0].price).toBe(8.5);
+  });
+
+  it("\"1.234,56\" cadastra a R$ 1.234,56", async () => {
+    montar({ nomeInicial: "Coca lata" });
+    await userEvent.type(precos()[0], "1.234,56");
+    await userEvent.click(botaoCriar());
+    await waitFor(() => expect(addProduct).toHaveBeenCalledTimes(1));
+    expect(addProduct.mock.calls[0][0].price).toBe(1234.56);
+  });
+
+  it("o preço que não é valor não deixa cadastrar e diz por quê junto do campo", async () => {
+    montar({ nomeInicial: "Coca lata" });
+    await userEvent.type(precos()[0], "8,5o");
+    expect(botaoCriar()).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números, com vírgula nos centavos. Exemplo: 8,50");
   });
 });

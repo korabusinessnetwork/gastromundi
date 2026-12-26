@@ -7,7 +7,7 @@ vi.mock("@/lib/supabase", async () => {
   return { supabase: mockSupabase.current };
 });
 
-import { argumentosSalvarCombo, precoCustomizado, mensagemDeRecusa, salvarCombo, recusaDoCombo } from "./combos";
+import { argumentosSalvarCombo, precoCustomizado, precoDoItemNoCombo, mensagemDeRecusa, salvarCombo, recusaDoCombo } from "./combos";
 import { RECUSAS_DO_COMBO } from "../regras/composicaoDoCombo";
 
 const MODAL = {
@@ -52,9 +52,44 @@ describe("precoCustomizado", () => {
     expect(precoCustomizado({ usarCustom: true, precoCustom: "8,50" })).toBe(8.5);
   });
 
-  it("zero e texto inválido voltam ao preço de catálogo, como a tela sempre gravou", () => {
-    expect(precoCustomizado({ usarCustom: true, precoCustom: "0" })).toBeNull();
-    expect(precoCustomizado({ usarCustom: true, precoCustom: "abc" })).toBeNull();
+  // Rodada 330 (TD089): o zero digitado ia como "sem preço próprio" (o item
+  // voltava ao preço de catálogo ao reabrir), mas o total calculado contava
+  // R$ 0. A regra do combo aceita o item a R$ 0 (o banco também, >= 0): vai 0.
+  it("zero digitado é o item a R$ 0 neste combo", () => {
+    expect(precoCustomizado({ usarCustom: true, precoCustom: 0 })).toBe(0);
+    expect(precoCustomizado({ usarCustom: true, precoCustom: "0" })).toBe(0);
+  });
+
+  it("vazio volta ao preço de catálogo", () => {
+    expect(precoCustomizado({ usarCustom: true, precoCustom: "" })).toBeNull();
+    expect(precoCustomizado({ usarCustom: true, precoCustom: null })).toBeNull();
+  });
+
+  it("o que não é valor fica NaN, para o combo não salvar com o preço de catálogo calado", () => {
+    expect(precoCustomizado({ usarCustom: true, precoCustom: Number.NaN })).toBeNaN();
+    expect(precoCustomizado({ usarCustom: true, precoCustom: "abc" })).toBeNaN();
+  });
+});
+
+describe("precoDoItemNoCombo (rodada 330, TD089)", () => {
+  it("o total calculado usa a mesma leitura do que vai gravado", () => {
+    expect(precoDoItemNoCombo({ usarCustom: false, precoCustom: "" }, 8)).toBe(8);
+    expect(precoDoItemNoCombo({ usarCustom: true, precoCustom: 0 }, 8)).toBe(0);
+    expect(precoDoItemNoCombo({ usarCustom: true, precoCustom: "" }, 8)).toBe(8);
+    expect(precoDoItemNoCombo({ usarCustom: true, precoCustom: 5.5 }, 8)).toBe(5.5);
+  });
+});
+
+describe("recusaDoCombo com preço de item que não é valor (rodada 330)", () => {
+  it("recusa com a frase que manda conferir, sem chamar o banco", () => {
+    const comTexto = { ...MODAL, itensProd: [{ produto: { id: "9" }, quantidade: 1, usarCustom: true, precoCustom: Number.NaN }] };
+    expect(recusaDoCombo(comTexto)).toBe("Confira os preços dos itens: um deles não está escrito como valor.");
+  });
+
+  it("o item a R$ 0 passa e vai 0 para o banco", () => {
+    const aZero = { ...MODAL, itensProd: [{ produto: { id: "9" }, quantidade: 1, usarCustom: true, precoCustom: 0 }] };
+    expect(recusaDoCombo(aZero)).toBeNull();
+    expect(argumentosSalvarCombo(aZero).p_produtos).toEqual([{ produto_id: 9, quantidade: 1, preco_customizado: 0 }]);
   });
 });
 
@@ -166,7 +201,9 @@ describe("recusaDoCombo", () => {
   // constraint e a tela dizia "tente de novo" a cada clique.
   it("preço negativo digitado num produto ou subproduto do combo é recusado na tela, antes de chamar o banco", () => {
     const negativoNoProduto = { ...MODAL, itensProd: [{ produto: { id: "9" }, quantidade: 1, usarCustom: true, precoCustom: "-5" }] };
-    const negativoNoSub = { ...MODAL, itens: [{ subproduto: { id: "sub-1" }, quantidade: 1, usarCustom: true, precoCustom: "-0,50" }] };
+    // Desde a rodada 330 o campo de dinheiro entrega número (e recusa o
+    // negativo digitado); o negativo que chega aqui vem como número.
+    const negativoNoSub = { ...MODAL, itens: [{ subproduto: { id: "sub-1" }, quantidade: 1, usarCustom: true, precoCustom: -0.5 }] };
     expect(recusaDoCombo(negativoNoProduto)).toBe("Confira os preços dos itens: nenhum pode ser negativo.");
     expect(recusaDoCombo(negativoNoSub)).toBe("Confira os preços dos itens: nenhum pode ser negativo.");
     // Desligar o preço próprio volta ao preço de catálogo e passa.

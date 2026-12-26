@@ -6,6 +6,8 @@ import {
 import { novoUid, comUid, listaSemUid } from "@/lib/uidLista";
 import Field from "./Field";
 import Inp from "./Inp";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
+import { textoParaGuardar } from "@/lib/dinheiroDigitado";
 import Txta from "./Txta";
 import ModalBase from "./ModalBase";
 import DeleteConfirm from "./DeleteConfirm";
@@ -42,13 +44,21 @@ export default function ComprasTab({ compras, semLeitura, fornecedores, onSave, 
 
   const salvar = async (comoNovo = false) => {
     if (!form?.fornecedor?.trim()) return;
+    // O valor do item é o campo de dinheiro (rodada 330): o que não dá para
+    // entender não grava, e a frase do porquê está junto do campo.
+    if (form.itens.some(it => Number.isNaN(it.valorUnit))) {
+      setRecusa({ mensagem: "Confira o valor de um dos itens: o aviso está junto do campo." });
+      return;
+    }
     setSaving(true);
     setRecusa(null);
     const forn = form.fornecedor === "__outro" ? (form._fornecedorCustom?.trim() || "") : form.fornecedor;
     const total = form.itens.reduce((s, it) => s + (parseFloat(it.qtd) || 0) * (parseFloat(it.valorUnit) || 0), 0);
     const { _fornecedorCustom, ...rest } = form;
     // Mesmo motivo da ficha: `config` é jsonb livre e guardaria o `uid` sem reclamar.
-    const depois = { ...rest, fornecedor: forn, total, itens: listaSemUid(rest.itens ?? []) };
+    // O valor vai no formato de sempre da lista ("8.5"), para quem lê a compra.
+    const itens = listaSemUid(rest.itens ?? []).map(it => ({ ...it, valorUnit: textoParaGuardar(it.valorUnit) }));
+    const depois = { ...rest, fornecedor: forn, total, itens };
     const { error, mensagem, motivo } = await onSave("compras", { antes: comoNovo ? null : original, depois });
     setSaving(false);
     if (error) { setRecusa({ motivo, mensagem: mensagem ?? "Não deu para salvar. A alteração não foi gravada, tente de novo." }); return; }
@@ -149,15 +159,29 @@ export default function ComprasTab({ compras, semLeitura, fornecedores, onSave, 
             </div>
             <div className="compras-tab__itens">
               {form.itens.map((it, i) => (
-                <div key={it.uid} className="compras-tab__item-linha">
-                  <Inp value={it.nome} onChange={v => setItem(i, "nome", v)} placeholder="Produto / insumo" />
-                  <Inp type="number" value={it.qtd} onChange={v => setItem(i, "qtd", v)} placeholder="Qtd" />
-                  <Inp value={it.unidade} onChange={v => setItem(i, "unidade", v)} placeholder="Un" />
-                  <Inp type="number" value={it.valorUnit} onChange={v => setItem(i, "valorUnit", v)} placeholder="R$/un" />
-                  <button onClick={() => removeItem(i)} className="compras-tab__btn-remover-item" aria-label="Remover item">
-                    <LuX size={13} />
-                  </button>
-                </div>
+                <CampoDinheiro
+                  key={it.uid}
+                  valor={it.valorUnit}
+                  onValor={v => setItem(i, "valorUnit", v)}
+                  placeholder="R$/un"
+                  aria-label={`Valor de 1 ${String(it.unidade ?? "").trim() || "unidade"} de ${it.nome.trim() || "item"}`}
+                  className="admin__input"
+                >
+                  {(campoValor, avisoValor) => (
+                    <>
+                      <div className="compras-tab__item-linha">
+                        <Inp value={it.nome} onChange={v => setItem(i, "nome", v)} placeholder="Produto / insumo" />
+                        <Inp type="number" value={it.qtd} onChange={v => setItem(i, "qtd", v)} placeholder="Qtd" />
+                        <Inp value={it.unidade} onChange={v => setItem(i, "unidade", v)} placeholder="Un" />
+                        {campoValor}
+                        <button onClick={() => removeItem(i)} className="compras-tab__btn-remover-item" aria-label="Remover item">
+                          <LuX size={13} />
+                        </button>
+                      </div>
+                      {avisoValor}
+                    </>
+                  )}
+                </CampoDinheiro>
               ))}
               {form.itens.length === 0 && <div className="compras-tab__itens-vazio">Nenhum item adicionado</div>}
             </div>

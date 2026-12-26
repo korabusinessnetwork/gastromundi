@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
 /**
@@ -153,7 +154,7 @@ describe("CheckoutView, dinheiro abaixo do total no pagamento único", () => {
     await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
 
     await clicar("Dinheiro");
-    expect(campoRecebido()).toHaveValue(null);
+    expect(campoRecebido()).toHaveValue("");
     expect(botaoConfirmar()).toBeEnabled();
   });
 
@@ -495,5 +496,91 @@ describe("PDV, taxa de serviço com o percentual do estabelecimento", () => {
 
     expect(screen.getByText("Taxa de serviço (12%)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^✓ Receber R\$\s?112,00/ })).toBeInTheDocument();
+  });
+});
+
+// Rodada 330 (TD096): o recebido, o valor de cada parte da conta dividida e o
+// desconto eram o campo de número do navegador, que com a interface em inglês
+// descarta a vírgula ("68,30" virava 6830). Agora são o campo de dinheiro único.
+describe("CheckoutView, dinheiro digitado com vírgula (rodada 330)", () => {
+  it("\"70,50\" recebido numa conta de R$ 68,30 grava R$ 70,50 e R$ 2,20 de troco", async () => {
+    const addSale = vi.fn(() => Promise.resolve({ error: null }));
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3, { addSale });
+    await clicar("Dinheiro");
+    await userEvent.type(campoRecebido(), "70,50");
+    await clicar(/^✓ Receber/);
+    expect(addSale).toHaveBeenCalledTimes(1);
+    expect(addSale.mock.calls[0][0].pagamentos).toEqual([expect.objectContaining({ metodo: "dinheiro", recebido: 70.5, troco: 2.2 })]);
+  });
+
+  it("recebido que não é valor não confirma e diz o porquê junto do campo", async () => {
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
+    await clicar("Dinheiro");
+    await userEvent.type(campoRecebido(), "70,5o");
+    expect(botaoConfirmar()).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números, com vírgula nos centavos. Exemplo: 8,50");
+  });
+
+  it("na conta dividida, \"30,15\" numa parte vale R$ 30,15 e o resto fica para a outra", async () => {
+    const addSale = vi.fn(() => Promise.resolve({ error: null }));
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3, { addSale });
+    await clicar(/Dividir pagamento/);
+    await clicar("Dividir");
+    const partes = () => [...document.querySelectorAll(".checkout-view__split-input")];
+    expect(partes()).toHaveLength(2);
+    await userEvent.clear(partes()[0]);
+    await userEvent.type(partes()[0], "30,15");
+    await userEvent.clear(partes()[1]);
+    await userEvent.type(partes()[1], "38,15");
+    for (const item of document.querySelectorAll(".checkout-view__split-item")) {
+      await act(async () => { fireEvent.click(item.querySelector(".checkout-view__chip-metodo")); });
+    }
+    await clicar(/^✓ (Receber|Recebi)/);
+    expect(addSale).toHaveBeenCalledTimes(1);
+    expect(addSale.mock.calls[0][0].pagamentos.map((p) => p.valor)).toEqual([30.15, 38.15]);
+  });
+
+  it("parte da conta dividida que não é valor não confirma, mesmo com as outras fechando o total", async () => {
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
+    await clicar(/Dividir pagamento/);
+    await clicar("Dividir");
+    const partes = () => [...document.querySelectorAll(".checkout-view__split-input")];
+    await userEvent.clear(partes()[0]);
+    await userEvent.type(partes()[0], "68,30");
+    await userEvent.clear(partes()[1]);
+    await userEvent.type(partes()[1], "x");
+    for (const item of document.querySelectorAll(".checkout-view__split-item")) {
+      await act(async () => { fireEvent.click(item.querySelector(".checkout-view__chip-metodo")); });
+    }
+    expect(screen.getByRole("button", { name: /^✓ (Receber|Recebi)/ })).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números");
+  });
+
+  it("desconto de \"8,50\" em valor fixo vai ao banco como R$ 8,50", async () => {
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
+    await clicar("Desconto / Acréscimo");
+    await clicar("Valor Fixo (R$)");
+    await userEvent.type(screen.getByPlaceholderText("0"), "8,50");
+    fireEvent.change(screen.getByPlaceholderText("Digite a senha"), { target: { value: "1234" } });
+    await clicar("Aplicar");
+    expect(autorizarDescontoNoBanco).toHaveBeenCalledWith(
+      expect.any(String),
+      { modo: "fixo", valor: 8.5, base: 68.3, senha: "1234" },
+    );
+    expect(screen.getAllByText(/59,80/).length).toBeGreaterThan(0);
+  });
+
+  it("desconto de \"2,5\" por cento vale 2,5%, não 25%", async () => {
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
+    await clicar("Desconto / Acréscimo");
+    await userEvent.type(screen.getByPlaceholderText("0"), "2,5");
+    fireEvent.change(screen.getByPlaceholderText("Digite a senha"), { target: { value: "1234" } });
+    await clicar("Aplicar");
+    expect(autorizarDescontoNoBanco).toHaveBeenCalledWith(
+      expect.any(String),
+      { modo: "percentual", valor: 2.5, base: 68.3, senha: "1234" },
+    );
+    // O resumo escreve o percentual com vírgula, como foi digitado.
+    expect(document.querySelector(".checkout-view__ajuste-aplicado-label")).toHaveTextContent("Desconto (2,5%)");
   });
 });

@@ -6,13 +6,14 @@ import ClienteFiadoSelector from "../ClienteFiadoSelector";
 // valor com foco). A chave não pode ser a posição. O `uid` vive só no state daqui:
 // `buildPayloadPagamentos` e `buildPrintPagamentos` montam campo a campo, então ele
 // não chega à venda nem ao cupom.
-import { valorRecebido } from "./apoio";
 import TecladoNumerico from "./TecladoNumerico";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
 import QrPix from "@/features/pdv/pix/QrPix";
 import CarregandoQrPix from "@/features/pdv/pix/CarregandoQrPix";
 import { sugestoesDeNotas } from "@/features/pdv/regras/dinheiroRapido";
 import { ehTelaDeToque } from "@/lib/telaDeToque";
 import { formatarReais } from "@/lib/dinheiro";
+import { textoParaEditar } from "@/lib/dinheiroDigitado";
 
 // Sem o Pix com QR Code (sem chave cadastrada), o painel cobra como sempre.
 const PIX_SEM_QR = { codigoDe: () => null, nome: null, carregando: false, daCopia: false, convidar: false };
@@ -21,7 +22,7 @@ const PIX_SEM_QR = { codigoDe: () => null, nome: null, carregando: false, daCopi
 // `pix` vem do gancho useCobrancaPix (rodada 230): o código do QR de cada valor.
 export default function PainelPagamento({ tela, pix = PIX_SEM_QR }) {
   const {
-    pagamentos, showDivisor, setShowDivisor, nPessoas, setNPessoas, confirmando, erroConfirmar, clienteFiado, setClienteFiado, currentUser, METODOS, itensVisiveis, total, isSplit, singleMetodo, singleRecebido, singleTroco, faltaAlocar, usaFiado, metodoIndisponivelOffline, tefOffline, dinheiroInsuficiente, faltaEmDinheiro, podeConfirmar, ajusteAplicadoErro, updatePagamento, removePagamento, addPagamento, dividirPagamento, voltarParaUnico, handleConfirm,
+    pagamentos, showDivisor, setShowDivisor, nPessoas, setNPessoas, confirmando, erroConfirmar, clienteFiado, setClienteFiado, currentUser, METODOS, itensVisiveis, total, isSplit, singleMetodo, singleRecebido, singleTroco, faltaAlocar, usaFiado, metodoIndisponivelOffline, tefOffline, dinheiroInsuficiente, faltaEmDinheiro, podeConfirmar, ajusteAplicadoErro, valorIlegivel = false, updatePagamento, removePagamento, addPagamento, dividirPagamento, voltarParaUnico, handleConfirm,
   } = tela;
   // Tela de toque: teclado próprio do caixa, sem abrir o do aparelho por cima.
   const toque = ehTelaDeToque();
@@ -119,7 +120,16 @@ export default function PainelPagamento({ tela, pix = PIX_SEM_QR }) {
             const qrAberto = Boolean(codigo) && parteComQr === p.uid;
             return (
               <div key={p.uid} className={`checkout-view__split-item${p.metodo ? " checkout-view__split-item--escolhido" : ""}`}>
-                {/* Linha 1: método + valor + remover */}
+                {/* Linha 1: método + valor + remover. O valor é o campo de
+                    dinheiro (rodada 330), e a frase do valor ilegível vem
+                    debaixo da linha inteira. */}
+                <CampoDinheiro
+                  valor={p.valor === 0 ? "" : p.valor}
+                  onValor={v => updatePagamento(idx, { valor: v === null ? 0 : v })}
+                  aria-label={`Valor do pagamento ${idx + 1}`}
+                  className="checkout-view__split-input"
+                >
+                {(campoValor, avisoValor) => (<>
                 <div className="checkout-view__split-linha">
                   <div className="checkout-view__split-metodos">
                     {METODOS.map(m => {
@@ -139,12 +149,7 @@ export default function PainelPagamento({ tela, pix = PIX_SEM_QR }) {
                   </div>
                   <div className="checkout-view__split-valor-wrap">
                     <span className="checkout-view__input-prefixo">R$</span>
-                    <input
-                      type="number" min="0" step="0.01"
-                      value={p.valor === 0 ? "" : p.valor}
-                      onChange={e => updatePagamento(idx, { valor: Math.round((parseFloat(e.target.value) || 0) * 100) / 100 })}
-                      className="checkout-view__split-input"
-                    />
+                    {campoValor}
                   </div>
                   <button aria-label="Remover"
                     onClick={() => removePagamento(idx)}
@@ -153,20 +158,25 @@ export default function PainelPagamento({ tela, pix = PIX_SEM_QR }) {
                     <LuX size={16} />
                   </button>
                 </div>
+                {avisoValor}
+                </>)}
+                </CampoDinheiro>
 
                 {/* Linha 2: dinheiro → recebido + troco */}
                 {p.metodo === "dinheiro" && (
+                  <CampoDinheiro
+                    valor={p.recebido === 0 ? "" : p.recebido}
+                    onValor={v => updatePagamento(idx, { recebido: v === null ? 0 : v })}
+                    aria-label={`Recebido no pagamento ${idx + 1}`}
+                    placeholder={textoParaEditar(p.valor)}
+                    className="checkout-view__recebido-input"
+                  >
+                  {(campoRecebido, avisoRecebido) => (<>
                   <div className="checkout-view__split-recebido">
                     <span className="checkout-view__recebido-label">Recebido:</span>
                     <div className="checkout-view__recebido-campo">
                       <span className="checkout-view__input-prefixo">R$</span>
-                      <input
-                        type="number" min="0" step="0.01"
-                        value={p.recebido || ""}
-                        onChange={e => updatePagamento(idx, { recebido: valorRecebido(e.target.value) })}
-                        placeholder={p.valor.toFixed(2)}
-                        className="checkout-view__recebido-input"
-                      />
+                      {campoRecebido}
                     </div>
                     {(p.recebido || 0) > 0 && (
                       <span className={`checkout-view__split-troco checkout-view__split-troco--${trocoP >= 0 ? "troco" : "falta"}`}>
@@ -174,6 +184,9 @@ export default function PainelPagamento({ tela, pix = PIX_SEM_QR }) {
                       </span>
                     )}
                   </div>
+                  {avisoRecebido}
+                  </>)}
+                  </CampoDinheiro>
                 )}
 
                 {/* Linha 2: Pix → o QR Code do valor desta parte */}
@@ -286,24 +299,28 @@ export default function PainelPagamento({ tela, pix = PIX_SEM_QR }) {
                   </button>
                 ))}
               </div>
-              <div className="checkout-view__troco-input-wrap">
-                <span className="checkout-view__troco-prefixo">
-                  R$
-                </span>
-                <input
-                  id="checkout-valor-recebido"
-                  autoFocus={!toque}
-                  readOnly={toque}
-                  inputMode={toque ? "none" : "decimal"}
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={singleRecebido || ""}
-                  onChange={e => updatePagamento(0, { recebido: valorRecebido(e.target.value) })}
-                  placeholder={total.toFixed(2)}
-                  className="checkout-view__troco-input"
-                />
-              </div>
+              <CampoDinheiro
+                id="checkout-valor-recebido"
+                autoFocus={!toque}
+                readOnly={toque}
+                inputMode={toque ? "none" : "decimal"}
+                valor={singleRecebido === 0 ? "" : singleRecebido}
+                onValor={v => updatePagamento(0, { recebido: v === null ? 0 : v })}
+                placeholder={textoParaEditar(total)}
+                className="checkout-view__troco-input"
+              >
+                {(campo, aviso) => (
+                  <>
+                    <div className="checkout-view__troco-input-wrap">
+                      <span className="checkout-view__troco-prefixo">
+                        R$
+                      </span>
+                      {campo}
+                    </div>
+                    {aviso}
+                  </>
+                )}
+              </CampoDinheiro>
               {toque && (
                 <TecladoNumerico valor={singleRecebido} onMudar={(v) => updatePagamento(0, { recebido: v })} />
               )}
@@ -352,6 +369,8 @@ export default function PainelPagamento({ tela, pix = PIX_SEM_QR }) {
               ? "Todos os itens foram removidos, volte para a comanda"
               : ajusteAplicadoErro
               ? `${ajusteAplicadoErro} Volte e ajuste o desconto.`
+              : valorIlegivel
+              ? "Confira o valor digitado: o aviso está junto do campo."
               : tefOffline
               ? "Sem internet: a maquininha de cartão não funciona. Troque para dinheiro, Pix ou outro método, a venda fica guardada e sobe quando a conexão voltar."
               : usaFiado && !clienteFiado

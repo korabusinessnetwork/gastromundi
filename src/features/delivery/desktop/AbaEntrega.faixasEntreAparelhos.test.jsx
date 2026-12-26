@@ -125,7 +125,8 @@ describe("aba Entrega, a faixa de outro aparelho não se perde (TD032)", () => {
     expect(listaNaTela()).toEqual(["Centro, R$ 5,00"]);
     // O dono tenta de novo sem redigitar.
     expect(screen.getByPlaceholderText("Bairro")).toHaveValue("Jardim");
-    expect(screen.getByPlaceholderText("Taxa R$")).toHaveValue(8);
+    // Com vírgula, como o campo de dinheiro escreve ao sair dele (rodada 330).
+    expect(screen.getByPlaceholderText("Taxa R$")).toHaveValue("8,00");
   });
 
   it("remover com a leitura falhando não grava nem tira a faixa da tela", async () => {
@@ -140,5 +141,52 @@ describe("aba Entrega, a faixa de outro aparelho não se perde (TD032)", () => {
 
     expect(banco.escritas).toHaveLength(0);
     expect(listaNaTela()).toEqual(["Centro, R$ 5,00", "Jardim, R$ 8,00"]);
+  });
+});
+
+// Rodada 330 (TD096): a taxa da faixa e o pedido mínimo eram o campo de número
+// do navegador, que com a interface em inglês descartava a vírgula.
+describe("aba Entrega, dinheiro digitado com vírgula (rodada 330)", () => {
+  it("\"7,50\" na taxa grava a faixa a R$ 7,50", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: true, faixas_taxa: [] });
+    const user = userEvent.setup();
+    await abrir();
+    await adicionarBairro(user, "Jardim", "7,50");
+    await waitFor(() => expect(banco.escritas).toHaveLength(1));
+    expect(banco.linha.faixas_taxa).toEqual([{ tipo: "bairro", bairro: "Jardim", taxa: 7.5 }]);
+  });
+
+  it("taxa que não é valor não grava a faixa e diz por quê junto do campo", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: true, faixas_taxa: [] });
+    const user = userEvent.setup();
+    await abrir();
+    await adicionarBairro(user, "Jardim", "7,5o");
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números, com vírgula nos centavos. Exemplo: 8,50");
+    expect(aviso).toHaveBeenCalledWith("Confira a taxa da faixa: o aviso está junto do campo.", "err");
+    expect(banco.escritas).toHaveLength(0);
+  });
+
+  it("\"25,50\" no pedido mínimo grava R$ 25,50 ao sair do campo", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: true, pedido_minimo: 0, faixas_taxa: [] });
+    const user = userEvent.setup();
+    await abrir();
+    const campo = screen.getByText("Pedido mínimo (R$)").closest(".delivery-view__campo").querySelector("input");
+    await user.clear(campo);
+    await user.type(campo, "25,50");
+    await user.tab();
+    await waitFor(() => expect(banco.escritas).toHaveLength(1));
+    expect(banco.linha.pedido_minimo).toBe(25.5);
+  });
+
+  it("pedido mínimo que não é valor não grava", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: true, pedido_minimo: 0, faixas_taxa: [] });
+    const user = userEvent.setup();
+    await abrir();
+    const campo = screen.getByText("Pedido mínimo (R$)").closest(".delivery-view__campo").querySelector("input");
+    await user.clear(campo);
+    await user.type(campo, "2x");
+    await user.tab();
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números");
+    expect(banco.escritas).toHaveLength(0);
   });
 });

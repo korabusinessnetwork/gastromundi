@@ -16,6 +16,8 @@ import { srcDaFoto } from "@/features/delivery/regras/fotoDoDelivery";
 import { fraseDoSalvarDoProduto } from "@/features/delivery/regras/fraseDoProdutoDoDelivery";
 import { conferirCadastrosSemResposta, idsDosProdutos } from "@/features/cardapio/regras/cadastroSemResposta";
 import { arredondarPreco, fraseDoPrecoGrandeDemais, precoGrandeDemais } from "@/features/cardapio/regras/arredondarPreco";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
+import { valorGuardado } from "@/lib/dinheiroDigitado";
 import { fraseDaRecusa } from "@/features/cardapio/regras/recusaDeAcesso";
 import { useRelerProdutos } from "@/features/cardapio/hooks/useRelerProdutos";
 import { isErroDeRede } from "@/lib/offline/rede";
@@ -29,7 +31,9 @@ export default function ModalProduto({
 }) {
   const prod = item?.produto || null;
   const [nome, setNome] = useState(prod?.name || "");
-  const [preco, setPreco] = useState(prod?.price != null ? String(prod.price) : "");
+  // O campo de dinheiro (rodada 330): número, vazio (null) ou NaN; o preço do
+  // banco entra como veio.
+  const [preco, setPreco] = useState(prod?.price ?? null);
   const [categoria, setCategoria] = useState(prod?.category || "");
   const [descricao, setDescricao] = useState(item?.descricao || "");
   // Foto: a URL já gravada (edição) e, quando o dono escolhe uma nova, o
@@ -199,6 +203,7 @@ export default function ModalProduto({
     const precoGravado = arredondarPreco(preco);
     if (criaProduto) {
       if (!nome.trim()) return setErro("Informe o nome do produto.");
+      if (Number.isNaN(valorGuardado(preco))) return setErro("Confira o preço digitado: o aviso está junto do campo.");
       if (precoGrandeDemais(preco)) return setErro(fraseDoPrecoGrandeDemais());
       if (!(Number.isFinite(precoGravado) && precoGravado > 0)) return setErro("Preço deve ser maior que zero.");
     }
@@ -398,7 +403,7 @@ export default function ModalProduto({
             <div className="delivery-view__campo-linha">
               <div className="delivery-view__campo delivery-view__campo--flex">
                 <label className="delivery-view__label">Preço (R$) *</label>
-                <input className="delivery-view__input" type="number" min="0" step="0.01" value={preco} onChange={(e) => setPreco(e.target.value)} placeholder="0,00" />
+                <CampoDinheiro className="delivery-view__input" valor={preco} onValor={setPreco} placeholder="0,00" aria-label="Preço" />
               </div>
             </div>
             <div className="delivery-view__campo">

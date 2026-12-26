@@ -244,6 +244,11 @@
 .fichas-tab__ing-grade--item { align-items: center; }
 
 /* O preço da última compra, embaixo da linha do ingrediente (rodada 233). */
+/* A frase do custo que não dá para entender (rodada 330), na linha inteira. */
+.fichas-tab__ing-aviso {
+  grid-column: 1 / -1;
+}
+
 .fichas-tab__ing-compra {
   grid-column: 1 / -1;
   font-size: var(--fs-sm);

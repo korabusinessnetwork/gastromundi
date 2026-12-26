@@ -194,7 +194,12 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
   // R$ 30 (item removido depois) zerava o total e a venda saía de graça.
   const ajusteAplicadoErro = ajusteAplicado ? validarAjuste(ajusteAplicado, baseComTaxa).erro : null;
 
-  const podeConfirmar = !ajusteAplicadoErro && itensVisiveis.length > 0 && (isSplit
+  // O campo de dinheiro entrega NaN quando o texto não dá para entender (rodada
+  // 330): nenhuma parte nem o recebido ilegível confirma a venda. A frase do
+  // porquê está junto do campo; o aviso do botão aponta para ele.
+  const valorIlegivel = pagamentos.some(p => Number.isNaN(p.valor) || Number.isNaN(p.recebido));
+
+  const podeConfirmar = !ajusteAplicadoErro && !valorIlegivel && itensVisiveis.length > 0 && (isSplit
     ? pagamentos.every(p => !!p.metodo) && Math.abs(faltaAlocar) < 0.005
     : !!singleMetodo) && !dinheiroInsuficiente && (!usaFiado || !!clienteFiado) && !tefOffline;
 
@@ -450,7 +455,7 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
     subtotal, valorTaxa, baseComTaxa, calcAjuste, valorAjuste, total, ajusteValidacao,
     podeAplicarAjuste, ajusteErroVisivel, ajusteExigeAutorizacao, podeConfirmarAjuste, isSplit,
     singleMetodo, singleRecebido, singleTroco, somaValores, faltaAlocar, usaFiado,
-    metodoIndisponivelOffline, tefOffline, dinheiroInsuficiente, faltaEmDinheiro, podeConfirmar, ajusteAplicadoErro,
+    metodoIndisponivelOffline, tefOffline, dinheiroInsuficiente, faltaEmDinheiro, podeConfirmar, ajusteAplicadoErro, valorIlegivel,
     updatePagamento, removePagamento, addPagamento, dividirPagamento, voltarParaUnico,
     abrirAjuste, fecharAjuste, aplicarAjuste, abrirRemocao, confirmarRemocao,
     buildPayloadPagamentos, finalizar, handleConfirm, confirmarCpfNota, buildPrintPagamentos,

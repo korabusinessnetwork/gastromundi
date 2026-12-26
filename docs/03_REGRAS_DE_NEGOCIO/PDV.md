@@ -473,9 +473,14 @@ opção no dia).
 O preço do combo precisa ser de pelo menos R$ 0,01 depois de arredondado ao
 centavo, como fica guardado: R$ 0,004 é recusado como preço zero. O preço
 próprio de um produto ou subproduto dentro do combo ("preço para este combo")
-pode ficar vazio ou zerado, e aí o item fica com o preço de catálogo; negativo
-é recusado na tela e no banco, com a mesma frase, que pede para conferir os
-preços dos itens. Essa conferência vem antes da do preço do combo: quando um
+pode ficar vazio, e aí o item fica com o preço de catálogo, ou zerado, e aí o
+item vai a R$ 0 neste combo (o brinde do combo; desde a rodada 330, antes o
+zero voltava ao preço de catálogo enquanto o "Preço total calculado" contava
+R$ 0). O total calculado conta cada item como ele vai gravado. O preço próprio
+é digitado com vírgula, como todo dinheiro do sistema, e o que não está escrito
+como valor não deixa salvar ("Confira os preços dos itens: um deles não está
+escrito como valor."); negativo é recusado na tela e no banco, com a mesma
+frase, que pede para conferir os preços dos itens. Essa conferência vem antes da do preço do combo: quando um
 item negativo deixa o preço total calculado zerado ou negativo, a frase aponta
 o item, e não o preço do combo. Ao editar um combo, o preço fixo abre com o
 preço que está valendo, e só muda se a pessoa mudar.

@@ -2,6 +2,8 @@ import { useState, useMemo } from "react";
 import { LuPlus, LuX, LuSearch, LuMinus, LuTrash2, LuList, LuLayoutGrid, LuEye, LuEyeOff } from "react-icons/lu";
 import { instrucaoGrupo, REGRAS_PRECO, MODELOS_GRUPO, modeloDoGrupo, textoRegra, regraValida } from "@/features/cardapio/dados/gruposEscolha";
 import NovosProdutosInline from "./NovosProdutosInline";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
+import { textoParaEditar } from "@/lib/dinheiroDigitado";
 import "./EditorGruposEscolha.css";
 
 import { formatarReais } from "@/lib/dinheiro";
@@ -258,28 +260,39 @@ function GrupoCard({ grupo, products, onChange, onRemover }) {
                 const p = prodMap[String(it.produtoId)];
                 const ligada = it.ativo !== false;
                 return (
-                  <div key={idx} className={`editor-grupos__item-card${ligada ? "" : " editor-grupos__item-card--desligada"}`}>
+                  // A chave é a opção, não a posição (rodada 330): o campo de dinheiro
+                  // guarda o que foi digitado, e tirar uma opção do meio não pode
+                  // passar o texto de uma para a outra. O produto não se repete no
+                  // grupo (a busca esconde o que já está).
+                  <div key={it.id ?? `p${it.produtoId}`} className={`editor-grupos__item-card${ligada ? "" : " editor-grupos__item-card--desligada"}`}>
                     <div className="editor-grupos__item-nome-wrap">
                       <div className="editor-grupos__item-nome">{p?.name ?? "Produto removido"}</div>
                       <div className="editor-grupos__item-info">Preço base {fmtBRL(p?.price)}</div>
                     </div>
                     <div className="editor-grupos__item-acrescimo">
                       <span className="editor-grupos__item-acrescimo-label">{ehSabor ? "Preço" : "Acréscimo"}</span>
-                      <div className="editor-grupos__acrescimo-campo">
-                        <span className="editor-grupos__acrescimo-cifrao">R$</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={it.preco ?? ""}
-                          onChange={(e) => setPreco(idx, e.target.value)}
-                          /* Vazio numa regra de sabor não é zero: a opção vale o
-                             preço do produto. O placeholder mostra qual é, para
-                             ninguém digitar de novo o que já está cadastrado. */
-                          placeholder={ehSabor ? Number(p?.price ?? 0).toFixed(2) : "0,00"}
-                          className="editor-grupos__acrescimo-input"
-                        />
-                      </div>
+                      {/* O campo de dinheiro (rodada 330): a opção guarda o número
+                          lido; NaN não deixa salvar, e a frase vem debaixo. */}
+                      <CampoDinheiro
+                        valor={it.preco ?? ""}
+                        onValor={(v) => setPreco(idx, v === null ? "" : v)}
+                        /* Vazio numa regra de sabor não é zero: a opção vale o
+                           preço do produto. O placeholder mostra qual é, para
+                           ninguém digitar de novo o que já está cadastrado. */
+                        placeholder={ehSabor ? textoParaEditar(Number(p?.price ?? 0)) : "0,00"}
+                        aria-label={`${ehSabor ? "Preço" : "Acréscimo"} de ${p?.name ?? "esta opção"}`}
+                        className="editor-grupos__acrescimo-input"
+                      >
+                        {(campo, aviso) => (
+                          <>
+                            <div className="editor-grupos__acrescimo-campo">
+                              <span className="editor-grupos__acrescimo-cifrao">R$</span>
+                              {campo}
+                            </div>
+                            {aviso}
+                          </>
+                        )}
+                      </CampoDinheiro>
                     </div>
                     <button
                       type="button"

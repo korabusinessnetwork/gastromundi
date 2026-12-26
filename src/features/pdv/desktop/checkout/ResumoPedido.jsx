@@ -6,6 +6,7 @@ import { LuTrash2, LuNotebookPen } from "react-icons/lu";
 // não chega à venda nem ao cupom.
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { formatarReais } from "@/lib/dinheiro";
+import { textoParaEditar } from "@/lib/dinheiroDigitado";
 import { rotuloPercentual, percentualTaxaValido } from "@/features/pdv/regras/modoPdv";
 
 // Resumo do pedido: os itens da comanda e os totais.
@@ -112,7 +113,7 @@ export default function ResumoPedido({ tela }) {
           <div className="checkout-view__linha-ajuste-grupo">
             <span className={`checkout-view__ajuste-aplicado-label checkout-view__ajuste-tom--${ajusteAplicado.tipo === "desconto" ? "desconto" : "acrescimo"}`}>
               {ajusteAplicado.tipo === "desconto" ? "Desconto" : "Acréscimo"}
-              {" "}({ajusteAplicado.mode === "percentual" ? `${ajusteAplicado.valor}%` : formatarReais(parseFloat(ajusteAplicado.valor))})
+              {" "}({ajusteAplicado.mode === "percentual" ? `${textoParaEditar(ajusteAplicado.valor, { percentual: true })}%` : formatarReais(parseFloat(ajusteAplicado.valor))})
             </span>
             <button
               onClick={() => setAjusteAplicado(null)}

@@ -305,11 +305,21 @@ describe("ModalProduto do Delivery, o Salvar seguinte a um cadastro sem resposta
   // conferência fazia a conta em ponto flutuante (3299 centavos), não achava o
   // produto gravado, cadastrava outro e a camada ia para ele. Agora o preço vai
   // arredondado como o banco grava, e é esse o preço tentado.
+  // Rodada 330: o campo de dinheiro não aceita a terceira casa (recusa e diz por
+  // quê, em vez de arredondar calado), então o preço tentado já chega com duas.
+  it.each(["1,005", "32,995", "2,135"])("o preço de três casas (%s) é recusado no campo e não é salvo", async (digitado) => {
+    abrirNovoComCatalogo();
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: digitado } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Use no máximo dois números depois da vírgula. Exemplo: 8,50");
+    await salvar();
+    expect(props.addProduct).not.toHaveBeenCalled();
+  });
+
   it.each([
-    ["1.005", 1.01],
-    ["32.995", 33],
-    ["2.135", 2.14],
-  ])("o preço de três casas (%s) vai arredondado como o banco grava, e o Salvar seguinte acha o produto gravado sem resposta, sem cadastrar de novo", async (digitado, gravado) => {
+    ["1,01", 1.01],
+    ["33", 33],
+    ["2,14", 2.14],
+  ])("o preço %s: o Salvar seguinte acha o produto gravado sem resposta, sem cadastrar de novo", async (digitado, gravado) => {
     abrirNovoComCatalogo({ leituras: [{ lista: [{ ...GRAVADO, price: gravado }] }] });
     fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: digitado } });
     props.addProduct
@@ -325,9 +335,9 @@ describe("ModalProduto do Delivery, o Salvar seguinte a um cadastro sem resposta
     expect(props.addProduct.mock.calls[0][0].price).toBe(gravado);
   });
 
-  it("o preço que arredonda para zero não é aceito", async () => {
+  it("o preço zero não é aceito", async () => {
     abrirNovoComCatalogo();
-    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "0.004" } });
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "0,00" } });
     props.addProduct.mockResolvedValue({ data: null, error: SEM_REDE });
     await salvar();
 
@@ -507,18 +517,27 @@ describe("ModalProduto do Delivery, os extras depois de um Salvar que terminou c
 // passa de numeric(12,2) (R$ 9.999.999.999,99) o banco também recusa. O campo de
 // número aceita "1e300" (o "1e400" ele mesmo esvazia, por não ser finito).
 describe("ModalProduto do Delivery, o preço grande demais (ajuste 4 da integração da rodada 298)", () => {
-  const GRANDE_DEMAIS = "O preço é grande demais: o maior que o sistema guarda é R$ 9.999.999.999,99. Confira o preço digitado.";
 
-  it.each(["99999999999999999", "1e300", "10000000000", "9999999999.995"])(
-    "no produto novo, %s não é salvo, e a janela diz o que fazer",
-    async (valor) => {
+  // Rodada 330: o campo de dinheiro recusa já na digitação o que não cabe (e o
+  // "1e300", que não é como se escreve dinheiro), com a frase junto do campo; a
+  // frase da janela (fraseDoPrecoGrandeDemais) fica de rede de segurança.
+  const CONFIRA = "Confira o preço digitado: o aviso está junto do campo.";
+  it.each([
+    ["99999999999999999", "Valor grande demais: o maior que o sistema guarda é R$ 9.999.999.999,99."],
+    ["10000000000", "Valor grande demais: o maior que o sistema guarda é R$ 9.999.999.999,99."],
+    ["1e300", "Digite só números, com vírgula nos centavos. Exemplo: 8,50"],
+    ["9999999999,995", "Use no máximo dois números depois da vírgula. Exemplo: 8,50"],
+  ])(
+    "no produto novo, %s não é salvo, e o campo diz o que fazer",
+    async (valor, frase) => {
       abrirNovo();
       fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: valor } });
+      expect(screen.getByRole("alert")).toHaveTextContent(frase);
       props.addProduct.mockResolvedValue({ data: { id: 77 }, error: null });
       await salvar();
 
       expect(props.addProduct).not.toHaveBeenCalled();
-      expect(screen.getByText(GRANDE_DEMAIS)).toBeInTheDocument();
+      expect(screen.getByText(CONFIRA)).toBeInTheDocument();
       expect(dados.salvarProdutoDelivery).not.toHaveBeenCalled();
     },
   );
@@ -539,11 +558,11 @@ describe("ModalProduto do Delivery, o preço grande demais (ajuste 4 da integra�
         {...props}
       />,
     );
-    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "1e300" } });
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "10000000000" } });
     await salvar();
 
     expect(props.updateProduct).not.toHaveBeenCalled();
-    expect(screen.getByText(GRANDE_DEMAIS)).toBeInTheDocument();
+    expect(screen.getByText(CONFIRA)).toBeInTheDocument();
   });
 
   it("o maior preço que o banco guarda passa", async () => {
@@ -555,5 +574,28 @@ describe("ModalProduto do Delivery, o preço grande demais (ajuste 4 da integra�
     expect(props.addProduct).toHaveBeenCalledTimes(1);
     expect(props.addProduct.mock.calls[0][0].price).toBe(9999999999.99);
     expect(screen.queryByText(/grande demais/)).toBeNull();
+  });
+});
+
+// Rodada 330 (TD096): o preço era o campo de número do navegador, que com a
+// interface em inglês descartava a vírgula ("32,50" virava 3250).
+describe("ModalProduto do Delivery, preço digitado com vírgula (rodada 330)", () => {
+  it("\"32,50\" cadastra o produto a R$ 32,50", async () => {
+    abrirNovo();
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "32,50" } });
+    props.addProduct.mockResolvedValue({ data: { id: 77 }, error: null });
+    await salvar();
+    expect(props.addProduct).toHaveBeenCalledTimes(1);
+    expect(props.addProduct.mock.calls[0][0].price).toBe(32.5);
+  });
+
+  it("preço que não é valor não salva e diz por quê junto do campo", async () => {
+    abrirNovo();
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "32,5o" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números, com vírgula nos centavos. Exemplo: 8,50");
+    props.addProduct.mockResolvedValue({ data: { id: 77 }, error: null });
+    await salvar();
+    expect(props.addProduct).not.toHaveBeenCalled();
+    expect(screen.getByText("Confira o preço digitado: o aviso está junto do campo.")).toBeInTheDocument();
   });
 });
