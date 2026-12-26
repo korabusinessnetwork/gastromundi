@@ -2,6 +2,7 @@ import { LuX } from "react-icons/lu";
 import { createPortal } from "react-dom";
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { formatarReais } from "@/features/delivery/regras/admin";
+import { formatarQuantidade, plural } from "@/features/jarvas/regras/plural";
 import { useMemo, useState } from "react";
 
 
@@ -101,8 +102,9 @@ export default function ModalImportar({ candidatos, importando, onFechar, onConf
           <button type="button" onClick={alternarVisiveis} className="delivery-view__btn delivery-view__btn--sm">
             {todosVisiveisMarcados ? "Desmarcar estes" : "Marcar estes"}
           </button>
+          {/* A palavra concorda com o total, e os dois números têm o mesmo formato: "0 de 1 marcado", "1.199 de 1.200 marcados". */}
           <span className="delivery-view__hint">
-            {marcados.size} de {candidatos.length} marcados
+            {formatarQuantidade(marcados.size)} de {plural(candidatos.length, "marcado", "marcados")}
           </span>
         </div>
 
@@ -134,7 +136,7 @@ export default function ModalImportar({ candidatos, importando, onFechar, onConf
             disabled={importando || marcados.size === 0}
             className="delivery-view__btn delivery-view__btn--primario"
           >
-            {importando ? "Importando…" : `Importar ${marcados.size}`}
+            {importando ? "Importando…" : `Importar ${formatarQuantidade(marcados.size)}`}
           </button>
         </div>
       </div>

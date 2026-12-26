@@ -27,8 +27,8 @@ export function usePdvComPedidoDaMesa(tela) {
     avisar: (texto, porLer) => tela.notify?.(texto, "err", ...(porLer ? [{ fixo: true, chave: `pedido-da-mesa:${porLer}` }] : [])),
     tirarAviso: (id) => tela.notify?.("", "ok", { chave: `pedido-da-mesa:${id}` }),
     entrar,
-    // A pergunta do Voltar conta os itens por lançar, e eles acabaram de sair.
-    aoPerder: () => tela.setConfirmVoltar?.(false),
+    // A pergunta do Voltar e do Sair conta os itens por lançar, e eles acabaram de sair.
+    aoPerder: () => tela.continuarNoPedido?.(),
   });
   const { acao, conferindo, desistir } = useLancarConferindo(tela, pedido, (t) => t.selected?.id, (t) => t.mode !== "pedido" || !t.selected);
 
@@ -54,11 +54,20 @@ export function usePdvComPedidoDaMesa(tela) {
   return {
     ...tela,
     salvando: tela.salvando || conferindo,
+    // Enquanto só confere, nada foi gravado: Sair sem lançar vale, e a resposta que chegar
+    // depois não lança. Quando já está gravando, a tela pede para esperar.
+    soConferindo: conferindo && !tela.salvando,
     handleBack: (...args) => { desistir(); return tela.handleBack(...args); },
+    ...(tela.sairSemLancar ? { sairSemLancar: () => { desistir(); return tela.sairSemLancar(); } } : {}),
     handleLancar: acao("handleLancar"),
     handleFinalizar: acao("handleFinalizar"),
-    // O "Lançar e sair" da pergunta do Sair, quando a tela o tem.
-    ...(tela.lancarESair ? { lancarESair: acao("lancarESair") } : {}),
+    // O "Lançar e sair" da pergunta do Voltar e do Sair. Se não deu para lançar, a pergunta
+    // fecha: ela ficaria por cima da escolha que falta.
+    ...(tela.lancarESair ? { lancarESair: async () => {
+      const lancou = await acao("lancarESair")();
+      if (lancou === false) tela.continuarNoPedido?.();
+      return lancou;
+    } } : {}),
     pedidoDaMesa: pedido,
   };
 }

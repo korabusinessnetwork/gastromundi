@@ -97,6 +97,10 @@ export function useFinalizarPagamento() {
       // (rodada 210); quem não manda (o PDV rápido do celular) ganha um novo.
       id:          vendaId ?? crypto.randomUUID(),
       comanda:     selected.comanda,
+      // A mesa da comanda vai para vendas.mesa (rodada 293, g25); sem mesa, nula.
+      // O PDV rápido do celular manda a comanda de balcão com mesa nula de
+      // propósito, e a venda dele continua sem mesa.
+      mesa:        selected.mesa || null,
       items:       todosItens,
       subtotal,
       taxaServico: taxaServico ?? false,
@@ -271,7 +275,10 @@ export function useFinalizarPagamento() {
         // Crítico 7 — converte a quantidade vendida (unidade de consumo)
         // para unidade de estoque via fator_consumo_estoque do produto.
         const qtdEstoque = produto ? consumoParaEstoque(qty, produto) : qty;
-        const { error } = (await baixarEstoque(prodId, qtdEstoque)) ?? {};
+        // Com a venda: a chave da baixa sai dela, e é por essa chave que o
+        // cancelamento acha o que de fato saiu do saldo e devolve só isso
+        // (rodada 295).
+        const { error } = (await baixarEstoque(prodId, qtdEstoque, { vendaId: sale.id })) ?? {};
         if (error) baixasFalhadas.push({ produto_id: prodId, nome: produto?.name ?? null, quantidade: qtdEstoque });
       }
 

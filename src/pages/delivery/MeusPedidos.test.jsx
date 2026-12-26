@@ -73,7 +73,7 @@ function abrir(props) {
 describe("MeusPedidos, Pedir de novo", () => {
   const itens = [{ nome: "Pizza", qtd: 1, produto_id: 7, combo_id: null, complementos: [], escolhas: null, obs: null }];
   const pedirDeNovo = {
-    cardapio: { produtos: [{ produto_id: 7, nome: "Pizza", preco: 40, grupos: [] }], combos: [] },
+    lerCardapio: vi.fn(() => Promise.resolve({ cardapio: { produtos: [{ produto_id: 7, nome: "Pizza", preco: 40, grupos: [] }], combos: [] }, travado: "" })),
     travado: "",
     itensNaSacola: 0,
     onRefazer: vi.fn(),

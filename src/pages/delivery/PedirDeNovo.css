@@ -12,8 +12,10 @@
   padding-top: 12px;
   border-top: 1px dashed var(--gm-border);
 }
-/* Recebe o foco só para a tela acompanhar a pergunta; não é um controle. */
-.pedir-de-novo:focus {
+/* Recebem o foco só para a tela e o leitor de tela acompanharem a pergunta
+   ou o motivo da loja fechada; não são controles. */
+.pedir-de-novo:focus,
+.pedir-de-novo__motivo:focus {
   outline: none;
 }
 
@@ -35,10 +37,14 @@
   font-weight: 800;
   cursor: pointer;
 }
-.pedir-de-novo__botao:hover:not(:disabled) {
+/* Dois jeitos de esperar, a mesma cara: desligado (loja fechada, outro pedido
+   lendo) e marcado como indisponível (o próprio toque lendo, sem perder o
+   foco; ajuste da rodada 292). */
+.pedir-de-novo__botao:hover:not(:disabled):not([aria-disabled="true"]) {
   background: color-mix(in srgb, var(--gm-accent) 12%, transparent);
 }
-.pedir-de-novo__botao:disabled {
+.pedir-de-novo__botao:disabled,
+.pedir-de-novo__botao[aria-disabled="true"] {
   border-color: var(--gm-border);
   opacity: 0.55;
   cursor: not-allowed;
@@ -49,7 +55,7 @@
   background: var(--gm-accent);
   color: #fff;
 }
-.pedir-de-novo__botao--principal:hover:not(:disabled) {
+.pedir-de-novo__botao--principal:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--gm-accent);
   filter: brightness(1.08);
 }
@@ -64,8 +70,16 @@
   font-weight: 700;
   cursor: pointer;
 }
-.pedir-de-novo__voltar:hover {
+.pedir-de-novo__voltar:hover:not(:disabled):not([aria-disabled="true"]) {
   color: var(--gm-text);
+}
+/* Esperando a leitura, o Voltar não responde; sem isto ele continuava com a
+   cor, a mãozinha e o hover de ligado (a cor acima vence o cinza do
+   navegador), e a pessoa achava que a tela tinha travado. */
+.pedir-de-novo__voltar:disabled,
+.pedir-de-novo__voltar[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .pedir-de-novo__texto,
@@ -76,4 +90,13 @@
 }
 .pedir-de-novo__motivo {
   color: var(--gm-muted);
+}
+
+/* Rodada 292: o cardápio de agora não veio, e a sacola não mudou. */
+.pedir-de-novo__falha {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-red);
+  font-weight: 700;
 }

@@ -148,7 +148,9 @@ export function useAvancarPedidoDelivery() {
       }
       if (id != null) emAndamento.current.add(id);
       try {
-        const resultado = await avancarPedido(pedido, currentUser?.username);
+        // O usuário inteiro, para o registro da troca levar nome e cargo de
+        // quem mudou (rodada 291).
+        const resultado = await avancarPedido(pedido, currentUser);
         // A venda existe a partir daqui, mesmo que a troca de status tenha
         // falhado depois: o estoque acompanha a venda, não o status.
         const venda = resultado?.venda;

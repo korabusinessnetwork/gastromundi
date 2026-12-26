@@ -37,7 +37,7 @@ export const MANUAIS = [
           "Confira o “Total da comanda” e toque em “Lançar pedido”.",
           "Aparece “Pedido lançado!” e a tela volta para a lista. Se a impressão automática estiver ligada em “Configurações”, aba “Impressão”, a comanda sai na impressora da produção.",
         ],
-        dica: "O item só vai para a cozinha depois de “Lançar pedido”. Se tocar em “Voltar” com itens ainda não lançados, o sistema pergunta antes de apagar.",
+        dica: "O item só vai para a cozinha depois de “Lançar pedido”. Se tocar em “Voltar”, ou em “Sair” no menu, com itens ainda não lançados, o sistema pergunta antes de apagar: “Lançar e sair”, “Sair sem lançar” ou “Continuar no pedido”. Sem internet, o pedido do “Lançar e sair” fica guardado para enviar e o sistema não sai: ele só vai para a cozinha quando a internet voltar, com alguém no sistema.",
       },
     ],
   },
@@ -382,7 +382,7 @@ export const MANUAIS = [
         titulo: "Cancelar",
         passos: [
           "No menu ao lado, logo abaixo de “Frente de Caixa”, toque em “Comandas fechadas”. O botão aparece quando já há venda paga neste caixa.",
-          "Toque na venda para ver os itens e o total.",
+          "Toque na venda para ver os itens e o total. Em “Itens consumidos” fica só o que foi cobrado. O item cancelado antes de fechar a conta aparece à parte, em “Itens cancelados”, como “Não cobrado”, com o motivo e quem autorizou.",
           "Toque em “Cancelar venda”.",
           "Escreva o motivo em “Motivo (obrigatório)”, e um gerente ou administrador digita a senha em “Senha de gerente ou admin”.",
           "Toque em “Cancelar venda” de novo, para confirmar.",
@@ -392,8 +392,8 @@ export const MANUAIS = [
       {
         titulo: "O que acontece depois",
         passos: [
-          "A venda sai do saldo do dia, dos relatórios e do financeiro, e os produtos voltam ao estoque. Não dá para desfazer.",
-          "Se ficou algo para resolver, como uma nota fiscal a cancelar, a janela “Venda cancelada” diz o que fazer. Toque em “Entendi” depois de ler.",
+          "A venda sai do saldo do dia, dos relatórios e do financeiro, e os produtos que ela tirou do estoque voltam para ele. O produto vendido com o estoque zerado não volta, porque a venda não tirou nada dele. O subproduto do combo não volta sozinho: se ele controla estoque, acerte a quantidade em “Cadastro Produtos”, aba “Subprodutos”. Não dá para desfazer.",
+          "A janela “Venda cancelada” confirma qual venda saiu e o valor. Se ficou algo para resolver, como uma nota fiscal a cancelar ou um produto para conferir no estoque, ela diz o que fazer. Toque em “Entendi” depois de ler.",
         ],
       },
     ],

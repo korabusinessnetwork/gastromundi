@@ -1159,6 +1159,12 @@ CREATE TABLE public.combo_produtos (
 );
 CREATE INDEX idx_combo_produtos_combo   ON public.combo_produtos (combo_id);
 CREATE INDEX idx_combo_produtos_produto ON public.combo_produtos (produto_id);
+-- 20270413: salvar_combo ganha p_grupos jsonb DEFAULT NULL (combo, composição e escolhas numa transação
+-- só; recusa o combo sem nada fixo e sem escolha que garanta alguma coisa, com as frases da tela). O gatilho
+-- de restrição adiado combo_nao_fica_vazio (SECURITY INVOKER, trava de transação por estabelecimento,
+-- WHEN pg_trigger_depth() = 0) em combos, combo_produtos, combo_subprodutos, grupos_escolha e
+-- grupo_escolha_itens recusa o mesmo combo vazio por gravação direta; excluir o combo e a cascata de
+-- excluir um produto ficam livres.
 
 -- ── grupos_escolha / grupo_escolha_itens — 20261128_grupos_escolha.sql ──
 -- Abstração única para "produto com seleção" (produto_id) e "combo
@@ -1476,8 +1482,12 @@ CREATE TABLE public.estoque_baixas_aplicadas (
   subproduto_id uuid,
   qtd           numeric NOT NULL,
   aplicada_em   timestamptz NOT NULL DEFAULT now(),
-  tipo          text    NOT NULL DEFAULT 'baixa'  -- 20260901
+  tipo          text    NOT NULL DEFAULT 'baixa',  -- 20260901; 20270412 acrescenta 'devolucao' e 'baixa_cancelada'
+  saiu          numeric,  -- 20270412: o que a baixa de fato tirou (o saldo para em zero); CHECK saiu >= 0 e finito
+  venda_id      text,     -- 20270412: a venda cancelada, nas linhas 'devolucao' e 'baixa_cancelada'; nulo nas baixas e entradas comuns
+  baixa_op_id   uuid      -- 20270412: na linha 'devolucao', a baixa devolvida
 );
+-- 20270412: índice único (tenant_id, baixa_op_id) WHERE tipo = 'devolucao' (uma devolução por baixa)
 
 -- ── grupos_categoria / categoria_grupo — 20260732 ─────────────
 -- Agrupa categorias do cardápio (ex.: "Bebidas" reúne Refrigerante,
@@ -1999,6 +2009,12 @@ CREATE TABLE public.vigia_conferencias (
 --   da mensalidade, a quantidade vazia, NaN, infinita ou negativa (22023, "A quantidade da baixa
 --   do estoque precisa ser um número igual ou maior que zero."); a baixa zero devolve o saldo de
 --   agora sem gravar e sem marcar a chave (na do produto, depois de garantir a linha)
+--   Desde 20270412, ela e a baixar_estoque_subproduto gravam em `saiu` o que de fato saiu (o
+--   saldo de antes menos o de depois, com a linha travada), e a chave da venda liga a baixa à venda
+-- estoque_devolver_da_venda(p_venda_id text) → 20270412 (interna: sem EXECUTE para ninguém do app;
+--   devolve de cada baixa da venda só o que saiu, uma vez só, e responde o que não voltou)
+-- cancelar_venda_devolvendo_estoque(p_venda_id text, p_motivo text, p_senha text) → 20270412
+--   (a cancelar_venda_fechada e a devolução no mesmo passo; o app cancela por ela)
 -- liberar_estoque(p_senha text) / bloquear_estoque()      → 20270211_estoque_com_autorizacao.sql
 --   (TD036, terceira parte: confere cargo, cadastro ativo, permissão Estoque e mensalidade
 --    pela estoque_quem_ajusta, e a senha por último pela estoque_autorizador_pela_senha, que
@@ -2208,7 +2224,7 @@ CREATE TABLE public.vigia_conferencias (
 -- jarvas_metodo_cardapio, jarvas_importacoes_cardapio → 20270218: *_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções
 -- estoque_subprodutos   → 20260748 (mesmo desenho de estoque)
 --                         (desde a 20270216 o gatilho estoque_subprodutos_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o subproduto da linha)
--- estoque_baixas_aplicadas → 20260830 (só a RPC baixar_estoque escreve)
+-- estoque_baixas_aplicadas → 20260830 (só as funções de baixa e de devolução escrevem; colunas saiu, venda_id e baixa_op_id em 20270412)
 -- grupos_categoria      → 20260732 ; isolamento por tenant em 20260743
 -- categoria_grupo       → 20260732 ; isolamento por tenant em 20260743
 -- role_permissions      → 20260828 (leitura auth do próprio tenant, escrita admin)

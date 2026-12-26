@@ -385,6 +385,11 @@ entre chamadas. Sobraram quatro pontos de baixa gravidade no app, todos reproduz
 5. **Recusado numa aba, aceito na outra:** a recusa não solta mais o número do envio. Nada foi gravado com ele, e se entrar pela outra aba é por ele que as duas
    sabem o que já foi. Efeito colateral: depois de uma recusa a página consulta a cada 15 segundos, e não a cada 60.
 
+**Junção com o PR 340 (2026-12-26).** A Frente de Caixa passou a segurar Lançar e Finalizar, e a pedir para esperar no Voltar e no Sair, enquanto grava. Então o mesmo pedido
+não se grava duas vezes nem por ali, e a trava do item 2 fica para quem sai da tela e volta. Enquanto o sistema só confere, nada foi gravado: a pergunta do Voltar abre, e Sair sem
+lançar vale e cancela. "Lançar e sair", do Voltar e do Sair, passa pela mesma conferência no computador e no celular; se falta escolher uma opção, a pergunta fecha e a escolha
+aparece.
+
 ## Resultado do build (2026-12-25)
 22 de 22 critérios em sim (os de antes do ajuste). Vistos falhando antes, pelo motivo certo: no cenário 190, sem a migration, "function
 public.mesa_pedir(text, text, text, jsonb) does not exist"; no app, os 21 testes da Frente de Caixa e os 7 do celular caíram por não

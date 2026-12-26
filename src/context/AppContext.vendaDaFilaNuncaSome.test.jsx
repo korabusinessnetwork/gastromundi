@@ -296,8 +296,10 @@ describe("estabelecimento bloqueado pela mensalidade (decisão 1)", () => {
     expect(filaOffline.tamanho()).toBe(7);
     expect(filaOffline.listar().every((op) => !op.retida)).toBe(true);
     expect(reportarFalha).not.toHaveBeenCalled();
-    // O aviso diz quantos registros esperam, e nada aparece como "enviando".
-    expect(indicador()).toHaveTextContent("7 registros guardados esperando a mensalidade ser regularizada");
+    // O aviso diz que há registros esperando, sem o número de operações da fila
+    // (ajuste da revisão da rodada 293), e nada aparece como "enviando".
+    expect(indicador()).toHaveTextContent("Há registros guardados esperando a mensalidade ser regularizada");
+    expect(app.current.esperaDaFila).toEqual({ motivo: "mensalidade", quantidade: 7 });
     expect(screen.queryByText(/Enviando/)).toBeNull();
 
     // A passada de cada minuto pergunta de novo, uma vez, e para.
@@ -332,7 +334,8 @@ describe("estabelecimento bloqueado pela mensalidade (decisão 1)", () => {
     expect(filaOffline.listar().map((op) => [op.tipo, op.retida ?? null])).toEqual([["insert_venda", null], ["insert_lancamento", null]]);
     expect(app.current.vendasGuardadas).toEqual([]);
     expect(reportarFalha).not.toHaveBeenCalled();
-    expect(indicador()).toHaveTextContent("2 registros guardados esperando a mensalidade ser regularizada");
+    expect(indicador()).toHaveTextContent("Há registros guardados esperando a mensalidade ser regularizada");
+    expect(app.current.esperaDaFila).toEqual({ motivo: "mensalidade", quantidade: 2 });
 
     banco.mensalidadeBloqueada = false;
     await rede(false);
@@ -364,7 +367,8 @@ describe("garçom logado quando a internet volta (decisão 2)", () => {
     expect(reportarFalha).not.toHaveBeenCalled();
     expect(gerarAlertaBaixaFalhou).not.toHaveBeenCalled();
     expect(app.current.vendasGuardadas).toEqual([]);
-    expect(indicador()).toHaveTextContent("4 registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho");
+    expect(indicador()).toHaveTextContent("Há registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho");
+    expect(app.current.esperaDaFila).toEqual({ motivo: "quem_grava", quantidade: 4 });
 
     // A rede pisca: continua sem ir ao banco.
     await rede(false);
@@ -480,7 +484,7 @@ describe("ajuste 1 da revisão", () => {
     await enfileirar(app, vendaNaFila, RECEITA);
     banco.mensalidadeBloqueada = true;
     await rede(true);
-    expect(indicador()).toHaveTextContent("2 registros guardados esperando a mensalidade ser regularizada");
+    expect(indicador()).toHaveTextContent("Há registros guardados esperando a mensalidade ser regularizada");
 
     // A mensalidade é paga em outro aparelho, e antes da passada seguinte a caixa sai e o garçom entra.
     banco.mensalidadeBloqueada = false;
@@ -488,7 +492,8 @@ describe("ajuste 1 da revisão", () => {
     await entrar(app, PERFIL_GARCOM);
     // Só há o que o garçom não grava: nada foi perguntado ao banco.
     expect(perguntas()).toBe(1);
-    expect(indicador()).toHaveTextContent("2 registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho");
+    expect(indicador()).toHaveTextContent("Há registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho");
+    expect(app.current.esperaDaFila).toEqual({ motivo: "quem_grava", quantidade: 2 });
   });
 
   // P-01: a passada conferia a sessão só no começo.
@@ -561,7 +566,8 @@ describe("ajuste 1 da revisão", () => {
     await rede(true);
     expect(banco.gravacoes).toEqual([]);
     expect(filaOffline.tamanho()).toBe(2);
-    expect(indicador()).toHaveTextContent("1 registro guardado esperando o caixa, o gerente ou o admin entrar neste aparelho");
+    expect(indicador()).toHaveTextContent("Há registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho");
+    expect(app.current.esperaDaFila).toEqual({ motivo: "quem_grava", quantidade: 1 });
     expect(screen.queryByText(/Enviando/)).toBeNull();
   });
 
@@ -583,7 +589,8 @@ describe("ajuste 1 da revisão", () => {
     expect(banco.gravacoes).toEqual(["comanda-apagada:comanda-7"]);
     expect(filaOffline.listar().map((op) => [op.tipo, op.retida ?? null])).toEqual([["insert_venda", null]]);
     expect(reportarFalha).not.toHaveBeenCalled();
-    expect(indicador()).toHaveTextContent("1 registro guardado esperando o caixa, o gerente ou o admin entrar neste aparelho");
+    expect(indicador()).toHaveTextContent("Há registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho");
+    expect(app.current.esperaDaFila).toEqual({ motivo: "quem_grava", quantidade: 1 });
   });
 });
 

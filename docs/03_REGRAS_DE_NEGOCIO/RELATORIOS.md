@@ -75,6 +75,68 @@ Regras:
   canceladas", sem afirmar um total que não inclui o que faltou.
 - A planilha e o PDF exportados levam a coluna "Autorizado por".
 - A venda cancelada inteira (TD035) fica fora desta aba, como de todos os relatórios.
+- O aviso do Painel ("Precisa da sua atenção") separa as duas coisas (rodada 294): o item cancelado
+  aponta para esta aba; a venda cancelada inteira tem aviso próprio, que diz quem cancelou (o nome que a
+  venda guarda) e aponta para "Relatório, Histórico de ações", onde o cancelamento aparece com quem
+  autorizou. A venda conta no dia do cancelamento, como o Histórico de ações mostra.
+
+## Aba Delivery e Histórico de ações (rodada 298, reteste do QA de 24/12/2026)
+- **A venda cancelada no caixa fica fora da aba Delivery.** O pedido entregue cuja venda
+  foi cancelada no caixa continua entregue no Delivery, mas sai de todos os blocos da aba:
+  Operação do delivery (Pedidos, Entregues, Em andamento, Faturamento, Taxas de entrega,
+  Ticket médio e Tempo até entregar), Bairros que mais pedem e Como o delivery paga, e da
+  planilha e do PDF exportados. O pedido sai também da contagem de Pedidos, para Pedidos
+  continuar sendo Entregues mais Em andamento mais Cancelados.
+  A separação é a mesma do Fechamento do Delivery (`separarVendaCancelada`, em
+  `fechamentoDelivery.js`); a aba não tem regra própria. Embaixo da Operação, uma linha diz o
+  que ficou de fora: "Fora destas contas: 1 pedido entregue com a venda cancelada no caixa
+  (R$ 37,00)". As vendas canceladas são lidas só para os pedidos entregues que a aba leu,
+  pelos ids (`listarVendasCanceladasDoDelivery`), e trocar o período não relê.
+- **Leitura que falha não vira zero.** Sem conseguir ler as vendas canceladas, a aba mostra
+  "Não foi possível conferir as vendas canceladas no caixa agora. Os números do delivery ficam
+  de fora até carregar." em vez de somar o que foi desfeito; sem conseguir ler os pedidos, "Não
+  foi possível carregar os pedidos de delivery agora.". Nos dois casos, a Operação do delivery,
+  os Bairros e Como o delivery paga ficam escondidos (nem zerados), o quadro "Delivery x Frente
+  de caixa" continua, porque vem das vendas, e o botão "Tentar de novo" relê tudo. Com a
+  leitura falhando, e enquanto a aba lê, a exportação também não sai com zeros: a aba não
+  entrega números a ela, e o PDF e o Excel não geram arquivo até a leitura dar certo (ajuste 1
+  da revisão da rodada 298). Nesse tempo os dois botões ficam **desligados, com a dica à
+  vista** ao lado deles, como na aba Cancelamentos: "Os números do delivery ainda não
+  chegaram." enquanto a aba lê, e "Os números do delivery não carregaram. Use o Tentar de
+  novo antes de exportar." com a leitura falhando; dando certo o "Tentar de novo", os botões
+  voltam (ajuste da integração da rodada 298). O dado que a aba entrega à exportação é estado
+  do gancho `useRelatorios` (antes um `useRef`, que não redesenhava a barra); só a aba
+  Delivery o escreve, e a barra das outras abas não o lê. O arquivo exportado ainda não leva
+  a linha "Fora destas contas" (resíduo: a montagem é do `exportDelivery`).
+- **O período cujo único movimento é o pedido da venda cancelada** mostra a Operação zerada,
+  com a linha "Fora destas contas" embaixo, e não "Nenhum movimento no período selecionado"
+  (ajuste da integração da rodada 298, segurança A-1): o pedido que ficou de fora também conta
+  para decidir se houve movimento, porque o Delivery o mostra como entregue e o Fechamento o
+  mostra à parte.
+- **O Histórico de ações mostra o delivery pelo nome.** A troca de etapa do pedido
+  (`delivery:status`) e as outras ações que começam com `delivery:` aparecem como
+  "Delivery" na coluna do tipo, e o filtro ganhou o chip "Delivery", que mostra só elas. A
+  frase da linha continua a do registro ("Pedido 261224-011: Saiu para entrega para
+  Entregue"). A planilha exportada do Histórico ainda leva o código da ação (resíduo da
+  rodada 298).
+
+## Exportação das vendas (planilha e PDF)
+Rodada 294, a partir do QA de 24/12/2026 (`specs/planilha-de-vendas-que-soma.md`):
+- **A planilha soma igual à tela.** No Resumido e no Detalhado, a soma da coluna de valores é o "Total
+  Arrecadado" da tela, no mesmo período e com os mesmos filtros.
+- **Valor em R$ é número.** Em toda planilha exportada pelo Relatório (vendas, por dia, cancelamentos,
+  fechamentos, delivery e gestão), o valor em R$ vai como número com formato de moeda (`"R$" #,##0.00`),
+  arredondado em centavos, e a porcentagem como número com uma casa; nunca como texto. A diferença de
+  caixa guarda o "+" da sobra no formato da célula. O PDF continua com o texto de duas casas ("27.00").
+- **Linha de total.** As planilhas de vendas (Resumido, Detalhado e Por dia) terminam com a linha de
+  total, o mesmo rodapé que o PDF escreve, com o total como número.
+- **Detalhado.** Cada venda traz os produtos e, em linha própria, a taxa ("Taxa de entrega" no delivery,
+  "Taxa de serviço" no salão) e o ajuste ("Desconto", negativo, ou "Acréscimo"), e a coluna "Total da
+  venda (R$)", preenchida só na primeira linha de cada venda. O item cancelado antes de fechar a conta
+  aparece como "(cancelado)", com subtotal zero (o detalhe dele está em Cancelamentos). Se ainda sobrar
+  diferença entre as linhas e o total da venda (quantidade fracionada, o centavo de folga que o banco
+  aceita, venda antiga), ela aparece numa linha "Diferença para o total da venda". O PDF Detalhado tem as
+  mesmas linhas, a mesma coluna e o rodapé de total.
 
 ## Exceções
 - Dados em processamento podem exibir aviso de "parcial/atualizando" em vez de número incompleto.

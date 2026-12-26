@@ -214,18 +214,22 @@ export function marcaDaMensalidadeDepoisDaPassada({
 }
 
 /**
- * A linha do indicador de envio quando há registros esperando: quantos e o quê.
+ * A linha do indicador de envio quando há registros esperando: o que espera e
+ * por quê, sem o número. A quantidade conta as operações da fila, e uma venda
+ * sem internet são seis (a comanda nova, os itens, a venda, a receita, a baixa
+ * de estoque e a comanda apagada): a pessoa lia "6 registros guardados" depois
+ * de uma venda só (ajuste da revisão da rodada 293, g19). O número continua em
+ * `resumoDaEspera`, que a coordenação da carga usa para não mostrar como
+ * "enviando" o que espera.
  *
  * @param {{ motivo: string|null, quantidade: number }|null|undefined} espera
  * @returns {string|null}
  */
 export function textoDaEspera(espera) {
-  const n = espera?.quantidade ?? 0;
-  if (!n || !espera?.motivo) return null;
-  const registros = n === 1 ? "1 registro guardado" : `${n} registros guardados`;
-  if (espera.motivo === MOTIVO_ESPERA_MENSALIDADE) return `${registros} esperando a mensalidade ser regularizada`;
-  if (espera.motivo === MOTIVO_ESPERA_LOGIN) return `${registros} esperando alguém deste estabelecimento entrar de novo neste aparelho`;
-  return `${registros} esperando o caixa, o gerente ou o admin entrar neste aparelho`;
+  if (!espera?.quantidade || !espera?.motivo) return null;
+  if (espera.motivo === MOTIVO_ESPERA_MENSALIDADE) return "Há registros guardados esperando a mensalidade ser regularizada";
+  if (espera.motivo === MOTIVO_ESPERA_LOGIN) return "Há registros guardados esperando alguém deste estabelecimento entrar de novo neste aparelho";
+  return "Há registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho";
 }
 
 /**

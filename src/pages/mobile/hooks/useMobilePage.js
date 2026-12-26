@@ -35,6 +35,7 @@ import { produtoNoCardapio, produtoVendavel } from "@/features/cardapio/regras/c
 import { montarItemProdutoEscolhas, mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
 import { porQueSaiuDaVenda } from "@/features/cardapio/regras/acabou";
 import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
+import { comandasDoSalao } from "@/features/delivery/dados/deliveryPedidos";
 import { useContasPedidas } from "@/features/contaPedida/hooks/useContasPedidas";
 import { pedidaPeloCliente, textoDoAviso } from "@/features/contaPedida/regras/contaPedida";
 import { useChamadosDaMesa } from "@/features/qrNaMesa/hooks/useChamadosDaMesa";
@@ -103,12 +104,20 @@ export function useMobilePage() {
   useEffect(() => {
     if (!showEsperas) sairDepoisDeEnviar.current = false;
   }, [showEsperas]);
+  // Rodada 293 (g18): Sair com itens no carrinho faz a mesma pergunta do Voltar
+  // do computador. "Lançar e sair" abre o lançamento (falta dizer a comanda), e
+  // o lançamento que dá certo conclui a saída. Fechar o lançamento desiste.
+  const [pedindoSairComCarrinho, setPedindoSairComCarrinho] = useState(false);
+  const sairDepoisDeLancar = useRef(false);
   // Produto com grupos de escolha esperando o garçom escolher: { produto, grupos }.
   const [seletorEscolhas, setSeletorEscolhas] = useState(null);
   const {
     showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido,
     setLancApelido, lancErro, setLancErro,
   } = useEstadoLancamentoComanda();
+  useEffect(() => {
+    if (!showLancar) sairDepoisDeLancar.current = false;
+  }, [showLancar]);
 
   // Temporizadores da tela (aviso, abrir e fechar o detalhe): desligados
   // quando a tela sai, senão disparavam depois e mexiam em estado morto.
@@ -169,7 +178,10 @@ export function useMobilePage() {
   };
 
   // ── Índice de comandas abertas ────────────────────────────────
-  const abertas = pending.filter((o) => o.status !== "closed");
+  // Só as do salão (rodada 299): o espelho do delivery em `pending` é a comanda
+  // que a cozinha lê, e não entra no número da aba Comandas, na busca da grade
+  // nem no Painel do garçom. A mesma regra do computador (rodada 293, g5).
+  const abertas = comandasDoSalao(pending).filter((o) => o.status !== "closed");
   const mapa = {};
   abertas.forEach((o) => {
     mapa[String(o.comanda)] = o;
@@ -479,6 +491,9 @@ export function useMobilePage() {
     // Se já há esperas acumuladas, este vira mais um da fila: acumula e
     // manda para a folha de esperas (o garçom revisa e envia todos juntos).
     if (cartItems.length > 0 && esperas.length > 0) {
+      // Veio do "Lançar e sair": o pedido vai para a lista junto com as
+      // esperas, e o envio de todos, sem erro, conclui a saída.
+      if (sairDepoisDeLancar.current) sairDepoisDeEnviar.current = true;
       setEsperas((prev) => carimbarEspera(
         adicionarEspera(prev, { comanda: nomeComanda, mesa, apelido, items: cartItems }),
         nomeComanda, Date.now(),
@@ -495,13 +510,15 @@ export function useMobilePage() {
 
     setSalvando(true);
     try {
-      const updatedOrder = await persistirLancamento(
+      const { order: updatedOrder, naFila } = await gravarLancamento(
         nomeComanda,
         mesa,
         cartItems,
         apelido
       );
-      if (cartItems.length > 0) {
+      const sair = sairDepoisDeLancar.current;
+      sairDepoisDeLancar.current = false;
+      if (cartItems.length > 0 && !sair) {
         setToast("✓ Pedido enviado com sucesso!");
         depois(() => setToast(""), 3000);
       }
@@ -511,6 +528,17 @@ export function useMobilePage() {
       setLancApelido("");
       setLancErro("");
       setShowLancar(false);
+      // Veio do "Lançar e sair". Sem internet, o pedido foi para a fila do
+      // aparelho, que só sobe com alguém no sistema: a tela não sai e diz onde
+      // ele está, como no envio das esperas (rodada 281).
+      if (sair && naFila) {
+        setToast(textoDeGuardadosSemInternet(1));
+        depois(() => setToast(""), 6000);
+      } else if (sair) {
+        setToast(textoDeEnviadosAoSair(1));
+        depois(() => logout(), MS_ATE_SAIR_DEPOIS_DE_ENVIAR);
+        return;
+      }
       setAba("comandas");
       depois(() => abrirDetalhe(updatedOrder), 80);
     } catch (e) {
@@ -620,8 +648,28 @@ export function useMobilePage() {
       depois(() => setToast(""), 4000);
       return;
     }
+    // Rodada 293 (g18): o carrinho vem antes da espera, porque é o que está na
+    // mão. No aviso de caixa fechado não há como lançar, e a pergunta não vem.
+    if (telaPrincipal && cartItems.length > 0) { setPedindoSairComCarrinho(true); return; }
     if (esperas.length > 0) { setPedindoSair(true); return; }
     logout();
+  };
+  // As três respostas da pergunta de sair com itens no carrinho.
+  const continuarNoPedidoAoSair = () => setPedindoSairComCarrinho(false);
+  const sairSemLancar = () => {
+    setPedindoSairComCarrinho(false);
+    setCartItems([]);
+    setLancComanda("");
+    setLancMesa("");
+    setLancApelido("");
+    // A espera não é do carrinho: ela ainda tem a pergunta dela.
+    if (esperas.length > 0) { setPedindoSair(true); return; }
+    logout();
+  };
+  const lancarESair = () => {
+    setPedindoSairComCarrinho(false);
+    abrirModalLancar();
+    sairDepoisDeLancar.current = true;
   };
   const cancelarSair = () => setPedindoSair(false);
   const confirmarSair = () => {
@@ -650,5 +698,6 @@ export function useMobilePage() {
     fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem,
     chamados: chamadosDaMesa.chamados, atenderMesa,
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
+    pedindoSairComCarrinho, continuarNoPedidoAoSair, sairSemLancar, lancarESair,
   };
 }

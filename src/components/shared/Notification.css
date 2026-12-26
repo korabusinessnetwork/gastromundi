@@ -31,11 +31,17 @@
 
 /* Avisos fixos (decisão do dono, 2026-12-17): ficam até tocar em "Entendi".
    Embaixo, no centro, para não disputar o canto com o aviso que some sozinho
-   e ficar à vista de quem está no caixa. Botão com alvo grande para o toque. */
+   e ficar à vista de quem está no caixa. Botão com alvo grande para o toque.
+   Rodada 299: o indicador de internet também fica embaixo, no centro, e por
+   cima (z-index 9500); sem internet, ele cobria a última linha do aviso do
+   pedido guardado. Enquanto está na tela, ele publica quanto do fundo ocupa
+   (--indicador-rede-ocupa, em IndicadorRede.jsx), e os avisos sobem para cima
+   dele com 8 px de folga. Sem o indicador, a variável não existe e o aviso
+   fica a 24 px do fundo, como sempre. */
 .notification-fixos {
   position: fixed;
   left: 50%;
-  bottom: 24px;
+  bottom: max(24px, calc(var(--indicador-rede-ocupa, 0px) + 8px));
   transform: translateX(-50%);
   z-index: 300;
   display: flex;

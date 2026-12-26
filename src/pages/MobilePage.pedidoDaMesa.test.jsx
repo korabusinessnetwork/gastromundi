@@ -288,6 +288,18 @@ describe("o garçom e o pedido que veio da mesa", () => {
     });
   });
 
+  it("Sair, e Lançar e sair, com opção por escolher: a pergunta fecha e a escolha aparece, sem lançar", async () => {
+    await montar({ pedidos: [pedido({ itens: [item({ qtd: 1, obs: null }), item({ produto_id: 2, nome: "Refri", qtd: 1, obs: null })] })] });
+    await clicar("Ver pedido, Mesa 5");
+    await clicar("Pôr na comanda");
+    await clicar("Fechar", within(screen.getByRole("dialog", { name: "Refri" })));
+    await clicar("Sair");
+    await clicar("Lançar e sair");
+    expect(screen.queryByRole("button", { name: "Lançar e sair" })).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Refri" })).toBeInTheDocument();
+    expect(atualizou).not.toHaveBeenCalled();
+  });
+
   it("o número da comanda mudou enquanto a conferência esperava: não lança sozinho, e a janela continua aberta", async () => {
     await montar();
     await clicar("Ver pedido, Mesa 5");

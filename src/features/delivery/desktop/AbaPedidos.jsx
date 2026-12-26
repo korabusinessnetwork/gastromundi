@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { usePedidosDelivery } from "@/features/delivery/hooks/usePedidosDelivery";
 import { LuRefreshCw, LuBell, LuBellOff, LuBellRing, LuHourglass, LuWifiOff, LuBike } from "react-icons/lu";
-import { statusLabel, ehTerminal, agruparPorStatus, cancelarPedido, comecoSemResposta, mensagemFalhaNaVenda } from "@/features/delivery/dados/deliveryPedidos";
+import { statusLabel, ehTerminal, agruparPorStatus, cancelarPedido, comecoSemResposta, mensagemFalhaNaVenda, mensagemFalhaNaTroca } from "@/features/delivery/dados/deliveryPedidos";
 import { linkDaConfirmacao } from "@/features/delivery/dados/confirmacaoNoWhatsapp";
 import { useAvancarPedidoDelivery } from "@/features/delivery/hooks/useAvancarPedidoDelivery";
 import { useComecoSemResposta } from "@/features/delivery/hooks/useComecoSemResposta";
@@ -14,6 +14,7 @@ import CardPedido from "./CardPedido";
 import { atribuirEntregadorPedido, entregadoresAtivos } from "@/features/delivery/dados/entregadores";
 import { carregarConfigDelivery } from "@/features/delivery/dados/admin";
 import { useSessao } from "@/context/AppContext";
+import { acessoAoDelivery } from "@/features/delivery/regras/acessoAoDelivery";
 
 // Intuitividade (Princípio nº 1): colunas por etapa (kanban) do fluxo, a
 // próxima ação em destaque no cartão, contato do cliente a um toque
@@ -31,7 +32,7 @@ function resumoDoQuadro(abertos, agendados) {
 /** O assunto dos avisos de começar um agendado: o que se soube depois tira o de antes. */
 const assuntoDoComeco = (pedido) => `comeco-${pedido.id}`;
 
-export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entregadores = [] }) {
+export default function AbaPedidos({ ehAddon, aviso, entregadores = [] }) {
   const { pedidos, carregando, erro, recarregar } = usePedidosDelivery();
   // O aviso de pedido novo (som, notificação, aviso por cima da tela) mora na
   // central do app e vale em qualquer tela. Esta aba só diz à central que o
@@ -47,7 +48,10 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
   // A config do delivery decide duas coisas desta aba: se a confirmação
   // no WhatsApp abre ao aceitar, e quanto tempo de preparo prometer na
   // mensagem. Falha ao carregar não trava nada — as duas são opcionais.
-  const { tenant } = useSessao();
+  const { tenant, currentUser, moduloHabilitado } = useSessao();
+  // Quem anda com o pedido, quem cancela e quem escolhe o entregador: a regra
+  // única do delivery, a mesma do celular (rodada 291).
+  const acesso = useMemo(() => acessoAoDelivery(currentUser, moduloHabilitado), [currentUser, moduloHabilitado]);
   const [config, setConfig] = useState(null);
   useEffect(() => {
     let ativo = true;
@@ -130,17 +134,19 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
         // sem permissão, etapa errada), ou o "tente de novo" de sempre.
         return aviso(mensagemFalhaNaVenda(error), "err");
       }
-      if (error) return aviso("Não foi possível atualizar o pedido. Tente novamente.", "err");
+      if (error) return aviso(mensagemFalhaNaTroca(error, "Não foi possível atualizar o pedido. Tente novamente."), "err");
 
       // Aceitar é o momento em que o cliente ainda não sabe se a loja viu o
       // pedido dele — é a angústia dos primeiros minutos. A confirmação
       // abre escrita, para o operador conferir e enviar num toque.
       if (proximo === "em_preparo" || proximo === "saiu_entrega") await abrirWhatsapp(pedido, proximo);
 
+      // A retirada fala de retirada (rodada 291): "pronto para retirar" e
+      // "retirado", nunca "saiu para entrega".
       aviso(
         proximo === "entregue"
-          ? `Pedido ${pedido.numero} entregue, venda registrada.`
-          : `Pedido ${pedido.numero}: ${statusLabel(proximo).toLowerCase()}.`,
+          ? `Pedido ${pedido.numero} ${statusLabel(proximo, pedido.tipo_entrega).toLowerCase()}, venda registrada.`
+          : `Pedido ${pedido.numero}: ${statusLabel(proximo, pedido.tipo_entrega).toLowerCase()}.`,
         "ok",
       );
       await recarregar();
@@ -196,8 +202,8 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
 
   const cancelar = useCallback(
     async (pedido) => {
-      const { error } = await cancelarDaqui(pedido, () => cancelarPedido(pedido, currentUser?.username));
-      if (error) aviso("Não foi possível cancelar. Tente novamente.", "err");
+      const { error } = await cancelarDaqui(pedido, () => cancelarPedido(pedido, currentUser));
+      if (error) aviso(mensagemFalhaNaTroca(error, "Não foi possível cancelar. Tente novamente."), "err");
       else aviso(`Pedido ${pedido.numero} cancelado.`, "ok", { chave: assuntoDoComeco(pedido) });
       // Relê também quando falhou: a resposta pode ter se perdido com o pedido cancelado.
       await recarregar();
@@ -322,7 +328,7 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
                 // uma vez como custom property e o CSS da coluna, da bolinha, do contador
                 // e do cartão lê `var(--cor-status)`.
                 return (
-                  <div key={col.status} className="delivery-view__coluna" style={{ "--cor-status": cssCor(base) }}>
+                  <div key={col.chave} className="delivery-view__coluna" style={{ "--cor-status": cssCor(base) }}>
                     <div className="delivery-view__coluna-titulo">
                       <span className="delivery-view__coluna-bolinha" />
                       {col.label}
@@ -335,7 +341,7 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
                         <CardPedido
                           key={p.id}
                           pedido={p}
-                          isAdmin={isAdmin}
+                          acesso={acesso}
                           podeComecar={podeComecarAgendado(currentUser)}
                           ehAddon={ehAddon}
                           entregadores={entregadores}
@@ -345,7 +351,7 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
                           onAvancar={() => avancar(p)}
                           onCancelar={() => cancelar(p)}
                           onAtribuirEntregador={atribuir}
-                          operador={currentUser?.username}
+                          operador={currentUser}
                           onComecou={(r) => aoComecar(p, r)}
                           onErroAoComecar={(mensagem, error) => aoFalharAoComecar(p, mensagem, error)}
                         />

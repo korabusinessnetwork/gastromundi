@@ -8,17 +8,20 @@ import ToggleChip from "./ToggleChip";
 import MetodoPagamentoCard from "./MetodoPagamentoCard";
 import { validarNomeMetodo } from "@/features/pdv/regras/nomeMetodo";
 import { METODOS_CATALOG } from "@/constants/metodosPagamento";
+import { useFormasDePagamentoAtivas } from "@/features/configuracoes/hooks/useFormasDePagamentoAtivas";
 import CadastroChavePix from "@/features/pdv/pix/CadastroChavePix";
 import CadastroTaxas from "@/features/financeiro/taxas/CadastroTaxas";
 
 export default function MeiosPagamentoTab({ sz }) {
   const { currentUser } = useSessao();
-  const { meiosPagamento, setMeiosPagamento, metodosCustom, setMetodosCustom, metodosTef, setMetodosTef } = useConfig();
-  const [ativos,       setAtivos]      = useState(
-    meiosPagamento?.length ? meiosPagamento : METODOS_CATALOG.map(m => m.id)
-  );
+  const { setMeiosPagamento, metodosCustom, setMetodosCustom, metodosTef, setMetodosTef } = useConfig();
+  // Rodada 300: a lista na tela segue a configuração do estabelecimento, e só se
+  // grava a que veio do banco, deste estabelecimento. A regra é a mesma do
+  // celular (useFormasDePagamentoAtivas, ajuste da revisão).
+  const { ativos, configLida, avisoDeLeitura, alternar, descartarRascunho, fraseDaRecusaDaGravacao } = useFormasDePagamentoAtivas();
   const [salvando,     setSalvando]    = useState(false);
   const [okMsg,        setOkMsg]       = useState(false);
+  const [erroSalvar,   setErroSalvar]  = useState("");
   const [showForm,     setShowForm]    = useState(false);
   const [novoNome,     setNovoNome]    = useState("");
   const [adicionando,  setAdicionando] = useState(false);
@@ -27,23 +30,34 @@ export default function MeiosPagamentoTab({ sz }) {
   const [editandoTaxa, setEditandoTaxa] = useState(false);
 
   const isAdmin = currentUser?.role === "admin";
+  const podeEditar = isAdmin && configLida;
 
   const toggle = (id) => {
-    if (!isAdmin) return;
-    setAtivos(prev => prev.includes(id) ? prev.filter(m => m !== id) : [...prev, id]);
+    if (!podeEditar) return;
+    alternar(id);
     setOkMsg(false);
+    setErroSalvar("");
   };
 
   const salvar = async () => {
-    if (ativos.length === 0 || salvando) return;
+    if (ativos.length === 0 || salvando || !podeEditar) return;
     setSalvando(true);
-    await setMeiosPagamento(ativos);
+    setErroSalvar("");
+    const { error } = (await setMeiosPagamento(ativos)) ?? {};
     setSalvando(false);
+    // A gravação recusada volta a configuração de antes; o rascunho fica, com o
+    // que a pessoa marcou, para ela tentar de novo sem refazer tudo. A recusa a
+    // quem perdeu o cargo relê o cadastro e diz o que resolve (ajuste 2 da integração).
+    if (error) {
+      setErroSalvar(`Não deu para salvar as formas de pagamento. ${fraseDaRecusaDaGravacao(error) ?? "Nada foi alterado, tente de novo."}`);
+      return;
+    }
+    descartarRascunho();
     setOkMsg(true);
   };
 
   const adicionarCustom = async () => {
-    if (adicionando) return;
+    if (adicionando || !podeEditar) return;
     const { nome, erro } = validarNomeMetodo(novoNome, todosMetodos);
     if (erro) { setErroNovo(erro); return; }
     setAdicionando(true);
@@ -53,7 +67,7 @@ export default function MeiosPagamentoTab({ sz }) {
     const novosAtivos = [...ativos, id];
     await setMetodosCustom(novosCustom);
     await setMeiosPagamento(novosAtivos);
-    setAtivos(novosAtivos);
+    descartarRascunho();
     setNovoNome("");
     setShowForm(false);
     setAdicionando(false);
@@ -71,11 +85,12 @@ export default function MeiosPagamentoTab({ sz }) {
   };
 
   const removerCustom = async (id) => {
+    if (!podeEditar) return;
     const novosCustom = (metodosCustom ?? []).filter(m => m.id !== id);
     const novosAtivos = ativos.filter(a => a !== id);
     await setMetodosCustom(novosCustom);
     await setMeiosPagamento(novosAtivos);
-    setAtivos(novosAtivos);
+    descartarRascunho();
     setOkMsg(false);
   };
 
@@ -92,6 +107,7 @@ export default function MeiosPagamentoTab({ sz }) {
           {isAdmin && (
             <button
               onClick={() => { setShowForm(v => !v); setNovoNome(""); }}
+              disabled={!configLida}
               className={`meios-pagamento-tab__btn-adicionar${showForm ? " meios-pagamento-tab__btn-adicionar--aberto" : ""}`}
             >
               <LuPlus size={15} /> Adicionar
@@ -101,9 +117,14 @@ export default function MeiosPagamentoTab({ sz }) {
         <div className="meios-pagamento-tab__ajuda meios-pagamento-tab__ajuda--antes">
           Ative ou desative as formas de pagamento disponíveis no checkout e no fechamento de caixa.
         </div>
+        {avisoDeLeitura && (
+          <div className="meios-pagamento-tab__aviso-leitura" role="status">
+            {avisoDeLeitura}
+          </div>
+        )}
 
         {/* Formulário inline para novo método */}
-        {showForm && isAdmin && (
+        {showForm && podeEditar && (
           <div className="meios-pagamento-tab__form-novo">
             <input
               autoFocus
@@ -129,7 +150,7 @@ export default function MeiosPagamentoTab({ sz }) {
             </button>
           </div>
         )}
-        {showForm && isAdmin && erroNovo && (
+        {showForm && podeEditar && erroNovo && (
           <div className="meios-pagamento-tab__erro-novo" role="alert">{erroNovo}</div>
         )}
 
@@ -139,7 +160,7 @@ export default function MeiosPagamentoTab({ sz }) {
               key={m.id}
               metodo={m}
               ativo={ativos.includes(m.id)}
-              podeEditar={isAdmin}
+              podeEditar={podeEditar}
               onAlternar={toggle}
               onRenomear={renomearCustom}
               onExcluir={removerCustom}
@@ -188,7 +209,7 @@ export default function MeiosPagamentoTab({ sz }) {
                 color={varColor(C.accent)}
                 sz={sz}
                 onClick={() => {
-                  if (!isAdmin) return;
+                  if (!podeEditar) return;
                   const lista = Array.isArray(metodosTef) ? metodosTef : METODOS_TEF_PADRAO;
                   setMetodosTef(usaTef ? lista.filter((id) => id !== m.id) : [...lista, m.id]);
                 }}
@@ -209,11 +230,14 @@ export default function MeiosPagamentoTab({ sz }) {
       {isAdmin && !editandoPix && !editandoTaxa && (
         <div className="meios-pagamento-tab__rodape">
           {okMsg && (
-            <span className="meios-pagamento-tab__ok-msg">✓ Configurações salvas</span>
+            <span className="meios-pagamento-tab__ok-msg" role="status">✓ Configurações salvas</span>
+          )}
+          {erroSalvar && (
+            <span className="meios-pagamento-tab__erro-salvar" role="alert">{erroSalvar}</span>
           )}
           <button
             onClick={salvar}
-            disabled={salvando || ativos.length === 0}
+            disabled={salvando || ativos.length === 0 || !configLida}
             className="meios-pagamento-tab__btn-salvar"
           >
             {salvando ? "Salvando..." : "Salvar Configurações"}

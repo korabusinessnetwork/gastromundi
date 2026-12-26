@@ -228,7 +228,7 @@ describe("gestão de usuários via Edge Function", () => {
     mockGetSession.mockResolvedValue({ data: null });
     fetchMock.mockResolvedValue(resposta(401, { error: "Não autenticado." }));
 
-    expect(await deletarAuthUsuario("AUTH1")).toEqual({ error: "Não autenticado." });
+    expect(await deletarAuthUsuario("AUTH1")).toEqual({ error: "Não autenticado.", status: 401 });
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer ");
   });
 
@@ -264,6 +264,7 @@ describe("gestão de usuários via Edge Function", () => {
 
     expect(await deletarAuthUsuario("AUTH1")).toEqual({
       error: "Acesso restrito a administradores.",
+      status: 403,
     });
   });
 
@@ -272,7 +273,19 @@ describe("gestão de usuários via Edge Function", () => {
 
     expect(await deletarAuthUsuario("AUTH1")).toEqual({
       error: "Erro na Edge Function (HTTP 502).",
+      status: 502,
     });
+  });
+
+  // Rodada 297 (g21): a recusa por permissão (401 e 403) leva o status, para a
+  // tela pedir à sessão que releia o cadastro de quem está logado: ele pode ter
+  // perdido o cargo de administrador em outro aparelho.
+  it("a recusa do servidor leva o status junto do motivo, nas três ações", async () => {
+    fetchMock.mockResolvedValue(resposta(403, { error: "Acesso restrito a administradores." }));
+
+    expect((await criarAuthUsuario({ username: "maria", password: "Abc12345", name: "Maria", role: "caixa" })).status).toBe(403);
+    expect((await atualizarSenhaAuth("AUTH1", "Abc12345")).status).toBe(403);
+    expect((await deletarAuthUsuario("AUTH1")).status).toBe(403);
   });
 
   it("sucesso com corpo vazio é sucesso, não erro", async () => {

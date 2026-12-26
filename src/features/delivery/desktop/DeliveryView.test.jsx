@@ -235,7 +235,7 @@ describe("DeliveryView, mudar o status do pedido", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Aceitar e preparar/ }));
 
-    await waitFor(() => expect(avancarPedido).toHaveBeenCalledWith(PEDIDO, "ana"));
+    await waitFor(() => expect(avancarPedido).toHaveBeenCalledWith(PEDIDO, expect.objectContaining({ username: "ana", role: "admin" })));
   });
 
   it("cancelar pede confirmação e só então cancela", async () => {
@@ -246,6 +246,6 @@ describe("DeliveryView, mudar o status do pedido", () => {
     expect(cancelarPedido).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: /Cancelar mesmo/ }));
-    await waitFor(() => expect(cancelarPedido).toHaveBeenCalledWith(PEDIDO, "ana"));
+    await waitFor(() => expect(cancelarPedido).toHaveBeenCalledWith(PEDIDO, expect.objectContaining({ username: "ana", role: "admin" })));
   });
 });

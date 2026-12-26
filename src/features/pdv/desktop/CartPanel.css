@@ -354,6 +354,44 @@ body:has(.jarvas-bell) .cart-panel__btn-finalizar .cart-panel__valor-inteiro {
   display: none;
 }
 
+/* Reteste 4 (rodada 299): o rótulo e o valor moram numa linha comum dentro do
+   botão, e o F9 fica ao lado, fora dela. Soltos no flex do botão, o rótulo
+   encolhia e partia em "Finalizar" e "comanda" (o botão ia a 73,6 px) e o
+   espaço antes do ponto sumia. Agora o rótulo nunca quebra; o valor vem na
+   mesma linha quando cabe inteiro e, quando não cabe, desce para uma segunda
+   linha que a altura de uma linha esconde. O botão fica sempre com uma linha,
+   da mesma altura com qualquer total, e o valor continua no "Total da
+   comanda", logo acima, como já era com o sino. A largura mínima é a do
+   rótulo, para ele nunca ser cortado. */
+.cart-panel__finalizar-linha {
+  min-width: min-content;
+  height: 1lh;
+  overflow: hidden;
+  text-align: center;
+}
+
+.cart-panel__finalizar-rotulo {
+  white-space: nowrap;
+}
+
+/* Na linha comum a carteira se apoia na base do texto e subia uns 2 px; desce
+   para o meio do rótulo, onde o flex a deixava. */
+.cart-panel__finalizar-rotulo .cart-panel__icone-botao {
+  vertical-align: -0.15em;
+}
+
+/* Com o sino, num computador de 1024 a 1279 px, o botão fica com uns 197 px por
+   dentro, e a carteira, o rótulo do balcão (fonte maior) e o F9 pedem uns
+   205 px: o rótulo partia. Ali a carteira sai, e o rótulo e o F9 cabem
+   inteiros, no balcão e no salão. O carrinho muda de largura nesta mesma
+   divisa (getSizes, 320 px abaixo de 1280). Abaixo de 1024 px (tablet) o
+   carrinho tem a largura toda, o botão sobra, e a carteira fica. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  body:has(.jarvas-bell) .cart-panel__btn-finalizar .cart-panel__icone-botao {
+    display: none;
+  }
+}
+
 /* ── Popups (exclusão / finalização) — mesma casca ── */
 
 .cart-panel__overlay {

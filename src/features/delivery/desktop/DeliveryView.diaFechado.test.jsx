@@ -30,7 +30,7 @@ const NATAL = { de: "2027-12-25", ate: "2027-12-25" };
 beforeEach(() => {
   vi.clearAllMocks();
   supabase.reset();
-  setAppMock();
+  setAppMock({ currentUser: { id: 1, name: "Gina", username: "gina", role: "gerente", permissions: { produtos: true } } });
   vi.useFakeTimers({ shouldAdvanceTime: true });
 });
 afterEach(() => vi.useRealTimers());

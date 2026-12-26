@@ -49,8 +49,10 @@ export const MANUAIS = [
         titulo: "Sair",
         passos: [
           "Na aba “Pedido”, toque no ícone de sair, no alto da tela.",
+          "Com itens no carrinho que ainda não foram lançados, o celular pergunta antes. “Lançar e sair” abre o lançamento: escolha a comanda e lance, e o celular sai sozinho. “Sair sem lançar” apaga o carrinho. “Continuar no pedido” fica na tela, com os itens.",
           "Se houver pedido em espera, o celular pergunta antes de sair e diz quantos são.",
         ],
+        dica: "Sem internet, o pedido lançado pelo “Lançar e sair” fica guardado para enviar, e o celular não sai: ele só vai para a cozinha com alguém no sistema.",
       },
     ],
   },
@@ -132,6 +134,7 @@ export const MANUAIS = [
           "Toque na aba “Comandas”. Cada quadrado é um número de comanda, marcado como “Aberta”, “Em andamento” ou “Vazio”.",
           "Procure no campo “Buscar comanda…”.",
           "A comanda que outra pessoa está mexendo aparece como “Em uso”.",
+          "O pedido do delivery não aparece aqui nem conta no número da aba: ele fica no “Mais”, em “Delivery”, para quem pode ver os pedidos.",
         ],
       },
       {

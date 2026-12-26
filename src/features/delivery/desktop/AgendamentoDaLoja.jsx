@@ -18,8 +18,15 @@ import "./AgendamentoDaLoja.css";
  * até lá, ou diz a quem pedir quando a pessoa não abre as Configurações. Ligada,
  * já vale com o prazo mais curto, e os outros ficam à vista.
  *
+ * Quem só confere (`readOnly`, quem não é da gerência) não lê o que não pode
+ * fazer: nada de desligar antes do feriado nem de diminuir o preparo, e o
+ * horário vazio diz que quem preenche é a gerência, sem o atalho: a aba Delivery
+ * das Configurações só aparece para a gerência, e o atalho levava o caixa à aba
+ * Geral, sem o horário (reteste 3 pela tela da rodada 298).
+ *
  * @param {object} props
  * @param {object} props.config a linha de config_delivery que a aba leu
+ * @param {boolean} props.readOnly quem não é da gerência: só confere
  * @param {boolean} props.podeConfigurar a pessoa abre as Configurações, onde fica o horário
  * @param {boolean} props.semColuna o banco ainda sem a 20270420
  * @param {(campos: object) => void} props.onSalvar grava só os campos recebidos
@@ -49,6 +56,7 @@ export default function AgendamentoDaLoja({ config, readOnly, podeConfigurar, se
             checked={ligado}
             // Sem o horário não liga, mas o que já estava ligado dá para desligar.
             disabled={readOnly || semColuna || (!temHorario && !ligado)}
+            title={readOnly ? "Só a gerência muda esta chave." : undefined}
             onChange={(e) => onSalvar({ agendar_dias: e.target.checked ? OPCOES_DE_DIAS[0].dias : null })}
           />
           <span className="delivery-view__toggle-trilho" aria-hidden="true">
@@ -68,9 +76,15 @@ export default function AgendamentoDaLoja({ config, readOnly, podeConfigurar, se
               <span className={`delivery-view__hint${parado ? " delivery-view__hint--erro" : ""}`}>
                 {parado
                   ? "Parado: sem o horário automático preenchido, o cliente não consegue agendar."
-                  : "Antes, preencha o horário de funcionamento e ligue a abertura automática. É de lá que saem os horários que o cliente pode escolher."}
+                  : readOnly
+                    ? "A chave só liga com o horário de funcionamento preenchido e a abertura automática ligada. É de lá que saem os horários que o cliente pode escolher."
+                    : "Antes, preencha o horário de funcionamento e ligue a abertura automática. É de lá que saem os horários que o cliente pode escolher."}
               </span>
-              {podeConfigurar ? (
+              {readOnly ? (
+                <strong className="delivery-view__hint">
+                  A gerência precisa preencher o horário em Configurações, Delivery.
+                </strong>
+              ) : podeConfigurar ? (
                 <Link className="delivery-view__btn delivery-view__btn--sm delivery-view__btn--primario agendamento-loja__ir" to="/app/configuracoes?aba=delivery">
                   Preencher o horário
                 </Link>
@@ -98,6 +112,7 @@ export default function AgendamentoDaLoja({ config, readOnly, podeConfigurar, se
                     key={o.dias}
                     type="button"
                     disabled={readOnly}
+                    title={readOnly ? "Só a gerência muda esta escolha." : undefined}
                     aria-pressed={config.agendar_dias === o.dias}
                     onClick={() => { if (config.agendar_dias !== o.dias) onSalvar({ agendar_dias: o.dias }); }}
                     className={`delivery-view__btn delivery-view__btn--sm delivery-view__entrega-modo${config.agendar_dias === o.dias ? " delivery-view__entrega-modo--ativo" : ""}`}
@@ -116,7 +131,8 @@ export default function AgendamentoDaLoja({ config, readOnly, podeConfigurar, se
           {semEspaco && (
             <div className="delivery-view__hint delivery-view__hint--erro" role="alert">
               Nenhum horário cabe: o tempo de preparo, {config.tempo_preparo_min} min, é maior que o tempo em
-              que a loja fica aberta. Diminua o preparo ou aumente o horário.
+              que a loja fica aberta.{" "}
+              {readOnly ? "A gerência precisa diminuir o preparo ou aumentar o horário." : "Diminua o preparo ou aumente o horário."}
             </div>
           )}
 
@@ -126,7 +142,7 @@ export default function AgendamentoDaLoja({ config, readOnly, podeConfigurar, se
                 Na hora de começar, o sistema avisa com som, em qualquer tela. Deixe o sistema aberto em
                 pelo menos um aparelho, com o login do caixa ou da gerência.
               </div>
-              {semDiasFechados(config) ? (
+              {!readOnly && (semDiasFechados(config) ? (
                 <div className="delivery-view__hint">
                   Vai fechar em um feriado? Desligue esta chave antes, para ninguém agendar para esse dia.
                 </div>
@@ -144,7 +160,7 @@ export default function AgendamentoDaLoja({ config, readOnly, podeConfigurar, se
                     </Link>
                   )}
                 </div>
-              )}
+              ))}
             </>
           )}
         </>

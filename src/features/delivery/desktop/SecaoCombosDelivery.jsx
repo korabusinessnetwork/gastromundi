@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { LuRefreshCw, LuTriangleAlert } from "react-icons/lu";
 import { useCombosDelivery } from "@/features/delivery/hooks/useCombosDelivery";
 import { atualizarComboDelivery } from "@/features/delivery/dados/combosDelivery";
+import { motivoComboForaDoSite, situacaoNoSite } from "@/features/delivery/regras/noSiteDoDelivery";
 import CardComboDelivery from "./CardComboDelivery";
 import ModalComboDelivery from "./ModalComboDelivery";
 import "./SecaoCombosDelivery.css";
@@ -14,8 +15,14 @@ import "./SecaoCombosDelivery.css";
 // vendendo) e dar foto e descrição a ele. Desativado no Cadastro de
 // Combos não é vendido em lugar nenhum, e não aparece aqui.
 // ════════════════════════════════════════════════════════════════
-export default function SecaoCombosDelivery({ isAdmin, tenant, aviso }) {
+export default function SecaoCombosDelivery({
+  isAdmin, tenant, aviso, products = [], linhas = [], vitrine = null, onMudou,
+}) {
   const { combos, carregando, erro, recarregar, aplicar } = useCombosDelivery();
+  // Para dizer por que o combo está fora do site (rodada 291, g9): o
+  // catálogo do PDV e as chaves do delivery, pelo id do produto.
+  const produtosPorId = useMemo(() => new Map(products.map((p) => [String(p.id), p])), [products]);
+  const linhasPorProduto = useMemo(() => new Map(linhas.map((l) => [String(l.produto_id), l])), [linhas]);
   const [editando, setEditando] = useState(null);
   const [salvandoId, setSalvandoId] = useState(null);
 
@@ -31,6 +38,7 @@ export default function SecaoCombosDelivery({ isAdmin, tenant, aviso }) {
       return;
     }
     aplicar(combo.id, { disponivel_delivery: disponivel });
+    onMudou?.();
   };
 
   if (carregando) return null;
@@ -55,14 +63,22 @@ export default function SecaoCombosDelivery({ isAdmin, tenant, aviso }) {
     <section className="secao-combos-delivery">
       <h3 className="secao-combos-delivery__titulo">Combos</h3>
       <p className="delivery-view__hint secao-combos-delivery__desc">
-        Os combos do Cadastro de Combos entram no site sozinhos. Use a chave para tirar um
-        combo só do site, e o editar para colocar foto e descrição.
+        {isAdmin
+          ? "Os combos do Cadastro de Combos entram no site sozinhos. Use a chave para tirar um combo só do site, e o editar para colocar foto e descrição."
+          : "Os combos do Cadastro de Combos entram no site sozinhos. Só a gerência tira um combo do site ou muda a foto e a descrição."}
       </p>
       <div className="delivery-view__cards">
         {ativos.map((c) => (
           <CardComboDelivery
             key={c.id}
             combo={c}
+            situacao={situacaoNoSite({
+              chave: !!c.disponivel_delivery,
+              motivo: motivoComboForaDoSite(c, produtosPorId, linhasPorProduto),
+              vitrine,
+              tipo: "combos",
+              id: c.id,
+            })}
             isAdmin={isAdmin}
             salvando={salvandoId === c.id}
             onToggle={() => alternarSite(c)}

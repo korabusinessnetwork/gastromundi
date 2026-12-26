@@ -1,13 +1,14 @@
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { createPortal } from "react-dom";
-import { LuLock, LuTrash2 } from "react-icons/lu";
+import { LuCircleCheck, LuLock, LuTrash2 } from "react-icons/lu";
+import "./ConfirmarCancelamentoVenda.css";
 
 import { formatarReais } from "@/lib/dinheiro";
 // Confirmação do cancelamento de uma venda fechada, com motivo e senha.
 export default function ConfirmarCancelamentoVenda({ tela }) {
   const {
     cancelVenda, setCancelVenda, cancelMotivo, setCancelMotivo, cancelSenha, setCancelSenha, cancelSenhaErro, setCancelSenhaErro, cancelErro, cancelando, confirmarCancelamento,
-    avisosCancelada, fecharAvisoNota,
+    avisosCancelada, vendaCanceladaOk, fecharAvisoNota,
   } = tela;
   // R-07: cancelar a venda não cancela a nota fiscal. Quando ela existe, não
   // deu para conferir, ou algo mais ficou pendente (fiado, estoque), a janela
@@ -32,6 +33,28 @@ export default function ConfirmarCancelamentoVenda({ tela }) {
       document.body,
     );
   }
+  // Rodada 293 (g23): nada ficou pendente. A janela diz que a venda foi
+  // cancelada, qual e o que mudou, em vez de voltar calada para a lista.
+  if (vendaCanceladaOk) {
+    return createPortal(
+      <div className="sidebar-janela__overlay sidebar-janela__overlay--margem">
+        <div className="sidebar-janela sidebar-janela--cancelar-venda" role="dialog" aria-label="Venda cancelada">
+          <div className="sidebar__modal-titulo sidebar-janela__titulo sidebar-janela__titulo--sucesso">
+            <LuCircleCheck size={18} aria-hidden="true" /> Venda cancelada
+          </div>
+          <div className="sidebar__aviso-irreversivel sidebar-janela__aviso" role="status">
+            {vendaCanceladaOk}
+          </div>
+          <div className="sidebar-janela__botoes">
+            <button autoFocus onClick={fecharAvisoNota} className="sidebar__modal-btn sidebar-janela__btn sidebar-janela__btn--voltar">
+              Entendi
+            </button>
+          </div>
+        </div>
+      </div>,
+      document.body,
+    );
+  }
   return createPortal(
         <div
           {...fecharAoClicarFora(() => setCancelVenda(null), !cancelando)}
@@ -47,7 +70,7 @@ export default function ConfirmarCancelamentoVenda({ tela }) {
                 {" · "}{formatarReais(Number(cancelVenda.total ?? 0))}
               </div>
               <div className="sidebar__aviso-irreversivel sidebar-janela__aviso">
-                A venda sai do saldo do dia, dos relatórios e do financeiro, e os produtos voltam ao estoque. Essa ação não pode ser desfeita.
+                A venda sai do saldo do dia, dos relatórios e do financeiro, e os produtos que ela tirou do estoque voltam para ele; o subproduto do combo não volta sozinho. Essa ação não pode ser desfeita.
               </div>
             </div>
 

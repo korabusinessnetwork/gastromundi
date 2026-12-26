@@ -47,6 +47,7 @@ vi.mock("@/features/jarvas/dados/jarvas", () => ({ emitirEvento: vi.fn() }));
 
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
 import { UsuariosTab } from "./ConfiguracoesView";
+import { montarMapaCargos } from "@/constants/roles";
 
 const sz = { pad: 16, padSm: 8, fontSm: 12, fontBase: 14, fontLg: 18 };
 
@@ -517,5 +518,338 @@ describe("UsuariosTab, só o administrador cria, edita e exclui usuários (rodad
     expect(screen.getAllByRole("button", { name: "Editar" })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "Excluir" })).toHaveLength(1);
     expect(screen.queryByText("Só o administrador cria, edita e exclui usuários.")).toBeNull();
+  });
+});
+
+// Rodada 297 (g1): o único administrador desmarcava Configurações no próprio
+// cadastro, salvava sem aviso e perdia a tela de Usuários. Só uma correção no
+// banco devolvia o acesso. Na matriz por cargo a coluna do administrador já era
+// travada; o quadro "Acesso deste funcionário" passa a ser também.
+describe("UsuariosTab, o administrador não tira de si as Configurações (rodada 297)", () => {
+  const DONA = { id: 1, name: "Dona", username: "dona", role: "admin", auth_id: "auth-1", active: true, permissoesOverride: null };
+  const MARIA = { id: 9, name: "Maria Souza", username: "maria", role: "caixa", auth_id: "auth-9", active: true, permissoesOverride: null };
+  const FIXA = "O administrador sempre acessa Configurações, porque é por lá que ele cuida da equipe.";
+  let updateUser;
+
+  async function editar(user, pessoa, users = [DONA, MARIA]) {
+    updateUser = vi.fn(() => Promise.resolve({ error: null }));
+    // A matriz lida (o padrão de fábrica de todos os cargos): sem ela, o quadro
+    // inteiro fica travado (segunda volta do ajuste da revisão, abaixo).
+    setAppMock({ users, currentUser: DONA, addUser, updateUser, rolePermissions: montarMapaCargos([]) });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+    const linha = screen.getByText(`@${pessoa.username}`).closest("tr");
+    await user.click(within(linha).getByRole("button", { name: "Editar" }));
+    await screen.findByText("Editar Usuário");
+  }
+  const acesso = (nome) => within(screen.getByText("Acesso deste funcionário").closest(".perm-override")).getByRole("button", { name: new RegExp(nome) });
+
+  it("no próprio cadastro, Configurações fica ligada e travada, com o motivo", async () => {
+    const user = userEvent.setup();
+    await editar(user, DONA);
+    expect(acesso("Configurações")).toBeDisabled();
+    expect(acesso("Configurações")).toHaveAttribute("aria-pressed", "true");
+    expect(acesso("Configurações")).toHaveAccessibleDescription(FIXA);
+    // Os outros acessos continuam ajustáveis.
+    expect(acesso("Financeiro")).toBeEnabled();
+
+    await user.click(acesso("Configurações"));
+    await user.click(screen.getByText("Salvar Alterações"));
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1));
+    expect(updateUser.mock.calls[0][1].permissions).toBeNull();
+  });
+
+  it("quem tem Configurações desligada gravada com cargo de administrador volta a seguir o cargo ao salvar", async () => {
+    const user = userEvent.setup();
+    const travada = { ...DONA, permissoesOverride: { configuracoes: false } };
+    await editar(user, travada, [travada, MARIA]);
+    expect(acesso("Configurações")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/Segue o cargo Administrador/)).toBeInTheDocument();
+
+    await user.click(screen.getByText("Salvar Alterações"));
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1));
+    expect(updateUser.mock.calls[0][1].permissions).toBeNull();
+  });
+
+  it("promover alguém a administrador trava Configurações também no cadastro dele", async () => {
+    const user = userEvent.setup();
+    await editar(user, MARIA);
+    expect(acesso("Configurações")).toBeEnabled();
+    expect(screen.queryByText(FIXA)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Administrador" }));
+    expect(acesso("Configurações")).toBeDisabled();
+    expect(acesso("Configurações")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(FIXA)).toBeInTheDocument();
+  });
+
+  it("para os outros cargos, Configurações continua sendo uma exceção possível", async () => {
+    const user = userEvent.setup();
+    await editar(user, MARIA);
+    await user.click(acesso("Configurações"));
+    await user.click(screen.getByText("Salvar Alterações"));
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1));
+    expect(updateUser.mock.calls[0][1].permissions).toEqual({ configuracoes: true });
+  });
+});
+
+// Rodada 297 (g15 e g16): o login do primeiro administrador nasce com ponto ou
+// hífen (Console e cadastro pelo site), e a edição recusava qualquer mudança
+// nesse cadastro ("Usuário: apenas letras, números e _"). E trocar o login na
+// edição mudava só users.username: o e-mail do Auth seguia o antigo, e o login
+// novo não entrava. Decisão desta rodada: o login não muda depois de criado.
+describe("UsuariosTab, o login com ponto ou hífen e o login que não muda (rodada 297)", () => {
+  const DONA = { id: 1, name: "Dona", username: "admin.loja", role: "admin", auth_id: "auth-1", active: true, permissoesOverride: null };
+  const GIL = { id: 7, name: "Gil Gerente", username: "gerente-usuarios", role: "gerente", auth_id: "auth-gil", active: true, permissoesOverride: null };
+  const FIXO = "O login não muda depois de criado. Para outro login, crie outro usuário.";
+  let updateUser;
+
+  async function editar(user, pessoa) {
+    updateUser = vi.fn(() => Promise.resolve({ error: null }));
+    setAppMock({ users: [DONA, GIL], currentUser: DONA, addUser, updateUser });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+    const linha = screen.getByText(`@${pessoa.username}`).closest("tr");
+    await user.click(within(linha).getByRole("button", { name: "Editar" }));
+    await screen.findByText("Editar Usuário");
+  }
+  const salvar = (user) => user.click(screen.getByText("Salvar Alterações"));
+
+  it("editar o nome e o cargo de quem tem hífen no login grava, sem mexer no login", async () => {
+    const user = userEvent.setup();
+    await editar(user, GIL);
+    await user.type(screen.getByPlaceholderText("Ex: João Silva"), " Silva");
+    await user.click(screen.getByRole("button", { name: "Caixa" }));
+    await salvar(user);
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1));
+    expect(updateUser).toHaveBeenCalledWith(7, expect.objectContaining({ name: "Gil Gerente Silva", role: "caixa" }));
+    expect(updateUser.mock.calls[0][1]).not.toHaveProperty("username");
+    expect(screen.queryByText(/apenas letras/)).toBeNull();
+  });
+
+  it("o administrador com ponto no login troca a própria senha e os acessos", async () => {
+    const user = userEvent.setup();
+    await editar(user, DONA);
+    await digitarSenha(user, "Abc12345");
+    await salvar(user);
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1));
+    expect(authMock.atualizarSenhaAuth).toHaveBeenCalledWith("auth-1", "Abc12345");
+  });
+
+  it("na edição, o login fica só de leitura e a tela diz por quê", async () => {
+    const user = userEvent.setup();
+    await editar(user, GIL);
+    const campo = screen.getByDisplayValue("gerente-usuarios");
+    expect(campo).toHaveAttribute("readonly");
+    expect(campo).toHaveAccessibleDescription(FIXO);
+    expect(screen.queryByText(/Letras sem acento/)).toBeNull();
+
+    await user.type(campo, "novo");
+    expect(campo).toHaveValue("gerente-usuarios");
+    await salvar(user);
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1));
+    expect(updateUser.mock.calls[0][1]).not.toHaveProperty("username");
+  });
+
+  it("o cadastro novo aceita ponto e hífen, como o Console e o cadastro pelo site", async () => {
+    const user = userEvent.setup();
+    setAppMock({ users: [DONA], currentUser: DONA, addUser });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+    await user.click(screen.getByText("+ Novo Usuário"));
+    await user.type(screen.getByPlaceholderText("Ex: João Silva"), "Maria Souza");
+    await user.type(screen.getByPlaceholderText("Ex: joao"), "maria.souza-2");
+    await digitarSenha(user, "Abc12345");
+    expect(screen.getByText("Letras sem acento, números, ponto, hífen e _ (sem espaços)")).toBeInTheDocument();
+
+    await user.click(screen.getByText("Criar Usuário"));
+
+    await waitFor(() => expect(authMock.criarAuthUsuario).toHaveBeenCalled());
+    expect(addUser).toHaveBeenCalledWith(expect.objectContaining({ username: "maria.souza-2" }));
+    expect(authMock.criarAuthUsuario).toHaveBeenCalledWith(expect.objectContaining({ username: "maria.souza-2" }));
+  });
+
+  it.each([["espaço", "maria souza"], ["acento", "joão"]])("o cadastro novo continua recusando %s, que o servidor recusaria", async (_motivo, login) => {
+    const user = userEvent.setup();
+    setAppMock({ users: [DONA], currentUser: DONA, addUser });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+    await user.click(screen.getByText("+ Novo Usuário"));
+    await user.type(screen.getByPlaceholderText("Ex: João Silva"), "Maria Souza");
+    await user.type(screen.getByPlaceholderText("Ex: joao"), login);
+    await digitarSenha(user, "Abc12345");
+    await user.click(screen.getByText("Criar Usuário"));
+    expect(await screen.findByText("Usuário: use só letras sem acento, números, ponto, hífen e _ (sem espaços).")).toBeInTheDocument();
+    expect(addUser).not.toHaveBeenCalled();
+  });
+
+  it("o cadastro novo continua recusando o login que já existe", async () => {
+    const user = userEvent.setup();
+    setAppMock({ users: [DONA, GIL], currentUser: DONA, addUser });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+    await user.click(screen.getByText("+ Novo Usuário"));
+    await user.type(screen.getByPlaceholderText("Ex: João Silva"), "Outro Gil");
+    await user.type(screen.getByPlaceholderText("Ex: joao"), "gerente-usuarios");
+    await digitarSenha(user, "Abc12345");
+    await user.click(screen.getByText("Criar Usuário"));
+    expect(await screen.findByText("Esse nome de usuário já está em uso.")).toBeInTheDocument();
+    expect(addUser).not.toHaveBeenCalled();
+  });
+});
+
+// Rodada 297 (g21): a função manage-user confere o cadastro de quem pede. Se ela
+// recusa por permissão, quem está logado pode ter perdido o cargo de
+// administrador em outro aparelho, e a tela pede à sessão que releia o cadastro.
+describe("UsuariosTab, a recusa da função do servidor relê o cadastro de quem está logado (rodada 297)", () => {
+  const DONA = { id: 1, name: "Dona", username: "dona", role: "admin", auth_id: "auth-1", active: true, permissoesOverride: null };
+  const MARIA = { id: 9, name: "Maria Souza", username: "maria", role: "caixa", auth_id: "auth-9", active: true, permissoesOverride: null };
+
+  async function excluirMaria(user, resposta) {
+    const conferirMeuCadastro = vi.fn();
+    authMock.deletarAuthUsuario.mockResolvedValueOnce(resposta);
+    setAppMock({ users: [DONA, MARIA], currentUser: DONA, addUser, removeUser: vi.fn(), conferirMeuCadastro });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+    await user.click(screen.getByRole("button", { name: "Excluir" }));
+    await user.click(await screen.findByText("Sim, excluir"));
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+    return conferirMeuCadastro;
+  }
+
+  it("a exclusão recusada com 403 pede a releitura", async () => {
+    const user = userEvent.setup();
+    const conferir = await excluirMaria(user, { error: "Acesso restrito a administradores.", status: 403 });
+    expect(conferir).toHaveBeenCalledTimes(1);
+  });
+
+  it("a troca de senha recusada com 403 pede a releitura", async () => {
+    const user = userEvent.setup();
+    const conferirMeuCadastro = vi.fn();
+    authMock.atualizarSenhaAuth.mockResolvedValueOnce({ error: "Acesso restrito a administradores.", status: 403 });
+    setAppMock({ users: [DONA, MARIA], currentUser: DONA, addUser, updateUser: vi.fn(), conferirMeuCadastro });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+    const linha = screen.getByText("@maria").closest("tr");
+    await user.click(within(linha).getByRole("button", { name: "Editar" }));
+    await digitarSenha(user, "Abc12345");
+    await user.click(screen.getByText("Salvar Alterações"));
+    await waitFor(() => expect(screen.getByText(/Falha ao atualizar senha/)).toBeInTheDocument());
+    expect(conferirMeuCadastro).toHaveBeenCalledTimes(1);
+  });
+
+  it("a falha que não é de permissão (servidor fora) não pede releitura", async () => {
+    const user = userEvent.setup();
+    const conferir = await excluirMaria(user, { error: "Erro na Edge Function (HTTP 502).", status: 502 });
+    expect(conferir).not.toHaveBeenCalled();
+  });
+});
+
+// Ajuste da revisão da rodada 297: quando a matriz "Permissões por cargo" não pôde
+// ser lida, a tela mostrava o padrão de fábrica como se fosse a matriz, e marcar
+// uma célula gravava o cargo inteiro a partir dele: o que o estabelecimento tinha
+// configurado nas outras células daquele cargo sumia, sem aviso.
+describe("UsuariosTab, a matriz por cargo que não foi lida não se edita (rodada 297)", () => {
+  const DONA = { id: 1, name: "Dona", username: "dona", role: "admin", auth_id: "auth-1", active: true, permissoesOverride: null };
+  const NAO_LIDA = "Não conseguimos ler as permissões dos cargos deste estabelecimento. Para não apagar o que já está salvo, elas ficam travadas até a leitura dar certo. Recarregue a página para tentar de novo.";
+  const celulasDaMatriz = () => within(document.querySelector(".perm-matriz")).getAllByRole("button");
+  // As colunas da matriz: garçom, caixa, gerente e administrador.
+  const celula = (permissao, cargo) => {
+    const linha = within(document.querySelector(".perm-matriz")).getByText(permissao).closest("tr");
+    return within(linha).getAllByRole("button")[["garcom", "caixa", "gerente", "admin"].indexOf(cargo)];
+  };
+
+  it("sem a matriz lida, as células ficam travadas e a tela diz por quê", async () => {
+    const user = userEvent.setup();
+    const salvarPermissoesCargo = vi.fn(() => Promise.resolve({ error: null }));
+    setAppMock({ users: [DONA], currentUser: DONA, rolePermissions: {}, salvarPermissoesCargo });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+
+    expect(screen.getByRole("status")).toHaveTextContent(NAO_LIDA);
+    for (const botao of celulasDaMatriz()) expect(botao).toBeDisabled();
+    await user.click(celula("Relatórios", "caixa"));
+    expect(salvarPermissoesCargo).not.toHaveBeenCalled();
+  });
+
+  it("enquanto a carga não termina, a tela diz que está lendo, e não que falhou", () => {
+    setAppMock({ users: [DONA], currentUser: DONA, rolePermissions: {}, loading: true });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+
+    expect(screen.getByRole("status")).toHaveTextContent("Lendo as permissões dos cargos deste estabelecimento…");
+    expect(screen.queryByText(NAO_LIDA)).toBeNull();
+    for (const botao of celulasDaMatriz()) expect(botao).toBeDisabled();
+  });
+
+  it("com a matriz lida, a célula grava o cargo a partir dela, sem aviso nenhum", async () => {
+    const user = userEvent.setup();
+    const salvarPermissoesCargo = vi.fn(() => Promise.resolve({ error: null }));
+    const matriz = montarMapaCargos([{ role: "caixa", permissions: { pdv: true, produtos: true } }]);
+    setAppMock({ users: [DONA], currentUser: DONA, rolePermissions: matriz, salvarPermissoesCargo });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+
+    expect(screen.queryByRole("status")).toBeNull();
+    await user.click(celula("Relatórios", "caixa"));
+    expect(salvarPermissoesCargo).toHaveBeenCalledWith("caixa", { ...matriz.caixa, relatorio: true });
+    expect(salvarPermissoesCargo.mock.calls[0][1].produtos).toBe(true);
+  });
+});
+
+// Ajuste da revisão da rodada 297, segunda volta: o quadro "Acesso deste
+// funcionário" grava o ajuste da pessoa como a diferença para o mapa do cargo. Com
+// a matriz não lida, esse mapa era o padrão de fábrica, e marcar um acesso
+// descartava toda restrição da pessoa que coincidia com ele: o João, sem
+// Relatórios por exceção num estabelecimento que dá Relatórios ao garçom, voltava
+// a ter Relatórios ao salvar, sem aviso.
+describe("UsuariosTab, o acesso de um funcionário com a matriz não lida não se edita (rodada 297)", () => {
+  const DONA = { id: 1, name: "Dona", username: "dona", role: "admin", auth_id: "auth-1", active: true, permissoesOverride: null };
+  const JOAO = { id: 9, name: "João", username: "joao", role: "garcom", auth_id: "auth-9", active: true, permissoesOverride: { relatorio: false } };
+  // O estabelecimento dá Relatórios ao garçom; o João tem a exceção que tira.
+  const MATRIZ = montarMapaCargos([{ role: "garcom", permissions: { palm: true, relatorio: true } }]);
+  const TRAVADO = "Não conseguimos ler as permissões dos cargos deste estabelecimento. Para não apagar o que já está salvo, o acesso deste funcionário fica travado até a leitura dar certo. O resto do cadastro pode ser salvo normalmente. Recarregue a página para tentar de novo.";
+  let updateUser;
+
+  async function editarJoao(user, rolePermissions, extra = {}) {
+    updateUser = vi.fn(() => Promise.resolve({ error: null }));
+    setAppMock({ users: [DONA, JOAO], currentUser: DONA, rolePermissions, updateUser, ...extra });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+    await user.click(within(screen.getByText("@joao").closest("tr")).getByRole("button", { name: "Editar" }));
+    await screen.findByText("Editar Usuário");
+  }
+  const quadro = () => screen.getByText("Acesso deste funcionário").closest(".perm-override");
+  const acesso = (nome) => within(quadro()).getByRole("button", { name: new RegExp(nome) });
+  const salvar = (user) => user.click(screen.getByText("Salvar Alterações"));
+
+  it("com a matriz lida, marcar um acesso guarda a exceção que a pessoa já tinha", async () => {
+    const user = userEvent.setup();
+    await editarJoao(user, MATRIZ);
+    expect(screen.queryByText(TRAVADO)).toBeNull();
+    expect(acesso("Relatórios")).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(acesso("Financeiro"));
+    await salvar(user);
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1));
+    expect(updateUser.mock.calls[0][1].permissions).toEqual({ relatorio: false, financeiro: true });
+  });
+
+  it("sem a matriz lida, os acessos e o Seguir o cargo ficam travados, a tela diz por quê, e salvar o resto guarda a exceção", async () => {
+    const user = userEvent.setup();
+    await editarJoao(user, {});
+
+    expect(within(quadro()).getByText(TRAVADO)).toBeInTheDocument();
+    for (const botao of within(quadro()).getAllByRole("button")) expect(botao).toBeDisabled();
+    expect(acesso("Financeiro")).toHaveAccessibleDescription(TRAVADO);
+    expect(within(quadro()).getByRole("button", { name: "Seguir o cargo" })).toHaveAccessibleDescription(TRAVADO);
+
+    await user.click(acesso("Financeiro"));
+    await user.click(within(quadro()).getByRole("button", { name: "Seguir o cargo" }));
+    await user.type(screen.getByPlaceholderText("Ex: João Silva"), " Silva");
+    await salvar(user);
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1));
+    // Antes do ajuste: { financeiro: true }, e o João voltava a ter Relatórios.
+    expect(updateUser.mock.calls[0][1]).toEqual(expect.objectContaining({ name: "João Silva", permissions: { relatorio: false } }));
+  });
+
+  it("enquanto a carga não termina, o quadro diz que está lendo, e os acessos esperam", async () => {
+    const user = userEvent.setup();
+    await editarJoao(user, {}, { loading: true });
+
+    expect(within(quadro()).getByText("Lendo as permissões dos cargos deste estabelecimento…")).toBeInTheDocument();
+    expect(screen.queryByText(TRAVADO)).toBeNull();
+    expect(acesso("Financeiro")).toBeDisabled();
   });
 });

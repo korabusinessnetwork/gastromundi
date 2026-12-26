@@ -13,6 +13,21 @@ import {
   CODIGO_VENDA_JA_CANCELADA, CODIGO_MENSALIDADE_ATRASADA,
 } from "@/features/caixa/regras/avisosDoCancelamento";
 import { CARGOS_MOVIMENTO_CAIXA } from "@/components/desktop/sidebar/apoio";
+import { comandasDoSalao } from "@/features/delivery/dados/deliveryPedidos";
+import { acessoAoDelivery } from "@/features/delivery/regras/acessoAoDelivery";
+import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
+import { formatarReais } from "@/lib/dinheiro";
+
+/**
+ * A frase da janela "Venda cancelada" quando nada ficou pendente (rodada 293,
+ * g23): qual venda, pelo nome que a lista mostra (a comanda, ou o número do
+ * pedido na venda do delivery), o valor, e o que a janela de confirmar
+ * prometeu. Sem "da" nem "do" na frente do nome, que pode ser qualquer um.
+ */
+function fraseDaVendaCancelada(venda) {
+  const nome = fmtComanda(venda?.comanda) || `#${String(venda?.id ?? "").slice(-6).toUpperCase()}`;
+  return `${nome}, ${formatarReais(Number(venda?.total ?? 0))}. A venda saiu do saldo do dia, dos relatórios e do financeiro.`;
+}
 
 // Estado e ações da barra lateral do computador: navegação por permissão, relatório do
 // caixa com senha, comandas fechadas, cancelamento de venda fechada e convite a upgrade.
@@ -30,7 +45,11 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
   const { width } = useResponsive();
   const sz = getSizes(width);
   const podeMovimentarCaixa = CARGOS_MOVIMENTO_CAIXA.includes(currentUser?.role);
-  const abertas  = pending.filter(o => o.status !== "closed");
+  // Só as comandas do salão (rodada 293, g5), como a Frente de Caixa e o Saldo
+  // do dia: o espelho do pedido do delivery em `pending` é da cozinha e da
+  // impressora, não é comanda a fechar. Contado aqui, ele dizia "3 comandas em
+  // aberto" e travava o Fechar Caixa enquanto o PDV mostrava 0.
+  const abertas  = comandasDoSalao(pending).filter(o => o.status !== "closed");
   // Leva 15.3 — vendas canceladas saem da lista (ficam só na trilha de auditoria)
   const naoCanceladas = sales.filter(s => s && !s.cancelada);
   const fechadas = sessaoAbertaEm
@@ -52,11 +71,14 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
   // cancelamento (nota a cancelar ou a conferir, fiado, estoque). Com algum
   // aviso, a janela fica aberta até o "Entendi".
   const [avisosCancelada, setAvisosCancelada] = useState([]);
+  // Rodada 293 (g23): sem pendência, a janela só voltava à lista, calada. Agora
+  // ela diz "Venda cancelada", com qual venda e o que mudou, até o Entendi.
+  const [vendaCanceladaOk, setVendaCanceladaOk] = useState("");
   const [cancelando,      setCancelando]      = useState(false);
 
   const abrirCancelamento = () => {
     setCancelVenda(fechadaDetalhe);
-    setCancelMotivo(""); setCancelSenha(""); setCancelSenhaErro(""); setCancelErro(""); setAvisosCancelada([]);
+    setCancelMotivo(""); setCancelSenha(""); setCancelSenhaErro(""); setCancelErro(""); setAvisosCancelada([]); setVendaCanceladaOk("");
   };
 
   const confirmarCancelamento = async () => {
@@ -88,8 +110,7 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
       }
       const avisos = avisosDoCancelamento(retorno, quem);
       if (avisos.length) { setAvisosCancelada(avisos); return; }
-      setCancelVenda(null);
-      setFechadaDetalhe(null);
+      setVendaCanceladaOk(fraseDaVendaCancelada(cancelVenda));
     } finally { setCancelando(false); }
   };
 
@@ -170,15 +191,19 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
 
   const allItems = [
     { to: "/app/dashboard", label: "Painel",            perm: "relatorio", modulo: MODULOS.RELATORIOS },
-    { to: "/app/pdv",       label: "Frente de Caixa",  perm: "pdv",      badge: pending.length || null, modulo: MODULOS.PDV },
+    { to: "/app/pdv",       label: "Frente de Caixa",  perm: "pdv",      badge: abertas.length || null, modulo: MODULOS.PDV },
     // Cozinha removida do menu a pedido do dono (rota /app/cozinha segue no
     // router; para voltar, recolocar o item aqui).
     { to: "/app/clientes",  label: "Clientes",          perm: "clientes", modulo: MODULOS.CLIENTES },
     { to: "/app/produtos",  label: "Cadastro Produtos", perm: "produtos", modulo: MODULOS.CARDAPIO },
     { to: "/app/estoque",   label: "Estoque",           perm: "estoque",  modulo: MODULOS.ESTOQUE },
-    { to: "/app/delivery",  label: "Delivery",          perm: "produtos", modulo: MODULOS.DELIVERY },
+    // O Delivery segue a regra única do delivery (quem vê os pedidos ou
+    // configura), e não a permissão de produtos: o caixa de fábrica não achava
+    // a tela no menu. O plano fica de fora daqui, para o item fora do plano
+    // aparecer bloqueado como os outros (integração da rodada 291).
+    { to: "/app/delivery",  label: "Delivery",          visivel: acessoAoDelivery(currentUser, true).abrirTela, modulo: MODULOS.DELIVERY },
     { to: "/app/relatorio", label: "Relatório",         perm: "relatorio", extra: relatorioVisivel, modulo: MODULOS.RELATORIOS },
-  ].filter(item => currentUser?.permissions?.[item.perm] || item.extra);
+  ].filter(item => item.visivel ?? (currentUser?.permissions?.[item.perm] || item.extra));
 
   // Financeiro, Notas Fiscais e Config. Fiscal saíram daqui: agora vivem dentro
   // da Área Admin (a sidebar estava lotada). Ver AdminView (SECOES com `to`).
@@ -202,7 +227,8 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
     upgradeInfo, setUpgradeInfo, showFechadas, setShowFechadas, fechadaDetalhe,
     setFechadaDetalhe, cancelVenda, setCancelVenda, cancelMotivo, setCancelMotivo, cancelSenha,
     setCancelSenha, cancelSenhaErro, setCancelSenhaErro, cancelErro, setCancelErro, cancelando,
-    avisosCancelada, fecharAvisoNota: () => { setAvisosCancelada([]); setCancelVenda(null); setFechadaDetalhe(null); },
+    avisosCancelada, vendaCanceladaOk,
+    fecharAvisoNota: () => { setAvisosCancelada([]); setVendaCanceladaOk(""); setCancelVenda(null); setFechadaDetalhe(null); },
     setCancelando, showAuthRel, setShowAuthRel, authUser, setAuthUser, authPass, setAuthPass,
     authError, setAuthError, authLoading, setAuthLoading, currentUser, moduloHabilitado,
     metodosCustom, pending, sales, sessaoAbertaEm, cancelarVendaFechada, width, customLabels, sz,

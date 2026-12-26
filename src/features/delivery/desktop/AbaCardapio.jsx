@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { logAction } from "@/features/auditoria/dados/logger";
 import C from "@/constants/colors";
 import { varColor } from "@/lib/tema";
-import { LuDownload, LuPlus, LuHourglass, LuBike } from "react-icons/lu";
+import { LuDownload, LuPlus, LuHourglass, LuBike, LuLock } from "react-icons/lu";
 import {
   salvarProdutoDelivery, removerProdutoDelivery, importarProdutosDelivery
 } from "@/features/delivery/deliveryAdmin";
@@ -10,6 +10,7 @@ import CardProduto from "./CardProduto";
 import ModalProduto from "./ModalProduto";
 import ModalImportar from "@/features/delivery/desktop/ModalImportar";
 import SecaoCombosDelivery from "./SecaoCombosDelivery";
+import { motivoProdutoForaDoSite, situacaoNoSite } from "@/features/delivery/regras/noSiteDoDelivery";
 
 // ════════════════════════════════════════════════════════════════
 // ABA 1 — Cardápio (importação no addon / cadastro no standalone)
@@ -17,6 +18,7 @@ import SecaoCombosDelivery from "./SecaoCombosDelivery";
 export default function AbaCardapio({
   isAdmin, ehAddon, carregando, itens, faltamImportar,
   products, linhas, tenant, addProduct, updateProduct, recarregarProdutos, currentUser, aviso, recarregar,
+  vitrine = null, recarregarVitrine,
 }) {
   const [importando, setImportando] = useState(false);
   const [escolhendoImport, setEscolhendoImport] = useState(false);
@@ -62,6 +64,16 @@ export default function AbaCardapio({
 
   return (
     <>
+      {/* Quem tem a permissão de produtos sem ser da gerência abre esta aba,
+          mas só a gestão grava o cardápio online (o banco recusa o resto). As
+          chaves ficam travadas; o aviso diz por quê antes de alguém tentar
+          (rodada 298, reteste do QA). */}
+      {!isAdmin && (
+        <div className="delivery-view__aviso delivery-view__aviso--info delivery-view__aviso--espacado" role="note">
+          <LuLock size={14} className="gm-icone-texto" aria-hidden="true" /> Só a gerência muda o cardápio online. Aqui você confere o cardápio do delivery.
+        </div>
+      )}
+
       {/* Ação principal por modo */}
       {isAdmin && ehAddon && (
         <div className="delivery-view__import">
@@ -144,9 +156,12 @@ export default function AbaCardapio({
           <div className="delivery-view__vazio-emoji"><LuBike aria-hidden="true" /></div>
           <div className="delivery-view__vazio-titulo">Nenhum produto no delivery ainda</div>
           <div className="delivery-view__vazio-desc">
-            {ehAddon
-              ? "Use “Importar cardápio do PDV” acima para trazer seus produtos."
-              : "Clique em “Novo produto” para começar seu cardápio online."}
+            {/* Os botões de importar e de produto novo são só da gerência. */}
+            {!isAdmin
+              ? "A gerência ainda não pôs produtos no cardápio online."
+              : ehAddon
+                ? "Use “Importar cardápio do PDV” acima para trazer seus produtos."
+                : "Clique em “Novo produto” para começar seu cardápio online."}
           </div>
         </div>
       ) : (
@@ -155,6 +170,15 @@ export default function AbaCardapio({
             <CardProduto
               key={it.id}
               item={it}
+              // Se o cliente vê o produto (a vitrine) e, quando não vê com a
+              // chave ligada, por quê (rodada 291, g9).
+              situacao={situacaoNoSite({
+                chave: !!it.disponivel,
+                motivo: motivoProdutoForaDoSite(it),
+                vitrine,
+                tipo: "produtos",
+                id: it.produto_id,
+              })}
               isAdmin={isAdmin}
               ehAddon={ehAddon}
               onEditar={() => setModal({ modo: "editar", item: it })}
@@ -185,7 +209,17 @@ export default function AbaCardapio({
 
       {/* Combos: entram no site sozinhos; aqui o dono tira um combo só do
           site e coloca foto e descrição. Não aparece enquanto carrega. */}
-      {!carregando && <SecaoCombosDelivery isAdmin={isAdmin} tenant={tenant} aviso={aviso} />}
+      {!carregando && (
+        <SecaoCombosDelivery
+          isAdmin={isAdmin}
+          tenant={tenant}
+          aviso={aviso}
+          products={products}
+          linhas={linhas}
+          vitrine={vitrine}
+          onMudou={recarregarVitrine}
+        />
+      )}
 
       {escolhendoImport && (
         <ModalImportar
@@ -209,6 +243,13 @@ export default function AbaCardapio({
           recarregarProdutos={recarregarProdutos}
           aviso={aviso}
           onFechar={() => setModal(null)}
+          // O Salvar que falhou pode ter gravado o produto (sem resposta do
+          // banco, ou cadastrado sem a camada do delivery): a lista é relida ao
+          // fechar a janela (ajuste da integração da rodada 298).
+          onReler={() => {
+            void recarregarProdutos?.();
+            void recarregar();
+          }}
           onSalvo={async () => {
             setModal(null);
             await recarregar();

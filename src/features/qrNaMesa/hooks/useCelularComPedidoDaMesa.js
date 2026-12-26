@@ -103,7 +103,11 @@ export function useCelularComPedidoDaMesa(tela) {
       tela.setCartItems(itens);
     },
     abrirModalLancar: comAComanda(tela.abrirModalLancar),
-    ...(tela.lancarESair ? { lancarESair: comAComanda(tela.lancarESair) } : {}),
+    ...(tela.lancarESair ? { lancarESair: () => {
+      // A pergunta do Sair ficaria por cima da escolha que falta.
+      if (falta) tela.continuarNoPedidoAoSair?.();
+      comAComanda(tela.lancarESair)();
+    } } : {}),
     handleLancar: async () => {
       const lancou = await acao("handleLancar")();
       if (lancou === false) tela.setShowLancar(false);

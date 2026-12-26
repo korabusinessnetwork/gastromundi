@@ -124,7 +124,49 @@ describe("cancelamentosDoDia", () => {
       [{ created_at: hoje, items: [{ cancelado: true, price: 8, qty: 1, canceladoPor: "Bruno" }] }],
       AGORA,
     );
-    expect(r).toEqual({ itens: 3, valor: 28, vendasCanceladas: 1, valorVendasCanceladas: 40, pessoas: [{ nome: "Ana", qtd: 2 }, { nome: "Bruno", qtd: 1 }] });
+    expect(r).toEqual({
+      itens: 3, valor: 28, vendasCanceladas: 1, valorVendasCanceladas: 40,
+      pessoas: [{ nome: "Ana", qtd: 2 }, { nome: "Bruno", qtd: 1 }], pessoasVendas: [],
+    });
+  });
+
+  // Rodada 294 (g14): o aviso da venda cancelada diz quem cancelou, com o nome
+  // que a venda guarda (`canceladaPor`), à parte de quem cancelou item.
+  it("junta quem cancelou cada venda inteira, à parte de quem cancelou item", () => {
+    const hoje = new Date(2026, 10, 30, 11).toISOString();
+    const r = cancelamentosDoDia(
+      [
+        { at: hoje, cancelada: true, canceladaPor: "Gil Gerente", canceladaEm: hoje, total: 40 },
+        { at: hoje, cancelada: true, canceladaPor: "Gil Gerente", canceladaEm: hoje, total: 9 },
+        { at: hoje, cancelada: true, canceladaPor: "Ana Admin", canceladaEm: hoje, total: 10 },
+        { at: hoje, cancelada: true, total: 5 },
+        { at: hoje, items: [{ cancelado: true, price: 8, qty: 1, canceladoPor: "Bruno" }] },
+      ],
+      [],
+      AGORA,
+    );
+    expect(r.vendasCanceladas).toBe(4);
+    expect(r.pessoasVendas).toEqual([{ nome: "Gil Gerente", qtd: 2 }, { nome: "Ana Admin", qtd: 1 }]);
+    expect(r.pessoas).toEqual([{ nome: "Bruno", qtd: 1 }]);
+  });
+
+  // O Histórico de ações mostra o cancelamento no dia em que ele foi feito; a
+  // venda guarda esse dia em `canceladaEm` (montarVendaLegada). A conta lia
+  // `cancelada_em`, que a venda do app não tem, e caía no dia da venda.
+  it("conta a venda pelo dia do cancelamento: vendida ontem e cancelada hoje entra, vendida hoje e cancelada amanhã não", () => {
+    const hoje = new Date(2026, 10, 30, 11).toISOString();
+    const ontem = new Date(2026, 10, 29, 20).toISOString();
+    const amanha = new Date(2026, 11, 1, 9).toISOString();
+    const r = cancelamentosDoDia(
+      [
+        { at: ontem, cancelada: true, canceladaEm: hoje, canceladaPor: "Gil", total: 40 },
+        { at: hoje, cancelada: true, canceladaEm: amanha, canceladaPor: "Gil", total: 9 },
+      ],
+      [],
+      AGORA,
+    );
+    expect(r.vendasCanceladas).toBe(1);
+    expect(r.valorVendasCanceladas).toBe(40);
   });
 });
 

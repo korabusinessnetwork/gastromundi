@@ -3,7 +3,7 @@
 // comanda pelo Lançar pedido de sempre, uma vez, e nunca se perde.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, act, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { Link, MemoryRouter } from "react-router-dom";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -55,11 +55,13 @@ async function montar({ pedidos = [pedido()], pending = [comanda("O7", "7", "5")
     caixaAberto: true, pending, products: [CHOPE, REFRI, COCA], modoPdv: "salao",
     addPending: vi.fn(() => Promise.resolve({ error: null })), updatePending: vi.fn(() => Promise.resolve({ error: null })), ...resto,
   });
-  render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
+  // O item Frente de Caixa do menu: volta para a lista sem perguntar, e sem desmontar a tela.
+  render(<MemoryRouter><Link to="/">Menu</Link><PDVView notify={notify} /></MemoryRouter>);
   await screen.findByText("Fez um pedido há 3 min");
   await act(async () => { await new Promise((r) => setTimeout(r, 850)); }); // a guarda do toque repetido
 }
 const clicar = (nome, dentro = screen) => act(async () => { fireEvent.click(dentro.getByRole("button", { name: nome })); });
+const peloMenu = () => act(async () => { fireEvent.click(screen.getByRole("link", { name: "Menu" })); });
 const folha = () => within(screen.getByRole("dialog"));
 const rpcs = (nome) => mock.supabase.calls.filter((c) => c.rpc === nome && !c.method).map((c) => c.args[0]);
 const lancado = () => mock.atualizou.mock.calls.at(-1)?.[1].items ?? [];
@@ -394,21 +396,56 @@ describe("outro aparelho lançou, e a marca chega a esta tela", () => {
     expect(screen.getByRole("region", { name: "Pedido da Mesa 5" })).toBeInTheDocument();
   });
 
-  it("com a gravação daqui ainda no ar, voltar e pegar de novo não grava uma segunda vez; a marca que chega tira o pedido", async () => {
+  // A Frente de Caixa segura Lançar e Finalizar até a gravação voltar, em qualquer comanda
+  // (rodada 293). Quem sai da tela no meio é coberto em usePdvComPedidoDaMesa.test.jsx.
+  const botoesEsperam = () => {
+    expect(screen.getByRole("button", { name: /Salvando/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Finalizar comanda/ })).toBeDisabled();
+  };
+
+  it("com a gravação daqui ainda no ar, sair pelo menu e pegar de novo não grava uma segunda vez; a marca que chega tira o pedido", async () => {
     const ar = gravacaoNoAr();
     await comItensNoCarrinho();
     await clicar(/Lançar pedido/);
-    await clicar("Voltar");
-    await clicar("Sair sem lançar");
+    await peloMenu();
     await clicar("Ver pedido, Mesa 5");
     await clicar("Pôr na comanda");
-    await clicar(/Finalizar comanda/);
-    await clicar("Sim, finalizar");
-    expect(mock.atualizou).toHaveBeenCalledTimes(1);
+    botoesEsperam();
     await chega([comanda("O7", "7", "5", { items: ar.items })]);
     expect(notify).toHaveBeenCalledWith("O pedido da Mesa 5 já está na Comanda 7. Os itens dele saíram do carrinho.", "err", FIXO);
     expect(screen.queryByText(/Adicionando/)).not.toBeInTheDocument();
     await act(async () => { ar.responder({ error: null }); });
+    expect(mock.atualizou).toHaveBeenCalledTimes(1);
+  });
+
+  it("no meio da gravação, o Voltar pede para esperar, e a pergunta não abre", async () => {
+    const ar = gravacaoNoAr();
+    await comItensNoCarrinho();
+    await clicar(/Lançar pedido/);
+    await clicar("Voltar");
+    expect(notify).toHaveBeenCalledWith("O pedido está sendo lançado. Espere terminar para voltar.", "err");
+    expect(screen.queryByText(/ainda não foram lançados/)).not.toBeInTheDocument();
+    await act(async () => { ar.responder({ error: null }); });
+  });
+
+  it("Lançar e sair, da pergunta, confere e lança uma vez", async () => {
+    await comItensNoCarrinho();
+    await clicar("Voltar");
+    await clicar("Lançar e sair");
+    await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
+    expect(lancado().at(-1)).toEqual(expect.objectContaining({ qty: 2, pedidoDaMesa: "ped1" }));
+    expect(rpcs("pegar_pedido_da_mesa")).toHaveLength(2);
+    expect(screen.queryByText(/ainda não foram lançados/)).not.toBeInTheDocument();
+  });
+
+  it("Lançar e sair com opção por escolher: a pergunta fecha, e a escolha aparece", async () => {
+    await comItensNoCarrinho({ pedidos: [pedido({ itens: [item(), item({ produto_id: 2, nome: "Refri", qtd: 1, obs: null })] })] });
+    await clicar("Fechar");
+    await clicar("Voltar");
+    await clicar("Lançar e sair");
+    expect(screen.queryByText(/ainda não foram lançados|ainda não foi lançado/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Coca" })).toBeInTheDocument();
+    expect(mock.atualizou).not.toHaveBeenCalled();
   });
 
   it("com a pergunta do Voltar aberta, ela fecha: não há mais itens por lançar", async () => {
@@ -421,10 +458,8 @@ describe("outro aparelho lançou, e a marca chega a esta tela", () => {
 
   // Revisão de segurança do ajuste: a comanda nova ganha um id a cada entrada, e a gravação
   // no ar era conferida só pelo id da comanda.
-  const FINALIZAR = async () => { await clicar(/Finalizar comanda/); await clicar("Sim, finalizar"); };
-  const LANCAR = async () => { await clicar(/Lançar pedido/); };
-  it.each([["Lançar e depois Finalizar", LANCAR, FINALIZAR], ["Finalizar e depois Lançar", FINALIZAR, LANCAR], ["Finalizar duas vezes", FINALIZAR, FINALIZAR]])(
-    "a mesa ainda não tem comanda, e a gravação da primeira está no ar: %s grava uma vez só", async (_como, primeiro, segundo) => {
+  it.each([["Lançar", async () => { await clicar(/Lançar pedido/); }], ["Finalizar", async () => { await clicar(/Finalizar comanda/); await clicar("Sim, finalizar"); }]])(
+    "a mesa ainda não tem comanda, e a gravação do primeiro %s está no ar: pegar de novo não grava outra", async (_como, primeiro) => {
       const abrirANova = async () => {
         await clicar("Ver pedido, Mesa 5");
         await clicar("Pôr na comanda");
@@ -436,14 +471,10 @@ describe("outro aparelho lançou, e a marca chega a esta tela", () => {
       mock.supabase.setTableHandler("pending", () => new Promise((r) => { soltar = r; }));
       await abrirANova();
       await primeiro();
-      const daPrimeira = soltar;
-      await clicar("Voltar");
-      await clicar("Sair sem lançar");
-      mock.supabase.setTableHandler("pending", () => ({ data: null, error: null }));
+      await peloMenu();
       await abrirANova();
-      await segundo();
-      expect(notify).toHaveBeenCalledWith("O pedido da Mesa 5 já está sendo lançado. Espere um instante.", "err");
-      await act(async () => { daPrimeira({ data: null, error: null }); });
+      botoesEsperam();
+      await act(async () => { soltar({ data: null, error: null }); });
       await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
       expect(mock.criou).toHaveBeenCalledTimes(1);
     });

@@ -44,12 +44,13 @@ import CarrinhoSheet from "@/pages/mobile/sheets/lancamento/CarrinhoSheet";
 import LancarSheet from "@/pages/mobile/sheets/lancamento/LancarSheet";
 import EsperasSheet from "@/pages/mobile/sheets/comanda/EsperasSheet";
 import SairComEsperas from "@/pages/mobile/sheets/comanda/SairComEsperas";
+import SairComCarrinho from "@/pages/mobile/sheets/lancamento/SairComCarrinho";
 import EscolhasSheet from "@/pages/mobile/sheets/escolhas/EscolhasSheet";
 import DetalheComandaSheet from "@/pages/mobile/sheets/comanda/DetalheComandaSheet";
 import { temTelaMobile } from "@/pages/mobile/modulos/registro";
 
 import TelaModulo from "./mobile/pagina/TelaModulo";
-import { TOTAL_COMANDAS, PAGE, MODULOS_MAIS, formatHoraCurta } from "./mobile/pagina/apoio";
+import { TOTAL_COMANDAS, PAGE, MODULOS_MAIS, podeVerNoMais, formatHoraCurta } from "./mobile/pagina/apoio";
 import { useMobilePage } from "@/pages/mobile/hooks/useMobilePage";
 import "./MobilePage.css";
 import { ticketMedio } from "@/features/caixa/regras/vendas";
@@ -226,10 +227,10 @@ export default function MobilePage() {
   // permissão. Sem ela, o botão some (prevenção > erro) — antes ele aparecia
   // sempre e a rota expulsava o usuário sem permissão.
   const podeConfiguracoes = !!currentUser?.permissions?.configuracoes;
+  // O Delivery pela regra única do delivery, os outros pela permissão e pelo
+  // plano (integração da rodada 291).
   const modulosMais = MODULOS_MAIS.filter(
-    (m) =>
-      currentUser?.permissions?.[m.perm] &&
-      (!m.modulo || moduloHabilitado(m.modulo))
+    (m) => podeVerNoMais(m, currentUser, moduloHabilitado)
   ).map((m) => {
     // Tela nativa abre dentro do Palm; sem tela nativa, cai na rota de
     // desktop e o cartão avisa. O aviso é derivado, nunca fixo — assim ele
@@ -533,6 +534,15 @@ export default function MobilePage() {
       />
 
       {janelaDeSair(revisarAntesDeSair)}
+
+      {/* Rodada 293: Sair com itens no carrinho pergunta antes, como o Voltar do computador. */}
+      <SairComCarrinho
+        aberto={tela.pedindoSairComCarrinho}
+        qtd={qtdTotal}
+        onLancar={tela.lancarESair}
+        onSairSemLancar={tela.sairSemLancar}
+        onContinuar={tela.continuarNoPedidoAoSair}
+      />
 
       <Toast msg={toast} />
     </div>

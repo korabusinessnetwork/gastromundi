@@ -12,6 +12,7 @@ import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { formatarReais } from "@/lib/dinheiro";
+import { plural } from "@/features/jarvas/regras/plural";
 
 
 // `balcao`: o estabelecimento cobra na hora (Configurações, Como é o atendimento).
@@ -356,13 +357,24 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
 
         <button
           onClick={() => setConfirmando(true)}
-          disabled={!temItens}
+          disabled={!temItens || salvando}
           data-atalho="F9"
           aria-keyshortcuts="F9"
           className={`cart-panel__btn-finalizar${temItens ? " cart-panel__btn-finalizar--pode" : ""}`}
         >
-          <LuWallet size={15} className="cart-panel__icone-botao" />
-          Finalizar comanda{totalGeral > 0 && <span className="cart-panel__valor-inteiro">{` · ${formatarReais(totalGeral)}`}</span>}
+          {/* Reteste 4 (rodada 299): o rótulo e o valor moram numa linha comum,
+              fora do flex do botão. Soltos no flex, o rótulo encolhia e partia em
+              "Finalizar" e "comanda", e o espaço antes do ponto sumia (espaço no
+              começo de item de flex é descartado). O espaço agora é texto entre os
+              dois; quando o valor não cabe inteiro na linha, ele sai do botão (o
+              CSS esconde a segunda linha) e continua no Total da comanda, acima. */}
+          <span className="cart-panel__finalizar-linha">
+            <span className="cart-panel__finalizar-rotulo">
+              <LuWallet size={15} className="cart-panel__icone-botao" />
+              Finalizar comanda
+            </span>
+            {totalGeral > 0 && <>{" "}<span className="cart-panel__valor-inteiro">· {formatarReais(totalGeral)}</span></>}
+          </span>
           <kbd className="gm-atalho" aria-hidden="true">F9</kbd>
         </button>
       </div>
@@ -531,7 +543,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
             <div className="cart-panel__resumo-finalizar">
               <div>
                 <div className="cart-panel__resumo-linha-titulo">
-                  {qtdGeral} {qtdGeral === 1 ? "item" : "itens"} consumidos
+                  {plural(qtdGeral, "item consumido", "itens consumidos")}
                 </div>
                 <div className="cart-panel__resumo-linha-sub">Vai para a tela de pagamento</div>
                 {temItensNovos && (
