@@ -2029,7 +2029,11 @@ CREATE TABLE public.vigia_conferencias (
 --   (soma sem senha; desde 20270512, TD037, só gerente e admin ativos no cadastro, pela
 --    gestao_ativa_no_cadastro; é a soma da importar_nota_fiscal; a tela usa a ajustar_estoque)
 -- importar_nota_fiscal(p_nota jsonb, p_itens jsonb) → 20261124 ; 20270512 (desde 20270512, TD090,
---   soma o saldo na ordem do produto, a mesma da devolução do cancelamento)
+--   soma o saldo na ordem do produto, a mesma da devolução do cancelamento; e confere o cadastro,
+--   gestao_ativa_no_cadastro, no primeiro IF: a nota do gerente desligado é recusada inteira)
+--   Desde 20270512 (ajuste da revisão), a baixar_estoque, a baixar_estoque_subproduto e a
+--   entrada_estoque recusam o token sem estabelecimento no primeiro IF, com frase.
+--   Voltar atrás da 20270512: supabase/ops/VOLTAR_20270512_estoque_chave_por_loja.sql (uma execução só)
 -- estoque_devolver_da_venda(p_venda_id text) → 20270412 (interna: sem EXECUTE para ninguém do app;
 --   devolve de cada baixa da venda só o que saiu, uma vez só, e responde o que não voltou)
 -- cancelar_venda_devolvendo_estoque(p_venda_id text, p_motivo text, p_senha text) → 20270412
@@ -2221,6 +2225,9 @@ CREATE TABLE public.vigia_conferencias (
 -- notas_fiscais         → nf_all_gerente_admin
 -- notas_fiscais_itens   → nf_itens_all_gerente_admin
 -- estoque_entradas      → estoque_all_gerente_admin
+--                         (as três, desde a 20270512, ajuste da revisão: <tabela>_insert/_update/_delete_so_gestao_ativa,
+--                          RESTRICTIVE, com gestao_ativa_no_cadastro(); a gravação direta do gerente desligado
+--                          com o token valendo não passa; a leitura não mudou)
 -- itens_fiscal          → itens_fiscal_all_gerente_admin
 -- subprodutos           → subprodutos_select_auth ; subprodutos_write_gerente_admin
 -- combos                → combos_select_auth ; combos_write_gerente_admin

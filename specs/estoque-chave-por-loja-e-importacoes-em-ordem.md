@@ -24,7 +24,9 @@ mais novas de cada função: a `20270412` (aplicada em produção em 26/12) para
   desfeita, com o erro na tela). Agora as duas importações gravam na ordem do produto e, no mesmo produto, na
   ordem da nota ou da planilha. A planilha confere todas as linhas antes de gravar a primeira, com as mesmas
   recusas e frases. A nova tentativa da devolução (até três vezes) fica para qualquer outro gravador de
-  várias linhas, agora com uma pausa curta antes de tentar de novo (ver decisão 6).
+  várias linhas, agora com uma pausa curta antes de tentar de novo (ver decisão 6). No ajuste da revisão, a
+  planilha de estoque pela função de servidor `importar-dados`, que não passa pela `importar_estoque`,
+  também passou a gravar os lotes na ordem do produto (seção "Ajuste da revisão", B-01).
 - **TD037, a entrada sem senha só da gestão (decisão do dono de 26/12/2026).** A `entrada_estoque` passa a
   ser só do gerente e do administrador ativos neste estabelecimento, pelo cadastro de agora
   (`gestao_ativa_no_cadastro()`, `20270313`), como as outras funções da gestão; antes bastava o cargo do
@@ -32,6 +34,8 @@ mais novas de cada função: a `20270412` (aplicada em produção em 26/12) para
   permissão Estoque continua dando entrada pela tela de Estoque, com a senha e a trilha (`ajustar_estoque`).
   No app saiu a `entradaEstoque` do catálogo, a `entradaEstoqueNoBanco` dos dados e o recuo da
   `registrarEntradaNoEstoque` que caía na `entrada_estoque` quando o banco não tinha a `ajustar_estoque`.
+  No ajuste da revisão, a nota fiscal também passou a conferir o cadastro logo no começo (a nota sem item
+  vinculado do gerente desligado entrava), e as tabelas da nota ganharam as travas da gestão ativa (S-1).
 
 ## 2. Fora de escopo
 - **O zerar pela `baixar_estoque`** continua aberto (decisão do dono): a caixa ainda zera ou reduz qualquer
@@ -55,15 +59,23 @@ mais novas de cada função: a `20270412` (aplicada em produção em 26/12) para
    `ON CONFLICT` só acha a linha do mesmo estabelecimento; o ramo que procurava a chave em outro
    estabelecimento nunca mais seria verdade, e foi tirado das duas baixas. A guarda nova cobra que a frase
    não volte.
-3. **`tenant_id` obrigatório falha fechado.** A baixa e a entrada sem estabelecimento no token já eram
-   recusadas antes, pela mensalidade (`assinatura_ativa(NULL)` não é verdade); se algum caminho chegasse à
-   chave sem estabelecimento, agora o banco recusa a linha (`23502`) em vez de guardar uma chave sem dono.
+3. **`tenant_id` obrigatório falha fechado, e o token sem estabelecimento é recusado com frase.** A
+   primeira versão deste item dizia que a mensalidade recusava o token sem estabelecimento; não recusa:
+   `assinatura_ativa(NULL)` é verdade (a `20270111` devolve verdade quando não acha a assinatura). Quem
+   recusava era o que vinha depois, cada um com uma frase que não dizia o problema: na baixa, o gatilho das
+   referências (`20270208`, "Esse item é de outro estabelecimento"); na baixa do subproduto, a coluna
+   obrigatória nova (`23502`, "null value in column tenant_id"); na entrada, a conferência do cadastro. No
+   ajuste da revisão (B-02), a `baixar_estoque`, a `baixar_estoque_subproduto` e a `entrada_estoque`
+   recusam o token sem estabelecimento no primeiro `IF`, antes de qualquer gravação: "Este acesso não tem
+   estabelecimento. Saia e entre de novo para mexer no estoque." (`42501`). A coluna obrigatória continua
+   como a última barreira: nenhuma chave fica sem dono.
 4. **A troca da chave trava a tabela** do jeito da `20270413`: pedido sem espera, com novas tentativas a
    cada 50 ms por até 3 segundos, e desistência sem mudar nada ("rode a migration de novo"). A conferência dos
    dados vem depois da trava, para nenhuma linha gravada no meio escapar dela.
 5. **A ordem do produto é a mesma em todos os gravadores de várias linhas do estoque**: a devolução
-   (`ORDER BY b.produto_id`), a baixa do delivery (produto e depois subproduto, por id) e agora a nota e a
-   planilha. A nota só trava o estoque pela `entrada_estoque`, item por item, no laço que agora é ordenado;
+   (`ORDER BY b.produto_id`), a baixa do delivery (produto e depois subproduto, por id) e agora a nota, a
+   planilha pela `importar_estoque` e, desde o ajuste da revisão, a planilha pela função de servidor
+   `importar-dados` (lotes de `upsert` na ordem do produto, `emOrdemDoProduto`). A nota só trava o estoque pela `entrada_estoque`, item por item, no laço que agora é ordenado;
    a nota, os itens e o histórico gravados antes não travam o estoque. A planilha travava e gravava no mesmo
    laço da conferência: foi separada em dois passos para a recusa de uma linha ruim continuar vindo antes
    de qualquer gravação, como antes.
@@ -71,8 +83,12 @@ mais novas de cada função: a `20270412` (aplicada em produção em 26/12) para
    imediata pegava de volta a linha que acabara de soltar antes que a outra gravação, acordada pela soltura,
    a pegasse: as duas voltavam ao mesmo impasse (duas quedas na mesma devolução numa rodada, e a outra
    gravação derrubada no lugar dela em outra). Com a pausa de 50 ms (100 ms na terceira), a outra gravação
-   passa e a devolução entra na segunda tentativa. Depois do TD090 nenhum gravador do app trava o estoque fora
-   da ordem do produto; a nova tentativa é defesa.
+   passa e a devolução entra na segunda tentativa. A primeira versão desta decisão dizia que, depois do
+   TD090, nenhum gravador do app travava o estoque fora da ordem do produto; a revisão achou um (B-01): a
+   planilha de estoque pela função de servidor `importar-dados` gravava cada lote com um `upsert` na ordem
+   da planilha. O ajuste põe os lotes na ordem do produto, mas a função de servidor só vai para produção com
+   o ok do dono (seção 7): até lá, a planilha por esse caminho ainda pode cair em impasse com a devolução, e
+   a nova tentativa da devolução é a defesa que cobre isso.
 7. **A entrada sem senha confere o cadastro primeiro**, antes da mensalidade, do valor e do produto, e sem
    gravar nada (nem a chave), como a `excluir_cliente` da `20270330`. A frase diz o caminho: "Só o gerente ou
    o administrador dá esta entrada no estoque. Para dar entrada com a senha, use a tela de Estoque."
@@ -89,7 +105,13 @@ mais novas de cada função: a `20270412` (aplicada em produção em 26/12) para
 - `supabase/migrations/20270512_estoque_chave_por_loja_e_importacoes_em_ordem.sql` (nova): conferência de
   dependências, trava e conferência da tabela, `tenant_id NOT NULL`, chave `(tenant_id, op_id)`, as seis
   funções, permissões, comentários, conferência final e `vigia_aceitar`.
-- `scripts/cenarios-banco/202-estoque-chave-por-loja-e-importacoes-em-ordem.sql` (novo): 52 conferências.
+- `scripts/cenarios-banco/202-estoque-chave-por-loja-e-importacoes-em-ordem.sql` (novo): 52 conferências,
+  mais 26 no ajuste da revisão (blocos 12 a 15).
+- `supabase/ops/VOLTAR_20270512_estoque_chave_por_loja.sql` (novo no ajuste da revisão): o voltar atrás,
+  numa execução só no SQL Editor.
+- `supabase/functions/importar-dados/index.ts` e `src/features/importacao/regras/plano.js` (ajuste da
+  revisão): a planilha de estoque da função de servidor grava os lotes na ordem do produto
+  (`emOrdemDoProduto`, com teste em `plano.test.js`).
 - `scripts/cenarios-banco/rodar.sh`: a `20270512` no fim da lista de reaplicação (depois da 20261124, da
   20270211, da 20270216 e da 20270412, que trazem de volta os corpos de antes).
 - Cenários que provavam o comportamento de antes destas funções, ajustados ao novo: `20-importar-nota.sql`
@@ -103,7 +125,8 @@ mais novas de cada função: a `20270412` (aplicada em produção em 26/12) para
 - `src/context/CatalogoProvider.jsx`: sai a `entradaEstoque` e o recuo da `registrarEntradaNoEstoque`.
 - `src/features/estoque/dados/saldos.js`: sai a `entradaEstoqueNoBanco`.
 - `src/features/estoque/regras/estoque.js`: um comentário que citava a `entradaEstoque`.
-- `src/features/estoque/regras/estoqueChavePorLojaSqlGuard.test.js` (nova guarda, 14 testes).
+- `src/features/estoque/regras/estoqueChavePorLojaSqlGuard.test.js` (nova guarda, 14 testes, mais 16 no
+  ajuste da revisão).
 - `src/context/AppContext.estoqueComAutorizacao.test.jsx`, `src/context/AppContext.estoqueIdempotencia.test.jsx`,
   `src/context/AppContext.redesenho.test.jsx` e `src/context/CatalogoProvider.aoVoltar.test.jsx`: os testes da
   entrada pelo caminho novo.
@@ -151,8 +174,12 @@ mais novas de cada função: a `20270412` (aplicada em produção em 26/12) para
 13. **A caixa com a permissão Estoque continua dando entrada pela tela, com a senha e a trilha.** Prova:
     cenário 202, bloco 8 (liberação com a senha do gerente e `ajustar_estoque` no modo entrada, com
     `ajustado_por` e `autorizado_por` na trilha).
-14. **A nota fiscal do gerente ativo continua somando; a do gerente desligado é recusada inteira.** Prova:
-    cenário 202, bloco 8, e cenário 20.
+14. **A nota fiscal do gerente ativo continua somando, com ou sem item vinculado; a do gerente desligado,
+    com o token ainda valendo, é recusada inteira, com ou sem item vinculado, antes de gravar a nota, com a
+    frase "Só o gerente ou o administrador lança a nota fiscal de entrada."; e ele também não grava, muda
+    nem apaga nada direto em `notas_fiscais`, `notas_fiscais_itens` e `estoque_entradas`.** A primeira
+    versão deste critério dizia isso, mas só valia para a nota com item vinculado: a sem item entrava (S-1,
+    corrigido no ajuste da revisão). Prova: cenário 202, blocos 8 e 13, e cenário 20; guarda.
 15. **O app não chama mais a `entrada_estoque` por nenhum caminho.** Prova: guarda (nenhum arquivo de `src`
     fora dos testes chama `.rpc("entrada_estoque")`); `AppContext.estoqueComAutorizacao.test.jsx` (o banco
     sem a `ajustar_estoque` não cai na `entrada_estoque`, desfaz a soma e registra a falha; o catálogo não
@@ -168,8 +195,14 @@ mais novas de cada função: a `20270412` (aplicada em produção em 26/12) para
 - **A marca `baixa_cancelada` com a chave que outra loja gravou**: entra na loja que cancelou (antes não
   entrava, e a baixa atrasada era recusada com aviso).
 - **Chave de entrada reaproveitada como baixa na mesma loja**: não desconta (a chave é a mesma), como antes.
-- **Token sem estabelecimento**: a mensalidade recusa antes; se algum caminho chegasse à chave, o banco
-  recusa a linha sem estabelecimento.
+- **Token sem estabelecimento** (ou com o estabelecimento ilegível, que vale como sem): a baixa, a baixa do
+  subproduto e a entrada recusam no primeiro `IF`, com "Este acesso não tem estabelecimento. Saia e entre
+  de novo para mexer no estoque.", antes de gravar qualquer coisa. A mensalidade não recusa esse token
+  (`assinatura_ativa(NULL)` é verdade); se algum outro caminho chegasse à chave, a coluna obrigatória
+  recusa a linha sem estabelecimento (`23502`).
+- **A nota sem item vinculado do gerente desligado**: recusada inteira, como a com item.
+- **O lote da planilha pela função de servidor com o mesmo produto duas vezes**: a ordem do produto mantém
+  a da planilha dentro do mesmo produto (a ordenação é estável), como antes.
 - **O mesmo produto em dois itens da nota**: soma os dois, na ordem da nota. **Na planilha**: vale a última
   linha, como antes, com uma linha de trilha por linha da planilha.
 - **Planilha com uma linha ruim no fim**: recusada antes de gravar qualquer linha, com a mesma frase.
@@ -181,15 +214,64 @@ mais novas de cada função: a `20270412` (aplicada em produção em 26/12) para
 ## 7. Ordem segura de publicação
 1. **O app desta rodada primeiro.** Ele não chama a `entrada_estoque` por nenhum caminho; contra o banco de
    agora, nada muda para quem usa (produção tem a `ajustar_estoque` desde a `20270211`).
-2. **Depois, a migration**, só com o ok do dono, inteira no SQL Editor. Ela confere a tabela e desiste sem
-   mudar nada se achar linha sem estabelecimento ou chave repetida no mesmo estabelecimento.
-3. **Na ordem inversa** nada da tela quebra: o app de antes só chamava a `entrada_estoque` quando o banco não
+2. **Depois, a migration**, só com o ok do dono, inteira no SQL Editor, **fora do horário de movimento**,
+   como a `20270412` (em produção, a última baixa é de 10/08/2026). Ela confere a tabela e desiste sem mudar
+   nada se achar linha sem estabelecimento ou chave repetida no mesmo estabelecimento.
+   **O que acontece com a baixa que começa durante ela**: do começo da migration até o `COMMIT`, a tabela
+   das baixas e as três tabelas da nota ficam só para ela (`ACCESS EXCLUSIVE`). A `baixar_estoque` (ou a do
+   subproduto) que começa nesse intervalo já leva o corpo de antes, com `ON CONFLICT (op_id)`, espera a
+   tabela e, depois do `COMMIT`, falha ("there is no unique or exclusion constraint matching the ON
+   CONFLICT specification"), porque a chave `(op_id)` não existe mais. A venda fica gravada; a baixa daquela
+   venda se perde. Não volta sozinha (o app só guarda para tentar de novo o que falhou por falta de
+   internet), mas não some calada: o app desfaz o desconto da tela, registra a falha e abre o alerta do
+   Jarvas "Estoque não descontado: <produto>", com a quantidade, para o gestor conferir a contagem.
+   **Conferência depois de aplicar, só lendo** (troque a hora pela do `COMMIT`; um alerta já aberto do mesmo
+   produto recebe a falha nova sem criar outra linha, por isso os abertos também entram):
+   ```sql
+   SELECT tenant_id, titulo, status, created_at, origem -> 'dados' ->> 'erro' AS erro
+     FROM public.jarvas_insights
+    WHERE modulo = 'estoque'
+      AND origem ->> 'chave' LIKE 'estoque:baixa-falhou:%'
+      AND (created_at >= '2027-01-01 03:00:00+00' OR status IN ('novo', 'lido'))
+    ORDER BY created_at;
+   ```
+   **Por que não há proteção no banco para esse intervalo**: o único jeito de o corpo de antes não falhar
+   seria manter um índice único só em `op_id` durante a troca, e isso é a unicidade comum a todos os
+   estabelecimentos, o defeito do TD085, e não fica. Uma ponte em duas migrations (primeiro os corpos com
+   `ON CONFLICT ON CONSTRAINT estoque_baixas_aplicadas_pkey`, que vale para a chave velha e para a nova,
+   depois a troca) evitaria a perda, mas não é barata nem segura: são duas aplicações em produção e, entre
+   elas, a baixa com a chave de outra loja passa a ser ignorada calada (a recusa da rodada 295 sai na
+   primeira parte, e a chave por estabelecimento só chega na segunda). Fica a janela fora do horário de
+   movimento, o alerta e a conferência.
+3. **A função de servidor `importar-dados`** (a planilha de estoque em lotes na ordem do produto, B-01) vai
+   para produção só com o ok do dono, antes ou depois da migration: ela não depende da migration nem a
+   migration dela. Até lá, a planilha por esse caminho (a importação de dados do Console) ainda grava os
+   lotes na ordem da planilha e pode cair em impasse com a devolução de um cancelamento ao mesmo tempo; a
+   nova tentativa da devolução (decisão 6) é a defesa nesse meio tempo.
+4. **Na ordem inversa** nada da tela quebra: o app de antes só chamava a `entrada_estoque` quando o banco não
    tinha a `ajustar_estoque`.
-4. **Conferência em produção, só lendo**: a chave primária `(tenant_id, op_id)`, `tenant_id` obrigatório, as
-   10 linhas de antes ainda lá, e a definição da `entrada_estoque` com a `gestao_ativa_no_cadastro()`.
-5. **Para voltar atrás**: reaplicar as funções da `20270412`, a `entrada_estoque` da `20270216`, a
-   `importar_estoque` da `20270211` e a `importar_nota_fiscal` da `20261124`, e trocar a chave primária de
-   volta para `(op_id)` (só passa sem a mesma chave em dois estabelecimentos).
+5. **Conferência em produção, só lendo**: a chave primária `(tenant_id, op_id)`, `tenant_id` obrigatório, as
+   10 linhas de antes ainda lá, a definição da `entrada_estoque` e da `importar_nota_fiscal` com a
+   `gestao_ativa_no_cadastro()`, as três funções com a recusa do token sem estabelecimento, e as nove travas
+   `*_so_gestao_ativa` em `pg_policies`.
+6. **Para voltar atrás**: `supabase/ops/VOLTAR_20270512_estoque_chave_por_loja.sql`, só com o ok do dono,
+   inteiro no SQL Editor, **numa execução só** (o `BEGIN` e o `COMMIT` são dele: tudo ou nada), também fora
+   do horário de movimento. Na ordem: confere que nenhuma chave está em dois estabelecimentos (se estiver,
+   desiste sem mudar nada e diz quantas); cria um índice único só em `op_id` ao lado da chave nova, para os
+   dois tipos de corpo funcionarem durante a troca; reaplica os corpos de antes (as duas baixas e a
+   devolução da `20270412`, a `entrada_estoque` da `20270216`, a `importar_estoque` da `20270211` e a
+   `importar_nota_fiscal` da `20261124`) e tira as travas das tabelas da nota; e só então troca a chave de
+   volta para `(op_id)`, usando aquele índice. `tenant_id` obrigatório fica. As chaves que estão em dois
+   estabelecimentos, se o roteiro desistir por elas, aparecem com:
+   ```sql
+   SELECT op_id, array_agg(DISTINCT tenant_id) AS estabelecimentos, count(*) AS linhas
+     FROM public.estoque_baixas_aplicadas
+    GROUP BY op_id
+   HAVING count(DISTINCT tenant_id) > 1;
+   ```
+   A primeira versão deste item (reaplicar as funções da `20270412` e depois trocar a chave) parava a baixa
+   de todas as lojas no meio do caminho: entre os dois passos, o corpo de antes (`ON CONFLICT (op_id)`) não
+   tinha índice que casasse com a chave nova (A-1, cenário 202, bloco 15).
 
 ## Resultado do build (2026-12-26)
 16 de 16 critérios em sim. Vistos falhando antes, pelo motivo certo: o cenário 202 contra o banco sem a
@@ -207,6 +289,99 @@ mexe). `npm test`: 13816 de 13826 verdes; as 10 falhas foram todas tempo esgotad
 máquina carregada (carga 24), em 9 arquivos que não tocam no que esta rodada mudou, e os 9 passam inteiros
 (222 testes) rodados de novo com mais tempo.
 
+## Ajuste da revisão (26/12/2026)
+A revisão da rodada achou cinco pontos; os cinco foram conferidos no código e são de verdade. Cada um foi
+visto falhando antes da correção (cenário ou teste), pelo motivo certo.
+
+- **A-1 (média), o voltar atrás parava a baixa de todas as lojas.** O roteiro de antes (seção 7, item 6, e
+  cabeçalho da migration) reaplicava a `20270412` com a chave nova no lugar: o `ON CONFLICT (op_id)` do
+  corpo de antes não tinha índice que casasse, e toda baixa falhava até a chave ser trocada. Agora o voltar
+  atrás é o roteiro `supabase/ops/VOLTAR_20270512_estoque_chave_por_loja.sql`, uma execução só no SQL
+  Editor, numa transação, na ordem pedida: confere a mesma chave em dois estabelecimentos (desiste com a
+  frase e a contagem), cria o índice único só em `op_id` ao lado da chave nova, reaplica os corpos de antes
+  (copiados letra por letra das migrations de origem, e a guarda confere a cópia) e tira as travas das
+  tabelas da nota, e só então troca a chave, usando aquele índice como a chave primária. Ele não é uma
+  migration: fica em `supabase/ops/`, com os outros roteiros manuais, e não entra na montagem do banco.
+- **Menor, a baixa que começa durante a migration se perde.** Dito no cabeçalho da migration e na seção 7,
+  item 2: aplicar fora do horário de movimento; a baixa daquele intervalo vira o alerta "Estoque não
+  descontado" do Jarvas (o app não tenta de novo sozinho, só o que falhou por falta de internet); e a
+  conferência só lendo depois de aplicar. A unicidade comum da chave sozinha não foi mantida (é o defeito do
+  TD085); a ponte em duas migrations foi pesada e descartada (seção 7, item 2).
+- **S-1 (baixa), a nota sem item vinculado do gerente desligado entrava.** A `importar_nota_fiscal` confere
+  o cadastro (`gestao_ativa_no_cadastro() IS NOT TRUE`) no primeiro `IF`, antes de gravar a nota, com a
+  frase "Só o gerente ou o administrador lança a nota fiscal de entrada." e o código `42501`, que a tela da
+  nota já traduz ("seu usuário não pode importar notas"). A gravação direta pela API nas três tabelas da
+  nota também fechou, na mesma migration, porque a mudança é pequena e segura: três travas RESTRICTIVE em
+  cada tabela (criar, mudar, apagar) com `gestao_ativa_no_cadastro()`, como a `20270331` fez no cardápio;
+  as regras de antes não mudam, a leitura não muda, o app não grava nelas direto, e o servidor, as funções
+  do dono do banco e a exclusão em cascata não passam pela RLS. O super-admin não ganhou exceção: as regras
+  de antes já não o deixavam gravar nelas (são do token de gerente ou administrador).
+- **B-01 (baixa), a planilha da função de servidor gravava fora da ordem do produto.** A `importar-dados`
+  grava a planilha de estoque em lotes de `upsert` pela chave de servidor, sem passar pela
+  `importar_estoque`, e os lotes saíam na ordem da planilha. Agora saem na ordem do produto
+  (`emOrdemDoProduto`, em `src/features/importacao/regras/plano.js`, função pura com teste; o plano em si
+  continua na ordem da planilha, que é a da prévia). A decisão 6 dizia "nenhum gravador do app"; foi
+  corrigida, como a decisão 5 e o `ESTOQUE.md`. A função de servidor só vai para produção com o ok do dono
+  (seção 7, item 3).
+- **B-02 (baixa), a mensalidade não recusa o token sem estabelecimento.** `assinatura_ativa(NULL)` é
+  verdade. A decisão 3 e o caso de borda foram corrigidos, e as três funções recusam o token sem
+  estabelecimento no primeiro `IF`, com a frase (decisão 3).
+- **Fora do ajuste, de propósito**: `src/test/mockApp.jsx` e `EstoqueView.test.jsx` (rodada 330) continuam
+  com o `entradaEstoque` de mentira, como pedido.
+
+### Critérios do ajuste
+17. **O voltar atrás é uma execução só, numa transação, e a baixa funciona depois dele.** Com a mesma chave
+    em dois estabelecimentos ele desiste, diz quantas são e nada muda (chave, funções e índices como
+    estavam); sem ela, a chave volta a ser `(op_id)`, as seis funções voltam ao corpo de antes, as travas
+    das tabelas da nota saem, a baixa nova desconta, a repetida não desconta de novo, a baixa gravada antes
+    com a chave por estabelecimento continua valendo uma vez só, a recusa da chave de outra loja volta, e o
+    cancelamento devolve. Prova: cenário 202, bloco 15, com o roteiro lido do arquivo (a primeira conferência
+    do bloco mostra o defeito do roteiro antigo: "42P10 there is no unique or exclusion constraint matching
+    the ON CONFLICT specification"); guarda (o `BEGIN` e o `COMMIT` únicos, a ordem dos quatro passos e os
+    corpos iguais aos das migrations de origem). Visto falhando antes: o bloco 15 sem o roteiro ("could not
+    open file ... VOLTAR_20270512_estoque_chave_por_loja.sql") e 4 testes da guarda.
+18. **A janela da migration está dita**: aplicar fora do horário de movimento, o que acontece com a baixa
+    que começa durante ela (o alerta "Estoque não descontado") e a conferência só lendo. Prova: guarda (o
+    cabeçalho da migration) e seção 7, item 2. Visto falhando antes: o teste da guarda.
+19. **A nota fiscal do gerente desligado é recusada inteira, com ou sem item vinculado, e ele não grava
+    direto nas tabelas da nota.** Prova: cenário 202, bloco 13 (a nota sem item e a com item recusadas com a
+    frase; a gravação direta em `notas_fiscais`, `notas_fiscais_itens` e `estoque_entradas` recusada pela
+    RLS; mudar e apagar não alcançam nenhuma linha; a caixa recebe a mesma frase; o gerente ativo continua
+    lançando as duas e gravando direto como antes; as nove travas no catálogo); guarda (o cadastro no
+    primeiro `IF`, a função com o acesso de quem chama, as nove travas); critério 14. Visto falhando antes:
+    "FALHOU: ... a nota sem item vinculado do gerente desligado ... é recusada inteira (antes entrava)"; antes
+    da correção, o gerente desligado também gravava e apagava direto.
+20. **A planilha de estoque da função de servidor grava os lotes na ordem do produto e não cai em impasse
+    com a devolução.** Prova: `plano.test.js` (a ordem pelo número do produto, mesmo com o id em texto;
+    estável no mesmo produto; não muda o plano; lista vazia); guarda (a função monta os lotes com
+    `emOrdemDoProduto` e não fatia mais o plano na ordem da planilha); cenário 202, bloco 12 (o lote como o
+    PostgREST o grava, chegando no meio da devolução: entra inteiro, a venda é cancelada e o contador de
+    impasses não sobe). Visto falhando antes: os testes do `plano.test.js` e da guarda; e o bloco 12 com o
+    lote na ordem da planilha [Molho, Coca], com "deadlock detected".
+21. **O token sem estabelecimento é recusado com a frase na baixa, na baixa do subproduto e na entrada,
+    antes de qualquer gravação.** Prova: cenário 202, bloco 14 (também com o estabelecimento ilegível; o
+    saldo não muda e nenhuma chave fica gravada); guarda (o primeiro `IF` das três); conferência final da
+    migration. Visto falhando antes: a baixa recusada com "Esse item é de outro estabelecimento e não pode
+    ser usado aqui.", a do subproduto com "null value in column tenant_id" (`23502`) e a entrada com a frase
+    da gestão.
+
+### Resultado do ajuste (26/12/2026)
+21 de 21 critérios em sim (os 16 de antes, com o 14 corrigido, e os 5 do ajuste). Vistos falhando antes,
+pelo motivo certo: no vitest, 22 testes novos (16 da guarda e 6 do `plano.test.js`), todos vermelhos antes
+da correção (a `emOrdemDoProduto` que não existia, os primeiros `IF` sem o estabelecimento e sem o
+cadastro, as travas que faltavam, a função de servidor sem a ordem, o roteiro de voltar atrás que não
+existia, o cabeçalho sem a janela); no cenário 202, os blocos 13 e 14 contra a migration de antes
+("FALHOU: ... a nota sem item vinculado do gerente desligado ...", "FALHOU: ... a baixa com o token sem
+estabelecimento ...", com a numeração de antes de o bloco 12 entrar), o bloco 15 sem o roteiro, e o bloco 12 com o lote na ordem da planilha ("deadlock
+detected"). A guarda da `20270331` (`cardapioEFiscalSoGestaoAtivaSqlGuard`) acusou as travas novas com o
+mesmo final de nome, como fez com a `20270421` e a `20270502`: conferido que elas são de outras tabelas, a
+`20270512` entrou na lista das conferidas dela.
+Testes novos: 22 no vitest e 26 conferências no cenário 202 (78 no total).
+`npm run lint` sem erro; `npm run build` limpo; `npm run cenarios-banco` 3893 conferências, 0 falhas, com a
+migration aplicando duas vezes. `npm test`: 13846 de 13848 verdes na rodada inteira; as 2 falhas foram a
+guarda da `20270331` (corrigida, acima) e um tempo esgotado de 5 segundos no `manuaisRotulosGuard`, arquivo
+que esta rodada não toca, que passa inteiro rodado de novo sozinho, no tempo de sempre.
+
 ## Resíduos
 - **O zerar pela `baixar_estoque` continua aberto (TD037 e TD048 item 4, por decisão do dono).** Pela API,
   quem pode baixar (a caixa, mesmo sem a permissão Estoque) ainda zera ou reduz qualquer saldo, de produto
@@ -217,7 +392,13 @@ máquina carregada (carga 24), em 9 arquivos que não tocam no que esta rodada m
   desconta na própria loja. O alerta "baixa recusada" do Jarvas não vai mais aparecer por esse motivo.
 - **A nova tentativa da devolução segue limitada a três**: um gravador futuro que trave o estoque fora da
   ordem do produto ainda pode, no pior caso, fazer a devolução falhar e a janela mandar conferir. Todo
-  gravador novo de várias linhas do estoque deve travar na ordem do produto.
+  gravador novo de várias linhas do estoque deve travar na ordem do produto. Até a função de servidor
+  `importar-dados` ir para produção (com o ok do dono), a planilha por ela é um desses gravadores.
+- **A baixa que começar durante a migration (ou durante o voltar atrás) se perde** e vira o alerta "Estoque
+  não descontado"; por isso os dois são aplicados fora do horário de movimento (seção 7, item 2).
+- **O voltar atrás copia os corpos de antes**: se outra migration redefinir alguma das seis funções depois
+  da `20270512`, o roteiro `supabase/ops/VOLTAR_20270512_estoque_chave_por_loja.sql` precisa ser refeito com
+  o corpo dela (está dito no cabeçalho dele).
 - **Abas abertas antes do deploy** ainda têm o recuo para a `entrada_estoque`; ele só disparava com o banco
   sem a `ajustar_estoque`, e depois da migration a caixa recebe a recusa da gestão nesse caminho.
 - `src/test/mockApp.jsx` e `src/features/estoque/desktop/EstoqueView.test.jsx` (da rodada 330) ainda têm
@@ -229,3 +410,10 @@ Os cenários `20`, `102`, `107`, `172` e `174` são de rodadas antigas, mas prov
 comportamento que eles cobravam (a caixa somando sem senha, a recusa da chave de outra loja, a nota caindo
 em impasse) mudou por decisão do dono. Foram ajustados no mínimo, sem mudar o que provam do resto. Nenhum
 arquivo das rodadas 330, 331, 332, 334, 335 e 336 foi tocado.
+No ajuste da revisão, uma linha fora do território: a `20270512` entrou na lista das migrations conferidas
+de `src/lib/cardapioEFiscalSoGestaoAtivaSqlGuard.test.js` (rodada 290), como a `20270421` e a `20270502`
+entraram antes. As travas novas das tabelas da nota têm o mesmo final de nome das da `20270331`, e a busca
+dessa guarda acha qualquer `DROP POLICY` com esse final; elas são de outras tabelas e não tocam nas da
+`20270331`, e a `estoqueChavePorLojaSqlGuard` cobra as delas. O `supabase/ops/README.md` (arquivo
+compartilhado) não foi mexido: o roteiro novo está citado na migration, no spec, no `ESTOQUE.md` e no
+`schema.sql`; pôr na lista do README fica para quem integra.

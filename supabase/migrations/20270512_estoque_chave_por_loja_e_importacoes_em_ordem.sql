@@ -43,6 +43,22 @@
 --    Estoque continua dando entrada pela tela de Estoque, com a senha e a
 --    trilha (ajustar_estoque, 20270211). A nota fiscal, da gerência, continua
 --    somando por aqui.
+-- 4. (ajuste da revisão, S-1) importar_nota_fiscal confere o cadastro no
+--    primeiro IF, como a entrada_estoque: o gerente desligado, com o token
+--    ainda valendo, gravava a nota sem item vinculado, porque só a soma do
+--    saldo conferia o cadastro. E notas_fiscais, notas_fiscais_itens e
+--    estoque_entradas ganham as travas RESTRICTIVE de criar, mudar e apagar só
+--    para a gestão ativa no cadastro (gestao_ativa_no_cadastro), por cima das
+--    regras do cargo do token, como a 20270331 fez no cardápio: a gravação
+--    direta pela API também fecha. A leitura não muda. O app não grava nelas
+--    direto (a nota é a importar_nota_fiscal); o servidor e as funções do
+--    dono do banco não passam pela RLS.
+-- 5. (ajuste da revisão, B-02) baixar_estoque, baixar_estoque_subproduto e
+--    entrada_estoque recusam o token sem estabelecimento no primeiro IF, com
+--    a frase. Antes passava pela mensalidade (assinatura_ativa(NULL) é
+--    verdade, a 20270111 devolve verdade sem linha de assinatura) e quem
+--    recusava era a linha sem estabelecimento (23502), o gatilho do estoque
+--    ou a conferência do cadastro, cada um com uma frase que não dizia isso.
 --
 -- O QUE CONTINUA IGUAL
 -- - cancelar_venda_devolvendo_estoque e cancelar_venda_fechada.
@@ -54,13 +70,37 @@
 -- ORDEM DE PUBLICAÇÃO: o app desta rodada primeiro (ele não chama mais a
 -- entrada_estoque), esta migration depois. Na ordem inversa nada da tela
 -- quebra: o app de antes só chamava a entrada_estoque quando o banco não
--- tinha a ajustar_estoque, e produção tem as duas.
+-- tinha a ajustar_estoque, e produção tem as duas. A função de servidor
+-- importar-dados (a planilha de estoque em lotes na ordem do produto) vai
+-- para produção quando o dono der o ok, antes ou depois desta migration.
 --
--- PARA VOLTAR ATRÁS: reaplicar os blocos das funções da 20270412 (as duas
--- baixas e a devolução), a entrada_estoque da 20270216, a importar_estoque
--- da 20270211 e a importar_nota_fiscal da 20261124, e trocar a chave
--- primária de volta para (op_id) (só passa se não houver a mesma chave em
--- dois estabelecimentos). tenant_id NOT NULL pode ficar.
+-- QUANDO APLICAR: fora do horário de movimento, como a 20270412 (em
+-- produção, a última baixa é de 10/08/2026). Do começo da migration até o
+-- COMMIT, estoque_baixas_aplicadas e as três tabelas da nota ficam só para
+-- ela (ACCESS EXCLUSIVE). A baixar_estoque que começa nesse intervalo já leva
+-- o corpo de antes, com ON CONFLICT (op_id), espera a tabela e, depois do
+-- COMMIT, falha, porque a chave (op_id) não existe mais: a baixa daquela
+-- venda se perde. Não volta sozinha: o app desfaz o desconto da tela e abre
+-- o alerta do Jarvas "Estoque não descontado: <produto>", com o produto e a
+-- quantidade, e o gestor confere a contagem. A conferência só lendo, depois
+-- de aplicar, está em specs/estoque-chave-por-loja-e-importacoes-em-ordem.md,
+-- seção 7. Manter um índice único só em op_id durante a troca evitaria a
+-- falha, mas é a unicidade comum a todos os estabelecimentos, o defeito do
+-- TD085: não fica.
+--
+-- PARA VOLTAR ATRÁS: supabase/ops/VOLTAR_20270512_estoque_chave_por_loja.sql,
+-- inteiro no SQL Editor, numa execução só (BEGIN e COMMIT dele), também fora
+-- do horário de movimento. Na ordem: confere que nenhuma chave está em dois
+-- estabelecimentos (se estiver, desiste sem mudar nada e diz quantas); cria
+-- um índice único só em op_id ao lado da chave nova, para os dois tipos de
+-- corpo funcionarem durante a troca; reaplica os corpos de antes (as duas
+-- baixas e a devolução da 20270412, a entrada_estoque da 20270216, a
+-- importar_estoque da 20270211 e a importar_nota_fiscal da 20261124) e tira
+-- as travas das tabelas da nota; e só então troca a chave de volta para
+-- (op_id), usando aquele índice. tenant_id NOT NULL fica. Reaplicar só a
+-- 20270412 com a chave nova, como dizia a versão anterior deste cabeçalho,
+-- parava a baixa de todas as lojas no meio do caminho (o ON CONFLICT (op_id)
+-- sem índice que case), e o cenário 202, bloco 15, mostra isso.
 --
 -- Idempotente: confere antes, troca a chave só quando ela ainda não é a
 -- nova, CREATE OR REPLACE. RODAR MANUALMENTE no SQL Editor, inteira.
@@ -87,7 +127,10 @@ $dep$;
 -- O pedido não espera (NOWAIT), como na 20270413: com a tabela em uso, tenta
 -- de novo a cada 50 ms por até 3 segundos, e desiste sem mudar nada. Quem
 -- grava nela são só as funções de baixa, entrada e devolução, que terminam
--- em milissegundos.
+-- em milissegundos. As três tabelas da nota vêm no mesmo pedido (ajuste da
+-- revisão, S-1): as travas novas delas (seção 6b) pedem cada uma só para si, e
+-- pedir tudo de uma vez, no começo, evita esperar uma delas com a tabela das
+-- baixas já parada.
 DO $confere$
 DECLARE
   v_prazo     timestamptz := clock_timestamp() + interval '3 seconds';
@@ -96,11 +139,12 @@ DECLARE
 BEGIN
   LOOP
     BEGIN
-      LOCK TABLE public.estoque_baixas_aplicadas IN ACCESS EXCLUSIVE MODE NOWAIT;
+      LOCK TABLE public.estoque_baixas_aplicadas, public.notas_fiscais, public.notas_fiscais_itens, public.estoque_entradas
+        IN ACCESS EXCLUSIVE MODE NOWAIT;
       EXIT;
     EXCEPTION WHEN lock_not_available THEN
       IF clock_timestamp() >= v_prazo THEN
-        RAISE EXCEPTION 'As baixas do estoque estão sendo gravadas agora. Nada mudou: rode a migration de novo em alguns instantes.'
+        RAISE EXCEPTION 'As baixas do estoque ou as notas fiscais estão em uso agora. Nada mudou: rode a migration de novo em alguns instantes.'
           USING ERRCODE = 'lock_not_available';
       END IF;
       PERFORM pg_sleep(0.05);
@@ -172,6 +216,14 @@ DECLARE
   v_minimo numeric;
   v_achou  boolean;
 BEGIN
+  -- 20270512 (ajuste da revisão, B-02): o token sem estabelecimento é recusado
+  -- aqui, com a frase. A mensalidade não o recusa (sem estabelecimento não há
+  -- assinatura, e assinatura_ativa(NULL) é verdade), e a chave nem teria dono.
+  IF public.tenant_atual_id() IS NULL THEN
+    RAISE EXCEPTION 'Este acesso não tem estabelecimento. Saia e entre de novo para mexer no estoque.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
   -- Fail-closed: claim ausente/NULL (anon, token adulterado) → RAISE.
   IF NOT COALESCE(
        (auth.jwt() -> 'app_metadata' ->> 'gastro_role') IN ('caixa', 'gerente', 'admin'),
@@ -282,6 +334,13 @@ DECLARE
   v_minimo numeric;
   v_achou  boolean;
 BEGIN
+  -- 20270512 (ajuste da revisão, B-02): o token sem estabelecimento, como na
+  -- baixar_estoque.
+  IF public.tenant_atual_id() IS NULL THEN
+    RAISE EXCEPTION 'Este acesso não tem estabelecimento. Saia e entre de novo para mexer no estoque.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
   IF NOT COALESCE(
        (auth.jwt() -> 'app_metadata' ->> 'gastro_role') IN ('caixa', 'gerente', 'admin'),
        false) THEN
@@ -378,6 +437,14 @@ AS $$
 DECLARE
   v_tenant uuid := public.tenant_atual_id();
 BEGIN
+  -- 20270512 (ajuste da revisão, B-02): o token sem estabelecimento, como nas
+  -- baixas. Vem antes do cadastro, que sem estabelecimento nem tem onde ser
+  -- conferido.
+  IF public.tenant_atual_id() IS NULL THEN
+    RAISE EXCEPTION 'Este acesso não tem estabelecimento. Saia e entre de novo para mexer no estoque.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
   -- 20270512 (rodada 333, TD037, decisão do dono de 26/12/2026): só o
   -- gerente e o administrador ativos neste estabelecimento, pelo cadastro de
   -- agora e não pelo cargo do token (o rebaixado e o desligado, com o token
@@ -675,7 +742,8 @@ COMMENT ON FUNCTION public.estoque_devolver_da_venda(text) IS
 -- ── 6. A nota fiscal na ordem do produto ──────────────────────────
 -- Corpo vigente (20261124) com o laço do saldo na ordem do produto e, no
 -- mesmo produto, na ordem dos itens da nota. As gravações de antes do laço
--- (a nota, os itens e o histórico) não travam o estoque.
+-- (a nota, os itens e o histórico) não travam o estoque. E (ajuste da
+-- revisão, S-1) o cadastro conferido no primeiro IF.
 CREATE OR REPLACE FUNCTION public.importar_nota_fiscal(
   p_nota  jsonb,
   p_itens jsonb
@@ -692,6 +760,17 @@ DECLARE
   v_item    record;
   v_alguma  boolean := false;
 BEGIN
+  -- 20270512 (ajuste da revisão, S-1): só o gerente e o administrador ativos
+  -- neste estabelecimento, pelo cadastro de agora, como a entrada_estoque. Até
+  -- aqui só a soma do saldo conferia o cadastro: o gerente desligado, com o
+  -- token ainda valendo, gravava a nota sem item vinculado. A recusa vem antes
+  -- de tudo e desfaz a nota inteira; o código é o que a tela traduz ("seu
+  -- usuário não pode importar notas").
+  IF public.gestao_ativa_no_cadastro() IS NOT TRUE THEN
+    RAISE EXCEPTION 'Só o gerente ou o administrador lança a nota fiscal de entrada.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
   IF p_nota IS NULL OR jsonb_typeof(p_nota) <> 'object'
      OR p_itens IS NULL OR jsonb_typeof(p_itens) <> 'array' THEN
     RAISE EXCEPTION 'A nota veio em formato inválido. Recarregue a página e tente de novo.' USING ERRCODE = 'P0001';
@@ -786,6 +865,49 @@ $$;
 
 REVOKE ALL ON FUNCTION public.importar_nota_fiscal(jsonb, jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.importar_nota_fiscal(jsonb, jsonb) TO authenticated;
+
+-- ── 6b. As tabelas da nota, só para a gestão ativa (S-1) ───────────
+-- As regras de antes (nf_all_gerente_admin, nf_itens_all_gerente_admin e
+-- estoque_all_gerente_admin, 20240108) olham só o cargo do token: o gerente
+-- desligado, com o token ainda valendo, gravava, mudava e apagava nota, item e
+-- histórico de compras direto pela API. Três travas RESTRICTIVE em cada
+-- tabela, por cima delas, como a 20270331 fez no cardápio: nenhuma regra
+-- antiga muda e ninguém passa a poder mais do que podia. A leitura não muda.
+-- Quem grava nelas: a importar_nota_fiscal, que roda com o acesso de quem
+-- chama e já confere o cadastro no primeiro IF. O app só lê. O servidor
+-- (service_role), as funções do dono do banco (apagar_dados_estabelecimento)
+-- e a exclusão em cascata não passam pela RLS. O super-admin não grava nelas
+-- (as regras de antes são só do token de gerente ou administrador), e não há
+-- exceção para ele. As tabelas já estão travadas desde a seção 1.
+DROP POLICY IF EXISTS notas_fiscais_insert_so_gestao_ativa ON public.notas_fiscais;
+CREATE POLICY notas_fiscais_insert_so_gestao_ativa ON public.notas_fiscais AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (public.gestao_ativa_no_cadastro());
+DROP POLICY IF EXISTS notas_fiscais_update_so_gestao_ativa ON public.notas_fiscais;
+CREATE POLICY notas_fiscais_update_so_gestao_ativa ON public.notas_fiscais AS RESTRICTIVE FOR UPDATE TO authenticated
+  USING (public.gestao_ativa_no_cadastro()) WITH CHECK (public.gestao_ativa_no_cadastro());
+DROP POLICY IF EXISTS notas_fiscais_delete_so_gestao_ativa ON public.notas_fiscais;
+CREATE POLICY notas_fiscais_delete_so_gestao_ativa ON public.notas_fiscais AS RESTRICTIVE FOR DELETE TO authenticated
+  USING (public.gestao_ativa_no_cadastro());
+
+DROP POLICY IF EXISTS notas_fiscais_itens_insert_so_gestao_ativa ON public.notas_fiscais_itens;
+CREATE POLICY notas_fiscais_itens_insert_so_gestao_ativa ON public.notas_fiscais_itens AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (public.gestao_ativa_no_cadastro());
+DROP POLICY IF EXISTS notas_fiscais_itens_update_so_gestao_ativa ON public.notas_fiscais_itens;
+CREATE POLICY notas_fiscais_itens_update_so_gestao_ativa ON public.notas_fiscais_itens AS RESTRICTIVE FOR UPDATE TO authenticated
+  USING (public.gestao_ativa_no_cadastro()) WITH CHECK (public.gestao_ativa_no_cadastro());
+DROP POLICY IF EXISTS notas_fiscais_itens_delete_so_gestao_ativa ON public.notas_fiscais_itens;
+CREATE POLICY notas_fiscais_itens_delete_so_gestao_ativa ON public.notas_fiscais_itens AS RESTRICTIVE FOR DELETE TO authenticated
+  USING (public.gestao_ativa_no_cadastro());
+
+DROP POLICY IF EXISTS estoque_entradas_insert_so_gestao_ativa ON public.estoque_entradas;
+CREATE POLICY estoque_entradas_insert_so_gestao_ativa ON public.estoque_entradas AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (public.gestao_ativa_no_cadastro());
+DROP POLICY IF EXISTS estoque_entradas_update_so_gestao_ativa ON public.estoque_entradas;
+CREATE POLICY estoque_entradas_update_so_gestao_ativa ON public.estoque_entradas AS RESTRICTIVE FOR UPDATE TO authenticated
+  USING (public.gestao_ativa_no_cadastro()) WITH CHECK (public.gestao_ativa_no_cadastro());
+DROP POLICY IF EXISTS estoque_entradas_delete_so_gestao_ativa ON public.estoque_entradas;
+CREATE POLICY estoque_entradas_delete_so_gestao_ativa ON public.estoque_entradas AS RESTRICTIVE FOR DELETE TO authenticated
+  USING (public.gestao_ativa_no_cadastro());
 
 -- ── 7. A planilha de estoque na ordem do produto ──────────────────
 -- Corpo vigente (20270211) em dois passos: confere todas as linhas na ordem
@@ -960,8 +1082,23 @@ BEGIN
       RAISE EXCEPTION 'Estoque com a chave por estabelecimento: % não usa a chave nova.', v_funcao;
     END IF;
   END LOOP;
-  IF position('gestao_ativa_no_cadastro()' in pg_get_functiondef('public.entrada_estoque(bigint, numeric, uuid)'::regprocedure)) = 0 THEN
-    RAISE EXCEPTION 'Estoque com a chave por estabelecimento: a entrada sem senha não confere a gestão ativa no cadastro.';
+  IF position('gestao_ativa_no_cadastro()' in pg_get_functiondef('public.entrada_estoque(bigint, numeric, uuid)'::regprocedure)) = 0
+     OR position('gestao_ativa_no_cadastro()' in pg_get_functiondef('public.importar_nota_fiscal(jsonb, jsonb)'::regprocedure)) = 0 THEN
+    RAISE EXCEPTION 'Estoque com a chave por estabelecimento: a entrada sem senha ou a nota fiscal não confere a gestão ativa no cadastro.';
+  END IF;
+  FOREACH v_funcao IN ARRAY ARRAY['public.baixar_estoque(bigint, numeric, uuid)',
+                                  'public.baixar_estoque_subproduto(uuid, numeric, uuid)',
+                                  'public.entrada_estoque(bigint, numeric, uuid)'] LOOP
+    IF position('IF public.tenant_atual_id() IS NULL THEN' in pg_get_functiondef(v_funcao::regprocedure)) = 0 THEN
+      RAISE EXCEPTION 'Estoque com a chave por estabelecimento: % não recusa o token sem estabelecimento.', v_funcao;
+    END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_policies p
+       WHERE p.schemaname = 'public'
+         AND p.tablename IN ('notas_fiscais', 'notas_fiscais_itens', 'estoque_entradas')
+         AND p.policyname = p.tablename || '_' || lower(p.cmd) || '_so_gestao_ativa'
+         AND p.permissive = 'RESTRICTIVE') <> 9 THEN
+    RAISE EXCEPTION 'Estoque com a chave por estabelecimento: faltam as travas da gestão ativa nas tabelas da nota.';
   END IF;
   IF position('ORDER BY 1, x.n' in pg_get_functiondef('public.importar_nota_fiscal(jsonb, jsonb)'::regprocedure)) = 0
      OR position('ORDER BY v_ids[s.i], s.i' in pg_get_functiondef('public.importar_estoque(jsonb)'::regprocedure)) = 0 THEN

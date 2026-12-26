@@ -33,6 +33,17 @@
 --  11. a devolução que cai por impasse com outro gravador, numa ordem
 --      contrária, ainda tenta de novo e devolve (a prova do cenário 174,
 --      bloco 16, que a ordem nova da nota não alcança mais).
+-- Ajuste da revisão da rodada 333:
+--  12. a planilha de estoque da função de servidor importar-dados, um upsert
+--      de várias linhas na ordem do produto, e a devolução ao mesmo tempo não
+--      caem em impasse;
+--  13. o gerente desligado, com o token ainda valendo, não grava nota fiscal
+--      nenhuma: nem a sem item vinculado, nem direto nas tabelas da nota;
+--  14. o token sem estabelecimento é recusado com a frase na baixa, na baixa
+--      do subproduto e na entrada, antes de qualquer gravação;
+--  15. o voltar atrás é uma execução só, que desiste com a mesma chave em dois
+--      estabelecimentos e, sem ela, deixa a baixa funcionando (o roteiro de
+--      antes parava a baixa no meio do caminho).
 -- A 20270512 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -52,6 +63,7 @@
 \set V9 '''c2020000-0000-4000-8000-000000000009'''
 \set V10 '''c2020000-0000-4000-8000-000000000010'''
 \set V11 '''c2020000-0000-4000-8000-000000000011'''
+\set V12 '''c2020000-0000-4000-8000-000000000012'''
 \set SUB '''5a202000-0000-0000-0000-000000000001'''
 \set MIGRACAO '/supabase/migrations/20270512_estoque_chave_por_loja_e_importacoes_em_ordem.sql'
 
@@ -642,7 +654,51 @@ SELECT teste.conferir(:'gravador202' = 'OK' AND :'caixa202' = 'OK'
 SELECT teste.conferir(teste.saldo202(20201) = 15 AND teste.saldo202(20202) = 15,
   '11. e os dois entram: 5 - 1 da venda + 10 do gravador + 1 de volta');
 
--- Tudo o que os blocos 9 a 11 gravaram sai, para os outros cenários acharem o
+-- 12. A planilha de estoque da função de servidor importar-dados (B-01 do
+-- ajuste da revisão). Ela não passa pela importar_estoque: grava cada lote com
+-- um upsert só, pela chave de servidor, e o upsert de várias linhas trava o
+-- estoque na ordem em que elas vêm. A função monta os lotes na ordem do
+-- produto (emOrdemDoProduto, src/features/importacao/regras/plano.js, com
+-- teste); aqui, o lote dela, como o PostgREST o grava, chega no meio da
+-- devolução, do mesmo jeito do bloco 10. Na ordem da planilha [Molho, Coca],
+-- o banco derrubava a planilha ou a devolução por impasse.
+SELECT teste.venda_baixada202(:V12);
+SELECT teste.impasses202(NULL, 0) AS impasses_antes202 \gset
+SELECT teste.dblink_connect(c, :'conexao202') FROM unnest(ARRAY['trava202', 'caixa202', 'servidor202']) AS c;
+SELECT teste.dblink_send_query('trava202', format($q$ BEGIN;
+  INSERT INTO public.estoque_baixas_aplicadas (op_id, tenant_id, produto_id, qtd, tipo, venda_id, baixa_op_id)
+  VALUES ('b2020000-0000-0000-0000-000000000121', %L, 20202, 1, 'devolucao', %L, %L);
+  SELECT pg_sleep(1.0)::text; ROLLBACK $q$, :A, :V12, teste.chave202(:V12, 20202)));
+SELECT pg_sleep(0.1);
+SELECT teste.dblink_send_query('caixa202', format($q$ BEGIN; SET LOCAL deadlock_timeout = '1s';
+  SELECT teste.como202('caixa', %L, %L)::text; SET LOCAL ROLE authenticated;
+  INSERT INTO teste.r202_corrida SELECT 12, teste.cancela202(%L, 'cliente desistiu', 'senha-do-gil-202'); COMMIT $q$, :A, :CARLA, :V12));
+SELECT pg_sleep(0.2);
+SELECT teste.dblink_send_query('servidor202', format($q$ BEGIN; SET LOCAL deadlock_timeout = '1s'; SET LOCAL ROLE service_role;
+  INSERT INTO public.estoque (produto_id, quantidade, minimo, tenant_id, updated_at)
+  SELECT x.produto_id, x.quantidade, x.minimo, x.tenant_id, x.updated_at
+    FROM json_populate_recordset(NULL::public.estoque, %L) AS x
+  ON CONFLICT (produto_id) DO UPDATE
+     SET quantidade = EXCLUDED.quantidade, minimo = EXCLUDED.minimo,
+         tenant_id = EXCLUDED.tenant_id, updated_at = EXCLUDED.updated_at; COMMIT $q$,
+  json_build_array(json_build_object('produto_id', 20201, 'quantidade', 30, 'minimo', 1, 'tenant_id', :A, 'updated_at', now()),
+                   json_build_object('produto_id', 20202, 'quantidade', 30, 'minimo', 1, 'tenant_id', :A, 'updated_at', now()))));
+SELECT teste.terminar202('trava202') AS trava202 \gset
+SELECT teste.terminar202('caixa202') AS caixa202 \gset
+SELECT teste.terminar202('servidor202') AS servidor202 \gset
+SELECT teste.dblink_disconnect(c) FROM unnest(ARRAY['trava202', 'caixa202', 'servidor202']) AS c;
+SELECT teste.conferir(teste.impasses202(:impasses_antes202, 0) = 0,
+  '12. o banco não derruba ninguém por impasse: nem o lote da planilha da função de servidor, nem a devolução');
+SELECT teste.conferir(:'servidor202' = 'OK' AND :'trava202' = 'OK' AND :'caixa202' = 'OK'
+                      AND (SELECT r ->> 'cancelada' = 'true' AND r -> 'estoque' -> 'falhou' IS NULL
+                                  AND (teste.item202(r, 'devolvido', 20201) ->> 'quantidade')::numeric = 1
+                                  AND (teste.item202(r, 'devolvido', 20202) ->> 'quantidade')::numeric = 1
+                             FROM teste.r202_corrida WHERE bloco = 12),
+  '12. o lote entra inteiro e a venda é cancelada, devolvendo a Coca e o Molho');
+SELECT teste.conferir(teste.saldo202(20201) = 30 AND teste.saldo202(20202) = 30,
+  '12. a planilha grava 30 nos dois, depois da devolução');
+
+-- Tudo o que os blocos 9 a 12 gravaram sai, para os outros cenários acharem o
 -- banco como estava.
 BEGIN;
 SET LOCAL session_replication_role = replica;
@@ -655,8 +711,8 @@ DELETE FROM public.estoque_baixas_aplicadas WHERE produto_id IN (20201, 20202, 2
 DELETE FROM public.estoque WHERE produto_id IN (20201, 20202, 20203, 20291);
 DELETE FROM public.estoque_subprodutos WHERE subproduto_id = :SUB;
 DELETE FROM public.subprodutos WHERE id = :SUB;
-DELETE FROM public.venda_itens WHERE venda_id IN (:V9, :V10, :V11);
-DELETE FROM public.vendas WHERE id IN (:V9, :V10, :V11);
+DELETE FROM public.venda_itens WHERE venda_id IN (:V9, :V10, :V11, :V12);
+DELETE FROM public.vendas WHERE id IN (:V9, :V10, :V11, :V12);
 DELETE FROM public.products WHERE id IN (20201, 20202, 20203, 20291);
 DELETE FROM public.users WHERE id BETWEEN 20201 AND 20208;
 DELETE FROM auth.users WHERE id::text LIKE 'c2020000-0000-0000-0000-0000000000__';
@@ -664,4 +720,190 @@ COMMIT;
 DROP TABLE teste.r202_corrida;
 SELECT teste.contagens202() AS contagens_de_depois202 \gset
 SELECT teste.conferir(:'contagens_de_antes202'::jsonb = :'contagens_de_depois202'::jsonb,
-  '11. e os blocos de gravações ao mesmo tempo não deixam nada gravado no banco');
+  '12. e os blocos de gravações ao mesmo tempo (9 a 12) não deixam nada gravado no banco');
+
+-- ── Ajuste da revisão da rodada 333 ──────────────────────────────────
+\set V15 '''c2020000-0000-4000-8000-000000000015'''
+-- Executa e devolve quantas linhas mudaram, ou -1 com a recusa.
+CREATE OR REPLACE FUNCTION teste.linhas202(p_sql text) RETURNS integer LANGUAGE plpgsql AS $$
+DECLARE
+  v integer;
+BEGIN
+  EXECUTE p_sql;
+  GET DIAGNOSTICS v = ROW_COUNT;
+  RETURN v;
+EXCEPTION WHEN others THEN
+  RETURN -1;
+END $$;
+GRANT EXECUTE ON FUNCTION teste.linhas202(text) TO authenticated;
+-- O roteiro de voltar atrás como o dono cola no SQL Editor, sem o BEGIN e o
+-- COMMIT dele: aqui a transação é a do próprio bloco, desfeita no fim.
+CREATE OR REPLACE FUNCTION teste.voltar202(p_raiz text) RETURNS text LANGUAGE sql AS $$
+  SELECT regexp_replace(pg_read_file(p_raiz || '/supabase/ops/VOLTAR_20270512_estoque_chave_por_loja.sql'),
+                        '^(BEGIN|COMMIT);$', '', 'gn');
+$$;
+-- A definição de uma função, para conferir o corpo que vale.
+CREATE OR REPLACE FUNCTION teste.def202(p_funcao text) RETURNS text LANGUAGE sql AS $$
+  SELECT pg_get_functiondef(p_funcao::regprocedure);
+$$;
+
+-- 13. O gerente desligado, com o token ainda valendo, não grava nota fiscal
+-- nenhuma (S-1). Antes, a nota sem item vinculado entrava (só a soma do saldo,
+-- pela entrada_estoque, conferia o cadastro), e as tabelas da nota aceitavam a
+-- gravação direta de quem tinha o cargo no token. A nota do gerente ativo
+-- continua entrando, com ou sem item vinculado.
+BEGIN;
+SELECT teste.funcionarios202();
+SELECT teste.catalogo202();
+SELECT teste.como202('gerente', :A, :GIL); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.nota202('N202-12A', '[{"descricao_xml": "FRETE", "quantidade": "1", "preco_unitario": "10", "preco_total": "10"}]') = 'OK'
+                      AND teste.nota202('N202-12B', '[{"product_id": "20201", "quantidade_estoque": "4", "descricao_xml": "COCA"}]') = 'OK',
+  '13. o gerente ativo lança a nota sem item vinculado e a com item');
+SELECT teste.como202('gerente', :A, :IVO);
+SELECT teste.conferir(teste.nota202('N202-12C', '[{"descricao_xml": "FRETE", "quantidade": "1", "preco_unitario": "10", "preco_total": "10"}]')
+                        = '42501 Só o gerente ou o administrador lança a nota fiscal de entrada.',
+  '13. a nota sem item vinculado do gerente desligado, com o token ainda valendo, é recusada inteira (antes entrava)');
+SELECT teste.conferir(teste.nota202('N202-12D', '[{"product_id": "20201", "quantidade_estoque": "4", "descricao_xml": "COCA"}]')
+                        = '42501 Só o gerente ou o administrador lança a nota fiscal de entrada.',
+  '13. e a com item vinculado, com a mesma frase');
+SELECT teste.conferir(teste.recusa202($$INSERT INTO public.notas_fiscais (numero, fornecedor_nome) VALUES ('N202-12E', 'Fornecedor 202')$$) LIKE '42501 %row-level security%'
+                      AND teste.recusa202($$INSERT INTO public.notas_fiscais_itens (nota_fiscal_id, descricao_xml)
+                                            SELECT id, 'ITEM' FROM public.notas_fiscais WHERE numero = 'N202-12A'$$) LIKE '42501 %row-level security%'
+                      AND teste.recusa202($$INSERT INTO public.estoque_entradas (product_id, quantidade) VALUES (20201, 4)$$) LIKE '42501 %row-level security%',
+  '13. o gerente desligado não grava direto a nota, o item nem a entrada do histórico de compras (antes gravava)');
+SELECT teste.conferir(teste.linhas202($$UPDATE public.notas_fiscais SET fornecedor_nome = 'Outro' WHERE numero = 'N202-12A'$$) = 0
+                      AND teste.linhas202($$DELETE FROM public.estoque_entradas WHERE nota_fiscal_id IN (SELECT id FROM public.notas_fiscais WHERE numero = 'N202-12B')$$) = 0
+                      AND teste.linhas202($$DELETE FROM public.notas_fiscais_itens WHERE nota_fiscal_id IN (SELECT id FROM public.notas_fiscais WHERE numero = 'N202-12B')$$) = 0
+                      AND teste.linhas202($$DELETE FROM public.notas_fiscais WHERE numero = 'N202-12A'$$) = 0,
+  '13. nem muda ou apaga a nota, os itens e o histórico que existem (antes apagava)');
+SELECT teste.como202('caixa', :A, :CARLA);
+SELECT teste.conferir(teste.nota202('N202-12F', '[{"descricao_xml": "FRETE", "quantidade": "1"}]')
+                        = '42501 Só o gerente ou o administrador lança a nota fiscal de entrada.',
+  '13. a caixa recebe a mesma frase');
+SELECT teste.como202('gerente', :A, :GIL);
+SELECT teste.conferir(teste.linhas202($$INSERT INTO public.notas_fiscais (numero, fornecedor_nome) VALUES ('N202-12G', 'Fornecedor 202')$$) = 1,
+  '13. o gerente ativo continua passando pelas regras das tabelas da nota, como antes');
+RESET ROLE;
+SELECT teste.conferir((SELECT array_agg(numero ORDER BY numero) FROM public.notas_fiscais WHERE tenant_id = :A AND numero LIKE 'N202-12%') = '{N202-12A,N202-12B,N202-12G}'
+                      AND (SELECT fornecedor_nome FROM public.notas_fiscais WHERE numero = 'N202-12A') = 'Fornecedor 202'
+                      AND (SELECT count(*) FROM public.estoque_entradas WHERE tenant_id = :A AND product_id = 20201) = 1
+                      AND teste.saldo202(20201) = 9,
+  '13. ficaram só as notas do gerente ativo, como ele gravou, e o saldo da Coca soma só a dele');
+SELECT teste.conferir((SELECT count(*) FROM pg_policies
+                        WHERE schemaname = 'public' AND tablename IN ('notas_fiscais', 'notas_fiscais_itens', 'estoque_entradas')
+                          AND policyname = tablename || '_' || lower(cmd) || '_so_gestao_ativa'
+                          AND permissive = 'RESTRICTIVE' AND roles = '{authenticated}'
+                          AND (cmd = 'INSERT' OR qual = 'gestao_ativa_no_cadastro()')
+                          AND (cmd = 'DELETE' OR with_check = 'gestao_ativa_no_cadastro()')) = 9,
+  '13. as três tabelas da nota têm as travas de criar, mudar e apagar, RESTRICTIVE, só para a gestão ativa no cadastro');
+ROLLBACK;
+
+-- 14. O token sem estabelecimento é recusado com a frase, antes de qualquer
+-- gravação (B-02). Antes, a mensalidade deixava passar (sem linha de
+-- assinatura, assinatura_ativa(NULL) é verdade), e quem recusava era a linha
+-- da chave sem estabelecimento (23502) ou a conferência do cadastro.
+BEGIN;
+SELECT teste.funcionarios202();
+SELECT teste.catalogo202();
+SELECT teste.como202('caixa', NULL, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.baixa202(20201, 1, 'b2020000-0000-0000-0000-000000000141')
+                        = '42501 Este acesso não tem estabelecimento. Saia e entre de novo para mexer no estoque.',
+  '14. a baixa com o token sem estabelecimento é recusada com a frase (antes, pela linha sem estabelecimento)');
+SELECT teste.conferir(teste.baixa_sub202(:SUB, 1, 'b2020000-0000-0000-0000-000000000142')
+                        = '42501 Este acesso não tem estabelecimento. Saia e entre de novo para mexer no estoque.',
+  '14. a do subproduto também');
+SELECT teste.como202('gerente', NULL, :GIL);
+SELECT teste.conferir(teste.entrada202(20201, 1, 'b2020000-0000-0000-0000-000000000143')
+                        = '42501 Este acesso não tem estabelecimento. Saia e entre de novo para mexer no estoque.',
+  '14. e a entrada');
+SELECT set_config('request.jwt.claims', json_build_object('sub', :CARLA, 'role', 'authenticated',
+                    'app_metadata', json_build_object('gastro_role', 'caixa', 'tenant_id', 'null'))::text, true);
+SELECT teste.conferir(teste.baixa202(20201, 1, 'b2020000-0000-0000-0000-000000000144')
+                        = '42501 Este acesso não tem estabelecimento. Saia e entre de novo para mexer no estoque.',
+  '14. e o token com o estabelecimento ilegível, que vale como sem estabelecimento');
+RESET ROLE;
+SELECT teste.conferir(teste.saldo202(20201) = 5 AND teste.saldo_sub202(:SUB) = 2
+                      AND NOT EXISTS (SELECT 1 FROM public.estoque_baixas_aplicadas WHERE op_id::text LIKE 'b2020000-0000-0000-0000-00000000014_'),
+  '14. nada mudou no saldo, e nenhuma chave ficou gravada');
+ROLLBACK;
+
+-- 15. O voltar atrás (A-1). O roteiro de antes (reaplicar a 20270412 e só
+-- depois trocar a chave) parava a baixa de todas as lojas no meio do caminho:
+-- com os corpos de antes e a chave nova, o ON CONFLICT (op_id) não tinha
+-- índice que casasse.
+BEGIN;
+SELECT teste.funcionarios202();
+SELECT teste.catalogo202();
+SELECT COALESCE(teste.recusa202(pg_read_file(:'raiz' || '/supabase/migrations/20270412_estoque_devolve_o_que_saiu.sql')), 'aplicada') AS antiga202 \gset
+SELECT teste.como202('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(:'antiga202' = 'aplicada'
+                      AND teste.baixa202(20201, 1, 'b2020000-0000-0000-0000-000000000151')
+                            LIKE '42P10 there is no unique or exclusion constraint matching the ON CONFLICT specification%',
+  '15. (o defeito) o voltar atrás de antes, que reaplicava a 20270412 com a chave nova, parava a baixa no meio do caminho');
+RESET ROLE;
+ROLLBACK;
+
+-- O roteiro novo desiste sem mudar nada com a mesma chave em dois
+-- estabelecimentos: a chave de antes é uma só para todos.
+BEGIN;
+SELECT teste.funcionarios202();
+SELECT teste.catalogo202();
+SELECT teste.como202('caixa', :B, :BIA); SET LOCAL ROLE authenticated;
+SELECT teste.baixa202(20291, 1, teste.chave202(:V15, 20201));
+SELECT teste.como202('caixa', :A, :CARLA);
+SELECT teste.baixa202(20201, 1, teste.chave202(:V15, 20201));
+RESET ROLE;
+SELECT teste.recusa202(teste.voltar202(:'raiz')) AS voltar202 \gset
+SELECT teste.conferir(:'voltar202' LIKE '23505 Nada mudou: 1 chave(s) de estoque_baixas_aplicadas estão em mais de um estabelecimento%',
+  '15. com a mesma chave em dois estabelecimentos, o voltar atrás desiste e diz por quê');
+SELECT teste.conferir(teste.chave_da_tabela202() = 'PRIMARY KEY (tenant_id, op_id), estabelecimento obrigatório'
+                      AND position('ON CONFLICT (tenant_id, op_id)' in teste.def202('public.baixar_estoque(bigint, numeric, uuid)')) > 0
+                      AND to_regclass('public.estoque_baixas_aplicadas_op_id_voltar') IS NULL,
+  '15. e nada muda: a chave, as funções e os índices ficam como estavam');
+ROLLBACK;
+
+-- O roteiro novo, numa execução só: confere, cria o índice da chave sozinha,
+-- reaplica os corpos de antes e troca a chave. Depois dele a baixa funciona.
+BEGIN;
+SELECT teste.funcionarios202();
+SELECT teste.catalogo202();
+SELECT teste.venda202(:V15, :A, '[{"product_id": 20201, "nome": "Coca 202", "qtd": 1}, {"product_id": 20202, "nome": "Molho 202", "qtd": 1}]');
+SELECT teste.como202('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.baixa202(20201, 1, teste.chave202(:V15, 20201));
+SELECT teste.como202('caixa', :B, :BIA);
+SELECT teste.baixa202(20291, 1, 'b2020000-0000-0000-0000-000000000152');
+RESET ROLE;
+SELECT COALESCE(teste.recusa202(teste.voltar202(:'raiz')), 'voltou') AS voltar202 \gset
+SELECT teste.conferir(:'voltar202' = 'voltou'
+                      AND teste.chave_da_tabela202() = 'PRIMARY KEY (op_id), estabelecimento obrigatório',
+  '15. o voltar atrás roda inteiro, numa execução só, e a chave volta a ser a da operação');
+SELECT teste.conferir((SELECT bool_and(position('ON CONFLICT (op_id)' in teste.def202(f)) > 0
+                                       AND position('ON CONFLICT (tenant_id, op_id)' in teste.def202(f)) = 0)
+                         FROM unnest(ARRAY['public.baixar_estoque(bigint, numeric, uuid)', 'public.baixar_estoque_subproduto(uuid, numeric, uuid)',
+                                           'public.entrada_estoque(bigint, numeric, uuid)', 'public.estoque_devolver_da_venda(text)']) AS f)
+                      AND position('gestao_ativa_no_cadastro' in teste.def202('public.entrada_estoque(bigint, numeric, uuid)')) = 0
+                      AND position('gestao_ativa_no_cadastro' in teste.def202('public.importar_nota_fiscal(jsonb, jsonb)')) = 0
+                      AND position('ORDER BY 1, x.n' in teste.def202('public.importar_nota_fiscal(jsonb, jsonb)')) = 0
+                      AND position('ORDER BY v_ids' in teste.def202('public.importar_estoque(jsonb)')) = 0
+                      AND NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND policyname LIKE '%\_so\_gestao\_ativa'
+                                         AND tablename IN ('notas_fiscais', 'notas_fiscais_itens', 'estoque_entradas'))
+                      AND to_regclass('public.estoque_baixas_aplicadas_op_id_voltar') IS NULL
+                      AND to_regclass('public.estoque_baixas_aplicadas_uma_devolucao_por_baixa') IS NOT NULL,
+  '15. as seis funções voltam ao corpo de antes, as travas das tabelas da nota saem, e o índice da chave sozinha vira a chave');
+SELECT teste.como202('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.baixa202(20202, 1, teste.chave202(:V15, 20202)) = '4'
+                      AND teste.baixa202(20202, 1, teste.chave202(:V15, 20202)) = '4',
+  '15. depois do voltar atrás a baixa funciona, e a repetida não desconta de novo');
+SELECT teste.conferir(teste.baixa202(20201, 1, teste.chave202(:V15, 20201)) = '4',
+  '15. a baixa gravada antes dele, com a chave por estabelecimento, continua valendo uma vez só');
+SELECT teste.conferir(teste.baixa202(20201, 1, 'b2020000-0000-0000-0000-000000000152')
+                        = '23505 A baixa do estoque foi recusada porque a identificação dela já é usada por outro estabelecimento.',
+  '15. e a recusa da chave de outro estabelecimento volta, como era antes da 20270512');
+CREATE TEMP TABLE r202_15 AS SELECT teste.cancela202(:V15, 'cliente desistiu', 'senha-do-gil-202') AS r;
+RESET ROLE;
+SELECT teste.conferir((SELECT r ->> 'cancelada' = 'true'
+                              AND (teste.item202(r, 'devolvido', 20201) ->> 'quantidade')::numeric = 1
+                              AND (teste.item202(r, 'devolvido', 20202) ->> 'quantidade')::numeric = 1 FROM r202_15)
+                      AND teste.saldo202(20201) = 5 AND teste.saldo202(20202) = 5 AND teste.saldo202(20291) = 6,
+  '15. e o cancelamento devolve a Coca e o Molho pelo corpo de antes');
+ROLLBACK;
