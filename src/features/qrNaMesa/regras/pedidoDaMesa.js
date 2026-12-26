@@ -1,0 +1,179 @@
+// O pedido que o cliente mandou pela página da mesa (rodada 320), do lado da equipe.
+//
+// Ele é um rascunho: nada foi para a cozinha. A equipe o põe no carrinho e lança pelo
+// caminho de sempre. O item do carrinho leva `pedidoDaMesa` com o id do pedido, e é essa
+// marca, na comanda gravada, que diz que ele foi anotado, no banco e aqui. Nada depende
+// de uma segunda chamada dar certo.
+import { isErroDeRede } from "@/lib/offline/rede";
+import { recusaDaMensalidade } from "@/features/caixa/regras/avisosDoCancelamento";
+import { montarItemCombo, montarItemProdutoEscolhas, itensQueVemNoCombo } from "@/features/cardapio/regras/combos";
+import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
+import { porQueSaiuDaVenda, produtoAcabadoNoCombo } from "@/features/cardapio/regras/acabou";
+import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
+import { fusoDoEstabelecimento } from "@/utils/datas";
+import { mesaNormalizada, mesmaMesa, rotuloDaMesa } from "./enderecoDaMesa";
+
+const FALHOU = "Não deu certo agora. Toque de novo.";
+const RECUSAS_NOSSAS = ["42501", "P0002", "22023"];
+const TECNICO = /permission denied|violates|policy|does not exist|syntax|null value/i;
+
+/** A linha de `pedidos_da_mesa` no formato do chamado: os dois moram na mesma faixa. */
+export function comoChamado(linha) {
+  return {
+    id: linha.id,
+    mesa: linha.mesa,
+    motivo: "pedido",
+    vez: linha.vez,
+    chamado_em: linha.enviado_em,
+    esperando_desde: linha.enviado_em,
+    atendido_em: linha.situacao === "aberto" ? null : linha.resolvido_em ?? linha.enviado_em,
+    itens: linha.itens ?? [],
+    pego_em: linha.pego_em ?? null,
+    pego_por: linha.pego_por ?? null,
+    pego_aparelho: linha.pego_aparelho ?? null,
+  };
+}
+
+/** "20:14", no fuso do estabelecimento. */
+export function horaDoSalao(iso) {
+  return new Intl.DateTimeFormat("pt-BR", { timeZone: fusoDoEstabelecimento(), hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+}
+
+/** Os pedidos cuja marca já está em alguma comanda da tela. */
+export function pedidosNasComandas(comandas) {
+  const ids = new Set();
+  for (const comanda of comandas ?? []) {
+    for (const item of Array.isArray(comanda.items) ? comanda.items : []) if (item?.pedidoDaMesa) ids.add(item.pedidoDaMesa);
+  }
+  return ids;
+}
+
+/** A comanda da tela onde o pedido já está, ou null. */
+export function comandaDoPedido(comandas, id) {
+  return (comandas ?? []).find((comanda) => pedidosNasComandas([comanda]).has(id)) ?? null;
+}
+
+/** Os pedidos da mesa que têm item no carrinho, por lançar. */
+export function pedidosNoCarrinho(itens) {
+  return [...new Set((itens ?? []).map((i) => i.pedidoDaMesa).filter(Boolean))];
+}
+
+/**
+ * O carrinho sem o que veio daquele pedido. `veio` são os itens como entraram, com a mesma
+ * `_key`: o toque na grade no mesmo produto soma na linha que veio da mesa, e o que passa
+ * do que o cliente pediu é da pessoa. Fica, sem a marca nem a observação dele.
+ */
+export function semOPedido(itens, id, veio = []) {
+  return itens.flatMap((item) => {
+    if (item.pedidoDaMesa !== id) return item;
+    const entrou = veio.find((v) => v._key === item._key);
+    const somado = entrou ? item.qty - entrou.qty : 0;
+    if (somado <= 0) return [];
+    const { pedidoDaMesa: _marca, obs, ...resto } = item;
+    const daPessoa = (obs ?? []).filter((o) => !(entrou.obs ?? []).includes(o));
+    return { ...resto, qty: somado, ...(daPessoa.length > 0 ? { obs: daPessoa } : {}) };
+  });
+}
+
+const comAMarca = (item, id, obs, qty) => ({ ...item, qty, ...(obs ? { obs: [obs] } : {}), pedidoDaMesa: id, _key: Date.now() + Math.random() });
+
+/** Por que o item que espera as escolhas não se vende mais, pelo catálogo de agora, ou "". */
+export function porQueForaDaVenda({ produto, combo }, products) {
+  if (combo) {
+    const acabado = produtoAcabadoNoCombo(combo, products);
+    return acabado ? porQueSaiuDaVenda(acabado) : "";
+  }
+  const atual = products.find((p) => p.id === produto.id);
+  return produtoVendavel(atual) ? "" : porQueSaiuDaVenda(atual ?? produto);
+}
+
+/** O item que esperava as escolhas, pronto para o carrinho. */
+export function itemEscolhido(id, porEscolher, escolhas, qtd) {
+  const { produto, combo, categoria, obs } = porEscolher;
+  const item = combo ? { ...montarItemCombo(combo, escolhas), category: categoria } : montarItemProdutoEscolhas(produto, escolhas);
+  return comAMarca(item, id, obs, qtd);
+}
+
+/**
+ * O pedido como itens de carrinho, do jeito que a grade da Frente de Caixa os põe: o
+ * preço é o do catálogo de agora, e o que na grade abre a janela de escolhas espera ela.
+ *
+ * `prontos` vão para o carrinho; `porEscolher` esperam a opção; `fora` saíram da venda
+ * depois que o cliente mandou, com a frase do porquê.
+ */
+export function montarItensDoPedido(pedido, { products, combos, gruposPorProduto }) {
+  const prontos = [];
+  const porEscolher = [];
+  const fora = [];
+  (pedido.itens ?? []).forEach((linha, n) => {
+    const { nome, qtd, obs } = linha;
+    const naoVende = (motivo) => fora.push({ nome, qtd, motivo });
+    const espera = (dados) => porEscolher.push({ chave: `${pedido.id}:${n}`, titulo: nome, qtd, obs, ...dados });
+    if (linha.combo_id) {
+      const combo = combos.find((c) => c.id === linha.combo_id);
+      const acabado = combo && produtoAcabadoNoCombo(combo, products);
+      if (!combo || acabado) { naoVende(acabado ? porQueSaiuDaVenda(acabado) : `${nome} não está mais à venda.`); return; }
+      const principal = products.find((p) => p.id === combo.item_principal_id);
+      if (combo.grupos?.length > 0) {
+        espera({ combo, categoria: principal?.category, grupos: combo.grupos, precoBase: Number(combo.preco_total) || 0, jaVemCom: itensQueVemNoCombo(combo, principal) });
+      } else {
+        prontos.push(comAMarca({ ...montarItemCombo(combo), category: principal?.category }, pedido.id, obs, qtd));
+      }
+      return;
+    }
+    const produto = products.find((p) => p.id === linha.produto_id);
+    if (!produtoVendavel(produto)) { naoVende(porQueSaiuDaVenda(produto ?? { name: nome })); return; }
+    const grupos = gruposPorProduto[produto.id] ?? [];
+    if (grupos.length > 0) espera({ produto, grupos, precoBase: Number(produto.price) || 0 });
+    else prontos.push(comAMarca(produto, pedido.id, obs, qtd));
+  });
+  return { prontos, porEscolher, fora };
+}
+
+const SAIU_DO_CAIXA = ["closed", "cancelada"];
+
+/**
+ * As comandas abertas desta mesa. `certa` é a única, quando não há dúvida de que é dela.
+ * `parecidas` são as outras mesas cadastradas que se leem igual ("5" e "05"), que o banco
+ * manda: a comanda escrita como uma delas é dela, e a "Mesa 5" não diz de qual das duas é.
+ */
+export function comandasParaOPedido(mesa, abertas, parecidas = []) {
+  const escrita = (c) => String(c.mesa ?? "").trim();
+  const daMesa = abertas.filter((c) => !SAIU_DO_CAIXA.includes(c.status) && c.created_by !== "delivery"
+    && mesmaMesa(c.mesa, mesa) && !parecidas.includes(escrita(c)));
+  const semDuvida = daMesa.length === 1 && (parecidas.length === 0 || escrita(daMesa[0]) === String(mesa).trim());
+  return { certa: semDuvida ? daMesa[0] : null, daMesa };
+}
+
+/** O número para a comanda nova: o da mesa, como no Mapa, se nenhuma aberta já o usa. */
+export function numeroSugerido(mesa, abertas) {
+  return abertas.some((c) => mesaNormalizada(c.comanda) === mesaNormalizada(mesa)) ? "" : String(mesa);
+}
+
+/** Por que este aparelho não pode pôr o pedido na comanda. Vazio quando pode. */
+export function porQueNaoPego({ resultado, comanda, pedido }) {
+  const qual = pedido.mesa ? `pedido da ${rotuloDaMesa(pedido.mesa)}` : "pedido da mesa";
+  switch (resultado) {
+    case "com_outro": return `${pedido.pego_por} acabou de pegar o ${qual}. Se em um minuto não estiver na comanda, toque de novo.`;
+    case "anotado": return `O ${qual} já está na ${comanda ? fmtComanda(comanda) : "comanda"}.`;
+    case "recusado": return `O ${qual} já foi encerrado sem lançar: a mesa espera alguém ir lá.`;
+    case "venceu": return `O ${qual} tem mais de duas horas. Confirme na mesa antes de lançar.`;
+    default: return "";
+  }
+}
+
+/** A recusa do banco como a tela mostra. */
+export function recusaDoPedido(error) {
+  if (isErroDeRede(error)) return "Sem internet, não dá para resolver o pedido da mesa. Confira a rede e toque de novo.";
+  if (recusaDaMensalidade(error)) {
+    return "O sistema está bloqueado pela mensalidade. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.";
+  }
+  const mensagem = String(error?.message ?? "");
+  // O banco confere quem resolve pela mesma função do pedido de conta.
+  if (mensagem === "Seu usuário não pode pedir a conta.") return "Seu usuário não pode resolver os pedidos das mesas.";
+  if (RECUSAS_NOSSAS.includes(error?.code) && mensagem && !TECNICO.test(mensagem)) return mensagem;
+  return FALHOU;
+}
+
+/** A recusa não tem explicação para a pessoa: é falha do sistema, e vai para o registro de erros. */
+export const pedidoSemExplicacao = (mensagem) => mensagem === FALHOU;

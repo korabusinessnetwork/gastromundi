@@ -162,6 +162,17 @@ export const MANUAIS = [
         ],
       },
       {
+        titulo: "Quando a mesa manda um pedido pelo celular",
+        passos: [
+          "Na aba “Comandas”, toque em “Ver pedido” na mesa que mandou. Nada foi para a cozinha ainda.",
+          "Toque em “Pôr na comanda”. O carrinho e os pedidos em espera precisam estar vazios: lance ou limpe o que está lá primeiro. Se a mesa não tem comanda, ou tem mais de uma, a tela pergunta em qual.",
+          "Na aba “Pedido”, escolha o que falta, como o sabor, confira o carrinho e toque em “Lançar pedido”.",
+          "Confira a comanda, que já vem preenchida, e toque em “Adicionar à Comanda” ou em “Criar e Lançar”. Só agora o pedido vai para a cozinha.",
+          "Não dá para atender? Toque em “Não vou lançar” e em “Sim, avisar a mesa”.",
+        ],
+        dica: "Se outro aparelho lançar o mesmo pedido, ele sai sozinho do seu carrinho, e a frase no alto diz em qual comanda ele está. Toque em “Entendi” quando ler.",
+      },
+      {
         titulo: "Excluir um item",
         passos: [
           "No detalhe da comanda, toque na lixeira do item.",

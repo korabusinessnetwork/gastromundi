@@ -278,7 +278,7 @@ export function cmvAcimaDoEsperado(products, fichasTecnicas, cmvMaximo = CMV_MAX
     const custo = custoDaFicha(fichas.get(p.id));
     if (custo == null) { semFicha += 1; continue; }
     const cmv = (custo / preco) * 100;
-    if (cmv > limite) {
+    if (cmv > limite + 1e-6) { // a folga é do ponto flutuante: 0,55 de R$ 5,00 dá 11,000000000000002
       acima.push({ id: p.id, nome: p.name, preco, custo: Math.round(custo * 100) / 100, cmv: Math.round(cmv * 10) / 10, markup: Math.round((preco / custo) * 100) / 100 });
     }
   }

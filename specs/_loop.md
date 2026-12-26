@@ -1,3 +1,47 @@
+## Merge das rodadas 320 a 323, migrations 20270501 e 20270502 e Kora Printer 1.8.0 em produção, 2026-12-26
+- Pedido do dono: "Sim" ao PR, à publicação do sistema e do Kora Printer 1.8.0, às consultas só de leitura e às duas migrations.
+- Antes do PR, a main tinha ganhado o PR #340 (303 arquivos). Junção eae1b574: o pedido da mesa passou a caber no "Lançar e sair" do Voltar
+  e do Sair, no computador e no celular; débitos renumerados (TD097 a TD101), e a seção das pendências virou AI. O roteiro de cenários
+  segue a ordem da main, que é a da produção, com as duas migrations no fim.
+- Verificação: lint e build limpos; 830 arquivos e 13.791 testes no CI do PR; 3.760 conferências de banco, 0 falhas. Um cenário de impasse
+  (174, item 16) caiu com a suíte rodando ao mesmo tempo e passou sozinho: ele depende de tempo, e não deve dividir a máquina.
+- PR #346 mesclado por avanço rápido (69e59c56); deploy 8867417705 com sucesso antes das migrations.
+- Antes, só lendo: vigia sem diferença, as funções recriadas iguais às da última definição, 0 consultas longas, ninguém da gestão deixaria
+  de gravar a configuração do delivery, nenhum pedido agendado em aberto, nenhuma das 2 lojas no horário automático.
+- 20270501 e 20270502 aplicadas de primeira, cada uma numa transação. Depois: as 29 funções iguais às das migrations, uma versão de cada;
+  RLS ligada; o visitante alcança só mesa_publica, mesa_situacao, mesa_chamar, mesa_pedir e mesa_meus_pedidos, e lê zero linhas de
+  config_delivery; as três travas novas no lugar; tudo desligado; vigia sem diferença.
+- Kora Printer 1.8.0 publicado pelo Actions, e o versao.json aponta para ele: o programa instalado passa a oferecer a atualização.
+- Falta: regerar os tipos (`npm run tipos:banco`), atualizar o programa em cada caixa e testar o Pix no papel com o aplicativo do banco.
+
+## Rodadas 320 a 323, em paralelo: pedido pela mesa, dias fechados, preço sugerido e Pix na conta impressa, 2026-12-25
+- Pedido do dono: "Pode começar as próximas features em paralelo". Construir e testar, sem publicar. Nada em produção.
+- 320: migration 20270501, cenário 190, specs/pedido-da-mesa.md. O cliente manda, a equipe confere e lança. Dois ajustes.
+- 321: migration 20270502, cenário 191, specs/dias-fechados-e-limite-por-horario.md. Três ajustes. Fecha config_delivery na TD072.
+- 322: sem migration, specs/preco-de-venda-sugerido.md. 323: sem migration, specs/pix-na-conta-impressa.md, depende do Kora Printer 1.8.0
+  na impressora térmica.
+- Nasceram como 310 a 313 e trocaram de número: outra sessão tinha ficado com 310 a 319.
+- O limite de uso parou os fluxos três vezes; os parciais foram guardados em commit e os fluxos voltaram do ponto em que pararam.
+- Na integração, com teste visto falhando antes: a releitura dos produtos que não era tentada de novo; o registro de preço que afirmava
+  autoria sem saber; a conta que não saía quando a resposta guardada do Kora Printer vencia; o mesmo pedido da mesa gravado duas vezes
+  numa comanda nova; o lançamento feito por uma tela que já não existia; o aviso que sumia antes de alguém ler; e a sacola do cliente que
+  soltava o número do envio na recusa.
+- A leitura independente dos acertos achou três importantes que os testes não viam: a barra do carrinho empurrada para fora da tela do
+  celular, o aviso fora da vista com a lista rolada e o lançamento perdido calado pelo menu da Frente de Caixa. Peça nova na tela do
+  celular pede medida no Chromium, com a lista rolada e com o carrinho cheio.
+- Verificação com tudo junto: lint e build limpos; 3.568 conferências de banco, 0 falhas; suíte com 763 arquivos e 12.804 testes, em que só
+  um falhou, por esperar a frase antiga do registro de preço: corrigido e repetido com os 63 da pasta dele.
+- Um teste da 323 passava sem provar nada: a espera montada antes de abrir a tela era gasta pela leitura da abertura. Montar a espera
+  depois de abrir, e conferir que nada saiu antes de soltar.
+
+## Rodadas 300 e 301 publicadas e as duas migrations em produção, 2026-12-25
+- PR #341 mesclado na main (13a69ff8) depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então foram
+  aplicadas a 20270420 e a 20270421, cada uma em transação única, de primeira, sem consulta longa no caminho.
+- Antes: vigia sem diferença; as sete funções que as migrations recriam iguais às da última versão; nada novo já existente; 6 mesas em
+  2 lojas, todas com gestão ativa, e ninguém ficaria sem mexer nelas; as 2 lojas já abriram o caixa alguma vez.
+- Depois: as funções das duas iguais às das migrations, com uma versão de cada; as quatro tabelas novas com RLS, sem gravação para quem
+  está logado e sem nada para o visitante, que alcança só mesa_publica, mesa_situacao e mesa_chamar; as três travas em mesas; as duas
+  novidades desligadas nas duas lojas; vigia sem diferença.
 ## Merge do PR #340 e migrations 20270413, 20270430 e 20270412 aplicadas em produção, 2026-12-26
 - Pedido do dono: "Go ahead" para mesclar o PR #340 e aplicar a 20270413 e a 20270430 logo depois, deixando a 20270412
   para depois do fechamento; depois, "You can" para a 20270412.

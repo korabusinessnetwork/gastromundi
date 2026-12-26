@@ -1,0 +1,94 @@
+/* Preço sugerido pelo custo dos ingredientes: na Ficha Técnica e no cadastro do
+   produto (rodada 322). */
+.preco-ficha {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+}
+
+.preco-ficha p { margin: 0; }
+
+/* No cadastro, logo abaixo do campo do preço. */
+.produtos-view__preco-wrap + .preco-ficha { margin-top: 10px; }
+
+.preco-ficha__titulo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.preco-ficha__valores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.preco-ficha__valores > div { display: flex; gap: 6px; }
+.preco-ficha__valores dt { color: var(--gm-muted); }
+.preco-ficha__valores dd { margin: 0; font-weight: 700; }
+
+.preco-ficha__frase { font-weight: 600; }
+.preco-ficha__frase--passou { color: var(--gm-red); }
+.preco-ficha__alerta { color: var(--gm-warn); }
+
+.preco-ficha__nota {
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+/* A resposta: é o que a pessoa veio buscar, então é o maior do quadro. */
+.preco-ficha__sugestao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--gm-green) 30%, transparent);
+  background: color-mix(in srgb, var(--gm-green) 8%, transparent);
+}
+
+.preco-ficha__sugestao > div {
+  display: flex;
+  flex-direction: column;
+  font-variant-numeric: tabular-nums;
+}
+
+.preco-ficha__rotulo { font-size: var(--fs-sm); line-height: var(--lh-sm); }
+
+.preco-ficha__valor {
+  font-size: var(--fs-2xl);
+  line-height: var(--lh-2xl);
+}
+
+.preco-ficha__botao {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.preco-ficha__botao--usar {
+  align-self: center;
+  border-color: var(--gm-accent);
+  background: var(--gm-accent);
+  color: #fff;
+}

@@ -1,5 +1,6 @@
 import { colunasEscpos } from "../largura";
-import { formatarComprovanteEscpos, formatarViaProducaoEscpos, formatarComprovanteCaixaEscpos } from "../escposFormatador";
+import { formatarViaProducaoEscpos, formatarComprovanteCaixaEscpos, montarPapelEscpos } from "../escposFormatador";
+import { resultadoDoQrCode } from "../pixNaConta";
 import { enviarImpressaoPonte } from "@/features/ponte/dados/ponte";
 
 /**
@@ -23,10 +24,11 @@ import { enviarImpressaoPonte } from "@/features/ponte/dados/ponte";
 
 const AVISO_SEM_IMPRESSORA = "Escolha a impressora em Configurações → Impressão.";
 
-function linhasDocumento(documento, colunas) {
-  if (documento?.tipo === "via_producao") return formatarViaProducaoEscpos(documento, colunas);
-  if (documento?.tipo === "comprovante_caixa") return formatarComprovanteCaixaEscpos(documento, colunas);
-  return formatarComprovanteEscpos(documento, colunas);
+function papelDocumento(documento, colunas) {
+  if (documento?.tipo === "via_producao") return { linhas: formatarViaProducaoEscpos(documento, colunas) };
+  if (documento?.tipo === "comprovante_caixa") return { linhas: formatarComprovanteCaixaEscpos(documento, colunas) };
+  const { linhas, qrCode } = montarPapelEscpos(documento, colunas);
+  return qrCode ? { linhas, qrCode } : { linhas };
 }
 
 // Destino incompleto (tipo windows sem nome, rede sem host) é tão
@@ -44,7 +46,7 @@ function destinoValido(impressora) {
 /**
  * @param {object} documento - retorno de montarComprovantePagamento/montarCupomPreNota/montarViaProducao
  * @param {object} perfil - perfilImpressora (precisa de driver="escpos-ponte" + impressora)
- * @returns {Promise<{error: {message: string}|null}>}
+ * @returns {Promise<{error: {message: string}|null, qrCode?: string}>} `qrCode`: ver resultadoDoQrCode
  */
 export async function imprimir(documento, perfil) {
   try {
@@ -61,9 +63,9 @@ export async function imprimir(documento, perfil) {
     // pra estabelecimento, é a largura do papel.
     const colunas = colunasEscpos(perfil?.larguraMm);
 
-    const { error } = await enviarImpressaoPonte({
+    const { data, error } = await enviarImpressaoPonte({
       destino: perfil.impressora,
-      linhas: linhasDocumento(documento, colunas),
+      ...papelDocumento(documento, colunas),
       cortaPapel: perfil?.cortaPapel !== false,
       copias: Number(perfil?.copias) > 0 ? Number(perfil.copias) : 1,
       // Id da ação que pediu a impressão, montado em impressao/despacho.js
@@ -74,7 +76,7 @@ export async function imprimir(documento, perfil) {
       id: perfil?.idImpressao,
     });
     if (error) return { error: { message: error.message ?? "Falha ao enviar a impressão para a Ponte KORA." } };
-    return { error: null };
+    return { error: null, qrCode: resultadoDoQrCode(documento, data) };
   } catch (err) {
     return { error: { message: err?.message ?? "Falha ao imprimir na impressora térmica." } };
   }

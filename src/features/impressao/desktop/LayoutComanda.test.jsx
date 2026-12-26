@@ -297,3 +297,22 @@ describe("erro de leitura", () => {
     expect(document.querySelector(".layout-comanda__preview-iframe")).not.toBeInTheDocument();
   });
 });
+
+// Rodada 323: com o QR Code do Pix ligado na conta, a prévia mostra o papel com ele.
+describe("LayoutComanda, o QR Code do Pix na conta", () => {
+  it("ligado: aparece abaixo do TOTAL, nas duas saídas, e não é um Pix de verdade", async () => {
+    const user = userEvent.setup();
+    banco.t1.config_impressao = { ...CONFIG_BASE, pixNaConta: true };
+    await abrirEditor();
+    await waitFor(() => expect(papel()).toContain("Pague com Pix"));
+    expect(papel()).toMatch(/TOTAL[\s\S]*Pague com Pix[\s\S]*Obrigado pela preferência!/);
+    expect(decodeURIComponent(papel().match(/charset=utf-8,([^"]+)/)[1])).not.toContain("br.gov.bcb.pix");
+    await user.click(screen.getByRole("button", { name: "Na térmica" }));
+    expect(document.querySelector("pre").textContent).toMatch(/TOTAL[\s\S]*Pague com Pix[\s\S]*\[QR Code do Pix\][\s\S]*Recebe: Restaurante Exemplo/);
+  });
+
+  it("desligado, a prévia é a de sempre", async () => {
+    await abrirEditor();
+    expect(papel()).not.toMatch(/Pague com Pix/);
+  });
+});

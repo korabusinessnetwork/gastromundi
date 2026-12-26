@@ -5,6 +5,10 @@ import { MemoryRouter } from "react-router-dom";
 
 let estado;
 vi.mock("@/features/dashboard/hooks/useDashboard", () => ({ useDashboard: () => estado }));
+// A sugestão e a mudança do preço têm o teste delas (CmvAcimaModal.test.jsx).
+vi.mock("@/features/dashboard/hooks/useProdutosAcimaDoMaximo", () => ({
+  useProdutosAcimaDoMaximo: (cmv) => ({ ...cmv, itens: cmv.acima, estado: "ok", base: null, podeMudar: false, mudandoId: null, recado: null, mudarLimite: vi.fn() }),
+}));
 let pendencias = [];
 vi.mock("@/features/configuracoes/hooks/usePendenciasDeConfiguracao", () => ({
   usePendenciasDeConfiguracao: () => ({ ve: true, pendencias }),
@@ -96,8 +100,7 @@ describe("DashboardView", () => {
     fireEvent.click(screen.getByRole("button", { name: /1 produto com custo acima de 35% do preço/ }));
     const janela = screen.getByRole("dialog");
     expect(janela.textContent).toContain("Latte gelado");
-    expect(janela.textContent).toContain("50%");
-    expect(janela.textContent).toContain("2,00x");
+    expect(janela.textContent).toContain("De cada R$ 10,00, R$ 5,00 vão em ingrediente.");
     expect(janela.textContent).toContain("3 produtos à venda estão sem ficha técnica");
     fireEvent.click(screen.getByRole("button", { name: "Mudar o custo máximo" }));
     fireEvent.change(screen.getByLabelText("Custo máximo (% do preço)"), { target: { value: "40" } });

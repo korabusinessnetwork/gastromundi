@@ -252,6 +252,7 @@ const A_TELA_DA_MAIN_MOSTRA = [
   ["relatorios-falta-configurar", "features/configuracoes/desktop/ParabensPrimeiraVenda.jsx", ["Parabéns pela primeira venda!"]],
   ["configuracoes-formas-de-pagamento", "features/pdv/pix/CadastroChavePix.jsx",
     ["Pix com QR Code", "Cadastrar chave Pix", "Salvar chave Pix", "Testar QR Code", "Trocar chave"]],
+  ["configuracoes-formas-de-pagamento", "features/pdv/pix/QrNaConta.jsx", ["Imprimir o QR Code do Pix na conta", "Ver como fica"]],
   ["celular-vender-no-balcao", "pages/mobile/modulos/pdv/PdvModulo.jsx", ["Recebi o Pix de"]],
   ["celular-vender-no-balcao", "features/pdv/pix/QrPix.jsx", ["Copiar código"]],
   ["celular-sem-internet-ou-caixa-fechado", "pages/MobilePage.jsx", ["Sem internet, lançar pelo Wi-Fi do caixa"]],

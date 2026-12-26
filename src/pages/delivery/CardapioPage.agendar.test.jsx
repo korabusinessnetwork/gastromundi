@@ -172,7 +172,7 @@ describe("agendar com a loja fechada", () => {
     await act(async () => {});
     expect(enviado().agendar_para).toEqual({ dia: "2027-04-21", hora: "11:30" });
 
-    expect(screen.getByText("Pedido agendado!")).toBeInTheDocument();
+    expect(await screen.findByText("Pedido agendado!")).toBeInTheDocument();
     expect(screen.getByText("amanhã, 11:30")).toBeInTheDocument();
     expect(screen.queryByText(/preparo em/)).toBeNull();
     // Ainda não comeu: não é hora de avaliar.
@@ -213,7 +213,7 @@ describe("o cliente já tem três pedidos agendados", () => {
     await tocar(user, /Agendar para amanhã, 11:30/);
     await act(async () => {});
     expect(enviado().agendar_para).toEqual({ dia: "2027-04-21", hora: "11:30" });
-    expect(screen.getByText("Pedido agendado!")).toBeInTheDocument();
+    expect(await screen.findByText("Pedido agendado!")).toBeInTheDocument();
   });
 });
 
@@ -393,5 +393,96 @@ describe("o horário escolhido deixa de valer", () => {
     expect(screen.queryByRole("button", { name: /Escolher/ })).toBeNull();
     expect(botao(/Confirmar pedido/)).toBeDisabled();
     expect(naSacola()).toBe(1);
+  });
+});
+
+// Rodada 321: a loja aceita um número de pedidos por horário.
+describe("o horário lota", () => {
+  const LOTOU = { data: null, error: { code: "GMV02", details: "lotado", message: "Esse horário acabou de lotar. Escolha outro horário para agendar." } };
+  const cheio = (janelas, lotados) => ({ ...FECHADA, abertura: { ...ABERTURA, janelas, lotados } });
+  /** Amanhã às 11:30 encheu; às 12:00 ainda cabe. */
+  const SO_MEIO_DIA = cheio([JANELAS[0], { dia: "2027-04-21", horas: ["12:00"] }, JANELAS[2]], [{ dia: "2027-04-21", horas: ["11:30"] }]);
+
+  it("outro cliente pegou a última vaga: diz o que houve, com a sacola inteira, e deixa escolher outro", async () => {
+    comCardapio(AGENDA);
+    const user = await abrir();
+    await passarPelaEntrega(user);
+    await escolher(user, "Amanhã", "11:30");
+    await tocar(user, "Dinheiro");
+    m.enviar.mockResolvedValueOnce(LOTOU);
+    comCardapio(SO_MEIO_DIA);
+    await tocar(user, /Agendar para amanhã, 11:30/);
+    await act(async () => {});
+
+    expect(screen.getByRole("alert")).toHaveTextContent("O horário que você escolheu, amanhã, 11:30, acabou de lotar. Sua sacola continua como estava.");
+    expect(naSacola()).toBe(1);
+    expect(screen.queryByRole("button", { name: /Agendar para|Confirmar pedido/ })).toBeNull();
+    await tocar(user, "Escolher outro horário");
+    // Abre no dia que ele queria, com o cheio à vista.
+    expect(botao("Amanhã")).toHaveAttribute("aria-pressed", "true");
+    expect(botao("11:30 lotado")).toBeDisabled();
+    await tocar(user, "12:00");
+    await tocar(user, "Seguir com amanhã, 12:00");
+    await tocar(user, /Agendar para amanhã, 12:00/);
+    expect(enviado().agendar_para).toEqual({ dia: "2027-04-21", hora: "12:00" });
+    expect(await screen.findByText("Pedido agendado!")).toBeInTheDocument();
+  });
+
+  it("lotou enquanto ele preenchia o pagamento: a tela diz antes de mandar", async () => {
+    comCardapio(AGENDA);
+    const user = await abrir();
+    await passarPelaEntrega(user);
+    await escolher(user, "Amanhã", "11:30");
+    await tocar(user, "Dinheiro");
+    await relerCardapio(SO_MEIO_DIA);
+    expect(screen.getByRole("alert")).toHaveTextContent(/amanhã, 11:30, acabou de lotar/);
+    expect(m.enviar).not.toHaveBeenCalled();
+  });
+
+  it("lotou o último: diz que não há outro, e quando abre, sem oferecer uma lista vazia", async () => {
+    comCardapio(AGENDA);
+    const user = await abrir();
+    await passarPelaEntrega(user);
+    await escolher(user, "Amanhã", "11:30");
+    await tocar(user, "Dinheiro");
+    m.enviar.mockResolvedValueOnce(LOTOU);
+    comCardapio(cheio(null, JANELAS));
+    await tocar(user, /Agendar para amanhã, 11:30/);
+    await act(async () => {});
+    expect(screen.getByRole("alert")).toHaveTextContent(/acabou de lotar\. .*Não há outro horário para agendar agora\. Abre hoje às 18:00\./);
+    expect(screen.queryByRole("button", { name: /Escolher/ })).toBeNull();
+    expect(botao(/Confirmar pedido/)).toBeDisabled();
+    expect(naSacola()).toBe(1);
+  });
+
+  it("lotou com a loja já aberta: ele decide se quer para agora", async () => {
+    comCardapio(AGENDA);
+    const user = await abrir();
+    await passarPelaEntrega(user);
+    await escolher(user, "Hoje", "18:30");
+    await tocar(user, "Dinheiro");
+    m.enviar.mockResolvedValueOnce(LOTOU);
+    comCardapio(ABERTA);
+    await tocar(user, /Agendar para hoje, 18:30/);
+    await act(async () => {});
+    expect(screen.getByRole("alert")).toHaveTextContent(/acabou de lotar\. .*O estabelecimento está aberto agora\./);
+    await tocar(user, "Quero para agora");
+    await tocar(user, /Confirmar pedido/);
+    expect(enviado()).not.toHaveProperty("agendar_para");
+  });
+
+  it("chegou com tudo lotado: o cardápio diz isso e quando abre, e não convida a agendar", async () => {
+    comCardapio(cheio(null, JANELAS));
+    await abrir();
+    expect(screen.getByText(/está fechado agora\. Abre hoje às 18:00\. Os horários para agendar estão todos lotados\. Você pode ver o cardápio e pedir quando ele abrir\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ver a sacola" })).toBeNull();
+  });
+});
+
+describe("férias marcadas", () => {
+  it("diz a data da volta, com o ano que vem ou não", async () => {
+    comCardapio({ ...FECHADA, abertura: { hoje: "2027-04-20", dia: "2027-05-14", hora: "18:00", janelas: null } });
+    await abrir();
+    expect(screen.getByText("Fechado. Abre sexta, 14/05, às 18:00")).toBeInTheDocument();
   });
 });

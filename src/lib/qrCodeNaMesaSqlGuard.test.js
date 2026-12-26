@@ -14,6 +14,8 @@ const SQL = ler(`${NOME}.sql`);
 const DAQUI_EM_DIANTE = migracoes().filter((f) => f >= `${NOME}.sql`).map(ler).join("\n");
 const TABELAS = ["mesa_qr_config", "mesa_qr_codigos", "mesa_qr_origens", "chamados_da_mesa"];
 const DO_VISITANTE = ["mesa_publica", "mesa_situacao", "mesa_chamar"];
+// O pedido pela mesa (20270501) abriu mais duas; a guarda delas é a pedidoDaMesaSqlGuard.
+const DO_PEDIDO = ["mesa_pedir", "mesa_meus_pedidos"];
 
 /** O corpo da função na ÚLTIMA migration que a define. */
 function corpoVigente(nome) {
@@ -56,11 +58,12 @@ describe("as tabelas", () => {
 });
 
 describe("o que fica aberto para o visitante", () => {
-  it("são só as três funções da página, e a página só chama as três", () => {
+  it("são só as três funções da página e as duas do pedido, e a página só chama essas", () => {
     const abertas = [...DAQUI_EM_DIANTE.matchAll(/GRANT EXECUTE ON FUNCTION public\.(\w+)\([^)]*\) TO ([^;]*\banon\b[^;]*);/g)].map((m) => m[1]);
-    expect(abertas.filter((f) => /mesa|qr|chamado|conta/.test(f))).toEqual(DO_VISITANTE);
+    // mesa_publica é recriada na 20270501, com a mesma permissão.
+    expect([...new Set(abertas.filter((f) => /mesa|qr|chamado|conta/.test(f)))]).toEqual([...DO_VISITANTE, ...DO_PEDIDO]);
     const dados = readFileSync(join(__dirname, "../features/qrNaMesa/dados/mesaPublica.js"), "utf8");
-    expect([...dados.matchAll(/chamarFuncao\("(\w+)"/g)].map((m) => m[1])).toEqual(DO_VISITANTE);
+    expect([...dados.matchAll(/chamarFuncao\("(\w+)"/g)].map((m) => m[1])).toEqual([...DO_VISITANTE, ...DO_PEDIDO]);
     expect(dados).not.toMatch(/\.from\(/);
   });
 
@@ -98,16 +101,19 @@ describe("o que fica aberto para o visitante", () => {
       const partes = corpo.split("jsonb_build_object(").slice(1);
       return [...new Set(partes.flatMap((p) => [...p.slice(0, p.search(/ORDER BY|\bFROM\b|;/)).matchAll(/'(\w+)',\s/g)].map((m) => m[1])))];
     };
-    expect(chaves("cardapio_do_salao")).toEqual(["nome", "preco", "categoria", "foto_url", "descricao", "acabou", "inclui", "qtd"]);
+    expect(chaves("cardapio_do_salao")).toEqual(["nome", "preco", "categoria", "foto_url", "descricao", "acabou", "inclui"]);
+    expect(chaves("itens_do_salao")).toEqual(["nome", "qtd"]); // o que vem no combo
     expect(chaves("mesa_publica")).toEqual(["nome", "tema", "mesa", "itens", "situacao"]);
     expect(chaves("situacao_da_mesa")).toEqual(["estado", "hora", "de_novo_em", "atendendo"]);
     expect(chaves("mesa_chamar").sort()).toEqual(["avisado", "muitos", "resultado", "sem_pedido", "situacao"]);
     expect(chaves("mesa_situacao")).toEqual([]);
-    expect(corpoVigente("cardapio_do_salao")).not.toMatch(/public\.estoque|unidades_compra|codigo_barras|preco_customizado|custo/);
+    for (const nome of ["cardapio_do_salao", "itens_do_salao"]) expect(corpoVigente(nome)).not.toMatch(/public\.estoque|unidades_compra|codigo_barras|preco_customizado|custo/);
   });
 
   it("o cardápio é o do salão: ligado, com preço, fora das internas e nas categorias escolhidas", () => {
-    const corpo = corpoVigente("cardapio_do_salao");
+    // Desde a 20270501 o corpo mora em itens_do_salao, de onde o cardápio lê.
+    const corpo = corpoVigente("itens_do_salao");
+    expect(corpoVigente("cardapio_do_salao")).toMatch(/FROM public\.itens_do_salao\(p_tenant, p_categorias\) i;/);
     expect(corpo).toMatch(/AND p\.active\s+AND p\.price > 0\s+AND NOT public\.categoria_interna\(p\.category\)/);
     expect(corpo).toMatch(/WHERE p_categorias IS NULL OR i\.categoria = ANY \(p_categorias\)/);
     expect(corpoVigente("mesa_publica")).toMatch(/public\.cardapio_do_salao\(m\.tenant_id, c\.categorias\)/);

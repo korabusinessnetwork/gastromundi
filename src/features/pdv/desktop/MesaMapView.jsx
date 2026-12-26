@@ -208,7 +208,7 @@ function CardMesa({ mesa, abertas, contas, chamados, onClick }) {
       <span className="card-mesa__numero">{mesa.numero}</span>
       {/* A mesa com os dois pedidos mostra os dois; livre ou aberta sai para caber. "Pediu
           a conta de novo" não cabe no cartão, e fica na faixa e no nome dele. */}
-      {chamado && <span className="card-mesa__status">{chamado.motivo === "conta" ? "Pede a conta" : oQueAMesaPede(chamado)}</span>}
+      {chamado && <span className="card-mesa__status">{{ conta: "Pede a conta", pedido: "Fez pedido" }[chamado.motivo] ?? oQueAMesaPede(chamado)}</span>}
       {(pediuConta || !chamado) && <span className="card-mesa__status">{rotulo}</span>}
       {total > 0 && (
         <span className="card-mesa__valor">{formatarReais(total)}</span>

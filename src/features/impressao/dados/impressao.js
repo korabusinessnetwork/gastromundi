@@ -90,6 +90,10 @@ export const CONFIG_IMPRESSAO_PADRAO = {
   // extrato não quer gastar bobina em toda venda. Os botões manuais
   // "Comprovante" e "Pré-nota" do checkout continuam existindo dos dois jeitos.
   imprimirContaNoCheckout: false,
+  // O QR Code do Pix na conta que vai para a mesa (rodada 323). DESLIGADO por
+  // padrão: muda o papel de quem já usa, e quem liga é o dono, junto da chave
+  // Pix (Configurações, Meios de Pagamento).
+  pixNaConta: false,
   perfilImpressora: PERFIL_IMPRESSORA_PADRAO,
   // Layout da comanda montado pelo dono (blocos: ordem, o que aparece,
   // alinhamento, texto livre) — ver `impressao/layoutComanda.js`. Vazio
@@ -197,6 +201,7 @@ function mesclarConfigImpressao(valor) {
     // Espelho invertido da chave acima: esta nasce DESLIGADA, então só
     // `true` explícito liga. Instalação antiga não imprime conta sozinha.
     imprimirContaNoCheckout: valor?.imprimirContaNoCheckout === true,
+    pixNaConta: valor?.pixNaConta === true,
     perfilImpressora,
     // Quem já usava o sistema tem `pontosImpressao` ausente/vazio: a
     // normalização sintetiza o ponto padrão a partir da impressora do
@@ -392,10 +397,14 @@ export function montarComprovantePagamento({ venda, tenant, configImpressao } = 
  * quando o add-on fiscal (F019) entrar: `dadosFiscais` fica pronto
  * para receber número/QR/autorização sem mudar o resto do template.
  *
- * @param {{venda: object, tenant?: object, configImpressao?: object}} params
+ * `pix` é o QR Code desta conta (rodada 323): o código já montado por
+ * montarCodigoPix, o valor dele e o nome de quem recebe. Só a conta de antes de
+ * pagar o leva, e quem manda decide se ele cabe (src/features/pdv/pix/usePixNaConta.js).
+ *
+ * @param {{venda: object, tenant?: object, configImpressao?: object, pix?: {codigo: string, valor: number, nome: string}|null}} params
  * @returns {object}
  */
-export function montarCupomPreNota({ venda, tenant, configImpressao } = {}) {
+export function montarCupomPreNota({ venda, tenant, configImpressao, pix } = {}) {
   const base = montarComprovantePagamento({ venda, tenant, configImpressao });
   return {
     ...base,
@@ -403,6 +412,7 @@ export function montarCupomPreNota({ venda, tenant, configImpressao } = {}) {
     naoFiscal: true,
     avisoNaoFiscal: "Documento sem valor fiscal, não substitui a nota fiscal.",
     dadosFiscais: null,
+    ...(pix ? { pix } : {}),
   };
 }
 

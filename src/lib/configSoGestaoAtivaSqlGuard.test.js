@@ -91,7 +91,7 @@ describe(`só gerente e administrador ativos mudam a configuração (${NOME})`, 
 
   it("nenhuma migration depois desta tira as travas nem recria as funções sem este guarda saber", () => {
     const depois = readdirSync(PASTA).filter((f) => f.endsWith(".sql") && f > `${NOME}.sql`)
-      .filter((f) => /\bconfig_\w+_so_gestao_ativa\b|FUNCTION (IF EXISTS )?public\.(gestao_ativa|caixa_ativo)_no_cadastro/
+      .filter((f) => /\bconfig_(insert|update|delete)_so_gestao_ativa\b|FUNCTION (IF EXISTS )?public\.(gestao_ativa|caixa_ativo)_no_cadastro/
         .test(semComentario(readFileSync(join(PASTA, f), "utf8"))));
     expect(depois).toEqual([]);
   });

@@ -9,7 +9,7 @@
 
 import { montarViaProducao } from "./viaProducao";
 import { normalizarPontos, agruparItensPorPonto, pontoDoItem } from "./pontos";
-import { formatarViaProducaoEscpos, formatarComprovanteEscpos, formatarComprovanteCaixaEscpos } from "./escposFormatador";
+import { formatarViaProducaoEscpos, formatarComprovanteCaixaEscpos, montarPapelEscpos } from "./escposFormatador";
 import { layoutComandaDeConfig, normalizarLayoutComanda, LAYOUT_COMANDA_PADRAO, TIPOS_BLOCO } from "./layoutComanda";
 
 // O Kora Printer usa estes para a tela de layout.
@@ -102,14 +102,20 @@ export function configParaKoraPrinter(config) {
 }
 
 /**
- * Linhas de um papel que não é de produção (cupom, pré-nota, comprovante de
- * pagamento, comprovante de caixa), com o layout da configuração do Kora
- * Printer. O `documento` é o que o sistema já monta (montarComprovantePagamento,
+ * Um papel que não é de produção (cupom, pré-nota, comprovante de pagamento,
+ * comprovante de caixa), com o layout da configuração do Kora Printer. O
+ * `documento` é o que o sistema já monta (montarComprovantePagamento,
  * montarCupomPreNota...); o layout que vier nele é trocado pelo do Kora Printer.
+ *
+ * @returns {{linhas: string[], qrCode: object|null}} `qrCode` só na conta com
+ *   Pix (ver montarPapelEscpos)
  */
-export function linhasDoPapel(documento, config) {
+export function papelDoDocumento(documento, config) {
   const colunas = colunasEscpos(config?.perfilImpressora?.larguraMm);
-  if (documento?.tipo === "via_producao") return formatarViaProducaoEscpos(documento, colunas);
-  if (documento?.tipo === "comprovante_caixa") return formatarComprovanteCaixaEscpos(documento, colunas);
-  return formatarComprovanteEscpos({ ...documento, layout: layoutComandaDeConfig(config) }, colunas);
+  if (documento?.tipo === "via_producao") return { linhas: formatarViaProducaoEscpos(documento, colunas), qrCode: null };
+  if (documento?.tipo === "comprovante_caixa") return { linhas: formatarComprovanteCaixaEscpos(documento, colunas), qrCode: null };
+  return montarPapelEscpos({ ...documento, layout: layoutComandaDeConfig(config) }, colunas);
 }
+
+/** Só as linhas do papel (ver papelDoDocumento). */
+export const linhasDoPapel = (documento, config) => papelDoDocumento(documento, config).linhas;

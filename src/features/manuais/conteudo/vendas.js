@@ -168,7 +168,10 @@ export const MANUAIS = [
         titulo: "A conta, antes de pagar",
         passos: [
           "Na tela de pagamento, toque em “Imprimir conta”, no alto, para entregar a conta ao cliente.",
+          "Se o estabelecimento ligou o QR Code do Pix na conta, o papel sai com ele, no valor certo. O cliente lê no aplicativo do banco e avisa quem atende.",
+          "Quando o cliente avisar, confira o dinheiro no aplicativo do banco, escolha “Pix” na tela de pagamento e toque no botão verde “Recebi o Pix de”.",
         ],
+        dica: "A conta dividida sai sem o QR Code, porque o código do total cobraria a mesa inteira de uma pessoa só: o de cada parte aparece na tela. Também sai sem ele quando outra forma já foi escolhida, quando falta internet e quando quem imprime é o garçom, e o motivo aparece embaixo do botão. Se a conta mudar depois de impressa, recolha o papel e imprima outra.",
       },
       {
         titulo: "O comprovante, depois de pagar",
@@ -204,6 +207,17 @@ export const MANUAIS = [
           "Se ninguém responder em cinco minutos, o cliente pode chamar outra vez, e aparece “Chamou de novo”.",
         ],
         dica: "Na mesa com uma comanda só, a conta pedida pelo cliente marca a comanda, como a pedida pelo garçom. Com mais de uma, confira na mesa de qual comanda é.",
+      },
+      {
+        titulo: "Quando a mesa manda um pedido pelo celular",
+        passos: [
+          "A mesa aparece no alto das comandas e no “Mapa”, com o aviso e o som de sempre. Toque em “Ver pedido”. Nada foi para a cozinha ainda.",
+          "Confira os itens e as observações e toque em “Pôr na comanda”. Se a mesa não tem comanda, ou tem mais de uma, a tela pergunta em qual.",
+          "Os itens entram no carrinho. Se um deles pede sabor ou tamanho, a faixa diz “Falta escolher”: pergunte à mesa e escolha.",
+          "Confira o carrinho e toque em “Lançar pedido”. Só agora ele vai para a cozinha, e o cliente vê que o pedido foi anotado.",
+          "Não dá para atender? Toque em “Não vou lançar” e em “Sim, avisar a mesa”. O cliente lê que o garçom vai falar com ele.",
+        ],
+        dica: "Se outro aparelho lançar o mesmo pedido, ele sai sozinho do seu carrinho, com um aviso, e o que você tinha somado por conta própria fica. O item que acabou aparece em “Ficou de fora, avise a mesa”. Pedido sem resposta sai da lista depois de duas horas. Sem internet, confira com a equipe antes de lançar, para o mesmo pedido não ir duas vezes.",
       },
       {
         titulo: "Ir para o pagamento",

@@ -7,7 +7,7 @@ vi.mock("@/features/ponte/dados/ponte", () => ({
   enviarDocumentoPonte: vi.fn(async () => ({ data: { ok: true }, error: null })),
 }));
 
-const { selecionarDriver, imprimirDocumento, DRIVER_PADRAO, OPCOES_DRIVER } = await import("./index");
+const { selecionarDriver, imprimirDocumento, passaPeloPrograma, DRIVER_PADRAO, OPCOES_DRIVER } = await import("./index");
 const browserRaster = await import("./browserRaster");
 const escposPonte = await import("./escposPonte");
 
@@ -46,6 +46,17 @@ describe("OPCOES_DRIVER", () => {
   });
 });
 
+describe("passaPeloPrograma, a mesma escolha de imprimirDocumento", () => {
+  it.each([
+    ["Kora Printer com impressora", true, { driver: "browser-raster" }, true],
+    ["Kora Printer sem impressora, janela do navegador", false, { driver: "browser-raster" }, false],
+    ["Kora Printer sem impressora, térmica pelo perfil do sistema", false, { driver: "escpos-ponte" }, true],
+    ["nada escolhido", false, undefined, false],
+  ])("%s", (_nome, koraPronto, perfil, passa) => {
+    expect(passaPeloPrograma(koraPronto, perfil)).toBe(passa);
+  });
+});
+
 describe("imprimirDocumento", () => {
   it("delega pro driver resolvido a partir do perfil", async () => {
     const spy = vi.spyOn(escposPonte, "imprimir").mockResolvedValue({ error: null });
@@ -66,6 +77,20 @@ describe("imprimirDocumento", () => {
     const r = await imprimirDocumento(documento, { driver: "browser-raster" });
     expect(enviarDocumentoPonte).toHaveBeenCalledWith({ tipo: "papel", documento, area: "padrao", id: undefined });
     expect(r).toEqual({ error: null });
+    pronto = false;
+  });
+
+  it("no Kora Printer, a resposta dele diz se o QR Code do Pix vai sair", async () => {
+    pronto = true;
+    const { enviarDocumentoPonte } = await import("@/features/ponte/dados/ponte");
+    const conta = { tipo: "cupom_pre_nota", pix: { codigo: "0002PIX", valor: 5, nome: "Cantina" } };
+    enviarDocumentoPonte.mockResolvedValueOnce({ data: { ok: true, qrCode: true }, error: null });
+    expect(await imprimirDocumento(conta, {})).toEqual({ error: null, qrCode: "vai_sair" });
+    // A versão antiga imprime a conta e não fala de QR Code.
+    enviarDocumentoPonte.mockResolvedValueOnce({ data: { ok: true, id: "x" }, error: null });
+    expect(await imprimirDocumento(conta, {})).toEqual({ error: null, qrCode: "programa_antigo" });
+    enviarDocumentoPonte.mockResolvedValueOnce({ data: null, error: { message: "fechado" } });
+    expect(await imprimirDocumento(conta, {})).toEqual({ error: { message: "fechado" } });
     pronto = false;
   });
 });

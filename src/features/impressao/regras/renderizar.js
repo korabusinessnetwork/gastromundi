@@ -122,6 +122,20 @@ function blocoCabecalhoIdentidade(identidade, quando) {
   `;
 }
 
+/** O QR Code do Pix (rodada 323). Sem o desenho, nada: frase solta mandaria ler um código que não está ali. */
+function htmlPix({ svg, textos }) {
+  if (!svg) return "";
+  return `
+    <div class="pix">
+      <div class="pix__titulo">${esc(textos.titulo)}</div>
+      <div class="pix__valor">${esc(textos.valor)}</div>
+      <img class="pix__qr" src="${esc(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`)}" alt="QR Code do Pix de ${esc(textos.valor)}" />
+      <div class="pix__recebe">${esc(textos.recebe)}</div>
+      <div class="pix__texto">${esc(textos.como)}</div>
+      <div class="pix__texto">${esc(textos.validade)}</div>
+    </div>`;
+}
+
 /** Um bloco do layout da comanda (impressao/layoutComanda.js) vira HTML. */
 function htmlBloco(bloco) {
   switch (bloco.tipo) {
@@ -135,6 +149,8 @@ function htmlBloco(bloco) {
       return htmlItens(bloco);
     case "aviso":
       return `<div ${atributosEstilo(bloco.estilo, "aviso-nao-fiscal")}>${bloco.linhas.map(esc).join("<br/>")}</div>`;
+    case "pix":
+      return htmlPix(bloco);
     case "separador":
       return "<hr/>";
     case "espaco":

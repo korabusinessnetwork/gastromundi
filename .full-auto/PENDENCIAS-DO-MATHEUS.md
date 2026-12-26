@@ -3,20 +3,38 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AI. O cliente pede pela mesa, dias fechados, preço sugerido e Pix na conta impressa (rodadas 320 a 323, 2026-12-25)
+
+1. **[feito em 2026-12-26, PR #346]** **Publicar o app** (PR e merge). Ele funciona igual antes das duas migrations: o que depende delas aparece travado, dizendo que a
+   atualização ainda não terminou.
+2. **[feito: tudo como esperado, ninguém deixa de gravar]** **Consultas só de leitura** antes: vigia sem diferença, as funções que as duas recriam iguais às da última definição, quem deixaria de
+   gravar a configuração do delivery (gerente ou administrador sem cadastro ativo), e nenhuma consulta longa.
+3. **[feito em 2026-12-26, com a sua autorização, e conferido]** **Aplicar, depois do deploy:** `20270501_pedido_da_mesa` e `20270502_dias_fechados_e_limite_por_horario`, nesta ordem. As duas desistem sem
+   mudar nada se a tabela estiver ocupada, e podem ser repetidas. Depois, regerar os tipos com `npm run tipos:banco`.
+4. **FALTA: tocar em Atualizar no aviso de versão nova, nos caixas, nos computadores do delivery e nos celulares** (só recarregar a página não basta), antes de ligar o pedido pela mesa: o aparelho na versão antiga não
+   mostra o pedido.
+5. **Pedido pela mesa:** ligar em Configurações, Mesas, QR Code na mesa.
+6. **Dias fechados e limite:** em Configurações, Delivery (dias) e Delivery, Entrega e taxas (limite). Só valem com o horário automático.
+7. **Pix na conta impressa, na impressora térmica:** o Kora Printer 1.8.0 já foi publicado. **FALTA** atualizar cada computador de
+   caixa (pendência G, item 3), imprimir uma conta em cada impressora e ler com o aplicativo do banco. Só então ligar em Configurações, Meios de Pagamento. Pela
+   janela de impressão do navegador não precisa do programa novo.
+8. **Decidir depois:** onde voltam as três opções de impressão que ficaram sem tela (TD100); agendar com a loja aberta; o cliente cancelar o
+   pedido da mesa ou escolher sabor no próprio celular.
+
 ## AG. Agendar pedido com a loja fechada e QR Code na mesa (rodadas 300 e 301)
 
-1. **Publicar o app** (PR e merge). Ele funciona igual antes das duas migrations: as chaves novas aparecem travadas, dizendo que
+1. **[feito em 2026-12-25, PR #341]** **Publicar o app** (PR e merge). Ele funciona igual antes das duas migrations: as chaves novas aparecem travadas, dizendo que
    a atualização ainda não terminou.
-2. **Consultas só de leitura** antes: vigia sem diferença, as funções que as duas migrations recriam iguais às da última
+2. **[feito: tudo como esperado, e as duas lojas já abriram o caixa]** **Consultas só de leitura** antes: vigia sem diferença, as funções que as duas migrations recriam iguais às da última
    definição, e quais lojas já abriram o caixa alguma vez (chave `caixa_aberto` em `config`), porque sem isso o QR Code não chama.
-3. **Aplicar, depois do deploy:** `20270420_agendar_pedido_do_delivery` e `20270421_qr_code_na_mesa`, nesta ordem. As duas desistem
-   sem mudar nada se a tabela estiver ocupada, e podem ser repetidas. Depois, `npm run tipos:banco`.
-4. **Recarregar os caixas, os computadores do delivery e os celulares** antes de ligar qualquer uma das duas.
-5. **Agendar:** ligar em Delivery, Entrega e taxas, com o horário automático preenchido. Desligar antes de feriado.
+3. **[feito em 2026-12-25, com a sua autorização, e conferido]** **Aplicar, depois do deploy:** `20270420_agendar_pedido_do_delivery` e `20270421_qr_code_na_mesa`, nesta ordem. As duas desistem
+   sem mudar nada se a tabela estiver ocupada, e podem ser repetidas. Falta regerar os tipos com `npm run tipos:banco`, que não muda nada na tela.
+4. **FALTA: recarregar os caixas, os computadores do delivery e os celulares** antes de ligar qualquer uma das duas.
+5. **Agendar:** ligar em Delivery, Entrega e taxas, com o horário automático preenchido. Até a rodada 321 ser publicada, desligar antes de feriado.
 6. **QR Code:** ligar em Configurações, Mesas, de preferência alguns dias depois de publicar: quem já abriu o cardápio online antes
    pode cair no login na primeira leitura, até o celular se atualizar.
-7. **Decidir depois:** o cliente poder fazer o pedido pela mesa (quem confirma antes da cozinha?), limite de pedidos por horário,
-   agendar com a loja aberta, e marcar os dias em que a loja não abre.
+7. **Decidir depois:** agendar com a loja aberta. O pedido pela mesa, o limite por horário e os dias em que a loja não abre viraram as
+   rodadas 320 e 321 (seção AI).
 
 ## AF. Quem foi desligado não muda preço nem fiscal, e a venda falsa não atrapalha o caixa (rodadas 290 da TD072 e 291)
 
@@ -450,6 +468,9 @@ ao contador e custo) e os 76 achados em `raio-x-nota-fiscal-2026-12-20-achados.m
 A 1.8.0 leva também a rodada 204: preço das escolhas em centavos exatos, só o vendável na página, e a
 Ponte tirando categoria e "vai para a cozinha" do cardápio do caixa.
 
+Leva também o QR Code do Pix na conta impressa (rodada 323): sem ela, na impressora térmica a conta sai certa, só que sem o código, e a
+tela manda procurar a atualização. Publicada junto com o app da seção AI.
+
 Decisões pequenas que ficaram para você: o item de produção continua exigindo preço maior que zero no
 cadastro, embora não seja vendido em tela nenhuma; e o módulo Cardápio do celular ainda lista insumo e
 item de produção junto dos produtos (com Pausar e Reativar).
@@ -459,12 +480,12 @@ Wi-Fi do caixa e a conferência na Ponte só mudam com o programa local novo. En
 atualizado, nada quebra: o programa antigo guarda os grupos e continua lançando como antes, sem
 perguntar.
 
-1. Subir a versão em `printer/package.json` de 1.7.0 para 1.8.0, com o `printer/package-lock.json`
+1. **[feito em 2026-12-26, Release `kora-printer-v1.8.0`]** Subir a versão em `printer/package.json` de 1.7.0 para 1.8.0, com o `printer/package-lock.json`
    junto, e mesclar na main. O Actions gera o instalador e cria a Release `kora-printer-v1.8.0`; os
    botões "Baixar o Kora Printer" do sistema já apontam para a última versão.
-2. Com a Release criada, pôr 1.8.0 e o link dela em `public/kora-printer/versao.json`, para os Kora
+2. **[feito em 2026-12-26]** Com a Release criada, pôr 1.8.0 e o link dela em `public/kora-printer/versao.json`, para os Kora
    Printer já instalados avisarem "Versão nova disponível". Esse arquivo ainda está em 1.2.0.
-3. Em cada estabelecimento, atualizar o Kora Printer do computador do caixa.
+3. **FALTA:** em cada estabelecimento, atualizar o Kora Printer do computador do caixa: abrir a janela dele e tocar em Procurar atualização.
 4. Para quem ainda usa o `KoraPonte.exe` avulso: `cd ponte`, `npm install`, `npm run build:exe`, compactar
    como `KoraPonte.zip` e subir no bucket `branding` por cima do antigo. Ou passar esse estabelecimento
    para o Kora Printer.

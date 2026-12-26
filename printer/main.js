@@ -441,6 +441,8 @@ ipcMain.handle("imprimir-teste", async (_e, nome) => {
   return r?.ok ? { ok: true } : { ok: false, erro: r?.json?.erro ?? "O Kora Printer ainda está ligando. Tente de novo em alguns segundos." };
 });
 
+// Reimprimir e tentar de novo mandam só as linhas, sem o QR Code do Pix, de
+// propósito (rodada 323): a conta pode já ter sido paga desde que saiu.
 ipcMain.handle("reimprimir", async (_e, id) => {
   const t = (ultimoEstado?.trabalhos ?? []).find((x) => x.id === id);
   if (!t) return { ok: false, erro: "Essa impressão não está mais na lista." };

@@ -18,7 +18,7 @@ DO $$
 DECLARE
   v_tabela text;
 BEGIN
-  FOREACH v_tabela IN ARRAY ARRAY['mesas', 'pending', 'delivery_pedidos', 'sales', 'estoque', 'jarvas_insights', 'produtos_em_falta', 'pedidos_de_conta', 'chamados_da_mesa'] LOOP
+  FOREACH v_tabela IN ARRAY ARRAY['mesas', 'pending', 'delivery_pedidos', 'sales', 'estoque', 'jarvas_insights', 'produtos_em_falta', 'pedidos_de_conta', 'chamados_da_mesa', 'pedidos_da_mesa'] LOOP
     IF EXISTS (
       SELECT 1 FROM pg_publication_tables
        WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = v_tabela
@@ -32,4 +32,4 @@ $$;
 -- Conferência: deve voltar vazio.
 SELECT tablename FROM pg_publication_tables
  WHERE pubname = 'supabase_realtime' AND schemaname = 'public'
-   AND tablename IN ('mesas', 'pending', 'delivery_pedidos', 'sales', 'estoque', 'jarvas_insights', 'produtos_em_falta', 'pedidos_de_conta', 'chamados_da_mesa');
+   AND tablename IN ('mesas', 'pending', 'delivery_pedidos', 'sales', 'estoque', 'jarvas_insights', 'produtos_em_falta', 'pedidos_de_conta', 'chamados_da_mesa', 'pedidos_da_mesa');
