@@ -22,12 +22,14 @@ import {
   adicionarEspera
 } from "@/features/comandas/regras/pedidosEmEspera";
 import {
-  carimbarEspera, textoDasEsperasQueVoltaram, textoDeEnviadosAoSair, textoDeGuardadosSemInternet,
+  carimbarEspera, doPedidoDaMesa, textoDasEsperasQueVoltaram, textoDeEnviadosAoSair, textoDeGuardadosSemInternet,
 } from "@/features/comandas/regras/esperasGuardadas";
 import { tirarEsperaDoAparelho } from "@/features/comandas/dados/esperasGuardadas";
-import { NAO_GUARDOU_O_CARRINHO, textoDoCarrinhoQueVoltou } from "@/features/comandas/regras/carrinhoGuardado";
 import {
-  desmarcarCarrinhoLancando, marcarCarrinhoLancando, tirarCarrinhoDoAparelho,
+  NAO_GUARDOU_O_CARRINHO, avisoDoCarrinhoMarcado, textoDoCarrinhoQueVoltou,
+} from "@/features/comandas/regras/carrinhoGuardado";
+import {
+  desmarcarCarrinhoLancando, marcarCarrinhoLancando, marcarCarrinhoLevadoAoCaixa, tirarCarrinhoDoAparelho,
 } from "@/features/comandas/dados/carrinhoGuardado";
 import { useTravaComanda } from "@/hooks/useTravaComanda";
 import { travadaPorOutro, nomeTrava } from "@/features/comandas/regras/comandaLock";
@@ -99,7 +101,7 @@ export function useMobilePage() {
   // e não pela ordem dos ganchos, que os testes cobram (ajuste 1 da revisão).
   const {
     carrinho: cartItems, setCarrinho: setCartItems, volta: carrinhoQueVoltou, guardado: carrinhoGuardado,
-    dono: donoDoCarrinho, versao: versaoDoCarrinho,
+    dono: donoDoCarrinho, versao: versaoDoCarrinho, marca: marcaDoCarrinho, avisoDaVoltaMostrado,
   } = useCarrinhoGuardado(currentUser);
   const [salvando, setSalvando] = useState(false);
   const [limite, setLimite] = useState(PAGE);
@@ -165,15 +167,20 @@ export function useMobilePage() {
     if (voltaDoCarrinhoAvisada.current !== carrinhoQueVoltou) {
       voltaDoCarrinhoAvisada.current = carrinhoQueVoltou;
       partes.push(textoDoCarrinhoQueVoltou(carrinhoQueVoltou));
+      // Ajuste da revisão: o carrinho só com o aviso do pedido da mesa ficou no
+      // aparelho até aqui (o "Verificar de novo" do caixa fechado não o perde); dito
+      // na tela principal, ele sai.
+      avisoDaVoltaMostrado();
     }
     const texto = partes.filter(Boolean).join(" ");
     if (!texto) return;
     setToast(texto);
-    // O carrinho que estava sendo lançado, ou que tinha o pedido da mesa, traz
-    // uma instrução a mais (ajuste 1 da revisão): o aviso fica mais tempo.
-    const comInstrucao = Boolean(carrinhoQueVoltou?.lancandoNa || carrinhoQueVoltou?.pedidoDaMesa);
+    // O carrinho que estava sendo lançado, que foi levado ao caixa, ou que tinha o
+    // pedido da mesa, traz uma instrução a mais (ajustes da revisão): o aviso fica
+    // mais tempo.
+    const comInstrucao = Boolean(carrinhoQueVoltou?.lancandoNa || carrinhoQueVoltou?.levadoAoCaixa || carrinhoQueVoltou?.pedidoDaMesa);
     depois(() => setToast(""), comInstrucao ? 10000 : 5000);
-  }, [esperasQueVoltaram, carrinhoQueVoltou, telaPrincipal]);
+  }, [esperasQueVoltaram, carrinhoQueVoltou, telaPrincipal, avisoDaVoltaMostrado]);
 
   // O aparelho não guardou (sem espaço, bloqueado, ou o login do navegador é de
   // outra conta): a tela avisa uma vez, até voltar a guardar.
@@ -325,6 +332,22 @@ export function useMobilePage() {
   // ── Totais do carrinho ────────────────────────────────────────
   const total = cartItems.reduce((s, i) => s + i.price * i.qty, 0);
   const qtdTotal = cartItems.reduce((s, i) => s + i.qty, 0);
+  // Ajuste da revisão da rodada 314: os itens do pedido da mesa não ficam guardados
+  // no aparelho, e as perguntas de sair não prometem que eles voltam.
+  const qtdDaMesa = cartItems.filter(doPedidoDaMesa).reduce((s, i) => s + i.qty, 0);
+  // Ajuste da revisão: o carrinho que pode já ter ido para uma comanda (estava sendo
+  // lançado quando a página recarregou, ou foi levado à página do Wi-Fi do caixa)
+  // mostra uma linha fixa no carrinho e no lançamento, até mudar.
+  const avisoDoCarrinho = cartItems.length > 0 ? avisoDoCarrinhoMarcado(marcaDoCarrinho) : null;
+
+  // Ajuste da revisão (segurança A-1): o botão "Sem internet, lançar pelo Wi-Fi do
+  // caixa" sai para a página do computador do caixa, em outra origem, onde o garçom
+  // monta e lança o pedido de novo. O carrinho continua guardado aqui; marcado agora,
+  // pela camada de dados (a página sai antes de a tela gravar), ele volta dizendo
+  // que pode já ter sido lançado lá.
+  const marcarLevadoAoCaixa = () => {
+    if (cartItems.length > 0) marcarCarrinhoLevadoAoCaixa(donoDoCarrinho, versaoDoCarrinho);
+  };
 
   // Mesma identidade de item do PDV do computador: o mesmo produto com
   // escolhas diferentes é outra linha (a cozinha precisa saber qual sai).
@@ -765,5 +788,6 @@ export function useMobilePage() {
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
     pedindoSairComCarrinho, continuarNoPedidoAoSair, sairSemLancar, lancarESair,
     carrinhoGuardado, tudoGuardado,
+    marcarLevadoAoCaixa, avisoDoCarrinho, qtdDaMesa,
   };
 }

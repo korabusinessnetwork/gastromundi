@@ -23,9 +23,12 @@
  * (por isso o "*" no rótulo), então por padrão a sheet não oferece saída.
  * Quando o shell passa `onFechar`, um "×" discreto aparece no cabeçalho —
  * útil para desistir do lançamento sem confirmar. Backward compatible.
+ *
+ * `aviso` (rodada 314, ajuste da revisão): a linha fixa do pedido que pode já
+ * estar numa comanda, logo acima do botão de lançar, até o carrinho mudar.
  */
 import { useEffect, useState } from "react";
-import { LuCheck, LuDelete, LuLoaderCircle, LuPause, LuX } from "react-icons/lu";
+import { LuCheck, LuDelete, LuLoaderCircle, LuPause, LuTriangleAlert, LuX } from "react-icons/lu";
 import "./lancamento.css";
 
 const TECLAS_NUMERICAS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
@@ -54,6 +57,7 @@ export default function LancarSheet({
   salvando,
   textoConfirmar,
   mostrarEspera,
+  aviso,
 }) {
   const valorComanda = comanda ?? "";
   const valorMesa = mesa ?? "";
@@ -320,6 +324,13 @@ export default function LancarSheet({
               Sai impresso na comanda como referência. Não substitui o número.
             </span>
           </div>
+
+          {aviso ? (
+            <p className="lancamento-aviso">
+              <LuTriangleAlert aria-hidden="true" />
+              <span>{aviso}</span>
+            </p>
+          ) : null}
 
           {erro ? (
             <div className="lancar-sheet__erro" role="alert">

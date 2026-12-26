@@ -18,15 +18,20 @@ import "./SairComEsperas.css";
  * (no aviso de caixa fechado, onde a pergunta do carrinho não vem), ela é
  * "Sair com um pedido sendo montado?", e "Revisar e enviar" não aparece.
  *
+ * Ajuste da revisão da rodada 314: os itens do pedido da mesa no carrinho não
+ * ficam guardados, e a explicação diz que eles continuam na aba Comandas.
+ *
  * Props:
  * - aberto: boolean
  * - qtd: número de pedidos em espera
- * - carrinho?: se há um pedido sendo montado
+ * - carrinho?: se há um pedido sendo montado que fica guardado (com item que não
+ *   é do pedido da mesa)
+ * - pedidoDaMesa?: se há itens do pedido da mesa no carrinho
  * - guardadas: se o celular guardou tudo (as esperas e o carrinho)
  * - onSair, onCancelar: () => void
  * - onRevisar?: () => void (abre a lista de esperas)
  */
-export default function SairComEsperas({ aberto, qtd, carrinho = false, guardadas, onSair, onCancelar, onRevisar }) {
+export default function SairComEsperas({ aberto, qtd, carrinho = false, pedidoDaMesa = false, guardadas, onSair, onCancelar, onRevisar }) {
   if (!aberto) return null;
   return (
     <div className="sair-com-esperas">
@@ -48,13 +53,13 @@ export default function SairComEsperas({ aberto, qtd, carrinho = false, guardada
           <LuLogOut />
         </div>
         <h2 id="sair-com-esperas-titulo" className="sair-com-esperas__titulo">
-          {perguntaDeSair(qtd, carrinho)}
+          {perguntaDeSair(qtd, carrinho || pedidoDaMesa)}
         </h2>
         <p
           id="sair-com-esperas-texto"
           className={`sair-com-esperas__texto${guardadas ? "" : " sair-com-esperas__texto--perde"}`}
         >
-          {explicacaoDeSair(qtd, guardadas, carrinho)}
+          {explicacaoDeSair(qtd, guardadas, carrinho, pedidoDaMesa)}
         </p>
 
         {onRevisar && qtd > 0 ? (

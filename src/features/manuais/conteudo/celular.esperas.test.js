@@ -53,7 +53,7 @@ describe("manual do celular, o pedido sendo montado guardado no celular", () => 
     const texto = artigo.secoes.flatMap((s) => [...(s.passos ?? []), s.dica ?? ""]).join("\n");
     expect(texto).toContain(`por até ${HORAS_DE_VALIDADE} horas`);
     expect(texto).toMatch(/outra pessoa/i);
-    expect(texto).toContain("“O pedido que você estava montando voltou.”");
+    expect(texto).toContain("“O pedido que você estava montando voltou. Confira e lance, ou limpe o carrinho.”");
   });
 
   // Ajuste 1 da revisão da rodada 314.
@@ -73,5 +73,36 @@ describe("manual do celular, o pedido sendo montado guardado no celular", () => 
     expect(passo).not.toMatch(/apaga o carrinho/);
     expect(passo).toContain("fica guardado neste celular");
     expect(passo).toContain(`por até ${HORAS_DE_VALIDADE} horas`);
+  });
+
+  // Ajuste da revisão: o aviso da volta oferece limpar (decisão do dono), a página
+  // recarregada no meio do lançamento deixa uma linha fixa no lançamento, o carrinho
+  // levado à página do Wi-Fi do caixa volta dizendo isso, e os itens do pedido da mesa
+  // não voltam depois de sair.
+  it("diz como desistir do pedido que voltou e que a linha do lançamento fica até mexer no carrinho", () => {
+    const artigo = MANUAIS.find((a) => a.id === "celular-lancar-um-pedido");
+    const secao = artigo.secoes.find((s) => s.titulo === "Se a página recarregar no meio do pedido");
+    const texto = [...secao.passos, secao.dica].join("\n");
+    expect(texto).toContain("Se não quer mais o pedido, toque em “Limpar carrinho”");
+    // A linha leva a comanda, então o manual a descreve sem aspas (a guarda dos rótulos
+    // só aceita entre aspas o texto que existe igual na tela).
+    expect(texto).toContain("uma linha diz que o pedido pode já estar nessa comanda");
+    expect(texto).toContain("até você mexer no carrinho");
+  });
+
+  it("o artigo de sem internet diz que o pedido levado à página do Wi-Fi do caixa volta avisando, para conferir a comanda antes de lançar de novo", () => {
+    const artigo = MANUAIS.find((a) => a.id === "celular-sem-internet-ou-caixa-fechado");
+    const secao = artigo.secoes.find((s) => s.titulo === "Sem internet");
+    expect(secao.dica).toContain("O pedido que você está montando também fica guardado no celular");
+    expect(secao.dica).toContain("a tela avisa que ele foi levado para a página do Wi-Fi do caixa");
+    expect(secao.dica).toContain("confira na comanda se ele já foi lançado antes de lançar de novo");
+    expect(secao.dica).not.toMatch(/lance o que voltou/);
+  });
+
+  it("o passo de sair diz que os itens do pedido da mesa não ficam guardados e continuam na aba Comandas", () => {
+    const artigo = MANUAIS.find((a) => a.id === "celular-usar-no-celular");
+    const secao = artigo.secoes.find((s) => s.titulo === "Sair");
+    const passo = secao.passos.find((p) => p.includes("“Sair sem lançar”"));
+    expect(passo).toContain("Os itens do pedido da mesa não ficam guardados no celular e continuam na aba “Comandas”");
   });
 });

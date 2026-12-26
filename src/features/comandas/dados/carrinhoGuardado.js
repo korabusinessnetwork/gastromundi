@@ -35,6 +35,15 @@
 // - o item do pedido da mesa (rodada 320) não vai para o aparelho: a marca dele
 //   é o que o tira da lista quando é lançado, e o item que voltasse sem ela iria
 //   duas vezes para a cozinha. Vai só o aviso de que ele estava no carrinho.
+//
+// Ajuste da revisão:
+// - o botão "Sem internet, lançar pelo Wi-Fi do caixa" sai para a página do
+//   computador do caixa, em outra origem, onde o garçom monta e lança o pedido de
+//   novo. No toque, o carrinho guardado fica marcado como levado ao caixa
+//   (`marcarCarrinhoLevadoAoCaixa`), e a volta diz isso, em vez de só "voltou";
+// - o aviso do pedido da mesa é uma marca do carrinho, como a do lançamento: ele
+//   volta dentro do carrinho e é gravado de novo até o carrinho mudar, e o
+//   carrinho só com ele fica no aparelho até a tela principal mostrar o aviso.
 
 import {
   gravarDoDono, lerDoDono, limparSemNadaValido, regravarSo, storagePadrao,
@@ -56,7 +65,10 @@ const mesmaVersao = (guardado, versao) => Number.isFinite(versao) && guardado?.g
  *
  * @param {{ tenant: string, conta: string } | null} dono
  * @param {{ agora?: number, storage?: Storage | null }} [opcoes]
- * @returns {{ carrinho: { guardadoEm: number, itens: object[] } | null, vencido: boolean }}
+ * O carrinho volta com as marcas que valem (`pedidoDaMesa`, `lancandoNa`,
+ * `levadoAoCaixa`); o só com o aviso do pedido da mesa volta sem item.
+ *
+ * @returns {{ carrinho: { guardadoEm: number, itens: object[], pedidoDaMesa?: true, lancandoNa?: string, levadoAoCaixa?: true } | null, vencido: boolean }}
  */
 export function lerCarrinhoGuardado(dono, { agora = Date.now(), storage = storagePadrao() } = {}) {
   const nada = { carrinho: null, vencido: false };
@@ -65,10 +77,7 @@ export function lerCarrinhoGuardado(dono, { agora = Date.now(), storage = storag
   const lido = guardado ? carrinhoDoGuardado(guardado.carrinho, agora) : nada;
   // O guardado só com o aviso do pedido da mesa também vale: é ele que diz, na
   // volta, onde o pedido está (ajuste 1 da revisão).
-  limparSemNadaValido(storage, PREFIXO_DO_CARRINHO, (g) => {
-    const valido = carrinhoDoGuardado(g?.carrinho, agora);
-    return valido.carrinho !== null || valido.pedidoDaMesa === true;
-  });
+  limparSemNadaValido(storage, PREFIXO_DO_CARRINHO, (g) => carrinhoDoGuardado(g?.carrinho, agora).carrinho !== null);
   return lido;
 }
 
@@ -180,4 +189,20 @@ export function marcarCarrinhoLancando(dono, versao, comanda, { storage = storag
  */
 export function desmarcarCarrinhoLancando(dono, versao, { storage = storagePadrao() } = {}) {
   trocarNaMesmaVersao(dono, versao, storage, ({ lancandoNa: _marca, ...carrinho }) => carrinho);
+}
+
+/**
+ * Marca no aparelho que o carrinho foi levado para a página do Wi-Fi do caixa
+ * (ajuste da revisão). O botão "Sem internet, lançar pelo Wi-Fi do caixa" sai
+ * para outra origem, onde o garçom monta e lança o pedido de novo; o carrinho
+ * continua guardado aqui e, na volta, a tela diz que ele pode já ter sido
+ * lançado lá. Gravado na hora do toque, pela camada de dados, porque a página
+ * sai antes de a tela gravar qualquer coisa. Só marca a mesma versão. Nunca lança.
+ *
+ * @param {{ tenant: string, conta: string } | null} dono
+ * @param {number|null} versao a hora da última mudança do carrinho da tela
+ * @param {{ storage?: Storage | null }} [opcoes]
+ */
+export function marcarCarrinhoLevadoAoCaixa(dono, versao, { storage = storagePadrao() } = {}) {
+  trocarNaMesmaVersao(dono, versao, storage, (carrinho) => ({ ...carrinho, levadoAoCaixa: true }));
 }

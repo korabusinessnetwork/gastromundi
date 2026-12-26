@@ -101,7 +101,7 @@ describe("MobilePage, o pedido sendo montado guardado no celular", () => {
 
     await abrirComCardapio();
     expect(carrinho()).toHaveTextContent("2 itens");
-    expect(screen.getByRole("status")).toHaveTextContent("O pedido que você estava montando voltou.");
+    expect(screen.getByRole("status")).toHaveTextContent("O pedido que você estava montando voltou. Confira e lance, ou limpe o carrinho.");
     fireEvent.click(carrinho());
     const folha = screen.getByRole("dialog", { name: "Carrinho" });
     expect(within(folha).getByText("Cerveja")).toBeInTheDocument();
@@ -186,5 +186,27 @@ describe("MobilePage, o pedido sendo montado guardado no celular", () => {
     const pergunta = screen.getByRole("alertdialog", { name: "1 item ainda não foi lançado" });
     expect(pergunta).toHaveTextContent("Não deu para guardar neste celular: se você sair sem lançar, ele pode se perder.");
     expect(pergunta).not.toHaveTextContent("fica guardado");
+  });
+
+  // Ajuste da revisão (segurança A-1), a sonda do verificador: o carrinho levado para a
+  // página do Wi-Fi do caixa voltava só com "voltou", e lançar mandava em dobro.
+  it("o carrinho levado para a página do Wi-Fi do caixa volta dizendo isso, e o lançamento mostra a linha fixa", async () => {
+    const primeira = await abrirComCardapio({ redeOnline: false, ponteEndereco: "http://192.168.0.10:8787/palm.html" });
+    pegarCerveja();
+    pegarCerveja();
+    fireEvent.click(screen.getByRole("button", { name: "Sem internet, lançar pelo Wi-Fi do caixa" }));
+    primeira.unmount();
+
+    await abrirComCardapio();
+    expect(carrinho()).toHaveTextContent("2 itens");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "O pedido que você estava montando voltou. Ele foi levado para a página do Wi-Fi do caixa e pode já ter sido lançado por lá. "
+      + "Confira se ele já está na comanda: se não estiver, lance; se estiver, limpe o carrinho.",
+    );
+    const LINHA = "Este pedido pode já ter sido lançado pela página do Wi-Fi do caixa. Confira na comanda antes de lançar.";
+    fireEvent.click(carrinho());
+    expect(within(screen.getByRole("dialog", { name: "Carrinho" })).getByText(LINHA)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Lançar pedido" }));
+    expect(within(screen.getByRole("dialog", { name: "Lançar Pedido" })).getByText(LINHA)).toBeInTheDocument();
   });
 });

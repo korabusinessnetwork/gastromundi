@@ -17,13 +17,18 @@ import "./SairComCarrinho.css";
  * se perder, em vermelho, com o "Sair sem lançar" em vermelho também, como o
  * "Sair mesmo assim" da pergunta das esperas.
  *
+ * Ajuste da revisão da rodada 314: os itens do pedido da mesa não ficam
+ * guardados. A pergunta fala só dos outros e diz que os da mesa continuam na aba
+ * Comandas; só com eles, não promete guardar nada.
+ *
  * Props:
  * - aberto: boolean
  * - qtd: quantos itens estão no carrinho
+ * - daMesa?: quantos desses itens vieram do pedido da mesa
  * - guardado: se o celular guardou o carrinho
  * - onLancar, onSairSemLancar, onContinuar: () => void
  */
-export default function SairComCarrinho({ aberto, qtd, guardado, onLancar, onSairSemLancar, onContinuar }) {
+export default function SairComCarrinho({ aberto, qtd, daMesa = 0, guardado, onLancar, onSairSemLancar, onContinuar }) {
   if (!aberto) return null;
   const titulo = qtd === 1 ? "1 item ainda não foi lançado" : `${qtd} itens ainda não foram lançados`;
   return (
@@ -50,7 +55,7 @@ export default function SairComCarrinho({ aberto, qtd, guardado, onLancar, onSai
           id="sair-com-carrinho-texto"
           className={`sair-com-carrinho__texto${guardado ? "" : " sair-com-carrinho__texto--perde"}`}
         >
-          {textoDeSairComCarrinho(qtd, guardado)}
+          {textoDeSairComCarrinho(qtd, guardado, daMesa)}
         </p>
         <div className="sair-com-carrinho__acoes">
           <button type="button" autoFocus className="sair-com-carrinho__btn sair-com-carrinho__btn--lancar" onClick={onLancar}>

@@ -61,7 +61,7 @@ export default function MobilePage() {
   const {
     aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, naFolha: orderDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem, chamados, atenderMesa,
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
-    carrinhoGuardado, tudoGuardado,
+    carrinhoGuardado, tudoGuardado, qtdDaMesa, avisoDoCarrinho, marcarLevadoAoCaixa,
   } = tela;
   const { contas } = contaPedida;
   // Quem cobra vê a marca na aba Comandas e entrega a conta pela folha.
@@ -79,7 +79,10 @@ export default function MobilePage() {
     <SairComEsperas
       aberto={pedindoSair}
       qtd={esperas.length}
-      carrinho={cartItems.length > 0}
+      // Ajuste da revisão: os itens do pedido da mesa não ficam guardados; o
+      // carrinho que fica é o que tem outros itens.
+      carrinho={qtdTotal > qtdDaMesa}
+      pedidoDaMesa={qtdDaMesa > 0}
       guardadas={tudoGuardado}
       onSair={confirmarSair}
       onCancelar={cancelarSair}
@@ -308,6 +311,9 @@ export default function MobilePage() {
           type="button"
           className="mobile-page__offline-pill"
           onClick={() => {
+            // Rodada 314, ajuste da revisão: o carrinho guardado fica marcado como
+            // levado ao caixa antes de a página sair, para a volta dizer isso.
+            marcarLevadoAoCaixa();
             window.location.href = ponteEndereco;
           }}
         >
@@ -438,6 +444,7 @@ export default function MobilePage() {
         total={total}
         podeConfirmar={cartItems.length > 0}
         textoConfirmar="Lançar pedido"
+        aviso={avisoDoCarrinho}
       />
 
       <LancarSheet
@@ -461,6 +468,7 @@ export default function MobilePage() {
         salvando={salvando}
         textoConfirmar={textoConfirmarLancar}
         mostrarEspera={cartItems.length > 0}
+        aviso={avisoDoCarrinho}
       />
 
       <EsperasSheet
@@ -542,6 +550,7 @@ export default function MobilePage() {
       <SairComCarrinho
         aberto={tela.pedindoSairComCarrinho}
         qtd={qtdTotal}
+        daMesa={qtdDaMesa}
         guardado={carrinhoGuardado}
         onLancar={tela.lancarESair}
         onSairSemLancar={tela.sairSemLancar}

@@ -14,14 +14,22 @@ const comChaveDaLista = (item) => ({ ...item, _key: Date.now() + Math.random() }
 const CARRINHO = {
   vazio: VAZIO,
   chave: chaveDoCarrinho,
-  // A marca do lançamento (`lancandoNa`, ajuste 1 da revisão) volta junto no
-  // carrinho e é gravada de novo até ele mudar: um segundo recarregar, antes de o
-  // garçom ler o aviso, não a perde. Qualquer mudança no carrinho a tira.
+  // As marcas (o pedido da mesa, o lançamento e o levado ao caixa, ajustes da
+  // revisão) voltam junto no carrinho e são gravadas de novo até ele mudar: um
+  // segundo recarregar, antes de o garçom ler o aviso, não as perde. Qualquer
+  // mudança no carrinho as tira. O carrinho só com o aviso do pedido da mesa volta
+  // sem item, e sai do aparelho quando a tela principal mostra o aviso.
   ler: (dono) => {
-    const { carrinho, vencido, pedidoDaMesa } = lerCarrinhoGuardado(dono);
+    const { carrinho, vencido } = lerCarrinhoGuardado(dono);
     return {
       valor: carrinho ? { ...carrinho, itens: carrinho.itens.map(comChaveDaLista) } : VAZIO,
-      volta: { voltou: Boolean(carrinho), vencido, pedidoDaMesa: Boolean(pedidoDaMesa), lancandoNa: carrinho?.lancandoNa ?? null },
+      volta: {
+        voltou: (carrinho?.itens.length ?? 0) > 0,
+        vencido,
+        pedidoDaMesa: carrinho?.pedidoDaMesa === true,
+        lancandoNa: carrinho?.lancandoNa ?? null,
+        levadoAoCaixa: carrinho?.levadoAoCaixa === true,
+      },
     };
   },
   juntar: juntarCarrinhos,
@@ -45,10 +53,16 @@ const CARRINHO = {
  *
  * `volta` diz também (ajuste 1 da revisão) se havia itens do pedido da mesa no
  * carrinho, que não ficam guardados, e para qual comanda o carrinho estava sendo
- * lançado quando a página recarregou.
+ * lançado quando a página recarregou; e (ajuste da revisão) se ele foi levado
+ * para a página do Wi-Fi do caixa.
+ *
+ * `marca` (ajuste da revisão) é o que o carrinho da tela ainda diz sobre ter ido
+ * para alguma comanda: some quando ele muda. `avisoDaVoltaMostrado` tira da tela
+ * (e do aparelho) o carrinho só com o aviso do pedido da mesa, depois de a tela
+ * principal mostrar o aviso.
  *
  * @param {object|null} currentUser
- * @returns {{ carrinho: object[], setCarrinho: Function, versao: number|null, volta: {voltou: boolean, vencido: boolean, pedidoDaMesa: boolean, lancandoNa: string|null}|null, guardado: boolean, dono: {tenant: string, conta: string}|null }}
+ * @returns {{ carrinho: object[], setCarrinho: Function, versao: number|null, volta: {voltou: boolean, vencido: boolean, pedidoDaMesa: boolean, lancandoNa: string|null, levadoAoCaixa: boolean}|null, guardado: boolean, dono: {tenant: string, conta: string}|null, marca: {lancandoNa: string|null, levadoAoCaixa: boolean}, avisoDaVoltaMostrado: Function }}
  */
 export function useCarrinhoGuardado(currentUser) {
   const { valor, setValor, volta, guardado, dono } = useGuardadoNoAparelho(currentUser, CARRINHO);
@@ -62,5 +76,9 @@ export function useCarrinhoGuardado(currentUser) {
       return { itens, guardadoEm: Math.max(Date.now(), (atual.guardadoEm ?? 0) + 1) };
     });
   }, [setValor]);
-  return { carrinho: valor.itens, setCarrinho, versao: valor.guardadoEm, volta, guardado, dono };
+  const avisoDaVoltaMostrado = useCallback(() => {
+    setValor((atual) => (atual.itens.length === 0 && atual.pedidoDaMesa === true ? VAZIO : atual));
+  }, [setValor]);
+  const marca = { lancandoNa: valor.lancandoNa ?? null, levadoAoCaixa: valor.levadoAoCaixa === true };
+  return { carrinho: valor.itens, setCarrinho, versao: valor.guardadoEm, volta, guardado, dono, marca, avisoDaVoltaMostrado };
 }

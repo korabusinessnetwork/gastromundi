@@ -50,7 +50,9 @@ const SUCO = { id: 1, name: "Suco", price: 9, category: "Bebidas", active: true,
 const PAO = { id: 2, name: "Pão", price: 8, category: "Padaria", active: true };
 
 const MINUTO = 60 * 1000;
-const VOLTOU = "O pedido que você estava montando voltou.";
+// Decisão do dono de 2026-12-26: o aviso da volta convida a conferir e lançar, ou limpar.
+const VOLTOU = "O pedido que você estava montando voltou. Confira e lance, ou limpe o carrinho.";
+const CONFIRA_NA_COMANDA = "Confira se ele já está na comanda: se não estiver, lance; se estiver, limpe o carrinho.";
 const NAO_GUARDOU = "Não deu para guardar neste celular o pedido que você está montando. Lance antes de sair ou recarregar.";
 const chaveDe = (tenant, usuario) => chaveDoCarrinho({ tenant, conta: usuario.auth_id });
 const carrinhoDe = (tenant, usuario) => JSON.parse(window.localStorage.getItem(chaveDe(tenant, usuario)) ?? "null")?.carrinho ?? null;
@@ -457,7 +459,7 @@ describe("o carrinho sai do aparelho quando vira lançamento", () => {
 // carrinho volta, e um toque o mandaria de novo para a cozinha. A tela diz para qual
 // comanda ele estava indo, para o garçom conferir antes.
 describe("recarregar no meio do lançamento", () => {
-  const LANCANDO_NA_12 = `${VOLTOU} Ele estava sendo lançado na Comanda 12 quando a página recarregou. Confira a comanda antes de lançar de novo.`;
+  const LANCANDO_NA_12 = `O pedido que você estava montando voltou. Ele estava sendo lançado na Comanda 12 quando a página recarregou. ${CONFIRA_NA_COMANDA}`;
 
   /** Cerveja no carrinho, comanda 12, e a gravação dos itens sai sem resposta. */
   async function lancarSemResposta() {
@@ -492,6 +494,21 @@ describe("recarregar no meio do lançamento", () => {
     expect(carrinhoDe(LOJA_A, ANA)).toEqual({ guardadoEm: expect.any(Number), itens: expect.any(Array) });
   });
 
+  // Ajuste da revisão: o aviso passageiro some em 10 segundos, e o garçom pode lançar
+  // depois. A marca que está no carrinho vira uma linha fixa no lançamento.
+  it("a linha fixa diz que ele pode já estar na comanda, depois que o aviso passageiro some, até o carrinho mudar", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    entrar(LOJA_A, ANA);
+    (await lancarSemResposta()).unmount();
+
+    const { result } = await abrirCelular();
+    act(() => { vi.advanceTimersByTime(11_000); });
+    expect(result.current.toast).toBe("");
+    expect(result.current.avisoDoCarrinho).toBe("Este pedido pode já estar na Comanda 12. Confira antes de lançar.");
+    pegar(result, PAO);
+    expect(result.current.avisoDoCarrinho).toBeNull();
+  });
+
   it("o lançamento que falha tira a marca: recarregar diz só que voltou", async () => {
     entrar(LOJA_A, ANA);
     updatePending.mockResolvedValue({ error: { message: "rede caiu" } });
@@ -508,6 +525,52 @@ describe("recarregar no meio do lançamento", () => {
   });
 });
 
+// Ajuste da revisão (segurança A-1). O botão "Sem internet, lançar pelo Wi-Fi do caixa"
+// sai para a página do computador do caixa, em outra origem, onde o garçom monta e lança
+// o pedido de novo. O carrinho guardado voltava depois só com "voltou", e o manual
+// mandava lançar: o pedido podia ir duas vezes para a cozinha.
+describe("o carrinho levado para a página do Wi-Fi do caixa", () => {
+  const LEVADO = `O pedido que você estava montando voltou. Ele foi levado para a página do Wi-Fi do caixa e pode já ter sido lançado por lá. ${CONFIRA_NA_COMANDA}`;
+  const LINHA = "Este pedido pode já ter sido lançado pela página do Wi-Fi do caixa. Confira na comanda antes de lançar.";
+
+  it("ao tocar no botão, o carrinho guardado fica marcado, e a volta diz que ele foi levado ao caixa", async () => {
+    entrar(LOJA_A, ANA, { redeOnline: false, ponteEndereco: "http://192.168.0.10:8787/palm.html" });
+    const celular = await abrirCelular();
+    pegar(celular.result, SUCO, SUCO);
+    act(() => celular.result.current.marcarLevadoAoCaixa());
+    expect(carrinhoDe(LOJA_A, ANA).levadoAoCaixa).toBe(true);
+    celular.unmount();
+
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    expect(nomesNoCarrinho(result)).toEqual(["2x Suco"]);
+    expect(result.current.toast).toBe(LEVADO);
+    expect(result.current.avisoDoCarrinho).toBe(LINHA);
+  });
+
+  it("a marca continua no próximo recarregar, e sai quando o carrinho muda", async () => {
+    entrar(LOJA_A, ANA);
+    const celular = await abrirCelular();
+    pegar(celular.result, SUCO);
+    act(() => celular.result.current.marcarLevadoAoCaixa());
+    celular.unmount();
+    (await abrirCelular()).unmount();
+
+    const { result } = await abrirCelular();
+    expect(result.current.toast).toBe(LEVADO);
+    pegar(result, PAO);
+    expect(result.current.avisoDoCarrinho).toBeNull();
+    expect(carrinhoDe(LOJA_A, ANA).levadoAoCaixa).toBeUndefined();
+  });
+
+  it("com o carrinho vazio, tocar no botão não grava nada", async () => {
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    act(() => result.current.marcarLevadoAoCaixa());
+    expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull();
+  });
+});
+
 // Ajuste 1 da revisão, a junção com a rodada 320 (o pedido pela mesa). O item que veio
 // da mesa leva a marca `pedidoDaMesa`, e é ela, gravada na comanda, que tira o pedido
 // da lista. O aparelho guardava o item sem a marca: depois de recarregar, o item ia para
@@ -516,6 +579,10 @@ describe("o pedido da mesa no carrinho e o recarregar", () => {
   // Como o Pôr na comanda da rodada 320 põe no carrinho: o item com a marca do pedido.
   const CHOPE_DA_MESA = { id: 5, name: "Chope", price: 13, qty: 2, category: "Bebidas", obs: ["sem gelo"], pedidoDaMesa: "ped1", _key: 1.5 };
   const MESA = "Os itens do pedido da mesa não ficam guardados no celular: se ele ainda não foi lançado, toque em Ver pedido na aba Comandas.";
+  // Ajuste da revisão: com outros itens, o "Ver pedido" é barrado pela rodada 320 (há
+  // um pedido no carrinho), então a tela diz o passo completo.
+  const MESA_COM_OUTROS = "O pedido que você estava montando voltou, sem os itens do pedido da mesa, que não ficam guardados no celular. "
+    + "Confira e lance, ou limpe o carrinho. Depois, se o pedido da mesa ainda não foi lançado, toque em Ver pedido na aba Comandas.";
 
   it("recarregar traz só o que a pessoa pôs, e lançar o que voltou não manda o pedido da mesa de novo", async () => {
     entrar(LOJA_A, ANA);
@@ -527,7 +594,7 @@ describe("o pedido da mesa no carrinho e o recarregar", () => {
 
     const { result } = await abrirCelular();
     expect(nomesNoCarrinho(result)).toEqual(["1x Pão"]);
-    expect(result.current.toast).toBe(`${VOLTOU} ${MESA}`);
+    expect(result.current.toast).toBe(MESA_COM_OUTROS);
     act(() => result.current.setLancComanda("7"));
     await act(async () => { await result.current.handleLancar(); });
     expect(updatePending.mock.calls.flatMap(([, patch]) => patch.items ?? []).map((i) => i.name)).toEqual(["Pão"]);
@@ -543,6 +610,52 @@ describe("o pedido da mesa no carrinho e o recarregar", () => {
     expect(result.current.cartItems).toEqual([]);
     expect(result.current.toast).toBe(MESA);
     expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull();
+  });
+
+  // Ajuste da revisão (segurança A-2): com o caixa fechado, o "Verificar de novo"
+  // recarrega a página antes de a tela principal mostrar o aviso, e ele se perdia.
+  it("só com o pedido da mesa e o caixa fechado, o aviso passa pelo Verificar de novo e aparece quando o caixa abre", async () => {
+    entrar(LOJA_A, ANA);
+    const primeira = await abrirCelular();
+    act(() => primeira.result.current.setCartItems([CHOPE_DA_MESA]));
+    primeira.unmount();
+
+    entrar(LOJA_A, ANA, { caixaAberto: false });
+    (await abrirCelular()).unmount();
+
+    const { result, rerender } = await abrirCelular();
+    expect(result.current.toast).toBe("");
+    expect(carrinhoDe(LOJA_A, ANA)).toEqual({ guardadoEm: expect.any(Number), itens: [], pedidoDaMesa: true });
+    entrar(LOJA_A, ANA);
+    rerender();
+    expect(result.current.toast).toBe(MESA);
+    // Mostrado na tela principal, o aviso sai do aparelho.
+    await waitFor(() => expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull());
+  });
+
+  it("com outros itens, o aviso do pedido da mesa continua no próximo recarregar, até o carrinho mudar", async () => {
+    entrar(LOJA_A, ANA);
+    const primeira = await abrirCelular();
+    act(() => primeira.result.current.setCartItems([CHOPE_DA_MESA]));
+    pegar(primeira.result, PAO);
+    primeira.unmount();
+    (await abrirCelular()).unmount();
+
+    const { result } = await abrirCelular();
+    expect(result.current.toast).toBe(MESA_COM_OUTROS);
+    pegar(result, SUCO);
+    expect(carrinhoDe(LOJA_A, ANA).pedidoDaMesa).toBeUndefined();
+  });
+
+  // Ajuste da revisão: as perguntas de sair prometiam que os itens do pedido da mesa
+  // voltam. O gancho diz quantos itens do carrinho são do pedido da mesa.
+  it("o gancho diz quantas unidades do carrinho são do pedido da mesa, para as perguntas de sair", async () => {
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    act(() => result.current.setCartItems([CHOPE_DA_MESA]));
+    pegar(result, PAO);
+    expect(result.current.qtdDaMesa).toBe(2);
+    expect(result.current.qtdTotal).toBe(3);
   });
 });
 

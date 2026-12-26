@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   carrinhoParaGuardar, carrinhoDoGuardado, juntarCarrinhos, textoDoCarrinhoQueVoltou, textoDeSairComCarrinho,
-  NAO_GUARDOU_O_CARRINHO,
+  avisoDoCarrinhoMarcado, NAO_GUARDOU_O_CARRINHO,
 } from "./carrinhoGuardado";
 import { VALIDADE_DA_ESPERA_MS, perguntaDeSair, explicacaoDeSair } from "./esperasGuardadas";
 
@@ -24,6 +24,15 @@ const COCA = {
 const FANTA = { ...COCA, combo: { escolhas: [{ produtoId: 13, nome: "Fanta", qtd: 1, preco: 2, grupoId: "g", regra: "soma" }] } };
 const SUCO = { id: 1, name: "Suco", price: 9, qty: 1 };
 const PAO = { id: 2, name: "Pão", price: 8, qty: 3 };
+
+// Decisão do dono de 2026-12-26 ("Como o garçom desiste do pedido?", resposta "Aviso
+// da volta oferece limpar"): o aviso da volta convida a conferir e lançar, ou limpar,
+// como o "Revise e envie." das esperas.
+const VOLTOU = "O pedido que você estava montando voltou. Confira e lance, ou limpe o carrinho.";
+const CONFIRA_NA_COMANDA = "Confira se ele já está na comanda: se não estiver, lance; se estiver, limpe o carrinho.";
+const SO_DA_MESA = "Os itens do pedido da mesa não ficam guardados no celular: se ele ainda não foi lançado, toque em Ver pedido na aba Comandas.";
+const SEM_OS_DA_MESA = "O pedido que você estava montando voltou, sem os itens do pedido da mesa, que não ficam guardados no celular.";
+const DEPOIS_A_MESA = "Depois, se o pedido da mesa ainda não foi lançado, toque em Ver pedido na aba Comandas.";
 
 describe("carrinhoParaGuardar, o que do carrinho vai para o aparelho", () => {
   it("guarda só a hora e, de cada item, o que a comanda usa, como a espera", () => {
@@ -98,7 +107,7 @@ describe("juntarCarrinhos, o que a tela montou antes de saber de quem era, junto
 
 describe("o que a tela diz do carrinho guardado", () => {
   it("quando ele volta, ou quando foi descartado por ter passado de duas horas", () => {
-    expect(textoDoCarrinhoQueVoltou({ voltou: true, vencido: false })).toBe("O pedido que você estava montando voltou.");
+    expect(textoDoCarrinhoQueVoltou({ voltou: true, vencido: false })).toBe(VOLTOU);
     expect(textoDoCarrinhoQueVoltou({ voltou: false, vencido: true })).toBe(
       "O pedido que você estava montando tinha mais de 2 horas e foi descartado.",
     );
@@ -141,28 +150,48 @@ describe("o pedido da mesa no carrinho não fica guardado no aparelho", () => {
     });
   });
 
-  it("na volta, diz que o pedido da mesa estava no carrinho, com ou sem o resto", () => {
+  // Ajuste da revisão (A-2): o aviso do pedido da mesa é uma marca do carrinho, como a
+  // do lançamento. Ele volta dentro do carrinho, também sem item, para a tela gravar de
+  // novo e um segundo recarregar não o perder.
+  it("na volta, a marca do pedido da mesa vem no carrinho, com ou sem o resto", () => {
     expect(carrinhoDoGuardado({ guardadoEm: AGORA, itens: [SUCO], pedidoDaMesa: true }, AGORA)).toEqual({
-      carrinho: { guardadoEm: AGORA, itens: [SUCO] }, vencido: false, pedidoDaMesa: true,
+      carrinho: { guardadoEm: AGORA, itens: [SUCO], pedidoDaMesa: true }, vencido: false,
     });
     expect(carrinhoDoGuardado({ guardadoEm: AGORA, itens: [], pedidoDaMesa: true }, AGORA)).toEqual({
-      carrinho: null, vencido: false, pedidoDaMesa: true,
+      carrinho: { guardadoEm: AGORA, itens: [], pedidoDaMesa: true }, vencido: false,
     });
     // Só o verdadeiro conta. Vencido, o que se diz é o vencimento.
     expect(carrinhoDoGuardado({ guardadoEm: AGORA, itens: [SUCO], pedidoDaMesa: "sim" }, AGORA)).toEqual({
       carrinho: { guardadoEm: AGORA, itens: [SUCO] }, vencido: false,
     });
+    expect(carrinhoDoGuardado({ guardadoEm: AGORA, itens: [], pedidoDaMesa: "sim" }, AGORA)).toEqual({ carrinho: null, vencido: false });
     expect(carrinhoDoGuardado({ guardadoEm: AGORA - VALIDADE_DA_ESPERA_MS - MINUTO, itens: [], pedidoDaMesa: true }, AGORA)).toEqual({
       carrinho: null, vencido: true,
     });
   });
 
-  it("a tela diz que os itens do pedido da mesa não ficam guardados, e onde o pedido está", () => {
-    const MESA = "Os itens do pedido da mesa não ficam guardados no celular: se ele ainda não foi lançado, toque em Ver pedido na aba Comandas.";
+  it("a marca do pedido da mesa fica no que vai para o aparelho até o carrinho mudar", () => {
+    // O carrinho que voltou com a marca (sem os itens da mesa) é gravado de novo com ela.
+    expect(carrinhoParaGuardar({ itens: [SUCO], guardadoEm: AGORA, pedidoDaMesa: true }, AGORA)).toEqual({
+      guardadoEm: AGORA, itens: [SUCO], pedidoDaMesa: true,
+    });
+    // O que voltou só com a marca também, até a tela principal mostrar o aviso.
+    expect(carrinhoParaGuardar({ itens: [], guardadoEm: AGORA, pedidoDaMesa: true }, AGORA)).toEqual({
+      guardadoEm: AGORA, itens: [], pedidoDaMesa: true,
+    });
+    expect(carrinhoParaGuardar({ itens: [], guardadoEm: AGORA, pedidoDaMesa: "sim" }, AGORA)).toBeNull();
+  });
+
+  it("só com o pedido da mesa, a tela diz que os itens não ficam guardados, e onde o pedido está", () => {
+    expect(textoDoCarrinhoQueVoltou({ voltou: false, vencido: false, pedidoDaMesa: true })).toBe(SO_DA_MESA);
+  });
+
+  // Ajuste da revisão: com outros itens no carrinho, o "Ver pedido" é barrado pela
+  // rodada 320 (há um pedido no carrinho). A tela diz o passo completo.
+  it("com outros itens, a tela diz o passo completo: conferir e lançar, ou limpar, e depois Ver pedido", () => {
     expect(textoDoCarrinhoQueVoltou({ voltou: true, vencido: false, pedidoDaMesa: true })).toBe(
-      `O pedido que você estava montando voltou. ${MESA}`,
+      `${SEM_OS_DA_MESA} Confira e lance, ou limpe o carrinho. ${DEPOIS_A_MESA}`,
     );
-    expect(textoDoCarrinhoQueVoltou({ voltou: false, vencido: false, pedidoDaMesa: true })).toBe(MESA);
   });
 });
 
@@ -188,14 +217,72 @@ describe("o carrinho que estava sendo lançado quando a página recarregou", () 
     }
   });
 
-  it("a tela diz em qual comanda ele estava sendo lançado, para conferir antes de lançar de novo", () => {
-    const LANCANDO = "Ele estava sendo lançado na Comanda 12 quando a página recarregou. Confira a comanda antes de lançar de novo.";
+  it("a tela diz em qual comanda ele estava sendo lançado, e convida a conferir e lançar, ou limpar", () => {
+    const LANCANDO = "Ele estava sendo lançado na Comanda 12 quando a página recarregou.";
     expect(textoDoCarrinhoQueVoltou({ voltou: true, vencido: false, lancandoNa: "12" })).toBe(
-      `O pedido que você estava montando voltou. ${LANCANDO}`,
+      `O pedido que você estava montando voltou. ${LANCANDO} ${CONFIRA_NA_COMANDA}`,
     );
     expect(textoDoCarrinhoQueVoltou({ voltou: true, vencido: false, lancandoNa: "12", pedidoDaMesa: true })).toBe(
-      `O pedido que você estava montando voltou. ${LANCANDO} Os itens do pedido da mesa não ficam guardados no celular: se ele ainda não foi lançado, toque em Ver pedido na aba Comandas.`,
+      `${SEM_OS_DA_MESA} ${LANCANDO} ${CONFIRA_NA_COMANDA} ${DEPOIS_A_MESA}`,
     );
+  });
+
+  // Ajuste da revisão: fmtComanda devolve o nome livre sem mudança, e a frase saía
+  // "lançado na Balcão".
+  it("com nome livre, a frase diz na comanda Balcão", () => {
+    expect(textoDoCarrinhoQueVoltou({ voltou: true, vencido: false, lancandoNa: "Balcão" })).toBe(
+      `O pedido que você estava montando voltou. Ele estava sendo lançado na comanda Balcão quando a página recarregou. ${CONFIRA_NA_COMANDA}`,
+    );
+    expect(avisoDoCarrinhoMarcado({ lancandoNa: "Mesa VIP" })).toBe("Este pedido pode já estar na comanda Mesa VIP. Confira antes de lançar.");
+  });
+});
+
+// Ajuste da revisão (segurança A-1). O botão "Sem internet, lançar pelo Wi-Fi do
+// caixa" sai para a página do computador do caixa, onde o garçom monta e lança o
+// pedido de novo. O carrinho voltava depois só com "voltou", e lançar mandava em dobro.
+describe("o carrinho levado para a página do Wi-Fi do caixa", () => {
+  it("a marca de levado ao caixa vai e volta com o carrinho, só verdadeira e só com item", () => {
+    expect(carrinhoParaGuardar({ itens: [SUCO], guardadoEm: AGORA, levadoAoCaixa: true }, AGORA)).toEqual({
+      guardadoEm: AGORA, itens: [SUCO], levadoAoCaixa: true,
+    });
+    expect(carrinhoDoGuardado({ guardadoEm: AGORA, itens: [SUCO], levadoAoCaixa: true }, AGORA)).toEqual({
+      carrinho: { guardadoEm: AGORA, itens: [SUCO], levadoAoCaixa: true }, vencido: false,
+    });
+    for (const ruim of ["sim", 1, null]) {
+      expect(carrinhoParaGuardar({ itens: [SUCO], guardadoEm: AGORA, levadoAoCaixa: ruim }, AGORA)).toEqual({ guardadoEm: AGORA, itens: [SUCO] });
+      expect(carrinhoDoGuardado({ guardadoEm: AGORA, itens: [SUCO], levadoAoCaixa: ruim }, AGORA).carrinho).toEqual({ guardadoEm: AGORA, itens: [SUCO] });
+    }
+  });
+
+  it("na volta, a tela diz que ele foi levado para a página do Wi-Fi do caixa, e para conferir a comanda antes de lançar", () => {
+    const LEVADO = "Ele foi levado para a página do Wi-Fi do caixa e pode já ter sido lançado por lá.";
+    expect(textoDoCarrinhoQueVoltou({ voltou: true, vencido: false, levadoAoCaixa: true })).toBe(
+      `O pedido que você estava montando voltou. ${LEVADO} ${CONFIRA_NA_COMANDA}`,
+    );
+    expect(textoDoCarrinhoQueVoltou({ voltou: true, vencido: false, levadoAoCaixa: true, lancandoNa: "12" })).toBe(
+      "O pedido que você estava montando voltou. Ele estava sendo lançado na Comanda 12 quando a página recarregou. "
+      + `Ele também foi levado para a página do Wi-Fi do caixa. ${CONFIRA_NA_COMANDA}`,
+    );
+  });
+});
+
+// Ajuste da revisão. A proteção contra o dobro dependia só do aviso passageiro da volta.
+// Com a marca no carrinho, o lançamento mostra uma linha fixa até o carrinho mudar.
+describe("a linha fixa do carrinho que pode já ter sido lançado", () => {
+  it("diz onde ele pode já estar, e para conferir antes de lançar", () => {
+    expect(avisoDoCarrinhoMarcado({ lancandoNa: "12" })).toBe("Este pedido pode já estar na Comanda 12. Confira antes de lançar.");
+    expect(avisoDoCarrinhoMarcado({ levadoAoCaixa: true })).toBe(
+      "Este pedido pode já ter sido lançado pela página do Wi-Fi do caixa. Confira na comanda antes de lançar.",
+    );
+    expect(avisoDoCarrinhoMarcado({ lancandoNa: "12", levadoAoCaixa: true })).toBe(
+      "Este pedido pode já estar na Comanda 12, ou ter sido lançado pela página do Wi-Fi do caixa. Confira antes de lançar.",
+    );
+  });
+
+  it("sem marca, não há linha", () => {
+    expect(avisoDoCarrinhoMarcado({})).toBeNull();
+    expect(avisoDoCarrinhoMarcado(null)).toBeNull();
+    expect(avisoDoCarrinhoMarcado({ lancandoNa: "", levadoAoCaixa: "sim" })).toBeNull();
   });
 });
 
@@ -223,5 +310,39 @@ describe("a pergunta de sair que conta as esperas também conta o pedido sendo m
     expect(explicacaoDeSair(1, true)).toBe(
       "Ele ainda não foi para a cozinha. Fica guardado neste celular só para você e volta quando você entrar de novo, por até 2 horas.",
     );
+  });
+});
+
+// Ajuste da revisão. As perguntas de sair prometiam que os itens do pedido da mesa
+// voltam, e eles não ficam guardados no aparelho.
+describe("as perguntas de sair com itens do pedido da mesa no carrinho", () => {
+  const NA_ABA = "Os itens do pedido da mesa não ficam guardados no celular e continuam na aba Comandas.";
+
+  it("a pergunta do carrinho diz que os outros itens ficam guardados, e os da mesa continuam na aba Comandas", () => {
+    expect(textoDeSairComCarrinho(3, true, 2)).toBe(
+      `Se você sair sem lançar, o outro item fica guardado neste celular só para você e volta quando você entrar de novo, por até 2 horas. ${NA_ABA}`,
+    );
+    expect(textoDeSairComCarrinho(4, true, 2)).toBe(
+      `Se você sair sem lançar, os outros itens ficam guardados neste celular só para você e voltam quando você entrar de novo, por até 2 horas. ${NA_ABA}`,
+    );
+    expect(textoDeSairComCarrinho(3, false, 2)).toBe(`Não deu para guardar neste celular: se você sair sem lançar, o outro item pode se perder. ${NA_ABA}`);
+  });
+
+  it("só com o pedido da mesa, a pergunta do carrinho não promete guardar nada", () => {
+    expect(textoDeSairComCarrinho(2, true, 2)).toBe(NA_ABA);
+    expect(textoDeSairComCarrinho(2, false, 2)).toBe(NA_ABA);
+  });
+
+  it("a pergunta das esperas acrescenta que os itens do pedido da mesa continuam na aba Comandas", () => {
+    expect(explicacaoDeSair(1, true, true, true)).toBe(
+      `Eles ainda não foram para a cozinha. Ficam guardados neste celular só para você e voltam quando você entrar de novo, por até 2 horas. ${NA_ABA}`,
+    );
+    expect(explicacaoDeSair(0, true, true, true)).toBe(
+      `Ele ainda não foi para a cozinha. Fica guardado neste celular só para você e volta quando você entrar de novo, por até 2 horas. ${NA_ABA}`,
+    );
+    // Só com o pedido da mesa no carrinho (o "carrinho" que fica é falso), nada é prometido.
+    expect(perguntaDeSair(0, true)).toBe("Sair com um pedido sendo montado?");
+    expect(explicacaoDeSair(0, true, false, true)).toBe(`Ele ainda não foi para a cozinha. ${NA_ABA}`);
+    expect(explicacaoDeSair(0, false, false, true)).toBe(`Ele ainda não foi para a cozinha. ${NA_ABA}`);
   });
 });

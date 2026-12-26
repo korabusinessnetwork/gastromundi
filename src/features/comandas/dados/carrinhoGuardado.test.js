@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import {
   PREFIXO_DO_CARRINHO, chaveDoCarrinho, lerCarrinhoGuardado, guardarCarrinho, deixarCarrinhoSeIgual,
-  tirarCarrinhoDoAparelho, marcarCarrinhoLancando, desmarcarCarrinhoLancando,
+  tirarCarrinhoDoAparelho, marcarCarrinhoLancando, desmarcarCarrinhoLancando, marcarCarrinhoLevadoAoCaixa,
 } from "./carrinhoGuardado";
 import { chaveDasEsperas, guardarEsperas, lerEsperasGuardadas } from "./esperasGuardadas";
 import { VALIDADE_DA_ESPERA_MS } from "@/features/comandas/regras/esperasGuardadas";
@@ -302,12 +302,54 @@ describe("o pedido da mesa no carrinho", () => {
     guardarCarrinho(ANA_A, carrinho([CHOPE_DA_MESA, PAO], AGORA), { agora: AGORA });
     expect(cru(ANA_A)).not.toContain("Chope");
     expect(cru(ANA_A)).not.toContain("ped1");
-    expect(lido(ANA_A)).toEqual({ carrinho: { guardadoEm: AGORA, itens: [PAO] }, vencido: false, pedidoDaMesa: true });
+    expect(lido(ANA_A)).toEqual({ carrinho: { guardadoEm: AGORA, itens: [PAO], pedidoDaMesa: true }, vencido: false });
   });
 
   it("só com o pedido da mesa, ler diz que ele estava lá, e a leitura de outra pessoa não apaga o aviso", () => {
     guardarCarrinho(BIA_A, carrinho([CHOPE_DA_MESA], AGORA), { agora: AGORA });
     lido(ANA_A);
-    expect(lido(BIA_A)).toEqual({ carrinho: null, vencido: false, pedidoDaMesa: true });
+    expect(lido(BIA_A)).toEqual({ carrinho: { guardadoEm: AGORA, itens: [], pedidoDaMesa: true }, vencido: false });
+  });
+
+  // Ajuste da revisão (A-2): o carrinho que voltou com a marca é gravado de novo com
+  // ela, também só com o aviso, para o segundo recarregar ainda dizer.
+  it("o carrinho que voltou com a marca do pedido da mesa é guardado de novo com ela", () => {
+    guardarCarrinho(ANA_A, { itens: [], guardadoEm: AGORA, pedidoDaMesa: true }, { agora: AGORA });
+    expect(lido(ANA_A).carrinho).toEqual({ guardadoEm: AGORA, itens: [], pedidoDaMesa: true });
+    guardarCarrinho(ANA_A, { itens: [PAO], guardadoEm: AGORA, pedidoDaMesa: true }, { agora: AGORA });
+    expect(lido(ANA_A).carrinho).toEqual({ guardadoEm: AGORA, itens: [PAO], pedidoDaMesa: true });
+  });
+});
+
+// Ajuste da revisão (segurança A-1). O botão de sem internet leva à página do Wi-Fi do
+// caixa, em outra origem, onde o garçom lança o pedido de novo. O carrinho guardado fica
+// marcado como levado ao caixa, para a volta dizer.
+describe("o carrinho levado para a página do Wi-Fi do caixa", () => {
+  it("marcar diz que ele foi levado ao caixa, só na mesma versão, e ler devolve", () => {
+    guardarCarrinho(ANA_A, carrinho([SUCO], AGORA), { agora: AGORA });
+    marcarCarrinhoLevadoAoCaixa(ANA_A, AGORA - 1);
+    expect(lido(ANA_A).carrinho).toEqual({ guardadoEm: AGORA, itens: [SUCO] });
+    marcarCarrinhoLevadoAoCaixa(ANA_A, AGORA);
+    expect(lido(ANA_A).carrinho).toEqual({ guardadoEm: AGORA, itens: [SUCO], levadoAoCaixa: true });
+  });
+
+  it("junto da marca do lançamento, as duas ficam", () => {
+    guardarCarrinho(ANA_A, carrinho([SUCO], AGORA), { agora: AGORA });
+    marcarCarrinhoLancando(ANA_A, AGORA, "12");
+    marcarCarrinhoLevadoAoCaixa(ANA_A, AGORA);
+    expect(lido(ANA_A).carrinho).toEqual({ guardadoEm: AGORA, itens: [SUCO], lancandoNa: "12", levadoAoCaixa: true });
+  });
+
+  it("não lança, sem espaço deixa como estava, sem dono não mexe em nada, e não mexe em outra pessoa nem nas esperas", () => {
+    guardarCarrinho(ANA_A, carrinho([SUCO], AGORA), { agora: AGORA });
+    guardarCarrinho(BIA_A, carrinho([PAO], AGORA), { agora: AGORA });
+    guardarEsperas(ANA_A, [espera("7")], { agora: AGORA });
+    const antes = { ana: cru(ANA_A), bia: cru(BIA_A), esperas: window.localStorage.getItem(chaveDasEsperas(ANA_A)) };
+    expect(() => marcarCarrinhoLevadoAoCaixa(ANA_A, AGORA, { storage: bloqueadoParaGravar() })).not.toThrow();
+    expect(() => marcarCarrinhoLevadoAoCaixa(null, AGORA)).not.toThrow();
+    expect(cru(ANA_A)).toBe(antes.ana);
+    marcarCarrinhoLevadoAoCaixa(ANA_A, AGORA);
+    expect(cru(BIA_A)).toBe(antes.bia);
+    expect(window.localStorage.getItem(chaveDasEsperas(ANA_A))).toBe(antes.esperas);
   });
 });

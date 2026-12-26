@@ -228,27 +228,47 @@ export function perguntaDeSair(qtd, carrinho = false) {
 }
 
 /**
+ * O que as perguntas de sair dizem dos itens do pedido da mesa (rodada 320) no
+ * carrinho: eles não vão para o aparelho (ajuste 1 da revisão da rodada 314), e
+ * o pedido continua na lista (ajuste da revisão da rodada 314).
+ */
+export const PEDIDO_DA_MESA_FICA_NA_ABA =
+  "Os itens do pedido da mesa não ficam guardados no celular e continuam na aba Comandas.";
+
+/**
  * O que a pergunta de sair explica: que a espera ainda não foi para a cozinha
  * e, conforme o aparelho conseguiu ou não guardar, se ela fica ou se perde. O
  * pedido sendo montado conta junto (rodada 314): ele também não foi para a
  * cozinha e também fica guardado.
  *
+ * Ajuste da revisão da rodada 314: os itens do pedido da mesa não ficam
+ * guardados. `carrinho` é o pedido sendo montado que fica no aparelho (tem item
+ * que não é do pedido da mesa), e `pedidoDaMesa` diz que há itens dele no
+ * carrinho: a explicação acrescenta onde eles continuam, e só com eles não
+ * promete guardar nada.
+ *
  * @param {number} qtd quantos pedidos em espera
  * @param {boolean} guardadas se o celular guardou tudo (as esperas e o carrinho)
- * @param {boolean} [carrinho] se há um pedido sendo montado
+ * @param {boolean} [carrinho] se há um pedido sendo montado que fica no aparelho
+ * @param {boolean} [pedidoDaMesa] se há itens do pedido da mesa no carrinho
  * @returns {string}
  */
-export function explicacaoDeSair(qtd, guardadas, carrinho = false) {
-  const um = qtd + (carrinho ? 1 : 0) === 1;
-  const ainda = um ? "Ele ainda não foi para a cozinha." : "Eles ainda não foram para a cozinha.";
+export function explicacaoDeSair(qtd, guardadas, carrinho = false, pedidoDaMesa = false) {
+  const ainda = qtd + (carrinho || pedidoDaMesa ? 1 : 0) === 1
+    ? "Ele ainda não foi para a cozinha."
+    : "Eles ainda não foram para a cozinha.";
+  const mesa = pedidoDaMesa ? ` ${PEDIDO_DA_MESA_FICA_NA_ABA}` : "";
+  const ficam = qtd + (carrinho ? 1 : 0);
+  if (ficam === 0) return `${ainda}${mesa}`;
+  const um = ficam === 1;
   // Sem conseguir gravar a lista inteira, as esperas que não mudaram continuam
   // no aparelho (ajuste 2 da revisão): a frase não afirma que todas se perdem.
   if (!guardadas) {
     return um
-      ? `${ainda} Não deu para guardar neste celular: se você sair, ele pode se perder.`
-      : `${ainda} Não deu para guardar todos neste celular: se você sair, eles podem se perder.`;
+      ? `${ainda} Não deu para guardar neste celular: se você sair, ele pode se perder.${mesa}`
+      : `${ainda} Não deu para guardar todos neste celular: se você sair, eles podem se perder.${mesa}`;
   }
-  return `${ainda} ${um ? "Fica guardado" : "Ficam guardados"} neste celular só para você e ${um ? "volta" : "voltam"} quando você entrar de novo, por até ${HORAS_DE_VALIDADE} horas.`;
+  return `${ainda} ${um ? "Fica guardado" : "Ficam guardados"} neste celular só para você e ${um ? "volta" : "voltam"} quando você entrar de novo, por até ${HORAS_DE_VALIDADE} horas.${mesa}`;
 }
 
 /**
