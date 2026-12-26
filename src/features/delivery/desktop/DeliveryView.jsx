@@ -97,7 +97,7 @@ export default function DeliveryView({ notify } = {}) {
   const [entregadores, setEntregadores] = useState([]);
 
   const aviso = useCallback(
-    (msg, tipo) => (typeof notify === "function" ? notify(msg, tipo) : undefined),
+    (msg, tipo, opcoes) => (typeof notify === "function" ? notify(msg, tipo, opcoes) : undefined),
     [notify]
   );
 

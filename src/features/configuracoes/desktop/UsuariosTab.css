@@ -14,3 +14,11 @@
   font-size: var(--fs-sm);
   line-height: var(--lh-sm);
 }
+
+/* Quem não é administrador vê a frase no lugar do Novo Usuário (rodada 280): o
+   servidor só aceita o administrador para criar, editar e excluir. */
+.usuarios-tab__so-admin {
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}

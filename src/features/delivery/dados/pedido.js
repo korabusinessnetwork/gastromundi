@@ -77,7 +77,8 @@ export function separarRuaNumero(endereco) {
 /**
  * Monta o payload jsonb do pedido. NÃO envia preço/total: o servidor
  * recalcula tudo. Envia só a intenção (o que o cliente escolheu).
- * @param {{cliente: object, entrega: object, pagamento: object, itens: Array}} dados
+ * @param {{cliente: object, entrega: object, pagamento: object, itens: Array, dispositivo?: string,
+ *   marcado?: {dia: string, hora: string}|null}} dados
  */
 /**
  * As opções escolhidas do jeito que a RPC espera.
@@ -103,7 +104,7 @@ export function complementosDoPayload(escolhidos) {
   return lista.map((c) => ({ id: c.id, qtd: qtdDe(c) }));
 }
 
-export function montarPayloadPedido({ cliente, entrega, pagamento, itens, dispositivo }) {
+export function montarPayloadPedido({ cliente, entrega, pagamento, itens, dispositivo, marcado = null }) {
   const lat = coordenada(entrega?.lat);
   const lng = coordenada(entrega?.lng);
   const trocoPara = valorDigitado(pagamento?.trocoPara);
@@ -113,6 +114,9 @@ export function montarPayloadPedido({ cliente, entrega, pagamento, itens, dispos
     // o pedido e ver o histórico sem criar conta. Ausente (armazenamento
     // bloqueado), o pedido segue normal e só não entra no histórico.
     ...(ehUuid(dispositivo) ? { dispositivo_id: dispositivo } : {}),
+    // O horário que o cliente marcou com a loja fechada (20270420), na hora da
+    // loja. Sem ele a chave nem vai, e o pedido é para agora.
+    ...(marcado ? { agendar_para: { dia: marcado.dia, hora: marcado.hora } } : {}),
     cliente: {
       nome: (cliente?.nome ?? "").trim(),
       // Só os dígitos, como o cadastro de clientes já guarda (clientes.js):
@@ -251,6 +255,16 @@ export const RECADO_SEM_PEDIDOS_ONLINE =
  */
 export function recusaSemPedidosOnline(error) {
   return error?.code === CODIGO_SEM_PEDIDOS_ONLINE;
+}
+
+// O horário marcado que não vale mais (passou, a loja mudou o horário ou
+// desligou o agendamento): o servidor recusa com este código (20270420). A tela
+// não repete o texto dele, mostra o horário que caiu e o que dá para fazer.
+export const CODIGO_HORARIO_INDISPONIVEL = "GMV02";
+
+/** A recusa do horário marcado. Reconhecida pelo código, nunca pelo texto. */
+export function recusaDoHorario(error) {
+  return error?.code === CODIGO_HORARIO_INDISPONIVEL;
 }
 
 /**

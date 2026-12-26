@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useSessao } from "@/context/AppContext";
 import { DIAS_SEMANA, HORARIO_PADRAO, deliveryDeveEstarAberto, horarioValido, normalizarHorario, resumoHorario } from "@/features/delivery/regras/deliveryHorario";
 import { faixaNova, horarioParaEdicao } from "@/features/delivery/regras/edicaoHorario";
 import { carregarConfigDelivery, atualizarConfigDelivery } from "@/features/delivery/deliveryAdmin";
+import { mensagemDoSalvarDoDelivery } from "@/features/delivery/regras/admin";
+import { useCampoWhatsappDaLoja } from "@/features/delivery/hooks/useCampoWhatsappDaLoja";
 import { logAction } from "@/features/auditoria/dados/logger";
 import "./SecaoDelivery.css";
 
@@ -27,12 +29,22 @@ import "./SecaoDelivery.css";
  *   alcance do polegar, nunca perdido no fim de um scroll longo.
  * - Erro de rede vira card de estado (não popup): sempre visível, sempre
  *   com uma próxima ação clara.
+ * - WhatsApp da loja (rodada 275): o mesmo campo da aba Entrega do delivery e
+ *   das Configurações do computador, com a mesma lógica (o gancho
+ *   useCampoWhatsappDaLoja). Abre o teclado de telefone, mostra a máscara
+ *   enquanto a pessoa digita e grava pelo mesmo Salvar do rodapé. Número
+ *   errado não grava nada: a frase aparece embaixo do campo e o cursor volta
+ *   para ele.
  *
  * TD015: mesma identidade de renderização das faixas que a aba do desktop usa,
  * pelo mesmo motivo, o `uid` vive só no state e `normalizarHorario` o descarta na
  * fronteira do save. Os dois helpers moram em features/delivery/regras/edicaoHorario.js,
  * os mesmos da aba do computador.
  */
+
+// A frase de quando o Salvar encontra o WhatsApp da loja com um número que não
+// existe: nada vai para o banco, nem o horário mexido junto.
+const NADA_SALVO_WHATSAPP = "Nada foi salvo: confira o número do WhatsApp da loja.";
 
 export default function SecaoDelivery() {
   const { tenant, currentUser } = useSessao();
@@ -44,12 +56,19 @@ export default function SecaoDelivery() {
   const [salvando, setSalvando] = useState(false);
   const [okMsg, setOkMsg] = useState("");
 
+  // WhatsApp da loja (rodada 275): grava pelo Salvar, junto com o horário, e só
+  // quando a pessoa mudou o número que o campo mostrava.
+  const idWhatsapp = useId();
+  const campoWhatsappRef = useRef(null);
+  const whatsapp = useCampoWhatsappDaLoja();
+  const { carregar: carregarWhatsapp } = whatsapp;
+
   // Carga inicial: lê a config do tenant e semeia o rascunho do horário.
   useEffect(() => {
     let ativo = true;
     (async () => {
       setCarregando(true);
-      const { data, error } = await carregarConfigDelivery();
+      const { data, error, semWhatsappDaLoja } = await carregarConfigDelivery();
       if (!ativo) return;
       if (error) {
         setErroCarga("Não foi possível carregar a configuração do delivery.");
@@ -59,13 +78,14 @@ export default function SecaoDelivery() {
       const base = data || { aberto: false, pedido_minimo: 0, tempo_preparo_min: 30, horario: {}, faixas_taxa: [] };
       setConfig(base);
       setHorario(horarioParaEdicao(base.horario));
+      carregarWhatsapp(base, { semWhatsappDaLoja });
       setErroCarga("");
       setCarregando(false);
     })();
     return () => {
       ativo = false;
     };
-  }, []);
+  }, [carregarWhatsapp]);
 
   const setCampo = (patch) => {
     setHorario((h) => ({ ...h, ...patch }));
@@ -103,12 +123,15 @@ export default function SecaoDelivery() {
   const removeFaixa = (i) => setCampo({ faixas: horario.faixas.filter((_, idx) => idx !== i) });
 
   const valido = horario ? horarioValido(horario) : false;
-  const alterado =
-    config &&
-    horario &&
+  const horarioAlterado =
+    !!config &&
+    !!horario &&
     JSON.stringify(normalizarHorario(config.horario)) !== JSON.stringify(normalizarHorario(horario));
   const preview = horario ? resumoHorario(horario) : null;
-  const podeSalvar = !salvando && valido && alterado;
+  // Salvar liga quando o horário ou o WhatsApp da loja mudou. O horário mexido
+  // precisa estar completo; o número é conferido ao tocar em Salvar, para a
+  // pessoa ver a frase do que falta em vez de um botão apagado sem motivo.
+  const podeSalvar = !salvando && (horarioAlterado || whatsapp.mudou) && (!horarioAlterado || valido);
 
   const salvar = async () => {
     if (!tenant?.id) {
@@ -116,16 +139,34 @@ export default function SecaoDelivery() {
       return;
     }
     if (!podeSalvar) return;
+    // O número confere antes de qualquer gravação. Número que não existe: a
+    // frase fica embaixo do campo, o cursor vai para ele (a tela rola até lá)
+    // e nada é gravado, nem o horário. Um Salvar que grava metade deixaria a
+    // pessoa achando que o número também foi.
+    const numero = whatsapp.conferir();
+    if (!numero.ok) {
+      setOkMsg("");
+      setErroSalvar(NADA_SALVO_WHATSAPP);
+      campoWhatsappRef.current?.focus();
+      return;
+    }
+    // C11 (Rodada 197): grava só o que foi mexido aqui. O horário vai quando
+    // mudou e, com o agendamento ligado, junto do `aberto` que ele pede para
+    // agora (o operador vê o efeito na hora); desligado ou incompleto (null),
+    // o `aberto` nem vai: a cópia desta tela pode estar velha, e o botão do
+    // Delivery pode ter mudado depois dela. O WhatsApp da loja vai só quando a
+    // pessoa mudou o número que o campo mostrava: mandar o número lido ao abrir
+    // desfaria a troca feita em outro aparelho (rodada 275).
+    const campos = {};
+    if (horarioAlterado) {
+      const desejado = deliveryDeveEstarAberto(horario, new Date());
+      campos.horario = horario;
+      if (desejado !== null) campos.aberto = desejado;
+    }
+    if (numero.mudou) campos.whatsapp_loja = numero.valor;
+    if (Object.keys(campos).length === 0) return;
     setSalvando(true);
     setErroSalvar("");
-    // Ao salvar com o agendamento ligado, já casa o flag `aberto` com o
-    // horário de agora (o operador vê o efeito na hora). Desligado/incompleto
-    // (null) preserva o controle manual.
-    // C11 (Rodada 197): grava só o horário e, quando ele governa, o `aberto`
-    // que ele pede. Sem agendamento, o `aberto` nem vai: a cópia desta tela
-    // pode estar velha, e o botão do Delivery pode ter mudado depois dela.
-    const desejado = deliveryDeveEstarAberto(horario, new Date());
-    const campos = desejado === null ? { horario } : { horario, aberto: desejado };
     const { data, error } = await atualizarConfigDelivery(tenant.id, campos);
     setSalvando(false);
     if (error) {
@@ -135,12 +176,28 @@ export default function SecaoDelivery() {
     const salvo = data || { ...config, ...campos };
     setConfig(salvo);
     setHorario(horarioParaEdicao(salvo.horario));
-    setOkMsg(horario.auto ? "Abertura automática salva." : "Abertura automática desligada.");
-    logAction(currentUser?.username, "delivery:horario", {
-      msg: horario.auto ? `Delivery automático: ${preview || "configurado"}` : "Delivery automático desligado",
-      name: currentUser?.name,
-      role: currentUser?.role,
-    });
+    if (data) whatsapp.acompanhar(data);
+    if (numero.mudou) whatsapp.gravou(numero, data);
+    setOkMsg(
+      mensagemDoSalvarDoDelivery({
+        horario: horarioAlterado ? horario : null,
+        whatsapp: numero.mudou ? numero : null,
+      }),
+    );
+    if (horarioAlterado) {
+      logAction(currentUser?.username, "delivery:horario", {
+        msg: horario.auto ? `Delivery automático: ${preview || "configurado"}` : "Delivery automático desligado",
+        name: currentUser?.name,
+        role: currentUser?.role,
+      });
+    }
+    if (numero.mudou) {
+      logAction(currentUser?.username, "delivery:config", {
+        msg: numero.valor ? "WhatsApp da loja atualizado" : "WhatsApp da loja apagado",
+        name: currentUser?.name,
+        role: currentUser?.role,
+      });
+    }
   };
 
   if (carregando || !horario) {
@@ -270,6 +327,55 @@ export default function SecaoDelivery() {
           </p>
         </div>
       ) : null}
+
+      {/* WhatsApp da loja: o número do botão "Falar com a loja no WhatsApp" do
+          cardápio online. Fica por último, logo acima do Salvar do rodapé, que
+          é quem grava o número. */}
+      <div className="cfg-card cfg-card--coluna cfg-delivery__whatsapp">
+        <label className="cfg-card__titulo" htmlFor={idWhatsapp}>
+          WhatsApp da loja
+        </label>
+        <p className="cfg-card__ajuda" id={`${idWhatsapp}-ajuda`}>
+          Aparece no cardápio online como o botão Falar com a loja no WhatsApp, para o
+          cliente tirar dúvidas e falar sobre o pedido. Deixe vazio para esconder o botão.
+        </p>
+        <input
+          ref={campoWhatsappRef}
+          id={idWhatsapp}
+          className={`cfg-input cfg-delivery__whatsappCampo${whatsapp.erro ? " cfg-input--invalido" : ""}`}
+          type="tel"
+          inputMode="tel"
+          enterKeyHint="done"
+          autoComplete="tel"
+          placeholder="(11) 91234-5678"
+          value={whatsapp.valorNaTela}
+          disabled={whatsapp.semWhatsappDaLoja}
+          aria-invalid={whatsapp.erro ? true : undefined}
+          aria-describedby={`${idWhatsapp}-ajuda${whatsapp.erro ? ` ${idWhatsapp}-erro` : ""}`}
+          onChange={(e) => {
+            whatsapp.digitar(e.target.value);
+            setOkMsg("");
+            setErroSalvar((atual) => (atual === NADA_SALVO_WHATSAPP ? "" : atual));
+          }}
+          // Confere ao sair do campo, como no telefone do checkout: a frase
+          // aparece antes de a pessoa tocar em Salvar. Quem grava é o Salvar.
+          onBlur={() => whatsapp.conferir()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+          }}
+        />
+        {whatsapp.erro ? (
+          <p className="cfg-delivery__whatsappErro" id={`${idWhatsapp}-erro`} role="alert">
+            {whatsapp.erro}
+          </p>
+        ) : null}
+        {whatsapp.semWhatsappDaLoja ? (
+          <p className="cfg-card__ajuda">
+            Este campo fica disponível assim que a atualização do sistema terminar. O resto da
+            configuração continua funcionando normalmente.
+          </p>
+        ) : null}
+      </div>
 
       {erroSalvar ? (
         <p className="mod-erro" role="alert">

@@ -2,6 +2,9 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { useMemo, useState } from "react";
 import { useSessao, useConfig, useComandas, useCaixa } from "@/context/AppContext";
 import { verificarSenhaUsuario } from "@/features/sessao/dados/adminAuth";
+import { logAction } from "@/features/auditoria/dados/logger";
+import { liberarRelatorio } from "@/routes/liberacaoDoRelatorio";
+import { PERMISSOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
 import { getSizes } from "@/constants/sizes";
 import { useResponsive } from "@/utils/hooks";
 import MODULOS from "@/constants/modulos";
@@ -90,7 +93,11 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
     } finally { setCancelando(false); }
   };
 
-  // Auth guard para Relatório (caixa)
+  // Cadeado do Relatório, para quem tem a Frente de Caixa e não tem Relatórios
+  // (o Caixa de fábrica). Rodada 280 (TD068): a senha só navegava e a rota
+  // devolvia a pessoa. Agora, conferida pelo banco a senha de um gerente ou
+  // administrador ativo, o Relatório fica liberado para esta pessoa nesta visita
+  // (RotaDoRelatorio), e o Histórico de ações anota quem liberou.
   const [showAuthRel, setShowAuthRel] = useState(false);
   const [authUser,    setAuthUser]    = useState("");
   const [authPass,    setAuthPass]    = useState("");
@@ -98,16 +105,60 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
   const [authLoading, setAuthLoading] = useState(false);
 
   const openAuthRel = () => { setAuthUser(""); setAuthPass(""); setAuthError(""); setShowAuthRel(true); };
+  // Fechar sem conferir (Cancelar ou toque fora) também apaga o usuário e a
+  // senha do gerente, para não ficarem na memória da tela (integração das
+  // rodadas 280 e 281, menor da revisão do ajuste 2).
+  const fecharAuthRel = () => { setAuthUser(""); setAuthPass(""); setAuthError(""); setShowAuthRel(false); };
 
   const handleAuthRelatorio = async () => {
     if (authLoading) return;
+    // A mesma regra do botão travado: o Enter no campo de senha vazio, depois de
+    // uma recusa, não manda nada ao banco.
+    if (!authUser.trim() || !authPass) return;
+    // Ajuste 2 da revisão da rodada 280 (segurança A-02): sem Relatórios no
+    // plano, a rota mostra o convite do plano, e a senha do gerente seria gasta
+    // à toa, com o Histórico de ações anotando uma abertura que não houve. O
+    // menu já mostra o convite no lugar do cadeado; isto cobre a janela que
+    // ficou aberta. A senha nem é conferida.
+    if (!moduloHabilitado?.(MODULOS.RELATORIOS)) {
+      setAuthUser(""); setAuthPass(""); setShowAuthRel(false);
+      setUpgradeInfo({ label: "Relatório" });
+      return;
+    }
     const username = authUser.trim().toLowerCase();
+    const senha = authPass;
+    // O usuário e a senha do gerente não ficam na memória da tela depois da
+    // conferência, com ou sem acerto (ajuste 2, segurança B-1).
+    setAuthUser(""); setAuthPass("");
+    // Ajuste 1 da revisão da rodada 280: o Gerente com Relatórios desligado tem
+    // a Frente de Caixa e vê o cadeado, e o banco aceita a senha dele (é gerente
+    // ativo). A senha é de outra pessoa, ou a escolha do administrador em
+    // Permissões por cargo não valeria nada para o Relatório. Recusa antes de
+    // conferir a senha: nada é liberado nem anotado. Ajuste 2 (segurança A-03):
+    // a frase serve também ao Caixa que digita o próprio login.
+    if (username && username === String(currentUser?.username ?? "").trim().toLowerCase()) {
+      setAuthError("Este é o seu usuário. Um gerente ou o administrador digita o usuário e a senha dele.");
+      return;
+    }
     setAuthLoading(true);
     try {
-      const { ok, erro } = await verificarSenhaUsuario(username, authPass);
-      if (!ok) { setAuthError(erro || "Usuário, senha ou permissão incorretos."); return; }
+      const { ok, erro } = await verificarSenhaUsuario(username, senha);
+      if (!ok) {
+        setAuthError(erro || "Usuário, senha ou permissão incorretos.");
+        // Os campos foram apagados: a próxima ação é digitar o usuário de novo.
+        document.getElementById("auth-rel-user")?.focus();
+        return;
+      }
+      // Já dentro do Relatório, a visita está liberada: uma liberação nova
+      // ficaria sobrando e abriria a próxima visita sem senha.
+      if (location.pathname !== "/app/relatorio") {
+        liberarRelatorio(currentUser?.id);
+        logAction(currentUser?.username, "relatorio:liberado", {
+          msg: `Relatório aberto com a senha de ${username}`, autorizado_por: username, name: currentUser?.name, role: currentUser?.role,
+        });
+      }
       setShowAuthRel(false);
-      navigate("/app/relatorio", { state: { ts: Date.now() } });
+      navigate("/app/relatorio");
       onClose?.();
     } finally {
       setAuthLoading(false);
@@ -131,10 +182,12 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
 
   // Financeiro, Notas Fiscais e Config. Fiscal saíram daqui: agora vivem dentro
   // da Área Admin (a sidebar estava lotada). Ver AdminView (SECOES com `to`).
+  // Rodada 280: a Gestão aparece para quem tem a permissão de alguma seção dela
+  // (o Gerente chega ao Financeiro e às Notas Emitidas), como a rota /app/admin.
   const bottomItems = [
-    { to: "/app/admin",         label: "Gestão",        perm: "configuracoes" },
-    { to: "/app/configuracoes", label: "Configurações", perm: "configuracoes" },
-  ].filter(item => currentUser?.permissions?.[item.perm]);
+    { to: "/app/admin",         label: "Gestão",        perms: PERMISSOES_DA_GESTAO },
+    { to: "/app/configuracoes", label: "Configurações", perms: ["configuracoes"] },
+  ].filter(item => item.perms.some(p => currentUser?.permissions?.[p]));
 
   // Fase 2 (ADR-005) — gating por plano: item com permissão de papel OK mas
   // módulo fora do plano do tenant aparece bloqueado (convite a upgrade),
@@ -154,7 +207,7 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
     authError, setAuthError, authLoading, setAuthLoading, currentUser, moduloHabilitado,
     metodosCustom, pending, sales, sessaoAbertaEm, cancelarVendaFechada, width, customLabels, sz,
     podeMovimentarCaixa, abertas, naoCanceladas, fechadas, abrirCancelamento,
-    confirmarCancelamento, openAuthRel, handleAuthRelatorio, temRelatorio, relatorioVisivel,
+    confirmarCancelamento, openAuthRel, fecharAuthRel, handleAuthRelatorio, temRelatorio, relatorioVisivel,
     allItems, bottomItems, bloqueadoPorPlano, caixaAberto, onFechamento, onAbertura,
     onMovimentoCaixa, onLogout, onBackToChoice, onClose,
   };

@@ -43,7 +43,11 @@ const pedido = (campos = {}) => ({
   id: "p7", comanda_id: "ORDEM7", pedido_em: new Date(Date.now() - 185_000).toISOString(), pedido_por: "Bruno",
   itens_no_pedido: { i1: 2 }, encerrado_em: null, ...campos,
 });
-const ENCERRADO = (desfecho) => pedido({ encerrado_em: new Date().toISOString(), desfecho });
+// Rodada 311: o encerrado é o mesmo pedido que estava aberto, e no banco ele tem
+// um só `pedido_em`. Montar os dois com dois `pedido()` lê o relógio duas vezes:
+// quando o milissegundo vira entre uma leitura e a outra, o aberto fica mais novo
+// que o encerrado, e a tela entende, com razão, que a mesa pediu de novo.
+const ENCERRADO = (desfecho, aberto = pedido()) => ({ ...aberto, encerrado_em: new Date().toISOString(), desfecho });
 let notify;
 let app;
 let central; // a dos pedidos do delivery; null para quem não tem o Delivery
@@ -55,9 +59,9 @@ const tela = () => (
     <MemoryRouter><PDVView notify={notify} /></MemoryRouter>
   </CentralPedidosDelivery.Provider>
 );
-async function montar(pedidos = []) {
+async function montar(pedidos = [], pending = [comanda("ORDEM7", "7"), comanda("ORDEM9", "9")]) {
   mock.supabase.setTableResult("pedidos_de_conta", { data: pedidos, error: null });
-  app = setAppMock({ caixaAberto: true, pending: [comanda("ORDEM7", "7"), comanda("ORDEM9", "9")], products: [{ id: 1, name: "Chope", price: 12, category: "Bebidas" }] });
+  app = setAppMock({ caixaAberto: true, pending, products: [{ id: 1, name: "Chope", price: 12, category: "Bebidas" }] });
   render(tela());
   await waitFor(() => expect(mock.supabase.channel.mock.calls.map(([n]) => n)).toContain(CANAL));
 }
@@ -90,6 +94,14 @@ describe("Frente de Caixa, mesa que pediu a conta", () => {
     expect(primeiroCartao()).toHaveTextContent("Bruno avisou");
     expect(notify).not.toHaveBeenCalled();
     expect(som.tocar).not.toHaveBeenCalled();
+  });
+
+  // Ajuste da rodada 291: o id da comanda é texto do banco.
+  it.each(["constructor", "__proto__", "toString"])("comanda de id %s sem pedido: não aparece como conta pedida, nem avisa", async (id) => {
+    await montar([], [comanda(id, "7"), comanda("ORDEM9", "9")]);
+    expect(await screen.findByText("2 comandas em aberto")).toBeInTheDocument();
+    expect(screen.queryByText(/pediu a conta/i)).not.toBeInTheDocument();
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it("chegando agora, avisa de forma discreta com o som que o sistema já tem", async () => {
@@ -148,8 +160,9 @@ describe("Frente de Caixa, mesa que pediu a conta", () => {
   });
 
   it("Conta entregue tira o destaque e confirma, sem fechar a comanda", async () => {
-    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: ENCERRADO("entregue"), error: null });
-    await montar([pedido()]);
+    const aberto = pedido();
+    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: ENCERRADO("entregue", aberto), error: null });
+    await montar([aberto]);
     await screen.findByText(/1 pediu a conta/);
     andar(1000);
     await clicar("Conta entregue, Comanda 7");

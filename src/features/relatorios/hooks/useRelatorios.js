@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { formatarReais } from "@/lib/dinheiro";
 import { origemDaVenda, ROTULO_ORIGEM } from "@/features/relatorios/regras/relatorioDelivery";
 import { formatarFormaPagamento } from "@/features/delivery/dados/deliveryPedidos";
-import { normalizarPagamentos, totalPorMetodo, rotuloMetodo } from "@/utils/pagamentos";
+import { normalizarPagamentos, totalPorMetodo, somarPorMetodo, rotuloMetodo } from "@/utils/pagamentos";
 import { agruparVendasPorDia, rotuloDiaBR, intervaloPeriodo, intervaloPeriodoAteAgora, agruparVendasPorOperador } from "@/utils/datas";
 import {
   calcularVariacaoPercentual,
@@ -17,7 +17,7 @@ import { exportToPDF as exportToPDFBase, exportToXLSX as exportToXLSXBase } from
 import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
 import { nomeExibicaoTenant, marcaComAssinatura } from "@/lib/tema";
-import { ABAS_BASE, SALE_PREFIXES, filtrarPorPeriodo, fmtData } from "@/features/relatorios/regras/relatorio";
+import { ABAS_BASE, SALE_PREFIXES, filtrarPorPeriodo, fmtData, totalOutrasFormas } from "@/features/relatorios/regras/relatorio";
 import { ehGerencia } from "@/constants/roles";
 
 // A aba Cancelamentos antes de ler o arquivo das comandas no período.
@@ -104,9 +104,7 @@ export function useRelatorios() {
     const total  = vendasFiltradas.reduce((s, v) => s + (v.total ?? 0), 0);
     const count  = vendasFiltradas.length;
     const ticket = ticketMedio(total, count);
-    const porMetodo = {};
-    vendasFiltradas.forEach(v => { Object.entries(totalPorMetodo(v)).forEach(([m, val]) => { porMetodo[m] = (porMetodo[m] ?? 0) + val; }); });
-    const top = Object.entries(porMetodo).sort((a, b) => b[1] - a[1])[0];
+    const top = Object.entries(somarPorMetodo(vendasFiltradas)).sort((a, b) => b[1] - a[1])[0];
     return { total, count, ticket, top };
   }, [vendasFiltradas]);
 
@@ -114,9 +112,11 @@ export function useRelatorios() {
   //    para não jogar vendas após ~21h no dia seguinte. Método via
   //    totalPorMetodo (nunca .metodo direto), por compatibilidade com split.
   const vendasPorDia = useMemo(
-    () => agruparVendasPorDia(vendasFiltradas, { totalPorMetodo }),
+    () => agruparVendasPorDia(vendasFiltradas, { totalPorMetodo }).map((d) => ({ ...d, outras: totalOutrasFormas(d.metodos) })),
     [vendasFiltradas],
   );
+  // A coluna Outras formas só aparece quando algum dia tem valor nela.
+  const temOutrasFormas = vendasPorDia.some((d) => d.outras > 0);
 
   // ── Consolidado administrativo (B3) — independente do filtro de método,
   //    é uma visão gerencial: faturamento do período vs período anterior de
@@ -144,13 +144,10 @@ export function useRelatorios() {
       variacao = calcularVariacaoPercentual(totalAtual, totalAnterior);
     }
 
-    const porMetodo = {};
-    atuais.forEach((v) => { Object.entries(totalPorMetodo(v)).forEach(([m, val]) => { porMetodo[m] = (porMetodo[m] ?? 0) + val; }); });
-
     return {
       totalAtual, totalAnterior, variacao, ticket, count: atuais.length,
       porOperador: agruparVendasPorOperador(atuais),
-      porMetodo,
+      porMetodo: somarPorMetodo(atuais),
     };
   }, [sales, periodo, customInicio, customFim]);
 
@@ -260,13 +257,14 @@ export function useRelatorios() {
 
   const exportVendas = (fmt) => {
     if (subVendas === "por-dia") {
-      const headers = ["Dia", "Comandas", "Dinheiro (R$)", "Crédito (R$)", "Débito (R$)", "Pix (R$)", "Total (R$)", "Ticket Médio (R$)"];
+      const headers = ["Dia", "Comandas", "Dinheiro (R$)", "Crédito (R$)", "Débito (R$)", "Pix (R$)", ...(temOutrasFormas ? ["Outras formas (R$)"] : []), "Total (R$)", "Ticket Médio (R$)"];
       const rows = vendasPorDia.map(d => [
         rotuloDiaBR(d.dia), d.comandas,
         Number(d.metodos.dinheiro ?? 0).toFixed(2),
         Number(d.metodos.credito ?? 0).toFixed(2),
         Number(d.metodos.debito ?? 0).toFixed(2),
         Number(d.metodos.pix ?? 0).toFixed(2),
+        ...(temOutrasFormas ? [d.outras.toFixed(2)] : []),
         Number(d.total ?? 0).toFixed(2),
         Number(d.ticket ?? 0).toFixed(2),
       ]);
@@ -451,6 +449,7 @@ export function useRelatorios() {
     vendasFiltradas,
     kpis,
     vendasPorDia,
+    temOutrasFormas,
     adminConsolidado,
     fechsFiltrados,
     cancelamentos,

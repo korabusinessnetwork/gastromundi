@@ -22,6 +22,7 @@ import {
 import { layoutDoTema, varianteDoHorario, variaveisDoLayout } from "@/layouts";
 import { slugDaVitrine } from "@/lib/tenantSlug";
 import { buscarBrandingPorSlug } from "@/features/tenant/dados/tenant";
+import { lerWhatsappDaLoja } from "@/features/delivery/dados/contatoDaLoja";
 import { lerBrandingCache, salvarBrandingCache } from "@/lib/brandingCache";
 import {
   carregarCardapio,
@@ -31,6 +32,7 @@ import {
   meusPedidos,
   montarPayloadPedido,
   RECADO_SEM_PEDIDOS_ONLINE,
+  recusaDoHorario,
   recusaSemPedidosOnline,
   revisarSacola,
   separarRuaNumero,
@@ -41,6 +43,8 @@ import {
   idDoDispositivo,
   lembrarEntrega,
 } from "@/features/delivery/regras/deliveryDispositivo";
+import { janelasDoCardapio, quandoAbre, situacaoDoHorario } from "@/features/delivery/regras/agendamento";
+import { hojeLocalISO } from "@/utils/datas";
 import { useCarrinho } from "./useCarrinho";
 import { usePedirDeNovo } from "./usePedirDeNovo";
 import { useRepetirEnquantoVisivel } from "./useRepetirEnquantoVisivel";
@@ -48,9 +52,11 @@ import CardapioLista from "./CardapioLista";
 import ProdutoModal from "./ProdutoModal";
 import SacolaModal from "./SacolaModal";
 import CheckoutEntrega from "./CheckoutEntrega";
+import QuandoReceber from "./QuandoReceber";
 import CheckoutPagamento from "./CheckoutPagamento";
 import Confirmacao from "./Confirmacao";
 import MeusPedidos from "./MeusPedidos";
+import BotaoFalarComALoja from "./BotaoFalarComALoja";
 import "./vitrine.css";
 import { LuHourglass, LuCircleAlert, LuStore } from "react-icons/lu";
 
@@ -118,7 +124,8 @@ export default function CardapioPage() {
   const [tentativa, setTentativa] = useState(0);
 
   // Fluxo (bottom-sheets sobre o cardápio): produto | sacola | entrega |
-  // pagamento | confirmacao. `produtoAberto` guarda o produto em edição.
+  // horario (só com a loja fechada que agenda) | pagamento | confirmacao.
+  // `produtoAberto` guarda o produto em edição.
   const [produtoAberto, setProdutoAberto] = useState(null);
   const [tela, setTela] = useState(null);
   // Já nasce com o que este aparelho lembra da última vez: redigitar nome,
@@ -133,6 +140,10 @@ export default function CardapioPage() {
   // pedidos pelo cardápio online (C12). O cardápio foi carregado antes disso;
   // daqui em diante a vitrine trava o pedido como se o sinal tivesse vindo nele.
   const [recusouSemPedidos, setRecusouSemPedidos] = useState(false);
+  // O dia e a hora do pedido agendado (rodada 300), ou null no pedido para
+  // agora. Junto vai o "hoje" da loja quando ele escolheu, que é o que faz o
+  // "amanhã" da tela ser o da loja, e se o servidor recusou este horário.
+  const [marcado, setMarcado] = useState(null);
 
   const { itens, adicionar, remover, alterarQtd, limpar, quantidade } = useCarrinho(slug);
   // "Pedir de novo" de Meus pedidos: enche a sacola e guarda o que ela tem a
@@ -155,6 +166,20 @@ export default function CardapioPage() {
   const [recargaHistorico, setRecargaHistorico] = useState(0);
   // Quando o histórico chegou pela última vez, para o "Atualizado há 1 min".
   const [historicoEm, setHistoricoEm] = useState(null);
+
+  // WhatsApp da loja (rodada 250): o número do botão "Falar com a loja no
+  // WhatsApp", no cardápio e em cada pedido de Meus pedidos. Sem número, ou
+  // com o banco ainda sem a função, fica null e o botão não aparece.
+  const [whatsappDaLoja, setWhatsappDaLoja] = useState(null);
+  useEffect(() => {
+    let ativo = true;
+    lerWhatsappDaLoja(slug).then((numero) => {
+      if (ativo) setWhatsappDaLoja(numero);
+    });
+    return () => {
+      ativo = false;
+    };
+  }, [slug]);
 
   // ── White-label: aplica o tema do tenant (--gm-*) e a marca, igual ao
   //    pré-login. A vitrine toda usa var(--gm-*), então se recolore sozinha.
@@ -267,13 +292,29 @@ export default function CardapioPage() {
   // Sem o campo (servidor anterior à 20270201) o estabelecimento recebe
   // pedidos, como sempre recebeu.
   const recebePedidos = cardapio?.recebe_pedidos !== false && !recusouSemPedidos;
-  const podePedir = aberto && recebePedidos;
+  // Fechada, a loja que aceita pedido agendado manda os horários (20270420), e o
+  // pedido segue até o fim. As outras só dizem quando abrem.
+  const janelas = useMemo(() => janelasDoCardapio(cardapio), [cardapio]);
+  const agenda = recebePedidos && janelas.length > 0;
+  const abre = quandoAbre(cardapio?.abertura);
+  const podePedir = recebePedidos && (aberto || agenda);
+  const hoje = cardapio?.abertura?.hoje ?? marcado?.hoje ?? hojeLocalISO();
+  // Quem começou com a loja fechada, à espera de escolher um horário, precisa ler
+  // que ela abriu e que o pedido vai para agora.
+  const [viuFechada, setViuFechada] = useState(false);
+  useEffect(() => {
+    if (agenda) setViuFechada(true);
+  }, [agenda]);
+  // A loja que parou de agendar no meio diz isso na folha do horário, em vez de um
+  // pagamento que o servidor recusaria.
+  const depoisDaEntrega = agenda || (viuFechada && !aberto) ? "horario" : "pagamento";
+  const situacao = situacaoDoHorario({ aberto, janelas, marcado, recusado: marcado?.recusado });
   // Sem poder pedir, a barra da sacola não existe: o pedido refeito entraria
   // escondido. O botão trava e diz por quê.
   const motivoSemPedir = podePedir
     ? ""
     : recebePedidos
-      ? "O estabelecimento está fechado agora. Você pode pedir de novo quando ele abrir."
+      ? `O estabelecimento está fechado agora. ${abre ? `${abre}. ` : ""}Você pode pedir de novo quando ele abrir.`
       : RECADO_SEM_PEDIDOS_ONLINE;
   const retirada = entrega.tipo === "retirada";
 
@@ -288,6 +329,7 @@ export default function CardapioPage() {
     pedirDeNovo.esquecer();
     setEntrega(ENTREGA_INICIAL);
     setPagamento(PAGAMENTO_INICIAL);
+    setMarcado(null);
     setHistorico([]);
     setHistoricoEm(null);
     setTela(null);
@@ -343,13 +385,16 @@ export default function CardapioPage() {
       pagamento,
       itens,
       dispositivo,
+      marcado: situacao === "marcado" ? marcado : null,
     });
     const { data, error } = await enviarPedido(slug, payload);
     setEnviando(false);
     if (error || !data?.ok) {
       // A recusa escrita pelo servidor passa inteira; falha de infraestrutura
       // vira frase em português (o cliente não pode ler stack em inglês).
-      setErro(mensagemDeErroDoPedido(error));
+      // O horário recusado tem o recado dele, com o que dá para fazer agora.
+      if (recusaDoHorario(error)) setMarcado((atual) => atual && { ...atual, recusado: true });
+      else setErro(mensagemDeErroDoPedido(error));
       if (recusaSemPedidosOnline(error)) setRecusouSemPedidos(true);
       setTela("pagamento");
       // A recusa quase sempre é o cardápio que mudou (item que acabou, loja
@@ -358,7 +403,10 @@ export default function CardapioPage() {
       atualizarCardapio();
       return;
     }
-    setResultado(data);
+    // O "hoje" da loja vai junto: é com ele que a confirmação diz "amanhã".
+    setResultado({ ...data, hoje });
+    setMarcado(null);
+    setViuFechada(false);
     setTela("confirmacao");
     // Só lembra o que DEU CERTO: guardar um endereço recusado faria o
     // próximo pedido nascer com o erro já preenchido.
@@ -447,9 +495,11 @@ export default function CardapioPage() {
           <div>
             <p className="vitrine__marca">{marca.nome || "Cardápio"}</p>
             <span
-              className={`vitrine__status ${podePedir ? "vitrine__status--aberto" : "vitrine__status--fechado"}`}
+              className={`vitrine__status ${podePedir && aberto ? "vitrine__status--aberto" : "vitrine__status--fechado"}`}
             >
-              {!recebePedidos ? "Pedidos indisponíveis" : aberto ? "Aberto agora" : "Fechado no momento"}
+              {!recebePedidos
+                ? "Pedidos indisponíveis"
+                : aberto ? "Aberto agora" : abre ? `Fechado. ${abre}` : "Fechado no momento"}
             </span>
             {/* Quem prefere buscar precisa saber disso ANTES de montar a
                 sacola — descobrir só no checkout é descobrir tarde. */}
@@ -484,13 +534,23 @@ export default function CardapioPage() {
           </div>
         )}
 
-        {/* Loja fechada: mostra o cardápio, mas avisa e bloqueia o pedido */}
+        {/* Loja fechada: diz quando abre, quando se sabe. A que aceita pedido
+            agendado convida a pedir; nas outras o pedido fica bloqueado. */}
         {recebePedidos && !aberto && (
           <div className="vitrine__aviso">
-            O estabelecimento está fechado agora. Você pode ver o cardápio, mas os
-            pedidos abrem no horário de funcionamento.
+            O estabelecimento está fechado agora.{abre && ` ${abre}.`}{" "}
+            {agenda
+              ? "Você já pode deixar seu pedido agendado: monte a sacola e, no fim, escolha o dia e o horário."
+              : abre
+                ? "Você pode ver o cardápio e pedir quando ele abrir."
+                : "Você pode ver o cardápio, mas os pedidos abrem no horário de funcionamento."}
           </div>
         )}
+
+        {/* Falar com a loja: dúvida antes de pedir (entrega no meu bairro?,
+            tem sem cebola?). Aparece só com o WhatsApp da loja cadastrado,
+            também com a loja fechada ou sem receber pedidos pelo cardápio. */}
+        <BotaoFalarComALoja whatsapp={whatsappDaLoja} />
 
         {/* A falha de envio é mostrada dentro da folha de pagamento, onde o
             cliente está olhando. Aqui ela ficava atrás do modal e continuava
@@ -569,9 +629,25 @@ export default function CardapioPage() {
           dados={entrega}
           permiteRetirada={!!cardapio.permite_retirada}
           enderecoRetirada={cardapio.endereco_retirada ?? ""}
+          escolheHorario={depoisDaEntrega === "horario"}
           onMudar={(patch) => setEntrega((d) => ({ ...d, ...patch }))}
           onVoltar={() => setTela("sacola")}
+          onAvancar={() => setTela(depoisDaEntrega)}
+        />
+      )}
+
+      {tela === "horario" && (
+        <QuandoReceber
+          janelas={janelas}
+          aberto={aberto}
+          abre={abre}
+          hoje={hoje}
+          marcado={marcado}
+          retirada={retirada}
+          onEscolher={(escolha) => setMarcado({ ...escolha, hoje })}
+          onVoltar={() => setTela("entrega")}
           onAvancar={() => setTela("pagamento")}
+          onDesistir={() => setTela(null)}
         />
       )}
 
@@ -582,8 +658,16 @@ export default function CardapioPage() {
           taxa={retirada ? 0 : entrega.taxa}
           retirada={retirada}
           onMudar={(patch) => setPagamento((d) => ({ ...d, ...patch }))}
-          onVoltar={() => setTela("entrega")}
+          onVoltar={() => setTela(agenda ? "horario" : "entrega")}
           onConfirmar={confirmarPedido}
+          situacao={situacao}
+          marcado={marcado}
+          hoje={hoje}
+          lojaAberta={aberto}
+          temHorarios={agenda}
+          acabouDeAbrir={viuFechada && aberto}
+          onEscolherHorario={() => { setErro(""); setTela("horario"); }}
+          onParaAgora={() => setMarcado(null)}
           enviando={enviando}
           erro={erro}
           temFora={revisao.temFora}
@@ -600,6 +684,7 @@ export default function CardapioPage() {
           onFechar={() => setTela(null)}
           onTentarDeNovo={recarregarHistorico}
           onEsquecer={esquecerAparelho}
+          whatsappDaLoja={whatsappDaLoja}
           pedirDeNovo={{
             cardapio,
             travado: motivoSemPedir,

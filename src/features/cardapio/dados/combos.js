@@ -2,6 +2,7 @@
 // Única porta da tela de combos para gravar no banco.
 
 import { supabase } from "@/lib/supabase";
+import { conferirGravacao } from "./gravacaoConferida";
 
 /**
  * Lê o preço customizado digitado na tela ("8,50", "8.5") como número, ou
@@ -87,12 +88,12 @@ export function carregarProdutosDoCombo(comboId) {
 }
 
 export function alterarSituacaoCombo(comboId, ativo) {
-  return supabase.from("combos").update({ ativo, updated_at: new Date().toISOString() }).eq("id", comboId);
+  return conferirGravacao(supabase.from("combos").update({ ativo, updated_at: new Date().toISOString() }).eq("id", comboId));
 }
 
 /** A composição some em cascata (FK ON DELETE CASCADE); o catálogo não é tocado. */
 export function excluirCombo(comboId) {
-  return supabase.from("combos").delete().eq("id", comboId);
+  return conferirGravacao(supabase.from("combos").delete().eq("id", comboId));
 }
 
 /** Combos à venda, com o que o PDV precisa para montar o item e baixar estoque. */

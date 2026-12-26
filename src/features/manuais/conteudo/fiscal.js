@@ -82,7 +82,7 @@ export const MANUAIS = [
         passos: [
           "O número da Inscrição Estadual, ou a confirmação de que a empresa é isenta.",
           "O regime tributário da empresa.",
-          "Os dados fiscais de cada produto: NCM, CFOP, os códigos de tributação e as alíquotas. Eles vão em “Impostos”, no menu “Gestão”.",
+          "Os dados fiscais de cada produto: NCM, CFOP, os códigos de tributação e as alíquotas. Eles vão em “Impostos”, no menu “Gestão”. Impostos aparece para quem tem a permissão Configurações, de fábrica só o Administrador.",
           "Ajuda para gerar o CSC no site da Sefaz, se você não tiver o acesso.",
           "A decisão de inutilizar uma faixa de numeração que pulou.",
         ],
@@ -104,7 +104,7 @@ export const MANUAIS = [
     titulo: "Preencher os impostos de cada produto",
     resumo: "Cada produto vendido com nota precisa dos dados fiscais, como o NCM. A tela Impostos mostra quais ainda estão pendentes.",
     modulo: null,
-    tela: { rotulo: "Gestão", rota: "/app/admin" },
+    tela: { rotulo: "Impostos", rota: "/app/admin", secao: "impostos" },
     secoes: [
       {
         titulo: "Encontrar os pendentes",
@@ -113,6 +113,7 @@ export const MANUAIS = [
           "Em “Configuração Fiscal dos Itens”, escolha “Pendentes” no filtro de situação para ver os produtos sem dados fiscais.",
           "Use a busca ou o filtro de categoria para achar um produto.",
         ],
+        dica: "“Impostos” aparece na “Gestão” para quem tem a permissão Configurações, de fábrica só o Administrador. O Gerente vê a Gestão sem Impostos: peça ao Administrador para preencher os impostos ou para liberar a permissão.",
       },
       {
         titulo: "Preencher",
@@ -167,7 +168,7 @@ export const MANUAIS = [
           "Para achar uma nota, cole a chave de acesso na busca, ou escolha as datas em “De” e “Até”.",
           "No fim da lista, toque em “Carregar mais” para ver as mais antigas.",
         ],
-        dica: "A tela abre para quem tem a permissão de Relatórios. O menu “Gestão” aparece para quem tem a permissão Configurações, que o Gerente não tem de fábrica. Nota emitida em teste aparece marcada como homologação.",
+        dica: "A tela abre para quem tem a permissão de Relatórios. O menu “Gestão” aparece para quem tem a permissão Configurações, Financeiro ou Relatórios. O Gerente de fábrica vê nele “Financeiro”, “Notas Emitidas” e “Manuais”. Nota emitida em teste aparece marcada como homologação.",
       },
       {
         titulo: "Reimprimir o cupom",
@@ -199,7 +200,7 @@ export const MANUAIS = [
           "Escreva o motivo com pelo menos 15 letras, por exemplo “Cliente desistiu da compra.”",
           "Toque em “Confirmar cancelamento”. Quando a Sefaz aceita, aparece “NFC-e cancelada.”",
         ],
-        dica: "Cancelar nota é do Gerente e do Administrador. A tela “Notas Emitidas” fica no menu “Gestão”. O menu “Gestão” aparece para quem tem a permissão Configurações, que o Gerente não tem de fábrica. Fora do prazo, a tela avisa “Fora do prazo de cancelamento da NFC-e.” e não mostra o botão. Nesse caso, fale com o contador.",
+        dica: "Cancelar nota é do Gerente e do Administrador. A tela “Notas Emitidas” fica no menu “Gestão”. O menu “Gestão” aparece para quem tem a permissão Configurações, Financeiro ou Relatórios. O Gerente de fábrica vê nele “Financeiro”, “Notas Emitidas” e “Manuais”. Fora do prazo, a tela avisa “Fora do prazo de cancelamento da NFC-e.” e não mostra o botão. Nesse caso, fale com o contador.",
       },
       {
         titulo: "O que não se cancela por aqui",

@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { usePedidosDelivery } from "@/features/delivery/hooks/usePedidosDelivery";
 import { LuRefreshCw, LuBell, LuBellOff, LuBellRing, LuHourglass, LuWifiOff, LuBike } from "react-icons/lu";
-import { statusLabel, ehTerminal, agruparPorStatus, cancelarPedido, carregarItensPedido, linkWhatsAppDoPedido, mensagemFalhaNaVenda } from "@/features/delivery/dados/deliveryPedidos";
+import { statusLabel, ehTerminal, agruparPorStatus, cancelarPedido, comecoSemResposta, mensagemFalhaNaVenda } from "@/features/delivery/dados/deliveryPedidos";
+import { linkDaConfirmacao } from "@/features/delivery/dados/confirmacaoNoWhatsapp";
 import { useAvancarPedidoDelivery } from "@/features/delivery/hooks/useAvancarPedidoDelivery";
+import { useComecoSemResposta } from "@/features/delivery/hooks/useComecoSemResposta";
 import { usePainelDePedidosAberto } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { focoRecente } from "@/features/delivery/regras/focoDoPedido";
+import { STATUS_AGENDADO, podeComecarAgendado } from "@/features/delivery/regras/agendamento";
 import { notificacoesSuportadas, permissaoNotificacao, pedirPermissaoNotificacao } from "@/features/delivery/regras/deliveryAlertas";
 import { baseCorStatus, cssCor } from "./corStatus";
 import CardPedido from "./CardPedido";
@@ -18,6 +21,15 @@ import { useSessao } from "@/context/AppContext";
 
 // Por quanto tempo o cartão aberto pelo aviso de pedido novo fica destacado.
 const DESTAQUE_MS = 8000;
+
+/** "2 pedidos em andamento, 1 agendado": o agendado ainda não começou. */
+function resumoDoQuadro(abertos, agendados) {
+  const andamento = abertos > 0 ? `${abertos} pedido${abertos !== 1 ? "s" : ""} em andamento` : "Nenhum pedido em andamento";
+  return agendados > 0 ? `${andamento}, ${agendados} agendado${agendados !== 1 ? "s" : ""}` : andamento;
+}
+
+/** O assunto dos avisos de começar um agendado: o que se soube depois tira o de antes. */
+const assuntoDoComeco = (pedido) => `comeco-${pedido.id}`;
 
 export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entregadores = [] }) {
   const { pedidos, carregando, erro, recarregar } = usePedidosDelivery();
@@ -90,9 +102,23 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- o `tick` força o cálculo de tempos em tempos, para o "há X min" de cada cartão andar sem pedido novo
   const colunas = useMemo(() => agruparPorStatus(pedidos), [pedidos, tick]);
+  const agendados = useMemo(() => pedidos.filter((p) => p?.status === STATUS_AGENDADO).length, [pedidos]);
   const abertos = useMemo(
-    () => pedidos.filter((p) => !ehTerminal(p?.status ?? "recebido")).length,
-    [pedidos]
+    () => pedidos.filter((p) => !ehTerminal(p?.status ?? "recebido")).length - agendados,
+    [pedidos, agendados]
+  );
+
+  // A confirmação no WhatsApp, ao aceitar, ao começar um agendado e ao sair para
+  // entrega, só na loja que ligou a chave (linkDaConfirmacao).
+  const abrirWhatsapp = useCallback(
+    async (pedido, status) => {
+      const link = await linkDaConfirmacao({ ...pedido, status }, config, {
+        nome: tenant?.nome,
+        entregador: entregadores.find((e) => String(e.id) === String(pedido.entregador_id))?.nome,
+      });
+      if (link) window.open(link, "_blank", "noopener,noreferrer");
+    },
+    [config, tenant, entregadores]
   );
 
   const avancar = useCallback(
@@ -108,32 +134,8 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
 
       // Aceitar é o momento em que o cliente ainda não sabe se a loja viu o
       // pedido dele — é a angústia dos primeiros minutos. A confirmação
-      // abre escrita, para o operador conferir e enviar num toque. Só abre
-      // quando o dono ligou a chave e quando há telefone utilizável: aba
-      // que se abre sozinha sem nada dentro é pior que aba nenhuma.
-      if (config?.whatsapp_no_aceite && (proximo === "em_preparo" || proximo === "saiu_entrega")) {
-        // A mensagem é a do estado em que o pedido ACABOU de entrar, não a
-        // do estado em que estava — quem acabou de sair para entrega não
-        // pode receber "recebemos seu pedido".
-        //
-        // Os itens são buscados aqui: a confirmação vale muito mais com a
-        // lista do que sem ela, e é justamente na confirmação que o cliente
-        // pega o item trocado enquanto ainda dá para refazer na cozinha.
-        // Falha ao buscar não impede o aviso — ele sai sem a lista.
-        const { data: itensDoPedido } = await carregarItensPedido(pedido.id);
-        const link = linkWhatsAppDoPedido(
-          { ...pedido, status: proximo },
-          {
-            nome: tenant?.nome,
-            tempoPreparo: config?.tempo_preparo_min,
-            entregador: entregadores.find(
-              (e) => String(e.id) === String(pedido.entregador_id),
-            )?.nome,
-          },
-          itensDoPedido ?? [],
-        );
-        if (link) window.open(link, "_blank", "noopener,noreferrer");
-      }
+      // abre escrita, para o operador conferir e enviar num toque.
+      if (proximo === "em_preparo" || proximo === "saiu_entrega") await abrirWhatsapp(pedido, proximo);
 
       aviso(
         proximo === "entregue"
@@ -143,17 +145,64 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
       );
       await recarregar();
     },
-    [aviso, recarregar, avancarPedido, config, tenant, entregadores]
+    [aviso, recarregar, avancarPedido, abrirWhatsapp]
+  );
+
+  // Começou, mas a resposta se perdeu, e só a releitura mostrou. Sem um toque, o
+  // navegador barraria a janela do WhatsApp: o botão dela está no cartão. O recado
+  // fica até a pessoa ler, porque é o único a dizer que o cliente não foi avisado.
+  const { anotarFalha, tirarDuvida, jaConfirmado, cancelarDaqui } = useComecoSemResposta({
+    pedidos,
+    aoConfirmar: (pedido) => aviso(
+      `Pedido ${pedido.numero}: em preparo, foi para a cozinha.${config?.whatsapp_no_aceite ? " Para avisar o cliente, toque em WhatsApp no cartão dele." : ""}`,
+      "ok",
+      { fixo: Boolean(config?.whatsapp_no_aceite), chave: assuntoDoComeco(pedido) },
+    ),
+    aoSaberCancelado: (pedido) => aviso(`O pedido ${pedido.numero} foi cancelado.`, "err", { fixo: true, chave: assuntoDoComeco(pedido) }),
+  });
+
+  // O agendado começou (o botão dele é o ComecarPreparo, que fala com o banco).
+  // Se foi outro aparelho, a confirmação ao cliente já saiu de lá. Se o toque
+  // anterior daqui ficou sem resposta, foi ele que começou.
+  const aoComecar = useCallback(
+    async (pedido, { jaComecou }) => {
+      // A releitura chegou antes desta resposta, e o recado certo já foi dado.
+      if (jaComecou && jaConfirmado(pedido)) return;
+      if (!tirarDuvida(pedido) && jaComecou) {
+        aviso(`O pedido ${pedido.numero} já tinha sido começado em outro aparelho.`, "info", { chave: assuntoDoComeco(pedido) });
+      } else {
+        await abrirWhatsapp(pedido, "em_preparo");
+        aviso(`Pedido ${pedido.numero}: em preparo, foi para a cozinha.`, "ok", { chave: assuntoDoComeco(pedido) });
+      }
+      await recarregar();
+    },
+    [aviso, recarregar, abrirWhatsapp, tirarDuvida, jaConfirmado]
+  );
+
+  // Falhou: pode ser que outro aparelho tenha cancelado e o tempo real tenha
+  // perdido a mudança. Reler tira daqui o cartão que não vale mais.
+  const aoFalharAoComecar = useCallback(
+    async (pedido, mensagem, error) => {
+      if (jaConfirmado(pedido)) return;
+      anotarFalha(pedido, error);
+      // A que ficou sem resposta diz o que fazer, e fica até a pessoa ler ou a tela saber.
+      const chave = assuntoDoComeco(pedido);
+      if (comecoSemResposta(error)) aviso(`Pedido ${pedido.numero}: ${mensagem.charAt(0).toLowerCase()}${mensagem.slice(1)}`, "err", { fixo: true, chave });
+      else aviso(mensagem, "err", { chave });
+      await recarregar();
+    },
+    [aviso, recarregar, anotarFalha, jaConfirmado]
   );
 
   const cancelar = useCallback(
     async (pedido) => {
-      const { error } = await cancelarPedido(pedido, currentUser?.username);
-      if (error) return aviso("Não foi possível cancelar. Tente novamente.", "err");
-      aviso(`Pedido ${pedido.numero} cancelado.`, "ok");
+      const { error } = await cancelarDaqui(pedido, () => cancelarPedido(pedido, currentUser?.username));
+      if (error) aviso("Não foi possível cancelar. Tente novamente.", "err");
+      else aviso(`Pedido ${pedido.numero} cancelado.`, "ok", { chave: assuntoDoComeco(pedido) });
+      // Relê também quando falhou: a resposta pode ter se perdido com o pedido cancelado.
       await recarregar();
     },
-    [aviso, recarregar, currentUser]
+    [aviso, recarregar, currentUser, cancelarDaqui]
   );
 
   // Atribui/troca entregador (e valor fotografado) num pedido. entregadorId
@@ -180,9 +229,7 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
         <div className="delivery-view__pedidos-resumo">
           {carregando
             ? "Carregando pedidos…"
-            : abertos > 0
-              ? `${abertos} pedido${abertos !== 1 ? "s" : ""} em andamento`
-              : "Nenhum pedido em andamento"}
+            : resumoDoQuadro(abertos, agendados)}
         </div>
         <div className="delivery-view__pedidos-acoes">
           {central && (
@@ -289,6 +336,7 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
                           key={p.id}
                           pedido={p}
                           isAdmin={isAdmin}
+                          podeComecar={podeComecarAgendado(currentUser)}
                           ehAddon={ehAddon}
                           entregadores={entregadores}
                           entregadoresAtivos={ativos}
@@ -297,6 +345,9 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
                           onAvancar={() => avancar(p)}
                           onCancelar={() => cancelar(p)}
                           onAtribuirEntregador={atribuir}
+                          operador={currentUser?.username}
+                          onComecou={(r) => aoComecar(p, r)}
+                          onErroAoComecar={(mensagem, error) => aoFalharAoComecar(p, mensagem, error)}
                         />
                       ))}
                     </div>

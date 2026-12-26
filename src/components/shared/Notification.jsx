@@ -13,6 +13,10 @@ const TEMPO_DO_AVISO = 2500;
  * saiu na produção), que não pode sumir antes de alguém ler (decisão do dono,
  * 2026-12-17). Os fixos ficam numa lista própria: um aviso comum não os tira
  * da tela, e dois fixos seguidos ficam os dois.
+ *
+ * `chave` é o assunto do aviso, quando o fixo pode deixar de ser verdade (o pedido que
+ * não deu para confirmar, e depois se soube). O aviso novo com a mesma chave, fixo ou
+ * comum, tira o anterior: senão a tela ficaria dizendo as duas coisas.
  */
 export function useNotification() {
   const [notif, setNotif] = useState(null);
@@ -20,10 +24,11 @@ export function useNotification() {
   const relogio = useRef(null);
   const proximoId = useRef(0);
 
-  const notify = (msg, type = "ok", { fixo = false } = {}) => {
+  const notify = (msg, type = "ok", { fixo = false, chave = null } = {}) => {
+    if (chave) setFixos((lista) => lista.filter((f) => f.chave !== chave));
     if (fixo) {
       const id = ++proximoId.current;
-      setFixos((lista) => [...lista, { id, msg, type }]);
+      setFixos((lista) => [...lista, { id, msg, type, chave }]);
       return;
     }
     // Um relógio por vez: o do aviso anterior não pode apagar este antes da hora.

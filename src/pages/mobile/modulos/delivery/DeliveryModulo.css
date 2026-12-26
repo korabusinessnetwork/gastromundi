@@ -135,6 +135,18 @@
   color: var(--gm-muted);
 }
 
+/* O sino da etapa Agendados, quando chegou a hora de algum. */
+.delivery-modulo__chamando {
+  flex: none;
+  color: var(--gm-red);
+}
+
+/* O agendado que já começou continua dizendo para quando é. */
+.delivery-modulo__marcado {
+  margin: 0;
+  font-weight: 700;
+}
+
 .delivery-modulo__rodapeCartao {
   display: flex;
   align-items: center;

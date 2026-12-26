@@ -23,6 +23,10 @@ vi.mock("@/lib/supabase", async () => {
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
 import AdminView from "./AdminView";
 
+// Rodada 280: as seções da Gestão que gravam nos cadastros pedem a permissão
+// Configurações, que o administrador tem. O dublê da sessão vem sem permissão.
+const DONO = { id: 1, name: "Operador Teste", username: "teste", role: "admin", permissions: { configuracoes: true } };
+
 const PIZZA = { id: 10, name: "Pizza Margherita", category: "Pizzas", unidade_estoque: "un" };
 const LASANHA = { id: 11, name: "Lasanha", category: "Massas", unidade_estoque: "un" };
 const MISTO = { id: 12, name: "Misto Quente", category: "Lanches", unidade_estoque: "un" };
@@ -44,7 +48,7 @@ const copia = (v) => JSON.parse(JSON.stringify(v));
 beforeEach(() => {
   const sb = mockSupabase.current;
   sb.reset();
-  setAppMock({ products: [PIZZA, LASANHA, MISTO] });
+  setAppMock({ currentUser: DONO, products: [PIZZA, LASANHA, MISTO] });
   banco = { fichas_tecnicas: copia(FICHAS), fornecedores: [copia(FORNECEDOR)] };
   bancoDeOutro = {};
   sessao = DESTE;
@@ -217,14 +221,14 @@ describe("leitura vazia sem erro, com a sessão vencida", () => {
 describe("enquanto o sistema ainda abre", () => {
   const PRODUTOS = [PIZZA, LASANHA, MISTO];
   const reabrir = (rerender, app) => act(async () => {
-    setAppMock({ products: PRODUTOS, ...app });
+    setAppMock({ currentUser: DONO, products: PRODUTOS, ...app });
     rerender(<MemoryRouter><AdminView /></MemoryRouter>);
   });
   const leituras = () => mockSupabase.current.calls.filter((c) => c.table === "config" && c.method === "select");
 
   it("sem o estabelecimento, mostra Carregando e não lê; quando ele chega, abre sem aviso", async () => {
     banco = {};
-    setAppMock({ products: PRODUTOS, tenant: null, loading: true });
+    setAppMock({ currentUser: DONO, products: PRODUTOS, tenant: null, loading: true });
     const { rerender } = renderWithProviders(<AdminView />);
     await act(async () => {});
     expect(screen.getByText("Carregando...")).toBeInTheDocument();
@@ -242,7 +246,7 @@ describe("enquanto o sistema ainda abre", () => {
   });
 
   it("se o sistema abre sem o estabelecimento, a leitura sai assim mesmo", async () => {
-    setAppMock({ products: PRODUTOS, tenant: null, loading: true });
+    setAppMock({ currentUser: DONO, products: PRODUTOS, tenant: null, loading: true });
     const { rerender } = renderWithProviders(<AdminView />);
     await reabrir(rerender, { tenant: null, loading: false });
     expect(topo()).toBeNull();
@@ -254,7 +258,7 @@ describe("enquanto o sistema ainda abre", () => {
 // Ajuste da revisão: uma das leituras da abertura falhou (ou o app abriu sem
 // internet) e a tela não sabe qual estabelecimento está aberto.
 describe("sem saber qual estabelecimento está aberto", () => {
-  beforeEach(() => { setAppMock({ products: [PIZZA, LASANHA, MISTO], tenant: null }); });
+  beforeEach(() => { setAppMock({ currentUser: DONO, products: [PIZZA, LASANHA, MISTO], tenant: null }); });
   const cadastrar = async (nome) => {
     await clicar(botao("Novo Fornecedor"));
     fireEvent.change(screen.getByPlaceholderText("Nome do fornecedor"), { target: { value: nome } });

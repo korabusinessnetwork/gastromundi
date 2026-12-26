@@ -41,13 +41,16 @@ export const ITEM_VAZIO   = { nome: "", qtd: "", unidade: "un", valorUnit: "" };
 // Seções com `secao` são abas internas da Área Admin (abrem aqui mesmo).
 // Seções com `to` são atalhos para telas próprias (Financeiro, Notas Emitidas,
 // Config. Fiscal) — saíram da sidebar (que estava lotada) e agora vivem aqui.
-// `perm` esconde o atalho de quem não tem acesso à tela de destino.
+// `perm` esconde a seção de quem não tem acesso a ela. Rodada 280: as seções que
+// gravam nos cadastros do estabelecimento pedem Configurações, porque a Gestão
+// passou a abrir também para quem tem só Financeiro ou Relatórios (o Gerente de
+// fábrica), e ele vê só Financeiro, Notas Emitidas e Manuais.
 export const SECOES = [
-  { id: "fichas",         label: "Ficha Técnica",       desc: "Receitas, ingredientes e custo por porção",         Icon: LuClipboardList, tom: "destaque" },
-  { id: "fornecedores",   label: "Fornecedores",        desc: "Contatos e cadastro de fornecedores",               Icon: LuTruck,         tom: "azul"     },
-  { id: "compras",        label: "Compras",             desc: "Registro de compras e pedidos",                     Icon: LuShoppingCart,  tom: "verde"    },
-  { id: "impostos",       label: "Impostos",            desc: "Alíquotas por categoria",                           Icon: LuPercent,       tom: "laranja"  },
-  { id: "notas_fiscais",  label: "Notas de Entrada",    desc: "Importação de NF-e (XML) dos fornecedores",         Icon: LuFileText,      tom: "azul"     },
+  { id: "fichas",         label: "Ficha Técnica",       desc: "Receitas, ingredientes e custo por porção",         Icon: LuClipboardList, tom: "destaque", perm: "configuracoes" },
+  { id: "fornecedores",   label: "Fornecedores",        desc: "Contatos e cadastro de fornecedores",               Icon: LuTruck,         tom: "azul",     perm: "configuracoes" },
+  { id: "compras",        label: "Compras",             desc: "Registro de compras e pedidos",                     Icon: LuShoppingCart,  tom: "verde",    perm: "configuracoes" },
+  { id: "impostos",       label: "Impostos",            desc: "Alíquotas por categoria",                           Icon: LuPercent,       tom: "laranja",  perm: "configuracoes" },
+  { id: "notas_fiscais",  label: "Notas de Entrada",    desc: "Importação de NF-e (XML) dos fornecedores",         Icon: LuFileText,      tom: "azul",     perm: "configuracoes" },
   { id: "financeiro",     label: "Financeiro",          desc: "Fluxo de caixa, contas e lucro",                    Icon: LuWallet,        tom: "verde", to: "/app/financeiro",    perm: "financeiro"    },
   { id: "notas_emitidas", label: "Notas Emitidas",      desc: "Consulta, reimpressão e cancelamento de NFC-e",     Icon: LuReceipt,       tom: "azul",  to: "/app/notas-fiscais", perm: "relatorio"     },
   { id: "config_fiscal",  label: "Configuração Fiscal", desc: "CNPJ, série, ambiente e certificado do emissor",    Icon: LuFileCheck,     tom: "laranja", to: "/app/fiscal",        perm: "configuracoes" },
@@ -56,3 +59,9 @@ export const SECOES = [
   // Técnica, e sem `perm`: quem abre a Gestão treina a equipe.
   { id: "manuais",        label: "Manuais",             desc: "Passo a passo de cada tela do sistema",             Icon: LuBookOpen,      tom: "azul"     },
 ];
+
+/**
+ * Quem abre a Gestão: quem tem a permissão de alguma seção dela (rodada 280). O
+ * menu lateral e a rota `/app/admin` leem daqui, para os dois concordarem.
+ */
+export const PERMISSOES_DA_GESTAO = Object.freeze([...new Set(SECOES.map((s) => s.perm).filter(Boolean))]);

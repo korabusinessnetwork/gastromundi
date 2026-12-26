@@ -78,7 +78,9 @@ export function aplicarPedido(pedidos, linha) {
  */
 export function contasDasComandas(pedidos, comandas) {
   const abertas = new Set((comandas ?? []).map((c) => c.id));
-  const contas = {};
+  // Sem protótipo (rodada 291): o id da comanda é texto do banco, e num objeto comum
+  // contas["constructor"] é uma função, não "não pediu".
+  const contas = Object.create(null);
   for (const p of Object.values(pedidos)) {
     if (p.encerrado_em || !abertas.has(p.comanda_id)) continue;
     const atual = contas[p.comanda_id];
@@ -128,6 +130,16 @@ function comAHora(texto, iso, agora) {
 /** "Conta pedida às 21:14", ou com a data quando foi em outro dia. */
 export function quandoPediu(pedido, agora = Date.now()) {
   return comAHora("Conta pedida", pedido.pedido_em, agora);
+}
+
+/** O pedido veio do celular do cliente, pelo QR Code da mesa (rodada 301), e não da equipe. */
+export function pedidaPeloCliente(pedido) {
+  return pedido?.origem === "cliente";
+}
+
+/** "Bruno avisou o caixa", ou quem foi de verdade quando ninguém da equipe avisou. */
+export function quemPediu(pedido, daEquipe) {
+  return pedidaPeloCliente(pedido) ? "O cliente pediu pelo celular" : `${pedido.pedido_por} ${daEquipe}`;
 }
 
 const DESFECHOS = { entregue: "Conta entregue", cancelado: "Pedido de conta cancelado" };

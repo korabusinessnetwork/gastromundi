@@ -3,15 +3,101 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AG. Agendar pedido com a loja fechada e QR Code na mesa (rodadas 300 e 301)
+
+1. **Publicar o app** (PR e merge). Ele funciona igual antes das duas migrations: as chaves novas aparecem travadas, dizendo que
+   a atualização ainda não terminou.
+2. **Consultas só de leitura** antes: vigia sem diferença, as funções que as duas migrations recriam iguais às da última
+   definição, e quais lojas já abriram o caixa alguma vez (chave `caixa_aberto` em `config`), porque sem isso o QR Code não chama.
+3. **Aplicar, depois do deploy:** `20270420_agendar_pedido_do_delivery` e `20270421_qr_code_na_mesa`, nesta ordem. As duas desistem
+   sem mudar nada se a tabela estiver ocupada, e podem ser repetidas. Depois, `npm run tipos:banco`.
+4. **Recarregar os caixas, os computadores do delivery e os celulares** antes de ligar qualquer uma das duas.
+5. **Agendar:** ligar em Delivery, Entrega e taxas, com o horário automático preenchido. Desligar antes de feriado.
+6. **QR Code:** ligar em Configurações, Mesas, de preferência alguns dias depois de publicar: quem já abriu o cardápio online antes
+   pode cair no login na primeira leitura, até o celular se atualizar.
+7. **Decidir depois:** o cliente poder fazer o pedido pela mesa (quem confirma antes da cozinha?), limite de pedidos por horário,
+   agendar com a loja aberta, e marcar os dias em que a loja não abre.
+
+## AF. Quem foi desligado não muda preço nem fiscal, e a venda falsa não atrapalha o caixa (rodadas 290 da TD072 e 291)
+
+1. **[feito em 2026-12-24, PR #339]** **Publicar o app** (PR e merge). Ele funciona igual antes das duas migrations.
+2. **[feito: as três limpas, ninguém fica sem gravar e nenhuma venda inválida]** **Consultas só de leitura:** as duas de specs/so-gestao-ativa-muda-cardapio-e-fiscal.md, seção 9 (quem ficaria sem gravar), e a de
+   specs/forma-de-pagamento-estranha.md, seção 10 (vendas com valor ou código inválido).
+3. **[feito em 2026-12-24, com a sua autorização, e conferido]** **Aplicar, com o caixa parado:** `20270331_so_gestao_ativa_muda_cardapio_e_fiscal` e `20270411_venda_sem_valor_invalido`. As duas
+   desistem sem mudar nada se a tabela estiver ocupada, e podem ser repetidas.
+4. **Decidir (TD081):** a tela deixa liberar o Cadastro de Produtos para caixa e garçom, e o banco nunca aceitou. Recomendo a tela
+   parar de oferecer.
+5. **Quando o PR 316 (nota fiscal) for juntado:** o cenário 120 dele simula a gestão sem cadastro e vai cair. Trocar teste.como
+   por teste.como_em_dia nas chamadas de caixa, gerente e admin com loja.
+
+## AH. O ranking dos mais vendidos não pula mais (rodada 310, TD078, 2026-12-25)
+
+1. **[feito em 2026-12-25, com a sua autorização, depois do deploy; conferido só lendo: corpos novos, permissões iguais, vigia sem diferença]** **Aplicar a `20270428_relatorio_vendas_desempate`.** Não depende do app e não trava venda. Conferido só lendo
+   antes: os corpos de `relatorio_vendas` e `jarvas_retrato_do_negocio` na produção são os que ela espera.
+
+## AE. As vendas leem o login uma vez por consulta (rodada 290, TD059, 2026-12-24)
+
+1. **[feito em 2026-12-24, com a sua autorização, conferido só lendo]** **Aplicar a `20270405_vendas_rls_sem_custo_por_linha`**, de preferência fora do horário de movimento. Ela não depende
+   do app. Conferido só lendo antes, no Postgres 17 da produção: as 23 regras das três tabelas como ela espera. Se uma
+   consulta longa estiver usando as tabelas, ela desiste em 2 s sem mudar nada e pode ser repetida.
+2. **[decidido em 2026-12-25: juntar na TD072; recado mandado à sessão que cuida dela]** **Decisão:** uma rodada para as outras tabelas com o mesmo padrão (TD077: lançamentos, comandas canceladas,
+   fechamentos e movimentos do caixa).
+
+## AD. Quem pode o quê e o pedido em espera do celular (rodadas 280 e 281, 2026-12-24)
+
+1. **[feito em 2026-12-24, com a sua autorização: deploy, migration aplicada e conferida só lendo]** **Publicar o app e logo depois aplicar a `20270330_cliente_so_gerencia_exclui`.** Entre os dois, excluir cliente
+   diz "Não foi possível excluir o cliente agora. Tente de novo." e não apaga nada. Conferido só lendo antes: a
+   `clientes_delete_gerencia` e a `gestao_ativa_no_cadastro` existem em produção, e a `excluir_cliente` ainda não.
+2. **[feito em 2026-12-24, versão 23]** **Republicar a função `jarvas-assistente`**, para a IA usar o guia novo das telas (Relatório, Usuários e Gestão).
+   Até lá, as perguntas prontas do painel já usam o texto novo.
+3. **Decisão:** quem libera o Relatório para o Caixa precisa ter a permissão Relatórios? Hoje basta ser gerente ou
+   administrador ativo. Fechar isso mexe na conferência de senha usada também pelo cancelamento, pela sangria e pelo
+   estoque.
+4. **Decisão:** o Caixa (e o Garçom com Clientes) ainda pode apagar, pela edição comum, o nome e o telefone de um
+   cliente com fiado em aberto, sem marcar como excluído. Barrar só para cliente com fiado?
+5. **Decisão:** recusar no banco a venda fiado para um cliente já excluído (mexe nas funções de venda).
+6. **Decisão:** o pedido em espera guardado no celular vence 2 horas depois da última mudança. Serve?
+7. **Decisão:** guardar também o carrinho montado no celular (o pedido ainda sem comanda), em outra rodada.
+
+## AC. O super-admin desligado perde na hora o acesso ao Console da Kora (rodada 260)
+
+1. **[feito em 2026-12-23, PR #335]** **Publicar o app** (PR e merge). Ele funciona igual antes da migration.
+2. **[feito: o `console` continua; o cadastro antigo `plataforma`, sem conta de acesso, fica de fora e já não entrava]**
+   **Consulta só de leitura antes da migration** (specs/super-admin-ativo-no-cadastro.md, seção 8): tem de vir a linha "1. continua
+   entrando no Console" com o seu login. Ela também lista quem ficaria de fora.
+3. **[feito em 2026-12-24, com a sua autorização, e conferido]** **Aplicar a `20270314_super_admin_ativo_no_cadastro`.** Ela se recusa a entrar se fosse trancar todo mundo para fora.
+4. **FALTA: recarregar o Console com o seu login** e conferir que a lista de estabelecimentos aparece.
+5. Daqui para a frente, para tirar alguém da equipe da Kora, desligue o cadastro da pessoa. Bloquear só a conta em
+   Authentication não vale na hora.
+6. Se quiser, desligar o cadastro antigo `plataforma`, que nunca teve login. Não atrapalha nada.
+
+## AB. Botão Falar com a loja no WhatsApp (rodada 250 do delivery, 2026-12-23)
+
+O número 250 saiu igual ao da rodada da taxa da maquininha, feita ao mesmo tempo por outra sessão (seção AA).
+Nos commits e no spec specs/whatsapp-da-loja-no-cardapio.md, "rodada 250" é esta, a do WhatsApp da loja.
+
+1. **[feito em 2026-12-23, com a sua autorização, depois do deploy do app; conferido: coluna e CHECK, a função com o
+   visitante podendo chamar e o público não, slug desconhecido devolvendo nulo, vigia sem diferença e com a 20270308
+   registrada]** **Aplicar a migration `20270308_delivery_whatsapp_da_loja`** depois do deploy do app, e conferir só lendo: a coluna
+   `config_delivery.whatsapp_loja` com o CHECK, a função `delivery_contato_da_loja` com o visitante podendo chamar, e
+   `SELECT public.delivery_contato_da_loja('slug-que-nao-existe')` devolvendo `{"whatsapp": null}`. Antes de aplicar, o
+   campo aparece travado na aba Entrega com o motivo e o botão não aparece no cardápio; nada quebra.
+2. Depois de aplicar, cadastrar o número em Delivery, aba Entrega, campo WhatsApp da loja, para o botão aparecer.
+3. **[decidido em 2026-12-23: sim; feito na rodada 275, sem migration]** O campo WhatsApp da loja aparece também nas
+   Configurações do celular e na aba Delivery das Configurações do computador, além da aba Entrega do painel do delivery.
+
 ## AA. Taxa da maquininha, cozinha por rodada, pedir a conta e dois consertos (rodadas 250 a 254)
 
 Ordem: primeiro o deploy do app, depois as migrations. O app novo funciona sem elas, só que as novidades ficam escondidas.
 
-1. **Antes, três consultas só de leitura:**
+1. **[feito em 2026-12-23, com a sua autorização, depois do deploy do app: as três vieram vazias]** **Antes, três consultas só
+   de leitura:**
    - os produtos ativos com "Vai para a cozinha preparar" desligado (specs/cozinha-por-rodada.md, seção 7). Depois da
      `20270311` eles somem da cozinha quando lançados sozinhos, e hoje não há tela para religar;
    - as duas da `20270313` (specs/so-gestao-ativa-muda-a-config.md, seção 9): gestão que ficaria sem salvar a configuração.
-2. **Aplicar, nesta ordem:** `20270313_so_gestao_ativa_muda_a_config`, `20270310_taxas_dos_meios_de_pagamento`,
+2. **[as quatro feitas em 2026-12-23, com a sua autorização; conferido: as funções iguais às das migrations, uma versão
+   de cada, as três travas em `config`, as duas tabelas novas com RLS, isolamento e sem gravação direta, o vigia sem diferença e
+   com as quatro registradas; as 14 comandas abertas viraram 1ª rodada, com os mesmos itens, horas e situação]** **Aplicar, nesta ordem:** `20270313_so_gestao_ativa_muda_a_config`, `20270310_taxas_dos_meios_de_pagamento`,
    `20270312_pedir_a_conta` e, de preferência fora do pico, `20270311_cozinha_por_rodada`.
 3. **Cadastrar as taxas** em Configurações, Meios de Pagamento, com os números do contrato. Se a taxa já é lançada como
    despesa, escolher um jeito só.

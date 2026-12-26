@@ -3,11 +3,12 @@ import { readFileSync, readdirSync, statSync } from "fs";
 import { join, relative, sep } from "path";
 import { parse } from "@babel/parser";
 import MODULOS from "@/constants/modulos";
-import { ROLES } from "@/constants/roles";
+import { ROLES, PERMISSION_LABELS } from "@/constants/roles";
 import { SECOES as SECOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
 import { RESPOSTA_DIRETA_LIGADA } from "@/features/jarvas/regras/saidaDaPergunta";
 import { pixNaMaquininha } from "@/features/pdv/regras/pixNaMaquininha";
 import { metodoBloqueadoSemRede } from "@/features/pdv/regras/pagamento";
+import { HORAS_DE_VALIDADE } from "@/features/comandas/regras/esperasGuardadas";
 import { MANUAIS as RELATORIOS } from "./relatorios";
 import { MANUAIS as FINANCEIRO } from "./financeiro";
 import { MANUAIS as EQUIPE } from "./equipe";
@@ -263,21 +264,25 @@ const FRASES_VENCIDAS = [
 ];
 
 /** O começo do aviso, igual em todo artigo que leva a uma tela da Gestão aberta por outra permissão. */
-const AVISO_DO_MENU_GESTAO = "O menu “Gestão” aparece para quem tem a permissão Configurações";
+const AVISO_DO_MENU_GESTAO = "O menu “Gestão” aparece para quem tem a permissão Configurações, Financeiro ou Relatórios";
 
 describe("manuais da parte 2, o que a revisão achou (ajuste 1 da rodada 228)", () => {
-  it("o Caixa não abre o Relatório com a senha do gerente: o manual manda liberar o acesso", () => {
-    // A rota do Relatório pede a permissão relatorio, e a janela do cadeado só
-    // confere a senha e navega (useSidebar): o PrivateRoute devolve o Caixa.
-    expect(ROTAS).toContain('telaDoApp("relatorio", RelatorioPage, "relatorio"');
-    const promessa = TEXTOS.filter(([, t]) => citacoes(t).includes("Acessar Relatório")).map(([onde]) => onde);
-    expect(promessa, "artigo que manda tocar em Acessar Relatório").toEqual([]);
+  // Rodada 280 (TD068): o cadeado passou a abrir o Relatório de verdade, com a
+  // senha de um gerente ou administrador conferida pelo banco, só naquela visita
+  // (RotaDoRelatorio). O manual descreve o cadeado onde fala do Caixa e mantém
+  // o caminho de liberar de vez.
+  it("o cadeado do Relatório abre a tela só naquela visita, e o manual diz isso", () => {
+    expect(ROTAS).toContain('telaDoApp("relatorio", RelatorioPage, "relatorio", MODULOS.RELATORIOS, "Relatórios", RotaDoRelatorio)');
+    const citam = TEXTOS.filter(([, t]) => citacoes(t).includes("Acessar Relatório")).map(([onde]) => onde.split(".")[0]);
+    expect([...new Set(citam)].sort()).toEqual(["equipe-o-que-cada-cargo-ve", "relatorios-abrir-o-relatorio"]);
     for (const [id, titulo] of [["relatorios-abrir-o-relatorio", "Abrir o Relatório"], ["equipe-o-que-cada-cargo-ve", "Caixa"]]) {
-      const citados = citacoes(textoDaSecao(id, titulo));
-      expect(citados, `${id}, ${titulo}`).toContain("Permissões por cargo");
-      expect(citados, `${id}, ${titulo}`).toContain("Acesso deste funcionário");
+      const secao = textoDaSecao(id, titulo);
+      const citados = citacoes(secao);
+      expect(citados, `${id}, ${titulo}`).toEqual(expect.arrayContaining(["Acesso Restrito", "Acessar Relatório", "Permissões por cargo", "Acesso deste funcionário"]));
+      expect(secao, `${id}, ${titulo} diz que vale só na visita`).toMatch(/só até [^.]*sair/);
+      expect(secao, `${id}, ${titulo} diz que a senha é de gerente ou administrador`).toMatch(/gerente ou administrador/);
     }
-    expect(textoDaSecao("equipe-senha-de-gerente", "Quando o sistema pede")).not.toMatch(/Relatório/);
+    expect(textoDaSecao("equipe-senha-de-gerente", "Quando o sistema pede")).toMatch(/Relatório pelo cadeado/);
   });
 
   it("o aviso Caixa fechado do celular: o manual cita cada botão que a tela mostra", () => {
@@ -316,7 +321,9 @@ describe("manuais da parte 2, o que a revisão achou (ajuste 1 da rodada 228)", 
     expect(citacoes(textoDaSecao("configuracoes-formas-de-pagamento", "Pix com QR Code"))).toContain("Salvar Configurações");
   });
 
-  it("quem leva a uma tela da Gestão aberta por outra permissão avisa que o menu Gestão pede Configurações", () => {
+  // Rodada 280: a Gestão abre também para Financeiro e Relatórios, e o aviso
+  // passou a dizer isso e o que o Gerente vê nela.
+  it("quem leva a uma tela da Gestão aberta por outra permissão avisa para quem o menu Gestão aparece", () => {
     const porOutraPermissao = SECOES_DA_GESTAO.filter((s) => s.to && s.perm !== "configuracoes");
     expect(porOutraPermissao.map((s) => s.to).sort()).toEqual(["/app/financeiro", "/app/notas-fiscais"]);
     const semAviso = [];
@@ -328,6 +335,52 @@ describe("manuais da parte 2, o que a revisão achou (ajuste 1 da rodada 228)", 
       if (levaPeloMenu && !texto.includes(AVISO_DO_MENU_GESTAO)) semAviso.push(a.id);
     }
     expect(semAviso).toEqual([]);
+  });
+
+  // Ajuste 1 da revisão da rodada 280: o Gerente passou a abrir a Gestão, e as
+  // seções que moram dentro dela e gravam nos cadastros pedem Configurações. O
+  // artigo que leva à Gestão para uma dessas seções tem de dizer qual seção
+  // (tela.secao), para o rodapé conferir a permissão dela e não oferecer o
+  // "Ir para Gestão" que volta à grade sem a seção.
+  const SECOES_DENTRO_COM_PERMISSAO = SECOES_DA_GESTAO.filter((s) => s.perm && !s.to);
+
+  it("o artigo que leva à Gestão para uma seção com permissão própria aponta a seção", () => {
+    expect(SECOES_DENTRO_COM_PERMISSAO.map((s) => s.id).sort()).toEqual(["compras", "fichas", "fornecedores", "impostos", "notas_fiscais"]);
+    const semSecao = [];
+    for (const a of TODOS) {
+      if (a.tela?.rota !== "/app/admin") continue;
+      const citadas = SECOES_DENTRO_COM_PERMISSAO.filter((s) => citacoes(textoDoArtigo(a)).includes(s.label));
+      if (citadas.length && !citadas.some((s) => s.id === a.tela.secao)) semSecao.push(a.id);
+      if (a.tela.secao) {
+        const secao = SECOES_DA_GESTAO.find((s) => s.id === a.tela.secao);
+        expect(secao, `${a.id}: a seção ${a.tela.secao} existe na Gestão`).toBeDefined();
+        expect(a.tela.rotulo, `${a.id}: o botão leva o nome da seção`).toBe(secao.label);
+      }
+    }
+    expect(semSecao).toEqual([]);
+  });
+
+  // Ajuste 2 (segurança A-03): a recusa serve ao Caixa e ao Gerente, e a
+  // janela diz ao Gerente, antes de ele digitar, que a senha é de outro gerente.
+  it("a senha do cadeado é de outra pessoa: a tela recusa a própria, e o manual diz", () => {
+    const hook = lerDoSrc("app", "hooks", "useSidebar.js");
+    expect(hook).toContain("Este é o seu usuário. Um gerente ou o administrador digita o usuário e a senha dele.");
+    expect(hook).not.toContain("Peça a outro gerente");
+    expect(lerDoSrc("components", "desktop", "sidebar", "ModalSenhaRelatorio.jsx")).toContain("Outro gerente ou o administrador digita o usuário e a senha dele.");
+    const secao = textoDaSecao("relatorios-abrir-o-relatorio", "Abrir o Relatório");
+    expect(secao).toMatch(/Gerente[^.]*“Relatórios” desligad[^.]*própria senha/);
+    expect(citacoes(secao)).toContain("Este é o seu usuário");
+  });
+
+  it("o artigo que manda a uma dessas seções diz a permissão que ela pede", () => {
+    const semPermissao = [];
+    for (const a of TODOS) {
+      const texto = textoDoArtigo(a);
+      for (const s of SECOES_DENTRO_COM_PERMISSAO) {
+        if (citacoes(texto).includes(s.label) && !texto.includes(`permissão ${PERMISSION_LABELS[s.perm]}`)) semPermissao.push(`${a.id}: “${s.label}”`);
+      }
+    }
+    expect(semPermissao).toEqual([]);
   });
 });
 
@@ -378,16 +431,21 @@ describe("manuais da parte 2, o que a revisão de segurança achou (ajuste 2 da 
     expect(artigo("financeiro-receber-o-fiado").resumo).toMatch(/Gerente/);
   });
 
-  it("o pedido em espera vive só na tela: o manual não promete guardar no aparelho e avisa para não sair", () => {
-    const hook = lerDoSrc("pages", "mobile", "hooks", "useMobilePage.js");
-    expect(hook).toContain("const [esperas, setEsperas] = useState([]);");
-    const ondeMora = ["pages/mobile/hooks/useMobilePage.js", "pages/MobilePage.jsx", "features/comandas/regras/pedidosEmEspera.js"]
-      .map((c) => semComentario(lerDoSrc(...c.split("/")))).join("\n");
-    expect(/localStorage|sessionStorage|indexedDB/.test(ondeMora), "a espera passou a ser guardada: reveja o manual").toBe(false);
+  // Rodada 281 (TD069): até aqui o teste cobrava o contrário, que a espera vivia
+  // só na tela e o manual avisava para não recarregar nem sair.
+  it("o pedido em espera fica guardado no celular: o manual diz por quanto tempo, e nenhum artigo diz que ele some", () => {
+    const hook = semComentario(lerDoSrc("pages", "mobile", "hooks", "useMobilePage.js"));
+    expect(hook).toContain("useEsperasGuardadas(currentUser)");
+    expect(hook).not.toContain("const [esperas, setEsperas] = useState([]);");
+    expect(semComentario(lerDoSrc("features", "comandas", "dados", "esperasGuardadas.js"))).toMatch(/localStorage/);
     const texto = textoDoArtigo(artigo("celular-pedidos-em-espera"));
-    expect(texto).not.toMatch(/guardad[oa]s? no aparelho/i);
-    expect(texto).toMatch(/recarregar/i);
-    expect(citacoes(texto)).toContain("Sem internet, lançar pelo Wi-Fi do caixa");
+    expect(texto).toMatch(/fica guardado no celular/i);
+    expect(texto).toContain(`${HORAS_DE_VALIDADE} horas`);
+    expect(texto).toMatch(/outra pessoa/i);
+    expect(citacoes(texto)).toEqual(expect.arrayContaining(["Sair mesmo assim", "Revisar e enviar", "Sem internet, lançar pelo Wi-Fi do caixa"]));
+    const doCelular = TEXTOS.filter(([onde]) => onde.startsWith("celular-")).map(([, t]) => t).join("\n");
+    expect(doCelular).not.toMatch(/espera (não fica salvo|some)|pedido em espera some/i);
+    expect(doCelular).not.toMatch(/não recarregue nem saia/i);
   });
 
   it("com a resposta direta desligada, o texto digitado mostra o Você quis dizer, e o manual diz isso", () => {
@@ -408,14 +466,20 @@ describe("manuais da parte 2, o que a revisão de segurança achou (ajuste 2 da 
     for (const aba of abas) expect(citados, `os manuais do Jarvas citam a aba “${aba}”`).toContain(aba);
   });
 
-  it("excluir cliente: o manual diz o que a tela faz, sem prometer o que o banco não garante", () => {
+  // Rodada 280 (TD068): a exclusão virou a função do banco excluir_cliente, que
+  // só a gerência ativa chama e que confere o fiado. O manual passou a dizer que
+  // só a gerência exclui, e o que a ficha faz enquanto confere o fiado.
+  it("excluir cliente: só a gerência, o banco confere, e o manual diz o que a ficha faz", () => {
     expect(lerDoSrc("features", "clientes", "desktop", "ClientesView.jsx")).toContain("podeExcluir={ehGerencia(currentUser)}");
+    expect(semComentario(lerDoSrc("features", "clientes", "dados", "clientes.js"))).toContain('supabase.rpc("excluir_cliente", { p_cliente_id: id })');
+    expect(lerDoSrc("..", "supabase", "migrations", "20270330_cliente_so_gerencia_exclui.sql")).toContain("IF public.gestao_ativa_no_cadastro() IS NOT TRUE THEN");
     expect(telaDoArquivo("features/clientes/desktop/ClienteDetalhe.jsx")).toContain("Entendi");
     const excluir = textoDaSecao("financeiro-cadastrar-cliente", "Excluir");
     expect(citacoes(excluir)).toEqual(expect.arrayContaining(["Excluir", "Sim, excluir", "Entendi"]));
-    expect(excluir).toMatch(/só para o Gerente e o Administrador/);
-    expect(excluir).not.toMatch(/não pode ser excluído/);
-    expect(excluir).not.toMatch(/Excluir cliente[^.]*é só/);
+    expect(excluir).toMatch(/Só o Gerente e o Administrador excluem cliente/);
+    expect(excluir).toMatch(/travado[^.]*fiado/);
+    expect(excluir).toMatch(/não deu para conferir o fiado/i);
+    expect(excluir).toMatch(/data de nascimento/);
   });
 
   it("o documento do cliente: CPF escondido com o Ver da gerência, CNPJ inteiro para todos, e o CPF da nota inteiro", () => {

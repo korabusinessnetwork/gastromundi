@@ -14,9 +14,11 @@
 import { useState } from "react";
 import { formatarPreco } from "@/features/delivery/delivery";
 import { pedidoAntigo } from "@/features/delivery/regras/pedirDeNovo";
+import { textoDoAgendado } from "@/features/delivery/regras/agendamento";
 import { useSairDoModal } from "./useSairDoModal";
 import { useRepetirEnquantoVisivel } from "./useRepetirEnquantoVisivel";
 import PedirDeNovo from "./PedirDeNovo";
+import BotaoFalarComALoja from "./BotaoFalarComALoja";
 import { LuReceipt } from "react-icons/lu";
 import "./MeusPedidos.css";
 
@@ -42,12 +44,17 @@ export function etapasDoPedido(tipoEntrega) {
   return tipoEntrega === "retirada" ? ETAPAS_RETIRADA : ETAPAS;
 }
 
+// O pedido agendado (rodada 300) espera a hora dele e vai direto para o preparo:
+// na trilha, "Agendado" fica no lugar de "Pedido recebido".
+const ETAPA_AGENDADO = { id: "agendado", cliente: "Agendado" };
+
 /**
  * Em que passo o pedido está, e como se chama esse passo para o cliente.
  * Pura. `indice` é -1 quando o pedido saiu do fluxo (cancelado).
  */
 export function situacaoDoPedido(pedido) {
-  const etapas = etapasDoPedido(pedido?.tipo_entrega);
+  const doTipo = etapasDoPedido(pedido?.tipo_entrega);
+  const etapas = pedido?.agendado ? [ETAPA_AGENDADO, ...doTipo.slice(1)] : doTipo;
   if (pedido?.status === "cancelado") {
     return { indice: -1, rotulo: "Cancelado", cancelado: true, etapas };
   }
@@ -100,9 +107,12 @@ export function rotuloAtualizacao(em, agora) {
 // aba à vista.
 const TIQUE_DO_ROTULO_MS = 15 * 1000;
 
-function Pedido({ pedido, agora, pedirDeNovo, onVerCardapio }) {
+function Pedido({ pedido, agora, pedirDeNovo, onVerCardapio, whatsappDaLoja }) {
   const { indice, rotulo, cancelado, etapas } = situacaoDoPedido(pedido);
   const itens = Array.isArray(pedido.itens) ? pedido.itens : [];
+  // Para quando é, enquanto isso ainda importa.
+  const terminou = cancelado || pedido.status === "entregue";
+  const marcado = terminou ? "" : textoDoAgendado(pedido.agendado, agora);
 
   return (
     <div className={`meu-pedido${cancelado ? " meu-pedido--cancelado" : ""}`}>
@@ -114,6 +124,7 @@ function Pedido({ pedido, agora, pedirDeNovo, onVerCardapio }) {
       <div className={`meu-pedido__status${cancelado ? " meu-pedido__status--cancelado" : ""}`}>
         {rotulo}
       </div>
+      {marcado && <p className="meu-pedido__marcado">Para {marcado}</p>}
 
       {/* Linha do tempo: onde o pedido está, sem precisar ler. Some no
           cancelado — não há caminho a percorrer. */}
@@ -144,6 +155,11 @@ function Pedido({ pedido, agora, pedirDeNovo, onVerCardapio }) {
         </span>
       </div>
 
+      {/* Falar com a loja sobre ESTE pedido: a mensagem já leva o número,
+          e a loja não precisa perguntar qual é. Vale também para o
+          cancelado, que é justamente quando a pessoa quer saber o porquê. */}
+      <BotaoFalarComALoja whatsapp={whatsappDaLoja} numeroDoPedido={pedido.numero} onde="pedido" />
+
       {pedirDeNovo && pedidoAntigo(pedido, agora) && (
         <PedirDeNovo pedido={pedido} {...pedirDeNovo} onVerCardapio={onVerCardapio} />
       )}
@@ -154,6 +170,8 @@ function Pedido({ pedido, agora, pedirDeNovo, onVerCardapio }) {
 /**
  * `pedirDeNovo` é o que o botão de cada pedido precisa saber da página:
  * { cardapio, travado, itensNaSacola, onRefazer } (ver PedirDeNovo.jsx).
+ * `whatsappDaLoja` é o número do botão "Falar com a loja no WhatsApp" de cada
+ * pedido; null esconde o botão.
  */
 export default function MeusPedidos({
   pedidos,
@@ -164,6 +182,7 @@ export default function MeusPedidos({
   onTentarDeNovo,
   onEsquecer,
   pedirDeNovo = null,
+  whatsappDaLoja = null,
 }) {
   // Sair daqui: tocar fora ou apertar Esc. Arrastar para selecionar
   // texto dentro do painel NÃO fecha — era esse o defeito.
@@ -226,7 +245,14 @@ export default function MeusPedidos({
           )}
 
           {lista.map((p) => (
-            <Pedido key={p.numero} pedido={p} agora={agora} pedirDeNovo={pedirDeNovo} onVerCardapio={onFechar} />
+            <Pedido
+              key={p.numero}
+              pedido={p}
+              agora={agora}
+              pedirDeNovo={pedirDeNovo}
+              onVerCardapio={onFechar}
+              whatsappDaLoja={whatsappDaLoja}
+            />
           ))}
 
           {temPedidos && (

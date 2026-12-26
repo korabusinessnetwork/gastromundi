@@ -45,8 +45,10 @@ export default defineConfig(({ mode }) => {
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           // Arquivos de `public/relatorios/` (os PDFs da página de novidades) são
           // arquivo, não tela: sem isto, quem tem o app instalado e abre o link
-          // recebe a página do app no lugar do PDF.
-          navigateFallbackDenylist: [/^\/relatorios\//],
+          // recebe a página do app no lugar do PDF. A página do QR Code da mesa
+          // (/mesa/) vem sempre da rede: a guardada pode ser de antes de ela existir,
+          // e o cliente cairia no login da equipe.
+          navigateFallbackDenylist: [/^\/relatorios\//, /^\/mesa\//],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

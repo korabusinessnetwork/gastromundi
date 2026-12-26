@@ -35,15 +35,16 @@
 GRANT USAGE ON SCHEMA teste TO service_role;
 
 -- JWT de um funcionário com cadastro no estabelecimento (sub ligado ao
--- public.users), criado na transação se ainda não existir.
+-- public.users), criado na transação se ainda não existir. Sem estabelecimento,
+-- o super-admin da plataforma, que também tem cadastro ativo (20270314).
 CREATE OR REPLACE FUNCTION teste.como135(p_papel text, p_tenant uuid, p_ativo boolean DEFAULT true) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
-  v_sub uuid := md5('cenario 135 ' || p_papel || ' ' || p_tenant || ' ' || p_ativo)::uuid;
+  v_sub uuid := md5('cenario 135 ' || p_papel || ' ' || coalesce(p_tenant::text, 'kora') || ' ' || p_ativo)::uuid;
 BEGIN
-  INSERT INTO auth.users (id, email) VALUES (v_sub, 'c135-' || p_papel || '-' || left(p_tenant::text, 8) || '-' || p_ativo || '@loja.test')
+  INSERT INTO auth.users (id, email) VALUES (v_sub, 'c135-' || p_papel || '-' || left(coalesce(p_tenant::text, 'kora'), 8) || '-' || p_ativo || '@loja.test')
   ON CONFLICT (id) DO NOTHING;
   INSERT INTO public.users (name, username, role, active, tenant_id, auth_id)
-  VALUES ('Cadastro 135 ' || p_papel, 'c135_' || p_papel || '_' || left(p_tenant::text, 8) || '_' || p_ativo, p_papel, p_ativo, p_tenant, v_sub)
+  VALUES ('Cadastro 135 ' || p_papel, 'c135_' || p_papel || '_' || left(coalesce(p_tenant::text, 'kora'), 8) || '_' || p_ativo, p_papel, p_ativo, p_tenant, v_sub)
   ON CONFLICT (auth_id) DO NOTHING;
   PERFORM set_config('request.jwt.claims', json_build_object(
     'sub', v_sub, 'role', 'authenticated',
@@ -119,7 +120,7 @@ SELECT teste.conferir(teste.recusa135($q$SELECT public.fiscal_definir_provedor('
   '135 2. o dono do estabelecimento não escolhe o emissor pela função');
 RESET ROLE;
 
-SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
+SELECT teste.como135('plataforma', NULL); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.json135($q$SELECT public.fiscal_definir_provedor('aaaaaaaa-0000-0000-0000-000000000001', 'brasilnfe')$q$) ->> 'provedor' = 'brasilnfe',
   '135 2. o super-admin escolhe a Brasil NFe para a loja A');
 SELECT teste.conferir(teste.recusa135($q$SELECT public.fiscal_definir_provedor('aaaaaaaa-0000-0000-0000-000000000001', 'outro')$q$) LIKE '22023%',
@@ -135,7 +136,7 @@ SELECT teste.conferir((SELECT provedor = 'brasilnfe' FROM public.tenant_fiscal_c
 -- provedor) não segura, nem a linha "do provedor" que o caixa inventa.
 INSERT INTO public.nfce_emitidas (id, tenant_id, venda_id, numero, serie, status, motivo)
 VALUES ('c1350000-0000-0000-0000-0000000000f1', :A, 'v135-fantasma', 7, 1, 'pendente', 'falha_pos_reserva');
-SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
+SELECT teste.como135('plataforma', NULL); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa135($q$SELECT public.fiscal_definir_provedor('aaaaaaaa-0000-0000-0000-000000000001', 'sefaz')$q$) IS NULL,
   '135 2. a reserva que falhou antes de assinar não segura a troca');
 SELECT public.fiscal_definir_provedor(:A, 'brasilnfe');
@@ -145,7 +146,7 @@ SELECT teste.conferir(teste.recusa135($q$INSERT INTO public.nfce_emitidas (id, t
   VALUES ('c1350000-0000-0000-0000-0000000000f3', 'aaaaaaaa-0000-0000-0000-000000000001', 'v135-inventada', 9, 1, 'pendente', 'brasilnfe')$q$) IS NULL,
   '135 2. o caixa grava uma linha pendente marcada como do emissor (a tabela é do app)');
 RESET ROLE;
-SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
+SELECT teste.como135('plataforma', NULL); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa135($q$SELECT public.fiscal_definir_provedor('aaaaaaaa-0000-0000-0000-000000000001', 'sefaz')$q$) IS NULL,
   '135 2. a linha do emissor inventada pelo caixa, sem envio guardado pelo servidor, não trava a troca');
 SELECT public.fiscal_definir_provedor(:A, 'brasilnfe');
@@ -156,14 +157,14 @@ SET LOCAL ROLE service_role;
 SELECT public.fiscal_guardar_envio_provedor(:A, 'c1350000-0000-0000-0000-0000000000f2', 'v135-pendente', 8, 1, 2::smallint,
   repeat('4', 44), now(), 10.00, '{"Numero": 8, "Serie": 1, "TipoAmbiente": 2, "IdentificadorInterno": "a-v135"}');
 RESET ROLE;
-SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
+SELECT teste.como135('plataforma', NULL); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa135($q$SELECT public.fiscal_definir_provedor('aaaaaaaa-0000-0000-0000-000000000001', 'sefaz')$q$) LIKE '55006 Este estabelecimento tem nota esperando envio%',
   '135 2. nota do provedor esperando envio segura a troca do emissor');
 RESET ROLE;
 SET LOCAL ROLE service_role;
 SELECT public.fiscal_descartar_envio_provedor(:A, 'c1350000-0000-0000-0000-0000000000f2');
 RESET ROLE;
-SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
+SELECT teste.como135('plataforma', NULL); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa135($q$SELECT public.fiscal_definir_provedor('aaaaaaaa-0000-0000-0000-000000000001', 'sefaz')$q$) IS NULL,
   '135 2. com o envio descartado pelo servidor, a troca volta a passar');
 SELECT public.fiscal_definir_provedor(:A, 'brasilnfe');
@@ -249,7 +250,7 @@ SELECT teste.conferir(teste.recusa135($q$SELECT public.fiscal_definir_provedor('
 RESET ROLE;
 
 -- ── 5. A lista da plataforma ───────────────────────────────────────
-SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
+SELECT teste.como135('plataforma', NULL); SET LOCAL ROLE authenticated;
 SELECT teste.conferir((SELECT count(*) FILTER (WHERE tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001' AND provedor = 'brasilnfe' AND situacao = 'cadastrada') = 1
                           AND count(*) FILTER (WHERE tenant_id = 'bbbbbbbb-0000-0000-0000-000000000002' AND provedor = 'sefaz' AND situacao = 'nao_cadastrada') = 1
                          FROM public.fiscal_situacao_provedores_plataforma()),
@@ -286,7 +287,7 @@ SELECT public.fiscal_guardar_envio_provedor(:C, 'c1350000-0000-0000-0000-0000000
 RESET ROLE;
 SELECT teste.conferir((SELECT count(*) = 1 FROM vault.secrets WHERE name = 'brasilnfe_token_' || :C),
   '135 7. a loja C tem o segredo do token antes de apagar');
-SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
+SELECT teste.como135('plataforma', NULL); SET LOCAL ROLE authenticated;
 SELECT teste.conferir((SELECT (r -> 'linhas' ->> 'segredos_do_emissor')::int = 1 AND (r -> 'linhas' ->> 'tenant_provedor_fiscal')::int = 1
                          FROM teste.json135($q$SELECT public.apagar_dados_estabelecimento('c1350000-0000-0000-0000-00000000000c', 'loja-c135')$q$) r),
   '135 7. a plataforma apaga a loja C e a contagem mostra o segredo do emissor');
@@ -358,7 +359,7 @@ RESET ROLE;
 -- A plataforma não troca o emissor com essa nota esperando, mesmo com a linha
 -- da tela alterada para autorizada.
 UPDATE public.nfce_emitidas SET status = 'autorizada' WHERE id = 'c1350000-0000-0000-0000-0000000000e1';
-SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
+SELECT teste.como135('plataforma', NULL); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa135($q$SELECT public.fiscal_definir_provedor('aaaaaaaa-0000-0000-0000-000000000001', 'sefaz')$q$) LIKE '55006%',
   '135 8. o envio guardado segura a troca, qualquer que seja a linha da tela');
 RESET ROLE;

@@ -7,8 +7,10 @@
  * RelatorioView e as abas dele, ExportBar, DesempenhoReport, DeliveryReport,
  * FechamentoDetalheModal, ModalSenhaRelatorio e o menu lateral (useSidebar).
  * Ajuste 1 da revisão: os Primeiros passos da main (PrimeirosPassos, PassoDaVez,
- * ParabensPrimeiraVenda, CabecalhoPdv) e o cadeado do Relatório, que confere a
- * senha mas não abre a tela para quem não tem a permissão (PrivateRoute).
+ * ParabensPrimeiraVenda, CabecalhoPdv) e o cadeado do Relatório.
+ * Rodada 280 (TD068): o cadeado abre o Relatório de verdade, com a senha de um
+ * gerente ou administrador, só naquela visita (RotaDoRelatorio); e a aba
+ * Acessos é só do Administrador, porque o banco só entrega a ele a equipe.
  */
 
 const PAINEL = { rotulo: "Painel", rota: "/app/dashboard" };
@@ -153,11 +155,13 @@ export const MANUAIS = [
         passos: [
           "No menu da lateral esquerda do computador, toque em “Relatório”.",
           "O Relatório abre para quem tem a permissão de Relatórios, que de fábrica é do Gerente e do Administrador.",
-          "O Caixa vê o item com um cadeado e, de fábrica, não abre o Relatório, nem com a senha de um gerente.",
-          "Para o Caixa abrir, o Administrador liga “Relatórios” para o cargo inteiro em “Permissões por cargo”, ou só para uma pessoa em “Acesso deste funcionário”. As duas ficam em “Configurações”, aba “Usuários”.",
+          "O Caixa vê o item com um cadeado. Ao tocar, abre a janela “Acesso Restrito”: um gerente ou administrador digita o usuário e a senha dele e toca em “Acessar Relatório”.",
+          "Com a senha certa, o Relatório abre para o Caixa só até ele sair da tela. Para ver de novo, pede a senha de novo. Quem liberou fica anotado no “Histórico de ações”.",
+          "A senha é sempre de outra pessoa. O Gerente que teve “Relatórios” desligado também vê o cadeado, e não abre o Relatório com a própria senha: a janela já diz que outro gerente ou o administrador digita a senha. Quem digita o próprio usuário, seja o Caixa ou o Gerente, lê “Este é o seu usuário”, e nada abre.",
+          "Para o Caixa abrir sem pedir senha, o Administrador liga “Relatórios” para o cargo inteiro em “Permissões por cargo”, ou só para uma pessoa em “Acesso deste funcionário”. As duas ficam em “Configurações”, aba “Usuários”.",
           "Antes de ligar, saiba o que a permissão “Relatórios” abre: no Relatório, todas as vendas, os cancelamentos e os fechamentos de caixa; o “Painel”, com o faturamento; a tela “Notas Emitidas”; e, no celular, o cartão “Relatórios” da aba “Mais”. Se a ideia é liberar um funcionário só, prefira “Acesso deste funcionário” ao cargo inteiro.",
         ],
-        dica: "A janela do cadeado ainda pede o usuário e a senha de um gerente, mas não abre o Relatório para quem não tem a permissão. O caminho é liberar o acesso, como nos passos acima.",
+        dica: "Aberto pelo cadeado, o Relatório mostra ao Caixa as abas que ele vê com a permissão: “Desempenho”, “Histórico de ações” e “Acessos” continuam fechadas para ele.",
       },
       {
         titulo: "Escolher o período",
@@ -176,7 +180,7 @@ export const MANUAIS = [
           "“Cancelamentos”: itens e comandas cancelados, com o motivo e quem cancelou.",
           "“Fechamentos”: cada fechamento de caixa, com o que foi conferido e a diferença.",
           "“Histórico de ações”: o que cada pessoa fez no sistema. Só para gerente e administrador.",
-          "“Acessos”: a lista de usuários com o login de cada um. Só para gerente e administrador.",
+          "“Acessos”: a lista de usuários com o login de cada um. Só para o administrador.",
           "“Gestão”: o faturamento de cada operador, comparado com o período anterior. Só para o administrador.",
         ],
       },
@@ -208,6 +212,7 @@ export const MANUAIS = [
         titulo: "Ver do seu jeito",
         passos: [
           "Escolha “Resumido” para uma linha por venda, “Detalhado” para ver os itens de cada comanda, ou “Por dia” para o total de cada dia.",
+          "Em “Por dia”, a coluna “Outras formas” soma o que não é dinheiro, crédito, débito nem Pix, como voucher, fiado e as formas que o estabelecimento criou. Ela só aparece quando há valor.",
           "Filtre pela origem da venda: “Tudo”, “Frente de caixa” ou “Delivery”.",
           "Filtre pela forma de pagamento, ou deixe em “Todos”.",
           "Para achar uma venda, digite o número da comanda no campo de busca.",
@@ -287,7 +292,7 @@ export const MANUAIS = [
     id: "relatorios-historico-e-acessos",
     area: "relatorios",
     titulo: "Ver o histórico de ações e os acessos da equipe",
-    resumo: "O Histórico de ações mostra o que cada pessoa fez no sistema, e Acessos lista os usuários com o login de cada um.",
+    resumo: "O Histórico de ações mostra o que cada pessoa fez no sistema, e Acessos lista para o Administrador os usuários com o login de cada um.",
     modulo: "relatorios",
     tela: RELATORIO,
     secoes: [
@@ -307,7 +312,7 @@ export const MANUAIS = [
           "A senha não aparece aqui. Para trocar a senha de alguém, vá em “Configurações”, aba “Usuários”.",
           "Toque em “PDF” para guardar a lista.",
         ],
-        dica: "Só o Gerente e o Administrador veem esta aba. É informação da equipe, não compartilhe.",
+        dica: "Só o Administrador vê esta aba. Para os outros, ela diz “Acesso restrito a administradores”. É informação da equipe, não compartilhe.",
       },
     ],
   },

@@ -9,8 +9,9 @@
  *
  * Ajuste 2 da revisão: o fiado mora em lancamentos, que a RLS só deixa gerente
  * e admin lerem (lancamentos_all_gerencia), então para os outros cargos a ficha
- * diz "Sem pendências". A exclusão de cliente é regra da tela (ClientesView e
- * ClienteDetalhe), não do banco, e o manual diz o que a tela faz. O CNPJ
+ * diz "Sem pendências". Desde a rodada 280 (TD068), a exclusão de cliente é a
+ * função do banco excluir_cliente (20270330): só a gerência ativa exclui, e o
+ * banco confere o fiado. O CNPJ
  * aparece inteiro para todos (DocumentoProtegido) e a janela do CPF na nota já
  * vem com o documento inteiro (ModalCpfNota).
  */
@@ -33,7 +34,7 @@ export const MANUAIS = [
           "No computador, abra o menu “Gestão” e toque em “Financeiro”.",
           "A tela mostra os lançamentos, as contas e o fluxo de caixa do período escolhido.",
         ],
-        dica: "O Financeiro abre para quem tem a permissão Financeiro, que por padrão é do Gerente e do Administrador. O menu “Gestão” aparece para quem tem a permissão Configurações, que o Gerente não tem de fábrica.",
+        dica: "O Financeiro abre para quem tem a permissão Financeiro, que por padrão é do Gerente e do Administrador. O menu “Gestão” aparece para quem tem a permissão Configurações, Financeiro ou Relatórios. O Gerente de fábrica vê nele “Financeiro”, “Notas Emitidas” e “Manuais”.",
       },
       {
         titulo: "Lançar a conta",
@@ -73,7 +74,7 @@ export const MANUAIS = [
           "Na linha da conta, toque em “Baixar”.",
           "O status muda na hora para “Pago” ou “Recebido”.",
         ],
-        dica: "O botão marca na hora, sem pedir confirmação. Confira a conta e o valor antes de tocar. O menu “Gestão” aparece para quem tem a permissão Configurações, que o Gerente não tem de fábrica.",
+        dica: "O botão marca na hora, sem pedir confirmação. Confira a conta e o valor antes de tocar. O menu “Gestão” aparece para quem tem a permissão Configurações, Financeiro ou Relatórios. O Gerente de fábrica vê nele “Financeiro”, “Notas Emitidas” e “Manuais”.",
       },
       {
         titulo: "Contas vencidas",
@@ -156,10 +157,12 @@ export const MANUAIS = [
       {
         titulo: "Excluir",
         passos: [
-          "O botão “Excluir” aparece na ficha do cliente só para o Gerente e o Administrador.",
+          "Só o Gerente e o Administrador excluem cliente. O botão “Excluir” aparece na ficha do cliente só para eles, e o sistema confere de novo na hora de excluir.",
+          "Ao abrir a ficha, o botão fica travado por um instante, enquanto o sistema confere o fiado do cliente.",
           "Na ficha do cliente, toque em “Excluir” e confirme em “Sim, excluir”.",
-          "Os dados pessoais são apagados e o cliente sai das listas. As vendas já registradas continuam no sistema, sem identificação.",
-          "Se o cliente ainda tem fiado em aberto, a tela não deixa excluir: ela mostra quanto ele deve e, no lugar do “Sim, excluir”, só oferece “Entendi”. Registre o pagamento antes.",
+          "Os dados pessoais, a data de nascimento junto, são apagados e o cliente sai das listas. As vendas já registradas continuam no sistema, sem identificação.",
+          "Se o cliente ainda tem fiado em aberto, ele não é excluído: a ficha mostra quanto ele deve e, no lugar do “Sim, excluir”, só oferece “Entendi”. Registre o pagamento antes.",
+          "Se não deu para conferir o fiado, a ficha diz isso e também só oferece “Entendi”. Feche a ficha e abra de novo.",
         ],
         dica: "Na ficha e na lista, o CPF aparece escondido. O Gerente e o Administrador veem o CPF inteiro tocando em “Ver” ao lado dele. O CNPJ, que é de empresa, aparece inteiro para todos. Na venda com nota fiscal, a janela “CPF na nota fiscal” já vem com o documento do cliente vinculado à venda, inteiro, para quem está cobrando.",
       },

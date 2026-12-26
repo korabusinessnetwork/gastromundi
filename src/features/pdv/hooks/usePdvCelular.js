@@ -27,7 +27,7 @@ import {
 import { useSessao, useOffline, useConfig, useCatalogo, useCaixa } from "@/context/AppContext";
 import { useFinalizarPagamento } from "./useFinalizarPagamento";
 import { round2 } from "@/features/caixa/regras/vendas";
-import { rotuloMetodo } from "@/utils/pagamentos";
+import { rotuloMetodo, daForma } from "@/utils/pagamentos";
 import {
   buscarConfigImpressao, montarComprovantePagamento
 } from "@/features/impressao/dados/impressao";
@@ -164,15 +164,12 @@ export function usePdvCelular({ onVoltar }) {
 
   // ── Meios de pagamento do estabelecimento ───────────────────────
   const metodos = useMemo(() => {
-    const rotulosCustom = {};
-    for (const m of metodosCustom ?? []) {
-      if (m?.id && m?.label) rotulosCustom[m.id] = m.label;
-    }
+    const rotulosCustom = Object.fromEntries((metodosCustom ?? []).filter((m) => m?.id && m?.label).map((m) => [m.id, m.label]));
     const ativos = meiosPagamento?.length ? meiosPagamento : METODOS_PADRAO;
     return ativos.filter(Boolean).map((id) => ({
       id,
       label: rotuloMetodo(id, rotulosCustom),
-      Icone: ICONES_METODO[id] ?? LuWallet,
+      Icone: daForma(ICONES_METODO, id) ?? LuWallet,
     }));
   }, [meiosPagamento, metodosCustom]);
 

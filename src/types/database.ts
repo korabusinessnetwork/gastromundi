@@ -997,6 +997,7 @@ export type Database = {
           tempo_preparo_min: number
           tenant_id: string
           updated_at: string
+          whatsapp_loja: string | null
           whatsapp_no_aceite: boolean
         }
         ComputedFields: never
@@ -1017,6 +1018,7 @@ export type Database = {
           tempo_preparo_min?: number
           tenant_id: string
           updated_at?: string
+          whatsapp_loja?: string | null
           whatsapp_no_aceite?: boolean
         }
         Update: {
@@ -1036,6 +1038,7 @@ export type Database = {
           tempo_preparo_min?: number
           tenant_id?: string
           updated_at?: string
+          whatsapp_loja?: string | null
           whatsapp_no_aceite?: boolean
         }
         Relationships: [
@@ -4744,6 +4747,7 @@ export type Database = {
         Returns: boolean
       }
       delivery_composicao_do_item: { Args: { p_linha: Json }; Returns: Json }
+      delivery_contato_da_loja: { Args: { p_slug: string }; Returns: Json }
       delivery_dispositivo_hash: {
         Args: { p_dispositivo: string; p_tenant: string }
         Returns: string

@@ -4,6 +4,8 @@ export { formatarReais };
 import { normalizarTexto } from "@/features/importacao/regras/planilha";
 import { ehCategoriaFixa } from "@/features/cardapio/regras/categoriasProduto";
 import { normalizarHorario } from "@/features/delivery/regras/deliveryHorario";
+import { OPCOES_DE_DIAS } from "@/features/delivery/regras/agendamento";
+import { apenasDigitosTelefone, mascararTelefone, telefoneValido } from "@/lib/telefone";
 
 // Regras puras da administração do delivery: publicação, filtros, faixas de taxa, distância, subgrupos e formatação.
 // ════════════════════════════════════════════════════════════════
@@ -289,7 +291,156 @@ export function sanitizarConfig(config) {
     // cardápio online menor que o do salão. Quem aplica é um gatilho no
     // banco (20261215) — produto nasce de mais de um lugar.
     sincronizar_automatico: !!config?.sincronizar_automatico,
+    // WhatsApp da loja (rodada 250): o número do botão "Falar com a loja no
+    // WhatsApp" do cardápio online. Vai só com os dígitos, e vazio vira nulo
+    // (o botão some). Número que não existe não vira nulo aqui, porque isso
+    // apagaria o número salvo sem ninguém pedir: a tela recusa antes
+    // (validarWhatsappDaLoja) e o CHECK do banco (20270308) recusa depois.
+    whatsapp_loja: apenasDigitosTelefone(config?.whatsapp_loja) || null,
+    // Agendar com a loja fechada (rodada 300): até quantos dias à frente. Só os
+    // três prazos da tela, que são os do CHECK do banco (20270420); o resto é
+    // desligado, que é como nasce.
+    agendar_dias: OPCOES_DE_DIAS.some((o) => o.dias === config?.agendar_dias) ? config.agendar_dias : null,
   };
+}
+
+/** A frase de quando o WhatsApp da loja não é um número que existe. */
+export const ERRO_WHATSAPP_DA_LOJA = "Confira o número: DDD e o número completo, como (11) 91234-5678.";
+
+/**
+ * A frase de quando o número veio com o "+" e o código de outro país. Diz o
+ * que está errado (o número não é do Brasil) e o que fazer, com o mesmo
+ * exemplo da frase de sempre, que é o formato que o campo espera.
+ */
+export const ERRO_WHATSAPP_DE_OUTRO_PAIS = "Use um número do Brasil, sem o + ou com o +55: o DDD e o número, como (11) 91234-5678.";
+
+/**
+ * O que o dono digitou no campo "WhatsApp da loja" pode ser gravado?
+ * Vazio pode, e apaga o número. Preenchido, tem de ser um telefone que
+ * existe, com a mesma régua do telefone do cliente no checkout (DDD de 11 a
+ * 99, fixo com 8 dígitos ou celular com 9 começando em 9). É a mesma régua do
+ * CHECK do banco: o que passa aqui, o banco aceita.
+ *
+ * @param {string|null|undefined} texto - o que está no campo, com ou sem máscara
+ * @returns {{ok: true, valor: string|null} | {ok: false, erro: string}}
+ */
+export function validarWhatsappDaLoja(texto) {
+  const digitos = apenasDigitosTelefone(texto);
+  if (!digitos) return { ok: true, valor: null };
+  if (!telefoneValido(digitos)) return { ok: false, erro: ERRO_WHATSAPP_DA_LOJA };
+  return { ok: true, valor: digitos };
+}
+
+/**
+ * Os dígitos do que a pessoa digitou ou colou no campo "WhatsApp da loja".
+ *
+ * Nada é cortado (ajuste 1 da revisão da rodada 250). O campo cortava em 11
+ * dígitos, e "+55 91 98765-4321", como o próprio WhatsApp mostra o número,
+ * virava "55919876543": um número de DDD 55 que passa na régua, e o botão de
+ * todos os clientes abriria a conversa com um desconhecido.
+ *
+ * O DDI do Brasil sai quando vem escrito com o "+" na frente do número, e
+ * aí sai sempre, qualquer que seja o tamanho do resto (ajuste da revisão da
+ * rodada 250): com o "+55" escrito, o 55 é com certeza o código do país. Tirar
+ * só quando sobravam 10 ou 11 dígitos deixava "+55 9 8765-4321" (sem o DDD)
+ * virar "55987654321", um número de DDD 55 que passa na régua e gravava. Agora
+ * sobra "987654321", e a validação recusa com a frase de sempre. A única vez
+ * em que o 55 fica é o "+55" sozinho: sem ele o campo ficaria vazio, e vazio
+ * apaga o número ao sair do campo; com ele, a pessoa vê "55" e a frase.
+ *
+ * Quem digita o "+" também chega aqui: o campo guarda o "+" digitado no
+ * começo enquanto o que vem depois ainda pode ser o 55, e quando o resto do
+ * número chega, o 55 sai como no colado (useCampoWhatsappDaLoja, ajuste 1 da
+ * revisão da rodada 275). Sem o "+", nada sai, nem de 12 ou 13 dígitos:
+ * "55" seguido de 10 dígitos pode ser o DDD 55 com um dígito a mais, e quem
+ * decide é a pessoa, vendo o número inteiro no campo e a frase de erro.
+ *
+ * O "+" com o código de outro país também não sai daqui, e os dígitos ficam
+ * como vieram: "+51 987 654 321" dá "51987654321", que passa na régua como
+ * DDD 51. Quem recusa esse número é `whatsappDeOutroPais`, que o campo
+ * pergunta antes de usar estes dígitos (ajuste da revisão da rodada 275).
+ *
+ * @param {string|null|undefined} texto - o valor do campo, com ou sem máscara
+ * @returns {string} só os dígitos, sem o DDI quando ele veio escrito com "+"
+ */
+export function digitosDoWhatsappDaLoja(texto) {
+  const bruto = comMaisComum(texto);
+  const digitos = apenasDigitosTelefone(bruto);
+  const ddiEscrito = /^\D*\+\s*55/.test(bruto);
+  if (ddiEscrito && digitos.length > 2) return digitos.slice(2);
+  return digitos;
+}
+
+/**
+ * O "+" largo (U+FF0B, U+FE62) que alguns teclados e o WhatsApp colam parece um
+ * "+", mas não é o caractere do "+": sem a troca, "＋51 987 654 321" escapava
+ * da pergunta do outro país e virava DDD 51.
+ * @param {string} texto
+ * @returns {string}
+ */
+export function comMaisComum(texto) {
+  return String(texto ?? "").replace(/[\uFF0B\uFE62]/g, "+");
+}
+
+/**
+ * O que a pessoa digitou ou colou no campo "WhatsApp da loja" é um número de
+ * outro país? É quando vem com o "+" na frente e o que segue o "+" já não pode
+ * ser o 55 do Brasil: "+51 987 654 321" (um celular do Peru), "+56 9 1234
+ * 5678" (Chile), "+1 (415) 555-0100". O "+" sozinho, "+5" e "+55" ainda podem
+ * virar o +55, e o "+55" com o resto do número é do Brasil.
+ *
+ * Sem esta pergunta, o "+" sumia e os dígitos viravam DDD: "+51 987 654 321"
+ * gravava "51987654321", um número de DDD 51 (Porto Alegre) que passa na
+ * régua, e o botão de todos os clientes abriria a conversa com um
+ * desconhecido, sem frase nenhuma (ajuste da revisão da rodada 275, a mesma
+ * classe do "+55" sem o DDD da rodada 250). A régua, e o CHECK do banco, só
+ * aceitam número do Brasil, então recusar o "+" que não é o do 55 não tira
+ * nada que pudesse ser gravado. Quem tira o "+" decide que os dígitos são DDD
+ * e número, e vê isso na máscara antes de gravar.
+ *
+ * @param {string|null|undefined} texto - o valor do campo, com ou sem máscara
+ * @returns {boolean}
+ */
+export function whatsappDeOutroPais(texto) {
+  const bruto = comMaisComum(texto);
+  if (!/^\D*\+/.test(bruto)) return false;
+  const digitos = apenasDigitosTelefone(bruto);
+  return !digitos.startsWith("55") && !"55".startsWith(digitos);
+}
+
+/**
+ * Como o campo "WhatsApp da loja" mostra os dígitos: com a máscara até 11, e
+ * passou disso, todos os dígitos como estão. A máscara corta em 11, e o campo
+ * não pode esconder o que vai ser conferido ao sair dele.
+ * @param {string} digitos
+ * @returns {string}
+ */
+export function mostrarWhatsappDaLoja(digitos) {
+  const d = apenasDigitosTelefone(digitos);
+  return d.length > 11 ? d : mascararTelefone(d);
+}
+
+/**
+ * A frase depois do Salvar da aba Delivery das Configurações, no computador e
+ * no celular (rodada 275). O botão grava o horário, o WhatsApp da loja ou os
+ * dois, e a frase diz o que foi gravado; com os dois, uma frase só.
+ * @param {{horario?: {auto: boolean}|null, whatsapp?: {valor: string|null}|null}} gravado
+ *   o horário salvo e o número salvo, ou nulo para o que não foi
+ * @returns {string}
+ */
+export function mensagemDoSalvarDoDelivery({ horario = null, whatsapp = null } = {}) {
+  // Apagar o número tira o botão do cardápio de todos os clientes; a frase diz
+  // isso também quando o horário foi junto (ajuste 1 da revisão da rodada 275).
+  if (horario && whatsapp) {
+    return whatsapp.valor
+      ? "Configurações salvas."
+      : "Configurações salvas. O WhatsApp da loja foi apagado e o botão saiu do cardápio online.";
+  }
+  if (horario) return horario.auto ? "Abertura automática salva." : "Abertura automática desligada.";
+  if (whatsapp) {
+    return whatsapp.valor ? "WhatsApp da loja salvo." : "WhatsApp da loja apagado. O botão saiu do cardápio online.";
+  }
+  return "";
 }
 
 /**

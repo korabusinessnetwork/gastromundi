@@ -4,6 +4,8 @@ import { useSessao } from "@/context/AppContext";
 import MODULOS from "@/constants/modulos";
 import { CentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { useMontarCentralPedidosDelivery } from "@/features/delivery/hooks/useMontarCentralPedidosDelivery";
+import { podeComecarAgendado } from "@/features/delivery/regras/agendamento";
+import AvisoDeAgendados from "./AvisoDeAgendados";
 import AvisoPedidosDelivery from "./AvisoPedidosDelivery";
 
 const ROTA_DELIVERY = "/app/delivery";
@@ -23,16 +25,23 @@ function ehDoPalm(caminho) {
  *
  * Só liga para quem pode ver o delivery, com a mesma regra da rota
  * /app/delivery: permissão de produtos e módulo Delivery no plano. Para os
- * outros é transparente. A árvore de baixo nunca é remontada quando o acesso
- * muda (a carga do estabelecimento chega depois do primeiro desenho), porque o
- * provedor está sempre lá; só o valor dele muda.
+ * outros é transparente, com uma exceção (rodada 300): o Caixa padrão não abre o
+ * Delivery, mas é quem o banco deixa começar o pedido agendado, que não tem
+ * comanda até alguém começar. Ele recebe só o aviso da hora, com o botão ali
+ * mesmo (AvisoDeAgendados). Ele vem antes da tela porque, encolhido, é uma faixa
+ * que a empurra para baixo em vez de cobrir o cabeçalho dela.
+ *
+ * A árvore de baixo nunca é remontada quando o acesso muda (a carga do
+ * estabelecimento chega depois do primeiro desenho), porque o provedor está
+ * sempre lá, e ela, no mesmo lugar; só o valor dele muda.
  */
 export default function ProvedorPedidosDelivery({ children }) {
-  const { currentUser, moduloHabilitado } = useSessao();
+  const { currentUser, moduloHabilitado, tenant } = useSessao();
   const navigate = useNavigate();
   const location = useLocation();
-  const ativo =
-    Boolean(currentUser?.permissions?.produtos) && Boolean(moduloHabilitado?.(MODULOS.DELIVERY));
+  const temDelivery = Boolean(moduloHabilitado?.(MODULOS.DELIVERY));
+  const ativo = temDelivery && Boolean(currentUser?.permissions?.produtos);
+  const soOsAgendados = temDelivery && !ativo && podeComecarAgendado(currentUser);
 
   const caminho = location.pathname;
   const aoAbrirPedido = useCallback(() => {
@@ -48,6 +57,7 @@ export default function ProvedorPedidosDelivery({ children }) {
 
   return (
     <CentralPedidosDelivery.Provider value={ativo ? central : null}>
+      {soOsAgendados && <AvisoDeAgendados key={currentUser.id} operador={currentUser.username} loja={tenant} />}
       {children}
       {ativo && <AvisoPedidosDelivery central={central} />}
     </CentralPedidosDelivery.Provider>

@@ -7,10 +7,15 @@ import {
 import { baseCorStatus, cssCor } from "./corStatus";
 import { sanitizarValorEntrega, valorPadraoParaPedido } from "@/features/delivery/dados/entregadores";
 import BotaoReimprimirPedido from "@/features/delivery/desktop/BotaoReimprimirPedido";
+import ComecarPreparo from "@/features/delivery/componentes/ComecarPreparo";
+import HorarioAgendado from "@/features/delivery/componentes/HorarioAgendado";
+import { STATUS_AGENDADO, diaEHoraDoPedido, situacaoDoAgendado, textoDoHorario } from "@/features/delivery/regras/agendamento";
+import { hojeLocalISO } from "@/utils/datas";
 
 export default function CardPedido({
   pedido,
   isAdmin,
+  podeComecar = false,
   ehAddon: _ehAddon,
   entregadores = [],
   entregadoresAtivos: ativos = [],
@@ -18,6 +23,9 @@ export default function CardPedido({
   onAvancar,
   onCancelar,
   onAtribuirEntregador,
+  operador,
+  onComecou,
+  onErroAoComecar,
   destacado = false,
 }) {
   // O aviso de pedido novo leva até este cartão: ele rola para a vista e fica
@@ -38,6 +46,11 @@ export default function CardPedido({
   const endereco = resumoEndereco(pedido);
   // ── Entregador atribuído a este pedido ──────────────────────────
   const cancelado = pedido.status === STATUS_CANCELADO;
+  // O agendado (rodada 300) ainda não começou: não tem via para reimprimir nem
+  // entregador para escolher, e o botão dele é o de começar.
+  const agendado = pedido.status === STATUS_AGENDADO;
+  const atrasado = agendado && situacaoDoAgendado(pedido).etapa === "atrasado";
+  const marcado = agendado || ehTerminal(pedido.status) ? "" : textoDoHorario(diaEHoraDoPedido(pedido), hojeLocalISO());
   const atribuidoId = pedido.entregador_id ? String(pedido.entregador_id) : "";
   const entregadorAtual = atribuidoId
     ? entregadores.find((e) => String(e.id) === atribuidoId) || null
@@ -104,16 +117,23 @@ export default function CardPedido({
   };
 
   return (
-    <div ref={cartaoRef} className={`delivery-view__pedido${destacado ? " delivery-view__pedido--destacado" : ""}`}>
+    <div ref={cartaoRef} className={`delivery-view__pedido${destacado ? " delivery-view__pedido--destacado" : ""}${atrasado ? " delivery-view__pedido--atrasado" : ""}`}>
       {/* Cabeçalho: número + tempo */}
       <div className="delivery-view__pedido-topo">
         <span className="delivery-view__pedido-num">
           <LuClipboardList size={14} color={cssCor(base)} /> {pedido.numero}
         </span>
-        <span className="delivery-view__pedido-tempo">
-          {tempoDecorrido(pedido.created_at)}
-        </span>
+        {/* No agendado, há quanto tempo ele foi feito não diz nada: o que conta é
+            para quando é, logo abaixo. */}
+        {!agendado && (
+          <span className="delivery-view__pedido-tempo">
+            {tempoDecorrido(pedido.created_at)}
+          </span>
+        )}
       </div>
+
+      {agendado && <HorarioAgendado pedido={pedido} />}
+      {marcado && <div className="delivery-view__pedido-marcado">Marcado para {marcado}</div>}
 
       {/* Cliente */}
       <div className="delivery-view__pedido-cliente">
@@ -166,7 +186,7 @@ export default function CardPedido({
           {aberto ? <LuChevronDown size={14} /> : <LuChevronRight size={14} />}
           {aberto ? "Ocultar itens" : "Ver itens"}
         </button>
-        <BotaoReimprimirPedido pedido={pedido} />
+        {!agendado && <BotaoReimprimirPedido pedido={pedido} />}
       </div>
       {aberto && (
         <div className="delivery-view__pedido-itens">
@@ -204,7 +224,7 @@ export default function CardPedido({
       {/* Entregador — quem leva o pedido (atribuição + valor da corrida).
           Oculto em pedido cancelado. Admin escolhe e ajusta o valor; demais
           veem só quem está com o pedido. */}
-      {!cancelado && (
+      {!cancelado && !agendado && (
         <div className="delivery-view__pedido-entregador">
           <span className="delivery-view__pedido-entregador-rotulo">
             <LuBike size={13} /> Entregador
@@ -269,9 +289,14 @@ export default function CardPedido({
         </div>
       )}
 
-      {/* Ações — só admin/gerente toca o pedido */}
-      {isAdmin && !ehTerminal(pedido.status) && (
+      {/* Ações: só a gerência toca o pedido. O agendado é a exceção: ele não tem
+          comanda até alguém começar, então começa quem o banco deixa, também o
+          caixa. */}
+      {(isAdmin || (agendado && podeComecar)) && !ehTerminal(pedido.status) && (
         <div className="delivery-view__pedido-acoes">
+          {agendado && !confirmarCancelar && (
+            <ComecarPreparo pedido={pedido} operador={operador} podeCancelar={isAdmin} onComecou={onComecou} onErro={onErroAoComecar} />
+          )}
           {acao && (
             <button
               onClick={onAvancar}
@@ -280,7 +305,7 @@ export default function CardPedido({
               {acao}
             </button>
           )}
-          {podeCancelar(pedido.status) && (
+          {isAdmin && podeCancelar(pedido.status) && (
             confirmarCancelar ? (
               <>
                 <button

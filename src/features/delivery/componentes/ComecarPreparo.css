@@ -1,0 +1,54 @@
+/* "Começar o preparo" do pedido agendado, no computador e no celular
+   (ComecarPreparo.jsx). Cor sempre pela variável --gm-* (decisão 023); o #fff do
+   texto sobre a cor cheia é o mesmo dos outros botões do delivery. */
+.comecar-preparo {
+  flex: 1;
+  min-width: 0;
+}
+.comecar-preparo--pergunta {
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-warn);
+  background: color-mix(in srgb, var(--gm-warn) 10%, transparent);
+}
+
+/* Alvo de balcão: alto e na largura toda, é a próxima ação do cartão. */
+.comecar-preparo__botao,
+.comecar-preparo__voltar {
+  min-height: 46px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.comecar-preparo__botao {
+  flex: 1;
+  width: 100%;
+  background: var(--gm-accent);
+  color: #fff;
+}
+.comecar-preparo__voltar {
+  background: color-mix(in srgb, var(--gm-muted) 12%, transparent);
+  color: var(--gm-text);
+}
+.comecar-preparo__botao:disabled,
+.comecar-preparo__voltar:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.comecar-preparo__texto {
+  margin: 0 0 10px;
+  color: var(--gm-text);
+  line-height: 1.45;
+}
+.comecar-preparo__lista {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+.comecar-preparo__acoes {
+  display: flex;
+  gap: 8px;
+}

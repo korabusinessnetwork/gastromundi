@@ -49,9 +49,10 @@ confiável):
 
 | RPC | Entra | Sai |
 |---|---|---|
-| `cardapio_publico(slug)` | slug do tenant | categorias, produtos ativos disponíveis p/ delivery (foto, descrição, preço), grupos de complemento **e grupos de escolha do produto** (com a regra de cobrança), combos (com foto, descrição, o que vem neles e grupos de escolha), status aberto/fechado e `recebe_pedidos` (falso quando a assinatura do estabelecimento não está ativa) |
+| `cardapio_publico(slug)` | slug do tenant | categorias, produtos ativos disponíveis p/ delivery (foto, descrição, preço), grupos de complemento **e grupos de escolha do produto** (com a regra de cobrança), combos (com foto, descrição, o que vem neles e grupos de escolha), status aberto/fechado, `recebe_pedidos` (falso quando a assinatura do estabelecimento não está ativa) e, com a loja fechada, `abertura`: quando abre e os horários que dá para agendar (20270420) |
 | `calcular_taxa_entrega(slug, cep)` | slug + CEP | bairro (ViaCEP), taxa da faixa, tempo estimado — ou "fora da área de entrega" |
-| `criar_pedido_delivery(slug, payload)` | carrinho + endereço + pagamento | nº do pedido + status; **revalida cada preço e a taxa server-side** antes de gravar |
+| `criar_pedido_delivery(slug, payload)` | carrinho + endereço + pagamento, e o horário marcado quando o pedido é agendado | nº do pedido + status; **revalida cada preço e a taxa server-side** antes de gravar |
+| `delivery_contato_da_loja(slug)` | slug do tenant | só `{"whatsapp": dígitos ou null}`, o número que a loja cadastrou na aba Entrega para o botão **Falar com a loja no WhatsApp** (20270308); slug desconhecido, loja fora da vitrine e loja sem número respondem igual |
 | `meus_pedidos_delivery(slug, dispositivo)` | slug + UUID do aparelho (um por loja desde 20270207) | os pedidos DAQUELE aparelho naquela loja (máx. 20), com status e, por item, o que o cliente escolheu (produto ou combo, escolhas, observação; 20270303, com até 200 escolhas detalhadas por pedido), para o **Pedir de novo**; o banco compara pela impressão do aparelho por estabelecimento e nunca guarda o id cru |
 
 - As RPCs são `SECURITY DEFINER`, com `REVOKE FROM PUBLIC/anon` no que for tabela e
@@ -357,6 +358,180 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
 - Por que no aceite: o cliente já viu "Pedido enviado!" na tela dele; o que ele
   ainda não sabe é se a loja **viu** e vai fazer.
 - Sem telefone utilizável, nada abre (o pedido exige telefone desde 20261208).
+
+## Falar com a loja no WhatsApp (rodada 250, migration 20270308)
+
+Migration aplicada em produção em 2026-12-23, depois do deploy do app.
+O caminho contrário da confirmação: o **cliente** chama a loja. Pedido do dono
+(2026-12-23).
+- **Onde o dono cadastra:** aba Delivery, Entrega, campo **WhatsApp da loja**,
+  logo abaixo de "Confirmar no WhatsApp". Máscara de telefone, confere ao sair
+  do campo (ou no Enter) e grava só se mudou. Número que não existe não grava:
+  a frase "Confira o número: DDD e o número completo, como (11) 91234-5678."
+  fica embaixo do campo até a pessoa corrigir. Vazio é válido e esconde o botão.
+  Quem cola o número como o WhatsApp mostra, com o +55 na frente, vê e grava só
+  o DDD e o número. Nada é cortado em silêncio: sem o +, o que passa de 11
+  dígitos aparece inteiro no campo e não grava (ajuste 1 da revisão). Com o +55
+  escrito, o 55 sai sempre, então o número colado sem o DDD ("+55 9 8765-4321")
+  não vira um número de DDD 55: a frase aparece e nada grava (ajuste da
+  revisão). Quem **digita** o número com o "+" na frente, como o WhatsApp
+  mostra, tem o mesmo resultado (desde a rodada 275, nas três telas): o "+"
+  fica no campo enquanto o que vem depois ainda pode ser o 55, e quando chega o
+  resto do número o 55 sai. Antes o "+" sumia na tecla, o 55 virava DDD, e
+  "+55 98765-4321" digitado (sem o DDD) gravava um número de DDD 55. O "+"
+  sozinho, ou com o 55 sem o resto, não é um número: a frase aparece e nada
+  grava, em vez de o campo gravar vazio. O botão só abre número do Brasil: quem
+  digita ou cola o número com o "+" e o código de outro país ("+51 987 654 321",
+  um celular do Peru) vê o "+" no campo e a frase "Use um número do Brasil: o
+  DDD e o número, como (11) 91234-5678."; nada grava, nas três telas (ajuste da
+  revisão da rodada 275). Antes o "+" sumia e os dígitos viravam DDD (51 é
+  Porto Alegre), e o botão abriria a conversa com um desconhecido.
+- **Também nas Configurações (rodada 275):** o mesmo campo, com a mesma
+  ajuda, a mesma máscara e a mesma frase de erro, está na aba Delivery das
+  Configurações do computador e na seção Delivery das Configurações do celular
+  (teclado de telefone, alvo de toque grande), no último cartão, logo acima do
+  Salvar. Lá ele grava pelo botão **Salvar**, junto com o horário de abertura
+  automática: o Salvar liga quando o horário ou o número mudou, e o número só
+  vai na gravação quando a pessoa o mudou. Com o número errado, o Salvar não
+  grava nada, nem o horário mexido junto: a frase fica embaixo do campo, o
+  cursor volta para ele e aparece "Nada foi salvo: confira o número do WhatsApp
+  da loja.". Depois de salvar, a frase diz o que foi gravado ("WhatsApp da loja
+  salvo.", "WhatsApp da loja apagado. O botão saiu do cardápio online.",
+  "Configurações salvas." com o horário junto, ou "Configurações salvas. O
+  WhatsApp da loja foi apagado e o botão saiu do cardápio online." com o
+  horário junto e o número apagado). As três telas usam a mesma
+  lógica do campo (`useCampoWhatsappDaLoja`, em `features/delivery/hooks`).
+- **Com dois aparelhos:** cada gravação da tela (de qualquer campo, ou o Salvar
+  das Configurações) traz a configuração como o banco tem agora, e o campo passa
+  a mostrar o número de lá (trocado ou apagado no outro aparelho), a não ser que
+  a pessoa esteja no meio de uma mudança nele. Só grava o que a pessoa mudou no
+  número que viu, então passar pelo campo, ou salvar outra coisa, nunca desfaz a
+  troca feita no outro aparelho (ajuste da revisão da rodada 250, e as três telas
+  desde a rodada 275).
+- **O que fica no banco:** `config_delivery.whatsapp_loja`, só os dígitos (DDD e
+  número), ou nulo. O CHECK `config_delivery_whatsapp_loja_valido` cobra a mesma
+  régua do telefone do cliente no checkout (`telefone_br_valido` e
+  `telefoneValido`): DDD de 11 a 99, fixo com 8 dígitos começando de 2 a 9, ou
+  celular com 9 dígitos começando em 9. Grava quem já gravava a configuração do
+  delivery (gerente e administrador do próprio estabelecimento, pela RLS da
+  20260804 e da 20260807); nenhuma policy nova.
+- **Como a vitrine lê:** pela função pública `delivery_contato_da_loja(slug)`,
+  que resolve a loja com a mesma regra do cardápio (`delivery_tenant_por_slug`)
+  e devolve só `{"whatsapp": "<dígitos>"}` ou `{"whatsapp": null}`. Slug
+  desconhecido, loja fora da vitrine (plano sem o delivery), loja sem a
+  configuração do delivery e loja sem número respondem igual. Nada além do
+  número sai por ela. Como o cardápio, não olha a mensalidade: a loja que não
+  está recebendo pedidos pelo cardápio continua com o botão.
+- **Onde o cliente vê:** no cardápio, abaixo do cabeçalho, o botão **Falar com a
+  loja no WhatsApp**, com a mensagem "Olá! Vim pelo cardápio online e tenho uma
+  dúvida."; em Meus pedidos, um em cada pedido (inclusive o cancelado), com
+  "Olá! Quero falar sobre o meu pedido <número>.". Abre `wa.me/55<dígitos>` em
+  outra aba; quem envia é o cliente. Custo zero, sem API.
+- **Sem número, sem botão.** Também sem botão, e sem erro na tela, com o banco
+  ainda sem a função (o app sobe antes da migration).
+- **Ordem de deploy:** o app antes, a migration depois. Sem a 20270308, a
+  leitura da configuração cai para as colunas de antes, o campo (na aba Entrega
+  e nas Configurações do computador e do celular) fica travado com "Este campo
+  fica disponível assim que a atualização do sistema terminar." e o resto da
+  configuração grava como sempre.
+
+## Agendar pedido com a loja fechada (rodada 300, migration 20270420)
+O cliente que abre o cardápio à noite deixa o pedido feito para o dia seguinte, em vez de ler "está fechado agora"
+e ir embora. Pedido do dono (2026-12-24). Rende mais em marmitaria, padaria e confeitaria.
+
+**Quando abre, para toda loja.** Com a loja fechada e o horário automático preenchido, o selo e o aviso do cardápio
+dizem "Abre hoje às 18:00", "Abre amanhã às 11:00" ou "Abre segunda às 11:00". Daqui a uma semana a data vai junto
+("Abre terça, 27/04, às 11:00"). Sem horário automático, o texto é o de sempre.
+
+**A chave do dono.** Aba Delivery, Entrega, **Agendar com a loja fechada**. Nasce desligada (`agendar_dias` nulo).
+Ligada, o dono escolhe até quando aceita: hoje e amanhã, até 3 dias ou até 7 dias. Só liga com o horário automático
+preenchido; sem ele, a tela diz o que falta e leva até lá (o Gerente, que não abre as Configurações, lê que é para pedir
+ao administrador). Ligada e depois sem o horário, a tela diz que está parada. Não há como marcar um dia em que a loja não
+abre: antes de um feriado é preciso desligar a chave, e a tela lembra disso.
+
+**Que horários o cliente vê** (`delivery_janelas`, no banco):
+- de 30 em 30 minutos, em hora cheia ou meia, dentro das faixas de abertura;
+- o primeiro de cada faixa respeita o tempo de preparo a partir da abertura (abre 11:00 com 30 minutos de preparo:
+  11:30; com 40 minutos: 12:00); o último é antes de fechar;
+- só o que ainda não passou, até o último dia aceito no calendário da loja. A faixa que vira a meia-noite dá horário
+  no dia seguinte, escrito "da madrugada";
+- com a loja já aberta (ela abriu com o cliente na tela), só o que ainda dá tempo de preparar, com 5 minutos de folga:
+  nenhum pedido chega à loja já atrasado;
+- tudo no fuso da loja (`config_delivery.fuso`).
+
+A lista sai do banco para o cardápio, e o pedido é conferido na mesma lista: a tela não calcula horário. Horário que
+não está nela é recusado (`GMV02`), e nada é gravado.
+
+**A loja abre ou fecha com o cliente na tela.** O que ele marcou para depois continua marcado, mesmo com a loja já
+aberta, e só vai para agora se ele tocar em **Quero para agora**. Quem ainda não tinha marcado segue para agora,
+avisado. Se o horário deixou de valer, nada é enviado até ele escolher outro. Se a loja parou de agendar enquanto ele
+escolhia, a folha diz isso e quando ela abre, e não segue para o pagamento. A sacola não se perde.
+
+**Os botões dizem o próximo passo.** Na folha da entrega, "Escolher o dia e o horário" quando é isso que vem, e "Ir para
+o pagamento" com a loja aberta. Na folha do horário, "Seguir com amanhã, 11:30": quem olha outro dia depois de escolher
+não vê mais a hora marcada na lista, e o botão continua dizendo qual ela é.
+
+**Quantos agendados uma pessoa deixa em aberto** (`delivery_freio_do_agendado`). Os freios de todo pedido contam
+minutos, feitos para a loja aberta, com alguém vendo; à noite, uma pessoa só juntaria centenas de pedidos falsos. O
+agendado conta também o que ainda está em aberto naquela loja: **3 por aparelho**, e começar ou cancelar
+um libera a vaga. O cliente lê "Você já tem 3 pedidos agendados aqui. Para marcar mais, fale com o estabelecimento.", com
+a sacola e o horário como estavam. E **20 em 12 horas por endereço de rede**, com "Já foram agendados muitos
+pedidos por esta internet. Tente por outra internet, ou peça quando o estabelecimento abrir."; cancelar não devolve essa vaga. A
+impressão do endereço (nunca o endereço) fica guardada essas 12 horas, e não a 1 hora do pedido comum. Não há limite por
+loja: com ele, uma pessoa fecharia a agenda para os clientes de verdade. Nem por telefone: a recusa contaria a um estranho que
+aquela pessoa tem pedido marcado ali. O pedido para agora não muda.
+
+**Na loja.** O pedido nasce no status `agendado`, também com o aceite automático ligado: **não cria a comanda, não vai
+para a cozinha e não imprime**. Fica no grupo **Agendados** (computador e celular), na ordem do horário, com o dia e a
+hora grandes.
+- Na hora de começar (o horário marcado menos o tempo de preparo), o app avisa com o som e o aviso do pedido novo, em
+  qualquer tela. Não há tarefa no servidor: quem avisa é o app aberto. O que ninguém começou fica em destaque,
+  "Atrasado", e avisa de novo quando o app abre.
+- **Quem é avisado é quem pode começar:** o caixa, o gerente e o administrador da loja com o módulo Delivery. O Caixa
+  padrão não abre a tela do Delivery, então o aviso dele traz a lista e o botão **Começar o preparo** ali mesmo, no
+  computador e no celular. Com só o garçom ou a cozinha logados, ninguém é avisado, e a chave diz para deixar um
+  aparelho com o login do caixa ou da gerência.
+- **O aviso do Caixa, ao tocar no X, encolhe para uma faixa no alto**, que empurra a tela para baixo e não cobre botão
+  nenhum: quem está cobrando termina a venda, e um toque na faixa traz o aviso de volta. Ela fica até o pedido começar
+  ou ser cancelado. O pedido só sai do aviso com prova: se a sessão caiu, se outra aba entrou em outro estabelecimento
+  ou se a mensalidade bloqueou, o banco responde vazio sem erro, e a lista fica como estava.
+- **A confirmação ao cliente** (Confirmar no WhatsApp, na aba Entrega) vale também aqui. No quadro do computador a
+  mensagem abre sozinha ao começar. No aviso do Caixa o recado traz o botão **Avisar o cliente no WhatsApp**, com a
+  mesma mensagem (hora marcada, itens e endereço), e fica até a pessoa avisar ou fechar.
+- **Começar o preparo** (`comecar_pedido_agendado`) cria a comanda, manda para a cozinha e imprime, como um pedido
+  normal, e põe o pedido em preparo. Pode quem aceita pedido hoje (caixa, gerente e administrador), ativo no
+  cadastro e com a mensalidade em dia. Dois aparelhos ao mesmo tempo criam uma comanda só. Mais de 15 minutos antes
+  da hora, a tela pergunta antes. No quadro do computador o caixa também começa; o resto do cartão continua da gerência.
+  É o único caminho: mudar o status direto na API é recusado, também para a gerência, e o id da comanda só é sorteado
+  nessa hora (até lá `pending_id` é nulo), para ninguém criar outra comanda no lugar dela.
+- **A conexão caiu ao começar:** o banco pode ter começado ou não, e a tela não afirma nenhum dos dois ("A conexão falhou
+  e não deu para confirmar. Se o pedido continuar nesta lista, toque de novo em Começar o preparo."). Quando a lista volta, ela confere
+  o pedido e diz se foi para a cozinha, com o WhatsApp do cliente à mão, ou se foi cancelado. O segundo toque também
+  conta como começado ali, e não "em outro aparelho".
+- **A comanda diz para que hora é**, no nome: "Delivery 261226-001, para 12:30". O nome é o que a via imprime e a
+  Cozinha mostra (a observação da comanda não aparece em nenhuma das duas).
+- Produto, combo ou escolha que acabou ou saiu do cardápio depois do pedido é avisado pelo nome antes de começar; a
+  pessoa decide, e a comanda vai inteira.
+- Cancelar é o de sempre. Quem não cancela dali (o Caixa) lê, quando algo acabou, para pedir à gerência em Delivery,
+  Pedidos.
+
+**O que não conta o agendado que ainda não começou:** aviso de pedido novo, pedidos em andamento, Fechamento, pagamento
+de entregador, relatório, venda e estoque. A avaliação e o Pedir de novo também não aparecem nele.
+
+**Decisões:**
+- O preço é o da hora do pedido. O pagamento continua na entrega ou na retirada.
+- O número do pedido é do dia **para o qual ele é** (feito dia 24 para o dia 26: `261226-001`): a cozinha chama pelo
+  final, e um "003" de anteontem confundiria com o "003" do dia.
+- Ao começar, `created_at` vira a hora em que o pedido entrou em preparo; a hora em que o cliente pediu fica em
+  `agendado_em`. É por `created_at` que o Fechamento, o relatório e o tempo de entrega contam.
+- A mensalidade bloqueada, o pedido mínimo, o que acabou, a taxa e os freios de todo pedido valem igual, e o agendado
+  tem os dele por cima.
+
+**Fica para depois:** agendar com a loja aberta ("quero para mais tarde"), limite de pedidos por horário, dias em que a
+loja não abre (feriado), e a chave nas Configurações do computador e do celular.
+
+**Ordem de deploy:** o app antes, a migration depois. Sem a 20270420, a chave fica travada com "Esta opção fica
+disponível assim que a atualização do sistema terminar." e o cardápio não diz quando abre.
 
 ## Impressão da via de produção
 - O pedido de delivery espelha em `pending` **com `launched_at` carimbado** — é

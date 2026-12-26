@@ -25,6 +25,7 @@ import {
   contasDeFiadoEmAberto,
   sanitizarTermoBusca,
   anonimizarCliente,
+  mensagemDaExclusaoRecusada,
 } from "./clientes";
 
 beforeEach(() => {
@@ -218,32 +219,23 @@ describe("anonimizarCliente", () => {
     expect(mockSupabase.current.calls).toHaveLength(0);
   });
 
-  it("apaga os dados pessoais e marca anonimizado (não deleta a linha)", async () => {
-    mockSupabase.current.setTableResult("clientes", { data: { id: "c1", anonimizado: true }, error: null });
+  // Rodada 280 (TD068, item 5): a exclusão era um UPDATE direto, que a RLS
+  // aceitava do Caixa e do Garçom com Clientes, sem conferir o fiado. Agora é a
+  // função do banco excluir_cliente, que confere a gerência e o fiado no banco
+  // e apaga os dados pessoais. A tela não grava mais na tabela.
+  it("vai pela função do banco, que confere quem exclui e o fiado, e não grava direto na tabela", async () => {
+    mockSupabase.current.setRpcResult("excluir_cliente", { data: { excluido: true, ja_excluido: false }, error: null });
 
     const { error } = await anonimizarCliente("c1", "maria");
 
     expect(error).toBeNull();
-    // Remoção física quebraria vendas/lançamentos — a regra do módulo é anonimizar.
-    expect(mockSupabase.current.calls.find((c) => c.method === "delete")).toBeUndefined();
-
-    const update = mockSupabase.current.calls.find((c) => c.table === "clientes" && c.method === "update");
-    expect(update.args[0]).toMatchObject({
-      anonimizado: true,
-      telefone: null,
-      documento: null,
-      documento_tipo: null,
-      endereco: null,
-      observacoes: null,
-    });
-    expect(update.args[0].nome).not.toMatch(/ana|joão/i);
-
-    const eqId = mockSupabase.current.calls.find((c) => c.method === "eq" && c.args[0] === "id");
-    expect(eqId.args[1]).toBe("c1");
+    const chamada = mockSupabase.current.calls.find((c) => c.rpc === "excluir_cliente");
+    expect(chamada.args[0]).toEqual({ p_cliente_id: "c1" });
+    expect(mockSupabase.current.calls.find((c) => c.table === "clientes")).toBeUndefined();
   });
 
   it("registra o evento de auditoria com o autor", async () => {
-    mockSupabase.current.setTableResult("clientes", { data: { id: "c1", anonimizado: true }, error: null });
+    mockSupabase.current.setRpcResult("excluir_cliente", { data: { excluido: true, ja_excluido: false }, error: null });
 
     await anonimizarCliente("c1", "maria");
 
@@ -251,12 +243,34 @@ describe("anonimizarCliente", () => {
   });
 
   it("não registra evento quando o banco recusa", async () => {
-    mockSupabase.current.setTableResult("clientes", { data: null, error: { message: "permission denied" } });
+    mockSupabase.current.setRpcResult("excluir_cliente", { data: null, error: { code: "GMK01", message: "Este cliente ainda tem fiado em aberto." } });
 
     const { error } = await anonimizarCliente("c1", "maria");
 
     expect(error).not.toBeNull();
     expect(emitirEvento).not.toHaveBeenCalled();
+  });
+});
+
+describe("mensagemDaExclusaoRecusada", () => {
+  it("a recusa do banco (quem pode, fiado, outro estabelecimento) aparece com a frase dele", () => {
+    for (const code of ["42501", "GMK01", "P0002"]) {
+      expect(mensagemDaExclusaoRecusada({ code, message: "Frase do banco." })).toBe("Frase do banco.");
+    }
+  });
+
+  // Ajuste 1 da revisão da rodada 280: o 42501 vem também do próprio Postgres,
+  // em inglês, quando a chamada chega sem sessão (a pessoa saiu em outra aba).
+  it("o 42501 do próprio Postgres, em inglês, vira a frase geral", () => {
+    expect(mensagemDaExclusaoRecusada({ code: "42501", message: "permission denied for function excluir_cliente" }))
+      .toBe("Não foi possível excluir o cliente agora. Tente de novo.");
+    expect(mensagemDaExclusaoRecusada({ code: "42501", message: "new row violates row-level security policy for table \"clientes\"" }))
+      .toBe("Não foi possível excluir o cliente agora. Tente de novo.");
+  });
+
+  it("outro erro (rede, banco fora do ar) vira a frase geral, sem detalhe técnico", () => {
+    expect(mensagemDaExclusaoRecusada({ code: "PGRST202", message: "Could not find the function" })).toBe("Não foi possível excluir o cliente agora. Tente de novo.");
+    expect(mensagemDaExclusaoRecusada({ message: "Failed to fetch" })).toBe("Não foi possível excluir o cliente agora. Tente de novo.");
   });
 });
 

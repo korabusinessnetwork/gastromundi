@@ -1,3 +1,189 @@
+## Rodada 311: o teste "Conta entregue tira o destaque e confirma" deixa de falhar com a máquina carregada, 2026-12-25
+- A causa era do teste: ele montava o mesmo pedido aberto duas vezes, cada uma lendo o relógio. Quando o milissegundo
+  virava entre as duas, o pedido aberto ficava 1 ms mais novo que o encerrado, e a tela entendia, com razão, que a mesa
+  tinha pedido de novo e esquecia o aviso "Conta entregue". Agora o encerrado nasce do aberto, como no banco, onde os
+  dois são a mesma linha. A mesma causa estava em "a mesa que insiste" (mesasChamando): as duas horas saem de uma
+  leitura só.
+- Prova antes: 6 falhas em 40 execuções com a CPU disputada, e 5 em 5 com 2 ms de espera de propósito entre as leituras.
+  Depois: 0 em 80 e 0 em 10. Nenhum teste pulado, desligado, repetido ou com tempo de espera aumentado; nenhum arquivo
+  de produção mudou.
+- Revisão aprovada; revisão de segurança com três focos sem achado. Spec: specs/teste-conta-entregue-estavel.md.
+
+## Merge da rodada 310 e migration 20270428 aplicada em produção, 2026-12-25
+- PR #342 mesclado na main (154055a7) depois do CI verde, com a autorização do dono; deploy de produção 8834966728.
+  O CI da primeira tentativa caiu no teste instável "Conta entregue tira o destaque e confirma, sem fechar a comanda"
+  (PDVView.contaPedida.test.jsx), que a rodada não toca e que passou 5 de 5 vezes localmente; a repetição do job passou.
+- Verificação da integração, com a main junta (13a69ff8): lint sem erro, 733 arquivos e 12109 testes, build limpo,
+  cenários 3320 conferências e 0 falhas.
+- Antes, só lendo: relatorio_vendas com o corpo 40b849f5 e jarvas_retrato_do_negocio com fcd94d7b, como a migration
+  espera. Aplicada a 20270428. Depois, só lendo: c144edad e fff3b09b, os esperados; SECURITY INVOKER, volatilidade,
+  search_path e permissões (authenticated e service_role, sem anon) idênticos aos de antes; vigia sem diferença e a
+  20270428 registrada. TD078 fechado em produção; pendência AF 1 feita.
+
+## Rodada 310, TD078: o ranking dos mais vendidos não pula mais, 2026-12-25
+- O defeito: relatorio_vendas ordenava os mais vendidos só pela receita, e a lista dentro do jsonb_agg não tinha ordem
+  nenhuma; dois empatados trocavam de lugar conforme o plano (visto na rodada 290), e o corte podia levar um ou outro.
+- Migration 20270428: redefine relatorio_vendas (a partir da 20261223) e jarvas_retrato_do_negocio (a partir da
+  20270221) mudando só as ordens: receita, quantidade, nome e código, com o item sem produto por último, no corte e na
+  lista; formas de pagamento pelo total e pelo código; origem pelo total e pelo nome. O resto é cópia letra por letra,
+  e o guarda prova isso contra a migration anterior.
+- Cenário 195 com 31 conferências: seis leituras com planos forçados a ser diferentes dão a mesma resposta, igual à
+  da função antiga fora a ordem, e as recusas e permissões ficam idênticas. O app não mudou; testes travam que ele
+  mantém a ordem do banco.
+- Revisão aprovada; revisão de segurança com três focos sem achado. Produção conferida só lendo: os corpos de antes
+  são os esperados.
+- Verificação com a main junta: ver o commit de registros.
+- Antes desta rodada, a TD077 foi juntada à TD072 por decisão do dono: recado mandado à sessão "Lote de tarefas
+  paralelas" para pôr o subselect nas regras que ela reescrever. Números desta sessão: rodadas 310 a 319, migrations
+  20270425 a 20270429, cenários 195 a 199.
+
+## Merge da rodada 290 e migration 20270405 aplicada em produção, 2026-12-24
+- PR #338 mesclado na main (6d7f20b6) depois do CI verde, com a autorização do dono; deploy de produção 8820194708.
+- Antes, só lendo, a consulta da seção 9 do spec: zero linhas (as 23 regras como a migration espera). Aplicada a
+  20270405_vendas_rls_sem_custo_por_linha; a conferência de chegada da própria migration passou no Postgres 17.
+- Depois, só lendo: 6 regras com subselect em cada uma das três tabelas (18 no total), as 5 sempre falsas intactas,
+  os mesmos comandos, tipos e papéis; o texto do catálogo é o que a migration espera; vigia sem diferença e a
+  20270405 registrada. TD059 fechado em produção; pendência AE 1 feita.
+
+## Rodadas 300 e 301, em paralelo: agendar pedido com a loja fechada e QR Code na mesa, 2026-12-24 e 25
+- Pedido do dono: "Sim, pode começar as duas novidades". As duas nascem desligadas. Nada em produção.
+- 300: migration 20270420, cenário 180, spec specs/agendar-pedido-com-a-loja-fechada.md. O pedido agendado só vira comanda quando
+  alguém toca em Começar o preparo, e o aviso da hora chega também ao Caixa que não abre o Delivery. Três ajustes.
+- 301: migration 20270421, cenário 181, spec specs/qr-code-na-mesa.md. Página pública por um código de 128 bits por mesa, com três
+  funções para o visitante e nenhuma tabela. Dois ajustes.
+- O limite de uso parou os fluxos três vezes. O trabalho parcial do segundo ajuste da 300 foi guardado num commit e aproveitado, e
+  os fluxos voltaram do ponto em que pararam.
+- Na integração, com teste ou cenário visto falhando antes: a categoria tocada com a busca aberta; a resposta de Começar o preparo que
+  chega depois da releitura; a Frente de Caixa com a altura da casca (a faixa da mensalidade cortava o Finalizar comanda em
+  produção); a página da mesa que trocava a versão da Frente de Caixa em uso; o limite por telefone, que contava a um estranho o que
+  a pessoa tinha marcado; a conta cancelada que respondia pela da outra comanda; e a máscara do registro de erros em profundidade.
+- Aprendizados: um ajuste aprovado também abre defeito (foram três assim), então o que muda depois da revisão de segurança passa por
+  outra, só do que mudou. O app instalado é um só por endereço: página pública que o registra mexe nas abas da equipe. Um limite que
+  recusa por dado de outra pessoa conta algo sobre ela.
+- Falta o dono: autorizar a publicação e, depois do deploy, as consultas e as duas migrations (seção AG das pendências).
+## Rodadas 290 (TD072) e 291 (TD073) publicadas e as duas migrations em produção, 2026-12-24
+- PR #339 mesclado na main depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então foram aplicadas a
+  20270331 e a 20270411, cada uma em transação única, de primeira, sem consulta longa no caminho.
+- Antes: as três consultas limpas (ninguém ficaria sem gravar, nenhum restaurante sem gestão ou sem quem emita, nenhuma venda com
+  valor ou código inválido), as três funções iguais às da última migration, vigia sem diferença.
+- Depois: 51 regras em 17 tabelas (39 da gestão, 6 do administrador, 6 de quem emite); as três funções, mais a do código da venda,
+  iguais às das migrations e com uma versão de cada; três travas NOT VALID e o gatilho em vendas; as 70 vendas gravadas até hoje
+  com código que a trava aceita; vigia sem diferença.
+## Rodadas 290 (TD072) e 291 (TD073), em paralelo: desligado não muda preço nem fiscal, e a venda falsa, 2026-12-24
+- Pedido do dono: "Sim" para os dois consertos. O número 290 saiu igual ao da TD059, feita ao mesmo tempo por outra sessão.
+- 290 (TD072): migration 20270331, cenário 172, spec specs/so-gestao-ativa-muda-cardapio-e-fiscal.md. 51 travas em 17 tabelas e três
+  funções. Na integração: a conferência repetida depois da espera (provada com duas conexões, vista falhando antes), os combos
+  antes de products no bloqueio e a espera de meio segundo.
+- 291 (TD073): spec specs/forma-de-pagamento-estranha.md. Construída só no app; a revisão de segurança achou vizinhos piores (venda
+  com código ou valor inválido que impede o restaurante de fechar o caixa), e dois ajustes trouxeram a migration 20270411 e o
+  cenário 173. Nenhuma venda paga é recusada: os códigos que o app e o delivery geram passam.
+- Aprendizados: reservar número de migration que seja uma data de verdade (20270340 reprova no guarda). O agente de um fluxo não
+  recebe mensagem enquanto roda: o acerto fica para a integração. A descrição de uma conferência não pode ter a palavra ERROR,
+  que o contador dos cenários lê como falha.
+- Falta o dono: autorizar a publicação e, depois do deploy, as consultas e as duas migrations (seção AF das pendências).
+## Trava do Console (20270314) aplicada em produção, 2026-12-24
+- PR #335 mesclado na main em 2026-12-23 depois do CI verde. A migration ficou para o dia seguinte, porque a consulta de antes
+  trouxe um segundo cadastro de plataforma, sem conta de acesso, e o combinado com o dono era parar em qualquer diferença.
+- Antes: um super-admin ativo com conta (`console`), confirmado pelo dono; vigia sem diferença. O dono dizia ter entrado e a última
+  entrada não mudava: era a renovação de uma sessão já aberta, vista em auth.sessions.
+- Depois: só is_super_admin() mudou e só super_admin_ativo_no_cadastro() nasceu, iguais às da migration e com uma versão de cada;
+  dono das funções igual ao da tabela users; vigia sem diferença.
+- Aprendizado: last_sign_in_at só muda com usuário e senha digitados. Para saber se alguém está usando uma conta, olhar
+  a renovação da sessão.
+## Rodada 290, TD059: as regras de acesso das vendas leem o login uma vez por consulta, 2026-12-24
+- O defeito: as regras de vendas, venda_itens e venda_pagamentos chamavam tenant_atual_id(), o cargo do token e
+  assinatura_atual_ativa() uma vez por linha. Com um ano sintético (300 vendas por dia), o Relatório do ano levava
+  29,9 s, acima dos 15 s de quem está logado.
+- Migration 20270405: ALTER POLICY nas 18 regras que leem o login, com cada chamada num subselect (InitPlan); as 5
+  sempre falsas ficam. Confere no catálogo o estado de partida e o de chegada e recusa sem mudar nada se divergir.
+  Na integração: pede as três tabelas de uma vez, na ordem da venda, com 2 s de espera.
+- Cenário 170: a mesma matriz (13 logins, 299 provas nas três tabelas, mais o Relatório e o retrato do Jarvas) com as
+  regras antigas e com as novas na mesma execução, todas iguais; EXPLAIN com InitPlan. Guarda novo contra a chamada
+  por linha nas três tabelas, estendido na integração às regras entre aspas e ao laço com esquema em %I.
+- Medição: ano 29,9 s para 0,9 s, mês 1,8 s para 53 ms, 90 dias 7,3 s para 213 ms, retrato do Jarvas 5,3 s para
+  315 ms. O app não muda.
+- Revisão aprovada; revisão de segurança com três focos sem achado (777 provas de burla idênticas entre as regras
+  antigas e as novas). Produção conferida só lendo: as 23 regras como a migration espera, no Postgres 17.
+- Verificação com a main junta: lint sem erro, 696 arquivos e 11314 testes, build limpo, cenários 2822 conferências e
+  0 falhas. Resíduos: TD077 (as outras tabelas) e TD078 (desempate do Relatório).
+
+## Merge da rodada 258 e migration 20270320 aplicada em produção, 2026-12-23
+- PR #334 mesclado na main depois do CI verde, com a autorização do dono; a Vercel publicou o app (que não muda) e a
+  20270320 foi aplicada. Antes, só lendo: maior id menor ou igual à contagem nas três tabelas (operator_logs 912 e 912,
+  products 303 e 331, users 22 e 22), nenhum plantado; a função id_pelo_banco não existia; vigia sem diferença, último
+  aceite a 20270308. Depois: os três gatilhos (operator_logs_id_pelo_banco, products_id_pelo_banco,
+  users_id_pelo_banco) ligados, a função igual à da migration, uma versão, SECURITY INVOKER com search_path fixo e sem
+  EXECUTE para anon e authenticated; vigia sem diferença e a 20270320 registrada. TD054 fechado em produção.
+
+## Merge das rodadas 280 e 281, migration 20270330 aplicada e Jarvas republicado, 2026-12-24
+- PR #337 mesclado na main (27e7b794) depois do CI verde, com a autorização do dono; deploy de produção 8809406455.
+- Antes da migration, só lendo: excluir_cliente não existia, clientes_delete_gerencia existia, vigia sem diferença
+  (último aceite a 20270320). Aplicada a 20270330_cliente_so_gerencia_exclui logo depois do deploy.
+- Depois, só lendo: no DELETE de clientes ficam só regras RESTRICTIVE (clientes_assinatura_delete e
+  clientes_sem_delete), a clientes_delete_gerencia saiu; o gatilho clientes_exclusao_protegida ligado; as três funções
+  com uma versão e o corpo igual ao da migration (excluir_cliente e cliente_tem_fiado_em_aberto SECURITY DEFINER com
+  search_path fixo, authenticated chama e anon não; clientes_exclusao_protegida sem EXECUTE para os dois); vigia sem
+  diferença e a 20270330 registrada.
+- jarvas-assistente republicada a partir de 27e7b794 (versão 23, ativa), com o guia novo das telas.
+- Pendências AD 1 e 2 feitas. TD068 e TD069 fechados em produção.
+
+## Rodadas 280 e 281, em paralelo: tela e servidor concordam (TD068) e espera guardada no celular (TD069), 2026-12-24
+- 280 (TD068): Usuários só do administrador na tela; cadeado do Relatório liberando de verdade (prova no cenário 160
+  de que a RLS já entrega ao Caixa o que o Relatório mostra), só com a senha de outra pessoa, só naquela visita e
+  respeitando o plano; Acessos só do administrador (o gerente lê só a própria linha de users); Gestão para quem tem
+  Configurações, Financeiro ou Relatórios, com as seções que gravam pedindo Configurações; exclusão de cliente na
+  função excluir_cliente (gerência ativa, fiado conferido no banco, código GMK01), gatilho contra o UPDATE que
+  anonimiza feito por quem não é gerência e fim do DELETE da linha. Migration 20270330, cenário 160 com 60
+  conferências. Guia do Jarvas e pergunta como_gestao atualizados.
+- 281 (TD069): esperas no localStorage, chave por estabelecimento e conta do token, validade de 2 horas, aviso da
+  volta e do descarte, sair pergunta; ajuste da revisão de segurança (B-1, média, confirmada com sonda): sair durante
+  o Enviar todos deixava pedido em dobro; agora sair espera o envio, e cada espera enviada sai do aparelho pela
+  camada de dados. Gravação que estoura a cota regrava só o que continua igual.
+- Revisões: 280 aprovada depois de dois ajustes (o gerente sem Relatórios liberava para si mesmo; manual dos
+  impostos) e três achados baixos de segurança no cadeado (autopreenchimento da senha, plano, frase). 281 aprovada
+  depois de três ajustes. Na integração: Cancelar e Enter vazio no cadeado, e o aviso passageiro do celular deixando
+  o toque passar para o Sair.
+- Verificação com tudo junto e a main (025df102): lint sem erro, 695 arquivos e 11304 testes, build limpo,
+  cenários 2794 conferências e 0 falhas (a 20270330 aplicando duas vezes).
+## Rodada 260, o super-admin desligado perde na hora o acesso ao Console da Kora, 2026-12-23
+- Pedido do dono: "Sim" para começar a construir a trava do Console (TD071, achado na rodada 253).
+- Migration 20270314, cenário 144, spec specs/super-admin-ativo-no-cadastro.md, decisão 060.
+- Revisão aprovada na primeira volta. Segurança com três focos e verificadores: nenhuma brecha, um achado baixo de tela.
+- Na integração: o Console confere o acesso também ao trocar de aba, ao abrir pagamentos e com uma loja só na lista. Sem isso
+  o desligado lia R$ 0,00 recebido no mês. Seis testes, quatro vistos falhando antes.
+- Aprendizado: guarda usada em regra de tabela roda por linha. SECURITY DEFINER direto nela deixava a leitura dos
+  restaurantes cerca de 70% mais lenta; a conferência do cadastro ficou numa auxiliar que só quem é da plataforma alcança.
+- Falta o dono: autorizar a publicação e, depois do deploy, a consulta de antes e a migration (seção AC das pendências).
+## Cozinha por rodada (20270311) aplicada em produção, 2026-12-23
+- Aplicada em transação única, com autorização própria do dono, com 14 comandas abertas e nenhuma mudança nelas desde o dia 20.
+- Antes: nenhum produto ativo com "Vai para a cozinha preparar" desligado e vigia sem diferença.
+- Depois: as 14 comandas com uma rodada cada, na mesma situação de antes; itens, horas e última mudança idênticos (comparados
+  por resumo); os dois gatilhos ligados em pending e as regras dela iguais; as oito funções iguais às da migration, com uma
+  versão de cada, e só cozinha_mover_rodada aberta para quem está logado; vigia sem diferença.
+- Com isso, as quatro migrations das rodadas 250 a 254 estão em produção.
+## Merge das rodadas 250 a 254 e três das quatro migrations aplicadas em produção, 2026-12-23
+- PR #332 mesclado na main depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então, com outra
+  autorização dele, foram aplicadas a 20270313, a 20270310 e a 20270312, cada uma em transação única.
+- Antes: as três consultas vazias (gestão que ficaria sem salvar, restaurante sem gestão com conta e produto com "Vai para a
+  cozinha preparar" desligado), nenhum objeto novo no banco, vigia sem diferença, último aceite a 20270307.
+- Depois: só o esperado mudou em cada aceite do vigia; as oito funções iguais às das migrations e com uma versão de cada;
+  taxas_pagamento (leitura por coluna, sem quem_auth) e pedidos_de_conta com RLS, a RESTRICTIVE de isolamento e só leitura
+  para quem está logado, vazias; nenhum gatilho novo em pending.
+- Falta: a 20270311 (cozinha por rodada), com nova autorização e de preferência fora do pico.
+## Rodada 258, TD054: o número de cada gravação do app vem do banco, 2026-12-23
+- O defeito: em operator_logs, products e users o banco aceitava o número (id) que o navegador manda, de uma contagem
+  dividida por todos os estabelecimentos; um login plantava números à frente e a gravação seguinte de todos os outros
+  falhava com chave repetida. Achado novo: o mesmo ataque funcionava pelo UPDATE do id em products e users.
+- Levantamento no banco dos cenários e na produção, só lendo o catálogo: 14 tabelas com número de sequência, só as três
+  expostas (jarvas_eventos já fechada pela 20270220; fechamentos e grupos_categoria fechadas; nada do delivery).
+- Migration 20270320: gatilho id_pelo_banco (BEFORE INSERT OR UPDATE OF id) nas três; o app e as funções chamadas pelo
+  app recebem o número da contagem, o servidor grava o que mandar, o gatilho nunca recusa. O app não muda (nenhum ponto
+  manda id). Cenário 150 com 50 conferências.
+- Construção, revisão (aprovada) e revisão de segurança com três focos e verificadores, sem achado. Na integração: as
+  fixtures dos cenários 99 e 102 gravam o produto como o dono do banco, o lock_timeout de 5 segundos na migration
+  (menor da revisão) e a junção com a main.
+- Verificação com a main junta: cenários 2687 conferências e 0 falhas. Produção conferida só lendo: maior id menor ou
+  igual à contagem nas três tabelas (nenhum plantado). Spec: specs/ids-pelo-banco.md.
 ## Rodadas 250 a 254, três novidades e dois consertos em paralelo, 2026-12-23
 - Pedido do dono: "Pode começar as próximas features em paralelo" e, depois, os dois consertos de segurança anotados.
 - 250, taxa da maquininha e quando o dinheiro cai: migration 20270310, cenário 140, spec specs/taxa-da-maquininha.md.

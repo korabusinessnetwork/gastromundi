@@ -224,6 +224,40 @@ describe("RelatorioView, cada aba abre com o conteúdo dela", () => {
   });
 });
 
+// Rodada 280 (TD068, item 3): a lista da aba Acessos vem da tabela users, que o
+// banco só entrega inteira ao administrador (users_select_admin); o gerente lê
+// só a própria linha (users_select_self, provado no cenário 160). A aba abria para
+// o gerente e mostrava uma equipe de uma pessoa só. A tela segue o banco.
+describe("RelatorioView, a aba Acessos é do administrador, como no banco (rodada 280)", () => {
+  function abrirAcessos(cargo) {
+    contexto.current = {
+      sales: [], fechamentos: [], pending: [],
+      users: [{ id: "u1", name: "Gil Gerente", role: "gerente" }],
+      currentUser: { role: cargo },
+      tenant: null,
+      metodosCustom: [],
+    };
+    render(<RelatorioView />);
+    fireEvent.click(screen.getByText("Acessos"));
+  }
+
+  it("o gerente lê que a aba é do administrador, e não uma lista com ele só", () => {
+    abrirAcessos("gerente");
+    expect(screen.getByText("Acesso restrito a administradores")).toBeTruthy();
+    expect(screen.queryByText("Gil Gerente")).toBeNull();
+  });
+
+  it("o caixa lê o mesmo", () => {
+    abrirAcessos("caixa");
+    expect(screen.getByText("Acesso restrito a administradores")).toBeTruthy();
+  });
+
+  it("o administrador vê a lista", () => {
+    abrirAcessos("admin");
+    expect(screen.getByText("Gil Gerente")).toBeTruthy();
+  });
+});
+
 // R-16: "Tudo" e o período escolhido à mão mostram só o histórico guardado
 // neste aparelho, e a tela diz isso.
 describe("RelatorioView, aviso do histórico local", () => {

@@ -173,3 +173,18 @@ describe("PrivateRoute, negação de permissão manda para casa acessível (anti
     expect(screen.queryByText("Tela do Palm")).not.toBeInTheDocument();
   });
 });
+
+// Rodada 280 (TD068, item 4): a Gestão abre para quem tem qualquer uma das
+// permissões das seções dela. A rota aceita a lista e confere uma de cada vez.
+describe("PrivateRoute, rota que abre por uma permissão entre várias", () => {
+  it("abre quando a pessoa tem uma das permissões da lista", () => {
+    renderRota({}, { requiredPermission: ["configuracoes", "financeiro", "relatorio"] });
+    expect(screen.getByText("Conteúdo protegido")).toBeInTheDocument();
+  });
+
+  it("devolve à tela inicial quando não tem nenhuma", () => {
+    renderRota({}, { requiredPermission: ["configuracoes", "relatorio"] });
+    expect(screen.queryByText("Conteúdo protegido")).not.toBeInTheDocument();
+    expect(screen.getByText("Frente de Caixa")).toBeInTheDocument();
+  });
+});

@@ -13,7 +13,9 @@ import {
   totalDoPedido,
   trocoAbaixoDoTotal,
 } from "@/features/delivery/regras/carrinho";
+import { textoDoHorario } from "@/features/delivery/regras/agendamento";
 import { useSairDoModal } from "./useSairDoModal";
+import HorarioDoPedido from "./HorarioDoPedido";
 import "./CheckoutPagamento.css";
 import { LuBanknote, LuZap, LuCreditCard } from "react-icons/lu";
 
@@ -41,6 +43,14 @@ export default function CheckoutPagamento({
   erro,
   temFora = false,
   onVerSacola,
+  situacao = "agora",
+  marcado = null,
+  hoje = "",
+  lojaAberta = true,
+  temHorarios = false,
+  acabouDeAbrir = false,
+  onEscolherHorario,
+  onParaAgora,
 }) {
   // Sair daqui: tocar fora ou apertar Esc. Arrastar para selecionar
   // texto dentro do painel NÃO fecha — era esse o defeito.
@@ -64,7 +74,12 @@ export default function CheckoutPagamento({
   // Item que acabou na sacola: o servidor recusaria de novo. A saída é tirar
   // o item, então o caminho até a sacola fica aqui mesmo. Sem crédito ou
   // débito o botão continua tocável, porque o toque leva até a pergunta.
-  const travado = !dados.forma || trocoParaInvalido || temFora || enviando;
+  // Sem horário, ou com o que caiu, o botão leva a escolher outro; se a loja não
+  // tem o que oferecer, ou abriu nesse meio tempo, ele espera a resposta do
+  // aviso (nada vai para agora por um toque a mais).
+  const faltaHorario = situacao === "escolher" || (situacao === "caiu" && temHorarios);
+  const horarioCaiu = situacao === "caiu" && !temHorarios;
+  const travado = !dados.forma || trocoParaInvalido || temFora || enviando || horarioCaiu;
 
   function confirmar() {
     if (faltaTipoDoCartao) {
@@ -212,6 +227,17 @@ export default function CheckoutPagamento({
             </div>
           </div>
 
+          <HorarioDoPedido
+            situacao={situacao}
+            marcado={marcado}
+            hoje={hoje}
+            aberto={lojaAberta}
+            temHorarios={temHorarios}
+            acabouDeAbrir={acabouDeAbrir}
+            onEscolher={onEscolherHorario}
+            onParaAgora={onParaAgora}
+          />
+
           {/* Falha no envio aparece AQUI, dentro da folha de pagamento. Na
               página ela ficava atrás do modal (position:fixed) — o cliente
               clicava em confirmar e não via absolutamente nada acontecer. */}
@@ -234,21 +260,29 @@ export default function CheckoutPagamento({
             </div>
           )}
 
-          <button
-            className={`btn btn--primario${faltaTipoDoCartao ? " btn--bloqueado" : ""}`}
-            onClick={confirmar}
-            disabled={travado}
-            aria-disabled={faltaTipoDoCartao || undefined}
-          >
-            <span>
-              {enviando
-                ? "Enviando pedido…"
-                : faltaTipoDoCartao
-                  ? "Escolha crédito ou débito"
-                  : "Confirmar pedido"}
-            </span>
-            <span className="btn__preco">{formatarPreco(total)}</span>
-          </button>
+          {faltaHorario ? (
+            <button type="button" className="btn btn--primario" onClick={onEscolherHorario}>
+              <span>{situacao === "caiu" ? "Escolher outro horário" : "Escolher o dia e o horário"}</span>
+            </button>
+          ) : (
+            <button
+              className={`btn btn--primario${faltaTipoDoCartao ? " btn--bloqueado" : ""}`}
+              onClick={confirmar}
+              disabled={travado}
+              aria-disabled={faltaTipoDoCartao || undefined}
+            >
+              <span>
+                {enviando
+                  ? "Enviando pedido…"
+                  : faltaTipoDoCartao
+                    ? "Escolha crédito ou débito"
+                    : situacao === "marcado"
+                      ? `Agendar para ${textoDoHorario(marcado, hoje)}`
+                      : "Confirmar pedido"}
+              </span>
+              <span className="btn__preco">{formatarPreco(total)}</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

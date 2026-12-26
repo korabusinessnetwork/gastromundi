@@ -273,7 +273,15 @@ describe("sanitizarConfig", () => {
       // Nasce desligado: ligar sozinho publicaria na internet tudo o que
       // fosse cadastrado dali em diante, sem ninguém pedir.
       sincronizar_automatico: false,
+      // Sem número, sem botão "Falar com a loja no WhatsApp" no cardápio.
+      whatsapp_loja: null,
+      agendar_dias: null,
     });
+  });
+
+  it("agendar com a loja fechada: só os três prazos, o resto é desligado", () => {
+    for (const dias of [1, 3, 7]) expect(sanitizarConfig({ agendar_dias: dias }).agendar_dias).toBe(dias);
+    for (const ruim of [0, 2, 30, "7", true, null, undefined]) expect(sanitizarConfig({ agendar_dias: ruim }).agendar_dias).toBeNull();
   });
 
   it("horario inválido vira o agendamento desligado (forma completa)", () => {

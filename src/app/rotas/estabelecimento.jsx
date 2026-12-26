@@ -1,5 +1,6 @@
 import { Navigate } from "react-router-dom";
 import PrivateRoute from "@/routes/PrivateRoute";
+import RotaDoRelatorio from "@/routes/RotaDoRelatorio";
 import InicioApp from "@/routes/InicioApp";
 import LoginPage from "@/pages/LoginPage";
 import MobilePage from "@/pages/MobilePage";
@@ -19,19 +20,22 @@ import HistoricoNfcePage from "@/pages/desktop/HistoricoNfcePage";
 import PainelFiscalPage from "@/pages/desktop/PainelFiscalPage";
 import DashboardPage from "@/pages/desktop/DashboardPage";
 import MODULOS from "@/constants/modulos";
+import { PERMISSOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
 import ProvedorPedidosDelivery from "@/app/ProvedorPedidosDelivery";
 
 /**
- * Uma tela do computador dentro de `/app`: exige a permissão do papel e, se a
- * tela for de um módulo do plano, o módulo contratado.
+ * Uma tela do computador dentro de `/app`: exige a permissão do papel (ou uma de
+ * uma lista) e, se a tela for de um módulo do plano, o módulo contratado. `Rota`
+ * troca a conferência: o Relatório aceita também a liberação pela senha de um
+ * gerente, só naquela visita (rodada 280).
  */
-function telaDoApp(path, Pagina, permissao, modulo, moduloLabel) {
+function telaDoApp(path, Pagina, permissao, modulo, moduloLabel, Rota = PrivateRoute) {
   return {
     path,
     element: (
-      <PrivateRoute requiredPermission={permissao} requiredModulo={modulo} moduloLabel={moduloLabel}>
+      <Rota requiredPermission={permissao} requiredModulo={modulo} moduloLabel={moduloLabel}>
         <Pagina />
-      </PrivateRoute>
+      </Rota>
     ),
   };
 }
@@ -74,13 +78,17 @@ export const rotasEstabelecimento = [
       telaDoApp("pdv", PDVPage, "pdv"),
       telaDoApp("produtos", ProdutosPage, "produtos", MODULOS.CARDAPIO, "Cadastro de Produtos"),
       telaDoApp("delivery", DeliveryPage, "produtos", MODULOS.DELIVERY, "Delivery"),
-      telaDoApp("relatorio", RelatorioPage, "relatorio", MODULOS.RELATORIOS, "Relatórios"),
+      telaDoApp("relatorio", RelatorioPage, "relatorio", MODULOS.RELATORIOS, "Relatórios", RotaDoRelatorio),
       telaDoApp("configuracoes", ConfiguracoesPage, "configuracoes"),
       telaDoApp("estoque", EstoquePage, "estoque", MODULOS.ESTOQUE, "Estoque"),
       telaDoApp("financeiro", FinanceiroPage, "financeiro", MODULOS.FINANCEIRO, "Financeiro"),
       telaDoApp("cozinha", CozinhaPage, "cozinha", MODULOS.COZINHA, "Cozinha"),
       telaDoApp("clientes", ClientesPage, "clientes", MODULOS.CLIENTES, "Clientes"),
-      telaDoApp("admin", AdminPage, "configuracoes"),
+      // A Gestão abre para quem tem a permissão de alguma seção dela
+      // (Configurações, Financeiro ou Relatórios), e cada seção pede a sua
+      // (rodada 280: o Gerente não tinha caminho no menu para o Financeiro e
+      // as Notas Emitidas).
+      telaDoApp("admin", AdminPage, PERMISSOES_DA_GESTAO),
       // Feedbacks: o que a equipe relatou e o que o cliente avaliou. Mora na
       // Área Admin, com a permissão de Configurações porque é relato interno
       // e o nome do autor vai junto.

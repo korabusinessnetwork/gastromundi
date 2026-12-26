@@ -11,6 +11,7 @@ vi.mock("@/context/AppContext", async () => {
 
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
 import Manuais from "./Manuais";
+import { MANUAIS as FISCAL } from "../conteudo/fiscal";
 
 const ABRIR = {
   id: "abrir-o-caixa",
@@ -296,6 +297,57 @@ describe("Manuais, o artigo", () => {
       "Você ainda não tem acesso à tela Frente de Caixa. Peça a quem cuida das permissões para liberar esta tela.",
     )).toBeInTheDocument();
     expect(screen.queryByText("Agora é só abrir a tela e seguir os passos.")).not.toBeInTheDocument();
+  });
+
+  // Rodada 280: a Gestão abre também para o Gerente (Financeiro e Relatórios),
+  // e as seções que gravam nos cadastros pedem Configurações. O artigo de uma
+  // dessas seções não pode oferecer a ele um botão que volta à grade sem ela.
+  it("o artigo de uma seção da Gestão que a pessoa não vê diz a quem pedir, no lugar do botão", async () => {
+    const user = userEvent.setup();
+    const FICHA = {
+      id: "ficha-tecnica", area: "estoque", titulo: "Ficha técnica", resumo: "O custo de cada prato.", modulo: null,
+      tela: { rotulo: "Ficha Técnica", rota: "/app/admin", secao: "fichas" },
+      secoes: [{ titulo: "Montando", passos: ["Escolha o prato."] }],
+    };
+    setAppMock({ currentUser: { id: 2, name: "Gerente", username: "gerente", role: "gerente", permissions: { financeiro: true, relatorio: true } } });
+    renderizar({ manuais: [FICHA], onAbrirSecao: vi.fn() });
+
+    await user.click(screen.getByRole("button", { name: "Ficha técnica" }));
+
+    expect(screen.queryByRole("button", { name: "Ir para Ficha Técnica" })).not.toBeInTheDocument();
+    expect(screen.getByText(
+      "Você ainda não tem acesso à tela Ficha Técnica. Peça a quem cuida das permissões para liberar esta tela.",
+    )).toBeInTheDocument();
+  });
+
+  // Ajuste 1 da revisão da rodada 280: o artigo dos impostos levava à Gestão sem
+  // dizer a seção, e o Gerente, que agora abre a Gestão, recebia "Ir para Gestão"
+  // e voltava à grade sem Impostos. O artigo de verdade, e não um de mentira.
+  it("o artigo dos impostos não oferece ao Gerente a Gestão sem Impostos", async () => {
+    const user = userEvent.setup();
+    const IMPOSTOS = FISCAL.find((a) => a.id === "fiscal-impostos-dos-produtos");
+    setAppMock({ currentUser: { id: 2, name: "Gerente", username: "gerente", role: "gerente", permissions: { pdv: true, financeiro: true, relatorio: true } } });
+    renderizar({ manuais: [IMPOSTOS], onAbrirSecao: vi.fn() });
+
+    await user.click(screen.getByRole("button", { name: IMPOSTOS.titulo }));
+
+    expect(screen.queryByRole("button", { name: /^Ir para/ })).not.toBeInTheDocument();
+    expect(screen.getByText(
+      "Você ainda não tem acesso à tela Impostos. Peça a quem cuida das permissões para liberar esta tela.",
+    )).toBeInTheDocument();
+  });
+
+  it("com Configurações, o artigo dos impostos abre a seção Impostos", async () => {
+    const user = userEvent.setup();
+    const IMPOSTOS = FISCAL.find((a) => a.id === "fiscal-impostos-dos-produtos");
+    const onAbrirSecao = vi.fn();
+    setAppMock({ currentUser: { id: 1, name: "Ana", username: "ana", role: "admin", permissions: { configuracoes: true } } });
+    renderizar({ manuais: [IMPOSTOS], onAbrirSecao });
+
+    await user.click(screen.getByRole("button", { name: IMPOSTOS.titulo }));
+    await user.click(screen.getByRole("button", { name: "Ir para Impostos" }));
+
+    expect(onAbrirSecao).toHaveBeenCalledWith("impostos");
   });
 
   it("artigo sem tela não tem botão de ir para a tela", async () => {

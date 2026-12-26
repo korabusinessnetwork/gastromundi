@@ -26,9 +26,10 @@ import {
 import {
   removerEspera, totalEspera, resumoEsperas
 } from "@/features/comandas/regras/pedidosEmEspera";
+import { textoDaListaGuardada } from "@/features/comandas/regras/esperasGuardadas";
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { pedidoDoItem } from "@/features/comandas/regras/cancelamentoNaComanda";
-import { comandasQuePediram, pediramNaFrente } from "@/features/contaPedida/regras/contaPedida";
+import { comandasQuePediram, pedidaPeloCliente, pediramNaFrente } from "@/features/contaPedida/regras/contaPedida";
 import { ehComandaDeDelivery } from "@/features/delivery/dados/deliveryPedidos";
 
 import { fmtComanda, fmtDinheiro, fmtEscolhas } from "@/pages/mobile/fmt";
@@ -40,6 +41,7 @@ import MaisTab from "@/pages/mobile/tabs/mais/MaisTab";
 import CarrinhoSheet from "@/pages/mobile/sheets/lancamento/CarrinhoSheet";
 import LancarSheet from "@/pages/mobile/sheets/lancamento/LancarSheet";
 import EsperasSheet from "@/pages/mobile/sheets/comanda/EsperasSheet";
+import SairComEsperas from "@/pages/mobile/sheets/comanda/SairComEsperas";
 import EscolhasSheet from "@/pages/mobile/sheets/escolhas/EscolhasSheet";
 import DetalheComandaSheet from "@/pages/mobile/sheets/comanda/DetalheComandaSheet";
 import { temTelaMobile } from "@/pages/mobile/modulos/registro";
@@ -54,7 +56,8 @@ import { nomeBateComBusca } from "@/lib/busca";
 export default function MobilePage() {
   const tela = useMobilePage();
   const {
-    aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, logout, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, naFolha: orderDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem,
+    aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, naFolha: orderDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem, chamados, atenderMesa,
+    esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
   } = tela;
   const { contas } = contaPedida;
   // Quem cobra vê a marca na aba Comandas e entrega a conta pela folha.
@@ -66,21 +69,41 @@ export default function MobilePage() {
   if (bootstrapLoading) {
     return <Guarda tipo="loading" />;
   }
+  // Rodada 281: com pedido em espera, Sair pergunta antes (`pedirSair`).
+  const janelaDeSair = (onRevisar) => (
+    <SairComEsperas
+      aberto={pedindoSair}
+      qtd={esperas.length}
+      guardadas={esperasGuardadas}
+      onSair={confirmarSair}
+      onCancelar={cancelarSair}
+      onRevisar={onRevisar}
+    />
+  );
   if (!caixaAberto) {
     // Abrir o caixa pede internet (`abrirCaixa` não guarda nada na fila), e sem ela
     // o fechado pode ser só o da cópia do aparelho: nada de oferecer o botão.
     const semInternet = redeOnline === false || abriuSemInternet;
     // `abrirCaixa` no estado da rota: a Frente de Caixa já chega com a janela.
     const abrirCaixa = () => navigate("/app/pdv", { state: { abrirCaixa: true } });
+    // Verificar de novo recarrega a página: desde a rodada 281 as esperas ficam
+    // guardadas no aparelho e voltam. A lista de esperas não abre aqui, então a
+    // pergunta de sair não oferece revisar. O aviso passageiro também aparece
+    // aqui (ajuste 2 da revisão): o caixa pode fechar no meio de um envio, e o
+    // Sair diz para esperar o envio terminar.
     return (
-      <Guarda
-        tipo="caixaFechado"
-        nuncaAberto={nuncaFoiAberto({ caixaNuncaAberto, sessaoAbertaEm })}
-        semInternet={semInternet}
-        onAbrirCaixa={!semInternet && podeAbrirOCaixa(currentUser) ? abrirCaixa : undefined}
-        onAcao={() => window.location.reload()}
-        onSair={logout}
-      />
+      <>
+        <Guarda
+          tipo="caixaFechado"
+          nuncaAberto={nuncaFoiAberto({ caixaNuncaAberto, sessaoAbertaEm })}
+          semInternet={semInternet}
+          onAbrirCaixa={!semInternet && podeAbrirOCaixa(currentUser) ? abrirCaixa : undefined}
+          onAcao={() => window.location.reload()}
+          onSair={pedirSair}
+        />
+        {janelaDeSair(undefined)}
+        <Toast msg={toast} />
+      </>
     );
   }
 
@@ -291,7 +314,7 @@ export default function MobilePage() {
         {aba === "pedido" && (
           <PedidoTab
             usuarioNome={currentUser?.name?.split(" ")[0]}
-            onLogout={logout}
+            onLogout={pedirSair}
             categorias={categorias}
             catAtiva={catAtiva}
             onCategoria={setCatAtiva}
@@ -323,6 +346,8 @@ export default function MobilePage() {
               setLimite((l) => Math.min(l + PAGE, TOTAL_COMANDAS))
             }
             barraEsperas={barraEsperas}
+            chamados={chamados}
+            onAtenderMesa={atenderMesa}
           />
         )}
 
@@ -368,7 +393,8 @@ export default function MobilePage() {
           setAba(destino);
         }}
         comandasBadge={abertas.length}
-        contasPedidas={cobra ? abertas.filter((o) => contas[o.id]).length : 0}
+        contasPedidas={abertas.filter((o) => contas[o.id] && (cobra || pedidaPeloCliente(contas[o.id]))).length}
+        chamados={chamados}
       />
 
       {/* ── Sheets (fixas, sobrepõem tudo) ── */}
@@ -442,6 +468,7 @@ export default function MobilePage() {
         }
         onEnviarTodos={enviarEsperas}
         enviando={salvando}
+        guardado={{ ok: esperasGuardadas, texto: textoDaListaGuardada(esperasGuardadas) }}
       />
 
       <DetalheComandaSheet
@@ -499,6 +526,8 @@ export default function MobilePage() {
           bloqueio?.nome ?? (orderDetalhe ? nomeTrava(orderDetalhe) : "")
         }
       />
+
+      {janelaDeSair(revisarAntesDeSair)}
 
       <Toast msg={toast} />
     </div>

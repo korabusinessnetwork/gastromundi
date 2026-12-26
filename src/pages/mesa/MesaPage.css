@@ -1,0 +1,165 @@
+/* A página do cliente na mesa (rodada 301). O documento deste app não rola (index.html
+   e tema.css): a página é a coluna do tamanho da tela, com o cardápio rolando no meio,
+   a marca em cima e os dois botões embaixo, sempre à vista. */
+.mesa-publica {
+  --mesa-publica-largura: 720px;
+  --mesa-respiro: 12px;
+  --mesa-logo: 44px;
+  --mesa-botao: 60px;
+  --mesa-botao-letra: var(--fs-lg);
+  --mesa-botao-icone: 22px;
+  --mesa-recado: 10px;
+  --mesa-detalhe: inline;
+
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  background: var(--gm-bg);
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto, system-ui, sans-serif);
+}
+
+.mesa-publica__topo {
+  flex-shrink: 0;
+  background: var(--gm-card);
+  border-bottom: 1px solid var(--gm-border);
+}
+
+.mesa-publica__marca {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: var(--mesa-publica-largura);
+  margin: 0 auto;
+  padding: var(--mesa-respiro) 16px;
+}
+
+.mesa-publica__logo {
+  flex: none;
+  width: var(--mesa-logo);
+  height: var(--mesa-logo);
+  border-radius: 12px;
+  object-fit: contain;
+}
+
+.mesa-publica__nome {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--gm-font-titulo, inherit);
+  font-size: var(--fs-2xl);
+  line-height: 1.2;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+/* A mesa bem à vista: é a conferência de que a pessoa está no lugar certo. */
+.mesa-publica__mesa {
+  flex: none;
+  max-width: 45%;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--gm-accent);
+  color: #fff;
+  font-size: var(--fs-xl);
+  line-height: 1.2;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.mesa-publica__rolagem {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mesa-publica__conteudo {
+  max-width: var(--mesa-publica-largura);
+  margin: 0 auto;
+  padding-bottom: 24px;
+}
+
+.mesa-publica--recado {
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 32px 28px;
+  text-align: center;
+}
+
+.mesa-publica--recado svg {
+  width: 56px;
+  height: 56px;
+  color: var(--gm-accent);
+}
+
+.mesa-publica--recado h1 {
+  margin: 0;
+  font-family: var(--gm-font-titulo, inherit);
+  font-size: var(--fs-4xl);
+  line-height: 1.2;
+  font-weight: 800;
+}
+
+.mesa-publica--recado p {
+  max-width: 360px;
+  margin: 0;
+  color: var(--gm-muted);
+  font-size: var(--fs-lg);
+  line-height: 1.5;
+}
+
+.mesa-publica__de-novo {
+  min-height: 56px;
+  margin-top: 8px;
+  padding: 0 28px;
+  border: none;
+  border-radius: 16px;
+  background: var(--gm-accent);
+  color: #fff;
+  font: inherit;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Com o teclado aberto (no Android a página encolhe junto, index.html) ou o celular
+   deitado, sobra pouca altura, e ela é do cardápio: com dois avisos na tela, a busca
+   não mostrava nenhum resultado. A busca em foco tem regra própria porque o teclado do
+   iPhone cobre a página sem a encolher. Ela é uma classe, e não :focus: a página só volta
+   ao tamanho normal depois que o toque termina (useBuscaEmFoco.js). */
+@media (max-height: 520px) {
+  .mesa-publica {
+    --mesa-respiro: 6px;
+    --mesa-logo: 32px;
+    --mesa-titulo: 8px;
+    --mesa-item: 8px;
+    --mesa-foto: 72px;
+    --mesa-botao: var(--tap-min);
+    --mesa-botao-icone: 18px;
+    --mesa-botao-letra: var(--fs-sm);
+    --mesa-recado: 3px;
+    --mesa-detalhe: none;
+  }
+
+  /* Quem está escrevendo a busca não está pulando de categoria. */
+  .mesa-publica--buscando .cardapio-mesa__categorias {
+    display: none;
+  }
+}
+
+.mesa-publica--buscando {
+  --mesa-respiro: 6px;
+  --mesa-logo: 32px;
+  --mesa-titulo: 8px;
+  --mesa-item: 8px;
+  --mesa-foto: 72px;
+  --mesa-botao: var(--tap-min);
+  --mesa-botao-icone: 18px;
+  --mesa-botao-letra: var(--fs-sm);
+  --mesa-recado: 3px;
+  --mesa-detalhe: none;
+}

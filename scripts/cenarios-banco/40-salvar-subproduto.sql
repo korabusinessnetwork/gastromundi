@@ -11,7 +11,7 @@ ON CONFLICT DO NOTHING;
 DO $$
 DECLARE v_id uuid;
 BEGIN
-  PERFORM teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
   v_id := public.salvar_subproduto(NULL, 'Cheddar', 'Adicionais', 3, 'un', true, true, 0, 5);
   PERFORM public.salvar_subproduto(v_id, 'Cheddar cremoso', 'Adicionais', 3.5, 'un', true, true, NULL, 6);
@@ -27,7 +27,7 @@ END $$;
 DO $$
 DECLARE antes int := (SELECT count(*) FROM public.subprodutos);
 BEGIN
-  PERFORM teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
   BEGIN
     PERFORM public.salvar_subproduto(NULL, 'Sem preço', NULL, 'NaN', 'un', false, true, NULL, NULL);
@@ -50,7 +50,7 @@ BEGIN RAISE EXCEPTION 'falha simulada no saldo'; END $$;
 CREATE TRIGGER teste_falha_saldo BEFORE INSERT ON public.estoque_subprodutos FOR EACH ROW EXECUTE FUNCTION teste.falhar();
 DO $$
 BEGIN
-  PERFORM teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
   BEGIN
     PERFORM public.salvar_subproduto(NULL, 'Bacon', NULL, 4, 'un', true, true, 10, 2);
@@ -86,7 +86,7 @@ END $$;
 DO $$
 DECLARE v_id uuid := (SELECT id FROM public.subprodutos WHERE nome = 'Cheddar cremoso');
 BEGIN
-  PERFORM teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
   PERFORM public.salvar_subproduto(v_id, 'Cheddar cremoso', 'Adicionais', 3.5, 'un', false, true, NULL, NULL);
   RESET ROLE;
@@ -96,7 +96,7 @@ END $$;
 -- 8. Subproduto de outro estabelecimento é invisível: editar é recusado.
 DO $$
 BEGIN
-  PERFORM teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.como_em_dia('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
   BEGIN
     PERFORM public.salvar_subproduto('5b000000-0000-0000-0000-0000000000b9', 'Tomado', NULL, 1, 'un', false, true, NULL, NULL);

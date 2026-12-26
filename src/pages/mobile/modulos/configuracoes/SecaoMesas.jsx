@@ -3,6 +3,7 @@ import { LuArmchair, LuMonitor, LuPencil, LuPlus, LuSearch, LuTrash2, LuUsers } 
 import { useSessao } from "@/context/AppContext";
 import { listarMesas, criarMesa, alterarCapacidadeMesa, excluirMesa } from "@/features/mesas/dados/mesas";
 import { logAction } from "@/features/auditoria/dados/logger";
+import CartaoQrNaMesa from "./CartaoQrNaMesa";
 import "./SecaoMesas.css";
 import { EMPTY_FORM, proximaPosicaoLivre, capacidadeDaMesa, erroNovaMesa } from "@/features/mesas/regras/mapa";
 
@@ -292,6 +293,8 @@ export default function SecaoMesas() {
         Mesas criadas aqui já entram numa posição livre do mapa, automaticamente.
       </p>
 
+      <CartaoQrNaMesa />
+
       {mesas.length > 0 ? (
         <label className="mod-busca">
           <LuSearch aria-hidden="true" />
@@ -386,7 +389,7 @@ function CartaoMesa({
         <div className="cfg-mesas__confirmar">
           <p className="cfg-mesas__confirmarTexto">
             Remover a mesa {mesa.numero}? Esta ação não pode ser desfeita. Pedidos e vendas
-            anteriores vinculados à mesa não serão afetados.
+            anteriores vinculados à mesa não serão afetados. Se ela tem QR Code, o impresso para de funcionar.
           </p>
           <div className="cfg-mesas__acoes">
             <button
