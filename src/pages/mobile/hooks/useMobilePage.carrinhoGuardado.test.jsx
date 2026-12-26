@@ -1,0 +1,475 @@
+// @vitest-environment jsdom
+//
+// Rodada 314: o pedido que o garçom está montando no celular, antes de escolher
+// a comanda (o carrinho), vivia só na memória da tela e sumia ao recarregar a
+// página, fechar o navegador, tocar em "Verificar de novo" ou no botão de sem
+// internet. Agora ele fica guardado no aparelho como o pedido em espera da
+// rodada 281: por estabelecimento e por pessoa, por até 2 horas da última
+// mudança, e volta com aviso.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { renderHook, act, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+vi.mock("@/context/AppContext", async () => {
+  const { ganchosDoMock } = await import("@/test/mockApp");
+  return { ...ganchosDoMock, AppProvider: ({ children }) => children };
+});
+vi.mock("@/lib/supabase", async () => {
+  const { createMockSupabase } = await import("@/test/mockSupabase");
+  return { supabase: createMockSupabase() };
+});
+vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
+const listarCombosParaVenda = vi.hoisted(() => vi.fn());
+const carregarTodosGrupos = vi.hoisted(() => vi.fn());
+vi.mock("@/features/cardapio/dados/combos", async (original) => ({
+  ...(await original()),
+  listarCombosParaVenda: (...a) => listarCombosParaVenda(...a),
+}));
+vi.mock("@/features/cardapio/dados/gruposEscolha", async (original) => ({
+  ...(await original()),
+  carregarTodosGrupos: (...a) => carregarTodosGrupos(...a),
+}));
+const buscarAberta = vi.hoisted(() => vi.fn());
+vi.mock("@/features/comandas/dados/comandas", async (original) => ({
+  ...(await original()),
+  buscarComandaAbertaPorNumero: (...a) => buscarAberta(...a),
+}));
+
+import { setAppMock } from "@/test/mockApp";
+import { guardarTokenDeTeste, tokenDe } from "@/test/sessaoDeTeste";
+import { chaveDoCarrinho } from "@/features/comandas/dados/carrinhoGuardado";
+import { chaveDasEsperas, guardarEsperas } from "@/features/comandas/dados/esperasGuardadas";
+import { VALIDADE_DA_ESPERA_MS } from "@/features/comandas/regras/esperasGuardadas";
+import { useMobilePage } from "./useMobilePage";
+
+const LOJA_A = "aaaaaaaa-0000-0000-0000-000000000001";
+const LOJA_B = "bbbbbbbb-0000-0000-0000-000000000002";
+const ANA = { id: 1, name: "Ana", username: "ana", role: "garcom", auth_id: "auth-ana", permissions: {} };
+const BIA = { id: 2, name: "Bia", username: "bia", role: "garcom", auth_id: "auth-bia", permissions: {} };
+const SUCO = { id: 1, name: "Suco", price: 9, category: "Bebidas", active: true, codigo_barras: "789" };
+const PAO = { id: 2, name: "Pão", price: 8, category: "Padaria", active: true };
+
+const MINUTO = 60 * 1000;
+const VOLTOU = "O pedido que você estava montando voltou.";
+const NAO_GUARDOU = "Não deu para guardar neste celular o pedido que você está montando. Lance antes de sair ou recarregar.";
+const chaveDe = (tenant, usuario) => chaveDoCarrinho({ tenant, conta: usuario.auth_id });
+const carrinhoDe = (tenant, usuario) => JSON.parse(window.localStorage.getItem(chaveDe(tenant, usuario)) ?? "null")?.carrinho ?? null;
+const esperasDe = (tenant, usuario) =>
+  JSON.parse(window.localStorage.getItem(chaveDasEsperas({ tenant, conta: usuario.auth_id })) ?? "null")?.esperas.map((e) => e.comanda) ?? null;
+
+/** Guarda direto no aparelho, como um carrinho montado antes. */
+function carrinhoGuardado(tenant, usuario, itens, guardadoEm = Date.now()) {
+  window.localStorage.setItem(chaveDe(tenant, usuario), JSON.stringify({
+    __tenant: tenant, __conta: usuario.auth_id, salvoEm: guardadoEm, carrinho: { guardadoEm, itens },
+  }));
+}
+
+let logout;
+let addPending;
+let updatePending;
+
+/** A pessoa entra no estabelecimento: o token do navegador e a tela são dela. */
+function entrar(tenant, usuario, extra = {}) {
+  guardarTokenDeTeste(tokenDe({ tenantId: tenant, authId: usuario.auth_id }));
+  setAppMock({
+    caixaAberto: true, products: [SUCO, PAO], currentUser: usuario, redeOnline: true,
+    logout, addPending, updatePending, ...extra,
+  });
+}
+
+const wrapper = ({ children }) => <MemoryRouter>{children}</MemoryRouter>;
+async function abrirCelular() {
+  const r = renderHook(() => useMobilePage(), { wrapper });
+  await waitFor(() => expect(r.result.current.cargaOpcoes).toBe("ok"));
+  return r;
+}
+
+const pegar = (result, ...produtos) => { for (const p of produtos) act(() => result.current.handleAddProduct(p)); };
+const nomesNoCarrinho = (result) => result.current.cartItems.map((i) => `${i.qty}x ${i.name}`);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  window.localStorage.clear();
+  logout = vi.fn();
+  addPending = vi.fn(() => Promise.resolve({ error: null }));
+  updatePending = vi.fn(() => Promise.resolve({ error: null }));
+  buscarAberta.mockResolvedValue({ data: null, error: null });
+  listarCombosParaVenda.mockResolvedValue({ data: [], error: null });
+  carregarTodosGrupos.mockResolvedValue({ porProduto: {}, porCombo: {}, error: null });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("o pedido que está sendo montado fica guardado no celular", () => {
+  it("é guardado no aparelho a cada mudança, sem esperar a página fechar", async () => {
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    pegar(result, SUCO, SUCO);
+    expect(carrinhoDe(LOJA_A, ANA).itens).toEqual([{ id: SUCO.id, name: "Suco", price: 9, qty: 2, category: "Bebidas" }]);
+    pegar(result, PAO);
+    expect(carrinhoDe(LOJA_A, ANA).itens.map((i) => i.name)).toEqual(["Suco", "Pão"]);
+    act(() => result.current.handleChangeQty(0, 0));
+    expect(carrinhoDe(LOJA_A, ANA).itens.map((i) => i.name)).toEqual(["Pão"]);
+    // Limpar o carrinho também limpa o aparelho.
+    act(() => result.current.setCartItems([]));
+    expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull();
+  });
+
+  it("recarregar a página (ou fechar e abrir) traz o carrinho de volta, e a tela diz", async () => {
+    entrar(LOJA_A, ANA);
+    const primeira = await abrirCelular();
+    pegar(primeira.result, SUCO, SUCO, PAO);
+    primeira.unmount();
+
+    const { result } = await abrirCelular();
+    expect(nomesNoCarrinho(result)).toEqual(["2x Suco", "1x Pão"]);
+    expect(result.current.toast).toBe(VOLTOU);
+    // O que volta continua sendo o mesmo item: o próximo toque soma, não abre outra linha.
+    pegar(result, SUCO);
+    expect(nomesNoCarrinho(result)).toEqual(["3x Suco", "1x Pão"]);
+  });
+
+  it("volta junto com as esperas, num aviso só", async () => {
+    entrar(LOJA_A, ANA);
+    const primeira = await abrirCelular();
+    pegar(primeira.result, SUCO);
+    act(() => primeira.result.current.setLancComanda("7"));
+    act(() => primeira.result.current.porEmEspera());
+    pegar(primeira.result, PAO);
+    primeira.unmount();
+
+    const { result } = await abrirCelular();
+    expect(result.current.esperas.map((e) => e.comanda)).toEqual(["7"]);
+    expect(nomesNoCarrinho(result)).toEqual(["1x Pão"]);
+    expect(result.current.toast).toBe(`1 pedido em espera voltou. Revise e envie. ${VOLTOU}`);
+  });
+
+  it("outra pessoa no mesmo aparelho não vê o carrinho de quem saiu, e ele volta para quem o montou", async () => {
+    entrar(LOJA_A, ANA);
+    const daAna = await abrirCelular();
+    pegar(daAna.result, SUCO);
+    daAna.unmount();
+
+    entrar(LOJA_A, BIA);
+    const daBia = await abrirCelular();
+    expect(daBia.result.current.cartItems).toEqual([]);
+    expect(daBia.result.current.toast).toBe("");
+    pegar(daBia.result, PAO);
+    daBia.unmount();
+
+    entrar(LOJA_A, ANA);
+    const deVolta = await abrirCelular();
+    expect(nomesNoCarrinho(deVolta.result)).toEqual(["1x Suco"]);
+  });
+
+  it("outro estabelecimento no mesmo aparelho não vê o carrinho", async () => {
+    entrar(LOJA_A, ANA);
+    const primeira = await abrirCelular();
+    pegar(primeira.result, SUCO);
+    expect(carrinhoDe(LOJA_A, ANA).itens.map((i) => i.name)).toEqual(["Suco"]);
+    primeira.unmount();
+
+    entrar(LOJA_B, ANA);
+    const { result } = await abrirCelular();
+    expect(result.current.cartItems).toEqual([]);
+    expect(result.current.toast).toBe("");
+  });
+
+  it("com o token de outra conta no navegador (outra aba entrou), não lê nem grava o carrinho de ninguém", async () => {
+    carrinhoGuardado(LOJA_A, BIA, [{ id: PAO.id, name: "Pão", price: 8, qty: 1 }]);
+    entrar(LOJA_A, ANA);
+    guardarTokenDeTeste(tokenDe({ tenantId: LOJA_A, authId: BIA.auth_id }));
+    const { result } = await abrirCelular();
+    expect(result.current.cartItems).toEqual([]);
+    pegar(result, SUCO);
+    expect(carrinhoDe(LOJA_A, BIA).itens.map((i) => i.name)).toEqual(["Pão"]);
+    expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull();
+    expect(result.current.carrinhoGuardado).toBe(false);
+  });
+
+  it("dado corrompido no aparelho não derruba a tela: o carrinho começa vazio e volta a ser guardado", async () => {
+    entrar(LOJA_A, ANA);
+    window.localStorage.setItem(chaveDe(LOJA_A, ANA), "{isto não é json");
+    const { result } = await abrirCelular();
+    expect(result.current.cartItems).toEqual([]);
+    expect(result.current.toast).toBe("");
+    pegar(result, SUCO);
+    expect(carrinhoDe(LOJA_A, ANA).itens.map((i) => i.name)).toEqual(["Suco"]);
+  });
+
+  it("o item estragado no aparelho fica de fora, e o resto volta", async () => {
+    entrar(LOJA_A, ANA);
+    carrinhoGuardado(LOJA_A, ANA, [{ id: SUCO.id, name: "Suco", price: 9, qty: 2 }, { id: 9, name: "Sem preço", qty: 1 }, null]);
+    const { result } = await abrirCelular();
+    expect(nomesNoCarrinho(result)).toEqual(["2x Suco"]);
+  });
+
+  it("o carrinho guardado há mais de duas horas não volta, e a tela diz que foi descartado", async () => {
+    entrar(LOJA_A, ANA);
+    carrinhoGuardado(LOJA_A, ANA, [{ id: SUCO.id, name: "Suco", price: 9, qty: 1 }], Date.now() - VALIDADE_DA_ESPERA_MS - MINUTO);
+    const { result } = await abrirCelular();
+    expect(result.current.cartItems).toEqual([]);
+    expect(result.current.toast).toBe("O pedido que você estava montando tinha mais de 2 horas e foi descartado.");
+    expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull();
+  });
+
+  it("cada mudança renova a hora: o carrinho mexido agora não vence pela hora em que começou", async () => {
+    entrar(LOJA_A, ANA);
+    carrinhoGuardado(LOJA_A, ANA, [{ id: SUCO.id, name: "Suco", price: 9, qty: 1 }], Date.now() - 90 * MINUTO);
+    const { result } = await abrirCelular();
+    // Só voltar não renova: a hora continua a da última mudança.
+    expect(carrinhoDe(LOJA_A, ANA).guardadoEm).toBeLessThan(Date.now() - 60 * MINUTO);
+    const antes = Date.now();
+    pegar(result, PAO);
+    expect(carrinhoDe(LOJA_A, ANA).guardadoEm).toBeGreaterThanOrEqual(antes);
+  });
+
+  // Achado na suíte inteira: dois toques no mesmo milissegundo tinham a mesma
+  // versão, e a gravação que falhava (ou o login de outra conta) deixava o
+  // carrinho velho no aparelho como se fosse o da tela.
+  it("dois toques no mesmo milissegundo ainda são duas versões: o carrinho velho não passa pelo novo", async () => {
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now());
+    pegar(result, SUCO);
+    const primeira = carrinhoDe(LOJA_A, ANA).guardadoEm;
+    guardarTokenDeTeste(tokenDe({ tenantId: LOJA_A, authId: BIA.auth_id }));
+    pegar(result, PAO);
+    expect(result.current.carrinhoGuardado).toBe(false);
+    expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull();
+    guardarTokenDeTeste(tokenDe({ tenantId: LOJA_A, authId: ANA.auth_id }));
+    pegar(result, SUCO);
+    expect(carrinhoDe(LOJA_A, ANA).guardadoEm).toBeGreaterThan(primeira);
+  });
+
+  it("com o caixa fechado ao abrir, o aviso do carrinho que voltou espera o caixa abrir", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    entrar(LOJA_A, ANA, { caixaAberto: false });
+    carrinhoGuardado(LOJA_A, ANA, [{ id: SUCO.id, name: "Suco", price: 9, qty: 1 }]);
+    const { result, rerender } = await abrirCelular();
+    expect(nomesNoCarrinho(result)).toEqual(["1x Suco"]);
+    act(() => { vi.advanceTimersByTime(6000); });
+    expect(result.current.toast).toBe("");
+
+    entrar(LOJA_A, ANA);
+    rerender();
+    expect(result.current.toast).toBe(VOLTOU);
+  });
+
+  it("aparelho sem espaço: a espera já guardada não se perde, o carrinho que não cabe sai do aparelho, e a tela avisa", async () => {
+    entrar(LOJA_A, ANA);
+    guardarEsperas({ tenant: LOJA_A, conta: ANA.auth_id }, [
+      { comanda: "7", mesa: "", apelido: "", items: [{ ...SUCO, qty: 1 }], guardadaEm: Date.now() },
+    ]);
+    const { result } = await abrirCelular();
+    pegar(result, SUCO);
+    expect(carrinhoDe(LOJA_A, ANA)).not.toBeNull();
+    const setItemOriginal = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (chave, valor) {
+      if (String(chave).startsWith("kora.carrinho")) throw new DOMException("cheio", "QuotaExceededError");
+      return setItemOriginal.call(this, chave, valor);
+    });
+    pegar(result, PAO);
+    expect(result.current.carrinhoGuardado).toBe(false);
+    expect(result.current.toast).toBe(NAO_GUARDOU);
+    expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull();
+    expect(esperasDe(LOJA_A, ANA)).toEqual(["7"]);
+    expect(nomesNoCarrinho(result)).toEqual(["1x Suco", "1x Pão"]);
+  });
+
+  it("quando o login do navegador volta a ser da pessoa, o carrinho da tela é gravado de novo", async () => {
+    entrar(LOJA_A, ANA);
+    const { result, rerender } = await abrirCelular();
+    pegar(result, SUCO);
+    guardarTokenDeTeste(tokenDe({ tenantId: LOJA_A, authId: BIA.auth_id }));
+    pegar(result, PAO);
+    expect(result.current.carrinhoGuardado).toBe(false);
+    // O carrinho mudou com o login de outra conta: o velho sai do aparelho.
+    expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull();
+
+    guardarTokenDeTeste(tokenDe({ tenantId: LOJA_A, authId: ANA.auth_id }));
+    rerender();
+    expect(result.current.carrinhoGuardado).toBe(true);
+    expect(carrinhoDe(LOJA_A, ANA).itens.map((i) => i.name)).toEqual(["Suco", "Pão"]);
+  });
+});
+
+describe("o carrinho sai do aparelho quando vira lançamento", () => {
+  it("lançado na comanda, ele sai do aparelho, e recarregar não traz de novo", async () => {
+    entrar(LOJA_A, ANA);
+    const celular = await abrirCelular();
+    pegar(celular.result, SUCO);
+    expect(carrinhoDe(LOJA_A, ANA)).not.toBeNull();
+    act(() => celular.result.current.setLancComanda("12"));
+    await act(async () => { await celular.result.current.handleLancar(); });
+    expect(addPending).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull();
+    celular.unmount();
+
+    const { result } = await abrirCelular();
+    expect(result.current.cartItems).toEqual([]);
+    expect(result.current.toast).toBe("");
+  });
+
+  // A lição do ajuste B-1 da rodada 281: o estado da tela morre quando ela sai, e
+  // o lançamento continua. O que ele manda tem de sair do aparelho sem depender
+  // da tela, senão volta com "voltou" e vai duas vezes para a cozinha.
+  it("a tela que sai no meio do lançamento não deixa no aparelho o carrinho que o lançamento mandou", async () => {
+    entrar(LOJA_A, ANA);
+    let liberar;
+    addPending.mockImplementationOnce(() => new Promise((r) => { liberar = () => r({ error: null }); }));
+    const celular = await abrirCelular();
+    pegar(celular.result, SUCO, SUCO);
+    act(() => celular.result.current.setLancComanda("12"));
+    act(() => { void celular.result.current.handleLancar(); });
+    await waitFor(() => expect(addPending).toHaveBeenCalledTimes(1));
+    celular.unmount();
+    // A tela saiu com o lançamento no caminho: o carrinho ainda está no aparelho.
+    expect(carrinhoDe(LOJA_A, ANA).itens.map((i) => i.name)).toEqual(["Suco"]);
+
+    await act(async () => { liberar(); });
+    await waitFor(() => expect(updatePending).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull());
+
+    const { result } = await abrirCelular();
+    expect(result.current.cartItems).toEqual([]);
+    expect(result.current.toast).toBe("");
+    expect(addPending).toHaveBeenCalledTimes(1);
+  });
+
+  it("sem internet, o lançamento que vai para a fila do aparelho também tira o carrinho", async () => {
+    entrar(LOJA_A, ANA, { redeOnline: false });
+    addPending.mockResolvedValue({ error: null, offline: true });
+    updatePending.mockResolvedValue({ error: null, offline: true });
+    const { result } = await abrirCelular();
+    pegar(result, SUCO);
+    expect(carrinhoDe(LOJA_A, ANA)).not.toBeNull();
+    act(() => result.current.setLancComanda("12"));
+    await act(async () => { await result.current.handleLancar(); });
+    expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull();
+  });
+
+  it("o lançamento que falha deixa o carrinho guardado", async () => {
+    entrar(LOJA_A, ANA);
+    addPending.mockResolvedValue({ error: { message: "rede caiu" } });
+    const { result } = await abrirCelular();
+    pegar(result, SUCO);
+    act(() => result.current.setLancComanda("12"));
+    await act(async () => { await result.current.handleLancar(); });
+    expect(result.current.lancErro).toBe("Erro ao lançar. Tente de novo.");
+    expect(carrinhoDe(LOJA_A, ANA).itens.map((i) => i.name)).toEqual(["Suco"]);
+  });
+
+  it("posto em espera, ele sai do aparelho na hora e a espera fica no lugar dele", async () => {
+    entrar(LOJA_A, ANA);
+    const celular = await abrirCelular();
+    pegar(celular.result, SUCO);
+    expect(carrinhoDe(LOJA_A, ANA)).not.toBeNull();
+    act(() => celular.result.current.setLancComanda("7"));
+    act(() => celular.result.current.porEmEspera());
+    expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull();
+    expect(esperasDe(LOJA_A, ANA)).toEqual(["7"]);
+    celular.unmount();
+
+    const { result } = await abrirCelular();
+    expect(result.current.cartItems).toEqual([]);
+    expect(result.current.esperas.map((e) => e.comanda)).toEqual(["7"]);
+  });
+
+  it("juntado às esperas pelo lançamento (Revisar e lançar todos), ele também sai do aparelho", async () => {
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    pegar(result, SUCO);
+    act(() => result.current.setLancComanda("7"));
+    act(() => result.current.porEmEspera());
+    pegar(result, PAO);
+    expect(carrinhoDe(LOJA_A, ANA).itens.map((i) => i.name)).toEqual(["Pão"]);
+    act(() => result.current.setLancComanda("9"));
+    await act(async () => { await result.current.handleLancar(); });
+    expect(addPending).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull();
+    expect(esperasDe(LOJA_A, ANA)).toEqual(["7", "9"]);
+  });
+
+  // O carrinho e as esperas dividem o espaço do aparelho. A espera vem antes: o
+  // carrinho sai antes de virar espera, e a espera nova ocupa o lugar dele.
+  it("com o aparelho no limite, o pedido posto em espera ocupa o lugar do carrinho", async () => {
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    pegar(result, SUCO, PAO);
+    const ocupado = () => {
+      let n = 0;
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const c = window.localStorage.key(i);
+        if (c.startsWith("kora.")) n += c.length + window.localStorage.getItem(c).length;
+      }
+      return n;
+    };
+    const limite = ocupado() + 60;
+    const setItemOriginal = Storage.prototype.setItem;
+    const getItemOriginal = Storage.prototype.getItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (chave, valor) {
+      if (String(chave).startsWith("kora.")) {
+        const antes = getItemOriginal.call(this, chave);
+        const depois = ocupado() - (antes === null ? 0 : chave.length + antes.length) + chave.length + String(valor).length;
+        if (depois > limite) throw new DOMException("cheio", "QuotaExceededError");
+      }
+      return setItemOriginal.call(this, chave, valor);
+    });
+    act(() => result.current.setLancComanda("7"));
+    act(() => result.current.porEmEspera());
+    expect(result.current.esperasGuardadas).toBe(true);
+    expect(esperasDe(LOJA_A, ANA)).toEqual(["7"]);
+    expect(window.localStorage.getItem(chaveDe(LOJA_A, ANA))).toBeNull();
+  });
+});
+
+describe("sair do sistema com o pedido sendo montado", () => {
+  it("pergunta antes; Sair sem lançar sai e deixa o carrinho guardado para a mesma pessoa", async () => {
+    entrar(LOJA_A, ANA);
+    const celular = await abrirCelular();
+    pegar(celular.result, SUCO);
+    act(() => celular.result.current.pedirSair());
+    expect(logout).not.toHaveBeenCalled();
+    expect(celular.result.current.pedindoSairComCarrinho).toBe(true);
+    act(() => celular.result.current.sairSemLancar());
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(carrinhoDe(LOJA_A, ANA).itens.map((i) => i.name)).toEqual(["Suco"]);
+    celular.unmount();
+
+    const { result } = await abrirCelular();
+    expect(nomesNoCarrinho(result)).toEqual(["1x Suco"]);
+  });
+
+  it("no aviso de caixa fechado, Sair com o pedido sendo montado também pergunta", async () => {
+    entrar(LOJA_A, ANA, { caixaAberto: false });
+    carrinhoGuardado(LOJA_A, ANA, [{ id: SUCO.id, name: "Suco", price: 9, qty: 1 }]);
+    const { result } = await abrirCelular();
+    act(() => result.current.pedirSair());
+    expect(logout).not.toHaveBeenCalled();
+    expect(result.current.pedindoSair).toBe(true);
+    act(() => result.current.confirmarSair());
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(carrinhoDe(LOJA_A, ANA)).not.toBeNull();
+  });
+
+  it("durante o lançamento, sair não pergunta nem sai: a tela pede para esperar", async () => {
+    entrar(LOJA_A, ANA);
+    let liberar;
+    addPending.mockImplementationOnce(() => new Promise((r) => { liberar = () => r({ error: null }); }));
+    const { result } = await abrirCelular();
+    pegar(result, SUCO);
+    act(() => result.current.setLancComanda("12"));
+    act(() => { void result.current.handleLancar(); });
+    await waitFor(() => expect(addPending).toHaveBeenCalledTimes(1));
+    act(() => result.current.pedirSair());
+    expect(logout).not.toHaveBeenCalled();
+    expect(result.current.pedindoSairComCarrinho).toBe(false);
+    await act(async () => { liberar(); });
+    await waitFor(() => expect(result.current.salvando).toBe(false));
+  });
+});

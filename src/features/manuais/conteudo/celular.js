@@ -23,6 +23,11 @@
  * horas (useEsperasGuardadas e features/comandas/dados/esperasGuardadas), e
  * sair com espera pergunta antes (SairComEsperas).
  *
+ * Rodada 314: o pedido sendo montado (o carrinho) também fica guardado no
+ * aparelho, do mesmo jeito (useCarrinhoGuardado e
+ * features/comandas/dados/carrinhoGuardado), volta com aviso, e "Sair sem
+ * lançar" não apaga mais o carrinho (SairComCarrinho).
+ *
  * Tela nula de propósito: os manuais são lidos no computador, e o botão de ir
  * para a tela abriria a tela do celular no computador.
  */
@@ -49,8 +54,8 @@ export const MANUAIS = [
         titulo: "Sair",
         passos: [
           "Na aba “Pedido”, toque no ícone de sair, no alto da tela.",
-          "Com itens no carrinho que ainda não foram lançados, o celular pergunta antes. “Lançar e sair” abre o lançamento: escolha a comanda e lance, e o celular sai sozinho. “Sair sem lançar” apaga o carrinho. “Continuar no pedido” fica na tela, com os itens.",
-          "Se houver pedido em espera, o celular pergunta antes de sair e diz quantos são.",
+          "Com itens no carrinho que ainda não foram lançados, o celular pergunta antes. “Lançar e sair” abre o lançamento: escolha a comanda e lance, e o celular sai sozinho. “Sair sem lançar” sai, e o pedido fica guardado neste celular só para você, por até 2 horas: ele volta no carrinho quando você entrar de novo, no mesmo estabelecimento. “Continuar no pedido” fica na tela, com os itens.",
+          "Se houver pedido em espera, o celular pergunta antes de sair e diz quantos são, e também se há um pedido sendo montado.",
         ],
         dica: "Sem internet, o pedido lançado pelo “Lançar e sair” fica guardado para enviar, e o celular não sai: ele só vai para a cozinha com alguém no sistema.",
       },
@@ -81,6 +86,15 @@ export const MANUAIS = [
           "Toque em “Criar e Lançar” para uma comanda nova, ou em “Adicionar à Comanda” se ela já existe.",
         ],
         dica: "Com o movimento grande, use “Deixar em espera e ir pra próxima” para guardar o pedido e enviar vários de uma vez.",
+      },
+      {
+        titulo: "Se a página recarregar no meio do pedido",
+        passos: [
+          "O pedido que você está montando fica guardado no celular a cada item, por até 2 horas: recarregar a página, fechar o navegador ou a bateria acabar não apaga.",
+          "Ao abrir de novo, os itens voltam para o carrinho e a tela avisa “O pedido que você estava montando voltou.” Confira e lance.",
+          "Depois de lançado na comanda, ou de ficar em espera, ele sai do celular na hora e não volta.",
+        ],
+        dica: "Ele volta só para você, no mesmo estabelecimento: outra pessoa que entrar no mesmo celular não vê o seu pedido. Passadas 2 horas da última mudança, ele é descartado e a tela avisa, porque a mesa já pode ter pedido de novo.",
       },
     ],
   },

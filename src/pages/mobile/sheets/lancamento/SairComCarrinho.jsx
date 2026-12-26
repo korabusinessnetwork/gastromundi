@@ -1,4 +1,5 @@
 import { LuShoppingCart } from "react-icons/lu";
+import { textoDeSairComCarrinho } from "@/features/comandas/regras/carrinhoGuardado";
 import "./SairComCarrinho.css";
 
 /**
@@ -10,12 +11,19 @@ import "./SairComCarrinho.css";
  * "Sair sem lançar" e "Continuar no pedido". Tocar fora é o mesmo que
  * continuar no pedido.
  *
+ * Rodada 314: o carrinho passou a ficar guardado no aparelho. "Sair sem lançar"
+ * não apaga mais: a pergunta diz que ele fica guardado para a mesma pessoa, por
+ * até 2 horas. Só quando o celular não conseguiu guardar ela diz que ele pode
+ * se perder, em vermelho, com o "Sair sem lançar" em vermelho também, como o
+ * "Sair mesmo assim" da pergunta das esperas.
+ *
  * Props:
  * - aberto: boolean
  * - qtd: quantos itens estão no carrinho
+ * - guardado: se o celular guardou o carrinho
  * - onLancar, onSairSemLancar, onContinuar: () => void
  */
-export default function SairComCarrinho({ aberto, qtd, onLancar, onSairSemLancar, onContinuar }) {
+export default function SairComCarrinho({ aberto, qtd, guardado, onLancar, onSairSemLancar, onContinuar }) {
   if (!aberto) return null;
   const titulo = qtd === 1 ? "1 item ainda não foi lançado" : `${qtd} itens ainda não foram lançados`;
   return (
@@ -38,14 +46,21 @@ export default function SairComCarrinho({ aberto, qtd, onLancar, onSairSemLancar
           <LuShoppingCart />
         </div>
         <h2 id="sair-com-carrinho-titulo" className="sair-com-carrinho__titulo">{titulo}</h2>
-        <p id="sair-com-carrinho-texto" className="sair-com-carrinho__texto">
-          Se você sair agora sem lançar, eles somem do pedido.
+        <p
+          id="sair-com-carrinho-texto"
+          className={`sair-com-carrinho__texto${guardado ? "" : " sair-com-carrinho__texto--perde"}`}
+        >
+          {textoDeSairComCarrinho(qtd, guardado)}
         </p>
         <div className="sair-com-carrinho__acoes">
           <button type="button" autoFocus className="sair-com-carrinho__btn sair-com-carrinho__btn--lancar" onClick={onLancar}>
             Lançar e sair
           </button>
-          <button type="button" className="sair-com-carrinho__btn sair-com-carrinho__btn--descartar" onClick={onSairSemLancar}>
+          <button
+            type="button"
+            className={`sair-com-carrinho__btn${guardado ? "" : " sair-com-carrinho__btn--descartar"}`}
+            onClick={onSairSemLancar}
+          >
             Sair sem lançar
           </button>
           <button type="button" className="sair-com-carrinho__btn" onClick={onContinuar}>

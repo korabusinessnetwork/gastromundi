@@ -59,6 +59,7 @@ export default function MobilePage() {
   const {
     aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, naFolha: orderDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem, chamados, atenderMesa,
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
+    carrinhoGuardado, tudoGuardado,
   } = tela;
   const { contas } = contaPedida;
   // Quem cobra vê a marca na aba Comandas e entrega a conta pela folha.
@@ -70,12 +71,14 @@ export default function MobilePage() {
   if (bootstrapLoading) {
     return <Guarda tipo="loading" />;
   }
-  // Rodada 281: com pedido em espera, Sair pergunta antes (`pedirSair`).
+  // Rodada 281: com pedido em espera, Sair pergunta antes (`pedirSair`). Desde a
+  // rodada 314 ela conta também o pedido sendo montado, que fica guardado.
   const janelaDeSair = (onRevisar) => (
     <SairComEsperas
       aberto={pedindoSair}
       qtd={esperas.length}
-      guardadas={esperasGuardadas}
+      carrinho={cartItems.length > 0}
+      guardadas={tudoGuardado}
       onSair={confirmarSair}
       onCancelar={cancelarSair}
       onRevisar={onRevisar}
@@ -534,6 +537,7 @@ export default function MobilePage() {
       <SairComCarrinho
         aberto={tela.pedindoSairComCarrinho}
         qtd={qtdTotal}
+        guardado={carrinhoGuardado}
         onLancar={tela.lancarESair}
         onSairSemLancar={tela.sairSemLancar}
         onContinuar={tela.continuarNoPedidoAoSair}

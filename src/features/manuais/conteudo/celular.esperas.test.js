@@ -42,3 +42,26 @@ describe("manual do celular, sair com pedido em espera", () => {
     expect(passo).toContain("continua no sistema até eles irem para a cozinha");
   });
 });
+
+/**
+ * Rodada 314: o pedido sendo montado (o carrinho) também fica guardado no
+ * aparelho. O manual dizia que "Sair sem lançar" apaga o carrinho.
+ */
+describe("manual do celular, o pedido sendo montado guardado no celular", () => {
+  it("diz que o carrinho fica guardado, por quanto tempo, para quem, e que volta com aviso", () => {
+    const artigo = MANUAIS.find((a) => a.id === "celular-lancar-um-pedido");
+    const texto = artigo.secoes.flatMap((s) => [...(s.passos ?? []), s.dica ?? ""]).join("\n");
+    expect(texto).toContain(`por até ${HORAS_DE_VALIDADE} horas`);
+    expect(texto).toMatch(/outra pessoa/i);
+    expect(texto).toContain("“O pedido que você estava montando voltou.”");
+  });
+
+  it("o passo de sair não diz mais que Sair sem lançar apaga o carrinho, e diz que ele fica guardado", () => {
+    const artigo = MANUAIS.find((a) => a.id === "celular-usar-no-celular");
+    const secao = artigo.secoes.find((s) => s.titulo === "Sair");
+    const passo = secao.passos.find((p) => p.includes("“Sair sem lançar”"));
+    expect(passo).not.toMatch(/apaga o carrinho/);
+    expect(passo).toContain("fica guardado neste celular");
+    expect(passo).toContain(`por até ${HORAS_DE_VALIDADE} horas`);
+  });
+});
