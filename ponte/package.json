@@ -18,7 +18,7 @@
     "outputPath": "dist"
   },
   "devDependencies": {
-    "@yao-pkg/pkg": "^6.26.1"
+    "@yao-pkg/pkg": "^6.26.3"
   },
   "overrides": {
     "tar": "^8.1.4"
