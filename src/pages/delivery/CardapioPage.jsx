@@ -28,6 +28,7 @@ import {
   carregarCardapio,
   enviarPedido,
   formatarPreco,
+  horarioLotou,
   mensagemDeErroDoPedido,
   meusPedidos,
   montarPayloadPedido,
@@ -43,7 +44,7 @@ import {
   idDoDispositivo,
   lembrarEntrega,
 } from "@/features/delivery/regras/deliveryDispositivo";
-import { janelasDoCardapio, quandoAbre, situacaoDoHorario } from "@/features/delivery/regras/agendamento";
+import { janelaNaLista, janelasDoCardapio, lotadosDoCardapio, quandoAbre, situacaoDoHorario } from "@/features/delivery/regras/agendamento";
 import { hojeLocalISO } from "@/utils/datas";
 import { useCarrinho } from "./useCarrinho";
 import { usePedirDeNovo } from "./usePedirDeNovo";
@@ -332,6 +333,8 @@ export default function CardapioPage() {
   // Fechada, a loja que aceita pedido agendado manda os horários (20270420), e o
   // pedido segue até o fim. As outras só dizem quando abrem.
   const janelas = useMemo(() => janelasDoCardapio(cardapio), [cardapio]);
+  // Os horários que já encheram (20270502), à parte dos que dá para marcar.
+  const lotados = useMemo(() => lotadosDoCardapio(cardapio), [cardapio]);
   const agenda = recebePedidos && janelas.length > 0;
   const abre = quandoAbre(cardapio?.abertura);
   const podePedir = recebePedidos && (aberto || agenda);
@@ -346,6 +349,7 @@ export default function CardapioPage() {
   // pagamento que o servidor recusaria.
   const depoisDaEntrega = agenda || (viuFechada && !aberto) ? "horario" : "pagamento";
   const situacao = situacaoDoHorario({ aberto, janelas, marcado, recusado: marcado?.recusado });
+  const lotou = Boolean(marcado?.lotou) || janelaNaLista(lotados, marcado);
   // Sem poder pedir, a barra da sacola não existe: o pedido refeito entraria
   // escondido. O botão trava e diz por quê.
   const motivoSemPedir = motivoParaNaoPedir(cardapio, recusouSemPedidos);
@@ -426,7 +430,7 @@ export default function CardapioPage() {
       // A recusa escrita pelo servidor passa inteira; falha de infraestrutura
       // vira frase em português (o cliente não pode ler stack em inglês).
       // O horário recusado tem o recado dele, com o que dá para fazer agora.
-      if (recusaDoHorario(error)) setMarcado((atual) => atual && { ...atual, recusado: true });
+      if (recusaDoHorario(error)) setMarcado((atual) => atual && { ...atual, recusado: true, lotou: horarioLotou(error) });
       else setErro(mensagemDeErroDoPedido(error));
       if (recusaSemPedidosOnline(error)) setRecusouSemPedidos(true);
       setTela("pagamento");
@@ -575,7 +579,7 @@ export default function CardapioPage() {
             {agenda
               ? "Você já pode deixar seu pedido agendado: monte a sacola e, no fim, escolha o dia e o horário."
               : abre
-                ? "Você pode ver o cardápio e pedir quando ele abrir."
+                ? `${lotados.length > 0 ? "Os horários para agendar estão todos lotados. " : ""}Você pode ver o cardápio e pedir quando ele abrir.`
                 : "Você pode ver o cardápio, mas os pedidos abrem no horário de funcionamento."}
           </div>
         )}
@@ -672,6 +676,7 @@ export default function CardapioPage() {
       {tela === "horario" && (
         <QuandoReceber
           janelas={janelas}
+          lotados={lotados}
           aberto={aberto}
           abre={abre}
           hoje={hoje}
@@ -699,6 +704,8 @@ export default function CardapioPage() {
           lojaAberta={aberto}
           temHorarios={agenda}
           acabouDeAbrir={viuFechada && aberto}
+          lotou={lotou}
+          abre={abre}
           onEscolherHorario={() => { setErro(""); setTela("horario"); }}
           onParaAgora={() => setMarcado(null)}
           enviando={enviando}

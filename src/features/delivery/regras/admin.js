@@ -3,8 +3,8 @@ import { formatarReais } from "@/lib/dinheiro";
 export { formatarReais };
 import { normalizarTexto } from "@/features/importacao/regras/planilha";
 import { ehCategoriaFixa } from "@/features/cardapio/regras/categoriasProduto";
-import { normalizarHorario } from "@/features/delivery/regras/deliveryHorario";
-import { OPCOES_DE_DIAS } from "@/features/delivery/regras/agendamento";
+import { normalizarDiasFechados, normalizarHorario } from "@/features/delivery/regras/deliveryHorario";
+import { OPCOES_DE_DIAS, OPCOES_DE_LIMITE } from "@/features/delivery/regras/agendamento";
 import { apenasDigitosTelefone, mascararTelefone, telefoneValido } from "@/lib/telefone";
 
 // Regras puras da administração do delivery: publicação, filtros, faixas de taxa, distância, subgrupos e formatação.
@@ -301,6 +301,10 @@ export function sanitizarConfig(config) {
     // três prazos da tela, que são os do CHECK do banco (20270420); o resto é
     // desligado, que é como nasce.
     agendar_dias: OPCOES_DE_DIAS.some((o) => o.dias === config?.agendar_dias) ? config.agendar_dias : null,
+    // Rodada 321 (20270502): quantos pedidos agendados cabem no mesmo horário, só os
+    // números da tela, e os dias em que a loja não abre, que têm coluna própria.
+    agendar_limite: OPCOES_DE_LIMITE.includes(config?.agendar_limite) ? config.agendar_limite : null,
+    dias_fechados: normalizarDiasFechados(config?.dias_fechados),
   };
 }
 

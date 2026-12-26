@@ -11,9 +11,10 @@ import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 // estava aberta fecha quando o lançamento começa, porque "eles somem do pedido"
 // não seria verdade com o pedido já indo para a cozinha (ajuste da revisão do
 // segundo ajuste da rodada 293). As escolhas travadas com "salvando" ficam só
-// como garantia.
+// como garantia. Com pedido da mesa no carrinho (rodada 320), o sistema confere
+// antes de gravar: nesse pedaço ("soConferindo") sair sem lançar ainda é verdade.
 export default function ConfirmarVoltar({ tela }) {
-  const { selected, cartItems, continuarNoPedido, sairSemLancar, lancarESair, salvando } = tela;
+  const { selected, cartItems, continuarNoPedido, sairSemLancar, lancarESair, salvando, soConferindo } = tela;
   const qtd = cartItems.reduce((soma, item) => soma + (Number(item.qty) || 1), 0);
   const fechar = continuarNoPedido;
   return createPortal(
@@ -48,7 +49,7 @@ export default function ConfirmarVoltar({ tela }) {
           <button
             type="button"
             onClick={sairSemLancar}
-            disabled={salvando}
+            disabled={salvando && !soConferindo}
             className="pdv__modal-btn pdv__modal-btn--secundario pdv__confirm-btn pdv__confirm-btn-descartar"
           >
             Sair sem lançar

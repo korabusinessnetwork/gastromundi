@@ -58,6 +58,23 @@ describe("o QR Code das mesas no celular", () => {
     expect(screen.getByText(/O caixa ainda não foi aberto, e por isso o cliente vê o cardápio mas não consegue chamar\./)).toBeInTheDocument();
   });
 
+  // Rodada 320.
+  it("com o QR Code ligado, a chave do pedido pelo celular também está aqui, e vale na hora", async () => {
+    mock.supabase.setRpcResult("salvar_pedido_pela_mesa", { data: { aceita_pedidos: true }, error: null });
+    await montar({ ligado: true, categorias: ["Bebidas"], aceita_pedidos: false });
+    const pedir = screen.getByRole("button", { name: "Deixar o cliente pedir pelo celular" });
+    expect(pedir).toHaveAttribute("aria-pressed", "false");
+    await act(async () => { fireEvent.click(pedir); });
+    expect(rpcs()).toEqual([{ rpc: "salvar_pedido_pela_mesa", args: [{ p_ligado: true }] }]);
+    expect(pedir).toHaveAttribute("aria-pressed", "true");
+    expect(chave()).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("com o QR Code desligado, ela não aparece: não teria efeito", async () => {
+    await montar({ ligado: false, categorias: ["Bebidas"], aceita_pedidos: false });
+    expect(screen.queryByRole("button", { name: "Deixar o cliente pedir pelo celular" })).not.toBeInTheDocument();
+  });
+
   it.each([
     ["sem o módulo no plano", null, { moduloHabilitado: () => false }],
     ["com o banco sem a migration", { erro: { code: "PGRST205" } }, {}],

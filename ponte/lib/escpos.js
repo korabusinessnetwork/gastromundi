@@ -11,6 +11,8 @@
 // - Nada aqui faz I/O: é função pura, nasce com teste (lib/escpos.test.js).
 //   Quem fala com a impressora é lib/impressoras.js.
 
+import { bytesDoQrCode } from "./qrCode.js";
+
 // Comandos ESC/POS usados (constantes exportadas para o teste conferir os bytes).
 export const INICIALIZAR = Buffer.from([0x1b, 0x40]); // ESC @  — reset da impressora
 export const SELECIONAR_CP850 = Buffer.from([0x1b, 0x74, 0x02]); // ESC t 2 — tabela CP850
@@ -133,23 +135,50 @@ export function paraCp850(texto) {
 /**
  * Monta o fluxo ESC/POS completo de um documento.
  *
- * Sequência: reset → tabela CP850 → linhas → avanço → corte (opcional).
+ * Sequência: reset → tabela CP850 → linhas (com o QR Code no meio, quando
+ * houver) → avanço → corte (opcional).
  *
  * @param {string[]} linhas - texto já formatado (colunas, alinhamento etc.)
- * @param {{cortaPapel?: boolean}} [opcoes]
+ * @param {{cortaPapel?: boolean, qrCode?: object|null}} [opcoes] - `qrCode` já
+ *   conferido por validarQrCode (lib/qrCode.js)
  * @returns {Buffer}
  */
-export function montarBytes(linhas, { cortaPapel = true } = {}) {
+export function montarBytes(linhas, { cortaPapel = true, qrCode = null } = {}) {
   const partes = [INICIALIZAR, SELECIONAR_CP850];
   const quebra = Buffer.from([0x0a]); // LF — avança uma linha na térmica
+  const escrever = (lista) => {
+    for (const linha of lista) {
+      partes.push(paraCp850(typeof linha === "string" ? linha : String(linha ?? "")));
+      partes.push(quebra);
+    }
+  };
 
-  for (const linha of Array.isArray(linhas) ? linhas : []) {
-    partes.push(paraCp850(typeof linha === "string" ? linha : String(linha ?? "")));
-    partes.push(quebra);
+  const papel = Array.isArray(linhas) ? linhas : [];
+  if (qrCode) {
+    escrever(papel.slice(0, qrCode.depoisDaLinha));
+    escrever(qrCode.acima);
+    partes.push(bytesDoQrCode(qrCode.texto, qrCode.modulo));
+    escrever(qrCode.abaixo);
+    escrever(papel.slice(qrCode.depoisDaLinha));
+  } else {
+    escrever(papel);
   }
 
   partes.push(Buffer.alloc(LINHAS_DE_AVANCO, 0x0a));
   if (cortaPapel) partes.push(CORTE_PARCIAL);
 
   return Buffer.concat(partes);
+}
+
+/**
+ * Os bytes de um trabalho da fila, com as vias num envio só: o spooler trata
+ * como um trabalho e outra comanda não entra no meio. O QR Code vai só na
+ * primeira via, a do cliente: duas na mesa convidariam a pagar duas vezes.
+ *
+ * @param {{linhas: string[], cortaPapel: boolean, copias?: number, qrCode?: object}} trabalho
+ * @returns {Buffer}
+ */
+export function bytesDoTrabalho({ linhas, cortaPapel, copias, qrCode = null }) {
+  const vias = Math.max(1, Number(copias) || 1);
+  return Buffer.concat(Array.from({ length: vias }, (_, i) => montarBytes(linhas, { cortaPapel, qrCode: i === 0 ? qrCode : null })));
 }

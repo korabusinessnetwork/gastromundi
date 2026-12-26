@@ -268,6 +268,14 @@ export function recusaDoHorario(error) {
 }
 
 /**
+ * A recusa foi porque o horário encheu (20270502)? É a mesma recusa, com o detalhe do
+ * servidor: a vitrine aberta na versão anterior já sabe pedir outro horário por ela.
+ */
+export function horarioLotou(error) {
+  return recusaDoHorario(error) && error.details === "lotado";
+}
+
+/**
  * Traduz o erro do envio para algo que uma pessoa comum entenda.
  *
  * A vitrine é a única tela do produto que um anônimo vê, e ela mostrava o

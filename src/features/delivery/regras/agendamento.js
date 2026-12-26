@@ -21,6 +21,12 @@ export const OPCOES_DE_DIAS = [
   { dias: 7, rotulo: "Até 7 dias" },
 ];
 
+/**
+ * Quantos pedidos cabem no mesmo horário (rodada 321). É a trava do banco
+ * (agendar_limite); sem limite é nulo.
+ */
+export const OPCOES_DE_LIMITE = [1, 2, 3, 5, 10, 15, 20];
+
 /** O agendamento precisa do horário automático ligado e completo. */
 export function podeLigarAgendamento(horario) {
   return normalizarHorario(horario).auto && horarioValido(horario);
@@ -124,6 +130,31 @@ export function janelasDoCardapio(cardapio) {
   if (!cardapio || cardapio.aberto) return [];
   const janelas = cardapio.abertura?.janelas;
   return Array.isArray(janelas) ? janelas : [];
+}
+
+/**
+ * Os horários que já encheram, no mesmo formato (20270502). O servidor os manda à
+ * parte, e janelasDoCardapio continua sendo só o que dá para marcar.
+ */
+export function lotadosDoCardapio(cardapio) {
+  if (!cardapio || cardapio.aberto) return [];
+  const lotados = cardapio.abertura?.lotados;
+  return Array.isArray(lotados) ? lotados : [];
+}
+
+/**
+ * Os dias da folha do horário: cada hora no lugar dela, livre ou lotada. O dia sem
+ * nenhuma livre é o dia lotado.
+ * @param {Array<{dia: string, horas: string[]}>} janelas
+ * @param {Array<{dia: string, horas: string[]}>} lotados
+ * @returns {Array<{dia: string, lotado: boolean, horas: Array<{hora: string, lotado: boolean}>}>}
+ */
+export function diasParaEscolher(janelas, lotados) {
+  const horasDe = (lista, dia, lotado) => (lista.find((d) => d.dia === dia)?.horas ?? []).map((hora) => ({ hora, lotado }));
+  return [...new Set([...janelas, ...lotados].map((d) => d.dia))].sort().map((dia) => {
+    const horas = [...horasDe(janelas, dia, false), ...horasDe(lotados, dia, true)].sort((a, b) => a.hora.localeCompare(b.hora));
+    return { dia, lotado: horas.every((h) => h.lotado), horas };
+  });
 }
 
 /** O horário escolhido ainda está na lista? */

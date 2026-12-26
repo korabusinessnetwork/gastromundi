@@ -68,9 +68,9 @@ const corpoDe = (sql, funcao) => {
 };
 
 // Migrations posteriores que mexem em trava com estes nomes, conferidas uma a uma. A
-// 20270421 cria as mesmas três travas em mesas, e não toca nas daqui (o
-// qrCodeNaMesaSqlGuard cobra as dela).
-const CONFERIDAS = ["20270421_qr_code_na_mesa.sql"];
+// 20270421 cria as mesmas três travas em mesas, e a 20270502 em config_delivery, e nenhuma
+// toca nas daqui (o qrCodeNaMesaSqlGuard e o diasFechadosELimiteSqlGuard cobram as delas).
+const CONFERIDAS = ["20270421_qr_code_na_mesa.sql", "20270502_dias_fechados_e_limite_por_horario.sql"];
 const NOMES_DAS_TRAVAS = GRUPOS.flatMap(([sufixo, , tabelas]) => tabelas.map((t) => `${t}_\\w+_${sufixo}`)).join("|");
 const NOMES_DAS_FUNCOES = [...FUNCOES.map(([f]) => f), "(gestao_ativa|caixa_ativo|admin_ativo)_no_cadastro"].join("|");
 const MEXE_NUMA_TRAVA = new RegExp(`\\b(${NOMES_DAS_TRAVAS})\\b`, "i");

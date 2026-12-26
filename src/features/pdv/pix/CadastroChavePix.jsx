@@ -5,6 +5,7 @@ import { useCadastroChavePix } from "@/features/caixa/hooks/useCadastroChavePix"
 import { formatarChavePix, rotuloTipoChavePix, TIPOS_CHAVE_PIX } from "@/features/caixa/regras/chavePix";
 import { LIMITE_CIDADE_PIX, LIMITE_NOME_PIX } from "@/features/caixa/regras/codigoPix";
 import { pixNaMaquininha } from "@/features/pdv/regras/pixNaMaquininha";
+import QrNaConta from "./QrNaConta";
 import TesteQrPix from "./TesteQrPix";
 import TrocasDaChavePix from "./TrocasDaChavePix";
 import "./CadastroChavePix.css";
@@ -16,7 +17,8 @@ import "./CadastroChavePix.css";
  * Por que é intuitivo: uma pergunta por vez (qual tipo, qual chave, quem
  * recebe), o motivo do erro no próprio campo, e o QR Code de teste aparece
  * sozinho quando está tudo certo, antes do botão de salvar. Depois de salvo, o
- * cartão vira um resumo com três ações: testar, trocar e remover.
+ * cartão vira um resumo com três ações: testar, trocar e remover. Embaixo dele,
+ * a chave do QR Code na conta impressa (rodada 323).
  *
  * Salvar é só pelo toque no botão, nunca pelo Enter: a chave nova passa a valer
  * na próxima cobrança de todos os aparelhos, e o dono confere o QR Code antes.
@@ -63,11 +65,12 @@ export default function CadastroChavePix({ onEditando }) {
       <h3 className="chave-pix__titulo"><LuQrCode aria-hidden="true" /> Pix com QR Code</h3>
       <p className="chave-pix__ajuda">
         Com a chave Pix do estabelecimento cadastrada, o caixa e o celular mostram um QR Code com o valor exato da
-        conta. O dinheiro cai direto na sua conta.
+        conta. O dinheiro cai direto na sua conta. Se você quiser, a conta impressa também sai com ele, para o cliente
+        pagar da mesa.
       </p>
       {naMaquininha && (
         <p className="chave-pix__nota">
-          O Pix está marcado para passar na maquininha, então o caixa não mostra este QR Code. Para usar o QR Code,
+          O Pix está marcado para passar na maquininha, então o caixa não mostra nem imprime este QR Code. Para usar o QR Code,
           desmarque o Pix em Maquininha (TEF), logo abaixo.
         </p>
       )}
@@ -98,7 +101,7 @@ export default function CadastroChavePix({ onEditando }) {
           </dl>
           {confirmando ? (
             <div className="chave-pix__confirmar">
-              <p>Remover a chave? O caixa volta a cobrar em Pix sem o QR Code.</p>
+              <p>Remover a chave? O caixa volta a cobrar em Pix sem o QR Code, na tela e na conta impressa.</p>
               <div className="chave-pix__acoes">
                 <button type="button" className="chave-pix__btn" onClick={() => setConfirmando(false)}>Cancelar</button>
                 <button
@@ -125,6 +128,7 @@ export default function CadastroChavePix({ onEditando }) {
             </div>
           )}
           {testando && !confirmando && <TesteQrPix dados={chave} />}
+          {!confirmando && <QrNaConta nome={chave.nome} />}
         </>
       )}
 
