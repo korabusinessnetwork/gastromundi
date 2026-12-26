@@ -1,7 +1,7 @@
 import { useNavigate, useLocation } from "react-router-dom";
 import { useMemo, useState } from "react";
 import { useSessao, useConfig, useComandas, useCaixa } from "@/context/AppContext";
-import { verificarSenhaUsuario } from "@/features/sessao/dados/adminAuth";
+import { verificarSenhaDoRelatorio } from "@/features/sessao/dados/adminAuth";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { liberarRelatorio } from "@/routes/liberacaoDoRelatorio";
 import { PERMISSOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
@@ -118,7 +118,9 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
   // (o Caixa de fábrica). Rodada 280 (TD068): a senha só navegava e a rota
   // devolvia a pessoa. Agora, conferida pelo banco a senha de um gerente ou
   // administrador ativo, o Relatório fica liberado para esta pessoa nesta visita
-  // (RotaDoRelatorio), e o Histórico de ações anota quem liberou.
+  // (RotaDoRelatorio), e o Histórico de ações anota quem liberou. Rodada 312
+  // (decisão do dono, 2026-12-26): quem libera tem também a permissão
+  // Relatórios no cadastro (verificar_senha_relatorio, 20270425).
   const [showAuthRel, setShowAuthRel] = useState(false);
   const [authUser,    setAuthUser]    = useState("");
   const [authPass,    setAuthPass]    = useState("");
@@ -163,9 +165,14 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
     }
     setAuthLoading(true);
     try {
-      const { ok, erro } = await verificarSenhaUsuario(username, senha);
+      const { ok, semPermissao, erro } = await verificarSenhaDoRelatorio(username, senha);
       if (!ok) {
-        setAuthError(erro || "Usuário, senha ou permissão incorretos.");
+        // A senha certa de quem não tem Relatórios: "senha incorreta" faria a
+        // pessoa digitar de novo a senha certa. O aviso do banco (muitas
+        // tentativas, sem internet) vem antes, porque é ele que diz o que fazer.
+        setAuthError(erro || (semPermissao
+          ? "Esta pessoa não tem a permissão Relatórios. Peça a quem tem, ou ao administrador."
+          : "Usuário, senha ou permissão incorretos."));
         // Os campos foram apagados: a próxima ação é digitar o usuário de novo.
         document.getElementById("auth-rel-user")?.focus();
         return;

@@ -264,9 +264,11 @@ describe(`sangria com a senha conferida no banco e o TD043 (${NOME})`, () => {
     const vigentes = definicoesVigentes();
     const usamATabela = [...vigentes].filter(([, { corpo }]) => /senha_admin_tentativas/.test(corpo));
     // As de conferir a senha (a do estoque, da 20270211, é a autorizador_pela_senha
-    // com o filtro da permissão Estoque); a de apagar os dados de um
-    // estabelecimento (20270111) limpa as linhas das contas que saem, não é um acerto.
-    expect(usamATabela.map(([nome]) => nome).sort()).toEqual(["apagar_dados_estabelecimento", "autorizador_pela_senha", "estoque_autorizador_pela_senha", "verificar_senha_admin"]);
+    // com o filtro da permissão Estoque; a do cadeado do Relatório, da 20270425, é
+    // a verificar_senha_admin com o usuário e a permissão Relatórios); a de apagar
+    // os dados de um estabelecimento (20270111) limpa as linhas das contas que
+    // saem, não é um acerto.
+    expect(usamATabela.map(([nome]) => nome).sort()).toEqual(["apagar_dados_estabelecimento", "autorizador_pela_senha", "estoque_autorizador_pela_senha", "verificar_senha_admin", "verificar_senha_relatorio"]);
     for (const [nome, { arquivo, corpo }] of usamATabela) {
       expect(corpo, `${nome} (${arquivo})`).not.toMatch(/DELETE FROM public\.senha_admin_tentativas WHERE auth_id = v_caller/);
     }

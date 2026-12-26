@@ -1949,6 +1949,11 @@ CREATE TABLE public.vigia_conferencias (
 --   (rate limit por auth_id em senha_admin_tentativas — 20260802; desde a 20270210,
 --    TD043, o acerto não apaga as falhas: a janela de 1 minuto só recomeça quando vence,
 --    também na autorizador_pela_senha)
+-- verificar_senha_relatorio(p_usuario text, p_senha text)  → 20270425_relatorio_so_quem_tem_a_permissao.sql
+--   (rodada 312, só do cadeado do Relatório: a verificar_senha_admin com o usuário, o mesmo
+--    limite e a mesma tabela de tentativas, e ainda a permissão Relatórios do cadastro, lida
+--    como o app calcula; responde 'liberado', 'sem_permissao' ou 'senha_incorreta', e toda
+--    resposta que não libera conta falha; só authenticated)
 -- login_tentativas_estado(p_chave text)                    → 20260927_login_tentativas_servidor.sql
 --   (consulta o bloqueio do login antes do signInWithPassword; `anon`, porque é pré-sessão)
 -- login_tentativas_falha(p_chave text)                     → 20260927_login_tentativas_servidor.sql

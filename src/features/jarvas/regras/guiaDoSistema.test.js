@@ -12,12 +12,15 @@ import { GUIA_DO_SISTEMA as GUIA_DA_CONVERSA, INSTRUCOES_JARVAS } from "../../..
 // passaram a ser os do texto novo. Mudou o pedido à IA: a avaliação
 // (scripts/jarvas-avaliacao.mjs) e a publicação da função de borda ficam com
 // quem integra, com a autorização do dono.
+// Rodada 312: o item "relatorios" mudou de novo (a senha do cadeado é de quem
+// tem a permissão Relatórios), e os hashes passaram a ser os do texto novo. A
+// avaliação e a publicação da função de borda ficam, de novo, com quem integra.
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 
 describe("guia das telas compartilhado", () => {
   it("o texto montado é byte a byte o conferido, e as instruções à IA também", () => {
-    expect(sha(GUIA_DO_SISTEMA)).toBe("da1c87fce524ae1491c3273ce7dde3e61a4514a7f13d740171a6a45c9ecfb96c");
-    expect(sha(INSTRUCOES_JARVAS)).toBe("13d3eb9b7cc16410fd0c67d85a65b92ebd17239a918cace5e7f30b935f204406");
+    expect(sha(GUIA_DO_SISTEMA)).toBe("81aadfaf9c911f8666f714f2939720587fe5687549f1d97f923aa5b0047fca62");
+    expect(sha(INSTRUCOES_JARVAS)).toBe("0b8bd68be9fc869965b007cbe62449668406057ae59ea472c178af89757faef5");
   });
 
   it("conversaJarvas.ts só importa o guia, não tem uma cópia", () => {
@@ -54,10 +57,12 @@ describe("guia das telas compartilhado", () => {
 describe("guia das telas, o que a rodada 280 mudou", () => {
   const item = (id) => ITENS_DO_GUIA.find((i) => i.id === id).texto;
 
-  it("relatórios: a senha é de outra pessoa, gerente ou admin, e vale só aquela visita", () => {
+  // Rodada 312 (decisão do dono, 2026-12-26): a senha é de um gerente ou admin
+  // que tem a permissão Relatórios. Quem não tem a permissão é sempre outra
+  // pessoa, então o "outra pessoa" da rodada 280 ficou dito pelo "que a tem".
+  it("relatórios: a senha é de um gerente ou admin que tem a permissão, e vale só aquela visita", () => {
     expect(item("relatorios")).not.toMatch(/de quem tem/);
-    expect(item("relatorios")).toMatch(/outra pessoa, gerente ou admin/);
-    expect(item("relatorios")).toMatch(/só aquela visita/);
+    expect(item("relatorios")).toMatch(/Sem a permissão, a senha de um gerente ou admin que a tem abre só aquela visita\.$/);
   });
 
   it("usuários: criar, editar, excluir e mudar permissões é só do administrador", () => {

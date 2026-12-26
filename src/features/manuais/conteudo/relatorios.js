@@ -11,6 +11,8 @@
  * Rodada 280 (TD068): o cadeado abre o Relatório de verdade, com a senha de um
  * gerente ou administrador, só naquela visita (RotaDoRelatorio); e a aba
  * Acessos é só do Administrador, porque o banco só entrega a ele a equipe.
+ * Rodada 312 (decisão do dono, 2026-12-26): quem digita a senha no cadeado tem
+ * a permissão Relatórios; a senha certa de quem não tem não abre.
  */
 
 const PAINEL = { rotulo: "Painel", rota: "/app/dashboard" };
@@ -156,9 +158,10 @@ export const MANUAIS = [
         passos: [
           "No menu da lateral esquerda do computador, toque em “Relatório”.",
           "O Relatório abre para quem tem a permissão de Relatórios, que de fábrica é do Gerente e do Administrador.",
-          "O Caixa vê o item com um cadeado. Ao tocar, abre a janela “Acesso Restrito”: um gerente ou administrador digita o usuário e a senha dele e toca em “Acessar Relatório”.",
+          "O Caixa vê o item com um cadeado. Ao tocar, abre a janela “Acesso Restrito”: um gerente ou administrador com a permissão “Relatórios” digita o usuário e a senha dele e toca em “Acessar Relatório”.",
           "Com a senha certa, o Relatório abre para o Caixa só até ele sair da tela. Para ver de novo, pede a senha de novo. Quem liberou fica anotado no “Histórico de ações”.",
-          "A senha é sempre de outra pessoa. O Gerente que teve “Relatórios” desligado também vê o cadeado, e não abre o Relatório com a própria senha: a janela já diz que outro gerente ou o administrador digita a senha. Quem digita o próprio usuário, seja o Caixa ou o Gerente, lê “Este é o seu usuário”, e nada abre.",
+          "A senha certa de quem não tem a permissão “Relatórios” não abre: a janela avisa “Esta pessoa não tem a permissão Relatórios”. Peça a senha a quem tem, ou peça ao Administrador para ligar a permissão.",
+          "A senha é sempre de outra pessoa. O Gerente que teve “Relatórios” desligado também vê o cadeado, e não abre o Relatório com a própria senha: a janela já diz que outro gerente ou o administrador, com a permissão Relatórios, digita a senha. Quem digita o próprio usuário, seja o Caixa ou o Gerente, lê “Este é o seu usuário”, e nada abre.",
           "Para o Caixa abrir sem pedir senha, o Administrador liga “Relatórios” para o cargo inteiro em “Permissões por cargo”, ou só para uma pessoa em “Acesso deste funcionário”. As duas ficam em “Configurações”, aba “Usuários”.",
           "Antes de ligar, saiba o que a permissão “Relatórios” abre: no Relatório, todas as vendas, os cancelamentos e os fechamentos de caixa; o “Painel”, com o faturamento; a tela “Notas Emitidas”; e, no celular, o cartão “Relatórios” da aba “Mais”. Se a ideia é liberar um funcionário só, prefira “Acesso deste funcionário” ao cargo inteiro.",
         ],

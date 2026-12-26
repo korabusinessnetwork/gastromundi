@@ -9,6 +9,7 @@ vi.mock("@/context/AppContext", async () => {
 });
 
 vi.mock("@/features/sessao/dados/adminAuth", () => ({
+  verificarSenhaDoRelatorio: vi.fn(() => Promise.resolve({ ok: false, semPermissao: false, erro: null })),
   verificarSenhaUsuario: vi.fn(() => Promise.resolve({ ok: false, erro: null })),
   verificarSenhaAdmin:   vi.fn(() => Promise.resolve({ ok: false, erro: null })),
 }));
@@ -18,7 +19,7 @@ vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
 import { Routes, Route, MemoryRouter } from "react-router-dom";
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
 import { useSidebar } from "@/app/hooks/useSidebar";
-import { verificarSenhaUsuario } from "@/features/sessao/dados/adminAuth";
+import { verificarSenhaDoRelatorio, verificarSenhaUsuario } from "@/features/sessao/dados/adminAuth";
 import { logAction } from "@/features/auditoria/dados/logger";
 import RotaDoRelatorio from "@/routes/RotaDoRelatorio";
 import { liberarRelatorio, relatorioLiberadoPara, encerrarLiberacaoDoRelatorio } from "@/routes/liberacaoDoRelatorio";
@@ -347,13 +348,13 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
 
   it("com a senha certa de um gerente, o Caixa entra no Relatório (o defeito)", async () => {
     encerrarLiberacaoDoRelatorio();
-    verificarSenhaUsuario.mockResolvedValueOnce({ ok: true, erro: null });
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: true, semPermissao: false, erro: null });
     const user = userEvent.setup();
     montarComRotas();
 
     await digitarSenha(user);
 
-    expect(verificarSenhaUsuario).toHaveBeenCalledWith("gil", "senha-do-gil");
+    expect(verificarSenhaDoRelatorio).toHaveBeenCalledWith("gil", "senha-do-gil");
     expect(await screen.findByText("Tela do Relatório")).toBeInTheDocument();
     expect(screen.queryByText("Acesso Restrito")).toBeNull();
     expect(logAction).toHaveBeenCalledWith("caixa1", "relatorio:liberado", expect.objectContaining({ autorizado_por: "gil" }));
@@ -361,7 +362,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
 
   it("com a senha errada, nada é liberado e a janela diz por quê", async () => {
     encerrarLiberacaoDoRelatorio();
-    verificarSenhaUsuario.mockResolvedValueOnce({ ok: false, erro: null });
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: false, semPermissao: false, erro: null });
     const user = userEvent.setup();
     montarComRotas();
 
@@ -378,7 +379,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
   // ao Usuário; e cancelar não deixa a senha do gerente na memória da tela.
   it("depois da senha errada, o Enter com os campos vazios não confere de novo e o foco volta ao Usuário", async () => {
     encerrarLiberacaoDoRelatorio();
-    verificarSenhaUsuario.mockResolvedValueOnce({ ok: false, erro: null });
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: false, semPermissao: false, erro: null });
     const user = userEvent.setup();
     montarComRotas();
 
@@ -389,7 +390,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
     expect(screen.getByPlaceholderText("nome de usuário")).toHaveFocus();
 
     await user.type(screen.getByPlaceholderText("••••••••"), "{Enter}");
-    expect(verificarSenhaUsuario).toHaveBeenCalledTimes(1);
+    expect(verificarSenhaDoRelatorio).toHaveBeenCalledTimes(1);
   });
 
   it("cancelar a janela apaga o usuário e a senha digitados", async () => {
@@ -412,7 +413,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
   it("a senha de novo com o Relatório já aberto não deixa uma liberação sobrando para a próxima visita", async () => {
     encerrarLiberacaoDoRelatorio();
     liberarRelatorio(CAIXA.id);
-    verificarSenhaUsuario.mockResolvedValueOnce({ ok: true, erro: null });
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: true, semPermissao: false, erro: null });
     const user = userEvent.setup();
     montarComRotas("/app/relatorio");
     expect(screen.getByText("Tela do Relatório")).toBeInTheDocument();
@@ -431,7 +432,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
     encerrarLiberacaoDoRelatorio();
     const GIL = { id: 7, name: "Gil Gerente", username: "gil", role: "gerente", permissions: { pdv: true, relatorio: false } };
     // O banco confere a senha do Gil: ele é gerente ativo da loja.
-    verificarSenhaUsuario.mockImplementation(() => Promise.resolve({ ok: true, erro: null }));
+    verificarSenhaDoRelatorio.mockImplementation(() => Promise.resolve({ ok: true, semPermissao: false, erro: null }));
     try {
       const user = userEvent.setup();
       montarComRotas("/app/pdv", GIL);
@@ -444,15 +445,72 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
       expect(relatorioLiberadoPara(GIL.id)).toBe(false);
       expect(logAction).not.toHaveBeenCalled();
     } finally {
-      verificarSenhaUsuario.mockImplementation(() => Promise.resolve({ ok: false, erro: null }));
+      verificarSenhaDoRelatorio.mockImplementation(() => Promise.resolve({ ok: false, semPermissao: false, erro: null }));
     }
   });
 
-  it("a janela diz quem digita a senha e que a liberação vale só nesta visita", async () => {
+  // Rodada 312 (decisão do dono, 2026-12-26): quem libera tem a permissão
+  // Relatórios, e a janela diz isso antes de alguém digitar.
+  it("a janela diz que quem digita a senha tem a permissão Relatórios, e que a liberação vale só nesta visita", async () => {
     const user = userEvent.setup();
     montarComRotas();
     await user.click(screen.getByRole("button", { name: /Relat/ }));
-    expect(screen.getByText("Um gerente ou administrador digita o usuário e a senha dele. O Relatório fica liberado até você sair dele.")).toBeInTheDocument();
+    expect(screen.getByText("Um gerente ou administrador com a permissão Relatórios digita o usuário e a senha dele. O Relatório fica liberado até você sair dele.")).toBeInTheDocument();
+  });
+
+  // Rodada 312: a senha certa de um gerente sem a permissão Relatórios (desligada
+  // no cargo ou só no cadastro dele) não libera mais. O banco responde que falta a
+  // permissão, e a janela diz isso em vez de "senha incorreta", que mandaria a
+  // pessoa digitar de novo a senha certa.
+  const SEM_PERMISSAO = "Esta pessoa não tem a permissão Relatórios. Peça a quem tem, ou ao administrador.";
+
+  it("com a senha certa de quem não tem a permissão Relatórios, nada é liberado e a janela diz por quê", async () => {
+    encerrarLiberacaoDoRelatorio();
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: false, semPermissao: true, erro: null });
+    const user = userEvent.setup();
+    montarComRotas();
+
+    await digitarSenha(user);
+
+    expect(verificarSenhaDoRelatorio).toHaveBeenCalledWith("gil", "senha-do-gil");
+    expect(await screen.findByText(SEM_PERMISSAO)).toBeInTheDocument();
+    expect(screen.queryByText("Usuário, senha ou permissão incorretos.")).toBeNull();
+    expect(relatorioLiberadoPara(CAIXA.id)).toBe(false);
+    expect(screen.getByText("Tela da Frente de Caixa")).toBeInTheDocument();
+    expect(screen.queryByText("Tela do Relatório")).toBeNull();
+    expect(logAction).not.toHaveBeenCalled();
+    // Os campos esvaziam, como na senha errada, e o foco volta ao Usuário para
+    // a próxima pessoa digitar.
+    expect(screen.getByPlaceholderText("nome de usuário")).toHaveValue("");
+    expect(screen.getByPlaceholderText("••••••••")).toHaveValue("");
+    expect(screen.getByPlaceholderText("nome de usuário")).toHaveFocus();
+  });
+
+  it("a recusa por permissão não esconde o aviso de muitas tentativas nem o de sem internet", async () => {
+    encerrarLiberacaoDoRelatorio();
+    const aviso = "Muitas tentativas de senha. Aguarde um minuto e tente novamente.";
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: false, semPermissao: false, erro: aviso });
+    const user = userEvent.setup();
+    montarComRotas();
+
+    await digitarSenha(user);
+
+    expect(await screen.findByText(aviso)).toBeInTheDocument();
+    expect(screen.queryByText(SEM_PERMISSAO)).toBeNull();
+    expect(relatorioLiberadoPara(CAIXA.id)).toBe(false);
+  });
+
+  it("o cadeado não usa mais a conferência que aceita qualquer gerente ativo", async () => {
+    encerrarLiberacaoDoRelatorio();
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: true, semPermissao: false, erro: null });
+    const user = userEvent.setup();
+    montarComRotas();
+
+    await digitarSenha(user);
+
+    expect(await screen.findByText("Tela do Relatório")).toBeInTheDocument();
+    expect(verificarSenhaUsuario).not.toHaveBeenCalled();
+    encerrarLiberacaoDoRelatorio();
   });
 
   // Ajuste 2 da revisão da rodada 280 (segurança A-03): a recusa da senha
@@ -473,18 +531,18 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
 
     expect(await screen.findByText(SENHA_PROPRIA)).toBeInTheDocument();
     expect(screen.queryByText(/outro gerente/)).toBeNull();
-    expect(verificarSenhaUsuario).not.toHaveBeenCalled();
+    expect(verificarSenhaDoRelatorio).not.toHaveBeenCalled();
     expect(relatorioLiberadoPara(CAIXA.id)).toBe(false);
     // A senha digitada era a da própria pessoa: não fica no campo.
     expect(screen.getByPlaceholderText("nome de usuário")).toHaveValue("");
     expect(screen.getByPlaceholderText("••••••••")).toHaveValue("");
   });
 
-  it("para quem é da gerência, a janela diz que a senha é de outro gerente ou do administrador", async () => {
+  it("para quem é da gerência, a janela diz que a senha é de outro gerente ou do administrador, com a permissão Relatórios", async () => {
     const user = userEvent.setup();
     montarComRotas("/app/pdv", { id: 7, name: "Gil Gerente", username: "gil", role: "gerente", permissions: { pdv: true, relatorio: false } });
     await user.click(screen.getByRole("button", { name: /Relat/ }));
-    expect(screen.getByText("Outro gerente ou o administrador digita o usuário e a senha dele. O Relatório fica liberado até você sair dele.")).toBeInTheDocument();
+    expect(screen.getByText("Outro gerente ou o administrador, com a permissão Relatórios, digita o usuário e a senha dele. O Relatório fica liberado até você sair dele.")).toBeInTheDocument();
   });
 
   // Ajuste 2 da revisão da rodada 280 (segurança B-1 e A-01): o par usuário e
@@ -512,7 +570,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
 
   it("com a senha errada, o usuário e a senha somem dos campos", async () => {
     encerrarLiberacaoDoRelatorio();
-    verificarSenhaUsuario.mockResolvedValueOnce({ ok: false, erro: null });
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: false, semPermissao: false, erro: null });
     const user = userEvent.setup();
     montarComRotas();
 
@@ -527,7 +585,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
   // do gancho mostra se a senha do gerente ficou guardada na memória da tela.
   it("com a senha certa, o usuário e a senha também saem do estado da tela", async () => {
     encerrarLiberacaoDoRelatorio();
-    verificarSenhaUsuario.mockResolvedValueOnce({ ok: true, erro: null });
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: true, semPermissao: false, erro: null });
     setAppMock({ currentUser: CAIXA, pending: [], sales: [], users: [], moduloHabilitado: () => true });
     const { result } = renderHook(() => useSidebar({}), {
       wrapper: ({ children }) => <MemoryRouter initialEntries={["/app/pdv"]}>{children}</MemoryRouter>,
@@ -536,7 +594,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
     act(() => { result.current.setAuthUser("gil"); result.current.setAuthPass("senha-do-gil"); });
     await act(() => result.current.handleAuthRelatorio());
 
-    expect(verificarSenhaUsuario).toHaveBeenCalledWith("gil", "senha-do-gil");
+    expect(verificarSenhaDoRelatorio).toHaveBeenCalledWith("gil", "senha-do-gil");
     expect(relatorioLiberadoPara(CAIXA.id)).toBe(true);
     expect(result.current.authUser).toBe("");
     expect(result.current.authPass).toBe("");
@@ -560,7 +618,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
 
   it("se o plano perde Relatórios com a janela aberta, a senha não é conferida e nada é liberado nem anotado", async () => {
     encerrarLiberacaoDoRelatorio();
-    verificarSenhaUsuario.mockResolvedValueOnce({ ok: true, erro: null });
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: true, semPermissao: false, erro: null });
     let relatoriosNoPlano = true;
     const user = userEvent.setup();
     setAppMock({ currentUser: CAIXA, pending: [], sales: [], users: [], moduloHabilitado: (m) => m !== "relatorios" || relatoriosNoPlano });
@@ -572,7 +630,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
     await user.type(screen.getByPlaceholderText("••••••••"), "senha-do-gil");
     await user.click(screen.getByRole("button", { name: "Acessar Relatório" }));
 
-    expect(verificarSenhaUsuario).not.toHaveBeenCalled();
+    expect(verificarSenhaDoRelatorio).not.toHaveBeenCalled();
     expect(relatorioLiberadoPara(CAIXA.id)).toBe(false);
     expect(logAction).not.toHaveBeenCalled();
     expect(screen.queryByText("Acesso Restrito")).toBeNull();

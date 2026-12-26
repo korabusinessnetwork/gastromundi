@@ -4,7 +4,8 @@ import { LuShieldAlert } from "react-icons/lu";
 import { ehGerencia } from "@/constants/roles";
 
 // Janela que pede a senha para o caixa abrir o relatório. Rodada 280: com a
-// senha certa, o Relatório abre de verdade, só até a pessoa sair dele.
+// senha certa, o Relatório abre de verdade, só até a pessoa sair dele. Rodada
+// 312: a senha é de quem tem a permissão Relatórios, e a janela diz isso antes.
 export default function ModalSenhaRelatorio({ tela }) {
   const {
     fecharAuthRel, authUser, setAuthUser, authPass, setAuthPass, authError, setAuthError, authLoading, handleAuthRelatorio,
@@ -13,8 +14,8 @@ export default function ModalSenhaRelatorio({ tela }) {
   // Ajuste 2 da revisão da rodada 280: o Gerente com Relatórios desligado também
   // vê o cadeado, e a própria senha não vale. A janela diz isso antes de ele digitar.
   const quemDigita = ehGerencia(currentUser)
-    ? "Outro gerente ou o administrador digita o usuário e a senha dele. O Relatório fica liberado até você sair dele."
-    : "Um gerente ou administrador digita o usuário e a senha dele. O Relatório fica liberado até você sair dele.";
+    ? "Outro gerente ou o administrador, com a permissão Relatórios, digita o usuário e a senha dele. O Relatório fica liberado até você sair dele."
+    : "Um gerente ou administrador com a permissão Relatórios digita o usuário e a senha dele. O Relatório fica liberado até você sair dele.";
   return createPortal(
         <div
           {...fecharAoClicarFora(fecharAuthRel)}

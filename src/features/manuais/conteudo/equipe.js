@@ -74,7 +74,7 @@ export const MANUAIS = [
         passos: [
           "Opera a “Frente de Caixa”: abre comandas, lança pedidos e recebe os pagamentos.",
           "Também tira pedidos pelo celular, transfere comandas, vê a cozinha e os clientes, mas não o fiado deles, que só a gerência vê.",
-          "De fábrica, o “Relatório” aparece no menu com um cadeado. Para uma consulta, um gerente ou administrador digita o usuário e a senha dele na janela “Acesso Restrito” e toca em “Acessar Relatório”. O Relatório abre só até o Caixa sair dele; para ver de novo, pede a senha de novo.",
+          "De fábrica, o “Relatório” aparece no menu com um cadeado. Para uma consulta, um gerente ou administrador com a permissão “Relatórios” digita o usuário e a senha dele na janela “Acesso Restrito” e toca em “Acessar Relatório”. O Relatório abre só até o Caixa sair dele; para ver de novo, pede a senha de novo.",
           "Para liberar de vez, o Administrador liga “Relatórios” para o cargo em “Permissões por cargo”, ou só para a pessoa em “Acesso deste funcionário”.",
           "A permissão “Relatórios” abre, além do Relatório com todas as vendas, os cancelamentos e os fechamentos de caixa, o “Painel”, com o faturamento, a tela “Notas Emitidas” e, no celular, o cartão “Relatórios” da aba “Mais”. Para liberar um funcionário só, prefira “Acesso deste funcionário” ao cargo inteiro.",
         ],
@@ -177,7 +177,7 @@ export const MANUAIS = [
           "Para cancelar um item lançado, uma comanda que já tem item ou uma venda já paga.",
           "Para retirar dinheiro do caixa acima do limite de retirada sem autorização.",
           "Para registrar entrada de mercadoria no estoque.",
-          "Para o Caixa abrir o Relatório pelo cadeado do menu, só naquela visita.",
+          "Para o Caixa abrir o Relatório pelo cadeado do menu, só naquela visita. Aqui, a senha é de quem tem a permissão “Relatórios”.",
         ],
         dica: "Quem autoriza digita a própria senha na hora. Não passe a sua senha para a equipe: cada autorização fica registrada.",
       },

@@ -366,10 +366,27 @@ describe("manuais da parte 2, o que a revisão achou (ajuste 1 da rodada 228)", 
     const hook = lerDoSrc("app", "hooks", "useSidebar.js");
     expect(hook).toContain("Este é o seu usuário. Um gerente ou o administrador digita o usuário e a senha dele.");
     expect(hook).not.toContain("Peça a outro gerente");
-    expect(lerDoSrc("components", "desktop", "sidebar", "ModalSenhaRelatorio.jsx")).toContain("Outro gerente ou o administrador digita o usuário e a senha dele.");
+    expect(lerDoSrc("components", "desktop", "sidebar", "ModalSenhaRelatorio.jsx")).toContain("Outro gerente ou o administrador, com a permissão Relatórios, digita o usuário e a senha dele.");
     const secao = textoDaSecao("relatorios-abrir-o-relatorio", "Abrir o Relatório");
     expect(secao).toMatch(/Gerente[^.]*“Relatórios” desligad[^.]*própria senha/);
     expect(citacoes(secao)).toContain("Este é o seu usuário");
+  });
+
+  // Rodada 312 (decisão do dono, 2026-12-26): só quem tem a permissão Relatórios
+  // libera o Relatório pelo cadeado. Ser gerente ou administrador ativo não basta
+  // mais, e a janela diz quando a senha está certa mas falta a permissão.
+  it("o cadeado só abre com a senha de quem tem a permissão Relatórios, e o manual diz", () => {
+    const recusa = "Esta pessoa não tem a permissão Relatórios";
+    expect(lerDoSrc("app", "hooks", "useSidebar.js")).toContain(`${recusa}. Peça a quem tem, ou ao administrador.`);
+    expect(lerDoSrc("components", "desktop", "sidebar", "ModalSenhaRelatorio.jsx")).toContain("Um gerente ou administrador com a permissão Relatórios digita o usuário e a senha dele.");
+    for (const [id, titulo] of [["relatorios-abrir-o-relatorio", "Abrir o Relatório"], ["equipe-o-que-cada-cargo-ve", "Caixa"]]) {
+      expect(textoDaSecao(id, titulo), `${id}, ${titulo}`).toMatch(/gerente ou administrador com a permissão “Relatórios” digita o usuário e a senha dele/);
+    }
+    const abrir = textoDaSecao("relatorios-abrir-o-relatorio", "Abrir o Relatório");
+    expect(citacoes(abrir)).toContain(recusa);
+    expect(abrir).toMatch(/senha certa de quem não tem a permissão “Relatórios” não abre/);
+    const quando = artigo("equipe-senha-de-gerente").secoes.find((x) => x.titulo === "Quando o sistema pede");
+    expect(quando.passos.find((p) => /Relatório pelo cadeado/.test(p))).toMatch(/quem tem a permissão “Relatórios”/);
   });
 
   it("o artigo que manda a uma dessas seções diz a permissão que ela pede", () => {

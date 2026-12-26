@@ -36,6 +36,7 @@ vi.mock("@/lib/supabase", () => ({
 import {
   verificarSenhaAdmin,
   verificarSenhaUsuario,
+  verificarSenhaDoRelatorio,
   criarAuthUsuario,
   atualizarSenhaAuth,
   deletarAuthUsuario,
@@ -185,6 +186,52 @@ describe("verificarSenhaUsuario", () => {
       ok: false,
       erro: MSG_INDISPONIVEL,
     });
+  });
+});
+
+// Rodada 312: o cadeado do Relatório confere pela verificar_senha_relatorio
+// (20270425), que também exige a permissão Relatórios de quem digita a senha.
+describe("verificarSenhaDoRelatorio", () => {
+  it("manda o usuário e a senha à função do cadeado, e libera só com 'liberado'", async () => {
+    mockRpc.mockResolvedValue({ data: "liberado", error: null });
+
+    expect(await verificarSenhaDoRelatorio("gerente1", "1234")).toEqual({ ok: true, semPermissao: false, erro: null });
+    expect(mockRpc).toHaveBeenCalledWith("verificar_senha_relatorio", { p_usuario: "gerente1", p_senha: "1234" });
+  });
+
+  it("a senha certa sem a permissão Relatórios não libera, e diz que é a permissão", async () => {
+    mockRpc.mockResolvedValue({ data: "sem_permissao", error: null });
+
+    expect(await verificarSenhaDoRelatorio("gerente1", "1234")).toEqual({ ok: false, semPermissao: true, erro: null });
+  });
+
+  it("senha incorreta, e qualquer outra resposta, é recusa sem erro (falha fechado)", async () => {
+    for (const data of ["senha_incorreta", true, null, "LIBERADO", ""]) {
+      mockRpc.mockResolvedValue({ data, error: null });
+      expect(await verificarSenhaDoRelatorio("gerente1", "1234"), String(data)).toEqual({ ok: false, semPermissao: false, erro: null });
+    }
+  });
+
+  it("o bloqueio por tentativas chega à tela com o texto do aviso", async () => {
+    mockRpc.mockResolvedValue({ data: null, error: { message: MSG_RATE_LIMIT } });
+
+    expect(await verificarSenhaDoRelatorio("gerente1", "1234")).toEqual({ ok: false, semPermissao: false, erro: MSG_RATE_LIMIT });
+  });
+
+  it("a função que ainda não existe no banco não libera e não mostra texto técnico", async () => {
+    mockRpc.mockResolvedValue({ data: null, error: { code: "PGRST202", message: "Could not find the function public.verificar_senha_relatorio" } });
+
+    expect(await verificarSenhaDoRelatorio("gerente1", "1234")).toEqual({ ok: false, semPermissao: false, erro: MSG_INDISPONIVEL });
+  });
+
+  it("sem internet diz que é falta de internet, e a RPC que rejeita recusa em vez de estourar", async () => {
+    porOffline();
+    mockRpc.mockResolvedValue({ data: null, error: { message: "Failed to fetch" } });
+    expect(await verificarSenhaDoRelatorio("gerente1", "1234")).toEqual({ ok: false, semPermissao: false, erro: MSG_SEM_REDE });
+    delete window.navigator.onLine;
+
+    mockRpc.mockRejectedValue(new Error("socket hang up"));
+    expect(await verificarSenhaDoRelatorio("gerente1", "1234")).toEqual({ ok: false, semPermissao: false, erro: MSG_INDISPONIVEL });
   });
 });
 
