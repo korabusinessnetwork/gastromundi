@@ -4,6 +4,7 @@
 
 import { supabase } from "@/lib/supabase";
 import { conferirGravacao } from "./gravacaoConferida";
+import { CHAVE_DO_CADASTRO, colunaDaChaveFalta } from "@/features/cardapio/regras/cadastroSemResposta";
 
 /**
  * Todos os produtos, desabilitados inclusive: o desabilitado precisa continuar
@@ -15,8 +16,40 @@ export function listarProdutos() {
   return supabase.from("products").select("*").order("id");
 }
 
-export function criarProduto(campos) {
+// Rodada 336: o banco desta aba ainda não tem a coluna da chave da tentativa (a
+// migration 20270514 não foi aplicada quando a aba tentou). Fica lembrado até a aba
+// recarregar: daí em diante, o cadastro vai sem a chave, numa gravação só.
+let bancoSemAChave = false;
+
+/**
+ * Se a chave da tentativa vai ao banco junto com o cadastro. Falso depois de o banco
+ * recusar a coluna (rodada 336): quem guarda a tentativa sem resposta a guarda sem a
+ * chave, e a procura recua para o nome.
+ */
+export function chaveDoCadastroVaiAoBanco() {
+  return !bancoSemAChave;
+}
+
+function inserirProduto(campos) {
   return supabase.from("products").insert(campos).select().single();
+}
+
+/**
+ * Cadastra o produto. Com a chave da tentativa (`chave_do_cadastro`, rodada 336), o
+ * banco recusa a mesma tentativa gravada de novo (23505), e o erro volta como veio.
+ * Sem a coluna no banco (PGRST204 ou 42703: nada foi gravado), o mesmo cadastro vai de
+ * novo sem a chave, e a aba passa a cadastrar sem ela. Nenhuma outra falha manda de
+ * novo: a falta de resposta pode ter gravado.
+ */
+export async function criarProduto(campos) {
+  const comChave = campos?.[CHAVE_DO_CADASTRO] != null;
+  if (!comChave) return inserirProduto(campos);
+  const { [CHAVE_DO_CADASTRO]: _chave, ...semAChave } = campos;
+  if (bancoSemAChave) return inserirProduto(semAChave);
+  const resposta = await inserirProduto(campos);
+  if (!colunaDaChaveFalta(resposta?.error)) return resposta;
+  bancoSemAChave = true;
+  return inserirProduto(semAChave);
 }
 
 export function atualizarProduto(id, campos) {

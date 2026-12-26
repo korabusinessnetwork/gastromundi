@@ -360,6 +360,107 @@ describe("ModalProduto do Delivery, o Salvar seguinte a um cadastro sem resposta
   });
 });
 
+// Rodada 336 (TD093): o cadastro leva a chave da tentativa (products.chave_do_cadastro,
+// migration 20270514), e o Salvar seguinte a um cadastro sem resposta procura o produto
+// pela chave, e não pelo nome. Antes, o produto igual (mesmo nome, categoria e preço)
+// cadastrado por outro aparelho no mesmo intervalo era tomado pelo da tentativa, e a
+// camada do delivery dele era regravada. A lista relida sem a coluna (o banco antes da
+// migration) continua na procura pelo nome, nos testes do bloco de cima.
+describe("ModalProduto do Delivery, o cadastro sem resposta achado pela chave (rodada 336)", () => {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const JA_GRAVADO = {
+    code: "23505",
+    message: 'duplicate key value violates unique constraint "products_chave_do_cadastro_unica"',
+    details: "Key (tenant_id, chave_do_cadastro)=(a, b) already exists.",
+  };
+  let releituras;
+  function abrirNovoComCatalogo(leituras) {
+    props = {
+      isAdmin: true, ehAddon: false, carregando: false, itens: [], faltamImportar: [], linhas: [],
+      tenant: { id: "t1", slug: "loja" }, currentUser: GERENTE, vitrine: null, recarregarVitrine: vi.fn(),
+      addProduct: vi.fn(), updateProduct: vi.fn(() => Promise.resolve({ error: null })),
+      aviso: vi.fn(), recarregar: vi.fn(() => Promise.resolve()),
+    };
+    releituras = vi.fn();
+    function Tela() {
+      const [products, setProducts] = useState([]);
+      const recarregarProdutos = async () => {
+        releituras();
+        const leitura = leituras.shift() ?? {};
+        if (leitura.error) return { error: leitura.error };
+        if (leitura.lista) setProducts(leitura.lista());
+        return { error: null };
+      };
+      return <AbaCardapio {...props} products={products} recarregarProdutos={recarregarProdutos} />;
+    }
+    render(<Tela />);
+    fireEvent.click(screen.getAllByRole("button", { name: /Novo produto/ })[0]);
+    fireEvent.change(screen.getByPlaceholderText("Ex: X-Salada"), { target: { value: "X-Bacon" } });
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "32" } });
+  }
+  const chaveDaTentativa = (n = 0) => props.addProduct.mock.calls[n][0].chave_do_cadastro;
+
+  it("o produto igual cadastrado por outro aparelho não é tomado: a camada do delivery dele não é regravada, e o Salvar manda o cadastro com a mesma chave", async () => {
+    const DO_OUTRO = { id: 50, name: "X-BACON", price: 32, category: "Delivery", chave_do_cadastro: "6f1c2b9e-0000-4000-8000-0000000000aa" };
+    abrirNovoComCatalogo([{ lista: () => [DO_OUTRO] }]);
+    props.addProduct
+      .mockResolvedValueOnce({ data: null, error: SEM_REDE })
+      .mockResolvedValueOnce({ data: { id: 99 }, error: null });
+    await salvar();
+    await salvar();
+
+    expect(props.addProduct).toHaveBeenCalledTimes(2);
+    expect(chaveDaTentativa(0)).toMatch(UUID);
+    expect(chaveDaTentativa(1)).toBe(chaveDaTentativa(0));
+    expect(props.updateProduct).not.toHaveBeenCalled();
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledTimes(1);
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 99 }));
+  });
+
+  it("acha pela chave o produto da tentativa, mesmo com o do outro aparelho antes dele e com o nome dele trocado no intervalo, e termina o mesmo produto", async () => {
+    const DO_OUTRO = { id: 50, name: "X-BACON", price: 32, category: "Delivery", chave_do_cadastro: "6f1c2b9e-0000-4000-8000-0000000000aa" };
+    const leituras = [];
+    abrirNovoComCatalogo(leituras);
+    props.addProduct.mockResolvedValue({ data: null, error: SEM_REDE });
+    await salvar();
+    leituras.push({ lista: () => [DO_OUTRO, { id: 88, name: "X-BACON ESPECIAL", price: 32, category: "Delivery", chave_do_cadastro: chaveDaTentativa(0) }] });
+
+    await salvar();
+
+    expect(props.addProduct).toHaveBeenCalledTimes(1);
+    expect(releituras).toHaveBeenCalled();
+    // O nome da janela vai para o produto da tentativa, como no produto achado pelo nome.
+    expect(props.updateProduct).toHaveBeenCalledWith(88, { name: "X-BACON", price: 32, category: "Delivery" });
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledTimes(1);
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 88 }));
+  });
+
+  it("a chave repetida (o banco gravou a tentativa depois da releitura): diz que já estava gravado, não cadastra outro, e o Salvar seguinte termina o mesmo produto", async () => {
+    const leituras = [{ lista: () => [] }];
+    abrirNovoComCatalogo(leituras);
+    props.addProduct
+      .mockResolvedValueOnce({ data: null, error: SEM_REDE })
+      .mockResolvedValueOnce({ data: null, error: JA_GRAVADO })
+      .mockResolvedValueOnce({ data: { id: 99 }, error: null });
+    await salvar();
+    await salvar();
+
+    expect(props.addProduct).toHaveBeenCalledTimes(2);
+    expect(chaveDaTentativa(1)).toBe(chaveDaTentativa(0));
+    expect(screen.getByText("O cadastro deste produto já tinha sido gravado. Toque em Salvar de novo: o Salvar termina o mesmo produto, sem repetir.")).toBeInTheDocument();
+    expect(textoDaJanela()).not.toMatch(/Nada foi gravado|duplicate/);
+    expect(dados.salvarProdutoDelivery).not.toHaveBeenCalled();
+
+    leituras.push({ lista: () => [{ id: 88, name: "X-BACON", price: 32, category: "Delivery", chave_do_cadastro: chaveDaTentativa(0) }] });
+    await salvar();
+
+    expect(props.addProduct).toHaveBeenCalledTimes(2);
+    expect(props.updateProduct).not.toHaveBeenCalled();
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledTimes(1);
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 88 }));
+  });
+});
+
 // Ajuste 3 da integração das rodadas 298 a 300, ponto 7, na edição: a foto que
 // falhava saía antes da camada do delivery, e a descrição ficava sem gravar; e,
 // no integrado, a foto já enviada (o arquivo do produto trocado no mesmo lugar)

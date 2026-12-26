@@ -22,6 +22,14 @@ vi.mock("@/context/AppContext", async () => {
   return { ...ganchosDoMock, AppProvider: ({ children }) => children };
 });
 
+// Rodada 336: a tela pergunta à camada de dados se a chave da tentativa foi ao banco
+// (o banco antes da migration 20270514 não tem a coluna, e o cadastro vai sem ela).
+const banco = vi.hoisted(() => ({ chaveVai: true }));
+vi.mock("@/features/cardapio/dados/produtos", async (original) => ({
+  ...(await original()),
+  chaveDoCadastroVaiAoBanco: () => banco.chaveVai,
+}));
+
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
 import NovosProdutosInline from "./NovosProdutosInline";
 
@@ -52,6 +60,7 @@ const botaoCriar = () => screen.getByRole("button", { name: /^Cadastrar/ });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  banco.chaveVai = true;
 });
 
 describe("NovosProdutosInline — o caminho feliz", () => {
@@ -284,7 +293,7 @@ describe("NovosProdutosInline, sem resposta do banco (ajustes 2 e 3 da integraç
     await userEvent.click(botaoCriar());
 
     expect(await screen.findByText(
-      "Sem internet, não deu para saber se o cadastro foi gravado. Quando a internet voltar, toque em Cadastrar: se ele já foi gravado, entra no grupo sem repetir. Se cancelar, procure o nome na busca do grupo antes de cadastrar de novo.",
+      "Sem internet, não deu para saber se o cadastro foi gravado. Quando a internet voltar, toque em Cadastrar: se ele já foi gravado, entra no grupo sem repetir, com o nome e o preço que estiverem na linha. Se cancelar, procure o nome na busca do grupo antes de cadastrar de novo.",
     )).toBeInTheDocument();
     expect(screen.queryByText(/Não deu para cadastrar/)).toBeNull();
     await waitFor(() => expect(recarregarProdutos).toHaveBeenCalledTimes(1));
@@ -300,7 +309,7 @@ describe("NovosProdutosInline, sem resposta do banco (ajustes 2 e 3 da integraç
     await userEvent.type(precos()[1], "8");
     await userEvent.click(botaoCriar());
 
-    expect(await screen.findByText(/^Sem internet, não deu para saber se os 2 cadastros foram gravados\. Quando a internet voltar, toque em Cadastrar: o que já foi gravado entra no grupo sem repetir\./)).toBeInTheDocument();
+    expect(await screen.findByText(/^Sem internet, não deu para saber se os 2 cadastros foram gravados\. Quando a internet voltar, toque em Cadastrar: o que já foi gravado entra no grupo sem repetir, com o nome e o preço que estiverem nas linhas\./)).toBeInTheDocument();
   });
 
   it("se a releitura também falha, a lista é relida quando a internet volta, até uma leitura dar certo", async () => {
@@ -326,7 +335,7 @@ describe("NovosProdutosInline, sem resposta do banco (ajustes 2 e 3 da integraç
     await userEvent.click(botaoCriar());
 
     expect(await screen.findByText(
-      "Sem internet, não deu para saber se o cadastro foi gravado. Quando a internet voltar, toque em Cadastrar: se ele já foi gravado, entra no grupo sem repetir. Não cancele antes: o que entra como Insumo não aparece na busca do grupo, só no Cadastro de Produtos.",
+      "Sem internet, não deu para saber se o cadastro foi gravado. Quando a internet voltar, toque em Cadastrar: se ele já foi gravado, entra no grupo sem repetir, com o nome que estiver na linha. Não cancele antes: o que entra como Insumo não aparece na busca do grupo, só no Cadastro de Produtos.",
     )).toBeInTheDocument();
   });
 
@@ -1194,5 +1203,234 @@ describe("NovosProdutosInline, o preço grande demais (ajuste 5 da integração 
 
     expect(screen.queryByText(/grande demais/)).toBeNull();
     expect(botaoCriar()).toBeEnabled();
+  });
+});
+
+// Rodada 336 (TD093): cada linha manda junto com o cadastro uma chave da tentativa
+// (products.chave_do_cadastro, migration 20270514), a mesma em toda tentativa da mesma
+// linha, e a procura depois da falta de resposta é pela chave. Antes, o produto igual
+// (mesmo nome, categoria e preço) cadastrado por outro aparelho no mesmo intervalo
+// entrava no grupo no lugar do da tentativa. A lista relida sem a coluna (o banco antes
+// da migration) continua na procura pelo nome, nos testes dos blocos de cima, cujas
+// listas não trazem a coluna.
+// Também aqui, os resíduos do ajuste 6 da integração da rodada 300 que a chave resolve:
+// o candidato sem linha e sem produto que segurava o Cadastrar das outras linhas, e o
+// ajuste recusado que passava a chave da linha da tentativa para a linha escrita de
+// novo (P1).
+describe("NovosProdutosInline, o cadastro sem resposta achado pela chave (rodada 336, TD093)", () => {
+  const SEM_INTERNET = { message: "TypeError: Failed to fetch" };
+  const JA_GRAVADO = {
+    code: "23505",
+    message: 'duplicate key value violates unique constraint "products_chave_do_cadastro_unica"',
+    details: "Key (tenant_id, chave_do_cadastro)=(a, b) already exists.",
+  };
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const PICANTE = { id: "p1", name: "Molho picante", price: 4, category: "Molhos", chave_do_cadastro: null };
+  const DO_OUTRO = { id: "p8", name: "Coca lata", price: 8, category: "Bebidas", chave_do_cadastro: "6f1c2b9e-0000-4000-8000-0000000000aa" };
+  let recarregarProdutos;
+  let updateProduct;
+  let products;
+  // Cada leitura é { error } ou { lista: () => [...] }: a lista é montada na hora da
+  // leitura, para levar a chave que a tela mandou. `respostas`: o que cada cadastro
+  // responde, na ordem; depois delas, um produto novo (n21).
+  const montarComChave = (leituras, { nomeInicial, respostas = [SEM_INTERNET] } = {}) => {
+    montar({ nomeInicial });
+    products = [PICANTE];
+    updateProduct = vi.fn(async () => ({ error: null }));
+    recarregarProdutos = vi.fn(async () => {
+      const leitura = leituras.shift() ?? { error: null };
+      if (leitura.error) return { error: leitura.error };
+      if (leitura.lista) products = leitura.lista();
+      setAppMock({ addProduct, updateProduct, recarregarProdutos, products });
+      return { error: null };
+    });
+    setAppMock({ addProduct, updateProduct, recarregarProdutos, products });
+    const fila = [...respostas];
+    addProduct.mockImplementation(async ({ name, category, price, chave_do_cadastro }) => {
+      const falha = fila.shift();
+      if (falha) return { data: null, error: falha };
+      return { data: { id: "n21", name, category, price, chave_do_cadastro }, error: null };
+    });
+  };
+  const chave = (n = 0) => addProduct.mock.calls[n][0].chave_do_cadastro;
+  const daTentativa = (extra = {}) => ({ id: "p7", name: "Coca lata", price: 8, category: "Bebidas", chave_do_cadastro: chave(0), ...extra });
+  const desligarAvulso = () => userEvent.click(screen.getByRole("checkbox", { name: /Vender também avulso/i }));
+  const tirarLinha = (i = 0) => userEvent.click(screen.getAllByRole("button", { name: "Tirar esta linha" })[i]);
+  const umInstante = () => new Promise((ok) => { setTimeout(ok, 20); });
+  const semResposta = async () => {
+    await userEvent.click(botaoCriar());
+    await screen.findByText(/^Sem internet, não deu para saber/);
+    await waitFor(() => expect(recarregarProdutos).toHaveBeenCalledTimes(1));
+    await umInstante();
+  };
+  const fora = (nome) => new RegExp(`^“${nome}” já tinha sido gravado e ficou fora do grupo`);
+
+  it("o produto igual cadastrado por outro aparelho no mesmo intervalo não entra no grupo: o Cadastrar seguinte manda a mesma chave e cadastra o da tentativa", async () => {
+    montarComChave([{ lista: () => [PICANTE, DO_OUTRO] }, { lista: () => [PICANTE, DO_OUTRO] }], { nomeInicial: "Coca lata" });
+    await userEvent.type(precos()[0], "8");
+    await semResposta();
+
+    // A releitura logo depois da falta de resposta acha só o do outro aparelho.
+    expect(criados).not.toHaveBeenCalled();
+    expect(cancelou).not.toHaveBeenCalled();
+
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["n21"]);
+    expect(addProduct).toHaveBeenCalledTimes(2);
+    expect(chave(0)).toMatch(UUID);
+    expect(chave(1)).toBe(chave(0));
+    expect(updateProduct).not.toHaveBeenCalled();
+    expect(cancelou).toHaveBeenCalledTimes(1);
+  });
+
+  it("o da tentativa é achado pela chave, mesmo com o do outro aparelho antes dele na lista, e entra no grupo na releitura", async () => {
+    montarComChave([{ lista: () => [PICANTE, DO_OUTRO, daTentativa()] }], { nomeInicial: "Coca lata" });
+    await userEvent.type(precos()[0], "8");
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["p7"]);
+    expect(addProduct).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(cancelou).toHaveBeenCalledTimes(1));
+  });
+
+  it("a chave repetida (o banco gravou a tentativa depois da releitura) não vira um segundo cadastro nem a frase de falha: a releitura seguinte acha o da tentativa e o põe no grupo", async () => {
+    montarComChave(
+      [{ lista: () => [PICANTE] }, { lista: () => [PICANTE] }, { lista: () => [PICANTE, daTentativa()] }],
+      { nomeInicial: "Coca lata", respostas: [SEM_INTERNET, JA_GRAVADO] },
+    );
+    await userEvent.type(precos()[0], "8");
+    await semResposta();
+    expect(criados).not.toHaveBeenCalled();
+
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["p7"]);
+    expect(addProduct).toHaveBeenCalledTimes(2);
+    expect(chave(1)).toBe(chave(0));
+    expect(screen.queryByText(/Não deu para cadastrar/)).toBeNull();
+    await waitFor(() => expect(cancelou).toHaveBeenCalledTimes(1));
+  });
+
+  it("o cadastro que foi sem a chave (o banco ainda sem a coluna na hora) é procurado pelo nome, mesmo com a lista relida já trazendo a coluna", async () => {
+    banco.chaveVai = false;
+    const GRAVADO_SEM_CHAVE = { id: "p9", name: "Coca lata", price: 8, category: "Bebidas", chave_do_cadastro: null };
+    montarComChave([{ lista: () => [PICANTE, GRAVADO_SEM_CHAVE] }], { nomeInicial: "Coca lata" });
+    await userEvent.type(precos()[0], "8");
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["p9"]);
+    expect(addProduct).toHaveBeenCalledTimes(1);
+  });
+
+  // O resíduo do candidato sem linha e sem produto (ajuste 5 da integração da rodada
+  // 300, refeito no ajuste 6): a releitura que falhava no Cadastrar segurava todas as
+  // linhas por causa de um produto que a pessoa não vê no painel, e a frase falava dele.
+  it("o Insumo sem resposta com a linha tirada não segura o Cadastrar das outras linhas quando a releitura falha sem internet: a linha nova vai, e a frase é a dela", async () => {
+    montarComChave([{ error: SEM_INTERNET }, { error: SEM_INTERNET }, { error: SEM_INTERNET }], {
+      nomeInicial: "Maionese verde", respostas: [SEM_INTERNET, SEM_INTERNET],
+    });
+    await desligarAvulso();
+    await semResposta();
+    await tirarLinha();
+    await userEvent.type(nomes()[0], "Ketchup");
+
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(addProduct).toHaveBeenCalledTimes(2));
+    expect(addProduct.mock.calls[1][0]).toMatchObject({ name: "Ketchup", category: "Insumo" });
+    expect(chave(1)).toMatch(UUID);
+    expect(chave(1)).not.toBe(chave(0));
+    expect(await screen.findByText(
+      "Sem internet, não deu para saber se o cadastro foi gravado. Quando a internet voltar, toque em Cadastrar: se ele já foi gravado, entra no grupo sem repetir, com o nome que estiver na linha. Não cancele antes: o que entra como Insumo não aparece na busca do grupo, só no Cadastro de Produtos.",
+    )).toBeInTheDocument();
+    expect(screen.queryByText(/Ainda sem internet/)).toBeNull();
+    expect(nomes()).toHaveLength(1);
+    expect(nomes()[0]).toHaveValue("Ketchup");
+  });
+
+  it("com a releitura falhando por outro motivo, a linha nova é cadastrada e entra no grupo, e o painel fecha sem falar do que não se vê", async () => {
+    montarComChave([{ error: SEM_INTERNET }, { error: { code: "XX000", message: "erro interno" } }], { nomeInicial: "Maionese verde" });
+    await desligarAvulso();
+    await semResposta();
+    await tirarLinha();
+    await userEvent.type(nomes()[0], "Ketchup");
+
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["n21"]);
+    expect(addProduct).toHaveBeenCalledTimes(2);
+    expect(cancelou).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Não deu para conferir/)).toBeNull();
+  });
+
+  it("a releitura que falha continua segurando a linha escrita de novo com o nome do sem resposta: sem ela, não dá para saber", async () => {
+    montarComChave([{ error: SEM_INTERNET }, { error: SEM_INTERNET }], { nomeInicial: "Maionese verde" });
+    await desligarAvulso();
+    await semResposta();
+    await tirarLinha();
+    await userEvent.type(nomes()[0], "Maionese verde");
+
+    await userEvent.click(botaoCriar());
+
+    expect(await screen.findByText(/^Ainda sem internet\. Sem internet, não deu para saber se o cadastro foi gravado\./)).toBeInTheDocument();
+    expect(addProduct).toHaveBeenCalledTimes(1);
+    expect(criados).not.toHaveBeenCalled();
+  });
+
+  // Resíduo P1 do ajuste 6 da integração da rodada 300.
+  it("P1: o ajuste recusado na linha escrita de novo não a faz a linha do produto: com outro nome, ela é cadastrada, e o gravado não é renomeado e fica fora do grupo com a frase", async () => {
+    montarComChave([{ error: SEM_INTERNET }, { lista: () => [PICANTE, daTentativa({ name: "Coca" })] }], { nomeInicial: "Coca" });
+    await userEvent.type(precos()[0], "8");
+    await semResposta();
+    await tirarLinha();
+    await userEvent.type(nomes()[0], "Coca");
+    await userEvent.type(precos()[0], "9");
+    updateProduct.mockImplementationOnce(async () => ({ error: SEM_INTERNET }));
+
+    await userEvent.click(botaoCriar());
+
+    expect(await screen.findByText("O produto já estava cadastrado, mas não deu para salvar a mudança nele. Tente de novo.")).toBeInTheDocument();
+    expect(updateProduct).toHaveBeenCalledWith("p7", { price: 9 });
+    expect(nomes()).toHaveLength(1);
+    expect(nomes()[0]).toHaveValue("Coca");
+
+    await userEvent.clear(nomes()[0]);
+    await userEvent.type(nomes()[0], "Cocada");
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(updateProduct).toHaveBeenCalledTimes(1);
+    expect(addProduct).toHaveBeenCalledTimes(2);
+    expect(addProduct.mock.calls[1][0]).toMatchObject({ name: "Cocada", price: 9, category: "Bebidas" });
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["n21"]);
+    expect(cancelou).not.toHaveBeenCalled();
+    expect(screen.getByText(fora("Coca"))).toBeInTheDocument();
+  });
+
+  it("depois do ajuste recusado na linha escrita de novo, o Cadastrar com o mesmo nome tenta o ajuste de novo e põe o gravado no grupo, sem cadastrar outro", async () => {
+    montarComChave([{ error: SEM_INTERNET }, { lista: () => [PICANTE, daTentativa({ name: "Coca" })] }], { nomeInicial: "Coca" });
+    await userEvent.type(precos()[0], "8");
+    await semResposta();
+    await tirarLinha();
+    await userEvent.type(nomes()[0], "Coca");
+    await userEvent.type(precos()[0], "9");
+    updateProduct.mockImplementationOnce(async () => ({ error: SEM_INTERNET }));
+    await userEvent.click(botaoCriar());
+    await screen.findByText("O produto já estava cadastrado, mas não deu para salvar a mudança nele. Tente de novo.");
+
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(updateProduct).toHaveBeenCalledTimes(2);
+    expect(updateProduct).toHaveBeenLastCalledWith("p7", { price: 9 });
+    expect(addProduct).toHaveBeenCalledTimes(1);
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["p7"]);
+    expect(cancelou).toHaveBeenCalledTimes(1);
   });
 });

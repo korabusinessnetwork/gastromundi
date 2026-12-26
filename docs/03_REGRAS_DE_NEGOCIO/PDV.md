@@ -550,7 +550,14 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   produto ou o combo que está sendo montado: a linha fica, a tela guarda quais produtos estavam na lista deste aparelho
   antes do cadastro, e a lista é relida na hora (ou quando a internet volta). Se a lista relida tem um produto que não
   estava nela antes, com o mesmo nome, a mesma categoria e o mesmo preço tentados, ele é o cadastro que ficou sem
-  resposta: entra no grupo e a linha sai, sem cadastrar de novo. Essa conferência vale também para o que entra como
+  resposta: entra no grupo e a linha sai, sem cadastrar de novo. Desde a rodada 336 (TD093, migration 20270514), cada
+  linha manda junto com o cadastro uma chave da tentativa (`chave_do_cadastro`), a mesma em toda tentativa da linha, e
+  o produto sem resposta é achado pela chave, e não pelo nome: o produto igual cadastrado por outro aparelho no mesmo
+  intervalo não entra no grupo no lugar dele. A linha cujo produto a lista relida não tem é cadastrada de novo com a
+  mesma chave; se o banco terminou de gravar a primeira tentativa depois da releitura, ele recusa a repetida, e a
+  releitura seguinte acha o produto pela chave e o põe no grupo, sem cadastrar outro. Sem a coluna no banco (antes da
+  migration), o cadastro vai sem a chave, e a procura é a pelo nome descrita aqui
+  (`specs/produto-cadastrado-sem-resposta-pelo-id.md`). Essa conferência vale também para o que entra como
   Insumo ("Vender também avulso" desligado), que a busca do grupo não mostra. O preço vale só para o produto de
   cardápio (o Insumo não tem preço de venda, e o que ficou no campo escondido não conta): ele vai para o banco com duas
   casas, arredondado como o banco grava (meio para longe do zero: 1,005 vira 1,01), e é esse o preço tentado; o preço
@@ -559,9 +566,13 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   R$ 9.999.999.999,99. Confira o preço digitado." (ajuste 5 da integração; antes o banco recusava e a frase mandava
   tentar de novo). Sem a lista relida, a tela diz "Sem internet,
   não deu para saber se o cadastro foi gravado. Quando a internet voltar, toque em Cadastrar: se ele já foi gravado,
-  entra no grupo sem repetir." e, no produto de cardápio, "Se cancelar, procure o nome na busca do grupo antes de
+  entra no grupo sem repetir, com o nome e o preço que estiverem na linha." (no Insumo, "com o nome que estiver na
+  linha."; desde a rodada 336, porque o Cadastrar grava no produto já gravado o que estiver na linha) e, no produto de
+  cardápio, "Se cancelar, procure o nome na busca do grupo antes de
   cadastrar de novo."; no Insumo, "Não cancele antes: o que entra como Insumo não aparece na busca do grupo, só no
-  Cadastro de Produtos." O "Cadastrar" seguinte relê a lista antes de cadastrar, e sem ela não cadastra nada: sem
+  Cadastro de Produtos." O "Cadastrar" seguinte relê a lista antes de cadastrar, e sem ela não cadastra nada enquanto o
+  painel tiver a linha da tentativa (ou uma escrita de novo com o mesmo nome); desde a rodada 336, o produto cuja linha
+  foi tirada não segura as outras linhas nem aparece na frase, e é esquecido quando o painel fecha, como no Cancelar:
   internet, a frase começa com "Ainda sem internet."; com a releitura recusada, diz "Não deu para conferir se o
   cadastro foi gravado." e a frase da recusa (do acesso ou da mensalidade); com outra falha, "Toque em Cadastrar de
   novo." O que a pessoa fez com a linha entre as tentativas vale (segundo ajuste da revisão da rodada 300): o nome
@@ -581,10 +592,11 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   linha como um produto novo e não mexe no gravado, que fica fora do grupo, com a frase de onde ele está (depois da
   releitura, a frase volta assim que o nome muda; antes dela, a tela não diz nada do gravado até o "Cadastrar", e a
   frase aparece depois dele). Renomear calado um produto já gravado seria pior do que o produto repetido que a tela
-  anuncia; resolver de vez é o banco dizer quem cadastrou (TD093). A exceção, que já existia antes, é o "Cadastrar"
-  que acha o produto e não consegue salvar a mudança nele ("O produto já estava cadastrado, mas não deu para salvar a
-  mudança nele. Tente de novo."): dali em diante a linha passa a ser a do produto, e o nome mudado nela é gravado no
-  produto, para o toque seguinte não cadastrar um repetido. Na própria linha da tentativa, o nome mudado também vai
+  anuncia. O "Cadastrar" que acha o produto e não consegue salvar a mudança nele ("O produto já estava cadastrado, mas
+  não deu para salvar a mudança nele. Tente de novo.") deixa a linha no painel, ligada ao produto pelo nome como antes;
+  até a rodada 336 a linha escrita de novo passava a ser a do produto, e o nome mudado nela depois renomeava o produto
+  calado (resíduo P1, `specs/produto-cadastrado-sem-resposta-pelo-id.md`). Agora, com o mesmo nome, o toque seguinte
+  tenta a mudança de novo; com outro nome, é outro produto, e o gravado fica fora do grupo com a frase de onde ele está. Na própria linha da tentativa, o nome mudado também vai
   para o produto no "Cadastrar" (a pessoa corrigiu a linha dele), e o nome com espaço no fim ("Coca " a caminho de
   "Coca zero") espera o toque, sem entrar no grupo sozinho na releitura. Desde o ajuste 5 da integração, o produto que já entrou no grupo não entra de novo nem serve
   a outra linha, e a linha tirada cujo produto a releitura não achou não segura o painel aberto.
@@ -593,7 +605,8 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   entrar no grupo, sem repetir."). "Antes" é a lista que este aparelho
   tinha, e não o banco: os produtos não chegam em tempo real, e um produto de mesmo nome, categoria e preço que outro
   aparelho cadastre enquanto este está sem resposta seria tomado pelo da tentativa (resíduo,
-  `specs/acesso-mudado-com-frase-clara.md`). Um de outro preço, ou que já estava na lista, não conta.
+  `specs/acesso-mudado-com-frase-clara.md`, resolvido pela chave da tentativa na rodada 336; continua só no banco sem a
+  migration 20270514). Um de outro preço, ou que já estava na lista, não conta.
 - **O número grande demais** (o preço, ou quanto uma unidade vendida gasta do estoque) diz "Não deu para salvar: um
   número é grande demais. Confira o preço e quanto uma unidade vendida gasta do estoque."
 - **Qualquer outro erro do banco** vira "Não deu para salvar. Nada foi gravado, tente de novo."
