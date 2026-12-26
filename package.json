@@ -16,9 +16,9 @@
     "tipos:banco": "node scripts/tipos-banco.mjs"
   },
   "dependencies": {
-    "@sentry/react": "^11.23.0",
-    "@sentry/vite-plugin": "^11.23.0",
-    "@supabase/supabase-js": "^2.119.2",
+    "@sentry/react": "^11.28.0",
+    "@sentry/vite-plugin": "^11.28.0",
+    "@supabase/supabase-js": "^2.120.1",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "leaflet": "^1.9.4",
@@ -27,7 +27,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-icons": "^5.7.0",
-    "react-router-dom": "^7.18.7",
+    "react-router-dom": "^7.18.8",
     "tesseract.js": "^7.0.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
