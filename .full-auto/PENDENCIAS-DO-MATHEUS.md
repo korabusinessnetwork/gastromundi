@@ -3,6 +3,13 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AJ. Cadeado do Relatório só com a permissão Relatórios (rodada 312, decisão 067, 2026-12-26)
+
+1. **Aplicar a `20270425_relatorio_so_quem_tem_a_permissao` antes do merge** (ela só cria uma função que o app de
+   hoje não chama). Conferido só lendo: a produção está como ela espera.
+2. **Mesclar** o PR da rodada e publicar a `jarvas-assistente` com o guia novo das telas.
+3. Pedir para recarregar a página nos caixas: a aba aberta antes do deploy segue a regra antiga até recarregar.
+
 ## AI. O cliente pede pela mesa, dias fechados, preço sugerido e Pix na conta impressa (rodadas 320 a 323, 2026-12-25)
 
 1. **[feito em 2026-12-26, PR #346]** **Publicar o app** (PR e merge). Ele funciona igual antes das duas migrations: o que depende delas aparece travado, dizendo que a

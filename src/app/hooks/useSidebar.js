@@ -160,7 +160,7 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
     // conferir a senha: nada é liberado nem anotado. Ajuste 2 (segurança A-03):
     // a frase serve também ao Caixa que digita o próprio login.
     if (username && username === String(currentUser?.username ?? "").trim().toLowerCase()) {
-      setAuthError("Este é o seu usuário. Um gerente ou o administrador digita o usuário e a senha dele.");
+      setAuthError("Este é o seu usuário. Um gerente ou o administrador com a permissão Relatórios digita o usuário e a senha dele.");
       return;
     }
     setAuthLoading(true);

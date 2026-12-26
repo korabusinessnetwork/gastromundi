@@ -1,3 +1,14 @@
+## Rodada 312: só quem tem a permissão Relatórios libera o Relatório para o Caixa, 2026-12-26
+- Decisão do dono (067, item 1). Função nova `verificar_senha_relatorio` (migration 20270425), cópia do ramo com
+  usuário da `verificar_senha_admin` (mesma loja, cadastro ativo, gerente ou admin, mesma tabela de tentativas e mesmo
+  bloqueio), mais a permissão Relatórios efetiva lida do cadastro na hora; responde liberado, sem_permissao ou
+  senha_incorreta, e só revela a falta de permissão a quem acertou a senha; conferência à toa para quem não existe.
+  A `verificar_senha_admin` não muda. O cadeado usa a nova e diz o que falta e a quem pedir.
+- Cenário 196 com 52 conferências; manuais e guia do Jarvas atualizados. Revisão aprovada; segurança sem achado nos
+  focos de skills e burla, um baixo no app (a frase da senha própria), corrigido na integração.
+- Ordem: a migration entra antes do merge (só cria a função; o app novo sem ela não libera ninguém).
+- Verificação com a main junta: ver o commit de registros.
+
 ## Merge das rodadas 320 a 323, migrations 20270501 e 20270502 e Kora Printer 1.8.0 em produção, 2026-12-26
 - Pedido do dono: "Sim" ao PR, à publicação do sistema e do Kora Printer 1.8.0, às consultas só de leitura e às duas migrations.
 - Antes do PR, a main tinha ganhado o PR #340 (303 arquivos). Junção eae1b574: o pedido da mesa passou a caber no "Lançar e sair" do Voltar

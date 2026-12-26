@@ -213,3 +213,20 @@ faria tentar de novo a mesma senha: diz o que falta e a quem pedir.
   ainda cita a `verificar_senha_admin` como a conferência do cadeado. Os dois estavam fora do território.
 - A liberação continua só na memória da aba (rodada 280): a permissão de quem libera é conferida no banco, mas a
   abertura da tela é do app, e o que o Caixa lê é o que a RLS já entrega a ele.
+
+## Integração (2026-12-26)
+- **Segurança A-01 (baixa):** a recusa de quem digita o próprio usuário passou a dizer, como o subtítulo, que quem
+  digita tem a permissão Relatórios: "Este é o seu usuário. Um gerente ou o administrador com a permissão Relatórios
+  digita o usuário e a senha dele." Testes da tela e do manual vistos falhando antes.
+- **Tempo de resposta (menor da revisão):** a conferência à toa para quem não existe usa custo 10 no bcrypt, o do
+  Supabase Auth. A igualdade de tempo só vale quando o hash guardado também tem custo 10; conta criada por SQL com
+  outro custo responde em tempo diferente. Nenhuma prova automática cobre isso (o cenário cria os usuários com custo 6
+  e não mede tempo).
+- **Abas abertas (menor da revisão):** a aba aberta antes do deploy continua com o código antigo, que chama a
+  `verificar_senha_admin`, até recarregar. Nessa janela, o gerente sem Relatórios ainda libera naquela aba. A regra
+  vale na loja inteira depois que as abas recarregarem.
+- **Ordem (menor da revisão):** a migration entra antes do merge na `main`, porque o merge publica o app na hora.
+  Conferido só lendo antes: a `verificar_senha_admin` da produção é a da 20270210 (corpo `44dc2e10`), as tabelas
+  `role_permissions` e `senha_admin_tentativas` e a coluna `users.permissions` existem, e a `verificar_senha_relatorio`
+  ainda não existe.
+- A linha da 20270425 em `rodar.sh` foi para o fim da lista, que agora segue a ordem de entrada na `main`.

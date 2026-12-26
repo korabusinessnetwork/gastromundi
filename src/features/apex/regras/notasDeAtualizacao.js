@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-26",
     titulo: "O cliente pede pela mesa, Pix na conta impressa, preço de venda sugerido e dias em que a loja não abre",
     itens: [
+      { tipo: "melhoria", texto: "O cadeado do Relatório só abre com a senha de um gerente ou do administrador que tenha a permissão Relatórios. Se a senha estiver certa mas a pessoa não tiver a permissão, a janela diz isso e a quem pedir." },
       { tipo: "novo", texto: "O cliente pode pedir pelo celular, na página do QR Code da mesa. Nada vai sozinho para a cozinha: a mesa aparece na Frente de Caixa e no celular dos garçons, e alguém confere e lança na comanda. Vem desligado. Liga em Configurações, Mesas, QR Code na mesa." },
       { tipo: "novo", texto: "A conta impressa pode sair com o QR Code do Pix no valor certo, para o cliente pagar da mesa. Vem desligado e liga em Configurações, Meios de Pagamento, no quadro da chave Pix. Na impressora térmica, precisa do Kora Printer atualizado. Antes de usar com clientes, imprima uma conta e leia com o aplicativo do seu banco." },
       { tipo: "novo", texto: "Preço de venda sugerido: com a ficha técnica completa, o sistema diz quanto cobrar para o custo dos ingredientes caber no máximo da loja. Aparece na Ficha Técnica, no cadastro do produto e na lista de produtos com custo alto do Painel. Nenhum preço muda sozinho." },

@@ -365,7 +365,7 @@ describe("manuais da parte 2, o que a revisão achou (ajuste 1 da rodada 228)", 
   // janela diz ao Gerente, antes de ele digitar, que a senha é de outro gerente.
   it("a senha do cadeado é de outra pessoa: a tela recusa a própria, e o manual diz", () => {
     const hook = lerDoSrc("app", "hooks", "useSidebar.js");
-    expect(hook).toContain("Este é o seu usuário. Um gerente ou o administrador digita o usuário e a senha dele.");
+    expect(hook).toContain("Este é o seu usuário. Um gerente ou o administrador com a permissão Relatórios digita o usuário e a senha dele.");
     expect(hook).not.toContain("Peça a outro gerente");
     expect(lerDoSrc("components", "desktop", "sidebar", "ModalSenhaRelatorio.jsx")).toContain("Outro gerente ou o administrador, com a permissão Relatórios, digita o usuário e a senha dele.");
     const secao = textoDaSecao("relatorios-abrir-o-relatorio", "Abrir o Relatório");

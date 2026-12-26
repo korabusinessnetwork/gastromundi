@@ -516,8 +516,10 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
   // Ajuste 2 da revisão da rodada 280 (segurança A-03): a recusa da senha
   // própria servia só ao Gerente ("Peça a outro gerente"), e quem mais usa o
   // cadeado é o Caixa. A frase serve aos dois cargos, e a janela já diz ao
-  // Gerente, antes de ele digitar, que a senha é de outro gerente.
-  const SENHA_PROPRIA = "Este é o seu usuário. Um gerente ou o administrador digita o usuário e a senha dele.";
+  // Gerente, antes de ele digitar, que a senha é de outro gerente. Integração da
+  // rodada 312 (segurança A-01): a frase também diz que quem digita tem a
+  // permissão Relatórios, como o subtítulo da janela.
+  const SENHA_PROPRIA = "Este é o seu usuário. Um gerente ou o administrador com a permissão Relatórios digita o usuário e a senha dele.";
 
   it("o Caixa que digita o próprio usuário lê uma frase que serve a ele, e a senha nem vai ao banco", async () => {
     encerrarLiberacaoDoRelatorio();
