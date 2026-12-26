@@ -26,6 +26,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "O ranking dos mais vendidos não troca mais de lugar sozinho: entre produtos com a mesma receita, vem primeiro quem vendeu mais unidades, depois pela ordem do nome. Vale no Painel, no Relatório, no celular e nas respostas do Jarvas." },
       { tipo: "interno", texto: "O trabalho de uma sessão passa para a seguinte com um resumo do que foi decidido e aprendido." },
       { tipo: "interno", texto: "Dois testes automáticos do caixa deixaram de falhar de vez em quando. Nada muda na tela." },
+      { tipo: "interno", texto: "Ficou pronta uma cópia de segurança diária do banco, trancada com uma chave que só o dono tem, e o caminho para o sistema funcionar também em outra hospedagem, sem mudar nada para quem usa." },
     ],
   },
   {

@@ -1,0 +1,138 @@
+# Backup diário do banco de produção, de graça, enquanto o Supabase está no
+# plano grátis (que não faz backup nenhum, achado I-01 da revisão de dezembro).
+#
+# Como funciona: todo dia de madrugada o GitHub liga uma máquina, copia o banco
+# com o Supabase CLI (o mesmo roteiro da documentação oficial: papéis, estrutura
+# e dados em três arquivos), tranca a cópia com a CHAVE PÚBLICA do dono e guarda
+# o arquivo trancado como "artifact" da execução por 30 dias.
+#
+# Por que trancar com chave pública: o repositório é público, e qualquer pessoa
+# logada no GitHub consegue baixar os artifacts de um repositório público. O
+# arquivo sai daqui criptografado com `age`, e a chave que abre fica só com o
+# dono, fora do GitHub. Nem quem tiver acesso aos segredos do repositório
+# consegue abrir uma cópia: o GitHub guarda só a chave que tranca.
+#
+# Passo a passo (o que configurar, como testar e como restaurar):
+# docs/05_FLUXOS/backup-do-banco.md
+#
+# Custo: zero. Actions e armazenamento de artifacts são gratuitos em
+# repositório público.
+name: Backup do banco
+
+on:
+  schedule:
+    # 06:17 UTC = 03:17 em Brasília, longe do movimento dos restaurantes.
+    # Minuto quebrado de propósito: o GitHub atrasa os agendamentos da hora cheia.
+    - cron: "17 6 * * *"
+  # Botão "Run workflow" na aba Actions, para testar e para tirar uma cópia
+  # extra antes de uma migration arriscada.
+  workflow_dispatch:
+
+# Só leitura do repositório; o upload de artifact não precisa de mais nada.
+permissions:
+  contents: read
+
+# Nunca duas cópias ao mesmo tempo, e nunca cancelar uma que já começou.
+concurrency:
+  group: backup-banco
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Cópia criptografada do banco
+    runs-on: ubuntu-latest
+    # Fork não tem os segredos e não deve tentar.
+    if: github.repository == 'korabusinessnetwork/gastromundi'
+    timeout-minutes: 30
+    env:
+      # Endereço do banco: o do "Session pooler" (Connect, no painel do
+      # Supabase). As máquinas do GitHub só falam IPv4, e o endereço direto
+      # db.<projeto>.supabase.co é só IPv6 no plano grátis.
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      # Chave PÚBLICA do age (começa com age1). Não é segredo: fica em
+      # Variables, não em Secrets, para o dono conseguir conferir o valor.
+      BACKUP_CHAVE_PUBLICA: ${{ vars.BACKUP_CHAVE_PUBLICA }}
+      # Versão fixa do CLI: uma versão nova que mude as opções do comando não
+      # derruba o backup sem ninguém ver. Atualize de propósito, testando.
+      SUPABASE_CLI_VERSAO: "3.7.0"
+
+    steps:
+      - name: Conferir a configuração
+        run: |
+          falta=0
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Falta o segredo SUPABASE_DB_URL (Settings, Secrets and variables, Actions, Secrets)."
+            falta=1
+          fi
+          case "$BACKUP_CHAVE_PUBLICA" in
+            age1*) ;;
+            *)
+              echo "::error::Falta a variável BACKUP_CHAVE_PUBLICA com a chave pública do age, que começa com age1 (Settings, Secrets and variables, Actions, Variables)."
+              falta=1
+              ;;
+          esac
+          exit $falta
+
+      # Ação de terceiro presa num commit exato (v1.7.3), não numa etiqueta que
+      # pode ser movida: este passo roda com o endereço e a senha do banco no
+      # ambiente.
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSAO }}
+
+      - name: Instalar o age (criptografia)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+          age --version
+
+      - name: Copiar o banco e trancar a cópia
+        run: |
+          set -euo pipefail
+          # Arquivos legíveis só pelo dono do processo, e fora da pasta do
+          # repositório: nada disto pode virar commit nem artifact aberto.
+          umask 077
+          trabalho="$RUNNER_TEMP/backup-aberto"
+          mkdir -p "$trabalho"
+          cd "$trabalho"
+
+          supabase db dump --remote="$SUPABASE_DB_URL" -f roles.sql --role-only
+          supabase db dump --remote="$SUPABASE_DB_URL" -f schema.sql
+          # As duas tabelas de vetores do Storage ficam de fora, como manda a
+          # documentação do Supabase: restaurá-las falha por permissão.
+          supabase db dump --remote="$SUPABASE_DB_URL" -f data.sql \
+            --data-only --use-copy \
+            -x "storage.buckets_vectors" -x "storage.vector_indexes"
+
+          # Cópia vazia não é cópia: falha aqui, com e-mail do GitHub, em vez de
+          # guardar um arquivo inútil.
+          for arquivo in roles.sql schema.sql data.sql; do
+            if [ ! -s "$arquivo" ]; then
+              echo "::error::A cópia saiu vazia em $arquivo."
+              exit 1
+            fi
+          done
+
+          nome="banco-$(date -u +%Y-%m-%d-%H%M)"
+          tar -czf - roles.sql schema.sql data.sql \
+            | age --encrypt --recipient "$BACKUP_CHAVE_PUBLICA" \
+                --output "$RUNNER_TEMP/$nome.tar.gz.age"
+
+          # Apaga a cópia aberta antes do upload. A máquina é descartada no
+          # fim, mas não custa nada não deixar o texto puro para trás.
+          rm -f roles.sql schema.sql data.sql
+
+          tamanho=$(du -h "$RUNNER_TEMP/$nome.tar.gz.age" | cut -f1)
+          echo "Cópia trancada: $nome.tar.gz.age ($tamanho)"
+          echo "BACKUP_NOME=$nome" >> "$GITHUB_ENV"
+
+      - name: Guardar a cópia trancada
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.BACKUP_NOME }}
+          path: ${{ runner.temp }}/${{ env.BACKUP_NOME }}.tar.gz.age
+          if-no-files-found: error
+          # 30 cópias diárias guardadas. O máximo em repositório público é 90.
+          retention-days: 30
+          # Já está compactado e criptografado: comprimir de novo só gasta tempo.
+          compression-level: 0

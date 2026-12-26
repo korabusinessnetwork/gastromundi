@@ -1,0 +1,28 @@
+// Configuração da Cloudflare (Workers com arquivos estáticos), plano grátis.
+// Passo a passo, variáveis e troca de domínio:
+// docs/01_ARQUITETURA/hospedagem-cloudflare.md
+//
+// Hoje a produção continua na Vercel. Este arquivo não liga nada sozinho: ele só
+// é lido quando alguém conecta o repositório num projeto da Cloudflare.
+{
+  "name": "kora-pdv",
+  "compatibility_date": "2026-12-21",
+  // Só arquivos estáticos, sem código rodando no servidor: toda requisição é
+  // servida direto dos arquivos, e isso é grátis e sem limite de quantidade
+  // na Cloudflare.
+  "assets": {
+    "directory": "./dist",
+    // App de uma página só (React Router): endereço que não é arquivo recebe o
+    // index.html, como o "rewrites" do vercel.json faz na Vercel.
+    "not_found_handling": "single-page-application"
+  },
+  // Endereço de teste <nome>.<conta>.workers.dev ligado, para conferir antes
+  // da troca de domínio.
+  "workers_dev": true
+  // Os domínios de produção NÃO estão aqui de propósito: com eles, o primeiro
+  // deploy já tomaria o kora.codes da Vercel. Na hora da troca, acrescente:
+  //   "routes": [
+  //     { "pattern": "kora.codes/*", "zone_name": "kora.codes" },
+  //     { "pattern": "*.kora.codes/*", "zone_name": "kora.codes" }
+  //   ]
+}
