@@ -79,6 +79,8 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "interno", texto: "Três atualizações do banco acompanham estas correções: a do estoque deve ser aplicada fora do horário de movimento, a dos combos não para o cardápio online enquanto é aplicada, e a da retirada sem entregador vem depois da do pedido agendado." },
       { tipo: "interno", texto: "Os manuais do caixa, das vendas, do delivery e da equipe foram atualizados com essas regras." },
       { tipo: "corrigido", texto: "O ranking dos mais vendidos não troca mais de lugar sozinho: entre produtos com a mesma receita, vem primeiro quem vendeu mais unidades, depois pela ordem do nome. Vale no Painel, no Relatório, no celular e nas respostas do Jarvas." },
+      { tipo: "interno", texto: "O trabalho de uma sessão passa para a seguinte com um resumo do que foi decidido e aprendido." },
+      { tipo: "interno", texto: "Dois testes automáticos do caixa deixaram de falhar de vez em quando. Nada muda na tela." },
     ],
   },
   {

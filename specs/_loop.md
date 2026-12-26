@@ -61,7 +61,8 @@
     primeiro formato guardado não volta como de cargo (d06a1886).
 - Na verificação, um teste da main (rodada 252, o Conta entregue) falhou uma vez com a máquina carregada: montava o
   pedido encerrado e o aberto com o relógio de dois instantes. Corrigido no teste (7c502b1b), com o milissegundo
-  forçado entre as linhas falhando antes e passando depois.
+  forçado entre as linhas falhando antes e passando depois. A rodada 311 da main fez a mesma correção, com o mesmo
+  código; na junção de 26/12 ficou o arquivo da main.
 - Reteste 4 pela tela no espelho local (o d06a1886), cada resultado conferido por um verificador adversarial que refez
   o caminho: delivery D3, D4, F1 a F4 e D6r, caixa N1, N1b, N1c, C2r e C5r, acesso N2, N2b, N2c, N2d e A1r, e produtos
   P1 a P5, 23 pontos, todos passaram. O N2d (a abertura sem internet com o aviso guardado) não abriu no espelho com
@@ -96,6 +97,27 @@
   20270421 e 20270428) já estão em produção, conferido só lendo em 25/12 pelos objetos de cada uma (a produção não tem a
   tabela de histórico de migrations); com isso a condição da 20270430 (a 20270420 antes) já vale lá.
 
+## Rodada 311: o teste "Conta entregue tira o destaque e confirma" deixa de falhar com a máquina carregada, 2026-12-25
+- A causa era do teste: ele montava o mesmo pedido aberto duas vezes, cada uma lendo o relógio. Quando o milissegundo
+  virava entre as duas, o pedido aberto ficava 1 ms mais novo que o encerrado, e a tela entendia, com razão, que a mesa
+  tinha pedido de novo e esquecia o aviso "Conta entregue". Agora o encerrado nasce do aberto, como no banco, onde os
+  dois são a mesma linha. A mesma causa estava em "a mesa que insiste" (mesasChamando): as duas horas saem de uma
+  leitura só.
+- Prova antes: 6 falhas em 40 execuções com a CPU disputada, e 5 em 5 com 2 ms de espera de propósito entre as leituras.
+  Depois: 0 em 80 e 0 em 10. Nenhum teste pulado, desligado, repetido ou com tempo de espera aumentado; nenhum arquivo
+  de produção mudou.
+- Revisão aprovada; revisão de segurança com três focos sem achado. Spec: specs/teste-conta-entregue-estavel.md.
+
+## Merge da rodada 310 e migration 20270428 aplicada em produção, 2026-12-25
+- PR #342 mesclado na main (154055a7) depois do CI verde, com a autorização do dono; deploy de produção 8834966728.
+  O CI da primeira tentativa caiu no teste instável "Conta entregue tira o destaque e confirma, sem fechar a comanda"
+  (PDVView.contaPedida.test.jsx), que a rodada não toca e que passou 5 de 5 vezes localmente; a repetição do job passou.
+- Verificação da integração, com a main junta (13a69ff8): lint sem erro, 733 arquivos e 12109 testes, build limpo,
+  cenários 3320 conferências e 0 falhas.
+- Antes, só lendo: relatorio_vendas com o corpo 40b849f5 e jarvas_retrato_do_negocio com fcd94d7b, como a migration
+  espera. Aplicada a 20270428. Depois, só lendo: c144edad e fff3b09b, os esperados; SECURITY INVOKER, volatilidade,
+  search_path e permissões (authenticated e service_role, sem anon) idênticos aos de antes; vigia sem diferença e a
+  20270428 registrada. TD078 fechado em produção; pendência AF 1 feita.
 
 ## Rodada 310, TD078: o ranking dos mais vendidos não pula mais, 2026-12-25
 - O defeito: relatorio_vendas ordenava os mais vendidos só pela receita, e a lista dentro do jsonb_agg não tinha ordem

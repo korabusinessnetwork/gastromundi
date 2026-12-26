@@ -43,10 +43,10 @@ const pedido = (campos = {}) => ({
   id: "p7", comanda_id: "ORDEM7", pedido_em: new Date(Date.now() - 185_000).toISOString(), pedido_por: "Bruno",
   itens_no_pedido: { i1: 2 }, encerrado_em: null, ...campos,
 });
-// O encerrado é a mesma linha do aberto, com o desfecho. Montado de outra chamada a
-// pedido(), o pedido_em sai do relógio daquele instante: se o milissegundo vira entre
-// as duas, o aberto parece mais novo que o encerrado e a tela (desfechoDe) trata o
-// desfecho como de um pedido anterior. Quem monta os dois no mesmo teste passa o aberto.
+// Rodada 311: o encerrado é o mesmo pedido que estava aberto, e no banco ele tem
+// um só `pedido_em`. Montar os dois com dois `pedido()` lê o relógio duas vezes:
+// quando o milissegundo vira entre uma leitura e a outra, o aberto fica mais novo
+// que o encerrado, e a tela entende, com razão, que a mesa pediu de novo.
 const ENCERRADO = (desfecho, aberto = pedido()) => ({ ...aberto, encerrado_em: new Date().toISOString(), desfecho });
 let notify;
 let app;
