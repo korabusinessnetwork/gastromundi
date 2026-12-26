@@ -71,6 +71,17 @@ describe("esperasParaGuardar, o que vai para o aparelho", () => {
     expect(esperasParaGuardar(null, AGORA)).toEqual([]);
     expect(esperasParaGuardar([null, 7, { comanda: "" }], AGORA)).toEqual([]);
   });
+
+  // Ajuste 1 da revisão da rodada 314. O item do pedido da mesa (rodada 320) só se
+  // lança uma vez por causa da marca `pedidoDaMesa`, e o aparelho não a guarda: o item
+  // voltaria solto e iria duas vezes para a cozinha. O pedido continua na lista do
+  // banco, que é a fonte. Vale para o carrinho e para a espera (onde ele não deve ir).
+  it("o item do pedido da mesa não vai para o aparelho", () => {
+    const daMesa = { id: 5, name: "Chope", price: 13, qty: 2, obs: ["sem gelo"], pedidoDaMesa: "ped1" };
+    const [guardada] = esperasParaGuardar([espera({ items: [daMesa, COCA] })], AGORA);
+    expect(guardada.items.map((i) => i.name)).toEqual(["Refrigerante"]);
+    expect(JSON.stringify(guardada)).not.toContain("ped1");
+  });
 });
 
 describe("esperasDoGuardado, o que volta do aparelho", () => {

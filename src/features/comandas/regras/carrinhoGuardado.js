@@ -10,24 +10,49 @@
 
 import { mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
 import {
-  HORAS_DE_VALIDADE, foraDaValidade, itensDoGuardado, itensParaGuardar,
+  HORAS_DE_VALIDADE, doPedidoDaMesa, foraDaValidade, itensDoGuardado, itensParaGuardar,
 } from "@/features/comandas/regras/esperasGuardadas";
+import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 
 const plural = (n, um, varios) => (n === 1 ? um : varios);
+
+/** O maior nome de comanda que a marca do lançamento aceita; o maior que isso não vai nem volta. */
+const MAIOR_COMANDA = 60;
+
+/**
+ * A comanda para onde o carrinho estava sendo lançado (ajuste 1 da revisão),
+ * quando é um texto que dá para mostrar; senão null.
+ */
+function comandaDoLancamento(comanda) {
+  return typeof comanda === "string" && comanda.trim() !== "" && comanda.length <= MAIOR_COMANDA ? comanda : null;
+}
 
 /**
  * O que vai para o aparelho: a hora da última mudança e, de cada item, só o que
  * a comanda usa. Carrinho vazio não vai (null): a chave sai do aparelho. O
  * carrinho sem hora recebe a de agora.
  *
- * @param {{ itens: object[], guardadoEm: number|null } | null} carrinho o carrinho da tela
+ * Ajuste 1 da revisão:
+ * - o item do pedido da mesa (rodada 320) não vai: no lugar dele vai só
+ *   `pedidoDaMesa: true`, para a volta dizer onde o pedido está; o carrinho só
+ *   com ele vai assim, sem item;
+ * - `lancandoNa` é a comanda para onde o carrinho estava sendo lançado, posta
+ *   pela camada de dados durante o lançamento. O carrinho que voltou com ela a
+ *   leva junto até mudar, para o aviso não se perder num segundo recarregar.
+ *
+ * @param {{ itens: object[], guardadoEm: number|null, lancandoNa?: string } | null} carrinho o carrinho da tela
  * @param {number} agora ms
- * @returns {{ guardadoEm: number, itens: object[] } | null}
+ * @returns {{ guardadoEm: number, itens: object[], pedidoDaMesa?: true, lancandoNa?: string } | null}
  */
 export function carrinhoParaGuardar(carrinho, agora) {
   const itens = itensParaGuardar(carrinho?.itens);
-  if (itens.length === 0) return null;
-  return { guardadoEm: Number.isFinite(carrinho.guardadoEm) ? carrinho.guardadoEm : agora, itens };
+  const daMesa = Array.isArray(carrinho?.itens) && carrinho.itens.some(doPedidoDaMesa);
+  if (itens.length === 0 && !daMesa) return null;
+  const vai = { guardadoEm: Number.isFinite(carrinho.guardadoEm) ? carrinho.guardadoEm : agora, itens };
+  if (daMesa) vai.pedidoDaMesa = true;
+  const lancandoNa = comandaDoLancamento(carrinho.lancandoNa);
+  if (lancandoNa) vai.lancandoNa = lancandoNa;
+  return vai;
 }
 
 /**
@@ -36,16 +61,27 @@ export function carrinhoParaGuardar(carrinho, agora) {
  * `HORAS_DE_VALIDADE` (ou com a hora no futuro além disso, o relógio do
  * aparelho mexido) não volta e diz que venceu.
  *
+ * `pedidoDaMesa` diz que havia itens do pedido da mesa no carrinho, que não
+ * voltam; `carrinho.lancandoNa`, que ele estava sendo lançado nessa comanda
+ * quando a página recarregou (ajuste 1 da revisão). Só aparecem quando valem.
+ *
  * @param {unknown} guardado
  * @param {number} agora ms
- * @returns {{ carrinho: { guardadoEm: number, itens: object[] } | null, vencido: boolean }}
+ * @returns {{ carrinho: { guardadoEm: number, itens: object[], lancandoNa?: string } | null, vencido: boolean, pedidoDaMesa?: true }}
  */
 export function carrinhoDoGuardado(guardado, agora) {
   const nada = { carrinho: null, vencido: false };
   if (!Number.isFinite(guardado?.guardadoEm) || !Array.isArray(guardado.itens)) return nada;
   if (foraDaValidade(guardado.guardadoEm, agora)) return { carrinho: null, vencido: true };
   const itens = itensDoGuardado(guardado.itens);
-  return itens.length ? { carrinho: { guardadoEm: guardado.guardadoEm, itens }, vencido: false } : nada;
+  const volta = { ...nada };
+  if (itens.length) {
+    volta.carrinho = { guardadoEm: guardado.guardadoEm, itens };
+    const lancandoNa = comandaDoLancamento(guardado.lancandoNa);
+    if (lancandoNa) volta.carrinho.lancandoNa = lancandoNa;
+  }
+  if (guardado.pedidoDaMesa === true) volta.pedidoDaMesa = true;
+  return volta;
 }
 
 /**
@@ -72,17 +108,34 @@ export function juntarCarrinhos(daTela, guardado) {
   return { itens, guardadoEm: daTela.guardadoEm ?? guardado.guardadoEm };
 }
 
+const PEDIDO_DA_MESA_NAO_FICA =
+  "Os itens do pedido da mesa não ficam guardados no celular: se ele ainda não foi lançado, toque em Ver pedido na aba Comandas.";
+
 /**
  * O aviso de quando o carrinho guardado volta para a tela, ou foi descartado
  * por ter passado da validade; null quando não há nada a dizer.
  *
- * @param {{ voltou: boolean, vencido: boolean } | null} volta
+ * Ajuste 1 da revisão: o carrinho que estava sendo lançado quando a página
+ * recarregou volta dizendo em qual comanda, porque a gravação pode ter chegado
+ * ao banco; e o carrinho que tinha itens do pedido da mesa diz que eles não
+ * voltam e onde o pedido está.
+ *
+ * @param {{ voltou: boolean, vencido: boolean, pedidoDaMesa?: boolean, lancandoNa?: string|null } | null} volta
  * @returns {string|null}
  */
 export function textoDoCarrinhoQueVoltou(volta) {
-  if (volta?.voltou) return "O pedido que você estava montando voltou.";
-  if (volta?.vencido) return `O pedido que você estava montando tinha mais de ${HORAS_DE_VALIDADE} horas e foi descartado.`;
-  return null;
+  const partes = [];
+  if (volta?.voltou) {
+    partes.push("O pedido que você estava montando voltou.");
+    const lancandoNa = comandaDoLancamento(volta.lancandoNa);
+    if (lancandoNa) {
+      partes.push(`Ele estava sendo lançado na ${fmtComanda(lancandoNa)} quando a página recarregou. Confira a comanda antes de lançar de novo.`);
+    }
+  } else if (volta?.vencido) {
+    return `O pedido que você estava montando tinha mais de ${HORAS_DE_VALIDADE} horas e foi descartado.`;
+  }
+  if (volta?.pedidoDaMesa) partes.push(PEDIDO_DA_MESA_NAO_FICA);
+  return partes.length ? partes.join(" ") : null;
 }
 
 /** O aviso de quando o aparelho não guardou o carrinho (sem espaço, bloqueado, ou o login de outra conta). */

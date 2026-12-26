@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import {
   PREFIXO_DO_CARRINHO, chaveDoCarrinho, lerCarrinhoGuardado, guardarCarrinho, deixarCarrinhoSeIgual,
-  tirarCarrinhoDoAparelho,
+  tirarCarrinhoDoAparelho, marcarCarrinhoLancando, desmarcarCarrinhoLancando,
 } from "./carrinhoGuardado";
 import { chaveDasEsperas, guardarEsperas, lerEsperasGuardadas } from "./esperasGuardadas";
 import { VALIDADE_DA_ESPERA_MS } from "@/features/comandas/regras/esperasGuardadas";
@@ -246,5 +246,68 @@ describe("deixar o carrinho só se for o da tela (login do navegador de outra co
     expect(deixarCarrinhoSeIgual(null, carrinho([]))).toBe(false);
     expect(lido(ANA_A).carrinho).not.toBeNull();
     expect(() => deixarCarrinhoSeIgual(ANA_A, null)).not.toThrow();
+  });
+});
+
+// Ajuste 1 da revisão. O carrinho fica no aparelho durante o lançamento; se a página
+// recarrega depois de a gravação chegar ao banco e antes da resposta, ele volta, e um
+// toque o mandaria de novo. A marca diz para qual comanda ele estava indo.
+describe("o carrinho que está sendo lançado", () => {
+  it("marcar diz para qual comanda o carrinho foi, só na mesma versão, e ler devolve", () => {
+    guardarCarrinho(ANA_A, carrinho([SUCO], AGORA), { agora: AGORA });
+    marcarCarrinhoLancando(ANA_A, AGORA - 1, "12");
+    expect(lido(ANA_A).carrinho).toEqual({ guardadoEm: AGORA, itens: [SUCO] });
+    marcarCarrinhoLancando(ANA_A, AGORA, "12");
+    expect(lido(ANA_A).carrinho).toEqual({ guardadoEm: AGORA, itens: [SUCO], lancandoNa: "12" });
+  });
+
+  it("desmarcar (o lançamento falhou) tira só a marca da mesma versão, e o carrinho fica", () => {
+    guardarCarrinho(ANA_A, carrinho([SUCO], AGORA), { agora: AGORA });
+    marcarCarrinhoLancando(ANA_A, AGORA, "12");
+    desmarcarCarrinhoLancando(ANA_A, AGORA - 1);
+    expect(lido(ANA_A).carrinho.lancandoNa).toBe("12");
+    desmarcarCarrinhoLancando(ANA_A, AGORA);
+    expect(lido(ANA_A).carrinho).toEqual({ guardadoEm: AGORA, itens: [SUCO] });
+  });
+
+  it("sem espaço para a marca, o carrinho fica como estava, em vez de sair do aparelho", () => {
+    guardarCarrinho(ANA_A, carrinho([SUCO], AGORA), { agora: AGORA });
+    expect(() => marcarCarrinhoLancando(ANA_A, AGORA, "12", { storage: bloqueadoParaGravar() })).not.toThrow();
+    expect(lido(ANA_A).carrinho).toEqual({ guardadoEm: AGORA, itens: [SUCO] });
+    marcarCarrinhoLancando(ANA_A, AGORA, "12");
+    expect(() => desmarcarCarrinhoLancando(ANA_A, AGORA, { storage: bloqueadoParaGravar() })).not.toThrow();
+    expect(lido(ANA_A).carrinho.itens).toEqual([SUCO]);
+  });
+
+  it("não lança, sem dono não mexe em nada, não mexe em outra pessoa nem nas esperas", () => {
+    guardarCarrinho(ANA_A, carrinho([SUCO], AGORA), { agora: AGORA });
+    guardarCarrinho(BIA_A, carrinho([PAO], AGORA), { agora: AGORA });
+    guardarEsperas(ANA_A, [espera("7")], { agora: AGORA });
+    const antes = { ana: cru(ANA_A), bia: cru(BIA_A), esperas: window.localStorage.getItem(chaveDasEsperas(ANA_A)) };
+    expect(() => marcarCarrinhoLancando(null, AGORA, "12")).not.toThrow();
+    expect(() => desmarcarCarrinhoLancando(null, AGORA)).not.toThrow();
+    expect(cru(ANA_A)).toBe(antes.ana);
+    marcarCarrinhoLancando(ANA_A, AGORA, "12");
+    expect(cru(BIA_A)).toBe(antes.bia);
+    expect(window.localStorage.getItem(chaveDasEsperas(ANA_A))).toBe(antes.esperas);
+  });
+});
+
+// Ajuste 1 da revisão. O item do pedido da mesa (rodada 320) só se lança uma vez por
+// causa da marca dele, e o aparelho não guarda a marca.
+describe("o pedido da mesa no carrinho", () => {
+  const CHOPE_DA_MESA = { id: 5, name: "Chope", price: 13, qty: 2, obs: ["sem gelo"], pedidoDaMesa: "ped1" };
+
+  it("o item do pedido da mesa não vai para o aparelho, e ler diz que ele estava no carrinho", () => {
+    guardarCarrinho(ANA_A, carrinho([CHOPE_DA_MESA, PAO], AGORA), { agora: AGORA });
+    expect(cru(ANA_A)).not.toContain("Chope");
+    expect(cru(ANA_A)).not.toContain("ped1");
+    expect(lido(ANA_A)).toEqual({ carrinho: { guardadoEm: AGORA, itens: [PAO] }, vencido: false, pedidoDaMesa: true });
+  });
+
+  it("só com o pedido da mesa, ler diz que ele estava lá, e a leitura de outra pessoa não apaga o aviso", () => {
+    guardarCarrinho(BIA_A, carrinho([CHOPE_DA_MESA], AGORA), { agora: AGORA });
+    lido(ANA_A);
+    expect(lido(BIA_A)).toEqual({ carrinho: null, vencido: false, pedidoDaMesa: true });
   });
 });

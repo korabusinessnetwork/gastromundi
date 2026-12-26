@@ -56,6 +56,16 @@ describe("manual do celular, o pedido sendo montado guardado no celular", () => 
     expect(texto).toContain("“O pedido que você estava montando voltou.”");
   });
 
+  // Ajuste 1 da revisão da rodada 314.
+  it("diz o que fazer quando a página recarrega no meio do lançamento, e que o pedido da mesa não fica guardado", () => {
+    const artigo = MANUAIS.find((a) => a.id === "celular-lancar-um-pedido");
+    const secao = artigo.secoes.find((s) => s.titulo === "Se a página recarregar no meio do pedido");
+    const texto = [...secao.passos, secao.dica].join("\n");
+    expect(texto).toContain("enquanto o pedido está sendo lançado");
+    expect(texto).toContain("confira se os itens já estão lá antes de lançar de novo");
+    expect(texto).toContain("Os itens que vieram do pedido da mesa não ficam guardados no celular");
+  });
+
   it("o passo de sair não diz mais que Sair sem lançar apaga o carrinho, e diz que ele fica guardado", () => {
     const artigo = MANUAIS.find((a) => a.id === "celular-usar-no-celular");
     const secao = artigo.secoes.find((s) => s.titulo === "Sair");

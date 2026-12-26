@@ -89,9 +89,9 @@ também?", resposta "Guardar, numa rodada"), com a mesma validade de 2 horas. O 
     fica só se for a mesma versão, como quando o dono volta e a tela grava de novo);
   - o carrinho sai do aparelho antes de virar espera (`tirarCarrinhoDoAparelho` em `porEmEspera` e no "Revisar e
     lançar todos"), para a espera nova ocupar o lugar dele. Toda espera que cresce vem do carrinho, então a espera
-    nova cabe onde o carrinho cabia. Hoje o gancho do carrinho é declarado antes do das esperas e o efeito dele já
-    roda primeiro; a chamada explícita faz a prioridade não depender dessa ordem (com ela tirada, os testes de
-    hoje continuam verdes, de propósito: ela é a garantia, e não o que os faz passar).
+    nova cabe onde o carrinho cabia. A chamada explícita é a garantia, e não a ordem dos ganchos. No ajuste 1 da
+    revisão o gancho do carrinho passou a ser declarado depois do das esperas (a gravação dele roda depois), e
+    os dois testes de gancho no limite do aparelho falham sem a chamada explícita (seção 11).
 - **Decisão: a versão do carrinho é a hora da última mudança, sempre crescente.** O lançamento tira do aparelho só
   a mesma versão que levou, e a falha de gravação (ou o login de outra conta) só deixa no aparelho a mesma versão
   da tela. Dois toques no mesmo milissegundo davam a mesma hora (achado na suíte inteira): a versão agora é a hora
@@ -142,6 +142,10 @@ também?", resposta "Guardar, numa rodada"), com a mesma validade de 2 horas. O 
 - `src/pages/MobilePage.sairComCarrinho.test.jsx` (dois casos da rodada 293 que cobravam o comportamento antigo)
 - `src/features/manuais/conteudo/celular.js` e `celular.esperas.test.js`
 - este spec
+- No ajuste 1 da revisão (seção 11): `regras/esperasGuardadas.js` (o item do pedido da mesa não vai para o
+  aparelho), `regras/carrinhoGuardado.js` (o aviso do pedido da mesa e a comanda do lançamento),
+  `dados/carrinhoGuardado.js` (marcar e desmarcar o lançamento), `useCarrinhoGuardado.js`, `useMobilePage.js`
+  (marca antes de gravar, desmarca no erro, aviso mais longo, ordem dos ganchos), os testes deles e o manual.
 
 ## 5. Critérios de aceite
 1. O carrinho é guardado no aparelho a cada mudança, sem esperar a página fechar, e limpar o carrinho limpa o
@@ -253,8 +257,13 @@ também?", resposta "Guardar, numa rodada"), com a mesma validade de 2 horas. O 
 - **Relógio do aparelho mexido**: hora no futuro além da validade não volta.
 - **Dois toques no mesmo milissegundo**: duas versões (a hora de agora ou a anterior mais um).
 - **Recarregar no meio do lançamento**: o lançamento morre com a página. Se a resposta não voltou, o carrinho
-  volta, e pode ter chegado ao banco: o garçom confere a comanda antes de lançar de novo (o mesmo da espera que
-  estava no caminho, na rodada 281).
+  volta, e pode ter chegado ao banco. Desde o ajuste 1 da revisão a tela diz isso: o carrinho guardado leva a
+  comanda para onde estava indo, e volta com "O pedido que você estava montando voltou. Ele estava sendo lançado
+  na Comanda 12 quando a página recarregou. Confira a comanda antes de lançar de novo." O lançamento que falha
+  tira a marca.
+- **O pedido da mesa no carrinho** (rodada 320, já na `main`): os itens dele não vão para o aparelho, porque a
+  marca deles é o que tira o pedido da lista. Recarregar traz só o que a pessoa pôs, com o aviso de onde o
+  pedido está (seção 11).
 - **A tela sai no meio do lançamento e o lançamento continua** (o "Abrir caixa" do aviso de caixa fechado, um
   módulo que abre no computador): o carrinho sai do aparelho quando o lançamento chega, sem depender da tela. Se
   uma tela nova abrir antes disso, ver os resíduos.
@@ -294,7 +303,11 @@ aparelho sem uso até a próxima versão com esta rodada ler e limpar os vencido
   lá.
 - **A comanda escolhida em "Adicionar itens" não é guardada** (C28): ao recarregar, o carrinho volta e o número
   tem de ser digitado de novo, como já era ao abrir o lançamento.
-- **Para a integração**: as notas de atualização e o C27 no backlog.
+- **Para a integração**: as notas de atualização e o C27 no backlog. A rodada mexe, fora do território literal,
+  em `src/pages/MobilePage.jsx` (três propriedades para as perguntas de sair) e reescreve dois casos de
+  `src/pages/MobilePage.sairComCarrinho.test.jsx` (rodada 293); a `main` também mexeu no `MobilePage.jsx` na
+  rodada 320. Ver a seção 11 para o que foi conferido na junção.
+- Resíduos do ajuste 1 da revisão: ver a seção 11.
 
 ## 9. Por que a tela é intuitiva
 - **O caminho feliz não ganhou passo nenhum.** Pôr item, lançar e deixar em espera são os mesmos toques de antes;
@@ -332,3 +345,240 @@ aparelho sem uso até a próxima versão com esta rodada ler e limpar os vencido
   reescritos, verdes. `npm run lint` sem erro e sem aviso; `npm test` com 804 arquivos e 13160 testes, verde;
   `npm run build` limpo. Sem migration, sem função de borda e sem regra de acesso no banco, então sem
   cenário de banco.
+
+## 11. Ajuste 1 da revisão (2026-12-26)
+A revisão independente pediu dois pontos obrigatórios e três menores. Todos foram confirmados no código.
+
+### O que mudou
+- **O pedido da mesa não vai duas vezes para a cozinha depois de recarregar (crítico, junção com a rodada 320).**
+  O item que veio da mesa leva a marca `pedidoDaMesa`, e é ela, gravada na comanda, que tira o pedido da lista.
+  O aparelho guardava o item sem a marca (`CAMPOS_DO_ITEM`). Na junção, com uma sonda (Ver pedido da Mesa 5, Pôr
+  na comanda, recarregar, lançar o que voltou e pegar o pedido de novo da lista), a comanda 7 recebia 4 Chope em
+  vez de 2. Seguido o caminho mais simples que a revisão indicou: o item com a marca não vai para o aparelho
+  (`itensParaGuardar`, que vale para o carrinho e para a espera), porque o pedido continua na lista do banco, que
+  é a fonte. No lugar dele vai só o aviso `pedidoDaMesa: true`, também quando o carrinho só tinha o pedido da
+  mesa. Na volta, a tela diz: "Os itens do pedido da mesa não ficam guardados no celular: se ele ainda não foi
+  lançado, toque em Ver pedido na aba Comandas.", depois de "O pedido que você estava montando voltou." quando
+  a pessoa tinha posto outros itens. O outro caminho (guardar a marca e refazer a conferência da vez) ficou de
+  fora: depende do `naMao` da rodada 320, que por desenho não se guarda em outro lugar.
+- **Recarregar no meio do lançamento avisa em qual comanda ele estava indo (importante).** Antes de
+  `gravarLancamento`, a camada de dados marca no carrinho guardado (mesma chave, mesma versão) a comanda para
+  onde ele vai (`marcarCarrinhoLancando`); o lançamento que falha tira a marca (`desmarcarCarrinhoLancando`); o
+  que dá certo tira o carrinho inteiro, como antes. O carrinho que volta marcado diz "O pedido que você estava
+  montando voltou. Ele estava sendo lançado na Comanda 12 quando a página recarregou. Confira a comanda antes de
+  lançar de novo." A marca volta com o carrinho e é gravada de novo até ele mudar, para um segundo recarregar
+  (o "Verificar de novo" com o caixa fechado, por exemplo) não a perder antes de alguém ler. Sem espaço para a
+  marca, o carrinho fica como estava, em vez de sair do aparelho.
+- **O aviso da volta com instrução fica 10 segundos**, e não 5, quando traz a comanda do lançamento ou o pedido
+  da mesa: são duas ou três frases.
+- **A retirada explícita do carrinho antes de virar espera ganhou teste (menor).** O gancho do carrinho passou a
+  ser declarado depois do das esperas, e o "Revisar e lançar todos" ganhou o teste no limite do aparelho, como o
+  "Deixar em espera" já tinha. Sem a linha da retirada, cada um dos dois falha; com a ordem antiga dos ganchos e
+  as linhas no lugar, tudo continua verde.
+- **Manual do celular**: o artigo de lançar diz o que fazer quando a página recarrega no meio do lançamento e que
+  os itens do pedido da mesa não ficam guardados.
+
+### Critérios novos
+22. O item do pedido da mesa não vai para o aparelho, nem no carrinho nem na espera, e o guardado diz que ele
+    estava no carrinho; na volta, a tela diz onde o pedido está. Prova: "o item do pedido da mesa não vai para o
+    aparelho, e o guardado diz que ele estava no carrinho", "na volta, diz que o pedido da mesa estava no
+    carrinho, com ou sem o resto", "a tela diz que os itens do pedido da mesa não ficam guardados, e onde o
+    pedido está" (regra do carrinho); "o item do pedido da mesa não vai para o aparelho" (regra das esperas); os
+    dois casos de "o pedido da mesa no carrinho" (dados); "recarregar traz só o que a pessoa pôs, e lançar o que
+    voltou não manda o pedido da mesa de novo" e "com só o pedido da mesa no carrinho, recarregar volta vazio,
+    diz onde o pedido está e limpa o aparelho" (gancho). Vistos falhando antes. Na junção, a sonda da seção
+    seguinte. "a leitura de outra pessoa não apaga o aviso" (dados), visto falhando antes.
+23. O carrinho que estava sendo lançado quando a página recarregou volta dizendo em qual comanda, até mudar; o
+    lançamento que falha tira a marca; sem espaço, o carrinho não sai do aparelho por causa da marca. Prova: "o
+    carrinho volta dizendo em qual comanda ele estava sendo lançado" e "o aviso continua no próximo recarregar,
+    até o carrinho mudar" (gancho), "marcar diz para qual comanda o carrinho foi, só na mesma versão, e ler
+    devolve" e "desmarcar (o lançamento falhou) tira só a marca da mesma versão, e o carrinho fica" (dados), "a
+    comanda do lançamento vai e volta com o carrinho" e "a tela diz em qual comanda ele estava sendo lançado"
+    (regra), vistos falhando antes. "o lançamento que falha tira a marca: recarregar diz só que voltou"
+    (gancho), visto falhando com a linha do `desmarcarCarrinhoLancando` tirada. Guardas: "a comanda estragada
+    não vai nem volta", "sem espaço para a marca, o carrinho fica como estava" e "não lança, sem dono não mexe
+    em nada, não mexe em outra pessoa nem nas esperas".
+24. A espera vem antes na cota pela retirada explícita do carrinho, e não pela ordem dos ganchos. Prova: "com o
+    aparelho no limite, o pedido posto em espera ocupa o lugar do carrinho" e "com o aparelho no limite, o pedido
+    juntado às esperas pelo Revisar e lançar todos ocupa o lugar do carrinho" (gancho), cada um visto falhando
+    com a sua linha de `tirarCarrinhoDoAparelho` tirada.
+25. O manual diz o que fazer quando a página recarrega no meio do lançamento e que o pedido da mesa não fica
+    guardado. Prova: o caso novo de `celular.esperas.test.js`, visto falhando antes; `manuaisRotulosGuard`
+    verde.
+
+### Conferido na junção com a `main`
+Numa worktree temporária com a `origin/main` (24796f95) juntada por merge sobre esta rodada, sem commit:
+- a sonda `MobilePage.pedidoDaMesaRecarregar.test.jsx` (Ver pedido da Mesa 5, Pôr na comanda, recarregar, lançar
+  o que voltou, se voltou algo, e pegar o pedido de novo, se ele está na lista) falhou sem este ajuste (4 Chope
+  na comanda 7) e passou com ele (2 Chope, `anotar_pedido_da_mesa` uma vez, e a tela diz onde o pedido está). Ela
+  não entra neste commit porque a tela do pedido da mesa ainda não está nesta branch; o texto dela está no fim
+  desta seção, para o integrador pôr na junção;
+- a suíte inteira da junção, com este ajuste, inclusive as perguntas de sair (`MobilePage.sairComCarrinho`) e o
+  pedido da mesa no celular (`MobilePage.pedidoDaMesa`): ver a seção 12.
+
+### Resíduos do ajuste
+- **"Sair sem lançar" não é mais o jeito de desistir do pedido ao sair** (menor da revisão, decisão do dono).
+  Quem usava o botão porque o cliente desistiu recebe o carrinho de volta, até 2 horas depois, e pode lançar um
+  pedido cancelado; descartar pede Continuar no pedido, Limpar carrinho e Sair. A pergunta avisa que o carrinho
+  fica guardado. Duas saídas possíveis, as duas com "Lançar e sair" como a ação principal: o aviso da volta dizer
+  "Confira e lance, ou limpe o carrinho." (como o "Revise e envie." das esperas), ou a pergunta de sair oferecer
+  o descarte. Fica com o dono.
+- **A unidade que a pessoa somou na linha que veio da mesa não volta.** Tocar na grade no mesmo produto soma na
+  linha do pedido da mesa (rodada 320), e a linha inteira fica fora do aparelho. Separar o que é da pessoa pede
+  o `veio` do `naMao`, que não se guarda. O aviso diz que os itens do pedido da mesa não voltam.
+- **A espera com item do pedido da mesa** (que por desenho não existe: a rodada 320 não deixa o pedido da mesa
+  ir para a espera) voltaria sem esse item, sem aviso. O pedido continua na lista.
+- **Sem espaço para a marca do lançamento**, o recarregar no meio do lançamento volta só com "voltou", como
+  antes do ajuste.
+- **Dois aparelhos**: a marca é deste aparelho; o lançamento em outro celular não aparece aqui (fora de escopo,
+  como antes).
+
+### Sonda da junção (para o integrador)
+Depois do merge da `main` nesta rodada, pôr o arquivo abaixo em `src/pages/MobilePage.pedidoDaMesaRecarregar.test.jsx`
+e rodar junto com a suíte. Ele não está nesta branch porque a tela do pedido da mesa (rodada 320) só existe na
+`main`.
+
+```jsx
+// @vitest-environment jsdom
+// Junção da rodada 314 (o carrinho guardado no aparelho) com a rodada 320 (o pedido
+// pela mesa): recarregar a página com o pedido da mesa no carrinho não pode fazer o
+// pedido ir duas vezes para a cozinha (ajuste 1 da revisão da rodada 314).
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, act, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+vi.mock("@/context/AppContext", async () => {
+  const { ganchosDoMock } = await import("@/test/mockApp");
+  return { ...ganchosDoMock, AppProvider: ({ children }) => children };
+});
+const mock = vi.hoisted(() => ({ supabase: null }));
+vi.mock("@/lib/supabase", async () => {
+  const { createMockSupabase } = await import("@/test/mockSupabase");
+  mock.supabase = createMockSupabase();
+  return { supabase: mock.supabase };
+});
+vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
+
+import { setAppMock } from "@/test/mockApp";
+import { guardarTokenDeTeste } from "@/test/sessaoDeTeste";
+import { pausarTempoReal, retomarTempoReal } from "@/lib/dados/tempoReal";
+import { idDoAparelho } from "@/lib/idDoAparelho";
+import MobilePage from "./MobilePage";
+
+const LOJA = "11111111-1111-1111-1111-111111111111";
+const b64 = (o) => btoa(JSON.stringify(o)).replace(/=+$/, "");
+const TOKEN = `${b64({ alg: "HS256" })}.${b64({ sub: "u1", app_metadata: { tenant_id: LOJA, gastro_role: "garcom" } })}.x`;
+const AGORA = Date.parse("2026-12-23T00:17:00Z");
+const GARCOM = { id: 3, name: "Bruno", username: "bruno", role: "garcom", auth_id: "u1", permissions: { palm: true, pdv: false } };
+const CHOPE = { id: 1, name: "Chope", price: 13, category: "Bebidas", active: true };
+const comanda = (id, numero, mesa) => ({ id, comanda: numero, mesa, status: "open", items: [], total: 0, garcom: "Bruno", created_by: "bruno", created_at: "2026-12-23T00:00:00Z" });
+const pedido = () => ({ id: "ped1", mesa: "5", itens: [{ produto_id: 1, combo_id: null, nome: "Chope", preco: 13, qtd: 2, obs: "sem gelo", escolhe: false }], enviado_em: "2026-12-23T00:14:00Z", vez: 1, situacao: "aberto", pego_em: null, pego_por: null, pego_aparelho: null, resolvido_em: null });
+const resposta = () => ({ data: { resultado: "seu", comanda: null, mesas_parecidas: [], pedido: { ...pedido(), pego_por: "Bruno", pego_em: "2026-12-23T00:17:00Z", pego_aparelho: idDoAparelho() } }, error: null });
+let agora;
+let atualizou;
+let seguras;
+const trava = {
+  adquirirTrava: (id) => { seguras.add(id); return Promise.resolve({ ok: true }); },
+  liberarTrava: (id) => { seguras.delete(id); return Promise.resolve({ error: null }); },
+};
+
+async function abrirCelular() {
+  mock.supabase.setTableResult("pedidos_da_mesa", { data: [pedido()], error: null });
+  mock.supabase.setTableResult("grupos_escolha", { data: [], error: null });
+  mock.supabase.setTableResult("combos", { data: [], error: null });
+  mock.supabase.setRpcResult("pegar_pedido_da_mesa", resposta());
+  setAppMock({ caixaAberto: true, currentUser: GARCOM, pending: [comanda("O7", "7", "5")], products: [CHOPE], sales: [], updatePending: atualizou, addPending: vi.fn(() => Promise.resolve({ error: null })), ...trava });
+  const tela = render(<MemoryRouter><MobilePage /></MemoryRouter>);
+  await act(async () => {});
+  return tela;
+}
+const clicar = (nome, dentro = screen) => act(async () => { fireEvent.click(dentro.getByRole("button", { name: nome })); });
+const irPara = (aba) => act(async () => { fireEvent.click(screen.getByRole("tab", { name: aba })); });
+const rpcs = (nome) => mock.supabase.calls.filter((c) => c.rpc === nome && !c.method).map((c) => c.args[0]);
+const carrinho = () => within(screen.getByRole("dialog", { name: "Carrinho" }));
+// Quantos Chope foram gravados na comanda 7, somando todos os lançamentos.
+const chopesNaComanda = () => atualizou.mock.calls
+  .flatMap(([, patch, opcoes]) => (patch.items ?? []).slice((opcoes?.baseItems ?? []).length))
+  .filter((i) => i.name === "Chope").reduce((s, i) => s + i.qty, 0);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  retomarTempoReal();
+  mock.supabase.reset();
+  mock.supabase.auth.getSession.mockImplementation(() => Promise.resolve({ data: { session: { access_token: TOKEN } } }));
+  window.localStorage.clear();
+  guardarTokenDeTeste(TOKEN);
+  agora = AGORA;
+  vi.spyOn(Date, "now").mockImplementation(() => agora);
+  atualizou = vi.fn(() => Promise.resolve({ error: null }));
+  seguras = new Set();
+});
+afterEach(() => { pausarTempoReal(); vi.restoreAllMocks(); });
+
+describe("junção 314 com 320: o pedido da mesa no carrinho e o recarregar", () => {
+  it("pedido da mesa no carrinho, recarregar, lançar: nada vai duas vezes para a cozinha", async () => {
+    const primeira = await abrirCelular();
+    await irPara(/Comandas/);
+    agora += 1_000;
+    await clicar("Ver pedido, Mesa 5");
+    await clicar("Pôr na comanda");
+    expect(carrinho().getByText("Chope")).toBeInTheDocument();
+    primeira.unmount();
+
+    // A página recarregou.
+    agora += 1_000;
+    await abrirCelular();
+    // O caminho natural do garçom: lança o que voltou no carrinho, se voltou algo, e
+    // pega o pedido da mesa de novo, se ele ainda está na lista.
+    const botaoDoCarrinho = screen.queryByRole("button", { name: "Abrir carrinho do pedido" });
+    if (botaoDoCarrinho && /[1-9]\d* ite/.test(botaoDoCarrinho.textContent)) {
+      await clicar("Abrir carrinho do pedido");
+      await clicar(/^Lançar pedido/, carrinho());
+      const lancar = within(screen.getByRole("dialog", { name: /Lançar Pedido|Abrir Comanda/ }));
+      const teclado = screen.queryByRole("group", { name: "Teclado numérico da comanda" });
+      if (teclado) await clicar("7", within(teclado));
+      await clicar(/Adicionar à Comanda|Criar e Lançar/, lancar);
+      await waitFor(() => expect(atualizou).toHaveBeenCalled());
+    }
+    await irPara(/Comandas/);
+    agora += 1_000;
+    if (screen.queryByRole("button", { name: "Ver pedido, Mesa 5" })) {
+      await clicar("Ver pedido, Mesa 5");
+      await clicar("Pôr na comanda");
+      await clicar(/^Lançar pedido/, carrinho());
+      await clicar(/Adicionar à Comanda/, within(screen.getByRole("dialog", { name: "Lançar Pedido" })));
+      await waitFor(() => expect(rpcs("anotar_pedido_da_mesa")).toEqual([{ p_id: "ped1" }]));
+    }
+    expect(chopesNaComanda()).toBe(2);
+    expect(rpcs("anotar_pedido_da_mesa")).toEqual([{ p_id: "ped1" }]);
+    expect(atualizou.mock.calls.flatMap(([, p]) => p.items ?? []).filter((i) => i.name === "Chope").every((i) => i.pedidoDaMesa === "ped1")).toBe(true);
+  });
+});
+```
+
+## 12. Resultado da verificação do ajuste 1 (2026-12-26)
+25 de 25 critérios em sim (os 21 da construção continuam verdes).
+
+- **20 testes novos**: 6 da regra do carrinho, 1 da regra das esperas, 6 dos dados, 6 do gancho e 1 do manual.
+  - **Vistos falhando antes, pelo motivo certo** (com esqueletos vazios de `marcarCarrinhoLancando` e
+    `desmarcarCarrinhoLancando`, para a falha ser de comportamento e não de import): 15. O item da mesa voltava
+    sem a marca ("2x Chope" no carrinho que voltou), o aviso não dizia a comanda do lançamento, nada era marcado
+    no aparelho, e o manual não falava do recarregar no meio do lançamento.
+  - **Vistos falhando por mutação**: "o lançamento que falha tira a marca" (sem o `desmarcarCarrinhoLancando`
+    no erro); "o pedido juntado às esperas pelo Revisar e lançar todos ocupa o lugar do carrinho" (sem o
+    `tirarCarrinhoDoAparelho` do `handleLancar`); e, de novo, "o pedido posto em espera ocupa o lugar do
+    carrinho" (sem o do `porEmEspera`), que antes do ajuste passava sem a linha. A limpeza das vencidas que
+    poupa o aviso do pedido da mesa também foi vista falhando com o critério antigo. Com a ordem antiga dos
+    ganchos e as linhas no lugar, os 30 testes do gancho continuam verdes.
+  - **Guardas**: a comanda estragada não vai nem volta, sem espaço para a marca o carrinho fica, e marcar sem
+    dono não mexe em nada.
+- **Na junção com a `main`** (24796f95, merge sem commit numa worktree temporária): a sonda do pedido da mesa
+  falhou sem o ajuste (4 Chope na comanda 7) e passou com ele; a suíte inteira, com o ajuste e a sonda, passou
+  com 835 arquivos e 13878 testes, inclusive `MobilePage.sairComCarrinho` e `MobilePage.pedidoDaMesa`; o manual
+  do ajuste aplicado sobre o manual da `main` passou nos testes dos manuais e nas guardas de rótulo, travessão e
+  emoji.
+- **Na branch**: `npm run lint` sem erro e sem aviso; `npm test` com 804 arquivos e 13180 testes, verde;
+  `npm run build` limpo. Sem migration, sem função de borda e sem regra de acesso no banco, então sem cenário de
+  banco.
+- A guarda dos rótulos dos manuais (`manuaisRotulosGuard`) passou de 5 segundos e falhou por tempo uma vez,
+  rodando junto com a suíte da junção na mesma máquina; sozinha e nas duas suítes inteiras, verde.

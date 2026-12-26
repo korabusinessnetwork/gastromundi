@@ -47,13 +47,28 @@ function itemParaGuardar(item) {
 }
 
 /**
+ * Se o item veio do pedido que o cliente mandou pela mesa (rodada 320). Ele leva
+ * a marca `pedidoDaMesa`, e é ela, gravada na comanda, que tira o pedido da
+ * lista: o item sem a marca iria para a comanda e o pedido continuaria na lista.
+ *
+ * @param {object} item
+ * @returns {boolean}
+ */
+export const doPedidoDaMesa = (item) => Boolean(item?.pedidoDaMesa);
+
+/**
  * Os itens como vão para o aparelho: de cada um, só o que a comanda usa. O que
  * não é item fica de fora. Vale para a espera e para o carrinho (rodada 314).
+ *
+ * O item do pedido da mesa também fica de fora (ajuste 1 da revisão da rodada
+ * 314): a marca dele não vai para o aparelho, e o item que voltasse sem ela iria
+ * duas vezes para a cozinha. O pedido continua na lista do banco, que é a fonte.
  *
  * @param {unknown} items
  * @returns {object[]}
  */
-export const itensParaGuardar = (items) => (Array.isArray(items) ? items : []).filter(ehObjeto).map(itemParaGuardar);
+export const itensParaGuardar = (items) =>
+  (Array.isArray(items) ? items : []).filter((i) => ehObjeto(i) && !doPedidoDaMesa(i)).map(itemParaGuardar);
 
 /**
  * Se a hora guardada já passou da validade, para trás ou para a frente (o

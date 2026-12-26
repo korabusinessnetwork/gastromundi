@@ -14,11 +14,14 @@ const comChaveDaLista = (item) => ({ ...item, _key: Date.now() + Math.random() }
 const CARRINHO = {
   vazio: VAZIO,
   chave: chaveDoCarrinho,
+  // A marca do lançamento (`lancandoNa`, ajuste 1 da revisão) volta junto no
+  // carrinho e é gravada de novo até ele mudar: um segundo recarregar, antes de o
+  // garçom ler o aviso, não a perde. Qualquer mudança no carrinho a tira.
   ler: (dono) => {
-    const { carrinho, vencido } = lerCarrinhoGuardado(dono);
+    const { carrinho, vencido, pedidoDaMesa } = lerCarrinhoGuardado(dono);
     return {
-      valor: carrinho ? { guardadoEm: carrinho.guardadoEm, itens: carrinho.itens.map(comChaveDaLista) } : VAZIO,
-      volta: { voltou: Boolean(carrinho), vencido },
+      valor: carrinho ? { ...carrinho, itens: carrinho.itens.map(comChaveDaLista) } : VAZIO,
+      volta: { voltou: Boolean(carrinho), vencido, pedidoDaMesa: Boolean(pedidoDaMesa), lancandoNa: carrinho?.lancandoNa ?? null },
     };
   },
   juntar: juntarCarrinhos,
@@ -40,8 +43,12 @@ const CARRINHO = {
  * lançamento tira do aparelho só o carrinho daquela versão. `dono` é o dono do
  * carrinho, para o lançamento tirá-lo do aparelho sem depender da tela.
  *
+ * `volta` diz também (ajuste 1 da revisão) se havia itens do pedido da mesa no
+ * carrinho, que não ficam guardados, e para qual comanda o carrinho estava sendo
+ * lançado quando a página recarregou.
+ *
  * @param {object|null} currentUser
- * @returns {{ carrinho: object[], setCarrinho: Function, versao: number|null, volta: {voltou: boolean, vencido: boolean}|null, guardado: boolean, dono: {tenant: string, conta: string}|null }}
+ * @returns {{ carrinho: object[], setCarrinho: Function, versao: number|null, volta: {voltou: boolean, vencido: boolean, pedidoDaMesa: boolean, lancandoNa: string|null}|null, guardado: boolean, dono: {tenant: string, conta: string}|null }}
  */
 export function useCarrinhoGuardado(currentUser) {
   const { valor, setValor, volta, guardado, dono } = useGuardadoNoAparelho(currentUser, CARRINHO);

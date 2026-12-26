@@ -26,6 +26,15 @@
 // Quando ele vira lançamento (enviado à cozinha ou posto em espera), sai do
 // aparelho pela camada de dados, na chave do dono pego no começo, sem depender
 // da tela, que pode sair no meio do envio (a lição do ajuste B-1 da rodada 281).
+//
+// Ajuste 1 da revisão:
+// - durante o lançamento, o carrinho guardado leva a comanda para onde está indo
+//   (`marcarCarrinhoLancando`); se a página recarrega antes da resposta, ele
+//   volta dizendo isso, porque a gravação pode ter chegado ao banco. O
+//   lançamento que falha tira a marca (`desmarcarCarrinhoLancando`);
+// - o item do pedido da mesa (rodada 320) não vai para o aparelho: a marca dele
+//   é o que o tira da lista quando é lançado, e o item que voltasse sem ela iria
+//   duas vezes para a cozinha. Vai só o aviso de que ele estava no carrinho.
 
 import {
   gravarDoDono, lerDoDono, limparSemNadaValido, regravarSo, storagePadrao,
@@ -54,7 +63,12 @@ export function lerCarrinhoGuardado(dono, { agora = Date.now(), storage = storag
   if (!dono || !storage) return nada;
   const guardado = lerDoDono(storage, chaveDoCarrinho(dono), dono);
   const lido = guardado ? carrinhoDoGuardado(guardado.carrinho, agora) : nada;
-  limparSemNadaValido(storage, PREFIXO_DO_CARRINHO, (g) => carrinhoDoGuardado(g?.carrinho, agora).carrinho !== null);
+  // O guardado só com o aviso do pedido da mesa também vale: é ele que diz, na
+  // volta, onde o pedido está (ajuste 1 da revisão).
+  limparSemNadaValido(storage, PREFIXO_DO_CARRINHO, (g) => {
+    const valido = carrinhoDoGuardado(g?.carrinho, agora);
+    return valido.carrinho !== null || valido.pedidoDaMesa === true;
+  });
   return lido;
 }
 
@@ -123,4 +137,47 @@ export function deixarCarrinhoSeIgual(dono, carrinhoDaTela, { storage = storageP
 export function tirarCarrinhoDoAparelho(dono, versao, { storage = storagePadrao() } = {}) {
   if (!dono || !storage) return;
   regravarSo(storage, chaveDoCarrinho(dono), dono, (g) => (mesmaVersao(g.carrinho, versao) ? null : g));
+}
+
+/**
+ * Troca o carrinho guardado do dono só se ele é a mesma versão. Sem espaço, ou
+ * com o storage bloqueado, deixa como estava: tirar o carrinho do aparelho por
+ * causa da marca do lançamento perderia o pedido que não foi lançado. Nunca lança.
+ */
+function trocarNaMesmaVersao(dono, versao, storage, trocar) {
+  if (!dono || !storage) return;
+  const chave = chaveDoCarrinho(dono);
+  const guardado = lerDoDono(storage, chave, dono);
+  if (!guardado || !mesmaVersao(guardado.carrinho, versao)) return;
+  try {
+    storage.setItem(chave, JSON.stringify({ ...guardado, carrinho: trocar(guardado.carrinho) }));
+  } catch { /* fica como estava */ }
+}
+
+/**
+ * Marca no aparelho para qual comanda o carrinho está sendo lançado (ajuste 1 da
+ * revisão). O carrinho fica no aparelho durante o lançamento; se a página
+ * recarrega depois de a gravação chegar ao banco e antes da resposta, ele volta
+ * com a marca, e a tela diz para conferir a comanda antes de lançar de novo. Só
+ * marca a mesma versão. Nunca lança.
+ *
+ * @param {{ tenant: string, conta: string } | null} dono o dono do carrinho, pego no início do lançamento
+ * @param {number|null} versao a hora da última mudança do carrinho lançado
+ * @param {string} comanda para onde o carrinho vai
+ * @param {{ storage?: Storage | null }} [opcoes]
+ */
+export function marcarCarrinhoLancando(dono, versao, comanda, { storage = storagePadrao() } = {}) {
+  trocarNaMesmaVersao(dono, versao, storage, (carrinho) => ({ ...carrinho, lancandoNa: comanda }));
+}
+
+/**
+ * Tira a marca do lançamento que falhou: o carrinho continua guardado, e volta
+ * só com "voltou". Só mexe na mesma versão. Nunca lança.
+ *
+ * @param {{ tenant: string, conta: string } | null} dono
+ * @param {number|null} versao
+ * @param {{ storage?: Storage | null }} [opcoes]
+ */
+export function desmarcarCarrinhoLancando(dono, versao, { storage = storagePadrao() } = {}) {
+  trocarNaMesmaVersao(dono, versao, storage, ({ lancandoNa: _marca, ...carrinho }) => carrinho);
 }

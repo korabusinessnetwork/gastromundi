@@ -124,6 +124,81 @@ describe("o que a tela diz do carrinho guardado", () => {
   });
 });
 
+// Ajuste 1 da revisão. O pedido da mesa (rodada 320) liga o carrinho ao pedido pela
+// marca `pedidoDaMesa` de cada item, e é ela, gravada na comanda, que tira o pedido da
+// lista. O aparelho guardava o item sem a marca: recarregar trazia o item solto, que
+// ia para a comanda sem tirar o pedido da lista, e o pedido ia duas vezes.
+describe("o pedido da mesa no carrinho não fica guardado no aparelho", () => {
+  const DA_MESA = { id: 5, name: "Chope", price: 13, qty: 2, category: "Bebidas", obs: ["sem gelo"], pedidoDaMesa: "ped1", _key: 9.1 };
+
+  it("o item do pedido da mesa não vai para o aparelho, e o guardado diz que ele estava no carrinho", () => {
+    expect(carrinhoParaGuardar({ itens: [DA_MESA, SUCO], guardadoEm: AGORA }, AGORA)).toEqual({
+      guardadoEm: AGORA, itens: [SUCO], pedidoDaMesa: true,
+    });
+    // Só com o pedido da mesa, vai só o aviso, para a volta poder dizer.
+    expect(carrinhoParaGuardar({ itens: [DA_MESA], guardadoEm: AGORA }, AGORA)).toEqual({
+      guardadoEm: AGORA, itens: [], pedidoDaMesa: true,
+    });
+  });
+
+  it("na volta, diz que o pedido da mesa estava no carrinho, com ou sem o resto", () => {
+    expect(carrinhoDoGuardado({ guardadoEm: AGORA, itens: [SUCO], pedidoDaMesa: true }, AGORA)).toEqual({
+      carrinho: { guardadoEm: AGORA, itens: [SUCO] }, vencido: false, pedidoDaMesa: true,
+    });
+    expect(carrinhoDoGuardado({ guardadoEm: AGORA, itens: [], pedidoDaMesa: true }, AGORA)).toEqual({
+      carrinho: null, vencido: false, pedidoDaMesa: true,
+    });
+    // Só o verdadeiro conta. Vencido, o que se diz é o vencimento.
+    expect(carrinhoDoGuardado({ guardadoEm: AGORA, itens: [SUCO], pedidoDaMesa: "sim" }, AGORA)).toEqual({
+      carrinho: { guardadoEm: AGORA, itens: [SUCO] }, vencido: false,
+    });
+    expect(carrinhoDoGuardado({ guardadoEm: AGORA - VALIDADE_DA_ESPERA_MS - MINUTO, itens: [], pedidoDaMesa: true }, AGORA)).toEqual({
+      carrinho: null, vencido: true,
+    });
+  });
+
+  it("a tela diz que os itens do pedido da mesa não ficam guardados, e onde o pedido está", () => {
+    const MESA = "Os itens do pedido da mesa não ficam guardados no celular: se ele ainda não foi lançado, toque em Ver pedido na aba Comandas.";
+    expect(textoDoCarrinhoQueVoltou({ voltou: true, vencido: false, pedidoDaMesa: true })).toBe(
+      `O pedido que você estava montando voltou. ${MESA}`,
+    );
+    expect(textoDoCarrinhoQueVoltou({ voltou: false, vencido: false, pedidoDaMesa: true })).toBe(MESA);
+  });
+});
+
+// Ajuste 1 da revisão. Recarregar no meio do lançamento trazia o carrinho só com
+// "voltou", e um toque o mandava de novo para a cozinha, mesmo que a gravação já
+// tivesse chegado ao banco.
+describe("o carrinho que estava sendo lançado quando a página recarregou", () => {
+  it("a comanda do lançamento vai e volta com o carrinho", () => {
+    expect(carrinhoParaGuardar({ itens: [SUCO], guardadoEm: AGORA, lancandoNa: "12" }, AGORA)).toEqual({
+      guardadoEm: AGORA, itens: [SUCO], lancandoNa: "12",
+    });
+    expect(carrinhoDoGuardado({ guardadoEm: AGORA, itens: [SUCO], lancandoNa: "12" }, AGORA)).toEqual({
+      carrinho: { guardadoEm: AGORA, itens: [SUCO], lancandoNa: "12" }, vencido: false,
+    });
+  });
+
+  it("a comanda estragada não vai nem volta, e o carrinho segue sem ela", () => {
+    for (const ruim of [12, "", "   ", null, ["12"], "1".repeat(61)]) {
+      expect(carrinhoParaGuardar({ itens: [SUCO], guardadoEm: AGORA, lancandoNa: ruim }, AGORA)).toEqual({ guardadoEm: AGORA, itens: [SUCO] });
+      expect(carrinhoDoGuardado({ guardadoEm: AGORA, itens: [SUCO], lancandoNa: ruim }, AGORA)).toEqual({
+        carrinho: { guardadoEm: AGORA, itens: [SUCO] }, vencido: false,
+      });
+    }
+  });
+
+  it("a tela diz em qual comanda ele estava sendo lançado, para conferir antes de lançar de novo", () => {
+    const LANCANDO = "Ele estava sendo lançado na Comanda 12 quando a página recarregou. Confira a comanda antes de lançar de novo.";
+    expect(textoDoCarrinhoQueVoltou({ voltou: true, vencido: false, lancandoNa: "12" })).toBe(
+      `O pedido que você estava montando voltou. ${LANCANDO}`,
+    );
+    expect(textoDoCarrinhoQueVoltou({ voltou: true, vencido: false, lancandoNa: "12", pedidoDaMesa: true })).toBe(
+      `O pedido que você estava montando voltou. ${LANCANDO} Os itens do pedido da mesa não ficam guardados no celular: se ele ainda não foi lançado, toque em Ver pedido na aba Comandas.`,
+    );
+  });
+});
+
 describe("a pergunta de sair que conta as esperas também conta o pedido sendo montado", () => {
   it("o título diz que há um pedido sendo montado, com ou sem espera", () => {
     expect(perguntaDeSair(0, true)).toBe("Sair com um pedido sendo montado?");

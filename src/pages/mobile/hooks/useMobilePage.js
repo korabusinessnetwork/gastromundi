@@ -26,7 +26,9 @@ import {
 } from "@/features/comandas/regras/esperasGuardadas";
 import { tirarEsperaDoAparelho } from "@/features/comandas/dados/esperasGuardadas";
 import { NAO_GUARDOU_O_CARRINHO, textoDoCarrinhoQueVoltou } from "@/features/comandas/regras/carrinhoGuardado";
-import { tirarCarrinhoDoAparelho } from "@/features/comandas/dados/carrinhoGuardado";
+import {
+  desmarcarCarrinhoLancando, marcarCarrinhoLancando, tirarCarrinhoDoAparelho,
+} from "@/features/comandas/dados/carrinhoGuardado";
 import { useTravaComanda } from "@/hooks/useTravaComanda";
 import { travadaPorOutro, nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
@@ -84,9 +86,17 @@ export function useMobilePage() {
     setAba("mais");
     setModuloAberto("delivery");
   }, [focoDelivery]);
+  // Rodada 281 (TD069): as esperas ficam guardadas no aparelho, por
+  // estabelecimento e por pessoa, e voltam depois de recarregar ou sair.
+  const {
+    esperas, setEsperas, volta: esperasQueVoltaram, guardadas: esperasGuardadas, dono: donoDasEsperas,
+  } = useEsperasGuardadas(currentUser);
   // Rodada 314: o pedido sendo montado (o carrinho) também fica guardado no
   // aparelho, como as esperas: por estabelecimento e por pessoa, por até 2
-  // horas da última mudança, e volta com aviso.
+  // horas da última mudança, e volta com aviso. Declarado depois das esperas, a
+  // gravação dele roda depois da delas: a espera vem antes na cota porque o
+  // carrinho sai do aparelho antes de virar espera (`tirarCarrinhoDoAparelho`),
+  // e não pela ordem dos ganchos, que os testes cobram (ajuste 1 da revisão).
   const {
     carrinho: cartItems, setCarrinho: setCartItems, volta: carrinhoQueVoltou, guardado: carrinhoGuardado,
     dono: donoDoCarrinho, versao: versaoDoCarrinho,
@@ -98,11 +108,6 @@ export function useMobilePage() {
   const [toast, setToast] = useState("");
   const [buscaGrid, setBuscaGrid] = useState("");
   const [buscaItens, setBuscaItens] = useState("");
-  // Rodada 281 (TD069): as esperas ficam guardadas no aparelho, por
-  // estabelecimento e por pessoa, e voltam depois de recarregar ou sair.
-  const {
-    esperas, setEsperas, volta: esperasQueVoltaram, guardadas: esperasGuardadas, dono: donoDasEsperas,
-  } = useEsperasGuardadas(currentUser);
   const [showEsperas, setShowEsperas] = useState(false);
   // Sair com espera pergunta antes (rodada 281).
   const [pedindoSair, setPedindoSair] = useState(false);
@@ -164,7 +169,10 @@ export function useMobilePage() {
     const texto = partes.filter(Boolean).join(" ");
     if (!texto) return;
     setToast(texto);
-    depois(() => setToast(""), 5000);
+    // O carrinho que estava sendo lançado, ou que tinha o pedido da mesa, traz
+    // uma instrução a mais (ajuste 1 da revisão): o aviso fica mais tempo.
+    const comInstrucao = Boolean(carrinhoQueVoltou?.lancandoNa || carrinhoQueVoltou?.pedidoDaMesa);
+    depois(() => setToast(""), comInstrucao ? 10000 : 5000);
   }, [esperasQueVoltaram, carrinhoQueVoltou, telaPrincipal]);
 
   // O aparelho não guardou (sem espaço, bloqueado, ou o login do navegador é de
@@ -553,6 +561,11 @@ export function useMobilePage() {
     // (rodada 314, a lição do ajuste B-1 da rodada 281).
     const dono = donoDoCarrinho;
     const versao = versaoDoCarrinho;
+    // Ajuste 1 da revisão: o carrinho fica no aparelho durante o lançamento. Se a
+    // página recarrega depois de a gravação chegar ao banco e antes da resposta,
+    // ele volta dizendo para qual comanda estava indo, para o garçom conferir
+    // antes de lançar de novo. O lançamento que falha tira a marca.
+    if (cartItems.length > 0) marcarCarrinhoLancando(dono, versao, nomeComanda);
     try {
       const { order: updatedOrder, naFila } = await gravarLancamento(
         nomeComanda,
@@ -587,6 +600,7 @@ export function useMobilePage() {
       setAba("comandas");
       depois(() => abrirDetalhe(updatedOrder), 80);
     } catch (e) {
+      if (cartItems.length > 0) desmarcarCarrinhoLancando(dono, versao);
       console.error("Erro ao lançar pedido:", e);
       setLancErro("Erro ao lançar. Tente de novo.");
     } finally {
