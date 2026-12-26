@@ -30,7 +30,12 @@
 --  10. o cliente de outra loja é recusado com a frase do cliente de fora, a mesma
 --      para o ativo e para o excluído (nada se descobre da outra loja);
 --  11. a venda gravada enquanto a exclusão do mesmo cliente termina espera a
---      exclusão e é recusada.
+--      exclusão e é recusada;
+--  12. (ajuste 1 da revisão) a recusa do contato de quem deve só aparece quando
+--      a gravação teria dado certo: a tentativa que o banco recusaria por outro
+--      motivo responde igual para quem deve e para quem não deve, e os outros
+--      caracteres invisíveis também contam como nome em branco. O bloco 12 vem
+--      antes do 11 porque o 11 grava de verdade.
 -- A 20270426 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -346,6 +351,43 @@ SELECT teste.conferir(teste.vende197('v197-b3', :DA_B) = 'gravada', '10. o clien
 SELECT teste.conferir(teste.vende197('v197-b4', :EXCLUIDO_B) LIKE 'GMK03 %', '10. e o excluído da própria loja é recusado como na loja A');
 RESET ROLE;
 SELECT teste.conferir(teste.ligados197(:ATIVO) = 0, '10. nada da loja B ficou ligado ao cliente da loja A');
+ROLLBACK;
+
+-- 12. Ajuste 1 da revisão: a recusa do contato de quem deve só aparece quando a
+-- gravação teria dado certo. A tentativa que o banco recusaria por outro motivo
+-- (uma regra da tabela, a regra de acesso, um cliente excluído na mesma
+-- instrução) responde igual para quem deve e para quem não deve, e nada muda:
+-- sem isso, a caixa repetia a tentativa cliente por cliente e listava quem deve,
+-- sem apagar nada e sem rastro, o que a 20270330 fechou de propósito.
+BEGIN;
+SELECT teste.funcionarios197(); SELECT teste.clientes197();
+SELECT teste.como_funcionario197('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT set_config('teste.sonda197_deve', teste.tenta197($q$ UPDATE public.clientes SET nome = '', documento_tipo = 'x' WHERE id = 'c197c000-0000-0000-0000-000000000001' $q$), true),
+       set_config('teste.sonda197_sem', teste.tenta197($q$ UPDATE public.clientes SET nome = '', documento_tipo = 'x' WHERE id = 'c197c000-0000-0000-0000-000000000004' $q$), true);
+SELECT teste.conferir(current_setting('teste.sonda197_deve') LIKE '23514 %' AND current_setting('teste.sonda197_deve') = current_setting('teste.sonda197_sem'),
+  '12. a tentativa que fere uma regra da tabela responde igual para quem deve e para quem não deve');
+SELECT set_config('teste.sonda197_deve', teste.tenta197($q$ UPDATE public.clientes SET telefone = NULL, tenant_id = 'bbbbbbbb-0000-0000-0000-000000000002' WHERE id = 'c197c000-0000-0000-0000-000000000001' $q$), true),
+       set_config('teste.sonda197_sem', teste.tenta197($q$ UPDATE public.clientes SET telefone = NULL, tenant_id = 'bbbbbbbb-0000-0000-0000-000000000002' WHERE id = 'c197c000-0000-0000-0000-000000000004' $q$), true);
+SELECT teste.conferir(current_setting('teste.sonda197_deve') LIKE '42501 %' AND current_setting('teste.sonda197_deve') = current_setting('teste.sonda197_sem'),
+  '12. a tentativa que a regra de acesso recusa (o cliente levado a outra loja) também');
+SELECT set_config('teste.sonda197_deve', teste.tenta197($q$ UPDATE public.clientes SET nome = '' WHERE id IN ('c197c000-0000-0000-0000-000000000001', 'c197c000-0000-0000-0000-000000000006') $q$), true),
+       set_config('teste.sonda197_sem', teste.tenta197($q$ UPDATE public.clientes SET nome = '' WHERE id IN ('c197c000-0000-0000-0000-000000000004', 'c197c000-0000-0000-0000-000000000006') $q$), true);
+SELECT teste.conferir(current_setting('teste.sonda197_deve') = '42501 Este cliente foi excluído e não pode mais ser alterado.'
+                      AND current_setting('teste.sonda197_deve') = current_setting('teste.sonda197_sem'),
+  '12. e a tentativa junto com um cliente excluído na mesma instrução também');
+SELECT teste.conferir(teste.tenta197($q$ UPDATE public.clientes SET nome = '' WHERE id IN ('c197c000-0000-0000-0000-000000000001', 'c197c000-0000-0000-0000-000000000004') $q$) LIKE 'GMK02 %',
+  '12. a tentativa que apagaria quem deve e quem não deve é recusada inteira');
+SELECT teste.conferir(teste.muda197(:DEVE, 'nome', chr(8204)) LIKE 'GMK02 %' AND teste.muda197(:DEVE, 'nome', chr(8205) || chr(8288) || chr(6158)) LIKE 'GMK02 %'
+                      AND teste.muda197(:DEVE, 'nome', chr(12644) || chr(4447) || chr(4448) || chr(65440)) LIKE 'GMK02 %'
+                      AND teste.muda197(:DEVE, 'nome', chr(173) || chr(847) || chr(1564) || chr(8206) || chr(8234) || chr(8294) || chr(65039)) LIKE 'GMK02 %',
+  '12. o nome só com os outros caracteres invisíveis (juntores, preenchimentos, marcas de direção) também é nome em branco');
+RESET ROLE;
+SELECT teste.conferir((SELECT nome = 'Deve 197' AND telefone = '11919700001' AND documento_tipo IS NULL AND tenant_id = :A FROM teste.cliente197(:DEVE))
+                      AND (SELECT nome = 'Sem Fiado 197' AND telefone = '11919700004' AND documento_tipo IS NULL AND tenant_id = :A FROM teste.cliente197(:SEM)),
+  '12. nenhuma das tentativas mudou o cadastro de quem deve nem o de quem não deve');
+SELECT teste.como_funcionario197('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.muda197(:DEVE, 'nome', 'Ana' || chr(8204) || 'Lu 197') = '1', '12. e o nome de verdade com um juntor no meio continua valendo');
+RESET ROLE;
 ROLLBACK;
 
 -- 11. A venda gravada enquanto a exclusão do mesmo cliente termina. A gerente

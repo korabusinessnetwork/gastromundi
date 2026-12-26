@@ -14,7 +14,7 @@ import { reportarFalha, resumoErro } from "@/lib/observabilidade";
 import { iniciarLoteDeBaixas, fecharLoteDeBaixas } from "@/features/estoque/regras/estoque";
 import { hojeLocalISO, diaLocalDaqui } from "@/utils/datas";
 import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
-import { recusaPorClienteExcluido, avisoDoFiadoSemCliente } from "@/features/clientes/regras/clienteComFiado";
+import { recusaPorClienteExcluido, avisoDoFiadoSemCliente, receitaSemOClienteExcluido } from "@/features/clientes/regras/clienteComFiado";
 
 import { formatarReais } from "@/lib/dinheiro";
 // Normalizado por nome: "fiado" ainda não existe como meio de pagamento
@@ -161,11 +161,21 @@ export function useFinalizarPagamento() {
                 origem: "venda", venda_id: sale.id, cliente_id: clienteId ?? null,
               };
           const naFila = !aindaComQuemPediu();
-          const { error } = naFila ? { error: null } : await criarLancamento(dados, currentUser?.username);
+          let gravar = dados;
+          let { error } = naFila ? { error: null } : await criarLancamento(gravar, currentUser?.username);
+          // Ajuste 1 da revisão da rodada 313: o cliente foi excluído entre a
+          // venda e a receita, e o banco recusou a receita de Pix, dinheiro ou
+          // cartão (GMK03). O dinheiro foi recebido: ela vai de novo, com o
+          // mesmo id, sem o cliente. O fiado segue para o aviso abaixo.
+          const semCliente = naFila ? null : receitaSemOClienteExcluido(gravar, error);
+          if (semCliente) {
+            gravar = semCliente;
+            ({ error } = await criarLancamento(gravar, currentUser?.username));
+          }
           // Sem internet a receita não se perde: entra na fila local e é
           // recriada no reenvio. Outros erros seguem fire-and-forget (a
           // venda nunca é bloqueada pelo financeiro).
-          if (naFila || isErroDeRede(error)) enfileirarOffline({ tipo: "insert_lancamento", dados, usuario: currentUser?.username });
+          if (naFila || isErroDeRede(error)) enfileirarOffline({ tipo: "insert_lancamento", dados: gravar, usuario: currentUser?.username });
           // Fiado é a dívida do cliente: o saldo devedor sai deste lançamento.
           // Recusado pelo servidor (permissão, validação), a venda continua
           // gravada, mas o cliente sairia sem dever nada e ninguém saberia.

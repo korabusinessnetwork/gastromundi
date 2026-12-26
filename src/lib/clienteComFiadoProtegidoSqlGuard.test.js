@@ -13,6 +13,9 @@ import { CONTATO_DE_QUEM_DEVE, CLIENTE_EXCLUIDO } from "@/features/clientes/regr
  *     app e não é gerência ativa no cadastro, o UPDATE que deixa o nome em branco
  *     ou o telefone sem os dez algarismos de DDD e número, quando o cliente tem
  *     fiado em aberto (receita prevista ou vencida, do estabelecimento dele).
+ *     Ajuste 1 da revisão: o gatilho é AFTER, para a recusa só aparecer depois
+ *     da regra de acesso e das regras da tabela, quando a gravação teria dado
+ *     certo; no BEFORE, a tentativa sem efeito dizia à caixa quem deve.
  *     SECURITY DEFINER para ler o fiado que a RLS esconde do caixa; por isso
  *     decide quem grava pelo token (auth.role()), como venda_so_cancelamento,
  *     e não por current_user, que ali é sempre o dono.
@@ -40,7 +43,12 @@ const normalizar = (texto) => texto.replace(/\s+/g, " ").trim();
 const SQL = existsSync(CAMINHO) ? normalizar(semComentario(readFileSync(CAMINHO, "utf8"))) : "";
 
 const FRASE_OUTRA_LOJA = "Este cliente não está no cadastro deste estabelecimento.";
-const NOME_EM_BRANCO = "regexp_replace(coalesce(NEW.nome, ''), '[[:space:]\\u00a0\\u1680\\u2000-\\u200b\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]', '', 'g') = ''";
+// O nome em branco: os espaços e os caracteres que não aparecem na tela (ajuste 1
+// da revisão: os juntores, as marcas de direção, os preenchimentos do coreano e os
+// seletores de variação também, porque um deles sozinho deixava o nome em branco).
+const NOME_EM_BRANCO = "regexp_replace(coalesce(NEW.nome, ''), '[[:space:]\\u00a0\\u00ad\\u034f\\u061c\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200f\\u2028-\\u202f\\u205f-\\u206f\\u3000\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0]', '', 'g') = ''";
+const GATILHO_DO_CONTATO = "DROP TRIGGER IF EXISTS clientes_quem_deve_mantem_contato ON public.clientes; CREATE TRIGGER clientes_quem_deve_mantem_contato AFTER UPDATE OF nome, telefone ON public.clientes FOR EACH ROW EXECUTE FUNCTION public.clientes_quem_deve_mantem_contato();";
+const ANTES_DA_RLS = "(a) gatilho BEFORE: a recusa sai antes da regra de acesso e das regras da tabela, e a tentativa sem efeito vira consulta de quem deve";
 const TELEFONE_SEM_CONTATO = "length(regexp_replace(coalesce(NEW.telefone, ''), '[^0-9]', '', 'g')) < 10";
 
 /** O corpo de uma função da migration, do CREATE até o $$; que a fecha. */
@@ -59,11 +67,11 @@ function problemas(sql) {
   if (!contato.startsWith("CREATE OR REPLACE FUNCTION public.clientes_quem_deve_mantem_contato() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, auth, extensions AS $$")) {
     p.push("(a) sem SECURITY DEFINER ou search_path fixo: não leria o fiado que a RLS esconde do caixa");
   }
-  if (!contato.includes("IF coalesce(auth.role(), '') NOT IN ('authenticated', 'anon') THEN RETURN NEW; END IF;")) {
+  if (!contato.includes("IF coalesce(auth.role(), '') NOT IN ('authenticated', 'anon') THEN RETURN NULL; END IF;")) {
     p.push("(a) não separa quem grava pelo app do servidor e do dono do banco");
   }
   if (/current_user/.test(contato)) p.push("(a) decide por current_user, que dentro de SECURITY DEFINER é sempre o dono");
-  if (!contato.includes("IF NEW.anonimizado IS TRUE THEN RETURN NEW; END IF;")) p.push("(a) se mete na exclusão, que tem a trava dela");
+  if (!contato.includes("IF NEW.anonimizado IS TRUE THEN RETURN NULL; END IF;")) p.push("(a) se mete na exclusão, que tem a trava dela");
   if (!contato.includes(`(NEW.nome IS DISTINCT FROM OLD.nome AND ${NOME_EM_BRANCO})`)) p.push("(a) não pega o nome apagado ou só com espaços");
   if (!contato.includes(`(NEW.telefone IS DISTINCT FROM OLD.telefone AND ${TELEFONE_SEM_CONTATO})`)) p.push("(a) não pega o telefone apagado ou sem DDD e número");
   if (!contato.includes("IF public.gestao_ativa_no_cadastro() IS NOT TRUE AND EXISTS (")) p.push("(a) não deixa só a gerência ativa no cadastro apagar");
@@ -71,9 +79,13 @@ function problemas(sql) {
     p.push("(a) o fiado em aberto não é o da tela (receita prevista ou vencida, do estabelecimento do cliente)");
   }
   if (!contato.includes(`RAISE EXCEPTION '${CONTATO_DE_QUEM_DEVE}' USING ERRCODE = 'GMK02';`)) p.push("(a) sem a recusa GMK02 com a frase da tela");
-  if (!sql.includes("DROP TRIGGER IF EXISTS clientes_quem_deve_mantem_contato ON public.clientes; CREATE TRIGGER clientes_quem_deve_mantem_contato BEFORE UPDATE OF nome, telefone ON public.clientes FOR EACH ROW EXECUTE FUNCTION public.clientes_quem_deve_mantem_contato();")) {
-    p.push("(a) gatilho fora do UPDATE do nome e do telefone de clientes");
-  }
+  // Ajuste 1 da revisão: AFTER, e não BEFORE. O BEFORE respondia GMK02 antes da
+  // regra de acesso (WITH CHECK) e das regras da tabela (CHECK, NOT NULL): a
+  // tentativa que nunca gravaria, por um desses motivos, dizia à caixa quem deve,
+  // sem mudar nada. No AFTER a recusa só aparece quando a gravação teria dado
+  // certo, e a exceção desfaz a instrução do mesmo jeito.
+  if (/CREATE TRIGGER clientes_quem_deve_mantem_contato BEFORE /.test(sql)) p.push(ANTES_DA_RLS);
+  else if (!sql.includes(GATILHO_DO_CONTATO)) p.push("(a) gatilho fora do UPDATE do nome e do telefone de clientes");
   if (!sql.includes("REVOKE ALL ON FUNCTION public.clientes_quem_deve_mantem_contato() FROM PUBLIC, anon, authenticated;")) p.push("(a) a função do gatilho executável por quem chama");
 
   // (b) venda e fiado só de cliente ativo
@@ -124,14 +136,17 @@ describe(`cliente com fiado não perde o contato, e cliente excluído não receb
   it("o guarda pega cada trava tirada (prova por mutação)", () => {
     const mutantes = [
       ["FUNCTION public.clientes_quem_deve_mantem_contato() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER", "FUNCTION public.clientes_quem_deve_mantem_contato() RETURNS trigger LANGUAGE plpgsql", "(a) sem SECURITY DEFINER ou search_path fixo: não leria o fiado que a RLS esconde do caixa"],
-      ["IF coalesce(auth.role(), '') NOT IN ('authenticated', 'anon') THEN RETURN NEW; END IF; IF NEW.anonimizado", "IF current_user NOT IN ('authenticated', 'anon') THEN RETURN NEW; END IF; IF NEW.anonimizado", "(a) decide por current_user, que dentro de SECURITY DEFINER é sempre o dono"],
+      ["IF coalesce(auth.role(), '') NOT IN ('authenticated', 'anon') THEN RETURN NULL; END IF; IF NEW.anonimizado", "IF current_user NOT IN ('authenticated', 'anon') THEN RETURN NULL; END IF; IF NEW.anonimizado", "(a) decide por current_user, que dentro de SECURITY DEFINER é sempre o dono"],
       [`(NEW.nome IS DISTINCT FROM OLD.nome AND ${NOME_EM_BRANCO})`, "(NEW.nome IS DISTINCT FROM OLD.nome AND btrim(NEW.nome) = '')", "(a) não pega o nome apagado ou só com espaços"],
       [TELEFONE_SEM_CONTATO, "coalesce(NEW.telefone, '') = ''", "(a) não pega o telefone apagado ou sem DDD e número"],
       ["IF public.gestao_ativa_no_cadastro() IS NOT TRUE AND EXISTS (", "IF EXISTS (", "(a) não deixa só a gerência ativa no cadastro apagar"],
       ["AND l.tipo = 'receita' AND l.status IN ('previsto', 'vencido')", "AND l.tipo = 'receita' AND l.status IN ('previsto')", "(a) o fiado em aberto não é o da tela (receita prevista ou vencida, do estabelecimento do cliente)"],
       ["WHERE l.tenant_id = OLD.tenant_id AND", "WHERE", "(a) o fiado em aberto não é o da tela (receita prevista ou vencida, do estabelecimento do cliente)"],
       ["USING ERRCODE = 'GMK02';", "USING ERRCODE = 'P0001';", "(a) sem a recusa GMK02 com a frase da tela"],
-      ["BEFORE UPDATE OF nome, telefone ON public.clientes", "BEFORE UPDATE OF nome ON public.clientes", "(a) gatilho fora do UPDATE do nome e do telefone de clientes"],
+      ["AFTER UPDATE OF nome, telefone ON public.clientes", "AFTER UPDATE OF nome ON public.clientes", "(a) gatilho fora do UPDATE do nome e do telefone de clientes"],
+      ["AFTER UPDATE OF nome, telefone ON public.clientes", "BEFORE UPDATE OF nome, telefone ON public.clientes", ANTES_DA_RLS],
+      ["\\u2000-\\u200f", "\\u2000-\\u200b", "(a) não pega o nome apagado ou só com espaços"],
+      ["\\u3164", "", "(a) não pega o nome apagado ou só com espaços"],
       ["FUNCTION public.venda_e_fiado_so_de_cliente_ativo() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER", "FUNCTION public.venda_e_fiado_so_de_cliente_ativo() RETURNS trigger LANGUAGE plpgsql", "(b) sem SECURITY DEFINER ou search_path fixo: o garçom sem Clientes não enxergaria o cliente excluído"],
       ["IF NEW.cliente_id IS NULL THEN RETURN NEW; END IF;", "IF NEW.cliente_id IS NULL OR auth.role() = 'service_role' THEN RETURN NEW; END IF;", "(b) libera algum caminho de gravação: a recusa vale para todos"],
       ["AND NEW.cliente_id IS NOT DISTINCT FROM OLD.cliente_id AND NEW.tenant_id", "AND NEW.tenant_id", "(b) recusa o UPDATE que não muda o cliente (a venda antiga e o fiado antigo de quem foi excluído)"],

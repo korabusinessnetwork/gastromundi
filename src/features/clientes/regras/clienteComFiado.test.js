@@ -9,11 +9,13 @@ import {
   TELEFONE_EM_BRANCO,
   MOTIVO_CLIENTE_EXCLUIDO,
   VENDA_GUARDADA_CLIENTE_EXCLUIDO,
+  CLIENTE_EXCLUIDO_SAIU_DA_VENDA,
   mensagemDaEdicaoRecusada,
   recusaPorClienteExcluido,
   mensagemDoClienteExcluido,
   avisoDoFiadoSemCliente,
   campoEmBrancoNaEdicao,
+  receitaSemOClienteExcluido,
 } from "./clienteComFiado";
 
 /**
@@ -31,7 +33,7 @@ describe("os códigos e as frases da rodada 313", () => {
 
   it("as frases de tela não têm travessão nem nome de tabela", () => {
     const frases = [CONTATO_DE_QUEM_DEVE, CLIENTE_EXCLUIDO, EDICAO_NAO_SALVA, NOME_EM_BRANCO, TELEFONE_EM_BRANCO,
-      VENDA_GUARDADA_CLIENTE_EXCLUIDO, avisoDoFiadoSemCliente(30)];
+      VENDA_GUARDADA_CLIENTE_EXCLUIDO, CLIENTE_EXCLUIDO_SAIU_DA_VENDA, avisoDoFiadoSemCliente(30)];
     for (const f of frases) expect(f, f).not.toMatch(/—|clientes|lancamentos|anonimizado|GMK/);
   });
 });
@@ -94,5 +96,37 @@ describe("campoEmBrancoNaEdicao", () => {
 
   it("preenchido, nada a dizer", () => {
     expect(campoEmBrancoNaEdicao({ nome: "João", telefone: "(11) 97777-6666" })).toEqual({ nome: null, telefone: null });
+  });
+});
+
+// Ajuste 1 da revisão: a receita de Pix, dinheiro ou cartão recusada porque o
+// cliente foi excluído entre a venda e a receita. O dinheiro foi recebido, e a
+// receita não precisa do cliente: ela é gravada de novo, com o mesmo id, sem ele.
+describe("receitaSemOClienteExcluido", () => {
+  const RECUSA = { code: "GMK03", message: CLIENTE_EXCLUIDO };
+  const recebida = { id: "l-1", tipo: "receita", categoria: "vendas", valor: 30, status: "recebido", origem: "venda", venda_id: "v-1", cliente_id: "c-9" };
+
+  it("a receita recebida recusada pelo cliente excluído volta sem o cliente, com o mesmo id e o resto igual", () => {
+    expect(receitaSemOClienteExcluido(recebida, RECUSA)).toEqual({ ...recebida, cliente_id: null });
+  });
+
+  it("o fiado não: a conta a receber precisa de um dono, e o aviso do fiado cuida dele", () => {
+    expect(receitaSemOClienteExcluido({ ...recebida, status: "previsto" }, RECUSA)).toBeNull();
+  });
+
+  it("outra recusa, sem recusa ou sem cliente, nada a regravar", () => {
+    expect(receitaSemOClienteExcluido(recebida, { code: "42501", message: "x" })).toBeNull();
+    expect(receitaSemOClienteExcluido(recebida, null)).toBeNull();
+    expect(receitaSemOClienteExcluido({ ...recebida, cliente_id: null }, RECUSA)).toBeNull();
+    expect(receitaSemOClienteExcluido({ ...recebida, tipo: "despesa" }, RECUSA)).toBeNull();
+  });
+});
+
+describe("CLIENTE_EXCLUIDO_SAIU_DA_VENDA", () => {
+  it("diz o que aconteceu e a próxima ação, sem mandar escolher cliente onde não há seletor", () => {
+    expect(CLIENTE_EXCLUIDO_SAIU_DA_VENDA).toBe(
+      "Este cliente foi excluído do cadastro e saiu desta venda. Confirme o pagamento de novo para registrar a venda sem cliente.",
+    );
+    expect(CLIENTE_EXCLUIDO_SAIU_DA_VENDA).not.toMatch(/Escolha outro cliente/);
   });
 });

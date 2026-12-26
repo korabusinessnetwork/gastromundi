@@ -52,6 +52,9 @@ const payloadFiado = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // A resposta "uma vez" que um teste não usou não vaza para o seguinte.
+  criarLancamentoMock.mockReset();
+  criarLancamentoMock.mockImplementation(() => Promise.resolve({ data: { id: "lanc-1" }, error: null }));
 });
 
 describe("useFinalizarPagamento, fiado recusado porque o cliente foi excluído", () => {
@@ -73,14 +76,47 @@ describe("useFinalizarPagamento, fiado recusado porque o cliente foi excluído",
     expect(appMock.enfileirarOffline).not.toHaveBeenCalled();
   });
 
-  it("a receita de outra forma de pagamento recusada pelo mesmo motivo não vira aviso de fiado", async () => {
+  // Ajuste 1 da revisão: a receita de Pix, dinheiro ou cartão também levava o
+  // cliente e era recusada (GMK03), sem fila, sem aviso e sem diagnóstico. O
+  // dinheiro foi recebido e o Financeiro perdia o lançamento. Ela não precisa do
+  // cliente: é gravada de novo, com o mesmo id, sem ele.
+  it("a receita de outra forma de pagamento recusada pelo mesmo motivo é gravada de novo sem o cliente, com o mesmo id", async () => {
     criarLancamentoMock.mockResolvedValueOnce({ data: null, error: { code: "GMK03", message: FRASE } });
-    const { finalizarPagamento } = setup();
+    const { appMock, finalizarPagamento } = setup();
     const onAviso = vi.fn();
 
     await finalizarPagamento(comanda, [], { ...payloadFiado, pagamentos: [{ metodo: "pix", valor: 30 }] }, { onAviso });
 
-    await waitFor(() => expect(criarLancamentoMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(criarLancamentoMock).toHaveBeenCalledTimes(2));
+    const [primeira, segunda] = criarLancamentoMock.mock.calls.map(([dados]) => dados);
+    expect(primeira).toMatchObject({ status: "recebido", cliente_id: "cli-9" });
+    expect(segunda).toEqual({ ...primeira, cliente_id: null });
     expect(onAviso).not.toHaveBeenCalled();
+    expect(appMock.enfileirarOffline).not.toHaveBeenCalled();
+  });
+
+  it("se a segunda tentativa cai sem internet, a receita vai para a fila já sem o cliente", async () => {
+    criarLancamentoMock
+      .mockResolvedValueOnce({ data: null, error: { code: "GMK03", message: FRASE } })
+      .mockResolvedValueOnce({ data: null, error: { message: "TypeError: Failed to fetch" } });
+    const { appMock, finalizarPagamento } = setup();
+
+    await finalizarPagamento(comanda, [], { ...payloadFiado, pagamentos: [{ metodo: "dinheiro", valor: 30 }] }, {});
+
+    await waitFor(() => expect(appMock.enfileirarOffline).toHaveBeenCalledTimes(1));
+    expect(appMock.enfileirarOffline.mock.calls[0][0]).toMatchObject({
+      tipo: "insert_lancamento",
+      dados: { id: criarLancamentoMock.mock.calls[0][0].id, status: "recebido", cliente_id: null },
+    });
+  });
+
+  it("o fiado recusado pelo cliente excluído não é gravado sem o cliente", async () => {
+    criarLancamentoMock.mockResolvedValueOnce({ data: null, error: { code: "GMK03", message: FRASE } });
+    const { finalizarPagamento } = setup();
+
+    await finalizarPagamento(comanda, [], payloadFiado, { onAviso: vi.fn() });
+
+    await waitFor(() => expect(reportarFalhaMock).toHaveBeenCalledTimes(1));
+    expect(criarLancamentoMock).toHaveBeenCalledTimes(1);
   });
 });

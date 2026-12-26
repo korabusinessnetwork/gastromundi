@@ -24,6 +24,7 @@ import {
 } from "@/features/caixa/regras/esperaDaFila";
 import { assinaturaAtivaNoBanco } from "@/features/assinatura/dados/assinatura";
 import { reportarFalha } from "@/lib/observabilidade";
+import { receitaSemOClienteExcluido } from "@/features/clientes/regras/clienteComFiado";
 import { separarCampos, COLUNAS_REPLAY_PENDING } from "@/lib/camposPermitidos";
 import { drenarFila } from "@/lib/offline/fila";
 import { filaOffline } from "@/lib/offline/filaApp";
@@ -131,11 +132,21 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
     if (op.tipo === "rpc_baixar_estoque_subproduto") {
       return baixarEstoqueSubprodutoNoBanco(op.subprodutoId, op.qtd, op.opId ?? null);
     }
-    if (op.tipo === "insert_lancamento") return criarLancamento(op.dados, op.usuario);
+    if (op.tipo === "insert_lancamento") return reenviarLancamento(op);
     // Nota que não saiu (rede caiu, SEFAZ fora do ar, Edge indisponível) não
     // pode sumir: a venda está registrada e a obrigação fiscal continua de pé.
     if (op.tipo === "emitir_nfce") return reemitirNfceOffline(op);
     return Promise.resolve({ error: null }); // tipo desconhecido — descarta
+  };
+
+  // Ajuste 1 da revisão da rodada 313: a receita de Pix, dinheiro ou cartão de
+  // uma venda que já entrou, recusada porque o cliente foi excluído enquanto ela
+  // esperava (GMK03), vai de novo, com o mesmo id, sem o cliente: o dinheiro foi
+  // recebido e a receita não precisa dele. O fiado recusado segue como antes.
+  const reenviarLancamento = async (op) => {
+    const resposta = await criarLancamento(op.dados, op.usuario);
+    const semCliente = receitaSemOClienteExcluido(op.dados, resposta?.error);
+    return semCliente ? criarLancamento(semCliente, op.usuario) : resposta;
   };
 
   // Reemissão da NFC-e de uma venda cuja primeira tentativa nem chegou ao

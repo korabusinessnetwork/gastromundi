@@ -18,7 +18,7 @@
 --     telefone. Provado no cenário de banco 197.
 --
 -- O CONSERTO
--- (a) Gatilho clientes_quem_deve_mantem_contato (BEFORE UPDATE OF nome,
+-- (a) Gatilho clientes_quem_deve_mantem_contato (AFTER UPDATE OF nome,
 --     telefone em clientes). Para quem grava pelo app e não é gerência ativa no
 --     cadastro, recusa (GMK02) o UPDATE que deixa o nome em branco (vazio ou só
 --     espaços, os invisíveis junto) ou o telefone sem os dez algarismos de DDD e
@@ -31,9 +31,16 @@
 --     venda_so_cancelamento: dentro de SECURITY DEFINER, current_user é sempre
 --     o dono. O servidor e o dono do banco seguem livres (correção
 --     administrativa). A exclusão tem a trava dela (clientes_exclusao_protegida,
---     que roda antes, pela ordem dos nomes) e não passa por esta.
+--     um gatilho BEFORE, que roda antes deste) e não passa por esta.
 --     A recusa diz à caixa que o cliente deve: a decisão do dono pede que a tela
 --     avise por quê, e a mesma resposta já sairia de uma tentativa de apagar.
+--     AFTER, e não BEFORE (ajuste 1 da revisão): o BEFORE respondia antes da
+--     regra de acesso (WITH CHECK) e das regras da tabela (CHECK, NOT NULL), e a
+--     tentativa que nunca gravaria, por um desses motivos ou junto com um
+--     cliente excluído, dizia à caixa quem deve sem mudar nada. O AFTER roda
+--     depois de tudo isso, no fim da instrução: a recusa só aparece quando a
+--     gravação teria dado certo, e a exceção desfaz a instrução inteira do mesmo
+--     jeito.
 -- (b) Gatilho vendas_so_de_cliente_ativo e lancamentos_so_de_cliente_ativo
 --     (BEFORE INSERT OR UPDATE OF cliente_id, tenant_id), os dois lugares onde a
 --     venda e o fiado prendem o cliente. Recusa (GMK03) o cliente excluído, por
@@ -91,24 +98,30 @@ SECURITY DEFINER
 SET search_path = public, auth, extensions
 AS $$
 BEGIN
+  -- Gatilho AFTER: o que ele devolve não conta, e a recusa desfaz a instrução.
   -- O servidor e o dono do banco seguem livres: correção administrativa.
   IF coalesce(auth.role(), '') NOT IN ('authenticated', 'anon') THEN
-    RETURN NEW;
+    RETURN NULL;
   END IF;
 
   -- A exclusão apaga os dados pela trava dela.
   IF NEW.anonimizado IS TRUE THEN
-    RETURN NEW;
+    RETURN NULL;
   END IF;
 
-  -- Só o UPDATE que apaga o nome (vazio ou só espaços, os invisíveis junto) ou
-  -- o telefone (sem os dez algarismos de DDD e número). O que não muda não conta:
-  -- o cadastro antigo com telefone curto continua editável no resto.
+  -- Só o UPDATE que apaga o nome ou o telefone (sem os dez algarismos de DDD e
+  -- número). Nome apagado é o vazio, ou o feito só de espaços e de caracteres
+  -- que não aparecem na tela: o espaço rígido, o hífen invisível, o juntor de
+  -- grafemas, as marcas de direção, os espaços de largura zero e os juntores
+  -- (U+2000 a U+200F), os separadores e marcas de U+2028 a U+202F e de U+205F a
+  -- U+206F, o espaço ideográfico, os preenchimentos do coreano, os seletores de
+  -- variação e o BOM. O que não muda não conta: o cadastro antigo com telefone
+  -- curto continua editável no resto.
   IF NOT (
-       (NEW.nome IS DISTINCT FROM OLD.nome AND regexp_replace(coalesce(NEW.nome, ''), '[[:space:]\u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]', '', 'g') = '')
+       (NEW.nome IS DISTINCT FROM OLD.nome AND regexp_replace(coalesce(NEW.nome, ''), '[[:space:]\u00a0\u00ad\u034f\u061c\u115f\u1160\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0]', '', 'g') = '')
     OR (NEW.telefone IS DISTINCT FROM OLD.telefone AND length(regexp_replace(coalesce(NEW.telefone, ''), '[^0-9]', '', 'g')) < 10)
   ) THEN
-    RETURN NEW;
+    RETURN NULL;
   END IF;
 
   -- O cargo pelo cadastro de quem grava, agora, e não pelo token. O fiado em
@@ -125,18 +138,18 @@ BEGIN
     RAISE EXCEPTION 'Este cliente tem fiado em aberto. Só o gerente ou o administrador pode apagar o nome ou o telefone dele.'
       USING ERRCODE = 'GMK02';
   END IF;
-  RETURN NEW;
+  RETURN NULL;
 END;
 $$;
 
 COMMENT ON FUNCTION public.clientes_quem_deve_mantem_contato() IS
-  'Gatilho (20270426): para quem grava pelo app e não é gerência ativa no cadastro, recusa (GMK02) apagar o nome ou o telefone do cliente com fiado em aberto. Trocar por outro nome ou telefone continua. SECURITY DEFINER para ler o fiado; decide quem grava pelo token.';
+  'Gatilho AFTER (20270426): para quem grava pelo app e não é gerência ativa no cadastro, recusa (GMK02) apagar o nome ou o telefone do cliente com fiado em aberto, só depois da regra de acesso e das regras da tabela. Trocar por outro nome ou telefone continua. SECURITY DEFINER para ler o fiado; decide quem grava pelo token.';
 
 REVOKE ALL ON FUNCTION public.clientes_quem_deve_mantem_contato() FROM PUBLIC, anon, authenticated;
 
 DROP TRIGGER IF EXISTS clientes_quem_deve_mantem_contato ON public.clientes;
 CREATE TRIGGER clientes_quem_deve_mantem_contato
-  BEFORE UPDATE OF nome, telefone ON public.clientes
+  AFTER UPDATE OF nome, telefone ON public.clientes
   FOR EACH ROW EXECUTE FUNCTION public.clientes_quem_deve_mantem_contato();
 
 -- ── 2. Venda e fiado só de cliente ativo, deste estabelecimento ────

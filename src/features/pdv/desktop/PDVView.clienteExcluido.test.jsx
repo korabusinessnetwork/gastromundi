@@ -37,6 +37,7 @@ import { setAppMock } from "@/test/mockApp";
 import PDVView from "./index";
 
 const FRASE = "Este cliente foi excluído do cadastro e não pode receber venda nem fiado. Escolha outro cliente.";
+const SAIU_DA_VENDA = "Este cliente foi excluído do cadastro e saiu desta venda. Confirme o pagamento de novo para registrar a venda sem cliente.";
 const JOAO = { id: "c1", nome: "João Silva", telefone: "11977776666", documento: null, documento_tipo: null };
 const BATATA = { uid: "i2", id: 2, name: "Batata", price: 20, qty: 1 };
 
@@ -95,7 +96,10 @@ describe("Checkout, cliente excluído com a conta aberta", () => {
     expect(addSale.mock.calls[0][0].clienteId).toBe("c1");
   });
 
-  it("no Pix, com o cliente que veio da comanda: a frase aparece e o novo Receber vai sem o cliente, com o mesmo id", async () => {
+  // Ajuste 1 da revisão: no Pix não há seletor de cliente, e a frase do banco
+  // ("Escolha outro cliente") mandava escolher onde não dá. A tela diz que o
+  // cliente saiu da venda e qual é a próxima ação.
+  it("no Pix, com o cliente que veio da comanda: a frase diz que ele saiu da venda, e o novo Receber vai sem o cliente, com o mesmo id", async () => {
     const addSale = vi.fn()
       .mockRejectedValueOnce({ code: "GMK03", message: FRASE })
       .mockResolvedValueOnce({ error: null });
@@ -105,7 +109,10 @@ describe("Checkout, cliente excluído com a conta aberta", () => {
 
     await clicar("Pix");
     await clicar(/^✓ Receber/);
-    expect(await screen.findByText(FRASE)).toBeInTheDocument();
+    expect(await screen.findByText(SAIU_DA_VENDA)).toBeInTheDocument();
+    expect(screen.queryByText(FRASE)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("Fiado exige cliente, busque por nome ou telefone")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^✓ Receber/ })).toBeEnabled();
     expect(addSale.mock.calls[0][0].clienteId).toBe("c1");
 
     await clicar(/^✓ Receber/);

@@ -13,7 +13,8 @@ Duas decisões do dono (2026-12-26), as duas com a resposta recomendada:
 A rodada 280 (`specs/tela-e-servidor-concordam.md`, migration 20270330) criou a exclusão pelo banco e registrou os
 dois casos como resíduo. O que entra:
 
-1. **Banco, (a).** Gatilho novo `clientes_quem_deve_mantem_contato` (BEFORE UPDATE OF nome, telefone em `clientes`):
+1. **Banco, (a).** Gatilho novo `clientes_quem_deve_mantem_contato` (AFTER UPDATE OF nome, telefone em `clientes`,
+   AFTER desde o ajuste 1 da revisão):
    para quem grava pelo app e não é gerência ativa no cadastro, recusa (**GMK02**) o UPDATE que deixa o nome em
    branco (vazio, só espaços, espaços invisíveis) ou o telefone sem os dez algarismos de DDD e número, quando o
    cliente tem fiado em aberto (receita prevista ou vencida, do estabelecimento dele). Frase: "Este cliente tem fiado
@@ -28,9 +29,12 @@ dois casos como resíduo. O que entra:
    alterações. Tente de novo." (antes ia a mensagem crua, em inglês às vezes).
 4. **Fechamento da conta.** O seletor do fiado já não oferecia cliente excluído (a busca só lista os ativos, conferido).
    Quando o cliente é excluído em outro aparelho com a conta aberta, a recusa aparece com a frase do banco e o cliente
-   sai da venda: no fiado, o seletor pede outro; nas outras formas, o próximo "Receber" vai sem cliente, com o mesmo id.
+   sai da venda: no fiado, o seletor pede outro; nas outras formas, a tela diz que o cliente saiu da venda e o próximo
+   "Receber" vai sem cliente, com o mesmo id (frase própria desde o ajuste 1 da revisão).
 5. **O fiado recusado depois da venda.** Se a venda entrou e o fiado foi recusado porque o cliente foi excluído nesse
-   meio tempo, o aviso diz isso, em vez de mandar lançar "na ficha do cliente", que não existe mais.
+   meio tempo, o aviso diz isso, em vez de mandar lançar "na ficha do cliente", que não existe mais. A receita de Pix,
+   dinheiro ou cartão recusada pelo mesmo motivo é gravada de novo sem o cliente, na hora e no reenvio da fila (ajuste 1
+   da revisão).
 6. **A fila sem internet.** A venda guardada com um cliente que foi excluído enquanto ela esperava é recusada ao subir
    e fica guardada no aparelho, com motivo próprio (`cliente_excluido`) e um aviso que diz por quê, sem "Tentar de
    novo" (a resposta seria a mesma).
@@ -59,15 +63,16 @@ receber de novo nas outras formas. Na fila, a venda guardada diz exatamente o qu
   nova a ninguém. Por isso decide quem grava pelo token (`auth.role()`), como `venda_so_cancelamento`, e não por
   `current_user`, que dentro de SECURITY DEFINER é sempre o dono. O servidor e o dono do banco seguem livres (correção
   administrativa), como na 20270330.
-- **O que é "apagar".** Nome em branco: vazio ou só espaços, os invisíveis junto (espaço rígido, espaço de largura
-  zero, espaço ideográfico). Telefone apagado: menos de dez algarismos (DDD e número), o que pega o vazio e o "1" que
+- **O que é "apagar".** Nome em branco: vazio ou só espaços, os invisíveis junto (a lista exata está no ajuste 1 da
+  revisão). Telefone apagado: menos de dez algarismos (DDD e número), o que pega o vazio e o "1" que
   serviria para burlar. Trocar o nome por outro não vazio e o telefone por outro com DDD continua. Só conta a coluna
   que mudou: o cadastro antigo com telefone curto continua editável no resto.
 - **O cargo vale pelo cadastro** (`gestao_ativa_no_cadastro()`), como na exclusão: a rebaixada e o desligado com o
   token antigo não apagam; a promovida, com o token de caixa, apaga.
 - **A recusa diz à caixa que o cliente deve.** A 20270330 não deixa a caixa perguntar pelo fiado. A decisão do dono
-  pede que a tela avise por quê, e a mesma resposta sairia de uma tentativa de apagar; o cenário prova que nada além
-  disso vaza (a outra loja nem alcança o cliente).
+  pede que a tela avise por quê, e a mesma resposta sairia de uma tentativa de apagar. O gatilho é AFTER (ajuste 1 da
+  revisão) para a tentativa que o banco recusaria por outro motivo não virar consulta de quem deve; a outra loja nem
+  alcança o cliente. O que ainda sobra pelo PostgREST está em Resíduos.
 - **A tela não precisa saber do fiado para prevenir.** A edição já não salvava nome nem telefone em branco para
   ninguém (`validarCadastroCliente`); faltava dizer por quê. Para a caixa, a ficha nem mostra o fiado (RLS), então a
   prevenção é a mesma para todos, e o banco cobre o pedido por fora da tela.
@@ -107,17 +112,19 @@ Novos:
 - `src/features/pdv/desktop/PDVView.clienteExcluido.test.jsx`
 - `src/features/pdv/hooks/useFinalizarPagamento.clienteExcluido.test.jsx`
 - `src/features/caixa/desktop/AvisoVendasGuardadas.clienteExcluido.test.jsx`
+- `src/app/useDrenoFilaOffline.receitaSemCliente.test.jsx` (ajuste 1 da revisão)
 - `specs/cliente-com-fiado-protegido.md`
 
 Alterados:
 - `src/features/clientes/desktop/ClienteEdicao.jsx` (o porquê embaixo do campo e a frase da recusa)
 - `src/features/pdv/hooks/useCheckout.js` (a recusa GMK03 tira o cliente da venda)
-- `src/features/pdv/hooks/useFinalizarPagamento.js` (o aviso do fiado recusado)
+- `src/features/pdv/hooks/useFinalizarPagamento.js` (o aviso do fiado recusado; a receita sem o cliente excluído)
+- `src/app/useDrenoFilaOffline.js` (ajuste 1 da revisão: a receita da fila recusada pelo cliente excluído vai sem ele)
 - `src/features/caixa/regras/descontoNoBanco.js` (`motivoParaGuardar`: o motivo `cliente_excluido`)
 - `src/features/caixa/desktop/VendaGuardada.jsx` (o aviso da venda guardada do cliente excluído)
 - Manuais: `src/features/manuais/conteudo/financeiro.js` (Editar e Excluir cliente) e `caixa.js` (vendas guardadas)
 - Compartilhados, só o trecho desta rodada: `scripts/cenarios-banco/rodar.sh` (a 20270426 na reaplicação) e
-  `supabase/schema.sql` (a nota dos gatilhos em `clientes` e as duas funções na lista)
+  `supabase/schema.sql` (a nota dos gatilhos em `clientes` e as duas funções na lista, AFTER no ajuste 1)
 
 ## 5. Critérios de aceite
 1. A caixa não apaga o nome (vazio, só espaços, espaços invisíveis) nem o telefone (vazio, nulo, sem DDD e número) de
@@ -210,6 +217,89 @@ Alterados:
   excluído e de outra loja entraram); as que dizem o que continua já passavam. Os testes do app e o guarda caíram
   pelo motivo certo (9 testes de tela e os dois arquivos sem as regras e sem a migration).
 
+## Ajuste 1 da revisão (2026-12-26)
+O revisor independente pediu um ponto obrigatório e quatro menores. Os cinco foram conferidos no código e, os do banco,
+no banco local da rodada antes de qualquer mudança; os cinco procedem.
+
+**Obrigatório: a tentativa sem efeito dizia à caixa quem deve.** O gatilho era BEFORE UPDATE e respondia GMK02 antes da
+regra de acesso (WITH CHECK) e das regras da tabela (CHECK, NOT NULL). Medido no banco local, logado como a caixa ativa
+da loja A, com o gatilho da construção: `SET nome = '', documento_tipo = 'x'` respondeu GMK02 para quem deve e
+`23514 ... clientes_documento_tipo_chk` para quem não deve; `SET telefone = NULL, tenant_id = <loja B>` respondeu GMK02 e
+`42501 ... clientes_tenant_isolation`. Os dois cadastros ficaram intactos: era uma consulta de quem deve, sem efeito e
+sem rastro, o que a 20270330 fechou de propósito (`cliente_tem_fiado_em_aberto` responde NULL à caixa). Conserto: o
+gatilho virou **AFTER UPDATE OF nome, telefone FOR EACH ROW**. O AFTER roda no fim da instrução, depois da regra de
+acesso, das regras da tabela e dos gatilhos BEFORE de todas as linhas (o do cliente excluído, da 20270330, junto), e a
+exceção dele desfaz a instrução inteira do mesmo jeito. A recusa só aparece quando a gravação teria dado certo. A
+função devolve NULL, porque o retorno de um gatilho AFTER não conta; o resto dela não mudou.
+
+**Menor 1: a receita de Pix, dinheiro ou cartão do cliente excluído no meio do caminho se perdia.** Confirmado em
+`useFinalizarPagamento.js` e na fila (`useDrenoFilaOffline.js`): a receita leva `cliente_id`, era recusada com GMK03,
+não ia para a fila (não é rede), não gerava aviso nem ia ao diagnóstico (só o fiado faz isso), e na fila caía em
+"falhas" e era descartada. Conserto: `receitaSemOClienteExcluido` (regra pura em `clienteComFiado.js`) devolve o mesmo
+lançamento, com o mesmo id, sem o cliente, quando a recusa é GMK03 e o lançamento é receita recebida com cliente. A
+cobrança e o reenvio da fila gravam de novo com ele; se a segunda tentativa cai sem internet, a fila guarda a receita
+já sem o cliente. O fiado (receita prevista) não volta sem cliente: a conta a receber precisa de um dono, e ele segue
+com o aviso e o diagnóstico de antes.
+
+**Menor 2: no checkout sem fiado, a frase do banco mandava escolher um cliente sem ter onde.** Confirmado: o seletor
+só aparece no fiado (`PainelPagamento.jsx`, `usaFiado`). Conserto: sem fiado, a tela mostra "Este cliente foi excluído
+do cadastro e saiu desta venda. Confirme o pagamento de novo para registrar a venda sem cliente." A frase do banco
+continua no fiado, onde o seletor aparece. "Confirme o pagamento de novo" e não "Toque em Receber" porque o botão nem
+sempre diz Receber: com o QR Code do Pix ele diz "Recebi o Pix de R$ ...".
+
+**Menor 3: o manual de Editar cliente prometia o que a tela não faz.** Confirmado: `validarCadastroCliente` trava o
+Salvar com nome ou telefone em branco para todos os cargos, a gerência inclusive, e a recusa GMK02 nunca aparece pela
+tela. O passo saiu; a regra do banco para o pedido que chega por fora da tela fica nas linhas do `CLIENTES.md`. O passo
+do Excluir passou a dizer "confirme o pagamento de novo", como a tela.
+
+**Menor 4: caracteres invisíveis fora da lista.** Confirmado: a caixa gravou um U+200C sozinho como nome de quem deve
+(1 linha). Conserto: a classe do nome em branco cobre agora, além de `[[:space:]]`: U+00A0 (espaço rígido), U+00AD
+(hífen invisível), U+034F (juntor de grafemas), U+061C (marca de letra árabe), U+115F e U+1160 (preenchimentos do
+coreano), U+1680, U+180E (separador de vogal mongol), U+2000 a U+200F (espaços de largura variável e zero, juntores,
+marcas de direção), U+2028 a U+202F (separadores, controles de direção e o espaço estreito), U+205F a U+206F (espaço
+matemático, juntor de palavra, operadores invisíveis e isolamentos de direção), U+3000 (espaço ideográfico), U+3164
+(preenchimento do coreano), U+FE00 a U+FE0F (seletores de variação), U+FEFF (BOM) e U+FFA0 (preenchimento do coreano de
+meia largura). Fica de fora o que está acima de U+FFFF (os caracteres de etiqueta U+E0000 a U+E007F, as marcas
+invisíveis da notação musical) e qualquer caractere que aparece na tela, como um ponto: a decisão do dono já aceita
+trocar o nome por qualquer outro não vazio.
+
+### Critérios novos
+19. A recusa do contato de quem deve só aparece quando a gravação teria dado certo: a tentativa que fere uma regra da
+    tabela, a que a regra de acesso recusa (o cliente levado a outra loja) e a que vai junto com um cliente excluído na
+    mesma instrução respondem igual para quem deve e para quem não deve, e nada muda; a que apagaria quem deve e quem
+    não deve é recusada inteira. Prova: cenário 197, bloco 12. **Visto falhando antes**: com o gatilho BEFORE, a
+    primeira sonda respondeu GMK02 para quem deve e 23514 para quem não deve, e o cenário parou ali.
+20. O nome só com juntores, preenchimentos, marcas de direção, hífen invisível e seletores de variação é nome em branco;
+    o nome de verdade com um juntor no meio continua valendo. Prova: cenário 197, bloco 12. **Visto falhando antes**: o
+    U+200C sozinho passou (1 linha).
+21. O guarda cobra o AFTER, o retorno NULL e a classe nova, e pega o gatilho voltado para BEFORE e a classe encolhida
+    (21 mutações). Prova: `clienteComFiadoProtegidoSqlGuard.test.js`. **Visto falhando antes**: quatro problemas na
+    migration da construção (BEFORE, a classe antiga e os dois retornos).
+22. A receita de Pix, dinheiro ou cartão recusada pelo cliente excluído é gravada de novo sem ele, com o mesmo id, na
+    cobrança e no reenvio da fila; sem internet na segunda tentativa, entra na fila já sem o cliente; o fiado recusado
+    não é gravado sem o cliente e continua indo ao diagnóstico. Prova: `useFinalizarPagamento.clienteExcluido.test.jsx`,
+    `useDrenoFilaOffline.receitaSemCliente.test.jsx` e `clienteComFiado.test.js`. **Visto falhando antes**: uma
+    chamada só ao banco, nos dois lugares.
+23. No checkout sem fiado, a recusa pelo cliente excluído mostra a frase própria, sem "Escolha outro cliente", o botão
+    de receber fica liberado e o próximo vai sem o cliente, com o mesmo id; no fiado, a frase do banco. Prova:
+    `PDVView.clienteExcluido.test.jsx`. **Visto falhando antes**: a tela mostrava a frase do banco.
+24. O manual de Editar cliente diz só o que a tela faz. Prova: `conteudoParte1.test.js` e `conteudoParte2.test.js`.
+25. Lint, suíte completa, build e cenários de banco limpos. Prova: Resultado do ajuste 1.
+
+### Resultado do ajuste 1 (2026-12-26)
+- `npm run lint`: limpo.
+- `npm test`: 807 arquivos, 13135 testes, todos passando. Numa primeira passada, rodada junto com o build, o guarda de
+  rótulos dos manuais estourou o tempo de 5 segundos; sozinho e na passada seguinte, sem nada em paralelo, passou.
+- `npm run build`: limpo.
+- `npm run cenarios-banco` (banco local da rodada, porta 55913): 3586 conferências passaram, 0 falharam; o cenário 197
+  com 73 conferências (as 7 novas do bloco 12), e a 20270426 aplica de novo sem erro.
+- **Visto falhando antes**: o cenário 197 com o gatilho BEFORE da construção parou no bloco 12, na primeira sonda
+  (3575 passaram, 1 falhou); a classe antiga deixou passar o U+200C; o guarda acusou quatro problemas na migration da
+  construção; os testes da receita (cobrança e fila) e da frase do checkout caíram pelo motivo certo.
+- Território: `src/app/useDrenoFilaOffline.js` ganhou a regravação da receita no reenvio (o pedido da revisão era fazer
+  na cobrança e na fila). É o tratamento da recusa no app, mas o arquivo é da fila, central; o integrador confere a
+  junção se outra rodada mexer nele.
+
 ## Linhas para o integrador em `docs/03_REGRAS_DE_NEGOCIO/CLIENTES.md`
 - Em **Regras**: "Cliente com fiado em aberto não perde o nome nem o telefone: só a gerência (gerente ou administrador
   ativo no cadastro) pode apagá-los. Os outros cargos editam o resto e trocam o nome por outro (20270426, GMK02)."
@@ -233,6 +323,19 @@ Alterados:
   tela do celular mostra a frase da recusa e diz por quê embaixo do campo.
 - **A recusa conta à caixa que o cliente deve** (decisão do dono: a tela avisa por quê). A ficha continua sem mostrar
   o fiado a ela.
+- **A tentativa que grava e é desfeita depois por quem pediu (ajuste 1 da revisão).** O AFTER fecha as sondas que o
+  banco recusaria por outro motivo, mas não a que daria certo e é desfeita pelo próprio pedido. Pela documentação e
+  pelo código do PostgREST, o pedido que pede uma linha só de volta (`.single()` no supabase-js, cabeçalho
+  `Accept: application/vnd.pgrst.object+json`) e altera duas é desfeito com o erro PGRST116, e o mesmo vale para
+  `Prefer: handling=strict, max-affected`. A caixa que manda apagar o nome de dois clientes de uma vez, um que ela sabe
+  que não deve e o que quer descobrir, recebe GMK02 se ele deve e PGRST116 se não deve, e nada muda nos dois casos.
+  Ela também pode apagar e escrever de volta o contato de quem não deve, porque enxerga o nome e o telefone. Não deu
+  para provar aqui: o banco local dos cenários não tem PostgREST. Fechar de vez pede que a resposta não dependa do
+  fiado para quem não é da gerência, por exemplo recusar apagar o nome ou o telefone de qualquer cliente para esses
+  cargos (a tela já não deixa ninguém apagar, então nada muda na tela); isso muda a decisão "sem fiado, como antes" do
+  critério 3 e é decisão do dono.
+- **Caracteres invisíveis acima de U+FFFF** (etiquetas, marcas da notação musical) não contam como nome em branco
+  (ajuste 1 da revisão). A decisão do dono já aceita trocar o nome por qualquer outro não vazio.
 - **O topo do quadro das vendas guardadas** diz "O dinheiro já foi recebido", o que não vale para a venda fiado. É de
   antes desta rodada.
 - **21 mensagens com travessão em `RAISE EXCEPTION` de migrations antigas** continuam (CLAUDE.md); as desta rodada não
