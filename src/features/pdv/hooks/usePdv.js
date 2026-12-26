@@ -509,9 +509,12 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
     lancamentoEmAndamento.current = true;
     sairRecusadoNoLancamento.current = false;
     // O layout sabe deste lançamento até ele voltar, mesmo que esta tela saia
-    // (rodada 334): o Sair e o menu esperam por ele em qualquer tela.
+    // (rodada 334): o Sair e o menu esperam por ele em qualquer tela. No fim, ele
+    // fica sabendo se o pedido foi para a fila ou foi gravado no banco (a
+    // internet voltou, ajuste da revisão, B-3 e A-2).
     const envio = comecarEnvio?.();
     let naFila = false;
+    let gravou = false;
     try {
       // Persiste comanda se ainda for virtual
       let ordem = selected;
@@ -537,6 +540,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
       const { error, offline } = await updatePending(ordem.id, { items: acumulados, total }, { baseItems: anteriores });
       if (error) throw error;
       if (offline) naFila = true;
+      gravou = true;
       addLancada(ordem.id);
       // Papel na produção sai sozinho ao lançar (se a chave estiver ligada
       // em Configurações → Impressão). Fire-and-forget de propósito: o
@@ -556,7 +560,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
       return NAO_LANCOU;
     } finally {
       lancamentoEmAndamento.current = false;
-      if (envio?.terminar({ naFila })) sairRecusadoNoLancamento.current = true;
+      if (envio?.terminar({ naFila, gravou })) sairRecusadoNoLancamento.current = true;
       setSalvando(false);
     }
   };
@@ -592,6 +596,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
     // O layout também espera esta gravação (rodada 334).
     const envio = comecarEnvio?.();
     let naFila = false;
+    let gravou = false;
     try {
       let ordem = selected;
       if (ordem._virtual) {
@@ -607,6 +612,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
         const { error, offline } = await updatePending(ordem.id, { items: acumulados, total: novoTotal }, { baseItems: anteriores });
         if (error) throw error;
         if (offline) naFila = true;
+        gravou = true;
         setSelected(prev => ({ ...prev, items: acumulados, total: novoTotal }));
         setCartItems([]);
       }
@@ -619,7 +625,13 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
     } finally {
       lancamentoEmAndamento.current = false;
       sairRecusadoNoLancamento.current = false;
-      envio?.terminar({ naFila });
+      // Sem internet, com o Sair recusado no meio desta gravação, o fim dela diz
+      // onde o pedido está, como o "Lançar pedido": o aviso fixo do pedido
+      // guardado. O aviso é o do layout, e aparece também com a tela de vender
+      // já fora (o caixa fechou no meio). Antes, o que o `terminar` devolvia era
+      // jogado fora e o Sair recusado terminava calado (ajuste da revisão, A-1).
+      const quisSair = envio?.terminar({ naFila, gravou });
+      if (quisSair && naFila && gravou) notify?.(textoDeGuardadosSemInternet(1), "err", { fixo: true });
       setSalvando(false);
     }
   };

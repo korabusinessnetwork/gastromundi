@@ -23,6 +23,8 @@ vi.mock("@/features/impressao/regras/despacho", () => ({ imprimirLancamento: vi.
 
 import { setAppMock } from "@/test/mockApp";
 import { textoDeGuardadosSemInternet } from "@/features/comandas/regras/esperasGuardadas";
+import { pendenciasDaSessao, resumoDaEspera } from "@/features/caixa/regras/esperaDaFila";
+import { filaOffline } from "@/lib/offline/filaApp";
 import DesktopLayout from "./DesktopLayout";
 import PDVPage from "./PDVPage";
 
@@ -43,6 +45,25 @@ const ESPERE_PARA_TROCAR_DE_TELA = "O pedido está sendo lançado. Espere termin
 
 let logout, updatePending, soltar, navegarPorFora;
 
+// A fila de verdade deste computador (ajuste da revisão, B-3 e A-2). O layout
+// conta o que ela guarda na hora do toque; o mock do contexto leva a conta do
+// provedor (`pendenciasDaSessao` de esperaDaFila.js, a de verdade), que conta
+// também a nota fiscal.
+const TENANT = "t1";
+const guardarNaFila = (op) => { filaOffline.enfileirar({ __tenant: TENANT, ...op }); };
+const pedidoGuardado = (id = "ORDEM33") => ({ tipo: "update_itens", id, items: [], baseUids: [], total: 30, resto: {} });
+const notaGuardada = () => ({ tipo: "emitir_nfce", vendaId: "VENDA-DE-ANTES" });
+const tirarDaFila = (tipo) => {
+  const uids = new Set(filaOffline.listar().filter((op) => op.tipo === tipo).map((op) => op.uid));
+  filaOffline.removerPorUid(uids);
+};
+const contaDaFila = () => ({ pendenciasDaSessao: pendenciasDaSessao(filaOffline.listar(), TENANT) });
+// O lançamento sem internet, como o ComandasProvider: guarda na fila e diz que foi para ela.
+const lancaNaFila = () => vi.fn(() => {
+  guardarNaFila(pedidoGuardado());
+  return Promise.resolve({ error: null, offline: true });
+});
+
 const comanda = { id: "ORDEM33", comanda: "33", mesa: "9", garcom: "Bruno", status: "open", items: [], total: 0, created_at: new Date().toISOString() };
 const HAMBURGUER = { id: 1, name: "Hambúrguer", price: 30, category: "Lanches", active: true };
 const CAIXA = { id: 1, name: "Caixa", username: "caixa1", role: "caixa", permissions: { pdv: true, clientes: true } };
@@ -51,6 +72,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   logout = vi.fn();
   updatePending = vi.fn(() => Promise.resolve({ error: null }));
+  filaOffline.limpar();
 });
 
 // Um caminho até outra tela que não passa pelo menu, como a ação de um aviso do
@@ -67,6 +89,8 @@ function montar(extra = {}) {
     logout, updatePending,
     addPending: vi.fn(() => Promise.resolve({ error: null })),
     removePending: vi.fn(() => Promise.resolve({ error: null })),
+    estabelecimentoDaqui: () => TENANT,
+    ...contaDaFila(),
     ...extra,
   };
   setAppMock(base);
@@ -85,7 +109,8 @@ function montar(extra = {}) {
   );
   const tela = render(arvore());
   return {
-    mudar: (mudancas) => act(() => { atual = { ...atual, ...mudancas }; setAppMock(atual); tela.rerender(arvore()); }),
+    // A conta da fila acompanha a fila, como no provedor.
+    mudar: (mudancas = {}) => act(() => { atual = { ...atual, ...contaDaFila(), ...mudancas }; setAppMock(atual); tela.rerender(arvore()); }),
   };
 }
 
@@ -93,7 +118,12 @@ const clicar = async (alvo) => { await act(async () => { fireEvent.click(alvo); 
 const sair = () => clicar(screen.getByRole("button", { name: "Sair" }));
 const menu = (nome) => clicar(screen.getByRole("link", { name: new RegExp(nome) }));
 const segurarLancamento = (resposta) => {
-  updatePending = vi.fn(() => new Promise((resolver) => { soltar = () => resolver(resposta); }));
+  updatePending = vi.fn(() => new Promise((resolver) => {
+    soltar = () => {
+      if (resposta.offline) guardarNaFila(pedidoGuardado());
+      resolver(resposta);
+    };
+  }));
 };
 const terminarLancamento = () => act(async () => { soltar(); });
 const lancarPedido = () => clicar(screen.getByRole("button", { name: /Lançar pedido/ }));
@@ -179,6 +209,37 @@ describe("o Sair espera o lançamento fora da tela de vender (rodada 334, TD086)
     expect(logout).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent(textoDeGuardadosSemInternet(1));
     expect(screen.queryByText(/Pedido lançado!/)).toBeNull();
+  });
+
+  // Ajuste da revisão (A-1): a gravação do "Finalizar comanda" jogava fora o que
+  // o layout devolvia no fim, e o Sair recusado no meio terminava calado, sem o
+  // aviso fixo que o "Lançar pedido" mostra.
+  it.each([
+    ["na tela de vender", {}],
+    ["o caixa fecha no meio", { caixaAberto: false }],
+  ])("no meio do Finalizar comanda, sem internet, %s: o Sair recusado termina com o aviso fixo do pedido guardado", async (_caso, mudancas) => {
+    segurarLancamento({ error: null, offline: true });
+    const tela = montar({ redeOnline: false });
+    await entrarComUmItem();
+    await finalizarComanda();
+    tela.mudar(mudancas);
+    await sair();
+    expect(logout).not.toHaveBeenCalled();
+    expect(screen.getByText(ESPERE_PARA_SAIR)).toBeInTheDocument();
+
+    await terminarLancamento();
+    expect(logout).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(textoDeGuardadosSemInternet(1));
+  });
+
+  it("no meio do Finalizar comanda, sem internet e sem ninguém querer sair: nenhum aviso fixo, a conta abre", async () => {
+    segurarLancamento({ error: null, offline: true });
+    montar({ redeOnline: false });
+    await entrarComUmItem();
+    await finalizarComanda();
+    await terminarLancamento();
+    expect(updatePending).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(textoDeGuardadosSemInternet(1))).toBeNull();
   });
 });
 
@@ -373,7 +434,9 @@ const PERGUNTA_DA_FILA = "Sair com pedidos guardados?";
 
 describe("sem internet, o Sair com pedido guardado neste computador pergunta antes (rodada 334, regra da rodada 281)", () => {
   it("avisa que os pedidos ainda não foram lançados e oferece continuar no sistema; Continuar no sistema fica", async () => {
-    montar({ redeOnline: false, pendenciasDaSessao: 3 });
+    guardarNaFila(pedidoGuardado("ORDEM1"));
+    guardarNaFila(pedidoGuardado("ORDEM2"));
+    montar({ redeOnline: false });
     await sair();
 
     expect(logout).not.toHaveBeenCalled();
@@ -386,7 +449,8 @@ describe("sem internet, o Sair com pedido guardado neste computador pergunta ant
   });
 
   it("Sair mesmo assim sai, uma vez", async () => {
-    montar({ redeOnline: false, pendenciasDaSessao: 3 });
+    guardarNaFila(pedidoGuardado("ORDEM1"));
+    montar({ redeOnline: false });
     await sair();
     await clicar(screen.getByRole("button", { name: "Sair mesmo assim" }));
     expect(logout).toHaveBeenCalledTimes(1);
@@ -398,7 +462,8 @@ describe("sem internet, o Sair com pedido guardado neste computador pergunta ant
   // com um lançamento correndo.
   it("Sair mesmo assim com um lançamento começado por trás da pergunta também espera", async () => {
     segurarLancamento({ error: null });
-    montar({ redeOnline: false, pendenciasDaSessao: 1 });
+    guardarNaFila(pedidoGuardado("ORDEM1"));
+    montar({ redeOnline: false });
     await sair();
     expect(screen.getByRole("alertdialog", { name: PERGUNTA_DA_FILA })).toBeInTheDocument();
     await entrarComUmItem();
@@ -411,8 +476,56 @@ describe("sem internet, o Sair com pedido guardado neste computador pergunta ant
     expect(logout).not.toHaveBeenCalled();
   });
 
+  // Ajuste da revisão (B-2): o teclado chega na tela de vender por trás da
+  // pergunta (F2 e Enter na busca, o leitor de código de barras). "Sair mesmo
+  // assim" saía sem olhar o carrinho, e o item sumia calado. Agora ele passa pela
+  // pergunta dos itens, sem repetir a da fila.
+  it("Sair mesmo assim com um item posto por trás da pergunta pergunta pelo item; Sair sem lançar sai, sem repetir a pergunta da fila", async () => {
+    guardarNaFila(pedidoGuardado("ORDEM1"));
+    montar({ redeOnline: false });
+    await sair();
+    expect(screen.getByRole("alertdialog", { name: PERGUNTA_DA_FILA })).toBeInTheDocument();
+    await entrarComUmItem();
+
+    await clicar(screen.getByRole("button", { name: "Sair mesmo assim" }));
+    expect(logout).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog", { name: PERGUNTA_DA_FILA })).toBeNull();
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("1 item ainda não foi lançado");
+
+    await clicar(screen.getByRole("button", { name: "Sair sem lançar" }));
+    expect(updatePending).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog", { name: PERGUNTA_DA_FILA })).toBeNull();
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("Sair mesmo assim com um item posto por trás da pergunta: Lançar e sair sem internet guarda o pedido e não sai, com o aviso fixo", async () => {
+    updatePending = lancaNaFila();
+    guardarNaFila(pedidoGuardado("ORDEM1"));
+    montar({ redeOnline: false });
+    await sair();
+    await entrarComUmItem();
+    await clicar(screen.getByRole("button", { name: "Sair mesmo assim" }));
+
+    await clicar(screen.getByRole("button", { name: "Lançar e sair" }));
+    expect(updatePending).toHaveBeenCalledTimes(1);
+    expect(logout).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(textoDeGuardadosSemInternet(1));
+  });
+
+  it("Sair mesmo assim com um item posto por trás da pergunta: Continuar no pedido fica com o item", async () => {
+    guardarNaFila(pedidoGuardado("ORDEM1"));
+    montar({ redeOnline: false });
+    await sair();
+    await entrarComUmItem();
+    await clicar(screen.getByRole("button", { name: "Sair mesmo assim" }));
+    await clicar(screen.getByRole("button", { name: "Continuar no pedido" }));
+    expect(logout).not.toHaveBeenCalled();
+    expect(screen.getByText(/Adicionando \(1\)/)).toBeInTheDocument();
+  });
+
   it("vale em outra tela também", async () => {
-    montar({ redeOnline: false, pendenciasDaSessao: 1 });
+    guardarNaFila(pedidoGuardado("ORDEM1"));
+    montar({ redeOnline: false });
     await menu("Clientes");
     expect(screen.getByText("Tela de clientes")).toBeInTheDocument();
     await sair();
@@ -421,31 +534,34 @@ describe("sem internet, o Sair com pedido guardado neste computador pergunta ant
   });
 
   it("o computador que abriu sem internet, com a fila cheia, também pergunta", async () => {
-    montar({ abriuSemInternet: true, pendenciasDaSessao: 2 });
+    guardarNaFila(pedidoGuardado("ORDEM1"));
+    guardarNaFila(pedidoGuardado("ORDEM2"));
+    montar({ abriuSemInternet: true });
     await sair();
     expect(screen.getByRole("alertdialog", { name: PERGUNTA_DA_FILA })).toBeInTheDocument();
     expect(logout).not.toHaveBeenCalled();
   });
 
   it("o lançamento foi para a fila com o navegador dizendo que há internet (o link caiu): o Sair também pergunta", async () => {
-    updatePending = vi.fn(() => Promise.resolve({ error: null, offline: true }));
-    montar({ pendenciasDaSessao: 1 });
+    updatePending = lancaNaFila();
+    const tela = montar();
     await entrarComUmItem();
     await lancarPedido();
+    tela.mudar();
     await sair();
     expect(screen.getByRole("alertdialog", { name: PERGUNTA_DA_FILA })).toBeInTheDocument();
     expect(logout).not.toHaveBeenCalled();
   });
 
   it("Lançar e sair sem internet: o aviso fixo, e o Sair seguinte pergunta pela fila", async () => {
-    updatePending = vi.fn(() => Promise.resolve({ error: null, offline: true }));
+    updatePending = lancaNaFila();
     const tela = montar({ redeOnline: false });
     await entrarComUmItem();
     await sair();
     await clicar(screen.getByRole("button", { name: "Lançar e sair" }));
     expect(screen.getByRole("alert")).toHaveTextContent(textoDeGuardadosSemInternet(1));
     // A fila do computador ganhou o pedido.
-    tela.mudar({ pendenciasDaSessao: 1 });
+    tela.mudar();
 
     await sair();
     expect(screen.getByRole("alertdialog", { name: PERGUNTA_DA_FILA })).toBeInTheDocument();
@@ -453,7 +569,8 @@ describe("sem internet, o Sair com pedido guardado neste computador pergunta ant
   });
 
   it("Sair sem lançar da pergunta do carrinho ainda faz a pergunta da fila, como a espera no celular", async () => {
-    montar({ redeOnline: false, pendenciasDaSessao: 1 });
+    guardarNaFila(pedidoGuardado("ORDEM1"));
+    montar({ redeOnline: false });
     await entrarComUmItem();
     await sair();
     await clicar(screen.getByRole("button", { name: "Sair sem lançar" }));
@@ -463,32 +580,125 @@ describe("sem internet, o Sair com pedido guardado neste computador pergunta ant
     expect(logout).not.toHaveBeenCalled();
   });
 
-  it("o que espera outra coisa (a mensalidade, o caixa entrar) não segura o Sair: Continue no sistema não ajudaria", async () => {
-    montar({ redeOnline: false, pendenciasDaSessao: 2, esperaDaFila: { motivo: "cargo", quantidade: 2 } });
+  it.each([
+    ["a mensalidade", { cargo: "caixa", mensalidadeBloqueada: true }],
+    ["alguém do caixa entrar", { cargo: "garcom" }],
+  ])("o que espera outra coisa (%s) não segura o Sair: Continue no sistema não ajudaria", async (_caso, sessao) => {
+    guardarNaFila({ tipo: "insert_venda", payload: { id: "VENDA1" } });
+    guardarNaFila({ tipo: "rpc_baixar_estoque", args: {} });
+    const esperaDaFila = resumoDaEspera(filaOffline.listar(), { tenant: TENANT, ...sessao });
+    expect(esperaDaFila.quantidade).toBe(2);
+    montar({ redeOnline: false, cargoDaSessao: sessao.cargo, esperaDaFila });
     await sair();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(logout).toHaveBeenCalledTimes(1);
   });
 
   it("com internet, a fila sendo enviada não segura o Sair, como antes", async () => {
-    montar({ pendenciasDaSessao: 2 });
+    guardarNaFila(pedidoGuardado("ORDEM1"));
+    guardarNaFila(pedidoGuardado("ORDEM2"));
+    montar();
     await sair();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(logout).toHaveBeenCalledTimes(1);
   });
 
   it("a fila esvaziou: o Sair volta a sair direto, e a marca do lançamento que foi para a fila cai junto", async () => {
-    updatePending = vi.fn(() => Promise.resolve({ error: null, offline: true }));
-    const tela = montar({ pendenciasDaSessao: 1 });
+    updatePending = lancaNaFila();
+    const tela = montar();
     await entrarComUmItem();
     await lancarPedido();
-    tela.mudar({ pendenciasDaSessao: 0 });
+    tela.mudar();
+    // A internet voltou e a fila subiu.
+    filaOffline.limpar();
+    tela.mudar();
     // Outra coisa entra na fila com internet (o envio de sempre): não é o pedido de antes.
-    tela.mudar({ pendenciasDaSessao: 1 });
+    guardarNaFila(pedidoGuardado("ORDEM2"));
+    tela.mudar();
 
     await sair();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  // Ajuste da revisão (B-3 e A-2): a nota fiscal que insiste na fila (o
+  // certificado faltando) mantinha a conta acima de zero com a internet de
+  // volta, a marca do lançamento que foi para a fila nunca caía, e o Sair dizia
+  // "Sem internet" com internet. A nota não é pedido: a conta a deixa de fora,
+  // como o telaPorSubir da CoordenacaoDaCarga.
+  it("a nota fiscal que insiste na fila não segura o Sair com a internet de volta: o pedido do lançamento subiu", async () => {
+    guardarNaFila(notaGuardada());
+    updatePending = lancaNaFila();
+    const tela = montar();
+    await entrarComUmItem();
+    await lancarPedido();
+    tela.mudar();
+    // O link caído: o Sair pergunta, com o pedido na fila.
+    await sair();
+    expect(screen.getByRole("alertdialog", { name: PERGUNTA_DA_FILA })).toBeInTheDocument();
+    await clicar(screen.getByRole("button", { name: "Continuar no sistema" }));
+
+    // A internet voltou e o pedido subiu; a nota continua na fila, e a conta do
+    // provedor ainda a conta.
+    tirarDaFila("update_itens");
+    tela.mudar();
+    expect(contaDaFila().pendenciasDaSessao).toBe(1);
+
+    await sair();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("só a nota fiscal na fila, sem internet: não há pedido guardado, e o Sair sai", async () => {
+    guardarNaFila(notaGuardada());
+    montar({ redeOnline: false });
+    await sair();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("uma gravação seguinte do computador volta sem a fila: a internet voltou, e a marca cai antes de a fila subir", async () => {
+    let vez = 0;
+    updatePending = vi.fn(() => {
+      vez += 1;
+      if (vez > 1) return Promise.resolve({ error: null });
+      guardarNaFila(pedidoGuardado());
+      return Promise.resolve({ error: null, offline: true });
+    });
+    const tela = montar();
+    await entrarComUmItem();
+    await lancarPedido();
+    await entrarComUmItem();
+    await lancarPedido();
+    expect(updatePending).toHaveBeenCalledTimes(2);
+    // O primeiro pedido ainda está na fila: o reenvio não passou.
+    tela.mudar();
+    expect(contaDaFila().pendenciasDaSessao).toBe(1);
+
+    await sair();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("a gravação seguinte que falha não derruba a marca: o Sair ainda pergunta", async () => {
+    let vez = 0;
+    updatePending = vi.fn(() => {
+      vez += 1;
+      if (vez > 1) return Promise.resolve({ error: { message: "falhou" } });
+      guardarNaFila(pedidoGuardado());
+      return Promise.resolve({ error: null, offline: true });
+    });
+    const tela = montar();
+    await entrarComUmItem();
+    await lancarPedido();
+    await entrarComUmItem();
+    await lancarPedido();
+    tela.mudar();
+    // O item da gravação que falhou ficou no carrinho: a pergunta dele vem antes.
+    await sair();
+    await clicar(screen.getByRole("button", { name: "Sair sem lançar" }));
+    expect(screen.getByRole("alertdialog", { name: PERGUNTA_DA_FILA })).toBeInTheDocument();
+    expect(logout).not.toHaveBeenCalled();
   });
 });
 

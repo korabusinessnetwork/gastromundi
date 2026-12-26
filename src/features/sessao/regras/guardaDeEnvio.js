@@ -14,6 +14,10 @@
  * caminho dessa regra: continuar no sistema até a internet voltar.
  */
 
+import {
+  pendenciasDaSessao, opEsperaQuemGrava, MOTIVO_ESPERA_MENSALIDADE, MOTIVO_ESPERA_LOGIN,
+} from "@/features/caixa/regras/esperaDaFila";
+
 export const ESPERE_PARA_SAIR = "O pedido está sendo lançado. Espere terminar para sair.";
 export const ESPERE_PARA_TROCAR_DE_TELA = "O pedido está sendo lançado. Espere terminar para trocar de tela.";
 
@@ -28,16 +32,29 @@ export const EXPLICACAO_DA_FILA = "Sem internet, há pedidos guardados neste com
   + "Eles só são enviados quando a internet voltar, com alguém no sistema neste computador. Continue no sistema até lá.";
 
 /**
- * O que a sessão tem para enviar: o da fila do estabelecimento dela, menos o que
- * espera outra coisa (a mensalidade, ou alguém do caixa entrar). É a mesma conta
- * do indicador de internet (`CoordenacaoDaCarga`): a pergunta aparece quando ele
- * diz "Sem internet, há pedidos guardados para enviar".
+ * Os pedidos guardados que continuar no sistema faria subir: a fila do
+ * estabelecimento da sessão, sem o que está guardado (`pendenciasDaSessao`, a
+ * conta do indicador de internet), sem a nota fiscal e sem o que espera outra
+ * coisa.
  *
- * @param {{ pendenciasDaSessao?: number, esperaDaFila?: { quantidade?: number }|null }} fila
+ * - A nota fiscal (`emitir_nfce`) não é pedido, e a que insiste na fila (o
+ *   certificado faltando) fica lá com internet: contá-la mantinha a pergunta "Sem
+ *   internet" com a internet de volta (ajuste da revisão, B-3 e A-2). Fica de fora
+ *   como no `telaPorSubir` da `CoordenacaoDaCarga`.
+ * - O que espera a mensalidade, alguém deste estabelecimento entrar de novo, ou
+ *   alguém do caixa entrar (`esperaDaFila`, a mesma regra de `resumoDaEspera`) não
+ *   sobe com a pessoa no sistema.
+ *
+ * @param {any[]} ops a fila deste computador
+ * @param {{ tenant?: string|null, cargo?: string|null, esperaDaFila?: { motivo?: string|null }|null }} sessao
  * @returns {number}
  */
-export function pedidosPorEnviar({ pendenciasDaSessao = 0, esperaDaFila = null } = {}) {
-  return Math.max(0, (Number(pendenciasDaSessao) || 0) - (Number(esperaDaFila?.quantidade) || 0));
+export function pedidosPorEnviar(ops, { tenant = null, cargo = null, esperaDaFila = null } = {}) {
+  if (!Array.isArray(ops)) return 0;
+  const motivo = esperaDaFila?.motivo;
+  if (motivo === MOTIVO_ESPERA_MENSALIDADE || motivo === MOTIVO_ESPERA_LOGIN) return 0;
+  const pedidos = ops.filter((op) => op?.tipo !== "emitir_nfce" && !opEsperaQuemGrava(op, ops, cargo));
+  return pendenciasDaSessao(pedidos, tenant);
 }
 
 /**
@@ -45,13 +62,11 @@ export function pedidosPorEnviar({ pendenciasDaSessao = 0, esperaDaFila = null }
  * internet: o navegador sem rede, o computador que abriu sem alcançar o banco, ou
  * um lançamento daqui que foi para a fila (o link do provedor caído, com o
  * navegador dizendo que há internet). Com internet, a fila já está sendo enviada.
- * O que espera outra coisa não segura: continuar no sistema não o faria subir.
  *
- * @param {{ redeOnline?: boolean, abriuSemInternet?: boolean, foiParaAFila?: boolean,
- *   pendenciasDaSessao?: number, esperaDaFila?: { quantidade?: number }|null }} estado
+ * @param {{ redeOnline?: boolean, abriuSemInternet?: boolean, foiParaAFila?: boolean, porEnviar?: number }} estado
  * @returns {boolean}
  */
-export function filaSeguraASaida({ redeOnline, abriuSemInternet, foiParaAFila, pendenciasDaSessao, esperaDaFila } = {}) {
-  if (pedidosPorEnviar({ pendenciasDaSessao, esperaDaFila }) === 0) return false;
+export function filaSeguraASaida({ redeOnline, abriuSemInternet, foiParaAFila, porEnviar = 0 } = {}) {
+  if (!(Number(porEnviar) > 0)) return false;
   return redeOnline === false || Boolean(abriuSemInternet) || Boolean(foiParaAFila);
 }

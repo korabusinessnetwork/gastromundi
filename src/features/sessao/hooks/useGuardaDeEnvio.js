@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 /**
  * Os lançamentos em curso, guardados no layout do computador (rodada 334, TD086).
@@ -14,23 +14,30 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * - `marcarQuemQuisSair()`: o Sair recusado no meio. O `terminar` devolve se isso
  *   aconteceu, e a Frente de Caixa termina com o aviso fixo do pedido guardado, e
  *   não "Pedido lançado!", quando o pedido foi para a fila (rodada 293).
- * - `foiParaAFila`: algum lançamento daqui foi para a fila do computador. Cai
- *   quando não há mais nada a enviar, porque a fila subiu.
+ * - `foiParaAFila()`: algum lançamento daqui foi para a fila do computador, o
+ *   sinal de "sem internet" com o navegador dizendo que há (o link do provedor
+ *   caído). Lido na hora, como o resto. Cai quando a sessão não tem mais pedido
+ *   por enviar (a fila subiu), ou quando uma gravação seguinte daqui volta gravada
+ *   e sem a fila: a internet voltou (ajuste da revisão, B-3 e A-2). A gravação que
+ *   falha não diz nada da internet e não mexe na marca.
  *
  * @param {{ porEnviar: number }} fila quantos pedidos a sessão tem para enviar
  */
 export function useGuardaDeEnvio({ porEnviar }) {
   const emCurso = useRef(new Set());
-  const [foiParaAFila, setFoiParaAFila] = useState(false);
-  useEffect(() => { if (porEnviar === 0) setFoiParaAFila(false); }, [porEnviar]);
+  const marcaDaFila = useRef(false);
+  // A cada desenho, e não só quando o número muda: a marca que chega depois de a
+  // conta já estar em zero também cai no primeiro desenho que vê a fila vazia.
+  useEffect(() => { if (porEnviar === 0) marcaDaFila.current = false; });
 
   const comecarEnvio = useCallback(() => {
     const envio = { quisSair: false };
     emCurso.current.add(envio);
     return {
-      terminar: ({ naFila = false } = {}) => {
+      terminar: ({ naFila = false, gravou = false } = {}) => {
         emCurso.current.delete(envio);
-        if (naFila) setFoiParaAFila(true);
+        if (naFila) marcaDaFila.current = true;
+        else if (gravou) marcaDaFila.current = false;
         return envio.quisSair;
       },
     };
@@ -39,6 +46,7 @@ export function useGuardaDeEnvio({ porEnviar }) {
   const marcarQuemQuisSair = useCallback(() => {
     for (const envio of emCurso.current) envio.quisSair = true;
   }, []);
+  const foiParaAFila = useCallback(() => marcaDaFila.current, []);
 
   return { comecarEnvio, envioEmCurso, marcarQuemQuisSair, foiParaAFila };
 }

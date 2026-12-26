@@ -31,8 +31,9 @@ computador não seguia a regra da rodada 281. O que muda, só no computador:
   fica igual (seção 3). O Sair comum do celular com pedido na fila fica nos resíduos.
 - **O Sair no meio do pagamento** (o "Confirmar" da conta, `handleConfirmPayment`): é a venda, outra gravação,
   fora do TD086, e `useFinalizarPagamento` é da rodada 331.
-- **A navegação que não passa pelo menu** (a ação de um aviso do Jarvas, o Voltar do navegador): não é
-  segurada; o Sair espera mesmo assim, porque a guarda é do layout. Ver resíduos.
+- **A navegação que não passa pelo menu** (a ação de um aviso do Jarvas, o Voltar do navegador, o "Abrir
+  pedido" do aviso de pedido novo do delivery): não é segurada; o Sair espera mesmo assim, porque a guarda é do
+  layout. Ver resíduos.
 - **A saída sozinha por inatividade ou fim de sessão**, que não passa pelo Sair.
 - **O manual de vendas** (`src/features/manuais/conteudo/vendas.js`), fora do território: o texto sugerido está
   nos resíduos.
@@ -54,8 +55,9 @@ computador não seguia a regra da rodada 281. O que muda, só no computador:
   na tela de vender. Agora o layout recusa antes de chamá-la, em qualquer tela, e o ramo saiu da guarda da
   Frente de Caixa. O "Sair recusado no meio" (que faz o fim do lançamento dizer que o pedido ficou guardado, e
   não "Pedido lançado!", rodada 293) passou a ser marcado pelo layout no lançamento em curso
-  (`marcarQuemQuisSair`), e o `terminar` devolve a marca para o `usePdv`, que a junta ao
-  `sairRecusadoNoLancamento` de sempre.
+  (`marcarQuemQuisSair`), e o `terminar` devolve a marca para o `usePdv`: no `lancar`, ela se junta ao
+  `sairRecusadoNoLancamento` de sempre; no `handleFinalizar`, ela mostra o aviso fixo do pedido guardado quando
+  a gravação foi para a fila (ajuste da revisão, A-1).
 - **A frase do menu.** A do Voltar é "Espere terminar para voltar", a do Sair "para sair"; a do menu termina no
   que a pessoa pediu: "Espere terminar para trocar de tela.". As duas do layout estão em
   `src/features/sessao/regras/guardaDeEnvio.js`.
@@ -84,15 +86,21 @@ computador não seguia a regra da rodada 281. O que muda, só no computador:
   continua a um toque, como na pergunta de sair com esperas do celular. Travar o Sair deixaria a pessoa presa
   no fim do turno sem internet. A frase não tem número: a conta da fila é de operações, não do que a pessoa fez
   (rodada 293, g19). Ela termina na instrução do aviso fixo do pedido guardado, "Continue no sistema até lá.".
-- **O que conta como pedido guardado.** A mesma conta do indicador de internet (`CoordenacaoDaCarga`): a fila da
-  sessão (`pendenciasDaSessao`) menos o que espera outra coisa (`esperaDaFila.quantidade`: a mensalidade, ou
-  alguém do caixa entrar), que continuar no sistema não faria subir. A pergunta aparece quando o indicador diz
-  "Sem internet, há pedidos guardados para enviar". Regra pura em `filaSeguraASaida`, com teste.
+- **O que conta como pedido guardado.** A fila deste computador, contada na hora do toque, como o
+  `telaPorSubir` da `CoordenacaoDaCarga`: as operações do estabelecimento da sessão que não estão guardadas
+  (`pendenciasDaSessao`, a conta do indicador de internet), sem a nota fiscal (`emitir_nfce`) e sem o que espera
+  outra coisa (a mensalidade, alguém deste estabelecimento entrar de novo, ou alguém do caixa entrar, a regra de
+  `resumoDaEspera`), que continuar no sistema não faria subir. A nota fiscal não é pedido, e a que insiste na
+  fila (o certificado faltando) fica nela com internet; até o ajuste da revisão ela contava (B-3 e A-2). Regras
+  puras em `pedidosPorEnviar` e `filaSeguraASaida`, com teste. O estabelecimento é o do carimbo da fila
+  (`estabelecimentoDaqui`): a operação de outro estabelecimento, ou sem carimbo, não conta.
 - **O que conta como sem internet.** O navegador sem rede (`redeOnline === false`), o computador que abriu sem
   alcançar o banco (`abriuSemInternet`), ou um lançamento daqui que foi para a fila (`offline` na resposta do
   `updatePending` ou do `addPending`): é o caso do link do provedor caído com o navegador dizendo que há
-  internet. Essa última marca cai quando a fila esvazia. Com internet, a fila já está sendo enviada, e o Sair
-  sai como antes.
+  internet. Essa última marca cai quando não há mais pedido guardado por enviar (sem a nota fiscal), ou quando
+  um lançamento seguinte deste computador é gravado sem ir para a fila: a internet voltou (ajuste da revisão,
+  B-3 e A-2). O lançamento que falha não diz nada da internet e não mexe na marca. Com internet, a fila já está
+  sendo enviada, e o Sair sai como antes.
 - **A pergunta da fila vale no fim de toda saída do sistema**, também depois do "Sair sem lançar" e do "Lançar e
   sair" da pergunta dos itens, como a pergunta da espera no celular vem depois do "Sair sem lançar" dele
   (rodada 293). O layout passa à Frente de Caixa a função que confere a fila e só então sai (`sairDoSistema`),
@@ -100,6 +108,10 @@ computador não seguia a regra da rodada 281. O que muda, só no computador:
 - **"Sair mesmo assim" com um lançamento no ar** também pede para esperar: o lançamento só começa por trás da
   pergunta (o teclado chega na tela de vender por baixo dela), mas a regra é a mesma: nada tira do sistema com
   um lançamento correndo.
+- **"Sair mesmo assim" com item no carrinho** faz a pergunta dos itens (ajuste da revisão, B-2): o teclado
+  chega na tela de vender por trás da pergunta da fila (F2 e Enter na busca, o leitor de código de barras), e o
+  item posto ali sumia calado. A guarda da Frente de Caixa é consultada com a saída direta, e a pergunta da fila
+  não se repete.
 - **Conferência com o celular**, que não foi tocado:
 
   | Situação | Celular (`useMobilePage`) | Computador, depois desta rodada |
@@ -123,13 +135,25 @@ computador não seguia a regra da rodada 281. O que muda, só no computador:
   `sairMesmoAssim`, `antesDeTrocarDeTela`, `comecarEnvio` no contexto do `Outlet`, a pergunta da fila)
 - `src/components/desktop/Sidebar.jsx` (a propriedade `antesDeTrocarDeTela` nos itens do menu e no Relatório com
   cadeado)
-- `src/features/pdv/hooks/usePdv.js` (`comecarEnvio` no `lancar` e no `handleFinalizar`; a guarda com
-  `trocaDeTela`; `saidaPedida` no lugar de `saidaDoSistema`; `depoisDeLancar` que troca de tela também com o
-  pedido na fila; saiu o ramo do lançamento em curso da guarda e o aviso `ESPERE_O_LANCAMENTO`, que foi para o
-  layout)
+- `src/features/pdv/hooks/usePdv.js`. Mudou além de avisar o layout dos lançamentos (`comecarEnvio` no `lancar`
+  e no `handleFinalizar`), e cada mudança tem o seu porquê:
+  - **A assinatura da guarda do Sair**, de `(sair)` para `(ir, { trocaDeTela })`: o menu com itens não lançados
+    faz a mesma pergunta do Sair, e a guarda precisa saber o que fazer depois (sair do sistema ou abrir a tela
+    tocada) e se é troca de tela, porque só a saída do sistema segue a regra da fila sem internet.
+  - **`saidaPedida` no lugar de `saidaDoSistema`**: a saída guardada enquanto a pergunta está aberta deixou de
+    ser só a função de sair do sistema e virou `{ ir, doSistema }`, pelo mesmo motivo.
+  - **`depoisDeLancar`**: com o pedido na fila, a troca de tela acontece (a pessoa continua no sistema e a fila
+    sobe), e a saída do sistema não acontece e mostra o aviso fixo. Antes ele só conhecia a saída do sistema.
+  - **`handleFinalizar`**: grava a comanda nova com `gravarComandaVirtual` (no lugar de `persistirVirtual`) e lê o
+    `offline` do `updatePending`, para saber se a gravação foi para a fila e contar isso ao layout no `terminar`;
+    desde o ajuste da revisão (A-1), usa o que o `terminar` devolve para mostrar o aviso fixo do pedido guardado.
+  - **O `terminar` recebe `gravou`** no `lancar` e no `handleFinalizar` (ajuste da revisão, B-3 e A-2): a
+    gravação que volta sem a fila derruba a marca de "sem internet" do layout.
+  - Saiu o ramo do lançamento em curso da guarda e o aviso `ESPERE_O_LANCAMENTO`, que foram para o layout, porque
+    a guarda da Frente de Caixa só existe com a tela de vender desenhada.
 - `src/features/pdv/desktop/index.jsx` (uma linha: passa `comecarEnvio` do layout ao `usePdv`)
-- Novos: `src/features/sessao/regras/guardaDeEnvio.js` e `.test.js`, `src/features/sessao/hooks/useGuardaDeEnvio.js`,
-  `src/features/sessao/desktop/SairComPedidosNaFila.jsx` e `.css`
+- Novos: `src/features/sessao/regras/guardaDeEnvio.js` e `.test.js`, `src/features/sessao/hooks/useGuardaDeEnvio.js`
+  e `.test.js` (este do ajuste da revisão), `src/features/sessao/desktop/SairComPedidosNaFila.jsx` e `.css`
 - Testes: `src/pages/desktop/DesktopLayout.sairEsperaOLancamento.test.jsx` (novo) e
   `src/pages/desktop/DesktopLayout.sairComCarrinho.test.jsx` (dois testes reescritos, que cobravam o defeito)
 - `docs/03_REGRAS_DE_NEGOCIO/PDV.md` (seção "O Sair e o menu esperam o lançamento (rodada 334)", e o item da
@@ -227,8 +251,10 @@ Os testes citados sem arquivo são de `DesktopLayout.sairEsperaOLancamento.test.
   nada a perder.
 - **Pedido guardado de outro estabelecimento, ou sem carimbo**: não conta (`pendenciasDaSessao` já é só o da
   sessão), como no indicador.
-- **A nota fiscal que insiste na fila** (o certificado faltando) conta como pedido guardado sem internet, como no
-  indicador, que diz a mesma coisa nessa hora.
+- **A nota fiscal que insiste na fila** (o certificado faltando) não conta como pedido guardado (ajuste da
+  revisão, B-3 e A-2): ela fica na fila com internet, e contá-la mantinha a pergunta "Sem internet" com a internet
+  de volta. Sem internet, só com a nota na fila, o indicador diz que há pedidos guardados e o Sair sai sem
+  perguntar: a conta do indicador continua a do provedor (fora do território), e a do Sair é a do `telaPorSubir`.
 - **O Relatório com cadeado na gaveta, com item no carrinho**: a gaveta fica aberta por baixo da pergunta, e
   "Lançar e sair" abre a janela da senha dentro dela.
 - **A saída do sistema depois da pergunta dos itens** é a do layout, lida na hora: se a fila encheu enquanto o
@@ -244,12 +270,119 @@ no layout e 5 na regra); reescritos: 2 em `DesktopLayout.sairComCarrinho.test.js
 `npm run lint` sem erro; `npm test` com 833 arquivos e 13852 testes passando; `npm run build` limpo. Sem
 migration, sem banco, sem cenário.
 
+## Ajuste da revisão (2026-12-26)
+Três achados da revisão de segurança da rodada 334, cada um reproduzido por um verificador adversarial
+(gravidade baixa), e dois menores da revisão. Conferidos no código antes da correção; nenhum discordado.
+
+- **A-1. O "Finalizar comanda" sem internet terminava calado.** O `finally` do `handleFinalizar` chamava
+  `envio?.terminar({ naFila })` e jogava fora o que ele devolvia (se alguém tentou sair no meio); o `lancar`
+  usava. Com o Sair recusado no meio da gravação e o pedido na fila, não aparecia o aviso fixo do pedido
+  guardado que este spec e o PDV.md prometem. Agora o `handleFinalizar` usa o retorno: gravado na fila e com
+  alguém querendo sair, mostra `textoDeGuardadosSemInternet(1)` fixo pelo `notify` do layout, que aparece também
+  com a tela de vender já fora (o caixa fechou no meio).
+- **B-3 e A-2 (o mesmo defeito). "Sem internet" com internet.** A marca do lançamento que foi para a fila só caía
+  com a conta da fila em zero, e a conta contava a nota fiscal (`emitir_nfce`), que insiste na fila com internet
+  quando falta o certificado. A marca nunca caía, e o Sair perguntava "Sem internet, há pedidos guardados..." com
+  a internet de volta. Agora:
+  - a conta deixa a nota de fora, como o `telaPorSubir` da `CoordenacaoDaCarga`. Ela é feita na fila deste
+    computador, na hora do toque (`pedidosPorEnviar(filaOffline.listar(), ...)`), com o `pendenciasDaSessao` de
+    `esperaDaFila.js` sobre as operações que não são nota e não esperam outra coisa. O provedor do estado offline
+    (`OfflineProvider`, fora do território) não expõe a fila, só os números, e o número dele conta a nota: por
+    isso o layout lê a fila, como a `CoordenacaoDaCarga`;
+  - a marca cai também quando um lançamento seguinte deste computador volta gravado e sem ir para a fila
+    (`terminar({ naFila, gravou })`): a internet voltou, mesmo que o reenvio ainda não tenha passado. O que
+    falha não mexe nela;
+  - a marca virou um ref lido na hora do toque (`foiParaAFila()`), e não um estado: a saída que a Frente de
+    Caixa guarda é chamada logo depois do lançamento, antes de o layout redesenhar, e leria a marca de antes. A
+    queda pela conta em zero é conferida a cada desenho, e não só quando o número muda.
+- **B-2. "Sair mesmo assim" saía sem olhar o carrinho.** O teclado chega na tela de vender por trás da pergunta
+  da fila (o F2 põe o foco na busca e o F9 toca no "Lançar pedido" pelo `useAtalhosDeTecla`, que escuta a janela
+  inteira; o Enter na busca e o leitor de código de barras põem o item), e o item sumia calado. **Escolha: a
+  guarda da Frente de Caixa.** Depois de conferir o lançamento em curso, o `sairMesmoAssim` faz
+  `if (guardaDeSaida.current?.(logout)) return; logout();`: com item no carrinho, a pergunta dos itens, com a
+  saída direta, sem repetir a pergunta da fila (a pessoa já respondeu a ela). A outra saída sugerida, os atalhos
+  F2 e F9 ignorarem a tecla com janela aberta, fecharia só esses dois caminhos: o leitor e o Enter na busca, com
+  o foco já nela, continuariam pondo item por trás da pergunta. Mexeria também no comportamento das outras
+  janelas da Frente de Caixa. A guarda fecha todos: o que chegar ao carrinho por trás da pergunta é perguntado.
+- **Menor: o resíduo do delivery.** O "Abrir pedido" do aviso de pedido novo do delivery também tira a pessoa da
+  Frente de Caixa sem passar pela guarda. Registrado em Resíduos com o caminho de correção, sem tocar no
+  `ProvedorPedidosDelivery.jsx` (rodada 335).
+- **Menor: a seção de arquivos** diz agora o que mudou no `usePdv.js` além de avisar o layout, e por quê (seção 4).
+- **Segurança multi-estabelecimento.** A conta lê a fila deste computador, que pode guardar operações de outro
+  estabelecimento (origem compartilhada): só contam as do carimbo da sessão (`estabelecimentoDaqui`, o mesmo com
+  que a fila carimba e o reenvio filtra), e as sem carimbo não contam. Nada da fila aparece na tela: ela só decide
+  se a pergunta aparece.
+
+### Critérios do ajuste
+Os testes citados sem arquivo são de `DesktopLayout.sairEsperaOLancamento.test.jsx`.
+
+20. No meio da gravação do "Finalizar comanda", sem internet, o Sair recusado termina com o aviso fixo do pedido
+    guardado, e ninguém sai, na tela de vender e com o caixa fechado no meio; sem ninguém querer sair, nenhum
+    aviso fixo. Prova: os dois casos de "no meio do Finalizar comanda, sem internet, ...: o Sair recusado termina
+    com o aviso fixo do pedido guardado" e "no meio do Finalizar comanda, sem internet e sem ninguém querer sair:
+    nenhum aviso fixo, a conta abre".
+21. A nota fiscal que insiste na fila não segura o Sair com a internet de volta (com a conta do provedor, o
+    `pendenciasDaSessao` de verdade, ainda em 1 por causa dela), e sozinha na fila, sem internet, também não.
+    Prova: "a nota fiscal que insiste na fila não segura o Sair com a internet de volta: o pedido do lançamento
+    subiu" e "só a nota fiscal na fila, sem internet: ..."; a conta em `guardaDeEnvio.test.js`, "os pedidos por
+    enviar são os da fila da sessão (a conta de pendenciasDaSessao), sem a nota fiscal".
+22. A marca do lançamento que foi para a fila cai quando um lançamento seguinte é gravado sem ir para a fila,
+    antes de o reenvio passar; o lançamento que falha não a derruba. Prova: "uma gravação seguinte do computador
+    volta sem a fila: ..." e "a gravação seguinte que falha não derruba a marca: o Sair ainda pergunta";
+    `src/features/sessao/hooks/useGuardaDeEnvio.test.js`, os 4 testes.
+23. O que espera outra coisa continua fora da conta, contado na fila de verdade: a mensalidade e alguém do caixa
+    entrar. Prova: os dois casos de "o que espera outra coisa (%s) não segura o Sair ..."; "o que espera outra
+    coisa não conta: a mensalidade, o login de outro estabelecimento, ou quem grava" em `guardaDeEnvio.test.js`.
+24. "Sair mesmo assim" com item posto por trás da pergunta da fila faz a pergunta dos itens; "Sair sem lançar"
+    sai uma vez, sem repetir a pergunta da fila; "Lançar e sair" sem internet guarda o pedido, não sai e mostra o
+    aviso fixo; "Continuar no pedido" fica com o item. Prova: os três testes de "Sair mesmo assim com um item
+    posto por trás da pergunta ...".
+25. Os testes da pergunta da fila contam a fila de verdade deste computador (as operações guardadas com o
+    carimbo do estabelecimento), e o contexto leva a conta do provedor feita pelo `pendenciasDaSessao` de
+    `esperaDaFila.js`, e não um número posto à mão. Prova: os auxiliares `guardarNaFila` e `contaDaFila` do
+    arquivo de teste; os testes da pergunta da fila de antes, reescritos assim, passam antes e depois.
+26. O spec registra o resíduo do "Abrir pedido" do delivery com o caminho de correção, e a seção de arquivos diz o
+    que mudou no `usePdv.js` e por quê. Prova: Resíduos e seção 4.
+
+### Vistos falhando antes da correção, pelo motivo certo
+- `DesktopLayout.sairEsperaOLancamento.test.jsx`: 10 testes novos e um caso a mais no "o que espera outra coisa".
+  Com o código de antes, 8 falharam: os dois do "Finalizar comanda" com "Unable to find an accessible element
+  with the role "alert"" (o aviso fixo não aparecia); os três do "Sair mesmo assim" com o logout na hora
+  ("expected vi.fn() to not be called at all, but actually been called 1 times") ou sem a pergunta dos itens
+  ("Unable to find ... "Lançar e sair"" e "... "Continuar no pedido""); os dois da nota fiscal e o da gravação
+  seguinte com "expected <div class="sair-com-fila" …> to be null" (a pergunta "Sem internet" com internet).
+  Passaram os controles: o "Finalizar comanda" sem ninguém querer sair, a gravação que falha e os dois casos do
+  "o que espera outra coisa". O da gravação que falha foi reescrito uma vez: a primeira versão falhava porque o
+  item da gravação que falhou fica no carrinho e a pergunta dele vem antes da da fila, e não pelo defeito.
+- `useGuardaDeEnvio.test.js` (novo): 3 dos 4 falharam com "result.current.foiParaAFila is not a function". A
+  marca virou leitura na hora do toque, e os testes a cobram por ela; a falha é da forma nova, e a prova do
+  comportamento é a do layout (critério 22). O quarto (o `terminar` devolve quem quis sair) passa antes e depois.
+- `guardaDeEnvio.test.js`: 3 dos 6 falharam com o código de antes ("expected +0 to be 2" e "expected false to be
+  true"), pela assinatura nova (a conta recebe a fila; a pergunta, o número já contado). A prova do
+  comportamento também é a do layout (critério 21).
+
+### Resultado do ajuste
+7 de 7 critérios do ajuste (20 a 26) em sim, e os 19 de antes continuam (os testes deles passam, os da fila
+reescritos para contar a fila de verdade). Testes novos: 16 (11 no layout, 4 no gancho, 1 na regra); reescritos:
+os da pergunta da fila no layout e 3 na regra. `npm run lint` sem erro; `npm test` com 834 arquivos e 13868
+testes, 13867 passando e 1 que estourou o tempo (`manuaisRotulosGuard.test.js`, 5282 ms contra 5000 ms, com a
+máquina carregada por outras sessões; passa sozinho, junto dos guardas de travessão e de emoji, e não lê nada do
+que este ajuste mudou); `npm run build` limpo. Sem migration, sem banco, sem cenário.
+
 ## Resíduos
 - **O Sair comum do celular com pedido na fila** (sem carrinho e sem espera, sem internet) ainda sai sem
   perguntar (`useMobilePage.pedirSair`). O computador agora pergunta. Igualar pede uma rodada do celular, que
   não é deste território; a regra pronta para reusar é `filaSeguraASaida`.
-- **A navegação que não passa pelo menu** (a ação de um aviso do Jarvas, `JarvasPanel.jsx`, e o Voltar do
-  navegador) não espera o lançamento nem pergunta pelos itens não lançados. O Sair continua esperando, porque a
+- **A navegação que não passa pelo menu** (a ação de um aviso do Jarvas, `JarvasPanel.jsx`, o Voltar do
+  navegador, e o "Abrir pedido" do aviso de pedido novo do delivery) não espera o lançamento nem pergunta pelos
+  itens não lançados. O do delivery é `ProvedorPedidosDelivery.aoAbrirPedido`, que faz
+  `navigate(ROTA_DELIVERY)` por fora do layout: com item no carrinho da Frente de Caixa, o carrinho some sem
+  pergunta (achado da revisão). O arquivo é da rodada 335, em paralelo, e não foi tocado aqui. Caminho de
+  correção para a integração: o aviso chamar a guarda do layout pelo mesmo `antesDeTrocarDeTela(ir)` do menu,
+  com `ir` sendo o `navigate(ROTA_DELIVERY)`. Como o provedor fica por fora do `DesktopLayout` (na rota `/app`
+  ele o envolve), o layout registra a guarda na central do delivery (um `registrarAntesDeTrocarDeTela`, como o
+  `registrarGuardaDeSaida` do `Outlet`), e o `aoAbrirPedido` a consulta antes de navegar; sem guarda registrada
+  (o Palm), navega como hoje. O Sair continua esperando, porque a
   guarda é do layout. Segurar esses caminhos pediria o `useBlocker` do roteador, que só funciona com o roteador
   de dados (os três arquivos de teste do layout montam com o `MemoryRouter`) e seguraria toda troca de rota,
   inclusive as que o próprio sistema faz; fica para uma rodada própria, se o dono quiser.

@@ -17,6 +17,7 @@ import { movimentosDaSessao, dinheiroDisponivel, totalRetiradoSemSenha, ROTULO_T
 import { useGuardaDeEnvio } from "@/features/sessao/hooks/useGuardaDeEnvio";
 import { ESPERE_PARA_SAIR, ESPERE_PARA_TROCAR_DE_TELA, filaSeguraASaida, pedidosPorEnviar } from "@/features/sessao/regras/guardaDeEnvio";
 import SairComPedidosNaFila from "@/features/sessao/desktop/SairComPedidosNaFila";
+import { filaOffline } from "@/lib/offline/filaApp";
 import { marcaDoCabecalho } from "@/lib/tema";
 import { lerBrandingCache } from "@/lib/brandingCache";
 import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
@@ -26,7 +27,7 @@ import { formatarReais } from "@/lib/dinheiro";
 export default function DesktopLayout() {
   const { currentUser, logout, tenant } = useSessao();
   const { limiteSangria } = useConfig();
-  const { redeOnline, abriuSemInternet, pendenciasDaSessao, esperaDaFila } = useOffline();
+  const { redeOnline, abriuSemInternet, esperaDaFila, cargoDaSessao, estabelecimentoDaqui } = useOffline();
   const { caixaAberto, sessaoAbertaEm, abrirCaixa, fecharCaixa, fundoAtual, sales, faltamVendas, movimentosCaixa, registrarMovimentoCaixa } = useCaixa();
   // tema.nome_exibicao → nome cadastrado do estabelecimento → cache de marca
   // desta origem (enquanto o bootstrap não responde) → marca neutra da
@@ -87,19 +88,27 @@ export default function DesktopLayout() {
   // e ao terminar cada lançamento, e enquanto um corre o Sair e a troca de tela
   // pelo menu esperam, em qualquer tela, com a frase do Voltar da rodada 293. A
   // saída recusada não fica guardada: a pessoa toca de novo quando terminar.
-  const porEnviar = pedidosPorEnviar({ pendenciasDaSessao, esperaDaFila });
-  const { comecarEnvio, envioEmCurso, marcarQuemQuisSair, foiParaAFila } = useGuardaDeEnvio({ porEnviar });
+  //
+  // Os pedidos guardados são contados na fila deste computador, como o
+  // `telaPorSubir` da CoordenacaoDaCarga: os do estabelecimento da sessão, sem a
+  // nota fiscal e sem o que espera outra coisa (ajuste da revisão, B-3 e A-2).
+  const sessaoDaFila = useRef(null);
+  sessaoDaFila.current = { tenant: estabelecimentoDaqui?.() ?? null, cargo: cargoDaSessao ?? null, esperaDaFila };
+  const contarPorEnviar = () => pedidosPorEnviar(filaOffline.listar(), sessaoDaFila.current);
+  const { comecarEnvio, envioEmCurso, marcarQuemQuisSair, foiParaAFila } = useGuardaDeEnvio({ porEnviar: contarPorEnviar() });
   // Sem internet, com pedido guardado neste computador, o Sair pergunta antes: a
-  // fila só sobe com alguém no sistema (rodada 281). Lido na hora por ref, porque
-  // a saída que a Frente de Caixa guarda é chamada depois de um lançamento.
+  // fila só sobe com alguém no sistema (rodada 281). Decidido na hora do toque,
+  // com a fila e a rede de agora, porque a saída que a Frente de Caixa guarda é
+  // chamada depois de um lançamento.
   const [perguntaDaFila, setPerguntaDaFila] = useState(false);
-  const filaSeguraAgora = useRef(false);
-  filaSeguraAgora.current = filaSeguraASaida({ redeOnline, abriuSemInternet, foiParaAFila, pendenciasDaSessao, esperaDaFila });
+  const redeAgora = useRef(null);
+  redeAgora.current = { redeOnline, abriuSemInternet };
+  const filaSeguraAgora = () => filaSeguraASaida({ ...redeAgora.current, foiParaAFila: foiParaAFila(), porEnviar: contarPorEnviar() });
   // O fim de toda saída do sistema, também a que a pergunta dos itens não
   // lançados libera ("Sair sem lançar", "Lançar e sair"): com pedido guardado e
   // sem internet, ainda pergunta pela fila, como o celular pergunta pela espera.
   const sairDoSistema = () => {
-    if (filaSeguraAgora.current) { setPerguntaDaFila(true); return; }
+    if (filaSeguraAgora()) { setPerguntaDaFila(true); return; }
     logout();
   };
   // Com um lançamento correndo, o aviso de esperar, por cima da gaveta do menu
@@ -117,9 +126,15 @@ export default function DesktopLayout() {
     if (guardaDeSaida.current?.(sairDoSistema)) return;
     sairDoSistema();
   };
+  // "Sair mesmo assim" passa pela guarda da Frente de Caixa, com a saída direta:
+  // o teclado chega na tela de vender por trás da pergunta (F2 e Enter na busca,
+  // o leitor de código de barras), e o item posto ali sumia calado (ajuste da
+  // revisão, B-2). Com item no carrinho, a pergunta dos itens; a da fila não se
+  // repete, porque a pessoa já respondeu a ela.
   const sairMesmoAssim = () => {
     setPerguntaDaFila(false);
     if (esperarOEnvio(ESPERE_PARA_SAIR, { querSair: true })) return;
+    if (guardaDeSaida.current?.(logout)) return;
     logout();
   };
   // A troca de tela pelo menu (rodada 334): espera o lançamento, e com itens não

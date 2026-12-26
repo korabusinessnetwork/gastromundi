@@ -4,6 +4,13 @@ import {
   pedidosPorEnviar, filaSeguraASaida,
 } from "./guardaDeEnvio";
 import { textoDeGuardadosSemInternet } from "@/features/comandas/regras/esperasGuardadas";
+import { pendenciasDaSessao, MOTIVO_ESPERA_MENSALIDADE, MOTIVO_ESPERA_LOGIN, MOTIVO_ESPERA_QUEM_GRAVA } from "@/features/caixa/regras/esperaDaFila";
+
+// Operações da fila como o computador as grava (ComandasProvider, a venda e a nota).
+const itensDaComanda = (tenant = "t1") => ({ tipo: "update_itens", id: "c33", items: [], baseUids: [], total: 30, resto: {}, __tenant: tenant });
+const comandaNova = (tenant = "t1") => ({ tipo: "insert", payload: { id: "c9", comanda: "9" }, __tenant: tenant });
+const venda = (tenant = "t1") => ({ tipo: "insert_venda", payload: { id: "v1" }, __tenant: tenant });
+const notaFiscal = (tenant = "t1") => ({ tipo: "emitir_nfce", vendaId: "v0", __tenant: tenant });
 
 describe("guarda de envio do computador (rodada 334, TD086)", () => {
   it("as frases de esperar são as do Voltar da rodada 293, com o que a pessoa pediu no fim", () => {
@@ -19,26 +26,39 @@ describe("guarda de envio do computador (rodada 334, TD086)", () => {
     expect(EXPLICACAO_DA_FILA.endsWith("Continue no sistema até lá.")).toBe(true);
   });
 
-  it("os pedidos por enviar são os da sessão menos os que esperam outra coisa, a conta do indicador de internet", () => {
-    expect(pedidosPorEnviar({ pendenciasDaSessao: 5, esperaDaFila: { quantidade: 2 } })).toBe(3);
-    expect(pedidosPorEnviar({ pendenciasDaSessao: 2, esperaDaFila: { quantidade: 2 } })).toBe(0);
-    expect(pedidosPorEnviar({ pendenciasDaSessao: 1, esperaDaFila: { quantidade: 4 } })).toBe(0);
-    expect(pedidosPorEnviar({})).toBe(0);
-    expect(pedidosPorEnviar({ pendenciasDaSessao: 3, esperaDaFila: null })).toBe(3);
+  it("os pedidos por enviar são os da fila da sessão (a conta de pendenciasDaSessao), sem a nota fiscal", () => {
+    const ops = [itensDaComanda(), comandaNova(), notaFiscal(), itensDaComanda("t2"), { ...venda(), retida: { motivo: "desconto" } }, null];
+    // A conta do indicador conta a nota; a do Sair, não (ajuste da revisão, B-3 e A-2).
+    expect(pendenciasDaSessao(ops, "t1")).toBe(3);
+    expect(pedidosPorEnviar(ops, { tenant: "t1", cargo: "caixa" })).toBe(2);
+    // Só a nota que insiste na fila: nada que continuar no sistema faria subir.
+    expect(pedidosPorEnviar([notaFiscal(), notaFiscal()], { tenant: "t1", cargo: "caixa" })).toBe(0);
+    // O de outro estabelecimento, ou sem carimbo, não sai nesta sessão.
+    expect(pedidosPorEnviar([itensDaComanda("t2"), { ...comandaNova(), __tenant: undefined }], { tenant: "t1", cargo: "caixa" })).toBe(0);
+    expect(pedidosPorEnviar(null, { tenant: "t1" })).toBe(0);
+    expect(pedidosPorEnviar([itensDaComanda()])).toBe(0);
+  });
+
+  it("o que espera outra coisa não conta: a mensalidade, o login de outro estabelecimento, ou quem grava", () => {
+    const ops = [itensDaComanda(), comandaNova(), venda()];
+    expect(pedidosPorEnviar(ops, { tenant: "t1", cargo: "caixa", esperaDaFila: { motivo: MOTIVO_ESPERA_MENSALIDADE, quantidade: 3 } })).toBe(0);
+    expect(pedidosPorEnviar(ops, { tenant: "t1", cargo: "caixa", esperaDaFila: { motivo: MOTIVO_ESPERA_LOGIN, quantidade: 3 } })).toBe(0);
+    // O garçom não grava a venda: ela espera alguém do caixa entrar; as comandas sobem.
+    expect(pedidosPorEnviar(ops, { tenant: "t1", cargo: "garcom", esperaDaFila: { motivo: MOTIVO_ESPERA_QUEM_GRAVA, quantidade: 1 } })).toBe(2);
+    expect(pedidosPorEnviar(ops, { tenant: "t1", cargo: "caixa" })).toBe(3);
   });
 
   it("sem internet e com pedido por enviar, a fila segura a saída", () => {
-    expect(filaSeguraASaida({ redeOnline: false, pendenciasDaSessao: 1 })).toBe(true);
-    expect(filaSeguraASaida({ abriuSemInternet: true, pendenciasDaSessao: 1 })).toBe(true);
+    expect(filaSeguraASaida({ redeOnline: false, porEnviar: 1 })).toBe(true);
+    expect(filaSeguraASaida({ abriuSemInternet: true, porEnviar: 1 })).toBe(true);
     // O link caiu com o navegador dizendo que há internet: o lançamento foi para a fila.
-    expect(filaSeguraASaida({ redeOnline: true, foiParaAFila: true, pendenciasDaSessao: 1 })).toBe(true);
+    expect(filaSeguraASaida({ redeOnline: true, foiParaAFila: true, porEnviar: 1 })).toBe(true);
   });
 
   it("sem pedido por enviar, ou com internet e nada que tenha ido para a fila agora, não segura", () => {
-    expect(filaSeguraASaida({ redeOnline: false, pendenciasDaSessao: 0 })).toBe(false);
-    expect(filaSeguraASaida({ redeOnline: false, pendenciasDaSessao: 2, esperaDaFila: { quantidade: 2 } })).toBe(false);
-    expect(filaSeguraASaida({ redeOnline: true, pendenciasDaSessao: 3 })).toBe(false);
-    expect(filaSeguraASaida({ redeOnline: true, foiParaAFila: true, pendenciasDaSessao: 0 })).toBe(false);
+    expect(filaSeguraASaida({ redeOnline: false, porEnviar: 0 })).toBe(false);
+    expect(filaSeguraASaida({ redeOnline: true, porEnviar: 3 })).toBe(false);
+    expect(filaSeguraASaida({ redeOnline: true, foiParaAFila: true, porEnviar: 0 })).toBe(false);
     expect(filaSeguraASaida({})).toBe(false);
   });
 });

@@ -383,7 +383,8 @@ Resíduo da rodada 293 (TD086). Spec: `specs/sair-espera-o-lancamento.md`.
   nem pergunta, e o aviso diz "O pedido está sendo lançado. Espere terminar para sair.", a frase do Voltar da
   rodada 293. A saída recusada não fica guardada: terminado o lançamento, a pessoa toca no Sair de novo. Sem
   internet, se o pedido desse lançamento foi para a fila do computador, o fim dele mostra o aviso fixo do
-  pedido guardado ("Continue no sistema até lá"), e não "Pedido lançado!". Quem sabe dos lançamentos em curso
+  pedido guardado ("Continue no sistema até lá"), e não "Pedido lançado!"; na gravação do "Finalizar comanda"
+  também, antes de a conta abrir. Quem sabe dos lançamentos em curso
   é o layout do computador, que fica de pé quando a tela de vender sai: a Frente de Caixa avisa ao começar e
   ao terminar cada um.
 - **A troca de tela pelo menu também espera o lançamento**, com "O pedido está sendo lançado. Espere terminar
@@ -401,14 +402,17 @@ Resíduo da rodada 293 (TD086). Spec: `specs/sair-espera-o-lancamento.md`.
 - **Sem internet, o Sair com pedido guardado neste computador pergunta antes.** "Sair com pedidos guardados?",
   com "Sem internet, há pedidos guardados neste computador que ainda não foram lançados. Eles só são enviados
   quando a internet voltar, com alguém no sistema neste computador. Continue no sistema até lá." A ação mais
-  visível é "Continuar no sistema" (o caminho da regra da rodada 281); "Sair mesmo assim" sai. Esc e o toque
-  fora são o mesmo que continuar. Conta como guardado o que o indicador de internet chama de "pedidos guardados
-  para enviar": a fila da sessão, menos o que espera outra coisa (a mensalidade, ou alguém do caixa entrar), que
-  continuar no sistema não faria subir. Conta como sem internet o navegador sem rede, o computador que abriu
+  visível é "Continuar no sistema" (o caminho da regra da rodada 281); "Sair mesmo assim" sai, e com item no
+  carrinho (posto pelo teclado por trás da pergunta) faz antes a pergunta dos itens, sem repetir a da fila. Esc
+  e o toque fora são o mesmo que continuar. Conta como guardado o que está na fila deste computador, do
+  estabelecimento da sessão, menos a nota fiscal (não é pedido, e a que insiste na fila, com o certificado
+  faltando, fica nela com internet) e menos o que espera outra coisa (a mensalidade, ou alguém do caixa entrar),
+  que continuar no sistema não faria subir. Conta como sem internet o navegador sem rede, o computador que abriu
   sem alcançar o banco, ou um lançamento daqui que foi para a fila (o link caído com o navegador dizendo que há
-  internet); essa marca cai quando a fila esvazia. Com internet, a fila já está sendo enviada e o Sair sai
-  como antes. A pergunta vale também depois do "Sair sem lançar" e do "Lançar e sair" da pergunta dos itens,
-  como a pergunta da espera no celular depois do "Sair sem lançar".
+  internet); essa marca cai quando não há mais pedido guardado por enviar, ou quando um lançamento seguinte
+  deste computador é gravado sem ir para a fila. Com internet, a fila já está sendo enviada e o Sair sai como
+  antes. A pergunta vale também depois do "Sair sem lançar" e do "Lançar e sair" da pergunta dos itens, como a
+  pergunta da espera no celular depois do "Sair sem lançar".
 - **O celular continua com as guardas dele** (rodadas 281 e 293): no meio de um envio o Sair pede para
   esperar, o carrinho pergunta antes, e o "Lançar e sair" sem internet não sai. O Sair comum do celular, sem
   carrinho e sem espera, com pedido na fila, ainda sai sem perguntar (resíduo do spec).
