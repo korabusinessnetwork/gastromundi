@@ -1,0 +1,65 @@
+# Fluxos críticos no navegador (`npm run fluxos`), a cada pull request.
+#
+# O roteiro abre o app no Chromium, contra o Supabase falso de
+# scripts/telas/supabaseFalso.mjs, e faz o caminho de quem usa o sistema:
+# abrir e fechar o caixa, vender, lançar no celular, pedir no cardápio
+# público, aceitar o delivery, trocar plano e criar estabelecimento no
+# Console. Nenhum banco de verdade entra aqui.
+#
+# Existe porque o roteiro só rodava quando alguém lembrava, e ficou um mês
+# parado em novembro enquanto as telas e as gravações mudavam: em dezembro
+# falhava em 8 de 13 fluxos sem ninguém perceber. Rodando a cada pull
+# request, a tela que muda sem o roteiro mudar junto aparece no mesmo dia.
+#
+# Repositório público, GitHub Actions gratuito (Restrições de Custo).
+name: Fluxos críticos
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: fluxos-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  fluxos:
+    name: Fluxos críticos no navegador
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      # O Playwright não entra no package.json: só o roteiro usa, e o resto da
+      # equipe não precisa baixar o navegador para rodar a suíte.
+      - name: Instalar o Playwright e o Chromium
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.66.1
+          npx playwright install --with-deps chromium
+
+      - name: Rodar os fluxos
+        env:
+          FOTOS_FALHA: ${{ runner.temp }}/fotos-falha
+        run: |
+          mkdir -p "$FOTOS_FALHA"
+          npm run fluxos -- --mostrar
+
+      # A foto da tela onde o fluxo parou, para entender a falha sem rodar de novo.
+      - name: Guardar as fotos das falhas
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fotos-falha
+          path: ${{ runner.temp }}/fotos-falha
+          if-no-files-found: ignore
