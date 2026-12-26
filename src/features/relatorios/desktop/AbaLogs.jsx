@@ -7,12 +7,18 @@ import Empty from "./Empty";
 import ChipBtn from "./ChipBtn";
 import ExportBar from "./ExportBar";
 import { tipoLog, fmtData } from "./apoio";
+import { NAO_CONFIRMADO, rotuloDoCargo } from "../regras/autorDoRegistro";
+import "./AbaLogs.css";
 
 // Aba Logs: o registro de ações dos operadores.
+// Rodada 332 (TD095): o Operador e o Cargo vêm de `l.autor` (regras/autorDoRegistro),
+// do cadastro ou do que o banco anotou na hora. O que ninguém conferiu aparece
+// apagado e com "não confirmado", e a frase acima da tabela diz o que isso quer dizer.
 export default function AbaLogs({ tela }) {
   const {
     logTipo, setLogTipo, loadingLogs, erroLogs, recarregarLogs, sz, logsFiltrados, exportLogs,
   } = tela;
+  const temNaoConfirmado = logsFiltrados.some((l) => l.autor && !l.autor.conferido);
   return (
           <div className="rel-aba">
             <div className="rel-barra rel-barra--topo rel-barra--filtros">
@@ -52,6 +58,11 @@ export default function AbaLogs({ tela }) {
                 <Empty icon={LuClipboardList} msg="Nenhum evento no período selecionado" sz={sz} />
               ) : (
                 <div className="rel-rolagem">
+                {temNaoConfirmado && (
+                  <p className="aba-logs__nota">
+                    Onde está “{NAO_CONFIRMADO}”, o nome e o cargo vieram do aparelho e não foram conferidos com o cadastro da equipe.
+                  </p>
+                )}
                 <table className="rel-tabela rel-tabela--520">
                   <thead>
                     <tr className="rel-linha">
@@ -65,6 +76,8 @@ export default function AbaLogs({ tela }) {
                   <tbody>
                     {logsFiltrados.map((l, i) => {
                       const tipo = tipoLog(l.action_type);
+                      const autor = l.autor ?? { nome: l.operator_id ?? null, cargo: null, conferido: false };
+                      const cargo = rotuloDoCargo(autor.cargo);
                       return (
                         <tr
                           key={l.id ?? i}
@@ -76,12 +89,17 @@ export default function AbaLogs({ tela }) {
                               {tipo.label}
                             </span>
                           </Td>
-                          <Td sz={sz}>{l.payload?.name ?? l.operator_id ?? "—"}</Td>
+                          <Td sz={sz} muted={!autor.conferido}>
+                            {autor.nome ?? "—"}
+                            {!autor.conferido && (
+                              <span className="aba-logs__nao-confirmado">{NAO_CONFIRMADO}</span>
+                            )}
+                          </Td>
                           <Td sz={sz}>
-                            {l.payload?.role ? (
-                              <span className="relatorio-view__log-role">
-                                {l.payload.role}
-                              </span>
+                            {cargo && autor.conferido ? (
+                              <span className="relatorio-view__log-role">{cargo}</span>
+                            ) : cargo ? (
+                              <span className="rel-apagado">{cargo}</span>
                             ) : <span className="rel-apagado">—</span>}
                           </Td>
                           <Td sz={sz} muted>{l.payload?.msg ?? l.action_type ?? "—"}</Td>

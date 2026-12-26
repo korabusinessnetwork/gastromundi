@@ -120,6 +120,33 @@ Regras:
   Entregue"). A planilha exportada do Histórico ainda leva o código da ação (resíduo da
   rodada 298).
 
+## Histórico de ações: quem fez vem do cadastro (rodada 332, TD095)
+`specs/grupos-e-historico-com-o-cadastro.md`, migration 20270511.
+- **O banco escreve o nome e o cargo.** Desde a 20270113 o autor (`operator_id`) é trocado
+  pelo login de quem grava. Desde a 20270511 o mesmo gatilho escreve também `payload.name` e
+  `payload.role` a partir do cadastro (`users`) do login no estabelecimento da linha, ignorando
+  o que o aparelho mandou nesses dois campos, e marca a linha com `payload.autor_conferido`:
+  `true` quando achou o cadastro (o desligado também: quem fez foi ele, com o cargo de agora),
+  `false` quando não achou (aí o nome e o cargo que vieram saem, e o autor fica o que veio). O
+  registro nunca é recusado por isso. O servidor (`service_role`) grava como antes, sem marca.
+- **A aba mostra, em cada caso** (`regras/autorDoRegistro.js`):
+  1. Linha marcada `true`: o nome e o cargo que o banco escreveu na hora da ação, como
+     confirmados, mesmo que a pessoa tenha saído da equipe ou que o login seja de outra pessoa
+     hoje.
+  2. Linha marcada `false`: o login que veio, apagado, com a marca "não confirmado" e sem
+     cargo. A aba não procura o cadastro por esse login.
+  3. Linha sem marca (de antes da 20270511, ou do servidor): o nome e o cargo do cadastro pelo
+     login, quando a tela tem esse cadastro (a lista da equipe ativa; o gerente só lê a própria
+     linha de `users`); sem o cadastro, o nome e o cargo que o aparelho mandou, apagados e com
+     "não confirmado".
+  O cargo aparece pelo nome ("Administrador", "Garçom"). Havendo linha não confirmada na lista,
+  uma frase acima da tabela explica: "Onde está “não confirmado”, o nome e o cargo vieram do
+  aparelho e não foram conferidos com o cadastro da equipe." A planilha e o PDF levam o mesmo
+  autor da tela, com "(não confirmado)" depois do nome e do cargo.
+- **Linha antiga não é reescrita.** A migration não muda autor, nome nem cargo de nenhuma
+  linha; só tira a marca `autor_conferido` de linha que já a tivesse antes dela (nenhuma
+  gravação legítima a mandava), e só na primeira aplicação.
+
 ## Exportação das vendas (planilha e PDF)
 Rodada 294, a partir do QA de 24/12/2026 (`specs/planilha-de-vendas-que-soma.md`):
 - **A planilha soma igual à tela.** No Resumido e no Detalhado, a soma da coluna de valores é o "Total
