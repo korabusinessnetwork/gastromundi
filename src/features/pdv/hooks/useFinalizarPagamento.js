@@ -14,6 +14,7 @@ import { reportarFalha, resumoErro } from "@/lib/observabilidade";
 import { iniciarLoteDeBaixas, fecharLoteDeBaixas } from "@/features/estoque/regras/estoque";
 import { hojeLocalISO, diaLocalDaqui } from "@/utils/datas";
 import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import { recusaPorClienteExcluido, avisoDoFiadoSemCliente } from "@/features/clientes/regras/clienteComFiado";
 
 import { formatarReais } from "@/lib/dinheiro";
 // Normalizado por nome: "fiado" ainda não existe como meio de pagamento
@@ -171,8 +172,12 @@ export function useFinalizarPagamento() {
           // Avisa o operador com o caminho e sobe para o diagnóstico.
           else if (error && isFiado(p.metodo)) {
             reportarFalha(error, { risco: "fiado_sem_divida", acao: "criarLancamento", comanda: selected.comanda, venda_id: sale.id });
+            // Rodada 313: o cliente foi excluído entre a venda e o fiado (GMK03).
+            // Não há mais ficha onde lançar: o aviso diz o que aconteceu.
             const conta = cliente?.nome ? `de ${cliente.nome}` : "do cliente";
-            onAviso?.(`A venda foi registrada, mas o fiado não entrou na conta ${conta}. Lance ${formatarReais(valorPagamento)} na ficha do cliente.`);
+            onAviso?.(recusaPorClienteExcluido(error)
+              ? avisoDoFiadoSemCliente(valorPagamento)
+              : `A venda foi registrada, mas o fiado não entrou na conta ${conta}. Lance ${formatarReais(valorPagamento)} na ficha do cliente.`);
           }
         }
       } catch (err) {

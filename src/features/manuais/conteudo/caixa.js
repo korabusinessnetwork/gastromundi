@@ -193,6 +193,7 @@ export const MANUAIS = [
           "Se uma venda paga não consegue entrar no caixa, aparece o quadro “Uma venda está guardada neste aparelho”, com a frase “O dinheiro já foi recebido, mas a venda ainda não entrou no caixa.”",
           "Cada venda do quadro diz o que fazer. Quando aparecer “Tentar de novo”, toque nele.",
           "Se o desconto da venda ficou sem a autorização registrada, um gerente ou administrador digita a senha no campo da venda e toca em “Autorizar e enviar”.",
+          "Se o cliente da venda foi excluído do cadastro enquanto ela esperava para subir, a venda diz isso e não oferece “Tentar de novo”, porque o sistema não registra venda para cliente excluído. Anote a comanda e o total e fale com o suporte.",
           "Para tirar o quadro da frente sem resolver agora, toque em “Recolher”. Ele vira um selo pequeno, e um toque no selo abre de novo.",
         ],
         dica: "Não limpe os dados do navegador deste aparelho enquanto houver venda guardada, porque ela fica só nele até subir.",

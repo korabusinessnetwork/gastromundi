@@ -152,7 +152,10 @@ export const MANUAIS = [
         passos: [
           "Na lista, toque no cliente para abrir a ficha dele.",
           "Toque em “Editar”, mude o que precisar e toque em “Salvar”.",
+          "O “Nome” e o “Telefone” não podem ficar em branco: o “Salvar” fica travado e a tela diz por quê, embaixo do campo. Para corrigir a grafia, troque o nome pelo certo.",
+          "Se o cliente tem fiado em aberto, só o Gerente e o Administrador podem apagar o nome ou o telefone dele. Para os outros cargos, o sistema recusa e explica, e o resto do cadastro continua editável.",
         ],
+        dica: "O nome e o telefone são o que permite cobrar o fiado. Mudou o número do cliente? Troque pelo novo, com DDD.",
       },
       {
         titulo: "Excluir",
@@ -163,6 +166,7 @@ export const MANUAIS = [
           "Os dados pessoais, a data de nascimento junto, são apagados e o cliente sai das listas. As vendas já registradas continuam no sistema, sem identificação.",
           "Se o cliente ainda tem fiado em aberto, ele não é excluído: a ficha mostra quanto ele deve e, no lugar do “Sim, excluir”, só oferece “Entendi”. Registre o pagamento antes.",
           "Se não deu para conferir o fiado, a ficha diz isso e também só oferece “Entendi”. Feche a ficha e abra de novo.",
+          "Depois de excluído, o cliente não recebe venda nem fiado: ele some da busca do “Cliente do fiado”. Se ele for excluído em outro aparelho com a conta aberta, o fechamento avisa e tira o cliente da venda. No fiado, escolha outro cliente; nas outras formas de pagamento, toque de novo para receber sem cliente.",
         ],
         dica: "Na ficha e na lista, o CPF aparece escondido. O Gerente e o Administrador veem o CPF inteiro tocando em “Ver” ao lado dele. O CNPJ, que é de empresa, aparece inteiro para todos. Na venda com nota fiscal, a janela “CPF na nota fiscal” já vem com o documento do cliente vinculado à venda, inteiro, para quem está cobrando.",
       },
