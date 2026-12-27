@@ -6,6 +6,7 @@ import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { baixarConta, contaEmAberto } from "@/features/financeiro/dados/financeiro";
 import { apenasDigitos, validarDocumento } from "@/lib/documento";
 import { telefoneValido, apenasDigitosTelefone } from "@/lib/telefone";
+import { nomeSemLetraNemAlgarismo, NOME_SEM_LETRA } from "@/features/clientes/regras/clienteComFiado";
 import { dataNascimentoUtil } from "@/features/delivery/regras/carrinho";
 import { lerContaDoTokenLocal } from "@/utils/session";
 import { sessaoMudou } from "@/context/sessaoMudou";
@@ -38,6 +39,10 @@ export function validarCadastroCliente(dados) {
   const nome = String(dados?.nome ?? "").trim();
   const telefone = String(dados?.telefone ?? "").trim();
   if (!nome) return { valido: false, erro: "Nome é obrigatório." };
+  // Rodada 313, ajuste da revisão: o mesmo critério do banco, que recusa o nome
+  // sem nenhuma letra nem algarismo para quem não é da gerência. O trim não tira
+  // o espaço do braile, os controles nem os preenchimentos do coreano.
+  if (nomeSemLetraNemAlgarismo(nome)) return { valido: false, erro: NOME_SEM_LETRA };
   if (!telefone) return { valido: false, erro: "Telefone é obrigatório (contato mínimo para fiado/delivery)." };
   // Antes bastava não estar vazio: "123" era salvo calado, e o número só se
   // revelava inútil no dia em que alguém precisava ligar para o cliente.

@@ -18,6 +18,7 @@ import {
   resumoDaVendaSemDados,
 } from "@/features/caixa/regras/esperaDaFila";
 import { useVendaGuardada } from "@/features/caixa/hooks/useVendaGuardada";
+import { MOTIVO_CLIENTE_EXCLUIDO, VENDA_GUARDADA_CLIENTE_EXCLUIDO } from "@/features/clientes/regras/clienteComFiado";
 
 // Uma venda guardada no aviso do caixa (rodada 210): o que ela é e, no desconto
 // sem autorização, a senha do gerente para autorizar e enviar ali mesmo. O
@@ -72,6 +73,11 @@ export default function VendaGuardada({ venda, aoLiberar }) {
             <div className="aviso-vendas-guardadas__acao">{ENTRAR_PARA_TENTAR_DE_NOVO}</div>
           )}
         </>
+      ) : venda.motivo === MOTIVO_CLIENTE_EXCLUIDO ? (
+        // Rodada 313: o cliente da venda foi excluído enquanto ela esperava, e o
+        // banco recusa venda de cliente excluído. Sem "Tentar de novo": a
+        // resposta seria a mesma.
+        <div className="aviso-vendas-guardadas__motivo">{VENDA_GUARDADA_CLIENTE_EXCLUIDO}</div>
       ) : venda.motivo !== MOTIVO_DESCONTO_SEM_AUTORIZACAO ? (
         <div className="aviso-vendas-guardadas__motivo">
           O total desta venda não fecha com a conta, e ela não pode entrar no caixa assim. Anote a comanda e o total e fale com o suporte.

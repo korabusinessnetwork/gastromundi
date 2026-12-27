@@ -13,6 +13,7 @@ import { reportarFalha, resumoErro } from "@/lib/observabilidade";
 import { iniciarLoteDeBaixas, fecharLoteDeBaixas } from "@/features/estoque/regras/estoque";
 import { hojeLocalISO, diaLocalDaqui } from "@/utils/datas";
 import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import { recusaPorClienteExcluido, avisoDoFiadoSemCliente, receitaSemOClienteExcluido } from "@/features/clientes/regras/clienteComFiado";
 
 import { formatarReais } from "@/lib/dinheiro";
 // Normalizado por nome: "fiado" ainda não existe como meio de pagamento
@@ -158,20 +159,38 @@ export function useFinalizarPagamento() {
                 valor: valorPagamento, competencia: hoje, status: "recebido",
                 origem: "venda", venda_id: sale.id, cliente_id: clienteId ?? null,
               };
-          const naFila = !aindaComQuemPediu();
-          const { error } = naFila ? { error: null } : await criarLancamento(dados, currentUser?.username);
+          let naFila = !aindaComQuemPediu();
+          let gravar = dados;
+          let { error } = naFila ? { error: null } : await criarLancamento(gravar, currentUser?.username);
+          // Ajuste 1 da revisão da rodada 313: o cliente foi excluído entre a
+          // venda e a receita, e o banco recusou a receita de Pix, dinheiro ou
+          // cartão (GMK03). O dinheiro foi recebido: ela vai de novo, com o
+          // mesmo id, sem o cliente. O fiado segue para o aviso abaixo.
+          const semCliente = naFila ? null : receitaSemOClienteExcluido(gravar, error);
+          if (semCliente) {
+            gravar = semCliente;
+            // Ajuste da revisão: a primeira gravação esperou o banco, e a pessoa
+            // pode ter saído nesse meio tempo. Com o login trocado, a receita vai
+            // para a fila, já sem o cliente, como no primeiro passo.
+            naFila = !aindaComQuemPediu();
+            if (!naFila) ({ error } = await criarLancamento(gravar, currentUser?.username));
+          }
           // Sem internet a receita não se perde: entra na fila local e é
           // recriada no reenvio. Outros erros seguem fire-and-forget (a
           // venda nunca é bloqueada pelo financeiro).
-          if (naFila || isErroDeRede(error)) enfileirarOffline({ tipo: "insert_lancamento", dados, usuario: currentUser?.username });
+          if (naFila || isErroDeRede(error)) enfileirarOffline({ tipo: "insert_lancamento", dados: gravar, usuario: currentUser?.username });
           // Fiado é a dívida do cliente: o saldo devedor sai deste lançamento.
           // Recusado pelo servidor (permissão, validação), a venda continua
           // gravada, mas o cliente sairia sem dever nada e ninguém saberia.
           // Avisa o operador com o caminho e sobe para o diagnóstico.
           else if (error && isFiado(p.metodo)) {
             reportarFalha(error, { risco: "fiado_sem_divida", acao: "criarLancamento", comanda: selected.comanda, venda_id: sale.id });
+            // Rodada 313: o cliente foi excluído entre a venda e o fiado (GMK03).
+            // Não há mais ficha onde lançar: o aviso diz o que aconteceu.
             const conta = cliente?.nome ? `de ${cliente.nome}` : "do cliente";
-            onAviso?.(`A venda foi registrada, mas o fiado não entrou na conta ${conta}. Lance ${formatarReais(valorPagamento)} na ficha do cliente.`);
+            onAviso?.(recusaPorClienteExcluido(error)
+              ? avisoDoFiadoSemCliente(valorPagamento)
+              : `A venda foi registrada, mas o fiado não entrou na conta ${conta}. Lance ${formatarReais(valorPagamento)} na ficha do cliente.`);
           }
         }
       } catch (err) {

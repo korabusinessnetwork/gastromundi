@@ -5,6 +5,11 @@
 // funções puras decidem o que vai (só o necessário), o que volta (só o que é
 // válido e não venceu) e o que a tela diz. Quem lê e grava é
 // `@/features/comandas/dados/esperasGuardadas`.
+//
+// Rodada 314: o carrinho do celular (o pedido sendo montado, antes da comanda)
+// também fica guardado, com a mesma validade e o mesmo item. A conferência do
+// item e a validade saem daqui (`itensParaGuardar`, `itensDoGuardado`,
+// `foraDaValidade`) para `carrinhoGuardado.js`, sem cópia.
 
 /**
  * Por quanto tempo a espera guardada volta, contado da última mudança nela.
@@ -42,6 +47,43 @@ function itemParaGuardar(item) {
 }
 
 /**
+ * Se o item veio do pedido que o cliente mandou pela mesa (rodada 320). Ele leva
+ * a marca `pedidoDaMesa`, e é ela, gravada na comanda, que tira o pedido da
+ * lista: o item sem a marca iria para a comanda e o pedido continuaria na lista.
+ *
+ * @param {object} item
+ * @returns {boolean}
+ */
+export const doPedidoDaMesa = (item) => Boolean(item?.pedidoDaMesa);
+
+/**
+ * Os itens como vão para o aparelho: de cada um, só o que a comanda usa. O que
+ * não é item fica de fora. Vale para a espera e para o carrinho (rodada 314).
+ *
+ * O item do pedido da mesa também fica de fora (ajuste 1 da revisão da rodada
+ * 314): a marca dele não vai para o aparelho, e o item que voltasse sem ela iria
+ * duas vezes para a cozinha. O pedido continua na lista do banco, que é a fonte.
+ *
+ * @param {unknown} items
+ * @returns {object[]}
+ */
+export const itensParaGuardar = (items) =>
+  (Array.isArray(items) ? items : []).filter((i) => ehObjeto(i) && !doPedidoDaMesa(i)).map(itemParaGuardar);
+
+/**
+ * Se a hora guardada já passou da validade, para trás ou para a frente (o
+ * relógio do aparelho mexido). Vale para a espera e para o carrinho.
+ *
+ * @param {number} guardadaEm ms
+ * @param {number} agora ms
+ * @returns {boolean}
+ */
+export function foraDaValidade(guardadaEm, agora) {
+  const idade = agora - guardadaEm;
+  return idade > VALIDADE_DA_ESPERA_MS || idade < -VALIDADE_DA_ESPERA_MS;
+}
+
+/**
  * O que vai para o aparelho: comanda, mesa, nome, a hora e, de cada item, só o
  * que a comanda usa. O aviso de erro da tela não vai: é da tentativa de envio
  * que já passou. A espera sem hora recebe a de agora.
@@ -58,7 +100,7 @@ export function esperasParaGuardar(lista, agora) {
       mesa: textoOuVazio(e.mesa),
       apelido: textoOuVazio(e.apelido),
       guardadaEm: Number.isFinite(e.guardadaEm) ? e.guardadaEm : agora,
-      items: e.items.filter(ehObjeto).map(itemParaGuardar),
+      items: itensParaGuardar(e.items),
     }));
 }
 
@@ -104,6 +146,15 @@ function itemDoGuardado(item) {
 }
 
 /**
+ * Os itens como voltam do aparelho: o que não dá para usar fica de fora. Nunca
+ * lança. Vale para a espera e para o carrinho (rodada 314).
+ *
+ * @param {unknown[]} items
+ * @returns {object[]}
+ */
+export const itensDoGuardado = (items) => (Array.isArray(items) ? items : []).map(itemDoGuardado).filter(Boolean);
+
+/**
  * O que volta do aparelho. Nunca lança: o que não dá para usar fica de fora, e
  * o que está todo estragado volta como lista vazia. A espera de mais de
  * `HORAS_DE_VALIDADE` não volta e é contada em `vencidas`. A hora no futuro
@@ -121,12 +172,11 @@ export function esperasDoGuardado(lista, agora) {
     if (!ehObjeto(e) || typeof e.comanda !== "string" || !e.comanda.trim()) continue;
     if (!Number.isFinite(e.guardadaEm) || !Array.isArray(e.items)) continue;
     if (esperas.some((outra) => outra.comanda === e.comanda)) continue;
-    const idade = agora - e.guardadaEm;
-    if (idade > VALIDADE_DA_ESPERA_MS || idade < -VALIDADE_DA_ESPERA_MS) {
+    if (foraDaValidade(e.guardadaEm, agora)) {
       vencidas++;
       continue;
     }
-    const items = e.items.map(itemDoGuardado).filter(Boolean);
+    const items = itensDoGuardado(e.items);
     if (items.length === 0) continue;
     esperas.push({ comanda: e.comanda, mesa: textoOuVazio(e.mesa), apelido: textoOuVazio(e.apelido), guardadaEm: e.guardadaEm, items });
   }
@@ -163,28 +213,62 @@ export const textoDaListaGuardada = (guardadas) => (guardadas
   ? `Guardados neste celular por até ${HORAS_DE_VALIDADE} horas.`
   : "Não deu para guardar estes pedidos neste celular. Envie antes de sair ou recarregar.");
 
-/** O título da pergunta de sair com esperas. */
-export const perguntaDeSair = (qtd) => `Sair com ${qtd} ${plural(qtd, "pedido em espera", "pedidos em espera")}?`;
+/**
+ * O título da pergunta de sair com esperas. Com o pedido sendo montado (o
+ * carrinho, rodada 314), ela diz também que há um, com ou sem espera.
+ *
+ * @param {number} qtd quantos pedidos em espera
+ * @param {boolean} [carrinho] se há um pedido sendo montado
+ * @returns {string}
+ */
+export function perguntaDeSair(qtd, carrinho = false) {
+  if (qtd === 0 && carrinho) return "Sair com um pedido sendo montado?";
+  const esperas = `${qtd} ${plural(qtd, "pedido em espera", "pedidos em espera")}`;
+  return carrinho ? `Sair com ${esperas} e um sendo montado?` : `Sair com ${esperas}?`;
+}
+
+/**
+ * O que as perguntas de sair dizem dos itens do pedido da mesa (rodada 320) no
+ * carrinho: eles não vão para o aparelho (ajuste 1 da revisão da rodada 314), e
+ * o pedido continua na lista (ajuste da revisão da rodada 314).
+ */
+export const PEDIDO_DA_MESA_FICA_NA_ABA =
+  "Os itens do pedido da mesa não ficam guardados no celular e continuam na aba Comandas.";
 
 /**
  * O que a pergunta de sair explica: que a espera ainda não foi para a cozinha
- * e, conforme o aparelho conseguiu ou não guardar, se ela fica ou se perde.
+ * e, conforme o aparelho conseguiu ou não guardar, se ela fica ou se perde. O
+ * pedido sendo montado conta junto (rodada 314): ele também não foi para a
+ * cozinha e também fica guardado.
  *
- * @param {number} qtd
- * @param {boolean} guardadas
+ * Ajuste da revisão da rodada 314: os itens do pedido da mesa não ficam
+ * guardados. `carrinho` é o pedido sendo montado que fica no aparelho (tem item
+ * que não é do pedido da mesa), e `pedidoDaMesa` diz que há itens dele no
+ * carrinho: a explicação acrescenta onde eles continuam, e só com eles não
+ * promete guardar nada.
+ *
+ * @param {number} qtd quantos pedidos em espera
+ * @param {boolean} guardadas se o celular guardou tudo (as esperas e o carrinho)
+ * @param {boolean} [carrinho] se há um pedido sendo montado que fica no aparelho
+ * @param {boolean} [pedidoDaMesa] se há itens do pedido da mesa no carrinho
  * @returns {string}
  */
-export function explicacaoDeSair(qtd, guardadas) {
-  const um = qtd === 1;
-  const ainda = um ? "Ele ainda não foi para a cozinha." : "Eles ainda não foram para a cozinha.";
+export function explicacaoDeSair(qtd, guardadas, carrinho = false, pedidoDaMesa = false) {
+  const ainda = qtd + (carrinho || pedidoDaMesa ? 1 : 0) === 1
+    ? "Ele ainda não foi para a cozinha."
+    : "Eles ainda não foram para a cozinha.";
+  const mesa = pedidoDaMesa ? ` ${PEDIDO_DA_MESA_FICA_NA_ABA}` : "";
+  const ficam = qtd + (carrinho ? 1 : 0);
+  if (ficam === 0) return `${ainda}${mesa}`;
+  const um = ficam === 1;
   // Sem conseguir gravar a lista inteira, as esperas que não mudaram continuam
   // no aparelho (ajuste 2 da revisão): a frase não afirma que todas se perdem.
   if (!guardadas) {
     return um
-      ? `${ainda} Não deu para guardar neste celular: se você sair, ele pode se perder.`
-      : `${ainda} Não deu para guardar todos neste celular: se você sair, eles podem se perder.`;
+      ? `${ainda} Não deu para guardar neste celular: se você sair, ele pode se perder.${mesa}`
+      : `${ainda} Não deu para guardar todos neste celular: se você sair, eles podem se perder.${mesa}`;
   }
-  return `${ainda} ${um ? "Fica guardado" : "Ficam guardados"} neste celular só para você e ${um ? "volta" : "voltam"} quando você entrar de novo, por até ${HORAS_DE_VALIDADE} horas.`;
+  return `${ainda} ${um ? "Fica guardado" : "Ficam guardados"} neste celular só para você e ${um ? "volta" : "voltam"} quando você entrar de novo, por até ${HORAS_DE_VALIDADE} horas.${mesa}`;
 }
 
 /**

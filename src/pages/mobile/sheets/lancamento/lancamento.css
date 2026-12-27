@@ -846,3 +846,31 @@
 
 /* Fase 5: enquanto o dedo arrasta, a folha segue sem animação. */
 .carrinho-sheet__painel--arrastando { transition: none; }
+
+/* Ajuste da revisão da rodada 314: a linha fixa do pedido que pode já estar numa
+   comanda (a página recarregou no meio do lançamento, ou ele foi levado à página
+   do Wi-Fi do caixa). Fica no carrinho e no lançamento até o carrinho mudar, na
+   cor de atenção do tema, como o "Deixar em espera". */
+.lancamento-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--gm-warn) 45%, transparent);
+  background: color-mix(in srgb, var(--gm-warn) 12%, transparent);
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+}
+
+.lancamento-aviso svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--gm-warn);
+}

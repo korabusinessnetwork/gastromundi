@@ -80,8 +80,16 @@
   color: var(--gm-muted);
 }
 
-/* Empilhados, como no computador: a ação segura em cima, a que perde o
-   pedido no meio, em vermelho, e continuar por último. */
+/* Rodada 314: sem conseguir guardar o carrinho no celular, o aviso de que ele
+   pode se perder fica em vermelho, como na pergunta de sair com esperas. */
+.sair-com-carrinho__texto--perde {
+  color: var(--gm-red);
+  font-weight: 600;
+}
+
+/* Empilhados, como no computador: a ação segura em cima, sair sem lançar no
+   meio (em vermelho quando o celular não guardou o carrinho, rodada 314), e
+   continuar por último. */
 .sair-com-carrinho__acoes {
   display: flex;
   flex-direction: column;

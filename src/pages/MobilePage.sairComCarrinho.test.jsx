@@ -84,7 +84,11 @@ describe("MobilePage, Sair com itens que ainda não foram lançados (g18)", () =
 
     expect(logout).not.toHaveBeenCalled();
     const janela = pergunta();
-    expect(janela).toHaveTextContent("Se você sair agora sem lançar, eles somem do pedido.");
+    // Rodada 314: o carrinho fica guardado no celular, e a pergunta diz isso em
+    // vez de "eles somem do pedido".
+    expect(janela).toHaveTextContent(
+      "Se você sair sem lançar, ele fica guardado neste celular só para você e volta quando você entrar de novo, por até 2 horas.",
+    );
     expect(within(janela).getByRole("button", { name: "Lançar e sair" })).toBeInTheDocument();
     expect(within(janela).getByRole("button", { name: "Sair sem lançar" })).toBeInTheDocument();
     expect(within(janela).getByRole("button", { name: "Continuar no pedido" })).toBeInTheDocument();
@@ -101,7 +105,7 @@ describe("MobilePage, Sair com itens que ainda não foram lançados (g18)", () =
     expect(screen.getByRole("button", { name: "Abrir carrinho do pedido" })).toHaveTextContent("1 item");
   });
 
-  it("Sair sem lançar sai sem gravar nada", async () => {
+  it("Sair sem lançar sai sem gravar nada no banco", async () => {
     await abrir();
     pegarCerveja();
     sair();
@@ -119,7 +123,9 @@ describe("MobilePage, Sair com itens que ainda não foram lançados (g18)", () =
     fireEvent.click(within(pergunta()).getByRole("button", { name: "Sair sem lançar" }));
 
     expect(logout).not.toHaveBeenCalled();
-    expect(screen.getByRole("alertdialog", { name: "Sair com 1 pedido em espera?" })).toBeInTheDocument();
+    // Rodada 314: o carrinho continua guardado, e a pergunta das esperas diz que
+    // há um pedido sendo montado.
+    expect(screen.getByRole("alertdialog", { name: "Sair com 1 pedido em espera e um sendo montado?" })).toBeInTheDocument();
   });
 
   it("Lançar e sair abre o lançamento, grava o pedido e sai com o aviso", async () => {

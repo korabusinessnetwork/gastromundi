@@ -812,6 +812,15 @@ CREATE INDEX clientes_documento_idx ON public.clientes (documento);
 -- de quem é marcado como excluído (anonimizado), por qualquer caminho; para quem grava pelo app, só a
 -- gerência ativa muda anonimizado, com o fiado conferido, e o excluído não muda mais. Excluir é
 -- excluir_cliente(uuid); ninguém apaga a linha (RESTRICTIVE clientes_sem_delete).
+-- 20270426 (rodada 313): o gatilho clientes_contato_so_gerencia_apaga (AFTER UPDATE OF nome, telefone)
+-- recusa (GMK02), para quem grava pelo app e não é gerência ativa no cadastro, deixar qualquer cliente
+-- com o nome sem nenhuma letra nem algarismo ou com o telefone fora da regra de telefoneValido, com a
+-- mesma resposta para todos (não lê o fiado). AFTER para a recusa só aparecer depois da regra de acesso
+-- e das regras da tabela. Trocar por outro nome ou telefone continua; só conta o valor que muda.
+-- E os gatilhos vendas_so_de_cliente_ativo (BEFORE INSERT OR UPDATE OF cliente_id, tenant_id) e
+-- lancamentos_so_de_cliente_ativo (o mesmo, mais status, valor e tipo) recusam venda e fiado novos para
+-- cliente excluído (GMK03), por qualquer caminho, e para cliente de outro estabelecimento (P0002); a linha
+-- que já existe segue para a chave única, e o lançamento do excluído não é reaberto nem aumentado.
 
 -- ── fechamentos ───────────────────────────────────────────────
 -- `data` é o registro do fechamento, gravado pelo app. As colunas abaixo
@@ -2134,6 +2143,11 @@ CREATE TABLE public.vigia_conferencias (
 --   com a mensalidade em dia; trava o cliente, recusa com fiado em aberto (GMK01), apaga os dados pessoais e mantém a linha)
 -- cliente_tem_fiado_em_aberto(p_cliente_id uuid) → 20270330 (receita prevista ou vencida do cliente; responde só à gerência ativa, NULL para os outros)
 -- clientes_exclusao_protegida() (gatilho BEFORE UPDATE em clientes; decide por current_user, sem SECURITY DEFINER de propósito) → 20270330
+-- clientes_contato_so_gerencia_apaga() (gatilho AFTER UPDATE OF nome, telefone em clientes; sem SECURITY DEFINER, não lê o fiado,
+--   decide quem grava pelo token; recusa GMK02 a quem não é gerência ativa deixar o cliente sem nome ou com telefone inválido) → 20270426
+-- venda_e_fiado_so_de_cliente_ativo() (gatilho BEFORE INSERT OR UPDATE OF cliente_id, tenant_id em vendas e, mais status, valor e
+--   tipo, em lancamentos; recusa GMK03 o cliente excluído, e o lançamento dele reaberto ou aumentado, e P0002 o de outro
+--   estabelecimento, para todos; trava o cliente antes de ler) → 20270426
 -- limpar_jarvas_eventos(p_dias, p_dias_documento, p_lote) (só service role; pg_cron limpar-jarvas-eventos todo dia às 7h30 UTC; 90 dias, 1 ano para quem viu o documento) → 20270220
 --   (agregação SQL de vendas 30d/top produtos para o assistente do Jarvas — TD009 etapa 2)
 -- jarvas_retrato_do_negocio(p_agora timestamptz, p_limite_produtos int, p_limite_estoque int) → 20270221 e 20270428

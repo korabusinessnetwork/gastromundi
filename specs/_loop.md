@@ -1,3 +1,43 @@
+## Rodada 313: cliente com fiado protegido e cliente excluído sem venda nova, 2026-12-26
+- Decisões do dono (067, itens 2 e 3, e "Fechar para todos"). Migration 20270426: o gatilho AFTER
+  clientes_contato_so_gerencia_apaga recusa (GMK02), para quem não é da gerência, deixar qualquer cliente sem nome
+  (nenhuma letra nem algarismo, tirando os preenchimentos invisíveis do coreano) ou com telefone inválido (a mesma regra
+  de telefoneValido, conferida em 6000 números), só quando o valor muda; a resposta não depende do fiado. Gatilhos em
+  vendas e lancamentos recusam (GMK03) venda e fiado para cliente excluído, e a reabertura ou o aumento do fiado dele;
+  a migration confere antes a classificação de letras do banco.
+- App: validação igual à do banco na tela do cliente; no fechamento, o cliente excluído sai da venda com aviso; a
+  receita sem o cliente é gravada de novo conferindo o login, e vai para a fila se ele mudou.
+- Revisões: construção, dois ajustes e revisão de segurança com três focos (o ajuste fechou o oráculo de quem deve, os
+  nomes invisíveis, o fiado reaberto e a segunda gravação). Cenário 197 com 138 conferências. Resíduos na TD103.
+- Verificação com a main junta: ver o commit de registros.
+
+## Merge da rodada 314, 2026-12-26
+- Verificação da integração com a main junta (4e6873f8): lint sem erro, 836 arquivos e 13930 testes, build limpo, sem
+  banco. PR #349 com CI verde de primeira, mesclado pela regra de rodada terminada (sem migration), em 03016e2e;
+  deploy 8871710639. Falta pedir para recarregar a página nos celulares (pendência AK 1).
+
+## Rodada 314: o pedido que o garçom está montando no celular fica guardado no aparelho, 2026-12-26
+- Decisão do dono (067, item 5, e "Aviso da volta oferece limpar"). O carrinho segue o caminho das esperas da rodada
+  281, numa chave própria (kora.carrinho.v1:<estabelecimento>:<conta>), com validade de 2 horas; as peças de item,
+  validade, carimbo, limpeza e cota viraram genéricas (useGuardadoNoAparelho). Volta com "Confira e lance, ou limpe o
+  carrinho.", e sai do aparelho pela camada de dados quando vira lançamento ou espera.
+- Revisão de segurança: o carrinho levado à página do Wi-Fi do caixa voltava só com "voltou" (pedido em dobro, média,
+  confirmada). Agora ele é marcado no toque e volta pedindo para conferir a comanda; o lançamento interrompido também
+  deixa marca, com linha fixa no carrinho e no lançamento até o carrinho mudar. O pedido da mesa (rodada 320) não vai
+  para o aparelho, e o aviso dele sobrevive a um segundo recarregar.
+- Na integração: a nova tentativa que falha devolve a marca de antes, e a marca de levado ao caixa vai também para a
+  tela (volta pela memória do navegador). Resíduos na TD102.
+- Verificação com a main junta: ver o commit de registros.
+
+## Migration 20270425 aplicada, merge da rodada 312 e Jarvas republicado, 2026-12-26
+- Verificação da integração com a main junta (24796f95): lint sem erro, 831 arquivos e 13814 testes, build limpo,
+  cenários 3813 conferências e 0 falhas. CI verde de primeira (PR #348).
+- Com a autorização do dono, a migration antes do merge: aplicada a 20270425; depois, só lendo,
+  verificar_senha_relatorio com uma versão e o corpo igual ao da migration, SECURITY DEFINER com search_path fixo,
+  authenticated chama e anon não; verificar_senha_admin intacta (corpo 44dc2e10, uma versão); vigia sem diferença e a
+  20270425 registrada. Depois, PR #348 mesclado (4e6873f8), deploy 8868228073, e jarvas-assistente republicada a
+  partir de 4e6873f8 (versão 24) com o guia novo. Pendência AJ 1 e 2 feitas; falta os caixas recarregarem a página.
+
 ## Rodada 312: só quem tem a permissão Relatórios libera o Relatório para o Caixa, 2026-12-26
 - Decisão do dono (067, item 1). Função nova `verificar_senha_relatorio` (migration 20270425), cópia do ramo com
   usuário da `verificar_senha_admin` (mesma loja, cadastro ativo, gerente ou admin, mesma tabela de tentativas e mesmo
