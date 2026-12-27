@@ -38,6 +38,8 @@
  * implementações input por input para que não divirjam com o tempo.
  */
 
+import { loginReservado, MENSAGEM_LOGIN_RESERVADO } from "./loginReservado.ts";
+
 /** Limites — os mesmos `maxLength` do NovoEstabelecimentoModal. */
 export const MAX_NOME = 80;
 export const MAX_ADMIN_NOME = 80;
@@ -180,6 +182,12 @@ export function validarEntradaProvisionamento(body: unknown): ResultadoValidacao
   if (username.length > MAX_USERNAME) {
     return erro(`O usuário de acesso pode ter no máximo ${MAX_USERNAME} caracteres.`);
   }
+  // O login delivery é reservado para os pedidos do delivery (ajuste da revisão
+  // da rodada 335): a comanda do cardápio online leva esse autor. Conferido
+  // depois de normalizar, porque é o normalizado que vai para o banco
+  // ("Délivery" e "deli<very" viram "delivery"). O banco não confere o que o
+  // servidor grava (o gatilho de users é só para quem grava pelo app).
+  if (loginReservado(username)) return erro(MENSAGEM_LOGIN_RESERVADO);
 
   // A senha NÃO passa por trim: cortar espaço aqui gravaria no Auth uma senha
   // diferente da que a pessoa recebeu para digitar.

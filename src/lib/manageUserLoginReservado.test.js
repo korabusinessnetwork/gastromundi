@@ -23,7 +23,9 @@ import {
  *       URL, então nenhum teste o carrega): a ação create chama a regra e
  *       responde 400 com a frase antes de qualquer gravação.
  * A manage-user não tem ação de trocar o login (ele não muda depois de criado,
- * rodada 297); a troca pela API é a do banco, provada no cenário 203.
+ * rodada 297); a troca pela API é a do banco, provada no cenário 203. O
+ * provisionamento do Console e o cadastro pelo site usam a mesma regra (ajuste
+ * da revisão, no fim deste arquivo).
  */
 
 const RAIZ = join(__dirname, "../..");
@@ -83,10 +85,41 @@ describe("manage-user: a ação create recusa o login reservado (B, fiação)", 
     expect(recusa).toBeLessThan(create.indexOf('.from("users")'));
   });
 
-  it("o _shared do login reservado é só da manage-user", () => {
+  it("das funções, só a manage-user importa a regra direto; as outras duas, pelo módulo de validação delas", () => {
     const quemUsa = readdirSync(FUNCOES)
       .filter((pasta) => pasta !== "_shared" && existsSync(join(FUNCOES, pasta, "index.ts")))
       .filter((pasta) => readFileSync(join(FUNCOES, pasta, "index.ts"), "utf8").includes("_shared/loginReservado.ts"));
     expect(quemUsa).toEqual(["manage-user"]);
+  });
+});
+
+// Ajuste da revisão da rodada 335 (resíduo 1): o primeiro administrador de um
+// estabelecimento novo nasce pelo Console (provisionar-estabelecimento) e pelo
+// cadastro pelo site (cadastro-self-service), com service_role, fora do gatilho
+// de users. A regra chega às duas pelo módulo puro de cada uma, que os testes
+// delas exercitam (src/lib/provisionamentoValidacao.test.js e
+// src/features/cadastro/regras/cadastroServidor.test.js); aqui, a fiação.
+describe("as funções que criam o primeiro administrador usam a mesma regra (fiação)", () => {
+  const SHARED = join(FUNCOES, "_shared");
+
+  it("o Console: a validação da borda importa a regra e recusa com a frase, depois de normalizar o login", () => {
+    const validacao = semComentarios(join(SHARED, "validacaoProvisionamento.ts"));
+    expect(validacao).toMatch(/import \{ loginReservado, MENSAGEM_LOGIN_RESERVADO \} from "\.\/loginReservado\.ts";/);
+    const corpo = validacao.slice(validacao.indexOf("export function validarEntradaProvisionamento("));
+    const normaliza = corpo.indexOf("const username = normalizarUsername(comoTexto(admin.username));");
+    const recusa = corpo.indexOf("if (loginReservado(username)) return erro(MENSAGEM_LOGIN_RESERVADO);");
+    expect(normaliza).toBeGreaterThan(-1);
+    expect(recusa).toBeGreaterThan(normaliza);
+    expect(recusa).toBeLessThan(corpo.indexOf("return {\n    erro: null,"));
+    expect(readFileSync(join(FUNCOES, "provisionar-estabelecimento", "index.ts"), "utf8"))
+      .toMatch(/from "\.\.\/_shared\/validacaoProvisionamento\.ts"/);
+  });
+
+  it("o cadastro pelo site: o login que sai do nome do dono não é o reservado", () => {
+    const cadastro = semComentarios(join(SHARED, "cadastroSelfService.ts"));
+    expect(cadastro).toMatch(/import \{ loginReservado \} from "\.\/loginReservado\.ts";/);
+    expect(cadastro).toContain('return usuario.length >= MIN_USERNAME && !loginReservado(usuario) ? usuario : "admin";');
+    expect(readFileSync(join(FUNCOES, "cadastro-self-service", "index.ts"), "utf8"))
+      .toMatch(/from "\.\.\/_shared\/cadastroSelfService\.ts"/);
   });
 });

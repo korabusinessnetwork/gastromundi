@@ -17,10 +17,13 @@
 --     do delivery por trás para cobrar);
 --   punha garçom num espelho, ou trocava o autor dele (ele aparece no salão
 --     para cobrar, e é cobrado duas vezes: na mesa e no pedido);
---   trocava o id de uma comanda do salão para dlv_ (ela some do salão).
+--   trocava o id de uma comanda do salão para dlv_ (ela some do salão);
+--   acrescentava item a um espelho que já existe, pela gravação direta ou pela
+--     gravar_itens_comanda (a cozinha prepara, e ninguém cobra: o pedido do
+--     delivery é cobrado pelo valor dele; achado B-1 da revisão de segurança).
 -- E o login delivery era livre: um funcionário nascia com ele, ou trocava para
 -- ele pela API, e as comandas que ele abre levam created_by = 'delivery'.
--- Provado no cenário de banco 203, bloco 1.
+-- Provado no cenário de banco 203, blocos 1 e 8.
 --
 -- A CORREÇÃO, e só ela
 -- 1. comanda_do_delivery_so_pelo_servidor, gatilho em pending antes de gravar.
@@ -31,11 +34,27 @@
 --      no UPDATE de uma comanda dlv_, trocar o id, o garçom ou o autor (pôr
 --        garçom, tirar, trocar por outro ou por texto vazio; regravar o mesmo
 --        valor passa);
+--      no UPDATE de uma comanda dlv_, acrescentar item (ajuste da revisão,
+--        B-1): cada linha da lista nova tem de estar na que estava, com a mesma
+--        quantidade ou menos. A linha é comparada sem o uid, que o app dá à
+--        linha que não tem ao regravar a lista (garantirUidItens). Recusa a
+--        linha nova, a cópia de uma linha, a quantidade a mais e a linha
+--        trocada por outra; vale também dentro da gravar_itens_comanda, que
+--        grava como quem chama. Nenhum caminho do app acrescenta item a um
+--        espelho de propósito: o salão, o caixa, o Fechar Caixa e a
+--        transferência só listam as comandas do salão (comandasDoSalao), o
+--        painel do delivery não grava em pending, a cozinha só avança a
+--        situação e o cancelamento é das funções do banco. Por engano, o pedido
+--        do Palm e o lançamento com o nome exato de um espelho ainda o acham
+--        pelo nome (resíduo do spec): agora o banco recusa;
 --      no UPDATE de uma comanda do salão, dar a ela o id dlv_.
---    O que fica igual: a comanda do salão com created_by = 'delivery' (quem já
---    tem esse login abre comanda normal, com e sem garçom); a cozinha, o caixa
---    e a gestão mexendo no espelho pelas colunas de sempre (itens, total,
---    status, observação, status da cozinha); apagar o espelho.
+--    O que fica igual: o banco grava a comanda do salão com created_by =
+--    'delivery', com e sem garçom (o autor sozinho não é recusado; o QR na
+--    mesa e o pedir a conta, de outras rodadas, ainda tratam essa comanda como
+--    do delivery pelo autor, resíduo do spec); a cozinha, o caixa e a gestão
+--    mexendo no espelho pelas colunas de sempre (status, observação, status
+--    da cozinha, total); tirar item do espelho, também pela transferência;
+--    apagar o espelho.
 -- 2. login_delivery_reservado, gatilho em users antes de gravar o login. Para
 --    quem grava pelo app, recusa criar ou trocar o login para delivery, sem
 --    diferença de maiúscula e sem contar espaço nenhum. A mesma regra está na
@@ -62,15 +81,22 @@
 -- (specs/comanda-do-delivery-so-pelo-servidor.md, seção 7).
 --
 -- O QUE FICA DE FORA
--- O servidor ainda grava o login delivery: o primeiro administrador de um
--- estabelecimento novo nasce pelo Console e pelo cadastro pelo site, com
--- service_role (resíduo 1 do spec).
+-- O servidor (service_role) grava direto, sem estes gatilhos. O primeiro
+-- administrador de um estabelecimento novo, criado pelo Console e pelo
+-- cadastro pelo site com service_role, não nasce com o login delivery pela
+-- regra das próprias funções (_shared/loginReservado.ts, ajuste da revisão).
 --
 -- QUEM CHAMA: ninguém. São funções de gatilho, sem EXECUTE para o app.
 --
--- ORDEM: em qualquer ordem com o app e a função manage-user desta rodada. O app
--- de antes nunca grava comanda com id dlv_, nunca manda garçom nem autor ao
--- atualizar uma comanda, e o login não muda depois de criado (rodada 297).
+-- ORDEM: esta migration ANTES da função manage-user desta rodada. A tela de
+-- usuários de antes grava o cadastro em users e só depois chama a função: com a
+-- função nova e sem esta migration, o administrador com uma aba aberta de antes
+-- que digita delivery grava o cadastro com esse login, e a função recusa a
+-- conta de acesso só depois. Com esta migration antes, o banco recusa o
+-- cadastro. Com o app, em qualquer ordem: o app de antes nunca grava comanda
+-- com id dlv_, nunca manda garçom nem autor ao atualizar uma comanda, nunca
+-- acrescenta item a um espelho de propósito, e o login não muda depois de
+-- criado (rodada 297).
 --
 -- PARA VOLTAR ATRÁS: DROP TRIGGER pending_delivery_so_pelo_servidor ON
 -- public.pending; DROP TRIGGER users_login_delivery_reservado ON public.users;
@@ -112,6 +138,34 @@ BEGIN
     END IF;
     IF NEW.garcom IS DISTINCT FROM OLD.garcom OR NEW.created_by IS DISTINCT FROM OLD.created_by THEN
       RAISE EXCEPTION 'A comanda do delivery não ganha garçom nem troca de autor: ela é do pedido feito no cardápio online.'
+        USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    -- O espelho não ganha item (ajuste da revisão, B-1): cada linha da lista
+    -- nova tem de estar na que estava, com a mesma quantidade ou menos. A linha
+    -- é comparada sem o uid (o app dá uid à linha que não tem ao regravar a
+    -- lista) e, quando a quantidade é um número, sem ela, para somar as
+    -- quantidades da mesma linha; a quantidade que não é número entra na
+    -- comparação e a linha conta uma vez.
+    IF NEW.items IS DISTINCT FROM OLD.items AND EXISTS (
+      SELECT 1
+        FROM (SELECT t.depois,
+                     CASE WHEN jsonb_typeof(t.e) <> 'object' THEN t.e::text
+                          WHEN q.n IS NULL THEN (t.e - 'uid')::text
+                          ELSE (t.e - 'uid' - 'qty')::text END AS linha,
+                     coalesce(q.n, 1) AS qtd
+                FROM (SELECT true AS depois, d.e
+                        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(NEW.items) = 'array' THEN NEW.items ELSE '[]'::jsonb END) AS d(e)
+                      UNION ALL
+                      SELECT false, a.e
+                        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(OLD.items) = 'array' THEN OLD.items ELSE '[]'::jsonb END) AS a(e)) AS t,
+                     LATERAL (SELECT CASE WHEN jsonb_typeof(t.e) <> 'object' THEN NULL
+                                          WHEN coalesce(jsonb_typeof(t.e -> 'qty'), 'null') = 'null' THEN 1
+                                          WHEN t.e ->> 'qty' ~ '^[0-9]{1,9}(\.[0-9]{1,6})?$' THEN (t.e ->> 'qty')::numeric
+                                     END AS n) AS q) AS x
+       GROUP BY x.linha
+      HAVING coalesce(sum(x.qtd) FILTER (WHERE NOT x.depois), -1) < sum(x.qtd) FILTER (WHERE x.depois)
+    ) THEN
+      RAISE EXCEPTION 'A comanda do delivery não ganha item: ela leva só o que o cliente pediu no cardápio online.'
         USING ERRCODE = 'insufficient_privilege';
     END IF;
   ELSIF left(NEW.id, 4) = 'dlv_' THEN

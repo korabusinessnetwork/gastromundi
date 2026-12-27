@@ -375,31 +375,45 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
   garçom do Palm, ou `palm-local`). O nome da comanda ("Delivery n", "Retirada n") não
   entra na regra porque é digitado à mão no salão. A regra é pura e não lê nada a mais
   (o vínculo `delivery_pedidos.pending_id`, da 20260904, pediria uma leitura).
-- **Só o servidor grava o espelho** (rodada 335, TD092, migration 20270513; decisão do dono
-  em 26/12/2026). Até ali as três marcas valiam para o que o app grava, mas o banco não
-  conferia nenhuma: pela API, qualquer login do estabelecimento gravava uma comanda com as
-  três (a cozinha preparava, e ela sumia do salão e do Fechar Caixa) ou punha garçom num
-  espelho (ele aparecia no salão para cobrar). Agora o gatilho
+- **Só o servidor cria o espelho, e o app não troca o garçom, o autor nem o id dele, nem lhe
+  acrescenta item** (rodada 335, TD092, migration 20270513; decisão do dono em 26/12/2026).
+  Até ali as três marcas valiam para o que o app grava, mas o banco não conferia nenhuma:
+  pela API, qualquer login do estabelecimento gravava uma comanda com as três (a cozinha
+  preparava, e ela sumia do salão e do Fechar Caixa), punha garçom num espelho (ele aparecia
+  no salão para cobrar) ou acrescentava item a um espelho (a cozinha preparava, e ninguém
+  cobrava, porque o pedido do delivery é cobrado pelo valor dele). Agora o gatilho
   `pending_delivery_so_pelo_servidor` recusa, para quem grava pelo app (o login do
-  estabelecimento e o visitante): a comanda nova com o id começando por `dlv_` (também
-  pelo reenvio da fila sem internet e pelo "gravar ou trocar" da API), trocar o garçom, o
-  autor ou o id de uma comanda `dlv_`, e dar o id `dlv_` a uma comanda do salão. As funções
-  do servidor (`criar_pedido_delivery` e `comecar_pedido_agendado`, pela
-  `delivery_lancar_comanda`) continuam gravando o espelho, também quando o caixa começa o
-  agendado com o login dele; a cozinha, o caixa e a gestão continuam mexendo no espelho
-  pelas colunas de sempre, e cancelar o pedido continua tirando o espelho. **O autor
-  `delivery` sozinho não é recusado:** quem já tem esse login continua abrindo comanda no
-  salão. Um espelho que já tenha garçom fica como está, e só o servidor o corrige.
+  estabelecimento e o visitante), pela gravação direta e pelas funções que gravam como quem
+  chama (a `gravar_itens_comanda`): a comanda nova com o id começando por `dlv_` (também
+  pelo reenvio da fila sem internet e pelo "gravar ou trocar" da API); trocar o garçom, o
+  autor ou o id de uma comanda `dlv_`; acrescentar item a uma comanda `dlv_` (linha nova,
+  cópia de uma linha, quantidade a mais ou linha trocada por outra; a linha é comparada sem
+  o uid, que o app dá à linha que não tem ao regravar a lista); e dar o id `dlv_` a uma
+  comanda do salão. As funções do servidor (`criar_pedido_delivery` e
+  `comecar_pedido_agendado`, pela `delivery_lancar_comanda`) continuam gravando o espelho,
+  também quando o caixa começa o agendado com o login dele; a cozinha, o caixa e a gestão
+  continuam mexendo no espelho pelas colunas de sempre (situação, preparo, observação),
+  tirar item dele continua, também pela transferência, e cancelar o pedido continua tirando o
+  espelho. Nenhuma tela acrescenta item a um espelho de propósito: o salão, o caixa e a
+  transferência só listam as comandas do salão. **O banco não recusa o autor `delivery`
+  sozinho:** a comanda do salão aberta por quem já tinha esse login é gravada e aparece no
+  salão e no Fechar Caixa, mas o QR Code da mesa não a mostra ao cliente
+  (`comandas_da_mesa`) e pedir a conta por ela é recusado (`registrar_pedido_de_conta`),
+  porque essas duas regras, de outras rodadas, reconhecem o delivery só pelo autor (resíduo
+  do spec). Em produção, em 26/12/2026, nenhum usuário tinha esse login (conferido só lendo,
+  na revisão da rodada), e ele passa a ser reservado. Um espelho que já tenha garçom fica
+  como está, e só o servidor o corrige.
 - **O login `delivery` é reservado** (rodada 335, TD092). A tela de usuários não cria
   funcionário com ele, sem diferença de maiúscula e de espaço, e diz "O usuário delivery é
   reservado para os pedidos do delivery. Escolha outro nome de usuário."; a função
   `manage-user` recusa criar a conta de acesso com ele, e o banco (gatilho
   `users_login_delivery_reservado`) recusa criar o cadastro com ele ou trocar o login de
-  alguém para ele, com a mesma frase. Quem já tinha o login `delivery` antes da regra
-  continua entrando, é editado e pode trocar para outro login, mas não volta para ele. O
-  primeiro administrador de um estabelecimento novo, criado pelo Console ou pelo cadastro
-  pelo site, ainda pode nascer com esse login (resíduo do spec
-  `specs/comanda-do-delivery-so-pelo-servidor.md`).
+  alguém para ele, com a mesma frase. O primeiro administrador de um estabelecimento novo
+  também não nasce com ele: o Console recusa com a mesma frase, embaixo do campo e na função
+  `provisionar-estabelecimento`, e o cadastro pelo site, em que o login sai do primeiro nome
+  do dono depois do pagamento, dá `admin` no lugar. Quem já tinha o login `delivery` antes
+  da regra continua entrando, é editado e pode trocar para outro login, mas não volta para
+  ele.
 - **Desde 20270205 (revisão de 2026-12-18):**
   - Só **caixa, gerente ou admin** confirmam a entrega, e só com o pedido em rota.
   - A **receita** entra no Financeiro pela própria RPC, na mesma transação da

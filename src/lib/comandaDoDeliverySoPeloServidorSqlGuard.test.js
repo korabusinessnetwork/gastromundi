@@ -22,6 +22,9 @@ import { ehComandaDeDelivery } from "@/features/delivery/dados/deliveryPedidos";
  * - recusa o id dlv_ no INSERT e na troca de id, e o garçom e o autor mudados
  *   numa comanda dlv_; não recusa o autor delivery sozinho (a comanda do salão
  *   de quem já tem esse login);
+ * - recusa o item acrescentado a uma comanda dlv_ (ajuste da revisão, B-1):
+ *   cada linha da lista nova tem de estar na que estava, sem contar o uid, com a
+ *   mesma quantidade ou menos;
  * - o gatilho de users recusa criar ou trocar para o login delivery, sem
  *   diferença de maiúscula e espaço, com check_violation (42501 faria a tela
  *   reler o cadastro como se a permissão tivesse caído), e deixa regravar o
@@ -63,6 +66,7 @@ const NOVA = "RAISE EXCEPTION 'A comanda do delivery só nasce do pedido feito n
 const ID = "RAISE EXCEPTION 'A comanda do delivery não troca de identificação.' USING ERRCODE = 'insufficient_privilege';";
 const ESPELHO = "RAISE EXCEPTION 'A comanda do delivery não ganha garçom nem troca de autor: ela é do pedido feito no cardápio online.' USING ERRCODE = 'insufficient_privilege';";
 const LOGIN = "RAISE EXCEPTION 'O usuário delivery é reservado para os pedidos do delivery. Escolha outro nome de usuário.' USING ERRCODE = 'check_violation';";
+const ITEM = "RAISE EXCEPTION 'A comanda do delivery não ganha item: ela leva só o que o cliente pediu no cardápio online.' USING ERRCODE = 'insufficient_privilege';";
 
 /** A função de pending. Devolve a lista de problemas; vazia é correta. */
 function problemasDaComanda(sql) {
@@ -85,6 +89,35 @@ function problemasDaComanda(sql) {
     problemas.push("a comanda do salão ganha o id do delivery");
   }
   if (/created_by\s*=\s*'delivery'/.test(f)) problemas.push("recusa o autor delivery sozinho: quebra a comanda do salão de quem já tem esse login");
+  return problemas;
+}
+
+/**
+ * O item acrescentado a uma comanda dlv_ (ajuste da revisão, B-1), dentro do
+ * ramo do espelho, depois do garçom e do autor. Devolve a lista de problemas;
+ * vazia é correta.
+ */
+function problemasDosItens(sql) {
+  const f = funcaoDe(sql, "comanda_do_delivery_so_pelo_servidor");
+  if (!f) return ["sem a função comanda_do_delivery_so_pelo_servidor"];
+  const problemas = [];
+  const inicio = f.indexOf(`${ESPELHO} END IF; IF NEW.items IS DISTINCT FROM OLD.items AND EXISTS (`);
+  const fim = f.indexOf(`) THEN ${ITEM} END IF; ELSIF left(NEW.id, 4) = 'dlv_' THEN`);
+  if (inicio < 0 || fim < inicio) return ["o espelho ganha item: não há a conferência dos itens no ramo da comanda dlv_"];
+  const conferencia = f.slice(inicio, fim);
+  if (!conferencia.includes("jsonb_array_elements(CASE WHEN jsonb_typeof(NEW.items) = 'array' THEN NEW.items ELSE '[]'::jsonb END)")
+      || !conferencia.includes("jsonb_array_elements(CASE WHEN jsonb_typeof(OLD.items) = 'array' THEN OLD.items ELSE '[]'::jsonb END)")) {
+    problemas.push("não compara a lista nova com a que estava");
+  }
+  if (!conferencia.includes("WHEN q.n IS NULL THEN (t.e - 'uid')::text ELSE (t.e - 'uid' - 'qty')::text END AS linha")) {
+    problemas.push("compara a linha com o uid (a linha a que o app deu uid seria nova) ou sem somar a quantidade");
+  }
+  if (!conferencia.includes("WHEN t.e ->> 'qty' ~ '^[0-9]{1,9}(\\.[0-9]{1,6})?$' THEN (t.e ->> 'qty')::numeric END AS n")) {
+    problemas.push("lê como número a quantidade que não é");
+  }
+  if (!conferencia.includes("GROUP BY x.linha HAVING coalesce(sum(x.qtd) FILTER (WHERE NOT x.depois), -1) < sum(x.qtd) FILTER (WHERE x.depois)")) {
+    problemas.push("deixa passar a linha nova ou a quantidade a mais");
+  }
   return problemas;
 }
 
@@ -123,6 +156,10 @@ describe("A comanda do delivery só pelo servidor, e o login delivery reservado 
     expect(problemasDaComanda(SQL)).toEqual([]);
   });
 
+  it("em pending, o app não acrescenta item ao espelho, nem com o uid que ele dá às linhas (ajuste da revisão, B-1)", () => {
+    expect(problemasDosItens(SQL)).toEqual([]);
+  });
+
   it("em users, o app não cria nem troca para o login delivery, e quem já o tem regrava o mesmo", () => {
     expect(problemasDoLogin(SQL)).toEqual([]);
   });
@@ -151,7 +188,7 @@ describe("A comanda do delivery só pelo servidor, e o login delivery reservado 
 
   it("as frases de recusa não têm travessão nem emoji", () => {
     const frases = [...SQL.matchAll(/RAISE EXCEPTION '([^']+)'/g)].map((m) => m[1]);
-    expect(frases.length).toBe(5);
+    expect(frases.length).toBe(6);
     for (const frase of frases) {
       expect(frase).not.toMatch(/\u2014/);
       expect(frase).not.toMatch(/\p{Extended_Pictographic}/u);
@@ -205,6 +242,24 @@ describe("A comanda do delivery só pelo servidor, e o login delivery reservado 
     for (const mutante of mutantes) {
       expect(mutante).not.toBe(original);
       expect(problemasDaComanda(semComentario(mutante))).not.toEqual([]);
+    }
+  });
+
+  it("a conferência pega o espelho que ganha item, a linha comparada com o uid ou a quantidade a mais (prova da regex)", () => {
+    const original = readFileSync(join(PASTA, `${NOME}.sql`), "utf8");
+    const mutantes = [
+      original.replace("IF NEW.items IS DISTINCT FROM OLD.items AND EXISTS (", "IF false AND EXISTS ("),
+      original.replace("ELSE (t.e - 'uid' - 'qty')::text END AS linha", "ELSE (t.e - 'qty')::text END AS linha"),
+      original.replace("WHEN q.n IS NULL THEN (t.e - 'uid')::text", "WHEN q.n IS NULL THEN t.e::text"),
+      original.replace("HAVING coalesce(sum(x.qtd) FILTER (WHERE NOT x.depois), -1) <", "HAVING coalesce(sum(x.qtd) FILTER (WHERE NOT x.depois), 1000000) <"),
+      original.replace("< sum(x.qtd) FILTER (WHERE x.depois)", "< 0"),
+      original.replace("FROM jsonb_array_elements(CASE WHEN jsonb_typeof(NEW.items) = 'array' THEN NEW.items ELSE '[]'::jsonb END) AS d(e)",
+        "FROM jsonb_array_elements(CASE WHEN jsonb_typeof(OLD.items) = 'array' THEN OLD.items ELSE '[]'::jsonb END) AS d(e)"),
+      original.replace("WHEN t.e ->> 'qty' ~ '^[0-9]{1,9}(\\.[0-9]{1,6})?$' THEN", "WHEN t.e ->> 'qty' ~ '^-?[0-9]+' THEN"),
+    ];
+    for (const mutante of mutantes) {
+      expect(mutante).not.toBe(original);
+      expect(problemasDosItens(semComentario(mutante))).not.toEqual([]);
     }
   });
 
