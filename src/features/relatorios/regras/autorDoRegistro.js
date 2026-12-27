@@ -15,9 +15,13 @@
 // 2. Marcada false: o banco não achou cadastro para o login, então o login que
 //    veio pode ser de qualquer um. Mostra o login, não confirmado, e não procura
 //    o cadastro por ele.
-// 3. Sem marca (linha de antes da 20270511, ou do servidor): o cadastro pelo
-//    login, confirmado; sem o login na lista, o que o aparelho mandou, não
-//    confirmado. Linha antiga não é reescrita no banco.
+// 3. Sem marca (linha de antes da 20270511, ou do servidor): nunca confirmada.
+//    O banco nunca conferiu o login dessas linhas: antes da 20270113 ele vinha do
+//    aparelho, e depois dela também, para quem grava sem linha em users (ajuste
+//    da revisão, S-2). Mostra o nome e o cargo do cadastro desse login, para ser
+//    legível; sem o login na lista, o que o aparelho mandou. Os dois apagados e
+//    com "não confirmado". Linha antiga não é reescrita no banco.
+// Só a marca true que o gatilho grava confirma.
 
 import { ROLES } from "@/constants/roles";
 
@@ -48,7 +52,7 @@ export function autorDoRegistro(log, cadastro) {
   }
   const doCadastro = login ? cadastro?.get(login) : undefined;
   if (doCadastro) {
-    return { nome: texto(doCadastro.name) ?? login, cargo: texto(doCadastro.role), conferido: true };
+    return { nome: texto(doCadastro.name) ?? login, cargo: texto(doCadastro.role), conferido: false };
   }
   return { nome: texto(payload.name) ?? login, cargo: texto(payload.role), conferido: false };
 }

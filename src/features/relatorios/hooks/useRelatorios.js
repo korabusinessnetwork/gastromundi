@@ -248,8 +248,9 @@ export function useRelatorios() {
   }, [cancelamentos]);
 
   // ── Logs ──────────────────────────────────────────────────────
-  // Rodada 332 (TD095): quem fez vem do cadastro (ou do que o banco anotou na
-  // hora), e não do nome e do cargo que o aparelho mandou.
+  // Rodada 332 (TD095): quem fez vem do que o banco anotou na hora, ou do
+  // cadastro pelo login, e não do nome e do cargo que o aparelho mandou. Só a
+  // linha que o banco conferiu sai confirmada (regras/autorDoRegistro).
   const cadastro = useMemo(() => cadastroPorLogin(users), [users]);
   const logsFiltrados = useMemo(() => {
     let l = filtrarPorPeriodo(opLogs, "created_at", periodo, customInicio, customFim);

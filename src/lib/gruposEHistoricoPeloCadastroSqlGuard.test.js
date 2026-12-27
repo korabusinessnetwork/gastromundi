@@ -65,9 +65,13 @@ function problemas(sql) {
   if (!sql.includes("CREATE OR REPLACE TRIGGER operator_logs_autor_do_login BEFORE INSERT ON public.operator_logs FOR EACH ROW EXECUTE FUNCTION public.operator_logs_autor_do_login();")) {
     p.push("gatilho fora do lugar");
   }
-  // A marca forjada sai só na primeira vez, e nada mais das linhas antigas muda.
+  // A marca forjada sai só na primeira vez, e nada mais das linhas antigas muda. Só
+  // no payload que é objeto (ajuste da revisão, S-1): o texto "autor_conferido" ou a
+  // lista com ele também respondem ao "?", e o "-" no texto para a migration
+  // ("cannot delete from scalar"), e na lista apagaria um item de uma linha antiga.
   if (!sql.includes("IF position('autor_conferido' IN pg_get_functiondef('public.operator_logs_autor_do_login()'::regprocedure)) = 0 THEN "
-    + "UPDATE public.operator_logs SET payload = payload - 'autor_conferido' WHERE payload ? 'autor_conferido'; END IF;")) p.push("limpeza da marca fora da primeira vez");
+    + "UPDATE public.operator_logs SET payload = payload - 'autor_conferido' "
+    + "WHERE jsonb_typeof(payload) = 'object' AND payload ? 'autor_conferido'; END IF;")) p.push("limpeza da marca fora da primeira vez ou fora do objeto");
   if ((sql.match(/\bUPDATE public\.operator_logs\b/g) ?? []).length !== 1) p.push("reescreve o histórico");
   return p;
 }
@@ -89,7 +93,8 @@ describe(`o tipo da categoria só com a gestão ativa, e o histórico pelo cadas
       SQL.replace("jsonb_build_object('autor_conferido', false)", "jsonb_build_object('autor_conferido', true)"),
       SQL.replace("RETURN NEW; END; $$;", "RAISE EXCEPTION 'x'; RETURN NEW; END; $$;"),
       SQL.replace("IF position('autor_conferido'", "IF true OR position('autor_conferido'"),
-      SQL.replace("WHERE payload ? 'autor_conferido';", "WHERE payload ? 'autor_conferido'; UPDATE public.operator_logs SET payload = payload - 'name';"),
+      SQL.replace("AND payload ? 'autor_conferido';", "AND payload ? 'autor_conferido'; UPDATE public.operator_logs SET payload = payload - 'name';"),
+      SQL.replace("WHERE jsonb_typeof(payload) = 'object' AND payload ? 'autor_conferido';", "WHERE payload ? 'autor_conferido';"),
       SQL.replace("FROM PUBLIC, anon;", "FROM PUBLIC;"),
     ];
     expect(mutacoes.filter((m) => m !== SQL && problemas(m).length === 0)).toEqual([]);

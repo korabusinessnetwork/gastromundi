@@ -11,9 +11,10 @@ import { NAO_CONFIRMADO, rotuloDoCargo } from "../regras/autorDoRegistro";
 import "./AbaLogs.css";
 
 // Aba Logs: o registro de ações dos operadores.
-// Rodada 332 (TD095): o Operador e o Cargo vêm de `l.autor` (regras/autorDoRegistro),
-// do cadastro ou do que o banco anotou na hora. O que ninguém conferiu aparece
-// apagado e com "não confirmado", e a frase acima da tabela diz o que isso quer dizer.
+// Rodada 332 (TD095): o Operador e o Cargo vêm de `l.autor` (regras/autorDoRegistro).
+// Só a linha que o banco conferiu na hora sai confirmada; o resto (a linha antiga, mesmo
+// com o nome do cadastro pelo login, e a de quem não tem cadastro) aparece apagado e com
+// "não confirmado", e a frase acima da tabela diz o que isso quer dizer.
 export default function AbaLogs({ tela }) {
   const {
     logTipo, setLogTipo, loadingLogs, erroLogs, recarregarLogs, sz, logsFiltrados, exportLogs,
@@ -60,7 +61,7 @@ export default function AbaLogs({ tela }) {
                 <div className="rel-rolagem">
                 {temNaoConfirmado && (
                   <p className="aba-logs__nota">
-                    Onde está “{NAO_CONFIRMADO}”, o nome e o cargo vieram do aparelho e não foram conferidos com o cadastro da equipe.
+                    Onde está “{NAO_CONFIRMADO}”, o sistema não conferiu na hora quem fez a ação: é um registro antigo, ou de alguém fora do cadastro da equipe. O nome e o cargo podem não ser de quem fez.
                   </p>
                 )}
                 <table className="rel-tabela rel-tabela--520">

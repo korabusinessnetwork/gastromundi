@@ -35,7 +35,12 @@
 --    antigo), então só pode ser de quem tentou passar uma linha falsa por
 --    conferida, entre o app novo no ar e esta migration. Isso só acontece na
 --    primeira vez: aplicada de novo, a função já marca, e as marcas que ela
---    gravou ficam. Nenhum outro campo de linha antiga muda.
+--    gravou ficam. Nenhum outro campo de linha antiga muda. Só o payload que é
+--    objeto tem a marca (ajuste da revisão, S-1): qualquer login de qualquer
+--    loja grava hoje o payload "autor_conferido" (texto) ou uma lista com esse
+--    texto, que respondem ao "?" como se tivessem a marca; tirar a marca do
+--    texto pararia esta migration ("cannot delete from scalar"), e da lista
+--    apagaria um item de uma linha antiga. A aba só lê a marca em objeto.
 -- 2. (seção 2) Três regras RESTRICTIVE (criar, mudar e excluir) em
 --    categoria_grupo e em grupos_categoria, com o mesmo nome e a mesma guarda
 --    das *_so_gestao_ativa da 20270331: gestao_ativa_no_cadastro() ou o
@@ -56,10 +61,19 @@
 --
 -- ORDEM DE PUBLICAÇÃO: a recomendada é esta migration antes do app; a outra
 -- não piora o que existe hoje. O app antigo com o banco novo mostra o nome que
--- o banco escreveu. O app novo com o banco antigo mostra o cadastro pelo login,
--- ou o nome do aparelho como não conferido; só a linha que alguém gravar com a
--- marca forjada nesse intervalo aparece como conferida, como toda linha aparece
--- hoje, e a marca dela sai quando esta migration entra. Ver o spec, seção 7.
+-- o banco escreveu. O app novo com o banco antigo mostra toda linha como não
+-- conferida (com o cadastro pelo login, ou o nome do aparelho); só a linha que
+-- alguém gravar com a marca forjada nesse intervalo aparece como conferida, como
+-- toda linha aparece hoje, e a marca dela sai quando esta migration entra. Ver
+-- o spec, seção 7.
+--
+-- PARA VOLTAR ATRÁS (spec, seção 7, "A volta do gatilho e das regras"): NÃO
+-- reaplicar a função da 20270113 como está. Com ela, o aparelho volta a mandar
+-- payload.autor_conferido e o banco grava, e o app novo (ou uma aba aberta
+-- dele) mostra essa linha como confirmada. A volta segura é a função da
+-- 20270113 com o passo que descarta a marca vinda do aparelho; com ela, o app
+-- novo e o antigo ficam no ar sem forja, e esta migration aplica de novo
+-- depois. O texto exato está no spec, e o cenário 201 roda esse texto.
 --
 -- Precisa da 20260743, da 20270113 e da 20270313, já aplicadas: a gestão ativa
 -- é a função desta última. Idempotente. Rodar como um arquivo só no SQL
@@ -81,10 +95,11 @@ BEGIN
   PERFORM set_config('lock_timeout', v_espera, true);
 
   -- Só na primeira vez: o gatilho de antes nunca escreveu a marca.
+  -- Só no objeto: o texto e a lista com "autor_conferido" não são a marca.
   IF position('autor_conferido' IN pg_get_functiondef('public.operator_logs_autor_do_login()'::regprocedure)) = 0 THEN
     UPDATE public.operator_logs
        SET payload = payload - 'autor_conferido'
-     WHERE payload ? 'autor_conferido';
+     WHERE jsonb_typeof(payload) = 'object' AND payload ? 'autor_conferido';
   END IF;
 END
 $marca$;

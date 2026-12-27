@@ -20,7 +20,9 @@
 --      visitante não gravam; e o gatilho nunca recusa;
 --   4. linha antiga: aplicar a migration não muda o nome nem o cargo de nenhuma, tira a
 --      marca de conferido de quem a pôs antes, e aplicar de novo não tira a marca do
---      que o gatilho gravou.
+--      que o gatilho gravou; a linha com o payload "autor_conferido" (texto, ou lista
+--      com ele) não impede a migration nem é mexida; e a volta do gatilho, como está
+--      no spec, não deixa o aparelho mandar a marca.
 -- A 20270511 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -355,7 +357,11 @@ ROLLBACK;
 -- ── 4. Linha antiga ──────────────────────────────────────────────
 -- O gatilho como era (20270113), e linhas gravadas com ele: uma do caixa com o nome que
 -- o aparelho mandou, uma de antes da 20270113 em nome da dona, e uma que alguém pôs
--- com a marca de conferido entre o app novo no ar e a migration.
+-- com a marca de conferido entre o app novo no ar e a migration. E duas que qualquer
+-- login de qualquer loja grava hoje (não há regra no payload), para a migration parar
+-- (ajuste da revisão, S-1): o payload é o texto "autor_conferido", ou uma lista com
+-- ele. As duas respondem ao "?" como se tivessem a marca; tirar a marca do texto dá
+-- "cannot delete from scalar", e da lista apagaria um item de uma linha antiga.
 \set antigo `sed -n '/^CREATE OR REPLACE FUNCTION public.operator_logs_autor_do_login/,/^[$][$];/p' :'raiz'/supabase/migrations/20270113_autor_do_registro.sql`
 CREATE OR REPLACE FUNCTION teste.executar201(p_sql text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN EXECUTE p_sql; END $$;
 CREATE OR REPLACE FUNCTION teste.sem_login201() RETURNS void LANGUAGE sql AS $$ SELECT set_config('request.jwt.claims', '', true) $$;
@@ -365,18 +371,25 @@ SELECT teste.conferir(position('autor_conferido' IN :'antigo') = 0 AND :'antigo'
 SELECT teste.executar201(:'antigo');
 SELECT teste.gravar201('authenticated', teste.caixa201(), teste.log201('antiga', 'ada201', '{"msg": "antiga do caixa", "name": "Dona", "role": "admin"}'));
 SELECT teste.gravar201('authenticated', teste.caixa201(), teste.log201('forjada', 'ada201', '{"msg": "forjada", "name": "Dona", "role": "admin", "autor_conferido": true}'));
+SELECT teste.conferir(teste.gravar201('authenticated', teste.token201('gerente', 5, 'bbbbbbbb-0000-0000-0000-000000000002'), teste.log201('texto-marca', 'bento201', '"autor_conferido"')) = 'passou: 1'
+                      AND teste.gravar201('authenticated', teste.caixa201(), teste.log201('lista-marca', 'ada201', '["autor_conferido", "Dona"]')) = 'passou: 1',
+  '4. com o gatilho de antes, o login de qualquer loja grava o payload "autor_conferido", em texto ou numa lista');
 SELECT teste.sem_login201();
 INSERT INTO public.operator_logs (operator_id, action_type, payload, tenant_id)
 VALUES ('ada201', 'teste:201:velha', '{"msg": "de antes da 20270113", "name": "Dona", "role": "admin"}', :A);
-CREATE TEMP TABLE antigas201 AS SELECT id, operator_id, payload FROM public.operator_logs WHERE action_type IN ('teste:201:antiga', 'teste:201:velha');
-SELECT teste.conferir((SELECT count(*) = 2 AND bool_and(payload ->> 'name' = 'Dona' AND NOT payload ? 'autor_conferido') FROM antigas201)
+CREATE TEMP TABLE antigas201 AS SELECT id, operator_id, payload FROM public.operator_logs
+  WHERE action_type IN ('teste:201:antiga', 'teste:201:velha', 'teste:201:texto-marca', 'teste:201:lista-marca');
+SELECT teste.conferir((SELECT count(*) = 2 AND bool_and(payload ->> 'name' = 'Dona' AND NOT payload ? 'autor_conferido') FROM antigas201 WHERE jsonb_typeof(payload) = 'object')
                       AND teste.linha201('antiga') ->> 'operador' = 'caio201'
-                      AND teste.linha201('forjada') -> 'payload' ->> 'autor_conferido' = 'true',
-  '4. com o gatilho de antes, as linhas saem com o nome que o aparelho mandou, e a forjada com a marca');
+                      AND teste.linha201('forjada') -> 'payload' ->> 'autor_conferido' = 'true'
+                      AND teste.linha201('texto-marca') -> 'payload' = '"autor_conferido"'
+                      AND teste.linha201('lista-marca') -> 'payload' = '["autor_conferido", "Dona"]'
+                      AND (SELECT count(*) = 2 FROM antigas201 WHERE jsonb_typeof(payload) <> 'object' AND payload ? 'autor_conferido'),
+  '4. com o gatilho de antes, as linhas saem com o nome que o aparelho mandou, a forjada com a marca, e o texto e a lista respondem ao "?"');
 
 \i :raiz/supabase/migrations/20270511_grupos_e_historico_pelo_cadastro.sql
-SELECT teste.conferir((SELECT count(*) = 2 FROM antigas201 a JOIN public.operator_logs l USING (id) WHERE l.operator_id = a.operator_id AND l.payload = a.payload),
-  '4. aplicar a migration não muda o autor, o nome nem o cargo de nenhuma linha antiga');
+SELECT teste.conferir((SELECT count(*) = 4 FROM antigas201 a JOIN public.operator_logs l USING (id) WHERE l.operator_id = a.operator_id AND l.payload = a.payload),
+  '4. aplicar a migration não muda o autor, o nome nem o cargo de nenhuma linha antiga, e o texto e a lista com "autor_conferido" não a impedem nem mudam');
 SELECT teste.conferir(teste.linha201('forjada') = jsonb_build_object('operador', 'caio201', 'loja', 'aaaaaaaa-0000-0000-0000-000000000001',
                         'payload', '{"msg": "forjada", "name": "Dona", "role": "admin"}'::jsonb),
   '4. e tira só a marca de conferido de quem a pôs antes da trava');
@@ -385,6 +398,30 @@ SELECT teste.conferir(teste.linha201('nova') -> 'payload' = '{"msg": "nova", "na
   '4. depois dela, o caixa grava com o nome dele');
 \i :raiz/supabase/migrations/20270511_grupos_e_historico_pelo_cadastro.sql
 SELECT teste.conferir(teste.linha201('nova') -> 'payload' ->> 'autor_conferido' = 'true'
-                      AND (SELECT count(*) = 2 FROM antigas201 a JOIN public.operator_logs l USING (id) WHERE l.payload = a.payload),
+                      AND (SELECT count(*) = 4 FROM antigas201 a JOIN public.operator_logs l USING (id) WHERE l.payload = a.payload),
   '4. e aplicar de novo não tira a marca do que o gatilho gravou, nem muda as antigas');
+
+-- A volta, exatamente como está no spec (seção 7, "A volta do gatilho e das regras"):
+-- com o gatilho de antes e o app novo, a aba confia na marca true, então a volta não
+-- pode deixar o aparelho mandá-la (ajuste da revisão, ponto 3).
+\set volta `sh :'raiz'/scripts/cenarios-banco/consulta-do-doc.sh :'raiz'/specs/grupos-e-historico-com-o-cadastro.md '### A volta do gatilho e das regras'`
+SELECT teste.conferir(position('CREATE OR REPLACE FUNCTION public.operator_logs_autor_do_login()' IN :'volta') > 0
+                      AND position('DROP POLICY IF EXISTS grupos_categoria_delete_so_gestao_ativa' IN :'volta') > 0,
+  '4. a volta do spec tem o gatilho e as regras');
+:volta
+SELECT teste.conferir((SELECT count(*) = 0 FROM pg_policies WHERE schemaname = 'public' AND tablename IN ('categoria_grupo', 'grupos_categoria') AND policyname LIKE '%_so_gestao_ativa'),
+  '4. a volta tira as seis travas');
+SELECT teste.gravar201('authenticated', teste.caixa201(), teste.log201('na-volta', 'ada201', '{"msg": "na volta", "name": "Dona", "role": "admin", "autor_conferido": true}'));
+SELECT teste.gravar201('authenticated', teste.token201('gerente', 13), teste.log201('na-volta-sem-cadastro', 'ada201', '{"msg": "na volta", "autor_conferido": true}'));
+SELECT teste.conferir(teste.linha201('na-volta') = jsonb_build_object('operador', 'caio201', 'loja', 'aaaaaaaa-0000-0000-0000-000000000001',
+                        'payload', '{"msg": "na volta", "name": "Dona", "role": "admin"}'::jsonb)
+                      AND teste.linha201('na-volta-sem-cadastro') -> 'payload' = '{"msg": "na volta"}',
+  '4. com o gatilho da volta, a marca que o aparelho manda sai, e o autor é o do login, como na 20270113');
+SELECT teste.conferir(teste.linha201('nova') -> 'payload' ->> 'autor_conferido' = 'true',
+  '4. e a volta não mexe na marca que o gatilho desta migration gravou');
+\i :raiz/supabase/migrations/20270511_grupos_e_historico_pelo_cadastro.sql
+SELECT teste.conferir(teste.linha201('nova') -> 'payload' ->> 'autor_conferido' = 'true'
+                      AND teste.linha201('na-volta') -> 'payload' = '{"msg": "na volta", "name": "Dona", "role": "admin"}'
+                      AND (SELECT count(*) = 6 FROM pg_policies WHERE schemaname = 'public' AND tablename IN ('categoria_grupo', 'grupos_categoria') AND policyname LIKE '%_so_gestao_ativa'),
+  '4. a migration aplica de novo depois da volta, com as travas e o gatilho de volta, sem mexer no que foi gravado');
 ROLLBACK;
