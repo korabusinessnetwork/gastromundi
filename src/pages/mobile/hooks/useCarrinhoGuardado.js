@@ -62,7 +62,7 @@ const CARRINHO = {
  * principal mostrar o aviso.
  *
  * @param {object|null} currentUser
- * @returns {{ carrinho: object[], setCarrinho: Function, versao: number|null, volta: {voltou: boolean, vencido: boolean, pedidoDaMesa: boolean, lancandoNa: string|null, levadoAoCaixa: boolean}|null, guardado: boolean, dono: {tenant: string, conta: string}|null, marca: {lancandoNa: string|null, levadoAoCaixa: boolean}, avisoDaVoltaMostrado: Function }}
+ * @returns {{ carrinho: object[], setCarrinho: Function, versao: number|null, volta: {voltou: boolean, vencido: boolean, pedidoDaMesa: boolean, lancandoNa: string|null, levadoAoCaixa: boolean}|null, guardado: boolean, dono: {tenant: string, conta: string}|null, marca: {lancandoNa: string|null, levadoAoCaixa: boolean}, avisoDaVoltaMostrado: Function, marcarLevadoAoCaixaNaTela: Function }}
  */
 export function useCarrinhoGuardado(currentUser) {
   const { valor, setValor, volta, guardado, dono } = useGuardadoNoAparelho(currentUser, CARRINHO);
@@ -79,6 +79,12 @@ export function useCarrinhoGuardado(currentUser) {
   const avisoDaVoltaMostrado = useCallback(() => {
     setValor((atual) => (atual.itens.length === 0 && atual.pedidoDaMesa === true ? VAZIO : atual));
   }, [setValor]);
+  // A marca de levado ao caixa também vai para o carrinho da tela, com a mesma
+  // versão: se o navegador volta da página do caixa pela memória, sem recarregar,
+  // a linha fixa já aparece (integração da rodada 314, menor da revisão).
+  const marcarLevadoAoCaixaNaTela = useCallback(() => {
+    setValor((atual) => (atual.itens.length > 0 && atual.levadoAoCaixa !== true ? { ...atual, levadoAoCaixa: true } : atual));
+  }, [setValor]);
   const marca = { lancandoNa: valor.lancandoNa ?? null, levadoAoCaixa: valor.levadoAoCaixa === true };
-  return { carrinho: valor.itens, setCarrinho, versao: valor.guardadoEm, volta, guardado, dono, marca, avisoDaVoltaMostrado };
+  return { carrinho: valor.itens, setCarrinho, versao: valor.guardadoEm, volta, guardado, dono, marca, avisoDaVoltaMostrado, marcarLevadoAoCaixaNaTela };
 }

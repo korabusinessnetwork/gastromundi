@@ -102,6 +102,7 @@ export function useMobilePage() {
   const {
     carrinho: cartItems, setCarrinho: setCartItems, volta: carrinhoQueVoltou, guardado: carrinhoGuardado,
     dono: donoDoCarrinho, versao: versaoDoCarrinho, marca: marcaDoCarrinho, avisoDaVoltaMostrado,
+    marcarLevadoAoCaixaNaTela,
   } = useCarrinhoGuardado(currentUser);
   const [salvando, setSalvando] = useState(false);
   const [limite, setLimite] = useState(PAGE);
@@ -346,7 +347,9 @@ export function useMobilePage() {
   // pela camada de dados (a página sai antes de a tela gravar), ele volta dizendo
   // que pode já ter sido lançado lá.
   const marcarLevadoAoCaixa = () => {
-    if (cartItems.length > 0) marcarCarrinhoLevadoAoCaixa(donoDoCarrinho, versaoDoCarrinho);
+    if (cartItems.length === 0) return;
+    marcarCarrinhoLevadoAoCaixa(donoDoCarrinho, versaoDoCarrinho);
+    marcarLevadoAoCaixaNaTela();
   };
 
   // Mesma identidade de item do PDV do computador: o mesmo produto com
@@ -584,6 +587,9 @@ export function useMobilePage() {
     // (rodada 314, a lição do ajuste B-1 da rodada 281).
     const dono = donoDoCarrinho;
     const versao = versaoDoCarrinho;
+    // A comanda da marca que o carrinho já trazia (lançamento interrompido antes):
+    // se esta tentativa falhar, ela volta ao aparelho (integração da rodada 314).
+    const marcaDeAntes = marcaDoCarrinho.lancandoNa;
     // Ajuste 1 da revisão: o carrinho fica no aparelho durante o lançamento. Se a
     // página recarrega depois de a gravação chegar ao banco e antes da resposta,
     // ele volta dizendo para qual comanda estava indo, para o garçom conferir
@@ -623,7 +629,7 @@ export function useMobilePage() {
       setAba("comandas");
       depois(() => abrirDetalhe(updatedOrder), 80);
     } catch (e) {
-      if (cartItems.length > 0) desmarcarCarrinhoLancando(dono, versao);
+      if (cartItems.length > 0) desmarcarCarrinhoLancando(dono, versao, { voltarPara: marcaDeAntes });
       console.error("Erro ao lançar pedido:", e);
       setLancErro("Erro ao lançar. Tente de novo.");
     } finally {

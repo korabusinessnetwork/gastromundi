@@ -181,14 +181,19 @@ export function marcarCarrinhoLancando(dono, versao, comanda, { storage = storag
 
 /**
  * Tira a marca do lançamento que falhou: o carrinho continua guardado, e volta
- * só com "voltou". Só mexe na mesma versão. Nunca lança.
+ * só com "voltou". Se o carrinho já tinha voltado marcado de um lançamento
+ * interrompido antes (`voltarPara`), a marca de antes volta ao aparelho, para o
+ * próximo recarregar ainda lembrar de conferir aquela comanda (integração da
+ * rodada 314, menor da revisão). Só mexe na mesma versão. Nunca lança.
  *
  * @param {{ tenant: string, conta: string } | null} dono
  * @param {number|null} versao
- * @param {{ storage?: Storage | null }} [opcoes]
+ * @param {{ storage?: Storage | null, voltarPara?: string | null }} [opcoes]
  */
-export function desmarcarCarrinhoLancando(dono, versao, { storage = storagePadrao() } = {}) {
-  trocarNaMesmaVersao(dono, versao, storage, ({ lancandoNa: _marca, ...carrinho }) => carrinho);
+export function desmarcarCarrinhoLancando(dono, versao, { storage = storagePadrao(), voltarPara = null } = {}) {
+  trocarNaMesmaVersao(dono, versao, storage, ({ lancandoNa: _marca, ...carrinho }) => (
+    voltarPara ? { ...carrinho, lancandoNa: voltarPara } : carrinho
+  ));
 }
 
 /**

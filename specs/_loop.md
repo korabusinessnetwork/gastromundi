@@ -1,3 +1,25 @@
+## Rodada 314: o pedido que o garçom está montando no celular fica guardado no aparelho, 2026-12-26
+- Decisão do dono (067, item 5, e "Aviso da volta oferece limpar"). O carrinho segue o caminho das esperas da rodada
+  281, numa chave própria (kora.carrinho.v1:<estabelecimento>:<conta>), com validade de 2 horas; as peças de item,
+  validade, carimbo, limpeza e cota viraram genéricas (useGuardadoNoAparelho). Volta com "Confira e lance, ou limpe o
+  carrinho.", e sai do aparelho pela camada de dados quando vira lançamento ou espera.
+- Revisão de segurança: o carrinho levado à página do Wi-Fi do caixa voltava só com "voltou" (pedido em dobro, média,
+  confirmada). Agora ele é marcado no toque e volta pedindo para conferir a comanda; o lançamento interrompido também
+  deixa marca, com linha fixa no carrinho e no lançamento até o carrinho mudar. O pedido da mesa (rodada 320) não vai
+  para o aparelho, e o aviso dele sobrevive a um segundo recarregar.
+- Na integração: a nova tentativa que falha devolve a marca de antes, e a marca de levado ao caixa vai também para a
+  tela (volta pela memória do navegador). Resíduos na TD102.
+- Verificação com a main junta: ver o commit de registros.
+
+## Migration 20270425 aplicada, merge da rodada 312 e Jarvas republicado, 2026-12-26
+- Verificação da integração com a main junta (24796f95): lint sem erro, 831 arquivos e 13814 testes, build limpo,
+  cenários 3813 conferências e 0 falhas. CI verde de primeira (PR #348).
+- Com a autorização do dono, a migration antes do merge: aplicada a 20270425; depois, só lendo,
+  verificar_senha_relatorio com uma versão e o corpo igual ao da migration, SECURITY DEFINER com search_path fixo,
+  authenticated chama e anon não; verificar_senha_admin intacta (corpo 44dc2e10, uma versão); vigia sem diferença e a
+  20270425 registrada. Depois, PR #348 mesclado (4e6873f8), deploy 8868228073, e jarvas-assistente republicada a
+  partir de 4e6873f8 (versão 24) com o guia novo. Pendência AJ 1 e 2 feitas; falta os caixas recarregarem a página.
+
 ## Rodada 312: só quem tem a permissão Relatórios libera o Relatório para o Caixa, 2026-12-26
 - Decisão do dono (067, item 1). Função nova `verificar_senha_relatorio` (migration 20270425), cópia do ramo com
   usuário da `verificar_senha_admin` (mesma loja, cadastro ativo, gerente ou admin, mesma tabela de tentativas e mesmo

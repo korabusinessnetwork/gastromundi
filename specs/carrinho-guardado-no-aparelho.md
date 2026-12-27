@@ -569,8 +569,7 @@ foram conferidos no código e confirmados.
 ### Resíduos do ajuste
 - **A espera levada à página do Wi-Fi do caixa** continua como antes: o manual já mandava tirar da espera o que foi
   lançado lá; ela não ganhou marca (o pedido desta rodada é o carrinho).
-- **A marca de levado ao caixa no aparelho, e não na tela**: se a página do caixa não abre e o navegador volta à
-  tela antiga da memória (sem recarregar), a tela não mostra a linha fixa; o próximo recarregar mostra o aviso.
+- ~~**A marca de levado ao caixa no aparelho, e não na tela**~~: fechado na integração (seção 15).
 - **A pergunta das esperas com espera e carrinho só do pedido da mesa** (que por desenho não existe: a rodada 320
   não deixa pegar o pedido com espera no celular) diria "Fica guardado" falando da espera, junto da frase da mesa.
 - **O aviso do pedido da mesa com outros itens sai quando o carrinho muda**, como as outras marcas: quem mexe no
@@ -597,3 +596,14 @@ foram conferidos no código e confirmados.
   build` limpo. Sem migration, sem função de borda e sem regra de acesso no banco, então sem cenário de banco. O
   jsdom escreve "Not implemented: navigation to another Document" na sonda do botão do Wi-Fi, que troca
   `window.location`; não é falha.
+
+## 15. Integração (2026-12-26)
+- **Menor da revisão do ajuste, a nova tentativa que falha:** depois de o carrinho voltar marcado com a Comanda 12,
+  uma nova tentativa que falhava apagava a marca do aparelho (a tela ainda mostrava a linha, mas o próximo recarregar
+  não lembrava de conferir a comanda). Agora `desmarcarCarrinhoLancando` recebe `voltarPara` e devolve ao aparelho a
+  marca de antes; sem marca de antes, tira como antes. Teste de gancho visto falhando antes.
+- **Menor da revisão do ajuste, a volta pela memória do navegador:** a marca de levado ao caixa ia só para o aparelho.
+  Agora vai também para o carrinho da tela, com a mesma versão (`marcarLevadoAoCaixaNaTela`), e a linha fixa aparece
+  no carrinho e no lançamento mesmo quando o navegador volta da página do caixa sem recarregar. Teste de gancho visto
+  falhando antes.
+- Junção com a `main` (4e6873f8) sem conflito.

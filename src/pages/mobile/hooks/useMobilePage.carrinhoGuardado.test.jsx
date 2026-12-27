@@ -523,6 +523,26 @@ describe("recarregar no meio do lançamento", () => {
     const { result } = await abrirCelular();
     expect(result.current.toast).toBe(VOLTOU);
   });
+
+  // Integração da rodada 314 (menor da revisão do ajuste): depois de voltar com a
+  // marca da Comanda 12, uma nova tentativa que falha apagava a marca do aparelho,
+  // e o próximo recarregar já não lembrava de conferir a comanda.
+  it("a nova tentativa que falha devolve ao aparelho a marca da comanda de antes", async () => {
+    entrar(LOJA_A, ANA);
+    (await lancarSemResposta()).unmount();
+
+    const celular = await abrirCelular();
+    expect(celular.result.current.avisoDoCarrinho).toBe("Este pedido pode já estar na Comanda 12. Confira antes de lançar.");
+    updatePending.mockResolvedValueOnce({ error: { message: "rede caiu" } });
+    act(() => celular.result.current.setLancComanda("15"));
+    await act(async () => { await celular.result.current.handleLancar(); });
+    expect(celular.result.current.lancErro).toBe("Erro ao lançar. Tente de novo.");
+    expect(carrinhoDe(LOJA_A, ANA).lancandoNa).toBe("12");
+    celular.unmount();
+
+    const { result } = await abrirCelular();
+    expect(result.current.toast).toBe(LANCANDO_NA_12);
+  });
 });
 
 // Ajuste da revisão (segurança A-1). O botão "Sem internet, lançar pelo Wi-Fi do caixa"
@@ -561,6 +581,22 @@ describe("o carrinho levado para a página do Wi-Fi do caixa", () => {
     pegar(result, PAO);
     expect(result.current.avisoDoCarrinho).toBeNull();
     expect(carrinhoDe(LOJA_A, ANA).levadoAoCaixa).toBeUndefined();
+  });
+
+  // Integração da rodada 314 (menor da revisão do ajuste): se o navegador volta da
+  // página do caixa pela memória, sem recarregar, a tela é a mesma de antes do
+  // toque. A marca tem de estar também no carrinho da tela, para a linha fixa
+  // aparecer no carrinho e no lançamento.
+  it("a tela que volta da memória do navegador, sem recarregar, já mostra a linha fixa", async () => {
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    pegar(result, SUCO);
+    expect(result.current.avisoDoCarrinho).toBeNull();
+    act(() => result.current.marcarLevadoAoCaixa());
+    expect(result.current.avisoDoCarrinho).toBe(LINHA);
+    expect(carrinhoDe(LOJA_A, ANA).levadoAoCaixa).toBe(true);
+    pegar(result, PAO);
+    expect(result.current.avisoDoCarrinho).toBeNull();
   });
 
   it("com o carrinho vazio, tocar no botão não grava nada", async () => {
