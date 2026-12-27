@@ -135,9 +135,11 @@ Regras:
      hoje.
   2. Linha marcada `false`: o login que veio, apagado, com a marca "não confirmado" e sem
      cargo. A aba não procura o cadastro por esse login.
-  3. Linha sem marca (de antes da 20270511, ou do servidor): nunca confirmada, porque o banco
-     nunca conferiu o login dela (antes da 20270113 ele vinha do aparelho, e depois dela também,
-     para quem grava sem linha em `users`). Mostra o nome e o cargo do cadastro pelo login,
+  3. Linha sem marca (de antes da 20270511, ou do servidor): nunca confirmada, porque a linha
+     sem marca não tem a prova de quem fez a ação. Antes da 20270113 o login vinha do aparelho;
+     depois dela o gatilho troca o login pelo de quem grava, quando a pessoa tem linha em
+     `users`, e deixa o que veio para quem não tem; e o nome e o cargo vinham do aparelho até a
+     20270511. Pela linha não dá para saber qual foi o caso. Mostra o nome e o cargo do cadastro pelo login,
      quando a tela tem esse cadastro (a lista da equipe ativa; o gerente só lê a própria linha
      de `users`), e sem ele o nome e o cargo que o aparelho mandou; os dois apagados e com "não
      confirmado" (ajuste da revisão da rodada 332).

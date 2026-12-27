@@ -103,7 +103,8 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
   e sendo editado normalmente; a comanda do salão que ele abre não aparece no QR Code da mesa, não recebe o pedido
   feito pelo QR Code nem aceita o pedido da conta (as três regras reconhecem o delivery pelo autor). Detalhe em
   `DELIVERY.md`, "Só o servidor cria o espelho".
-- **A comanda do pedido do cardápio online só muda pelo servidor** (rodada 335, TD092, migration 20270513). O espelho
+- **Só o servidor cria o espelho do pedido do cardápio online e muda a lista de itens dele** (rodada 335, TD092,
+  migration 20270513; a situação, a observação, o preparo e a trava de edição continuam mudando pelo app). O espelho
   do pedido em `pending` (id começando por `dlv_`) não aparece no salão, na Frente de Caixa, na transferência nem no
   celular, e o banco recusa, para todo login do estabelecimento: criar uma comanda com esse id, pôr garçom nele,
   trocar o autor ou o id, e mudar a lista de itens dele de qualquer jeito (acrescentar, tirar, trocar uma linha, mexer
@@ -129,8 +130,8 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
   subprodutos e os combos; e, desde o ajuste 2 da integração, para Meios de Pagamento, no computador e no celular. A falha de internet não pede a releitura, e a recusa pela mensalidade também não (o cadastro
   não mudou). O tipo da categoria (o grupo do Radar) e a lista dos tipos também são recusados pelo banco a quem perdeu
   o cargo, desde a rodada 332 (`specs/grupos-e-historico-com-o-cadastro.md`, migration 20270511): no Cadastro de
-  Produtos, dar ou trocar o tipo mostra a frase da rodada 300 e relê o cadastro; em Configurações, aba Radar, o tipo
-  volta ao que era e a releitura avisa o cargo novo; escolher "Outro" (tirar o tipo) não apaga nada no banco e a tela
+  Produtos, dar ou trocar o tipo mostra a frase da rodada 300 e relê o cadastro; em Configurações, aba Radar de
+  Oportunidades, o tipo volta ao que era e a releitura avisa o cargo novo; escolher "Outro" (tirar o tipo) não apaga nada no banco e a tela
   só mostra o tipo de volta quando relê o cadastro (resíduo, seção 8 do spec). Quando a releitura
   muda o cargo ou as telas de quem está logado, a tela tira a pessoa de onde ela não pode mais estar, e a tela seguinte
   diz por quê, com o nome do cargo novo: "Seu cargo mudou para Gerente. Algumas telas saíram do seu menu." Quando só as
@@ -376,9 +377,12 @@ Sete correções do QA de 24/12/2026 na Frente de Caixa e no celular. Spec: `spe
 - **Fora da tela de vender, o Sair também espera o lançamento** desde a rodada 334 (TD086): com o caixa
   fechado ou a tela conectando ao caixa no meio dele, ou em outra tela, o Sair e a troca de tela pelo menu
   pedem para esperar. Ver a seção "O Sair e o menu esperam o lançamento (rodada 334)".
-- **Com o caixa fechado não há o que lançar**, e o Sair sai sem perguntar, no computador (também enquanto a
-  tela conecta ao caixa) e no celular. A pergunta que estava aberta quando o caixa fechou não volta sozinha
-  quando ele reabre.
+- **Com o caixa fechado não há o que lançar.** No computador (também enquanto a tela conecta ao caixa), o Sair
+  não pergunta pelo carrinho; mas, sem internet e com pedido guardado neste computador, ele pergunta pela fila
+  também com o caixa fechado ("Continuar no sistema" ou "Sair mesmo assim", rodada 334). No celular, a pergunta
+  do carrinho também não vem: o carrinho que sobrou entra na pergunta de sair que conta as esperas, porque fica
+  guardado no aparelho (rodada 314), e o pedido na fila não segura o Sair (resíduo da rodada 334). A pergunta
+  que estava aberta quando o caixa fechou não volta sozinha quando ele reabre.
 - **O indicador de internet não promete número.** Ele diz "Sem internet, há pedidos guardados para enviar" e
   "Enviando os pedidos guardados...". A conta que chega a ele é de operações da fila (uma venda sem internet
   são seis), e não do que a pessoa fez. O aviso do que espera na fila também é sem número: "Há registros
@@ -667,8 +671,11 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   mesma chave; se o banco terminou de gravar a primeira tentativa depois da releitura, ele recusa a repetida, e a
   releitura seguinte acha o produto pela chave e o põe no grupo, sem cadastrar outro. A lista relida não traz mais de
   1000 produtos: o da tentativa que ficou fora dela é lido direto no banco, pela chave (ajuste da revisão da rodada
-  336; antes, na loja com mais produtos, a chave repetida nunca era achada e o "Cadastrar" repetia a recusa sem fim);
-  a leitura pela chave que falha conta como a releitura que falha. A chave nasce também no PDV aberto pelo endereço da
+  336; antes, na loja com mais produtos, a chave repetida nunca era achada e o "Cadastrar" repetia a recusa sem fim).
+  A leitura pela chave que falha só segura a linha no "Cadastrar" com releitura (há tentativa sem produto achado),
+  como a releitura que falha. No "Cadastrar" sem releitura (todas as tentativas já achadas), a linha do produto que a
+  lista não traz vai com a chave da tentativa, o banco recusa a repetida, e a tela mostra a frase de sem resposta até
+  a leitura dar certo, sem cadastrar duas vezes. A chave nasce também no PDV aberto pelo endereço da
   rede local, onde o navegador não tem `crypto.randomUUID` (antes, ali, o painel quebrava ao abrir).
   Sem a coluna no banco (antes da migration), o cadastro vai sem a chave, e a procura é a pelo nome descrita aqui, só
   entre os produtos sem chave (`specs/produto-cadastrado-sem-resposta-pelo-id.md`). Essa conferência vale também para o que entra como

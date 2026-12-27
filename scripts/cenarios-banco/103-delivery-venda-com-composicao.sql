@@ -25,9 +25,9 @@ GRANT EXECUTE ON FUNCTION teste.recusa_103(text) TO anon, authenticated;
 -- O que cada produto sai do estoque. A devolução abaixo é uma aproximação da
 -- conta do app (estoqueDaVenda): o produto do item vezes a quantidade, mais os
 -- produtos do combo e as escolhas, cada um vezes a quantidade do item.
--- Diferença conhecida: o app ignora os produtos de um combo sem principal, e
--- esta ajuda os conta; nos pedidos deste cenário nenhum combo sem principal
--- tem produto. A conta real do app sobre estes dados está em
+-- Desde a rodada 331 (TD088), o app (estoqueDaVenda) e o banco
+-- (delivery_baixas_da_venda, 20270510) contam os outros produtos do combo com
+-- ou sem principal, como esta ajuda. A conta real do app sobre estes dados está em
 -- src/features/delivery/regras/vendaDoDeliveryCancelamento.test.js.
 -- Pela baixa que a própria venda fez (20270306: o estoque baixa junto com a
 -- venda, e a resposta traz as baixas). Os produtos do catálogo de teste têm

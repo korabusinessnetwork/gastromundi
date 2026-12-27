@@ -454,6 +454,13 @@ CREATE TABLE public.users (
 );
 -- 20270320 (TD054): o gatilho users_id_pelo_banco (BEFORE INSERT OR UPDATE OF id) tira o id da
 -- sequência para quem grava pelo app e não deixa o app trocar o id de um cadastro.
+-- 20270513 (rodada 335, TD092): o gatilho users_login_delivery_reservado (BEFORE INSERT OR UPDATE
+-- OF username, função login_delivery_reservado(), sem SECURITY DEFINER) decide por current_user:
+-- para authenticated e anon, recusa criar o cadastro com o login delivery e trocar o login de
+-- alguém para ele, sem diferença de maiúscula e sem contar espaço nenhum, com check_violation
+-- (23514) e a frase "O usuário delivery é reservado para os pedidos do delivery. Escolha outro
+-- nome de usuário.". Quem já tinha o login continua como está. O servidor (service_role) e o dono
+-- do banco gravam direto.
 
 -- ── products ──────────────────────────────────────────────────
 -- (SEM as colunas legadas unidade_compra/fator_compra_estoque/
@@ -513,6 +520,16 @@ CREATE TABLE public.pending (
 -- pending_cozinha_1_so_pelo_banco joga fora o que o navegador mandar nela. Quem
 -- avança ou volta é cozinha_mover_rodada.
 -- status_cozinha, em_preparo_em e pronto_em são o resumo: a rodada menos adiantada.
+-- 20270513 (rodada 335, TD092): o gatilho pending_delivery_so_pelo_servidor (BEFORE INSERT OR
+-- UPDATE, função comanda_do_delivery_so_pelo_servidor(), sem SECURITY DEFINER) decide por
+-- current_user. Para authenticated e anon: a comanda com id dlv_ (o espelho do pedido do cardápio
+-- online) só nasce pelo servidor (delivery_lancar_comanda, que roda como dono, chamada pela
+-- criar_pedido_delivery e pela comecar_pedido_agendado); o id dlv_ não é dado a comanda do salão;
+-- e numa comanda dlv_ não muda o id, o garçom, o autor (created_by) nem a lista de itens
+-- (comparada em jsonb: regravar a lista igual passa). Recusa com insufficient_privilege (42501).
+-- As outras colunas do espelho continuam mudando pelo app (a situação, a observação, o preparo da
+-- cozinha), e as funções do banco que rodam como dono (cancelar_itens_comanda) mudam a lista. O
+-- servidor (service_role) e o dono do banco gravam direto.
 
 -- ── pedidos_de_conta — 20270312_pedir_a_conta.sql ─────────────
 -- A mesa pediu a conta, avisado pelo celular do garçom (rodada 252). Vale
@@ -2097,6 +2114,16 @@ CREATE TABLE public.vigia_conferencias (
 --   detalhe 'lotado')
 -- produto_acabou(bigint, uuid) / combo_acabou(uuid, uuid)   → 20270302 (só o servidor: a regra que cardapio_publico,
 --   montar_grupo_escolha_delivery e criar_pedido_delivery consultam)
+-- combo_indisponivel(p_combo_id uuid, p_tenant uuid)        → 20260907 ; 20270204 ; 20270307 ; 20270510
+--   (só o servidor, SECURITY DEFINER e fail-closed: o combo não pode ser vendido no site. Desde a 20270510, rodada 331,
+--    TD087, o combo de montar sem opção sai da venda: o combo sem nada fixo (sem principal, sem combo_produtos, sem
+--    combo_subprodutos) sem nenhuma escolha obrigatória (mínimo 1 ou mais) com opção à venda agora, pela
+--    montar_grupo_escolha_delivery; cardapio_publico o tira da vitrine, criar_pedido_delivery o recusa e
+--    delivery_em_falta o lista no agendado. O combo com algo fixo não mudou)
+-- delivery_baixas_da_venda(p_linhas jsonb)                  → 20270306 ; 20270510
+--   (pura, IMMUTABLE, fechada ao app; a registrar_venda_delivery a usa: quanto cada produto e cada subproduto que controla
+--    estoque sai na venda do delivery, um total por produto. Desde a 20270510, rodada 331, TD088, os outros produtos do
+--    combo baixam com ou sem principal; antes, só no item com produto ou principal)
 -- salvar_taxa_pagamento(p_estabelecimento uuid, p_metodo text, p_taxa numeric, p_dias int, p_vale_desde date, p_anteriores boolean) → 20270310
 --   (gerente ou administrador ativo pela taxa_pagamento_quem_muda, mensalidade em dia e o estabelecimento da tela igual ao
 --    do login; sem dia, vale de hoje em diante no fuso do estabelecimento; a mesma taxa de novo não vira linha, e a
@@ -2148,6 +2175,9 @@ CREATE TABLE public.vigia_conferencias (
 -- venda_e_fiado_so_de_cliente_ativo() (gatilho BEFORE INSERT OR UPDATE OF cliente_id, tenant_id em vendas e, mais status, valor e
 --   tipo, em lancamentos; recusa GMK03 o cliente excluído, e o lançamento dele reaberto ou aumentado, e P0002 o de outro
 --   estabelecimento, para todos; trava o cliente antes de ler) → 20270426
+-- comanda_do_delivery_so_pelo_servidor() (gatilho pending_delivery_so_pelo_servidor) / login_delivery_reservado() (gatilho
+--   users_login_delivery_reservado) → 20270513 (decidem por current_user, sem SECURITY DEFINER e sem EXECUTE para o app;
+--   o que cada um recusa está nas notas de pending e de users, acima)
 -- limpar_jarvas_eventos(p_dias, p_dias_documento, p_lote) (só service role; pg_cron limpar-jarvas-eventos todo dia às 7h30 UTC; 90 dias, 1 ano para quem viu o documento) → 20270220
 --   (agregação SQL de vendas 30d/top produtos para o assistente do Jarvas — TD009 etapa 2)
 -- jarvas_retrato_do_negocio(p_agora timestamptz, p_limite_produtos int, p_limite_estoque int) → 20270221 e 20270428

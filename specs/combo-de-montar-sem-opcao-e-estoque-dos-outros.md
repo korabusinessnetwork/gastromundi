@@ -226,6 +226,25 @@ Qualquer ordem é segura; recomendado o app primeiro e a migration depois.
 3. **A migration** no SQL Editor, depois do deploy. A conferência do começo recusa o banco sem a 20270302, a
    20270306 e a 20270307; a do fim confere o texto das duas funções, a conta pura nos casos do app, o
    fail-closed e as permissões.
+4. **Para voltar atrás**, só com o ok do dono, no SQL Editor, num arquivo só (ajuste da revisão da integração,
+   seção 12):
+   - copiar e rodar só a seção 2 da `20270307_combo_no_delivery.sql`: o `CREATE OR REPLACE FUNCTION
+     public.combo_indisponivel(...)`, o `COMMENT ON FUNCTION` e o `REVOKE EXECUTE ... FROM PUBLIC, anon,
+     authenticated` logo depois dele;
+   - copiar e rodar só a seção 1 da `20270306_delivery_baixa_junto_com_a_venda.sql`: o `CREATE OR REPLACE
+     FUNCTION public.delivery_baixas_da_venda(p_linhas jsonb)`, o `COMMENT ON FUNCTION` e o `REVOKE ALL ...
+     FROM PUBLIC, anon, authenticated` logo depois dele;
+   - terminar com:
+     ```sql
+     SELECT public.vigia_aceitar('volta_20270510');  -- senão o vigia avisa como mudança feita por fora
+     ```
+   **Nunca** reaplicar a `20270307` ou a `20270306` inteiras. A `20270307` também troca a `cardapio_publico`,
+   cuja definição de agora é a da `20270502`: a vitrine perderia o que a `20270420` e a `20270502` puseram
+   nela (o agendamento, os dias fechados e o limite por horário). A `20270306` também recria a
+   `registrar_venda_delivery`. E o `vigia_aceitar` do fim de cada uma aceitaria a regressão como referência,
+   e o vigia não avisaria. Com a volta, o combo de montar sem opção volta à vitrine (recusado só no envio) e
+   o delivery volta a não baixar os outros produtos do combo sem principal; o PDV continua baixando, porque a
+   conta dele é do app.
 
 ## 8. Consulta só de leitura para o dono
 Os combos que a migration tira do site hoje, por loja (o combo de montar sem escolha obrigatória com opção
@@ -385,3 +404,46 @@ Tudo dentro do território do ajuste. Sem migration nem cenário novos: o ajuste
 mudou (sem banco). `npm run lint` limpo; `npm test` com 13.836 testes, dos quais 5 esgotaram os 5 s com a
 máquina carregada, em arquivos que o ajuste não tocou (`telasSemUseApp`, `manuaisRotulosGuard`,
 `ProdutoModal`, `ModalImportar`, `conteudoParte1`), e passaram rodados sozinhos; `npm run build` limpo.
+
+## 12. Ajuste da revisão da integração, documentos (27/12/2026)
+Pontos da revisão final da integração das rodadas 330 a 336 que tocam esta rodada, conferidos no código antes de
+mexer. Só documentos e comentários: nenhuma linha de SQL executável da `20270510` mudou (`git diff` só com linhas de
+comentário no cabeçalho). Os trechos das frases do combo e os resíduos 4, 6 e 7 da seção 9 são do ajuste do código,
+em paralelo, e não foram tocados.
+
+- **A volta da 20270510** (ponto 4). Conferido nas migrations: a última definição de `combo_indisponivel` antes desta
+  é a da `20270307` (seção 2 dela, depois da `20260907` e da `20270204`), e a de `delivery_baixas_da_venda` é a da
+  `20270306` (seção 1 dela, a única). A `20270307` também troca a `cardapio_publico` (seção 3 dela), cuja definição de
+  agora é a da `20270502` (depois da `20270420`), e termina com `vigia_aceitar('20270307_combo_no_delivery')`; a
+  `20270306` também recria a `registrar_venda_delivery` (seção 2 dela) e termina com
+  `vigia_aceitar('20270306_delivery_baixa_junto_com_a_venda')`. Reaplicar uma delas inteira faria o vigia aceitar o
+  que ela pôs como a referência nova, e a regressão da vitrine passaria calada. A seção 7, item 4, e o cabeçalho da
+  migration (PARA VOLTAR ATRÁS) dizem o que reaplicar, o que nunca reaplicar e o aceite `volta_20270510` no fim.
+  Uma nuance, registrada sem mudar a regra: a `registrar_venda_delivery` de agora ainda é a da própria `20270306`
+  (nenhuma migration depois a redefine), então reaplicar a `20270306` inteira hoje não a faria regredir; a regra vale
+  do mesmo jeito, porque a volta deve tocar só o que a `20270510` mudou, e a `20270307` regride a vitrine hoje.
+- **O comentário do cenário 103** (ponto 8, resíduo 5 da seção 9, fechado): as linhas 28 a 30 diziam que o app
+  ignora os produtos de um combo sem principal; desde esta rodada (TD088) o app (`estoqueDaVenda`) e o banco
+  (`delivery_baixas_da_venda`, 20270510) contam os outros produtos do combo com ou sem principal, como a ajuda do
+  cenário. Só o comentário mudou. O cenário 103 foi rodado sozinho, depois do 96 (que cria as ajudas dele), num
+  Postgres próprio (porta 55884, desligado e apagado no fim): 17 conferências passaram, nenhuma falhou.
+- **O `schema.sql`** (ponto 1, resíduo 9 da seção 9, fechado): ganhou a nota de `combo_indisponivel` e de
+  `delivery_baixas_da_venda`, com a 20270510 e a regra de cada uma (TD087 e TD088), ao lado de `produto_acabou` e
+  `combo_acabou`.
+- **Discordância registrada, fora do território:** a `20270514` (rodada 336) também não tem PARA VOLTAR ATRÁS no
+  cabeçalho; a volta dela está só no spec da rodada 336 (seção 7, "Desfazer", que ganhou o aceite do vigia neste
+  ajuste). O cabeçalho dela não está no território desta volta.
+
+### Critérios do ajuste da revisão da integração
+24. **A volta da 20270510 está escrita, no spec e no cabeçalho, sem regressão escondida.** Reaplica só o `CREATE OR
+    REPLACE` de `combo_indisponivel` da `20270307` e o de `delivery_baixas_da_venda` da `20270306`, com o `COMMENT` e
+    o `REVOKE` de cada um, termina com `SELECT public.vigia_aceitar('volta_20270510');` e proíbe reaplicar as duas
+    migrations inteiras, com o motivo. Prova: seção 7, item 4, e o cabeçalho da migration;
+    `comboSemOpcaoEOutrosProdutosSqlGuard.test.js` e `vigiaDoBancoSqlGuard.test.js` continuam verdes (o aceite da
+    própria migration continua no fim, e a guarda lê o SQL sem os comentários). Visto antes: "PARA VOLTAR ATRÁS" e
+    `volta_20270510` não existiam (conferências em "NAO").
+25. **O comentário do cenário 103 diz o que vale desde o TD088.** Prova: `scripts/cenarios-banco/103-delivery-venda-
+    com-composicao.sql`, linhas 28 a 30; `git diff` só com comentário; o cenário 103, rodado depois do 96, com 17
+    conferências e nenhuma falha. Visto antes: a frase "o app ignora os produtos de um combo sem principal".
+26. **O `schema.sql` cita a 20270510 nas duas funções.** Prova: as notas de `combo_indisponivel` e de
+    `delivery_baixas_da_venda` no índice de funções. Visto antes: nenhuma nota das duas com a 20270510.

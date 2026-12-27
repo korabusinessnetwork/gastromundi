@@ -64,6 +64,19 @@
 -- da baixa) e da 20270307 (a chave do site). A conferência do começo recusa
 -- aplicar sem elas.
 --
+-- PARA VOLTAR ATRÁS (spec, seção 7, item 4), só com o ok do dono, no SQL
+-- Editor: reaplicar só o CREATE OR REPLACE FUNCTION public.combo_indisponivel
+-- da 20270307 (a seção 2 dela, com o COMMENT e o REVOKE EXECUTE que vêm logo
+-- depois) e só o CREATE OR REPLACE FUNCTION public.delivery_baixas_da_venda da
+-- 20270306 (a seção 1 dela, com o COMMENT e o REVOKE ALL), e terminar com
+-- SELECT public.vigia_aceitar('volta_20270510'); senão o vigia avisa como
+-- mudança feita por fora. NUNCA reaplicar a 20270307 ou a 20270306 inteiras:
+-- a 20270307 também troca a cardapio_publico, cuja definição de agora é a da
+-- 20270502 (a vitrine perderia o que a 20270420 e a 20270502 puseram nela:
+-- o agendamento, os dias fechados e o limite por horário), e a 20270306 também
+-- recria a registrar_venda_delivery; e o vigia_aceitar do fim de cada uma
+-- aceitaria a regressão como referência, e o vigia não avisaria.
+--
 -- Idempotente: CREATE OR REPLACE.
 -- ══════════════════════════════════════════════════════════════════
 

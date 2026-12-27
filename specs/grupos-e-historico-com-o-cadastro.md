@@ -10,7 +10,7 @@ virou caixa, ou foi desligado, continuava trocando o tipo das categorias, e pela
 tela dissesse nada. A 20270331 pôs as travas `*_so_gestao_ativa` no resto do cardápio, e a 20270502 em `config_delivery`; estas
 duas tabelas ficaram de fora.
 
-**TD095, o nome no Histórico de ações.** A aba (Relatórios, Histórico de ações) mostrava `payload.name` e `payload.role`, que o
+**TD095, o nome no Histórico de ações.** A aba Histórico de ações (menu Relatório) mostrava `payload.name` e `payload.role`, que o
 aparelho manda junto com a ação. O autor (`operator_id`) já vinha do login desde a 20270113, mas o nome e o cargo não: pela API,
 o caixa gravava uma linha com o nome "Dona" e o cargo "admin", e a aba mostrava isso como se fosse a dona.
 
@@ -38,7 +38,7 @@ Por que a tela é intuitiva:
 ## 2. Fora de escopo
 - O caminho do "Outro" (tirar o tipo da categoria) no app: a recusa volta como zero linhas, sem erro, e a tela não fica sabendo.
   O conserto é no `CatalogoProvider`, que é de outra rodada em paralelo (333). Resíduo 1.
-- A aba Configurações, Radar, que não mostra frase nenhuma na recusa (só volta o tipo e relê o cadastro). Resíduo 2.
+- A aba Radar de Oportunidades, em Configurações, que não mostra frase nenhuma na recusa (só volta o tipo e relê o cadastro). Resíduo 2.
 - Reescrever o nome e o cargo das linhas antigas do histórico: pedido explícito para não reescrever o histórico.
 - `operator_logs_arquivo` (linhas com mais de 180 dias): a aba não lê, e a migration não toca.
 - Notas de atualização, backlog, pendências, manuais e histórico do loop: integração. Aplicar a migration: o dono.
@@ -74,8 +74,8 @@ Por que a tela é intuitiva:
    - **Cadastro de Produtos, renomear a categoria:** renomear passa antes pela lista das categorias e pelos produtos, que a
      20270313 e a 20270331 já recusam. Se o cargo cair no meio: "A categoria virou "X", mas o grupo dela no Radar não foi
      atualizado. Seu acesso pode ter mudado: saia do sistema e entre de novo."
-   - **Configurações, aba Radar (computador e celular):** o tipo volta ao que era, sem frase na aba, e a releitura do cadastro
-     avisa o cargo novo ("Seu cargo mudou para Caixa. Algumas telas saíram do seu menu.") ou leva o desligado ao login. Resíduo 2.
+   - **Configurações, aba Radar de Oportunidades (computador e celular):** o tipo volta ao que era, sem frase na aba, e a
+     releitura do cadastro avisa o cargo novo ("Seu cargo mudou para Caixa. Algumas telas saíram do seu menu.") ou leva o desligado ao login. Resíduo 2.
    - **"Outro" (tirar o tipo), nas duas telas:** o banco não apaga nada e não dá erro, e a tela mostra a categoria sem tipo como
      se tivesse gravado, até reler o catálogo (ao voltar para o app, no máximo uma vez por minuto, ou ao entrar de novo). Resíduo 1.
 7. **Linha antiga não é reescrita.** A migration não muda o autor, o nome nem o cargo de nenhuma linha. A única escrita é tirar a
@@ -91,8 +91,10 @@ Por que a tela é intuitiva:
       porque ele veio do aparelho.
    3. Sem marca (de antes da 20270511, ou gravada pelo servidor): nunca confirmada (ajuste da revisão, seção 9). O nome e o
       cargo do cadastro pelo login, quando a tela tem esse cadastro; sem ele, o nome e o cargo que o aparelho mandou; sem nome,
-      o login. Sempre apagados e com "não confirmado": o banco nunca conferiu o login dessas linhas (antes da 20270113 ele
-      vinha do aparelho, e depois dela também, para quem grava sem linha em `users`).
+      o login. Sempre apagados e com "não confirmado": a linha sem marca não tem a prova de quem fez a ação. Antes da
+      20270113 o login vinha do aparelho; depois dela o gatilho troca o login pelo de quem grava, quando a pessoa tem linha
+      em `users`, e deixa o que veio para quem não tem; e o nome e o cargo vinham do aparelho até a 20270511. Pela linha
+      não dá para saber qual foi o caso (ajuste da revisão da integração, seção 10).
    Só o valor `true` (booleano), gravado pelo gatilho novo, confirma; o texto "true" não.
 
 ## 4. Arquivos afetados
@@ -237,7 +239,7 @@ gerado da produção: regerar depois de aplicar (não muda nada nele, que não d
    volta zero linhas, sem erro, e o `setCategoriaGrupo` não confere quantas linhas apagou. A tela mostra a categoria sem tipo até
    reler o catálogo, e nada muda no banco. O conserto é pedir a linha apagada de volta e tratar zero linhas como recusa, no
    `CatalogoProvider` e em `src/features/cardapio/dados/gruposCategoria.js`; o `CatalogoProvider` é da rodada 333, em paralelo.
-2. **A aba Configurações, Radar, não mostra frase na recusa.** O `CategoriasGrupoTab` e a `SecaoRadar` ignoram o retorno: o tipo
+2. **A aba Radar de Oportunidades, em Configurações, não mostra frase na recusa.** O `CategoriasGrupoTab` e a `SecaoRadar` ignoram o retorno: o tipo
    volta ao que era, e o aviso que a pessoa lê é o do cargo novo (ou o login, para o desligado). Mostrar a frase da rodada 300
    ali é mudança de tela que não estava no pedido.
 3. **Linhas antigas** (de antes da 20270511) continuam no histórico, todas apagadas e marcadas como não confirmadas, mesmo as
@@ -345,3 +347,34 @@ um na aba e dois menores. Cada um foi conferido no código antes do conserto.
   só, o bloco 16 do cenário 174 (cancelamento e nota fiscal ao mesmo tempo, com esperas fixas entre três conexões), o mesmo do
   build: rodado sozinho duas vezes (depois do cenário 96, de que ele depende), passou inteiro na primeira e falhou o mesmo bloco
   na segunda. Ele não passa pelo histórico, pelo cadastro nem pelas tabelas do tipo da categoria.
+
+## 10. Ajuste da revisão da integração, documentos (27/12/2026)
+Pontos da revisão final da integração das rodadas 330 a 336 que tocam esta rodada, conferidos no código antes de mexer. Só
+documentos e um comentário de código. Os trechos das frases do combo e os resíduos 4, 6 e 7 da seção 8 são do ajuste do
+código, em paralelo, e não foram tocados.
+
+- **Os nomes das telas** (ponto 10). A aba de Configurações é "Radar de Oportunidades" (`configuracoes/desktop/apoio.jsx`,
+  `label: "Radar de Oportunidades"`; no celular, "Radar de oportunidades"), e não "Radar". O Histórico de ações é a aba do
+  menu "Relatório" (`useSidebar.js`, `label: "Relatório"`; `RelatorioView.jsx`, `Logs: "Histórico de ações"`), e não
+  "Relatórios". Corrigidos neste spec (seção 1, TD095 e o item fora de escopo; seção 3, item 8.2; seção 8, resíduo 2), no
+  `PDV.md` (o parágrafo do tipo da categoria) e no `ESTOQUE.md` (o histórico da devolução, que dizia "aba Logs").
+- **A linha sem marca** (ponto 12). Três textos diziam que o banco "nunca conferiu o login" de toda linha sem marca: a seção
+  3, item 8.3, deste spec, o `RELATORIOS.md` e o comentário do caso 3 de `autorDoRegistro.js`. Não é verdade para toda
+  linha: desde a 20270113, o gatilho troca o login pelo de quem grava quando a pessoa tem linha em `users`. O que vale é que
+  a linha sem marca não tem a prova de quem fez a ação: não dá para saber se ela é de antes da 20270113 (o login vinha do
+  aparelho) ou de alguém sem linha em `users` (o gatilho deixa o login que veio), e o nome e o cargo vinham do aparelho até
+  a 20270511. Por isso ela aparece como não confirmada. A regra do código não mudou (só o comentário). A seção 9, item 2,
+  já dizia "parte dessas linhas", e está certa.
+- **Fora do território, para quem mexer nos testes:** os comentários do topo de `AbaLogs.autor.test.jsx` (linha 8) e de
+  `autorDoRegistro.test.js` (linha 10) repetem o "o banco nunca conferiu esse login" de forma geral. O da linha 27 de
+  `autorDoRegistro.test.js` fala do caso do teste (o login forjado pelo aparelho) e está certo.
+
+### Critérios do ajuste da revisão da integração
+21. **Os textos chamam as telas pelo nome que está na tela.** Prova: este spec, o `PDV.md` e o `ESTOQUE.md` só com "Radar
+    de Oportunidades" para a aba de Configurações, "menu Relatório" para o Histórico de ações, e nenhum "Logs" como nome
+    de aba; os rótulos em `apoio.jsx`, `useSidebar.js` e `RelatorioView.jsx`. Visto antes: as três conferências de texto
+    em "NAO".
+22. **A linha sem marca é explicada pelo que vale: ela não tem a prova de quem fez a ação, e por isso aparece como não
+    confirmada.** Prova: seção 3, item 8.3, o `RELATORIOS.md` (caso 3 da regra do autor) e o comentário do caso 3 de
+    `autorDoRegistro.js`; `autorDoRegistro.test.js` e `AbaLogs.autor.test.jsx` continuam verdes (a regra não mudou). Visto
+    antes: a frase "nunca conferiu o login" nos três.

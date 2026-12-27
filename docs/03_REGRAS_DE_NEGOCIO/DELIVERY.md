@@ -425,8 +425,9 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
   também não nasce com ele: o Console recusa com a mesma frase, embaixo do campo e na função
   `provisionar-estabelecimento`, e o cadastro pelo site, em que o login sai do primeiro nome
   do dono depois do pagamento, dá `admin` no lugar. Quem já tinha o login `delivery` antes
-  da regra continua entrando, é editado e pode trocar para outro login, mas não volta para
-  ele.
+  da regra continua entrando e é editado normalmente (nome, cargo, ativo, senha). Pelo app
+  o login não muda depois de criado (rodada 297, `PDV.md`), e o banco recusa qualquer troca
+  de login para `delivery`; para outro login, cria-se outro usuário.
 - **Desde 20270205 (revisão de 2026-12-18):**
   - Só **caixa, gerente ou admin** confirmam a entrega, e só com o pedido em rota.
   - A **receita** entra no Financeiro pela própria RPC, na mesma transação da
@@ -1069,13 +1070,20 @@ invalidar um id que já tenha vazado antes da correção.
     resposta, e o Salvar segue como edição dele, sem cadastrar de novo (a mesma regra do
     produto novo dentro de um grupo de escolha, `conferirCadastrosSemResposta`), e o
     registro de ações guarda a criação, com a nota de que ele foi achado na lista relida.
-    Um produto de outro preço, ou que já estava na lista, não conta. O preço vai para o
-    banco com duas casas, arredondado como o banco grava (meio para longe do zero:
-    32,995 vira 33,00), e é esse o preço tentado; o preço que arredonda para zero não é
-    aceito ("Preço deve ser maior que zero."), nem o que não cabe no banco, mais de
-    R$ 9.999.999.999,99 ("O preço é grande demais: o maior que o sistema guarda é
-    R$ 9.999.999.999,99. Confira o preço digitado.", ajuste 4 da integração da rodada
-    298; antes o banco recusava e a frase mandava tentar de novo). "Antes" é a lista
+    Um produto de outro preço, ou que já estava na lista, não conta. Desde a rodada 330
+    (TD096), o preço é o campo de dinheiro do sistema (`CampoDinheiro`, lido por
+    `lerValorDigitado`, em `src/lib/dinheiroDigitado.js`): aceita a vírgula ou o ponto nos
+    centavos ("32,50" é R$ 32,50) e recusa, com a frase junto do campo, o que não dá para
+    gravar como foi escrito: a terceira casa ("Use no máximo dois números depois da
+    vírgula. Exemplo: 8,50"; 32,995 não é arredondado calado), o valor acima de
+    R$ 9.999.999.999,99 ("Valor grande demais: o maior que o sistema guarda é
+    R$ 9.999.999.999,99."), o negativo e o que não é número. Com o campo recusando, o
+    Salvar não grava e diz "Confira o preço digitado: o aviso está junto do campo.";
+    "Preço deve ser maior que zero." fica para o preço zero (0 ou 0,00) e para o campo
+    vazio. O preço tentado é o que vai para o banco, já com duas casas. A frase da janela
+    para o preço grande demais ("O preço é grande demais: o maior que o sistema guarda é
+    R$ 9.999.999.999,99. Confira o preço digitado.", ajuste 4 da integração da rodada 298)
+    ficou só de reserva: o campo recusa antes. "Antes" é a lista
     deste aparelho, e não o banco: os produtos não chegam em tempo real, e um produto de
     mesmo nome, categoria e preço que outro aparelho cadastre enquanto este está sem
     resposta seria tomado pelo da tentativa (resíduo,

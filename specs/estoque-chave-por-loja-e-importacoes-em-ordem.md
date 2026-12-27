@@ -235,14 +235,42 @@ mais novas de cada função: a `20270412` (aplicada em produção em 26/12) para
       AND (created_at >= '2027-01-01 03:00:00+00' OR status IN ('novo', 'lido'))
     ORDER BY created_at;
    ```
+   **O que acontece com o cancelamento que começa durante ela** (ajuste da revisão da integração,
+   27/12/2026): a `cancelar_venda_devolvendo_estoque` cancela a venda e
+   chama a `estoque_devolver_da_venda` de antes, que grava as marcas `baixa_cancelada` com `ON CONFLICT
+   (op_id)`, espera a tabela e, depois do `COMMIT`, falha do mesmo jeito (`42P10`). A falha da devolução não
+   desfaz o cancelamento (20270412): a venda fica cancelada, nada volta ao estoque e a marca não fica, e a
+   baixa da fila sem internet que chegar depois com a chave da venda desconta. O app mostra a janela "Venda
+   cancelada" mandando conferir os produtos e manda o código do erro para o registro de erros da equipe; não
+   há alerta do Jarvas. **Os cancelamentos desse intervalo, só lendo** (troque as horas pelas do começo da
+   migration, com uns minutos de folga antes, e do `COMMIT`; a venda cujos produtos não tinham baixa nem
+   estoque para voltar também aparece, e o gestor confere cada uma pela contagem):
+   ```sql
+   SELECT v.tenant_id, v.id AS venda_id, v.cancelada_em
+     FROM public.vendas v
+    WHERE v.cancelada
+      AND v.cancelada_em BETWEEN '2027-01-01 02:55:00+00' AND '2027-01-01 03:00:00+00'
+      AND NOT EXISTS (SELECT 1 FROM public.estoque_baixas_aplicadas b
+                       WHERE b.tenant_id = v.tenant_id
+                         AND b.venda_id = v.id
+                         AND b.tipo IN ('devolucao', 'baixa_cancelada'))
+    ORDER BY v.cancelada_em;
+   ```
+   (`cancelada_em` é a hora do começo da transação do cancelamento, que pode ser um pouco antes de ele
+   chegar à tabela das baixas: daí a folga.)
    **Por que não há proteção no banco para esse intervalo**: o único jeito de o corpo de antes não falhar
    seria manter um índice único só em `op_id` durante a troca, e isso é a unicidade comum a todos os
    estabelecimentos, o defeito do TD085, e não fica. Uma ponte em duas migrations (primeiro os corpos com
    `ON CONFLICT ON CONSTRAINT estoque_baixas_aplicadas_pkey`, que vale para a chave velha e para a nova,
-   depois a troca) evitaria a perda, mas não é barata nem segura: são duas aplicações em produção e, entre
-   elas, a baixa com a chave de outra loja passa a ser ignorada calada (a recusa da rodada 295 sai na
-   primeira parte, e a chave por estabelecimento só chega na segunda). Fica a janela fora do horário de
-   movimento, o alerta e a conferência.
+   depois a troca) evitaria a perda, e foi descartada pelo custo: são duas aplicações em produção, os corpos
+   que gravam na tabela das baixas reescritos duas vezes, e a guarda e os cenários do estado do meio, para
+   proteger o intervalo da aplicação, que já é fora do horário de movimento (em produção, a última baixa é
+   de 10/08/2026). A primeira versão deste item dava outro motivo, que não é verdade: que entre as duas
+   aplicações a baixa com a chave de outra loja seria ignorada calada, porque a recusa da rodada 295 sairia
+   na primeira parte. Nada obriga a primeira parte a tirar a recusa: ela trocaria só a cláusula do conflito,
+   a recusa (o `IF EXISTS` depois do `NOT FOUND`) ficaria, e com a chave `(op_id)` ainda valendo tudo
+   funcionaria como hoje. Fica a janela fora do horário de movimento, o alerta, a janela de conferir e as
+   duas consultas.
 3. **A função de servidor `importar-dados`** (a planilha de estoque em lotes na ordem do produto, B-01) vai
    para produção só com o ok do dono, antes ou depois da migration: ela não depende da migration nem a
    migration dela. Até lá, a planilha por esse caminho (a importação de dados do Console) ainda grava os
@@ -272,6 +300,11 @@ mais novas de cada função: a `20270412` (aplicada em produção em 26/12) para
    A primeira versão deste item (reaplicar as funções da `20270412` e depois trocar a chave) parava a baixa
    de todas as lojas no meio do caminho: entre os dois passos, o corpo de antes (`ON CONFLICT (op_id)`) não
    tinha índice que casasse com a chave nova (A-1, cenário 202, bloco 15).
+   Na volta, o intervalo é o mesmo ao contrário: a baixa e o cancelamento que começarem durante o roteiro
+   levam o corpo da `20270512` (`ON CONFLICT (tenant_id, op_id)`), esperam e falham depois do `COMMIT`,
+   porque a chave `(tenant_id, op_id)` sai na troca do fim. A baixa vira o alerta "Estoque não descontado",
+   e o cancelamento fica cancelado sem devolver, sem marca e com a janela de conferir. As duas consultas
+   do item 2 servem também aqui, com as horas do roteiro.
 
 ## Resultado do build (2026-12-26)
 16 de 16 critérios em sim. Vistos falhando antes, pelo motivo certo: o cenário 202 contra o banco sem a
@@ -395,7 +428,9 @@ que esta rodada não toca, que passa inteiro rodado de novo sozinho, no tempo de
   gravador novo de várias linhas do estoque deve travar na ordem do produto. Até a função de servidor
   `importar-dados` ir para produção (com o ok do dono), a planilha por ela é um desses gravadores.
 - **A baixa que começar durante a migration (ou durante o voltar atrás) se perde** e vira o alerta "Estoque
-  não descontado"; por isso os dois são aplicados fora do horário de movimento (seção 7, item 2).
+  não descontado"; o cancelamento que começar nesse intervalo fica cancelado sem devolver o estoque e sem a
+  marca, com a janela mandando conferir e sem alerta do Jarvas. Por isso os dois são aplicados fora do
+  horário de movimento, com as duas consultas só lendo depois (seção 7, itens 2 e 6).
 - **O voltar atrás copia os corpos de antes**: se outra migration redefinir alguma das seis funções depois
   da `20270512`, o roteiro `supabase/ops/VOLTAR_20270512_estoque_chave_por_loja.sql` precisa ser refeito com
   o corpo dela (está dito no cabeçalho dele).
@@ -416,4 +451,47 @@ entraram antes. As travas novas das tabelas da nota têm o mesmo final de nome d
 dessa guarda acha qualquer `DROP POLICY` com esse final; elas são de outras tabelas e não tocam nas da
 `20270331`, e a `estoqueChavePorLojaSqlGuard` cobra as delas. O `supabase/ops/README.md` (arquivo
 compartilhado) não foi mexido: o roteiro novo está citado na migration, no spec, no `ESTOQUE.md` e no
-`schema.sql`; pôr na lista do README fica para quem integra.
+`schema.sql`; pôr na lista do README fica para quem integra (feito no ajuste da revisão da integração, abaixo).
+
+## Ajuste da revisão da integração, documentos (27/12/2026)
+Pontos da revisão final da integração das rodadas 330 a 336 que tocam esta rodada, conferidos no código antes de mexer.
+Só documentos e comentários: nenhuma linha de SQL executável mudou na `20270512` nem no roteiro de voltar atrás
+(`git diff` só com linhas de comentário nos dois).
+
+- **O cancelamento que começa na janela também quebra** (ponto 11). Conferido no código: a
+  `cancelar_venda_devolvendo_estoque` (20270412, seção 4) cancela a venda pela `cancelar_venda_fechada`
+  (`cancelada_em = now()`) e só depois chama a `estoque_devolver_da_venda`, dentro de um `BEGIN ... EXCEPTION WHEN
+  others` que responde `{"falhou": true, "codigo": SQLSTATE}` sem desfazer o cancelamento. A devolução de antes grava as
+  marcas `baixa_cancelada` com `ON CONFLICT (op_id) DO NOTHING` (20270412, antes do laço das tentativas), e a da
+  `20270512` com `ON CONFLICT (tenant_id, op_id) DO NOTHING`; a `20270512` e o roteiro de voltar atrás travam a tabela
+  das baixas em `ACCESS EXCLUSIVE` e trocam a chave, então o cancelamento que chega à marca durante um deles espera e,
+  depois do `COMMIT`, cai em `42P10`, como a baixa. No app, `lerDevolucaoDaVenda` põe os produtos da venda em
+  "conferir" quando a resposta traz `falhou`, e o `CaixaProvider` manda o código ao registro de erros da equipe; não
+  abre alerta do Jarvas. O cabeçalho da `20270512` (QUANDO APLICAR), o do roteiro (COMO USAR, item 2) e a seção 7
+  (itens 2 e 6) dizem isso, e o item 2 tem a consulta só lendo dos cancelamentos do intervalo.
+- **O motivo para não fazer a ponte em duas migrations estava errado** (ponto 11). A seção 7, item 2, dizia que entre
+  as duas aplicações a baixa com a chave de outra loja seria ignorada calada, porque a recusa da rodada 295 sairia na
+  primeira parte. Nada obriga isso: na `20270412`, a recusa é o `IF EXISTS` depois do `NOT FOUND`, separado da
+  cláusula do conflito, e a primeira parte da ponte trocaria só a cláusula. O motivo de verdade é o custo (duas
+  aplicações, os corpos reescritos duas vezes, a guarda e os cenários do estado do meio) para um intervalo que já é
+  fora do horário de movimento. Corrigido na seção 7, item 2.
+- **O README de `supabase/ops/`** (ponto 2) ganhou a linha do roteiro de voltar atrás e a regra de que a volta feita
+  à mão termina com `SELECT public.vigia_aceitar('volta_<migration>');`. O roteiro já termina com o aceite dele
+  (`voltar_20270512_estoque_chave_por_loja`).
+- **Corrigido onde o ajuste tornou falso ou incompleto:** os resíduos (a baixa e o cancelamento do intervalo) e a
+  seção Fora do território (o README não fica mais para quem integra). O critério 18 continua verdadeiro (fala da
+  baixa); o 22 cobre o cancelamento.
+
+### Critérios do ajuste da revisão da integração
+22. **A janela da migration e a do voltar atrás dizem o que acontece com o cancelamento que começa nelas, com a
+    consulta só lendo que os lista.** Prova: o cabeçalho da `20270512` e o do roteiro citam a `baixa_cancelada`, o
+    `42P10` e o spec; a seção 7, item 2, tem a consulta com `b.tipo IN ('devolucao', 'baixa_cancelada')`; o item 6
+    manda usar as duas consultas na volta; `estoqueChavePorLojaSqlGuard.test.js` continua verde (o cabeçalho ainda
+    diz "fora do horário de movimento" e "Estoque não descontado", o roteiro continua com um `BEGIN` e um `COMMIT`, e
+    os corpos copiados continuam iguais aos de origem). Visto antes: as três conferências de texto em "NAO".
+23. **O motivo para descartar a ponte é o verdadeiro.** Prova: seção 7, item 2, e a `20270412`
+    (`baixar_estoque`: a recusa da rodada 295 vem no `IF NOT FOUND`, depois do `INSERT ... ON CONFLICT (op_id)`).
+    Visto antes: o motivo de antes (a recusa da rodada 295 saindo na primeira parte da ponte) no spec.
+24. **O README de `supabase/ops/` lista o roteiro de voltar atrás e diz como terminar a volta feita à mão.** Prova:
+    `supabase/ops/README.md`, a linha de `VOLTAR_20270512_estoque_chave_por_loja.sql` e a regra do vigia. Visto
+    antes: as duas conferências de texto em "NAO".

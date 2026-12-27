@@ -15,12 +15,15 @@
 // 2. Marcada false: o banco não achou cadastro para o login, então o login que
 //    veio pode ser de qualquer um. Mostra o login, não confirmado, e não procura
 //    o cadastro por ele.
-// 3. Sem marca (linha de antes da 20270511, ou do servidor): nunca confirmada.
-//    O banco nunca conferiu o login dessas linhas: antes da 20270113 ele vinha do
-//    aparelho, e depois dela também, para quem grava sem linha em users (ajuste
-//    da revisão, S-2). Mostra o nome e o cargo do cadastro desse login, para ser
-//    legível; sem o login na lista, o que o aparelho mandou. Os dois apagados e
-//    com "não confirmado". Linha antiga não é reescrita no banco.
+// 3. Sem marca (linha de antes da 20270511, ou do servidor): nunca confirmada,
+//    porque a linha sem marca não tem a prova de quem fez a ação (ajuste da
+//    revisão, S-2). Antes da 20270113 o login vinha do aparelho; depois dela o
+//    gatilho troca o login pelo de quem grava, quando a pessoa tem linha em users,
+//    e deixa o que veio para quem não tem, e o nome e o cargo vinham do aparelho
+//    até a 20270511. Pela linha não dá para saber qual foi o caso. Mostra o nome e
+//    o cargo do cadastro desse login, para ser legível; sem o login na lista, o
+//    que o aparelho mandou. Os dois apagados e com "não confirmado". Linha antiga
+//    não é reescrita no banco.
 // Só a marca true que o gatilho grava confirma.
 
 import { ROLES } from "@/constants/roles";

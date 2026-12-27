@@ -274,8 +274,13 @@ As duas ordens funcionam; a recomendada é o app antes e a migration depois, com
    e tocar em Atualizar).
 - **Na ordem inversa** (migration antes do app): a aba velha não manda a chave e grava como sempre (a coluna nula, o
   índice ignora); a procura dela continua pelo nome. Nenhum cadastro se perde nem se repete.
-- **Desfazer**: `DROP INDEX public.products_chave_do_cadastro_unica; ALTER TABLE public.products DROP COLUMN
-  chave_do_cadastro;` volta ao banco de antes; o app novo cai na recusa PGRST204 e segue sem a chave.
+- **Desfazer**, no SQL Editor, com o ok do dono, volta ao banco de antes; o app novo cai na recusa PGRST204 e segue
+  sem a chave:
+  ```sql
+  DROP INDEX public.products_chave_do_cadastro_unica;
+  ALTER TABLE public.products DROP COLUMN chave_do_cadastro;
+  SELECT public.vigia_aceitar('volta_20270514');  -- senão o vigia avisa como mudança feita por fora
+  ```
 - **Conferência em produção, só lendo**: `SELECT count(*) FILTER (WHERE chave_do_cadastro IS NOT NULL) FROM
   public.products;` cresce com os cadastros dos grupos e do Delivery.
 
@@ -328,11 +333,15 @@ em `/tmp/claude-0/s/870365890291/scratchpad/r336aj/`).
   cujo produto não está na lista; sem nada a ler, não vai ao banco. `completarPelaChave` (em `useRelerProdutos.js`)
   junta os lidos à lista, e `reler(candidatos)` faz isso logo depois da releitura. No grupo, vale na conferência
   depois da releitura, no "Cadastrar" com releitura e no "Cadastrar" sem releitura (todos já achados); no Delivery, no
-  Salvar seguinte. A leitura que falha conta como a releitura que falha: o "Cadastrar" segura a linha do candidato
-  ("Ainda sem internet." sem internet), e o Salvar diz que não deu para saber; na conferência depois da releitura, a
-  procura fica com a lista relida, e o "Cadastrar" confere de novo. O candidato já achado cujo produto não está na
-  lista nem foi lido pela chave (excluído) tem a linha cadastrada com a chave da tentativa dele: se ele ainda existir,
-  o banco recusa a repetida, e nada é cadastrado duas vezes.
+  Salvar seguinte. No "Cadastrar" com releitura (há candidato sem produto achado), a leitura que falha conta como a
+  releitura que falha: o "Cadastrar" segura a linha do candidato ("Ainda sem internet." sem internet). No
+  "Cadastrar" sem releitura (todos os candidatos já achados), a leitura que falha deixa a lista como está e não
+  segura nada: a linha do achado cujo produto a lista não traz vai com a chave da tentativa dele, o banco recusa a
+  repetida (23505), e o candidato volta a ser sem resposta, com a frase de sem resposta, até a leitura dar certo
+  (ajuste da revisão da integração, seção 11). O Salvar do Delivery diz que não deu para saber; na conferência
+  depois da releitura, a procura fica com a lista relida, e o "Cadastrar" confere de novo. O candidato já achado
+  cujo produto não está na lista nem foi lido pela chave (excluído) tem a linha cadastrada com a chave da tentativa
+  dele: se ele ainda existir, o banco recusa a repetida, e nada é cadastrado duas vezes.
 - **4, o recuo pelo nome.** A tentativa que foi sem a chave gravou o produto com a coluna nula: na procura pelo nome,
   o produto que tem chave (o igual de outro aparelho, já com o app novo) não é mais candidato. Sem a coluna na lista,
   a propriedade não existe, e nenhum é excluído.
@@ -387,8 +396,9 @@ onde antes quebravam.
     Salvar mandava o cadastro pela terceira vez). As regras: os 6 testes de "a leitura pela chave do que a lista relida
     não tem" em `cadastroSemResposta.test.js` e os 2 de `buscarProdutosPelaChave` em `dados/produtos.test.js`, vistos
     falhando antes (as funções não existiam).
-24. (3) A leitura pela chave que falha não cadastra de novo: no grupo, segura a linha da tentativa como a releitura
-    que falha; no Delivery, diz que não deu para saber, e o Salvar seguinte acha o produto. Prova: "a leitura pela
+24. (3) A leitura pela chave que falha não cadastra de novo: no grupo, no "Cadastrar" com releitura, segura a linha
+    da tentativa como a releitura que falha (no "Cadastrar" sem releitura, quem impede o repetido é a recusa da chave
+    repetida, critério 29); no Delivery, diz que não deu para saber, e o Salvar seguinte acha o produto. Prova: "a leitura pela
     chave que falha no Cadastrar segura a linha da tentativa, ..." em `NovosProdutosInline.test.jsx` e "a leitura pela
     chave que falha não cadastra de novo: ..." em `ModalProduto.test.jsx`, vistos falhando antes (sem a leitura, o
     cadastro ia de novo).
@@ -470,3 +480,62 @@ máquina com carga perto de 28 (`ProdutoModal.test.jsx` do cardápio público, o
 3843 conferências passaram, 0 falharam, e a 20270514 aplica duas vezes sem erro; o cenário 204 passa também sozinho,
 num banco montado só com as migrations e a base dos cenários (29 conferências). A migration 20270514 não mudou e
 continua não aplicada no Supabase (espera o ok do dono).
+
+## 11. Ajuste da revisão da integração, documentos (27/12/2026)
+Pontos da revisão final da integração das rodadas 330 a 336 que tocam esta rodada (e dois da rodada 334, registrados
+aqui porque o spec dela é do ajuste do código, em paralelo), conferidos no código antes de mexer. Só documentos e um
+texto do manual; a `20270514` não mudou.
+
+- **O Desfazer termina com o aceite do vigia** (ponto 3). A seção 7 virou um bloco de SQL que termina com `SELECT
+  public.vigia_aceitar('volta_20270514');`, senão o vigia avisa a volta como mudança feita por fora (a regra está no
+  `supabase/ops/README.md`, na seção do vigia). Discordância registrada: o cabeçalho da `20270514` não tem PARA VOLTAR
+  ATRÁS (a volta está só aqui), e o cabeçalho não está no território desta volta.
+- **O "Cadastrar" sem releitura** (ponto 13). A seção 9, item 3, dizia que a leitura pela chave que falha "conta como a
+  releitura que falha" e segura a linha, e o `PDV.md` dizia o mesmo. Conferido em `NovosProdutosInline.jsx`: isso vale só
+  no "Cadastrar" com releitura (há candidato sem produto achado; o `reler` falha e a linha fica, com "Ainda sem
+  internet." sem internet). No "Cadastrar" sem releitura (todos os candidatos já achados), o ramo `else if
+  (lembrados.length > 0)` chama `completarPelaChave` e, com erro, segue com a lista de agora; o achado cujo produto a
+  lista não traz vai para `naoAchados` (ele tem a chave), a linha dele é cadastrada com a chave da tentativa, o banco
+  recusa a repetida (`23505`, índice `products_chave_do_cadastro_unica`), `cadastroJaGravado` a põe de novo entre os
+  sem resposta, e a tela mostra a frase de sem resposta (`semRespostaNoProdutoDoGrupo`) e relê até a leitura dar certo.
+  Nada é cadastrado duas vezes. Corrigidos a seção 9, item 3, o critério 24 e o `PDV.md`. Não há teste de componente
+  só para esse ramo (o critério 24 cobre o com releitura; o teste fica para quem mexer em `NovosProdutosInline.test.jsx`,
+  fora do território desta volta).
+- **O preço no `DELIVERY.md`** (ponto 5, o parágrafo do Salvar do produto novo sem resposta, seção 10). Dizia que o
+  preço "vai para o banco com duas casas, arredondado como o banco grava (32,995 vira 33,00)". Desde a rodada 330, a
+  janela usa o `CampoDinheiro`, lido por `lerValorDigitado` (`src/lib/dinheiroDigitado.js`): conferido, "1,005" é
+  recusado com "Use no máximo dois números depois da vírgula. Exemplo: 8,50", "10000000000" com "Valor grande demais: o
+  maior que o sistema guarda é R$ 9.999.999.999,99.", "-1" com "O valor não pode ser negativo.", e "0" e "0,00" valem
+  0. No Salvar (`ModalProduto.jsx`, linhas 216 a 218): o campo recusando dá "Confira o preço digitado: o aviso está
+  junto do campo."; o grande demais dá a frase de `fraseDoPrecoGrandeDemais`, que ficou só de reserva (o campo recusa
+  antes); o zero e o campo vazio dão "Preço deve ser maior que zero.". O parágrafo foi reescrito com isso.
+- **Rodada 334, o Sair com o caixa fechado** (ponto 6). O `PDV.md` dizia que, com o caixa fechado, o Sair "sai sem
+  perguntar". Conferido em `DesktopLayout.jsx` (`sairDoSistema`): o Sair do computador não pergunta pelo carrinho, mas,
+  sem internet e com pedido guardado neste computador (`filaSeguraASaida`), pergunta pela fila também com o caixa
+  fechado; no celular (`useMobilePage.js`, `pedirSair`), o carrinho que sobrou entra na pergunta das esperas (rodada
+  314) e a fila não segura o Sair (resíduo da rodada 334). Só esse item do `PDV.md` mudou; a seção da rodada 334 no
+  `PDV.md` não foi tocada.
+- **Rodada 334, a dica do manual de vendas** (ponto 9). A dica de `src/features/manuais/conteudo/vendas.js` (linha 40)
+  ganhou o texto que o spec da rodada 334 sugere nos resíduos: o outro item do menu também pergunta, o Sair e o menu
+  pedem para esperar durante o lançamento, e, sem internet, o pedido fica guardado neste computador, o "Lançar e sair"
+  não sai e o "Sair" pergunta antes, com "Continuar no sistema" ou "Sair mesmo assim". Os rótulos entre aspas curvas
+  existem nas telas (`ConfirmarVoltar.jsx` e `SairComPedidosNaFila.jsx`). Marcar o resíduo como fechado no spec da
+  rodada 334 fica para o ajuste do código, dono daquele spec.
+
+### Critérios do ajuste da revisão da integração
+28. **O Desfazer da 20270514 termina com o aceite do vigia.** Prova: seção 7. Visto antes: `volta_20270514` não existia
+    (conferência em "NAO").
+29. **Os textos dizem o que o "Cadastrar" sem releitura faz quando a leitura pela chave falha: a linha vai com a chave
+    da tentativa, o banco recusa a repetida (`23505`) e a frase de sem resposta fica até a leitura dar certo.** Prova:
+    seção 9, item 3, o critério 24 e o `PDV.md` (o parágrafo do produto novo dentro de um grupo de escolha);
+    `NovosProdutosInline.jsx`, o ramo `else if (lembrados.length > 0)` e o `flatMap` que põe o achado fora da lista em
+    `naoAchados`; o cenário 204 (a chave repetida recusada com `23505`). Visto antes: a conferência de texto em "NAO".
+30. **O parágrafo do preço no `DELIVERY.md` diz o que o campo de dinheiro faz.** Prova: o parágrafo; a sonda de
+    `lerValorDigitado` (acima) e `ModalProduto.jsx`, linhas 216 a 218; `dinheiroDigitado.test.js` e
+    `ModalProduto.test.jsx` continuam verdes. Visto antes: as duas conferências de texto em "NAO".
+31. **O `PDV.md` diz que o Sair do computador pergunta pela fila também com o caixa fechado.** Prova: o item "Com o
+    caixa fechado não há o que lançar"; `DesktopLayout.jsx` (`filaSeguraASaida`). Visto antes: a conferência de texto
+    em "NAO".
+32. **A dica do manual de vendas diz o que a tela faz, com os rótulos de verdade.** Prova: `vendas.js`, linha 40;
+    `conteudoParte1.test.js` e `manuaisRotulosGuard.test.js` verdes (cada rótulo entre aspas curvas existe no código).
+    Visto antes: "Sair mesmo assim" não estava no manual (conferência em "NAO").
