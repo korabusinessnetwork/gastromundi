@@ -19,7 +19,7 @@ const NENHUM = [];
  * As duas podem chegar trocadas: a releitura já disse que o pedido foi para a cozinha,
  * e só depois vem a resposta do segundo toque. `jaConfirmado` diz isso, e a tela cala.
  *
- * Usado pelo aviso do Caixa, pelo quadro do computador e pelo celular.
+ * Usado pelo quadro do computador (AbaPedidos) e pelo celular (DeliveryModulo).
  *
  * @param {object} p
  * @param {Array} p.pedidos a lista da tela

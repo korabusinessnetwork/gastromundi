@@ -375,32 +375,40 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
   garçom do Palm, ou `palm-local`). O nome da comanda ("Delivery n", "Retirada n") não
   entra na regra porque é digitado à mão no salão. A regra é pura e não lê nada a mais
   (o vínculo `delivery_pedidos.pending_id`, da 20260904, pediria uma leitura).
-- **Só o servidor cria o espelho, e o app não troca o garçom, o autor nem o id dele, nem lhe
-  acrescenta item, nem do jeito que a cozinha lê** (rodada 335, TD092, migration 20270513;
-  decisão do dono em 26/12/2026). Até ali as três marcas valiam para o que o app grava, mas o
-  banco não conferia nenhuma: pela API, qualquer login do estabelecimento gravava uma comanda
-  com as três (a cozinha preparava, e ela sumia do salão e do Fechar Caixa), punha garçom num
-  espelho (ele aparecia no salão para cobrar) ou acrescentava item a um espelho (a cozinha
-  preparava, e ninguém cobrava, porque o pedido do delivery é cobrado pelo valor dele). Agora o
-  gatilho `pending_delivery_so_pelo_servidor` recusa, para quem grava pelo app (o login do
+- **Só o servidor cria o espelho e muda a lista de itens dele; o app não troca o garçom, o
+  autor, o id nem a lista de itens** (rodada 335, TD092, migration 20270513; decisão do dono em
+  26/12/2026). Até ali as três marcas valiam para o que o app grava, mas o banco não conferia
+  nenhuma: pela API, qualquer login do estabelecimento gravava uma comanda com as três (a
+  cozinha preparava, e ela sumia do salão e do Fechar Caixa), punha garçom num espelho (ele
+  aparecia no salão para cobrar) ou acrescentava item a um espelho (a cozinha preparava, e
+  ninguém cobrava, porque o pedido do delivery é cobrado pelo valor dele). Agora o gatilho
+  `pending_delivery_so_pelo_servidor` recusa, para quem grava pelo app (o login do
   estabelecimento e o visitante), pela gravação direta e pelas funções que gravam como quem
   chama (a `gravar_itens_comanda`): a comanda nova com o id começando por `dlv_` (também
   pelo reenvio da fila sem internet e pelo "gravar ou trocar" da API); trocar o garçom, o
-  autor ou o id de uma comanda `dlv_`; acrescentar item a uma comanda `dlv_` (linha nova,
-  cópia de uma linha, quantidade a mais ou linha trocada por outra; a linha é comparada sem
-  o uid, que o app dá à linha que não tem ao regravar a lista, e o número pelo valor, então o
-  preço 25.90 que o servidor grava é o 25.9 que o app devolve); o que a cozinha leria como
-  item novo e prepararia de novo, mesmo sem nada acrescentado à lista (trocar ou tirar o uid
-  de uma linha, dividir a linha, trocar a quantidade entre duas linhas iguais: a cozinha
-  conhece o item pelo uid, e a linha sem uid pela posição); e dar o id `dlv_` a uma comanda do
-  salão. As funções do servidor (`criar_pedido_delivery` e `comecar_pedido_agendado`, pela
-  `delivery_lancar_comanda`) continuam gravando o espelho, também quando o caixa começa o
-  agendado com o login dele; a cozinha, o caixa e a gestão continuam mexendo no espelho pelas
-  colunas de sempre (situação, preparo, observação), e cancelar o pedido continua tirando o
-  espelho. Nenhuma tela mexe nos itens de um espelho: o salão, o caixa e a transferência só
-  listam as comandas do salão. Pela API, tirar quantidade ou item do espelho continua, menos
-  tirar uma linha sem uid que está acima de outra igual com mais quantidade, que a cozinha
-  leria como item novo. **O banco não recusa o autor `delivery` sozinho:** a comanda do salão
+  autor ou o id de uma comanda `dlv_`; **qualquer mudança na lista de itens de uma comanda
+  `dlv_`** (acrescentar, tirar, trocar uma linha, mexer no uid, dividir, juntar ou reordenar
+  linhas); e dar o id `dlv_` a uma comanda do salão. A lista é comparada como JSON, em que o
+  número vale pelo valor: regravar a lista igual passa, também com o preço 25.90 que o servidor
+  grava escrito 25.9, como o app devolve. Nas duas primeiras voltas o banco conferia linha a
+  linha o que era acrescentado, e cada volta deixava um jeito de a cozinha ler item novo sem
+  nada acrescentado (o uid trocado, tirado ou repetido, o uid `#1` que colide com a posição de
+  uma linha sem uid, a linha dividida, a quantidade trocada entre duas linhas iguais): a
+  cozinha conhece o item pelo uid, e a linha sem uid pela posição, e preparava de novo. Como
+  nenhum caminho do app muda a lista de um espelho (o salão, o caixa e a transferência só
+  listam as comandas do salão, o painel do delivery não grava em `pending`, a cozinha grava
+  a coluna `status_cozinha` e as rodadas, e cancelar é das funções do banco), a regra passou
+  a ser a lista inteira, que fecha a família de uma vez (terceiro ajuste da revisão). Pela
+  API, tirar quantidade ou item do espelho também é recusado, com a mesma frase, "A comanda
+  do delivery não ganha item: ela leva só o que o cliente pediu no cardápio online.". As
+  funções do servidor continuam gravando o espelho: `criar_pedido_delivery` e
+  `comecar_pedido_agendado`, pela `delivery_lancar_comanda`, também quando o caixa começa o
+  agendado com o login dele, e cancelar item com a senha da gerência pela
+  `cancelar_itens_comanda`, que roda como dono; a cozinha, o caixa e a gestão continuam
+  mexendo no espelho pelas colunas de sempre (situação, preparo pela coluna `status_cozinha` e
+  pela função da cozinha, observação, a trava de edição), porque o gatilho só olha o id, o
+  garçom, o autor e os itens; e cancelar o pedido continua tirando o espelho. **O banco não
+  recusa o autor `delivery` sozinho:** a comanda do salão
   aberta por quem já tinha esse login é gravada e aparece no salão e no Fechar Caixa, mas o QR
   Code da mesa não a mostra ao cliente (`comandas_da_mesa`), o pedido feito pelo QR Code não é
   lançado nela (`comandasParaOPedido`, no app) e pedir a conta por ela é recusado

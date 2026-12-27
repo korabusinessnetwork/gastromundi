@@ -103,6 +103,14 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
   e sendo editado normalmente; a comanda do salão que ele abre não aparece no QR Code da mesa, não recebe o pedido
   feito pelo QR Code nem aceita o pedido da conta (as três regras reconhecem o delivery pelo autor). Detalhe em
   `DELIVERY.md`, "Só o servidor cria o espelho".
+- **A comanda do pedido do cardápio online só muda pelo servidor** (rodada 335, TD092, migration 20270513). O espelho
+  do pedido em `pending` (id começando por `dlv_`) não aparece no salão, na Frente de Caixa, na transferência nem no
+  celular, e o banco recusa, para todo login do estabelecimento: criar uma comanda com esse id, pôr garçom nele,
+  trocar o autor ou o id, e mudar a lista de itens dele de qualquer jeito (acrescentar, tirar, trocar uma linha, mexer
+  no uid). Regravar a lista igual passa. Por engano, o pedido do Palm e o lançamento com o nome exato de um espelho
+  ainda o acham pelo nome: o PDV e o celular mostram o erro, e a ponte segura o pedido do Palm e tenta de novo. A
+  cozinha continua avançando o espelho, e cancelar item com a senha da gerência continua pela função do banco.
+  Detalhe em `DELIVERY.md`, "Só o servidor cria o espelho".
 - **A matriz "Permissões por cargo" só se edita depois de lida** (rodada 297). Marcar uma célula grava o cargo
   inteiro; se a leitura da matriz falhou, a tela teria só o padrão de fábrica, e a gravação apagaria o que o
   estabelecimento configurou nas outras células daquele cargo. Por isso Usuários diz que não conseguiu ler e trava

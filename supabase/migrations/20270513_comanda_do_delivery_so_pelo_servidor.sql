@@ -21,9 +21,10 @@
 --   acrescentava item a um espelho que já existe, pela gravação direta ou pela
 --     gravar_itens_comanda (a cozinha prepara, e ninguém cobra: o pedido do
 --     delivery é cobrado pelo valor dele; achado B-1 da revisão de segurança),
---     ou mexia no uid das linhas dele sem acrescentar nada (trocar, tirar, dar
---     uid a uma parte): a cozinha lia como item novo e preparava de novo
---     (segundo ajuste da revisão).
+--     ou mexia nas linhas dele sem acrescentar nada (trocar, tirar ou repetir o
+--     uid, dar a uma linha o uid '#1' da posição de outra, dividir a linha,
+--     trocar a quantidade entre linhas iguais): a cozinha lia como item novo e
+--     preparava de novo (segundo e terceiro ajustes da revisão).
 -- E o login delivery era livre: um funcionário nascia com ele, ou trocava para
 -- ele pela API, e as comandas que ele abre levam created_by = 'delivery'.
 -- Provado no cenário de banco 203, blocos 1 e 8.
@@ -37,28 +38,23 @@
 --      no UPDATE de uma comanda dlv_, trocar o id, o garçom ou o autor (pôr
 --        garçom, tirar, trocar por outro ou por texto vazio; regravar o mesmo
 --        valor passa);
---      no UPDATE de uma comanda dlv_, acrescentar item (ajuste da revisão,
---        B-1), em duas conferências. Pelo conteúdo: cada linha da lista nova
---        tem de estar na que estava, com a mesma quantidade ou menos, comparada
---        sem o uid, que o app dá à linha que não tem ao regravar a lista
---        (garantirUidItens), e em jsonb, que compara número pelo valor (o
---        25.90 que o servidor grava é o 25.9 que o app devolve). Como a
---        cozinha lê (segundo ajuste): nenhum item da cozinha ganha quantidade,
---        com o item conhecido pelo uid, e a linha sem uid pela posição, que
---        passa para a linha nova do mesmo conteúdo, na mesma leitura de
---        cozinha_itens_da_comanda e cozinha_conferir_rodadas (20270311).
---        Recusa a linha nova, a cópia de uma linha, a quantidade a mais, a
---        linha trocada por outra, e o que a cozinha leria como item novo:
---        trocar ou tirar o uid de uma linha, dividir a linha, trocar a
---        quantidade entre duas linhas iguais. Vale também dentro da
---        gravar_itens_comanda, que grava como quem chama. Nenhum caminho do
---        app mexe nos itens de um espelho de propósito: o salão, o caixa, o
---        Fechar Caixa e a transferência só listam as comandas do salão
---        (comandasDoSalao), o painel do delivery não grava em pending, a
---        cozinha só avança a situação e o cancelamento é das funções do
---        banco. Por engano, o pedido do Palm e o lançamento com o nome exato
---        de um espelho ainda o acham pelo nome (resíduo do spec): agora o
---        banco recusa;
+--      no UPDATE de uma comanda dlv_, mudar a lista de itens (ajuste da
+--        revisão, B-1, e terceiro ajuste), pela gravação direta e dentro da
+--        gravar_itens_comanda, que grava como quem chama: qualquer lista nova
+--        diferente da que estava, comparada em jsonb (número pelo valor: o
+--        25.90 que o servidor grava é o 25.9 que o app devolve). Fecha a
+--        família inteira, sem conferência linha a linha: a linha nova, a cópia,
+--        a quantidade a mais, a linha trocada, e o que a cozinha leria como item
+--        novo sem nada acrescentado (o uid trocado, tirado ou repetido, o uid
+--        '#1' que colide com a posição de uma linha sem uid, a linha dividida,
+--        a quantidade trocada entre linhas iguais). Também tirar quantidade ou
+--        item, que nenhuma tela faz. Nenhum caminho do app muda a lista de um
+--        espelho: o salão, o caixa, o Fechar Caixa e a transferência só listam
+--        as comandas do salão (comandasDoSalao), o painel do delivery não grava
+--        em pending, a cozinha grava a coluna status_cozinha e as rodadas, e
+--        cancelar item ou comanda é das funções do banco. Por engano, o pedido
+--        do Palm e o lançamento com o nome exato de um espelho ainda o acham
+--        pelo nome (resíduo do spec): o banco recusa;
 --      no UPDATE de uma comanda do salão, dar a ela o id dlv_.
 --    O que fica igual: o banco grava a comanda do salão com created_by =
 --    'delivery', com e sem garçom (o autor sozinho não é recusado; o QR na
@@ -66,9 +62,10 @@
 --    feito por ele, comandasParaOPedido no app, e o pedir a conta, de outras
 --    rodadas, ainda tratam essa comanda como do delivery pelo autor, resíduo
 --    do spec); a cozinha, o caixa e a gestão mexendo no espelho pelas colunas
---    de sempre (status, observação, status da cozinha, total); tirar
---    quantidade ou item do espelho pela API, que nenhuma tela faz; apagar o
---    espelho.
+--    de sempre (status, observação, status da cozinha, total, a trava de
+--    edição): o ramo do espelho só olha o id, o garçom, o autor e os itens;
+--    regravar a lista como está; as funções do banco mudando a lista
+--    (cancelar_itens_comanda, que roda como dono); apagar o espelho.
 -- 2. login_delivery_reservado, gatilho em users antes de gravar o login. Para
 --    quem grava pelo app, recusa criar ou trocar o login para delivery, sem
 --    diferença de maiúscula e sem contar espaço nenhum. A mesma regra está na
@@ -109,8 +106,8 @@
 -- conta de acesso só depois. Com esta migration antes, o banco recusa o
 -- cadastro. Com o app, em qualquer ordem: o app de antes nunca grava comanda
 -- com id dlv_, nunca manda garçom nem autor ao atualizar uma comanda, nunca
--- mexe nos itens de um espelho de propósito, e o login não muda depois de
--- criado (rodada 297).
+-- mexe nos itens de um espelho de propósito (as telas só listam as comandas do
+-- salão desde a rodada 299), e o login não muda depois de criado (rodada 297).
 --
 -- PARA VOLTAR ATRÁS: DROP TRIGGER pending_delivery_so_pelo_servidor ON
 -- public.pending; DROP TRIGGER users_login_delivery_reservado ON public.users;
@@ -154,84 +151,19 @@ BEGIN
       RAISE EXCEPTION 'A comanda do delivery não ganha garçom nem troca de autor: ela é do pedido feito no cardápio online.'
         USING ERRCODE = 'insufficient_privilege';
     END IF;
-    -- O espelho não ganha item (ajuste da revisão, B-1), em duas conferências.
-    -- 1. Pelo conteúdo: cada linha da lista nova tem de estar na que estava,
-    --    com a mesma quantidade ou menos. A linha é comparada sem o uid (o app
-    --    dá uid à linha que não tem ao regravar a lista) e, quando a quantidade
-    --    é um número, sem ela, para somar as quantidades da mesma linha; a
-    --    quantidade que não é número entra na comparação e a linha conta uma
-    --    vez. A comparação é em jsonb, que compara número pelo valor: o preço
-    --    que o servidor grava 25.90 e o app devolve 25.9 é o mesmo (segundo
-    --    ajuste).
-    IF NEW.items IS DISTINCT FROM OLD.items AND EXISTS (
-      SELECT 1
-        FROM (SELECT t.depois,
-                     CASE WHEN jsonb_typeof(t.e) <> 'object' THEN t.e
-                          WHEN q.n IS NULL THEN t.e - 'uid'
-                          ELSE t.e - 'uid' - 'qty' END AS linha,
-                     coalesce(q.n, 1) AS qtd
-                FROM (SELECT true AS depois, d.e
-                        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(NEW.items) = 'array' THEN NEW.items ELSE '[]'::jsonb END) AS d(e)
-                      UNION ALL
-                      SELECT false, a.e
-                        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(OLD.items) = 'array' THEN OLD.items ELSE '[]'::jsonb END) AS a(e)) AS t,
-                     LATERAL (SELECT CASE WHEN jsonb_typeof(t.e) <> 'object' THEN NULL
-                                          WHEN coalesce(jsonb_typeof(t.e -> 'qty'), 'null') = 'null' THEN 1
-                                          WHEN t.e ->> 'qty' ~ '^[0-9]{1,9}(\.[0-9]{1,6})?$' THEN (t.e ->> 'qty')::numeric
-                                     END AS n) AS q) AS x
-       GROUP BY x.linha
-      HAVING coalesce(sum(x.qtd) FILTER (WHERE NOT x.depois), -1) < sum(x.qtd) FILTER (WHERE x.depois)
-    ) THEN
-      RAISE EXCEPTION 'A comanda do delivery não ganha item: ela leva só o que o cliente pediu no cardápio online.'
-        USING ERRCODE = 'insufficient_privilege';
-    END IF;
-    -- 2. Como a cozinha lê (segundo ajuste): nenhum item da cozinha ganha
-    --    quantidade. A cozinha conhece o item pelo uid, e a linha sem uid pela
-    --    posição, "#n", que passa para a linha nova do mesmo conteúdo (sem uid,
-    --    quantidade e produzivel) quando o app dá uid a ela ou a lista anda
-    --    (cozinha_itens_da_comanda e a troca de cozinha_conferir_rodadas,
-    --    20270311, aqui na mesma leitura, linha a linha; o cancelado é o de
-    --    item_da_comanda_cancelado, 20270209). O que ganha quantidade nessa
-    --    leitura vira rodada nova em Aguardando: trocar o uid, tirar o uid,
-    --    dividir a linha ou trocar a quantidade entre duas linhas iguais não
-    --    acrescentam nada ao conteúdo, mas a cozinha prepara de novo. A conta
-    --    fica dentro do gatilho porque as duas funções da cozinha são fechadas
-    --    para quem grava pelo app.
-    IF NEW.items IS DISTINCT FROM OLD.items AND EXISTS (
-      WITH itens AS (
-        SELECT y.depois, y.ord, y.chave, y.corpo, y.qtd
-          FROM (SELECT l.depois, (l.o - 1)::integer AS ord,
-                       COALESCE(NULLIF(l.e ->> 'uid', ''), '#' || (l.o - 1)) AS chave,
-                       l.e - 'uid' - 'qty' - 'produzivel' AS corpo,
-                       CASE WHEN l.e ->> 'qty' ~ '^[0-9]{1,9}(\.[0-9]+)?$'
-                            THEN trim_scale(round(substring(l.e ->> 'qty' FROM '^[0-9]+(?:\.[0-9]{1,6})?')::numeric, 3))
-                            ELSE 1 END AS qtd
-                  FROM (SELECT true AS depois, d.e, d.o
-                          FROM jsonb_array_elements(CASE WHEN jsonb_typeof(NEW.items) = 'array' THEN NEW.items ELSE '[]'::jsonb END) WITH ORDINALITY AS d(e, o)
-                        UNION ALL
-                        SELECT false, a.e, a.o
-                          FROM jsonb_array_elements(CASE WHEN jsonb_typeof(OLD.items) = 'array' THEN OLD.items ELSE '[]'::jsonb END) WITH ORDINALITY AS a(e, o)) AS l
-                 WHERE jsonb_typeof(l.e) = 'object'
-                   AND COALESCE(l.e -> 'cancelado', 'null'::jsonb) IN ('false'::jsonb, '0'::jsonb, '""'::jsonb, 'null'::jsonb)) AS y
-         WHERE y.qtd > 0
-      ), troca AS (
-        SELECT a.chave AS de, d.chave AS para
-          FROM (SELECT i.chave, i.corpo, row_number() OVER (PARTITION BY i.corpo ORDER BY i.ord) AS vez
-                  FROM itens i
-                 WHERE NOT i.depois AND i.chave LIKE '#%') AS a
-          JOIN (SELECT i.chave, i.corpo, row_number() OVER (PARTITION BY i.corpo ORDER BY i.ord) AS vez
-                  FROM itens i
-                 WHERE i.depois
-                   AND (i.chave LIKE '#%' OR i.chave NOT IN (SELECT o.chave FROM itens o WHERE NOT o.depois))) AS d
-            ON d.corpo = a.corpo AND d.vez = a.vez
-      )
-      SELECT 1
-        FROM (SELECT CASE WHEN i.depois OR i.chave NOT LIKE '#%' THEN i.chave ELSE t.para END AS chave, i.depois, i.qtd
-                FROM itens i
-                LEFT JOIN troca t ON NOT i.depois AND t.de = i.chave) AS k
-       GROUP BY k.chave
-      HAVING coalesce(sum(k.qtd) FILTER (WHERE NOT k.depois), 0) < sum(k.qtd) FILTER (WHERE k.depois)
-    ) THEN
+    -- A lista de itens do espelho não muda pelo app (ajuste da revisão, B-1, e
+    -- terceiro ajuste). Nenhum caminho do app muda essa lista: o salão, o caixa
+    -- e a transferência só listam as comandas do salão (comandasDoSalao), o
+    -- painel do delivery não grava em pending, a cozinha grava a coluna
+    -- status_cozinha e as rodadas (cozinha_mover_rodada), e cancelar é das
+    -- funções do banco, que rodam como dono. As duas voltas que conferiam a
+    -- lista linha a linha deixavam passar o que a cozinha lê como item novo (o
+    -- uid trocado, tirado ou repetido, o uid com cara de posição, a linha
+    -- dividida, a quantidade trocada entre linhas iguais): a cozinha preparava
+    -- de novo, e ninguém cobrava. A comparação é a do jsonb, que compara número
+    -- pelo valor: regravar a lista como está, com o 25.90 que o servidor grava
+    -- escrito 25.9 como o app devolve, passa.
+    IF NEW.items IS DISTINCT FROM OLD.items THEN
       RAISE EXCEPTION 'A comanda do delivery não ganha item: ela leva só o que o cliente pediu no cardápio online.'
         USING ERRCODE = 'insufficient_privilege';
     END IF;
