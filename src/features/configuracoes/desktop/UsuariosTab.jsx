@@ -4,7 +4,9 @@ import { useSessao } from "@/context/AppContext";
 import { sanitizeInput } from "@/utils";
 import { criarAuthUsuario, atualizarSenhaAuth, deletarAuthUsuario } from "@/features/sessao/dados/adminAuth";
 import { senhaCurta, MENSAGEM_SENHA_CURTA } from "@/features/sessao/regras/senha";
-import { loginNoFormato, MENSAGEM_FORMATO_DO_LOGIN, AJUDA_FORMATO_DO_LOGIN } from "@/features/sessao/regras/loginDoFuncionario";
+import {
+  loginNoFormato, MENSAGEM_FORMATO_DO_LOGIN, AJUDA_FORMATO_DO_LOGIN, loginReservado, MENSAGEM_LOGIN_RESERVADO,
+} from "@/features/sessao/regras/loginDoFuncionario";
 import { recusadaPorPermissao } from "@/features/sessao/regras/recusaDePermissao";
 import { mudancaDoProprioCargo } from "@/features/configuracoes/regras/proprioCargo";
 import { getPermissions, PERMISSION_KEYS, PERMISSION_LABELS, PERMISSION_DESCRICOES, mesclarPermissoes, calcularOverride, permissaoFixaDoCargo, ajusteSemPermissaoFixa } from "@/constants/roles";
@@ -98,6 +100,8 @@ export default function UsuariosTab({ sz }) {
     if (modal === "novo") {
       if (!username) { setErro("Informe o usuário."); return; }
       if (!loginNoFormato(username)) { setErro(MENSAGEM_FORMATO_DO_LOGIN); return; }
+      // Rodada 335 (TD092): o login delivery é dos pedidos do delivery.
+      if (loginReservado(username)) { setErro(MENSAGEM_LOGIN_RESERVADO); return; }
       if (users.some(u => u.username === username)) { setErro("Esse nome de usuário já está em uso."); return; }
     }
 

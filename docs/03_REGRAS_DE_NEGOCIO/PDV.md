@@ -95,6 +95,22 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
   gravação da edição não leva o login. Para outro login, cria-se outro usuário. O formato (letras minúsculas, números,
   ponto, hífen e sublinhado) é conferido só no cadastro novo, o mesmo do Console. Quem pede a troca do login pela
   edição recebe o motivo, e nada é gravado.
+- **O login `delivery` é reservado** (rodada 335, TD092). A comanda que o pedido do cardápio online gera leva o autor
+  `delivery`, e a comanda do salão leva o login de quem a abriu. No cadastro novo, a tela recusa esse login antes de
+  gravar, sem diferença de maiúscula e de espaço: "O usuário delivery é reservado para os pedidos do delivery. Escolha
+  outro nome de usuário." A função `manage-user` e o banco (migration 20270513) recusam do mesmo jeito, também a troca
+  do login pela API, e o Console não cria o primeiro administrador com ele. Quem já tinha esse login continua entrando
+  e sendo editado normalmente; a comanda do salão que ele abre não aparece no QR Code da mesa, não recebe o pedido
+  feito pelo QR Code nem aceita o pedido da conta (as três regras reconhecem o delivery pelo autor). Detalhe em
+  `DELIVERY.md`, "Só o servidor cria o espelho".
+- **A comanda do pedido do cardápio online só muda pelo servidor** (rodada 335, TD092, migration 20270513). O espelho
+  do pedido em `pending` (id começando por `dlv_`) não aparece no salão, na Frente de Caixa, na transferência nem no
+  celular, e o banco recusa, para todo login do estabelecimento: criar uma comanda com esse id, pôr garçom nele,
+  trocar o autor ou o id, e mudar a lista de itens dele de qualquer jeito (acrescentar, tirar, trocar uma linha, mexer
+  no uid). Regravar a lista igual passa. Por engano, o pedido do Palm e o lançamento com o nome exato de um espelho
+  ainda o acham pelo nome: o PDV e o celular mostram o erro, e a ponte segura o pedido do Palm e tenta de novo. A
+  cozinha continua avançando o espelho, e cancelar item com a senha da gerência continua pela função do banco.
+  Detalhe em `DELIVERY.md`, "Só o servidor cria o espelho".
 - **A matriz "Permissões por cargo" só se edita depois de lida** (rodada 297). Marcar uma célula grava o cargo
   inteiro; se a leitura da matriz falhou, a tela teria só o padrão de fábrica, e a gravação apagaria o que o
   estabelecimento configurou nas outras células daquele cargo. Por isso Usuários diz que não conseguiu ler e trava

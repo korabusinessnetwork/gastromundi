@@ -1,0 +1,87 @@
+/* A faixa dos pedidos agendados para começar (FaixaDosAgendados.jsx): o aviso da hora
+   de começar, encolhido no X, para quem ouve o agendado pela central (caixa, gerente e
+   administrador, reteste 3 da rodada 298). Até a rodada 335 este arquivo também
+   desenhava o aviso só dos agendados (AvisoDeAgendados), que saiu (TD094).
+   Uma faixa no fluxo da página, antes da tela, que a empurra para baixo.
+   Não é fixa nem flutua, então não cobre nada: por cima dela só passam as janelas
+   abertas e os avisos que somem sozinhos. A tela desconta a altura dela e continua
+   terminando no fim do aparelho, com o cabeçalho e o rodapé à vista. O desconto de toda
+   tela com a altura da janela é cobrado em src/lib/avisoPorCimaDaTelaGuard.test.js.
+   Cor sempre pela variável --gm-* (decisão 023). */
+:root {
+  --faixa-agendados: calc(44px + env(safe-area-inset-top, 0px));
+}
+.aviso-agendados__faixa {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: var(--faixa-agendados);
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top, 0px) 16px 0;
+  border: none;
+  background: var(--gm-accent, #473ca8);
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.aviso-agendados__faixa:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+.aviso-agendados__faixa-icone {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.aviso-agendados__faixa-texto {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* O computador: a casca do app e o menu lateral, que têm a altura da tela. */
+.aviso-agendados__faixa ~ .desktop-layout {
+  height: calc(100dvh - var(--faixa-agendados));
+}
+.aviso-agendados__faixa ~ .desktop-layout .desktop-layout__painel > .sidebar {
+  height: calc(100dvh - var(--faixa-agendados));
+}
+/* As telas de dentro da casca com a altura da janela escrita nelas mesmas. A Frente de
+   Caixa não está aqui porque acompanha a casca (height: 100%). */
+.aviso-agendados__faixa ~ .desktop-layout .sem-acesso {
+  min-height: calc(100vh - var(--faixa-agendados));
+}
+/* A espera da rota protegida (rodada 297 do QA), no meio da área da tela. */
+.aviso-agendados__faixa ~ .desktop-layout .conferindo-acesso {
+  min-height: calc(60vh - var(--faixa-agendados));
+}
+/* O que rola por dentro, na altura que sobra da janela. */
+.aviso-agendados__faixa ~ .desktop-layout .botao-painel__painel {
+  max-height: calc(100vh - 110px - var(--faixa-agendados));
+}
+.aviso-agendados__faixa ~ .desktop-layout .mesas-admin__mapa {
+  max-height: calc(100vh - 280px - var(--faixa-agendados));
+}
+.aviso-agendados__faixa ~ .desktop-layout .layout-comanda__preview-moldura {
+  max-height: max(260px, calc(100vh - 280px - var(--faixa-agendados)));
+}
+/* O celular: a casca, o aviso de sem internet e o aviso de caixa fechado. */
+.aviso-agendados__faixa ~ .mobile-page {
+  height: calc(100dvh - var(--faixa-agendados));
+}
+.aviso-agendados__faixa ~ .mobile-page .mobile-page__offline-pill {
+  top: calc(var(--faixa-agendados) + 10px);
+}
+.aviso-agendados__faixa ~ .guarda {
+  top: var(--faixa-agendados);
+}
+/* O próximo pedido abre o aviso abaixo da faixa que já estava na tela. */
+.aviso-agendados__faixa ~ .aviso-delivery {
+  top: calc(var(--faixa-agendados) + 8px);
+}

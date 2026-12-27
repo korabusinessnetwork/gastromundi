@@ -375,8 +375,58 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
   garçom do Palm, ou `palm-local`). O nome da comanda ("Delivery n", "Retirada n") não
   entra na regra porque é digitado à mão no salão. A regra é pura e não lê nada a mais
   (o vínculo `delivery_pedidos.pending_id`, da 20260904, pediria uma leitura).
-  **Pendência do dono:** reservar o login `delivery` no cadastro de funcionários (tela e
-  função `manage-user`), para o carimbo deixar de coincidir com um login.
+- **Só o servidor cria o espelho e muda a lista de itens dele; o app não troca o garçom, o
+  autor, o id nem a lista de itens** (rodada 335, TD092, migration 20270513; decisão do dono em
+  26/12/2026). Até ali as três marcas valiam para o que o app grava, mas o banco não conferia
+  nenhuma: pela API, qualquer login do estabelecimento gravava uma comanda com as três (a
+  cozinha preparava, e ela sumia do salão e do Fechar Caixa), punha garçom num espelho (ele
+  aparecia no salão para cobrar) ou acrescentava item a um espelho (a cozinha preparava, e
+  ninguém cobrava, porque o pedido do delivery é cobrado pelo valor dele). Agora o gatilho
+  `pending_delivery_so_pelo_servidor` recusa, para quem grava pelo app (o login do
+  estabelecimento e o visitante), pela gravação direta e pelas funções que gravam como quem
+  chama (a `gravar_itens_comanda`): a comanda nova com o id começando por `dlv_` (também
+  pelo reenvio da fila sem internet e pelo "gravar ou trocar" da API); trocar o garçom, o
+  autor ou o id de uma comanda `dlv_`; **qualquer mudança na lista de itens de uma comanda
+  `dlv_`** (acrescentar, tirar, trocar uma linha, mexer no uid, dividir, juntar ou reordenar
+  linhas); e dar o id `dlv_` a uma comanda do salão. A lista é comparada como JSON, em que o
+  número vale pelo valor: regravar a lista igual passa, também com o preço 25.90 que o servidor
+  grava escrito 25.9, como o app devolve. Nas duas primeiras voltas o banco conferia linha a
+  linha o que era acrescentado, e cada volta deixava um jeito de a cozinha ler item novo sem
+  nada acrescentado (o uid trocado, tirado ou repetido, o uid `#1` que colide com a posição de
+  uma linha sem uid, a linha dividida, a quantidade trocada entre duas linhas iguais): a
+  cozinha conhece o item pelo uid, e a linha sem uid pela posição, e preparava de novo. Como
+  nenhum caminho do app muda a lista de um espelho (o salão, o caixa e a transferência só
+  listam as comandas do salão, o painel do delivery não grava em `pending`, a cozinha grava
+  a coluna `status_cozinha` e as rodadas, e cancelar é das funções do banco), a regra passou
+  a ser a lista inteira, que fecha a família de uma vez (terceiro ajuste da revisão). Pela
+  API, tirar quantidade ou item do espelho também é recusado, com a mesma frase, "A comanda
+  do delivery não ganha item: ela leva só o que o cliente pediu no cardápio online.". As
+  funções do servidor continuam gravando o espelho: `criar_pedido_delivery` e
+  `comecar_pedido_agendado`, pela `delivery_lancar_comanda`, também quando o caixa começa o
+  agendado com o login dele, e cancelar item com a senha da gerência pela
+  `cancelar_itens_comanda`, que roda como dono; a cozinha, o caixa e a gestão continuam
+  mexendo no espelho pelas colunas de sempre (situação, preparo pela coluna `status_cozinha` e
+  pela função da cozinha, observação, a trava de edição), porque o gatilho só olha o id, o
+  garçom, o autor e os itens; e cancelar o pedido continua tirando o espelho. **O banco não
+  recusa o autor `delivery` sozinho:** a comanda do salão
+  aberta por quem já tinha esse login é gravada e aparece no salão e no Fechar Caixa, mas o QR
+  Code da mesa não a mostra ao cliente (`comandas_da_mesa`), o pedido feito pelo QR Code não é
+  lançado nela (`comandasParaOPedido`, no app) e pedir a conta por ela é recusado
+  (`registrar_pedido_de_conta`), porque essas três regras, de outras rodadas, reconhecem o
+  delivery só pelo autor (resíduo do spec). Em produção, em 26/12/2026, nenhum usuário tinha
+  esse login (conferido só lendo, na revisão da rodada), e ele passa a ser reservado. Um
+  espelho que já tenha garçom fica como está, e só o servidor o corrige.
+- **O login `delivery` é reservado** (rodada 335, TD092). A tela de usuários não cria
+  funcionário com ele, sem diferença de maiúscula e de espaço, e diz "O usuário delivery é
+  reservado para os pedidos do delivery. Escolha outro nome de usuário."; a função
+  `manage-user` recusa criar a conta de acesso com ele, e o banco (gatilho
+  `users_login_delivery_reservado`) recusa criar o cadastro com ele ou trocar o login de
+  alguém para ele, com a mesma frase. O primeiro administrador de um estabelecimento novo
+  também não nasce com ele: o Console recusa com a mesma frase, embaixo do campo e na função
+  `provisionar-estabelecimento`, e o cadastro pelo site, em que o login sai do primeiro nome
+  do dono depois do pagamento, dá `admin` no lugar. Quem já tinha o login `delivery` antes
+  da regra continua entrando, é editado e pode trocar para outro login, mas não volta para
+  ele.
 - **Desde 20270205 (revisão de 2026-12-18):**
   - Só **caixa, gerente ou admin** confirmam a entrega, e só com o pedido em rota.
   - A **receita** entra no Financeiro pela própria RPC, na mesma transação da
@@ -566,11 +616,12 @@ hora grandes.
   onde o pedido está no grupo Agendados com o botão **Começar o preparo**. Com só o garçom ou a cozinha logados,
   ninguém é avisado, e a chave diz para deixar um aparelho com o login do caixa ou da gerência. O aviso com a lista e
   o Começar o preparo ali mesmo foi feito na rodada 300 para o Caixa que não abria o Delivery; com a regra única,
-  nenhum cargo o recebe (TD094).
+  nenhum cargo o recebia, e ele saiu na rodada 335 (TD094). Quem começa o agendado é exatamente quem lê os pedidos, e
+  um teste por cargo confere que nenhum deles ficou sem o aviso.
 - **O X do aviso encolhe o agendado para uma faixa no alto**, "1 pedido agendado para começar", que empurra a tela
   para baixo e não cobre botão nenhum, nem o aviso de pedido novo, que abre abaixo dela: quem está cobrando termina a
   venda, e um toque na faixa traz o aviso de volta. Com só agendados no aviso, o X diz **Deixar para depois** (no
-  nome e na dica do mouse), como o do aviso só dos agendados; com um pedido de sempre junto, diz "Fechar aviso",
+  nome e na dica do mouse); com um pedido de sempre junto, diz "Fechar aviso",
   fecha o pedido de sempre e encolhe o agendado. Ela fica, também ao trocar de tela, até o pedido começar ou ser
   cancelado, aqui ou em outro aparelho, ou até a pessoa sair. O agendado seguinte que chega à hora abre o aviso de
   novo, e a faixa fica, contando os dois. **Na tela do Delivery a faixa não aparece**, porque o pedido está ali, no
@@ -583,7 +634,7 @@ hora grandes.
   Pedidos na tela.)
 - **O aviso e a faixa seguem a lista do quadro de pedidos**, relida pelo tempo real e pela leitura de segurança de
   sempre. Ela não confere a sessão antes de aceitar a resposta vazia, como o aviso só dos agendados conferia (rodada
-  236): se a sessão caiu, o pedido sai do aviso e da faixa até a próxima leitura boa, junto com o resto do quadro.
+  236; ele saiu na rodada 335): se a sessão caiu, o pedido sai do aviso e da faixa até a próxima leitura boa, junto com o resto do quadro.
 - **A confirmação ao cliente** (Confirmar no WhatsApp, na aba Entrega) vale também aqui. No quadro do computador a
   mensagem abre sozinha ao começar, para quem começar, o caixa também. No celular ela não abre: o recado diz que o
   pedido foi para a cozinha.
@@ -929,8 +980,9 @@ invalidar um id que já tenha vazado antes da correção.
   O **Começar o preparo** do pedido agendado (`comecarPedidoAgendado`) grava o mesmo
   registro, na mesma forma: "Pedido 261225-005: Agendado para Em preparo" (igual na
   retirada, que não muda esses dois nomes), com o nome e o cargo de quem tocou, `de`
-  "agendado" e `para` "em_preparo". O quadro do computador, o celular e o aviso dos
-  agendados passam a pessoa inteira, como o cancelar já fazia (reteste 3 pela tela da
+  "agendado" e `para` "em_preparo". O quadro do computador e o celular passam a pessoa
+  inteira (o aviso só dos agendados também passava, até sair na rodada 335), como o
+  cancelar já fazia (reteste 3 pela tela da
   rodada 298: antes ia só o login, e o Histórico de ações mostrava o código cru, sem
   frase nem cargo). Quando outro aparelho já tinha começado, não há registro novo.
 

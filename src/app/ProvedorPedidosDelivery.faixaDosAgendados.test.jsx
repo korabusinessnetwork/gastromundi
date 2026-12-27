@@ -8,7 +8,8 @@
 // A regra da main (rodada 300, item 19 de specs/agendar-pedido-com-a-loja-fechada.md)
 // é outra: o X encolhe o aviso para uma faixa no alto, que empurra a tela e não
 // cobre nada, um toque nela traz o aviso de volta, e ela fica até o pedido começar
-// ou ser cancelado. A faixa é a mesma do aviso só dos agendados (AvisoDeAgendados).
+// ou ser cancelado. A faixa era também a do aviso só dos agendados, que saiu na
+// rodada 335 (TD094).
 //
 // As permissões são as padrão de cada cargo, e o provedor é o de verdade.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -164,7 +165,7 @@ describe.each([
       expect(aviso()).toBeNull();
       expect(faixa()).toBeInTheDocument();
       // A faixa vem antes da casca, que é quem desconta a altura dela
-      // (AvisoDeAgendados.css): ela empurra a tela, não cobre botão nenhum.
+      // (FaixaDosAgendados.css): ela empurra a tela, não cobre botão nenhum.
       expect(document.querySelector(casca).matches(`.aviso-agendados__faixa ~ ${casca}`)).toBe(true);
       expect(faixa().closest(".aviso-delivery")).toBeNull();
 
@@ -214,7 +215,7 @@ describe.each([
       expect(aviso()).toHaveTextContent("Hora de começar um pedido agendado");
       expect(aviso()).toHaveTextContent("Pedido 270421-002");
       // A tela não anda debaixo do dedo: a faixa continua, contando os dois, e o
-      // aviso abre abaixo dela (AvisoDeAgendados.css), sem cobri-la.
+      // aviso abre abaixo dela (FaixaDosAgendados.css), sem cobri-la.
       expect(faixa("2 pedidos agendados para começar")).toBeInTheDocument();
       expect(document.querySelector(".aviso-delivery").matches(".aviso-agendados__faixa ~ .aviso-delivery")).toBe(true);
 
@@ -296,7 +297,7 @@ describe("o X do pedido de sempre continua só tirando da frente", () => {
 
 // Ajuste da revisão do aviso do agendado (rodada 298): o X do cartão só de agendados
 // já não fecha nada, só encolhe o aviso para a faixa, e dizia "Fechar aviso". O X do
-// aviso só dos agendados da main (AvisoDeAgendados) diz "Deixar para depois".
+// aviso só dos agendados da main dizia "Deixar para depois" (ele saiu na rodada 335).
 describe("o X do aviso diz o que faz", () => {
   const NOVO = { id: 9, numero: "270421-009", status: "recebido", cliente_nome: "Bia", total: 30, created_at: AGORA.toISOString() };
   const chegaONovo = async (pedidos) => {

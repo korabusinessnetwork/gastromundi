@@ -26,6 +26,8 @@ import {
   normalizarUsername,
 } from "../_shared/validacaoProvisionamento.ts";
 
+import { loginReservado, MENSAGEM_LOGIN_RESERVADO } from "../_shared/loginReservado.ts";
+
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
 import { avisarSentry } from "../_shared/sentry.ts";
 
@@ -94,6 +96,12 @@ Deno.serve(async (req) => {
     if (action === "create") {
       if (!username || !password) return json({ error: "username e password obrigatórios." }, 400);
       if (!callerTenantId) return json({ error: "Admin sem tenant definido." }, 400);
+
+      // O login delivery é reservado para os pedidos do delivery (rodada 335,
+      // TD092): a comanda do cardápio online leva esse autor. A tela recusa
+      // antes de gravar, e o banco recusa a troca para ele; aqui, o corpo
+      // montado à mão. Sem diferença de maiúscula e de espaço.
+      if (loginReservado(username)) return json({ error: MENSAGEM_LOGIN_RESERVADO }, 400);
 
       // O username vira e-mail (`uname@ns.local`), e a TELA DE LOGIN remonta
       // esse mesmo e-mail passando o que a pessoa digita por `sanitizeInput`

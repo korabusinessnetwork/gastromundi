@@ -374,19 +374,18 @@ export async function listarPedidosDelivery({ encerradosDesde = null } = {}) {
 }
 
 /**
- * Só os pedidos agendados que ninguém começou, para o aviso do Caixa que não
- * abre o Delivery (AvisoDeAgendados). Nunca lança: erro vira { data: [], error }.
+ * Só os pedidos agendados que ninguém começou, para os dias em que a loja não
+ * abre (useDiasFechados), que dizem quantos já estão marcados para o dia.
+ * Nunca lança: erro vira { data: [], error }.
  *
  * A resposta só vale com a sessão do estabelecimento da tela, e a vazia, com
  * prova (rodada 236): sem sessão, com a de outra loja aberta em outra aba ou com a
- * mensalidade bloqueada, o banco responde sem erro, e o pedido atrasado sumiria
- * calado de quem não tem outro lugar para vê-lo.
+ * mensalidade bloqueada, o banco responde sem erro, e a tela diria que não há
+ * pedido marcado quando não conferiu.
  *
  * @param {string|null|undefined} tenantId o estabelecimento aberto na tela
- * @param {{ vazioSemProva?: boolean }} [opcoes] a tela já não mostra nenhum, e não
- *   há o que perder: poupa a pergunta a mais ao servidor, a cada minuto
  */
-export async function listarPedidosAgendados(tenantId, { vazioSemProva = false } = {}) {
+export async function listarPedidosAgendados(tenantId) {
   const { data, error } = await lerComSessaoConferida(
     () => supabase
       .from("delivery_pedidos")
@@ -394,7 +393,7 @@ export async function listarPedidosAgendados(tenantId, { vazioSemProva = false }
       .eq("status", STATUS_AGENDADO)
       .order("created_at", { ascending: false }),
     tenantId,
-    { cargos: CARGOS_QUE_COMECAM, vazioSemProva },
+    { cargos: CARGOS_QUE_COMECAM },
   );
   // O banco de antes da 20270420 não tem as colunas, nem pedido agendado.
   if (ehColunaInexistente(error)) return { data: [], error: null };
@@ -715,11 +714,15 @@ export function mensagemFalhaNaVenda(error) {
  * salão grava o nome de quem abriu, mas o banco aceita nome vazio no cadastro.
  * O id fecha: o app abre a comanda do salão com crypto.randomUUID, ninguém o
  * digita, e nenhuma gravação do app muda id, garcom ou created_by de uma
- * comanda aberta (COLUNAS_ESCRITA_PENDING). As três marcas valem para o que o
- * app grava: pela API, qualquer login do estabelecimento ainda grava uma linha
- * em `pending` com as três, ou põe garçom num espelho, porque o banco não confere
- * id, garcom nem created_by (TD092, junto do TD040). O nome da comanda
- * ("Delivery <n>", "Retirada <n>") não entra: ele é digitado à mão no salão.
+ * comanda aberta (COLUNAS_ESCRITA_PENDING). Desde a migration 20270513 (rodada
+ * 335, TD092) o banco também confere, para quem grava pelo app (o login do
+ * estabelecimento e o visitante), pela API ou não: recusa a comanda nova com
+ * o id `dlv_`, o garçom, o autor ou o id trocados numa comanda `dlv_`, o id
+ * `dlv_` dado a uma comanda do salão e o item acrescentado a uma comanda
+ * `dlv_`. Só as funções do servidor criam o espelho. O autor `delivery`
+ * sozinho continua livre no banco (a comanda do salão de quem já tinha esse
+ * login, que agora é reservado). O nome da comanda ("Delivery <n>",
+ * "Retirada <n>") não entra: ele é digitado à mão no salão.
  * Pura, sem leitura extra.
  *
  * @param {object} comanda - linha de `pending`

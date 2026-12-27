@@ -14,11 +14,12 @@ const NENHUM = [];
  * app abre, com o som e a notificação do pedido novo, e por isso o atrasado de
  * ontem avisa de novo quando o app abre.
  *
- * Usado pela central de pedidos e pelo aviso de quem não abre o Delivery
- * (AvisoDeAgendados). Nos dois, o X tira da frente os que estão na tela, e o
- * aviso encolhe para a faixa no alto (FaixaDosAgendados), que conta todos os que
- * esperam enquanto houver algum tirado da frente; o que chega depois abre o aviso
- * de novo, e a faixa fica (reteste 3 da rodada 298, regra da rodada 300 da main).
+ * Usado pela central de pedidos (useMontarCentralPedidosDelivery), a única que
+ * avisa o agendado desde a rodada 335: quem começa o agendado é quem lê os
+ * pedidos. O X tira da frente os que estão na tela, e o aviso encolhe para a
+ * faixa no alto (FaixaDosAgendados), que conta todos os que esperam enquanto
+ * houver algum tirado da frente; o que chega depois abre o aviso de novo, e a
+ * faixa fica (reteste 3 da rodada 298, regra da rodada 300 da main).
  *
  * @param {object} p
  * @param {boolean} p.ativo

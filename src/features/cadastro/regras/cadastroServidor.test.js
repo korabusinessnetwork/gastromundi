@@ -120,6 +120,19 @@ describe("usuário de acesso", () => {
   it("monta o e-mail no namespace do estabelecimento", () => {
     expect(emailDeAcesso("maria", "bardoze")).toBe("maria@bardoze.local");
   });
+  // Ajuste da revisão da rodada 335 (resíduo 1): o login delivery é reservado
+  // para os pedidos do delivery. Aqui ninguém digita o login, ele sai do
+  // primeiro nome depois do pagamento: em vez de recusar quem já pagou, vira
+  // admin, como o nome curto.
+  it("vira admin quando o primeiro nome daria o login delivery, reservado", () => {
+    for (const nome of ["Delivery Express", "DELIVERY", "Délivery Souza", "delivery", "  Delívery  "]) {
+      expect(usuarioDoResponsavel(nome)).toBe("admin");
+    }
+  });
+  it("o nome que só lembra o reservado continua sendo o login", () => {
+    expect(usuarioDoResponsavel("Deliveryman Souza")).toBe("deliveryman");
+    expect(usuarioDoResponsavel("Deli Very")).toBe("deli");
+  });
 });
 
 describe("decisão de idempotência", () => {
@@ -160,6 +173,21 @@ describe("avancarCadastro, o fluxo completo com o provedor de teste", () => {
       expect.objectContaining({ username: "maria", role: "admin", email_contato: "maria@bar.com.br" }));
     expect(banco.criarPerfil).toHaveBeenCalledWith({ authId: "auth-1", tenantId: "t-1", nome: "Maria José Souza", usuario: "maria" });
     expect(banco.pagamentos).toHaveLength(1);
+  });
+
+  it("o dono que se chama Delivery nasce com o login admin, e não com o reservado", async () => {
+    const cadastro = await cadastroComCobranca();
+    cadastro.responsavel_nome = "Delivery da Silva";
+    const banco = bancoEmMemoria(cadastro);
+    const auth = authDuble();
+
+    const r = await avancarCadastro(cadastro, { provedor: provedorDeTeste, banco, auth });
+
+    expect(r).toEqual({ situacao: "pronto", endereco: "bardoze", usuario: "admin" });
+    expect(auth.moverCredencial).toHaveBeenCalledWith("auth-1", "admin@bardoze.local",
+      expect.objectContaining({ username: "admin", role: "admin" }));
+    expect(banco.criarPerfil).toHaveBeenCalledWith({ authId: "auth-1", tenantId: "t-1", nome: "Delivery da Silva", usuario: "admin" });
+    expect(banco.concluir).toHaveBeenCalledWith(cadastro.id, "admin");
   });
 
   it("o mesmo pagamento chamado de novo não cria um segundo estabelecimento", async () => {
