@@ -13,7 +13,7 @@
 //  3. Que produto de cardápio não nasça sem preço nem sem categoria —
 //     prevenir vale mais que avisar depois (princípio nº 1).
 //  4. Que uma falha no meio do lote não desfaça o que já deu certo.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -23,11 +23,14 @@ vi.mock("@/context/AppContext", async () => {
 });
 
 // Rodada 336: a tela pergunta à camada de dados se a chave da tentativa foi ao banco
-// (o banco antes da migration 20270514 não tem a coluna, e o cadastro vai sem ela).
-const banco = vi.hoisted(() => ({ chaveVai: true }));
+// (o banco antes da migration 20270514 não tem a coluna, e o cadastro vai sem ela). E,
+// desde o ajuste da revisão, lê pela chave o produto que a lista relida não tem
+// (`lerPelaChave`; por padrão, nenhum).
+const banco = vi.hoisted(() => ({ chaveVai: true, lerPelaChave: null }));
 vi.mock("@/features/cardapio/dados/produtos", async (original) => ({
   ...(await original()),
   chaveDoCadastroVaiAoBanco: () => banco.chaveVai,
+  buscarProdutosPelaChave: (...args) => banco.lerPelaChave(...args),
 }));
 
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
@@ -61,6 +64,7 @@ const botaoCriar = () => screen.getByRole("button", { name: /^Cadastrar/ });
 beforeEach(() => {
   vi.clearAllMocks();
   banco.chaveVai = true;
+  banco.lerPelaChave = vi.fn(async () => ({ data: [], error: null }));
 });
 
 describe("NovosProdutosInline — o caminho feliz", () => {
@@ -95,6 +99,28 @@ describe("NovosProdutosInline — o caminho feliz", () => {
     await userEvent.type(nomes()[0], "{Enter}");
 
     expect(nomes()).toHaveLength(2);
+  });
+});
+
+// Ajuste da revisão de segurança da rodada 336 (A-2): cada linha nasce com a chave da
+// tentativa, e ela vinha de crypto.randomUUID, que só existe em contexto seguro. No PDV
+// aberto pelo IP da rede local, o painel quebrava ao abrir.
+describe("NovosProdutosInline, sem crypto.randomUUID (o PDV aberto pelo IP da rede local)", () => {
+  const verdadeiro = globalThis.crypto;
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("o painel abre e cadastra, com a chave da linha feita por getRandomValues", async () => {
+    const getRandomValues = vi.fn((bytes) => verdadeiro.getRandomValues(bytes));
+    vi.stubGlobal("crypto", { getRandomValues });
+    montar();
+
+    await userEvent.type(precos()[0], "12");
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(addProduct).toHaveBeenCalledTimes(1));
+    expect(addProduct.mock.calls[0][0].chave_do_cadastro).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(getRandomValues).toHaveBeenCalled();
+    expect(criados).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1375,6 +1401,71 @@ describe("NovosProdutosInline, o cadastro sem resposta achado pela chave (rodada
     await semResposta();
     await tirarLinha();
     await userEvent.type(nomes()[0], "Maionese verde");
+
+    await userEvent.click(botaoCriar());
+
+    expect(await screen.findByText(/^Ainda sem internet\. Sem internet, não deu para saber se o cadastro foi gravado\./)).toBeInTheDocument();
+    expect(addProduct).toHaveBeenCalledTimes(1);
+    expect(criados).not.toHaveBeenCalled();
+  });
+
+  // Ajuste da revisão da rodada 336 (ponto 3): a lista relida não pagina (o PostgREST
+  // corta em 1000 linhas), e numa loja com mais produtos o da tentativa, o mais novo,
+  // fica fora dela. A chave repetida nunca era achada, e o Cadastrar mandava a mesma
+  // chave de novo, sem fim. A lista que os testes abaixo releem é a "cortada": só o
+  // PICANTE, sem o da tentativa.
+  it("na loja com mais de 1000 produtos, a chave repetida acha o produto lendo pela chave, e o ciclo termina no grupo", async () => {
+    montarComChave(
+      [{ lista: () => [PICANTE] }, { lista: () => [PICANTE] }, { lista: () => [PICANTE] }, { lista: () => [PICANTE] }],
+      { nomeInicial: "Coca lata", respostas: [SEM_INTERNET, JA_GRAVADO, JA_GRAVADO] },
+    );
+    // O banco termina de gravar a tentativa só depois do segundo Cadastrar começar.
+    banco.lerPelaChave
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockImplementation(async (chaves) => ({ data: chaves.includes(chave(0)) ? [daTentativa({ id: 1500 })] : [], error: null }));
+    await userEvent.type(precos()[0], "8");
+    await semResposta();
+
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual([1500]);
+    expect(addProduct).toHaveBeenCalledTimes(2);
+    expect(chave(1)).toBe(chave(0));
+    expect(banco.lerPelaChave).toHaveBeenLastCalledWith([chave(0)]);
+    expect(screen.queryByText(/Não deu para cadastrar/)).toBeNull();
+    await waitFor(() => expect(cancelou).toHaveBeenCalledTimes(1));
+  });
+
+  it("na loja com mais de 1000 produtos, o achado pela chave fora da lista, com a linha mudada, entra no grupo no Cadastrar com a mudança, sem cadastrar de novo", async () => {
+    montarComChave([{ error: SEM_INTERNET }, { lista: () => [PICANTE] }], { nomeInicial: "Coca lata" });
+    banco.lerPelaChave.mockImplementation(async (chaves) => ({
+      data: chaves.includes(chave(0)) ? [daTentativa({ id: 1500 })] : [], error: null,
+    }));
+    await userEvent.type(precos()[0], "8");
+    await semResposta();
+    // A pessoa corrige o preço antes de a internet voltar.
+    await userEvent.clear(precos()[0]);
+    await userEvent.type(precos()[0], "9");
+    window.dispatchEvent(new Event("online"));
+    expect(await screen.findByText(/já foi gravado: toque em Cadastrar para ele entrar no grupo como está na linha/)).toBeInTheDocument();
+    expect(criados).not.toHaveBeenCalled();
+
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(updateProduct).toHaveBeenCalledWith(1500, { price: 9 });
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual([1500]);
+    expect(addProduct).toHaveBeenCalledTimes(1);
+    expect(cancelou).toHaveBeenCalledTimes(1);
+  });
+
+  it("a leitura pela chave que falha no Cadastrar segura a linha da tentativa, como a releitura que falha: nada é cadastrado", async () => {
+    montarComChave([{ lista: () => [PICANTE] }, { lista: () => [PICANTE] }], { nomeInicial: "Coca lata" });
+    await userEvent.type(precos()[0], "8");
+    await semResposta();
+    banco.lerPelaChave.mockResolvedValue({ data: null, error: SEM_INTERNET });
 
     await userEvent.click(botaoCriar());
 

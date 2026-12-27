@@ -127,7 +127,9 @@ export default function ModalProduto({
   // outro aparelho não é mais tomado, nem tem a camada do delivery regravada. Sem a
   // coluna no banco (antes da migration 20270514), a procura recua para o nome.
   const cadastroSemResposta = useRef(null);
-  const [chaveDoCadastro] = useState(novaChaveDoCadastro);
+  // Ajuste da revisão de segurança da rodada 336 (A-2): só a janela de produto novo
+  // cadastra, e só ela gera a chave.
+  const [chaveDoCadastro] = useState(() => (modo === "novo" ? novaChaveDoCadastro() : null));
   const { reler } = useRelerProdutos(products, recarregarProdutos);
   // O Salvar que falhou pode ter gravado alguma coisa (o cadastro sem resposta,
   // o produto sem a camada do delivery): fechar a janela relê a lista.
@@ -237,7 +239,9 @@ export default function ModalProduto({
       if (novo && !produtoCriado.current && cadastroSemResposta.current) {
         // O cadastro anterior ficou sem resposta: a lista relida diz se ele foi
         // gravado. Sem ela, não dá para saber, e o cadastro não é chamado de novo.
-        const { error: erroDaReleitura, produtos } = await reler();
+        // Ajuste da revisão da rodada 336: o produto da chave que a lista relida não
+        // traz (a loja com mais de 1000 produtos) é lido direto, pela chave.
+        const { error: erroDaReleitura, produtos } = await reler([cadastroSemResposta.current]);
         if (erroDaReleitura) return falhou(erroDaReleitura, "conferir");
         const tentativa = cadastroSemResposta.current;
         cadastroSemResposta.current = null;

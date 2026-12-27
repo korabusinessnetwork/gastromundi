@@ -11,7 +11,7 @@ import { chaveDoCadastroVaiAoBanco } from "@/features/cardapio/dados/produtos";
 import {
   arredondarPreco, centavosDoPreco, fraseDoPrecoGrandeDemais, precoGrandeDemais,
 } from "@/features/cardapio/regras/arredondarPreco";
-import { useRelerProdutos } from "@/features/cardapio/hooks/useRelerProdutos";
+import { completarPelaChave, useRelerProdutos } from "@/features/cardapio/hooks/useRelerProdutos";
 import { isErroDeRede } from "@/lib/offline/rede";
 import { LuPlus, LuX, LuCircleAlert } from "react-icons/lu";
 import "@/styles/chave.css";
@@ -285,9 +285,14 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
     if (!montado.current) return;
     setConferencia(null);
     if (ocupado.current || !candidatosAgora.current.some((c) => !c.produto)) return;
-    const produtos = await esperarDesenho();
+    const relida = await esperarDesenho();
     if (!montado.current || ocupado.current) return;
-    const depois = acharOsGravados(candidatosAgora.current, produtos, entregues.current);
+    // Ajuste da revisão da rodada 336 (ponto 3): o da tentativa que a lista relida não
+    // traz (a loja com mais de 1000 produtos) é lido pela chave. Sem a leitura, a
+    // procura fica com a lista relida, e o Cadastrar confere de novo.
+    const { produtos: completa } = await completarPelaChave(relida, candidatosAgora.current.filter((c) => !c.produto));
+    if (!montado.current || ocupado.current) return;
+    const depois = acharOsGravados(candidatosAgora.current, completa ?? relida, entregues.current);
     const { linhas: linhasAgora, opcoes: opcoesAgora, onCriados: entregar, onCancelar: fechar } = atuais.current;
     const linhaDe = casarComAsLinhas(depois, linhasAgora);
     const entram = [];
@@ -329,7 +334,10 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
     // O que a tentativa anterior pode ter gravado sem resposta é conferido na lista
     // relida antes de cadastrar (ajuste 3 da integração).
     if (lembrados.some((c) => !c.produto)) {
-      const { error: erroDaReleitura, produtos } = await reler();
+      // Ajuste da revisão da rodada 336 (ponto 3): a lista relida leva também o produto
+      // de cada chave que ela não traz (a loja com mais de 1000 produtos), lido pela
+      // chave; a leitura que falha conta como a releitura que falha.
+      const { error: erroDaReleitura, produtos } = await reler(lembrados);
       if (erroDaReleitura) {
         // Sem a lista relida não dá para saber se a tentativa anterior gravou: a linha
         // dela (a da tentativa, ou uma com o mesmo nome) não é cadastrada, e a frase diz
@@ -351,14 +359,24 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
         naoAchados = conferidos.filter((c) => !c.produto);
         lembrados = conferidos.filter((c) => c.produto);
       }
+    } else if (lembrados.length > 0) {
+      // Todos já achados, e a lista não é relida. O achado pela chave que não está na
+      // lista (a loja com mais de 1000 produtos) é lido de novo pela chave (ponto 3
+      // do ajuste da revisão da rodada 336); sem a leitura, segue a lista de agora.
+      const { error: erroDaLeitura, produtos } = await completarPelaChave(lista, lembrados);
+      if (!erroDaLeitura) lista = produtos;
     }
-    // O produto achado como está na lista agora; o que saiu dela (excluído por
-    // alguém) não existe mais, e a linha dele é cadastrada. O sem produto (a releitura
-    // falhou, e ele não tem linha com nome) fica como está.
+    // O produto achado como está na lista agora; o que saiu dela (excluído neste
+    // aparelho) não existe mais, e a linha dele é cadastrada, com a chave da tentativa
+    // dele quando ele tem: se ele ainda existe (a leitura pela chave falhou), o banco
+    // recusa a repetida. O sem produto (a releitura falhou, e ele não tem linha com
+    // nome) fica como está.
     lembrados = lembrados.flatMap((c) => {
       if (!c.produto) return [c];
       const atual = lista.find((p) => String(p.id) === String(c.produto.id));
-      return atual ? [{ ...c, produto: atual }] : [];
+      if (atual) return [{ ...c, produto: atual }];
+      if (c.chaveDoCadastro) naoAchados.push(c);
+      return [];
     });
     setFalha(null);
 

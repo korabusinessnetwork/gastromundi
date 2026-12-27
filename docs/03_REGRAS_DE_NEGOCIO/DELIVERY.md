@@ -996,9 +996,16 @@ invalidar um id que já tenha vazado antes da correção.
     termina de gravar a tentativa depois da releitura, o Salvar seguinte manda a mesma
     chave, o banco recusa a repetida, e a frase diz "O cadastro deste produto já tinha
     sido gravado. Toque em Salvar de novo: o Salvar termina o mesmo produto, sem
-    repetir."; o toque seguinte o acha pela chave. Sem a coluna no banco (antes da
-    migration), o cadastro vai sem a chave e a procura é a de antes, pelo nome
-    (`specs/produto-cadastrado-sem-resposta-pelo-id.md`). Sem a lista relida, o Salvar não cadastra
+    repetir."; o toque seguinte o acha pela chave. A lista relida não traz mais de 1000
+    produtos: o da tentativa que ficou fora dela é lido direto no banco, pela chave
+    (ajuste da revisão da rodada 336; antes, na loja com mais produtos, a frase da chave
+    repetida voltava a cada Salvar). A janela só gera a chave quando é de produto novo,
+    e a gera também no PDV aberto pelo endereço da rede local, onde o navegador não tem
+    `crypto.randomUUID` (antes, ali, a janela quebrava ao abrir). Sem a coluna no banco
+    (antes da migration), o cadastro vai sem a chave e a procura é a de antes, pelo
+    nome, só entre os produtos sem chave
+    (`specs/produto-cadastrado-sem-resposta-pelo-id.md`). Sem a lista relida, ou sem a
+    leitura pela chave, o Salvar não cadastra
     nada: sem internet, a frase é a de baixo; com a releitura recusada, "Não deu para
     conferir se o cadastro foi gravado." e a frase da recusa (do acesso ou da
     mensalidade); com outra falha, "Toque em Salvar de novo: se ele já foi gravado, o

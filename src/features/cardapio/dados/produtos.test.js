@@ -12,7 +12,7 @@
 //  4. sem chave, o cadastro é o de sempre, uma gravação só.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const banco = vi.hoisted(() => ({ respostas: [], inserts: [] }));
+const banco = vi.hoisted(() => ({ respostas: [], inserts: [], leituras: [] }));
 
 vi.mock("@/lib/supabase", () => ({
   supabase: {
@@ -23,6 +23,12 @@ vi.mock("@/lib/supabase", () => ({
         const fim = { single: () => Promise.resolve(resposta) };
         return { select: () => fim };
       },
+      select: (colunas) => ({
+        in: (coluna, valores) => {
+          banco.leituras.push({ tabela, colunas, coluna, valores });
+          return Promise.resolve(banco.respostas.shift() ?? { data: [], error: null });
+        },
+      }),
     }),
   },
 }));
@@ -34,13 +40,15 @@ const PRODUTO = { name: "Coca lata", price: 8, category: "Bebidas", active: true
 
 let criarProduto;
 let chaveDoCadastroVaiAoBanco;
+let buscarProdutosPelaChave;
 
 beforeEach(async () => {
   banco.respostas = [];
   banco.inserts = [];
+  banco.leituras = [];
   // O "banco sem a coluna" fica lembrado no módulo, por aba: cada teste começa numa aba nova.
   vi.resetModules();
-  ({ criarProduto, chaveDoCadastroVaiAoBanco } = await import("./produtos"));
+  ({ criarProduto, chaveDoCadastroVaiAoBanco, buscarProdutosPelaChave } = await import("./produtos"));
 });
 
 describe("criarProduto com a chave do cadastro (rodada 336)", () => {
@@ -100,6 +108,45 @@ describe("criarProduto com a chave do cadastro (rodada 336)", () => {
     expect(chaveDoCadastroVaiAoBanco()).toBe(true);
   });
 
+  // Ajuste da revisão de segurança da rodada 336 (A-1): a segunda gravação espera a
+  // primeira, e quem pediu pode ter saído nesse meio tempo. Com outra pessoa nesta aba,
+  // ela iria com o login dela, para o estabelecimento dela.
+  it.each([
+    ["PGRST204", SEM_COLUNA_POSTGREST],
+    ["42703", SEM_COLUNA_POSTGRES],
+  ])("sem a coluna (%s) e com a sessão mudada depois da recusa, não manda de novo: volta a sessão que mudou", async (_codigo, recusa) => {
+    banco.respostas.push({ data: null, error: recusa });
+    let perguntas = 0;
+    const aindaPode = () => { perguntas += 1; return false; };
+
+    const { data, error } = await criarProduto({ ...PRODUTO, chave_do_cadastro: K }, { aindaPode });
+
+    expect(data).toBeNull();
+    expect(error).toEqual({
+      code: "sessao_mudou",
+      message: "O produto não foi cadastrado, porque a sessão mudou. Entre de novo e tente outra vez.",
+    });
+    expect(banco.inserts).toHaveLength(1);
+    expect(perguntas).toBe(1);
+    // O banco continua sem a coluna: o próximo cadastro desta aba já vai sem a chave.
+    expect(chaveDoCadastroVaiAoBanco()).toBe(false);
+  });
+
+  it("quem pediu continua aqui: a pergunta vem depois da recusa, e o cadastro vai de novo sem a chave", async () => {
+    banco.respostas.push({ data: null, error: SEM_COLUNA_POSTGREST });
+    const aindaPode = vi.fn(() => {
+      // Perguntado só depois da primeira gravação, na hora de mandar a segunda.
+      expect(banco.inserts).toHaveLength(1);
+      return true;
+    });
+
+    const { error } = await criarProduto({ ...PRODUTO, chave_do_cadastro: K }, { aindaPode });
+
+    expect(error).toBeNull();
+    expect(aindaPode).toHaveBeenCalledTimes(1);
+    expect(banco.inserts.map((i) => i.campos)).toEqual([{ ...PRODUTO, chave_do_cadastro: K }, PRODUTO]);
+  });
+
   it("sem chave, o cadastro é o de sempre: uma gravação, e a recusa da coluna não manda de novo", async () => {
     banco.respostas.push({ data: null, error: SEM_COLUNA_POSTGREST });
 
@@ -107,5 +154,37 @@ describe("criarProduto com a chave do cadastro (rodada 336)", () => {
 
     expect(error).toBe(SEM_COLUNA_POSTGREST);
     expect(banco.inserts.map((i) => i.campos)).toEqual([PRODUTO]);
+  });
+});
+
+// Ajuste da revisão da rodada 336 (ponto 3): a lista de produtos não pagina, e o produto
+// da tentativa numa loja com mais de 1000 produtos fica fora dela. A procura lê pela
+// chave, direto, só as colunas que ela usa; a RLS de products devolve só os do
+// estabelecimento de quem lê.
+describe("buscarProdutosPelaChave (ajuste da revisão da rodada 336)", () => {
+  it("lê em products só os da chave pedida, com as colunas que a procura usa, e não select *", async () => {
+    const lido = { id: 1500, name: "Coca lata", price: 8, category: "Bebidas", produzivel: false, chave_do_cadastro: K };
+    banco.respostas.push({ data: [lido], error: null });
+
+    const { data, error } = await buscarProdutosPelaChave([K]);
+
+    expect(error).toBeNull();
+    expect(data).toEqual([lido]);
+    expect(banco.leituras).toEqual([{
+      tabela: "products",
+      colunas: "id, name, price, category, produzivel, chave_do_cadastro",
+      coluna: "chave_do_cadastro",
+      valores: [K],
+    }]);
+  });
+
+  it("a falha volta como veio, para quem procura tratar como a releitura que falha", async () => {
+    const SEM_INTERNET = { message: "TypeError: Failed to fetch" };
+    banco.respostas.push({ data: null, error: SEM_INTERNET });
+
+    const { data, error } = await buscarProdutosPelaChave([K]);
+
+    expect(data).toBeNull();
+    expect(error).toBe(SEM_INTERNET);
   });
 });

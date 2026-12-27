@@ -31,6 +31,12 @@
 \set K2 '''20400000-0000-4000-8000-000000000002'''
 \set K3 '''20400000-0000-4000-8000-000000000003'''
 
+-- O bloco 3 grava como o servidor (service_role). Como nos cenários 112 e 113, o
+-- próprio cenário dá o acesso ao esquema teste: rodado sozinho, sem os cenários
+-- de antes, parava no bloco 3 com "permission denied for schema teste" (ajuste da
+-- revisão da rodada 336).
+GRANT USAGE ON SCHEMA teste TO service_role;
+
 -- Executa como quem chama e devolve 'SQLSTATE mensagem' da recusa, ou NULL.
 CREATE OR REPLACE FUNCTION teste.recusa204(p_sql text) RETURNS text LANGUAGE plpgsql AS $$
 BEGIN
@@ -80,7 +86,7 @@ CREATE OR REPLACE FUNCTION teste.cadastro204(p_nome text, p_chave uuid) RETURNS 
     ELSE format($q$INSERT INTO public.products (id, name, price, category, active, chave_do_cadastro) VALUES (999204, %L, 12.5, 'Lanches 204', true, %L)$q$, p_nome, p_chave)
   END;
 $$;
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA teste TO anon, authenticated;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA teste TO anon, authenticated, service_role;
 
 -- ── 1. A coluna, o índice e a RLS ────────────────────────────────
 SELECT teste.conferir(

@@ -39,13 +39,19 @@
 // janela do produto do Delivery (ModalProduto).
 
 import { centavosDoPreco } from "./arredondarPreco";
+import { novoUuid } from "@/lib/uuid";
 
 /** A coluna de products que guarda a chave da tentativa (migration 20270514). */
 export const CHAVE_DO_CADASTRO = "chave_do_cadastro";
 
-/** A chave de uma tentativa de cadastro nova. */
+/**
+ * A chave de uma tentativa de cadastro nova, um uuid v4. Com a reserva de
+ * `crypto.getRandomValues` (ajuste da revisão de segurança da rodada 336, A-2): a
+ * chave nasce no desenho da tela, e `crypto.randomUUID` não existe no PDV aberto pelo
+ * IP da rede local, que não é contexto seguro.
+ */
 export function novaChaveDoCadastro() {
-  return crypto.randomUUID();
+  return novoUuid();
 }
 
 const textoDoErro = (erro) => [erro?.message, erro?.details].filter((t) => typeof t === "string").join(" ");
@@ -86,6 +92,44 @@ export function idsDosProdutos(produtos) {
   return new Set((produtos ?? []).map((p) => String(p?.id)));
 }
 
+/**
+ * As chaves que a procura precisa ler direto no banco (ajuste da revisão da rodada 336,
+ * ponto 3): a lista relida não pagina (o PostgREST corta em 1000 linhas), e numa loja
+ * com mais produtos o da tentativa, o mais novo, fica de fora dela. Só quando a procura
+ * é pela chave (a lista traz a coluna): a do candidato sem produto que a lista não tem,
+ * e a do já achado cujo produto não está na lista. Pura.
+ *
+ * @param {Array<object>|null|undefined} produtos - a lista relida
+ * @param {Array<{ chaveDoCadastro?: string|null, produto?: { id: string|number }|null }>} candidatos
+ * @returns {string[]}
+ */
+export function chavesForaDaLista(produtos, candidatos) {
+  if (!listaComAChave(produtos)) return [];
+  const naLista = new Set(produtos.map((p) => p?.[CHAVE_DO_CADASTRO]).filter(Boolean));
+  const ids = idsDosProdutos(produtos);
+  const faltam = new Set();
+  for (const c of candidatos ?? []) {
+    const chave = c?.chaveDoCadastro;
+    if (!chave) continue;
+    if (c.produto ? !ids.has(String(c.produto.id)) : !naLista.has(chave)) faltam.add(chave);
+  }
+  return [...faltam];
+}
+
+/**
+ * A lista relida com os produtos lidos pela chave que ela não tinha (ponto 3 do
+ * ajuste da revisão da rodada 336). Pura.
+ *
+ * @param {Array<object>} produtos
+ * @param {Array<object>|null|undefined} lidos
+ * @returns {Array<object>}
+ */
+export function comOsLidosPelaChave(produtos, lidos) {
+  const ids = idsDosProdutos(produtos);
+  const novos = (lidos ?? []).filter((p) => p != null && !ids.has(String(p.id)));
+  return novos.length > 0 ? [...produtos, ...novos] : produtos;
+}
+
 const comparavel = (texto) => String(texto ?? "").trim().toLocaleLowerCase("pt-BR");
 
 /**
@@ -93,7 +137,8 @@ const comparavel = (texto) => String(texto ?? "").trim().toLocaleLowerCase("pt-B
  * (`pendente.chaveDoCadastro`) e a lista relida trazendo a coluna, é o produto com a
  * mesma chave, e só ele (rodada 336): o nome, a categoria, o preço e a lista de antes
  * não decidem nada. Sem uma das duas, a procura de antes: um que não
- * estava na lista antes da tentativa, com o mesmo nome e a mesma categoria. Cada
+ * estava na lista antes da tentativa, com o mesmo nome e a mesma categoria, e sem
+ * chave (o que tem chave não é de uma tentativa que foi sem ela). Cada
  * produto achado serve a um cadastro só (duas linhas com o mesmo nome não ficam
  * com o mesmo produto), e o que outro cadastro já tomou (`tomados`) não serve. Com
  * o preço tentado, o preço também tem de ser o mesmo, em centavos como o banco
@@ -130,11 +175,15 @@ export function conferirCadastrosSemResposta({ idsAntes, tomados, produtos, pend
     const nome = comparavel(pendente?.nome);
     const categoria = pendente?.categoria == null ? null : comparavel(pendente.categoria);
     const preco = pendente?.preco == null ? null : centavosDoPreco(pendente.preco);
+    // O produto que tem chave não foi gravado por esta tentativa, que foi sem a chave
+    // (ajuste da revisão da rodada 336): a coluna dele estaria nula. Sem a coluna na
+    // lista, a propriedade não existe, e nenhum é excluído.
     const produto = nome
       ? (produtos ?? []).find((p) => {
         const id = String(p?.id);
         return !antes.has(id)
           && !usados.has(id)
+          && p?.[CHAVE_DO_CADASTRO] == null
           && comparavel(p?.name) === nome
           && (categoria === null || comparavel(p?.category) === categoria)
           && (preco === null || centavosDoPreco(p?.price) === preco);

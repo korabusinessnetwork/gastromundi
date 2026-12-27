@@ -555,9 +555,13 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   o produto sem resposta é achado pela chave, e não pelo nome: o produto igual cadastrado por outro aparelho no mesmo
   intervalo não entra no grupo no lugar dele. A linha cujo produto a lista relida não tem é cadastrada de novo com a
   mesma chave; se o banco terminou de gravar a primeira tentativa depois da releitura, ele recusa a repetida, e a
-  releitura seguinte acha o produto pela chave e o põe no grupo, sem cadastrar outro. Sem a coluna no banco (antes da
-  migration), o cadastro vai sem a chave, e a procura é a pelo nome descrita aqui
-  (`specs/produto-cadastrado-sem-resposta-pelo-id.md`). Essa conferência vale também para o que entra como
+  releitura seguinte acha o produto pela chave e o põe no grupo, sem cadastrar outro. A lista relida não traz mais de
+  1000 produtos: o da tentativa que ficou fora dela é lido direto no banco, pela chave (ajuste da revisão da rodada
+  336; antes, na loja com mais produtos, a chave repetida nunca era achada e o "Cadastrar" repetia a recusa sem fim);
+  a leitura pela chave que falha conta como a releitura que falha. A chave nasce também no PDV aberto pelo endereço da
+  rede local, onde o navegador não tem `crypto.randomUUID` (antes, ali, o painel quebrava ao abrir).
+  Sem a coluna no banco (antes da migration), o cadastro vai sem a chave, e a procura é a pelo nome descrita aqui, só
+  entre os produtos sem chave (`specs/produto-cadastrado-sem-resposta-pelo-id.md`). Essa conferência vale também para o que entra como
   Insumo ("Vender também avulso" desligado), que a busca do grupo não mostra. O preço vale só para o produto de
   cardápio (o Insumo não tem preço de venda, e o que ficou no campo escondido não conta): ele vai para o banco com duas
   casas, arredondado como o banco grava (meio para longe do zero: 1,005 vira 1,01), e é esse o preço tentado; o preço
@@ -572,8 +576,8 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   cadastrar de novo."; no Insumo, "Não cancele antes: o que entra como Insumo não aparece na busca do grupo, só no
   Cadastro de Produtos." O "Cadastrar" seguinte relê a lista antes de cadastrar, e sem ela não cadastra nada enquanto o
   painel tiver a linha da tentativa (ou uma escrita de novo com o mesmo nome); desde a rodada 336, o produto cuja linha
-  foi tirada não segura as outras linhas nem aparece na frase, e é esquecido quando o painel fecha, como no Cancelar:
-  internet, a frase começa com "Ainda sem internet."; com a releitura recusada, diz "Não deu para conferir se o
+  foi tirada não segura as outras linhas nem aparece na frase, e é esquecido quando o painel fecha, como no Cancelar.
+  Sem internet, a frase começa com "Ainda sem internet."; com a releitura recusada, diz "Não deu para conferir se o
   cadastro foi gravado." e a frase da recusa (do acesso ou da mensalidade); com outra falha, "Toque em Cadastrar de
   novo." O que a pessoa fez com a linha entre as tentativas vale (segundo ajuste da revisão da rodada 300): o nome
   corrigido (ou o preço mudado) é gravado no produto achado antes de ele entrar no grupo, sem um segundo cadastro, e

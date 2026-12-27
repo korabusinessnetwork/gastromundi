@@ -14,7 +14,7 @@
 // foto que falhou passam a ser a base do Salvar seguinte; o produto de outro
 // preço não é tomado pelo cadastro sem resposta; a adoção fica no registro de
 // auditoria; e a releitura recusada não manda esperar a internet.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useState } from "react";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 
@@ -50,6 +50,7 @@ vi.mock("@/features/delivery/dados/admin", async (original) => ({
   desvincularGrupoProduto: dados.desvincularGrupoProduto,
 }));
 
+import { supabase } from "@/lib/supabase";
 import AbaCardapio from "./AbaCardapio";
 import ModalProduto from "./ModalProduto";
 import { ACESSO_PODE_TER_MUDADO, ACESSO_MUDOU_SAIA_E_ENTRE } from "@/features/cardapio/regras/recusaDeAcesso";
@@ -458,6 +459,113 @@ describe("ModalProduto do Delivery, o cadastro sem resposta achado pela chave (r
     expect(props.updateProduct).not.toHaveBeenCalled();
     expect(dados.salvarProdutoDelivery).toHaveBeenCalledTimes(1);
     expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 88 }));
+  });
+
+  // Ajuste da revisão da rodada 336 (ponto 3): a lista relida não pagina (o PostgREST
+  // corta em 1000 linhas). Numa loja com mais produtos, o da tentativa ficava fora dela:
+  // cada Salvar mandava a mesma chave, o banco a recusava, e a frase "já tinha sido
+  // gravado" voltava sem fim. O Salvar lê pela chave, direto no banco, o que a lista
+  // não tem.
+  describe("na loja com mais de 1000 produtos (a lista relida não traz o da tentativa)", () => {
+    const ANTIGO = { id: 1, name: "X-SALADA", price: 30, category: "Lanches", chave_do_cadastro: null };
+    afterEach(() => supabase.reset());
+
+    it("depois da chave repetida, o Salvar acha o produto lendo pela chave e termina o mesmo produto, sem cadastrar de novo", async () => {
+      const leituras = [{ lista: () => [ANTIGO] }, { lista: () => [ANTIGO] }];
+      abrirNovoComCatalogo(leituras);
+      props.addProduct
+        .mockResolvedValueOnce({ data: null, error: SEM_REDE })
+        .mockResolvedValueOnce({ data: null, error: JA_GRAVADO });
+      await salvar();
+      await salvar();
+      expect(screen.getByText("O cadastro deste produto já tinha sido gravado. Toque em Salvar de novo: o Salvar termina o mesmo produto, sem repetir.")).toBeInTheDocument();
+      supabase.setTableHandler("products", ({ method }) => (method === "select"
+        ? { data: [{ id: 1500, name: "X-BACON", price: 32, category: "Delivery", produzivel: true, chave_do_cadastro: chaveDaTentativa(0) }], error: null }
+        : undefined));
+
+      await salvar();
+
+      expect(props.addProduct).toHaveBeenCalledTimes(2);
+      expect(props.updateProduct).not.toHaveBeenCalled();
+      expect(dados.salvarProdutoDelivery).toHaveBeenCalledTimes(1);
+      expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 1500 }));
+      expect(supabase.calls).toContainEqual({ table: "products", method: "in", args: ["chave_do_cadastro", [chaveDaTentativa(0)]] });
+      expect(supabase.calls.filter((c) => c.table === "products" && c.method === "select").map((c) => c.args[0]))
+        .not.toContain("*");
+    });
+
+    it("a leitura pela chave que falha não cadastra de novo: diz que não deu para saber, e o Salvar seguinte tenta de novo", async () => {
+      const leituras = [{ lista: () => [ANTIGO] }, { lista: () => [ANTIGO] }];
+      abrirNovoComCatalogo(leituras);
+      props.addProduct.mockResolvedValueOnce({ data: null, error: SEM_REDE });
+      await salvar();
+      supabase.setTableHandler("products", ({ method }) => (method === "select" ? { data: null, error: SEM_REDE } : undefined));
+
+      await salvar();
+
+      expect(props.addProduct).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(SEM_INTERNET_NO_NOVO)).toBeInTheDocument();
+      expect(dados.salvarProdutoDelivery).not.toHaveBeenCalled();
+
+      supabase.setTableHandler("products", ({ method }) => (method === "select"
+        ? { data: [{ id: 1500, name: "X-BACON", price: 32, category: "Delivery", produzivel: true, chave_do_cadastro: chaveDaTentativa(0) }], error: null }
+        : undefined));
+      await salvar();
+
+      expect(props.addProduct).toHaveBeenCalledTimes(1);
+      expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 1500 }));
+    });
+  });
+});
+
+// Ajuste da revisão de segurança da rodada 336 (A-2): a chave da tentativa nascia de
+// crypto.randomUUID no desenho da janela, em todo modo, e a função só existe em
+// contexto seguro. O PDV aberto pelo IP da rede local não é: a janela do produto do
+// Delivery quebrava ao abrir, a de edição também. Agora a chave nasce só na janela de
+// produto novo, e com a reserva de crypto.getRandomValues.
+describe("ModalProduto do Delivery, sem crypto.randomUUID (o PDV aberto pelo IP da rede local)", () => {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const verdadeiro = globalThis.crypto;
+  let getRandomValues;
+  beforeEach(() => {
+    getRandomValues = vi.fn((bytes) => verdadeiro.getRandomValues(bytes));
+    vi.stubGlobal("crypto", { getRandomValues });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("a janela de edição abre e salva, sem gerar chave de cadastro", async () => {
+    const ITEM = {
+      id: "pd1", produto_id: 5, foto_url: null, descricao: "", disponivel: true, ordem: 2,
+      produto: { id: 5, name: "X-SALADA", price: 30, category: "Lanches" },
+    };
+    props = {
+      aviso: vi.fn(), onFechar: vi.fn(), onSalvo: vi.fn(), onReler: vi.fn(),
+      addProduct: vi.fn(), updateProduct: vi.fn(() => Promise.resolve({ error: null })),
+      recarregarProdutos: vi.fn(() => Promise.resolve({ error: null })),
+    };
+    render(
+      <ModalProduto
+        modo="editar" item={ITEM} ehAddon={false} products={[ITEM.produto]} tenant={{ id: "t1" }} currentUser={GERENTE}
+        {...props}
+      />,
+    );
+    await salvar();
+
+    expect(getRandomValues).not.toHaveBeenCalled();
+    expect(props.addProduct).not.toHaveBeenCalled();
+    expect(props.updateProduct).toHaveBeenCalledWith(5, expect.objectContaining({ name: "X-SALADA" }));
+    expect(props.onSalvo).toHaveBeenCalledTimes(1);
+  });
+
+  it("a janela de produto novo abre e cadastra com a chave feita por getRandomValues", async () => {
+    abrirNovo();
+    props.addProduct.mockResolvedValue({ data: { id: 77 }, error: null });
+    await salvar();
+
+    expect(props.addProduct).toHaveBeenCalledTimes(1);
+    expect(props.addProduct.mock.calls[0][0].chave_do_cadastro).toMatch(UUID);
+    expect(getRandomValues).toHaveBeenCalled();
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 77 }));
   });
 });
 

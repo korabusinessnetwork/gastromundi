@@ -7,9 +7,10 @@
 // tinha, e os produtos não chegam em tempo real. Um produto de mesmo nome e
 // categoria cadastrado por outro aparelho depois da carga era adotado como o
 // cadastro sem resposta. Agora o preço tentado também é conferido.
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import {
-  CHAVE_DO_CADASTRO, cadastroJaGravado, colunaDaChaveFalta, conferirCadastrosSemResposta, idsDosProdutos, novaChaveDoCadastro,
+  CHAVE_DO_CADASTRO, cadastroJaGravado, chavesForaDaLista, colunaDaChaveFalta, comOsLidosPelaChave, conferirCadastrosSemResposta,
+  idsDosProdutos, novaChaveDoCadastro,
 } from "./cadastroSemResposta";
 
 const PICANTE = { id: 1, name: "Molho picante", category: "Molhos" };
@@ -240,6 +241,25 @@ describe("conferirCadastrosSemResposta, pela chave do cadastro (rodada 336, TD09
     expect(achados.map((a) => a.produto.id)).toEqual(["p9"]);
   });
 
+  // Ajuste da revisão da rodada 336 (ponto 4): a tentativa que foi sem a chave gravou o
+  // produto com a coluna nula. O produto igual com chave (o de outro aparelho já com o
+  // app novo, gravado no mesmo intervalo) com certeza não é o dela.
+  it("o cadastro que foi sem a chave não toma, pelo nome, o produto igual que tem chave: só o de chave nula serve", () => {
+    const { achados, semProduto } = conferirCadastrosSemResposta({
+      produtos: [ANTIGO_SEM_CHAVE, DO_OUTRO],
+      pendentes: [{ ...pendente, chaveDoCadastro: null }],
+    });
+    expect(achados).toEqual([]);
+    expect(semProduto).toEqual([{ ...pendente, chaveDoCadastro: null }]);
+
+    const GRAVADO_SEM_CHAVE = { id: "p9", name: "Coca lata", price: 8, category: "Bebidas", [CHAVE_DO_CADASTRO]: null };
+    const depois = conferirCadastrosSemResposta({
+      produtos: [ANTIGO_SEM_CHAVE, DO_OUTRO, GRAVADO_SEM_CHAVE],
+      pendentes: [{ ...pendente, chaveDoCadastro: null }],
+    });
+    expect(depois.achados.map((a) => a.produto.id)).toEqual(["p9"]);
+  });
+
   it("duas tentativas iguais, só uma gravada: cada uma acha só o que tem a chave dela", () => {
     const K2 = "6f1c2b9e-0000-4000-8000-000000000337";
     const { achados, semProduto } = conferirCadastrosSemResposta({
@@ -251,12 +271,82 @@ describe("conferirCadastrosSemResposta, pela chave do cadastro (rodada 336, TD09
   });
 });
 
+// Ajuste da revisão da rodada 336 (ponto 3): a lista relida não pagina (o PostgREST
+// corta em 1000 linhas). Numa loja com mais produtos, o da tentativa (o mais novo, no
+// fim da lista ordenada pelo id) fica fora dela: a chave repetida nunca era achada, o
+// Cadastrar mandava a mesma chave de novo, e o ciclo não terminava. O que a lista não
+// tem é lido direto no banco, pela chave.
+describe("a leitura pela chave do que a lista relida não tem (ajuste da revisão da rodada 336)", () => {
+  const K = "6f1c2b9e-0000-4000-8000-000000000336";
+  const K2 = "6f1c2b9e-0000-4000-8000-000000000337";
+  const ANTIGO = { id: 1, name: "Molho picante", price: 4, category: "Molhos", [CHAVE_DO_CADASTRO]: null };
+  const DA_TENTATIVA = { id: 1500, name: "Coca lata", price: 8, category: "Bebidas", [CHAVE_DO_CADASTRO]: K };
+
+  it("pede a chave do candidato sem produto que a lista não tem, e não a do que ela já tem", () => {
+    expect(chavesForaDaLista([ANTIGO], [{ chaveDoCadastro: K, produto: null }])).toEqual([K]);
+    expect(chavesForaDaLista([ANTIGO, DA_TENTATIVA], [{ chaveDoCadastro: K, produto: null }])).toEqual([]);
+  });
+
+  it("pede a chave do já achado cujo produto não está na lista, e não a do que está", () => {
+    expect(chavesForaDaLista([ANTIGO], [{ chaveDoCadastro: K, produto: DA_TENTATIVA }])).toEqual([K]);
+    expect(chavesForaDaLista([ANTIGO, DA_TENTATIVA], [{ chaveDoCadastro: K, produto: DA_TENTATIVA }])).toEqual([]);
+  });
+
+  it("sem a coluna na lista (o banco antes da migration), ou sem chave no candidato, não pede nada", () => {
+    expect(chavesForaDaLista([{ id: 1, name: "Molho picante" }], [{ chaveDoCadastro: K, produto: null }])).toEqual([]);
+    expect(chavesForaDaLista([], [{ chaveDoCadastro: K, produto: null }])).toEqual([]);
+    expect(chavesForaDaLista([ANTIGO], [{ chaveDoCadastro: null, produto: null }, { nome: "Coca lata" }])).toEqual([]);
+  });
+
+  it("cada chave vai uma vez só", () => {
+    expect(chavesForaDaLista([ANTIGO], [{ chaveDoCadastro: K }, { chaveDoCadastro: K }, { chaveDoCadastro: K2 }])).toEqual([K, K2]);
+  });
+
+  it("junta à lista os lidos pela chave que ela não tinha, sem repetir o que já estava", () => {
+    expect(comOsLidosPelaChave([ANTIGO], [DA_TENTATIVA])).toEqual([ANTIGO, DA_TENTATIVA]);
+    expect(comOsLidosPelaChave([ANTIGO, DA_TENTATIVA], [{ ...DA_TENTATIVA }])).toEqual([ANTIGO, DA_TENTATIVA]);
+    const lista = [ANTIGO];
+    expect(comOsLidosPelaChave(lista, [])).toBe(lista);
+    expect(comOsLidosPelaChave(lista, null)).toBe(lista);
+  });
+
+  it("com o lido junto, a procura acha pela chave o produto que a lista relida não trazia", () => {
+    const { achados } = conferirCadastrosSemResposta({
+      produtos: comOsLidosPelaChave([ANTIGO], [DA_TENTATIVA]),
+      pendentes: [{ nome: "Coca lata", categoria: "Bebidas", preco: 8, chaveDoCadastro: K }],
+    });
+    expect(achados.map((a) => a.produto.id)).toEqual([1500]);
+  });
+});
+
 describe("a chave do cadastro e as respostas do banco sobre ela (rodada 336)", () => {
   it("cada tentativa nova tem uma chave nova, no formato que a coluna uuid aceita", () => {
     const a = novaChaveDoCadastro();
     const b = novaChaveDoCadastro();
     expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(a).not.toBe(b);
+  });
+
+  // Ajuste da revisão de segurança da rodada 336 (A-2): crypto.randomUUID só existe em
+  // contexto seguro, e o PDV aberto pelo IP da rede local não é. A chave nasce no
+  // desenho da janela do produto do Delivery e do painel de produtos novos do grupo:
+  // sem a reserva, as duas telas quebravam ao abrir.
+  describe("sem crypto.randomUUID (o PDV aberto pelo IP da rede local)", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("a chave sai de crypto.getRandomValues, no formato uuid v4", () => {
+      const getRandomValues = vi.fn((bytes) => { bytes.fill(0xab); return bytes; });
+      vi.stubGlobal("crypto", { getRandomValues });
+
+      expect(novaChaveDoCadastro()).toBe("abababab-abab-4bab-abab-abababababab");
+      expect(getRandomValues).toHaveBeenCalledTimes(1);
+    });
+
+    it("sem crypto nenhum, ainda sai uma chave no formato uuid v4", () => {
+      vi.stubGlobal("crypto", undefined);
+
+      expect(novaChaveDoCadastro()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    });
   });
 
   it("a chave repetida no mesmo estabelecimento é o cadastro que já foi gravado", () => {

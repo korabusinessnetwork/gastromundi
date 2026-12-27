@@ -11,24 +11,27 @@ tomam como o gravado um produto que não estava na lista deste aparelho, com o m
 preço. O produto igual cadastrado por outro aparelho no mesmo intervalo passa pelo critério: no grupo de escolha entra
 o do outro, e na janela do Delivery a camada do delivery dele é regravada. O que muda:
 
-- **O aparelho gera uma chave para cada tentativa de cadastro** (`chave_do_cadastro`, um uuid v4 de
-  `crypto.randomUUID`) e a manda junto com o cadastro. É a mesma em toda tentativa repetida da mesma linha do grupo,
-  ou da mesma janela do Delivery.
+- **O aparelho gera uma chave para cada tentativa de cadastro** (`chave_do_cadastro`, um uuid v4 do `novoUuid` de
+  `src/lib/uuid.js`: `crypto.randomUUID` quando existe e, no PDV aberto pelo endereço da rede local, que não é
+  contexto seguro, `crypto.getRandomValues`) e a manda junto com o cadastro. É a mesma em toda tentativa repetida da
+  mesma linha do grupo, ou da mesma janela do Delivery; a janela só a gera quando é de produto novo.
 - **O banco guarda a chave** numa coluna nova de `products` (`chave_do_cadastro uuid`, pode ser nula, sem valor
   padrão), com o índice único `products_chave_do_cadastro_unica (tenant_id, chave_do_cadastro) WHERE
   chave_do_cadastro IS NOT NULL`. A mesma tentativa mandada de novo é recusada (23505), e nunca vira dois produtos.
 - **A procura depois da falta de resposta é pela chave** (`conferirCadastrosSemResposta`): com a chave da tentativa e
   a lista relida trazendo a coluna, o produto é o que tem a mesma chave, e só ele. O nome, a categoria, o preço e a
   lista de antes não decidem nada: o produto igual de outro aparelho não é tomado, e o da tentativa é achado mesmo com
-  o nome mudado no intervalo.
+  o nome mudado no intervalo. A lista relida não pagina (o PostgREST corta em 1000 linhas): o produto da chave que ela
+  não traz é lido direto no banco, pela chave (`buscarProdutosPelaChave`, ajuste da revisão).
 - **A chave repetida (23505) é tratada como "já gravado"**: no grupo, como a falta de resposta (a releitura que vem a
-  seguir acha o produto pela chave e o põe no grupo); no Delivery, com a frase "O cadastro deste produto já tinha sido
+  seguir acha o produto pela chave; com a linha como foi mandada, ele entra no grupo, e com a linha mexida no
+  intervalo, espera o "Cadastrar"); no Delivery, com a frase "O cadastro deste produto já tinha sido
   gravado. Toque em Salvar de novo: o Salvar termina o mesmo produto, sem repetir.", e o toque seguinte o acha pela
   chave.
 - **O app novo contra o banco sem a coluna** (antes da migration): o PostgREST recusa a coluna (PGRST204; o Postgres,
-  42703), nada é gravado, e a camada de dados (`criarProduto`) cadastra de novo sem a chave, numa gravação só, e a aba
-  passa a cadastrar sem ela (`chaveDoCadastroVaiAoBanco`). A tentativa que foi sem a chave é procurada pelo nome, como
-  antes.
+  42703), nada é gravado, e a camada de dados (`criarProduto`) cadastra de novo sem a chave, numa gravação só, se quem
+  pediu continua logado (ajuste da revisão, A-1), e a aba passa a cadastrar sem ela (`chaveDoCadastroVaiAoBanco`). A
+  tentativa que foi sem a chave é procurada pelo nome, como antes, só entre os produtos sem chave.
 - **Os resíduos da TD093** dos ajustes 5 e 6 da integração (`specs/acesso-mudado-com-frase-clara.md`), resolvidos ou
   explicados um a um na seção 8: (b) o candidato sem linha e sem produto, resolvido; P1, a chave passada no ajuste
   recusado, resolvido; P3, a frase de sem resposta, resolvido; (a) a linha escrita de novo e corrigida, que cadastra um
@@ -41,7 +44,8 @@ A RLS de `products` não muda. A coluna não sai para outro estabelecimento nem 
   resposta (manda um `id` que o provedor tira, e o banco gera outro); continua sem a chave e grava a coluna nula. Dar
   a ele a mesma recuperação é outra rodada; a coluna e a regra já servem.
 - **`useComecoSemResposta.js`** é do "Começar o preparo" do pedido do Delivery, sem relação com o cadastro de produto.
-  Não foi mudado. **`useRelerProdutos.js`** já devolve a lista relida inteira, com a coluna nova: não precisou mudar.
+  Não foi mudado. **`useRelerProdutos.js`** devolvia a lista relida inteira, com a coluna nova, e não tinha mudado no
+  build; mudou no ajuste da revisão (`completarPelaChave`, seção 9).
 - **O combo do Delivery** (`ModalComboDelivery.jsx`), a importação de planilha, o Jarvas e o servidor cadastram sem a
   chave, como antes.
 - **A linha da TD093 no backlog** (`docs/09_BACKLOG/tech-debt.md`) não foi editada (fora do que esta rodada pode
@@ -72,10 +76,13 @@ A RLS de `products` não muda. A coluna não sai para outro estabelecimento nem 
 - **A recusa da coluna desconhecida cadastra de novo sem a chave, uma vez, e só ela.** PGRST204 e 42703 com o nome da
   coluna garantem que nada foi gravado. Nenhuma outra falha manda de novo: a falta de resposta pode ter gravado, a
   recusa de acesso e a chave repetida voltam como vieram. A aba lembra (até recarregar) que o banco não tem a coluna,
-  e não tenta mais com ela.
-- **A chave repetida é reconhecida pelo nome do índice na mensagem** (`cadastroJaGravado`: 23505 e
-  `chave_do_cadastro` na mensagem ou no detalhe). Outra chave repetida (o id, por exemplo) não conta. O guarda
-  `quemCadastrouOProdutoSqlGuard.test.js` prende o nome do índice e da coluna ao que o app procura.
+  e não tenta mais com ela. A segunda gravação só vai se quem pediu continua logado (`aindaPode`, ajuste da revisão,
+  A-1).
+- **A chave repetida é reconhecida pelo nome da coluna na recusa** (`cadastroJaGravado`: 23505 com
+  `chave_do_cadastro` na mensagem, que traz o nome do índice `products_chave_do_cadastro_unica`, ou no detalhe, que
+  traz as colunas do índice). Outra chave repetida (o id, por exemplo) não conta. O guarda
+  `quemCadastrouOProdutoSqlGuard.test.js` prende o nome do índice e da coluna ao que o app procura: a mensagem com o
+  nome do índice tem de ser reconhecida.
 - **Sem `NOTIFY pgrst`.** O Supabase recarrega o cache do PostgREST sozinho a cada mudança de tabela (o gatilho de
   evento dele), e nenhuma migration do projeto manda o aviso. Se o cache demorar, o app cai na recusa PGRST204 e
   cadastra sem a chave, sem perder nada.
@@ -125,6 +132,12 @@ produto que ela tirou do painel.
   `NovosProdutosInline.test.jsx`, `ModalProduto.test.jsx`.
 - Docs: `docs/03_REGRAS_DE_NEGOCIO/PDV.md` e `DELIVERY.md` (o trecho do cadastro sem resposta);
   `specs/acesso-mudado-com-frase-clara.md` (os resíduos resolvidos marcados).
+- No ajuste da revisão (seção 9): `src/lib/uuid.js` (novo, com teste), `src/features/delivery/regras/deliveryDispositivo.js`
+  e `src/features/jarvas/regras/chaveDaImportacao.js` (passam a usar o `novoUuid` que repetiam),
+  `src/features/cardapio/hooks/useRelerProdutos.js` (`completarPelaChave`), `src/context/CatalogoProvider.jsx` (só o
+  `addProduct`), o cenário 204 (o próprio GRANT), o teste novo
+  `src/context/AppContext.trocaDeLogin.chaveDoCadastro.test.jsx` e o guarda `src/lib/idsPeloBancoSqlGuard.test.js`
+  (aceita o segundo argumento de `criarProduto` no `addProduct`).
 
 ## 5. Critérios de aceite
 1. O produto igual (mesmo nome, categoria e preço) cadastrado por outro aparelho no mesmo intervalo não é tomado pelo
@@ -161,9 +174,10 @@ produto que ela tirou do painel.
 8. A camada de dados manda a chave; sem a coluna no banco (PGRST204 ou 42703 com o nome dela), cadastra de novo sem a
    chave, numa gravação só, e a aba passa a cadastrar sem ela; nenhuma outra falha manda de novo (a falta de resposta,
    a recusa de acesso, a chave repetida, a recusa de outra coluna); sem a chave, uma gravação só, como antes. Prova:
-   `dados/produtos.test.js` (9 testes), vistos falhando antes (`chaveDoCadastroVaiAoBanco` não existia e a recusa
-   voltava).
-9. Sem a coluna na lista relida, ou com a tentativa que foi sem a chave, a procura é a de antes, pelo nome. Prova: "sem
+   `dados/produtos.test.js` (os 9 testes do build), vistos falhando antes (`chaveDoCadastroVaiAoBanco` não existia e a
+   recusa voltava). A segunda gravação só com quem pediu ainda logado: critério 21.
+9. Sem a coluna na lista relida, ou com a tentativa que foi sem a chave, a procura é a de antes, pelo nome (desde o
+   ajuste da revisão, só entre os produtos sem chave: critério 25). Prova: "sem
    a coluna no banco (a lista relida não traz a chave), recua para a procura pelo nome, a categoria e o preço" e "o
    cadastro que foi sem a chave (o banco ainda sem a coluna na hora) procura pelo nome, mesmo com a lista já trazendo a
    chave" em `cadastroSemResposta.test.js`; "o cadastro
@@ -207,16 +221,28 @@ produto que ela tirou do painel.
 ## 6. Edge cases
 - **A chave repetida no grupo** mostra, até a releitura que vem logo a seguir terminar, a frase de sem resposta
   ("Sem internet, não deu para saber ..."), porque o candidato é o mesmo da falta de resposta. Com a internet no ar a
-  releitura é imediata, acha o produto pela chave e o põe no grupo. Se a releitura falhar, a frase segue valendo.
+  releitura é imediata e acha o produto pela chave (na lista relida ou, fora dela, lido pela chave): com a linha como
+  foi mandada, ele entra no grupo; com a linha mexida no intervalo, a frase passa a ser "... já foi gravado: toque em
+  Cadastrar ...", e o "Cadastrar" o põe no grupo como a linha está. Se a releitura falhar, a frase segue valendo.
 - **A migration aplicada no meio da sessão**: a aba que já tentou e recebeu PGRST204 cadastra sem a chave até
   recarregar, e procura pelo nome; a aba que não tentou passa a mandar a chave. Com o cache do PostgREST atrasado, a
   primeira tentativa recebe PGRST204 e vai sem a chave, sem perder o cadastro.
 - **A aba aberta antes do deploy** (não manda a chave) contra o banco novo: grava com a chave nula e procura pelo
   nome, com o risco de antes até recarregar.
 - **A tentativa que foi sem a chave** (o banco sem a coluna na hora) e a lista relida já com a coluna: a procura é pelo
-  nome para essa tentativa (critério 9).
-- **O produto achado pela chave e excluído por alguém antes do "Cadastrar"**: sai da lista, e a linha é cadastrada de
-  novo com a mesma chave, que o banco aceita (a linha excluída não ocupa mais a chave).
+  nome para essa tentativa, só entre os produtos sem chave (critérios 9 e 25).
+- **O produto achado pela chave e excluído antes do "Cadastrar"** (corrigido no ajuste da revisão: o spec dizia que
+  ele sempre saía da lista). O "Cadastrar" só relê a lista quando algum candidato ainda está sem produto; com todos
+  achados, confere na lista deste aparelho, e os produtos não chegam em tempo real.
+  - Excluído neste aparelho (o catálogo daqui já o tirou), ou com a lista relida porque outro candidato ainda está sem
+    produto: ele não está na lista, a leitura pela chave não o acha, e a linha dele (a da tentativa, ou a escrita de novo
+    com o mesmo nome) é cadastrada de novo com a chave da tentativa, que o banco aceita (a linha excluída não ocupa mais
+    a chave). Até o ajuste, a linha escrita de novo ia com a chave dela mesma.
+  - Excluído em outro aparelho, sem releitura: este aparelho ainda o tem na lista e segue com ele. Sem mudança na linha,
+    ele entra no grupo com o id que já não existe (como qualquer produto do grupo excluído em outro aparelho); com
+    mudança, o ajuste volta sem linha gravada, a frase é "O produto já estava cadastrado, mas não deu para salvar a
+    mudança nele. Seu acesso pode ter mudado: saia do sistema e entre de novo.", e a linha fica no painel. Não é desta
+    rodada: é o produto excluído em outro aparelho, que nenhuma tela do cardápio vê sem reler.
 - **O candidato cuja linha foi tirada, com a releitura falhando**, é esquecido quando o painel fecha depois do
   "Cadastrar" das outras linhas, como no Cancelar (a regra do ajuste 4: o candidato é guardado até entrar no grupo ou
   o painel fechar). Se ele foi gravado, está no Cadastro de Produtos.
@@ -226,14 +252,20 @@ produto que ela tirou do painel.
   seu produto.
 - **O detalhe da recusa 23505** (`Key (tenant_id, chave_do_cadastro)=(...) already exists.`) volta só para quem
   tentou gravar na própria loja, com a própria chave: não revela nada de outra loja (o índice é por loja).
-- **Quem sabe a chave de outra tentativa da mesma loja** (nunca aparece na tela) só poderia impedir aquele cadastro,
-  e já pode cadastrar e excluir produtos da loja; a chave é aleatória (uuid v4).
+- **Quem soubesse a chave de outra tentativa da mesma loja** (corrigido no ajuste da revisão: o spec dizia que essa
+  pessoa só poderia impedir aquele cadastro) e gravasse antes um produto com ela faria a tentativa tomar esse produto
+  como o seu: a chave repetida é tratada como já gravada, e a procura acha o produto dessa chave. A chave nunca aparece
+  na tela nem sai do aparelho, a não ser no próprio cadastro; é um uuid v4 aleatório, que não se adivinha; e quem
+  pudesse gravar com ela já pode cadastrar, mudar e excluir os produtos da loja. Outra loja não chega a ela (o índice e
+  a RLS são por estabelecimento).
 
 ## 7. Ordem segura de publicação
 As duas ordens funcionam; a recomendada é o app antes e a migration depois, como nas outras rodadas.
 1. **Deploy do app.** Contra o banco sem a coluna, a primeira tentativa de cadastro de cada aba recebe PGRST204 e vai
    de novo sem a chave (nada foi gravado na recusa, então não repete), e a procura é pelo nome, como hoje. Nenhum
-   cadastro se perde nem se repete por causa da coluna que falta.
+   cadastro se perde nem se repete por causa da coluna que falta. Se quem pediu saiu da aba enquanto a recusa
+   voltava, a segunda gravação não vai, e a frase é a da sessão que mudou (critério 21). A leitura pela chave só
+   acontece com a coluna na lista relida, então não roda contra o banco sem a migration.
 2. **A migration** `20270514_quem_cadastrou_o_produto.sql` no SQL Editor, com o ok do dono. Espera a tabela no
    máximo meio segundo: com "canceling statement due to lock timeout", nada mudou, e é só rodar de novo. A coluna nasce
    nula e sem valor padrão (não reescreve a tabela) e o índice só guarda as linhas com chave (nenhuma ainda).
@@ -265,6 +297,131 @@ As duas ordens funcionam; a recomendada é o app antes e a migration depois, com
   "Coca" virar "Coca zero" quando a pessoa queria os dois. A tela anuncia o gravado fora do grupo com o nome mudado.
   Prova de que nada mudou ali: os testes S2, S12, R1 e R8 de `NovosProdutosInline.test.jsx` continuam verdes.
 
+## 9. Ajuste da revisão (rodada 336)
+A revisão de segurança da rodada (reproduzida por verificador adversarial) e a revisão do build acharam os pontos abaixo.
+Cada um foi conferido no código antes da mudança, e cada teste novo foi visto falhando antes, pelo motivo certo (saídas
+em `/tmp/claude-0/s/870365890291/scratchpad/r336aj/`).
+
+- **A-1 (alta), S-1 e B-1, o mesmo defeito: o produto de quem saiu nascia no estabelecimento de quem entrou.**
+  `criarProduto`, depois do PGRST204 ou 42703, gravava de novo sem a chave sem conferir quem pediu; a única conferência
+  era a do começo do `addProduct`. Reproduzido com o banco falso da troca de login (`bancoDaTrocaDeLogin.js`): a
+  gerente do A pede, a gravação fica presa, o A sai, o admin do B entra, a recusa volta, e o produto do A nascia no B
+  (e entrava no catálogo da aba, já do B). Agora `criarProduto(campos, { aindaPode })`, com o `aindaComQuemPediu` do
+  `addProduct`, como `mudarDiasFechados` e `aplicarImportacaoProdutos` fazem: a pergunta vem depois da recusa e antes
+  da segunda gravação; sem continuar, nada é gravado, e volta `sessaoMudou("O produto não foi cadastrado")` ("O produto
+  não foi cadastrado, porque a sessão mudou. Entre de novo e tente outra vez."). A aba continua lembrando que o banco
+  não tem a coluna: o banco é o mesmo para todos os estabelecimentos.
+- **A-2 e B-2: a janela do produto do Delivery e o painel de produtos novos do grupo quebravam fora de contexto
+  seguro.** `novaChaveDoCadastro` chamava `crypto.randomUUID` sem reserva, no desenho das duas telas (a janela em todo
+  modo, inclusive na edição; o painel na linha inicial). O PDV aberto pelo endereço da rede local do restaurante não é
+  contexto seguro, e ali a função não existe. O uuid v4 com a reserva de `crypto.getRandomValues`, que estava repetido
+  em `deliveryDispositivo.js` (`novoUuid`) e em `chaveDaImportacao.js` (`novaChaveDeImportacao`), saiu para
+  `src/lib/uuid.js` (`novoUuid`), e os três passam a usá-lo. A janela só gera a chave quando é de produto novo.
+- **3, a loja com mais de 1000 produtos.** A chave repetida só se resolvia se a releitura trouxesse o produto, e
+  `listarProdutos` não pagina: o PostgREST corta em 1000 linhas, e o produto da tentativa, o mais novo, vem por último
+  na ordem do id. Numa loja maior, o "Cadastrar" e o Salvar mandavam a mesma chave, o banco recusava, a releitura não
+  achava, e o ciclo não terminava. Agora o que a lista relida não traz é lido direto no banco, pela chave
+  (`buscarProdutosPelaChave`: `id, name, price, category, produzivel, chave_do_cadastro` de `products` com
+  `chave_do_cadastro` entre as chaves pedidas, nunca `select *`; a RLS devolve só os do estabelecimento de quem lê, e o
+  índice único por estabelecimento faz cada chave achar no máximo um). `chavesForaDaLista` diz o que ler: só com a
+  procura pela chave (a lista traz a coluna), a chave do candidato sem produto que a lista não tem e a do já achado
+  cujo produto não está na lista; sem nada a ler, não vai ao banco. `completarPelaChave` (em `useRelerProdutos.js`)
+  junta os lidos à lista, e `reler(candidatos)` faz isso logo depois da releitura. No grupo, vale na conferência
+  depois da releitura, no "Cadastrar" com releitura e no "Cadastrar" sem releitura (todos já achados); no Delivery, no
+  Salvar seguinte. A leitura que falha conta como a releitura que falha: o "Cadastrar" segura a linha do candidato
+  ("Ainda sem internet." sem internet), e o Salvar diz que não deu para saber; na conferência depois da releitura, a
+  procura fica com a lista relida, e o "Cadastrar" confere de novo. O candidato já achado cujo produto não está na
+  lista nem foi lido pela chave (excluído) tem a linha cadastrada com a chave da tentativa dele: se ele ainda existir,
+  o banco recusa a repetida, e nada é cadastrado duas vezes.
+- **4, o recuo pelo nome.** A tentativa que foi sem a chave gravou o produto com a coluna nula: na procura pelo nome,
+  o produto que tem chave (o igual de outro aparelho, já com o app novo) não é mais candidato. Sem a coluna na lista,
+  a propriedade não existe, e nenhum é excluído.
+- **5, o cenário 204 rodado sozinho** parava no bloco 3 com "permission denied for schema teste": o acesso do papel do
+  servidor ao esquema teste vinha dos cenários 112 e 113. Agora o 204 dá o próprio `GRANT USAGE ON SCHEMA teste TO
+  service_role` (e o `EXECUTE` das funções a ele), como o 112 e o 113.
+- **6, a frase quebrada no PDV.md** ("... como no Cancelar: internet, a frase começa com ..."): o "sem" tinha se
+  perdido. Agora "... como no Cancelar. Sem internet, a frase começa com ...".
+- **7, o spec dizendo o que o código não faz.** O segundo ponto do revisor não veio descrito na tarefa; o spec inteiro
+  foi conferido contra o código, e estas frases foram corrigidas: (a) o produto achado pela chave e excluído antes do
+  "Cadastrar" (seção 6): ele só sai da lista quando foi excluído neste aparelho ou quando a lista é relida, e excluído
+  em outro aparelho, sem releitura, segue no painel; (b) quem soubesse a chave de outra tentativa da mesma loja não só
+  impediria aquele cadastro, faria a tentativa tomar o produto dele (seção 6); (c) a chave repetida no grupo não põe
+  sempre o produto no grupo na releitura: com a linha mexida, ele espera o "Cadastrar" (seções 1 e 6); (d) a chave
+  repetida é reconhecida pelo nome da coluna na mensagem ou no detalhe, que o nome do índice contém, e não pelo nome
+  do índice (seção 3); (e) o que o ajuste tornou falso: a chave de `crypto.randomUUID` sem reserva (seção 1),
+  `useRelerProdutos.js` sem mudança (seção 2), a contagem de testes da camada de dados (critério 8) e o recuo pelo
+  nome entre todos os produtos (critério 9 e seção 6).
+- **8, o que esta rodada mexeu fora do território**: seção 10.
+- **A3** (a frase da chave repetida no Delivery) não foi confirmado: não mudou.
+
+Nada novo aparece na tela: a frase da sessão que mudou é a que o `addProduct` já devolvia, e as telas passam a abrir
+onde antes quebravam.
+
+### Critérios novos
+21. (A-1) Com o banco sem a coluna, a recusa que volta depois da troca de login não manda o cadastro de novo: nada
+    nasce no estabelecimento de quem entrou, a resposta é a da sessão que mudou, e a aba passa a cadastrar sem a
+    chave. Com quem pediu ainda logado, a pergunta vem depois da recusa, e o cadastro vai de novo sem a chave. Prova:
+    `AppContext.trocaDeLogin.chaveDoCadastro.test.jsx`, "a recusa da coluna que volta depois da troca de login não
+    manda o cadastro de novo: ..." (visto falhando antes: a resposta vinha sem erro, e o produto do A nascia no B);
+    `dados/produtos.test.js`, "sem a coluna (PGRST204) e com a sessão mudada ...", o mesmo com 42703, e "quem pediu
+    continua aqui: a pergunta vem depois da recusa, ..." (vistos falhando antes: o cadastro ia de novo, e `aindaPode`
+    não era perguntado).
+22. (A-2) Sem `crypto.randomUUID`, a chave sai de `crypto.getRandomValues`, no formato uuid v4, e sem Crypto nenhum
+    também sai uma; o painel do grupo e a janela de produto novo do Delivery abrem e cadastram com ela; a janela de
+    edição abre e salva sem gerar chave. Prova: `src/lib/uuid.test.js` (4 testes, vistos falhando antes: o arquivo
+    não existia); `cadastroSemResposta.test.js`, os dois de "sem crypto.randomUUID (o PDV aberto pelo IP da rede
+    local)" (vistos falhando antes: "crypto.randomUUID is not a function"); `NovosProdutosInline.test.jsx`, "o painel
+    abre e cadastra, com a chave da linha feita por getRandomValues", e `ModalProduto.test.jsx`, "a janela de edição
+    abre e salva, sem gerar chave de cadastro" e "a janela de produto novo abre e cadastra com a chave feita por
+    getRandomValues" (vistos falhando antes: a tela quebrava no desenho; o da edição falha também só com a reserva,
+    sem a condição do produto novo, porque a chave era gerada). `chaveDaImportacao.test.js` e
+    `deliveryDispositivo.test.js` continuam verdes com o `novoUuid` de `src/lib`.
+23. (3) Na loja com mais de 1000 produtos (a lista relida sem o da tentativa), a chave repetida acha o produto lendo
+    pela chave, e o ciclo termina: no grupo, o produto entra sem um terceiro cadastro; no Delivery, o Salvar termina o
+    mesmo produto. O achado pela chave fora da lista, com a linha mudada, entra no grupo no "Cadastrar" com a
+    mudança, sem cadastrar de novo. Prova: `NovosProdutosInline.test.jsx`, "na loja com mais de 1000 produtos, a
+    chave repetida acha o produto lendo pela chave, ..." e "na loja com mais de 1000 produtos, o achado pela chave
+    fora da lista, com a linha mudada, ..."; `ModalProduto.test.jsx`, "depois da chave repetida, o Salvar acha o
+    produto lendo pela chave e termina o mesmo produto, ..." (que confere também a leitura por
+    `in("chave_do_cadastro", [chave])`, sem `select *`). Vistos falhando antes (o grupo nunca recebia o produto; o
+    Salvar mandava o cadastro pela terceira vez). As regras: os 6 testes de "a leitura pela chave do que a lista relida
+    não tem" em `cadastroSemResposta.test.js` e os 2 de `buscarProdutosPelaChave` em `dados/produtos.test.js`, vistos
+    falhando antes (as funções não existiam).
+24. (3) A leitura pela chave que falha não cadastra de novo: no grupo, segura a linha da tentativa como a releitura
+    que falha; no Delivery, diz que não deu para saber, e o Salvar seguinte acha o produto. Prova: "a leitura pela
+    chave que falha no Cadastrar segura a linha da tentativa, ..." em `NovosProdutosInline.test.jsx` e "a leitura pela
+    chave que falha não cadastra de novo: ..." em `ModalProduto.test.jsx`, vistos falhando antes (sem a leitura, o
+    cadastro ia de novo).
+25. (4) A tentativa que foi sem a chave não toma, pelo nome, o produto igual que tem chave; o de chave nula serve.
+    Prova: "o cadastro que foi sem a chave não toma, pelo nome, o produto igual que tem chave: ..." em
+    `cadastroSemResposta.test.js`, visto falhando antes (tomava o do outro aparelho).
+26. (5) O cenário 204 passa rodado sozinho, num banco montado só com as migrations e a base dos cenários. Prova: o 204
+    de antes do ajuste, sozinho, para no bloco 3 com "ERROR: permission denied for schema teste"; o de agora passa as
+    29 conferências (`so204-head.txt` e `so204-corrigido.txt` na pasta das saídas); e passa de novo com todos no
+    `npm run cenarios-banco`.
+27. (6 e 7) O PDV.md não tem mais a frase quebrada, e o spec diz o que o código faz nos pontos listados acima. Prova:
+    leitura; `travessaoGuard.test.js` e `emojiGuard.test.js` verdes na suíte.
+
+## 10. Fora do território
+O que esta rodada mexeu fora do território dela, para a integração juntar com cuidado:
+- **As telas da rodada 330** (os campos de preço): `src/features/cardapio/desktop/NovosProdutosInline.jsx` e
+  `src/features/delivery/desktop/ModalProduto.jsx`, só no trecho do cadastro (a chave da linha e da janela, a procura
+  pela chave, a leitura pela chave, a chave repetida), nunca no campo de preço. Os testes delas,
+  `NovosProdutosInline.test.jsx` e `ModalProduto.test.jsx`, ganharam blocos da rodada 336 e, no topo do primeiro, o
+  mock de `@/features/cardapio/dados/produtos` (`chaveDoCadastroVaiAoBanco` e `buscarProdutosPelaChave`).
+- **`src/features/cardapio/regras/recusaDeAcesso.js`** (P3, a frase de sem resposta do grupo) e o teste dele.
+- **`docs/03_REGRAS_DE_NEGOCIO/PDV.md`**, o parágrafo do produto novo dentro de um grupo de escolha (no Salvar do
+  produto, ajuste da revisão da rodada 300), e **`docs/03_REGRAS_DE_NEGOCIO/DELIVERY.md`**, o parágrafo do Salvar do
+  produto novo sem resposta: os dois ganharam a chave da tentativa, a leitura pela chave e a reserva do uuid.
+- **`src/features/delivery/regras/deliveryDispositivo.js`** e **`src/features/jarvas/regras/chaveDaImportacao.js`**,
+  de nenhuma frente em curso: passam a importar o `novoUuid` de `src/lib/uuid.js`, que repetiam, sem mudar o que
+  devolvem (o ponto 2 da revisão pediu).
+- **`src/context/CatalogoProvider.jsx`**, só o `addProduct` (o trecho do estoque é da rodada 333).
+- **`src/lib/idsPeloBancoSqlGuard.test.js`** (guarda da 20270320, de nenhuma frente em curso): o teste "o cadastro de
+  produto tira o id que a tela gerou antes de gravar" procurava `await criarProduto(payload)` literal no
+  `addProduct`, e a chamada passou a levar `{ aindaPode }`. A expressão aceita agora o segundo argumento e continua
+  exigindo que o primeiro seja o `payload` sem o id; o propósito do guarda não mudou.
+
 ## Resultado do build (2026-12-26)
 20 de 20 critérios em sim. Vistos falhando antes da correção, pelo motivo certo (saída em
 `/tmp/claude-0/s/870365890291/scratchpad/r336/vermelho-primeiro.txt`): 33 testes em 6 arquivos. Nas regras, a procura
@@ -292,3 +449,24 @@ escolheu a nota (o registro do Postgres diz "deadlock detected" no `importar_not
 primeira rodada completa, já com a 20270514, e passou de novo rodado sozinho (com os cenários de antes dele) num banco
 montado com a 20270514 e numa cópia sem a coluna e o índice. A 20270514 aplica duas vezes sem erro. Migration nova:
 `20270514_quem_cadastrou_o_produto.sql`, não aplicada no Supabase (espera o ok do dono).
+
+## Resultado do ajuste da revisão (2026-12-26)
+Os 8 pontos pedidos feitos; A3 não confirmado, sem mudança. Critérios 21 a 27 em sim. Vistos falhando antes da
+correção, pelo motivo certo (saídas em `/tmp/claude-0/s/870365890291/scratchpad/r336aj/`): o da troca de login
+(`vermelho-A1.txt`: a resposta vinha sem erro e o produto do A nascia no B) e os da camada de dados
+(`vermelho-A1-dados.txt`); os sem `crypto.randomUUID` nas regras e nas telas (`vermelho-A2-regras.txt`,
+`vermelho-A2-telas.txt`: "crypto.randomUUID is not a function", e a janela de edição gerando chave); o recuo pelo nome
+(`vermelho-ponto4.txt`); a leitura pela chave nas regras e nas telas (`vermelho-ponto3-regras.txt`,
+`vermelho-ponto3-telas.txt`: o grupo nunca recebia o produto, e o Salvar cadastrava pela terceira vez); o cenário 204
+sozinho (`so204-head.txt`: "ERROR: permission denied for schema teste" no bloco 3).
+
+Testes novos: 27 (5 na camada de dados, 9 nas regras do cadastro sem resposta, 4 do `novoUuid`, 1 da troca de login,
+4 no painel do grupo e 4 na janela do Delivery); 1 guarda ajustado (`idsPeloBancoSqlGuard.test.js`). `npm run lint`
+sem erro; `npm test` 835 arquivos e 13880 testes: 13873 passaram, e os 7 que falharam são de arquivos que este ajuste
+não tocou ou o guarda acima. O guarda foi ajustado e passa. Os outros 6 estouraram o limite de 5 segundos com a
+máquina com carga perto de 28 (`ProdutoModal.test.jsx` do cardápio público, os dois de conteúdo dos manuais,
+`manuaisRotulosGuard.test.js` e `telasSemUseApp.test.js`) e passam rodados sozinhos (`suite-sozinhos.txt`).
+`npm run build` limpo. `npm run cenarios-banco` (pasta própria do ajuste, porta 55861, desligada e apagada no fim):
+3843 conferências passaram, 0 falharam, e a 20270514 aplica duas vezes sem erro; o cenário 204 passa também sozinho,
+num banco montado só com as migrations e a base dos cenários (29 conferências). A migration 20270514 não mudou e
+continua não aplicada no Supabase (espera o ok do dono).
