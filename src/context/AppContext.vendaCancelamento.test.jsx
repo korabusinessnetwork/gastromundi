@@ -1123,6 +1123,63 @@ describe("cancelarVendaFechada, venda relida do banco com combo e escolha (TD038
   });
 });
 
+// Ajuste da revisão da rodada 331 (menor). A conta do app passou a ter os
+// outros produtos do combo sem principal. Na venda feita antes da rodada, e na
+// do delivery cancelada entre o deploy do app e a migration, eles nunca saíram
+// do estoque, o banco não acha baixa deles, e a janela dizia "Este produto pode
+// não ter voltado ao estoque" para eles. A resposta do banco diz o que saiu.
+describe("cancelarVendaFechada, combo sem principal vendido antes da rodada 331", () => {
+  const monteSeu = (escolhas) => ({
+    id: "venda-1", comanda: "5", total: 30,
+    items: [{ id: null, name: "Monte seu lanche", price: 30, qty: 1, combo: {
+      comboId: "c3", produtos: [{ id: 2, nome: "Refrigerante", quantidade: 1 }], escolhas,
+    } }],
+  });
+  const cancelar = async (app) => {
+    let retorno;
+    await act(async () => {
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
+    });
+    return retorno;
+  };
+  const registroDoEstoque = () => vi.mocked(logAction).mock.calls.find((c) => c[1] === "venda:cancelar:estoque");
+
+  it("a escolha volta e o produto fixo, que não tinha saído, não vira aviso", async () => {
+    const app = montar();
+    await comVendaFechada(app, monteSeu([{ produtoId: 3, nome: "Cheddar", qtd: 1, preco: 0, grupoId: "g1", regra: "soma" }]));
+    respostas.estoqueDoBanco = {
+      baixas_da_venda: 1, nao_saiu: [], a_conferir: [], ja_devolvido: [],
+      devolvido: [{ produto_id: 3, nome: "Cheddar", quantidade: 1, saldo: 7, minimo: 1 }],
+      sem_baixa: [{ produto_id: 2, nome: "Refrigerante" }],
+    };
+    vi.mocked(logAction).mockClear();
+
+    const retorno = await cancelar(app);
+
+    expect(retorno.error).toBeNull();
+    expect(entradasNoEstoque()).toEqual([]);
+    expect(retorno.pendencias).toEqual({ financeiroNaoCancelado: false, estoqueNaoDevolvido: [] });
+    expect(avisosDoCancelamento(retorno)).toEqual([]);
+    expect(registroDoEstoque()[2].msg).toBe(
+      "Venda 5 cancelada. Voltou ao estoque: 1 un de Cheddar. Não voltou porque a venda não tinha tirado do estoque: 1 un de Refrigerante.",
+    );
+  });
+
+  it("a venda só do combo, sem baixa nenhuma no banco, também não pede para conferir", async () => {
+    const app = montar();
+    await comVendaFechada(app, monteSeu([]));
+    respostas.estoqueDoBanco = {
+      baixas_da_venda: 0, devolvido: [], nao_saiu: [], a_conferir: [], ja_devolvido: [],
+      sem_baixa: [{ produto_id: 2, nome: "Refrigerante" }],
+    };
+
+    const retorno = await cancelar(app);
+
+    expect(retorno.pendencias).toEqual({ financeiroNaoCancelado: false, estoqueNaoDevolvido: [] });
+    expect(avisosDoCancelamento(retorno)).toEqual([]);
+  });
+});
+
 // Rodada 295 (defeito g2 do QA de 24/12/2026, migration 20270412). A baixa da
 // venda trava o saldo em zero, e o cancelamento devolvia a quantidade vendida
 // pela entrada_estoque: a venda feita com o saldo zero não tirava nada, e o

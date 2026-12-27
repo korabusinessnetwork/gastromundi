@@ -9,7 +9,7 @@ import { LuSearch, LuX } from "react-icons/lu";
 import { filtrarPorBusca, normalizarBusca, produtoDoEnter } from "@/features/pdv/regras/buscaProduto";
 import { produtoNoCardapio, produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { porQueSaiuDaVenda, produtoAcabadoNoCombo, quemAvisou } from "@/features/cardapio/regras/acabou";
-import { comboDeMontarSemOpcao } from "@/features/cardapio/regras/composicaoDoCombo";
+import { motivoDoComboDeMontar } from "@/features/cardapio/regras/composicaoDoCombo";
 import { resolverOpcoes } from "@/features/cardapio/dados/gruposEscolha";
 import "./ProductGrid.css";
 
@@ -196,7 +196,7 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
             combo={card.combo}
             produto={card.produto}
             acabado={produtoAcabadoNoCombo(card.combo, products)}
-            semOpcao={comboDeMontarSemOpcao(card.combo, card.combo.grupos, (g) => resolverOpcoes(g, products).length > 0)}
+            semOpcao={motivoDoComboDeMontar(card.combo, card.combo.grupos, (g) => resolverOpcoes(g, products).length > 0)}
             onSelecionar={clicarCombo}
           />
         ))}
@@ -305,9 +305,17 @@ function AvisoAcabou({ titulo, aviso }) {
 
 // `acabado`: o produto do combo que a cozinha avisou que acabou. Sem ele o
 // combo não sai, então o cartão trava e diz o que falta. `semOpcao`: o combo
-// de montar (nada fixo) cujas escolhas obrigatórias não têm nenhuma opção à
-// venda agora (rodada 331, a mesma regra que tira o combo do site); a janela
-// abriria com "Nenhuma opção disponível." e o botão travado.
+// de montar (nada fixo) que não sai (rodada 331, a mesma regra que tira o
+// combo do site), por `motivoDoComboDeMontar`. "agora": as escolhas
+// obrigatórias não têm nenhuma opção à venda; a janela abriria com "Nenhuma
+// opção disponível." e o botão travado. "cadastro" (ajuste da revisão): nem o
+// cadastro garante alguma coisa (o combo vazio de antes da 20270413, o só com
+// escolhas opcionais), e o cartão diz onde completar o combo.
+const POR_QUE_SEM_OPCAO = {
+  cadastro: { titulo: "Combo incompleto", texto: "Complete este combo em Cadastro Produtos, aba Combos." },
+  agora: { titulo: "Sem opção agora", texto: "Nenhuma opção das escolhas está à venda." },
+};
+
 function ComboCard({ combo, produto, acabado, semOpcao, onSelecionar }) {
   const [pressed, realcar] = useRealceDoToque();
 
@@ -328,7 +336,8 @@ function ComboCard({ combo, produto, acabado, semOpcao, onSelecionar }) {
   // operador vê o que o cliente vai montar.
   const grupos = (combo.grupos ?? []).filter(g => g?.nome).map(g => g.nome);
   const itens = [...produtosAdd, ...subs, ...grupos];
-  const travado = Boolean(acabado) || semOpcao;
+  const porQue = POR_QUE_SEM_OPCAO[semOpcao];
+  const travado = Boolean(acabado) || Boolean(porQue);
 
   return (
     <button
@@ -347,10 +356,10 @@ function ComboCard({ combo, produto, acabado, semOpcao, onSelecionar }) {
       )}
       {acabado ? (
         <AvisoAcabou titulo={`Acabou: ${acabado.name}`} aviso={acabado.acabou} />
-      ) : semOpcao ? (
+      ) : porQue ? (
         <div className="produto-card__acabou">
-          <span className="produto-card__acabou-titulo">Sem opção agora</span>
-          <span className="produto-card__acabou-quem">Nenhuma opção das escolhas está à venda.</span>
+          <span className="produto-card__acabou-titulo">{porQue.titulo}</span>
+          <span className="produto-card__acabou-quem">{porQue.texto}</span>
         </div>
       ) : (
         <div className="produto-card__preco">

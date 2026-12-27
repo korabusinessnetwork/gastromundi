@@ -109,7 +109,11 @@ describe("SecaoCombosDelivery, o combo no painel do delivery", () => {
       vitrine: { produtos: new Set(), combos: new Set() },
     });
 
-    expect(await screen.findByText("Fora do site: nenhuma opção das escolhas obrigatórias está à venda agora.")).toBeInTheDocument();
+    // Ajuste da revisão da rodada 331 (A-2): cita a opção e diz o que fazer, pelo caminho do menu.
+    expect(await screen.findByText(
+      "Fora do site: nenhuma opção das escolhas obrigatórias está à venda agora (X-Salada). "
+      + "Coloque uma opção de volta no cardápio online, ou religue uma opção no combo, em Cadastro Produtos, aba Combos.",
+    )).toBeInTheDocument();
     expect(screen.queryByText(/Confira o cadastro e o que acabou na cozinha/)).not.toBeInTheDocument();
   });
 

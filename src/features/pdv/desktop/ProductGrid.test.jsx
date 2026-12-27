@@ -282,16 +282,37 @@ describe("ProductGrid, combo de montar sem opção (rodada 331)", () => {
     expect(onAdd).not.toHaveBeenCalled();
   });
 
-  it("opções desligadas, categoria sem produto, só escolha opcional ou combo vazio: também trava", () => {
+  it("opções desligadas ou categoria sem produto: também trava, sem opção agora", () => {
     const casos = [
       monte({ grupos: [lanche([{ produtoId: 41, preco: 0, ativo: false }])] }),
       monte({ grupos: [{ ...lanche([]), origem: "categoria", categoria: "Sobremesas" }] }),
+    ];
+    for (const combo of casos) {
+      const { cartao, onAdd } = cartaoDe(combo);
+      expect(cartao).toBeDisabled();
+      expect(cartao).toHaveTextContent("Sem opção agora");
+      expect(onAdd).not.toHaveBeenCalled();
+      cleanup();
+    }
+  });
+
+  // Ajuste da revisão da rodada 331 (A-1): o combo vazio de antes da 20270413 e
+  // o só com escolhas opcionais diziam "Nenhuma opção das escolhas está à
+  // venda." com todas as opções à venda. A frase era falsa e não dizia o que
+  // fazer: o motivo é o cadastro, e é lá que se resolve.
+  it("só escolha opcional ou combo vazio: trava como combo incompleto e diz onde completar", () => {
+    const casos = [
       monte({ grupos: [{ ...lanche([{ produtoId: 41, preco: 0 }]), minimo: 0 }] }),
       monte({ grupos: [] }),
     ];
     for (const combo of casos) {
       const { cartao, onAdd } = cartaoDe(combo);
       expect(cartao).toBeDisabled();
+      expect(cartao).toHaveTextContent("Combo incompleto");
+      expect(cartao).toHaveTextContent("Complete este combo em Cadastro Produtos, aba Combos.");
+      expect(cartao).not.toHaveTextContent("Sem opção agora");
+      expect(cartao).not.toHaveTextContent("Nenhuma opção das escolhas está à venda.");
+      expect(cartao).not.toHaveTextContent("R$");
       expect(onAdd).not.toHaveBeenCalled();
       cleanup();
     }

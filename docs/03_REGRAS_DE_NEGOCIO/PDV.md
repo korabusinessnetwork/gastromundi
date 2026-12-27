@@ -497,10 +497,20 @@ disponibilidade de agora no lugar do cadastro (`comboDeMontarSemOpcao`, em
 `src/features/cardapio/regras/composicaoDoCombo.js`; no banco,
 `combo_indisponivel`, migration 20270510):
 
-- **No PDV** (salão e balcão), o cartão do combo trava e diz, no lugar do
-  preço, "Sem opção agora" e "Nenhuma opção das escolhas está à venda." Antes o
-  toque abria a janela com "Nenhuma opção disponível." e o botão travado. As
-  opções contam como na janela de escolhas (`resolverOpcoes`).
+- **No PDV** (salão e balcão), o cartão do combo trava e diz o porquê no lugar
+  do preço (`motivoDoComboDeMontar`). Quando nem o cadastro garante alguma coisa
+  (o combo vazio de antes da 20270413, o só com escolhas opcionais): "Combo
+  incompleto" e "Complete este combo em Cadastro Produtos, aba Combos."; quando o
+  cadastro garante, mas nada está à venda agora: "Sem opção agora" e "Nenhuma
+  opção das escolhas está à venda." Antes o toque abria a janela com "Nenhuma
+  opção disponível." e o botão travado. As opções contam como na janela de
+  escolhas (`resolverOpcoes`).
+- **No pedido da mesa** (QR na mesa), lançado pela Frente de Caixa, o combo que
+  a grade trava fica de fora, com a frase, como o produto que acabou: "Monte seu
+  lanche está incompleto. Complete este combo em Cadastro Produtos, aba Combos."
+  ou "Monte seu lanche está sem opção agora: nenhuma opção das escolhas está à
+  venda." Antes, o combo vazio ia para o carrinho pelo preço cheio, e o só com
+  escolha opcional abria a janela, que deixava confirmar sem nada.
 - **No site**, o combo sai da vitrine, e a sacola aberta antes recebe a recusa
   pelo nome ("Monte seu lanche acabou, tire da sacola para continuar."). A aba
   Cardápio do Delivery diz o porquê (veja DELIVERY.md).
@@ -517,8 +527,9 @@ itens. A conta soma por produto: o produto que vem fixo no combo, é escolhido e
 também é vendido avulso sai numa baixa só, com a soma, pela chave da venda e do
 produto. O cancelamento devolve só o que saiu, pela mesma conta. Na venda feita
 antes desta correção, os outros produtos do combo sem principal não saíram do
-estoque: cancelada depois, a janela os lista para conferir, e nada entra
-sozinho.
+estoque: cancelada depois, o cancelamento lê a resposta do banco e não os põe
+na lista a conferir (ajuste da revisão); o histórico diz que não voltaram
+porque a venda não os tinha tirado. Nada entra sozinho.
 
 ## Validações
 - Caixa aberto para pagamentos em dinheiro; senão, bloquear e orientar abertura.

@@ -112,6 +112,28 @@ export function comboDeMontarSemOpcao(combo, grupos, temOpcaoAgora) {
   return !lista.some((g) => Number(g?.minimo) >= 1 && temOpcaoAgora(g));
 }
 
+/**
+ * Por que o combo de montar não sai (ajuste da revisão da rodada 331):
+ * - "cadastro": nem o cadastro garante alguma coisa ao cliente (o combo vazio
+ *   gravado antes da 20270413, o só com escolhas opcionais, a escolha
+ *   obrigatória sem opção nenhuma). Só quem edita o combo resolve;
+ * - "agora": o cadastro garante, mas nenhuma opção das escolhas obrigatórias
+ *   está à venda agora;
+ * - null: o combo sai (ou tem algo fixo e fica fora desta regra).
+ *
+ * Os grupos vêm no formato do app (`itens`, como `grupoGaranteEscolha` lê).
+ *
+ * @param {object|null} combo
+ * @param {Array<object>} grupos
+ * @param {(grupo: object) => boolean} temOpcaoAgora
+ * @returns {"cadastro"|"agora"|null}
+ */
+export function motivoDoComboDeMontar(combo, grupos, temOpcaoAgora) {
+  if (comboDeMontarSemOpcao(combo, grupos, grupoGaranteEscolha)) return "cadastro";
+  if (comboDeMontarSemOpcao(combo, grupos, temOpcaoAgora)) return "agora";
+  return null;
+}
+
 function contar(qtd, singular, plural) {
   return `${qtd} ${qtd === 1 ? singular : plural}`;
 }

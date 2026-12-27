@@ -14,8 +14,10 @@ o combo vazio gravado antes da 20270413 (aplicada em produção em 26/12).
 - No banco, `combo_indisponivel` ganha essa condição (migration 20270510), e quem a lê vale sozinho:
   `cardapio_publico` tira o combo da vitrine, `criar_pedido_delivery` recusa pelo nome e
   `delivery_em_falta` lista o combo no pedido agendado.
-- Na aba Cardápio do Delivery, o cartão do combo fora do site diz o porquê, com duas frases novas.
-- No PDV (salão e balcão, `ProductGrid`), o cartão do combo trava e diz "Sem opção agora" no lugar do preço.
+- Na aba Cardápio do Delivery, o cartão do combo fora do site diz o porquê e o que fazer (frases na seção 11).
+- No PDV (salão e balcão, `ProductGrid`), o cartão do combo trava e diz o porquê no lugar do preço: "Combo
+  incompleto" quando o motivo é o cadastro, "Sem opção agora" quando é o que está à venda (seção 11).
+- No pedido da mesa lançado pela Frente de Caixa, o combo que a grade trava fica de fora, com a frase (seção 11).
 
 **TD088.** O combo sem principal não baixava os outros produtos fixos dele: o PDV
 (`estoqueDaVenda`) filtrava os itens pelo id do principal, e o delivery (`delivery_baixas_da_venda`) só
@@ -27,7 +29,9 @@ combo sem principal (mesma causa; o delivery já baixava). O cancelamento contin
 - O combo **com** alguma coisa fixa cuja escolha obrigatória fica sem opção, e o produto com escolha
   obrigatória sem opção: continuam na vitrine com a escolha vazia, e o pedido segue recusado pelo laço das
   escolhas, como hoje (resíduo, seção 9).
-- O cardápio da mesa (QR na mesa, `itens_do_salao`, 20270501) não usa `combo_indisponivel` (resíduo).
+- O cardápio da mesa (QR na mesa, `itens_do_salao`, 20270501) não usa `combo_indisponivel` (resíduo): a página
+  da mesa ainda mostra o combo de montar sem opção. Quando a equipe lança o pedido pela Frente de Caixa, a regra
+  da grade vale (ajuste da revisão, seção 11).
 - Corrigir vendas antigas: o que não saiu não volta, e nada entra sozinho.
 - `src/types/database.ts` (a integração regenera), `supabase/schema.sql` (nota da integração), notas de
   atualização, backlog e histórico do loop.
@@ -65,18 +69,16 @@ combo sem principal (mesma causa; o delivery já baixava). O cancelamento contin
    `calcularBaixasProdutosCombo` (antes, só os com id), e `subprodutosDaVenda` (nova, no mesmo arquivo) dá
    os subprodutos de todos os itens não cancelados. `useFinalizarPagamento` e `baixasDaVendaDelivery` usam
    as duas; o cancelamento (`CaixaProvider`) usa `estoqueDaVenda`, então devolve pela mesma conta.
-7. **Os motivos na aba Cardápio do Delivery** (frases do dia a dia, sem travessão):
-   - "Fora do site: nenhuma opção das escolhas obrigatórias está à venda agora." quando o cadastro garante
-     alguma opção mas nenhuma está à venda;
-   - "Fora do site: o combo não tem produto nem escolha obrigatória com opções. Complete no Cadastro de
-     Combos." quando nem o cadastro garante (o vazio de antes da 20270413, o só com escolha opcional, a
-     escolha sem opção nenhuma). Esta pede uma ação, porque só o cadastro resolve.
-   Para isso a seção Combos lê também `grupos_escolha(minimo, origem, categoria,
-   grupo_escolha_itens(produto_id, ativo))`. Sem as escolhas na leitura, o painel não inventa motivo.
-8. **No PDV, o cartão trava como o do produto que acabou**: as mesmas classes de "acabou", com "Sem opção
-   agora" e "Nenhuma opção das escolhas está à venda." no lugar do preço. Prevenção de erro antes de
-   mensagem de erro (CLAUDE.md): o operador vê de longe que o combo não sai, sem abrir uma janela que não
-   deixa confirmar.
+7. **Os motivos na aba Cardápio do Delivery** (frases do dia a dia, sem travessão): primeiro o cadastro
+   ("Complete este combo em Cadastro Produtos, aba Combos."), depois o que está à venda agora, cada um
+   dizendo o que fazer. As frases estão na seção 11 (o ajuste da revisão trocou o "Cadastro de Combos",
+   que não existe no menu, e deu ação e opções à frase do sem opção agora). Para isso a seção Combos lê
+   também `grupos_escolha(minimo, origem, categoria, grupo_escolha_itens(produto_id, ativo))`. Sem as
+   escolhas na leitura, o painel não inventa motivo.
+8. **No PDV, o cartão trava como o do produto que acabou**: as mesmas classes de "acabou", com o porquê no
+   lugar do preço ("Combo incompleto" ou "Sem opção agora", seção 11). Prevenção de erro antes de mensagem
+   de erro (CLAUDE.md): o operador vê de longe que o combo não sai, sem abrir uma janela que não deixa
+   confirmar.
 
 ## 4. Arquivos
 - `supabase/migrations/20270510_combo_sem_opcao_e_outros_produtos.sql` (novo): as duas funções, a
@@ -102,6 +104,10 @@ combo sem principal (mesma causa; o delivery já baixava). O cancelamento contin
 - `src/features/delivery/dados/comboSemOpcaoEOutrosProdutosSqlGuard.test.js` (novo) e
   `src/lib/deliveryBaixaJuntoComAVendaSqlGuard.test.js` (a regra nova; fora do território, ver seção 10).
 - `docs/03_REGRAS_DE_NEGOCIO/PDV.md`, `DELIVERY.md` e `ESTOQUE.md`, no trecho desta rodada.
+- Ajuste da revisão (seção 11): `composicaoDoCombo.js` (`motivoDoComboDeMontar`),
+  `src/features/qrNaMesa/regras/pedidoDaMesa.js` e o teste, `ProductGrid.jsx` e o teste,
+  `noSiteDoDelivery.js` e o teste, `SecaoCombosDelivery.test.jsx`, `estoqueDaVenda.js` e o teste
+  (`conferirSoOQueSaiu`), `CaixaProvider.jsx` (o cancelamento) e `src/context/AppContext.vendaCancelamento.test.jsx`.
 
 ## 5. Critérios de aceite
 1. O combo de montar com as opções obrigatórias pausadas no site sai do ar e da vitrine; a sacola aberta
@@ -154,25 +160,26 @@ combo sem principal (mesma causa; o delivery já baixava). O cancelamento contin
     agora; a escolha opcional não basta; o combo vazio está sem opção. Prova: `composicaoDoCombo.test.js`,
     "comboDeMontarSemOpcao" (visto falhando: `comboDeMontarSemOpcao is not a function`).
 15. A aba Cardápio do Delivery diz por que o combo de montar está fora: as opções pausadas, acabadas,
-    desligadas, desativadas ou fora do cadastro dão "nenhuma opção das escolhas obrigatórias está à venda
-    agora"; o combo que nem o cadastro garante dá "Complete no Cadastro de Combos."; a categoria de uso
-    interno não conta; sem as escolhas na leitura, nada é dito; o combo com algo fixo não muda. Prova:
+    desligadas ou desativadas dão "nenhuma opção das escolhas obrigatórias está à venda agora", com as
+    opções e o que fazer; o combo que nem o cadastro garante dá "Complete este combo em Cadastro Produtos,
+    aba Combos." (texto do ajuste, critérios 20 e 21); a categoria de uso interno não conta; sem as escolhas
+    na leitura, nada é dito; o combo com algo fixo não muda. Prova:
     `noSiteDoDelivery.test.js`, "motivoComboForaDoSite, combo de montar sem opção (rodada 331)" (5 vistos
     falhando), `combosDelivery.test.js` (a leitura das escolhas, visto falhando) e
     `SecaoCombosDelivery.test.jsx` (o cartão mostra a frase e não o aviso geral).
 16. No PDV, o combo de montar sem opção trava o cartão, mostra "Sem opção agora" e "Nenhuma opção das
-    escolhas está à venda." no lugar do preço e o toque não abre nada; opção desligada, categoria sem
-    produto, só escolha opcional e combo vazio também travam; com uma opção à venda, abre as escolhas; o
-    combo com produto fixo não entra na regra. Prova: `ProductGrid.test.jsx`, "ProductGrid, combo de montar
+    escolhas está à venda." no lugar do preço e o toque não abre nada; opção desligada e categoria sem
+    produto também; só escolha opcional e combo vazio também travam, com "Combo incompleto" (critério 19);
+    com uma opção à venda, abre as escolhas; o combo com produto fixo não entra na regra. Prova: `ProductGrid.test.jsx`, "ProductGrid, combo de montar
     sem opção (rodada 331)" (2 vistos falhando: `toBeDisabled`).
 17. As frases novas não têm travessão nem emoji. Prova: `noSiteDoDelivery.test.js` ("as frases são do dia a
     dia, sem travessão"), `travessaoGuard.test.js` e `emojiGuard.test.js` na suíte.
 
 ## 6. Edge cases
 - **Venda antiga cancelada depois do deploy.** A venda do combo sem principal feita antes desta correção
-  não baixou os outros produtos. Cancelada com o app novo, a conta do app os inclui, o banco não acha baixa
-  deles, e a janela "Venda cancelada" os lista para conferir. Nada entra sozinho: a pessoa confere e não
-  precisa fazer nada (eles nunca saíram).
+  não baixou os outros produtos. Cancelada com o app novo, a conta do app os inclui e o banco não acha baixa
+  deles. Desde o ajuste da revisão, o cancelamento lê a resposta do banco e não os manda conferir (critério
+  22); antes, a janela "Venda cancelada" dizia que podiam não ter voltado. Nada entra sozinho.
 - **O mesmo produto fixo, escolhido e avulso.** Uma baixa só por produto e venda, com a soma (PDV e
   delivery); a chave é a mesma, então a fila sem internet não baixa duas vezes, e a devolução acha uma
   linha.
@@ -185,9 +192,10 @@ combo sem principal (mesma causa; o delivery já baixava). O cancelamento contin
   opção de lista (vem de antes); a trava do cartão usa a mesma função, então o PDV continua coerente com a
   própria janela. O site confere `active`.
 - **As escolhas não carregaram no PDV.** Com a carga das escolhas falhando, o combo chega sem grupos, e o
-  combo de montar trava como "Sem opção agora", com a faixa de cima dizendo que combos e opções não
-  carregaram e o "Tentar de novo". Antes, o toque punha no pedido um combo de montar sem nada dentro. O
-  celular não vende combo.
+  combo de montar trava, com a faixa de cima dizendo que combos e opções não carregaram e o "Tentar de
+  novo". Antes, o toque punha no pedido um combo de montar sem nada dentro. Desde o ajuste da revisão, o
+  cartão diz "Combo incompleto" nesse caso, porque a grade não sabe que a carga falhou (resíduo, seção 9).
+  Nada errado é vendido, e o "Tentar de novo" resolve. O celular não vende combo.
 - **A vitrine manda no painel.** Com a vitrine lida, "na vitrine" é no ar; fora dela, o motivo vem do
   cadastro de agora. Com o banco antigo, o combo de montar sem opção continua na vitrine, e o painel o
   mostra no ar, como a vitrine.
@@ -247,11 +255,27 @@ SELECT c.tenant_id, c.id, c.nome, c.ativo, c.disponivel_delivery
 - **O combo de montar com duas escolhas obrigatórias, uma sem opção**, fica no ar e não fecha pedido (a
   regra do salvar pede uma escolha que garanta; a vitrine precisaria pedir todas). Mesma decisão do item
   acima.
-- **O cardápio da mesa (QR na mesa)** monta os combos por conta própria (`itens_do_salao`, 20270501) e não
-  usa `combo_indisponivel`: o combo de montar sem opção continua na mesa. É da rodada do QR.
-- **`scripts/cenarios-banco/103-delivery-venda-com-composicao.sql`**, linha 28, diz que "o app ignora os
-  produtos de um combo sem principal". Deixou de ser verdade; o comentário é de outro cenário e fica para
-  a integração.
+- **Para a integração: o cardápio da mesa (QR na mesa)** monta os combos por conta própria
+  (`itens_do_salao`, 20270501) e não usa `combo_indisponivel`: o combo de montar sem opção continua na
+  página da mesa, e o cliente consegue mandá-lo. Desde o ajuste da revisão, a Frente de Caixa o deixa de
+  fora ao lançar, com a frase (critério 18), mas a mesa ainda o oferece. Ligar a `itens_do_salao` à
+  `combo_indisponivel` é uma migration da rodada do QR, fora do território desta.
+- **Para a integração: `scripts/cenarios-banco/103-delivery-venda-com-composicao.sql`, linha 28**, diz que
+  "o app ignora os produtos de um combo sem principal" e que a ajuda do cenário os conta. Deixou de ser
+  verdade com o TD088 (o app e o banco contam); o comentário é de outro cenário, fora do território, e a
+  integração deve trocá-lo.
+- **A grade do PDV não sabe quando a carga das escolhas falhou** (ajuste da revisão): com a carga falhando,
+  o combo de montar chega sem grupos e o cartão diz "Combo incompleto" em vez de "Sem opção agora", com a
+  faixa de "não carregaram" em cima. Para dizer certo, a grade precisa receber o `cargaOpcoes`
+  (`AreaPedido.jsx` e `usePdv.js`, este da rodada 334); fica para a integração.
+- **Outras telas do delivery ainda dizem "Cadastro de Combos"**, que não existe no menu: o texto da seção
+  Combos (`SecaoCombosDelivery.jsx`, linhas 67 e 68) e a janela do combo (`ModalComboDelivery.jsx`, linha
+  84). São de rodadas anteriores e fora do território do ajuste; a troca para "Cadastro Produtos, aba
+  Combos" fica para a integração.
+- **Teste instável de antes da rodada** em `pedidoDaMesa.test.js` ("levam o preço do catálogo de agora..."):
+  a chave do item (`Date.now() + Math.random()`, em `comAMarca`) perde a parte sorteada na soma com um
+  número de 13 dígitos, e duas chaves saem iguais mais ou menos uma vez em quatro mil. Visto uma vez no
+  ajuste; rodado de novo, passou. Não é a regra do combo, então não foi mexido.
 - **`supabase/schema.sql`**: a nota de `combo_indisponivel` e de `delivery_baixas_da_venda` é da
   integração.
 - **`src/features/apex/regras/notasDeAtualizacao.js`**: a nota desta rodada é da integração.
@@ -271,3 +295,93 @@ SELECT c.tenant_id, c.id, c.nome, c.ativo, c.disponivel_delivery
   a mesma conta do estoque depois de relidos" cobrava que o combo flexível baixasse só as escolhas (`{ 101:
   3, 102: 6, 103: 3, 106: 4 }`), o próprio TD088; passa a cobrar o Suco fixo junto (`105: 2`). Visto
   falhando na suíte com a correção, pelo motivo certo.
+
+## 11. Ajuste da revisão
+Achados da revisão de segurança (B-01 e A-1, baixa; A-2, baixa) e os menores, conferidos no código antes de
+mexer. Todos foram confirmados; nenhum discordou.
+
+### O que mudou
+1. **Uma regra para o PDV, o pedido da mesa e o painel.** `motivoDoComboDeMontar(combo, grupos,
+   temOpcaoAgora)`, em `composicaoDoCombo.js`, diz "cadastro" (nem o cadastro garante: o vazio de antes da
+   20270413, o só com escolhas opcionais, a escolha obrigatória sem opção nenhuma), "agora" (o cadastro
+   garante, nada está à venda agora) ou nada. É `comboDeMontarSemOpcao` duas vezes, primeiro com
+   `grupoGaranteEscolha` (a regra do salvar, sobre os grupos no formato do app), depois com a
+   disponibilidade do canal.
+2. **B-01, o pedido da mesa.** `montarItensDoPedido` (`pedidoDaMesa.js`) aplica a regra da grade, com
+   `resolverOpcoes` sobre os produtos de agora, antes de mandar o combo para o carrinho ou para a janela. O
+   combo vazio ia para o carrinho pelo preço cheio, e o só com escolha opcional abria a janela, que deixava
+   confirmar sem nada. Agora fica em "fora", como o produto que acabou:
+   - "Monte o seu está incompleto. Complete este combo em Cadastro Produtos, aba Combos.";
+   - "Monte seu chope está sem opção agora: nenhuma opção das escolhas está à venda."
+3. **A-1, o cartão do PDV.** `ProductGrid` distingue os dois casos, como o painel: "Combo incompleto" e
+   "Complete este combo em Cadastro Produtos, aba Combos." quando o motivo é o cadastro; "Sem opção agora" e
+   "Nenhuma opção das escolhas está à venda." quando é o que está à venda. Os nomes vêm do menu
+   (`useSidebar.js`: "Cadastro Produtos") e da aba (`useProdutos.js`: "Combos").
+4. **A-2 e o menor da categoria, a aba Cardápio do Delivery.** As frases apontam o caminho do menu, e a do
+   sem opção agora diz o que fazer e cita as opções que a regra já tem:
+   - o cadastro: "Fora do site: o combo não tem produto nem escolha obrigatória com opções. Complete este
+     combo em Cadastro Produtos, aba Combos.";
+   - a categoria da escolha obrigatória que não existe mais no cardápio (renomeada, ou de uso interno),
+     antes das outras porque não volta sozinha: "Fora do site: a categoria Sobremesas, da escolha
+     obrigatória, não existe mais no cardápio. Escolha a categoria de novo no combo, em Cadastro Produtos,
+     aba Combos." (no plural com duas ou mais);
+   - as opções pausadas, acabadas, desativadas ou desligadas: "Fora do site: nenhuma opção das escolhas
+     obrigatórias está à venda agora (X-Salada e X-Bacon). Coloque uma opção de volta no cardápio online, ou
+     religue uma opção no combo, em Cadastro Produtos, aba Combos." Até três opções das escolhas
+     obrigatórias, sem repetir ("e mais 2" no resto); a desligada entra, para ser religada;
+   - todas as opções fora do cadastro: "Fora do site: as opções das escolhas obrigatórias saíram do
+     cadastro. Escolha outras opções no combo, em Cadastro Produtos, aba Combos."
+   A constante `MOTIVO_COMBO_SEM_OPCAO` saiu: a frase agora depende das opções.
+5. **O menor do cancelamento.** `conferirSoOQueSaiu` (`estoqueDaVenda.js`), chamada pelo `CaixaProvider`
+   depois de `lerDevolucaoDaVenda`, lê a resposta da `estoque_devolver_da_venda` (20270412). O produto da
+   conta do app que o banco não achou baixa da venda vai para "não saiu" (o histórico diz "Não voltou porque
+   a venda não tinha tirado do estoque") em vez de "conferir" quando: o banco achou outras baixas da venda
+   (`baixas_da_venda` > 0, a venda é da versão que baixa pela chave dela; a baixa que falhou não tirou nada,
+   e a que ainda está na fila sem internet não desconta, pela marca do cancelamento); ou o produto só vem
+   dos outros produtos do combo sem principal, que nenhuma versão de antes da rodada baixava (o delivery, só
+   desde a 20270510). A venda antiga, de chave aleatória e sem baixa ligada, continua mandando conferir o
+   que pode ter saído; o que o banco achou e não sabe quanto saiu, a venda que o banco já tinha cancelado e o
+   cancelamento sem a resposta do banco não mudam.
+
+### Critérios novos
+18. O pedido da mesa lançado pela Frente de Caixa deixa de fora, com a frase, o combo vazio e o só com escolha
+    opcional (o cadastro) e o combo cuja única opção acabou (agora), sem pô-los no carrinho nem na janela.
+    Prova: `pedidoDaMesa.test.js`, "o combo de montar que a grade trava fica de fora, com o porquê: o do
+    cadastro e o de agora" (visto falhando: `expected [ [ { id: null, …(7) } ], …(1) ] to deeply equal [
+    [], [] ]`, o combo vazio no carrinho). O teste "o combo entra como na grade" ganhou uma opção na escolha
+    do combo Casal, que era um combo de montar sem opção.
+19. No PDV, o combo vazio e o só com escolha opcional travam com "Combo incompleto" e "Complete este combo em
+    Cadastro Produtos, aba Combos.", sem "Sem opção agora" nem o preço; a opção desligada e a categoria sem
+    produto continuam com "Sem opção agora". Prova: `ProductGrid.test.jsx`, "só escolha opcional ou combo
+    vazio: trava como combo incompleto e diz onde completar" (visto falhando: `Expected element to have text
+    content: Combo incompleto`) e "opções desligadas ou categoria sem produto: também trava, sem opção
+    agora".
+20. A regra diz "cadastro" antes de "agora", e nada para o combo com algo fixo ou com opção à venda. Prova:
+    `composicaoDoCombo.test.js`, "motivoDoComboDeMontar, cadastro ou agora" (3 vistos falhando:
+    `motivoDoComboDeMontar is not a function`).
+21. A aba Cardápio do Delivery aponta "em Cadastro Produtos, aba Combos" em todas as frases do combo de
+    montar, nunca "Cadastro de Combos"; o sem opção agora cita até três opções das escolhas obrigatórias,
+    sem repetir, e diz o que fazer; a categoria que não existe mais no cardápio diz isso e que é escolher a
+    categoria de novo, antes das outras; as opções todas fora do cadastro pedem outras. Prova:
+    `noSiteDoDelivery.test.js`, "motivoComboForaDoSite, combo de montar sem opção (rodada 331)" (8 vistos
+    falhando, por exemplo `Received: "Fora do site: nenhuma opção das escolhas obrigatórias está à venda
+    agora."` no lugar da frase da categoria Sobremesas), e `SecaoCombosDelivery.test.jsx` (o cartão mostra a
+    frase nova).
+22. O cancelamento da venda com combo sem principal feita antes da rodada não manda conferir o produto fixo
+    que não saiu, com a escolha devolvida e com a venda só do combo (sem baixa nenhuma); a venda antiga de
+    chave aleatória continua mandando conferir o principal; o mesmo produto fixo e avulso, sem baixa achada,
+    continua a conferir; o que o banco não sabe quanto saiu e o cancelamento sem a resposta do banco não
+    mudam. Prova: `estoqueDaVenda.test.js`, "conferirSoOQueSaiu (ajuste da revisão da rodada 331)" (6 vistos
+    falhando: `conferirSoOQueSaiu is not a function`), e `AppContext.vendaCancelamento.test.jsx`,
+    "cancelarVendaFechada, combo sem principal vendido antes da rodada 331" (2 vistos falhando: `expected {
+    financeiroNaoCancelado: false, …(2) } to deeply equal { financeiroNaoCancelado: false, …(1) }`, a lista a
+    conferir que sobrava); "venda antiga, gravada sem a composição e sem baixa ligada" continua passando.
+23. As frases novas não têm travessão nem emoji, e não citam o "Cadastro de Combos". Prova:
+    `noSiteDoDelivery.test.js` ("as frases são do dia a dia, sem travessão, e apontam o caminho do menu"),
+    `travessaoGuard.test.js` e `emojiGuard.test.js` na suíte.
+
+### Território e verificação
+Tudo dentro do território do ajuste. Sem migration nem cenário novos: o ajuste é só do app, e a 20270510 não
+mudou (sem banco). `npm run lint` limpo; `npm test` com 13.836 testes, dos quais 5 esgotaram os 5 s com a
+máquina carregada, em arquivos que o ajuste não tocou (`telasSemUseApp`, `manuaisRotulosGuard`,
+`ProdutoModal`, `ModalImportar`, `conteudoParte1`), e passaram rodados sozinhos; `npm run build` limpo.

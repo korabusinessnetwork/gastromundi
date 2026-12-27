@@ -4,6 +4,7 @@ import {
   comboDeMontarSemOpcao,
   comboTemAlgoFixo,
   grupoGaranteEscolha,
+  motivoDoComboDeMontar,
   recusaDoCombo,
   resumoDoCombo,
 } from "./composicaoDoCombo";
@@ -186,6 +187,35 @@ describe("comboDeMontarSemOpcao, o combo de montar sem nada para vender agora", 
     expect(comboTemAlgoFixo({ item_principal_id: 0 })).toBe(true);
     expect(comboTemAlgoFixo({ combo_produtos: [{}] })).toBe(true);
     expect(comboTemAlgoFixo({ combo_subprodutos: [{}] })).toBe(true);
+  });
+});
+
+// Ajuste da revisão da rodada 331 (A-1 e B-01): o PDV e o pedido da mesa
+// diziam "nenhuma opção está à venda" também quando o motivo é o cadastro (o
+// combo vazio de antes da 20270413, o só com escolhas opcionais), uma frase
+// falsa que não diz o que fazer. Primeiro o cadastro, depois o que está à
+// venda agora, como o painel do delivery.
+describe("motivoDoComboDeMontar, cadastro ou agora", () => {
+  const semNadaFixo = { item_principal_id: null, combo_produtos: [], combo_subprodutos: [] };
+  const lanche = (itens) => ({ id: "g1", minimo: 1, origem: "lista", itens });
+  const nenhumaAgora = () => false;
+  const todasAgora = () => true;
+
+  it("o combo vazio e o só com escolhas opcionais são do cadastro, mesmo com opção à venda", () => {
+    expect(motivoDoComboDeMontar(semNadaFixo, [], todasAgora)).toBe("cadastro");
+    expect(motivoDoComboDeMontar(semNadaFixo, [{ ...lanche([{ produtoId: 1 }]), minimo: 0 }], todasAgora)).toBe("cadastro");
+    expect(motivoDoComboDeMontar(semNadaFixo, [lanche([])], todasAgora)).toBe("cadastro");
+  });
+
+  it("o cadastro garante alguma coisa, mas nada está à venda agora", () => {
+    expect(motivoDoComboDeMontar(semNadaFixo, [lanche([{ produtoId: 1, ativo: false }])], nenhumaAgora)).toBe("agora");
+    expect(motivoDoComboDeMontar(semNadaFixo, [{ id: "g2", minimo: 1, origem: "categoria", categoria: "Sobremesas", itens: [] }], nenhumaAgora)).toBe("agora");
+  });
+
+  it("com uma opção à venda, ou com algo fixo, nada a dizer", () => {
+    expect(motivoDoComboDeMontar(semNadaFixo, [lanche([{ produtoId: 1 }])], todasAgora)).toBeNull();
+    expect(motivoDoComboDeMontar({ ...semNadaFixo, item_principal_id: 7 }, [], nenhumaAgora)).toBeNull();
+    expect(motivoDoComboDeMontar(null, [], nenhumaAgora)).toBeNull();
   });
 });
 
