@@ -226,14 +226,38 @@ describe("encaixarPedidoDoPalm", () => {
 // `ehComandaDeDelivery` vinha da camada de dados do delivery, que carrega o
 // cliente do Supabase; ele mora nas regras puras do delivery.
 describe("ponteComandas continua puro", () => {
-  it("não importa nada da camada de dados nem do Supabase", async () => {
-    const { readFileSync } = await import("fs");
-    const { join } = await import("path");
-    const codigo = readFileSync(join(__dirname, "ponteComandas.js"), "utf8");
-    const imports = [...codigo.matchAll(/^import[^;]*from\s+["']([^"']+)["']/gm)].map((m) => m[1]);
-    for (const caminho of imports) {
-      expect(caminho).not.toMatch(/\/dados\//);
-      expect(caminho).not.toMatch(/supabase/);
+  // Segue os imports (e os "export ... from") de arquivo em arquivo, a partir
+  // do módulo da ponte: nenhum deles pode ser da camada de dados nem o Supabase.
+  it("nada do que ele carrega, direto ou por tabela, é da camada de dados ou do Supabase", async () => {
+    const { readFileSync, existsSync } = await import("fs");
+    const { join, dirname, resolve } = await import("path");
+    const SRC = resolve(__dirname, "../../..");
+    const achar = (base, caminho) => {
+      const alvo = caminho.startsWith("@/") ? join(SRC, caminho.slice(2)) : resolve(base, caminho);
+      for (const c of [alvo, `${alvo}.js`, `${alvo}.jsx`, join(alvo, "index.js")]) {
+        if (existsSync(c) && !c.endsWith("/")) {
+          try { readFileSync(c, "utf8"); return c; } catch { /* pasta */ }
+        }
+      }
+      return null;
+    };
+    const vistos = new Set();
+    const fila = [join(__dirname, "ponteComandas.js")];
+    while (fila.length) {
+      const arquivo = fila.pop();
+      if (vistos.has(arquivo)) continue;
+      vistos.add(arquivo);
+      const codigo = readFileSync(arquivo, "utf8");
+      const caminhos = [...codigo.matchAll(/^(?:import|export)[^;]*?from\s+["']([^"']+)["']/gm)].map((m) => m[1]);
+      for (const caminho of caminhos) {
+        expect(caminho, `${arquivo} importa ${caminho}`).not.toMatch(/\/dados\//);
+        expect(caminho, `${arquivo} importa ${caminho}`).not.toMatch(/supabase/);
+        if (caminho.startsWith("@/") || caminho.startsWith(".")) {
+          const proximo = achar(dirname(arquivo), caminho);
+          if (proximo) fila.push(proximo);
+        }
+      }
     }
+    expect(vistos.size).toBeGreaterThan(1);
   });
 });

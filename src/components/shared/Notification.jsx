@@ -24,9 +24,20 @@ export function useNotification() {
   const relogio = useRef(null);
   const proximoId = useRef(0);
 
+  const montado = useRef(true);
+
   // A tela que sai leva o relógio junto: senão ele apaga o aviso de uma tela
-  // que não existe mais (e, nos testes, dispara depois do fim do ambiente).
-  useEffect(() => () => clearTimeout(relogio.current), []);
+  // que não existe mais (e, nos testes, dispara depois do fim do ambiente). O
+  // aviso pedido depois da saída (uma gravação que termina tarde) não cria
+  // relógio novo. O `true` na montagem cobre o efeito rodado duas vezes no
+  // modo estrito do React.
+  useEffect(() => {
+    montado.current = true;
+    return () => {
+      montado.current = false;
+      clearTimeout(relogio.current);
+    };
+  }, []);
 
   const notify = (msg, type = "ok", { fixo = false, chave = null } = {}) => {
     if (chave) setFixos((lista) => lista.filter((f) => f.chave !== chave));
@@ -36,6 +47,7 @@ export function useNotification() {
       setFixos((lista) => [...lista, { id, msg, type, chave }]);
       return;
     }
+    if (!montado.current) return;
     // Um relógio por vez: o do aviso anterior não pode apagar este antes da hora.
     clearTimeout(relogio.current);
     setNotif({ msg, type });

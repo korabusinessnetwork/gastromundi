@@ -104,3 +104,19 @@ describe("useNotification, o relógio sai com a tela", () => {
     }
   });
 });
+
+describe("useNotification, aviso pedido depois que a tela saiu", () => {
+  it("o notify chamado depois de desmontar não deixa relógio vivo", async () => {
+    const { renderHook } = await import("@testing-library/react");
+    vi.useFakeTimers();
+    try {
+      const { result, unmount } = renderHook(() => useNotification());
+      const notify = result.current.notify;
+      unmount();
+      act(() => notify("Salvo depois da saída"));
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
