@@ -34,8 +34,11 @@
 --      gravados, sem mexer em nenhum dos dois;
 --   8. o espelho não ganha item (ajuste da revisão, B-1): nem pela gravação
 --      direta nem pela gravar_itens_comanda, nem linha nova, nem cópia, nem
---      mais quantidade, nem a linha trocada; tirar item, transferir e a
---      cozinha continuam.
+--      mais quantidade, nem a linha trocada; nem o que a cozinha leria como
+--      item novo, com o espelho pronto (segundo ajuste): trocar ou tirar o uid,
+--      dividir a linha, trocar a quantidade entre duas linhas iguais; tirar
+--      item, transferir e a cozinha continuam, com o preço escrito como o
+--      servidor escreve ou como o app devolve.
 -- A 20270513 aplicar duas vezes é conferido no fim do rodar.sh.
 --
 -- Roda sozinho sobre o montar.sh e o 00-base.sql: o servidor (service_role)
@@ -451,7 +454,23 @@ CREATE OR REPLACE FUNCTION teste.com_uid203(p_items jsonb) RETURNS jsonb LANGUAG
   SELECT coalesce(jsonb_agg(e || jsonb_build_object('uid', 'u203-' || o) ORDER BY o), '[]'::jsonb)
     FROM jsonb_array_elements(p_items) WITH ORDINALITY x(e, o);
 $$;
-GRANT EXECUTE ON FUNCTION teste.com_uid203(jsonb) TO anon, authenticated;
+-- A lista como o app devolve, depois do JSON.parse e do JSON.stringify: o preço
+-- que o servidor grava com duas casas (25.00, 25.90) volta sem os zeros do fim
+-- (25, 25.9) (segundo ajuste da revisão).
+CREATE OR REPLACE FUNCTION teste.como_o_app203(p_items jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+  SELECT coalesce(jsonb_agg(CASE WHEN jsonb_typeof(e -> 'price') = 'number' THEN jsonb_set(e, '{price}', to_jsonb(trim_scale((e ->> 'price')::numeric))) ELSE e END ORDER BY o), '[]'::jsonb)
+    FROM jsonb_array_elements(p_items) WITH ORDINALITY x(e, o);
+$$;
+-- A situação do espelho e as rodadas dele numa linha, como a cozinha as vê:
+-- "pronto: 1 pronto #0=1 #1=2 | 2 aguardando trocado=1".
+CREATE OR REPLACE FUNCTION teste.rodadas203() RETURNS text LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
+  SELECT p.status_cozinha || ': ' || coalesce(string_agg(concat_ws(' ', r ->> 'n', r ->> 'situacao',
+           (SELECT string_agg(k.key || '=' || k.value, ' ' ORDER BY k.key) FROM jsonb_each_text(r -> 'itens') k)), ' | ' ORDER BY (r ->> 'n')::int), '(nenhuma)')
+    FROM public.pending p LEFT JOIN LATERAL jsonb_array_elements(p.cozinha_rodadas) r ON true
+   WHERE p.id = current_setting('teste.espelho203')
+   GROUP BY p.status_cozinha;
+$$;
+GRANT EXECUTE ON FUNCTION teste.com_uid203(jsonb), teste.como_o_app203(jsonb), teste.rodadas203() TO anon, authenticated;
 -- Uma gravação nos itens do espelho, como a API recebe: `p_expr` é a lista nova,
 -- escrita em função de `items` (a lista que está no banco).
 CREATE OR REPLACE FUNCTION teste.itens203(p_expr text) RETURNS text LANGUAGE sql AS $$
@@ -520,8 +539,8 @@ SELECT teste.conferir(teste.tenta203(format($q$UPDATE public.pending SET status_
 SELECT teste.como203('caixa', 2);
 SELECT teste.conferir(teste.tenta203(format($q$INSERT INTO public.pending (id, comanda, items, garcom, status, total) VALUES ('c2030000-0000-4000-8000-000000000008', 'Mesa 2036', %L, 'Caio', 'open', 25)$q$,
                         jsonb_build_array((current_setting('teste.itens203')::jsonb -> 0) || '{"qty": 1, "uid": "transferida203"}'))) = '1'
-                  AND teste.gravar203($e$jsonb_set(teste.com_uid203(items), '{0,qty}', '2')$e$) = '1',
-  '203.8 a transferência de uma marmita do espelho para uma comanda nova passa, com o uid que o app dá às linhas');
+                  AND teste.gravar203($e$jsonb_set(teste.com_uid203(teste.como_o_app203(items)), '{0,qty}', '2')$e$) = '1',
+  '203.8 a transferência de uma marmita do espelho para uma comanda nova passa, com o uid que o app dá às linhas e o preço como o app devolve');
 SELECT teste.conferir(teste.itens203($e$jsonb_set(items, '{0,qty}', '1')$e$) = '1'
                   AND teste.gravar203($e$'[]'::jsonb$e$) = '1',
   '203.8 tirar quantidade e tirar o item do espelho passam, pela gravação direta e pela gravar_itens_comanda');
@@ -556,4 +575,65 @@ RESET ROLE;
 ALTER TABLE public.pending ENABLE ROW LEVEL SECURITY;
 SELECT teste.conferir((SELECT jsonb_array_length(items) = 2 FROM public.pending WHERE id = current_setting('teste.espelho203')),
   '203.8 (a recusa do visitante não deixou rastro)');
+ROLLBACK;
+
+-- O uid (segundo ajuste da revisão). A cozinha reconhece o item pelo uid, e a
+-- linha sem uid pela posição na lista, que passa para o uid que o app der a ela
+-- (cozinha_itens_da_comanda e cozinha_conferir_rodadas, 20270311). Comparar a
+-- linha sem o uid deixava passar a gravação que não acrescenta nada à lista mas
+-- que a cozinha lê como item novo: trocar o uid de uma linha, tirar o uid dela,
+-- dividi-la, ou trocar a quantidade entre duas linhas iguais. A cozinha recebia
+-- uma rodada nova em Aguardando com os mesmos pratos, também com o espelho
+-- pronto, e preparava de novo sem ninguém cobrar.
+BEGIN;
+SELECT teste.loja203();
+INSERT INTO public.products (id, name, price, category, tenant_id) VALUES
+  (20303, 'Suco 203', 25.90, 'Marmitas 203', 'aaaaaaaa-0000-0000-0000-000000000001');
+INSERT INTO public.produto_delivery (tenant_id, produto_id, disponivel) VALUES
+  ('aaaaaaaa-0000-0000-0000-000000000001', 20303, true);
+-- O cliente pôs a marmita duas vezes no carrinho: duas linhas iguais, sem uid.
+SELECT public.criar_pedido_delivery('loja-a', teste.pedido203('51987652036',
+  '{"itens": [{"produto_id": 20301, "qtd": 1}, {"produto_id": 20303, "qtd": 2}, {"produto_id": 20301, "qtd": 2}]}'));
+SELECT set_config('teste.espelho203', teste.espelho203('51987652036'), true);
+SET LOCAL ROLE authenticated;
+SELECT teste.como203('admin', 4);
+SELECT teste.conferir((public.cozinha_mover_rodada(current_setting('teste.espelho203'), 1, 'aguardando', 'em_preparo') ->> 'moveu')::boolean
+                  AND (public.cozinha_mover_rodada(current_setting('teste.espelho203'), 1, 'em_preparo', 'pronto') ->> 'moveu')::boolean
+                  AND teste.rodadas203() = 'pronto: 1 pronto #0=1 #1=2 #2=2',
+  '203.8 (a cozinha leva o espelho até pronto, numa rodada, com as linhas sem uid pela posição)');
+SELECT teste.como203('caixa', 2);
+SELECT teste.conferir(teste.itens203($e$jsonb_set(jsonb_set(items, '{0,qty}', '2'), '{2,qty}', '1')$e$) = :ITEM,
+  '203.8 o caixa não troca a quantidade entre as duas linhas iguais sem uid (a cozinha leria uma marmita nova)');
+SELECT teste.conferir(teste.itens203($e$jsonb_set(items, '{1,qty}', '1') || jsonb_build_array((items -> 1) || '{"qty": 1}')$e$) = :ITEM,
+  '203.8 nem divide uma linha sem uid em duas');
+SELECT teste.conferir(teste.itens203($e$jsonb_set(items, '{1,qty}', '1') || jsonb_build_array((items -> 1) || '{"qty": 1, "uid": "parte203"}')$e$) = :ITEM,
+  '203.8 nem dá uid novo a uma parte de uma linha sem uid');
+-- O que o app faz: dá uid a cada linha e devolve o preço sem os zeros do fim.
+SELECT teste.conferir(teste.itens203('teste.com_uid203(teste.como_o_app203(items))') = '1'
+                  AND teste.rodadas203() = 'pronto: 1 pronto u203-1=1 u203-2=2 u203-3=2',
+  '203.8 o caixa regrava a lista como o app (uid em cada linha, o preço 25.00 como 25 e o 25.90 como 25.9), e o espelho continua pronto, na mesma rodada');
+SELECT teste.conferir(teste.itens203($e$jsonb_set(items, '{0,uid}', '"trocado203"')$e$) = :ITEM,
+  '203.8 o caixa não troca o uid de uma linha pela gravação direta');
+SELECT teste.conferir(teste.itens203($e$items #- '{0,uid}'$e$) = :ITEM,
+  '203.8 nem tira o uid dela');
+SELECT teste.conferir(teste.itens203($e$jsonb_set(items, '{2,qty}', '1') || jsonb_build_array((items -> 2) || '{"uid": "parte203", "qty": 1}')$e$) = :ITEM
+                  AND teste.itens203($e$jsonb_set(items, '{2,qty}', '1') || jsonb_build_array(((items -> 2) - 'uid') || '{"qty": 1}')$e$) = :ITEM,
+  '203.8 nem divide a linha, com uid novo ou sem uid numa parte');
+SELECT teste.conferir(teste.itens203($e$jsonb_set(jsonb_set(items, '{0,qty}', '2'), '{2,qty}', '1')$e$) = :ITEM,
+  '203.8 nem troca a quantidade entre as duas linhas iguais com uid');
+SELECT teste.como203('garcom', 1);
+SELECT teste.conferir(teste.gravar203($e$jsonb_set(items, '{0,uid}', '"g203"')$e$) = :ITEM
+                  AND teste.gravar203($e$items #- '{0,uid}'$e$) = :ITEM
+                  AND teste.gravar203($e$jsonb_set(items, '{2,qty}', '1') || jsonb_build_array((items -> 2) || '{"uid": "parte203", "qty": 1}')$e$) = :ITEM,
+  '203.8 nem o garçom pela gravar_itens_comanda: trocar o uid, tirar o uid e dividir a linha com uid novo');
+RESET ROLE;
+SELECT teste.conferir(teste.rodadas203() = 'pronto: 1 pronto u203-1=1 u203-2=2 u203-3=2',
+  '203.8 nenhuma dessas gravações deu rodada nova à cozinha: o espelho continua pronto, numa rodada só');
+-- Tirar quantidade continua, com o preço escrito como o servidor escreve ou como o app devolve.
+SET LOCAL ROLE authenticated;
+SELECT teste.como203('garcom', 1);
+SELECT teste.conferir(teste.gravar203($e$jsonb_set(jsonb_set(items, '{2,qty}', '1'), '{1,price}', '25.90')$e$) = '1'
+                  AND teste.rodadas203() = 'pronto: 1 pronto u203-1=1 u203-2=2 u203-3=1',
+  '203.8 tirar quantidade passa pela gravar_itens_comanda, com o preço escrito 25.90 ou 25.9, e a rodada pronta fica com o que restou');
+RESET ROLE;
 ROLLBACK;

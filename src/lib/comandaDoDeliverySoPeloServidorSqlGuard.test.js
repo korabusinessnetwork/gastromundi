@@ -24,7 +24,12 @@ import { ehComandaDeDelivery } from "@/features/delivery/dados/deliveryPedidos";
  *   de quem já tem esse login);
  * - recusa o item acrescentado a uma comanda dlv_ (ajuste da revisão, B-1):
  *   cada linha da lista nova tem de estar na que estava, sem contar o uid, com a
- *   mesma quantidade ou menos;
+ *   mesma quantidade ou menos, comparada em jsonb (o 25.90 do servidor é o 25.9
+ *   do app); e, como a cozinha lê (segundo ajuste), nenhum item da cozinha ganha
+ *   quantidade: o uid, ou a posição da linha sem uid passada para a linha nova do
+ *   mesmo conteúdo, na mesma leitura de cozinha_itens_da_comanda, da troca de
+ *   cozinha_conferir_rodadas e de item_da_comanda_cancelado, que este guarda
+ *   compara com a última migration que define cada uma;
  * - o gatilho de users recusa criar ou trocar para o login delivery, sem
  *   diferença de maiúscula e espaço, com check_violation (42501 faria a tela
  *   reler o cadastro como se a permissão tivesse caído), e deixa regravar o
@@ -94,23 +99,26 @@ function problemasDaComanda(sql) {
 
 /**
  * O item acrescentado a uma comanda dlv_ (ajuste da revisão, B-1), dentro do
- * ramo do espelho, depois do garçom e do autor. Devolve a lista de problemas;
- * vazia é correta.
+ * ramo do espelho, depois do garçom e do autor: a conferência pelo conteúdo.
+ * Devolve a lista de problemas; vazia é correta.
  */
 function problemasDosItens(sql) {
   const f = funcaoDe(sql, "comanda_do_delivery_so_pelo_servidor");
   if (!f) return ["sem a função comanda_do_delivery_so_pelo_servidor"];
   const problemas = [];
-  const inicio = f.indexOf(`${ESPELHO} END IF; IF NEW.items IS DISTINCT FROM OLD.items AND EXISTS (`);
-  const fim = f.indexOf(`) THEN ${ITEM} END IF; ELSIF left(NEW.id, 4) = 'dlv_' THEN`);
+  const inicio = f.indexOf(`${ESPELHO} END IF; IF NEW.items IS DISTINCT FROM OLD.items AND EXISTS ( SELECT 1 FROM (SELECT t.depois,`);
+  const fim = f.indexOf(`) THEN ${ITEM} END IF;`, inicio);
   if (inicio < 0 || fim < inicio) return ["o espelho ganha item: não há a conferência dos itens no ramo da comanda dlv_"];
   const conferencia = f.slice(inicio, fim);
   if (!conferencia.includes("jsonb_array_elements(CASE WHEN jsonb_typeof(NEW.items) = 'array' THEN NEW.items ELSE '[]'::jsonb END)")
       || !conferencia.includes("jsonb_array_elements(CASE WHEN jsonb_typeof(OLD.items) = 'array' THEN OLD.items ELSE '[]'::jsonb END)")) {
     problemas.push("não compara a lista nova com a que estava");
   }
-  if (!conferencia.includes("WHEN q.n IS NULL THEN (t.e - 'uid')::text ELSE (t.e - 'uid' - 'qty')::text END AS linha")) {
+  if (!conferencia.includes("CASE WHEN jsonb_typeof(t.e) <> 'object' THEN t.e WHEN q.n IS NULL THEN t.e - 'uid' ELSE t.e - 'uid' - 'qty' END AS linha")) {
     problemas.push("compara a linha com o uid (a linha a que o app deu uid seria nova) ou sem somar a quantidade");
+  }
+  if (/::text/.test(conferencia)) {
+    problemas.push("compara a linha pelo texto: o preço 25.90 do servidor e o 25.9 do app seriam linhas diferentes");
   }
   if (!conferencia.includes("WHEN t.e ->> 'qty' ~ '^[0-9]{1,9}(\\.[0-9]{1,6})?$' THEN (t.e ->> 'qty')::numeric END AS n")) {
     problemas.push("lê como número a quantidade que não é");
@@ -119,6 +127,61 @@ function problemasDosItens(sql) {
     problemas.push("deixa passar a linha nova ou a quantidade a mais");
   }
   return problemas;
+}
+
+/**
+ * A leitura da cozinha, em cada migration: a chave do item (o uid, ou "#" e a
+ * posição na lista inteira), a quantidade, o conteúdo que casa a linha sem uid
+ * com a linha nova e o item cancelado. `v` é o nome da linha na consulta.
+ */
+const CHAVE_DA_COZINHA = (v) => `COALESCE(NULLIF(${v}.e ->> 'uid', ''), '#' || (${v}.o - 1)) AS chave`;
+const QTD_DA_COZINHA = (v) => `CASE WHEN ${v}.e ->> 'qty' ~ '^[0-9]{1,9}(\\.[0-9]+)?$' THEN trim_scale(round(substring(${v}.e ->> 'qty' FROM '^[0-9]+(?:\\.[0-9]{1,6})?')::numeric, 3)) ELSE 1 END AS qtd`;
+const CORPO_DA_COZINHA = (item) => `${item} - 'uid' - 'qty' - 'produzivel'`;
+const ATIVO = `('false'::jsonb, '0'::jsonb, '""'::jsonb, 'null'::jsonb)`;
+
+/**
+ * O que ganha quantidade como a cozinha lê (segundo ajuste da revisão), no ramo
+ * do espelho, depois da conferência pelo conteúdo. Devolve a lista de
+ * problemas; vazia é correta.
+ */
+function problemasDaCozinha(sql) {
+  const f = funcaoDe(sql, "comanda_do_delivery_so_pelo_servidor");
+  if (!f) return ["sem a função comanda_do_delivery_so_pelo_servidor"];
+  const problemas = [];
+  const inicio = f.indexOf(`) THEN ${ITEM} END IF; IF NEW.items IS DISTINCT FROM OLD.items AND EXISTS ( WITH itens AS (`);
+  const fim = f.indexOf(`) THEN ${ITEM} END IF; ELSIF left(NEW.id, 4) = 'dlv_' THEN`);
+  if (inicio < 0 || fim < inicio) return ["o espelho ganha item da cozinha: não há a conferência como a cozinha lê, depois da do conteúdo"];
+  const conferencia = f.slice(inicio, fim);
+  if (!conferencia.includes("WITH ORDINALITY AS d(e, o)") || !conferencia.includes("WITH ORDINALITY AS a(e, o)")
+      || !conferencia.includes("THEN NEW.items ELSE '[]'::jsonb END) WITH ORDINALITY") || !conferencia.includes("THEN OLD.items ELSE '[]'::jsonb END) WITH ORDINALITY")) {
+    problemas.push("não lê a lista nova e a que estava com a posição de cada linha");
+  }
+  if (!conferencia.includes(CHAVE_DA_COZINHA("l"))) problemas.push("não conhece o item pelo uid, e a linha sem uid pela posição, como a cozinha");
+  if (!conferencia.includes(QTD_DA_COZINHA("l"))) problemas.push("não lê a quantidade como a cozinha");
+  if (!conferencia.includes(`${CORPO_DA_COZINHA("l.e")} AS corpo`)) problemas.push("não casa a linha sem uid pelo mesmo conteúdo que a cozinha");
+  if (!conferencia.includes(`WHERE jsonb_typeof(l.e) = 'object' AND COALESCE(l.e -> 'cancelado', 'null'::jsonb) IN ${ATIVO}) AS y WHERE y.qtd > 0`)) {
+    problemas.push("conta o item cancelado, o que não é item ou a quantidade zero, que a cozinha não conta");
+  }
+  if (!conferencia.includes("FROM itens i WHERE NOT i.depois AND i.chave LIKE '#%') AS a JOIN")
+      || !conferencia.includes("WHERE i.depois AND (i.chave LIKE '#%' OR i.chave NOT IN (SELECT o.chave FROM itens o WHERE NOT o.depois))) AS d ON d.corpo = a.corpo AND d.vez = a.vez")
+      || (conferencia.match(/row_number\(\) OVER \(PARTITION BY i\.corpo ORDER BY i\.ord\) AS vez/g) || []).length !== 2) {
+    problemas.push("não passa a posição da linha sem uid para a linha nova do mesmo conteúdo, como a troca da cozinha");
+  }
+  if (!conferencia.includes("CASE WHEN i.depois OR i.chave NOT LIKE '#%' THEN i.chave ELSE t.para END AS chave")
+      || !conferencia.includes("LEFT JOIN troca t ON NOT i.depois AND t.de = i.chave")) {
+    problemas.push("não compara a lista nova com a que estava depois da troca");
+  }
+  if (!conferencia.includes("GROUP BY k.chave HAVING coalesce(sum(k.qtd) FILTER (WHERE NOT k.depois), 0) < sum(k.qtd) FILTER (WHERE k.depois)")) {
+    problemas.push("deixa passar o item da cozinha que ganha quantidade");
+  }
+  return problemas;
+}
+
+/** A última migration que define a função, normalizada e sem comentário. */
+function ultimaDefinicao(nome) {
+  const marca = new RegExp(`CREATE (OR REPLACE )?FUNCTION public\\.${nome}\\(`);
+  const nomes = migracoes().filter((m) => marca.test(lerMigration(m)));
+  return nomes.length ? funcaoDe(lerMigration(nomes[nomes.length - 1]), nome) : "";
 }
 
 /** A função de users. Devolve a lista de problemas; vazia é correta. */
@@ -160,6 +223,21 @@ describe("A comanda do delivery só pelo servidor, e o login delivery reservado 
     expect(problemasDosItens(SQL)).toEqual([]);
   });
 
+  it("em pending, nenhum item do espelho ganha quantidade como a cozinha lê: trocar, tirar ou dar uid a uma parte (segundo ajuste da revisão)", () => {
+    expect(problemasDaCozinha(SQL)).toEqual([]);
+  });
+
+  it("a leitura da cozinha no gatilho é a das funções da cozinha, na última migration que define cada uma", () => {
+    const itens = ultimaDefinicao("cozinha_itens_da_comanda");
+    expect(itens).toContain(CHAVE_DA_COZINHA("t"));
+    expect(itens).toContain(QTD_DA_COZINHA("t"));
+    expect(itens).toContain("AND NOT public.item_da_comanda_cancelado(t.e)) AS x WHERE x.qtd > 0;");
+    const troca = ultimaDefinicao("cozinha_conferir_rodadas");
+    expect((troca.match(new RegExp(`row_number\\(\\) OVER \\(PARTITION BY ${CORPO_DA_COZINHA("i.item").replace(/[()]/g, "\\$&")} ORDER BY i\\.ord\\) AS vez`, "g")) || []).length).toBe(2);
+    expect(troca).toContain("WHERE i.chave LIKE '#%' OR i.chave NOT IN (SELECT o.chave FROM public.cozinha_itens_da_comanda(p_antes) o)) AS d ON d.corpo = a.corpo AND d.vez = a.vez");
+    expect(ultimaDefinicao("item_da_comanda_cancelado")).toContain(`COALESCE(p_item -> 'cancelado', 'null'::jsonb) NOT IN ${ATIVO}`);
+  });
+
   it("em users, o app não cria nem troca para o login delivery, e quem já o tem regrava o mesmo", () => {
     expect(problemasDoLogin(SQL)).toEqual([]);
   });
@@ -188,7 +266,7 @@ describe("A comanda do delivery só pelo servidor, e o login delivery reservado 
 
   it("as frases de recusa não têm travessão nem emoji", () => {
     const frases = [...SQL.matchAll(/RAISE EXCEPTION '([^']+)'/g)].map((m) => m[1]);
-    expect(frases.length).toBe(6);
+    expect(frases.length).toBe(7);
     for (const frase of frases) {
       expect(frase).not.toMatch(/\u2014/);
       expect(frase).not.toMatch(/\p{Extended_Pictographic}/u);
@@ -249,17 +327,38 @@ describe("A comanda do delivery só pelo servidor, e o login delivery reservado 
     const original = readFileSync(join(PASTA, `${NOME}.sql`), "utf8");
     const mutantes = [
       original.replace("IF NEW.items IS DISTINCT FROM OLD.items AND EXISTS (", "IF false AND EXISTS ("),
-      original.replace("ELSE (t.e - 'uid' - 'qty')::text END AS linha", "ELSE (t.e - 'qty')::text END AS linha"),
-      original.replace("WHEN q.n IS NULL THEN (t.e - 'uid')::text", "WHEN q.n IS NULL THEN t.e::text"),
+      original.replace("ELSE t.e - 'uid' - 'qty' END AS linha", "ELSE t.e - 'qty' END AS linha"),
+      original.replace("WHEN q.n IS NULL THEN t.e - 'uid'", "WHEN q.n IS NULL THEN t.e"),
       original.replace("HAVING coalesce(sum(x.qtd) FILTER (WHERE NOT x.depois), -1) <", "HAVING coalesce(sum(x.qtd) FILTER (WHERE NOT x.depois), 1000000) <"),
       original.replace("< sum(x.qtd) FILTER (WHERE x.depois)", "< 0"),
       original.replace("FROM jsonb_array_elements(CASE WHEN jsonb_typeof(NEW.items) = 'array' THEN NEW.items ELSE '[]'::jsonb END) AS d(e)",
         "FROM jsonb_array_elements(CASE WHEN jsonb_typeof(OLD.items) = 'array' THEN OLD.items ELSE '[]'::jsonb END) AS d(e)"),
       original.replace("WHEN t.e ->> 'qty' ~ '^[0-9]{1,9}(\\.[0-9]{1,6})?$' THEN", "WHEN t.e ->> 'qty' ~ '^-?[0-9]+' THEN"),
+      original.replace("ELSE t.e - 'uid' - 'qty' END AS linha", "ELSE (t.e - 'uid' - 'qty')::text::jsonb END AS linha"),
     ];
     for (const mutante of mutantes) {
       expect(mutante).not.toBe(original);
       expect(problemasDosItens(semComentario(mutante))).not.toEqual([]);
+    }
+  });
+
+  it("a conferência pega o espelho cujo item da cozinha ganha quantidade: sem a conferência, sem o uid, sem a troca da posição ou contando o cancelado (prova da regex)", () => {
+    const original = readFileSync(join(PASTA, `${NOME}.sql`), "utf8");
+    const mutantes = [
+      original.replace("IF NEW.items IS DISTINCT FROM OLD.items AND EXISTS (\n      WITH itens AS (", "IF false AND EXISTS (\n      WITH itens AS ("),
+      original.replace("COALESCE(NULLIF(l.e ->> 'uid', ''), '#' || (l.o - 1)) AS chave", "'#' || (l.o - 1) AS chave"),
+      original.replace("COALESCE(NULLIF(l.e ->> 'uid', ''), '#' || (l.o - 1)) AS chave", "COALESCE(NULLIF(l.e ->> 'uid', ''), l.e - 'uid' - 'qty'::text) AS chave"),
+      original.replace("l.e - 'uid' - 'qty' - 'produzivel' AS corpo", "l.e - 'qty' - 'produzivel' AS corpo"),
+      original.replace("AND (i.chave LIKE '#%' OR i.chave NOT IN (SELECT o.chave FROM itens o WHERE NOT o.depois))", "AND i.chave LIKE '#%'"),
+      original.replace("CASE WHEN i.depois OR i.chave NOT LIKE '#%' THEN i.chave ELSE t.para END AS chave", "i.chave AS chave"),
+      original.replace("PARTITION BY i.corpo ORDER BY i.ord) AS vez\n                  FROM itens i\n                 WHERE NOT i.depois", "PARTITION BY i.corpo ORDER BY i.chave) AS vez\n                  FROM itens i\n                 WHERE NOT i.depois"),
+      original.replace("AND COALESCE(l.e -> 'cancelado', 'null'::jsonb) IN ('false'::jsonb, '0'::jsonb, '\"\"'::jsonb, 'null'::jsonb)", ""),
+      original.replace("WHERE y.qtd > 0", "WHERE y.qtd IS NOT NULL"),
+      original.replace("HAVING coalesce(sum(k.qtd) FILTER (WHERE NOT k.depois), 0) <", "HAVING coalesce(sum(k.qtd) FILTER (WHERE NOT k.depois), 0) > "),
+    ];
+    for (const mutante of mutantes) {
+      expect(mutante).not.toBe(original);
+      expect(problemasDaCozinha(semComentario(mutante))).not.toEqual([]);
     }
   });
 

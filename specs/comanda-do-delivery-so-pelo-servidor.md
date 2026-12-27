@@ -15,7 +15,9 @@ travar no banco e reservar o login).
   - no INSERT, o id que começa por `dlv_`;
   - no UPDATE de uma comanda `dlv_`, trocar o id, o garçom ou o autor;
   - no UPDATE de uma comanda `dlv_`, acrescentar item, também pela `gravar_itens_comanda` (ajuste da revisão,
-    B-1, seção "Ajuste da revisão");
+    B-1, seção "Ajuste da revisão"), e o que a cozinha leria como item novo sem nada acrescentado à lista: trocar ou
+    tirar o uid de uma linha, dividir a linha, trocar a quantidade entre duas linhas iguais (seção "Segundo ajuste da
+    revisão");
   - no UPDATE de uma comanda do salão, dar a ela o id `dlv_`.
 - Um gatilho novo em `users` (`users_login_delivery_reservado`, função `login_delivery_reservado`) recusa, para
   quem grava pelo app, criar o cadastro com o login delivery ou trocar o login de alguém para ele, sem diferença
@@ -35,8 +37,8 @@ componente, o ramo `soOsAgendados` do provedor e os testes que montavam o aviso 
 desconto de cada tela.
 
 ## 2. Fora de escopo
-- As regras do QR Code na mesa e do pedir a conta (`comandas_da_mesa`, `registrar_pedido_de_conta`), que reconhecem
-  o delivery só pelo autor: são de outras rodadas (resíduo 5).
+- As regras do QR Code na mesa e do pedir a conta (`comandas_da_mesa`, `comandasParaOPedido` no app e
+  `registrar_pedido_de_conta`), que reconhecem o delivery só pelo autor: são de outras rodadas (resíduo 5).
 - A sugestão de comandas do Palm e a busca da comanda pelo número no PDV e no celular, que ainda acham um espelho pelo
   nome (resíduo 6): são da ponte, do PDV e do celular, fora deste território.
 - Aplicar a migration no Supabase, publicar as funções `manage-user`, `provisionar-estabelecimento` e
@@ -61,8 +63,8 @@ desconto de cada tela.
   - **O autor `delivery` sozinho não é recusado pelo banco.** A comanda do salão de quem já tem esse login, com e
     sem garçom, é gravada com `created_by = 'delivery'` e aparece no salão e no Fechar Caixa. O que faz o espelho no
     app é o id `dlv_`, que o app nunca gera. As regras do QR Code na mesa e do pedir a conta, de outras rodadas,
-    reconhecem o delivery só pelo autor: essa comanda não aparece ao cliente no QR Code e não aceita o pedido da
-    conta (resíduo 5). Em produção, em 26/12/2026, nenhum usuário tinha esse login (conferido só lendo, pela
+    reconhecem o delivery só pelo autor: essa comanda não aparece ao cliente no QR Code, não recebe o pedido feito
+    pelo QR Code e não aceita o pedido da conta (resíduo 5). Em produção, em 26/12/2026, nenhum usuário tinha esse login (conferido só lendo, pela
     revisão), e ele passa a ser reservado.
   - **A troca de id é recusada nos dois sentidos**: a comanda do salão não vira `dlv_` (sumiria do salão) e o
     espelho não deixa de ser `dlv_` (apareceria no salão para cobrar de novo). O gatilho do cancelamento
@@ -113,6 +115,9 @@ desconto de cada tela.
   `src/features/delivery/hooks/useHoraDosAgendados.js`, `src/features/delivery/hooks/usePedidosDelivery.js`,
   `src/features/delivery/dados/confirmacaoNoWhatsapp.js`, `src/features/delivery/dados/deliveryPedidos.js` e
   `src/features/delivery/dados/colunasNovasAusentes.test.js` (só o nome do teste e o comentário).
+- No segundo ajuste da revisão: a migration (a conferência como a cozinha lê e a comparação em jsonb), o cenário 203
+  (bloco 8), `src/lib/comandaDoDeliverySoPeloServidorSqlGuard.test.js`, o cabeçalho de
+  `supabase/functions/_shared/loginReservado.ts`, o trecho desta rodada em `DELIVERY.md` e `PDV.md`, e este spec.
 
 ## 5. Critérios de aceite
 1. Nenhum login do estabelecimento (garçom, caixa, gerente, administrador) nem o administrador da loja B grava
@@ -178,7 +183,8 @@ desconto de cada tela.
   mostra onde.
 - **Funcionário que já tem o login delivery**: continua entrando (o gancho do token lê o cadastro pelo login do
   Supabase Auth, não pelo nome de usuário) e é editado. A comanda do salão que ele abre é gravada e aparece no salão
-  e no Fechar Caixa, mas não aparece ao cliente no QR Code da mesa e não aceita o pedido da conta (resíduo 5). A
+  e no Fechar Caixa, mas não aparece ao cliente no QR Code da mesa, não recebe o pedido feito pelo QR Code e não
+  aceita o pedido da conta (resíduo 5). A
   migration não falha por ele e avisa quantos há, sem nome nem loja. Em produção, em 26/12/2026, não havia nenhum.
 - **App aberto de antes desta rodada**: nunca grava comanda com id `dlv_`, nunca manda garçom, autor ou id ao
   atualizar uma comanda (`COLUNAS_ESCRITA_PENDING`), nunca acrescenta item a um espelho de propósito, e o login não
@@ -187,9 +193,16 @@ desconto de cada tela.
   `manage-user`, seção 7).
 - **Pedido do Palm com id `dlv_`**: o pedido do Palm usa o id que o aparelho manda; com `dlv_` ele é recusado e a
   ponte segura o pedido. O app Android nunca gera esse prefixo.
-- **Transferir itens de um espelho para uma comanda nova**: a comanda nova nasce com `crypto.randomUUID` e o
-  garçom de quem transferiu, e passa; a origem fica com menos e com o uid que o app dá às linhas, e passa (cenário
-  203, bloco 8). Transferir para um espelho é acrescentar item, e é recusado.
+- **Transferir itens de um espelho para uma comanda nova**: nenhuma tela faz isso, porque a transferência só lista as
+  comandas do salão. Pela API, como o app faria: a comanda nova nasce com `crypto.randomUUID` e o garçom de quem
+  transferiu, e passa; a origem fica com menos, com o uid que o app dá às linhas e o preço como o app devolve (25 para
+  25.00), e passa (cenário 203, bloco 8; o preço como o app devolve, só desde o segundo ajuste). Transferir para um
+  espelho é acrescentar item, e é recusado.
+- **Tirar uma linha sem uid que está acima de outra igual com mais quantidade** (o cliente pôs o mesmo prato duas
+  vezes no carrinho): recusado desde o segundo ajuste. A cozinha conhece a linha sem uid pela posição e passa a posição
+  para a primeira linha igual que sobrou; com a de cima fora, ela leria a diferença de quantidade como item novo e
+  faria uma rodada nova em Aguardando (visto no banco dos cenários com o gatilho desligado). Nenhuma tela tira linha
+  de um espelho; tirar a de baixo, ou quantidade, passa.
 - **Pedido do Palm ou lançamento com o nome exato de um espelho** ("Delivery 261226-003"): a sugestão de comandas do
   Palm lista também os espelhos, e o encaixe do pedido do Palm e a busca pelo número no PDV e no celular acham a
   comanda pelo nome, sem separar o espelho. Antes do ajuste, os itens iam para o espelho, a cozinha preparava e
@@ -280,7 +293,9 @@ A correção, no gatilho de `pending`, para `current_user` authenticated e anon,
   de um espelho.
 - Recusa com 42501 e a frase "A comanda do delivery não ganha item: ela leva só o que o cliente pediu no cardápio
   online.", como as outras recusas de `pending`. A 42501 em `pending` não faz a sessão reler o cadastro
-  (`recusaDePermissao.js` só é usada pela sessão e pela tela de usuários).
+  (`recusaDePermissao.js` é usada pela sessão, só nas gravações de usuários e de permissões, pela tela de usuários e
+  pelas frases de acesso do cardápio, `src/features/cardapio/regras/recusaDeAcesso.js`, e nenhuma lê a gravação de
+  `pending`; a lista foi corrigida no segundo ajuste).
 - Sem função auxiliar: a função do gatilho roda com o login de quem grava, e uma função auxiliar precisaria de
   EXECUTE para authenticated e anon. A conta fica dentro do gatilho, e a migration continua sem GRANT.
 - Tirar item, transferir, regravar a lista como está e mudar `status_cozinha` continuam passando; o servidor e o
@@ -329,9 +344,14 @@ de um teste em `colunasNovasAusentes.test.js`. Saíram, sem ninguém que os cham
     a linha trocada por outra (prato ou preço), linha com quantidade que não é número, negativa ou zero, e o que não
     é item; pela gravação direta e pela `gravar_itens_comanda`; nenhuma recusa deixa rastro. Prova: cenário 203,
     bloco 8 (42501, "A comanda do delivery não ganha item: ela leva só o que o cliente pediu no cardápio online.").
+    Corrigido no segundo ajuste: até ali, o que a cozinha lê como item novo sem nada acrescentado à lista (trocar ou
+    tirar o uid de uma linha, dividir a linha, trocar a quantidade entre duas linhas iguais) passava; agora é o
+    critério 34.
 23. Continuam: a cozinha avança o espelho, regravar a lista como está, a transferência de uma marmita para uma
-    comanda nova do salão como o app faz (com o uid que ele dá às linhas), tirar quantidade e tirar o item, pela
-    gravação direta e pela `gravar_itens_comanda`; o servidor e o dono acrescentam. Prova: cenário 203, bloco 8.
+    comanda nova do salão como o app faria (com o uid que ele dá às linhas e, desde o segundo ajuste, o preço como ele
+    devolve), tirar quantidade e tirar o item, pela gravação direta e pela `gravar_itens_comanda`; o servidor e o
+    dono acrescentam. Prova: cenário 203, bloco 8. Corrigido no segundo ajuste: até ali, a lista com o preço como o
+    app devolve (25 para 25.00) era recusada, e o cenário montava a lista em SQL, com o 25.00.
 24. A guarda do SQL cobra a conferência dos itens no ramo do espelho, a comparação sem o uid, a soma da quantidade
     e a leitura da quantidade, e pega sete mutantes. Prova: `comandaDoDeliverySoPeloServidorSqlGuard.test.js`.
 25. O título do `DELIVERY.md` diz o que o banco garante. Prova: `DELIVERY.md`, "Só o servidor cria o espelho...".
@@ -373,6 +393,99 @@ do tempo entre conexões, a mesma do resultado do build); na segunda volta, 3896
 aplica duas vezes sem erro. Migration ainda não aplicada no Supabase, e as funções `manage-user`,
 `provisionar-estabelecimento` e `cadastro-self-service` ainda não publicadas.
 
+## Segundo ajuste da revisão (2026-12-26)
+A revisão independente do ajuste pediu um ponto obrigatório e três menores. Todos conferidos no código e no banco dos
+cenários antes de mexer.
+
+**B-1 continuava aberto pelo uid (obrigatório).** A conferência do ajuste comparava a linha sem o uid, mas a cozinha
+reconhece o item pelo uid: `cozinha_itens_da_comanda` usa o uid como chave, e a linha sem uid entra pela posição, `#n`,
+que `cozinha_conferir_rodadas` passa para a linha nova do mesmo conteúdo (sem uid, quantidade e `produzivel`) quando o
+app dá uid a ela. Uma gravação que não acrescenta nada ao conteúdo da lista, mas muda o que a cozinha lê, passava, e a
+cozinha recebia uma rodada nova em Aguardando com os mesmos pratos, também com o espelho pronto: preparava de novo, e
+ninguém cobrava. Reproduzido no banco dos cenários com a migration do ajuste: espelho com 3 marmitas, a cozinha leva a
+rodada 1 até pronto, o caixa dá uid à linha e depois troca o uid (`'{0,uid}'` = `trocado`); a segunda gravação devolveu
+1, o `status_cozinha` voltou para `aguardando` e apareceu a rodada `{n: 2, itens: {trocado: 3}, situacao:
+aguardando}`. Achado a mais, nesta conferência: **a regra sugerida pela revisão, se somar a quantidade das linhas sem uid
+de mesmo conteúdo, também deixava passar** a troca de quantidade entre duas linhas iguais sem uid (o cliente que pôs a
+mesma marmita duas vezes no carrinho: `[1, 2]` gravado como `[2, 1]` deu a rodada `{#0: 1}` em Aguardando) e a linha sem
+uid dividida em duas sem uid, porque a cozinha casa a posição linha a linha, pela ordem, e não pela soma.
+
+A correção segue a outra saída que a revisão deu: **recusar quando, na leitura da cozinha, algum item ganha
+quantidade.** Depois da conferência pelo conteúdo, o gatilho lê a lista que estava e a nova como a cozinha lê (o uid, ou
+`#` e a posição na lista inteira; a quantidade com o mesmo formato e as mesmas três casas; sem o item cancelado, o que
+não é item e a quantidade zero), passa a posição da linha sem uid para a linha nova do mesmo conteúdo, na mesma ordem
+(`row_number` pelo conteúdo, como a troca da cozinha), e recusa com a mesma frase ("A comanda do delivery não ganha
+item: ela leva só o que o cliente pediu no cardápio online.", 42501) quando algum item fica com mais do que tinha.
+- A conta fica dentro do gatilho, linha a linha a mesma das funções da cozinha: `cozinha_itens_da_comanda` e
+  `cozinha_conferir_rodadas` são fechadas para authenticated e anon, e `item_da_comanda_cancelado` para anon, e a função
+  do gatilho roda com o login de quem grava. A guarda do SQL compara as expressões do gatilho com a última migration que
+  define cada uma das três, para as duas leituras não se separarem.
+- A conferência pelo conteúdo continua: a leitura da cozinha não vê a linha que mantém o uid e troca o prato.
+- O que a cozinha lê como item novo é recusado mesmo quando não é de má-fé, porque a cozinha prepararia de novo do mesmo
+  jeito. O único caso assim que não é manipulação de uid é tirar uma linha sem uid que está acima de outra igual com mais
+  quantidade (edge case da seção 6, visto com o gatilho desligado: a cozinha fez a rodada nova). Nenhuma tela mexe nos
+  itens de um espelho.
+
+**A linha comparada pelo texto (menor 1).** A conferência pelo conteúdo agrupava por `(t.e - 'uid' - 'qty')::text`, e o
+texto guarda a escala do número: o servidor grava `price` com duas casas (25.00, 25.90), e o app recebe e devolve 25 e
+25.9 depois do `JSON.parse` e do `JSON.stringify`. Regravar a lista como o app faz era recusado com "não ganha item",
+sem item nenhum a mais (reproduzido: o cenário com o preço como o app devolve caiu na transferência do bloco 8). Agora o
+agrupamento é por jsonb, cuja igualdade compara número pelo valor (conferido no banco: `'{"p":25.90}'::jsonb =
+'{"p":25.9}'::jsonb`, e o `GROUP BY` junta os dois, por hash e por ordenação). O cenário 203 grava a lista com o preço
+como o app devolve, na transferência e no bloco novo, e com o preço escrito como o servidor escreve. O critério 23 e o
+edge case da transferência foram corrigidos, e a contradição do `DELIVERY.md` saiu: a transferência só lista as comandas
+do salão, então nenhuma tela transfere de um espelho, e o texto diz que tirar item vale pela API.
+
+**O pedido feito pelo QR Code na mesa (menor 2).** Conferido: `comandasParaOPedido`
+(`src/features/qrNaMesa/regras/pedidoDaMesa.js`, linha 142) filtra `c.created_by !== "delivery"`, então a comanda do
+salão de quem já tinha o login delivery não é oferecida como a comanda da mesa para o pedido feito pelo QR Code. Entrou
+no resíduo 5, nas seções 2, 3 e 6, no `DELIVERY.md`, no `PDV.md` e no cabeçalho da migration, sem mexer no código, que é
+de outra rodada.
+
+**Textos (menor 3).**
+- O cabeçalho de `supabase/functions/_shared/loginReservado.ts` cita agora a `provisionar-estabelecimento` (por
+  `_shared/validacaoProvisionamento.ts`), a `cadastro-self-service` (por `_shared/cadastroSelfService.ts`) e a tela do
+  Console.
+- A lista de quem usa `recusaDePermissao.js` foi corrigida no texto do ajuste: a sessão (só nas gravações de usuários e
+  de permissões), a tela de usuários e as frases de acesso do cardápio (`recusaDeAcesso.js`). A conclusão continua: a
+  42501 em `pending` não faz a sessão reler o cadastro.
+- **Não corrigido aqui:** o comentário de `src/features/delivery/hooks/useComecoSemResposta.js` (linha 22, "Usado pelo
+  aviso do Caixa, pelo quadro do computador e pelo celular") é do território da rodada 336, que mexe nesse arquivo em
+  paralelo. Ficou como resíduo 7, com o texto certo.
+
+### Critérios do segundo ajuste
+34. Nenhum login do app troca o uid de uma linha do espelho, tira o uid dela, divide a linha (com uid novo, sem uid, ou
+    dando uid novo a uma parte de uma linha sem uid) nem troca a quantidade entre duas linhas iguais (com e sem uid),
+    pela gravação direta (caixa) e pela `gravar_itens_comanda` (garçom), com o espelho pronto; a cozinha não ganha
+    rodada nova e o espelho continua pronto, numa rodada só. Prova: cenário 203, bloco 8 (o uid).
+35. Regravar a lista como o app grava (uid em cada linha, o preço 25.00 como 25 e o 25.90 como 25.9) passa, e a rodada
+    pronta passa para os uids; tirar quantidade passa com o preço escrito como o servidor escreve; a transferência do
+    bloco 8 passa com o preço como o app devolve. Prova: cenário 203, bloco 8.
+36. A guarda do SQL cobra a conferência como a cozinha lê (a chave, a quantidade, o conteúdo, o cancelado, a troca da
+    posição e a soma) e a comparação em jsonb, pega 11 mutantes novos (10 da leitura da cozinha e 1 da comparação pelo
+    texto), e confere que a leitura do gatilho é a da última migration que define `cozinha_itens_da_comanda`,
+    `cozinha_conferir_rodadas` e `item_da_comanda_cancelado`. Prova: `comandaDoDeliverySoPeloServidorSqlGuard.test.js`.
+37. Os textos dizem o que vale: o título e o parágrafo do `DELIVERY.md` (com a leitura da cozinha e sem a contradição
+    da transferência), o `PDV.md`, o cabeçalho da migration, os critérios 22 e 23, o edge case da transferência, o
+    resíduo 5 com o pedido feito pelo QR Code, o cabeçalho de `loginReservado.ts` e a lista de quem usa
+    `recusaDePermissao.js`. Prova: este spec e os arquivos citados.
+
+### Resultado do segundo ajuste
+37 de 37 critérios em sim (os 33 de antes e os 4 deste ajuste). Vistos falhando antes da correção, pelo motivo certo,
+com a migration do ajuste: no cenário 203, a transferência com o preço como o app devolve caiu ("FALHOU: 203.8 a
+transferência de uma marmita do espelho para uma comanda nova passa, com o uid que o app dá às linhas e o preço como o
+app devolve", recusada com "não ganha item"); o bloco do uid, rodado à parte com a regravação no formato do servidor,
+mostrou passando a troca do uid, a retirada do uid, a divisão da linha e as três pelo garçom, e a comanda pronta voltou a
+Aguardando; e, com o estado do começo do bloco, a troca de quantidade entre as duas linhas iguais sem uid e a divisão da
+linha sem uid passaram. A guarda do SQL caiu em 5 testes com a migration do ajuste (a comparação pelo texto, a
+conferência da cozinha que não existia, a contagem das frases e as duas provas de mutantes). Testes novos: 3 na guarda do
+SQL (a conferência da cozinha, a leitura igual à das funções da cozinha e os mutantes dela; o mutante do texto entrou na
+prova que já existia). O cenário 203 foi de 81 para 93 conferências e passa sozinho (93 e nenhuma falha). `npm run lint`
+sem erro. `npm test`: 832 arquivos e 13849 testes, todos verdes na primeira volta. `npm run build` limpo. `npm run
+cenarios-banco`: 3908 passaram e nenhuma falhou, a 20270513 aplica duas vezes sem erro, e o cenário 180 continua verde.
+Migration ainda não aplicada no Supabase, e as funções `manage-user`, `provisionar-estabelecimento` e
+`cadastro-self-service` ainda não publicadas.
+
 ## Resíduos
 1. ~~O primeiro administrador ainda pode nascer com o login delivery~~: fechado no ajuste da revisão (critérios 27 a
    30).
@@ -383,13 +496,20 @@ aplica duas vezes sem erro. Migration ainda não aplicada no Supabase, e as fun�
 4. **A frase da recusa do login na tela antiga** sai com o prefixo "Erro ao salvar:" (`traduzirErro`), até
    recarregar. A tela nova recusa antes de gravar.
 5. **O QR Code da mesa e o pedir a conta reconhecem o delivery só pelo autor.** `comandas_da_mesa` filtra
-   `created_by IS DISTINCT FROM 'delivery'` e `registrar_pedido_de_conta` recusa a comanda com esse autor; a comanda
-   do salão de quem já tinha o login delivery não aparece ao cliente no QR Code e não aceita o pedido da conta.
-   Em produção, em 26/12/2026, nenhum usuário tinha esse login, e ele passa a ser reservado, então o caso só nasce
-   de um login criado antes da migration. Fechar é olhar o id `dlv_` nessas duas funções, que são de outras rodadas.
+   `created_by IS DISTINCT FROM 'delivery'`, o app, ao lançar o pedido feito pelo QR Code, também
+   (`comandasParaOPedido`, em `src/features/qrNaMesa/regras/pedidoDaMesa.js`), e `registrar_pedido_de_conta` recusa
+   a comanda com esse autor; a comanda do salão de quem já tinha o login delivery não aparece ao cliente no QR Code,
+   não é oferecida como a comanda da mesa para o pedido feito pelo QR Code e não aceita o pedido da conta. Em
+   produção, em 26/12/2026, nenhum usuário tinha esse login, e ele passa a ser reservado, então o caso só nasce de um
+   login criado antes da migration. Fechar é olhar o id `dlv_` nessas três regras, que são de outras rodadas.
 6. **O Palm e a busca pelo número ainda acham o espelho pelo nome.** A sugestão de comandas e o encaixe do pedido do
    Palm (`src/features/ponte/regras/ponteComandas.js`, sobre todas as comandas) e a busca da comanda pelo número no
    PDV e no celular (`buscarComandaAbertaPorNumero`) não separam o espelho. Desde o ajuste, o banco recusa o item a
    mais: o PDV e o celular mostram o erro, e a ponte segura o pedido do Palm e tenta de novo a cada volta, sem
    perder o pedido, até alguém resolver. Fechar é separar o espelho nessas buscas (`ehComandaDeDelivery`), na ponte,
    no PDV e no celular, que não são deste território.
+7. **Um comentário velho do aviso que saiu, fora deste território.** `src/features/delivery/hooks/useComecoSemResposta.js`
+   (linha 22) ainda diz "Usado pelo aviso do Caixa, pelo quadro do computador e pelo celular"; o aviso do Caixa era o
+   `AvisoDeAgendados`, que saiu nesta rodada, e hoje só `AbaPedidos` e `DeliveryModulo` usam o hook. O arquivo é da
+   rodada 336, em paralelo: na integração, trocar por "Usado pelo quadro do computador (AbaPedidos) e pelo celular
+   (DeliveryModulo)".
