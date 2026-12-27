@@ -23,6 +23,8 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-26",
     titulo: "O cliente pede pela mesa, Pix na conta impressa, preço de venda sugerido e dias em que a loja não abre",
     itens: [
+      { tipo: "melhoria", texto: "No celular, o pedido que o garçom está montando fica guardado no aparelho, como o pedido em espera: volta depois de recarregar a página, por até 2 horas, com o aviso para conferir e lançar ou limpar o carrinho." },
+      { tipo: "corrigido", texto: "O pedido montado no celular que foi levado para a página do Wi-Fi do caixa, ou que estava sendo lançado quando a página recarregou, volta com uma linha pedindo para conferir a comanda antes de lançar de novo, para não ir duas vezes para a cozinha." },
       { tipo: "melhoria", texto: "O cadeado do Relatório só abre com a senha de um gerente ou do administrador que tenha a permissão Relatórios. Se a senha estiver certa mas a pessoa não tiver a permissão, a janela diz isso e a quem pedir." },
       { tipo: "novo", texto: "O cliente pode pedir pelo celular, na página do QR Code da mesa. Nada vai sozinho para a cozinha: a mesa aparece na Frente de Caixa e no celular dos garçons, e alguém confere e lança na comanda. Vem desligado. Liga em Configurações, Mesas, QR Code na mesa." },
       { tipo: "novo", texto: "A conta impressa pode sair com o QR Code do Pix no valor certo, para o cliente pagar da mesa. Vem desligado e liga em Configurações, Meios de Pagamento, no quadro da chave Pix. Na impressora térmica, precisa do Kora Printer atualizado. Antes de usar com clientes, imprima uma conta e leia com o aplicativo do seu banco." },

@@ -24,6 +24,12 @@
 // estava no aparelho é regravada só com as esperas que continuam iguais na tela
 // (`deixarSoAsIguais`): a enviada não volta, e a antiga que nunca foi enviada
 // não se perde.
+//
+// Rodada 314: o carrinho do celular também fica guardado no aparelho
+// (`carrinhoGuardado.js`, ao lado), com o mesmo dono, o mesmo carimbo, a mesma
+// limpeza das vencidas e a mesma regravação quando a cota estoura. Essas peças
+// saem daqui genéricas (`lerDoDono`, `gravarDoDono`, `regravarSo`,
+// `limparSemNadaValido`), e cada um tem a sua chave.
 
 import { estabelecimentoDoToken } from "@/lib/tokenSessao";
 import { lerContaDoTokenLocal, lerTokenAuthLocal } from "@/utils/session";
@@ -31,11 +37,13 @@ import { esperasDoGuardado, esperasParaGuardar } from "@/features/comandas/regra
 
 export const PREFIXO_DAS_ESPERAS = "kora.esperas.v1:";
 
-const storagePadrao = () => (typeof window !== "undefined" ? window.localStorage : null);
+/** O armazenamento do aparelho, ou null fora do navegador. */
+export const storagePadrao = () => (typeof window !== "undefined" ? window.localStorage : null);
 
 /**
  * De quem são as esperas deste aparelho agora: o estabelecimento e a conta do
- * token da sessão, quando a conta é a de quem está na tela. Senão, null.
+ * token da sessão, quando a conta é a de quem está na tela. Senão, null. É
+ * também o dono do carrinho guardado (rodada 314).
  *
  * @param {{ auth_id?: string } | null | undefined} currentUser
  * @returns {{ tenant: string, conta: string } | null}
@@ -65,21 +73,56 @@ function apagar(storage, chave) {
 }
 
 /**
- * Apaga do aparelho as esperas de qualquer pessoa que não têm mais nada válido
- * (todas vencidas, ou estragadas). As válidas de outras pessoas ficam.
+ * O que está guardado na chave, quando o carimbo de dentro é deste dono; senão
+ * null (não há, está estragado, ou a cópia foi movida da chave de outro). Nunca
+ * lança.
+ *
+ * @param {Storage} storage
+ * @param {string} chave
+ * @param {{ tenant: string, conta: string }} dono
+ * @returns {object|null}
  */
-function limparVencidas(storage, agora) {
+export function lerDoDono(storage, chave, dono) {
+  const guardado = lerJson(storage, chave);
+  if (!guardado || typeof guardado !== "object") return null;
+  return guardado.__tenant === dono.tenant && guardado.__conta === dono.conta ? guardado : null;
+}
+
+/**
+ * Grava na chave o conteúdo carimbado com o dono. Lança quando o aparelho
+ * recusa (cota cheia, armazenamento bloqueado): quem chama decide o que fica.
+ *
+ * @param {Storage} storage
+ * @param {string} chave
+ * @param {{ tenant: string, conta: string }} dono
+ * @param {number} agora ms
+ * @param {object} conteudo
+ */
+export function gravarDoDono(storage, chave, dono, agora, conteudo) {
+  storage.setItem(chave, JSON.stringify({ __tenant: dono.tenant, __conta: dono.conta, salvoEm: agora, ...conteudo }));
+}
+
+/**
+ * Apaga do aparelho as chaves com o prefixo que não têm mais nada válido (tudo
+ * vencido, ou estragado), de qualquer pessoa. As válidas de outras pessoas
+ * ficam. Nunca lança.
+ *
+ * @param {Storage} storage
+ * @param {string} prefixo
+ * @param {(guardado: object|null) => boolean} temAlgoValido
+ */
+export function limparSemNadaValido(storage, prefixo, temAlgoValido) {
   const chaves = [];
   try {
     for (let i = 0; i < storage.length; i++) {
       const chave = storage.key(i);
-      if (typeof chave === "string" && chave.startsWith(PREFIXO_DAS_ESPERAS)) chaves.push(chave);
+      if (typeof chave === "string" && chave.startsWith(prefixo)) chaves.push(chave);
     }
   } catch {
     return;
   }
   for (const chave of chaves) {
-    if (esperasDoGuardado(lerJson(storage, chave)?.esperas, agora).esperas.length === 0) apagar(storage, chave);
+    if (!temAlgoValido(lerJson(storage, chave))) apagar(storage, chave);
   }
 }
 
@@ -95,50 +138,56 @@ function limparVencidas(storage, agora) {
 export function lerEsperasGuardadas(dono, { agora = Date.now(), storage = storagePadrao() } = {}) {
   const nada = { esperas: [], vencidas: 0 };
   if (!dono || !storage) return nada;
-  const chave = chaveDasEsperas(dono);
-  const guardado = lerJson(storage, chave);
-  const doDono = guardado && guardado.__tenant === dono.tenant && guardado.__conta === dono.conta;
-  const lidas = doDono ? esperasDoGuardado(guardado.esperas, agora) : nada;
-  limparVencidas(storage, agora);
+  const guardado = lerDoDono(storage, chaveDasEsperas(dono), dono);
+  const lidas = guardado ? esperasDoGuardado(guardado.esperas, agora) : nada;
+  limparSemNadaValido(storage, PREFIXO_DAS_ESPERAS, (g) => esperasDoGuardado(g?.esperas, agora).esperas.length > 0);
   return lidas;
-}
-
-/** As esperas cruas da chave do dono, quando o carimbo é dele; senão null. */
-function guardadoDoDono(storage, dono) {
-  const guardado = lerJson(storage, chaveDasEsperas(dono));
-  if (!guardado || guardado.__tenant !== dono.tenant || guardado.__conta !== dono.conta) return null;
-  return Array.isArray(guardado.esperas) ? guardado : null;
 }
 
 /** A mesma espera na mesma versão: mesma comanda e mesma hora da última mudança. */
 const mesmaEspera = (a, b) => a?.comanda === b?.comanda && a?.guardadaEm === b?.guardadaEm;
 
 /**
- * Regrava na chave do dono só as esperas da lista que já está lá e que passam
- * em `fica`. A lista que fica é sempre menor ou igual à que estava, então cabe
- * onde ela cabia. Sem nada que fique, com o carimbo de outro, ou se nem ela
- * couber (armazenamento bloqueado), a chave sai do aparelho: deixar a lista
- * velha traria de volta a espera já enviada. Nunca lança.
+ * Regrava na chave do dono só a parte do que já está lá que ainda vale:
+ * `ficar` recebe o guardado e devolve o mesmo (nada sai), uma cópia menor, ou
+ * null (nada fica). A cópia menor cabe onde a maior cabia. Sem nada que fique,
+ * com o carimbo de outro, ou se nem ela couber (armazenamento bloqueado), a
+ * chave sai do aparelho: deixar a versão velha traria de volta o que já foi
+ * enviado. Nunca lança. Vale para as esperas e para o carrinho (rodada 314).
  *
- * @returns {object[]} as esperas que ficaram no aparelho ([] quando a chave saiu)
+ * @param {Storage} storage
+ * @param {string} chave
+ * @param {{ tenant: string, conta: string }} dono
+ * @param {(guardado: object) => object|null} ficar
+ * @returns {object|null} o que ficou no aparelho (null quando a chave saiu)
  */
-function regravarSo(storage, dono, fica) {
-  const chave = chaveDasEsperas(dono);
-  const guardado = guardadoDoDono(storage, dono);
-  const esperas = guardado ? guardado.esperas.filter(fica) : [];
-  if (esperas.length === 0) {
+export function regravarSo(storage, chave, dono, ficar) {
+  const guardado = lerDoDono(storage, chave, dono);
+  const fica = guardado ? ficar(guardado) : null;
+  if (!fica) {
     apagar(storage, chave);
-    return [];
+    return null;
   }
   // Nada saiu: o que está no aparelho já é o certo, e não há o que gravar.
-  if (esperas.length === guardado.esperas.length) return esperas;
+  if (fica === guardado) return guardado;
   try {
-    storage.setItem(chave, JSON.stringify({ ...guardado, esperas }));
-    return esperas;
+    storage.setItem(chave, JSON.stringify(fica));
+    return fica;
   } catch {
     apagar(storage, chave);
-    return [];
+    return null;
   }
+}
+
+/** Regrava só as esperas que passam em `fica`; devolve as que ficaram ([] quando a chave saiu). */
+function regravarAsEsperas(storage, dono, fica) {
+  const ficou = regravarSo(storage, chaveDasEsperas(dono), dono, (guardado) => {
+    const lista = Array.isArray(guardado.esperas) ? guardado.esperas : [];
+    const esperas = lista.filter(fica);
+    if (esperas.length === 0) return null;
+    return esperas.length === lista.length ? guardado : { ...guardado, esperas };
+  });
+  return ficou ? ficou.esperas : [];
 }
 
 /**
@@ -168,12 +217,10 @@ export function guardarEsperas(dono, esperas, { agora = Date.now(), storage = st
       storage.removeItem(chave);
       return true;
     }
-    storage.setItem(chave, JSON.stringify({
-      __tenant: dono.tenant, __conta: dono.conta, salvoEm: agora, esperas: paraGuardar,
-    }));
+    gravarDoDono(storage, chave, dono, agora, { esperas: paraGuardar });
     return true;
   } catch {
-    regravarSo(storage, dono, (e) => paraGuardar.some((t) => mesmaEspera(t, e)));
+    regravarAsEsperas(storage, dono, (e) => paraGuardar.some((t) => mesmaEspera(t, e)));
     return false;
   }
 }
@@ -195,7 +242,7 @@ export function guardarEsperas(dono, esperas, { agora = Date.now(), storage = st
 export function deixarSoAsIguais(dono, esperasDaTela, { storage = storagePadrao() } = {}) {
   if (!dono || !storage) return false;
   const tela = Array.isArray(esperasDaTela) ? esperasDaTela : [];
-  const ficaram = regravarSo(storage, dono, (e) => tela.some((t) => mesmaEspera(t, e)));
+  const ficaram = regravarAsEsperas(storage, dono, (e) => tela.some((t) => mesmaEspera(t, e)));
   return tela.every((t) => ficaram.some((e) => mesmaEspera(t, e)));
 }
 
@@ -211,5 +258,5 @@ export function deixarSoAsIguais(dono, esperasDaTela, { storage = storagePadrao(
  */
 export function tirarEsperaDoAparelho(dono, espera, { storage = storagePadrao() } = {}) {
   if (!dono || !storage || !espera) return;
-  regravarSo(storage, dono, (e) => !mesmaEspera(espera, e));
+  regravarAsEsperas(storage, dono, (e) => !mesmaEspera(espera, e));
 }
