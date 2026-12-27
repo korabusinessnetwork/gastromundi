@@ -412,12 +412,94 @@ describe("CombosView, combo só de escolhas e combo só com o principal (rodada 
     const cartao = screen.getByText("Batata média").closest(".combos-view__item-card");
     await user.click(cartao.querySelector(".combos-view__toggle"));
     fireEvent.change(screen.getByPlaceholderText("Preço para este combo (R$)"), { target: { value: "-25" } });
+    // Rodada 330: o campo de dinheiro já recusa o negativo na digitação, junto
+    // do campo; a frase do banco para o negativo (RECUSAS_DO_COMBO.precoItem)
+    // continua coberta em combos.test.js e composicaoDoCombo.test.js.
+    expect(screen.getByRole("alert")).toHaveTextContent("O valor não pode ser negativo.");
 
     await user.click(screen.getAllByRole("button", { name: /criar combo/i }).at(-1));
 
-    expect(await screen.findByText(RECUSAS_DO_COMBO.precoItem)).toBeInTheDocument();
+    expect(await screen.findByText(/Confira os preços dos itens: um deles não está escrito como valor\./)).toBeInTheDocument();
     expect(screen.queryByText(RECUSAS_DO_COMBO.preco)).not.toBeInTheDocument();
     expect(rpcDoCombo()).toHaveLength(0);
+  });
+
+  // Rodada 330 (TD096 e TD089): o preço para este combo era o campo de número
+  // do navegador (a vírgula se perdia), e o zero digitado ia como "sem preço
+  // próprio" enquanto o total calculado contava R$ 0.
+  async function itemComPrecoProprio(user, texto) {
+    await abrirNovo(user);
+    await user.type(screen.getByPlaceholderText("Buscar produto..."), "X-B");
+    await user.click(await screen.findByRole("button", { name: /x-burguer/i }));
+    await user.type(screen.getByPlaceholderText("Buscar e adicionar subproduto..."), "Batata");
+    await user.click(await screen.findByRole("button", { name: /batata média/i }));
+    const cartao = screen.getByText("Batata média").closest(".combos-view__item-card");
+    await user.click(cartao.querySelector(".combos-view__toggle"));
+    const campo = screen.getByPlaceholderText("Preço para este combo (R$)");
+    await user.clear(campo);
+    await user.type(campo, texto);
+  }
+  const totalCalculado = () => document.querySelector(".combos-view__preco-total-valor");
+
+  it("\"5,50\" no preço para este combo grava R$ 5,50 e o total conta R$ 5,50", async () => {
+    mockSupabase.current.setRpcResult("salvar_combo", { data: 9, error: null });
+    const user = userEvent.setup();
+    await itemComPrecoProprio(user, "5,50");
+    expect(totalCalculado()).toHaveTextContent("25,50");
+    await user.click(screen.getAllByRole("button", { name: /criar combo/i }).at(-1));
+    await waitFor(() => expect(rpcDoCombo()).toHaveLength(1));
+    expect(rpcDoCombo()[0].args[0]).toMatchObject({
+      p_preco_total: 25.5,
+      p_subprodutos: [{ subproduto_id: SUB.id, quantidade: 1, preco_customizado: 5.5 }],
+    });
+  });
+
+  it("zero no preço para este combo grava o item a R$ 0, como o total mostra", async () => {
+    mockSupabase.current.setRpcResult("salvar_combo", { data: 9, error: null });
+    const user = userEvent.setup();
+    await itemComPrecoProprio(user, "0");
+    expect(totalCalculado()).toHaveTextContent("20,00");
+    await user.click(screen.getAllByRole("button", { name: /criar combo/i }).at(-1));
+    await waitFor(() => expect(rpcDoCombo()).toHaveLength(1));
+    expect(rpcDoCombo()[0].args[0]).toMatchObject({
+      p_preco_total: 20,
+      p_subprodutos: [{ subproduto_id: SUB.id, quantidade: 1, preco_customizado: 0 }],
+    });
+  });
+
+  it("vazio no preço para este combo conta e grava o preço de catálogo", async () => {
+    mockSupabase.current.setRpcResult("salvar_combo", { data: 9, error: null });
+    const user = userEvent.setup();
+    await itemComPrecoProprio(user, "5");
+    await user.clear(screen.getByPlaceholderText("Preço para este combo (R$)"));
+    expect(totalCalculado()).toHaveTextContent("28,00");
+    await user.click(screen.getAllByRole("button", { name: /criar combo/i }).at(-1));
+    await waitFor(() => expect(rpcDoCombo()).toHaveLength(1));
+    expect(rpcDoCombo()[0].args[0]).toMatchObject({
+      p_preco_total: 28,
+      p_subprodutos: [{ subproduto_id: SUB.id, quantidade: 1, preco_customizado: null }],
+    });
+  });
+
+  it("preço para este combo que não é valor não salva e diz por quê", async () => {
+    const user = userEvent.setup();
+    await itemComPrecoProprio(user, "5,5o");
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números, com vírgula nos centavos. Exemplo: 8,50");
+    await user.click(screen.getAllByRole("button", { name: /criar combo/i }).at(-1));
+    expect(await screen.findByText(/Confira os preços dos itens: um deles não está escrito como valor\./)).toBeInTheDocument();
+    expect(rpcDoCombo()).toHaveLength(0);
+  });
+
+  it("\"1.234,56\" no preço fixo vale R$ 1.234,56, não R$ 1,23", async () => {
+    mockSupabase.current.setRpcResult("salvar_combo", { data: 9, error: null });
+    const user = userEvent.setup();
+    await abrirNovo(user);
+    await user.type(screen.getByPlaceholderText("Buscar produto..."), "X-B");
+    await user.click(await screen.findByRole("button", { name: /x-burguer/i }));
+    await user.type(screen.getByLabelText(/preço fixo do combo/i), "1.234,56");
+    await user.click(screen.getAllByRole("button", { name: /criar combo/i }).at(-1));
+    await waitFor(() => expect(rpcDoCombo()).toHaveLength(1));
+    expect(rpcDoCombo()[0].args[0]).toMatchObject({ p_preco_total: 1234.56 });
   });
 
   it("combo vazio é recusado na tela com a mesma frase do banco", async () => {
@@ -517,7 +599,8 @@ describe("CombosView, editar não muda o preço do combo sem a pessoa mudar", ()
     const user = userEvent.setup();
     await user.click(screen.getByTitle("Editar combo"));
     await screen.findByRole("button", { name: /salvar alterações/i });
-    expect(screen.getByLabelText(/preço fixo do combo/i)).toHaveValue("15");
+    // Com vírgula, como o campo de dinheiro escreve (rodada 330).
+    expect(screen.getByLabelText(/preço fixo do combo/i)).toHaveValue("15,00");
   });
 });
 

@@ -1,0 +1,16 @@
+/*
+ * Campo de dinheiro único (rodada 330, TD096). O campo em si usa a classe da
+ * tela onde ele está (cada tela já tinha o seu desenho de campo); aqui fica só a
+ * frase de quando o valor digitado não dá para entender. Cor e tipo vêm dos
+ * tokens do tema (--gm-*), para recolorir por estabelecimento (decisão 017).
+ */
+.campo-dinheiro__aviso {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  font-weight: 600;
+  color: var(--gm-red);
+  text-align: left;
+  white-space: normal;
+}

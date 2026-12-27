@@ -4,6 +4,7 @@ import { criarLancamento } from "@/features/financeiro/dados/financeiro";
 // O dia UTC vira às 21h de Brasília: quem lançava depois disso via o campo já
 // preenchido com a data de amanhã e gravava a competência no mês errado.
 import { hojeLocalISO } from "@/utils/datas";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
 import "./NovoLancamentoModal.css";
 
 const CATEGORIAS = ["aluguel", "insumos", "salarios", "outros"];
@@ -12,7 +13,8 @@ export default function NovoLancamentoModal({ usuario, onCreated, onClose }) {
   const [tipo,        setTipo]        = useState("despesa");
   const [categoria,   setCategoria]   = useState(CATEGORIAS[0]);
   const [descricao,   setDescricao]   = useState("");
-  const [valor,        setValor]       = useState("");
+  // O campo de dinheiro (rodada 330): número, vazio (null) ou NaN.
+  const [valor,        setValor]       = useState(null);
   const [competencia, setCompetencia] = useState(() => hojeLocalISO());
   const [vencimento,  setVencimento]  = useState("");
   const [status,       setStatus]      = useState("previsto");
@@ -31,7 +33,8 @@ export default function NovoLancamentoModal({ usuario, onCreated, onClose }) {
 
   const handleSalvar = async () => {
     setErro("");
-    const valorNum = parseFloat(String(valor).replace(",", "."));
+    if (Number.isNaN(valor)) { setErro("Confira o valor digitado: o aviso está junto do campo."); return; }
+    const valorNum = valor;
     if (!(valorNum > 0)) { setErro("Informe um valor maior que zero."); return; }
     if (!competencia) { setErro("Informe a competência."); return; }
     if (status === "previsto" && !vencimento) { setErro("Informe o vencimento para contas previstas."); return; }
@@ -83,7 +86,7 @@ export default function NovoLancamentoModal({ usuario, onCreated, onClose }) {
 
         <div>
           <label htmlFor="fin-valor" className="novo-lancamento__label">Valor (R$)</label>
-          <input id="fin-valor" type="number" min="0" step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} className="novo-lancamento__input" />
+          <CampoDinheiro id="fin-valor" valor={valor} onValor={setValor} placeholder="0,00" className="novo-lancamento__input" />
         </div>
 
         <div className="novo-lancamento__linha-dupla">

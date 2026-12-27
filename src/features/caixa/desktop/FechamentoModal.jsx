@@ -8,6 +8,7 @@ import { LuLock, LuBanknote, LuPencil, LuTriangleAlert } from "react-icons/lu";
 import { useConfig, useCaixa, useSessao } from "@/context/AppContext";
 import { montarComprovanteFechamento } from "@/features/impressao/dados/impressao";
 import ImprimirComprovanteCaixa from "./ImprimirComprovanteCaixa";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
 import "./FechamentoModal.css";
 import { METODOS_POR_ID } from "@/constants/metodosPagamento";
 
@@ -212,6 +213,15 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
 
             return (
               <div key={metodo} className="fechamento-modal__linha">
+                {/* O campo de dinheiro (rodada 330) põe a frase do valor ilegível
+                    debaixo da linha inteira, e não espremida na coluna do campo. */}
+                <CampoDinheiro
+                  valor={confDe(metodo)}
+                  onValor={v => setMetodo(metodo, v)}
+                  aria-label={`Conferido em ${nomeDe(metodo)}`}
+                  className={`fechamento-modal__input-conferido${hasDiff ? ` fechamento-modal__input-conferido--${sinal}` : ""}`}
+                >
+                {(campo, aviso) => (<>
                 <div className="fechamento-modal__linha-grade">
                   {/* Nome do método */}
                   <div>
@@ -236,15 +246,9 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
                   </div>
 
                   {/* Input conferido */}
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={confDe(metodo)}
-                    onChange={e => setMetodo(metodo, e.target.value)}
-                    className={`fechamento-modal__input-conferido${hasDiff ? ` fechamento-modal__input-conferido--${sinal}` : ""}`}
-                  />
+                  {campo}
                 </div>
+                {aviso}
 
                 {/* Diferença por linha */}
                 {hasDiff && (
@@ -252,6 +256,8 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
                     {isPositive ? "+" : ""}{fmtR(diff)} {isPositive ? "sobra" : "falta"}
                   </div>
                 )}
+                </>)}
+                </CampoDinheiro>
               </div>
             );
           })}
@@ -336,6 +342,8 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
           <div className="fechamento-modal__aviso" role="status">
             {conferencia.faltamContar.length > 0
               ? `Conte e digite o valor de ${conferencia.faltamContar.map(nomeDe).join(", ")}. Se não tem nada, digite 0.`
+              : conferencia.ilegiveis.length > 0
+              ? `Confira o valor de ${conferencia.ilegiveis.map(nomeDe).join(", ")}.`
               : `A diferença passou de ${fmtR(LIMITE_SEM_JUSTIFICATIVA)}. Escreva o motivo na justificativa para fechar.`}
           </div>
         )}

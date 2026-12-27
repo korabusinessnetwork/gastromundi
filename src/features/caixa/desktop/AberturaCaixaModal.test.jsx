@@ -10,6 +10,7 @@
 // fechar o modal e começar de novo.
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import AberturaCaixaModal from "./AberturaCaixaModal";
 
@@ -89,5 +90,31 @@ describe("AberturaCaixaModal, valor do fundo (Run 1)", () => {
     await act(async () => { fireEvent.click(botao()); });
 
     expect(onConfirm).toHaveBeenCalledWith(150.5);
+  });
+});
+
+// Rodada 330 (TD096): o campo era o de número do navegador, que com a interface
+// em inglês descarta a vírgula ("150,50" virava 15050). Agora é o campo de
+// dinheiro único, que lê vírgula e ponto e recusa o que não dá para entender.
+describe("AberturaCaixaModal, o fundo com vírgula (rodada 330)", () => {
+  it("\"150,50\" digitado abre o caixa com R$ 150,50", async () => {
+    const onConfirm = vi.fn(() => Promise.resolve());
+    montar({ onConfirm });
+
+    await userEvent.type(campo(), "150,50");
+    await act(async () => { fireEvent.click(botao()); });
+
+    expect(onConfirm).toHaveBeenCalledWith(150.5);
+  });
+
+  it("texto que não é valor não abre o caixa e diz o porquê junto do campo", async () => {
+    const onConfirm = vi.fn(() => Promise.resolve());
+    montar({ onConfirm });
+
+    await userEvent.type(campo(), "15o");
+    expect(botao()).toBeDisabled();
+    fireEvent.keyDown(campo(), { key: "Enter" });
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números, com vírgula nos centavos. Exemplo: 8,50");
   });
 });

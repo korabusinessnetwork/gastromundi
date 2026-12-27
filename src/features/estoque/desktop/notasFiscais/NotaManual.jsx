@@ -12,6 +12,13 @@ import {
 } from "react-icons/lu";
 import { fmtCnpj } from "./apoio";
 import { novoItemManual } from "@/features/estoque/regras/notaManual";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
+
+// O preço unitário da nota com as casas que a NF-e permite no valor unitário
+// (vUnCom, até dez) e que a coluna guarda (preco_unitario numeric(18,10)): o
+// preço de um copo descartável a 0,0870 entra como está (ajuste 1 da revisão da
+// rodada 330).
+const CASAS_DO_PRECO_DA_NOTA = 10;
 
 // Lançamento manual da nota, quando não há XML.
 export default function NotaManual({ nf }) {
@@ -228,11 +235,16 @@ export default function NotaManual({ nf }) {
                       />
                     </td>
                     <td className="nf-manual__td nf-manual__td--preco">
-                      <input
+                      {/* O campo de dinheiro (ajuste 1 da revisão da rodada 330),
+                          com as casas que a nota pode trazer: "1.234,56" é mil e
+                          pouco, e o que não é valor não continua. */}
+                      <CampoDinheiro
+                        casas={CASAS_DO_PRECO_DA_NOTA}
                         className="nf-tab__campo nf-manual__input nf-manual__input--celula nf-manual__input--direita"
                         placeholder="0,00"
-                        value={it.precoUnitario}
-                        onChange={e => setManualItem(idx, { precoUnitario: e.target.value })}
+                        aria-label={`Preço unitário do item ${idx + 1}`}
+                        valor={it.precoUnitario}
+                        onValor={v => setManualItem(idx, { precoUnitario: v })}
                       />
                     </td>
                     <td className="nf-manual__td nf-manual__td--centro">

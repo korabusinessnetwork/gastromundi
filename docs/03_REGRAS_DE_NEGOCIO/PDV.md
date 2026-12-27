@@ -534,11 +534,18 @@ opção no dia).
 O preço do combo precisa ser de pelo menos R$ 0,01 depois de arredondado ao
 centavo, como fica guardado: R$ 0,004 é recusado como preço zero. O preço
 próprio de um produto ou subproduto dentro do combo ("preço para este combo")
-pode ficar vazio ou zerado, e aí o item fica com o preço de catálogo; negativo
-é recusado na tela e no banco, com a mesma frase, que pede para conferir os
-preços dos itens. Essa conferência vem antes da do preço do combo: quando um
-item negativo deixa o preço total calculado zerado ou negativo, a frase aponta
-o item, e não o preço do combo. Ao editar um combo, o preço fixo abre com o
+pode ficar vazio, e aí o item fica com o preço de catálogo, ou zerado, e aí o
+item vai a R$ 0 neste combo (o brinde do combo; desde a rodada 330, antes o
+zero voltava ao preço de catálogo enquanto o "Preço total calculado" contava
+R$ 0). O total calculado conta cada item como ele vai gravado. O preço próprio
+é digitado com vírgula, como todo dinheiro do sistema, e o que não está escrito
+como valor não deixa salvar ("Confira os preços dos itens: um deles não está
+escrito como valor."). O negativo é recusado no próprio campo, que diz "O valor
+não pode ser negativo.", e o salvar diz a mesma frase do que não está escrito
+como valor; o banco, chamado sem a tela, recusa o negativo com "Confira os
+preços dos itens: nenhum pode ser negativo.". As duas conferências dos itens vêm
+antes da do preço do combo: quando um item negativo deixaria o preço total
+calculado zerado ou negativo, a frase aponta o item, e não o preço do combo. Ao editar um combo, o preço fixo abre com o
 preço que está valendo, e só muda se a pessoa mudar.
 
 **O combo, o que vem nele e as escolhas gravam juntos**, numa transação só: ou
@@ -667,8 +674,9 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   entre os produtos sem chave (`specs/produto-cadastrado-sem-resposta-pelo-id.md`). Essa conferência vale também para o que entra como
   Insumo ("Vender também avulso" desligado), que a busca do grupo não mostra. O preço vale só para o produto de
   cardápio (o Insumo não tem preço de venda, e o que ficou no campo escondido não conta): ele vai para o banco com duas
-  casas, arredondado como o banco grava (meio para longe do zero: 1,005 vira 1,01), e é esse o preço tentado; o preço
-  que arredonda para zero conta como sem preço; e o preço que não cabe no banco (mais de R$ 9.999.999.999,99) não deixa
+  casas, e é esse o preço tentado (desde a rodada 330 o campo de dinheiro recusa a terceira casa, com "Use no máximo
+  dois números depois da vírgula. Exemplo: 8,50", em vez de arredondar 1,005 para 1,01 ao gravar); o preço zero
+  conta como sem preço; e o preço que não cabe no banco (mais de R$ 9.999.999.999,99) não deixa
   cadastrar, e a tela diz "O preço de “Coca lata” é grande demais: o maior que o sistema guarda é
   R$ 9.999.999.999,99. Confira o preço digitado." (ajuste 5 da integração; antes o banco recusava e a frase mandava
   tentar de novo). Sem a lista relida, a tela diz "Sem internet,

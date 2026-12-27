@@ -400,8 +400,8 @@ export default function EstoqueModulo({ onVoltar }) {
               key={item.id}
               item={item}
               contagemAtiva={modo === "contagem"}
-              valor={contagemValores[item.id] ?? ""}
-              onValor={(v) => setValorContado(item.id, v)}
+              quantidadeContada={contagemValores[item.id] ?? ""}
+              onQuantidadeContada={(v) => setValorContado(item.id, v)}
             />
           ))}
         </div>
@@ -516,7 +516,11 @@ function Badge({ situacao }) {
   );
 }
 
-function CartaoItem({ item, contagemAtiva, valor, onValor }) {
+// A quantidade contada tem nome próprio, e não o "valor" genérico: a guarda do
+// campo de dinheiro (src/lib/campoDeDinheiroGuard.test.js) nomeia este campo de
+// número pelo value, e "valor" é o nome que um campo de dinheiro teria
+// (ajuste 3 da revisão da rodada 330).
+function CartaoItem({ item, contagemAtiva, quantidadeContada, onQuantidadeContada }) {
   const corClasse =
     item.situacao === "ruptura"
       ? "estoque-modulo__qtd--erro"
@@ -531,7 +535,7 @@ function CartaoItem({ item, contagemAtiva, valor, onValor }) {
         ? "mod-cartao mod-cartao--warn"
         : "mod-cartao";
 
-  const digitado = lerQuantidade(valor);
+  const digitado = lerQuantidade(quantidadeContada);
   const diferenca = digitado === null ? null : Math.max(0, digitado) - item.quantidade;
 
   return (
@@ -562,8 +566,8 @@ function CartaoItem({ item, contagemAtiva, valor, onValor }) {
                   step="any"
                   inputMode="decimal"
                   placeholder={fmtQtd(item.quantidade)}
-                  value={valor}
-                  onChange={(e) => onValor(e.target.value)}
+                  value={quantidadeContada}
+                  onChange={(e) => onQuantidadeContada(e.target.value)}
                   className="estoque-modulo__input"
                   aria-label={`Quantidade contada de ${item.nome}`}
                 />

@@ -20,6 +20,7 @@
 // useApp(); o alvo aqui é a aritmética e o estado do próprio modal.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -395,5 +396,36 @@ describe("FechamentoModal, a conta de antes e a de agora em sessões sorteadas (
       else expect(document.querySelector(".fechamento-modal__banner-texto")).toBeNull();
       unmount();
     }
+  });
+});
+
+// Rodada 330 (TD096): o conferido era o campo de número do navegador, que com a
+// interface em inglês descarta a vírgula ("16,10" virava 1610). Agora é o campo
+// de dinheiro único, e o texto que não dá para entender não fecha o caixa.
+describe("FechamentoModal, o conferido com vírgula (rodada 330)", () => {
+  it("\"16,10\" digitado confere R$ 16,10", async () => {
+    const onConfirm = vi.fn(() => Promise.resolve());
+    setAppMock({ meiosPagamento: ["dinheiro"] });
+    montar({ onConfirm, sales: [venda(1, [{ metodo: "dinheiro", valor: 16.1 }])] });
+    await userEvent.type(inputConferido(0), "16,10");
+    await act(async () => { fireEvent.click(screen.getByText("Confirmar Fechamento").closest("button")); });
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({
+      totalConferido: 16.1,
+      conferidoPorMetodo: { dinheiro: 16.1 },
+    }));
+  });
+
+  it("texto que não é valor não fecha o caixa e diz o porquê na linha da forma", async () => {
+    const onConfirm = vi.fn(() => Promise.resolve());
+    setAppMock({ meiosPagamento: ["dinheiro"] });
+    montar({ onConfirm, sales: [venda(1, [{ metodo: "dinheiro", valor: 16.1 }])] });
+    await userEvent.type(inputConferido(0), "16,1o");
+    const botao = screen.getByText("Confirmar Fechamento").closest("button");
+    expect(botao).toBeDisabled();
+    await act(async () => { fireEvent.click(botao); });
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(inputConferido(0).closest(".fechamento-modal__linha").querySelector("[role='alert']"))
+      .toHaveTextContent("Digite só números, com vírgula nos centavos. Exemplo: 8,50");
+    expect(screen.getByRole("status")).toHaveTextContent("Confira o valor de Dinheiro.");
   });
 });

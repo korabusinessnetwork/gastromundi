@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useCatalogo } from "@/context/AppContext";
 import {
   conferenciaQueFalhouNoGrupo, fraseDaRecusa, gravadosEsperandoOCadastrar, gravadosForaDoGrupo, jaCadastradosSemAjuste,
@@ -14,6 +14,7 @@ import {
 import { completarPelaChave, useRelerProdutos } from "@/features/cardapio/hooks/useRelerProdutos";
 import { isErroDeRede } from "@/lib/offline/rede";
 import { LuPlus, LuX, LuCircleAlert } from "react-icons/lu";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
 import "@/styles/chave.css";
 import "./NovosProdutosInline.css";
 
@@ -542,41 +543,52 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
       </p>
 
       <div className="novos-produtos__linhas">
-        {linhas.map((linha, i) => (
-          <div key={i} className="novos-produtos__linha">
-            <input
-              value={linha.nome}
-              onChange={(e) => alterar(i, { nome: e.target.value })}
-              onKeyDown={aoTeclar(i)}
-              placeholder="Nome do produto"
-              maxLength={120}
-              className="novos-produtos__nome"
-            />
-            {vendeAvulso && (
-              <div className="novos-produtos__preco-campo">
-                <span className="novos-produtos__cifrao">R$</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={linha.preco}
-                  onChange={(e) => alterar(i, { preco: e.target.value })}
+        {linhas.map((linha, i) => {
+          // O preço é o campo de dinheiro (rodada 330): a linha guarda o número
+          // lido, e a frase do que não dá para entender vem debaixo da linha.
+          const linhaDeCampos = (campoPreco) => (
+            <div className="novos-produtos__linha">
+              <input
+                value={linha.nome}
+                onChange={(e) => alterar(i, { nome: e.target.value })}
+                onKeyDown={aoTeclar(i)}
+                placeholder="Nome do produto"
+                maxLength={120}
+                className="novos-produtos__nome"
+              />
+              {campoPreco && (
+                <div className="novos-produtos__preco-campo">
+                  <span className="novos-produtos__cifrao">R$</span>
+                  {campoPreco}
+                </div>
+              )}
+              <button aria-label="Tirar esta linha"
+                type="button"
+                onClick={() => remover(i)}
+                className="novos-produtos__remover"
+                title="Tirar esta linha"
+              >
+                <LuX size={15} />
+              </button>
+            </div>
+          );
+          return (
+            <Fragment key={linha.chave}>
+              {vendeAvulso ? (
+                <CampoDinheiro
+                  valor={linha.preco}
+                  onValor={(v) => alterar(i, { preco: v })}
                   onKeyDown={aoTeclar(i)}
                   placeholder="0,00"
+                  aria-label={`Preço de ${linha.nome.trim() || "produto novo"}`}
                   className="novos-produtos__preco"
-                />
-              </div>
-            )}
-            <button aria-label="Tirar esta linha"
-              type="button"
-              onClick={() => remover(i)}
-              className="novos-produtos__remover"
-              title="Tirar esta linha"
-            >
-              <LuX size={15} />
-            </button>
-          </div>
-        ))}
+                >
+                  {(campo, aviso) => <>{linhaDeCampos(campo)}{aviso}</>}
+                </CampoDinheiro>
+              ) : linhaDeCampos(null)}
+            </Fragment>
+          );
+        })}
       </div>
 
       <button type="button" onClick={acrescentar} className="novos-produtos__mais">
@@ -646,7 +658,7 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
           onClick={criar}
           disabled={!podeCriar}
           title={
-            fraseDoPreco ?? (semPreco ? "Falta o preço de algum produto"
+            fraseDoPreco ?? (semPreco ? "Falta o preço de algum produto, ou ele não está escrito como valor"
               : semCategoria ? "Escolha a categoria"
                 : preenchidas.length === 0 ? "Escreva ao menos um nome"
                   : undefined)

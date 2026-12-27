@@ -22,6 +22,8 @@ import { nomeBateComBusca } from "@/lib/busca";
 import { useCustoDaUltimaCompra } from "@/features/admin/hooks/useCustoDaUltimaCompra";
 import { useBaseDoPreco } from "@/features/cardapio/hooks/useBaseDoPreco";
 import PrecoPelaFicha from "@/features/cardapio/desktop/produtos/PrecoPelaFicha";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
+import { textoParaGuardar } from "@/lib/dinheiroDigitado";
 import "./FichasTecnicasTab.css";
 
 export default function FichasTecnicasTab({ fichas, semLeitura, products, estoque, onSave, onDelete }) {
@@ -120,11 +122,19 @@ export default function FichasTecnicasTab({ fichas, semLeitura, products, estoqu
 
   const salvar = async (comoNovo = false) => {
     if (!form?.produtoId) return;
+    // O custo é o campo de dinheiro (rodada 330): o que não dá para entender
+    // não grava, e a frase do porquê está junto do campo.
+    if ((form.ingredientes ?? []).some(ing => Number.isNaN(ing.custoUnit))) {
+      setRecusa({ mensagem: "Confira o custo de um dos ingredientes: o aviso está junto do campo." });
+      return;
+    }
     setSaving(true);
     setRecusa(null);
     // O `uid` das linhas é chave de renderização: o destino aqui é um jsonb livre,
-    // que aceitaria o campo calado e o devolveria como se fosse dado da ficha.
-    const depois = { ...form, ingredientes: listaSemUid(form.ingredientes ?? []) };
+    // que aceitaria o campo calado e o devolveria como se fosse dado da ficha. O
+    // custo vai no formato de sempre da lista ("0.05"), para quem lê a ficha.
+    const ingredientes = listaSemUid(form.ingredientes ?? []).map(ing => ({ ...ing, custoUnit: textoParaGuardar(ing.custoUnit) }));
+    const depois = { ...form, ingredientes };
     // Fecha só quando gravou. Antes o modal fechava mesmo com o banco
     // recusando, e a ficha inteira que o usuário digitou ia embora com ele.
     const { error, mensagem, motivo } = await onSave("fichas_tecnicas", { antes: comoNovo ? null : original, depois });
@@ -380,8 +390,20 @@ export default function FichasTecnicasTab({ fichas, semLeitura, products, estoqu
                   const prodVinc   = ing.produtoId ? products.find(p => p.id === ing.produtoId) : null;
                   const nomeChip   = prodVinc?.name  ?? ing.nome;
                   const recado     = recadoDaCompra(ing);
+                  // O custo é o campo de dinheiro (rodada 330), com seis casas (o custo
+                  // de 1 grama); a frase do valor que não dá para entender ocupa a
+                  // linha inteira, debaixo do ingrediente.
                   return (
-                  <div key={ing.uid} className={`fichas-tab__ing-grade fichas-tab__ing-grade--item${isNarrow ? " fichas-tab__ing-grade--estreito" : ""}`}>
+                  <CampoDinheiro
+                    key={ing.uid}
+                    casas={6}
+                    valor={ing.custoUnit} onValor={v => setIng(i, "custoUnit", v)}
+                    placeholder="0,00"
+                    aria-label={`Custo de 1 ${String(ing.unidade ?? "").trim() || "un"} de ${nomeChip || "ingrediente"}`}
+                    className="fichas-tab__ing-input fichas-tab__ing-input--direita"
+                  >
+                  {(campoCusto, avisoCusto) => (
+                  <div className={`fichas-tab__ing-grade fichas-tab__ing-grade--item${isNarrow ? " fichas-tab__ing-grade--estreito" : ""}`}>
                     {/* Nome — chip se vinculado, input se manual */}
                     {prodVinc ? (
                       <div className="fichas-tab__ing-chip">
@@ -406,13 +428,7 @@ export default function FichasTecnicasTab({ fichas, semLeitura, products, estoqu
                       placeholder="un"
                       className="fichas-tab__ing-input fichas-tab__ing-input--centro"
                     />
-                    {!isNarrow && (
-                      <input
-                        type="number" value={ing.custoUnit} onChange={e => setIng(i, "custoUnit", e.target.value)}
-                        placeholder="0,00"
-                        className="fichas-tab__ing-input fichas-tab__ing-input--direita"
-                      />
-                    )}
+                    {!isNarrow && campoCusto}
                     <button aria-label="Remover" onClick={() => removeIng(i)} className="fichas-tab__btn-remover-ing">
                       <LuX size={12} />
                     </button>
@@ -420,15 +436,14 @@ export default function FichasTecnicasTab({ fichas, semLeitura, products, estoqu
                     {isNarrow && (
                       <label className="fichas-tab__ing-custo-estreito">
                         Custo de 1 {String(ing.unidade ?? "").trim() || "un"} (R$)
-                        <input
-                          type="number" value={ing.custoUnit} onChange={e => setIng(i, "custoUnit", e.target.value)}
-                          placeholder="0,00"
-                          className="fichas-tab__ing-input fichas-tab__ing-input--direita"
-                        />
+                        {campoCusto}
                       </label>
                     )}
                     {recado && <div role="status" className="fichas-tab__ing-compra">{recado}</div>}
+                    {avisoCusto && <div className="fichas-tab__ing-aviso">{avisoCusto}</div>}
                   </div>
+                  )}
+                  </CampoDinheiro>
                   );
                 })}
 

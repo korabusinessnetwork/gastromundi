@@ -7,6 +7,7 @@ import FLabel from "./FLabel";
 import FInp from "./FInp";
 import FSel from "./FSel";
 import FPct from "./FPct";
+import { valorGuardado } from "@/lib/dinheiroDigitado";
 import Grid2 from "./Grid2";
 import Divider from "./Divider";
 import { formularioFiscal, ORIGENS, REGIMES, CSOSN_OPTS, CST_ICMS_OPTS, CST_PIS_COFINS, ABAS_MODAL } from "./apoio";
@@ -19,8 +20,9 @@ export default function ModalFiscal({ item, dadosSalvos, onClose, onSaved }) {
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
-  // Alíquota em % — aceita vírgula; "" vira 0.
-  const pct = (v) => (v === "" || v == null) ? 0 : parseFloat(String(v).replace(",", "."));
+  // Alíquota em %: o número do campo (FPct, rodada 330), ou o que o banco
+  // devolveu; vazio vira 0, e o que não dá para entender é NaN (não salva).
+  const pct = (v) => valorGuardado(v, { percentual: true, casas: 4 }) ?? 0;
 
   const ALIQUOTAS = [
     ["aliquota_icms",     "ICMS",                     "icms"],
