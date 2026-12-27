@@ -440,7 +440,9 @@ que esta rodada não toca, que passa inteiro rodado de novo sozinho, no tempo de
   sem a `ajustar_estoque`, e depois da migration a caixa recebe a recusa da gestão nesse caminho.
 - `src/test/mockApp.jsx` e `src/features/estoque/desktop/EstoqueView.test.jsx` (da rodada 330) ainda têm
   um `entradaEstoque` de mentira no contexto falso; não faz mal (ninguém o chama) e fica para quem mexer
-  neles.
+  neles. **Resolvido na integração de 27/12**: os dois mocks saíram no ajuste do código da integração
+  (`git grep entradaEstoque src` só acha `AppContext.estoqueComAutorizacao.test.jsx`, que confere que a função
+  não existe mais no catálogo).
 
 ## Fora do território
 Os cenários `20`, `102`, `107`, `172` e `174` são de rodadas antigas, mas provam as funções desta rodada: o

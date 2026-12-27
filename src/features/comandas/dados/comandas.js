@@ -5,7 +5,7 @@
 
 import { supabase } from "@/lib/supabase";
 import { assinarMudancas } from "@/lib/dados/tempoReal";
-import { ehComandaDeDelivery } from "@/features/delivery/dados/deliveryPedidos";
+import { ehComandaDeDelivery } from "@/features/delivery/regras/espelhoDoDelivery";
 
 export function listarComandas(colunas) {
   return supabase.from("pending").select(colunas).order("created_at", { ascending: false });

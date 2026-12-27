@@ -1,5 +1,5 @@
 import { LuCircleAlert, LuCircleCheck } from "react-icons/lu";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./Notification.css";
 
 const TEMPO_DO_AVISO = 2500;
@@ -23,6 +23,10 @@ export function useNotification() {
   const [fixos, setFixos] = useState([]);
   const relogio = useRef(null);
   const proximoId = useRef(0);
+
+  // A tela que sai leva o relógio junto: senão ele apaga o aviso de uma tela
+  // que não existe mais (e, nos testes, dispara depois do fim do ambiente).
+  useEffect(() => () => clearTimeout(relogio.current), []);
 
   const notify = (msg, type = "ok", { fixo = false, chave = null } = {}) => {
     if (chave) setFixos((lista) => lista.filter((f) => f.chave !== chave));

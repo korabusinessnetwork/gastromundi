@@ -17,7 +17,7 @@
 // 330 a 336, resíduo 6 da rodada 335). Ele se chama "Delivery <n>" ou "Retirada
 // <n>", e o pedido do Palm com esse nome era encaixado nele; o banco recusa
 // mudar os itens do espelho (20270513), e o pedido do garçom ficava preso.
-import { ehComandaDeDelivery } from "@/features/delivery/dados/deliveryPedidos";
+import { ehComandaDeDelivery } from "@/features/delivery/regras/espelhoDoDelivery";
 
 /**
  * Nome de comanda comparável. O garçom digita no celular, com pressa: "05",

@@ -558,9 +558,10 @@ novo, com `git grep` e lendo cada caminho, se algum caminho legítimo do app mud
   `cozinha_rodadas`. Nenhum gatilho de `pending` muda `items` (o do cancelamento e os dois da cozinha só leem os itens;
   o arquivo roda no DELETE e o tempo real depois de gravar). A criação do espelho é da `delivery_lancar_comanda`
   (SECURITY DEFINER), e cancelar o pedido apaga o espelho pelo servidor.
-- No app, `dlv_` fora de teste só aparece em `deliveryPedidos.js` (`ehComandaDeDelivery`, linha 730, e o comentário
-  dela), que só reconhece o espelho, e, desde a integração de 27/12, no comentário de `ponteComandas.js` que explica
-  por que a ponte pula o espelho.
+- No app, `dlv_` fora de teste só aparece em `src/features/delivery/regras/espelhoDoDelivery.js`
+  (`ehComandaDeDelivery` e o comentário dela; até a integração de 27/12 ela morava em `deliveryPedidos.js`, que hoje
+  só a reexporta), que só reconhece o espelho, e, desde a integração de 27/12, no comentário de `ponteComandas.js` que
+  explica por que a ponte pula o espelho.
 
 Nenhum caminho legítimo muda a lista de um espelho. A correção troca a conferência do ramo `dlv_` inteira pela regra
 simples: para `current_user` authenticated e anon, numa linha com `left(OLD.id, 4) = 'dlv_'`,
@@ -676,7 +677,8 @@ A revisão da integração das rodadas 330 a 336 mandou fechar o resíduo 6 e co
     resposta do banco como veio, com o espelho; o mock de teste não reduz a lista no `maybeSingle`, então a falha
     vista é a lista inteira, e no banco seria o espelho, se viesse primeiro).
 46. O comentário de `ehComandaDeDelivery` diz a regra do banco de agora. Prova: leitura de
-    `src/features/delivery/dados/deliveryPedidos.js` (comentário, sem teste).
+    `src/features/delivery/regras/espelhoDoDelivery.js`, para onde a função mudou na integração de 27/12 (comentário,
+    sem teste).
 
 ## Resíduos
 1. ~~O primeiro administrador ainda pode nascer com o login delivery~~: fechado no ajuste da revisão (critérios 27 a

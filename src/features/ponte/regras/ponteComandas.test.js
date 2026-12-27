@@ -220,3 +220,20 @@ describe("encaixarPedidoDoPalm", () => {
     expect(encaixarPedidoDoPalm(pendentes, pedido).tipo).toBe("nova");
   });
 });
+
+// Revisão do ajuste da integração (27/12/2026): o módulo é puro de propósito
+// (o cabeçalho diz que a regra vive longe de rede, React e Supabase). O
+// `ehComandaDeDelivery` vinha da camada de dados do delivery, que carrega o
+// cliente do Supabase; ele mora nas regras puras do delivery.
+describe("ponteComandas continua puro", () => {
+  it("não importa nada da camada de dados nem do Supabase", async () => {
+    const { readFileSync } = await import("fs");
+    const { join } = await import("path");
+    const codigo = readFileSync(join(__dirname, "ponteComandas.js"), "utf8");
+    const imports = [...codigo.matchAll(/^import[^;]*from\s+["']([^"']+)["']/gm)].map((m) => m[1]);
+    for (const caminho of imports) {
+      expect(caminho).not.toMatch(/\/dados\//);
+      expect(caminho).not.toMatch(/supabase/);
+    }
+  });
+});

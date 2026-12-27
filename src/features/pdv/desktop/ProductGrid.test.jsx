@@ -337,6 +337,22 @@ describe("ProductGrid, combo de montar sem opção (rodada 331)", () => {
     expect(onAdd).not.toHaveBeenCalled();
   });
 
+  // Revisão do ajuste da integração (27/12/2026): o "Tentar de novo" põe a
+  // carga em "carregando" e deixa os combos da carga falhada, sem grupos.
+  // Enquanto a nova tentativa não volta, a faixa some, e o cartão voltava a
+  // dizer "Combo incompleto". Ele segue travado e diz que está carregando.
+  it("as escolhas estão carregando de novo: trava sem culpar o cadastro", () => {
+    const onAdd = vi.fn();
+    render(<ProductGrid products={[XSALADA, XBACON]} combos={[monte({ grupos: [] })]} onAdd={onAdd} cargaOpcoes="carregando" />);
+    const cartao = screen.getByRole("button", { name: /Monte seu lanche/ });
+    fireEvent.click(cartao);
+    expect(cartao).toBeDisabled();
+    expect(cartao).toHaveTextContent("As opções de escolha estão carregando.");
+    expect(cartao).not.toHaveTextContent("Combo incompleto");
+    expect(cartao).not.toHaveTextContent("Complete este combo");
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
   // Ajuste da revisão da rodada 331 (A-1): o combo vazio de antes da 20270413 e
   // o só com escolhas opcionais diziam "Nenhuma opção das escolhas está à
   // venda." com todas as opções à venda. A frase era falsa e não dizia o que

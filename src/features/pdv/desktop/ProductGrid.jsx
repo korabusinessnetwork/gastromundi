@@ -319,12 +319,16 @@ function AvisoAcabou({ titulo, aviso }) {
 //   • com a carga das escolhas falhada (`cargaOpcoes === "erro"`), o combo
 //     chega sem grupos e a regra diria "cadastro", o que é falso. O cartão
 //     segue travado (o toque venderia o combo vazio) e diz o mesmo que a faixa
-//     de cima, sem afirmar motivo de cadastro.
+//     de cima, sem afirmar motivo de cadastro. O "Tentar de novo" põe a carga
+//     em "carregando" com os combos da carga falhada: o cartão diz que está
+//     carregando, e não "Combo incompleto". Sem `cargaOpcoes` (quem não passa
+//     a carga), a regra é a de sempre.
 const NO_CADASTRO = "em Cadastro Produtos, aba Combos";
 const POR_QUE_SEM_OPCAO = {
   cadastro: { titulo: "Combo incompleto", texto: `Complete este combo ${NO_CADASTRO}.` },
   agora: { titulo: "Sem opção agora", texto: "Nenhuma opção das escolhas está à venda." },
   carga: { titulo: "Não carregou", texto: "Combos e opções de escolha não carregaram." },
+  carregando: { titulo: "Carregando", texto: "As opções de escolha estão carregando." },
 };
 
 function porQueSemOpcao(combo, products, cargaOpcoes) {
@@ -332,6 +336,7 @@ function porQueSemOpcao(combo, products, cargaOpcoes) {
   const motivo = motivoDoComboDeMontar(combo, combo.grupos, (g) => resolverOpcoes(g, products).length > 0, categoriaExiste);
   if (!motivo) return null;
   if (cargaOpcoes === "erro") return POR_QUE_SEM_OPCAO.carga;
+  if (cargaOpcoes === "carregando") return POR_QUE_SEM_OPCAO.carregando;
   if (motivo === "categoria") {
     const sumidas = categoriasQueSumiram(combo.grupos, categoriaExiste);
     const texto = sumidas.length === 1

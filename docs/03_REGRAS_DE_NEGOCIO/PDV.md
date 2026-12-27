@@ -131,8 +131,10 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
   não mudou). O tipo da categoria (o grupo do Radar) e a lista dos tipos também são recusados pelo banco a quem perdeu
   o cargo, desde a rodada 332 (`specs/grupos-e-historico-com-o-cadastro.md`, migration 20270511): no Cadastro de
   Produtos, dar ou trocar o tipo mostra a frase da rodada 300 e relê o cadastro; em Configurações, aba Radar de
-  Oportunidades, o tipo volta ao que era e a releitura avisa o cargo novo; escolher "Outro" (tirar o tipo) não apaga nada no banco e a tela
-  só mostra o tipo de volta quando relê o cadastro (resíduo, seção 8 do spec). Quando a releitura
+  Oportunidades (computador e celular), o tipo volta ao que era, a aba diz "Não deu para salvar o tipo de "X". Nada foi
+  gravado. Seu acesso pode ter mudado: saia do sistema e entre de novo." e a releitura avisa o cargo novo. Escolher
+  "Outro" (tirar o tipo) recusado pelo banco não apaga nada: a tela pede a linha apagada de volta, e zero linhas onde havia
+  o tipo é recusa, com o tipo de volta na hora e a mesma frase (integração de 27/12, seção 10 do spec). Quando a releitura
   muda o cargo ou as telas de quem está logado, a tela tira a pessoa de onde ela não pode mais estar, e a tela seguinte
   diz por quê, com o nome do cargo novo: "Seu cargo mudou para Gerente. Algumas telas saíram do seu menu." Quando só as
   telas mudaram, sem mudar o cargo, a frase é "O administrador mudou o seu acesso.", seguida do que mudou no menu. O
