@@ -355,26 +355,31 @@ describe("CatalogoProvider, entrada de mercadoria pela ajustar_estoque (TD036, r
     expect(mockSupabase.rpc).not.toHaveBeenCalledWith("ajustar_estoque", expect.anything());
   });
 
-  it("banco ainda sem a função: a entrada vai pela entrada_estoque, como antes", async () => {
-    comRpc({ ajustar_estoque: SEM_FUNCAO, entrada_estoque: { data: [{ quantidade: 5, minimo: 10 }], error: null } });
+  // TD037 (rodada 333, decisão do dono de 26/12/2026): a entrada_estoque, que
+  // soma sem senha e sem trilha, é só do gerente e do administrador (migration
+  // 20270512). O app não a chama mais por nenhum caminho: a entrada da tela é
+  // sempre a da senha.
+  it("banco ainda sem a ajustar_estoque: a entrada não cai na entrada_estoque, desfaz a soma e avisa (TD037)", async () => {
+    comRpc({ ajustar_estoque: SEM_FUNCAO, entrada_estoque: { data: [{ quantidade: 45, minimo: 10 }], error: null } });
     const app = montar();
+    await comSaldo(app, 1, 40);
+    comRpc({ ajustar_estoque: SEM_FUNCAO, entrada_estoque: { data: [{ quantidade: 45, minimo: 10 }], error: null } });
 
     let retorno;
     await act(async () => { retorno = await app.current.registrarEntradaNoEstoque(1, 5); });
 
-    expect(retorno).toEqual({ error: null });
-    expect(argsRpc("entrada_estoque")[0]).toMatchObject({ p_produto_id: 1, p_delta: 5 });
-    expect(app.current.estoque[1]).toBe(5);
+    expect(argsRpc("entrada_estoque")).toHaveLength(0);
+    expect(retorno.error).toBeTruthy();
+    expect(app.current.estoque[1]).toBe(40);
+    expect(emitirEvento).toHaveBeenCalledWith("estoque.entrada.falhou", "estoque", expect.objectContaining({ produto_id: 1, quantidade: 5 }), undefined);
+    expect(emitirEvento).not.toHaveBeenCalledWith("estoque.entrada", "estoque", expect.anything(), undefined);
   });
 
-  it("a devolução do cancelamento de venda continua pela entrada_estoque, sem liberação (resíduo do TD037)", async () => {
-    comRpc({ entrada_estoque: { data: [{ quantidade: 9, minimo: 5 }], error: null } });
+  it("o catálogo não oferece mais a entrada sem senha (TD037)", () => {
     const app = montar();
 
-    await act(async () => { await app.current.entradaEstoque(1, 1); });
-
-    expect(argsRpc("entrada_estoque")).toHaveLength(1);
-    expect(argsRpc("ajustar_estoque")).toHaveLength(0);
+    expect(app.current.entradaEstoque).toBeUndefined();
+    expect(typeof app.current.registrarEntradaNoEstoque).toBe("function");
   });
 
   it("o mínimo continua gravando direto, sem senha", async () => {

@@ -423,7 +423,7 @@ export async function processarBaixaEstoque({
     // A RPC normalmente devolve `{ error }`, mas quando ela LANÇA (falha de
     // fetch, URL inválida, resposta ilegível) a exceção subia até o
     // finalizarPagamento, que chama a baixa sem proteção — depois da venda já
-    // gravada. Mesma blindagem que entradaEstoque e baixarEstoqueSubproduto
+    // gravada. Mesma blindagem que a entrada e o baixarEstoqueSubproduto
     // já têm no AppContext.
     error = { message: err?.message ?? String(err) };
   }

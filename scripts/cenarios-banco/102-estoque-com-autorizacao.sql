@@ -575,7 +575,8 @@ ROLLBACK;
 
 -- 12. Os caminhos que gravam o saldo pelo banco continuam funcionando, sem
 -- liberação: venda e fila sem internet (baixar_estoque), devolução do
--- cancelamento de venda (entrada_estoque, aberta ao caixa até o TD037), nota
+-- cancelamento de venda (do banco desde a 20270412; a entrada_estoque, sem
+-- senha, é só do gerente e do administrador desde a 20270512, TD037), nota
 -- fiscal (importar_nota_fiscal), o pedido do delivery que vira venda (a baixa
 -- é a mesma baixar_estoque), criação e exclusão de produto.
 BEGIN;
@@ -589,12 +590,15 @@ SELECT teste.conferir((SELECT quantidade = 6 FROM public.baixar_estoque(101, 2, 
   '12. a venda baixa o estoque, até pelo caixa sem a permissão Estoque');
 SELECT teste.conferir((SELECT quantidade = 6 FROM public.baixar_estoque(101, 2, 'b1020000-0000-0000-0000-000000000001')),
   '12. a baixa reenviada pela fila sem internet não desconta de novo');
-SELECT teste.conferir((SELECT quantidade = 7 FROM public.entrada_estoque(101, 1, 'b1020000-0000-0000-0000-000000000002')),
-  '12. a devolução do cancelamento de venda soma no estoque, sem liberação');
+SELECT teste.conferir(teste.recusa102($$SELECT * FROM public.entrada_estoque(101, 1, 'b1020000-0000-0000-0000-000000000002')$$)
+                        LIKE '42501 Só o gerente ou o administrador dá esta entrada no estoque.%',
+  '12. a caixa não soma no estoque pela entrada sem senha (TD037, rodada 333)');
 SELECT teste.conferir((SELECT quantidade = 0 FROM public.baixar_estoque(102, 1)),
   '12. a venda de produto sem linha cria a linha e baixa');
 RESET ROLE;
 SELECT teste.como_funcionario102('gerente', :A, 'c1020000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir((SELECT quantidade = 7 FROM public.entrada_estoque(101, 1, 'b1020000-0000-0000-0000-000000000002')),
+  '12. o gerente ativo soma pela entrada sem senha, a que a nota fiscal usa');
 SELECT teste.conferir((SELECT quantidade = 5 FROM public.baixar_estoque(101, 2, 'b1020000-0000-0000-0000-000000000003')),
   '12. a baixa do pedido do delivery que vira venda (a mesma baixar_estoque) continua');
 SELECT public.importar_nota_fiscal(
@@ -801,8 +805,13 @@ SELECT teste.conferir(teste.recusa_da_baixa102(teste.recusa102($$SELECT * FROM p
   '16. a baixa com NaN é recusada (o defeito: o saldo virava NaN)');
 SELECT teste.conferir(teste.recusa_da_baixa102(teste.recusa102($$SELECT * FROM public.baixar_estoque(101, '-Infinity')$$)),
   '16. a baixa com menos infinito é recusada (o defeito: o saldo virava infinito)');
+-- A entrada sem senha é do gerente desde a 20270512 (TD037).
+RESET ROLE;
+SELECT teste.como_funcionario102('gerente', :A, 'c1020000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$SELECT * FROM public.entrada_estoque(101, 'Infinity')$$), 'estoque_quantidade_finita'),
-  '16. a entrada da devolução com infinito também (a entrada_estoque recusa NaN, não infinito)');
+  '16. a entrada sem senha com infinito também (a entrada_estoque recusa NaN, não infinito)');
+RESET ROLE;
+SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-000000000011'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$UPDATE public.estoque SET minimo = 'NaN' WHERE produto_id = 101$$), 'estoque_minimo_finito'),
   '16. o mínimo NaN gravado direto é recusado');
 SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$UPDATE public.estoque SET minimo = 'Infinity' WHERE produto_id = 101$$), 'estoque_minimo_finito'),

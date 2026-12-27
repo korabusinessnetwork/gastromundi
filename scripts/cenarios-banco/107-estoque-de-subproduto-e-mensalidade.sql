@@ -10,7 +10,7 @@
 -- saldo por ela, quando a quantidade muda.
 --
 -- 2. A baixa da venda (baixar_estoque e baixar_estoque_subproduto) e a entrada
--- da devolução (entrada_estoque) rodam como dono, e as regras RESTRICTIVE da
+-- sem senha (entrada_estoque) rodam como dono, e as regras RESTRICTIVE da
 -- mensalidade não valem para elas: gravavam com o estabelecimento bloqueado.
 -- Agora recusam com a frase e o código que o app reconhece.
 \set ON_ERROR_STOP 1
@@ -423,8 +423,14 @@ SELECT teste.conferir(teste.mensalidade107(teste.recusa107($$SELECT * FROM publi
   '9. com a loja bloqueada pela mensalidade, a baixa do produto é recusada (o defeito)');
 SELECT teste.conferir(teste.mensalidade107(teste.recusa107($$SELECT * FROM public.baixar_estoque_subproduto('5a107000-0000-0000-0000-000000000001', 1, 'b1070000-0000-0000-0000-000000000002')$$)),
   '9. a baixa do subproduto também');
+-- A entrada sem senha é só do gerente e do administrador desde a 20270512
+-- (TD037): o gerente a faz aqui.
+RESET ROLE;
+SELECT teste.como_funcionario107('gerente', :A, 'c1070000-0000-0000-0000-00000000000c'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.mensalidade107(teste.recusa107($$SELECT * FROM public.entrada_estoque(101, 2, 'b1070000-0000-0000-0000-000000000003')$$)),
-  '9. e a entrada da devolução também');
+  '9. e a entrada sem senha também');
+RESET ROLE;
+SELECT teste.como_funcionario107('caixa', :A, 'c1070000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.mensalidade107(teste.recusa107($$SELECT * FROM public.baixar_estoque(101, 1)$$)),
   '9. a baixa sem chave (a fila antiga) também');
 RESET ROLE;
@@ -475,8 +481,10 @@ SELECT teste.conferir((SELECT quantidade = 7 FROM public.baixar_estoque(101, 1, 
   '9. uma vez só');
 SELECT teste.conferir((SELECT quantidade = 5 FROM public.baixar_estoque_subproduto('5a107000-0000-0000-0000-000000000001', 1, 'b1070000-0000-0000-0000-000000000002')),
   '9. a do subproduto também');
+RESET ROLE;
+SELECT teste.como_funcionario107('gerente', :A, 'c1070000-0000-0000-0000-00000000000c'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir((SELECT quantidade = 9 FROM public.entrada_estoque(101, 2, 'b1070000-0000-0000-0000-000000000003')),
-  '9. e a entrada da devolução');
+  '9. e a entrada sem senha do gerente');
 RESET ROLE;
 ROLLBACK;
 

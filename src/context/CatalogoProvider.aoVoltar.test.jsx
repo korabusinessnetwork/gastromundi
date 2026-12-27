@@ -13,7 +13,7 @@ vi.mock("./SessaoContext", () => ({ useSessao: () => ({ currentUser: usuario }) 
 vi.mock("./OfflineContext", () => ({ useOffline: () => ({ enfileirarOffline: vi.fn() }) }));
 vi.mock("@/features/estoque/dados/saldos", () => ({
   listarSaldos: vi.fn(), garantirLinhaDeSaldo: vi.fn(), gravarSaldo: vi.fn(), gravarMinimo: vi.fn(),
-  baixarEstoqueNoBanco: vi.fn(), entradaEstoqueNoBanco: vi.fn(), baixarEstoqueSubprodutoNoBanco: vi.fn(),
+  baixarEstoqueNoBanco: vi.fn(), baixarEstoqueSubprodutoNoBanco: vi.fn(),
   assinarSaldos: () => () => {},
 }));
 vi.mock("@/features/cardapio/dados/produtos", () => ({
