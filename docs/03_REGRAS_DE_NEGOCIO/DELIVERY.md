@@ -937,21 +937,38 @@ invalidar um id que já tenha vazado antes da correção.
   (`regras/noSiteDoDelivery.js`): produto desabilitado no PDV, que acabou, sem preço ou
   de categoria interna; combo com produto desabilitado, fora do delivery ou que acabou,
   ou com subproduto desativado ou excluído ("Fora do site: Molho está desativado.").
-  O combo de montar sem opção (rodada 331 e o ajuste da revisão) diz o porquê e o que
-  fazer, sempre pelo caminho do menu (Cadastro Produtos, aba Combos):
+  O combo de montar sem opção (rodada 331, o ajuste da revisão e a integração das
+  rodadas 330 a 336) diz o porquê e o que fazer; o que se resolve no combo aponta o
+  caminho do menu (Cadastro Produtos, aba Combos):
   - nem o cadastro garante alguma coisa (o vazio de antes da 20270413, o só com escolha
     opcional, a escolha sem opção nenhuma): "Fora do site: o combo não tem produto nem
     escolha obrigatória com opções. Complete este combo em Cadastro Produtos, aba
     Combos.";
-  - a categoria da escolha obrigatória não existe mais no cardápio (foi renomeada, ou é
-    de uso interno): "Fora do site: a categoria Sobremesas, da escolha obrigatória, não
-    existe mais no cardápio. Escolha a categoria de novo no combo, em Cadastro Produtos,
-    aba Combos." Vem antes das outras, porque não volta sozinha;
-  - as opções existem, mas estão pausadas no site, acabaram, foram desativadas ou
-    desligadas na escolha: "Fora do site: nenhuma opção das escolhas obrigatórias está à
-    venda agora (X-Salada e X-Bacon). Coloque uma opção de volta no cardápio online, ou
-    religue uma opção no combo, em Cadastro Produtos, aba Combos." Cita até três opções
-    das escolhas obrigatórias ("e mais 2" no resto);
+  - a categoria da escolha obrigatória não existe mais no cardápio (foi renomeada):
+    "Fora do site: a categoria Sobremesas, da escolha obrigatória, não existe mais no
+    cardápio. Escolha a categoria de novo no combo, em Cadastro Produtos, aba Combos."
+    Vem antes das outras, porque não volta sozinha. É a mesma regra do PDV e do pedido
+    da mesa (`motivoDoComboDeMontar`, com cada canal dizendo o que é a categoria
+    existir);
+  - a categoria é de uso interno (Insumo, Produção): ela existe, mas não vai para o
+    site: "Fora do site: a categoria Insumo, da escolha obrigatória, é de uso interno e
+    não aparece no site. Escolha outra categoria no combo, em Cadastro Produtos, aba
+    Combos." Antes dizia que ela não existia mais, o que era falso;
+  - as opções existem, mas nenhuma está à venda: "Fora do site: nenhuma opção das
+    escolhas obrigatórias está à venda agora.", e uma frase por motivo, com até três
+    opções cada ("e mais 2" no resto), cada produto uma vez, na ordem em que a vitrine
+    confere, com a ação certa para ele:
+    - desligada na escolha: "A opção X-Salada está desligada no combo: religue em
+      Cadastro Produtos, aba Combos.";
+    - desabilitado no PDV: "X-Bacon está desabilitado no PDV: habilite de novo em
+      Cadastro Produtos.";
+    - acabou na cozinha: "X-Egg acabou na cozinha: volta quando alguém tocar em
+      Voltou.";
+    - com a chave do delivery desligada: "X-Tudo está fora do cardápio online: ligue a
+      chave dele de volta nesta aba."
+    Antes a frase dizia sempre "Coloque uma opção de volta no cardápio online, ou
+    religue uma opção no combo", que não servia para o que acabou nem para o
+    desabilitado;
   - todas as opções saíram do cadastro: "Fora do site: as opções das escolhas
     obrigatórias saíram do cadastro. Escolha outras opções no combo, em Cadastro
     Produtos, aba Combos."

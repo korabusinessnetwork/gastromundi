@@ -296,6 +296,10 @@ As duas ordens funcionam; a recomendada é o app antes e a migration depois, com
   o nome ou escreve outro produto, o que nenhuma coluna diz. Renomear o produto gravado pela linha corrigida faria o
   "Coca" virar "Coca zero" quando a pessoa queria os dois. A tela anuncia o gravado fora do grupo com o nome mudado.
   Prova de que nada mudou ali: os testes S2, S12, R1 e R8 de `NovosProdutosInline.test.jsx` continuam verdes.
+- **O achado pela chave que sumiu da lista volta a ser cadastrado com a chave da tentativa, sem teste** (revisão da
+  integração das rodadas 330 a 336): a linha `if (c.chaveDoCadastro) naoAchados.push(c);` do "Cadastrar" do painel do
+  grupo (`NovosProdutosInline.jsx`) não tinha teste que a cobrasse; tirada, a suíte passava. **Resolvido na integração
+  de 27/12** (seção 11, critério 28).
 
 ## 9. Ajuste da revisão (rodada 336)
 A revisão de segurança da rodada (reproduzida por verificador adversarial) e a revisão do build acharam os pontos abaixo.
@@ -421,6 +425,21 @@ O que esta rodada mexeu fora do território dela, para a integração juntar com
   produto tira o id que a tela gerou antes de gravar" procurava `await criarProduto(payload)` literal no
   `addProduct`, e a chamada passou a levar `{ aindaPode }`. A expressão aceita agora o segundo argumento e continua
   exigindo que o primeiro seja o `payload` sem o id; o propósito do guarda não mudou.
+
+## 11. Ajuste da revisão da integração (27/12/2026)
+A revisão da integração das rodadas 330 a 336 apontou uma linha do painel do grupo sem teste. Conferido no código antes
+de mexer: no "Cadastrar", o achado pela chave que não está mais na lista (excluído neste aparelho, ou a leitura pela
+chave não o devolveu) é posto de volta entre os não achados quando tem a chave da tentativa
+(`if (c.chaveDoCadastro) naoAchados.push(c);`), e o casamento seguinte dá a chave dele à linha de mesmo nome. Tirada a
+linha, a suíte inteira continuava verde. O código não mudou; só o teste entrou.
+
+### Critérios novos
+28. O achado pela chave que sumiu (a linha mudada o segurou no painel, a pessoa tirou a linha e escreveu de novo com o
+    mesmo nome, e o produto saiu do cadastro antes do "Cadastrar") é cadastrado com a chave da tentativa, e não com uma
+    nova, e entra no grupo. Prova: `NovosProdutosInline.test.jsx`, "o achado pela chave que sumiu da lista, com a linha
+    tirada e escrita de novo com o mesmo nome, é cadastrado com a chave da tentativa" (visto falhando com a linha
+    tirada do componente: `expected '962eb...' to be 'c7007...'`, a chave nova da linha no lugar da chave da
+    tentativa; com a linha de volta, passa).
 
 ## Resultado do build (2026-12-26)
 20 de 20 critérios em sim. Vistos falhando antes da correção, pelo motivo certo (saída em

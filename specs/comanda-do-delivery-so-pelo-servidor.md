@@ -39,7 +39,8 @@ desconto de cada tela.
 - As regras do QR Code na mesa e do pedir a conta (`comandas_da_mesa`, `comandasParaOPedido` no app e
   `registrar_pedido_de_conta`), que reconhecem o delivery só pelo autor: são de outras rodadas (resíduo 5).
 - A sugestão de comandas do Palm e a busca da comanda pelo número no PDV e no celular, que ainda acham um espelho pelo
-  nome (resíduo 6): são da ponte, do PDV e do celular, fora deste território.
+  nome (resíduo 6): são da ponte, do PDV e do celular, fora deste território. Resolvido na integração de 27/12 (seção
+  "Ajuste da revisão da integração").
 - Aplicar a migration no Supabase, publicar as funções `manage-user`, `provisionar-estabelecimento` e
   `cadastro-self-service`, notas de atualização, backlog e histórico do loop: ficam com o dono e com a integração.
 - `src/types/database.ts`: a integração regenera.
@@ -216,11 +217,14 @@ desconto de cada tela.
 - **Espelho que já tem uid nas linhas** (ganho por uma gravação do app antes desta migration, como a transferência de
   antes): fica como está, e a lista dele também não muda pelo app. Trocar, tirar ou repetir o uid é recusado (cenário
   203, bloco 8, com o uid dado pelo dono).
-- **Pedido do Palm ou lançamento com o nome exato de um espelho** ("Delivery 261226-003"): a sugestão de comandas do
-  Palm lista também os espelhos, e o encaixe do pedido do Palm e a busca pelo número no PDV e no celular acham a
-  comanda pelo nome, sem separar o espelho. Antes do ajuste, os itens iam para o espelho, a cozinha preparava e
-  ninguém cobrava; agora o banco recusa: o PDV e o celular mostram o erro, e a ponte segura o pedido do Palm e tenta
-  de novo a cada volta. É engano, e não caminho da tela; fechar é separar o espelho nessas buscas (resíduo 6).
+- **Pedido do Palm ou lançamento com o nome exato de um espelho** ("Delivery 261226-003"): até a integração de 27/12,
+  a sugestão de comandas do Palm listava também os espelhos, e o encaixe do pedido do Palm e a busca pelo número no
+  PDV e no celular achavam a comanda pelo nome, sem separar o espelho. Antes do ajuste, os itens iam para o espelho, a
+  cozinha preparava e ninguém cobrava; depois do ajuste, o banco recusava: o PDV e o celular mostravam o erro, e a
+  ponte segurava o pedido do Palm e tentava de novo a cada volta (resíduo 6). Desde a integração de 27/12, as três
+  buscas pulam o espelho (`ehComandaDeDelivery`): a sugestão não o mostra, e o pedido do Palm, o PDV e o celular com
+  esse nome abrem (ou acham) a comanda do salão, como com qualquer nome novo. O banco continua recusando, para quem
+  grava pela API.
 - **Unicode**: um login com espaço que não é ASCII é comparado sem ele no app e na função (`\s`); no banco,
   `[[:space:]]` depende da localidade. O formato do login da tela e da função já recusa qualquer espaço.
 
@@ -291,7 +295,7 @@ Antes de travar, conferido se algum caminho legítimo acrescenta item a um espel
 Nenhum acrescenta. Dois enganos acham o espelho pelo nome e acrescentavam itens a ele: a sugestão de comandas e o
 encaixe do pedido do Palm (`ponteComandas.js`, sobre todas as comandas, espelhos inclusive) e a busca da comanda pelo
 número no PDV e no celular (`buscarComandaAbertaPorNumero`), quando alguém digita o nome exato de um espelho. Agora o
-banco recusa os dois (edge case e resíduo 6).
+banco recusa os dois (edge case e resíduo 6), e desde a integração de 27/12 as buscas pulam o espelho antes.
 
 A correção, no gatilho de `pending`, para `current_user` authenticated e anon, numa linha com `left(OLD.id, 4) =
 'dlv_'`, quando `items` muda: cada linha da lista nova tem de estar na que estava, com a mesma quantidade ou menos.
@@ -532,8 +536,9 @@ novo, com `git grep` e lendo cada caminho, se algum caminho legítimo do app mud
   (`acoesTransferencia.js`, origem e destino escolhidos nas comandas do salão), o celular (`useMobilePage.js`, `mapa`
   sobre `comandasDoSalao`), o Palm pela ponte (`usePonteLocal.js` com `encaixarPedidoDoPalm`, de `ponteComandas.js`) e
   os dois caminhos de cancelar sem a função do banco (`ComandasProvider.jsx`, que só valem sem a 20270209, cujo
-  gatilho já recusa). O Palm e a busca pelo número no PDV e no celular (`buscarComandaAbertaPorNumero`) acham o
-  espelho pelo nome só por engano, e o que fazem é acrescentar item: é o resíduo 6, exatamente o que a regra recusa.
+  gatilho já recusa). O Palm e a busca pelo número no PDV e no celular (`buscarComandaAbertaPorNumero`) achavam o
+  espelho pelo nome só por engano, e o que faziam era acrescentar item: é o resíduo 6, exatamente o que a regra
+  recusa. Desde a integração de 27/12, eles pulam o espelho.
 - **`gravar_itens_comanda`** (SECURITY INVOKER, a única função que grava `pending.items` como quem chama): chamada só
   pelo caminho atômico do `updatePending` e pelo reenvio da fila sem internet.
 - **A fila sem internet** (`useDrenoFilaOffline.js`) só reenvia o que o `updatePending` e o `addPending` guardaram: o
@@ -544,8 +549,9 @@ novo, com `git grep` e lendo cada caminho, se algum caminho legítimo do app mud
   `cozinha_rodadas`. Nenhum gatilho de `pending` muda `items` (o do cancelamento e os dois da cozinha só leem os itens;
   o arquivo roda no DELETE e o tempo real depois de gravar). A criação do espelho é da `delivery_lancar_comanda`
   (SECURITY DEFINER), e cancelar o pedido apaga o espelho pelo servidor.
-- No app, `dlv_` fora de teste só aparece em `deliveryPedidos.js` (`ehComandaDeDelivery`, linha 734, e o comentário
-  dela), que só reconhece o espelho.
+- No app, `dlv_` fora de teste só aparece em `deliveryPedidos.js` (`ehComandaDeDelivery`, linha 730, e o comentário
+  dela), que só reconhece o espelho, e, desde a integração de 27/12, no comentário de `ponteComandas.js` que explica
+  por que a ponte pula o espelho.
 
 Nenhum caminho legítimo muda a lista de um espelho. A correção troca a conferência do ramo `dlv_` inteira pela regra
 simples: para `current_user` authenticated e anon, numa linha com `left(OLD.id, 4) = 'dlv_'`,
@@ -631,6 +637,38 @@ testes, todos verdes na primeira volta. `npm run build` limpo. `npm run cenarios
 falhou, a 20270513 aplica duas vezes sem erro, e o cenário 180 continua verde. Migration ainda não aplicada no
 Supabase, e as funções `manage-user`, `provisionar-estabelecimento` e `cadastro-self-service` ainda não publicadas.
 
+## Ajuste da revisão da integração (27/12/2026)
+A revisão da integração das rodadas 330 a 336 mandou fechar o resíduo 6 e corrigir o comentário de
+`ehComandaDeDelivery`. Conferido no código antes de mexer: `acharComandaAberta` e `resumirComandasAbertas`
+(`ponteComandas.js`) percorriam todas as comandas abertas, e `buscarComandaAbertaPorNumero` pedia uma só
+(`limit(1).maybeSingle()`) pelo nome, sem olhar as marcas. Nenhum discordado.
+
+- **A ponte do Palm.** `acharComandaAberta` (o encaixe) pula o espelho e acha a comanda do salão com o mesmo nome; sem
+  ela, o pedido abre comanda nova do salão, como com qualquer nome novo. `resumirComandasAbertas` (a sugestão e a
+  assinatura dela) não lista o espelho, e o espelho que nasce ou some não muda a assinatura.
+- **A busca pelo número no PDV e no celular** (`buscarComandaAbertaPorNumero`, chamada por `usePdv.js` e por
+  `useMobilePage.js`, sem mudança nelas) lê as abertas com o número, sem o `limit(1)`, e devolve a primeira que não é
+  espelho. Pedir uma só não servia: o espelho podia ser a única linha devolvida e esconder a comanda do salão de mesmo
+  nome. A forma do retorno (`{ data, error }`) é a mesma, e o erro passa como veio. A comanda do salão aberta pelo
+  login delivery, com id comum, continua sendo achada: só as três marcas juntas fazem o espelho.
+- **O comentário de `ehComandaDeDelivery`** dizia que o banco recusa "o item acrescentado a uma comanda `dlv_`", que é
+  a regra do primeiro ajuste. Desde o terceiro, a recusa é de qualquer mudança na lista de itens (regravar a lista
+  igual passa); o comentário diz isso agora.
+
+### Critérios do ajuste da integração
+44. A sugestão de comandas e o encaixe do pedido do Palm pulam o espelho: o pedido com o nome do espelho vai para a
+    comanda do salão de mesmo nome, ou abre uma nova, sem tocar no espelho; a sugestão e a assinatura não o contam; a
+    comanda do salão aberta pelo login delivery continua achada. Prova: `ponteComandas.test.js`, o bloco "o espelho
+    do delivery fica fora das buscas do Palm" (4 testes; os 3 do espelho vistos falhando antes: o encaixe devolvia o
+    espelho, e a sugestão o listava; o do login delivery passa antes e depois).
+45. A busca pelo número no PDV e no celular devolve a comanda do salão quando o espelho tem o mesmo nome, e nada quando
+    só o espelho tem; o erro de leitura volta como veio. Prova: `comandas.test.js`, "buscarComandaAbertaPorNumero pula o
+    espelho do delivery" (3 testes, vistos falhando antes: a leitura com `limit(1)` e `maybeSingle()` devolvia a
+    resposta do banco como veio, com o espelho; o mock de teste não reduz a lista no `maybeSingle`, então a falha
+    vista é a lista inteira, e no banco seria o espelho, se viesse primeiro).
+46. O comentário de `ehComandaDeDelivery` diz a regra do banco de agora. Prova: leitura de
+    `src/features/delivery/dados/deliveryPedidos.js` (comentário, sem teste).
+
 ## Resíduos
 1. ~~O primeiro administrador ainda pode nascer com o login delivery~~: fechado no ajuste da revisão (critérios 27 a
    30).
@@ -652,7 +690,8 @@ Supabase, e as funções `manage-user`, `provisionar-estabelecimento` e `cadastr
    PDV e no celular (`buscarComandaAbertaPorNumero`) não separam o espelho. Desde o ajuste, o banco recusa o item a
    mais: o PDV e o celular mostram o erro, e a ponte segura o pedido do Palm e tenta de novo a cada volta, sem
    perder o pedido, até alguém resolver. Fechar é separar o espelho nessas buscas (`ehComandaDeDelivery`), na ponte,
-   no PDV e no celular, que não são deste território.
+   no PDV e no celular, que não são deste território. **Resolvido na integração de 27/12** (seção "Ajuste da revisão
+   da integração", critérios 44 e 45).
 7. ~~Um comentário velho do aviso que saiu~~: fechado no terceiro ajuste (critério 42). O motivo de deixar para a
    integração era falso: nenhuma outra rodada mexe em `src/features/delivery/hooks/useComecoSemResposta.js` (`git log`
    desde `4e6873f8`), e o comentário agora diz "Usado pelo quadro do computador (AbaPedidos) e pelo celular

@@ -282,18 +282,59 @@ describe("ProductGrid, combo de montar sem opção (rodada 331)", () => {
     expect(onAdd).not.toHaveBeenCalled();
   });
 
-  it("opções desligadas ou categoria sem produto: também trava, sem opção agora", () => {
+  it("opções desligadas ou categoria só com o que não está à venda: também trava, sem opção agora", () => {
     const casos = [
       monte({ grupos: [lanche([{ produtoId: 41, preco: 0, ativo: false }])] }),
       monte({ grupos: [{ ...lanche([]), origem: "categoria", categoria: "Sobremesas" }] }),
     ];
+    const PUDIM_DESLIGADO = { id: 42, name: "Pudim", price: 9, category: "Sobremesas", active: false };
     for (const combo of casos) {
-      const { cartao, onAdd } = cartaoDe(combo);
+      const { cartao, onAdd } = cartaoDe(combo, [XSALADA, XBACON, PUDIM_DESLIGADO]);
       expect(cartao).toBeDisabled();
       expect(cartao).toHaveTextContent("Sem opção agora");
       expect(onAdd).not.toHaveBeenCalled();
       cleanup();
     }
+  });
+
+  // Integração das rodadas 330 a 336 (27/12/2026): a categoria que não existe
+  // mais (renomeada) caía em "Sem opção agora", como se algo estivesse pausado
+  // hoje. Ela não volta sozinha: o cartão diz isso e o que fazer, como o painel
+  // do delivery, antes das outras frases.
+  it("a categoria da escolha que não existe mais: trava e diz para escolher a categoria de novo", () => {
+    const sumiu = { ...lanche([]), id: "g2", origem: "categoria", categoria: "Sobremesas" };
+    const casos = [
+      monte({ grupos: [sumiu] }),
+      // Com outra escolha obrigatória sem opção agora, a categoria vem primeiro.
+      monte({ grupos: [lanche([{ produtoId: 40, preco: 0 }]), sumiu] }),
+    ];
+    for (const combo of casos) {
+      const { cartao, onAdd } = cartaoDe(combo);
+      expect(cartao).toBeDisabled();
+      expect(cartao).toHaveTextContent("Categoria não existe mais");
+      expect(cartao).toHaveTextContent("A categoria Sobremesas não existe mais. Escolha a categoria de novo no combo, em Cadastro Produtos, aba Combos.");
+      expect(cartao).not.toHaveTextContent("Sem opção agora");
+      expect(onAdd).not.toHaveBeenCalled();
+      cleanup();
+    }
+  });
+
+  // Integração das rodadas 330 a 336 (27/12/2026, resíduo da rodada 331): com a
+  // carga das escolhas falhada, o combo chega sem grupos, e o cartão dizia
+  // "Combo incompleto", o que é falso: o cadastro está certo, a carga é que
+  // falhou. O cartão segue travado (o toque venderia o combo vazio) e diz o
+  // mesmo que a faixa de cima, sem afirmar motivo de cadastro.
+  it("as escolhas não carregaram: trava sem culpar o cadastro, com a frase da faixa", () => {
+    const onAdd = vi.fn();
+    render(<ProductGrid products={[XSALADA, XBACON]} combos={[monte({ grupos: [] })]} onAdd={onAdd} cargaOpcoes="erro" />);
+    const cartao = screen.getByRole("button", { name: /Monte seu lanche/ });
+    fireEvent.click(cartao);
+    expect(cartao).toBeDisabled();
+    expect(cartao).toHaveTextContent("Combos e opções de escolha não carregaram.");
+    expect(cartao).not.toHaveTextContent("Combo incompleto");
+    expect(cartao).not.toHaveTextContent("Complete este combo");
+    expect(cartao).not.toHaveTextContent("Sem opção agora");
+    expect(onAdd).not.toHaveBeenCalled();
   });
 
   // Ajuste da revisão da rodada 331 (A-1): o combo vazio de antes da 20270413 e

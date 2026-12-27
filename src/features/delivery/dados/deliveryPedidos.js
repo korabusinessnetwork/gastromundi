@@ -718,9 +718,9 @@ export function mensagemFalhaNaVenda(error) {
  * 335, TD092) o banco também confere, para quem grava pelo app (o login do
  * estabelecimento e o visitante), pela API ou não: recusa a comanda nova com
  * o id `dlv_`, o garçom, o autor ou o id trocados numa comanda `dlv_`, o id
- * `dlv_` dado a uma comanda do salão e o item acrescentado a uma comanda
- * `dlv_`. Só as funções do servidor criam o espelho. O autor `delivery`
- * sozinho continua livre no banco (a comanda do salão de quem já tinha esse
+ * `dlv_` dado a uma comanda do salão e qualquer mudança na lista de itens de
+ * uma comanda `dlv_` (regravar a lista igual passa). Só as funções do servidor
+ * criam o espelho. O autor `delivery` sozinho continua livre no banco (a comanda do salão de quem já tinha esse
  * login, que agora é reservado). O nome da comanda ("Delivery <n>",
  * "Retirada <n>") não entra: ele é digitado à mão no salão.
  * Pura, sem leitura extra.

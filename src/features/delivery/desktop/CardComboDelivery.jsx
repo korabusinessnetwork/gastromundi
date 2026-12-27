@@ -17,7 +17,7 @@ function tituloDaChave({ noSite, ligado, foraDoSite, podeMudar }) {
 // Card do combo no painel do delivery. Mesmo desenho do card de produto
 // (CardProduto): a chave do site ao lado do nome, porque tirar do ar é a
 // ação mais frequente, e o editar embaixo. Não tem "remover": o combo é do
-// Cadastro de Combos, e tirar do site é a chave.
+// Cadastro Produtos, aba Combos, e tirar do site é a chave.
 //
 // A chave é a do site; estar no site depende também da composição (rodada
 // 291, g9): com a chave ligada e o combo fora da vitrine, o card diz por quê.

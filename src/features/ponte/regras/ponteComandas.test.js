@@ -11,6 +11,17 @@ import {
 
 const item = (nome, preco = 10, qtd = 1) => ({ name: nome, price: preco, qty: qtd });
 
+// Integração das rodadas 330 a 336 (27/12/2026, resíduo 6 da rodada 335): o
+// espelho do pedido do delivery em `pending` (id `dlv_`, autor `delivery`, sem
+// garçom) se chama "Delivery <n>" ou "Retirada <n>", e o salão pode ter uma
+// comanda digitada com o mesmo nome. A sugestão e o encaixe do pedido do Palm
+// achavam o espelho pelo nome: o banco recusa a gravação (20270513), e o pedido
+// do garçom ficava preso. O espelho não é comanda do salão, e as buscas o pulam.
+const espelho = (extra = {}) => ({
+  id: "dlv_7f1c", comanda: "Delivery 12", status: "open", created_by: "delivery", garcom: null,
+  created_at: "2026-12-27T20:00:00.000Z", items: [item("Pizza", 50)], ...extra,
+});
+
 describe("normalizarNomeComanda", () => {
   it("ignora espaço, caixa e zero à esquerda em comanda numérica", () => {
     expect(normalizarNomeComanda(" 05 ")).toBe("5");
@@ -57,6 +68,32 @@ describe("acharComandaAberta", () => {
       { id: "nova", comanda: "5", status: "open", created_at: "2026-07-29T12:00:00.000Z" },
     ];
     expect(acharComandaAberta(duplicadas, "5")?.id).toBe("nova");
+  });
+});
+
+describe("o espelho do delivery fica fora das buscas do Palm", () => {
+  const doSalao = { id: "a1b2", comanda: "Delivery 12", status: "open", created_by: "ana", garcom: "Ana", created_at: "2026-12-27T19:00:00.000Z", items: [] };
+
+  it("acharComandaAberta não devolve o espelho, nem sendo o mais novo; acha a do salão com o mesmo nome", () => {
+    expect(acharComandaAberta([espelho()], "Delivery 12")).toBeNull();
+    expect(acharComandaAberta([doSalao, espelho()], "delivery 12")?.id).toBe("a1b2");
+  });
+
+  it("a sugestão não mostra o espelho, e a assinatura não muda com ele", () => {
+    expect(resumirComandasAbertas([espelho(), espelho({ id: "dlv_2", comanda: "Retirada 3" })])).toEqual([]);
+    expect(resumirComandasAbertas([espelho(), doSalao])).toEqual([{ comanda: "Delivery 12", mesa: null, apelido: null }]);
+    expect(assinaturaComandasAbertas([doSalao, espelho({ comanda: "Retirada 3" })])).toBe(assinaturaComandasAbertas([doSalao]));
+  });
+
+  it("o pedido do Palm com o nome do espelho abre comanda nova do salão, sem tocar no espelho", () => {
+    const r = encaixarPedidoDoPalm([espelho()], { id: "p9", comanda: "Delivery 12", items: [item("Coca", 8)] });
+    expect(r.tipo).toBe("nova");
+    expect(r.order.id).toBe("p9");
+  });
+
+  it("a comanda do salão aberta pelo login delivery, com id comum, continua achada", () => {
+    const doLoginDelivery = { ...doSalao, id: "c-uuid", created_by: "delivery", garcom: "Beto" };
+    expect(acharComandaAberta([doLoginDelivery], "Delivery 12")?.id).toBe("c-uuid");
   });
 });
 

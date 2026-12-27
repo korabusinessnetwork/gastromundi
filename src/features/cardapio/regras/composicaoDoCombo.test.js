@@ -4,6 +4,7 @@ import {
   comboDeMontarSemOpcao,
   comboTemAlgoFixo,
   grupoGaranteEscolha,
+  categoriasQueSumiram,
   motivoDoComboDeMontar,
   recusaDoCombo,
   resumoDoCombo,
@@ -210,6 +211,36 @@ describe("motivoDoComboDeMontar, cadastro ou agora", () => {
   it("o cadastro garante alguma coisa, mas nada está à venda agora", () => {
     expect(motivoDoComboDeMontar(semNadaFixo, [lanche([{ produtoId: 1, ativo: false }])], nenhumaAgora)).toBe("agora");
     expect(motivoDoComboDeMontar(semNadaFixo, [{ id: "g2", minimo: 1, origem: "categoria", categoria: "Sobremesas", itens: [] }], nenhumaAgora)).toBe("agora");
+  });
+
+  // Integração das rodadas 330 a 336 (27/12/2026): a categoria que não existe
+  // mais (renomeada) caía em "agora" no PDV e no pedido da mesa, como se algo
+  // estivesse pausado hoje. Ela não volta sozinha: vem antes de "agora", como no
+  // painel do delivery, com quem chama dizendo o que é existir no canal dele.
+  describe("a categoria que não existe mais", () => {
+    const porCategoria = (categoria, extra = {}) => ({ id: `g-${categoria}`, minimo: 1, origem: "categoria", categoria, itens: [], ...extra });
+    const existe = (cat) => cat === "Lanches";
+
+    it("vem antes de agora, e só para a escolha obrigatória pela categoria", () => {
+      expect(motivoDoComboDeMontar(semNadaFixo, [porCategoria("Sobremesas")], nenhumaAgora, existe)).toBe("categoria");
+      expect(motivoDoComboDeMontar(semNadaFixo, [lanche([{ produtoId: 1, ativo: false }]), porCategoria("Sobremesas")], nenhumaAgora, existe)).toBe("categoria");
+      expect(motivoDoComboDeMontar(semNadaFixo, [porCategoria("Lanches")], nenhumaAgora, existe)).toBe("agora");
+      // A opcional pela categoria sumida não muda o motivo.
+      expect(motivoDoComboDeMontar(semNadaFixo, [lanche([{ produtoId: 1 }]), porCategoria("Sobremesas", { minimo: 0 })], nenhumaAgora, existe)).toBe("agora");
+    });
+
+    it("não muda o cadastro nem o combo que sai; sem quem diga o que existe, fica como antes", () => {
+      expect(motivoDoComboDeMontar(semNadaFixo, [porCategoria("Sobremesas", { minimo: 0 })], nenhumaAgora, existe)).toBe("cadastro");
+      expect(motivoDoComboDeMontar(semNadaFixo, [porCategoria("Sobremesas"), lanche([{ produtoId: 1 }])], todasAgora, existe)).toBeNull();
+      expect(motivoDoComboDeMontar(semNadaFixo, [porCategoria("Sobremesas")], nenhumaAgora)).toBe("agora");
+    });
+
+    it("categoriasQueSumiram diz quais, sem repetir, só das obrigatórias", () => {
+      const grupos = [porCategoria("Sobremesas"), porCategoria("Doces"), porCategoria("Sobremesas", { id: "g9" }), porCategoria("Lanches"), porCategoria("Bolos", { minimo: 0 })];
+      expect(categoriasQueSumiram(grupos, existe)).toEqual(["Sobremesas", "Doces"]);
+      expect(categoriasQueSumiram([], existe)).toEqual([]);
+      expect(categoriasQueSumiram(undefined, existe)).toEqual([]);
+    });
   });
 
   it("com uma opção à venda, ou com algo fixo, nada a dizer", () => {

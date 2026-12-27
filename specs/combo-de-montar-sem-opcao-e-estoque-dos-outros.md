@@ -72,7 +72,8 @@ combo sem principal (mesma causa; o delivery já baixava). O cancelamento contin
 7. **Os motivos na aba Cardápio do Delivery** (frases do dia a dia, sem travessão): primeiro o cadastro
    ("Complete este combo em Cadastro Produtos, aba Combos."), depois o que está à venda agora, cada um
    dizendo o que fazer. As frases estão na seção 11 (o ajuste da revisão trocou o "Cadastro de Combos",
-   que não existe no menu, e deu ação e opções à frase do sem opção agora). Para isso a seção Combos lê
+   que não existe no menu, e deu ação e opções à frase do sem opção agora) e na seção 12 (a integração de
+   27/12 deu a cada motivo a ação dele e separou a categoria de uso interno). Para isso a seção Combos lê
    também `grupos_escolha(minimo, origem, categoria, grupo_escolha_itens(produto_id, ativo))`. Sem as
    escolhas na leitura, o painel não inventa motivo.
 8. **No PDV, o cartão trava como o do produto que acabou**: as mesmas classes de "acabou", com o porquê no
@@ -193,9 +194,11 @@ combo sem principal (mesma causa; o delivery já baixava). O cancelamento contin
   própria janela. O site confere `active`.
 - **As escolhas não carregaram no PDV.** Com a carga das escolhas falhando, o combo chega sem grupos, e o
   combo de montar trava, com a faixa de cima dizendo que combos e opções não carregaram e o "Tentar de
-  novo". Antes, o toque punha no pedido um combo de montar sem nada dentro. Desde o ajuste da revisão, o
-  cartão diz "Combo incompleto" nesse caso, porque a grade não sabe que a carga falhou (resíduo, seção 9).
-  Nada errado é vendido, e o "Tentar de novo" resolve. O celular não vende combo.
+  novo". Antes, o toque punha no pedido um combo de montar sem nada dentro. Depois do ajuste da revisão, o
+  cartão dizia "Combo incompleto" nesse caso, porque a grade não sabia que a carga falhou; desde a integração
+  de 27/12 a grade recebe a carga, e o cartão segue travado com "Não carregou" e "Combos e opções de escolha
+  não carregaram.", a frase da faixa, sem afirmar motivo de cadastro (seção 12). Nada errado é vendido, e o
+  "Tentar de novo" resolve. O celular não vende combo.
 - **A vitrine manda no painel.** Com a vitrine lida, "na vitrine" é no ar; fora dela, o motivo vem do
   cadastro de agora. Com o banco antigo, o combo de montar sem opção continua na vitrine, e o painel o
   mostra no ar, como a vitrine.
@@ -267,15 +270,19 @@ SELECT c.tenant_id, c.id, c.nome, c.ativo, c.disponivel_delivery
 - **A grade do PDV não sabe quando a carga das escolhas falhou** (ajuste da revisão): com a carga falhando,
   o combo de montar chega sem grupos e o cartão diz "Combo incompleto" em vez de "Sem opção agora", com a
   faixa de "não carregaram" em cima. Para dizer certo, a grade precisa receber o `cargaOpcoes`
-  (`AreaPedido.jsx` e `usePdv.js`, este da rodada 334); fica para a integração.
+  (`AreaPedido.jsx` e `usePdv.js`, este da rodada 334); fica para a integração. **Resolvido na integração
+  de 27/12** (seção 12, critério 25): o `AreaPedido` passa o `cargaOpcoes` à grade (o `usePdv` já o
+  devolvia, sem mudança), e o cartão diz a frase da faixa.
 - **Outras telas do delivery ainda dizem "Cadastro de Combos"**, que não existe no menu: o texto da seção
   Combos (`SecaoCombosDelivery.jsx`, linhas 67 e 68) e a janela do combo (`ModalComboDelivery.jsx`, linha
   84). São de rodadas anteriores e fora do território do ajuste; a troca para "Cadastro Produtos, aba
-  Combos" fica para a integração.
+  Combos" fica para a integração. **Resolvido na integração de 27/12** (seção 12, critério 24): as duas
+  telas e os comentários com o nome velho.
 - **Teste instável de antes da rodada** em `pedidoDaMesa.test.js` ("levam o preço do catálogo de agora..."):
   a chave do item (`Date.now() + Math.random()`, em `comAMarca`) perde a parte sorteada na soma com um
   número de 13 dígitos, e duas chaves saem iguais mais ou menos uma vez em quatro mil. Visto uma vez no
-  ajuste; rodado de novo, passou. Não é a regra do combo, então não foi mexido.
+  ajuste; rodado de novo, passou. Não é a regra do combo, então não foi mexido. **Resolvido na integração
+  de 27/12** (seção 12, critério 28): a chave é gerada no código do app, e passou a ser `novoUuid`.
 - **`supabase/schema.sql`**: a nota de `combo_indisponivel` e de `delivery_baixas_da_venda` é da
   integração.
 - **`src/features/apex/regras/notasDeAtualizacao.js`**: a nota desta rodada é da integração.
@@ -304,7 +311,8 @@ mexer. Todos foram confirmados; nenhum discordou.
 1. **Uma regra para o PDV, o pedido da mesa e o painel.** `motivoDoComboDeMontar(combo, grupos,
    temOpcaoAgora)`, em `composicaoDoCombo.js`, diz "cadastro" (nem o cadastro garante: o vazio de antes da
    20270413, o só com escolhas opcionais, a escolha obrigatória sem opção nenhuma), "agora" (o cadastro
-   garante, nada está à venda agora) ou nada. É `comboDeMontarSemOpcao` duas vezes, primeiro com
+   garante, nada está à venda agora) ou nada. Desde a integração de 27/12, também "categoria", antes de
+   "agora", com um quarto argumento que diz o que é a categoria existir no canal (seção 12). É `comboDeMontarSemOpcao` duas vezes, primeiro com
    `grupoGaranteEscolha` (a regra do salvar, sobre os grupos no formato do app), depois com a
    disponibilidade do canal.
 2. **B-01, o pedido da mesa.** `montarItensDoPedido` (`pedidoDaMesa.js`) aplica a regra da grade, com
@@ -321,14 +329,15 @@ mexer. Todos foram confirmados; nenhum discordou.
    sem opção agora diz o que fazer e cita as opções que a regra já tem:
    - o cadastro: "Fora do site: o combo não tem produto nem escolha obrigatória com opções. Complete este
      combo em Cadastro Produtos, aba Combos.";
-   - a categoria da escolha obrigatória que não existe mais no cardápio (renomeada, ou de uso interno),
-     antes das outras porque não volta sozinha: "Fora do site: a categoria Sobremesas, da escolha
-     obrigatória, não existe mais no cardápio. Escolha a categoria de novo no combo, em Cadastro Produtos,
-     aba Combos." (no plural com duas ou mais);
+   - a categoria da escolha obrigatória que não existe mais no cardápio (renomeada; a de uso interno tem
+     frase própria desde a integração de 27/12, seção 12), antes das outras porque não volta sozinha: "Fora
+     do site: a categoria Sobremesas, da escolha obrigatória, não existe mais no cardápio. Escolha a
+     categoria de novo no combo, em Cadastro Produtos, aba Combos." (no plural com duas ou mais);
    - as opções pausadas, acabadas, desativadas ou desligadas: "Fora do site: nenhuma opção das escolhas
      obrigatórias está à venda agora (X-Salada e X-Bacon). Coloque uma opção de volta no cardápio online, ou
      religue uma opção no combo, em Cadastro Produtos, aba Combos." Até três opções das escolhas
-     obrigatórias, sem repetir ("e mais 2" no resto); a desligada entra, para ser religada;
+     obrigatórias, sem repetir ("e mais 2" no resto); a desligada entra, para ser religada. Esta frase
+     saiu na integração de 27/12: a de agora diz a ação de cada motivo (seção 12, critério 27);
    - todas as opções fora do cadastro: "Fora do site: as opções das escolhas obrigatórias saíram do
      cadastro. Escolha outras opções no combo, em Cadastro Produtos, aba Combos."
    A constante `MOTIVO_COMBO_SEM_OPCAO` saiu: a frase agora depende das opções.
@@ -360,8 +369,9 @@ mexer. Todos foram confirmados; nenhum discordou.
     `composicaoDoCombo.test.js`, "motivoDoComboDeMontar, cadastro ou agora" (3 vistos falhando:
     `motivoDoComboDeMontar is not a function`).
 21. A aba Cardápio do Delivery aponta "em Cadastro Produtos, aba Combos" em todas as frases do combo de
-    montar, nunca "Cadastro de Combos"; o sem opção agora cita até três opções das escolhas obrigatórias,
-    sem repetir, e diz o que fazer; a categoria que não existe mais no cardápio diz isso e que é escolher a
+    montar que mandam mexer no combo (desde a integração de 27/12, a opção só pausada, acabada ou
+    desabilitada aponta a ação dela, seção 12), nunca "Cadastro de Combos"; o sem opção agora cita até
+    três opções das escolhas obrigatórias, sem repetir, e diz o que fazer; a categoria que não existe mais no cardápio diz isso e que é escolher a
     categoria de novo, antes das outras; as opções todas fora do cadastro pedem outras. Prova:
     `noSiteDoDelivery.test.js`, "motivoComboForaDoSite, combo de montar sem opção (rodada 331)" (8 vistos
     falhando, por exemplo `Received: "Fora do site: nenhuma opção das escolhas obrigatórias está à venda
@@ -376,7 +386,8 @@ mexer. Todos foram confirmados; nenhum discordou.
     "cancelarVendaFechada, combo sem principal vendido antes da rodada 331" (2 vistos falhando: `expected {
     financeiroNaoCancelado: false, …(2) } to deeply equal { financeiroNaoCancelado: false, …(1) }`, a lista a
     conferir que sobrava); "venda antiga, gravada sem a composição e sem baixa ligada" continua passando.
-23. As frases novas não têm travessão nem emoji, e não citam o "Cadastro de Combos". Prova:
+23. As frases novas não têm travessão nem emoji, e não citam o "Cadastro de Combos" (desde a integração de
+    27/12, as telas da seção Combos e da janela do combo também não, critério 24 da seção 12). Prova:
     `noSiteDoDelivery.test.js` ("as frases são do dia a dia, sem travessão, e apontam o caminho do menu"),
     `travessaoGuard.test.js` e `emojiGuard.test.js` na suíte.
 
@@ -385,3 +396,82 @@ Tudo dentro do território do ajuste. Sem migration nem cenário novos: o ajuste
 mudou (sem banco). `npm run lint` limpo; `npm test` com 13.836 testes, dos quais 5 esgotaram os 5 s com a
 máquina carregada, em arquivos que o ajuste não tocou (`telasSemUseApp`, `manuaisRotulosGuard`,
 `ProdutoModal`, `ModalImportar`, `conteudoParte1`), e passaram rodados sozinhos; `npm run build` limpo.
+
+## 12. Ajuste da revisão da integração (27/12/2026)
+A revisão da integração das rodadas 330 a 336 mandou fechar os resíduos desta rodada e três pontos novos. Cada
+um foi conferido no código antes de mexer; nenhum discordado.
+
+### O que mudou
+1. **"Cadastro de Combos" nas telas do Delivery.** A seção Combos (`SecaoCombosDelivery.jsx`) e a janela do
+   combo (`ModalComboDelivery.jsx`) diziam "Cadastro de Combos", que não existe no menu. Agora: "Os combos de
+   Cadastro Produtos, aba Combos, entram no site sozinhos. ..." e "Nome, preço e o que vem no combo mudam em
+   Cadastro Produtos, aba Combos. Aqui você ajusta como ele aparece no site." Os comentários com o nome velho
+   (`SecaoCombosDelivery.jsx`, `ModalComboDelivery.jsx`, `CardComboDelivery.jsx`, `combosDelivery.js` e
+   `comboDelivery.js`) também.
+2. **O cartão do combo com a carga das escolhas falhada.** O `AreaPedido` passa o `cargaOpcoes` à grade. Com
+   a carga em erro e o combo de montar travado por qualquer motivo, o cartão diz "Não carregou" e "Combos e
+   opções de escolha não carregaram.", a frase da faixa, e segue travado: o toque venderia o combo vazio. O
+   combo com algo fixo não muda (a faixa avisa).
+3. **A categoria que não existe mais, no PDV e no pedido da mesa.** `motivoDoComboDeMontar` ganhou o quarto
+   argumento `categoriaExiste` e devolve "categoria" quando o motivo seria "agora" e alguma escolha
+   obrigatória pela categoria aponta uma categoria que não existe no canal; `categoriasQueSumiram` diz quais.
+   No PDV e no pedido da mesa, existir é ter algum produto com ela no catálogo (ligado ou não); no painel do
+   delivery, também a de uso interno existe. Frases: no cartão, "Categoria não existe mais" e "A categoria
+   Sobremesas não existe mais. Escolha a categoria de novo no combo, em Cadastro Produtos, aba Combos."; no
+   pedido da mesa, "Monte a sobremesa está sem opção: a categoria Sobremesas, da escolha obrigatória, não
+   existe mais. Escolha a categoria de novo no combo, em Cadastro Produtos, aba Combos." O painel do delivery
+   passou a usar a mesma função.
+4. **A frase do sem opção agora no painel do delivery.** Dizia sempre "Coloque uma opção de volta no cardápio
+   online, ou religue uma opção no combo", que não serve para o que acabou na cozinha (a ação é o Voltou) nem
+   para o desabilitado no PDV (é habilitar). A categoria de uso interno recebia "não existe mais no cardápio",
+   o que é falso. Agora a frase diz, para cada motivo que a regra já distingue, a ação certa, na ordem em que a
+   vitrine confere, cada produto uma vez e até três por motivo: "A opção X está desligada no combo: religue em
+   Cadastro Produtos, aba Combos."; "X está desabilitado no PDV: habilite de novo em Cadastro Produtos."; "X
+   acabou na cozinha: volta quando alguém tocar em Voltou."; "X está fora do cardápio online: ligue a chave
+   dele de volta nesta aba." (no plural, "As opções ...", "estão desabilitados ... habilite um deles", "acabaram
+   ... voltam", "ligue a chave de um deles"). A de uso interno: "Fora do site: a categoria Insumo, da escolha
+   obrigatória, é de uso interno e não aparece no site. Escolha outra categoria no combo, em Cadastro
+   Produtos, aba Combos." Ela vem depois da que não existe mais e antes das opções.
+5. **A chave da linha do pedido da mesa.** `comAMarca` gerava `Date.now() + Math.random()`, que perde a parte
+   sorteada na soma (o passo do número perto de 1,7e12 é de 0,000244) e repete a chave uma vez em quatro mil
+   para duas linhas montadas no mesmo milissegundo. A chave é gerada no código do app, e passou a ser
+   `novoUuid` (`src/lib/uuid.js`). O caso instável era o "levam o preço do catálogo de agora, a observação e a
+   marca do pedido", que monta duas linhas do mesmo pedido de uma vez. As outras cópias do mesmo cálculo
+   (`usePdv.js`, `usePdvCelular.js`, `useCarrinhoGuardado.js`, `useMobilePage.js`) estão fora do território
+   deste ajuste e continuam como estavam.
+
+### Critérios novos
+24. A seção Combos e a janela do combo do Delivery apontam "Cadastro Produtos, aba Combos", e nenhum texto das
+    duas diz "Cadastro de Combos", para o gerente e para quem não é. Prova: `SecaoCombosDelivery.test.jsx`, "a
+    seção e a janela do combo apontam Cadastro Produtos, aba Combos, ..." e "para quem não é gerente, ..."
+    (vistos falhando antes: `Received: Os combos do Cadastro de Combos entram no site sozinhos. ...`).
+25. Com a carga das escolhas falhada, o combo de montar segue travado, com a frase da faixa e sem "Combo
+    incompleto", "Complete este combo" nem "Sem opção agora"; o `AreaPedido` passa a carga à grade. Prova:
+    `ProductGrid.test.jsx`, "as escolhas não carregaram: trava sem culpar o cadastro, com a frase da faixa"
+    (visto falhando antes: `Received: ... Combo incompletoComplete este combo em Cadastro Produtos, aba
+    Combos.`), e `AreaPedido.test.jsx`, "a grade sabe da carga das escolhas, ..." (visto falhando antes:
+    `expected undefined to be 'erro'`).
+26. A categoria da escolha obrigatória que não existe mais vem antes de "Sem opção agora", no PDV e no pedido
+    da mesa, com a frase de escolher a categoria de novo; a categoria que existe, só com produtos desligados,
+    continua "Sem opção agora". Prova: `composicaoDoCombo.test.js`, "a categoria que não existe mais" (2
+    vistos falhando antes: `expected 'agora' to be 'categoria'` e `categoriasQueSumiram is not a function`;
+    o outro, de que sem o argumento nada muda, passa antes e depois); `ProductGrid.test.jsx`, "a categoria
+    da escolha que não existe mais: trava e diz para escolher a categoria de novo" (visto falhando antes:
+    `Received: ... Sem opção agoraNenhuma opção das escolhas está à venda.`); `pedidoDaMesa.test.js`, "o combo
+    de montar com a categoria que não existe mais fica de fora, ..." (visto falhando antes: `Monte a
+    sobremesa está sem opção agora: ...`). O teste "opções desligadas ou categoria ..." do `ProductGrid`
+    deixou de usar a categoria que não existe e passou a usar a que só tem produto desligado.
+27. O painel do delivery diz a ação de cada motivo do sem opção agora, sem inventar motivo, e a categoria de
+    uso interno não é dada como sumida. Prova: `noSiteDoDelivery.test.js`, os testes do bloco "combo de
+    montar sem opção (rodada 331)" que mudaram e o novo "cada motivo no plural, na ordem: ..." (7 vistos
+    falhando antes, por exemplo `Received:
+    "Fora do site: nenhuma opção das escolhas obrigatórias está à venda agora (X-Salada e X-Bacon). Coloque
+    uma opção de volta ..."` e, no Insumo, a frase de não existe mais), e `SecaoCombosDelivery.test.jsx`, o do
+    combo de montar com a opção pausada (frase nova).
+28. As linhas do pedido da mesa têm chaves diferentes mesmo no mesmo milissegundo e com o sorteio que empatava
+    a soma de antes. Prova: `pedidoDaMesa.test.js`, "é uma para cada linha, mesmo no mesmo milissegundo ..."
+    (visto falhando antes: `expected 1766800000000.5 not to be 1766800000000.5`).
+
+### Território e verificação
+Sem migration, sem cenário, sem banco. Documentos: `docs/03_REGRAS_DE_NEGOCIO/PDV.md` (o combo de montar no
+PDV e no pedido da mesa) e `DELIVERY.md` (as frases do painel).

@@ -466,6 +466,45 @@ máquina carregada por outras sessões (carga perto de 28: `conteudoParte1.test.
 emoji, os 6 arquivos passam (65 testes), e nenhum deles lê o que este ajuste mudou além do texto de tela, que os
 guardas conferem. `npm run build` limpo. Sem migration, sem banco, sem cenário.
 
+## Ajuste da revisão da integração (27/12/2026)
+A revisão da integração das rodadas 330 a 336 mandou fechar o resíduo do "Abrir pedido" do delivery (o botão do aviso
+diz "Ver pedido") e corrigir o que ficou falso no PDV.md e na pergunta. Conferido no código antes de mexer: o
+`aoAbrirPedido` do `ProvedorPedidosDelivery` fazia `navigate(ROTA_DELIVERY)` sem passar por guarda nenhuma, e o
+provedor envolve o `DesktopLayout` na rota `/app` (`src/app/rotas/estabelecimento.jsx`). Nenhum discordado.
+
+- **O "Ver pedido" passa pela guarda do menu.** O provedor guarda uma função registrada pelo layout
+  (`registrarAntesDeTrocarDeTela`, no valor da central, estável) e o `aoAbrirPedido` faz `if (guarda?.(ir)) return;
+  ir();`, com `ir` sendo o `navigate(ROTA_DELIVERY)`. O layout registra, num efeito, uma função que chama o
+  `antesDeTrocarDeTela` do desenho de agora (o mesmo do menu): com um lançamento correndo, "O pedido está sendo
+  lançado. Espere terminar para trocar de tela."; com item no carrinho, a pergunta do Voltar, em que "Sair sem lançar"
+  e "Lançar e sair" abrem o quadro de pedidos; sem nada, navega direto. Sem guarda registrada (o Palm, que não tem o
+  layout do computador), navega como antes. A central tira o aviso da frente ao tocar, antes da guarda: com
+  "Continuar no pedido", a pessoa fica no pedido e o aviso não volta (o pedido continua no quadro e na contagem do
+  menu); mudar isso é no `useMontarCentralPedidosDelivery`, fora deste ajuste.
+- **O PDV.md** dizia "Sem internet, o Sair com pedido guardado neste computador pergunta antes" e "Com internet, a fila
+  já está sendo enviada e o Sair sai como antes", falsos desde o primeiro ajuste: com o link de volta, depois de um
+  lançamento daqui que foi para a fila, a pergunta continua até a fila subir. O título passou a "Com pedido guardado
+  neste computador, o Sair pergunta antes", com os dois casos, e a frase da internet diz quando o Sair sai sem
+  perguntar (com internet, sem o computador ter aberto sem alcançar o banco e sem lançamento daqui que tenha ido para
+  a fila). O PDV.md ganhou também o "Ver pedido".
+- **O ícone da pergunta** era a nuvem cortada (`LuCloudOff`), que dizia "sem internet" também com o link de volta.
+  Passou a ser o de pedidos guardados (`LuInbox`), neutro. O título, a frase e os botões não mudam.
+
+### Critérios do ajuste da integração
+31. Com item no carrinho da Frente de Caixa, o "Ver pedido" do aviso do delivery faz a pergunta do menu e não troca de
+    tela; "Continuar no pedido" fica com o item; "Sair sem lançar" abre o quadro de pedidos sem gravar e sem tirar do
+    sistema. Prova: `src/app/ProvedorPedidosDelivery.guardaDaTroca.test.jsx`, "com item no carrinho da Frente de Caixa,
+    pergunta antes, ..." e "Sair sem lançar vai para o quadro de pedidos, ..." (vistos falhando antes: o caminho era
+    `/app/delivery` logo depois do toque, sem a pergunta).
+32. Com o carrinho vazio, o "Ver pedido" abre o quadro de pedidos direto; com um lançamento correndo, não troca de tela e
+    pede para esperar. Prova: o mesmo arquivo, "com o carrinho vazio, vai direto para o quadro de pedidos" (passa antes e
+    depois) e "com um lançamento correndo, não troca de tela e pede para esperar, como o menu" (visto falhando antes: o
+    caminho era `/app/delivery`). Os testes de antes do aviso (`ProvedorPedidosDelivery.test.jsx`, também o do Palm)
+    continuam verdes.
+33. O PDV.md não diz mais que a pergunta é só sem internet nem que com internet o Sair sai como antes, e a pergunta usa
+    um ícone que não afirma estar sem internet. Prova: leitura do trecho da rodada 334 do PDV.md e de
+    `SairComPedidosNaFila.jsx`; `travessaoGuard.test.js` e `emojiGuard.test.js` verdes na suíte.
+
 ## Resíduos
 - **O Sair comum do celular com pedido na fila** (sem carrinho e sem espera, sem internet) ainda sai sem
   perguntar (`useMobilePage.pedirSair`). O computador agora pergunta. Igualar pede uma rodada do celular, que
@@ -480,7 +519,9 @@ guardas conferem. `npm run build` limpo. Sem migration, sem banco, sem cenário.
   ele o envolve), o layout registra a guarda na central do delivery (um `registrarAntesDeTrocarDeTela`, como o
   `registrarGuardaDeSaida` do `Outlet`), e o `aoAbrirPedido` a consulta antes de navegar; sem guarda registrada
   (o Palm), navega como hoje. O Sair continua esperando, porque a
-  guarda é do layout. Segurar esses caminhos pediria o `useBlocker` do roteador, que só funciona com o roteador
+  guarda é do layout. **O do delivery foi resolvido na integração de 27/12**, por esse caminho (seção "Ajuste da
+  revisão da integração", critérios 31 e 32); a ação do aviso do Jarvas e o Voltar do navegador continuam como
+  estavam. Segurar esses caminhos pediria o `useBlocker` do roteador, que só funciona com o roteador
   de dados (os três arquivos de teste do layout montam com o `MemoryRouter`) e seguraria toda troca de rota,
   inclusive as que o próprio sistema faz; fica para uma rodada própria, se o dono quiser.
 - **A nota fiscal guardada sem internet não segura o Sair** (segundo ajuste da revisão, menor). Sem internet,

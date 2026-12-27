@@ -12,8 +12,8 @@ import "./SecaoCombosDelivery.css";
 //
 // Todo combo ativo vai para o site sozinho, como sempre foi. Esta seção
 // deixa o dono ver quais são, tirar um combo SÓ do site (no PDV ele segue
-// vendendo) e dar foto e descrição a ele. Desativado no Cadastro de
-// Combos não é vendido em lugar nenhum, e não aparece aqui.
+// vendendo) e dar foto e descrição a ele. Desativado em Cadastro Produtos,
+// aba Combos, não é vendido em lugar nenhum, e não aparece aqui.
 // ════════════════════════════════════════════════════════════════
 export default function SecaoCombosDelivery({
   isAdmin, tenant, aviso, products = [], linhas = [], vitrine = null, onMudou,
@@ -64,8 +64,8 @@ export default function SecaoCombosDelivery({
       <h3 className="secao-combos-delivery__titulo">Combos</h3>
       <p className="delivery-view__hint secao-combos-delivery__desc">
         {isAdmin
-          ? "Os combos do Cadastro de Combos entram no site sozinhos. Use a chave para tirar um combo só do site, e o editar para colocar foto e descrição."
-          : "Os combos do Cadastro de Combos entram no site sozinhos. Só a gerência tira um combo do site ou muda a foto e a descrição."}
+          ? "Os combos de Cadastro Produtos, aba Combos, entram no site sozinhos. Use a chave para tirar um combo só do site, e o editar para colocar foto e descrição."
+          : "Os combos de Cadastro Produtos, aba Combos, entram no site sozinhos. Só a gerência tira um combo do site ou muda a foto e a descrição."}
       </p>
       <div className="delivery-view__cards">
         {ativos.map((c) => (
