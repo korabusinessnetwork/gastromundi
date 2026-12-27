@@ -111,7 +111,9 @@
 --
 -- PARA VOLTAR ATRÁS: DROP TRIGGER pending_delivery_so_pelo_servidor ON
 -- public.pending; DROP TRIGGER users_login_delivery_reservado ON public.users;
--- e DROP FUNCTION das duas funções.
+-- DROP FUNCTION das duas funções; e, por último,
+-- SELECT public.vigia_aceitar('volta_20270513'); senão o vigia avisa como
+-- mudança feita por fora.
 --
 -- Idempotente: as funções são trocadas no lugar e os gatilhos recriados no
 -- mesmo comando (CREATE OR REPLACE TRIGGER), sem instante nenhum sem a trava.

@@ -160,7 +160,9 @@ desconto de cada tela.
     reservado para os pedidos do delivery. Escolha outro nome de usuário.").
 13. O usuário normal é criado e renomeado; só o login delivery é recusado. Prova: cenário 203, bloco 5.
 14. Quem já tem o login delivery continua entrando (o token sai com o cargo e a loja), é editado (nome, cargo,
-    ativo, regravar o mesmo login) e troca para outro login, mas não volta. Prova: cenário 203, bloco 5, e
+    ativo, regravar o mesmo login) e, pelo banco (a API, o servidor), troca para outro login, mas não volta; pelo
+    app o login não muda depois de criado (rodada 297), e o `DELIVERY.md` diz isso desde o ajuste da revisão da
+    integração (critério 45). Prova: cenário 203, bloco 5, e
     `UsuariosTab.test.jsx` ("quem já tem o login delivery continua sendo editado").
 15. As duas funções rodam com o login de quem grava, com search_path fixo, sem EXECUTE para anon e
     authenticated, e os dois gatilhos estão ligados. Prova: cenário 203, bloco 6, e
@@ -248,8 +250,15 @@ desconto de cada tela.
    --no-verify-jwt`), e, também só com o ok do dono, a `provisionar-estabelecimento` e a `cadastro-self-service`, que
    levam a regra do login no `_shared` (`supabase functions deploy provisionar-estabelecimento --no-verify-jwt` e
    `supabase functions deploy cadastro-self-service --no-verify-jwt`, como diz o cabeçalho de cada uma).
-5. Para voltar atrás: `DROP TRIGGER pending_delivery_so_pelo_servidor ON public.pending;`,
-   `DROP TRIGGER users_login_delivery_reservado ON public.users;` e o `DROP FUNCTION` das duas funções.
+5. Para voltar atrás, no SQL Editor, com o ok do dono:
+
+   ```sql
+   DROP TRIGGER pending_delivery_so_pelo_servidor ON public.pending;
+   DROP TRIGGER users_login_delivery_reservado ON public.users;
+   DROP FUNCTION public.comanda_do_delivery_so_pelo_servidor();
+   DROP FUNCTION public.login_delivery_reservado();
+   SELECT public.vigia_aceitar('volta_20270513');  -- senão o vigia avisa como mudança feita por fora
+   ```
 
 ## Resultado do build (2026-12-26)
 21 de 21 critérios em sim. Vistos falhando antes da correção, pelo motivo certo: no cenário 203, com a migration
@@ -657,3 +666,39 @@ Supabase, e as funções `manage-user`, `provisionar-estabelecimento` e `cadastr
    integração era falso: nenhuma outra rodada mexe em `src/features/delivery/hooks/useComecoSemResposta.js` (`git log`
    desde `4e6873f8`), e o comentário agora diz "Usado pelo quadro do computador (AbaPedidos) e pelo celular
    (DeliveryModulo).".
+
+## Ajuste da revisão da integração, documentos (27/12/2026)
+Pontos da revisão final da integração das rodadas 330 a 336 que tocam esta rodada, conferidos no código antes de mexer.
+Só documentos e comentários: nenhuma linha de SQL executável da `20270513` mudou (`git diff` só com linhas de comentário
+no cabeçalho). Os trechos das frases do combo e os resíduos 4, 6 e 7 são do ajuste do código, em paralelo, e não foram
+tocados.
+
+- **A volta termina com o aceite do vigia** (ponto 3). A seção 7, item 5, e o cabeçalho da migration (PARA VOLTAR
+  ATRÁS) terminam com `SELECT public.vigia_aceitar('volta_20270513');`, senão o vigia avisa a volta como mudança feita
+  por fora. A regra vale para toda volta feita à mão e está no `supabase/ops/README.md`, na seção do vigia.
+- **O `schema.sql`** (ponto 1) ganhou as notas dos dois gatilhos: `pending_delivery_so_pelo_servidor` (`BEFORE INSERT
+  OR UPDATE`, `comanda_do_delivery_so_pelo_servidor()`, decide pelo `current_user`), ao lado das notas da tabela
+  `pending` e da cozinha, e `users_login_delivery_reservado` (`BEFORE INSERT OR UPDATE OF username`,
+  `login_delivery_reservado()`), ao lado da tabela `users`, mais a linha do índice de funções.
+- **O texto do login `delivery` de antes** (ponto 7). O `DELIVERY.md` dizia que quem já tinha o login "pode trocar
+  para outro login, mas não volta para ele". Pelo app isso não acontece: a tela de usuários não manda o login na
+  edição (`UsuariosTab.jsx`, "O login não muda depois de criado. Para outro login, crie outro usuário.", rodada 297).
+  Agora diz: continua entrando e é editado normalmente; pelo app o login não muda; o banco recusa qualquer troca de
+  login para `delivery`; para outro login, cria-se outro usuário. O critério 14 fala do banco pela API e continua
+  verdadeiro, com a ressalva do app.
+- **O título no `PDV.md`** (ponto 7) dizia que "a comanda do pedido do cardápio online só muda pelo servidor". O
+  gatilho não segura tudo: a situação, a observação, o preparo e a trava de edição continuam mudando pelo app (a
+  cozinha avança o espelho). Agora: "Só o servidor cria o espelho do pedido do cardápio online e muda a lista de itens
+  dele", com essa ressalva entre parênteses, como o título do `DELIVERY.md`.
+
+### Critérios do ajuste da revisão da integração
+44. **A volta da 20270513 termina com o aceite do vigia, no spec e no cabeçalho.** Prova: seção 7, item 5, e o
+    cabeçalho da migration; `comandaDoDeliverySoPeloServidorSqlGuard.test.js` e `vigiaDoBancoSqlGuard.test.js`
+    continuam verdes (o aceite da própria migration continua no fim do SQL). Visto antes: `volta_20270513` não existia
+    (conferências em "NAO").
+45. **Os textos do login `delivery` e do título do espelho dizem o que vale.** Prova: `DELIVERY.md` (o parágrafo do
+    login reservado, sem "pode trocar para outro login") e `PDV.md` (o título novo, com a ressalva); `UsuariosTab.jsx`
+    (o login fixo na edição) e o gatilho da 20270513 (as colunas que ele compara). Visto antes: as duas conferências de
+    texto em "NAO".
+46. **O `schema.sql` cita os dois gatilhos da 20270513.** Prova: as notas de `pending_delivery_so_pelo_servidor` e de
+    `users_login_delivery_reservado`, e a linha do índice de funções. Visto antes: as duas conferências em "NAO".

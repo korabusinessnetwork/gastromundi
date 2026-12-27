@@ -82,8 +82,16 @@
 -- COMMIT, falha, porque a chave (op_id) não existe mais: a baixa daquela
 -- venda se perde. Não volta sozinha: o app desfaz o desconto da tela e abre
 -- o alerta do Jarvas "Estoque não descontado: <produto>", com o produto e a
--- quantidade, e o gestor confere a contagem. A conferência só lendo, depois
--- de aplicar, está em specs/estoque-chave-por-loja-e-importacoes-em-ordem.md,
+-- quantidade, e o gestor confere a contagem. O cancelamento de venda que
+-- começa nesse intervalo também quebra: a cancelar_venda_devolvendo_estoque
+-- cancela a venda, e a estoque_devolver_da_venda de antes grava as marcas
+-- baixa_cancelada com ON CONFLICT (op_id), espera a tabela e falha do mesmo
+-- jeito (42P10). A venda fica cancelada, nada volta ao estoque, a marca não
+-- fica (a baixa da fila que chegar depois com a chave da venda desconta), e a
+-- janela "Venda cancelada" manda conferir os produtos; não há alerta do
+-- Jarvas. A consulta só lendo que lista esses cancelamentos (venda cancelada
+-- no intervalo sem devolução nem marca) e a conferência depois de aplicar
+-- estão em specs/estoque-chave-por-loja-e-importacoes-em-ordem.md,
 -- seção 7. Manter um índice único só em op_id durante a troca evitaria a
 -- falha, mas é a unicidade comum a todos os estabelecimentos, o defeito do
 -- TD085: não fica.

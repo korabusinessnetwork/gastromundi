@@ -10,7 +10,14 @@
 --      até o COMMIT, a tabela das baixas e as três tabelas da nota ficam só
 --      para este roteiro, e a baixa que começar nesse intervalo leva o corpo
 --      da 20270512, espera e falha depois do COMMIT (vira o alerta "Estoque
---      não descontado" do Jarvas, e o gestor confere a contagem).
+--      não descontado" do Jarvas, e o gestor confere a contagem). O
+--      cancelamento de venda que começar nesse intervalo também quebra: a
+--      estoque_devolver_da_venda da 20270512 grava as marcas baixa_cancelada
+--      com ON CONFLICT (tenant_id, op_id), e a chave (tenant_id, op_id) sai
+--      na troca do fim (passo 5 de NA ORDEM, abaixo): falha com 42P10. A venda fica cancelada, nada volta ao estoque, a
+--      marca não fica, e a janela "Venda cancelada" manda conferir os
+--      produtos, sem alerta do Jarvas. A consulta só lendo que lista esses
+--      cancelamentos está no spec da rodada 333, seção 7.
 --   3. SQL Editor, colar este arquivo INTEIRO e executar uma vez.
 --
 -- TUDO OU NADA: BEGIN no começo e COMMIT no fim. Se qualquer parte falhar,
