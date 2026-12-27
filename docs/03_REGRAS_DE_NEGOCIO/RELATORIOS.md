@@ -120,6 +120,41 @@ Regras:
   Entregue"). A planilha exportada do Histórico ainda leva o código da ação (resíduo da
   rodada 298).
 
+## Histórico de ações: quem fez vem do cadastro (rodada 332, TD095)
+`specs/grupos-e-historico-com-o-cadastro.md`, migration 20270511.
+- **O banco escreve o nome e o cargo.** Desde a 20270113 o autor (`operator_id`) é trocado
+  pelo login de quem grava. Desde a 20270511 o mesmo gatilho escreve também `payload.name` e
+  `payload.role` a partir do cadastro (`users`) do login no estabelecimento da linha, ignorando
+  o que o aparelho mandou nesses dois campos, e marca a linha com `payload.autor_conferido`:
+  `true` quando achou o cadastro (o desligado também: quem fez foi ele, com o cargo de agora),
+  `false` quando não achou (aí o nome e o cargo que vieram saem, e o autor fica o que veio). O
+  registro nunca é recusado por isso. O servidor (`service_role`) grava como antes, sem marca.
+- **A aba mostra, em cada caso** (`regras/autorDoRegistro.js`):
+  1. Linha marcada `true`: o nome e o cargo que o banco escreveu na hora da ação, como
+     confirmados, mesmo que a pessoa tenha saído da equipe ou que o login seja de outra pessoa
+     hoje.
+  2. Linha marcada `false`: o login que veio, apagado, com a marca "não confirmado" e sem
+     cargo. A aba não procura o cadastro por esse login.
+  3. Linha sem marca (de antes da 20270511, ou do servidor): nunca confirmada, porque o banco
+     nunca conferiu o login dela (antes da 20270113 ele vinha do aparelho, e depois dela também,
+     para quem grava sem linha em `users`). Mostra o nome e o cargo do cadastro pelo login,
+     quando a tela tem esse cadastro (a lista da equipe ativa; o gerente só lê a própria linha
+     de `users`), e sem ele o nome e o cargo que o aparelho mandou; os dois apagados e com "não
+     confirmado" (ajuste da revisão da rodada 332).
+  Só a marca `true` gravada pelo gatilho confirma. O cargo aparece pelo nome ("Administrador",
+  "Garçom"). Havendo linha não confirmada na lista, uma frase acima da tabela explica: "Onde
+  está “não confirmado”, o sistema não conferiu na hora quem fez a ação: é um registro antigo,
+  ou de alguém fora do cadastro da equipe. O nome e o cargo podem não ser de quem fez." A
+  planilha e o PDF levam o mesmo autor da tela, com "(não confirmado)" depois do nome e do
+  cargo.
+- **Linha antiga não é reescrita.** A migration não muda autor, nome nem cargo de nenhuma
+  linha; só tira a marca `autor_conferido` de linha que já a tivesse antes dela (nenhuma
+  gravação legítima a mandava), só no payload que é objeto, e só na primeira aplicação.
+- **A Descrição ainda vem do aparelho.** `payload.msg` e os campos ao lado (`autorizadoPor`,
+  `motivo`) são o que o app mandou: a frase "cancelada por X, autorizado por Y" pode ser
+  forjada pela API, mesmo com o Operador confirmado. Resíduo 6 do spec, com o caminho de
+  correção (mostrar quem cancelou e quem autorizou pelos campos que o banco grava na 20270209).
+
 ## Exportação das vendas (planilha e PDF)
 Rodada 294, a partir do QA de 24/12/2026 (`specs/planilha-de-vendas-que-soma.md`):
 - **A planilha soma igual à tela.** No Resumido e no Detalhado, a soma da coluna de valores é o "Total

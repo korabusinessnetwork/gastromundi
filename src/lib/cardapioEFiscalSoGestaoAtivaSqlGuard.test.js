@@ -68,13 +68,15 @@ const corpoDe = (sql, funcao) => {
 };
 
 // Migrations posteriores que mexem em trava com estes nomes, conferidas uma a uma. A
-// 20270421 cria as mesmas três travas em mesas, a 20270502 em config_delivery, e a 20270512
-// (ajuste da revisão da rodada 333) em notas_fiscais, notas_fiscais_itens e estoque_entradas,
-// e nenhuma toca nas daqui (o qrCodeNaMesaSqlGuard, o diasFechadosELimiteSqlGuard e o
+// 20270421 cria as mesmas três travas em mesas, a 20270502 em config_delivery, a 20270511
+// em categoria_grupo e grupos_categoria, e a 20270512 (ajuste da revisão da rodada 333) em
+// notas_fiscais, notas_fiscais_itens e estoque_entradas, e nenhuma toca nas daqui (o
+// qrCodeNaMesaSqlGuard, o diasFechadosELimiteSqlGuard, o gruposEHistoricoPeloCadastroSqlGuard e o
 // estoqueChavePorLojaSqlGuard cobram as delas).
 const CONFERIDAS = [
   "20270421_qr_code_na_mesa.sql",
   "20270502_dias_fechados_e_limite_por_horario.sql",
+  "20270511_grupos_e_historico_pelo_cadastro.sql",
   "20270512_estoque_chave_por_loja_e_importacoes_em_ordem.sql",
 ];
 const NOMES_DAS_TRAVAS = GRUPOS.flatMap(([sufixo, , tabelas]) => tabelas.map((t) => `${t}_\\w+_${sufixo}`)).join("|");

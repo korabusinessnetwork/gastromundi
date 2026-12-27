@@ -1007,6 +1007,9 @@ CREATE INDEX operator_logs_created_at_idx  ON public.operator_logs (created_at D
 CREATE INDEX operator_logs_tenant_created_idx ON public.operator_logs (tenant_id, created_at DESC); -- 20270101
 -- 20270320 (TD054): o gatilho operator_logs_id_pelo_banco (BEFORE INSERT OR UPDATE OF id) tira o id
 -- da sequência para quem grava pelo app.
+-- 20270511 (TD095): o gatilho operator_logs_autor_do_login (20270113) escreve também payload.name e
+-- payload.role pelo cadastro do login no estabelecimento da linha, ignorando os do aparelho, e marca
+-- payload.autor_conferido (true com o cadastro, false sem ele). Nunca recusa; o servidor grava o que mandar.
 
 -- ── operator_logs_arquivo — 20270101_operator_logs_arquivo.sql
 -- Linhas com mais de 180 dias saem de operator_logs para cá, pela RPC
@@ -2252,8 +2255,10 @@ CREATE TABLE public.vigia_conferencias (
 -- estoque_subprodutos   → 20260748 (mesmo desenho de estoque)
 --                         (desde a 20270216 o gatilho estoque_subprodutos_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o subproduto da linha)
 -- estoque_baixas_aplicadas → 20260830 (só as funções de baixa e de devolução escrevem; colunas saiu, venda_id e baixa_op_id em 20270412; chave (tenant_id, op_id) em 20270512)
--- grupos_categoria      → 20260732 ; isolamento por tenant em 20260743
--- categoria_grupo       → 20260732 ; isolamento por tenant em 20260743
+-- grupos_categoria      → 20260732 ; isolamento por tenant em 20260743 ; grupos_categoria_{insert,update,delete}_so_gestao_ativa
+--                         (RESTRICTIVE, 20270511: criar, mudar e excluir só com gestao_ativa_no_cadastro() ou o super-admin)
+-- categoria_grupo       → 20260732 ; isolamento por tenant em 20260743 ; categoria_grupo_{insert,update,delete}_so_gestao_ativa
+--                         (RESTRICTIVE, 20270511, a mesma guarda; a leitura continua para todo cargo)
 -- role_permissions      → 20260828 (leitura auth do próprio tenant, escrita admin)
 --                         20270304: role_permissions_{insert,update,delete}_so_admin_ativo (RESTRICTIVE): a mesma trava de users, porque pode_ver_clientes, estoque_quem_ajusta, estoque_autorizador_pela_senha e jarvas_quem_cadastra_cardapio, entre outras, leem a matriz
 -- senha_admin_tentativas → sem policy: só a RPC verificar_senha_admin (SECURITY DEFINER) escreve

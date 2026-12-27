@@ -111,9 +111,11 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
   releitura do próprio cadastro vale também para o Cadastro de Produtos: o produto, o liga e desliga "À venda", a
   exclusão, as categorias, as opções de escolha, o produto novo cadastrado dentro de um grupo de escolha, os
   subprodutos e os combos; e, desde o ajuste 2 da integração, para Meios de Pagamento, no computador e no celular. A falha de internet não pede a releitura, e a recusa pela mensalidade também não (o cadastro
-  não mudou). O tipo da categoria (o grupo do Radar) ainda não é recusado pelo banco a quem perdeu o cargo: as tabelas
-  dele só olham o cargo do login, que vale até a renovação (`specs/so-gestao-ativa-muda-a-config.md`, seção 11, rodada
-  própria com migration). Quando a releitura
+  não mudou). O tipo da categoria (o grupo do Radar) e a lista dos tipos também são recusados pelo banco a quem perdeu
+  o cargo, desde a rodada 332 (`specs/grupos-e-historico-com-o-cadastro.md`, migration 20270511): no Cadastro de
+  Produtos, dar ou trocar o tipo mostra a frase da rodada 300 e relê o cadastro; em Configurações, aba Radar, o tipo
+  volta ao que era e a releitura avisa o cargo novo; escolher "Outro" (tirar o tipo) não apaga nada no banco e a tela
+  só mostra o tipo de volta quando relê o cadastro (resíduo, seção 8 do spec). Quando a releitura
   muda o cargo ou as telas de quem está logado, a tela tira a pessoa de onde ela não pode mais estar, e a tela seguinte
   diz por quê, com o nome do cargo novo: "Seu cargo mudou para Gerente. Algumas telas saíram do seu menu." Quando só as
   telas mudaram, sem mudar o cargo, a frase é "O administrador mudou o seu acesso.", seguida do que mudou no menu. O
