@@ -47,10 +47,11 @@ import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedi
 import { tocarBipPedido } from "@/features/delivery/regras/deliveryAlertas";
 
 export default function PDVView({ notify }) {
-  // O layout do computador oferece a guarda do Sair do menu (rodada 293, g18).
-  // Fora dele (os testes da tela sozinha), não há guarda e nada muda.
+  // O layout do computador oferece a guarda do Sair do menu (rodada 293, g18) e a
+  // guarda de envio, que sabe dos lançamentos em curso em qualquer tela (rodada
+  // 334). Fora dele (os testes da tela sozinha), não há guarda e nada muda.
   const doLayout = useOutletContext();
-  const tela = usePdvComPedidoDaMesa(usePdv({ notify, registrarGuardaDeSaida: doLayout?.registrarGuardaDeSaida }));
+  const tela = usePdvComPedidoDaMesa(usePdv({ notify, registrarGuardaDeSaida: doLayout?.registrarGuardaDeSaida, comecarEnvio: doLayout?.comecarEnvio }));
   const ehGestao = ehGerencia(tela.currentUser);
   useAtalhosDeTecla();
   // Primeiros passos do estabelecimento novo (rodada 234). Lido aqui, e não no
