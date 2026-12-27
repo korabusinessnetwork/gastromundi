@@ -26,6 +26,14 @@ describe("guarda de envio do computador (rodada 334, TD086)", () => {
     expect(EXPLICACAO_DA_FILA.endsWith("Continue no sistema até lá.")).toBe(true);
   });
 
+  // Segundo ajuste da revisão: a pergunta também aparece com o link de volta,
+  // antes de o reenvio passar (o lançamento seguinte gravou no banco, e o de
+  // antes ainda está neste computador). A frase vale com e sem internet.
+  it("a explicação da pergunta não afirma que está sem internet", () => {
+    expect(EXPLICACAO_DA_FILA).not.toMatch(/sem internet/i);
+    expect(EXPLICACAO_DA_FILA).toContain("internet");
+  });
+
   it("os pedidos por enviar são os da fila da sessão (a conta de pendenciasDaSessao), sem a nota fiscal", () => {
     const ops = [itensDaComanda(), comandaNova(), notaFiscal(), itensDaComanda("t2"), { ...venda(), retida: { motivo: "desconto" } }, null];
     // A conta do indicador conta a nota; a do Sair, não (ajuste da revisão, B-3 e A-2).

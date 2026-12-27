@@ -27,9 +27,13 @@ export const PERGUNTA_DA_FILA = "Sair com pedidos guardados?";
  * O que a pergunta explica. Sem número: a conta da fila é de operações, e não do
  * que a pessoa fez (rodada 293, g19). Termina na instrução do aviso fixo do
  * pedido guardado (`textoDeGuardadosSemInternet`, rodada 281).
+ *
+ * Não afirma "sem internet" (segundo ajuste da revisão): a pergunta também
+ * aparece com o link de volta, quando um lançamento seguinte já gravou no banco e
+ * o pedido de antes ainda espera a passada do reenvio. A frase vale nos dois.
  */
-export const EXPLICACAO_DA_FILA = "Sem internet, há pedidos guardados neste computador que ainda não foram lançados. "
-  + "Eles só são enviados quando a internet voltar, com alguém no sistema neste computador. Continue no sistema até lá.";
+export const EXPLICACAO_DA_FILA = "Há pedidos guardados neste computador que ainda não foram lançados. "
+  + "Eles são enviados assim que a internet responder, com alguém no sistema neste computador. Continue no sistema até lá.";
 
 /**
  * Os pedidos guardados que continuar no sistema faria subir: a fila do
@@ -61,7 +65,8 @@ export function pedidosPorEnviar(ops, { tenant = null, cargo = null, esperaDaFil
  * Se o Sair pergunta pela fila antes de sair. Só com pedido por enviar e sem
  * internet: o navegador sem rede, o computador que abriu sem alcançar o banco, ou
  * um lançamento daqui que foi para a fila (o link do provedor caído, com o
- * navegador dizendo que há internet). Com internet, a fila já está sendo enviada.
+ * navegador dizendo que há internet), até a fila subir. Com internet, a fila já
+ * está sendo enviada.
  *
  * @param {{ redeOnline?: boolean, abriuSemInternet?: boolean, foiParaAFila?: boolean, porEnviar?: number }} estado
  * @returns {boolean}

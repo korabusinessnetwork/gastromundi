@@ -510,11 +510,9 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
     sairRecusadoNoLancamento.current = false;
     // O layout sabe deste lançamento até ele voltar, mesmo que esta tela saia
     // (rodada 334): o Sair e o menu esperam por ele em qualquer tela. No fim, ele
-    // fica sabendo se o pedido foi para a fila ou foi gravado no banco (a
-    // internet voltou, ajuste da revisão, B-3 e A-2).
+    // fica sabendo se o pedido foi para a fila.
     const envio = comecarEnvio?.();
     let naFila = false;
-    let gravou = false;
     try {
       // Persiste comanda se ainda for virtual
       let ordem = selected;
@@ -540,7 +538,6 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
       const { error, offline } = await updatePending(ordem.id, { items: acumulados, total }, { baseItems: anteriores });
       if (error) throw error;
       if (offline) naFila = true;
-      gravou = true;
       addLancada(ordem.id);
       // Papel na produção sai sozinho ao lançar (se a chave estiver ligada
       // em Configurações → Impressão). Fire-and-forget de propósito: o
@@ -560,7 +557,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
       return NAO_LANCOU;
     } finally {
       lancamentoEmAndamento.current = false;
-      if (envio?.terminar({ naFila, gravou })) sairRecusadoNoLancamento.current = true;
+      if (envio?.terminar({ naFila })) sairRecusadoNoLancamento.current = true;
       setSalvando(false);
     }
   };
@@ -630,7 +627,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
       // guardado. O aviso é o do layout, e aparece também com a tela de vender
       // já fora (o caixa fechou no meio). Antes, o que o `terminar` devolvia era
       // jogado fora e o Sair recusado terminava calado (ajuste da revisão, A-1).
-      const quisSair = envio?.terminar({ naFila, gravou });
+      const quisSair = envio?.terminar({ naFila });
       if (quisSair && naFila && gravou) notify?.(textoDeGuardadosSemInternet(1), "err", { fixo: true });
       setSalvando(false);
     }

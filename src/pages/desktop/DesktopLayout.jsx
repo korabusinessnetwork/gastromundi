@@ -27,7 +27,9 @@ import { formatarReais } from "@/lib/dinheiro";
 export default function DesktopLayout() {
   const { currentUser, logout, tenant } = useSessao();
   const { limiteSangria } = useConfig();
-  const { redeOnline, abriuSemInternet, esperaDaFila, cargoDaSessao, estabelecimentoDaqui } = useOffline();
+  const {
+    redeOnline, abriuSemInternet, esperaDaFila, cargoDaSessao, estabelecimentoDaqui, pendenciasOffline, pendenciasDaSessao,
+  } = useOffline();
   const { caixaAberto, sessaoAbertaEm, abrirCaixa, fecharCaixa, fundoAtual, sales, faltamVendas, movimentosCaixa, registrarMovimentoCaixa } = useCaixa();
   // tema.nome_exibicao → nome cadastrado do estabelecimento → cache de marca
   // desta origem (enquanto o bootstrap não responde) → marca neutra da
@@ -92,10 +94,18 @@ export default function DesktopLayout() {
   // Os pedidos guardados são contados na fila deste computador, como o
   // `telaPorSubir` da CoordenacaoDaCarga: os do estabelecimento da sessão, sem a
   // nota fiscal e sem o que espera outra coisa (ajuste da revisão, B-3 e A-2).
+  // A conta lê e desserializa a fila inteira e o estabelecimento vem do login
+  // guardado: só na hora do toque, ou quando o provedor relê a fila, e não a cada
+  // desenho do layout (segundo ajuste da revisão).
   const sessaoDaFila = useRef(null);
-  sessaoDaFila.current = { tenant: estabelecimentoDaqui?.() ?? null, cargo: cargoDaSessao ?? null, esperaDaFila };
-  const contarPorEnviar = () => pedidosPorEnviar(filaOffline.listar(), sessaoDaFila.current);
-  const { comecarEnvio, envioEmCurso, marcarQuemQuisSair, foiParaAFila } = useGuardaDeEnvio({ porEnviar: contarPorEnviar() });
+  sessaoDaFila.current = { estabelecimentoDaqui, cargo: cargoDaSessao ?? null, esperaDaFila };
+  const contarPorEnviar = () => {
+    const { estabelecimentoDaqui: daqui, cargo, esperaDaFila: espera } = sessaoDaFila.current;
+    return pedidosPorEnviar(filaOffline.listar(), { tenant: daqui?.() ?? null, cargo, esperaDaFila: espera });
+  };
+  const { comecarEnvio, envioEmCurso, marcarQuemQuisSair, pedidosAgora } = useGuardaDeEnvio({
+    contarPorEnviar, pendenciasOffline, pendenciasDaSessao,
+  });
   // Sem internet, com pedido guardado neste computador, o Sair pergunta antes: a
   // fila só sobe com alguém no sistema (rodada 281). Decidido na hora do toque,
   // com a fila e a rede de agora, porque a saída que a Frente de Caixa guarda é
@@ -103,7 +113,7 @@ export default function DesktopLayout() {
   const [perguntaDaFila, setPerguntaDaFila] = useState(false);
   const redeAgora = useRef(null);
   redeAgora.current = { redeOnline, abriuSemInternet };
-  const filaSeguraAgora = () => filaSeguraASaida({ ...redeAgora.current, foiParaAFila: foiParaAFila(), porEnviar: contarPorEnviar() });
+  const filaSeguraAgora = () => filaSeguraASaida({ ...redeAgora.current, ...pedidosAgora() });
   // O fim de toda saída do sistema, também a que a pergunta dos itens não
   // lançados libera ("Sair sem lançar", "Lançar e sair"): com pedido guardado e
   // sem internet, ainda pergunta pela fila, como o celular pergunta pela espera.

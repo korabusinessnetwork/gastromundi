@@ -400,8 +400,9 @@ Resíduo da rodada 293 (TD086). Spec: `specs/sair-espera-o-lancamento.md`.
   sair" e "Sair sem lançar" abrem a janela da senha. Com o caixa fechado no meio, a pergunta fecha e a troca de
   tela desiste.
 - **Sem internet, o Sair com pedido guardado neste computador pergunta antes.** "Sair com pedidos guardados?",
-  com "Sem internet, há pedidos guardados neste computador que ainda não foram lançados. Eles só são enviados
-  quando a internet voltar, com alguém no sistema neste computador. Continue no sistema até lá." A ação mais
+  com "Há pedidos guardados neste computador que ainda não foram lançados. Eles são enviados assim que a
+  internet responder, com alguém no sistema neste computador. Continue no sistema até lá." A frase não afirma
+  que está sem internet, porque a pergunta também aparece com o link de volta, antes de a fila subir. A ação mais
   visível é "Continuar no sistema" (o caminho da regra da rodada 281); "Sair mesmo assim" sai, e com item no
   carrinho (posto pelo teclado por trás da pergunta) faz antes a pergunta dos itens, sem repetir a da fila. Esc
   e o toque fora são o mesmo que continuar. Conta como guardado o que está na fila deste computador, do
@@ -409,9 +410,11 @@ Resíduo da rodada 293 (TD086). Spec: `specs/sair-espera-o-lancamento.md`.
   faltando, fica nela com internet) e menos o que espera outra coisa (a mensalidade, ou alguém do caixa entrar),
   que continuar no sistema não faria subir. Conta como sem internet o navegador sem rede, o computador que abriu
   sem alcançar o banco, ou um lançamento daqui que foi para a fila (o link caído com o navegador dizendo que há
-  internet); essa marca cai quando não há mais pedido guardado por enviar, ou quando um lançamento seguinte
-  deste computador é gravado sem ir para a fila. Com internet, a fila já está sendo enviada e o Sair sai como
-  antes. A pergunta vale também depois do "Sair sem lançar" e do "Lançar e sair" da pergunta dos itens, como a
+  internet); essa marca só cai quando não há mais pedido guardado por enviar. Um lançamento seguinte gravado no
+  banco não a derruba: ele não faz a fila subir, o pedido de antes continua neste computador até a próxima
+  passada do reenvio (a de cada minuto, com o link de volta), e depois de sair nada mais sobe até alguém entrar.
+  Com internet, a fila já está sendo enviada e o Sair sai como antes. A nota fiscal guardada sem internet não
+  segura o Sair: ela só é transmitida quando alguém entrar de novo neste computador (resíduo do spec). A pergunta vale também depois do "Sair sem lançar" e do "Lançar e sair" da pergunta dos itens, como a
   pergunta da espera no celular depois do "Sair sem lançar".
 - **O celular continua com as guardas dele** (rodadas 281 e 293): no meio de um envio o Sair pede para
   esperar, o carrinho pergunta antes, e o "Lançar e sair" sem internet não sai. O Sair comum do celular, sem

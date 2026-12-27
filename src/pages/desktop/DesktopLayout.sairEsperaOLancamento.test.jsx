@@ -657,14 +657,23 @@ describe("sem internet, o Sair com pedido guardado neste computador pergunta ant
     expect(logout).toHaveBeenCalledTimes(1);
   });
 
-  it("uma gravação seguinte do computador volta sem a fila: a internet voltou, e a marca cai antes de a fila subir", async () => {
+  // Segundo ajuste da revisão: a marca caía quando uma gravação seguinte voltava
+  // sem a fila, mas essa gravação não manda o reenvio rodar. Com o link de volta
+  // e o navegador dizendo que há internet, o pedido de antes só sobe na passada
+  // de cada minuto do reenvio, que pede alguém logado: o Sair saía na hora e ele
+  // ficava neste computador até alguém entrar de novo.
+  const primeiroNaFilaDepoisGrava = () => {
     let vez = 0;
-    updatePending = vi.fn(() => {
+    return vi.fn(() => {
       vez += 1;
       if (vez > 1) return Promise.resolve({ error: null });
       guardarNaFila(pedidoGuardado());
       return Promise.resolve({ error: null, offline: true });
     });
+  };
+
+  it("o link volta e um lançamento seguinte grava no banco: o pedido de antes continua neste computador, e o Sair pergunta até ele subir", async () => {
+    updatePending = primeiroNaFilaDepoisGrava();
     const tela = montar();
     await entrarComUmItem();
     await lancarPedido();
@@ -676,8 +685,36 @@ describe("sem internet, o Sair com pedido guardado neste computador pergunta ant
     expect(contaDaFila().pendenciasDaSessao).toBe(1);
 
     await sair();
+    expect(screen.getByRole("alertdialog", { name: PERGUNTA_DA_FILA })).toBeInTheDocument();
+    expect(logout).not.toHaveBeenCalled();
+    await clicar(screen.getByRole("button", { name: "Continuar no sistema" }));
+
+    // O reenvio passou e o pedido subiu: o Sair sai direto.
+    filaOffline.limpar();
+    tela.mudar();
+    await sair();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("o link volta e Lançar e sair grava o pedido seguinte no banco: a pergunta da fila vem antes de sair, sem dizer que não há internet", async () => {
+    updatePending = primeiroNaFilaDepoisGrava();
+    const tela = montar();
+    await entrarComUmItem();
+    await lancarPedido();
+    tela.mudar();
+    await entrarComUmItem();
+    await sair();
+    await clicar(screen.getByRole("button", { name: "Lançar e sair" }));
+    expect(updatePending).toHaveBeenCalledTimes(2);
+
+    expect(logout).not.toHaveBeenCalled();
+    const pergunta = screen.getByRole("alertdialog", { name: PERGUNTA_DA_FILA });
+    // A internet pode já ter voltado: a frase vale com e sem ela.
+    expect(pergunta).not.toHaveTextContent("Sem internet");
+    expect(pergunta).toHaveTextContent("Continue no sistema até lá.");
+    await clicar(screen.getByRole("button", { name: "Continuar no sistema" }));
+    expect(logout).not.toHaveBeenCalled();
   });
 
   it("a gravação seguinte que falha não derruba a marca: o Sair ainda pergunta", async () => {
@@ -699,6 +736,28 @@ describe("sem internet, o Sair com pedido guardado neste computador pergunta ant
     await clicar(screen.getByRole("button", { name: "Sair sem lançar" }));
     expect(screen.getByRole("alertdialog", { name: PERGUNTA_DA_FILA })).toBeInTheDocument();
     expect(logout).not.toHaveBeenCalled();
+  });
+
+  // Segundo ajuste da revisão (menor): a conta lia e desserializava a fila
+  // inteira, e decodificava o login guardado, a cada desenho do layout, que
+  // redesenha a cada mudança dos contextos e da largura da janela.
+  it("a fila deste computador não é lida a cada desenho do layout: só no toque do Sair", async () => {
+    guardarNaFila(pedidoGuardado("ORDEM1"));
+    const daqui = vi.fn(() => TENANT);
+    montar({ redeOnline: false, estabelecimentoDaqui: daqui });
+    const ler = vi.spyOn(filaOffline, "listar");
+    try {
+      await clicar(screen.getByRole("button", { name: "Recolher menu lateral" }));
+      await clicar(screen.getByRole("button", { name: "Expandir menu lateral" }));
+      expect(ler).not.toHaveBeenCalled();
+      expect(daqui).not.toHaveBeenCalled();
+
+      await sair();
+      expect(ler).toHaveBeenCalled();
+      expect(screen.getByRole("alertdialog", { name: PERGUNTA_DA_FILA })).toBeInTheDocument();
+    } finally {
+      ler.mockRestore();
+    }
   });
 });
 
