@@ -96,6 +96,27 @@ describe("SecaoCombosDelivery, o combo no painel do delivery", () => {
     expect(chaveDoSite("Combo Lanche")).toHaveAttribute("aria-checked", "true");
   });
 
+  // Rodada 331 (TD087): o combo de montar cujas opções foram pausadas sai da
+  // vitrine; o card dizia o aviso geral, sem o porquê.
+  it("combo de montar com as opções pausadas no site diz que nenhuma opção está à venda", async () => {
+    const monte = combo({
+      id: "c3", nome: "Monte seu lanche", item_principal_id: null, combo_produtos: [], combo_subprodutos: [],
+      grupos_escolha: [{ minimo: 1, origem: "lista", categoria: null, grupo_escolha_itens: [{ produto_id: 3, ativo: true }] }],
+    });
+    montar([monte], {
+      products: [{ id: 3, name: "X-Salada", price: 20, category: "Lanches", active: true }],
+      linhas: [{ id: "l3", produto_id: 3, disponivel: false }],
+      vitrine: { produtos: new Set(), combos: new Set() },
+    });
+
+    // Ajuste da revisão da rodada 331 (A-2): cita a opção e diz o que fazer, pelo caminho do menu.
+    expect(await screen.findByText(
+      "Fora do site: nenhuma opção das escolhas obrigatórias está à venda agora (X-Salada). "
+      + "Coloque uma opção de volta no cardápio online, ou religue uma opção no combo, em Cadastro Produtos, aba Combos.",
+    )).toBeInTheDocument();
+    expect(screen.queryByText(/Confira o cadastro e o que acabou na cozinha/)).not.toBeInTheDocument();
+  });
+
   it("combo sem preço avisa que não aparece no site", async () => {
     montar([combo({ preco_total: 0 })]);
 

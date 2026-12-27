@@ -77,7 +77,8 @@ describe("os itens no carrinho", () => {
 
   it("o combo entra como na grade: com a receita e a categoria do principal, ou esperando as escolhas dele", () => {
     const executivo = { id: "k1", nome: "Executivo", item_principal_id: 3, preco_total: 99, combo_produtos: [{ quantidade: 1, products: { id: 1, name: "Chope" } }], grupos: [] };
-    const casal = { id: "k2", nome: "Casal", item_principal_id: null, preco_total: 70, grupos: [GRUPO] };
+    // Com uma opção à venda: o combo de montar sem opção fica de fora (ajuste da revisão da rodada 331).
+    const casal = { id: "k2", nome: "Casal", item_principal_id: null, preco_total: 70, grupos: [{ ...GRUPO, itens: [{ produtoId: 2, preco: 0 }] }] };
     const pedido = { id: "p1", itens: [doCardapio({ produto_id: null, combo_id: "k1", nome: "Executivo", qtd: 1 }), doCardapio({ produto_id: null, combo_id: "k2", nome: "Casal", qtd: 1 })] };
     const { prontos, porEscolher } = montarItensDoPedido(pedido, catalogo({ combos: [executivo, casal] }));
     expect(prontos).toEqual([expect.objectContaining({ id: 3, name: "Executivo", price: 99, category: "Pratos", qty: 1, pedidoDaMesa: "p1", combo: expect.objectContaining({ comboId: "k1" }) })]);
@@ -95,6 +96,25 @@ describe("os itens no carrinho", () => {
     expect(fora.map((f) => `${f.qtd} ${f.nome}: ${f.motivo}`)).toEqual([
       expect.stringMatching(/^2 Chope: Chope acabou\. Chef avisou/), "2 Refri: Refri não está mais à venda.", "2 Vinho: Vinho não está mais à venda.",
       expect.stringMatching(/^2 Executivo: Chope acabou\./), "2 Antigo: Antigo não está mais à venda.",
+    ]);
+  });
+
+  // Ajuste da revisão da rodada 331 (B-01): o combo de montar que a grade trava
+  // ia para o carrinho pelo preço cheio, vazio, ou para a janela que deixava
+  // confirmar sem nada. Agora fica de fora, com a frase, como o que acabou.
+  it("o combo de montar que a grade trava fica de fora, com o porquê: o do cadastro e o de agora", () => {
+    const semNadaFixo = { item_principal_id: null, preco_total: 30, combo_produtos: [], combo_subprodutos: [] };
+    const vazio = { ...semNadaFixo, id: "k3", nome: "Monte o seu", grupos: [] };
+    const soOpcional = { ...semNadaFixo, id: "k4", nome: "Lanche livre", grupos: [{ ...GRUPO, minimo: 0, itens: [{ produtoId: 2, preco: 0 }] }] };
+    const acabouAOpcao = { ...semNadaFixo, id: "k5", nome: "Monte seu chope", grupos: [{ ...GRUPO, itens: [{ produtoId: 1, preco: 0 }] }] };
+    const chopeAcabou = { ...CHOPE, acabou: { acabou_por: "Chef", acabou_em: "2026-12-24T23:10:00Z" } };
+    const pedido = { id: "p1", itens: ["k3", "k4", "k5"].map((combo_id, n) => doCardapio({ produto_id: null, combo_id, nome: ["Monte o seu", "Lanche livre", "Monte seu chope"][n], qtd: 1 })) };
+    const { prontos, porEscolher, fora } = montarItensDoPedido(pedido, catalogo({ products: [chopeAcabou, REFRI, PICANHA], combos: [vazio, soOpcional, acabouAOpcao] }));
+    expect([prontos, porEscolher]).toEqual([[], []]);
+    expect(fora).toEqual([
+      { nome: "Monte o seu", qtd: 1, motivo: "Monte o seu está incompleto. Complete este combo em Cadastro Produtos, aba Combos." },
+      { nome: "Lanche livre", qtd: 1, motivo: "Lanche livre está incompleto. Complete este combo em Cadastro Produtos, aba Combos." },
+      { nome: "Monte seu chope", qtd: 1, motivo: "Monte seu chope está sem opção agora: nenhuma opção das escolhas está à venda." },
     ]);
   });
 

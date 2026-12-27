@@ -411,6 +411,13 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
   do Jarvas de cada baixa e o rastro das recusadas em `operator_logs`. A lista do
   estoque não volta mais ao aparelho: o app antigo, sem ela, não baixa nada, e
   não há baixa dobrada. Aplicada em produção em 2026-12-23.
+- **Desde 20270510 (rodada 331, TD088):** o combo sem principal baixa também os
+  outros produtos fixos dele (`delivery_baixas_da_venda` deixou de exigir produto
+  ou principal no item para baixá-los), como no PDV. A conta continua um total por
+  produto, com a chave da venda e do produto, e o cancelamento devolve só o que
+  saiu. Com o app novo e o banco sem a 20270510, o delivery baixa como antes (os
+  outros produtos do combo sem principal ficam de fora até a migration); nenhuma
+  ordem de publicação baixa duas vezes.
 
 ## Confirmação no WhatsApp ao aceitar
 - Interruptor por estabelecimento (`config_delivery.whatsapp_no_aceite`), **nasce
@@ -803,6 +810,19 @@ invalidar um id que já tenha vazado antes da correção.
 - **Ordem de deploy:** a seção Combos lê as três colunas novas. Sem a 20270307 no
   banco, só essa seção mostra o erro de carregar, com Tentar de novo; a vitrine e
   o resto da aba seguem funcionando.
+- **Combo de montar sem opção sai do ar (rodada 331, TD087, migration
+  20270510):** `combo_indisponivel` tira da vitrine o combo sem nada fixo (sem
+  principal, sem outro produto e sem subproduto) cuja escolha obrigatória não tem
+  nenhuma opção à venda agora, pelas mesmas opções que a vitrine mostra
+  (`montar_grupo_escolha_delivery`: a pausada no site, a que acabou, a desligada,
+  a desativada, a de outra loja e a categoria sem produto ou de uso interno não
+  contam). O combo vazio gravado antes da 20270413 e o só com escolha opcional
+  também saem. Quem lê `combo_indisponivel` vale sozinho: `cardapio_publico` tira
+  da vitrine, `criar_pedido_delivery` recusa pelo nome ("Monte seu lanche acabou,
+  tire da sacola para continuar.") e `delivery_em_falta` lista o combo no pedido
+  agendado, junto da opção escolhida que acabou. A regra é a mesma do salvar
+  (`composicaoDoCombo.js`) e a do PDV, que trava o cartão do combo. O combo com
+  algo fixo não muda.
 
 ## Central do delivery para o caixa (rodada 291, QA de 24/12/2026)
 - **Uma regra só decide quem vê e quem mexe** (`regras/acessoAoDelivery.js`), a do
@@ -866,6 +886,26 @@ invalidar um id que já tenha vazado antes da correção.
   (`regras/noSiteDoDelivery.js`): produto desabilitado no PDV, que acabou, sem preço ou
   de categoria interna; combo com produto desabilitado, fora do delivery ou que acabou,
   ou com subproduto desativado ou excluído ("Fora do site: Molho está desativado.").
+  O combo de montar sem opção (rodada 331 e o ajuste da revisão) diz o porquê e o que
+  fazer, sempre pelo caminho do menu (Cadastro Produtos, aba Combos):
+  - nem o cadastro garante alguma coisa (o vazio de antes da 20270413, o só com escolha
+    opcional, a escolha sem opção nenhuma): "Fora do site: o combo não tem produto nem
+    escolha obrigatória com opções. Complete este combo em Cadastro Produtos, aba
+    Combos.";
+  - a categoria da escolha obrigatória não existe mais no cardápio (foi renomeada, ou é
+    de uso interno): "Fora do site: a categoria Sobremesas, da escolha obrigatória, não
+    existe mais no cardápio. Escolha a categoria de novo no combo, em Cadastro Produtos,
+    aba Combos." Vem antes das outras, porque não volta sozinha;
+  - as opções existem, mas estão pausadas no site, acabaram, foram desativadas ou
+    desligadas na escolha: "Fora do site: nenhuma opção das escolhas obrigatórias está à
+    venda agora (X-Salada e X-Bacon). Coloque uma opção de volta no cardápio online, ou
+    religue uma opção no combo, em Cadastro Produtos, aba Combos." Cita até três opções
+    das escolhas obrigatórias ("e mais 2" no resto);
+  - todas as opções saíram do cadastro: "Fora do site: as opções das escolhas
+    obrigatórias saíram do cadastro. Escolha outras opções no combo, em Cadastro
+    Produtos, aba Combos."
+  Para isso a seção Combos lê também as escolhas do combo (`grupos_escolha` com as
+  opções).
   A vitrine manda: na vitrine é no ar; fora dela é fora, com o motivo ou um aviso geral.
   Sem conseguir ler a vitrine, o painel decide pelo cadastro. Sem migration.
   Ajuste da rodada 291:

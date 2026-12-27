@@ -23,7 +23,9 @@ export const TETO_DA_COMPOSICAO_EM_BYTES = 8192;
  * O que a conta do estoque usa do combo do item, para gravar com ele. Sem
  * produto nem escolha, `null`, como toda venda antiga. Os descartes são os
  * mesmos da conta (calcularBaixasProdutosCombo e calcularBaixasEscolhas): sem
- * produto ou com quantidade zero não baixa nada, e não precisa voltar.
+ * produto ou com quantidade zero não baixa nada, e não precisa voltar. Vale
+ * também para o combo sem principal (item sem id): desde a rodada 331 (TD088)
+ * os outros produtos dele baixam na venda, e é daqui que o cancelamento os acha.
  *
  * Passou do teto, ou tem quantidade que o JS escreve com expoente (fora de
  * 0,000001 a 1e21) ou infinita, também `null`: a venda nunca pode ser recusada por causa da

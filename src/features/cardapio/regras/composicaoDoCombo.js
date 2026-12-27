@@ -75,6 +75,65 @@ export function recusaDoCombo(args) {
   return null;
 }
 
+/**
+ * O combo tem alguma coisa fixa: o produto principal, outro produto ou um
+ * subproduto (as linhas de `combo_produtos` e `combo_subprodutos` contam, como
+ * no banco).
+ *
+ * @param {{item_principal_id?: any, combo_produtos?: any[], combo_subprodutos?: any[]}|null} combo
+ */
+export function comboTemAlgoFixo(combo) {
+  return combo?.item_principal_id != null
+    || (combo?.combo_produtos?.length ?? 0) > 0
+    || (combo?.combo_subprodutos?.length ?? 0) > 0;
+}
+
+/**
+ * O combo de montar que agora não tem o que vender (rodada 331, TD087): nada
+ * fixo, e nenhuma escolha obrigatória com alguma opção à venda agora. É a
+ * regra de `recusaDoCombo` com a disponibilidade de agora no lugar do
+ * cadastro: as opções pausadas no dia, a categoria sem produto no cardápio, o
+ * produto que era a única opção excluído e o combo vazio gravado antes da
+ * 20270413 chegam aqui. O combo com algo fixo nunca entra nesta regra.
+ *
+ * Quem chama diz o que é opção à venda no seu canal: o banco usa a mesma regra
+ * em `combo_indisponivel` (20270510), com as opções da vitrine; o painel do
+ * delivery (`noSiteDoDelivery`) e o PDV (`ProductGrid`, com `resolverOpcoes`),
+ * com as deles.
+ *
+ * @param {object|null} combo - linha de combos com item_principal_id, combo_produtos e combo_subprodutos
+ * @param {Array<{minimo?: any}>} grupos - as escolhas do combo
+ * @param {(grupo: object) => boolean} temOpcaoAgora - o grupo tem alguma opção à venda agora
+ * @returns {boolean}
+ */
+export function comboDeMontarSemOpcao(combo, grupos, temOpcaoAgora) {
+  if (!combo || comboTemAlgoFixo(combo)) return false;
+  const lista = Array.isArray(grupos) ? grupos : [];
+  return !lista.some((g) => Number(g?.minimo) >= 1 && temOpcaoAgora(g));
+}
+
+/**
+ * Por que o combo de montar não sai (ajuste da revisão da rodada 331):
+ * - "cadastro": nem o cadastro garante alguma coisa ao cliente (o combo vazio
+ *   gravado antes da 20270413, o só com escolhas opcionais, a escolha
+ *   obrigatória sem opção nenhuma). Só quem edita o combo resolve;
+ * - "agora": o cadastro garante, mas nenhuma opção das escolhas obrigatórias
+ *   está à venda agora;
+ * - null: o combo sai (ou tem algo fixo e fica fora desta regra).
+ *
+ * Os grupos vêm no formato do app (`itens`, como `grupoGaranteEscolha` lê).
+ *
+ * @param {object|null} combo
+ * @param {Array<object>} grupos
+ * @param {(grupo: object) => boolean} temOpcaoAgora
+ * @returns {"cadastro"|"agora"|null}
+ */
+export function motivoDoComboDeMontar(combo, grupos, temOpcaoAgora) {
+  if (comboDeMontarSemOpcao(combo, grupos, grupoGaranteEscolha)) return "cadastro";
+  if (comboDeMontarSemOpcao(combo, grupos, temOpcaoAgora)) return "agora";
+  return null;
+}
+
 function contar(qtd, singular, plural) {
   return `${qtd} ${qtd === 1 ? singular : plural}`;
 }

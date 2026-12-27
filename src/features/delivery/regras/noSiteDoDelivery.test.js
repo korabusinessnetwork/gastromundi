@@ -6,6 +6,7 @@ import {
   situacaoNoSite,
   contarNoSite,
   MOTIVO_SEM_CONFIGURACAO,
+  MOTIVO_COMBO_VAZIO,
 } from "./noSiteDoDelivery";
 
 // Rodada 291 (QA de 24/12/2026, g9): o painel do delivery dizia "Está no
@@ -108,6 +109,114 @@ describe("motivoComboForaDoSite", () => {
 
   it("sem preço continua com o aviso de sempre", () => {
     expect(motivoComboForaDoSite(combo({ preco_total: 0 }), PRODUTOS, LINHAS)).toBe("Sem preço no cadastro, não aparece no site.");
+  });
+});
+
+// Rodada 331 (TD087): o combo de montar (sem nada fixo) que fica sem opção
+// sai da vitrine (combo_indisponivel, 20270510). O card dizia o aviso geral
+// "Confira o cadastro e o que acabou na cozinha"; agora diz o porquê.
+describe("motivoComboForaDoSite, combo de montar sem opção (rodada 331)", () => {
+  const catalogo = new Map([
+    ["1", produto()],
+    ["3", produto({ id: 3, name: "X-Salada", price: 20, category: "Lanches" })],
+    ["4", produto({ id: 4, name: "X-Bacon", price: 24, category: "Lanches" })],
+    ["9", produto({ id: 9, name: "Pão", price: 1, category: "Insumo" })],
+  ]);
+  const linhas = new Map([["3", linha({ id: "l3", produto_id: 3 })], ["4", linha({ id: "l4", produto_id: 4 })]]);
+  const pausadas = new Map([["3", linha({ produto_id: 3, disponivel: false })], ["4", linha({ produto_id: 4, disponivel: false })]]);
+  const lanche = (over = {}) => ({
+    minimo: 1, origem: "lista", categoria: null,
+    grupo_escolha_itens: [{ produto_id: 3, ativo: true }, { produto_id: 4, ativo: true }],
+    ...over,
+  });
+  const porCategoria = (categoria) => lanche({ origem: "categoria", categoria, grupo_escolha_itens: [] });
+  const monte = (grupos) => combo({ item_principal_id: null, combo_produtos: [], combo_subprodutos: [], grupos_escolha: grupos });
+  // Ajuste da revisão (A-2): o caminho é o do menu, Cadastro Produtos, e Combos é uma aba dele.
+  const semOpcao = (nomes) => `Fora do site: nenhuma opção das escolhas obrigatórias está à venda agora (${nomes}). `
+    + "Coloque uma opção de volta no cardápio online, ou religue uma opção no combo, em Cadastro Produtos, aba Combos.";
+  const categoriaSumiu = (categoria) => `Fora do site: a categoria ${categoria}, da escolha obrigatória, não existe mais no cardápio. `
+    + "Escolha a categoria de novo no combo, em Cadastro Produtos, aba Combos.";
+
+  it("com uma opção à venda, o combo de montar está no ar", () => {
+    expect(motivoComboForaDoSite(monte([lanche()]), catalogo, linhas)).toBeNull();
+  });
+
+  it("as opções pausadas no site, que acabaram ou desabilitadas no PDV tiram o combo, com o porquê, as opções e o que fazer", () => {
+    expect(motivoComboForaDoSite(monte([lanche()]), catalogo, pausadas)).toBe(semOpcao("X-Salada e X-Bacon"));
+
+    const acabouEDesligado = new Map(catalogo)
+      .set("3", produto({ id: 3, name: "X-Salada", category: "Lanches", acabou: { acabou_por: "Bea" } }))
+      .set("4", produto({ id: 4, name: "X-Bacon", category: "Lanches", active: false }));
+    expect(motivoComboForaDoSite(monte([lanche()]), acabouEDesligado, linhas)).toBe(semOpcao("X-Salada e X-Bacon"));
+  });
+
+  it("opção desligada na escolha, ou cujo produto saiu do cadastro, não conta; a desligada é citada para religar", () => {
+    const grupo = lanche({ grupo_escolha_itens: [{ produto_id: 3, ativo: false }, { produto_id: 99, ativo: true }] });
+    expect(motivoComboForaDoSite(monte([grupo]), catalogo, linhas)).toBe(semOpcao("X-Salada"));
+  });
+
+  it("com todas as opções fora do cadastro, diz para escolher outras", () => {
+    const grupo = lanche({ grupo_escolha_itens: [{ produto_id: 98, ativo: true }, { produto_id: 99, ativo: true }] });
+    expect(motivoComboForaDoSite(monte([grupo]), catalogo, linhas))
+      .toBe("Fora do site: as opções das escolhas obrigatórias saíram do cadastro. Escolha outras opções no combo, em Cadastro Produtos, aba Combos.");
+  });
+
+  it("cita só as escolhas obrigatórias, sem repetir, e até três opções", () => {
+    const muitos = new Map(catalogo)
+      .set("5", produto({ id: 5, name: "X-Egg", category: "Lanches" }))
+      .set("6", produto({ id: 6, name: "X-Tudo", category: "Lanches" }))
+      .set("7", produto({ id: 7, name: "Batata", category: "Porções" }));
+    const grupo = lanche({ grupo_escolha_itens: [3, 4, 3, 5, 6].map((id) => ({ produto_id: id, ativo: true })) });
+    const opcional = lanche({ minimo: 0, grupo_escolha_itens: [{ produto_id: 7, ativo: true }] });
+    const todasPausadas = new Map([3, 4, 5, 6].map((id) => [String(id), linha({ produto_id: id, disponivel: false })]));
+    expect(motivoComboForaDoSite(monte([grupo, opcional]), muitos, todasPausadas)).toBe(semOpcao("X-Salada, X-Bacon, X-Egg e mais 1"));
+  });
+
+  it("escolha pela categoria: vale com um produto dela à venda; com todos pausados, cita os produtos dela", () => {
+    expect(motivoComboForaDoSite(monte([porCategoria("Lanches")]), catalogo, linhas)).toBeNull();
+    expect(motivoComboForaDoSite(monte([porCategoria("Lanches")]), catalogo, pausadas)).toBe(semOpcao("X-Salada e X-Bacon"));
+  });
+
+  // Ajuste da revisão (menor): a categoria renomeada passava no cadastro e caía
+  // em "nenhuma opção está à venda agora", como se algo estivesse pausado hoje.
+  it("a categoria da escolha que não existe mais no cardápio, ou de uso interno, diz isso e o que fazer", () => {
+    expect(motivoComboForaDoSite(monte([porCategoria("Sobremesas")]), catalogo, linhas)).toBe(categoriaSumiu("Sobremesas"));
+    expect(motivoComboForaDoSite(monte([porCategoria("Insumo")]), catalogo, linhas)).toBe(categoriaSumiu("Insumo"));
+    // Com outra escolha obrigatória sem opção, a categoria vem primeiro: ela não volta sozinha.
+    expect(motivoComboForaDoSite(monte([lanche(), porCategoria("Sobremesas")]), catalogo, pausadas)).toBe(categoriaSumiu("Sobremesas"));
+    expect(motivoComboForaDoSite(monte([porCategoria("Sobremesas"), porCategoria("Doces")]), catalogo, linhas))
+      .toBe("Fora do site: as categorias Sobremesas e Doces, das escolhas obrigatórias, não existem mais no cardápio. Escolha as categorias de novo no combo, em Cadastro Produtos, aba Combos.");
+  });
+
+  it("o combo vazio de antes da 20270413, ou só com escolhas opcionais, pede para completar o cadastro", () => {
+    expect(MOTIVO_COMBO_VAZIO).toBe("Fora do site: o combo não tem produto nem escolha obrigatória com opções. Complete este combo em Cadastro Produtos, aba Combos.");
+    expect(motivoComboForaDoSite(monte([]), catalogo, linhas)).toBe(MOTIVO_COMBO_VAZIO);
+    expect(motivoComboForaDoSite(monte([lanche({ minimo: 0 })]), catalogo, linhas)).toBe(MOTIVO_COMBO_VAZIO);
+    expect(motivoComboForaDoSite(monte([lanche({ grupo_escolha_itens: [] })]), catalogo, linhas)).toBe(MOTIVO_COMBO_VAZIO);
+  });
+
+  it("sem as escolhas na leitura, não inventa motivo", () => {
+    expect(motivoComboForaDoSite(monte(undefined), catalogo, linhas)).toBeNull();
+  });
+
+  it("combo com algo fixo fica fora desta regra, como no banco", () => {
+    expect(motivoComboForaDoSite(combo({ grupos_escolha: [lanche()] }), new Map([...PRODUTOS, ...catalogo]), new Map([...LINHAS, ...pausadas])))
+      .toBeNull();
+  });
+
+  it("as frases são do dia a dia, sem travessão, e apontam o caminho do menu", () => {
+    const frases = [
+      motivoComboForaDoSite(monte([lanche()]), catalogo, pausadas),
+      motivoComboForaDoSite(monte([porCategoria("Sobremesas")]), catalogo, linhas),
+      motivoComboForaDoSite(monte([lanche({ grupo_escolha_itens: [{ produto_id: 99, ativo: true }] })]), catalogo, linhas),
+      MOTIVO_COMBO_VAZIO,
+    ];
+    for (const frase of frases) {
+      expect(frase.startsWith("Fora do site: ")).toBe(true);
+      expect(frase).not.toContain("—");
+      expect(frase).toContain("em Cadastro Produtos, aba Combos.");
+      expect(frase).not.toContain("Cadastro de Combos");
+    }
   });
 });
 

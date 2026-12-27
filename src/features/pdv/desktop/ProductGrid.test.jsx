@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, within, cleanup } from "@testing-library/react";
 import ProductGrid from "./ProductGrid";
 
 /**
@@ -232,7 +232,11 @@ describe("ProductGrid, produto que a cozinha avisou que acabou", () => {
     const onAdd = vi.fn();
     const comBatata = { id: "c1", nome: "Combo da casa", item_principal_id: 21, modo: "combo", preco_total: 40, combo_produtos: [{ quantidade: 1, products: { id: 20, name: "Batata frita" } }] };
     const daBatata = { id: "c2", nome: "Combo batata", item_principal_id: 20, modo: "combo", preco_total: 30 };
-    const deMontar = { id: "c3", nome: "Monte o seu", item_principal_id: null, preco_total: 30, combo_produtos: [] };
+    // O de montar com uma opção à venda (a Mandioca) abre as escolhas: o que
+    // acabou numa opção só tira aquela opção (rodada 331 deu opção a ele,
+    // porque o combo de montar sem nenhuma opção também trava).
+    const PORCAO = { id: "g1", nome: "Porção", minimo: 1, maximo: 1, origem: "lista", regraPreco: "soma", itens: [{ produtoId: 20, preco: 0 }, { produtoId: 21, preco: 0 }] };
+    const deMontar = { id: "c3", nome: "Monte o seu", item_principal_id: null, preco_total: 30, combo_produtos: [], grupos: [PORCAO] };
     render(<ProductGrid products={[BATATA, LIVRE]} combos={[comBatata, daBatata, deMontar]} onAdd={onAdd} />);
     for (const nome of [/Combo da casa/, /Combo batata/]) {
       const cartao = screen.getByRole("button", { name: nome });
@@ -241,8 +245,90 @@ describe("ProductGrid, produto que a cozinha avisou que acabou", () => {
       fireEvent.click(cartao);
     }
     expect(onAdd).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: /Monte o seu/ }));
-    expect(onAdd).toHaveBeenCalledTimes(1);
+    const monte = screen.getByRole("button", { name: /Monte o seu/ });
+    expect(monte).toBeEnabled();
+    fireEvent.click(monte);
+    expect(document.querySelector(".seletor-escolhas__modal")).not.toBeNull();
+  });
+});
+
+// Rodada 331 (TD087): o combo de montar (nada fixo) cujas escolhas
+// obrigatórias ficaram sem opção à venda aparecia como os outros; o toque abria
+// uma janela com "Nenhuma opção disponível." e o botão travado. Agora o cartão
+// trava antes e diz o porquê, como o site, que tira o combo da vitrine.
+describe("ProductGrid, combo de montar sem opção (rodada 331)", () => {
+  const agora = new Date().toISOString();
+  const aviso = { id: "a1", produto_id: 40, acabou_em: agora, acabou_por: "Bea", volta_em: null, voltou_em: null };
+  const XSALADA = { id: 40, name: "X-Salada", price: 20, category: "Lanches", active: true, acabou: aviso };
+  const XBACON = { id: 41, name: "X-Bacon", price: 24, category: "Lanches", active: true };
+  const lanche = (itens) => ({ id: "g1", nome: "Lanche", minimo: 1, maximo: 1, origem: "lista", regraPreco: "soma", itens });
+  const monte = (extra) => ({ id: "c9", nome: "Monte seu lanche", item_principal_id: null, preco_total: 30, combo_produtos: [], combo_subprodutos: [], ...extra });
+
+  function cartaoDe(combo, products = [XSALADA, XBACON]) {
+    const onAdd = vi.fn();
+    render(<ProductGrid products={products} combos={[combo]} onAdd={onAdd} />);
+    const cartao = screen.getByRole("button", { name: /Monte seu lanche/ });
+    fireEvent.click(cartao);
+    return { cartao, onAdd };
+  }
+
+  it("a única opção acabou: o cartão trava, diz o porquê no lugar do preço e o toque não abre nada", () => {
+    const { cartao, onAdd } = cartaoDe(monte({ grupos: [lanche([{ produtoId: 40, preco: 0 }])] }));
+    expect(cartao).toBeDisabled();
+    expect(cartao).toHaveTextContent("Sem opção agora");
+    expect(cartao).toHaveTextContent("Nenhuma opção das escolhas está à venda.");
+    expect(cartao).not.toHaveTextContent("R$");
+    expect(document.querySelector(".seletor-escolhas__modal")).toBeNull();
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it("opções desligadas ou categoria sem produto: também trava, sem opção agora", () => {
+    const casos = [
+      monte({ grupos: [lanche([{ produtoId: 41, preco: 0, ativo: false }])] }),
+      monte({ grupos: [{ ...lanche([]), origem: "categoria", categoria: "Sobremesas" }] }),
+    ];
+    for (const combo of casos) {
+      const { cartao, onAdd } = cartaoDe(combo);
+      expect(cartao).toBeDisabled();
+      expect(cartao).toHaveTextContent("Sem opção agora");
+      expect(onAdd).not.toHaveBeenCalled();
+      cleanup();
+    }
+  });
+
+  // Ajuste da revisão da rodada 331 (A-1): o combo vazio de antes da 20270413 e
+  // o só com escolhas opcionais diziam "Nenhuma opção das escolhas está à
+  // venda." com todas as opções à venda. A frase era falsa e não dizia o que
+  // fazer: o motivo é o cadastro, e é lá que se resolve.
+  it("só escolha opcional ou combo vazio: trava como combo incompleto e diz onde completar", () => {
+    const casos = [
+      monte({ grupos: [{ ...lanche([{ produtoId: 41, preco: 0 }]), minimo: 0 }] }),
+      monte({ grupos: [] }),
+    ];
+    for (const combo of casos) {
+      const { cartao, onAdd } = cartaoDe(combo);
+      expect(cartao).toBeDisabled();
+      expect(cartao).toHaveTextContent("Combo incompleto");
+      expect(cartao).toHaveTextContent("Complete este combo em Cadastro Produtos, aba Combos.");
+      expect(cartao).not.toHaveTextContent("Sem opção agora");
+      expect(cartao).not.toHaveTextContent("Nenhuma opção das escolhas está à venda.");
+      expect(cartao).not.toHaveTextContent("R$");
+      expect(onAdd).not.toHaveBeenCalled();
+      cleanup();
+    }
+  });
+
+  it("com uma opção à venda, o cartão fica liberado e abre as escolhas", () => {
+    const { cartao } = cartaoDe(monte({ grupos: [lanche([{ produtoId: 40, preco: 0 }, { produtoId: 41, preco: 0 }])] }));
+    expect(cartao).toBeEnabled();
+    expect(cartao).toHaveTextContent("R$ 30,00");
+    expect(document.querySelector(".seletor-escolhas__modal")).not.toBeNull();
+  });
+
+  it("combo com produto fixo não entra nesta regra", () => {
+    const { cartao } = cartaoDe(monte({ combo_produtos: [{ quantidade: 1, products: { id: 41, name: "X-Bacon" } }], grupos: [lanche([{ produtoId: 40, preco: 0 }])] }));
+    expect(cartao).toBeEnabled();
+    expect(cartao).not.toHaveTextContent("Sem opção agora");
   });
 });
 

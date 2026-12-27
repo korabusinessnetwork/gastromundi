@@ -22,10 +22,12 @@ describe("listarCombosDelivery", () => {
     expect(data).toEqual([{ id: "c1", nome: "Combo" }]);
     const select = chamadasEm("combos").find((c) => c.method === "select");
     // Rodada 291 (g9): a composição vem junto, para o card dizer por que o
-    // combo está fora do site (produto ou subproduto desativado).
+    // combo está fora do site (produto ou subproduto desativado). Rodada 331
+    // (TD087): e as escolhas, para dizer quando o combo de montar ficou sem opção.
     expect(select.args[0]).toBe(
       "id, nome, preco_total, ativo, foto_url, descricao, disponivel_delivery, item_principal_id, "
-      + "combo_produtos(produto_id), combo_subprodutos(subproduto_id, subprodutos(id, nome, ativo))",
+      + "combo_produtos(produto_id), combo_subprodutos(subproduto_id, subprodutos(id, nome, ativo)), "
+      + "grupos_escolha(minimo, origem, categoria, grupo_escolha_itens(produto_id, ativo))",
     );
     expect(chamadasEm("combos").some((c) => c.method === "order" && c.args[0] === "nome")).toBe(true);
   });

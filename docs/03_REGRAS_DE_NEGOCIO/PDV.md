@@ -530,9 +530,51 @@ tudo, ou nada, com a migration 20270413 aplicada e a página recarregada. Antes
 disso (o app novo com o banco antigo, ou a aba aberta antes da atualização), as
 escolhas vão numa segunda gravação, como antes; se ela falhar, a tela avisa que
 o combo foi salvo sem as escolhas e o "salvar de novo" atualiza o mesmo combo.
-Escolha obrigatória que fica sem opção no dia (as opções pausadas no site)
-aparece vazia na vitrine, e o pedido do combo é recusado pelo nome, como o
-produto que acabou.
+
+#### O combo de montar que fica sem opção (rodada 331)
+O combo de montar (nada fixo, só escolhas) que fica **sem nenhuma escolha
+obrigatória com opção à venda agora** sai de venda, no site e no PDV. Chega a
+esse estado pelas opções pausadas no site, que acabaram na cozinha, desligadas
+na escolha ou desativadas no cadastro, pela categoria da escolha sem produto no
+cardápio, pelo produto que era a única opção excluído do cadastro, e pelo combo
+vazio gravado antes da migration 20270413. A regra é a do salvar, com a
+disponibilidade de agora no lugar do cadastro (`comboDeMontarSemOpcao`, em
+`src/features/cardapio/regras/composicaoDoCombo.js`; no banco,
+`combo_indisponivel`, migration 20270510):
+
+- **No PDV** (salão e balcão), o cartão do combo trava e diz o porquê no lugar
+  do preço (`motivoDoComboDeMontar`). Quando nem o cadastro garante alguma coisa
+  (o combo vazio de antes da 20270413, o só com escolhas opcionais): "Combo
+  incompleto" e "Complete este combo em Cadastro Produtos, aba Combos."; quando o
+  cadastro garante, mas nada está à venda agora: "Sem opção agora" e "Nenhuma
+  opção das escolhas está à venda." Antes o toque abria a janela com "Nenhuma
+  opção disponível." e o botão travado. As opções contam como na janela de
+  escolhas (`resolverOpcoes`).
+- **No pedido da mesa** (QR na mesa), lançado pela Frente de Caixa, o combo que
+  a grade trava fica de fora, com a frase, como o produto que acabou: "Monte seu
+  lanche está incompleto. Complete este combo em Cadastro Produtos, aba Combos."
+  ou "Monte seu lanche está sem opção agora: nenhuma opção das escolhas está à
+  venda." Antes, o combo vazio ia para o carrinho pelo preço cheio, e o só com
+  escolha opcional abria a janela, que deixava confirmar sem nada.
+- **No site**, o combo sai da vitrine, e a sacola aberta antes recebe a recusa
+  pelo nome ("Monte seu lanche acabou, tire da sacola para continuar."). A aba
+  Cardápio do Delivery diz o porquê (veja DELIVERY.md).
+
+O combo com alguma coisa fixa não entra nesta regra: ele segue como antes, e a
+escolha obrigatória que fica sem opção nele é recusada no pedido.
+
+#### O estoque do combo sem principal (rodada 331)
+O combo sem produto principal **baixa os outros produtos fixos dele, os
+subprodutos e as escolhas**, como o combo com principal. Antes ele baixava só as
+escolhas: a conta da venda (`estoqueDaVenda`) olhava os outros produtos só dos
+itens com o id do principal, e o PDV passava para a baixa de subproduto só esses
+itens. A conta soma por produto: o produto que vem fixo no combo, é escolhido e
+também é vendido avulso sai numa baixa só, com a soma, pela chave da venda e do
+produto. O cancelamento devolve só o que saiu, pela mesma conta. Na venda feita
+antes desta correção, os outros produtos do combo sem principal não saíram do
+estoque: cancelada depois, o cancelamento lê a resposta do banco e não os põe
+na lista a conferir (ajuste da revisão); o histórico diz que não voltaram
+porque a venda não os tinha tirado. Nada entra sozinho.
 
 ## Validações
 - Caixa aberto para pagamentos em dinheiro; senão, bloquear e orientar abertura.

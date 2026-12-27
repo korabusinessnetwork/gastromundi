@@ -87,6 +87,36 @@ describe("comboDaComposicao, a volta do banco", () => {
   });
 });
 
+// Rodada 331 (TD088): o combo sem principal passou a baixar os outros
+// produtos fixos dele. A composição já os guardava; a conta da venda relida
+// (a do cancelamento) tem de dar a mesma da venda, com eles.
+describe("combo sem principal, ida e volta (rodada 331)", () => {
+  const monteSeu = () => ({
+    ...montarItemCombo({
+      id: "c2",
+      nome: "Monte seu lanche",
+      preco_total: 30,
+      item_principal_id: null,
+      combo_produtos: [{ quantidade: 1, products: { id: 102, name: "Batata" } }],
+    }, [{ produtoId: 103, nome: "Cheddar", qtd: 1, preco: 0, grupoId: "g1", regra: "soma" }]),
+    qty: 3,
+  });
+
+  it("a composição guarda os outros produtos do combo sem principal", () => {
+    expect(composicaoDoItem(monteSeu())).toEqual({
+      produtos: [{ id: 102, quantidade: 1, nome: "Batata" }],
+      escolhas: [{ produtoId: 103, qtd: 1, nome: "Cheddar" }],
+    });
+  });
+
+  it("a venda relida do banco dá a mesma conta da baixa, com os outros produtos e as escolhas", () => {
+    const vendido = monteSeu();
+    const relido = { id: null, name: vendido.name, price: vendido.price, qty: vendido.qty, combo: comboDaComposicao(composicaoDoItem(vendido)) };
+    expect(estoqueDaVenda([relido])).toEqual(estoqueDaVenda([vendido]));
+    expect(estoqueDaVenda([relido])).toEqual({ 102: 3, 103: 3 });
+  });
+});
+
 describe("nomeDoProdutoNaVenda, o nome da lista a conferir", () => {
   const itens = [
     { id: 101, name: "Combo Casal", combo: { produtos: [{ id: 102, nome: "Refrigerante" }], escolhas: [{ produtoId: 103, nome: "Cheddar" }] } },
