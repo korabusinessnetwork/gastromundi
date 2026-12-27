@@ -102,8 +102,9 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
     // libera a reserva da mesa
     expect(rpcMock).toHaveBeenCalledWith("limpar_reserva_mesa", { mesa_numero: "5" });
 
-    // baixa estoque do item vendido (chave de objeto sempre vira string)
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1);
+    // baixa estoque do item vendido (chave de objeto sempre vira string), com a
+    // venda: é por ela que o cancelamento acha o que de fato saiu (rodada 295).
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: saleGravada.id });
 
     // registra o log com o resumo do método de pagamento (sem ReferenceError)
     expect(logActionMock).toHaveBeenCalledWith(
@@ -129,8 +130,8 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
       { id: 2, name: "Refrigerante", price: 8, qty: 2 },
     ]);
     // baixa estoque dos dois produtos vendidos
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1);
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("2", 2);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: expect.any(String) });
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("2", 2, { vendaId: expect.any(String) });
   });
 
   it("não desconta estoque de item cancelado nem de item sem produto vinculado", async () => {
@@ -147,7 +148,7 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
     await finalizarPagamento(comandaComCancelado, [], payload);
 
     expect(appMock.baixarEstoque).toHaveBeenCalledTimes(1);
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: expect.any(String) });
   });
 
   it("produto zerado AINDA passa pela baixa (a RPC clampa em zero e o Jarvas sinaliza a venda sem estoque)", async () => {
@@ -155,7 +156,7 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
 
     await finalizarPagamento(selectedComanda, [], payload);
 
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: expect.any(String) });
   });
 
   it("produto fora do mapa de estoque do aparelho TAMBÉM passa pela baixa", async () => {
@@ -167,7 +168,7 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
 
     await finalizarPagamento(selectedComanda, [], payload);
 
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: expect.any(String) });
   });
 
   it("mapa de estoque vazio (carga falhou) não impede a baixa de nenhum item", async () => {
@@ -176,7 +177,7 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
     await finalizarPagamento(selectedComanda, [], payload);
 
     expect(appMock.baixarEstoque).toHaveBeenCalledTimes(1);
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: expect.any(String) });
   });
 
   it("crítico 7: converte a quantidade vendida para unidade de estoque via fator_consumo_estoque", async () => {
@@ -187,7 +188,7 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
     await finalizarPagamento(selectedComanda, [], payload);
 
     // 1 unidade de consumo × fator 0,5 = 0,5 em unidade de estoque
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 0.5);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 0.5, { vendaId: expect.any(String) });
   });
 
   it("não chama a RPC de liberar mesa quando a comanda não tem mesa", async () => {
@@ -726,6 +727,40 @@ describe("useFinalizarPagamento, venda de balcão (semComanda)", () => {
 
     await expect(finalizarPagamento(selectedComanda, [], payload)).resolves.toBeDefined();
     expect(appMock.removePending).toHaveBeenCalledWith("pend-1");
+  });
+});
+
+// Rodada 293 (g25): a venda da comanda de mesa chegava ao banco com
+// vendas.mesa vazio (QA de 24/12/2026, comandas 32, 35 e 36), enquanto o
+// arquivo das comandas guardava a mesa. A venda leva a mesa da comanda; o PDV
+// rápido do celular continua sem mesa, de propósito.
+describe("useFinalizarPagamento, a venda guarda a mesa da comanda", () => {
+  it("a comanda da mesa 5 vira venda com a mesa 5, até a linha de vendas", async () => {
+    const { mapearVendaParaLinhas } = await import("@/features/caixa/regras/vendas");
+    const { appMock, finalizarPagamento } = setup();
+
+    await finalizarPagamento(selectedComanda, [], payload);
+
+    const [venda] = appMock.addSale.mock.calls[0];
+    expect(venda.mesa).toBe("5");
+    expect(mapearVendaParaLinhas(venda).venda.mesa).toBe("5");
+  });
+
+  it("comanda sem mesa (balcão) vira venda sem mesa, nula e não texto vazio", async () => {
+    const { appMock, finalizarPagamento } = setup();
+
+    await finalizarPagamento({ ...selectedComanda, mesa: "" }, [], payload);
+
+    expect(appMock.addSale.mock.calls[0][0].mesa).toBeNull();
+  });
+
+  it("o PDV rápido do celular (balcão, sem comanda) continua sem mesa", async () => {
+    const { appMock, finalizarPagamento } = setup();
+    const balcao = { id: "b1", comanda: "Balcão", mesa: null, items: [], garcom: null, created_by: "maria" };
+
+    await finalizarPagamento(balcao, [{ id: 1, name: "Hambúrguer", price: 30, qty: 1 }], payload, { semComanda: true });
+
+    expect(appMock.addSale.mock.calls[0][0].mesa).toBeNull();
   });
 });
 

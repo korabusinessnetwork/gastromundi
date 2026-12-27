@@ -10,6 +10,7 @@
 import { isErroDeRede } from "@/lib/offline/rede";
 import { round2 } from "./vendas";
 import { recusaDaMensalidade } from "./avisosDoCancelamento";
+import { recusaPorClienteExcluido, MOTIVO_CLIENTE_EXCLUIDO } from "@/features/clientes/regras/clienteComFiado";
 
 /** Os códigos próprios do gatilho da venda (migration 20270213). */
 export const CODIGO_DESCONTO_SEM_AUTORIZACAO = "GMD01";
@@ -125,10 +126,13 @@ export function falhaAoConfirmarVenda(error) {
 /**
  * A recusa do banco que deixa a venda da fila guardada no aparelho, em vez de
  * descartada: o dinheiro já foi recebido (decisão do dono, rodada 210).
+ * Rodada 313: o cliente da venda excluído enquanto ela esperava (GMK03) tem
+ * motivo próprio, para o aviso dizer por quê.
  */
 export function motivoParaGuardar(error) {
   if (error?.code === CODIGO_DESCONTO_SEM_AUTORIZACAO) return MOTIVO_DESCONTO_SEM_AUTORIZACAO;
   if (error?.code === CODIGO_CONTA_NAO_FECHA) return MOTIVO_CONTA_NAO_FECHA;
+  if (recusaPorClienteExcluido(error)) return MOTIVO_CLIENTE_EXCLUIDO;
   return null;
 }
 

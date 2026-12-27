@@ -43,7 +43,16 @@
   color: var(--gm-accent);
 }
 
-.quando__madrugada {
+/* O horário cheio continua no lugar dele, apagado e sem toque. O contorno pontilhado
+   diz o mesmo para quem não distingue o cinza. */
+.quando__opcao:disabled {
+  border-style: dashed;
+  background: transparent;
+  color: var(--gm-muted);
+  cursor: not-allowed;
+}
+
+.quando__detalhe {
   display: block;
   font-size: 11px;
   font-weight: 600;

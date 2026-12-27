@@ -2,9 +2,10 @@ import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import {
-  salvarCombo, carregarSubprodutosDoCombo, carregarProdutosDoCombo
+  salvarCombo, recusaDoCombo, carregarSubprodutosDoCombo, carregarProdutosDoCombo
 } from "@/features/cardapio/dados/combos";
-import { carregarGruposDoCombo, salvarGrupos } from "@/features/cardapio/dados/gruposEscolha";
+import { carregarGruposDoCombo } from "@/features/cardapio/dados/gruposEscolha";
+import { recusaDeAcesso } from "@/features/cardapio/regras/recusaDeAcesso";
 import EditorGruposEscolha from "../EditorGruposEscolha";
 import { LuPlus, LuX, LuMinus, LuSearch, LuLayers, LuToggleRight, LuTriangleAlert, LuPackage } from "react-icons/lu";
 import Toggle from "./Toggle";
@@ -12,7 +13,7 @@ import { CATS_NAO_VENDAVEIS, fmtBRL } from "./apoio";
 import { nomeBateComBusca } from "@/lib/busca";
 
 import { formatarReais } from "@/lib/dinheiro";
-export default function ModalCombo({ combo, products, subprodutos, onClose, onSalvo }) {
+export default function ModalCombo({ combo, products, subprodutos, onClose, onSalvo, aoRecusarAcesso }) {
   const isEdit = !!combo;
 
   const [nome,       setNome]      = useState(combo?.nome ?? "");
@@ -22,15 +23,21 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
   const [modo,       setModo]      = useState(combo?.modo ?? "combo");
   // Combo flexível: grupos de escolha (o cliente monta). Coexistem com
   // principal, produtos e subprodutos. O que "já vem junto" é a lista de
-  // outros produtos (combo_produtos), gravada com o combo numa transação só.
+  // outros produtos (combo_produtos). Combo, composição e escolhas gravam
+  // numa transação só (rodada 296).
   const [grupos,     setGrupos]    = useState([]);
   // Preço fixo opcional: substitui o total calculado. Combo só com grupos
-  // não tem o que calcular, e ali ele é obrigatório.
+  // não tem o que calcular, e ali ele é obrigatório. Na edição ele abre com o
+  // preço que está valendo, com ou sem principal: o preço de venda de um combo
+  // que já existe só muda quando a pessoa muda este campo (ajuste da rodada
+  // 296; antes, o combo com principal abria vazio e salvar só o nome gravava
+  // o calculado por cima da promoção).
   const [precoFixo,  setPrecoFixo] = useState(
-    combo && combo.item_principal_id == null && combo.preco_total != null ? String(combo.preco_total) : ""
+    combo && combo.preco_total != null ? String(combo.preco_total) : ""
   );
-  // Depois do primeiro salvar, o combo já existe: salvar de novo (quando os
-  // grupos falharam) atualiza este, não cria outro.
+  // Depois do primeiro salvar, o combo já existe: salvar de novo atualiza
+  // este, não cria outro. Só acontece com o banco ainda sem a migration
+  // 20270413, em que as escolhas vão numa segunda chamada e podem falhar.
   const [comboIdSalvo, setComboIdSalvo] = useState(combo?.id ?? null);
   const [itens,      setItens]     = useState([]); // [{ subproduto, quantidade, precoCustom, usarCustom }]
   const [salvando,   setSalvando]  = useState(false);
@@ -184,29 +191,27 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
 
   const salvar = async () => {
     if (carga !== "ok") return;
-    if (!nome.trim())  { setErro("Informe o nome do combo.");         return; }
-    if (modo === "substituir" && !principal) { setErro("Para substituir um produto, escolha o produto principal."); return; }
-    if (!principal && itens.length + itensProd.length + grupos.length === 0) {
-      setErro("Escolha o produto principal ou adicione ao combo produtos, subprodutos ou grupos de escolha.");
-      return;
-    }
-    if (precoFinal <= 0) { setErro("Informe o preço do combo."); return; }
+    const dados = { comboId: comboIdSalvo, nome, principal, modo, precoTotal: precoFinal, itens, itensProd, grupos };
+    // A mesma regra e a mesma frase do banco (salvar_combo, migration 20270413):
+    // o que a tela deixa salvar, o banco aceita.
+    const recusa = recusaDoCombo(dados);
+    if (recusa) { setErro(recusa); return; }
     setSalvando(true);
     setErro("");
     try {
-      // Combo e composição numa transação só (tarefa 1.1 do plano de
-      // refatoração): antes eram até cinco chamadas soltas, e uma queda de
-      // rede depois dos deletes deixava o combo gravado sem itens.
-      const comboId = await salvarCombo({ comboId: comboIdSalvo, nome, principal, modo, precoTotal: precoFinal, itens, itensProd });
-      const idGravado = comboId ?? comboIdSalvo;
-      setComboIdSalvo(idGravado);
-      const { error: errG } = await salvarGrupos({ comboId: idGravado, grupos });
-      if (errG) {
+      // Combo, composição e escolhas numa transação só (tarefa 1.1 do plano
+      // de refatoração e rodada 296): antes eram chamadas soltas, e uma queda
+      // de rede no meio deixava o combo gravado sem itens ou sem escolhas.
+      const { comboId, escolhasSalvas } = await salvarCombo(dados);
+      setComboIdSalvo(comboId ?? comboIdSalvo);
+      if (!escolhasSalvas) {
         setErro("O combo foi salvo, mas não deu para salvar as escolhas. Clique em salvar de novo.");
         return;
       }
       onSalvo();
     } catch (e) {
+      // Rodada 300: a recusa de acesso pede a releitura do cadastro.
+      if (recusaDeAcesso(e)) aoRecusarAcesso?.();
       setErro(e.message ?? "Erro ao salvar.");
     } finally {
       setSalvando(false);

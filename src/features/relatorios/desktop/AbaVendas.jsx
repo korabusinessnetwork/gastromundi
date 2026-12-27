@@ -11,6 +11,7 @@ import Empty from "./Empty";
 import ChipBtn from "./ChipBtn";
 import ExportBar from "./ExportBar";
 import { iconeDoMetodo, fmtData, fmtR } from "./apoio";
+import { quantidadeVendida } from "@/features/relatorios/regras/relatorio";
 import SeloOrigemVenda from "./SeloOrigemVenda";
 import BotaoReimprimirComprovante from "./BotaoReimprimirComprovante";
 import "./AbaVendas.css";
@@ -122,7 +123,7 @@ export default function AbaVendas({ tela }) {
                           <Td sz={sz} nowrap><SeloOrigemVenda venda={v} /></Td>
                           <Td sz={sz}>{v.cashier ?? "—"}</Td>
                           <Td sz={sz} right>
-                            {Array.isArray(v.items) ? v.items.reduce((s, it) => s + (it.qty ?? 1), 0) : "—"}
+                            {Array.isArray(v.items) ? quantidadeVendida(v) : "—"}
                           </Td>
                           <Td sz={sz} right>
                             <span className="relatorio-view__metodo-badge aba-vendas__metodo-badge">
@@ -163,7 +164,7 @@ export default function AbaVendas({ tela }) {
                   <div className="aba-vendas__cartoes">
                     {vendasFiltradas.map((v, i) => {
                       const itens = Array.isArray(v.items) ? v.items : [];
-                      const qtdTotal = itens.reduce((s, it) => s + (it.qty ?? 1), 0);
+                      const qtdTotal = quantidadeVendida(v);
                       return (
                         <div
                           key={v.id ?? i}

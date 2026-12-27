@@ -21,10 +21,12 @@ const pedidoPara = (minutos) => ({
   agendado_para: new Date(AGORA.getTime() + (minutos + 30) * 60000).toISOString(),
 });
 const COMECOU = { emFalta: [], jaComecou: false, error: null };
+// Quem toca vai inteiro para o registro: login, nome e cargo (reteste 3 pela tela, rodada 298).
+const CAIO = { id: 7, username: "caio", name: "Caio Caixa", role: "caixa" };
 
 function abrir(pedido) {
   const acoes = { onComecou: vi.fn(), onErro: vi.fn() };
-  render(<ComecarPreparo pedido={pedido} operador="caio" {...acoes} />);
+  render(<ComecarPreparo pedido={pedido} operador={CAIO} {...acoes} />);
   return acoes;
 }
 const tocar = (nome) => act(async () => { fireEvent.click(screen.getByRole("button", { name: nome })); });
@@ -39,7 +41,7 @@ describe("começar o preparo", () => {
   it.each([["na hora", 0], ["atrasado", -40], ["quinze minutos antes", 15]])("%s, um toque começa", async (_n, minutos) => {
     const { onComecou } = abrir(pedidoPara(minutos));
     await tocar("Começar o preparo");
-    expect(comecarPedidoAgendado).toHaveBeenCalledWith(expect.objectContaining({ id: "p1" }), { mesmoAssim: false, operador: "caio" });
+    expect(comecarPedidoAgendado).toHaveBeenCalledWith(expect.objectContaining({ id: "p1" }), { mesmoAssim: false, operador: CAIO });
     expect(onComecou).toHaveBeenCalledWith({ jaComecou: false });
   });
 
@@ -66,7 +68,7 @@ describe("começar o preparo", () => {
     expect(onErro).not.toHaveBeenCalled();
 
     await tocar("Começar mesmo assim");
-    expect(comecarPedidoAgendado).toHaveBeenLastCalledWith(expect.anything(), { mesmoAssim: true, operador: "caio" });
+    expect(comecarPedidoAgendado).toHaveBeenLastCalledWith(expect.anything(), { mesmoAssim: true, operador: CAIO });
     expect(onComecou).toHaveBeenCalledTimes(1);
   });
 

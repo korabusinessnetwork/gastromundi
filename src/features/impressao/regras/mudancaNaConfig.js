@@ -165,7 +165,7 @@ const parteDe = (campo, config, depois) => {
  * @param {object} agora - a configuração do banco, normalizada (`mesclarConfigImpressao`)
  * @param {object} antes - a que a tela carregou, normalizada
  * @param {object} depois - só os campos mudados: `pontosImpressao`, `roteamento`, `layoutComanda`,
- *   `imprimirAoLancar`, `imprimirContaNoCheckout` ou parte de `perfilImpressora`
+ *   `imprimirAoLancar`, `imprimirContaNoCheckout`, `pixNaConta` ou parte de `perfilImpressora`
  * @param {object[]} [tentativas] - os `depois` que ESTA tela já mandou e não soube se chegaram. Se é
  *   isso que está no banco, ninguém mais mexeu: vale o que está na tela
  * @returns {{campos: object, conflitos: string[]}} `campos` é o que gravar por cima do que está no

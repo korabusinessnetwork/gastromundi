@@ -24,6 +24,11 @@
  * (registrar_venda_delivery roda na transição para 'entregue'). Pedido em
  * rota é promessa, e dinheiro é conservador.
  *
+ * E só o entregue cuja venda NÃO foi cancelada no caixa (rodada 291, QA g3):
+ * o pedido continua entregue (a entrega aconteceu), mas a venda desfeita
+ * não é dinheiro que entrou. Ela sai do vendido, do ticket, das taxas, das
+ * formas de pagamento e do dinheiro em mãos, e aparece à parte.
+ *
  * Tudo aqui é função pura — testada em fechamentoDelivery.test.js.
  */
 
@@ -56,22 +61,68 @@ export function pedidosNoPeriodo(pedidos, inicio, fim) {
 }
 
 /**
+ * Separa o pedido entregue cuja venda foi cancelada no caixa (rodada 291, QA
+ * g3). O pedido continua entregue, porque a entrega aconteceu, mas a venda
+ * desfeita não é dinheiro que entrou: ele sai de todas as contas e volta à
+ * parte, com o número, o valor da venda e o motivo.
+ *
+ * É a regra do Fechamento do delivery e da aba Delivery do Relatório (rodada
+ * 298, que reaproveita esta função em vez de repetir o cruzamento).
+ *
+ * @param {Array<object>} pedidos
+ * @param {Array<object>} [vendasCanceladas] - linhas de
+ *   listarVendasCanceladasDoDelivery: `delivery_pedido_id`, `total` e
+ *   `motivo_cancelamento`
+ * @returns {{
+ *   valendo: Array<object>,
+ *   comVendaCancelada: Array<{pedidoId: string, numero: string|null, total: number, motivo: string|null}>
+ * }} `valendo` é a lista sem o entregue de venda cancelada, na mesma ordem
+ */
+export function separarVendaCancelada(pedidos, vendasCanceladas = []) {
+  const lista = Array.isArray(pedidos) ? pedidos : [];
+  const canceladaPorPedido = new Map();
+  for (const v of Array.isArray(vendasCanceladas) ? vendasCanceladas : []) {
+    if (v?.delivery_pedido_id != null) canceladaPorPedido.set(String(v.delivery_pedido_id), v);
+  }
+  const desfeito = (p) => p?.status === ENTREGUE && canceladaPorPedido.has(String(p?.id));
+  const valendo = lista.filter((p) => !desfeito(p));
+  const comVendaCancelada = lista.filter(desfeito).map((p) => {
+    const v = canceladaPorPedido.get(String(p.id));
+    return {
+      pedidoId: p.id,
+      numero: p.numero ?? null,
+      // O valor da venda, que é o que saiu do caixa; sem ele, o do pedido.
+      total: v?.total != null && Number.isFinite(Number(v.total)) ? Number(v.total) : num(p.total),
+      motivo: v?.motivo_cancelamento ?? null,
+    };
+  });
+  return { valendo, comVendaCancelada };
+}
+
+/**
  * O fechamento do período.
  *
  * `porForma` só conta ENTREGUE — é o que virou dinheiro. `emRota` fica à
  * parte porque ainda não é receita: mostrar junto inflaria o dia.
  *
  * @param {Array<object>} pedidos - já recortados pelo período
+ * @param {Array<object>} [vendasCanceladas] - as vendas do delivery canceladas
+ *   no caixa (listarVendasCanceladasDoDelivery): o id do pedido em
+ *   `delivery_pedido_id`, o `total` e o `motivo_cancelamento`. Só leitura: a
+ *   venda do delivery nasce pelo servidor (deliverySegurancaPedidoSqlGuard).
  * @returns {{
  *   entregues: number, cancelados: number, emRota: number,
  *   vendido: number, taxas: number, ticket: number,
  *   porForma: Array<{forma: string, pedidos: number, total: number}>,
- *   dinheiroEmMaos: number, valorEmRota: number
+ *   dinheiroEmMaos: number, valorEmRota: number,
+ *   vendasCanceladas: Array<{pedidoId: string, numero: string|null, total: number, motivo: string|null}>,
+ *   valorVendasCanceladas: number
  * }}
  */
-export function fecharDelivery(pedidos) {
+export function fecharDelivery(pedidos, vendasCanceladas = []) {
   const lista = Array.isArray(pedidos) ? pedidos : [];
-  const entregues = lista.filter((p) => p?.status === ENTREGUE);
+  const { valendo, comVendaCancelada } = separarVendaCancelada(lista, vendasCanceladas);
+  const entregues = valendo.filter((p) => p?.status === ENTREGUE);
   const cancelados = lista.filter((p) => p?.status === CANCELADO);
   const emRota = lista.filter((p) => p?.status !== ENTREGUE && p?.status !== CANCELADO);
 
@@ -115,6 +166,9 @@ export function fecharDelivery(pedidos) {
       .reduce((s, p) => s + num(p.total), 0),
     // Ainda na rua: nem receita nem dinheiro em lugar nenhum.
     valorEmRota: emRota.reduce((s, p) => s + num(p.total), 0),
+    // Entregue, mas a venda foi cancelada no caixa: fora das contas acima.
+    vendasCanceladas: comVendaCancelada,
+    valorVendasCanceladas: comVendaCancelada.reduce((s, v) => s + v.total, 0),
   };
 }
 

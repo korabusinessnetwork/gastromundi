@@ -1,0 +1,56 @@
+/* A barra do pedido na página da mesa (rodada 320). A altura acompanha a dos dois botões:
+   com pouca altura ou a busca em foco, encolhe com eles. */
+.barra-pedido {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--mesa-botao);
+  padding: 4px 16px;
+  border: 2px solid var(--gm-accent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--gm-accent) 10%, var(--gm-card));
+  color: var(--gm-text);
+  font: inherit;
+  font-size: var(--mesa-botao-letra);
+  line-height: 1.2;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.barra-pedido--cheia {
+  background: var(--gm-accent);
+  color: #fff;
+}
+
+.barra-pedido svg {
+  flex: none;
+  width: var(--mesa-botao-icone);
+  height: var(--mesa-botao-icone);
+}
+
+.barra-pedido__textos {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+/* Some na tela baixa, como o detalhe dos avisos: o pedido de antes está na folha. */
+.barra-pedido__situacao {
+  display: var(--mesa-detalhe);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.barra-pedido__total {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.barra-pedido:focus-visible {
+  outline: 3px solid var(--gm-accent);
+  outline-offset: 2px;
+}

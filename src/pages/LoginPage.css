@@ -122,13 +122,17 @@
   box-shadow: 0 0 0 3px var(--gm-alow);
 }
 .login-page__input:disabled { opacity: 0.6; cursor: not-allowed; }
-.login-page__input--senha { padding-right: 44px; }
+/* Reserva a largura do olho (44px) e a folga dele até a borda (4px). */
+.login-page__input--senha { padding-right: 52px; }
 
 .login-page__senha-wrap { position: relative; }
 
+/* Rodada 297 (g22): alvo de toque de 44 x 44 px, o mínimo do design system em
+   interface de toque (docs/02_DESIGN_SYSTEM/ESPACAMENTOS.md). O ícone continua
+   com 18px, no meio da área. */
 .login-page__olho {
   position: absolute;
-  right: 12px;
+  right: 4px;
   top: 50%;
   transform: translateY(-50%);
   background: none;
@@ -137,7 +141,10 @@
   cursor: pointer;
   display: flex;
   align-items: center;
-  padding: 4px;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
   border-radius: 8px;
   transition: color 0.15s, background 0.15s;
 }

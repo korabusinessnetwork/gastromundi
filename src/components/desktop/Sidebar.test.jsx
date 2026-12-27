@@ -9,6 +9,7 @@ vi.mock("@/context/AppContext", async () => {
 });
 
 vi.mock("@/features/sessao/dados/adminAuth", () => ({
+  verificarSenhaDoRelatorio: vi.fn(() => Promise.resolve({ ok: false, semPermissao: false, erro: null })),
   verificarSenhaUsuario: vi.fn(() => Promise.resolve({ ok: false, erro: null })),
   verificarSenhaAdmin:   vi.fn(() => Promise.resolve({ ok: false, erro: null })),
 }));
@@ -18,7 +19,7 @@ vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
 import { Routes, Route, MemoryRouter } from "react-router-dom";
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
 import { useSidebar } from "@/app/hooks/useSidebar";
-import { verificarSenhaUsuario } from "@/features/sessao/dados/adminAuth";
+import { verificarSenhaDoRelatorio, verificarSenhaUsuario } from "@/features/sessao/dados/adminAuth";
 import { logAction } from "@/features/auditoria/dados/logger";
 import RotaDoRelatorio from "@/routes/RotaDoRelatorio";
 import { liberarRelatorio, relatorioLiberadoPara, encerrarLiberacaoDoRelatorio } from "@/routes/liberacaoDoRelatorio";
@@ -100,6 +101,21 @@ describe("Sidebar, cancelar venda fechada", () => {
     await user.click(botoes[botoes.length - 1]);
   }
 
+  // Integração da rodada 295: o cancelamento devolve ao estoque só o que a
+  // venda tirou dele, e a janela não promete mais que "os produtos voltam".
+  // Revisão da integração: "o que ela tirou do estoque volta" prometia também o
+  // subproduto do combo, que o cancelamento não devolve (a regra da 295).
+  it("a janela de confirmar diz que voltam ao estoque os produtos que a venda tirou dele, e que o subproduto do combo não volta", async () => {
+    const user = userEvent.setup();
+    setup({ sales: [VENDA], cancelarVendaFechada: vi.fn(() => Promise.resolve({ error: null })) });
+    await user.click(screen.getByText("Comandas fechadas"));
+    await user.click(screen.getByText("Comanda 12"));
+    await user.click(screen.getByRole("button", { name: /Cancelar venda/ }));
+    expect(screen.getByText(/os produtos que ela tirou do estoque voltam para ele; o subproduto do combo não volta sozinho\./)).toBeInTheDocument();
+    expect(screen.queryByText(/o que ela tirou do estoque volta para ele/)).toBeNull();
+    expect(screen.queryByText(/os produtos voltam ao estoque/)).toBeNull();
+  });
+
   // TD035 (rodada 205): a senha vai junto e é conferida no banco, no mesmo
   // passo do cancelamento. A tela não confere mais a senha sozinha antes.
   it("manda o motivo e a senha para o cancelamento, sem conferir a senha à parte", async () => {
@@ -145,14 +161,43 @@ describe("Sidebar, cancelar venda fechada", () => {
     expect(screen.queryByRole("dialog", { name: "Venda cancelada" })).toBeNull();
   });
 
-  it("sem pendência nenhuma, a janela fecha sozinha", async () => {
+  // Rodada 293 (g23, QA de 24/12/2026): sem pendência, a janela só voltava à
+  // lista, sem aviso nenhum, e quem cancelou não sabia se tinha dado certo. A
+  // janela "Venda cancelada" diz que deu, e o Entendi volta para a lista.
+  it("sem pendência nenhuma, a janela diz Venda cancelada e o Entendi volta para a lista", async () => {
     const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null, notaAutorizada: false, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [] } }));
     const user = userEvent.setup();
     setup({ sales: [VENDA], cancelarVendaFechada });
 
     await abrirCancelamento(user);
 
+    const janela = await screen.findByRole("dialog", { name: "Venda cancelada" });
+    expect(janela).toHaveTextContent("Comanda 12, R$ 6,00. A venda saiu do saldo do dia, dos relatórios e do financeiro.");
+    expect(janela.querySelector("[role='alert']")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Entendi" }));
     expect(screen.queryByRole("dialog", { name: "Venda cancelada" })).toBeNull();
+    expect(screen.queryByPlaceholderText("Senha")).toBeNull();
+    expect(screen.getByText("Comandas Fechadas")).toBeInTheDocument();
+  });
+
+  // A venda do delivery leva o número do pedido como comanda (registrar_venda_delivery).
+  it("a venda do delivery também termina com Venda cancelada, com o nome que a lista mostra", async () => {
+    const DO_DELIVERY = { ...VENDA, id: "v-del", comanda: "261224-011", total: 49 };
+    const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null, notaAutorizada: false, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [] } }));
+    const user = userEvent.setup();
+    setup({ sales: [DO_DELIVERY], cancelarVendaFechada });
+
+    await user.click(screen.getByText("Comandas fechadas"));
+    await user.click(screen.getByText("261224-011"));
+    await user.click(screen.getByRole("button", { name: /Cancelar venda/ }));
+    await user.type(screen.getByPlaceholderText("Ex: cobrança duplicada, pagamento não confirmado..."), "cliente desistiu");
+    await user.type(screen.getByPlaceholderText("Senha"), "1234");
+    const botoes = screen.getAllByRole("button", { name: /Cancelar venda/ });
+    await user.click(botoes[botoes.length - 1]);
+
+    expect(cancelarVendaFechada).toHaveBeenCalledWith("v-del", "cliente desistiu", "1234");
+    expect(await screen.findByRole("dialog", { name: "Venda cancelada" }))
+      .toHaveTextContent("261224-011, R$ 49,00. A venda saiu do saldo do dia, dos relatórios e do financeiro.");
   });
 
   it.each([
@@ -303,13 +348,13 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
 
   it("com a senha certa de um gerente, o Caixa entra no Relatório (o defeito)", async () => {
     encerrarLiberacaoDoRelatorio();
-    verificarSenhaUsuario.mockResolvedValueOnce({ ok: true, erro: null });
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: true, semPermissao: false, erro: null });
     const user = userEvent.setup();
     montarComRotas();
 
     await digitarSenha(user);
 
-    expect(verificarSenhaUsuario).toHaveBeenCalledWith("gil", "senha-do-gil");
+    expect(verificarSenhaDoRelatorio).toHaveBeenCalledWith("gil", "senha-do-gil");
     expect(await screen.findByText("Tela do Relatório")).toBeInTheDocument();
     expect(screen.queryByText("Acesso Restrito")).toBeNull();
     expect(logAction).toHaveBeenCalledWith("caixa1", "relatorio:liberado", expect.objectContaining({ autorizado_por: "gil" }));
@@ -317,7 +362,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
 
   it("com a senha errada, nada é liberado e a janela diz por quê", async () => {
     encerrarLiberacaoDoRelatorio();
-    verificarSenhaUsuario.mockResolvedValueOnce({ ok: false, erro: null });
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: false, semPermissao: false, erro: null });
     const user = userEvent.setup();
     montarComRotas();
 
@@ -334,7 +379,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
   // ao Usuário; e cancelar não deixa a senha do gerente na memória da tela.
   it("depois da senha errada, o Enter com os campos vazios não confere de novo e o foco volta ao Usuário", async () => {
     encerrarLiberacaoDoRelatorio();
-    verificarSenhaUsuario.mockResolvedValueOnce({ ok: false, erro: null });
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: false, semPermissao: false, erro: null });
     const user = userEvent.setup();
     montarComRotas();
 
@@ -345,7 +390,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
     expect(screen.getByPlaceholderText("nome de usuário")).toHaveFocus();
 
     await user.type(screen.getByPlaceholderText("••••••••"), "{Enter}");
-    expect(verificarSenhaUsuario).toHaveBeenCalledTimes(1);
+    expect(verificarSenhaDoRelatorio).toHaveBeenCalledTimes(1);
   });
 
   it("cancelar a janela apaga o usuário e a senha digitados", async () => {
@@ -368,7 +413,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
   it("a senha de novo com o Relatório já aberto não deixa uma liberação sobrando para a próxima visita", async () => {
     encerrarLiberacaoDoRelatorio();
     liberarRelatorio(CAIXA.id);
-    verificarSenhaUsuario.mockResolvedValueOnce({ ok: true, erro: null });
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: true, semPermissao: false, erro: null });
     const user = userEvent.setup();
     montarComRotas("/app/relatorio");
     expect(screen.getByText("Tela do Relatório")).toBeInTheDocument();
@@ -387,7 +432,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
     encerrarLiberacaoDoRelatorio();
     const GIL = { id: 7, name: "Gil Gerente", username: "gil", role: "gerente", permissions: { pdv: true, relatorio: false } };
     // O banco confere a senha do Gil: ele é gerente ativo da loja.
-    verificarSenhaUsuario.mockImplementation(() => Promise.resolve({ ok: true, erro: null }));
+    verificarSenhaDoRelatorio.mockImplementation(() => Promise.resolve({ ok: true, semPermissao: false, erro: null }));
     try {
       const user = userEvent.setup();
       montarComRotas("/app/pdv", GIL);
@@ -400,22 +445,81 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
       expect(relatorioLiberadoPara(GIL.id)).toBe(false);
       expect(logAction).not.toHaveBeenCalled();
     } finally {
-      verificarSenhaUsuario.mockImplementation(() => Promise.resolve({ ok: false, erro: null }));
+      verificarSenhaDoRelatorio.mockImplementation(() => Promise.resolve({ ok: false, semPermissao: false, erro: null }));
     }
   });
 
-  it("a janela diz quem digita a senha e que a liberação vale só nesta visita", async () => {
+  // Rodada 312 (decisão do dono, 2026-12-26): quem libera tem a permissão
+  // Relatórios, e a janela diz isso antes de alguém digitar.
+  it("a janela diz que quem digita a senha tem a permissão Relatórios, e que a liberação vale só nesta visita", async () => {
     const user = userEvent.setup();
     montarComRotas();
     await user.click(screen.getByRole("button", { name: /Relat/ }));
-    expect(screen.getByText("Um gerente ou administrador digita o usuário e a senha dele. O Relatório fica liberado até você sair dele.")).toBeInTheDocument();
+    expect(screen.getByText("Um gerente ou administrador com a permissão Relatórios digita o usuário e a senha dele. O Relatório fica liberado até você sair dele.")).toBeInTheDocument();
+  });
+
+  // Rodada 312: a senha certa de um gerente sem a permissão Relatórios (desligada
+  // no cargo ou só no cadastro dele) não libera mais. O banco responde que falta a
+  // permissão, e a janela diz isso em vez de "senha incorreta", que mandaria a
+  // pessoa digitar de novo a senha certa.
+  const SEM_PERMISSAO = "Esta pessoa não tem a permissão Relatórios. Peça a quem tem, ou ao administrador.";
+
+  it("com a senha certa de quem não tem a permissão Relatórios, nada é liberado e a janela diz por quê", async () => {
+    encerrarLiberacaoDoRelatorio();
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: false, semPermissao: true, erro: null });
+    const user = userEvent.setup();
+    montarComRotas();
+
+    await digitarSenha(user);
+
+    expect(verificarSenhaDoRelatorio).toHaveBeenCalledWith("gil", "senha-do-gil");
+    expect(await screen.findByText(SEM_PERMISSAO)).toBeInTheDocument();
+    expect(screen.queryByText("Usuário, senha ou permissão incorretos.")).toBeNull();
+    expect(relatorioLiberadoPara(CAIXA.id)).toBe(false);
+    expect(screen.getByText("Tela da Frente de Caixa")).toBeInTheDocument();
+    expect(screen.queryByText("Tela do Relatório")).toBeNull();
+    expect(logAction).not.toHaveBeenCalled();
+    // Os campos esvaziam, como na senha errada, e o foco volta ao Usuário para
+    // a próxima pessoa digitar.
+    expect(screen.getByPlaceholderText("nome de usuário")).toHaveValue("");
+    expect(screen.getByPlaceholderText("••••••••")).toHaveValue("");
+    expect(screen.getByPlaceholderText("nome de usuário")).toHaveFocus();
+  });
+
+  it("a recusa por permissão não esconde o aviso de muitas tentativas nem o de sem internet", async () => {
+    encerrarLiberacaoDoRelatorio();
+    const aviso = "Muitas tentativas de senha. Aguarde um minuto e tente novamente.";
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: false, semPermissao: false, erro: aviso });
+    const user = userEvent.setup();
+    montarComRotas();
+
+    await digitarSenha(user);
+
+    expect(await screen.findByText(aviso)).toBeInTheDocument();
+    expect(screen.queryByText(SEM_PERMISSAO)).toBeNull();
+    expect(relatorioLiberadoPara(CAIXA.id)).toBe(false);
+  });
+
+  it("o cadeado não usa mais a conferência que aceita qualquer gerente ativo", async () => {
+    encerrarLiberacaoDoRelatorio();
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: true, semPermissao: false, erro: null });
+    const user = userEvent.setup();
+    montarComRotas();
+
+    await digitarSenha(user);
+
+    expect(await screen.findByText("Tela do Relatório")).toBeInTheDocument();
+    expect(verificarSenhaUsuario).not.toHaveBeenCalled();
+    encerrarLiberacaoDoRelatorio();
   });
 
   // Ajuste 2 da revisão da rodada 280 (segurança A-03): a recusa da senha
   // própria servia só ao Gerente ("Peça a outro gerente"), e quem mais usa o
   // cadeado é o Caixa. A frase serve aos dois cargos, e a janela já diz ao
-  // Gerente, antes de ele digitar, que a senha é de outro gerente.
-  const SENHA_PROPRIA = "Este é o seu usuário. Um gerente ou o administrador digita o usuário e a senha dele.";
+  // Gerente, antes de ele digitar, que a senha é de outro gerente. Integração da
+  // rodada 312 (segurança A-01): a frase também diz que quem digita tem a
+  // permissão Relatórios, como o subtítulo da janela.
+  const SENHA_PROPRIA = "Este é o seu usuário. Um gerente ou o administrador com a permissão Relatórios digita o usuário e a senha dele.";
 
   it("o Caixa que digita o próprio usuário lê uma frase que serve a ele, e a senha nem vai ao banco", async () => {
     encerrarLiberacaoDoRelatorio();
@@ -429,18 +533,18 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
 
     expect(await screen.findByText(SENHA_PROPRIA)).toBeInTheDocument();
     expect(screen.queryByText(/outro gerente/)).toBeNull();
-    expect(verificarSenhaUsuario).not.toHaveBeenCalled();
+    expect(verificarSenhaDoRelatorio).not.toHaveBeenCalled();
     expect(relatorioLiberadoPara(CAIXA.id)).toBe(false);
     // A senha digitada era a da própria pessoa: não fica no campo.
     expect(screen.getByPlaceholderText("nome de usuário")).toHaveValue("");
     expect(screen.getByPlaceholderText("••••••••")).toHaveValue("");
   });
 
-  it("para quem é da gerência, a janela diz que a senha é de outro gerente ou do administrador", async () => {
+  it("para quem é da gerência, a janela diz que a senha é de outro gerente ou do administrador, com a permissão Relatórios", async () => {
     const user = userEvent.setup();
     montarComRotas("/app/pdv", { id: 7, name: "Gil Gerente", username: "gil", role: "gerente", permissions: { pdv: true, relatorio: false } });
     await user.click(screen.getByRole("button", { name: /Relat/ }));
-    expect(screen.getByText("Outro gerente ou o administrador digita o usuário e a senha dele. O Relatório fica liberado até você sair dele.")).toBeInTheDocument();
+    expect(screen.getByText("Outro gerente ou o administrador, com a permissão Relatórios, digita o usuário e a senha dele. O Relatório fica liberado até você sair dele.")).toBeInTheDocument();
   });
 
   // Ajuste 2 da revisão da rodada 280 (segurança B-1 e A-01): o par usuário e
@@ -468,7 +572,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
 
   it("com a senha errada, o usuário e a senha somem dos campos", async () => {
     encerrarLiberacaoDoRelatorio();
-    verificarSenhaUsuario.mockResolvedValueOnce({ ok: false, erro: null });
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: false, semPermissao: false, erro: null });
     const user = userEvent.setup();
     montarComRotas();
 
@@ -483,7 +587,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
   // do gancho mostra se a senha do gerente ficou guardada na memória da tela.
   it("com a senha certa, o usuário e a senha também saem do estado da tela", async () => {
     encerrarLiberacaoDoRelatorio();
-    verificarSenhaUsuario.mockResolvedValueOnce({ ok: true, erro: null });
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: true, semPermissao: false, erro: null });
     setAppMock({ currentUser: CAIXA, pending: [], sales: [], users: [], moduloHabilitado: () => true });
     const { result } = renderHook(() => useSidebar({}), {
       wrapper: ({ children }) => <MemoryRouter initialEntries={["/app/pdv"]}>{children}</MemoryRouter>,
@@ -492,7 +596,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
     act(() => { result.current.setAuthUser("gil"); result.current.setAuthPass("senha-do-gil"); });
     await act(() => result.current.handleAuthRelatorio());
 
-    expect(verificarSenhaUsuario).toHaveBeenCalledWith("gil", "senha-do-gil");
+    expect(verificarSenhaDoRelatorio).toHaveBeenCalledWith("gil", "senha-do-gil");
     expect(relatorioLiberadoPara(CAIXA.id)).toBe(true);
     expect(result.current.authUser).toBe("");
     expect(result.current.authPass).toBe("");
@@ -516,7 +620,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
 
   it("se o plano perde Relatórios com a janela aberta, a senha não é conferida e nada é liberado nem anotado", async () => {
     encerrarLiberacaoDoRelatorio();
-    verificarSenhaUsuario.mockResolvedValueOnce({ ok: true, erro: null });
+    verificarSenhaDoRelatorio.mockResolvedValueOnce({ ok: true, semPermissao: false, erro: null });
     let relatoriosNoPlano = true;
     const user = userEvent.setup();
     setAppMock({ currentUser: CAIXA, pending: [], sales: [], users: [], moduloHabilitado: (m) => m !== "relatorios" || relatoriosNoPlano });
@@ -528,7 +632,7 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
     await user.type(screen.getByPlaceholderText("••••••••"), "senha-do-gil");
     await user.click(screen.getByRole("button", { name: "Acessar Relatório" }));
 
-    expect(verificarSenhaUsuario).not.toHaveBeenCalled();
+    expect(verificarSenhaDoRelatorio).not.toHaveBeenCalled();
     expect(relatorioLiberadoPara(CAIXA.id)).toBe(false);
     expect(logAction).not.toHaveBeenCalled();
     expect(screen.queryByText("Acesso Restrito")).toBeNull();
@@ -602,5 +706,34 @@ describe("Sidebar, a Gestão aparece para quem tem uma seção dela", () => {
   it("o Caixa de fábrica não vê a Gestão", () => {
     montarComo("caixa", { pdv: true, clientes: true, relatorio: false, financeiro: false, configuracoes: false });
     expect(screen.queryByRole("link", { name: /Gestão/ })).toBeNull();
+  });
+});
+
+// Integração da rodada 291 (g4): o Delivery do menu pedia a permissão de
+// produtos, e o caixa de fábrica, que a regra única do delivery deixa ver os
+// pedidos, não achava a tela no menu (a rota o deixava entrar). O item segue a
+// regra única: quem abre a tela do Delivery vê o item; fora do plano, ele
+// aparece bloqueado, como os outros módulos.
+describe("Sidebar, o Delivery segue a regra única do delivery (integração da rodada 291)", () => {
+  function montarComo(role, permissions, extra = {}) {
+    setAppMock({ currentUser: { id: 9, name: "Pessoa", username: "pessoa", role, permissions }, pending: [], sales: [], users: [], moduloHabilitado: () => true, ...extra });
+    return renderWithProviders(<Sidebar caixaAberto={true} onFechamento={vi.fn()} onAbertura={vi.fn()} onLogout={vi.fn()} />);
+  }
+
+  it("o Caixa de fábrica, sem a permissão de produtos, vê o Delivery no menu", () => {
+    montarComo("caixa", { pdv: true, clientes: true, produtos: false });
+    expect(screen.getByRole("link", { name: /Delivery/ })).toHaveAttribute("href", "/app/delivery");
+  });
+
+  it("o Garçom, que não vê os pedidos nem configura o delivery, não vê o item", () => {
+    montarComo("garcom", { palm: true, pdv: true, produtos: false });
+    expect(screen.queryByRole("link", { name: /Delivery/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Delivery/ })).toBeNull();
+  });
+
+  it("sem o Delivery no plano, o Caixa vê o item bloqueado, e não escondido", () => {
+    montarComo("caixa", { pdv: true, produtos: false }, { moduloHabilitado: (m) => m !== "delivery" });
+    expect(screen.queryByRole("link", { name: /Delivery/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Delivery/ })).toBeInTheDocument();
   });
 });

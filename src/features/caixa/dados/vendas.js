@@ -170,6 +170,18 @@ export function cancelarVendaNoBanco(vendaId, { motivo, senha }) {
 }
 
 /**
+ * Rodada 295 (migration 20270412): cancela a venda como a cancelarVendaNoBanco
+ * e, na mesma transação, devolve ao estoque só o que as baixas da própria venda
+ * de fato tiraram do saldo, uma vez só. A resposta é a da cancelar_venda_fechada
+ * mais `estoque`: `{ baixas_da_venda, devolvido, nao_saiu, a_conferir,
+ * ja_devolvido, sem_baixa }`, ou `{ falhou: true }` quando a devolução falhou e
+ * a venda ficou cancelada assim mesmo. Banco sem a 20270412: PGRST202.
+ */
+export function cancelarVendaDevolvendoEstoqueNoBanco(vendaId, { motivo, senha }) {
+  return supabase.rpc("cancelar_venda_devolvendo_estoque", { p_venda_id: vendaId, p_motivo: motivo, p_senha: senha });
+}
+
+/**
  * Tempo real das vendas entre caixas. Desde a rodada 0.3 escuta `vendas`, que
  * é onde a venda é gravada (`sales` não recebe mais escrita). O aviso traz só
  * o cabeçalho: quem ouve busca a venda inteira com `buscarVendaCompleta`.

@@ -674,6 +674,10 @@ describe("CheckoutEntrega — retirar no local", () => {
     // era essa confusão que fazia o campo de CEP parecer quebrado.
     expect(screen.getByText(/ainda não configurou as áreas de entrega/)).toBeInTheDocument();
     expect(screen.queryByText(/fora da nossa área de entrega/)).toBeNull();
+    // Rodada 292 (g26 do QA): a frase vinha com um espaço antes da vírgula.
+    expect(screen.getByText(/ainda não configurou as áreas de entrega/).textContent).toBe(
+      "Este estabelecimento ainda não configurou as áreas de entrega, por enquanto dá para retirar no local."
+    );
 
     // E o beco tem saída: o próprio aviso leva ao caminho que funciona.
     fireEvent.click(screen.getByRole("button", { name: "Retirar no local" }));
@@ -694,6 +698,9 @@ describe("CheckoutEntrega — retirar no local", () => {
     await assentar();
 
     expect(screen.getByText(/Fale com ele para combinar a entrega/)).toBeInTheDocument();
+    expect(screen.getByText(/ainda não configurou as áreas de entrega/).textContent).toBe(
+      "Este estabelecimento ainda não configurou as áreas de entrega. Fale com ele para combinar a entrega."
+    );
     expect(avancar()).toBeDisabled();
   });
 });

@@ -22,6 +22,7 @@ import DashboardPage from "@/pages/desktop/DashboardPage";
 import MODULOS from "@/constants/modulos";
 import { PERMISSOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
 import ProvedorPedidosDelivery from "@/app/ProvedorPedidosDelivery";
+import RotaDoDelivery from "@/features/delivery/desktop/RotaDoDelivery";
 
 /**
  * Uma tela do computador dentro de `/app`: exige a permissão do papel (ou uma de
@@ -77,7 +78,9 @@ export const rotasEstabelecimento = [
       telaDoApp("dashboard", DashboardPage, "relatorio", MODULOS.RELATORIOS, "Painel"),
       telaDoApp("pdv", PDVPage, "pdv"),
       telaDoApp("produtos", ProdutosPage, "produtos", MODULOS.CARDAPIO, "Cadastro de Produtos"),
-      telaDoApp("delivery", DeliveryPage, "produtos", MODULOS.DELIVERY, "Delivery"),
+      // Rodada 291: o Delivery abre pela regra do delivery (o caixa entra pela
+      // aba Pedidos; a configuração segue com a permissão de produtos).
+      telaDoApp("delivery", DeliveryPage, "produtos", MODULOS.DELIVERY, "Delivery", RotaDoDelivery),
       telaDoApp("relatorio", RelatorioPage, "relatorio", MODULOS.RELATORIOS, "Relatórios", RotaDoRelatorio),
       telaDoApp("configuracoes", ConfiguracoesPage, "configuracoes"),
       telaDoApp("estoque", EstoquePage, "estoque", MODULOS.ESTOQUE, "Estoque"),

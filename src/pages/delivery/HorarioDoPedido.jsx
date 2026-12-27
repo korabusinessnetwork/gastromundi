@@ -19,8 +19,10 @@ import "./HorarioDoPedido.css";
  * @param {boolean} props.aberto a loja está aberta agora
  * @param {boolean} props.temHorarios a loja oferece horário para marcar agora
  * @param {boolean} [props.acabouDeAbrir] ele chegou com a loja fechada, e ela abriu
+ * @param {boolean} [props.lotou] o horário escolhido encheu (rodada 321)
+ * @param {string} [props.abre] "Abre hoje às 18:00", para quando tudo lotou
  */
-export default function HorarioDoPedido({ situacao, marcado, hoje, aberto, temHorarios, acabouDeAbrir = false, onEscolher, onParaAgora }) {
+export default function HorarioDoPedido({ situacao, marcado, hoje, aberto, temHorarios, acabouDeAbrir = false, lotou = false, abre = "", onEscolher, onParaAgora }) {
   if (situacao === "agora") {
     return acabouDeAbrir ? (
       <div className="vitrine__aviso" role="status">
@@ -48,10 +50,12 @@ export default function HorarioDoPedido({ situacao, marcado, hoje, aberto, temHo
     return (
       <div className="vitrine__aviso vitrine__aviso--erro" role="alert">
         <span>
-          O horário que você escolheu, {texto}, não está mais disponível.{" "}
+          O horário que você escolheu, {texto}, {lotou ? "acabou de lotar. Sua sacola continua como estava." : "não está mais disponível."}{" "}
           {aberto
             ? "O estabelecimento está aberto agora."
-            : !temHorarios && "O estabelecimento está fechado e não está aceitando pedido agendado agora."}
+            : !temHorarios && (lotou
+              ? `Não há outro horário para agendar agora.${abre && ` ${abre}.`}`
+              : "O estabelecimento está fechado e não está aceitando pedido agendado agora.")}
         </span>
         {aberto && paraAgora}
       </div>

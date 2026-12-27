@@ -13,6 +13,11 @@ import SeletorSubgrupo from "./SeletorSubgrupo";
 import SeletorProdutosMulti from "./SeletorProdutosMulti";
 import { explicarEscolhas } from "@/features/delivery/regras/escolhasDoGrupo";
 
+// O que o campo travado diz ao passar o mouse para quem não é da gerência, que
+// abre o grupo só para conferir (reteste 3 pela tela da rodada 298).
+const SO_GERENCIA_CAMPO = "Só a gerência muda este campo.";
+const SO_GERENCIA_ESCOLHA = "Só a gerência muda esta escolha.";
+
 // Menu de edição LIMPO de um grupo. Abre a partir de um card da grade
 // (GrupoCardMini). Header com "voltar" + nome; corpo com regras (mín/máx),
 // itens do grupo e a busca multi-seleção de "aparece nestes produtos".
@@ -286,6 +291,7 @@ export default function GrupoEditor({ isAdmin, grupo, biblioteca = [], products,
           value={nome}
           onChange={(e) => setNome(e.target.value)}
           disabled={!isAdmin}
+          title={isAdmin ? undefined : SO_GERENCIA_CAMPO}
           maxLength={60}
         />
         {/* Obrigatório × Opcional — o cliente é obrigado a marcar este grupo?
@@ -308,6 +314,7 @@ export default function GrupoEditor({ isAdmin, grupo, biblioteca = [], products,
                 type="button"
                 aria-pressed={ativo}
                 disabled={!isAdmin}
+                title={isAdmin ? undefined : SO_GERENCIA_ESCOLHA}
                 onClick={() => isAdmin && setMin(opt.obrig ? String(Math.max(1, Number(min) || 0)) : "0")}
                 className={`delivery-view__editor-toggle${ativo ? " delivery-view__editor-toggle--ativo" : ""}`}
               >
@@ -328,7 +335,7 @@ export default function GrupoEditor({ isAdmin, grupo, biblioteca = [], products,
             value={max}
             onChange={(e) => setMax(e.target.value)}
             disabled={!isAdmin}
-            title="0 = sem limite"
+            title={isAdmin ? "0 = sem limite" : SO_GERENCIA_CAMPO}
           />
         </label>
         {isAdmin && (

@@ -12,8 +12,9 @@ import "./NovoEstabelecimentoModal.css";
 import "./AddonsModal.css";
 
 /**
- * Liga e desliga os add-ons pagos (NF-e, TEF) de um estabelecimento —
- * Console da plataforma, F022 (decisões 019, 021 e 027).
+ * Liga e desliga os add-ons (NFC-e, TEF) de um estabelecimento —
+ * Console da plataforma, F022 (decisões 019, 021 e 027). Desde a decisão 040 a
+ * NFC-e faz parte do pacote, sem custo extra; o topo do modal diz isso (rodada 300).
  *
  * Por que é intuitivo (Princípio nº1): uma linha por add-on, com o nome
  * comercial vindo do catálogo do banco, o estado escrito por extenso
@@ -130,10 +131,14 @@ export default function AddonsModal({ tenant, onFechar, onAlterado }) {
         <div className="nem-corpo">
           <section className="nem-secao">
             <p className="nem-secao__titulo">{tenant?.nome}</p>
+            {/* Rodada 300: o topo dizia que tudo aqui é cobrado à parte, e o
+                cartão da nota fiscal, logo abaixo, que ela já vem no pacote
+                (decisão 040). O topo não fala de preço do que ainda não tem
+                preço decidido (a maquininha) e repete o que o cartão diz. */}
             <p className="nem-secao__ajuda">
-              Add-ons são cobrados à parte da mensalidade e valem em qualquer
-              plano. O que você ligar aqui passa a valer na hora para este
-              estabelecimento.
+              Ligue ou desligue os recursos deste estabelecimento. A nota fiscal
+              (NFC-e) já vem no pacote, sem custo extra. O que você ligar aqui
+              passa a valer na hora para este estabelecimento.
             </p>
           </section>
 

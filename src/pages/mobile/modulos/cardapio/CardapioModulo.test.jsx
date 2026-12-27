@@ -128,3 +128,41 @@ describe("CardapioModulo, prato que a cozinha avisou que acabou", () => {
     expect(await within(cartao).findByRole("alert")).toHaveTextContent(`Não deu para ${acao} "Café expresso". Toque de novo.`);
   });
 });
+
+// Ajuste 2 da integração das rodadas 299 e 300, ponto 4: o pausar e o reativar
+// recusados por acesso (o gerente rebaixado ou desligado com o celular aberto)
+// mandavam "Toque de novo.", e o banco recusaria de novo. Agora dizem o que
+// resolve, como o "À venda" do computador; o catálogo já pediu a releitura do
+// cadastro (a prova com o provedor de verdade está em AppContext.acessoMudado.test.jsx).
+// A recusa pela mensalidade tem a frase dela; a falha de rede continua com
+// "Toque de novo." (o bloco de cima).
+describe("CardapioModulo, o pausar recusado por acesso ou pela mensalidade (ajuste 2 da integração da rodada 300)", () => {
+  const COMO_SAIR = "Nada foi gravado. Seu acesso pode ter mudado: saia do sistema e entre de novo.";
+  const MENSALIDADE = "O sistema está bloqueado pela mensalidade. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.";
+  const tocar = async (error, produto = PRODUTOS[0], botao = /Pausar/) => {
+    const updateProduct = vi.fn(() => Promise.resolve({ error }));
+    setAppMock({ products: [produto, PRODUTOS[1]], loading: false, updateProduct, marcarVoltou: vi.fn(), currentUser: { id: 1, role: "gerente", username: "bia", permissions: {} } });
+    render(<CardapioModulo onVoltar={vi.fn()} />);
+    const cartao = screen.getByText("Café expresso").closest("article");
+    fireEvent.click(within(cartao).getByRole("button", { name: botao }));
+    return within(cartao).findByRole("alert");
+  };
+
+  it("a recusa de acesso no pausar diz o que resolve, sem mandar tocar de novo", async () => {
+    // Como o catálogo devolve a recusa (comFraseDaRecusa): o código fica, a frase é a da tela.
+    const alerta = await tocar({ code: "no_rows_updated", message: COMO_SAIR });
+    expect(alerta).toHaveTextContent(`Não deu para pausar "Café expresso". ${COMO_SAIR}`);
+    expect(alerta).not.toHaveTextContent(/Toque de novo/);
+  });
+
+  it("a recusa de acesso no reativar também", async () => {
+    const alerta = await tocar({ code: "42501", message: COMO_SAIR }, { ...PRODUTOS[0], active: false }, /Reativar/);
+    expect(alerta).toHaveTextContent(`Não deu para reativar "Café expresso". ${COMO_SAIR}`);
+  });
+
+  it("a recusa pela mensalidade diz a frase da mensalidade", async () => {
+    const alerta = await tocar({ code: "mensalidade_atrasada", message: MENSALIDADE });
+    expect(alerta).toHaveTextContent(`Não deu para pausar "Café expresso". ${MENSALIDADE}`);
+    expect(alerta).not.toHaveTextContent(/Toque de novo|acesso/);
+  });
+});

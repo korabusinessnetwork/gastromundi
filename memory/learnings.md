@@ -391,3 +391,18 @@ tenant, ou seja, o token estava pronto o tempo todo. Lição concreta: ao achar 
 que justifica um hardcode, procurar a mesma frase no resto do repositório antes de assumir
 que é caso isolado — justificativa errada se copia junto com o código. Cadastrado como
 TD018.
+
+## Pedir tabela em migration: sem esperar e com prazo total, nunca `lock_timeout` por tabela
+
+Integração das rodadas 291 a 297 (24/12/2026). A 20270331 da main pede as tabelas do cardápio com
+`set_config('lock_timeout', '500ms', true)` e um `LOCK TABLE` de várias tabelas, e a 20270413 copiou o
+desenho. A revisão provou que ele não basta: o `lock_timeout` vale para **cada** tabela da lista, e a
+migration fica segurando as primeiras enquanto espera as outras. A `cardapio_publico` abre
+`grupos_escolha` antes de `combos`; com duas leituras escalonadas no caminho (0,45 s e 0,9 s), o
+cliente que abriu o cardápio esperava `combos` atrás da migration por mais de 1 s, o `deadlock_timeout`
+dele vencia primeiro, e o banco derrubava o cardápio com "deadlock detected" enquanto a migration
+terminava normalmente. O jeito que não segura nada enquanto espera: `LOCK TABLE ... NOWAIT` dentro de
+um `BEGIN ... EXCEPTION WHEN lock_not_available` (a subtransação desfeita solta o que já tinha pegado),
+num laço com `pg_sleep(0.05)` e prazo total, levantando uma mensagem que diz para rodar de novo. Prova
+no cenário 171, bloco 14. A 20270331 já foi aplicada em produção e não roda de novo; a lição vale para
+a próxima migration que trocar gatilho ou policy em tabela que o site lê.

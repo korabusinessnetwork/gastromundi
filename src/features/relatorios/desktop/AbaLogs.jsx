@@ -1,5 +1,5 @@
 import {
-  LuClipboardList, LuReceipt, LuLandmark
+  LuClipboardList, LuReceipt, LuLandmark, LuBike
 } from "react-icons/lu";
 import Th from "./Th";
 import Td from "./Td";
@@ -20,6 +20,9 @@ export default function AbaLogs({ tela }) {
                 { id: "todos", label: "Todos" },
                 { id: "venda", label: "Vendas", Icon: LuReceipt },
                 { id: "caixa", label: "Caixa", Icon: LuLandmark },
+                // O filtro pega toda ação que começa com "delivery:" (a troca
+                // de etapa do pedido e a configuração), rodada 298.
+                { id: "delivery", label: "Delivery", Icon: LuBike },
                 { id: "auth",  label: "Auth" },
               ].map(({ id, label, Icon }) => (
                 <ChipBtn key={id} active={logTipo === id} onClick={() => setLogTipo(id)} sz={sz}>

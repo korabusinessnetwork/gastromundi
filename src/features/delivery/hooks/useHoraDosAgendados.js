@@ -15,7 +15,10 @@ const NENHUM = [];
  * ontem avisa de novo quando o app abre.
  *
  * Usado pela central de pedidos e pelo aviso de quem não abre o Delivery
- * (AvisoDeAgendados).
+ * (AvisoDeAgendados). Nos dois, o X tira da frente os que estão na tela, e o
+ * aviso encolhe para a faixa no alto (FaixaDosAgendados), que conta todos os que
+ * esperam enquanto houver algum tirado da frente; o que chega depois abre o aviso
+ * de novo, e a faixa fica (reteste 3 da rodada 298, regra da rodada 300 da main).
  *
  * @param {object} p
  * @param {boolean} p.ativo
@@ -24,9 +27,9 @@ const NENHUM = [];
  * @param {boolean} p.avisosLigados som e notificação neste aparelho
  * @param {(pedido: object) => void} [p.aoClicar] toque na notificação do sistema.
  *   Sem ele, o toque traz de volta o que alguém tirou da frente
- * @returns {{ paraComecar: Array, novos: Array, dispensar: () => void, reabrir: () => void }}
+ * @returns {{ paraComecar: Array, novos: Array, naFaixa: number, dispensar: () => void, reabrir: () => void }}
  *   `paraComecar` são todos cuja hora chegou e ninguém começou; `novos`, os que
- *   ninguém tirou da frente
+ *   ninguém tirou da frente; `naFaixa`, quantos a faixa conta (0 sem faixa)
  */
 export function useHoraDosAgendados({ ativo, pedidos, carregando, avisosLigados, aoClicar }) {
   const [paraComecar, setParaComecar] = useState(NENHUM);
@@ -67,6 +70,11 @@ export function useHoraDosAgendados({ ativo, pedidos, carregando, avisosLigados,
 
   const novos = useMemo(() => paraComecar.filter((p) => !dispensados.includes(p.id)), [paraComecar, dispensados]);
   const dispensar = useCallback(() => setDispensados(paraComecarRef.current.map((p) => p.id)), []);
+  // A faixa aparece quando algum que espera foi tirado da frente. Com ela na tela,
+  // o seguinte abre o aviso e ela fica: tirá-la faria a tela subir debaixo do dedo.
+  // Começado ou cancelado, aqui ou em outro aparelho, o pedido sai de paraComecar
+  // pela lista, e a faixa vai junto quando não sobra nenhum.
+  const naFaixa = paraComecar.length > novos.length ? paraComecar.length : 0;
 
-  return { paraComecar, novos, dispensar, reabrir };
+  return { paraComecar, novos, naFaixa, dispensar, reabrir };
 }

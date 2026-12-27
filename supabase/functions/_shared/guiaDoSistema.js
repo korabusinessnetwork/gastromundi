@@ -12,7 +12,8 @@
  * texto montado em GUIA_DO_SISTEMA. Mudar uma linha aqui muda o pedido à IA e
  * pede a avaliação de novo (scripts/jarvas-avaliacao.mjs) antes de publicar a
  * função de borda. Rodada 280 (TD068): mudaram os itens "relatorios",
- * "usuarios" e "gestao", para o que a tela passou a fazer.
+ * "usuarios" e "gestao", para o que a tela passou a fazer. Rodada 312: o item
+ * "relatorios" diz que a senha do cadeado é de quem tem a permissão.
  *
  * Cada nome entre aspas é o rótulo como aparece no app (computador e
  * celular), e o teste de conversaJarvas confere que ele existe no código das
@@ -36,7 +37,7 @@ export const ITENS_DO_GUIA = Object.freeze([
   Object.freeze({ id: "desconto", texto: `Desconto: na cobrança, "Desconto / Acréscimo", escolher "Desconto", "Percentual (%)" ou "Valor Fixo (R$)", o valor e a senha de gerente ou admin, e "Aplicar". Todo desconto pede senha.` }),
   Object.freeze({ id: "estoque", texto: `Estoque e contagem: menu "Estoque", "Registrar entrada (pede senha)" com a senha de gerente ou admin, e então "+ Adicionar" na linha do produto ou corrigir o saldo contado com os botões de mais e menos. O mínimo que gera aviso fica no campo "mín:".` }),
   Object.freeze({ id: "produtos", texto: `Produtos: menu "Cadastro Produtos", abas "Produtos", "Subprodutos" e "Combos". "+ Novo Produto" cria, "Editar" e "Excluir" ficam na linha, a chave "À venda" ou "Desabilitado" tira do caixa sem apagar, e o botão "Categorias" organiza. No celular, "Mais" e "Cardápio".` }),
-  Object.freeze({ id: "relatorios", texto: `Relatórios: menu "Relatório", abas "Vendas", "Delivery", "Desempenho", "Cancelamentos", "Fechamentos", "Histórico de ações" e "Acessos", no período "Hoje", "7 dias", "30 dias", "Tudo" ou "Período". Sem a permissão, a senha de outra pessoa, gerente ou admin, abre só aquela visita.` }),
+  Object.freeze({ id: "relatorios", texto: `Relatórios: menu "Relatório", abas "Vendas", "Delivery", "Desempenho", "Cancelamentos", "Fechamentos", "Histórico de ações" e "Acessos", no período "Hoje", "7 dias", "30 dias", "Tudo" ou "Período". Sem a permissão, a senha de um gerente ou admin que a tem abre só aquela visita.` }),
   Object.freeze({ id: "usuarios", texto: `Usuários e permissões, só do administrador: menu "Configurações", aba "Usuários", com "+ Novo Usuário" (nome, login, cargo e senha), "Editar" e "Excluir". "Permissões por cargo" diz o que cada cargo acessa, e "Acesso deste funcionário", no cadastro, abre exceções.` }),
   Object.freeze({ id: "assinatura", texto: `Assinatura: menu "Configurações", aba "Minha assinatura", com plano, pagamentos e "Adicionar dias de uso".` }),
   Object.freeze({ id: "delivery", texto: `Delivery: menu "Delivery", abas "Pedidos", "Fechamento", "Cardápio", "Complementos", "Entregadores" e "Entrega e taxas".` }),

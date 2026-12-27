@@ -808,6 +808,15 @@ CREATE INDEX clientes_documento_idx ON public.clientes (documento);
 -- de quem é marcado como excluído (anonimizado), por qualquer caminho; para quem grava pelo app, só a
 -- gerência ativa muda anonimizado, com o fiado conferido, e o excluído não muda mais. Excluir é
 -- excluir_cliente(uuid); ninguém apaga a linha (RESTRICTIVE clientes_sem_delete).
+-- 20270426 (rodada 313): o gatilho clientes_contato_so_gerencia_apaga (AFTER UPDATE OF nome, telefone)
+-- recusa (GMK02), para quem grava pelo app e não é gerência ativa no cadastro, deixar qualquer cliente
+-- com o nome sem nenhuma letra nem algarismo ou com o telefone fora da regra de telefoneValido, com a
+-- mesma resposta para todos (não lê o fiado). AFTER para a recusa só aparecer depois da regra de acesso
+-- e das regras da tabela. Trocar por outro nome ou telefone continua; só conta o valor que muda.
+-- E os gatilhos vendas_so_de_cliente_ativo (BEFORE INSERT OR UPDATE OF cliente_id, tenant_id) e
+-- lancamentos_so_de_cliente_ativo (o mesmo, mais status, valor e tipo) recusam venda e fiado novos para
+-- cliente excluído (GMK03), por qualquer caminho, e para cliente de outro estabelecimento (P0002); a linha
+-- que já existe segue para a chave única, e o lançamento do excluído não é reaberto nem aumentado.
 
 -- ── fechamentos ───────────────────────────────────────────────
 -- `data` é o registro do fechamento, gravado pelo app. As colunas abaixo
@@ -1159,6 +1168,12 @@ CREATE TABLE public.combo_produtos (
 );
 CREATE INDEX idx_combo_produtos_combo   ON public.combo_produtos (combo_id);
 CREATE INDEX idx_combo_produtos_produto ON public.combo_produtos (produto_id);
+-- 20270413: salvar_combo ganha p_grupos jsonb DEFAULT NULL (combo, composição e escolhas numa transação
+-- só; recusa o combo sem nada fixo e sem escolha que garanta alguma coisa, com as frases da tela). O gatilho
+-- de restrição adiado combo_nao_fica_vazio (SECURITY INVOKER, trava de transação por estabelecimento,
+-- WHEN pg_trigger_depth() = 0) em combos, combo_produtos, combo_subprodutos, grupos_escolha e
+-- grupo_escolha_itens recusa o mesmo combo vazio por gravação direta; excluir o combo e a cascata de
+-- excluir um produto ficam livres.
 
 -- ── grupos_escolha / grupo_escolha_itens — 20261128_grupos_escolha.sql ──
 -- Abstração única para "produto com seleção" (produto_id) e "combo
@@ -1275,7 +1290,8 @@ CREATE TABLE public.mesa_qr_config (
   ligado          boolean     NOT NULL DEFAULT false,
   categorias      text[]      NOT NULL DEFAULT '{}'::text[],
   atualizado_em   timestamptz NOT NULL DEFAULT now(),
-  atualizado_por  text
+  atualizado_por  text,
+  aceita_pedidos  boolean     NOT NULL DEFAULT false  -- 20270501: o cliente manda pedido pela página; escrita só por salvar_pedido_pela_mesa
 );
 
 -- O código do QR Code de cada mesa (22 letras, 128 bits). Quem o tem chama o garçom
@@ -1323,6 +1339,35 @@ CREATE TABLE public.chamados_da_mesa (
   CONSTRAINT chamados_da_mesa_mesa_fkey FOREIGN KEY (tenant_id, mesa)
     REFERENCES public.mesas (tenant_id, numero) ON UPDATE CASCADE ON DELETE CASCADE
 );
+
+-- ── Pedido pela mesa — 20270501_pedido_da_mesa.sql (rodada 320) ──
+-- O que o cliente mandou pela página do QR Code, à espera da equipe. É um rascunho: não é
+-- comanda, e nada daqui vai para a cozinha. Vira 'anotado' quando a marca dele (o campo
+-- pedidoDaMesa do item) aparece numa comanda, em pending ou em comandas_arquivadas: não há
+-- gatilho nem chave estrangeira em pending. Aberto enquanto enviado_em tem menos de duas
+-- horas; o que tem mais de três dias sai no próximo envio do estabelecimento. Só as funções
+-- escrevem; todos os cargos leem. Está no tempo real (gm_transmitir e supabase_realtime).
+CREATE TABLE public.pedidos_da_mesa (
+  id                uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id         uuid        NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) ON DELETE CASCADE,
+  mesa              text        NOT NULL,
+  aparelho          text        NOT NULL,     -- sha256 da chave que só o celular do cliente guarda
+  envio             text        NOT NULL,     -- o número do pedido no celular: repetir o envio não cria outro
+  itens             jsonb       NOT NULL,     -- [{produto_id ou combo_id, nome, preco, qtd, obs, escolhe}], nome e preço do banco na hora do envio
+  enviado_em        timestamptz NOT NULL DEFAULT now(),
+  vez               integer     NOT NULL DEFAULT 1,   -- sobe a cada mudança: a tela atrasada não vale por cima
+  situacao          text        NOT NULL DEFAULT 'aberto' CHECK (situacao IN ('aberto', 'anotado', 'recusado')),
+  pego_em           timestamptz,              -- quem está com ele no carrinho: outro aparelho toma o lugar depois de um minuto
+  pego_por          text,
+  pego_aparelho     text,
+  resolvido_em      timestamptz,
+  resolvido_por     text,
+  resolvido_por_id  bigint,
+  CONSTRAINT pedidos_da_mesa_um_por_envio UNIQUE (tenant_id, mesa, aparelho, envio),
+  CONSTRAINT pedidos_da_mesa_mesa_fkey FOREIGN KEY (tenant_id, mesa)
+    REFERENCES public.mesas (tenant_id, numero) ON UPDATE CASCADE ON DELETE CASCADE
+);
+CREATE INDEX pedidos_da_mesa_recentes_idx ON public.pedidos_da_mesa (tenant_id, enviado_em);
 
 -- ── estoque (uma linha por produto — migração 20260705) ───────
 CREATE TABLE public.estoque (
@@ -1446,8 +1491,12 @@ CREATE TABLE public.estoque_baixas_aplicadas (
   subproduto_id uuid,
   qtd           numeric NOT NULL,
   aplicada_em   timestamptz NOT NULL DEFAULT now(),
-  tipo          text    NOT NULL DEFAULT 'baixa'  -- 20260901
+  tipo          text    NOT NULL DEFAULT 'baixa',  -- 20260901; 20270412 acrescenta 'devolucao' e 'baixa_cancelada'
+  saiu          numeric,  -- 20270412: o que a baixa de fato tirou (o saldo para em zero); CHECK saiu >= 0 e finito
+  venda_id      text,     -- 20270412: a venda cancelada, nas linhas 'devolucao' e 'baixa_cancelada'; nulo nas baixas e entradas comuns
+  baixa_op_id   uuid      -- 20270412: na linha 'devolucao', a baixa devolvida
 );
+-- 20270412: índice único (tenant_id, baixa_op_id) WHERE tipo = 'devolucao' (uma devolução por baixa)
 
 -- ── grupos_categoria / categoria_grupo — 20260732 ─────────────
 -- Agrupa categorias do cardápio (ex.: "Bebidas" reúne Refrigerante,
@@ -1581,7 +1630,15 @@ CREATE TABLE public.config_delivery (
   -- 20270420: com a loja fechada, até quantos dias à frente o cliente agenda o
   -- pedido; nulo é desligado. Só vale com o horário automático preenchido.
   agendar_dias              smallint CONSTRAINT config_delivery_agendar_dias_valido
-                              CHECK (agendar_dias IS NULL OR agendar_dias IN (1, 3, 7))
+                              CHECK (agendar_dias IS NULL OR agendar_dias IN (1, 3, 7)),
+  -- 20270502: os dias em que a loja não abre, em períodos {"de", "ate"}
+  -- (AAAA-MM-DD, os dois inclusive), até sessenta. Só valem com o horário automático
+  -- ligado. O CHECK (config_delivery_dias_fechados_valido, na migration) confere a forma, que
+  -- as datas existem e o ano de 1000 em diante.
+  dias_fechados             jsonb NOT NULL DEFAULT '[]',
+  -- 20270502: quantos pedidos agendados cabem no mesmo horário; nulo é sem limite.
+  agendar_limite            smallint CONSTRAINT config_delivery_agendar_limite_valido
+                              CHECK (agendar_limite IS NULL OR agendar_limite IN (1, 2, 3, 5, 10, 15, 20))
 );
 
 CREATE TABLE public.delivery_entregadores (
@@ -1939,6 +1996,11 @@ CREATE TABLE public.vigia_conferencias (
 --   (rate limit por auth_id em senha_admin_tentativas — 20260802; desde a 20270210,
 --    TD043, o acerto não apaga as falhas: a janela de 1 minuto só recomeça quando vence,
 --    também na autorizador_pela_senha)
+-- verificar_senha_relatorio(p_usuario text, p_senha text)  → 20270425_relatorio_so_quem_tem_a_permissao.sql
+--   (rodada 312, só do cadeado do Relatório: a verificar_senha_admin com o usuário, o mesmo
+--    limite e a mesma tabela de tentativas, e ainda a permissão Relatórios do cadastro, lida
+--    como o app calcula; responde 'liberado', 'sem_permissao' ou 'senha_incorreta', e toda
+--    resposta que não libera conta falha; só authenticated)
 -- login_tentativas_estado(p_chave text)                    → 20260927_login_tentativas_servidor.sql
 --   (consulta o bloqueio do login antes do signInWithPassword; `anon`, porque é pré-sessão)
 -- login_tentativas_falha(p_chave text)                     → 20260927_login_tentativas_servidor.sql
@@ -1961,6 +2023,12 @@ CREATE TABLE public.vigia_conferencias (
 --   da mensalidade, a quantidade vazia, NaN, infinita ou negativa (22023, "A quantidade da baixa
 --   do estoque precisa ser um número igual ou maior que zero."); a baixa zero devolve o saldo de
 --   agora sem gravar e sem marcar a chave (na do produto, depois de garantir a linha)
+--   Desde 20270412, ela e a baixar_estoque_subproduto gravam em `saiu` o que de fato saiu (o
+--   saldo de antes menos o de depois, com a linha travada), e a chave da venda liga a baixa à venda
+-- estoque_devolver_da_venda(p_venda_id text) → 20270412 (interna: sem EXECUTE para ninguém do app;
+--   devolve de cada baixa da venda só o que saiu, uma vez só, e responde o que não voltou)
+-- cancelar_venda_devolvendo_estoque(p_venda_id text, p_motivo text, p_senha text) → 20270412
+--   (a cancelar_venda_fechada e a devolução no mesmo passo; o app cancela por ela)
 -- liberar_estoque(p_senha text) / bloquear_estoque()      → 20270211_estoque_com_autorizacao.sql
 --   (TD036, terceira parte: confere cargo, cadastro ativo, permissão Estoque e mensalidade
 --    pela estoque_quem_ajusta, e a senha por último pela estoque_autorizador_pela_senha, que
@@ -1995,6 +2063,12 @@ CREATE TABLE public.vigia_conferencias (
 -- delivery_faixas_do_horario(jsonb) → 20270420 (só o servidor: que horários dá para agendar e quando a loja abre, do
 --   mesmo config_delivery.horario que a delivery_aberto_agora lê; com a loja aberta, só o que ainda dá tempo de preparar;
 --   cardapio_publico oferece e criar_pedido_delivery confere)
+--   Desde a 20270502 as duas primeiras, e a delivery_aberto_agora (20260903), sabem dos dias em que a loja não abre: a
+--   cardapio_publico e a criar_pedido_delivery juntam config_delivery.dias_fechados ao horário antes de chamá-las
+--   (delivery_horario_com_fechados), e delivery_dia_fechado(jsonb, date) responde
+-- delivery_separar_lotados(jsonb, uuid, integer, text) → 20270502 (só o servidor: com limite por horário, os cheios saem
+--   de 'janelas' e vão em 'lotados'; a criar_pedido_delivery conta o mesmo dentro da fila da loja e recusa com GMV02 e o
+--   detalhe 'lotado')
 -- produto_acabou(bigint, uuid) / combo_acabou(uuid, uuid)   → 20270302 (só o servidor: a regra que cardapio_publico,
 --   montar_grupo_escolha_delivery e criar_pedido_delivery consultam)
 -- salvar_taxa_pagamento(p_estabelecimento uuid, p_metodo text, p_taxa numeric, p_dias int, p_vale_desde date, p_anteriores boolean) → 20270310
@@ -2020,6 +2094,20 @@ CREATE TABLE public.vigia_conferencias (
 -- cardapio_do_salao(uuid, text[]) / situacao_da_mesa(uuid, text) / comandas_da_mesa(uuid, text) / mesa_do_codigo(text) /
 --   mesa_normalizada(text) / comanda_tem_item_ativo(jsonb) / mesa_qr_origem_liberada(uuid) / novo_codigo_de_mesa()
 --                                                           → 20270421 (só do servidor)
+-- mesa_pedir(p_codigo text, p_chave text, p_envio text, p_itens jsonb) / mesa_meus_pedidos(p_codigo text, p_chave text) → 20270501
+--   (públicas: anon e authenticated; o cliente manda o pedido e acompanha só os do aparelho dele. NULL quando o código não
+--    vale. O item é a referência que mesa_publica mandou, conferida de novo; nome e preço são do banco. Exigem a chave
+--    aceita_pedidos ligada e o caixa aberto; até oito à espera por mesa e limite por origem, com a mesma resposta. Só a
+--    mesa_pedir trava a mesa, como a pegar e a recusar da equipe; a consulta do cliente não segura ninguém)
+-- pegar_pedido_da_mesa(p_id uuid, p_aparelho text) / recusar_pedido_da_mesa(p_id uuid, p_aparelho text) /
+--   anotar_pedido_da_mesa(p_id uuid)                        → 20270501 (a equipe, pela conta_quem_pede: um aparelho de cada
+--   vez; nenhuma grava na comanda, que é do Lançar pedido)
+-- salvar_pedido_pela_mesa(p_ligado boolean)                 → 20270501 (só gestão ativa, pela qr_da_mesa_quem_configura)
+-- itens_do_salao(uuid, text[]) (o corpo que era da cardapio_do_salao) / cardapio_para_pedir(uuid, text[]) /
+--   item_pede_escolha(uuid, bigint, uuid) / ref_do_item(bigint, uuid) / comanda_do_pedido_da_mesa(uuid, uuid, timestamptz) /
+--   travar_pedidos_da_mesa(uuid, text) / anotar_pedidos_lancados(uuid, uuid[]) / texto_do_cliente(text) /
+--   impressao_do_aparelho(uuid, text) / pedidos_do_aparelho(uuid, text, text) / pedido_da_mesa_origem_liberada(uuid) /
+--   pedido_da_mesa_da_equipe(uuid, text) / resposta_do_pedido_da_mesa(text, pedidos_da_mesa) → 20270501 (só do servidor)
 -- jarvas_resumo_vendas(p_desde timestamptz, p_limite_produtos int) → 20260709_jarvas_resumo_vendas.sql
 -- jarvas_eventos_autor_do_login() (gatilho BEFORE INSERT em jarvas_eventos: autor, login, hora e id pelo login) → 20270220
 -- id_pelo_banco() (gatilho BEFORE INSERT OR UPDATE OF id em operator_logs, products e users: para quem grava pelo app, o id é
@@ -2029,6 +2117,11 @@ CREATE TABLE public.vigia_conferencias (
 --   com a mensalidade em dia; trava o cliente, recusa com fiado em aberto (GMK01), apaga os dados pessoais e mantém a linha)
 -- cliente_tem_fiado_em_aberto(p_cliente_id uuid) → 20270330 (receita prevista ou vencida do cliente; responde só à gerência ativa, NULL para os outros)
 -- clientes_exclusao_protegida() (gatilho BEFORE UPDATE em clientes; decide por current_user, sem SECURITY DEFINER de propósito) → 20270330
+-- clientes_contato_so_gerencia_apaga() (gatilho AFTER UPDATE OF nome, telefone em clientes; sem SECURITY DEFINER, não lê o fiado,
+--   decide quem grava pelo token; recusa GMK02 a quem não é gerência ativa deixar o cliente sem nome ou com telefone inválido) → 20270426
+-- venda_e_fiado_so_de_cliente_ativo() (gatilho BEFORE INSERT OR UPDATE OF cliente_id, tenant_id em vendas e, mais status, valor e
+--   tipo, em lancamentos; recusa GMK03 o cliente excluído, e o lançamento dele reaberto ou aumentado, e P0002 o de outro
+--   estabelecimento, para todos; trava o cliente antes de ler) → 20270426
 -- limpar_jarvas_eventos(p_dias, p_dias_documento, p_lote) (só service role; pg_cron limpar-jarvas-eventos todo dia às 7h30 UTC; 90 dias, 1 ano para quem viu o documento) → 20270220
 --   (agregação SQL de vendas 30d/top produtos para o assistente do Jarvas — TD009 etapa 2)
 -- jarvas_retrato_do_negocio(p_agora timestamptz, p_limite_produtos int, p_limite_estoque int) → 20270221 e 20270428
@@ -2141,6 +2234,7 @@ CREATE TABLE public.vigia_conferencias (
 -- mesa_qr_config        → 20270421: mesa_qr_config_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento e da mensalidade; escrita só pela função
 -- mesa_qr_codigos, mesa_qr_origens → 20270421: só a RESTRICTIVE de isolamento, nenhuma regra de acesso (só as funções)
 -- chamados_da_mesa      → 20270421: chamados_da_mesa_select_auth (qualquer logado, só os de menos de duas horas) + RESTRICTIVE de isolamento e da mensalidade; escrita só pelas funções
+-- pedidos_da_mesa       → 20270501: pedidos_da_mesa_select_auth (qualquer logado, só os de menos de duas horas) + RESTRICTIVE de isolamento e da mensalidade; escrita só pelas funções
 -- estoque               → estoque_select_auth ; estoque_{insert,update}_caixa_gerencia ; estoque_delete_gerencia
 --                         (desde a 20270211 o gatilho estoque_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o produto da linha)
 -- estoque_liberacoes    → 20270211: só a RESTRICTIVE de isolamento, nenhuma regra de acesso (só as funções)
@@ -2149,7 +2243,7 @@ CREATE TABLE public.vigia_conferencias (
 -- jarvas_metodo_cardapio, jarvas_importacoes_cardapio → 20270218: *_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções
 -- estoque_subprodutos   → 20260748 (mesmo desenho de estoque)
 --                         (desde a 20270216 o gatilho estoque_subprodutos_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o subproduto da linha)
--- estoque_baixas_aplicadas → 20260830 (só a RPC baixar_estoque escreve)
+-- estoque_baixas_aplicadas → 20260830 (só as funções de baixa e de devolução escrevem; colunas saiu, venda_id e baixa_op_id em 20270412)
 -- grupos_categoria      → 20260732 ; isolamento por tenant em 20260743
 -- categoria_grupo       → 20260732 ; isolamento por tenant em 20260743
 -- role_permissions      → 20260828 (leitura auth do próprio tenant, escrita admin)
@@ -2181,6 +2275,9 @@ CREATE TABLE public.vigia_conferencias (
 -- produto_grupos / grupo_subgrupos → leitura PÚBLICA (anon) filtrada pelo
 --   slug do tenant, para o cardápio abrir sem login ; escrita só gerência
 --   do próprio tenant.
+--   20270502: config_delivery_{insert,update,delete}_so_gestao_ativa (RESTRICTIVE, a mesma da
+--   20270331): só com gestao_ativa_no_cadastro(), porque os dias fechados que o desligado marcasse
+--   com o token antigo fechariam o cardápio por meses ; o super-admin não é barrado
 -- delivery_pedidos / delivery_pedido_itens → insert público (o cliente faz
 --   o pedido sem conta) ; leitura e update só pelo tenant dono.
 -- delivery_entregadores (20260919) → PERMISSIVE leitura p/ authenticated +
@@ -2199,5 +2296,5 @@ CREATE TABLE public.vigia_conferencias (
 -- ── Realtime ──────────────────────────────────────────────────
 -- Habilitado no dashboard para: pending, estoque, jarvas_insights, mesas,
 -- delivery_pedidos, trabalhos_impressao ; produtos_em_falta pela 20270302 ;
--- pedidos_de_conta pela 20270312 ; chamados_da_mesa pela 20270421
+-- pedidos_de_conta pela 20270312 ; chamados_da_mesa pela 20270421 ; pedidos_da_mesa pela 20270501
 -- (Database → Replication → Tables)

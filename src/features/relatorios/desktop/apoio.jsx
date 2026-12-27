@@ -29,6 +29,9 @@ export const ACTION_TYPE_META = {
   config:  { label: "Configurações", color: varColor(C.blue) },
   // Rodada 280: o Relatório aberto pelo cadeado (relatorio:liberado).
   relatorio: { label: "Relatório", color: varColor(C.blue) },
+  // Rodada 298: a troca de etapa do pedido (delivery:status) e as outras ações
+  // do delivery apareciam com o código cru.
+  delivery: { label: "Delivery", color: varColor(C.accent) },
 };
 
 export function tipoLog(actionType) {

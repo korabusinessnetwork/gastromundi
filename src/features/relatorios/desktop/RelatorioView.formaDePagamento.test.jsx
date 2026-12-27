@@ -25,6 +25,7 @@ vi.mock("@/context/AppContext", () => {
 
 import RelatorioView from "./RelatorioView";
 import { FORMAS_ESTRANHAS, vendaComForma } from "@/test/formasEstranhas";
+import { emReais } from "@/features/relatorios/regras/celulasExportadas";
 
 function abrir({ sales = [], fechamentos = [], metodosCustom = [] } = {}) {
   contexto.current = {
@@ -80,7 +81,10 @@ describe.each(FORMAS_ESTRANHAS)("aba Vendas com uma venda na forma $caso", ({ id
     expect(resumido.rows[0][4]).toBe(`Dinheiro + ${nome}`);
     expect(exportado.pdf[0].rows[0][3]).toBe(`Dinheiro + ${nome}`);
     expect(porDia.headers).toEqual(["Dia", "Comandas", "Dinheiro (R$)", "Crédito (R$)", "Débito (R$)", "Pix (R$)", "Outras formas (R$)", "Total (R$)", "Ticket Médio (R$)"]);
-    expect(porDia.rows[0].slice(1)).toEqual([1, "50.00", "0.00", "0.00", "0.00", "20.00", "70.00", "70.00"]);
+    // Desde a rodada 294 os valores vão como número em reais (a planilha soma).
+    expect(porDia.rows[0].slice(1)).toEqual([1, emReais(50), emReais(0), emReais(0), emReais(0), emReais(20), emReais(70), emReais(70)]);
+    // A linha de total tem a coluna Outras formas, no mesmo lugar do cabeçalho.
+    expect(porDia.opts.linhaDeTotal).toEqual(["Total de 1 dia(s)", 1, emReais(50), emReais(0), emReais(0), emReais(0), emReais(20), emReais(70), emReais(70)]);
   });
 
   it("o detalhe do fechamento lista a forma pelo nome, com o valor contado", () => {
@@ -92,6 +96,35 @@ describe.each(FORMAS_ESTRANHAS)("aba Vendas com uma venda na forma $caso", ({ id
     const linhas = textos(".relatorio-view__modal-metodo-linha");
     expect(linhas).toHaveLength(2);
     expect(linhas).toEqual(expect.arrayContaining(["DinheiroR$ 50,00", `${nome}R$ 20,00`]));
+  });
+});
+
+// Revisão da integração: a Qtd do Detalhado deixou de contar o item cancelado
+// antes de fechar a conta (integração da 294), e o Itens do Resumido continuava
+// contando. Quem conferia uma planilha com a outra achava um item a mais.
+describe("aba Vendas, o item cancelado antes de fechar não conta como item vendido", () => {
+  const COM_CANCELADO = vendaComForma("pix", {
+    total: 60,
+    items: [
+      { uid: "i1", name: "Pizza", price: 30, qty: 2 },
+      { uid: "i2", name: "Cerveja", price: 12, qty: 1, cancelado: true },
+    ],
+    pagamentos: [{ metodo: "pix", valor: 60 }],
+  });
+
+  it("o Itens do Resumido, na tela e na planilha, conta só o que foi vendido, como a Qtd do Detalhado", () => {
+    abrir({ sales: [COM_CANCELADO] });
+    expect(textos("tbody td")[3]).toBe("2");
+    fireEvent.click(screen.getByTitle("Exportar Excel"));
+    expect(exportado.xlsx[0].headers[3]).toBe("Itens");
+    expect(exportado.xlsx[0].rows[0][3]).toBe(2);
+  });
+
+  it("o cartão do Detalhado diz 2 itens, a mesma conta do Resumido", () => {
+    abrir({ sales: [COM_CANCELADO] });
+    fireEvent.click(screen.getByText("Detalhado"));
+    expect(screen.getByText(/^2 itens$/)).toBeInTheDocument();
+    expect(screen.queryByText(/^3 itens$/)).toBeNull();
   });
 });
 
@@ -109,7 +142,8 @@ describe("aba Vendas, formas do estabelecimento", () => {
     expect(textos("tbody td").slice(1)).toEqual(["1", "R$ 50,00", "R$ 0,00", "R$ 0,00", "R$ 20,00", "R$ 70,00", "R$ 70,00"]);
     fireEvent.click(screen.getByTitle("Exportar Excel"));
     expect(exportado.xlsx[0].headers).toEqual(["Dia", "Comandas", "Dinheiro (R$)", "Crédito (R$)", "Débito (R$)", "Pix (R$)", "Total (R$)", "Ticket Médio (R$)"]);
-    expect(exportado.xlsx[0].rows[0].slice(1)).toEqual([1, "50.00", "0.00", "0.00", "20.00", "70.00", "70.00"]);
+    expect(exportado.xlsx[0].rows[0].slice(1)).toEqual([1, emReais(50), emReais(0), emReais(0), emReais(20), emReais(70), emReais(70)]);
+    expect(exportado.xlsx[0].opts.linhaDeTotal).toHaveLength(8);
   });
 
   // O rodapé pula as formas com um colSpan: se ele não acompanha a coluna Outras formas,

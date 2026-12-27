@@ -11,10 +11,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 
-const { listarPedidosDelivery } = vi.hoisted(() => ({ listarPedidosDelivery: vi.fn() }));
+const { listarPedidosDelivery, listarVendasCanceladasDoDelivery } = vi.hoisted(() => ({
+  listarPedidosDelivery: vi.fn(),
+  listarVendasCanceladasDoDelivery: vi.fn(),
+}));
 vi.mock("@/features/delivery/dados/deliveryPedidos", async (importOriginal) => ({
   ...(await importOriginal()),
   listarPedidosDelivery,
+  listarVendasCanceladasDoDelivery,
 }));
 
 import AbaFechamento from "./AbaFechamento";
@@ -36,6 +40,7 @@ const pedido = (over = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   listarPedidosDelivery.mockResolvedValue({ data: [], error: null });
+  listarVendasCanceladasDoDelivery.mockResolvedValue({ data: [], error: null });
 });
 
 const montar = () => render(<AbaFechamento aviso={vi.fn()} />);

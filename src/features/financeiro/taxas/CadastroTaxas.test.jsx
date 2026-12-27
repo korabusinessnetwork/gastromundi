@@ -133,7 +133,9 @@ describe("CadastroTaxas, a primeira taxa de uma forma", () => {
     expect(dados.salvarTaxa).toHaveBeenCalledExactlyOnceWith({ estabelecimento: "t1", metodo: "credito", taxa: 3.5, dias: 30, desde: null, anteriores: true });
     expect(await screen.findByRole("status")).toHaveTextContent("Taxa de Crédito salva.");
     expect(forma("Crédito")).toHaveTextContent("Vale para todas as vendas.");
-    expect(onEditando).toHaveBeenLastCalledWith(false);
+    // O aviso de que a edição fechou sai num efeito, depois do desenho que o findBy
+    // achou: espera por ele (ajuste 2 da integração da rodada 300).
+    await waitFor(() => expect(onEditando).toHaveBeenLastCalledWith(false));
     expect(logAction).toHaveBeenCalledWith("gil", "config:taxa_pagamento", expect.objectContaining({ msg: "Taxa de Crédito: 3,50%, cai em 30 dias, vale também para as vendas anteriores" }));
   });
 
@@ -315,6 +317,6 @@ describe("CadastroTaxas, quando já existe uma mudança marcada ou a taxa já é
     expect(screen.queryByText(/Crédito salva/)).toBeNull();
     expect(logAction).not.toHaveBeenCalled();
     expect(dados.lerTaxas).toHaveBeenCalledTimes(2); // a tela relê: outra pessoa pode ter mudado
-    expect(onEditando).toHaveBeenLastCalledWith(false);
+    await waitFor(() => expect(onEditando).toHaveBeenLastCalledWith(false)); // sai num efeito, como acima
   });
 });

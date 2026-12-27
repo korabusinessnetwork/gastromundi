@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { garantirUidItens, mesclarItensComanda, totalItensAtivos, comandaEsquecida, HORAS_COMANDA_ESQUECIDA, itensNaoCancelados } from "./comandaItens";
+import { garantirUidItens, mesclarItensComanda, totalItensAtivos, comandaEsquecida, HORAS_COMANDA_ESQUECIDA, itensNaoCancelados, itensCancelados, quantidadeCancelada } from "./comandaItens";
 
 describe("garantirUidItens", () => {
   it("adiciona uid a itens sem uid e preserva os existentes", () => {
@@ -181,5 +181,31 @@ describe("itensNaoCancelados", () => {
 
   it("lista ausente volta vazia", () => {
     expect(itensNaoCancelados(undefined)).toEqual([]);
+  });
+});
+
+// Rodada 299 (reteste do QA de 24/12, frente relatórios, novo-2): a janela
+// Comandas fechadas mostra à parte o que foi cancelado antes de fechar a conta.
+describe("itensCancelados", () => {
+  it("fica só com os itens cancelados, na ordem", () => {
+    const itens = [{ uid: "a" }, { uid: "b", cancelado: true }, { uid: "c", cancelado: true }];
+    expect(itensCancelados(itens).map((i) => i.uid)).toEqual(["b", "c"]);
+  });
+
+  it("lista ausente ou com buraco volta sem quebrar", () => {
+    expect(itensCancelados(undefined)).toEqual([]);
+    expect(itensCancelados([null, { uid: "x", cancelado: true }]).map((i) => i.uid)).toEqual(["x"]);
+  });
+});
+
+describe("quantidadeCancelada", () => {
+  it("soma a quantidade dos cancelados, sem os que valem", () => {
+    const itens = [{ qty: 2 }, { qty: 3, cancelado: true }, { cancelado: true }];
+    expect(quantidadeCancelada(itens)).toBe(4);
+  });
+
+  it("sem cancelado, zero", () => {
+    expect(quantidadeCancelada([{ qty: 1 }])).toBe(0);
+    expect(quantidadeCancelada(undefined)).toBe(0);
   });
 });

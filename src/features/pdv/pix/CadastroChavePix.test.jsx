@@ -13,6 +13,8 @@ const dados = vi.hoisted(() => ({
 vi.mock("@/features/caixa/dados/chavePix", () => dados);
 const logAction = vi.hoisted(() => vi.fn());
 vi.mock("@/features/auditoria/dados/logger", () => ({ logAction }));
+// A chave do QR Code na conta impressa (rodada 323) tem teste próprio (QrNaConta.test).
+vi.mock("./QrNaConta", () => ({ default: ({ nome }) => <div data-testid="qr-na-conta" data-nome={nome} /> }));
 vi.mock("@/lib/qrCodeSvg", () => ({ montarSvgQrCode: vi.fn(async (codigo) => `<svg>${codigo}</svg>`) }));
 
 import { setAppMock } from "@/test/mockApp";
@@ -59,6 +61,29 @@ async function preencherCnpj(user) {
   await user.type(screen.getByLabelText("Chave Pix, CNPJ"), "11.222.333/0001-81");
   await user.type(screen.getByLabelText("Cidade"), "São Paulo");
 }
+
+describe("CadastroChavePix, o QR Code na conta impressa", () => {
+  it("só aparece com a chave cadastrada, e some enquanto ela é trocada ou removida", async () => {
+    const user = userEvent.setup();
+    montar();
+    await preencherCnpj(user);
+    expect(screen.queryByTestId("qr-na-conta")).toBeNull();
+    await user.click(botao("Salvar chave Pix"));
+    expect(await screen.findByTestId("qr-na-conta")).toHaveAttribute("data-nome", "Cantina da Praca");
+    await user.click(botao("Trocar chave"));
+    expect(screen.queryByTestId("qr-na-conta")).toBeNull();
+    await user.click(botao("Cancelar"));
+    await user.click(botao("Remover"));
+    expect(screen.queryByTestId("qr-na-conta")).toBeNull();
+    expect(screen.getByText(/na tela e na conta impressa/)).toBeInTheDocument();
+  });
+
+  it("sem chave, o texto do cartão já conta que dá para ter na conta impressa", async () => {
+    montar();
+    await screen.findByRole("button", { name: "Cadastrar chave Pix" });
+    expect(screen.getByText(/a conta impressa também sai com ele, para o cliente pagar da mesa/)).toBeInTheDocument();
+  });
+});
 
 describe("CadastroChavePix, cadastrar", () => {
   it("cadastra: confere, mostra o QR Code de teste e só então salva, como vai para o banco", async () => {

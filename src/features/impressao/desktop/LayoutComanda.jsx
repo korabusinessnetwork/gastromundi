@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import { useSessao } from "@/context/AppContext";
 import { montarCupomPreNota } from "@/features/impressao/dados/impressao";
 import { useConfigImpressaoGravada } from "@/features/impressao/hooks/useConfigImpressaoGravada";
@@ -15,10 +15,11 @@ import {
   resolverBlocosComanda,
   largurasEmCaracteres,
 } from "@/features/impressao/regras/layoutComanda";
-import { gerarHtmlComPerfil } from "@/features/impressao/regras/drivers/browserRaster";
-import { formatarComprovanteEscpos } from "@/features/impressao/regras/escposFormatador";
+import { comQrCodeDesenhado, gerarHtmlComPerfil } from "@/features/impressao/regras/drivers/browserRaster";
+import { QR_CODE_DE_EXEMPLO, VENDA_EXEMPLO } from "@/features/impressao/regras/contaDeExemplo";
+import { montarPapelEscpos } from "@/features/impressao/regras/escposFormatador";
 import { colunasEscpos } from "@/features/impressao/regras/largura";
-import { logoUrlTenant } from "@/lib/tema";
+import { logoUrlTenant, nomeExibicaoTenant } from "@/lib/tema";
 import { novoUid } from "@/lib/uidLista";
 import BlocoComanda from "./BlocoComanda";
 import NaoSalvou from "./NaoSalvou";
@@ -43,20 +44,6 @@ import "./LayoutComanda.css";
  *
  * Multi-tenant (decisão 017): nome e logo vêm do tenant, nunca do código.
  */
-
-// Venda de exemplo da pré-visualização — nunca é uma venda real. Itens
-// genéricos de propósito: é um exemplo mostrado a todo estabelecimento,
-// não pode ser o cardápio de nenhum (decisão 017).
-const VENDA_EXEMPLO = {
-  comanda: "42",
-  items: [
-    { name: "Prato do dia", qty: 2, price: 32.5, obs: ["sem cebola"] },
-    { name: "Refrigerante lata", qty: 1, price: 6, obs: [] },
-  ],
-  valorTaxa: 7.1,
-  total: 78.1,
-  pagamentos: [{ metodo: "pix", valor: 78.1, troco: 0 }],
-};
 
 // Blocos que o dono acrescenta quantas vezes quiser. Os demais já
 // nascem na lista (ligados ou não) — ver `completarLayoutComanda`.
@@ -223,12 +210,24 @@ export default function LayoutComanda() {
       ...configLegadoDeLayout(paraSalvar),
       layoutComanda: paraSalvar,
     };
-    return montarCupomPreNota({ venda: VENDA_EXEMPLO, tenant, configImpressao: configPreview });
+    // Rodada 323: com o QR Code do Pix ligado na conta, ele sai abaixo do TOTAL.
+    const pix = gravada?.pixNaConta
+      ? { codigo: QR_CODE_DE_EXEMPLO, valor: VENDA_EXEMPLO.total, nome: nomeExibicaoTenant(tenant?.tema, tenant?.nome) }
+      : null;
+    return montarCupomPreNota({ venda: VENDA_EXEMPLO, tenant, configImpressao: configPreview, pix });
   }, [paraSalvar, tenant, gravada]);
 
+  // O desenho do QR Code fica pronto depois; o resto do papel não espera por ele.
+  const [desenhado, setDesenhado] = useState(null); // { documento, comQr }
+  useEffect(() => {
+    if (!documento.pix) return undefined;
+    let vale = true;
+    comQrCodeDesenhado(documento).then((comQr) => { if (vale) setDesenhado({ documento, comQr }); });
+    return () => { vale = false; };
+  }, [documento]);
   const htmlPreview = useMemo(
-    () => gerarHtmlComPerfil(documento, gravada?.perfilImpressora),
-    [documento, gravada],
+    () => gerarHtmlComPerfil(desenhado?.documento === documento ? desenhado.comQr : documento, gravada?.perfilImpressora),
+    [documento, desenhado, gravada],
   );
 
   // Colunas REAIS da impressora (48 no papel de 80mm, 32 no de 58mm).
@@ -238,10 +237,13 @@ export default function LayoutComanda() {
   const colunas = colunasEscpos(gravada?.perfilImpressora?.larguraMm);
 
 
-  const textoTermica = useMemo(
-    () => formatarComprovanteEscpos(documento, colunas).join("\n"),
-    [documento, colunas],
-  );
+  const textoTermica = useMemo(() => {
+    const { linhas, qrCode } = montarPapelEscpos(documento, colunas);
+    if (!qrCode) return linhas.join("\n");
+    const lugar = "[QR Code do Pix]";
+    const desenho = lugar.padStart(Math.floor((colunas + lugar.length) / 2));
+    return [...linhas.slice(0, qrCode.depoisDaLinha), ...qrCode.acima, desenho, ...qrCode.abaixo, ...linhas.slice(qrCode.depoisDaLinha)].join("\n");
+  }, [documento, colunas]);
 
   // Na térmica as colunas só valem se o nome do produto couber inteiro
   // na coluna dele — senão o pedido sai empilhado, como sempre saiu.

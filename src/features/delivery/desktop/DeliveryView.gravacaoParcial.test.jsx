@@ -52,7 +52,8 @@ const HORARIO_SEMPRE_ABERTO = {
 beforeEach(() => {
   vi.clearAllMocks();
   supabase.reset();
-  setAppMock();
+  // A configuração do delivery pede a permissão de produtos (rodada 291).
+  setAppMock({ currentUser: { id: 1, name: "Operador Teste", username: "teste", role: "admin", permissions: { produtos: true } } });
   usePedidosDelivery.mockReturnValue({ pedidos: [], carregando: false, erro: null, recarregar: vi.fn() });
 });
 

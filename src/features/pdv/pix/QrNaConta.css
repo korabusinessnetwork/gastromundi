@@ -1,0 +1,156 @@
+/**
+ * A chave do QR Code do Pix na conta impressa (rodada 323), dentro do cartão da
+ * chave Pix. Textos, botões e avisos vêm de CadastroChavePix.css; aqui só o que
+ * é desta parte.
+ */
+
+.qr-na-conta {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--gm-border);
+}
+
+.qr-na-conta__titulo {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+}
+
+.qr-na-conta__titulo svg {
+  flex-shrink: 0;
+  margin-top: 4px;
+  color: var(--gm-accent);
+}
+
+.qr-na-conta__linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  /* Na tela larga, a chave não se afasta do texto que ela liga. */
+  max-width: 760px;
+}
+
+.qr-na-conta__textos {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* O alvo de toque é maior que o desenho: a borda transparente entra nele. */
+.qr-na-conta__chave {
+  position: relative;
+  flex-shrink: 0;
+  width: 60px;
+  height: var(--tap-min);
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.qr-na-conta__chave::before {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 32px;
+  transform: translateY(-50%);
+  box-sizing: border-box;
+  border: 1.5px solid var(--gm-input-border);
+  border-radius: 16px;
+  background: var(--gm-surface);
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.qr-na-conta__chave--ligada::before {
+  border-color: var(--gm-accent);
+  background: var(--gm-accent);
+}
+
+.qr-na-conta__bolinha {
+  position: absolute;
+  top: 50%;
+  left: 5px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--gm-muted);
+  transform: translateY(-50%);
+  transition: left 0.15s, background 0.15s;
+}
+
+.qr-na-conta__chave--ligada .qr-na-conta__bolinha {
+  left: 33px;
+  background: #fff;
+}
+
+.qr-na-conta__chave:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.qr-na-conta__atencao {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1.5px solid color-mix(in srgb, var(--gm-warn) 44%, transparent);
+  border-radius: 12px;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+}
+
+.qr-na-conta__atencao > svg {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  color: var(--gm-warn);
+}
+
+.qr-na-conta__baixar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap-min);
+  color: var(--gm-accent);
+  font-weight: 700;
+}
+
+/* Dentro do cartão, que zera a margem de toda lista (CadastroChavePix.css). */
+.qr-na-conta .qr-na-conta__dicas {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 18px;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
+/* ── O papel de exemplo ───────────────────────────────────────────── */
+
+.qr-na-conta__previa {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Papel é branco em qualquer tema. */
+.qr-na-conta__papel {
+  align-self: center;
+  width: min(100%, var(--papel-largura));
+  height: var(--papel-altura);
+  /* No celular o rodapé fixo passa por cima do fim da tela. */
+  scroll-margin-bottom: 96px;
+  border: 1px solid var(--gm-border);
+  border-radius: 8px;
+  background: #fff;
+}

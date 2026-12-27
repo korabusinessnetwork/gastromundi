@@ -2,6 +2,8 @@
 // Única porta da tela de combos para gravar no banco.
 
 import { supabase } from "@/lib/supabase";
+import { gruposParaGravar, salvarGrupos } from "./gruposEscolha";
+import { recusaDoCombo as recusaDosArgumentos } from "../regras/composicaoDoCombo";
 import { conferirGravacao } from "./gravacaoConferida";
 
 /**
@@ -17,9 +19,10 @@ export function precoCustomizado(item) {
 
 /**
  * Monta os argumentos da RPC `salvar_combo` a partir do estado do modal.
- * Função pura: é o contrato entre a tela e a migration 20261123.
+ * Função pura: é o contrato entre a tela e a migration 20270413 (que
+ * acrescentou `p_grupos` à 20261123).
  */
-export function argumentosSalvarCombo({ comboId, nome, principal, modo, precoTotal, itens, itensProd }) {
+export function argumentosSalvarCombo({ comboId, nome, principal, modo, precoTotal, itens, itensProd, grupos }) {
   return {
     p_combo_id: comboId ?? null,
     p_nome: nome.trim(),
@@ -37,40 +40,87 @@ export function argumentosSalvarCombo({ comboId, nome, principal, modo, precoTot
       quantidade: it.quantidade,
       preco_customizado: precoCustomizado(it),
     })),
+    // Os grupos de escolha vão na mesma chamada (rodada 296): o combo, a
+    // composição e as escolhas gravam juntos, ou nada grava.
+    p_grupos: gruposParaGravar(grupos ?? []),
   };
 }
 
 /**
- * Grava o combo e a composição numa transação só: ou tudo, ou nada.
- * Lança erro com a mensagem do banco quando a gravação é recusada.
- *
- * @returns {Promise<string>} id do combo gravado
+ * Por que o combo não pode ser salvo, com a mesma frase que o banco levanta,
+ * ou null. A tela pergunta antes de chamar o banco.
  */
-export async function salvarCombo(dadosDoModal) {
-  const { data, error } = await supabase.rpc("salvar_combo", argumentosSalvarCombo(dadosDoModal));
-  if (error) throw new Error(mensagemDeRecusa(error));
-  return data;
+export function recusaDoCombo(dadosDoModal) {
+  return recusaDosArgumentos(argumentosSalvarCombo(dadosDoModal));
+}
+
+// O PostgREST responde PGRST202 e o Postgres 42883 para função que o banco
+// não tem com estes parâmetros: aqui, o banco ainda sem a migration 20270413.
+function bancoSemAFuncao(error) {
+  return error?.code === "PGRST202" || error?.code === "42883";
 }
 
 /**
- * Frase para a tela. As recusas da própria função (P0001, P0002) já chegam
- * escritas para o operador. A da RLS (42501) chega em inglês técnico e vira
- * uma frase que diz o que fazer.
+ * Grava o combo, a composição e as escolhas numa transação só: ou tudo, ou
+ * nada. Lança erro com a mensagem do banco quando a gravação é recusada.
+ *
+ * Banco ainda sem a migration 20270413 (o app sobe antes dela): o caminho de
+ * antes, o combo sem `p_grupos` e as escolhas depois. Se as escolhas falharem
+ * ali, o combo já está gravado: `escolhasSalvas` volta falso, com o id, para
+ * salvar de novo atualizar o mesmo combo em vez de criar outro.
+ *
+ * @returns {Promise<{comboId: string, escolhasSalvas: boolean}>}
+ */
+export async function salvarCombo(dadosDoModal) {
+  const argumentos = argumentosSalvarCombo(dadosDoModal);
+  const { data, error } = await supabase.rpc("salvar_combo", argumentos);
+  if (!error) return { comboId: data, escolhasSalvas: true };
+  if (!bancoSemAFuncao(error)) throw recusaComCodigo(error);
+
+  const { p_grupos: _grupos, ...semGrupos } = argumentos;
+  const antigo = await supabase.rpc("salvar_combo", semGrupos);
+  if (antigo.error) throw recusaComCodigo(antigo.error);
+  const comboId = antigo.data ?? dadosDoModal.comboId;
+  const { error: errG } = await salvarGrupos({ comboId, grupos: dadosDoModal.grupos ?? [] });
+  return { comboId, escolhasSalvas: !errG };
+}
+
+/**
+ * A recusa com a frase da tela e o código do banco: a tela decide pelo código se
+ * pede a releitura do cadastro (rodada 300), como no subproduto.
+ */
+function recusaComCodigo(error) {
+  return Object.assign(new Error(mensagemDeRecusa(error)), { code: error?.code ?? null });
+}
+
+/**
+ * Frase para a tela. Só as recusas escritas para o operador passam como
+ * vieram: as da função e dos gatilhos do combo (P0001, P0002, e o gatilho de
+ * mesma loja). O resto chega em inglês técnico, com nome de tabela, e vira uma
+ * frase que diz o que fazer (ajuste da rodada 296: com as escolhas na mesma
+ * chamada, o erro de uma opção excluída chegava cru na tela).
  */
 export function mensagemDeRecusa(error) {
-  if (error?.code === "42501") return "Seu usuário não pode alterar combos. Peça a um gerente ou ao administrador.";
-  return error?.message || "Não deu para salvar o combo. Tente de novo.";
+  const code = error?.code;
+  if ((code === "P0001" || code === "P0002") && error?.message) return error.message;
+  if (code === "42501") return "Seu usuário não pode alterar combos. Peça a um gerente ou ao administrador.";
+  if (bancoSemAFuncao(error)) return "Não deu para salvar o combo agora. Tente de novo em alguns minutos.";
+  // Chave estrangeira: o produto (ou subproduto) foi excluído do cadastro com o combo aberto.
+  if (code === "23503") return "Um produto deste combo foi excluído do cadastro. Tire ele do combo e salve de novo.";
+  // Estouro de valor: o preço acima do que a coluna guarda, ou a quantidade acima do inteiro.
+  if (code === "22003") return "Um valor deste combo (preço ou quantidade) passou do limite. Confira os valores e salve de novo.";
+  return "Não deu para salvar o combo. Tente de novo.";
 }
 
 // ── Leituras e escritas simples da tela de combos (tarefa 1.4) ─────────
 // Devolvem o `{ data, error }` do Supabase sem interpretar: a frase de erro
 // continua sendo decisão da tela.
 
-/** Combos com a composição resumida, mais recentes primeiro. */
+/** Combos com a composição resumida e as escolhas contadas, mais recentes primeiro. */
 export function listarCombos() {
   return supabase
     .from("combos")
-    .select("*, combo_subprodutos(quantidade, subprodutos(nome, preco)), combo_produtos(quantidade, products(name))")
+    .select("*, combo_subprodutos(quantidade, subprodutos(nome, preco)), combo_produtos(quantidade, products(name)), grupos_escolha(id)")
     .order("created_at", { ascending: false });
 }
 

@@ -7,6 +7,18 @@ export function lerConfigDoQr() {
   return supabase.from("mesa_qr_config").select("ligado,categorias").maybeSingle();
 }
 
+/**
+ * O cliente pode mandar pedido pela página da mesa? (rodada 320, migration 20270501). Lida à
+ * parte: no banco sem a coluna, só esta leitura falha, e o resto do painel é o de antes.
+ */
+export function lerPedidoPelaMesa() {
+  return supabase.from("mesa_qr_config").select("aceita_pedidos").maybeSingle();
+}
+
+export function salvarPedidoPelaMesa(ligado) {
+  return supabase.rpc("salvar_pedido_pela_mesa", { p_ligado: ligado });
+}
+
 /** `categorias` null mantém as escolhidas. Devolve como ficou. */
 export function salvarConfigDoQr(ligado, categorias) {
   return supabase.rpc("salvar_qr_da_mesa", { p_ligado: ligado, p_categorias: categorias });

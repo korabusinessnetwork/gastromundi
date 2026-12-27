@@ -37,7 +37,7 @@ export const MANUAIS = [
           "Confira o “Total da comanda” e toque em “Lançar pedido”.",
           "Aparece “Pedido lançado!” e a tela volta para a lista. Se a impressão automática estiver ligada em “Configurações”, aba “Impressão”, a comanda sai na impressora da produção.",
         ],
-        dica: "O item só vai para a cozinha depois de “Lançar pedido”. Se tocar em “Voltar” com itens ainda não lançados, o sistema pergunta antes de apagar.",
+        dica: "O item só vai para a cozinha depois de “Lançar pedido”. Se tocar em “Voltar”, ou em “Sair” no menu, com itens ainda não lançados, o sistema pergunta antes de apagar: “Lançar e sair”, “Sair sem lançar” ou “Continuar no pedido”. Sem internet, o pedido do “Lançar e sair” fica guardado para enviar e o sistema não sai: ele só vai para a cozinha quando a internet voltar, com alguém no sistema.",
       },
     ],
   },
@@ -168,7 +168,10 @@ export const MANUAIS = [
         titulo: "A conta, antes de pagar",
         passos: [
           "Na tela de pagamento, toque em “Imprimir conta”, no alto, para entregar a conta ao cliente.",
+          "Se o estabelecimento ligou o QR Code do Pix na conta, o papel sai com ele, no valor certo. O cliente lê no aplicativo do banco e avisa quem atende.",
+          "Quando o cliente avisar, confira o dinheiro no aplicativo do banco, escolha “Pix” na tela de pagamento e toque no botão verde “Recebi o Pix de”.",
         ],
+        dica: "A conta dividida sai sem o QR Code, porque o código do total cobraria a mesa inteira de uma pessoa só: o de cada parte aparece na tela. Também sai sem ele quando outra forma já foi escolhida, quando falta internet e quando quem imprime é o garçom, e o motivo aparece embaixo do botão. Se a conta mudar depois de impressa, recolha o papel e imprima outra.",
       },
       {
         titulo: "O comprovante, depois de pagar",
@@ -204,6 +207,17 @@ export const MANUAIS = [
           "Se ninguém responder em cinco minutos, o cliente pode chamar outra vez, e aparece “Chamou de novo”.",
         ],
         dica: "Na mesa com uma comanda só, a conta pedida pelo cliente marca a comanda, como a pedida pelo garçom. Com mais de uma, confira na mesa de qual comanda é.",
+      },
+      {
+        titulo: "Quando a mesa manda um pedido pelo celular",
+        passos: [
+          "A mesa aparece no alto das comandas e no “Mapa”, com o aviso e o som de sempre. Toque em “Ver pedido”. Nada foi para a cozinha ainda.",
+          "Confira os itens e as observações e toque em “Pôr na comanda”. Se a mesa não tem comanda, ou tem mais de uma, a tela pergunta em qual.",
+          "Os itens entram no carrinho. Se um deles pede sabor ou tamanho, a faixa diz “Falta escolher”: pergunte à mesa e escolha.",
+          "Confira o carrinho e toque em “Lançar pedido”. Só agora ele vai para a cozinha, e o cliente vê que o pedido foi anotado.",
+          "Não dá para atender? Toque em “Não vou lançar” e em “Sim, avisar a mesa”. O cliente lê que o garçom vai falar com ele.",
+        ],
+        dica: "Se outro aparelho lançar o mesmo pedido, ele sai sozinho do seu carrinho, com um aviso, e o que você tinha somado por conta própria fica. O item que acabou aparece em “Ficou de fora, avise a mesa”. Pedido sem resposta sai da lista depois de duas horas. Sem internet, confira com a equipe antes de lançar, para o mesmo pedido não ir duas vezes.",
       },
       {
         titulo: "Ir para o pagamento",
@@ -368,7 +382,7 @@ export const MANUAIS = [
         titulo: "Cancelar",
         passos: [
           "No menu ao lado, logo abaixo de “Frente de Caixa”, toque em “Comandas fechadas”. O botão aparece quando já há venda paga neste caixa.",
-          "Toque na venda para ver os itens e o total.",
+          "Toque na venda para ver os itens e o total. Em “Itens consumidos” fica só o que foi cobrado. O item cancelado antes de fechar a conta aparece à parte, em “Itens cancelados”, como “Não cobrado”, com o motivo e quem autorizou.",
           "Toque em “Cancelar venda”.",
           "Escreva o motivo em “Motivo (obrigatório)”, e um gerente ou administrador digita a senha em “Senha de gerente ou admin”.",
           "Toque em “Cancelar venda” de novo, para confirmar.",
@@ -378,8 +392,8 @@ export const MANUAIS = [
       {
         titulo: "O que acontece depois",
         passos: [
-          "A venda sai do saldo do dia, dos relatórios e do financeiro, e os produtos voltam ao estoque. Não dá para desfazer.",
-          "Se ficou algo para resolver, como uma nota fiscal a cancelar, a janela “Venda cancelada” diz o que fazer. Toque em “Entendi” depois de ler.",
+          "A venda sai do saldo do dia, dos relatórios e do financeiro, e os produtos que ela tirou do estoque voltam para ele. O produto vendido com o estoque zerado não volta, porque a venda não tirou nada dele. O subproduto do combo não volta sozinho: se ele controla estoque, acerte a quantidade em “Cadastro Produtos”, aba “Subprodutos”. Não dá para desfazer.",
+          "A janela “Venda cancelada” confirma qual venda saiu e o valor. Se ficou algo para resolver, como uma nota fiscal a cancelar ou um produto para conferir no estoque, ela diz o que fazer. Toque em “Entendi” depois de ler.",
         ],
       },
     ],

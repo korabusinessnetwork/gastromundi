@@ -192,12 +192,35 @@ describe("o garçom pede a conta", () => {
   it.each([
     ["comanda vazia", { items: [] }],
     ["só com item cancelado", { items: [{ ...CHOPE, cancelado: true }] }],
-    ["comanda do delivery", { created_by: "delivery" }],
   ])("%s não tem conta para pedir", async (_qual, campos) => {
     await montar({ pending: [comanda(campos)] });
     await abrirFolha();
     expect(screen.getByRole("dialog", { name: "Detalhe de Comanda 7" })).toBeInTheDocument();
     expect(screen.queryByText(/a conta/)).not.toBeInTheDocument();
+  });
+
+  // Rodada 299: o espelho do delivery nem entra na lista do celular (comandasDoSalao,
+  // a regra do computador). Não aparece na busca, não abre folha e não tem conta
+  // para pedir.
+  it("comanda do delivery não aparece na busca e não tem conta para pedir", async () => {
+    // O espelho como a RPC pública grava: id "dlv_", carimbo e nenhum garçom.
+    await montar({ pending: [comanda({ id: "dlv_5b1e0c7a9d3f4e2b8a6c1d0e9f8a7b6c", created_by: "delivery", garcom: null })] });
+    abaComandas();
+    fireEvent.change(screen.getByPlaceholderText(/Buscar comanda/), { target: { value: "7" } });
+    expect(screen.queryByRole("button", { name: /Comanda 7/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Detalhe de Comanda 7" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/a conta/)).not.toBeInTheDocument();
+  });
+
+  // Integração da rodada 298 (segurança S-1 da rodada 299): a comanda do salão de
+  // quem entra com o login "delivery" leva esse login em created_by, e a regra
+  // antiga a tratava como espelho: sumia da lista e não tinha "Pedir a conta".
+  it("a comanda do salão aberta pelo login delivery tem conta para pedir", async () => {
+    const dani = { ...GARCOM, id: 5, name: "Dani", username: "delivery" };
+    await montar({ pending: [comanda({ created_by: "delivery", garcom: "Dani" })], currentUser: dani });
+    await abrirFolha();
+    expect(screen.getByRole("dialog", { name: "Detalhe de Comanda 7" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pedir a conta" })).toBeInTheDocument();
   });
 
   it("sem a migration, a folha é a de antes", async () => {

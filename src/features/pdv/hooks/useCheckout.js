@@ -5,6 +5,7 @@ import { LuWallet } from "react-icons/lu";
 import { useSessao, useOffline, useConfig } from "@/context/AppContext";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import { buscarClientePorId } from "@/features/clientes/dados/clientes";
+import { recusaPorClienteExcluido, mensagemDoClienteExcluido, CLIENTE_EXCLUIDO_SAIU_DA_VENDA } from "@/features/clientes/regras/clienteComFiado";
 import { ajusteExigeSenha, round2, validarAjuste } from "@/features/caixa/regras/vendas";
 import { autorizarDescontoNoBanco } from "@/features/caixa/dados/vendas";
 import { funcaoAindaNaoExiste } from "@/features/caixa/dados/caixa";
@@ -354,7 +355,16 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
       // NFC-e automaticamente (destDoCliente). Quando não há cliente, ambos
       // ficam nulos e a nota sai anônima, como antes.
       const resultado = await onConfirm({ vendaId, pagamentos: payloadPagamentos, total, taxaServico: aplicarTaxa, valorTaxa, ajuste: ajusteAplicado, valorAjuste, clienteId: clienteFiado?.id ?? null, cliente: clienteFiado ?? null, dest });
-      if (resultado?.error) {
+      if (resultado?.error && recusaPorClienteExcluido(resultado.error)) {
+        // Rodada 313: o cliente foi excluído em outro aparelho com a conta
+        // aberta, e o banco recusou a venda (GMK03). Ele sai da venda: no fiado,
+        // o seletor pede outro cliente; nas outras formas, o próximo Receber vai
+        // sem cliente, com o mesmo id da venda. Ajuste 1 da revisão: a frase do
+        // banco ("Escolha outro cliente") fica para o fiado, onde o seletor
+        // aparece; sem fiado, a tela diz que o cliente saiu e o que fazer.
+        setClienteFiado(null);
+        setErroConfirmar(usaFiado ? mensagemDoClienteExcluido(resultado.error) : CLIENTE_EXCLUIDO_SAIU_DA_VENDA);
+      } else if (resultado?.error) {
         // O banco recusou o desconto sem autorização ou a conta que não fecha:
         // a frase diz o que fazer (rodada 210).
         setErroConfirmar(falhaAoConfirmarVenda(resultado.error)

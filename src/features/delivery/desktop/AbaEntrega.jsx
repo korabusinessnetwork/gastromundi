@@ -13,10 +13,25 @@ import { geocodificarEndereco, sugerirEnderecos } from "@/features/delivery/deli
 import { comUid } from "@/lib/uidLista";
 import "./AbaEntrega.css";
 
+// O que a chave e o campo travados dizem ao passar o mouse, para quem não é da
+// gerência: a configuração do delivery o banco só aceita da gestão (reteste 3
+// pela tela da rodada 298, o mesmo padrão da aba Cardápio).
+const SO_GERENCIA_CHAVE = "Só a gerência muda esta chave.";
+const SO_GERENCIA_CAMPO = "Só a gerência muda este campo.";
+
 // ════════════════════════════════════════════════════════════════
 // ABA 3 — Entrega e taxas (config_delivery)
 // ════════════════════════════════════════════════════════════════
-export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
+// `onSalvou` (opcional) avisa o painel que a configuração foi gravada: na
+// loja que nunca tinha salvo o delivery, é o que põe o cardápio online no ar
+// (segurança A-1 da rodada 291), e o painel relê a vitrine.
+//
+// Quem não é da gerência (o caixa com a permissão de produtos) abre a aba só
+// para conferir: o alto diz que é da gerência, cada chave e campo travados
+// dizem o mesmo ao passar o mouse, e o texto que manda agir (desligar, deixar
+// vazio, preencher, marcar no mapa) vira o que é verdade para ele, quem precisa
+// fazer (reteste 3 pela tela da rodada 298).
+export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalvou }) {
   const [config, setConfig] = useState(null);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
@@ -134,6 +149,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
     mostrarSalvo(data || { ...config, ...campos });
     logAction(currentUser?.username, "delivery:config", { msg: "Configurações de entrega atualizadas", name: currentUser?.name, role: currentUser?.role });
     aviso("Configurações salvas.", "ok");
+    onSalvou?.();
     return true;
   };
 
@@ -172,6 +188,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
     }
     logAction(currentUser?.username, "delivery:config", { msg: "Configurações de entrega atualizadas", name: currentUser?.name, role: currentUser?.role });
     aviso("Configurações salvas.", "ok");
+    onSalvou?.();
     return true;
   };
 
@@ -325,6 +342,9 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
 
   const readOnly = !isAdmin;
   const bloqueado = !!config?.endereco_origem_bloqueado;
+  // O title de quem só confere; para a gerência, nada muda.
+  const tituloChave = readOnly ? SO_GERENCIA_CHAVE : undefined;
+  const tituloCampo = readOnly ? SO_GERENCIA_CAMPO : undefined;
 
   // Só as faixas do modo atual aparecem na lista (não misturar — "só km").
   const faixasVisiveis = (config.faixas_taxa || []).filter((f) =>
@@ -333,15 +353,22 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
 
   return (
     <div className="delivery-view__entrega">
+      {/* O mesmo aviso da aba Cardápio; o espaço embaixo é o da coluna. */}
+      {readOnly && (
+        <div className="delivery-view__aviso delivery-view__aviso--info" role="note">
+          <LuLock size={14} className="gm-icone-texto" aria-hidden="true" /> Só a gerência muda a entrega e as taxas. Aqui você confere a entrega e as taxas do delivery.
+        </div>
+      )}
+
       {/* Pedido mínimo + tempo de preparo */}
       <div className="delivery-view__entrega-basico">
         <div className="delivery-view__campo delivery-view__campo--metade">
           <label className="delivery-view__label">Pedido mínimo (R$)</label>
-          <input className="delivery-view__input" type="number" min="0" step="0.01" value={config.pedido_minimo ?? 0} disabled={readOnly} onChange={(e) => set({ pedido_minimo: e.target.value })} onBlur={() => salvarSeMudou("pedido_minimo")} />
+          <input className="delivery-view__input" type="number" min="0" step="0.01" value={config.pedido_minimo ?? 0} disabled={readOnly} title={tituloCampo} onChange={(e) => set({ pedido_minimo: e.target.value })} onBlur={() => salvarSeMudou("pedido_minimo")} />
         </div>
         <div className="delivery-view__campo delivery-view__campo--metade">
           <label className="delivery-view__label">Tempo de preparo (min)</label>
-          <input className="delivery-view__input" type="number" min="0" value={config.tempo_preparo_min ?? 30} disabled={readOnly} onChange={(e) => set({ tempo_preparo_min: e.target.value })} onBlur={() => salvarSeMudou("tempo_preparo_min")} />
+          <input className="delivery-view__input" type="number" min="0" value={config.tempo_preparo_min ?? 30} disabled={readOnly} title={tituloCampo} onChange={(e) => set({ tempo_preparo_min: e.target.value })} onBlur={() => salvarSeMudou("tempo_preparo_min")} />
         </div>
       </div>
 
@@ -365,6 +392,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
               type="checkbox"
               checked={!!config.permite_retirada}
               disabled={readOnly}
+              title={tituloChave}
               onChange={(e) => salvar({ permite_retirada: e.target.checked })}
             />
             <span className="delivery-view__toggle-trilho" aria-hidden="true">
@@ -379,8 +407,10 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
         {config.permite_retirada && !String(config.endereco_origem || "").trim() && (
           <div className="delivery-view__hint delivery-view__hint--erro">
             Falta o endereço do estabelecimento: sem ele a retirada não aparece
-            para o cliente. Preencha em “Endereço do estabelecimento”, no modo de
-            taxa por distância.
+            para o cliente.{" "}
+            {readOnly
+              ? "A gerência precisa preencher o “Endereço do estabelecimento”, no modo de taxa por distância."
+              : "Preencha em “Endereço do estabelecimento”, no modo de taxa por distância."}
           </div>
         )}
         {config.permite_retirada && String(config.endereco_origem || "").trim() && (
@@ -407,6 +437,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
               type="checkbox"
               checked={!!config.aceite_automatico}
               disabled={readOnly}
+              title={tituloChave}
               onChange={(e) => salvar({ aceite_automatico: e.target.checked })}
             />
             <span className="delivery-view__toggle-trilho" aria-hidden="true">
@@ -416,9 +447,10 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
         </label>
         {config.aceite_automatico && (
           <div className="delivery-view__hint">
-            Você continua podendo cancelar um pedido. O que muda é que ninguém
-            precisa estar olhando a tela para ele começar a ser feito. O aviso
-            sonoro de pedido novo continua tocando igual.
+            {/* Cancelar é da gerência (regras/acessoAoDelivery.js). */}
+            {readOnly ? "A gerência continua podendo cancelar um pedido." : "Você continua podendo cancelar um pedido."}{" "}
+            O que muda é que ninguém precisa estar olhando a tela para ele começar
+            a ser feito. O aviso sonoro de pedido novo continua tocando igual.
           </div>
         )}
       </div>
@@ -450,6 +482,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
               type="checkbox"
               checked={!!config.whatsapp_no_aceite}
               disabled={readOnly}
+              title={tituloChave}
               onChange={(e) => salvar({ whatsapp_no_aceite: e.target.checked })}
             />
             <span className="delivery-view__toggle-trilho" aria-hidden="true">
@@ -459,9 +492,10 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
         </label>
         {config.whatsapp_no_aceite && (
           <div className="delivery-view__hint">
-            Abre uma aba a cada aceite e a cada saída para entrega. Se você move
-            vários de uma vez, talvez prefira deixar desligado. O botão do
-            WhatsApp no cartão do pedido continua ali para mandar quando quiser.
+            Abre uma aba a cada aceite e a cada saída para entrega.{" "}
+            {!readOnly && "Se você move vários de uma vez, talvez prefira deixar desligado. "}
+            O botão do WhatsApp no cartão do pedido continua ali para mandar
+            quando quiser.
           </div>
         )}
       </div>
@@ -476,7 +510,8 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
         </label>
         <span className="delivery-view__hint delivery-view__retirada-hint" id={`${idWhatsapp}-ajuda`}>
           Aparece no cardápio online como o botão Falar com a loja no WhatsApp, para o
-          cliente tirar dúvidas e falar sobre o pedido. Deixe vazio para esconder o botão.
+          cliente tirar dúvidas e falar sobre o pedido.{" "}
+          {readOnly ? "Sem número, o botão não aparece." : "Deixe vazio para esconder o botão."}
         </span>
         <input
           id={idWhatsapp}
@@ -487,6 +522,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
           placeholder="(11) 91234-5678"
           value={whatsapp.valorNaTela}
           disabled={readOnly || whatsapp.semWhatsappDaLoja}
+          title={tituloCampo}
           aria-invalid={whatsapp.erro ? true : undefined}
           aria-describedby={`${idWhatsapp}-ajuda`}
           // Sem corte (ajuste 1 da revisão): o +55 colado sai, o resto fica
@@ -533,9 +569,13 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
         )}
 
         <div className="delivery-view__hint delivery-view__hint--taxa">
-          {modoTaxa === "km"
-            ? "Marque no mapa de onde você entrega e crie anéis por distância (ex.: até 2 km R$ 5, até 5 km R$ 8). Fora do maior anel, o cliente não consegue pedir."
-            : "Cobre por bairro ou por faixa de CEP. Quem estiver fora de todas as faixas não consegue pedir para entrega."}
+          {readOnly
+            ? modoTaxa === "km"
+              ? "A taxa é por distância, em anéis a partir do endereço do estabelecimento. Fora do maior anel, o cliente não consegue pedir."
+              : "A taxa é por bairro ou por faixa de CEP. Quem estiver fora de todas as faixas não consegue pedir para entrega."
+            : modoTaxa === "km"
+              ? "Marque no mapa de onde você entrega e crie anéis por distância (ex.: até 2 km R$ 5, até 5 km R$ 8). Fora do maior anel, o cliente não consegue pedir."
+              : "Cobre por bairro ou por faixa de CEP. Quem estiver fora de todas as faixas não consegue pedir para entrega."}
         </div>
 
         {/* Mapa visual (só no modo por distância) */}
@@ -555,6 +595,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
                     placeholder="Rua, número, bairro, cidade"
                     value={enderecoOrigem}
                     disabled={readOnly || bloqueado || geocodificando}
+                    title={tituloCampo}
                     autoComplete="off"
                     onChange={(e) => aoDigitarEndereco(e.target.value)}
                     onFocus={() => { if (sugestoes.length) setMostrarSugestoes(true); }}
@@ -629,7 +670,9 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
             />
             {!origem && (
               <div className="delivery-view__hint delivery-view__hint--erro">
-                Marque o ponto de partida no mapa, sem ele o cálculo por distância não funciona.
+                {readOnly
+                  ? "Falta o ponto de partida no mapa, e sem ele o cálculo por distância não funciona. A gerência precisa marcar."
+                  : "Marque o ponto de partida no mapa, sem ele o cálculo por distância não funciona."}
               </div>
             )}
           </div>

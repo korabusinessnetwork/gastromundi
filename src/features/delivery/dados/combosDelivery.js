@@ -10,7 +10,12 @@
 import { supabase } from "@/lib/supabase";
 import { camposComboDelivery } from "../regras/comboDelivery";
 
-const SEL_COMBO_DELIVERY = "id, nome, preco_total, ativo, foto_url, descricao, disponivel_delivery";
+// A composição (rodada 291, g9) vem para o card dizer por que o combo está
+// fora do site: produto desativado ou fora do delivery, subproduto desativado
+// ou excluído (as condições de combo_indisponivel, 20270307).
+const SEL_COMBO_DELIVERY =
+  "id, nome, preco_total, ativo, foto_url, descricao, disponivel_delivery, item_principal_id, "
+  + "combo_produtos(produto_id), combo_subprodutos(subproduto_id, subprodutos(id, nome, ativo))";
 
 /** Combos do estabelecimento com o que o painel do delivery mostra, pelo nome. */
 export async function listarCombosDelivery() {

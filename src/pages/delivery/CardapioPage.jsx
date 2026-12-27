@@ -28,6 +28,7 @@ import {
   carregarCardapio,
   enviarPedido,
   formatarPreco,
+  horarioLotou,
   mensagemDeErroDoPedido,
   meusPedidos,
   montarPayloadPedido,
@@ -43,7 +44,7 @@ import {
   idDoDispositivo,
   lembrarEntrega,
 } from "@/features/delivery/regras/deliveryDispositivo";
-import { janelasDoCardapio, quandoAbre, situacaoDoHorario } from "@/features/delivery/regras/agendamento";
+import { janelaNaLista, janelasDoCardapio, lotadosDoCardapio, quandoAbre, situacaoDoHorario } from "@/features/delivery/regras/agendamento";
 import { hojeLocalISO } from "@/utils/datas";
 import { useCarrinho } from "./useCarrinho";
 import { usePedirDeNovo } from "./usePedirDeNovo";
@@ -96,6 +97,23 @@ const PAGAMENTO_INICIAL = { forma: "", trocoPara: "", levarMaquininha: false, ca
 // andamento do pedido. Só com a aba à vista: escondida, o relógio para.
 const INTERVALO_CARDAPIO_MS = 2 * 60 * 1000;
 const INTERVALO_HISTORICO_MS = 45 * 1000;
+
+/**
+ * Por que não dá para pedir agora; vazio quando dá. Sem o campo
+ * `recebe_pedidos` (servidor anterior à 20270201) o estabelecimento recebe
+ * pedidos, como sempre recebeu.
+ * @param {object|null} cardapio
+ * @param {boolean} recusouSemPedidos o servidor já recusou um pedido por isso
+ */
+function motivoParaNaoPedir(cardapio, recusouSemPedidos) {
+  const recebePedidos = cardapio?.recebe_pedidos !== false && !recusouSemPedidos;
+  if (!recebePedidos) return RECADO_SEM_PEDIDOS_ONLINE;
+  // Fechada, a loja que aceita pedido agendado manda os horários (20270420), e o
+  // pedido segue até o fim (rodada 300 da main).
+  if (cardapio?.aberto || janelasDoCardapio(cardapio).length > 0) return "";
+  const abre = quandoAbre(cardapio?.abertura);
+  return `O estabelecimento está fechado agora. ${abre ? `${abre}. ` : ""}Você pode pedir de novo quando ele abrir.`;
+}
 
 export default function CardapioPage() {
   // Qual loja mostrar: subdomínio > ?loja= > fallback (ver `slugDaVitrine`).
@@ -239,16 +257,36 @@ export default function CardapioPage() {
   // continuava "Fechado no momento" para sempre. Aqui o cardápio é lido de
   // novo sem a tela cheia de carregando: a sacola, a etapa aberta e o que
   // foi digitado ficam como estão, e revisarSacola marca o que mudou.
-  // Cada leitura ganha um número; só a mais recente vale. Falha não apaga
-  // o cardápio que já está na tela.
+  // Cada leitura ganha um número na saída, e o cardápio que chega só entra na
+  // tela se nenhuma leitura que saiu depois já entrou: a que começou antes e
+  // chega depois não passa por cima. Falha não apaga o cardápio que já está
+  // na tela, e não anula as outras leituras no ar (ajuste da rodada 292: a
+  // leitura do toque que falhava descartava a releitura que dizia que a loja
+  // fechou). Devolve o cardápio mais novo que entrou, ou null na falha.
   const leituraCardapio = useRef(0);
+  const leituraNaTela = useRef({ numero: 0, cardapio: null });
   const atualizarCardapio = useCallback(async () => {
     const minha = ++leituraCardapio.current;
     const { data, error } = await carregarCardapio(slug);
-    if (minha !== leituraCardapio.current) return;
-    if (!error && data) setCardapio(data);
+    if (error || !data) return null;
+    if (minha > leituraNaTela.current.numero) {
+      leituraNaTela.current = { numero: minha, cardapio: data };
+      setCardapio(data);
+    }
+    return leituraNaTela.current.cardapio;
   }, [slug]);
   useRepetirEnquantoVisivel(atualizarCardapio, INTERVALO_CARDAPIO_MS, !!cardapio);
+
+  // Pedir de novo (rodada 292): a sacola refeita diz "com os preços de hoje",
+  // e o cardápio acima pode ter até 2 minutos. O toque lê de novo antes de
+  // montar, e a leitura entra também na página, porque é o cardápio dela que
+  // manda no preço da sacola (revisarSacola). Se uma releitura que saiu depois
+  // já entrou, o toque monta com ela: a sacola e a página contam o mesmo preço.
+  const lerCardapioParaPedirDeNovo = useCallback(async () => {
+    const cardapioDeAgora = await atualizarCardapio();
+    if (!cardapioDeAgora) return { erro: true };
+    return { cardapio: cardapioDeAgora, travado: motivoParaNaoPedir(cardapioDeAgora, recusouSemPedidos) };
+  }, [atualizarCardapio, recusouSemPedidos]);
 
   // ── Histórico deste aparelho ───────────────────────────────────────
   // Carrega junto com o cardápio (não só ao abrir a tela): é o que deixa o
@@ -295,6 +333,8 @@ export default function CardapioPage() {
   // Fechada, a loja que aceita pedido agendado manda os horários (20270420), e o
   // pedido segue até o fim. As outras só dizem quando abrem.
   const janelas = useMemo(() => janelasDoCardapio(cardapio), [cardapio]);
+  // Os horários que já encheram (20270502), à parte dos que dá para marcar.
+  const lotados = useMemo(() => lotadosDoCardapio(cardapio), [cardapio]);
   const agenda = recebePedidos && janelas.length > 0;
   const abre = quandoAbre(cardapio?.abertura);
   const podePedir = recebePedidos && (aberto || agenda);
@@ -309,13 +349,10 @@ export default function CardapioPage() {
   // pagamento que o servidor recusaria.
   const depoisDaEntrega = agenda || (viuFechada && !aberto) ? "horario" : "pagamento";
   const situacao = situacaoDoHorario({ aberto, janelas, marcado, recusado: marcado?.recusado });
+  const lotou = Boolean(marcado?.lotou) || janelaNaLista(lotados, marcado);
   // Sem poder pedir, a barra da sacola não existe: o pedido refeito entraria
   // escondido. O botão trava e diz por quê.
-  const motivoSemPedir = podePedir
-    ? ""
-    : recebePedidos
-      ? `O estabelecimento está fechado agora. ${abre ? `${abre}. ` : ""}Você pode pedir de novo quando ele abrir.`
-      : RECADO_SEM_PEDIDOS_ONLINE;
+  const motivoSemPedir = motivoParaNaoPedir(cardapio, recusouSemPedidos);
   const retirada = entrega.tipo === "retirada";
 
   // Esquecer o aparelho é a saída de quem pediu no celular de outra
@@ -393,7 +430,7 @@ export default function CardapioPage() {
       // A recusa escrita pelo servidor passa inteira; falha de infraestrutura
       // vira frase em português (o cliente não pode ler stack em inglês).
       // O horário recusado tem o recado dele, com o que dá para fazer agora.
-      if (recusaDoHorario(error)) setMarcado((atual) => atual && { ...atual, recusado: true });
+      if (recusaDoHorario(error)) setMarcado((atual) => atual && { ...atual, recusado: true, lotou: horarioLotou(error) });
       else setErro(mensagemDeErroDoPedido(error));
       if (recusaSemPedidosOnline(error)) setRecusouSemPedidos(true);
       setTela("pagamento");
@@ -542,7 +579,7 @@ export default function CardapioPage() {
             {agenda
               ? "Você já pode deixar seu pedido agendado: monte a sacola e, no fim, escolha o dia e o horário."
               : abre
-                ? "Você pode ver o cardápio e pedir quando ele abrir."
+                ? `${lotados.length > 0 ? "Os horários para agendar estão todos lotados. " : ""}Você pode ver o cardápio e pedir quando ele abrir.`
                 : "Você pode ver o cardápio, mas os pedidos abrem no horário de funcionamento."}
           </div>
         )}
@@ -639,6 +676,7 @@ export default function CardapioPage() {
       {tela === "horario" && (
         <QuandoReceber
           janelas={janelas}
+          lotados={lotados}
           aberto={aberto}
           abre={abre}
           hoje={hoje}
@@ -666,6 +704,8 @@ export default function CardapioPage() {
           lojaAberta={aberto}
           temHorarios={agenda}
           acabouDeAbrir={viuFechada && aberto}
+          lotou={lotou}
+          abre={abre}
           onEscolherHorario={() => { setErro(""); setTela("horario"); }}
           onParaAgora={() => setMarcado(null)}
           enviando={enviando}
@@ -686,7 +726,7 @@ export default function CardapioPage() {
           onEsquecer={esquecerAparelho}
           whatsappDaLoja={whatsappDaLoja}
           pedirDeNovo={{
-            cardapio,
+            lerCardapio: lerCardapioParaPedirDeNovo,
             travado: motivoSemPedir,
             itensNaSacola: quantidade,
             onRefazer: refazerPedidoAntigo,

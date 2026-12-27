@@ -85,7 +85,8 @@ describe("useAvancarPedidoDelivery, a venda nova baixa o estoque", () => {
   it("avança com o operador logado e devolve o que avancarPedido devolveu", async () => {
     avancarPedido.mockResolvedValue({ data: { id: "p1" }, error: null, proximo: "em_preparo" });
     const retorno = await avancar({ ...PEDIDO, status: "recebido" });
-    expect(avancarPedido).toHaveBeenCalledWith({ ...PEDIDO, status: "recebido" }, "ana");
+    // O usuário inteiro vai para o registro da troca (nome e cargo, rodada 291).
+    expect(avancarPedido).toHaveBeenCalledWith({ ...PEDIDO, status: "recebido" }, OPERADOR);
     expect(retorno).toEqual({ data: { id: "p1" }, error: null, proximo: "em_preparo" });
     expect(baixarEstoque).not.toHaveBeenCalled();
   });

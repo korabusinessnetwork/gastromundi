@@ -4,8 +4,10 @@ import { useSessao } from "@/context/AppContext";
 import { sanitizeInput } from "@/utils";
 import { criarAuthUsuario, atualizarSenhaAuth, deletarAuthUsuario } from "@/features/sessao/dados/adminAuth";
 import { senhaCurta, MENSAGEM_SENHA_CURTA } from "@/features/sessao/regras/senha";
+import { loginNoFormato, MENSAGEM_FORMATO_DO_LOGIN, AJUDA_FORMATO_DO_LOGIN } from "@/features/sessao/regras/loginDoFuncionario";
+import { recusadaPorPermissao } from "@/features/sessao/regras/recusaDePermissao";
 import { mudancaDoProprioCargo } from "@/features/configuracoes/regras/proprioCargo";
-import { getPermissions, PERMISSION_KEYS, PERMISSION_LABELS, PERMISSION_DESCRICOES, mesclarPermissoes, calcularOverride } from "@/constants/roles";
+import { getPermissions, PERMISSION_KEYS, PERMISSION_LABELS, PERMISSION_DESCRICOES, mesclarPermissoes, calcularOverride, permissaoFixaDoCargo, ajusteSemPermissaoFixa } from "@/constants/roles";
 import { LuEye, LuEyeOff, LuCrown, LuBriefcase, LuMonitor, LuUtensils } from "react-icons/lu";
 import PermCheck from "./PermCheck";
 import RoleBadge from "./RoleBadge";
@@ -17,8 +19,22 @@ import ErrBox from "./ErrBox";
 import { ROLES, ROLE_MAP, CARGOS_MATRIZ, EMPTY_USER_FORM, traduzirErro } from "./apoio";
 import "./UsuariosTab.css";
 
+// Rodada 297 (g1 e g16): as duas frases que dizem por que um campo do cadastro
+// não muda.
+const CONFIGURACOES_FIXA = "O administrador sempre acessa Configurações, porque é por lá que ele cuida da equipe.";
+const LOGIN_FIXO = "O login não muda depois de criado. Para outro login, crie outro usuário.";
+// Ajuste da revisão da rodada 297: a matriz por cargo que não foi lida não se
+// edita. Marcar uma célula grava o cargo inteiro, e a partir do padrão de fábrica
+// isso apagaria o que o estabelecimento configurou nas outras células.
+const MATRIZ_LENDO = "Lendo as permissões dos cargos deste estabelecimento…";
+const MATRIZ_NAO_LIDA = "Não conseguimos ler as permissões dos cargos deste estabelecimento. Para não apagar o que já está salvo, elas ficam travadas até a leitura dar certo. Recarregue a página para tentar de novo.";
+// O mesmo vale para o quadro "Acesso deste funcionário" (segunda volta do ajuste da
+// revisão da rodada 297): a exceção da pessoa é gravada como a diferença para o
+// cargo, e a partir do padrão de fábrica a exceção que coincide com ele sumiria.
+const ACESSO_NAO_LIDO = "Não conseguimos ler as permissões dos cargos deste estabelecimento. Para não apagar o que já está salvo, o acesso deste funcionário fica travado até a leitura dar certo. O resto do cadastro pode ser salvo normalmente. Recarregue a página para tentar de novo.";
+
 export default function UsuariosTab({ sz }) {
-  const { users, currentUser, addUser, updateUser, removeUser, rolePermissions, salvarPermissoesCargo } = useSessao();
+  const { users, currentUser, addUser, updateUser, removeUser, rolePermissions, salvarPermissoesCargo, conferirMeuCadastro, loading } = useSessao();
 
   const [modal,    setModal]    = useState(null); // null | "novo" | "editar" | "resetpw"
   const [editId,   setEditId]   = useState(null);
@@ -62,17 +78,28 @@ export default function UsuariosTab({ sz }) {
     editadoId: modal === "editar" ? editId : null, usuarioId: currentUser?.id, usuarios: users,
   });
 
+  // A função manage-user recusou por permissão: quem está logado pode ter perdido
+  // o cargo de administrador em outro aparelho. A sessão relê o cadastro
+  // (rodada 297, g21); as gravações em users já fazem isso no SessaoProvider.
+  const relerSeRecusou = (status) => {
+    if (recusadaPorPermissao({ status })) conferirMeuCadastro();
+  };
+
   const salvar = async ({ cargoConfirmado = false } = {}) => {
     setErro("");
-    const name     = sanitizeInput(form.name, 40);
-    const username = sanitizeInput(form.username, 30).toLowerCase();
+    const name = sanitizeInput(form.name, 40);
+    if (!name) { setErro("Informe o nome."); return; }
 
-    if (!name)     { setErro("Informe o nome.");     return; }
-    if (!username) { setErro("Informe o usuário.");   return; }
-    if (!/^[a-z0-9_]+$/.test(username)) { setErro("Usuário: apenas letras, números e _"); return; }
-
-    const jaExiste = users.find(u => u.username === username && u.id !== editId);
-    if (jaExiste) { setErro("Esse nome de usuário já está em uso."); return; }
+    // O login é escolhido só no cadastro novo (rodada 297, g15 e g16): ele vira o
+    // e-mail da conta de acesso, que não muda depois. Na edição ele nem vai ao
+    // banco, e o formato não é conferido de novo: o primeiro administrador nasce
+    // com ponto ou hífen pelo Console, e a regra antiga travava todo o cadastro dele.
+    const username = modal === "novo" ? sanitizeInput(form.username, 30).toLowerCase() : null;
+    if (modal === "novo") {
+      if (!username) { setErro("Informe o usuário."); return; }
+      if (!loginNoFormato(username)) { setErro(MENSAGEM_FORMATO_DO_LOGIN); return; }
+      if (users.some(u => u.username === username)) { setErro("Esse nome de usuário já está em uso."); return; }
+    }
 
     if (form.role !== "admin") {
       if (proprioCargo.trava) { setErro(proprioCargo.trava); return; }
@@ -81,7 +108,9 @@ export default function UsuariosTab({ sz }) {
 
     // Base = permissões do cargo; o funcionário grava só o OVERRIDE (diferença
     // do cargo) ou null quando segue o cargo. O app mescla cargo ⊕ override.
-    const permissions = form.permissions ?? null;
+    // Sem a permissão fixa do cargo (rodada 297): o administrador que tinha
+    // Configurações desligada gravada volta a seguir o cargo ao ser salvo.
+    const permissions = ajusteSemPermissaoFixa(form.role, form.permissions);
 
     setSalvando(true);
     try {
@@ -103,10 +132,13 @@ export default function UsuariosTab({ sz }) {
         if (error) { setErro(traduzirErro(error)); setSalvando(false); return; }
 
         // Cria conta no Supabase Auth via Edge Function
-        const { error: authErr } = await criarAuthUsuario({ username, password: plainPwd, name, role: form.role });
-        if (authErr) { setErro("Usuário criado, mas falha no Auth: " + authErr); setSalvando(false); return; }
+        const { error: authErr, status } = await criarAuthUsuario({ username, password: plainPwd, name, role: form.role });
+        if (authErr) { relerSeRecusou(status); setErro("Usuário criado, mas falha no Auth: " + authErr); setSalvando(false); return; }
       } else {
-        const changes = { name, username, role: form.role, permissions };
+        // Sem `username`: o login não muda depois de criado (rodada 297, g16).
+        // Mudar só users.username deixava o e-mail da conta de acesso no login
+        // antigo, e o login novo, mostrado na lista, não entrava.
+        const changes = { name, role: form.role, permissions };
         if (form.password) {
           // Mesma regra do cadastro: valida a senha que realmente vai ao Auth.
           const plainPwd = sanitizeInput(form.password, 100);
@@ -115,8 +147,8 @@ export default function UsuariosTab({ sz }) {
           // Atualiza senha no Supabase Auth
           const editUser = users.find(u => u.id === editId);
           if (editUser?.auth_id) {
-            const { error: authErr } = await atualizarSenhaAuth(editUser.auth_id, plainPwd);
-            if (authErr) { setErro("Falha ao atualizar senha no Auth: " + authErr); setSalvando(false); return; }
+            const { error: authErr, status } = await atualizarSenhaAuth(editUser.auth_id, plainPwd);
+            if (authErr) { relerSeRecusou(status); setErro("Falha ao atualizar senha no Auth: " + authErr); setSalvando(false); return; }
           }
         }
         const { error } = await updateUser(editId, changes);
@@ -145,8 +177,8 @@ export default function UsuariosTab({ sz }) {
       // pelo cadastro. Na ordem antiga, o cadastro sumia antes, a função não
       // achava mais nada e sobrava um acesso vivo sem dono.
       if (userDel?.auth_id) {
-        const { error: authErr } = await deletarAuthUsuario(userDel.auth_id);
-        if (authErr) { setDeleteErro(`Não foi possível excluir: ${authErr}`); return; }
+        const { error: authErr, status } = await deletarAuthUsuario(userDel.auth_id);
+        if (authErr) { relerSeRecusou(status); setDeleteErro(`Não foi possível excluir: ${authErr}`); return; }
       }
       const { error } = await removeUser(deleteId);
       if (error) {
@@ -181,16 +213,22 @@ export default function UsuariosTab({ sz }) {
   // Mapa EFETIVO de um cargo neste estabelecimento (matriz do tenant ⊕ default
   // do roles.js). Base para o editor de cargo e para o override do funcionário.
   const mapaDoCargo = (role) => rolePermissions?.[role] || getPermissions(role);
+  // A sessão deixa a matriz vazia enquanto ela não foi lida: a leitura que dá
+  // certo traz sempre todos os cargos.
+  const matrizLida = Object.keys(rolePermissions ?? {}).length > 0;
 
   // Base do cargo escolhido no form + acesso efetivo do funcionário (cargo ⊕
-  // override). Usados no editor de override dentro do modal.
+  // override). Usados no editor de override dentro do modal. O ajuste mostrado
+  // é o que será gravado: sem a permissão fixa do cargo (rodada 297).
   const baseCargoForm = mapaDoCargo(form.role);
-  const efetivoForm   = mesclarPermissoes(baseCargoForm, form.permissions);
+  const ajusteForm    = ajusteSemPermissaoFixa(form.role, form.permissions);
+  const efetivoForm   = mesclarPermissoes(baseCargoForm, ajusteForm, form.role);
+  const temAcessoFixo = PERMISSION_KEYS.some((key) => permissaoFixaDoCargo(form.role, key));
 
   // Liga/desliga uma permissão de um CARGO (persiste na matriz do tenant).
   // Admin fica travado (acesso total); só o admin de verdade edita.
   const toggleCargoPerm = async (role, key) => {
-    if (!isAdminReal || role === "admin") return;
+    if (!isAdminReal || role === "admin" || !matrizLida) return;
     const atual = mapaDoCargo(role);
     const desejado = { ...atual, [key]: !atual[key] };
     const marca = `${role}:${key}`;
@@ -203,8 +241,10 @@ export default function UsuariosTab({ sz }) {
 
   // Liga/desliga uma permissão do FUNCIONÁRIO no form. Guarda só o override
   // mínimo (diferença do cargo); volta a null quando iguala o cargo.
+  // Sem a matriz lida, a base é o padrão de fábrica, e a diferença para ele
+  // descartaria a exceção que coincide com o padrão: o quadro fica travado.
   const toggleOverridePerm = (key) => {
-    if (!isAdminReal) return;
+    if (!isAdminReal || !matrizLida || permissaoFixaDoCargo(form.role, key)) return;
     const desejado = { ...efetivoForm, [key]: !efetivoForm[key] };
     setF("permissions", calcularOverride(desejado, baseCargoForm));
   };
@@ -258,6 +298,11 @@ export default function UsuariosTab({ sz }) {
               : "Só o administrador altera as permissões dos cargos. Aqui você confere o que cada um acessa."}
           </div>
         </div>
+        {!matrizLida && (
+          <p className="usuarios-tab__matriz-nao-lida" role="status">
+            {loading ? MATRIZ_LENDO : MATRIZ_NAO_LIDA}
+          </p>
+        )}
         <ErrBox msg={erroCargo} />
         <div className="perm-matriz__scroll">
           <table className="perm-matriz__tabela">
@@ -282,7 +327,7 @@ export default function UsuariosTab({ sz }) {
                     const efetivo = mapaDoCargo(r.id);
                     const on = !!efetivo[key];
                     const travado = r.id === "admin"; // admin sempre acesso total
-                    const editavel = isAdminReal && !travado;
+                    const editavel = isAdminReal && !travado && matrizLida;
                     const emVoo = salvandoCargo === `${r.id}:${key}`;
                     return (
                       <td key={r.id} className="perm-matriz__cell">
@@ -418,19 +463,34 @@ export default function UsuariosTab({ sz }) {
                 a um clique de sobrescrever a própria conta de admin. Campo de
                 cadastro novo nunca pode vir preenchido com uma identidade que
                 já existe. */}
-            <Field label="Usuário (login) *">
-              <TextInput
-                value={form.username}
-                onChange={v => setF("username", v.toLowerCase())}
-                placeholder="Ex: joao"
-                maxLength={30}
-                sz={sz}
-                name="novo-usuario-login"
-                autoComplete="off"
-                ignorarGerenciadorDeSenha
-              />
-              <div className="usuarios-tab__ajuda">Apenas letras, números e _ (sem espaços)</div>
-            </Field>
+            {modal === "novo" ? (
+              <Field label="Usuário (login) *">
+                <TextInput
+                  value={form.username}
+                  onChange={v => setF("username", v.toLowerCase())}
+                  placeholder="Ex: joao"
+                  maxLength={30}
+                  sz={sz}
+                  name="novo-usuario-login"
+                  autoComplete="off"
+                  ignorarGerenciadorDeSenha
+                />
+                <div className="usuarios-tab__ajuda">{AJUDA_FORMATO_DO_LOGIN}</div>
+              </Field>
+            ) : (
+              // Rodada 297 (g16): o login vira o e-mail da conta de acesso, que não
+              // muda depois de criado. Só de leitura, com o motivo logo abaixo.
+              <Field label="Usuário (login)">
+                <input
+                  value={form.username}
+                  readOnly
+                  autoComplete="off"
+                  aria-describedby="usuarios-tab-login-fixo"
+                  className="cfg__input cfg__input--disabled usuarios-tab__login-fixo"
+                />
+                <div id="usuarios-tab-login-fixo" className="usuarios-tab__ajuda">{LOGIN_FIXO}</div>
+              </Field>
+            )}
 
             <Field label="Cargo *">
               <div className="usuarios-tab__cargo-chips">
@@ -458,26 +518,40 @@ export default function UsuariosTab({ sz }) {
                 <div>
                   <div className="perm-override__titulo">Acesso deste funcionário</div>
                   <div className="perm-override__sub">
-                    {form.permissions
+                    {ajusteForm
                       ? "Personalizado, difere do cargo em algumas permissões."
                       : `Segue o cargo ${ROLE_MAP[form.role]?.label ?? form.role}. Ajuste abaixo só se precisar de exceções.`}
                   </div>
                 </div>
-                {form.permissions && isAdminReal && (
-                  <button type="button" className="perm-override__reset" onClick={() => setF("permissions", null)}>
+                {ajusteForm && isAdminReal && (
+                  <button
+                    type="button"
+                    className="perm-override__reset"
+                    disabled={!matrizLida}
+                    aria-describedby={matrizLida ? undefined : "usuarios-tab-acesso-nao-lido"}
+                    onClick={() => setF("permissions", null)}
+                  >
                     Seguir o cargo
                   </button>
                 )}
               </div>
+              {!matrizLida && (
+                <p id="usuarios-tab-acesso-nao-lido" className="usuarios-tab__matriz-nao-lida">
+                  {loading ? MATRIZ_LENDO : ACESSO_NAO_LIDO}
+                </p>
+              )}
               <div className="perm-override__grid">
                 {PERMISSION_KEYS.map(key => {
                   const on = !!efetivoForm[key];
-                  const custom = !!form.permissions && Object.prototype.hasOwnProperty.call(form.permissions, key);
+                  const custom = !!ajusteForm && Object.prototype.hasOwnProperty.call(ajusteForm, key);
+                  const fixa = permissaoFixaDoCargo(form.role, key);
+                  const motivos = [fixa && "usuarios-tab-acesso-fixo", !matrizLida && "usuarios-tab-acesso-nao-lido"].filter(Boolean);
                   return (
                     <button
                       key={key}
                       type="button"
-                      disabled={!isAdminReal}
+                      disabled={!isAdminReal || fixa || !matrizLida}
+                      aria-describedby={motivos.length > 0 ? motivos.join(" ") : undefined}
                       onClick={() => toggleOverridePerm(key)}
                       title={PERMISSION_DESCRICOES[key]}
                       aria-pressed={on}
@@ -489,6 +563,9 @@ export default function UsuariosTab({ sz }) {
                   );
                 })}
               </div>
+              {temAcessoFixo && (
+                <p id="usuarios-tab-acesso-fixo" className="usuarios-tab__acesso-fixo">{CONFIGURACOES_FIXA}</p>
+              )}
             </div>
 
             <div className="usuarios-tab__senha-secao">

@@ -1,5 +1,6 @@
 /**
- * DeliveryTab.css: só o campo WhatsApp da loja (rodada 275). O resto da aba
+ * DeliveryTab.css: o campo WhatsApp da loja (rodada 275) e o recado das chaves
+ * (rodada 300). O resto da aba
  * (cartões, títulos, ajudas, dias, horários, Salvar) continua nas classes
  * `.geral-tab__*` e `.delivery-tab__*` de ConfiguracoesView.css.
  *
@@ -51,4 +52,21 @@
   color: var(--gm-red);
   font-size: var(--fs-sm);
   line-height: var(--lh-sm);
+}
+
+/* Rodada 300: o recado do toque numa chave, dentro do cartão dela, logo
+   embaixo da ajuda. Fica à vista sem rolar a aba. */
+.delivery-tab__recado-chave {
+  margin-top: 8px;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+}
+
+.delivery-tab__recado-chave--ok {
+  color: var(--gm-green);
+}
+
+.delivery-tab__recado-chave--erro {
+  color: var(--gm-red);
 }

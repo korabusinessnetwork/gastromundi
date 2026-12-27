@@ -5,6 +5,7 @@ import {
   listarCombos, listarSubprodutosAtivos, alterarSituacaoCombo, excluirCombo
 } from "@/features/cardapio/dados/combos";
 import { NADA_GRAVADO } from "@/features/cardapio/dados/gravacaoConferida";
+import { recusaDeAcesso } from "@/features/cardapio/regras/recusaDeAcesso";
 import { useCatalogo } from "@/context/AppContext";
 import {
   LuPlus, LuPencil, LuPackage, LuTrash2, LuTriangleAlert
@@ -12,8 +13,19 @@ import {
 import "./CombosView.css";
 import ModalCombo from "./combos/ModalCombo";
 import { fmtBRL } from "./combos/apoio";
+import { resumoDoCombo } from "@/features/cardapio/regras/composicaoDoCombo";
 
-export default function CombosView({ sz }) {
+/**
+ * `aoRecusarAcesso`: chamado quando o banco recusa uma gravação por acesso
+ * (rodada 300). A tela de Produtos passa a releitura do cadastro da sessão: quem
+ * perdeu o cargo em outro aparelho sai da tela com o aviso do cargo novo.
+ *
+ * `podeMudar`: a pessoa é da gerência, a única que o banco deixa mudar combos
+ * (20270331). Sem ela, quem vê a aba pela matriz (o caixa com o Cadastro de
+ * Produtos liberado) só olha: sem Criar, Editar e Excluir, com a situação
+ * travada, e a janela que estava aberta fecha (ajuste da revisão da rodada 300).
+ */
+export default function CombosView({ sz, aoRecusarAcesso, podeMudar = true }) {
   const { products } = useCatalogo();
   const [combos,      setCombos]      = useState([]);
   const [subprodutos, setSubprodutos] = useState([]);
@@ -46,6 +58,13 @@ export default function CombosView({ sz }) {
 
   useEffect(() => { carregar(); }, []);
 
+  useEffect(() => {
+    if (podeMudar) return;
+    setModal(false);
+    setEditando(null);
+    setExcluindo(null);
+  }, [podeMudar]);
+
   const abrirNovo   = () => { setEditando(null); setModal(true); };
   const abrirEditar = (c) => { setEditando(c); setModal(true); };
   const fecharModal = () => { setModal(false); setEditando(null); };
@@ -55,10 +74,12 @@ export default function CombosView({ sz }) {
   // chave volta para onde estava. Antes ela ficava mostrando "ativo" para um
   // combo que continuava desativado no cardápio do cliente.
   const toggleAtivo = async (c) => {
+    if (!podeMudar) return;
     setErroTela("");
     setCombos(prev => prev.map(x => x.id === c.id ? { ...x, ativo: !x.ativo } : x));
     const { error } = await alterarSituacaoCombo(c.id, !c.ativo);
     if (error) {
+      if (recusaDeAcesso(error)) aoRecusarAcesso?.();
       setCombos(prev => prev.map(x => x.id === c.id ? { ...x, ativo: c.ativo } : x));
       setErroTela(error.code === NADA_GRAVADO ? error.message : "Não deu para mudar a situação do combo. Tente de novo.");
     }
@@ -73,6 +94,7 @@ export default function CombosView({ sz }) {
     setErroDelete("");
     const { error } = await excluirCombo(excluindo.id);
     if (error) {
+      if (recusaDeAcesso(error)) aoRecusarAcesso?.();
       setErroDelete(error.message ?? "Não foi possível excluir o combo.");
       setDeletando(false);
       return;
@@ -102,12 +124,14 @@ export default function CombosView({ sz }) {
             className="combos-view__busca"
           />
         </div>
-        <button
-          onClick={abrirNovo}
-          className="combos-view__btn-criar"
-        >
-          <LuPlus size={15} /> Criar Combo
-        </button>
+        {podeMudar && (
+          <button
+            onClick={abrirNovo}
+            className="combos-view__btn-criar"
+          >
+            <LuPlus size={15} /> Criar Combo
+          </button>
+        )}
       </div>
 
       {/* Lista */}
@@ -129,13 +153,6 @@ export default function CombosView({ sz }) {
         ) : (
           <div className="combos-view__lista">
             {listafiltrada.map(c => {
-              const prod = prodMap[c.item_principal_id];
-              const qtdSubs = c.combo_subprodutos?.length ?? 0;
-              const qtdProds = c.combo_produtos?.length ?? 0;
-              const compParts = [];
-              if (qtdProds > 0) compParts.push(`${qtdProds} produto${qtdProds !== 1 ? "s" : ""}`);
-              if (qtdSubs > 0) compParts.push(`${qtdSubs} subproduto${qtdSubs !== 1 ? "s" : ""}`);
-              const composicao = compParts.join(" · ") || "só o principal";
               return (
                 <div
                   key={c.id}
@@ -150,7 +167,7 @@ export default function CombosView({ sz }) {
                   <div className="combos-view__card-corpo">
                     <div className="combos-view__card-nome">{c.nome}</div>
                     <div className="combos-view__card-info">
-                      {prod?.name ?? "Produto removido"} · {composicao}
+                      {resumoDoCombo(c, prodMap)}
                     </div>
                   </div>
 
@@ -167,28 +184,33 @@ export default function CombosView({ sz }) {
                   {/* Status */}
                   <button
                     onClick={() => toggleAtivo(c)}
+                    disabled={!podeMudar}
                     className={`combos-view__badge-status combos-view__badge-status--${c.ativo ? "ativo" : "inativo"}`}
                   >
                     {c.ativo ? "Ativo" : "Inativo"}
                   </button>
 
-                  {/* Editar */}
-                  <button aria-label="Editar combo"
-                    onClick={() => abrirEditar(c)}
-                    className="combos-view__btn-editar"
-                    title="Editar combo"
-                  >
-                    <LuPencil size={15} />
-                  </button>
+                  {podeMudar && (
+                    <>
+                      {/* Editar */}
+                      <button aria-label="Editar combo"
+                        onClick={() => abrirEditar(c)}
+                        className="combos-view__btn-editar"
+                        title="Editar combo"
+                      >
+                        <LuPencil size={15} />
+                      </button>
 
-                  {/* Excluir */}
-                  <button aria-label="Excluir combo"
-                    onClick={() => { setErroDelete(""); setExcluindo(c); }}
-                    className="combos-view__btn-excluir"
-                    title="Excluir combo"
-                  >
-                    <LuTrash2 size={15} />
-                  </button>
+                      {/* Excluir */}
+                      <button aria-label="Excluir combo"
+                        onClick={() => { setErroDelete(""); setExcluindo(c); }}
+                        className="combos-view__btn-excluir"
+                        title="Excluir combo"
+                      >
+                        <LuTrash2 size={15} />
+                      </button>
+                    </>
+                  )}
                 </div>
               );
             })}
@@ -203,6 +225,7 @@ export default function CombosView({ sz }) {
           subprodutos={subprodutos}
           onClose={fecharModal}
           onSalvo={aoSalvar}
+          aoRecusarAcesso={aoRecusarAcesso}
           sz={sz}
         />
       )}

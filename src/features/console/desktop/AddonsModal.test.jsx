@@ -274,3 +274,24 @@ describe("AddonsModal, desligar", () => {
   });
 });
 
+
+// Rodada 300, item 6 do reteste do QA: o topo dizia que os add-ons "são
+// cobrados à parte da mensalidade", e o cartão da nota fiscal, logo abaixo,
+// "Já vem no pacote, sem custo extra" (decisão 040). O topo não fala mais de
+// cobrança e diz que a nota fiscal faz parte do pacote.
+describe("AddonsModal, o topo não contradiz o cartão da nota fiscal (rodada 300)", () => {
+  const topo = () => screen.getByText("Café Central").closest("section");
+
+  it("o topo não diz que tudo é cobrado à parte", async () => {
+    montar();
+    await carregado();
+    expect(topo()).not.toHaveTextContent(/cobrad|pagos?\b|à parte da mensalidade/i);
+  });
+
+  it("o topo diz que a nota fiscal (NFC-e) já vem no pacote, como o cartão dela", async () => {
+    montar();
+    await carregado();
+    expect(topo()).toHaveTextContent("A nota fiscal (NFC-e) já vem no pacote, sem custo extra.");
+    expect(topo()).toHaveTextContent("O que você ligar aqui passa a valer na hora para este estabelecimento.");
+  });
+});

@@ -23,6 +23,11 @@
  * horas (useEsperasGuardadas e features/comandas/dados/esperasGuardadas), e
  * sair com espera pergunta antes (SairComEsperas).
  *
+ * Rodada 314: o pedido sendo montado (o carrinho) também fica guardado no
+ * aparelho, do mesmo jeito (useCarrinhoGuardado e
+ * features/comandas/dados/carrinhoGuardado), volta com aviso, e "Sair sem
+ * lançar" não apaga mais o carrinho (SairComCarrinho).
+ *
  * Tela nula de propósito: os manuais são lidos no computador, e o botão de ir
  * para a tela abriria a tela do celular no computador.
  */
@@ -49,8 +54,10 @@ export const MANUAIS = [
         titulo: "Sair",
         passos: [
           "Na aba “Pedido”, toque no ícone de sair, no alto da tela.",
-          "Se houver pedido em espera, o celular pergunta antes de sair e diz quantos são.",
+          "Com itens no carrinho que ainda não foram lançados, o celular pergunta antes. “Lançar e sair” abre o lançamento: escolha a comanda e lance, e o celular sai sozinho. “Sair sem lançar” sai, e o pedido fica guardado neste celular só para você, por até 2 horas: ele volta no carrinho quando você entrar de novo, no mesmo estabelecimento. Os itens do pedido da mesa não ficam guardados no celular e continuam na aba “Comandas”. “Continuar no pedido” fica na tela, com os itens.",
+          "Se houver pedido em espera, o celular pergunta antes de sair e diz quantos são, e também se há um pedido sendo montado.",
         ],
+        dica: "Sem internet, o pedido lançado pelo “Lançar e sair” fica guardado para enviar, e o celular não sai: ele só vai para a cozinha com alguém no sistema.",
       },
     ],
   },
@@ -79,6 +86,16 @@ export const MANUAIS = [
           "Toque em “Criar e Lançar” para uma comanda nova, ou em “Adicionar à Comanda” se ela já existe.",
         ],
         dica: "Com o movimento grande, use “Deixar em espera e ir pra próxima” para guardar o pedido e enviar vários de uma vez.",
+      },
+      {
+        titulo: "Se a página recarregar no meio do pedido",
+        passos: [
+          "O pedido que você está montando fica guardado no celular a cada item, por até 2 horas: recarregar a página, fechar o navegador ou a bateria acabar não apaga.",
+          "Ao abrir de novo, os itens voltam para o carrinho e a tela avisa “O pedido que você estava montando voltou. Confira e lance, ou limpe o carrinho.” Se não quer mais o pedido, toque em “Limpar carrinho”, no carrinho.",
+          "Depois de lançado na comanda, ou de ficar em espera, ele sai do celular na hora e não volta.",
+          "Se a página recarregar enquanto o pedido está sendo lançado, ele volta e a tela diz em qual comanda ele estava sendo lançado: abra essa comanda e confira se os itens já estão lá antes de lançar de novo, para nada ir duas vezes para a cozinha. Se já estiverem, limpe o carrinho. No carrinho e no lançamento, uma linha diz que o pedido pode já estar nessa comanda, até você mexer no carrinho.",
+        ],
+        dica: "Ele volta só para você, no mesmo estabelecimento: outra pessoa que entrar no mesmo celular não vê o seu pedido. Passadas 2 horas da última mudança, ele é descartado e a tela avisa, porque a mesa já pode ter pedido de novo. Os itens que vieram do pedido da mesa não ficam guardados no celular: se a página recarregar antes de lançar, o pedido continua na aba “Comandas”, para pôr na comanda de novo. Se outros itens voltaram junto no carrinho, lance ou limpe o carrinho primeiro, e depois toque em “Ver pedido”.",
       },
     ],
   },
@@ -132,6 +149,7 @@ export const MANUAIS = [
           "Toque na aba “Comandas”. Cada quadrado é um número de comanda, marcado como “Aberta”, “Em andamento” ou “Vazio”.",
           "Procure no campo “Buscar comanda…”.",
           "A comanda que outra pessoa está mexendo aparece como “Em uso”.",
+          "O pedido do delivery não aparece aqui nem conta no número da aba: ele fica no “Mais”, em “Delivery”, para quem pode ver os pedidos.",
         ],
       },
       {
@@ -157,6 +175,17 @@ export const MANUAIS = [
           "A mesa que chamou aparece no alto da aba “Comandas”, com há quanto tempo espera. O celular avisa com som.",
           "Toque em “Já vou” e vá até a mesa. O cliente vê que o chamado foi visto.",
         ],
+      },
+      {
+        titulo: "Quando a mesa manda um pedido pelo celular",
+        passos: [
+          "Na aba “Comandas”, toque em “Ver pedido” na mesa que mandou. Nada foi para a cozinha ainda.",
+          "Toque em “Pôr na comanda”. O carrinho e os pedidos em espera precisam estar vazios: lance ou limpe o que está lá primeiro. Se a mesa não tem comanda, ou tem mais de uma, a tela pergunta em qual.",
+          "Na aba “Pedido”, escolha o que falta, como o sabor, confira o carrinho e toque em “Lançar pedido”.",
+          "Confira a comanda, que já vem preenchida, e toque em “Adicionar à Comanda” ou em “Criar e Lançar”. Só agora o pedido vai para a cozinha.",
+          "Não dá para atender? Toque em “Não vou lançar” e em “Sim, avisar a mesa”.",
+        ],
+        dica: "Se outro aparelho lançar o mesmo pedido, ele sai sozinho do seu carrinho, e a frase no alto diz em qual comanda ele está. Toque em “Entendi” quando ler.",
       },
       {
         titulo: "Excluir um item",
@@ -258,7 +287,7 @@ export const MANUAIS = [
           "Com a internet fora, aparece no alto da tela o botão “Sem internet, lançar pelo Wi-Fi do caixa”.",
           "Com o celular no Wi-Fi do estabelecimento, toque nele. Abre a página do computador do caixa, e o pedido continua saindo na impressora.",
         ],
-        dica: "O botão aparece quando o sistema já tem guardado o endereço do computador do caixa. Esse endereço é gravado sozinho quando um computador com “Receber pedidos do celular do garçom neste computador” ligado, em “Configurações”, aba “Impressão”, “Pedidos sem Internet”, encontra o programa da ponte. O botão não confere se o computador está ligado agora: se a página não abrir, confira se o computador do caixa está ligado, com o programa aberto, e se o celular está no Wi-Fi do estabelecimento. O pedido em espera não passa para a página do caixa: ele fica guardado no celular, e o que precisa sair agora tem de ser lançado de novo lá. Ao voltar ao sistema, tire da espera o que você já lançou pelo caixa, para não ir duas vezes para a cozinha.",
+        dica: "O botão aparece quando o sistema já tem guardado o endereço do computador do caixa. Esse endereço é gravado sozinho quando um computador com “Receber pedidos do celular do garçom neste computador” ligado, em “Configurações”, aba “Impressão”, “Pedidos sem Internet”, encontra o programa da ponte. O botão não confere se o computador está ligado agora: se a página não abrir, confira se o computador do caixa está ligado, com o programa aberto, e se o celular está no Wi-Fi do estabelecimento. O pedido em espera não passa para a página do caixa: ele fica guardado no celular, e o que precisa sair agora tem de ser lançado de novo lá. Ao voltar ao sistema, tire da espera o que você já lançou pelo caixa, para não ir duas vezes para a cozinha. O pedido que você está montando também fica guardado no celular e não passa para a página do caixa. Ao voltar, a tela avisa que ele foi levado para a página do Wi-Fi do caixa: confira na comanda se ele já foi lançado antes de lançar de novo, ou limpe o carrinho.",
       },
       {
         titulo: "Caixa fechado",

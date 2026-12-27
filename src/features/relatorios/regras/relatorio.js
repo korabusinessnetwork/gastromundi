@@ -2,6 +2,7 @@
 // e pelas abas da tela (refatoração 4.10).
 
 import { intervaloPeriodo } from "@/utils/datas";
+import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
 
 /** Quantos dias de vendas a abertura do sistema traz (R-16). */
 export const DIAS_HISTORICO_LOCAL = 90;
@@ -44,4 +45,14 @@ export function fmtData(dateStr) {
   const d = new Date(dateStr);
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" })
     + " " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+/**
+ * Quantos itens a venda vendeu. O item cancelado antes de fechar a conta fica
+ * na venda, mas não foi cobrado, e não conta: o Itens do Resumido e o total do
+ * cartão do Detalhado batem com a soma da Qtd da planilha detalhada (revisão
+ * da integração das rodadas 291 a 297).
+ */
+export function quantidadeVendida(venda) {
+  return itensNaoCancelados(venda?.items).reduce((s, it) => s + (Number(it.qty ?? 1) || 0), 0);
 }
