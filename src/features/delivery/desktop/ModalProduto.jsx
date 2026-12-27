@@ -14,7 +14,10 @@ import { desvincularGrupoProduto, listarBibliotecaGrupos, vincularGrupoProduto }
 import NovoGrupoExtrasInline from "@/features/delivery/desktop/NovoGrupoExtrasInline";
 import { srcDaFoto } from "@/features/delivery/regras/fotoDoDelivery";
 import { fraseDoSalvarDoProduto } from "@/features/delivery/regras/fraseDoProdutoDoDelivery";
-import { conferirCadastrosSemResposta, idsDosProdutos } from "@/features/cardapio/regras/cadastroSemResposta";
+import {
+  CHAVE_DO_CADASTRO, cadastroJaGravado, conferirCadastrosSemResposta, idsDosProdutos, novaChaveDoCadastro,
+} from "@/features/cardapio/regras/cadastroSemResposta";
+import { chaveDoCadastroVaiAoBanco } from "@/features/cardapio/dados/produtos";
 import { arredondarPreco, fraseDoPrecoGrandeDemais, precoGrandeDemais } from "@/features/cardapio/regras/arredondarPreco";
 import { fraseDaRecusa } from "@/features/cardapio/regras/recusaDeAcesso";
 import { useRelerProdutos } from "@/features/cardapio/hooks/useRelerProdutos";
@@ -119,7 +122,14 @@ export default function ModalProduto({
   // segue como edição dele, sem chamar o cadastro de novo. A lista de antes é a
   // deste aparelho, e outro pode ter cadastrado o mesmo nome depois da carga: o
   // preço tentado também é conferido (segundo ajuste da revisão da rodada 300).
+  // Rodada 336 (TD093): o cadastro leva a chave da tentativa desta janela, a mesma em
+  // todo Salvar, e o produto sem resposta é achado pela chave; o igual cadastrado por
+  // outro aparelho não é mais tomado, nem tem a camada do delivery regravada. Sem a
+  // coluna no banco (antes da migration 20270514), a procura recua para o nome.
   const cadastroSemResposta = useRef(null);
+  // Ajuste da revisão de segurança da rodada 336 (A-2): só a janela de produto novo
+  // cadastra, e só ela gera a chave.
+  const [chaveDoCadastro] = useState(() => (modo === "novo" ? novaChaveDoCadastro() : null));
   const { reler } = useRelerProdutos(products, recarregarProdutos);
   // O Salvar que falhou pode ter gravado alguma coisa (o cadastro sem resposta,
   // o produto sem a camada do delivery): fechar a janela relê a lista.
@@ -229,7 +239,9 @@ export default function ModalProduto({
       if (novo && !produtoCriado.current && cadastroSemResposta.current) {
         // O cadastro anterior ficou sem resposta: a lista relida diz se ele foi
         // gravado. Sem ela, não dá para saber, e o cadastro não é chamado de novo.
-        const { error: erroDaReleitura, produtos } = await reler();
+        // Ajuste da revisão da rodada 336: o produto da chave que a lista relida não
+        // traz (a loja com mais de 1000 produtos) é lido direto, pela chave.
+        const { error: erroDaReleitura, produtos } = await reler([cadastroSemResposta.current]);
         if (erroDaReleitura) return falhou(erroDaReleitura, "conferir");
         const tentativa = cadastroSemResposta.current;
         cadastroSemResposta.current = null;
@@ -237,7 +249,7 @@ export default function ModalProduto({
         const { achados } = conferirCadastrosSemResposta({
           idsAntes: tentativa.idsAntes,
           produtos,
-          pendentes: [{ nome: tentativa.nome, categoria: tentativa.categoria, preco: tentativa.preco }],
+          pendentes: [{ nome: tentativa.nome, categoria: tentativa.categoria, preco: tentativa.preco, chaveDoCadastro: tentativa.chaveDoCadastro }],
         });
         const achado = achados[0]?.produto;
         if (achado) {
@@ -258,12 +270,19 @@ export default function ModalProduto({
       }
       if (novo && !produtoCriado.current) {
         const idsAntes = idsDosProdutos(listaAntes);
-        const { data, error } = await addProduct(payload);
+        const { data, error } = await addProduct({ ...payload, [CHAVE_DO_CADASTRO]: chaveDoCadastro });
         if (error || !data?.id) {
           // Sem resposta, o cadastro pode ter sido gravado: o Salvar seguinte
-          // confere na lista relida antes de cadastrar de novo.
-          if (error && !fraseDaRecusa(error) && isErroDeRede(error)) {
-            cadastroSemResposta.current = { idsAntes, nome: payload.name, categoria: payload.category, preco: payload.price };
+          // confere na lista relida antes de cadastrar de novo. A chave repetida
+          // (rodada 336) diz que foi: a lista relida o acha pela chave.
+          if (error && !fraseDaRecusa(error) && (isErroDeRede(error) || cadastroJaGravado(error))) {
+            cadastroSemResposta.current = {
+              idsAntes,
+              nome: payload.name,
+              categoria: payload.category,
+              preco: payload.price,
+              chaveDoCadastro: chaveDoCadastroVaiAoBanco() ? chaveDoCadastro : null,
+            };
           }
           return falhou(error ?? {}, "produto");
         }

@@ -473,10 +473,14 @@ CREATE TABLE public.products (
   validade_dias         integer,                       -- C1, 20260731_produtos_validade.sql
   proxima_validade      date,                          -- C1, 20260731_produtos_validade.sql
   codigo_barras         text,                          -- 20260745_produtos_codigo_barras.sql
-  tenant_id             uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
+  tenant_id             uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id), -- 20260724
+  chave_do_cadastro     uuid                           -- 20270514: a chave da tentativa de cadastro (TD093)
 );
 -- 20270320 (TD054): o gatilho products_id_pelo_banco (BEFORE INSERT OR UPDATE OF id) tira o id da
 -- sequência para quem grava pelo app e não deixa o app trocar o id de um produto.
+-- 20270514 (rodada 336, TD093): o aparelho manda a chave da tentativa com o cadastro, e o produto gravado
+-- sem resposta é achado por ela; a mesma tentativa repetida é recusada pelo índice único por loja
+-- products_chave_do_cadastro_unica (tenant_id, chave_do_cadastro) WHERE chave_do_cadastro IS NOT NULL.
 
 -- ── pending (pedidos em aberto — Realtime habilitado) ─────────
 CREATE TABLE public.pending (

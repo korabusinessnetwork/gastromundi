@@ -31,6 +31,8 @@
 // lojas.
 // ──────────────────────────────────────────────────────────────────
 
+import { novoUuid } from "@/lib/uuid";
+
 // Chave antiga, uma para todas as lojas. Só é lida, como valor inicial de
 // cada loja, para o cliente que já pediu não perder o histórico de "Meus
 // pedidos"; ninguém grava mais nela.
@@ -54,25 +56,12 @@ export function ehUuid(valor) {
 }
 
 // `crypto.randomUUID` só existe em contexto seguro, e o Safari do iPhone
-// só ganhou a função na 15.4 — a mesma armadilha que já derrubou o botão
-// "Adicionar" da sacola (ver useCarrinho.js). Aqui o reserva NÃO é
-// aleatoriedade de brinquedo: `Math.random` não é criptográfico, então o
-// caminho reserva usa `crypto.getRandomValues` quando existe, e só cai em
-// Math.random quando não há Crypto nenhum — navegador em que, de qualquer
-// forma, não há segredo a guardar.
-function novoUuid() {
-  const c = typeof crypto !== "undefined" ? crypto : null;
-  if (c?.randomUUID) return c.randomUUID();
-
-  const bytes = new Uint8Array(16);
-  if (c?.getRandomValues) c.getRandomValues(bytes);
-  else for (let i = 0; i < 16; i += 1) bytes[i] = Math.floor(Math.random() * 256);
-
-  bytes[6] = (bytes[6] & 0x0f) | 0x40; // versão 4
-  bytes[8] = (bytes[8] & 0x3f) | 0x80; // variante RFC 4122
-  const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
+// só ganhou a função na 15.4: a mesma armadilha que já derrubou o botão
+// "Adicionar" da sacola (ver useCarrinho.js). O `novoUuid` de src/lib/uuid.js
+// tem a reserva com `crypto.getRandomValues` (e não Math.random, que não é
+// criptográfico), e só cai em Math.random quando não há Crypto nenhum. Ajuste
+// da revisão da rodada 336: a função morava aqui e saiu para lá, para a chave
+// do cadastro de produto usar a mesma.
 
 /**
  * O UUID deste aparelho na loja `slug`, criando-o na primeira vez. Quem já

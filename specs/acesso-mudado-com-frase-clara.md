@@ -1285,7 +1285,9 @@ de agora (saídas em `/tmp/claude-0/s/870365890291/scratchpad/aj6/sonda-residuos
   "Cadastrar"; com "Coca zero", volta a frase de fora do grupo; o "Cadastrar" cadastra "Coca zero" (n21), que entra no
   grupo, e "Coca" fica fora, com o painel aberto, uma linha vazia e a frase. O que sobra é o resíduo da linha
   corrigida, no ajuste 6.
-- **O candidato sem linha e sem produto com o painel aberto por outro motivo** (já existia no c75a893d; o ajuste 6
+- **O candidato sem linha e sem produto com o painel aberto por outro motivo.** **Resolvido na rodada 336**
+  (`specs/produto-cadastrado-sem-resposta-pelo-id.md`, critério 10): com a releitura falhando, o candidato cuja linha
+  foi tirada não segura as outras linhas nem aparece na frase. O texto de antes, como era: (já existia no c75a893d; o ajuste 6
   não o muda, e a sonda dá o mesmo nas três versões, mas o texto do ajuste 5 só valia para uma das falhas). A
   sequência: o Insumo "Maionese verde" sem resposta, a releitura imediata falhando, a linha tirada e "Ketchup" escrito
   numa linha nova. Ele continua lembrado, sem frase; o "Cadastrar" seguinte relê para ele e, com a releitura
@@ -1445,13 +1447,17 @@ componente do 323ca85b, em que os 6 passam e só falham os 6 dos pontos 1, 2 e 4
 
 ### Resíduos do ajuste 6 (registrados, não corrigidos, apontando para a TD093)
 - **A linha escrita de novo com o nome do candidato e depois corrigida cadastra outro produto** (o resíduo do 323ca85b
-  de volta, sondas S2, S12, R1 e R8). O gravado fica no Cadastro de Produtos, fora do grupo, e o "Cadastrar" cadastra
+  de volta, sondas S2, S12, R1 e R8). **Continua na rodada 336, com o motivo** (`specs/produto-cadastrado-sem-resposta-pelo-id.md`,
+  seção 8): a chave diz qual tentativa gravou, e a linha escrita de novo não é a tentativa; o que falta é saber se a
+  pessoa corrige o nome ou escreve outro produto. O gravado fica no Cadastro de Produtos, fora do grupo, e o "Cadastrar" cadastra
   a linha corrigida como um produto novo, que entra no grupo: quem queria só corrigir o erro de digitação fica com dois
   produtos. Depois da releitura, a frase de fora do grupo volta assim que o nome muda, antes do toque; antes da
   releitura, a tela não fala do gravado entre a correção e o toque, e a frase de fora do grupo aparece depois do
   "Cadastrar" (critério 62). Distinguir quem corrige de quem escreve outro nome não dá pela tela; resolver de vez é a
   TD093.
-- **P1, o ajuste recusado no "Cadastrar" passa a chave para a linha escrita de novo** (já era assim no 323ca85b e no
+- **P1, o ajuste recusado no "Cadastrar" passa a chave para a linha escrita de novo.** **Resolvido na rodada 336**
+  (`specs/produto-cadastrado-sem-resposta-pelo-id.md`, critério 11): a linha fica ligada pelo nome, com outro nome é
+  outro produto, e o gravado não é renomeado calado. O texto de antes, como era: (já era assim no 323ca85b e no
   734fac2a; a sonda da revisão deu o mesmo nas três versões). "Coca" a R$ 8 sem resposta, a releitura imediata falha,
   a linha é tirada e "Coca" a R$ 9 é escrita numa linha nova. O "Cadastrar" relê, acha p7, e o
   `updateProduct("p7", { price: 9 })` é recusado, com a frase "O produto já estava cadastrado, mas não deu para salvar
@@ -1459,7 +1465,9 @@ componente do 323ca85b, em que os 6 passam e só falham os 6 dos pontos 1, 2 e 4
   pessoa troca o nome para "Cocada" e toca em "Cadastrar", sai `updateProduct("p7", { name: "Cocada", price: 9 })`, p7
   renomeado entra no grupo e o painel fecha. Tirar a passagem ali faria o "Cadastrar" seguinte cadastrar um repetido
   depois de a tela dizer que o produto já estava cadastrado; resolver de vez é a TD093.
-- **P3, a linha da tentativa renomeada antes da releitura renomeia o gravado no "Cadastrar"**, e a frase de sem
+- **P3, a linha da tentativa renomeada antes da releitura renomeia o gravado no "Cadastrar".** **Resolvido na rodada
+  336** (`specs/produto-cadastrado-sem-resposta-pelo-id.md`, critério 12): a frase diz "com o nome e o preço que
+  estiverem na linha" (no Insumo, "com o nome"). O texto de antes, como era: a frase de sem
   resposta ("se ele já foi gravado, entra no grupo sem repetir") não diz que o nome novo vai para o produto gravado. É a
   regra da linha da tentativa desde o segundo ajuste da rodada 300 (o teste "o nome corrigido depois do cadastro sem
   resposta: o produto achado é renomeado..."): a pessoa corrigiu a própria linha, e o produto fica com o nome que ela
@@ -1522,7 +1530,9 @@ código:
 - **A exclusão de combo e de subproduto** mostra `error.message` quando o erro não é de acesso (por exemplo, uma
   chave estrangeira), que pode ser texto do banco.
 - **O produto de mesmo nome, categoria e preço cadastrado por outro aparelho** enquanto este está sem resposta do banco
-  (segundo ajuste da revisão, menor 1). "Antes" é a lista deste aparelho, e os produtos não chegam em tempo real: esse
+  (segundo ajuste da revisão, menor 1). **Resolvido na rodada 336** (TD093, migration 20270514,
+  `specs/produto-cadastrado-sem-resposta-pelo-id.md`, critérios 1 a 4): o produto é achado pela chave da tentativa;
+  continua só com o banco sem a migration ou na aba aberta antes do deploy. O texto de antes, como era: "Antes" é a lista deste aparelho, e os produtos não chegam em tempo real: esse
   produto seria tomado pelo da tentativa. No grupo de escolha, o efeito é pôr no grupo o produto do outro, igual ao
   que seria cadastrado (o mesmo nome, categoria e preço). Na janela do produto do Delivery, a camada do delivery do
   produto do outro seria regravada (resíduo no spec da rodada 298). Resolver de vez pede o banco dizer quem cadastrou

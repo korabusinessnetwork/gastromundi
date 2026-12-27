@@ -140,23 +140,33 @@ describe("a frase da recusa depois de outra que diz o que já foi gravado (ajust
 describe("a frase do produto novo do grupo de escolha sem resposta (ajuste 3 da integração)", () => {
   it("não afirma que não foi cadastrado, e manda tocar em Cadastrar quando a internet voltar", () => {
     expect(semRespostaNoProdutoDoGrupo(1)).toBe(
-      "Sem internet, não deu para saber se o cadastro foi gravado. Quando a internet voltar, toque em Cadastrar: se ele já foi gravado, entra no grupo sem repetir. Se cancelar, procure o nome na busca do grupo antes de cadastrar de novo.",
+      "Sem internet, não deu para saber se o cadastro foi gravado. Quando a internet voltar, toque em Cadastrar: se ele já foi gravado, entra no grupo sem repetir, com o nome e o preço que estiverem na linha. Se cancelar, procure o nome na busca do grupo antes de cadastrar de novo.",
     );
     expect(fraseDaGravacaoDoProduto({ message: "TypeError: Failed to fetch" }, { novo: true }).startsWith("Sem internet, não deu para saber se o cadastro foi gravado.")).toBe(true);
   });
 
   it("com mais de um, diz quantos", () => {
     expect(semRespostaNoProdutoDoGrupo(3)).toBe(
-      "Sem internet, não deu para saber se os 3 cadastros foram gravados. Quando a internet voltar, toque em Cadastrar: o que já foi gravado entra no grupo sem repetir. Se cancelar, procure os nomes na busca do grupo antes de cadastrar de novo.",
+      "Sem internet, não deu para saber se os 3 cadastros foram gravados. Quando a internet voltar, toque em Cadastrar: o que já foi gravado entra no grupo sem repetir, com o nome e o preço que estiverem nas linhas. Se cancelar, procure os nomes na busca do grupo antes de cadastrar de novo.",
     );
   });
 
   it("no Insumo, não manda procurar na busca do grupo, que não o mostra", () => {
     expect(semRespostaNoProdutoDoGrupo(1, { insumo: true })).toBe(
-      "Sem internet, não deu para saber se o cadastro foi gravado. Quando a internet voltar, toque em Cadastrar: se ele já foi gravado, entra no grupo sem repetir. Não cancele antes: o que entra como Insumo não aparece na busca do grupo, só no Cadastro de Produtos.",
+      "Sem internet, não deu para saber se o cadastro foi gravado. Quando a internet voltar, toque em Cadastrar: se ele já foi gravado, entra no grupo sem repetir, com o nome que estiver na linha. Não cancele antes: o que entra como Insumo não aparece na busca do grupo, só no Cadastro de Produtos.",
     );
     expect(semRespostaNoProdutoDoGrupo(2, { insumo: true })).toMatch(/os 2 cadastros.*Não cancele antes: o que entra como Insumo não aparece na busca do grupo/);
     expect(semRespostaNoProdutoDoGrupo(2, { insumo: true })).not.toMatch(/procure/i);
+  });
+
+  // Rodada 336 (resíduo P3 do ajuste 6 da integração da rodada 300): a linha da
+  // tentativa mexida antes da releitura (o nome corrigido, o preço) grava no produto
+  // já gravado o que está nela, e a frase não dizia isso.
+  it("diz que o produto já gravado fica com o nome e o preço da linha, e no Insumo com o nome", () => {
+    expect(semRespostaNoProdutoDoGrupo(1)).toContain("entra no grupo sem repetir, com o nome e o preço que estiverem na linha.");
+    expect(semRespostaNoProdutoDoGrupo(2)).toContain("entra no grupo sem repetir, com o nome e o preço que estiverem nas linhas.");
+    expect(semRespostaNoProdutoDoGrupo(1, { insumo: true })).toContain("entra no grupo sem repetir, com o nome que estiver na linha.");
+    expect(semRespostaNoProdutoDoGrupo(2, { insumo: true })).toContain("entra no grupo sem repetir, com os nomes que estiverem nas linhas.");
   });
 });
 

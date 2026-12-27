@@ -58,15 +58,22 @@ const NAO_SALVOU = "Não deu para salvar. Nada foi gravado, tente de novo.";
  * relida; o Insumo ("Vender também avulso" desligado), não: a busca do grupo
  * esconde o Insumo, e ele só aparece no Cadastro de Produtos.
  *
+ * Rodada 336 (resíduo P3 do ajuste 6 da integração da rodada 300): o Cadastrar grava
+ * no produto já gravado o que estiver na linha (o nome corrigido, o preço), e a frase
+ * passa a dizer isso. No Insumo, sem preço de venda, só o nome.
+ *
  * @param {number} quantos - quantos produtos ficaram sem resposta
  * @param {{ insumo?: boolean }} [opcoes] - `insumo`: o produto nasce como Insumo
  */
 export function semRespostaNoProdutoDoGrupo(quantos, { insumo = false } = {}) {
   const um = quantos === 1;
   const naoSabe = um ? NAO_SABE_SE_GRAVOU : `Sem internet, não deu para saber se os ${quantos} cadastros foram gravados.`;
+  const comoNaLinha = insumo
+    ? (um ? "com o nome que estiver na linha" : "com os nomes que estiverem nas linhas")
+    : (um ? "com o nome e o preço que estiverem na linha" : "com o nome e o preço que estiverem nas linhas");
   const toque = um
-    ? "Quando a internet voltar, toque em Cadastrar: se ele já foi gravado, entra no grupo sem repetir."
-    : "Quando a internet voltar, toque em Cadastrar: o que já foi gravado entra no grupo sem repetir.";
+    ? `Quando a internet voltar, toque em Cadastrar: se ele já foi gravado, entra no grupo sem repetir, ${comoNaLinha}.`
+    : `Quando a internet voltar, toque em Cadastrar: o que já foi gravado entra no grupo sem repetir, ${comoNaLinha}.`;
   const seCancelar = insumo
     ? "Não cancele antes: o que entra como Insumo não aparece na busca do grupo, só no Cadastro de Produtos."
     : `Se cancelar, procure ${um ? "o nome" : "os nomes"} na busca do grupo antes de cadastrar de novo.`;

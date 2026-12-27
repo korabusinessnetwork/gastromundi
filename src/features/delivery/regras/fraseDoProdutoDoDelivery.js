@@ -1,4 +1,5 @@
 import { fraseDaGravacaoDoProduto, fraseDaRecusa } from "@/features/cardapio/regras/recusaDeAcesso";
+import { cadastroJaGravado } from "@/features/cardapio/regras/cadastroSemResposta";
 import { isErroDeRede } from "@/lib/offline/rede";
 
 // O Salvar do produto do delivery (ModalProduto) grava em etapas: o cadastro do
@@ -29,6 +30,11 @@ import { isErroDeRede } from "@/lib/offline/rede";
 // recusa de acesso ou da mensalidade tem a frase dela, e o resto manda tocar em
 // Salvar de novo; antes, tudo virava "Sem internet", e a pessoa esperava uma
 // internet que já tinha voltado.
+//
+// Rodada 336 (TD093): o Salvar seguinte manda o cadastro com a mesma chave da
+// tentativa. Se o banco terminou de gravar a primeira depois da releitura, ele recusa
+// a chave repetida: a frase diz que o cadastro já estava gravado e manda tocar em
+// Salvar, que o acha pela chave. Antes ela seria "Nada foi gravado".
 
 const CONFIRA_A_INTERNET = "Confira a internet e toque em Salvar de novo.";
 
@@ -45,6 +51,7 @@ const SE_FECHAR_NO_INTEGRADO = "Se fechar, procure o nome no cardápio e em “E
 const SE_FECHAR_NO_SO_DELIVERY = "Fechada a janela, ele pode ficar gravado sem aparecer no cardápio do delivery.";
 const NAO_DEU_PARA_CONFERIR = "Não deu para conferir se o cadastro foi gravado.";
 const SALVAR_DE_NOVO_CONFERE = "Toque em Salvar de novo: se ele já foi gravado, o Salvar termina o mesmo produto.";
+const JA_ESTAVA_GRAVADO = "O cadastro deste produto já tinha sido gravado. Toque em Salvar de novo: o Salvar termina o mesmo produto, sem repetir.";
 
 /**
  * O produto novo do delivery cujo cadastro ficou sem resposta do banco. Não
@@ -136,6 +143,7 @@ export function fraseDoSalvarDoProduto(erro, {
 } = {}) {
   if (etapa === "conferir") return fraseDaConferencia(erro, { integrado });
   if (etapa === "produto") {
+    if (novo && cadastroJaGravado(erro)) return JA_ESTAVA_GRAVADO;
     const semResposta = novo && !fraseDaRecusa(erro) && erro?.code !== "sessao_mudou" && isErroDeRede(erro);
     return semResposta ? semRespostaNoProdutoNovo({ integrado }) : fraseDaGravacaoDoProduto(erro, { novo });
   }

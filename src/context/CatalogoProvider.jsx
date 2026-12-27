@@ -103,7 +103,10 @@ export function CatalogoProvider({ children }) {
     // sequência esperam o banco entre um e outro. Com outra pessoa já nesta aba,
     // o resto da lista nasceria no estabelecimento dela.
     if (!aindaComQuemPediu()) return { data: null, error: sessaoMudou("O produto não foi cadastrado") };
-    const { data, error: erroDoBanco } = await criarProduto(payload);
+    // Ajuste da revisão da rodada 336 (A-1): o banco sem a coluna da chave da tentativa
+    // faz o cadastro ir de novo sem ela, depois da primeira resposta; a camada de dados
+    // pergunta de novo antes dessa segunda gravação.
+    const { data, error: erroDoBanco } = await criarProduto(payload, { aindaPode: aindaComQuemPediu });
     const error = erroDoBanco ? conferirSeRecusada(erroDoBanco) : erroDoBanco;
     if (data) {
       setProductsLocal(prev => [...prev, data]);
