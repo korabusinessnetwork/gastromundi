@@ -23,6 +23,8 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-26",
     titulo: "O cliente pede pela mesa, Pix na conta impressa, preço de venda sugerido e dias em que a loja não abre",
     itens: [
+      { tipo: "melhoria", texto: "Cliente: o caixa e o garçom não conseguem mais deixar o cadastro sem nome ou com telefone inválido. Só o gerente ou o administrador pode." },
+      { tipo: "corrigido", texto: "Cliente excluído não recebe mais venda nem fiado. Se ele estava numa comanda, a venda sai sem o cliente e a tela avisa." },
       { tipo: "melhoria", texto: "No celular, o pedido que o garçom está montando fica guardado no aparelho, como o pedido em espera: volta depois de recarregar a página, por até 2 horas, com o aviso para conferir e lançar ou limpar o carrinho." },
       { tipo: "corrigido", texto: "O pedido montado no celular que foi levado para a página do Wi-Fi do caixa, ou que estava sendo lançado quando a página recarregou, volta com uma linha pedindo para conferir a comanda antes de lançar de novo, para não ir duas vezes para a cozinha." },
       { tipo: "melhoria", texto: "O cadeado do Relatório só abre com a senha de um gerente ou do administrador que tenha a permissão Relatórios. Se a senha estiver certa mas a pessoa não tiver a permissão, a janela diz isso e a quem pedir." },

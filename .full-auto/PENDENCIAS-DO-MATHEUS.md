@@ -3,6 +3,14 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AL. Contato do cliente só a gerência apaga, e cliente excluído sem venda nova (rodada 313, decisão 067, 2026-12-26)
+
+1. **Publicar o app primeiro e aplicar a `20270426_cliente_com_fiado_protegido` logo depois.** Sem a migration, o app
+   novo funciona como hoje. Conferido só lendo: o banco reconhece É e ç como letras (en_US.UTF-8), e o que ela usa
+   existe.
+2. **Decisão (TD103):** oferecer "Enviar sem o cliente" para a venda guardada sem internet de um cliente que foi
+   excluído nesse meio tempo.
+
 ## AK. O pedido sendo montado no celular fica guardado (rodada 314, decisão 067, 2026-12-26)
 
 1. Sem banco: o merge publica. Depois, pedir para recarregar a página nos celulares.

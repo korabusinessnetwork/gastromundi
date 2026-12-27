@@ -47,8 +47,9 @@ dois casos como resíduo. O que entra:
 7. **Manuais** de clientes (`financeiro.js`) e de vendas guardadas (`caixa.js`).
 
 Por que é intuitivo: o caixa que apaga o nome ou o telefone, ou digita um nome sem nenhuma letra, vê na hora,
-embaixo do campo, por que o "Salvar" travou, antes de qualquer recusa; a tela e o banco usam a mesma regra, então a
-recusa do banco não aparece pela tela. Se ainda assim o banco recusa (pedido por fora da tela), a frase diz quem pode e por quê. No
+embaixo do campo, por que o "Salvar" travou, antes de qualquer recusa; a tela e o banco usam a mesma regra nos casos
+conferidos pelo guarda (34 nomes e 19 telefones), então a recusa do banco não aparece pela tela no uso normal (as
+divergências medidas estão nos resíduos). Se ainda assim o banco recusa (pedido por fora da tela), a frase diz quem pode e por quê. No
 fechamento da conta, o cliente excluído some da venda e a próxima ação é a óbvia: escolher outro cliente no fiado, ou
 receber de novo nas outras formas. Na fila, a venda guardada diz exatamente o que aconteceu.
 
@@ -451,6 +452,12 @@ em branco (está em Resíduos, como fechado).
   e fica guardada no aparelho, com o motivo no aviso."
 
 ## Resíduos (registrados, fora desta rodada)
+- **Tela e banco não concordam em todos os caracteres** (menor da revisão do ajuste, medido em todo o Unicode no
+  banco local C.UTF-8; a produção usa en_US.UTF-8): 1425 caracteres contam como letra no banco e não no app (marcas
+  combinantes com Other_Alphabetic, como U+0345 e os sinais de vogal árabes, e letras circuladas como U+24B6). Pela API,
+  a caixa grava um nome só com uma dessas marcas, que na tela aparece quase invisível. No outro sentido, letras de
+  Unicode recente que o app aceita e o banco recusa: a tela deixaria salvar e o banco recusaria com a frase dele. Os
+  dois lados são raros no uso normal; fechar pede a mesma tabela de caracteres nos dois.
 - **A venda guardada do cliente excluído não tem saída no aparelho**: o aviso manda anotar e falar com o suporte, e ela
   continua no quadro. Oferecer "Enviar sem o cliente" (com a receita e o fiado dela também sem cliente, como conta a
   receber sem dono) é decisão do dono; mexe na fila (`useDrenoFilaOffline`, `filaOffline`). Também não vai ao
@@ -479,3 +486,10 @@ em branco (está em Resíduos, como fechado).
   antes desta rodada.
 - **21 mensagens com travessão em `RAISE EXCEPTION` de migrations antigas** continuam (CLAUDE.md); as desta rodada não
   têm.
+
+## Integração (2026-12-26)
+- O texto de "Por que é intuitivo" diz que tela e banco concordam nos casos conferidos pelo guarda, e os resíduos
+  registram as duas divergências medidas (menor da revisão do ajuste).
+- Produção conferida só lendo: `datctype` en_US.UTF-8 (É e ç são letras), então o primeiro passo da migration passa;
+  `gestao_ativa_no_cadastro()` e o gatilho `clientes_exclusao_protegida` existem.
+- A linha da 20270426 em `rodar.sh` ficou no fim da lista, depois da 20270425, na ordem de entrada na `main`.

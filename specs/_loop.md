@@ -1,3 +1,21 @@
+## Rodada 313: cliente com fiado protegido e cliente excluído sem venda nova, 2026-12-26
+- Decisões do dono (067, itens 2 e 3, e "Fechar para todos"). Migration 20270426: o gatilho AFTER
+  clientes_contato_so_gerencia_apaga recusa (GMK02), para quem não é da gerência, deixar qualquer cliente sem nome
+  (nenhuma letra nem algarismo, tirando os preenchimentos invisíveis do coreano) ou com telefone inválido (a mesma regra
+  de telefoneValido, conferida em 6000 números), só quando o valor muda; a resposta não depende do fiado. Gatilhos em
+  vendas e lancamentos recusam (GMK03) venda e fiado para cliente excluído, e a reabertura ou o aumento do fiado dele;
+  a migration confere antes a classificação de letras do banco.
+- App: validação igual à do banco na tela do cliente; no fechamento, o cliente excluído sai da venda com aviso; a
+  receita sem o cliente é gravada de novo conferindo o login, e vai para a fila se ele mudou.
+- Revisões: construção, dois ajustes e revisão de segurança com três focos (o ajuste fechou o oráculo de quem deve, os
+  nomes invisíveis, o fiado reaberto e a segunda gravação). Cenário 197 com 138 conferências. Resíduos na TD103.
+- Verificação com a main junta: ver o commit de registros.
+
+## Merge da rodada 314, 2026-12-26
+- Verificação da integração com a main junta (4e6873f8): lint sem erro, 836 arquivos e 13930 testes, build limpo, sem
+  banco. PR #349 com CI verde de primeira, mesclado pela regra de rodada terminada (sem migration), em 03016e2e;
+  deploy 8871710639. Falta pedir para recarregar a página nos celulares (pendência AK 1).
+
 ## Rodada 314: o pedido que o garçom está montando no celular fica guardado no aparelho, 2026-12-26
 - Decisão do dono (067, item 5, e "Aviso da volta oferece limpar"). O carrinho segue o caminho das esperas da rodada
   281, numa chave própria (kora.carrinho.v1:<estabelecimento>:<conta>), com validade de 2 horas; as peças de item,
