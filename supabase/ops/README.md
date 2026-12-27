@@ -27,7 +27,11 @@ tabelas, regras de acesso, gatilhos, buckets e agendamentos com a referência gr
 - **Volta feita à mão no SQL Editor** (o "para voltar atrás" de uma migration, colado do spec ou do cabeçalho dela) termina com
   `SELECT public.vigia_aceitar('volta_<migration>');`, com o nome da migration desfeita (por exemplo `volta_20270513`).
   Senão o vigia avisa a volta como mudança feita por fora. O roteiro `VOLTAR_20270512_estoque_chave_por_loja.sql`
-  já termina com o aceite dele (`voltar_20270512_estoque_chave_por_loja`).
+  já termina com o aceite dele (`voltar_20270512_estoque_chave_por_loja`). O aceite grava o catálogo inteiro como
+  referência e dá como resolvidas todas as divergências abertas, não só as da volta: antes de colar a volta, rode
+  `SELECT public.vigia_conferir();` e leia as divergências abertas em `public.vigia_divergencias`; se houver alguma
+  que não seja da volta, resolva antes. Depois do aceite, confira em `vigia_aceites.mudancas` que só entraram os
+  objetos da volta.
 - **O que cada migration mudou:** `SELECT migration, aceito_em, mudancas FROM public.vigia_aceites ORDER BY id DESC;`.
 - **Sem pg_cron** a migration aplica e avisa; ligue em Database, Extensions, pg_cron e reaplique.
 - **Aviso por e-mail (20270126):** divergência nova manda um evento ao Sentry pelo `pg_net`, com só os nomes dos objetos. Precisa do DSN do Sentry no Vault: `SELECT vault.create_secret('<DSN do Sentry>', 'vigia_sentry_dsn');`, e do alerta de "novo problema" ligado no Sentry. Sem o DSN, não avisa e a conferência segue.

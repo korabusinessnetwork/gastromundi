@@ -22,6 +22,13 @@
 --    dois produtos. Por estabelecimento: a chave de uma loja não recusa nem
 --    revela nada da outra.
 --
+-- PARA VOLTAR ATRÁS (só com o ok do dono, no SQL Editor; o app novo cai na
+-- recusa PGRST204 e segue sem a chave):
+--   DROP INDEX public.products_chave_do_cadastro_unica;
+--   ALTER TABLE public.products DROP COLUMN chave_do_cadastro;
+--   SELECT public.vigia_aceitar('volta_20270514');
+-- senão o vigia avisa como mudança feita por fora (supabase/ops/README.md).
+--
 -- POR QUE UMA COLUNA, e não o id escolhido pelo app: o gatilho
 -- products_id_pelo_banco (20270320) tira o id da sequência para quem grava pelo
 -- app, de propósito (o id escolhido pelo app derrubava o cadastro das outras

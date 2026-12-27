@@ -241,8 +241,10 @@ Qualquer ordem é segura; recomendado o app primeiro e a migration depois.
    **Nunca** reaplicar a `20270307` ou a `20270306` inteiras. A `20270307` também troca a `cardapio_publico`,
    cuja definição de agora é a da `20270502`: a vitrine perderia o que a `20270420` e a `20270502` puseram
    nela (o agendamento, os dias fechados e o limite por horário). A `20270306` também recria a
-   `registrar_venda_delivery`. E o `vigia_aceitar` do fim de cada uma aceitaria a regressão como referência,
-   e o vigia não avisaria. Com a volta, o combo de montar sem opção volta à vitrine (recusado só no envio) e
+   `registrar_venda_delivery`; hoje ela ainda é a da própria `20270306`, então reaplicá-la inteira não faria
+   nada regredir, mas também não se reaplica, porque a volta toca só o que a `20270510` mudou. A `20270307`
+   inteira faria a vitrine regredir, e o `vigia_aceitar` do fim dela aceitaria a regressão como referência,
+   sem aviso. Com a volta, o combo de montar sem opção volta à vitrine (recusado só no envio) e
    o delivery volta a não baixar os outros produtos do combo sem principal; o PDV continua baixando, porque a
    conta dele é do app.
 

@@ -73,9 +73,10 @@
 -- mudança feita por fora. NUNCA reaplicar a 20270307 ou a 20270306 inteiras:
 -- a 20270307 também troca a cardapio_publico, cuja definição de agora é a da
 -- 20270502 (a vitrine perderia o que a 20270420 e a 20270502 puseram nela:
--- o agendamento, os dias fechados e o limite por horário), e a 20270306 também
--- recria a registrar_venda_delivery; e o vigia_aceitar do fim de cada uma
--- aceitaria a regressão como referência, e o vigia não avisaria.
+-- o agendamento, os dias fechados e o limite por horário), e o vigia_aceitar
+-- do fim dela aceitaria a regressão como referência, sem aviso. A 20270306
+-- também recria a registrar_venda_delivery; hoje ela ainda é a da própria
+-- 20270306, então nada regrediria, mas a volta toca só o que esta mudou.
 --
 -- Idempotente: CREATE OR REPLACE.
 -- ══════════════════════════════════════════════════════════════════

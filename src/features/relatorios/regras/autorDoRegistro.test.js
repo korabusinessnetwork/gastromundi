@@ -7,8 +7,9 @@ import { autorDoRegistro, cadastroPorLogin, rotuloDoCargo, autorParaExportar } f
 // o que o banco confirmou, e o resto como não confirmado.
 //
 // Ajuste da revisão (S-2, B-1, A-1): a linha sem a marca saía confirmada quando o
-// login achava cadastro. Mas o banco nunca conferiu esse login: antes da 20270113 ele
-// vinha do aparelho, e depois dela também, para quem grava sem linha em users. Linha
+// login achava cadastro. Mas a linha sem a marca não tem a prova de quem fez a ação:
+// antes da 20270113 o login vinha do aparelho, e depois dela também, para quem grava
+// sem linha em users. Linha
 // sem a marca nunca sai confirmada.
 
 const CADASTRO = cadastroPorLogin([
@@ -24,7 +25,7 @@ describe("autorDoRegistro", () => {
 
   it("a linha sem a marca do banco nunca sai confirmada, nem com o login de outra pessoa no cadastro", () => {
     // Antes da 20270113 o caixa gravava o login "ada" pelo aparelho, e depois dela
-    // também, quando não tinha linha em users: o banco nunca conferiu esse login.
+    // também, quando não tinha linha em users: a linha não tem a prova de quem fez a ação.
     const forjada = { operator_id: "ada", payload: { msg: "Sangria de R$ 500,00", name: "Dona", role: "admin" } };
     expect(autorDoRegistro(forjada, CADASTRO)).toEqual({ nome: "Dona Ada", cargo: "admin", conferido: false });
     expect(autorParaExportar(autorDoRegistro(forjada, CADASTRO))).toEqual(["Dona Ada (não confirmado)", "Administrador (não confirmado)"]);

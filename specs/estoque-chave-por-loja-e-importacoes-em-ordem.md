@@ -243,8 +243,10 @@ mais novas de cada função: a `20270412` (aplicada em produção em 26/12) para
    baixa da fila sem internet que chegar depois com a chave da venda desconta. O app mostra a janela "Venda
    cancelada" mandando conferir os produtos e manda o código do erro para o registro de erros da equipe; não
    há alerta do Jarvas. **Os cancelamentos desse intervalo, só lendo** (troque as horas pelas do começo da
-   migration, com uns minutos de folga antes, e do `COMMIT`; a venda cujos produtos não tinham baixa nem
-   estoque para voltar também aparece, e o gestor confere cada uma pela contagem):
+   migration, com uns minutos de folga antes, e do `COMMIT`; também aparece a venda que não tinha o que
+   devolver: a baixa que não tirou nada, porque o saldo já estava em zero, a baixa de antes da `20270412`, o
+   produto sem linha de estoque e a venda sem produto; a venda sem baixa nenhuma não aparece, porque a marca
+   dela entra sem conflito; o gestor confere cada uma pela contagem):
    ```sql
    SELECT v.tenant_id, v.id AS venda_id, v.cancelada_em
      FROM public.vendas v

@@ -1083,7 +1083,7 @@ invalidar um id que já tenha vazado antes da correção.
     vazio. O preço tentado é o que vai para o banco, já com duas casas. A frase da janela
     para o preço grande demais ("O preço é grande demais: o maior que o sistema guarda é
     R$ 9.999.999.999,99. Confira o preço digitado.", ajuste 4 da integração da rodada 298)
-    ficou só de reserva: o campo recusa antes. "Antes" é a lista
+    ficou só de reserva: o campo recusa primeiro. A lista de antes do cadastro é a
     deste aparelho, e não o banco: os produtos não chegam em tempo real, e um produto de
     mesmo nome, categoria e preço que outro aparelho cadastre enquanto este está sem
     resposta seria tomado pelo da tentativa (resíduo,

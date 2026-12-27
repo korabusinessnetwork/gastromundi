@@ -5,8 +5,8 @@
 // cargo "admin", e a aba mostrava isso como se fosse a dona.
 //
 // Ajuste da revisão (S-2, B-1, A-1): a linha sem a marca do banco saía confirmada
-// quando o login achava cadastro, mas o banco nunca conferiu esse login (antes da
-// 20270113, ou de quem grava sem linha em users). Agora ela mostra o cadastro do login,
+// quando o login achava cadastro, mas a linha sem marca não tem a prova de quem fez a
+// ação (antes da 20270113, ou de quem grava sem linha em users). Agora ela mostra o cadastro do login,
 // apagado e com "não confirmado", e a planilha diz o mesmo.
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
