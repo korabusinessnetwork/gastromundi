@@ -49,6 +49,12 @@ export default function PainelPagamento({ tela, pix = PIX_SEM_QR }) {
   // escolhida, a grade fica aberta, porque a próxima ação é trocar.
   const [trocando, setTrocando] = useState(false);
   const escolhido = METODOS.find(m => m.id === singleMetodo);
+  // Na conta dividida, o troco, a falta e o quanto falta dividir só fazem conta
+  // com o valor de cada parte escrito como valor (ajuste 3 da revisão da rodada
+  // 330): com uma parte ilegível, a tela mostrava "Falta: R$ 0,00" e contava a
+  // parte como R$ 0, enquanto o Confirmar já estava travado por ela. O que vale
+  // nesse caso é a frase junto do campo e o aviso do botão.
+  const partesLegiveis = pagamentos.every(p => Number.isFinite(p.valor));
   const gradeAberta = !escolhido || trocando || tefOffline;
   return (
     <div className="checkout-view__pagamento">
@@ -185,7 +191,7 @@ export default function PainelPagamento({ tela, pix = PIX_SEM_QR }) {
                       <span className="checkout-view__input-prefixo">R$</span>
                       {campoRecebido}
                     </div>
-                    {(p.recebido || 0) > 0 && (
+                    {(p.recebido || 0) > 0 && Number.isFinite(p.valor) && (
                       <span className={`checkout-view__split-troco checkout-view__split-troco--${trocoP >= 0 ? "troco" : "falta"}`}>
                         {trocoP >= 0 ? "Troco" : "Falta"}: {formatarReais(Math.abs(trocoP))}
                       </span>
@@ -217,7 +223,7 @@ export default function PainelPagamento({ tela, pix = PIX_SEM_QR }) {
           })}
 
           {/* Quanto falta dividir, ou quanto passou */}
-          {Math.abs(faltaAlocar) >= 0.005 && (
+          {partesLegiveis && Math.abs(faltaAlocar) >= 0.005 && (
             <div className={`checkout-view__falta-alocar checkout-view__falta-alocar--${faltaAlocar > 0 ? "falta" : "excede"}`}>
               <span className="checkout-view__falta-label">
                 {faltaAlocar > 0 ? "Ainda falta dividir" : "Passou do total em"}

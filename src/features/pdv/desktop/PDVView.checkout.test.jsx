@@ -709,3 +709,89 @@ describe("CheckoutView, conta dividida que volta a ter uma parte só (ajuste 2 d
     expect(confirmar()).toBeDisabled();
   });
 });
+
+// Ajuste 3 da revisão da rodada 330 (A-1): na conta dividida, a parte com o
+// valor ilegível e o recebido digitado mostrava "Falta: R$ 0,00", e o "Ainda
+// falta dividir" contava a parte ilegível como R$ 0, enquanto o Confirmar
+// estava travado pelo valor que não é valor. O troco, a falta e o quanto falta
+// dividir só aparecem quando o valor de cada parte é um número.
+describe("CheckoutView, parte da conta dividida com o valor ilegível (ajuste 3 da rodada 330)", () => {
+  const itens = () => [...document.querySelectorAll(".checkout-view__split-item")];
+  const chip = (item, nome) => [...item.querySelectorAll(".checkout-view__chip-metodo")].find((b) => b.textContent.startsWith(nome));
+  const escolher = async (item, nome) => { await act(async () => { fireEvent.click(chip(item, nome)); }); };
+  const campoValorDa = (n) => screen.getByRole("textbox", { name: `Valor do pagamento ${n}` });
+  const confirmar = () => screen.getByRole("button", { name: /^✓ (Receber|Recebi)/ });
+
+  it("valor ilegível e recebido digitado: sem \"Falta: R$ 0,00\" e sem o quanto falta dividir, só a frase junto do campo", async () => {
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
+    await clicar(/Dividir pagamento/);
+    await clicar("Dividir");
+    await escolher(itens()[0], "Crédito");
+    await escolher(itens()[1], "Dinheiro");
+    await userEvent.clear(campoValorDa(2));
+    await userEvent.type(campoValorDa(2), "34,1o");
+    await userEvent.type(screen.getByRole("textbox", { name: "Recebido no pagamento 2" }), "50");
+
+    expect(document.querySelector(".checkout-view__split-troco")).toBeNull();
+    expect(screen.queryByText(/Falta: R\$/)).toBeNull();
+    expect(document.querySelector(".checkout-view__falta-alocar")).toBeNull();
+    expect(screen.queryByText("Ainda falta dividir")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números");
+    expect(screen.getByText("Confira o valor digitado: o aviso está junto do campo.")).toBeInTheDocument();
+    expect(confirmar()).toBeDisabled();
+
+    // Corrigido o valor, o troco e a conta das partes voltam.
+    await userEvent.clear(campoValorDa(2));
+    await userEvent.type(campoValorDa(2), "34,15");
+    expect(document.querySelector(".checkout-view__split-troco")).toHaveTextContent("Troco: R$ 15,85");
+    expect(document.querySelector(".checkout-view__falta-alocar")).toBeNull();
+    expect(confirmar()).toBeEnabled();
+  });
+
+  it("com o valor de uma parte que não é valor, o \"Passou do total\" também não aparece", async () => {
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
+    await clicar(/Dividir pagamento/);
+    await clicar("Dividir");
+    await userEvent.clear(campoValorDa(1));
+    await userEvent.type(campoValorDa(1), "100");
+    expect(screen.getByText("Passou do total em")).toBeInTheDocument();
+    await userEvent.clear(campoValorDa(2));
+    await userEvent.type(campoValorDa(2), "x");
+    expect(screen.queryByText("Passou do total em")).toBeNull();
+    expect(screen.queryByText("Ainda falta dividir")).toBeNull();
+  });
+});
+
+// Ajuste 3 da revisão da rodada 330 (A-3): o percentual do desconto e do
+// acréscimo passou a recusar a terceira casa ("33,333"), e antes aceitava. A
+// coluna que guarda o percentual autorizado (autorizacoes_desconto.valor, da
+// migration 20270213) é numeric(14,4), desenhada para "o percentual quebrado
+// que a janela aceita (33,333%)". O campo do percentual aceita quatro casas; o
+// desconto em reais continua com duas.
+describe("CheckoutView, desconto em percentual com casas (ajuste 3 da rodada 330)", () => {
+  it("\"33,333\" por cento vai ao banco como 33,333 e o resumo mostra \"Desconto (33,333%)\"", async () => {
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
+    await clicar("Desconto / Acréscimo");
+    await userEvent.type(screen.getByPlaceholderText("0"), "33,333");
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("Digite a senha"), { target: { value: "1234" } });
+    await clicar("Aplicar");
+    expect(autorizarDescontoNoBanco).toHaveBeenCalledWith(
+      expect.any(String),
+      { modo: "percentual", valor: 33.333, base: 68.3, senha: "1234" },
+    );
+    expect(document.querySelector(".checkout-view__ajuste-aplicado-label")).toHaveTextContent("Desconto (33,333%)");
+  });
+
+  it("a quinta casa no percentual e a terceira em reais continuam recusadas", async () => {
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
+    await clicar("Desconto / Acréscimo");
+    await userEvent.type(screen.getByPlaceholderText("0"), "33,33333");
+    expect(screen.getByRole("alert")).toHaveTextContent("Use no máximo quatro números depois da vírgula.");
+    expect(screen.getByRole("button", { name: "Aplicar" })).toBeDisabled();
+    await clicar("Valor Fixo (R$)");
+    await userEvent.type(screen.getByPlaceholderText("0"), "8,505");
+    expect(screen.getByRole("alert")).toHaveTextContent("Use no máximo dois números depois da vírgula. Exemplo: 8,50");
+    expect(screen.getByRole("button", { name: "Aplicar" })).toBeDisabled();
+  });
+});

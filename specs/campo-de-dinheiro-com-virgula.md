@@ -28,7 +28,9 @@ dinheiro do sistema.
   - "Use no máximo dois números depois da vírgula. Exemplo: 8,50"
   - "Se for mil reais ou mais, escreva com vírgula nos centavos: 1.234,00" (para "1.234", ver decisão 3);
     nos campos com mais de duas casas, "Se for R$ 5 e pouco, escreva 5,879; se for mil reais ou mais,
-    escreva 5.879,00" (para "5.879", ajuste 2, decisão 18)
+    escreva 5.879,00" (para "5.879", ajuste 2, decisão 18). Desde o ajuste 3 (seção 12), esta pergunta e a
+    dos pontos com o milhar pela metade ("1.234.5") só aparecem quando a pessoa sai do campo ou aperta
+    Enter: quem digita "1.234,56" passa por "1.234"
   - "Valor grande demais: o maior que o sistema guarda é R$ 9.999.999.999,99."
   - No percentual: "Digite só números, com vírgula se precisar. Exemplo: 2,5", "O percentual não pode ser
     negativo." e "Percentual grande demais: confira o número digitado."
@@ -38,10 +40,13 @@ dinheiro do sistema.
   de salvar fica desligado ou a gravação para, com uma frase que aponta para o campo ("Confira o valor
   digitado: o aviso está junto do campo.").
 - **Os percentuais com casas usam a mesma leitura com vírgula** (decisão 7): a taxa de serviço das
-  Configurações, o desconto ou acréscimo em % do fechamento da comanda e as alíquotas da aba Impostos.
+  Configurações, o desconto ou acréscimo em % do fechamento da comanda (com quatro casas desde o ajuste 3,
+  "33,333%") e as alíquotas da aba Impostos.
 - **Uma guarda da suíte**, `src/lib/campoDeDinheiroGuard.test.js`: reprova qualquer `type="number"` novo
   em `src/` que não esteja na lista explícita dos campos que não são dinheiro (`NAO_DINHEIRO`, com o motivo
-  de cada um), e reprova a lista que guarda campo que já não existe.
+  de cada um), e reprova a lista que guarda campo que já não existe. Desde o ajuste 3, cada entrada vale
+  por um campo: a guarda conta as repetições do arquivo e do `value`, e o campo a mais com o mesmo `value`
+  de uma entrada é reprovado.
 
 ### 1.2. TD089, o zero no "preço para este combo"
 No combo, o zero digitado no "preço para este combo" era gravado como "sem preço próprio" (o item voltava
@@ -78,19 +83,24 @@ mudam. O resíduo do reteste 4 sobre o valor no balcão fica resolvido em
    depois da vírgula" em vez de virar 33,33 calado. O preço de três casas que as rodadas anteriores
    arredondavam ao salvar ("1,005") agora para no campo; os testes antigos foram reescritos para isso.
 3. **"1.234" no dinheiro é recusado como ambíguo** (mil e duzentos ou um real e pouco?), com a frase que
-   mostra o jeito certo ("1.234,00"). Vale só quando há algo diferente de zero antes do ponto e exatamente
-   três números depois; "0.125" na ficha técnica e "8.50" passam. Nos campos com mais de duas casas, a
-   frase mostra as duas escritas (ajuste 2, decisão 18).
+   mostra o jeito certo ("1.234,00"). Vale só quando há algo diferente de zero antes do ponto, de um a três
+   números antes dele e exatamente três números depois; "0.125" na ficha técnica e "8.50" passam. Nos
+   campos com mais de duas casas, a frase mostra as duas escritas (ajuste 2, decisão 18). Com quatro
+   números ou mais antes do ponto ("1000.500", "12345.678"), o ponto não pode ser o do milhar (que seria
+   "1.000.500"), e é o dos centavos: com mais de duas casas, vale; no dinheiro, recebe a frase das casas
+   (ajuste 3, decisão 24). A pergunta só aparece quando a pessoa sai do campo ou aperta Enter, e enquanto
+   isso a tela recebe NaN (ajuste 3, decisão 23).
 4. **Negativo é recusado no campo**, com a frase; a recusa que o banco e as regras já tinham continua.
 5. **O máximo é o do `numeric(12,2)`**: R$ 9.999.999.999,99.
 6. **Casas por campo.** Dinheiro com 2. O custo de 1 unidade do ingrediente na ficha técnica com 6 (o custo
    de 1 grama, como "0,0125"). As alíquotas da aba Impostos com 4 (a coluna é `numeric(7,4)`). Desde o
    ajuste 1 da revisão: o valor de 1 unidade do item da compra com 6, como a ficha (o copo descartável a
    0,087), e o preço unitário da nota manual com 10, o que a NF-e permite no valor unitário e a coluna
-   `preco_unitario numeric(18,10)` guarda.
+   `preco_unitario numeric(18,10)` guarda. Desde o ajuste 3: o desconto ou acréscimo em % do fechamento
+   com 4, o que `autorizacoes_desconto.valor numeric(14,4)` guarda (decisão 25); em R$, 2.
 7. **Percentual com vírgula.** `percentual` no campo muda as frases e aceita o "%" no fim. A taxa de serviço
    (Configurações, Geral), o desconto ou acréscimo em % do fechamento (o rótulo do resumo mostra "Desconto
-   (2,5%)") e o `FPct` da aba Impostos usam o campo. O "acima de 100%" continua com o botão desligado e a
+   (2,5%)", e "Desconto (33,333%)" desde o ajuste 3) e o `FPct` da aba Impostos usam o campo. O "acima de 100%" continua com o botão desligado e a
    regra de cada tela.
 8. **As listas em `jsonb` continuam no formato de sempre.** Os itens da compra e os ingredientes da ficha
    guardavam o texto com ponto que o campo do navegador entregava ("8.5"); `textoParaGuardar` devolve esse
@@ -130,6 +140,8 @@ Trocados (campo e leitura): ver a tabela da seção 5. Além das telas:
 - `src/features/admin/desktop/FichasTecnicasTab.css` (a frase do custo na linha inteira).
 - `docs/03_REGRAS_DE_NEGOCIO/PDV.md` (só o parágrafo do preço próprio no combo) e
   `specs/comandas-e-avisos-que-batem.md` (os resíduos do reteste 4).
+- Desde o ajuste 3: `src/features/caixa/regras/vendas.js` (só a constante `CASAS_DO_PERCENTUAL`) e
+  `src/pages/mobile/modulos/estoque/EstoqueModulo.jsx` (só o nome da quantidade contada, que era `valor`).
 
 Removido: `src/features/pdv/desktop/checkout/apoio.js`.
 
@@ -245,7 +257,14 @@ o jsdom limpa o "8,50" do campo de número como o navegador em inglês, e a tela
   ao sair, grava sem mínimo (R$ 0) e continua vazio, com "Sem mínimo" no lugar do número.
 - **Loja sem pedido mínimo** (a loja nova, sem a linha da configuração, ou o mínimo R$ 0 gravado; ajuste 2):
   o campo vem vazio, com "Sem mínimo"; clicar e digitar 30 grava R$ 30. Passar pelo campo sem digitar não
-  grava nada. Trocar R$ 25 por "0" esvazia o campo na hora (o zero é o sem mínimo).
+  grava nada. Desde o ajuste 3, o vazio vale só para o zero que veio do banco (ao abrir, ao gravar e ao sair
+  do campo sem mudar nada), e não a cada tecla: o que a pessoa digita fica no campo como ela digitou, "0"
+  e "0," inclusive. Trocar R$ 25 por "0" deixa o "0" no campo; ao sair, grava sem mínimo e o campo fica
+  vazio. Na loja sem mínimo, digitar "0" e sair não grava e o campo volta vazio (antes, "0,00", e o 30
+  digitado depois virava "0,0030").
+- **Pedido mínimo digitado passando por um zero** (ajuste 3): "0,50" sobre o R$ 25 selecionado grava
+  R$ 0,50; de R$ 0,50, apagar até "0," e digitar 75 grava R$ 0,75. Antes do ajuste 3, o campo apagava o
+  texto no "0" ou no "0,", e o segundo caso gravava R$ 75.
 - **Conta dividida que volta a ter uma parte só** (ajuste 2): a tela volta ao pagamento único, em que vale o
   total. O valor da parte que sobrou, ilegível ou não, não conta mais; o Confirmar liga com o método que a
   parte tinha e grava o total. Se a parte era dinheiro com o recebido ilegível, o campo do recebido do
@@ -253,7 +272,22 @@ o jsdom limpa o "8,50" do campo de número como o navegador em inglês, e a tela
   uma deixa a conta dividida, e o valor ilegível de uma parte continua travando, com a frase junto do campo.
 - **"5.879" nos campos com mais casas** (o preço da nota manual, o valor de 1 unidade da compra, o custo do
   ingrediente; ajuste 2): recusado, com as duas escritas: "Se for R$ 5 e pouco, escreva 5,879; se for mil
-  reais ou mais, escreva 5.879,00". As duas escritas sugeridas são aceitas.
+  reais ou mais, escreva 5.879,00". As duas escritas sugeridas são aceitas. Desde o ajuste 3, a frase
+  aparece ao sair do campo ou no Enter.
+- **"1.234,56" digitado tecla a tecla** (ajuste 3): passa por "1.234" sem aviso nenhum; a tela recebe NaN
+  nesse instante (nada grava) e 1234,56 no fim. "1.234" e sair do campo (ou Enter) mostra a pergunta junto
+  do campo. O mesmo com "1.234.567,89", que passa por "1.234." e "1.234.5": a frase dos pontos espera a
+  pessoa sair. As outras recusas ("8,5x", "1,005", "1.23,45") continuam na hora.
+- **Quatro números ou mais antes do ponto** (ajuste 3): "1000.500" e "12345.678" valem 1000,5 e 12345,678
+  nos campos com mais de duas casas; no dinheiro, "Use no máximo dois números depois da vírgula. Exemplo:
+  8,50".
+- **Parte da conta dividida com o valor ilegível e o recebido digitado** (ajuste 3): nenhum "Troco" nem
+  "Falta" na parte, e nenhum "Ainda falta dividir" ou "Passou do total em" na lista; ficam a frase junto do
+  campo e "Confira o valor digitado: o aviso está junto do campo." no lugar do botão. Corrigido o valor, o
+  troco e a conta das partes voltam.
+- **Desconto ou acréscimo em %** (ajuste 3): "33,333" vale 33,333% e vai assim à autorização; "33,33333"
+  diz "Use no máximo quatro números depois da vírgula."; em R$, "8,505" continua com a frase das duas
+  casas.
 
 ## 8. Ordem segura de publicação
 Só front, sem migration: o deploy da Vercel publica tudo de uma vez, e o banco não muda. O dado gravado tem
@@ -261,22 +295,31 @@ o mesmo formato de antes (reais em `numeric`, as listas em `jsonb` com o texto c
 lê o que o velho gravou e vice-versa. Cenários de banco: sem migration.
 
 ## 9. Resíduos
-- **Os campos de número com casas que não são dinheiro têm o mesmo defeito da vírgula**: km da faixa de
-  entrega, quantidade e estoque mínimo em kg (estoque, subproduto, ficha técnica, compra, nota manual),
-  fatores de conversão. Com o navegador em inglês, "1,5" vira 15 ou vazio. Pedem um campo de quantidade
-  com a mesma leitura (sem as frases de reais). Pendência do dono: decidir se entra numa próxima rodada.
-- **As leituras de texto que já aceitavam vírgula** continuam cada uma com a sua regra (`lerValor` do caixa,
-  também usada pelo `CaixaProvider.jsx` da rodada 331 e pelo teste do QR Pix; `valorDigitado` do delivery e
-  do Console; `parsearPrecoBR`; `lerPrecoDigitado`; a meta do mês e o limite do CMV). Unificar com
-  `lerValorDigitado` é outra rodada.
+- **Pendência do dono: os campos de quantidade com casas, que não são dinheiro, têm o mesmo defeito da
+  vírgula**: o km da faixa de entrega, a quantidade e o estoque mínimo em kg (estoque, subproduto, ficha
+  técnica, compra, nota manual) e os fatores de conversão. Com o navegador em inglês, "1,5" vira 15 ou
+  vazio. Pedem um campo de quantidade com a mesma leitura (sem as frases de reais). O dono decide se entra
+  numa próxima rodada. Continuam na lista `NAO_DINHEIRO` da guarda, cada um com o motivo.
+- **Pendência do dono: as leituras de texto antigas ainda não foram unificadas** com `lerValorDigitado`.
+  Cada uma continua com a sua regra: `lerValor` do caixa (`caixaMovimentos.js`, também usada pelo
+  `CaixaProvider.jsx` da rodada 331 e pelo teste do QR Pix), `valorDigitado` (delivery e Console),
+  `parsearPrecoBR`, `lerPrecoDigitado` (o novo preço pelo painel), a meta do mês e o limite do CMV do
+  painel. Já aceitavam vírgula; unificar é outra rodada.
 - **O campo não diz o mínimo e o máximo de cada tela** (o "acima de 100%" da taxa de serviço, o preço maior
   que zero): isso continua com o botão desligado e a frase de cada tela, como antes.
 - **O acréscimo zerado do sabor** no editor de opções aparece "0,00" (antes, "0"): é o mesmo valor, só o
   formato com vírgula. Como no pedido mínimo antes do ajuste 2, quem clica no fim do "0,00" e digita 2 fica
   com "0,002", recusado com a frase das duas casas, e apaga antes. O jeito de resolver em todo campo de uma
   vez é o campo selecionar o texto ao ganhar o foco; ficou de fora (ajuste 2, decisão 19).
-- **Quem digita "0" no pedido mínimo de uma loja já sem mínimo** vê "0,00" ao sair do campo (o campo mostra
-  o que entendeu), e o caso volta ao do item anterior até a aba ser aberta de novo. Não grava nada errado.
+- **Quem digita "0" no pedido mínimo de uma loja já sem mínimo** via "0,00" ao sair do campo. **Resolvido no
+  ajuste 3**: sair do campo sem mudar o mínimo devolve ao campo o que o banco tem, e o zero aparece vazio.
+- **O aviso do botão do fechamento enquanto o ponto é dúvida** (ajuste 3): com "1.234" no recebido ou no
+  valor de uma parte, antes de a pessoa sair do campo, o lugar do botão já diz "Confira o valor digitado: o
+  aviso está junto do campo.", e a frase junto do campo só aparece ao sair dele ou no Enter. O botão fica
+  desligado o tempo todo (nada grava); é o instante da digitação, e a próxima tecla ("," ou "00") resolve.
+- **Quem digita no formato americano tecla a tecla** ("1,234.56") vê a frase das casas em "1,234" até
+  digitar o ponto. O ajuste 3 só esperou a pessoa sair do campo nas recusas do jeito brasileiro ("1.234" a
+  caminho de "1.234,56", "1.234.5" a caminho de "1.234.567,89"); o formato americano colado continua aceito.
 
 ## 10. Ajuste 1 da revisão
 A revisão independente pediu três correções obrigatórias e três menores. Cada ponto foi conferido no código
@@ -415,7 +458,9 @@ no código antes de mexer, e nenhum foi contestado. Sem migration.
    zero aparece vazio, com "Sem mínimo" no lugar do número (`src/features/delivery/desktop/AbaEntrega.jsx`,
    `valor={mesmoValor(config.pedido_minimo, 0) ? "" : config.pedido_minimo}` e
    `placeholder="Sem mínimo"`), como o `PainelPagamento` já faz com o recebido (decisão 20). O vazio
-   continua gravando sem mínimo ao sair do campo, e passar pelo campo sem digitar não grava.
+   continua gravando sem mínimo ao sair do campo, e passar pelo campo sem digitar não grava. **Trocado no
+   ajuste 3** (seção 12, ponto 1): a troca olhava cada tecla e apagava o texto que passava por um zero; agora
+   vale só para o zero que veio do banco (`minimoNaTela`, ao abrir, ao gravar e ao sair sem mudar).
 3. **O spec descrevia situações que o código não produz (menor, corrigido).** (a) Conferido: o
    `PopupAjuste.jsx` limpa o valor na troca de modo (`setAjusteMode(m.id); setAjusteValor("")`) e o
    `abrirAjuste` relê `ajusteAplicado`, então o NaN nunca sobrevive à troca de R$ para %. O edge case da
@@ -446,8 +491,8 @@ no código antes de mexer, e nenhum foi contestado. Sem migration.
     seleção em parte dos navegadores. Ficou como resíduo (seção 9); o pedido mínimo foi resolvido na tela.
 20. **O zero do pedido mínimo é "sem mínimo" e aparece vazio**, com "Sem mínimo" no lugar do número, para o
     vazio não parecer campo que não carregou. A comparação usa `mesmoValor`, que também entende o zero que
-    o banco devolve como texto ("0.00"). Trocar R$ 25 por "0" esvazia o campo na hora, que é o mesmo sem
-    mínimo.
+    o banco devolve como texto ("0.00"). Trocar R$ 25 por "0" esvaziava o campo na hora; desde o ajuste 3
+    (decisão 22), o "0" fica enquanto a pessoa digita, e o campo fica vazio depois de gravar.
 21. **Deixar vazio um campo que voltou com "Digite de novo" pede digitar e apagar.** A outra saída (o campo
     entregar vazio ao sair, sem a pessoa digitar) transformaria o ilegível em vazio, que grava, sem a
     pessoa ter escolhido isso (a decisão 15 já recusou essa troca).
@@ -466,7 +511,8 @@ no código antes de mexer, e nenhum foi contestado. Sem migration.
     330)" e "apagar o mínimo e sair do campo grava sem mínimo (R$ 0)".
 20. Com mais de duas casas, "1.234", "5.879", "12.500" e "05.879" dizem as duas escritas; "5,879" e
     "5.879,00" são aceitos; com duas casas, "5.879" continua com a frase do milhar. Na nota manual, "1.234"
-    e "5.879" mostram a frase nova junto do campo e não continuam. Prova: `src/lib/dinheiroDigitado.test.js`,
+    e "5.879" mostram a frase nova junto do campo (desde o ajuste 3, depois de a pessoa sair do campo) e
+    não continuam. Prova: `src/lib/dinheiroDigitado.test.js`,
     "com mais casas, \"5.879\" mostra as duas leituras, sem jargão (ajuste 2 da rodada 330)" e "com mais
     casas (o custo de 1 grama), aceita até as casas pedidas"; `NotasFiscaisTab.test.jsx`, "NotasFiscaisTab,
     preço unitário da nota manual com vírgula (ajuste 1 da rodada 330)".
@@ -492,3 +538,164 @@ no código antes de mexer, e nenhum foi contestado. Sem migration.
 - Testes: `PDVView.checkout.test.jsx`, `AbaEntrega.faixasEntreAparelhos.test.jsx`,
   `dinheiroDigitado.test.js`, `NotasFiscaisTab.test.jsx`.
 - Este spec: as seções 1.1, 3 (decisão 3), 7, 9 e 10 (pontos 1, 2 e 4 e o critério 14) e esta seção.
+
+## 12. Ajuste da revisão (ajuste 3, sobre o 2116fcf2)
+A última revisão da rodada pediu uma correção importante (uma regressão do ajuste 2) e uma menor, e a
+revisão de segurança trouxe quatro achados baixos, cada um reproduzido por um verificador adversarial.
+Cada ponto foi conferido no código antes de mexer, e nenhum foi contestado. Sem migration, sem banco.
+
+### O que mudou, ponto a ponto
+1. **O pedido mínimo apagava o texto que passava por um zero (importante, corrigido).** Conferido: o
+   ajuste 2 pôs `valor={mesmoValor(config.pedido_minimo, 0) ? "" : config.pedido_minimo}` no campo, e
+   `config.pedido_minimo` muda a cada tecla. Com R$ 25 selecionado, o "0" de "0,50" levava a tela a 0, o
+   campo recebia vazio, diferente do 25 de antes, e se reescrevia vazio no meio da digitação. De R$ 0,50,
+   apagar até "0," dava o mesmo, e o "75" digitado depois gravava R$ 75 no lugar de R$ 0,75. Agora o zero
+   vira vazio só no que veio do banco: `minimoNaTela` e `linhaNaTela` (`AbaEntrega.jsx`) valem ao abrir a
+   aba, ao gravar (`mostrarSalvo`) e ao sair do campo sem mudar o mínimo (`salvarPedidoMinimo` devolve ao
+   campo o que o banco tem). O campo recebe `config.pedido_minimo` como está (decisão 22). O defeito
+   anterior não volta: na loja sem mínimo o campo continua vazio, e o 30 digitado grava R$ 30.
+2. **B-1, a guarda não contava as repetições (baixa, corrigido).** Conferido: a chave era
+   `${arquivo} value={${valor}}` num `Set`, e um `type="number"` novo com o mesmo `value` de uma entrada
+   no mesmo arquivo passava calado. Agora cada entrada vale por um campo: `camposSemNome` e
+   `camposQueSumiram` (`src/lib/campoDeDinheiroGuard.test.js`) contam as repetições, e o campo a mais é
+   reprovado, como a entrada a mais sem campo. O `value` genérico era o do `EstoqueModulo` do celular
+   (`value={valor}`, a quantidade contada): a prop passou a se chamar `quantidadeContada`, e a entrada da
+   lista também (decisão 26). Duas sondas provam a guarda: uma tela de mentira com dois campos e o mesmo
+   `value` para uma entrada só, e a lista de verdade com um campo a mais copiado da primeira entrada.
+3. **A-1, "Falta: R$ 0,00" na parte com o valor ilegível (baixa, corrigido).** Conferido: na conta dividida,
+   a parte em dinheiro com o valor "34,1o" e o recebido 50 calculava `50 - NaN`, e a tela mostrava "Falta:
+   R$ 0,00" (`checkout-view__split-troco--falta`); o "Ainda falta dividir" somava a parte ilegível como R$ 0.
+   O Confirmar já estava travado pelo valor ilegível. Agora o troco e a falta da parte só aparecem com
+   `Number.isFinite(p.valor)`, e o quanto falta dividir (ou passou do total) só com todas as partes
+   legíveis (`partesLegiveis`, `PainelPagamento.jsx`). Ficam a frase junto do campo e o aviso do botão
+   (decisão 27).
+4. **A-2, a pergunta do milhar no meio da digitação (baixa, corrigido).** Conferido: digitar "1.234,56"
+   tecla a tecla mostrava e anunciava (`role="alert"`) "Se for mil reais ou mais..." em "1.234". Agora
+   `lerValorDigitado` marca essa recusa como dúvida (`duvida: true`), e o `CampoDinheiro` só a mostra quando
+   a pessoa sai do campo ou aperta Enter (o estado `saiu`, que a próxima tecla desfaz). Enquanto o texto é
+   dúvida, a tela recebe NaN, e nada grava (decisão 23). O mesmo valeu para o milhar com ponto ainda pela
+   metade ("1.234." e "1.234.5", a caminho de "1.234.567,89"), que mostrava "Confira os pontos" no meio da
+   digitação pelo mesmo motivo. As outras recusas continuam na hora.
+5. **A-3, o percentual do desconto recusava a terceira casa (baixa, corrigido).** Conferido: o
+   `PopupAjuste.jsx` passava o percentual sem `casas`, e o padrão é 2: "33,333" era recusado, e o campo de
+   número de antes aceitava. A coluna que guarda o percentual autorizado é `autorizacoes_desconto.valor
+   numeric(14,4)` (migration 20270213), e o comentário dela diz que as quatro casas guardam "o percentual
+   quebrado que a janela aceita (33,333%)"; quem grava é `autorizar_desconto`, com o número do campo.
+   Decidido pelo banco: o percentual aceita quatro casas (`CASAS_DO_PERCENTUAL`, em
+   `src/features/caixa/regras/vendas.js`), e o rótulo do resumo mostra as mesmas ("Desconto (33,333%)"); em
+   reais, duas (decisão 25).
+6. **O ponto com quatro números ou mais antes dele (menor, corrigido).** Conferido: "1000.500" e
+   "12345.678" recebiam a pergunta do milhar, mas o milhar seria "1.000.500", que o próprio campo exige, e a
+   frase sugeria uma escrita que ele recusa. Agora a dúvida só vale com um a três números antes do ponto,
+   como `milharCerto` já exige; com quatro ou mais, o ponto é o dos centavos: nos campos com mais de duas
+   casas, vale ("1000.500" é 1000,5 na nota manual); no dinheiro, recebe "Use no máximo dois números depois
+   da vírgula. Exemplo: 8,50", a frase de "0.045" (decisão 24).
+7. **Os pontos das revisões anteriores continuam fechados (conferido).**
+   - A trava da conta dividida que volta a ter uma parte só: `valorIlegivel` continua
+     `(isSplit && Number.isNaN(p.valor)) || (p.metodo === "dinheiro" && Number.isNaN(p.recebido))`, e os três
+     testes da seção 11 (critério 18) passam.
+   - As casas da compra (6), da ficha técnica (6) e da nota manual (10) continuam (`casas={6}` em
+     `ComprasTab.jsx` e `FichasTecnicasTab.jsx`, `CASAS_DO_PRECO_DA_NOTA = 10` em `NotaManual.jsx`), com os
+     critérios 9, 15, 17 e 20; a nota manual ganhou o "1000.500".
+   - "Digite de novo" depois de o campo ser montado de novo: a frase não depende do estado novo `saiu`, e
+     os testes do critério 16 passam.
+   - `PDV.md`: conferido contra o código. A terceira casa do preço do produto novo no grupo é recusada no
+     campo de duas casas (`NovosProdutosInline.jsx`), e o negativo do preço próprio no combo é recusado no
+     campo ("O valor não pode ser negativo."), chega como NaN e o salvar diz a frase do que não está escrito
+     como valor (`recusaDoCombo`, em `combos.js`). Nada a corrigir; o PDV.md não fala das casas do desconto
+     em %, e a regra ficou neste spec (decisão 25).
+   - O spec foi corrigido onde o ajuste tornou o texto falso: as seções 1.1, 3 (decisões 3, 6 e 7), 4, 7 e
+     9, o ponto 2 e a decisão 20 da seção 11 e o critério 20. Os resíduos do dono (os campos de quantidade
+     com casas e as leituras de texto antigas) estão na seção 9.
+
+### Decisões do ajuste
+22. **O zero vira vazio na tela só no que veio do banco, e não no campo.** A outra saída da revisão (o
+    `CampoDinheiro` deixar de reescrever o texto quando o valor de fora é o eco do que ele entregou) não
+    servia: a tela entregava 0 e devolvia vazio, que não é eco, e o campo teria de conhecer a troca que só
+    esta tela faz; e mexeria no campo de todas as telas. Com a troca no que vem do banco, o campo segue a
+    regra de sempre (texto da pessoa enquanto a tela guarda o mesmo valor). Sair do campo sem mudar nada
+    também devolve o que o banco tem: é o que fecha o "0" digitado na loja sem mínimo, que ficava "0,00".
+23. **A pergunta do ponto espera a pessoa sair do campo ou apertar Enter.** O Enter conta porque é o gravar
+    de várias telas (o Aplicar do desconto, os formulários do caixa): sem ele, quem digitasse "1.234" e
+    apertasse Enter ficaria sem gravar e sem a frase. A tela recebe NaN durante a dúvida, como a revisão
+    pediu, para nada gravar com o texto pela metade. Só as recusas que a próxima tecla do jeito brasileiro
+    desfaz esperam ("1.234" antes da vírgula, "1.234.5" antes do terceiro número); as outras continuam na
+    hora, porque nenhuma tecla a mais as conserta.
+24. **Com quatro números ou mais antes do ponto, o ponto é o dos centavos.** É a mesma regra de
+    `milharCerto` (de um a três números antes do primeiro ponto do milhar). No dinheiro, a frase das casas é
+    a mesma de "0.045".
+25. **Quatro casas no percentual do desconto e do acréscimo.** A coluna foi desenhada para elas, e o campo
+    antigo aceitava. O total continua em centavos (`calcAjuste` arredonda com `round2`), então o percentual
+    com mais casas não cria centavo fantasma. A taxa de serviço das Configurações ficou com as duas casas
+    da rodada: a revisão não a apontou, e ela não foi revista nesta volta.
+26. **Uma entrada da guarda por campo, contando as repetições,** em vez de um identificador mais longo
+    (`aria-label` ou `onChange`): a contagem pega o campo a mais em qualquer arquivo, e a lista continua
+    legível. O nome genérico do `EstoqueModulo` saiu porque "valor" é o nome que um campo de dinheiro
+    teria.
+27. **Na conta dividida, a conta das partes some enquanto uma delas é ilegível**, em vez de contar a parte
+    como R$ 0: um número calculado com um valor que a tela não entendeu seria uma informação falsa ao lado
+    do aviso verdadeiro.
+
+### Critérios de aceite novos
+21. Pedido mínimo, tecla a tecla, sem o campo apagar o texto nem aviso: a partir do mínimo R$ 0 gravado,
+    "0,50", "30" e "10,05" gravam R$ 0,50, R$ 30 e R$ 10,05; a partir de R$ 25 selecionado, os mesmos três
+    gravam os mesmos valores; de R$ 0,50, apagar até "0," e digitar 75 grava R$ 0,75; de R$ 25, "0" fica no
+    campo e, ao sair, grava R$ 0 e o campo fica vazio, com "Sem mínimo"; na loja sem mínimo, "0" e sair não
+    grava, o campo volta vazio, e o 30 digitado depois grava R$ 30. Prova:
+    `AbaEntrega.faixasEntreAparelhos.test.jsx`, "aba Entrega, o pedido mínimo digitado tecla a tecla
+    (ajuste 3 da rodada 330)".
+22. A guarda reprova o `type="number"` a mais com o mesmo `value` de uma entrada, e a entrada repetida sem o
+    segundo campo. Prova: `src/lib/campoDeDinheiroGuard.test.js`, "cada entrada da lista vale por um campo"
+    e "duas entradas com o mesmo value pedem dois campos".
+23. Conta dividida, parte em dinheiro com o valor "34,1o" e o recebido 50: sem "Troco" nem "Falta" na
+    parte, sem "Ainda falta dividir", com a frase junto do campo, o aviso do botão e o Confirmar desligado;
+    "34,15" traz "Troco: R$ 15,85" e liga o Confirmar. Com uma parte em R$ 100 e a outra "x", o "Passou do
+    total em" sai. Prova: `PDVView.checkout.test.jsx`, "CheckoutView, parte da conta dividida com o valor
+    ilegível (ajuste 3 da rodada 330)".
+24. "1.234,56" e "1.234.567,89" digitados tecla a tecla não mostram aviso em nenhuma tecla e valem 1234,56 e
+    1234567,89; "1.234" entrega NaN sem aviso; "1.234" e sair do campo, ou Enter, mostra a pergunta com
+    `aria-invalid` e `aria-describedby`; "1.234.5" e sair mostra a frase dos pontos; "1,005" continua
+    recusado na hora. Prova: `CampoDinheiro.test.jsx`, "CampoDinheiro, o ponto que pode ser milhar enquanto
+    a pessoa digita"; `dinheiroDigitado.test.js`, "a pergunta do ponto vem marcada como dúvida, e as outras
+    recusas não" e "o milhar ainda pela metade ... também é dúvida"; `NotasFiscaisTab.test.jsx` (a frase da
+    nota manual ao sair do campo).
+25. Desconto de "33,333" por cento vai à autorização como 33,333 e o resumo mostra "Desconto (33,333%)";
+    "33,33333" diz "Use no máximo quatro números depois da vírgula." e desliga o Aplicar; em R$, "8,505"
+    continua com a frase das duas casas. Prova: `PDVView.checkout.test.jsx`, "CheckoutView, desconto em
+    percentual com casas (ajuste 3 da rodada 330)".
+26. "1000.500" e "12345.678" valem 1000,5 e 12345,678 com seis casas, e "1000.500" com dez; no dinheiro,
+    recebem a frase das duas casas; "123.456" continua com a pergunta. Na nota manual, "1000.500" grava o
+    item a R$ 1000,5. Prova: `dinheiroDigitado.test.js`, "com quatro números ou mais antes do ponto, o
+    ponto é o dos centavos (ajuste 3 da rodada 330)"; `NotasFiscaisTab.test.jsx`, "\"1000.500\" grava o
+    item a 1000.5".
+
+### Vistos falhando antes, pelo motivo certo
+- Pedido mínimo: o campo ficava vazio no "0" de "0,50" sobre o R$ 25 selecionado, no "0," vindo de R$ 0,50
+  e no "0" sobre R$ 25; na loja sem mínimo, "0" e sair deixava "0,00". Os casos a partir do R$ 0 gravado e
+  o "30" e o "10,05" sobre R$ 25 já passavam (nenhum passa por um zero com valor de antes diferente) e
+  ficaram como guarda de que o defeito do ajuste 2 ("0,0030") não volta.
+- Guarda: as duas sondas recebiam `[]`, o `Set` não via o campo a mais nem a entrada repetida.
+- A-1: "Falta: R$ 0,00" na parte, e "Passou do total em" com a outra parte ilegível.
+- A-2: o `role="alert"` em "1.234" (e "1.235") no meio da digitação, e em "1.234." no "1.234.567,89"; as
+  duas afirmações puras recebiam a recusa sem a marca `duvida`. "1.234" e sair, e o Enter, já mostravam a
+  frase e ficaram como guarda.
+- A-3: "33,333" recebia "Use no máximo dois números depois da vírgula. Exemplo: 2,5".
+- Ponto 6: "1000.500" com seis casas era recusado com a pergunta; o caso da nota manual foi visto falhando
+  com a regra nova desligada.
+- Dois testes antigos mudaram para o comportamento novo: "\"1.234\" pergunta se é mil" (`CampoDinheiro`)
+  sai do campo antes de conferir a frase, e o "não continua e diz por quê" da nota manual sai do campo
+  antes de clicar em Continuar, como o navegador faz.
+
+### Arquivos do ajuste
+- `src/features/delivery/desktop/AbaEntrega.jsx` (`minimoNaTela`, `linhaNaTela`, `salvarPedidoMinimo`).
+- `src/lib/campoDeDinheiroGuard.test.js` (a contagem e as sondas),
+  `src/pages/mobile/modulos/estoque/EstoqueModulo.jsx` (só o nome `quantidadeContada`).
+- `src/features/pdv/desktop/checkout/PainelPagamento.jsx` (`partesLegiveis` e o troco da parte).
+- `src/lib/dinheiroDigitado.js` (`duvida`, `milharPelaMetade`, o ponto com quatro números antes),
+  `src/components/shared/CampoDinheiro.jsx` (o estado `saiu`, o Enter).
+- `src/features/pdv/desktop/checkout/PopupAjuste.jsx` e `ResumoPedido.jsx` (as quatro casas),
+  `src/features/caixa/regras/vendas.js` (só `CASAS_DO_PERCENTUAL`).
+- Testes: `AbaEntrega.faixasEntreAparelhos.test.jsx`, `campoDeDinheiroGuard.test.js`,
+  `PDVView.checkout.test.jsx`, `CampoDinheiro.test.jsx`, `dinheiroDigitado.test.js`,
+  `NotasFiscaisTab.test.jsx`.
+- Este spec: as seções 1.1, 3, 4, 7, 9 e 11 (ponto 2, decisão 20 e critério 20) e esta seção.

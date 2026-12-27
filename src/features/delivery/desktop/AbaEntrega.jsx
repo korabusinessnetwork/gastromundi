@@ -21,6 +21,23 @@ import "./AbaEntrega.css";
 const SO_GERENCIA_CHAVE = "Só a gerência muda esta chave.";
 const SO_GERENCIA_CAMPO = "Só a gerência muda este campo.";
 
+// O pedido mínimo zero é "sem mínimo" e aparece vazio, com "Sem mínimo" no
+// lugar do número (ajuste 2 da revisão da rodada 330): com "0,00" no campo,
+// quem clicava e digitava 30 ficava com "0,0030", recusado. A troca vale só
+// para o que veio do banco (ao abrir, ao gravar e ao sair do campo sem mudar
+// nada), e não a cada tecla: olhando cada tecla, a digitação que passava por um
+// zero ("0,50", ou "0,75" a partir de "0,50") recebia o vazio, o campo apagava
+// o texto no meio, e de R$ 0,50 o "0,75" virava R$ 75 (ajuste 3 da revisão).
+const minimoNaTela = (minimo) => (mesmoValor(minimo, 0) ? null : minimo);
+
+// A linha da configuração como a aba mostra: as faixas com a chave estável e o
+// pedido mínimo zero vazio.
+const linhaNaTela = (linha) => ({
+  ...linha,
+  pedido_minimo: minimoNaTela(linha.pedido_minimo),
+  faixas_taxa: comUid(linha.faixas_taxa ?? []),
+});
+
 // ════════════════════════════════════════════════════════════════
 // ABA 3 — Entrega e taxas (config_delivery)
 // ════════════════════════════════════════════════════════════════
@@ -119,7 +136,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
       const cfg =
         data || { aberto: false, pedido_minimo: 0, tempo_preparo_min: 30, horario: {}, faixas_taxa: [] };
       ultimoSalvo.current = cfg;
-      setConfig({ ...cfg, faixas_taxa: comUid(cfg.faixas_taxa ?? []) });
+      setConfig(linhaNaTela(cfg));
       setEnderecoOrigem(cfg.endereco_origem || "");
       setSemAgendamento(!!semAgenda);
       carregarWhatsapp(cfg, { semWhatsappDaLoja: semColuna });
@@ -136,7 +153,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
   // mudança nele, que continua dela até sair do campo.
   const mostrarSalvo = (salvo) => {
     ultimoSalvo.current = salvo;
-    setConfig({ ...salvo, faixas_taxa: comUid(salvo.faixas_taxa ?? []) });
+    setConfig(linhaNaTela(salvo));
     acompanharWhatsapp(salvo);
   };
 
@@ -178,12 +195,18 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
   // entender não grava (a frase fica junto do campo), e o vazio é sem mínimo.
   // O campo recebe o valor como está, vazio inclusive: com o vazio trocado por
   // 0 na tela, apagar o mínimo reescrevia o campo como "0,00" e o 30 digitado
-  // depois virava "0,0030" (ajuste 1 da revisão da rodada 330).
+  // depois virava "0,0030" (ajuste 1 da revisão da rodada 330). Sair do campo
+  // sem mudar o mínimo não grava, e o campo volta a mostrar o que o banco tem:
+  // o "0" digitado na loja sem mínimo volta vazio, e não "0,00" (ajuste 3).
   const salvarPedidoMinimo = () => {
     const valor = config?.pedido_minimo;
     if (Number.isNaN(valor)) return;
     const minimo = valor ?? 0;
-    if (mesmoValor(minimo, ultimoSalvo.current?.pedido_minimo ?? 0)) return;
+    const salvo = ultimoSalvo.current?.pedido_minimo ?? 0;
+    if (mesmoValor(minimo, salvo)) {
+      set({ pedido_minimo: minimoNaTela(salvo) });
+      return;
+    }
     salvar({ pedido_minimo: minimo });
   };
 
@@ -381,10 +404,9 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
       <div className="delivery-view__entrega-basico">
         <div className="delivery-view__campo delivery-view__campo--metade">
           <label className="delivery-view__label">Pedido mínimo (R$)</label>
-          {/* O zero é "sem mínimo" e aparece vazio, como o vazio grava (ajuste 2
-              da revisão da rodada 330): com "0,00" no campo, quem clicava e
-              digitava 30 ficava com "0,0030", recusado. */}
-          <CampoDinheiro className="delivery-view__input" valor={mesmoValor(config.pedido_minimo, 0) ? "" : config.pedido_minimo} placeholder="Sem mínimo" disabled={readOnly} title={tituloCampo} onValor={(v) => set({ pedido_minimo: v })} onBlur={salvarPedidoMinimo} />
+          {/* O zero que veio do banco é "sem mínimo" e chega aqui vazio
+              (minimoNaTela); o que a pessoa digita vem como digitou. */}
+          <CampoDinheiro className="delivery-view__input" valor={config.pedido_minimo} placeholder="Sem mínimo" disabled={readOnly} title={tituloCampo} onValor={(v) => set({ pedido_minimo: v })} onBlur={salvarPedidoMinimo} />
         </div>
         <div className="delivery-view__campo delivery-view__campo--metade">
           <label className="delivery-view__label">Tempo de preparo (min)</label>

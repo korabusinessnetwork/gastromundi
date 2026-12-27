@@ -99,6 +99,48 @@ describe("lerValorDigitado, o dinheiro como a pessoa escreve", () => {
     expect(erro("5.879")).toBe("Se for mil reais ou mais, escreva com vírgula nos centavos: 5.879,00");
   });
 
+  // Ajuste 3 da revisão da rodada 330: com quatro números ou mais antes do
+  // ponto, ele não pode ser o do milhar (que seria "1.000.500"), e a frase das
+  // duas escritas sugeria uma que o próprio campo recusa. O ponto é o dos
+  // centavos: nos campos com mais casas, vale; no dinheiro, a regra das casas.
+  it("com quatro números ou mais antes do ponto, o ponto é o dos centavos (ajuste 3 da rodada 330)", () => {
+    expect(valor("1000.500", { casas: 6 })).toBe(1000.5);
+    expect(valor("12345.678", { casas: 6 })).toBe(12345.678);
+    expect(valor("1000.500", { casas: 10 })).toBe(1000.5);
+    expect(valor("0001.234", { casas: 6 })).toBe(1.234);
+    expect(erro("1000.500")).toBe("Use no máximo dois números depois da vírgula. Exemplo: 8,50");
+    expect(erro("12345.678")).toBe("Use no máximo dois números depois da vírgula. Exemplo: 8,50");
+    expect(valor("1000.50")).toBe(1000.5);
+    // Com um a três números antes do ponto, continua a pergunta.
+    expect(erro("123.456", { casas: 6 })).toBe("Se for R$ 123 e pouco, escreva 123,456; se for mil reais ou mais, escreva 123.456,00");
+    expect(erro("123.456")).toBe("Se for mil reais ou mais, escreva com vírgula nos centavos: 123.456,00");
+  });
+
+  // Ajuste 3 da revisão da rodada 330: quem digita "1.234,56" passa por
+  // "1.234". A leitura marca a pergunta do ponto para o campo só mostrá-la ao
+  // sair dele; as outras recusas não levam a marca.
+  it("a pergunta do ponto vem marcada como dúvida, e as outras recusas não", () => {
+    expect(lerValorDigitado("1.234")).toEqual({
+      vazio: false, valor: null, erro: "Se for mil reais ou mais, escreva com vírgula nos centavos: 1.234,00", duvida: true,
+    });
+    expect(lerValorDigitado("8,5x").duvida).toBeUndefined();
+    expect(lerValorDigitado("1,005").duvida).toBeUndefined();
+    expect(lerValorDigitado("1.234,56")).toEqual({ vazio: false, valor: 1234.56, erro: null });
+  });
+
+  it("o milhar ainda pela metade (\"1.234.\", \"1.234.5\", a caminho de \"1.234.567,89\") também é dúvida", () => {
+    for (const texto of ["1.234.", "1.234.5", "1.234.56", "12.345.6"]) {
+      expect(lerValorDigitado(texto), texto).toEqual({
+        vazio: false, valor: null, erro: "Confira os pontos: o ponto separa o milhar, como em 1.234,56", duvida: true,
+      });
+    }
+    // O ponto fora do lugar, que nenhuma tecla a mais conserta, continua recusa na hora.
+    for (const texto of ["1.23.4", "12.34.567", "1234.567.8"]) {
+      expect(lerValorDigitado(texto).duvida, texto).toBeUndefined();
+      expect(erro(texto), texto).toBe("Confira os pontos: o ponto separa o milhar, como em 1.234,56");
+    }
+  });
+
   it("percentual: vírgula e ponto, sem o exemplo de centavos", () => {
     const pct = { percentual: true };
     expect(valor("2,5", pct)).toBe(2.5);

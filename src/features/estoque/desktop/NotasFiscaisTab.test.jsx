@@ -248,6 +248,9 @@ describe("NotasFiscaisTab, preço unitário da nota manual com vírgula (ajuste 
     ["1.234,56", 1234.56],
     ["8,50", 8.5],
     ["0,0870", 0.087],
+    // Ajuste 3 da revisão: com quatro números antes do ponto, ele é o dos
+    // centavos (o milhar seria "1.000.500"), e a nota guarda as casas.
+    ["1000.500", 1000.5],
   ])("\"%s\" grava o item a %s", async (preco, esperado) => {
     montar();
     const confirmar = await irAteConferencia({ preco });
@@ -270,6 +273,9 @@ describe("NotasFiscaisTab, preço unitário da nota manual com vírgula (ajuste 
     montar();
     await preencherNotaManual({ preco });
     const campo = screen.getByPlaceholderText("0,00");
+    // A pessoa sai do campo para clicar em Continuar. A pergunta do ponto
+    // ("1.234", "5.879") só aparece aí (ajuste 3 da revisão da rodada 330).
+    fireEvent.blur(campo);
     expect(document.getElementById(campo.getAttribute("aria-describedby"))).toHaveTextContent(frase);
     fireEvent.click(screen.getByRole("button", { name: /continuar/i }));
     expect(screen.getByText("Confira o preço de um dos itens: o aviso está junto do campo.")).toBeInTheDocument();

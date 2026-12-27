@@ -58,11 +58,12 @@ describe("CampoDinheiro", () => {
     expect(campo.getAttribute("aria-describedby")).toBe(aviso.id);
   });
 
-  it("\"1.234\" pergunta se é mil, em vez de gravar um real e pouco", async () => {
+  it("\"1.234\" pergunta se é mil, em vez de gravar um real e pouco, ao sair do campo", async () => {
     const onValor = vi.fn();
     render(<Controlado onValor={onValor} />);
     await userEvent.type(screen.getByRole("textbox", { name: "Preço" }), "1.234");
     expect(Number.isNaN(onValor.mock.lastCall[0])).toBe(true);
+    await userEvent.tab();
     expect(screen.getByRole("alert")).toHaveTextContent("Se for mil reais ou mais, escreva com vírgula nos centavos: 1.234,00");
   });
 
@@ -208,5 +209,89 @@ describe("CampoDinheiro montado de novo com um valor que não foi entendido", ()
     await trocarDeAba();
     await trocarDeAba();
     expect(screen.getByRole("alert")).toHaveTextContent("Digite de novo: o que estava escrito não é um percentual. Exemplo: 2,5");
+  });
+});
+
+// Ajuste 3 da revisão da rodada 330: quem digita "1.234,56" tecla a tecla passa
+// por "1.234", e a pergunta do ponto aparecia e era anunciada (role="alert") no
+// meio da digitação, antes da vírgula. A pergunta espera a pessoa sair do campo
+// (ou apertar Enter); enquanto isso a tela recebe NaN, e nada grava.
+describe("CampoDinheiro, o ponto que pode ser milhar enquanto a pessoa digita", () => {
+  it("\"1.234,56\" tecla a tecla não mostra aviso nenhum, e vale 1234,56", async () => {
+    const onValor = vi.fn();
+    render(<Controlado onValor={onValor} />);
+    const campo = screen.getByRole("textbox", { name: "Preço" });
+    for (const tecla of "1.234,56") {
+      await userEvent.type(campo, tecla);
+      expect(screen.queryByRole("alert"), campo.value).toBeNull();
+      expect(campo, campo.value).not.toHaveAttribute("aria-invalid");
+    }
+    expect(onValor).toHaveBeenLastCalledWith(1234.56);
+  });
+
+  it("\"1.234.567,89\" tecla a tecla também não mostra aviso, e vale 1234567,89", async () => {
+    const onValor = vi.fn();
+    render(<Controlado onValor={onValor} />);
+    const campo = screen.getByRole("textbox", { name: "Preço" });
+    for (const tecla of "1.234.567,89") {
+      await userEvent.type(campo, tecla);
+      expect(screen.queryByRole("alert"), campo.value).toBeNull();
+    }
+    expect(onValor).toHaveBeenLastCalledWith(1234567.89);
+  });
+
+  it("o milhar pela metade (\"1.234.5\") e sair do campo mostra a frase dos pontos", async () => {
+    render(<Controlado />);
+    await userEvent.type(screen.getByRole("textbox", { name: "Preço" }), "1.234.5");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await userEvent.tab();
+    expect(screen.getByRole("alert")).toHaveTextContent("Confira os pontos: o ponto separa o milhar, como em 1.234,56");
+  });
+
+  it("enquanto o ponto é dúvida, a tela recebe NaN (nada grava), sem aviso", async () => {
+    const onValor = vi.fn();
+    render(<Controlado onValor={onValor} />);
+    await userEvent.type(screen.getByRole("textbox", { name: "Preço" }), "1.234");
+    expect(Number.isNaN(onValor.mock.lastCall[0])).toBe(true);
+    expect(screen.getByTestId("guardado")).toHaveTextContent("NaN");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("\"1.234\" e sair do campo mostra a pergunta junto do campo", async () => {
+    render(<Controlado />);
+    const campo = screen.getByRole("textbox", { name: "Preço" });
+    await userEvent.type(campo, "1.234");
+    await userEvent.tab();
+    const aviso = screen.getByRole("alert");
+    expect(aviso).toHaveTextContent("Se for mil reais ou mais, escreva com vírgula nos centavos: 1.234,00");
+    expect(campo).toHaveAttribute("aria-invalid", "true");
+    expect(campo.getAttribute("aria-describedby")).toBe(aviso.id);
+    // Voltar ao campo e completar com a vírgula tira a pergunta.
+    await userEvent.type(campo, ",00");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByTestId("guardado")).toHaveTextContent("1234");
+  });
+
+  it("\"1.234\" e Enter também mostra a pergunta (o Enter é o gravar de muitas telas)", async () => {
+    render(<Controlado />);
+    await userEvent.type(screen.getByRole("textbox", { name: "Preço" }), "1.234{Enter}");
+    expect(screen.getByRole("alert")).toHaveTextContent("Se for mil reais ou mais, escreva com vírgula nos centavos: 1.234,00");
+  });
+
+  it("depois de sair, digitar de novo esconde a pergunta enquanto o ponto continua dúvida", async () => {
+    render(<Controlado />);
+    const campo = screen.getByRole("textbox", { name: "Preço" });
+    await userEvent.type(campo, "1.234");
+    await userEvent.tab();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    await userEvent.type(campo, "{Backspace}5");
+    expect(campo).toHaveValue("1.235");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("as outras recusas continuam na hora, sem esperar sair do campo", async () => {
+    render(<Controlado />);
+    await userEvent.type(screen.getByRole("textbox", { name: "Preço" }), "1,005");
+    expect(screen.getByRole("alert")).toHaveTextContent("Use no máximo dois números depois da vírgula. Exemplo: 8,50");
   });
 });

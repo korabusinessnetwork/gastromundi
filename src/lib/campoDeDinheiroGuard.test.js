@@ -16,6 +16,11 @@ import { join, relative, sep } from "path";
  * motivo. Campo novo de dinheiro usa o `CampoDinheiro`; campo novo que não é
  * dinheiro entra nesta lista, com o motivo.
  *
+ * Uma entrada por campo: a guarda conta quantas vezes cada arquivo e `value`
+ * aparecem, e o campo a mais com o mesmo `value` de uma entrada é reprovado
+ * (ajuste 3 da revisão da rodada 330). Dois campos que não são dinheiro com o
+ * mesmo `value` no mesmo arquivo pedem duas entradas.
+ *
  * Os campos de quantidade com casas (quilo, litro, fator) sofrem da mesma vírgula
  * descartada; não são dinheiro e ficaram fora desta rodada (spec
  * specs/campo-de-dinheiro-com-virgula.md, resíduos).
@@ -44,7 +49,7 @@ const NAO_DINHEIRO = [
   ["pages/mobile/modulos/configuracoes/SecaoGeral.jsx", "dias", "dias do histórico"],
   ["pages/mobile/modulos/configuracoes/SecaoMesas.jsx", "form.capacidade", "lugares da mesa nova"],
   ["pages/mobile/modulos/configuracoes/SecaoMesas.jsx", "editCapacidade", "lugares da mesa"],
-  ["pages/mobile/modulos/estoque/EstoqueModulo.jsx", "valor", "quantidade contada"],
+  ["pages/mobile/modulos/estoque/EstoqueModulo.jsx", "quantidadeContada", "quantidade contada"],
 ];
 
 const RAIZ = join(__dirname, "..");
@@ -88,36 +93,87 @@ function valorDaTag(tag) {
   return tag.slice(inicio, fimDaExpressao(tag, inicio)).replace(/\s+/g, " ").trim();
 }
 
-// Todo `type="number"` fora de comentário, com o arquivo e o value do campo.
-function camposDeNumero() {
+// Todo `type="number"` fora de comentário de um arquivo, com o value do campo.
+function camposDoTexto(texto, arquivo) {
   const achados = [];
-  for (const caminho of arquivos(RAIZ)) {
-    const texto = readFileSync(caminho, "utf8");
-    const arquivo = relative(RAIZ, caminho).split(sep).join("/");
-    const padrao = /type=(?:"number"|'number'|\{\s*["'`]number["'`]\s*\})/g;
-    let m;
-    while ((m = padrao.exec(texto))) {
-      const linha = texto.slice(texto.lastIndexOf("\n", m.index) + 1, m.index).trim();
-      if (linha.startsWith("//") || linha.startsWith("*") || linha.startsWith("/*")) continue;
-      achados.push([arquivo, valorDaTag(tagEm(texto, m.index))]);
-    }
+  const padrao = /type=(?:"number"|'number'|\{\s*["'`]number["'`]\s*\})/g;
+  let m;
+  while ((m = padrao.exec(texto))) {
+    const linha = texto.slice(texto.lastIndexOf("\n", m.index) + 1, m.index).trim();
+    if (linha.startsWith("//") || linha.startsWith("*") || linha.startsWith("/*")) continue;
+    achados.push([arquivo, valorDaTag(tagEm(texto, m.index))]);
   }
   return achados;
 }
 
+// Todo `type="number"` de src/, com o arquivo e o value do campo.
+function camposDeNumero() {
+  return arquivos(RAIZ).flatMap((caminho) =>
+    camposDoTexto(readFileSync(caminho, "utf8"), relative(RAIZ, caminho).split(sep).join("/")));
+}
+
+const chave = ([arquivo, valor]) => `${arquivo} value={${valor}}`;
+
+// Quantas vezes cada chave aparece.
+function contagem(chaves) {
+  const vezes = new Map();
+  for (const c of chaves) vezes.set(c, (vezes.get(c) ?? 0) + 1);
+  return vezes;
+}
+
+// O que `de` tem a mais que `em`, contando as repetições: cada entrada da lista
+// vale por um campo, e não por todos os campos do arquivo com o mesmo value.
+function sobra(de, em) {
+  const disponiveis = contagem(em);
+  const resto = [];
+  for (const c of de) {
+    const n = disponiveis.get(c) ?? 0;
+    if (n > 0) disponiveis.set(c, n - 1);
+    else resto.push(c);
+  }
+  return resto;
+}
+
+// Os achados que a lista não cobre (o campo novo, e o campo a mais com o mesmo
+// value de uma entrada).
+const camposSemNome = (achados, lista) => sobra(achados.map(chave), lista.map(chave));
+
+// As entradas da lista sem campo (o campo que saiu, ou um dos repetidos).
+const camposQueSumiram = (achados, lista) => sobra(lista.map(chave), achados.map(chave));
+
 describe("campo de dinheiro não é o campo de número do navegador (rodada 330, TD096)", () => {
   const achados = camposDeNumero();
-  const chave = ([arquivo, valor]) => `${arquivo} value={${valor}}`;
-  const permitidos = new Set(NAO_DINHEIRO.map(chave));
 
   it("todo type=\"number\" que sobrou é de um campo que não é dinheiro, nomeado na lista", () => {
-    const novos = achados.map(chave).filter((c) => !permitidos.has(c));
-    expect(novos, "Dinheiro e percentual com casas usam o CampoDinheiro (src/components/shared). Se o campo não é dinheiro, ponha-o na lista NAO_DINHEIRO com o motivo").toEqual([]);
+    expect(camposSemNome(achados, NAO_DINHEIRO), "Dinheiro e percentual com casas usam o CampoDinheiro (src/components/shared). Se o campo não é dinheiro, ponha-o na lista NAO_DINHEIRO com o motivo, uma entrada por campo").toEqual([]);
   });
 
   it("a lista não guarda campo que já não existe (para não virar passe livre)", () => {
-    const presentes = new Set(achados.map(chave));
-    expect(NAO_DINHEIRO.map(chave).filter((c) => !presentes.has(c))).toEqual([]);
+    expect(camposQueSumiram(achados, NAO_DINHEIRO)).toEqual([]);
+  });
+
+  // Ajuste 3 da revisão da rodada 330 (B-1): a lista era um conjunto de chaves
+  // (arquivo e value), e nada contava quantos campos cada uma cobria. Um
+  // type="number" novo, de dinheiro, com o mesmo value de um campo da lista no
+  // mesmo arquivo (o "valor" genérico, por exemplo), passava calado.
+  it("cada entrada da lista vale por um campo: um type=\"number\" a mais com o mesmo value é reprovado", () => {
+    const arquivo = "features/exemplo/desktop/Tela.jsx";
+    const lista = [[arquivo, "valor", "quantidade contada"]];
+    const umCampo = `<input type="number" value={valor} onChange={(e) => onValor(e.target.value)} />`;
+    const doisCampos = `${umCampo}\n<input type="number" value={valor} onChange={(e) => setPreco(e.target.value)} />`;
+    expect(camposSemNome(camposDoTexto(umCampo, arquivo), lista)).toEqual([]);
+    expect(camposSemNome(camposDoTexto(doisCampos, arquivo), lista)).toEqual([`${arquivo} value={valor}`]);
+    // E a sonda na lista de verdade: um campo a mais com o value de uma entrada dela.
+    const [primeiro] = NAO_DINHEIRO;
+    expect(camposSemNome([...achados, [primeiro[0], primeiro[1]]], NAO_DINHEIRO)).toEqual([chave(primeiro)]);
+  });
+
+  it("duas entradas com o mesmo value pedem dois campos: sobrando só um, a lista é reprovada", () => {
+    const arquivo = "features/exemplo/desktop/Tela.jsx";
+    const lista = [[arquivo, "dias", "dias do histórico"], [arquivo, "dias", "dias da validade"]];
+    const umCampo = `<input type="number" value={dias} />`;
+    expect(camposQueSumiram(camposDoTexto(`${umCampo}\n${umCampo}`, arquivo), lista)).toEqual([]);
+    expect(camposQueSumiram(camposDoTexto(umCampo, arquivo), lista)).toEqual([`${arquivo} value={dias}`]);
   });
 
   it("a guarda acha o campo: um type=\"number\" de preço numa tela de mentira seria reprovado", () => {

@@ -262,3 +262,105 @@ describe("aba Entrega, loja sem pedido mínimo (ajuste 2 da rodada 330)", () => 
     expect(banco.escritas).toHaveLength(0);
   });
 });
+
+// Ajuste 3 da revisão da rodada 330 (regressão do ajuste 2): o "zero aparece
+// vazio" olhava o pedido mínimo a cada tecla, e não só o que veio do banco.
+// Quando a digitação passava por um zero ("0", "0,"), a tela entregava 0, o
+// campo recebia vazio e apagava o texto no meio da digitação. De R$ 0,50,
+// apagar até "0," e digitar 75 gravava R$ 75, e não R$ 0,75.
+describe("aba Entrega, o pedido mínimo digitado tecla a tecla (ajuste 3 da rodada 330)", () => {
+  const campoMinimo = () => screen.getByText("Pedido mínimo (R$)").closest(".delivery-view__campo").querySelector("input");
+
+  // Digita uma tecla por vez e confere, a cada uma, que o campo mostra o que
+  // foi digitado até ali, sem aviso. `trocar`: a primeira tecla substitui o
+  // texto inteiro, como quem seleciona o valor e digita por cima.
+  async function digitarTeclaATecla(user, texto, { trocar = false } = {}) {
+    const campo = campoMinimo();
+    for (let i = 0; i < texto.length; i++) {
+      const selecao = trocar && i === 0 ? { initialSelectionStart: 0, initialSelectionEnd: campo.value.length } : {};
+      await user.type(campo, texto[i], selecao);
+      expect(campo).toHaveValue(texto.slice(0, i + 1));
+      expect(screen.queryByRole("alert"), texto.slice(0, i + 1)).toBeNull();
+    }
+  }
+
+  const casos = [
+    ["0,50", 0.5, "0,50"],
+    ["30", 30, "30,00"],
+    ["10,05", 10.05, "10,05"],
+  ];
+
+  it.each(casos)("loja sem mínimo (R$ 0 gravado): \"%s\" tecla a tecla grava %s", async (texto, esperado, mostrado) => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: true, pedido_minimo: 0, faixas_taxa: [] });
+    const user = userEvent.setup();
+    await abrir();
+    expect(campoMinimo()).toHaveValue("");
+    await digitarTeclaATecla(user, texto);
+    await user.tab();
+    await waitFor(() => expect(banco.escritas).toHaveLength(1));
+    expect(banco.escritas[0].pedido_minimo).toBe(esperado);
+    expect(banco.linha.pedido_minimo).toBe(esperado);
+    await waitFor(() => expect(aviso).toHaveBeenCalledWith("Configurações salvas.", "ok"));
+    expect(campoMinimo()).toHaveValue(mostrado);
+  });
+
+  it.each(casos)("mínimo de R$ 25 gravado: selecionar e digitar \"%s\" tecla a tecla grava %s", async (texto, esperado, mostrado) => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: true, pedido_minimo: 25, faixas_taxa: [] });
+    const user = userEvent.setup();
+    await abrir();
+    expect(campoMinimo()).toHaveValue("25,00");
+    await digitarTeclaATecla(user, texto, { trocar: true });
+    await user.tab();
+    await waitFor(() => expect(banco.escritas).toHaveLength(1));
+    expect(banco.escritas[0].pedido_minimo).toBe(esperado);
+    expect(banco.linha.pedido_minimo).toBe(esperado);
+    await waitFor(() => expect(aviso).toHaveBeenCalledWith("Configurações salvas.", "ok"));
+    expect(campoMinimo()).toHaveValue(mostrado);
+  });
+
+  it("de R$ 0,50, apagar até \"0,\" e digitar 75 grava R$ 0,75 (e não R$ 75)", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: true, pedido_minimo: 0.5, faixas_taxa: [] });
+    const user = userEvent.setup();
+    await abrir();
+    const campo = campoMinimo();
+    expect(campo).toHaveValue("0,50");
+    await user.type(campo, "{Backspace}");
+    expect(campo).toHaveValue("0,5");
+    await user.type(campo, "{Backspace}");
+    expect(campo).toHaveValue("0,");
+    await user.type(campo, "7");
+    expect(campo).toHaveValue("0,7");
+    await user.type(campo, "5");
+    expect(campo).toHaveValue("0,75");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.tab();
+    await waitFor(() => expect(banco.escritas).toHaveLength(1));
+    expect(banco.linha.pedido_minimo).toBe(0.75);
+  });
+
+  it("de R$ 25, trocar por \"0\" deixa o 0 no campo enquanto digita; ao sair, grava sem mínimo e o campo fica vazio", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: true, pedido_minimo: 25, faixas_taxa: [] });
+    const user = userEvent.setup();
+    await abrir();
+    await digitarTeclaATecla(user, "0", { trocar: true });
+    await user.tab();
+    await waitFor(() => expect(banco.escritas).toHaveLength(1));
+    expect(banco.linha.pedido_minimo).toBe(0);
+    await waitFor(() => expect(campoMinimo()).toHaveValue(""));
+    expect(campoMinimo()).toHaveAttribute("placeholder", "Sem mínimo");
+  });
+
+  it("loja sem mínimo: digitar \"0\" e sair não grava, e o campo volta vazio, pronto para o 30", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: true, pedido_minimo: 0, faixas_taxa: [] });
+    const user = userEvent.setup();
+    await abrir();
+    await digitarTeclaATecla(user, "0");
+    await user.tab();
+    expect(banco.escritas).toHaveLength(0);
+    expect(campoMinimo()).toHaveValue("");
+    await digitarTeclaATecla(user, "30");
+    await user.tab();
+    await waitFor(() => expect(banco.escritas).toHaveLength(1));
+    expect(banco.linha.pedido_minimo).toBe(30);
+  });
+});

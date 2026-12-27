@@ -28,6 +28,12 @@ const padrao = (campo, aviso) => <>{campo}{aviso}</>;
  * novo, com vírgula. Ao sair do campo, o valor lido aparece como vai ser gravado
  * ("8.5" vira "8,50"), para a pessoa ver o que o sistema entendeu.
  *
+ * A pergunta do ponto ("1.234": mil ou um real e pouco?) só aparece quando a
+ * pessoa sai do campo ou aperta Enter: quem digita "1.234,56" tecla a tecla
+ * passa por "1.234", e a frase aparecia e era anunciada no meio da digitação
+ * (ajuste 3 da revisão da rodada 330). Enquanto isso a tela recebe NaN, e nada
+ * grava; as outras recusas continuam na hora.
+ *
  * Campo vazio com a tela guardando NaN: o campo saiu de cena e voltou (troca de
  * aba, "Vender também avulso" desligado e ligado) e o texto que não era valor se
  * perdeu. A tela continua sem gravar, então a frase diz para digitar de novo
@@ -36,12 +42,15 @@ const padrao = (campo, aviso) => <>{campo}{aviso}</>;
  * que já está vazio não muda nada.
  */
 const CampoDinheiro = forwardRef(function CampoDinheiro(
-  { valor, onValor, casas = 2, percentual = false, children = padrao, onBlur, inputMode = "decimal", ...resto },
+  { valor, onValor, casas = 2, percentual = false, children = padrao, onBlur, onKeyDown, inputMode = "decimal", ...resto },
   ref,
 ) {
   const opcoes = { casas, percentual };
   const [texto, setTexto] = useState(() => textoParaEditar(valor, opcoes));
   const [visto, setVisto] = useState(valor);
+  // A pessoa saiu do campo (ou apertou Enter) depois da última tecla: só então
+  // a pergunta do ponto aparece.
+  const [saiu, setSaiu] = useState(false);
   const idAviso = useId();
 
   const leitura = lerValorDigitado(texto, opcoes);
@@ -57,17 +66,25 @@ const CampoDinheiro = forwardRef(function CampoDinheiro(
   const aoDigitar = (e) => {
     const novo = e.target.value;
     setTexto(novo);
+    setSaiu(false);
     const l = lerValorDigitado(novo, opcoes);
     onValor?.(l.vazio ? null : l.erro ? Number.NaN : l.valor);
   };
 
   const aoSair = (e) => {
     if (leitura.erro === null && !leitura.vazio) setTexto(textoParaEditar(leitura.valor, opcoes));
+    setSaiu(true);
     onBlur?.(e);
   };
 
+  const aoTeclar = (e) => {
+    if (e.key === "Enter") setSaiu(true);
+    onKeyDown?.(e);
+  };
+
   const valorPerdido = leitura.vazio && Number.isNaN(valorGuardado(valor, opcoes));
-  const fraseDoAviso = leitura.erro ?? (valorPerdido ? fraseDoValorPerdido(opcoes) : null);
+  const erroVisivel = leitura.duvida && !saiu ? null : leitura.erro;
+  const fraseDoAviso = erroVisivel ?? (valorPerdido ? fraseDoValorPerdido(opcoes) : null);
   const comAviso = Boolean(fraseDoAviso);
   const descritoPor = [resto["aria-describedby"], comAviso ? idAviso : null].filter(Boolean).join(" ") || undefined;
 
@@ -81,6 +98,7 @@ const CampoDinheiro = forwardRef(function CampoDinheiro(
       value={texto}
       onChange={aoDigitar}
       onBlur={aoSair}
+      onKeyDown={aoTeclar}
       aria-invalid={comAviso ? true : resto["aria-invalid"]}
       aria-describedby={descritoPor}
     />
