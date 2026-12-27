@@ -263,7 +263,9 @@ describe("NotasFiscaisTab, preço unitário da nota manual com vírgula (ajuste 
   it.each([
     ["12,5o", "Digite só números, com vírgula nos centavos. Exemplo: 8,50"],
     ["abc", "Digite só números, com vírgula nos centavos. Exemplo: 8,50"],
-    ["1.234", "Se for mil reais ou mais, escreva com vírgula nos centavos: 1.234,00"],
+    // Ajuste 2 da revisão: com as dez casas da nota, as duas leituras valem.
+    ["1.234", "Se for R$ 1 e pouco, escreva 1,234; se for mil reais ou mais, escreva 1.234,00"],
+    ["5.879", "Se for R$ 5 e pouco, escreva 5,879; se for mil reais ou mais, escreva 5.879,00"],
   ])("\"%s\" não continua e diz por quê junto do campo", async (preco, frase) => {
     montar();
     await preencherNotaManual({ preco });

@@ -50,6 +50,16 @@ function fraseDasCasas(casas, percentual) {
   return `Use no máximo ${EXTENSO[casas] ?? casas} números depois da vírgula.`;
 }
 
+// O ponto seguido de três números, sem vírgula ("1.234"). Com duas casas, só o
+// milhar cabe no campo, e a frase mostra como escrever. Com mais casas (a nota
+// manual, a compra, a ficha técnica), "5.879" também pode ser o litro a R$ 5,879,
+// e a frase mostra as duas escritas (ajuste 2 da revisão da rodada 330).
+function fraseDoPontoAmbiguo(inteira, depois, casas) {
+  if (casas <= 2) return `Se for mil reais ou mais, escreva com vírgula nos centavos: ${inteira}.${depois},00`;
+  const reais = inteira.replace(/^0+/, "");
+  return `Se for R$ ${reais} e pouco, escreva ${reais},${depois}; se for mil reais ou mais, escreva ${reais}.${depois},00`;
+}
+
 const recusa = (erro) => ({ vazio: false, valor: null, erro });
 const VAZIO = Object.freeze({ vazio: true, valor: null, erro: null });
 
@@ -104,7 +114,7 @@ export function lerValorDigitado(texto, { casas = 2, percentual = false } = {}) 
     [inteira, casasDigitadas = ""] = sinal ? s.split(sinal) : [s];
     // "1.234": mil ou um real e pouco? Só no dinheiro, e só com algo antes do ponto.
     if (sinal === "." && !percentual && casasDigitadas.length === 3 && /[1-9]/.test(inteira)) {
-      return recusa(`Se for mil reais ou mais, escreva com vírgula nos centavos: ${inteira}.${casasDigitadas},00`);
+      return recusa(fraseDoPontoAmbiguo(inteira, casasDigitadas, casas));
     }
   }
 
@@ -122,9 +132,10 @@ export function lerValorDigitado(texto, { casas = 2, percentual = false } = {}) 
 /**
  * A frase do campo que volta à tela vazio enquanto a tela guarda NaN (ajuste 1
  * da revisão da rodada 330). O texto que não era valor fica só dentro do campo;
- * quando o campo sai de cena e volta (troca de aba, de R$ para %, de método de
- * pagamento), o texto se perdeu, mas a tela continua sem gravar. A frase diz o
- * que fazer. Pura.
+ * quando o campo sai de cena e volta (troca de aba, "Vender também avulso"
+ * desligado e ligado), o texto se perdeu, mas a tela continua sem gravar. A
+ * frase diz o que fazer. (A troca de R$ para % no ajuste do fechamento não
+ * chega aqui: ela limpa o valor.) Pura.
  *
  * @param {{ percentual?: boolean }} [opcoes]
  * @returns {string}

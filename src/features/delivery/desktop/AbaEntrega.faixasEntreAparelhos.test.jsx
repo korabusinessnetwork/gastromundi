@@ -221,6 +221,44 @@ describe("aba Entrega, trocar o pedido mínimo apagando e digitando (ajuste 1 da
     await user.tab();
     await waitFor(() => expect(banco.escritas).toHaveLength(1));
     expect(banco.linha.pedido_minimo).toBe(0);
-    await waitFor(() => expect(campo).toHaveValue("0,00"));
+    // Ajuste 2: o zero gravado aparece vazio, como sem mínimo (antes, "0,00").
+    await waitFor(() => expect(aviso).toHaveBeenCalledWith("Configurações salvas.", "ok"));
+    expect(campo).toHaveValue("");
+    expect(campo).toHaveAttribute("placeholder", "Sem mínimo");
+  });
+});
+
+// Ajuste 2 da revisão da rodada 330: a loja sem mínimo (o padrão da loja nova,
+// R$ 0) mostrava "0,00" no campo. Quem clicava e digitava 30 ficava com
+// "0,0030", recusado com a frase das duas casas, e nada gravava.
+describe("aba Entrega, loja sem pedido mínimo (ajuste 2 da rodada 330)", () => {
+  it.each([
+    ["a loja nova, sem a linha da configuração", null],
+    ["o mínimo R$ 0 gravado", { tenant_id: "t1", aberto: true, pedido_minimo: 0, faixas_taxa: [] }],
+  ])("%s: o campo vem vazio, e clicar e digitar 30 grava R$ 30", async (_nome, linha) => {
+    const banco = instalarConfigDeliveryFalsa(supabase, linha);
+    const user = userEvent.setup();
+    await abrir();
+    const campo = screen.getByText("Pedido mínimo (R$)").closest(".delivery-view__campo").querySelector("input");
+    expect(campo).toHaveValue("");
+    expect(campo).toHaveAttribute("placeholder", "Sem mínimo");
+    await user.click(campo);
+    await user.type(campo, "30");
+    expect(campo).toHaveValue("30");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.tab();
+    await waitFor(() => expect(banco.escritas).toHaveLength(1));
+    expect(banco.linha.pedido_minimo).toBe(30);
+    expect(campo).toHaveValue("30,00");
+  });
+
+  it("passar pelo campo vazio sem digitar não grava nada", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: true, pedido_minimo: 0, faixas_taxa: [] });
+    const user = userEvent.setup();
+    await abrir();
+    const campo = screen.getByText("Pedido mínimo (R$)").closest(".delivery-view__campo").querySelector("input");
+    await user.click(campo);
+    await user.tab();
+    expect(banco.escritas).toHaveLength(0);
   });
 });

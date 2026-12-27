@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
@@ -632,5 +632,80 @@ describe("CheckoutView, recebido ilegível numa parte que deixa de ser dinheiro 
     await userEvent.type(campoRecebidoDa(1), "50");
     await escolher(itens()[0], "Dinheiro");
     expect(campoRecebidoDa(1)).toHaveValue("50");
+  });
+});
+
+// Ajuste 2 da revisão da rodada 330: a conta dividida que volta a ter uma parte
+// só. Remover uma parte só tirava a parte da lista, e a que sobrava levava junto
+// o valor ilegível. A tela voltava ao pagamento único, que não tem campo de
+// valor (lá vale o total), e o Confirmar ficava desligado apontando para um
+// aviso "junto do campo" sem campo nenhum à vista.
+describe("CheckoutView, conta dividida que volta a ter uma parte só (ajuste 2 da rodada 330)", () => {
+  const itens = () => [...document.querySelectorAll(".checkout-view__split-item")];
+  const chip = (item, nome) => [...item.querySelectorAll(".checkout-view__chip-metodo")].find((b) => b.textContent.startsWith(nome));
+  const escolher = async (item, nome) => { await act(async () => { fireEvent.click(chip(item, nome)); }); };
+  const campoValorDa = (n) => screen.queryByRole("textbox", { name: `Valor do pagamento ${n}` });
+  const confirmar = () => screen.getByRole("button", { name: /^✓ (Receber|Recebi)/ });
+
+  it("valor ilegível na parte que sobra não trava o Confirmar: vale o total, com o método escolhido", async () => {
+    const addSale = vi.fn(() => Promise.resolve({ error: null }));
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3, { addSale });
+    await clicar(/Dividir pagamento/);
+    await clicar("Dividir");
+    await escolher(itens()[0], "Crédito");
+    await escolher(itens()[1], "Pix");
+    await userEvent.clear(campoValorDa(2));
+    await userEvent.type(campoValorDa(2), "34,1o");
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números");
+    expect(confirmar()).toBeDisabled();
+
+    // Remove a parte 1: sobra a do Pix, e a tela volta ao pagamento único.
+    await act(async () => { fireEvent.click(within(itens()[0]).getByRole("button", { name: "Remover" })); });
+    expect(itens()).toHaveLength(0);
+    expect(campoValorDa(1)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("Confira o valor digitado: o aviso está junto do campo.")).toBeNull();
+    expect(confirmar()).toBeEnabled();
+    expect(confirmar()).toHaveTextContent("R$ 68,30");
+
+    await clicar(/^✓ (Receber|Recebi)/);
+    expect(addSale).toHaveBeenCalledTimes(1);
+    expect(addSale.mock.calls[0][0].pagamentos).toEqual([expect.objectContaining({ metodo: "pix", valor: 68.3 })]);
+  });
+
+  it("a parte que sobra em dinheiro com o recebido ilegível: o campo do pagamento único aparece com a frase, e digitar de novo libera", async () => {
+    const addSale = vi.fn(() => Promise.resolve({ error: null }));
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3, { addSale });
+    await clicar(/Dividir pagamento/);
+    await clicar("Dividir");
+    await escolher(itens()[0], "Crédito");
+    await escolher(itens()[1], "Dinheiro");
+    await userEvent.type(screen.getByRole("textbox", { name: "Recebido no pagamento 2" }), "5o");
+    await act(async () => { fireEvent.click(within(itens()[0]).getByRole("button", { name: "Remover" })); });
+
+    // O recebido ilegível continua valendo (é dinheiro), mas agora com o campo à vista.
+    expect(campoRecebido()).toHaveValue("");
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite de novo: o que estava escrito não é um valor.");
+    expect(confirmar()).toBeDisabled();
+    await userEvent.type(campoRecebido(), "70");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(confirmar()).toBeEnabled();
+    await clicar(/^✓ (Receber|Recebi)/);
+    expect(addSale.mock.calls[0][0].pagamentos).toEqual([expect.objectContaining({ metodo: "dinheiro", valor: 68.3, recebido: 70 })]);
+  });
+
+  it("com três partes, remover uma deixa a conta dividida, e o valor ilegível continua travando com a frase junto do campo", async () => {
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
+    await clicar(/Dividir pagamento/);
+    await clicar("Aumentar");
+    await clicar("Dividir");
+    expect(itens()).toHaveLength(3);
+    for (const item of itens()) await escolher(item, "Crédito");
+    await userEvent.clear(campoValorDa(3));
+    await userEvent.type(campoValorDa(3), "x");
+    await act(async () => { fireEvent.click(within(itens()[0]).getByRole("button", { name: "Remover" })); });
+    expect(itens()).toHaveLength(2);
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números");
+    expect(confirmar()).toBeDisabled();
   });
 });

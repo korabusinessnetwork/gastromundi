@@ -26,7 +26,9 @@ dinheiro do sistema.
   - "Use uma vírgula só, antes dos centavos. Exemplo: 1.234,56"
   - "Confira os pontos: o ponto separa o milhar, como em 1.234,56"
   - "Use no máximo dois números depois da vírgula. Exemplo: 8,50"
-  - "Se for mil reais ou mais, escreva com vírgula nos centavos: 1.234,00" (para "1.234", ver decisão 3)
+  - "Se for mil reais ou mais, escreva com vírgula nos centavos: 1.234,00" (para "1.234", ver decisão 3);
+    nos campos com mais de duas casas, "Se for R$ 5 e pouco, escreva 5,879; se for mil reais ou mais,
+    escreva 5.879,00" (para "5.879", ajuste 2, decisão 18)
   - "Valor grande demais: o maior que o sistema guarda é R$ 9.999.999.999,99."
   - No percentual: "Digite só números, com vírgula se precisar. Exemplo: 2,5", "O percentual não pode ser
     negativo." e "Percentual grande demais: confira o número digitado."
@@ -77,7 +79,8 @@ mudam. O resíduo do reteste 4 sobre o valor no balcão fica resolvido em
    arredondavam ao salvar ("1,005") agora para no campo; os testes antigos foram reescritos para isso.
 3. **"1.234" no dinheiro é recusado como ambíguo** (mil e duzentos ou um real e pouco?), com a frase que
    mostra o jeito certo ("1.234,00"). Vale só quando há algo diferente de zero antes do ponto e exatamente
-   três números depois; "0.125" na ficha técnica e "8.50" passam.
+   três números depois; "0.125" na ficha técnica e "8.50" passam. Nos campos com mais de duas casas, a
+   frase mostra as duas escritas (ajuste 2, decisão 18).
 4. **Negativo é recusado no campo**, com a frase; a recusa que o banco e as regras já tinham continua.
 5. **O máximo é o do `numeric(12,2)`**: R$ 9.999.999.999,99.
 6. **Casas por campo.** Dinheiro com 2. O custo de 1 unidade do ingrediente na ficha técnica com 6 (o custo
@@ -231,11 +234,26 @@ o jsdom limpa o "8,50" do campo de número como o navegador em inglês, e a tela
 - **Conta dividida com uma parte ilegível e as outras fechando o total**: o Confirmar continua desligado.
 - **Recebido ilegível numa parte que passa de Dinheiro para outro método** (ajuste 1): o recebido é zerado
   junto com o campo, e não trava o Confirmar. De volta ao Dinheiro, o campo vem vazio (o valor exato).
-- **Campo que sai de cena e volta com a tela guardando NaN** (troca de aba, de R$ para %, "Vender também
-  avulso" desligado e ligado; ajuste 1): vem vazio, com "Digite de novo: o que estava escrito não é um
-  valor. Exemplo: 8,50". A tela continua sem gravar até a pessoa digitar de novo ou apagar.
-- **Pedido mínimo apagado** (ajuste 1): o campo fica vazio enquanto a pessoa digita; ao sair, grava sem
-  mínimo (R$ 0) e mostra "0,00".
+- **Campo que sai de cena e volta com a tela guardando NaN** (troca de aba no `ModalFiscal`, "Vender também
+  avulso" desligado e ligado, a conta dividida que volta a ter uma parte só em dinheiro com o recebido
+  ilegível; ajuste 1, corrigido no ajuste 2): vem vazio, com "Digite de novo: o que estava escrito não é um
+  valor. Exemplo: 8,50". A tela continua sem gravar até a pessoa digitar de novo (para deixar o campo
+  vazio, digitar algo e apagar: apagar um campo que já está vazio não muda nada). A troca de R$ para % no
+  ajuste do fechamento não passa por aqui: ela limpa o valor (`setAjusteValor("")`), e o ajuste reaberto
+  relê o que foi aplicado.
+- **Pedido mínimo apagado** (ajuste 1, corrigido no ajuste 2): o campo fica vazio enquanto a pessoa digita;
+  ao sair, grava sem mínimo (R$ 0) e continua vazio, com "Sem mínimo" no lugar do número.
+- **Loja sem pedido mínimo** (a loja nova, sem a linha da configuração, ou o mínimo R$ 0 gravado; ajuste 2):
+  o campo vem vazio, com "Sem mínimo"; clicar e digitar 30 grava R$ 30. Passar pelo campo sem digitar não
+  grava nada. Trocar R$ 25 por "0" esvazia o campo na hora (o zero é o sem mínimo).
+- **Conta dividida que volta a ter uma parte só** (ajuste 2): a tela volta ao pagamento único, em que vale o
+  total. O valor da parte que sobrou, ilegível ou não, não conta mais; o Confirmar liga com o método que a
+  parte tinha e grava o total. Se a parte era dinheiro com o recebido ilegível, o campo do recebido do
+  pagamento único aparece com "Digite de novo", e o Confirmar espera o recebido. Com três partes, remover
+  uma deixa a conta dividida, e o valor ilegível de uma parte continua travando, com a frase junto do campo.
+- **"5.879" nos campos com mais casas** (o preço da nota manual, o valor de 1 unidade da compra, o custo do
+  ingrediente; ajuste 2): recusado, com as duas escritas: "Se for R$ 5 e pouco, escreva 5,879; se for mil
+  reais ou mais, escreva 5.879,00". As duas escritas sugeridas são aceitas.
 
 ## 8. Ordem segura de publicação
 Só front, sem migration: o deploy da Vercel publica tudo de uma vez, e o banco não muda. O dado gravado tem
@@ -254,7 +272,11 @@ lê o que o velho gravou e vice-versa. Cenários de banco: sem migration.
 - **O campo não diz o mínimo e o máximo de cada tela** (o "acima de 100%" da taxa de serviço, o preço maior
   que zero): isso continua com o botão desligado e a frase de cada tela, como antes.
 - **O acréscimo zerado do sabor** no editor de opções aparece "0,00" (antes, "0"): é o mesmo valor, só o
-  formato com vírgula.
+  formato com vírgula. Como no pedido mínimo antes do ajuste 2, quem clica no fim do "0,00" e digita 2 fica
+  com "0,002", recusado com a frase das duas casas, e apaga antes. O jeito de resolver em todo campo de uma
+  vez é o campo selecionar o texto ao ganhar o foco; ficou de fora (ajuste 2, decisão 19).
+- **Quem digita "0" no pedido mínimo de uma loja já sem mínimo** vê "0,00" ao sair do campo (o campo mostra
+  o que entendeu), e o caso volta ao do item anterior até a aba ser aberta de novo. Não grava nada errado.
 
 ## 10. Ajuste 1 da revisão
 A revisão independente pediu três correções obrigatórias e três menores. Cada ponto foi conferido no código
@@ -271,10 +293,18 @@ antes de mexer, e nenhum foi contestado. Sem migration.
    - trocar o método da parte zera o recebido; tocar de novo no método já escolhido não apaga o que foi
      digitado (decisão 14);
    - o campo que volta vazio com a tela guardando NaN mostra a frase (ponto 4).
+
+   A mesma classe de defeito ficou aberta por outro caminho, e o ajuste 2 a fechou (seção 11, ponto 1): o
+   `Number.isNaN(p.valor)` contava em qualquer modo, e a conta dividida que voltava a ter uma parte só
+   (remover a outra) levava o valor ilegível para o pagamento único, que não tem campo de valor. A regra
+   agora é `pagamentos.some(p => (isSplit && Number.isNaN(p.valor)) || (p.metodo === "dinheiro" &&
+   Number.isNaN(p.recebido)))`.
 2. **Pedido mínimo do delivery (obrigatório, corrigido).** Conferido: `valor={config.pedido_minimo ?? 0}`
    devolvia 0 quando o campo era apagado, e o campo se reescrevia como "0,00" com o cursor no fim; "30"
    digitado depois virava "0,0030", recusado. Agora o campo recebe `config.pedido_minimo` como está, e o
-   vazio continua sendo gravado como sem mínimo (R$ 0) por `salvarPedidoMinimo`, ao sair do campo.
+   vazio continua sendo gravado como sem mínimo (R$ 0) por `salvarPedidoMinimo`, ao sair do campo. O
+   caminho mais comum, a loja que nunca pôs mínimo (o zero aparecia "0,00"), ficou para o ajuste 2 (seção
+   11, ponto 2).
 3. **Preço unitário da nota manual (obrigatório, corrigido).** Conferido: o campo era texto, e
    `useNotasFiscais.confirmarManual` lia com `parseFloat(String(x).replace(",", "."))`: "1.234,56" virava
    R$ 1,23, "1.000,00" virava R$ 1,00, "12,5o" virava R$ 12,50 e "abc" virava R$ 0, sem frase. Agora o
@@ -283,8 +313,10 @@ antes de mexer, e nenhum foi contestado. Sem migration.
    "Confira o preço de um dos itens: o aviso está junto do campo." (a frase do porquê fica junto do campo).
    A tabela da seção 5 e a frase "Nenhum campo de dinheiro ficou sem troca" foram corrigidas.
 4. **O texto inválido sumia quando o campo era montado de novo (menor, corrigido).** Conferido no
-   `ModalFiscal` (trocar de aba), nos produtos novos ("Vender também avulso" desligado e ligado), no ajuste
-   do fechamento (R$ para %) e na conta dividida. O `CampoDinheiro` agora mostra, quando o texto está vazio
+   `ModalFiscal` (trocar de aba) e nos produtos novos ("Vender também avulso" desligado e ligado). Correção
+   do ajuste 2: o ajuste do fechamento não tinha o defeito, porque a troca de R$ para % limpa o valor
+   (`setAjusteValor("")` no `PopupAjuste.jsx`) e o ajuste reaberto relê o que foi aplicado; e, na conta
+   dividida, a frase aparece quando a parte que sobra é dinheiro com o recebido ilegível (seção 11). O `CampoDinheiro` agora mostra, quando o texto está vazio
    e a tela guarda NaN, "Digite de novo: o que estava escrito não é um valor. Exemplo: 8,50" (no
    percentual, "Digite de novo: o que estava escrito não é um percentual. Exemplo: 2,5"), com `role="alert"`,
    `aria-invalid` e `aria-describedby`, como as outras frases. A frase sai em `fraseDoValorPerdido`
@@ -320,7 +352,7 @@ antes de mexer, e nenhum foi contestado. Sem migration.
     `PDVView.checkout.test.jsx`, "CheckoutView, recebido ilegível numa parte que deixa de ser dinheiro
     (ajuste 1 da rodada 330)".
 14. Pedido mínimo: de R$ 25, apagar com o backspace e digitar 30 grava R$ 30, com o campo vazio entre um e
-    outro; apagar e sair grava R$ 0. Prova: `AbaEntrega.faixasEntreAparelhos.test.jsx`, "aba Entrega, trocar
+    outro; apagar e sair grava R$ 0 (desde o ajuste 2, o campo continua vazio, com "Sem mínimo"). Prova: `AbaEntrega.faixasEntreAparelhos.test.jsx`, "aba Entrega, trocar
     o pedido mínimo apagando e digitando (ajuste 1 da rodada 330)".
 15. Nota manual: "1.234,56" grava 1234.56 (e o total do item e da nota com ele), "8,50" grava 8,5 e
     "0,0870" grava 0,087; "12,5o", "abc" e "1.234" não continuam, com a frase junto do campo e "Confira o
@@ -360,3 +392,103 @@ antes de mexer, e nenhum foi contestado. Sem migration.
   `CampoDinheiro.test.jsx`, `ModalFiscal.test.jsx`, `ComprasTab.test.jsx`, `dinheiroDigitado.test.js`.
 - `docs/03_REGRAS_DE_NEGOCIO/PDV.md` (só os dois trechos desta rodada), `specs/combo-so-de-escolhas.md` (só o
   edge case do zero, o critério 26 e o resíduo do item a R$ 0).
+
+## 11. Ajuste 2 da revisão
+A revisão independente do ajuste 1 pediu uma correção obrigatória e três menores. Cada ponto foi conferido
+no código antes de mexer, e nenhum foi contestado. Sem migration.
+
+### O que mudou, ponto a ponto
+1. **A conta dividida que volta a ter uma parte só travava o caixa (obrigatório, corrigido).** Conferido:
+   `valorIlegivel` (`src/features/pdv/hooks/useCheckout.js`) contava `Number.isNaN(p.valor)` em qualquer
+   modo, e `removePagamento` só tira a parte da lista. Dividir em 2, Crédito e Pix, "34,1o" no valor da
+   parte 2 e remover a parte 1: a tela voltava ao pagamento único (que não tem campo de valor, lá vale o
+   total), sem campo nenhum e sem `role="alert"`, com o Confirmar desligado e "Confira o valor digitado: o
+   aviso está junto do campo." no lugar do botão. "Trocar" o método não resolvia (só zera o recebido).
+   Agora o valor da parte só conta na conta dividida:
+   `pagamentos.some(p => (isSplit && Number.isNaN(p.valor)) || (p.metodo === "dinheiro" && Number.isNaN(p.recebido)))`
+   (decisão 17). A parte que sobra vale o total, com o método que tinha. Se ela era dinheiro com o recebido
+   ilegível, o recebido continua contando, e agora com o campo à vista: o pagamento único mostra o campo
+   do recebido com "Digite de novo".
+2. **Loja sem pedido mínimo mostrava "0,00" (menor, corrigido).** Conferido: com `pedido_minimo: 0` (o
+   padrão da loja nova, sem a linha da configuração, e o mínimo apagado e gravado), o campo mostrava
+   "0,00"; clicar e digitar 30 dava "0,0030", recusado com a frase das duas casas, e nada gravava. Agora o
+   zero aparece vazio, com "Sem mínimo" no lugar do número (`src/features/delivery/desktop/AbaEntrega.jsx`,
+   `valor={mesmoValor(config.pedido_minimo, 0) ? "" : config.pedido_minimo}` e
+   `placeholder="Sem mínimo"`), como o `PainelPagamento` já faz com o recebido (decisão 20). O vazio
+   continua gravando sem mínimo ao sair do campo, e passar pelo campo sem digitar não grava.
+3. **O spec descrevia situações que o código não produz (menor, corrigido).** (a) Conferido: o
+   `PopupAjuste.jsx` limpa o valor na troca de modo (`setAjusteMode(m.id); setAjusteValor("")`) e o
+   `abrirAjuste` relê `ajusteAplicado`, então o NaN nunca sobrevive à troca de R$ para %. O edge case da
+   seção 7 e o ponto 4 da seção 10 foram corrigidos, e também os comentários de `fraseDoValorPerdido`
+   (`src/lib/dinheiroDigitado.js`) e do `CampoDinheiro.jsx`, que diziam o mesmo. (b) Conferido: apagar um
+   campo que já está vazio não dispara mudança. O texto passou a dizer "digitar de novo (para deixar o campo
+   vazio, digitar algo e apagar)". O comportamento ficou como está (decisão 21).
+4. **"5.879" nos campos com mais casas só oferecia a leitura de milhar (menor, corrigido).** Conferido: no
+   preço unitário da nota manual (10 casas), no valor de 1 unidade da compra (6) e no custo do ingrediente
+   da ficha técnica (6), "5.879" (o litro de combustível a R$ 5,879, comum na NF-e) era recusado com "Se
+   for mil reais ou mais, escreva com vírgula nos centavos: 5.879,00", e quem quis dizer R$ 5,879 não ficava
+   sabendo que devia escrever "5,879". Agora, com mais de duas casas, a frase mostra as duas escritas: "Se
+   for R$ 5 e pouco, escreva 5,879; se for mil reais ou mais, escreva 5.879,00" (`fraseDoPontoAmbiguo`, em
+   `src/lib/dinheiroDigitado.js`; decisão 18). Com duas casas, a frase continua a de antes, porque "5,879"
+   não cabe no campo.
+
+### Decisões do ajuste
+17. **O valor da parte conta só na conta dividida, e o `removePagamento` continua só tirando a parte.** A
+    outra saída da revisão (remover até sobrar uma e voltar ao pagamento único como o `voltarParaUnico`,
+    com o recebido zerado) apagaria o recebido que a pessoa digitou na parte em dinheiro que sobrou, e uma
+    conta que antes mostrava "Falta R$ 18,30" passaria a confirmar como valor exato. Com a regra no
+    `valorIlegivel`, o que conta é o que tem campo à vista, a mesma regra do ajuste 1 para o recebido.
+18. **A frase das duas leituras diz o número em algarismos** ("R$ 5 e pouco"), não por extenso: o número
+    antes do ponto pode ter qualquer tamanho ("12.500" diz "R$ 12 e pouco"), e os zeros à esquerda saem
+    ("05.879" diz "R$ 5"). As duas escritas que a frase sugere são aceitas pelo próprio campo.
+19. **O campo não seleciona o texto ao ganhar o foco.** Resolveria todo "0,00" de uma vez, mas muda o
+    comportamento dos campos de dinheiro do sistema inteiro, e o clique do mouse depois do foco desfaz a
+    seleção em parte dos navegadores. Ficou como resíduo (seção 9); o pedido mínimo foi resolvido na tela.
+20. **O zero do pedido mínimo é "sem mínimo" e aparece vazio**, com "Sem mínimo" no lugar do número, para o
+    vazio não parecer campo que não carregou. A comparação usa `mesmoValor`, que também entende o zero que
+    o banco devolve como texto ("0.00"). Trocar R$ 25 por "0" esvazia o campo na hora, que é o mesmo sem
+    mínimo.
+21. **Deixar vazio um campo que voltou com "Digite de novo" pede digitar e apagar.** A outra saída (o campo
+    entregar vazio ao sair, sem a pessoa digitar) transformaria o ilegível em vazio, que grava, sem a
+    pessoa ter escolhido isso (a decisão 15 já recusou essa troca).
+
+### Critérios de aceite novos
+18. Conta dividida em 2, Crédito e Pix, "34,1o" no valor da parte 2, remover a parte 1: nenhuma frase, o
+    Confirmar liga com "R$ 68,30" e a venda grava o Pix de R$ 68,30. A parte que sobra em dinheiro com o
+    recebido "5o": o campo do recebido do pagamento único aparece vazio com "Digite de novo", o Confirmar
+    fica desligado, e "70" libera a venda com R$ 70 recebidos. Com três partes, remover uma deixa a conta
+    dividida, e o valor "x" de uma parte continua travando, com a frase. Prova: `PDVView.checkout.test.jsx`,
+    "CheckoutView, conta dividida que volta a ter uma parte só (ajuste 2 da rodada 330)".
+19. Pedido mínimo: a loja nova (sem a linha) e a loja com R$ 0 gravado mostram o campo vazio, com "Sem
+    mínimo"; clicar e digitar 30 grava R$ 30 e o campo mostra "30,00"; passar pelo campo sem digitar não
+    grava; apagar R$ 25 e sair grava R$ 0 e deixa o campo vazio. Prova:
+    `AbaEntrega.faixasEntreAparelhos.test.jsx`, "aba Entrega, loja sem pedido mínimo (ajuste 2 da rodada
+    330)" e "apagar o mínimo e sair do campo grava sem mínimo (R$ 0)".
+20. Com mais de duas casas, "1.234", "5.879", "12.500" e "05.879" dizem as duas escritas; "5,879" e
+    "5.879,00" são aceitos; com duas casas, "5.879" continua com a frase do milhar. Na nota manual, "1.234"
+    e "5.879" mostram a frase nova junto do campo e não continuam. Prova: `src/lib/dinheiroDigitado.test.js`,
+    "com mais casas, \"5.879\" mostra as duas leituras, sem jargão (ajuste 2 da rodada 330)" e "com mais
+    casas (o custo de 1 grama), aceita até as casas pedidas"; `NotasFiscaisTab.test.jsx`, "NotasFiscaisTab,
+    preço unitário da nota manual com vírgula (ajuste 1 da rodada 330)".
+
+### Vistos falhando antes, pelo motivo certo
+- Conta dividida: depois de remover a parte 1, a frase "Confira o valor digitado: o aviso está junto do
+  campo." continuava no lugar do botão, sem campo nenhum, e o Confirmar desligado. Os outros dois testes do
+  bloco (a parte em dinheiro com o recebido ilegível e as três partes) já passavam antes e ficaram como
+  guarda: o primeiro prova que o recebido ilegível continua travando com o campo à vista, o segundo que a
+  conta dividida continua travando com o valor ilegível.
+- Pedido mínimo: o campo vinha "0,00" na loja nova e na loja com R$ 0 gravado, e voltava "0,00" depois de
+  apagar R$ 25 e sair. O "passar pelo campo sem digitar" já passava e ficou como guarda.
+- Frase das duas leituras: as quatro afirmações novas de `dinheiroDigitado.test.js` e os dois casos da nota
+  manual recebiam "Se for mil reais ou mais, escreva com vírgula nos centavos: ...". "5,879", "5.879,00" e a
+  frase com duas casas já passavam e ficaram como guarda.
+- O ponto 3 é só de texto (spec e comentários), sem teste.
+
+### Arquivos do ajuste
+- `src/features/pdv/hooks/useCheckout.js` (`valorIlegivel`).
+- `src/features/delivery/desktop/AbaEntrega.jsx` (o zero do pedido mínimo e o "Sem mínimo").
+- `src/lib/dinheiroDigitado.js` (`fraseDoPontoAmbiguo` e o comentário de `fraseDoValorPerdido`),
+  `src/components/shared/CampoDinheiro.jsx` (só o comentário).
+- Testes: `PDVView.checkout.test.jsx`, `AbaEntrega.faixasEntreAparelhos.test.jsx`,
+  `dinheiroDigitado.test.js`, `NotasFiscaisTab.test.jsx`.
+- Este spec: as seções 1.1, 3 (decisão 3), 7, 9 e 10 (pontos 1, 2 e 4 e o critério 14) e esta seção.

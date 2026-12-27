@@ -29,9 +29,11 @@ const padrao = (campo, aviso) => <>{campo}{aviso}</>;
  * ("8.5" vira "8,50"), para a pessoa ver o que o sistema entendeu.
  *
  * Campo vazio com a tela guardando NaN: o campo saiu de cena e voltou (troca de
- * aba, de R$ para %) e o texto que não era valor se perdeu. A tela continua sem
- * gravar, então a frase diz para digitar de novo (ajuste 1 da revisão da rodada
- * 330); antes o campo voltava vazio e sem frase nenhuma.
+ * aba, "Vender também avulso" desligado e ligado) e o texto que não era valor se
+ * perdeu. A tela continua sem gravar, então a frase diz para digitar de novo
+ * (ajuste 1 da revisão da rodada 330); antes o campo voltava vazio e sem frase
+ * nenhuma. Para deixar o campo vazio, a pessoa digita e apaga: apagar um campo
+ * que já está vazio não muda nada.
  */
 const CampoDinheiro = forwardRef(function CampoDinheiro(
   { valor, onValor, casas = 2, percentual = false, children = padrao, onBlur, inputMode = "decimal", ...resto },

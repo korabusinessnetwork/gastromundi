@@ -82,8 +82,21 @@ describe("lerValorDigitado, o dinheiro como a pessoa escreve", () => {
     expect(valor("1,5", { casas: 6 })).toBe(1.5);
     expect(valor("1.234,0045", { casas: 6 })).toBe(1234.0045);
     expect(erro("0,0000001", { casas: 6 })).toBe("Use no máximo seis números depois da vírgula.");
-    // O ponto com três números e algo antes dele continua ambíguo.
-    expect(erro("1.234", { casas: 6 })).toBe("Se for mil reais ou mais, escreva com vírgula nos centavos: 1.234,00");
+    // O ponto com três números e algo antes dele continua ambíguo. Com mais de
+    // duas casas, as duas leituras valem, e a frase mostra as duas (ajuste 2 da
+    // revisão da rodada 330): o litro a R$ 5,879 e o milhar.
+    expect(erro("1.234", { casas: 6 })).toBe("Se for R$ 1 e pouco, escreva 1,234; se for mil reais ou mais, escreva 1.234,00");
+  });
+
+  it("com mais casas, \"5.879\" mostra as duas leituras, sem jargão (ajuste 2 da rodada 330)", () => {
+    expect(erro("5.879", { casas: 10 })).toBe("Se for R$ 5 e pouco, escreva 5,879; se for mil reais ou mais, escreva 5.879,00");
+    expect(erro("12.500", { casas: 6 })).toBe("Se for R$ 12 e pouco, escreva 12,500; se for mil reais ou mais, escreva 12.500,00");
+    expect(erro("05.879", { casas: 6 })).toBe("Se for R$ 5 e pouco, escreva 5,879; se for mil reais ou mais, escreva 5.879,00");
+    // E as duas escritas que a frase sugere são aceitas.
+    expect(valor("5,879", { casas: 10 })).toBe(5.879);
+    expect(valor("5.879,00", { casas: 10 })).toBe(5879);
+    // Com duas casas, "5,879" não cabe: a frase continua só com o milhar.
+    expect(erro("5.879")).toBe("Se for mil reais ou mais, escreva com vírgula nos centavos: 5.879,00");
   });
 
   it("percentual: vírgula e ponto, sem o exemplo de centavos", () => {

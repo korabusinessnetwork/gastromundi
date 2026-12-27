@@ -381,7 +381,10 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
       <div className="delivery-view__entrega-basico">
         <div className="delivery-view__campo delivery-view__campo--metade">
           <label className="delivery-view__label">Pedido mínimo (R$)</label>
-          <CampoDinheiro className="delivery-view__input" valor={config.pedido_minimo} disabled={readOnly} title={tituloCampo} onValor={(v) => set({ pedido_minimo: v })} onBlur={salvarPedidoMinimo} />
+          {/* O zero é "sem mínimo" e aparece vazio, como o vazio grava (ajuste 2
+              da revisão da rodada 330): com "0,00" no campo, quem clicava e
+              digitava 30 ficava com "0,0030", recusado. */}
+          <CampoDinheiro className="delivery-view__input" valor={mesmoValor(config.pedido_minimo, 0) ? "" : config.pedido_minimo} placeholder="Sem mínimo" disabled={readOnly} title={tituloCampo} onValor={(v) => set({ pedido_minimo: v })} onBlur={salvarPedidoMinimo} />
         </div>
         <div className="delivery-view__campo delivery-view__campo--metade">
           <label className="delivery-view__label">Tempo de preparo (min)</label>
