@@ -1493,6 +1493,39 @@ describe("NovosProdutosInline, o cadastro sem resposta achado pela chave (rodada
     expect(criados).not.toHaveBeenCalled();
   });
 
+  // Integração das rodadas 330 a 336 (27/12/2026): o achado pela chave que sumiu
+  // (fora da lista relida e excluído) passa a sua chave para a linha escrita de novo
+  // com o mesmo nome. Sem isso, a linha ia com uma chave nova, e o banco não teria
+  // como recusar a repetida se o da tentativa ainda existisse.
+  it("o achado pela chave que sumiu da lista, com a linha tirada e escrita de novo com o mesmo nome, é cadastrado com a chave da tentativa", async () => {
+    montarComChave([{ error: SEM_INTERNET }, { lista: () => [PICANTE] }], { nomeInicial: "Coca lata" });
+    let excluido = false;
+    banco.lerPelaChave.mockImplementation(async (chaves) => ({
+      data: !excluido && chaves.includes(chave(0)) ? [daTentativa({ id: 1500 })] : [], error: null,
+    }));
+    await userEvent.type(precos()[0], "8");
+    await semResposta();
+    // A linha mudada segura o achado no painel até o Cadastrar.
+    await userEvent.clear(precos()[0]);
+    await userEvent.type(precos()[0], "9");
+    window.dispatchEvent(new Event("online"));
+    expect(await screen.findByText(/já foi gravado: toque em Cadastrar para ele entrar no grupo como está na linha/)).toBeInTheDocument();
+    await tirarLinha();
+    await userEvent.type(nomes()[0], "Coca lata");
+    await userEvent.type(precos()[0], "8");
+    // O da tentativa sai do cadastro antes do Cadastrar: a leitura pela chave não o acha mais.
+    excluido = true;
+
+    await userEvent.click(botaoCriar());
+
+    await waitFor(() => expect(addProduct).toHaveBeenCalledTimes(2));
+    expect(addProduct.mock.calls[1][0]).toMatchObject({ name: "Coca lata", price: 8 });
+    expect(chave(1)).toBe(chave(0));
+    expect(updateProduct).not.toHaveBeenCalled();
+    await waitFor(() => expect(criados).toHaveBeenCalledTimes(1));
+    expect(criados.mock.calls[0][0].map((p) => p.id)).toEqual(["n21"]);
+  });
+
   // Resíduo P1 do ajuste 6 da integração da rodada 300.
   it("P1: o ajuste recusado na linha escrita de novo não a faz a linha do produto: com outro nome, ela é cadastrada, e o gravado não é renomeado e fica fora do grupo com a frase", async () => {
     montarComChave([{ error: SEM_INTERNET }, { lista: () => [PICANTE, daTentativa({ name: "Coca" })] }], { nomeInicial: "Coca" });

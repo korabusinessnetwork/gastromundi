@@ -27,7 +27,7 @@
 // Puras: testadas em noSiteDoDelivery.test.js.
 // ──────────────────────────────────────────────────────────────────
 import { ehCategoriaFixa } from "@/features/cardapio/regras/categoriasProduto";
-import { grupoGaranteEscolha, motivoDoComboDeMontar } from "@/features/cardapio/regras/composicaoDoCombo";
+import { categoriasQueSumiram, grupoGaranteEscolha, motivoDoComboDeMontar } from "@/features/cardapio/regras/composicaoDoCombo";
 
 const MOTIVO_GENERICO = "Fora do site agora. Confira o cadastro e o que acabou na cozinha.";
 const SEM_PRECO = "Sem preço no cadastro, não aparece no site.";
@@ -122,53 +122,111 @@ function escolhaTemOpcaoNoSite(grupo, produtosPorId, linhasPorProduto) {
   return opcoes.some((op) => op?.ativo !== false && produtoServeDeOpcao(produtosPorId?.get(String(op?.produto_id)), linhasPorProduto));
 }
 
-// A categoria tem algum produto no cardápio (de uso interno não conta): a
-// renomeada, ou a que nunca foi do cardápio, não tem.
-function categoriaNoCardapio(categoria, produtosPorId) {
+// A categoria existe para o site: a de uso interno (Insumo, Produção) existe
+// sempre, mesmo sem produto; as outras, com algum produto nela. A renomeada,
+// ou a que nunca foi do cardápio, não existe. A de uso interno existe, mas não
+// vai para o site: tem frase própria (integração das rodadas 330 a 336).
+function categoriaExisteNoSite(categoria, produtosPorId) {
+  if (ehCategoriaFixa(categoria)) return true;
   for (const p of produtosPorId?.values?.() ?? []) {
-    if (p?.category === categoria && !ehCategoriaFixa(p.category)) return true;
+    if (p?.category === categoria) return true;
   }
   return false;
 }
 
-// Os nomes das opções que a escolha oferece pelo cadastro: na lista, as
-// opções que ainda existem no catálogo (a desligada também, para religar); na
-// categoria, os produtos dela no cardápio.
-function nomesDasOpcoes(grupo, produtosPorId) {
-  if (grupo.origem === "categoria") {
-    return [...(produtosPorId?.values?.() ?? [])]
-      .filter((p) => p?.category === grupo.categoria && !ehCategoriaFixa(p.category))
-      .map((p) => p.name);
-  }
-  return grupo.itens.map((op) => produtosPorId?.get(String(op?.produto_id))?.name);
+// Por que a opção não está à venda no site, na ordem em que a vitrine confere
+// (montar_grupo_escolha_delivery): a opção desligada na escolha, o produto
+// desabilitado no PDV, o que acabou na cozinha e o que está com a chave do
+// delivery desligada. null quando ela serviria.
+function porQueAOpcaoNaoServe(p, desligadaNoCombo, linhasPorProduto) {
+  if (desligadaNoCombo) return "desligada";
+  if (p.active === false) return "desabilitado";
+  if (p.acabou) return "acabou";
+  const linha = linhasPorProduto?.get(String(p.id));
+  if (linha && !linha.disponivel) return "pausado";
+  return null;
 }
+
+// As opções que as escolhas oferecem pelo cadastro, cada produto uma vez, com
+// o porquê de não estarem à venda: na lista, as opções que ainda existem no
+// catálogo (a desligada também, para religar); na categoria, os produtos dela.
+function opcoesForaDeVenda(obrigatorias, produtosPorId, linhasPorProduto) {
+  const vistos = new Set();
+  const porMotivo = { desligada: [], desabilitado: [], acabou: [], pausado: [] };
+  const anotar = (p, desligada) => {
+    if (!p || vistos.has(String(p.id))) return;
+    vistos.add(String(p.id));
+    const motivo = porQueAOpcaoNaoServe(p, desligada, linhasPorProduto);
+    if (motivo && p.name) porMotivo[motivo].push(p.name);
+  };
+  for (const g of obrigatorias) {
+    if (g.origem === "categoria") {
+      for (const p of produtosPorId?.values?.() ?? []) {
+        if (p?.category === g.categoria && !ehCategoriaFixa(p.category)) anotar(p, false);
+      }
+    } else {
+      for (const op of g.itens) anotar(produtosPorId?.get(String(op?.produto_id)), op?.ativo === false);
+    }
+  }
+  return porMotivo;
+}
+
+// A ação certa para cada motivo, no singular e no plural.
+const O_QUE_FAZER = {
+  desligada: (nomes, varios) => (varios
+    ? `As opções ${nomes} estão desligadas no combo: religue uma delas ${NO_CADASTRO}.`
+    : `A opção ${nomes} está desligada no combo: religue ${NO_CADASTRO}.`),
+  desabilitado: (nomes, varios) => (varios
+    ? `${nomes} estão desabilitados no PDV: habilite um deles de novo em Cadastro Produtos.`
+    : `${nomes} está desabilitado no PDV: habilite de novo em Cadastro Produtos.`),
+  acabou: (nomes, varios) => (varios
+    ? `${nomes} acabaram na cozinha: voltam quando alguém tocar em Voltou.`
+    : `${nomes} acabou na cozinha: volta quando alguém tocar em Voltou.`),
+  pausado: (nomes, varios) => (varios
+    ? `${nomes} estão fora do cardápio online: ligue a chave de um deles de volta nesta aba.`
+    : `${nomes} está fora do cardápio online: ligue a chave dele de volta nesta aba.`),
+};
 
 /**
  * Por que o combo de montar, que o cadastro garante, está sem opção no site
  * agora, e o que fazer (ajuste da revisão da rodada 331, A-2 e o menor da
- * categoria). `obrigatorias`: as escolhas que garantem pelo cadastro, nenhuma
- * com opção à venda agora.
+ * categoria; integração das rodadas 330 a 336). `obrigatorias`: as escolhas
+ * que garantem pelo cadastro, nenhuma com opção à venda agora.
  * 1. A categoria que não existe mais no cardápio (renomeada, por exemplo) não
- *    volta sozinha: diz isso primeiro, e que é escolher a categoria de novo.
- * 2. Com as opções à mão, cita até três e diz como voltar uma delas.
- * 3. Sem nenhuma opção no catálogo, todas saíram do cadastro.
+ *    volta sozinha: diz isso primeiro, e que é escolher a categoria de novo
+ *    (vem de `motivoDoComboDeMontar`, como no PDV e no pedido da mesa).
+ * 2. A categoria de uso interno existe, mas não vai para o site: é escolher
+ *    outra.
+ * 3. Com as opções à mão, cita até três por motivo e diz a ação de cada um: a
+ *    desligada no combo é religar no combo; a desabilitada no PDV, habilitar;
+ *    a que acabou na cozinha volta com o Voltou; a da chave desligada no
+ *    delivery, ligar a chave nesta aba.
+ * 4. Sem nenhuma opção no catálogo, todas saíram do cadastro.
  */
-function motivoComboSemOpcaoAgora(obrigatorias, produtosPorId) {
-  const sumidas = [...new Set(obrigatorias
-    .filter((g) => g.origem === "categoria" && !categoriaNoCardapio(g.categoria, produtosPorId))
-    .map((g) => g.categoria))];
+function motivoComboSemOpcaoAgora(obrigatorias, sumidas, produtosPorId, linhasPorProduto) {
   if (sumidas.length === 1) {
     return `Fora do site: a categoria ${sumidas[0]}, da escolha obrigatória, não existe mais no cardápio. Escolha a categoria de novo no combo, ${NO_CADASTRO}.`;
   }
   if (sumidas.length > 1) {
     return `Fora do site: as categorias ${juntarNomes(sumidas)}, das escolhas obrigatórias, não existem mais no cardápio. Escolha as categorias de novo no combo, ${NO_CADASTRO}.`;
   }
-  const nomes = [...new Set(obrigatorias.flatMap((g) => nomesDasOpcoes(g, produtosPorId)).filter(Boolean))];
-  if (nomes.length === 0) {
+  const internas = [...new Set(obrigatorias
+    .filter((g) => g.origem === "categoria" && ehCategoriaFixa(g.categoria))
+    .map((g) => g.categoria))];
+  if (internas.length === 1) {
+    return `Fora do site: a categoria ${internas[0]}, da escolha obrigatória, é de uso interno e não aparece no site. Escolha outra categoria no combo, ${NO_CADASTRO}.`;
+  }
+  if (internas.length > 1) {
+    return `Fora do site: as categorias ${juntarNomes(internas)}, das escolhas obrigatórias, são de uso interno e não aparecem no site. Escolha outras categorias no combo, ${NO_CADASTRO}.`;
+  }
+  const porMotivo = opcoesForaDeVenda(obrigatorias, produtosPorId, linhasPorProduto);
+  const frases = Object.entries(O_QUE_FAZER)
+    .filter(([motivo]) => porMotivo[motivo].length > 0)
+    .map(([motivo, frase]) => frase(juntarNomes(porMotivo[motivo]), porMotivo[motivo].length > 1));
+  if (frases.length === 0) {
     return `Fora do site: as opções das escolhas obrigatórias saíram do cadastro. Escolha outras opções no combo, ${NO_CADASTRO}.`;
   }
-  return `Fora do site: nenhuma opção das escolhas obrigatórias está à venda agora (${juntarNomes(nomes)}). `
-    + `Coloque uma opção de volta no cardápio online, ou religue uma opção no combo, ${NO_CADASTRO}.`;
+  return `Fora do site: nenhuma opção das escolhas obrigatórias está à venda agora. ${frases.join(" ")}`;
 }
 
 /**
@@ -215,9 +273,13 @@ export function motivoComboForaDoSite(combo, produtosPorId, linhasPorProduto) {
   // formato do app (`itens`), que a regra do salvar lê.
   if (!Array.isArray(combo.grupos_escolha)) return null;
   const grupos = combo.grupos_escolha.map((g) => ({ ...g, itens: Array.isArray(g?.grupo_escolha_itens) ? g.grupo_escolha_itens : [] }));
-  const motivo = motivoDoComboDeMontar(combo, grupos, (g) => escolhaTemOpcaoNoSite(g, produtosPorId, linhasPorProduto));
+  const categoriaExiste = (categoria) => categoriaExisteNoSite(categoria, produtosPorId);
+  const motivo = motivoDoComboDeMontar(combo, grupos, (g) => escolhaTemOpcaoNoSite(g, produtosPorId, linhasPorProduto), categoriaExiste);
   if (motivo === "cadastro") return MOTIVO_COMBO_VAZIO;
-  if (motivo === "agora") return motivoComboSemOpcaoAgora(grupos.filter(grupoGaranteEscolha), produtosPorId);
+  if (motivo === "categoria" || motivo === "agora") {
+    const sumidas = motivo === "categoria" ? categoriasQueSumiram(grupos, categoriaExiste) : [];
+    return motivoComboSemOpcaoAgora(grupos.filter(grupoGaranteEscolha), sumidas, produtosPorId, linhasPorProduto);
+  }
   return null;
 }
 

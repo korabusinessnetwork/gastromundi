@@ -1,12 +1,15 @@
 import { createPortal } from "react-dom";
-import { LuCloudOff, LuLogOut } from "react-icons/lu";
+import { LuInbox, LuLogOut } from "react-icons/lu";
 import { useFecharModal } from "@/hooks/useFecharModal";
 import { EXPLICACAO_DA_FILA, PERGUNTA_DA_FILA } from "@/features/sessao/regras/guardaDeEnvio";
 import "./SairComPedidosNaFila.css";
 
 /**
- * A pergunta do Sair do computador sem internet, com pedido guardado neste
- * computador que ainda não foi lançado (rodada 334, TD086).
+ * A pergunta do Sair do computador com pedido guardado neste computador que
+ * ainda não foi lançado (rodada 334, TD086): sem internet, ou com o link de
+ * volta depois de um lançamento daqui que foi para a fila, até a fila subir.
+ * O ícone é o dos pedidos guardados, e não o de sem internet: com o link de
+ * volta, a nuvem cortada dizia uma coisa falsa (integração das rodadas 330 a 336).
  *
  * Por que é intuitiva (princípio nº 1): o título é a pergunta, a frase diz o que
  * acontece com os pedidos e o que fazer, e a ação mais visível é a segura,
@@ -27,7 +30,7 @@ export default function SairComPedidosNaFila({ onContinuar, onSair }) {
         aria-describedby="sair-com-fila-texto"
       >
         <div className="sair-com-fila__icone" aria-hidden="true">
-          <LuCloudOff />
+          <LuInbox />
         </div>
         <h2 id="sair-com-fila-titulo" className="sair-com-fila__titulo">{PERGUNTA_DA_FILA}</h2>
         <p id="sair-com-fila-texto" className="sair-com-fila__texto">{EXPLICACAO_DA_FILA}</p>

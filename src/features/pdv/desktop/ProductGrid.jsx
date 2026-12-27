@@ -9,7 +9,7 @@ import { LuSearch, LuX } from "react-icons/lu";
 import { filtrarPorBusca, normalizarBusca, produtoDoEnter } from "@/features/pdv/regras/buscaProduto";
 import { produtoNoCardapio, produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { porQueSaiuDaVenda, produtoAcabadoNoCombo, quemAvisou } from "@/features/cardapio/regras/acabou";
-import { motivoDoComboDeMontar } from "@/features/cardapio/regras/composicaoDoCombo";
+import { categoriasQueSumiram, motivoDoComboDeMontar } from "@/features/cardapio/regras/composicaoDoCombo";
 import { resolverOpcoes } from "@/features/cardapio/dados/gruposEscolha";
 import "./ProductGrid.css";
 
@@ -17,7 +17,7 @@ const CAT_COMBOS = "Combos";
 
 // `noCarrinho`: { [idProduto]: quantidade } do que já está no pedido, para o
 // cartão mostrar quantos foram. O toque rápido não deixava rastro na grade.
-export default function ProductGrid({ products, combos = [], gruposPorProduto = {}, onAdd, noCarrinho = {} }) {
+export default function ProductGrid({ products, combos = [], gruposPorProduto = {}, onAdd, noCarrinho = {}, cargaOpcoes }) {
   const { width } = useResponsive();
   const sz = getSizes(width);
   // Só o que está no cardápio, pela mesma regra da aba Pedido do garçom
@@ -196,7 +196,7 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
             combo={card.combo}
             produto={card.produto}
             acabado={produtoAcabadoNoCombo(card.combo, products)}
-            semOpcao={motivoDoComboDeMontar(card.combo, card.combo.grupos, (g) => resolverOpcoes(g, products).length > 0)}
+            porQue={porQueSemOpcao(card.combo, products, cargaOpcoes)}
             onSelecionar={clicarCombo}
           />
         ))}
@@ -304,19 +304,45 @@ function AvisoAcabou({ titulo, aviso }) {
 }
 
 // `acabado`: o produto do combo que a cozinha avisou que acabou. Sem ele o
-// combo não sai, então o cartão trava e diz o que falta. `semOpcao`: o combo
+// combo não sai, então o cartão trava e diz o que falta. `porQue`: o combo
 // de montar (nada fixo) que não sai (rodada 331, a mesma regra que tira o
 // combo do site), por `motivoDoComboDeMontar`. "agora": as escolhas
 // obrigatórias não têm nenhuma opção à venda; a janela abriria com "Nenhuma
 // opção disponível." e o botão travado. "cadastro" (ajuste da revisão): nem o
 // cadastro garante alguma coisa (o combo vazio de antes da 20270413, o só com
 // escolhas opcionais), e o cartão diz onde completar o combo.
+//
+// Integração das rodadas 330 a 336 (27/12/2026):
+//   • "categoria": a categoria de uma escolha obrigatória não existe mais no
+//     catálogo (renomeada). Vem antes de "agora", como no painel do delivery,
+//     e diz que é escolher a categoria de novo no combo;
+//   • com a carga das escolhas falhada (`cargaOpcoes === "erro"`), o combo
+//     chega sem grupos e a regra diria "cadastro", o que é falso. O cartão
+//     segue travado (o toque venderia o combo vazio) e diz o mesmo que a faixa
+//     de cima, sem afirmar motivo de cadastro.
+const NO_CADASTRO = "em Cadastro Produtos, aba Combos";
 const POR_QUE_SEM_OPCAO = {
-  cadastro: { titulo: "Combo incompleto", texto: "Complete este combo em Cadastro Produtos, aba Combos." },
+  cadastro: { titulo: "Combo incompleto", texto: `Complete este combo ${NO_CADASTRO}.` },
   agora: { titulo: "Sem opção agora", texto: "Nenhuma opção das escolhas está à venda." },
+  carga: { titulo: "Não carregou", texto: "Combos e opções de escolha não carregaram." },
 };
 
-function ComboCard({ combo, produto, acabado, semOpcao, onSelecionar }) {
+function porQueSemOpcao(combo, products, cargaOpcoes) {
+  const categoriaExiste = (categoria) => (products ?? []).some((p) => p?.category === categoria);
+  const motivo = motivoDoComboDeMontar(combo, combo.grupos, (g) => resolverOpcoes(g, products).length > 0, categoriaExiste);
+  if (!motivo) return null;
+  if (cargaOpcoes === "erro") return POR_QUE_SEM_OPCAO.carga;
+  if (motivo === "categoria") {
+    const sumidas = categoriasQueSumiram(combo.grupos, categoriaExiste);
+    const texto = sumidas.length === 1
+      ? `A categoria ${sumidas[0]} não existe mais. Escolha a categoria de novo no combo, ${NO_CADASTRO}.`
+      : `As categorias ${sumidas.slice(0, -1).join(", ")} e ${sumidas[sumidas.length - 1]} não existem mais. Escolha as categorias de novo no combo, ${NO_CADASTRO}.`;
+    return { titulo: "Categoria não existe mais", texto };
+  }
+  return POR_QUE_SEM_OPCAO[motivo];
+}
+
+function ComboCard({ combo, produto, acabado, porQue, onSelecionar }) {
   const [pressed, realcar] = useRealceDoToque();
 
   const handleClick = () => {
@@ -336,7 +362,6 @@ function ComboCard({ combo, produto, acabado, semOpcao, onSelecionar }) {
   // operador vê o que o cliente vai montar.
   const grupos = (combo.grupos ?? []).filter(g => g?.nome).map(g => g.nome);
   const itens = [...produtosAdd, ...subs, ...grupos];
-  const porQue = POR_QUE_SEM_OPCAO[semOpcao];
   const travado = Boolean(acabado) || Boolean(porQue);
 
   return (

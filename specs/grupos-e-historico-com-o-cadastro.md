@@ -37,8 +37,10 @@ Por que a tela é intuitiva:
 
 ## 2. Fora de escopo
 - O caminho do "Outro" (tirar o tipo da categoria) no app: a recusa volta como zero linhas, sem erro, e a tela não fica sabendo.
-  O conserto é no `CatalogoProvider`, que é de outra rodada em paralelo (333). Resíduo 1.
-- A aba Radar de Oportunidades, em Configurações, que não mostra frase nenhuma na recusa (só volta o tipo e relê o cadastro). Resíduo 2.
+  O conserto é no `CatalogoProvider`, que é de outra rodada em paralelo (333). Resíduo 1, resolvido na integração de 27/12
+  (seção 10).
+- A aba Radar de Oportunidades, em Configurações, que não mostra frase nenhuma na recusa (só volta o tipo e relê o cadastro). Resíduo 2, resolvido
+  na integração de 27/12 (seção 10).
 - Reescrever o nome e o cargo das linhas antigas do histórico: pedido explícito para não reescrever o histórico.
 - `operator_logs_arquivo` (linhas com mais de 180 dias): a aba não lê, e a migration não toca.
 - Notas de atualização, backlog, pendências, manuais e histórico do loop: integração. Aplicar a migration: o dono.
@@ -74,10 +76,14 @@ Por que a tela é intuitiva:
    - **Cadastro de Produtos, renomear a categoria:** renomear passa antes pela lista das categorias e pelos produtos, que a
      20270313 e a 20270331 já recusam. Se o cargo cair no meio: "A categoria virou "X", mas o grupo dela no Radar não foi
      atualizado. Seu acesso pode ter mudado: saia do sistema e entre de novo."
-   - **Configurações, aba Radar de Oportunidades (computador e celular):** o tipo volta ao que era, sem frase na aba, e a
-     releitura do cadastro avisa o cargo novo ("Seu cargo mudou para Caixa. Algumas telas saíram do seu menu.") ou leva o desligado ao login. Resíduo 2.
-   - **"Outro" (tirar o tipo), nas duas telas:** o banco não apaga nada e não dá erro, e a tela mostra a categoria sem tipo como
-     se tivesse gravado, até reler o catálogo (ao voltar para o app, no máximo uma vez por minuto, ou ao entrar de novo). Resíduo 1.
+   - **Configurações, aba Radar de Oportunidades (computador e celular):** o tipo volta ao que era, e a releitura do cadastro avisa o cargo novo
+     ("Seu cargo mudou para Caixa. Algumas telas saíram do seu menu.") ou leva o desligado ao login. Desde a integração de 27/12
+     (seção 10), a aba também diz "Não deu para salvar o tipo de "X". Nada foi gravado. Seu acesso pode ter mudado: saia do
+     sistema e entre de novo." Antes, sem frase na aba (resíduo 2).
+   - **"Outro" (tirar o tipo), nas duas telas:** o banco não apaga nada e não dá erro. Até a integração de 27/12, a tela mostrava
+     a categoria sem tipo como se tivesse gravado, até reler o catálogo (resíduo 1). Desde ela (seção 10), o `setCategoriaGrupo`
+     pede a linha apagada de volta, e zero linhas onde havia o tipo é recusa: o tipo volta, o cadastro é relido e a tela diz a
+     frase de cima.
 7. **Linha antiga não é reescrita.** A migration não muda o autor, o nome nem o cargo de nenhuma linha. A única escrita é tirar a
    marca `autor_conferido` de linha que já a tivesse antes dela, e só no payload que é objeto (o texto "autor_conferido" ou uma
    lista com ele não são a marca; ajuste da revisão, seção 9): nenhuma gravação legítima a mandou até aqui (nem o app, nem o
@@ -239,9 +245,10 @@ gerado da produção: regerar depois de aplicar (não muda nada nele, que não d
    volta zero linhas, sem erro, e o `setCategoriaGrupo` não confere quantas linhas apagou. A tela mostra a categoria sem tipo até
    reler o catálogo, e nada muda no banco. O conserto é pedir a linha apagada de volta e tratar zero linhas como recusa, no
    `CatalogoProvider` e em `src/features/cardapio/dados/gruposCategoria.js`; o `CatalogoProvider` é da rodada 333, em paralelo.
+   **Resolvido na integração de 27/12** (seção 10, critérios 21 e 22).
 2. **A aba Radar de Oportunidades, em Configurações, não mostra frase na recusa.** O `CategoriasGrupoTab` e a `SecaoRadar` ignoram o retorno: o tipo
    volta ao que era, e o aviso que a pessoa lê é o do cargo novo (ou o login, para o desligado). Mostrar a frase da rodada 300
-   ali é mudança de tela que não estava no pedido.
+   ali é mudança de tela que não estava no pedido. **Resolvido na integração de 27/12** (seção 10, critério 23).
 3. **Linhas antigas** (de antes da 20270511) continuam no histórico, todas apagadas e marcadas como não confirmadas, mesmo as
    verdadeiras: depois de gravada, não há como saber se o login de uma linha sem marca foi conferido. Somem quando forem para o
    arquivo, com 180 dias.
@@ -348,7 +355,42 @@ um na aba e dois menores. Cada um foi conferido no código antes do conserto.
   build: rodado sozinho duas vezes (depois do cenário 96, de que ele depende), passou inteiro na primeira e falhou o mesmo bloco
   na segunda. Ele não passa pelo histórico, pelo cadastro nem pelas tabelas do tipo da categoria.
 
-## 10. Ajuste da revisão da integração, documentos (27/12/2026)
+## 10. Ajuste da revisão da integração (27/12/2026)
+A revisão da integração das rodadas 330 a 336 mandou fechar os resíduos 1 e 2. Conferidos no código antes de mexer: o
+`setCategoriaGrupo` com `grupoId` nulo chamava `removerGrupoDaCategoria`, que fazia `delete().eq("category", ...)` sem pedir a
+linha de volta, e só olhava o `error`; o `CategoriasGrupoTab` e a `SecaoRadar` faziam `await setCategoriaGrupo(...)` e ignoravam o
+retorno. Nenhum discordado.
+
+- **O "Outro" (o "Sem tipo" da aba Radar de Oportunidades).** `removerGrupoDaCategoria` passa a pedir a linha apagada de volta
+  (`.select("category")`; a tabela não tem `id`, a chave é a loja e a categoria). No `setCategoriaGrupo`, com o tipo na tela
+  (`anterior` tem a categoria) e zero linhas apagadas, é recusa, como no `removeProduct`: o tipo volta, o registro de
+  inconsistência é gravado ("write afetou 0 linhas") e o erro `no_rows_deleted` passa por `conferirSeRecusada`, que relê o
+  cadastro e põe a frase "Nada foi gravado. Seu acesso pode ter mudado: saia do sistema e entre de novo.". A categoria que já
+  estava sem tipo não tinha o que apagar, e zero linhas nela não é recusa. O tipo já tirado em outro aparelho, com a tela de
+  antes, também volta zero linhas e recebe a mesma frase, como o produto já excluído no `removeProduct`.
+- **A aba Radar de Oportunidades, no computador e no celular**, mostra a recusa: "Não deu para salvar o tipo de "Pratos". Nada foi gravado. Seu
+  acesso pode ter mudado: saia do sistema e entre de novo." (a frase do Cadastro de Produtos), ou "... Tente de novo." na falha
+  que não é recusa. A frase fica em cima da lista, em `role="alert"`, e sai na escolha seguinte. No computador, com o estilo do
+  erro da aba Unidades de medida (`.categorias-grupo-tab__erro`, no `ConfiguracoesView.css`); no celular, com o `mod-erro` dos
+  módulos, junto da lista (`.cfg-radar__erro`).
+
+### Critérios novos
+21. O "Outro" recusado pela regra (zero linhas onde havia o tipo) volta com o código `no_rows_deleted` e a frase de quem teve o
+    acesso mudado, relê o cadastro e deixa o tipo na tela. Prova: `AppContext.acessoMudado.test.jsx`, "o Outro recusado (zero
+    linhas apagadas onde havia uma) ..." (visto falhando antes: `Cannot read properties of null (reading 'code')`, o erro
+    voltava nulo).
+22. O "Outro" que apagou a linha sai sem erro e tira o tipo; o da categoria sem tipo não é recusa; e a camada de dados pede a
+    linha apagada de volta pela categoria. Prova: `AppContext.acessoMudado.test.jsx`, "o Outro que apagou a linha sai sem erro,
+    ..." (passa antes e depois: é o controle) e `src/features/cardapio/dados/gruposCategoria.test.js`, "apaga só a categoria
+    pedida e pede a linha de volta, ..." (visto falhando com o `delete().eq()` de antes: sem o `select`).
+23. A aba Radar de Oportunidades do computador e a do celular mostram a frase da recusa com o nome da categoria, e a falha comum pede para tentar
+    de novo, sem o texto técnico. Prova: `CategoriasGrupoTab.test.jsx` (2 testes) e `SecaoRadar.test.jsx` ("o Sem tipo recusado
+    ..."), vistos falhando antes com `Unable to find an accessible element with the role "alert"`; o "gravou: nenhuma frase de
+    erro" passa antes e depois.
+
+Sem migration, sem cenário, sem banco: a regra do banco não mudou, só o app passou a ler a resposta dela.
+
+## 11. Ajuste da revisão da integração, documentos (27/12/2026)
 Pontos da revisão final da integração das rodadas 330 a 336 que tocam esta rodada, conferidos no código antes de mexer. Só
 documentos e um comentário de código. Os trechos das frases do combo e os resíduos 4, 6 e 7 da seção 8 são do ajuste do
 código, em paralelo, e não foram tocados.
@@ -370,11 +412,11 @@ código, em paralelo, e não foram tocados.
   `autorDoRegistro.test.js` fala do caso do teste (o login forjado pelo aparelho) e está certo.
 
 ### Critérios do ajuste da revisão da integração
-21. **Os textos chamam as telas pelo nome que está na tela.** Prova: este spec, o `PDV.md` e o `ESTOQUE.md` só com "Radar
+24. **Os textos chamam as telas pelo nome que está na tela.** Prova: este spec, o `PDV.md` e o `ESTOQUE.md` só com "Radar
     de Oportunidades" para a aba de Configurações, "menu Relatório" para o Histórico de ações, e nenhum "Logs" como nome
     de aba; os rótulos em `apoio.jsx`, `useSidebar.js` e `RelatorioView.jsx`. Visto antes: as três conferências de texto
     em "NAO".
-22. **A linha sem marca é explicada pelo que vale: ela não tem a prova de quem fez a ação, e por isso aparece como não
+25. **A linha sem marca é explicada pelo que vale: ela não tem a prova de quem fez a ação, e por isso aparece como não
     confirmada.** Prova: seção 3, item 8.3, o `RELATORIOS.md` (caso 3 da regra do autor) e o comentário do caso 3 de
     `autorDoRegistro.js`; `autorDoRegistro.test.js` e `AbaLogs.autor.test.jsx` continuam verdes (a regra não mudou). Visto
     antes: a frase "nunca conferiu o login" nos três.

@@ -113,10 +113,31 @@ export function comboDeMontarSemOpcao(combo, grupos, temOpcaoAgora) {
 }
 
 /**
+ * As categorias das escolhas obrigatórias que não existem mais no canal
+ * (renomeadas, por exemplo), sem repetir, na ordem das escolhas. Só a escolha
+ * que garante pelo cadastro (`grupoGaranteEscolha`) e é pela categoria conta.
+ *
+ * @param {Array<object>} grupos - no formato do app
+ * @param {(categoria: string) => boolean} categoriaExiste - quem chama diz o que é existir no canal dele
+ * @returns {string[]}
+ */
+export function categoriasQueSumiram(grupos, categoriaExiste) {
+  const lista = Array.isArray(grupos) ? grupos : [];
+  return [...new Set(lista
+    .filter((g) => g?.origem === "categoria" && grupoGaranteEscolha(g) && !categoriaExiste(g.categoria))
+    .map((g) => g.categoria))];
+}
+
+/**
  * Por que o combo de montar não sai (ajuste da revisão da rodada 331):
  * - "cadastro": nem o cadastro garante alguma coisa ao cliente (o combo vazio
  *   gravado antes da 20270413, o só com escolhas opcionais, a escolha
  *   obrigatória sem opção nenhuma). Só quem edita o combo resolve;
+ * - "categoria": o cadastro garante, nada está à venda agora, e a categoria de
+ *   uma escolha obrigatória não existe mais no canal (renomeada). Ela não volta
+ *   sozinha, então vem antes de "agora", como no painel do delivery: é escolher
+ *   a categoria de novo no combo (integração das rodadas 330 a 336). Só com
+ *   `categoriaExiste`; sem ele, fica "agora", como antes;
  * - "agora": o cadastro garante, mas nenhuma opção das escolhas obrigatórias
  *   está à venda agora;
  * - null: o combo sai (ou tem algo fixo e fica fora desta regra).
@@ -126,12 +147,14 @@ export function comboDeMontarSemOpcao(combo, grupos, temOpcaoAgora) {
  * @param {object|null} combo
  * @param {Array<object>} grupos
  * @param {(grupo: object) => boolean} temOpcaoAgora
- * @returns {"cadastro"|"agora"|null}
+ * @param {(categoria: string) => boolean} [categoriaExiste]
+ * @returns {"cadastro"|"categoria"|"agora"|null}
  */
-export function motivoDoComboDeMontar(combo, grupos, temOpcaoAgora) {
+export function motivoDoComboDeMontar(combo, grupos, temOpcaoAgora, categoriaExiste) {
   if (comboDeMontarSemOpcao(combo, grupos, grupoGaranteEscolha)) return "cadastro";
-  if (comboDeMontarSemOpcao(combo, grupos, temOpcaoAgora)) return "agora";
-  return null;
+  if (!comboDeMontarSemOpcao(combo, grupos, temOpcaoAgora)) return null;
+  if (categoriaExiste && categoriasQueSumiram(grupos, categoriaExiste).length > 0) return "categoria";
+  return "agora";
 }
 
 function contar(qtd, singular, plural) {

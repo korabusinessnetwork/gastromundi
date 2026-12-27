@@ -421,7 +421,14 @@ Resíduo da rodada 293 (TD086). Spec: `specs/sair-espera-o-lancamento.md`.
   tocada de novo, que antes apagava o carrinho calada, também pergunta. No "Relatório" com cadeado, "Lançar e
   sair" e "Sair sem lançar" abrem a janela da senha. Com o caixa fechado no meio, a pergunta fecha e a troca de
   tela desiste.
-- **Sem internet, o Sair com pedido guardado neste computador pergunta antes.** "Sair com pedidos guardados?",
+- **O "Ver pedido" do aviso de pedido novo do delivery troca de tela como o menu** (integração das rodadas 330
+  a 336, resíduo do spec). Com item não lançado na Frente de Caixa, faz a mesma pergunta ("Sair sem lançar"
+  abre o quadro de pedidos, "Continuar no pedido" fica com o item); com um lançamento correndo, pede para
+  esperar; com o carrinho vazio, abre o quadro de pedidos direto. Antes, o carrinho sumia sem pergunta. O
+  aviso fica por fora do layout do computador, que registra nele a guarda do menu; no Palm, o aviso continua
+  abrindo o pedido dentro do celular.
+- **Com pedido guardado neste computador, o Sair pergunta antes.** Vale sem internet e, com o link de volta,
+  depois de um lançamento daqui que foi para a fila, até a fila subir. "Sair com pedidos guardados?",
   com "Há pedidos guardados neste computador que ainda não foram lançados. Eles são enviados assim que a
   internet responder, com alguém no sistema neste computador. Continue no sistema até lá." A frase não afirma
   que está sem internet, porque a pergunta também aparece com o link de volta, antes de a fila subir. A ação mais
@@ -435,7 +442,8 @@ Resíduo da rodada 293 (TD086). Spec: `specs/sair-espera-o-lancamento.md`.
   internet); essa marca só cai quando não há mais pedido guardado por enviar. Um lançamento seguinte gravado no
   banco não a derruba: ele não faz a fila subir, o pedido de antes continua neste computador até a próxima
   passada do reenvio (a de cada minuto, com o link de volta), e depois de sair nada mais sobe até alguém entrar.
-  Com internet, a fila já está sendo enviada e o Sair sai como antes. A nota fiscal guardada sem internet não
+  Com internet, sem o computador ter aberto sem alcançar o banco e sem lançamento daqui que tenha ido para a fila,
+  o Sair sai sem perguntar: o que estava guardado de antes já está sendo enviado. A nota fiscal guardada sem internet não
   segura o Sair: ela só é transmitida quando alguém entrar de novo neste computador (resíduo do spec). A pergunta vale também depois do "Sair sem lançar" e do "Lançar e sair" da pergunta dos itens, como a
   pergunta da espera no celular depois do "Sair sem lançar".
 - **O celular continua com as guardas dele** (rodadas 281 e 293): no meio de um envio o Sair pede para
@@ -576,13 +584,22 @@ disponibilidade de agora no lugar do cadastro (`comboDeMontarSemOpcao`, em
   cadastro garante, mas nada está à venda agora: "Sem opção agora" e "Nenhuma
   opção das escolhas está à venda." Antes o toque abria a janela com "Nenhuma
   opção disponível." e o botão travado. As opções contam como na janela de
-  escolhas (`resolverOpcoes`).
+  escolhas (`resolverOpcoes`). A categoria de uma escolha obrigatória que não
+  existe mais no catálogo (renomeada) vem antes do "Sem opção agora", porque não
+  volta sozinha (integração das rodadas 330 a 336, a regra do painel do
+  delivery): "Categoria não existe mais" e "A categoria Sobremesas não existe
+  mais. Escolha a categoria de novo no combo, em Cadastro Produtos, aba Combos."
+  Existir é ter algum produto com ela no catálogo, ligado ou não; a categoria só
+  com produtos desligados ou que acabaram continua "Sem opção agora".
 - **No pedido da mesa** (QR na mesa), lançado pela Frente de Caixa, o combo que
   a grade trava fica de fora, com a frase, como o produto que acabou: "Monte seu
   lanche está incompleto. Complete este combo em Cadastro Produtos, aba Combos."
   ou "Monte seu lanche está sem opção agora: nenhuma opção das escolhas está à
   venda." Antes, o combo vazio ia para o carrinho pelo preço cheio, e o só com
-  escolha opcional abria a janela, que deixava confirmar sem nada.
+  escolha opcional abria a janela, que deixava confirmar sem nada. A categoria
+  que não existe mais vem antes, como na grade: "Monte a sobremesa está sem
+  opção: a categoria Sobremesas, da escolha obrigatória, não existe mais.
+  Escolha a categoria de novo no combo, em Cadastro Produtos, aba Combos."
 - **No site**, o combo sai da vitrine, e a sacola aberta antes recebe a recusa
   pelo nome ("Monte seu lanche acabou, tire da sacola para continuar."). A aba
   Cardápio do Delivery diz o porquê (veja DELIVERY.md).

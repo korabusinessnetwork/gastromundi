@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   comoChamado, comandaDoPedido, pedidosNasComandas, pedidosNoCarrinho, semOPedido, montarItensDoPedido, itemEscolhido,
   comandasParaOPedido, porQueNaoPego, recusaDoPedido, numeroSugerido,
@@ -65,6 +65,22 @@ describe("os itens no carrinho", () => {
     expect([porEscolher, fora]).toEqual([[], []]);
   });
 
+  // Integração das rodadas 330 a 336 (27/12/2026, resíduo da rodada 331): a chave era
+  // Date.now() + Math.random(), e a parte sorteada se perdia na soma com o número de 13
+  // dígitos (passo de 0,000244): duas linhas montadas no mesmo milissegundo saíam com a
+  // mesma chave mais ou menos uma vez em quatro mil. Aqui, o sorteio que empata.
+  describe("a chave de cada linha", () => {
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it("é uma para cada linha, mesmo no mesmo milissegundo e com o sorteio que a soma de antes empatava", () => {
+      vi.spyOn(Date, "now").mockReturnValue(1766800000000);
+      vi.spyOn(Math, "random").mockReturnValueOnce(0.5).mockReturnValueOnce(0.50001);
+      const { prontos } = montarItensDoPedido({ id: "p1", itens: [doCardapio(), doCardapio({ qtd: 1 })] }, catalogo());
+      expect(prontos).toHaveLength(2);
+      expect(prontos[0]._key).not.toBe(prontos[1]._key);
+    });
+  });
+
   it("o produto que na grade pede escolha espera a escolha, com a quantidade e a observação", () => {
     const { prontos, porEscolher } = montarItensDoPedido({ id: "p1", itens: [doCardapio({ produto_id: 2, nome: "Refri", obs: "com limão" })] }, catalogo({ gruposPorProduto: { 2: [GRUPO] } }));
     expect(prontos).toEqual([]);
@@ -115,6 +131,28 @@ describe("os itens no carrinho", () => {
       { nome: "Monte o seu", qtd: 1, motivo: "Monte o seu está incompleto. Complete este combo em Cadastro Produtos, aba Combos." },
       { nome: "Lanche livre", qtd: 1, motivo: "Lanche livre está incompleto. Complete este combo em Cadastro Produtos, aba Combos." },
       { nome: "Monte seu chope", qtd: 1, motivo: "Monte seu chope está sem opção agora: nenhuma opção das escolhas está à venda." },
+    ]);
+  });
+
+  // Integração das rodadas 330 a 336 (27/12/2026): a categoria que não existe
+  // mais (renomeada) caía em "sem opção agora", como se algo estivesse pausado
+  // hoje. Como na grade e no painel do delivery, ela vem antes e diz o que fazer.
+  it("o combo de montar com a categoria que não existe mais fica de fora, dizendo para escolher a categoria de novo", () => {
+    const semNadaFixo = { item_principal_id: null, preco_total: 30, combo_produtos: [], combo_subprodutos: [] };
+    const sumiu = { ...GRUPO, id: "g2", origem: "categoria", categoria: "Sobremesas" };
+    const soACategoria = { ...semNadaFixo, id: "k6", nome: "Monte a sobremesa", grupos: [sumiu] };
+    const comOutra = { ...semNadaFixo, id: "k7", nome: "Monte o jantar", grupos: [{ ...GRUPO, itens: [{ produtoId: 1, preco: 0, ativo: false }] }, sumiu] };
+    const daCategoria = { ...semNadaFixo, id: "k8", nome: "Monte a bebida", grupos: [{ ...sumiu, categoria: "Bebidas" }] };
+    const pedido = { id: "p1", itens: ["k6", "k7", "k8"].map((combo_id) => doCardapio({ produto_id: null, combo_id, nome: combo_id, qtd: 1 })) };
+    const desligados = [{ ...CHOPE, active: false }, { ...REFRI, active: false }, PICANHA];
+    const { prontos, porEscolher, fora } = montarItensDoPedido(pedido, catalogo({ products: desligados, combos: [soACategoria, comOutra, daCategoria] }));
+    expect([prontos, porEscolher]).toEqual([[], []]);
+    const escolhaDeNovo = "Escolha a categoria de novo no combo, em Cadastro Produtos, aba Combos.";
+    expect(fora).toEqual([
+      { nome: "k6", qtd: 1, motivo: `Monte a sobremesa está sem opção: a categoria Sobremesas, da escolha obrigatória, não existe mais. ${escolhaDeNovo}` },
+      { nome: "k7", qtd: 1, motivo: `Monte o jantar está sem opção: a categoria Sobremesas, da escolha obrigatória, não existe mais. ${escolhaDeNovo}` },
+      // A categoria que existe, com tudo desligado, continua sem opção agora.
+      { nome: "k8", qtd: 1, motivo: "Monte a bebida está sem opção agora: nenhuma opção das escolhas está à venda." },
     ]);
   });
 

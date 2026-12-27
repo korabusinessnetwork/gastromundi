@@ -1,5 +1,5 @@
 import { Outlet } from "react-router-dom";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSessao, useConfig, useCaixa, useOffline } from "@/context/AppContext";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { useResponsive } from "@/utils/hooks";
@@ -17,6 +17,7 @@ import { movimentosDaSessao, dinheiroDisponivel, totalRetiradoSemSenha, ROTULO_T
 import { useGuardaDeEnvio } from "@/features/sessao/hooks/useGuardaDeEnvio";
 import { ESPERE_PARA_SAIR, ESPERE_PARA_TROCAR_DE_TELA, filaSeguraASaida, pedidosPorEnviar } from "@/features/sessao/regras/guardaDeEnvio";
 import SairComPedidosNaFila from "@/features/sessao/desktop/SairComPedidosNaFila";
+import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { marcaDoCabecalho } from "@/lib/tema";
 import { lerBrandingCache } from "@/lib/brandingCache";
@@ -106,8 +107,10 @@ export default function DesktopLayout() {
   const { comecarEnvio, envioEmCurso, marcarQuemQuisSair, pedidosAgora } = useGuardaDeEnvio({
     contarPorEnviar, pendenciasOffline, pendenciasDaSessao,
   });
-  // Sem internet, com pedido guardado neste computador, o Sair pergunta antes: a
-  // fila só sobe com alguém no sistema (rodada 281). Decidido na hora do toque,
+  // Com pedido guardado neste computador, o Sair pergunta antes: sem internet, ou
+  // com o link de volta depois de um lançamento daqui que foi para a fila, até a
+  // fila subir (filaSeguraASaida). A fila só sobe com alguém no sistema (rodada
+  // 281). Decidido na hora do toque,
   // com a fila e a rede de agora, porque a saída que a Frente de Caixa guarda é
   // chamada depois de um lançamento.
   const [perguntaDaFila, setPerguntaDaFila] = useState(false);
@@ -154,6 +157,17 @@ export default function DesktopLayout() {
     if (esperarOEnvio(ESPERE_PARA_TROCAR_DE_TELA)) return true;
     return Boolean(guardaDeSaida.current?.(ir, { trocaDeTela: true }));
   };
+  // O "Ver pedido" do aviso do delivery também troca de tela, por fora do menu
+  // (integração das rodadas 330 a 336, resíduo da rodada 334). O provedor do
+  // delivery envolve este layout, então a guarda vai até ele: uma função só, que
+  // chama a guarda deste desenho.
+  const trocaDeTelaAgora = useRef(antesDeTrocarDeTela);
+  trocaDeTelaAgora.current = antesDeTrocarDeTela;
+  const registrarAntesDeTrocarDeTela = useCentralPedidosDelivery()?.registrarAntesDeTrocarDeTela;
+  useEffect(() => {
+    if (!registrarAntesDeTrocarDeTela) return undefined;
+    return registrarAntesDeTrocarDeTela((ir) => trocaDeTelaAgora.current(ir));
+  }, [registrarAntesDeTrocarDeTela]);
 
   const isMob = width < 768;
   const [sidebarRecolhida, setSidebarRecolhida] = useState(false);

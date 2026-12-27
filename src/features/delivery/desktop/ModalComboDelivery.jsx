@@ -8,7 +8,7 @@ import { camposComboDelivery, DESCRICAO_MAX } from "@/features/delivery/regras/c
 import { srcDaFoto } from "@/features/delivery/regras/fotoDoDelivery";
 
 // Como o combo aparece no cardápio online: foto e descrição. Nome, preço e
-// o que vem nele são do Cadastro de Combos, e a janela diz isso logo em
+// o que vem nele são de Cadastro Produtos, aba Combos, e a janela diz isso logo em
 // cima, para ninguém procurar aqui o campo de preço.
 //
 // A foto vai para a mesma pasta do estabelecimento que as fotos de produto,
@@ -81,8 +81,8 @@ export default function ModalComboDelivery({ combo, tenant, onFechar, onSalvo })
         </div>
 
         <div className="delivery-view__aviso delivery-view__aviso--info">
-          Nome, preço e o que vem no combo são do Cadastro de Combos. Aqui você ajusta
-          como ele aparece no site.
+          Nome, preço e o que vem no combo mudam em Cadastro Produtos, aba Combos. Aqui
+          você ajusta como ele aparece no site.
         </div>
 
         <div className="delivery-view__campo">

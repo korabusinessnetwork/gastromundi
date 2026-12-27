@@ -482,11 +482,22 @@ export function CatalogoProvider({ children }) {
     const anterior = categoriaGrupos;
     if (grupoId == null || grupoId === "") {
       setCategoriaGruposLocal(prev => prev.filter(r => r.category !== cat));
-      const { error } = await removerGrupoDaCategoria(cat);
+      const { data, error } = await removerGrupoDaCategoria(cat);
       if (error) {
         reportarFalha(error, { acao: "setCategoriaGrupo", tabela: "categoria_grupo", operacao: "delete", category: cat });
         setCategoriaGruposLocal(anterior);
         return { error: conferirSeRecusada(error) };
+      }
+      // Integração das rodadas 330 a 336 (resíduo 1 da rodada 332): a regra que
+      // recusa um DELETE só esconde a linha, e o banco volta zero linhas, sem
+      // erro. Com o tipo na tela e nada apagado, é recusa (como no removeProduct):
+      // o tipo volta e a tela diz a frase de quem teve o acesso mudado. A categoria
+      // que já estava sem tipo não tinha o que apagar.
+      const tinhaTipo = anterior.some(r => r.category === cat);
+      if (tinhaTipo && (!Array.isArray(data) || data.length === 0)) {
+        reportarInconsistencia("write afetou 0 linhas", { acao: "setCategoriaGrupo", tabela: "categoria_grupo", operacao: "delete", category: cat });
+        setCategoriaGruposLocal(anterior);
+        return { error: conferirSeRecusada({ code: "no_rows_deleted", message: "Nenhuma linha removida, sem permissão ou tipo já tirado." }) };
       }
       return { error: null };
     }

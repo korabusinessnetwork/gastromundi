@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { matchPath, useLocation, useNavigate } from "react-router-dom";
 import { useSessao } from "@/context/AppContext";
 import { acessoAoDelivery } from "@/features/delivery/regras/acessoAoDelivery";
@@ -55,12 +55,29 @@ function ehDaTelaDoDelivery(caminho) {
  * A árvore de baixo nunca é remontada quando o acesso muda (a carga do
  * estabelecimento chega depois do primeiro desenho), porque o provedor está
  * sempre lá, e ela, no mesmo lugar; só o valor dele muda.
+ *
+ * O "Ver pedido" do aviso troca de tela, e passa pela mesma guarda do menu
+ * (integração das rodadas 330 a 336, resíduo da rodada 334): com item no
+ * carrinho da Frente de Caixa, a pergunta do Voltar; com um lançamento correndo,
+ * o pedido de esperar. O provedor fica por fora do layout do computador (na rota
+ * /app ele o envolve), então o layout registra aqui o `antesDeTrocarDeTela` dele
+ * (`registrarAntesDeTrocarDeTela`), e o aviso o consulta antes de navegar. Sem
+ * guarda registrada (o Palm, ou o layout ainda não montado), navega direto.
  */
 export default function ProvedorPedidosDelivery({ children }) {
   const { currentUser, moduloHabilitado } = useSessao();
   const navigate = useNavigate();
   const location = useLocation();
   const ativo = acessoAoDelivery(currentUser, moduloHabilitado).verPedidos;
+
+  // A guarda da troca de tela do layout do computador: devolve true quando ficou
+  // com a troca (perguntou ou pediu para esperar), e então chama `ir` ela mesma
+  // se a pessoa escolher sair.
+  const antesDeTrocarDeTela = useRef(null);
+  const registrarAntesDeTrocarDeTela = useCallback((guarda) => {
+    antesDeTrocarDeTela.current = guarda;
+    return () => { if (antesDeTrocarDeTela.current === guarda) antesDeTrocarDeTela.current = null; };
+  }, []);
 
   const caminho = location.pathname;
   const aoAbrirPedido = useCallback(() => {
@@ -69,13 +86,20 @@ export default function ProvedorPedidosDelivery({ children }) {
     // para /app tirava a pessoa do Palm e a deixava no layout do computador,
     // sem caminho de volta.
     if (ehDoPalm(caminho)) return;
-    if (caminho !== ROTA_DELIVERY) navigate(ROTA_DELIVERY);
+    if (caminho === ROTA_DELIVERY) return;
+    const ir = () => navigate(ROTA_DELIVERY);
+    if (antesDeTrocarDeTela.current?.(ir)) return;
+    ir();
   }, [caminho, navigate]);
 
   const central = useMontarCentralPedidosDelivery({ ativo, aoAbrirPedido, naTelaDoDelivery: ehDaTelaDoDelivery(caminho) });
+  const valor = useMemo(
+    () => (ativo ? { ...central, registrarAntesDeTrocarDeTela } : null),
+    [ativo, central, registrarAntesDeTrocarDeTela],
+  );
 
   return (
-    <CentralPedidosDelivery.Provider value={ativo ? central : null}>
+    <CentralPedidosDelivery.Provider value={valor}>
       {ativo && <FaixaDosAgendados quantos={central.agendadosNaFaixa} onAbrir={central.reabrirAgendados} />}
       {children}
       {ativo && <AvisoPedidosDelivery central={central} />}

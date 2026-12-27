@@ -5,7 +5,7 @@
 // (produto_delivery): os três campos do site moram em `combos`
 // (migration 20270204), e a RLS de combos já é a regra certa para eles,
 // cada estabelecimento só o seu, e só gerente e administrador gravam.
-// Nome, preço e composição continuam sendo do Cadastro de Combos.
+// Nome, preço e composição continuam sendo de Cadastro Produtos, aba Combos.
 // ──────────────────────────────────────────────────────────────────
 import { supabase } from "@/lib/supabase";
 import { camposComboDelivery } from "../regras/comboDelivery";

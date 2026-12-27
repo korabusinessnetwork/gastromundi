@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { useCatalogo } from "@/context/AppContext";
+import { fraseDaRecusa } from "@/features/cardapio/regras/recusaDeAcesso";
 
 // ── Aba Grupos de Categoria (C3) ──────────────────────────────────
 // Mapeia cada categoria de produto (texto livre) a um grupo (comida/bebida/
@@ -9,6 +10,9 @@ import { useCatalogo } from "@/context/AppContext";
 export default function CategoriasGrupoTab({ sz }) {
   const { products, gruposCategoria, categoriaGrupos, setCategoriaGrupo } = useCatalogo();
   const [salvandoCat, setSalvandoCat] = useState(null);
+  // A recusa dizia nada: o tipo voltava ao que era, e a pessoa não sabia que
+  // nada foi gravado (integração das rodadas 330 a 336, resíduo 2 da rodada 332).
+  const [erro, setErro] = useState(null);
 
   // categorias existentes nos produtos (texto livre), únicas e ordenadas
   const categorias = useMemo(
@@ -23,7 +27,9 @@ export default function CategoriasGrupoTab({ sz }) {
 
   const handleChange = async (category, grupoId) => {
     setSalvandoCat(category);
-    await setCategoriaGrupo(category, grupoId === "" ? null : Number(grupoId));
+    setErro(null);
+    const r = await setCategoriaGrupo(category, grupoId === "" ? null : Number(grupoId));
+    if (r?.error) setErro(`Não deu para salvar o tipo de "${category}". ${fraseDaRecusa(r.error) ?? "Tente de novo."}`);
     setSalvandoCat(null);
   };
 
@@ -39,6 +45,8 @@ export default function CategoriasGrupoTab({ sz }) {
           ignorada pelo radar.
         </div>
       </div>
+
+      {erro && <div className="categorias-grupo-tab__erro" role="alert">{erro}</div>}
 
       {categorias.length === 0 ? (
         <div className="categorias-grupo-tab__vazio">
