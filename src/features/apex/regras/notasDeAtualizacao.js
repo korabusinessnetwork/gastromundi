@@ -20,6 +20,30 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-27",
+    titulo: "Campo de dinheiro com vírgula em qualquer navegador, combo sem opção fora do site, estoque que não trava com a nota fiscal e o Sair que espera o lançamento",
+    itens: [
+      { tipo: "corrigido", texto: "Os campos de dinheiro aceitam vírgula e ponto em qualquer computador, mesmo com o navegador em inglês. Centavos a mais do que o campo guarda, ou um valor grande demais, são avisados junto do campo antes de gravar." },
+      { tipo: "corrigido", texto: "Combo: o item com preço R$ 0 fica a R$ 0. Deixar o preço do item vazio usa o preço do cadastro do produto." },
+      { tipo: "melhoria", texto: "A taxa de serviço, o desconto e o acréscimo em porcentagem aceitam vírgula, como 12,5%. No desconto e no acréscimo do fechamento cabem até quatro casas, como 33,333%." },
+      { tipo: "melhoria", texto: "No balcão, o botão Finalizar comanda não mostra o total, que já aparece no pedido, e não muda mais de tamanho." },
+      { tipo: "corrigido", texto: "O combo de montar que ficou sem nenhuma opção para escolher sai do cardápio online. Na Frente de Caixa ele aparece travado, com o motivo: combo incompleto no cadastro, sem opção agora ou categoria que não existe mais." },
+      { tipo: "corrigido", texto: "No pedido feito pela mesa, o combo de montar travado fica de fora ao lançar na Frente de Caixa, com o motivo. A página da mesa ainda mostra esse combo." },
+      { tipo: "melhoria", texto: "Delivery, aba Cardápio: o combo de montar fora do site diz, para cada opção, por que ela não está à venda e o que fazer: religar no combo, habilitar o produto, tocar em Voltou na cozinha ou ligar a chave nesta aba. As telas do Delivery apontam Cadastro Produtos, aba Combos, no lugar de Cadastro de Combos." },
+      { tipo: "corrigido", texto: "Os produtos de um combo sem produto principal agora saem do estoque na venda, no caixa e no delivery." },
+      { tipo: "corrigido", texto: "Quem deixou de ser gerente ou administrador não muda mais o tipo da categoria nem as opções de escolha. A aba Radar de Oportunidades avisa quando o tipo não foi gravado." },
+      { tipo: "melhoria", texto: "O Histórico de ações mostra o nome e o cargo do cadastro de quem fez a ação. A linha que o sistema não consegue confirmar aparece apagada, como não confirmada. Todo o histórico de antes desta atualização aparece assim, porque ninguém o conferiu na hora; as linhas novas saem confirmadas depois que o banco for atualizado." },
+      { tipo: "corrigido", texto: "Lançar uma nota fiscal ou importar a planilha de estoque enquanto uma venda é cancelada não derruba mais nenhuma das duas." },
+      { tipo: "corrigido", texto: "No computador, o Sair e as outras telas do menu esperam o pedido que está sendo lançado terminar. Com pedido guardado neste computador, o Sair pergunta antes. O Ver pedido do aviso do delivery também pergunta antes de deixar itens não lançados." },
+      { tipo: "corrigido", texto: "Procurar a comanda pelo número, no caixa e no celular, não acha mais o pedido do delivery de mesmo nome." },
+      { tipo: "melhoria", texto: "O login delivery fica reservado para os pedidos do cardápio online: ninguém cria nem troca um usuário para ele, e a comanda desses pedidos só muda pelo sistema." },
+      { tipo: "corrigido", texto: "O produto novo cadastrado numa escolha do combo ou na janela de produto do Delivery, quando a internet cai na hora, é achado certo depois, mesmo que outro aparelho cadastre um igual ao mesmo tempo." },
+      { tipo: "novo", texto: "Para receber estas correções, toque em Atualizar no aviso de versão nova, em cada computador e celular. Algumas delas passam a valer por inteiro quando o banco for atualizado, nos próximos dias: o combo sem opção e o estoque dos produtos do combo no delivery, o tipo da categoria, o histórico, o estoque, o login delivery e o produto achado depois da queda da internet." },
+      { tipo: "interno", texto: "A entrada no estoque por fora da tela, sem a senha da gerência, deixou de ser possível. Pela tela de Estoque nada muda." },
+      { tipo: "interno", texto: "Saiu o aviso só dos pedidos agendados, que não aparecia mais desde que todos os cargos que começam o pedido recebem o aviso de pedido do delivery." },
+    ],
+  },
+  {
     data: "2026-12-26",
     titulo: "O cliente pede pela mesa, Pix na conta impressa, preço de venda sugerido e dias em que a loja não abre",
     itens: [

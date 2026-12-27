@@ -198,7 +198,9 @@ combo sem principal (mesma causa; o delivery já baixava). O cancelamento contin
   cartão dizia "Combo incompleto" nesse caso, porque a grade não sabia que a carga falhou; desde a integração
   de 27/12 a grade recebe a carga, e o cartão segue travado com "Não carregou" e "Combos e opções de escolha
   não carregaram.", a frase da faixa, sem afirmar motivo de cadastro (seção 12). Nada errado é vendido, e o
-  "Tentar de novo" resolve. O celular não vende combo.
+  "Tentar de novo" resolve: enquanto a nova tentativa não volta, a carga fica em "carregando", a faixa some, e o
+  cartão segue travado com "Carregando" e "As opções de escolha estão carregando.", também sem "Combo
+  incompleto" (revisão final da integração). O celular não vende combo.
 - **A vitrine manda no painel.** Com a vitrine lida, "na vitrine" é no ar; fora dela, o motivo vem do
   cadastro de agora. Com o banco antigo, o combo de montar sem opção continua na vitrine, e o painel o
   mostra no ar, como a vitrine.
@@ -230,7 +232,7 @@ Qualquer ordem é segura; recomendado o app primeiro e a migration depois.
    20270306 e a 20270307; a do fim confere o texto das duas funções, a conta pura nos casos do app, o
    fail-closed e as permissões.
 4. **Para voltar atrás**, só com o ok do dono, no SQL Editor, num arquivo só (ajuste da revisão da integração,
-   seção 12):
+   seção 13, critério 29):
    - copiar e rodar só a seção 2 da `20270307_combo_no_delivery.sql`: o `CREATE OR REPLACE FUNCTION
      public.combo_indisponivel(...)`, o `COMMENT ON FUNCTION` e o `REVOKE EXECUTE ... FROM PUBLIC, anon,
      authenticated` logo depois dele;
@@ -431,8 +433,10 @@ um foi conferido no código antes de mexer; nenhum discordado.
    `comboDelivery.js`) também.
 2. **O cartão do combo com a carga das escolhas falhada.** O `AreaPedido` passa o `cargaOpcoes` à grade. Com
    a carga em erro e o combo de montar travado por qualquer motivo, o cartão diz "Não carregou" e "Combos e
-   opções de escolha não carregaram.", a frase da faixa, e segue travado: o toque venderia o combo vazio. O
-   combo com algo fixo não muda (a faixa avisa).
+   opções de escolha não carregaram.", a frase da faixa, e segue travado: o toque venderia o combo vazio. Com
+   o "Tentar de novo", a carga fica em "carregando" com os combos da carga falhada, e o cartão diz "Carregando"
+   e "As opções de escolha estão carregando.", ainda travado (revisão final da integração). O combo com algo
+   fixo não muda (a faixa avisa).
 3. **A categoria que não existe mais, no PDV e no pedido da mesa.** `motivoDoComboDeMontar` ganhou o quarto
    argumento `categoriaExiste` e devolve "categoria" quando o motivo seria "agora" e alguma escolha
    obrigatória pela categoria aponta uma categoria que não existe no canal; `categoriasQueSumiram` diz quais.
@@ -471,7 +475,9 @@ um foi conferido no código antes de mexer; nenhum discordado.
     `ProductGrid.test.jsx`, "as escolhas não carregaram: trava sem culpar o cadastro, com a frase da faixa"
     (visto falhando antes: `Received: ... Combo incompletoComplete este combo em Cadastro Produtos, aba
     Combos.`), e `AreaPedido.test.jsx`, "a grade sabe da carga das escolhas, ..." (visto falhando antes:
-    `expected undefined to be 'erro'`).
+    `expected undefined to be 'erro'`). Na nova tentativa, com a carga em "carregando", o cartão diz "Carregando"
+    e "As opções de escolha estão carregando.": `ProductGrid.test.jsx`, "as escolhas estão carregando de novo:
+    trava sem culpar o cadastro" (visto falhando antes com "Combo incompleto").
 26. A categoria da escolha obrigatória que não existe mais vem antes de "Sem opção agora", no PDV e no pedido
     da mesa, com a frase de escolher a categoria de novo; a categoria que existe, só com produtos desligados,
     continua "Sem opção agora". Prova: `composicaoDoCombo.test.js`, "a categoria que não existe mais" (2
@@ -500,8 +506,8 @@ PDV e no pedido da mesa) e `DELIVERY.md` (as frases do painel).
 ## 13. Ajuste da revisão da integração, documentos (27/12/2026)
 Pontos da revisão final da integração das rodadas 330 a 336 que tocam esta rodada, conferidos no código antes de
 mexer. Só documentos e comentários: nenhuma linha de SQL executável da `20270510` mudou (`git diff` só com linhas de
-comentário no cabeçalho). Os trechos das frases do combo e os resíduos 4, 6 e 7 da seção 9 são do ajuste do código (seção 12),
-em paralelo, e não foram tocados.
+comentário no cabeçalho). Os trechos das frases do combo e os resíduos 6, 7 e 8 da seção 9 são do ajuste do código (seção 12),
+em paralelo, e não foram tocados; o resíduo 4 (o cardápio da mesa) continua aberto, na TD106.
 
 - **A volta da 20270510** (ponto 4). Conferido nas migrations: a última definição de `combo_indisponivel` antes desta
   é a da `20270307` (seção 2 dela, depois da `20260907` e da `20270204`), e a de `delivery_baixas_da_venda` é a da
@@ -524,7 +530,8 @@ em paralelo, e não foram tocados.
   `combo_acabou`.
 - **Discordância registrada, fora do território:** a `20270514` (rodada 336) também não tem PARA VOLTAR ATRÁS no
   cabeçalho; a volta dela está só no spec da rodada 336 (seção 7, "Desfazer", que ganhou o aceite do vigia neste
-  ajuste). O cabeçalho dela não está no território desta volta.
+  ajuste). O cabeçalho dela não está no território desta volta. **Resolvido na integração de 27/12**: o cabeçalho
+  da 20270514 ganhou o PARA VOLTAR ATRÁS, com o aceite do vigia.
 
 ### Critérios do ajuste da revisão da integração
 29. **A volta da 20270510 está escrita, no spec e no cabeçalho, sem regressão escondida.** Reaplica só o `CREATE OR

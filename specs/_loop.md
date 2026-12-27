@@ -1,3 +1,26 @@
+## Integração das rodadas 330 a 336: os erros abertos do QA, 2026-12-27
+- Pedido do dono: "Pode aplicar as alterações e corrigir os erros encontrado". Os tipos do banco foram gerados de
+  novo a partir de produção (5abcfa7b). Os erros abertos do QA (TD085 a TD096, a parte aberta da TD037 e o botão
+  Finalizar comanda do balcão) viraram sete frentes em paralelo, cada uma com construção, revisão adversarial, ajustes
+  e revisão de segurança. Decisões do dono de 26/12: o botão do balcão sem o total; o login delivery travado no banco e
+  reservado; a chave das baixas de estoque por loja; a entrada de estoque só para gerente e admin (o zerar segue
+  aberto). Decisão desta sessão: o aviso só dos agendados sai (TD094).
+- Rodadas, na ordem do merge: 333 (20270512, chave por loja e importações na ordem do produto), 332 (20270511, regras
+  RESTRICTIVE do tipo da categoria e autor conferido no histórico), 334 (o Sair espera o lançamento), 331 (20270510,
+  combo de montar sem opção e os outros produtos do combo), 336 (20270514, chave do cadastro), 335 (20270513, a comanda
+  do delivery só pelo servidor e o login delivery reservado) e 330 (campo de dinheiro único). A main de 26/12 (rodadas
+  313 e 314, migration 20270426) entrou por merge.
+- Revisão do conjunto (quatro focos com verificador): nada crítico nem importante. Dois ajustes da integração em
+  paralelo, código (onze pontos, 3887dac3) e documentos (treze pontos, 68a56a0f), cada um aprovado por revisão
+  independente; os menores das duas revisões foram corrigidos pelo integrador (afee3d30, ed6d1546). Uma revisão
+  adversarial final do que o integrador escreveu (três focos com verificador) achou três frases das notas de
+  atualização que prometiam mais do que o código faz e 18 menores confirmados (4 refutados); todos corrigidos no
+  commit de registros.
+- Verificação final: ver o commit de registros e o PR.
+- Migrations 20270510 a 20270514 não aplicadas: a ordem combinada (20270511 antes do merge; 20270513 e o manage-user,
+  depois 20270510 e 20270514 logo após o deploy; 20270512 fora do horário de movimento) e as voltas estão em cada
+  spec. Resíduos nos TDs atualizados e nos novos TD104 a TD111.
+
 ## Rodada 313: cliente com fiado protegido e cliente excluído sem venda nova, 2026-12-26
 - Decisões do dono (067, itens 2 e 3, e "Fechar para todos"). Migration 20270426: o gatilho AFTER
   clientes_contato_so_gerencia_apaga recusa (GMK02), para quem não é da gerência, deixar qualquer cliente sem nome

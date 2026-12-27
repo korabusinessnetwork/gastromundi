@@ -100,7 +100,7 @@ Por que a tela é intuitiva:
       o login. Sempre apagados e com "não confirmado": a linha sem marca não tem a prova de quem fez a ação. Antes da
       20270113 o login vinha do aparelho; depois dela o gatilho troca o login pelo de quem grava, quando a pessoa tem linha
       em `users`, e deixa o que veio para quem não tem; e o nome e o cargo vinham do aparelho até a 20270511. Pela linha
-      não dá para saber qual foi o caso (ajuste da revisão da integração, seção 10).
+      não dá para saber qual foi o caso (ajuste da revisão da integração, seção 11, critério 25).
    Só o valor `true` (booleano), gravado pelo gatilho novo, confirma; o texto "true" não.
 
 ## 4. Arquivos afetados
@@ -392,8 +392,8 @@ Sem migration, sem cenário, sem banco: a regra do banco não mudou, só o app p
 
 ## 11. Ajuste da revisão da integração, documentos (27/12/2026)
 Pontos da revisão final da integração das rodadas 330 a 336 que tocam esta rodada, conferidos no código antes de mexer. Só
-documentos e um comentário de código. Os trechos das frases do combo e os resíduos 4, 6 e 7 da seção 8 são do ajuste do
-código, em paralelo, e não foram tocados.
+documentos e um comentário de código. Os resíduos 1 e 2 da seção 8 são do ajuste do código (seção 10), em paralelo, e não
+foram tocados.
 
 - **Os nomes das telas** (ponto 10). A aba de Configurações é "Radar de Oportunidades" (`configuracoes/desktop/apoio.jsx`,
   `label: "Radar de Oportunidades"`; no celular, "Radar de oportunidades"), e não "Radar". O Histórico de ações é a aba do

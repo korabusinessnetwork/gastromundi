@@ -508,7 +508,8 @@ texto do manual; a `20270514` não mudou.
 - **O Desfazer termina com o aceite do vigia** (ponto 3). A seção 7 virou um bloco de SQL que termina com `SELECT
   public.vigia_aceitar('volta_20270514');`, senão o vigia avisa a volta como mudança feita por fora (a regra está no
   `supabase/ops/README.md`, na seção do vigia). Discordância registrada: o cabeçalho da `20270514` não tem PARA VOLTAR
-  ATRÁS (a volta está só aqui), e o cabeçalho não está no território desta volta.
+  ATRÁS (a volta está só aqui), e o cabeçalho não está no território desta volta. **Resolvido na integração de 27/12**:
+  o cabeçalho da 20270514 ganhou o PARA VOLTAR ATRÁS, com o aceite do vigia (só comentário).
 - **O "Cadastrar" sem releitura** (ponto 13). A seção 9, item 3, dizia que a leitura pela chave que falha "conta como a
   releitura que falha" e segura a linha, e o `PDV.md` dizia o mesmo. Conferido em `NovosProdutosInline.jsx`: isso vale só
   no "Cadastrar" com releitura (há candidato sem produto achado; o `reler` falha e a linha fica, com "Ainda sem
