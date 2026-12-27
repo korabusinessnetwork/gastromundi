@@ -1,5 +1,5 @@
 import { forwardRef, useId, useState } from "react";
-import { lerValorDigitado, mesmoValor, textoParaEditar } from "@/lib/dinheiroDigitado";
+import { fraseDoValorPerdido, lerValorDigitado, mesmoValor, textoParaEditar, valorGuardado } from "@/lib/dinheiroDigitado";
 import "./CampoDinheiro.css";
 
 const padrao = (campo, aviso) => <>{campo}{aviso}</>;
@@ -27,6 +27,11 @@ const padrao = (campo, aviso) => <>{campo}{aviso}</>;
  * a tela muda o valor por fora (limpar, preencher a sugestão), o campo mostra o
  * novo, com vírgula. Ao sair do campo, o valor lido aparece como vai ser gravado
  * ("8.5" vira "8,50"), para a pessoa ver o que o sistema entendeu.
+ *
+ * Campo vazio com a tela guardando NaN: o campo saiu de cena e voltou (troca de
+ * aba, de R$ para %) e o texto que não era valor se perdeu. A tela continua sem
+ * gravar, então a frase diz para digitar de novo (ajuste 1 da revisão da rodada
+ * 330); antes o campo voltava vazio e sem frase nenhuma.
  */
 const CampoDinheiro = forwardRef(function CampoDinheiro(
   { valor, onValor, casas = 2, percentual = false, children = padrao, onBlur, inputMode = "decimal", ...resto },
@@ -59,7 +64,9 @@ const CampoDinheiro = forwardRef(function CampoDinheiro(
     onBlur?.(e);
   };
 
-  const comAviso = Boolean(leitura.erro);
+  const valorPerdido = leitura.vazio && Number.isNaN(valorGuardado(valor, opcoes));
+  const fraseDoAviso = leitura.erro ?? (valorPerdido ? fraseDoValorPerdido(opcoes) : null);
+  const comAviso = Boolean(fraseDoAviso);
   const descritoPor = [resto["aria-describedby"], comAviso ? idAviso : null].filter(Boolean).join(" ") || undefined;
 
   const campo = (
@@ -77,7 +84,7 @@ const CampoDinheiro = forwardRef(function CampoDinheiro(
     />
   );
   const aviso = comAviso ? (
-    <span id={idAviso} role="alert" className="campo-dinheiro__aviso">{leitura.erro}</span>
+    <span id={idAviso} role="alert" className="campo-dinheiro__aviso">{fraseDoAviso}</span>
   ) : null;
 
   return children(campo, aviso);

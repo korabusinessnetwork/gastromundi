@@ -176,6 +176,9 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
 
   // O pedido mínimo é o campo de dinheiro (rodada 330): o que não dá para
   // entender não grava (a frase fica junto do campo), e o vazio é sem mínimo.
+  // O campo recebe o valor como está, vazio inclusive: com o vazio trocado por
+  // 0 na tela, apagar o mínimo reescrevia o campo como "0,00" e o 30 digitado
+  // depois virava "0,0030" (ajuste 1 da revisão da rodada 330).
   const salvarPedidoMinimo = () => {
     const valor = config?.pedido_minimo;
     if (Number.isNaN(valor)) return;
@@ -378,7 +381,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
       <div className="delivery-view__entrega-basico">
         <div className="delivery-view__campo delivery-view__campo--metade">
           <label className="delivery-view__label">Pedido mínimo (R$)</label>
-          <CampoDinheiro className="delivery-view__input" valor={config.pedido_minimo ?? 0} disabled={readOnly} title={tituloCampo} onValor={(v) => set({ pedido_minimo: v })} onBlur={salvarPedidoMinimo} />
+          <CampoDinheiro className="delivery-view__input" valor={config.pedido_minimo} disabled={readOnly} title={tituloCampo} onValor={(v) => set({ pedido_minimo: v })} onBlur={salvarPedidoMinimo} />
         </div>
         <div className="delivery-view__campo delivery-view__campo--metade">
           <label className="delivery-view__label">Tempo de preparo (min)</label>

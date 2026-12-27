@@ -81,7 +81,10 @@ mudam. O resíduo do reteste 4 sobre o valor no balcão fica resolvido em
 4. **Negativo é recusado no campo**, com a frase; a recusa que o banco e as regras já tinham continua.
 5. **O máximo é o do `numeric(12,2)`**: R$ 9.999.999.999,99.
 6. **Casas por campo.** Dinheiro com 2. O custo de 1 unidade do ingrediente na ficha técnica com 6 (o custo
-   de 1 grama, como "0,0125"). As alíquotas da aba Impostos com 4 (a coluna é `numeric(7,4)`).
+   de 1 grama, como "0,0125"). As alíquotas da aba Impostos com 4 (a coluna é `numeric(7,4)`). Desde o
+   ajuste 1 da revisão: o valor de 1 unidade do item da compra com 6, como a ficha (o copo descartável a
+   0,087), e o preço unitário da nota manual com 10, o que a NF-e permite no valor unitário e a coluna
+   `preco_unitario numeric(18,10)` guarda.
 7. **Percentual com vírgula.** `percentual` no campo muda as frases e aceita o "%" no fim. A taxa de serviço
    (Configurações, Geral), o desconto ou acréscimo em % do fechamento (o rótulo do resumo mostra "Desconto
    (2,5%)") e o `FPct` da aba Impostos usam o campo. O "acima de 100%" continua com o botão desligado e a
@@ -133,7 +136,7 @@ Eram 49 campos em 29 arquivos. Os 25 de dinheiro ou percentual com casas foram t
 
 | Arquivo | Trocado (dinheiro) | Ficou (não é dinheiro) |
 |---|---|---|
-| `admin/desktop/ComprasTab.jsx` | valor de 1 unidade do item | quantidade |
+| `admin/desktop/ComprasTab.jsx` | valor de 1 unidade do item, 6 casas (ajuste 1) | quantidade |
 | `admin/desktop/FichasTecnicasTab.jsx` | custo de 1 unidade do ingrediente (computador e tela estreita), 6 casas | rendimento, quantidade do ingrediente |
 | `caixa/desktop/AberturaCaixaModal.jsx` | fundo de troco | |
 | `caixa/desktop/FechamentoModal.jsx` | valor conferido de cada forma | |
@@ -153,7 +156,7 @@ Eram 49 campos em 29 arquivos. Os 25 de dinheiro ou percentual com casas foram t
 | `pdv/desktop/checkout/PainelPagamento.jsx` | recebido, valor de cada parte e recebido de cada parte da conta dividida | |
 | `pdv/desktop/checkout/PopupAjuste.jsx` | desconto ou acréscimo, em R$ ou em % | |
 | `estoque/desktop/EstoqueView.jsx` | | estoque mínimo, quantidade que entra, saldo |
-| `estoque/desktop/notasFiscais/NotaManual.jsx` | | quantidade do item da nota |
+| `estoque/desktop/notasFiscais/NotaManual.jsx` | preço unitário do item, 10 casas (era texto; ajuste 1) | quantidade do item da nota |
 | `estoque/desktop/notasFiscais/VinculaRow.jsx` | | fator de conversão da nota |
 | `impressao/desktop/BlocoComanda.jsx` | | tamanho da letra, em px |
 | `mesas/desktop/ModalMesa.jsx` | | lugares da mesa |
@@ -165,7 +168,10 @@ Eram 49 campos em 29 arquivos. Os 25 de dinheiro ou percentual com casas foram t
 
 (Os caminhos são a partir de `src/features/`, menos os de `pages/`, que são a partir de `src/`.)
 
-Nenhum campo de dinheiro ficou sem troca.
+Na primeira entrega, o "Preço Unit. (R$)" da nota manual ficou sem troca: era texto (não `type="number"`),
+lido com `parseFloat` trocando só a primeira vírgula, e a tabela o tinha classificado só pela quantidade.
+O ajuste 1 da revisão o trocou pelo campo de dinheiro (seção 10). Com isso, nenhum campo de dinheiro dos 29
+arquivos ficou sem troca; os campos de dinheiro de fora deles que já eram texto estão na seção 2.
 
 ## 6. Critérios de aceite
 Cada critério com a prova. Todos os testes de tela foram vistos falhando antes da troca, pelo motivo certo:
@@ -223,6 +229,13 @@ o jsdom limpa o "8,50" do campo de número como o navegador em inglês, e a tela
 - **"R$ 8,50" colado**: aceito. "8,50%" no percentual: aceito.
 - **Linha removida do meio de uma lista**: o texto das outras linhas fica com elas (decisão 13).
 - **Conta dividida com uma parte ilegível e as outras fechando o total**: o Confirmar continua desligado.
+- **Recebido ilegível numa parte que passa de Dinheiro para outro método** (ajuste 1): o recebido é zerado
+  junto com o campo, e não trava o Confirmar. De volta ao Dinheiro, o campo vem vazio (o valor exato).
+- **Campo que sai de cena e volta com a tela guardando NaN** (troca de aba, de R$ para %, "Vender também
+  avulso" desligado e ligado; ajuste 1): vem vazio, com "Digite de novo: o que estava escrito não é um
+  valor. Exemplo: 8,50". A tela continua sem gravar até a pessoa digitar de novo ou apagar.
+- **Pedido mínimo apagado** (ajuste 1): o campo fica vazio enquanto a pessoa digita; ao sair, grava sem
+  mínimo (R$ 0) e mostra "0,00".
 
 ## 8. Ordem segura de publicação
 Só front, sem migration: o deploy da Vercel publica tudo de uma vez, e o banco não muda. O dado gravado tem
@@ -242,3 +255,108 @@ lê o que o velho gravou e vice-versa. Cenários de banco: sem migration.
   que zero): isso continua com o botão desligado e a frase de cada tela, como antes.
 - **O acréscimo zerado do sabor** no editor de opções aparece "0,00" (antes, "0"): é o mesmo valor, só o
   formato com vírgula.
+
+## 10. Ajuste 1 da revisão
+A revisão independente pediu três correções obrigatórias e três menores. Cada ponto foi conferido no código
+antes de mexer, e nenhum foi contestado. Sem migration.
+
+### O que mudou, ponto a ponto
+1. **Conta dividida travava o caixa (obrigatório, corrigido).** Conferido: as três causas estavam juntas.
+   `valorIlegivel` (`src/features/pdv/hooks/useCheckout.js`) olhava `Number.isNaN(p.recebido)` em toda
+   parte, qualquer que fosse o método; a troca de método da parte (`PainelPagamento.jsx`, os botões de
+   método da conta dividida) não zerava o recebido, como o pagamento único já zera; e o campo montado de
+   novo com NaN vinha vazio, sem frase. Agora:
+   - o recebido ilegível só conta na parte em dinheiro, a única que mostra o campo:
+     `pagamentos.some(p => Number.isNaN(p.valor) || (p.metodo === "dinheiro" && Number.isNaN(p.recebido)))`;
+   - trocar o método da parte zera o recebido; tocar de novo no método já escolhido não apaga o que foi
+     digitado (decisão 14);
+   - o campo que volta vazio com a tela guardando NaN mostra a frase (ponto 4).
+2. **Pedido mínimo do delivery (obrigatório, corrigido).** Conferido: `valor={config.pedido_minimo ?? 0}`
+   devolvia 0 quando o campo era apagado, e o campo se reescrevia como "0,00" com o cursor no fim; "30"
+   digitado depois virava "0,0030", recusado. Agora o campo recebe `config.pedido_minimo` como está, e o
+   vazio continua sendo gravado como sem mínimo (R$ 0) por `salvarPedidoMinimo`, ao sair do campo.
+3. **Preço unitário da nota manual (obrigatório, corrigido).** Conferido: o campo era texto, e
+   `useNotasFiscais.confirmarManual` lia com `parseFloat(String(x).replace(",", "."))`: "1.234,56" virava
+   R$ 1,23, "1.000,00" virava R$ 1,00, "12,5o" virava R$ 12,50 e "abc" virava R$ 0, sem frase. Agora o
+   campo é o `CampoDinheiro` com 10 casas (decisão 6), com `aria-label` "Preço unitário do item N", e o
+   `confirmarManual` usa o número (`valorGuardado`, vazio continua R$ 0, como antes) e recusa o NaN com
+   "Confira o preço de um dos itens: o aviso está junto do campo." (a frase do porquê fica junto do campo).
+   A tabela da seção 5 e a frase "Nenhum campo de dinheiro ficou sem troca" foram corrigidas.
+4. **O texto inválido sumia quando o campo era montado de novo (menor, corrigido).** Conferido no
+   `ModalFiscal` (trocar de aba), nos produtos novos ("Vender também avulso" desligado e ligado), no ajuste
+   do fechamento (R$ para %) e na conta dividida. O `CampoDinheiro` agora mostra, quando o texto está vazio
+   e a tela guarda NaN, "Digite de novo: o que estava escrito não é um valor. Exemplo: 8,50" (no
+   percentual, "Digite de novo: o que estava escrito não é um percentual. Exemplo: 2,5"), com `role="alert"`,
+   `aria-invalid` e `aria-describedby`, como as outras frases. A frase sai em `fraseDoValorPerdido`
+   (`src/lib/dinheiroDigitado.js`). No `ModalFiscal`, o Salvar que leva de volta à aba do ICMS agora
+   encontra a frase junto do campo.
+5. **Valor de 1 unidade da compra com só duas casas (menor, corrigido).** Conferido: o campo antigo
+   aceitava qualquer casa, e "0,087" era recusado e travava a compra; a compra antiga com "0.087" abria
+   "0,09". Agora são 6 casas, como o custo de 1 unidade da ficha técnica: "0,087" grava "0.087" (o formato
+   de sempre do `jsonb`) e a compra antiga abre "0,087".
+6. **Documentos (menor, corrigido).** `docs/03_REGRAS_DE_NEGOCIO/PDV.md`: a frase do preço do produto novo
+   no grupo ("1,005 vira 1,01") passou a dizer que o campo recusa a terceira casa; a do combo passou a dizer
+   que o negativo é recusado no próprio campo ("O valor não pode ser negativo."), que o salvar diz "Confira
+   os preços dos itens: um deles não está escrito como valor." e que o banco, chamado sem a tela, recusa com
+   "Confira os preços dos itens: nenhum pode ser negativo.". `specs/combo-so-de-escolhas.md`: o edge case
+   do zero, o critério 26 e o resíduo "Item a R$ 0 pela tela" foram marcados como resolvidos na rodada 330.
+
+### Decisões do ajuste
+14. **Trocar o método da parte zera o recebido; tocar no mesmo método não.** O pagamento único zera a cada
+    toque, mas lá a grade recolhe depois da escolha; na conta dividida os botões de método ficam sempre à
+    vista, e um toque de novo no Dinheiro apagaria o recebido digitado.
+15. **A frase do valor perdido fica no campo, não em cada tela.** A outra saída (a tela troca NaN por
+    `null` quando o campo sai de cena) precisaria de código em cada tela que esconde o campo, e transformaria
+    o ilegível em vazio, que grava. Com a frase no campo, toda tela que já guarda NaN passa a dizer o que
+    corrigir, sem mudar o que grava.
+16. **10 casas no preço da nota manual.** A nota é transcrita do papel, e a NF-e permite até dez casas no
+    valor unitário: recusar "0,0870000000" mandaria a pessoa reescrever o número da nota. A coluna guarda
+    dez (`numeric(18,10)`), e o preço vai como foi digitado para o custo pela última compra.
+
+### Critérios de aceite novos
+13. Conta dividida: a parte em dinheiro com o recebido "5o" desliga o Confirmar e mostra a frase; ao passar a
+    parte para cartão, o campo sai, a frase sai e o Confirmar liga; de volta ao Dinheiro, o campo vem vazio,
+    sem frase, e a venda confirma. Tocar de novo no Dinheiro já escolhido não apaga o recebido. Prova:
+    `PDVView.checkout.test.jsx`, "CheckoutView, recebido ilegível numa parte que deixa de ser dinheiro
+    (ajuste 1 da rodada 330)".
+14. Pedido mínimo: de R$ 25, apagar com o backspace e digitar 30 grava R$ 30, com o campo vazio entre um e
+    outro; apagar e sair grava R$ 0. Prova: `AbaEntrega.faixasEntreAparelhos.test.jsx`, "aba Entrega, trocar
+    o pedido mínimo apagando e digitando (ajuste 1 da rodada 330)".
+15. Nota manual: "1.234,56" grava 1234.56 (e o total do item e da nota com ele), "8,50" grava 8,5 e
+    "0,0870" grava 0,087; "12,5o", "abc" e "1.234" não continuam, com a frase junto do campo e "Confira o
+    preço de um dos itens: o aviso está junto do campo."; vazio continua R$ 0. Prova:
+    `NotasFiscaisTab.test.jsx`, "NotasFiscaisTab, preço unitário da nota manual com vírgula (ajuste 1 da
+    rodada 330)".
+16. Campo montado de novo com NaN: vem vazio com a frase de digitar de novo (no dinheiro e no percentual), e
+    digitar de novo tira a frase. Prova: `CampoDinheiro.test.jsx`, "CampoDinheiro montado de novo com um
+    valor que não foi entendido", e `ModalFiscal.test.jsx`, "o Salvar leva de volta ao ICMS com a frase
+    junto do campo".
+17. Compra: "0,087" por unidade grava "0.087" e o total de 1000 unidades dá R$ 87,00; a compra antiga com
+    "0.087" abre "0,087". Prova: `ComprasTab.test.jsx`, "ComprasTab, valor de 1 unidade abaixo do centavo
+    (ajuste 1 da rodada 330)".
+
+### Vistos falhando antes, pelo motivo certo
+- Conta dividida: o Confirmar continuava desligado depois de a parte passar para Crédito (o recebido NaN
+  contava). O teste do toque repetido no Dinheiro já passava antes e ficou como guarda da decisão 14.
+- Pedido mínimo: o campo mostrava "0,00" depois do backspace (os dois testes).
+- Nota manual: "1.234,56" gravava 1.234; "12,5o", "abc" e "1.234" não tinham frase junto do campo
+  (`aria-describedby` vazio). "8,50", "0,0870" e o vazio já passavam e ficaram como guarda.
+- CampoDinheiro: nenhum `role="alert"` depois de o campo voltar (dinheiro e percentual); o "digitar de novo"
+  já passava. ModalFiscal: o campo do ICMS voltava sem `aria-invalid`.
+- Compra: "0,087" mostrava a frase das duas casas, e a compra antiga abria "0,09".
+- Os dois testes puros novos de `dinheiroDigitado.test.js` (as dez casas, com "dez" por extenso, e
+  `fraseDoValorPerdido`) foram escritos depois da função; a frase já tinha sido vista faltando pelo teste do
+  `CampoDinheiro`. As dez casas não tiveram teste vermelho próprio: "0,0870" já passava com a leitura antiga
+  da nota, e o teste fica como guarda da decisão 16.
+
+### Arquivos do ajuste
+- `src/features/pdv/hooks/useCheckout.js`, `src/features/pdv/desktop/checkout/PainelPagamento.jsx`.
+- `src/features/delivery/desktop/AbaEntrega.jsx`.
+- `src/features/estoque/desktop/notasFiscais/NotaManual.jsx`, `src/features/estoque/hooks/useNotasFiscais.js`.
+- `src/components/shared/CampoDinheiro.jsx`, `src/lib/dinheiroDigitado.js` (`fraseDoValorPerdido` e as
+  casas por extenso até dez).
+- `src/features/admin/desktop/ComprasTab.jsx`.
+- Testes: `PDVView.checkout.test.jsx`, `AbaEntrega.faixasEntreAparelhos.test.jsx`, `NotasFiscaisTab.test.jsx`,
+  `CampoDinheiro.test.jsx`, `ModalFiscal.test.jsx`, `ComprasTab.test.jsx`, `dinheiroDigitado.test.js`.
+- `docs/03_REGRAS_DE_NEGOCIO/PDV.md` (só os dois trechos desta rodada), `specs/combo-so-de-escolhas.md` (só o
+  edge case do zero, o critério 26 e o resíduo do item a R$ 0).

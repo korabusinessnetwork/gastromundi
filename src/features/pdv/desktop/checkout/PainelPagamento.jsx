@@ -137,7 +137,14 @@ export default function PainelPagamento({ tela, pix = PIX_SEM_QR }) {
                       return (
                         <button
                           key={m.id}
-                          onClick={() => { updatePagamento(idx, { metodo: m.id }); if (m.id === "pix") setParteComQr(p.uid); }}
+                          onClick={() => {
+                            // Trocar o método da parte zera o recebido, como no
+                            // pagamento único (ajuste 1 da revisão da rodada 330):
+                            // o recebido é só do dinheiro. Tocar de novo no
+                            // método já escolhido não apaga o que foi digitado.
+                            updatePagamento(idx, p.metodo === m.id ? { metodo: m.id } : { metodo: m.id, recebido: 0 });
+                            if (m.id === "pix") setParteComQr(p.uid);
+                          }}
                           disabled={indisponivel}
                           className={`checkout-view__chip-metodo${p.metodo === m.id ? " checkout-view__chip-metodo--ativo" : ""}`}
                           title={indisponivel ? "A maquininha de cartão não funciona sem internet" : undefined}

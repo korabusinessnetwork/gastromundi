@@ -196,8 +196,12 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
 
   // O campo de dinheiro entrega NaN quando o texto não dá para entender (rodada
   // 330): nenhuma parte nem o recebido ilegível confirma a venda. A frase do
-  // porquê está junto do campo; o aviso do botão aponta para ele.
-  const valorIlegivel = pagamentos.some(p => Number.isNaN(p.valor) || Number.isNaN(p.recebido));
+  // porquê está junto do campo; o aviso do botão aponta para ele. O recebido só
+  // conta na parte em dinheiro, a única que mostra o campo (ajuste 1 da revisão):
+  // a parte que passou para Pix ou cartão não trava com um campo que sumiu.
+  const valorIlegivel = pagamentos.some(
+    p => Number.isNaN(p.valor) || (p.metodo === "dinheiro" && Number.isNaN(p.recebido))
+  );
 
   const podeConfirmar = !ajusteAplicadoErro && !valorIlegivel && itensVisiveis.length > 0 && (isSplit
     ? pagamentos.every(p => !!p.metodo) && Math.abs(faltaAlocar) < 0.005

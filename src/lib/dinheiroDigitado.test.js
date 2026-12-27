@@ -3,7 +3,7 @@
 // 1005, sem aviso. O campo de dinheiro passou a ser texto, e o que a pessoa digita
 // é lido aqui, com vírgula ou ponto, e conferido antes de valer.
 import { describe, it, expect } from "vitest";
-import { lerValorDigitado, textoParaEditar, mesmoValor, valorGuardado, textoParaGuardar } from "./dinheiroDigitado";
+import { lerValorDigitado, textoParaEditar, mesmoValor, valorGuardado, textoParaGuardar, fraseDoValorPerdido } from "./dinheiroDigitado";
 
 const valor = (texto, opcoes) => lerValorDigitado(texto, opcoes).valor;
 const erro = (texto, opcoes) => lerValorDigitado(texto, opcoes).erro;
@@ -161,5 +161,22 @@ describe("textoParaGuardar, o valor no formato que as listas em jsonb sempre gua
     expect(textoParaGuardar(undefined)).toBe("");
     expect(textoParaGuardar("")).toBe("");
     expect(textoParaGuardar("42")).toBe("42");
+  });
+});
+
+// Ajuste 1 da revisão da rodada 330.
+describe("o preço da nota manual, com as dez casas que a NF-e permite", () => {
+  it("aceita até dez casas e diz o limite por extenso", () => {
+    expect(valor("0,0870000000", { casas: 10 })).toBe(0.087);
+    expect(valor("1.234,56", { casas: 10 })).toBe(1234.56);
+    expect(erro("0,00000000001", { casas: 10 })).toBe("Use no máximo dez números depois da vírgula.");
+    expect(textoParaEditar(0.087, { casas: 10 })).toBe("0,087");
+  });
+});
+
+describe("fraseDoValorPerdido, o campo que volta vazio com a tela guardando NaN", () => {
+  it("manda digitar de novo, no dinheiro e no percentual, sem jargão", () => {
+    expect(fraseDoValorPerdido()).toBe("Digite de novo: o que estava escrito não é um valor. Exemplo: 8,50");
+    expect(fraseDoValorPerdido({ percentual: true })).toBe("Digite de novo: o que estava escrito não é um percentual. Exemplo: 2,5");
   });
 });

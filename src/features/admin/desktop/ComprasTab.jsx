@@ -159,8 +159,13 @@ export default function ComprasTab({ compras, semLeitura, fornecedores, onSave, 
             </div>
             <div className="compras-tab__itens">
               {form.itens.map((it, i) => (
+                // Seis casas, como o custo de 1 unidade na ficha técnica: o
+                // copo descartável a 0,087 e o guardanapo a 0,015 entram como
+                // estão (ajuste 1 da revisão da rodada 330; o campo de número
+                // antigo aceitava qualquer casa).
                 <CampoDinheiro
                   key={it.uid}
+                  casas={6}
                   valor={it.valorUnit}
                   onValor={v => setItem(i, "valorUnit", v)}
                   placeholder="R$/un"

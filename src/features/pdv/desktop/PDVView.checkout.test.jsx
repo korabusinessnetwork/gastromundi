@@ -584,3 +584,53 @@ describe("CheckoutView, dinheiro digitado com vírgula (rodada 330)", () => {
     expect(document.querySelector(".checkout-view__ajuste-aplicado-label")).toHaveTextContent("Desconto (2,5%)");
   });
 });
+
+// Ajuste 1 da revisão da rodada 330: o recebido que não é valor, numa parte da
+// conta dividida em dinheiro, ficava guardado quando a parte passava para outro
+// método. O campo sumia da tela e o Confirmar continuava desligado, apontando
+// para um aviso que não estava mais à vista; de volta ao Dinheiro, o campo vinha
+// vazio, sem aviso, e o Confirmar seguia desligado.
+describe("CheckoutView, recebido ilegível numa parte que deixa de ser dinheiro (ajuste 1 da rodada 330)", () => {
+  const itens = () => [...document.querySelectorAll(".checkout-view__split-item")];
+  const chip = (item, nome) => [...item.querySelectorAll(".checkout-view__chip-metodo")].find((b) => b.textContent.startsWith(nome));
+  const escolher = async (item, nome) => { await act(async () => { fireEvent.click(chip(item, nome)); }); };
+  const campoRecebidoDa = (n) => screen.queryByRole("textbox", { name: `Recebido no pagamento ${n}` });
+  const confirmar = () => screen.getByRole("button", { name: /^✓ (Receber|Recebi)/ });
+
+  it("a parte que passa para outro método não trava o Confirmar, e de volta ao Dinheiro o campo vem limpo", async () => {
+    const addSale = vi.fn(() => Promise.resolve({ error: null }));
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3, { addSale });
+    await clicar(/Dividir pagamento/);
+    await clicar("Dividir");
+    await escolher(itens()[0], "Dinheiro");
+    await escolher(itens()[1], "Crédito");
+    await userEvent.type(campoRecebidoDa(1), "5o");
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números");
+    expect(confirmar()).toBeDisabled();
+
+    // A parte passa para o cartão: o recebido sai junto com o campo.
+    await escolher(itens()[0], "Crédito");
+    expect(campoRecebidoDa(1)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(confirmar()).toBeEnabled();
+
+    // De volta ao Dinheiro: o campo vem vazio (o valor exato), e nada trava.
+    await escolher(itens()[0], "Dinheiro");
+    expect(campoRecebidoDa(1)).toHaveValue("");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(confirmar()).toBeEnabled();
+    await clicar(/^✓ (Receber|Recebi)/);
+    expect(addSale).toHaveBeenCalledTimes(1);
+    expect(addSale.mock.calls[0][0].pagamentos.map((p) => p.metodo)).toEqual(["dinheiro", "credito"]);
+  });
+
+  it("tocar de novo no Dinheiro já escolhido não apaga o recebido digitado", async () => {
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
+    await clicar(/Dividir pagamento/);
+    await clicar("Dividir");
+    await escolher(itens()[0], "Dinheiro");
+    await userEvent.type(campoRecebidoDa(1), "50");
+    await escolher(itens()[0], "Dinheiro");
+    expect(campoRecebidoDa(1)).toHaveValue("50");
+  });
+});

@@ -159,3 +159,54 @@ describe("CampoDinheiro", () => {
     expect(onKeyDown).toHaveBeenCalled();
   });
 });
+
+// Ajuste 1 da revisão da rodada 330: o texto que não é valor fica só dentro do
+// campo. Quando o campo sai de cena e volta (troca de aba, de R$ para %, de um
+// método de pagamento), a tela ainda guarda NaN, mas o texto se perdeu: o campo
+// voltava vazio e sem a frase, e a pessoa não via o que corrigir.
+describe("CampoDinheiro montado de novo com um valor que não foi entendido", () => {
+  function SomeEVolta({ percentual = false }) {
+    const [valor, setValor] = useState(null);
+    const [aberto, setAberto] = useState(true);
+    return (
+      <>
+        {aberto && <CampoDinheiro aria-label="Preço" percentual={percentual} valor={valor} onValor={setValor} />}
+        <button type="button" onClick={() => setAberto((a) => !a)}>Trocar de aba</button>
+        <output data-testid="guardado">{String(valor)}</output>
+      </>
+    );
+  }
+  const trocarDeAba = () => userEvent.click(screen.getByRole("button", { name: "Trocar de aba" }));
+
+  it("o campo volta vazio, com a frase de que o que estava escrito não é um valor", async () => {
+    render(<SomeEVolta />);
+    await userEvent.type(screen.getByRole("textbox", { name: "Preço" }), "8,5o");
+    await trocarDeAba();
+    await trocarDeAba();
+    const campo = screen.getByRole("textbox", { name: "Preço" });
+    expect(campo).toHaveValue("");
+    expect(screen.getByTestId("guardado")).toHaveTextContent("NaN");
+    const aviso = screen.getByRole("alert");
+    expect(aviso).toHaveTextContent("Digite de novo: o que estava escrito não é um valor. Exemplo: 8,50");
+    expect(campo).toHaveAttribute("aria-invalid", "true");
+    expect(campo.getAttribute("aria-describedby")).toBe(aviso.id);
+  });
+
+  it("digitar de novo tira a frase e entrega o número", async () => {
+    render(<SomeEVolta />);
+    await userEvent.type(screen.getByRole("textbox", { name: "Preço" }), "8,5o");
+    await trocarDeAba();
+    await trocarDeAba();
+    await userEvent.type(screen.getByRole("textbox", { name: "Preço" }), "8,50");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByTestId("guardado")).toHaveTextContent("8.5");
+  });
+
+  it("no percentual, a frase fala de percentual", async () => {
+    render(<SomeEVolta percentual />);
+    await userEvent.type(screen.getByRole("textbox", { name: "Preço" }), "2,5x");
+    await trocarDeAba();
+    await trocarDeAba();
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite de novo: o que estava escrito não é um percentual. Exemplo: 2,5");
+  });
+});

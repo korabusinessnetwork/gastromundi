@@ -43,3 +43,29 @@ describe("ComprasTab, valor do item com vírgula (rodada 330)", () => {
     expect(screen.getByText("Confira o valor de um dos itens: o aviso está junto do campo.")).toBeInTheDocument();
   });
 });
+
+// Ajuste 1 da revisão da rodada 330: o valor de 1 unidade da compra passou a
+// aceitar só duas casas, e o preço de unidade abaixo do centavo (copo descartável
+// a 0,087, guardanapo a 0,015) era recusado e travava a compra inteira. O campo
+// de número antigo aceitava qualquer casa; agora são seis, como o custo de 1
+// unidade na ficha técnica.
+describe("ComprasTab, valor de 1 unidade abaixo do centavo (ajuste 1 da rodada 330)", () => {
+  it("\"0,087\" por unidade grava 0.087, como o campo antigo gravava", async () => {
+    abrirComUmItem();
+    fireEvent.change(screen.getByPlaceholderText("Qtd"), { target: { value: "1000" } });
+    fireEvent.change(screen.getByPlaceholderText("R$/un"), { target: { value: "0,087" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.querySelector(".compras-tab__total-valor")).toHaveTextContent("87,00");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Salvar$/ })); });
+    expect(onSave).toHaveBeenCalledTimes(1);
+    const [, { depois }] = onSave.mock.calls[0];
+    expect(depois.itens[0]).toMatchObject({ qtd: "1000", valorUnit: "0.087" });
+  });
+
+  it("a compra antiga com \"0.087\" abre com as três casas, sem arredondar", () => {
+    const compra = { id: "c1", data: "2026-12-20", fornecedor: "Atacadão", status: "pendente", total: 87, itens: [{ nome: "Copo", qtd: "1000", unidade: "un", valorUnit: "0.087" }] };
+    render(<ComprasTab compras={[compra]} semLeitura={false} fornecedores={[]} onSave={onSave} onDelete={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Editar/ }));
+    expect(screen.getByPlaceholderText("R$/un")).toHaveValue("0,087");
+  });
+});

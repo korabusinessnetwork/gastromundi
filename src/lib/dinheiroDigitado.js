@@ -31,7 +31,7 @@ import { centavosDoPreco } from "@/features/cardapio/regras/arredondarPreco";
 
 // O maior valor que numeric(12,2) guarda, em centavos (o mesmo limite do preço do produto).
 const CENTAVOS_MAXIMOS = 999999999999;
-const EXTENSO = ["zero", "um", "dois", "três", "quatro", "cinco", "seis"];
+const EXTENSO = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez"];
 
 const frases = (percentual) => ({
   caracteres: percentual
@@ -117,6 +117,22 @@ export function lerValorDigitado(texto, { casas = 2, percentual = false } = {}) 
   if (!Number.isFinite(centavos) || centavos > CENTAVOS_MAXIMOS) return recusa(frase.grande);
   const lido = casas <= 2 ? centavos / 100 : Number(canonico);
   return { vazio: false, valor: lido === 0 ? 0 : lido, erro: null };
+}
+
+/**
+ * A frase do campo que volta à tela vazio enquanto a tela guarda NaN (ajuste 1
+ * da revisão da rodada 330). O texto que não era valor fica só dentro do campo;
+ * quando o campo sai de cena e volta (troca de aba, de R$ para %, de método de
+ * pagamento), o texto se perdeu, mas a tela continua sem gravar. A frase diz o
+ * que fazer. Pura.
+ *
+ * @param {{ percentual?: boolean }} [opcoes]
+ * @returns {string}
+ */
+export function fraseDoValorPerdido({ percentual = false } = {}) {
+  return percentual
+    ? "Digite de novo: o que estava escrito não é um percentual. Exemplo: 2,5"
+    : "Digite de novo: o que estava escrito não é um valor. Exemplo: 8,50";
 }
 
 /**
