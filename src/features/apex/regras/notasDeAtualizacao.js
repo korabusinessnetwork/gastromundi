@@ -24,6 +24,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     titulo: "Cópia de segurança diária do banco",
     itens: [
       { tipo: "interno", texto: "Ficou pronta uma cópia de segurança diária do banco, trancada com uma chave que só o dono tem, com a restauração ensaiada num banco de teste, e o caminho para o sistema funcionar também em outra hospedagem, sem mudar nada para quem usa." },
+      { tipo: "interno", texto: "O aviso da cópia de segurança diz onde cadastrar a chave que faltava." },
     ],
   },
   {
