@@ -2,9 +2,10 @@
 # plano grátis (que não faz backup nenhum, achado I-01 da revisão de dezembro).
 #
 # Como funciona: todo dia de madrugada o GitHub liga uma máquina, copia o banco
-# com o Supabase CLI (o mesmo roteiro da documentação oficial: papéis, estrutura
-# e dados em três arquivos), tranca a cópia com a CHAVE PÚBLICA do dono e guarda
-# o arquivo trancado como "artifact" da execução por 30 dias.
+# com o Supabase CLI (o roteiro da documentação oficial: papéis, estrutura e dados),
+# junta o que ele deixa de fora (scripts/backup/complemento.sql), tranca a cópia com
+# a CHAVE PÚBLICA do dono e guarda o arquivo trancado como "artifact" da execução
+# por 30 dias.
 #
 # Por que trancar com chave pública: o repositório é público, e qualquer pessoa
 # logada no GitHub consegue baixar os artifacts de um repositório público. O
@@ -44,11 +45,11 @@ jobs:
     # Fork não tem os segredos e não deve tentar.
     if: github.repository == 'korabusinessnetwork/gastromundi'
     timeout-minutes: 30
+    # A senha do banco mora no ambiente "backup", que o dono limita à branch main
+    # (guia, passo 4). Fora dele, um roteiro novo numa branch qualquer conseguiria
+    # lê-la, e ela abre o banco inteiro, de todos os estabelecimentos.
+    environment: backup
     env:
-      # Endereço do banco: o do "Session pooler" (Connect, no painel do
-      # Supabase). As máquinas do GitHub só falam IPv4, e o endereço direto
-      # db.<projeto>.supabase.co é só IPv6 no plano grátis.
-      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       # Chave PÚBLICA do age (começa com age1). Não é segredo: fica em
       # Variables, não em Secrets, para o dono conseguir conferir o valor.
       BACKUP_CHAVE_PUBLICA: ${{ vars.BACKUP_CHAVE_PUBLICA }}
@@ -58,10 +59,12 @@ jobs:
 
     steps:
       - name: Conferir a configuração
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           falta=0
           if [ -z "$SUPABASE_DB_URL" ]; then
-            echo "::error::Falta o segredo SUPABASE_DB_URL (Settings, Secrets and variables, Actions, Secrets)."
+            echo "::error::Falta o segredo SUPABASE_DB_URL (Settings, Environments, backup, Environment secrets)."
             falta=1
           fi
           case "$BACKUP_CHAVE_PUBLICA" in
@@ -73,9 +76,13 @@ jobs:
           esac
           exit $falta
 
+      # Para o complemento.sql. A credencial do GitHub não fica na máquina.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
       # Ação de terceiro presa num commit exato (v1.7.3), não numa etiqueta que
-      # pode ser movida: este passo roda com o endereço e a senha do banco no
-      # ambiente.
+      # pode ser movida. A senha do banco só existe nos passos que a usam.
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
           version: ${{ env.SUPABASE_CLI_VERSAO }}
@@ -87,6 +94,11 @@ jobs:
           age --version
 
       - name: Copiar o banco e trancar a cópia
+        env:
+          # Endereço do banco: o do "Session pooler" (Connect, no painel do
+          # Supabase). As máquinas do GitHub só falam IPv4, e o endereço direto
+          # db.<projeto>.supabase.co é só IPv6 no plano grátis.
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           set -euo pipefail
           # Arquivos legíveis só pelo dono do processo, e fora da pasta do
@@ -99,28 +111,41 @@ jobs:
           supabase db dump --remote="$SUPABASE_DB_URL" -f roles.sql --role-only
           supabase db dump --remote="$SUPABASE_DB_URL" -f schema.sql
           # As duas tabelas de vetores do Storage ficam de fora, como manda a
-          # documentação do Supabase: restaurá-las falha por permissão.
+          # documentação do Supabase: restaurá-las falha por permissão. As do
+          # pg_cron também: quem refaz as tarefas é o complemento.
           supabase db dump --remote="$SUPABASE_DB_URL" -f data.sql \
             --data-only --use-copy \
-            -x "storage.buckets_vectors" -x "storage.vector_indexes"
+            -x "storage.buckets_vectors" -x "storage.vector_indexes" \
+            -x "cron.job" -x "cron.job_run_details"
+          # O que os três deixam de fora: regras das fotos e do tempo real, e as
+          # tarefas agendadas.
+          psql "$SUPABASE_DB_URL" -X -At -f "$GITHUB_WORKSPACE/scripts/backup/complemento.sql" > complemento.sql
 
-          # Cópia vazia não é cópia: falha aqui, com e-mail do GitHub, em vez de
-          # guardar um arquivo inútil.
-          for arquivo in roles.sql schema.sql data.sql; do
+          # Cópia vazia não é cópia: falha aqui, em vez de guardar um arquivo
+          # inútil. Arquivo com cabeçalho e sem linha nenhuma também é vazio, por
+          # isso conta as linhas de duas tabelas que nunca estão vazias.
+          for arquivo in roles.sql schema.sql data.sql complemento.sql; do
             if [ ! -s "$arquivo" ]; then
               echo "::error::A cópia saiu vazia em $arquivo."
               exit 1
             fi
           done
+          for tabela in '"public"."tenants"' '"auth"."users"'; do
+            linhas=$(awk -v t="COPY $tabela " 'index($0, t) == 1 {d = 1; next} d && $0 == "\\." {exit} d {n++} END {print n + 0}' data.sql)
+            if [ "$linhas" -eq 0 ]; then
+              echo "::error::A cópia saiu sem nenhuma linha em $tabela."
+              exit 1
+            fi
+          done
 
           nome="banco-$(date -u +%Y-%m-%d-%H%M)"
-          tar -czf - roles.sql schema.sql data.sql \
+          tar -czf - roles.sql schema.sql data.sql complemento.sql \
             | age --encrypt --recipient "$BACKUP_CHAVE_PUBLICA" \
                 --output "$RUNNER_TEMP/$nome.tar.gz.age"
 
           # Apaga a cópia aberta antes do upload. A máquina é descartada no
           # fim, mas não custa nada não deixar o texto puro para trás.
-          rm -f roles.sql schema.sql data.sql
+          rm -f roles.sql schema.sql data.sql complemento.sql
 
           tamanho=$(du -h "$RUNNER_TEMP/$nome.tar.gz.age" | cut -f1)
           echo "Cópia trancada: $nome.tar.gz.age ($tamanho)"

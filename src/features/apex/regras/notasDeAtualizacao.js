@@ -20,6 +20,13 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-28",
+    titulo: "Cópia de segurança diária do banco",
+    itens: [
+      { tipo: "interno", texto: "Ficou pronta uma cópia de segurança diária do banco, trancada com uma chave que só o dono tem, com a restauração ensaiada num banco de teste, e o caminho para o sistema funcionar também em outra hospedagem, sem mudar nada para quem usa." },
+    ],
+  },
+  {
     data: "2026-12-26",
     titulo: "O cliente pede pela mesa, Pix na conta impressa, preço de venda sugerido e dias em que a loja não abre",
     itens: [
@@ -103,7 +110,6 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "O ranking dos mais vendidos não troca mais de lugar sozinho: entre produtos com a mesma receita, vem primeiro quem vendeu mais unidades, depois pela ordem do nome. Vale no Painel, no Relatório, no celular e nas respostas do Jarvas." },
       { tipo: "interno", texto: "O trabalho de uma sessão passa para a seguinte com um resumo do que foi decidido e aprendido." },
       { tipo: "interno", texto: "Dois testes automáticos do caixa deixaram de falhar de vez em quando. Nada muda na tela." },
-      { tipo: "interno", texto: "Ficou pronta uma cópia de segurança diária do banco, trancada com uma chave que só o dono tem, e o caminho para o sistema funcionar também em outra hospedagem, sem mudar nada para quem usa." },
     ],
   },
   {
