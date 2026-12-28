@@ -2,7 +2,7 @@ import { LuCheck, LuTriangleAlert, LuX } from "react-icons/lu";
 import "./RecadoDaCozinha.css";
 
 /**
- * O que aconteceu com o último aviso da cozinha. O sucesso some sozinho e a
+ * O que aconteceu com o último toque na cozinha. O sucesso some sozinho e a
  * falha fica até alguém agir; o X tira os dois da frente, porque no celular o
  * recado fica por cima da lista.
  */

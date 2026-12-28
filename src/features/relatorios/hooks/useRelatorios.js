@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { formatarReais } from "@/lib/dinheiro";
 import { origemDaVenda, ROTULO_ORIGEM } from "@/features/relatorios/regras/relatorioDelivery";
 import { formatarFormaPagamento } from "@/features/delivery/dados/deliveryPedidos";
-import { normalizarPagamentos, totalPorMetodo, rotuloMetodo } from "@/utils/pagamentos";
+import { normalizarPagamentos, totalPorMetodo, somarPorMetodo, rotuloMetodo } from "@/utils/pagamentos";
 import { agruparVendasPorDia, rotuloDiaBR, intervaloPeriodo, intervaloPeriodoAteAgora, agruparVendasPorOperador } from "@/utils/datas";
 import {
   calcularVariacaoPercentual,
@@ -14,10 +14,12 @@ import { esperadoEmCaixa, diferencaCaixa } from "@/features/caixa/regras/caixa";
 import { useSessao, useConfig, useComandas, useCaixa } from "@/context/AppContext";
 import { listarLogsOperador } from "@/features/auditoria/dados/logsOperador";
 import { exportToPDF as exportToPDFBase, exportToXLSX as exportToXLSXBase } from "@/features/relatorios/regras/exportReport";
+import { emReais, emPercentual } from "@/features/relatorios/regras/celulasExportadas";
+import { COLUNAS_DO_DETALHADO, linhasDoDetalhado } from "@/features/relatorios/regras/vendasDetalhadas";
 import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
 import { nomeExibicaoTenant, marcaComAssinatura } from "@/lib/tema";
-import { ABAS_BASE, SALE_PREFIXES, filtrarPorPeriodo, fmtData } from "@/features/relatorios/regras/relatorio";
+import { ABAS_BASE, SALE_PREFIXES, filtrarPorPeriodo, fmtData, totalOutrasFormas, quantidadeVendida } from "@/features/relatorios/regras/relatorio";
 import { ehGerencia } from "@/constants/roles";
 
 // A aba Cancelamentos antes de ler o arquivo das comandas no período.
@@ -48,8 +50,8 @@ export function useRelatorios() {
   const empresaExport = marcaComAssinatura(nomeExibicaoTenant(tenant?.tema, tenant?.nome));
   const exportToPDF  = (titulo, headers, rows, periodo, opts = {}) =>
     exportToPDFBase(titulo, headers, rows, periodo, { empresa: empresaExport, ...opts });
-  const exportToXLSX = (titulo, headers, rows, periodo) =>
-    exportToXLSXBase(titulo, headers, rows, periodo, { empresa: empresaExport });
+  const exportToXLSX = (titulo, headers, rows, periodo, opts = {}) =>
+    exportToXLSXBase(titulo, headers, rows, periodo, { empresa: empresaExport, ...opts });
 
   const [aba,           setAba]           = useState("Vendas");
   const [periodo,       setPeriodo]       = useState("hoje");
@@ -104,9 +106,7 @@ export function useRelatorios() {
     const total  = vendasFiltradas.reduce((s, v) => s + (v.total ?? 0), 0);
     const count  = vendasFiltradas.length;
     const ticket = ticketMedio(total, count);
-    const porMetodo = {};
-    vendasFiltradas.forEach(v => { Object.entries(totalPorMetodo(v)).forEach(([m, val]) => { porMetodo[m] = (porMetodo[m] ?? 0) + val; }); });
-    const top = Object.entries(porMetodo).sort((a, b) => b[1] - a[1])[0];
+    const top = Object.entries(somarPorMetodo(vendasFiltradas)).sort((a, b) => b[1] - a[1])[0];
     return { total, count, ticket, top };
   }, [vendasFiltradas]);
 
@@ -114,9 +114,11 @@ export function useRelatorios() {
   //    para não jogar vendas após ~21h no dia seguinte. Método via
   //    totalPorMetodo (nunca .metodo direto), por compatibilidade com split.
   const vendasPorDia = useMemo(
-    () => agruparVendasPorDia(vendasFiltradas, { totalPorMetodo }),
+    () => agruparVendasPorDia(vendasFiltradas, { totalPorMetodo }).map((d) => ({ ...d, outras: totalOutrasFormas(d.metodos) })),
     [vendasFiltradas],
   );
+  // A coluna Outras formas só aparece quando algum dia tem valor nela.
+  const temOutrasFormas = vendasPorDia.some((d) => d.outras > 0);
 
   // ── Consolidado administrativo (B3) — independente do filtro de método,
   //    é uma visão gerencial: faturamento do período vs período anterior de
@@ -144,13 +146,10 @@ export function useRelatorios() {
       variacao = calcularVariacaoPercentual(totalAtual, totalAnterior);
     }
 
-    const porMetodo = {};
-    atuais.forEach((v) => { Object.entries(totalPorMetodo(v)).forEach(([m, val]) => { porMetodo[m] = (porMetodo[m] ?? 0) + val; }); });
-
     return {
       totalAtual, totalAnterior, variacao, ticket, count: atuais.length,
       porOperador: agruparVendasPorOperador(atuais),
-      porMetodo,
+      porMetodo: somarPorMetodo(atuais),
     };
   }, [sales, periodo, customInicio, customFim]);
 
@@ -256,68 +255,90 @@ export function useRelatorios() {
   }, [opLogs, periodo, logTipo, customInicio, customFim]);
 
   // ── Handlers de exportação ────────────────────────────────────
-  const totalItens = (v) => Array.isArray(v.items) ? v.items.reduce((s, it) => s + (it.qty ?? 1), 0) : 0;
+  const totalItens = quantidadeVendida;
 
+  // Rodada 294 (QA de 24/12/2026, g12, g13 e g20): os valores em R$ vão como
+  // número (emReais), e a planilha termina com a linha de total que o PDF
+  // escreve no rodapé. O Resumido e o Detalhado têm o mesmo total, o Total
+  // Arrecadado da tela.
   const exportVendas = (fmt) => {
     if (subVendas === "por-dia") {
-      const headers = ["Dia", "Comandas", "Dinheiro (R$)", "Crédito (R$)", "Débito (R$)", "Pix (R$)", "Total (R$)", "Ticket Médio (R$)"];
+      const headers = ["Dia", "Comandas", "Dinheiro (R$)", "Crédito (R$)", "Débito (R$)", "Pix (R$)", ...(temOutrasFormas ? ["Outras formas (R$)"] : []), "Total (R$)", "Ticket Médio (R$)"];
+      const METODOS_DO_DIA = ["dinheiro", "credito", "debito", "pix"];
       const rows = vendasPorDia.map(d => [
         rotuloDiaBR(d.dia), d.comandas,
-        Number(d.metodos.dinheiro ?? 0).toFixed(2),
-        Number(d.metodos.credito ?? 0).toFixed(2),
-        Number(d.metodos.debito ?? 0).toFixed(2),
-        Number(d.metodos.pix ?? 0).toFixed(2),
-        Number(d.total ?? 0).toFixed(2),
-        Number(d.ticket ?? 0).toFixed(2),
+        ...METODOS_DO_DIA.map(m => emReais(d.metodos[m])),
+        ...(temOutrasFormas ? [emReais(d.outras)] : []),
+        emReais(d.total),
+        emReais(d.ticket),
       ]);
       const totalGeral = vendasPorDia.reduce((s, d) => s + d.total, 0);
       const comandasGeral = vendasPorDia.reduce((s, d) => s + d.comandas, 0);
       const totais = `Total: ${formatarReais(totalGeral)} · ${comandasGeral} venda(s) · ${vendasPorDia.length} dia(s)`;
+      const linhaDeTotal = [
+        `Total de ${vendasPorDia.length} dia(s)`, comandasGeral,
+        ...METODOS_DO_DIA.map(m => emReais(vendasPorDia.reduce((s, d) => s + (Number(d.metodos[m]) || 0), 0))),
+        ...(temOutrasFormas ? [emReais(vendasPorDia.reduce((s, d) => s + (Number(d.outras) || 0), 0))] : []),
+        emReais(totalGeral),
+        emReais(ticketMedio(totalGeral, comandasGeral)),
+      ];
       if (fmt === "pdf") exportToPDF("Vendas por Dia", headers, rows, periodo, { totais });
-      else               exportToXLSX("Vendas por Dia", headers, rows, periodo);
+      else               exportToXLSX("Vendas por Dia", headers, rows, periodo, { linhaDeTotal });
       return;
     }
+    const totais = `Total: ${formatarReais(kpis.total)} · ${kpis.count} venda(s)`;
+    const rotuloDoTotal = `Total de ${kpis.count} venda(s)`;
     if (subVendas === "resumido") {
       const headers = ["Comanda", "Origem", "Caixa", "Itens", "Método", "Total (R$)", "Data/Hora"];
       const rows = vendasFiltradas.map(v => [
         v.comanda ?? "—", ROTULO_ORIGEM[origemDaVenda(v)], v.cashier ?? "—", totalItens(v),
         normalizarPagamentos(v).map(p => rotuloMetodo(p.metodo, customLabels)).join(" + "),
-        Number(v.total ?? 0).toFixed(2), fmtData(v.at),
+        emReais(v.total), fmtData(v.at),
       ]);
-      const totais = `Total: ${formatarReais(kpis.total)} · ${kpis.count} venda(s)`;
+      const linhaDeTotal = [rotuloDoTotal, "", "", "", "", emReais(kpis.total), ""];
       if (fmt === "pdf") exportToPDF("Vendas Resumido", headers, rows, periodo, { totais });
-      else               exportToXLSX("Vendas Resumido", headers, rows, periodo);
+      else               exportToXLSX("Vendas Resumido", headers, rows, periodo, { linhaDeTotal });
     } else {
-      const headers = ["Comanda", "Origem", "Caixa", "Método", "Produto", "Qtd", "Unit. (R$)", "Subtotal (R$)", "Data/Hora"];
-      const rows = vendasFiltradas.flatMap(v =>
-        (Array.isArray(v.items) && v.items.length > 0 ? v.items : [{ name: "—", qty: 0, price: 0 }]).map(it => [
-          v.comanda ?? "—", ROTULO_ORIGEM[origemDaVenda(v)], v.cashier ?? "—",
-          normalizarPagamentos(v).map(p => rotuloMetodo(p.metodo, customLabels)).join(" + "),
-          it.name ?? "—",
-          it.qty ?? 1, Number(it.price ?? 0).toFixed(2),
-          Number((it.price ?? 0) * (it.qty ?? 1)).toFixed(2),
-          fmtData(v.at),
-        ])
-      );
-      if (fmt === "pdf") exportToPDF("Vendas Detalhado", headers, rows, periodo);
-      else               exportToXLSX("Vendas Detalhado", headers, rows, periodo);
+      const headers = COLUNAS_DO_DETALHADO;
+      const rows = linhasDoDetalhado(vendasFiltradas, customLabels);
+      // O mesmo total nas duas colunas que somam: a do Subtotal de cada linha e
+      // a do total de cada venda.
+      const linhaDeTotal = headers.map((h, i) =>
+        i === 0 ? rotuloDoTotal : (h === "Subtotal (R$)" || h === "Total da venda (R$)") ? emReais(kpis.total) : "");
+      if (fmt === "pdf") exportToPDF("Vendas Detalhado", headers, rows, periodo, { totais });
+      else               exportToXLSX("Vendas Detalhado", headers, rows, periodo, { linhaDeTotal });
     }
   };
 
   // A aba Delivery calcula os próprios números (pedidos lidos do banco) e
-  // entrega aqui o que a planilha precisa.
-  const dadosDeliveryRef = useRef(null);
-  const guardarDadosDelivery = useCallback((d) => { dadosDeliveryRef.current = d; }, []);
+  // entrega aqui o que a planilha precisa. Fica num estado, e não num useRef,
+  // para a barra da aba redesenhar: enquanto os números não chegam, ou com a
+  // leitura falhando (`null`), o PDF e o Excel ficam desligados e a dica diz
+  // por quê (ajuste da integração da rodada 298). Só o DeliveryReport chama
+  // `guardarDadosDelivery`, e ele só existe com a aba Delivery aberta: as
+  // outras abas não redesenham por causa deste estado nem o leem.
+  const [exportacaoDelivery, setExportacaoDelivery] = useState({ dados: null, falhou: false });
+  const guardarDadosDelivery = useCallback((dados, { falhou = false } = {}) => {
+    setExportacaoDelivery((antes) => (
+      antes.dados === dados && antes.falhou === falhou ? antes : { dados, falhou }
+    ));
+  }, []);
+  const podeExportarDelivery = exportacaoDelivery.dados != null;
+  const dicaExportarDelivery = podeExportarDelivery
+    ? ""
+    : exportacaoDelivery.falhou
+      ? "Os números do delivery não carregaram. Use o Tentar de novo antes de exportar."
+      : "Os números do delivery ainda não chegaram.";
 
   const exportDelivery = (fmt) => {
-    const d = dadosDeliveryRef.current;
+    const d = exportacaoDelivery.dados;
     if (!d) return;
     const headers = ["Recorte", "Faturamento (R$)", "Pedidos/Vendas", "Ticket Médio (R$)", "Participação (%)"];
     const rows = [
-      ["Frente de caixa", d.comparacao.pdv.total.toFixed(2), d.comparacao.pdv.vendas, d.comparacao.pdv.ticket.toFixed(2), d.comparacao.pdv.participacao.toFixed(1)],
-      ["Delivery",        d.comparacao.delivery.total.toFixed(2), d.comparacao.delivery.vendas, d.comparacao.delivery.ticket.toFixed(2), d.comparacao.delivery.participacao.toFixed(1)],
-      ...d.bairros.map(l => [`Bairro: ${l.nome}`, l.total.toFixed(2), l.pedidos, "", ""]),
-      ...d.pagamentos.map(l => [`Pagamento: ${formatarFormaPagamento(l.nome)}`, l.total.toFixed(2), l.pedidos, "", ""]),
+      ["Frente de caixa", emReais(d.comparacao.pdv.total), d.comparacao.pdv.vendas, emReais(d.comparacao.pdv.ticket), emPercentual(d.comparacao.pdv.participacao)],
+      ["Delivery",        emReais(d.comparacao.delivery.total), d.comparacao.delivery.vendas, emReais(d.comparacao.delivery.ticket), emPercentual(d.comparacao.delivery.participacao)],
+      ...d.bairros.map(l => [`Bairro: ${l.nome}`, emReais(l.total), l.pedidos, "", ""]),
+      ...d.pagamentos.map(l => [`Pagamento: ${formatarFormaPagamento(l.nome)}`, emReais(l.total), l.pedidos, "", ""]),
     ];
     const totais = `Total: ${formatarReais(d.comparacao.total)} · Delivery: ${d.resumo.pedidos} pedido(s)`
       + `, ${d.resumo.cancelados} cancelado(s) · Taxas: ${formatarReais(d.resumo.taxaEntrega)}`
@@ -332,11 +353,11 @@ export function useRelatorios() {
       const dif = diferencaCaixa(f);
       return [
         fmtData(f.at), f.user ?? "—",
-        Number(f.fundo ?? 0).toFixed(2),
-        Number(f.totalVendas ?? 0).toFixed(2),
-        esperadoEmCaixa(f).toFixed(2),
-        Number(f.totalConferido ?? 0).toFixed(2),
-        (dif > 0 ? "+" : "") + dif.toFixed(2),
+        emReais(f.fundo),
+        emReais(f.totalVendas),
+        emReais(esperadoEmCaixa(f)),
+        emReais(f.totalConferido),
+        emReais(dif, { comSinal: true }),
       ];
     });
     if (fmt === "pdf") exportToPDF("Fechamentos de Caixa", headers, rows, periodo);
@@ -362,8 +383,8 @@ export function useRelatorios() {
       c.comanda,
       c.nome,
       c.qty,
-      Number(c.price).toFixed(2),
-      Number(c.price * c.qty).toFixed(2),
+      emReais(c.price),
+      emReais(c.price * c.qty),
       c.motivo,
       c.canceladoPor || "—",
       c.autorizadoPor || "—",
@@ -392,9 +413,9 @@ export function useRelatorios() {
     const headers = ["Operador", "Vendas", "Total (R$)", "Ticket Médio (R$)", "Participação (%)"];
     const rows = adminConsolidado.porOperador.map(o => [
       o.operador, o.vendas,
-      Number(o.total ?? 0).toFixed(2),
-      Number(o.ticket ?? 0).toFixed(2),
-      Number(o.participacao ?? 0).toFixed(1),
+      emReais(o.total),
+      emReais(o.ticket),
+      emPercentual(o.participacao),
     ]);
     const totais = `Faturamento: ${formatarReais(adminConsolidado.totalAtual)} · ${adminConsolidado.count} venda(s)`
       + (adminConsolidado.variacao != null ? ` · ${adminConsolidado.variacao >= 0 ? "+" : ""}${adminConsolidado.variacao.toFixed(1)}% vs período anterior` : "");
@@ -419,6 +440,8 @@ export function useRelatorios() {
     setOrigemFilt,
     guardarDadosDelivery,
     exportDelivery,
+    podeExportarDelivery,
+    dicaExportarDelivery,
     buscaComanda,
     setBuscaComanda,
     logTipo,
@@ -451,6 +474,7 @@ export function useRelatorios() {
     vendasFiltradas,
     kpis,
     vendasPorDia,
+    temOutrasFormas,
     adminConsolidado,
     fechsFiltrados,
     cancelamentos,

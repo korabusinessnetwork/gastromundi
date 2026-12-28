@@ -14,6 +14,7 @@ import DashboardConsole from "@/features/console/desktop/DashboardConsole";
 import ConfirmarRenovacaoModal from "@/features/console/desktop/ConfirmarRenovacaoModal";
 import HistoricoPagamentosModal from "@/features/console/desktop/HistoricoPagamentosModal";
 import DefinirMensalidadeModal from "@/features/console/desktop/DefinirMensalidadeModal";
+import AcessoDesligado from "@/features/console/desktop/AcessoDesligado";
 import { formatarVencimento } from "./apoio";
 import { useConsole } from "@/features/console/hooks/useConsole";
 import AbaEstabelecimentos from "./AbaEstabelecimentos";
@@ -22,8 +23,10 @@ import "./ConsolePage.css";
 export default function ConsolePage() {
   const tela = useConsole();
   const {
-    tenants, planos, assinaturas, carregando, erro, erroAssinaturas, atualizacao, currentUser, logout, modalAberto, setModalAberto, solicitacoes, erroSolicitacoes, solicitacaoAprovando, setSolicitacaoAprovando, tenantSelecionado, setTenantSelecionado, tenantLayoutSelecionado, setTenantLayoutSelecionado, tenantAddonsSelecionado, linhaRenovacao, setLinhaRenovacao, linhaHistorico, setLinhaHistorico, linhaMensalidade, setLinhaMensalidade, aba, escolherAba, dias, escolherPeriodo, carregar, aoCriar, aoAprovarSolicitacao, aoRecusarSolicitacao, aoPlanoAlterado, aoLayoutAlterado, aoAddonAlterado, aoFecharAddons, aoPagamentoConfirmado, aoMensalidadeDefinida, pendentesDeConta, semPlanos, online, recarregarNaVolta,
+    tenants, planos, assinaturas, carregando, erro, acessoDesligado, conferirAcesso, erroAssinaturas, atualizacao, currentUser, logout, modalAberto, setModalAberto, solicitacoes, erroSolicitacoes, solicitacaoAprovando, setSolicitacaoAprovando, tenantSelecionado, setTenantSelecionado, tenantLayoutSelecionado, setTenantLayoutSelecionado, tenantAddonsSelecionado, linhaRenovacao, setLinhaRenovacao, linhaHistorico, setLinhaHistorico, linhaMensalidade, setLinhaMensalidade, aba, escolherAba, dias, escolherPeriodo, carregar, aoCriar, aoAprovarSolicitacao, aoRecusarSolicitacao, aoPlanoAlterado, aoLayoutAlterado, aoAddonAlterado, aoFecharAddons, aoPagamentoConfirmado, aoMensalidadeDefinida, pendentesDeConta, semPlanos, online, recarregarNaVolta,
   } = tela;
+
+  if (acessoDesligado) return <AcessoDesligado onSair={logout} />;
 
   return (
     <div className="console">
@@ -262,6 +265,7 @@ export default function ConsolePage() {
             // dizer quem confirmou, não só que alguém confirmou.
             confirmadoPor={currentUser?.name ?? null}
             onAtualizado={() => carregar()}
+            onVerPagamentos={conferirAcesso}
           />
         ) : (
           <AbaEstabelecimentos tela={tela} />

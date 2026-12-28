@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { hojeLocalISO, inicioDoDiaNoFuso } from "@/utils/datas";
 
 // deliveryAlertas importa formatarReais de ./deliveryPedidos, que por sua vez
 // importa o client Supabase (exige VITE_* no import). Mockamos o client para
@@ -11,6 +12,7 @@ vi.mock("@/lib/supabase", async () => {
 import {
   detectarNovosPedidos,
   montarTextoNotificacao,
+  textoDoAvisoNaTela,
   notificacoesSuportadas,
   permissaoNotificacao,
   pedirPermissaoNotificacao,
@@ -76,6 +78,39 @@ describe("detectarNovosPedidos", () => {
     expect(detectarNovosPedidos(null, null)).toEqual([]);
     expect(detectarNovosPedidos(undefined, undefined)).toEqual([]);
     expect(detectarNovosPedidos(new Set(), [null, undefined])).toEqual([]);
+  });
+});
+
+describe("o aviso do pedido agendado (rodada 300)", () => {
+  const HOJE_1130 = new Date(inicioDoDiaNoFuso(hojeLocalISO()) + 11.5 * 3600000).toISOString();
+  const na = (min) => ({
+    id: "a", numero: "270421-001", cliente_nome: "Ana", total: 40, status: "agendado",
+    agendado_para: HOJE_1130, comecar_em: new Date(Date.now() - min * 60000).toISOString(),
+  });
+
+  it("não é pedido novo: quem avisa é a hora dele", () => {
+    expect(detectarNovosPedidos(new Set(), [na(0)])).toEqual([]);
+  });
+
+  it("na tela: diz que é hora de começar, ou que atrasou, e para quando é", () => {
+    expect(textoDoAvisoNaTela([na(0)])).toEqual({
+      titulo: "Hora de começar um pedido agendado",
+      detalhe: "Pedido 270421-001, Ana, para hoje, 11:30",
+      acao: "Ver pedido",
+    });
+    expect(textoDoAvisoNaTela([na(30)]).titulo).toBe("Pedido agendado atrasado");
+  });
+
+  it("vários: só agendados, e agendados com pedidos novos", () => {
+    expect(textoDoAvisoNaTela([na(0), na(9)])).toMatchObject({ titulo: "2 pedidos agendados para começar", acao: "Ver pedidos" });
+    expect(textoDoAvisoNaTela([na(0), { id: "b", status: "recebido" }]).titulo).toBe("2 pedidos de delivery esperando você");
+    expect(textoDoAvisoNaTela([{ id: "c", status: "recebido" }, { id: "b", status: "recebido" }]).titulo).toBe("2 novos pedidos de delivery");
+  });
+
+  it("na notificação do sistema", () => {
+    const { titulo, corpo } = montarTextoNotificacao(na(0));
+    expect(titulo).toBe("Hora de começar • 270421-001");
+    expect(norm(corpo)).toBe("Ana · para hoje, 11:30 · R$ 40,00");
   });
 });
 

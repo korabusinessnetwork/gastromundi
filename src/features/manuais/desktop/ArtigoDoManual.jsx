@@ -5,6 +5,7 @@ import { useSessao } from "@/context/AppContext";
 import { tituloDaArea } from "../regras/areas";
 import { minutosDeLeitura } from "../regras/leitura";
 import { podeAbrirTela, telaNoPlano } from "../regras/telas";
+import { SECOES as SECOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
 import BotaoVoltar from "./BotaoVoltar";
 import SecaoDoArtigo from "./SecaoDoArtigo";
 import TextoComRotulos from "./TextoComRotulos";
@@ -35,7 +36,11 @@ export default function ArtigoDoManual({ artigo, onVoltar, onAbrirSecao }) {
 
   const tela = artigo.tela;
   const noPlano = tela && telaNoPlano(tela.rota, (modulo) => moduloHabilitado?.(modulo) ?? true);
-  const comAcesso = noPlano && podeAbrirTela(tela.rota, currentUser?.permissions);
+  // A seção da Gestão pede a permissão dela, além da Gestão (rodada 280: o
+  // Gerente abre a Gestão e não vê as seções que gravam nos cadastros).
+  const permDaSecao = tela?.secao ? SECOES_DA_GESTAO.find((s) => s.id === tela.secao)?.perm : null;
+  const comAcesso = noPlano && podeAbrirTela(tela.rota, currentUser?.permissions)
+    && (!permDaSecao || !!currentUser?.permissions?.[permDaSecao]);
   // O manual mora dentro da Gestão (/app/admin): navegar para lá não muda nada
   // na tela. A seção da Gestão abre pela própria Gestão (revisão de segurança da
   // rodada 226, A-1); sem seção, volta à grade dela.

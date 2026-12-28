@@ -20,6 +20,8 @@ import AddBtn from "./AddBtn";
 import { uid, fmtR, FICHA_VAZIA, ING_VAZIO, LISTA_SEM_LEITURA } from "./apoio";
 import { nomeBateComBusca } from "@/lib/busca";
 import { useCustoDaUltimaCompra } from "@/features/admin/hooks/useCustoDaUltimaCompra";
+import { useBaseDoPreco } from "@/features/cardapio/hooks/useBaseDoPreco";
+import PrecoPelaFicha from "@/features/cardapio/desktop/produtos/PrecoPelaFicha";
 import "./FichasTecnicasTab.css";
 
 export default function FichasTecnicasTab({ fichas, semLeitura, products, estoque, onSave, onDelete }) {
@@ -58,6 +60,8 @@ export default function FichasTecnicasTab({ fichas, semLeitura, products, estoqu
   }));
 
   const { preencherCusto, mudarUnidade, recadoDaCompra } = useCustoDaUltimaCompra(setForm);
+  // O custo máximo da loja, para o preço sugerido (rodada 322). A ficha é a da janela.
+  const leituraDoPreco = useBaseDoPreco();
 
   // Adiciona produto do estoque como ingrediente, já com o custo da última compra
   const adicionarDoProduto = (produto) => {
@@ -412,6 +416,17 @@ export default function FichasTecnicasTab({ fichas, semLeitura, products, estoqu
                     <button aria-label="Remover" onClick={() => removeIng(i)} className="fichas-tab__btn-remover-ing">
                       <LuX size={12} />
                     </button>
+                    {/* Sem lugar para a coluna do custo: ele vem na linha de baixo. */}
+                    {isNarrow && (
+                      <label className="fichas-tab__ing-custo-estreito">
+                        Custo de 1 {String(ing.unidade ?? "").trim() || "un"} (R$)
+                        <input
+                          type="number" value={ing.custoUnit} onChange={e => setIng(i, "custoUnit", e.target.value)}
+                          placeholder="0,00"
+                          className="fichas-tab__ing-input fichas-tab__ing-input--direita"
+                        />
+                      </label>
+                    )}
                     {recado && <div role="status" className="fichas-tab__ing-compra">{recado}</div>}
                   </div>
                   );
@@ -443,6 +458,9 @@ export default function FichasTecnicasTab({ fichas, semLeitura, products, estoqu
                     Por porção: <strong className="fichas-tab__valor-porcao">{fmtR(custoPorcao)}</strong>
                   </div>
                 </div>
+              )}
+              {form.ingredientes.length > 0 && produtoVinculado && (
+                <PrecoPelaFicha leitura={leituraDoPreco} produto={produtoVinculado} ficha={form} produtos={products} />
               )}
             </div>
 

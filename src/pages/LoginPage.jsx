@@ -233,8 +233,9 @@ export default function LoginPage() {
 
         <div className="login-page__card">
           <div className="login-page__field">
-            <label className="login-page__label">Usuário</label>
-            <input type="text" value={username} placeholder="Digite seu usuário" maxLength={30} autoComplete="username" disabled={loading}
+            {/* Rodada 297 (g27): o rótulo dá nome ao campo, para o leitor de tela. */}
+            <label className="login-page__label" htmlFor="login-usuario">Usuário</label>
+            <input id="login-usuario" type="text" value={username} placeholder="Digite seu usuário" maxLength={30} autoComplete="username" disabled={loading}
               onChange={(e) => { setUsername(e.target.value); setError(""); }}
               onKeyDown={(e) => e.key === "Enter" && submit()}
               className="login-page__input"
@@ -242,9 +243,9 @@ export default function LoginPage() {
           </div>
 
           <div className="login-page__field login-page__field--senha">
-            <label className="login-page__label">Senha</label>
+            <label className="login-page__label" htmlFor="login-senha">Senha</label>
             <div className="login-page__senha-wrap">
-              <input type={showPass ? "text" : "password"} value={password} placeholder="Digite sua senha" maxLength={100} autoComplete="current-password" disabled={loading}
+              <input id="login-senha" type={showPass ? "text" : "password"} value={password} placeholder="Digite sua senha" maxLength={100} autoComplete="current-password" disabled={loading}
                 onChange={(e) => { setPassword(e.target.value); setError(""); }}
                 onKeyDown={(e) => e.key === "Enter" && submit()}
                 className="login-page__input login-page__input--senha"

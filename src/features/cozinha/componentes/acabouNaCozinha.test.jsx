@@ -301,7 +301,8 @@ describe.each([
   it("com o banco ainda sem a migration, a cozinha é a de antes: o item aparece e não é um botão", async () => {
     preparar({ disponivel: false });
     abrir();
-    expect(await screen.findByText(/Batata frita/)).toBeInTheDocument();
+    // Uma vez no Total a fazer (rodada 251) e outra no cartão.
+    expect(await screen.findAllByText(/Batata frita/)).toHaveLength(2);
     expect(screen.queryByRole("button", { name: /Batata frita/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Acabou?")).not.toBeInTheDocument();
   });

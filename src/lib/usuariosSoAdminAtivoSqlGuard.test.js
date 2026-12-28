@@ -34,6 +34,24 @@ const TRAVAS = ["users", "role_permissions"].flatMap((tabela) => [
   [tabela, "DELETE", `USING ${CONDICAO}`],
 ]);
 
+// Migrations posteriores que criam em outras tabelas travas com o mesmo final de
+// nome, conferidas uma a uma: não tocam nas de users e de role_permissions.
+const CONFERIDAS = ["20270331_so_gestao_ativa_muda_cardapio_e_fiscal.sql"];
+const MEXE_NUMA_TRAVA = /\b(users|role_permissions)_\w+_so_admin_ativo\b/i;
+// A super_admin_ativo_no_cadastro (20270314) é outra função.
+const MEXE_NA_FUNCAO = /FUNCTION\s+(IF\s+EXISTS\s+)?("?public"?\.)?"?admin_ativo_no_cadastro\b/i;
+// Num laço o nome da trava não aparece: sobra o final dele, ou só o DROP POLICY
+// com o nome montado na hora (%I, || ou quote_ident).
+const MUDA_REGRA = /\b(DROP|ALTER)\s+POLICY\b/i;
+const FINAL_DO_NOME = /admin_ativo\b/i;
+const NOME_MONTADO = /\b(DROP|ALTER)\s+POLICY\s+(IF\s+EXISTS\s+)?[^\s\w"]/i;
+
+/** Se uma migration tira ou troca alguma destas travas ou a função. */
+function mexeNasTravas(comentado) {
+  const sql = semComentario(comentado);
+  return MEXE_NUMA_TRAVA.test(sql) || MEXE_NA_FUNCAO.test(sql) || NOME_MONTADO.test(sql) || (MUDA_REGRA.test(sql) && FINAL_DO_NOME.test(sql));
+}
+
 /** O que está errado numa versão do SQL; vazio é correto. */
 function problemas(sql) {
   const p = [];
@@ -75,9 +93,28 @@ describe(`só o administrador ativo mexe em usuários e na matriz de permissões
     }
   });
 
+  it("a busca acha quem tira as travas pelo nome, num laço ou recriando a função", () => {
+    const mexem = [
+      "DROP POLICY IF EXISTS users_update_so_admin_ativo ON public.users;",
+      'alter policy "role_permissions_insert_so_admin_ativo" on "public"."role_permissions" with check (true);',
+      "EXECUTE format('DROP POLICY %I ON public.users', 'users_' || v.comando || '_so_admin_ativo');",
+      "FOR v IN SELECT policyname FROM pg_policies WHERE tablename = 'users' LOOP EXECUTE format('DROP POLICY %I ON public.users', v.policyname); END LOOP;",
+      "SELECT 1 FROM pg_policies WHERE policyname ~ '_so_(gestao_ativa|admin_ativo)$'; EXECUTE format('DROP POLICY %I ON public.%I', v.policyname, v.tablename);",
+      "CREATE OR REPLACE FUNCTION admin_ativo_no_cadastro() RETURNS boolean",
+      'DROP FUNCTION IF EXISTS "public"."admin_ativo_no_cadastro"();',
+    ];
+    expect(mexem.filter((sql) => !mexeNasTravas(sql))).toEqual([]);
+    const naoMexem = [
+      "DROP POLICY IF EXISTS config_insert_so_gestao_ativa ON public.config; CREATE POLICY config_insert_so_gestao_ativa ON public.config WITH CHECK (public.admin_ativo_no_cadastro());",
+      "CREATE OR REPLACE FUNCTION public.super_admin_ativo_no_cadastro() RETURNS boolean",
+      "-- DROP POLICY users_update_so_admin_ativo ON public.users;",
+    ];
+    expect(naoMexem.filter(mexeNasTravas)).toEqual([]);
+  });
+
   it("nenhuma migration depois desta tira as travas nem recria a função sem este guarda saber", () => {
-    const depois = readdirSync(PASTA).filter((f) => f.endsWith(".sql") && f > `${NOME}.sql`)
-      .filter((f) => /so_admin_ativo|admin_ativo_no_cadastro/.test(semComentario(readFileSync(join(PASTA, f), "utf8"))));
+    const depois = readdirSync(PASTA).filter((f) => f.endsWith(".sql") && f > `${NOME}.sql` && !CONFERIDAS.includes(f))
+      .filter((f) => mexeNasTravas(readFileSync(join(PASTA, f), "utf8")));
     expect(depois).toEqual([]);
   });
 

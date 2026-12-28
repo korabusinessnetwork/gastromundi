@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import {
   LuPhone, LuMapPin, LuX, LuCircleAlert, LuBadgeCheck, LuArrowLeft, LuPencil, LuTrash2, LuCake } from "react-icons/lu";
 import {
-  buscarHistoricoCliente, registrarPagamentoFiado, calcularSaldoDevedor, contasDeFiadoEmAberto, anonimizarCliente, registrarAcessoDocumento
+  buscarHistoricoCliente, registrarPagamentoFiado, calcularSaldoDevedor, contasDeFiadoEmAberto, anonimizarCliente, registrarAcessoDocumento,
+  mensagemDaExclusaoRecusada,
 } from "@/features/clientes/dados/clientes";
 import { formatarTelefone } from "@/lib/telefone";
 import DocumentoProtegido from "@/components/shared/DocumentoProtegido";
@@ -53,18 +54,31 @@ export default function ClienteDetalhe({ cliente, usuario, podeExcluir, podeVerD
 
   // Cliente que ainda deve não pode ser excluído: a conta em aberto ficaria
   // pendurada num cadastro sem nome nem telefone e ninguém mais cobraria.
-  // Primeiro recebe, depois exclui.
-  const exclusaoBloqueadaPorFiado = saldoDevedor > 0;
+  // Primeiro recebe, depois exclui. Rodada 280 (TD068): o fiado só conta como
+  // conferido com o histórico carregado e lido sem erro. Antes, enquanto ele
+  // carregava ou quando a leitura falhava, o saldo era zero e o "Sim, excluir"
+  // aparecia. O banco confere de novo (excluir_cliente).
+  const fiadoConferido = !carregando && !erro;
+  const exclusaoBloqueadaPorFiado = fiadoConferido && saldoDevedor > 0;
+  const exclusaoLiberada = fiadoConferido && saldoDevedor <= 0;
 
   const handleExcluir = async () => {
-    if (excluindo || exclusaoBloqueadaPorFiado) return;
+    if (excluindo || !exclusaoLiberada) return;
     setExcluindo(true);
     setErroExclusao(null);
     const { error } = await anonimizarCliente(cliente.id, usuario);
     setExcluindo(false);
-    if (error) { setErroExclusao("Não foi possível excluir o cliente agora."); return; }
+    if (error) { setErroExclusao(mensagemDaExclusaoRecusada(error)); return; }
     onExcluido?.(cliente.id);
   };
+
+  const textoDaExclusao = carregando
+    ? "Conferindo se este cliente tem fiado em aberto..."
+    : erro
+      ? "Não deu para conferir se este cliente tem fiado em aberto, então ele não pode ser excluído agora. Feche a ficha e abra de novo para tentar."
+      : exclusaoBloqueadaPorFiado
+        ? `Este cliente ainda deve ${formatarReais(saldoDevedor)} de fiado. Registre o pagamento das contas em aberto antes de excluir.`
+        : "Os dados pessoais (telefone, documento, endereço, data de nascimento e observações) são apagados e o cliente sai das listas. As vendas e os lançamentos já registrados continuam no sistema, sem identificação. Não dá para desfazer.";
 
   return (
     <div
@@ -108,8 +122,9 @@ export default function ClienteDetalhe({ cliente, usuario, podeExcluir, podeVerD
           {podeExcluir && (
             <button
               onClick={() => { setConfirmandoExclusao(true); setErroExclusao(null); }}
+              disabled={carregando}
               className="cliente-detalhe__btn-excluir"
-              title="Excluir cliente"
+              title={carregando ? "Conferindo o fiado do cliente" : "Excluir cliente"}
             >
               <LuTrash2 size={14} /> Excluir
             </button>
@@ -127,9 +142,7 @@ export default function ClienteDetalhe({ cliente, usuario, podeExcluir, podeVerD
                 Excluir {cliente.nome} do cadastro?
               </div>
               <div className="cliente-detalhe__confirmar-texto">
-                {exclusaoBloqueadaPorFiado
-                  ? `Este cliente ainda deve ${formatarReais(saldoDevedor)} de fiado. Registre o pagamento das contas em aberto antes de excluir.`
-                  : "Os dados pessoais (telefone, documento, endereço e observações) são apagados e o cliente sai das listas. As vendas e os lançamentos já registrados continuam no sistema, sem identificação. Não dá para desfazer."}
+                {textoDaExclusao}
               </div>
               {erroExclusao && (
                 <div className="cliente-detalhe__confirmar-erro">
@@ -138,9 +151,9 @@ export default function ClienteDetalhe({ cliente, usuario, podeExcluir, podeVerD
               )}
               <div className="cliente-detalhe__confirmar-acoes">
                 <button onClick={() => setConfirmandoExclusao(false)} className="cliente-detalhe__btn-pequeno">
-                  {exclusaoBloqueadaPorFiado ? "Entendi" : "Cancelar"}
+                  {exclusaoLiberada || carregando ? "Cancelar" : "Entendi"}
                 </button>
-                {!exclusaoBloqueadaPorFiado && (
+                {exclusaoLiberada && (
                   <button
                     onClick={handleExcluir}
                     disabled={excluindo}

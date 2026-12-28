@@ -133,3 +133,23 @@
 .financeiro-view__erro {
   margin: var(--fin-pad-sm) var(--fin-pad) 0;
 }
+
+/* Rodada 250: as taxas das maquininhas e o que ainda vai cair, entre os cartões e
+   a lista. Com a tela baixa ou o detalhe aberto, a tela inteira rola, em vez de
+   espremer a lista de lançamentos até ela sumir. */
+.financeiro-view {
+  overflow-y: auto;
+}
+.financeiro-view__taxas {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 var(--fin-pad) var(--fin-pad-sm);
+}
+.financeiro-view__taxas:empty {
+  display: none;
+}
+.financeiro-view .lancamentos-list {
+  flex: 1 0 320px;
+}

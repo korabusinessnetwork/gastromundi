@@ -62,4 +62,26 @@ describe("Notification", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.getByRole("alert")).toHaveTextContent("Comanda 15 não saiu");
   });
+
+  it("sem texto, só tira o fixo daquela chave: o que ele dizia deixou de ser verdade, e não há recado novo", () => {
+    render(<Tela />);
+    act(() => api.notify("O pedido da Mesa 5 continua na lista", "err", { fixo: true, chave: "mesa-5" }));
+    act(() => api.notify("O da Mesa 6 também", "err", { fixo: true, chave: "mesa-6" }));
+    act(() => api.notify("", "ok", { chave: "mesa-5" }));
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([expect.stringContaining("Mesa 6")]);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("com a mesma chave, o recado novo toma o lugar do fixo, e o comum que o responde o tira", () => {
+    render(<Tela />);
+    act(() => api.notify("Não deu para confirmar o pedido 7", "err", { fixo: true, chave: "pedido-7" }));
+    act(() => api.notify("Comanda 15 não saiu", "err", { fixo: true }));
+    act(() => api.notify("Ainda não deu para confirmar o pedido 7", "err", { fixo: true, chave: "pedido-7" }));
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([
+      expect.stringContaining("Comanda 15 não saiu"), expect.stringContaining("Ainda não deu para confirmar o pedido 7"),
+    ]);
+    act(() => api.notify("Pedido 7 foi para a cozinha", "ok", { chave: "pedido-7" }));
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([expect.stringContaining("Comanda 15 não saiu")]);
+    expect(screen.getByRole("status")).toHaveTextContent("Pedido 7 foi para a cozinha");
+  });
 });

@@ -11,6 +11,8 @@
 //   avançar de estado, podar). Quem persiste e agenda é servidor.js — assim
 //   cada regra nasce com teste (lib/filaImpressao.test.js).
 
+import { validarQrCode } from "./qrCode.js";
+
 // Espera entre tentativas: 5s → 15s → 60s (a partir da 3ª falha, 60s).
 export const BACKOFF_MS = [5000, 15000, 60000];
 
@@ -88,7 +90,7 @@ export function validarDestino(destino) {
 /**
  * Valida o corpo de POST /imprimir e devolve o registro pronto para a fila.
  *
- * @param {{destino: object, linhas: string[], cortaPapel?: boolean, copias?: number}} corpo
+ * @param {{destino: object, linhas: string[], cortaPapel?: boolean, copias?: number, qrCode?: object}} corpo
  * @param {{agora?: string|number, id?: string}} [opts]
  * @returns {{ok: true, trabalho: object} | {ok: false, erro: string}}
  */
@@ -111,6 +113,7 @@ export function criarTrabalho(corpo, { agora, id } = {}) {
   }
 
   const criadoEm = paraIso(agora);
+  const qrCode = validarQrCode(corpo.qrCode, corpo.linhas.length);
   return {
     ok: true,
     trabalho: {
@@ -120,6 +123,7 @@ export function criarTrabalho(corpo, { agora, id } = {}) {
       // Corta o controle aqui também: o que entra na fila já é o que vai
       // para a impressora, sem surpresa depois.
       linhas: corpo.linhas.map((l) => l.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, MAX_CARACTERES_LINHA)),
+      ...(qrCode ? { qrCode } : {}),
       cortaPapel: corpo.cortaPapel === false ? false : true,
       copias: copiasBrutas,
       estado: "na_fila",

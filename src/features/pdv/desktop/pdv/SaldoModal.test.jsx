@@ -22,6 +22,7 @@ vi.mock("@/features/sessao/dados/adminAuth", () => ({
 
 import SaldoModal from "./SaldoModal";
 import { listarComandasCanceladasDesde } from "@/features/comandas/dados/comandas";
+import { FORMAS_ESTRANHAS, vendaComForma } from "@/test/formasEstranhas";
 
 const ARQUIVADAS = [{
   id: "c9", comanda: "9", arquivada_em: new Date().toISOString(),
@@ -72,5 +73,25 @@ describe("Saldo do dia, comandas inteiras canceladas", () => {
     await act(async () => { montar(); });
 
     expect(screen.getByRole("alert")).toHaveTextContent("Não deu para carregar as comandas canceladas hoje.");
+  });
+});
+
+// TD073 (rodada 291): o banco aceita qualquer texto como forma de pagamento, e a
+// soma por forma virava texto ("constructor") ou perdia o valor ("__proto__").
+describe("Saldo do dia, vendas por método com uma forma de pagamento estranha", () => {
+  const linhas = () => [...document.querySelectorAll(".pdv__saldo-metodo")]
+    .map((l) => [l.querySelector(".pdv__saldo-metodo-pill").textContent, l.querySelector(".pdv__saldo-metodo-valor").textContent.trim()]);
+
+  it.each(FORMAS_ESTRANHAS)("$caso aparece numa linha à parte, com nome e valor, e o dinheiro fica igual", async ({ id, nome }) => {
+    await act(async () => { montar({ sales: [vendaComForma(id, { id: "a" }), vendaComForma(id, { id: "b" })] }); });
+    expect(linhas()).toEqual([["Dinheiro", "R$ 100,00"], [nome, "R$ 40,00"]]);
+  });
+
+  it("todas juntas no mesmo dia: uma linha para cada, e a soma bate com as vendas", async () => {
+    const sales = FORMAS_ESTRANHAS.map(({ id }, i) => vendaComForma(id, { id: `v${i}` }));
+    await act(async () => { montar({ sales }); });
+    expect(linhas()).toHaveLength(FORMAS_ESTRANHAS.length + 1);
+    expect(linhas().slice(1).every(([, valor]) => valor === "R$ 20,00")).toBe(true);
+    expect(linhas()[0]).toEqual(["Dinheiro", "R$ 650,00"]);
   });
 });

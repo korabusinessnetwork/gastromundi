@@ -7,6 +7,7 @@ import {
 import {
   atualizarCliente, validarCadastroCliente, registrarAcessoDocumento
 } from "@/features/clientes/dados/clientes";
+import { mensagemDaEdicaoRecusada, campoEmBrancoNaEdicao } from "@/features/clientes/regras/clienteComFiado";
 import { apenasDigitos, validarDocumento, formatarDocumento } from "@/lib/documento";
 import { mascararTelefone, telefoneValido } from "@/lib/telefone";
 import CampoDocumento from "@/components/shared/CampoDocumento";
@@ -26,6 +27,12 @@ import DocumentoProtegido from "@/components/shared/DocumentoProtegido";
  * quem precisa corrigir toca em "Trocar CPF" e digita o novo. Sem a troca, o
  * documento nem vai para o banco ao salvar. CNPJ é de empresa e continua no
  * campo, como o DocumentoProtegido já mostra.
+ *
+ * Rodada 313: nome e telefone em branco travam o Salvar e a tela diz por quê,
+ * embaixo do campo; o nome sem nenhuma letra nem algarismo também (ajuste da
+ * revisão), com o mesmo critério do banco. O banco recusa, para quem não é da
+ * gerência, deixar qualquer cliente sem nome ou com telefone inválido (GMK02);
+ * a recusa dele aparece com a frase dele, e o texto técnico vira a frase geral.
  */
 export default function ClienteEdicao({ cliente, usuario, podeVerDocumento = false, onClose, onSalvo }) {
   const cpfProtegido = Boolean(cliente.documento) && cliente.documento_tipo !== "cnpj";
@@ -60,6 +67,7 @@ export default function ClienteEdicao({ cliente, usuario, podeVerDocumento = fal
   const docInvalido = apenasDigitos(documento).length > 0 && !validarDocumento(documento, docTipo);
   const telefoneInvalido = telefone.trim().length > 0 && !telefoneValido(telefone);
   const { valido } = validarCadastroCliente({ nome, telefone, documento, documentoTipo: docTipo });
+  const emBranco = campoEmBrancoNaEdicao({ nome, telefone });
   const bloqueado = salvando || !valido;
 
   const handleSalvar = async () => {
@@ -74,7 +82,7 @@ export default function ClienteEdicao({ cliente, usuario, podeVerDocumento = fal
     }
     const { data, error } = await atualizarCliente(cliente.id, dados, usuario);
     setSalvando(false);
-    if (error) { setErro(error.message ?? "Não foi possível salvar as alterações."); return; }
+    if (error) { setErro(mensagemDaEdicaoRecusada(error)); return; }
     onSalvo(data);
   };
 
@@ -96,8 +104,12 @@ export default function ClienteEdicao({ cliente, usuario, podeVerDocumento = fal
               value={nome}
               onChange={(e) => setNome(e.target.value)}
               placeholder="Nome do cliente"
+              aria-invalid={Boolean(emBranco.nome)}
               className="clientes-view__input"
             />
+            {emBranco.nome && (
+              <div className="clientes-view__hint-campo">{emBranco.nome}</div>
+            )}
           </div>
           <div>
             <label className="clientes-view__label">Telefone</label>
@@ -106,11 +118,14 @@ export default function ClienteEdicao({ cliente, usuario, podeVerDocumento = fal
               onChange={(e) => setTelefone(mascararTelefone(e.target.value))}
               placeholder="(00) 00000-0000"
               inputMode="numeric"
-              aria-invalid={telefoneInvalido}
+              aria-invalid={telefoneInvalido || Boolean(emBranco.telefone)}
               className="clientes-view__input"
             />
             {telefoneInvalido && (
               <div className="clientes-view__hint-campo">Telefone incompleto, informe DDD e número.</div>
+            )}
+            {emBranco.telefone && (
+              <div className="clientes-view__hint-campo">{emBranco.telefone}</div>
             )}
           </div>
           {trocandoDocumento ? (

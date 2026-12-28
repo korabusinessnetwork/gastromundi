@@ -9,11 +9,12 @@ import Input from "./Input";
 import SeletorCategoria from "./SeletorCategoria";
 import TipoDaCategoriaNoProduto from "./TipoDaCategoriaNoProduto";
 import AvisoAcabou from "./AvisoAcabou";
+import PrecoNoCadastro from "./PrecoNoCadastro";
 
 // Janela de cadastro e edição do produto, do insumo e do item de produção.
 export default function ModalCadastroProduto({ tela }) {
   const {
-    modal, form, salvando, erro, editingCompra, setEditingCompra, isInsumo, isProducao, categoriasProduto, fecharModal, setField, addCompra, setCompra, removeCompra, salvar, unidadesEstoque, unidadesCompra, unidadesConsumo, grupos, setGrupos, cargaGrupos, products, opcoesTipo, tipoDaCategoria, definirTipoCategoria, editId, podeAvisarQueVoltou, voltandoId, avisarQueVoltou,
+    modal, form, salvando, erro, editingCompra, setEditingCompra, isInsumo, isProducao, categoriasProduto, fecharModal, setField, addCompra, setCompra, removeCompra, salvar, unidadesEstoque, unidadesCompra, unidadesConsumo, grupos, setGrupos, cargaGrupos, products, opcoesTipo, tipoDaCategoria, definirTipoCategoria, editId, podeAvisarQueVoltou, voltandoId, avisarQueVoltou, isAdmin,
   } = tela;
   // O produto como está agora no catálogo, para o aviso da cozinha (rodada 231).
   const emEdicao = modal === "editar" ? products.find((p) => p.id === editId) : null;
@@ -92,6 +93,10 @@ export default function ModalCadastroProduto({ tela }) {
                   <div className="produtos-view__preco-ajuda">
                     Item de produção não aparece no caixa. Para vender, cadastre como produto.
                   </div>
+                )}
+                {/* O custo é da gestão: quem abre o cadastro sem ser da gerência não o vê. */}
+                {isAdmin && emEdicao && !isProducao && (
+                  <PrecoNoCadastro produto={emEdicao} precoDigitado={form.price} produtos={products} onUsar={(v) => setField("price", v.toFixed(2))} />
                 )}
               </div>
             )}
@@ -304,7 +309,7 @@ export default function ModalCadastroProduto({ tela }) {
             )}
 
             {erro && (
-              <div className="produtos-view__erro produtos-view__erro--caixa">
+              <div role="alert" className="produtos-view__erro produtos-view__erro--caixa">
                 <LuTriangleAlert size={14} className="gm-icone-texto" aria-hidden="true" /> {erro}
               </div>
             )}

@@ -997,6 +997,7 @@ export type Database = {
           tempo_preparo_min: number
           tenant_id: string
           updated_at: string
+          whatsapp_loja: string | null
           whatsapp_no_aceite: boolean
         }
         ComputedFields: never
@@ -1017,6 +1018,7 @@ export type Database = {
           tempo_preparo_min?: number
           tenant_id: string
           updated_at?: string
+          whatsapp_loja?: string | null
           whatsapp_no_aceite?: boolean
         }
         Update: {
@@ -1036,6 +1038,7 @@ export type Database = {
           tempo_preparo_min?: number
           tenant_id?: string
           updated_at?: string
+          whatsapp_loja?: string | null
           whatsapp_no_aceite?: boolean
         }
         Relationships: [
@@ -1446,31 +1449,40 @@ export type Database = {
       estoque_baixas_aplicadas: {
         Row: {
           aplicada_em: string
+          baixa_op_id: string | null
           op_id: string
           produto_id: number | null
           qtd: number
+          saiu: number | null
           subproduto_id: string | null
           tenant_id: string | null
           tipo: string
+          venda_id: string | null
         }
         ComputedFields: never
         Insert: {
           aplicada_em?: string
+          baixa_op_id?: string | null
           op_id: string
           produto_id?: number | null
           qtd: number
+          saiu?: number | null
           subproduto_id?: string | null
           tenant_id?: string | null
           tipo?: string
+          venda_id?: string | null
         }
         Update: {
           aplicada_em?: string
+          baixa_op_id?: string | null
           op_id?: string
           produto_id?: number | null
           qtd?: number
+          saiu?: number | null
           subproduto_id?: string | null
           tenant_id?: string | null
           tipo?: string
+          venda_id?: string | null
         }
         Relationships: []
       }
@@ -4545,6 +4557,10 @@ export type Database = {
         Args: { p_motivo: string; p_venda_id: string }
         Returns: number
       }
+      cancelar_venda_devolvendo_estoque: {
+        Args: { p_motivo: string; p_senha: string; p_venda_id: string }
+        Returns: Json
+      }
       cancelar_venda_fechada: {
         Args: { p_motivo: string; p_senha: string; p_venda_id: string }
         Returns: Json
@@ -4744,6 +4760,7 @@ export type Database = {
         Returns: boolean
       }
       delivery_composicao_do_item: { Args: { p_linha: Json }; Returns: Json }
+      delivery_contato_da_loja: { Args: { p_slug: string }; Returns: Json }
       delivery_dispositivo_hash: {
         Args: { p_dispositivo: string; p_tenant: string }
         Returns: string
@@ -4788,6 +4805,7 @@ export type Database = {
         Args: { p_senha: string }
         Returns: number
       }
+      estoque_devolver_da_venda: { Args: { p_venda_id: string }; Returns: Json }
       estoque_quem_ajusta: { Args: Record<PropertyKey, never>; Returns: string }
       estornar_credito_assinatura: {
         Args: { p_motivo: string; p_pagamento_id: string; p_provedor: string }
@@ -5248,6 +5266,7 @@ export type Database = {
       salvar_combo: {
         Args: {
           p_combo_id: string
+          p_grupos?: Json
           p_item_principal_id: number
           p_modo: string
           p_nome: string

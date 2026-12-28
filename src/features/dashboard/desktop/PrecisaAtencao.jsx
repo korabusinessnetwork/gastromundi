@@ -4,7 +4,7 @@ import "./PrecisaAtencao.css";
 
 // O que o dono deveria olhar hoje. Cada aviso vem com ícone e texto, nunca só
 // com cor. Sem nada para olhar, diz isso.
-export default function PrecisaAtencao({ estoqueBaixo, cancelamentos, diasCertificado, cmv, onAbrirCmv, custoNaoConferido, onConferirCusto }) {
+export default function PrecisaAtencao({ estoqueBaixo, cancelamentos, diasCertificado, cmv, onAbrirCmv, custoNaoConferido, onConferirCusto, veHistorico = false }) {
   const avisos = [];
   // Sem as fichas técnicas não dá para saber se algum custo passou do limite:
   // "nada pedindo atenção" seria falso (achado na rodada 185).
@@ -19,12 +19,26 @@ export default function PrecisaAtencao({ estoqueBaixo, cancelamentos, diasCertif
     const nomes = estoqueBaixo.slice(0, 3).join(", ") + (estoqueBaixo.length > 3 ? ` e mais ${estoqueBaixo.length - 3}` : "");
     avisos.push({ id: "estoque", tom: "alerta", Icone: LuPackageX, titulo: `${estoqueBaixo.length} ${estoqueBaixo.length === 1 ? "produto" : "produtos"} com estoque baixo`, texto: nomes });
   }
-  if (cancelamentos.itens > 0 || cancelamentos.vendasCanceladas > 0) {
-    const partes = [];
-    if (cancelamentos.itens > 0) partes.push(`${cancelamentos.itens} ${cancelamentos.itens === 1 ? "item cancelado" : "itens cancelados"}, ${formatarReais(cancelamentos.valor)}`);
-    if (cancelamentos.vendasCanceladas > 0) partes.push(`${cancelamentos.vendasCanceladas} ${cancelamentos.vendasCanceladas === 1 ? "venda cancelada" : "vendas canceladas"}, ${formatarReais(cancelamentos.valorVendasCanceladas)}`);
-    const quem = cancelamentos.pessoas.slice(0, 3).map((p) => `${p.qtd} por ${p.nome}`).join(", ");
-    avisos.push({ id: "cancel", tom: "grave", Icone: LuCircleX, titulo: `Hoje: ${partes.join(" e ")}`, texto: quem || "Veja os detalhes em Relatório, Cancelamentos." });
+  // Item cancelado e venda cancelada inteira em avisos separados, cada um
+  // apontando para onde aparece: o item, na aba Cancelamentos; a venda inteira,
+  // que por regra fica fora daquela aba (RELATORIOS.md), no Histórico de ações,
+  // com quem cancelou e quem autorizou (rodada 294, g14).
+  const quem = (pessoas) => (pessoas ?? []).slice(0, 3).map((p) => `${p.qtd} por ${p.nome}`).join(", ");
+  if (cancelamentos.itens > 0) {
+    avisos.push({ id: "cancel", tom: "grave", Icone: LuCircleX, titulo: `Hoje: ${cancelamentos.itens} ${cancelamentos.itens === 1 ? "item cancelado" : "itens cancelados"}, ${formatarReais(cancelamentos.valor)}`, texto: quem(cancelamentos.pessoas) || "Veja os detalhes em Relatório, Cancelamentos." });
+  }
+  if (cancelamentos.vendasCanceladas > 0) {
+    const porQuem = quem(cancelamentos.pessoasVendas);
+    avisos.push({
+      id: "vendas-canceladas", tom: "grave", Icone: LuCircleX,
+      titulo: `Hoje: ${cancelamentos.vendasCanceladas} ${cancelamentos.vendasCanceladas === 1 ? "venda cancelada" : "vendas canceladas"}, ${formatarReais(cancelamentos.valorVendasCanceladas)}`,
+      // O Histórico de ações é só da gerência: quem abre o Painel pela
+      // permissão de Relatório (um caixa, por exemplo) não é mandado para uma
+      // aba que não abre.
+      texto: veHistorico
+        ? (porQuem ? `${porQuem}. Veja quem autorizou em Relatório, Histórico de ações.` : "Veja quem cancelou e quem autorizou em Relatório, Histórico de ações.")
+        : `${porQuem ? `${porQuem}. ` : ""}Para saber quem autorizou, fale com o gerente.`,
+    });
   }
   if (diasCertificado != null && diasCertificado <= 30) {
     avisos.push(diasCertificado < 0

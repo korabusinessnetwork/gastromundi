@@ -15,7 +15,9 @@
 //
 // As puras (detectar/montar texto) nascem com teste — deliveryAlertas.test.js.
 // ──────────────────────────────────────────────────────────────────
+import { hojeLocalISO } from "@/utils/datas";
 import { formatarReais } from "../dados/deliveryPedidos";
+import { STATUS_AGENDADO, diaEHoraDoPedido, situacaoDoAgendado, textoDoHorario } from "./agendamento";
 
 // ── Puras ───────────────────────────────────────────────────────────
 
@@ -30,7 +32,8 @@ import { formatarReais } from "../dados/deliveryPedidos";
  *
  * Os outros status ficam de fora: pedido já em rota ou entregue não é
  * novidade, e alertar por eles faria a primeira carga de uma tela aberta
- * no meio do dia disparar o som do dia inteiro.
+ * no meio do dia disparar o som do dia inteiro. O 'agendado' também fica: ele
+ * avisa quando chega a hora de começar, e não quando chega.
  */
 const STATUS_DE_CHEGADA = new Set(["recebido", "em_preparo"]);
 
@@ -55,6 +58,31 @@ export function detectarNovosPedidos(idsConhecidos, pedidos) {
   );
 }
 
+const ehAgendado = (p) => p?.status === STATUS_AGENDADO;
+
+/** "para amanhã, 11:30", o que mais importa no aviso do agendado. */
+const paraQuando = (p) => `para ${textoDoHorario(diaEHoraDoPedido(p), hojeLocalISO())}`;
+
+/** O título do aviso de um pedido agendado só. */
+const tituloDoAgendado = (p) =>
+  situacaoDoAgendado(p).etapa === "atrasado" ? "Pedido agendado atrasado" : "Hora de começar um pedido agendado";
+
+/** O título do aviso dos pedidos agendados cuja hora de começar chegou. */
+export function tituloDosAgendados(pedidos) {
+  return pedidos.length === 1 ? tituloDoAgendado(pedidos[0]) : `${pedidos.length} pedidos agendados para começar`;
+}
+
+/**
+ * Título de um aviso com vários pedidos: os que chegaram, os agendados cuja hora
+ * de começar chegou, ou os dois juntos.
+ */
+function tituloDeVarios(lista) {
+  const agendados = lista.filter(ehAgendado).length;
+  if (agendados === 0) return `${lista.length} novos pedidos de delivery`;
+  if (agendados === lista.length) return tituloDosAgendados(lista);
+  return `${lista.length} pedidos de delivery esperando você`;
+}
+
 /**
  * Texto do aviso pronto pra Notification: título curto + corpo com cliente e
  * total (e bairro quando houver). Linguagem do dia a dia (Princípio nº 1).
@@ -62,9 +90,13 @@ export function detectarNovosPedidos(idsConhecidos, pedidos) {
  */
 export function montarTextoNotificacao(pedido) {
   if (!pedido) return { titulo: "Novo pedido de delivery", corpo: "" };
-  const numero = pedido.numero ? `Novo pedido • ${pedido.numero}` : "Novo pedido de delivery";
+  const agendado = ehAgendado(pedido);
+  const numero = agendado
+    ? `Hora de começar • ${pedido.numero}`
+    : pedido.numero ? `Novo pedido • ${pedido.numero}` : "Novo pedido de delivery";
   const partes = [];
   if (pedido.cliente_nome) partes.push(String(pedido.cliente_nome).trim());
+  if (agendado) partes.push(paraQuando(pedido));
   partes.push(formatarReais(pedido.total));
   if (pedido.bairro) partes.push(String(pedido.bairro).trim());
   return { titulo: numero, corpo: partes.filter(Boolean).join(" · ") };
@@ -104,8 +136,8 @@ export function textoDoAvisoNaTela(avisados) {
   const lista = Array.isArray(avisados) ? avisados.filter(Boolean) : [];
   if (lista.length > 1) {
     return {
-      titulo: `${lista.length} novos pedidos de delivery`,
-      detalhe: "Toque para ver os pedidos que acabaram de chegar.",
+      titulo: tituloDeVarios(lista),
+      detalhe: lista.some(ehAgendado) ? "Toque para ver e começar o preparo." : "Toque para ver os pedidos que acabaram de chegar.",
       acao: "Ver pedidos",
     };
   }
@@ -114,6 +146,14 @@ export function textoDoAvisoNaTela(avisados) {
   if (p.numero) partes.push(`Pedido ${p.numero}`);
   const cliente = String(p.cliente_nome ?? "").trim();
   if (cliente) partes.push(cliente);
+  if (ehAgendado(p)) {
+    partes.push(paraQuando(p));
+    return {
+      titulo: tituloDoAgendado(p),
+      detalhe: partes.join(", "),
+      acao: "Ver pedido",
+    };
+  }
   if (p.total != null && Number.isFinite(Number(p.total))) partes.push(formatarReais(p.total));
   return {
     titulo: p.tipo_entrega === "retirada" ? "Novo pedido para retirada" : "Novo pedido de delivery",
@@ -331,7 +371,8 @@ export function dispararNotificacaoPedido(pedido, aoClicar) {
     // tag evita empilhar notificações duplicadas do mesmo pedido.
     const n = new window.Notification(titulo, {
       body: corpo,
-      tag: `delivery-${pedido?.id ?? "novo"}`,
+      // O agendado tem a sua: o aviso da hora não some por causa de outro.
+      tag: `delivery-${ehAgendado(pedido) ? "comecar-" : ""}${pedido?.id ?? "novo"}`,
       icon: "/icone-kora.svg",
     });
     ligarClique(n, aoClicar, pedido);
@@ -361,8 +402,8 @@ export function alertarPedidosNovos(novos, { som = true, notificar = true, aoCli
   // Vários de uma vez: um aviso-resumo (menos ruído que N notificações).
   if (permissaoNotificacao() !== "granted") return { tocou };
   try {
-    const n = new window.Notification(`${lista.length} novos pedidos de delivery`, {
-      body: "Toque para ver os pedidos que acabaram de chegar.",
+    const n = new window.Notification(tituloDeVarios(lista), {
+      body: textoDoAvisoNaTela(lista).detalhe,
       tag: "delivery-lote",
       icon: "/icone-kora.svg",
     });

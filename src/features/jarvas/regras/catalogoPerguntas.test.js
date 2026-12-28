@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 import { CATALOGO, ASSUNTOS, perguntaDoCatalogo, rotuloDaPergunta } from "./catalogoPerguntas";
 import { palavrasRepetidas, VOCABULARIO, PALAVRAS_COMUNS, conceitoDaPalavra, corrigirPalavra } from "./vocabularioDaPergunta";
 import { periodoDoMenu } from "./periodosDoMenu";
-import { PERMISSION_KEYS } from "@/constants/roles";
+import { PERMISSION_KEYS, ROLES } from "@/constants/roles";
+import { PERMISSOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
+import { motivoDaPerguntaFechada } from "./acessoAoJarvas";
 import MODULOS from "@/constants/modulos";
 import { ITENS_DO_GUIA } from "../../../../supabase/functions/_shared/guiaDoSistema.js";
 
@@ -52,6 +54,16 @@ describe("catálogo único de perguntas prontas (rodada 217)", () => {
     for (const id of ["como_vender", "como_relatorios", "como_assinatura", "como_delivery", "como_gestao"]) {
       expect(perguntaDoCatalogo(id), id).toMatchObject({ menu: false, assunto: "como_usar" });
     }
+  });
+
+  // Rodada 280 (TD068), ajuste 2 da revisão: a Gestão abre para quem tem
+  // Configurações, Financeiro ou Relatórios, e o Gerente de fábrica a vê. A
+  // pergunta pronta sobre ela pedia só Configurações, e o Gerente não a recebia.
+  it("a pergunta da Gestão aparece para o Gerente de fábrica, e só para quem abre a Gestão", () => {
+    const gestao = perguntaDoCatalogo("como_gestao");
+    expect(PERMISSOES_DA_GESTAO).toContain(gestao.permissao);
+    expect(motivoDaPerguntaFechada(gestao, { permissoes: ROLES.gerente.permissions, moduloHabilitado: () => true })).toBeNull();
+    expect(motivoDaPerguntaFechada(gestao, { permissoes: ROLES.caixa.permissions, moduloHabilitado: () => true })).toBe("permissao");
   });
 
   it("toda pergunta de Como usar aponta para um item que existe no guia das telas", () => {

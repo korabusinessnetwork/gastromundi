@@ -3,14 +3,176 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AL. Contato do cliente só a gerência apaga, e cliente excluído sem venda nova (rodada 313, decisão 067, 2026-12-26)
+
+1. **[feito em 2026-12-26, com a sua autorização: PR #350, deploy e migration conferida só lendo]** **Publicar o app primeiro e aplicar a `20270426_cliente_com_fiado_protegido` logo depois.** Sem a migration, o app
+   novo funciona como hoje. Conferido só lendo: o banco reconhece É e ç como letras (en_US.UTF-8), e o que ela usa
+   existe.
+2. **Decisão (TD103):** oferecer "Enviar sem o cliente" para a venda guardada sem internet de um cliente que foi
+   excluído nesse meio tempo.
+
+## AK. O pedido sendo montado no celular fica guardado (rodada 314, decisão 067, 2026-12-26)
+
+1. Sem banco: o merge publica. Depois, pedir para recarregar a página nos celulares.
+2. **Decisão (TD102):** conferir o carrinho e a espera que voltam contra o cardápio de agora (produto pausado, esgotado
+   ou com preço mudado), numa rodada própria.
+
+## AJ. Cadeado do Relatório só com a permissão Relatórios (rodada 312, decisão 067, 2026-12-26)
+
+1. **[feito em 2026-12-26, com a sua autorização, conferido só lendo]** **Aplicar a `20270425_relatorio_so_quem_tem_a_permissao` antes do merge** (ela só cria uma função que o app de
+   hoje não chama). Conferido só lendo: a produção está como ela espera.
+2. **[feito em 2026-12-26: PR #348, deploy, jarvas-assistente versão 24]** **Mesclar** o PR da rodada e publicar a `jarvas-assistente` com o guia novo das telas.
+3. Pedir para recarregar a página nos caixas: a aba aberta antes do deploy segue a regra antiga até recarregar.
+
+## AI. O cliente pede pela mesa, dias fechados, preço sugerido e Pix na conta impressa (rodadas 320 a 323, 2026-12-25)
+
+1. **[feito em 2026-12-26, PR #346]** **Publicar o app** (PR e merge). Ele funciona igual antes das duas migrations: o que depende delas aparece travado, dizendo que a
+   atualização ainda não terminou.
+2. **[feito: tudo como esperado, ninguém deixa de gravar]** **Consultas só de leitura** antes: vigia sem diferença, as funções que as duas recriam iguais às da última definição, quem deixaria de
+   gravar a configuração do delivery (gerente ou administrador sem cadastro ativo), e nenhuma consulta longa.
+3. **[feito em 2026-12-26, com a sua autorização, e conferido]** **Aplicar, depois do deploy:** `20270501_pedido_da_mesa` e `20270502_dias_fechados_e_limite_por_horario`, nesta ordem. As duas desistem sem
+   mudar nada se a tabela estiver ocupada, e podem ser repetidas. Depois, regerar os tipos com `npm run tipos:banco`.
+4. **FALTA: tocar em Atualizar no aviso de versão nova, nos caixas, nos computadores do delivery e nos celulares** (só recarregar a página não basta), antes de ligar o pedido pela mesa: o aparelho na versão antiga não
+   mostra o pedido.
+5. **Pedido pela mesa:** ligar em Configurações, Mesas, QR Code na mesa.
+6. **Dias fechados e limite:** em Configurações, Delivery (dias) e Delivery, Entrega e taxas (limite). Só valem com o horário automático.
+7. **Pix na conta impressa, na impressora térmica:** o Kora Printer 1.8.0 já foi publicado. **FALTA** atualizar cada computador de
+   caixa (pendência G, item 3), imprimir uma conta em cada impressora e ler com o aplicativo do banco. Só então ligar em Configurações, Meios de Pagamento. Pela
+   janela de impressão do navegador não precisa do programa novo.
+8. **Decidir depois:** onde voltam as três opções de impressão que ficaram sem tela (TD100); agendar com a loja aberta; o cliente cancelar o
+   pedido da mesa ou escolher sabor no próprio celular.
+
+## AG. Agendar pedido com a loja fechada e QR Code na mesa (rodadas 300 e 301)
+
+1. **[feito em 2026-12-25, PR #341]** **Publicar o app** (PR e merge). Ele funciona igual antes das duas migrations: as chaves novas aparecem travadas, dizendo que
+   a atualização ainda não terminou.
+2. **[feito: tudo como esperado, e as duas lojas já abriram o caixa]** **Consultas só de leitura** antes: vigia sem diferença, as funções que as duas migrations recriam iguais às da última
+   definição, e quais lojas já abriram o caixa alguma vez (chave `caixa_aberto` em `config`), porque sem isso o QR Code não chama.
+3. **[feito em 2026-12-25, com a sua autorização, e conferido]** **Aplicar, depois do deploy:** `20270420_agendar_pedido_do_delivery` e `20270421_qr_code_na_mesa`, nesta ordem. As duas desistem
+   sem mudar nada se a tabela estiver ocupada, e podem ser repetidas. Falta regerar os tipos com `npm run tipos:banco`, que não muda nada na tela.
+4. **FALTA: recarregar os caixas, os computadores do delivery e os celulares** antes de ligar qualquer uma das duas.
+5. **Agendar:** ligar em Delivery, Entrega e taxas, com o horário automático preenchido. Até a rodada 321 ser publicada, desligar antes de feriado.
+6. **QR Code:** ligar em Configurações, Mesas, de preferência alguns dias depois de publicar: quem já abriu o cardápio online antes
+   pode cair no login na primeira leitura, até o celular se atualizar.
+7. **Decidir depois:** agendar com a loja aberta. O pedido pela mesa, o limite por horário e os dias em que a loja não abre viraram as
+   rodadas 320 e 321 (seção AI).
+
+## AF. Quem foi desligado não muda preço nem fiscal, e a venda falsa não atrapalha o caixa (rodadas 290 da TD072 e 291)
+
+1. **[feito em 2026-12-24, PR #339]** **Publicar o app** (PR e merge). Ele funciona igual antes das duas migrations.
+2. **[feito: as três limpas, ninguém fica sem gravar e nenhuma venda inválida]** **Consultas só de leitura:** as duas de specs/so-gestao-ativa-muda-cardapio-e-fiscal.md, seção 9 (quem ficaria sem gravar), e a de
+   specs/forma-de-pagamento-estranha.md, seção 10 (vendas com valor ou código inválido).
+3. **[feito em 2026-12-24, com a sua autorização, e conferido]** **Aplicar, com o caixa parado:** `20270331_so_gestao_ativa_muda_cardapio_e_fiscal` e `20270411_venda_sem_valor_invalido`. As duas
+   desistem sem mudar nada se a tabela estiver ocupada, e podem ser repetidas.
+4. **Decidir (TD081):** a tela deixa liberar o Cadastro de Produtos para caixa e garçom, e o banco nunca aceitou. Recomendo a tela
+   parar de oferecer.
+5. **Quando o PR 316 (nota fiscal) for juntado:** o cenário 120 dele simula a gestão sem cadastro e vai cair. Trocar teste.como
+   por teste.como_em_dia nas chamadas de caixa, gerente e admin com loja.
+
+## AH. O ranking dos mais vendidos não pula mais (rodada 310, TD078, 2026-12-25)
+
+1. **[feito em 2026-12-25, com a sua autorização, depois do deploy; conferido só lendo: corpos novos, permissões iguais, vigia sem diferença]** **Aplicar a `20270428_relatorio_vendas_desempate`.** Não depende do app e não trava venda. Conferido só lendo
+   antes: os corpos de `relatorio_vendas` e `jarvas_retrato_do_negocio` na produção são os que ela espera.
+
+## AE. As vendas leem o login uma vez por consulta (rodada 290, TD059, 2026-12-24)
+
+1. **[feito em 2026-12-24, com a sua autorização, conferido só lendo]** **Aplicar a `20270405_vendas_rls_sem_custo_por_linha`**, de preferência fora do horário de movimento. Ela não depende
+   do app. Conferido só lendo antes, no Postgres 17 da produção: as 23 regras das três tabelas como ela espera. Se uma
+   consulta longa estiver usando as tabelas, ela desiste em 2 s sem mudar nada e pode ser repetida.
+2. **[decidido em 2026-12-25: juntar na TD072; recado mandado à sessão que cuida dela]** **Decisão:** uma rodada para as outras tabelas com o mesmo padrão (TD077: lançamentos, comandas canceladas,
+   fechamentos e movimentos do caixa).
+
+## AD. Quem pode o quê e o pedido em espera do celular (rodadas 280 e 281, 2026-12-24)
+
+1. **[feito em 2026-12-24, com a sua autorização: deploy, migration aplicada e conferida só lendo]** **Publicar o app e logo depois aplicar a `20270330_cliente_so_gerencia_exclui`.** Entre os dois, excluir cliente
+   diz "Não foi possível excluir o cliente agora. Tente de novo." e não apaga nada. Conferido só lendo antes: a
+   `clientes_delete_gerencia` e a `gestao_ativa_no_cadastro` existem em produção, e a `excluir_cliente` ainda não.
+2. **[feito em 2026-12-24, versão 23]** **Republicar a função `jarvas-assistente`**, para a IA usar o guia novo das telas (Relatório, Usuários e Gestão).
+   Até lá, as perguntas prontas do painel já usam o texto novo.
+3. **[decidido em 2026-12-26: sim; feito na rodada 312, PR #348]** **Decisão:** quem libera o Relatório para o Caixa precisa ter a permissão Relatórios? Hoje basta ser gerente ou
+   administrador ativo. Fechar isso mexe na conferência de senha usada também pelo cancelamento, pela sangria e pelo
+   estoque.
+4. **[decidido em 2026-12-26: barrar para todos os clientes; feito na rodada 313, PR #350]** **Decisão:** o Caixa (e o Garçom com Clientes) ainda pode apagar, pela edição comum, o nome e o telefone de um
+   cliente com fiado em aberto, sem marcar como excluído. Barrar só para cliente com fiado?
+5. **[decidido em 2026-12-26: recusar; feito na rodada 313, PR #350]** **Decisão:** recusar no banco a venda fiado para um cliente já excluído (mexe nas funções de venda).
+6. **[decidido em 2026-12-26: 2 horas]** **Decisão:** o pedido em espera guardado no celular vence 2 horas depois da última mudança. Serve?
+7. **[decidido em 2026-12-26: guardar; feito na rodada 314, PR #349]** **Decisão:** guardar também o carrinho montado no celular (o pedido ainda sem comanda), em outra rodada.
+
+## AC. O super-admin desligado perde na hora o acesso ao Console da Kora (rodada 260)
+
+1. **[feito em 2026-12-23, PR #335]** **Publicar o app** (PR e merge). Ele funciona igual antes da migration.
+2. **[feito: o `console` continua; o cadastro antigo `plataforma`, sem conta de acesso, fica de fora e já não entrava]**
+   **Consulta só de leitura antes da migration** (specs/super-admin-ativo-no-cadastro.md, seção 8): tem de vir a linha "1. continua
+   entrando no Console" com o seu login. Ela também lista quem ficaria de fora.
+3. **[feito em 2026-12-24, com a sua autorização, e conferido]** **Aplicar a `20270314_super_admin_ativo_no_cadastro`.** Ela se recusa a entrar se fosse trancar todo mundo para fora.
+4. **FALTA: recarregar o Console com o seu login** e conferir que a lista de estabelecimentos aparece.
+5. Daqui para a frente, para tirar alguém da equipe da Kora, desligue o cadastro da pessoa. Bloquear só a conta em
+   Authentication não vale na hora.
+6. Se quiser, desligar o cadastro antigo `plataforma`, que nunca teve login. Não atrapalha nada.
+
+## AB. Botão Falar com a loja no WhatsApp (rodada 250 do delivery, 2026-12-23)
+
+O número 250 saiu igual ao da rodada da taxa da maquininha, feita ao mesmo tempo por outra sessão (seção AA).
+Nos commits e no spec specs/whatsapp-da-loja-no-cardapio.md, "rodada 250" é esta, a do WhatsApp da loja.
+
+1. **[feito em 2026-12-23, com a sua autorização, depois do deploy do app; conferido: coluna e CHECK, a função com o
+   visitante podendo chamar e o público não, slug desconhecido devolvendo nulo, vigia sem diferença e com a 20270308
+   registrada]** **Aplicar a migration `20270308_delivery_whatsapp_da_loja`** depois do deploy do app, e conferir só lendo: a coluna
+   `config_delivery.whatsapp_loja` com o CHECK, a função `delivery_contato_da_loja` com o visitante podendo chamar, e
+   `SELECT public.delivery_contato_da_loja('slug-que-nao-existe')` devolvendo `{"whatsapp": null}`. Antes de aplicar, o
+   campo aparece travado na aba Entrega com o motivo e o botão não aparece no cardápio; nada quebra.
+2. Depois de aplicar, cadastrar o número em Delivery, aba Entrega, campo WhatsApp da loja, para o botão aparecer.
+3. **[decidido em 2026-12-23: sim; feito na rodada 275, sem migration]** O campo WhatsApp da loja aparece também nas
+   Configurações do celular e na aba Delivery das Configurações do computador, além da aba Entrega do painel do delivery.
+
+## AA. Taxa da maquininha, cozinha por rodada, pedir a conta e dois consertos (rodadas 250 a 254)
+
+Ordem: primeiro o deploy do app, depois as migrations. O app novo funciona sem elas, só que as novidades ficam escondidas.
+
+1. **[feito em 2026-12-23, com a sua autorização, depois do deploy do app: as três vieram vazias]** **Antes, três consultas só
+   de leitura:**
+   - os produtos ativos com "Vai para a cozinha preparar" desligado (specs/cozinha-por-rodada.md, seção 7). Depois da
+     `20270311` eles somem da cozinha quando lançados sozinhos, e hoje não há tela para religar;
+   - as duas da `20270313` (specs/so-gestao-ativa-muda-a-config.md, seção 9): gestão que ficaria sem salvar a configuração.
+2. **[as quatro feitas em 2026-12-23, com a sua autorização; conferido: as funções iguais às das migrations, uma versão
+   de cada, as três travas em `config`, as duas tabelas novas com RLS, isolamento e sem gravação direta, o vigia sem diferença e
+   com as quatro registradas; as 14 comandas abertas viraram 1ª rodada, com os mesmos itens, horas e situação]** **Aplicar, nesta ordem:** `20270313_so_gestao_ativa_muda_a_config`, `20270310_taxas_dos_meios_de_pagamento`,
+   `20270312_pedir_a_conta` e, de preferência fora do pico, `20270311_cozinha_por_rodada`.
+3. **Cadastrar as taxas** em Configurações, Meios de Pagamento, com os números do contrato. Se a taxa já é lançada como
+   despesa, escolher um jeito só.
+4. **Recarregar primeiro o caixa, depois os celulares.** O caixa com a versão antiga não mostra a mesa que pediu a conta.
+5. **Decidir:**
+   - a trava do Console da Kora (TD071), antes de dar esse acesso a uma segunda pessoa;
+   - as outras tabelas que ainda aceitam o acesso antigo de quem foi desligado (TD072);
+   - se as três opções de quando imprimir voltam para Configurações: sem tela desde 2026-11-30, elas são Imprimir sozinho
+     ao lançar o pedido, Imprimir a conta ao fechar a comanda e Este computador imprime os pedidos do Palm;
+   - a taxa por número de parcelas, que pede o caixa guardar em quantas vezes o cliente pagou.
+
+## Z. O estoque do delivery baixa junto com a venda (2026-12-22, sessão do delivery)
+
+1. **[feito em 2026-12-23, com a sua autorização, depois do deploy do app; antes: a consulta abaixo vazia e o vigia sem
+   diferença; depois: vigia sem diferença e com a 20270306 registrada, a venda baixa o estoque e gera os avisos, a conta
+   fechada ao app]** **Aplicar a migration `20270306_delivery_baixa_junto_com_a_venda`** e conferir a função e as permissões. A ordem
+   é livre: o app novo baixa pelo caminho antigo enquanto o banco não tem a migration, e o app antigo (aba aberta de
+   antes) não baixa nada com o banco novo, porque quem baixa passa a ser o banco. Até aplicar, continua a lacuna antiga:
+   se a resposta da venda do delivery se perde, o estoque daquela entrega não baixa.
+   Antes de aplicar, uma consulta só de leitura: `SELECT p.numero FROM delivery_pedidos p JOIN vendas v ON
+   v.delivery_pedido_id = p.id WHERE p.status = 'saiu_entrega';` tem de vir vazia (venda gravada pela função antiga com
+   a resposta perdida, que a nova trataria como já baixada).
+   Até as abas abertas de antes recarregarem, o diagnóstico pode mostrar "venda do delivery sem a lista do estoque" e o
+   histórico de ações o rastro "delivery:entregue:venda_ja_existia". Os dois não indicam estoque sem baixa.
+
 ## Y. Cinco features e duas correções (rodadas 230 a 236)
 
 Ordem: primeiro o deploy do app, depois as migrations. O app novo funciona sem elas, só que o Pix, o Acabou e o Pedir de
 novo ficam invisíveis até cada uma entrar.
 
-1. **Antes da `20270304`, uma consulta só de leitura** (specs/pix-no-valor-certo.md, seção 8): lista o estabelecimento sem
+1. **[feito em 2026-12-22, com a sua autorização, depois do deploy do app: vazia, os 2 restaurantes têm administrador ativo com
+   conta]** **Antes da `20270304`, uma consulta só de leitura** (specs/pix-no-valor-certo.md, seção 8): lista o estabelecimento sem
    administrador ativo com conta de acesso. O esperado é vir vazia.
-2. **Aplicar, nesta ordem:** `20270304_so_admin_ativo_mexe_em_usuarios`, `20270301_chave_pix_do_estabelecimento`,
+2. **[feito em 2026-12-22, com a sua autorização; conferido: as funções iguais às das migrations, uma versão de cada, as três
+   tabelas novas com RLS e isolamento, sem gravação direta, as seis travas do administrador, o cardápio online dos 2
+   restaurantes com a mesma resposta de antes, o vigia sem diferença e com as quatro registradas]** **Aplicar, nesta ordem:** `20270304_so_admin_ativo_mexe_em_usuarios`, `20270301_chave_pix_do_estabelecimento`,
    `20270302_produto_acabou` e `20270303_pedir_de_novo`.
 3. **Pix:** cadastrar a chave em Configurações, Meios de Pagamento, e pagar o QR Code de teste de R$ 0,01 no aplicativo do
    banco antes de confiar. Nenhum pagamento de verdade foi feito na construção.
@@ -327,6 +489,9 @@ ao contador e custo) e os 76 achados em `raio-x-nota-fiscal-2026-12-20-achados.m
 A 1.8.0 leva também a rodada 204: preço das escolhas em centavos exatos, só o vendável na página, e a
 Ponte tirando categoria e "vai para a cozinha" do cardápio do caixa.
 
+Leva também o QR Code do Pix na conta impressa (rodada 323): sem ela, na impressora térmica a conta sai certa, só que sem o código, e a
+tela manda procurar a atualização. Publicada junto com o app da seção AI.
+
 Decisões pequenas que ficaram para você: o item de produção continua exigindo preço maior que zero no
 cadastro, embora não seja vendido em tela nenhuma; e o módulo Cardápio do celular ainda lista insumo e
 item de produção junto dos produtos (com Pausar e Reativar).
@@ -336,12 +501,12 @@ Wi-Fi do caixa e a conferência na Ponte só mudam com o programa local novo. En
 atualizado, nada quebra: o programa antigo guarda os grupos e continua lançando como antes, sem
 perguntar.
 
-1. Subir a versão em `printer/package.json` de 1.7.0 para 1.8.0, com o `printer/package-lock.json`
+1. **[feito em 2026-12-26, Release `kora-printer-v1.8.0`]** Subir a versão em `printer/package.json` de 1.7.0 para 1.8.0, com o `printer/package-lock.json`
    junto, e mesclar na main. O Actions gera o instalador e cria a Release `kora-printer-v1.8.0`; os
    botões "Baixar o Kora Printer" do sistema já apontam para a última versão.
-2. Com a Release criada, pôr 1.8.0 e o link dela em `public/kora-printer/versao.json`, para os Kora
+2. **[feito em 2026-12-26]** Com a Release criada, pôr 1.8.0 e o link dela em `public/kora-printer/versao.json`, para os Kora
    Printer já instalados avisarem "Versão nova disponível". Esse arquivo ainda está em 1.2.0.
-3. Em cada estabelecimento, atualizar o Kora Printer do computador do caixa.
+3. **FALTA:** em cada estabelecimento, atualizar o Kora Printer do computador do caixa: abrir a janela dele e tocar em Procurar atualização.
 4. Para quem ainda usa o `KoraPonte.exe` avulso: `cd ponte`, `npm install`, `npm run build:exe`, compactar
    como `KoraPonte.zip` e subir no bucket `branding` por cima do antigo. Ou passar esse estabelecimento
    para o Kora Printer.
@@ -428,7 +593,7 @@ perguntar.
 
 | # | O que | Custo aproximado | Recomendação |
 |---|---|---|---|
-| C1 | Backup do banco (I-01): hoje não há nenhum | Supabase Pro, cerca de US$ 25 por mês, backup diário de 7 dias | Agora, antes de cobrar o primeiro cliente |
+| C1 | Backup do banco (I-01): o roteiro grátis está na main (PR #315) e **FALTA** você criar as chaves e o ambiente `backup`, pelo guia `docs/05_FLUXOS/backup-do-banco.md`. Até lá não há cópia nenhuma | Grátis pelo GitHub. O Supabase Pro, cerca de US$ 25 por mês, continua como opção | Agora, antes da próxima mudança no banco |
 | C2 | Vercel Pro (I-12): o plano grátis proíbe uso comercial | Cerca de US$ 20 por mês | Junto com o primeiro cliente pagante |
 | C3 | Banco separado para teste e prévia (I-05) | Grátis no plano grátis; cerca de US$ 10 por mês por projeto depois do Pro | Mais para frente |
 | C4 | Assinatura de código do Kora Printer (P-13) | A partir de cerca de US$ 200 por ano | Mais para frente |

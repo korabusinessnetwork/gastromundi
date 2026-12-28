@@ -1,0 +1,61 @@
+/* Embaixo, no centro, por cima da lista: não empurra os cartões, que mudariam
+   de lugar debaixo do dedo. Acima do botão do Jarvas e dos avisos fixos, que são
+   de dinheiro (z-index 300) e não podem ficar por trás. */
+.aviso-conta-entregue {
+  position: fixed;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  z-index: 290;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 10px 10px 10px 18px;
+  border-radius: 12px;
+  background: var(--gm-green);
+  color: #fff;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+}
+
+.aviso-conta-entregue svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.aviso-conta-entregue__texto {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.aviso-conta-entregue__desfazer {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-left: 8px;
+  padding: 0 16px;
+  border: 2px solid #fff;
+  border-radius: 10px;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.aviso-conta-entregue__desfazer:hover:not(:disabled) {
+  background: color-mix(in srgb, #fff 15%, transparent);
+}
+
+.aviso-conta-entregue__desfazer:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}

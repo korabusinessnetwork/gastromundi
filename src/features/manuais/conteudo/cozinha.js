@@ -22,13 +22,23 @@ export const MANUAIS = [
       {
         titulo: "Preparar os pedidos",
         passos: [
-          "Os pedidos ficam em três colunas: “Aguardando”, “Em Preparo” e “Pronto”, do mais antigo para o mais novo.",
+          "Os pedidos ficam em três colunas: “Aguardando”, “Em Preparo” e “Pronto”. Nas duas primeiras, o mais antigo vem primeiro.",
           "Cada cartão mostra a comanda, a mesa, há quanto tempo está na etapa e os itens com as observações.",
+          "Quando a mesa pede mais, o que chegou depois vira um cartão novo em “Aguardando”, marcado como 2ª rodada, só com os itens novos. O que já estava em preparo ou pronto continua onde estava.",
           "Ao começar um pedido, toque em “Iniciar Preparo”. Ele passa para “Em Preparo”.",
           "Quando terminar, toque em “Marcar Pronto”. Ele passa para “Pronto”.",
+          "Tocou errado? Use “Voltar para a fila” ou “Voltar para o preparo”.",
           "O pedido sai do painel quando a comanda é fechada no caixa.",
         ],
         dica: "Pedido parado há mais de 15 minutos na mesma etapa ganha um sinal de atraso no cartão.",
+      },
+      {
+        titulo: "Ver o total a fazer",
+        passos: [
+          "O quadro “Total a fazer”, no alto, soma cada produto de todas as comandas que estão na fila ou em preparo, o maior primeiro.",
+          "Toque em “Ver todos” para abrir a lista inteira, ou em “Ver escolhas” para ver os sabores e pontos de cada produto.",
+        ],
+        dica: "O produto que não precisa de preparo, como a bebida, fica fora da soma e não abre cartão sozinho.",
       },
       {
         titulo: "Avisar que um prato acabou",
@@ -37,7 +47,7 @@ export const MANUAIS = [
           "Na janela, escolha “Acabou, só hoje”, que volta sozinho amanhã, ou “Acabou, até eu avisar”, que só volta quando alguém tocar em “Voltou”.",
           "O prato sai na hora do caixa, do celular do garçom e do cardápio online. O combo que leva o prato também para de vender.",
           "No combo e no item com escolha, a janela pergunta primeiro “O que acabou?”. Toque na parte que acabou, e o resto continua à venda.",
-          "O item avisado passa a mostrar “Acabou” na ponta, e um recado no alto confirma que o prato saiu da venda.",
+          "O item avisado passa a mostrar “Acabou” na ponta, e um recado no pé da tela confirma que o prato saiu da venda.",
         ],
         dica: "O aviso precisa de internet para chegar às outras telas. Sem conexão, a janela diz que não deu e você toca de novo.",
       },
@@ -54,7 +64,7 @@ export const MANUAIS = [
         titulo: "Imprimir a via de produção",
         passos: [
           "Toque no ícone da impressora no alto do cartão, “Imprimir via de produção”, para sair o papel do pedido.",
-          "Se uma ação não der certo, a tela mostra a mensagem no alto. Toque de novo no botão.",
+          "Se uma ação não der certo, a tela mostra a mensagem no pé. Toque de novo no botão.",
         ],
       },
       {

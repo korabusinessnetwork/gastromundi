@@ -35,14 +35,15 @@ const ANTIGO_DEPOIS_DE_MS = 6 * 60 * 60 * 1000;
 /**
  * O pedido já ficou para trás? Pedir de novo é para o que terminou: no pedido
  * que ainda está a caminho, o botão convidaria a mandar a mesma coisa duas
- * vezes.
- * @param {{status?: string, created_at?: string}|null} pedido
+ * vezes. O agendado (rodada 300) conta a partir da hora marcada: antes dela ele
+ * ainda está por vir.
+ * @param {{status?: string, created_at?: string, agendado?: {em: string}|null}|null} pedido
  * @param {number} agora instante (ms) de agora
  * @returns {boolean}
  */
 export function pedidoAntigo(pedido, agora) {
   if (pedido?.status === "entregue" || pedido?.status === "cancelado") return true;
-  return Number(agora) - new Date(pedido?.created_at ?? NaN).getTime() >= ANTIGO_DEPOIS_DE_MS;
+  return Number(agora) - new Date(pedido?.agendado?.em ?? pedido?.created_at ?? NaN).getTime() >= ANTIGO_DEPOIS_DE_MS;
 }
 
 /**

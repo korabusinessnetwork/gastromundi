@@ -1,9 +1,11 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useCatalogo } from "@/context/AppContext";
-import { buscarConfigImpressao } from "@/features/impressao/dados/impressao";
+import { useConfigImpressaoGravada } from "@/features/impressao/hooks/useConfigImpressaoGravada";
+import { COMO_LER_DE_NOVO } from "@/lib/dados/leituraConferida";
 import {
   normalizarPontos, novoPonto, removerPonto, definirPadrao
 } from "@/features/impressao/regras/pontos";
+import { novoUid } from "@/lib/uidLista";
 import {
   LuCircleAlert, LuRefreshCw
 } from "react-icons/lu";
@@ -23,42 +25,34 @@ import SecaoRoteamento from "./SecaoRoteamento";
 
 export default function PontosImpressao() {
   const { products } = useCatalogo();
-  const [configCompleta, setConfigCompleta] = useState(null);
   const [pontos, setPontos] = useState([]);
   const [roteamento, setRoteamento] = useState({ categorias: {}, produtos: {} });
-  const [carregando, setCarregando] = useState(true);
-  const [erroCarga, setErroCarga] = useState(null);
-
+  const encherCampos = useCallback((config) => {
+    setPontos(normalizarPontos(config.pontosImpressao, config.perfilImpressora));
+    setRoteamento({ categorias: config.roteamento?.categorias ?? {}, produtos: config.roteamento?.produtos ?? {} });
+  }, []);
   // Se a leitura falhar, a tela NÃO pode abrir: sem config no lugar ela
   // sintetizaria o ponto padrão e mostraria a configuração de fábrica como
-  // se fosse a salva — e um Salvar em cima disso apagaria a de verdade.
-  // Então erro de leitura vira tela de erro com "Tentar de novo".
-  const carregar = useCallback(() => {
-    setCarregando(true);
-    setErroCarga(null);
-    buscarConfigImpressao()
-      .then(({ data, error }) => {
-        if (error || !data) throw error ?? new Error("Não deu para ler a configuração de impressão.");
-        setConfigCompleta(data);
-        setPontos(normalizarPontos(data.pontosImpressao, data.perfilImpressora));
-        setRoteamento({
-          categorias: data.roteamento?.categorias ?? {},
-          produtos: data.roteamento?.produtos ?? {},
-        });
-        setCarregando(false);
-      })
-      .catch((e) => {
-        setErroCarga(e?.message || "Não deu para ler a configuração de impressão.");
-        setCarregando(false);
-      });
-  }, []);
+  // se fosse a salva. Erro de leitura vira tela de erro com "Tentar de novo".
+  const { gravada, carregando, erroCarga, carregar, salvar } = useConfigImpressaoGravada(encherCampos);
 
-  useEffect(() => {
-    carregar();
-  }, [carregar]);
+  // Cada seção grava só a parte dela, e volta a mostrar o que ficou no banco:
+  // o que outro aparelho mudou nesse meio aparece aqui (rodada 254).
+  const salvarPontos = async () => {
+    const resposta = await salvar({ pontosImpressao: pontos });
+    if (resposta.config) setPontos(resposta.config.pontosImpressao);
+    return resposta;
+  };
+  const salvarRoteamento = async () => {
+    const resposta = await salvar({ roteamento });
+    if (resposta.config) setRoteamento(resposta.config.roteamento);
+    return resposta;
+  };
 
+  // O id não pode ser o próximo da lista: outro aparelho que criasse um ponto na
+  // mesma hora usaria o mesmo, e os dois pareceriam um só.
   const adicionarPonto = () => {
-    setPontos((prev) => [...prev, novoPonto(prev)]);
+    setPontos((prev) => [...prev, { ...novoPonto(prev), id: `p-${novoUid().replaceAll("-", "").slice(-16)}` }]);
   };
 
   const atualizarPonto = useCallback((id, patch) => {
@@ -97,8 +91,7 @@ export default function PontosImpressao() {
         <LuCircleAlert size={20} />
         <div>
           <strong>Não deu para carregar a configuração de impressão.</strong>
-          <p>{erroCarga}</p>
-          <p>Nada foi alterado. Verifique a internet e tente de novo.</p>
+          <p>Nada foi alterado. {COMO_LER_DE_NOVO}</p>
         </div>
         <button type="button" className="pontos-impressao__botao-recarregar" onClick={carregar}>
           <LuRefreshCw size={16} /> Tentar de novo
@@ -109,18 +102,15 @@ export default function PontosImpressao() {
 
   return (
     <div className="pontos-impressao">
-      <SecaoQuandoImprimir
-        configCompleta={configCompleta}
-        onSalvo={setConfigCompleta}
-      />
+      <SecaoQuandoImprimir gravada={gravada} onSalvar={salvar} onCarregarDeNovo={carregar} />
       <SecaoPontos
         pontos={pontos}
         onAdicionar={adicionarPonto}
         onAtualizar={atualizarPonto}
         onMarcarPadrao={marcarPadrao}
         onExcluir={excluirPonto}
-        configCompleta={configCompleta}
-        onSalvo={setConfigCompleta}
+        onSalvar={salvarPontos}
+        onCarregarDeNovo={carregar}
       />
       <SecaoRoteamento
         pontos={pontos}
@@ -128,8 +118,9 @@ export default function PontosImpressao() {
         setRoteamento={setRoteamento}
         categorias={categorias}
         products={products ?? []}
-        configCompleta={configCompleta}
-        onSalvo={setConfigCompleta}
+        gravada={gravada}
+        onSalvar={salvarRoteamento}
+        onCarregarDeNovo={carregar}
       />
     </div>
   );

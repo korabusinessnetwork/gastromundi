@@ -33,7 +33,7 @@ import {
   criarTrabalho, proximoTrabalho, marcarImprimindo, marcarConcluido, marcarFalha,
   destravarImprimindo, contarPendentes, podarFila, limparFinalizados,
 } from "./lib/filaImpressao.js";
-import { montarBytes } from "./lib/escpos.js";
+import { bytesDoTrabalho } from "./lib/escpos.js";
 import { listarImpressoras, enviarBytes } from "./lib/impressoras.js";
 import {
   EMPACOTADO, ARG_AUTOSTART, VERSAO, dirDados, estadoInstalacao, instalar,
@@ -75,6 +75,9 @@ const INTERVALO_IMPRESSAO_MS = 3000; // de quanto em quanto a fila é olhada
 // é aceito calado: engolir o id e sortear outro desliga em silêncio a
 // proteção que impede a mesma comanda de sair duas vezes.
 const ID_IMPRESSAO_MINIMO = 8;
+// O que esta versão sabe fazer além do papel de texto. O sistema lê em /saude
+// para dizer ao dono que o programa precisa ser atualizado (rodada 323).
+const RECURSOS = ["qrCode"];
 // Estado em que a fila DESISTIU do trabalho (ver lib/filaImpressao.js): tentou
 // MAX_TENTATIVAS vezes e parou. O papel não saiu — mandar o mesmo id de novo é
 // pedir reimpressão, não repetir o que já está saindo.
@@ -390,14 +393,7 @@ async function ciclarImpressao() {
   salvarImpressaoSemParar();
 
   try {
-    // Cópias viram um único envio: o spooler trata como um trabalho só e
-    // não corre o risco de outra comanda entrar no meio das vias.
-    const umaVia = montarBytes(trabalho.linhas, { cortaPapel: trabalho.cortaPapel });
-    const bytes = trabalho.copias > 1
-      ? Buffer.concat(Array.from({ length: trabalho.copias }, () => umaVia))
-      : umaVia;
-
-    await enviarBytes(trabalho.destino, bytes);
+    await enviarBytes(trabalho.destino, bytesDoTrabalho(trabalho));
     filaImpressao = marcarConcluido(filaImpressao, trabalho.id);
     logar(`impressão ${trabalho.id} concluída (${trabalho.linhas.length} linha(s))`);
   } catch (e) {
@@ -659,7 +655,7 @@ async function tratarRequisicao(req, res) {
   // não ter dono. Agora o extra pede as duas coisas: estar na máquina (ou
   // trazer o token) E vir de um endereço conhecido.
   if (rota === "GET /saude") {
-    const saude = { ok: true, nome: "KORA Ponte", versao: VERSAO };
+    const saude = { ok: true, nome: "KORA Ponte", versao: VERSAO, recursos: RECURSOS };
     // P-01: o celular confere, antes de trocar de endereço, que este Kora
     // Printer conhece a chave. Só a assinatura do desafio sai daqui.
     const desafio = url.searchParams.get("desafio");
@@ -1169,15 +1165,15 @@ async function tratarRequisicao(req, res) {
     if (dados?.tipo === "papel" && dados.documento && typeof dados.documento === "object") {
       const impressora = motor.impressoraDaArea(configImpressao.config, dados.area ?? "padrao");
       if (!impressora) return responderJson(res, 409, { erro: "Essa área ainda não tem impressora no Kora Printer. Abra o Kora Printer e escolha a impressora." });
-      let linhas;
+      let papel;
       try {
-        linhas = motor.linhasDoPapel(dados.documento, configImpressao.config);
+        papel = motor.papelDoDocumento(dados.documento, configImpressao.config);
       } catch (e) {
         logarErro("não consegui montar o papel", e);
         return responderJson(res, 400, { erro: "Não consegui montar este papel." });
       }
       const perfil = configImpressao.config.perfilImpressora ?? {};
-      const r = colocarNaFila({ destino: impressora, linhas, cortaPapel: perfil.cortaPapel !== false, copias: Number(perfil.copias) || 1 }, id ? id.slice(0, 64) : "");
+      const r = colocarNaFila({ destino: impressora, ...papel, cortaPapel: perfil.cortaPapel !== false, copias: Number(perfil.copias) || 1 }, id ? id.slice(0, 64) : "");
       return responderJson(res, r.status, r.corpo);
     }
     if (dados?.tipo !== "comanda" || !dados?.pedido || typeof dados.pedido !== "object") {
@@ -1256,13 +1252,15 @@ function ligarAnuncio() {
 // Coloca um trabalho na fila de impressão. Usado por /imprimir (papel pronto)
 // e por /documento (papel montado aqui). Mesmo id que ainda vai sair, está
 // saindo ou já saiu é clique repetido; mesmo id que desistiu é reimpressão.
+// A resposta diz se o QR Code foi junto (`qrCode`): é por ela que o sistema sabe
+// que o programa o conhece, porque a versão antiga nem fala dele.
 function colocarNaFila(dados, idDoCaixa) {
     let reimpressaoDeFalha = false;
     if (idDoCaixa) {
       const jaEstava = filaImpressao.find((t) => t?.id === idDoCaixa);
       if (jaEstava && jaEstava.estado !== IMPRESSAO_DESISTIU) {
         logar(`impressão repetida (ignorada) — esta comanda ${COMO_ESTA_A_COMANDA[jaEstava.estado] ?? "já foi pedida antes"}`);
-        return { status: 200, corpo: { ok: true, id: idDoCaixa, duplicado: true } };
+        return { status: 200, corpo: { ok: true, id: idDoCaixa, duplicado: true, qrCode: Boolean(jaEstava.qrCode) } };
       }
       if (jaEstava) reimpressaoDeFalha = true;
     }
@@ -1292,7 +1290,7 @@ function colocarNaFila(dados, idDoCaixa) {
     agendarImpressao(); // não espera a impressora para responder
 
     logar(`${reimpressaoDeFalha ? "reimpressão na fila (a tentativa anterior tinha desistido)" : "impressão na fila"} — ${validacao.trabalho.linhas.length} linha(s), destino ${validacao.trabalho.destino.tipo}`);
-    return { status: 202, corpo: { ok: true, id: validacao.trabalho.id, estado: validacao.trabalho.estado } };
+    return { status: 202, corpo: { ok: true, id: validacao.trabalho.id, estado: validacao.trabalho.estado, qrCode: Boolean(validacao.trabalho.qrCode) } };
 }
 
 servidor.listen(PORTA, "0.0.0.0", () => {

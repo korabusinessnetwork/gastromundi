@@ -115,11 +115,58 @@
   overflow-wrap: anywhere;
 }
 
+/* O que foi escolhido (sabor, ponto): muda o preparo, então tem linha própria e
+   a cor do prato. */
+.cozinha-modulo__itemEscolhas {
+  display: block;
+  font-weight: 600;
+}
+
+/* Rodada 251: que rodada é e quando ela chegou. "2ª rodada" salta aos olhos,
+   porque a mesma mesa pode ter outro cartão na lista. */
+.cozinha-modulo__chegada {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: -4px;
+}
+
+.cozinha-modulo__rodada {
+  padding: 2px 10px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--gm-blue) 18%, transparent);
+  color: var(--gm-blue);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 800;
+}
+
+.cozinha-modulo__hora {
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+}
+
+.cozinha-modulo__hora::first-letter {
+  text-transform: uppercase;
+}
+
 /* ── Cartão de pedido pronto ───────────────────────────────────── */
 
-/* Já saiu da cozinha: ocupa menos espaço e não tem botão, para a
-   fila e o preparo continuarem dominando a tela. */
+/* Já saiu da cozinha: ocupa menos espaço, e o único botão é o de
+   voltar, apagado, para a fila e o preparo continuarem dominando. */
 .cozinha-modulo__cartao--compacto {
   gap: 6px;
   padding: 12px 16px;
+}
+
+.cozinha-modulo__cartao--compacto p {
+  margin: 0;
+}
+
+.cozinha-modulo__resumo {
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  color: var(--gm-text);
+  overflow-wrap: anywhere;
 }

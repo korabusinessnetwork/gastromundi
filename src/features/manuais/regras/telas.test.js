@@ -6,7 +6,8 @@ describe("TELAS, o que cada tela pede para abrir", () => {
   it("tem a permissão e o módulo das telas que os manuais mais usam", () => {
     expect(TELAS["/app/pdv"]).toEqual({ permissao: "pdv", modulo: null });
     expect(TELAS["/app/financeiro"]).toEqual({ permissao: "financeiro", modulo: MODULOS.FINANCEIRO });
-    expect(TELAS["/app/admin"]).toEqual({ permissao: "configuracoes", modulo: null });
+    // Rodada 280: a Gestão abre por qualquer permissão das seções dela.
+    expect(TELAS["/app/admin"]).toEqual({ permissao: ["configuracoes", "financeiro", "relatorio"], modulo: null });
     expect(TELAS["/palm"]).toEqual({ permissao: "palm", modulo: null });
   });
 });
@@ -28,5 +29,12 @@ describe("podeAbrirTela, a mesma conferência da rota protegida", () => {
     expect(podeAbrirTela("/app/financeiro", gerente)).toBe(false);
     expect(podeAbrirTela("/app/estoque", gerente)).toBe(false);
     expect(podeAbrirTela("/app/pdv", undefined)).toBe(false);
+  });
+
+  it("a Gestão abre por uma das permissões das seções dela (rodada 280)", () => {
+    expect(podeAbrirTela("/app/admin", { financeiro: true })).toBe(true);
+    expect(podeAbrirTela("/app/admin", { relatorio: true })).toBe(true);
+    expect(podeAbrirTela("/app/admin", { pdv: true, clientes: true })).toBe(false);
+    expect(podeAbrirTela("/app/admin", undefined)).toBe(false);
   });
 });

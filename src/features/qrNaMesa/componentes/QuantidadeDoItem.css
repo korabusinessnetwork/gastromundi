@@ -1,0 +1,68 @@
+/* Adicionar e a quantidade do item (rodada 320). Os dois têm a mesma altura e o mesmo
+   lugar: o "mais" fica debaixo do dedo que acabou de tocar em Adicionar. */
+.qtd-item,
+.qtd-item__adicionar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--tap-min);
+  border: 1.5px solid var(--gm-accent);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--gm-text);
+  font: inherit;
+  font-size: var(--fs-base);
+  line-height: 1;
+  font-weight: 700;
+}
+
+.qtd-item__adicionar {
+  gap: 6px;
+  padding: 0 14px 0 10px;
+  cursor: pointer;
+}
+
+.qtd-item__adicionar svg,
+.qtd-item svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.qtd-item {
+  background: color-mix(in srgb, var(--gm-accent) 12%, transparent);
+}
+
+.qtd-item button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap-min);
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.qtd-item__quantos {
+  min-width: 26px;
+  font-size: var(--fs-lg);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.qtd-item button:focus-visible,
+.qtd-item__adicionar:focus-visible {
+  outline: 3px solid var(--gm-accent);
+  outline-offset: 2px;
+}
+
+.qtd-item button:disabled,
+.qtd-item__adicionar:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

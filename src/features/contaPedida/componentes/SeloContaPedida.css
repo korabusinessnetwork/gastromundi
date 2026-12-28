@@ -1,0 +1,40 @@
+/* Selo da comanda que pediu a conta (rodada 252). Fundo cheio na cor do
+   estabelecimento: tem de ser visto de longe entre dezenas de cartões. */
+.selo-conta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.selo-conta__tempo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  background: var(--gm-accent);
+  color: #fff;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.selo-conta__tempo svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+.selo-conta__quem {
+  color: var(--gm-muted);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.selo-conta__depois {
+  color: var(--gm-warn);
+  font-weight: 700;
+}

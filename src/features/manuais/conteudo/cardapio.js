@@ -33,6 +33,7 @@ export const MANUAIS = [
           "Mude o que precisar, como o preço ou a categoria, e toque em “Salvar Alterações”.",
           "O preço novo vale para os próximos lançamentos. O que já foi lançado numa comanda continua com o preço daquela hora.",
         ],
+        dica: "Se a tela disser “Nada foi gravado. Seu acesso pode ter mudado: saia do sistema e entre de novo.”, o seu cargo pode ter mudado em outro aparelho. O sistema confere o seu cadastro na hora e, se o cargo mudou mesmo, ajusta o menu e avisa no alto da tela.",
       },
       {
         titulo: "Comprar em uma unidade e estocar em outra",
@@ -152,7 +153,7 @@ export const MANUAIS = [
           "Para baixar o estoque a cada venda, ligue “Controlar estoque” e preencha “Qtd. em estoque” e “Estoque mínimo”.",
           "Toque em “Criar subproduto”. Se você preencheu a quantidade, o botão vira “Liberar e criar” e pede a senha, como explicado abaixo.",
         ],
-        dica: "O subproduto entra na venda pelos combos. Monte o combo na aba “Combos”.",
+        dica: "O subproduto entra na venda pelos combos. Monte o combo na aba “Combos”. Só o gerente e o administrador criam, editam e excluem subprodutos; os outros cargos que abrem o cadastro só veem a lista.",
       },
       {
         titulo: "Pôr ou mudar a quantidade em estoque",
@@ -190,6 +191,7 @@ export const MANUAIS = [
           "Confira o “Preço total calculado”, ou digite o “Preço fixo do combo” para cobrar outro valor. No combo só de escolhas, o preço fixo é obrigatório.",
           "Toque em “Criar combo”.",
         ],
+        dica: "Só o gerente e o administrador criam, editam, pausam e excluem combos; os outros cargos que abrem o cadastro só veem a lista.",
       },
       {
         titulo: "Como o combo aparece no caixa",

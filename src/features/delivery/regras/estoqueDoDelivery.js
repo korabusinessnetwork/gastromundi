@@ -1,6 +1,11 @@
 // O que a venda do delivery tira do estoque (revisão do delivery de
 // 2026-12-18, item 1).
 //
+// Desde a 20270306 quem baixa é o banco, dentro da registrar_venda_delivery,
+// com a mesma conta espelhada em delivery_baixas_da_venda. Este arquivo vale
+// para o banco entre a 20270205 e a 20270306, em que a lista ainda volta ao
+// aparelho.
+//
 // Quando o pedido é marcado como entregue e a venda NASCE, a função
 // registrar_venda_delivery (20270205) devolve a lista do que sai do estoque,
 // item a item, lida no mesmo instante da venda. Aqui ela vira o item do

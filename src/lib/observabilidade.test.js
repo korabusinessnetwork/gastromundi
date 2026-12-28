@@ -172,6 +172,68 @@ describe("scrubLGPD", () => {
     expect(saida.breadcrumbs[1].data.metodo).toBe("POST");
   });
 
+  it("o código do QR Code da mesa não sai: quem o tem chama o garçom daquela mesa (rodada 301)", () => {
+    const CODIGO = "aB3_dE6-gH9jK2mN5pQ8rS";
+    const endereco = `https://casa.kora.codes/mesa/${CODIGO}`;
+    const ev = scrubLGPD({
+      request: { url: `${endereco}?x=1#topo`, headers: { Referer: endereco, "User-Agent": "Chrome" } },
+      transaction: `/mesa/${CODIGO}`,
+      message: `falhou em ${endereco}`,
+      logentry: { message: `rota "/mesa/${CODIGO}"` },
+      // Código que o navegador de outro aplicativo põe na página: o arquivo é o endereço dela.
+      exception: { values: [{ type: "Error", value: `Failed at ${endereco}, linha 3`, stacktrace: { frames: [{ filename: endereco, lineno: 3 }] } }] },
+      breadcrumbs: [
+        { category: "navigation", data: { from: "/cardapio", to: `/mesa/${CODIGO}` } },
+        { category: "fetch", message: `GET ${endereco}/`, data: { url: endereco, status_code: 200 } },
+      ],
+    });
+    expect(JSON.stringify(ev)).not.toContain(CODIGO);
+    // O resto do endereço continua dizendo onde foi.
+    expect(ev.request.url).toBe("https://casa.kora.codes/mesa/[codigo]?x=1#topo");
+    expect(ev.transaction).toBe("/mesa/[codigo]");
+    expect(ev.exception.values[0].value).toBe("Failed at https://casa.kora.codes/mesa/[codigo], linha 3");
+    expect(ev.breadcrumbs[0].data).toEqual({ from: "/cardapio", to: "/mesa/[codigo]" });
+    expect(ev.request.headers["User-Agent"]).toBe("Chrome");
+  });
+
+  // O React escreve no console o erro que o ErrorBoundary pegou, e o Sentry guarda a
+  // escrita como migalha, com os argumentos numa lista: a máscara tem de chegar ao fundo.
+  it("mascara também o que foi escrito no console, em qualquer profundidade da migalha", () => {
+    const CODIGO = "Ab3-_x9KQzT7mNpLrS2vWy";
+    const volta = {};
+    volta.mesma = volta;
+    const ev = scrubLGPD({
+      breadcrumbs: [{
+        category: "console",
+        data: { arguments: [
+          `falhou em https://casa.kora.codes/mesa/${CODIGO}`,
+          { message: "Key (telefone)=(11999998888) already exists", stack: `insertBefore@https://casa.kora.codes/mesa/${CODIGO}:1:210` },
+          volta, 42, null,
+        ] },
+      }],
+    });
+    const [texto, erro, ciclo, numero, nada] = ev.breadcrumbs[0].data.arguments;
+    expect(texto).toBe("falhou em https://casa.kora.codes/mesa/[codigo]");
+    expect(erro).toEqual({ message: "Key (telefone)=(...) already exists", stack: "insertBefore@https://casa.kora.codes/mesa/[codigo]:1:210" });
+    expect(ciclo.mesma).toBe(ciclo);
+    expect([numero, nada]).toEqual([42, null]);
+  });
+
+  it("e nos campos que o Sentry preenche sozinho com o objeto rejeitado, e com o endereço codificado", () => {
+    const CODIGO = "Ab3-_x9KQzT7mNpLrS2vWy";
+    const ev = scrubLGPD({
+      extra: { __serialized__: { url: `https://casa.kora.codes/mesa/${CODIGO}`, nada: 1 } },
+      contexts: { pagina: { de: [`/login?voltar=%2Fmesa%2F${CODIGO}`] } },
+    });
+    expect(ev.extra.__serialized__).toEqual({ url: "https://casa.kora.codes/mesa/[codigo]", nada: 1 });
+    expect(ev.contexts.pagina.de).toEqual(["/login?voltar=%2Fmesa%2F[codigo]"]);
+  });
+
+  it("endereço que não é o da mesa sai como está", () => {
+    const ev = scrubLGPD({ request: { url: "https://casa.kora.codes/app/mesas" }, transaction: "/app/pdv", exception: { values: [{ value: "Mesa 5 sem posição no mapa" }] } });
+    expect(ev).toEqual({ request: { url: "https://casa.kora.codes/app/mesas" }, transaction: "/app/pdv", exception: { values: [{ value: "Mesa 5 sem posição no mapa" }] } });
+  });
+
   it("nunca lança e devolve null se algo der muito errado", () => {
     expect(scrubLGPD(undefined)).toBeNull();
     expect(scrubLGPD(null)).toBeNull();

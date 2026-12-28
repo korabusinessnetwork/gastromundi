@@ -3,7 +3,7 @@ import { join } from "path";
 import { describe, it, expect } from "vitest";
 
 /**
- * Guarda da 20270310 (rodada 231, frente 2 do raio-x da nota fiscal de
+ * Guarda da 20270520 (rodada 231, frente 2 do raio-x da nota fiscal de
  * 2026-12-20): o caixa lê o cadastro fiscal e o banco fiscal fechado.
  *
  * O que este guarda cobra no texto do SQL (não há Postgres no CI; o
@@ -24,7 +24,7 @@ import { describe, it, expect } from "vitest";
 
 const RAIZ = process.cwd();
 const PASTA = join(RAIZ, "supabase", "migrations");
-const NOME = "20270310_nfce_caixa_le_cadastro_fiscal";
+const NOME = "20270520_nfce_caixa_le_cadastro_fiscal";
 const ESPELHO = "20270305_provedor_fiscal";
 const CENARIO = join(RAIZ, "scripts", "cenarios-banco", "120-nfce-caixa-le-cadastro-fiscal.sql");
 const TABELAS = ["itens_fiscal", "nfce_emitidas", "nfce_inutilizacoes", "tenant_fiscal_config"];
@@ -163,7 +163,7 @@ describe(`o caixa lê o cadastro fiscal e o banco fiscal fechado (${NOME})`, () 
   });
 
   it("coluna nova em tenant_fiscal_config, numa migration posterior, vem com o UPDATE e o INSERT dela para authenticated", () => {
-    // Desde a 20270310 o UPDATE e o INSERT são coluna a coluna: coluna nova sem GRANT fica
+    // Desde a 20270520 o UPDATE e o INSERT são coluna a coluna: coluna nova sem GRANT fica
     // fora do salvar da tela do admin, calada.
     for (const m of posteriores()) {
       const sql = normalizar(semComentario(lerCru(m)));

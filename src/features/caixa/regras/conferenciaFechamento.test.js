@@ -30,4 +30,11 @@ describe("conferirFechamento", () => {
     const conferido = { dinheiro: "99.5", pix: "0" };
     expect(conferirFechamento({ meios, conferido, diferenca: -LIMITE_SEM_JUSTIFICATIVA, observacao: "" }).podeFechar).toBe(true);
   });
+
+  // TD073 (rodada 291): "constructor" é o que todo objeto do JavaScript já tem,
+  // e a forma aparecia como contada sem ninguém digitar nada.
+  it.each(["constructor", "__proto__", "toString"])("a forma %s sem valor digitado também falta contar", (id) => {
+    const r = conferirFechamento({ meios: ["dinheiro", id], conferido: { dinheiro: "10" }, diferenca: 0, observacao: "" });
+    expect(r.faltamContar).toEqual([id]);
+  });
 });

@@ -1,0 +1,15 @@
+/**
+ * AbaEntrega, decisão 018 (CSS separado do JSX) e decisão 023 / ADR-007
+ * (`.css` puro co-localizado, cor sempre via CSS Custom Property --gm-*).
+ *
+ * As classes base da aba (.delivery-view__*) moram em DeliveryView.css,
+ * importado pelo pai. Aqui só o que é próprio desta aba.
+ */
+
+/* WhatsApp da loja (rodada 250): um telefone tem 15 caracteres com a
+   máscara, e o campo da largura do quadro inteiro parecia pedir um texto
+   longo. A altura mínima é a do alvo de toque. */
+.aba-entrega__whatsapp {
+  max-width: 260px;
+  min-height: 44px;
+}

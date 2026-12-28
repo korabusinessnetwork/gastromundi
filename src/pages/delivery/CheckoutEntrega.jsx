@@ -51,6 +51,9 @@ export default function CheckoutEntrega({
   dados,
   permiteRetirada = false,
   enderecoRetirada = "",
+  // Com a loja fechada, o próximo passo é escolher o dia e a hora do pedido
+  // agendado, e o botão diz isso (rodada 300).
+  escolheHorario = false,
   onMudar,
   onVoltar,
   onAvancar,
@@ -592,7 +595,7 @@ export default function CheckoutEntrega({
                   <span>
                     Este estabelecimento ainda não configurou as áreas de entrega
                     {permiteRetirada
-                      ? " , por enquanto dá para retirar no local."
+                      ? ", por enquanto dá para retirar no local."
                       : ". Fale com ele para combinar a entrega."}
                   </span>
                   {permiteRetirada && (
@@ -668,7 +671,7 @@ export default function CheckoutEntrega({
             onClick={onAvancar}
             disabled={!podeAvancar}
           >
-            <span>Ir para o pagamento</span>
+            <span>{escolheHorario ? "Escolher o dia e o horário" : "Ir para o pagamento"}</span>
           </button>
         </div>
       </div>

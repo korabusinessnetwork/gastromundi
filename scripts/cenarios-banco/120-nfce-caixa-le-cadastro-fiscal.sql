@@ -1,4 +1,4 @@
--- Cenários da 20270310 (rodada 231, frente 2 do raio-x da nota fiscal de
+-- Cenários da 20270520 (rodada 231, frente 2 do raio-x da nota fiscal de
 -- 2026-12-20): o caixa lê o cadastro fiscal e o banco fiscal fechado.
 --
 -- OS DEFEITOS:
@@ -31,13 +31,27 @@
 --   5. apagar um estabelecimento apaga os três segredos dele no cofre (também
 --      o que ficou sem ficha), conta na resposta, e não toca nos segredos de
 --      outro estabelecimento; só a plataforma apaga.
--- A 20270310 aplicar duas vezes é conferido na seção 3, lida do arquivo.
+-- A 20270520 aplicar duas vezes é conferido na seção 3, lida do arquivo.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
 \set B '''bbbbbbbb-0000-0000-0000-000000000002'''
 \set C '''c0f20000-0000-0000-0000-000000000120'''
 
 -- Quantas linhas uma consulta devolve, com o papel e o JWT de quem chama.
+-- A plataforma com cadastro ativo (20270314): o cargo no token só vale com a
+-- linha em users, como em produção.
+CREATE OR REPLACE FUNCTION teste.plataforma_nf2() RETURNS void LANGUAGE plpgsql AS $f$
+DECLARE v_sub uuid := md5('cenario 120 plataforma nf2')::uuid;
+BEGIN
+  INSERT INTO auth.users (id, email) VALUES (v_sub, 'c120-plataforma-nf2@kora.test') ON CONFLICT (id) DO NOTHING;
+  INSERT INTO public.users (name, username, role, active, tenant_id, auth_id)
+  VALUES ('Plataforma 120', 'c120_plataforma_nf2', 'plataforma', true, NULL, v_sub) ON CONFLICT (auth_id) DO NOTHING;
+  PERFORM set_config('request.jwt.claims', json_build_object(
+    'sub', v_sub, 'role', 'authenticated',
+    'app_metadata', json_build_object('gastro_role', 'plataforma')
+  )::text, true);
+END $f$;
+
 CREATE OR REPLACE FUNCTION teste.linhas_nf2(p_sql text) RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE
   n integer;
@@ -111,7 +125,7 @@ SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.linhas_nf2('SELECT 1 FROM public.itens_fiscal') = 1,
   '1. o gerente continua lendo o cadastro fiscal do próprio estabelecimento');
 RESET ROLE;
-SELECT teste.como('admin', :B); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('admin', :B); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.linhas_nf2('SELECT 1 FROM public.itens_fiscal WHERE item_id = 201') = 1
                   AND teste.mexeu_nf2($$UPDATE public.itens_fiscal SET ncm = '21069090' WHERE item_id = 201$$) = 1,
   '1. o admin continua lendo e gravando o cadastro fiscal do próprio estabelecimento');
@@ -184,13 +198,13 @@ GRANT UPDATE ON public.tenant_fiscal_config TO authenticated;
 SELECT teste.conferir(teste.anon_tem_algo_nf2() LIKE '%nfce_emitidas:SELECT%'
                   AND has_column_privilege('authenticated', 'public.tenant_fiscal_config', 'proximo_numero', 'UPDATE'),
   '3. partindo do estado da produção (anon com tudo, authenticated com UPDATE na tabela inteira)');
-SELECT teste.conferir(teste.recusa_nf2(pg_read_file(:'raiz' || '/supabase/migrations/20270310_nfce_caixa_le_cadastro_fiscal.sql')) IS NULL,
+SELECT teste.conferir(teste.recusa_nf2(pg_read_file(:'raiz' || '/supabase/migrations/20270520_nfce_caixa_le_cadastro_fiscal.sql')) IS NULL,
   '3. a migration aplica de novo sem erro (segunda vez neste banco)');
 SELECT teste.conferir(teste.anon_tem_algo_nf2() IS NULL,
   '3. e o visitante sem login fica sem privilégio nenhum nas quatro tabelas');
 SELECT teste.conferir(NOT has_column_privilege('authenticated', 'public.tenant_fiscal_config', 'proximo_numero', 'UPDATE'),
   '3. e o usuário logado fica sem UPDATE em proximo_numero');
-SELECT teste.conferir(teste.recusa_nf2(pg_read_file(:'raiz' || '/supabase/migrations/20270310_nfce_caixa_le_cadastro_fiscal.sql')) IS NULL
+SELECT teste.conferir(teste.recusa_nf2(pg_read_file(:'raiz' || '/supabase/migrations/20270520_nfce_caixa_le_cadastro_fiscal.sql')) IS NULL
                   AND teste.anon_tem_algo_nf2() IS NULL,
   '3. e aplica uma terceira vez, com o mesmo resultado');
 ROLLBACK;
@@ -211,7 +225,7 @@ SELECT teste.conferir(NOT has_column_privilege('authenticated', 'public.tenant_f
   '4. nem cria a configuração já com o contador escolhido');
 BEGIN;
 SELECT teste.dados_fiscais_nf2();
-SELECT teste.como('admin', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('admin', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa_nf2('UPDATE public.tenant_fiscal_config SET proximo_numero = 1') LIKE '42501%',
   '4. o admin não volta o contador para trás pela API (número repetido)');
 SELECT teste.conferir(teste.recusa_nf2('UPDATE public.tenant_fiscal_config SET proximo_numero = 500') LIKE '42501%',
@@ -231,7 +245,7 @@ SELECT teste.conferir(teste.recusa_nf2($$INSERT INTO public.tenant_fiscal_config
                                          ON CONFLICT (tenant_id) DO UPDATE SET razao_social = EXCLUDED.razao_social$$) LIKE '42501%',
   '4. nem manda o contador junto no salvar');
 RESET ROLE;
-SELECT teste.como('caixa', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como_em_dia('caixa', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(public.proximo_numero_nfce(:A) = 10 AND public.proximo_numero_nfce(:A) = 11,
   '4. a reserva de número pela função continua andando para o caixa');
 SELECT teste.conferir(teste.recusa_nf2('UPDATE public.tenant_fiscal_config SET proximo_numero = 1') LIKE '42501%',
@@ -265,7 +279,7 @@ SELECT teste.como('admin', :C); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa_nf2($$SELECT public.apagar_dados_estabelecimento('c0f20000-0000-0000-0000-000000000120', 'loja-c-nf2')$$) LIKE '42501%',
   '5. o admin do estabelecimento não apaga os dados (só a plataforma)');
 RESET ROLE;
-SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
+SELECT teste.plataforma_nf2(); SET LOCAL ROLE authenticated;
 CREATE TEMP TABLE resposta_nf2 ON COMMIT DROP AS
   SELECT public.apagar_dados_estabelecimento('c0f20000-0000-0000-0000-000000000120', 'loja-c-nf2') AS r;
 RESET ROLE;
@@ -288,7 +302,7 @@ SELECT teste.loja_c_nf2();
 -- Um segredo que ficou sem ficha (a ficha saiu e o cofre não), pelo nome que a
 -- gravação dá a ele.
 DELETE FROM public.tenant_certificado_fiscal WHERE tenant_id = :C;
-SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
+SELECT teste.plataforma_nf2(); SET LOCAL ROLE authenticated;
 SELECT teste.conferir((public.apagar_dados_estabelecimento('c0f20000-0000-0000-0000-000000000120', 'loja-c-nf2') -> 'linhas' ->> 'vault.secrets')::int = 3,
   '5. os segredos que ficaram sem ficha também saem, pelo nome que levam o id do estabelecimento');
 RESET ROLE;
@@ -300,7 +314,7 @@ ROLLBACK;
 BEGIN;
 INSERT INTO public.tenants (id, nome, slug, plano_codigo)
 VALUES ('c0f20000-0000-0000-0000-000000000120', 'Loja C nf2', 'loja-c-nf2', 'avancado');
-SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
+SELECT teste.plataforma_nf2(); SET LOCAL ROLE authenticated;
 SELECT teste.conferir((public.apagar_dados_estabelecimento('c0f20000-0000-0000-0000-000000000120', 'loja-c-nf2') -> 'linhas' ->> 'vault.secrets')::int = 0,
   '5. estabelecimento sem certificado é apagado normalmente, com zero segredos');
 RESET ROLE;

@@ -581,6 +581,9 @@ ROLLBACK;
 BEGIN;
 SELECT teste.funcionarios102();
 SELECT teste.saldos102();
+-- O produto novo entra pelo dono do banco, com o número escolhido: pelo app,
+-- o número vem da contagem (20270320).
+INSERT INTO public.products (id, name, price, category, tenant_id) VALUES (10299, 'Suco novo', 9, 'Bebidas', :A);
 SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-000000000011'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir((SELECT quantidade = 6 FROM public.baixar_estoque(101, 2, 'b1020000-0000-0000-0000-000000000001')),
   '12. a venda baixa o estoque, até pelo caixa sem a permissão Estoque');
@@ -597,8 +600,7 @@ SELECT teste.conferir((SELECT quantidade = 5 FROM public.baixar_estoque(101, 2, 
 SELECT public.importar_nota_fiscal(
   '{"chave_acesso":"35261200000000000001550010000001021000001021","numero":"1021","serie":"1","data_emissao":"2026-12-18","fornecedor_nome":"Atacado 102","valor_total":"60"}',
   '[{"product_id":"101","descricao_xml":"Pão cx","quantidade":"1","preco_unitario":"60","preco_total":"60","fator_conversao":"12","quantidade_estoque":"12"}]');
-SELECT teste.conferir(teste.linhas102($$INSERT INTO public.products (id, name, price, category, tenant_id) VALUES (10299, 'Suco novo', 9, 'Bebidas', 'aaaaaaaa-0000-0000-0000-000000000001')$$) = 1
-                  AND teste.linhas102($$INSERT INTO public.estoque (produto_id) VALUES (10299) ON CONFLICT (produto_id) DO NOTHING$$) = 1,
+SELECT teste.conferir(teste.linhas102($$INSERT INTO public.estoque (produto_id) VALUES (10299) ON CONFLICT (produto_id) DO NOTHING$$) = 1,
   '12. criar produto cria a linha de estoque com saldo zero');
 RESET ROLE;
 SELECT teste.conferir(teste.saldo102(101) = 17, '12. a nota fiscal somou as 12 unidades pela entrada_estoque');

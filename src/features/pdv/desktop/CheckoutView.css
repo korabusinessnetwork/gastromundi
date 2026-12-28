@@ -1197,6 +1197,12 @@
   .checkout-view__girando { animation: none; }
 }
 
+/* O sino do Jarvas fica no mesmo canto deste botão, como no Finalizar comanda
+   (CartPanel.css): com ele na tela, o botão abre espaço e não fica por baixo. */
+body:has(.jarvas-bell) .checkout-view__btn-confirmar {
+  width: calc(100% - 64px);
+}
+
 .checkout-view__btn-confirmar--pode {
   background: var(--gm-green);
   cursor: pointer;

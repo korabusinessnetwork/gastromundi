@@ -36,6 +36,35 @@ Existem **dois interruptores em série** — a Ponte só funciona quando os dois
   - A página e a conferência na Ponte só valem com o programa local atualizado; o catálogo enxuto vale com o deploy do site.
 - **O prato que a cozinha avisou que acabou não vai no catálogo** (rodada 231, `specs/acabou-na-cozinha.md`). A página do Wi-Fi não o vende, nem sozinho nem como opção de escolha, e a Ponte recusa o pedido montado antes com "não está no cardápio". Vale com o programa local já instalado, porque quem corta é o caixa ao mandar o catálogo. Limites: o catálogo vai no máximo uma vez por minuto (ou quando muda uma comanda), então o aviso e o Voltou levam até um minuto para chegar à página; e o caixa que recarrega a tela sem internet perde o aviso, e aí a página volta a vender o prato, como o próprio caixa. Enquanto está fora, o prato também some da lista de áreas por produto do Kora Printer, como o pausado; a área já escolhida continua guardada.
 
+### O QR Code do Pix no papel
+A conta pode levar o QR Code do Pix (rodada 323, regra em `PDV.md`). Quem desenha é a própria impressora, pelo
+comando de QR Code do ESC/POS (`GS ( k`, em `ponte/lib/qrCode.js`): modelo 2, correção de erro M, quadrinho de 5
+pontos no papel de 58 mm e de 6 no de 80.
+
+- **O código viaja num campo à parte** (`qrCode`, com os textos que só fazem sentido junto dele e a linha depois da
+  qual entra). As `linhas` são a conta inteira sem ele. O programa antigo ignora o campo e imprime a conta certa, sem
+  frase solta. No Kora Printer configurado vai o documento, com `pix`, e o motor antigo também o ignora.
+- **Quem diz se ele vai sair é o programa**, na resposta da impressão (`qrCode: true` ou `false`). A versão antiga não
+  fala disso, e o sistema avisa que falta atualizar. Fora da impressão, `GET /saude` traz `recursos: ["qrCode"]`,
+  e as telas de Configurações só avisam da versão antiga quando a conta passa por ela: com o programa aberto mas sem
+  impressora, o papel sai pela janela do navegador, com o QR Code.
+- **QR Code torto não impede o papel de sair**, e só a primeira via o leva. Reimprimir e Tentar de novo, na janela do
+  Kora Printer, mandam só as linhas: a conta pode já ter sido paga.
+- **Impressora sem esse comando** (modelo antigo ou genérico) pode imprimir letras no lugar do desenho. Por isso a tela
+  pede para imprimir uma conta de teste antes de usar com clientes.
+
+### A configuração de impressão guardada no sistema (`config_impressao`)
+Desde 2026-11-30 as impressoras, as áreas e o papel são escolhidos no Kora Printer. A configuração que o sistema já tinha continua numa linha da tabela `config`, um objeto só, e ainda manda em três coisas: ela é levada ao Kora Printer na primeira vez, decide se o papel sai sozinho ao lançar o pedido, e é por ela que o computador sem Kora Printer imprime.
+
+- **Vazio só vale com prova** (rodada 254, `specs/leitura-vazia-nao-apaga-impressao.md`). O banco esconde a linha sem dar erro com o login vencido, com a sessão de outro estabelecimento e com a mensalidade bloqueada. Isso é falha de leitura, e não "nada configurado" (`lerComSessaoConferida`, em `src/lib/dados/leituraConferida.js`).
+- **Imprimir não depende disso.** Leitura que falha, ou que volta vazia sem prova, usa a cópia guardada no aparelho, e a cópia fica como estava. Sem cópia, o papel sai no padrão de fábrica. Cópia só vale para o estabelecimento que a gravou.
+- **Quantas idas ao servidor cada papel faz.** Sem cópia no aparelho, uma só, como antes. Com cópia e a configuração respondida, também uma. Com cópia e resposta vazia, há uma segunda pergunta antes do papel (`assinatura_atual_ativa`), para saber se o vazio é verdadeiro, e ela pode levar até o prazo da rede. Se ela falhar, o papel sai pela cópia. Com a mensalidade bloqueada isso acontece em todo papel: é o primeiro lugar para olhar quando a impressão está lenta.
+- **Quem muda a configuração não usa a cópia.** A tela lê do banco (`lerConfigImpressaoGravada`) e, sem conseguir, mostra a falha com Tentar de novo e nada para salvar.
+- **Salvar troca só a parte mudada** (`mudarConfigImpressao`, o único caminho que grava): relê, aplica a mudança sobre o que está no banco agora e grava com o mesmo login da releitura. Parte é uma estação, qual delas é a padrão, o destino de uma categoria ou de um produto, um bloco do papel, a ordem dos blocos, um campo da impressora ou uma chave (`src/features/impressao/regras/mudancaNaConfig.js`).
+- **A mesma parte mudada em dois aparelhos não é sobrescrita.** Nada é gravado, a tela diz o que mudou lá, guarda o que foi editado aqui e oferece Carregar de novo.
+- As categorias criadas pelo estabelecimento (`categorias_extra`, na janela Categorias do Cadastro de Produtos) seguem as mesmas regras. Se a categoria mudou de nome ou saiu em outro aparelho, renomear ou excluir aqui é recusado, e os produtos não são tocados. Os produtos da tela não chegam ao vivo: antes de renomear ou excluir, o sistema pergunta ao banco quais estão na categoria agora (`lerProdutosDaCategoria`) e só mexe nesses. Categoria que ganhou produtos em outro aparelho não é excluída sem a pessoa vê-los primeiro. Quando os dois aparelhos deram o mesmo nome novo, está como a pessoa pediu, e não há aviso.
+- **A espera antes de gravar tem fim, em 15 segundos** (`mudarConfig`, em `src/lib/dados/mudarConfig.js`). Conta tudo o que vem antes da gravação: a vez na fila, a conferência dos produtos e a releitura. Passou disso, a tela diz que nada foi alterado, e a resposta que chegar depois não grava nada. Leitura nova de que uma mudança dependa entra por `conferir`, dentro desse prazo, e nunca antes de chamar `mudarConfig`.
+
 ## Validações
 - Enquanto o ajuste `ponte_local_ativa` não chegou, a chave da tela **não afirma ligado nem desligado** e fica travada — chutar aqui é chutar se a comanda vai sair na impressora.
 - Enquanto o sistema **está abrindo** (inclusive no bootstrap logo depois do login), a tela diz "Carregando o ajuste…" — o `loading` do `AppContext` liga no começo do `bootstrap` e desliga em `finally`, então não existe nem "Carregando…" eterno nem "não deu para carregar" anunciado com o ajuste ainda a caminho.
@@ -64,7 +93,7 @@ Existem **dois interruptores em série** — a Ponte só funciona quando os dois
 
 ## Auditoria
 - **Ligar/desligar `ponte_local_ativa` não deixa registro de auditoria hoje.** O caminho inteiro é `setPonteLocalAtiva` → `gravarConfig` (`src/context/AppContext.jsx`), e `gravarConfig` faz só o `upsert` em `config` (mais `reportarFalha` quando o banco recusa). Nenhum setter de config chama `logAction`, e não há trigger no banco fazendo isso por baixo.
-- Os registros de operador ficam na tabela **`operator_logs`** (`src/features/auditoria/dados/logger.js`) — não em `activity_log`. Do `AppContext` só escrevem lá `auth:login`, `auth:logout`, `venda:cancelar` e as ações de caixa.
+- Os registros de operador ficam na tabela **`operator_logs`** (`src/features/auditoria/dados/logger.js`), não em `activity_log`. Do `AppContext` só escrevem lá `auth:login`, `auth:logout`, `venda:cancelar` e as ações de caixa. A conta da plataforma, que não tem estabelecimento, não manda entrada nem saída para `operator_logs` (rodada 297): o histórico é por estabelecimento, e o banco recusava a linha.
 - Registrar a troca desta chave é **pendência** (ver "Configurações Futuras"): quem auditar hoje não vai achar quem ligou nem quando.
 - Recebimento e confirmação de pedidos ficam no `ponte.log` do computador do caixa.
 

@@ -626,16 +626,14 @@ SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.estoque_ajustes WHERE sub
   '12. resíduo registrado (TD037): e nenhuma das duas deixa trilha');
 ROLLBACK;
 
--- 12b. O delivery continua baixando: a lista que a registrar_venda_delivery
--- devolve, baixada como o aparelho baixa (useAvancarPedidoDelivery: a conta do
--- PDV sobre a lista, aproximada aqui pela teste.baixa_103 do cenário 103, e o
--- subproduto do combo vezes a quantidade do item). As quantidades que saem da
--- lista são inteiras e positivas (o pedido corta a fração e tem piso 1).
+-- 12b. O delivery continua baixando. Desde a 20270306 quem baixa é a própria
+-- registrar_venda_delivery, na mesma transação da venda, pelas mesmas
+-- baixar_estoque e baixar_estoque_subproduto, com a mensalidade conferida
+-- por elas. As quantidades são inteiras e positivas (o pedido corta a fração
+-- e tem piso 1).
 SELECT teste.conferir(to_regprocedure('teste.catalogo_da_venda()') IS NOT NULL
-                      AND to_regprocedure('teste.pedido_em_rota(uuid, uuid, text, text, text, numeric, text)') IS NOT NULL
-                      AND to_regprocedure('teste.baixa_103(jsonb)') IS NOT NULL,
-  '12b. as ajudas dos cenários 96 e 103 existem');
-GRANT EXECUTE ON FUNCTION teste.baixa_103(jsonb) TO authenticated;
+                      AND to_regprocedure('teste.pedido_em_rota(uuid, uuid, text, text, text, numeric, text)') IS NOT NULL,
+  '12b. as ajudas do cenário 96 existem');
 BEGIN;
 SELECT teste.catalogo_da_venda();
 INSERT INTO public.estoque (produto_id, tenant_id, quantidade, minimo)
@@ -652,24 +650,14 @@ INSERT INTO public.delivery_pedido_itens (tenant_id, pedido_id, produto_id, comb
   (:A, 'd1070000-0000-0000-0000-000000000001', 102, NULL, 'Refrigerante A', 3, 6, '[]');
 SELECT teste.como_funcionario('caixa', :A, 'da000000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
 CREATE TEMP TABLE r107 AS SELECT public.registrar_venda_delivery('d1070000-0000-0000-0000-000000000001') AS r;
-CREATE TEMP TABLE b107 AS
-  SELECT t.pid, t.qtd, (SELECT s.quantidade FROM public.baixar_estoque(t.pid, t.qtd, gen_random_uuid()) AS s) AS saldo
-    FROM r107, LATERAL (SELECT key::bigint AS pid, value::numeric AS qtd FROM jsonb_each_text(teste.baixa_103(r107.r))) AS t;
-CREATE TEMP TABLE s107 AS
-  SELECT t.sid, t.qtd, (SELECT s.quantidade FROM public.baixar_estoque_subproduto(t.sid, t.qtd, gen_random_uuid()) AS s) AS saldo
-    FROM (SELECT (s ->> 'subproduto_id')::uuid AS sid, sum((s ->> 'quantidade')::numeric * (x ->> 'qtd')::numeric) AS qtd
-            FROM r107, jsonb_array_elements(r107.r -> 'estoque') x, jsonb_array_elements(x -> 'subprodutos') s
-           WHERE (s ->> 'controla_estoque')::boolean
-           GROUP BY 1) AS t;
 RESET ROLE;
-SELECT teste.conferir((SELECT (r ->> 'ok')::boolean AND NOT (r ->> 'ja_existia')::boolean FROM r107),
-  '12b. a venda do delivery nasce com a lista do estoque');
-SELECT teste.conferir((SELECT jsonb_object_agg(pid, qtd ORDER BY pid) = '{"101": 4, "102": 5, "103": 2, "104": 2}'::jsonb FROM b107),
-  '12b. a lista pede: principal 4 (2 avulsos e 2 combos), refrigerante 5 (3 avulsos e 2 do combo), bacon 2 e calabresa 2');
-SELECT teste.conferir((SELECT bool_and(saldo = 50 - qtd) AND count(*) = 4 FROM b107)
-                      AND (SELECT bool_and(e.quantidade = 50 - b.qtd) FROM b107 b JOIN public.estoque e ON e.produto_id = b.pid),
-  '12b. cada produto da entrega baixou o que a lista pediu');
-SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(qtd = 4 AND saldo = 46) FROM s107)
-                      AND (SELECT quantidade = 46 FROM public.estoque_subprodutos WHERE subproduto_id = '5a000000-0000-0000-0000-000000000001'),
+SELECT teste.conferir((SELECT (r ->> 'ok')::boolean AND NOT (r ->> 'ja_existia')::boolean
+                              AND (r ->> 'estoque_com_a_venda')::boolean AND jsonb_array_length(r -> 'falhas') = 0 FROM r107),
+  '12b. a venda do delivery nasce e baixa o estoque junto, sem falha');
+SELECT teste.conferir((SELECT jsonb_object_agg(produto_id::text, quantidade ORDER BY produto_id)
+                              = '{"101": 46, "102": 45, "103": 48, "104": 48, "105": 50}'::jsonb
+                         FROM public.estoque WHERE tenant_id = :A AND produto_id BETWEEN 101 AND 105),
+  '12b. principal 4 (2 avulsos e 2 combos), refrigerante 5 (3 avulsos e 2 do combo), bacon 2 e calabresa 2');
+SELECT teste.conferir((SELECT quantidade = 46 FROM public.estoque_subprodutos WHERE subproduto_id = '5a000000-0000-0000-0000-000000000001'),
   '12b. e o subproduto do combo baixou 4 (2 combos com 2 batatas)');
 ROLLBACK;

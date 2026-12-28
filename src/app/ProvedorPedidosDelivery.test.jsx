@@ -305,4 +305,22 @@ describe("só para quem tem acesso ao delivery", () => {
     await montar("/app/pdv");
     expect(dados.listarPedidosDelivery).not.toHaveBeenCalled();
   });
+
+  // Rodada 291 (QA de 24/12/2026, g4): a central ligava só com a permissão de
+  // produtos, e o caixa, que o banco deixa confirmar a entrega, nunca ouvia o
+  // pedido novo. A regra agora é a do banco: o cargo que lê o pedido.
+  it("o caixa, sem a permissão de produtos, ouve o pedido novo na Frente de Caixa", async () => {
+    comAcesso({ currentUser: { id: 3, name: "Caixa", username: "cx", role: "caixa", permissions: { pdv: true, produtos: false } } });
+    await montar("/app/pdv");
+    expect(dados.listarPedidosDelivery).toHaveBeenCalled();
+
+    await chegaPedidoPeloEspelho([NOVO, ANTIGO]);
+    expect(screen.getByRole("alert")).toHaveTextContent("Novo pedido de delivery");
+  });
+
+  it("garçom com a permissão de produtos não liga a central: o banco não deixa ele ler o pedido", async () => {
+    comAcesso({ currentUser: { id: 4, name: "Garçom", username: "g2", role: "garcom", permissions: { produtos: true } } });
+    await montar("/app/pdv");
+    expect(dados.listarPedidosDelivery).not.toHaveBeenCalled();
+  });
 });

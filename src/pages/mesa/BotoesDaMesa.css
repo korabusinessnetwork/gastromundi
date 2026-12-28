@@ -1,0 +1,134 @@
+/* Os dois botões da mesa (rodada 301): presos embaixo, no alcance do polegar, com o
+   que aconteceu logo acima deles. */
+.botoes-mesa {
+  flex-shrink: 0;
+  border-top: 1px solid var(--gm-border);
+  background: var(--gm-card);
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.12);
+}
+
+.botoes-mesa__dentro {
+  display: flex;
+  flex-direction: column;
+  gap: min(10px, var(--mesa-respiro));
+  max-width: var(--mesa-publica-largura);
+  margin: 0 auto;
+  padding: var(--mesa-respiro) 16px calc(var(--mesa-respiro) + env(safe-area-inset-bottom, 0px));
+}
+
+.botoes-mesa__recados {
+  display: flex;
+  flex-wrap: wrap;
+  gap: min(8px, var(--mesa-respiro));
+}
+
+.botoes-mesa__recados:empty {
+  display: none;
+}
+
+.botoes-mesa__recado {
+  flex: 1 1 260px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: var(--gm-text);
+  font-size: var(--fs-base);
+  line-height: 1.4;
+}
+
+.botoes-mesa__recado svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--gm-green);
+}
+
+.botoes-mesa__recado--certo {
+  padding: var(--mesa-recado) 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gm-green) 14%, transparent);
+}
+
+/* Com pouca altura some, e o aviso fica em uma linha: o que aconteceu e a hora. */
+.botoes-mesa__detalhe {
+  display: var(--mesa-detalhe);
+}
+
+.botoes-mesa__aviso {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gm-warn) 18%, transparent);
+  color: var(--gm-text);
+  font-size: var(--fs-base);
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+.botoes-mesa__linha {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.botoes-mesa__botao {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: var(--mesa-botao);
+  padding: 4px 6px;
+  border: 2px solid var(--gm-accent);
+  border-radius: 16px;
+  background: transparent;
+  color: var(--gm-text);
+  font: inherit;
+  font-size: var(--mesa-botao-letra);
+  line-height: 1.2;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.botoes-mesa__botao svg {
+  flex: none;
+  width: var(--mesa-botao-icone);
+  height: var(--mesa-botao-icone);
+}
+
+.botoes-mesa__botao--cheio {
+  background: var(--gm-accent);
+  color: #fff;
+}
+
+.botoes-mesa__botao:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.botoes-mesa__botao:focus-visible {
+  outline: 3px solid var(--gm-accent);
+  outline-offset: 2px;
+}
+
+.botoes-mesa__botao:disabled {
+  border-color: var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-muted);
+  cursor: default;
+}
+
+.botoes-mesa__confirmar > p {
+  margin: 0 0 10px;
+  color: var(--gm-text);
+  font-size: var(--fs-xl);
+  line-height: var(--lh-xl);
+  font-weight: 800;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .botoes-mesa__botao:active:not(:disabled) {
+    transform: none;
+  }
+}
