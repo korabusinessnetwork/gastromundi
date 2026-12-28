@@ -1,0 +1,52 @@
+/* Aviso de cargo ou acesso mudado (rodada 300). Vale no computador, no celular
+   e na tela de login, então segue o molde do aviso de versão nova: cores do tema
+   do estabelecimento quando existem, com valores de reserva. Fica no topo para
+   não cobrir o aviso de versão nova nem os avisos fixos, que moram no pé da
+   tela. Ajuste da revisão: com outro aviso no alto (o pedido novo do delivery,
+   a internet que voltou, a carga que falhou, o aviso curto), o componente mede
+   onde ele termina e publica --aviso-acesso-topo, e este desce para baixo dele.
+   Ajuste 2 da integração: ao lado das vendas guardadas (no canto direito), o
+   componente publica --aviso-acesso-esquerda e põe a classe --ao-lado, e o aviso
+   desliza para o lado delas, no alto. A regra está em lugarDoAvisoDeAcesso.js. */
+.aviso-acesso {
+  position: fixed;
+  left: 50%;
+  top: var(--aviso-acesso-topo, calc(16px + env(safe-area-inset-top, 0px)));
+  transform: translateX(-50%);
+  z-index: 9001;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  width: min(560px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--gm-card, #1b1930);
+  color: var(--gm-text, #fff);
+  border: 1px solid var(--gm-warn, #d97706);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  font-family: var(--gm-font-texto, Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.aviso-acesso--ao-lado {
+  left: var(--aviso-acesso-esquerda);
+  transform: none;
+}
+.aviso-acesso__icone { flex: 0 0 auto; color: var(--gm-warn, #d97706); }
+.aviso-acesso__texto { flex: 1 1 220px; min-width: 0; }
+.aviso-acesso__btn {
+  margin-left: auto;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: none;
+  background: var(--gm-accent, #473ca8);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}

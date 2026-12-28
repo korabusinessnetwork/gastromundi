@@ -7,6 +7,7 @@ import "./CardapioModulo.css";
 import { nomeBateComBusca } from "@/lib/busca";
 import { ehGerencia } from "@/constants/roles";
 import { prazoDoAviso, quemAvisou, QUEM_AVISA_QUE_VOLTOU } from "@/features/cardapio/regras/acabou";
+import { fraseDaRecusa } from "@/features/cardapio/regras/recusaDeAcesso";
 
 /**
  * CardapioModulo — tela mobile do Cardápio no Palm (hub "Mais").
@@ -97,17 +98,20 @@ export default function CardapioModulo({ onVoltar }) {
     const indisponivel = estaIndisponivel(produto);
     setProcessando((prev) => ({ ...prev, [produto.id]: true }));
     setFalha(null);
-    const naoDeu = {
+    // Ajuste 2 da integração: a recusa a quem perdeu o cargo e a da mensalidade
+    // não se resolvem tocando de novo, e dizem o que resolve, como o "À venda" do
+    // computador (o catálogo já pediu a releitura do cadastro na de acesso).
+    const naoDeu = (error) => ({
       produtoId: produto.id,
-      mensagem: `Não deu para ${indisponivel ? "reativar" : "pausar"} "${produto.name}". Toque de novo.`,
-    };
+      mensagem: `Não deu para ${indisponivel ? "reativar" : "pausar"} "${produto.name}". ${fraseDaRecusa(error) ?? "Toque de novo."}`,
+    });
     try {
       const { error } = await updateProduct(produto.id, {
         active: indisponivel,
       });
-      if (error) setFalha(naoDeu);
+      if (error) setFalha(naoDeu(error));
     } catch {
-      setFalha(naoDeu);
+      setFalha(naoDeu(null));
     } finally {
       setProcessando((prev) => ({ ...prev, [produto.id]: false }));
     }

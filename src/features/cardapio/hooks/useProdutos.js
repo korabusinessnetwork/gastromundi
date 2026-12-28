@@ -1,7 +1,8 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { carregarGruposDoProduto, salvarGrupos } from "@/features/cardapio/dados/gruposEscolha";
-import { useSessao, useCatalogo } from "@/context/AppContext";
-import { lerCategoriasExtra, salvarCategoriasExtra } from "@/features/cardapio/dados/categorias";
+import { useSessao, useCatalogo, useOffline } from "@/context/AppContext";
+import { lerCategoriasExtra, mudarCategoriasExtra } from "@/features/cardapio/dados/categorias";
+import { mudarCategoriaNaLista } from "@/features/cardapio/regras/mudancaNasCategorias";
 import { listarUnidadesMedida } from "@/features/estoque/dados/unidadesMedida";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { useResponsive } from "@/utils/hooks";
@@ -14,12 +15,37 @@ import { EMPTY_COMPRA, EMPTY_FORM, CAT_SEM_CATEGORIA } from "@/features/cardapio
 import { useEstadoCategorias } from "./useEstadoCategorias";
 import { nomeBateComBusca } from "@/lib/busca";
 import { ehGerencia } from "@/constants/roles";
+import { COMO_LER_DE_NOVO } from "@/lib/dados/leituraConferida";
+import { noPrazo } from "@/lib/dados/mudarConfig";
+import { estabelecimentoDoToken } from "@/lib/tokenSessao";
+import { lerTokenAuthLocal } from "@/utils/session";
+import { recusaDeAcesso, fraseDaRecusa, fraseDaGravacaoDoProduto } from "@/features/cardapio/regras/recusaDeAcesso";
+import { isErroDeRede } from "@/lib/offline/rede";
+
+const CATEGORIAS_NAO_CARREGARAM = `Não deu para carregar as categorias personalizadas, e por isso criar, renomear e excluir estão travados. ${COMO_LER_DE_NOVO}`;
+
+/** Nenhum produto fora do que a tela mostra (ver `naoMostrados`). */
+const NENHUM = { categoria: null, ids: [] };
+
+/** Por que a mudança na categoria não entrou, pela `etapa` de `mudarCategoriasExtra`. */
+const MOTIVOS = {
+  conferencia: `Nada foi alterado: não deu para conferir quais produtos estão nela. ${COMO_LER_DE_NOVO}`,
+  leitura: `Nada foi alterado: a lista que já está gravada não pôde ser lida. ${COMO_LER_DE_NOVO}`,
+  demora: "Nada foi alterado: o sistema demorou demais para responder. Confira a internet e tente de novo.",
+  vazia: "Nada foi alterado: a lista gravada veio vazia, e aqui na tela havia categorias. Toque em Tentar de novo para ler outra vez.",
+  gravacao: "Nada foi alterado, tente de novo.",
+};
 
 // Estado e ações da tela de Produtos: lista, filtros, cadastro e exclusão do
 // produto e as categorias personalizadas.
 export function useProdutos() {
-  const { currentUser, loading } = useSessao();
-  const { products, addProduct, updateProduct, removeProduct, categoriaGrupos, setCategoriaGrupo, gruposCategoria, marcarVoltou } = useCatalogo();
+  // `conferirMeuCadastro`: a gravação recusada por acesso relê o cadastro (rodada
+  // 300). As do catálogo (produto e tipo da categoria) já pedem pelo provedor; as
+  // categorias e as opções de escolha gravam por fora dele e pedem daqui.
+  const { currentUser, loading, tenant, conferirMeuCadastro } = useSessao();
+  const { products, addProduct, updateProduct, removeProduct, recarregarProdutos, categoriaGrupos, setCategoriaGrupo, gruposCategoria, marcarVoltou } = useCatalogo();
+  const { aindaComQuemPediu } = useOffline();
+  const tenantId = tenant?.id;
   const { width } = useResponsive();
   const sz = getSizes(width);
 
@@ -57,37 +83,140 @@ export function useProdutos() {
     showCatModal, setShowCatModal, catExtra, setCatExtra, catEditando, setCatEditando, catNova, setCatNova, catNovaTipo, setCatNovaTipo, catOpLoading, setCatOpLoading, catConfirmDelete, setCatConfirmDelete, catErro, setCatErro, catExtraCarregado, setCatExtraCarregado,
   } = useEstadoCategorias();
 
+  // O estabelecimento da sessão com que as categorias carregaram: vale quando o
+  // sistema abre sem saber qual é, porque o token muda se outra aba entrar em outro.
+  const daCarga = useRef(null);
+  const [catCarregando, setCatCarregando] = useState(false);
+
+  // Sem conseguir ler a lista, a edição fica travada. Vazio só é "ainda não criou
+  // nenhuma" com prova (rodada 254): com o login vencido o banco responde vazio sem
+  // erro, e a primeira categoria criada ia sozinha por cima de todas as outras.
+  const carregarCategorias = useCallback(async () => {
+    setCatCarregando(true);
+    const { data, error, estabelecimento } = await lerCategoriasExtra(tenantId, daCarga.current);
+    daCarga.current ??= estabelecimento ?? estabelecimentoDoToken(lerTokenAuthLocal());
+    setCatErro(error ? CATEGORIAS_NAO_CARREGARAM : "");
+    setCatExtraCarregado(!error);
+    if (!error) setCatExtra(data);
+    setCatCarregando(false);
+  }, [tenantId, setCatErro, setCatExtra, setCatExtraCarregado]);
+
+  // Ao recarregar a página, a tela aparece antes de o estabelecimento chegar. Ler
+  // sem ele daria falha em quem ainda não criou categoria nenhuma.
+  const esperandoEstabelecimento = loading && !tenantId;
+  useEffect(() => { if (!esperandoEstabelecimento) carregarCategorias(); }, [carregarCategorias, esperandoEstabelecimento]);
+
   useEffect(() => {
-    lerCategoriasExtra()
-      .then(({ data, error }) => {
-        // Toda gravação de categoria é um upsert da lista inteira. Se a leitura
-        // falhou e mesmo assim deixássemos gravar, o upsert seguinte apagaria
-        // do banco todas as categorias que não conseguimos ler. Por isso a
-        // falha bloqueia a edição em vez de só avisar depois do estrago.
-        // PGRST116 é "nenhuma linha": tenant que ainda não criou extra nenhuma.
-        if (error && error.code !== "PGRST116") {
-          setCatErro("Não deu para carregar as categorias personalizadas. Recarregue a página antes de criar, renomear ou excluir categoria.");
-          return;
-        }
-        setCatExtraCarregado(true);
-        if (data?.value && Array.isArray(data.value)) setCatExtra(data.value);
-      });
     listarUnidadesMedida()
       .then(({ data }) => { if (data) setUnidadesMedida(data); });
-  }, [setCatErro, setCatExtra, setCatExtraCarregado]);
+  }, []);
 
-  // Otimista com desfazer: a lista volta ao que era quando o banco recusa.
-  // Antes o upsert não era conferido, então a categoria aparecia criada na
-  // tela, sumia no reload, e a gravação seguinte partia de uma lista errada.
-  const salvarCatExtra = async (lista) => {
-    const anterior = catExtra;
-    setCatExtra(lista);
-    const { error } = await salvarCategoriasExtra(lista);
+  // Os produtos por causa dos quais a última exclusão foi recusada. O que está aqui
+  // e a tela não tem, mesmo depois de reler, ficou fora da lista de produtos: a API
+  // corta no teto dela, sem avisar. Ele entra na contagem, e excluir de novo vale.
+  const [naoMostrados, setNaoMostrados] = useState(NENHUM);
+  const idsNaTela = (categoria) => [
+    ...products.filter(p => p.category === categoria).map(p => p.id),
+    ...(naoMostrados.categoria === categoria ? naoMostrados.ids.filter(id => !products.some(p => p.id === id)) : []),
+  ];
+  const quantosProdutos = (categoria) => idsNaTela(categoria).length;
+  // O que a tela chegou a mostrar deixa de contar como "fora dela": apagado aqui, ele
+  // sairia de `products` e voltaria a ser contado.
+  useEffect(() => {
+    setNaoMostrados((n) => {
+      const ids = n.ids.filter(id => !products.some(p => p.id === id));
+      return ids.length === n.ids.length ? n : { ...n, ids };
+    });
+  }, [products, naoMostrados]);
+
+  // O supabase-js repete a leitura parada, e a tela ficaria presa por mais de um minuto.
+  const relerProdutos = async () => (await noPrazo(recarregarProdutos())) ?? { error: { message: "a releitura passou do prazo" } };
+
+  /**
+   * Cria, renomeia ou exclui UMA categoria, sobre a lista que está no banco agora.
+   * A tela passa a mostrar a lista como ficou lá, com o que outro aparelho mudou.
+   *
+   * @param {{antes?: string, depois?: string}} mudanca - ver `mudarCategoriaNaLista`
+   * @param {string} oQueNaoDeu - "criar a categoria ..." e afins, para a mensagem
+   * @returns {Promise<number[]|null>} os produtos que estavam nela no banco, para seguir com eles; `null`
+   *   se a mudança não entrou
+   */
+  const mudarCategorias = async ({ antes, depois }, oQueNaoDeu) => {
+    const naTela = antes === undefined ? [] : idsNaTela(antes);
+    const { data, error, etapa } = await mudarCategoriasExtra({
+      tenantId,
+      daCarga: daCarga.current,
+      tinhaAlgo: catExtra.length > 0,
+      produtosDe: antes === undefined ? undefined : { antes, depois, naTela },
+      mudar: (lista, { ids, jaForam } = { ids: [], jaForam: false }) => {
+        // Quem pediu já saiu, e outra pessoa pode ter entrado nesta aba: a lista, e
+        // depois os produtos e o tipo, iriam com o login dela.
+        if (!aindaComQuemPediu()) return { lista, mudou: false, ids: null };
+        // A pessoa confirmou a exclusão pelo que a tela mostrava. Mandar outros para
+        // "Sem Categoria" perderia, sem aviso, de onde eles vieram.
+        if (depois === undefined && ids.some(id => !naTela.includes(id))) return { lista, mudou: false, ids, ganhouProdutos: true };
+        return {
+          ids,
+          ...mudarCategoriaNaLista(lista, {
+            antes, depois, jaForam,
+            naTela: catExtra.includes(antes),
+            depoisNaTela: catExtra.includes(depois),
+            sumiram: naTela.length > 0 && ids.length === 0,
+          }),
+        };
+      },
+    });
     if (error) {
-      setCatExtra(anterior);
-      return { error };
+      // Rodada 300: a gravação que o banco recusou a quem perdeu o cargo de gestão.
+      // Tentar de novo nunca resolve, e a sessão relê o cadastro. A recusa pela
+      // mensalidade tem a frase dela e não relê nada (ajuste da revisão).
+      const recusa = etapa === "gravacao" ? fraseDaRecusa(error) : null;
+      if (recusa && recusaDeAcesso(error)) conferirMeuCadastro?.();
+      setCatErro(`Não deu para ${oQueNaoDeu}. ${recusa ?? MOTIVOS[etapa]}`);
+      // A lista da tela deixou de valer: a próxima mudança parte do que está no banco.
+      if (etapa === "vazia") setCatExtraCarregado(false);
+      return null;
     }
-    return { error: null };
+    if (!aindaComQuemPediu()) return null;
+    if (data.saiu || data.ganhouProdutos) {
+      // A lista só fica em dia junto com os produtos: com os daqui atrasados, a
+      // próxima tentativa desfaria o que foi feito lá.
+      const { error: semProdutos } = await relerProdutos();
+      if (!semProdutos) {
+        setCatExtra(data.lista);
+        setNaoMostrados(data.ganhouProdutos ? { categoria: antes, ids: data.ids } : NENHUM);
+      }
+      // Filtrada pela que saiu, a tela de produtos ficaria vazia.
+      if (data.saiu && catFiltro === antes) setCatFiltro("Todos");
+      const ficaram = data.ids?.length ?? 0;
+      // Só foi excluída, e não trocada por outro nome: a resposta de uma exclusão daqui se
+      // perdeu depois de gravar a lista, e os produtos ficaram.
+      const ganhouNome = data.lista.some(c => !catExtra.includes(c));
+      if (data.saiu && depois === undefined && ficaram > 0 && !ganhouNome && !semProdutos) {
+        setCatErro(`Falta pouco para ${oQueNaoDeu}. Ela já saiu da lista de categorias, mas ainda tem ${ficaram} produto${ficaram === 1 ? "" : "s"}. Exclua de novo para mandar para Sem Categoria.`);
+        return null;
+      }
+      const motivo = data.ganhouProdutos
+        ? "Ela tem produtos que esta tela ainda não mostrava."
+        : "Ela já mudou de nome ou foi excluída, e esta tela ainda mostrava como era antes.";
+      setCatErro(`Não deu para ${oQueNaoDeu}. ${motivo} Nada foi alterado${semProdutos ? ". Recarregue a página para ver como ficou." : ", e a lista abaixo já está em dia."}`);
+      return null;
+    }
+    setCatExtra(data.lista);
+    setNaoMostrados(NENHUM);
+    return data.ids;
+  };
+
+  /** Troca a categoria dos `ids` e diz quantos não aceitaram. */
+  const trocarCategoriaDosProdutos = async (ids, de, para) => {
+    const resultados = await Promise.all(ids.map(id => updateProduct(id, { category: para })));
+    // A tela mostrava outros nela: só relendo aparece onde eles estão.
+    const naTela = idsNaTela(de);
+    if (naTela.length !== ids.length || naTela.some(id => !ids.includes(id))) {
+      const { error } = await relerProdutos();
+      if (error) setCatErro("A mudança foi feita, mas esta tela não conseguiu se atualizar. Recarregue a página para ver como ficou.");
+    }
+    return resultados.filter(r => r?.error).length;
   };
 
   const criarCategoria = async () => {
@@ -97,15 +226,15 @@ export function useProdutos() {
     if (!nome || !catNovaTipo || catOpLoading || !catExtraCarregado || categorias.includes(nome)) return;
     setCatOpLoading(true);
     setCatErro("");
-    const { error } = await salvarCatExtra([...catExtra, nome]);
-    if (error) {
+    if (!(await mudarCategorias({ depois: nome }, `criar a categoria "${nome}"`))) {
       setCatOpLoading(false);
-      setCatErro(`Não deu para criar a categoria "${nome}". Tente de novo.`);
       return;
     }
     if (catNovaTipo !== TIPO_OUTRO) {
       const r = await setCategoriaGrupo(nome, Number(catNovaTipo));
-      if (r?.error) setCatErro(`A categoria "${nome}" foi criada, mas o tipo dela não foi salvo. Escolha o tipo de novo na lista.`);
+      // A primeira parte já diz que a categoria foi criada: depois dela, só o que
+      // resolve, sem o "Nada foi gravado" (ajuste da revisão, A-2).
+      if (r?.error) setCatErro(`A categoria "${nome}" foi criada, mas o tipo dela não foi salvo. ${fraseDaRecusa(r.error, { composta: true }) ?? "Escolha o tipo de novo na lista."}`);
     }
     setCatOpLoading(false);
     setCatNova("");
@@ -121,7 +250,7 @@ export function useProdutos() {
   /** Grava o tipo escolhido ("outro" tira do Radar). Devolve `{ error }`. */
   const definirTipoCategoria = async (nome, valor) => {
     const r = await setCategoriaGrupo(nome, valor === TIPO_OUTRO ? null : Number(valor));
-    if (r?.error) setCatErro(`Não deu para salvar o tipo de "${nome}". Tente de novo.`);
+    if (r?.error) setCatErro(`Não deu para salvar o tipo de "${nome}". ${fraseDaRecusa(r.error) ?? "Tente de novo."}`);
     return r ?? { error: null };
   };
 
@@ -132,14 +261,12 @@ export function useProdutos() {
     if (!novoNome || novoNome === nomeAntigo) { setCatEditando(null); return; }
     setCatOpLoading(true);
     setCatErro("");
-    const { error } = await salvarCatExtra(catExtra.map(c => c === nomeAntigo ? novoNome : c));
-    if (error) {
+    const produtos = await mudarCategorias({ antes: nomeAntigo, depois: novoNome }, `renomear "${nomeAntigo}"`);
+    if (!produtos) {
       setCatOpLoading(false);
-      setCatErro(`Não deu para renomear "${nomeAntigo}". Nada foi alterado, tente de novo.`);
       return;
     }
-    const resultados = await Promise.all(products.filter(p => p.category === nomeAntigo).map(p => updateProduct(p.id, { category: novoNome })));
-    const falhas = resultados.filter(r => r?.error).length;
+    const falhas = await trocarCategoriaDosProdutos(produtos, nomeAntigo, novoNome);
     if (falhas > 0) setCatErro(`A categoria virou "${novoNome}", mas ${falhas} produto${falhas === 1 ? "" : "s"} continuou em "${nomeAntigo}". Abra o produto e corrija a categoria.`);
     // A ligação com o grupo do Radar (comida, bebida...) acompanha o nome novo.
     // Sem isso o Radar deixava de reconhecer os produtos da categoria.
@@ -147,7 +274,11 @@ export function useProdutos() {
     if (grupoId != null) {
       const novo = await setCategoriaGrupo(novoNome, grupoId);
       const velho = novo?.error ? null : await setCategoriaGrupo(nomeAntigo, null);
-      if (novo?.error || velho?.error) setCatErro(`A categoria virou "${novoNome}", mas o grupo dela no Radar não foi atualizado. Confira em Configurações, Radar de oportunidades.`);
+      if (novo?.error || velho?.error) {
+        // A categoria já virou: depois disso, só o que resolve (ajuste da revisão, A-2).
+        const recusa = fraseDaRecusa(novo?.error, { composta: true }) ?? fraseDaRecusa(velho?.error, { composta: true });
+        setCatErro(`A categoria virou "${novoNome}", mas o grupo dela no Radar não foi atualizado. ${recusa ?? "Confira em Configurações, Radar de oportunidades."}`);
+      }
     }
     if (catFiltro === nomeAntigo) setCatFiltro(novoNome);
     setCatEditando(null);
@@ -161,21 +292,18 @@ export function useProdutos() {
     // A lista sai primeiro: se essa gravação falhar, nada foi mexido. Na ordem
     // antiga (produtos primeiro) a mesma falha deixava todo mundo em "Sem
     // Categoria" com a categoria ainda de pé — perda silenciosa.
-    const { error } = await salvarCatExtra(catExtra.filter(c => c !== nome));
-    if (error) {
+    const produtos = await mudarCategorias({ antes: nome }, `excluir "${nome}"`);
+    if (!produtos) {
       setCatOpLoading(false);
-      setCatErro(`Não deu para excluir "${nome}". Nada foi alterado, tente de novo.`);
       return;
     }
     // Produtos dentro da categoria não são excluídos: caem no balde "Sem
     // Categoria".
-    const afetados = products.filter(p => p.category === nome);
-    const resultados = await Promise.all(afetados.map(p => updateProduct(p.id, { category: CAT_SEM_CATEGORIA })));
-    const falhas = resultados.filter(r => r?.error).length;
+    const falhas = await trocarCategoriaDosProdutos(produtos, nome, CAT_SEM_CATEGORIA);
     if (falhas > 0) setCatErro(`${falhas} produto${falhas === 1 ? " continuou" : "s continuaram"} em "${nome}", então a categoria segue na lista. Tente de novo.`);
     // Categoria que saiu não fica ligada a grupo do Radar apontando para o vazio.
     else if (grupoDaCategoria(nome) != null) await setCategoriaGrupo(nome, null);
-    if (catFiltro === nome) setCatFiltro(afetados.length > 0 ? CAT_SEM_CATEGORIA : "Todos");
+    if (catFiltro === nome) setCatFiltro(produtos.length > 0 ? CAT_SEM_CATEGORIA : "Todos");
     setCatOpLoading(false);
   };
 
@@ -258,10 +386,28 @@ export function useProdutos() {
     );
   };
 
+  // O cadastro novo que ficou sem resposta do banco pode ter sido gravado (ajuste
+  // da revisão da rodada 300). A lista de produtos não chega em tempo real: ela é
+  // relida ao fechar a janela, ou quando a rede voltar, até uma leitura dar certo,
+  // como nos subprodutos.
+  const listaDesatualizadaRef = useRef(false);
+  const relerSeDesatualizada = () => {
+    if (!listaDesatualizadaRef.current) return;
+    relerProdutos().then(({ error }) => { if (!error) listaDesatualizadaRef.current = false; });
+  };
+  const relerSeDesatualizadaRef = useRef(relerSeDesatualizada);
+  useLayoutEffect(() => { relerSeDesatualizadaRef.current = relerSeDesatualizada; });
+  useEffect(() => {
+    const aoVoltarARede = () => relerSeDesatualizadaRef.current();
+    window.addEventListener("online", aoVoltarARede);
+    return () => window.removeEventListener("online", aoVoltarARede);
+  }, []);
+
   const fecharModal = () => {
     setModal(null);
     setEditingCompra(null);
     setErro("");
+    relerSeDesatualizada();
   };
 
   const setField = (k, v) => setForm(f => ({ ...f, [k]: v }));
@@ -325,8 +471,10 @@ export function useProdutos() {
     if (error) {
       // Insumo e item de produção não se vendem (TD033): religar é voltar a usar.
       const religar = ehCategoriaFixa(p.category) ? "voltar a usar" : "voltar a vender";
+      // Rodada 300: a recusa a quem perdeu o cargo não manda tentar de novo, que
+      // nunca resolve (o catálogo já pediu a releitura do cadastro).
       setErroVenda(
-        `Não deu para ${ligando ? religar : "desabilitar"} "${p.name}". Nada foi alterado. Tente de novo.`,
+        `Não deu para ${ligando ? religar : "desabilitar"} "${p.name}". ${fraseDaRecusa(error) ?? "Nada foi alterado. Tente de novo."}`,
       );
     }
   };
@@ -398,12 +546,30 @@ export function useProdutos() {
       dbError = error;
       if (!error) logAction(currentUser?.username, isInsumo ? "insumo:editar" : isProducao ? "producao:editar" : "produto:editar", { msg: `${tipo} editado: ${payload.name}`, name: currentUser?.name, role: currentUser?.role });
     }
-    if (dbError) { setSalvando(false); setErro(dbError.message ?? "Erro ao salvar. Verifique o console."); return; }
+    // Rodada 300: nunca o texto do banco na tela (fraseDaGravacaoDoProduto).
+    // Ajuste da revisão: sem resposta do banco, o produto novo pode ter sido
+    // gravado. A frase manda conferir a lista, e ela é relida ao fechar a janela.
+    if (dbError) {
+      if (modal === "novo" && isErroDeRede(dbError)) listaDesatualizadaRef.current = true;
+      setSalvando(false);
+      setErro(fraseDaGravacaoDoProduto(dbError, { novo: modal === "novo" }));
+      return;
+    }
 
     if (!isInsumo && !isProducao && produtoId != null) {
       const { error: erroGrupos } = await salvarGrupos({ produtoId, grupos });
       if (erroGrupos) {
         setSalvando(false);
+        // As opções gravam por fora do catálogo: a recusa por acesso pede a
+        // releitura do cadastro daqui (rodada 300).
+        // A primeira parte já diz que o produto foi salvo: depois dela, só o que
+        // resolve, sem o "Nada foi gravado" (ajuste da revisão, A-2).
+        const recusa = fraseDaRecusa(erroGrupos, { composta: true });
+        if (recusa) {
+          if (recusaDeAcesso(erroGrupos)) conferirMeuCadastro?.();
+          setErro(`O produto foi salvo, mas as opções de escolha não. ${recusa}`);
+          return;
+        }
         setErro("O produto foi salvo, mas não deu para salvar as opções de escolha. Clique em salvar de novo.");
         return;
       }
@@ -427,7 +593,7 @@ export function useProdutos() {
     if (error) {
       setErroDelete(error.code === "23503"
         ? "Este produto faz parte de um combo. Tire ele do combo antes de excluir."
-        : "Não deu para excluir o produto. Nada foi apagado, tente de novo.");
+        : fraseDaRecusa(error) ?? "Não deu para excluir o produto. Nada foi apagado, tente de novo.");
       setDeletando(false);
       return;
     }
@@ -437,6 +603,20 @@ export function useProdutos() {
   };
 
   const isAdmin = ehGerencia(currentUser);
+
+  // Ajuste da revisão da rodada 300: quem deixa de ser da gerência e continua na
+  // tela (o cargo novo vê o Cadastro de Produtos pela matriz) não fica com uma
+  // janela aberta cujo Salvar o banco recusa. A do produto, a das categorias e a
+  // confirmação de exclusão fecham; o aviso da sessão diz por quê.
+  useEffect(() => {
+    if (isAdmin) return;
+    setModal(null);
+    setEditingCompra(null);
+    setErro("");
+    setShowCatModal(false);
+    setCatConfirmDelete(null);
+    setDeleteId(null);
+  }, [isAdmin, setShowCatModal, setCatConfirmDelete]);
 
   const unidadesEstoque = unidadesMedida.filter(u => u.tipo === "estoque");
   const unidadesCompra  = unidadesMedida.filter(u => u.tipo === "compra");
@@ -451,6 +631,8 @@ export function useProdutos() {
   ];
 
   return {
+    // A releitura do cadastro para as abas de subprodutos e combos (rodada 300).
+    conferirMeuCadastro,
     modal,
     setModal,
     form,
@@ -509,12 +691,14 @@ export function useProdutos() {
     setCatExtraCarregado,
     sz,
     carregando,
-    salvarCatExtra,
+    catCarregando,
+    carregarCategorias,
     criarCategoria,
     renomearCategoria,
     excluirCategoria,
     categorias,
     categoriasProduto,
+    quantosProdutos,
     produtosFiltrados,
     abrirNovo,
     abrirEditar,

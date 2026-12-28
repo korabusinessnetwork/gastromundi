@@ -19,23 +19,18 @@ vi.mock("@/lib/supabase", async () => {
 vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
 
 import { setAppMock } from "@/test/mockApp";
+import { instalarBancoDaConfig } from "@/test/bancoDaConfig";
 import ProdutosView from "./ProdutosView";
 
 const PRODUTO = { id: 1, name: "X-Burguer", price: 20, category: "Lanches", emoji: "🍔" };
 
-/** Responde a leitura de `config` (categorias extras) e trava/libera o upsert. */
+/** Responde a leitura de `config` (categorias extras; `null` é quem não criou nenhuma) e trava/libera o upsert. */
 function configuracao({ extras = ["Lanches"], erroLeitura = null, erroGravacao = null } = {}) {
-  mockSupabase.current.setTableHandler("config", ({ method }) => {
-    if (method === "select") {
-      return erroLeitura
-        ? { data: null, error: erroLeitura }
-        : { data: { value: extras }, error: null };
-    }
-    if (method === "upsert") {
-      return { data: null, error: erroGravacao };
-    }
-    return undefined;
-  });
+  const banco = instalarBancoDaConfig(mockSupabase.current);
+  banco.produtos = [PRODUTO];
+  if (extras) banco.t1.categorias_extra = extras;
+  if (erroLeitura) banco.aoLer = () => ({ data: null, error: erroLeitura });
+  if (erroGravacao) banco.aoGravar = () => ({ data: null, error: erroGravacao });
 }
 
 async function abrirCategorias(user) {
@@ -64,9 +59,9 @@ describe("ProdutosView, categorias com leitura falha", () => {
     expect(screen.getByRole("button", { name: "Adicionar" })).toBeDisabled();
   });
 
-  it("linha sem resultado (PGRST116) é lista vazia, não falha", async () => {
+  it("linha sem resultado, com o login valendo, é lista vazia, não falha", async () => {
     const user = userEvent.setup();
-    configuracao({ erroLeitura: { message: "no rows", code: "PGRST116" } });
+    configuracao({ extras: null });
     render(<ProdutosView />);
     await abrirCategorias(user);
 
@@ -385,9 +380,11 @@ describe("ProdutosView, excluir produto que o banco recusa", () => {
     expect(logAction).not.toHaveBeenCalledWith(expect.anything(), "produto:remover", expect.anything());
   });
 
+  // A recusa sem linha (quem perdeu o acesso) tem frase própria desde a rodada 300
+  // (ProdutosView.acessoMudado.test.jsx): tentar de novo nunca a resolve.
   it("outra recusa: a janela fica aberta, diz que nada foi apagado", async () => {
     const user = userEvent.setup();
-    const removeProduct = vi.fn(() => Promise.resolve({ error: { code: "no_rows_deleted", message: "Nenhuma linha removida" } }));
+    const removeProduct = vi.fn(() => Promise.resolve({ error: { message: "TypeError: Failed to fetch" } }));
     await excluir(user, removeProduct);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para excluir o produto. Nada foi apagado, tente de novo.");

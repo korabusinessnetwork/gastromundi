@@ -1,4 +1,4 @@
-import { LuPause, LuLock, LuTrash2, LuSend, LuInbox } from "react-icons/lu";
+import { LuPause, LuLock, LuTrash2, LuSend, LuInbox, LuSmartphone, LuTriangleAlert } from "react-icons/lu";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
 import "./EsperasSheet.css";
 
@@ -46,6 +46,10 @@ function LinhaEspera({ espera, onRemover }) {
   );
 }
 
+/**
+ * `guardado` (rodada 281): `{ ok, texto }`, a linha que diz se as esperas estão
+ * guardadas no celular ou se não deu para guardar. Sem ela, nada aparece.
+ */
 export default function EsperasSheet({
   aberto,
   esperas,
@@ -54,6 +58,7 @@ export default function EsperasSheet({
   onRemover,
   onEnviarTodos,
   enviando,
+  guardado = null,
 }) {
   const vazio = !esperas || esperas.length === 0;
 
@@ -84,6 +89,14 @@ export default function EsperasSheet({
             Pedidos em espera
           </h2>
           <span className="esperas-sheet__resumo">{resumo}</span>
+          {guardado && !vazio ? (
+            <span
+              className={`esperas-sheet__guardado${guardado.ok ? "" : " esperas-sheet__guardado--falhou"}`}
+            >
+              {guardado.ok ? <LuSmartphone aria-hidden="true" /> : <LuTriangleAlert aria-hidden="true" />}
+              {guardado.texto}
+            </span>
+          ) : null}
         </header>
 
         {vazio ? (

@@ -31,6 +31,10 @@ vi.mock("@/features/estoque/desktop/NotasFiscaisTab", () => ({
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
 import AdminView from "./AdminView";
 
+// Rodada 280: as seções da Gestão que gravam nos cadastros pedem a permissão
+// Configurações, que o administrador tem. O dublê da sessão vem sem permissão.
+const DONO = { id: 1, name: "Operador Teste", username: "teste", role: "admin", permissions: { configuracoes: true } };
+
 const FORNECEDOR = { id: "f1", nome: "Distribuidora Sul", categoria: "Bebidas", contato: "", telefone: "", email: "", cnpj: "", observacoes: "" };
 
 function config({ erroLeitura = null, erroGravacao = null, fornecedores = [FORNECEDOR] } = {}) {
@@ -56,7 +60,7 @@ const TOKEN = `x.${btoa(JSON.stringify({ app_metadata: { tenant_id: "t1" } }))}.
 beforeEach(() => {
   mockSupabase.current.reset();
   mockSupabase.current.auth.getSession.mockResolvedValue({ data: { session: { access_token: TOKEN } }, error: null });
-  setAppMock();
+  setAppMock({ currentUser: DONO });
   config();
 });
 

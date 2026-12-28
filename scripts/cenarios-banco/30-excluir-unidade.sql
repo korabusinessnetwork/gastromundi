@@ -16,7 +16,7 @@ DO $$
 DECLARE papel text;
 BEGIN
   FOREACH papel IN ARRAY ARRAY['gerente', 'caixa'] LOOP
-    PERFORM teste.como(papel, 'aaaaaaaa-0000-0000-0000-000000000001');
+    PERFORM teste.como_em_dia(papel, 'aaaaaaaa-0000-0000-0000-000000000001');
     SET LOCAL ROLE authenticated;
     BEGIN
       PERFORM public.excluir_unidade_medida('a1000000-0000-0000-0000-0000000000c1');
@@ -32,7 +32,7 @@ END $$;
 -- 5 e 6. Unidade inexistente, ou de outro estabelecimento, é recusada sem mudar nada.
 DO $$
 BEGIN
-  PERFORM teste.como('admin', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.como_em_dia('admin', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
   BEGIN
     PERFORM public.excluir_unidade_medida('00000000-0000-0000-0000-00000000dead');
@@ -52,7 +52,7 @@ END $$;
 -- produto; o estoque e o consumo "cx" do produto ficam (TD022).
 DO $$
 BEGIN
-  PERFORM teste.como('admin', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.como_em_dia('admin', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
   PERFORM public.excluir_unidade_medida('a1000000-0000-0000-0000-0000000000c1');
   RESET ROLE;
@@ -74,7 +74,7 @@ UPDATE public.products SET unidade_estoque = 'un', unidade_consumo = 'un',
 
 DO $$
 BEGIN
-  PERFORM teste.como('admin', 'aaaaaaaa-0000-0000-0000-000000000001');
+  PERFORM teste.como_em_dia('admin', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
   PERFORM public.excluir_unidade_medida('a1000000-0000-0000-0000-0000000000e3');
   RESET ROLE;

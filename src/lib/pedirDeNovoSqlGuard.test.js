@@ -75,9 +75,10 @@ describe("o que Meus pedidos devolve", () => {
     expect(revisar).toHaveLength(1);
   });
 
-  it("do pedido, as mesmas colunas de antes; o id só liga os itens", () => {
+  // A 20270420 acrescentou para quando o pedido agendado é.
+  it("do pedido, as mesmas colunas de antes e o horário marcado; o id só liga os itens", () => {
     expect(colunas(VIGENTE, "d")).toEqual([
-      "created_at", "dispositivo_hash", "endereco", "id", "numero", "status", "taxa_entrega", "tenant_id", "tipo_entrega", "total",
+      "agendado_para", "created_at", "dispositivo_hash", "endereco", "id", "numero", "status", "taxa_entrega", "tenant_id", "tipo_entrega", "total",
     ]);
     expect([...VIGENTE.matchAll(/\bd\.id\b/g)]).toHaveLength(1);
     expect(VIGENTE).toContain("WHERE i.pedido_id = d.id AND i.tenant_id = v_tenant");

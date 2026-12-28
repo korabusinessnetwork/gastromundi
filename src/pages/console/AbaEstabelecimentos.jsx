@@ -384,7 +384,7 @@ export default function AbaEstabelecimentos({ tela }) {
                   return (
                   // Botões IRMÃOS (não aninhados — HTML inválido): o card troca
                   // o plano, o botão de paleta troca o layout e o de peça
-                  // liga/desliga os add-ons pagos.
+                  // liga/desliga os add-ons (a nota fiscal vem no pacote, rodada 300).
                   <li key={t.id} className="console__item">
                     <button
                       type="button"
@@ -548,7 +548,7 @@ export default function AbaEstabelecimentos({ tela }) {
                       className="console__addons"
                       onClick={() => aoAbrirAddons(t)}
                       disabled={!online}
-                      title={motivoOffline ?? "Ligar ou desligar os add-ons pagos deste estabelecimento"}
+                      title={motivoOffline ?? "Ligar ou desligar os add-ons deste estabelecimento. A nota fiscal já vem no pacote."}
                     >
                       <LuPuzzle size={17} aria-hidden />
                       <span className="console__addons-nome">

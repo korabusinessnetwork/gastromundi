@@ -48,6 +48,9 @@
 .resumo-cards__valor {
   color: var(--resumo-cor);
 }
+.resumo-cards__icone {
+  flex-shrink: 0;   /* o rótulo comprido do lucro espremia o ícone */
+}
 .resumo-cards__texto {
   min-width: 0;
 }

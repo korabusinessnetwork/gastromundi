@@ -173,3 +173,57 @@ describe("PrivateRoute, negação de permissão manda para casa acessível (anti
     expect(screen.queryByText("Tela do Palm")).not.toBeInTheDocument();
   });
 });
+
+// Rodada 280 (TD068, item 4): a Gestão abre para quem tem qualquer uma das
+// permissões das seções dela. A rota aceita a lista e confere uma de cada vez.
+describe("PrivateRoute, rota que abre por uma permissão entre várias", () => {
+  it("abre quando a pessoa tem uma das permissões da lista", () => {
+    renderRota({}, { requiredPermission: ["configuracoes", "financeiro", "relatorio"] });
+    expect(screen.getByText("Conteúdo protegido")).toBeInTheDocument();
+  });
+
+  it("devolve à tela inicial quando não tem nenhuma", () => {
+    renderRota({}, { requiredPermission: ["configuracoes", "relatorio"] });
+    expect(screen.queryByText("Conteúdo protegido")).not.toBeInTheDocument();
+    expect(screen.getByText("Frente de Caixa")).toBeInTheDocument();
+  });
+});
+
+// Rodada 297 (g17): ao recarregar a página, a sessão era aberta com as
+// permissões do padrão do cargo, e a matriz "Permissões por cargo" do
+// estabelecimento só chegava com a carga. Nesse intervalo a rota redirecionava
+// quem tinha a permissão pela matriz (o caixa com Cadastro de produtos voltava
+// para a Frente de Caixa no F5 do Delivery). Enquanto a carga do
+// estabelecimento não termina, a falta de permissão ainda não é certa: a rota
+// espera, sem mostrar a tela e sem mandar para outra.
+describe("PrivateRoute, a permissão que ainda pode chegar com a carga (rodada 297)", () => {
+  const caixa = { id: 5, name: "Carla Caixa", username: "carla", role: "caixa", permissions: { pdv: true, palm: true } };
+
+  it("com a carga em andamento, a falta de permissão espera, sem a tela e sem redirecionar", () => {
+    renderComDestinos({ currentUser: caixa, loading: true }, { requiredPermission: "clientes" });
+
+    expect(screen.getByRole("status")).toHaveTextContent("Conferindo o seu acesso…");
+    expect(screen.queryByText("Conteúdo protegido")).not.toBeInTheDocument();
+    expect(screen.queryByText("Frente de Caixa")).not.toBeInTheDocument();
+  });
+
+  it("quando a carga termina sem a permissão, aí sim manda para a primeira tela que a pessoa abre", () => {
+    renderComDestinos({ currentUser: caixa, loading: false }, { requiredPermission: "clientes" });
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByText("Frente de Caixa")).toBeInTheDocument();
+  });
+
+  it("com a permissão em mãos, a tela abre mesmo com a carga em andamento", () => {
+    renderComDestinos({ currentUser: { ...caixa, permissions: { ...caixa.permissions, clientes: true } }, loading: true }, { requiredPermission: "clientes" });
+
+    expect(screen.getByText("Conteúdo protegido")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("sem login, a carga em andamento não segura ninguém fora da tela de login", () => {
+    renderComDestinos({ currentUser: null, loading: true }, { requiredPermission: "clientes" });
+
+    expect(screen.getByText("Tela de login")).toBeInTheDocument();
+  });
+});

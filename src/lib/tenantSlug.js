@@ -9,7 +9,7 @@
 // (app_metadata.tenant_id) após o login. Aqui só escolhemos QUAL namespace
 // de e-mail usar no momento de autenticar.
 //
-// INERTE POR DESIGN: sem domínio/subdomínio (dev, preview Vercel, domínio
+// INERTE POR DESIGN: sem domínio/subdomínio (dev, prévia da hospedagem, domínio
 // nu), cai no fallback 'gastromundi' — comportamento idêntico ao de hoje.
 // Quando o domínio for comprado e apontado (wildcard *.dominio), configure
 // VITE_ROOT_DOMAIN e os subdomínios passam a resolver o tenant certo.
@@ -19,6 +19,13 @@ import { ehConsoleHost } from "@/features/console/regras/consoleHost";
 
 const SLUG_FALLBACK = (import.meta.env.VITE_TENANT_SLUG_FALLBACK || "gastromundi").toLowerCase();
 const ROOT_DOMAIN   = (import.meta.env.VITE_ROOT_DOMAIN || "").toLowerCase();
+
+// Endereços de prévia e de teste das hospedagens: nunca são subdomínio de
+// estabelecimento. A Vercel dá <projeto>.vercel.app; a Cloudflare dá
+// <projeto>.<conta>.workers.dev (Workers) ou <projeto>.pages.dev (Pages), que a
+// heurística de 3+ rótulos leria como "estabelecimento <projeto>".
+const SUFIXOS_DE_PREVIA = [".vercel.app", ".workers.dev", ".pages.dev", ".local"];
+const ehEnderecoDePrevia = (host) => SUFIXOS_DE_PREVIA.some((sufixo) => host.endsWith(sufixo));
 
 // slug DNS-safe: a-z, 0-9 e hífen no meio (rótulo de subdomínio válido).
 const slugValido = (s) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(s || "");
@@ -41,7 +48,7 @@ export function resolverSlugTenant(hostname) {
   // Ambientes sem subdomínio de tenant → fallback.
   if (!host || host === "localhost") return SLUG_FALLBACK;
   if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return SLUG_FALLBACK;         // IP
-  if (host.endsWith(".vercel.app") || host.endsWith(".local")) return SLUG_FALLBACK;
+  if (ehEnderecoDePrevia(host)) return SLUG_FALLBACK;
 
   // Com ROOT_DOMAIN configurado (produção): extrai o rótulo antes dele.
   if (ROOT_DOMAIN) {
@@ -90,7 +97,7 @@ export function slugDoSubdominio(hostname, rootDomain = ROOT_DOMAIN) {
 
   if (!host || host === "localhost") return null;
   if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return null;                 // IP
-  if (host.endsWith(".vercel.app") || host.endsWith(".local")) return null;
+  if (ehEnderecoDePrevia(host)) return null;
 
   if (rootDomain) {
     if (host === rootDomain || host === "www." + rootDomain) return null;

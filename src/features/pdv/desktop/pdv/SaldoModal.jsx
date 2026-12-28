@@ -2,7 +2,7 @@ import { comandasDoSalao } from "@/features/delivery/dados/deliveryPedidos";
 import { useState, useEffect } from "react";
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { useResponsive } from "@/utils/hooks";
-import { totalPorMetodo, rotuloMetodo } from "@/utils/pagamentos";
+import { somarPorMetodo, rotuloMetodo } from "@/utils/pagamentos";
 import { getSizes } from "@/constants/sizes";
 import { LuLock, LuX, LuChartBar, LuEye, LuEyeOff } from "react-icons/lu";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
@@ -70,8 +70,7 @@ export default function SaldoModal({ onClose, senha, setSenha, senhaErro, setSen
   const totalCancelado  = todosCancelados.reduce((s, i) => s + (i.price ?? 0) * (i.qty ?? 1), 0);
   const qtdCancelados   = todosCancelados.reduce((s, i) => s + (i.qty ?? 1), 0);
 
-  const porMetodo = {};
-  vendasHoje.forEach(v => { Object.entries(totalPorMetodo(v)).forEach(([m, val]) => { porMetodo[m] = (porMetodo[m] ?? 0) + val; }); });
+  const porMetodo = somarPorMetodo(vendasHoje);
 
   const customLabels = Object.fromEntries((metodosCustom ?? []).map(m => [m.id, m.label]));
   // Cor de cada meio de fábrica no CSS (`pdv__saldo-metodo-pill--<meio>`);

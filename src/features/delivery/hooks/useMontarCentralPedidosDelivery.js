@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useListaPedidosDelivery } from "./usePedidosDelivery";
+import { useHoraDosAgendados } from "./useHoraDosAgendados";
+import { useSomDosPedidos } from "./useSomDosPedidos";
 import {
   detectarNovosPedidos,
   alertarPedidosNovos,
   avisosQueSeguem,
-  assinarEstadoDoSom,
-  liberarSom,
   lerPreferenciaDeAvisos,
   gravarPreferenciaDeAvisos,
   notificacoesSuportadas,
   permissaoNotificacao,
-  pedirPermissaoNotificacao,
 } from "@/features/delivery/regras/deliveryAlertas";
 
 /** O que o aviso na tela guarda de cada pedido novo. */
@@ -36,12 +35,20 @@ function resumoDoAviso(p) {
  *  • o aviso: som e notificação do sistema (se ligados neste aparelho) e o
  *    aviso clicável por cima da tela, que some sozinho quando alguém mexe no
  *    pedido ou quando o quadro de pedidos está na frente;
+ *  • a hora de começar o pedido agendado (useHoraDosAgendados): o mesmo som e o
+ *    mesmo aviso. Na tela ele fica até alguém começar ou cancelar; o X o encolhe
+ *    para a faixa no alto (FaixaDosAgendados), que o traz de volta com um toque e
+ *    fica até o pedido começar ou ser cancelado. Antes, o X tirava o agendado da
+ *    frente até recarregar a página (reteste 3 da rodada 298). Com a tela do
+ *    Delivery na frente a faixa sai, a tela inteira e não por aba;
  *  • o som: estado (liberado ou bloqueado pelo navegador) e o botão de
  *    ativar, para o balcão nunca ficar mudo sem saber.
  *
- * @param {{ ativo: boolean, aoAbrirPedido?: (pedido: object) => void }} p
+ * @param {{ ativo: boolean, aoAbrirPedido?: (pedido: object) => void, naTelaDoDelivery?: boolean }} p
+ *   `naTelaDoDelivery`: o computador está na tela do Delivery, em qualquer aba (quem
+ *   sabe é o provedor, pela rota)
  */
-export function useMontarCentralPedidosDelivery({ ativo, aoAbrirPedido }) {
+export function useMontarCentralPedidosDelivery({ ativo, aoAbrirPedido, naTelaDoDelivery = false }) {
   const lista = useListaPedidosDelivery({ ativo });
 
   // Preferência deste aparelho (vale depois de recarregar). Ligada de fábrica.
@@ -49,8 +56,7 @@ export function useMontarCentralPedidosDelivery({ ativo, aoAbrirPedido }) {
   const avisosRef = useRef(avisosLigados);
   avisosRef.current = avisosLigados;
 
-  const [som, setSom] = useState("indisponivel");
-  useEffect(() => (ativo && avisosLigados ? assinarEstadoDoSom(setSom) : undefined), [ativo, avisosLigados]);
+  const { som, ativarSom } = useSomDosPedidos({ ativo: ativo && avisosLigados });
 
   const [avisados, setAvisados] = useState([]);
   const [foco, setFoco] = useState(null);
@@ -78,8 +84,6 @@ export function useMontarCentralPedidosDelivery({ ativo, aoAbrirPedido }) {
     // dali para outra tela seria tirar a pessoa de onde o pedido está.
     if (paineisRef.current === 0) aoAbrirRef.current?.(pedido);
   }, []);
-
-  const dispensarAviso = useCallback(() => setAvisados([]), []);
 
   // Detecção. `null` = ainda não registrou a primeira carga que deu certo:
   // semear com uma carga que FALHOU (lista vazia) faria a próxima carga boa
@@ -112,14 +116,24 @@ export function useMontarCentralPedidosDelivery({ ativo, aoAbrirPedido }) {
     });
   }, [ativo, pedidos, carregando, erro, abrirPedido]);
 
-  const ativarSom = useCallback(async () => {
-    // Clique de verdade: é a hora de pedir também a notificação do sistema.
-    const estado = await liberarSom();
-    if (notificacoesSuportadas() && permissaoNotificacao() === "default") {
-      await pedirPermissaoNotificacao();
-    }
-    return estado;
-  }, []);
+  const { novos: paraComecar, naFaixa, dispensar, reabrir: reabrirAgendados } = useHoraDosAgendados({ ativo, pedidos, carregando, avisosLigados, aoClicar: abrirPedido });
+  const dispensarAviso = useCallback(() => {
+    setAvisados([]);
+    dispensar();
+  }, [dispensar]);
+
+  // O aviso da tela: os que chegaram, e os agendados que ninguém começou. Estes
+  // não somem só de passar pelo quadro.
+  const naTela = useMemo(() => [...avisados, ...paraComecar], [avisados, paraComecar]);
+  // A faixa dos agendados tirados da frente. Com a tela do Delivery na frente ela
+  // sai: o pedido está ali, no grupo Agendados (no computador, a um toque, na aba
+  // Pedidos). Sai a tela inteira, e não por aba: no computador, a rota do Delivery
+  // em qualquer aba; no celular, o módulo Delivery, que registra o quadro do começo
+  // ao fim, qualquer que seja a etapa escolhida (DeliveryModulo). Por aba, a faixa
+  // entrava no Cardápio e saía em Pedidos, e a casca inteira descia e subia 44px
+  // debaixo do mouse a cada troca (ajuste da revisão do aviso do agendado, rodada
+  // 298). Ao sair da tela sem começar, ela volta, e aí é a tela toda que troca.
+  const agendadosNaFaixa = naTelaDoDelivery || paineisAbertos > 0 ? 0 : naFaixa;
 
   /**
    * Liga ou desliga os avisos deste aparelho. Ao ligar (é um clique), libera
@@ -147,13 +161,15 @@ export function useMontarCentralPedidosDelivery({ ativo, aoAbrirPedido }) {
       alternarAvisos,
       som,
       ativarSom,
-      avisados,
+      avisados: naTela,
       dispensarAviso,
+      agendadosNaFaixa,
+      reabrirAgendados,
       abrirPedido,
       foco,
       painelAberto: paineisAbertos > 0,
       registrarPainelAberto,
     }),
-    [lista, avisosLigados, alternarAvisos, som, ativarSom, avisados, dispensarAviso, abrirPedido, foco, paineisAbertos, registrarPainelAberto],
+    [lista, avisosLigados, alternarAvisos, som, ativarSom, naTela, dispensarAviso, agendadosNaFaixa, reabrirAgendados, abrirPedido, foco, paineisAbertos, registrarPainelAberto],
   );
 }

@@ -6,6 +6,8 @@ import {
   LuPlus,
 } from "react-icons/lu";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
+import SeloContaPedida from "@/features/contaPedida/componentes/SeloContaPedida";
+import MesasChamando from "@/features/qrNaMesa/componentes/MesasChamando";
 import "./ComandasTab.css";
 
 /**
@@ -45,19 +47,21 @@ function celulaInfo(comanda) {
 }
 
 function CelulaComanda({ comanda }) {
-  const { numero, emUso, nomeTrava, onClick } = comanda;
+  const { numero, emUso, nomeTrava, conta, items, onClick } = comanda;
   const info = celulaInfo(comanda);
 
   return (
     <button
       type="button"
-      className={`comandas-tab__celula ${info.classe}`}
+      className={`comandas-tab__celula ${info.classe}${conta ? " comandas-tab__celula--conta" : ""}`}
       onClick={onClick}
     >
       <div className="comandas-tab__celulaTopo">
         <span className="comandas-tab__numero">{fmtComanda(numero)}</span>
         <span className="comandas-tab__badge">{info.rotulo}</span>
       </div>
+
+      {conta ? <SeloContaPedida pedido={conta} items={items} /> : null}
 
       {info.mostrarTotal ? (
         <span className="comandas-tab__total">{fmtDinheiro(info.total)}</span>
@@ -88,6 +92,9 @@ export default function ComandasTab({
   total,
   onVerMais,
   barraEsperas,
+  chamados = [],
+  onAtenderMesa,
+  onVerPedido,
 }) {
   const comAtividade = comandas.filter((c) => c.estado !== "vazia").length;
   const buscaVazia = busca && comandas.length === 0;
@@ -108,6 +115,8 @@ export default function ComandasTab({
           Voltar
         </button>
       </header>
+
+      <MesasChamando chamados={chamados} onAtender={onAtenderMesa} onVerPedido={onVerPedido} />
 
       <label className="comandas-tab__busca">
         <LuSearch aria-hidden="true" />

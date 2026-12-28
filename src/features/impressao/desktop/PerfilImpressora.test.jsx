@@ -17,8 +17,9 @@ const { mockBuscarConfig } = vi.hoisted(() => ({
 }));
 vi.mock("@/features/impressao/dados/impressao", async () => {
   const real = await vi.importActual("@/features/impressao/dados/impressao");
-  return { ...real, buscarConfigImpressao: mockBuscarConfig, salvarConfigImpressao: vi.fn() };
+  return { ...real, lerConfigImpressaoGravada: mockBuscarConfig };
 });
+vi.mock("@/context/AppContext", () => ({ useSessao: () => ({ tenant: { id: "t1" } }) }));
 vi.mock("@/features/ponte/dados/ponte", () => ({
   listarImpressorasPonte: vi.fn(() => Promise.resolve({ data: [], error: null })),
 }));

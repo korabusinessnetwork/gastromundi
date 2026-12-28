@@ -252,3 +252,31 @@ describe("nenhuma resposta tem travessão, emoji, NaN, undefined ou item(ns)", (
     });
   }
 });
+
+// Rodada 310 (TD078): o retrato já manda os mais vendidos desempatados (receita,
+// quantidade, nome e código do produto) e as formas de pagamento pelo total e pelo
+// id da forma (migration 20270428). A resposta pronta ordena de novo pelo valor, e a
+// ordenação do JavaScript é estável: com o mesmo valor, fica a ordem do retrato,
+// a mesma do Painel.
+describe("empates: a resposta segue a ordem do retrato", () => {
+  const comTop = (top_produtos, por_metodo = CHEIO.por_metodo) => ({
+    ...RETRATO, periodos: { ...RETRATO.periodos, hoje: PERIODO({ ...CHEIO, top_produtos, por_metodo, formas_de_pagamento: por_metodo.length }) },
+  });
+  const batata = { produto_id: 4, nome: "Batata", unidades: 6, receita: 60 };
+  const coxinha = { produto_id: 2, nome: "Coxinha", unidades: 6, receita: 60 };
+  const abacaxi = { produto_id: 1, nome: "Abacaxi", unidades: 3, receita: 60 };
+
+  it("mais vendidos com a mesma receita saem na ordem do retrato, e a lista em outra ordem sai na outra ordem", () => {
+    expect(texto("mais_vendidos", { retrato: comTop([batata, coxinha, abacaxi]) }))
+      .toBe("Hoje até agora, os que mais trouxeram dinheiro foram Batata (R$ 60,00 em 6 unidades), Coxinha (R$ 60,00 em 6 unidades) e Abacaxi (R$ 60,00 em 3 unidades).");
+    expect(texto("mais_vendidos", { retrato: comTop([abacaxi, coxinha, batata]) }))
+      .toBe("Hoje até agora, os que mais trouxeram dinheiro foram Abacaxi (R$ 60,00 em 3 unidades), Coxinha (R$ 60,00 em 6 unidades) e Batata (R$ 60,00 em 6 unidades).");
+  });
+
+  it("formas de pagamento com o mesmo total saem na ordem do retrato", () => {
+    const formas = [{ metodo: "dinheiro", total: 105 }, { metodo: "credito", total: 100 }, { metodo: "debito", total: 100 }, { metodo: "pix", total: 100 }];
+    expect(texto("formas_pagamento", { retrato: comTop([batata], formas) })).toBe("Hoje até agora: Dinheiro R$ 105,00, Crédito R$ 100,00, Débito R$ 100,00 e Pix R$ 100,00.");
+    expect(texto("formas_pagamento", { retrato: comTop([batata], [formas[0], formas[3], formas[2], formas[1]]) }))
+      .toBe("Hoje até agora: Dinheiro R$ 105,00, Pix R$ 100,00, Débito R$ 100,00 e Crédito R$ 100,00.");
+  });
+});

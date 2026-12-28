@@ -23,6 +23,15 @@
             "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/cerebro.cjs\" inicio kora-pdv",
+            "timeout": 30
+          }
+        ]
       }
     ],
     "Stop": [
@@ -31,6 +40,15 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/full-auto-stop.cjs\""
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/cerebro.cjs\" lembrete kora-pdv",
+            "timeout": 30
           }
         ]
       }

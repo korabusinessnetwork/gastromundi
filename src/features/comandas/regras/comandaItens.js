@@ -93,6 +93,20 @@ export function itensNaoCancelados(items) {
 }
 
 /**
+ * Itens cancelados antes de fechar a conta (rodada 299). Ficam na venda para a
+ * auditoria e para quem confere uma reclamação de cliente, sem valor na conta:
+ * a janela Comandas fechadas os mostra à parte, como "Não cobrado".
+ */
+export function itensCancelados(items) {
+  return (Array.isArray(items) ? items : []).filter((i) => i?.cancelado);
+}
+
+/** Quantas unidades foram canceladas antes de fechar a conta (rodada 299). */
+export function quantidadeCancelada(items) {
+  return itensCancelados(items).reduce((s, i) => s + (Number(i.qty ?? 1) || 0), 0);
+}
+
+/**
  * Total da conta: soma apenas itens não cancelados, arredondado.
  *
  * O round2 não é enfeite: o retorno daqui é gravado em `pending.total` e é

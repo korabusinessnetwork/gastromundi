@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, waitFor, fireEvent, act, within } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { Route, Routes, useLocation } from "react-router-dom";
+import { screen, waitFor, fireEvent, act, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/context/AppContext", async () => {
@@ -16,11 +17,14 @@ vi.mock("@/lib/supabase", async () => {
 });
 
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
+import { tokenDe } from "@/test/sessaoDeTeste";
 import FinanceiroView from "./FinanceiroView";
 
 beforeEach(() => {
   vi.clearAllMocks();
   mockSupabase.current.reset();
+  // As taxas das maquininhas só valem lidas com a sessão deste estabelecimento.
+  mockSupabase.current.auth.getSession.mockResolvedValue({ data: { session: { access_token: tokenDe({ tenantId: "t1", cargo: "gerente" }) } } });
   setAppMock({ currentUser: { name: "Gerente Teste", username: "gerente1", role: "gerente" } });
 });
 
@@ -401,5 +405,174 @@ describe("FinanceiroView, fichas técnicas que não carregaram", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     await waitFor(() => expect(card("Lucro (vendas − custo das fichas − saídas pagas)")).toBe("R$ 70,00"));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+// Rodada 250: a taxa da maquininha sai do lucro, e a tela diz quanto ainda vai cair.
+describe("FinanceiroView, taxas das maquininhas", () => {
+  const CREDITO = { id: 1, metodo: "credito", taxa: 3.5, dias: 30, vale_desde: null };
+  const COM_TAXAS = "Lucro estimado (vendas − custo das fichas − taxas das maquininhas − saídas pagas)";
+  const no = (metodo, valor) => ({ pagamentos: [{ metodo, valor }] });
+  const bloco = (nome) => screen.getByRole("region", { name: nome });
+  const TAXAS = "Taxas das maquininhas (estimativa)";
+  const CAIR = "Quanto ainda vai cair (estimativa)";
+
+  async function abrir({ taxas = [], erroTaxas = null, sales = [], app = {}, periodo = ["2026-12-01", "2026-12-31"], ...banco } = {}) {
+    servirBanco({ fichas: [FICHA_PRATO], ...banco });
+    mockSupabase.current.setTableHandler("taxas_pagamento", () => ({ data: erroTaxas ? null : taxas, error: erroTaxas }));
+    setAppMock({ currentUser: { name: "Ana", username: "ana", role: "admin", permissions: { configuracoes: true } }, sales, ...app });
+    renderWithProviders(<Routes><Route path="/" element={<FinanceiroView />} /><Route path="/app/configuracoes" element={<Destino />} /></Routes>);
+    await waitFor(() => expect(screen.queryByText("Carregando…")).not.toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText("Data final do período"),   { target: { value: periodo[1] } });
+    fireEvent.change(screen.getByLabelText("Data inicial do período"), { target: { value: periodo[0] } });
+  }
+  function Destino() { return <p>Fui para {useLocation().search}</p>; }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-22T15:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("desconta a taxa do lucro, como parcela à parte, com o detalhe por forma ao tocar", async () => {
+    await abrir({ taxas: [CREDITO], sales: [venda("2026-12-10T18:00:00Z", 100, { pagamentos: [{ metodo: "credito", valor: 80 }, { metodo: "dinheiro", valor: 20 }] })] });
+
+    expect(card(COM_TAXAS)).toBe("R$ 67,20"); // 100 de venda, 30 de ficha, 2,80 de taxa
+    expect(bloco(TAXAS)).toHaveTextContent("R$ 2,80");
+    expect(screen.queryByText(/Vendido R\$ 80,00/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ver por forma de pagamento" }));
+    expect(bloco(TAXAS)).toHaveTextContent("CréditoVendido R$ 80,00, taxa de 3,50%R$ 2,80");
+  });
+
+  it("sem nenhuma taxa cadastrada, o lucro é o de sempre e a tela diz quais formas faltam, com o atalho", async () => {
+    await abrir({ sales: [venda("2026-12-10T18:00:00Z", 100, no("credito", 100)), venda("2026-12-11T18:00:00Z", 50, no("custom_vale_1", 50))],
+      app: { metodosCustom: [{ id: "custom_vale_1", label: "Vale refeição" }], meiosPagamento: ["credito", "custom_vale_1"] } });
+
+    expect(card("Lucro (vendas − custo das fichas − saídas pagas)")).toBe("R$ 90,00");
+    expect(bloco(TAXAS)).toHaveTextContent("Sem taxa cadastrada: Crédito e Vale refeição. Estas vendas, de R$ 150,00, contam sem desconto.");
+    expect(screen.queryByRole("region", { name: CAIR })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cadastrar taxas" }));
+    expect(screen.getByText("Fui para ?aba=meios_pagamento&ir=taxas")).toBeInTheDocument();
+  });
+
+  it("quem não pode cadastrar não vê o atalho, e sabe a quem pedir", async () => {
+    await abrir({ sales: [venda("2026-12-10T18:00:00Z", 100, no("credito", 100))], app: { currentUser: { username: "gil", role: "gerente", permissions: { financeiro: true, configuracoes: false } } } });
+    expect(screen.queryByRole("button", { name: "Cadastrar taxas" })).toBeNull();
+    expect(bloco(TAXAS)).toHaveTextContent("Peça a quem mexe nas Configurações para cadastrar em Meios de Pagamento.");
+  });
+
+  it("só venda em dinheiro e nenhuma taxa: a tela fica como era", async () => {
+    await abrir({ sales: [venda("2026-12-10T18:00:00Z", 100, no("dinheiro", 100))] });
+    expect(card("Lucro (vendas − custo das fichas − saídas pagas)")).toBe("R$ 70,00");
+    expect(screen.queryByRole("region", { name: TAXAS })).toBeNull();
+  });
+
+  it("forma que saiu do cadastro não ganha atalho que não resolve", async () => {
+    await abrir({ taxas: [CREDITO], sales: [venda("2026-12-10T18:00:00Z", 100, no("cartao", 100))] });
+    fireEvent.click(screen.getByRole("button", { name: "Ver por forma de pagamento" }));
+    expect(bloco(TAXAS)).toHaveTextContent("Cartão, com R$ 100,00 em vendas, não está mais nas formas de pagamento ativas e conta sem desconto.");
+    expect(screen.queryByRole("button", { name: "Cadastrar taxas" })).toBeNull();
+  });
+
+  it("venda de antes de a taxa começar conta sem desconto, e a tela diz", async () => {
+    await abrir({ taxas: [{ ...CREDITO, vale_desde: "2026-12-15" }], sales: [venda("2026-12-10T18:00:00Z", 100, no("credito", 100)), venda("2026-12-20T18:00:00Z", 100, no("credito", 100))] });
+    expect(card(COM_TAXAS)).toBe("R$ 136,50");
+    fireEvent.click(screen.getByRole("button", { name: "Ver por forma de pagamento" }));
+    expect(bloco(TAXAS)).toHaveTextContent("As vendas de Crédito de antes de 15/12/2026, de R$ 100,00, contam sem desconto, porque a taxa só vale desse dia em diante.");
+  });
+
+  it("quanto ainda vai cair olha todas as vendas, não só as do período, e já sai sem a taxa", async () => {
+    await abrir({
+      taxas: [CREDITO, { id: 2, metodo: "debito", taxa: 2, dias: 1, vale_desde: null }],
+      periodo: ["2026-12-22", "2026-12-22"],
+      sales: [venda("2026-11-22T18:00:00Z", 100, no("credito", 100)), venda("2026-12-22T14:00:00Z", 50, no("debito", 50)), venda("2026-12-21T18:00:00Z", 200, no("credito", 200))],
+    });
+    expect(bloco(CAIR)).toHaveTextContent("R$ 338,50");
+    expect(bloco(CAIR)).toHaveTextContent(/HojeR\$ 96,50AmanhãR\$ 49,00Próximos 7 diasR\$ 0,00Depois, até 20\/01\/2027R\$ 193,00/);
+    expect(bloco(CAIR)).toHaveTextContent("Conta em dias corridos: fim de semana, feriado e antecipação podem mudar o dia.");
+    // É só leitura: nada foi gravado.
+    expect(mockSupabase.current.calls.filter((c) => ["insert", "update", "delete", "upsert"].includes(c.method))).toEqual([]);
+  });
+
+  it("faltando as vendas, não mostra lucro nem taxas, e oferece recarregar", async () => {
+    await abrir({ taxas: [CREDITO], sales: [venda("2026-12-10T18:00:00Z", 100, no("credito", 100))], app: { faltamVendas: true } });
+    expect(card("Lucro (faltam as vendas nesta tela)")).toBe("—");
+    expect(screen.queryByRole("region", { name: TAXAS })).toBeNull();
+    expect(screen.queryByRole("region", { name: CAIR })).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("O sistema ainda não conseguiu buscar as vendas, então o lucro e as taxas das maquininhas não podem ser calculados agora.");
+    expect(screen.getByRole("button", { name: "Recarregar" })).toBeEnabled();
+  });
+
+  it("faltando as vendas e sem internet, o Recarregar espera a internet voltar", async () => {
+    await abrir({ app: { faltamVendas: true, redeOnline: false } });
+    expect(screen.getByRole("button", { name: "Recarregar" })).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Sem internet agora. Quando ela voltar, recarregue.");
+  });
+
+  it("com o sistema ainda abrindo, diz que está carregando em vez de dizer que faltam", async () => {
+    await abrir({ app: { faltamVendas: true, loading: true } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Carregando as vendas...")).toBeInTheDocument();
+  });
+
+  it("taxas que não carregaram: não mostra o lucro cheio como se fosse real, e dá para tentar de novo", async () => {
+    await abrir({ erroTaxas: { message: "Failed to fetch" }, sales: [venda("2026-12-10T18:00:00Z", 100, no("credito", 100))] });
+    expect(card("Lucro (as taxas das maquininhas não carregaram)")).toBe("—");
+    expect(screen.getByRole("alert")).toHaveTextContent("As taxas das maquininhas não carregaram, então o lucro não pode ser calculado agora.");
+    mockSupabase.current.setTableHandler("taxas_pagamento", () => ({ data: [CREDITO], error: null }));
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(card(COM_TAXAS)).toBe("R$ 66,50"));
+  });
+
+  it("sem saber qual é o estabelecimento, tentar de novo daria o mesmo erro: oferece Recarregar", async () => {
+    await abrir({ sales: [venda("2026-12-10T18:00:00Z", 100, no("credito", 100))], app: { tenant: null } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("O sistema não conseguiu abrir os dados do estabelecimento, então as taxas das maquininhas não carregaram e o lucro não pode ser calculado agora. Recarregue para buscar.");
+    expect(screen.getByRole("button", { name: "Recarregar" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+    expect(card("Lucro (as taxas das maquininhas não carregaram)")).toBe("—");
+  });
+
+  it("nenhuma taxa cadastrada e só venda em forma fora das ativas: o quadro diz qual é, e não fica vazio", async () => {
+    await abrir({ sales: [venda("2026-12-10T18:00:00Z", 100, no("cartao", 100))] });
+    expect(bloco(TAXAS)).toHaveTextContent("Cartão, com R$ 100,00 em vendas, não está mais nas formas de pagamento ativas e conta sem desconto.");
+    expect(screen.queryByRole("button", { name: "Cadastrar taxas" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ver por forma de pagamento" })).toBeNull();
+  });
+
+  // Ajuste da revisão: o caixa grava pela API uma venda com a forma que quiser, e esta derrubava a tela inteira.
+  it.each(["constructor", "toString", "__proto__"])("venda com a forma %s não derruba a tela, com e sem taxa cadastrada", async (metodo) => {
+    const sales = [venda("2026-12-10T18:00:00Z", 100, no("credito", 100)), venda("2026-12-20T18:00:00Z", 0.01, { ...no(metodo, 0.01), items: [] })];
+    await abrir({ sales });
+    expect(card("Lucro (vendas − custo das fichas − saídas pagas)")).toBe("R$ 70,01");
+    expect(bloco(TAXAS)).toHaveTextContent(`${metodo}, com R$ 0,01 em vendas, não está mais nas formas de pagamento ativas e conta sem desconto.`);
+    cleanup();
+
+    await abrir({ taxas: [CREDITO], sales });
+    expect(card(COM_TAXAS)).toBe("R$ 66,51");
+    expect(bloco(CAIR)).toHaveTextContent(`Fora desta conta, por não ter prazo cadastrado: ${metodo}.`);
+    fireEvent.click(screen.getByRole("button", { name: "Ver por forma de pagamento" }));
+    expect(bloco(TAXAS)).toHaveTextContent(`${metodo}, com R$ 0,01 em vendas`);
+  });
+
+  it("banco ainda sem as taxas: tudo como antes, sem bloco nem aviso", async () => {
+    await abrir({ erroTaxas: { code: "PGRST205", message: "não existe" }, sales: [venda("2026-12-10T18:00:00Z", 100, no("credito", 100))] });
+    expect(card("Lucro (vendas − custo das fichas − saídas pagas)")).toBe("R$ 70,00");
+    expect(screen.queryByRole("region", { name: TAXAS })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("cargo que o banco não deixa ler as taxas: o lucro aparece, dizendo que está sem o desconto", async () => {
+    mockSupabase.current.auth.getSession.mockResolvedValue({ data: { session: { access_token: tokenDe({ tenantId: "t1", cargo: "caixa" }) } } });
+    await abrir({ sales: [venda("2026-12-10T18:00:00Z", 100, no("credito", 100))], app: { currentUser: { username: "carla", role: "caixa", permissions: { financeiro: true } } } });
+    expect(card("Lucro (vendas − custo das fichas − saídas pagas)")).toBe("R$ 70,00");
+    expect(screen.getByText("Só o gerente e o administrador veem as taxas das maquininhas. O lucro desta tela está sem esse desconto.")).toBeInTheDocument();
+  });
+
+  it("período maior que as vendas carregadas avisa que o lucro e as taxas estão incompletos", async () => {
+    const AVISO = /Este período começa antes dos últimos 90 dias/;
+    await abrir({ taxas: [CREDITO] });
+    expect(screen.queryByText(AVISO)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Este ano" }));
+    expect(screen.getByText(AVISO)).toHaveTextContent("O lucro e as taxas só contam as vendas dos últimos 90 dias, então estão incompletos.");
   });
 });

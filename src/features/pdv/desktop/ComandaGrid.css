@@ -627,3 +627,24 @@
 .comanda-card__rodape-total {
   white-space: nowrap;
 }
+
+/* ── Rodada 252: a comanda que pediu a conta ──
+   A borda cheia na cor do estabelecimento vence os outros estados: é a mesa que
+   está esperando. O botão "Conta entregue" vai colado embaixo do cartão. */
+.comanda-grid__grade--conta {
+  padding-bottom: 0;
+}
+.comanda-grid__com-conta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.comanda-grid__com-conta > .comanda-card {
+  flex: 1;
+}
+.comanda-card.comanda-card--conta,
+.comanda-grid__item-busca.comanda-grid__item-busca--conta {
+  border: 2.5px solid var(--gm-accent);
+  background: color-mix(in srgb, var(--gm-accent) 8%, var(--gm-card));
+}

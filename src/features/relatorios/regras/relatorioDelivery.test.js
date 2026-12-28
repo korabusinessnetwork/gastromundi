@@ -7,7 +7,9 @@ import {
   agruparPorBairro,
   agruparPorFormaPagamento,
   tempoMedioEntregaMin,
+  operacaoDoDelivery,
 } from "./relatorioDelivery";
+import { fecharDelivery } from "@/features/delivery/regras/fechamentoDelivery";
 
 describe("origemDaVenda", () => {
   it("só é delivery quando a venda diz que é", () => {
@@ -187,5 +189,68 @@ describe("tempoMedioEntregaMin", () => {
   it("sem nenhum entregue devolve null (a tela mostra '—', não '0 min')", () => {
     expect(tempoMedioEntregaMin([])).toBeNull();
     expect(tempoMedioEntregaMin([{ status: "recebido" }])).toBeNull();
+  });
+});
+
+// Rodada 298 (reteste do QA de 24/12/2026): a aba Delivery do Relatório seguia
+// contando o pedido entregue cuja venda foi cancelada no caixa em "Operação do
+// delivery", nos Bairros e em "Como o delivery paga", enquanto o cartão
+// "Delivery x Frente de caixa" e o Fechamento do delivery já tiravam. A regra é
+// a do Fechamento (fechamentoDelivery.js), reaproveitada, não copiada.
+describe("operacaoDoDelivery, sem a venda cancelada no caixa", () => {
+  const p = (over) => ({
+    status: "entregue", tipo_entrega: "entrega", forma_pagamento: "pix", bairro: "Centro",
+    created_at: "2026-12-24T19:00:00Z", updated_at: "2026-12-24T19:30:00Z", ...over,
+  });
+  const A = p({ id: "a", numero: "261224-021", total: 37, taxa_entrega: 5 });
+  const B = p({ id: "b", numero: "261224-022", total: 60, taxa_entrega: 7, bairro: "Jardim", forma_pagamento: "dinheiro",
+    updated_at: "2026-12-24T19:10:00Z" });
+  const C = p({ id: "c", numero: "261224-023", total: 20, taxa_entrega: 0, status: "em_preparo" });
+  const D = p({ id: "d", numero: "261224-024", total: 90, taxa_entrega: 9, status: "cancelado" });
+  const CANCELADA_A = { delivery_pedido_id: "a", total: 37, motivo_cancelamento: "Cliente devolveu" };
+
+  it("a venda cancelada sai de entregues, faturamento, taxas, ticket e da contagem de pedidos", () => {
+    const { resumo } = operacaoDoDelivery([A, B, C, D], [CANCELADA_A]);
+    expect(resumo).toMatchObject({
+      pedidos: 3, entregues: 1, emAndamento: 1, cancelados: 1,
+      faturamento: 80, taxaEntrega: 7,
+    });
+    expect(resumo.ticket).toBe(40);
+  });
+
+  it("e sai dos Bairros, de Como o delivery paga e do tempo até entregar", () => {
+    const r = operacaoDoDelivery([A, B, C, D], [CANCELADA_A]);
+    expect(r.bairros).toEqual([
+      { nome: "Jardim", pedidos: 1, total: 60 },
+      { nome: "Centro", pedidos: 1, total: 20 },
+    ]);
+    expect(r.pagamentos).toEqual([
+      { nome: "dinheiro", pedidos: 1, total: 60 },
+      { nome: "pix", pedidos: 1, total: 20 },
+    ]);
+    expect(r.tempoMedio).toBe(10);
+  });
+
+  it("e aparece à parte, com o número, o valor e o motivo, como no Fechamento", () => {
+    const r = operacaoDoDelivery([A, B, C, D], [CANCELADA_A]);
+    expect(r.vendasCanceladas).toEqual([{ pedidoId: "a", numero: "261224-021", total: 37, motivo: "Cliente devolveu" }]);
+    expect(r.valorVendasCanceladas).toBe(37);
+  });
+
+  it("é a mesma regra do Fechamento: o que entrou bate com o Vendido e os Entregues dele", () => {
+    const pedidos = [A, B, C, D];
+    const fechamento = fecharDelivery(pedidos, [CANCELADA_A]);
+    const r = operacaoDoDelivery(pedidos, [CANCELADA_A]);
+    const entreguesNoRelatorio = r.resumo.faturamento - C.total;
+    expect(entreguesNoRelatorio).toBe(fechamento.vendido);
+    expect(r.resumo.entregues).toBe(fechamento.entregues);
+    expect(r.vendasCanceladas).toEqual(fechamento.vendasCanceladas);
+  });
+
+  it("sem venda cancelada, a conta é a de antes", () => {
+    const r = operacaoDoDelivery([A, B, C, D]);
+    expect(r.resumo).toEqual(resumoDelivery([A, B, C, D]));
+    expect(r.bairros).toEqual(agruparPorBairro([A, B, C, D]));
+    expect(r.vendasCanceladas).toEqual([]);
   });
 });

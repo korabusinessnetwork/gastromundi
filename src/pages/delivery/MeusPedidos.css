@@ -51,6 +51,14 @@
   color: var(--gm-red);
 }
 
+/* Para quando é o pedido agendado: junto do estado, porque é a outra metade da
+   resposta que a pessoa veio buscar. */
+.meu-pedido__marcado {
+  margin: -8px 0 12px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
 /* ── Linha do tempo ────────────────────────────────────────────────
    Quatro passos ligados por um traço. O passo cumprido acende; os que
    faltam ficam apagados — dá para ver onde o pedido está sem ler. */

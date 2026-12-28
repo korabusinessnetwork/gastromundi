@@ -65,7 +65,8 @@ describe("CozinhaView", () => {
     await waitFor(() => expect(screen.getByText("Comanda 5")).toBeInTheDocument());
     expect(screen.getByText("Comanda 7")).toBeInTheDocument();
     expect(screen.getByText(/2x/)).toBeInTheDocument();
-    expect(screen.getByText(/Hambúrguer/)).toBeInTheDocument();
+    // Uma vez no Total a fazer (rodada 251) e outra no cartão.
+    expect(screen.getAllByText(/Hambúrguer/)).toHaveLength(2);
     expect(screen.getByText("sem cebola")).toBeInTheDocument();
 
     // ações corretas por coluna

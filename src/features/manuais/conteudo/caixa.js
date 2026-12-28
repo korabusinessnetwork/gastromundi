@@ -60,9 +60,9 @@ export const MANUAIS = [
         passos: [
           "Todas as comandas precisam estar fechadas. Enquanto houver comanda em aberto, o botão “Fechar Caixa” fica travado, e o menu mostra quantas faltam.",
           "Cobre ou cancele as que sobraram. Na “Frente de Caixa”, a aba “Comandas abertas” mostra só as que ainda não foram pagas.",
-          "O pedido do delivery que ainda não foi entregue também entra na conta do menu e trava o botão, mas não aparece na aba “Comandas abertas”. Ele se resolve na tela “Delivery”, que abre para quem tem a permissão de produtos (de fábrica, gerente e administrador).",
+          "O pedido do delivery não entra nessa conta e não trava o botão, nem conta no número da aba “Comandas” do celular. Ele se resolve na tela “Delivery”, aba “Pedidos”, que abre para o caixa, o gerente e o administrador: toque no aviso “Novo pedido de delivery” ou, no celular, em “Delivery” no “Mais”. O caixa aceita, manda sair e confirma a entrega, e no computador escolhe o entregador enquanto o pedido anda; cancelar é do gerente e do administrador.",
         ],
-        dica: "Se o menu diz que há comanda em aberto e a aba “Comandas abertas” está vazia, a que falta é do delivery.",
+        dica: "Antes de fechar, confira na tela “Delivery”, aba “Pedidos”, se ficou pedido sem entregar: ele não aparece na conta das comandas em aberto. O pedido agendado que ainda não começou também não trava o fechamento.",
       },
       {
         titulo: "Contar e fechar",
@@ -157,7 +157,8 @@ export const MANUAIS = [
       {
         titulo: "Como saber que a internet caiu",
         passos: [
-          "Aparece o aviso “Sem internet, os pedidos ficam guardados aqui”. Quando já há pedidos esperando, o aviso diz quantos estão guardados para enviar.",
+          "Aparece o aviso “Sem internet, os pedidos ficam guardados aqui”. Quando já há pedidos esperando, o aviso diz “Sem internet, há pedidos guardados para enviar”.",
+          "No computador, o aviso de pedido guardado, que fica até você tocar em “Entendi”, aparece logo acima dessa frase, e os dois ficam à vista.",
           "Quando a conexão volta, o aviso mostra que os pedidos guardados estão sendo enviados e some quando termina.",
         ],
       },
@@ -192,6 +193,7 @@ export const MANUAIS = [
           "Se uma venda paga não consegue entrar no caixa, aparece o quadro “Uma venda está guardada neste aparelho”, com a frase “O dinheiro já foi recebido, mas a venda ainda não entrou no caixa.”",
           "Cada venda do quadro diz o que fazer. Quando aparecer “Tentar de novo”, toque nele.",
           "Se o desconto da venda ficou sem a autorização registrada, um gerente ou administrador digita a senha no campo da venda e toca em “Autorizar e enviar”.",
+          "Se o cliente da venda foi excluído do cadastro enquanto ela esperava para subir, a venda diz isso e não oferece “Tentar de novo”, porque o sistema não registra venda para cliente excluído. Anote a comanda e o total e fale com o suporte.",
           "Para tirar o quadro da frente sem resolver agora, toque em “Recolher”. Ele vira um selo pequeno, e um toque no selo abre de novo.",
         ],
         dica: "Não limpe os dados do navegador deste aparelho enquanto houver venda guardada, porque ela fica só nele até subir.",

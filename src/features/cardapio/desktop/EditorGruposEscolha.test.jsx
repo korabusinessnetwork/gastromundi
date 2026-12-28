@@ -10,7 +10,8 @@
 // origem realmente muda, e que a troca é oferecida só quando há categoria
 // escolhida — caso contrário o botão converteria para uma lista vazia.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen } from "@testing-library/react";
+import { useState } from "react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/context/AppContext", async () => {
@@ -19,6 +20,7 @@ vi.mock("@/context/AppContext", async () => {
 });
 
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
+import { useCatalogo } from "@/context/AppContext";
 import EditorGruposEscolha from "./EditorGruposEscolha";
 
 const products = [
@@ -209,5 +211,47 @@ describe("regra de preço", () => {
 
     // X-Burguer custa 30 no cadastro: é o que a opção vale se ficar vazia.
     expect(document.querySelector(".editor-grupos__acrescimo-input")).toHaveAttribute("placeholder", "30.00");
+  });
+});
+
+// Ajuste 3 da integração das rodadas 298, 299 e 300, ponto 1 (a sonda da revisão):
+// o produto cadastrado aqui com "Vender também avulso" desligado nasce como
+// Insumo, e a busca do grupo esconde o Insumo. Com o cadastro sem resposta do
+// banco e a lista relida com o "Molho da casa" gravado, a busca "Molho" listava só
+// o "Molho picante", e a busca "Molho da casa" oferecia cadastrá-lo de novo. O
+// Cadastrar seguinte confere na lista relida e põe no grupo o produto já gravado.
+describe("EditorGruposEscolha, o Insumo gravado sem resposta do banco (ajuste 3 da integração)", () => {
+  const PICANTE = { id: "p1", name: "Molho picante", price: 4, category: "Molhos" };
+  const GRAVADO = { id: "p9", name: "Molho da casa", price: 0, category: "Insumo" };
+
+  function EditorComEstado() {
+    const { products: lista } = useCatalogo();
+    const [grupos, setGrupos] = useState([{ _key: "g1", nome: "Escolha o molho", minimo: 1, maximo: 1, origem: "lista", itens: [] }]);
+    return <EditorGruposEscolha grupos={grupos} onChange={setGrupos} products={lista} />;
+  }
+
+  it("entra no grupo pela lista relida, sem um segundo cadastro", async () => {
+    const leituras = [{ error: { message: "TypeError: Failed to fetch" } }, { lista: [PICANTE, GRAVADO] }];
+    const addProduct = vi.fn(async () => ({ data: null, error: { message: "TypeError: Failed to fetch" } }));
+    const recarregarProdutos = vi.fn(async () => {
+      const leitura = leituras.shift() ?? {};
+      if (leitura.error) return { error: leitura.error };
+      setAppMock({ products: leitura.lista, addProduct, recarregarProdutos });
+      return { error: null };
+    });
+    setAppMock({ products: [PICANTE], addProduct, recarregarProdutos });
+    renderWithProviders(<EditorComEstado />);
+
+    await userEvent.type(screen.getByPlaceholderText("Buscar e adicionar opção…"), "Molho da casa");
+    await userEvent.click(screen.getByRole("button", { name: /Cadastrar “Molho da casa” como produto novo/ }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /Vender também avulso/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^Cadastrar 1 produto/ }));
+    await screen.findByText(/^Sem internet, não deu para saber se o cadastro foi gravado/);
+
+    await userEvent.click(screen.getByRole("button", { name: /^Cadastrar 1 produto/ }));
+
+    await waitFor(() => expect(screen.getByText("Molho da casa")).toBeInTheDocument());
+    expect(addProduct).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Cadastrar produto novo")).toBeNull();
   });
 });

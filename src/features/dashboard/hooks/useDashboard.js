@@ -10,6 +10,7 @@ import {
 import { inicioSessao, vendasDaSessao } from "@/features/caixa/regras/sessao";
 import { movimentosDaSessao, dinheiroDisponivel } from "@/features/caixa/regras/caixaMovimentos";
 import { totalPorMetodo } from "@/utils/pagamentos";
+import { ehGerencia } from "@/constants/roles";
 
 const ATUALIZA_MS = 60 * 1000;
 
@@ -140,7 +141,7 @@ export function useDashboard() {
 
   return {
     periodo, setPeriodo, vendas, erro, atualizadoEm, meta, definirMeta, certificado,
-    rotulosMetodo, aoVivo, podeDefinirMeta: currentUser?.role === "admin",
+    rotulosMetodo, aoVivo, podeDefinirMeta: currentUser?.role === "admin", veHistorico: ehGerencia(currentUser),
     cmv, definirCmvMaximo, custoNaoConferido, recarregarFichas,
   };
 }

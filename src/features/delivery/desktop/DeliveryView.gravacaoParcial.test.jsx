@@ -13,6 +13,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, waitFor, within, fireEvent, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -51,12 +52,13 @@ const HORARIO_SEMPRE_ABERTO = {
 beforeEach(() => {
   vi.clearAllMocks();
   supabase.reset();
-  setAppMock();
+  // A configuração do delivery pede a permissão de produtos (rodada 291).
+  setAppMock({ currentUser: { id: 1, name: "Operador Teste", username: "teste", role: "admin", permissions: { produtos: true } } });
   usePedidosDelivery.mockReturnValue({ pedidos: [], carregando: false, erro: null, recarregar: vi.fn() });
 });
 
 async function montar() {
-  render(<DeliveryView notify={vi.fn()} />);
+  render(<DeliveryView notify={vi.fn()} />, { wrapper: MemoryRouter });
   await screen.findByText(/nenhum pedido por aqui ainda/i);
 }
 

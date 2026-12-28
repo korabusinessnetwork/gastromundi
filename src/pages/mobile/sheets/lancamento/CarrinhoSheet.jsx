@@ -9,6 +9,9 @@
  * some, e o botão principal já mostra a ação e o valor — nada aqui exige
  * cálculo mental do garçom. Reduzir a quantidade até 0 vira uma lixeira
  * (não "−0"), deixando óbvio que o próximo toque remove o item.
+ *
+ * `aviso` (rodada 314, ajuste da revisão): a linha fixa do pedido que pode já
+ * estar numa comanda, em cima do "Limpar carrinho", até o carrinho mudar.
  */
 import { useRef, useState } from "react";
 import {
@@ -17,6 +20,7 @@ import {
   LuPlus,
   LuShoppingCart,
   LuTrash2,
+  LuTriangleAlert,
   LuX,
 } from "react-icons/lu";
 import { fmtDinheiro, fmtEscolhas } from "@/pages/mobile/fmt";
@@ -35,6 +39,7 @@ export default function CarrinhoSheet({
   total,
   podeConfirmar,
   textoConfirmar,
+  aviso,
 }) {
   const listaItens = itens || [];
   const vazio = listaItens.length === 0;
@@ -147,6 +152,10 @@ export default function CarrinhoSheet({
                       {escolhas ? (
                         <span className="carrinho-sheet__item-escolhas">{escolhas}</span>
                       ) : null}
+                      {/* O que o cliente escreveu no pedido da mesa (rodada 320). */}
+                      {Array.isArray(item.obs) && item.obs.length > 0 ? (
+                        <span className="carrinho-sheet__item-escolhas">“{item.obs.join(", ")}”</span>
+                      ) : null}
                       <span className="carrinho-sheet__item-preco">
                         {fmtDinheiro(item.price)} cada
                       </span>
@@ -201,6 +210,12 @@ export default function CarrinhoSheet({
         </div>
 
         <div className="carrinho-sheet__rodape">
+          {aviso && !vazio ? (
+            <p className="lancamento-aviso">
+              <LuTriangleAlert aria-hidden="true" />
+              <span>{aviso}</span>
+            </p>
+          ) : null}
           {vazio ? null : (
             <button
               type="button"

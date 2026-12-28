@@ -1,4 +1,5 @@
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
+import { useId } from "react";
 import { createPortal } from "react-dom";
 import { normalizarPagamentos, totalTroco, rotuloMetodo } from "@/utils/pagamentos";
 import {
@@ -7,11 +8,35 @@ import {
 import "./ModalComandasFechadas.css";
 
 import { formatarReais } from "@/lib/dinheiro";
+import { itensNaoCancelados, itensCancelados, quantidadeCancelada } from "@/features/comandas/regras/comandaItens";
+import { quantidadeVendida } from "@/features/relatorios/regras/relatorio";
+
+/**
+ * "1 item", "2 itens, 1 cancelado": o cancelado antes de fechar a conta não conta
+ * como item da venda (a regra do Relatório), mas a lista diz que ele existe, para
+ * quem procura a venda de uma reclamação (rodada 299).
+ */
+function contagemDaVenda(venda) {
+  const vendidos = quantidadeVendida(venda);
+  const cancelados = quantidadeCancelada(venda?.items);
+  const texto = `${vendidos} ${vendidos === 1 ? "item" : "itens"}`;
+  if (cancelados === 0) return texto;
+  return `${texto}, ${cancelados} ${cancelados === 1 ? "cancelado" : "cancelados"}`;
+}
+
 // Janela das comandas fechadas do caixa atual.
 export default function ModalComandasFechadas({ tela }) {
   const {
     setShowFechadas, fechadaDetalhe, setFechadaDetalhe, customLabels, fechadas, abrirCancelamento,
   } = tela;
+  const idConsumidos = useId();
+  const idCancelados = useId();
+  // Rodada 299: o item cancelado antes de fechar a conta não é consumo. Ele sai de
+  // Itens consumidos (que agora soma o total) e aparece à parte, em Itens
+  // cancelados, como "Não cobrado", com o motivo e quem autorizou.
+  const itensDoDetalhe = Array.isArray(fechadaDetalhe?.items) ? fechadaDetalhe.items : [];
+  const consumidos = itensNaoCancelados(itensDoDetalhe);
+  const cancelados = itensCancelados(itensDoDetalhe);
   return createPortal(
         <div
           {...fecharAoClicarFora(() => { setShowFechadas(false); setFechadaDetalhe(null); })}
@@ -74,14 +99,16 @@ export default function ModalComandasFechadas({ tela }) {
                     )}
                   </div>
 
-                  <div className="fechadas-modal__itens">
-                    <div className="sidebar__form-label fechadas-modal__itens-titulo">
+                  <section className="fechadas-modal__itens" aria-labelledby={idConsumidos}>
+                    <div id={idConsumidos} className="sidebar__form-label fechadas-modal__itens-titulo">
                       Itens consumidos
                     </div>
-                    {(Array.isArray(fechadaDetalhe.items) ? fechadaDetalhe.items : []).length === 0 ? (
+                    {itensDoDetalhe.length === 0 ? (
                       <div className="sidebar__vazio fechadas-modal__vazio">Nenhum item registrado.</div>
+                    ) : consumidos.length === 0 ? (
+                      <div className="sidebar__vazio fechadas-modal__vazio">Nenhum item cobrado nesta venda.</div>
                     ) : (
-                      (Array.isArray(fechadaDetalhe.items) ? fechadaDetalhe.items : []).map((it, idx) => {
+                      consumidos.map((it, idx) => {
                         const obsArr = Array.isArray(it.obs) ? it.obs : (it.obs ? [it.obs] : []);
                         return (
                           <div key={it.uid ?? idx} className="fechadas-modal__item">
@@ -101,12 +128,37 @@ export default function ModalComandasFechadas({ tela }) {
                         );
                       })
                     )}
-                  </div>
+                  </section>
 
                   <div className="fechadas-modal__total">
                     <span className="sidebar__total-label fechadas-modal__total-rotulo">Total</span>
                     <span className="sidebar__total-valor fechadas-modal__total-valor">{formatarReais(Number(fechadaDetalhe.total ?? 0))}</span>
                   </div>
+
+                  {cancelados.length > 0 && (
+                    <section className="fechadas-modal__itens fechadas-modal__itens--cancelados" aria-labelledby={idCancelados}>
+                      <div id={idCancelados} className="sidebar__form-label fechadas-modal__itens-titulo">
+                        Itens cancelados
+                      </div>
+                      {cancelados.map((it, idx) => (
+                        <div key={it.uid ?? idx} className="fechadas-modal__item">
+                          <div className="fechadas-modal__item-linha">
+                            <span className="sidebar__item-nome fechadas-modal__item-nome fechadas-modal__item-nome--cancelado">
+                              {it.name}
+                              {it.qty > 1 && <span className="fechadas-modal__item-qtd"> × {it.qty}</span>}
+                            </span>
+                            <span className="fechadas-modal__item-nao-cobrado">Não cobrado</span>
+                          </div>
+                          {it.motivoCancelamento && (
+                            <div className="sidebar__item-obs fechadas-modal__item-motivo">Motivo: {it.motivoCancelamento}</div>
+                          )}
+                          {it.autorizadoPor && (
+                            <div className="sidebar__item-obs fechadas-modal__item-motivo">Autorizado por {it.autorizadoPor}</div>
+                          )}
+                        </div>
+                      ))}
+                    </section>
+                  )}
 
                   {/* Leva 15.3 — cancelar venda fechada (ação destrutiva: motivo + senha) */}
                   <button
@@ -119,8 +171,6 @@ export default function ModalComandasFechadas({ tela }) {
               ) : (
                 <div className="fechadas-modal__lista">
                   {[...fechadas].sort((a, b) => new Date(b.at) - new Date(a.at)).map(o => {
-                    const items    = Array.isArray(o.items) ? o.items : [];
-                    const qtdTotal = items.reduce((s, i) => s + (i.qty || 1), 0);
                     const nome     = /^\d+$/.test(String(o.comanda ?? "").trim()) ? `Comanda ${o.comanda}` : o.comanda;
                     return (
                       <button
@@ -135,7 +185,7 @@ export default function ModalComandasFechadas({ tela }) {
                           <div className="sidebar__fechada-nome fechadas-modal__venda-nome">{nome || `#${String(o.id).slice(-6).toUpperCase()}`}</div>
                           <div className="sidebar__fechada-meta fechadas-modal__venda-meta">
                             {o.cashier && <><LuUser size={11} className="fechadas-modal__venda-usuario" />{o.cashier} · </>}
-                            {qtdTotal} {qtdTotal === 1 ? "item" : "itens"} · {new Date(o.at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                            {contagemDaVenda(o)} · {new Date(o.at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
                           </div>
                         </div>
                         <div className="sidebar__fechada-valor fechadas-modal__venda-valor">

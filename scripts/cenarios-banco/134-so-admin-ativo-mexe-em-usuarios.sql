@@ -370,6 +370,8 @@ SELECT teste.conferir(teste.upsert134('garcom', '{"clientes": true}') = '1'
                   AND teste.tenta134($q$ UPDATE public.role_permissions SET permissions = '{"clientes": false}' WHERE role = 'garcom' $q$) = '1'
                   AND teste.tenta134($q$ DELETE FROM public.role_permissions WHERE role = 'garcom' $q$) = '1', '8. o servidor cria, muda e apaga');
 RESET ROLE;
+INSERT INTO auth.users (id, email) VALUES (:KORA, 'kora134@kora.test');
+INSERT INTO public.users (id, name, username, role, active, tenant_id, auth_id) VALUES (13410, 'Kora', 'kora134', 'plataforma', true, NULL, :KORA);
 CREATE POLICY teste_aberta134 ON public.role_permissions FOR ALL USING (true) WITH CHECK (true);
 SELECT teste.como_funcionario134('plataforma', NULL, :KORA); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.upsert134('garcom', '{"clientes": true}') = '1' AND teste.upsert134('garcom', '{"clientes": false}') = '1'

@@ -326,8 +326,12 @@ export const CATALOGO = [
     sinonimos: ["como funciona o delivery"],
     exige: [["COMO"], ["DELIVERY"]], aceita: ["CADASTRAR", "EDITAR", "VER", "CARDAPIO"],
   }),
+  // Rodada 280 (TD068): a Gestão abre para quem tem Configurações, Financeiro
+  // ou Relatórios (PERMISSOES_DA_GESTAO), e o Gerente de fábrica a vê. Aqui cabe
+  // uma permissão só (motivoDaPerguntaFechada lê uma chave): Financeiro, que é
+  // a seção que leva o Gerente à Gestão e que o administrador tem sempre.
   comoUsar({
-    id: "como_gestao", permissao: "configuracoes", menu: false, guia: ["gestao"],
+    id: "como_gestao", permissao: "financeiro", menu: false, guia: ["gestao"],
     rotulo: "Onde ficam ficha técnica, fornecedores e notas?",
     sinonimos: ["onde fica a ficha tecnica"],
     exige: [["COMO"], ["GESTAO"]], aceita: ["CADASTRAR", "EDITAR", "VER", "LANCAR"],

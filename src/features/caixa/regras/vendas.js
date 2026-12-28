@@ -29,6 +29,16 @@ export function round2(v) {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
+/**
+ * A quantidade do item como o banco aceita: um número. O item vem da comanda, que
+ * aceita qualquer texto pela API, e a quantidade "NaN" ou infinita seria recusada
+ * pelo banco (20270411) com a venda já paga. Vale 1, como a quantidade ausente.
+ */
+function quantidadeGravada(qty) {
+  const n = Number(qty ?? 1);
+  return Number.isFinite(n) ? n : 1;
+}
+
 /** Teto do ajuste percentual — o mesmo `max` que o input do checkout declara. */
 export const AJUSTE_PERCENTUAL_MAX = 100;
 
@@ -139,7 +149,7 @@ export function mapearVendaParaLinhas(sale) {
     product_id: item.id ?? null,
     nome: item.name ?? "",
     preco: round2(item.price),
-    qtd: item.qty ?? 1,
+    qtd: quantidadeGravada(item.qty),
     cancelado: !!item.cancelado,
     motivo_cancelamento: item.motivoCancelamento ?? null,
     cancelado_por: item.canceladoPor ?? null,
