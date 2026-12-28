@@ -593,7 +593,7 @@ perguntar.
 
 | # | O que | Custo aproximado | Recomendação |
 |---|---|---|---|
-| C1 | Backup do banco (I-01): hoje não há nenhum | Supabase Pro, cerca de US$ 25 por mês, backup diário de 7 dias | Agora, antes de cobrar o primeiro cliente |
+| C1 | Backup do banco (I-01): o roteiro grátis está na main (PR #315) e **FALTA** você criar as chaves e o ambiente `backup`, pelo guia `docs/05_FLUXOS/backup-do-banco.md`. Até lá não há cópia nenhuma | Grátis pelo GitHub. O Supabase Pro, cerca de US$ 25 por mês, continua como opção | Agora, antes da próxima mudança no banco |
 | C2 | Vercel Pro (I-12): o plano grátis proíbe uso comercial | Cerca de US$ 20 por mês | Junto com o primeiro cliente pagante |
 | C3 | Banco separado para teste e prévia (I-05) | Grátis no plano grátis; cerca de US$ 10 por mês por projeto depois do Pro | Mais para frente |
 | C4 | Assinatura de código do Kora Printer (P-13) | A partir de cerca de US$ 200 por ano | Mais para frente |
