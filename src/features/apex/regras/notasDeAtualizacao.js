@@ -30,6 +30,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-26",
     titulo: "O cliente pede pela mesa, Pix na conta impressa, preço de venda sugerido e dias em que a loja não abre",
     itens: [
+      { tipo: "interno", texto: "Registros em dia: as decisões de 26/12 marcadas como feitas nas pendências." },
       { tipo: "melhoria", texto: "Cliente: o caixa e o garçom não conseguem mais deixar o cadastro sem nome ou com telefone inválido. Só o gerente ou o administrador pode." },
       { tipo: "corrigido", texto: "Cliente excluído não recebe mais venda nem fiado. Se ele estava numa comanda, a venda sai sem o cliente e a tela avisa." },
       { tipo: "melhoria", texto: "No celular, o pedido que o garçom está montando fica guardado no aparelho, como o pedido em espera: volta depois de recarregar a página, por até 2 horas, com o aviso para conferir e lançar ou limpar o carrinho." },
