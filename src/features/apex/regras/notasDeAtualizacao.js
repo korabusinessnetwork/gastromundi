@@ -23,6 +23,9 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-29",
     titulo: "Campo de dinheiro com vírgula em qualquer navegador, combo sem opção fora do site, estoque que não trava com a nota fiscal e o Sair que espera o lançamento",
     itens: [
+      { tipo: "melhoria", texto: "Em Configurações, Usuários, o Cadastro de produtos aparece só para o Gerente e o Administrador, que são quem muda preço e cardápio. O Caixa e o Garçom continuam vendo o preço na Frente de Caixa e no celular." },
+      { tipo: "corrigido", texto: "O Caixa que só cuida do delivery entra direto na tela Delivery, em vez de ler que não tem acesso a nenhuma tela." },
+      { tipo: "corrigido", texto: "Nos manuais, o Caixa tem o botão para ir ao Delivery, e a tela que não é do cargo da pessoa não manda mais pedir uma permissão que ninguém consegue ligar." },
       { tipo: "novo", texto: "A venda feita sem internet que ficava parada no aparelho porque o cliente foi excluído agora tem o botão Enviar sem o cliente. Se ela tem fiado, dá para escolher ali mesmo outro cliente, que fica com a dívida." },
       { tipo: "corrigido", texto: "A venda fechada bem na hora em que a internet cai e volta não perde mais a receita no Financeiro." },
       { tipo: "corrigido", texto: "Sem internet, a busca de cliente diz isso, em vez de oferecer um cadastro que não ia funcionar, e se refaz sozinha quando a conexão volta." },

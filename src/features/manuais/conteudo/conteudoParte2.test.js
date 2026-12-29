@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from "fs";
 import { join, relative, sep } from "path";
 import { parse } from "@babel/parser";
 import MODULOS from "@/constants/modulos";
-import { ROLES, PERMISSION_LABELS } from "@/constants/roles";
+import { ROLES, PERMISSION_LABELS, permissaoServeAoCargo } from "@/constants/roles";
 import { SECOES as SECOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
 import { RESPOSTA_DIRETA_LIGADA } from "@/features/jarvas/regras/saidaDaPergunta";
 import { pixNaMaquininha } from "@/features/pdv/regras/pixNaMaquininha";
@@ -546,6 +546,32 @@ describe("manuais da parte 2, o que a revisão de segurança achou (ajuste 2 da 
       for (const tela of porRelatorio) expect(s, `${id}, ${titulo} cita ${nomes[tela]}`).toContain(nomes[tela]);
       expect(s, `${id}, ${titulo} diz do faturamento`).toMatch(/faturamento/);
       expect(s, `${id}, ${titulo} sugere a pessoa`).toMatch(/prefira/i);
+    }
+  });
+});
+
+// Rodada 318 (TD081, decisão do dono de 2026-12-29): a permissão que não serve ao
+// cargo não é oferecida. O manual das permissões diz qual é, de quem é, e o que
+// fazer para a pessoa cuidar do cardápio.
+describe("manuais da equipe, o Cadastro de produtos é da gerência (rodada 318)", () => {
+  const rotulo = PERMISSION_LABELS.produtos;
+
+  it("mudar o cargo e a exceção da pessoa: o manual diz que a opção não aparece para o Caixa nem para o Garçom", () => {
+    const deFora = Object.keys(ROLES).filter((cargo) => !permissaoServeAoCargo(cargo, "produtos")).map((cargo) => ROLES[cargo].label);
+    expect(deFora.sort()).toEqual(["Caixa", "Garçom"]);
+    for (const [id, titulo] of [["equipe-permissoes-por-cargo", "Mudar um acesso do cargo"], ["equipe-excecao-por-funcionario", "Abrir a exceção"]]) {
+      const frase = textoDaSecao(id, titulo).split("\n").find((t) => citacoes(t).includes(rotulo));
+      expect(frase, `${id} cita “${rotulo}”`).toBeTruthy();
+      for (const cargo of [...deFora, "Gerente", "Administrador"]) expect(frase, `${id} diz do ${cargo}`).toContain(cargo);
+    }
+    expect(textoDaSecao("equipe-excecao-por-funcionario", "Abrir a exceção")).toMatch(/mude o cargo/i);
+  });
+
+  it("o que cada cargo vê: mudar preço e cardápio não é do Caixa nem do Garçom, que veem o preço onde lançam o pedido", () => {
+    for (const titulo of ["Garçom", "Caixa"]) {
+      const texto = textoDaSecao("equipe-o-que-cada-cargo-ve", titulo);
+      expect(texto, titulo).toMatch(/preço/);
+      expect(texto, titulo).toMatch(/[Mm]udar preço e cardápio é do Gerente e do Administrador/);
     }
   });
 });

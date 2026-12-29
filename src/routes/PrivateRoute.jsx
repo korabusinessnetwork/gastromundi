@@ -65,7 +65,7 @@ export default function PrivateRoute({ children, requiredPermission, requiredMod
     // um garçom sem 'pdv' era jogado no PDV, que ele também não tinha,
     // gerando laço de redirecionamento infinito. Se não há destino, ou o
     // destino é a própria rota atual, mostra "sem acesso" em vez de redirecionar.
-    const destino = rotaInicialPermitida(currentUser.permissions, moduloHabilitado);
+    const destino = rotaInicialPermitida(currentUser, moduloHabilitado);
     if (!destino || destino === location.pathname) {
       return <SemAcesso />;
     }

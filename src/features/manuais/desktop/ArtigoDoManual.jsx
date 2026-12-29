@@ -4,7 +4,7 @@ import { LuArrowRight, LuClock, LuLock, LuSparkles } from "react-icons/lu";
 import { useSessao } from "@/context/AppContext";
 import { tituloDaArea } from "../regras/areas";
 import { minutosDeLeitura } from "../regras/leitura";
-import { podeAbrirTela, telaNoPlano } from "../regras/telas";
+import { podeAbrirTela, telaNoPlano, telaServeAoCargo } from "../regras/telas";
 import { SECOES as SECOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
 import BotaoVoltar from "./BotaoVoltar";
 import SecaoDoArtigo from "./SecaoDoArtigo";
@@ -23,7 +23,8 @@ import "./ArtigoDoManual.css";
  * protegida mandaria a pessoa calada para outra tela. No lugar dele, a frase
  * diz a quem pedir (ajuste 1 da revisão da rodada 226). Com a tela fora do
  * plano, a frase diz isso, e não manda pedir permissão, que não abriria a tela
- * (ajuste 2: o artigo sem módulo aparece em todo plano).
+ * (ajuste 2: o artigo sem módulo aparece em todo plano). E a tela que o cargo não
+ * pode ter também não manda pedir (rodada 318).
  * @param {{ artigo: object, onVoltar: () => void, onAbrirSecao?: (secao: string | null) => void }} props
  */
 export default function ArtigoDoManual({ artigo, onVoltar, onAbrirSecao }) {
@@ -39,7 +40,7 @@ export default function ArtigoDoManual({ artigo, onVoltar, onAbrirSecao }) {
   // A seção da Gestão pede a permissão dela, além da Gestão (rodada 280: o
   // Gerente abre a Gestão e não vê as seções que gravam nos cadastros).
   const permDaSecao = tela?.secao ? SECOES_DA_GESTAO.find((s) => s.id === tela.secao)?.perm : null;
-  const comAcesso = noPlano && podeAbrirTela(tela.rota, currentUser?.permissions)
+  const comAcesso = noPlano && podeAbrirTela(tela.rota, currentUser)
     && (!permDaSecao || !!currentUser?.permissions?.[permDaSecao]);
   // O manual mora dentro da Gestão (/app/admin): navegar para lá não muda nada
   // na tela. A seção da Gestão abre pela própria Gestão (revisão de segurança da
@@ -88,7 +89,9 @@ export default function ArtigoDoManual({ artigo, onVoltar, onAbrirSecao }) {
             <p className="manual-artigo__sem-acesso">
               <LuLock size={20} aria-hidden="true" />
               <span>
-                {`Você ainda não tem acesso à tela ${tela.rotulo}. Peça a quem cuida das permissões para liberar esta tela.`}
+                {telaServeAoCargo(tela.rota, currentUser?.role)
+                  ? `Você ainda não tem acesso à tela ${tela.rotulo}. Peça a quem cuida das permissões para liberar esta tela.`
+                  : `A tela ${tela.rotulo} não é do seu cargo. Se precisar de algo dela, fale com a gerência.`}
               </span>
             </p>
           )}

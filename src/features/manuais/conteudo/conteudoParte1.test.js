@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from "fs";
 import { join, sep } from "path";
 import { parse } from "@babel/parser";
 import MODULOS from "@/constants/modulos";
-import { PERMISSION_LABELS } from "@/constants/roles";
+import { PERMISSION_LABELS, permissaoServeAoCargo } from "@/constants/roles";
 import { SECOES as SECOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
 import { MANUAIS as CAIXA } from "./caixa";
 import { MANUAIS as VENDAS } from "./vendas";
@@ -308,5 +308,36 @@ describe("manuais da parte 1, as seções da Gestão com permissão própria", (
       }
     }
     expect(semPermissao).toEqual([]);
+  });
+});
+
+// Rodada 318 (TD081): o Cadastro de produtos é do gerente e do administrador, e o
+// administrador não o libera mais para os outros cargos. O manual diz de quem é, e
+// por onde o caixa e o garçom veem o preço e avisam que o prato voltou.
+describe("manuais do cardápio, de quem é o Cadastro de produtos (rodada 318)", () => {
+  const secao = (id, titulo) => {
+    const s = CARDAPIO.find((a) => a.id === id).secoes.find((x) => x.titulo === titulo);
+    return [...s.passos, s.dica ?? ""].join("\n");
+  };
+
+  it("quem cadastra: a gerência, e o caixa e o garçom veem o preço onde lançam o pedido", () => {
+    for (const cargo of ["caixa", "garcom"]) expect(permissaoServeAoCargo(cargo, "produtos"), cargo).toBe(false);
+    const texto = secao("cardapio-cadastrar-produto", "Cadastrar");
+    expect(texto).toMatch(/A tela “Cadastro Produtos” é do gerente e do administrador/);
+    expect(texto).toMatch(/caixa e o garçom veem o preço na Frente de Caixa e na aba “Pedido” do celular/);
+  });
+
+  it("o Voltou do caixa e do garçom é na Cozinha", () => {
+    const texto = secao("cardapio-tirar-do-cardapio", "Quando o selo mostra “Acabou”");
+    expect(texto).toMatch(/caixa e o garçom avisam que voltou pela “Cozinha”/);
+  });
+
+  // Ajuste 1 da revisão: a Cozinha não está no menu do computador (pedido do dono,
+  // conferido em cadastroDeProdutosSoDaGestao.test.jsx). Quem só usa o computador lia
+  // "no celular, em Mais" e ficava sem saber por onde.
+  it("no computador, o manual diz que a Cozinha não fica no menu e quem toca em Voltou", () => {
+    const texto = secao("cardapio-tirar-do-cardapio", "Quando o selo mostra “Acabou”");
+    expect(texto).toMatch(/No computador, a “Cozinha” não fica no menu/);
+    expect(texto).toMatch(/quem toca em “Voltou” é a gerência, nesta tela, ou quem está com a “Cozinha” aberta/);
   });
 });

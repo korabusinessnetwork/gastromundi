@@ -1,3 +1,21 @@
+## Rodada 318, TD081: o Cadastro de Produtos deixa de ser oferecido ao caixa e ao garçom, 2026-12-29
+- Decisão do dono (068, item 3). A regra de quem pode ter a permissão mora só em `src/constants/roles.js`: não aparece nas
+  telas de permissão, e a ligada antes não vale, sem gravar nada no banco. Um guarda confere com as migrations. Ninguém
+  ganhou permissão (441.408 casos comparados com a main).
+- Duas voltas de ajuste: o que o Caixa perdia no Delivery foi escrito no spec, e o Caixa que só cuida do delivery passou a
+  entrar direto nele, em vez de ler que não tem acesso a nenhuma tela. Revisão aprovada; segurança sem ponto no código, dois
+  baixos no texto do spec, fechados na integração.
+- Consulta só de leitura em produção: ninguém tinha a opção ligada, então a pergunta sobre o Fechamento do Delivery não
+  segurou o merge. Virou a TD112. As outras permissões que o banco não aceita viraram a TD113.
+- Na integração: o rodapé dos manuais (mandava o Caixa pedir uma permissão que não existe para ele, e negava o Delivery que
+  ele abre) e as dicas do manual do delivery.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 317, 2026-12-29
+- Verificação da integração (a main não andou, c9c28e5b): no CI do PR #358, lint, build e 876 arquivos com 14699 testes,
+  verde de primeira; lint e build também na máquina local. Sem banco. Mesclado pela regra de rodada terminada em
+  b71ee9c4; deploy 8940204710. Falta tocar em Atualizar nos caixas (pendência AO 1).
+
 ## Rodada 317, parte da TD103: a venda parada no aparelho, de um cliente excluído, tem saída, 2026-12-29
 - Decisão do dono (068, item 2). Na recusa GMK03, pelo código: sem fiado, "Enviar sem o cliente"; com fiado, a busca do
   fechamento escolhe outro cliente, que fica com a dívida. É a mesma venda (id, itens, pagamentos, hora, quem cobrou),
