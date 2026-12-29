@@ -3,6 +3,14 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AP. Cadastro de Produtos só do gerente e do administrador (rodada 318, decisão 068, 2026-12-29)
+
+1. Nada a fazer no cadastro: em produção ninguém tinha a opção ligada para caixa ou garçom (consulta só de leitura).
+2. **Decidir (TD113):** a tela ainda oferece outras permissões que o banco não aceita. A pior é Financeiro para caixa e garçom,
+   que abre um financeiro vazio. Recomendo parar de oferecer, do mesmo jeito.
+3. **Decidir, numa rodada do delivery (TD112):** todo Caixa ver o Fechamento do Delivery, com o aviso do dinheiro que ainda está
+   com o entregador, antes de fechar o caixa. Recomendo que sim.
+
 ## AO. A venda parada de um cliente excluído tem saída (rodada 317, decisão 068, 2026-12-29)
 
 1. Sem banco: o merge publica. Depois, tocar em Atualizar nos caixas: a aba antiga ainda manda falar com o suporte e
@@ -97,7 +105,7 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
    specs/forma-de-pagamento-estranha.md, seção 10 (vendas com valor ou código inválido).
 3. **[feito em 2026-12-24, com a sua autorização, e conferido]** **Aplicar, com o caixa parado:** `20270331_so_gestao_ativa_muda_cardapio_e_fiscal` e `20270411_venda_sem_valor_invalido`. As duas
    desistem sem mudar nada se a tabela estiver ocupada, e podem ser repetidas.
-4. **Decidir (TD081):** a tela deixa liberar o Cadastro de Produtos para caixa e garçom, e o banco nunca aceitou. Recomendo a tela
+4. **[decidido em 2026-12-29: parar de oferecer; feito na rodada 318]** **Decidir (TD081):** a tela deixa liberar o Cadastro de Produtos para caixa e garçom, e o banco nunca aceitou. Recomendo a tela
    parar de oferecer.
 5. **Quando o PR 316 (nota fiscal) for juntado:** o cenário 120 dele simula a gestão sem cadastro e vai cair. Trocar teste.como
    por teste.como_em_dia nas chamadas de caixa, gerente e admin com loja.

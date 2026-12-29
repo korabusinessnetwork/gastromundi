@@ -652,8 +652,9 @@ porque a venda não os tinha tirado. Nada entra sozinho.
 
 **Preço, cardápio e dados fiscais só mudam por quem está ativo no cadastro com o cargo da tabela**, e o banco confere
 isso na hora de gravar (migration 20270331, TD072). Quem foi desligado ou rebaixado com o sistema aberto não muda mais
-nenhum deles, mesmo que o acesso antigo ainda valha por até uma hora. Liberar o Cadastro de Produtos para o caixa ou o
-garçom em Configurações, Usuários, mostra a tela, mas o banco já não aceitava a mudança e continua não aceitando. Vender,
+nenhum deles, mesmo que o acesso antigo ainda valha por até uma hora. O Cadastro de Produtos não
+é oferecido ao caixa nem ao garçom em Configurações, Usuários (rodada 318, decisão 068), e quem tinha ligado antes deixa
+de ver a tela. Eles veem o preço na Frente de Caixa e na aba Pedido do celular. Vender,
 baixar o estoque e avisar que um produto acabou não dependem desta regra.
 
 **A recusa diz o que resolve, em português** (rodada 300). Quando o banco recusa a gravação do Cadastro de Produtos por
@@ -755,7 +756,8 @@ No Salvar do produto (ajuste da revisão da rodada 300):
 **Quem não é da gerência só olha** (ajuste da revisão da rodada 300). O caixa ou o garçom com o Cadastro de Produtos
 liberado pela matriz vê os produtos, os subprodutos e os combos, sem os botões de criar, editar e excluir, e com o selo
 "Ativo" e o "À venda" travados. Quem perde a gerência com a tela aberta e continua nela tem a janela que estava aberta
-(produto, categorias, subproduto, combo, confirmação de exclusão) fechada, com o aviso do cargo novo no alto.
+(produto, categorias, subproduto, combo, confirmação de exclusão) fechada, com o aviso do cargo novo no alto. Desde a
+rodada 318 só chega aí quem perde a gerência com a tela aberta e ainda não foi tirado dela.
 
 ## Exceções
 - **Modo offline/resiliência** (roadmap): venda registrada localmente e sincronizada depois — não pode parar o balcão.

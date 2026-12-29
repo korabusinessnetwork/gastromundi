@@ -304,8 +304,8 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
 | Ação | admin | gerente | operador (caixa/garcom) | cozinha (permissão) | cliente (anon) |
 |------|------|---------|----------------------------|---------|----------------|
 | Ver cardápio público / pedir | — | — | — | — | ✓ (sem login) |
-| Configurar cardápio delivery (foto, descrição, complementos) | ✓ | (parcial) | não; com a permissão de produtos, o caixa abre as abas Cardápio e Complementos só para ver, e a tela diz "Só a gerência muda o cardápio online" e "Só a gerência muda os complementos" (rodada 298 e reteste 3 dela) | — | — |
-| Configurar faixas de taxa / config | ✓ | (parcial) | não; com a permissão de produtos, o caixa abre a aba Entrega e taxas só para ver, e a tela diz "Só a gerência muda a entrega e as taxas" (reteste 3 da rodada 298) | — | — |
+| Configurar cardápio delivery (foto, descrição, complementos) | ✓ | (parcial) | não, e desde a rodada 318 o caixa e o garçom não têm mais a permissão de produtos, que abria as abas só para ver | — | — |
+| Configurar faixas de taxa / config | ✓ | (parcial) | não, e desde a rodada 318 o caixa e o garçom não têm mais a permissão de produtos; o caixa vê a taxa de um endereço pelo cardápio do cliente | — | — |
 | Ver/gerenciar pedidos que chegam | ✓ | ✓ | caixa ✓ (aceita, escolhe o entregador, manda sair, confirma); garçom não lê (rodada 291) | não lê o pedido do delivery: a cozinha vê só o espelho dele na produção (o banco só deixa caixa, gerente e admin lerem `delivery_pedidos`) | — |
 | Escolher o entregador e o valor da corrida | ✓ | ✓ | caixa ✓ enquanto o pedido anda; no pedido entregue ou com a corrida paga, só a gerência (integração da rodada 291); garçom não. Só na entrega: a retirada não tem entregador para ninguém, e o banco recusa (rodada 298, migration 20270430) | — | — |
 | Ver o item Delivery no menu do computador e o cartão no "Mais" do celular | ✓ | ✓ | caixa ✓ (a mesma regra de quem vê os pedidos ou configura, sem depender da permissão de produtos); garçom não (integração da rodada 291) | — | — |
@@ -898,7 +898,8 @@ invalidar um id que já tenha vazado antes da correção.
     **pendência do dono**;
   - as abas **Cardápio, Complementos, Entregadores e Entrega e taxas** seguem com a
     permissão de produtos; o **Fechamento** pede a permissão de produtos e um dos três
-    cargos (ele lê pedidos e vendas);
+    cargos (ele lê pedidos e vendas). Desde a rodada 318 essa permissão é só do gerente e
+    do administrador, então todas essas abas também são;
   - **abrir e fechar a loja** pelo botão do topo (e o selo do horário automático) pede a
     gerência **e** a permissão de produtos, porque grava `config_delivery.aberto`
     (segurança S-1 do ajuste da rodada 291). A rota passou a abrir para quem vê os

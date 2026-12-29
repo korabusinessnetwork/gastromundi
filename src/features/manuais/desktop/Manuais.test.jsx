@@ -320,6 +320,25 @@ describe("Manuais, o artigo", () => {
     )).toBeInTheDocument();
   });
 
+  // Integração da rodada 318: o rodapé mandava o Caixa pedir uma permissão que ele não
+  // pode mais ter, e dizia que ele não abria o Delivery, que abre pelo cargo dele.
+  it("a tela que o cargo não pode ter não manda pedir permissão, e o Delivery do Caixa tem o botão", async () => {
+    const user = userEvent.setup();
+    const CARDAPIO = { ...ABRIR, id: "cadastrar-produto", titulo: "Cadastrar um produto", tela: { rotulo: "Cadastro Produtos", rota: "/app/produtos" } };
+    const DELIVERY = { ...ABRIR, id: "pedido-do-delivery", titulo: "Aceitar um pedido", tela: { rotulo: "Delivery", rota: "/app/delivery" } };
+    setAppMock({ currentUser: { id: 3, name: "Bia", username: "bia", role: "caixa", permissions: { pdv: true, relatorio: true, produtos: false } } });
+    renderizar({ manuais: [CARDAPIO, DELIVERY] });
+
+    await user.click(screen.getByRole("button", { name: "Cadastrar um produto" }));
+    expect(screen.queryByRole("button", { name: /^Ir para/ })).not.toBeInTheDocument();
+    expect(screen.getByText("A tela Cadastro Produtos não é do seu cargo. Se precisar de algo dela, fale com a gerência.")).toBeInTheDocument();
+    expect(screen.queryByText(/quem cuida das permissões/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Voltar aos manuais" }));
+    await user.click(screen.getByRole("button", { name: "Aceitar um pedido" }));
+    expect(screen.getByRole("button", { name: "Ir para Delivery" })).toBeInTheDocument();
+  });
+
   // Ajuste 1 da revisão da rodada 280: o artigo dos impostos levava à Gestão sem
   // dizer a seção, e o Gerente, que agora abre a Gestão, recebia "Ir para Gestão"
   // e voltava à grade sem Impostos. O artigo de verdade, e não um de mentira.

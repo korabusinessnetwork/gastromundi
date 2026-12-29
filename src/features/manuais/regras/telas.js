@@ -1,4 +1,6 @@
 import MODULOS from "@/constants/modulos";
+import { permissaoServeAoCargo } from "@/constants/roles";
+import { acessoAoDelivery } from "@/features/delivery/regras/acessoAoDelivery";
 
 /**
  * O que cada tela pede para abrir: a permissão do cargo e, quando a tela é de
@@ -41,11 +43,27 @@ export function telaNoPlano(rota, moduloHabilitado) {
  * Se quem lê abre a tela: a mesma conferência da rota protegida
  * (`PrivateRoute`), pela permissão efetiva da pessoa. O Relatório abre também
  * pela senha de um gerente, na hora (rodada 280); o manual não conta com isso.
+ * O Delivery abre pela regra dele, como a rota (`RotaDoDelivery`): o Caixa entra
+ * pelo cargo, sem a permissão de produtos (integração da rodada 318). Se o plano
+ * tem a tela é outra conta, a de `telaNoPlano`.
  * @param {string} rota
- * @param {Record<string, boolean>|null|undefined} permissoes
+ * @param {{ role?: string, permissions?: Record<string, boolean> }|null|undefined} usuario
  */
-export function podeAbrirTela(rota, permissoes) {
+export function podeAbrirTela(rota, usuario) {
+  if (rota === "/app/delivery") return acessoAoDelivery(usuario, true).abrirTela;
   const permissao = TELAS[rota]?.permissao;
   // Uma permissão, ou uma lista em que basta uma (a Gestão, rodada 280).
-  return !permissao || [].concat(permissao).some((p) => !!permissoes?.[p]);
+  return !permissao || [].concat(permissao).some((p) => !!usuario?.permissions?.[p]);
+}
+
+/**
+ * Se alguém pode liberar a tela para este cargo. O Cadastro de produtos é só do
+ * gerente e do administrador (rodada 318): mandar o Caixa pedir a permissão seria
+ * pedir o que ninguém consegue ligar.
+ * @param {string} rota
+ * @param {string|undefined} cargo
+ */
+export function telaServeAoCargo(rota, cargo) {
+  const permissao = TELAS[rota]?.permissao;
+  return !permissao || [].concat(permissao).some((p) => permissaoServeAoCargo(cargo, p));
 }

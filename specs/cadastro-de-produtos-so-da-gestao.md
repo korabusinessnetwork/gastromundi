@@ -49,7 +49,7 @@ No celular não há tela de permissões: em Configurações do Palm, "Usuários"
 
 ## 4. O que o caixa e o garçom faziam por ali, e por onde continuam
 Conferido no código, com a permissão ligada, em cada tela que ela abria. Gravar não funcionava em nenhuma. O que eles usam para
-atender, ver o preço e avisar que o prato voltou, tem outro caminho, e por isso a tela fechou. **No Delivery, o Caixa perde três
+atender, ver o preço e avisar que o prato voltou, tem outro caminho, e por isso a tela fechou. **No Delivery, o Caixa perde quatro
 coisas que não têm outro caminho igual**, e isso é pergunta ao dono antes do merge (logo abaixo).
 
 | O que funcionava | Por onde continua |
@@ -84,6 +84,7 @@ O que ele **perde**:
 | A lista inteira das faixas, e a taxa com a loja fechada | Com a gerência |
 | O pedido mínimo | O cardápio só diz quando a sacola está abaixo dele. O número à vista, com a gerência |
 | O tempo de preparo | O cardápio só diz depois do pedido enviado. Com a gerência |
+| Até quando o cliente pode agendar e quantos pedidos cabem no mesmo horário | Com a loja fechada, o cardápio mostra os dias e os horários livres ao escolher o horário. Com a loja aberta, com a gerência |
 | O endereço da retirada e o WhatsApp da loja | No cardápio: "Retirar no local", na entrega, e o botão de falar com a loja |
 
    **O horário e os dias fechados não estavam nesta aba.** Medido com a aba aberta pelo Caixa, com o horário de 11:00 às 14:00 e três
@@ -91,8 +92,12 @@ O que ele **perde**:
    Delivery, que só a gerência abre, e o horário do alto do Delivery também é só dela. Aqui ele não perde nada, e o "Ver cardápio do
    cliente" diz o que ele já via por ali: "Aberto agora", ou "Fechado. Abre hoje às 18:00", já pulando os dias fechados.
 
+4. **O telefone do entregador** (Entregadores, Equipe), para ligar quando o cliente pergunta do pedido. Não há outro caminho no sistema:
+   com a gerência. A opção B abaixo também não o devolve; a rodada do delivery pode mostrá-lo no cartão do pedido.
+
 Onde estão os números do Fechamento, com a permissão Relatórios (que abre todas as vendas e o Painel) ou a senha de um gerente a cada
-visita, e o plano com Relatórios. Medido com as funções das telas, e a aba Vendas na tela aberta, com um pedido entregue de R$ 50 em dinheiro, um na rua de R$ 80 em
+visita, e o plano com Relatórios. A senha só serve ao Caixa que tem a Frente de Caixa, porque o item com cadeado só aparece para ele; quem
+só cuida do delivery depende da permissão ou da gerência. Medido com as funções das telas, e a aba Vendas na tela aberta, com um pedido entregue de R$ 50 em dinheiro, um na rua de R$ 80 em
 dinheiro e um entregue de R$ 40 em Pix:
 
 | Tela | Dinheiro | Total | Na rua |
@@ -239,7 +244,7 @@ Do ajuste 2 da revisão:
 Sem migration e sem ordem com o banco. É só o app.
 
 1. **Antes do merge**, só leitura, em produção. Ela diz se alguém é atingido e a quem fazer a pergunta da seção 4. Vazia quer dizer que
-   nada muda para ninguém, e a pergunta não segura o merge. **Ainda não foi rodada**: as frentes não tocam em produção.
+   nada muda para ninguém, e a pergunta não segura o merge. **Rodada em 2026-12-29, na integração: vazia**, por cargo e por pessoa.
 
 ```sql
 SELECT t.nome AS restaurante, 'cargo inteiro' AS ligada_para, r.role AS quem
@@ -368,3 +373,14 @@ administrador uma opção que não existe.
 **Resultado:** 22 de 22 critérios em sim. 63 testes novos, 13 deles deste ajuste. Lint sem erro, build limpo, sem migration. Suíte
 inteira verde, 14.660 testes. Na primeira volta, `manuaisRotulosGuard.test.js` passou dos 5 segundos com a máquina ocupada; sozinho leva menos
 de 2, e na segunda volta tudo passou, sem mexer nele.
+
+## 16. Integração (2026-12-29)
+- **A consulta da seção 9 voltou vazia em produção** (só leitura): ninguém tinha a opção ligada. A pergunta da seção 4 não segura o
+  merge e virou a TD112, para uma rodada do delivery. A lista da seção 5 virou a TD113.
+- **O rodapé dos manuais, dois resíduos da seção 10 fechados.** `podeAbrirTela` recebe a pessoa e responde pelo Delivery com
+  `acessoAoDelivery`, como a rota: o Caixa tem o "Ir para Delivery". E a tela que ninguém consegue liberar para o cargo (o Cadastro de
+  Produtos para o Caixa, o Delivery para o Garçom) diz "não é do seu cargo", em vez de mandar pedir a permissão. Testes vistos falhando
+  antes.
+- **O manual do delivery** recebeu os textos da seção 11, com a correção da revisão de segurança sobre a senha do gerente.
+- **Dois pontos baixos da revisão de segurança, os dois no texto deste spec:** o telefone do entregador entrou como quarta perda, e a senha
+  do gerente ficou descrita como é. O menor da revisão final (o agendamento) entrou na tabela.
