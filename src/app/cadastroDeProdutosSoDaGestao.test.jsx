@@ -310,3 +310,40 @@ describe("o dinheiro do delivery para o caixa que tinha a opção ligada (rodada
     expect(arrecadado()).toHaveTextContent(/50,00/);
   });
 });
+
+// Ajuste 2 da revisão: antes da rodada 291, ligar o Cadastro de produtos era a única
+// forma de dar o Delivery a alguém. O Caixa que só cuida do delivery tem isso ligado e
+// as outras telas desligadas, e o Delivery dele abre pelo cargo: sem a opção, a tela
+// inicial dizia que ele não tinha acesso a nenhuma tela, com o Delivery no menu ao lado.
+describe("o caixa que só cuida do delivery entra pelo Delivery (rodada 318, ajuste 2)", () => {
+  const SO_DELIVERY = { produtos: true, pdv: false, palm: false, cozinha: false, clientes: false, transferir: false };
+  const semAcesso = () => screen.queryByText("Você ainda não tem acesso a nenhuma tela");
+
+  it.each([
+    ["no computador", "/app", COMPUTADOR],
+    ["no computador", "/app/produtos", COMPUTADOR],
+    ["no celular", "/app", CELULAR],
+    ["no celular", "/app/produtos", CELULAR],
+    ["no celular", "/palm", CELULAR],
+  ])("%s, abrindo %s", async (_onde, endereco, largura) => {
+    entrarComo("caixa", { ajuste: SO_DELIVERY });
+    const tela = await abrirOSistema(endereco, largura);
+    expect(semAcesso()).toBeNull();
+    expect(tela.rota()).toBe("/app/delivery");
+    const abas = within(document.querySelector(".delivery-view__abas")).getAllByRole("button");
+    expect(abas.map((b) => b.textContent)).toEqual(["Pedidos"]);
+    // Por onde ele ainda responde quanto fica a entrega (spec, seção 4).
+    expect(screen.getByRole("button", { name: /Ver cardápio do cliente/ })).toBeInTheDocument();
+    semGravarPermissao();
+  });
+
+  it("no plano sem delivery não há para onde ir, e a tela diz isso, sem voltas", async () => {
+    entrarComo("caixa", { ajuste: SO_DELIVERY });
+    mockBootstrapTenant.mockResolvedValue({
+      data: { id: tenantId, nome: "Casa Nova", tema: {}, planoCodigo: "essencial", modulosDisponiveis: Object.values(MODULOS).filter((m) => m !== MODULOS.DELIVERY), addonsAtivos: [], assinatura: { status: "ativo", dataVencimento: "2030-01-01" } },
+      error: null,
+    });
+    await abrirOSistema("/app");
+    expect(semAcesso()).toBeInTheDocument();
+  });
+});

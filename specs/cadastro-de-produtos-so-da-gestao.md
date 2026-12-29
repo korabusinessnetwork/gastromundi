@@ -12,8 +12,8 @@ administrador, como já era na prática.
      da linha passou a "Criar e editar produtos do cardápio. Vale para gerente e administrador.";
    - em "Acesso deste funcionário", o botão some para os dois cargos, também ao trocar o cargo no formulário.
 2. **Quem já tinha ligado deixa de ter o efeito**, pela matriz do cargo ou pela exceção da pessoa: o item sai do menu, o cartão
-   Cardápio sai do "Mais" do celular, e o endereço da tela leva à primeira tela que a pessoa abre. Nada é gravado no banco
-   sozinho.
+   Cardápio sai do "Mais" do celular, e o endereço da tela leva à primeira tela que a pessoa abre. O Caixa que só cuida do
+   delivery entra pelo Delivery. Nada é gravado no banco sozinho.
 3. **Gerente e administrador continuam como eram**, inclusive o gerente de quem o administrador tirou a permissão.
 4. **Um guarda** confere a lista com o banco e impede a opção de voltar.
 
@@ -42,10 +42,14 @@ No celular não há tela de permissões: em Configurações do Palm, "Usuários"
   as permissões já calculadas, e a de uma versão anterior ainda dizia sim: a tela de produtos aparecia por um instante no F5, e
   sem internet ficava. Sem isso, a primeira releitura também mostraria "O administrador mudou o seu acesso", e ninguém mudou.
 - **Célula vazia em vez de quadrinho travado.** O quadrinho apagado e travado parece uma opção que falta liberar.
+- **O Delivery é o último destino da tela inicial** (ajuste 2). `rotaInicialPermitida` recebe a pessoa, e não só as permissões, e
+  quando nenhuma permissão abre uma tela pergunta à regra única do delivery (`acessoAoDelivery(...).abrirTela`), que olha o cargo e o
+  plano. Fica no fim de propósito: quem abre qualquer outra tela continua indo para ela. A mesma função serve a `/app` e a quem é
+  mandado embora de uma tela, então as duas não divergem.
 
 ## 4. O que o caixa e o garçom faziam por ali, e por onde continuam
 Conferido no código, com a permissão ligada, em cada tela que ela abria. Gravar não funcionava em nenhuma. O que eles usam para
-atender, ver o preço e avisar que o prato voltou, tem outro caminho, e por isso a tela fechou. **No Delivery, o Caixa perde duas
+atender, ver o preço e avisar que o prato voltou, tem outro caminho, e por isso a tela fechou. **No Delivery, o Caixa perde três
 coisas que não têm outro caminho igual**, e isso é pergunta ao dono antes do merge (logo abaixo).
 
 | O que funcionava | Por onde continua |
@@ -60,6 +64,8 @@ coisas que não têm outro caminho igual**, e isso é pergunta ao dono antes do 
 abas Cardápio, Complementos, Entregadores e Entrega e taxas, só para ver, e a aba **Fechamento**, que mostrava números de verdade.
 - **A aba Pedidos não muda**: aceitar, escolher o entregador, mandar sair e confirmar dependem do cargo, e não desta permissão.
 - O cardápio online ele vê pelo botão "Ver cardápio do cliente".
+- **Quem só cuida do delivery** (Caixa com a opção ligada e as outras telas desligadas) continua entrando, direto no Delivery, no
+  computador e no celular. Antes da rodada 291 essa era a única forma de dar o Delivery a alguém.
 
 O que ele **perde**:
 1. **Os dois avisos do Fechamento, que não existem em nenhuma outra tela.** O vermelho, com o dinheiro recebido na entrega ("as notas
@@ -69,6 +75,21 @@ O que ele **perde**:
 2. **A soma a pagar a cada entregador** (Entregadores, Pagamento). Ele via e não pagava, porque o pagamento já era só da gerência. O que
    ele ainda vê é o entregador e o valor da corrida em cada cartão da aba Pedidos, dos pedidos em andamento e dos
    encerrados que chegaram nas últimas 24 horas. Não vê a soma por entregador, nem o que já foi pago.
+3. **A lista das taxas de entrega** (Entrega e taxas), que serve para responder por telefone quanto fica a entrega. A aba abria para ele
+   só para conferir, de propósito (`DeliveryView.abasSoLeitura.test.jsx`). O que sobra é um endereço de cada vez, pelo cardápio:
+
+| O que ele conferia na aba | Por onde continua |
+|---|---|
+| A taxa de um bairro, CEP ou distância | "Ver cardápio do cliente", pôr um item na sacola, "Ir para a entrega" e preencher o bairro ou o CEP. Aparece "Taxa de entrega", com o valor, ou que o endereço está fora da área. Na taxa por distância, a rua também. Nada é enviado antes do último botão, no pagamento. Só funciona com a loja aberta, ou aceitando pedido agendado, e com a sacola no pedido mínimo |
+| A lista inteira das faixas, e a taxa com a loja fechada | Com a gerência |
+| O pedido mínimo | O cardápio só diz quando a sacola está abaixo dele. O número à vista, com a gerência |
+| O tempo de preparo | O cardápio só diz depois do pedido enviado. Com a gerência |
+| O endereço da retirada e o WhatsApp da loja | No cardápio: "Retirar no local", na entrega, e o botão de falar com a loja |
+
+   **O horário e os dias fechados não estavam nesta aba.** Medido com a aba aberta pelo Caixa, com o horário de 11:00 às 14:00 e três
+   dias fechados cadastrados: nem o horário nem os dias aparecem, com o agendamento ligado ou desligado. Eles ficam em Configurações,
+   Delivery, que só a gerência abre, e o horário do alto do Delivery também é só dela. Aqui ele não perde nada, e o "Ver cardápio do
+   cliente" diz o que ele já via por ali: "Aberto agora", ou "Fechado. Abre hoje às 18:00", já pulando os dias fechados.
 
 Onde estão os números do Fechamento, com a permissão Relatórios (que abre todas as vendas e o Painel) ou a senha de um gerente a cada
 visita, e o plano com Relatórios. Medido com as funções das telas, e a aba Vendas na tela aberta, com um pedido entregue de R$ 50 em dinheiro, um na rua de R$ 80 em
@@ -85,11 +106,13 @@ certo do que já entrou é o da aba Vendas. Sem a permissão nem a senha, ele s�
 
 **A pergunta.** Só é atingido o Caixa de quem ligou a opção; o Caixa de fábrica nunca teve o Fechamento. Antes da rodada 291 o Delivery
 inteiro pedia esta permissão, então é provável que quem ligou seja quem faz delivery com o Caixa. A consulta da seção 9 diz quem é.
-- **A. O Caixa fica sem o Fechamento**, e a gerência confere o dinheiro do entregador.
+- **A. O Caixa fica sem o Fechamento e sem a aba Entrega e taxas.** A gerência confere o dinheiro do entregador e responde pela lista das
+  taxas; o Caixa vê a taxa de um endereço pelo cardápio do cliente.
 - **B. O Fechamento passa a depender do cargo, como a aba Pedidos**, e todo Caixa vê o aviso antes de fechar o caixa. É uma mudança pequena
   em `src/features/delivery/regras/acessoAoDelivery.js`, com os testes e o manual, em rodada do delivery e sem banco, que já deixa o
   caixa ler os pedidos e as vendas. A soma por entregador continua com a gerência. **É a recomendada**: o aviso foi feito para quem
-  fecha o caixa. Se a consulta achar alguém, o melhor é a opção B subir antes desta rodada ou junto.
+  fecha o caixa. Se a consulta achar alguém, o melhor é a opção B subir antes desta rodada ou junto. A aba Entrega e taxas pode ir na
+  mesma mudança, se o dono quiser o Caixa respondendo a taxa por telefone: ela já tem o modo de só conferir.
 
 **O Garçom que tinha a opção ligada** via no computador o Delivery só com as abas de configuração, só para ver. O item sai do menu
 dele.
@@ -124,10 +147,14 @@ Alterados:
 - `src/context/SessaoProvider.jsx` (só a abertura da sessão guardada na aba)
 - `src/features/manuais/conteudo/equipe.js`, `cardapio.js`, `conteudoParte1.test.js` e `conteudoParte2.test.js`
 - `src/context/AppContext.acessoMudado.test.jsx` (seção 8, últimos pontos)
+- `src/features/sessao/regras/navegacaoInicial.js` e `navegacaoInicial.test.js`, `src/routes/InicioApp.jsx` e
+  `src/routes/PrivateRoute.jsx` (ajuste 2: o Delivery como último destino; nas duas rotas, uma linha cada)
 
 **Fora da lista do território** (aviso ao integrador): `src/context/SessaoProvider.jsx` e `src/context/AppContext.acessoMudado.test.jsx`.
 Sem a linha no provedor, sem internet, a tela de produtos continuaria aberta para o Caixa; o teste usava o Cadastro de Produtos do caixa
-como exemplo. As rodadas 316 e 317 não mexem nos dois. `conteudoParte1.test.js` muda aqui e na 317, em partes diferentes: a junção com
+como exemplo. As rodadas 316 e 317 não mexem nos dois. E, do ajuste 2, os quatro arquivos da tela inicial, a pedido da revisão: nenhuma
+branch das rodadas 316 e 317 mexe neles, conferido em 2026-12-29. O delivery não foi tocado, só a regra dele é lida.
+`conteudoParte1.test.js` muda aqui e na 317, em partes diferentes: a junção com
 as duas branches, conferida em 2026-12-29, sai sem conflito.
 
 `src/app/hooks/useSidebar.js`, `src/app/rotas/estabelecimento.jsx`, `src/features/admin/desktop/apoio.jsx` e
@@ -143,7 +170,9 @@ as duas branches, conferida em 2026-12-29, sai sem conflito.
 3. O caixa com a permissão ligada na matriz e na exceção não vê o item, e `/app/produtos` leva à Frente de Caixa, sem erro e sem
    gravar nada em `users` nem em `role_permissions`; Estoque, Painel e Delivery dele continuam. O garçom vai para o Palm. Prova:
    `cadastroDeProdutosSoDaGestao.test.jsx`. Visto falhando.
-4. Quem só tinha essa tela lê "Você ainda não tem acesso a nenhuma tela", e não uma tela em branco. Prova: a mesma. Visto falhando.
+4. Quem só tinha essa tela não fica numa tela em branco. Prova: a mesma. Visto falhando.
+   - **O garçom** lê "Você ainda não tem acesso a nenhuma tela", que é verdade: o banco não o deixa ler o delivery.
+   - **O caixa**, em plano com delivery, nunca tem só essa tela: entra pelo Delivery (critério 19). Sem delivery no plano, lê a frase.
 5. No celular, o "Mais" do caixa e do garçom não tem o Cardápio, e tem os outros cartões. Prova: a mesma. Visto falhando.
 6. Salvar de novo a pessoa que tinha a opção guarda as outras exceções; quem só tinha essa volta a seguir o cargo; mudar outra
    permissão do cargo mantém as demais. Prova: `UsuariosTab.test.jsx`, três testes. Visto falhando.
@@ -175,12 +204,30 @@ Do ajuste 1 da revisão:
     "Voltou". Pondo o item de volta no menu, reprova.
 18. A seção 4 diz o que o Caixa perde no Delivery, com os números medidos, e leva a pergunta ao dono. Prova: a leitura da seção.
 
+Do ajuste 2 da revisão:
+
+19. O Caixa com o Cadastro de produtos ligado e Frente de Caixa, Palm, Cozinha e Clientes desligados abre o Delivery, na aba Pedidos, ao
+    entrar em `/app` e em `/app/produtos`, no computador e no celular, e em `/palm`, no celular. Não lê que está sem acesso, e nada é
+    gravado. Prova: `cadastroDeProdutosSoDaGestao.test.jsx`, "o caixa que só cuida do delivery entra pelo Delivery", cinco testes.
+    Vistos falhando, os cinco com a frase falsa na tela.
+20. No plano sem delivery, a mesma pessoa lê que está sem acesso, e a tela não fica dando voltas. Prova: a mesma, "no plano sem
+    delivery...". Já passava: segura o caso em que a frase é verdade.
+21. O Delivery é o último destino: quem abre qualquer outra tela continua indo para ela, e o garçom, a plataforma e o cargo desconhecido
+    nunca são mandados para lá. Prova: `navegacaoInicial.test.js`, "o Delivery é o último destino", e a comparação da seção 15.
+22. A seção 4 diz que o Caixa perde a lista das taxas, por onde ele ainda vê a taxa de um endereço e o que fica com a gerência. Prova: a
+    leitura da seção, o botão "Ver cardápio do cliente" conferido no critério 19 e os testes que já existiam do cardápio:
+    `CheckoutEntrega.test.jsx`, "com cidade e bairro, a taxa é calculada..." e "bairro fora da área continua barrando...",
+    `SacolaModal.test.jsx`, "o pedido mínimo continua barrando...", e `CardapioPage.agendar.test.jsx`, "no selo e no aviso...".
+
 ## 8. Casos-limite
 - **Tela aberta na hora da publicação:** a versão antiga segue até recarregar, e o banco recusa a gravação como sempre recusou.
 - **Outro aparelho com a versão antiga liga a opção:** a versão nova ignora.
 - **Caixa promovido a gerente que tinha a exceção guardada:** aparece ligada no formulário, à vista de quem promove, como hoje.
 - **Marcar outro acesso com o cargo Caixa no formulário** recalcula a exceção a partir do cargo, e o "não" guardado do gerente sai.
   Já era assim com toda permissão.
+- **O gerente sem nenhuma tela ligada** também passa a entrar pelo Delivery, pelo mesmo motivo do caixa: a tela abre para o cargo dele.
+- **Plano ainda não lido** (na abertura ou sem internet): o app já trata todo módulo como incluído, e o Caixa que só cuida do delivery vai
+  para o Delivery. Se depois o plano disser que não tem, ele lê que está sem acesso.
 - **Matriz não lida:** os quadros continuam travados e o que está salvo continua guardado (rodada 297).
 - **Testes que usavam o Cadastro de Produtos do caixa como exemplo:** `montarMapaCargos`, a célula que grava a partir da matriz e o
   aviso de telas mudadas passaram a usar Relatórios ou Estoque, com a mesma conferência. A sonda R1 da rodada 300, que dá todas as
@@ -207,10 +254,12 @@ SELECT t.nome, 'uma pessoa', u.name || ' (' || u.role || ')'
  ORDER BY 1, 2, 3;
 ```
 
-   Conferida num banco descartável: achou o cargo e a pessoa ligados, e deixou de fora o gerente e os desligados.
+   Conferida num banco descartável: achou o cargo e a pessoa ligados, e deixou de fora o gerente e os desligados. Ela não separa quem só
+   cuida do delivery, e não precisa: desde o ajuste 2 essa pessoa entra pelo Delivery sem ninguém mexer no cadastro dela.
 2. Se achou alguém, a resposta do dono à pergunta da seção 4.
 3. Mesclar e publicar.
-4. Conferir com um login de Caixa: sem "Cadastro Produtos" no menu, e o Delivery abrindo em Pedidos.
+4. Conferir com um login de Caixa: sem "Cadastro Produtos" no menu, e o Delivery abrindo em Pedidos. Se a consulta achou um Caixa sem
+   outra tela, o login dele cai direto no Delivery.
 
 **Para voltar atrás**, desfazer o commit. O que estava ligado no banco continua lá, menos no cargo ou na pessoa que alguém salvou de
 novo nesse meio-tempo.
@@ -227,7 +276,8 @@ novo nesse meio-tempo.
   (`ArtigoDoManual.jsx`, fora do território). Para um Caixa com Relatórios lendo o manual do cardápio, não há mais o que liberar.
   Frase sugerida quando a permissão da tela não serve ao cargo: "A tela Cadastro Produtos é do gerente e do administrador."
 - **O manual do Delivery** (`delivery.js`, fora do território) diz que o "Fechamento" pede a permissão e "um desses três cargos".
-  Texto na seção 11.
+  Texto na seção 11. E "Definir a entrega e as taxas" fala de "Quem mais abrir a aba", e agora só a gerência a abre.
+- **A taxa de entrega à mão do Caixa** (seção 4): a lista das faixas fica com a gerência até o dono responder.
 - **As permissões da seção 5.** Financeiro é a pior: mostra ao caixa um financeiro vazio.
 - **Comentários de `acessoAoDelivery.js` e `PrivateRoute.jsx`** ainda usam como exemplo o caixa com a permissão de produtos.
 
@@ -248,12 +298,15 @@ Fechamento passa a ser do gerente e do administrador com a permissão de produto
 Gerente e do Administrador. As outras abas são do Gerente e do Administrador que têm a permissão de cadastro de produtos, e abrir e
 fechar o delivery também. O Caixa vê quanto do delivery já entrou em “Relatório”, aba “Vendas”, com os filtros “Delivery” e “Dinheiro”.
 Pede a permissão “Relatórios” ou a senha de um gerente." Se o dono escolher a opção B da seção 4, o “Fechamento” fica ao lado de
-“Pedidos”, do Caixa, do Gerente e do Administrador, e a frase do Relatório sai.
+“Pedidos”, do Caixa, do Gerente e do Administrador, e a frase do Relatório sai. Em "Definir a entrega e as taxas", a dica passa a: "Só o
+Gerente e o Administrador com a permissão de cadastro de produtos abrem a aba “Entrega e taxas”. O Caixa vê a taxa de um endereço em “Ver
+cardápio do cliente”: põe um item na sacola, toca em “Ir para a entrega” e preenche o bairro ou o CEP, sem confirmar o pedido."
 
 **Notas de atualização:** "Em Configurações, Usuários, o Cadastro de produtos aparece só para o Gerente e o Administrador, que são
 quem muda preço e cardápio. O Caixa e o Garçom que tinham essa opção ligada deixam de ver a tela, que não gravava nada para eles.
-O preço continua na Frente de Caixa e no celular. O Caixa que tinha a opção deixa de ver também o Fechamento do Delivery: quem confere o
-dinheiro que está com o entregador, antes de fechar o caixa, é a gerência." Com a opção B da seção 4 já no ar, a última frase sai.
+O preço continua na Frente de Caixa e no celular. O Caixa que só cuida do delivery entra direto na tela Delivery. O Caixa que tinha a
+opção deixa de ver também a lista das taxas e o Fechamento do Delivery: quem confere o dinheiro que está com o entregador, antes de fechar o
+caixa, é a gerência." Com a opção B da seção 4 já no ar, a última frase fica só com o que ainda não voltou.
 
 **Backlog e pendências:** fechar a TD081 e o item 4 de `.full-auto/PENDENCIAS-DO-MATHEUS.md`.
 
@@ -288,3 +341,30 @@ O revisor independente pediu um ponto obrigatório e três menores. Os quatro fo
 4. **Menor: dois arquivos fora da lista do território.** Certo. Avisado na seção 6, com a junção com as rodadas 316 e 317 conferida.
 
 **Resultado:** 18 de 18 critérios em sim. 50 testes novos, 3 deles deste ajuste. Lint sem erro, build limpo, sem migration.
+
+## 15. Ajuste 2 da revisão
+O revisor independente pediu um ponto obrigatório e um menor.
+
+1. **Obrigatório: o Caixa que só cuida do delivery abria o sistema lendo que não tinha acesso a nenhuma tela.** Certo, e reproduzido com o
+   app inteiro antes da correção, nos cinco endereços do critério 19: a frase na tela, e no computador o Delivery no menu ao lado. A tela inicial só
+   conhecia as telas que abrem por permissão, e o Delivery abre pelo cargo desde a rodada 291. Agora ele é o último destino, pela regra
+   única do delivery (seção 3). O defeito já existia para o Caixa sem a opção, e a correção vale para ele também.
+   - **O garçom continua sem acesso**, que é o certo: o banco não o deixa ler o delivery. O critério 4 separa os dois.
+   - **Ninguém mais muda de tela inicial.** A regra nova foi comparada com a de antes em 1.835.008 casos: sete cargos (os quatro, a
+     plataforma, um desconhecido e nenhum), as 2.048 combinações de permissões e as 128 de módulos do plano. Só mudou quem lia que estava sem
+     acesso e abre o Delivery, o caixa e o gerente. Nenhum foi mandado para uma tela que a rota recusa, então não há laço.
+   - Os seis testes que já existiam de `rotaInicialPermitida` passaram a entregar a pessoa no lugar do mapa de permissões, com as mesmas
+     conferências.
+2. **Menor: faltava a terceira perda, a consulta das taxas.** Certo quanto às taxas, e a seção 4 diz agora o que sobra e o que fica com a
+   gerência, também na opção A. **Discordo quanto ao horário e aos dias fechados, com prova:** a aba Entrega e taxas não mostrava nenhum
+   dos dois ao Caixa. Medido com a aba aberta por ele, como a seção 4 descreve.
+
+**Segurança.** A mudança escolhe para onde levar a pessoa, e não abre nada: a rota do Delivery já deixava esses cargos entrarem, com a mesma
+função, e o banco decide pelo cargo. Não toca em banco, credencial nem dado de outro estabelecimento.
+
+**Por que é intuitivo.** Quem só cuida do delivery entra e já está na tela do trabalho dele, em vez de ler que não tem acesso e pedir ao
+administrador uma opção que não existe.
+
+**Resultado:** 22 de 22 critérios em sim. 63 testes novos, 13 deles deste ajuste. Lint sem erro, build limpo, sem migration. Suíte
+inteira verde, 14.660 testes. Na primeira volta, `manuaisRotulosGuard.test.js` passou dos 5 segundos com a máquina ocupada; sozinho leva menos
+de 2, e na segunda volta tudo passou, sem mexer nele.
