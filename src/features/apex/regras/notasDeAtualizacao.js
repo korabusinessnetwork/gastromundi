@@ -40,6 +40,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "O produto novo cadastrado numa escolha do combo ou na janela de produto do Delivery, quando a internet cai na hora, é achado certo depois, mesmo que outro aparelho cadastre um igual ao mesmo tempo." },
       { tipo: "novo", texto: "Para receber estas correções, toque em Atualizar no aviso de versão nova, em cada computador e celular. Algumas delas passam a valer por inteiro quando o banco for atualizado: o combo sem opção e o estoque dos produtos do combo no delivery, o tipo da categoria, o histórico, o login delivery e o produto achado depois da queda da internet valem a partir de hoje; as do estoque (a nota fiscal e a planilha junto com o cancelamento, e a entrada por fora da tela) valem depois da atualização do estoque, num horário sem movimento." },
       { tipo: "interno", texto: "A entrada no estoque por fora da tela, sem a senha da gerência, deixou de ser possível. Pela tela de Estoque nada muda." },
+      { tipo: "interno", texto: "O banco recebeu quatro das cinco atualizações desta versão. A do estoque fica para um horário sem movimento." },
       { tipo: "interno", texto: "Saiu o aviso só dos pedidos agendados, que não aparecia mais desde que todos os cargos que começam o pedido recebem o aviso de pedido do delivery." },
     ],
   },

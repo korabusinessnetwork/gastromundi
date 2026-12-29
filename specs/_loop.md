@@ -1,3 +1,20 @@
+## Merge da integração das rodadas 330 a 336 e quatro migrations aplicadas em produção, 2026-12-29
+- A main de 28/12 (cópia de segurança diária do banco) entrou por merge (d46f8369), com conflito só nos registros: o
+  bloco das notas desta integração passou a ser de 29/12. Verificação com ela junta: lint sem erro, 867 arquivos e
+  14479 testes, build limpo; os cenários de banco não rodaram de novo porque o merge não trouxe migration. CI verde.
+  PR #351 mesclado com a autorização do dono, deploy 8918393139.
+- Só lendo, antes: vigia em 0; `combo_indisponivel`, `delivery_baixas_da_venda` e `operator_logs_autor_do_login`
+  iguais à última definição do repositório; a consulta do spec 331, seção 8, sem linha (nenhum combo de montar sai do
+  site); as duas contagens do spec 335, seção 7, sem linha; nenhuma transação longa aberta.
+- Aplicadas: a 20270511 antes do merge (00:38 UTC); a 20270513 logo depois (00:48) e, em seguida, a `manage-user`
+  (versão 20), a `provisionar-estabelecimento` (17) e a `cadastro-self-service` (16), as três sem a verificação de
+  login do gateway, como antes; a 20270510 e a 20270514 (00:49).
+- Depois: os corpos das quatro funções iguais aos dos arquivos, as duas novas sem execução para visitante nem usuário
+  logado, os dois gatilhos ligados, as seis regras RESTRICTIVE, a coluna `products.chave_do_cadastro` com a chave
+  única por loja, vigia em 0 sem divergência aberta e os quatro aceites registrados. O cardápio online abre nas duas
+  lojas, e as três funções respondem.
+- Fica com o dono: a 20270512 e a `importar-dados` fora do horário de movimento, depois o `npm run tipos:banco`.
+
 ## Integração das rodadas 330 a 336: os erros abertos do QA, 2026-12-27
 - Pedido do dono: "Pode aplicar as alterações e corrigir os erros encontrado". Os tipos do banco foram gerados de
   novo a partir de produção (5abcfa7b). Os erros abertos do QA (TD085 a TD096, a parte aberta da TD037 e o botão
