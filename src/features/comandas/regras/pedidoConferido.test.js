@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  avisoDoCardapioMudado, comoDoAparelho, conferirPedido, fraseDaMudanca, fraseNaLinha,
+  avisoDoCardapioMudado, comoDoAparelho, conferirPedido, dependeDasEscolhas, fraseDaMudanca, fraseNaLinha,
   itemTravado, resumoDasMudancas, semMarcasDaTela, textoDoQueSaiuDoPedido,
 } from "./pedidoConferido";
 
@@ -104,10 +104,53 @@ describe("conferirPedido, o pedido da mesa", () => {
   // Montado pela grade, o item novo não leva a marca do pedido: com só ele na comanda, o pedido
   // continuaria na lista e iria outra vez.
   it("sem outro item do pedido ficando, a escolha é refeita pelo próprio pedido, e não pela grade", () => {
-    const doGarcom = { id: 1, name: "Suco", price: 12, qty: 1 };
-    const [pizzaTravada, paoTravado] = conferirPedido([pizzaDaMesa, paoDaMesa, doGarcom], comAviso(21)).mudancas;
+    const [pizzaTravada, paoTravado] = conferirPedido([pizzaDaMesa, paoDaMesa], comAviso(21)).mudancas;
     expect(fraseNaLinha(pizzaTravada)).toMatch(/\. Avise a mesa\. Para trocar, tire do pedido e toque em Ver pedido na aba Comandas\.$/);
     expect(fraseNaLinha(paoTravado)).toBe("Pão não está mais à venda. Avise a mesa.");
+  });
+
+  // Ajuste 1 da revisão: com um item da pessoa no carrinho, o Ver pedido é barrado (rodada 320).
+  it("ficando um item da pessoa, o passo é completo: lançar ou limpar o carrinho antes do Ver pedido; o da pessoa que também trava não conta", () => {
+    const doGarcom = { id: 1, name: "Suco", price: 12, qty: 1 };
+    const frase = (...itens) => fraseNaLinha(conferirPedido([pizzaDaMesa, ...itens], comAviso(21)).mudancas[0]);
+    expect(frase(doGarcom)).toMatch(/\. Avise a mesa\. Para trocar, tire do pedido, lance ou limpe o carrinho, e depois toque em Ver pedido na aba Comandas\.$/);
+    expect(frase({ ...paoDaMesa, pedidoDaMesa: undefined })).toMatch(/Para trocar, tire do pedido e toque em Ver pedido/);
+  });
+
+  // Ajuste 1 da revisão: a grade não leva o que o cliente escreveu ("alergia a limão"), e o celular
+  // não tem onde escrever.
+  it("o item com observação do cliente é refeito pelo próprio pedido, mesmo com outro ficando", () => {
+    const comObs = { ...pizzaDaMesa, obs: ["alergia a limão"] };
+    const [m] = conferirPedido([comObs, sucoDaMesa], comAviso(21)).mudancas;
+    expect(fraseNaLinha(m)).toMatch(/\. Avise a mesa\. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas\.$/);
+  });
+
+  it("e também quando o item montado pela grade somaria na linha do mesmo produto que tem observação", () => {
+    const portuguesa = { escolhas: [{ produtoId: 22, nome: "Portuguesa", qtd: 1, preco: 0, grupoId: "novo", regra: "soma" }] };
+    const outraPizza = { ...pizzaDaMesa, combo: portuguesa, obs: ["bem assada"] };
+    const PORTUGUESA = { id: 22, name: "Portuguesa", price: 0, category: "Sabor", active: true };
+    const catalogo = { ...comAviso(21), products: [...comAviso(21).products, PORTUGUESA] };
+    const frase = (outra, cat = catalogo) => fraseNaLinha(conferirPedido([pizzaDaMesa, outra, sucoDaMesa], cat).mudancas[0]);
+    const PELO_PEDIDO = /Para trocar, limpe o carrinho e toque em Ver pedido/;
+    const PELA_GRADE = /Avise a mesa, e monte de novo com outra escolha\.$/;
+    expect(frase(outraPizza)).toMatch(PELO_PEDIDO);
+    // Sem observação nela, a soma é certa; a observação de outro produto não se mistura; e na linha
+    // travada nada soma.
+    expect(frase({ ...outraPizza, obs: undefined })).toMatch(PELA_GRADE);
+    expect(frase({ ...sucoDaMesa, obs: ["sem gelo"] })).toMatch(PELA_GRADE);
+    expect(frase(outraPizza, comAviso(21))).toMatch(PELA_GRADE);
+  });
+
+  // Ajuste 1 da revisão: o item da mesa só depende dos produtos, e eles já vieram.
+  it("com as escolhas da tela a caminho, só o item do pedido da mesa é conferido; o resto espera por elas", () => {
+    const aCaminho = { ...CATALOGO, combos: null, gruposPorProduto: null, escolhasACaminho: true };
+    const daTela = { id: 2, name: "Pão", price: 8, qty: 1 };
+    const itens = [daTela, paoDaMesa, { ...sucoDaMesa, price: 10 }, suco];
+    const r = conferirPedido(itens, aCaminho);
+    expect(r.mudancas.map((m) => [m.indice, m.situacao])).toEqual([[1, "fora"], [2, "mudou"]]);
+    expect(r.itens.map((i) => i.price)).toEqual([8, 8, 12, 10]);
+    expect(itens.map((i) => itemTravado(i, aCaminho))).toEqual([false, true, false, false]);
+    expect(itens.map(dependeDasEscolhas)).toEqual([true, false, false, true]);
   });
 
   it("a escolha do combo, que a grade do celular não tem, também é refeita pelo próprio pedido", () => {
@@ -168,5 +211,27 @@ describe("o que a tela diz", () => {
       "Pão saiu do pedido, e não sobrou nada nele. O pedido da mesa continua na aba Comandas: toque em Ver pedido para lançar de novo ou avisar a mesa.",
     );
     expect(textoDoQueSaiuDoPedido([mudancas[1]], { comanda: "Balcão", vazio: true })).toBe("Pão saiu do pedido da comanda Balcão, e não sobrou nada nele.");
+  });
+
+  // Ajuste 1 da revisão.
+  it("ao tirar do pedido da mesa, com um item da pessoa ficando, diz para lançar ou limpar o carrinho antes do Ver pedido", () => {
+    expect(textoDoQueSaiuDoPedido([mudancas[1]], { pedidoDaMesa: "depois" })).toBe(
+      "Pão saiu do pedido. O pedido da mesa continua na aba Comandas. Lance ou limpe o carrinho primeiro, e depois toque em Ver pedido para lançar de novo ou avisar a mesa.",
+    );
+  });
+
+  it("ao tirar a escolha que só o próprio pedido refaz, o aviso repete o caminho, porque a linha do item já saiu", () => {
+    const LIMPE = "Avise a mesa. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas.";
+    const pizzaComObs = { ...mudancas[2], mesa: "limpar" };
+    expect(textoDoQueSaiuDoPedido([pizzaComObs], { pedidoDaMesa: "ficou" })).toBe(`Pizza (Calabresa) saiu do pedido. ${LIMPE}`);
+    // O produto que saiu da venda não tem o que trocar.
+    expect(textoDoQueSaiuDoPedido([{ ...mudancas[1], mesa: "limpar" }], { pedidoDaMesa: "ficou" })).toBe("Pão saiu do pedido. Avise a mesa.");
+  });
+
+  it("diz a comanda que o lançamento parado deixou aberta sem itens, e o que fazer com ela", () => {
+    expect(textoDoQueSaiuDoPedido([mudancas[1]], { vazio: true, ficouAberta: "12" })).toBe(
+      "Pão saiu do pedido, e não sobrou nada nele. A Comanda 12 ficou aberta, sem itens: use no próximo pedido, ou peça ao caixa para cancelar.",
+    );
+    expect(textoDoQueSaiuDoPedido([mudancas[1]], { vazio: true, comanda: "Balcão", ficouAberta: "Balcão" })).toMatch(/ A comanda Balcão ficou aberta, sem itens:/);
   });
 });

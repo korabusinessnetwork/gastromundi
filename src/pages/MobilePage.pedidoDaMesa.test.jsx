@@ -456,8 +456,8 @@ describe("o garçom e o pedido que veio da mesa", () => {
       await clicar("Ver pedido, Mesa 5");
       await clicar("Pôr na comanda");
     };
-    const escolher = async (opcao) => {
-      const escolhas = within(screen.getByRole("dialog", { name: "Refri" }));
+    const escolher = async (opcao, qual = "Refri") => {
+      const escolhas = within(screen.getByRole("dialog", { name: qual }));
       await clicar(opcao, escolhas);
       await clicar("Adicionar ao pedido", escolhas);
     };
@@ -517,6 +517,114 @@ describe("o garçom e o pedido que veio da mesa", () => {
       await escolher("Fanta");
       await lancar();
       expect(novosNaComanda()).toEqual([["Refri", 8, "ped1"]]);
+    });
+
+    // Ajuste 1 da revisão: a grade e a folha de escolhas do celular não têm onde escrever a observação.
+    describe("a observação que o cliente escreveu", () => {
+      const LIMPE = "Avise a mesa. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas.";
+      const refri = (obs) => item({ produto_id: 2, nome: "Refri", qtd: 1, obs });
+      // A folha de escolhas diz a observação no título.
+      const COM_ALERGIA = "Refri, “sem gelo, alergia a limão”";
+      const COM_LIMAO = "Refri, “com limão”";
+      const comFanta = async (...itens) => {
+        await montar({ pedidos: [pedido({ itens })], grupos: [DUAS] });
+        setAppMock(app = { ...app, products: [...app.products, FANTA] });
+        await porNaComanda();
+      };
+      const trocarPeloPedido = async (...folhas) => {
+        await clicar("Limpar carrinho", carrinho());
+        await naAbaComandas();
+        await porNaComanda();
+        for (const qual of folhas) await escolher("Fanta", qual);
+        await lancar();
+      };
+      const comObservacao = () => atualizou.mock.calls.flatMap(([, p]) => p.items.slice(1)).map((i) => [i.name, i.combo?.escolhas[0].nome, i.qty, i.obs, i.pedidoDaMesa]);
+
+      it("com outro item do pedido ficando, a tela não manda montar pela grade: refeito pelo pedido, ele vai com a observação e a marca", async () => {
+        await comFanta(item({ qtd: 1, obs: null }), refri("sem gelo, alergia a limão"));
+        await escolher("Coca", COM_ALERGIA);
+        await acaba(9);
+        expect(carrinho().getByText((t) => /^Coca acabou\. /.test(t) && t.endsWith(LIMPE))).toBeInTheDocument();
+        // Tirado, a frase sai com a linha dele: o aviso a repete, sem o carrinho por cima.
+        await clicar("Tirar do pedido: Refri", carrinho());
+        expect(aviso(`Refri (Coca) saiu do pedido. ${LIMPE}`)).toBe(true);
+        expect(screen.queryByRole("dialog", { name: "Carrinho" })).not.toBeInTheDocument();
+        await clicar("Abrir carrinho do pedido");
+        await trocarPeloPedido(COM_ALERGIA);
+        expect(comObservacao()).toEqual([["Chope", undefined, 1, undefined, "ped1"], ["Refri", "Fanta", 1, ["sem gelo, alergia a limão"], "ped1"]]);
+        expect(faixa()).not.toBeInTheDocument();
+      });
+
+      it("a de outro item do mesmo produto não pega o que foi refeito: cada um vai na sua linha", async () => {
+        await comFanta(refri(null), refri("com limão"));
+        await escolher("Coca");
+        await escolher("Fanta", COM_LIMAO);
+        await acaba(9);
+        expect(carrinho().getByText((t) => /^Coca acabou\. /.test(t) && t.endsWith(LIMPE))).toBeInTheDocument();
+        await trocarPeloPedido("Refri", COM_LIMAO);
+        expect(comObservacao()).toEqual([["Refri", "Fanta", 1, undefined, "ped1"], ["Refri", "Fanta", 1, ["com limão"], "ped1"]]);
+      });
+
+      it("sem observação, montar pela grade continua valendo, e o resto do pedido leva a marca", async () => {
+        await comFanta(item({ qtd: 1, obs: "bem gelado" }), refri(null));
+        await escolher("Coca");
+        await acaba(9);
+        expect(carrinho().getByText(/^Coca acabou\. .*\. Avise a mesa, e monte de novo com outra escolha\.$/)).toBeInTheDocument();
+        await clicar("Tirar do pedido: Refri", carrinho());
+        expect(aviso("Refri (Coca) saiu do pedido. Avise a mesa.")).toBe(true);
+        await clicar("Fechar", carrinho());
+        await clicar(/^Refri/);
+        await escolher("Fanta");
+        await clicar("Abrir carrinho do pedido");
+        await lancar();
+        expect(comObservacao()).toEqual([["Chope", undefined, 1, ["bem gelado"], "ped1"], ["Refri", "Fanta", 1, undefined, undefined]]);
+      });
+    });
+
+    // Ajuste 1 da revisão: o que falta escolher ainda vai para a comanda, e o aviso dizia o contrário.
+    it("o único item pronto, com outro por escolher: o aviso não diz que acabou nem manda para a aba Comandas, e o resto vai", async () => {
+      await montar({ pedidos: [pedido({ itens: [item({ qtd: 1, obs: null }), REFRI_DA_MESA] })] });
+      await porNaComanda();
+      await clicar("Fechar", within(screen.getByRole("dialog", { name: "Refri" })));
+      await clicar("Abrir carrinho do pedido");
+      await acaba(1);
+      await clicar("Tirar do pedido: Chope", carrinho());
+      expect(aviso("Chope saiu do pedido. Avise a mesa.")).toBe(true);
+      expect(aviso("não sobrou nada")).toBe(false);
+      expect(aviso("Ver pedido")).toBe(false);
+      expect(screen.queryByRole("dialog", { name: "Carrinho" })).not.toBeInTheDocument();
+      expect(faixa()).toHaveTextContent("Vai para a Comanda 7. Falta escolher:1× Refri");
+      // A comanda continua sendo a do pedido, segura por este celular.
+      expect([...seguras]).toEqual(["O7"]);
+      await clicar("Escolher Refri");
+      await escolher("Coca");
+      await lancar();
+      expect(novosNaComanda()).toEqual([["Refri", 8, "ped1"]]);
+      expect(faixa()).not.toBeInTheDocument();
+    });
+
+    // Ajuste 1 da revisão: com um item da pessoa no carrinho, a tela recusa o Pôr na comanda.
+    it("com um item do garçom ficando, a linha e o aviso dizem para lançar ou limpar o carrinho antes do Ver pedido, e o caminho funciona", async () => {
+      await montar({ pedidos: [pedido({ itens: [REFRI_DA_MESA] })], grupos: [DUAS] });
+      setAppMock(app = { ...app, products: [...app.products, FANTA] });
+      await porNaComanda();
+      await escolher("Coca");
+      await clicar("Fechar", carrinho());
+      await clicar(/^Chope/);
+      await clicar("Abrir carrinho do pedido");
+      await acaba(9);
+      expect(carrinho().getByText(/^Coca acabou\. .*\. Avise a mesa\. Para trocar, tire do pedido, lance ou limpe o carrinho, e depois toque em Ver pedido na aba Comandas\.$/)).toBeInTheDocument();
+      await clicar("Tirar do pedido: Refri", carrinho());
+      expect(aviso("Refri (Coca) saiu do pedido. O pedido da mesa continua na aba Comandas. Lance ou limpe o carrinho primeiro, e depois toque em Ver pedido para lançar de novo ou avisar a mesa.")).toBe(true);
+      await clicar("Abrir carrinho do pedido");
+      await clicar(/^Lançar pedido/, carrinho());
+      await clicar("7", within(screen.getByRole("dialog", { name: "Lançar Pedido" })));
+      await clicar(/Adicionar à Comanda/);
+      await naAbaComandas();
+      await porNaComanda();
+      await escolher("Fanta");
+      await lancar();
+      expect(novosNaComanda()).toEqual([["Chope", 13, undefined], ["Refri", 8, "ped1"]]);
     });
 
     it("o que já vem no combo do pedido também trava, dizendo o que acabou", async () => {

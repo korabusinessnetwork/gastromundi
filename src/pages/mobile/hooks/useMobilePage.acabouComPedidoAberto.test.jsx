@@ -357,20 +357,36 @@ describe("sem catálogo confiável, nada trava com o pedido aberto", () => {
 describe("o item do pedido da mesa no carrinho", () => {
   const daMesa = (produto, n) => ({ ...produto, qty: 1, _key: `k${n}`, pedidoDaMesa: "ped1" });
 
-  // Ele lê as escolhas dele e entra mesmo com a grade ainda travada, à espera das da tela.
-  it("espera a conferência quando as escolhas da tela ainda estão a caminho, e o que acabou não passa na frente dela", async () => {
+  // Ele lê as escolhas dele e entra mesmo com a grade ainda travada, à espera das da tela. Ajuste 1 da
+  // revisão: é conferido só pelos produtos, que já vieram, e não espera por elas.
+  it("com as escolhas da tela ainda a caminho, é conferido e lançado: o que acabou trava, e o resto vai sem esperar", async () => {
+    carregarTodosGrupos.mockReturnValueOnce(new Promise(() => {}));
+    app();
+    const { result, mudar } = await abrirCelular("carregando");
+    act(() => result.current.setCartItems([daMesa(PAO, 1), daMesa(SUCO, 2)]));
+    mudar(cardapioCom({ id: 2, acabou: ACABOU }, { id: 1, price: 12 }));
+    expect(result.current.conferindoCarrinho).toBe(false);
+    expect(result.current.carrinhoTravado).toBe(true);
+    await lancarNa(result, "7");
+    expect(addPending).not.toHaveBeenCalled();
+    act(() => result.current.tirarForaDaVenda());
+    await act(async () => { await result.current.handleLancar(); });
+    expect(lancados().map((i) => [i.name, i.price, i.pedidoDaMesa])).toEqual([["Suco", 12, "ped1"]]);
+  });
+
+  it("com um item da pessoa junto, as escolhas a caminho ainda seguram o lançamento", async () => {
     let chegou;
     carregarTodosGrupos.mockReturnValueOnce(new Promise((r) => { chegou = () => r({ porProduto: {}, porCombo: {}, error: null }); }));
     app();
-    const { result, mudar } = await abrirCelular("carregando");
-    act(() => result.current.setCartItems([daMesa(PAO, 1)]));
-    mudar(cardapioCom({ id: 2, acabou: ACABOU }));
+    const { result } = await abrirCelular("carregando");
+    act(() => result.current.setCartItems([daMesa(SUCO, 1), { ...PAO, qty: 1, _key: "k2" }]));
     expect(result.current.conferindoCarrinho).toBe(true);
     await lancarNa(result, "7");
     expect(addPending).not.toHaveBeenCalled();
     await act(async () => { chegou(); });
     expect(result.current.conferindoCarrinho).toBe(false);
-    expect(result.current.carrinhoTravado).toBe(true);
+    await act(async () => { await result.current.handleLancar(); });
+    expect(lancados().map((i) => i.name)).toEqual(["Suco", "Pão"]);
   });
 
   it("tirado o último item do pedido, com um da pessoa ficando, o aviso diz onde o pedido está e fica tempo de ler", async () => {
@@ -387,7 +403,8 @@ describe("o item do pedido da mesa no carrinho", () => {
     expect(result.current.toast).toBe("Pão saiu do pedido. Avise a mesa.");
     expect(result.current.cartAberto).toBe(true);
     act(() => result.current.tirarForaDaVenda("k2"));
-    const NA_ABA = "Suco saiu do pedido. O pedido da mesa continua na aba Comandas: toque em Ver pedido para lançar de novo ou avisar a mesa.";
+    // O item da pessoa barra o Ver pedido: o passo dela vem antes (ajuste 1 da revisão).
+    const NA_ABA = "Suco saiu do pedido. O pedido da mesa continua na aba Comandas. Lance ou limpe o carrinho primeiro, e depois toque em Ver pedido para lançar de novo ou avisar a mesa.";
     expect(result.current.toast).toBe(NA_ABA);
     // As folhas ficam por cima do aviso.
     expect([result.current.cartAberto, result.current.showLancar]).toEqual([false, false]);
@@ -395,6 +412,135 @@ describe("o item do pedido da mesa no carrinho", () => {
     act(() => { vi.advanceTimersByTime(8_000); });
     expect(result.current.toast).toBe(NA_ABA);
   });
+});
+
+// Ajuste 1 da revisão: o aviso da cozinha que chega entre abrir a comanda e gravar os itens para o
+// lançamento, e a comanda fica aberta no salão, sem item nenhum.
+describe("a comanda que o lançamento parado deixou aberta", () => {
+  const ABERTA = "A Comanda 12 ficou aberta, sem itens: use no próximo pedido, ou peça ao caixa para cancelar.";
+  const comanda12 = (items = []) => ({ pending: [{ id: "o-12", comanda: "12", status: "open", items, total: 0 }] });
+  /** Lança, ou envia, e o Pão acaba com a comanda 12 sendo aberta. */
+  async function pararNoCaminho({ result, mudar }, enviar) {
+    let liberar;
+    addPending.mockImplementationOnce(() => new Promise((r) => { liberar = () => r({ error: null }); }));
+    act(() => { void enviar(result); });
+    await waitFor(() => expect(addPending).toHaveBeenCalledTimes(1));
+    mudar(cardapioCom({ id: 2, acabou: ACABOU }), comanda12());
+    await act(async () => { liberar(); });
+    await waitFor(() => expect(result.current.salvando).toBe(false));
+    expect(lancados()).toEqual([]);
+  }
+  const lancarA12 = async (celular, ...produtos) => {
+    por(celular.result, ...produtos);
+    act(() => celular.result.current.setLancComanda("12"));
+    await pararNoCaminho(celular, (r) => r.current.handleLancar());
+  };
+
+  it("tirado o único item, o aviso diz qual é e o que fazer, e fica tempo de ler, mesmo com o lançamento reaberto", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    app();
+    const celular = await abrirCelular();
+    const { result } = celular;
+    await lancarA12(celular, PAO);
+    act(() => result.current.abrirModalLancar());
+    act(() => result.current.tirarForaDaVenda());
+    const DITO = `Pão saiu do pedido, e não sobrou nada nele. ${ABERTA}`;
+    expect(result.current.toast).toBe(DITO);
+    act(() => { vi.advanceTimersByTime(8_000); });
+    expect(result.current.toast).toBe(DITO);
+  });
+
+  it("na espera também", async () => {
+    app();
+    const celular = await abrirCelular();
+    emEspera(celular.result, "12", PAO);
+    await pararNoCaminho(celular, (r) => r.current.enviarEsperas());
+    act(() => celular.result.current.tirarForaDaEspera("12"));
+    expect(celular.result.current.toast).toBe(`Pão saiu do pedido da Comanda 12, e não sobrou nada nele. ${ABERTA}`);
+  });
+
+  it.each([
+    ["ganhou itens de outro celular", { pending: [{ id: "o-12", comanda: "12", status: "open", items: [{ uid: "u", id: 1, name: "Suco", price: 10, qty: 1 }], total: 10 }] }],
+    ["já foi cancelada no caixa", { pending: [] }],
+  ])("não fala da comanda que %s", async (_qual, extra) => {
+    app();
+    const celular = await abrirCelular();
+    await lancarA12(celular, PAO);
+    celular.mudar(cardapioCom({ id: 2, acabou: ACABOU }), extra);
+    act(() => celular.result.current.tirarForaDaVenda());
+    expect(celular.result.current.toast).toBe("Pão saiu do pedido, e não sobrou nada nele.");
+  });
+
+  it("não fala da comanda que alguém já tinha aberto vazia: não foi este lançamento que a deixou assim", async () => {
+    let liberar;
+    updatePending.mockImplementationOnce(() => new Promise((r) => { liberar = () => r({ error: null }); }));
+    app(CARDAPIO, comanda12());
+    const { result, mudar } = await abrirCelular();
+    por(result, PAO);
+    act(() => { result.current.setLancComanda("12"); result.current.setLancMesa("5"); });
+    act(() => { void result.current.handleLancar(); });
+    // Parado na gravação da mesa, a única que vem antes dos itens numa comanda que já existe.
+    await waitFor(() => expect(updatePending).toHaveBeenCalledWith("o-12", { mesa: "5" }));
+    mudar(cardapioCom({ id: 2, acabou: ACABOU }), comanda12());
+    await act(async () => { liberar(); });
+    await waitFor(() => expect(result.current.salvando).toBe(false));
+    expect(result.current.lancErro).toBe(TIRE_PARA_LANCAR);
+    act(() => result.current.tirarForaDaVenda());
+    expect(result.current.toast).toBe("Pão saiu do pedido, e não sobrou nada nele.");
+  });
+
+  it("com outro item no pedido, nada é dito: o resto vai para ela, e ela deixa de ser assunto", async () => {
+    app();
+    const celular = await abrirCelular();
+    const { result, mudar } = celular;
+    await lancarA12(celular, PAO, SUCO);
+    act(() => result.current.tirarForaDaVenda());
+    expect(result.current.toast).toBe("Pão saiu do pedido.");
+    await act(async () => { await result.current.handleLancar(); });
+    expect(addPending).toHaveBeenCalledTimes(1);
+    expect(lancados().map((i) => i.name)).toEqual(["Suco"]);
+    // Os itens dela saíram depois, por outro caminho: não foi este lançamento que a deixou vazia.
+    mudar(CARDAPIO, comanda12());
+    por(result, SUCO);
+    mudar(cardapioCom({ id: 1, acabou: ACABOU }), comanda12());
+    act(() => result.current.tirarForaDaVenda());
+    expect(result.current.toast).toBe("Suco saiu do pedido, e não sobrou nada nele.");
+  });
+
+  it("a do pedido em espera não entra no aviso do carrinho: a espera ainda vai para ela", async () => {
+    app();
+    const celular = await abrirCelular();
+    const { result } = celular;
+    emEspera(result, "12", PAO, SUCO);
+    await pararNoCaminho(celular, (r) => r.current.enviarEsperas());
+    act(() => result.current.setCartItems([{ ...PAO, qty: 1, _key: "k9" }]));
+    act(() => result.current.tirarForaDaVenda());
+    expect(result.current.toast).toBe("Pão saiu do pedido, e não sobrou nada nele.");
+  });
+});
+
+// Ajuste 1 da revisão: as escolhas podem voltar a carregar com o envio no caminho (o garçom voltou ao
+// app depois de uma falha). Os produtos continuam sendo os do banco, de agora.
+it.each([
+  ["e nada acaba: o item vai com o preço que a pessoa viu", [{ id: 1, price: 12 }], ["Suco 12"]],
+  ["e o Suco acaba nesse meio: nada vai", [{ id: 1, price: 12, acabou: ACABOU }], []],
+])("as escolhas voltam a carregar com o lançamento no caminho %s", async (_qual, mudancas, vai) => {
+  let liberar;
+  addPending.mockImplementationOnce(() => new Promise((r) => { liberar = () => r({ error: null }); }));
+  carregarTodosGrupos.mockResolvedValueOnce({ porProduto: {}, porCombo: {}, error: { message: "caiu" } });
+  guardarCarrinho([{ id: 1, name: "Suco", price: 10, qty: 1 }]);
+  app(cardapioCom({ id: 1, price: 12 }));
+  const { result, mudar } = await abrirCelular("erro");
+  act(() => result.current.setLancComanda("7"));
+  act(() => { void result.current.handleLancar(); });
+  await waitFor(() => expect(addPending).toHaveBeenCalledTimes(1));
+  carregarTodosGrupos.mockReturnValueOnce(new Promise(() => {}));
+  act(() => result.current.tentarCarregarOpcoes());
+  mudar(cardapioCom(...mudancas));
+  expect(result.current.cargaOpcoes).toBe("carregando");
+  await act(async () => { liberar(); });
+  await waitFor(() => expect(result.current.salvando).toBe(false));
+  expect(lancados().map((i) => `${i.name} ${i.price}`)).toEqual(vai);
 });
 
 // Todo item da tela passa pela conferência: o que ela recusasse sem motivo travaria a venda comum.

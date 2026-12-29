@@ -143,6 +143,15 @@ describe("manual do celular, o cardápio que muda com o pedido no celular", () =
     expect(t).toContain("Se era o único, o pedido continua na aba “Comandas”");
   });
 
+  // Ajuste 1 da revisão da rodada 316: montado pelo cardápio, o item iria sem a observação do cliente,
+  // e com outro item no carrinho o "Ver pedido" é recusado.
+  it("no pedido da mesa, diz como trocar a escolha que acabou sem perder a observação, e o que fazer com outro item no carrinho", () => {
+    const t = texto("celular-comandas", "Quando a mesa manda um pedido pelo celular");
+    expect(t).toContain("Para trocar a escolha que acabou, como o sabor, faça o que a frase do item diz");
+    expect(t).toContain("Se o cliente escreveu uma observação, toque em “Limpar carrinho” e em “Ver pedido” de novo");
+    expect(t).toContain("Se você pôs outro item no carrinho, lance ou limpe o carrinho primeiro");
+  });
+
   it("nas esperas, diz que a linha aponta a comanda e que a espera travada fica enquanto as outras vão", () => {
     const t = texto("celular-pedidos-em-espera", "Enviar");
     expect(t).toContain("“Tirar do pedido”");

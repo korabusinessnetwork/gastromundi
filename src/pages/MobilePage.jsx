@@ -281,6 +281,10 @@ export default function MobilePage() {
   )}`;
 
   // ── Wiring das sheets de lançamento ───────────────────────────
+  // O item do pedido da mesa por escolher não está no carrinho, e ainda vai para a comanda: o
+  // aviso de tirar outro dele não pode dizer que não sobrou nada (ajuste 1 da rodada 316).
+  const faltaEscolher = tela.pedidoDaMesa.naMao?.porEscolher.length > 0;
+  const tirarDoPedido = (chave) => tirarForaDaVenda(chave, { faltaEscolher });
   const nomeLanc = lancComanda.trim();
   const existeLanc = mapa[nomeLanc];
   const textoConfirmarLancar =
@@ -454,7 +458,7 @@ export default function MobilePage() {
         textoConfirmar="Lançar pedido"
         aviso={avisoDoCarrinho}
         mudancas={mudancasDoCarrinho}
-        onTirar={tirarForaDaVenda}
+        onTirar={tirarDoPedido}
       />
 
       <LancarSheet
@@ -480,7 +484,7 @@ export default function MobilePage() {
         mostrarEspera={cartItems.length > 0}
         aviso={avisoDoCarrinho}
         mudancas={mudancasDoCarrinho}
-        onTirar={() => tirarForaDaVenda()}
+        onTirar={() => tirarDoPedido()}
         conferindo={conferindoCarrinho}
       />
 

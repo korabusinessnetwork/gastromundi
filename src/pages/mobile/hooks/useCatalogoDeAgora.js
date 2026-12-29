@@ -19,19 +19,23 @@ import { useMemo } from "react";
  *
  * `conferindo` é a espera curta de quando os produtos já vieram e as escolhas ainda
  * estão a caminho: dura uma leitura (com limite de tempo) e acaba em carga boa ou em
- * falha. Sem internet não há o que esperar.
+ * falha. Sem internet não há o que esperar. Nesse meio tempo o cardápio vem marcado
+ * (`escolhasACaminho`): já dá para conferir o item do pedido da mesa, que só depende dos
+ * produtos, e o resto do pedido espera (ajuste 1 da revisão da rodada 316).
  *
  * @param {{ products: object[], produtosDaCopia: boolean, combos: object[], gruposPorProduto: object, cargaOpcoes: string, carregandoOApp: boolean, redeOnline: boolean }} p
- * @returns {{ catalogo: { products: object[], combos: object[]|null, gruposPorProduto: object|null } | null, conferindo: boolean }}
+ * @returns {{ catalogo: { products: object[], combos: object[]|null, gruposPorProduto: object|null, escolhasACaminho?: true } | null, conferindo: boolean }}
  */
 export function useCatalogoDeAgora({ products, produtosDaCopia, combos, gruposPorProduto, cargaOpcoes, carregandoOApp, redeOnline }) {
   const doBanco = !carregandoOApp && !produtosDaCopia && products.length > 0;
   const conferindo = doBanco && cargaOpcoes === "carregando" && redeOnline !== false;
-  const confiavel = doBanco && !conferindo;
   const comEscolhas = cargaOpcoes === "ok";
   const catalogo = useMemo(() => {
-    if (!confiavel) return null;
-    return { products, combos: comEscolhas ? combos : null, gruposPorProduto: comEscolhas ? gruposPorProduto : null };
-  }, [confiavel, comEscolhas, products, combos, gruposPorProduto]);
+    if (!doBanco) return null;
+    return {
+      products, combos: comEscolhas ? combos : null, gruposPorProduto: comEscolhas ? gruposPorProduto : null,
+      ...(conferindo ? { escolhasACaminho: true } : {}),
+    };
+  }, [doBanco, conferindo, comEscolhas, products, combos, gruposPorProduto]);
   return { catalogo, conferindo };
 }
