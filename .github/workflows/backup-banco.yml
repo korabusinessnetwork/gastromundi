@@ -67,13 +67,19 @@ jobs:
             echo "::error::Falta o segredo SUPABASE_DB_URL (Settings, Environments, backup, Environment secrets)."
             falta=1
           fi
-          case "$BACKUP_CHAVE_PUBLICA" in
-            age1*) ;;
-            *)
-              echo "::error::Falta a variável BACKUP_CHAVE_PUBLICA com a chave pública do age, que começa com age1 (Settings, Secrets and variables, Actions, Variables)."
-              falta=1
-              ;;
-          esac
+          # O valor da chave não vai para o log: o aviso só diz o que falta e onde.
+          if [ -z "$BACKUP_CHAVE_PUBLICA" ]; then
+            echo "::error::Falta a variável BACKUP_CHAVE_PUBLICA (Settings, Environments, backup, Environment variables). É variável, não segredo: cadastrada em Environment secrets, ela chega vazia aqui."
+            falta=1
+          else
+            case "$BACKUP_CHAVE_PUBLICA" in
+              age1*) ;;
+              *)
+                echo "::error::A variável BACKUP_CHAVE_PUBLICA não começa com age1. Cole só a chave pública, sem o texto 'Public key:' na frente e sem espaço antes."
+                falta=1
+                ;;
+            esac
+          fi
           exit $falta
 
       # Para o complemento.sql. A credencial do GitHub não fica na máquina.
