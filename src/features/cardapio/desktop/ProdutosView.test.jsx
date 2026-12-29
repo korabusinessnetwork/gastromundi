@@ -466,3 +466,52 @@ describe("ProdutosView, produto que a cozinha avisou que acabou", () => {
     expect(screen.queryByText(/avisou/)).not.toBeInTheDocument();
   });
 });
+
+// Rodada 330 (TD096): o preço do cadastro era o campo de número do navegador, que
+// com a interface em inglês descartava a vírgula ("8,50" virava 850).
+describe("ProdutosView, preço digitado com vírgula (rodada 330)", () => {
+  async function editarPreco(user, texto) {
+    mockSupabase.current.setTableResult("grupos_escolha", { data: [], error: null });
+    setAppMock({ products: [{ ...PRODUTO, unidade_estoque: "un" }], updateProduct });
+    render(<ProdutosView />);
+    await user.click(screen.getByRole("button", { name: "Editar" }));
+    await screen.findByRole("button", { name: /salvar alterações/i });
+    const campo = document.querySelector(".produtos-view__preco-input");
+    await user.clear(campo);
+    await user.type(campo, texto);
+    return campo;
+  }
+
+  it("\"8,50\" grava o produto a R$ 8,50", async () => {
+    const user = userEvent.setup();
+    await editarPreco(user, "8,50");
+    await user.click(await screen.findByRole("button", { name: /salvar alterações/i }));
+    await waitFor(() => expect(updateProduct).toHaveBeenCalled());
+    expect(updateProduct.mock.calls[0][1]).toMatchObject({ price: 8.5 });
+  });
+
+  it("preço que não é valor não grava e diz por quê junto do campo", async () => {
+    const user = userEvent.setup();
+    await editarPreco(user, "8,5o");
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números, com vírgula nos centavos. Exemplo: 8,50");
+    await user.click(await screen.findByRole("button", { name: /salvar alterações/i }));
+    expect(updateProduct).not.toHaveBeenCalled();
+  });
+
+  it("a opção de escolha com acréscimo que não é valor não deixa salvar o produto", async () => {
+    const user = userEvent.setup();
+    mockSupabase.current.setTableResult("grupos_escolha", {
+      data: [{ id: "g1", nome: "Extras", minimo: 0, maximo: 0, origem: "lista", categoria: null, regra_preco: "soma", ordem: 0,
+        grupo_escolha_itens: [{ id: "i1", produto_id: 1, preco_customizado: 2, ativo: true, ordem: 0 }] }],
+      error: null,
+    });
+    render(<ProdutosView />);
+    await user.click(screen.getByRole("button", { name: "Editar" }));
+    const acrescimo = await screen.findByLabelText("Acréscimo de X-Burguer");
+    await user.clear(acrescimo);
+    await user.type(acrescimo, "2,5o");
+    await user.click(await screen.findByRole("button", { name: /salvar alterações/i }));
+    expect(updateProduct).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Confira o valor das opções de escolha/)).toBeInTheDocument();
+  });
+});

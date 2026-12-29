@@ -13,6 +13,7 @@ import { arredondarQtd } from "@/utils/conversaoUnidades";
 // aberto), então a chave de renderização não pode ser a posição na lista.
 import { novoUid } from "@/lib/uidLista";
 import { novoItemManual } from "@/features/estoque/regras/notaManual";
+import { valorGuardado } from "@/lib/dinheiroDigitado";
 import { useEstadoImportacaoXml } from "./useEstadoImportacaoXml";
 import { useEstadoNotaManual } from "./useEstadoNotaManual";
 
@@ -118,8 +119,17 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
     if (!manualForm.numero.trim()) { setManualErro("Informe o número da nota."); return; }
     const itensValidos = manualItens.filter(i => i.descricaoXml.trim() && Number(i.quantidade) > 0);
     if (itensValidos.length === 0) { setManualErro("Adicione ao menos um item com descrição e quantidade."); return; }
+    // O preço unitário é o campo de dinheiro (ajuste 1 da revisão da rodada
+    // 330): chega número, vazio ou NaN. O que não é valor não continua, e a frase
+    // do porquê está junto do campo. Antes, o texto era lido trocando só a
+    // primeira vírgula: "1.234,56" virava R$ 1,23 e "abc", R$ 0.
+    if (manualItens.some(i => Number.isNaN(valorGuardado(i.precoUnitario)))) {
+      setManualErro("Confira o preço de um dos itens: o aviso está junto do campo.");
+      return;
+    }
     setManualErro("");
-    const valorTotal = itensValidos.reduce((s, i) => s + (Number(i.quantidade) || 0) * (parseFloat(String(i.precoUnitario).replace(",", ".")) || 0), 0);
+    const precoDe = (i) => valorGuardado(i.precoUnitario) ?? 0;
+    const valorTotal = itensValidos.reduce((s, i) => s + (Number(i.quantidade) || 0) * precoDe(i), 0);
     setParsed({
       cabecalho: {
         chaveAcesso: null,
@@ -136,8 +146,8 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
         codigoXml: null,
         unidadeXml: it.unidadeXml.trim() || "UN",
         quantidade: Number(it.quantidade) || 0,
-        precoUnitario: parseFloat(String(it.precoUnitario).replace(",", ".")) || 0,
-        precoTotal: (Number(it.quantidade) || 0) * (parseFloat(String(it.precoUnitario).replace(",", ".")) || 0),
+        precoUnitario: precoDe(it),
+        precoTotal: (Number(it.quantidade) || 0) * precoDe(it),
       })),
     });
     setFromManual(true);
@@ -149,8 +159,8 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
       codigoXml: null,
       unidadeXml: it.unidadeXml.trim() || "UN",
       quantidade: Number(it.quantidade) || 0,
-      precoUnitario: parseFloat(String(it.precoUnitario).replace(",", ".")) || 0,
-      precoTotal: (Number(it.quantidade) || 0) * (parseFloat(String(it.precoUnitario).replace(",", ".")) || 0),
+      precoUnitario: precoDe(it),
+      precoTotal: (Number(it.quantidade) || 0) * precoDe(it),
       produto: null, fator: 1, fatorAuto: false,
       qtdEstoque: arredondarQtd(it.quantidade),
     })));

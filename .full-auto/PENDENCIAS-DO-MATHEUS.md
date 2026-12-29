@@ -3,6 +3,27 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AM. Os erros abertos do QA (rodadas 330 a 336, integração de 27/12, publicada em 2026-12-29)
+
+1. **[feito em 2026-12-29, com a sua autorização: PR #351, deploy e migrations conferidas]** A `20270511` antes do
+   merge; o merge e o deploy; a `20270513` e as funções `manage-user` (versão 20), `provisionar-estabelecimento` (17)
+   e `cadastro-self-service` (16); a `20270510` e a `20270514`. Conferido só lendo, antes: vigia em 0, as funções que
+   elas trocam iguais às do repositório, nenhum combo de montar para sair do site, nenhum login delivery nem espelho
+   do delivery com outro autor. Depois: corpos iguais aos do repositório, gatilhos ligados, vigia em 0, os quatro
+   aceites registrados e o cardápio online abrindo nas duas lojas.
+2. **Pedir para tocar em Atualizar** no aviso de versão nova, nos caixas, nos computadores do delivery e nos celulares.
+3. **Fora do horário de movimento, com o seu ok:** a `20270512_estoque_chave_por_loja_e_importacoes_em_ordem` e, na
+   mesma janela, a função `importar-dados`. Uma baixa que começar durante a migration se perde e vira o alerta
+   "Estoque não descontado". A ordem e as conferências estão no spec `estoque-chave-por-loja-e-importacoes-em-ordem.md`,
+   seção 7, e a volta em `supabase/ops/VOLTAR_20270512_estoque_chave_por_loja.sql`.
+4. **Depois da 20270512:** gerar de novo os tipos do banco (`npm run tipos:banco`).
+5. **Decisões:**
+   - TD107: o combo com algo fixo e a escolha obrigatória vazia, ou com duas obrigatórias e uma sem opção, sai do site?
+   - TD104: os campos de quantidade com casas (km, kg) ganham o mesmo tratamento da vírgula?
+   - Spec 332: o gerente pode ver o nome e o cargo da equipe no histórico antigo?
+   - TD110: o Sair do celular com pedido na fila pergunta antes? A volta do navegador e o aviso do Jarvas esperam o
+     lançamento?
+
 ## AL. Contato do cliente só a gerência apaga, e cliente excluído sem venda nova (rodada 313, decisão 067, 2026-12-26)
 
 1. **[feito em 2026-12-26, com a sua autorização: PR #350, deploy e migration conferida só lendo]** **Publicar o app primeiro e aplicar a `20270426_cliente_com_fiado_protegido` logo depois.** Sem a migration, o app

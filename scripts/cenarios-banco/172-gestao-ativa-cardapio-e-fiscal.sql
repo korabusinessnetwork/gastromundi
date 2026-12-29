@@ -384,9 +384,9 @@ SELECT teste.nenhum170(array_agg(a.alvo || ' (' || a.quem || '): ' || a.resultad
   '2. vender, baixar e dar entrada no estoque, avisar que acabou e comprar pelo site dão o mesmo resultado de antes para todo mundo')
   FROM teste.efeitos170 a JOIN teste.efeitos170 d USING (alvo, operacao, quem) WHERE a.versao = 'antes' AND d.versao = 'depois' AND operacao = 'venda';
 SELECT teste.nenhum170(array_agg(alvo || ' (' || quem || ') ' || resultado) FILTER (WHERE efeito = 'recusado'),
-  '2. e o caixa em dia vende, baixa, dá entrada e avisa; o garçom em dia avisa; o visitante compra')
+  '2. e o caixa em dia vende, baixa e avisa (a entrada sem senha é do gerente e do administrador desde a 20270512); o garçom em dia avisa; o visitante compra')
   FROM teste.efeitos170 WHERE versao = 'depois' AND operacao = 'venda'
-   AND ((quem = 'caixa em dia' AND alvo <> 'importar_nota_fiscal') OR (quem = 'garçom em dia' AND alvo LIKE '%marcar_produto_acabou') OR (quem = 'visitante' AND alvo = 'criar_pedido_delivery'));
+   AND ((quem = 'caixa em dia' AND alvo NOT IN ('importar_nota_fiscal', 'entrada_estoque')) OR (quem = 'garçom em dia' AND alvo LIKE '%marcar_produto_acabou') OR (quem = 'visitante' AND alvo = 'criar_pedido_delivery'));
 ROLLBACK;
 
 -- 3. Pelo catálogo do banco.

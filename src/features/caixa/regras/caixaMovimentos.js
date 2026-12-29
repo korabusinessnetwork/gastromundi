@@ -192,6 +192,9 @@ export function validarMovimento({ tipo, valor, motivo, disponivel } = {}) {
   if (tipo !== "sangria" && tipo !== "suprimento") {
     return { ok: false, erro: "Escolha se é uma retirada ou um reforço de troco." };
   }
+  // O campo de dinheiro entrega NaN quando o texto não dá para entender (rodada
+  // 330); a frase do porquê está junto do campo, e aqui só se aponta para ele.
+  if (typeof valor === "number" && Number.isNaN(valor)) return { ok: false, erro: "Confira o valor digitado." };
   const v = lerValor(valor);
   if (v == null) return { ok: false, erro: "Digite quanto está saindo ou entrando." };
   if (v <= 0) return { ok: false, erro: "O valor precisa ser maior que zero." };

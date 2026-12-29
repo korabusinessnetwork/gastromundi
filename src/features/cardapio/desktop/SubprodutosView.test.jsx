@@ -222,6 +222,32 @@ describe("SubprodutosView, salvar", () => {
     await user.click(screen.getByRole("button", { name: /criar subproduto/i }));
   }
 
+  // Rodada 330 (TD096): o preço agora é o campo de dinheiro, com vírgula.
+  it("\"7,50\" no preço grava R$ 7,50", async () => {
+    mockSupabase.current.setRpcResult("salvar_subproduto", { data: "sp-1", error: null });
+    const user = userEvent.setup();
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Batata média");
+    await user.click(screen.getByRole("button", { name: /novo subproduto/i }));
+    await user.type(screen.getByPlaceholderText(/ex: fritas p/i), "Fritas P");
+    await user.type(screen.getByPlaceholderText("0,00"), "7,50");
+    await user.click(screen.getByRole("button", { name: /criar subproduto/i }));
+    await waitFor(() => expect(mockSupabase.current.calls.filter((c) => c.rpc === "salvar_subproduto")).toHaveLength(1));
+    expect(mockSupabase.current.calls.find((c) => c.rpc === "salvar_subproduto").args[0]).toMatchObject({ p_preco: 7.5 });
+  });
+
+  it("preço que não é valor não grava e diz por quê junto do campo", async () => {
+    const user = userEvent.setup();
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Batata média");
+    await user.click(screen.getByRole("button", { name: /novo subproduto/i }));
+    await user.type(screen.getByPlaceholderText(/ex: fritas p/i), "Fritas P");
+    await user.type(screen.getByPlaceholderText("0,00"), "7,5o");
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números, com vírgula nos centavos. Exemplo: 8,50");
+    await user.click(screen.getByRole("button", { name: /criar subproduto/i }));
+    expect(mockSupabase.current.calls.filter((c) => c.rpc === "salvar_subproduto")).toHaveLength(0);
+  });
+
   it("criar faz uma chamada só, à RPC, e fecha o modal", async () => {
     mockSupabase.current.setRpcResult("salvar_subproduto", { data: "sp-1", error: null });
     const user = userEvent.setup();

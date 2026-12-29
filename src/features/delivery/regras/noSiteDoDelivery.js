@@ -11,8 +11,8 @@
 // regras dizem POR QUE um item está fora, com as mesmas condições do banco:
 //   • produto: cardapio_publico (20270307), p.active, NOT produto_acabou,
 //     pd.disponivel, NOT categoria_interna, price > 0;
-//   • combo: combo_indisponivel (20270307), combo_acabou (20270302) e
-//     preco_total > 0.
+//   • combo: combo_indisponivel (20270307, e 20270510 com o combo de montar
+//     sem opção), combo_acabou (20270302) e preco_total > 0.
 // Quando a vitrine não pôde ser lida, o motivo calculado aqui decide.
 //
 // Ajuste da rodada 291:
@@ -27,6 +27,7 @@
 // Puras: testadas em noSiteDoDelivery.test.js.
 // ──────────────────────────────────────────────────────────────────
 import { ehCategoriaFixa } from "@/features/cardapio/regras/categoriasProduto";
+import { categoriasQueSumiram, grupoGaranteEscolha, motivoDoComboDeMontar } from "@/features/cardapio/regras/composicaoDoCombo";
 
 const MOTIVO_GENERICO = "Fora do site agora. Confira o cadastro e o que acabou na cozinha.";
 const SEM_PRECO = "Sem preço no cadastro, não aparece no site.";
@@ -38,6 +39,28 @@ const SEM_PRECO = "Sem preço no cadastro, não aparece no site.";
  */
 export const MOTIVO_SEM_CONFIGURACAO =
   "Fora do site: o cardápio online ainda não está no ar.";
+
+// Onde o combo se edita: o menu diz "Cadastro Produtos", e Combos é uma aba
+// dele (useSidebar e useProdutos). Ajuste da revisão da rodada 331 (A-2): as
+// frases mandavam para um "Cadastro de Combos" que não existe no menu.
+const NO_CADASTRO = "em Cadastro Produtos, aba Combos";
+
+/**
+ * O combo de montar que nem no cadastro garante alguma coisa ao cliente: o
+ * vazio gravado antes da 20270413, o só com escolhas opcionais, o com a escolha
+ * obrigatória sem opção (rodada 331, TD087).
+ */
+export const MOTIVO_COMBO_VAZIO =
+  `Fora do site: o combo não tem produto nem escolha obrigatória com opções. Complete este combo ${NO_CADASTRO}.`;
+
+const OPCOES_NA_FRASE = 3;
+
+/** "A e B", "A, B e C", "A, B, C e mais 2". */
+function juntarNomes(nomes) {
+  if (nomes.length > OPCOES_NA_FRASE) return `${nomes.slice(0, OPCOES_NA_FRASE).join(", ")} e mais ${nomes.length - OPCOES_NA_FRASE}`;
+  if (nomes.length === 1) return nomes[0];
+  return `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}`;
+}
 
 /**
  * Os ids que a vitrine mostra, a partir da resposta de cardapio_publico.
@@ -77,12 +100,142 @@ export function motivoProdutoForaDoSite(item) {
   return null;
 }
 
+// A opção que a vitrine oferece numa escolha (montar_grupo_escolha_delivery,
+// 20270302): o produto existe, está ligado no PDV, não acabou na cozinha e não
+// tem a linha do delivery desligada (sem linha, serve).
+function produtoServeDeOpcao(p, linhasPorProduto) {
+  if (!p || p.active === false || p.acabou) return false;
+  const linha = linhasPorProduto?.get(String(p.id));
+  return !(linha && !linha.disponivel);
+}
+
+// A escolha tem alguma opção à venda no site agora. Na lista, a opção ligada
+// na escolha; na categoria, um produto dela que não é de uso interno.
+function escolhaTemOpcaoNoSite(grupo, produtosPorId, linhasPorProduto) {
+  if (grupo?.origem === "categoria") {
+    for (const p of produtosPorId?.values?.() ?? []) {
+      if (p?.category === grupo.categoria && !ehCategoriaFixa(p.category) && produtoServeDeOpcao(p, linhasPorProduto)) return true;
+    }
+    return false;
+  }
+  const opcoes = Array.isArray(grupo?.grupo_escolha_itens) ? grupo.grupo_escolha_itens : [];
+  return opcoes.some((op) => op?.ativo !== false && produtoServeDeOpcao(produtosPorId?.get(String(op?.produto_id)), linhasPorProduto));
+}
+
+// A categoria existe para o site: a de uso interno (Insumo, Produção) existe
+// sempre, mesmo sem produto; as outras, com algum produto nela. A renomeada,
+// ou a que nunca foi do cardápio, não existe. A de uso interno existe, mas não
+// vai para o site: tem frase própria (integração das rodadas 330 a 336).
+function categoriaExisteNoSite(categoria, produtosPorId) {
+  if (ehCategoriaFixa(categoria)) return true;
+  for (const p of produtosPorId?.values?.() ?? []) {
+    if (p?.category === categoria) return true;
+  }
+  return false;
+}
+
+// Por que a opção não está à venda no site, na ordem em que a vitrine confere
+// (montar_grupo_escolha_delivery): a opção desligada na escolha, o produto
+// desabilitado no PDV, o que acabou na cozinha e o que está com a chave do
+// delivery desligada. null quando ela serviria.
+function porQueAOpcaoNaoServe(p, desligadaNoCombo, linhasPorProduto) {
+  if (desligadaNoCombo) return "desligada";
+  if (p.active === false) return "desabilitado";
+  if (p.acabou) return "acabou";
+  const linha = linhasPorProduto?.get(String(p.id));
+  if (linha && !linha.disponivel) return "pausado";
+  return null;
+}
+
+// As opções que as escolhas oferecem pelo cadastro, cada produto uma vez, com
+// o porquê de não estarem à venda: na lista, as opções que ainda existem no
+// catálogo (a desligada também, para religar); na categoria, os produtos dela.
+function opcoesForaDeVenda(obrigatorias, produtosPorId, linhasPorProduto) {
+  const vistos = new Set();
+  const porMotivo = { desligada: [], desabilitado: [], acabou: [], pausado: [] };
+  const anotar = (p, desligada) => {
+    if (!p || vistos.has(String(p.id))) return;
+    vistos.add(String(p.id));
+    const motivo = porQueAOpcaoNaoServe(p, desligada, linhasPorProduto);
+    if (motivo && p.name) porMotivo[motivo].push(p.name);
+  };
+  for (const g of obrigatorias) {
+    if (g.origem === "categoria") {
+      for (const p of produtosPorId?.values?.() ?? []) {
+        if (p?.category === g.categoria && !ehCategoriaFixa(p.category)) anotar(p, false);
+      }
+    } else {
+      for (const op of g.itens) anotar(produtosPorId?.get(String(op?.produto_id)), op?.ativo === false);
+    }
+  }
+  return porMotivo;
+}
+
+// A ação certa para cada motivo, no singular e no plural.
+const O_QUE_FAZER = {
+  desligada: (nomes, varios) => (varios
+    ? `As opções ${nomes} estão desligadas no combo: religue uma delas ${NO_CADASTRO}.`
+    : `A opção ${nomes} está desligada no combo: religue ${NO_CADASTRO}.`),
+  desabilitado: (nomes, varios) => (varios
+    ? `${nomes} estão desabilitados no PDV: habilite um deles de novo em Cadastro Produtos.`
+    : `${nomes} está desabilitado no PDV: habilite de novo em Cadastro Produtos.`),
+  acabou: (nomes, varios) => (varios
+    ? `${nomes} acabaram na cozinha: voltam quando alguém tocar em Voltou.`
+    : `${nomes} acabou na cozinha: volta quando alguém tocar em Voltou.`),
+  pausado: (nomes, varios) => (varios
+    ? `${nomes} estão fora do cardápio online: ligue a chave de um deles de volta nesta aba.`
+    : `${nomes} está fora do cardápio online: ligue a chave dele de volta nesta aba.`),
+};
+
+/**
+ * Por que o combo de montar, que o cadastro garante, está sem opção no site
+ * agora, e o que fazer (ajuste da revisão da rodada 331, A-2 e o menor da
+ * categoria; integração das rodadas 330 a 336). `obrigatorias`: as escolhas
+ * que garantem pelo cadastro, nenhuma com opção à venda agora.
+ * 1. A categoria que não existe mais no cardápio (renomeada, por exemplo) não
+ *    volta sozinha: diz isso primeiro, e que é escolher a categoria de novo
+ *    (vem de `motivoDoComboDeMontar`, como no PDV e no pedido da mesa).
+ * 2. A categoria de uso interno existe, mas não vai para o site: é escolher
+ *    outra.
+ * 3. Com as opções à mão, cita até três por motivo e diz a ação de cada um: a
+ *    desligada no combo é religar no combo; a desabilitada no PDV, habilitar;
+ *    a que acabou na cozinha volta com o Voltou; a da chave desligada no
+ *    delivery, ligar a chave nesta aba.
+ * 4. Sem nenhuma opção no catálogo, todas saíram do cadastro.
+ */
+function motivoComboSemOpcaoAgora(obrigatorias, sumidas, produtosPorId, linhasPorProduto) {
+  if (sumidas.length === 1) {
+    return `Fora do site: a categoria ${sumidas[0]}, da escolha obrigatória, não existe mais no cardápio. Escolha a categoria de novo no combo, ${NO_CADASTRO}.`;
+  }
+  if (sumidas.length > 1) {
+    return `Fora do site: as categorias ${juntarNomes(sumidas)}, das escolhas obrigatórias, não existem mais no cardápio. Escolha as categorias de novo no combo, ${NO_CADASTRO}.`;
+  }
+  const internas = [...new Set(obrigatorias
+    .filter((g) => g.origem === "categoria" && ehCategoriaFixa(g.categoria))
+    .map((g) => g.categoria))];
+  if (internas.length === 1) {
+    return `Fora do site: a categoria ${internas[0]}, da escolha obrigatória, é de uso interno e não aparece no site. Escolha outra categoria no combo, ${NO_CADASTRO}.`;
+  }
+  if (internas.length > 1) {
+    return `Fora do site: as categorias ${juntarNomes(internas)}, das escolhas obrigatórias, são de uso interno e não aparecem no site. Escolha outras categorias no combo, ${NO_CADASTRO}.`;
+  }
+  const porMotivo = opcoesForaDeVenda(obrigatorias, produtosPorId, linhasPorProduto);
+  const frases = Object.entries(O_QUE_FAZER)
+    .filter(([motivo]) => porMotivo[motivo].length > 0)
+    .map(([motivo, frase]) => frase(juntarNomes(porMotivo[motivo]), porMotivo[motivo].length > 1));
+  if (frases.length === 0) {
+    return `Fora do site: as opções das escolhas obrigatórias saíram do cadastro. Escolha outras opções no combo, ${NO_CADASTRO}.`;
+  }
+  return `Fora do site: nenhuma opção das escolhas obrigatórias está à venda agora. ${frases.join(" ")}`;
+}
+
 /**
  * Por que o combo não está no site, fora a chave dele. null quando, pela
  * composição, ele está no ar.
  *
  * @param {object} combo - linha de combos com item_principal_id,
- *   combo_produtos(produto_id) e combo_subprodutos(subproduto_id, subprodutos(id, nome, ativo))
+ *   combo_produtos(produto_id), combo_subprodutos(subproduto_id, subprodutos(id, nome, ativo))
+ *   e grupos_escolha(minimo, origem, categoria, grupo_escolha_itens(produto_id, ativo))
  * @param {Map<string, object>} produtosPorId - catálogo do PDV, pelo id em texto
  * @param {Map<string, {disponivel?: boolean}>} linhasPorProduto - produto_delivery, pelo produto_id em texto
  * @returns {string|null}
@@ -112,6 +265,20 @@ export function motivoComboForaDoSite(combo, produtosPorId, linhasPorProduto) {
     const s = cs?.subprodutos;
     if (!s) return "Fora do site: um subproduto do combo foi excluído.";
     if (s.ativo === false) return `Fora do site: ${s.nome || "um subproduto do combo"} está desativado.`;
+  }
+
+  // O combo de montar sem opção (rodada 331): a regra de composicaoDoCombo,
+  // primeiro pelo cadastro, depois pelo que está à venda agora. Sem as
+  // escolhas na leitura, não há como saber, e nada é dito. As opções vão no
+  // formato do app (`itens`), que a regra do salvar lê.
+  if (!Array.isArray(combo.grupos_escolha)) return null;
+  const grupos = combo.grupos_escolha.map((g) => ({ ...g, itens: Array.isArray(g?.grupo_escolha_itens) ? g.grupo_escolha_itens : [] }));
+  const categoriaExiste = (categoria) => categoriaExisteNoSite(categoria, produtosPorId);
+  const motivo = motivoDoComboDeMontar(combo, grupos, (g) => escolhaTemOpcaoNoSite(g, produtosPorId, linhasPorProduto), categoriaExiste);
+  if (motivo === "cadastro") return MOTIVO_COMBO_VAZIO;
+  if (motivo === "categoria" || motivo === "agora") {
+    const sumidas = motivo === "categoria" ? categoriasQueSumiram(grupos, categoriaExiste) : [];
+    return motivoComboSemOpcaoAgora(grupos.filter(grupoGaranteEscolha), sumidas, produtosPorId, linhasPorProduto);
   }
   return null;
 }

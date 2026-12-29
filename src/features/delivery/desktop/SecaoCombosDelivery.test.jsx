@@ -96,6 +96,47 @@ describe("SecaoCombosDelivery, o combo no painel do delivery", () => {
     expect(chaveDoSite("Combo Lanche")).toHaveAttribute("aria-checked", "true");
   });
 
+  // Rodada 331 (TD087): o combo de montar cujas opções foram pausadas sai da
+  // vitrine; o card dizia o aviso geral, sem o porquê.
+  it("combo de montar com as opções pausadas no site diz que nenhuma opção está à venda", async () => {
+    const monte = combo({
+      id: "c3", nome: "Monte seu lanche", item_principal_id: null, combo_produtos: [], combo_subprodutos: [],
+      grupos_escolha: [{ minimo: 1, origem: "lista", categoria: null, grupo_escolha_itens: [{ produto_id: 3, ativo: true }] }],
+    });
+    montar([monte], {
+      products: [{ id: 3, name: "X-Salada", price: 20, category: "Lanches", active: true }],
+      linhas: [{ id: "l3", produto_id: 3, disponivel: false }],
+      vitrine: { produtos: new Set(), combos: new Set() },
+    });
+
+    // Ajuste da revisão da rodada 331 (A-2): cita a opção e diz o que fazer. Desde a integração
+    // das rodadas 330 a 336, a ação é a do motivo: a opção pausada no site volta pela chave dela.
+    expect(await screen.findByText(
+      "Fora do site: nenhuma opção das escolhas obrigatórias está à venda agora. "
+      + "X-Salada está fora do cardápio online: ligue a chave dele de volta nesta aba.",
+    )).toBeInTheDocument();
+    expect(screen.queryByText(/Confira o cadastro e o que acabou na cozinha/)).not.toBeInTheDocument();
+  });
+
+  // Integração das rodadas 330 a 336 (27/12/2026): o menu é "Cadastro Produtos", e
+  // Combos é uma aba dele (useSidebar e useProdutos). A seção e a janela mandavam para
+  // um "Cadastro de Combos" que não existe, como as frases do cartão até a rodada 331.
+  it("a seção e a janela do combo apontam Cadastro Produtos, aba Combos, e nunca o Cadastro de Combos", async () => {
+    const { user } = montar([combo()]);
+
+    expect(await screen.findByText(/entram no site sozinhos/)).toHaveTextContent("Cadastro Produtos, aba Combos");
+    await user.click(screen.getByRole("button", { name: "Editar Combo Lanche" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Cadastro Produtos, aba Combos");
+    expect(document.body.textContent).not.toContain("Cadastro de Combos");
+  });
+
+  it("para quem não é gerente, a seção também aponta Cadastro Produtos, aba Combos", async () => {
+    montar([combo()], { isAdmin: false });
+
+    expect(await screen.findByText(/entram no site sozinhos/)).toHaveTextContent("Cadastro Produtos, aba Combos");
+    expect(document.body.textContent).not.toContain("Cadastro de Combos");
+  });
+
   it("combo sem preço avisa que não aparece no site", async () => {
     montar([combo({ preco_total: 0 })]);
 

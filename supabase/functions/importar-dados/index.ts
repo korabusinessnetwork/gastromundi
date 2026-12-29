@@ -46,6 +46,7 @@ import {
   planejarImportacaoClientes,
   paraPayloadCliente,
   planejarImportacaoEstoque,
+  emOrdemDoProduto,
 } from "../../../src/features/importacao/regras/plano.js";
 
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
@@ -243,8 +244,14 @@ Deno.serve(async (req) => {
       };
       executar = async () => {
         let atualizados = 0;
-        for (let i = 0; i < plano.definir.length; i += LOTE) {
-          const lote = plano.definir.slice(i, i + LOTE)
+        // Ajuste da revisão da rodada 333 (B-01): o upsert de várias linhas
+        // trava o estoque na ordem em que elas vêm, e a devolução do
+        // cancelamento trava na ordem do produto. Na ordem da planilha, as
+        // duas ao mesmo tempo caíam em impasse e o banco derrubava uma; na
+        // ordem do produto, uma espera a outra.
+        const definir = emOrdemDoProduto(plano.definir);
+        for (let i = 0; i < definir.length; i += LOTE) {
+          const lote = definir.slice(i, i + LOTE)
             .map(({ produto_id, quantidade, minimo }) => ({
               produto_id, quantidade, minimo,
               tenant_id: tenantAlvo,

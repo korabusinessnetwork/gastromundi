@@ -2,7 +2,7 @@
 //
 // Ajuste da revisão do aviso do agendado (rodada 298, revisão do 524d759a). A faixa
 // "1 pedido agendado para começar" vem antes da casca e a empurra 44px para baixo
-// (AvisoDeAgendados.css). Ela saía com o quadro de pedidos na tela, e no computador
+// (FaixaDosAgendados.css). Ela saía com o quadro de pedidos na tela, e no computador
 // quem registra o quadro é a aba Pedidos, que a tela do Delivery só monta com essa
 // aba escolhida. Então, na mesma tela, a faixa entrava no Cardápio e saía em
 // Pedidos, e a casca inteira descia e subia debaixo do mouse a cada troca de aba,
@@ -81,7 +81,7 @@ const aviso = () => screen.queryByRole("alert");
 const faixa = () => screen.queryByRole("button", { name: "1 pedido agendado para começar" });
 const deixarParaDepois = () => tocar(screen.getByRole("button", { name: "Deixar para depois" }));
 const aba = (nome) => within(document.querySelector(".delivery-view__abas")).getByRole("button", { name: nome });
-/** Onde está a casca: "no alto", ou "44px abaixo" com a faixa antes dela (o desconto de AvisoDeAgendados.css). */
+/** Onde está a casca: "no alto", ou "44px abaixo" com a faixa antes dela (o desconto de FaixaDosAgendados.css). */
 const casca = () => (document.querySelector(".desktop-layout").matches(".aviso-agendados__faixa ~ .desktop-layout") ? "44px abaixo" : "no alto");
 
 /** A Frente de Caixa, resumida: outra tela, dentro da mesma casca. */

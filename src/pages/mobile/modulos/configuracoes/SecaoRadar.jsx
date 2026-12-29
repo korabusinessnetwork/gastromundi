@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { LuSearch, LuTriangleAlert } from "react-icons/lu";
 import { useCatalogo } from "@/context/AppContext";
+import { fraseDaRecusa } from "@/features/cardapio/regras/recusaDeAcesso";
 import "./SecaoRadar.css";
 
 /**
@@ -22,6 +23,9 @@ export default function SecaoRadar() {
   const { products, gruposCategoria, categoriaGrupos, setCategoriaGrupo } = useCatalogo();
   const [salvandoCat, setSalvandoCat] = useState(null);
   const [busca, setBusca] = useState("");
+  // A recusa dizia nada: o tipo voltava ao que era, e a pessoa não sabia que
+  // nada foi gravado (integração das rodadas 330 a 336, resíduo 2 da rodada 332).
+  const [erro, setErro] = useState(null);
 
   const categorias = useMemo(
     () =>
@@ -46,7 +50,9 @@ export default function SecaoRadar() {
 
   const escolher = async (categoria, valor) => {
     setSalvandoCat(categoria);
-    await setCategoriaGrupo(categoria, valor === "" ? null : Number(valor));
+    setErro(null);
+    const r = await setCategoriaGrupo(categoria, valor === "" ? null : Number(valor));
+    if (r?.error) setErro(`Não deu para salvar o tipo de "${categoria}". ${fraseDaRecusa(r.error) ?? "Tente de novo."}`);
     setSalvandoCat(null);
   };
 
@@ -73,6 +79,8 @@ export default function SecaoRadar() {
           </span>
         </div>
       ) : null}
+
+      {erro ? <p className="mod-erro cfg-radar__erro" role="alert">{erro}</p> : null}
 
       {categorias.length === 0 ? (
         <div className="mod-vazio">

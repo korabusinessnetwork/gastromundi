@@ -5,16 +5,43 @@ import { supabase } from "@/lib/supabase";
 import { gruposParaGravar, salvarGrupos } from "./gruposEscolha";
 import { recusaDoCombo as recusaDosArgumentos } from "../regras/composicaoDoCombo";
 import { conferirGravacao } from "./gravacaoConferida";
+import { valorGuardado } from "@/lib/dinheiroDigitado";
+
+// A frase de quando um "preço para este combo" não dá para entender (rodada
+// 330). É só da tela: o banco nunca recebe esse texto.
+export const FRASE_PRECO_DE_ITEM_ILEGIVEL = "Confira os preços dos itens: um deles não está escrito como valor.";
 
 /**
- * Lê o preço customizado digitado na tela ("8,50", "8.5") como número, ou
- * `null` quando o item usa o preço de catálogo. Zero e texto inválido também
- * viram `null`, como a tela sempre gravou: preço customizado zerado volta a
- * valer o preço de catálogo.
+ * O preço próprio do item neste combo, como vai gravado: `null` quando o item
+ * usa o preço de catálogo (o "Custom" desligado, ou o campo vazio), o número
+ * quando a pessoa digitou um, e NaN quando o que está no campo não dá para
+ * entender (o combo não salva). Rodada 330 (TD089): o zero digitado é o item a
+ * R$ 0 neste combo, como a regra do combo e o banco aceitam; antes ia como sem
+ * preço próprio, e o total calculado contava R$ 0.
+ *
+ * @param {{ usarCustom: boolean, precoCustom: number|string|null }} item - o
+ *   precoCustom é o do campo de dinheiro (número, vazio ou NaN) ou o texto que
+ *   o banco devolveu ("8.50")
+ * @returns {number|null}
  */
 export function precoCustomizado(item) {
   if (!item.usarCustom) return null;
-  return parseFloat(String(item.precoCustom).replace(",", ".")) || null;
+  return valorGuardado(item.precoCustom);
+}
+
+/**
+ * O preço de uma unidade do item no total calculado do combo: o próprio, se
+ * houver, ou o de catálogo. A mesma leitura do que vai gravado (TD089). O que
+ * não dá para entender conta 0 na tela, e o combo não salva.
+ *
+ * @param {{ usarCustom: boolean, precoCustom: number|string|null }} item
+ * @param {number|string} precoDeCatalogo
+ * @returns {number}
+ */
+export function precoDoItemNoCombo(item, precoDeCatalogo) {
+  const proprio = precoCustomizado(item);
+  if (proprio === null) return Number(precoDeCatalogo ?? 0) || 0;
+  return Number.isFinite(proprio) ? proprio : 0;
 }
 
 /**
@@ -51,6 +78,8 @@ export function argumentosSalvarCombo({ comboId, nome, principal, modo, precoTot
  * ou null. A tela pergunta antes de chamar o banco.
  */
 export function recusaDoCombo(dadosDoModal) {
+  const itens = [...(dadosDoModal.itens ?? []), ...(dadosDoModal.itensProd ?? [])];
+  if (itens.some((it) => Number.isNaN(precoCustomizado(it)))) return FRASE_PRECO_DE_ITEM_ILEGIVEL;
   return recusaDosArgumentos(argumentosSalvarCombo(dadosDoModal));
 }
 

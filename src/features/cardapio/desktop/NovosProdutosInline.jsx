@@ -1,16 +1,20 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useCatalogo } from "@/context/AppContext";
 import {
   conferenciaQueFalhouNoGrupo, fraseDaRecusa, gravadosEsperandoOCadastrar, gravadosForaDoGrupo, jaCadastradosSemAjuste,
   semRespostaNoProdutoDoGrupo,
 } from "@/features/cardapio/regras/recusaDeAcesso";
-import { conferirCadastrosSemResposta, idsDosProdutos } from "@/features/cardapio/regras/cadastroSemResposta";
+import {
+  CHAVE_DO_CADASTRO, cadastroJaGravado, conferirCadastrosSemResposta, idsDosProdutos, novaChaveDoCadastro,
+} from "@/features/cardapio/regras/cadastroSemResposta";
+import { chaveDoCadastroVaiAoBanco } from "@/features/cardapio/dados/produtos";
 import {
   arredondarPreco, centavosDoPreco, fraseDoPrecoGrandeDemais, precoGrandeDemais,
 } from "@/features/cardapio/regras/arredondarPreco";
-import { useRelerProdutos } from "@/features/cardapio/hooks/useRelerProdutos";
+import { completarPelaChave, useRelerProdutos } from "@/features/cardapio/hooks/useRelerProdutos";
 import { isErroDeRede } from "@/lib/offline/rede";
 import { LuPlus, LuX, LuCircleAlert } from "react-icons/lu";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
 import "@/styles/chave.css";
 import "./NovosProdutosInline.css";
 
@@ -49,12 +53,22 @@ import "./NovosProdutosInline.css";
  * produto e sem linha não segura o painel aberto. Ajuste 6 (a revisão do 734fac2a): a
  * linha que casou com um candidato pelo nome continua ligada a ele só pelo nome, como
  * no 323ca85b. Com o nome mudado, a ligação se perde: o Cadastrar cadastra a linha
- * como um produto novo, e o candidato fica fora do grupo, com a frase. A exceção é
- * o ajuste recusado no Cadastrar, que passa a chave para a linha (em `criar`), para
- * o toque seguinte não repetir o produto. Renomear calado
- * um produto já gravado é pior do que o produto repetido que a tela anuncia. O
- * conserto de vez é o banco dizer quem cadastrou (TD093, numa rodada própria, com
- * migration).
+ * como um produto novo, e o candidato fica fora do grupo, com a frase. (Até a rodada
+ * 336, a exceção era o ajuste recusado no Cadastrar, que passava a chave para a
+ * linha; ver abaixo.) Renomear calado
+ * um produto já gravado é pior do que o produto repetido que a tela anuncia.
+ *
+ * Rodada 336 (TD093, migration 20270514): cada linha tem uma chave da tentativa
+ * (`cadastro`, um uuid) que vai junto com o cadastro, a mesma em toda tentativa da
+ * linha, e o banco a guarda. O produto gravado sem resposta é achado pela chave
+ * (`conferirCadastrosSemResposta`), e o igual cadastrado por outro aparelho não
+ * entra mais no grupo no lugar dele; a linha do candidato que a lista relida não tem
+ * é cadastrada de novo com a chave dele, e o banco recusa a repetida (23505) se a
+ * primeira tentativa foi gravada depois da releitura. Sem a coluna no banco, a procura
+ * recua para o nome. Com isso, o ajuste recusado não passa mais a chave da linha da
+ * tentativa para a linha escrita de novo (resíduo P1): ela fica no painel ligada ao
+ * candidato pelo nome, como as outras escritas de novo. E o candidato sem linha e sem
+ * produto não segura o Cadastrar das outras linhas quando a releitura falha.
  */
 
 // Categoria de sistema para o que não é item de cardápio (ver
@@ -62,9 +76,10 @@ import "./NovosProdutosInline.css";
 const CATEGORIA_INTERNA = "Insumo";
 
 // Cada linha tem uma chave que não muda quando a pessoa a edita: é por ela que o
-// candidato reconhece a linha depois, mesmo com o nome corrigido ou apagado.
+// candidato reconhece a linha depois, mesmo com o nome corrigido ou apagado. E a chave
+// da tentativa (`cadastro`, rodada 336), que vai ao banco com o cadastro da linha.
 let ultimaChave = 0;
-const novaLinha = (nome = "") => ({ chave: ++ultimaChave, nome, preco: "" });
+const novaLinha = (nome = "") => ({ chave: ++ultimaChave, cadastro: novaChaveDoCadastro(), nome, preco: "" });
 
 const nomeComparavel = (texto) => String(texto ?? "").trim().toLocaleLowerCase("pt-BR");
 
@@ -271,9 +286,14 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
     if (!montado.current) return;
     setConferencia(null);
     if (ocupado.current || !candidatosAgora.current.some((c) => !c.produto)) return;
-    const produtos = await esperarDesenho();
+    const relida = await esperarDesenho();
     if (!montado.current || ocupado.current) return;
-    const depois = acharOsGravados(candidatosAgora.current, produtos, entregues.current);
+    // Ajuste da revisão da rodada 336 (ponto 3): o da tentativa que a lista relida não
+    // traz (a loja com mais de 1000 produtos) é lido pela chave. Sem a leitura, a
+    // procura fica com a lista relida, e o Cadastrar confere de novo.
+    const { produtos: completa } = await completarPelaChave(relida, candidatosAgora.current.filter((c) => !c.produto));
+    if (!montado.current || ocupado.current) return;
+    const depois = acharOsGravados(candidatosAgora.current, completa ?? relida, entregues.current);
     const { linhas: linhasAgora, opcoes: opcoesAgora, onCriados: entregar, onCancelar: fechar } = atuais.current;
     const linhaDe = casarComAsLinhas(depois, linhasAgora);
     const entram = [];
@@ -309,28 +329,55 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
 
     let lista = products;
     let lembrados = candidatosAgora.current.map((c) => ({ ...c, ajusteFalhou: false }));
+    // Os candidatos que a lista relida não tem: a linha de cada um é cadastrada com a
+    // chave da tentativa dele (rodada 336).
+    let naoAchados = [];
     // O que a tentativa anterior pode ter gravado sem resposta é conferido na lista
     // relida antes de cadastrar (ajuste 3 da integração).
     if (lembrados.some((c) => !c.produto)) {
-      const { error: erroDaReleitura, produtos } = await reler();
+      // Ajuste da revisão da rodada 336 (ponto 3): a lista relida leva também o produto
+      // de cada chave que ela não traz (a loja com mais de 1000 produtos), lido pela
+      // chave; a leitura que falha conta como a releitura que falha.
+      const { error: erroDaReleitura, produtos } = await reler(lembrados);
       if (erroDaReleitura) {
-        // Sem a lista relida não dá para saber se a tentativa anterior gravou:
-        // nada é cadastrado, e a frase diz por quê (segundo ajuste da revisão).
-        ocupado.current = false;
-        setSalvando(false);
-        setConferencia(erroDaReleitura);
-        return;
+        // Sem a lista relida não dá para saber se a tentativa anterior gravou: a linha
+        // dela (a da tentativa, ou uma com o mesmo nome) não é cadastrada, e a frase diz
+        // por quê (segundo ajuste da revisão). Rodada 336: o candidato sem linha no
+        // painel não segura as outras linhas, que não são dele; ele continua lembrado.
+        const semSaber = lembrados.filter((c) => !c.produto);
+        const linhaDosSemSaber = casarComAsLinhas(semSaber, linhas);
+        if (semSaber.some((c) => linhaDosSemSaber.get(c)?.nome.trim())) {
+          ocupado.current = false;
+          setSalvando(false);
+          setConferencia(erroDaReleitura);
+          return;
+        }
+      } else {
+        lista = produtos;
+        // O candidato que a lista relida não tem não foi gravado: sai, e a linha dele
+        // é cadastrada como as outras, com a chave da tentativa dele.
+        const conferidos = acharOsGravados(lembrados, produtos, entregues.current);
+        naoAchados = conferidos.filter((c) => !c.produto);
+        lembrados = conferidos.filter((c) => c.produto);
       }
-      lista = produtos;
-      // O candidato que a lista relida não tem não foi gravado: sai, e a linha dele
-      // é cadastrada como as outras.
-      lembrados = acharOsGravados(lembrados, produtos, entregues.current).filter((c) => c.produto);
+    } else if (lembrados.length > 0) {
+      // Todos já achados, e a lista não é relida. O achado pela chave que não está na
+      // lista (a loja com mais de 1000 produtos) é lido de novo pela chave (ponto 3
+      // do ajuste da revisão da rodada 336); sem a leitura, segue a lista de agora.
+      const { error: erroDaLeitura, produtos } = await completarPelaChave(lista, lembrados);
+      if (!erroDaLeitura) lista = produtos;
     }
-    // O produto achado como está na lista agora; o que saiu dela (excluído por
-    // alguém) não existe mais, e a linha dele é cadastrada.
+    // O produto achado como está na lista agora; o que saiu dela (excluído neste
+    // aparelho) não existe mais, e a linha dele é cadastrada, com a chave da tentativa
+    // dele quando ele tem: se ele ainda existe (a leitura pela chave falhou), o banco
+    // recusa a repetida. O sem produto (a releitura falhou, e ele não tem linha com
+    // nome) fica como está.
     lembrados = lembrados.flatMap((c) => {
+      if (!c.produto) return [c];
       const atual = lista.find((p) => String(p.id) === String(c.produto.id));
-      return atual ? [{ ...c, produto: atual }] : [];
+      if (atual) return [{ ...c, produto: atual }];
+      if (c.chaveDoCadastro) naoAchados.push(c);
+      return [];
     });
     setFalha(null);
 
@@ -339,7 +386,7 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
     // as tentativas é gravada nele antes), sem um segundo cadastro.
     const linhaDe = casarComAsLinhas(lembrados, linhas);
     const candidatoDaLinha = new Map();
-    for (const [c, linha] of linhaDe) if (linha && linha.nome.trim()) candidatoDaLinha.set(linha, c);
+    for (const [c, linha] of linhaDe) if (c.produto && linha && linha.nome.trim()) candidatoDaLinha.set(linha, c);
     const jaGravados = [];
     const entrou = new Set();
     const naoAjustados = [];
@@ -351,10 +398,12 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
       if (mudancas) {
         const { error } = await updateProduct(c.produto.id, mudancas);
         if (error) {
-          // Continua lembrado, agora pela chave desta linha, e não é cadastrado de novo.
+          // Continua lembrado, e a linha fica no painel, sem ser cadastrada de novo.
+          // Rodada 336 (resíduo P1): a chave da linha da tentativa não passa mais para
+          // a linha escrita de novo; ela continua ligada ao candidato pelo nome, e com
+          // outro nome é outro produto, como toda linha escrita de novo.
           naoAjustados.push(linha);
           recusaDoAjuste = recusaDoAjuste ?? fraseDaRecusa(error, { composta: true });
-          c.chave = linha.chave;
           c.ajusteFalhou = true;
           continue;
         }
@@ -363,6 +412,14 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
       entrou.add(c);
     }
     const aCadastrar = preenchidas.filter((l) => !candidatoDaLinha.has(l));
+    // A linha do candidato que a lista relida não tem (a da tentativa, ou uma escrita
+    // de novo com o mesmo nome) vai com a chave da tentativa dele (rodada 336): se o
+    // banco terminou de gravá-la depois da releitura, recusa a repetida, e nada é
+    // cadastrado duas vezes.
+    const chaveDaLinha = new Map();
+    for (const [c, linha] of casarComAsLinhas(naoAchados, aCadastrar)) {
+      if (linha && c.chaveDoCadastro) chaveDaLinha.set(linha, c.chaveDoCadastro);
+    }
 
     const idsAntes = idsDosProdutos(lista);
     const criados = [];
@@ -373,16 +430,26 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
     let recusa = null;
     for (const linha of aCadastrar) {
       const produto = produtoDaLinha(linha, opcoes);
-      const { data, error } = await addProduct({ ...produto, active: true });
+      const chaveDoCadastro = chaveDaLinha.get(linha) ?? linha.cadastro;
+      const { data, error } = await addProduct({ ...produto, active: true, [CHAVE_DO_CADASTRO]: chaveDoCadastro });
       if (!error && data) {
         criados.push(data);
         continue;
       }
       const frase = fraseDaRecusa(error);
-      if (!frase && isErroDeRede(error)) {
-        // O preço tentado também é conferido na lista relida (segundo ajuste da
-        // revisão): outro aparelho pode ter cadastrado o mesmo nome.
-        novos.push({ chave: linha.chave, nome: produto.name, categoria: produto.category, preco: produto.price, produto: null });
+      // A chave repetida (rodada 336): a tentativa já estava gravada, e a releitura que
+      // vem a seguir a acha pela chave, como na falta de resposta.
+      if (!frase && (isErroDeRede(error) || cadastroJaGravado(error))) {
+        // Sem a chave no banco, o preço tentado também é conferido na lista relida
+        // (segundo ajuste da revisão): outro aparelho pode ter cadastrado o mesmo nome.
+        novos.push({
+          chave: linha.chave,
+          chaveDoCadastro: chaveDoCadastroVaiAoBanco() ? chaveDoCadastro : null,
+          nome: produto.name,
+          categoria: produto.category,
+          preco: produto.price,
+          produto: null,
+        });
         continue;
       }
       falharam.push(linha);
@@ -405,14 +472,14 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
     const entram = [...jaGravados, ...criados];
     if (entram.length > 0) entregarAoGrupo(onCriados, entram);
     // O que ficou sem resposta pode estar gravado: a lista é relida, e o produto
-    // que não estava nela antes, com o mesmo nome, a mesma categoria e o mesmo
-    // preço, é o gravado.
+    // com a chave da tentativa (ou, sem a chave no banco, o que não estava nela antes,
+    // com o mesmo nome, a mesma categoria e o mesmo preço) é o gravado.
     if (novos.length > 0) relerAteDarCerto(recarregarProdutos, conferirDepoisDaReleitura);
 
-    // Ficam as linhas que falharam e as dos candidatos que ficaram (a sem resposta,
-    // a que não deu para ajustar e a linha sem nome de um produto achado).
+    // Ficam as linhas que falharam, as que não deu para ajustar e as dos candidatos
+    // que ficaram (a sem resposta e a linha sem nome de um produto achado).
     const chavesLembradas = new Set(ficamLembrados.map((c) => c.chave));
-    const ficam = linhas.filter((l) => falharam.includes(l) || chavesLembradas.has(l.chave));
+    const ficam = linhas.filter((l) => falharam.includes(l) || naoAjustados.includes(l) || chavesLembradas.has(l.chave));
     if (ficam.length > 0) {
       setLinhas(ficam);
       const frases = [];
@@ -431,8 +498,9 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
       return;
     }
     // Um produto gravado que ficou fora do grupo continua lembrado: o painel fica
-    // aberto, vazio, para a pessoa ler onde ele está e poder pô-lo no grupo.
-    if (ficamLembrados.length > 0) {
+    // aberto, vazio, para a pessoa ler onde ele está e poder pô-lo no grupo. O
+    // candidato sem produto e sem linha não segura o painel (ajuste 5 da integração).
+    if (ficamLembrados.some((c) => c.produto)) {
       setLinhas([novaLinha()]);
       return;
     }
@@ -475,41 +543,52 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
       </p>
 
       <div className="novos-produtos__linhas">
-        {linhas.map((linha, i) => (
-          <div key={i} className="novos-produtos__linha">
-            <input
-              value={linha.nome}
-              onChange={(e) => alterar(i, { nome: e.target.value })}
-              onKeyDown={aoTeclar(i)}
-              placeholder="Nome do produto"
-              maxLength={120}
-              className="novos-produtos__nome"
-            />
-            {vendeAvulso && (
-              <div className="novos-produtos__preco-campo">
-                <span className="novos-produtos__cifrao">R$</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={linha.preco}
-                  onChange={(e) => alterar(i, { preco: e.target.value })}
+        {linhas.map((linha, i) => {
+          // O preço é o campo de dinheiro (rodada 330): a linha guarda o número
+          // lido, e a frase do que não dá para entender vem debaixo da linha.
+          const linhaDeCampos = (campoPreco) => (
+            <div className="novos-produtos__linha">
+              <input
+                value={linha.nome}
+                onChange={(e) => alterar(i, { nome: e.target.value })}
+                onKeyDown={aoTeclar(i)}
+                placeholder="Nome do produto"
+                maxLength={120}
+                className="novos-produtos__nome"
+              />
+              {campoPreco && (
+                <div className="novos-produtos__preco-campo">
+                  <span className="novos-produtos__cifrao">R$</span>
+                  {campoPreco}
+                </div>
+              )}
+              <button aria-label="Tirar esta linha"
+                type="button"
+                onClick={() => remover(i)}
+                className="novos-produtos__remover"
+                title="Tirar esta linha"
+              >
+                <LuX size={15} />
+              </button>
+            </div>
+          );
+          return (
+            <Fragment key={linha.chave}>
+              {vendeAvulso ? (
+                <CampoDinheiro
+                  valor={linha.preco}
+                  onValor={(v) => alterar(i, { preco: v })}
                   onKeyDown={aoTeclar(i)}
                   placeholder="0,00"
+                  aria-label={`Preço de ${linha.nome.trim() || "produto novo"}`}
                   className="novos-produtos__preco"
-                />
-              </div>
-            )}
-            <button aria-label="Tirar esta linha"
-              type="button"
-              onClick={() => remover(i)}
-              className="novos-produtos__remover"
-              title="Tirar esta linha"
-            >
-              <LuX size={15} />
-            </button>
-          </div>
-        ))}
+                >
+                  {(campo, aviso) => <>{linhaDeCampos(campo)}{aviso}</>}
+                </CampoDinheiro>
+              ) : linhaDeCampos(null)}
+            </Fragment>
+          );
+        })}
       </div>
 
       <button type="button" onClick={acrescentar} className="novos-produtos__mais">
@@ -579,7 +658,7 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
           onClick={criar}
           disabled={!podeCriar}
           title={
-            fraseDoPreco ?? (semPreco ? "Falta o preço de algum produto"
+            fraseDoPreco ?? (semPreco ? "Falta o preço de algum produto, ou ele não está escrito como valor"
               : semCategoria ? "Escolha a categoria"
                 : preenchidas.length === 0 ? "Escreva ao menos um nome"
                   : undefined)

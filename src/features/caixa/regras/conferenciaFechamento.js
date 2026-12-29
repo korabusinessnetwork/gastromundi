@@ -10,13 +10,21 @@ import { daForma } from "@/utils/pagamentos";
 export const LIMITE_SEM_JUSTIFICATIVA = 1;
 
 /**
- * @param {{meios: string[], conferido: Record<string, string|undefined>, diferenca: number, observacao: string, limite?: number}} p
- * @returns {{faltamContar: string[], precisaJustificar: boolean, podeFechar: boolean}}
+ * @param {{meios: string[], conferido: Record<string, number|string|null|undefined>, diferenca: number, observacao: string, limite?: number}} p
+ * @returns {{faltamContar: string[], ilegiveis: string[], precisaJustificar: boolean, podeFechar: boolean}}
  */
 export function conferirFechamento({ meios, conferido, diferenca, observacao, limite = LIMITE_SEM_JUSTIFICATIVA }) {
   const faltamContar = meios.filter((m) => String(daForma(conferido, m) ?? "").trim() === "");
+  // O campo de dinheiro entrega NaN quando o texto não dá para entender (rodada
+  // 330): a forma foi digitada, mas não com um valor, e o caixa não fecha assim.
+  const ilegiveis = meios.filter((m) => Number.isNaN(daForma(conferido, m)));
   const precisaJustificar = Math.abs(Number(diferenca) || 0) > limite + 0.005 && !String(observacao ?? "").trim();
-  return { faltamContar, precisaJustificar, podeFechar: faltamContar.length === 0 && !precisaJustificar };
+  return {
+    faltamContar,
+    ilegiveis,
+    precisaJustificar,
+    podeFechar: faltamContar.length === 0 && ilegiveis.length === 0 && !precisaJustificar,
+  };
 }
 
 /**

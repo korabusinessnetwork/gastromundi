@@ -1,9 +1,8 @@
 import { useState, useEffect, useCallback, useContext, useMemo, useRef } from "react";
 import { assinarMudancas } from "@/lib/dados/tempoReal";
 import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
-import { listarPedidosAgendados, listarPedidosDelivery, haPedidoNovoDesde } from "@/features/delivery/dados/deliveryPedidos";
+import { listarPedidosDelivery, haPedidoNovoDesde } from "@/features/delivery/dados/deliveryPedidos";
 import { inicioDosEncerradosNoQuadro, marcoDaLeituraDeSeguranca } from "@/features/delivery/regras/janelaDoQuadro";
-import { STATUS_AGENDADO } from "@/features/delivery/regras/agendamento";
 import { CentralPedidosDelivery } from "./centralPedidosDelivery";
 
 /** De quanto em quanto tempo a leitura de segurança pergunta por pedido novo. */
@@ -63,25 +62,18 @@ export function usePedidosDelivery() {
  *    para o pedido que chegou com o tempo real caído sem ninguém perceber a
  *    queda.
  *
- * Com `soAgendados` (o aviso do Caixa que não abre o Delivery, rodada 300), a
- * lista é só a dos agendados que ninguém começou. Ela é curta, então a leitura de
- * segurança relê tudo: assim o que foi começado ou cancelado em outro aparelho
- * sai daqui mesmo se o tempo real perdeu a mudança. Com pedido na tela, a resposta
- * vazia só vale com prova (listarPedidosAgendados), e por isso o `tenantId`.
+ * O modo só dos agendados, do aviso que saiu na rodada 335 (TD094), saiu junto:
+ * o agendado é avisado pela central, com esta mesma lista.
  *
- * @param {{ ativo?: boolean, soAgendados?: boolean, tenantId?: string|null, intervaloSegurancaMs?: number }} [opcoes]
+ * @param {{ ativo?: boolean, intervaloSegurancaMs?: number }} [opcoes]
  */
-export function useListaPedidosDelivery({ ativo = true, soAgendados = false, tenantId = null, intervaloSegurancaMs = INTERVALO_SEGURANCA_MS } = {}) {
+export function useListaPedidosDelivery({ ativo = true, intervaloSegurancaMs = INTERVALO_SEGURANCA_MS } = {}) {
   const [pedidos, setPedidos] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState(null);
-  const temNaTelaRef = useRef(false);
-  temNaTelaRef.current = pedidos.length > 0;
 
   const recarregar = useCallback(async () => {
-    const { data, error } = soAgendados
-      ? await listarPedidosAgendados(tenantId, { vazioSemProva: !temNaTelaRef.current })
-      : await listarPedidosDelivery({ encerradosDesde: inicioDosEncerradosNoQuadro() });
+    const { data, error } = await listarPedidosDelivery({ encerradosDesde: inicioDosEncerradosNoQuadro() });
     if (error) {
       // Mantém a lista que já estava na tela, mesma regra de
       // usePedidosCozinha. `listarPedidosDelivery` devolve data: [] em
@@ -96,7 +88,7 @@ export function useListaPedidosDelivery({ ativo = true, soAgendados = false, ten
       setPedidos(data ?? []);
     }
     setCarregando(false);
-  }, [soAgendados, tenantId]);
+  }, []);
 
   useEffect(() => {
     if (ativo) recarregar();
@@ -111,20 +103,17 @@ export function useListaPedidosDelivery({ ativo = true, soAgendados = false, ten
   useEffect(() => {
     if (!ativo || !(intervaloSegurancaMs > 0)) return undefined;
     const id = setInterval(async () => {
-      if (soAgendados) { recarregar(); return; }
       const { novo, error } = await haPedidoNovoDesde(marcoDaLeituraDeSeguranca(maisRecenteRef.current));
       if (!error && novo) recarregar();
     }, intervaloSegurancaMs);
     return () => clearInterval(id);
-  }, [ativo, soAgendados, intervaloSegurancaMs, recarregar]);
+  }, [ativo, intervaloSegurancaMs, recarregar]);
 
   // Status ao vivo entre dispositivos.
   useEffect(() => {
     if (!ativo) return undefined;
     return assinarMudancas("delivery-pedidos-realtime", { table: "delivery_pedidos" }, (payload) => {
-        if (soAgendados && payload.eventType !== "DELETE" && payload.new?.status !== STATUS_AGENDADO) {
-          setPedidos((prev) => (prev.some((p) => p.id === payload.new?.id) ? prev.filter((p) => p.id !== payload.new.id) : prev));
-        } else if (payload.eventType === "INSERT") {
+        if (payload.eventType === "INSERT") {
           const novo = payload.new;
           setPedidos((prev) => (prev.find((p) => p.id === novo.id) ? prev : [novo, ...prev]));
         } else if (payload.eventType === "UPDATE") {
@@ -134,13 +123,13 @@ export function useListaPedidosDelivery({ ativo = true, soAgendados = false, ten
           setPedidos((prev) => prev.filter((p) => p.id !== payload.old.id));
         }
     });
-  }, [ativo, soAgendados]);
+  }, [ativo]);
 
   // Novo pedido do cliente ao vivo HOJE: `pending` já tem Realtime. O espelho
   // do delivery entra com created_by='delivery'; nesse INSERT, recarrega a
   // lista de `delivery_pedidos` (fonte de verdade). O agendado não tem espelho.
   useEffect(() => {
-    if (!ativo || soAgendados) return undefined;
+    if (!ativo) return undefined;
     return assinarMudancas(
       "delivery-pending-espelho",
       // O Realtime aceita um filtro só, e ele já é o do estabelecimento: a
@@ -148,7 +137,7 @@ export function useListaPedidosDelivery({ ativo = true, soAgendados = false, ten
       { event: "INSERT", table: "pending" },
       (payload) => { if (payload.new?.created_by === "delivery") recarregar(); },
     );
-  }, [ativo, soAgendados, recarregar]);
+  }, [ativo, recarregar]);
 
   const resultado = useMemo(
     () => ({ pedidos, carregando, erro, recarregar }),

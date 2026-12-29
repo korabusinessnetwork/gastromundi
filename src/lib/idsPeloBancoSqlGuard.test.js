@@ -217,6 +217,7 @@ describe("O app nunca manda o número nas três tabelas (a premissa da 20270320)
 
   it("o cadastro de produto tira o id que a tela gerou antes de gravar", () => {
     const fonte = lerFonte("src/context/CatalogoProvider.jsx");
-    expect(fonte).toMatch(/const \{ id: _ignored, \.\.\.payload \} = product;[\s\S]{0,600}await criarProduto\(payload\)/);
+    // O segundo argumento ({ aindaPode }, ajuste da revisão da rodada 336) não muda o que vai: o payload sem o id.
+    expect(fonte).toMatch(/const \{ id: _ignored, \.\.\.payload \} = product;[\s\S]{0,600}await criarProduto\(payload[,)]/);
   });
 });

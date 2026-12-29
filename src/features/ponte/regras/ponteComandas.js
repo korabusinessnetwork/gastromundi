@@ -11,6 +11,13 @@
 //
 // Módulo puro de propósito: a regra de "é a mesma comanda?" é a parte que
 // não pode errar, então ela vive longe de rede, React e Supabase.
+//
+// O espelho do pedido do delivery em `pending` (id `dlv_`, `ehComandaDeDelivery`)
+// não é comanda do salão: a sugestão e o encaixe o pulam (integração das rodadas
+// 330 a 336, resíduo 6 da rodada 335). Ele se chama "Delivery <n>" ou "Retirada
+// <n>", e o pedido do Palm com esse nome era encaixado nele; o banco recusa
+// mudar os itens do espelho (20270513), e o pedido do garçom ficava preso.
+import { ehComandaDeDelivery } from "@/features/delivery/regras/espelhoDoDelivery";
 
 /**
  * Nome de comanda comparável. O garçom digita no celular, com pressa: "05",
@@ -25,14 +32,15 @@ export function normalizarNomeComanda(nome) {
 }
 
 /**
- * Comanda ABERTA com esse nome, ou null. Só `status === "open"`: comanda
- * fechada não recebe item novo — isso viraria cobrança em conta já paga.
+ * Comanda ABERTA do salão com esse nome, ou null. Só `status === "open"`: comanda
+ * fechada não recebe item novo — isso viraria cobrança em conta já paga. O
+ * espelho do delivery não conta: ele não recebe item do salão.
  */
 export function acharComandaAberta(pendentes, nome) {
   const alvo = normalizarNomeComanda(nome);
   if (!alvo) return null;
   const abertas = (pendentes ?? []).filter(
-    (o) => o?.status !== "closed" && normalizarNomeComanda(o?.comanda) === alvo
+    (o) => o?.status !== "closed" && !ehComandaDeDelivery(o) && normalizarNomeComanda(o?.comanda) === alvo
   );
   if (abertas.length === 0) return null;
   // Mais de uma comanda com o mesmo nome já é sintoma do bug antigo. Escolhe
@@ -72,7 +80,7 @@ export function resumirComandasAbertas(pendentes) {
   const vistas = new Set();
   const saida = [];
   for (const o of pendentes ?? []) {
-    if (o?.status === "closed") continue;
+    if (o?.status === "closed" || ehComandaDeDelivery(o)) continue;
     const nome = String(o?.comanda ?? "").trim();
     if (!nome) continue;
     const chave = normalizarNomeComanda(nome);

@@ -5,17 +5,20 @@
 // (produto_delivery): os três campos do site moram em `combos`
 // (migration 20270204), e a RLS de combos já é a regra certa para eles,
 // cada estabelecimento só o seu, e só gerente e administrador gravam.
-// Nome, preço e composição continuam sendo do Cadastro de Combos.
+// Nome, preço e composição continuam sendo de Cadastro Produtos, aba Combos.
 // ──────────────────────────────────────────────────────────────────
 import { supabase } from "@/lib/supabase";
 import { camposComboDelivery } from "../regras/comboDelivery";
 
 // A composição (rodada 291, g9) vem para o card dizer por que o combo está
 // fora do site: produto desativado ou fora do delivery, subproduto desativado
-// ou excluído (as condições de combo_indisponivel, 20270307).
+// ou excluído (as condições de combo_indisponivel, 20270307). As escolhas
+// (rodada 331, TD087) dizem quando o combo de montar ficou sem opção
+// (20270510).
 const SEL_COMBO_DELIVERY =
   "id, nome, preco_total, ativo, foto_url, descricao, disponivel_delivery, item_principal_id, "
-  + "combo_produtos(produto_id), combo_subprodutos(subproduto_id, subprodutos(id, nome, ativo))";
+  + "combo_produtos(produto_id), combo_subprodutos(subproduto_id, subprodutos(id, nome, ativo)), "
+  + "grupos_escolha(minimo, origem, categoria, grupo_escolha_itens(produto_id, ativo))";
 
 /** Combos do estabelecimento com o que o painel do delivery mostra, pelo nome. */
 export async function listarCombosDelivery() {

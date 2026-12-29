@@ -1051,7 +1051,9 @@ body:has(.jarvas-bell) .cart-panel__btn-finalizar .cart-panel__valor-inteiro {
  * Salão: Lançar pedido continua o principal, e Finalizar deixa de ser um
  * verde quase apagado (era o botão que cobra e parecia desligado).
  * Balcão: Finalizar é o principal, verde cheio e alto; Lançar fica em
- * contorno, para quando precisa mandar algo para a cozinha. */
+ * contorno, para quando precisa mandar algo para a cozinha. No balcão o botão
+ * não leva o total (decisão do dono, 26/12, rodada 330): o CartPanel.jsx nem
+ * põe o valor, e o total fica no Total da comanda, logo acima. */
 .cart-panel__btn-lancar,
 .cart-panel__btn-finalizar {
   min-height: 48px;

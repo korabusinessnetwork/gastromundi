@@ -600,13 +600,18 @@ $$;
 GRANT EXECUTE ON FUNCTION teste.por_fora180() TO authenticated;
 SET LOCAL ROLE authenticated;
 SELECT teste.como180('caixa', 5);
-SELECT teste.conferir(teste.plantar180(:A) IS NULL AND teste.por_fora180() = '23514 Este pedido é agendado. Toque em Começar o preparo para mandar para a cozinha.',
-  '6. o caixa desligado planta uma comanda vazia, e mesmo assim não começa por fora');
+-- Desde a 20270513 (rodada 335) o app não grava comanda com o id do delivery:
+-- a plantada é recusada já na gravação.
+SELECT teste.conferir(teste.plantar180(:A) LIKE '42501 %' AND teste.por_fora180() = '23514 Este pedido é agendado. Toque em Começar o preparo para mandar para a cozinha.',
+  '6. o caixa desligado não planta a comanda vazia, e mesmo assim não começa por fora');
 SELECT teste.como180('gerente', 3);
 SELECT teste.conferir(teste.por_fora180() = '23514 Este pedido é agendado. Toque em Começar o preparo para mandar para a cozinha.'
   AND teste.recusa180(format('UPDATE public.delivery_pedidos SET status = ''em_preparo'', pending_id = ''dlv_plantada180'' WHERE id = %L', (SELECT id FROM p180 WHERE qual = 'agendado'))) LIKE '23514 %',
   '6. nem o gerente ativo, pela API: começar é só pela função');
 RESET ROLE;
+-- A plantada gravada por fora do app (pelo dono do banco), para conferir que
+-- mesmo assim o id da comanda é sorteado na hora de começar.
+SELECT teste.conferir(teste.plantar180(:A) IS NULL, '6. (a comanda plantada por fora do app)');
 SELECT teste.conferir((SELECT p.status = 'agendado' AND p.pending_id IS NULL AND jsonb_array_length(p.comanda_agendada -> 'items') = 2 FROM teste.ultimo180() p),
   '6. o pedido continua agendado, com a comanda de verdade guardada');
 -- O pedido feito ontem, com a comanda guardada com o carimbo de ontem, para ver a
@@ -686,8 +691,13 @@ SELECT set_config('teste.reservado180', COALESCE((teste.ultimo180()).pending_id,
        set_config('teste.pedido180', (teste.ultimo180()).id::text, true);
 SET LOCAL ROLE authenticated;
 SELECT teste.como180('gerente', 6, :B);
-SELECT teste.conferir(teste.recusa180($q$INSERT INTO public.pending (id, tenant_id, comanda, items, created_by) VALUES (current_setting('teste.reservado180'), 'bbbbbbbb-0000-0000-0000-000000000002', 'Plantada 180', '[]', 'delivery')$q$) IS NULL,
-  '6. a loja B cria uma comanda com o que se sabe do pedido da loja A');
+-- Desde a 20270513 (rodada 335) a loja B não grava comanda com o id do
+-- delivery; a plantada vai pelo dono do banco, para conferir o resto.
+SELECT teste.conferir(teste.recusa180($q$INSERT INTO public.pending (id, tenant_id, comanda, items, created_by) VALUES (current_setting('teste.reservado180'), 'bbbbbbbb-0000-0000-0000-000000000002', 'Plantada 180', '[]', 'delivery')$q$) LIKE '42501 %',
+  '6. a loja B não cria uma comanda com o que se sabe do pedido da loja A');
+RESET ROLE;
+INSERT INTO public.pending (id, tenant_id, comanda, items, created_by) VALUES (current_setting('teste.reservado180'), :B, 'Plantada 180', '[]', 'delivery');
+SET LOCAL ROLE authenticated;
 SELECT teste.como180('caixa', 2);
 SELECT teste.conferir(teste.recusa180(format('SELECT public.comecar_pedido_agendado(%L)', current_setting('teste.pedido180'))) IS NULL,
   '6. e o caixa da A começa do mesmo jeito');

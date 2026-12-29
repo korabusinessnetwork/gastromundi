@@ -374,19 +374,18 @@ export async function listarPedidosDelivery({ encerradosDesde = null } = {}) {
 }
 
 /**
- * Só os pedidos agendados que ninguém começou, para o aviso do Caixa que não
- * abre o Delivery (AvisoDeAgendados). Nunca lança: erro vira { data: [], error }.
+ * Só os pedidos agendados que ninguém começou, para os dias em que a loja não
+ * abre (useDiasFechados), que dizem quantos já estão marcados para o dia.
+ * Nunca lança: erro vira { data: [], error }.
  *
  * A resposta só vale com a sessão do estabelecimento da tela, e a vazia, com
  * prova (rodada 236): sem sessão, com a de outra loja aberta em outra aba ou com a
- * mensalidade bloqueada, o banco responde sem erro, e o pedido atrasado sumiria
- * calado de quem não tem outro lugar para vê-lo.
+ * mensalidade bloqueada, o banco responde sem erro, e a tela diria que não há
+ * pedido marcado quando não conferiu.
  *
  * @param {string|null|undefined} tenantId o estabelecimento aberto na tela
- * @param {{ vazioSemProva?: boolean }} [opcoes] a tela já não mostra nenhum, e não
- *   há o que perder: poupa a pergunta a mais ao servidor, a cada minuto
  */
-export async function listarPedidosAgendados(tenantId, { vazioSemProva = false } = {}) {
+export async function listarPedidosAgendados(tenantId) {
   const { data, error } = await lerComSessaoConferida(
     () => supabase
       .from("delivery_pedidos")
@@ -394,7 +393,7 @@ export async function listarPedidosAgendados(tenantId, { vazioSemProva = false }
       .eq("status", STATUS_AGENDADO)
       .order("created_at", { ascending: false }),
     tenantId,
-    { cargos: CARGOS_QUE_COMECAM, vazioSemProva },
+    { cargos: CARGOS_QUE_COMECAM },
   );
   // O banco de antes da 20270420 não tem as colunas, nem pedido agendado.
   if (ehColunaInexistente(error)) return { data: [], error: null };
@@ -700,41 +699,9 @@ export function mensagemFalhaNaVenda(error) {
   return "Não foi possível registrar a venda deste pedido. Ele continua em rota, tente de novo.";
 }
 
-/**
- * O pedido de delivery é do delivery: ele não é uma comanda do salão.
- * O espelho em `pending` existe para a COZINHA ler e a impressora
- * imprimir — não para o garçom atender nem para o caixa fechar.
- *
- * O espelho é a linha que a RPC pública `criar_pedido_delivery` grava, e
- * só ela: o carimbo `created_by = 'delivery'`, nenhum garçom e o id
- * `'dlv_' || uuid` (todas as versões da RPC, desde a 20260804). O carimbo
- * sozinho não basta (integração da rodada 298, segurança S-1 da rodada
- * 299): a comanda do salão grava em `created_by` o LOGIN de quem abriu
- * (usePdv, useMobilePage), e o funcionário com o login "delivery" tinha as
- * comandas dele tomadas por espelho. O garçom também não basta: a comanda do
- * salão grava o nome de quem abriu, mas o banco aceita nome vazio no cadastro.
- * O id fecha: o app abre a comanda do salão com crypto.randomUUID, ninguém o
- * digita, e nenhuma gravação do app muda id, garcom ou created_by de uma
- * comanda aberta (COLUNAS_ESCRITA_PENDING). As três marcas valem para o que o
- * app grava: pela API, qualquer login do estabelecimento ainda grava uma linha
- * em `pending` com as três, ou põe garçom num espelho, porque o banco não confere
- * id, garcom nem created_by (TD092, junto do TD040). O nome da comanda
- * ("Delivery <n>", "Retirada <n>") não entra: ele é digitado à mão no salão.
- * Pura, sem leitura extra.
- *
- * @param {object} comanda - linha de `pending`
- */
-export function ehComandaDeDelivery(comanda) {
-  return comanda?.created_by === "delivery"
-    && !comanda.garcom
-    && typeof comanda.id === "string"
-    && comanda.id.startsWith("dlv_");
-}
-
-/** As comandas do salão — sem os espelhos do delivery. Pura. */
-export function comandasDoSalao(pendentes) {
-  return (pendentes ?? []).filter((c) => !ehComandaDeDelivery(c));
-}
+// O reconhecimento do espelho do delivery em `pending` mora nas regras puras
+// (integração de 27/12/2026); daqui ele é só reexportado.
+export { ehComandaDeDelivery, comandasDoSalao } from "@/features/delivery/regras/espelhoDoDelivery";
 
 /**
  * A mensagem de confirmação que o estabelecimento manda ao ACEITAR o

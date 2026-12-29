@@ -9,13 +9,15 @@ import { LuSearch, LuX } from "react-icons/lu";
 import { filtrarPorBusca, normalizarBusca, produtoDoEnter } from "@/features/pdv/regras/buscaProduto";
 import { produtoNoCardapio, produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { porQueSaiuDaVenda, produtoAcabadoNoCombo, quemAvisou } from "@/features/cardapio/regras/acabou";
+import { categoriasQueSumiram, motivoDoComboDeMontar } from "@/features/cardapio/regras/composicaoDoCombo";
+import { resolverOpcoes } from "@/features/cardapio/dados/gruposEscolha";
 import "./ProductGrid.css";
 
 const CAT_COMBOS = "Combos";
 
 // `noCarrinho`: { [idProduto]: quantidade } do que já está no pedido, para o
 // cartão mostrar quantos foram. O toque rápido não deixava rastro na grade.
-export default function ProductGrid({ products, combos = [], gruposPorProduto = {}, onAdd, noCarrinho = {} }) {
+export default function ProductGrid({ products, combos = [], gruposPorProduto = {}, onAdd, noCarrinho = {}, cargaOpcoes }) {
   const { width } = useResponsive();
   const sz = getSizes(width);
   // Só o que está no cardápio, pela mesma regra da aba Pedido do garçom
@@ -189,7 +191,14 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
             onSelecionar={clicarProduto}
           />
         ) : (
-          <ComboCard key={`combo-${card.combo.id}`} combo={card.combo} produto={card.produto} acabado={produtoAcabadoNoCombo(card.combo, products)} onSelecionar={clicarCombo} />
+          <ComboCard
+            key={`combo-${card.combo.id}`}
+            combo={card.combo}
+            produto={card.produto}
+            acabado={produtoAcabadoNoCombo(card.combo, products)}
+            porQue={porQueSemOpcao(card.combo, products, cargaOpcoes)}
+            onSelecionar={clicarCombo}
+          />
         ))}
         {cards.length === 0 && (
           <div className="produto-grid__vazio">
@@ -295,8 +304,50 @@ function AvisoAcabou({ titulo, aviso }) {
 }
 
 // `acabado`: o produto do combo que a cozinha avisou que acabou. Sem ele o
-// combo não sai, então o cartão trava e diz o que falta.
-function ComboCard({ combo, produto, acabado, onSelecionar }) {
+// combo não sai, então o cartão trava e diz o que falta. `porQue`: o combo
+// de montar (nada fixo) que não sai (rodada 331, a mesma regra que tira o
+// combo do site), por `motivoDoComboDeMontar`. "agora": as escolhas
+// obrigatórias não têm nenhuma opção à venda; a janela abriria com "Nenhuma
+// opção disponível." e o botão travado. "cadastro" (ajuste da revisão): nem o
+// cadastro garante alguma coisa (o combo vazio de antes da 20270413, o só com
+// escolhas opcionais), e o cartão diz onde completar o combo.
+//
+// Integração das rodadas 330 a 336 (27/12/2026):
+//   • "categoria": a categoria de uma escolha obrigatória não existe mais no
+//     catálogo (renomeada). Vem antes de "agora", como no painel do delivery,
+//     e diz que é escolher a categoria de novo no combo;
+//   • com a carga das escolhas falhada (`cargaOpcoes === "erro"`), o combo
+//     chega sem grupos e a regra diria "cadastro", o que é falso. O cartão
+//     segue travado (o toque venderia o combo vazio) e diz o mesmo que a faixa
+//     de cima, sem afirmar motivo de cadastro. O "Tentar de novo" põe a carga
+//     em "carregando" com os combos da carga falhada: o cartão diz que está
+//     carregando, e não "Combo incompleto". Sem `cargaOpcoes` (quem não passa
+//     a carga), a regra é a de sempre.
+const NO_CADASTRO = "em Cadastro Produtos, aba Combos";
+const POR_QUE_SEM_OPCAO = {
+  cadastro: { titulo: "Combo incompleto", texto: `Complete este combo ${NO_CADASTRO}.` },
+  agora: { titulo: "Sem opção agora", texto: "Nenhuma opção das escolhas está à venda." },
+  carga: { titulo: "Não carregou", texto: "Combos e opções de escolha não carregaram." },
+  carregando: { titulo: "Carregando", texto: "As opções de escolha estão carregando." },
+};
+
+function porQueSemOpcao(combo, products, cargaOpcoes) {
+  const categoriaExiste = (categoria) => (products ?? []).some((p) => p?.category === categoria);
+  const motivo = motivoDoComboDeMontar(combo, combo.grupos, (g) => resolverOpcoes(g, products).length > 0, categoriaExiste);
+  if (!motivo) return null;
+  if (cargaOpcoes === "erro") return POR_QUE_SEM_OPCAO.carga;
+  if (cargaOpcoes === "carregando") return POR_QUE_SEM_OPCAO.carregando;
+  if (motivo === "categoria") {
+    const sumidas = categoriasQueSumiram(combo.grupos, categoriaExiste);
+    const texto = sumidas.length === 1
+      ? `A categoria ${sumidas[0]} não existe mais. Escolha a categoria de novo no combo, ${NO_CADASTRO}.`
+      : `As categorias ${sumidas.slice(0, -1).join(", ")} e ${sumidas[sumidas.length - 1]} não existem mais. Escolha as categorias de novo no combo, ${NO_CADASTRO}.`;
+    return { titulo: "Categoria não existe mais", texto };
+  }
+  return POR_QUE_SEM_OPCAO[motivo];
+}
+
+function ComboCard({ combo, produto, acabado, porQue, onSelecionar }) {
   const [pressed, realcar] = useRealceDoToque();
 
   const handleClick = () => {
@@ -316,12 +367,13 @@ function ComboCard({ combo, produto, acabado, onSelecionar }) {
   // operador vê o que o cliente vai montar.
   const grupos = (combo.grupos ?? []).filter(g => g?.nome).map(g => g.nome);
   const itens = [...produtosAdd, ...subs, ...grupos];
+  const travado = Boolean(acabado) || Boolean(porQue);
 
   return (
     <button
       onClick={handleClick}
-      disabled={Boolean(acabado)}
-      className={`produto-card produto-card--combo${pressed ? " produto-card--pressed" : ""}${acabado ? " produto-card--acabou" : ""}`}
+      disabled={travado}
+      className={`produto-card produto-card--combo${pressed ? " produto-card--pressed" : ""}${travado ? " produto-card--acabou" : ""}`}
     >
       <div className="produto-card__badge-combo">COMBO</div>
       <div className="produto-card__nome">
@@ -334,6 +386,11 @@ function ComboCard({ combo, produto, acabado, onSelecionar }) {
       )}
       {acabado ? (
         <AvisoAcabou titulo={`Acabou: ${acabado.name}`} aviso={acabado.acabou} />
+      ) : porQue ? (
+        <div className="produto-card__acabou">
+          <span className="produto-card__acabou-titulo">{porQue.titulo}</span>
+          <span className="produto-card__acabou-quem">{porQue.texto}</span>
+        </div>
       ) : (
         <div className="produto-card__preco">
           {formatarReais(Number(combo.preco_total ?? 0))}

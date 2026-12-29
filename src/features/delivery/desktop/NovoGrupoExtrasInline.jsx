@@ -2,6 +2,7 @@ import { useState } from "react";
 import { LuPlus, LuX, LuMinus } from "react-icons/lu";
 import { salvarGrupoComplemento, salvarComplemento } from "@/features/delivery/deliveryAdmin";
 import { instrucaoGrupo } from "@/features/cardapio/dados/gruposEscolha";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
 import "./NovoGrupoExtrasInline.css";
 
 /**
@@ -24,17 +25,22 @@ import "./NovoGrupoExtrasInline.css";
  * (nome, quantas, opções), a frase em português dizendo o que a combinação
  * significa, e o botão de salvar só acende quando dá para salvar.
  */
+// Cada opção tem chave própria: o campo de dinheiro guarda o que foi digitado,
+// e tirar uma opção do meio não pode passar o texto de uma para a outra.
+let ultimaChave = 0;
+const novaOpcao = () => ({ chave: ++ultimaChave, nome: "", preco: null });
+
 export default function NovoGrupoExtrasInline({ nomeInicial = "", onCriado, onCancelar }) {
   const [nome, setNome] = useState(nomeInicial);
   const [minimo, setMinimo] = useState(0);
   const [maximo, setMaximo] = useState(1);
-  const [opcoes, setOpcoes] = useState([{ nome: "", preco: "" }]);
+  const [opcoes, setOpcoes] = useState(() => [novaOpcao()]);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
 
   const mudarOpcao = (i, campo, valor) =>
     setOpcoes((prev) => prev.map((o, n) => (n === i ? { ...o, [campo]: valor } : o)));
-  const addOpcao = () => setOpcoes((prev) => [...prev, { nome: "", preco: "" }]);
+  const addOpcao = () => setOpcoes((prev) => [...prev, novaOpcao()]);
   const removerOpcao = (i) => setOpcoes((prev) => prev.filter((_, n) => n !== i));
 
   // Mesma aritmética do editor do PDV: o teto acompanha o piso, e 0 é
@@ -47,7 +53,10 @@ export default function NovoGrupoExtrasInline({ nomeInicial = "", onCriado, onCa
   const setMax = (v) => setMaximo(v <= 0 ? 0 : Math.max(v, minimo, 1));
 
   const validas = opcoes.filter((o) => o.nome.trim());
-  const bloqueado = salvando || !nome.trim() || validas.length === 0;
+  // O preço é o campo de dinheiro (rodada 330): o que não dá para entender não
+  // deixa criar, e a frase fica junto do campo.
+  const precoIlegivel = opcoes.some((o) => Number.isNaN(o.preco));
+  const bloqueado = salvando || !nome.trim() || validas.length === 0 || precoIlegivel;
 
   const salvar = async () => {
     if (bloqueado) return;
@@ -74,7 +83,7 @@ export default function NovoGrupoExtrasInline({ nomeInicial = "", onCriado, onCa
       const { error: e } = await salvarComplemento({
         grupo_id: grupo.id,
         nome: o.nome.trim(),
-        preco: Math.max(0, parseFloat(String(o.preco).replace(",", ".")) || 0),
+        preco: Math.max(0, o.preco ?? 0),
         ordem: i,
       });
       if (e) falhou += 1;
@@ -127,7 +136,16 @@ export default function NovoGrupoExtrasInline({ nomeInicial = "", onCriado, onCa
       <span className="novo-extras__label">Opções</span>
       <div className="novo-extras__opcoes">
         {opcoes.map((o, i) => (
-          <div key={i} className="novo-extras__opcao">
+          <CampoDinheiro
+            key={o.chave}
+            valor={o.preco}
+            onValor={(v) => mudarOpcao(i, "preco", v)}
+            placeholder="0,00"
+            aria-label={`Preço da opção ${i + 1}`}
+            className="novo-extras__preco-input"
+          >
+          {(campoPreco, avisoPreco) => (<>
+          <div className="novo-extras__opcao">
             <input
               value={o.nome}
               onChange={(e) => mudarOpcao(i, "nome", e.target.value)}
@@ -138,16 +156,7 @@ export default function NovoGrupoExtrasInline({ nomeInicial = "", onCriado, onCa
             />
             <div className="novo-extras__preco-campo">
               <span className="novo-extras__cifrao">R$</span>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={o.preco}
-                onChange={(e) => mudarOpcao(i, "preco", e.target.value)}
-                placeholder="0,00"
-                aria-label={`Preço da opção ${i + 1}`}
-                className="novo-extras__preco-input"
-              />
+              {campoPreco}
             </div>
             {opcoes.length > 1 && (
               <button type="button" onClick={() => removerOpcao(i)} className="novo-extras__remover" aria-label={`Remover a opção ${i + 1}`}>
@@ -155,6 +164,9 @@ export default function NovoGrupoExtrasInline({ nomeInicial = "", onCriado, onCa
               </button>
             )}
           </div>
+          {avisoPreco}
+          </>)}
+          </CampoDinheiro>
         ))}
       </div>
       <button type="button" onClick={addOpcao} className="novo-extras__add">

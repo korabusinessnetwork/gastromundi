@@ -394,21 +394,25 @@ describe("a saída do Lançar e sair acontece uma vez só (segundo ajuste da rev
     expect(logout).toHaveBeenCalledTimes(1);
   });
 
-  it("Lançar e sair, depois outra tela do menu e o Sair: a saída acontece uma vez só", async () => {
+  // Rodada 334 (TD086): estes dois testes cobravam o Sair que saía na hora fora
+  // da tela de vender, com o lançamento correndo (o logout antes de ele voltar).
+  // Agora a guarda de envio do layout segura o Sair e a troca de tela pelo menu
+  // até o lançamento voltar, e a saída continua acontecendo uma vez só.
+  it("Lançar e sair, depois o menu e o Sair: os dois esperam, e a saída acontece uma vez só, quando o lançamento volta", async () => {
     segurarLancamento({ error: null });
     montar({ currentUser: { id: 1, name: "Caixa", username: "caixa1", role: "caixa", permissions: { pdv: true, clientes: true } } });
     await entrarComUmItem();
     await lancarESairSemEsperar();
     await clicar(screen.getByRole("link", { name: /Clientes/ }));
-    expect(screen.getByText("Tela de clientes")).toBeInTheDocument();
+    expect(screen.queryByText("Tela de clientes")).toBeNull();
     await sair();
-    expect(logout).toHaveBeenCalledTimes(1);
+    expect(logout).not.toHaveBeenCalled();
 
     await terminarLancamento();
     expect(logout).toHaveBeenCalledTimes(1);
   });
 
-  it("Lançar e sair, depois a tela conectando ao caixa e o Sair: a saída acontece uma vez só", async () => {
+  it("Lançar e sair, depois a tela conectando ao caixa e o Sair: o Sair espera, a saída pedida desiste, e o toque seguinte sai uma vez", async () => {
     segurarLancamento({ error: null });
     const tela = montar();
     await entrarComUmItem();
@@ -416,9 +420,12 @@ describe("a saída do Lançar e sair acontece uma vez só (segundo ajuste da rev
     tela.mudar({ loading: true });
     expect(screen.getByText(/Conectando ao caixa/)).toBeInTheDocument();
     await sair();
-    expect(logout).toHaveBeenCalledTimes(1);
+    expect(logout).not.toHaveBeenCalled();
+    expect(screen.getByText(ESPERE_O_LANCAMENTO)).toBeInTheDocument();
 
     await terminarLancamento();
+    expect(logout).not.toHaveBeenCalled();
+    await sair();
     expect(logout).toHaveBeenCalledTimes(1);
   });
 

@@ -695,6 +695,56 @@ describe("UsuariosTab, o login com ponto ou hífen e o login que não muda (roda
   });
 });
 
+// Rodada 335 (TD092): o login delivery é reservado para os pedidos do delivery
+// (a comanda do cardápio online é gravada com o autor "delivery"). A tela recusa
+// antes de gravar, com a mesma frase do banco e da função manage-user.
+describe("UsuariosTab, o login delivery é reservado (rodada 335)", () => {
+  const DONA = { id: 1, name: "Dona", username: "dona", role: "admin", auth_id: "auth-1", active: true, permissoesOverride: null };
+  const RESERVADO = "O usuário delivery é reservado para os pedidos do delivery. Escolha outro nome de usuário.";
+
+  async function criar(user, login) {
+    setAppMock({ users: [DONA], currentUser: DONA, addUser });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+    await user.click(screen.getByText("+ Novo Usuário"));
+    await user.type(screen.getByPlaceholderText("Ex: João Silva"), "Entregas");
+    await user.type(screen.getByPlaceholderText("Ex: joao"), login);
+    await digitarSenha(user, "Abc12345");
+    await user.click(screen.getByText("Criar Usuário"));
+  }
+
+  it.each(["delivery", "Delivery", "DELIVERY", " delivery "])("o cadastro novo com o login %j é recusado antes de gravar, com a frase que diz o que fazer", async (login) => {
+    const user = userEvent.setup();
+    await criar(user, login);
+    expect(await screen.findByText(RESERVADO)).toBeInTheDocument();
+    expect(addUser).not.toHaveBeenCalled();
+    expect(authMock.criarAuthUsuario).not.toHaveBeenCalled();
+  });
+
+  it("um login parecido, como deliveryman ou entregas, continua sendo criado", async () => {
+    const user = userEvent.setup();
+    await criar(user, "deliveryman");
+    await waitFor(() => expect(authMock.criarAuthUsuario).toHaveBeenCalled());
+    expect(addUser).toHaveBeenCalledWith(expect.objectContaining({ username: "deliveryman" }));
+    expect(screen.queryByText(RESERVADO)).toBeNull();
+  });
+
+  it("quem já tem o login delivery continua sendo editado, sem a recusa", async () => {
+    const user = userEvent.setup();
+    const DICO = { id: 5, name: "Dico", username: "delivery", role: "garcom", auth_id: "auth-dico", active: true, permissoesOverride: null };
+    const updateUser = vi.fn(() => Promise.resolve({ error: null }));
+    setAppMock({ users: [DONA, DICO], currentUser: DONA, addUser, updateUser });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+    const linha = screen.getByText("@delivery").closest("tr");
+    await user.click(within(linha).getByRole("button", { name: "Editar" }));
+    await screen.findByText("Editar Usuário");
+    await user.type(screen.getByPlaceholderText("Ex: João Silva"), " Silva");
+    await user.click(screen.getByText("Salvar Alterações"));
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1));
+    expect(updateUser).toHaveBeenCalledWith(5, expect.objectContaining({ name: "Dico Silva" }));
+    expect(screen.queryByText(RESERVADO)).toBeNull();
+  });
+});
+
 // Rodada 297 (g21): a função manage-user confere o cadastro de quem pede. Se ela
 // recusa por permissão, quem está logado pode ter perdido o cargo de
 // administrador em outro aparelho, e a tela pede à sessão que releia o cadastro.

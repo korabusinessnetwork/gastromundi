@@ -7,8 +7,7 @@ import { destDoCliente } from "@/features/fiscal/regras/nfceVenda";
 import { notaFicaNaFila } from "@/features/fiscal/regras/nfceMensagem";
 import { processarPagamentoTef, metodoUsaTef } from "@/features/pdv/regras/tef";
 import { consumoParaEstoque } from "@/utils/conversaoUnidades";
-import { calcularBaixasSubprodutos } from "@/features/cardapio/regras/combos";
-import { estoqueDaVenda } from "@/features/pdv/regras/estoqueDaVenda";
+import { estoqueDaVenda, subprodutosDaVenda } from "@/features/pdv/regras/estoqueDaVenda";
 import { isErroDeRede } from "@/lib/offline/rede";
 import { round2 } from "@/features/caixa/regras/vendas";
 import { reportarFalha, resumoErro } from "@/lib/observabilidade";
@@ -274,8 +273,8 @@ export function useFinalizarPagamento() {
 
     // Desconta estoque dos itens vendidos. A conta (itens ativos com produto,
     // produtos de combo e opções escolhidas) mora em estoqueDaVenda, a mesma
-    // que o cancelamento usa para devolver (R-07).
-    const itensAtivos = itensNaoCancelados(todosItens).filter((i) => i.id);
+    // que o cancelamento usa para devolver (R-07). O combo sem principal baixa
+    // os outros produtos e os subprodutos dele também (rodada 331, TD088).
     const delta = estoqueDaVenda(todosItens);
     // Baixas recusadas pelo servidor (RLS, constraint...). Offline não conta:
     // a RPC entra na fila local e é reaplicada quando a conexão voltar.
@@ -310,7 +309,7 @@ export function useFinalizarPagamento() {
       // B4 — combos também descontam o estoque dos subprodutos que os compõem
       // (a receita viaja no item do carrinho; só entram os com controla_estoque).
       // Mesma filosofia da baixa do principal: nunca bloqueia nem quebra a venda.
-      for (const baixa of calcularBaixasSubprodutos(itensAtivos)) {
+      for (const baixa of subprodutosDaVenda(todosItens)) {
         const { error } = (await baixarEstoqueSubproduto(baixa.subprodutoId, baixa.qtd, baixa.nome)) ?? {};
         if (error) baixasFalhadas.push({ subproduto_id: baixa.subprodutoId, nome: baixa.nome ?? null, quantidade: baixa.qtd });
       }

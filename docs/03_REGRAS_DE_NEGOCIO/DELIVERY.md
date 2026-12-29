@@ -375,8 +375,59 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
   garçom do Palm, ou `palm-local`). O nome da comanda ("Delivery n", "Retirada n") não
   entra na regra porque é digitado à mão no salão. A regra é pura e não lê nada a mais
   (o vínculo `delivery_pedidos.pending_id`, da 20260904, pediria uma leitura).
-  **Pendência do dono:** reservar o login `delivery` no cadastro de funcionários (tela e
-  função `manage-user`), para o carimbo deixar de coincidir com um login.
+- **Só o servidor cria o espelho e muda a lista de itens dele; o app não troca o garçom, o
+  autor, o id nem a lista de itens** (rodada 335, TD092, migration 20270513; decisão do dono em
+  26/12/2026). Até ali as três marcas valiam para o que o app grava, mas o banco não conferia
+  nenhuma: pela API, qualquer login do estabelecimento gravava uma comanda com as três (a
+  cozinha preparava, e ela sumia do salão e do Fechar Caixa), punha garçom num espelho (ele
+  aparecia no salão para cobrar) ou acrescentava item a um espelho (a cozinha preparava, e
+  ninguém cobrava, porque o pedido do delivery é cobrado pelo valor dele). Agora o gatilho
+  `pending_delivery_so_pelo_servidor` recusa, para quem grava pelo app (o login do
+  estabelecimento e o visitante), pela gravação direta e pelas funções que gravam como quem
+  chama (a `gravar_itens_comanda`): a comanda nova com o id começando por `dlv_` (também
+  pelo reenvio da fila sem internet e pelo "gravar ou trocar" da API); trocar o garçom, o
+  autor ou o id de uma comanda `dlv_`; **qualquer mudança na lista de itens de uma comanda
+  `dlv_`** (acrescentar, tirar, trocar uma linha, mexer no uid, dividir, juntar ou reordenar
+  linhas); e dar o id `dlv_` a uma comanda do salão. A lista é comparada como JSON, em que o
+  número vale pelo valor: regravar a lista igual passa, também com o preço 25.90 que o servidor
+  grava escrito 25.9, como o app devolve. Nas duas primeiras voltas o banco conferia linha a
+  linha o que era acrescentado, e cada volta deixava um jeito de a cozinha ler item novo sem
+  nada acrescentado (o uid trocado, tirado ou repetido, o uid `#1` que colide com a posição de
+  uma linha sem uid, a linha dividida, a quantidade trocada entre duas linhas iguais): a
+  cozinha conhece o item pelo uid, e a linha sem uid pela posição, e preparava de novo. Como
+  nenhum caminho do app muda a lista de um espelho (o salão, o caixa e a transferência só
+  listam as comandas do salão, o painel do delivery não grava em `pending`, a cozinha grava
+  a coluna `status_cozinha` e as rodadas, e cancelar é das funções do banco), a regra passou
+  a ser a lista inteira, que fecha a família de uma vez (terceiro ajuste da revisão). Pela
+  API, tirar quantidade ou item do espelho também é recusado, com a mesma frase, "A comanda
+  do delivery não ganha item: ela leva só o que o cliente pediu no cardápio online.". As
+  funções do servidor continuam gravando o espelho: `criar_pedido_delivery` e
+  `comecar_pedido_agendado`, pela `delivery_lancar_comanda`, também quando o caixa começa o
+  agendado com o login dele, e cancelar item com a senha da gerência pela
+  `cancelar_itens_comanda`, que roda como dono; a cozinha, o caixa e a gestão continuam
+  mexendo no espelho pelas colunas de sempre (situação, preparo pela coluna `status_cozinha` e
+  pela função da cozinha, observação, a trava de edição), porque o gatilho só olha o id, o
+  garçom, o autor e os itens; e cancelar o pedido continua tirando o espelho. **O banco não
+  recusa o autor `delivery` sozinho:** a comanda do salão
+  aberta por quem já tinha esse login é gravada e aparece no salão e no Fechar Caixa, mas o QR
+  Code da mesa não a mostra ao cliente (`comandas_da_mesa`), o pedido feito pelo QR Code não é
+  lançado nela (`comandasParaOPedido`, no app) e pedir a conta por ela é recusado
+  (`registrar_pedido_de_conta`), porque essas três regras, de outras rodadas, reconhecem o
+  delivery só pelo autor (resíduo do spec). Em produção, em 26/12/2026, nenhum usuário tinha
+  esse login (conferido só lendo, na revisão da rodada), e ele passa a ser reservado. Um
+  espelho que já tenha garçom fica como está, e só o servidor o corrige.
+- **O login `delivery` é reservado** (rodada 335, TD092). A tela de usuários não cria
+  funcionário com ele, sem diferença de maiúscula e de espaço, e diz "O usuário delivery é
+  reservado para os pedidos do delivery. Escolha outro nome de usuário."; a função
+  `manage-user` recusa criar a conta de acesso com ele, e o banco (gatilho
+  `users_login_delivery_reservado`) recusa criar o cadastro com ele ou trocar o login de
+  alguém para ele, com a mesma frase. O primeiro administrador de um estabelecimento novo
+  também não nasce com ele: o Console recusa com a mesma frase, embaixo do campo e na função
+  `provisionar-estabelecimento`, e o cadastro pelo site, em que o login sai do primeiro nome
+  do dono depois do pagamento, dá `admin` no lugar. Quem já tinha o login `delivery` antes
+  da regra continua entrando e é editado normalmente (nome, cargo, ativo, senha). Pelo app
+  o login não muda depois de criado (rodada 297, `PDV.md`), e o banco recusa qualquer troca
+  de login para `delivery`; para outro login, cria-se outro usuário.
 - **Desde 20270205 (revisão de 2026-12-18):**
   - Só **caixa, gerente ou admin** confirmam a entrega, e só com o pedido em rota.
   - A **receita** entra no Financeiro pela própria RPC, na mesma transação da
@@ -411,6 +462,13 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
   do Jarvas de cada baixa e o rastro das recusadas em `operator_logs`. A lista do
   estoque não volta mais ao aparelho: o app antigo, sem ela, não baixa nada, e
   não há baixa dobrada. Aplicada em produção em 2026-12-23.
+- **Desde 20270510 (rodada 331, TD088):** o combo sem principal baixa também os
+  outros produtos fixos dele (`delivery_baixas_da_venda` deixou de exigir produto
+  ou principal no item para baixá-los), como no PDV. A conta continua um total por
+  produto, com a chave da venda e do produto, e o cancelamento devolve só o que
+  saiu. Com o app novo e o banco sem a 20270510, o delivery baixa como antes (os
+  outros produtos do combo sem principal ficam de fora até a migration); nenhuma
+  ordem de publicação baixa duas vezes.
 
 ## Confirmação no WhatsApp ao aceitar
 - Interruptor por estabelecimento (`config_delivery.whatsapp_no_aceite`), **nasce
@@ -559,11 +617,12 @@ hora grandes.
   onde o pedido está no grupo Agendados com o botão **Começar o preparo**. Com só o garçom ou a cozinha logados,
   ninguém é avisado, e a chave diz para deixar um aparelho com o login do caixa ou da gerência. O aviso com a lista e
   o Começar o preparo ali mesmo foi feito na rodada 300 para o Caixa que não abria o Delivery; com a regra única,
-  nenhum cargo o recebe (TD094).
+  nenhum cargo o recebia, e ele saiu na rodada 335 (TD094). Quem começa o agendado é exatamente quem lê os pedidos, e
+  um teste por cargo confere que nenhum deles ficou sem o aviso.
 - **O X do aviso encolhe o agendado para uma faixa no alto**, "1 pedido agendado para começar", que empurra a tela
   para baixo e não cobre botão nenhum, nem o aviso de pedido novo, que abre abaixo dela: quem está cobrando termina a
   venda, e um toque na faixa traz o aviso de volta. Com só agendados no aviso, o X diz **Deixar para depois** (no
-  nome e na dica do mouse), como o do aviso só dos agendados; com um pedido de sempre junto, diz "Fechar aviso",
+  nome e na dica do mouse); com um pedido de sempre junto, diz "Fechar aviso",
   fecha o pedido de sempre e encolhe o agendado. Ela fica, também ao trocar de tela, até o pedido começar ou ser
   cancelado, aqui ou em outro aparelho, ou até a pessoa sair. O agendado seguinte que chega à hora abre o aviso de
   novo, e a faixa fica, contando os dois. **Na tela do Delivery a faixa não aparece**, porque o pedido está ali, no
@@ -576,7 +635,7 @@ hora grandes.
   Pedidos na tela.)
 - **O aviso e a faixa seguem a lista do quadro de pedidos**, relida pelo tempo real e pela leitura de segurança de
   sempre. Ela não confere a sessão antes de aceitar a resposta vazia, como o aviso só dos agendados conferia (rodada
-  236): se a sessão caiu, o pedido sai do aviso e da faixa até a próxima leitura boa, junto com o resto do quadro.
+  236; ele saiu na rodada 335): se a sessão caiu, o pedido sai do aviso e da faixa até a próxima leitura boa, junto com o resto do quadro.
 - **A confirmação ao cliente** (Confirmar no WhatsApp, na aba Entrega) vale também aqui. No quadro do computador a
   mensagem abre sozinha ao começar, para quem começar, o caixa também. No celular ela não abre: o recado diz que o
   pedido foi para a cozinha.
@@ -803,6 +862,19 @@ invalidar um id que já tenha vazado antes da correção.
 - **Ordem de deploy:** a seção Combos lê as três colunas novas. Sem a 20270307 no
   banco, só essa seção mostra o erro de carregar, com Tentar de novo; a vitrine e
   o resto da aba seguem funcionando.
+- **Combo de montar sem opção sai do ar (rodada 331, TD087, migration
+  20270510):** `combo_indisponivel` tira da vitrine o combo sem nada fixo (sem
+  principal, sem outro produto e sem subproduto) cuja escolha obrigatória não tem
+  nenhuma opção à venda agora, pelas mesmas opções que a vitrine mostra
+  (`montar_grupo_escolha_delivery`: a pausada no site, a que acabou, a desligada,
+  a desativada, a de outra loja e a categoria sem produto ou de uso interno não
+  contam). O combo vazio gravado antes da 20270413 e o só com escolha opcional
+  também saem. Quem lê `combo_indisponivel` vale sozinho: `cardapio_publico` tira
+  da vitrine, `criar_pedido_delivery` recusa pelo nome ("Monte seu lanche acabou,
+  tire da sacola para continuar.") e `delivery_em_falta` lista o combo no pedido
+  agendado, junto da opção escolhida que acabou. A regra é a mesma do salvar
+  (`composicaoDoCombo.js`) e a do PDV, que trava o cartão do combo. O combo com
+  algo fixo não muda.
 
 ## Central do delivery para o caixa (rodada 291, QA de 24/12/2026)
 - **Uma regra só decide quem vê e quem mexe** (`regras/acessoAoDelivery.js`), a do
@@ -866,6 +938,43 @@ invalidar um id que já tenha vazado antes da correção.
   (`regras/noSiteDoDelivery.js`): produto desabilitado no PDV, que acabou, sem preço ou
   de categoria interna; combo com produto desabilitado, fora do delivery ou que acabou,
   ou com subproduto desativado ou excluído ("Fora do site: Molho está desativado.").
+  O combo de montar sem opção (rodada 331, o ajuste da revisão e a integração das
+  rodadas 330 a 336) diz o porquê e o que fazer; o que se resolve no combo aponta o
+  caminho do menu (Cadastro Produtos, aba Combos):
+  - nem o cadastro garante alguma coisa (o vazio de antes da 20270413, o só com escolha
+    opcional, a escolha sem opção nenhuma): "Fora do site: o combo não tem produto nem
+    escolha obrigatória com opções. Complete este combo em Cadastro Produtos, aba
+    Combos.";
+  - a categoria da escolha obrigatória não existe mais no cardápio (foi renomeada):
+    "Fora do site: a categoria Sobremesas, da escolha obrigatória, não existe mais no
+    cardápio. Escolha a categoria de novo no combo, em Cadastro Produtos, aba Combos."
+    Vem antes das outras, porque não volta sozinha. É a mesma regra do PDV e do pedido
+    da mesa (`motivoDoComboDeMontar`, com cada canal dizendo o que é a categoria
+    existir);
+  - a categoria é de uso interno (Insumo, Produção): ela existe, mas não vai para o
+    site: "Fora do site: a categoria Insumo, da escolha obrigatória, é de uso interno e
+    não aparece no site. Escolha outra categoria no combo, em Cadastro Produtos, aba
+    Combos." Antes dizia que ela não existia mais, o que era falso;
+  - as opções existem, mas nenhuma está à venda: "Fora do site: nenhuma opção das
+    escolhas obrigatórias está à venda agora.", e uma frase por motivo, com até três
+    opções cada ("e mais 2" no resto), cada produto uma vez, na ordem em que a vitrine
+    confere, com a ação certa para ele:
+    - desligada na escolha: "A opção X-Salada está desligada no combo: religue em
+      Cadastro Produtos, aba Combos.";
+    - desabilitado no PDV: "X-Bacon está desabilitado no PDV: habilite de novo em
+      Cadastro Produtos.";
+    - acabou na cozinha: "X-Egg acabou na cozinha: volta quando alguém tocar em
+      Voltou.";
+    - com a chave do delivery desligada: "X-Tudo está fora do cardápio online: ligue a
+      chave dele de volta nesta aba."
+    Antes a frase dizia sempre "Coloque uma opção de volta no cardápio online, ou
+    religue uma opção no combo", que não servia para o que acabou nem para o
+    desabilitado;
+  - todas as opções saíram do cadastro: "Fora do site: as opções das escolhas
+    obrigatórias saíram do cadastro. Escolha outras opções no combo, em Cadastro
+    Produtos, aba Combos."
+  Para isso a seção Combos lê também as escolhas do combo (`grupos_escolha` com as
+  opções).
   A vitrine manda: na vitrine é no ar; fora dela é fora, com o motivo ou um aviso geral.
   Sem conseguir ler a vitrine, o painel decide pelo cadastro. Sem migration.
   Ajuste da rodada 291:
@@ -889,8 +998,9 @@ invalidar um id que já tenha vazado antes da correção.
   O **Começar o preparo** do pedido agendado (`comecarPedidoAgendado`) grava o mesmo
   registro, na mesma forma: "Pedido 261225-005: Agendado para Em preparo" (igual na
   retirada, que não muda esses dois nomes), com o nome e o cargo de quem tocou, `de`
-  "agendado" e `para` "em_preparo". O quadro do computador, o celular e o aviso dos
-  agendados passam a pessoa inteira, como o cancelar já fazia (reteste 3 pela tela da
+  "agendado" e `para` "em_preparo". O quadro do computador e o celular passam a pessoa
+  inteira (o aviso só dos agendados também passava, até sair na rodada 335), como o
+  cancelar já fazia (reteste 3 pela tela da
   rodada 298: antes ia só o login, e o Histórico de ações mostrava o código cru, sem
   frase nem cargo). Quando outro aparelho já tinha começado, não há registro novo.
 
@@ -977,17 +1087,42 @@ invalidar um id que já tenha vazado antes da correção.
     resposta, e o Salvar segue como edição dele, sem cadastrar de novo (a mesma regra do
     produto novo dentro de um grupo de escolha, `conferirCadastrosSemResposta`), e o
     registro de ações guarda a criação, com a nota de que ele foi achado na lista relida.
-    Um produto de outro preço, ou que já estava na lista, não conta. O preço vai para o
-    banco com duas casas, arredondado como o banco grava (meio para longe do zero:
-    32,995 vira 33,00), e é esse o preço tentado; o preço que arredonda para zero não é
-    aceito ("Preço deve ser maior que zero."), nem o que não cabe no banco, mais de
-    R$ 9.999.999.999,99 ("O preço é grande demais: o maior que o sistema guarda é
-    R$ 9.999.999.999,99. Confira o preço digitado.", ajuste 4 da integração da rodada
-    298; antes o banco recusava e a frase mandava tentar de novo). "Antes" é a lista
+    Um produto de outro preço, ou que já estava na lista, não conta. Desde a rodada 330
+    (TD096), o preço é o campo de dinheiro do sistema (`CampoDinheiro`, lido por
+    `lerValorDigitado`, em `src/lib/dinheiroDigitado.js`): aceita a vírgula ou o ponto nos
+    centavos ("32,50" é R$ 32,50) e recusa, com a frase junto do campo, o que não dá para
+    gravar como foi escrito: a terceira casa ("Use no máximo dois números depois da
+    vírgula. Exemplo: 8,50"; 32,995 não é arredondado calado), o valor acima de
+    R$ 9.999.999.999,99 ("Valor grande demais: o maior que o sistema guarda é
+    R$ 9.999.999.999,99."), o negativo e o que não é número. Com o campo recusando, o
+    Salvar não grava e diz "Confira o preço digitado: o aviso está junto do campo.";
+    "Preço deve ser maior que zero." fica para o preço zero (0 ou 0,00) e para o campo
+    vazio. O preço tentado é o que vai para o banco, já com duas casas. A frase da janela
+    para o preço grande demais ("O preço é grande demais: o maior que o sistema guarda é
+    R$ 9.999.999.999,99. Confira o preço digitado.", ajuste 4 da integração da rodada 298)
+    ficou só de reserva: o campo recusa primeiro. A lista de antes do cadastro é a
     deste aparelho, e não o banco: os produtos não chegam em tempo real, e um produto de
     mesmo nome, categoria e preço que outro aparelho cadastre enquanto este está sem
     resposta seria tomado pelo da tentativa (resíduo,
-    `specs/delivery-sem-sobra-do-reteste.md`). Sem a lista relida, o Salvar não cadastra
+    `specs/delivery-sem-sobra-do-reteste.md`). Desde a rodada 336 (TD093, migration
+    20270514), o cadastro leva a chave da tentativa da janela (`chave_do_cadastro`), a
+    mesma em todo Salvar, e o produto sem resposta é achado na lista relida pela chave, e
+    não pelo nome: o produto igual de outro aparelho não é tomado, nem tem a camada do
+    delivery regravada, e o da tentativa é achado mesmo com o nome, a categoria ou o preço
+    mudados no intervalo (o nome da janela é gravado nele, como na edição). Se o banco
+    termina de gravar a tentativa depois da releitura, o Salvar seguinte manda a mesma
+    chave, o banco recusa a repetida, e a frase diz "O cadastro deste produto já tinha
+    sido gravado. Toque em Salvar de novo: o Salvar termina o mesmo produto, sem
+    repetir."; o toque seguinte o acha pela chave. A lista relida não traz mais de 1000
+    produtos: o da tentativa que ficou fora dela é lido direto no banco, pela chave
+    (ajuste da revisão da rodada 336; antes, na loja com mais produtos, a frase da chave
+    repetida voltava a cada Salvar). A janela só gera a chave quando é de produto novo,
+    e a gera também no PDV aberto pelo endereço da rede local, onde o navegador não tem
+    `crypto.randomUUID` (antes, ali, a janela quebrava ao abrir). Sem a coluna no banco
+    (antes da migration), o cadastro vai sem a chave e a procura é a de antes, pelo
+    nome, só entre os produtos sem chave
+    (`specs/produto-cadastrado-sem-resposta-pelo-id.md`). Sem a lista relida, ou sem a
+    leitura pela chave, o Salvar não cadastra
     nada: sem internet, a frase é a de baixo; com a releitura recusada, "Não deu para
     conferir se o cadastro foi gravado." e a frase da recusa (do acesso ou da
     mensalidade); com outra falha, "Toque em Salvar de novo: se ele já foi gravado, o

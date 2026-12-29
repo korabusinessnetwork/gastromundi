@@ -1,0 +1,25 @@
+/* Aba Logs (Histórico de ações). Rodada 332 (TD095): quem fez sem conferência
+   com o cadastro da equipe aparece apagado, com a marca "não confirmado". */
+
+.aba-logs__nota {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--gm-surface);
+  border: 1px solid var(--gm-border);
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.aba-logs__nao-confirmado {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  border: 1px dashed var(--gm-border);
+  color: var(--gm-muted);
+  font-size: var(--fs-xs, var(--fs-sm));
+  line-height: var(--lh-sm);
+  white-space: nowrap;
+}

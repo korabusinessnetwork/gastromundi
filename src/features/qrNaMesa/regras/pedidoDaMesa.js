@@ -9,8 +9,11 @@ import { recusaDaMensalidade } from "@/features/caixa/regras/avisosDoCancelament
 import { montarItemCombo, montarItemProdutoEscolhas, itensQueVemNoCombo } from "@/features/cardapio/regras/combos";
 import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { porQueSaiuDaVenda, produtoAcabadoNoCombo } from "@/features/cardapio/regras/acabou";
+import { categoriasQueSumiram, motivoDoComboDeMontar } from "@/features/cardapio/regras/composicaoDoCombo";
+import { resolverOpcoes } from "@/features/cardapio/dados/gruposEscolha";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { fusoDoEstabelecimento } from "@/utils/datas";
+import { novoUuid } from "@/lib/uuid";
 import { mesaNormalizada, mesmaMesa, rotuloDaMesa } from "./enderecoDaMesa";
 
 const FALHOU = "Não deu certo agora. Toque de novo.";
@@ -75,7 +78,10 @@ export function semOPedido(itens, id, veio = []) {
   });
 }
 
-const comAMarca = (item, id, obs, qty) => ({ ...item, qty, ...(obs ? { obs: [obs] } : {}), pedidoDaMesa: id, _key: Date.now() + Math.random() });
+// A chave da linha no carrinho é um uuid (integração das rodadas 330 a 336, resíduo da
+// rodada 331): o pedido monta várias linhas no mesmo milissegundo, e Date.now() +
+// Math.random() perdia a parte sorteada na soma, repetindo a chave uma vez em quatro mil.
+const comAMarca = (item, id, obs, qty) => ({ ...item, qty, ...(obs ? { obs: [obs] } : {}), pedidoDaMesa: id, _key: novoUuid() });
 
 /** Por que o item que espera as escolhas não se vende mais, pelo catálogo de agora, ou "". */
 export function porQueForaDaVenda({ produto, combo }, products) {
@@ -85,6 +91,34 @@ export function porQueForaDaVenda({ produto, combo }, products) {
   }
   const atual = products.find((p) => p.id === produto.id);
   return produtoVendavel(atual) ? "" : porQueSaiuDaVenda(atual ?? produto);
+}
+
+/**
+ * Por que o combo de montar não vai para o carrinho, ou "" (ajuste da revisão da
+ * rodada 331, B-01). É a regra da grade (ProductGrid), com as opções que a janela
+ * de escolhas mostraria (`resolverOpcoes`): o combo que a grade trava não entra
+ * pelo pedido da mesa, nem vazio pelo preço cheio, nem pela janela que deixaria
+ * confirmar sem nada.
+ *
+ * A categoria da escolha obrigatória que não existe mais no catálogo (renomeada)
+ * vem antes do "sem opção agora", como na grade e no painel do delivery, e diz o
+ * que fazer (integração das rodadas 330 a 336, 27/12/2026).
+ */
+function porQueComboDeMontarFora(combo, nome, products) {
+  const categoriaExiste = (categoria) => products.some((p) => p?.category === categoria);
+  const motivo = motivoDoComboDeMontar(combo, combo.grupos, (g) => resolverOpcoes(g, products).length > 0, categoriaExiste);
+  const qual = combo.nome || nome;
+  if (motivo === "cadastro") return `${qual} está incompleto. Complete este combo em Cadastro Produtos, aba Combos.`;
+  if (motivo === "categoria") {
+    const sumidas = categoriasQueSumiram(combo.grupos, categoriaExiste);
+    if (sumidas.length === 1) {
+      return `${qual} está sem opção: a categoria ${sumidas[0]}, da escolha obrigatória, não existe mais. Escolha a categoria de novo no combo, em Cadastro Produtos, aba Combos.`;
+    }
+    const nomes = `${sumidas.slice(0, -1).join(", ")} e ${sumidas[sumidas.length - 1]}`;
+    return `${qual} está sem opção: as categorias ${nomes}, das escolhas obrigatórias, não existem mais. Escolha as categorias de novo no combo, em Cadastro Produtos, aba Combos.`;
+  }
+  if (motivo === "agora") return `${qual} está sem opção agora: nenhuma opção das escolhas está à venda.`;
+  return "";
 }
 
 /** O item que esperava as escolhas, pronto para o carrinho. */
@@ -113,6 +147,8 @@ export function montarItensDoPedido(pedido, { products, combos, gruposPorProduto
       const combo = combos.find((c) => c.id === linha.combo_id);
       const acabado = combo && produtoAcabadoNoCombo(combo, products);
       if (!combo || acabado) { naoVende(acabado ? porQueSaiuDaVenda(acabado) : `${nome} não está mais à venda.`); return; }
+      const semOpcao = porQueComboDeMontarFora(combo, nome, products);
+      if (semOpcao) { naoVende(semOpcao); return; }
       const principal = products.find((p) => p.id === combo.item_principal_id);
       if (combo.grupos?.length > 0) {
         espera({ combo, categoria: principal?.category, grupos: combo.grupos, precoBase: Number(combo.preco_total) || 0, jaVemCom: itensQueVemNoCombo(combo, principal) });

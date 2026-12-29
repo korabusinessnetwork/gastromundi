@@ -10,6 +10,7 @@ import SeletorCategoria from "./SeletorCategoria";
 import TipoDaCategoriaNoProduto from "./TipoDaCategoriaNoProduto";
 import AvisoAcabou from "./AvisoAcabou";
 import PrecoNoCadastro from "./PrecoNoCadastro";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
 
 // Janela de cadastro e edição do produto, do insumo e do item de produção.
 export default function ModalCadastroProduto({ tela }) {
@@ -84,10 +85,17 @@ export default function ModalCadastroProduto({ tela }) {
             {!isInsumo && (
               <div>
                 <Label>Preço (R$) *</Label>
-                <div className="produtos-view__preco-wrap">
-                  <span className="produtos-view__preco-prefixo">R$</span>
-                  <input type="number" min="0" step="0.01" value={form.price} onChange={e => setField("price", e.target.value)} placeholder="0,00" className="produtos-view__preco-input" />
-                </div>
+                <CampoDinheiro valor={form.price} onValor={v => setField("price", v)} placeholder="0,00" aria-label="Preço" className="produtos-view__preco-input">
+                  {(campo, aviso) => (
+                    <>
+                      <div className="produtos-view__preco-wrap">
+                        <span className="produtos-view__preco-prefixo">R$</span>
+                        {campo}
+                      </div>
+                      {aviso}
+                    </>
+                  )}
+                </CampoDinheiro>
                 {/* TD033: nenhuma tela de venda oferece item de produção. */}
                 {isProducao && (
                   <div className="produtos-view__preco-ajuda">

@@ -45,7 +45,7 @@ import { sanitizeInput } from "@/utils/crypto";
 
 import { formatarReais } from "@/lib/dinheiro";
 import { useCatalogo } from "./CatalogoContext";
-import { estoqueDaVenda } from "@/features/pdv/regras/estoqueDaVenda";
+import { conferirSoOQueSaiu, estoqueDaVenda } from "@/features/pdv/regras/estoqueDaVenda";
 import { nomeDoProdutoNaVenda } from "@/features/caixa/regras/composicaoDoItem";
 import { consumoParaEstoque, labelEstoque } from "@/utils/conversaoUnidades";
 import { vendaTemNotaAutorizada } from "@/features/fiscal/dados/fiscal";
@@ -280,7 +280,12 @@ export function CaixaProvider({ children }) {
   // da 20270206, ou lida de um banco que ainda não a tem, continua só com o
   // produto de cada linha, e aí volta só o principal; não há de onde recuperar
   // a composição dela. Produto com quantidade zero (fator de conversão muito
-  // pequeno) não tem nada a voltar e fica de fora.
+  // pequeno) não tem nada a voltar e fica de fora. Desde a rodada 331 (TD088)
+  // a conta inclui os outros produtos do combo sem principal; na venda feita
+  // antes dela eles não saíram do estoque, o banco não acha baixa deles, e o
+  // cancelamento os lê pela resposta do banco (conferirSoOQueSaiu, ajuste da
+  // revisão): não saíram, e não vão para a lista a conferir. Na venda que o
+  // banco já tinha cancelado não há resposta dele, e a lista leva todos.
   const estoqueDaVendaComNomes = (alvo) => Object.entries(estoqueDaVenda(alvo.items)).map(([prodId, qtd]) => {
     const produto = (products ?? []).find((p) => String(p.id) === String(prodId));
     return {
@@ -400,8 +405,15 @@ export function CaixaProvider({ children }) {
     // 20270412, o caminho de antes da 20270203, ou a devolução que falhou lá),
     // nada volta sozinho, e a janela pede para conferir os produtos da venda
     // (a conta é a da baixa, estoqueDaVendaComNomes). Subproduto de combo não
-    // volta (não há entrada de subproduto no banco).
-    const devolucao = lerDevolucaoDaVenda(resultado.estoqueDoBanco, estoqueDaVendaComNomes(alvo));
+    // volta (não há entrada de subproduto no banco). Ajuste da revisão da
+    // rodada 331: o produto da conta que o banco não achou baixa e que de fato
+    // não saiu (a venda tem outras baixas pela chave dela, ou ele só vem dos
+    // outros produtos do combo sem principal) não vai para conferir.
+    const devolucao = conferirSoOQueSaiu(
+      lerDevolucaoDaVenda(resultado.estoqueDoBanco, estoqueDaVendaComNomes(alvo)),
+      resultado.estoqueDoBanco,
+      alvo.items,
+    );
     // Ajuste 1 da revisão da rodada 295: a devolução que falhou no banco deixa
     // a venda cancelada e manda conferir, e a equipe fica sabendo. Uma falha de
     // sempre (outra rodada mudando o formato da composição, por exemplo) faria

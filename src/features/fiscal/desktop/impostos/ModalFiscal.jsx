@@ -8,6 +8,7 @@ import Campo from "./FCampo";
 import FInp from "./FInp";
 import FSel from "./FSel";
 import FPct from "./FPct";
+import { valorGuardado } from "@/lib/dinheiroDigitado";
 import Grid2 from "./Grid2";
 import Divider from "./Divider";
 import { formularioFiscal, ORIGENS, CSOSN_OPTS, CST_ICMS_OPTS, CST_PIS_COFINS, ABAS_MODAL } from "./apoio";
@@ -24,8 +25,9 @@ const ALIQUOTAS = [
   ["aliquota_is",       "IS",                       "reforma"],
 ];
 
-// Alíquota em % aceita vírgula; "" vira 0.
-const pct = (v) => (v === "" || v == null) ? 0 : parseFloat(String(v).replace(",", "."));
+// Alíquota em %: o número do campo (FPct, rodada 330), ou o que o banco
+// devolveu; vazio vira 0, e o que não dá para entender é NaN (não salva).
+const pct = (v) => valorGuardado(v, { percentual: true, casas: 4 }) ?? 0;
 
 /**
  * <ModalFiscal>, o imposto de um produto ou de vários de uma vez.
