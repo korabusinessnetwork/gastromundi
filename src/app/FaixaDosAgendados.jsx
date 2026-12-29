@@ -1,7 +1,7 @@
 import { LuBellRing, LuChevronDown } from "react-icons/lu";
 // O desenho da faixa mora com o desconto que cada tela faz da altura dela, e a
 // guarda (src/lib/avisoPorCimaDaTelaGuard.test.js) lê os dois de lá.
-import "./AvisoDeAgendados.css";
+import "./FaixaDosAgendados.css";
 
 /**
  * O aviso da hora de começar o pedido agendado, encolhido: uma faixa no alto, que
@@ -11,11 +11,11 @@ import "./AvisoDeAgendados.css";
  * sai na tela do Delivery, a tela inteira e não por aba, para a casca não descer e
  * subir dentro da mesma tela (useMontarCentralPedidosDelivery).
  *
- * Duas montagens, o mesmo desenho: a central de pedidos do delivery, para quem lê os
- * pedidos (caixa, gerente e administrador, reteste 3 da rodada 298), e o aviso só
- * dos agendados (AvisoDeAgendados), para quem começaria sem ler, que hoje não existe.
- * Tem de vir antes da tela no provedor: o desconto da altura é do irmão que vem
- * depois (`.aviso-agendados__faixa ~ .desktop-layout`).
+ * Montada pelo provedor da central de pedidos do delivery, para quem lê os pedidos
+ * (caixa, gerente e administrador, reteste 3 da rodada 298), que são os mesmos que
+ * começam o agendado. O aviso só dos agendados, que também a montava, saiu na rodada
+ * 335 (TD094). Tem de vir antes da tela no provedor: o desconto da altura é do irmão
+ * que vem depois (`.aviso-agendados__faixa ~ .desktop-layout`).
  *
  * Intuitivo porque diz quantos pedidos esperam, o alvo é a largura inteira e nada do
  * que a pessoa estava usando some de debaixo do dedo.

@@ -95,7 +95,7 @@ describe("redesenho do contexto (tarefa 2.1)", () => {
     {
       nome: "catálogo", gancho: useCatalogo, campo: "products",
       acoes: ["addProduct", "updateProduct", "removeProduct", "recarregarProdutos", "updateEstoque",
-        "baixarEstoque", "entradaEstoque", "baixarEstoqueSubproduto", "setMinimoEstoque",
+        "baixarEstoque", "registrarEntradaNoEstoque", "baixarEstoqueSubproduto", "setMinimoEstoque",
         "recarregarEstoque", "setCategoriaGrupo"],
       mudarOutroAssunto: (app) => app.setTaxaServico(true),
     },

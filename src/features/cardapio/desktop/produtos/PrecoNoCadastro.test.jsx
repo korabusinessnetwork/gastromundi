@@ -50,7 +50,8 @@ describe("cadastro do produto, preço sugerido", () => {
     expect(quadro()).toHaveTextContent("De cada R$ 10,00, R$ 4,80 vão em ingrediente.");
     expect(quadro()).toHaveTextContent("Preço sugeridoR$ 34,50R$ 9,50 a mais que hoje");
     fireEvent.click(screen.getByRole("button", { name: "Usar R$ 34,50" }));
-    expect(campoPreco()).toHaveValue(34.5);
+    // O campo de dinheiro (rodada 330) mostra o sugerido com vírgula.
+    expect(campoPreco()).toHaveValue("34,50");
     expect(updateProduct).not.toHaveBeenCalled();
     expect(quadro()).toHaveTextContent("Com R$ 34,50, de cada R$ 10,00, R$ 3,48 vão em ingrediente.");
     expect(quadro()).toHaveTextContent("O preço novo só vale depois de salvar.");

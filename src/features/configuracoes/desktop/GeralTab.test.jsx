@@ -74,3 +74,39 @@ describe("GeralTab, como é o atendimento", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Salvo");
   });
 });
+
+// Rodada 330 (TD096): o percentual da taxa de serviço e o limite de retirada eram
+// o campo de número do navegador, que com a interface em inglês descartava a
+// vírgula ("12,5" virava 125, recusado; "150,50" virava 15050).
+describe("GeralTab, valores digitados com vírgula (rodada 330)", () => {
+  it("\"12,5\" na taxa de serviço grava 12,5%", async () => {
+    const setPercentualTaxa = vi.fn(() => Promise.resolve({ error: null }));
+    setAppMock({ taxaServico: true, percentualTaxa: 10, setPercentualTaxa });
+    renderWithProviders(<GeralTab sz={getSizes(1280)} />);
+    const campo = screen.getByLabelText("Percentual da taxa de serviço");
+    fireEvent.change(campo, { target: { value: "12,5" } });
+    const salvar = campo.closest(".geral-tab__linha").querySelector("button");
+    await act(async () => { fireEvent.click(salvar); });
+    expect(setPercentualTaxa).toHaveBeenCalledWith(12.5);
+  });
+
+  it("\"150,50\" no limite de retirada grava R$ 150,50", async () => {
+    const setLimiteSangria = vi.fn(() => Promise.resolve({ error: null }));
+    setAppMock({ limiteSangria: 100, setLimiteSangria });
+    renderWithProviders(<GeralTab sz={getSizes(1280)} />);
+    const campo = screen.getByLabelText("Limite de retirada sem autorização");
+    fireEvent.change(campo, { target: { value: "150,50" } });
+    const salvar = campo.closest(".geral-tab__linha").querySelector("button");
+    await act(async () => { fireEvent.click(salvar); });
+    expect(setLimiteSangria).toHaveBeenCalledWith(150.5);
+  });
+
+  it("limite que não é valor não deixa salvar e diz por quê junto do campo", () => {
+    setAppMock({ limiteSangria: 100, setLimiteSangria: vi.fn() });
+    renderWithProviders(<GeralTab sz={getSizes(1280)} />);
+    const campo = screen.getByLabelText("Limite de retirada sem autorização");
+    fireEvent.change(campo, { target: { value: "15o" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números, com vírgula nos centavos. Exemplo: 8,50");
+    expect(campo.closest(".geral-tab__linha").querySelector("button")).toBeDisabled();
+  });
+});

@@ -17,6 +17,7 @@
 //      sistema se separariam em silêncio até o fechamento acusar falta.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, fireEvent, act } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 vi.mock("@/features/impressao/dados/impressao", () => ({
   buscarConfigImpressao: vi.fn(() => Promise.resolve({ data: {} })),
@@ -473,5 +474,30 @@ describe("MovimentoCaixaModal, o limite vale para a soma das retiradas sem senha
 
     expect(document.querySelector(".movimento-caixa__autorizacao .movimento-caixa__erro").textContent).toBe(SENHA_RECUSADA_NA_RETIRADA);
     expect(campoSenha().getAttribute("aria-invalid")).toBe("true");
+  });
+});
+
+// Rodada 330 (TD096): o valor era o campo de número do navegador, que com a
+// interface em inglês descarta a vírgula ("8,50" virava 850). Agora é o campo de
+// dinheiro único.
+describe("MovimentoCaixaModal, o valor com vírgula (rodada 330)", () => {
+  it("\"8,50\" digitado registra R$ 8,50", async () => {
+    const { onConfirm } = montar();
+    await userEvent.type(campoValor(), "8,50");
+    fireEvent.change(campoMotivo(), { target: { value: "levado ao cofre" } });
+    await act(async () => { fireEvent.click(botao()); });
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ tipo: "sangria", valor: 8.5 }));
+  });
+
+  it("texto que não é valor não registra e diz o porquê junto do campo", async () => {
+    const { onConfirm } = montar();
+    await userEvent.type(campoValor(), "8,5x");
+    fireEvent.change(campoMotivo(), { target: { value: "levado ao cofre" } });
+    expect(botao()).toBeDisabled();
+    await act(async () => { fireEvent.click(botao()); });
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(campoValor().parentElement.parentElement.querySelector("[role='alert']"))
+      .toHaveTextContent("Digite só números, com vírgula nos centavos. Exemplo: 8,50");
+    expect(pendencia().textContent).toContain("Confira o valor digitado");
   });
 });

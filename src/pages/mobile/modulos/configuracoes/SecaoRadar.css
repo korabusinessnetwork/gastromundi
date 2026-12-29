@@ -21,3 +21,12 @@
 .cfg-radar__select--definido {
   border-color: var(--gm-accent);
 }
+
+/* A recusa ao escolher o tipo: fica em cima da lista, perto de onde a pessoa
+   acabou de tocar, e não no meio da tela como o erro de carga. */
+.cfg-radar__erro {
+  margin: 0;
+  padding: 8px 4px;
+  text-align: left;
+  font-weight: 600;
+}

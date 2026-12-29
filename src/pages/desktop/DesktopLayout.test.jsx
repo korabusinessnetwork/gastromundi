@@ -142,7 +142,9 @@ describe("DesktopLayout, abrir e fechar caixa pelo banco (TD046)", () => {
     await fecharContando(user);
 
     expect(document.querySelector(".fechamento-modal")).not.toBeNull();
-    expect(document.querySelectorAll(".fechamento-modal__input-conferido")[0].value).toBe("150");
+    // O conferido é o campo de dinheiro desde a rodada 330: ao sair dele, a
+    // contagem digitada aparece como vai ser gravada.
+    expect(document.querySelectorAll(".fechamento-modal__input-conferido")[0].value).toBe("150,00");
     expect(screen.getByText(CAIXA_SEM_INTERNET)).toBeTruthy();
   });
 

@@ -14,6 +14,8 @@ import {
   CODIGO_LIBERACAO_VENCIDA_NO_BANCO, PRAZO_DA_LIBERACAO_MINUTOS, SENHA_NECESSARIA_NO_ESTOQUE,
 } from "@/features/estoque/regras/liberacaoEstoque";
 import { lerQuantidade, quantidadeParaGravar } from "@/features/cardapio/regras/saldoDoSubproduto";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
+import { valorGuardado } from "@/lib/dinheiroDigitado";
 import "./SubprodutosView.css";
 
 import { formatarReais } from "@/lib/dinheiro";
@@ -56,7 +58,7 @@ function ModalSubproduto({ item, onClose, onSalvo, onSemInternet, liberacao, avi
   const [form, setForm]       = useState(item ? {
     nome:             item.nome,
     categoria:        item.categoria ?? "Acompanhamentos",
-    preco:            String(item.preco ?? ""),
+    preco:            item.preco ?? null,
     unidade_medida:   item.unidade_medida ?? "Unidade",
     controla_estoque: item.controla_estoque ?? false,
     ativo:            item.ativo ?? true,
@@ -82,8 +84,11 @@ function ModalSubproduto({ item, onClose, onSalvo, onSemInternet, liberacao, avi
     if (ocupado) return;
     const nome = form.nome.trim();
     if (!nome)                       { setErro("Informe o nome.");           return; }
-    const preco = parseFloat(String(form.preco).replace(",", "."));
-    if (isNaN(preco) || preco < 0)   { setErro("Preço inválido.");           return; }
+    // O preço é o do campo de dinheiro (rodada 330): número, vazio ou NaN; o
+    // que veio do banco e não foi mexido chega como texto ("7.50").
+    const preco = valorGuardado(form.preco);
+    if (preco === null)              { setErro("Informe o preço.");          return; }
+    if (!Number.isFinite(preco) || preco < 0) { setErro("Confira o preço digitado."); return; }
     const quantidade = form.controla_estoque ? lerQuantidade(form.quantidade) : null;
     const minimo     = form.controla_estoque ? lerQuantidade(form.minimo)     : null;
     if (form.controla_estoque && (!Number.isFinite(quantidade) || quantidade < 0)) { setErro("Quantidade em estoque inválida."); return; }
@@ -174,13 +179,11 @@ function ModalSubproduto({ item, onClose, onSalvo, onSemInternet, liberacao, avi
         {/* Preço */}
         <div>
           <div className="subprodutos-view__label">Preço unitário (R$) *</div>
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            value={form.preco}
-            onChange={e => setF("preco", e.target.value)}
+          <CampoDinheiro
+            valor={form.preco}
+            onValor={v => setF("preco", v)}
             placeholder="0,00"
+            aria-label="Preço unitário"
             className="subprodutos-view__input subprodutos-view__input--num"
           />
         </div>

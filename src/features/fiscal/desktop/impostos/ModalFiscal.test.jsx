@@ -134,3 +134,55 @@ describe("ModalFiscal em lote (F-2)", () => {
     expect(onSaved).toHaveBeenCalledWith([7, 8, 9], expect.objectContaining({ csosn: "102" }));
   });
 });
+
+// Rodada 330 (TD096): a alíquota era o campo de número do navegador, que com a
+// interface em inglês descartava a vírgula ("18,5" virava 185, recusado).
+describe("ModalFiscal, alíquota digitada com vírgula (rodada 330)", () => {
+  it("\"18,5\" no ICMS grava 18,5%", async () => {
+    const user = userEvent.setup();
+    render(<ModalFiscal item={item} dadosSalvos={salvoComNulos} onClose={() => {}} onSaved={() => {}} />);
+    await user.click(screen.getByRole("button", { name: /Mais opções/ }));
+    await user.click(screen.getByRole("button", { name: "ICMS" }));
+    const campo = document.querySelectorAll(".impostos-admin__pct-input")[0];
+    await user.clear(campo);
+    await user.type(campo, "18,5");
+    await user.click(screen.getByRole("button", { name: /Salvar imposto/ }));
+    await waitFor(() => expect(salvarConfigFiscalDoItem).toHaveBeenCalledTimes(1));
+    expect(salvarConfigFiscalDoItem.mock.calls[0][0]).toMatchObject({ aliquota_icms: 18.5 });
+  });
+
+  it("alíquota que não é número não grava e diz por quê junto do campo", async () => {
+    const user = userEvent.setup();
+    render(<ModalFiscal item={item} dadosSalvos={salvoComNulos} onClose={() => {}} onSaved={() => {}} />);
+    await user.click(screen.getByRole("button", { name: /Mais opções/ }));
+    await user.click(screen.getByRole("button", { name: "ICMS" }));
+    const campo = document.querySelectorAll(".impostos-admin__pct-input")[0];
+    await user.clear(campo);
+    await user.type(campo, "18,5x");
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números, com vírgula se precisar. Exemplo: 2,5");
+    await user.click(screen.getByRole("button", { name: /Salvar imposto/ }));
+    expect(salvarConfigFiscalDoItem).not.toHaveBeenCalled();
+  });
+});
+
+// Ajuste 1 da revisão da rodada 330: trocar de aba desmonta o campo, e o texto
+// que não era número se perdia. O Salvar levava a pessoa de volta à aba do ICMS,
+// mas o campo estava vazio e sem a frase do que corrigir.
+describe("ModalFiscal, alíquota que não é número depois de trocar de aba (ajuste 1 da rodada 330)", () => {
+  it("o Salvar leva de volta ao ICMS com a frase junto do campo", async () => {
+    const user = userEvent.setup();
+    render(<ModalFiscal item={item} dadosSalvos={salvoComNulos} onClose={() => {}} onSaved={() => {}} />);
+    await user.click(screen.getByRole("button", { name: /Mais opções/ }));
+    await user.click(screen.getByRole("button", { name: "ICMS" }));
+    await user.type(document.querySelectorAll(".impostos-admin__pct-input")[0], "18,5x");
+    await user.click(screen.getByRole("button", { name: "PIS e COFINS" }));
+    await user.click(screen.getByRole("button", { name: /Salvar imposto/ }));
+    expect(salvarConfigFiscalDoItem).not.toHaveBeenCalled();
+    expect(screen.getByText("A alíquota de ICMS vai de 0% a 100%.")).toBeInTheDocument();
+    const campo = document.querySelectorAll(".impostos-admin__pct-input")[0];
+    expect(campo).toHaveValue("");
+    expect(campo).toHaveAttribute("aria-invalid", "true");
+    expect(document.getElementById(campo.getAttribute("aria-describedby")))
+      .toHaveTextContent("Digite de novo: o que estava escrito não é um percentual. Exemplo: 2,5");
+  });
+});

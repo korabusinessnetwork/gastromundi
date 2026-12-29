@@ -14,7 +14,7 @@
 // foto que falhou passam a ser a base do Salvar seguinte; o produto de outro
 // preço não é tomado pelo cadastro sem resposta; a adoção fica no registro de
 // auditoria; e a releitura recusada não manda esperar a internet.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useState } from "react";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 
@@ -50,6 +50,7 @@ vi.mock("@/features/delivery/dados/admin", async (original) => ({
   desvincularGrupoProduto: dados.desvincularGrupoProduto,
 }));
 
+import { supabase } from "@/lib/supabase";
 import AbaCardapio from "./AbaCardapio";
 import ModalProduto from "./ModalProduto";
 import { ACESSO_PODE_TER_MUDADO, ACESSO_MUDOU_SAIA_E_ENTRE } from "@/features/cardapio/regras/recusaDeAcesso";
@@ -305,11 +306,21 @@ describe("ModalProduto do Delivery, o Salvar seguinte a um cadastro sem resposta
   // conferência fazia a conta em ponto flutuante (3299 centavos), não achava o
   // produto gravado, cadastrava outro e a camada ia para ele. Agora o preço vai
   // arredondado como o banco grava, e é esse o preço tentado.
+  // Rodada 330: o campo de dinheiro não aceita a terceira casa (recusa e diz por
+  // quê, em vez de arredondar calado), então o preço tentado já chega com duas.
+  it.each(["1,005", "32,995", "2,135"])("o preço de três casas (%s) é recusado no campo e não é salvo", async (digitado) => {
+    abrirNovoComCatalogo();
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: digitado } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Use no máximo dois números depois da vírgula. Exemplo: 8,50");
+    await salvar();
+    expect(props.addProduct).not.toHaveBeenCalled();
+  });
+
   it.each([
-    ["1.005", 1.01],
-    ["32.995", 33],
-    ["2.135", 2.14],
-  ])("o preço de três casas (%s) vai arredondado como o banco grava, e o Salvar seguinte acha o produto gravado sem resposta, sem cadastrar de novo", async (digitado, gravado) => {
+    ["1,01", 1.01],
+    ["33", 33],
+    ["2,14", 2.14],
+  ])("o preço %s: o Salvar seguinte acha o produto gravado sem resposta, sem cadastrar de novo", async (digitado, gravado) => {
     abrirNovoComCatalogo({ leituras: [{ lista: [{ ...GRAVADO, price: gravado }] }] });
     fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: digitado } });
     props.addProduct
@@ -325,9 +336,9 @@ describe("ModalProduto do Delivery, o Salvar seguinte a um cadastro sem resposta
     expect(props.addProduct.mock.calls[0][0].price).toBe(gravado);
   });
 
-  it("o preço que arredonda para zero não é aceito", async () => {
+  it("o preço zero não é aceito", async () => {
     abrirNovoComCatalogo();
-    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "0.004" } });
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "0,00" } });
     props.addProduct.mockResolvedValue({ data: null, error: SEM_REDE });
     await salvar();
 
@@ -357,6 +368,214 @@ describe("ModalProduto do Delivery, o Salvar seguinte a um cadastro sem resposta
 
     expect(props.addProduct).toHaveBeenCalledTimes(2);
     expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 99 }));
+  });
+});
+
+// Rodada 336 (TD093): o cadastro leva a chave da tentativa (products.chave_do_cadastro,
+// migration 20270514), e o Salvar seguinte a um cadastro sem resposta procura o produto
+// pela chave, e não pelo nome. Antes, o produto igual (mesmo nome, categoria e preço)
+// cadastrado por outro aparelho no mesmo intervalo era tomado pelo da tentativa, e a
+// camada do delivery dele era regravada. A lista relida sem a coluna (o banco antes da
+// migration) continua na procura pelo nome, nos testes do bloco de cima.
+describe("ModalProduto do Delivery, o cadastro sem resposta achado pela chave (rodada 336)", () => {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const JA_GRAVADO = {
+    code: "23505",
+    message: 'duplicate key value violates unique constraint "products_chave_do_cadastro_unica"',
+    details: "Key (tenant_id, chave_do_cadastro)=(a, b) already exists.",
+  };
+  let releituras;
+  function abrirNovoComCatalogo(leituras) {
+    props = {
+      isAdmin: true, ehAddon: false, carregando: false, itens: [], faltamImportar: [], linhas: [],
+      tenant: { id: "t1", slug: "loja" }, currentUser: GERENTE, vitrine: null, recarregarVitrine: vi.fn(),
+      addProduct: vi.fn(), updateProduct: vi.fn(() => Promise.resolve({ error: null })),
+      aviso: vi.fn(), recarregar: vi.fn(() => Promise.resolve()),
+    };
+    releituras = vi.fn();
+    function Tela() {
+      const [products, setProducts] = useState([]);
+      const recarregarProdutos = async () => {
+        releituras();
+        const leitura = leituras.shift() ?? {};
+        if (leitura.error) return { error: leitura.error };
+        if (leitura.lista) setProducts(leitura.lista());
+        return { error: null };
+      };
+      return <AbaCardapio {...props} products={products} recarregarProdutos={recarregarProdutos} />;
+    }
+    render(<Tela />);
+    fireEvent.click(screen.getAllByRole("button", { name: /Novo produto/ })[0]);
+    fireEvent.change(screen.getByPlaceholderText("Ex: X-Salada"), { target: { value: "X-Bacon" } });
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "32" } });
+  }
+  const chaveDaTentativa = (n = 0) => props.addProduct.mock.calls[n][0].chave_do_cadastro;
+
+  it("o produto igual cadastrado por outro aparelho não é tomado: a camada do delivery dele não é regravada, e o Salvar manda o cadastro com a mesma chave", async () => {
+    const DO_OUTRO = { id: 50, name: "X-BACON", price: 32, category: "Delivery", chave_do_cadastro: "6f1c2b9e-0000-4000-8000-0000000000aa" };
+    abrirNovoComCatalogo([{ lista: () => [DO_OUTRO] }]);
+    props.addProduct
+      .mockResolvedValueOnce({ data: null, error: SEM_REDE })
+      .mockResolvedValueOnce({ data: { id: 99 }, error: null });
+    await salvar();
+    await salvar();
+
+    expect(props.addProduct).toHaveBeenCalledTimes(2);
+    expect(chaveDaTentativa(0)).toMatch(UUID);
+    expect(chaveDaTentativa(1)).toBe(chaveDaTentativa(0));
+    expect(props.updateProduct).not.toHaveBeenCalled();
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledTimes(1);
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 99 }));
+  });
+
+  it("acha pela chave o produto da tentativa, mesmo com o do outro aparelho antes dele e com o nome dele trocado no intervalo, e termina o mesmo produto", async () => {
+    const DO_OUTRO = { id: 50, name: "X-BACON", price: 32, category: "Delivery", chave_do_cadastro: "6f1c2b9e-0000-4000-8000-0000000000aa" };
+    const leituras = [];
+    abrirNovoComCatalogo(leituras);
+    props.addProduct.mockResolvedValue({ data: null, error: SEM_REDE });
+    await salvar();
+    leituras.push({ lista: () => [DO_OUTRO, { id: 88, name: "X-BACON ESPECIAL", price: 32, category: "Delivery", chave_do_cadastro: chaveDaTentativa(0) }] });
+
+    await salvar();
+
+    expect(props.addProduct).toHaveBeenCalledTimes(1);
+    expect(releituras).toHaveBeenCalled();
+    // O nome da janela vai para o produto da tentativa, como no produto achado pelo nome.
+    expect(props.updateProduct).toHaveBeenCalledWith(88, { name: "X-BACON", price: 32, category: "Delivery" });
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledTimes(1);
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 88 }));
+  });
+
+  it("a chave repetida (o banco gravou a tentativa depois da releitura): diz que já estava gravado, não cadastra outro, e o Salvar seguinte termina o mesmo produto", async () => {
+    const leituras = [{ lista: () => [] }];
+    abrirNovoComCatalogo(leituras);
+    props.addProduct
+      .mockResolvedValueOnce({ data: null, error: SEM_REDE })
+      .mockResolvedValueOnce({ data: null, error: JA_GRAVADO })
+      .mockResolvedValueOnce({ data: { id: 99 }, error: null });
+    await salvar();
+    await salvar();
+
+    expect(props.addProduct).toHaveBeenCalledTimes(2);
+    expect(chaveDaTentativa(1)).toBe(chaveDaTentativa(0));
+    expect(screen.getByText("O cadastro deste produto já tinha sido gravado. Toque em Salvar de novo: o Salvar termina o mesmo produto, sem repetir.")).toBeInTheDocument();
+    expect(textoDaJanela()).not.toMatch(/Nada foi gravado|duplicate/);
+    expect(dados.salvarProdutoDelivery).not.toHaveBeenCalled();
+
+    leituras.push({ lista: () => [{ id: 88, name: "X-BACON", price: 32, category: "Delivery", chave_do_cadastro: chaveDaTentativa(0) }] });
+    await salvar();
+
+    expect(props.addProduct).toHaveBeenCalledTimes(2);
+    expect(props.updateProduct).not.toHaveBeenCalled();
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledTimes(1);
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 88 }));
+  });
+
+  // Ajuste da revisão da rodada 336 (ponto 3): a lista relida não pagina (o PostgREST
+  // corta em 1000 linhas). Numa loja com mais produtos, o da tentativa ficava fora dela:
+  // cada Salvar mandava a mesma chave, o banco a recusava, e a frase "já tinha sido
+  // gravado" voltava sem fim. O Salvar lê pela chave, direto no banco, o que a lista
+  // não tem.
+  describe("na loja com mais de 1000 produtos (a lista relida não traz o da tentativa)", () => {
+    const ANTIGO = { id: 1, name: "X-SALADA", price: 30, category: "Lanches", chave_do_cadastro: null };
+    afterEach(() => supabase.reset());
+
+    it("depois da chave repetida, o Salvar acha o produto lendo pela chave e termina o mesmo produto, sem cadastrar de novo", async () => {
+      const leituras = [{ lista: () => [ANTIGO] }, { lista: () => [ANTIGO] }];
+      abrirNovoComCatalogo(leituras);
+      props.addProduct
+        .mockResolvedValueOnce({ data: null, error: SEM_REDE })
+        .mockResolvedValueOnce({ data: null, error: JA_GRAVADO });
+      await salvar();
+      await salvar();
+      expect(screen.getByText("O cadastro deste produto já tinha sido gravado. Toque em Salvar de novo: o Salvar termina o mesmo produto, sem repetir.")).toBeInTheDocument();
+      supabase.setTableHandler("products", ({ method }) => (method === "select"
+        ? { data: [{ id: 1500, name: "X-BACON", price: 32, category: "Delivery", produzivel: true, chave_do_cadastro: chaveDaTentativa(0) }], error: null }
+        : undefined));
+
+      await salvar();
+
+      expect(props.addProduct).toHaveBeenCalledTimes(2);
+      expect(props.updateProduct).not.toHaveBeenCalled();
+      expect(dados.salvarProdutoDelivery).toHaveBeenCalledTimes(1);
+      expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 1500 }));
+      expect(supabase.calls).toContainEqual({ table: "products", method: "in", args: ["chave_do_cadastro", [chaveDaTentativa(0)]] });
+      expect(supabase.calls.filter((c) => c.table === "products" && c.method === "select").map((c) => c.args[0]))
+        .not.toContain("*");
+    });
+
+    it("a leitura pela chave que falha não cadastra de novo: diz que não deu para saber, e o Salvar seguinte tenta de novo", async () => {
+      const leituras = [{ lista: () => [ANTIGO] }, { lista: () => [ANTIGO] }];
+      abrirNovoComCatalogo(leituras);
+      props.addProduct.mockResolvedValueOnce({ data: null, error: SEM_REDE });
+      await salvar();
+      supabase.setTableHandler("products", ({ method }) => (method === "select" ? { data: null, error: SEM_REDE } : undefined));
+
+      await salvar();
+
+      expect(props.addProduct).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(SEM_INTERNET_NO_NOVO)).toBeInTheDocument();
+      expect(dados.salvarProdutoDelivery).not.toHaveBeenCalled();
+
+      supabase.setTableHandler("products", ({ method }) => (method === "select"
+        ? { data: [{ id: 1500, name: "X-BACON", price: 32, category: "Delivery", produzivel: true, chave_do_cadastro: chaveDaTentativa(0) }], error: null }
+        : undefined));
+      await salvar();
+
+      expect(props.addProduct).toHaveBeenCalledTimes(1);
+      expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 1500 }));
+    });
+  });
+});
+
+// Ajuste da revisão de segurança da rodada 336 (A-2): a chave da tentativa nascia de
+// crypto.randomUUID no desenho da janela, em todo modo, e a função só existe em
+// contexto seguro. O PDV aberto pelo IP da rede local não é: a janela do produto do
+// Delivery quebrava ao abrir, a de edição também. Agora a chave nasce só na janela de
+// produto novo, e com a reserva de crypto.getRandomValues.
+describe("ModalProduto do Delivery, sem crypto.randomUUID (o PDV aberto pelo IP da rede local)", () => {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const verdadeiro = globalThis.crypto;
+  let getRandomValues;
+  beforeEach(() => {
+    getRandomValues = vi.fn((bytes) => verdadeiro.getRandomValues(bytes));
+    vi.stubGlobal("crypto", { getRandomValues });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("a janela de edição abre e salva, sem gerar chave de cadastro", async () => {
+    const ITEM = {
+      id: "pd1", produto_id: 5, foto_url: null, descricao: "", disponivel: true, ordem: 2,
+      produto: { id: 5, name: "X-SALADA", price: 30, category: "Lanches" },
+    };
+    props = {
+      aviso: vi.fn(), onFechar: vi.fn(), onSalvo: vi.fn(), onReler: vi.fn(),
+      addProduct: vi.fn(), updateProduct: vi.fn(() => Promise.resolve({ error: null })),
+      recarregarProdutos: vi.fn(() => Promise.resolve({ error: null })),
+    };
+    render(
+      <ModalProduto
+        modo="editar" item={ITEM} ehAddon={false} products={[ITEM.produto]} tenant={{ id: "t1" }} currentUser={GERENTE}
+        {...props}
+      />,
+    );
+    await salvar();
+
+    expect(getRandomValues).not.toHaveBeenCalled();
+    expect(props.addProduct).not.toHaveBeenCalled();
+    expect(props.updateProduct).toHaveBeenCalledWith(5, expect.objectContaining({ name: "X-SALADA" }));
+    expect(props.onSalvo).toHaveBeenCalledTimes(1);
+  });
+
+  it("a janela de produto novo abre e cadastra com a chave feita por getRandomValues", async () => {
+    abrirNovo();
+    props.addProduct.mockResolvedValue({ data: { id: 77 }, error: null });
+    await salvar();
+
+    expect(props.addProduct).toHaveBeenCalledTimes(1);
+    expect(props.addProduct.mock.calls[0][0].chave_do_cadastro).toMatch(UUID);
+    expect(getRandomValues).toHaveBeenCalled();
+    expect(dados.salvarProdutoDelivery).toHaveBeenCalledWith(expect.objectContaining({ produto_id: 77 }));
   });
 });
 
@@ -507,18 +726,27 @@ describe("ModalProduto do Delivery, os extras depois de um Salvar que terminou c
 // passa de numeric(12,2) (R$ 9.999.999.999,99) o banco também recusa. O campo de
 // número aceita "1e300" (o "1e400" ele mesmo esvazia, por não ser finito).
 describe("ModalProduto do Delivery, o preço grande demais (ajuste 4 da integração da rodada 298)", () => {
-  const GRANDE_DEMAIS = "O preço é grande demais: o maior que o sistema guarda é R$ 9.999.999.999,99. Confira o preço digitado.";
 
-  it.each(["99999999999999999", "1e300", "10000000000", "9999999999.995"])(
-    "no produto novo, %s não é salvo, e a janela diz o que fazer",
-    async (valor) => {
+  // Rodada 330: o campo de dinheiro recusa já na digitação o que não cabe (e o
+  // "1e300", que não é como se escreve dinheiro), com a frase junto do campo; a
+  // frase da janela (fraseDoPrecoGrandeDemais) fica de rede de segurança.
+  const CONFIRA = "Confira o preço digitado: o aviso está junto do campo.";
+  it.each([
+    ["99999999999999999", "Valor grande demais: o maior que o sistema guarda é R$ 9.999.999.999,99."],
+    ["10000000000", "Valor grande demais: o maior que o sistema guarda é R$ 9.999.999.999,99."],
+    ["1e300", "Digite só números, com vírgula nos centavos. Exemplo: 8,50"],
+    ["9999999999,995", "Use no máximo dois números depois da vírgula. Exemplo: 8,50"],
+  ])(
+    "no produto novo, %s não é salvo, e o campo diz o que fazer",
+    async (valor, frase) => {
       abrirNovo();
       fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: valor } });
+      expect(screen.getByRole("alert")).toHaveTextContent(frase);
       props.addProduct.mockResolvedValue({ data: { id: 77 }, error: null });
       await salvar();
 
       expect(props.addProduct).not.toHaveBeenCalled();
-      expect(screen.getByText(GRANDE_DEMAIS)).toBeInTheDocument();
+      expect(screen.getByText(CONFIRA)).toBeInTheDocument();
       expect(dados.salvarProdutoDelivery).not.toHaveBeenCalled();
     },
   );
@@ -539,11 +767,11 @@ describe("ModalProduto do Delivery, o preço grande demais (ajuste 4 da integra�
         {...props}
       />,
     );
-    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "1e300" } });
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "10000000000" } });
     await salvar();
 
     expect(props.updateProduct).not.toHaveBeenCalled();
-    expect(screen.getByText(GRANDE_DEMAIS)).toBeInTheDocument();
+    expect(screen.getByText(CONFIRA)).toBeInTheDocument();
   });
 
   it("o maior preço que o banco guarda passa", async () => {
@@ -555,5 +783,28 @@ describe("ModalProduto do Delivery, o preço grande demais (ajuste 4 da integra�
     expect(props.addProduct).toHaveBeenCalledTimes(1);
     expect(props.addProduct.mock.calls[0][0].price).toBe(9999999999.99);
     expect(screen.queryByText(/grande demais/)).toBeNull();
+  });
+});
+
+// Rodada 330 (TD096): o preço era o campo de número do navegador, que com a
+// interface em inglês descartava a vírgula ("32,50" virava 3250).
+describe("ModalProduto do Delivery, preço digitado com vírgula (rodada 330)", () => {
+  it("\"32,50\" cadastra o produto a R$ 32,50", async () => {
+    abrirNovo();
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "32,50" } });
+    props.addProduct.mockResolvedValue({ data: { id: 77 }, error: null });
+    await salvar();
+    expect(props.addProduct).toHaveBeenCalledTimes(1);
+    expect(props.addProduct.mock.calls[0][0].price).toBe(32.5);
+  });
+
+  it("preço que não é valor não salva e diz por quê junto do campo", async () => {
+    abrirNovo();
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "32,5o" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números, com vírgula nos centavos. Exemplo: 8,50");
+    props.addProduct.mockResolvedValue({ data: { id: 77 }, error: null });
+    await salvar();
+    expect(props.addProduct).not.toHaveBeenCalled();
+    expect(screen.getByText("Confira o preço digitado: o aviso está junto do campo.")).toBeInTheDocument();
   });
 });

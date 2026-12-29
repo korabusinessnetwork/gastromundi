@@ -210,7 +210,8 @@ describe("regra de preço", () => {
     montar({ regraPreco: "maior", itens: [{ produtoId: 1, preco: "" }] });
 
     // X-Burguer custa 30 no cadastro: é o que a opção vale se ficar vazia.
-    expect(document.querySelector(".editor-grupos__acrescimo-input")).toHaveAttribute("placeholder", "30.00");
+    // Com vírgula, como o campo de dinheiro escreve (rodada 330).
+    expect(document.querySelector(".editor-grupos__acrescimo-input")).toHaveAttribute("placeholder", "30,00");
   });
 });
 
@@ -253,5 +254,30 @@ describe("EditorGruposEscolha, o Insumo gravado sem resposta do banco (ajuste 3 
     await waitFor(() => expect(screen.getByText("Molho da casa")).toBeInTheDocument());
     expect(addProduct).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Cadastrar produto novo")).toBeNull();
+  });
+});
+
+// Rodada 330 (TD096): o acréscimo da opção era o campo de número do navegador,
+// que com a interface em inglês descartava a vírgula ("2,50" virava 250).
+describe("EditorGruposEscolha, acréscimo digitado com vírgula (rodada 330)", () => {
+  function EditorComOpcao({ regraPreco = "soma" }) {
+    const [grupos, setGrupos] = useState([{ _key: "g1", nome: "Extras", minimo: 0, maximo: 0, origem: "lista", regraPreco, itens: [{ produtoId: 1, preco: "", ativo: true }] }]);
+    return <EditorGruposEscolha grupos={grupos} onChange={(g) => { alterou(g); setGrupos(g); }} products={products} />;
+  }
+
+  it("\"2,50\" vale R$ 2,50 na opção", async () => {
+    setAppMock({ products });
+    alterou.mockClear();
+    renderWithProviders(<EditorComOpcao />);
+    await userEvent.type(document.querySelector(".editor-grupos__acrescimo-input"), "2,50");
+    expect(alterou.mock.lastCall[0][0].itens[0].preco).toBe(2.5);
+  });
+
+  it("o que não é valor fica marcado e diz por quê junto do campo", async () => {
+    setAppMock({ products });
+    renderWithProviders(<EditorComOpcao />);
+    await userEvent.type(document.querySelector(".editor-grupos__acrescimo-input"), "2,5o");
+    expect(Number.isNaN(alterou.mock.lastCall[0][0].itens[0].preco)).toBe(true);
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números, com vírgula nos centavos. Exemplo: 8,50");
   });
 });

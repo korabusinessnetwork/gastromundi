@@ -34,7 +34,11 @@ const abrir = async (f = ficha(), produtos = [PRATO, QUEIJO]) => {
   await act(async () => { fireEvent.click(document.querySelector(".fichas-tab__card-acoes button")); });
 };
 const quadro = () => document.querySelector(".preco-ficha");
-const campo = (indice, tipo) => document.querySelectorAll(`.fichas-tab__ing-grade--item`)[indice].querySelectorAll("input[type=number]")[tipo === "qtd" ? 0 : 1];
+// A quantidade é o campo de número; o custo, o campo de dinheiro (rodada 330).
+const campo = (indice, tipo) => {
+  const linha = document.querySelectorAll(`.fichas-tab__ing-grade--item`)[indice];
+  return tipo === "qtd" ? linha.querySelector("input[type=number]") : linha.querySelector("input[inputmode=decimal]");
+};
 
 beforeEach(() => {
   sb.current.reset();

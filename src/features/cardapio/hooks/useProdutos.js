@@ -16,6 +16,7 @@ import { useEstadoCategorias } from "./useEstadoCategorias";
 import { nomeBateComBusca } from "@/lib/busca";
 import { ehGerencia } from "@/constants/roles";
 import { COMO_LER_DE_NOVO } from "@/lib/dados/leituraConferida";
+import { valorGuardado } from "@/lib/dinheiroDigitado";
 import { noPrazo } from "@/lib/dados/mudarConfig";
 import { estabelecimentoDoToken } from "@/lib/tokenSessao";
 import { lerTokenAuthLocal } from "@/utils/session";
@@ -433,9 +434,17 @@ export function useProdutos() {
   const validar = () => {
     if (!form.name.trim())            return "Informe o nome.";
     if (!isInsumo) {
-      if (!form.price)                return "Informe o preço.";
-      const p = parseFloat(String(form.price).replace(",", "."));
-      if (isNaN(p) || p <= 0)        return "Preço deve ser maior que zero.";
+      // O preço vem do campo de dinheiro (rodada 330): número, vazio ou NaN (o
+      // texto que não dá para entender); o do banco, sem mexer, vem como texto.
+      const p = valorGuardado(form.price);
+      if (p === null)                 return "Informe o preço.";
+      if (Number.isNaN(p))            return "Confira o preço digitado: o aviso está junto do campo.";
+      if (p <= 0)                     return "Preço deve ser maior que zero.";
+    }
+    // O acréscimo de uma opção de escolha que não dá para entender iria como
+    // "sem acréscimo" (rodada 330): não deixa salvar.
+    if (grupos.some((g) => (g.itens ?? []).some((it) => Number.isNaN(it.preco)))) {
+      return "Confira o valor das opções de escolha: o aviso está junto do campo.";
     }
     if (!form.category.trim())        return "Informe a categoria.";
     // Rede de segurança do bloqueio acima: nem o chip nem o campo livre levam
@@ -507,7 +516,7 @@ export function useProdutos() {
       // impressa e na nota — e contradizia o importador de cardápio, que já
       // normaliza para Título (limparCategoria em lib/importacao/pdfCardapio.js).
       name:                  form.name.trim(),
-      price:                 isInsumo ? 0 : parseFloat(String(form.price).replace(",", ".")),
+      price:                 isInsumo ? 0 : valorGuardado(form.price),
       category:              isInsumo ? "Insumo" : isProducao ? "Produção" : form.category.trim(),
       unidade_estoque:       ue,
       unidade_consumo:       form.unidade_consumo.trim() || null,

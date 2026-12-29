@@ -181,6 +181,40 @@ describe("o gerente rebaixado com o Cadastro de Produtos aberto (rodada 300, ite
     expect(app.sessao.currentUser.role).toBe("caixa");
   });
 
+  // Integração das rodadas 330 a 336 (27/12/2026, resíduo 1 da rodada 332): tirar
+  // o tipo ("Outro") é um DELETE, e a regra que recusa um DELETE só esconde a
+  // linha: o banco volta zero linhas, sem erro. A tela mostrava a categoria sem
+  // tipo como se tivesse gravado, e nada mudava no banco.
+  it("o Outro recusado (zero linhas apagadas onde havia uma) volta com a frase, relê o cadastro e o tipo fica", async () => {
+    await abrir("/login");
+    await entrar("gerente-a");
+    expect(app.catalogo.categoriaGrupos).toEqual([{ category: "Pratos do A", grupo_id: 1 }]);
+
+    rebaixarGerenteDoA();
+    const resposta = await gravarRecusado("gravar:categoria_grupo",
+      () => app.catalogo.setCategoriaGrupo("Pratos do A", null), { data: [], error: null });
+
+    expect(resposta.error.code).toBe("no_rows_deleted");
+    expect(resposta.error.message).toBe(COMO_SAIR);
+    expect(app.sessao.currentUser.role).toBe("caixa");
+    expect(app.catalogo.categoriaGrupos).toEqual([{ category: "Pratos do A", grupo_id: 1 }]);
+  });
+
+  it("o Outro que apagou a linha sai sem erro, e o Outro de categoria que já estava sem tipo não é recusa", async () => {
+    await abrir("/login");
+    await entrar("gerente-a");
+
+    const apagou = await gravarRecusado("gravar:categoria_grupo",
+      () => app.catalogo.setCategoriaGrupo("Pratos do A", null), { data: [{ category: "Pratos do A" }], error: null });
+    expect(apagou.error).toBeNull();
+    expect(app.catalogo.categoriaGrupos).toEqual([]);
+
+    const semTipo = await gravarRecusado("gravar:categoria_grupo",
+      () => app.catalogo.setCategoriaGrupo("Bebidas do A", null), { data: [], error: null });
+    expect(semTipo.error).toBeNull();
+    expect(app.sessao.currentUser.role).toBe("gerente");
+  });
+
   // Ajuste da revisão, ponto 4: a mensalidade vencida com a tela aberta. A regra
   // products_assinatura_insert (20260720) recusa o insert com o nome dela, e a
   // tela mandava sair e entrar de novo e relia o cadastro, que não mudou.

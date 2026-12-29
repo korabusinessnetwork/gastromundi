@@ -1,5 +1,5 @@
 import { Outlet } from "react-router-dom";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSessao, useConfig, useCaixa, useOffline } from "@/context/AppContext";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { useResponsive } from "@/utils/hooks";
@@ -14,6 +14,11 @@ import AberturaCaixaModal from "@/features/caixa/desktop/AberturaCaixaModal";
 import MovimentoCaixaModal from "@/features/caixa/desktop/MovimentoCaixaModal";
 import { inicioSessao, dinheiroDasVendasDaSessao } from "@/features/caixa/regras/sessao";
 import { movimentosDaSessao, dinheiroDisponivel, totalRetiradoSemSenha, ROTULO_TIPO } from "@/features/caixa/regras/caixaMovimentos";
+import { useGuardaDeEnvio } from "@/features/sessao/hooks/useGuardaDeEnvio";
+import { ESPERE_PARA_SAIR, ESPERE_PARA_TROCAR_DE_TELA, filaSeguraASaida, pedidosPorEnviar } from "@/features/sessao/regras/guardaDeEnvio";
+import SairComPedidosNaFila from "@/features/sessao/desktop/SairComPedidosNaFila";
+import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
+import { filaOffline } from "@/lib/offline/filaApp";
 import { marcaDoCabecalho } from "@/lib/tema";
 import { lerBrandingCache } from "@/lib/brandingCache";
 import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
@@ -23,7 +28,9 @@ import { formatarReais } from "@/lib/dinheiro";
 export default function DesktopLayout() {
   const { currentUser, logout, tenant } = useSessao();
   const { limiteSangria } = useConfig();
-  const { redeOnline } = useOffline();
+  const {
+    redeOnline, abriuSemInternet, esperaDaFila, cargoDaSessao, estabelecimentoDaqui, pendenciasOffline, pendenciasDaSessao,
+  } = useOffline();
   const { caixaAberto, sessaoAbertaEm, abrirCaixa, fecharCaixa, fundoAtual, sales, faltamVendas, movimentosCaixa, registrarMovimentoCaixa } = useCaixa();
   // tema.nome_exibicao → nome cadastrado do estabelecimento → cache de marca
   // desta origem (enquanto o bootstrap não responde) → marca neutra da
@@ -69,16 +76,98 @@ export default function DesktopLayout() {
   // vender está desenhada (com o caixa fechado ou conectando, não registra):
   // com itens ainda não lançados, ela faz a mesma pergunta do Voltar e devolve
   // true (a saída fica com ela); sem nada a perder, devolve false e o Sair sai.
-  // Antes, o Sair ia direto para o login e o carrinho sumia sem aviso.
+  // Antes, o Sair ia direto para o login e o carrinho sumia sem aviso. Desde a
+  // rodada 334, a troca de tela pelo menu passa pela mesma guarda.
   const guardaDeSaida = useRef(null);
   const registrarGuardaDeSaida = useCallback((guarda) => {
     guardaDeSaida.current = guarda;
     return () => { if (guardaDeSaida.current === guarda) guardaDeSaida.current = null; };
   }, []);
+
+  // Rodada 334 (TD086): a guarda de envio. Só a tela de vender sabia que um
+  // lançamento estava correndo, e fora dela (o caixa fechado ou a tela
+  // conectando ao caixa no meio dele, ou outra tela) o Sair saía na hora e o
+  // lançamento gravava depois. Agora a Frente de Caixa avisa o layout ao começar
+  // e ao terminar cada lançamento, e enquanto um corre o Sair e a troca de tela
+  // pelo menu esperam, em qualquer tela, com a frase do Voltar da rodada 293. A
+  // saída recusada não fica guardada: a pessoa toca de novo quando terminar.
+  //
+  // Os pedidos guardados são contados na fila deste computador, como o
+  // `telaPorSubir` da CoordenacaoDaCarga: os do estabelecimento da sessão, sem a
+  // nota fiscal e sem o que espera outra coisa (ajuste da revisão, B-3 e A-2).
+  // A conta lê e desserializa a fila inteira e o estabelecimento vem do login
+  // guardado: só na hora do toque, ou quando o provedor relê a fila, e não a cada
+  // desenho do layout (segundo ajuste da revisão).
+  const sessaoDaFila = useRef(null);
+  sessaoDaFila.current = { estabelecimentoDaqui, cargo: cargoDaSessao ?? null, esperaDaFila };
+  const contarPorEnviar = () => {
+    const { estabelecimentoDaqui: daqui, cargo, esperaDaFila: espera } = sessaoDaFila.current;
+    return pedidosPorEnviar(filaOffline.listar(), { tenant: daqui?.() ?? null, cargo, esperaDaFila: espera });
+  };
+  const { comecarEnvio, envioEmCurso, marcarQuemQuisSair, pedidosAgora } = useGuardaDeEnvio({
+    contarPorEnviar, pendenciasOffline, pendenciasDaSessao,
+  });
+  // Com pedido guardado neste computador, o Sair pergunta antes: sem internet, ou
+  // com o link de volta depois de um lançamento daqui que foi para a fila, até a
+  // fila subir (filaSeguraASaida). A fila só sobe com alguém no sistema (rodada
+  // 281). Decidido na hora do toque,
+  // com a fila e a rede de agora, porque a saída que a Frente de Caixa guarda é
+  // chamada depois de um lançamento.
+  const [perguntaDaFila, setPerguntaDaFila] = useState(false);
+  const redeAgora = useRef(null);
+  redeAgora.current = { redeOnline, abriuSemInternet };
+  const filaSeguraAgora = () => filaSeguraASaida({ ...redeAgora.current, ...pedidosAgora() });
+  // O fim de toda saída do sistema, também a que a pergunta dos itens não
+  // lançados libera ("Sair sem lançar", "Lançar e sair"): com pedido guardado e
+  // sem internet, ainda pergunta pela fila, como o celular pergunta pela espera.
+  const sairDoSistema = () => {
+    if (filaSeguraAgora()) { setPerguntaDaFila(true); return; }
+    logout();
+  };
+  // Com um lançamento correndo, o aviso de esperar, por cima da gaveta do menu
+  // na tela estreita. O Sair recusado fica marcado no lançamento, para o fim
+  // dele dizer onde o pedido está se foi para a fila (rodada 293).
+  const esperarOEnvio = (frase, { querSair = false } = {}) => {
+    if (!envioEmCurso()) return false;
+    if (querSair) marcarQuemQuisSair();
+    setMenuAberto(false);
+    notify(frase, "err");
+    return true;
+  };
   const sair = () => {
+    if (esperarOEnvio(ESPERE_PARA_SAIR, { querSair: true })) return;
+    if (guardaDeSaida.current?.(sairDoSistema)) return;
+    sairDoSistema();
+  };
+  // "Sair mesmo assim" passa pela guarda da Frente de Caixa, com a saída direta:
+  // o teclado chega na tela de vender por trás da pergunta (F2 e Enter na busca,
+  // o leitor de código de barras), e o item posto ali sumia calado (ajuste da
+  // revisão, B-2). Com item no carrinho, a pergunta dos itens; a da fila não se
+  // repete, porque a pessoa já respondeu a ela.
+  const sairMesmoAssim = () => {
+    setPerguntaDaFila(false);
+    if (esperarOEnvio(ESPERE_PARA_SAIR, { querSair: true })) return;
     if (guardaDeSaida.current?.(logout)) return;
     logout();
   };
+  // A troca de tela pelo menu (rodada 334): espera o lançamento, e com itens não
+  // lançados na Frente de Caixa faz a pergunta do Voltar, em que "sair" é trocar
+  // de tela. Devolve true quando ficou com a troca; o menu só troca com false.
+  const antesDeTrocarDeTela = (ir) => {
+    if (esperarOEnvio(ESPERE_PARA_TROCAR_DE_TELA)) return true;
+    return Boolean(guardaDeSaida.current?.(ir, { trocaDeTela: true }));
+  };
+  // O "Ver pedido" do aviso do delivery também troca de tela, por fora do menu
+  // (integração das rodadas 330 a 336, resíduo da rodada 334). O provedor do
+  // delivery envolve este layout, então a guarda vai até ele: uma função só, que
+  // chama a guarda deste desenho.
+  const trocaDeTelaAgora = useRef(antesDeTrocarDeTela);
+  trocaDeTelaAgora.current = antesDeTrocarDeTela;
+  const registrarAntesDeTrocarDeTela = useCentralPedidosDelivery()?.registrarAntesDeTrocarDeTela;
+  useEffect(() => {
+    if (!registrarAntesDeTrocarDeTela) return undefined;
+    return registrarAntesDeTrocarDeTela((ir) => trocaDeTelaAgora.current(ir));
+  }, [registrarAntesDeTrocarDeTela]);
 
   const isMob = width < 768;
   const [sidebarRecolhida, setSidebarRecolhida] = useState(false);
@@ -104,6 +193,7 @@ export default function DesktopLayout() {
               onAbertura={() => setShowAbertura(true)}
               onMovimentoCaixa={() => setShowMovimento(true)}
               onLogout={sair}
+              antesDeTrocarDeTela={antesDeTrocarDeTela}
             />
           </div>
 
@@ -136,6 +226,7 @@ export default function DesktopLayout() {
               onMovimentoCaixa={() => { setShowMovimento(true); setMenuAberto(false); }}
               onLogout={() => { setMenuAberto(false); sair(); }}
               onClose={() => setMenuAberto(false)}
+              antesDeTrocarDeTela={antesDeTrocarDeTela}
             />
           </div>
         </>
@@ -169,9 +260,16 @@ export default function DesktopLayout() {
         <AssinaturaBanner />
 
         <main className="desktop-layout__principal">
-          <Outlet context={{ notify, registrarGuardaDeSaida }} />
+          <Outlet context={{ notify, registrarGuardaDeSaida, comecarEnvio }} />
         </main>
       </div>
+
+      {perguntaDaFila && (
+        <SairComPedidosNaFila
+          onContinuar={() => setPerguntaDaFila(false)}
+          onSair={sairMesmoAssim}
+        />
+      )}
 
       {faltamVendas && (showFechamento || showMovimento) && (
         <FaltamVendasModal

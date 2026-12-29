@@ -2,7 +2,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 
-vi.mock("../ProductGrid", () => ({ default: () => <div>grade</div> }));
+const propsDaGrade = vi.hoisted(() => ({ atual: null }));
+vi.mock("../ProductGrid", () => ({ default: (props) => { propsDaGrade.atual = props; return <div>grade</div>; } }));
 const propsDoCarrinho = vi.hoisted(() => ({ atual: null }));
 vi.mock("../CartPanel", () => ({ default: (props) => { propsDoCarrinho.atual = props; return <div>carrinho</div>; } }));
 
@@ -32,6 +33,14 @@ describe("AreaPedido, combos e escolhas que não carregaram", () => {
   it("carga boa não mostra aviso", () => {
     render(<AreaPedido tela={telaBase()} />);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  // Integração das rodadas 330 a 336 (27/12/2026, resíduo da rodada 331): com a
+  // carga falhada, o combo de montar chega sem grupos e o cartão dizia "Combo
+  // incompleto", porque a grade não sabia da falha. Agora ela recebe a carga.
+  it("a grade sabe da carga das escolhas, para o cartão do combo não culpar o cadastro", () => {
+    render(<AreaPedido tela={telaBase({ cargaOpcoes: "erro" })} />);
+    expect(propsDaGrade.atual.cargaOpcoes).toBe("erro");
   });
 });
 

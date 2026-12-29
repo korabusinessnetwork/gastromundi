@@ -74,11 +74,14 @@ describe("registrar_venda_delivery baixa o estoque junto com a venda (20270306)"
     expect(VENDA).not.toContain("v_estoque");
   });
 
-  it("a conta espelha a do app: combo só com principal, escolhas e subprodutos que controlam estoque", () => {
+  it("a conta espelha a do app: combo com ou sem principal, escolhas e subprodutos que controlam estoque", () => {
     expect(CONTA).toMatch(/RETURNS jsonb\s+LANGUAGE sql\s+IMMUTABLE\s+SET search_path = public\s+AS \$\$/);
     expect(CONTA).not.toMatch(/SECURITY DEFINER/);
-    // Outros produtos do combo, só no item com produto ou principal (estoqueDaVenda).
-    expect(CONTA).toMatch(/WHERE l\.principal IS NOT NULL\s+AND jsonb_typeof\(c -> 'produto_id'\) = 'number'/);
+    // Outros produtos do combo em todo item, com ou sem principal, como o
+    // estoqueDaVenda (rodada 331, TD088: até a 20270510 era só no item com
+    // produto ou principal, e o combo sem principal não baixava os dele).
+    expect(CONTA).not.toContain("l.principal IS NOT NULL");
+    expect(CONTA).toMatch(/THEN l\.linha -> 'produtos' ELSE '\[\]'::jsonb END\) c\s+WHERE jsonb_typeof\(c -> 'produto_id'\) = 'number'/);
     expect(CONTA).toContain("(u ->> 'controla_estoque') = 'true'");
     expect(MIGRACAO).toContain("REVOKE ALL ON FUNCTION public.delivery_baixas_da_venda(jsonb) FROM PUBLIC, anon, authenticated;");
   });

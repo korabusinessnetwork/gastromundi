@@ -196,7 +196,8 @@ describe("Frente de Caixa, Primeiros passos com o caixa fechado", () => {
     await tocar("Abrir caixa");
     fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "50" } });
     await tela.mudar({ sales: [VENDA] });
-    expect(screen.getByPlaceholderText("0,00")).toHaveValue(50);
+    // O fundo é o campo de dinheiro (rodada 330), que é texto.
+    expect(screen.getByPlaceholderText("0,00")).toHaveValue("50");
   });
 
   it("restaurante que já vende continua com o aviso de sempre", async () => {

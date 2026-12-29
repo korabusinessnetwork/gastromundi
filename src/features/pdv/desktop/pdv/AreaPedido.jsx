@@ -54,7 +54,7 @@ export default function AreaPedido({ tela }) {
                     </button>
                   </div>
                 )}
-                <ProductGrid products={products} combos={combos} gruposPorProduto={gruposPorProduto} onAdd={handleAddProduct} noCarrinho={noCarrinho} />
+                <ProductGrid products={products} combos={combos} gruposPorProduto={gruposPorProduto} onAdd={handleAddProduct} noCarrinho={noCarrinho} cargaOpcoes={cargaOpcoes} />
               </div>
             )}
 

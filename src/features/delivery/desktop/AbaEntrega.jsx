@@ -11,6 +11,8 @@ import MapaRaioEntrega from "./MapaRaioEntrega";
 import AgendamentoDaLoja from "./AgendamentoDaLoja";
 import { geocodificarEndereco, sugerirEnderecos } from "@/features/delivery/delivery";
 import { comUid } from "@/lib/uidLista";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
+import { mesmoValor } from "@/lib/dinheiroDigitado";
 import "./AbaEntrega.css";
 
 // O que a chave e o campo travados dizem ao passar o mouse, para quem não é da
@@ -18,6 +20,23 @@ import "./AbaEntrega.css";
 // pela tela da rodada 298, o mesmo padrão da aba Cardápio).
 const SO_GERENCIA_CHAVE = "Só a gerência muda esta chave.";
 const SO_GERENCIA_CAMPO = "Só a gerência muda este campo.";
+
+// O pedido mínimo zero é "sem mínimo" e aparece vazio, com "Sem mínimo" no
+// lugar do número (ajuste 2 da revisão da rodada 330): com "0,00" no campo,
+// quem clicava e digitava 30 ficava com "0,0030", recusado. A troca vale só
+// para o que veio do banco (ao abrir, ao gravar e ao sair do campo sem mudar
+// nada), e não a cada tecla: olhando cada tecla, a digitação que passava por um
+// zero ("0,50", ou "0,75" a partir de "0,50") recebia o vazio, o campo apagava
+// o texto no meio, e de R$ 0,50 o "0,75" virava R$ 75 (ajuste 3 da revisão).
+const minimoNaTela = (minimo) => (mesmoValor(minimo, 0) ? null : minimo);
+
+// A linha da configuração como a aba mostra: as faixas com a chave estável e o
+// pedido mínimo zero vazio.
+const linhaNaTela = (linha) => ({
+  ...linha,
+  pedido_minimo: minimoNaTela(linha.pedido_minimo),
+  faixas_taxa: comUid(linha.faixas_taxa ?? []),
+});
 
 // ════════════════════════════════════════════════════════════════
 // ABA 3 — Entrega e taxas (config_delivery)
@@ -69,7 +88,8 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
   const [faixaCepIni, setFaixaCepIni] = useState("");
   const [faixaCepFim, setFaixaCepFim] = useState("");
   const [faixaKmAte, setFaixaKmAte] = useState("");
-  const [faixaTaxa, setFaixaTaxa] = useState("");
+  // A taxa é o campo de dinheiro (rodada 330): número, vazio (null) ou NaN.
+  const [faixaTaxa, setFaixaTaxa] = useState(null);
 
   // O motivo da falha fica NA TELA, não num toast que some. Sem ele, uma
   // coluna que o banco ainda não tem deixava esta aba em "Carregando…"
@@ -116,7 +136,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
       const cfg =
         data || { aberto: false, pedido_minimo: 0, tempo_preparo_min: 30, horario: {}, faixas_taxa: [] };
       ultimoSalvo.current = cfg;
-      setConfig({ ...cfg, faixas_taxa: comUid(cfg.faixas_taxa ?? []) });
+      setConfig(linhaNaTela(cfg));
       setEnderecoOrigem(cfg.endereco_origem || "");
       setSemAgendamento(!!semAgenda);
       carregarWhatsapp(cfg, { semWhatsappDaLoja: semColuna });
@@ -133,7 +153,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
   // mudança nele, que continua dela até sair do campo.
   const mostrarSalvo = (salvo) => {
     ultimoSalvo.current = salvo;
-    setConfig({ ...salvo, faixas_taxa: comUid(salvo.faixas_taxa ?? []) });
+    setConfig(linhaNaTela(salvo));
     acompanharWhatsapp(salvo);
   };
 
@@ -171,6 +191,25 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
     salvar({ [campo]: config[campo] });
   };
 
+  // O pedido mínimo é o campo de dinheiro (rodada 330): o que não dá para
+  // entender não grava (a frase fica junto do campo), e o vazio é sem mínimo.
+  // O campo recebe o valor como está, vazio inclusive: com o vazio trocado por
+  // 0 na tela, apagar o mínimo reescrevia o campo como "0,00" e o 30 digitado
+  // depois virava "0,0030" (ajuste 1 da revisão da rodada 330). Sair do campo
+  // sem mudar o mínimo não grava, e o campo volta a mostrar o que o banco tem:
+  // o "0" digitado na loja sem mínimo volta vazio, e não "0,00" (ajuste 3).
+  const salvarPedidoMinimo = () => {
+    const valor = config?.pedido_minimo;
+    if (Number.isNaN(valor)) return;
+    const minimo = valor ?? 0;
+    const salvo = ultimoSalvo.current?.pedido_minimo ?? 0;
+    if (mesmoValor(minimo, salvo)) {
+      set({ pedido_minimo: minimoNaTela(salvo) });
+      return;
+    }
+    salvar({ pedido_minimo: minimo });
+  };
+
   // TD032 (Rodada 202): a faixa é posta ou tirada sobre a lista que o banco tem
   // agora, e não sobre a cópia desta aba. Sem isso, a faixa que outro aparelho
   // salvou depois que a aba abriu sumia na próxima gravação daqui. Devolve se
@@ -192,9 +231,10 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
     return true;
   };
 
-  const taxaNum = () => parseFloat(String(faixaTaxa).replace(",", ".")) || 0;
+  const taxaNum = () => faixaTaxa ?? 0;
 
   const addFaixa = async () => {
+    if (Number.isNaN(faixaTaxa)) return aviso("Confira a taxa da faixa: o aviso está junto do campo.", "err");
     let nova, erro;
     if (modoTaxa === "km") {
       nova = { tipo: "km", km_ate: parseFloat(String(faixaKmAte).replace(",", ".")) || 0, taxa: taxaNum() };
@@ -210,7 +250,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
     // Os campos só esvaziam depois de gravar: se a gravação falha, o dono tenta
     // de novo sem redigitar.
     if (await mudarFaixa({ acao: "adicionar", faixa: nova })) {
-      setFaixaBairro(""); setFaixaCepIni(""); setFaixaCepFim(""); setFaixaKmAte(""); setFaixaTaxa("");
+      setFaixaBairro(""); setFaixaCepIni(""); setFaixaCepFim(""); setFaixaKmAte(""); setFaixaTaxa(null);
     }
   };
 
@@ -364,7 +404,9 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
       <div className="delivery-view__entrega-basico">
         <div className="delivery-view__campo delivery-view__campo--metade">
           <label className="delivery-view__label">Pedido mínimo (R$)</label>
-          <input className="delivery-view__input" type="number" min="0" step="0.01" value={config.pedido_minimo ?? 0} disabled={readOnly} title={tituloCampo} onChange={(e) => set({ pedido_minimo: e.target.value })} onBlur={() => salvarSeMudou("pedido_minimo")} />
+          {/* O zero que veio do banco é "sem mínimo" e chega aqui vazio
+              (minimoNaTela); o que a pessoa digita vem como digitou. */}
+          <CampoDinheiro className="delivery-view__input" valor={config.pedido_minimo} placeholder="Sem mínimo" disabled={readOnly} title={tituloCampo} onValor={(v) => set({ pedido_minimo: v })} onBlur={salvarPedidoMinimo} />
         </div>
         <div className="delivery-view__campo delivery-view__campo--metade">
           <label className="delivery-view__label">Tempo de preparo (min)</label>
@@ -709,22 +751,31 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso, onSalv
                 ))}
               </div>
             )}
-            <div className="delivery-view__faixa-campos">
-              {modoTaxa === "km" ? (
-                <input className="delivery-view__input delivery-view__input--faixa" type="number" min="0" step="0.1" value={faixaKmAte} onChange={(e) => setFaixaKmAte(e.target.value)} placeholder="Até quantos km" />
-              ) : faixaTipo === "bairro" ? (
-                <input className="delivery-view__input delivery-view__input--faixa" value={faixaBairro} onChange={(e) => setFaixaBairro(e.target.value)} placeholder="Bairro" maxLength={60} />
-              ) : (
+            {/* A taxa é o campo de dinheiro (rodada 330); a frase do valor que
+                não dá para entender vem debaixo da linha inteira. */}
+            <CampoDinheiro className="delivery-view__input delivery-view__input--taxa" valor={faixaTaxa} onValor={setFaixaTaxa} placeholder="Taxa R$" aria-label="Taxa da faixa">
+              {(campoTaxa, avisoTaxa) => (
                 <>
-                  <input className="delivery-view__input delivery-view__input--faixa-cep" value={formatarCep(faixaCepIni)} onChange={(e) => setFaixaCepIni(e.target.value)} placeholder="CEP inicial" />
-                  <input className="delivery-view__input delivery-view__input--faixa-cep" value={formatarCep(faixaCepFim)} onChange={(e) => setFaixaCepFim(e.target.value)} placeholder="CEP final" />
+                  <div className="delivery-view__faixa-campos">
+                    {modoTaxa === "km" ? (
+                      <input className="delivery-view__input delivery-view__input--faixa" type="number" min="0" step="0.1" value={faixaKmAte} onChange={(e) => setFaixaKmAte(e.target.value)} placeholder="Até quantos km" />
+                    ) : faixaTipo === "bairro" ? (
+                      <input className="delivery-view__input delivery-view__input--faixa" value={faixaBairro} onChange={(e) => setFaixaBairro(e.target.value)} placeholder="Bairro" maxLength={60} />
+                    ) : (
+                      <>
+                        <input className="delivery-view__input delivery-view__input--faixa-cep" value={formatarCep(faixaCepIni)} onChange={(e) => setFaixaCepIni(e.target.value)} placeholder="CEP inicial" />
+                        <input className="delivery-view__input delivery-view__input--faixa-cep" value={formatarCep(faixaCepFim)} onChange={(e) => setFaixaCepFim(e.target.value)} placeholder="CEP final" />
+                      </>
+                    )}
+                    {campoTaxa}
+                    <button onClick={addFaixa} disabled={salvando} className="delivery-view__btn delivery-view__btn--primario delivery-view__btn--add-faixa">
+                      <LuPlus size={14} /> Adicionar
+                    </button>
+                  </div>
+                  {avisoTaxa}
                 </>
               )}
-              <input className="delivery-view__input delivery-view__input--taxa" type="number" min="0" step="0.01" value={faixaTaxa} onChange={(e) => setFaixaTaxa(e.target.value)} placeholder="Taxa R$" />
-              <button onClick={addFaixa} disabled={salvando} className="delivery-view__btn delivery-view__btn--primario delivery-view__btn--add-faixa">
-                <LuPlus size={14} /> Adicionar
-              </button>
-            </div>
+            </CampoDinheiro>
           </div>
         )}
       </div>

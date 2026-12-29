@@ -95,6 +95,23 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
   gravação da edição não leva o login. Para outro login, cria-se outro usuário. O formato (letras minúsculas, números,
   ponto, hífen e sublinhado) é conferido só no cadastro novo, o mesmo do Console. Quem pede a troca do login pela
   edição recebe o motivo, e nada é gravado.
+- **O login `delivery` é reservado** (rodada 335, TD092). A comanda que o pedido do cardápio online gera leva o autor
+  `delivery`, e a comanda do salão leva o login de quem a abriu. No cadastro novo, a tela recusa esse login antes de
+  gravar, sem diferença de maiúscula e de espaço: "O usuário delivery é reservado para os pedidos do delivery. Escolha
+  outro nome de usuário." A função `manage-user` e o banco (migration 20270513) recusam do mesmo jeito, também a troca
+  do login pela API, e o Console não cria o primeiro administrador com ele. Quem já tinha esse login continua entrando
+  e sendo editado normalmente; a comanda do salão que ele abre não aparece no QR Code da mesa, não recebe o pedido
+  feito pelo QR Code nem aceita o pedido da conta (as três regras reconhecem o delivery pelo autor). Detalhe em
+  `DELIVERY.md`, "Só o servidor cria o espelho".
+- **Só o servidor cria o espelho do pedido do cardápio online e muda a lista de itens dele** (rodada 335, TD092,
+  migration 20270513; a situação, a observação, o preparo e a trava de edição continuam mudando pelo app). O espelho
+  do pedido em `pending` (id começando por `dlv_`) não aparece no salão, na Frente de Caixa, na transferência nem no
+  celular, e o banco recusa, para todo login do estabelecimento: criar uma comanda com esse id, pôr garçom nele,
+  trocar o autor ou o id, e mudar a lista de itens dele de qualquer jeito (acrescentar, tirar, trocar uma linha, mexer
+  no uid). Regravar a lista igual passa. Por engano, o pedido do Palm e o lançamento com o nome exato de um espelho
+  ainda o acham pelo nome: o PDV e o celular mostram o erro, e a ponte segura o pedido do Palm e tenta de novo. A
+  cozinha continua avançando o espelho, e cancelar item com a senha da gerência continua pela função do banco.
+  Detalhe em `DELIVERY.md`, "Só o servidor cria o espelho".
 - **A matriz "Permissões por cargo" só se edita depois de lida** (rodada 297). Marcar uma célula grava o cargo
   inteiro; se a leitura da matriz falhou, a tela teria só o padrão de fábrica, e a gravação apagaria o que o
   estabelecimento configurou nas outras células daquele cargo. Por isso Usuários diz que não conseguiu ler e trava
@@ -111,9 +128,13 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
   releitura do próprio cadastro vale também para o Cadastro de Produtos: o produto, o liga e desliga "À venda", a
   exclusão, as categorias, as opções de escolha, o produto novo cadastrado dentro de um grupo de escolha, os
   subprodutos e os combos; e, desde o ajuste 2 da integração, para Meios de Pagamento, no computador e no celular. A falha de internet não pede a releitura, e a recusa pela mensalidade também não (o cadastro
-  não mudou). O tipo da categoria (o grupo do Radar) ainda não é recusado pelo banco a quem perdeu o cargo: as tabelas
-  dele só olham o cargo do login, que vale até a renovação (`specs/so-gestao-ativa-muda-a-config.md`, seção 11, rodada
-  própria com migration). Quando a releitura
+  não mudou). O tipo da categoria (o grupo do Radar) e a lista dos tipos também são recusados pelo banco a quem perdeu
+  o cargo, desde a rodada 332 (`specs/grupos-e-historico-com-o-cadastro.md`, migration 20270511): no Cadastro de
+  Produtos, dar ou trocar o tipo mostra a frase da rodada 300 e relê o cadastro; em Configurações, aba Radar de
+  Oportunidades (computador e celular), o tipo volta ao que era, a aba diz "Não deu para salvar o tipo de "X". Nada foi
+  gravado. Seu acesso pode ter mudado: saia do sistema e entre de novo." e a releitura avisa o cargo novo. Escolher
+  "Sem tipo" na aba (ou "Outro" no Cadastro de Produtos), que tira o tipo, recusado pelo banco não apaga nada: a tela pede a linha apagada de volta, e zero linhas onde havia
+  o tipo é recusa, com o tipo de volta na hora e a mesma frase (integração de 27/12, seção 10 do spec). Quando a releitura
   muda o cargo ou as telas de quem está logado, a tela tira a pessoa de onde ela não pode mais estar, e a tela seguinte
   diz por quê, com o nome do cargo novo: "Seu cargo mudou para Gerente. Algumas telas saíram do seu menu." Quando só as
   telas mudaram, sem mudar o cargo, a frase é "O administrador mudou o seu acesso.", seguida do que mudou no menu. O
@@ -355,15 +376,15 @@ Sete correções do QA de 24/12/2026 na Frente de Caixa e no celular. Spec: `spe
   lançamento gravado, e só se a tela de vender continua desenhada: com o caixa fechado, a tela conectando ao
   caixa ou outra tela do menu, ela desiste, e o lançamento que volta não tira ninguém do sistema (nem quem
   entrou depois neste computador). A pergunta nunca fica aberta com o carrinho vazio.
-- **Fora da tela de vender, o Sair não espera o lançamento.** Se a pessoa vai para outra tela do menu, ou o
-  caixa fecha, ou a tela volta a conectar ao caixa, com um lançamento ainda correndo, o Sair sai na hora e o
-  lançamento continua sozinho e grava depois. Sem internet, o pedido fica na fila do computador até alguém
-  entrar de novo nele: é o único caminho em que o computador ainda não segue a regra da rodada 281. Nada se
-  perde, e cada chamada de rede do lançamento tem limite de 20 segundos. Segurar esse Sair pede uma guarda de envio no layout, que
-  valha fora da Frente de Caixa (resíduo do spec, junto com o Sair por outro item do menu).
-- **Com o caixa fechado não há o que lançar**, e o Sair sai sem perguntar, no computador (também enquanto a
-  tela conecta ao caixa) e no celular. A pergunta que estava aberta quando o caixa fechou não volta sozinha
-  quando ele reabre.
+- **Fora da tela de vender, o Sair também espera o lançamento** desde a rodada 334 (TD086): com o caixa
+  fechado ou a tela conectando ao caixa no meio dele, ou em outra tela, o Sair e a troca de tela pelo menu
+  pedem para esperar. Ver a seção "O Sair e o menu esperam o lançamento (rodada 334)".
+- **Com o caixa fechado não há o que lançar.** No computador (também enquanto a tela conecta ao caixa), o Sair
+  não pergunta pelo carrinho; mas, sem internet e com pedido guardado neste computador, ele pergunta pela fila
+  também com o caixa fechado ("Continuar no sistema" ou "Sair mesmo assim", rodada 334). No celular, a pergunta
+  do carrinho também não vem: o carrinho que sobrou entra na pergunta de sair que conta as esperas, porque fica
+  guardado no aparelho (rodada 314), e o pedido na fila não segura o Sair (resíduo da rodada 334). A pergunta
+  que estava aberta quando o caixa fechou não volta sozinha quando ele reabre.
 - **O indicador de internet não promete número.** Ele diz "Sem internet, há pedidos guardados para enviar" e
   "Enviando os pedidos guardados...". A conta que chega a ele é de operações da fila (uma venda sem internet
   são seis), e não do que a pessoa fez. O aviso do que espera na fila também é sem número: "Há registros
@@ -376,6 +397,60 @@ Sete correções do QA de 24/12/2026 na Frente de Caixa e no celular. Spec: `spe
   fiscal, a mesma janela diz o que fazer.
 - **A venda guarda a mesa da comanda** em `vendas.mesa`. A venda rápida do celular e a comanda sem mesa
   continuam sem mesa.
+
+### O Sair e o menu esperam o lançamento (rodada 334)
+Resíduo da rodada 293 (TD086). Spec: `specs/sair-espera-o-lancamento.md`.
+
+- **Enquanto um pedido está sendo lançado, o Sair espera, em qualquer tela do computador.** Vale para o
+  "Lançar pedido", o "Lançar e sair" e a gravação que o "Finalizar comanda" faz antes de abrir a conta, também
+  com o caixa fechado ou a tela conectando ao caixa no meio dele, e com a pessoa em outra tela. O Sair não sai
+  nem pergunta, e o aviso diz "O pedido está sendo lançado. Espere terminar para sair.", a frase do Voltar da
+  rodada 293. A saída recusada não fica guardada: terminado o lançamento, a pessoa toca no Sair de novo. Sem
+  internet, se o pedido desse lançamento foi para a fila do computador, o fim dele mostra o aviso fixo do
+  pedido guardado ("Continue no sistema até lá"), e não "Pedido lançado!"; na gravação do "Finalizar comanda"
+  também, antes de a conta abrir. Quem sabe dos lançamentos em curso
+  é o layout do computador, que fica de pé quando a tela de vender sai: a Frente de Caixa avisa ao começar e
+  ao terminar cada um.
+- **A troca de tela pelo menu também espera o lançamento**, com "O pedido está sendo lançado. Espere terminar
+  para trocar de tela.". Vale para todo item do menu, inclusive "Frente de Caixa" tocada de novo e o
+  "Relatório" com cadeado (a janela da senha não abre). Na tela estreita, a gaveta do menu fecha para o aviso
+  ficar à vista.
+- **O menu com itens não lançados pergunta como o Voltar**: "1 item ainda não foi lançado", com "Lançar e
+  sair", "Sair sem lançar" e "Continuar no pedido". Aqui "sair" é sair do pedido e abrir a tela tocada, sem
+  tirar do sistema. "Lançar e sair" grava e depois troca de tela; se o lançamento falha, fica na Frente de
+  Caixa com o item e o aviso de que nada foi salvo. Sem internet, o pedido vai para a fila e a tela troca
+  mesmo assim, porque a pessoa continua no sistema e a fila sobe quando a internet voltar. "Frente de Caixa"
+  tocada de novo, que antes apagava o carrinho calada, também pergunta. No "Relatório" com cadeado, "Lançar e
+  sair" e "Sair sem lançar" abrem a janela da senha. Com o caixa fechado no meio, a pergunta fecha e a troca de
+  tela desiste.
+- **O "Ver pedido" do aviso de pedido novo do delivery troca de tela como o menu** (integração das rodadas 330
+  a 336, resíduo do spec). Com item não lançado na Frente de Caixa, faz a mesma pergunta ("Sair sem lançar"
+  abre o quadro de pedidos, "Continuar no pedido" fica com o item); com um lançamento correndo, pede para
+  esperar; com o carrinho vazio, abre o quadro de pedidos direto. Antes, o carrinho sumia sem pergunta. O
+  aviso fica por fora do layout do computador, que registra nele a guarda do menu; no Palm, o aviso continua
+  abrindo o pedido dentro do celular.
+- **Com pedido guardado neste computador, o Sair pergunta antes.** Vale sem internet e, com o link de volta,
+  depois de um lançamento daqui que foi para a fila, até a fila subir. "Sair com pedidos guardados?",
+  com "Há pedidos guardados neste computador que ainda não foram lançados. Eles são enviados assim que a
+  internet responder, com alguém no sistema neste computador. Continue no sistema até lá." A frase não afirma
+  que está sem internet, porque a pergunta também aparece com o link de volta, antes de a fila subir. A ação mais
+  visível é "Continuar no sistema" (o caminho da regra da rodada 281); "Sair mesmo assim" sai, e com item no
+  carrinho (posto pelo teclado por trás da pergunta) faz antes a pergunta dos itens, sem repetir a da fila. Esc
+  e o toque fora são o mesmo que continuar. Conta como guardado o que está na fila deste computador, do
+  estabelecimento da sessão, menos a nota fiscal (não é pedido, e a que insiste na fila, com o certificado
+  faltando, fica nela com internet) e menos o que espera outra coisa (a mensalidade, ou alguém do caixa entrar),
+  que continuar no sistema não faria subir. Conta como sem internet o navegador sem rede, o computador que abriu
+  sem alcançar o banco, ou um lançamento daqui que foi para a fila (o link caído com o navegador dizendo que há
+  internet); essa marca só cai quando não há mais pedido guardado por enviar. Um lançamento seguinte gravado no
+  banco não a derruba: ele não faz a fila subir, o pedido de antes continua neste computador até a próxima
+  passada do reenvio (a de cada minuto, com o link de volta), e depois de sair nada mais sobe até alguém entrar.
+  Com internet, sem o computador ter aberto sem alcançar o banco e sem lançamento daqui que tenha ido para a fila,
+  o Sair sai sem perguntar: o que estava guardado de antes já está sendo enviado. A nota fiscal guardada sem internet não
+  segura o Sair: ela só é transmitida quando alguém entrar de novo neste computador (resíduo do spec). A pergunta vale também depois do "Sair sem lançar" e do "Lançar e sair" da pergunta dos itens, como a
+  pergunta da espera no celular depois do "Sair sem lançar".
+- **O celular continua com as guardas dele** (rodadas 281 e 293): no meio de um envio o Sair pede para
+  esperar, o carrinho pergunta antes, e o "Lançar e sair" sem internet não sai. O Sair comum do celular, sem
+  carrinho e sem espera, com pedido na fila, ainda sai sem perguntar (resíduo do spec).
 
 ### Comandas e avisos que batem (rodada 299)
 Três correções do reteste do QA de 24/12/2026. Spec: `specs/comandas-e-avisos-que-batem.md`.
@@ -473,11 +548,18 @@ opção no dia).
 O preço do combo precisa ser de pelo menos R$ 0,01 depois de arredondado ao
 centavo, como fica guardado: R$ 0,004 é recusado como preço zero. O preço
 próprio de um produto ou subproduto dentro do combo ("preço para este combo")
-pode ficar vazio ou zerado, e aí o item fica com o preço de catálogo; negativo
-é recusado na tela e no banco, com a mesma frase, que pede para conferir os
-preços dos itens. Essa conferência vem antes da do preço do combo: quando um
-item negativo deixa o preço total calculado zerado ou negativo, a frase aponta
-o item, e não o preço do combo. Ao editar um combo, o preço fixo abre com o
+pode ficar vazio, e aí o item fica com o preço de catálogo, ou zerado, e aí o
+item vai a R$ 0 neste combo (o brinde do combo; desde a rodada 330, antes o
+zero voltava ao preço de catálogo enquanto o "Preço total calculado" contava
+R$ 0). O total calculado conta cada item como ele vai gravado. O preço próprio
+é digitado com vírgula, como todo dinheiro do sistema, e o que não está escrito
+como valor não deixa salvar ("Confira os preços dos itens: um deles não está
+escrito como valor."). O negativo é recusado no próprio campo, que diz "O valor
+não pode ser negativo.", e o salvar diz a mesma frase do que não está escrito
+como valor; o banco, chamado sem a tela, recusa o negativo com "Confira os
+preços dos itens: nenhum pode ser negativo.". As duas conferências dos itens vêm
+antes da do preço do combo: quando um item negativo deixaria o preço total
+calculado zerado ou negativo, a frase aponta o item, e não o preço do combo. Ao editar um combo, o preço fixo abre com o
 preço que está valendo, e só muda se a pessoa mudar.
 
 **O combo, o que vem nele e as escolhas gravam juntos**, numa transação só: ou
@@ -485,9 +567,60 @@ tudo, ou nada, com a migration 20270413 aplicada e a página recarregada. Antes
 disso (o app novo com o banco antigo, ou a aba aberta antes da atualização), as
 escolhas vão numa segunda gravação, como antes; se ela falhar, a tela avisa que
 o combo foi salvo sem as escolhas e o "salvar de novo" atualiza o mesmo combo.
-Escolha obrigatória que fica sem opção no dia (as opções pausadas no site)
-aparece vazia na vitrine, e o pedido do combo é recusado pelo nome, como o
-produto que acabou.
+
+#### O combo de montar que fica sem opção (rodada 331)
+O combo de montar (nada fixo, só escolhas) que fica **sem nenhuma escolha
+obrigatória com opção à venda agora** sai de venda, no site e no PDV. Chega a
+esse estado pelas opções pausadas no site, que acabaram na cozinha, desligadas
+na escolha ou desativadas no cadastro, pela categoria da escolha sem produto no
+cardápio, pelo produto que era a única opção excluído do cadastro, e pelo combo
+vazio gravado antes da migration 20270413. A regra é a do salvar, com a
+disponibilidade de agora no lugar do cadastro (`comboDeMontarSemOpcao`, em
+`src/features/cardapio/regras/composicaoDoCombo.js`; no banco,
+`combo_indisponivel`, migration 20270510):
+
+- **No PDV** (salão e balcão), o cartão do combo trava e diz o porquê no lugar
+  do preço (`motivoDoComboDeMontar`). Quando nem o cadastro garante alguma coisa
+  (o combo vazio de antes da 20270413, o só com escolhas opcionais): "Combo
+  incompleto" e "Complete este combo em Cadastro Produtos, aba Combos."; quando o
+  cadastro garante, mas nada está à venda agora: "Sem opção agora" e "Nenhuma
+  opção das escolhas está à venda." Antes o toque abria a janela com "Nenhuma
+  opção disponível." e o botão travado. As opções contam como na janela de
+  escolhas (`resolverOpcoes`). A categoria de uma escolha obrigatória que não
+  existe mais no catálogo (renomeada) vem antes do "Sem opção agora", porque não
+  volta sozinha (integração das rodadas 330 a 336, a regra do painel do
+  delivery): "Categoria não existe mais" e "A categoria Sobremesas não existe
+  mais. Escolha a categoria de novo no combo, em Cadastro Produtos, aba Combos."
+  Existir é ter algum produto com ela no catálogo, ligado ou não; a categoria só
+  com produtos desligados ou que acabaram continua "Sem opção agora".
+- **No pedido da mesa** (QR na mesa), lançado pela Frente de Caixa, o combo que
+  a grade trava fica de fora, com a frase, como o produto que acabou: "Monte seu
+  lanche está incompleto. Complete este combo em Cadastro Produtos, aba Combos."
+  ou "Monte seu lanche está sem opção agora: nenhuma opção das escolhas está à
+  venda." Antes, o combo vazio ia para o carrinho pelo preço cheio, e o só com
+  escolha opcional abria a janela, que deixava confirmar sem nada. A categoria
+  que não existe mais vem antes, como na grade: "Monte a sobremesa está sem
+  opção: a categoria Sobremesas, da escolha obrigatória, não existe mais.
+  Escolha a categoria de novo no combo, em Cadastro Produtos, aba Combos."
+- **No site**, o combo sai da vitrine, e a sacola aberta antes recebe a recusa
+  pelo nome ("Monte seu lanche acabou, tire da sacola para continuar."). A aba
+  Cardápio do Delivery diz o porquê (veja DELIVERY.md).
+
+O combo com alguma coisa fixa não entra nesta regra: ele segue como antes, e a
+escolha obrigatória que fica sem opção nele é recusada no pedido.
+
+#### O estoque do combo sem principal (rodada 331)
+O combo sem produto principal **baixa os outros produtos fixos dele, os
+subprodutos e as escolhas**, como o combo com principal. Antes ele baixava só as
+escolhas: a conta da venda (`estoqueDaVenda`) olhava os outros produtos só dos
+itens com o id do principal, e o PDV passava para a baixa de subproduto só esses
+itens. A conta soma por produto: o produto que vem fixo no combo, é escolhido e
+também é vendido avulso sai numa baixa só, com a soma, pela chave da venda e do
+produto. O cancelamento devolve só o que saiu, pela mesma conta. Na venda feita
+antes desta correção, os outros produtos do combo sem principal não saíram do
+estoque: cancelada depois, o cancelamento lê a resposta do banco e não os põe
+na lista a conferir (ajuste da revisão); o histórico diz que não voltaram
+porque a venda não os tinha tirado. Nada entra sozinho.
 
 ## Validações
 - Caixa aberto para pagamentos em dinheiro; senão, bloquear e orientar abertura.
@@ -550,19 +683,38 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   produto ou o combo que está sendo montado: a linha fica, a tela guarda quais produtos estavam na lista deste aparelho
   antes do cadastro, e a lista é relida na hora (ou quando a internet volta). Se a lista relida tem um produto que não
   estava nela antes, com o mesmo nome, a mesma categoria e o mesmo preço tentados, ele é o cadastro que ficou sem
-  resposta: entra no grupo e a linha sai, sem cadastrar de novo. Essa conferência vale também para o que entra como
+  resposta: entra no grupo e a linha sai, sem cadastrar de novo. Desde a rodada 336 (TD093, migration 20270514), cada
+  linha manda junto com o cadastro uma chave da tentativa (`chave_do_cadastro`), a mesma em toda tentativa da linha, e
+  o produto sem resposta é achado pela chave, e não pelo nome: o produto igual cadastrado por outro aparelho no mesmo
+  intervalo não entra no grupo no lugar dele. A linha cujo produto a lista relida não tem é cadastrada de novo com a
+  mesma chave; se o banco terminou de gravar a primeira tentativa depois da releitura, ele recusa a repetida, e a
+  releitura seguinte acha o produto pela chave e o põe no grupo, sem cadastrar outro. A lista relida não traz mais de
+  1000 produtos: o da tentativa que ficou fora dela é lido direto no banco, pela chave (ajuste da revisão da rodada
+  336; antes, na loja com mais produtos, a chave repetida nunca era achada e o "Cadastrar" repetia a recusa sem fim).
+  A leitura pela chave que falha só segura a linha no "Cadastrar" com releitura (há tentativa sem produto achado),
+  como a releitura que falha. No "Cadastrar" sem releitura (todas as tentativas já achadas), a linha do produto que a
+  lista não traz vai com a chave da tentativa, o banco recusa a repetida, e a tela mostra a frase de sem resposta até
+  a leitura dar certo, sem cadastrar duas vezes. A chave nasce também no PDV aberto pelo endereço da
+  rede local, onde o navegador não tem `crypto.randomUUID` (antes, ali, o painel quebrava ao abrir).
+  Sem a coluna no banco (antes da migration), o cadastro vai sem a chave, e a procura é a pelo nome descrita aqui, só
+  entre os produtos sem chave (`specs/produto-cadastrado-sem-resposta-pelo-id.md`). Essa conferência vale também para o que entra como
   Insumo ("Vender também avulso" desligado), que a busca do grupo não mostra. O preço vale só para o produto de
   cardápio (o Insumo não tem preço de venda, e o que ficou no campo escondido não conta): ele vai para o banco com duas
-  casas, arredondado como o banco grava (meio para longe do zero: 1,005 vira 1,01), e é esse o preço tentado; o preço
-  que arredonda para zero conta como sem preço; e o preço que não cabe no banco (mais de R$ 9.999.999.999,99) não deixa
+  casas, e é esse o preço tentado (desde a rodada 330 o campo de dinheiro recusa a terceira casa, com "Use no máximo
+  dois números depois da vírgula. Exemplo: 8,50", em vez de arredondar 1,005 para 1,01 ao gravar); o preço zero
+  conta como sem preço; e o preço que não cabe no banco (mais de R$ 9.999.999.999,99) não deixa
   cadastrar, e a tela diz "O preço de “Coca lata” é grande demais: o maior que o sistema guarda é
   R$ 9.999.999.999,99. Confira o preço digitado." (ajuste 5 da integração; antes o banco recusava e a frase mandava
   tentar de novo). Sem a lista relida, a tela diz "Sem internet,
   não deu para saber se o cadastro foi gravado. Quando a internet voltar, toque em Cadastrar: se ele já foi gravado,
-  entra no grupo sem repetir." e, no produto de cardápio, "Se cancelar, procure o nome na busca do grupo antes de
+  entra no grupo sem repetir, com o nome e o preço que estiverem na linha." (no Insumo, "com o nome que estiver na
+  linha."; desde a rodada 336, porque o Cadastrar grava no produto já gravado o que estiver na linha) e, no produto de
+  cardápio, "Se cancelar, procure o nome na busca do grupo antes de
   cadastrar de novo."; no Insumo, "Não cancele antes: o que entra como Insumo não aparece na busca do grupo, só no
-  Cadastro de Produtos." O "Cadastrar" seguinte relê a lista antes de cadastrar, e sem ela não cadastra nada: sem
-  internet, a frase começa com "Ainda sem internet."; com a releitura recusada, diz "Não deu para conferir se o
+  Cadastro de Produtos." O "Cadastrar" seguinte relê a lista antes de cadastrar, e sem ela não cadastra nada enquanto o
+  painel tiver a linha da tentativa (ou uma escrita de novo com o mesmo nome); desde a rodada 336, o produto cuja linha
+  foi tirada não segura as outras linhas nem aparece na frase, e é esquecido quando o painel fecha, como no Cancelar.
+  Sem internet, a frase começa com "Ainda sem internet."; com a releitura recusada, diz "Não deu para conferir se o
   cadastro foi gravado." e a frase da recusa (do acesso ou da mensalidade); com outra falha, "Toque em Cadastrar de
   novo." O que a pessoa fez com a linha entre as tentativas vale (segundo ajuste da revisão da rodada 300): o nome
   corrigido (ou o preço mudado) é gravado no produto achado antes de ele entrar no grupo, sem um segundo cadastro, e
@@ -581,10 +733,11 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   linha como um produto novo e não mexe no gravado, que fica fora do grupo, com a frase de onde ele está (depois da
   releitura, a frase volta assim que o nome muda; antes dela, a tela não diz nada do gravado até o "Cadastrar", e a
   frase aparece depois dele). Renomear calado um produto já gravado seria pior do que o produto repetido que a tela
-  anuncia; resolver de vez é o banco dizer quem cadastrou (TD093). A exceção, que já existia antes, é o "Cadastrar"
-  que acha o produto e não consegue salvar a mudança nele ("O produto já estava cadastrado, mas não deu para salvar a
-  mudança nele. Tente de novo."): dali em diante a linha passa a ser a do produto, e o nome mudado nela é gravado no
-  produto, para o toque seguinte não cadastrar um repetido. Na própria linha da tentativa, o nome mudado também vai
+  anuncia. O "Cadastrar" que acha o produto e não consegue salvar a mudança nele ("O produto já estava cadastrado, mas
+  não deu para salvar a mudança nele. Tente de novo.") deixa a linha no painel, ligada ao produto pelo nome como antes;
+  até a rodada 336 a linha escrita de novo passava a ser a do produto, e o nome mudado nela depois renomeava o produto
+  calado (resíduo P1, `specs/produto-cadastrado-sem-resposta-pelo-id.md`). Agora, com o mesmo nome, o toque seguinte
+  tenta a mudança de novo; com outro nome, é outro produto, e o gravado fica fora do grupo com a frase de onde ele está. Na própria linha da tentativa, o nome mudado também vai
   para o produto no "Cadastrar" (a pessoa corrigiu a linha dele), e o nome com espaço no fim ("Coca " a caminho de
   "Coca zero") espera o toque, sem entrar no grupo sozinho na releitura. Desde o ajuste 5 da integração, o produto que já entrou no grupo não entra de novo nem serve
   a outra linha, e a linha tirada cujo produto a releitura não achou não segura o painel aberto.
@@ -593,7 +746,8 @@ No Salvar do produto (ajuste da revisão da rodada 300):
   entrar no grupo, sem repetir."). "Antes" é a lista que este aparelho
   tinha, e não o banco: os produtos não chegam em tempo real, e um produto de mesmo nome, categoria e preço que outro
   aparelho cadastre enquanto este está sem resposta seria tomado pelo da tentativa (resíduo,
-  `specs/acesso-mudado-com-frase-clara.md`). Um de outro preço, ou que já estava na lista, não conta.
+  `specs/acesso-mudado-com-frase-clara.md`, resolvido pela chave da tentativa na rodada 336; continua só no banco sem a
+  migration 20270514). Um de outro preço, ou que já estava na lista, não conta.
 - **O número grande demais** (o preço, ou quanto uma unidade vendida gasta do estoque) diz "Não deu para salvar: um
   número é grande demais. Confira o preço e quanto uma unidade vendida gasta do estoque."
 - **Qualquer outro erro do banco** vira "Não deu para salvar. Nada foi gravado, tente de novo."

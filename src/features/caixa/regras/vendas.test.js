@@ -277,8 +277,9 @@ describe("composição do item na ida e na volta (TD038)", () => {
     };
     const relida = montarVendaLegada(JSON.parse(JSON.stringify(mapearVendaParaLinhas(venda))));
     expect(estoqueDaVenda(relida.items)).toEqual(estoqueDaVenda(venda.items));
-    // No combo flexível (sem id), só as escolhas baixam, na venda e na relida.
-    expect(estoqueDaVenda(relida.items)).toEqual({ 101: 3, 102: 6, 103: 3, 106: 4 });
+    // No combo flexível (sem id), o produto fixo e as escolhas baixam, na venda
+    // e na relida (rodada 331, TD088: até ela, só as escolhas baixavam).
+    expect(estoqueDaVenda(relida.items)).toEqual({ 101: 3, 102: 6, 103: 3, 105: 2, 106: 4 });
   });
 
   it("item sem composição (venda antiga ou sem combo) volta sem combo, como antes", () => {

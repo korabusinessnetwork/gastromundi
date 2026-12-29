@@ -78,16 +78,8 @@ beforeEach(() => {
  * `data: ""` apaga a data de emissão de propósito — é o caso em que o código cai
  * no "hoje" como último recurso.
  */
-async function irAteConferencia({ quantidade = "2", data = "2026-07-15", fator } = {}) {
-  fireEvent.click(await screen.findByRole("button", { name: /nova nota manual/i }));
-
-  fireEvent.change(screen.getByPlaceholderText(/buscar fornecedor cadastrado/i), { target: { value: "Distribuidora" } });
-  fireEvent.mouseDown(screen.getByText("Distribuidora Sul"));
-
-  fireEvent.change(inputData(), { target: { value: data } });
-  fireEvent.change(screen.getByPlaceholderText("000000"), { target: { value: "123" } });
-  fireEvent.change(screen.getByPlaceholderText(/ex: farinha de trigo/i), { target: { value: "FARINHA 5KG" } });
-  fireEvent.change(screen.getByPlaceholderText("0"), { target: { value: quantidade } });
+async function irAteConferencia({ quantidade = "2", data = "2026-07-15", fator, preco } = {}) {
+  await preencherNotaManual({ quantidade, data, preco });
   fireEvent.click(screen.getByRole("button", { name: /continuar/i }));
 
   // Vincula o item da nota ao produto do catálogo.
@@ -101,6 +93,22 @@ async function irAteConferencia({ quantidade = "2", data = "2026-07-15", fator }
 
   fireEvent.click(screen.getByRole("button", { name: /ver preview/i }));
   return screen.findByRole("button", { name: /confirmar importação/i });
+}
+
+/** Abre a nota manual e preenche o fornecedor, a data, o número e um item. */
+async function preencherNotaManual({ quantidade = "2", data = "2026-07-15", preco } = {}) {
+  fireEvent.click(await screen.findByRole("button", { name: /nova nota manual/i }));
+
+  fireEvent.change(screen.getByPlaceholderText(/buscar fornecedor cadastrado/i), { target: { value: "Distribuidora" } });
+  fireEvent.mouseDown(screen.getByText("Distribuidora Sul"));
+
+  fireEvent.change(inputData(), { target: { value: data } });
+  fireEvent.change(screen.getByPlaceholderText("000000"), { target: { value: "123" } });
+  fireEvent.change(screen.getByPlaceholderText(/ex: farinha de trigo/i), { target: { value: "FARINHA 5KG" } });
+  fireEvent.change(screen.getByPlaceholderText("0"), { target: { value: quantidade } });
+  if (preco !== undefined) {
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: preco } });
+  }
 }
 
 describe("NotasFiscaisTab, data de emissão sugerida", () => {
@@ -228,5 +236,57 @@ describe("NotasFiscaisTab, importação e saldo do estoque", () => {
     await act(async () => { fireEvent.click(confirmar); });
     expect(mockSupabase.current.calls.filter(c => c.rpc === "importar_nota_fiscal")).toHaveLength(0);
     expect(escritasDiretas()).toHaveLength(0);
+  });
+});
+
+// Ajuste 1 da revisão da rodada 330: o "Preço Unit." da nota manual era texto
+// lido com parseFloat depois de trocar só a primeira vírgula. "1.234,56" virava
+// R$ 1,23, "12,5o" virava R$ 12,50 e "abc" virava R$ 0, sem frase nenhuma. É
+// esse preço que vai para o custo pela última compra.
+describe("NotasFiscaisTab, preço unitário da nota manual com vírgula (ajuste 1 da rodada 330)", () => {
+  it.each([
+    ["1.234,56", 1234.56],
+    ["8,50", 8.5],
+    ["0,0870", 0.087],
+    // Ajuste 3 da revisão: com quatro números antes do ponto, ele é o dos
+    // centavos (o milhar seria "1.000.500"), e a nota guarda as casas.
+    ["1000.500", 1000.5],
+  ])("\"%s\" grava o item a %s", async (preco, esperado) => {
+    montar();
+    const confirmar = await irAteConferencia({ preco });
+    await act(async () => { fireEvent.click(confirmar); });
+
+    await waitFor(() => expect(screen.getByText(/nota importada com sucesso/i)).toBeInTheDocument());
+    const { p_nota, p_itens } = argsImportacao();
+    expect(p_itens[0].preco_unitario).toBe(esperado);
+    expect(p_itens[0].preco_total).toBeCloseTo(2 * esperado, 10);
+    expect(p_nota.valor_total).toBeCloseTo(2 * esperado, 10);
+  });
+
+  it.each([
+    ["12,5o", "Digite só números, com vírgula nos centavos. Exemplo: 8,50"],
+    ["abc", "Digite só números, com vírgula nos centavos. Exemplo: 8,50"],
+    // Ajuste 2 da revisão: com as dez casas da nota, as duas leituras valem.
+    ["1.234", "Se for R$ 1 e pouco, escreva 1,234; se for mil reais ou mais, escreva 1.234,00"],
+    ["5.879", "Se for R$ 5 e pouco, escreva 5,879; se for mil reais ou mais, escreva 5.879,00"],
+  ])("\"%s\" não continua e diz por quê junto do campo", async (preco, frase) => {
+    montar();
+    await preencherNotaManual({ preco });
+    const campo = screen.getByPlaceholderText("0,00");
+    // A pessoa sai do campo para clicar em Continuar. A pergunta do ponto
+    // ("1.234", "5.879") só aparece aí (ajuste 3 da revisão da rodada 330).
+    fireEvent.blur(campo);
+    expect(document.getElementById(campo.getAttribute("aria-describedby"))).toHaveTextContent(frase);
+    fireEvent.click(screen.getByRole("button", { name: /continuar/i }));
+    expect(screen.getByText("Confira o preço de um dos itens: o aviso está junto do campo.")).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/buscar produto/i)).toBeNull();
+  });
+
+  it("preço vazio continua valendo R$ 0, como antes", async () => {
+    montar();
+    const confirmar = await irAteConferencia({ preco: "" });
+    await act(async () => { fireEvent.click(confirmar); });
+    await waitFor(() => expect(screen.getByText(/nota importada com sucesso/i)).toBeInTheDocument());
+    expect(argsImportacao().p_itens[0].preco_unitario).toBe(0);
   });
 });

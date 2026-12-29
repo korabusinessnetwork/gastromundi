@@ -43,6 +43,14 @@ function quantidadeGravada(qty) {
 export const AJUSTE_PERCENTUAL_MAX = 100;
 
 /**
+ * Casas do ajuste percentual: as que a autorização do desconto guarda
+ * (`autorizacoes_desconto.valor numeric(14,4)`, migration 20270213, desenhada
+ * para "33,333%"). O campo do checkout e o rótulo do resumo usam as mesmas
+ * (ajuste 3 da revisão da rodada 330).
+ */
+export const CASAS_DO_PERCENTUAL = 4;
+
+/**
  * Valida o desconto/acréscimo do checkout ANTES de aplicar.
  *
  * O popup declarava o limite só no HTML (`<input type="number" max="100">`),

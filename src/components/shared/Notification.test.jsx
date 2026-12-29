@@ -85,3 +85,38 @@ describe("Notification", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Pedido 7 foi para a cozinha");
   });
 });
+
+// Revisão do ajuste da integração (27/12/2026): o relógio do aviso comum não
+// era limpo quando a tela saía, e disparava depois do fim do teste ("window is
+// not defined" com a máquina carregada). Quem desmonta leva o relógio junto.
+describe("useNotification, o relógio sai com a tela", () => {
+  it("desmontar antes do tempo do aviso cancela o relógio", async () => {
+    const { renderHook } = await import("@testing-library/react");
+    vi.useFakeTimers();
+    try {
+      const { result, unmount } = renderHook(() => useNotification());
+      act(() => result.current.notify("Salvo"));
+      expect(vi.getTimerCount()).toBe(1);
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("useNotification, aviso pedido depois que a tela saiu", () => {
+  it("o notify chamado depois de desmontar não deixa relógio vivo", async () => {
+    const { renderHook } = await import("@testing-library/react");
+    vi.useFakeTimers();
+    try {
+      const { result, unmount } = renderHook(() => useNotification());
+      const notify = result.current.notify;
+      unmount();
+      act(() => notify("Salvo depois da saída"));
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

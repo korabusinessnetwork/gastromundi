@@ -36,6 +36,8 @@ import {
   validarNovoEstabelecimento,
 } from "@/features/console/console";
 import { sanitizeInput } from "@/utils/crypto";
+import { MENSAGEM_LOGIN_RESERVADO } from "../../supabase/functions/_shared/loginReservado.ts";
+import { MENSAGEM_LOGIN_RESERVADO as MENSAGEM_LOGIN_RESERVADO_DA_TELA } from "@/features/sessao/regras/loginDoFuncionario";
 
 const RAIZ = join(__dirname, "..", "..");
 const BORDA = join(RAIZ, "supabase", "functions", "provisionar-estabelecimento", "index.ts");
@@ -183,6 +185,53 @@ describe("a normalização da borda não divergiu da do Console", () => {
   // "bardoze" e o banco guarda outra coisa.
   it.each(ENTRADAS)("%j vira o mesmo slug nas duas pontas", (entrada) => {
     expect(normalizarSlug(entrada)).toBe(normalizarSlugConsole(entrada));
+  });
+});
+
+// ════════════════════════════════════════════════════════════════════
+// O login delivery é reservado também para o primeiro administrador
+// (ajuste da revisão da rodada 335, resíduo 1). A comanda do cardápio online
+// leva o autor "delivery"; a tela de usuários, a manage-user e o banco já
+// recusavam, mas o Console grava com service_role, fora do gatilho de users.
+// ════════════════════════════════════════════════════════════════════
+
+describe("o primeiro administrador não nasce com o login delivery", () => {
+  // O que a pessoa digita e vira "delivery" depois de normalizado: maiúscula,
+  // espaço, acento e os caracteres que a normalização tira.
+  const RESERVADOS = ["delivery", "Delivery", " DELIVERY ", "de livery", "deli\tvery", "Délivery", "deli<very", 'deli"very'];
+  const LIVRES = ["deliveryman", "delivery2", "delivery.loja", "entregas"];
+
+  it.each(RESERVADOS)("a borda recusa %j com a frase da regra, antes de criar qualquer coisa", (username) => {
+    const r = validarEntradaProvisionamento(corpoComAdmin({ username }));
+    expect(r.dados).toBeNull();
+    expect(r.erro).toBe(MENSAGEM_LOGIN_RESERVADO);
+  });
+
+  it.each(LIVRES)("a borda deixa %j, que só lembra o reservado", (username) => {
+    const r = validarEntradaProvisionamento(corpoComAdmin({ username }));
+    expect(r.erro).toBeNull();
+    expect(r.dados.username).toBe(username);
+  });
+
+  it.each(RESERVADOS)("o Console recusa %j embaixo do campo, com a mesma frase, antes de mandar", (adminUsername) => {
+    const { ok, erros } = validarNovoEstabelecimento({
+      nome: "Casa Coffee", slug: "casacoffee", planoCodigo: "avancado",
+      adminNome: "Ana Souza", adminUsername, adminPassword: "segredo123",
+    });
+    expect(ok).toBe(false);
+    expect(erros.adminUsername).toBe(MENSAGEM_LOGIN_RESERVADO);
+  });
+
+  it.each(LIVRES)("o Console deixa %j", (adminUsername) => {
+    const { erros } = validarNovoEstabelecimento({
+      nome: "Casa Coffee", slug: "casacoffee", planoCodigo: "avancado",
+      adminNome: "Ana Souza", adminUsername, adminPassword: "segredo123",
+    });
+    expect(erros.adminUsername).toBeUndefined();
+  });
+
+  it("a frase é a mesma da tela de usuários, da manage-user e do banco", () => {
+    expect(MENSAGEM_LOGIN_RESERVADO).toBe(MENSAGEM_LOGIN_RESERVADO_DA_TELA);
   });
 });
 

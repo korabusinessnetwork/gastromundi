@@ -525,6 +525,64 @@ export type Database = {
           },
         ]
       }
+      chamados_da_mesa: {
+        Row: {
+          atendido_em: string | null
+          atendido_por: string | null
+          atendido_por_id: number | null
+          chamado_em: string
+          comandas: Json | null
+          esperando_desde: string
+          id: string
+          mesa: string
+          motivo: string
+          tenant_id: string
+          vez: number
+        }
+        ComputedFields: never
+        Insert: {
+          atendido_em?: string | null
+          atendido_por?: string | null
+          atendido_por_id?: number | null
+          chamado_em?: string
+          comandas?: Json | null
+          esperando_desde?: string
+          id?: string
+          mesa: string
+          motivo: string
+          tenant_id?: string
+          vez?: number
+        }
+        Update: {
+          atendido_em?: string | null
+          atendido_por?: string | null
+          atendido_por_id?: number | null
+          chamado_em?: string
+          comandas?: Json | null
+          esperando_desde?: string
+          id?: string
+          mesa?: string
+          motivo?: string
+          tenant_id?: string
+          vez?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chamados_da_mesa_mesa_fkey"
+            columns: ["tenant_id", "mesa"]
+            isOneToOne: false
+            referencedRelation: "mesas"
+            referencedColumns: ["tenant_id", "numero"]
+          },
+          {
+            foreignKeyName: "chamados_da_mesa_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       chave_pix: {
         Row: {
           atualizada_em: string
@@ -848,6 +906,9 @@ export type Database = {
         Row: {
           ativo: boolean
           created_at: string
+          descricao: string | null
+          disponivel_delivery: boolean
+          foto_url: string | null
           id: string
           item_principal_id: number | null
           modo: string
@@ -860,6 +921,9 @@ export type Database = {
         Insert: {
           ativo?: boolean
           created_at?: string
+          descricao?: string | null
+          disponivel_delivery?: boolean
+          foto_url?: string | null
           id?: string
           item_principal_id?: number | null
           modo?: string
@@ -871,6 +935,9 @@ export type Database = {
         Update: {
           ativo?: boolean
           created_at?: string
+          descricao?: string | null
+          disponivel_delivery?: boolean
+          foto_url?: string | null
           id?: string
           item_principal_id?: number | null
           modo?: string
@@ -983,6 +1050,9 @@ export type Database = {
         Row: {
           aberto: boolean
           aceite_automatico: boolean
+          agendar_dias: number | null
+          agendar_limite: number | null
+          dias_fechados: NonNullable<Json>
           endereco_origem: string | null
           endereco_origem_bloqueado: boolean
           espelhar_desabilitado: boolean
@@ -1004,6 +1074,9 @@ export type Database = {
         Insert: {
           aberto?: boolean
           aceite_automatico?: boolean
+          agendar_dias?: number | null
+          agendar_limite?: number | null
+          dias_fechados?: NonNullable<Json>
           endereco_origem?: string | null
           endereco_origem_bloqueado?: boolean
           espelhar_desabilitado?: boolean
@@ -1024,6 +1097,9 @@ export type Database = {
         Update: {
           aberto?: boolean
           aceite_automatico?: boolean
+          agendar_dias?: number | null
+          agendar_limite?: number | null
+          dias_fechados?: NonNullable<Json>
           endereco_origem?: string | null
           endereco_origem_bloqueado?: boolean
           espelhar_desabilitado?: boolean
@@ -1200,12 +1276,16 @@ export type Database = {
       }
       delivery_pedidos: {
         Row: {
+          agendado_em: string | null
+          agendado_para: string | null
           bairro: string | null
           cartao_tipo: string | null
           cep: string | null
           cidade: string | null
           cliente_nome: string
           cliente_telefone: string | null
+          comanda_agendada: Json | null
+          comecar_em: string | null
           complemento_endereco: string | null
           created_at: string
           dispositivo_hash: string | null
@@ -1233,12 +1313,16 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          agendado_em?: string | null
+          agendado_para?: string | null
           bairro?: string | null
           cartao_tipo?: string | null
           cep?: string | null
           cidade?: string | null
           cliente_nome: string
           cliente_telefone?: string | null
+          comanda_agendada?: Json | null
+          comecar_em?: string | null
           complemento_endereco?: string | null
           created_at?: string
           dispositivo_hash?: string | null
@@ -1265,12 +1349,16 @@ export type Database = {
           valor_entregador?: number | null
         }
         Update: {
+          agendado_em?: string | null
+          agendado_para?: string | null
           bairro?: string | null
           cartao_tipo?: string | null
           cep?: string | null
           cidade?: string | null
           cliente_nome?: string
           cliente_telefone?: string | null
+          comanda_agendada?: Json | null
+          comecar_em?: string | null
           complemento_endereco?: string | null
           created_at?: string
           dispositivo_hash?: string | null
@@ -2577,6 +2665,102 @@ export type Database = {
         }
         Relationships: []
       }
+      mesa_qr_codigos: {
+        Row: {
+          codigo: string
+          criado_em: string
+          mesa: string
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          codigo: string
+          criado_em?: string
+          mesa: string
+          tenant_id: string
+        }
+        Update: {
+          codigo?: string
+          criado_em?: string
+          mesa?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mesa_qr_codigos_mesa_fkey"
+            columns: ["tenant_id", "mesa"]
+            isOneToOne: true
+            referencedRelation: "mesas"
+            referencedColumns: ["tenant_id", "numero"]
+          },
+        ]
+      }
+      mesa_qr_config: {
+        Row: {
+          aceita_pedidos: boolean
+          atualizado_em: string
+          atualizado_por: string | null
+          categorias: string[]
+          ligado: boolean
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          aceita_pedidos?: boolean
+          atualizado_em?: string
+          atualizado_por?: string | null
+          categorias?: string[]
+          ligado?: boolean
+          tenant_id?: string
+        }
+        Update: {
+          aceita_pedidos?: boolean
+          atualizado_em?: string
+          atualizado_por?: string | null
+          categorias?: string[]
+          ligado?: boolean
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mesa_qr_config_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mesa_qr_origens: {
+        Row: {
+          criado_em: string
+          id: number
+          origem_hash: string
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          criado_em?: string
+          id?: number
+          origem_hash: string
+          tenant_id: string
+        }
+        Update: {
+          criado_em?: string
+          id?: number
+          origem_hash?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mesa_qr_origens_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mesas: {
         Row: {
           capacidade: number | null
@@ -3122,12 +3306,138 @@ export type Database = {
         }
         Relationships: []
       }
+      pedidos_da_mesa: {
+        Row: {
+          aparelho: string
+          enviado_em: string
+          envio: string
+          id: string
+          itens: NonNullable<Json>
+          mesa: string
+          pego_aparelho: string | null
+          pego_em: string | null
+          pego_por: string | null
+          resolvido_em: string | null
+          resolvido_por: string | null
+          resolvido_por_id: number | null
+          situacao: string
+          tenant_id: string
+          vez: number
+        }
+        ComputedFields: never
+        Insert: {
+          aparelho: string
+          enviado_em?: string
+          envio: string
+          id?: string
+          itens: NonNullable<Json>
+          mesa: string
+          pego_aparelho?: string | null
+          pego_em?: string | null
+          pego_por?: string | null
+          resolvido_em?: string | null
+          resolvido_por?: string | null
+          resolvido_por_id?: number | null
+          situacao?: string
+          tenant_id?: string
+          vez?: number
+        }
+        Update: {
+          aparelho?: string
+          enviado_em?: string
+          envio?: string
+          id?: string
+          itens?: NonNullable<Json>
+          mesa?: string
+          pego_aparelho?: string | null
+          pego_em?: string | null
+          pego_por?: string | null
+          resolvido_em?: string | null
+          resolvido_por?: string | null
+          resolvido_por_id?: number | null
+          situacao?: string
+          tenant_id?: string
+          vez?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pedidos_da_mesa_mesa_fkey"
+            columns: ["tenant_id", "mesa"]
+            isOneToOne: false
+            referencedRelation: "mesas"
+            referencedColumns: ["tenant_id", "numero"]
+          },
+          {
+            foreignKeyName: "pedidos_da_mesa_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pedidos_de_conta: {
+        Row: {
+          comanda_id: string
+          desfecho: string | null
+          encerrado_em: string | null
+          encerrado_por: string | null
+          encerrado_por_id: number | null
+          id: string
+          itens_no_pedido: NonNullable<Json>
+          origem: string
+          pedido_em: string
+          pedido_por: string
+          pedido_por_id: number | null
+          tenant_id: string
+          pedido_de_conta_json: Json | null
+        }
+        ComputedFields: "pedido_de_conta_json"
+        Insert: {
+          comanda_id: string
+          desfecho?: string | null
+          encerrado_em?: string | null
+          encerrado_por?: string | null
+          encerrado_por_id?: number | null
+          id?: string
+          itens_no_pedido?: NonNullable<Json>
+          origem?: string
+          pedido_em?: string
+          pedido_por: string
+          pedido_por_id?: number | null
+          tenant_id?: string
+        }
+        Update: {
+          comanda_id?: string
+          desfecho?: string | null
+          encerrado_em?: string | null
+          encerrado_por?: string | null
+          encerrado_por_id?: number | null
+          id?: string
+          itens_no_pedido?: NonNullable<Json>
+          origem?: string
+          pedido_em?: string
+          pedido_por?: string
+          pedido_por_id?: number | null
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pedidos_de_conta_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pending: {
         Row: {
           apelido: string | null
           cliente_id: string | null
           cliente_nome: string | null
           comanda: string | null
+          cozinha_rodadas: Json | null
           created_at: string
           created_by: string | null
           editando_desde: string | null
@@ -3152,6 +3462,7 @@ export type Database = {
           cliente_id?: string | null
           cliente_nome?: string | null
           comanda?: string | null
+          cozinha_rodadas?: Json | null
           created_at?: string
           created_by?: string | null
           editando_desde?: string | null
@@ -3175,6 +3486,7 @@ export type Database = {
           cliente_id?: string | null
           cliente_nome?: string | null
           comanda?: string | null
+          cozinha_rodadas?: Json | null
           created_at?: string
           created_by?: string | null
           editando_desde?: string | null
@@ -3651,6 +3963,54 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "subprodutos_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      taxas_pagamento: {
+        Row: {
+          dias: number
+          id: number
+          metodo: string
+          quando: string
+          quem: string
+          quem_auth: string | null
+          quem_nome: string
+          taxa: number
+          tenant_id: string
+          vale_desde: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          dias: number
+          id?: never
+          metodo: string
+          quando?: string
+          quem: string
+          quem_auth?: string | null
+          quem_nome: string
+          taxa: number
+          tenant_id: string
+          vale_desde?: string | null
+        }
+        Update: {
+          dias?: number
+          id?: never
+          metodo?: string
+          quando?: string
+          quem?: string
+          quem_auth?: string | null
+          quem_nome?: string
+          taxa?: number
+          tenant_id?: string
+          vale_desde?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "taxas_pagamento_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"
@@ -4457,6 +4817,11 @@ export type Database = {
           ultima_venda: string
         }[]
       }
+      anotar_pedido_da_mesa: { Args: { p_id: string }; Returns: Json }
+      anotar_pedidos_lancados: {
+        Args: { p_ids: string[]; p_tenant: string }
+        Returns: undefined
+      }
       apagar_dados_estabelecimento: {
         Args: { p_confirmacao: string; p_tenant_id: string }
         Returns: Json
@@ -4469,6 +4834,10 @@ export type Database = {
       assinatura_atual_ativa: {
         Args: Record<PropertyKey, never>
         Returns: boolean
+      }
+      atender_chamado_da_mesa: {
+        Args: { p_id: string; p_vez: number }
+        Returns: Json
       }
       atualizar_identidade_tenant: {
         Args: { p_logo_url?: string; p_nome_exibicao?: string }
@@ -4522,6 +4891,10 @@ export type Database = {
           tema: Json
         }[]
       }
+      caixa_ativo_no_cadastro: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       calcular_status_assinatura: {
         Args: {
           p_carencia_dias: number
@@ -4565,6 +4938,14 @@ export type Database = {
         Args: { p_motivo: string; p_senha: string; p_venda_id: string }
         Returns: Json
       }
+      cardapio_do_salao: {
+        Args: { p_categorias: string[]; p_tenant: string }
+        Returns: Json
+      }
+      cardapio_para_pedir: {
+        Args: { p_categorias: string[]; p_tenant: string }
+        Returns: Json
+      }
       cardapio_publico: { Args: { p_slug: string }; Returns: Json }
       cardapio_subgrupos_por_abertura: {
         Args: Record<PropertyKey, never>
@@ -4583,6 +4964,24 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Record<string, unknown>
       }
+      cliente_tem_fiado_em_aberto: {
+        Args: { p_cliente_id: string }
+        Returns: boolean
+      }
+      codigos_das_mesas: { Args: Record<PropertyKey, never>; Returns: Json }
+      comanda_do_pedido_da_mesa: {
+        Args: { p_enviado_em: string; p_id: string; p_tenant: string }
+        Returns: string
+      }
+      comanda_tem_item_ativo: { Args: { p_items: Json }; Returns: boolean }
+      comandas_da_mesa: {
+        Args: { p_mesa: string; p_tenant: string }
+        Returns: {
+          certa: boolean
+          comanda_id: string
+          pedido_id: string
+        }[]
+      }
       combo_acabou: {
         Args: { p_combo_id: string; p_tenant: string }
         Returns: boolean
@@ -4590,6 +4989,10 @@ export type Database = {
       combo_indisponivel: {
         Args: { p_combo_id: string; p_tenant: string }
         Returns: boolean
+      }
+      comecar_pedido_agendado: {
+        Args: { p_mesmo_assim?: boolean; p_pedido_id: string }
+        Returns: Json
       }
       concluir_cadastro_self_service: {
         Args: { p_cadastro_id: string; p_username: string }
@@ -4627,9 +5030,56 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      conta_quem_pede: {
+        Args: Record<PropertyKey, never>
+        Returns: Record<string, unknown>
+      }
+      cozinha_assinatura: { Args: { p_item: Json }; Returns: string }
+      cozinha_conferir_rodadas: {
+        Args: {
+          p_antes: Json
+          p_comanda: string
+          p_depois: Json
+          p_rodadas: Json
+          p_tenant: string
+        }
+        Returns: Json
+      }
+      cozinha_itens_da_comanda: {
+        Args: { p_items: Json }
+        Returns: {
+          chave: string
+          item: Json
+          ord: number
+          qtd: number
+        }[]
+      }
+      cozinha_mover_rodada: {
+        Args: {
+          p_comanda_id: string
+          p_de: string
+          p_para: string
+          p_rodada: number
+        }
+        Returns: Json
+      }
       cozinha_quem_avisa: {
         Args: Record<PropertyKey, never>
         Returns: Record<string, unknown>
+      }
+      cozinha_rodada_em: {
+        Args: { p_quem: string; p_rodada: Json; p_situacao: string }
+        Returns: Json
+      }
+      cozinha_rodada_inicial: {
+        Args: {
+          p_chegou_em: string
+          p_em_preparo_em: string
+          p_items: Json
+          p_pronto_em: string
+          p_situacao: string
+        }
+        Returns: Json
       }
       creditar_assinatura: {
         Args: {
@@ -4755,12 +5205,28 @@ export type Database = {
         }
         Returns: boolean
       }
+      delivery_abertura: {
+        Args: {
+          p_agora?: string
+          p_dias: number
+          p_fuso: string
+          p_horario: Json
+          p_preparo: number
+        }
+        Returns: Json
+      }
+      delivery_baixas_da_venda: { Args: { p_linhas: Json }; Returns: Json }
       delivery_complementos_forma_ok: {
         Args: { p_lista: Json }
         Returns: boolean
       }
       delivery_composicao_do_item: { Args: { p_linha: Json }; Returns: Json }
       delivery_contato_da_loja: { Args: { p_slug: string }; Returns: Json }
+      delivery_dia_e_hora: { Args: { p_em: string }; Returns: Json }
+      delivery_dia_fechado: {
+        Args: { p_dia: string; p_horario: Json }
+        Returns: boolean
+      }
       delivery_dispositivo_hash: {
         Args: { p_dispositivo: string; p_tenant: string }
         Returns: string
@@ -4769,9 +5235,47 @@ export type Database = {
         Args: { lat1: number; lat2: number; lng1: number; lng2: number }
         Returns: number
       }
+      delivery_em_falta: {
+        Args: { p_pedido_id: string; p_tenant: string }
+        Returns: Json
+      }
+      delivery_faixas_do_horario: {
+        Args: { p_horario: Json }
+        Returns: {
+          abre: number
+          dia: number
+          fecha: number
+        }[]
+      }
+      delivery_freio_do_agendado: {
+        Args: { p_aparelho: string; p_tenant: string }
+        Returns: undefined
+      }
       delivery_gravados_fora_do_teto: {
         Args: Record<PropertyKey, never>
         Returns: Json
+      }
+      delivery_horario_com_fechados: {
+        Args: { p_fechados: Json; p_horario: Json }
+        Returns: Json
+      }
+      delivery_janelas: {
+        Args: {
+          p_agora: string
+          p_dias: number
+          p_horario: Json
+          p_preparo: number
+        }
+        Returns: string[]
+      }
+      delivery_lancar_comanda: {
+        Args: {
+          p_comanda: Json
+          p_em: string
+          p_pending_id: string
+          p_tenant: string
+        }
+        Returns: undefined
       }
       delivery_opcao_canonica: { Args: { p_id: string }; Returns: string }
       delivery_origem_da_requisicao: {
@@ -4783,6 +5287,15 @@ export type Database = {
         Returns: string
       }
       delivery_qtd_do_payload: { Args: { p_valor: Json }; Returns: number }
+      delivery_separar_lotados: {
+        Args: {
+          p_abertura: Json
+          p_fuso: string
+          p_limite: number
+          p_tenant: string
+        }
+        Returns: Json
+      }
       delivery_tenant_por_slug: { Args: { p_slug: string }; Returns: string }
       desconto_autorizado_da_venda: {
         Args: { p_base: number; p_desconto: number; p_venda_id: string }
@@ -4793,6 +5306,10 @@ export type Database = {
         Returns: Json
       }
       eh_socio_pautas: { Args: Record<PropertyKey, never>; Returns: boolean }
+      encerrar_pedido_de_conta: {
+        Args: { p_desfecho: string; p_pedido_id: string }
+        Returns: Json
+      }
       endereco_disponivel: { Args: { p_slug: string }; Returns: Json }
       entrada_estoque: {
         Args: { p_delta: number; p_op_id?: string; p_produto_id: number }
@@ -4837,6 +5354,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      excluir_cliente: { Args: { p_cliente_id: string }; Returns: Json }
       excluir_unidade_medida: {
         Args: { p_unidade_id: string }
         Returns: undefined
@@ -4953,6 +5471,10 @@ export type Database = {
         }[]
       }
       fuso_valido: { Args: { p_fuso: string }; Returns: string }
+      gestao_ativa_no_cadastro: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       gravar_itens_comanda: {
         Args: {
           p_base_uids?: string[]
@@ -4979,11 +5501,34 @@ export type Database = {
           quantidade: number
         }[]
       }
+      impressao_do_aparelho: {
+        Args: { p_chave: string; p_tenant: string }
+        Returns: string
+      }
       is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       item_da_comanda_cancelado: { Args: { p_item: Json }; Returns: boolean }
+      item_pede_escolha: {
+        Args: { p_combo_id: string; p_produto_id: number; p_tenant: string }
+        Returns: boolean
+      }
       itens_cancelados_da_comanda: {
         Args: { p_items: Json }
         Returns: string[]
+      }
+      itens_do_salao: {
+        Args: { p_categorias: string[]; p_tenant: string }
+        Returns: {
+          acabou: boolean
+          categoria: string
+          combo_id: string
+          descricao: string
+          foto_url: string
+          inclui: Json
+          nome: string
+          ordem: number
+          preco: number
+          produto_id: number
+        }[]
       }
       jarvas_acesso_cardapio: {
         Args: Record<PropertyKey, never>
@@ -5101,6 +5646,34 @@ export type Database = {
         Args: { p_produto_id: number; p_so_hoje: boolean }
         Returns: Json
       }
+      mesa_chamar: {
+        Args: { p_codigo: string; p_motivo: string }
+        Returns: Json
+      }
+      mesa_do_codigo: {
+        Args: { p_codigo: string }
+        Returns: {
+          mesa: string
+          tenant_id: string
+        }[]
+      }
+      mesa_meus_pedidos: {
+        Args: { p_chave: string; p_codigo: string }
+        Returns: Json
+      }
+      mesa_normalizada: { Args: { p_mesa: string }; Returns: string }
+      mesa_pedir: {
+        Args: {
+          p_chave: string
+          p_codigo: string
+          p_envio: string
+          p_itens: Json
+        }
+        Returns: Json
+      }
+      mesa_publica: { Args: { p_codigo: string }; Returns: Json }
+      mesa_qr_origem_liberada: { Args: { p_tenant: string }; Returns: boolean }
+      mesa_situacao: { Args: { p_codigo: string }; Returns: Json }
       meus_pedidos_delivery: {
         Args: { p_dispositivo: string; p_slug: string }
         Returns: Json
@@ -5123,14 +5696,67 @@ export type Database = {
         Args: { p_grupo_id: string; p_tenant: string }
         Returns: Json
       }
+      novo_codigo_de_mesa: { Args: Record<PropertyKey, never>; Returns: string }
+      pedido_da_mesa_da_equipe: {
+        Args: { p_aparelho: string; p_id: string }
+        Returns: {
+          aparelho: string
+          enviado_em: string
+          envio: string
+          id: string
+          itens: NonNullable<Json>
+          mesa: string
+          pego_aparelho: string | null
+          pego_em: string | null
+          pego_por: string | null
+          resolvido_em: string | null
+          resolvido_por: string | null
+          resolvido_por_id: number | null
+          situacao: string
+          tenant_id: string
+          vez: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "pedidos_da_mesa"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      pedido_da_mesa_origem_liberada: {
+        Args: { p_tenant: string }
+        Returns: boolean
+      }
+      pedido_de_conta_json: {
+        Args: {
+          p: Omit<
+            Database["public"]["Tables"]["pedidos_de_conta"]["Row"],
+            Database["public"]["Tables"]["pedidos_de_conta"]["ComputedFields"]
+          >
+        }
+        Returns: Json
+      }
+      pedidos_do_aparelho: {
+        Args: { p_aparelho: string; p_mesa: string; p_tenant: string }
+        Returns: Json
+      }
       pedir_ajuste_plano_relato: {
         Args: { p_id: string; p_obs: string }
         Returns: undefined
+      }
+      pedir_conta: { Args: { p_comanda_id: string }; Returns: Json }
+      pegar_pedido_da_mesa: {
+        Args: { p_aparelho: string; p_id: string }
+        Returns: Json
       }
       pode_ver_clientes: { Args: Record<PropertyKey, never>; Returns: boolean }
       preco_grupo_escolha_delivery: {
         Args: { p_precos: number[]; p_regra: string }
         Returns: number
+      }
+      previa_do_cardapio_da_mesa: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       produto_acabou: {
         Args: { p_produto_id: number; p_tenant: string }
@@ -5161,7 +5787,19 @@ export type Database = {
         }
       }
       proximo_numero_nfce: { Args: { p_tenant_id: string }; Returns: number }
+      qr_da_mesa_quem_configura: {
+        Args: { p_exige_plano: boolean }
+        Returns: string
+      }
       qtd_da_opcao: { Args: { p_id: string; p_opcoes: Json }; Returns: number }
+      recusar_pedido_da_mesa: {
+        Args: { p_aparelho: string; p_id: string }
+        Returns: Json
+      }
+      ref_do_item: {
+        Args: { p_combo_id: string; p_produto_id: number }
+        Returns: string
+      }
       referencias_entre_estabelecimentos: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -5193,6 +5831,35 @@ export type Database = {
           p_valor: number
         }
         Returns: Json
+      }
+      registrar_pedido_de_conta: {
+        Args: {
+          p_comanda_id: string
+          p_origem: string
+          p_por: string
+          p_por_id: number
+          p_tenant: string
+        }
+        Returns: {
+          comanda_id: string
+          desfecho: string | null
+          encerrado_em: string | null
+          encerrado_por: string | null
+          encerrado_por_id: number | null
+          id: string
+          itens_no_pedido: NonNullable<Json>
+          origem: string
+          pedido_em: string
+          pedido_por: string
+          pedido_por_id: number | null
+          tenant_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "pedidos_de_conta"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       registrar_solicitacao_conta: {
         Args: {
@@ -5254,6 +5921,16 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      resposta_do_pedido_da_mesa: {
+        Args: {
+          p: Omit<
+            Database["public"]["Tables"]["pedidos_da_mesa"]["Row"],
+            Database["public"]["Tables"]["pedidos_da_mesa"]["ComputedFields"]
+          >
+          p_resultado: string
+        }
+        Returns: Json
+      }
       salvar_chave_pix: {
         Args: {
           p_chave: string
@@ -5276,6 +5953,11 @@ export type Database = {
         }
         Returns: string
       }
+      salvar_pedido_pela_mesa: { Args: { p_ligado: boolean }; Returns: Json }
+      salvar_qr_da_mesa: {
+        Args: { p_categorias: string[]; p_ligado: boolean }
+        Returns: Json
+      }
       salvar_subproduto: {
         Args: {
           p_ativo: boolean
@@ -5289,6 +5971,17 @@ export type Database = {
           p_unidade_medida: string
         }
         Returns: string
+      }
+      salvar_taxa_pagamento: {
+        Args: {
+          p_anteriores?: boolean
+          p_dias: number
+          p_estabelecimento: string
+          p_metodo: string
+          p_taxa: number
+          p_vale_desde?: string
+        }
+        Returns: Json
       }
       saude_plataforma: {
         Args: { p_dias?: number }
@@ -5310,8 +6003,20 @@ export type Database = {
         Args: { p_tenant_id: string }
         Returns: string
       }
+      situacao_da_mesa: {
+        Args: { p_mesa: string; p_tenant: string }
+        Returns: Json
+      }
       slug_reservado: { Args: { p_slug: string }; Returns: boolean }
       slugify_tenant: { Args: { p_texto: string }; Returns: string }
+      super_admin_ativo_no_cadastro: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      taxa_pagamento_quem_muda: {
+        Args: Record<PropertyKey, never>
+        Returns: Record<string, unknown>
+      }
       telefone_br_valido: { Args: { p_tel: string }; Returns: boolean }
       tenant_atual_id: { Args: Record<PropertyKey, never>; Returns: string }
       tenant_atual_tem_addon: { Args: { p_addon: string }; Returns: boolean }
@@ -5325,10 +6030,20 @@ export type Database = {
         Returns: boolean
       }
       texto_comparavel: { Args: { p_texto: string }; Returns: string }
+      texto_do_cliente: { Args: { p_texto: string }; Returns: string }
       texto_reais: { Args: { p_valor: number }; Returns: string }
+      travar_pedidos_da_mesa: {
+        Args: { p_mesa: string; p_tenant: string }
+        Returns: undefined
+      }
+      trocar_codigo_da_mesa: { Args: { p_mesa: string }; Returns: Json }
       verificar_senha_admin: {
         Args: { p_password: string; p_username?: string }
         Returns: boolean
+      }
+      verificar_senha_relatorio: {
+        Args: { p_senha: string; p_usuario: string }
+        Returns: string
       }
       vigia_aceitar: { Args: { p_migration: string }; Returns: number }
       vigia_avisar_sentry: {

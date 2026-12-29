@@ -7,6 +7,7 @@ import { useSessao } from "@/context/AppContext";
 import { round2 } from "@/features/caixa/regras/vendas";
 import { montarComprovanteMovimento } from "@/features/impressao/dados/impressao";
 import ImprimirComprovanteCaixa from "./ImprimirComprovanteCaixa";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
 import "./MovimentoCaixaModal.css";
 
 import { formatarReais } from "@/lib/dinheiro";
@@ -47,7 +48,8 @@ export default function MovimentoCaixaModal({
 }) {
   const { tenant, currentUser } = useSessao();
   const [tipo,    setTipo]    = useState("sangria");
-  const [valor,   setValor]   = useState("");
+  // Como o campo de dinheiro entrega (rodada 330): número, `null` vazio, NaN ilegível.
+  const [valor,   setValor]   = useState(null);
   const [motivo,  setMotivo]  = useState("");
   const [senha,   setSenha]   = useState("");
   const [senhaErro, setSenhaErro] = useState("");
@@ -242,22 +244,26 @@ export default function MovimentoCaixaModal({
           <div className="movimento-caixa__label">
             Valor (R$)
           </div>
-          <div className="movimento-caixa__campo">
-            <span className="movimento-caixa__simbolo-moeda">
-              R$
-            </span>
-            <input
-              className="movimento-caixa__input"
-              autoFocus
-              type="number"
-              min="0"
-              step="0.01"
-              value={valor}
-              onChange={e => { setValor(e.target.value); setErro(""); setPedidaPeloBanco(false); }}
-              placeholder="0,00"
-              aria-label="Valor do movimento"
-            />
-          </div>
+          <CampoDinheiro
+            className="movimento-caixa__input"
+            autoFocus
+            valor={valor}
+            onValor={v => { setValor(v); setErro(""); setPedidaPeloBanco(false); }}
+            placeholder="0,00"
+            aria-label="Valor do movimento"
+          >
+            {(campo, aviso) => (
+              <>
+                <div className="movimento-caixa__campo">
+                  <span className="movimento-caixa__simbolo-moeda">
+                    R$
+                  </span>
+                  {campo}
+                </div>
+                {aviso}
+              </>
+            )}
+          </CampoDinheiro>
         </div>
 
         {/* Motivo — obrigatório, é o que a conferência lê depois */}

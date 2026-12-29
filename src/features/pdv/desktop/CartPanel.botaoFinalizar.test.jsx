@@ -74,11 +74,21 @@ describe("CartPanel, o botão Finalizar comanda não parte o rótulo", () => {
     expect(botao).toHaveAccessibleName(`Finalizar comanda · ${formatarReais(total)}`);
   });
 
-  it("no modo balcão a marcação é a mesma, só muda o peso do botão", () => {
-    const botao = montar([item(15)], { balcao: true });
+  // Decisão do dono (26/12, rodada 330): no balcão o botão nunca mostra o total,
+  // em tela nenhuma. Ele diz só "Finalizar comanda", com o ícone e o F9, e o
+  // total fica no "Total da comanda", logo acima. Antes o valor aparecia só em
+  // tela larga, e o rótulo mudava de lugar quando o valor entrava ou saía.
+  it.each(TOTAIS)("no modo balcão, com %s, o botão diz só Finalizar comanda, com o ícone e o F9, sem o total", (total) => {
+    const botao = montar([item(total)], { balcao: true });
     expect(document.querySelector(".cart-panel--balcao")).not.toBeNull();
     expect(botao.querySelector(".cart-panel__finalizar-rotulo").textContent).toBe("Finalizar comanda");
-    expect(botao).toHaveAccessibleName(`Finalizar comanda · ${formatarReais(15)}`);
+    expect(botao.querySelector(".cart-panel__finalizar-rotulo svg")).not.toBeNull();
+    expect(botao.querySelector("kbd.gm-atalho").textContent).toBe("F9");
+    expect(botao.querySelector(".cart-panel__valor-inteiro")).toBeNull();
+    expect(botao.textContent).not.toContain("·");
+    expect(botao).toHaveAccessibleName("Finalizar comanda");
+    // O total continua à vista, no Total da comanda.
+    expect(document.querySelector(".cart-panel__total-valor")).toHaveTextContent(formatarReais(total));
   });
 
   it("sem valor a cobrar, o botão diz só Finalizar comanda, sem ponto solto", () => {

@@ -21,6 +21,7 @@ import { getSizes } from "@/constants/sizes";
 import { nomeExibicaoTenant, marcaComAssinatura } from "@/lib/tema";
 import { ABAS_BASE, SALE_PREFIXES, filtrarPorPeriodo, fmtData, totalOutrasFormas, quantidadeVendida } from "@/features/relatorios/regras/relatorio";
 import { ehGerencia } from "@/constants/roles";
+import { autorDoRegistro, autorParaExportar, cadastroPorLogin } from "@/features/relatorios/regras/autorDoRegistro";
 
 // A aba Cancelamentos antes de ler o arquivo das comandas no período.
 const SEM_LEITURA_DE_CANCELADAS = { feita: false, erro: false, lista: [] };
@@ -247,12 +248,16 @@ export function useRelatorios() {
   }, [cancelamentos]);
 
   // ── Logs ──────────────────────────────────────────────────────
+  // Rodada 332 (TD095): quem fez vem do que o banco anotou na hora, ou do
+  // cadastro pelo login, e não do nome e do cargo que o aparelho mandou. Só a
+  // linha que o banco conferiu sai confirmada (regras/autorDoRegistro).
+  const cadastro = useMemo(() => cadastroPorLogin(users), [users]);
   const logsFiltrados = useMemo(() => {
     let l = filtrarPorPeriodo(opLogs, "created_at", periodo, customInicio, customFim);
     if (logTipo === "venda")       l = l.filter(x => SALE_PREFIXES.has((x.action_type ?? "").split(":")[0]));
     else if (logTipo !== "todos")  l = l.filter(x => (x.action_type ?? "").startsWith(logTipo + ":"));
-    return l;
-  }, [opLogs, periodo, logTipo, customInicio, customFim]);
+    return l.map(x => ({ ...x, autor: autorDoRegistro(x, cadastro) }));
+  }, [opLogs, periodo, logTipo, customInicio, customFim, cadastro]);
 
   // ── Handlers de exportação ────────────────────────────────────
   const totalItens = quantidadeVendida;
@@ -401,8 +406,7 @@ export function useRelatorios() {
     const headers = ["Data/Hora", "Ação", "Operador", "Cargo", "Descrição"];
     const rows = logsFiltrados.map(l => [
       fmtData(l.created_at), l.action_type ?? "—",
-      l.payload?.name ?? l.operator_id ?? "—",
-      l.payload?.role ?? "—",
+      ...autorParaExportar(l.autor),
       l.payload?.msg ?? "—",
     ]);
     if (fmt === "pdf") exportToPDF("Logs de Operadores", headers, rows, periodo);

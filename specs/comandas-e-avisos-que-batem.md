@@ -603,6 +603,8 @@ dos 27 testes falham.
 - **No balcão, o valor quase só aparece em tela larga** (R$ 7,00 a partir de 1280 px, dois dígitos a partir de
   1440 px, quatro ou mais só em 1920 px). Se o dono quiser o valor sempre dentro do botão no balcão, o caminho é
   a segunda linha, que aqui ficou de fora para o botão não mudar de altura enquanto o caixa lança itens.
+  **Resolvido na rodada 330** (decisão do dono de 26/12): no balcão o botão nunca mostra o total, em tela
+  nenhuma; ver o resíduo seguinte.
 - **Fonte do navegador em "Grande" com o sino** (edge cases acima): em 1024 e 1280 px, no balcão, o conteúdo
   encosta nas bordas do botão; o rótulo fica inteiro e numa linha.
 - **O rótulo muda de lugar quando o valor entra ou sai** (revisão do ajuste). Nas larguras mais comuns do balcão
@@ -613,6 +615,14 @@ dos 27 testes falham.
   comanda, logo acima, e a pergunta do Finalizar mostram o total). Decisão do dono, entre três: deixar como está;
   nunca mostrar o valor no botão do balcão, como já acontece com o sino (o botão fica igual com qualquer total);
   ou o valor numa segunda linha visível, com o botão mais alto enquanto há item.
+  **Resolvido na rodada 330.** O dono escolheu a segunda (26/12): no balcão o botão diz só "Finalizar comanda",
+  com a carteira e o F9, com qualquer total e em qualquer largura, e o total fica no "Total da comanda", logo
+  acima. O `CartPanel.jsx` nem põe o valor no botão do balcão (o nome do botão para o leitor de tela também
+  fica "Finalizar comanda"), então o rótulo não anda mais. No salão nada mudou: o valor continua como descrito
+  acima. Prova: `src/features/pdv/desktop/CartPanel.botaoFinalizar.test.jsx`, "no modo balcão, com %s, o botão
+  diz só Finalizar comanda, com o ícone e o F9, sem o total" (os sete totais do reteste), que substituiu "no
+  modo balcão a marcação é a mesma" e foi visto falhando antes (o valor estava no botão). Spec da rodada:
+  `specs/campo-de-dinheiro-com-virgula.md`.
 
 ## Ajuste do integrador sobre o ajuste do botão (revisão do 58004d36)
 A revisão independente aprovou o 58004d36 com quatro pontos menores. Três foram resolvidos aqui; o quarto é

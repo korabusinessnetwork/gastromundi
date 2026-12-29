@@ -32,7 +32,7 @@ function consulta(tabela) {
   return q;
 }
 
-// A leitura do aviso do Caixa vai com a sessão conferida (rodada 300, ajuste 2).
+// A leitura dos agendados vai com a sessão conferida (rodada 300, ajuste 2).
 vi.mock("@/lib/supabase", async () => {
   const { TOKEN_DE_TESTE } = await import("@/test/sessaoDeTeste");
   return { supabase: { from: (t) => consulta(t), auth: { getSession: async () => ({ data: { session: { access_token: TOKEN_DE_TESTE } } }) } } };
@@ -70,7 +70,7 @@ describe("leitura do painel antes da migration 20270204", () => {
     expect(pedidas[1].campos).toMatch(/cartao_tipo/);
   });
 
-  it("antes da 20270420 o aviso do Caixa não tem o que mostrar: uma leitura, nenhum pedido e nenhum erro", async () => {
+  it("antes da 20270420 não há agendado para os dias fechados: uma leitura, nenhum pedido e nenhum erro", async () => {
     await expect(listarPedidosAgendados(TENANT_DE_TESTE)).resolves.toEqual({ data: [], error: null });
     expect(pedidas).toHaveLength(1);
   });

@@ -2,7 +2,7 @@
 // Combo no cardápio online: os campos que só o delivery usa
 // (combos.foto_url, combos.descricao e combos.disponivel_delivery,
 // migration 20270204). Nome, preço e composição continuam sendo do
-// Cadastro de Combos; daqui só sai o que muda como o combo aparece no site.
+// Cadastro Produtos, aba Combos; daqui só sai o que muda como o combo aparece no site.
 // ──────────────────────────────────────────────────────────────────
 
 import { fotoParaGravar } from "./fotoDoDelivery";

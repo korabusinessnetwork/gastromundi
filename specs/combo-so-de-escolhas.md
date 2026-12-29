@@ -183,7 +183,9 @@ Dois defeitos do QA de 24/12/2026, frente de combos:
   deixa o total calculado zerado ou negativo, porque o preço dos itens é conferido antes do preço do combo
   (critério 24). No banco, zero continua valendo, como a constraint aceita. Na tela, o zero digitado vai
   como sem preço próprio e o item fica com o preço de catálogo (`precoCustomizado`, como a tela sempre
-  gravou); é o que o PDV.md diz desde o ajuste da revisão do segundo ajuste.
+  gravou); é o que o PDV.md diz desde o ajuste da revisão do segundo ajuste. **Resolvido na rodada 330
+  (TD089):** o zero digitado passou a gravar o item a R$ 0 neste combo, como o total calculado já contava;
+  o vazio continua o preço de catálogo (`specs/campo-de-dinheiro-com-virgula.md`, decisão 9).
 - **Preço que arredonda para zero** (0,004): a coluna guarda dois decimais e gravaria R$ 0,00; a tela e o
   banco conferem o preço já arredondado ao centavo (critério 17). Meio centavo vira R$ 0,01 e passa.
 - **Preço NaN**: `numeric` aceita `'NaN'`, e `NaN <= 0` é falso no Postgres; a recusa confere `NaN`
@@ -513,7 +515,9 @@ aplicada, editada no lugar.
     trava"). Em produção, a leitura do integrador deu verdadeiro para a trava.
 26. O PDV.md diz o que a tela faz com o preço próprio vazio ou zerado de um item: fica o preço de catálogo;
     negativo é recusado. Prova: `combos.test.js`, "zero e texto inválido voltam ao preço de catálogo, como
-    a tela sempre gravou" (já existia; a mudança é só do texto da regra).
+    a tela sempre gravou" (já existia; a mudança é só do texto da regra). Mudou na rodada 330 (TD089): o
+    zero é o item a R$ 0 e o vazio é o preço de catálogo; o teste virou "zero digitado é o item a R$ 0
+    neste combo" e "vazio volta ao preço de catálogo", e o PDV.md foi corrigido junto.
 
 ### Vistos falhando antes, pelo motivo certo
 - 5 testes novos, antes de qualquer correção: a regra, os dados e a tela recebiam "Informe o preço do
@@ -580,7 +584,10 @@ desligado e apagado no fim): 2871 conferências, 0 falhas, com a 20270407 aplica
   atual é `comboSoDeEscolhasSqlGuard.test.js`.
 - **`supabase/schema.sql`** também precisa da nota do gatilho `combo_nao_fica_vazio` nas cinco tabelas
   (integração).
-- **Item a R$ 0 pela tela** (ponto 1 da revisão do segundo ajuste). O zero digitado no "preço para este
+- **Item a R$ 0 pela tela** (ponto 1 da revisão do segundo ajuste). **Resolvido na rodada 330 (TD089)**:
+  `precoCustomizado` e o total calculado (`precoDoItemNoCombo`) usam a mesma leitura, o zero grava o item a
+  R$ 0 e o vazio grava o preço de catálogo (`specs/campo-de-dinheiro-com-virgula.md`). O texto abaixo é o
+  que valia antes. O zero digitado no "preço para este
   combo" vai como sem preço próprio (`precoCustomizado`), e o item fica com o preço de catálogo; ao mesmo
   tempo, o "Preço total calculado" do `ModalCombo` conta esse item como R$ 0 enquanto o modal está aberto.
   O preço do combo gravado é o que a pessoa viu (e a edição abre com ele, critério 19), mas ao reabrir o

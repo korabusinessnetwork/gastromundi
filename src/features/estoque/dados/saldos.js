@@ -1,7 +1,10 @@
 // Saldo de estoque por produto e por subproduto (ADR-015, tarefas 1.5 e 2.5
 // do plano de refatoração). Devolvem o `{ data, error }` do Supabase sem
 // interpretar. Baixa e entrada passam sempre pelas RPCs atômicas e
-// idempotentes (`opId`), nunca por conta feita no navegador.
+// idempotentes (`opId`), nunca por conta feita no navegador. A entrada do app é
+// a da ajustar_estoque, com a senha: a entrada_estoque, que soma sem senha, é
+// só do gerente e do administrador desde a rodada 333 (TD037, migration
+// 20270512), e o app não a chama.
 
 import { supabase } from "@/lib/supabase";
 import { assinarMudancas } from "@/lib/dados/tempoReal";
@@ -36,10 +39,6 @@ export function gravarMinimo(produtoId, minimo) {
 
 export function baixarEstoqueNoBanco(produtoId, qtd, opId) {
   return supabase.rpc("baixar_estoque", { p_produto_id: produtoId, p_qtd: qtd, p_op_id: opId });
-}
-
-export function entradaEstoqueNoBanco(produtoId, delta, opId) {
-  return supabase.rpc("entrada_estoque", { p_produto_id: produtoId, p_delta: delta, p_op_id: opId });
 }
 
 /**

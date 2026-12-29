@@ -2,8 +2,10 @@ import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import {
-  salvarCombo, recusaDoCombo, carregarSubprodutosDoCombo, carregarProdutosDoCombo
+  salvarCombo, recusaDoCombo, carregarSubprodutosDoCombo, carregarProdutosDoCombo, precoDoItemNoCombo,
 } from "@/features/cardapio/dados/combos";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
+import { valorGuardado } from "@/lib/dinheiroDigitado";
 import { carregarGruposDoCombo } from "@/features/cardapio/dados/gruposEscolha";
 import { recusaDeAcesso } from "@/features/cardapio/regras/recusaDeAcesso";
 import EditorGruposEscolha from "../EditorGruposEscolha";
@@ -33,7 +35,7 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
   // 296; antes, o combo com principal abria vazio e salvar só o nome gravava
   // o calculado por cima da promoção).
   const [precoFixo,  setPrecoFixo] = useState(
-    combo && combo.preco_total != null ? String(combo.preco_total) : ""
+    combo && combo.preco_total != null ? combo.preco_total : null
   );
   // Depois do primeiro salvar, o combo já existe: salvar de novo atualiza
   // este, não cria outro. Só acontece com o banco ainda sem a migration
@@ -77,14 +79,14 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
         csId:       r.id,
         subproduto: r.subprodutos,
         quantidade: r.quantidade,
-        precoCustom: r.preco_customizado != null ? String(r.preco_customizado) : "",
+        precoCustom: r.preco_customizado ?? null,
         usarCustom:  r.preco_customizado != null,
       })));
       setItensProd((prods.data ?? []).filter(r => r.products).map(r => ({
         cpId:       r.id,
         produto:    r.products,
         quantidade: r.quantidade,
-        precoCustom: r.preco_customizado != null ? String(r.preco_customizado) : "",
+        precoCustom: r.preco_customizado ?? null,
         usarCustom:  r.preco_customizado != null,
       })));
       setGrupos(Array.isArray(grps.data) ? grps.data : []);
@@ -133,7 +135,7 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
   };
 
   const addComp = (p) => {
-    setItensProd(prev => [...prev, { produto: p, quantidade: 1, precoCustom: "", usarCustom: false }]);
+    setItensProd(prev => [...prev, { produto: p, quantidade: 1, precoCustom: null, usarCustom: false }]);
     setBuscaComp("");
     setShowComp(false);
   };
@@ -149,11 +151,11 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
   ));
 
   const toggleCustomComp = (idx) => setItensProd(prev => prev.map((it, i) =>
-    i === idx ? { ...it, usarCustom: !it.usarCustom, precoCustom: it.usarCustom ? "" : String(it.produto.price) } : it
+    i === idx ? { ...it, usarCustom: !it.usarCustom, precoCustom: it.usarCustom ? null : Number(it.produto.price) } : it
   ));
 
   const addSubproduto = (s) => {
-    setItens(prev => [...prev, { subproduto: s, quantidade: 1, precoCustom: "", usarCustom: false }]);
+    setItens(prev => [...prev, { subproduto: s, quantidade: 1, precoCustom: null, usarCustom: false }]);
     setBuscaSub("");
     setShowSub(false);
   };
@@ -169,28 +171,32 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
   ));
 
   const toggleCustom = (idx) => setItens(prev => prev.map((it, i) =>
-    i === idx ? { ...it, usarCustom: !it.usarCustom, precoCustom: it.usarCustom ? "" : String(it.subproduto.preco) } : it
+    i === idx ? { ...it, usarCustom: !it.usarCustom, precoCustom: it.usarCustom ? null : Number(it.subproduto.preco) } : it
   ));
 
-  // preço total calculado
+  // preço total calculado. Cada item pela mesma leitura do que vai gravado
+  // (precoDoItemNoCombo, rodada 330, TD089): o zero digitado é R$ 0 aqui e no
+  // banco, e o vazio é o preço de catálogo nos dois.
   const precoTotal = useMemo(() => {
     const base = Number(principal?.price ?? 0);
-    const subs = itens.reduce((acc, it) => {
-      const p = it.usarCustom ? parseFloat(String(it.precoCustom).replace(",", ".")) || 0 : Number(it.subproduto.preco);
-      return acc + p * it.quantidade;
-    }, 0);
-    const prods = itensProd.reduce((acc, it) => {
-      const p = it.usarCustom ? parseFloat(String(it.precoCustom).replace(",", ".")) || 0 : Number(it.produto.price);
-      return acc + p * it.quantidade;
-    }, 0);
+    const subs = itens.reduce((acc, it) => acc + precoDoItemNoCombo(it, it.subproduto.preco) * it.quantidade, 0);
+    const prods = itensProd.reduce((acc, it) => acc + precoDoItemNoCombo(it, it.produto.price) * it.quantidade, 0);
     return base + subs + prods;
   }, [principal, itens, itensProd]);
 
-  const precoFixoNum = parseFloat(String(precoFixo).replace(",", ".")) || 0;
+  // O preço fixo é o campo de dinheiro (rodada 330): antes era lido com
+  // parseFloat, e "1.234,56" valia R$ 1,23.
+  const precoFixoLido = valorGuardado(precoFixo);
+  const precoFixoNum = Number.isFinite(precoFixoLido) ? precoFixoLido : 0;
   const precoFinal = precoFixoNum > 0 ? precoFixoNum : precoTotal;
 
   const salvar = async () => {
     if (carga !== "ok") return;
+    if (Number.isNaN(precoFixoLido)) { setErro("Confira o preço fixo do combo: o aviso está junto do campo."); return; }
+    if (grupos.some(g => (g.itens ?? []).some(it => Number.isNaN(it.preco)))) {
+      setErro("Confira o valor das opções de escolha: o aviso está junto do campo.");
+      return;
+    }
     const dados = { comboId: comboIdSalvo, nome, principal, modo, precoTotal: precoFinal, itens, itensProd, grupos };
     // A mesma regra e a mesma frase do banco (salvar_combo, migration 20270413):
     // o que a tela deixa salvar, o banco aceita.
@@ -322,13 +328,11 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
                   </div>
                   {/* Campo preço custom */}
                   {it.usarCustom && (
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={it.precoCustom}
-                      onChange={e => setCustomComp(idx, e.target.value)}
+                    <CampoDinheiro
+                      valor={it.precoCustom}
+                      onValor={v => setCustomComp(idx, v)}
                       placeholder="Preço para este combo (R$)"
+                      aria-label={`Preço de ${it.produto.name} neste combo`}
                       className="combos-view__input combos-view__input--custom"
                     />
                   )}
@@ -422,13 +426,11 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
                   </div>
                   {/* Campo preço custom */}
                   {it.usarCustom && (
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={it.precoCustom}
-                      onChange={e => setCustom(idx, e.target.value)}
+                    <CampoDinheiro
+                      valor={it.precoCustom}
+                      onValor={v => setCustom(idx, v)}
                       placeholder="Preço para este combo (R$)"
+                      aria-label={`Preço de ${it.subproduto.nome} neste combo`}
                       className="combos-view__input combos-view__input--custom"
                     />
                   )}
@@ -480,13 +482,12 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
         </div>
         <div>
           <label className="combos-view__label" htmlFor="combo-preco-fixo">Preço fixo do combo <span className="combos-view__opcional">(substitui o calculado; obrigatório no combo só de escolhas)</span></label>
-          <input
+          <CampoDinheiro
             id="combo-preco-fixo"
             className="combos-view__input"
-            inputMode="decimal"
             placeholder="Ex.: 29,90"
-            value={precoFixo}
-            onChange={(e) => setPrecoFixo(e.target.value)}
+            valor={precoFixo}
+            onValor={setPrecoFixo}
           />
           <div className="combos-view__ajuda">Opções com acréscimo somam a este valor na venda.</div>
         </div>

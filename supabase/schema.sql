@@ -454,6 +454,13 @@ CREATE TABLE public.users (
 );
 -- 20270320 (TD054): o gatilho users_id_pelo_banco (BEFORE INSERT OR UPDATE OF id) tira o id da
 -- sequência para quem grava pelo app e não deixa o app trocar o id de um cadastro.
+-- 20270513 (rodada 335, TD092): o gatilho users_login_delivery_reservado (BEFORE INSERT OR UPDATE
+-- OF username, função login_delivery_reservado(), sem SECURITY DEFINER) decide por current_user:
+-- para authenticated e anon, recusa criar o cadastro com o login delivery e trocar o login de
+-- alguém para ele, sem diferença de maiúscula e sem contar espaço nenhum, com check_violation
+-- (23514) e a frase "O usuário delivery é reservado para os pedidos do delivery. Escolha outro
+-- nome de usuário.". Quem já tinha o login continua como está. O servidor (service_role) e o dono
+-- do banco gravam direto.
 
 -- ── products ──────────────────────────────────────────────────
 -- (SEM as colunas legadas unidade_compra/fator_compra_estoque/
@@ -473,10 +480,14 @@ CREATE TABLE public.products (
   validade_dias         integer,                       -- C1, 20260731_produtos_validade.sql
   proxima_validade      date,                          -- C1, 20260731_produtos_validade.sql
   codigo_barras         text,                          -- 20260745_produtos_codigo_barras.sql
-  tenant_id             uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
+  tenant_id             uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id), -- 20260724
+  chave_do_cadastro     uuid                           -- 20270514: a chave da tentativa de cadastro (TD093)
 );
 -- 20270320 (TD054): o gatilho products_id_pelo_banco (BEFORE INSERT OR UPDATE OF id) tira o id da
 -- sequência para quem grava pelo app e não deixa o app trocar o id de um produto.
+-- 20270514 (rodada 336, TD093): o aparelho manda a chave da tentativa com o cadastro, e o produto gravado
+-- sem resposta é achado por ela; a mesma tentativa repetida é recusada pelo índice único por loja
+-- products_chave_do_cadastro_unica (tenant_id, chave_do_cadastro) WHERE chave_do_cadastro IS NOT NULL.
 
 -- ── pending (pedidos em aberto — Realtime habilitado) ─────────
 CREATE TABLE public.pending (
@@ -509,6 +520,16 @@ CREATE TABLE public.pending (
 -- pending_cozinha_1_so_pelo_banco joga fora o que o navegador mandar nela. Quem
 -- avança ou volta é cozinha_mover_rodada.
 -- status_cozinha, em_preparo_em e pronto_em são o resumo: a rodada menos adiantada.
+-- 20270513 (rodada 335, TD092): o gatilho pending_delivery_so_pelo_servidor (BEFORE INSERT OR
+-- UPDATE, função comanda_do_delivery_so_pelo_servidor(), sem SECURITY DEFINER) decide por
+-- current_user. Para authenticated e anon: a comanda com id dlv_ (o espelho do pedido do cardápio
+-- online) só nasce pelo servidor (delivery_lancar_comanda, que roda como dono, chamada pela
+-- criar_pedido_delivery e pela comecar_pedido_agendado); o id dlv_ não é dado a comanda do salão;
+-- e numa comanda dlv_ não muda o id, o garçom, o autor (created_by) nem a lista de itens
+-- (comparada em jsonb: regravar a lista igual passa). Recusa com insufficient_privilege (42501).
+-- As outras colunas do espelho continuam mudando pelo app (a situação, a observação, o preparo da
+-- cozinha), e as funções do banco que rodam como dono (cancelar_itens_comanda) mudam a lista. O
+-- servidor (service_role) e o dono do banco gravam direto.
 
 -- ── pedidos_de_conta — 20270312_pedir_a_conta.sql ─────────────
 -- A mesa pediu a conta, avisado pelo celular do garçom (rodada 252). Vale
@@ -1016,6 +1037,9 @@ CREATE INDEX operator_logs_created_at_idx  ON public.operator_logs (created_at D
 CREATE INDEX operator_logs_tenant_created_idx ON public.operator_logs (tenant_id, created_at DESC); -- 20270101
 -- 20270320 (TD054): o gatilho operator_logs_id_pelo_banco (BEFORE INSERT OR UPDATE OF id) tira o id
 -- da sequência para quem grava pelo app.
+-- 20270511 (TD095): o gatilho operator_logs_autor_do_login (20270113) escreve também payload.name e
+-- payload.role pelo cadastro do login no estabelecimento da linha, ignorando os do aparelho, e marca
+-- payload.autor_conferido (true com o cadastro, false sem ele). Nunca recusa; o servidor grava o que mandar.
 
 -- ── operator_logs_arquivo — 20270101_operator_logs_arquivo.sql
 -- Linhas com mais de 180 dias saem de operator_logs para cá, pela RPC
@@ -1389,8 +1413,11 @@ CREATE TABLE public.estoque (
 -- linha nasce com zero. Entrada e ajuste da tela de Estoque e da contagem do
 -- celular vão pela ajustar_estoque, com a liberação dada pela senha de um
 -- gerente ou admin (liberar_estoque); a planilha da admin pela importar_estoque.
--- Venda, fila, delivery, nota fiscal e a devolução do cancelamento seguem pela
--- baixar_estoque e pela entrada_estoque (abertas ao caixa até o TD037).
+-- Venda, fila e delivery seguem pela baixar_estoque; a devolução do
+-- cancelamento é do banco (estoque_devolver_da_venda, 20270412); a nota fiscal
+-- soma pela entrada_estoque, só do gerente e do administrador ativos no
+-- cadastro desde a 20270512 (TD037). O zerar pela baixar_estoque continua
+-- aberto à caixa (resíduo do TD037).
 
 -- ── estoque_liberacoes — 20270211_estoque_com_autorizacao.sql ──
 -- Quem liberou o estoque para cada login (o gerente ou admin dono da senha, o
@@ -1481,12 +1508,14 @@ CREATE TABLE public.estoque_subprodutos (
 -- venda segue pela baixar_estoque_subproduto.
 
 -- ── estoque_baixas_aplicadas — 20260830_idempotencia_baixa_estoque.sql ──
--- Idempotência da baixa: op_id é a PK, então reenviar a mesma operação
--- (retry de rede, clique duplo) não baixa o estoque duas vezes.
+-- Idempotência da baixa: a chave da operação é a PK, então reenviar a mesma
+-- operação (retry de rede, clique duplo) não baixa o estoque duas vezes.
 -- tipo (20260901) distingue 'baixa' de 'estorno'.
+-- 20270512 (TD085): a PK é (tenant_id, op_id), e tenant_id é obrigatório:
+-- cada estabelecimento tem as suas chaves, e a que outro gravou não conflita.
 CREATE TABLE public.estoque_baixas_aplicadas (
-  op_id         uuid    PRIMARY KEY,
-  tenant_id     uuid,
+  op_id         uuid    NOT NULL,
+  tenant_id     uuid    NOT NULL,  -- 20270512
   produto_id    bigint,
   subproduto_id uuid,
   qtd           numeric NOT NULL,
@@ -1494,7 +1523,8 @@ CREATE TABLE public.estoque_baixas_aplicadas (
   tipo          text    NOT NULL DEFAULT 'baixa',  -- 20260901; 20270412 acrescenta 'devolucao' e 'baixa_cancelada'
   saiu          numeric,  -- 20270412: o que a baixa de fato tirou (o saldo para em zero); CHECK saiu >= 0 e finito
   venda_id      text,     -- 20270412: a venda cancelada, nas linhas 'devolucao' e 'baixa_cancelada'; nulo nas baixas e entradas comuns
-  baixa_op_id   uuid      -- 20270412: na linha 'devolucao', a baixa devolvida
+  baixa_op_id   uuid,     -- 20270412: na linha 'devolucao', a baixa devolvida
+  CONSTRAINT estoque_baixas_aplicadas_pkey PRIMARY KEY (tenant_id, op_id)  -- 20270512 (antes, op_id sozinho)
 );
 -- 20270412: índice único (tenant_id, baixa_op_id) WHERE tipo = 'devolucao' (uma devolução por baixa)
 
@@ -2025,6 +2055,18 @@ CREATE TABLE public.vigia_conferencias (
 --   agora sem gravar e sem marcar a chave (na do produto, depois de garantir a linha)
 --   Desde 20270412, ela e a baixar_estoque_subproduto gravam em `saiu` o que de fato saiu (o
 --   saldo de antes menos o de depois, com a linha travada), e a chave da venda liga a baixa à venda
+--   Desde 20270512 (TD085), ela, a baixar_estoque_subproduto, a entrada_estoque e a devolução
+--   usam a chave (tenant_id, op_id): a chave que outro estabelecimento gravou não conflita, e a
+--   recusa da 20270412 para a chave de outro estabelecimento saiu (o caso ficou impossível)
+-- entrada_estoque(p_produto_id bigint, p_delta numeric, p_op_id uuid) → 20260901 ; 20270216 ; 20270512
+--   (soma sem senha; desde 20270512, TD037, só gerente e admin ativos no cadastro, pela
+--    gestao_ativa_no_cadastro; é a soma da importar_nota_fiscal; a tela usa a ajustar_estoque)
+-- importar_nota_fiscal(p_nota jsonb, p_itens jsonb) → 20261124 ; 20270512 (desde 20270512, TD090,
+--   soma o saldo na ordem do produto, a mesma da devolução do cancelamento; e confere o cadastro,
+--   gestao_ativa_no_cadastro, no primeiro IF: a nota do gerente desligado é recusada inteira)
+--   Desde 20270512 (ajuste da revisão), a baixar_estoque, a baixar_estoque_subproduto e a
+--   entrada_estoque recusam o token sem estabelecimento no primeiro IF, com frase.
+--   Voltar atrás da 20270512: supabase/ops/VOLTAR_20270512_estoque_chave_por_loja.sql (uma execução só)
 -- estoque_devolver_da_venda(p_venda_id text) → 20270412 (interna: sem EXECUTE para ninguém do app;
 --   devolve de cada baixa da venda só o que saiu, uma vez só, e responde o que não voltou)
 -- cancelar_venda_devolvendo_estoque(p_venda_id text, p_motivo text, p_senha text) → 20270412
@@ -2040,6 +2082,7 @@ CREATE TABLE public.vigia_conferencias (
 --    e quem liberou ainda ativo, gerente ou admin, no estabelecimento e com a permissão Estoque, senão GME01;
 --    idempotente por op_id; trilha em estoque_ajustes; renova o prazo)
 -- importar_estoque(p_itens jsonb)                          → 20270211 (a planilha, só a admin, com a trilha)
+--   (desde 20270512, TD090, confere a planilha inteira antes e grava na ordem do produto)
 -- ajustar_estoque_subproduto(p_subproduto_id uuid, p_modo text, p_quantidade numeric, p_op_id uuid) → 20270216
 --   (a ajustar_estoque com o saldo de subproduto: a mesma liberação, os mesmos limites e a trilha em
 --    estoque_ajustes com subproduto_id; a salvar_subproduto a chama quando a quantidade do cadastro muda)
@@ -2071,6 +2114,16 @@ CREATE TABLE public.vigia_conferencias (
 --   detalhe 'lotado')
 -- produto_acabou(bigint, uuid) / combo_acabou(uuid, uuid)   → 20270302 (só o servidor: a regra que cardapio_publico,
 --   montar_grupo_escolha_delivery e criar_pedido_delivery consultam)
+-- combo_indisponivel(p_combo_id uuid, p_tenant uuid)        → 20260907 ; 20270204 ; 20270307 ; 20270510
+--   (só o servidor, SECURITY DEFINER e fail-closed: o combo não pode ser vendido no site. Desde a 20270510, rodada 331,
+--    TD087, o combo de montar sem opção sai da venda: o combo sem nada fixo (sem principal, sem combo_produtos, sem
+--    combo_subprodutos) sem nenhuma escolha obrigatória (mínimo 1 ou mais) com opção à venda agora, pela
+--    montar_grupo_escolha_delivery; cardapio_publico o tira da vitrine, criar_pedido_delivery o recusa e
+--    delivery_em_falta o lista no agendado. O combo com algo fixo não mudou)
+-- delivery_baixas_da_venda(p_linhas jsonb)                  → 20270306 ; 20270510
+--   (pura, IMMUTABLE, fechada ao app; a registrar_venda_delivery a usa: quanto cada produto e cada subproduto que controla
+--    estoque sai na venda do delivery, um total por produto. Desde a 20270510, rodada 331, TD088, os outros produtos do
+--    combo baixam com ou sem principal; antes, só no item com produto ou principal)
 -- salvar_taxa_pagamento(p_estabelecimento uuid, p_metodo text, p_taxa numeric, p_dias int, p_vale_desde date, p_anteriores boolean) → 20270310
 --   (gerente ou administrador ativo pela taxa_pagamento_quem_muda, mensalidade em dia e o estabelecimento da tela igual ao
 --    do login; sem dia, vale de hoje em diante no fuso do estabelecimento; a mesma taxa de novo não vira linha, e a
@@ -2122,6 +2175,9 @@ CREATE TABLE public.vigia_conferencias (
 -- venda_e_fiado_so_de_cliente_ativo() (gatilho BEFORE INSERT OR UPDATE OF cliente_id, tenant_id em vendas e, mais status, valor e
 --   tipo, em lancamentos; recusa GMK03 o cliente excluído, e o lançamento dele reaberto ou aumentado, e P0002 o de outro
 --   estabelecimento, para todos; trava o cliente antes de ler) → 20270426
+-- comanda_do_delivery_so_pelo_servidor() (gatilho pending_delivery_so_pelo_servidor) / login_delivery_reservado() (gatilho
+--   users_login_delivery_reservado) → 20270513 (decidem por current_user, sem SECURITY DEFINER e sem EXECUTE para o app;
+--   o que cada um recusa está nas notas de pending e de users, acima)
 -- limpar_jarvas_eventos(p_dias, p_dias_documento, p_lote) (só service role; pg_cron limpar-jarvas-eventos todo dia às 7h30 UTC; 90 dias, 1 ano para quem viu o documento) → 20270220
 --   (agregação SQL de vendas 30d/top produtos para o assistente do Jarvas — TD009 etapa 2)
 -- jarvas_retrato_do_negocio(p_agora timestamptz, p_limite_produtos int, p_limite_estoque int) → 20270221 e 20270428
@@ -2220,6 +2276,9 @@ CREATE TABLE public.vigia_conferencias (
 -- notas_fiscais         → nf_all_gerente_admin
 -- notas_fiscais_itens   → nf_itens_all_gerente_admin
 -- estoque_entradas      → estoque_all_gerente_admin
+--                         (as três, desde a 20270512, ajuste da revisão: <tabela>_insert/_update/_delete_so_gestao_ativa,
+--                          RESTRICTIVE, com gestao_ativa_no_cadastro(); a gravação direta do gerente desligado
+--                          com o token valendo não passa; a leitura não mudou)
 -- itens_fiscal          → itens_fiscal_all_gerente_admin
 -- subprodutos           → subprodutos_select_auth ; subprodutos_write_gerente_admin
 -- combos                → combos_select_auth ; combos_write_gerente_admin
@@ -2243,9 +2302,11 @@ CREATE TABLE public.vigia_conferencias (
 -- jarvas_metodo_cardapio, jarvas_importacoes_cardapio → 20270218: *_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções
 -- estoque_subprodutos   → 20260748 (mesmo desenho de estoque)
 --                         (desde a 20270216 o gatilho estoque_subprodutos_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o subproduto da linha)
--- estoque_baixas_aplicadas → 20260830 (só as funções de baixa e de devolução escrevem; colunas saiu, venda_id e baixa_op_id em 20270412)
--- grupos_categoria      → 20260732 ; isolamento por tenant em 20260743
--- categoria_grupo       → 20260732 ; isolamento por tenant em 20260743
+-- estoque_baixas_aplicadas → 20260830 (só as funções de baixa e de devolução escrevem; colunas saiu, venda_id e baixa_op_id em 20270412; chave (tenant_id, op_id) em 20270512)
+-- grupos_categoria      → 20260732 ; isolamento por tenant em 20260743 ; grupos_categoria_{insert,update,delete}_so_gestao_ativa
+--                         (RESTRICTIVE, 20270511: criar, mudar e excluir só com gestao_ativa_no_cadastro() ou o super-admin)
+-- categoria_grupo       → 20260732 ; isolamento por tenant em 20260743 ; categoria_grupo_{insert,update,delete}_so_gestao_ativa
+--                         (RESTRICTIVE, 20270511, a mesma guarda; a leitura continua para todo cargo)
 -- role_permissions      → 20260828 (leitura auth do próprio tenant, escrita admin)
 --                         20270304: role_permissions_{insert,update,delete}_so_admin_ativo (RESTRICTIVE): a mesma trava de users, porque pode_ver_clientes, estoque_quem_ajusta, estoque_autorizador_pela_senha e jarvas_quem_cadastra_cardapio, entre outras, leem a matriz
 -- senha_admin_tentativas → sem policy: só a RPC verificar_senha_admin (SECURITY DEFINER) escreve

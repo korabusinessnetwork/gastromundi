@@ -53,6 +53,22 @@ describe("fraseDoSalvarDoProduto, a etapa do cadastro", () => {
       .toBe("Não deu para conferir se o cadastro foi gravado. Toque em Salvar de novo: se ele já foi gravado, o Salvar termina o mesmo produto. Se fechar, procure o nome no cardápio e em “Escolher e importar” antes de cadastrar de novo.");
   });
 
+  // Rodada 336 (TD093): o Salvar seguinte manda o mesmo cadastro com a mesma chave
+  // da tentativa. Se a releitura veio antes de o banco terminar de gravar o
+  // primeiro, o banco recusa a chave repetida: o produto já está gravado, e o Salvar
+  // seguinte o acha pela chave. Antes, a frase seria "Nada foi gravado".
+  it("produto novo com a chave da tentativa já gravada: diz que ele já está gravado e que o Salvar termina o mesmo produto", () => {
+    const JA_GRAVADO = {
+      code: "23505",
+      message: 'duplicate key value violates unique constraint "products_chave_do_cadastro_unica"',
+      details: "Key (tenant_id, chave_do_cadastro)=(a, b) already exists.",
+    };
+    const frase = "O cadastro deste produto já tinha sido gravado. Toque em Salvar de novo: o Salvar termina o mesmo produto, sem repetir.";
+    expect(fraseDoSalvarDoProduto(JA_GRAVADO, { etapa: "produto", novo: true })).toBe(frase);
+    expect(fraseDoSalvarDoProduto(JA_GRAVADO, { etapa: "produto", novo: true, integrado: true })).toBe(frase);
+    expect(frase).not.toMatch(/Nada foi gravado|duplicate|chave_do_cadastro/);
+  });
+
   it("edição sem internet: manda salvar de novo", () => {
     expect(fraseDoSalvarDoProduto(SEM_REDE, { etapa: "produto" }))
       .toBe("Sem internet, não deu para saber se a mudança foi gravada. Confira a internet e salve de novo.");

@@ -151,6 +151,33 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
     expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: expect.any(String) });
   });
 
+  // Rodada 331 (TD088): o combo sem principal (id nulo) baixava só as
+  // escolhas. Os outros produtos fixos e os subprodutos dele ficavam de fora.
+  it("combo sem principal baixa os outros produtos fixos, as escolhas e os subprodutos, uma vez cada", async () => {
+    const baixarEstoqueSubproduto = vi.fn(() => Promise.resolve({ error: null }));
+    const { appMock, finalizarPagamento } = setup({ baixarEstoqueSubproduto });
+    const comandaComMonteSeu = {
+      ...selectedComanda,
+      items: [{
+        id: null, name: "Monte seu lanche", price: 30, qty: 2,
+        combo: {
+          comboId: "c1",
+          produtos: [{ id: 2, nome: "Refrigerante", quantidade: 1 }],
+          subprodutos: [{ id: "s1", nome: "Molho", quantidade: 1, controla_estoque: true }],
+          escolhas: [{ produtoId: 1, nome: "Hambúrguer", qtd: 1 }],
+        },
+      }],
+    };
+
+    await finalizarPagamento(comandaComMonteSeu, [], { ...payload, total: 60, pagamentos: [{ metodo: "pix", valor: 60 }] });
+
+    expect(appMock.baixarEstoque).toHaveBeenCalledTimes(2);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 2, { vendaId: expect.any(String) });
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("2", 2, { vendaId: expect.any(String) });
+    expect(baixarEstoqueSubproduto).toHaveBeenCalledTimes(1);
+    expect(baixarEstoqueSubproduto).toHaveBeenCalledWith("s1", 2, "Molho");
+  });
+
   it("produto zerado AINDA passa pela baixa (a RPC clampa em zero e o Jarvas sinaliza a venda sem estoque)", async () => {
     const { appMock, finalizarPagamento } = setup({ estoque: { 1: 0 } });
 

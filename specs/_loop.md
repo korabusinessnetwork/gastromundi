@@ -1,3 +1,43 @@
+## Merge da integração das rodadas 330 a 336 e quatro migrations aplicadas em produção, 2026-12-29
+- A main de 28/12 (cópia de segurança diária do banco) entrou por merge (d46f8369), com conflito só nos registros: o
+  bloco das notas desta integração passou a ser de 29/12. Verificação com ela junta: lint sem erro, 867 arquivos e
+  14479 testes, build limpo; os cenários de banco não rodaram de novo porque o merge não trouxe migration. CI verde.
+  PR #351 mesclado com a autorização do dono, deploy 8918393139.
+- Só lendo, antes: vigia em 0; `combo_indisponivel`, `delivery_baixas_da_venda` e `operator_logs_autor_do_login`
+  iguais à última definição do repositório; a consulta do spec 331, seção 8, sem linha (nenhum combo de montar sai do
+  site); as duas contagens do spec 335, seção 7, sem linha; nenhuma transação longa aberta.
+- Aplicadas: a 20270511 antes do merge (00:38 UTC); a 20270513 logo depois (00:48) e, em seguida, a `manage-user`
+  (versão 20), a `provisionar-estabelecimento` (17) e a `cadastro-self-service` (16), as três sem a verificação de
+  login do gateway, como antes; a 20270510 e a 20270514 (00:49).
+- Depois: os corpos das quatro funções iguais aos dos arquivos, as duas novas sem execução para visitante nem usuário
+  logado, os dois gatilhos ligados, as seis regras RESTRICTIVE, a coluna `products.chave_do_cadastro` com a chave
+  única por loja, vigia em 0 sem divergência aberta e os quatro aceites registrados. O cardápio online abre nas duas
+  lojas, e as três funções respondem.
+- Fica com o dono: a 20270512 e a `importar-dados` fora do horário de movimento, depois o `npm run tipos:banco`.
+
+## Integração das rodadas 330 a 336: os erros abertos do QA, 2026-12-27
+- Pedido do dono: "Pode aplicar as alterações e corrigir os erros encontrado". Os tipos do banco foram gerados de
+  novo a partir de produção (5abcfa7b). Os erros abertos do QA (TD085 a TD096, a parte aberta da TD037 e o botão
+  Finalizar comanda do balcão) viraram sete frentes em paralelo, cada uma com construção, revisão adversarial, ajustes
+  e revisão de segurança. Decisões do dono de 26/12: o botão do balcão sem o total; o login delivery travado no banco e
+  reservado; a chave das baixas de estoque por loja; a entrada de estoque só para gerente e admin (o zerar segue
+  aberto). Decisão desta sessão: o aviso só dos agendados sai (TD094).
+- Rodadas, na ordem do merge: 333 (20270512, chave por loja e importações na ordem do produto), 332 (20270511, regras
+  RESTRICTIVE do tipo da categoria e autor conferido no histórico), 334 (o Sair espera o lançamento), 331 (20270510,
+  combo de montar sem opção e os outros produtos do combo), 336 (20270514, chave do cadastro), 335 (20270513, a comanda
+  do delivery só pelo servidor e o login delivery reservado) e 330 (campo de dinheiro único). A main de 26/12 (rodadas
+  313 e 314, migration 20270426) entrou por merge.
+- Revisão do conjunto (quatro focos com verificador): nada crítico nem importante. Dois ajustes da integração em
+  paralelo, código (onze pontos, 3887dac3) e documentos (treze pontos, 68a56a0f), cada um aprovado por revisão
+  independente; os menores das duas revisões foram corrigidos pelo integrador (afee3d30, ed6d1546). Uma revisão
+  adversarial final do que o integrador escreveu (três focos com verificador) achou três frases das notas de
+  atualização que prometiam mais do que o código faz e 18 menores confirmados (4 refutados); todos corrigidos no
+  commit de registros.
+- Verificação final: ver o commit de registros e o PR.
+- Migrations 20270510 a 20270514 não aplicadas: a ordem combinada (20270511 antes do merge; 20270513 e o manage-user,
+  depois 20270510 e 20270514 logo após o deploy; 20270512 fora do horário de movimento) e as voltas estão em cada
+  spec. Resíduos nos TDs atualizados e nos novos TD104 a TD111.
+
 ## Merge da rodada 313 e migration 20270426 aplicada em produção, 2026-12-26
 - Verificação da integração com a main junta (03016e2e): lint sem erro, 843 arquivos e 13983 testes, build limpo,
   cenários 3952 conferências e 0 falhas. PR #350 com CI verde, mesclado com a autorização do dono (548bd874), deploy

@@ -1,12 +1,9 @@
-import { useCallback } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { matchPath, useLocation, useNavigate } from "react-router-dom";
-import MODULOS from "@/constants/modulos";
 import { useSessao } from "@/context/AppContext";
 import { acessoAoDelivery } from "@/features/delivery/regras/acessoAoDelivery";
 import { CentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { useMontarCentralPedidosDelivery } from "@/features/delivery/hooks/useMontarCentralPedidosDelivery";
-import { podeComecarAgendado } from "@/features/delivery/regras/agendamento";
-import AvisoDeAgendados from "./AvisoDeAgendados";
 import AvisoPedidosDelivery from "./AvisoPedidosDelivery";
 import FaixaDosAgendados from "./FaixaDosAgendados";
 
@@ -42,17 +39,15 @@ function ehDaTelaDoDelivery(caminho) {
  *
  * O pedido agendado (rodada 300 da main, specs/agendar-pedido-com-a-loja-fechada.md)
  * só vira comanda quando alguém toca em Começar o preparo, e a hora de começar
- * chega pela central, com o mesmo som do pedido novo. A main nasceu com a regra
- * antiga, em que o Caixa padrão não abria o Delivery, e deu a ele só o aviso da
- * hora (AvisoDeAgendados). Com a regra da rodada 291, quem começa o agendado
- * (CARGOS_QUE_COMECAM) já lê os pedidos e ouve a central inteira; o aviso só dos
- * agendados fica para um cargo que comece e não leia, o que hoje não existe. Ele
- * vem antes da tela porque, encolhido, é uma faixa que a empurra para baixo em vez
- * de cobrir o cabeçalho dela.
+ * chega pela central, com o mesmo som do pedido novo. Quem começa o agendado
+ * (CARGOS_QUE_COMECAM) é quem lê os pedidos pela regra da rodada 291, e por isso o
+ * aviso só dos agendados, que a main deu ao Caixa da regra antiga, saiu na rodada
+ * 335 (TD094): nenhum cargo chegava a ele.
  *
- * Quem ouve o agendado pela central também não o perde no X (reteste 3 da rodada
- * 298): o aviso encolhe para a mesma faixa (FaixaDosAgendados), que vem antes da
- * tela pelo mesmo motivo e fica até o pedido começar ou ser cancelado. Na tela do
+ * Quem ouve o agendado pela central não o perde no X (reteste 3 da rodada 298): o
+ * aviso encolhe para uma faixa (FaixaDosAgendados), que vem antes da tela porque
+ * a empurra para baixo em vez de cobrir o cabeçalho dela, e fica até o pedido
+ * começar ou ser cancelado. Na tela do
  * Delivery ela sai, porque o pedido está ali, e sai pela rota, em qualquer aba: a
  * aba Pedidos só existe com ela escolhida, e a faixa por aba fazia a casca descer e
  * subir a cada troca entre Pedidos e Cardápio (ajuste da revisão do aviso do agendado).
@@ -60,14 +55,29 @@ function ehDaTelaDoDelivery(caminho) {
  * A árvore de baixo nunca é remontada quando o acesso muda (a carga do
  * estabelecimento chega depois do primeiro desenho), porque o provedor está
  * sempre lá, e ela, no mesmo lugar; só o valor dele muda.
+ *
+ * O "Ver pedido" do aviso troca de tela, e passa pela mesma guarda do menu
+ * (integração das rodadas 330 a 336, resíduo da rodada 334): com item no
+ * carrinho da Frente de Caixa, a pergunta do Voltar; com um lançamento correndo,
+ * o pedido de esperar. O provedor fica por fora do layout do computador (na rota
+ * /app ele o envolve), então o layout registra aqui o `antesDeTrocarDeTela` dele
+ * (`registrarAntesDeTrocarDeTela`), e o aviso o consulta antes de navegar. Sem
+ * guarda registrada (o Palm, ou o layout ainda não montado), navega direto.
  */
 export default function ProvedorPedidosDelivery({ children }) {
-  const { currentUser, moduloHabilitado, tenant } = useSessao();
+  const { currentUser, moduloHabilitado } = useSessao();
   const navigate = useNavigate();
   const location = useLocation();
   const ativo = acessoAoDelivery(currentUser, moduloHabilitado).verPedidos;
-  const temDelivery = Boolean(moduloHabilitado?.(MODULOS.DELIVERY));
-  const soOsAgendados = temDelivery && !ativo && podeComecarAgendado(currentUser);
+
+  // A guarda da troca de tela do layout do computador: devolve true quando ficou
+  // com a troca (perguntou ou pediu para esperar), e então chama `ir` ela mesma
+  // se a pessoa escolher sair.
+  const antesDeTrocarDeTela = useRef(null);
+  const registrarAntesDeTrocarDeTela = useCallback((guarda) => {
+    antesDeTrocarDeTela.current = guarda;
+    return () => { if (antesDeTrocarDeTela.current === guarda) antesDeTrocarDeTela.current = null; };
+  }, []);
 
   const caminho = location.pathname;
   const aoAbrirPedido = useCallback(() => {
@@ -76,14 +86,20 @@ export default function ProvedorPedidosDelivery({ children }) {
     // para /app tirava a pessoa do Palm e a deixava no layout do computador,
     // sem caminho de volta.
     if (ehDoPalm(caminho)) return;
-    if (caminho !== ROTA_DELIVERY) navigate(ROTA_DELIVERY);
+    if (caminho === ROTA_DELIVERY) return;
+    const ir = () => navigate(ROTA_DELIVERY);
+    if (antesDeTrocarDeTela.current?.(ir)) return;
+    ir();
   }, [caminho, navigate]);
 
   const central = useMontarCentralPedidosDelivery({ ativo, aoAbrirPedido, naTelaDoDelivery: ehDaTelaDoDelivery(caminho) });
+  const valor = useMemo(
+    () => (ativo ? { ...central, registrarAntesDeTrocarDeTela } : null),
+    [ativo, central, registrarAntesDeTrocarDeTela],
+  );
 
   return (
-    <CentralPedidosDelivery.Provider value={ativo ? central : null}>
-      {soOsAgendados && <AvisoDeAgendados key={currentUser.id} operador={currentUser} loja={tenant} />}
+    <CentralPedidosDelivery.Provider value={valor}>
       {ativo && <FaixaDosAgendados quantos={central.agendadosNaFaixa} onAbrir={central.reabrirAgendados} />}
       {children}
       {ativo && <AvisoPedidosDelivery central={central} />}

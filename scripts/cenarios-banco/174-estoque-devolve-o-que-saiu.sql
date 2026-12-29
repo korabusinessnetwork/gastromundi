@@ -35,11 +35,13 @@
 --  14. a consulta dos cancelamentos de antes, como está no spec, acha o caso
 --      do defeito, lista também o que a marca não pega e separa a nota;
 --  15. uma loja não mexe no estoque nem no histórico de outra pela chave
---      comum da tabela, e a caixa sem senha não faz o cancelamento dizer que
---      já devolveu (ajuste 2 da revisão, achados S-1 e B-01 da segurança).
---  16. o cancelamento e a nota fiscal ao mesmo tempo: a devolução que cai por
---      impasse tenta de novo, a nota entra inteira, e a baixa atrasada não
---      desconta (revisão da integração).
+--      da tabela, e a caixa sem senha não faz o cancelamento dizer que já
+--      devolveu (ajuste 2 da revisão, achados S-1 e B-01 da segurança; a
+--      chave é de cada estabelecimento desde a 20270512);
+--  16. o cancelamento e a nota fiscal ao mesmo tempo: a nota entra inteira, a
+--      devolução devolve, e a baixa atrasada não desconta (revisão da
+--      integração; a nota na ordem do produto desde a 20270512, e a nova
+--      tentativa da devolução provada no cenário 202, bloco 11).
 -- A 20270412 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -239,7 +241,11 @@ UPDATE public.estoque SET quantidade = 0.5 WHERE produto_id = 17401;
 SELECT teste.venda174(:V3, :A, '[{"product_id": 17401, "nome": "Pastel 174", "qtd": 2}]');
 SELECT teste.como174('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.baixa174(17401, 2, :V3) = '0', '3. a venda de 2 com saldo 0,5 deixa o saldo em zero');
+-- A mercadoria entra pelo gerente: a entrada sem senha é só da gestão desde a
+-- 20270512 (TD037).
+SELECT teste.como174('gerente', :A, 'c1740000-0000-0000-0000-00000000000b');
 SELECT public.entrada_estoque(17401, 10, NULL);
+SELECT teste.como174('caixa', :A, :CARLA);
 CREATE TEMP TABLE r174_3 AS SELECT teste.cancela174(:V3, 'erro de lançamento', 'senha-do-gil-174') AS r;
 RESET ROLE;
 SELECT teste.conferir((teste.baixa_registrada174(teste.chave174(:V3, 17401)) ->> 'saiu')::numeric = 0.5,
@@ -588,8 +594,9 @@ ROLLBACK;
 
 -- 15. A chave é de cada estabelecimento (ajuste 2 da revisão; achados S-1 e
 -- B-01 da revisão de segurança). A chave de estoque_baixas_aplicadas (op_id)
--- é uma só para todos os estabelecimentos (20260830), e a baixar_estoque e a
--- entrada_estoque, que a caixa chama sem senha, gravam a chave que receberem.
+-- era uma só para todos os estabelecimentos (20260830) até a 20270512, que a
+-- fez (tenant_id, op_id) (TD085, cenário 202), e a baixar_estoque e a
+-- entrada_estoque gravam a chave que receberem.
 -- Antes do ajuste 2, a devolução gravava a chave md5('devolucao:<chave da
 -- baixa>'), que qualquer um refazia sabendo o id da venda e o do produto: a
 -- linha plantada antes fazia o cancelamento responder 'já tinha voltado',
@@ -612,11 +619,14 @@ SELECT teste.conferir(teste.saldo174(17402) = 1, '15. as três vendas de Coca da
 -- o Pastel da própria loja B.
 SELECT teste.como174('caixa', :B, :BIA); SET LOCAL ROLE authenticated;
 SELECT public.baixar_estoque(17491, 1, md5('devolucao:' || teste.chave174(:V2, 17402))::uuid);
--- A caixa da loja A, sem senha, planta a de V3 pela baixa (com o Molho) e a de
--- V4 pela entrada.
+-- A caixa da loja A, sem senha, planta a de V3 pela baixa (com o Molho), e o
+-- gerente a de V4 pela entrada (a entrada sem senha é só da gestão desde a
+-- 20270512, TD037).
 SELECT teste.como174('caixa', :A, :CARLA);
 SELECT public.baixar_estoque(17404, 1, md5('devolucao:' || teste.chave174(:V3, 17402))::uuid);
+SELECT teste.como174('gerente', :A, 'c1740000-0000-0000-0000-00000000000b');
 SELECT public.entrada_estoque(17404, 1, md5('devolucao:' || teste.chave174(:V4, 17402))::uuid);
+SELECT teste.como174('caixa', :A, :CARLA);
 CREATE TEMP TABLE r174_15 AS
   SELECT v.id, teste.cancela174(v.id, 'cliente desistiu', 'senha-do-gil-174') AS r
     FROM (VALUES (:V2), (:V3), (:V4)) v(id);
@@ -624,7 +634,7 @@ RESET ROLE;
 SELECT teste.conferir((SELECT bool_and(r ->> 'cancelada' = 'true'
                                        AND teste.tamanho174(r, 'ja_devolvido') = 0
                                        AND teste.tamanho174(r, 'a_conferir') = 0) FROM r174_15),
-  '15. a chave plantada antes, pela loja B ou pela caixa de A, não faz o cancelamento dizer que já tinha voltado');
+  '15. a chave plantada antes, pela loja B, pela caixa ou pelo gerente de A, não faz o cancelamento dizer que já tinha voltado');
 SELECT teste.conferir((SELECT (teste.item174(r, 'devolvido', 17402) ->> 'quantidade')::numeric = 2 FROM r174_15 WHERE id = :V2)
                       AND (SELECT bool_and((teste.item174(r, 'devolvido', 17402) ->> 'quantidade')::numeric = 1) FROM r174_15 WHERE id <> :V2)
                       AND teste.saldo174(17402) = 5,
@@ -634,31 +644,33 @@ SELECT teste.conferir(teste.devolucoes174(:V2) = 1 AND teste.devolucoes174(:V3) 
                                        WHERE tipo = 'devolucao' AND tenant_id IS DISTINCT FROM :A),
   '15. cada devolução fica gravada uma vez, na loja A');
 SELECT teste.conferir(teste.saldo174(17491) = 6 AND teste.saldo174(17404) = 5,
-  '15. o que cada caixa plantou mexeu só na própria loja: o Pastel de B foi de 7 para 6, o Molho de A foi e voltou');
+  '15. o que cada um plantou mexeu só na própria loja: o Pastel de B foi de 7 para 6, o Molho de A foi e voltou');
 -- A chave da baixa: a loja B ocupa antes a chave da baixa de V9 (A), com o
--- produto dela. A baixa de A que chega com essa chave é recusada e avisa, em
--- vez de passar calada sem descontar.
+-- produto dela. Até a 20270512 a baixa de A que chegava com essa chave era
+-- recusada e avisava (a chave era uma só para todas as lojas). Desde ela
+-- (TD085) a chave é de cada estabelecimento: a baixa de A desconta em A, e a
+-- recusa deixou de existir porque o caso ficou impossível.
 SELECT teste.como174('caixa', :B, :BIA); SET LOCAL ROLE authenticated;
 SELECT public.baixar_estoque(17491, 1, teste.chave174(:V9, 17402));
 SELECT teste.como174('caixa', :A, :CARLA);
-SELECT teste.conferir(teste.baixa174(17402, 1, :V9) LIKE '23505 %outro estabelecimento%',
-  '15. a baixa de A com a chave que a loja B ocupou é recusada, e não passa como já aplicada');
--- E a loja B não aproveita a chave de uma baixa de A (a de V2).
+SELECT teste.conferir(teste.baixa174(17402, 1, :V9) = '4',
+  '15. a baixa de A com a chave que a loja B usou antes desconta em A (20270512: a chave é de cada estabelecimento)');
+-- E a loja B, com a chave de uma baixa de A (a de V2), baixa só o que é dela.
 SELECT teste.como174('caixa', :B, :BIA);
-SELECT teste.conferir(teste.recusa174(format('SELECT public.baixar_estoque(17491, 1, %L::uuid)', teste.chave174(:V2, 17402))) LIKE '23505 %outro estabelecimento%',
-  '15. a baixa da loja B com a chave de uma baixa de A é recusada');
+SELECT teste.conferir(teste.recusa174(format('SELECT public.baixar_estoque(17491, 1, %L::uuid)', teste.chave174(:V2, 17402))) IS NULL,
+  '15. a baixa da loja B com a chave de uma baixa de A baixa o Pastel de B');
 -- O mesmo na baixa do subproduto.
 SELECT public.baixar_estoque(17491, 1, 'b1740000-0000-0000-0000-000000000015');
 SELECT teste.como174('caixa', :A, :CARLA);
-SELECT teste.conferir(teste.recusa174(format('SELECT public.baixar_estoque_subproduto(%L, 1, %L)', :SUB, 'b1740000-0000-0000-0000-000000000015')) LIKE '23505 %outro estabelecimento%',
-  '15. a baixa do subproduto de A com a chave que a loja B ocupou também é recusada');
+SELECT teste.conferir(teste.recusa174(format('SELECT public.baixar_estoque_subproduto(%L, 1, %L)', :SUB, 'b1740000-0000-0000-0000-000000000015')) IS NULL,
+  '15. a baixa do subproduto de A com a chave que a loja B usou também desconta em A');
 CREATE TEMP TABLE r174_15b AS SELECT teste.cancela174(:V9, 'cliente desistiu', 'senha-do-gil-174') AS r;
 RESET ROLE;
-SELECT teste.conferir((SELECT r ->> 'cancelada' = 'true' AND teste.item174(r, 'sem_baixa', 17402) IS NOT NULL
-                              AND teste.tamanho174(r, 'devolvido') = 0 AND teste.tamanho174(r, 'ja_devolvido') = 0 FROM r174_15b),
-  '15. o cancelamento de V9 não conta a linha da loja B como baixa de A: a Coca vai para conferir');
-SELECT teste.conferir(teste.saldo174(17402) = 5 AND teste.saldo174(17491) = 4 AND teste.saldo_sub174(:SUB) = 1,
-  '15. nada mudou na Coca nem no Guardanapo de A; o Pastel de B só perdeu as unidades que a própria loja B baixou');
+SELECT teste.conferir((SELECT r ->> 'cancelada' = 'true' AND (teste.item174(r, 'devolvido', 17402) ->> 'quantidade')::numeric = 1
+                              AND teste.tamanho174(r, 'sem_baixa') = 0 AND teste.tamanho174(r, 'ja_devolvido') = 0 FROM r174_15b),
+  '15. o cancelamento de V9 acha a baixa de A, e só ela: a Coca volta');
+SELECT teste.conferir(teste.saldo174(17402) = 5 AND teste.saldo174(17491) = 3 AND teste.saldo_sub174(:SUB) = 0,
+  '15. a Coca de A volta a 5, o Guardanapo de A desceu a baixa dele, e o Pastel de B só perdeu as unidades que a própria loja B baixou');
 ROLLBACK;
 
 -- 15. (continuação) Só conta como já devolvida a devolução deste
@@ -684,16 +696,19 @@ SELECT teste.conferir((SELECT r ->> 'cancelada' = 'true' AND teste.tamanho174(r,
 ROLLBACK;
 
 -- 16. O cancelamento e a nota fiscal ao mesmo tempo (revisão da integração).
--- A devolução trava as linhas do estoque na ordem do produto, e a nota na
--- ordem dos itens dela. A nota [Molho, Pastel, Coca] trava o Molho e espera o
--- Pastel, que outra sessão segura por 1,2 s; o cancelamento da venda de Coca,
--- Batata e Molho trava a Coca e espera o Molho. Solto o Pastel, a nota pede a
--- Coca, e o relógio de impasse do cancelamento, que espera há mais tempo,
--- dispara primeiro: o banco derruba a devolução. Antes, a venda ficava
--- cancelada sem devolver nada, e as marcas da baixa que ainda não tinha
--- chegado (a Batata, na fila sem internet) se perdiam junto: a baixa
--- atrasada descontava de uma venda cancelada. Os dados precisam estar
--- gravados para as outras conexões verem, e saem no fim do bloco.
+-- A devolução trava as linhas do estoque na ordem do produto. Até a 20270512
+-- a nota travava na ordem dos itens dela: a nota [Molho, Pastel, Coca]
+-- travava o Molho e esperava o Pastel, que outra sessão segura por 1,2 s; o
+-- cancelamento da venda de Coca, Batata e Molho travava a Coca e esperava o
+-- Molho, e o banco derrubava a devolução por impasse (que tentava de novo).
+-- Desde a 20270512 (TD090) a nota trava na ordem do produto: espera o Pastel
+-- sem segurar nada, e as duas entram sem impasse (a nova tentativa da
+-- devolução é provada no cenário 202, bloco 11). Antes da revisão da
+-- integração, a venda ficava cancelada sem devolver nada, e as marcas da
+-- baixa que ainda não tinha chegado (a Batata, na fila sem internet) se
+-- perdiam junto: a baixa atrasada descontava de uma venda cancelada. Os
+-- dados precisam estar gravados para as outras conexões verem, e saem no fim
+-- do bloco.
 CREATE OR REPLACE FUNCTION teste.contagens174() RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE
   v_tabela text;
@@ -757,7 +772,7 @@ SELECT teste.conferir(:'trava174' = 'OK' AND :'caixa174' = 'OK' AND (SELECT r ->
 SELECT teste.conferir((SELECT r -> 'estoque' -> 'falhou' IS NULL
                               AND (teste.item174(r, 'devolvido', 17402) ->> 'quantidade')::numeric = 1
                               AND (teste.item174(r, 'devolvido', 17404) ->> 'quantidade')::numeric = 1 FROM teste.r174_16),
-  '16. a devolução que cai no impasse com a nota tenta de novo e devolve a Coca e o Molho');
+  '16. a devolução com a nota entrando ao mesmo tempo devolve a Coca e o Molho');
 SELECT teste.conferir(:'nota174' = 'OK' AND teste.saldo174(17401) = 5 AND teste.saldo174(17402) = 10 AND teste.saldo174(17404) = 10,
   '16. e a nota entra inteira: Pastel 0 + 5, Coca e Molho 5 - 1 da venda + 5 da nota + 1 de volta');
 BEGIN;

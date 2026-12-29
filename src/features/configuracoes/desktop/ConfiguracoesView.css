@@ -1864,6 +1864,16 @@
   padding: var(--geral-pad);
   color: var(--gm-muted);
 }
+.categorias-grupo-tab__erro {
+  padding: 10px 14px;
+  border: 1px solid var(--gm-red);
+  border-radius: 10px;
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
 .categorias-grupo-tab__lista {
   display: flex;
   flex-direction: column;
