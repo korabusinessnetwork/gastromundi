@@ -9,7 +9,7 @@ import {
 } from "@/features/sessao/regras/loginDoFuncionario";
 import { recusadaPorPermissao } from "@/features/sessao/regras/recusaDePermissao";
 import { mudancaDoProprioCargo } from "@/features/configuracoes/regras/proprioCargo";
-import { getPermissions, PERMISSION_KEYS, PERMISSION_LABELS, PERMISSION_DESCRICOES, mesclarPermissoes, calcularOverride, permissaoFixaDoCargo, ajusteSemPermissaoFixa } from "@/constants/roles";
+import { getPermissions, PERMISSION_KEYS, PERMISSION_LABELS, PERMISSION_DESCRICOES, mesclarPermissoes, calcularOverride, permissaoFixaDoCargo, permissaoServeAoCargo, ajusteQueVale } from "@/constants/roles";
 import { LuEye, LuEyeOff, LuCrown, LuBriefcase, LuMonitor, LuUtensils } from "react-icons/lu";
 import PermCheck from "./PermCheck";
 import RoleBadge from "./RoleBadge";
@@ -25,6 +25,9 @@ import "./UsuariosTab.css";
 // não muda.
 const CONFIGURACOES_FIXA = "O administrador sempre acessa Configurações, porque é por lá que ele cuida da equipe.";
 const LOGIN_FIXO = "O login não muda depois de criado. Para outro login, crie outro usuário.";
+// Rodada 318 (TD081): a célula sem quadrinho na tabela "Permissões por cargo". A
+// permissão só serve a estes dois cargos (permissaoServeAoCargo, em roles.js).
+const SO_DA_GERENCIA = "Só gerente e administrador têm este acesso.";
 // Ajuste da revisão da rodada 297: a matriz por cargo que não foi lida não se
 // edita. Marcar uma célula grava o cargo inteiro, e a partir do padrão de fábrica
 // isso apagaria o que o estabelecimento configurou nas outras células.
@@ -112,9 +115,10 @@ export default function UsuariosTab({ sz }) {
 
     // Base = permissões do cargo; o funcionário grava só o OVERRIDE (diferença
     // do cargo) ou null quando segue o cargo. O app mescla cargo ⊕ override.
-    // Sem a permissão fixa do cargo (rodada 297): o administrador que tinha
-    // Configurações desligada gravada volta a seguir o cargo ao ser salvo.
-    const permissions = ajusteSemPermissaoFixa(form.role, form.permissions);
+    // Só com o que vale no cargo: o administrador que tinha Configurações
+    // desligada (rodada 297) e o caixa que tinha Cadastro de produtos ligado
+    // (rodada 318) voltam a seguir o cargo nessa permissão ao ser salvos.
+    const permissions = ajusteQueVale(form.role, form.permissions);
 
     setSalvando(true);
     try {
@@ -223,16 +227,20 @@ export default function UsuariosTab({ sz }) {
 
   // Base do cargo escolhido no form + acesso efetivo do funcionário (cargo ⊕
   // override). Usados no editor de override dentro do modal. O ajuste mostrado
-  // é o que será gravado: sem a permissão fixa do cargo (rodada 297).
+  // é o que será gravado: só com o que vale no cargo (rodadas 297 e 318).
   const baseCargoForm = mapaDoCargo(form.role);
-  const ajusteForm    = ajusteSemPermissaoFixa(form.role, form.permissions);
+  const ajusteForm    = ajusteQueVale(form.role, form.permissions);
   const efetivoForm   = mesclarPermissoes(baseCargoForm, ajusteForm, form.role);
   const temAcessoFixo = PERMISSION_KEYS.some((key) => permissaoFixaDoCargo(form.role, key));
+  // A permissão que não serve ao cargo não aparece no quadro (rodada 318), e a
+  // exceção guardada só nela não faz o quadro dizer que a pessoa difere do cargo.
+  const permissoesDoForm = PERMISSION_KEYS.filter((key) => permissaoServeAoCargo(form.role, key));
+  const personalizado = Object.keys(ajusteForm ?? {}).some((key) => permissaoServeAoCargo(form.role, key));
 
   // Liga/desliga uma permissão de um CARGO (persiste na matriz do tenant).
   // Admin fica travado (acesso total); só o admin de verdade edita.
   const toggleCargoPerm = async (role, key) => {
-    if (!isAdminReal || role === "admin" || !matrizLida) return;
+    if (!isAdminReal || role === "admin" || !matrizLida || !permissaoServeAoCargo(role, key)) return;
     const atual = mapaDoCargo(role);
     const desejado = { ...atual, [key]: !atual[key] };
     const marca = `${role}:${key}`;
@@ -248,7 +256,7 @@ export default function UsuariosTab({ sz }) {
   // Sem a matriz lida, a base é o padrão de fábrica, e a diferença para ele
   // descartaria a exceção que coincide com o padrão: o quadro fica travado.
   const toggleOverridePerm = (key) => {
-    if (!isAdminReal || !matrizLida || permissaoFixaDoCargo(form.role, key)) return;
+    if (!isAdminReal || !matrizLida || permissaoFixaDoCargo(form.role, key) || !permissaoServeAoCargo(form.role, key)) return;
     const desejado = { ...efetivoForm, [key]: !efetivoForm[key] };
     setF("permissions", calcularOverride(desejado, baseCargoForm));
   };
@@ -328,6 +336,13 @@ export default function UsuariosTab({ sz }) {
                     <div className="perm-matriz__perm-desc">{PERMISSION_DESCRICOES[key]}</div>
                   </td>
                   {CARGOS_MATRIZ.map(r => {
+                    if (!permissaoServeAoCargo(r.id, key)) {
+                      return (
+                        <td key={r.id} className="perm-matriz__cell">
+                          <span className="usuarios-tab__nao-serve" role="img" aria-label={SO_DA_GERENCIA} title={SO_DA_GERENCIA}>{"—"}</span>
+                        </td>
+                      );
+                    }
                     const efetivo = mapaDoCargo(r.id);
                     const on = !!efetivo[key];
                     const travado = r.id === "admin"; // admin sempre acesso total
@@ -522,12 +537,12 @@ export default function UsuariosTab({ sz }) {
                 <div>
                   <div className="perm-override__titulo">Acesso deste funcionário</div>
                   <div className="perm-override__sub">
-                    {ajusteForm
+                    {personalizado
                       ? "Personalizado, difere do cargo em algumas permissões."
                       : `Segue o cargo ${ROLE_MAP[form.role]?.label ?? form.role}. Ajuste abaixo só se precisar de exceções.`}
                   </div>
                 </div>
-                {ajusteForm && isAdminReal && (
+                {personalizado && isAdminReal && (
                   <button
                     type="button"
                     className="perm-override__reset"
@@ -545,7 +560,7 @@ export default function UsuariosTab({ sz }) {
                 </p>
               )}
               <div className="perm-override__grid">
-                {PERMISSION_KEYS.map(key => {
+                {permissoesDoForm.map(key => {
                   const on = !!efetivoForm[key];
                   const custom = !!ajusteForm && Object.prototype.hasOwnProperty.call(ajusteForm, key);
                   const fixa = permissaoFixaDoCargo(form.role, key);

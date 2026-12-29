@@ -117,7 +117,7 @@ export const PERMISSION_DESCRICOES = {
   pdv:           "Abrir comandas, lançar pedidos e processar pagamentos.",
   palm:          "Abrir mesas e lançar pedidos pelo celular.",
   transferir:    "Mover itens/comandas entre mesas.",
-  produtos:      "Criar e editar produtos do cardápio.",
+  produtos:      "Criar e editar produtos do cardápio. Vale para gerente e administrador.",
   estoque:       "Consultar e ajustar quantidades em estoque.",
   cozinha:       "Ver e mover pedidos no painel da cozinha.",
   clientes:      "Cadastro e histórico de clientes.",
@@ -144,18 +144,45 @@ export const permissaoFixaDoCargo = (role, key) =>
   && PERMISSOES_FIXAS_DO_CARGO[role].includes(key);
 
 /**
- * O ajuste por pessoa sem as chaves fixas do cargo. Null quando não sobra
- * nada: a pessoa volta a seguir o cargo. É o que a tela de Usuários mostra e
- * grava, para o cadastro do administrador com Configurações desligada (gravada
- * antes da rodada 297) voltar a seguir o cargo ao ser salvo.
+ * A permissão que só alguns cargos podem ter, porque o banco nunca aceita a dos
+ * outros (rodada 318, TD081, decisão do dono de 2026-12-29). Preço e cardápio são
+ * do gerente e do administrador: `products_write_gerente_admin` (20240108) e as
+ * travas da 20270331. A tela oferecia o Cadastro de produtos ao caixa e ao garçom,
+ * ele abria, e nada gravava. A que não está aqui serve a todos os cargos.
+ * `cadastroDeProdutosSoDaGestaoGuard.test.js` confere esta lista com o banco.
+ */
+const CARGOS_QUE_PODEM_TER = Object.freeze({
+  produtos: Object.freeze(["gerente", "admin"]),
+});
+
+/**
+ * A permissão `key` serve ao cargo `role`? A que não serve não é oferecida na tela
+ * de permissões e nunca vale, mesmo ligada no banco. Sem o cargo, ou com um cargo
+ * que o sistema não conhece, a que tem dono não serve.
+ */
+export const permissaoServeAoCargo = (role, key) =>
+  !Object.prototype.hasOwnProperty.call(CARGOS_QUE_PODEM_TER, key)
+  || CARGOS_QUE_PODEM_TER[key].includes(role);
+
+/**
+ * O ajuste por pessoa só com o que vale no cargo. Null quando não sobra nada: a
+ * pessoa volta a seguir o cargo. É o que a tela de Usuários mostra e grava. Saem:
+ *
+ * - a chave fixa do cargo: o cadastro do administrador com Configurações desligada
+ *   (gravada antes da rodada 297) volta a seguir o cargo ao ser salvo;
+ * - a permissão ligada que não serve ao cargo (rodada 318): o caixa que tinha o
+ *   Cadastro de produtos. A desligada fica guardada, como as outras: não muda nada
+ *   no caixa, e o gerente que não tinha a permissão, virou caixa e voltou a gerente
+ *   não a ganha no caminho.
  *
  * @param {string} role
  * @param {Record<string, boolean>|null|undefined} override
  * @returns {Record<string, boolean>|null}
  */
-export const ajusteSemPermissaoFixa = (role, override) => {
+export const ajusteQueVale = (role, override) => {
   if (!override) return null;
-  const limpo = Object.fromEntries(Object.entries(override).filter(([k]) => !permissaoFixaDoCargo(role, k)));
+  const limpo = Object.fromEntries(Object.entries(override).filter(([k, ligada]) =>
+    !permissaoFixaDoCargo(role, k) && (!ligada || permissaoServeAoCargo(role, k))));
   return Object.keys(limpo).length > 0 ? limpo : null;
 };
 
@@ -164,12 +191,16 @@ export const ajusteSemPermissaoFixa = (role, override) => {
  * Puro e defensivo: sempre retorna um objeto com TODAS as PERMISSION_KEYS
  * como booleanos. Para cada chave, o override manda quando presente; senão
  * vale o cargo (base). Chaves desconhecidas no override são ignoradas.
- * Com o cargo, a permissão fixa dele vale sempre (rodada 297): o
- * administrador fica com Configurações mesmo com o ajuste gravado desligando.
+ * A permissão fixa do cargo vale sempre (rodada 297): o administrador fica com
+ * Configurações mesmo com o ajuste gravado desligando. E a que não serve ao cargo
+ * nunca vale (rodada 318): o caixa e o garçom ficam sem o Cadastro de produtos
+ * mesmo com a matriz ou o ajuste gravados ligando. É o único lugar que decide a
+ * permissão efetiva, e o banco não é mexido.
  *
  * @param {Record<string, boolean>|null|undefined} base    - mapa do cargo
  * @param {Record<string, boolean>|null|undefined} override - override do funcionário (parcial)
- * @param {string} [role] - o cargo de quem recebe o mapa
+ * @param {string} role - o cargo de quem recebe o mapa; sem ele, a permissão que
+ *   é só de alguns cargos fica desligada
  * @returns {Record<string, boolean>} mapa efetivo completo
  */
 export const mesclarPermissoes = (base, override, role) => {
@@ -178,10 +209,24 @@ export const mesclarPermissoes = (base, override, role) => {
   const out = {};
   for (const k of PERMISSION_KEYS) {
     if (permissaoFixaDoCargo(role, k)) { out[k] = true; continue; }
+    if (!permissaoServeAoCargo(role, k)) { out[k] = false; continue; }
     out[k] = Object.prototype.hasOwnProperty.call(o, k) ? !!o[k] : !!b[k];
   }
   return out;
 };
+
+/**
+ * A pessoa com as permissões que o cargo dela pode ter. É para a sessão guardada na
+ * aba, que traz as permissões já calculadas: a de uma versão anterior ainda dizia
+ * sim ao caixa no Cadastro de produtos, e valeria até o cadastro ser relido, o que
+ * sem internet não acontece (rodada 318).
+ *
+ * @template {{ role: string, permissions?: Record<string, boolean> }} P
+ * @param {P|null} usuario
+ * @returns {P|null}
+ */
+export const comPermissoesDoCargo = (usuario) =>
+  (usuario ? { ...usuario, permissions: mesclarPermissoes(usuario.permissions, null, usuario.role) } : usuario);
 
 /**
  * Monta o mapa de permissões por cargo CIENTE do estabelecimento: parte do

@@ -828,14 +828,14 @@ describe("UsuariosTab, a matriz por cargo que não foi lida não se edita (rodad
   it("com a matriz lida, a célula grava o cargo a partir dela, sem aviso nenhum", async () => {
     const user = userEvent.setup();
     const salvarPermissoesCargo = vi.fn(() => Promise.resolve({ error: null }));
-    const matriz = montarMapaCargos([{ role: "caixa", permissions: { pdv: true, produtos: true } }]);
+    const matriz = montarMapaCargos([{ role: "caixa", permissions: { pdv: true, estoque: true } }]);
     setAppMock({ users: [DONA], currentUser: DONA, rolePermissions: matriz, salvarPermissoesCargo });
     renderWithProviders(<UsuariosTab sz={sz} />);
 
     expect(screen.queryByRole("status")).toBeNull();
     await user.click(celula("Relatórios", "caixa"));
     expect(salvarPermissoesCargo).toHaveBeenCalledWith("caixa", { ...matriz.caixa, relatorio: true });
-    expect(salvarPermissoesCargo.mock.calls[0][1].produtos).toBe(true);
+    expect(salvarPermissoesCargo.mock.calls[0][1].estoque).toBe(true);
   });
 });
 
@@ -901,5 +901,143 @@ describe("UsuariosTab, o acesso de um funcionário com a matriz não lida não s
     expect(within(quadro()).getByText("Lendo as permissões dos cargos deste estabelecimento…")).toBeInTheDocument();
     expect(screen.queryByText(TRAVADO)).toBeNull();
     expect(acesso("Financeiro")).toBeDisabled();
+  });
+});
+
+// Rodada 318 (TD081, decisão do dono de 2026-12-29, "Parar de oferecer"): a tela
+// oferecia o Cadastro de produtos ao caixa e ao garçom, e o banco nunca aceitou a
+// gravação deles. A opção não aparece mais para os dois; para o gerente e o
+// administrador continua como era.
+describe("UsuariosTab, Cadastro de produtos não é oferecido ao caixa nem ao garçom (rodada 318)", () => {
+  const DONA = { id: 1, name: "Dona", username: "dona", role: "admin", auth_id: "auth-1", active: true, permissoesOverride: null };
+  const pessoa = (role, permissoesOverride = null) => ({ id: 9, name: "Maria Souza", username: "maria", role, auth_id: "auth-9", active: true, permissoesOverride });
+  const SO_DA_GERENCIA = "Só gerente e administrador têm este acesso.";
+  // O estabelecimento que tinha ligado para os dois cargos antes desta rodada.
+  const LIGADA_ANTES = montarMapaCargos([
+    { role: "caixa", permissions: { produtos: true, relatorio: true } },
+    { role: "garcom", permissions: { produtos: true } },
+  ]);
+  let updateUser;
+  let salvarPermissoesCargo;
+
+  function abrir(users = [DONA], rolePermissions = LIGADA_ANTES) {
+    updateUser = vi.fn(() => Promise.resolve({ error: null }));
+    salvarPermissoesCargo = vi.fn(() => Promise.resolve({ error: null }));
+    setAppMock({ users, currentUser: DONA, addUser, updateUser, rolePermissions, salvarPermissoesCargo });
+    renderWithProviders(<UsuariosTab sz={sz} />);
+  }
+  async function editar(user, quem, rolePermissions) {
+    abrir([DONA, quem], rolePermissions);
+    await user.click(within(screen.getByText("@maria").closest("tr")).getByRole("button", { name: "Editar" }));
+    await screen.findByText("Editar Usuário");
+  }
+  const quadro = () => within(screen.getByText("Acesso deste funcionário").closest(".perm-override"));
+  const opcao = () => quadro().queryByRole("button", { name: /Cadastro de produtos/ });
+  const acesso = (nome) => quadro().getByRole("button", { name: new RegExp(nome) });
+  const cargo = (user, nome) => user.click(screen.getByRole("button", { name: nome }));
+  const salvar = async (user) => {
+    await user.click(screen.getByText("Salvar Alterações"));
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1));
+    return updateUser.mock.calls[0][1];
+  };
+  const celulasDe = (permissao) => {
+    const linha = within(document.querySelector(".perm-matriz")).getByText(permissao).closest("tr");
+    return [...linha.querySelectorAll("td")].slice(1); // garçom, caixa, gerente, administrador
+  };
+
+  it("na tabela por cargo, só o gerente e o administrador têm o quadrinho, e a célula vazia diz por quê", async () => {
+    const user = userEvent.setup();
+    abrir();
+    const [garcom, caixa, gerente, admin] = celulasDe("Cadastro de produtos");
+    for (const celula of [garcom, caixa]) {
+      expect(within(celula).queryByRole("button")).toBeNull();
+      expect(within(celula).getByRole("img", { name: SO_DA_GERENCIA })).toHaveAttribute("title", SO_DA_GERENCIA);
+    }
+    expect(within(admin).getByRole("button")).toBeDisabled();
+    expect(within(gerente).getByRole("button")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Criar e editar produtos do cardápio. Vale para gerente e administrador.")).toBeInTheDocument();
+    // As outras linhas continuam com os quatro quadrinhos.
+    for (const celula of celulasDe("Estoque")) expect(within(celula).getByRole("button")).toBeInTheDocument();
+
+    await user.click(within(gerente).getByRole("button"));
+    expect(salvarPermissoesCargo).toHaveBeenCalledWith("gerente", { ...LIGADA_ANTES.gerente, produtos: false });
+  });
+
+  it("mudar outra permissão do caixa que tinha a opção ligada grava as outras como estavam, e ela desligada", async () => {
+    const user = userEvent.setup();
+    abrir();
+    await user.click(within(celulasDe("Estoque")[1]).getByRole("button"));
+    expect(salvarPermissoesCargo).toHaveBeenCalledTimes(1);
+    expect(salvarPermissoesCargo.mock.calls[0]).toEqual(["caixa", { ...LIGADA_ANTES.caixa, estoque: true, relatorio: true, produtos: false }]);
+  });
+
+  it("abrir a tela não grava nada sozinho", () => {
+    abrir([DONA, pessoa("caixa", { produtos: true })]);
+    expect(updateUser).not.toHaveBeenCalled();
+    expect(salvarPermissoesCargo).not.toHaveBeenCalled();
+  });
+
+  it.each(["caixa", "garcom"])("no cadastro do %s a opção não aparece, e as outras dez continuam", async (role) => {
+    const user = userEvent.setup();
+    await editar(user, pessoa(role));
+    expect(opcao()).toBeNull();
+    expect(quadro().getAllByRole("button")).toHaveLength(10);
+  });
+
+  it.each(["gerente", "admin"])("no cadastro do %s a opção aparece ligada e pode ser tirada", async (role) => {
+    const user = userEvent.setup();
+    await editar(user, pessoa(role));
+    expect(opcao()).toHaveAttribute("aria-pressed", "true");
+    await user.click(opcao());
+    expect(opcao()).toHaveAttribute("aria-pressed", "false");
+    expect((await salvar(user)).permissions).toEqual({ produtos: false });
+  });
+
+  it("salvar de novo o caixa que tinha a opção ligada não falha e guarda as outras exceções", async () => {
+    const user = userEvent.setup();
+    await editar(user, pessoa("caixa", { produtos: true, financeiro: true, clientes: false }));
+    expect(screen.getByText("Personalizado, difere do cargo em algumas permissões.")).toBeInTheDocument();
+    expect(await salvar(user)).toEqual({ name: "Maria Souza", role: "caixa", permissions: { financeiro: true, clientes: false } });
+  });
+
+  it("quem só tinha essa exceção volta a seguir o cargo", async () => {
+    const user = userEvent.setup();
+    await editar(user, pessoa("garcom", { produtos: true }));
+    expect(screen.getByText(/Segue o cargo Garçom/)).toBeInTheDocument();
+    expect(quadro().queryByRole("button", { name: "Seguir o cargo" })).toBeNull();
+    expect((await salvar(user)).permissions).toBeNull();
+  });
+
+  it("trocar de gerente para caixa tira a opção, e o que estava ligado deixa de valer", async () => {
+    const user = userEvent.setup();
+    // O gerente deste estabelecimento não tem produtos; a Maria tem, por exceção.
+    const semProdutos = montarMapaCargos([{ role: "gerente", permissions: { produtos: false } }]);
+    await editar(user, pessoa("gerente", { produtos: true, configuracoes: true }), semProdutos);
+    expect(opcao()).toHaveAttribute("aria-pressed", "true");
+
+    await cargo(user, "Caixa");
+    expect(opcao()).toBeNull();
+    // Voltar antes de salvar devolve a exceção do gerente, como já era com as outras.
+    await cargo(user, "Gerente");
+    expect(opcao()).toHaveAttribute("aria-pressed", "true");
+
+    await cargo(user, "Caixa");
+    expect(await salvar(user)).toEqual(expect.objectContaining({ role: "caixa", permissions: { configuracoes: true } }));
+  });
+
+  it("o gerente sem Cadastro de produtos que vira caixa segue o cargo na tela, e a retirada fica guardada para ele não a ganhar se voltar", async () => {
+    const user = userEvent.setup();
+    await editar(user, pessoa("gerente", { produtos: false }));
+    await cargo(user, "Caixa");
+    expect(screen.getByText(/Segue o cargo Caixa/)).toBeInTheDocument();
+    expect((await salvar(user)).permissions).toEqual({ produtos: false });
+  });
+
+  it("promover o caixa a gerente mostra a opção ligada, como a de qualquer gerente", async () => {
+    const user = userEvent.setup();
+    await editar(user, pessoa("caixa"));
+    await cargo(user, "Gerente");
+    expect(opcao()).toHaveAttribute("aria-pressed", "true");
+    expect(acesso("Relatórios")).toHaveAttribute("aria-pressed", "true");
   });
 });

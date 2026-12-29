@@ -719,8 +719,9 @@ describe("o aviso de cargo mudado sobrevive ao F5 (reteste 3 pela tela da rodada
       const router = await gerenteRebaixadoComAviso();
       expect(guardadosNaAba()).toHaveLength(1);
 
-      // O caixa ganha o Cadastro de Produtos pela exceção: o cargo não muda.
-      sobrescreverGerenteDoA({ produtos: true });
+      // O caixa ganha os Relatórios pela exceção: o cargo não muda. (Até a rodada
+      // 318 o exemplo era o Cadastro de Produtos, que o caixa não pode mais ter.)
+      sobrescreverGerenteDoA({ relatorio: true });
       await renovarOLogin();
       expect(aviso()).toHaveTextContent("O administrador mudou o seu acesso. Novas telas entraram no seu menu.");
       expect(guardadosNaAba()).toEqual([]);
@@ -731,7 +732,7 @@ describe("o aviso de cargo mudado sobrevive ao F5 (reteste 3 pela tela da rodada
 
       await recarregar(router);
       expect(app.sessao.currentUser.role).toBe("caixa");
-      expect(app.sessao.currentUser.permissions.produtos).toBe(true);
+      expect(app.sessao.currentUser.permissions.relatorio).toBe(true);
       expect(aviso()).toBeNull();
     });
 
@@ -846,7 +847,8 @@ describe("o aviso de cargo mudado sobrevive ao F5 (reteste 3 pela tela da rodada
       await recarregar(router);
 
       expect(app.sessao.currentUser.role).toBe("caixa");
-      expect(app.sessao.currentUser.permissions).toEqual(TODAS_AS_TELAS);
+      // Todas menos o Cadastro de Produtos, que o caixa não pode ter (rodada 318).
+      expect(app.sessao.currentUser.permissions).toEqual({ ...TODAS_AS_TELAS, produtos: false });
       expect(fraseDoAviso()).toBe(DEPOIS_DO_F5);
       expect(screen.queryByText(/seu menu/)).toBeNull();
 

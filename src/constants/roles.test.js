@@ -9,7 +9,9 @@ import {
   ROLE_FEATURES,
   montarMapaCargos,
   permissaoFixaDoCargo,
-  ajusteSemPermissaoFixa,
+  permissaoServeAoCargo,
+  ajusteQueVale,
+  comPermissoesDoCargo,
 } from "./roles";
 
 describe("PERMISSION_KEYS / LABELS", () => {
@@ -121,7 +123,7 @@ describe("calcularOverride", () => {
 
   it("captura tanto liberação quanto restrição", () => {
     const base = getPermissions("gerente"); // financeiro:true, configuracoes:false
-    const desejado = mesclarPermissoes(base, { financeiro: false, configuracoes: true });
+    const desejado = mesclarPermissoes(base, { financeiro: false, configuracoes: true }, "gerente");
     const ov = calcularOverride(desejado, base);
     expect(ov).toEqual({ financeiro: false, configuracoes: true });
   });
@@ -224,10 +226,10 @@ describe("o administrador nunca perde Configurações (rodada 297)", () => {
   });
 
   it("o ajuste gravado do administrador perde a chave fixa, e o que sobra vazio volta a seguir o cargo", () => {
-    expect(ajusteSemPermissaoFixa("admin", { configuracoes: false })).toBeNull();
-    expect(ajusteSemPermissaoFixa("admin", { configuracoes: false, financeiro: false })).toEqual({ financeiro: false });
-    expect(ajusteSemPermissaoFixa("gerente", { configuracoes: true })).toEqual({ configuracoes: true });
-    expect(ajusteSemPermissaoFixa("admin", null)).toBeNull();
+    expect(ajusteQueVale("admin", { configuracoes: false })).toBeNull();
+    expect(ajusteQueVale("admin", { configuracoes: false, financeiro: false })).toEqual({ financeiro: false });
+    expect(ajusteQueVale("gerente", { configuracoes: true })).toEqual({ configuracoes: true });
+    expect(ajusteQueVale("admin", null)).toBeNull();
   });
 });
 
@@ -240,8 +242,8 @@ describe("montarMapaCargos", () => {
   });
 
   it("a linha do estabelecimento muda só as chaves que traz", () => {
-    const mapa = montarMapaCargos([{ role: "caixa", permissions: { produtos: true } }]);
-    expect(mapa.caixa.produtos).toBe(true);
+    const mapa = montarMapaCargos([{ role: "caixa", permissions: { relatorio: true } }]);
+    expect(mapa.caixa.relatorio).toBe(true);
     expect(mapa.caixa.pdv).toBe(true);
     expect(mapa.gerente).toEqual(getPermissions("gerente"));
   });
@@ -249,5 +251,72 @@ describe("montarMapaCargos", () => {
   it("linha sem cargo é ignorada, e lista ausente é o mesmo que vazia", () => {
     expect(montarMapaCargos([{ permissions: { pdv: false } }]).caixa.pdv).toBe(true);
     expect(montarMapaCargos(null).garcom).toEqual(getPermissions("garcom"));
+  });
+});
+
+// Rodada 318 (TD081, decisão do dono de 2026-12-29, "Parar de oferecer"): preço e
+// cardápio são do gerente e do administrador. O banco nunca aceitou essa gravação do
+// caixa nem do garçom, e a tela oferecia a permissão a eles assim mesmo.
+describe("Cadastro de produtos é só do gerente e do administrador (rodada 318)", () => {
+  it.each(["caixa", "garcom"])("%s: nem a matriz do estabelecimento nem o ajuste da pessoa ligam", (cargo) => {
+    const mapa = montarMapaCargos([{ role: cargo, permissions: { ...getPermissions(cargo), produtos: true, relatorio: true } }]);
+    expect(mapa[cargo].produtos).toBe(false);
+    const efetivo = mesclarPermissoes(mapa[cargo], { produtos: true, estoque: true }, cargo);
+    expect(efetivo.produtos).toBe(false);
+    // As outras permissões da matriz e da pessoa continuam valendo.
+    expect(efetivo.relatorio).toBe(true);
+    expect(efetivo.estoque).toBe(true);
+    // Nem com a base que ainda diz sim (a guardada por uma versão anterior).
+    expect(mesclarPermissoes({ ...getPermissions(cargo), produtos: true }, null, cargo).produtos).toBe(false);
+  });
+
+  it.each(["gerente", "admin"])("%s: continua como é, ligada de fábrica e podendo ser tirada e devolvida", (cargo) => {
+    expect(montarMapaCargos([])[cargo].produtos).toBe(true);
+    const semProdutos = montarMapaCargos([{ role: cargo, permissions: { ...getPermissions(cargo), produtos: false } }])[cargo];
+    expect(semProdutos.produtos).toBe(false);
+    expect(mesclarPermissoes(semProdutos, { produtos: true }, cargo).produtos).toBe(true);
+    expect(mesclarPermissoes(getPermissions(cargo), { produtos: false }, cargo).produtos).toBe(false);
+  });
+
+  it("cargo desconhecido, ou quem chama sem dizer o cargo, não ganha", () => {
+    expect(mesclarPermissoes({ produtos: true }, { produtos: true }, "supervisor").produtos).toBe(false);
+    expect(mesclarPermissoes({ produtos: true }, { produtos: true }).produtos).toBe(false);
+    expect(montarMapaCargos([{ role: "supervisor", permissions: { produtos: true } }]).supervisor.produtos).toBe(false);
+  });
+
+  it("permissaoServeAoCargo: só Cadastro de produtos tem dono; as outras servem a todos os cargos", () => {
+    for (const cargo of ["garcom", "caixa", "gerente", "admin"]) {
+      const servem = PERMISSION_KEYS.filter((k) => permissaoServeAoCargo(cargo, k));
+      const esperadas = ["gerente", "admin"].includes(cargo) ? PERMISSION_KEYS : PERMISSION_KEYS.filter((k) => k !== "produtos");
+      expect(servem, cargo).toEqual(esperadas);
+    }
+    expect(permissaoServeAoCargo("caixa", "constructor")).toBe(true);
+  });
+
+  it("o ajuste salvo da pessoa perde só o Cadastro de produtos ligado, e as outras exceções ficam", () => {
+    expect(ajusteQueVale("caixa", { produtos: true, relatorio: true, clientes: false })).toEqual({ relatorio: true, clientes: false });
+    expect(ajusteQueVale("garcom", { produtos: true })).toBeNull();
+    expect(ajusteQueVale("gerente", { produtos: true })).toEqual({ produtos: true });
+    expect(ajusteQueVale("gerente", { produtos: false })).toEqual({ produtos: false });
+  });
+
+  it("o gerente sem Cadastro de produtos que vira caixa não o ganha se voltar a gerente: a retirada fica guardada", () => {
+    const guardado = ajusteQueVale("caixa", { produtos: false });
+    expect(guardado).toEqual({ produtos: false });
+    expect(mesclarPermissoes(getPermissions("gerente"), guardado, "gerente").produtos).toBe(false);
+  });
+
+  it("a pessoa guardada na aba por uma versão anterior volta sem a permissão que o cargo não pode ter", () => {
+    const caixa = { id: 5, name: "Bia", role: "caixa", permissoesOverride: { produtos: true }, permissions: { ...getPermissions("caixa"), produtos: true, relatorio: true } };
+    const lida = comPermissoesDoCargo(caixa);
+    expect(lida.permissions).toEqual({ ...getPermissions("caixa"), relatorio: true });
+    expect(lida).toMatchObject({ id: 5, name: "Bia", role: "caixa" });
+    const gerente = { id: 6, role: "gerente", permissions: { ...getPermissions("gerente"), financeiro: false } };
+    expect(comPermissoesDoCargo(gerente)).toEqual(gerente);
+    expect(comPermissoesDoCargo(null)).toBeNull();
+  });
+
+  it("a descrição diz para quem vale, como a do Jarvas", () => {
+    expect(PERMISSION_DESCRICOES.produtos).toBe("Criar e editar produtos do cardápio. Vale para gerente e administrador.");
   });
 });

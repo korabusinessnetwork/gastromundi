@@ -12,6 +12,9 @@
  * tela para o Caixa, com a senha de um gerente ou administrador, só naquela
  * visita; e o Gerente chega ao Financeiro, às Notas Emitidas e aos Manuais pelo
  * menu Gestão.
+ *
+ * Rodada 318 (TD081): o Cadastro de produtos não é mais oferecido ao Caixa nem ao
+ * Garçom, porque o banco só aceita o Gerente e o Administrador mudando o cardápio.
  */
 
 const CONFIGURACOES = { rotulo: "Configurações", rota: "/app/configuracoes" };
@@ -65,7 +68,8 @@ export const MANUAIS = [
       {
         titulo: "Garçom",
         passos: [
-          "Tira pedidos pelo celular e vê a cozinha.",
+          "Tira pedidos pelo celular, onde vê o preço de cada produto na aba “Pedido”, e vê a cozinha.",
+          "Mudar preço e cardápio é do Gerente e do Administrador.",
           "Não abre a frente de caixa, os clientes, os relatórios nem as configurações.",
         ],
       },
@@ -74,6 +78,7 @@ export const MANUAIS = [
         passos: [
           "Opera a “Frente de Caixa”: abre comandas, lança pedidos e recebe os pagamentos.",
           "Também tira pedidos pelo celular, transfere comandas, vê a cozinha e os clientes, mas não o fiado deles, que só a gerência vê.",
+          "Vê o preço de cada produto na “Frente de Caixa” e no celular. Mudar preço e cardápio é do Gerente e do Administrador.",
           "De fábrica, o “Relatório” aparece no menu com um cadeado. Para uma consulta, um gerente ou administrador com a permissão “Relatórios” digita o usuário e a senha dele na janela “Acesso Restrito” e toca em “Acessar Relatório”. O Relatório abre só até o Caixa sair dele; para ver de novo, pede a senha de novo.",
           "Para liberar de vez, o Administrador liga “Relatórios” para o cargo em “Permissões por cargo”, ou só para a pessoa em “Acesso deste funcionário”.",
           "A permissão “Relatórios” abre, além do Relatório com todas as vendas, os cancelamentos e os fechamentos de caixa, o “Painel”, com o faturamento, a tela “Notas Emitidas” e, no celular, o cartão “Relatórios” da aba “Mais”. Para liberar um funcionário só, prefira “Acesso deste funcionário” ao cargo inteiro.",
@@ -130,6 +135,7 @@ export const MANUAIS = [
           "Abra “Configurações”, aba “Usuários”, e desça até “Permissões por cargo”.",
           "Cada linha é um acesso, como “Frente de Caixa (PDV)”, “Relatórios” ou “Financeiro”, e cada coluna é um cargo.",
           "Toque no quadrinho do cargo para dar ou tirar o acesso. A mudança é salva na hora e vale para todos do cargo.",
+          "Na linha “Cadastro de produtos” só o Gerente e o Administrador têm quadrinho. O Caixa e o Garçom não têm, porque preço e cardápio só mudam pela gerência.",
         ],
         dica: "Só o Administrador muda as permissões. A coluna do Administrador não muda: ele tem acesso total. Se a tela avisar que não conseguiu ler as permissões dos cargos, os quadrinhos ficam travados para não apagar o que já está salvo: recarregue a página para tentar de novo.",
       },
@@ -148,6 +154,7 @@ export const MANUAIS = [
         passos: [
           "Em “Configurações”, aba “Usuários”, toque em “Editar” na linha do funcionário.",
           "No quadro “Acesso deste funcionário”, toque em cada acesso para ligar ou desligar.",
+          "O “Cadastro de produtos” só aparece no quadro do Gerente e do Administrador. Se um Caixa ou Garçom vai cuidar do cardápio, mude o cargo dele.",
           "O quadro passa a dizer “Personalizado, difere do cargo em algumas permissões.”",
           "Toque em “Salvar Alterações”.",
         ],

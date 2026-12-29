@@ -24,7 +24,7 @@ export const MANUAIS = [
           "Em “Unidades de medida”, escolha em “Eu estoco esse produto em” a unidade em que ele é contado no estoque.",
           "Toque em “Cadastrar Produto”.",
         ],
-        dica: "Os botões de cadastro aparecem para o gerente e o administrador.",
+        dica: "A tela “Cadastro Produtos” é do gerente e do administrador. O caixa e o garçom veem o preço na Frente de Caixa e na aba “Pedido” do celular, onde lançam o pedido.",
       },
       {
         titulo: "Editar",
@@ -106,7 +106,7 @@ export const MANUAIS = [
           "Se o produto chegou antes, toque em “Voltou”, ao lado do aviso. Ele volta para a venda na hora.",
           "Tocar no selo “Acabou” desabilita o produto no cadastro. Faça isso só se ele não vai voltar.",
         ],
-        dica: "O botão “Voltou” aparece para quem tem a permissão Cozinha. Para os outros, o aviso diz quem pode avisar que voltou. O mesmo aviso aparece ao abrir o produto com “Editar”.",
+        dica: "O botão “Voltou” aparece para quem tem a permissão Cozinha. Para os outros, o aviso diz quem pode avisar que voltou. O mesmo aviso aparece ao abrir o produto com “Editar”. O caixa e o garçom avisam que voltou pela “Cozinha”: no celular, em “Mais”.",
       },
       {
         titulo: "Apagar de vez",
