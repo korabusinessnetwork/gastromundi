@@ -7,16 +7,22 @@ import { regravarComanda, atualizarComanda, excluirComanda, gravarItensComanda }
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { criarLancamento } from "@/features/financeiro/dados/financeiro";
 import { emitirDocumentoFiscal } from "@/features/fiscal/dados/fiscal";
+import { logAction } from "@/features/auditoria/dados/logger";
 import { gerarAlertaBaixaFalhou, iniciarLoteDeBaixas, fecharLoteDeBaixas } from "@/features/estoque/regras/estoque";
 import { isErroDeRede } from "@/lib/offline/rede";
 import {
   motivoParaGuardar,
   vendaGuardadaDaOp,
+  uidsPresosSemAVenda,
   MOTIVO_CONTA_NAO_FECHA,
   MOTIVO_VENDA_GUARDADA,
 } from "@/features/caixa/regras/descontoNoBanco";
+import { registroDaTrocaDeCliente, escolhidoNaoServe } from "@/features/caixa/regras/clienteDaVendaGuardada";
+import { receitaSemOClienteExcluido, MOTIVO_CLIENTE_EXCLUIDO } from "@/features/clientes/regras/clienteComFiado";
 import {
   opEsperaQuemGrava,
+  vendaAindaNaFila,
+  vendaDaQualDepende,
   recusaPelaMensalidade,
   cargoQueOBancoLe,
   marcaDaMensalidadeDepoisDaPassada,
@@ -24,7 +30,6 @@ import {
 } from "@/features/caixa/regras/esperaDaFila";
 import { assinaturaAtivaNoBanco } from "@/features/assinatura/dados/assinatura";
 import { reportarFalha } from "@/lib/observabilidade";
-import { receitaSemOClienteExcluido } from "@/features/clientes/regras/clienteComFiado";
 import { separarCampos, COLUNAS_REPLAY_PENDING } from "@/lib/camposPermitidos";
 import { drenarFila } from "@/lib/offline/fila";
 import { filaOffline } from "@/lib/offline/filaApp";
@@ -67,6 +72,10 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
   const sessaoRef = useRef(null);
   sessaoRef.current = currentUser ? String(currentUser.id ?? currentUser.username ?? "") : null;
 
+  // Rodada 317: as vendas que o banco confirmou nesta passada. A op delas só sai da
+  // fila no fim, e a receita e a nota precisam saber que a venda já está lá.
+  const vendasQueSubiramRef = useRef(new Set());
+
   // Rodada 193 (C9): a fila só sai com alguém logado, com o estabelecimento da
   // sessão conhecido e com o token do Supabase guardado neste navegador, que é
   // o que autoriza as gravações. Sem isso (tela de login depois de sair sem
@@ -103,9 +112,20 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
     // Ajuste 1 da revisão (rodada 210): a receita e a nota fiscal de uma venda
     // guardada esperam com ela. A receita bateria na chave estrangeira da
     // venda e sairia da fila de vez; a nota seria recusada a cada minuto.
-    const vendaGuardada = vendaGuardadaDaOp(op, filaOffline.listar());
+    // Ajuste da revisão da rodada 317: menos a da venda que o banco confirmou nesta
+    // passada. Sem a trava entre abas, a recusa atrasada de outra aba carimba de novo a
+    // venda que esta acabou de gravar, e a receita e a nota ficariam presas a uma venda
+    // que sai da fila logo em seguida.
+    const ops = filaOffline.listar();
+    const vendaGuardada = vendasQueSubiramRef.current.has(vendaDaQualDepende(op)) ? null : vendaGuardadaDaOp(op, ops);
     if (vendaGuardada) {
       return Promise.resolve({ error: { guardarNaFila: true, motivoGuardada: MOTIVO_VENDA_GUARDADA, vendaId: vendaGuardada } });
+    }
+    // Rodada 317: a venda recusada e solta no meio desta passada (o "Enviar sem o
+    // cliente" em outra aba) só sobe na próxima. A receita e a nota esperam por ela
+    // na fila, sem carimbo, em vez de ir ao banco sem a venda e sair da fila de vez.
+    if (vendaAindaNaFila(op, ops, vendasQueSubiramRef.current)) {
+      return Promise.resolve({ error: { manterNaFila: true, message: "a venda ainda não subiu" } });
     }
     if (op.tipo === "insert") return regravarComanda(op.payload);
     // A operação dormiu no localStorage até a rede voltar, e o navegador deixa
@@ -237,12 +257,16 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
       const error = resultado.falhas[0]?.error ?? { message: "falha ao gravar a venda reenviada" };
       if (isErroDeRede(error)) return { error };
       if (recusaPelaMensalidade(error)) return { error: { code: error.code, message: error.message, pararNaMensalidade: true } };
-      const motivo = motivoParaGuardar(error) ?? MOTIVO_VENDA_RECUSADA;
+      // Ajuste da revisão da rodada 317: o cliente escolhido no quadro que não é deste
+      // estabelecimento devolve a venda ao quadro para escolher outro.
+      const motivo = motivoParaGuardar(error)
+        ?? (escolhidoNaoServe(op, error) ? MOTIVO_CLIENTE_EXCLUIDO : MOTIVO_VENDA_RECUSADA);
       return { error: { code: error?.code ?? null, message: error?.message ?? String(error), guardarNaFila: true, motivoGuardada: motivo, vendaId: sale.id ?? op.payload.id ?? null } };
     }
 
     // Gravou (ou já estava no banco, `ja_existia`): a op sai da fila. O evento
     // da venda só sai na gravação de fato.
+    vendasQueSubiramRef.current.add(sale.id);
     // Rodada 235: a resposta pode chegar depois de outro estabelecimento entrar
     // nesta aba, e o evento iria com o login dele.
     if (!resultado.jaExistia && tokenLocalDoEstabelecimento(op.__tenant)) {
@@ -253,6 +277,12 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
         itens: Array.isArray(sale.items) ? sale.items.length : null,
       }, currentUser?.username);
     }
+    // Rodada 317: a venda que alguém enviou sem o cliente excluído, ou com outro,
+    // entrou. O registro sai aqui, e não no toque, porque sem internet ele se perderia,
+    // e a venda ainda podia ser recusada. Vale também para a que já estava no banco:
+    // a primeira resposta se perdeu, e o registro não tinha saído.
+    const registro = registroDaTrocaDeCliente(op);
+    if (registro && tokenLocalDoEstabelecimento(op.__tenant)) logAction(registro.quem, registro.acao, registro.dados);
     return { error: null };
   };
 
@@ -283,6 +313,10 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
   const drenarUmaVez = async () => {
     {
       const tenantAtual = tenantIdRef.current;
+      vendasQueSubiramRef.current = new Set();
+      // Ajuste da revisão da rodada 317: o que ficou preso a uma venda que já não está
+      // guardada volta a subir nesta passada.
+      for (const uid of uidsPresosSemAVenda(filaOffline.listar(), tenantAtual)) filaOffline.atualizarPorUid(uid, { retida: null });
       // Ajuste 1 da revisão (P-01): a sessão era conferida só no começo da
       // passada. Se a caixa saía no meio (o botão Sair, a inatividade, o fim do
       // turno), o resto da fila ia ao banco sem o login: a receita da venda que

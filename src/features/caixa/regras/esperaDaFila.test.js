@@ -3,6 +3,7 @@ import {
   cargoGravaOp,
   cargoGravaVenda,
   opEsperaQuemGrava,
+  vendaAindaNaFila,
   opNaoSobeAgora,
   recusaPelaMensalidade,
   resumoDaEspera,
@@ -107,6 +108,29 @@ describe("opEsperaQuemGrava, sem falso positivo", () => {
     for (const cargo of [undefined, null, "", "cozinha"]) {
       expect(ops.map((op) => opEsperaQuemGrava(op, ops, cargo))).toEqual([false, false, false, false]);
     }
+  });
+});
+
+// Rodada 317: a venda recusada e solta no meio da mesma passada (o toque em outra
+// aba) ainda não está no banco. A receita que vem logo atrás bateria na chave
+// estrangeira da venda (23503) e sairia da fila de vez.
+describe("vendaAindaNaFila, a venda que tem de subir antes da receita e da nota", () => {
+  it("a venda na fila que não subiu nesta passada segura a receita e a nota", () => {
+    const ops = [venda("v"), receita("v"), nota("v")];
+    expect(vendaAindaNaFila(ops[1], ops)).toBe("v");
+    expect(vendaAindaNaFila(ops[2], ops)).toBe("v");
+  });
+
+  it("a que já subiu nesta passada (a op só sai da fila no fim) e a que não está na fila não seguram", () => {
+    const ops = [venda("v"), receita("v"), receita("w")];
+    expect(vendaAindaNaFila(ops[1], ops, new Set(["v"]))).toBeNull();
+    expect(vendaAindaNaFila(ops[2], ops)).toBeNull();
+  });
+
+  it("a própria venda, a comanda, a baixa e a receita sem venda não dependem de ninguém", () => {
+    const ops = [venda("v"), { tipo: "update", id: "v", changes: {} }, { tipo: "rpc_baixar_estoque", produtoId: 1, qtd: 1 }, receita(null)];
+    expect(ops.map((op) => vendaAindaNaFila(op, ops))).toEqual([null, null, null, null]);
+    expect(vendaAindaNaFila(receita("v"), null)).toBeNull();
   });
 });
 
