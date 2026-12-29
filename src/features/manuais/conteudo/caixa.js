@@ -190,10 +190,11 @@ export const MANUAIS = [
       {
         titulo: "Vendas guardadas neste aparelho",
         passos: [
-          "Se uma venda paga não consegue entrar no caixa, aparece o quadro “Uma venda está guardada neste aparelho”, com a frase “O dinheiro já foi recebido, mas a venda ainda não entrou no caixa.”",
+          "Se uma venda não consegue entrar no caixa, aparece o quadro “Uma venda está guardada neste aparelho”, com a frase “O dinheiro já foi recebido, mas a venda ainda não entrou no caixa.” Quando a venda tem fiado, a frase diz que a conta já foi fechada.",
           "Cada venda do quadro diz o que fazer. Quando aparecer “Tentar de novo”, toque nele.",
           "Se o desconto da venda ficou sem a autorização registrada, um gerente ou administrador digita a senha no campo da venda e toca em “Autorizar e enviar”.",
-          "Se o cliente da venda foi excluído do cadastro enquanto ela esperava para subir, a venda diz isso e não oferece “Tentar de novo”, porque o sistema não registra venda para cliente excluído. Anote a comanda e o total e fale com o suporte.",
+          "Se o cliente da venda foi excluído do cadastro enquanto ela esperava para subir, a venda diz isso. Paga em dinheiro, Pix ou cartão, toque em “Enviar sem o cliente” e depois em “Sim, enviar”: ela entra no caixa e nos relatórios, com a data e o valor de antes, só sem o nome do cliente.",
+          "Se essa venda tem fiado, inteiro ou só uma parte, ela não sobe sem cliente, porque a dívida precisa ficar com alguém. Busque outro cliente ali mesmo, confira o nome e toque em “Enviar com este cliente”.",
           "Para tirar o quadro da frente sem resolver agora, toque em “Recolher”. Ele vira um selo pequeno, e um toque no selo abre de novo.",
         ],
         dica: "Não limpe os dados do navegador deste aparelho enquanto houver venda guardada, porque ela fica só nele até subir.",

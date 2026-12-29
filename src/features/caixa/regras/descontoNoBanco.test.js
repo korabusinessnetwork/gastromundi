@@ -117,8 +117,17 @@ describe("vendasGuardadasDaFila", () => {
   it("lista as vendas guardadas do estabelecimento, com comanda, total e desconto", () => {
     expect(vendasGuardadasDaFila([op()], "t-a")).toEqual([{
       uid: "u-1", vendaId: "v-1", comanda: "12", total: 45, desconto: 10, subtotal: 50, valorTaxa: 5,
-      motivo: MOTIVO_DESCONTO_SEM_AUTORIZACAO, tentativas: 1, enfileiradaEm: "2026-12-19T12:00:00.000Z", tenant: "t-a",
+      motivo: MOTIVO_DESCONTO_SEM_AUTORIZACAO, tentativas: 1, enfileiradaEm: "2026-12-19T12:00:00.000Z", tenant: "t-a", fiado: 0, dividaNaFila: false,
     }]);
+  });
+
+  // Rodada 317: o quadro precisa saber se a venda tem fiado, para não oferecer o
+  // envio sem o cliente, e se a dívida dela está guardada na fila.
+  it("diz quanto da venda é fiado e se a dívida está na fila", () => {
+    const comFiado = op({ payload: { id: "v-1", data: venda({ pagamentos: [{ metodo: "pix", valor: 15 }, { metodo: "fiado", valor: 30 }] }) } });
+    const divida = { uid: "u-f", tipo: "insert_lancamento", __tenant: "t-a", dados: { venda_id: "v-1", valor: 30, status: "previsto" } };
+    expect(vendasGuardadasDaFila([comFiado, divida], "t-a")).toEqual([expect.objectContaining({ fiado: 30, dividaNaFila: true })]);
+    expect(vendasGuardadasDaFila([comFiado], "t-a")).toEqual([expect.objectContaining({ fiado: 30, dividaNaFila: false })]);
   });
 
   // Rodada 212 (TD050): o aviso muda depois do primeiro "Tentar de novo" que o

@@ -11,6 +11,7 @@ import { isErroDeRede } from "@/lib/offline/rede";
 import { round2 } from "./vendas";
 import { recusaDaMensalidade } from "./avisosDoCancelamento";
 import { recusaPorClienteExcluido, MOTIVO_CLIENTE_EXCLUIDO } from "@/features/clientes/regras/clienteComFiado";
+import { fiadoDaVendaNaFila } from "./clienteDaVendaGuardada";
 
 /** Os códigos próprios do gatilho da venda (migration 20270213). */
 export const CODIGO_DESCONTO_SEM_AUTORIZACAO = "GMD01";
@@ -145,7 +146,8 @@ const numero = (v) => {
  * As vendas guardadas na fila deste estabelecimento, com o que o aviso mostra:
  * comanda, total e desconto (em reais, positivo; zero sem desconto). Cada item
  * leva o estabelecimento da op, para quem expõe a lista conferir de novo na
- * hora de desenhar (A-01 da revisão de segurança da rodada 210).
+ * hora de desenhar (A-01 da revisão de segurança da rodada 210), e quanto dela
+ * ficou em fiado (rodada 317).
  *
  * @param {any[]} ops - a fila (`filaOffline.listar()`)
  * @param {string|null|undefined} tenant - o estabelecimento da sessão
@@ -179,6 +181,7 @@ export function vendasGuardadasDaFila(ops, tenant) {
         tentativas: Number(contagem[motivo]) || 1,
         enfileiradaEm: op.enfileiradaEm ?? null,
         tenant: op.__tenant ?? null,
+        ...fiadoDaVendaNaFila(op, ops),
       };
     });
 }
