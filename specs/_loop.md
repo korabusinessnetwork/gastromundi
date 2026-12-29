@@ -1,3 +1,17 @@
+## Rodada 315, TD102: o pedido que volta guardado no celular é conferido com o cardápio de agora, 2026-12-29
+- O defeito: o carrinho e a espera guardados no aparelho (rodadas 281 e 314) voltavam até 2 horas depois como estavam; o
+  produto pausado, excluído ou que acabou ia para a cozinha, e o preço velho entrava na comanda.
+- `conferirItem` (regra pura) diz, item a item, igual, mudou de preço, fora da venda ou montar de novo, com a mesma conta
+  de quando o item é montado. O preço de agora vale, com o de antes ao lado; o que saiu da venda fica marcado e trava até
+  "Tirar do pedido". Só confere com o cardápio vindo do banco: o `CatalogoProvider` passou a dizer se os produtos são da
+  cópia do aparelho. A espera levada ao Wi-Fi do caixa ganhou a marca do carrinho.
+- Revisão aprovada; segurança com três focos, seis pontos baixos confirmados com sonda, fechados no ajuste com os menores
+  (entre eles dois caminhos raros de pedido em dobro e o item que acabava no meio do envio). A marca que evita o dobro
+  agora fica enquanto houver no carrinho algum item que voltou do aparelho (muda a regra da rodada 314).
+- Na integração: a comanda que abria vazia quando o aviso chegava durante a busca, e a lixeira desligada durante o envio.
+- Decisão pendente do dono: conferir também o carrinho aberto e a espera da mesma sessão, sem recarregar.
+- Verificação na integração: ver o PR.
+
 ## Merge da integração das rodadas 330 a 336 e quatro migrations aplicadas em produção, 2026-12-29
 - A main de 28/12 (cópia de segurança diária do banco) entrou por merge (d46f8369), com conflito só nos registros: o
   bloco das notas desta integração passou a ser de 29/12. Verificação com ela junta: lint sem erro, 867 arquivos e

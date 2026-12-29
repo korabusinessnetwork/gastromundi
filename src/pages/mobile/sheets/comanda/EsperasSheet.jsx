@@ -44,6 +44,9 @@ function LinhaEspera({ espera, onRemover, onTirar, enviando }) {
           type="button"
           className="esperas-sheet__remover"
           onClick={() => onRemover(id)}
+          // O envio já está com a lista do toque: apagar agora tiraria o pedido da tela,
+          // e ele iria para a cozinha assim mesmo (integração da rodada 315).
+          disabled={enviando}
           aria-label={`Remover ${fmtComanda(nome)} da fila de espera`}
         >
           <LuTrash2 aria-hidden="true" />

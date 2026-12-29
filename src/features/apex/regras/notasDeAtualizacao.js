@@ -23,6 +23,8 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-29",
     titulo: "Campo de dinheiro com vírgula em qualquer navegador, combo sem opção fora do site, estoque que não trava com a nota fiscal e o Sair que espera o lançamento",
     itens: [
+      { tipo: "melhoria", texto: "No celular, o pedido que volta guardado é conferido com o cardápio de agora. Preço que mudou passa a valer o novo, com o de antes escrito ao lado. O que acabou ou saiu do cardápio fica marcado, com o motivo, e só segue para a cozinha depois de tocar em Tirar do pedido." },
+      { tipo: "corrigido", texto: "No celular, o pedido em espera levado para a página do Wi-Fi do caixa volta pedindo para conferir a comanda antes de enviar, para não ir duas vezes para a cozinha. E durante o envio não dá mais para apagar um pedido que já está indo." },
       { tipo: "corrigido", texto: "Os campos de dinheiro aceitam vírgula e ponto em qualquer computador, mesmo com o navegador em inglês. Centavos a mais do que o campo guarda, ou um valor grande demais, são avisados junto do campo antes de gravar." },
       { tipo: "corrigido", texto: "Combo: o item com preço R$ 0 fica a R$ 0. Deixar o preço do item vazio usa o preço do cadastro do produto." },
       { tipo: "melhoria", texto: "A taxa de serviço, o desconto e o acréscimo em porcentagem aceitam vírgula, como 12,5%. No desconto e no acréscimo do fechamento cabem até quatro casas, como 33,333%." },

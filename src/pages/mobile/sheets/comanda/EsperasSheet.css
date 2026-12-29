@@ -260,7 +260,12 @@
   }
 }
 
-.esperas-sheet__remover:active {
+.esperas-sheet__remover:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.esperas-sheet__remover:active:not(:disabled) {
   transform: scale(0.92);
   background: color-mix(in srgb, var(--gm-red) 24%, transparent);
 }

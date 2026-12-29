@@ -19,6 +19,7 @@ vi.mock("@/lib/supabase", async () => {
 vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
 const listarCombosParaVenda = vi.hoisted(() => vi.fn());
 const carregarTodosGrupos = vi.hoisted(() => vi.fn());
+const buscarComandaAbertaPorNumero = vi.hoisted(() => vi.fn());
 vi.mock("@/features/cardapio/dados/combos", async (original) => ({
   ...(await original()),
   listarCombosParaVenda: (...a) => listarCombosParaVenda(...a),
@@ -29,7 +30,7 @@ vi.mock("@/features/cardapio/dados/gruposEscolha", async (original) => ({
 }));
 vi.mock("@/features/comandas/dados/comandas", async (original) => ({
   ...(await original()),
-  buscarComandaAbertaPorNumero: () => Promise.resolve({ data: null, error: null }),
+  buscarComandaAbertaPorNumero: (...a) => buscarComandaAbertaPorNumero(...a),
 }));
 
 import { setAppMock } from "@/test/mockApp";
@@ -97,6 +98,7 @@ beforeEach(() => {
   addPending = vi.fn(() => Promise.resolve({ error: null }));
   updatePending = vi.fn(() => Promise.resolve({ error: null }));
   listarCombosParaVenda.mockResolvedValue({ data: [], error: null });
+  buscarComandaAbertaPorNumero.mockResolvedValue({ data: null, error: null });
   carregarTodosGrupos.mockResolvedValue({ porProduto: { 3: [SABOR] }, porCombo: {}, error: null });
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -479,6 +481,26 @@ describe("o aviso da cozinha que chega no meio do envio", () => {
     await waitFor(() => expect(result.current.salvando).toBe(false));
     expect(lancados()).toEqual([]);
     expect(result.current.esperas).toEqual([expect.objectContaining({ comanda: "9", erro: "Tire do pedido o que não pode ir e envie de novo." })]);
+  });
+
+  // Integração da rodada 315 (menor da revisão do ajuste): com o aviso já lido, abrir a
+  // comanda deixava no salão uma comanda vazia, de um pedido que não ia.
+  it.each(["no Enviar todos", "no lançamento do carrinho"])("%s, o que acaba enquanto o celular procura a comanda não abre comanda vazia", async (onde) => {
+    let achar;
+    buscarComandaAbertaPorNumero.mockImplementationOnce(() => new Promise((r) => { achar = () => r({ data: null, error: null }); }));
+    if (onde === "no Enviar todos") guardarEsperas(["9", [itemPao]]); else guardarCarrinho([itemPao]);
+    app();
+    const { result, rerender } = await abrirCelular();
+    act(() => result.current.setLancComanda("9"));
+    act(() => { void (onde === "no Enviar todos" ? result.current.enviarEsperas() : result.current.handleLancar()); });
+    await waitFor(() => expect(buscarComandaAbertaPorNumero).toHaveBeenCalledTimes(1));
+    app(cardapioCom({ id: 2, acabou: ACABOU }));
+    rerender();
+    await act(async () => { achar(); });
+    await waitFor(() => expect(result.current.salvando).toBe(false));
+    expect(addPending).not.toHaveBeenCalled();
+    expect(lancados()).toEqual([]);
+    expect(onde === "no Enviar todos" ? result.current.esperas.map((e) => e.comanda) : linhas(result)).toEqual(onde === "no Enviar todos" ? ["9"] : ["1x Pão 8"]);
   });
 
   it("se o cardápio deixa de ser confiável no meio, vale o do toque, que é o preço que a pessoa viu", async () => {

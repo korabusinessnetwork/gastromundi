@@ -201,6 +201,7 @@ Os critérios 20 a 27, do ajuste da revisão, estão na seção 11.
   segundos): o item é conferido sem ele e trava assim que ele chega. Lançar nesse intervalo é o que acontece hoje com
   qualquer item da grade.
 - **O aviso "Acabou" chega com o envio no caminho**: a espera (ou o carrinho) que ainda não gravou os itens fica, com o motivo.
+  Se o aviso chega enquanto o celular ainda procura a comanda, nenhuma é aberta (integração, seção 13).
   Se a comanda era nova e já tinha sido aberta, ela fica aberta e vazia, e o pedido vai para ela depois de tirar o item
   (ajuste da revisão, seção 11).
 - **O cardápio muda depois de a tela abrir**: chega ao celular quando ele relê (ao voltar para o app, ou recarregando), e a
@@ -380,3 +381,13 @@ item e que sai quando deve.
 - `npm run lint` sem erro e sem aviso; `npm test` com 872 arquivos e 14594 testes, verde; `npm run build` limpo. Sem migration, sem
   função de borda e sem regra de acesso no banco, então sem cenário de banco. Nenhuma tela mudou de desenho, então não houve nova
   conferência por imagem.
+
+## 13. Integração (2026-12-29)
+- **Menor da revisão do ajuste, a comanda vazia:** com o aviso de acabou chegando enquanto o celular procurava a comanda,
+  o app já sabia que o pedido não ia e abria a comanda nova assim mesmo. Agora `gravarLancamento` confere também entre a
+  busca e a abertura; a conferência de logo antes dos itens continua. Vale para o Enviar todos e para o lançamento do
+  carrinho. Dois testes de gancho vistos falhando antes.
+- **Menor da revisão do ajuste, a lixeira durante o envio** (anterior à rodada): o envio percorre a lista do toque, e a
+  espera apagada no meio sumia da tela e ia para a cozinha. A lixeira fica desligada enquanto a tela diz "Enviando…",
+  como o "Tirar do pedido". Teste de tela visto falhando antes.
+- A `main` não andou desde a construção (51cee1e8): sem junção a fazer.

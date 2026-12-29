@@ -3,6 +3,13 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AN. O pedido guardado no celular confere o cardápio (rodada 315, 2026-12-29)
+
+1. Sem banco: o merge publica. Depois, tocar em Atualizar no aviso de versão nova nos celulares do salão.
+2. **Decisão:** hoje só o pedido que voltou guardado é conferido. Com a tela aberta, o produto que a cozinha avisou que
+   acabou ainda pode ser lançado (decisão da rodada 231). Travar também nesse caso? Recomendo que sim; a mesma
+   conferência serve.
+
 ## AM. Os erros abertos do QA (rodadas 330 a 336, integração de 27/12, publicada em 2026-12-29)
 
 1. **[feito em 2026-12-29, com a sua autorização: PR #351, deploy e migrations conferidas]** A `20270511` antes do
@@ -35,7 +42,7 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 ## AK. O pedido sendo montado no celular fica guardado (rodada 314, decisão 067, 2026-12-26)
 
 1. Sem banco: o merge publica. Depois, pedir para recarregar a página nos celulares.
-2. **Decisão (TD102):** conferir o carrinho e a espera que voltam contra o cardápio de agora (produto pausado, esgotado
+2. **[feito na rodada 315, 2026-12-29]** **Decisão (TD102):** conferir o carrinho e a espera que voltam contra o cardápio de agora (produto pausado, esgotado
    ou com preço mudado), numa rodada própria.
 
 ## AJ. Cadeado do Relatório só com a permissão Relatórios (rodada 312, decisão 067, 2026-12-26)

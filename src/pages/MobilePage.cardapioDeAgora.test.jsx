@@ -204,6 +204,24 @@ describe("MobilePage, as esperas que voltaram com o cardápio mudado", () => {
     expect(updatePending.mock.calls.flatMap(([, p]) => p.items ?? []).map((i) => i.name)).toEqual(["Pão"]);
   });
 
+  // Integração da rodada 315 (menor da revisão do ajuste): o envio percorre a lista do
+  // toque, então a espera apagada no meio sumia da tela e ia para a cozinha assim mesmo.
+  it("durante o envio, a lixeira espera: a tela não deixa apagar um pedido que já está indo", async () => {
+    let liberar;
+    addPending.mockImplementationOnce(() => new Promise((r) => { liberar = () => r({ error: null }); }));
+    guardarEsperas(["7", [cerveja]], ["9", [cerveja]]);
+    await abrir();
+    await clicar(/Revisar e enviar/);
+    const lista = folha("Pedidos em espera");
+    const lixeira = () => lista.getByRole("button", { name: "Remover Comanda 9 da fila de espera" });
+    expect(lixeira()).toBeEnabled();
+    await clicar("Enviar todos (2)", lista);
+    expect(lista.getByRole("button", { name: "Enviando…" })).toBeInTheDocument();
+    expect(lixeira()).toBeDisabled();
+    await act(async () => { liberar(); });
+    expect(addPending.mock.calls.map(([o]) => o.comanda)).toEqual(["7", "9"]);
+  });
+
   it("a espera levada à página do Wi-Fi do caixa mostra a linha fixa, junto da do cardápio", async () => {
     guardarEsperas(["7", [cerveja]]);
     const primeira = await abrir({ products: [{ ...CERVEJA, price: 16 }], redeOnline: false, ponteEndereco: "http://192.168.0.10:8787/palm.html" });

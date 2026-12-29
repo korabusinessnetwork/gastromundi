@@ -543,9 +543,9 @@ export function useMobilePage() {
    * alguma gravação foi para a fila do aparelho (sem internet), que só sobe
    * com alguém no sistema (segundo ajuste da revisão da rodada 281).
    *
-   * Rodada 315: recebe os itens como foram montados e os confere logo antes de gravar,
-   * depois de procurar e de abrir a comanda. Se algo saiu da venda nesse meio tempo, lança
-   * `TRAVOU_NO_CAMINHO` e nenhum item vai.
+   * Rodada 315: recebe os itens como foram montados e os confere depois de procurar a
+   * comanda, antes de abrir uma nova, e de novo logo antes de gravar. Se algo saiu da
+   * venda nesse meio tempo, lança `TRAVOU_NO_CAMINHO` e nenhum item vai.
    */
   const gravarLancamento = async (nomeComanda, mesa, itensCarrinho, apelido = "") => {
     let naFila = false;
@@ -561,6 +561,10 @@ export function useMobilePage() {
         if (existente?.id) order = existente;
       } catch { /* sem resposta: segue e grava a nova */ }
     }
+
+    // O que saiu da venda enquanto o celular procurava a comanda para aqui, antes de
+    // abrir uma comanda que ficaria vazia no salão (integração da rodada 315).
+    if (temTrava(conferirAgora(itensCarrinho).mudancas)) throw TRAVOU_NO_CAMINHO;
 
     if (!order) {
       const agora = new Date().toISOString();
