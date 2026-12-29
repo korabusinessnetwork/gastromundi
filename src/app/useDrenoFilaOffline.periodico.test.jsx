@@ -10,7 +10,7 @@ import { renderHook, act } from "@testing-library/react";
 const fila = vi.hoisted(() => ({ tamanho: 2 }));
 const drenarFila = vi.hoisted(() => vi.fn(() => Promise.resolve({ enviadas: 0, falhas: [], guardadas: [], esperando: [], esperandoMensalidade: false, restantes: 0 })));
 
-vi.mock("@/lib/offline/filaApp", () => ({ filaOffline: { tamanho: () => fila.tamanho } }));
+vi.mock("@/lib/offline/filaApp", () => ({ filaOffline: { tamanho: () => fila.tamanho, listar: () => [] } }));
 vi.mock("@/lib/offline/fila", () => ({ drenarFila }));
 vi.mock("@/lib/offline/travaEntreAbas", () => ({ comTravaEntreAbas: (_n, tarefa) => tarefa().then(() => true) }));
 vi.mock("@/features/estoque/dados/saldos", () => ({}));

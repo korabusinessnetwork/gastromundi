@@ -1,3 +1,20 @@
+## Rodada 317, parte da TD103: a venda parada no aparelho, de um cliente excluído, tem saída, 2026-12-29
+- Decisão do dono (068, item 2). Na recusa GMK03, pelo código: sem fiado, "Enviar sem o cliente"; com fiado, a busca do
+  fechamento escolhe outro cliente, que fica com a dívida. É a mesma venda (id, itens, pagamentos, hora, quem cobrou),
+  com a receita e a nota juntas, trocadas na fila antes do envio, numa gravação só. Resposta perdida, dois toques e
+  outra aba não criam outra venda (provado também num Postgres local). Sem migration.
+- Revisão aprovada; segurança com pontos baixos fechados no ajuste: a nota saía com o nome do excluído, o toque dobrado
+  enviava a dívida, o erro técnico sem internet e a recusa atrasada de outra aba. Defeito antigo fechado junto: a receita
+  de uma venda que foi para a fila era tentada direto, recusada e perdida; agora vai para a fila atrás da venda.
+- Na integração: a nota também vai direto para a fila com a venda, e a busca de cliente que falhou se refaz quando a
+  internet volta.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 315, 2026-12-29
+- Verificação da integração (a main não andou, 51cee1e8): lint sem erro, 872 arquivos e 14597 testes, build limpo, sem
+  banco. PR #357 com CI verde de primeira, mesclado pela regra de rodada terminada em c9c28e5b; deploy 8935787795.
+  Falta tocar em Atualizar nos celulares (pendência AN 1).
+
 ## Rodada 315, TD102: o pedido que volta guardado no celular é conferido com o cardápio de agora, 2026-12-29
 - O defeito: o carrinho e a espera guardados no aparelho (rodadas 281 e 314) voltavam até 2 horas depois como estavam; o
   produto pausado, excluído ou que acabou ia para a cozinha, e o preço velho entrava na comanda.

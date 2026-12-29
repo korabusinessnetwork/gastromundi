@@ -80,10 +80,10 @@ export function cargoGravaOp(cargo, op) {
   return cargos === null || cargos.includes(cargo);
 }
 
-const idDaVenda = (op) => op?.payload?.id ?? op?.payload?.data?.id ?? null;
+export const idDaVenda = (op) => op?.payload?.id ?? op?.payload?.data?.id ?? null;
 
 /** O id da venda de que a receita ou a nota depende, ou null. */
-const vendaDaQualDepende = (op) =>
+export const vendaDaQualDepende = (op) =>
   op?.tipo === "insert_lancamento" ? (op.dados?.venda_id ?? null)
     : op?.tipo === "emitir_nfce" ? (op.vendaId ?? op.venda?.id ?? null)
     : null;
@@ -106,6 +106,25 @@ export function opEsperaQuemGrava(op, ops, cargo, grava = cargoGravaOp) {
   const vendaId = vendaDaQualDepende(op);
   if (!vendaId || !Array.isArray(ops)) return false;
   return ops.some((o) => o?.tipo === "insert_venda" && idDaVenda(o) === vendaId && !grava(cargo, o));
+}
+
+/**
+ * A venda de que a receita ou a nota depende, quando ela ainda está na fila e não
+ * subiu nesta passada, ou null (rodada 317). A venda recusada e solta no meio da
+ * mesma passada (o "Enviar sem o cliente" tocado em outra aba) só sobe na próxima: a
+ * receita que vem logo atrás bateria na chave estrangeira da venda (23503), que não
+ * é erro de rede, e sairia da fila de vez. A op enviada só sai da fila no fim da
+ * passada, por isso quem chama diz quais já subiram.
+ *
+ * @param {any} op - a op que vai subir
+ * @param {any[]} ops - a fila de agora (`filaOffline.listar()`)
+ * @param {Set<string>} [jaSubiram] - as vendas que o banco confirmou nesta passada
+ * @returns {string|null}
+ */
+export function vendaAindaNaFila(op, ops, jaSubiram = new Set()) {
+  const vendaId = vendaDaQualDepende(op);
+  if (!vendaId || jaSubiram.has(vendaId) || !Array.isArray(ops)) return null;
+  return ops.some((o) => o?.tipo === "insert_venda" && idDaVenda(o) === vendaId) ? vendaId : null;
 }
 
 /**
