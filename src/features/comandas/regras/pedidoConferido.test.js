@@ -55,7 +55,7 @@ describe("conferirPedido", () => {
   });
 
   it("as marcas da tela não vão para a comanda", () => {
-    expect(semMarcasDaTela({ ...suco, _key: 1.5 })).toEqual({ id: 1, name: "Suco", price: 10, qty: 2 });
+    expect(semMarcasDaTela({ ...suco, _key: 1.5, levadoAoCaixa: true })).toEqual({ id: 1, name: "Suco", price: 10, qty: 2 });
   });
 });
 

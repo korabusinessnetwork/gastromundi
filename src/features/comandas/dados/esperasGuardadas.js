@@ -37,7 +37,7 @@
 
 import { estabelecimentoDoToken } from "@/lib/tokenSessao";
 import { lerContaDoTokenLocal, lerTokenAuthLocal } from "@/utils/session";
-import { esperasDoGuardado, esperasParaGuardar } from "@/features/comandas/regras/esperasGuardadas";
+import { esperasDoGuardado, esperasParaGuardar, mesmaEspera } from "@/features/comandas/regras/esperasGuardadas";
 
 export const PREFIXO_DAS_ESPERAS = "kora.esperas.v1:";
 
@@ -147,9 +147,6 @@ export function lerEsperasGuardadas(dono, { agora = Date.now(), storage = storag
   limparSemNadaValido(storage, PREFIXO_DAS_ESPERAS, (g) => esperasDoGuardado(g?.esperas, agora).esperas.length > 0);
   return lidas;
 }
-
-/** A mesma espera na mesma versão: mesma comanda e mesma hora da última mudança. */
-const mesmaEspera = (a, b) => a?.comanda === b?.comanda && a?.guardadaEm === b?.guardadaEm;
 
 /**
  * Regrava na chave do dono só a parte do que já está lá que ainda vale:

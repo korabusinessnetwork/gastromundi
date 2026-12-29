@@ -182,6 +182,53 @@ describe("conferirItem, o produto com escolhas", () => {
     });
   });
 
+  // Ajuste da revisão (segurança A-3): salvar o produto no cadastro, sem mudar nada, travava o
+  // pedido de quem tem dois grupos iguais nas opções e no preço, com limites diferentes.
+  describe("dois grupos com as mesmas opções e o mesmo preço, com limites diferentes, regravados pelo cadastro", () => {
+    const EXTRAS = [[CATUPIRY.id, 3]];
+    const um = (id) => lista(id, EXTRAS, { nome: "Borda", minimo: 1, maximo: 1 });
+    const ateTres = (id) => lista(id, EXTRAS, { nome: "Extra", minimo: 0, maximo: 3 });
+    const com = (...grupos) => catalogo({ gruposPorProduto: { 1: grupos } });
+    const item = (...escolhas) => guardado(montarItemProdutoEscolhas(SUCO, escolhas));
+    const catupiry = (grupoId, qtd) => ({ ...escolha(CATUPIRY, 3, { id: grupoId, regraPreco: "soma" }), qtd });
+    const ordens = [["o menor primeiro", com(um("n1"), ateTres("n2"))], ["o maior primeiro", com(ateTres("n2"), um("n1"))]];
+
+    it.each(ordens)("a quantidade diz de qual grupo é, %s", (_ordem, c) => {
+      // A borda e os extras; e quem escolheu os extras antes da borda.
+      for (const escolhas of [[catupiry("velho-1", 1), catupiry("velho-2", 3)], [catupiry("velho-2", 3), catupiry("velho-1", 1)]]) {
+        const r = conferirItem(item(...escolhas), c);
+        expect(r.situacao).toBe("igual");
+        expect(r.item.combo.escolhas.map((e) => [e.qtd, e.grupoId])).toEqual(escolhas.map((e) => [e.qtd, e.qtd === 1 ? "n1" : "n2"]));
+      }
+    });
+
+    it.each(ordens)("a escolha única vai para o grupo obrigatório, e não deixa ele vazio, %s", (_ordem, c) => {
+      const r = conferirItem(item(catupiry("velho-1", 1)), c);
+      expect(r).toMatchObject({ situacao: "igual", item: { combo: { escolhas: [{ grupoId: "n1" }] } } });
+    });
+
+    it.each(ordens)("a quantidade que não cabe em nenhum continua pedindo para montar de novo, %s", (_ordem, c) => {
+      expect(conferirItem(item(catupiry("velho-1", 1), catupiry("velho-2", 4)), c)).toMatchObject({ situacao: "remontar" });
+      expect(conferirItem(item(catupiry("velho-2", 3)), c)).toMatchObject({ situacao: "remontar" });
+    });
+
+    it("com preços diferentes, só a quantidade que decide sozinha dá certeza", () => {
+      const caro = lista("n2", [[CATUPIRY.id, 5]], { minimo: 0, maximo: 3 });
+      expect(conferirItem(item(catupiry("velho-1", 1)), com(um("n1"), caro))).toMatchObject({ situacao: "remontar" });
+      expect(conferirItem(item(catupiry("velho-1", 1), catupiry("velho-2", 3)), com(caro, um("n1")))).toMatchObject({ situacao: "mudou", de: 22, para: 28 });
+    });
+  });
+
+  // Roda a cada desenho do celular: tentar todas as ordens de nove grupos iguais seriam 362 mil.
+  it("muitos grupos iguais em tudo, regravados: um jeito só basta, sem travar o celular", () => {
+    const nove = [...Array(9).keys()];
+    const fatia = (id) => ({ ...SABORES, id, minimo: 1, maximo: 1 });
+    const item = guardado(montarItemProdutoEscolhas(PIZZA, nove.map((n) => escolha(CALABRESA, 40, fatia(`velho-${n}`)))));
+    const inicio = performance.now();
+    expect(conferirItem(item, catalogo({ gruposPorProduto: { [PIZZA.id]: nove.map((n) => fatia(`novo-${n}`)) } }))).toMatchObject({ situacao: "igual" });
+    expect(performance.now() - inicio).toBeLessThan(1000);
+  });
+
   it("a escolha tirada do grupo, o grupo apagado e a regra de quantas mudada: montar de novo", () => {
     const MUDARAM = { situacao: "remontar", porque: "As escolhas de Pizza grande mudaram no cardápio." };
     const grupos = (...g) => catalogo({ gruposPorProduto: { [PIZZA.id]: g } });
@@ -202,6 +249,36 @@ describe("conferirItem, o produto com escolhas", () => {
     expect(conferirItem(dobro, c({ ...extras, itens: [{ produtoId: CATUPIRY.id, preco: 4, ativo: true }] })))
       .toMatchObject({ situacao: "mudou", de: 16, para: 18 });
     expect(conferirItem(dobro, c({ ...extras, maximo: 1 }))).toMatchObject({ situacao: "remontar" });
+  });
+});
+
+// Ajuste da revisão (segurança B-2): os produtos vieram do banco e as escolhas não. O que
+// depende só do produto é conferido; as escolhas e o preço delas, não.
+describe("conferirItem, sem as escolhas e os combos (null)", () => {
+  const semEscolhas = (c) => ({ ...c, combos: null, gruposPorProduto: null });
+
+  it("o item sem escolhas é conferido: preço, pausado, excluído e acabou", () => {
+    expect(conferirItem(suco, semEscolhas(catalogo()))).toEqual({ situacao: "igual", item: suco });
+    expect(conferirItem(suco, semEscolhas(com({ id: 1, price: 12 })))).toEqual({ situacao: "mudou", de: 10, para: 12, item: { ...suco, price: 12 } });
+    expect(conferirItem(suco, semEscolhas(com({ id: 1, active: false })))).toMatchObject({ situacao: "fora" });
+    expect(conferirItem(suco, semEscolhas(sem(1)))).toMatchObject({ situacao: "fora" });
+    expect(conferirItem(suco, semEscolhas(com({ id: 1, acabou: AVISO }))).porque).toMatch(/^Suco acabou\. Bea avisou /);
+    // O produto tem grupo opcional, e a pessoa não escolheu nada: o preço é só o do produto.
+    const semNada = guardado(montarItemProdutoEscolhas(SUCO, []));
+    expect(conferirItem(semNada, semEscolhas(com({ id: 1, price: 12 })))).toMatchObject({ situacao: "mudou", de: 10, para: 12 });
+  });
+
+  it("do item com escolhas, só o próprio produto fora da venda; as escolhas e o preço ficam como estão", () => {
+    expect(conferirItem(pizza, semEscolhas(com({ id: PIZZA.id, price: 7 })))).toEqual({ situacao: "igual", item: pizza });
+    expect(conferirItem(pizza, semEscolhas(com({ id: CALABRESA.id, acabou: AVISO })))).toEqual({ situacao: "igual", item: pizza });
+    expect(conferirItem(pizza, semEscolhas(com({ id: PIZZA.id, active: false })))).toEqual({
+      situacao: "fora", porque: "Pizza grande não está mais à venda.", item: pizza,
+    });
+  });
+
+  it("o combo fica como está: a lista de combos também não veio", () => {
+    const combo = guardado({ id: 42, name: "Combo da casa", price: 38, combo: { comboId: "c1", escolhas: [] } });
+    expect(conferirItem(combo, semEscolhas(catalogo()))).toEqual({ situacao: "igual", item: combo });
   });
 });
 

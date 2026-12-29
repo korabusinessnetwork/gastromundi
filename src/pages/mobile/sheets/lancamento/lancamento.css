@@ -893,8 +893,8 @@
 
 /* Ajuste da revisão da rodada 314: a linha fixa do pedido que pode já estar numa
    comanda (a página recarregou no meio do lançamento, ou ele foi levado à página
-   do Wi-Fi do caixa). Fica no carrinho e no lançamento até o carrinho mudar, na
-   cor de atenção do tema, como o "Deixar em espera". */
+   do Wi-Fi do caixa). Fica no carrinho e no lançamento enquanto houver nele algum
+   item que pode já ter ido, na cor de atenção do tema, como o "Deixar em espera". */
 .lancamento-aviso {
   display: flex;
   align-items: flex-start;

@@ -25,7 +25,8 @@
  * útil para desistir do lançamento sem confirmar. Backward compatible.
  *
  * `aviso` (rodada 314, ajuste da revisão): a linha fixa do pedido que pode já
- * estar numa comanda, logo acima do botão de lançar, até o carrinho mudar.
+ * estar numa comanda, logo acima do botão de lançar, enquanto o carrinho tiver algum
+ * item que pode já ter ido (rodada 315).
  *
  * `mudancas` e `onTirar` (rodada 315): o que mudou no cardápio com o pedido
  * guardado, item a item, junto do botão de lançar. Com algo que não pode ir,

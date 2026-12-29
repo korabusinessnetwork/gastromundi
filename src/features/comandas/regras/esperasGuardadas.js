@@ -46,6 +46,17 @@ const plural = (n, um, varios) => (n === 1 ? um : varios);
 export const carimbarEspera = (lista, comanda, agora) =>
   (Array.isArray(lista) ? lista : []).map((e) => (e?.comanda === comanda ? { ...e, guardadaEm: agora } : e));
 
+/**
+ * A mesma espera na mesma versão: mesma comanda e mesma hora da última mudança. É assim que
+ * o envio e o aparelho a reconhecem, e não pelo objeto: a marca de levada ao caixa, posta no
+ * meio do envio, troca o objeto e não a versão (ajuste da revisão da rodada 315).
+ *
+ * @param {{ comanda: string, guardadaEm?: number }} a
+ * @param {{ comanda: string, guardadaEm?: number }} b
+ * @returns {boolean}
+ */
+export const mesmaEspera = (a, b) => a?.comanda === b?.comanda && a?.guardadaEm === b?.guardadaEm;
+
 function itemParaGuardar(item) {
   const guardado = {};
   for (const campo of CAMPOS_DO_ITEM) if (item[campo] !== undefined) guardado[campo] = item[campo];

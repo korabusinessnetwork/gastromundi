@@ -607,3 +607,12 @@ foram conferidos no código e confirmados.
   no carrinho e no lançamento mesmo quando o navegador volta da página do caixa sem recarregar. Teste de gancho visto
   falhando antes.
 - Junção com a `main` (4e6873f8) sem conflito.
+
+## 16. Nota da rodada 315 (2026-12-29)
+A regra de até quando ficam as marcas do carrinho (`lancandoNa` e `levadoAoCaixa`, e a linha fixa delas) mudou em
+`specs/pedido-guardado-confere-o-cardapio.md`, seção 11. Onde este spec diz que elas ficam "até o carrinho mudar" (seções
+6, 11 e 13, critérios 23, 27 e 31), hoje elas ficam enquanto houver no carrinho algum item que voltou do aparelho, ou que
+estava nele quando foi levado ao caixa: pôr outro item, ou mudar a quantidade, não as tira mais. Limpar o carrinho, lançar, ou
+tirar o último desses itens continua tirando. O motivo é o pedido em dobro: o resto do pedido, que pode já estar na comanda,
+continuava no carrinho sem o aviso. O aviso do pedido da mesa (`pedidoDaMesa`) não mudou: sai quando o carrinho muda. O
+primeiro resíduo da seção 8 (o carrinho que volta não é conferido com o cardápio) foi fechado pela mesma rodada.

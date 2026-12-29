@@ -26,8 +26,8 @@ const emLista = (partes) => (partes.length < 2 ? partes.join("") : `${partes.sli
 /** O item que voltou do aparelho, com a marca que o faz ser conferido. Ela é da tela: não é guardada nem vai para a comanda. */
 export const comoDoAparelho = (item) => ({ ...item, doAparelho: true });
 
-/** O item sem o que é só da tela (a chave da lista e a marca de cima), como ele vai para a comanda. */
-export const semMarcasDaTela = ({ _key, doAparelho: _doAparelho, ...item }) => item;
+/** O item sem o que é só da tela (a chave da lista, a marca de cima e a de levado ao caixa), como ele vai para a comanda. */
+export const semMarcasDaTela = ({ _key, doAparelho: _doAparelho, levadoAoCaixa: _levado, ...item }) => item;
 
 const naoVai = ({ situacao }) => situacao === "fora" || situacao === "remontar";
 
@@ -39,10 +39,11 @@ function nomeDoItem(item) {
 
 /**
  * O pedido com os preços de agora e o que mudou nele. Sem catálogo confiável (null)
- * nada é conferido: os mesmos itens, sem mudança nenhuma.
+ * nada é conferido: os mesmos itens, sem mudança nenhuma. Com os produtos e sem as
+ * escolhas (`combos` e `gruposPorProduto` null), só o que depende do produto.
  *
  * @param {object[]} itens o carrinho, ou os itens de uma espera
- * @param {{ products: object[], combos: object[], gruposPorProduto: object } | null} catalogo
+ * @param {{ products: object[], combos: object[]|null, gruposPorProduto: object|null } | null} catalogo
  * @returns {{ itens: object[], mudancas: Array<{ indice: number, nome: string, situacao: "mudou"|"fora"|"remontar", trava: boolean, de?: number, para?: number, porque?: string, parte?: true }> }}
  */
 export function conferirPedido(itens, catalogo) {
@@ -57,6 +58,9 @@ export function conferirPedido(itens, catalogo) {
   });
   return { itens: deAgora, mudancas };
 }
+
+/** Algo do pedido não pode ir como está. */
+export const temTrava = (mudancas) => mudancas.some((m) => m.trava);
 
 /** O item voltou do aparelho e não pode ir como está. */
 export const itemTravado = (item, catalogo) => Boolean(catalogo && item?.doAparelho && naoVai(conferirItem(item, catalogo)));

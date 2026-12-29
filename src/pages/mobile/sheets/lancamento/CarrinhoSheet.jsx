@@ -11,7 +11,8 @@
  * (não "−0"), deixando óbvio que o próximo toque remove o item.
  *
  * `aviso` (rodada 314, ajuste da revisão): a linha fixa do pedido que pode já
- * estar numa comanda, em cima do "Limpar carrinho", até o carrinho mudar.
+ * estar numa comanda, em cima do "Limpar carrinho", enquanto tiver nele algum item
+ * que pode já ter ido (rodada 315).
  *
  * `mudancas` (rodada 315): o que mudou no cardápio nos itens que voltaram do
  * aparelho, cada uma na linha do seu item (`indice`). O item que não pode ir perde

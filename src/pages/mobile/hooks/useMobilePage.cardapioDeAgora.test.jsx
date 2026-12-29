@@ -189,12 +189,18 @@ describe("o carrinho que volta com algo fora da venda", () => {
 
   it("quando só havia o que saiu da venda, o carrinho fica vazio e o lançamento fecha: a tela não abre comanda vazia", async () => {
     guardarCarrinho([itemPao]);
-    app(cardapioCom({ id: 2, active: false }));
+    app(cardapioCom({ id: 2, active: false }), { pending: [{ id: "o-12", comanda: "12", status: "open", items: [], total: 0 }] });
     const { result } = await abrirCelular();
     act(() => result.current.lancarESair());
     act(() => result.current.setCartAberto(true));
+    act(() => { result.current.setLancComanda("12"); result.current.setLancMesa("3"); result.current.setLancApelido("João"); });
+    expect(result.current.comandaEmEdicao?.id).toBe("o-12");
     act(() => result.current.tirarForaDaVenda());
     expect(result.current.cartItems).toEqual([]);
+    // Ajuste da revisão (segurança A-2): a comanda digitada saía da tela e continuava presa
+    // por este celular, e o caixa lia "em uso por Ana".
+    expect([result.current.lancComanda, result.current.lancMesa, result.current.lancApelido]).toEqual(["", "", ""]);
+    expect(result.current.comandaEmEdicao).toBeNull();
     expect(result.current.showLancar).toBe(false);
     expect(result.current.cartAberto).toBe(false);
     expect(result.current.toast).toBe("Pão saiu do pedido, e não sobrou nada nele.");
@@ -287,10 +293,40 @@ describe("as marcas do carrinho depois da conferência", () => {
     expect(celular.result.current.avisoDoCarrinho).toMatch(/^Este pedido pode já estar na Comanda 12, ou ter sido lançado/);
     expect(carrinhoNoAparelho()).toMatchObject({ lancandoNa: "12", levadoAoCaixa: true, itens: [expect.objectContaining({ name: "Suco" })] });
     celular.unmount();
-    // A pessoa mexer no carrinho continua tirando a marca, como antes.
+    // Mudar a quantidade do que voltou também não; tirar o último que voltou, sim.
     const { result } = await abrirCelular();
     act(() => result.current.handleChangeQty(0, 1));
+    expect(result.current.avisoDoCarrinho).toMatch(/^Este pedido pode já estar na Comanda 12/);
+    act(() => result.current.handleChangeQty(0, 0));
     expect(result.current.avisoDoCarrinho).toBeNull();
+  });
+
+  // Ajuste da revisão: a própria tela manda montar de novo, e o Suco continuava no carrinho.
+  it("montar de novo a pizza, como a tela pede, não apaga a marca do resto do pedido, na tela e no aparelho", async () => {
+    guardarCarrinho([itemSuco, itemPizza], { lancandoNa: "12" });
+    app(cardapioCom({ id: 31, active: false }));
+    const celular = await abrirCelular();
+    act(() => celular.result.current.tirarForaDaVenda());
+    act(() => celular.result.current.handleAddProduct(PIZZA));
+    act(() => celular.result.current.confirmarEscolhas([{ ...itemPizza.combo.escolhas[0], produtoId: 32, nome: "Portuguesa" }]));
+    expect(linhas(celular.result)).toEqual(["2x Suco 10", "1x Pizza 40"]);
+    expect(celular.result.current.avisoDoCarrinho).toBe(NA_12);
+    expect(carrinhoNoAparelho()).toMatchObject({ lancandoNa: "12" });
+    celular.unmount();
+    const { result } = await abrirCelular();
+    expect(result.current.toast).toMatch(/Ele estava sendo lançado na Comanda 12 quando a página recarregou\./);
+  });
+
+  it("quando só sobra o que foi montado agora, a marca sai", async () => {
+    guardarCarrinho([itemPizza], { lancandoNa: "12" });
+    app(cardapioCom({ id: 31, active: false }));
+    const { result } = await abrirCelular();
+    act(() => result.current.handleAddProduct(SUCO));
+    expect(result.current.avisoDoCarrinho).toBe(NA_12);
+    act(() => result.current.tirarForaDaVenda());
+    expect(linhas(result)).toEqual(["1x Suco 10"]);
+    expect(result.current.avisoDoCarrinho).toBeNull();
+    expect(carrinhoNoAparelho()).not.toHaveProperty("lancandoNa");
   });
 });
 
@@ -313,14 +349,29 @@ describe("sem catálogo confiável não se confere nada", () => {
     expect(result.current.carrinhoTravado).toBe(true);
   });
 
-  it.each([
-    ["a carga das escolhas falhou", CARDAPIO, "erro"],
-    ["a lista de produtos veio vazia", [], "ok"],
-  ])("%s: nada muda, nada trava, e o pedido pode ser lançado como estava", async (_qual, products, carga) => {
-    if (carga === "erro") carregarTodosGrupos.mockResolvedValue({ porProduto: {}, porCombo: {}, error: { message: "caiu" } });
+  // Ajuste da revisão (segurança B-2): os produtos vieram do banco e só as escolhas não.
+  it.each([["falhou sem cópia no aparelho", "erro"], ["falhou e vale a cópia do aparelho", "copia"]])(
+    "a carga das escolhas %s: confere o que depende só do produto, e o preço do item com escolhas fica",
+    async (_qual, carga) => {
+      if (carga === "copia") { app(); guardarCopiaDosGruposDeEscolha({ 3: [SABOR] }); }
+      carregarTodosGrupos.mockResolvedValue({ porProduto: {}, porCombo: {}, error: { message: "caiu" } });
+      guardarCarrinho([itemSuco, itemPao, itemPizza]);
+      app(cardapioCom({ id: 1, price: 12 }, { id: 2, active: false }, { id: 3, price: 50 }));
+      const { result } = await abrirCelular(carga);
+      expect(linhas(result)).toEqual(["2x Suco 12", "1x Pão 8", "1x Pizza 40"]);
+      expect(result.current.mudancasDoCarrinho.map((m) => `${m.nome} ${m.situacao}`)).toEqual(["Suco mudou", "Pão fora"]);
+      expect(result.current.conferindoCarrinho).toBe(false);
+      act(() => result.current.tirarForaDaVenda());
+      await lancarNa(result, "7");
+      expect(lancados().map((i) => `${i.name} ${i.price}`)).toEqual(["Suco 12", "Pizza 40"]);
+      expect(lancados()[1].combo).toEqual(itemPizza.combo);
+    },
+  );
+
+  it("a lista de produtos veio vazia: nada muda, nada trava, e o pedido pode ser lançado como estava", async () => {
     guardarCarrinho([itemSuco, { ...itemPao, price: 5 }]);
-    app(products);
-    const { result } = await abrirCelular(carga);
+    app([]);
+    const { result } = await abrirCelular();
     expect(linhas(result)).toEqual(["2x Suco 10", "1x Pão 5"]);
     expect(result.current.mudancasDoCarrinho).toEqual([]);
     expect(result.current.conferindoCarrinho).toBe(false);
@@ -328,19 +379,20 @@ describe("sem catálogo confiável não se confere nada", () => {
     expect(lancados().map((i) => i.price)).toEqual([10, 5]);
   });
 
-  // A cópia offline é da última carga com internet, e pode ser mais velha que o pedido.
+  // A cópia offline é da última carga com internet, e pode ser mais velha que o pedido. Quem
+  // diz que o cardápio da tela é o dela é quem o carregou (`produtosDaCopia`, do catálogo).
   it("aberto sem internet, com o cardápio da cópia do aparelho, não confere; com o cardápio do banco, confere", async () => {
     guardarCarrinho([{ ...itemSuco, price: 12 }]);
     app();
     guardarCopiaDosGruposDeEscolha({});
     carregarTodosGrupos.mockResolvedValueOnce({ porProduto: {}, porCombo: {}, error: { message: "Failed to fetch" } });
-    app(CARDAPIO, { redeOnline: false, abriuSemInternet: true });
+    app(CARDAPIO, { redeOnline: false, abriuSemInternet: true, produtosDaCopia: true });
     const { result, rerender } = await abrirCelular("copia");
     expect(linhas(result)).toEqual(["2x Suco 12"]);
     expect(result.current.conferindoCarrinho).toBe(false);
 
     // A rede voltou e as escolhas vieram do banco, mas o cardápio da tela ainda é o da cópia.
-    app(CARDAPIO, { redeOnline: true, abriuSemInternet: false });
+    app(CARDAPIO, { redeOnline: true, abriuSemInternet: false, produtosDaCopia: true });
     rerender();
     await waitFor(() => expect(result.current.cargaOpcoes).toBe("ok"));
     expect(linhas(result)).toEqual(["2x Suco 12"]);
@@ -356,12 +408,117 @@ describe("sem catálogo confiável não se confere nada", () => {
     guardarCarrinho([{ ...itemSuco, price: 12 }]);
     app([], { loading: true });
     const { result, rerender } = await abrirCelular();
-    app(CARDAPIO, { loading: true, abriuSemInternet: true });
+    app(CARDAPIO, { loading: true, abriuSemInternet: true, produtosDaCopia: true });
     rerender();
-    app(CARDAPIO, { loading: false, abriuSemInternet: false });
+    app(CARDAPIO, { loading: false, abriuSemInternet: false, produtosDaCopia: true });
     rerender();
     expect(linhas(result)).toEqual(["2x Suco 12"]);
     expect(result.current.mudancasDoCarrinho).toEqual([]);
+  });
+
+  // Ajuste da revisão (segurança B-2 e dois menores): a tela do celular é remontada (o garçom
+  // vai a um módulo que abre no computador e volta), e a origem era adivinhada nela.
+  it("a tela aberta com a internet já de volta, e o cardápio ainda da cópia, não troca o preço certo pelo antigo", async () => {
+    guardarCarrinho([{ ...itemSuco, price: 12 }]);
+    app(CARDAPIO, { abriuSemInternet: false, produtosDaCopia: true });
+    const { result } = await abrirCelular();
+    expect(linhas(result)).toEqual(["2x Suco 12"]);
+    expect(result.current.mudancasDoCarrinho).toEqual([]);
+  });
+
+  it("a tela aberta com os produtos já relidos do banco confere, mesmo com o app ainda marcado de aberto sem internet", async () => {
+    guardarCarrinho([itemSuco, itemPao]);
+    app(cardapioCom({ id: 1, price: 12 }, { id: 2, active: false }), { abriuSemInternet: true, produtosDaCopia: false });
+    const { result } = await abrirCelular();
+    expect(linhas(result)).toEqual(["2x Suco 12", "1x Pão 8"]);
+    expect(result.current.carrinhoTravado).toBe(true);
+  });
+});
+
+// Ajuste da revisão (segurança B-3): o aviso chega com o envio no caminho. A tela travava, e o
+// laço, com a foto do toque, mandava assim mesmo.
+describe("o aviso da cozinha que chega no meio do envio", () => {
+  const ACABOU = { acabou_por: "Bea", acabou_em: new Date().toISOString() };
+  /** O próximo `addPending` fica no caminho até alguém liberar. */
+  function segurarAbertura() {
+    let liberar;
+    addPending.mockImplementationOnce(() => new Promise((r) => { liberar = () => r({ error: null }); }));
+    return () => act(async () => { liberar(); });
+  }
+
+  it("no Enviar todos, a espera que travou no meio fica na lista com o motivo, e as outras vão com o preço do momento", async () => {
+    const liberar = segurarAbertura();
+    guardarEsperas(["7", [itemSuco]], ["9", [itemPao]], ["8", [itemSuco]]);
+    app();
+    const { result, rerender } = await abrirCelular();
+    act(() => { void result.current.enviarEsperas(); });
+    await waitFor(() => expect(addPending).toHaveBeenCalledTimes(1));
+    app(cardapioCom({ id: 2, acabou: ACABOU }, { id: 1, price: 12 }));
+    rerender();
+    await liberar();
+    await waitFor(() => expect(result.current.salvando).toBe(false));
+    expect(addPending.mock.calls.map(([o]) => o.comanda)).toEqual(["7", "8"]);
+    expect(lancados().map((i) => `${i.name} ${i.price}`)).toEqual(["Suco 12", "Suco 12"]);
+    expect(result.current.esperas).toEqual([expect.objectContaining({
+      comanda: "9", erro: "Tire do pedido o que não pode ir e envie de novo.",
+      mudancas: [expect.objectContaining({ situacao: "fora", porque: expect.stringMatching(/^Pão acabou\. Bea avisou /) })],
+    })]);
+    expect(esperasNoAparelho().map((e) => e.comanda)).toEqual(["9"]);
+  });
+
+  it("o que acaba enquanto a própria comanda é aberta também não vai: a espera fica", async () => {
+    const liberar = segurarAbertura();
+    guardarEsperas(["9", [itemPao]]);
+    app();
+    const { result, rerender } = await abrirCelular();
+    act(() => { void result.current.enviarEsperas(); });
+    await waitFor(() => expect(addPending).toHaveBeenCalledTimes(1));
+    app(cardapioCom({ id: 2, acabou: ACABOU }));
+    rerender();
+    await liberar();
+    await waitFor(() => expect(result.current.salvando).toBe(false));
+    expect(lancados()).toEqual([]);
+    expect(result.current.esperas).toEqual([expect.objectContaining({ comanda: "9", erro: "Tire do pedido o que não pode ir e envie de novo." })]);
+  });
+
+  it("se o cardápio deixa de ser confiável no meio, vale o do toque, que é o preço que a pessoa viu", async () => {
+    const liberar = segurarAbertura();
+    guardarEsperas(["7", [itemSuco]], ["9", [itemSuco, itemPao]]);
+    app(cardapioCom({ id: 1, price: 12 }, { id: 2, active: false }));
+    const { result, rerender } = await abrirCelular();
+    act(() => { void result.current.enviarEsperas(); });
+    await waitFor(() => expect(addPending).toHaveBeenCalledTimes(1));
+    app([]);
+    rerender();
+    await liberar();
+    await waitFor(() => expect(result.current.salvando).toBe(false));
+    expect(lancados().map((i) => `${i.name} ${i.price}`)).toEqual(["Suco 12"]);
+    expect(result.current.esperas.map((e) => e.comanda)).toEqual(["9"]);
+  });
+
+  it("no lançamento do carrinho, o que acaba com a gravação no caminho não vai, o pedido fica, e a frase sai quando a cozinha avisa que voltou", async () => {
+    const liberar = segurarAbertura();
+    guardarCarrinho([itemSuco, itemPao]);
+    app();
+    const { result, rerender } = await abrirCelular();
+    act(() => result.current.setLancComanda("7"));
+    act(() => { void result.current.handleLancar(); });
+    await waitFor(() => expect(addPending).toHaveBeenCalledTimes(1));
+    app(cardapioCom({ id: 2, acabou: ACABOU }));
+    rerender();
+    await liberar();
+    await waitFor(() => expect(result.current.salvando).toBe(false));
+    expect(lancados()).toEqual([]);
+    expect(linhas(result)).toEqual(["2x Suco 10", "1x Pão 8"]);
+    expect(result.current.lancErro).toBe("Tire do pedido o que não pode ir para lançar o resto.");
+    // Nada foi: o carrinho guardado não diz que estava indo para a 7.
+    expect(carrinhoNoAparelho()).not.toHaveProperty("lancandoNa");
+
+    app();
+    rerender();
+    expect(result.current.lancErro).toBe("");
+    await act(async () => { await result.current.handleLancar(); });
+    expect(lancados().map((i) => i.name)).toEqual(["Suco", "Pão"]);
   });
 });
 
@@ -389,6 +546,23 @@ describe("as esperas que voltam", () => {
     expect(result.current.esperas[0].erro).toBeUndefined();
     await act(async () => { await result.current.enviarEsperas(); });
     expect(lancados().map((i) => i.name)).toEqual(["Suco", "Suco"]);
+    expect(result.current.esperas).toEqual([]);
+  });
+
+  // Ajuste da revisão (segurança A-1): a frase ficava na linha depois do Voltou, já sem o motivo
+  // e sem o botão de tirar, e o único toque que sobrava era a lixeira, que apaga o pedido.
+  it("a cozinha avisou que voltou depois da tentativa: a linha fica sem erro e a espera vai", async () => {
+    guardarEsperas(["9", [itemPao]]);
+    app(cardapioCom({ id: 2, acabou: { acabou_por: "Bea", acabou_em: new Date().toISOString() } }));
+    const { result, rerender } = await abrirCelular();
+    await act(async () => { await result.current.enviarEsperas(); });
+    expect(result.current.esperas[0].erro).toBe("Tire do pedido o que não pode ir e envie de novo.");
+    app();
+    rerender();
+    expect(result.current.esperas[0].mudancas).toEqual([]);
+    expect(result.current.esperas[0].erro).toBeUndefined();
+    await act(async () => { await result.current.enviarEsperas(); });
+    expect(lancados().map((i) => i.name)).toEqual(["Pão"]);
     expect(result.current.esperas).toEqual([]);
   });
 
@@ -481,9 +655,34 @@ describe("a espera levada para a página do Wi-Fi do caixa", () => {
     expect(result.current.esperas[0]).toMatchObject({ levadaAoCaixa: true, mudancas: [expect.objectContaining({ situacao: "mudou" })] });
   });
 
-  // A página sai antes de a tela gravar: quem marca o aparelho é a camada de dados. E, com um
-  // envio em andamento, trocar os objetos da lista da tela faria a espera enviada ficar nela.
-  it("no meio de um envio, o toque marca o aparelho sem mexer na lista da tela: a enviada sai dela", async () => {
+  // A página sai antes de a tela gravar: quem marca o aparelho é a camada de dados. Ajuste da
+  // revisão (segurança B-1): a marca tem de estar também na tela, senão o fim do envio regravava
+  // a lista sem ela, e a espera que sobrou voltava só com "Revise e envie.".
+  it("no meio de um envio, o toque marca o aparelho e a tela: a enviada sai, e a que sobra fica marcada e volta dizendo", async () => {
+    let liberar;
+    addPending.mockImplementationOnce(() => new Promise((r) => { liberar = () => r({ error: null }); }));
+    guardarEsperas(["7", [itemSuco]], ["9", [itemPao]]);
+    app();
+    const celular = await abrirCelular();
+    const { result } = celular;
+    act(() => { void result.current.enviarEsperas(); });
+    await waitFor(() => expect(addPending).toHaveBeenCalledTimes(1));
+    act(() => result.current.marcarLevadoAoCaixa());
+    expect(esperasNoAparelho().map((e) => [e.comanda, e.levadaAoCaixa])).toEqual([["7", true], ["9", true]]);
+    // A 7 chega ao banco; a 9 falha e fica.
+    addPending.mockResolvedValueOnce({ error: { message: "rede caiu" } });
+    await act(async () => { liberar(); });
+    await waitFor(() => expect(result.current.salvando).toBe(false));
+    expect(addPending).toHaveBeenCalledTimes(2);
+    expect(result.current.esperas).toEqual([expect.objectContaining({ comanda: "9", levadaAoCaixa: true, erro: "Erro ao enviar. Tente de novo." })]);
+    expect(esperasNoAparelho()).toEqual([expect.objectContaining({ comanda: "9", levadaAoCaixa: true })]);
+    celular.unmount();
+
+    const volta = await abrirCelular();
+    expect(volta.result.current.toast).toMatch(/^1 pedido em espera voltou\. Ele foi levado para a página do Wi-Fi do caixa/);
+  });
+
+  it("no meio de um envio em que todas vão, o toque não deixa nenhuma enviada na lista nem no aparelho", async () => {
     let liberar;
     addPending.mockImplementationOnce(() => new Promise((r) => { liberar = () => r({ error: null }); }));
     guardarEsperas(["7", [itemSuco]], ["9", [itemPao]]);
@@ -492,10 +691,10 @@ describe("a espera levada para a página do Wi-Fi do caixa", () => {
     act(() => { void result.current.enviarEsperas(); });
     await waitFor(() => expect(addPending).toHaveBeenCalledTimes(1));
     act(() => result.current.marcarLevadoAoCaixa());
-    expect(esperasNoAparelho().map((e) => [e.comanda, e.levadaAoCaixa])).toEqual([["7", true], ["9", true]]);
     await act(async () => { liberar(); });
     await waitFor(() => expect(result.current.salvando).toBe(false));
     expect(result.current.esperas).toEqual([]);
+    expect(esperasNoAparelho()).toBeNull();
     expect(addPending).toHaveBeenCalledTimes(2);
   });
 

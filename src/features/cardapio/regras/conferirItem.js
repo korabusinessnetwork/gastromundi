@@ -33,24 +33,38 @@ const opcaoDeAgora = (grupo, produtoId, products) => resolverOpcoes(grupo, produ
 const mesmaConta = (a, b, escolhas, products) => regraValida(a.regraPreco) === regraValida(b.regraPreco)
   && escolhas.every((e) => opcaoDeAgora(a, e.produtoId, products)?.preco === opcaoDeAgora(b, e.produtoId, products)?.preco);
 
-/**
- * De qual grupo de agora são as escolhas feitas num grupo de antes, ou null sem
- * certeza. O id é a resposta quando ele ainda existe. Salvar o produto ou o combo no
- * cadastro apaga e cria os grupos de novo, com outro id, mesmo quando só o preço
- * mudou: aí vale o único grupo livre que tem todas estas opções. Havendo mais de um,
- * só serve se todos cobram o mesmo, porque então a conta não depende de qual é.
- */
-function grupoDeAgora(grupoId, escolhas, livres, products) {
-  const pelaId = livres.find((g) => mesmoId(g.id, grupoId));
-  if (pelaId) return pelaId;
-  const [primeiro, ...outros] = livres.filter((g) => escolhas.every((e) => temAOpcao(g, e.produtoId, products)));
-  return primeiro && outros.every((g) => mesmaConta(primeiro, g, escolhas, products)) ? primeiro : null;
-}
-
 /** A quantidade escolhida cabe no que o grupo pede agora (teto zero é sem limite). */
 function cabeNoGrupo(grupo, n) {
   const teto = Number(grupo.maximo ?? 1) || 0;
   return n >= (Number(grupo.minimo ?? 0) || 0) && (teto === 0 || n <= teto);
+}
+
+/** Dois grupos iguais nisto dão a mesma conta e o mesmo encaixe para qualquer escolha. */
+const assinaturaDoGrupo = ({ origem, categoria, regraPreco, minimo, maximo, itens }) => JSON.stringify(
+  [origem, categoria, regraPreco, minimo, maximo, (itens ?? []).map((i) => [i.produtoId, i.preco, i.ativo])],
+);
+
+/**
+ * Os jeitos de casar as escolhas de cada grupo de antes com um grupo de agora: `pares`,
+ * na ordem das partes, e `livres`, os grupos em que nada foi escolhido. O id é a resposta
+ * quando ele ainda existe. Salvar o produto ou o combo no cadastro apaga e cria os grupos
+ * de novo, com outro id, mesmo quando só o preço mudou: aí serve qualquer grupo livre que
+ * tenha todas as opções e em que a quantidade caiba. São todos os jeitos, e não o primeiro,
+ * porque dois grupos com as mesmas opções podem ter limites diferentes: o primeiro que
+ * serve pode deixar outro sem lugar, ou um obrigatório vazio (ajuste da revisão).
+ */
+function casamentos([parte, ...outras], livres, products) {
+  if (!parte) return [{ pares: [], livres }];
+  const [grupoId, escolhas] = parte;
+  const pelaId = livres.find((g) => mesmoId(g.id, grupoId));
+  const servem = (pelaId ? [pelaId] : livres)
+    .filter((g) => cabeNoGrupo(g, quantas(escolhas)) && escolhas.every((e) => temAOpcao(g, e.produtoId, products)));
+  // De grupos iguais em tudo (as metades de uma pizza) basta tentar um.
+  const assinaturas = servem.map(assinaturaDoGrupo);
+  return servem.filter((_, n) => assinaturas.indexOf(assinaturas[n]) === n).flatMap((grupo) => (
+    casamentos(outras, livres.filter((g) => g !== grupo), products)
+      .map((resto) => ({ ...resto, pares: [{ escolhas, grupo }, ...resto.pares] }))
+  ));
 }
 
 /**
@@ -68,23 +82,24 @@ function escolhasDeAgora(antes, grupos, products) {
   // O produto da escolha não existe mais: é isso que a pessoa precisa saber, com ou sem o grupo.
   const excluidas = antes.filter((e) => !products.some((p) => mesmoId(p.id, e.produtoId)));
   if (excluidas.length > 0) return { sairam: excluidas.map(saiu).join(" ") };
-  const livres = [...grupos];
+  const todos = casamentos([...porGrupo], grupos, products);
+  // O grupo em que nada foi escolhido não pode ser obrigatório.
+  const inteiro = todos.find(({ livres }) => livres.every((g) => cabeNoGrupo(g, 0)));
+  const casado = inteiro ?? todos[0];
+  // Havendo mais de um jeito, só serve se todos cobram o mesmo: aí a conta não depende de qual é.
+  const cobraOMesmo = ({ pares }) => pares.every(({ grupo, escolhas }, n) => mesmaConta(casado.pares[n].grupo, grupo, escolhas, products));
+  if (!casado || !todos.every(cobraOMesmo)) return {};
   const escolhas = [];
   const sairam = [];
-  for (const [grupoId, doGrupo] of porGrupo) {
-    const grupo = grupoDeAgora(grupoId, doGrupo, livres, products);
-    if (!grupo || !doGrupo.every((e) => temAOpcao(grupo, e.produtoId, products))) return {};
-    livres.splice(livres.indexOf(grupo), 1);
+  for (const { escolhas: doGrupo, grupo } of casado.pares) {
     for (const e of doGrupo) {
       const opcao = opcaoDeAgora(grupo, e.produtoId, products);
       if (opcao) escolhas.push({ ...e, nome: opcao.nome, preco: opcao.preco, grupoId: grupo.id, regra: regraValida(grupo.regraPreco) });
       else sairam.push(saiu(e));
     }
-    if (!cabeNoGrupo(grupo, quantas(doGrupo))) return {};
   }
   if (sairam.length > 0) return { sairam: sairam.join(" ") };
-  // O grupo em que nada foi escolhido não pode ter passado a ser obrigatório.
-  return livres.every((g) => cabeNoGrupo(g, 0)) ? { escolhas } : {};
+  return inteiro ? { escolhas } : {};
 }
 
 /** O que vem no combo sem ninguém escolher: o principal, os produtos e os subprodutos. */
@@ -105,23 +120,32 @@ const oQueVem = ({ id, combo }) => JSON.stringify(
  * em `fora` e `remontar`, o guardado, sem mudança. Os nomes que as frases dizem são os
  * que estão no pedido. Não mexe nas entradas.
  *
+ * `combos` e `gruposPorProduto` null: os produtos são os de agora, mas as escolhas e os
+ * combos não vieram do banco (ajuste da revisão). Confere só o que depende do próprio
+ * produto: se ele está à venda e, no item sem escolhas, o preço. As escolhas, o preço do
+ * item que tem escolhas e o combo ficam como estão (`igual`).
+ *
  * @param {object} item o item guardado (`{ id, name, price, qty, combo? }`)
- * @param {{ products: object[], combos?: object[], gruposPorProduto?: Record<string, object[]> }} catalogo
+ * @param {{ products: object[], combos?: object[]|null, gruposPorProduto?: Record<string, object[]>|null }} catalogo
  *   o catálogo da tela (com o aviso `acabou` nos produtos), os combos à venda com os `grupos` deles, e os grupos de escolha dos produtos
  * @returns {{ situacao: "igual"|"mudou"|"fora"|"remontar", item: object, de?: number, para?: number, porque?: string, parte?: true }}
  */
 export function conferirItem(item, { products, combos = [], gruposPorProduto = {} }) {
   const comboId = item.combo?.comboId ?? null;
   const naoVai = (situacao, porque, parte) => ({ situacao, porque, item, ...(parte ? { parte: true } : {}) });
+  const antes = item.combo?.escolhas ?? [];
+  const semAsEscolhas = combos === null || gruposPorProduto === null;
 
   let grupos;
   let montar;
   if (comboId === null) {
     const produto = products.find((p) => mesmoId(p.id, item.id));
     if (!produtoVendavel(produto)) return naoVai("fora", porQueSaiuDaVenda({ ...produto, name: item.name }));
-    grupos = gruposPorProduto[produto.id] ?? [];
+    if (semAsEscolhas && antes.length > 0) return { situacao: "igual", item };
+    grupos = semAsEscolhas ? [] : gruposPorProduto[produto.id] ?? [];
     montar = (escolhas) => montarItemProdutoEscolhas(produto, escolhas);
   } else {
+    if (semAsEscolhas) return { situacao: "igual", item };
     const combo = combos.find((c) => mesmoId(c.id, comboId));
     if (!combo) return naoVai("fora", porQueSaiuDaVenda({ name: item.name }));
     const acabado = produtoAcabadoNoCombo(combo, products);
@@ -130,7 +154,7 @@ export function conferirItem(item, { products, combos = [], gruposPorProduto = {
     montar = (escolhas) => montarItemCombo(combo, escolhas);
   }
 
-  const { escolhas, sairam } = escolhasDeAgora(item.combo?.escolhas ?? [], grupos, products);
+  const { escolhas, sairam } = escolhasDeAgora(antes, grupos, products);
   if (sairam) return naoVai("remontar", sairam, true);
   if (!escolhas) return naoVai("remontar", `As escolhas de ${item.name} mudaram no cardápio.`);
   const montado = montar(escolhas);

@@ -25,7 +25,8 @@ tempo ia para a cozinha, e o preço velho entrava na comanda (TD102). O que muda
   cada pedido em espera. As linhas convivem com as que já existiam (o pedido que pode já estar na comanda, o levado ao
   caixa) e somem quando o motivo acaba.
 - **Sem catálogo confiável não se confere nada**, e o pedido não muda nem trava. A conferência roda quando o cardápio
-  chegar. Enquanto as escolhas ainda estão a caminho, o botão de lançar diz "Conferindo o cardápio…" e espera.
+  chegar. Enquanto as escolhas ainda estão a caminho, o botão de lançar diz "Conferindo o cardápio…" e espera. Se só as
+  escolhas não vierem, é conferido o que depende só do produto (ajuste da revisão, seção 11).
 - **A espera levada à página do Wi-Fi do caixa ganha a mesma marca do carrinho** (rodada 314): volta com "1 pedido em
   espera voltou. Ele foi levado para a página do Wi-Fi do caixa e pode já ter sido lançado por lá. Confira a comanda
   antes de enviar: se ele já estiver nela, tire da lista.", e a lista mostra a linha fixa em cada uma.
@@ -36,6 +37,7 @@ tempo ia para a cozinha, e o preço velho entrava na comanda (TD102). O que muda
 - **O item que a pessoa põe agora no carrinho.** Se ele acaba, é pausado ou muda de preço com o carrinho aberto, segue a
   decisão da rodada 231 (`specs/acabou-na-cozinha.md`, Edge cases): continua no carrinho e pode ser lançado, e a cozinha
   fala com o salão. O mesmo para a espera feita e enviada sem recarregar. Só o que VOLTOU do aparelho é conferido.
+  Estender é decisão pendente do dono (seção 8).
 - **Entrar de novo antes de um lançamento antigo terminar** (a outra parte da TD102, junto da TD110): só registrado, na
   seção 8.
 - **O PDV rápido do celular, o PDV do computador, o cardápio online, o delivery e a página do Wi-Fi do caixa** não mudam.
@@ -60,35 +62,40 @@ tempo ia para a cozinha, e o preço velho entrava na comanda (TD102). O que muda
   - o preço de antes continua guardado, e o aviso volta igual num segundo recarregar, antes de alguém ler;
   - o aviso da cozinha que chega depois (ele é lido à parte do catálogo) trava na hora, e o "Voltou" destrava;
   - o carrinho posto em espera vai como foi montado, e continua conferido lá.
-- **Decisão: tirar o que saiu da venda não apaga as marcas.** Quem pediu a retirada foi a tela, e o resto do pedido é o
-  mesmo que pode já estar na comanda. Mexer na quantidade ou pôr outro item continua apagando, como na rodada 314.
+- **Decisão: as marcas ficam enquanto houver no carrinho algum item que voltou do aparelho** (mudada no ajuste da
+  revisão, seção 11). Tirar o que saiu da venda, montar de novo, pôr outro item ou mudar a quantidade não as apaga: o resto
+  do pedido é o mesmo que pode já estar na comanda. Limpar o carrinho, lançar, ou tirar o último item que voltou, sim. É a
+  mesma regra que a espera já seguia, e muda a da rodada 314, em que a marca saía a qualquer mudança.
 - **Decisão: os grupos regravados pelo cadastro.** Salvar o produto (ou o combo) no cadastro apaga e cria os grupos de
   escolha de novo, com outro id, mesmo quando só o preço mudou (`salvarGrupos`, `salvar_combo`). Casar só pelo id faria
-  toda mudança de preço de uma pizza pedir para montar de novo. Quando o id não existe mais, vale o único grupo livre que
-  tem todas aquelas opções; havendo mais de um, só se todos cobram o mesmo por elas, porque aí a conta não depende de
-  qual é. Fora disso, "As escolhas de Pizza grande mudaram no cardápio. Monte de novo.".
+  toda mudança de preço de uma pizza pedir para montar de novo. Quando o id não existe mais, serve o grupo livre que tem
+  todas aquelas opções e em que a quantidade escolhida cabe; havendo mais de um jeito de encaixar as escolhas nos grupos,
+  só se todos cobram o mesmo, porque aí a conta não depende de qual é, e fica o jeito que não deixa vazio um grupo
+  obrigatório (ajuste da revisão, seção 11). Fora disso, "As escolhas de Pizza grande mudaram no cardápio. Monte de novo.".
 - **Decisão: as regras de venda são as que já existem.** `produtoVendavel`, `produtoAcabadoNoCombo`, `resolverOpcoes` e as
   contas de `combos.js`: o que a grade e a janela de escolhas venderiam agora, a conferência aceita. Por isso a opção de um
   grupo de lista cujo produto o dono pausou continua valendo (a janela ainda a oferece, resíduo da rodada 231).
 - **Decisão: o que é catálogo confiável** (`useCatalogoDeAgora`): a carga do app terminou, os produtos vieram (lista vazia
-  é carga que falhou ou login vencido), as escolhas e os combos vieram do banco, e os produtos não são os da cópia
-  offline.
+  é carga que falhou ou login vencido), e vieram do banco, e não da cópia offline. As escolhas e os combos são outra
+  leitura: sem eles, a conferência fica no que depende só do produto (ajuste da revisão, seção 11).
 - **Decisão: sem internet, a cópia offline não serve para conferir.** Ela é da última carga com internet e pode ser mais
   velha que o próprio pedido: conferir com ela trocaria o preço certo por um antigo, ou travaria um prato que voltou. O
   pedido segue como foi montado, como a grade, que sem internet vende pela mesma cópia. `abriuSemInternet` não basta para
-  reconhecê-la, porque se apaga quando a rede volta e o cardápio da tela continua o da cópia; o gancho guarda os produtos
-  que estavam na tela no fim da abertura sem internet, e só confia quando a releitura do banco troca todos. Essa
+  reconhecê-la, porque se apaga quando a rede volta e o cardápio da tela continua o da cópia; quem diz é o
+  `CatalogoProvider`, em `produtosDaCopia`, verdadeiro quando a carga põe os produtos da cópia e falso em qualquer releitura
+  boa do banco (ajuste da revisão, seção 11; antes o gancho adivinhava pela tela, e errava quando ela era remontada). Essa
   releitura já existe: recarregar a página (o aviso "A internet voltou. Recarregue..." oferece isso, quando aparece),
   voltar para o app depois de um minuto fora, ou o tempo real voltar depois de cair. Esta rodada não força outra: a única
   porta que a tela tem (`recarregarProdutos`) deixaria a grade vazia se o login tivesse vencido no meio da queda. Nada
   novo é dito na tela nesse caso: o indicador de rede já diz que está sem internet.
 - **Decisão: enquanto as escolhas carregam, lançar o que voltou espera.** É uma leitura, com limite de tempo, e a grade já
   fica travada nela (rodada 195). Sem isso, quem lança rápido passaria na frente da conferência. Acaba sempre: em carga
-  boa (confere) ou em falha (segue como estava).
+  boa (confere tudo) ou em falha (confere só o que depende do produto).
 - **Decisão: o montado agora não se soma ao travado.** Quem monta a pizza de novo com o item travado ainda no carrinho (ou
   na espera da mesma comanda) ganha outra linha; somado, tirar o travado levaria o novo junto.
-- **Decisão: a marca da espera levada ao caixa fica até ela ser enviada ou tirada da lista**, também quando a pessoa junta
-  itens (os antigos continuam podendo já ter sido lançados), e o carrinho levado que vira espera leva a marca com ele.
+- **Decisão: a marca da espera levada ao caixa fica até ela ser enviada ou tirada da lista**, também quando o toque vem no
+  meio de um "Enviar todos" (ajuste da revisão, seção 11) e quando a pessoa junta itens (os antigos continuam podendo já ter
+  sido lançados), e o carrinho levado que vira espera leva a marca com ele.
 - **Decisão: no lançamento, o que trava vem antes do teclado.** Achado na conferência por imagem a 360px: embaixo, o motivo
   do botão travado ficava fora da tela. Pela mesma conferência, a tela principal tem uma linha só (carrinho e esperas na
   mesma frase) e o carrinho, um resumo só.
@@ -99,7 +106,9 @@ tempo ia para a cozinha, e o preço velho entrava na comanda (TD102). O que muda
 - `src/features/cardapio/regras/conferirItem.js` e o teste (novos): o item guardado com o catálogo de agora
 - `src/features/comandas/regras/pedidoConferido.js` e o teste (novos): o pedido inteiro, a marca do que voltou, as frases
 - `src/features/comandas/regras/rotuloComanda.js` e o teste (`rotuloNaFrase`, que estava dentro de `carrinhoGuardado.js`)
-- `src/features/comandas/regras/carrinhoGuardado.js` (usa `rotuloNaFrase`, sem mudar frase nenhuma)
+- `src/features/comandas/regras/carrinhoGuardado.js` e o teste (usa `rotuloNaFrase`, sem mudar frase nenhuma; no ajuste,
+  `marcasQueFicam` e as marcas em `juntarCarrinhos`)
+- `src/context/CatalogoProvider.jsx` (só `produtosDaCopia`) e `CatalogoProvider.copiaOffline.test.jsx` (novo), no ajuste
 - `src/features/comandas/regras/esperasGuardadas.js` e o teste (a marca `levadaAoCaixa`, o aviso da volta, a linha fixa)
 - `src/features/comandas/regras/pedidosEmEspera.js` e o teste (`podeSomarEm`, a marca ao juntar)
 - `src/features/comandas/dados/esperasGuardadas.js` e o teste (`marcarEsperasLevadasAoCaixa`)
@@ -113,9 +122,10 @@ tempo ia para a cozinha, e o preço velho entrava na comanda (TD102). O que muda
 - `src/pages/mobile/tabs/pedido/PedidoTab.jsx`, `src/pages/mobile/tabs/comandas/ComandasTab.jsx`
 - `src/pages/MobilePage.jsx` e `src/pages/MobilePage.cardapioDeAgora.test.jsx` (novo)
 - `src/features/manuais/conteudo/celular.js` e `celular.esperas.test.js`
-- este spec
+- este spec, e uma nota em `specs/carrinho-guardado-no-aparelho.md`
 
-Nenhum teste das rodadas 281, 314 e 320 mudou.
+Nenhum teste das rodadas 281 e 320 mudou. Da 314, mudaram no ajuste os que cobravam a marca sair ao pôr outro item (lista na
+seção 11).
 
 ## 5. Critérios de aceite
 "Regra" é `conferirItem.test.js`; "pedido", `pedidoConferido.test.js`; "gancho", `useMobilePage.cardapioDeAgora.test.jsx`;
@@ -151,9 +161,9 @@ Nenhum teste das rodadas 281, 314 e 320 mudou.
     deixa o celular sair pelo "Revisar e enviar"; a que ficou sem nada sai da lista. Prova: "cada espera diz o que mudou
     nela...", "vindo da pergunta de sair...", "a espera em que nada sobrou..." e "o carrinho que voltou e foi para a
     espera..." (gancho); "a tela principal diz de qual comanda é, nas abas Pedido e Comandas..." (tela).
-11. Sem catálogo confiável nada muda, nada trava, e o pedido pode ser lançado como estava: escolhas que falharam, lista de
-    produtos vazia, cópia offline, rede que volta com o cardápio ainda da cópia. A conferência roda quando ele chega. Prova:
-    "a carga das escolhas falhou...", "a lista de produtos veio vazia...", "aberto sem internet...", "a rede que volta no
+11. Sem catálogo confiável nada muda, nada trava, e o pedido pode ser lançado como estava: lista de produtos vazia, cópia
+    offline, rede que volta com o cardápio ainda da cópia. A conferência roda quando ele chega. As escolhas que falharam
+    passaram para o critério 24. Prova: "a lista de produtos veio vazia...", "aberto sem internet...", "a rede que volta no
     meio da abertura..." e "o pedido espera o cardápio chegar..." (gancho); "sem catálogo confiável não confere nada..."
     (pedido).
 12. Enquanto o cardápio carrega, lançar e enviar o que voltou esperam, com a tela dizendo. Prova: "o pedido espera o cardápio
@@ -161,7 +171,7 @@ Nenhum teste das rodadas 281, 314 e 320 mudou.
     diz que está conferindo..." (tela).
 13. As marcas de lançamento interrompido e de levado ao caixa continuam depois da troca de preço, na tela e no aparelho, com a
     mesma versão, e depois de tirar o que saiu da venda. Prova: "trocar o preço não é a pessoa mexer no carrinho..." (dois
-    casos) e "tirar o que saiu da venda não apaga a marca..." (gancho).
+    casos) e "tirar o que saiu da venda não apaga a marca..." (gancho). Até quando elas ficam: critério 22.
 14. Os avisos convivem: o aviso da volta, a linha de conferir a comanda e a do cardápio aparecem juntos, e o do cardápio passa
     por outro recarregar. Prova: "a linha de que o pedido pode já estar na comanda e a do cardápio aparecem juntas..." (tela);
     "o aviso continua depois de outro recarregar..." (gancho).
@@ -169,12 +179,15 @@ Nenhum teste das rodadas 281, 314 e 320 mudou.
     avisou que voltou...", "o carrinho que voltou e foi para a espera..." e "o item posto agora no carrinho segue como
     sempre..." (gancho).
 16. A espera levada à página do Wi-Fi do caixa é marcada no toque, pela camada de dados, e volta pedindo para conferir a
-    comanda, com a linha fixa. Prova: "fica marcada no toque...", "no meio de um envio..." e "juntar mais itens não tira a
-    marca..." (gancho); "a espera levada à página do Wi-Fi do caixa mostra a linha fixa..." (tela); os 3 casos de regra e os 2
+    comanda, com a linha fixa. Prova: "fica marcada no toque..." e "juntar mais itens não tira a marca..." (gancho; o toque
+    no meio de um envio é o critério 21); "a espera levada à página do Wi-Fi do caixa mostra a linha fixa..." (tela); os 3 casos de regra e os 2
     de dados de "a espera levada" e "marcar as esperas levadas".
 17. O manual diz o mesmo que a tela. Prova: os 3 casos novos de `celular.esperas.test.js`; `manuaisRotulosGuard` verde.
 18. Texto de tela sem travessão e sem emoji, cor só do tema. Prova: `travessaoGuard`, `emojiGuard` e `inlineStyleGuard` verdes.
-19. O que as rodadas 281, 314 e 320 entregaram não mudou. Prova: os testes delas, verdes sem mudar uma linha.
+19. O que as rodadas 281, 314 e 320 entregaram não mudou, fora até quando as marcas do carrinho ficam (critério 22). Prova: os
+    testes delas, verdes; os da 314 que mudaram estão na seção 11.
+
+Os critérios 20 a 27, do ajuste da revisão, estão na seção 11.
 
 ## 6. Edge cases
 - **O preço baixou**: mesmo aviso, com o valor menor.
@@ -187,6 +200,9 @@ Nenhum teste das rodadas 281, 314 e 320 mudou.
 - **O aviso "Acabou" ainda não foi lido** quando o cardápio chega (ele é uma leitura à parte, que tenta de novo a cada 30
   segundos): o item é conferido sem ele e trava assim que ele chega. Lançar nesse intervalo é o que acontece hoje com
   qualquer item da grade.
+- **O aviso "Acabou" chega com o envio no caminho**: a espera (ou o carrinho) que ainda não gravou os itens fica, com o motivo.
+  Se a comanda era nova e já tinha sido aberta, ela fica aberta e vazia, e o pedido vai para ela depois de tirar o item
+  (ajuste da revisão, seção 11).
 - **O cardápio muda depois de a tela abrir**: chega ao celular quando ele relê (ao voltar para o app, ou recarregando), e a
   conferência acompanha o que a grade mostra.
 - **Sem internet com o app já aberto**: vale o cardápio que veio do banco nesta sessão.
@@ -209,18 +225,21 @@ pedir para tocar em Atualizar nos celulares do salão.
   uma tela nova abre antes de ele terminar. Ela mostra o pedido como "voltou", e lançar de novo manda em dobro. A marca
   `lancandoNa` já avisa em qual comanda conferir. Fechar pede a tela nova esperar o fim do lançamento antigo antes de ler o
   aparelho.
-- **O item da tela, sem recarregar**: o carrinho aberto e a espera feita nesta sessão não são conferidos ao lançar (decisão da
-  rodada 231). A mesma função serve, se o dono quiser estender.
-- **O cardápio da cópia, quando esta tela abre depois de a internet voltar**: quem abre o sistema sem internet em outra tela e só
-  depois vai para o celular do garçom, com a internet já de volta e sem recarregar, tem na tela o cardápio da cópia sem que o gancho
-  saiba, e a conferência usa ele, como a grade. Fechar pede o `CatalogoProvider` (só leitura nesta rodada) dizer de onde veio o
-  catálogo, e com isso daria para reler sozinho quando a rede volta.
+- **Decisão pendente do dono, o item da tela sem recarregar**: conferir também, ao lançar, o carrinho aberto e a espera feita
+  nesta mesma sessão. Hoje eles seguem a decisão da rodada 231 (o item que acaba com o carrinho aberto continua nele e pode ser
+  lançado). A mesma função serve: é só marcar o item como o que voltou do aparelho.
+- ~~**O cardápio da cópia, quando esta tela abre depois de a internet voltar**~~: fechado no ajuste da revisão (seção 11): quem
+  diz de onde veio o cardápio é o `CatalogoProvider`. Reler sozinho quando a rede volta continua fora: o cardápio da cópia fica
+  na tela até a próxima releitura, e até lá o pedido segue como foi montado.
 - **A opção de lista cujo produto o dono pausou** continua oferecida pela janela de escolhas e, por isso, aceita aqui (resíduo
   da rodada 231).
 - **O carrinho com a marca de lançamento interrompido, posto em espera**, não leva essa marca (como antes): a linha fixa está logo
   acima do botão "Deixar em espera". A de levado ao caixa vai junto.
 - **O combo sem produto principal** guardado no aparelho não volta (a leitura exige o código do item, desde a rodada 281). Só
   importa quando o celular lançar combo.
+- **O carrinho levado à página do Wi-Fi do caixa no meio do próprio lançamento** volta dizendo que foi levado ao caixa e para
+  conferir a comanda, mas sem o número dela: a gravação da marca pela tela passa por cima de `lancandoNa` no aparelho (já era
+  assim na rodada 314).
 - **Para a integração**: notas de atualização e a TD102 no backlog (fica aberta só a parte do primeiro item).
 
 ## 9. Por que a tela é intuitiva
@@ -235,8 +254,8 @@ pedir para tocar em Atualizar nos celulares do salão.
 - **Mesmo desenho das folhas do celular**: cores de atenção e de erro do tema do estabelecimento, ícones de `react-icons/lu`,
   botões com a altura mínima de toque.
 
-## 10. Resultado da verificação (2026-12-29)
-19 de 19 critérios em sim.
+## 10. Resultado da verificação da construção (2026-12-29)
+19 de 19 critérios em sim. O do ajuste da revisão está na seção 12.
 
 - **84 testes novos**: 23 da regra, 12 do pedido, 30 do gancho, 8 da tela, 1 do rótulo, 3 da regra das esperas, 2 de juntar
   esperas, 2 dos dados e 3 do manual.
@@ -259,3 +278,105 @@ pedir para tocar em Atualizar nos celulares do salão.
   único do carrinho.
 - `npm run lint` sem erro e sem aviso; `npm test` com 871 arquivos e 14563 testes, verde; `npm run build` limpo. Sem migration, sem
   função de borda e sem regra de acesso no banco, então sem cenário de banco.
+
+## 11. Ajuste da revisão (2026-12-29)
+Sete pontos da revisão e da revisão de segurança sobre o commit f5156562. Todos foram conferidos no código e confirmados; a
+`origin/main` não andou desde a construção.
+
+### O que mudou
+- **A espera destravada não pede mais para tirar o que já pode ir (segurança A-1).** Quem tentou enviar a espera travada via
+  "Tire do pedido o que não pode ir e envie de novo.", e a frase ficava depois de a cozinha tocar em Voltou, já sem o motivo e
+  sem o botão "Tirar do pedido": o único toque que sobrava na linha era a lixeira, que apaga o pedido inteiro. A frase agora só
+  aparece enquanto algo trava. O mesmo para a frase do lançamento do carrinho.
+- **A espera levada ao caixa no meio do "Enviar todos" continua marcada (segurança B-1, risco de pedido em dobro).** A marca ia só
+  para o aparelho, e o fim do envio regravava a lista da tela sem ela. Agora vai para os dois, e o envio reconhece a espera pela
+  comanda e pela hora da última mudança (`mesmaEspera`, a regra que o aparelho já usava), e não pelo objeto.
+- **Montar de novo, como a tela manda, não apaga a marca que evita o dobro.** Com [Suco, Pizza] e a linha "pode já estar na
+  Comanda 12", tirar a pizza e montar outra apagava a linha, com o Suco ainda no carrinho. A regra passou a ser a da seção 3
+  (`marcasQueFicam`), na tela, no aparelho e na junção do que a tela montou antes de saber de quem era (`juntarCarrinhos`). No
+  carrinho levado ao caixa sem a página recarregar (o navegador volta pela memória), nenhum item "voltou do aparelho": quem
+  segura a marca são os itens que estavam nele no toque, com uma marca só da tela, que não vai para o aparelho nem para a
+  comanda. O aviso do pedido da mesa (`pedidoDaMesa`) segue a regra da 314: sai quando o carrinho muda.
+- **O aviso da cozinha que chega no meio do envio vale (segurança B-3).** O laço do "Enviar todos" usava a foto do toque. Agora cada
+  espera é conferida com o cardápio daquele instante antes de começar a dela, e de novo logo antes de gravar os itens, depois de
+  procurar e de abrir a comanda. A que travou fica na lista com o motivo, e as outras vão, com o preço do instante. O lançamento do
+  carrinho tem a mesma espera (procurar e abrir a comanda) e passa pela mesma conferência: nenhum item vai, e o carrinho fica. O
+  "Revisar e lançar todos" não grava nada antes de mostrar a lista, então quem confere é o "Enviar todos". Se o cardápio deixa de
+  ser confiável no meio, vale o do toque, que é o preço que a pessoa viu.
+- **Quem carrega o cardápio diz de onde ele veio (segurança B-2 e dois menores).** A origem era adivinhada na tela do celular, pelos
+  objetos e por `abriuSemInternet`, e errava nos dois sentidos quando ela era remontada: produtos já relidos do banco passavam por
+  cópia, e nada era conferido; a cópia velha passava por banco, e trocava o preço certo pelo antigo. Agora o `CatalogoProvider`
+  guarda a origem (`produtosDaCopia`). Quem hidrata da cópia mora em `src/app/CoordenacaoDaCarga.jsx`, fora do território deste
+  ajuste, e não precisou mudar: ele já marca `abriuSemInternet` na mesma hora em que põe os produtos da cópia, e a desmarca antes
+  de pedir os do banco. O provider lê a marca no desenho que recebe os produtos, uma vez, e a guarda; a partir daí ela não conta. O
+  teste passa pela carga de verdade, para avisar se essa ordem mudar.
+- **Só as escolhas falharam: confere o que depende só do produto.** Com os produtos vindos do banco e a carga das escolhas em falha,
+  com o tempo estourado ou valendo a cópia delas, são conferidos o produto fora da venda (pausado, excluído, acabou) e o preço do
+  item sem escolhas. As escolhas, o preço do item que tem escolhas e o combo ficam como estão. O item com escolhas cujo próprio
+  produto saiu da venda trava: isso não depende das escolhas.
+- **Tirar o último item solta a comanda digitada (segurança A-2).** "Tirar do pedido" que esvazia o carrinho fechava o lançamento e
+  deixava a comanda escrita, que fica presa por este celular: o caixa lia "Comanda 12 está em uso por Ana". Agora comanda, mesa e
+  nome saem junto, como no "Limpar carrinho".
+- **Dois grupos iguais nas opções e no preço, com limites diferentes (segurança A-3).** Só salvar o produto no cadastro travava o
+  pedido com "As escolhas mudaram". Filtrar os grupos em que a quantidade cabe não bastava nas duas ordens: a borda (uma) cabe
+  também no grupo dos extras (até três), e o primeiro que serve deixava os extras sem lugar, ou o grupo obrigatório vazio. A regra
+  agora olha todos os jeitos de encaixar (`casamentos`), com os grupos iguais em tudo contados uma vez só, para não pesar no
+  celular.
+
+### Critérios novos
+Todos vistos falhando antes, menos onde diz guarda. "Catálogo" é `CatalogoProvider.copiaOffline.test.jsx`; "carrinho", o gancho em
+`useMobilePage.carrinhoGuardado.test.jsx`.
+
+20. A frase de tirar o que não pode ir some quando nada mais trava, e a espera vai. Prova: "a cozinha avisou que voltou depois da
+    tentativa..." (gancho), "depois que o que travava volta à venda..." (tela) e o fim de "no lançamento do carrinho, o que
+    acaba com a gravação no caminho..." (gancho).
+21. O toque no botão do Wi-Fi do caixa no meio do "Enviar todos" marca o aparelho e a tela; a enviada sai dos dois, e a que sobra
+    fica marcada e volta dizendo. Prova: "no meio de um envio, o toque marca o aparelho e a tela..." (gancho). Guarda: "no meio de
+    um envio em que todas vão..." (gancho).
+22. As marcas ficam com outro item posto, montado de novo ou com a quantidade mudada, na tela e no aparelho, e saem ao limpar, ao
+    lançar ou com o último item que voltou (ou que foi levado). Prova: "montar de novo a pizza, como a tela pede...", "quando só
+    sobra o que foi montado agora..." e "tirar o que saiu da venda não apaga a marca..." (gancho); "tocar no botão de novo conta
+    também o item posto depois..." e os 4 da 314 abaixo (carrinho); os 2 de "marcasQueFicam" e "as marcas de que ele pode já ter
+    ido..." (`carrinhoGuardado.test.js`); "as marcas da tela não vão para a comanda" (pedido).
+23. O que saiu da venda com o envio no caminho não vai para a cozinha, e o resto vai com o preço do instante. Prova: "no Enviar
+    todos, a espera que travou no meio...", "o que acaba enquanto a própria comanda é aberta..." e "no lançamento do carrinho, o
+    que acaba com a gravação no caminho..." (gancho). Guarda: "se o cardápio deixa de ser confiável no meio..." (gancho).
+24. Sem as escolhas, é conferido o que depende só do produto. Prova: "a carga das escolhas falhou..." (dois casos, gancho) e os 3 de
+    "conferirItem, sem as escolhas e os combos (null)" (regra).
+25. A origem do cardápio vem de quem o carrega, e a tela remontada não erra em nenhum dos dois sentidos. Prova: "a tela aberta com a
+    internet já de volta, e o cardápio ainda da cópia..." e "a tela aberta com os produtos já relidos do banco..." (gancho); os 4
+    casos do catálogo (banco, cópia até o banco responder, releitura com a marca ainda ligada, carga de novo).
+26. "Tirar do pedido" que esvazia o carrinho solta a comanda. Prova: "quando só havia o que saiu da venda..." (gancho).
+27. Os grupos com limites diferentes, regravados, continuam dando a conta nas duas ordens; sem certeza, montar de novo. Prova: os 7
+    casos de "dois grupos com as mesmas opções e o mesmo preço, com limites diferentes..." (regra; "a escolha única...", com o menor
+    primeiro, e os 2 de "a quantidade que não cabe..." são guardas). Guarda: "muitos grupos iguais em tudo..." (regra).
+
+### Testes da rodada 314 que mudaram
+A regra mudou por pedido desta revisão, e os testes que a cobravam passaram a cobrar a nova: "o aviso continua no próximo
+recarregar...", "a linha fixa diz que ele pode já estar na comanda...", "a marca continua no próximo recarregar..." e "a tela que
+volta da memória do navegador..." (carrinho). No manual, "até você mexer no carrinho" virou "até você lançar, limpar o carrinho ou
+tirar os itens que voltaram", e o teste dele junto. Nenhum foi apagado nem afrouxado: cada um confere que a marca fica ao pôr outro
+item e que sai quando deve.
+
+## 12. Resultado da verificação do ajuste (2026-12-29)
+27 de 27 critérios em sim (os 19 da construção continuam verdes, com o 11, o 13, o 16 e o 19 na forma da seção 5).
+
+- **32 testes novos**: 11 da regra do item, 3 da regra do carrinho, 4 do catálogo, 12 do gancho da conferência, 1 do gancho do
+  carrinho e 1 da tela (um deles entrou no lugar do caso antigo das escolhas que falharam). Outros 9 mudaram: os 4 da 314, o do
+  manual, o das marcas da tela na regra do pedido, e 3 do gancho da conferência (o toque no meio do envio, estendido até a volta;
+  a marca depois de tirar; o carrinho que fica vazio).
+- **Vistos falhando antes, pelo motivo certo** (com um esqueleto vazio de `marcasQueFicam`): 25 dos 32 novos e os 9 que mudaram. O
+  pão que acabou chegava ao banco no meio do envio, o suco voltava a R$ 10,00 com a cópia, a linha da Comanda 12 sumia ao montar a
+  pizza de novo, a espera que sobrava perdia a marca, a comanda 12 continuava em edição, e os dois grupos pediam para montar de novo.
+- **Passavam antes** (7): "a escolha única..." com o menor primeiro e os 2 de "a quantidade que não cabe..." ficam como guarda;
+  "no meio de um envio em que todas vão...", "se o cardápio deixa de ser confiável no meio...", "muitos grupos iguais em tudo..." e o
+  da tela (escrito depois do código) foram vistos falhando por mutação.
+- **26 mutações**, uma de cada vez, com o código restaurado, todas pegas: entre elas o envio com o cardápio do toque, sem conferir
+  antes dos itens, tirar da lista pelo objeto, a tela sem a marca durante o envio, a marca que sai ou que fica sempre, ignorar a
+  origem do cardápio, cada releitura do provider sem dizer que é do banco, usar a cópia das escolhas, encaixar o primeiro grupo que
+  serve, não comparar a conta e não descartar os grupos iguais (nove metades iguais levavam 2 segundos a cada desenho).
+- Os casos da cópia offline no gancho passaram a dizer `produtosDaCopia` no lugar de deixar o gancho adivinhar por
+  `abriuSemInternet`; o que eles conferem é o mesmo.
+- `npm run lint` sem erro e sem aviso; `npm test` com 872 arquivos e 14594 testes, verde; `npm run build` limpo. Sem migration, sem
+  função de borda e sem regra de acesso no banco, então sem cenário de banco. Nenhuma tela mudou de desenho, então não houve nova
+  conferência por imagem.

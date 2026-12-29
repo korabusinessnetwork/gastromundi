@@ -67,9 +67,18 @@ export function CatalogoProvider({ children }) {
   // O usuário logado mora no SessaoProvider, por fora deste (tarefa 2.9).
   const { currentUser, conferirMeuCadastro } = useSessao();
   // A fila offline mora no OfflineProvider, por fora deste (tarefa 2.9).
-  const { enfileirarOffline, redeOnline, aindaNesteEstabelecimento, aindaComQuemPediu } = useOffline();
+  const { enfileirarOffline, redeOnline, abriuSemInternet, aindaNesteEstabelecimento, aindaComQuemPediu } = useOffline();
   const { registrarEvento, reportarFalha, reportarInconsistencia } = useRegistrosDaqui();
   const [products,        setProductsLocal]        = useState([]);
+  // Rodada 315: de onde vieram os produtos da tela. A cópia offline é da última carga com
+  // internet, e quem confere um preço com ela (o pedido que voltou no celular do garçom)
+  // precisa saber. Quem diz é a carga: ela marca `abriuSemInternet` na mesma hora em que põe
+  // os produtos da cópia, e o desmarca antes de pedir os do banco. "carga" dura até o desenho
+  // que recebe os produtos, onde a marca é lida; depois dele ela não conta mais, porque se
+  // apaga quando a rede volta, com o cardápio da tela ainda o da cópia. Só outra carga, ou a
+  // releitura boa do banco, muda a origem.
+  const [origemDosProdutos, setOrigemDosProdutos] = useState("banco"); // carga | copia | banco
+  if (origemDosProdutos === "carga") setOrigemDosProdutos(abriuSemInternet ? "copia" : "banco");
   const [estoque,         setEstoqueLocal]         = useState({});
   const [estoqueMinimos,  setEstoqueMinimosLocal]  = useState({});
   const [gruposCategoria, setGruposCategoriaLocal] = useState([]); // C3: grupos (comida/bebida/café)
@@ -158,7 +167,10 @@ export function CatalogoProvider({ children }) {
   // que gravam fora das actions acima (ex.: importação de planilha).
   const recarregarProdutos = async () => {
     const { data, error } = await listarProdutos();
-    if (!error && data) setProductsLocal(data);
+    if (!error && data) {
+      setProductsLocal(data);
+      setOrigemDosProdutos("banco");
+    }
     return { error };
   };
 
@@ -525,7 +537,10 @@ export function CatalogoProvider({ children }) {
     if (!currentUser) return undefined;
     return aoVoltarParaOApp(async () => {
       const [prod, grupos, catGrupos] = await Promise.all([listarProdutos(), listarGruposCategoria(), listarCategoriaGrupos()]);
-      if (!prod?.error && Array.isArray(prod?.data) && prod.data.length > 0) setProductsLocal(prod.data);
+      if (!prod?.error && Array.isArray(prod?.data) && prod.data.length > 0) {
+        setProductsLocal(prod.data);
+        setOrigemDosProdutos("banco");
+      }
       if (!grupos?.error && Array.isArray(grupos?.data) && grupos.data.length > 0) setGruposCategoriaLocal(grupos.data);
       // categoria_grupo pode ficar vazia de verdade (tudo como Outro), mas só
       // aplica se os grupos também vieram, sinal de que a leitura funcionou.
@@ -553,7 +568,10 @@ export function CatalogoProvider({ children }) {
 
   // ── Carga (só o AppProvider chama) ──────────────────────────────
   const valorCarga = useMemo(() => ({
-    definirProdutos: setProductsLocal,
+    definirProdutos: (novos) => {
+      setProductsLocal(novos);
+      setOrigemDosProdutos("carga");
+    },
     definirSaldos: setEstoqueLocal,
     definirMinimos: setEstoqueMinimosLocal,
     definirGruposCategoria: setGruposCategoriaLocal,
@@ -585,8 +603,9 @@ export function CatalogoProvider({ children }) {
   const setCategoriaGrupoEstavel      = useFuncaoEstavel(setCategoriaGrupo);
   const marcarAcabouEstavel           = useFuncaoEstavel(marcarAcabou);
   const marcarVoltouEstavel           = useFuncaoEstavel(marcarVoltou);
+  const produtosDaCopia = origemDosProdutos === "copia";
   const valorCatalogo = useMemo(() => ({
-    products: produtosComAcabou, estoque, estoqueMinimos, gruposCategoria, categoriaGrupos,
+    products: produtosComAcabou, produtosDaCopia, estoque, estoqueMinimos, gruposCategoria, categoriaGrupos,
     categoriaGrupoMap: categoriaGrupoMapMemo,
     addProduct: addProductEstavel, updateProduct: updateProductEstavel,
     removeProduct: removeProductEstavel, recarregarProdutos: recarregarProdutosEstavel,
@@ -596,7 +615,7 @@ export function CatalogoProvider({ children }) {
     setMinimoEstoque: setMinimoEstoqueEstavel, recarregarEstoque: recarregarEstoqueEstavel,
     setCategoriaGrupo: setCategoriaGrupoEstavel,
     acabouDisponivel, marcarAcabou: marcarAcabouEstavel, marcarVoltou: marcarVoltouEstavel,
-  }), [produtosComAcabou, estoque, estoqueMinimos, gruposCategoria, categoriaGrupos, categoriaGrupoMapMemo,
+  }), [produtosComAcabou, produtosDaCopia, estoque, estoqueMinimos, gruposCategoria, categoriaGrupos, categoriaGrupoMapMemo,
     addProductEstavel, updateProductEstavel, removeProductEstavel, recarregarProdutosEstavel,
     updateEstoqueEstavel, baixarEstoqueEstavel, registrarEntradaNoEstoqueEstavel,
     baixarEstoqueSubprodutoEstavel, aplicarSaldosDoBancoEstavel,

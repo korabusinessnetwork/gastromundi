@@ -23,7 +23,8 @@ import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
  * antes: a cópia é para quando não dá para carregar, não para pular a carga.
  *
  * `combos` (rodada 315) são os da última carga boa desta tela, para conferir o pedido que
- * voltou do aparelho; com a cópia não há combos, e nada é conferido.
+ * voltou do aparelho; com a cópia, ou com a carga que falhou, a conferência fica no que
+ * depende só do produto (`useCatalogoDeAgora`).
  *
  * @param {{ redeOnline: boolean }} p
  * @returns {{ combos: object[], gruposPorProduto: object, cargaOpcoes: "carregando"|"ok"|"copia"|"erro", tentarCarregarOpcoes: () => void }}

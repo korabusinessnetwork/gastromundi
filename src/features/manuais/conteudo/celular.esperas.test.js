@@ -79,7 +79,7 @@ describe("manual do celular, o pedido sendo montado guardado no celular", () => 
   // recarregada no meio do lançamento deixa uma linha fixa no lançamento, o carrinho
   // levado à página do Wi-Fi do caixa volta dizendo isso, e os itens do pedido da mesa
   // não voltam depois de sair.
-  it("diz como desistir do pedido que voltou e que a linha do lançamento fica até mexer no carrinho", () => {
+  it("diz como desistir do pedido que voltou e até quando a linha do lançamento fica", () => {
     const artigo = MANUAIS.find((a) => a.id === "celular-lancar-um-pedido");
     const secao = artigo.secoes.find((s) => s.titulo === "Se a página recarregar no meio do pedido");
     const texto = [...secao.passos, secao.dica].join("\n");
@@ -87,7 +87,9 @@ describe("manual do celular, o pedido sendo montado guardado no celular", () => 
     // A linha leva a comanda, então o manual a descreve sem aspas (a guarda dos rótulos
     // só aceita entre aspas o texto que existe igual na tela).
     expect(texto).toContain("uma linha diz que o pedido pode já estar nessa comanda");
-    expect(texto).toContain("até você mexer no carrinho");
+    // Rodada 315: pôr outro item não tira mais a linha.
+    expect(texto).toContain("até você lançar, limpar o carrinho ou tirar os itens que voltaram");
+    expect(texto).not.toContain("até você mexer no carrinho");
   });
 
   it("o artigo de sem internet diz que o pedido levado à página do Wi-Fi do caixa volta avisando, para conferir a comanda antes de lançar de novo", () => {

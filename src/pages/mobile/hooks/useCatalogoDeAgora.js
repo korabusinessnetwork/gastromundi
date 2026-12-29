@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 /**
  * O cardápio de agora, para conferir o pedido que voltou do aparelho (rodada 315), ou
@@ -6,41 +6,32 @@ import { useMemo, useState } from "react";
  * pelo errado, ou travaria o pedido sem motivo.
  *
  * Confiável quer dizer: a carga do app terminou, os produtos vieram (lista vazia é carga
- * que falhou ou login vencido, e não cardápio vazio), as escolhas e os combos vieram do
- * banco (`cargaOpcoes` "ok", e não a cópia delas), e os produtos não são os da cópia
- * offline.
+ * que falhou ou login vencido, e não cardápio vazio), e vieram do banco. A CÓPIA OFFLINE é
+ * da última carga com internet e pode ser mais velha que o próprio pedido: conferir com ela
+ * devolveria um preço antigo. Quem diz de onde os produtos vieram é o catálogo
+ * (`produtosDaCopia`, no `CatalogoProvider`), e não esta tela, que pode abrir muito depois
+ * da carga: adivinhada aqui, a origem errava nos dois sentidos (ajuste da revisão).
  *
- * A CÓPIA OFFLINE é da última carga com internet e pode ser mais velha que o próprio
- * pedido: conferir com ela devolveria um preço antigo. `abriuSemInternet` não basta para
- * reconhecê-la, porque ele se apaga quando a rede volta e o cardápio da tela continua o
- * da cópia. Por isso o gancho guarda os produtos que estavam na tela quando a abertura
- * sem internet terminou: enquanto algum deles, o mesmo objeto, ainda estiver no
- * catálogo, ele é o da cópia; a releitura do banco troca todos.
+ * As escolhas e os combos são outra leitura (`cargaOpcoes`). Se ela falha, ou se vale a
+ * cópia dela, os produtos continuam valendo: o cardápio vem com `combos` e
+ * `gruposPorProduto` null, e a conferência fica no que depende só do produto
+ * (`conferirItem`).
  *
  * `conferindo` é a espera curta de quando os produtos já vieram e as escolhas ainda
  * estão a caminho: dura uma leitura (com limite de tempo) e acaba em carga boa ou em
  * falha. Sem internet não há o que esperar.
  *
- * @param {{ products: object[], combos: object[], gruposPorProduto: object, cargaOpcoes: string, carregandoOApp: boolean, abriuSemInternet: boolean, redeOnline: boolean }} p
- * @returns {{ catalogo: { products: object[], combos: object[], gruposPorProduto: object } | null, conferindo: boolean }}
+ * @param {{ products: object[], produtosDaCopia: boolean, combos: object[], gruposPorProduto: object, cargaOpcoes: string, carregandoOApp: boolean, redeOnline: boolean }} p
+ * @returns {{ catalogo: { products: object[], combos: object[]|null, gruposPorProduto: object|null } | null, conferindo: boolean }}
  */
-export function useCatalogoDeAgora({ products, combos, gruposPorProduto, cargaOpcoes, carregandoOApp, abriuSemInternet, redeOnline }) {
-  // A abertura: se está em andamento, se em algum momento ela ficou sem internet, e os
-  // produtos da cópia quando terminou. Estado derivado, ajustado no próprio desenho.
-  const [abertura, setAbertura] = useState({ emAndamento: true, semInternet: false, copia: null });
-  let atual = abertura;
-  // Uma carga nova começa do zero.
-  if (carregandoOApp && !atual.emAndamento) atual = { emAndamento: true, semInternet: false, copia: null };
-  if (abriuSemInternet && !atual.semInternet) atual = { ...atual, semInternet: true };
-  if (!carregandoOApp && atual.emAndamento) atual = { ...atual, emAndamento: false, copia: atual.semInternet ? new Set(products) : null };
-  if (atual !== abertura) setAbertura(atual);
-
-  const { copia } = atual;
-  const veioDoBanco = !carregandoOApp && products.length > 0 && !(copia && products.some((p) => copia.has(p)));
-  const confiavel = veioDoBanco && cargaOpcoes === "ok";
-  const catalogo = useMemo(
-    () => (confiavel ? { products, combos, gruposPorProduto } : null),
-    [confiavel, products, combos, gruposPorProduto],
-  );
-  return { catalogo, conferindo: veioDoBanco && cargaOpcoes === "carregando" && redeOnline !== false };
+export function useCatalogoDeAgora({ products, produtosDaCopia, combos, gruposPorProduto, cargaOpcoes, carregandoOApp, redeOnline }) {
+  const doBanco = !carregandoOApp && !produtosDaCopia && products.length > 0;
+  const conferindo = doBanco && cargaOpcoes === "carregando" && redeOnline !== false;
+  const confiavel = doBanco && !conferindo;
+  const comEscolhas = cargaOpcoes === "ok";
+  const catalogo = useMemo(() => {
+    if (!confiavel) return null;
+    return { products, combos: comEscolhas ? combos : null, gruposPorProduto: comEscolhas ? gruposPorProduto : null };
+  }, [confiavel, comEscolhas, products, combos, gruposPorProduto]);
+  return { catalogo, conferindo };
 }

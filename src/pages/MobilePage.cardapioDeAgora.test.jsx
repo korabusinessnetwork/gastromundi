@@ -50,12 +50,13 @@ const guardarEsperas = (...esperas) => guardar(chaveDasEsperas(DONO), {
   esperas: esperas.map(([comanda, items, extra]) => ({ comanda, mesa: "", apelido: "", guardadaEm: Date.now(), items, ...extra })),
 });
 
+const app = (extra = {}) => setAppMock({
+  caixaAberto: true, loading: false, pending: [], products: [CERVEJA, PAO], sales: [], currentUser: ANA,
+  logout, addPending, updatePending, ...extra,
+});
 async function abrir(extra = {}) {
   guardarTokenDeTeste(tokenDe({ tenantId: LOJA, authId: ANA.auth_id }));
-  setAppMock({
-    caixaAberto: true, loading: false, pending: [], products: [CERVEJA, PAO], sales: [], currentUser: ANA,
-    logout, addPending, updatePending, ...extra,
-  });
+  app(extra);
   const tela = render(<MemoryRouter><MobilePage /></MemoryRouter>);
   await act(async () => {});
   return tela;
@@ -187,6 +188,20 @@ describe("MobilePage, as esperas que voltaram com o cardápio mudado", () => {
     await clicar("Enviar todos (1)", folha("Pedidos em espera"));
     const itens = updatePending.mock.calls.flatMap(([, p]) => p.items ?? []).map((i) => `${i.name} ${i.price}`);
     expect(itens).toEqual(["Cerveja 18", "Cerveja 18"]);
+  });
+
+  // Ajuste da revisão (segurança A-1).
+  it("depois que o que travava volta à venda, a linha não pede mais para tirar o que já pode ir", async () => {
+    guardarEsperas(["7", [pao]]);
+    const tela = await abrir();
+    await clicar(/Revisar e enviar/);
+    await clicar("Enviar todos (1)", folha("Pedidos em espera"));
+    expect(folha("Pedidos em espera").getByText("Tire do pedido o que não pode ir e envie de novo.")).toBeInTheDocument();
+    app({ products: [CERVEJA, { ...PAO, active: true }] });
+    tela.rerender(<MemoryRouter><MobilePage /></MemoryRouter>);
+    expect(folha("Pedidos em espera").queryByText(/Tire do pedido/)).toBeNull();
+    await clicar("Enviar todos (1)", folha("Pedidos em espera"));
+    expect(updatePending.mock.calls.flatMap(([, p]) => p.items ?? []).map((i) => i.name)).toEqual(["Pão"]);
   });
 
   it("a espera levada à página do Wi-Fi do caixa mostra a linha fixa, junto da do cardápio", async () => {
