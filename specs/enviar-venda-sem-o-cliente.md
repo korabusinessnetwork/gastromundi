@@ -321,3 +321,13 @@ sem internet, a busca que falhou e o cliente que não serve.
 Testes que mudaram porque descreviam o comportamento corrigido: a troca na fila (a nota "ia como está", com um formato de
 destinatário que não existe), a lista exata de campos da venda guardada (um campo a mais) e a escolha do cliente no quadro
 (espera o instante antes de enviar). Dois dublês da fila ganharam o `listar`, que a passada agora chama no começo.
+
+## 12. Integração (2026-12-29)
+- **Menor da revisão do ajuste, a nota tentada na hora com a venda na fila:** a nota de uma venda que foi para a fila vai
+  direto para a fila, atrás dela, como a receita, e a janela do cupom diz que ela sai quando a conexão voltar. Antes ela
+  era tentada (e recusada, porque a venda não está no banco) e, pendurada na emissão, entrava na fila depois da troca,
+  com o nome de quem tinha saído da venda. Quem não emite nota continua sem nota e sem fila. Teste visto falhando antes.
+- **Menor da revisão do ajuste, a frase "Sem internet agora" que ficava na tela:** a busca de cliente que falhou diz "Não
+  deu para buscar, sem internet.", refaz-se sozinha com o mesmo nome quando a internet volta, e tem um "Buscar de novo"
+  para a internet que cai sem o navegador avisar. Vale no quadro, no fechamento e no cliente da comanda. Testes vistos
+  falhando antes.

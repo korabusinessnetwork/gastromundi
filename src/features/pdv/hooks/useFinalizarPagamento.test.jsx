@@ -671,6 +671,36 @@ describe("useFinalizarPagamento, Leva 12 (offline-first no checkout)", () => {
     expect(reportarFalhaMock).not.toHaveBeenCalled();
   });
 
+  // Integração da rodada 317 (menor da revisão do ajuste): a nota ainda era tentada na
+  // hora, e o banco a recusava de qualquer jeito, porque a venda não está lá. Pendurada,
+  // ela só entrava na fila depois, com o nome de quem já tinha saído da venda.
+  it("a nota de uma venda que foi para a fila também vai direto para a fila, e a janela diz isso", async () => {
+    const { appMock, finalizarPagamento } = setup({
+      addonHabilitado: (a) => a === "nfe",
+      addSale: vi.fn(() => Promise.resolve({ error: null, offline: true })),
+    });
+    const onNfce = vi.fn();
+    const sale = await finalizarPagamento(selectedComanda, [], payload, { onNfce });
+    await waitFor(() => expect(onNfce).toHaveBeenCalled());
+    expect(appMock.enfileirarOffline.mock.calls.map(([op]) => op).filter((op) => op.tipo === "emitir_nfce"))
+      .toEqual([{ tipo: "emitir_nfce", vendaId: sale.id, venda: sale, usuario: "maria" }]);
+    expect(emitirDocumentoFiscalMock).not.toHaveBeenCalled();
+    expect(onNfce.mock.calls).toEqual([[{ estado: "concluido", resultado: { status: "erro", vendaId: sale.id, naFila: true }, venda: sale }]]);
+  });
+
+  it("a venda na fila de quem não emite nota continua sem nota e sem fila", async () => {
+    emissaoFiscalLigadaMock.mockResolvedValueOnce(false);
+    const { appMock, finalizarPagamento } = setup({
+      addonHabilitado: (a) => a === "nfe",
+      addSale: vi.fn(() => Promise.resolve({ error: null, offline: true })),
+    });
+    const onNfce = vi.fn();
+    await finalizarPagamento(selectedComanda, [], payload, { onNfce });
+    await waitFor(() => expect(appMock.enfileirarOffline).toHaveBeenCalledTimes(1));
+    expect(appMock.enfileirarOffline.mock.calls[0][0].tipo).toBe("insert_lancamento");
+    expect(onNfce).not.toHaveBeenCalled();
+  });
+
   it("erro DEFINITIVO do lançamento (não-rede) segue fire-and-forget, sem enfileirar", async () => {
     criarLancamentoMock.mockResolvedValueOnce({ data: null, error: { message: "violates row-level security policy" } });
     const { appMock, finalizarPagamento } = setup();

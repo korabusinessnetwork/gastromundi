@@ -123,8 +123,8 @@ export function useFinalizarPagamento() {
       at:          new Date().toISOString(),
     };
 
-    // Rodada 317, ajuste da revisão: a venda que foi para a fila leva junto a receita e
-    // a conta a receber dela (abaixo).
+    // Rodada 317, ajuste da revisão: a venda que foi para a fila leva junto a receita, a
+    // conta a receber e a nota fiscal dela (abaixo).
     const vendaNaFila = Boolean((await addSale(sale))?.offline);
     // Ajuste da revisão da rodada 235: a pessoa pode sair e outra entrar nesta aba,
     // até de outro estabelecimento, com a venda pela metade. Cada passo daqui em diante confere
@@ -213,6 +213,14 @@ export function useFinalizarPagamento() {
       // Emitida daqui, a nota sairia com o certificado de quem entrou.
       if (!aindaComQuemPediu()) {
         enfileirarOffline({ tipo: "emitir_nfce", vendaId: sale.id, venda: sale, usuario: currentUser?.username });
+        return;
+      }
+      // Integração da rodada 317: a venda está na fila e ainda não existe no banco, então a
+      // nota tentada agora seria recusada. Ela espera na fila, atrás da venda, e muda junto
+      // se a venda sair sem o cliente. Pendurada na emissão, entrava depois, com o nome dele.
+      if (vendaNaFila) {
+        enfileirarOffline({ tipo: "emitir_nfce", vendaId: sale.id, venda: sale, usuario: currentUser?.username });
+        onNfce?.({ estado: "concluido", resultado: { status: "erro", vendaId: sale.id, naFila: true }, venda: sale });
         return;
       }
       // Leva 7: a modal do cupom abre JÁ em 'emitindo' (logo aqui, antes do

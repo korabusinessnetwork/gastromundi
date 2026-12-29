@@ -5,7 +5,7 @@ import { mascararTelefone, telefoneValido, formatarTelefone } from "@/lib/telefo
 import { isErroDeRede } from "@/lib/offline/rede";
 import "./ClienteFiadoSelector.css";
 
-const BUSCA_SEM_INTERNET = "Sem internet agora. Quando ela voltar, busque o cliente de novo.";
+const BUSCA_SEM_INTERNET = "Não deu para buscar, sem internet.";
 const CADASTRO_SEM_INTERNET =
   "Sem internet agora, e o cadastro não foi confirmado. Quando ela voltar, toque em Cadastrar e usar de novo.";
 
@@ -28,6 +28,11 @@ export default function ClienteFiadoSelector({ cliente, onSelecionar, usuario, p
   const [resultados, setResultados] = useState([]);
   // O texto que a última busca respondida procurou.
   const [respondida, setRespondida] = useState(null);
+  // A busca falhou no banco ou na rede: ela se refaz com o mesmo nome quando a internet
+  // volta, ou no toque em Buscar de novo, para a que caiu sem o navegador avisar
+  // (integração da rodada 317).
+  const [falhou, setFalhou] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState(null);
   const [mostrarCadastro, setMostrarCadastro] = useState(false);
@@ -38,6 +43,7 @@ export default function ClienteFiadoSelector({ cliente, onSelecionar, usuario, p
 
   useEffect(() => {
     if (cliente) return undefined; // já selecionado, não busca
+    setFalhou(false);
     if (!busca.trim()) { setResultados([]); setRespondida(null); setErro(null); setCarregando(false); return undefined; }
 
     // A resposta de um nome que já mudou não vale para o nome de agora.
@@ -52,6 +58,7 @@ export default function ClienteFiadoSelector({ cliente, onSelecionar, usuario, p
       if (recusa || error) {
         setResultados([]);
         setRespondida(null);
+        setFalhou(!recusa);
         setErro(recusa ?? (isErroDeRede(error) ? BUSCA_SEM_INTERNET : "Não foi possível buscar clientes agora."));
         return;
       }
@@ -60,7 +67,14 @@ export default function ClienteFiadoSelector({ cliente, onSelecionar, usuario, p
     }, 300);
 
     return () => { vale = false; clearTimeout(espera); };
-  }, [busca, cliente]);
+  }, [busca, cliente, tentativa]);
+
+  useEffect(() => {
+    if (!falhou) return undefined;
+    const buscarDeNovo = () => setTentativa((n) => n + 1);
+    window.addEventListener("online", buscarDeNovo);
+    return () => window.removeEventListener("online", buscarDeNovo);
+  }, [falhou]);
 
   // Mesmo cadastro rápido, mesma regra de telefone do módulo de Clientes:
   // aqui também dava para salvar "123" e descobrir depois, na hora de cobrar
@@ -115,6 +129,12 @@ export default function ClienteFiadoSelector({ cliente, onSelecionar, usuario, p
       </div>
 
       {erro && <div className="cliente-fiado-estado__erro" role="alert">{erro}</div>}
+
+      {falhou && !carregando && (
+        <button onClick={() => setTentativa((n) => n + 1)} className="cliente-fiado-acao__cadastro-rapido">
+          Buscar de novo
+        </button>
+      )}
 
       {carregando && <div className="cliente-fiado-estado__carregando">Buscando...</div>}
 

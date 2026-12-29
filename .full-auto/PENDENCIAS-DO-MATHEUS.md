@@ -3,10 +3,15 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AO. A venda parada de um cliente excluído tem saída (rodada 317, decisão 068, 2026-12-29)
+
+1. Sem banco: o merge publica. Depois, tocar em Atualizar nos caixas: a aba antiga ainda manda falar com o suporte e
+   ainda pode perder a receita da venda feita na hora em que a internet cai e volta.
+
 ## AN. O pedido guardado no celular confere o cardápio (rodada 315, 2026-12-29)
 
 1. Sem banco: o merge publica. Depois, tocar em Atualizar no aviso de versão nova nos celulares do salão.
-2. **Decisão:** hoje só o pedido que voltou guardado é conferido. Com a tela aberta, o produto que a cozinha avisou que
+2. **[decidido em 2026-12-29: travar no celular, o caixa não muda; rodada 316]** **Decisão:** hoje só o pedido que voltou guardado é conferido. Com a tela aberta, o produto que a cozinha avisou que
    acabou ainda pode ser lançado (decisão da rodada 231). Travar também nesse caso? Recomendo que sim; a mesma
    conferência serve.
 
@@ -36,7 +41,7 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 1. **[feito em 2026-12-26, com a sua autorização: PR #350, deploy e migration conferida só lendo]** **Publicar o app primeiro e aplicar a `20270426_cliente_com_fiado_protegido` logo depois.** Sem a migration, o app
    novo funciona como hoje. Conferido só lendo: o banco reconhece É e ç como letras (en_US.UTF-8), e o que ela usa
    existe.
-2. **Decisão (TD103):** oferecer "Enviar sem o cliente" para a venda guardada sem internet de um cliente que foi
+2. **[decidido em 2026-12-29: sim, menos no fiado; feito na rodada 317]** **Decisão (TD103):** oferecer "Enviar sem o cliente" para a venda guardada sem internet de um cliente que foi
    excluído nesse meio tempo.
 
 ## AK. O pedido sendo montado no celular fica guardado (rodada 314, decisão 067, 2026-12-26)

@@ -63,7 +63,7 @@ describe("ClienteFiadoSelector, a busca", () => {
     listarClientes.mockResolvedValue({ data: null, error: SEM_REDE });
     montar();
     await buscar("Maria");
-    expect(screen.getByRole("alert")).toHaveTextContent("Sem internet agora. Quando ela voltar, busque o cliente de novo.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Não deu para buscar, sem internet.");
     expect(cadastro()).toBeNull();
     // Continuar digitando não faz o botão aparecer entre uma falha e outra.
     digitar("Maria N");
@@ -93,6 +93,35 @@ describe("ClienteFiadoSelector, a busca", () => {
     await buscar("Maria");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("button", { name: /Maria Nova/ })).toBeInTheDocument();
+  });
+
+  // Integração da rodada 317 (menor da revisão do ajuste): a frase dizia "Sem internet
+  // agora" e ficava na tela depois de a internet voltar; para buscar o mesmo nome, era
+  // preciso mudar o texto do campo.
+  it("quando a internet volta, a busca que falhou se refaz sozinha, com o mesmo nome", async () => {
+    listarClientes.mockResolvedValueOnce({ data: null, error: SEM_REDE }).mockResolvedValueOnce({ data: [MARIA], error: null });
+    montar();
+    await buscar("Maria");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    act(() => { window.dispatchEvent(new Event("online")); });
+    await esperar(400);
+    expect(listarClientes.mock.calls).toEqual([[{ busca: "Maria" }], [{ busca: "Maria" }]]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: /Maria Nova/ })).toBeInTheDocument();
+    // A busca que deu certo não se refaz a cada volta da internet.
+    act(() => { window.dispatchEvent(new Event("online")); });
+    await esperar(400);
+    expect(listarClientes).toHaveBeenCalledTimes(2);
+  });
+
+  it("para a internet que cai sem o navegador avisar, há o Buscar de novo", async () => {
+    listarClientes.mockResolvedValueOnce({ data: null, error: SEM_REDE }).mockResolvedValueOnce({ data: [MARIA], error: null });
+    montar();
+    await buscar("Maria");
+    fireEvent.click(screen.getByRole("button", { name: "Buscar de novo" }));
+    await esperar(400);
+    expect(screen.getByRole("button", { name: /Maria Nova/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Buscar de novo" })).toBeNull();
   });
 
   it("apagar o nome e digitar o mesmo de novo não oferece o cadastro de quem já existe", async () => {
