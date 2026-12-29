@@ -20,7 +20,7 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
-    data: "2026-12-27",
+    data: "2026-12-29",
     titulo: "Campo de dinheiro com vírgula em qualquer navegador, combo sem opção fora do site, estoque que não trava com a nota fiscal e o Sair que espera o lançamento",
     itens: [
       { tipo: "corrigido", texto: "Os campos de dinheiro aceitam vírgula e ponto em qualquer computador, mesmo com o navegador em inglês. Centavos a mais do que o campo guarda, ou um valor grande demais, são avisados junto do campo antes de gravar." },
@@ -38,15 +38,23 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Procurar a comanda pelo número, no caixa e no celular, não acha mais o pedido do delivery de mesmo nome." },
       { tipo: "melhoria", texto: "O login delivery fica reservado para os pedidos do cardápio online: ninguém cria nem troca um usuário para ele, e a comanda desses pedidos só muda pelo sistema." },
       { tipo: "corrigido", texto: "O produto novo cadastrado numa escolha do combo ou na janela de produto do Delivery, quando a internet cai na hora, é achado certo depois, mesmo que outro aparelho cadastre um igual ao mesmo tempo." },
-      { tipo: "novo", texto: "Para receber estas correções, toque em Atualizar no aviso de versão nova, em cada computador e celular. Algumas delas passam a valer por inteiro quando o banco for atualizado, nos próximos dias: o combo sem opção e o estoque dos produtos do combo no delivery, o tipo da categoria, o histórico, o estoque, o login delivery e o produto achado depois da queda da internet." },
+      { tipo: "novo", texto: "Para receber estas correções, toque em Atualizar no aviso de versão nova, em cada computador e celular. Algumas delas passam a valer por inteiro quando o banco for atualizado: o combo sem opção e o estoque dos produtos do combo no delivery, o tipo da categoria, o histórico, o login delivery e o produto achado depois da queda da internet valem a partir de hoje; as do estoque (a nota fiscal e a planilha junto com o cancelamento, e a entrada por fora da tela) valem depois da atualização do estoque, num horário sem movimento." },
       { tipo: "interno", texto: "A entrada no estoque por fora da tela, sem a senha da gerência, deixou de ser possível. Pela tela de Estoque nada muda." },
       { tipo: "interno", texto: "Saiu o aviso só dos pedidos agendados, que não aparecia mais desde que todos os cargos que começam o pedido recebem o aviso de pedido do delivery." },
+    ],
+  },
+  {
+    data: "2026-12-28",
+    titulo: "Cópia de segurança diária do banco",
+    itens: [
+      { tipo: "interno", texto: "Ficou pronta uma cópia de segurança diária do banco, trancada com uma chave que só o dono tem, com a restauração ensaiada num banco de teste, e o caminho para o sistema funcionar também em outra hospedagem, sem mudar nada para quem usa." },
     ],
   },
   {
     data: "2026-12-26",
     titulo: "O cliente pede pela mesa, Pix na conta impressa, preço de venda sugerido e dias em que a loja não abre",
     itens: [
+      { tipo: "interno", texto: "Registros em dia: as decisões de 26/12 marcadas como feitas nas pendências." },
       { tipo: "melhoria", texto: "Cliente: o caixa e o garçom não conseguem mais deixar o cadastro sem nome ou com telefone inválido. Só o gerente ou o administrador pode." },
       { tipo: "corrigido", texto: "Cliente excluído não recebe mais venda nem fiado. Se ele estava numa comanda, a venda sai sem o cliente e a tela avisa." },
       { tipo: "melhoria", texto: "No celular, o pedido que o garçom está montando fica guardado no aparelho, como o pedido em espera: volta depois de recarregar a página, por até 2 horas, com o aviso para conferir e lançar ou limpar o carrinho." },

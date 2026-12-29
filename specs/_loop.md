@@ -21,6 +21,16 @@
   depois 20270510 e 20270514 logo após o deploy; 20270512 fora do horário de movimento) e as voltas estão em cada
   spec. Resíduos nos TDs atualizados e nos novos TD104 a TD111.
 
+## Merge da rodada 313 e migration 20270426 aplicada em produção, 2026-12-26
+- Verificação da integração com a main junta (03016e2e): lint sem erro, 843 arquivos e 13983 testes, build limpo,
+  cenários 3952 conferências e 0 falhas. PR #350 com CI verde, mesclado com a autorização do dono (548bd874), deploy
+  8871906174, e a 20270426 aplicada logo depois.
+- Só lendo, antes: as duas funções não existiam; classificação de letras en_US.UTF-8. Depois: os três gatilhos ligados
+  (clientes AFTER UPDATE OF nome, telefone; vendas BEFORE INSERT OR UPDATE OF cliente_id, tenant_id; lancamentos
+  BEFORE INSERT OR UPDATE OF cliente_id, tenant_id, status, valor, tipo), as duas funções com uma versão e o corpo
+  igual ao da migration, nenhuma chamável por anon nem authenticated; vigia sem diferença e a 20270426 registrada.
+  Pendência AL 1 feita.
+
 ## Rodada 313: cliente com fiado protegido e cliente excluído sem venda nova, 2026-12-26
 - Decisões do dono (067, itens 2 e 3, e "Fechar para todos"). Migration 20270426: o gatilho AFTER
   clientes_contato_so_gerencia_apaga recusa (GMK02), para quem não é da gerência, deixar qualquer cliente sem nome

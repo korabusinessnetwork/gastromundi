@@ -5,7 +5,7 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## AL. Contato do cliente só a gerência apaga, e cliente excluído sem venda nova (rodada 313, decisão 067, 2026-12-26)
 
-1. **Publicar o app primeiro e aplicar a `20270426_cliente_com_fiado_protegido` logo depois.** Sem a migration, o app
+1. **[feito em 2026-12-26, com a sua autorização: PR #350, deploy e migration conferida só lendo]** **Publicar o app primeiro e aplicar a `20270426_cliente_com_fiado_protegido` logo depois.** Sem a migration, o app
    novo funciona como hoje. Conferido só lendo: o banco reconhece É e ç como letras (en_US.UTF-8), e o que ela usa
    existe.
 2. **Decisão (TD103):** oferecer "Enviar sem o cliente" para a venda guardada sem internet de um cliente que foi
@@ -89,14 +89,14 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
    `clientes_delete_gerencia` e a `gestao_ativa_no_cadastro` existem em produção, e a `excluir_cliente` ainda não.
 2. **[feito em 2026-12-24, versão 23]** **Republicar a função `jarvas-assistente`**, para a IA usar o guia novo das telas (Relatório, Usuários e Gestão).
    Até lá, as perguntas prontas do painel já usam o texto novo.
-3. **Decisão:** quem libera o Relatório para o Caixa precisa ter a permissão Relatórios? Hoje basta ser gerente ou
+3. **[decidido em 2026-12-26: sim; feito na rodada 312, PR #348]** **Decisão:** quem libera o Relatório para o Caixa precisa ter a permissão Relatórios? Hoje basta ser gerente ou
    administrador ativo. Fechar isso mexe na conferência de senha usada também pelo cancelamento, pela sangria e pelo
    estoque.
-4. **Decisão:** o Caixa (e o Garçom com Clientes) ainda pode apagar, pela edição comum, o nome e o telefone de um
+4. **[decidido em 2026-12-26: barrar para todos os clientes; feito na rodada 313, PR #350]** **Decisão:** o Caixa (e o Garçom com Clientes) ainda pode apagar, pela edição comum, o nome e o telefone de um
    cliente com fiado em aberto, sem marcar como excluído. Barrar só para cliente com fiado?
-5. **Decisão:** recusar no banco a venda fiado para um cliente já excluído (mexe nas funções de venda).
-6. **Decisão:** o pedido em espera guardado no celular vence 2 horas depois da última mudança. Serve?
-7. **Decisão:** guardar também o carrinho montado no celular (o pedido ainda sem comanda), em outra rodada.
+5. **[decidido em 2026-12-26: recusar; feito na rodada 313, PR #350]** **Decisão:** recusar no banco a venda fiado para um cliente já excluído (mexe nas funções de venda).
+6. **[decidido em 2026-12-26: 2 horas]** **Decisão:** o pedido em espera guardado no celular vence 2 horas depois da última mudança. Serve?
+7. **[decidido em 2026-12-26: guardar; feito na rodada 314, PR #349]** **Decisão:** guardar também o carrinho montado no celular (o pedido ainda sem comanda), em outra rodada.
 
 ## AC. O super-admin desligado perde na hora o acesso ao Console da Kora (rodada 260)
 
@@ -593,7 +593,7 @@ perguntar.
 
 | # | O que | Custo aproximado | Recomendação |
 |---|---|---|---|
-| C1 | Backup do banco (I-01): hoje não há nenhum | Supabase Pro, cerca de US$ 25 por mês, backup diário de 7 dias | Agora, antes de cobrar o primeiro cliente |
+| C1 | Backup do banco (I-01): o roteiro grátis está na main (PR #315) e **FALTA** você criar as chaves e o ambiente `backup`, pelo guia `docs/05_FLUXOS/backup-do-banco.md`. Até lá não há cópia nenhuma | Grátis pelo GitHub. O Supabase Pro, cerca de US$ 25 por mês, continua como opção | Agora, antes da próxima mudança no banco |
 | C2 | Vercel Pro (I-12): o plano grátis proíbe uso comercial | Cerca de US$ 20 por mês | Junto com o primeiro cliente pagante |
 | C3 | Banco separado para teste e prévia (I-05) | Grátis no plano grátis; cerca de US$ 10 por mês por projeto depois do Pro | Mais para frente |
 | C4 | Assinatura de código do Kora Printer (P-13) | A partir de cerca de US$ 200 por ano | Mais para frente |

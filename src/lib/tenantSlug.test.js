@@ -18,6 +18,9 @@ describe("resolverSlugTenant", () => {
     expect(resolverSlugTenant("localhost")).toBe("gastromundi");
     expect(resolverSlugTenant("127.0.0.1")).toBe("gastromundi");
     expect(resolverSlugTenant("gastromundi-git-main.vercel.app")).toBe("gastromundi");
+    // Endereços de teste da Cloudflare também não são estabelecimento.
+    expect(resolverSlugTenant("kora-pdv.minhaconta.workers.dev")).toBe("gastromundi");
+    expect(resolverSlugTenant("abc123.kora-pdv.pages.dev")).toBe("gastromundi");
   });
 
   it("hostname vazio/indefinido não quebra", () => {
@@ -40,6 +43,8 @@ describe("slugDoSubdominio", () => {
     expect(slugDoSubdominio("localhost")).toBe(null);
     expect(slugDoSubdominio("127.0.0.1")).toBe(null);
     expect(slugDoSubdominio("gastromundi-git-main.vercel.app")).toBe(null);
+    expect(slugDoSubdominio("kora-pdv.minhaconta.workers.dev")).toBe(null);
+    expect(slugDoSubdominio("abc123.kora-pdv.pages.dev")).toBe(null);
     expect(slugDoSubdominio("kora.codes")).toBe(null);
     expect(slugDoSubdominio("www.kora.codes")).toBe(null);
     expect(slugDoSubdominio("")).toBe(null);
