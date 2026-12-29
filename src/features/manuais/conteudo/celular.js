@@ -28,6 +28,10 @@
  * features/comandas/dados/carrinhoGuardado), volta com aviso, e "Sair sem
  * lançar" não apaga mais o carrinho (SairComCarrinho).
  *
+ * Rodada 315 (TD102): o carrinho e a espera que voltam do aparelho são conferidos com
+ * o cardápio de agora (pedidoConferido, useCatalogoDeAgora), e a espera levada à página
+ * do Wi-Fi do caixa volta pedindo para conferir a comanda, como o carrinho.
+ *
  * Tela nula de propósito: os manuais são lidos no computador, e o botão de ir
  * para a tela abriria a tela do celular no computador.
  */
@@ -97,6 +101,16 @@ export const MANUAIS = [
         ],
         dica: "Ele volta só para você, no mesmo estabelecimento: outra pessoa que entrar no mesmo celular não vê o seu pedido. Passadas 2 horas da última mudança, ele é descartado e a tela avisa, porque a mesa já pode ter pedido de novo. Os itens que vieram do pedido da mesa não ficam guardados no celular: se a página recarregar antes de lançar, o pedido continua na aba “Comandas”, para pôr na comanda de novo. Se outros itens voltaram junto no carrinho, lance ou limpe o carrinho primeiro, e depois toque em “Ver pedido”.",
       },
+      {
+        titulo: "Se o cardápio mudar enquanto o pedido estava guardado",
+        passos: [
+          "O pedido que volta é conferido com o cardápio de agora. Se algo mudou, uma linha fixa na aba “Pedido” diz onde conferir, até você resolver.",
+          "Item que mudou de preço vai com o preço de agora. No carrinho, a linha dele diz quanto era, e o total já conta o valor novo: avise a mesa, se precisar.",
+          "Item que saiu da venda, ou que a cozinha avisou que acabou, continua no carrinho, em destaque, com o motivo e quem avisou. O “Lançar pedido” espera: toque em “Tirar do pedido” nesse item, e o resto pode ser lançado.",
+          "Se foi uma escolha que acabou, como o sabor, ou se as escolhas do produto mudaram no cadastro, a tela pede para montar o item de novo: toque em “Tirar do pedido” e monte de novo pelo cardápio.",
+        ],
+        dica: "Sem internet, o celular não tem o cardápio de agora para conferir, e o pedido segue como você montou. Quando a internet voltar e o cardápio for carregado de novo, ele é conferido: se aparecer o aviso de que ela voltou, toque em “Recarregar”.",
+      },
     ],
   },
   {
@@ -121,6 +135,7 @@ export const MANUAIS = [
           "Com pedidos guardados, aparece a barra “Revisar e enviar”. Toque nela.",
           "Em “Pedidos em espera”, confira a lista. Dá para tirar um pedido antes de enviar.",
           "Toque em “Enviar todos”.",
+          "Se o cardápio mudou enquanto o pedido estava guardado, uma linha fixa diz qual comanda conferir, e a lista diz, em cada pedido, o item que mudou de preço, com quanto era, e o que não pode mais ir. Toque em “Tirar do pedido” nesse pedido antes de enviar. Se você enviar sem tirar, os outros pedidos vão, e ele fica na lista com o aviso.",
         ],
         dica: "Enquanto não forem enviados, os pedidos em espera não chegam à cozinha.",
       },
@@ -287,7 +302,7 @@ export const MANUAIS = [
           "Com a internet fora, aparece no alto da tela o botão “Sem internet, lançar pelo Wi-Fi do caixa”.",
           "Com o celular no Wi-Fi do estabelecimento, toque nele. Abre a página do computador do caixa, e o pedido continua saindo na impressora.",
         ],
-        dica: "O botão aparece quando o sistema já tem guardado o endereço do computador do caixa. Esse endereço é gravado sozinho quando um computador com “Receber pedidos do celular do garçom neste computador” ligado, em “Configurações”, aba “Impressão”, “Pedidos sem Internet”, encontra o programa da ponte. O botão não confere se o computador está ligado agora: se a página não abrir, confira se o computador do caixa está ligado, com o programa aberto, e se o celular está no Wi-Fi do estabelecimento. O pedido em espera não passa para a página do caixa: ele fica guardado no celular, e o que precisa sair agora tem de ser lançado de novo lá. Ao voltar ao sistema, tire da espera o que você já lançou pelo caixa, para não ir duas vezes para a cozinha. O pedido que você está montando também fica guardado no celular e não passa para a página do caixa. Ao voltar, a tela avisa que ele foi levado para a página do Wi-Fi do caixa: confira na comanda se ele já foi lançado antes de lançar de novo, ou limpe o carrinho.",
+        dica: "O botão aparece quando o sistema já tem guardado o endereço do computador do caixa. Esse endereço é gravado sozinho quando um computador com “Receber pedidos do celular do garçom neste computador” ligado, em “Configurações”, aba “Impressão”, “Pedidos sem Internet”, encontra o programa da ponte. O botão não confere se o computador está ligado agora: se a página não abrir, confira se o computador do caixa está ligado, com o programa aberto, e se o celular está no Wi-Fi do estabelecimento. O pedido em espera não passa para a página do caixa: ele fica guardado no celular, e o que precisa sair agora tem de ser lançado de novo lá. Ao voltar ao sistema, a lista diz, em cada pedido em espera, que ele pode já ter sido lançado por lá: confira a comanda e tire da espera o que você já lançou pelo caixa, para não ir duas vezes para a cozinha. O pedido que você está montando também fica guardado no celular e não passa para a página do caixa. Ao voltar, a tela avisa que ele foi levado para a página do Wi-Fi do caixa: confira na comanda se ele já foi lançado antes de lançar de novo, ou limpe o carrinho.",
       },
       {
         titulo: "Caixa fechado",

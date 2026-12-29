@@ -16,6 +16,9 @@
  * O prato que a cozinha avisou que acabou (`produto.acabou`, rodada 231) fica
  * na grade, travado, com quem avisou e a hora no lugar do preço: sumindo, o
  * garçom procuraria o prato sem saber o que responder à mesa.
+ *
+ * `avisoDoCardapio` (rodada 315): a linha fixa, em cima da barra de espera e do
+ * carrinho, de quando algo que voltou do aparelho mudou no cardápio.
  */
 import {
   LuLogOut,
@@ -29,6 +32,7 @@ import {
 } from "react-icons/lu";
 import { fmtDinheiro } from "@/pages/mobile/fmt";
 import { quemAvisou } from "@/features/cardapio/regras/acabou";
+import AvisoFixo from "@/pages/mobile/chrome/AvisoFixo";
 import "./PedidoTab.css";
 
 export default function PedidoTab({
@@ -49,6 +53,7 @@ export default function PedidoTab({
   cargaOpcoes = "ok",
   onTentarOpcoes,
   temEscolhas = () => false,
+  avisoDoCardapio,
 }) {
   const carrinhoVazio = !carrinhoQtd;
   const travado = cargaOpcoes !== "ok" && cargaOpcoes !== "copia";
@@ -187,6 +192,8 @@ export default function PedidoTab({
       </div>
 
       <div className="pedido-tab__rodape">
+        <AvisoFixo texto={avisoDoCardapio} />
+
         {barraEsperas ? (
           <button
             type="button"

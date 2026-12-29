@@ -106,3 +106,32 @@ describe("manual do celular, o pedido sendo montado guardado no celular", () => 
     expect(passo).toContain("Os itens do pedido da mesa não ficam guardados no celular e continuam na aba “Comandas”");
   });
 });
+
+/** Rodada 315 (TD102): o pedido que volta é conferido com o cardápio de agora. */
+describe("manual do celular, o pedido que volta com o cardápio mudado", () => {
+  const texto = (id, titulo) => {
+    const secao = MANUAIS.find((a) => a.id === id).secoes.find((s) => s.titulo === titulo);
+    return [...(secao?.passos ?? []), secao?.dica ?? ""].join("\n");
+  };
+
+  it("diz que vale o preço de agora, com quanto era, e o que fazer com o item que saiu da venda", () => {
+    const t = texto("celular-lancar-um-pedido", "Se o cardápio mudar enquanto o pedido estava guardado");
+    expect(t).toContain("o preço de agora");
+    expect(t).toContain("quanto era");
+    expect(t).toContain("“Tirar do pedido”");
+    expect(t).toContain("acabou");
+    expect(t).toMatch(/monte de novo/i);
+    expect(t).toContain("Sem internet");
+  });
+
+  it("nas esperas, diz que a linha aponta a comanda e que a espera travada fica enquanto as outras vão", () => {
+    const t = texto("celular-pedidos-em-espera", "Enviar");
+    expect(t).toContain("“Tirar do pedido”");
+    expect(t).toContain("os outros pedidos vão");
+  });
+
+  it("sem internet, a espera levada à página do caixa também volta pedindo para conferir a comanda", () => {
+    const t = texto("celular-sem-internet-ou-caixa-fechado", "Sem internet");
+    expect(t).toContain("a lista diz, em cada pedido em espera, que ele pode já ter sido lançado por lá");
+  });
+});

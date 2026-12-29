@@ -26,7 +26,8 @@ import {
 import {
   removerEspera, totalEspera, resumoEsperas
 } from "@/features/comandas/regras/pedidosEmEspera";
-import { textoDaListaGuardada } from "@/features/comandas/regras/esperasGuardadas";
+import { avisoDaEsperaLevada, textoDaListaGuardada } from "@/features/comandas/regras/esperasGuardadas";
+import { avisoDoCardapioMudado } from "@/features/comandas/regras/pedidoConferido";
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { pedidoDoItem } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { useCelularComPedidoDaMesa } from "@/features/qrNaMesa/hooks/useCelularComPedidoDaMesa";
@@ -62,6 +63,7 @@ export default function MobilePage() {
     aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, naFolha: orderDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem, chamados, atenderMesa,
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
     carrinhoGuardado, tudoGuardado, qtdDaMesa, avisoDoCarrinho, marcarLevadoAoCaixa,
+    mudancasDoCarrinho, carrinhoTravado, tirarForaDaVenda, tirarForaDaEspera, conferindoCarrinho, conferindoEsperas,
   } = tela;
   const { contas } = contaPedida;
   // Quem cobra vê a marca na aba Comandas e entrega a conta pela folha.
@@ -120,8 +122,11 @@ export default function MobilePage() {
 
   // Barra de esperas (compartilhada por Pedido e Comandas).
   const resumo = resumoEsperas(esperas);
+  // Rodada 315: o que mudou no cardápio nos pedidos que voltaram do aparelho fica dito
+  // na tela principal até ser resolvido, a espera pela comanda dela. Na aba Comandas não
+  // há carrinho, e a linha fala só das esperas.
   const barraEsperas = esperas.length
-    ? { qtd: resumo.pedidos, total: resumo.total, onClick: () => setShowEsperas(true) }
+    ? { qtd: resumo.pedidos, total: resumo.total, onClick: () => setShowEsperas(true), aviso: avisoDoCardapioMudado([], esperas) }
     : null;
 
   // (a) PedidoTab
@@ -268,6 +273,8 @@ export default function MobilePage() {
       .join(", "),
     total: totalEspera(esp),
     erro: esp.erro,
+    aviso: avisoDaEsperaLevada(esp),
+    mudancas: esp.mudancas,
   }));
   const resumoEsperasTexto = `${resumo.pedidos} pedido(s) · ${resumo.itens} item(ns) · ${fmtDinheiro(
     resumo.total
@@ -344,6 +351,7 @@ export default function MobilePage() {
             cargaOpcoes={cargaOpcoes}
             onTentarOpcoes={tentarCarregarOpcoes}
             temEscolhas={(p) => (gruposPorProduto[p.id]?.length ?? 0) > 0}
+            avisoDoCardapio={avisoDoCardapioMudado(mudancasDoCarrinho, esperas)}
           />
         )}
 
@@ -442,9 +450,11 @@ export default function MobilePage() {
           abrirModalLancar();
         }}
         total={total}
-        podeConfirmar={cartItems.length > 0}
+        podeConfirmar={cartItems.length > 0 && !carrinhoTravado}
         textoConfirmar="Lançar pedido"
         aviso={avisoDoCarrinho}
+        mudancas={mudancasDoCarrinho}
+        onTirar={tirarForaDaVenda}
       />
 
       <LancarSheet
@@ -469,6 +479,9 @@ export default function MobilePage() {
         textoConfirmar={textoConfirmarLancar}
         mostrarEspera={cartItems.length > 0}
         aviso={avisoDoCarrinho}
+        mudancas={mudancasDoCarrinho}
+        onTirar={() => tirarForaDaVenda()}
+        conferindo={conferindoCarrinho}
       />
 
       <EsperasSheet
@@ -484,7 +497,9 @@ export default function MobilePage() {
           })
         }
         onEnviarTodos={enviarEsperas}
+        onTirar={tirarForaDaEspera}
         enviando={salvando}
+        conferindo={conferindoEsperas}
         guardado={{ ok: esperasGuardadas, texto: textoDaListaGuardada(esperasGuardadas) }}
       />
 

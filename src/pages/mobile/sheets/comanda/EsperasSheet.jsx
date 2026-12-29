@@ -1,5 +1,8 @@
 import { LuPause, LuLock, LuTrash2, LuSend, LuInbox, LuSmartphone, LuTriangleAlert } from "react-icons/lu";
+import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
+import AvisoFixo from "@/pages/mobile/chrome/AvisoFixo";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
+import AvisoDoCardapio from "@/pages/mobile/sheets/lancamento/AvisoDoCardapio";
 import "./EsperasSheet.css";
 
 /**
@@ -10,9 +13,13 @@ import "./EsperasSheet.css";
  * resumo pronto (`resumo`); aqui só existe layout e callbacks de clique.
  * Fecha ao tocar no backdrop — sem "X" extra, pra não duplicar affordance
  * (o toque fora já é o gesto universal de fechar folha inferior).
+ *
+ * Rodada 315: embaixo de cada pedido, a linha fixa de quando ele pode já ter sido
+ * lançado pela página do Wi-Fi do caixa (`aviso`) e o que mudou no cardápio com ele
+ * guardado (`mudancas`), com o botão de tirar o que não pode ir (`onTirar(id)`).
  */
-function LinhaEspera({ espera, onRemover }) {
-  const { id, nome, itensTexto, total, erro } = espera;
+function LinhaEspera({ espera, onRemover, onTirar, enviando }) {
+  const { id, nome, itensTexto, total, erro, aviso, mudancas = [] } = espera;
 
   return (
     <li
@@ -42,6 +49,18 @@ function LinhaEspera({ espera, onRemover }) {
           <LuTrash2 aria-hidden="true" />
         </button>
       </div>
+
+      {aviso || mudancas.length > 0 ? (
+        <div className="esperas-sheet__avisos">
+          <AvisoFixo texto={aviso} />
+          <AvisoDoCardapio
+            mudancas={mudancas}
+            onTirar={() => onTirar(id)}
+            deQual={`da ${rotuloNaFrase(nome)}`}
+            desligado={enviando}
+          />
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -49,6 +68,9 @@ function LinhaEspera({ espera, onRemover }) {
 /**
  * `guardado` (rodada 281): `{ ok, texto }`, a linha que diz se as esperas estão
  * guardadas no celular ou se não deu para guardar. Sem ela, nada aparece.
+ *
+ * `conferindo` (rodada 315): o cardápio ainda está chegando, e o envio do que voltou
+ * do aparelho espera ser conferido.
  */
 export default function EsperasSheet({
   aberto,
@@ -57,7 +79,9 @@ export default function EsperasSheet({
   onFechar,
   onRemover,
   onEnviarTodos,
+  onTirar,
   enviando,
+  conferindo = false,
   guardado = null,
 }) {
   const vazio = !esperas || esperas.length === 0;
@@ -116,6 +140,8 @@ export default function EsperasSheet({
                 key={espera.id}
                 espera={espera}
                 onRemover={onRemover}
+                onTirar={onTirar}
+                enviando={enviando}
               />
             ))}
           </ul>
@@ -127,11 +153,11 @@ export default function EsperasSheet({
               type="button"
               className="esperas-sheet__enviar"
               onClick={onEnviarTodos}
-              disabled={enviando}
-              aria-busy={enviando}
+              disabled={enviando || conferindo}
+              aria-busy={enviando || conferindo}
             >
               <LuSend aria-hidden="true" />
-              {enviando ? "Enviando…" : `Enviar todos (${esperas.length})`}
+              {enviando ? "Enviando…" : conferindo ? "Conferindo o cardápio…" : `Enviar todos (${esperas.length})`}
             </button>
           </footer>
         )}

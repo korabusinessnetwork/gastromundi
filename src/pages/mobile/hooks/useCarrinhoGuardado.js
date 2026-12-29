@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { juntarCarrinhos } from "@/features/comandas/regras/carrinhoGuardado";
+import { comoDoAparelho } from "@/features/comandas/regras/pedidoConferido";
 import {
   chaveDoCarrinho, deixarCarrinhoSeIgual, guardarCarrinho, lerCarrinhoGuardado,
 } from "@/features/comandas/dados/carrinhoGuardado";
@@ -7,8 +8,15 @@ import { useGuardadoNoAparelho } from "./useGuardadoNoAparelho";
 
 const VAZIO = { itens: [], guardadoEm: null };
 
-/** O item que volta do aparelho ganha a chave de lista da tela, como o que entra pelo toque. */
-const comChaveDaLista = (item) => ({ ...item, _key: Date.now() + Math.random() });
+/**
+ * O item que volta do aparelho ganha a chave de lista da tela, como o que entra pelo
+ * toque, e a marca de que voltou (rodada 315): é ela que o faz ser conferido com o
+ * cardápio de agora.
+ */
+const comoNaTela = (item) => ({ ...comoDoAparelho(item), _key: Date.now() + Math.random() });
+
+/** A versão sempre cresce, mesmo com dois toques no mesmo milissegundo. */
+const proximaVersao = (atual) => Math.max(Date.now(), (atual.guardadoEm ?? 0) + 1);
 
 /** O carrinho no caminho comum do que o celular guarda no aparelho. */
 const CARRINHO = {
@@ -22,7 +30,7 @@ const CARRINHO = {
   ler: (dono) => {
     const { carrinho, vencido } = lerCarrinhoGuardado(dono);
     return {
-      valor: carrinho ? { ...carrinho, itens: carrinho.itens.map(comChaveDaLista) } : VAZIO,
+      valor: carrinho ? { ...carrinho, itens: carrinho.itens.map(comoNaTela) } : VAZIO,
       volta: {
         voltou: (carrinho?.itens.length ?? 0) > 0,
         vencido,
@@ -61,8 +69,12 @@ const CARRINHO = {
  * (e do aparelho) o carrinho só com o aviso do pedido da mesa, depois de a tela
  * principal mostrar o aviso.
  *
+ * `tirarMantendoAsMarcas` (rodada 315) tira do carrinho os itens que saíram da venda sem
+ * apagar as marcas. O carrinho daqui é sempre o que foi guardado, com o preço de quando
+ * foi montado: quem refaz a conta com o cardápio de agora é a tela (`conferirPedido`).
+ *
  * @param {object|null} currentUser
- * @returns {{ carrinho: object[], setCarrinho: Function, versao: number|null, volta: {voltou: boolean, vencido: boolean, pedidoDaMesa: boolean, lancandoNa: string|null, levadoAoCaixa: boolean}|null, guardado: boolean, dono: {tenant: string, conta: string}|null, marca: {lancandoNa: string|null, levadoAoCaixa: boolean}, avisoDaVoltaMostrado: Function, marcarLevadoAoCaixaNaTela: Function }}
+ * @returns {{ carrinho: object[], setCarrinho: Function, versao: number|null, volta: {voltou: boolean, vencido: boolean, pedidoDaMesa: boolean, lancandoNa: string|null, levadoAoCaixa: boolean}|null, guardado: boolean, dono: {tenant: string, conta: string}|null, marca: {lancandoNa: string|null, levadoAoCaixa: boolean}, avisoDaVoltaMostrado: Function, marcarLevadoAoCaixaNaTela: Function, tirarMantendoAsMarcas: Function }}
  */
 export function useCarrinhoGuardado(currentUser) {
   const { valor, setValor, volta, guardado, dono } = useGuardadoNoAparelho(currentUser, CARRINHO);
@@ -70,10 +82,19 @@ export function useCarrinhoGuardado(currentUser) {
     setValor((atual) => {
       const itens = typeof novo === "function" ? novo(atual.itens) : novo;
       if (itens === atual.itens || (itens.length === 0 && atual.itens.length === 0)) return atual;
-      // A versão sempre cresce, mesmo com dois toques no mesmo milissegundo: com a
-      // mesma hora, o carrinho velho do aparelho passaria pelo novo, e voltaria
+      // Com a mesma hora, o carrinho velho do aparelho passaria pelo novo, e voltaria
       // sem o último item (ou com o que já foi tirado).
-      return { itens, guardadoEm: Math.max(Date.now(), (atual.guardadoEm ?? 0) + 1) };
+      return { itens, guardadoEm: proximaVersao(atual) };
+    });
+  }, [setValor]);
+  // Rodada 315: tirar o que saiu da venda é a tela que pede, e não a pessoa mudando de
+  // ideia. O resto do pedido é o mesmo que pode já estar na comanda, então as marcas
+  // (lançamento interrompido, levado ao caixa) continuam.
+  const tirarMantendoAsMarcas = useCallback((sai) => {
+    setValor((atual) => {
+      const itens = atual.itens.filter((i) => !sai(i));
+      if (itens.length === atual.itens.length) return atual;
+      return { ...(itens.length > 0 ? atual : {}), itens, guardadoEm: proximaVersao(atual) };
     });
   }, [setValor]);
   const avisoDaVoltaMostrado = useCallback(() => {
@@ -86,5 +107,5 @@ export function useCarrinhoGuardado(currentUser) {
     setValor((atual) => (atual.itens.length > 0 && atual.levadoAoCaixa !== true ? { ...atual, levadoAoCaixa: true } : atual));
   }, [setValor]);
   const marca = { lancandoNa: valor.lancandoNa ?? null, levadoAoCaixa: valor.levadoAoCaixa === true };
-  return { carrinho: valor.itens, setCarrinho, versao: valor.guardadoEm, volta, guardado, dono, marca, avisoDaVoltaMostrado, marcarLevadoAoCaixaNaTela };
+  return { carrinho: valor.itens, setCarrinho, versao: valor.guardadoEm, volta, guardado, dono, marca, avisoDaVoltaMostrado, marcarLevadoAoCaixaNaTela, tirarMantendoAsMarcas };
 }

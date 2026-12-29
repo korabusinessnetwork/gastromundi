@@ -26,9 +26,16 @@
  *
  * `aviso` (rodada 314, ajuste da revisão): a linha fixa do pedido que pode já
  * estar numa comanda, logo acima do botão de lançar, até o carrinho mudar.
+ *
+ * `mudancas` e `onTirar` (rodada 315): o que mudou no cardápio com o pedido
+ * guardado, item a item, junto do botão de lançar. Com algo que não pode ir,
+ * lançar e deixar em espera esperam a pessoa tirar, e o aviso vem no alto, antes
+ * do teclado: é a primeira coisa a resolver. `conferindo`: o cardápio ainda está
+ * chegando, e o pedido que voltou espera ser conferido.
  */
 import { useEffect, useState } from "react";
 import { LuCheck, LuDelete, LuLoaderCircle, LuPause, LuTriangleAlert, LuX } from "react-icons/lu";
+import AvisoDoCardapio from "./AvisoDoCardapio";
 import "./lancamento.css";
 
 const TECLAS_NUMERICAS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
@@ -58,12 +65,17 @@ export default function LancarSheet({
   textoConfirmar,
   mostrarEspera,
   aviso,
+  mudancas = [],
+  onTirar,
+  conferindo = false,
 }) {
   const valorComanda = comanda ?? "";
   const valorMesa = mesa ?? "";
   const valorNome = nome ?? "";
   const semValor = valorComanda.trim().length === 0;
-  const ctaDesabilitado = salvando || semValor;
+  const travado = mudancas.some((m) => m.trava);
+  const ctaDesabilitado = salvando || semValor || travado || conferindo;
+  const avisoDoCardapio = <AvisoDoCardapio mudancas={mudancas} onTirar={onTirar} desligado={salvando} />;
 
   // Qual campo o teclado na tela edita, e — quando é a mesa — se ele está
   // em modo número ou ABC. Estado só de UI: não sobe pro shell.
@@ -137,6 +149,7 @@ export default function LancarSheet({
         </header>
 
         <div className="lancar-sheet__corpo">
+          {travado ? avisoDoCardapio : null}
           <div className="lancar-sheet__campos">
             <div className="lancar-sheet__campo">
               <div className="lancar-sheet__rotulo-linha">
@@ -332,6 +345,8 @@ export default function LancarSheet({
             </p>
           ) : null}
 
+          {travado ? null : avisoDoCardapio}
+
           {erro ? (
             <div className="lancar-sheet__erro" role="alert">
               <LuX aria-hidden="true" />
@@ -345,13 +360,13 @@ export default function LancarSheet({
             onClick={onConfirmar}
             disabled={ctaDesabilitado}
           >
-            {salvando ? (
+            {salvando || conferindo ? (
               <>
                 <LuLoaderCircle
                   className="lancar-sheet__spinner"
                   aria-hidden="true"
                 />
-                <span>Enviando…</span>
+                <span>{salvando ? "Enviando…" : "Conferindo o cardápio…"}</span>
               </>
             ) : (
               <>
@@ -366,7 +381,7 @@ export default function LancarSheet({
               type="button"
               className="lancar-sheet__espera"
               onClick={onEspera}
-              disabled={salvando}
+              disabled={salvando || travado}
             >
               <LuPause aria-hidden="true" />
               <span>Deixar em espera e ir pra próxima</span>

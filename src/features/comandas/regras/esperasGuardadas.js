@@ -10,6 +10,12 @@
 // também fica guardado, com a mesma validade e o mesmo item. A conferência do
 // item e a validade saem daqui (`itensParaGuardar`, `itensDoGuardado`,
 // `foraDaValidade`) para `carrinhoGuardado.js`, sem cópia.
+//
+// Rodada 315 (TD102): a espera levada à página do Wi-Fi do caixa guarda a marca
+// `levadaAoCaixa`, como o carrinho, até ser enviada ou tirada da lista. O que volta é
+// conferido com o cardápio de agora na tela (`pedidoConferido.js`), e não aqui.
+
+import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
 
 /**
  * Por quanto tempo a espera guardada volta, contado da última mudança nela.
@@ -83,10 +89,14 @@ export function foraDaValidade(guardadaEm, agora) {
   return idade > VALIDADE_DA_ESPERA_MS || idade < -VALIDADE_DA_ESPERA_MS;
 }
 
+/** A marca da espera levada à página do Wi-Fi do caixa, só quando vale (rodada 315). */
+const marcaDeLevada = (espera) => (espera.levadaAoCaixa === true ? { levadaAoCaixa: true } : {});
+
 /**
  * O que vai para o aparelho: comanda, mesa, nome, a hora e, de cada item, só o
  * que a comanda usa. O aviso de erro da tela não vai: é da tentativa de envio
- * que já passou. A espera sem hora recebe a de agora.
+ * que já passou. A espera sem hora recebe a de agora. A marca de levada ao caixa
+ * vai junto (rodada 315).
  *
  * @param {object[]} lista as esperas da tela
  * @param {number} agora ms
@@ -101,6 +111,7 @@ export function esperasParaGuardar(lista, agora) {
       apelido: textoOuVazio(e.apelido),
       guardadaEm: Number.isFinite(e.guardadaEm) ? e.guardadaEm : agora,
       items: itensParaGuardar(e.items),
+      ...marcaDeLevada(e),
     }));
 }
 
@@ -178,30 +189,60 @@ export function esperasDoGuardado(lista, agora) {
     }
     const items = itensDoGuardado(e.items);
     if (items.length === 0) continue;
-    esperas.push({ comanda: e.comanda, mesa: textoOuVazio(e.mesa), apelido: textoOuVazio(e.apelido), guardadaEm: e.guardadaEm, items });
+    esperas.push({ comanda: e.comanda, mesa: textoOuVazio(e.mesa), apelido: textoOuVazio(e.apelido), guardadaEm: e.guardadaEm, items, ...marcaDeLevada(e) });
   }
   return { esperas, vencidas };
+}
+
+/**
+ * O que fazer com as esperas levadas à página do Wi-Fi do caixa (rodada 315): conferir a
+ * comanda antes de enviar, como o carrinho levado (rodada 314).
+ */
+function textoDasLevadas(levadas, voltaram) {
+  const quem = levadas < voltaram ? `${levadas} deles` : plural(levadas, "Ele", "Eles");
+  const foram = plural(levadas, "foi levado para a página do Wi-Fi do caixa e pode já ter sido lançado", "foram levados para a página do Wi-Fi do caixa e podem já ter sido lançados");
+  let confira = "Confira cada comanda antes de enviar: o que já estiver nela, tire da lista.";
+  if (levadas === 1) {
+    confira = voltaram === 1
+      ? "Confira a comanda antes de enviar: se ele já estiver nela, tire da lista."
+      : "Confira a comanda dele antes de enviar: se já estiver nela, tire da lista.";
+  }
+  return `${quem} ${foram} por lá. ${confira}`;
 }
 
 /**
  * O aviso de quando as esperas guardadas voltam para a tela, ou null quando
  * não há nada a dizer.
  *
- * @param {{ voltaram: number, vencidas: number } | null} volta
+ * @param {{ voltaram: number, vencidas: number, levadas?: number } | null} volta `levadas`: quantas das que voltaram foram levadas à página do Wi-Fi do caixa
  * @returns {string|null}
  */
 export function textoDasEsperasQueVoltaram(volta) {
   const voltaram = volta?.voltaram ?? 0;
   const vencidas = volta?.vencidas ?? 0;
+  const levadas = volta?.levadas ?? 0;
   const partes = [];
   if (voltaram > 0) {
-    partes.push(`${voltaram} ${plural(voltaram, "pedido em espera voltou", "pedidos em espera voltaram")}. Revise e envie.`);
+    partes.push(`${voltaram} ${plural(voltaram, "pedido em espera voltou", "pedidos em espera voltaram")}.`);
+    partes.push(levadas > 0 ? textoDasLevadas(levadas, voltaram) : "Revise e envie.");
   }
   if (vencidas > 0) {
     partes.push(`${vencidas} ${plural(vencidas, "pedido em espera tinha", "pedidos em espera tinham")} mais de ${HORAS_DE_VALIDADE} horas e ${plural(vencidas, "foi descartado", "foram descartados")}.`);
   }
   return partes.length ? partes.join(" ") : null;
 }
+
+/**
+ * A linha fixa da espera que pode já ter sido lançada pela página do Wi-Fi do caixa, ou
+ * null (rodada 315). O aviso da volta some em segundos; a linha fica até a espera ser
+ * enviada ou tirada da lista.
+ *
+ * @param {{ comanda: string, levadaAoCaixa?: true }} espera
+ * @returns {string|null}
+ */
+export const avisoDaEsperaLevada = ({ comanda, levadaAoCaixa }) => (levadaAoCaixa === true
+  ? `Este pedido pode já ter sido lançado pela página do Wi-Fi do caixa. Confira a ${rotuloNaFrase(comanda)} antes de enviar.`
+  : null);
 
 /**
  * A linha da folha de esperas que diz se elas estão guardadas no celular.

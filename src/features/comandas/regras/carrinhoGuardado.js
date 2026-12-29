@@ -12,7 +12,7 @@ import { mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
 import {
   HORAS_DE_VALIDADE, PEDIDO_DA_MESA_FICA_NA_ABA, doPedidoDaMesa, foraDaValidade, itensDoGuardado, itensParaGuardar,
 } from "@/features/comandas/regras/esperasGuardadas";
-import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
+import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
 
 const plural = (n, um, varios) => (n === 1 ? um : varios);
 
@@ -27,15 +27,8 @@ function comandaDoLancamento(comanda) {
   return typeof comanda === "string" && comanda.trim() !== "" && comanda.length <= MAIOR_COMANDA ? comanda : null;
 }
 
-/**
- * Onde a comanda entra na frase (ajuste da revisão): o número vira "na Comanda 12"
- * e o nome livre, que `fmtComanda` devolve sem mudança, "na comanda Balcão". Sem
- * isto a frase saía "lançado na Balcão".
- */
-function naComanda(comanda) {
-  const rotulo = fmtComanda(comanda);
-  return rotulo === comanda ? `na comanda ${comanda}` : `na ${rotulo}`;
-}
+/** Onde a comanda entra na frase (ajuste da revisão): "na Comanda 12", "na comanda Balcão". */
+const naComanda = (comanda) => `na ${rotuloNaFrase(comanda)}`;
 
 /**
  * As marcas do carrinho que dizem que ele pode já ter ido para alguma comanda, só

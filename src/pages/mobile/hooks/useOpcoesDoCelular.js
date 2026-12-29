@@ -22,11 +22,14 @@ import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
  * Enquanto a primeira carga não termina, continua travado ("carregando"), como
  * antes: a cópia é para quando não dá para carregar, não para pular a carga.
  *
+ * `combos` (rodada 315) são os da última carga boa desta tela, para conferir o pedido que
+ * voltou do aparelho; com a cópia não há combos, e nada é conferido.
+ *
  * @param {{ redeOnline: boolean }} p
- * @returns {{ gruposPorProduto: object, cargaOpcoes: "carregando"|"ok"|"copia"|"erro", tentarCarregarOpcoes: () => void }}
+ * @returns {{ combos: object[], gruposPorProduto: object, cargaOpcoes: "carregando"|"ok"|"copia"|"erro", tentarCarregarOpcoes: () => void }}
  */
 export function useOpcoesDoCelular({ redeOnline }) {
-  const { gruposPorProduto, cargaOpcoes, tentarCarregarOpcoes } = useOpcoesDeVenda();
+  const { combos, gruposPorProduto, cargaOpcoes, tentarCarregarOpcoes } = useOpcoesDeVenda();
 
   // A cópia é lida quando a carga falha (no próprio render, para a faixa de
   // erro não piscar antes de a cópia entrar) e descartada quando uma carga dá
@@ -64,7 +67,7 @@ export function useOpcoesDoCelular({ redeOnline }) {
 
   // `copia` só existe depois de uma falha e some na primeira carga boa.
   if (cargaOpcoes !== "ok" && copia) {
-    return { gruposPorProduto: copia, cargaOpcoes: "copia", tentarCarregarOpcoes };
+    return { combos, gruposPorProduto: copia, cargaOpcoes: "copia", tentarCarregarOpcoes };
   }
-  return { gruposPorProduto, cargaOpcoes, tentarCarregarOpcoes };
+  return { combos, gruposPorProduto, cargaOpcoes, tentarCarregarOpcoes };
 }

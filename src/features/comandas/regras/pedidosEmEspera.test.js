@@ -167,3 +167,19 @@ describe("totais e resumo", () => {
     expect(resumoEsperas(null)).toEqual({ pedidos: 0, itens: 0, total: 0 });
   });
 });
+
+// Rodada 315 (TD102).
+describe("adicionarEspera, o pedido que voltou do aparelho", () => {
+  it("não soma no item que não pode ir: ele vira outra linha, e tirar o travado deixa o novo", () => {
+    const fila = [{ comanda: "1", mesa: "", apelido: "", items: [item("a", 10, 2, { doAparelho: true }), item("b", 5)] }];
+    const nova = { comanda: "1", items: [item("a", 10), item("b", 5)] };
+    const [juntada] = adicionarEspera(fila, nova, { podeSomarEm: (i) => !i.doAparelho });
+    expect(juntada.items.map((i) => [i.id, i.qty])).toEqual([["a", 2], ["b", 2], ["a", 1]]);
+  });
+
+  it("a marca de levada ao caixa fica na comanda, venha ela da espera ou do carrinho", () => {
+    const antiga = { comanda: "1", items: [item("a", 10)], levadaAoCaixa: true };
+    expect(adicionarEspera([antiga], { comanda: "1", items: [item("b", 5)] })[0].levadaAoCaixa).toBe(true);
+    expect(adicionarEspera([{ ...antiga, levadaAoCaixa: undefined }], { comanda: "1", items: [item("b", 5)], levadaAoCaixa: true })[0].levadaAoCaixa).toBe(true);
+  });
+});

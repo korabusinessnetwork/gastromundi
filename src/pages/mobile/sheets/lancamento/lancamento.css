@@ -220,6 +220,50 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Rodada 315: o que mudou no cardápio neste item enquanto ele estava guardado no
+   celular. Preço mudado na cor de atenção; o que não pode ir, na cor de erro, com o
+   "Tirar do pedido" no lugar da quantidade. */
+.carrinho-sheet__item-mudou {
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 700;
+  color: var(--gm-warn);
+  overflow-wrap: anywhere;
+}
+
+.carrinho-sheet__item-mudou--trava {
+  color: var(--gm-red);
+}
+
+.carrinho-sheet__item--trava {
+  border-color: color-mix(in srgb, var(--gm-red) 45%, transparent);
+  background: color-mix(in srgb, var(--gm-red) 8%, var(--gm-surface));
+}
+
+.carrinho-sheet__tirar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--tap-min);
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--gm-red);
+  background: var(--gm-card);
+  color: var(--gm-red);
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.carrinho-sheet__tirar svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
 .carrinho-sheet__item-controles {
   flex: none;
   display: flex;

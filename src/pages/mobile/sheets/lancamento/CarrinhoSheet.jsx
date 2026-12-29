@@ -12,6 +12,11 @@
  *
  * `aviso` (rodada 314, ajuste da revisão): a linha fixa do pedido que pode já
  * estar numa comanda, em cima do "Limpar carrinho", até o carrinho mudar.
+ *
+ * `mudancas` (rodada 315): o que mudou no cardápio nos itens que voltaram do
+ * aparelho, cada uma na linha do seu item (`indice`). O item que não pode ir perde
+ * o mais e o menos e ganha "Tirar do pedido", que chama `onTirar(item._key)`; quem
+ * trava o "Lançar pedido" é o shell, por `podeConfirmar`.
  */
 import { useRef, useState } from "react";
 import {
@@ -23,6 +28,7 @@ import {
   LuTriangleAlert,
   LuX,
 } from "react-icons/lu";
+import { fraseNaLinha, resumoDasMudancas } from "@/features/comandas/regras/pedidoConferido";
 import { fmtDinheiro, fmtEscolhas } from "@/pages/mobile/fmt";
 import "./lancamento.css";
 
@@ -40,9 +46,12 @@ export default function CarrinhoSheet({
   podeConfirmar,
   textoConfirmar,
   aviso,
+  mudancas = [],
+  onTirar,
 }) {
   const listaItens = itens || [];
   const vazio = listaItens.length === 0;
+  const resumo = resumoDasMudancas(mudancas);
 
   const painelRef = useRef(null);
   const arrasteRef = useRef(null);
@@ -143,8 +152,9 @@ export default function CarrinhoSheet({
               {listaItens.map((item, index) => {
                 const ehRemover = item.qty <= 1;
                 const escolhas = fmtEscolhas(item);
+                const mudanca = mudancas.find((m) => m.indice === index);
                 return (
-                  <li className="carrinho-sheet__item" key={item._key}>
+                  <li className={`carrinho-sheet__item${mudanca?.trava ? " carrinho-sheet__item--trava" : ""}`} key={item._key}>
                     <div className="carrinho-sheet__item-info">
                       <span className="carrinho-sheet__item-nome">
                         {item.name}
@@ -159,47 +169,64 @@ export default function CarrinhoSheet({
                       <span className="carrinho-sheet__item-preco">
                         {fmtDinheiro(item.price)} cada
                       </span>
+                      {mudanca ? (
+                        <span className={`carrinho-sheet__item-mudou${mudanca.trava ? " carrinho-sheet__item-mudou--trava" : ""}`}>
+                          {fraseNaLinha(mudanca)}
+                        </span>
+                      ) : null}
                     </div>
 
                     <div className="carrinho-sheet__item-controles">
-                      <div className="carrinho-sheet__stepper">
+                      {mudanca?.trava ? (
                         <button
                           type="button"
-                          className={
-                            ehRemover
-                              ? "carrinho-sheet__stepper-botao carrinho-sheet__stepper-botao--remover"
-                              : "carrinho-sheet__stepper-botao carrinho-sheet__stepper-botao--menos"
-                          }
-                          onClick={() => onQtd(index, item.qty - 1)}
-                          aria-label={
-                            ehRemover
-                              ? `Remover ${item.name}`
-                              : `Diminuir quantidade de ${item.name}`
-                          }
+                          className="carrinho-sheet__tirar"
+                          onClick={() => onTirar(item._key)}
+                          aria-label={`Tirar do pedido: ${item.name}`}
                         >
-                          {ehRemover ? (
-                            <LuTrash2 aria-hidden="true" />
-                          ) : (
-                            <LuMinus aria-hidden="true" />
-                          )}
+                          <LuTrash2 aria-hidden="true" />
+                          Tirar do pedido
                         </button>
-                        <span
-                          className="carrinho-sheet__stepper-valor"
-                          aria-live="polite"
-                        >
-                          {item.qty}
-                        </span>
-                        <button
-                          type="button"
-                          className="carrinho-sheet__stepper-botao carrinho-sheet__stepper-botao--mais"
-                          onClick={() => onQtd(index, item.qty + 1)}
-                          aria-label={`Aumentar quantidade de ${item.name}`}
-                        >
-                          <LuPlus aria-hidden="true" />
-                        </button>
-                      </div>
+                      ) : (
+                        <div className="carrinho-sheet__stepper">
+                          <button
+                            type="button"
+                            className={
+                              ehRemover
+                                ? "carrinho-sheet__stepper-botao carrinho-sheet__stepper-botao--remover"
+                                : "carrinho-sheet__stepper-botao carrinho-sheet__stepper-botao--menos"
+                            }
+                            onClick={() => onQtd(index, item.qty - 1)}
+                            aria-label={
+                              ehRemover
+                                ? `Remover ${item.name}`
+                                : `Diminuir quantidade de ${item.name}`
+                            }
+                          >
+                            {ehRemover ? (
+                              <LuTrash2 aria-hidden="true" />
+                            ) : (
+                              <LuMinus aria-hidden="true" />
+                            )}
+                          </button>
+                          <span
+                            className="carrinho-sheet__stepper-valor"
+                            aria-live="polite"
+                          >
+                            {item.qty}
+                          </span>
+                          <button
+                            type="button"
+                            className="carrinho-sheet__stepper-botao carrinho-sheet__stepper-botao--mais"
+                            onClick={() => onQtd(index, item.qty + 1)}
+                            aria-label={`Aumentar quantidade de ${item.name}`}
+                          >
+                            <LuPlus aria-hidden="true" />
+                          </button>
+                        </div>
+                      )}
                       <span className="carrinho-sheet__item-total">
-                        {fmtDinheiro(item.price * item.qty)}
+                        {mudanca?.trava ? `${item.qty}× ` : ""}{fmtDinheiro(item.price * item.qty)}
                       </span>
                     </div>
                   </li>
@@ -214,6 +241,12 @@ export default function CarrinhoSheet({
             <p className="lancamento-aviso">
               <LuTriangleAlert aria-hidden="true" />
               <span>{aviso}</span>
+            </p>
+          ) : null}
+          {resumo ? (
+            <p className="lancamento-aviso">
+              <LuTriangleAlert aria-hidden="true" />
+              <span>{resumo}</span>
             </p>
           ) : null}
           {vazio ? null : (
