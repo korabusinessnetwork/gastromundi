@@ -268,12 +268,13 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, relerFilaRef, chil
   // sozinha depois, com o mesmo id. O toque repetido e a outra aba não acham mais a
   // venda guardada e não mudam nada. É uma decisão de quem está aqui: com o login
   // deste navegador trocado, por outro estabelecimento ou por outra pessoa, nada muda.
+  // Ajuste da revisão: a busca de cliente do quadro pergunta o mesmo, na hora. Ela vai
+  // com o login do navegador, e o de outro estabelecimento listaria os clientes dele.
+  const loginEhODaTela = () => montadoRef.current && Boolean(currentUser)
+    && tokenLocalDoEstabelecimento(tenantIdRef.current) && !tokenDeOutraConta();
   const trocarClienteDaVendaGuardada = (uid, clienteId = null) => {
-    const tenant = tenantIdRef.current;
-    if (!montadoRef.current || !currentUser || !tokenLocalDoEstabelecimento(tenant) || tokenDeOutraConta()) {
-      return { error: ENTRAR_DE_NOVO_NESTE_APARELHO };
-    }
-    const mudancas = trocarClienteNaFila(filaOffline.listar(), uid, tenant, {
+    if (!loginEhODaTela()) return { error: ENTRAR_DE_NOVO_NESTE_APARELHO };
+    const mudancas = trocarClienteNaFila(filaOffline.listar(), uid, tenantIdRef.current, {
       clienteId, quem: { usuario: currentUser.username, nome: currentUser.name },
     });
     if (mudancas) filaOffline.atualizarVarios(mudancas);
@@ -285,6 +286,7 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, relerFilaRef, chil
   const recarregarDadosEstavel   = useFuncaoEstavel(() => recarregarRef.current());
   const liberarVendaGuardadaEstavel = useFuncaoEstavel(liberarVendaGuardada);
   const trocarClienteDaVendaGuardadaEstavel = useFuncaoEstavel(trocarClienteDaVendaGuardada);
+  const loginEhODaTelaEstavel = useFuncaoEstavel(loginEhODaTela);
   const aindaNesteEstabelecimentoEstavel = useFuncaoEstavel(aindaNesteEstabelecimento);
   const aindaComQuemPediuEstavel = useFuncaoEstavel(aindaComQuemPediu);
   const estabelecimentoDaquiEstavel = useFuncaoEstavel(carimbo);
@@ -296,12 +298,13 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, relerFilaRef, chil
     recarregarDadosDoEstabelecimento: recarregarDadosEstavel,
     liberarVendaGuardada: liberarVendaGuardadaEstavel,
     trocarClienteDaVendaGuardada: trocarClienteDaVendaGuardadaEstavel,
+    loginEhODaTela: loginEhODaTelaEstavel,
     aindaNesteEstabelecimento: aindaNesteEstabelecimentoEstavel,
     aindaComQuemPediu: aindaComQuemPediuEstavel,
     // De quem é o trabalho deste provedor, mesmo depois de a pessoa sair.
     estabelecimentoDaqui: estabelecimentoDaquiEstavel,
   }), [redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasDaSessao, opsGuardadas, esperaDaFila,
-    pendenciasDaSessaoAtual, cargoDaSessao, loginDaSessao, enfileirarOfflineEstavel, recarregarDadosEstavel, liberarVendaGuardadaEstavel, trocarClienteDaVendaGuardadaEstavel, aindaNesteEstabelecimentoEstavel, aindaComQuemPediuEstavel, estabelecimentoDaquiEstavel]);
+    pendenciasDaSessaoAtual, cargoDaSessao, loginDaSessao, enfileirarOfflineEstavel, recarregarDadosEstavel, liberarVendaGuardadaEstavel, trocarClienteDaVendaGuardadaEstavel, loginEhODaTelaEstavel, aindaNesteEstabelecimentoEstavel, aindaComQuemPediuEstavel, estabelecimentoDaquiEstavel]);
 
   // ── Carga e dreno (só o AppProvider chama) ──────────────────────
   const valorCarga = useMemo(() => ({

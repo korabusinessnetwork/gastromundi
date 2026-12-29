@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { LuUser, LuSearch, LuCheck, LuX } from "react-icons/lu";
 import { listarClientes, cadastrarCliente } from "@/features/clientes/dados/clientes";
 import { mascararTelefone, telefoneValido, formatarTelefone } from "@/lib/telefone";
+import { isErroDeRede } from "@/lib/offline/rede";
 import "./ClienteFiadoSelector.css";
+
+const BUSCA_SEM_INTERNET = "Sem internet agora. Quando ela voltar, busque o cliente de novo.";
+const CADASTRO_SEM_INTERNET =
+  "Sem internet agora, e o cadastro não foi confirmado. Quando ela voltar, toque em Cadastrar e usar de novo.";
 
 /**
  * F010 — seleção/cadastro rápido de cliente para fiado, sem sair da
@@ -10,32 +15,51 @@ import "./ClienteFiadoSelector.css";
  * (docs/03_REGRAS_DE_NEGOCIO/CLIENTES.md), então este seletor só
  * aparece quando o método "fiado" está em uso e bloqueia a confirmação
  * até um cliente ser escolhido ou cadastrado.
+ *
+ * Rodada 317, ajuste da revisão: o cadastro só é oferecido quando a busca respondeu que
+ * não há ninguém com o nome digitado. A busca que falhou não sabe disso.
+ *
+ * `impedimento` (opcional) diz, na hora, por que quem usa o seletor não pode buscar nem
+ * cadastrar agora, ou null: o quadro das vendas guardadas para quando o login deste
+ * navegador não é mais o da tela.
  */
-export default function ClienteFiadoSelector({ cliente, onSelecionar, usuario, placeholder = "Fiado exige cliente, busque por nome ou telefone" }) {
+export default function ClienteFiadoSelector({ cliente, onSelecionar, usuario, placeholder = "Fiado exige cliente, busque por nome ou telefone", impedimento = () => null }) {
   const [busca, setBusca] = useState("");
   const [resultados, setResultados] = useState([]);
+  // O texto que a última busca respondida procurou.
+  const [respondida, setRespondida] = useState(null);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState(null);
   const [mostrarCadastro, setMostrarCadastro] = useState(false);
   const [novoTelefone, setNovoTelefone] = useState("");
   const [salvando, setSalvando] = useState(false);
-  const debounceRef = useRef(null);
+  const impedimentoRef = useRef(impedimento);
+  useEffect(() => { impedimentoRef.current = impedimento; });
 
   useEffect(() => {
-    if (cliente) return; // já selecionado, não busca
-    if (!busca.trim()) { setResultados([]); setErro(null); return; }
+    if (cliente) return undefined; // já selecionado, não busca
+    if (!busca.trim()) { setResultados([]); setRespondida(null); setErro(null); setCarregando(false); return undefined; }
 
-    clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(async () => {
+    // A resposta de um nome que já mudou não vale para o nome de agora.
+    let vale = true;
+    const espera = setTimeout(async () => {
       setCarregando(true);
       setErro(null);
-      const { data, error } = await listarClientes({ busca });
+      const { data, error } = impedimentoRef.current() ? {} : await listarClientes({ busca });
+      if (!vale) return;
       setCarregando(false);
-      if (error) { setErro("Não foi possível buscar clientes agora."); return; }
+      const recusa = impedimentoRef.current();
+      if (recusa || error) {
+        setResultados([]);
+        setRespondida(null);
+        setErro(recusa ?? (isErroDeRede(error) ? BUSCA_SEM_INTERNET : "Não foi possível buscar clientes agora."));
+        return;
+      }
       setResultados(data ?? []);
+      setRespondida(busca);
     }, 300);
 
-    return () => clearTimeout(debounceRef.current);
+    return () => { vale = false; clearTimeout(espera); };
   }, [busca, cliente]);
 
   // Mesmo cadastro rápido, mesma regra de telefone do módulo de Clientes:
@@ -45,11 +69,16 @@ export default function ClienteFiadoSelector({ cliente, onSelecionar, usuario, p
 
   const handleCadastrarRapido = async () => {
     if (salvando || !telefoneOk) return;
+    const recusa = impedimento();
+    if (recusa) { setErro(recusa); return; }
     setSalvando(true);
     setErro(null);
     const { data, error } = await cadastrarCliente({ nome: busca, telefone: novoTelefone }, usuario);
     setSalvando(false);
-    if (error) { setErro(error.message ?? "Não foi possível cadastrar o cliente."); return; }
+    if (error) {
+      setErro(isErroDeRede(error) ? CADASTRO_SEM_INTERNET : error.message ?? "Não foi possível cadastrar o cliente.");
+      return;
+    }
     onSelecionar(data);
     setMostrarCadastro(false);
   };
@@ -107,7 +136,7 @@ export default function ClienteFiadoSelector({ cliente, onSelecionar, usuario, p
         </div>
       )}
 
-      {!carregando && busca.trim() && resultados.length === 0 && !mostrarCadastro && (
+      {!carregando && respondida === busca && resultados.length === 0 && !mostrarCadastro && (
         <button
           onClick={() => setMostrarCadastro(true)}
           className="cliente-fiado-acao__cadastro-rapido"

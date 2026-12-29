@@ -13,13 +13,16 @@ import { isErroDeRede } from "@/lib/offline/rede";
 import {
   motivoParaGuardar,
   vendaGuardadaDaOp,
+  uidsPresosSemAVenda,
   MOTIVO_CONTA_NAO_FECHA,
   MOTIVO_VENDA_GUARDADA,
 } from "@/features/caixa/regras/descontoNoBanco";
-import { registroDaTrocaDeCliente } from "@/features/caixa/regras/clienteDaVendaGuardada";
+import { registroDaTrocaDeCliente, escolhidoNaoServe } from "@/features/caixa/regras/clienteDaVendaGuardada";
+import { receitaSemOClienteExcluido, MOTIVO_CLIENTE_EXCLUIDO } from "@/features/clientes/regras/clienteComFiado";
 import {
   opEsperaQuemGrava,
   vendaAindaNaFila,
+  vendaDaQualDepende,
   recusaPelaMensalidade,
   cargoQueOBancoLe,
   marcaDaMensalidadeDepoisDaPassada,
@@ -27,7 +30,6 @@ import {
 } from "@/features/caixa/regras/esperaDaFila";
 import { assinaturaAtivaNoBanco } from "@/features/assinatura/dados/assinatura";
 import { reportarFalha } from "@/lib/observabilidade";
-import { receitaSemOClienteExcluido } from "@/features/clientes/regras/clienteComFiado";
 import { separarCampos, COLUNAS_REPLAY_PENDING } from "@/lib/camposPermitidos";
 import { drenarFila } from "@/lib/offline/fila";
 import { filaOffline } from "@/lib/offline/filaApp";
@@ -110,8 +112,12 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
     // Ajuste 1 da revisão (rodada 210): a receita e a nota fiscal de uma venda
     // guardada esperam com ela. A receita bateria na chave estrangeira da
     // venda e sairia da fila de vez; a nota seria recusada a cada minuto.
+    // Ajuste da revisão da rodada 317: menos a da venda que o banco confirmou nesta
+    // passada. Sem a trava entre abas, a recusa atrasada de outra aba carimba de novo a
+    // venda que esta acabou de gravar, e a receita e a nota ficariam presas a uma venda
+    // que sai da fila logo em seguida.
     const ops = filaOffline.listar();
-    const vendaGuardada = vendaGuardadaDaOp(op, ops);
+    const vendaGuardada = vendasQueSubiramRef.current.has(vendaDaQualDepende(op)) ? null : vendaGuardadaDaOp(op, ops);
     if (vendaGuardada) {
       return Promise.resolve({ error: { guardarNaFila: true, motivoGuardada: MOTIVO_VENDA_GUARDADA, vendaId: vendaGuardada } });
     }
@@ -251,7 +257,10 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
       const error = resultado.falhas[0]?.error ?? { message: "falha ao gravar a venda reenviada" };
       if (isErroDeRede(error)) return { error };
       if (recusaPelaMensalidade(error)) return { error: { code: error.code, message: error.message, pararNaMensalidade: true } };
-      const motivo = motivoParaGuardar(error) ?? MOTIVO_VENDA_RECUSADA;
+      // Ajuste da revisão da rodada 317: o cliente escolhido no quadro que não é deste
+      // estabelecimento devolve a venda ao quadro para escolher outro.
+      const motivo = motivoParaGuardar(error)
+        ?? (escolhidoNaoServe(op, error) ? MOTIVO_CLIENTE_EXCLUIDO : MOTIVO_VENDA_RECUSADA);
       return { error: { code: error?.code ?? null, message: error?.message ?? String(error), guardarNaFila: true, motivoGuardada: motivo, vendaId: sale.id ?? op.payload.id ?? null } };
     }
 
@@ -305,6 +314,9 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
     {
       const tenantAtual = tenantIdRef.current;
       vendasQueSubiramRef.current = new Set();
+      // Ajuste da revisão da rodada 317: o que ficou preso a uma venda que já não está
+      // guardada volta a subir nesta passada.
+      for (const uid of uidsPresosSemAVenda(filaOffline.listar(), tenantAtual)) filaOffline.atualizarPorUid(uid, { retida: null });
       // Ajuste 1 da revisão (P-01): a sessão era conferida só no começo da
       // passada. Se a caixa saía no meio (o botão Sair, a inatividade, o fim do
       // turno), o resto da fila ia ao banco sem o login: a receita da venda que

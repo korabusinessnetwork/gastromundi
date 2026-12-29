@@ -101,7 +101,7 @@ export const MANUAIS = [
         passos: [
           "Dentro da comanda, toque em “Cliente”, no alto.",
           "Digite no campo “Busque por nome ou telefone” e toque no cliente certo.",
-          "Se ele ainda não tem cadastro, toque no botão de cadastrar o nome digitado como novo cliente, preencha o telefone com DDD e toque em “Cadastrar e usar”.",
+          "Se a busca não achar ninguém, aparece o botão de cadastrar o nome digitado como novo cliente: toque nele, preencha o telefone com DDD e toque em “Cadastrar e usar”. A busca e o cadastro precisam de internet.",
           "Toque em “Vincular cliente”. O nome dele passa a aparecer no botão.",
         ],
         dica: "Com a nota fiscal ligada, o CPF do cliente vinculado já vem preenchido na hora de emitir.",

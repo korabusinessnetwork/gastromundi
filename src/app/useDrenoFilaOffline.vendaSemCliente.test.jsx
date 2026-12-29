@@ -36,6 +36,7 @@ import { logAction } from "@/features/auditoria/dados/logger";
 import { reportarFalha } from "@/lib/observabilidade";
 import { CLIENTE_EXCLUIDO } from "@/features/clientes/regras/clienteComFiado";
 import { trocarClienteNaFila } from "@/features/caixa/regras/clienteDaVendaGuardada";
+import { uidsParaLiberar } from "@/features/caixa/regras/descontoNoBanco";
 import { useDrenoFilaOffline } from "./useDrenoFilaOffline";
 import { guardarTokenDeTeste, tokenDe, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
 
@@ -55,19 +56,20 @@ const VENDA = {
   id: "venda-9", comanda: "9", total: 30, subtotal: 30, items: [], cashier: "Carla Caixa", clienteId: "cli-9",
   pagamentos: [{ metodo: "pix", valor: 30 }], at: "2026-12-28T20:15:00.000Z",
 };
-const enfileirarVenda = () => {
+const enfileirarVenda = (clienteId = "cli-9") => {
   const fila = filaTeste.atual;
-  fila.enfileirar({ tipo: "insert_venda", payload: { id: VENDA.id, data: VENDA }, __tenant: TENANT_DE_TESTE });
+  const venda = { ...VENDA, clienteId };
+  fila.enfileirar({ tipo: "insert_venda", payload: { id: VENDA.id, data: venda }, __tenant: TENANT_DE_TESTE });
   fila.enfileirar({
     tipo: "insert_lancamento", usuario: "carla", __tenant: TENANT_DE_TESTE,
-    dados: { id: "receita-9", tipo: "receita", valor: 30, status: "recebido", origem: "venda", venda_id: VENDA.id, cliente_id: "cli-9" },
+    dados: { id: "receita-9", tipo: "receita", valor: 30, status: "recebido", origem: "venda", venda_id: VENDA.id, cliente_id: clienteId },
   });
-  fila.enfileirar({ tipo: "emitir_nfce", vendaId: VENDA.id, venda: VENDA, usuario: "carla", __tenant: TENANT_DE_TESTE });
+  fila.enfileirar({ tipo: "emitir_nfce", vendaId: VENDA.id, venda, usuario: "carla", __tenant: TENANT_DE_TESTE });
 };
-const soltarSemCliente = () => {
+const soltarSemCliente = (clienteId = null) => {
   const ops = filaTeste.atual.listar();
   const venda = ops.find((op) => op.tipo === "insert_venda");
-  filaTeste.atual.atualizarVarios(trocarClienteNaFila(ops, venda.uid, TENANT_DE_TESTE, { quem: { usuario: "carla", nome: "Carla Caixa" } }));
+  filaTeste.atual.atualizarVarios(trocarClienteNaFila(ops, venda.uid, TENANT_DE_TESTE, { clienteId, quem: { usuario: "carla", nome: "Carla Caixa" } }));
 };
 
 const montar = () => renderHook(() => useDrenoFilaOffline({
@@ -143,6 +145,93 @@ describe("useDrenoFilaOffline, a venda solta sem o cliente com a fila drenando",
     expect(banco.lancamentos.size).toBe(1);
     expect(filaTeste.atual.tamanho()).toBe(0);
     expect(reportarFalha).not.toHaveBeenCalled();
+  });
+
+  // Ajuste da revisão: sem a trava entre abas, a outra aba mandou a venda antes da
+  // solta, e a recusa dela só chega com a venda já gravada por esta. O carimbo da
+  // recusa segurava a receita e a nota desta passada, a venda saía da fila, e as duas
+  // ficavam presas para sempre, sem aviso nenhum. Vale para o "Tentar de novo" também.
+  describe("a recusa atrasada de outra aba", () => {
+    const soltarParaTentarDeNovo = () => {
+      const fila = filaTeste.atual;
+      const { uid } = fila.listar().find((op) => op.tipo === "insert_venda");
+      for (const u of uidsParaLiberar(fila.listar(), uid, TENANT_DE_TESTE)) fila.atualizarPorUid(u, { retida: null });
+    };
+    const DEFEITO = { code: "XX000", message: "falha que passou" };
+
+    /** A venda recusada nas duas abas, com a resposta da outra ainda no ar, e solta nesta. */
+    async function comARecusaNoAr({ clienteId, recusaDeAntes, soltar }) {
+      const gravar = banco.gravarVenda;
+      let entregar;
+      const noAr = new Promise((resolver) => { entregar = resolver; });
+      enfileirarVenda(clienteId);
+      banco.gravarVenda = async () => { await noAr; return recusa(recusaDeAntes); };
+      montar();
+      await act(async () => {});
+      banco.gravarVenda = async () => recusa(recusaDeAntes);
+      const esta = montar();
+      await act(async () => {});
+      expect(filaTeste.atual.listar().every((op) => op.retida)).toBe(true);
+      soltar();
+      // Esta aba grava a venda, e a recusa da outra chega antes da resposta dela.
+      banco.gravarVenda = async (sale) => {
+        const resposta = await gravar(sale);
+        entregar();
+        await new Promise((resolver) => { setTimeout(resolver, 0); });
+        return resposta;
+      };
+      return esta.result;
+    }
+
+    it.each([
+      ["da venda enviada sem o cliente", { recusaDeAntes: GMK03, soltar: () => soltarSemCliente() }, null],
+      ["da venda do Tentar de novo", { clienteId: "cli-1", recusaDeAntes: DEFEITO, soltar: soltarParaTentarDeNovo }, "cli-1"],
+    ])("não prende a receita nem a nota %s", async (_caso, caso, clienteId) => {
+      const esta = await comARecusaNoAr(caso);
+      await act(async () => { await esta.current.drenarAgora(); });
+      expect([...banco.vendas.values()]).toEqual([{ ...VENDA, clienteId }]);
+      expect([...banco.lancamentos.values()]).toEqual([expect.objectContaining({ id: "receita-9", cliente_id: clienteId, valor: 30 })]);
+      expect(emitirDocumentoFiscal).toHaveBeenCalledTimes(1);
+      expect(filaTeste.atual.tamanho()).toBe(0);
+    });
+
+    it("com a passada parando logo depois da venda, a receita e a nota que a outra aba prendeu sobem na próxima", async () => {
+      const esta = await comARecusaNoAr({ recusaDeAntes: GMK03, soltar: () => soltarSemCliente() });
+      const gravarLancamento = banco.gravarLancamento;
+      banco.gravarLancamento = async () => ({ data: null, error: { message: "TypeError: Failed to fetch" } });
+      await act(async () => { await esta.current.drenarAgora(); });
+      // A venda entrou e saiu da fila; a receita e a nota ficaram com o carimbo da outra aba.
+      expect(filaTeste.atual.listar().map((op) => [op.tipo, op.retida?.motivo])).toEqual([["insert_lancamento", "venda_guardada"], ["emitir_nfce", "venda_guardada"]]);
+
+      banco.gravarLancamento = gravarLancamento;
+      await act(async () => { await esta.current.drenarAgora(); });
+      expect([...banco.lancamentos.keys()]).toEqual(["receita-9"]);
+      expect(emitirDocumentoFiscal).toHaveBeenCalledTimes(1);
+      expect(filaTeste.atual.tamanho()).toBe(0);
+    });
+  });
+
+  // Ajuste da revisão: o banco recusa o cliente de outro estabelecimento com P0002, e a
+  // venda trocada caía no "Tentar de novo", que seria recusado sempre.
+  it("o cliente escolhido que não é deste estabelecimento devolve a venda ao quadro do cliente, e não ao Tentar de novo", async () => {
+    enfileirarVenda();
+    const { result } = montar();
+    await act(async () => {});
+    soltarSemCliente("cli-de-outra-loja");
+    banco.gravarVenda = async () => recusa({ code: "P0002", message: "Este cliente não está no cadastro deste estabelecimento." });
+    await act(async () => { await result.current.drenarAgora(); });
+    const daVenda = filaTeste.atual.listar()[0];
+    expect(daVenda.retida).toMatchObject({ motivo: "cliente_excluido", codigo: "P0002" });
+    expect(filaTeste.atual.listar().slice(1).map((op) => op.retida.motivo)).toEqual(["venda_guardada", "venda_guardada"]);
+    expect(reportarFalha).not.toHaveBeenCalled();
+  });
+
+  it("a mesma recusa na venda que ninguém trocou continua com o Tentar de novo", async () => {
+    enfileirarVenda();
+    banco.gravarVenda = async () => recusa({ code: "P0002", message: "Este cliente não está no cadastro deste estabelecimento." });
+    montar();
+    await act(async () => {});
+    expect(filaTeste.atual.listar()[0].retida.motivo).toBe("venda_recusada");
   });
 
   it("a venda que subiu leva quem a enviou para o Histórico de ações, uma vez, sem dado do cliente", async () => {

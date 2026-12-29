@@ -151,6 +151,7 @@ function criarValorDoMock(overrides) {
     liberarVendaGuardada: vi.fn(),
     // Rodada 317: a venda do cliente excluído sobe sem ele, ou com outro.
     trocarClienteDaVendaGuardada: vi.fn(() => ({ error: null })),
+    loginEhODaTela: vi.fn(() => true),
     // F005 — sangria/suprimento: por padrão nenhum movimento na sessão e o
     // limite padrão de retirada sem autorização.
     movimentosCaixa: [],

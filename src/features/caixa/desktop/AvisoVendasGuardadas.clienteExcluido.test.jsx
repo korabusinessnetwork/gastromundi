@@ -27,6 +27,7 @@ vi.mock("@/features/clientes/dados/clientes", () => ({
 }));
 
 import { setAppMock } from "@/test/mockApp";
+import { listarClientes } from "@/features/clientes/dados/clientes";
 import { motivoParaGuardar } from "@/features/caixa/regras/descontoNoBanco";
 import AvisoVendasGuardadas from "./AvisoVendasGuardadas";
 
@@ -51,14 +52,20 @@ function montar(vendasGuardadas, extra = {}) {
 const botao = (name) => screen.getByRole("button", { name });
 const semBotao = (name) => expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
 const tocar = async (name) => { await act(async () => { fireEvent.click(botao(name)); }); };
-const escolherMaria = async () => {
-  vi.useFakeTimers();
-  try {
-    fireEvent.change(screen.getByPlaceholderText("Busque por nome ou telefone"), { target: { value: "Maria" } });
-    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
-  } finally { vi.useRealTimers(); }
-  await tocar(/Maria Nova/);
+const buscar = async (nome) => {
+  fireEvent.change(screen.getByPlaceholderText("Busque por nome ou telefone"), { target: { value: nome } });
+  await act(async () => { await vi.advanceTimersByTimeAsync(400); });
 };
+const comRelogioFalso = async (fazer) => {
+  vi.useFakeTimers();
+  try { await fazer(); } finally { vi.useRealTimers(); }
+};
+// Escolhe a cliente e lê com quem fica a dívida: o envio só vale depois de um instante.
+const escolherMaria = () => comRelogioFalso(async () => {
+  await buscar("Maria");
+  fireEvent.click(botao(/Maria Nova/));
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -196,13 +203,109 @@ describe("a venda com fiado pede outro cliente (rodada 317)", () => {
     expect(aoLiberar).toHaveBeenCalledTimes(1);
   });
 
-  it("dá para trocar a escolha antes de enviar", async () => {
+  it.each(["Trocar cliente", "Voltar"])("dá para trocar a escolha antes de enviar, por %s", async (nome) => {
     montar([comFiado]);
     await escolherMaria();
-    await tocar("Trocar cliente");
+    await tocar(nome);
     semBotao("Enviar com este cliente");
+    semBotao("Voltar");
     expect(screen.getByPlaceholderText("Busque por nome ou telefone")).toBeInTheDocument();
     expect(trocarClienteDaVendaGuardada).not.toHaveBeenCalled();
+  });
+
+  // Ajuste da revisão: o toque dobrado no nome escolhia o cliente e já mandava a dívida
+  // para ele, porque o envio aparece na faixa onde estava a lista.
+  it("dois toques seguidos no nome da busca só escolhem o cliente: o que aparece no lugar da lista ainda não vale", async () => {
+    montar([comFiado]);
+    await comRelogioFalso(async () => {
+      await buscar("Maria");
+      fireEvent.click(botao(/Maria Nova/));
+      // O segundo toque, onde quer que ele caia.
+      for (const alvo of ["Enviar com este cliente", "Voltar", "Trocar cliente"]) {
+        await tocar(alvo);
+        expect(trocarClienteDaVendaGuardada).not.toHaveBeenCalled();
+      }
+      expect(aoLiberar).not.toHaveBeenCalled();
+      expect(botao("Enviar com este cliente")).toBeDisabled();
+      expect(screen.getByText(/vai para a conta de Maria Nova/)).toBeInTheDocument();
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(botao("Enviar com este cliente")).toBeEnabled();
+    });
+    await tocar("Enviar com este cliente");
+    expect(trocarClienteDaVendaGuardada).toHaveBeenCalledTimes(1);
+  });
+
+  it("escolhido o cliente, o Voltar vem primeiro e recebe o foco", async () => {
+    montar([comFiado]);
+    await escolherMaria();
+    const pergunta = screen.getByRole("group", { name: /vai para a conta de Maria Nova/ });
+    expect(within(pergunta).getAllByRole("button").map((b) => b.textContent).filter(Boolean)).toEqual(["Voltar", "Enviar com este cliente"]);
+    expect(botao("Voltar")).toHaveFocus();
+  });
+
+  it("trocar a escolha recomeça a espera: o envio do segundo cliente também não vale no toque dobrado", async () => {
+    montar([comFiado]);
+    await escolherMaria();
+    await tocar("Voltar");
+    await comRelogioFalso(async () => {
+      await buscar("Maria N");
+      fireEvent.click(botao(/Maria Nova/));
+      expect(botao("Enviar com este cliente")).toBeDisabled();
+    });
+  });
+
+  it("enquanto envia, o Voltar e o envio travam", async () => {
+    montar([comFiado]);
+    await escolherMaria();
+    let terminar;
+    aoLiberar.mockImplementation(() => new Promise((resolver) => { terminar = resolver; }));
+    await tocar("Enviar com este cliente");
+    expect(botao("Enviando...")).toBeDisabled();
+    expect(botao("Voltar")).toBeDisabled();
+    await act(async () => { terminar(); });
+  });
+
+  // Ajuste da revisão: sem internet a busca só podia falhar, e o quadro oferecia
+  // cadastrar o nome digitado, com "TypeError: Failed to fetch" na tela.
+  it("sem internet, no lugar da busca o quadro diz quando dá para escolher, e a busca volta com ela", () => {
+    const { rerender } = montar([comFiado], { redeOnline: false });
+    expect(screen.getByText("Sem internet agora. Quando ela voltar, escolha outro cliente aqui para enviar a venda.")).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("Busque por nome ou telefone")).not.toBeInTheDocument();
+    expect(screen.queryByText("Escolha outro cliente para enviar a venda.")).not.toBeInTheDocument();
+    // Por que a venda está parada continua à vista.
+    expect(screen.getByText(/Ela tem R\$\s?30,00 em fiado/)).toBeInTheDocument();
+
+    setAppMock({ vendasGuardadas: [comFiado], currentUser: CARLA });
+    rerender(<AvisoVendasGuardadas aoLiberar={aoLiberar} />);
+    expect(screen.getByPlaceholderText("Busque por nome ou telefone")).toBeInTheDocument();
+  });
+
+  it("a internet que cai com o cliente já escolhido não desfaz a escolha: a venda vai para a fila com ele", async () => {
+    const { rerender } = montar([comFiado]);
+    await escolherMaria();
+    setAppMock({ vendasGuardadas: [comFiado], trocarClienteDaVendaGuardada, currentUser: CARLA, redeOnline: false });
+    rerender(<AvisoVendasGuardadas aoLiberar={aoLiberar} />);
+    await tocar("Enviar com este cliente");
+    expect(trocarClienteDaVendaGuardada).toHaveBeenCalledWith("u-10", "cli-novo");
+  });
+
+  it("o cliente escolhido que não é deste estabelecimento: o quadro diz que ele não serve e pede outro", () => {
+    montar([{ ...comFiado, clienteNaoServe: true }]);
+    expect(screen.getByText(/O cliente escolhido não está no cadastro deste estabelecimento.*R\$\s?30,00 em fiado/)).toBeInTheDocument();
+    expect(screen.queryByText(/foi excluído/)).not.toBeInTheDocument();
+    expect(screen.getByText("Escolha outro cliente para enviar a venda.")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Busque por nome ou telefone")).toBeInTheDocument();
+    semBotao("Tentar de novo");
+  });
+
+  it("com o login deste navegador trocado, a busca não vai ao banco e diz para entrar de novo", async () => {
+    montar([comFiado], { loginEhODaTela: () => false });
+    await comRelogioFalso(() => buscar("Maria"));
+    expect(listarClientes).not.toHaveBeenCalled();
+    semBotao(/Maria Nova/);
+    semBotao(/Cadastrar/);
+    expect(screen.getByRole("alert")).toHaveTextContent("Para enviar, entre de novo neste aparelho com o seu usuário.");
   });
 
   it("com o garçom logado, diz quem precisa entrar, sem a busca de clientes", () => {

@@ -647,6 +647,30 @@ describe("useFinalizarPagamento, Leva 12 (offline-first no checkout)", () => {
     expect(appMock.enfileirarOffline.mock.calls[0][0].dados.id).toBe(enviado.id);
   });
 
+  // Rodada 317, ajuste da revisão: a venda foi para a fila e a internet voltou no
+  // instante seguinte. Tentada direto, a receita era recusada (a venda ainda não está no
+  // banco, 23503), que não é erro de rede, e o Financeiro ficava sem ela.
+  it.each([
+    ["dinheiro", { status: "recebido", descricao: "Venda, comanda 5" }],
+    ["fiado", { status: "previsto", descricao: "Fiado, comanda 5", vencimento: diaLocalDaqui(30) }],
+  ])("a receita de uma venda que foi para a fila vai direto para a fila, em %s", async (metodo, esperado) => {
+    const ordem = [];
+    const { finalizarPagamento } = setup({
+      addSale: vi.fn(async (sale) => { ordem.push(["insert_venda", sale.id]); return { error: null, offline: true }; }),
+      enfileirarOffline: vi.fn((op) => { ordem.push([op.tipo, op.dados]); }),
+    });
+    const onAviso = vi.fn();
+    const sale = await finalizarPagamento(selectedComanda, [], { ...payload, pagamentos: [{ metodo, valor: 30 }], clienteId: "cli-1" }, { onAviso });
+    await waitFor(() => expect(ordem).toHaveLength(2));
+    expect(ordem).toEqual([
+      ["insert_venda", sale.id],
+      ["insert_lancamento", expect.objectContaining({ id: expect.any(String), venda_id: sale.id, valor: 30, cliente_id: "cli-1", ...esperado })],
+    ]);
+    expect(criarLancamentoMock).not.toHaveBeenCalled();
+    expect(onAviso).not.toHaveBeenCalled();
+    expect(reportarFalhaMock).not.toHaveBeenCalled();
+  });
+
   it("erro DEFINITIVO do lançamento (não-rede) segue fire-and-forget, sem enfileirar", async () => {
     criarLancamentoMock.mockResolvedValueOnce({ data: null, error: { message: "violates row-level security policy" } });
     const { appMock, finalizarPagamento } = setup();

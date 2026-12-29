@@ -136,7 +136,7 @@ const ACOES_PRINCIPAIS = {
   "caixa-abrir": ["Abrir Caixa", "Abrir caixa", "Primeiros passos"],
   "caixa-fechar": ["Fechar Caixa", "Confirmar Fechamento", "Delivery", "Faltam as vendas de hoje nesta tela"],
   "caixa-sem-internet": [
-    "Faltam as vendas de hoje nesta tela", "Recarregar", "Tentar de novo", "Enviar sem o cliente", "Sim, enviar", "Enviar com este cliente",
+    "Faltam as vendas de hoje nesta tela", "Recarregar", "Tentar de novo", "Enviar sem o cliente", "Sim, enviar", "Enviar com este cliente", "Voltar",
   ],
   "vendas-receber": ["Receber", "Recebi o Pix de", "Copiar código", "Mostrar QR Code de"],
   "vendas-buscar-produto": ["Acabou", "Fora da venda"],

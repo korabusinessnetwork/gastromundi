@@ -87,7 +87,7 @@ export default function VendaGuardada({ venda, aoLiberar }) {
         venda.fiado > 0 && !venda.dividaNaFila ? (
           <div className="aviso-vendas-guardadas__motivo">{VENDA_GUARDADA_CLIENTE_EXCLUIDO}</div>
         ) : venda.fiado > 0 ? (
-          <EscolherOutroCliente fiado={venda.fiado} podeEnviar={gravaVenda} enviando={enviando} erro={erro} aoEnviar={enviarComOCliente} />
+          <EscolherOutroCliente fiado={venda.fiado} naoServe={venda.clienteNaoServe} podeEnviar={gravaVenda} enviando={enviando} erro={erro} aoEnviar={enviarComOCliente} />
         ) : (
           <EnviarSemOCliente podeEnviar={gravaVenda} enviando={enviando} erro={erro} aoEnviar={() => enviarComOCliente(null)} />
         )

@@ -5,7 +5,8 @@
 // sem o nome do cliente. Com fiado, não: a dívida ficaria sem dono, e a venda sobe
 // com outro cliente escolhido no aviso. Aqui ficam a conta do fiado, a troca na fila
 // (a MESMA venda: o id, os itens, os pagamentos, a hora e quem cobrou não mudam), o
-// que vai para o Histórico de ações e as frases.
+// que vai para o Histórico de ações e as frases. A nota fiscal dela sai com o CPF ou o
+// CNPJ que a pessoa confirmou na compra, sem o nome do cliente excluído.
 import { formatarReais } from "@/lib/dinheiro";
 import { normalizarPagamentos } from "@/utils/pagamentos";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
@@ -22,12 +23,19 @@ export const EXPLICACAO_SEM_O_CLIENTE =
 export const ENTRAR_PARA_ENVIAR_SEM_O_CLIENTE =
   "Para enviar sem o cliente, entre neste aparelho com o usuário do caixa, do gerente ou do admin.";
 export const ESCOLHER_OUTRO_CLIENTE = "Escolha outro cliente para enviar a venda.";
+/** Sem internet a busca só poderia falhar: no lugar dela, quando dá para escolher. */
+export const ESCOLHER_QUANDO_A_INTERNET_VOLTAR =
+  "Sem internet agora. Quando ela voltar, escolha outro cliente aqui para enviar a venda.";
 export const ENTRAR_PARA_ESCOLHER_CLIENTE =
   "Para escolher outro cliente, entre neste aparelho com o usuário do caixa, do gerente ou do admin.";
 
 /** A venda com fiado: por que ela não sobe sem cliente. */
 export const avisoDaVendaComFiado = (fiado) =>
   `O cliente desta venda foi excluído do cadastro enquanto ela esperava para subir. Ela tem ${formatarReais(fiado)} em fiado, e a dívida precisa ficar com um cliente.`;
+
+/** A venda com fiado que o banco não aceitou para o cliente escolhido no quadro. */
+export const avisoDoClienteQueNaoServe = (fiado) =>
+  `O cliente escolhido não está no cadastro deste estabelecimento, e a venda não pode ficar com ele. Ela tem ${formatarReais(fiado)} em fiado, e a dívida precisa ficar com um cliente daqui.`;
 
 /** Com quem fica a dívida, antes de enviar: é a conferência de quem escolheu. */
 export const avisoDeQuemFicaComADivida = (fiado, nome) =>
@@ -64,11 +72,34 @@ export function fiadoDaVendaNaFila(op, ops) {
   };
 }
 
+// Quem não pôde ficar com a venda, no banco: o cliente de outro estabelecimento.
+const CLIENTE_DE_OUTRO_ESTABELECIMENTO = "P0002";
+
+/**
+ * O banco recusou a venda porque o cliente escolhido no quadro não é deste
+ * estabelecimento (ajuste da revisão)? Só depois da troca: o "Tentar de novo" seria
+ * recusado sempre, e o que resolve é escolher outro. A venda que ninguém trocou segue o
+ * caminho das outras recusas.
+ *
+ * @param {any} op - a op da venda
+ * @param {{ code?: string|null }|null|undefined} error
+ */
+export const escolhidoNaoServe = (op, error) =>
+  error?.code === CLIENTE_DE_OUTRO_ESTABELECIMENTO && Boolean(op?.clienteTrocado?.outroCliente);
+
+// A mesma venda com outro cliente, ou sem nenhum. O destinatário da nota
+// (`destDoCliente`) leva o documento e o nome do cliente vinculado: o documento foi
+// confirmado por quem comprou e fica, e o nome sai. O do cliente novo não entra, porque
+// o documento não é dele.
+const soODocumento = ({ cpf, cnpj }) => (cpf ? { cpf } : cnpj ? { cnpj } : null);
+const comOCliente = (venda, clienteId) =>
+  ({ ...venda, clienteId, ...(venda.dest && { dest: soODocumento(venda.dest) }) });
+
 /**
  * O que muda na fila para a venda guardada subir sem o cliente excluído, ou com
- * outro: a venda, as receitas e a dívida dela trocam só o cliente, e tudo o que
- * esperava por ela sai da guarda junto. A nota fiscal só sai da guarda: ela não leva
- * o cliente, leva o CPF que a pessoa pediu no fechamento.
+ * outro: a venda, as receitas, a dívida e a nota dela trocam só o cliente, e tudo o
+ * que esperava por ela sai da guarda junto. A nota é emitida pela cópia da venda que
+ * vai na op dela, e por isso muda igual (`comOCliente`).
  *
  * Só a venda parada por este motivo e do estabelecimento da sessão. Devolve `null`
  * quando não há o que trocar: ela já foi solta (o segundo toque, a outra aba) ou já
@@ -95,12 +126,14 @@ export function trocarClienteNaFila(ops, uid, tenant, { clienteId = null, quem =
     if (o?.__tenant !== tenant) continue;
     // A mesma venda pode estar na fila duas vezes (o Receber repetido sem internet).
     // Solta só uma, a outra seguraria a receita; o banco grava uma vez, pelo id.
-    if (o.tipo === "insert_venda" && idDaVenda(o) === vendaId) {
-      mudancas.set(o.uid, { payload: { ...o.payload, data: { ...o.payload.data, clienteId } }, retida: null });
+    if (o.tipo === "insert_venda" && idDaVenda(o) === vendaId && o.payload.data) {
+      mudancas.set(o.uid, { payload: { ...o.payload, data: comOCliente(o.payload.data, clienteId) }, retida: null });
     } else if (vendaDaQualDepende(o) === vendaId) {
-      mudancas.set(o.uid, o.tipo === "insert_lancamento"
-        ? { dados: { ...o.dados, cliente_id: clienteId }, retida: null }
-        : { retida: null });
+      mudancas.set(o.uid, {
+        ...(o.tipo === "insert_lancamento" && { dados: { ...o.dados, cliente_id: clienteId } }),
+        ...(o.tipo === "emitir_nfce" && o.venda && { venda: comOCliente(o.venda, clienteId) }),
+        retida: null,
+      });
     }
   }
   // Quem decidiu, para o Histórico de ações quando a venda entrar: ela pode subir só
