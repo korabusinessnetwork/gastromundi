@@ -249,5 +249,64 @@ describe("por onde o caixa e o garçom continuam consultando o preço e avisando
     const tela = await abrirOSistema("/app/cozinha");
     expect(tela.rota()).toBe("/app/cozinha");
     expect(screen.getByRole("button", { name: /Voltou/ })).toBeInTheDocument();
+    // Não está no menu do computador, a pedido do dono. Se voltar, o manual do cardápio
+    // (cardapio-tirar-do-cardapio) e o da cozinha, que dizem isso, mudam junto.
+    expect(menu().queryByRole("link", { name: /Cozinha/ })).toBeNull();
+  });
+});
+
+// Ajuste 1 da revisão: o que o Caixa que tinha a opção ligada continua vendo do
+// Delivery sem o Fechamento, que dependia dela. O spec, seção 4, diz o que ele perde.
+describe("o dinheiro do delivery para o caixa que tinha a opção ligada (rodada 318, ajuste 1)", () => {
+  // Um entregue em dinheiro, um na rua em dinheiro e um entregue em Pix.
+  function comTresPedidos() {
+    const agora = new Date().toISOString();
+    const pedido = (id, cliente_nome, status, total, forma_pagamento) => ({
+      id, numero: id, cliente_nome, status, total, forma_pagamento, tipo_entrega: "entrega",
+      entregador_id: "e1", valor_entregador: 7, created_at: agora, updated_at: agora,
+    });
+    banco.delivery_entregadores = [{ id: "e1", nome: "Rafa", ativo: true, valor_por_entrega: 7 }];
+    banco.delivery_pedidos = [
+      pedido("d1", "Ana", "entregue", 50, "dinheiro"),
+      pedido("d2", "Bia", "saiu_entrega", 80, "dinheiro"),
+      pedido("d3", "Caio", "entregue", 40, "pix"),
+    ];
+    // A venda nasce na entrega: a do pedido que está na rua ainda não existe.
+    const venda = (id, total) => ({ id, comanda: id, total, subtotal: total, at: agora, origem: "delivery" });
+    banco.vendas = [venda("v1", 50), venda("v3", 40), { ...venda("v9", 10), origem: "pdv" }];
+    banco.venda_pagamentos = [
+      { venda_id: "v1", metodo: "dinheiro", valor: 50 },
+      { venda_id: "v3", metodo: "pix", valor: 40 },
+      { venda_id: "v9", metodo: "dinheiro", valor: 10 },
+    ];
+  }
+
+  it("o Delivery abre só com a aba Pedidos, e cada cartão mostra a forma de pagamento, o total, o entregador e a corrida", async () => {
+    entrarComo("caixa", { ajuste: { produtos: true } });
+    comTresPedidos();
+    const tela = await abrirOSistema("/app/delivery");
+    expect(tela.rota()).toBe("/app/delivery");
+    const abas = within(document.querySelector(".delivery-view__abas")).getAllByRole("button");
+    expect(abas.map((b) => b.textContent)).toEqual(["Pedidos"]);
+
+    const cartao = screen.getByText("Ana").closest(".delivery-view__pedido");
+    expect(cartao).toHaveTextContent(/Dinheiro/);
+    expect(cartao).toHaveTextContent(/50,00/);
+    expect(cartao).toHaveTextContent(/Rafa/);
+    expect(cartao).toHaveTextContent(/7,00/);
+    semGravarPermissao();
+  });
+
+  it("com Relatórios, a aba Vendas filtrada por Delivery e Dinheiro soma só o que já foi entregue", async () => {
+    entrarComo("caixa", { ajuste: { produtos: true, relatorio: true } });
+    comTresPedidos();
+    await abrirOSistema("/app/relatorio");
+    const arrecadado = () => screen.getByText("Total Arrecadado").closest(".relatorio-view__kpi");
+    expect(arrecadado()).toHaveTextContent(/100,00/);
+    fireEvent.click(within(screen.getByRole("group", { name: "Filtrar por origem da venda" })).getByRole("button", { name: /Delivery/ }));
+    expect(arrecadado()).toHaveTextContent(/90,00/);
+    const formas = document.querySelector(".aba-vendas__metodos");
+    fireEvent.click(within(formas).getByRole("button", { name: /Dinheiro/ }));
+    expect(arrecadado()).toHaveTextContent(/50,00/);
   });
 });

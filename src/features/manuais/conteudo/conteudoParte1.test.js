@@ -329,4 +329,13 @@ describe("manuais do cardápio, de quem é o Cadastro de produtos (rodada 318)",
     const texto = secao("cardapio-tirar-do-cardapio", "Quando o selo mostra “Acabou”");
     expect(texto).toMatch(/caixa e o garçom avisam que voltou pela “Cozinha”/);
   });
+
+  // Ajuste 1 da revisão: a Cozinha não está no menu do computador (pedido do dono,
+  // conferido em cadastroDeProdutosSoDaGestao.test.jsx). Quem só usa o computador lia
+  // "no celular, em Mais" e ficava sem saber por onde.
+  it("no computador, o manual diz que a Cozinha não fica no menu e quem toca em Voltou", () => {
+    const texto = secao("cardapio-tirar-do-cardapio", "Quando o selo mostra “Acabou”");
+    expect(texto).toMatch(/No computador, a “Cozinha” não fica no menu/);
+    expect(texto).toMatch(/quem toca em “Voltou” é a gerência, nesta tela, ou quem está com a “Cozinha” aberta/);
+  });
 });
