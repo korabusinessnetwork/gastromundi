@@ -3,6 +3,15 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AQ. O item que acaba trava o pedido aberto no celular (rodada 316, decisão 068, 2026-12-29)
+
+1. Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares do salão: a versão antiga continua lançando o que
+   acabou com o pedido aberto.
+2. **Decidir (TD114):** o PDV rápido do celular (aba Mais) segue a regra do celular, que trava, ou a do caixa, que deixa vender?
+   Recomendo a do caixa, como é hoje: é venda de balcão, com o cliente na frente.
+3. **Decidir (TD115), para o celular e a Frente de Caixa juntos:** o item que o garçom soma no pedido da mesa vai para a cozinha com
+   a observação do cliente ("sem gelo"), porque entra na mesma linha. Recomendo passar a pôr em linha separada.
+
 ## AP. Cadastro de Produtos só do gerente e do administrador (rodada 318, decisão 068, 2026-12-29)
 
 1. Nada a fazer no cadastro: em produção ninguém tinha a opção ligada para caixa ou garçom (consulta só de leitura).

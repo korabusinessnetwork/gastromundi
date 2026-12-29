@@ -431,7 +431,7 @@ describe("o item do pedido da mesa no carrinho", () => {
   // saiu. O caminho para trocar vem antes, e fica tempo de ler.
   it.each([
     ["o carrinho vazio", [], "toque em Ver pedido na aba Comandas antes de lançar."],
-    ["um item da pessoa no carrinho", [SUCO], "limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você acrescentou."],
+    ["um item da pessoa no carrinho", [SUCO], "limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você tiver acrescentado."],
   ])("tirada a única escolha pronta, com outra por fazer e %s, o aviso diz por onde trocar e fica tempo de ler", async (_qual, daPessoa, caminho) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     app();

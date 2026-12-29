@@ -23,6 +23,8 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-29",
     titulo: "Campo de dinheiro com vírgula em qualquer navegador, combo sem opção fora do site, estoque que não trava com a nota fiscal e o Sair que espera o lançamento",
     itens: [
+      { tipo: "melhoria", texto: "No celular do garçom, quando a cozinha avisa que um item acabou, ele fica marcado também no pedido que está aberto na tela, e o pedido só segue depois de tocar em Tirar do pedido. No caixa nada muda." },
+      { tipo: "melhoria", texto: "Se acaba um item do pedido que a mesa mandou pelo QR, o celular diz para avisar a mesa e por onde trocar a escolha, sem perder a observação do cliente e sem mandar o item duas vezes para a cozinha." },
       { tipo: "melhoria", texto: "Em Configurações, Usuários, o Cadastro de produtos aparece só para o Gerente e o Administrador, que são quem muda preço e cardápio. O Caixa e o Garçom continuam vendo o preço na Frente de Caixa e no celular." },
       { tipo: "corrigido", texto: "O Caixa que só cuida do delivery entra direto na tela Delivery, em vez de ler que não tem acesso a nenhuma tela." },
       { tipo: "corrigido", texto: "Nos manuais, o Caixa tem o botão para ir ao Delivery, e a tela que não é do cargo da pessoa não manda mais pedir uma permissão que ninguém consegue ligar." },

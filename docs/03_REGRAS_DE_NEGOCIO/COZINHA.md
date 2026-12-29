@@ -99,6 +99,10 @@ Quem está na cozinha tira o prato de todas as telas de venda sem chamar o geren
   sozinha nunca religa um produto que o dono desligou, e o espelho do delivery não republica o que ele tirou da
   internet. A gravação é só pelas funções `marcar_produto_acabou` e `desmarcar_produto_acabou`.
 - O item já lançado numa comanda continua nela.
+- **No celular do garçom, o item que acaba com o pedido aberto trava o lançamento** até a pessoa tocar em Tirar do pedido
+  (rodada 316, decisão 068). Vale para o que está no carrinho, na espera e no pedido da mesa, e também para o item pausado
+  ou excluído. No caixa não: ele continua podendo vender o que já está na venda, porque o cliente pode estar com o último
+  na mão. Sem o cardápio do banco (sem internet ao abrir, carga que falhou), nada trava.
 - O cadastro de produtos (computador) e o Cardápio do celular mostram que o produto está como Acabou, com o Voltou
   para quem tem a permissão Cozinha. Quem não tem lê "Quem tem a permissão Cozinha pode avisar que voltou".
 

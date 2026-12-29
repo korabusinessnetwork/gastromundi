@@ -98,7 +98,7 @@ describe("conferirPedido, o pedido da mesa", () => {
     expect(fraseNaLinha(m)).toBe("Pão não está mais à venda. Avise a mesa.");
     expect(fraseDaMudanca(m)).toBe("Pão não está mais à venda. Avise a mesa.");
     const [p] = conferirPedido([pizzaDaMesa, sucoDaMesa], comAviso(21)).mudancas;
-    expect(fraseNaLinha(p)).toMatch(/^Calabresa acabou\. Bea avisou às .*\. Avise a mesa\. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas\.$/);
+    expect(fraseNaLinha(p)).toMatch(/^Calabresa acabou\. Bea avisou às .*\. Avise a mesa\. Para trocar, limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você tiver acrescentado\.$/);
   });
 
   // Montado pela grade, o item novo não leva a marca do pedido: com só ele na comanda, o pedido
@@ -132,17 +132,32 @@ describe("conferirPedido, o pedido da mesa", () => {
     ]) {
       const [m, ...outras] = conferirPedido([travada, outro], catalogo).mudancas;
       expect(outras).toEqual([]);
-      expect(fraseNaLinha(m)).toMatch(/\. Avise a mesa\. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas\.$/);
+      expect(fraseNaLinha(m)).toMatch(/\. Avise a mesa\. Para trocar, limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você tiver acrescentado\.$/);
       expect(fraseDaMudanca(m)).not.toMatch(/monte de novo/i);
     }
   });
 
-  // O passo completo: limpar tira também o que a pessoa pôs.
-  it("com outro item do pedido e um da pessoa ficando, diz para pôr de novo o dela; o da pessoa que também trava não conta", () => {
+  // O passo completo: limpar tira também o que a pessoa pôs, em linha dela ou somado na do pedido
+  // (rodada 320), que a conferência não distingue. A frase é uma só (integração).
+  it("com outro item do pedido ficando, diz sempre para pôr de novo o que a pessoa tiver acrescentado", () => {
     const doGarcom = { id: 1, name: "Suco", price: 12, qty: 1 };
-    const frase = (...itens) => fraseNaLinha(conferirPedido([pizzaDaMesa, sucoDaMesa, ...itens], comAviso(21)).mudancas[0]);
-    expect(frase(doGarcom)).toMatch(/\. Avise a mesa\. Para trocar, limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você acrescentou\.$/);
-    expect(frase({ ...paoDaMesa, pedidoDaMesa: undefined })).toMatch(/Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas\.$/);
+    const frase = (...itens) => fraseNaLinha(conferirPedido([pizzaDaMesa, ...itens], comAviso(21)).mudancas[0]);
+    const COMPLETA = /\. Avise a mesa\. Para trocar, limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você tiver acrescentado\.$/;
+    for (const itens of [[sucoDaMesa], [sucoDaMesa, doGarcom], [{ ...sucoDaMesa, qty: 2 }]]) expect(frase(...itens)).toMatch(COMPLETA);
+  });
+
+  // Integração: o Ver pedido precisa de internet para pôr o pedido na comanda. Limpar o carrinho antes
+  // prenderia o resto do pedido, que podia ir pela fila do aparelho.
+  it("sem internet, a troca espera ela voltar, por qualquer caminho; o produto que saiu da venda não muda", () => {
+    const semRede = { ...comAviso(21), semInternet: true };
+    const doGarcom = { id: 1, name: "Suco", price: 12, qty: 1 };
+    const frase = (...itens) => fraseNaLinha(conferirPedido(itens, semRede).mudancas[0]);
+    expect(frase(pizzaDaMesa, sucoDaMesa)).toMatch(/\. Avise a mesa\. Para trocar, espere a internet voltar e só então limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você tiver acrescentado\.$/);
+    expect(frase(pizzaDaMesa)).toMatch(/Para trocar, espere a internet voltar e só então tire do pedido e toque em Ver pedido na aba Comandas\.$/);
+    expect(frase(pizzaDaMesa, doGarcom)).toMatch(/Para trocar, espere a internet voltar e só então tire do pedido, lance ou limpe o carrinho, e depois toque em Ver pedido na aba Comandas\.$/);
+    expect(frase(paoDaMesa, sucoDaMesa)).toBe("Pão não está mais à venda. Avise a mesa.");
+    // O item da pessoa se monta de novo pela grade, que funciona sem internet.
+    expect(frase({ ...pizzaDaMesa, pedidoDaMesa: undefined })).toMatch(/acabou\. Bea avisou às .*\. Monte de novo com outra escolha\.$/);
   });
 
   // Ajuste 1 da revisão: o item da mesa só depende dos produtos, e eles já vieram.
@@ -160,7 +175,7 @@ describe("conferirPedido, o pedido da mesa", () => {
   it("a escolha do combo, que a grade do celular não tem, também é refeita pelo próprio pedido", () => {
     const combo = daMesa({ id: null, name: "Casal", price: 70, qty: 1, combo: { comboId: "k1", ...sabor("g", 0) } });
     const [m] = conferirPedido([combo, sucoDaMesa], comAviso(21)).mudancas;
-    expect(fraseNaLinha(m)).toMatch(/\. Avise a mesa\. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas\.$/);
+    expect(fraseNaLinha(m)).toMatch(/\. Avise a mesa\. Para trocar, limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você tiver acrescentado\.$/);
   });
 });
 
@@ -244,12 +259,12 @@ describe("o que a tela diz", () => {
   it("ao tirar a escolha que acabou, o aviso repete por onde trocar, porque a linha do item já saiu", () => {
     const [, , pizzaFora] = mudancas;
     const frase = (pedidoDaMesa) => textoDoQueSaiuDoPedido([pizzaFora], { pedidoDaMesa });
-    expect(frase("limpar")).toBe("Pizza (Calabresa) saiu do pedido. Avise a mesa. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas.");
-    expect(frase("limparERepor")).toBe(
-      "Pizza (Calabresa) saiu do pedido. Avise a mesa. Para trocar, limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você acrescentou.",
-    );
+    expect(frase("limpar")).toBe("Pizza (Calabresa) saiu do pedido. Avise a mesa. Para trocar, limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você tiver acrescentado.");
     // Ajuste da revisão: com o carrinho vazio e outro por escolher, não há o que limpar.
     expect(frase("antesDeLancar")).toBe("Pizza (Calabresa) saiu do pedido. Avise a mesa. Para trocar, toque em Ver pedido na aba Comandas antes de lançar.");
+    // Integração: tirado sem internet, a troca também espera ela voltar.
+    expect(textoDoQueSaiuDoPedido([{ ...pizzaFora, semInternet: true }], { pedidoDaMesa: "antesDeLancar" }))
+      .toBe("Pizza (Calabresa) saiu do pedido. Avise a mesa. Para trocar, espere a internet voltar e só então toque em Ver pedido na aba Comandas antes de lançar.");
   });
 
   it("o que dizer do pedido da mesa depois de tirar vem do que saiu, do que ficou e do que falta escolher", () => {
@@ -266,7 +281,7 @@ describe("o que a tela diz", () => {
     expect([de(produto, [daMesa]), de(produto, [], true), de(produto, [daPessoa], true)]).toEqual(["ficou", "ficou", "ficou"]);
     // A escolha se troca pelo próprio pedido, enquanto ele não é lançado.
     expect([de(escolha, [daMesa]), de(escolha, [daMesa, daPessoa]), de(escolha, [], true), de(escolha, [daPessoa], true)])
-      .toEqual(["limpar", "limparERepor", "antesDeLancar", "limparERepor"]);
+      .toEqual(["limpar", "limpar", "antesDeLancar", "limpar"]);
     // A escolha que saiu era do item da pessoa: a do pedido não tem o que trocar.
     expect(pedidoDaMesaDepoisDeTirar([produto, { situacao: "remontar" }], [daMesa])).toBe("ficou");
   });

@@ -23,19 +23,24 @@ import { useMemo } from "react";
  * (`escolhasACaminho`): já dá para conferir o item do pedido da mesa, que só depende dos
  * produtos, e o resto do pedido espera (ajuste 1 da revisão da rodada 316).
  *
+ * Sem internet, os produtos que vieram do banco continuam valendo, e o cardápio diz que ela
+ * caiu (`semInternet`): a troca de um item do pedido da mesa precisa dela (integração da 316).
+ *
  * @param {{ products: object[], produtosDaCopia: boolean, combos: object[], gruposPorProduto: object, cargaOpcoes: string, carregandoOApp: boolean, redeOnline: boolean }} p
- * @returns {{ catalogo: { products: object[], combos: object[]|null, gruposPorProduto: object|null, escolhasACaminho?: true } | null, conferindo: boolean }}
+ * @returns {{ catalogo: { products: object[], combos: object[]|null, gruposPorProduto: object|null, escolhasACaminho?: true, semInternet?: true } | null, conferindo: boolean }}
  */
 export function useCatalogoDeAgora({ products, produtosDaCopia, combos, gruposPorProduto, cargaOpcoes, carregandoOApp, redeOnline }) {
   const doBanco = !carregandoOApp && !produtosDaCopia && products.length > 0;
   const conferindo = doBanco && cargaOpcoes === "carregando" && redeOnline !== false;
   const comEscolhas = cargaOpcoes === "ok";
+  const semInternet = redeOnline === false;
   const catalogo = useMemo(() => {
     if (!doBanco) return null;
     return {
       products, combos: comEscolhas ? combos : null, gruposPorProduto: comEscolhas ? gruposPorProduto : null,
       ...(conferindo ? { escolhasACaminho: true } : {}),
+      ...(semInternet ? { semInternet: true } : {}),
     };
-  }, [doBanco, conferindo, comEscolhas, products, combos, gruposPorProduto]);
+  }, [doBanco, conferindo, comEscolhas, semInternet, products, combos, gruposPorProduto]);
   return { catalogo, conferindo };
 }

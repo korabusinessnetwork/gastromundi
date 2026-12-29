@@ -1,3 +1,17 @@
+## Rodada 316: no celular, o item que acaba com o pedido aberto trava o lançamento, 2026-12-29
+- Decisão do dono (068, item 1), que muda a da rodada 231 só no celular do garçom. O carrinho aberto, a espera da sessão e o
+  pedido da mesa passam pela conferência da rodada 315. O caixa não foi tocado.
+- Dois ajustes. O primeiro: observação do cliente que se perdia ao refazer o item. O segundo, da revisão de segurança (média,
+  confirmada na tela inteira): o item da mesa refeito pela grade podia ir duas vezes para a cozinha; agora a escolha é trocada
+  sempre pelo próprio pedido. Revisão final aprovada.
+- Na integração, os menores: a frase lembra sempre de pôr de novo o que o garçom acrescentou, também quando ele somou na linha
+  do pedido, e sem internet manda esperar antes de limpar o carrinho. Abertas a TD114 e a TD115.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 318, 2026-12-29
+- Verificação da integração: lint, build e 878 arquivos com 14766 testes, verdes na máquina local, e o CI do PR #359 verde.
+  Sem banco. Mesclado pela regra de rodada terminada em 2a90e590; deploy 8940481231. TD112 e TD113 abertas (pendência AP).
+
 ## Rodada 318, TD081: o Cadastro de Produtos deixa de ser oferecido ao caixa e ao garçom, 2026-12-29
 - Decisão do dono (068, item 3). A regra de quem pode ter a permissão mora só em `src/constants/roles.js`: não aparece nas
   telas de permissão, e a ligada antes não vale, sem gravar nada no banco. Um guarda confere com as migrations. Ninguém

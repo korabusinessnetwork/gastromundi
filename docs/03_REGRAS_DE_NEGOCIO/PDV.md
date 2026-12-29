@@ -336,6 +336,10 @@ a comanda: alguém da equipe confere e lança**, sempre, sem opção de ir diret
   garçom, a mesa vai junto no lançamento.
 - **"Não vou lançar"** pergunta antes, tira o pedido de todos os aparelhos e avisa o cliente de que o garçom vai falar com ele. Se
   os itens estavam no carrinho deste celular, saem dele.
+- **Quando um item do pedido da mesa acaba com ele no carrinho do celular** (rodada 316), a pessoa tira o item e avisa a mesa;
+  o resto vai para a comanda com a marca do pedido. Se era o único, o pedido continua na aba Comandas. A escolha que acabou
+  (o sabor) é trocada sempre pelo próprio pedido, em Ver pedido, e nunca pela grade: o item da grade não leva a observação do
+  cliente nem a marca, e poderia ir duas vezes para a cozinha. A troca precisa de internet, e a tela diz.
 - **No celular do garçom** o pedido da mesa pede o carrinho vazio e nenhuma espera guardada, e não vai para a espera. Limpar
   carrinho desiste do pedido inteiro; tirar um item só tira aquele, e o que falta escolher continua à vista. Enquanto faltar
   escolher, o pedido de outra mesa espera, com o aviso. A comanda para onde o pedido ia fica em uso por este celular só

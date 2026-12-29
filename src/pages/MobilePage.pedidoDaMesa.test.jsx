@@ -522,7 +522,7 @@ describe("o garçom e o pedido que veio da mesa", () => {
     // Ajustes da revisão: a grade não põe a marca do pedido, e a folha de escolhas do celular não tem onde
     // escrever a observação. A escolha é sempre refeita pelo próprio pedido.
     describe("a escolha que acabou, com outro item do pedido ficando", () => {
-      const LIMPE = "Avise a mesa. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas.";
+      const LIMPE = "Avise a mesa. Para trocar, limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você tiver acrescentado.";
       const refri = (obs) => item({ produto_id: 2, nome: "Refri", qtd: 1, obs });
       // A folha de escolhas diz a observação no título.
       const COM_ALERGIA = "Refri, “sem gelo, alergia a limão”";
@@ -589,17 +589,42 @@ describe("o garçom e o pedido que veio da mesa", () => {
         expect(faixa()).not.toBeInTheDocument();
       });
 
-      it("com um item do garçom junto, diz para pôr de novo o que é dele, no item e no aviso", async () => {
-        const REPONHA = "Avise a mesa. Para trocar, limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você acrescentou.";
+      // Integração: o toque na grade soma na linha do pedido (rodada 320), e limpar o carrinho leva os
+      // dois. A frase só lembrava do que o garçom acrescentou quando estava em linha separada.
+      it("com o que o garçom acrescentou, em linha dele ou somado na do pedido, diz para pôr de novo, no item e no aviso", async () => {
         await comFanta(item({ qtd: 1, obs: null }), refri(null));
         await escolher("Coca");
         await clicar("Fechar", carrinho());
-        await clicar(/^Fanta/);
+        await clicar(/^1\s?Chope/);
         await clicar("Abrir carrinho do pedido");
         await acaba(9);
-        travouComoTexto(REPONHA);
+        travouComoTexto(LIMPE);
         await clicar("Tirar do pedido: Refri", carrinho());
-        expect(aviso(`Refri (Coca) saiu do pedido. ${REPONHA}`)).toBe(true);
+        expect(aviso(`Refri (Coca) saiu do pedido. ${LIMPE}`)).toBe(true);
+        await clicar("Abrir carrinho do pedido");
+        await clicar("Limpar carrinho", carrinho());
+        await naAbaComandas();
+        await porNaComanda();
+        await escolher("Fanta");
+        await clicar("Fechar", carrinho());
+        await clicar(/^1\s?Chope/);
+        await clicar("Abrir carrinho do pedido");
+        await lancar();
+        expect(comObservacao().map(([nome, escolha, qtd]) => [nome, escolha, qtd])).toEqual([["Chope", undefined, 2], ["Refri", "Fanta", 1]]);
+      });
+
+      // Integração: sem internet o Ver pedido não põe na comanda, e o carrinho limpo prenderia o resto.
+      it("a internet cai com o item travado: a frase manda esperar, e volta ao caminho quando ela volta", async () => {
+        await comFanta(item({ qtd: 1, obs: null }), refri(null));
+        await escolher("Coca");
+        await acaba(9);
+        travouComoTexto(LIMPE);
+        app = { ...app, redeOnline: false };
+        await acaba(9);
+        travouComoTexto(LIMPE.replace("Para trocar, ", "Para trocar, espere a internet voltar e só então "));
+        app = { ...app, redeOnline: true };
+        await acaba(9);
+        travouComoTexto(LIMPE);
       });
     });
 

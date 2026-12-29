@@ -187,7 +187,10 @@ com a versão antiga continua lançando o que acabou com o pedido aberto.
   resíduo 2), que considerou e descartou pôr o item da grade em outra linha. Por que não mudou aqui está na seção 12, ponto 6.
 - **O garçom monta pela grade, por conta própria, a escolha que acabou no pedido da mesa** (ajuste da revisão): a tela não manda mais fazer isso, e diz
   por onde é, mas a grade continua aberta para vender o mesmo produto a quem pediu mais um, e não há como distinguir os dois toques. O item dele vai sem
-  a marca, como todo item da pessoa.
+  a marca, como todo item da pessoa. Por esse caminho o item em dobro da seção 12, ponto 1, continua possível: se o outro item do pedido também sai do
+  carrinho, o pedido volta para a lista e o item pode ir duas vezes para a cozinha. O manual do celular avisa.
+- **A internet que cai sem o aparelho perceber** (integração): a frase de esperar a internet só aparece quando o celular sabe que está sem rede. Sem isso,
+  o Ver pedido responde "Sem internet, não dá para resolver o pedido da mesa. Confira a rede e toque de novo.", e nada se perde no banco.
 - **Escolha que acabou, outra ainda por escolher e um item da pessoa no carrinho, os três juntos** (ajuste 1): a linha do item oferece lançar ou limpar
   antes do Ver pedido, e ali só limpar serve, porque o lançamento leva o que falta escolher com a marca. A conferência não sabe do que está por
   escolher, que mora na faixa (`src/features/qrNaMesa/`, só leitura aqui). Desde o ajuste da revisão, o aviso de Tirar do pedido, que sabe, diz o
@@ -320,7 +323,7 @@ escrita da rodada 320, e ficou como estava, com o porquê abaixo. A `main`, com 
    mesa no carrinho, a Coca acaba, a tela manda "monte de novo com outra escolha", o garçom monta o Refri de Fanta pela grade, e o Chope também sai,
    porque acabou ou porque o cliente desistiu e ele tirou pela lixeira. O Refri vai para a comanda sem a marca, o pedido volta inteiro para a lista, e
    o Refri vai outra vez. **Decisão: nenhum item do pedido da mesa é refeito pela grade.** A frase manda sempre pelo próprio pedido, que traz a marca
-   e a observação: "Avise a mesa. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas.". A conta que procurava observação em outra
+   e a observação: "Avise a mesa. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas." (texto completado na integração, seção 13). A conta que procurava observação em outra
    linha saiu, porque não decide mais nada. Com um item do garçom junto, a frase é completa: "limpe o carrinho, toque em Ver pedido na aba Comandas e
    ponha de novo o que você acrescentou". Os dois caminhos de quando não fica outro item do pedido (tirar, e lançar ou limpar antes) não mudaram.
 2. **O aviso diz por onde trocar antes de o resto ser lançado.** Tirada a única escolha pronta, com outra por fazer, o aviso era só "Avise a mesa.", e
@@ -400,3 +403,22 @@ O **manual do celular** diz agora para trocar a escolha sempre pelo próprio ped
 A frase do item manda para um lugar só, o mesmo "Ver pedido" que o garçom já usou para pegar o pedido, e diz o que fazer com o que é dele. Quem vai
 montar de novo lê quantos eram, sem depender da memória. E o aviso que pede uma ação não fica mais escondido atrás de uma folha. O caminho comum não
 ganhou passo nem linha.
+
+## 13. Integração (2026-12-29)
+A revisão aprovou o ajuste com três pontos menores, fechados aqui. A `main`, com a rodada 318, entrou por merge sem conflito.
+
+1. **O que o garçom somou na linha do pedido também se perdia ao limpar o carrinho.** A frase só mandava pôr de novo o que era dele quando estava em
+   linha separada. O toque na grade soma na linha do pedido (rodada 320), e dali não se distingue quanto veio do cliente. Agora a frase é uma só, e
+   lembra sempre: "Avise a mesa. Para trocar, limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você tiver acrescentado.".
+   O caminho `limparERepor` saiu. O texto da seção 12, pontos 1 e 2, e do critério 33 passa a ser este.
+2. **Sem internet, a frase mandava para um caminho que não funciona.** O Ver pedido não põe na comanda sem rede, e o carrinho limpo prendia o resto
+   do pedido, que podia ir pela fila do aparelho. Agora a frase diz "espere a internet voltar e só então" antes do passo, na linha do item e no aviso de
+   tirar, e volta ao normal quando a internet volta. O item do garçom continua sendo montado pela grade, que funciona sem internet.
+3. **O resíduo do item montado pela grade por conta própria** diz agora a consequência (seção 8).
+
+38. Com o Chope somado na linha do pedido, a frase lembra de pôr de novo, e quem a segue leva os dois Chopes para a comanda. Prova: "com o que o garçom
+    acrescentou, em linha dele ou somado na do pedido..." (mesa).
+39. Sem internet, a troca espera ela voltar, por qualquer dos caminhos, e a frase volta quando ela volta. Prova: "sem internet, a troca espera ela
+    voltar..." (pedido); "a internet cai com o item travado..." (mesa).
+
+Testes vistos falhando antes. O teste "com um item do garçom junto..." deu lugar ao do critério 38, e o `limparERepor` saiu dos da regra.
