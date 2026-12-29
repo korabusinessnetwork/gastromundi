@@ -16,7 +16,7 @@ import "./EsperasSheet.css";
  *
  * Rodada 315: embaixo de cada pedido, a linha fixa de quando ele pode já ter sido
  * lançado pela página do Wi-Fi do caixa (`aviso`) e o que mudou no cardápio com ele
- * guardado (`mudancas`), com o botão de tirar o que não pode ir (`onTirar(id)`).
+ * em espera (`mudancas`), com o botão de tirar o que não pode ir (`onTirar(id)`).
  */
 function LinhaEspera({ espera, onRemover, onTirar, enviando }) {
   const { id, nome, itensTexto, total, erro, aviso, mudancas = [] } = espera;
@@ -72,8 +72,8 @@ function LinhaEspera({ espera, onRemover, onTirar, enviando }) {
  * `guardado` (rodada 281): `{ ok, texto }`, a linha que diz se as esperas estão
  * guardadas no celular ou se não deu para guardar. Sem ela, nada aparece.
  *
- * `conferindo` (rodada 315): o cardápio ainda está chegando, e o envio do que voltou
- * do aparelho espera ser conferido.
+ * `conferindo` (rodada 315): o cardápio ainda está chegando, e o envio espera ele ser
+ * conferido.
  */
 export default function EsperasSheet({
   aberto,

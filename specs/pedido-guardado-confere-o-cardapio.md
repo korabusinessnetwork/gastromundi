@@ -391,3 +391,10 @@ item e que sai quando deve.
   espera apagada no meio sumia da tela e ia para a cozinha. A lixeira fica desligada enquanto a tela diz "Enviando…",
   como o "Tirar do pedido". Teste de tela visto falhando antes.
 - A `main` não andou desde a construção (51cee1e8): sem junção a fazer.
+
+## 14. Nota da rodada 316 (2026-12-29)
+O dono respondeu à decisão pendente da seção 8 ("o item da tela sem recarregar"): "Travar no celular". Desde
+`specs/acabou-trava-o-pedido-aberto-no-celular.md`, o carrinho aberto, a espera feita na mesma sessão e o item do pedido da mesa são
+conferidos também. Onde este spec diz que só o que VOLTOU do aparelho é conferido (seção 2, critério 15), hoje é todo item do celular que
+ainda não foi lançado. A marca `doAparelho` ficou só para o aviso de que o pedido pode já estar numa comanda. E onde diz que sem as escolhas
+a conferência fica no próprio produto (seção 11, critério 24), a escolha que a cozinha avisou que acabou também trava.

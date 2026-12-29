@@ -109,15 +109,18 @@ describe("manual do celular, o pedido sendo montado guardado no celular", () => 
   });
 });
 
-/** Rodada 315 (TD102): o pedido que volta é conferido com o cardápio de agora. */
-describe("manual do celular, o pedido que volta com o cardápio mudado", () => {
+/**
+ * Rodada 315 (TD102): o pedido que volta é conferido com o cardápio de agora. Rodada 316: o que
+ * está aberto na tela também, e a seção mudou de nome, porque não fala mais só do guardado.
+ */
+describe("manual do celular, o cardápio que muda com o pedido no celular", () => {
   const texto = (id, titulo) => {
     const secao = MANUAIS.find((a) => a.id === id).secoes.find((s) => s.titulo === titulo);
     return [...(secao?.passos ?? []), secao?.dica ?? ""].join("\n");
   };
 
   it("diz que vale o preço de agora, com quanto era, e o que fazer com o item que saiu da venda", () => {
-    const t = texto("celular-lancar-um-pedido", "Se o cardápio mudar enquanto o pedido estava guardado");
+    const t = texto("celular-lancar-um-pedido", "Se o cardápio mudar com o pedido no celular");
     expect(t).toContain("o preço de agora");
     expect(t).toContain("quanto era");
     expect(t).toContain("“Tirar do pedido”");
@@ -126,10 +129,25 @@ describe("manual do celular, o pedido que volta com o cardápio mudado", () => {
     expect(t).toContain("Sem internet");
   });
 
+  it("diz que vale também para o pedido que está sendo montado, que a comanda não muda, e que no caixa é diferente", () => {
+    const t = texto("celular-lancar-um-pedido", "Se o cardápio mudar com o pedido no celular");
+    expect(t).toContain("o que você está montando e o que voltou guardado");
+    expect(t).toContain("O “Lançar pedido” espera");
+    expect(t).toContain("O que já está na comanda não muda");
+    expect(t).toContain("No caixa do computador, o item que acabou com o pedido aberto ainda pode ser lançado");
+  });
+
+  it("no pedido da mesa, diz o que fazer com o item que acabou, e onde o pedido fica quando era o único", () => {
+    const t = texto("celular-comandas", "Quando a mesa manda um pedido pelo celular");
+    expect(t).toContain("Se um item acabar com o pedido no carrinho, toque em “Tirar do pedido” nele e avise a mesa");
+    expect(t).toContain("Se era o único, o pedido continua na aba “Comandas”");
+  });
+
   it("nas esperas, diz que a linha aponta a comanda e que a espera travada fica enquanto as outras vão", () => {
     const t = texto("celular-pedidos-em-espera", "Enviar");
     expect(t).toContain("“Tirar do pedido”");
     expect(t).toContain("os outros pedidos vão");
+    expect(t).toContain("Se o cardápio mudar com o pedido em espera");
   });
 
   it("sem internet, a espera levada à página do caixa também volta pedindo para conferir a comanda", () => {

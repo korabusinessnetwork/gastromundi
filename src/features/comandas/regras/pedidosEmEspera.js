@@ -32,8 +32,8 @@ export const criarEspera = ({ comanda, mesa = "", apelido = "", items = [] }) =>
  * comanda entra/atualiza só com os itens que de fato são válidos.
  *
  * Rodada 315: `podeSomarEm` diz em quais itens da espera dá para somar. O item que
- * voltou do aparelho e não pode mais ir (saiu da venda, precisa ser montado de novo)
- * não recebe o que a pessoa montou agora: vira outra linha, e tirar o travado não leva
+ * não pode mais ir (saiu da venda, precisa ser montado de novo) não recebe o que a
+ * pessoa montou agora: vira outra linha, e tirar o travado não leva
  * o novo junto. A marca `levadaAoCaixa` fica na comanda, venha ela da espera ou do
  * carrinho: os itens antigos continuam podendo já ter sido lançados.
  */

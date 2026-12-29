@@ -10,8 +10,8 @@ const VAZIO = { itens: [], guardadoEm: null };
 
 /**
  * O item que volta do aparelho ganha a chave de lista da tela, como o que entra pelo
- * toque, e a marca de que voltou (rodada 315): é ela que o faz ser conferido com o
- * cardápio de agora.
+ * toque, e a marca de que voltou (rodada 315): é ela que segura o aviso de que ele pode já
+ * estar numa comanda (`marcasQueFicam`). A conferência com o cardápio é de todo item (rodada 316).
  */
 const comoNaTela = (item) => ({ ...comoDoAparelho(item), _key: Date.now() + Math.random() });
 

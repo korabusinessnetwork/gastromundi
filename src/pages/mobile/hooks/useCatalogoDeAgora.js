@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 
 /**
- * O cardápio de agora, para conferir o pedido que voltou do aparelho (rodada 315), ou
- * null enquanto ele não é confiável: conferir com o cardápio errado trocaria o preço
+ * O cardápio de agora, para conferir o pedido do celular (rodada 315, o que voltou do
+ * aparelho; rodada 316, também o que está aberto na tela), ou null enquanto ele não é confiável: conferir com o cardápio errado trocaria o preço
  * pelo errado, ou travaria o pedido sem motivo.
  *
  * Confiável quer dizer: a carga do app terminou, os produtos vieram (lista vazia é carga
@@ -14,7 +14,7 @@ import { useMemo } from "react";
  *
  * As escolhas e os combos são outra leitura (`cargaOpcoes`). Se ela falha, ou se vale a
  * cópia dela, os produtos continuam valendo: o cardápio vem com `combos` e
- * `gruposPorProduto` null, e a conferência fica no que depende só do produto
+ * `gruposPorProduto` null, e a conferência fica no que depende só dos produtos
  * (`conferirItem`).
  *
  * `conferindo` é a espera curta de quando os produtos já vieram e as escolhas ainda

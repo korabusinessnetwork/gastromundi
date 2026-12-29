@@ -18,7 +18,7 @@
  * garçom procuraria o prato sem saber o que responder à mesa.
  *
  * `avisoDoCardapio` (rodada 315): a linha fixa, em cima da barra de espera e do
- * carrinho, de quando algo que voltou do aparelho mudou no cardápio.
+ * carrinho, de quando algo do pedido mudou no cardápio.
  */
 import {
   LuLogOut,

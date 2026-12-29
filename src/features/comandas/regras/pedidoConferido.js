@@ -1,19 +1,21 @@
-// ── O pedido que voltou do aparelho, conferido com o cardápio (rodada 315, TD102) ──
-// O carrinho e a espera do celular voltam do aparelho como foram montados, até 2 horas
-// antes. Aqui eles passam, item a item, por `conferirItem` (o cardápio de agora), e
+// ── O pedido do celular do garçom, conferido com o cardápio (rodadas 315 e 316) ──
+// O carrinho e as esperas passam, item a item, por `conferirItem` (o cardápio de agora), e
 // saem com o preço de agora e a lista do que mudou, com as frases da tela.
 //
-// - Só o que VOLTOU do aparelho é conferido (`comoDoAparelho`). O item posto agora no
-//   carrinho segue a decisão da rodada 231: se acaba com o carrinho aberto, continua
-//   nele e pode ser lançado.
+// - Todo item que ainda não foi lançado é conferido: o que voltou do aparelho (rodada 315,
+//   TD102) e o posto agora, com a tela aberta (rodada 316, decisão do dono de 2026-12-29,
+//   que muda a da rodada 231 no celular). O caixa do computador não passa por aqui.
+// - A marca de quem voltou do aparelho (`comoDoAparelho`) não entra nesta conta: ela só diz
+//   que o item pode já estar numa comanda (`marcasQueFicam`, em carrinhoGuardado.js).
 // - O que não pode ir como está fica no pedido, marcado, e trava o envio até a pessoa
 //   tirar: nada some do pedido sem ela ver.
-// - O pedido guardado não é reescrito: a conta é refeita sobre ele a cada mudança do
+// - O pedido montado não é reescrito: a conta é refeita sobre ele a cada mudança do
 //   catálogo. O preço de antes continua lá para a tela dizer, também depois de outro
 //   recarregar, e trocar o preço não conta como a pessoa mexer no carrinho (as marcas
 //   de lançamento interrompido e de levado ao caixa continuam).
 
 import { conferirItem } from "@/features/cardapio/regras/conferirItem";
+import { doPedidoDaMesa } from "@/features/comandas/regras/esperasGuardadas";
 import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
 import { escolhasDoItem } from "@/features/impressao/regras/viaProducao";
 import { formatarReais } from "@/lib/dinheiro";
@@ -23,7 +25,11 @@ const plural = (n, um, varios) => (n === 1 ? um : varios);
 /** "A", "A e B", "A, B e C". */
 const emLista = (partes) => (partes.length < 2 ? partes.join("") : `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}`);
 
-/** O item que voltou do aparelho, com a marca que o faz ser conferido. Ela é da tela: não é guardada nem vai para a comanda. */
+/**
+ * O item que voltou do aparelho, com a marca de que ele pode já ter ido para uma comanda
+ * (`marcasQueFicam`). Ela é da tela: não é guardada nem vai para a comanda, e não decide a
+ * conferência, que é de todo item (rodada 316).
+ */
 export const comoDoAparelho = (item) => ({ ...item, doAparelho: true });
 
 /** O item sem o que é só da tela (a chave da lista, a marca de cima e a de levado ao caixa), como ele vai para a comanda. */
@@ -38,35 +44,70 @@ function nomeDoItem(item) {
 }
 
 /**
+ * O cardápio com que este item é conferido. O do pedido da mesa (rodada 320) é montado com as
+ * escolhas e os combos lidos na hora em que ele entra no carrinho, e os da tela são de quando
+ * ela abriu: conferido com eles, o combo cadastrado depois "não existiria" e o acréscimo
+ * voltaria ao preço velho. Para ele vale só o que depende dos produtos, que é onde mora o
+ * aviso da cozinha.
+ */
+const cardapioDoItem = (item, catalogo) => (doPedidoDaMesa(item) ? { products: catalogo.products, combos: null, gruposPorProduto: null } : catalogo);
+
+/**
+ * Por onde refazer a escolha do item travado que veio do pedido da mesa, sem o pedido ir duas
+ * vezes. É a marca dele, num item gravado na comanda, que o tira da lista:
+ * - `grade`: outro item do pedido fica no carrinho e leva a marca; monta-se de novo como
+ *   qualquer produto;
+ * - `limpar`: também fica outro, mas é um combo, e a grade do celular não tem combo;
+ * - `pedido`: não fica nenhum. Montado pela grade, o item novo iria sem a marca, e o pedido
+ *   continuaria na lista para alguém lançar outra vez: a escolha é refeita pelo próprio pedido.
+ */
+function porOndeRefazer(item, ficaOutroDaMesa) {
+  if (!ficaOutroDaMesa) return "pedido";
+  return (item.combo?.comboId ?? null) === null ? "grade" : "limpar";
+}
+
+/**
  * O pedido com os preços de agora e o que mudou nele. Sem catálogo confiável (null)
  * nada é conferido: os mesmos itens, sem mudança nenhuma. Com os produtos e sem as
- * escolhas (`combos` e `gruposPorProduto` null), só o que depende do produto.
+ * escolhas (`combos` e `gruposPorProduto` null), só o que depende dos produtos.
+ *
+ * `mesa`, no que trava, diz que o item veio do pedido da mesa e por onde refazer a escolha
+ * (`porOndeRefazer`).
  *
  * @param {object[]} itens o carrinho, ou os itens de uma espera
  * @param {{ products: object[], combos: object[]|null, gruposPorProduto: object|null } | null} catalogo
- * @returns {{ itens: object[], mudancas: Array<{ indice: number, nome: string, situacao: "mudou"|"fora"|"remontar", trava: boolean, de?: number, para?: number, porque?: string, parte?: true }> }}
+ * @returns {{ itens: object[], mudancas: Array<{ indice: number, nome: string, situacao: "mudou"|"fora"|"remontar", trava: boolean, de?: number, para?: number, porque?: string, parte?: true, mesa?: "grade"|"limpar"|"pedido" }> }}
  */
 export function conferirPedido(itens, catalogo) {
   if (!Array.isArray(itens)) return { itens: [], mudancas: [] };
   if (!catalogo) return { itens, mudancas: [] };
-  const mudancas = [];
-  const deAgora = itens.map((guardado, indice) => {
-    if (!guardado?.doAparelho) return guardado;
-    const { item, ...conferido } = conferirItem(guardado, catalogo);
-    if (conferido.situacao !== "igual") mudancas.push({ indice, nome: nomeDoItem(guardado), trava: naoVai(conferido), ...conferido });
-    return item;
+  const conferidos = itens.map((montado) => conferirItem(montado, cardapioDoItem(montado, catalogo)));
+  const ficaOutroDaMesa = itens.some((item, n) => doPedidoDaMesa(item) && !naoVai(conferidos[n]));
+  const mudancas = conferidos.flatMap(({ item: _deAgora, ...conferido }, indice) => {
+    if (conferido.situacao === "igual") return [];
+    const montado = itens[indice];
+    const trava = naoVai(conferido);
+    const mesa = trava && doPedidoDaMesa(montado) ? { mesa: porOndeRefazer(montado, ficaOutroDaMesa) } : {};
+    return [{ indice, nome: nomeDoItem(montado), trava, ...conferido, ...mesa }];
   });
-  return { itens: deAgora, mudancas };
+  return { itens: conferidos.map(({ item }) => item), mudancas };
 }
 
 /** Algo do pedido não pode ir como está. */
 export const temTrava = (mudancas) => mudancas.some((m) => m.trava);
 
-/** O item voltou do aparelho e não pode ir como está. */
-export const itemTravado = (item, catalogo) => Boolean(catalogo && item?.doAparelho && naoVai(conferirItem(item, catalogo)));
+/** O item não pode ir como está. */
+export const itemTravado = (item, catalogo) => Boolean(catalogo && naoVai(conferirItem(item, cardapioDoItem(item, catalogo))));
 
-/** O que fazer com o item que precisa ser montado de novo. */
-const montarDeNovo = ({ situacao, parte }) => {
+const REFAZER_O_DA_MESA = {
+  grade: "Avise a mesa, e monte de novo com outra escolha.",
+  limpar: "Avise a mesa. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas.",
+  pedido: "Avise a mesa. Para trocar, tire do pedido e toque em Ver pedido na aba Comandas.",
+};
+
+/** O que fazer com o item que não pode ir, além de tirar: montar de novo, avisar a mesa que mandou o pedido. */
+const oQueFazer = ({ situacao, parte, mesa }) => {
+  if (mesa) return ` ${situacao === "fora" ? "Avise a mesa." : REFAZER_O_DA_MESA[mesa]}`;
   if (situacao !== "remontar") return "";
   return parte ? " Monte de novo com outra escolha." : " Monte de novo.";
 };
@@ -75,13 +116,13 @@ const montarDeNovo = ({ situacao, parte }) => {
 export function fraseDaMudanca(mudanca) {
   const { situacao, nome, de, para, porque, parte } = mudanca;
   if (situacao === "mudou") return `${nome} mudou de preço: era ${formatarReais(de)}, agora é ${formatarReais(para)}.`;
-  return `${parte ? `${nome}: ` : ""}${porque}${montarDeNovo(mudanca)}`;
+  return `${parte ? `${nome}: ` : ""}${porque}${oQueFazer(mudanca)}`;
 }
 
 /** A mesma mudança na linha do item no carrinho, onde o nome e o preço de agora já estão escritos. */
 export function fraseNaLinha(mudanca) {
   if (mudanca.situacao === "mudou") return `Mudou de preço, era ${formatarReais(mudanca.de)}.`;
-  return `${mudanca.porque}${montarDeNovo(mudanca)}`;
+  return `${mudanca.porque}${oQueFazer(mudanca)}`;
 }
 
 /**
@@ -98,7 +139,7 @@ export function resumoDasMudancas(mudancas) {
 }
 
 /**
- * A linha fixa da tela principal quando algo que voltou do aparelho mudou no cardápio: onde
+ * A linha fixa da tela principal quando algo do pedido mudou no cardápio: onde
  * conferir, o carrinho e as esperas pela comanda de cada uma. Null sem mudança.
  *
  * @param {object[]} mudancasDoCarrinho
@@ -113,14 +154,21 @@ export function avisoDoCardapioMudado(mudancasDoCarrinho, esperas) {
   return onde.length > 0 ? `O cardápio mudou: confira ${onde.join(", e ")}.` : null;
 }
 
+/** O que dizer do pedido da mesa quando um item dele sai do carrinho. */
+const DO_PEDIDO_DA_MESA = {
+  ficou: " Avise a mesa.",
+  voltou: " O pedido da mesa continua na aba Comandas: toque em Ver pedido para lançar de novo ou avisar a mesa.",
+};
+
 /**
  * O aviso de depois do toque em Tirar do pedido.
  *
  * @param {Array<{ nome: string }>} tirados
- * @param {{ comanda?: string, vazio?: boolean }} [onde] a comanda da espera, e se não sobrou nada no pedido
+ * @param {{ comanda?: string, vazio?: boolean, pedidoDaMesa?: "ficou"|"voltou" }} [onde] a comanda da espera, se não
+ *   sobrou nada no pedido e, com item do pedido da mesa entre os tirados, se outro dele ficou no carrinho
  * @returns {string}
  */
-export function textoDoQueSaiuDoPedido(tirados, { comanda, vazio = false } = {}) {
+export function textoDoQueSaiuDoPedido(tirados, { comanda, vazio = false, pedidoDaMesa } = {}) {
   const deOnde = comanda ? `do pedido da ${rotuloNaFrase(comanda)}` : "do pedido";
-  return `${emLista(tirados.map((t) => t.nome))} ${plural(tirados.length, "saiu", "saíram")} ${deOnde}${vazio ? ", e não sobrou nada nele" : ""}.`;
+  return `${emLista(tirados.map((t) => t.nome))} ${plural(tirados.length, "saiu", "saíram")} ${deOnde}${vazio ? ", e não sobrou nada nele" : ""}.${DO_PEDIDO_DA_MESA[pedidoDaMesa] ?? ""}`;
 }

@@ -22,9 +22,9 @@ import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
  * Enquanto a primeira carga não termina, continua travado ("carregando"), como
  * antes: a cópia é para quando não dá para carregar, não para pular a carga.
  *
- * `combos` (rodada 315) são os da última carga boa desta tela, para conferir o pedido que
- * voltou do aparelho; com a cópia, ou com a carga que falhou, a conferência fica no que
- * depende só do produto (`useCatalogoDeAgora`).
+ * `combos` (rodada 315) são os da última carga boa desta tela, para conferir o pedido; com a
+ * cópia, ou com a carga que falhou, a conferência fica no que depende só dos produtos
+ * (`useCatalogoDeAgora`).
  *
  * @param {{ redeOnline: boolean }} p
  * @returns {{ combos: object[], gruposPorProduto: object, cargaOpcoes: "carregando"|"ok"|"copia"|"erro", tentarCarregarOpcoes: () => void }}

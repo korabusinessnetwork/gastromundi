@@ -122,7 +122,7 @@ export default function MobilePage() {
 
   // Barra de esperas (compartilhada por Pedido e Comandas).
   const resumo = resumoEsperas(esperas);
-  // Rodada 315: o que mudou no cardápio nos pedidos que voltaram do aparelho fica dito
+  // Rodada 315: o que mudou no cardápio com o pedido no celular fica dito
   // na tela principal até ser resolvido, a espera pela comanda dela. Na aba Comandas não
   // há carrinho, e a linha fala só das esperas.
   const barraEsperas = esperas.length

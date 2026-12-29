@@ -59,8 +59,8 @@ import { useCarrinhoGuardado } from "./useCarrinhoGuardado";
 import { useCatalogoDeAgora } from "./useCatalogoDeAgora";
 
 const NAO_GUARDOU = "Não deu para guardar os pedidos em espera neste celular. Envie antes de sair ou recarregar.";
-// Rodada 315: o pedido que voltou do aparelho com algo que não pode ir. O botão já fica
-// travado, com os itens pelo nome; a frase é para qualquer outro caminho até o lançamento.
+// Rodadas 315 e 316: o pedido com algo que não pode ir. O botão já fica travado, com os
+// itens pelo nome; a frase é para qualquer outro caminho até o lançamento.
 const TIRE_PARA_LANCAR = "Tire do pedido o que não pode ir para lançar o resto.";
 const TIRE_PARA_ENVIAR = "Tire do pedido o que não pode ir e envie de novo.";
 // Algo do pedido saiu da venda com o envio já no caminho: nenhum item dele foi gravado.
@@ -82,8 +82,8 @@ export function useMobilePage() {
   // Grupos de escolha (sabor, ponto, tamanho), pela mesma carga do PDV do
   // computador (rodada 195, C8), com a última carga boa guardada no aparelho
   // para quando ela falha (sem internet). Os combos vêm junto na carga e só
-  // servem para conferir o pedido que voltou do aparelho (rodada 315): o celular
-  // ainda não lança combo (memory/bugs.md).
+  // servem para conferir o pedido (rodada 315): o celular ainda não lança combo
+  // (memory/bugs.md).
   const { combos, gruposPorProduto, cargaOpcoes, tentarCarregarOpcoes } = useOpcoesDoCelular({ redeOnline });
   // Rodada 315 (TD102): o cardápio de agora, ou null enquanto não for confiável.
   const { catalogo, conferindo } = useCatalogoDeAgora({
@@ -123,12 +123,13 @@ export function useMobilePage() {
     dono: donoDoCarrinho, versao: versaoDoCarrinho, marca: marcaDoCarrinho, avisoDaVoltaMostrado,
     marcarLevadoAoCaixaNaTela,
   } = useCarrinhoGuardado(currentUser);
-  // Rodada 315 (TD102): o que voltou do aparelho é conferido com o cardápio de agora a
-  // cada desenho. `itensMontados` e `esperasMontadas` são o pedido como foi montado (é o
-  // que o aparelho guarda, e onde as mudanças da pessoa são feitas); `cartItems` e
-  // `esperas`, o mesmo pedido, na mesma ordem, com o preço de agora: é o que a tela mostra
-  // e o que vai para a comanda. Assim trocar o preço não muda o carrinho guardado, e as
-  // marcas dele continuam. `mudancas` diz o que mudou, item a item.
+  // Rodadas 315 (TD102) e 316: o pedido que ainda não foi lançado é conferido com o cardápio
+  // de agora a cada desenho, o que voltou do aparelho e o posto agora. `itensMontados` e
+  // `esperasMontadas` são o pedido como foi montado (é o que o aparelho guarda, e onde as
+  // mudanças da pessoa são feitas); `cartItems` e `esperas`, o mesmo pedido, na mesma ordem,
+  // com o preço de agora: é o que a tela mostra e o que vai para a comanda. Assim trocar o
+  // preço não muda o carrinho guardado, e as marcas dele continuam. `mudancas` diz o que
+  // mudou, item a item.
   const { itens: cartItems, mudancas: mudancasDoCarrinho } = useMemo(
     () => conferirPedido(itensMontados, catalogo), [itensMontados, catalogo],
   );
@@ -143,9 +144,10 @@ export function useMobilePage() {
   const travado = (item) => itemTravado(item, catalogo);
   const carrinhoTravado = temTrava(mudancasDoCarrinho);
   // Os produtos vieram e as escolhas ainda não: a conferência é a próxima coisa a
-  // acontecer, e lançar agora o que voltou passaria na frente dela.
-  const conferindoCarrinho = conferindo && itensMontados.some((i) => i.doAparelho);
-  const conferindoEsperas = conferindo && esperasMontadas.some((e) => e.items.some((i) => i.doAparelho));
+  // acontecer, e lançar agora passaria na frente dela. Sem as escolhas a grade fica
+  // travada, então o que espera é o que voltou do aparelho e o pedido da mesa.
+  const conferindoCarrinho = conferindo && itensMontados.length > 0;
+  const conferindoEsperas = conferindo && esperasMontadas.length > 0;
   const [salvando, setSalvando] = useState(false);
   const [limite, setLimite] = useState(PAGE);
   const [catAtiva, setCatAtiva] = useState("Todos");
@@ -404,8 +406,8 @@ export function useMobilePage() {
 
   // Mesma identidade de item do PDV do computador: o mesmo produto com
   // escolhas diferentes é outra linha (a cozinha precisa saber qual sai). O item
-  // que voltou do aparelho e não pode mais ir não recebe o que foi montado agora
-  // (rodada 315): os dois são linhas separadas, e tirar o travado deixa o novo.
+  // que não pode mais ir não recebe o que foi montado depois (rodada 315): os dois
+  // são linhas separadas, e tirar o travado deixa o novo.
   const porNoCarrinho = (item) => {
     setCartItems((prev) => {
       const idx = prev.findIndex((i) => mesmoItemDeVenda(i, item) && !travado(i));
@@ -462,32 +464,43 @@ export function useMobilePage() {
     }
   };
 
-  const avisar = (texto) => {
+  // O relógio de um aviso só apaga o próprio: tirados dois itens seguidos, o do primeiro
+  // levaria o segundo embora antes da hora.
+  const avisar = (texto, ms = 4000) => {
     setToast(texto);
-    depois(() => setToast(""), 4000);
+    depois(() => setToast((atual) => (atual === texto ? "" : atual)), ms);
   };
-  // Rodada 315: o toque em Tirar do pedido. O que voltou do aparelho e saiu da venda (ou
-  // precisa ser montado de novo) fica no pedido, marcado, até a pessoa tirar. Sem
-  // nada no carrinho, o lançamento fecha: ele viraria "abrir comanda vazia". E a comanda
+  // Rodada 315: o toque em Tirar do pedido. O que saiu da venda (ou precisa ser montado
+  // de novo) fica no pedido, marcado, até a pessoa tirar. Sem nada no carrinho, o
+  // lançamento fecha: ele viraria "abrir comanda vazia". E a comanda
   // escrita nele sai junto, como no Limpar carrinho: escrita, ela fica presa por este
   // celular, e o caixa leria "em uso" sem lançamento nenhum na tela (ajuste da revisão).
   // Com a chave da linha tira só ela (o carrinho); sem, tira tudo o que não pode ir (o
   // lançamento).
+  // Rodada 316: do pedido da mesa sai só o item. O pedido continua na lista até a marca dele
+  // aparecer numa comanda: o que fica no carrinho a leva; sem nenhum, ele sai da mão
+  // (`usePedidoDaMesa`), e o aviso, mais demorado, diz onde ele está.
   const tirarForaDaVenda = (chave) => {
     const sai = (item) => (chave === undefined || item._key === chave) && travado(item);
     const tirados = mudancasDoCarrinho.filter((m) => sai(itensMontados[m.indice]));
     if (tirados.length === 0 || salvando) return;
     const vazio = tirados.length === itensMontados.length;
+    const daMesa = itensMontados.filter(doPedidoDaMesa);
+    const ficouDaMesa = daMesa.some((i) => !sai(i));
+    const pedidoDaMesa = daMesa.some(sai) ? (ficouDaMesa ? "ficou" : "voltou") : undefined;
     setCartItems((prev) => prev.filter((i) => !sai(i)));
     setLancErro("");
-    if (vazio) {
+    // As folhas ficam por cima do aviso, e o que ele diz do pedido da mesa a pessoa precisa ler.
+    if (vazio || pedidoDaMesa === "voltou") {
       setCartAberto(false);
       setShowLancar(false);
+    }
+    if (vazio) {
       setLancComanda("");
       setLancMesa("");
       setLancApelido("");
     }
-    avisar(textoDoQueSaiuDoPedido(tirados, { vazio }));
+    avisar(textoDoQueSaiuDoPedido(tirados, { vazio, pedidoDaMesa }), pedidoDaMesa === "voltou" ? 10000 : undefined);
   };
   const tirarForaDaEspera = (comanda) => {
     const espera = esperas.find((e) => e.comanda === comanda);
@@ -672,8 +685,7 @@ export function useMobilePage() {
       return;
     }
     if (salvando || conferindoCarrinho) return;
-    // Rodada 315: o que voltou do aparelho e não pode ir não vai para a cozinha sem
-    // ninguém ver.
+    // Rodadas 315 e 316: o que não pode mais ir não vai para a cozinha sem ninguém ver.
     if (carrinhoTravado) {
       setLancErro(TIRE_PARA_LANCAR);
       return;

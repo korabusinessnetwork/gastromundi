@@ -28,11 +28,11 @@
  * estar numa comanda, logo acima do botão de lançar, enquanto o carrinho tiver algum
  * item que pode já ter ido (rodada 315).
  *
- * `mudancas` e `onTirar` (rodada 315): o que mudou no cardápio com o pedido
- * guardado, item a item, junto do botão de lançar. Com algo que não pode ir,
+ * `mudancas` e `onTirar` (rodadas 315 e 316): o que mudou no cardápio com o pedido
+ * no celular, item a item, junto do botão de lançar. Com algo que não pode ir,
  * lançar e deixar em espera esperam a pessoa tirar, e o aviso vem no alto, antes
  * do teclado: é a primeira coisa a resolver. `conferindo`: o cardápio ainda está
- * chegando, e o pedido que voltou espera ser conferido.
+ * chegando, e o pedido espera ser conferido.
  */
 import { useEffect, useState } from "react";
 import { LuCheck, LuDelete, LuLoaderCircle, LuPause, LuTriangleAlert, LuX } from "react-icons/lu";

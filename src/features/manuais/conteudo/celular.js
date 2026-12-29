@@ -32,6 +32,9 @@
  * o cardápio de agora (pedidoConferido, useCatalogoDeAgora), e a espera levada à página
  * do Wi-Fi do caixa volta pedindo para conferir a comanda, como o carrinho.
  *
+ * Rodada 316 (decisão do dono, "Travar no celular"): o pedido aberto na tela, a espera feita
+ * agora e o item do pedido da mesa passam pela mesma conferência. No caixa do computador, não.
+ *
  * Tela nula de propósito: os manuais são lidos no computador, e o botão de ir
  * para a tela abriria a tela do celular no computador.
  */
@@ -102,14 +105,14 @@ export const MANUAIS = [
         dica: "Ele volta só para você, no mesmo estabelecimento: outra pessoa que entrar no mesmo celular não vê o seu pedido. Passadas 2 horas da última mudança, ele é descartado e a tela avisa, porque a mesa já pode ter pedido de novo. Os itens que vieram do pedido da mesa não ficam guardados no celular: se a página recarregar antes de lançar, o pedido continua na aba “Comandas”, para pôr na comanda de novo. Se outros itens voltaram junto no carrinho, lance ou limpe o carrinho primeiro, e depois toque em “Ver pedido”.",
       },
       {
-        titulo: "Se o cardápio mudar enquanto o pedido estava guardado",
+        titulo: "Se o cardápio mudar com o pedido no celular",
         passos: [
-          "O pedido que volta é conferido com o cardápio de agora. Se algo mudou, uma linha fixa na aba “Pedido” diz onde conferir, até você resolver.",
+          "O pedido que ainda não foi lançado é conferido com o cardápio de agora: o que você está montando e o que voltou guardado. Se algo mudou, uma linha fixa na aba “Pedido” diz onde conferir, até você resolver.",
+          "Item que a cozinha avisou que acabou, ou que saiu da venda, continua no carrinho, em destaque, com o motivo e quem avisou. O “Lançar pedido” espera: toque em “Tirar do pedido” nesse item, e o resto pode ser lançado. O que já está na comanda não muda.",
           "Item que mudou de preço vai com o preço de agora. No carrinho, a linha dele diz quanto era, e o total já conta o valor novo: avise a mesa, se precisar.",
-          "Item que saiu da venda, ou que a cozinha avisou que acabou, continua no carrinho, em destaque, com o motivo e quem avisou. O “Lançar pedido” espera: toque em “Tirar do pedido” nesse item, e o resto pode ser lançado.",
           "Se foi uma escolha que acabou, como o sabor, ou se as escolhas do produto mudaram no cadastro, a tela pede para montar o item de novo: toque em “Tirar do pedido” e monte de novo pelo cardápio.",
         ],
-        dica: "Sem internet, o celular não tem o cardápio de agora para conferir, e o pedido segue como você montou. Quando a internet voltar e o cardápio for carregado de novo, ele é conferido: se aparecer o aviso de que ela voltou, toque em “Recarregar”.",
+        dica: "No caixa do computador, o item que acabou com o pedido aberto ainda pode ser lançado: ali o cliente pode já estar com o último na mão. Sem internet, o celular não tem o cardápio de agora para conferir, e o pedido segue como você montou. Quando a internet voltar e o cardápio for carregado de novo, ele é conferido: se aparecer o aviso de que ela voltou, toque em “Recarregar”.",
       },
     ],
   },
@@ -135,7 +138,7 @@ export const MANUAIS = [
           "Com pedidos guardados, aparece a barra “Revisar e enviar”. Toque nela.",
           "Em “Pedidos em espera”, confira a lista. Dá para tirar um pedido antes de enviar.",
           "Toque em “Enviar todos”.",
-          "Se o cardápio mudou enquanto o pedido estava guardado, uma linha fixa diz qual comanda conferir, e a lista diz, em cada pedido, o item que mudou de preço, com quanto era, e o que não pode mais ir. Toque em “Tirar do pedido” nesse pedido antes de enviar. Se você enviar sem tirar, os outros pedidos vão, e ele fica na lista com o aviso.",
+          "Se o cardápio mudar com o pedido em espera, uma linha fixa diz qual comanda conferir, e a lista diz, em cada pedido, o item que mudou de preço, com quanto era, e o que não pode mais ir. Toque em “Tirar do pedido” nesse pedido antes de enviar. Se você enviar sem tirar, os outros pedidos vão, e ele fica na lista com o aviso.",
         ],
         dica: "Enquanto não forem enviados, os pedidos em espera não chegam à cozinha.",
       },
@@ -198,6 +201,7 @@ export const MANUAIS = [
           "Toque em “Pôr na comanda”. O carrinho e os pedidos em espera precisam estar vazios: lance ou limpe o que está lá primeiro. Se a mesa não tem comanda, ou tem mais de uma, a tela pergunta em qual.",
           "Na aba “Pedido”, escolha o que falta, como o sabor, confira o carrinho e toque em “Lançar pedido”.",
           "Confira a comanda, que já vem preenchida, e toque em “Adicionar à Comanda” ou em “Criar e Lançar”. Só agora o pedido vai para a cozinha.",
+          "Se um item acabar com o pedido no carrinho, toque em “Tirar do pedido” nele e avise a mesa: o resto vai para a comanda. Se era o único, o pedido continua na aba “Comandas”. Toque em “Ver pedido” para pôr de novo com outra escolha, como o sabor, ou para dizer que não vai lançar.",
           "Não dá para atender? Toque em “Não vou lançar” e em “Sim, avisar a mesa”.",
         ],
         dica: "Se outro aparelho lançar o mesmo pedido, ele sai sozinho do seu carrinho, e a frase no alto diz em qual comanda ele está. Toque em “Entendi” quando ler.",

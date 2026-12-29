@@ -268,17 +268,35 @@ describe("conferirItem, sem as escolhas e os combos (null)", () => {
     expect(conferirItem(semNada, semEscolhas(com({ id: 1, price: 12 })))).toMatchObject({ situacao: "mudou", de: 10, para: 12 });
   });
 
-  it("do item com escolhas, só o próprio produto fora da venda; as escolhas e o preço ficam como estão", () => {
+  it("do item com escolhas, o próprio produto fora da venda; o preço e a escolha pausada ficam como estão", () => {
     expect(conferirItem(pizza, semEscolhas(com({ id: PIZZA.id, price: 7 })))).toEqual({ situacao: "igual", item: pizza });
-    expect(conferirItem(pizza, semEscolhas(com({ id: CALABRESA.id, acabou: AVISO })))).toEqual({ situacao: "igual", item: pizza });
+    // Pausada, a escolha depende do grupo: o de lista ainda a oferece.
+    expect(conferirItem(pizza, semEscolhas(com({ id: CALABRESA.id, active: false })))).toEqual({ situacao: "igual", item: pizza });
     expect(conferirItem(pizza, semEscolhas(com({ id: PIZZA.id, active: false })))).toEqual({
       situacao: "fora", porque: "Pizza grande não está mais à venda.", item: pizza,
     });
   });
 
-  it("o combo fica como está: a lista de combos também não veio", () => {
-    const combo = guardado({ id: 42, name: "Combo da casa", price: 38, combo: { comboId: "c1", escolhas: [] } });
-    expect(conferirItem(combo, semEscolhas(catalogo()))).toEqual({ situacao: "igual", item: combo });
+  // Rodada 316: o aviso da cozinha mora no produto, e nenhum grupo oferece o que acabou ou foi
+  // excluído. Na 315 a escolha que acabou passava calada quando a carga das escolhas falhava.
+  it("a escolha que acabou, ou excluída do cadastro, pede para montar de novo, com ou sem os grupos", () => {
+    for (const c of [com({ id: CALABRESA.id, acabou: AVISO }), sem(CALABRESA.id)]) {
+      const semOsGrupos = conferirItem(pizza, semEscolhas(c));
+      expect(semOsGrupos).toEqual(conferirItem(pizza, c));
+      expect(semOsGrupos).toMatchObject({ situacao: "remontar", parte: true, item: pizza });
+    }
+  });
+
+  it("o combo fica como está, porque a lista de combos também não veio, menos com algo dele que acabou", () => {
+    const combo = guardado({ id: 42, name: "Combo da casa", price: 38, combo: { comboId: "c1", produtos: [{ id: 1, nome: "Suco", quantidade: 1 }], escolhas: [escolha(CATUPIRY, 0, BORDA)] } });
+    const LANCHE = { id: 42, name: "X-Burger", price: 25, category: "Lanches", active: true };
+    const c = catalogo();
+    expect(conferirItem(combo, semEscolhas({ ...c, products: [...c.products, LANCHE] }))).toEqual({ situacao: "igual", item: combo });
+    // O principal, o que já vem nele e a escolha.
+    const principal = conferirItem(combo, semEscolhas({ ...c, products: [...c.products, { ...LANCHE, acabou: AVISO }] }));
+    expect(principal).toMatchObject({ situacao: "fora", parte: true, porque: expect.stringMatching(/^X-Burger acabou\./) });
+    expect(conferirItem(combo, semEscolhas(com({ id: 1, acabou: AVISO })))).toMatchObject({ situacao: "fora", parte: true, porque: expect.stringMatching(/^Suco acabou\./) });
+    expect(conferirItem(combo, semEscolhas(com({ id: CATUPIRY.id, acabou: AVISO })))).toMatchObject({ situacao: "remontar", parte: true, porque: expect.stringMatching(/^Catupiry acabou\./) });
   });
 });
 

@@ -3,9 +3,9 @@ import { fraseDaMudanca } from "@/features/comandas/regras/pedidoConferido";
 import "./AvisoDoCardapio.css";
 
 /**
- * AvisoDoCardapio, o que mudou no cardápio enquanto o pedido estava guardado no celular
- * (rodada 315): cada item pelo nome, com o preço de antes e o de agora, ou por que ele não
- * pode ir. Com algo que não pode ir, o botão tira do pedido ali mesmo.
+ * AvisoDoCardapio, o que mudou no cardápio com o pedido no celular, guardado (rodada 315)
+ * ou aberto (rodada 316): cada item pelo nome, com o preço de antes e o de agora, ou por que
+ * ele não pode ir. Com algo que não pode ir, o botão tira do pedido ali mesmo.
  *
  * Fica onde a decisão de mandar acontece, no lançamento e em cada pedido em espera, até o
  * motivo acabar. No carrinho o mesmo aviso vem na linha de cada item (`CarrinhoSheet`).

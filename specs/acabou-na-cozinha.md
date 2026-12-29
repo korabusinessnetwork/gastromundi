@@ -376,3 +376,9 @@ o critério pede), e com ele os 113 passam. Sem banco: nada de SQL mudou.
   vista de quem rolou. É anterior a esta rodada; dá para usar o mesmo recado preso (`RecadoDaCozinha`).
 - **`vendas` não está na lista da etapa 2 do Broadcast** (`supabase/ops/TEMPO_REAL_BROADCAST_ETAPA2.sql`): entrou
   na publicação pela 20270107 e ficou de fora do script. Vale incluir quando a etapa 2 for rodar.
+
+## Nota da rodada 316 (2026-12-29)
+O dono mudou, só no celular do garçom, a regra do "Item no carrinho quando o aviso chega" (seção 6): lá o item fica marcado com o motivo, e
+o pedido só segue depois de tocar em Tirar do pedido (`specs/acabou-trava-o-pedido-aberto-no-celular.md`). No caixa do computador continua
+como está aqui: o item segue no carrinho e pode ser lançado, porque o cliente pode já estar com o último na mão. Do próximo passo "avisar no
+carrinho ainda não lançado", a parte do celular está feita.

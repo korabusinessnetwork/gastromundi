@@ -12,7 +12,8 @@ const ESPERAS = {
   ler: (dono) => {
     const { esperas, vencidas } = lerEsperasGuardadas(dono);
     return {
-      // Rodada 315: o que volta do aparelho é conferido com o cardápio de agora.
+      // Rodada 315: a marca de que o item voltou do aparelho. A conferência com o cardápio é
+      // de toda espera, também da feita agora (rodada 316).
       valor: esperas.map((e) => ({ ...e, items: e.items.map(comoDoAparelho) })),
       volta: { voltaram: esperas.length, vencidas, levadas: esperas.filter((e) => e.levadaAoCaixa).length },
     };

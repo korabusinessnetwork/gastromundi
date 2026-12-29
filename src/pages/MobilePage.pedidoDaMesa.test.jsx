@@ -49,10 +49,10 @@ const trava = {
   liberarTrava: (id) => { seguras.delete(id); return Promise.resolve({ error: null }); },
 };
 
-async function montar({ pedidos = [pedido()], pending = [comanda("O7", "7", "5")] } = {}) {
+async function montar({ pedidos = [pedido()], pending = [comanda("O7", "7", "5")], grupos = [GRUPO], combos = [COMBO] } = {}) {
   mock.supabase.setTableResult("pedidos_da_mesa", { data: pedidos, error: null });
-  mock.supabase.setTableResult("grupos_escolha", { data: [GRUPO], error: null });
-  mock.supabase.setTableResult("combos", { data: [COMBO], error: null });
+  mock.supabase.setTableResult("grupos_escolha", { data: grupos, error: null });
+  mock.supabase.setTableResult("combos", { data: combos, error: null });
   mock.supabase.setRpcResult("pegar_pedido_da_mesa", resposta("seu", pedidos[0]));
   setAppMock(app = { caixaAberto: true, currentUser: GARCOM, pending, products: [CHOPE, REFRI, COCA], sales: [], updatePending: atualizou, addPending: criou, ...trava });
   render(<MemoryRouter><MobilePage /></MemoryRouter>);
@@ -438,5 +438,121 @@ describe("o garçom e o pedido que veio da mesa", () => {
     await waitFor(() => expect(atualizou).toHaveBeenCalledTimes(1));
     const [posto] = atualizou.mock.calls[0][1].items.slice(1);
     expect([posto.name, posto.qty, posto.obs, posto.pedidoDaMesa]).toEqual(["Chope", 1, undefined, undefined]);
+  });
+
+  // Rodada 316 (decisão do dono, "Travar no celular"): o item do pedido da mesa que acaba com ele no
+  // carrinho trava como qualquer outro. O pedido não se perde nem vai duas vezes: a marca dele, num
+  // item gravado na comanda, é o que o tira da lista.
+  describe("um item do pedido acaba com ele no carrinho", () => {
+    const FANTA = { id: 10, name: "Fanta", price: 8, category: "Marcas", active: true };
+    const DUAS = { ...GRUPO, grupo_escolha_itens: [...GRUPO.grupo_escolha_itens, { id: "i2", produto_id: 10, preco_customizado: 0, ordem: 1, ativo: true }] };
+    const REFRI_DA_MESA = item({ produto_id: 2, nome: "Refri", qtd: 1, obs: null });
+    /** O aviso da cozinha chega pelo tempo real, com a tela aberta. */
+    const acaba = async (...ids) => {
+      setAppMock({ ...app, products: app.products.map((p) => (ids.includes(p.id) ? { ...p, acabou: { acabou_por: "Bea", acabou_em: "2026-12-23T00:16:00Z" } } : p)) });
+      await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: { ...pedido(), vez: 2 } }); });
+    };
+    const porNaComanda = async () => {
+      await clicar("Ver pedido, Mesa 5");
+      await clicar("Pôr na comanda");
+    };
+    const escolher = async (opcao) => {
+      const escolhas = within(screen.getByRole("dialog", { name: "Refri" }));
+      await clicar(opcao, escolhas);
+      await clicar("Adicionar ao pedido", escolhas);
+    };
+    const naAbaComandas = async () => {
+      await act(async () => { fireEvent.click(screen.getByRole("tab", { name: /Comandas/ })); });
+      agora += 1_000;
+    };
+    const lancar = async () => {
+      await clicar(/^Lançar pedido/, carrinho());
+      await clicar(/Adicionar à Comanda/);
+    };
+    const novosNaComanda = () => atualizou.mock.calls.flatMap(([, p]) => p.items.slice(1)).map((i) => [i.name, i.price, i.pedidoDaMesa]);
+    const faixa = () => screen.queryByRole("region", { name: "Pedido da Mesa 5" });
+
+    it("um dos itens: trava até tirar, manda avisar a mesa, e o resto vai com a marca do pedido", async () => {
+      await montar({ pedidos: [pedido({ itens: [item(), item({ produto_id: 9, nome: "Coca", qtd: 1, obs: null })] })] });
+      await porNaComanda();
+      await acaba(9);
+      expect(carrinho().getByText(/^Coca acabou\. Bea avisou às .*\. Avise a mesa\.$/)).toBeInTheDocument();
+      expect(carrinho().getByRole("button", { name: /^Lançar pedido/ })).toBeDisabled();
+      await clicar("Tirar do pedido: Coca", carrinho());
+      expect(aviso("Coca saiu do pedido. Avise a mesa.")).toBe(true);
+      expect(faixa()).toHaveTextContent("Vai para a Comanda 7.");
+      await lancar();
+      expect(novosNaComanda()).toEqual([["Chope", 13, "ped1"]]);
+      expect(rpcs("anotar_pedido_da_mesa")).toEqual([{ p_id: "ped1" }]);
+      expect(faixa()).not.toBeInTheDocument();
+    });
+
+    it("o único item: nada é gravado, a comanda é solta, e o pedido continua na aba Comandas para avisar a mesa", async () => {
+      await montar();
+      await porNaComanda();
+      await acaba(1);
+      await clicar("Tirar do pedido: Chope", carrinho());
+      expect(aviso("Chope saiu do pedido, e não sobrou nada nele. O pedido da mesa continua na aba Comandas: toque em Ver pedido para lançar de novo ou avisar a mesa.")).toBe(true);
+      expect(faixa()).not.toBeInTheDocument();
+      expect([...seguras]).toEqual([]);
+      expect(atualizou).not.toHaveBeenCalled();
+      expect(criou).not.toHaveBeenCalled();
+      expect(rpcs("anotar_pedido_da_mesa")).toEqual([]);
+      await naAbaComandas();
+      await porNaComanda();
+      expect(screen.getByRole("alert")).toHaveTextContent("Nada deste pedido está à venda agora. Toque em Não vou lançar e fale com a mesa.");
+    });
+
+    it("o sabor do único item: a escolha é refeita pelo próprio pedido, e ele vai uma vez só, com a marca", async () => {
+      await montar({ pedidos: [pedido({ itens: [REFRI_DA_MESA] })], grupos: [DUAS] });
+      setAppMock(app = { ...app, products: [...app.products, FANTA] });
+      await porNaComanda();
+      await escolher("Coca");
+      await acaba(9);
+      expect(carrinho().getByText(/^Coca acabou\. .*\. Avise a mesa\. Para trocar, tire do pedido e toque em Ver pedido na aba Comandas\.$/)).toBeInTheDocument();
+      await clicar("Tirar do pedido: Refri", carrinho());
+      await naAbaComandas();
+      await porNaComanda();
+      expect(within(screen.getByRole("dialog", { name: "Refri" })).queryByRole("button", { name: "Coca" })).toBeNull();
+      await escolher("Fanta");
+      await lancar();
+      expect(novosNaComanda()).toEqual([["Refri", 8, "ped1"]]);
+    });
+
+    it("o que já vem no combo do pedido também trava, dizendo o que acabou", async () => {
+      await montar({ pedidos: [pedido({ itens: [item({ produto_id: null, combo_id: "k1", nome: "Casal", qtd: 1, obs: null })] })] });
+      await porNaComanda();
+      await acaba(1);
+      expect(carrinho().getByText(/^Chope acabou\. .*\. Avise a mesa\.$/)).toBeInTheDocument();
+      expect(carrinho().getByRole("button", { name: /^Lançar pedido/ })).toBeDisabled();
+    });
+
+    it("o aviso que chega com a conferência do pedido no ar: nada vai, e o motivo aparece no lançamento", async () => {
+      await montar();
+      await porNaComanda();
+      await clicar(/^Lançar pedido/, carrinho());
+      let responder;
+      mock.supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+      await clicar(/Adicionar à Comanda/);
+      await acaba(1);
+      await act(async () => { responder(resposta("seu")); });
+      expect(atualizou).not.toHaveBeenCalled();
+      const folha = within(screen.getByRole("dialog", { name: "Lançar Pedido" }));
+      expect(folha.getByText(/^Chope acabou\. .*\. Avise a mesa\.$/)).toBeInTheDocument();
+      expect(folha.getByRole("button", { name: /Adicionar à Comanda/ })).toBeDisabled();
+      expect(faixa()).toBeInTheDocument();
+    });
+
+    // As escolhas e os combos do celular são lidos quando a tela abre; o pedido da mesa lê de novo.
+    it("não trava nem muda de preço por causa das escolhas velhas da tela: o combo e o acréscimo cadastrados depois valem", async () => {
+      await montar({ pedidos: [pedido({ itens: [REFRI_DA_MESA, item({ produto_id: null, combo_id: "k1", nome: "Casal", qtd: 1, obs: null })] })], combos: [] });
+      mock.supabase.setTableResult("combos", { data: [COMBO], error: null });
+      mock.supabase.setTableResult("grupos_escolha", { data: [{ ...GRUPO, id: "g-novo", grupo_escolha_itens: [{ ...GRUPO.grupo_escolha_itens[0], preco_customizado: 3 }] }], error: null });
+      await porNaComanda();
+      await escolher("Coca");
+      expect(carrinho().queryByText(/Mudou de preço|não está mais à venda|Tirar do pedido/)).toBeNull();
+      await lancar();
+      expect(novosNaComanda()).toEqual([["Casal", 70, "ped1"], ["Refri", 11, "ped1"]]);
+    });
   });
 });

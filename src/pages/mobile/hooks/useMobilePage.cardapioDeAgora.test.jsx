@@ -61,6 +61,14 @@ const itemPizza = {
   combo: { escolhas: [{ produtoId: 31, nome: "Calabresa", qtd: 1, preco: 0, grupoId: "g-1", regra: "soma" }] },
 };
 
+// O cadastro trocou o grupo do sabor por dois, com a mesma opção e preços diferentes: não dá para
+// saber de qual era a do item guardado, e ele precisa ser montado de novo. Montado agora, com as
+// mesmas escolhas, ele vale (rodada 316: o item posto agora também é conferido, então o destes
+// casos precisa ser um que a folha de escolhas aceita; antes eles usavam um que ela não monta).
+const BORDA = (id, preco) => ({ ...SABOR, id, minimo: 0, origem: "lista", itens: [{ produtoId: 31, preco, ativo: true }] });
+const SABOR_EM_DOIS = { porProduto: { 3: [BORDA("g-2", 5), BORDA("g-3", 8)] }, porCombo: {}, error: null };
+const PIZZA_DE_AGORA = [{ ...itemPizza.combo.escolhas[0], grupoId: "g-2", preco: 5 }];
+
 const guardar = (chave, conteudo) => window.localStorage.setItem(chave, JSON.stringify({ __tenant: LOJA, __conta: ANA.auth_id, salvoEm: Date.now(), ...conteudo }));
 const ler = (chave) => JSON.parse(window.localStorage.getItem(chave) ?? "null");
 const carrinhoNoAparelho = () => ler(chaveDoCarrinho(DONO))?.carrinho ?? null;
@@ -228,17 +236,16 @@ describe("o carrinho que volta com algo fora da venda", () => {
 
   it("montar de novo o mesmo item com o travado ainda no carrinho faz outra linha, e tirar o travado deixa a nova", async () => {
     guardarCarrinho([itemPizza]);
-    // O sabor passou a ser escolhido em dobro: o item guardado não cabe mais, o novo sim.
-    carregarTodosGrupos.mockResolvedValue({ porProduto: { 3: [{ ...SABOR, minimo: 2, maximo: 2 }] }, porCombo: {}, error: null });
+    carregarTodosGrupos.mockResolvedValue(SABOR_EM_DOIS);
     app();
     const { result } = await abrirCelular();
     expect(result.current.carrinhoTravado).toBe(true);
     act(() => result.current.handleAddProduct(PIZZA));
     // A mesma assinatura de escolhas do item travado.
-    act(() => result.current.confirmarEscolhas(itemPizza.combo.escolhas));
-    expect(result.current.cartItems.map((i) => i.qty)).toEqual([1, 1]);
+    act(() => result.current.confirmarEscolhas(PIZZA_DE_AGORA));
+    expect(linhas(result)).toEqual(["1x Pizza 40", "1x Pizza 45"]);
     act(() => result.current.tirarForaDaVenda());
-    expect(result.current.cartItems.map((i) => i.qty)).toEqual([1]);
+    expect(linhas(result)).toEqual(["1x Pizza 45"]);
     expect(result.current.carrinhoTravado).toBe(false);
   });
 
@@ -254,16 +261,22 @@ describe("o carrinho que volta com algo fora da venda", () => {
     expect(lancados().map((i) => i.name)).toEqual(["Pão"]);
   });
 
-  // A decisão da rodada 231 (specs/acabou-na-cozinha.md, Edge cases) continua.
-  it("o item posto agora no carrinho segue como sempre: acaba com o carrinho aberto e pode ser lançado", async () => {
+  // Rodada 316: aqui estava a decisão da rodada 231 para o item posto agora (acabava com o carrinho
+  // aberto e podia ser lançado). O dono mudou no celular; o resto está em
+  // useMobilePage.acabouComPedidoAberto.test.jsx.
+  it("o item posto agora no carrinho que voltou segue a mesma regra: acaba com o carrinho aberto e trava", async () => {
+    guardarCarrinho([itemSuco]);
     app();
     const { result, rerender } = await abrirCelular();
     act(() => result.current.handleAddProduct(PAO));
     app(cardapioCom({ id: 2, active: false }));
     rerender();
-    expect(result.current.carrinhoTravado).toBe(false);
+    expect(result.current.carrinhoTravado).toBe(true);
     await lancarNa(result, "7");
-    expect(lancados().map((i) => i.name)).toEqual(["Pão"]);
+    expect(lancados()).toEqual([]);
+    act(() => result.current.tirarForaDaVenda());
+    await act(async () => { await result.current.handleLancar(); });
+    expect(lancados().map((i) => i.name)).toEqual(["Suco"]);
   });
 });
 
@@ -614,18 +627,18 @@ describe("as esperas que voltam", () => {
 
   it("o item montado agora não se junta ao travado da mesma comanda, e tirar o travado deixa o novo, noutra versão da espera", async () => {
     guardarEsperas(["7", [itemPizza]]);
-    // O item guardado não cabe mais nas escolhas de agora; o que a pessoa montou tem a mesma assinatura.
-    carregarTodosGrupos.mockResolvedValue({ porProduto: { 3: [{ ...SABOR, minimo: 2, maximo: 2 }] }, porCombo: {}, error: null });
+    // O item guardado precisa ser montado de novo; o que a pessoa montou tem a mesma assinatura.
+    carregarTodosGrupos.mockResolvedValue(SABOR_EM_DOIS);
     app();
     const { result } = await abrirCelular();
     act(() => result.current.handleAddProduct(PIZZA));
-    act(() => result.current.confirmarEscolhas(itemPizza.combo.escolhas));
+    act(() => result.current.confirmarEscolhas(PIZZA_DE_AGORA));
     act(() => result.current.setLancComanda("7"));
     act(() => result.current.porEmEspera());
     expect(result.current.esperas[0].items.map((i) => i.qty)).toEqual([1, 1]);
     const [antes] = esperasNoAparelho();
     act(() => result.current.tirarForaDaEspera("7"));
-    expect(result.current.esperas[0].items.map((i) => i.qty)).toEqual([1]);
+    expect(result.current.esperas[0].items.map((i) => i.price)).toEqual([45]);
     expect(result.current.esperas[0].mudancas).toEqual([]);
     expect(esperasNoAparelho()[0].guardadaEm).toBeGreaterThan(antes.guardadaEm);
   });

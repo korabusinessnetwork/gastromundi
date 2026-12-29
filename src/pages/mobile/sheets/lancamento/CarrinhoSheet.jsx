@@ -14,8 +14,8 @@
  * estar numa comanda, em cima do "Limpar carrinho", enquanto tiver nele algum item
  * que pode já ter ido (rodada 315).
  *
- * `mudancas` (rodada 315): o que mudou no cardápio nos itens que voltaram do
- * aparelho, cada uma na linha do seu item (`indice`). O item que não pode ir perde
+ * `mudancas` (rodadas 315 e 316): o que mudou no cardápio desde que o item foi posto
+ * no pedido, cada uma na linha do seu item (`indice`). O item que não pode ir perde
  * o mais e o menos e ganha "Tirar do pedido", que chama `onTirar(item._key)`; quem
  * trava o "Lançar pedido" é o shell, por `podeConfirmar`.
  */
