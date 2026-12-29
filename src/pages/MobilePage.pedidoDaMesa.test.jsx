@@ -519,8 +519,9 @@ describe("o garçom e o pedido que veio da mesa", () => {
       expect(novosNaComanda()).toEqual([["Refri", 8, "ped1"]]);
     });
 
-    // Ajuste 1 da revisão: a grade e a folha de escolhas do celular não têm onde escrever a observação.
-    describe("a observação que o cliente escreveu", () => {
+    // Ajustes da revisão: a grade não põe a marca do pedido, e a folha de escolhas do celular não tem onde
+    // escrever a observação. A escolha é sempre refeita pelo próprio pedido.
+    describe("a escolha que acabou, com outro item do pedido ficando", () => {
       const LIMPE = "Avise a mesa. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas.";
       const refri = (obs) => item({ produto_id: 2, nome: "Refri", qtd: 1, obs });
       // A folha de escolhas diz a observação no título.
@@ -538,13 +539,14 @@ describe("o garçom e o pedido que veio da mesa", () => {
         for (const qual of folhas) await escolher("Fanta", qual);
         await lancar();
       };
+      const travouComoTexto = (texto) => expect(carrinho().getByText((t) => /^Coca acabou\. /.test(t) && t.endsWith(texto))).toBeInTheDocument();
       const comObservacao = () => atualizou.mock.calls.flatMap(([, p]) => p.items.slice(1)).map((i) => [i.name, i.combo?.escolhas[0].nome, i.qty, i.obs, i.pedidoDaMesa]);
 
-      it("com outro item do pedido ficando, a tela não manda montar pela grade: refeito pelo pedido, ele vai com a observação e a marca", async () => {
+      it("com observação do cliente, refeito pelo pedido ele vai com ela e com a marca", async () => {
         await comFanta(item({ qtd: 1, obs: null }), refri("sem gelo, alergia a limão"));
         await escolher("Coca", COM_ALERGIA);
         await acaba(9);
-        expect(carrinho().getByText((t) => /^Coca acabou\. /.test(t) && t.endsWith(LIMPE))).toBeInTheDocument();
+        travouComoTexto(LIMPE);
         // Tirado, a frase sai com a linha dele: o aviso a repete, sem o carrinho por cima.
         await clicar("Tirar do pedido: Refri", carrinho());
         expect(aviso(`Refri (Coca) saiu do pedido. ${LIMPE}`)).toBe(true);
@@ -560,25 +562,66 @@ describe("o garçom e o pedido que veio da mesa", () => {
         await escolher("Coca");
         await escolher("Fanta", COM_LIMAO);
         await acaba(9);
-        expect(carrinho().getByText((t) => /^Coca acabou\. /.test(t) && t.endsWith(LIMPE))).toBeInTheDocument();
+        travouComoTexto(LIMPE);
         await trocarPeloPedido("Refri", COM_LIMAO);
         expect(comObservacao()).toEqual([["Refri", "Fanta", 1, undefined, "ped1"], ["Refri", "Fanta", 1, ["com limão"], "ped1"]]);
       });
 
-      it("sem observação, montar pela grade continua valendo, e o resto do pedido leva a marca", async () => {
-        await comFanta(item({ qtd: 1, obs: "bem gelado" }), refri(null));
+      // Segurança B-1 e A-1: a tela mandava montar de novo pela grade. Aquele item ia sem a marca; se o outro
+      // também saía, o pedido voltava inteiro para a lista, e ele ia duas vezes para a cozinha.
+      it.each([
+        ["o outro também acaba", async () => { await acaba(9, 1); await clicar("Tirar do pedido: Chope", carrinho()); }],
+        ["o cliente desiste do outro, e o garçom o tira pela lixeira", () => clicar("Remover Chope", carrinho())],
+      ])("sem observação também: refeito, e %s, ele chega à comanda uma vez só, com a marca", async (_como, sair) => {
+        await comFanta(item({ qtd: 1, obs: null }), refri(null));
         await escolher("Coca");
         await acaba(9);
-        expect(carrinho().getByText(/^Coca acabou\. .*\. Avise a mesa, e monte de novo com outra escolha\.$/)).toBeInTheDocument();
-        await clicar("Tirar do pedido: Refri", carrinho());
-        expect(aviso("Refri (Coca) saiu do pedido. Avise a mesa.")).toBe(true);
-        await clicar("Fechar", carrinho());
-        await clicar(/^Refri/);
+        travouComoTexto(LIMPE);
+        await clicar("Limpar carrinho", carrinho());
+        await naAbaComandas();
+        await porNaComanda();
         await escolher("Fanta");
-        await clicar("Abrir carrinho do pedido");
+        await sair();
         await lancar();
-        expect(comObservacao()).toEqual([["Chope", undefined, 1, ["bem gelado"], "ped1"], ["Refri", "Fanta", 1, undefined, undefined]]);
+        expect(comObservacao()).toEqual([["Refri", "Fanta", 1, undefined, "ped1"]]);
+        // É pela marca que o banco o tira da lista, para ninguém o pôr na comanda outra vez.
+        expect(rpcs("anotar_pedido_da_mesa")).toEqual([{ p_id: "ped1" }]);
+        expect(faixa()).not.toBeInTheDocument();
       });
+
+      it("com um item do garçom junto, diz para pôr de novo o que é dele, no item e no aviso", async () => {
+        const REPONHA = "Avise a mesa. Para trocar, limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você acrescentou.";
+        await comFanta(item({ qtd: 1, obs: null }), refri(null));
+        await escolher("Coca");
+        await clicar("Fechar", carrinho());
+        await clicar(/^Fanta/);
+        await clicar("Abrir carrinho do pedido");
+        await acaba(9);
+        travouComoTexto(REPONHA);
+        await clicar("Tirar do pedido: Refri", carrinho());
+        expect(aviso(`Refri (Coca) saiu do pedido. ${REPONHA}`)).toBe(true);
+      });
+    });
+
+    // Ajuste da revisão: quem lançava o resto pela faixa perdia o que saiu, com a observação.
+    it("a escolha do único item pronto, com outro por escolher: o aviso diz por onde trocar antes de lançar, e nada se perde", async () => {
+      const COM_ALERGIA = "Refri, “alergia a limão”";
+      await montar({ pedidos: [pedido({ itens: [{ ...REFRI_DA_MESA, obs: "alergia a limão" }, REFRI_DA_MESA] })], grupos: [DUAS] });
+      setAppMock(app = { ...app, products: [...app.products, FANTA] });
+      await porNaComanda();
+      await escolher("Coca", COM_ALERGIA);
+      await clicar("Fechar", within(screen.getByRole("dialog", { name: "Refri" })));
+      await clicar("Abrir carrinho do pedido");
+      await acaba(9);
+      await clicar("Tirar do pedido: Refri", carrinho());
+      expect(aviso("Refri (Coca) saiu do pedido. Avise a mesa. Para trocar, toque em Ver pedido na aba Comandas antes de lançar.")).toBe(true);
+      expect(faixa()).toHaveTextContent("Falta escolher:1× Refri");
+      await naAbaComandas();
+      await porNaComanda();
+      await escolher("Fanta", COM_ALERGIA);
+      await escolher("Fanta");
+      await lancar();
+      expect(atualizou.mock.calls[0][1].items.slice(1).map((i) => [i.name, i.obs, i.pedidoDaMesa])).toEqual([["Refri", ["alergia a limão"], "ped1"], ["Refri", undefined, "ped1"]]);
     });
 
     // Ajuste 1 da revisão: o que falta escolher ainda vai para a comanda, e o aviso dizia o contrário.
@@ -646,7 +689,7 @@ describe("o garçom e o pedido que veio da mesa", () => {
       await act(async () => { responder(resposta("seu")); });
       expect(atualizou).not.toHaveBeenCalled();
       const folha = within(screen.getByRole("dialog", { name: "Lançar Pedido" }));
-      expect(folha.getByText(/^Chope acabou\. .*\. Avise a mesa\.$/)).toBeInTheDocument();
+      expect(folha.getByText(/^2× Chope: Chope acabou\. .*\. Avise a mesa\.$/)).toBeInTheDocument();
       expect(folha.getByRole("button", { name: /Adicionar à Comanda/ })).toBeDisabled();
       expect(faixa()).toBeInTheDocument();
     });

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   avisoDoCardapioMudado, comoDoAparelho, conferirPedido, dependeDasEscolhas, fraseDaMudanca, fraseNaLinha,
-  itemTravado, resumoDasMudancas, semMarcasDaTela, textoDoQueSaiuDoPedido,
+  itemTravado, pedidoDaMesaDepoisDeTirar, resumoDasMudancas, semMarcasDaTela, textoDoQueSaiuDoPedido,
 } from "./pedidoConferido";
 
 /** Rodadas 315 (TD102) e 316: o pedido do celular, item a item, e o que a tela diz. */
@@ -93,12 +93,12 @@ describe("conferirPedido, o pedido da mesa", () => {
     expect(conferirPedido([pizzaDaMesa, combo], comAviso(1)).mudancas).toEqual([expect.objectContaining({ indice: 1, situacao: "fora", trava: true, porque: expect.stringMatching(/^Suco acabou/) })]);
   });
 
-  it("a frase manda avisar a mesa; com outro item do pedido ficando, dá para montar a escolha de novo pelo cardápio", () => {
+  it("a frase manda avisar a mesa; com outro item do pedido ficando, a escolha é refeita limpando o carrinho e tocando em Ver pedido", () => {
     const [m] = conferirPedido([paoDaMesa, sucoDaMesa], CATALOGO).mudancas;
     expect(fraseNaLinha(m)).toBe("Pão não está mais à venda. Avise a mesa.");
     expect(fraseDaMudanca(m)).toBe("Pão não está mais à venda. Avise a mesa.");
     const [p] = conferirPedido([pizzaDaMesa, sucoDaMesa], comAviso(21)).mudancas;
-    expect(fraseNaLinha(p)).toMatch(/^Calabresa acabou\. Bea avisou às .*\. Avise a mesa, e monte de novo com outra escolha\.$/);
+    expect(fraseNaLinha(p)).toMatch(/^Calabresa acabou\. Bea avisou às .*\. Avise a mesa\. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas\.$/);
   });
 
   // Montado pela grade, o item novo não leva a marca do pedido: com só ele na comanda, o pedido
@@ -117,28 +117,32 @@ describe("conferirPedido, o pedido da mesa", () => {
     expect(frase({ ...paoDaMesa, pedidoDaMesa: undefined })).toMatch(/Para trocar, tire do pedido e toque em Ver pedido/);
   });
 
-  // Ajuste 1 da revisão: a grade não leva o que o cliente escreveu ("alergia a limão"), e o celular
-  // não tem onde escrever.
-  it("o item com observação do cliente é refeito pelo próprio pedido, mesmo com outro ficando", () => {
-    const comObs = { ...pizzaDaMesa, obs: ["alergia a limão"] };
-    const [m] = conferirPedido([comObs, sucoDaMesa], comAviso(21)).mudancas;
-    expect(fraseNaLinha(m)).toMatch(/\. Avise a mesa\. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas\.$/);
-  });
-
-  it("e também quando o item montado pela grade somaria na linha do mesmo produto que tem observação", () => {
+  // Ajuste da revisão (segurança B-1 e A-1): montado pela grade, o item não leva a marca do pedido. Se
+  // o outro também sai, o pedido volta inteiro para a lista e ele vai duas vezes para a cozinha. A
+  // grade também não leva o que o cliente escreveu ("alergia a limão").
+  it("nenhum item do pedido da mesa é refeito pela grade, qualquer que seja o outro que fica", () => {
     const portuguesa = { escolhas: [{ produtoId: 22, nome: "Portuguesa", qtd: 1, preco: 0, grupoId: "novo", regra: "soma" }] };
-    const outraPizza = { ...pizzaDaMesa, combo: portuguesa, obs: ["bem assada"] };
+    const outraPizza = { ...pizzaDaMesa, combo: portuguesa };
     const PORTUGUESA = { id: 22, name: "Portuguesa", price: 0, category: "Sabor", active: true };
     const catalogo = { ...comAviso(21), products: [...comAviso(21).products, PORTUGUESA] };
-    const frase = (outra, cat = catalogo) => fraseNaLinha(conferirPedido([pizzaDaMesa, outra, sucoDaMesa], cat).mudancas[0]);
-    const PELO_PEDIDO = /Para trocar, limpe o carrinho e toque em Ver pedido/;
-    const PELA_GRADE = /Avise a mesa, e monte de novo com outra escolha\.$/;
-    expect(frase(outraPizza)).toMatch(PELO_PEDIDO);
-    // Sem observação nela, a soma é certa; a observação de outro produto não se mistura; e na linha
-    // travada nada soma.
-    expect(frase({ ...outraPizza, obs: undefined })).toMatch(PELA_GRADE);
-    expect(frase({ ...sucoDaMesa, obs: ["sem gelo"] })).toMatch(PELA_GRADE);
-    expect(frase(outraPizza, comAviso(21))).toMatch(PELA_GRADE);
+    const comObs = { obs: ["alergia a limão"] };
+    for (const [travada, outro] of [
+      [pizzaDaMesa, sucoDaMesa], [{ ...pizzaDaMesa, ...comObs }, sucoDaMesa], [pizzaDaMesa, { ...sucoDaMesa, ...comObs }],
+      [pizzaDaMesa, outraPizza], [pizzaDaMesa, { ...outraPizza, ...comObs }],
+    ]) {
+      const [m, ...outras] = conferirPedido([travada, outro], catalogo).mudancas;
+      expect(outras).toEqual([]);
+      expect(fraseNaLinha(m)).toMatch(/\. Avise a mesa\. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas\.$/);
+      expect(fraseDaMudanca(m)).not.toMatch(/monte de novo/i);
+    }
+  });
+
+  // O passo completo: limpar tira também o que a pessoa pôs.
+  it("com outro item do pedido e um da pessoa ficando, diz para pôr de novo o dela; o da pessoa que também trava não conta", () => {
+    const doGarcom = { id: 1, name: "Suco", price: 12, qty: 1 };
+    const frase = (...itens) => fraseNaLinha(conferirPedido([pizzaDaMesa, sucoDaMesa, ...itens], comAviso(21)).mudancas[0]);
+    expect(frase(doGarcom)).toMatch(/\. Avise a mesa\. Para trocar, limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você acrescentou\.$/);
+    expect(frase({ ...paoDaMesa, pedidoDaMesa: undefined })).toMatch(/Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas\.$/);
   });
 
   // Ajuste 1 da revisão: o item da mesa só depende dos produtos, e eles já vieram.
@@ -177,6 +181,23 @@ describe("o que a tela diz", () => {
       "Pão não está mais à venda.",
       "Calabresa não está mais à venda. Monte de novo com outra escolha.",
     ]);
+  });
+
+  // Ajuste da revisão (segurança A-2): a quantidade some com o item, e a tela pede para montar de novo.
+  it("a quantidade do que trava vai com o nome quando passa de 1; com 1, o texto é o de sempre", () => {
+    const de = (qty) => conferirPedido([{ ...pao, qty }, { ...pizza, qty }], CATALOGO).mudancas;
+    const ANTES = ["Pão não está mais à venda.", "Pizza (Calabresa): Calabresa não está mais à venda. Monte de novo com outra escolha."];
+    expect(de(1).map(fraseDaMudanca)).toEqual(ANTES);
+    // A espera de uma versão antiga pode vir sem a quantidade.
+    expect(de(undefined).map(fraseDaMudanca)).toEqual(ANTES);
+    expect(de(3).map(fraseDaMudanca)).toEqual(["3× Pão: Pão não está mais à venda.", `3× ${ANTES[1]}`]);
+    expect(textoDoQueSaiuDoPedido(de(1))).toBe("Pão e Pizza (Calabresa) saíram do pedido.");
+    expect(textoDoQueSaiuDoPedido(de(3))).toBe("3× Pão e 3× Pizza (Calabresa) saíram do pedido.");
+    expect(textoDoQueSaiuDoPedido([de(3)[1]], { comanda: "7" })).toBe("3× Pizza (Calabresa) saiu do pedido da Comanda 7.");
+  });
+
+  it("no carrinho, a linha do item já mostra a quantidade, e a frase não a repete", () => {
+    expect(conferirPedido([{ ...pao, qty: 3 }], CATALOGO).mudancas.map(fraseNaLinha)).toEqual(["Pão não está mais à venda."]);
   });
 
   it("as escolhas que mudaram no cardápio pedem para montar de novo", () => {
@@ -220,12 +241,34 @@ describe("o que a tela diz", () => {
     );
   });
 
-  it("ao tirar a escolha que só o próprio pedido refaz, o aviso repete o caminho, porque a linha do item já saiu", () => {
-    const LIMPE = "Avise a mesa. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas.";
-    const pizzaComObs = { ...mudancas[2], mesa: "limpar" };
-    expect(textoDoQueSaiuDoPedido([pizzaComObs], { pedidoDaMesa: "ficou" })).toBe(`Pizza (Calabresa) saiu do pedido. ${LIMPE}`);
-    // O produto que saiu da venda não tem o que trocar.
-    expect(textoDoQueSaiuDoPedido([{ ...mudancas[1], mesa: "limpar" }], { pedidoDaMesa: "ficou" })).toBe("Pão saiu do pedido. Avise a mesa.");
+  it("ao tirar a escolha que acabou, o aviso repete por onde trocar, porque a linha do item já saiu", () => {
+    const [, , pizzaFora] = mudancas;
+    const frase = (pedidoDaMesa) => textoDoQueSaiuDoPedido([pizzaFora], { pedidoDaMesa });
+    expect(frase("limpar")).toBe("Pizza (Calabresa) saiu do pedido. Avise a mesa. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas.");
+    expect(frase("limparERepor")).toBe(
+      "Pizza (Calabresa) saiu do pedido. Avise a mesa. Para trocar, limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você acrescentou.",
+    );
+    // Ajuste da revisão: com o carrinho vazio e outro por escolher, não há o que limpar.
+    expect(frase("antesDeLancar")).toBe("Pizza (Calabresa) saiu do pedido. Avise a mesa. Para trocar, toque em Ver pedido na aba Comandas antes de lançar.");
+  });
+
+  it("o que dizer do pedido da mesa depois de tirar vem do que saiu, do que ficou e do que falta escolher", () => {
+    const daMesa = { pedidoDaMesa: "ped1" };
+    const daPessoa = {};
+    const escolha = { situacao: "remontar", mesa: "pedido" };
+    const produto = { situacao: "fora", mesa: "pedido" };
+    const de = (tirado, ficam, falta) => pedidoDaMesaDepoisDeTirar([tirado], ficam, falta);
+    // Nada dele saiu.
+    expect(de({ situacao: "remontar" }, [daMesa])).toBeUndefined();
+    // Ele saiu da mão.
+    expect([de(escolha, []), de(escolha, [daPessoa]), de(produto, []), de(produto, [daPessoa])]).toEqual(["voltou", "depois", "voltou", "depois"]);
+    // Ele segue na mão, e o produto que saiu da venda não tem o que trocar.
+    expect([de(produto, [daMesa]), de(produto, [], true), de(produto, [daPessoa], true)]).toEqual(["ficou", "ficou", "ficou"]);
+    // A escolha se troca pelo próprio pedido, enquanto ele não é lançado.
+    expect([de(escolha, [daMesa]), de(escolha, [daMesa, daPessoa]), de(escolha, [], true), de(escolha, [daPessoa], true)])
+      .toEqual(["limpar", "limparERepor", "antesDeLancar", "limparERepor"]);
+    // A escolha que saiu era do item da pessoa: a do pedido não tem o que trocar.
+    expect(pedidoDaMesaDepoisDeTirar([produto, { situacao: "remontar" }], [daMesa])).toBe("ficou");
   });
 
   it("diz a comanda que o lançamento parado deixou aberta sem itens, e o que fazer com ela", () => {

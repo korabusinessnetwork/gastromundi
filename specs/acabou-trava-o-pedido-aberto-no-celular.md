@@ -50,8 +50,8 @@ no celular em 2026-12-29. O que muda:
 - **Decisão: o que a pessoa faz com o pedido da mesa.** É a marca do pedido, num item gravado na comanda, que o tira da lista das mesas
   (rodada 320). Disso sai cada caminho:
   - *sobra outro item do pedido no carrinho*: tirar o que acabou, avisar a mesa e lançar o resto, que leva a marca. A escolha que
-    acabou é refeita pela grade; a do combo, que a grade do celular não tem, limpando o carrinho e tocando em "Ver pedido" de novo. O item
-    com observação do cliente também só é refeito limpando o carrinho (ajuste 1, seção 11);
+    acabou é refeita antes de lançar, limpando o carrinho e tocando em "Ver pedido" de novo. Até o ajuste da revisão (seção 12) o item
+    comum era refeito pela grade, sem a marca, e podia ir duas vezes para a cozinha;
   - *era o único*: tirar não grava nada, a comanda escrita no lançamento é solta, e o pedido continua na aba Comandas. O aviso diz isso e
     aponta o "Ver pedido", que refaz a escolha (a que acabou já não aparece) ou leva ao "Não vou lançar", que avisa a mesa. A frase do
     item não manda montar pela grade: o item novo iria sem a marca, e o pedido continuaria na lista para alguém lançar outra vez. Com um item
@@ -78,6 +78,7 @@ no celular em 2026-12-29. O que muda:
   ficou aberta sem itens)
 - ajuste 1: `src/pages/mobile/hooks/useCatalogoDeAgora.js` (o cardápio com as escolhas a caminho) e `src/pages/MobilePage.jsx` (diz ao Tirar do
   pedido que ainda falta escolher)
+- ajuste da revisão (seção 12): `pedidoConferido.js`, `useMobilePage.js`, o manual do celular e os testes deles
 - `src/pages/mobile/hooks/useMobilePage.acabouComPedidoAberto.test.jsx` e `src/pages/MobilePage.acabouComPedidoAberto.test.jsx` (novos)
 - `src/pages/mobile/hooks/useMobilePage.cardapioDeAgora.test.jsx` e `src/pages/MobilePage.pedidoDaMesa.test.jsx`
 - `src/features/manuais/conteudo/celular.js` e `celular.esperas.test.js`
@@ -155,12 +156,14 @@ pedido acaba com ele no carrinho" de `MobilePage.pedidoDaMesa.test.jsx`; "pedido
 - **A categoria dos sabores foi renomeada no cadastro com a tela aberta**: a grade já não monta o produto até o celular reabrir, e o item do
   carrinho pede para montar de novo. Recarregar resolve os dois.
 - **Pedido da mesa com escolha ainda por fazer, e o único item pronto acabou**: tirado ele, a faixa continua com o que falta escolher, e o
-  aviso não diz que não sobrou nada (ajuste 1).
-- **O garçom somou unidades ao item da mesa que acabou**: a linha é uma só, e sai inteira.
-- **O item da mesa tem observação, e há um item do garçom no carrinho** (ajuste 1): "limpe o carrinho" tira também o do garçom. Lançar o resto não
-  serve, porque a marca iria junto e o pedido sairia da lista. Ele vê os itens antes de limpar, e põe o dele de novo.
-- **O aviso da cozinha chega entre abrir a comanda nova e gravar os itens** (ajuste 1): a comanda já está aberta no salão, e nenhum item foi.
-  Se sobra algo no pedido, ele vai para ela. Se não sobra, o aviso de Tirar do pedido diz qual ficou aberta e o que fazer com ela.
+  aviso não diz que não sobrou nada (ajuste 1). Se o que acabou foi a escolha dele, o aviso diz por onde trocar antes de lançar o resto
+  (ajuste da revisão).
+- **O garçom somou unidades ao item da mesa que acabou**: a linha é uma só, e sai inteira. O aviso diz quantas saíram (ajuste da revisão).
+- **A escolha de um item da mesa acaba, com outro da mesa e um do garçom no carrinho**: "limpe o carrinho" tira também o do garçom. Lançar o resto não
+  serve, porque a marca iria junto e o pedido sairia da lista. A frase diz para pôr de novo o que ele acrescentou (ajuste da revisão).
+- **A comanda nova é aberta, e os itens não são gravados**, porque o aviso da cozinha chegou nesse instante (ajuste 1) ou porque a gravação deles falhou
+  (ajuste da revisão): a comanda já está aberta no salão, e nenhum item foi. Se sobra algo no pedido, ele vai para ela. Se não sobra, o aviso
+  de Tirar do pedido diz qual ficou aberta e o que fazer com ela.
 
 ## 7. Ordem segura de publicação
 Sem migration e sem mudança no banco: é só a tela, e pode ir para a `main` quando a rodada fechar. Nada muda no que o aparelho guarda, então
@@ -175,18 +178,24 @@ com a versão antiga continua lançando o que acabou com o pedido aberto.
   relidas quando o pedido entra (`src/features/qrNaMesa/`, só leitura aqui).
 - **As escolhas da tela são lidas quando ela abre**: a grade e a conferência usam as mesmas, então concordam, mas as duas só veem a mudança no
   cadastro das escolhas quando o celular reabre. É anterior à rodada.
-- **A comanda que ficou aberta sem itens** (ajuste 1): a tela diz quando o pedido esvazia pelo Tirar do pedido, no carrinho e na espera, que é o
-  botão que aparece na hora. Esvaziando por outro caminho (Limpar carrinho, a lixeira de um item, a da lista de esperas) ou lançando noutra
-  comanda, ela fica no salão sem aviso, e recarregar a página também esquece. A janela é a ida e volta de uma gravação. Fechar de vez é gravar
-  a comanda já com os itens, de uma vez só, e isso muda o caminho de todo lançamento novo do celular.
+- **A comanda que ficou aberta sem itens** (ajuste 1, e o da revisão para a gravação que falha): a tela diz quando o pedido esvazia pelo Tirar do
+  pedido, no carrinho e na espera, que é o botão que aparece na hora. Esvaziando por outro caminho (Limpar carrinho, a lixeira de um item, a da lista
+  de esperas) ou lançando noutra comanda, ela fica no salão sem aviso, e recarregar a página também esquece. A janela é a ida e volta de uma gravação.
+  Fechar de vez é gravar a comanda já com os itens, de uma vez só, e isso muda o caminho de todo lançamento novo do celular.
 - **O toque na grade soma na linha do pedido da mesa que tem observação** (rodada 320): o Chope que o garçom acrescenta vai para a cozinha com o
-  "sem gelo" do cliente. É anterior à rodada. O ajuste 1 só garante que a tela não mande fazer isso.
-- **Escolha que acabou, outra ainda por escolher e um item da pessoa no carrinho, os três juntos** (ajuste 1): a linha oferece lançar ou limpar
+  "sem gelo" do cliente. É anterior à rodada, e é **decisão escrita da rodada 320** (`specs/pedido-da-mesa.md`, item 2 do ajuste da revisão, critério 31 e
+  resíduo 2), que considerou e descartou pôr o item da grade em outra linha. Por que não mudou aqui está na seção 12, ponto 6.
+- **O garçom monta pela grade, por conta própria, a escolha que acabou no pedido da mesa** (ajuste da revisão): a tela não manda mais fazer isso, e diz
+  por onde é, mas a grade continua aberta para vender o mesmo produto a quem pediu mais um, e não há como distinguir os dois toques. O item dele vai sem
+  a marca, como todo item da pessoa.
+- **Escolha que acabou, outra ainda por escolher e um item da pessoa no carrinho, os três juntos** (ajuste 1): a linha do item oferece lançar ou limpar
   antes do Ver pedido, e ali só limpar serve, porque o lançamento leva o que falta escolher com a marca. A conferência não sabe do que está por
-  escolher, que mora na faixa (`src/features/qrNaMesa/`, só leitura aqui).
+  escolher, que mora na faixa (`src/features/qrNaMesa/`, só leitura aqui). Desde o ajuste da revisão, o aviso de Tirar do pedido, que sabe, diz o
+  caminho certo: limpar, tocar em Ver pedido e pôr de novo o que é da pessoa.
 - **Os outros avisos passageiros da tela** ainda podem ser apagados pelo relógio de um anterior; só o de Tirar do pedido foi corrigido.
 - **Para a integração**: notas de atualização; em `docs/03_REGRAS_DE_NEGOCIO/COZINHA.md`, seção Acabou, dizer que no celular do garçom o item que
-  acaba com o pedido aberto trava até tirar, e no caixa não; em `PDV.md`, no pedido da mesa, o que fazer quando um item acaba.
+  acaba com o pedido aberto trava até tirar, e no caixa não; em `PDV.md`, no pedido da mesa, o que fazer quando um item acaba, e que a escolha é
+  trocada sempre pelo próprio pedido, nunca pela grade.
 
 ## 9. Por que a tela é intuitiva
 - **O problema aparece onde a pessoa está, com a saída no mesmo lugar.** O item ganha o motivo embaixo do nome, com quem avisou e a hora, e o
@@ -225,21 +234,22 @@ Os cinco pontos do revisor foram conferidos no código e procedem. Todos foram c
 ### O que mudou
 - **A observação do cliente não se perde (importante).** A grade e a folha de escolhas do celular não têm onde escrever, e a tela mandava montar de
   novo por elas um item com "sem gelo, alergia a limão". **Decisão: esse item é refeito pelo próprio pedido** ("Avise a mesa. Para trocar, limpe o
-  carrinho e toque em Ver pedido na aba Comandas."), que traz a observação e a marca. Vale também quando o travado não tem observação, mas fica no
-  carrinho outra linha do mesmo produto que tem: o item da grade somaria nela, e iria com a observação do outro. Levar a observação para o item
+  carrinho e toque em Ver pedido na aba Comandas."), que traz a observação e a marca. O ajuste da revisão (seção 12) estendeu isso a todo item do pedido da
+  mesa, com ou sem observação. Levar a observação para o item
   montado pela grade foi descartado: a tela teria de adivinhar qual item substitui qual, e com observação de alergia adivinhar errado é pior que
   um passo a mais.
 - **O aviso de depois de tirar repete esse caminho**, porque a frase da linha some com o item. Ele fica 10 segundos, e o carrinho fecha para não ficar
   por cima dele.
 - **O aviso não diz mais que o pedido da mesa voltou enquanto falta escolher outro item dele.** A tela passa ao Tirar do pedido se ainda há item por
   escolher (`faltaEscolher`): aí o aviso é "Chope saiu do pedido. Avise a mesa.", e a comanda continua sendo a do pedido, segura por este celular
-  até ele sair da mão, como na rodada 320.
+  até ele sair da mão, como na rodada 320. Quando o que saiu foi uma escolha, ele diz também por onde trocar (seção 12).
 - **Com um item da pessoa no carrinho, o passo é completo.** O Ver pedido é recusado enquanto houver algo no carrinho. A linha do item diz "tire do
   pedido, lance ou limpe o carrinho, e depois toque em Ver pedido na aba Comandas", e o aviso, "Lance ou limpe o carrinho primeiro, e depois toque
   em Ver pedido".
 - **A comanda que ficou aberta sem itens é dita.** Quando o aviso da cozinha chega entre abrir a comanda e gravar os itens, e tirar o que acabou
-  esvazia o pedido, o aviso acrescenta "A Comanda 12 ficou aberta, sem itens: use no próximo pedido, ou peça ao caixa para cancelar.". A tela lembra
-  só das que o próprio lançamento abriu, e confere na lista de comandas se ela ainda está aberta e vazia antes de falar. Vale na espera também.
+  esvazia o pedido, o aviso acrescenta (desde a seção 12, também quando a gravação dos itens falha) "A Comanda 12 ficou aberta, sem itens: use no
+  próximo pedido, ou peça ao caixa para cancelar.". A tela lembra só das que o próprio lançamento abriu, e confere na lista de comandas se ela ainda
+  está aberta e vazia antes de falar. Vale na espera também.
 - **O pedido da mesa não espera as escolhas da tela.** Ele é conferido só pelos produtos, que já chegaram, então com as escolhas a caminho ele já
   trava pelo aviso da cozinha, já mostra o preço de agora e pode ser lançado. O carrinho com outro item continua esperando. **Decisão:** o cardápio de
   agora existe também nesse meio tempo, com a marca `escolhasACaminho`, e só o item do pedido da mesa é conferido com ele. Conferir os outros pelos
@@ -247,7 +257,7 @@ Os cinco pontos do revisor foram conferidos no código e procedem. Todos foram c
 - Consequência no envio: se as escolhas voltam a carregar com o lançamento no caminho, valem as do toque com os produtos de agora. Antes valia o
   cardápio inteiro do toque, e o que acabasse nesse instante ia para a cozinha.
 - **Manual do celular**: o passo do pedido da mesa diz para lançar ou limpar o carrinho primeiro quando há outro item, e ganhou um passo sobre trocar a
-  escolha que acabou sem perder a observação.
+  escolha que acabou sem perder a observação (reescrito na seção 12).
 
 ### Testes de antes que mudaram
 - "espera a conferência quando as escolhas da tela ainda estão a caminho..." (gancho) cobrava a espera que o revisor pediu para tirar. Virou "com as
@@ -258,28 +268,32 @@ Os cinco pontos do revisor foram conferidos no código e procedem. Todos foram c
   frase própria e teste próprio.
 
 ### Critérios de aceite novos
-23. O item da mesa com observação é refeito pelo pedido, com a observação e a marca, e o aviso de tirar repete o caminho. Prova: "com outro item do
-    pedido ficando, a tela não manda montar pela grade..." (mesa); "o item com observação do cliente..." e "ao tirar a escolha que só o próprio
-    pedido refaz..." (pedido).
-24. O que é refeito não pega a observação de outra linha do mesmo produto; sem observação em jogo, montar pela grade continua valendo. Prova: "a de outro
-    item do mesmo produto..." e "sem observação, montar pela grade..." (mesa); "e também quando o item montado pela grade somaria..." (pedido).
-25. Com outro item da mesa por escolher, o aviso não diz que não sobrou nada nem manda para a aba Comandas, e o resto vai com a marca para a comanda do
-    pedido. Prova: "o único item pronto, com outro por escolher..." (mesa).
+23. O item da mesa com observação é refeito pelo pedido, com a observação e a marca, e o aviso de tirar repete o caminho. Prova: "com observação do
+    cliente, refeito pelo pedido..." (mesa); "nenhum item do pedido da mesa é refeito pela grade..." e "ao tirar a escolha que acabou, o aviso repete
+    por onde trocar..." (pedido).
+24. (mudou no ajuste da revisão, seção 12) Nenhum item do pedido da mesa é refeito pela grade, com ou sem observação, qualquer que seja o outro que fica: a
+    frase manda sempre pelo próprio pedido, e o refeito não pega a observação de outra linha do mesmo produto. Prova: "a de outro item do mesmo
+    produto..." e os 2 casos de "sem observação também: refeito..." (mesa); "nenhum item do pedido da mesa é refeito pela grade..." e "a escolha do
+    combo..." (pedido).
+25. Com outro item da mesa por escolher, e um produto que saiu da venda, o aviso não diz que não sobrou nada nem manda para a aba Comandas, porque não há o
+    que trocar, e o resto vai com a marca para a comanda do pedido. Prova: "o único item pronto, com outro por escolher..." (mesa). Quando saiu uma
+    escolha, vale o critério 32.
 26. Com um item da pessoa ficando, a linha e o aviso dizem o passo completo, e ele funciona até o fim. Prova: "com um item do garçom ficando..."
     (mesa); "ficando um item da pessoa..." e "ao tirar do pedido da mesa, com um item da pessoa ficando..." (pedido); "tirado o último item do
     pedido..." (gancho).
 27. O carrinho só com itens do pedido da mesa é conferido e lançado com as escolhas da tela a caminho; com outro item junto, espera. Prova: "com as escolhas
     da tela ainda a caminho..." e "com um item da pessoa junto..." (gancho); "com as escolhas da tela a caminho, só o item..." (pedido).
 28. A comanda que o lançamento parado abriu e ficou vazia é dita ao tirar o último item, no carrinho e na espera, e só ela: não a que ganhou itens, a
-    cancelada, a que já estava aberta, nem a que uma espera ainda vai usar. Prova: os 7 casos de "a comanda que o lançamento parado deixou aberta"
-    (gancho); "diz a comanda que o lançamento parado..." (pedido).
+    cancelada, a que já estava aberta, nem a que uma espera ainda vai usar. Prova: os casos de "a comanda que o lançamento parado deixou aberta"
+    (gancho; 7 no ajuste 1, 11 com os da seção 12); "diz a comanda que o lançamento parado..." (pedido).
 29. As escolhas que voltam a carregar com o lançamento no caminho não fazem o preço velho valer nem deixam passar o que acabou. Prova: os 2 casos de "as
     escolhas voltam a carregar com o lançamento no caminho" (gancho).
-30. O manual diz como trocar a escolha sem perder a observação, e o que fazer com outro item no carrinho. Prova: "no pedido da mesa, diz como trocar..."
-    (`celular.esperas.test.js`).
+30. O manual diz como trocar a escolha sem perder a observação, e o que fazer com outro item no carrinho. Prova: "no pedido da mesa, diz para trocar a
+    escolha que acabou sempre pelo próprio pedido..." (`celular.esperas.test.js`).
 
 ### Resultado da verificação
-30 de 30 critérios em sim.
+30 de 30 critérios em sim, como estavam escritos naquele ajuste. O 24, que aceitava montar pela grade o item sem observação, foi reprovado pela revisão de
+segurança e mudou (seção 12).
 
 - **23 testes novos**: 7 da regra do pedido, 10 do gancho, 5 do pedido da mesa e 1 do manual. Outros 3 mudaram, os listados acima.
 - **Vistos falhando antes, pelo motivo certo**, com o código da construção: 15 dos novos e 2 dos que mudaram. Os outros 8 novos já passavam e ficam como
@@ -296,3 +310,93 @@ Os cinco pontos do revisor foram conferidos no código e procedem. Todos foram c
 ### Por que continua intuitiva
 A frase diz um caminho só, o que funciona naquele carrinho, em vez de um que a tela recusaria depois ou que perderia o que o cliente escreveu. O caminho
 comum não ganhou passo nem linha, e o pedido da mesa deixou de esperar à toa com a internet ruim.
+
+## 12. Ajuste da revisão (2026-12-29)
+Seis pontos, da revisão e da revisão de segurança, conferidos no código antes de mexer. Cinco procedem e foram corrigidos. O sexto conflita com uma decisão
+escrita da rodada 320, e ficou como estava, com o porquê abaixo. A `main`, com a rodada 317, entrou na branch por merge antes de tudo, sem conflito.
+
+### O que mudou
+1. **O item da mesa não vai mais em dobro para a cozinha (segurança B-1 e A-1).** Reproduzido na tela inteira com o código de antes: Chope e Refri da
+   mesa no carrinho, a Coca acaba, a tela manda "monte de novo com outra escolha", o garçom monta o Refri de Fanta pela grade, e o Chope também sai,
+   porque acabou ou porque o cliente desistiu e ele tirou pela lixeira. O Refri vai para a comanda sem a marca, o pedido volta inteiro para a lista, e
+   o Refri vai outra vez. **Decisão: nenhum item do pedido da mesa é refeito pela grade.** A frase manda sempre pelo próprio pedido, que traz a marca
+   e a observação: "Avise a mesa. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas.". A conta que procurava observação em outra
+   linha saiu, porque não decide mais nada. Com um item do garçom junto, a frase é completa: "limpe o carrinho, toque em Ver pedido na aba Comandas e
+   ponha de novo o que você acrescentou". Os dois caminhos de quando não fica outro item do pedido (tirar, e lançar ou limpar antes) não mudaram.
+2. **O aviso diz por onde trocar antes de o resto ser lançado.** Tirada a única escolha pronta, com outra por fazer, o aviso era só "Avise a mesa.", e
+   a faixa logo abaixo pede para escolher e lançar: quem a seguia tirava o pedido da lista e perdia o item, com a "alergia a limão" escrita nele.
+   Agora é "Avise a mesa. Para trocar, toque em Ver pedido na aba Comandas antes de lançar.", por 10 segundos. Com um item do garçom no carrinho, em
+   que o Ver pedido é recusado, o caminho é o de limpar e pôr de novo. O que dizer do pedido da mesa depois de tirar virou uma função pura
+   (`pedidoDaMesaDepoisDeTirar`), que olha o que saiu, o que ficou e o que falta escolher. O produto que saiu da venda não tem o que trocar, e
+   continua só com "Avise a mesa.".
+3. **A quantidade é dita (segurança A-2).** No lançamento e na espera, a linha do que trava diz quantos eram quando passa de um: "3× Refri (Coca):
+   Coca acabou. Bea avisou às 19:40. Monte de novo com outra escolha.". O aviso de tirar também: "3× Refri (Coca) saiu do pedido.". Com um, o texto é
+   o de sempre. No carrinho a linha do item já mostrava "3×", e a frase não repete. Vale para o pedido comum, o que voltou guardado, a espera e o
+   pedido da mesa. A linha do preço que mudou não ganhou a quantidade: o item continua no pedido, e ninguém vai montá-lo de novo.
+4. **A folha de esperas não tapa mais o aviso da comanda aberta (segurança A-3).** Com mais de uma espera na lista, ela ficava aberta por cima de "A
+   Comanda 12 ficou aberta, sem itens". Agora fecha quando há esse aviso. Sem ele, continua aberta para a pessoa seguir com as outras.
+5. **A comanda aberta e vazia é dita também quando a gravação dos itens falha.** Ela é lembrada assim que abre com itens a gravar, e esquecida quando
+   eles são gravados. A que a pessoa abre vazia porque quis, pelo "Criar Comanda", não entra.
+6. **Não mudou: o toque na grade continua somando na linha do pedido da mesa.** A correção pedida era pôr o item em outra linha, "se não conflitar com
+   uma decisão da rodada 320", e conflita:
+   - o item 2 do ajuste da revisão de `specs/pedido-da-mesa.md` diz: "A soma na grade, ou no "+", continua na mesma linha, como em qualquer item com
+     observação. [...] Preferi isso a a grade criar outra linha: a linha nova não resolveria o "+" da própria linha, e mudaria a grade para todo item
+     com observação.". O critério 31 e o resíduo 2 de lá registram o mesmo;
+   - feita a mudança como experimento, a prova desse critério cai ("o que o garçom somou na grade fica no carrinho..."): quando o pedido sai do
+     carrinho, o aviso deixa de dizer "e o que você pôs a mais ficou", porque essa conta olha só as linhas com a marca. Consertar é mexer em
+     `src/features/qrNaMesa/`, só leitura aqui;
+   - a Frente de Caixa soma do mesmo jeito, e o celular ficaria com outra regra para o mesmo pedido.
+
+   Mudar isso é uma decisão para as duas telas, e fica registrada na seção 8.
+
+O **manual do celular** diz agora para trocar a escolha sempre pelo próprio pedido, antes de lançar, e por quê.
+
+### Testes de antes que mudaram
+- "sem observação, montar pela grade continua valendo..." (mesa) cobrava o caminho que põe o item em dobro. Deu lugar aos 2 casos de "sem observação
+  também: refeito...".
+- "o item com observação do cliente..." e "e também quando o item montado pela grade somaria..." (pedido) viraram "nenhum item do pedido da mesa é
+  refeito pela grade...", que passa pelos arranjos dos dois, com e sem observação, todos agora pelo próprio pedido. Saiu só o da linha travada em que
+  a grade não somaria, que não tem mais sentido.
+- "a frase manda avisar a mesa; com outro item do pedido ficando..." (pedido) cobra a frase nova. "ao tirar a escolha que só o próprio pedido
+  refaz..." virou "ao tirar a escolha que acabou, o aviso repete por onde trocar...", com os três caminhos.
+- "o aviso que chega com a conferência do pedido no ar..." (mesa) tem 2 Chopes, e a linha do lançamento passou a dizer "2× Chope: Chope acabou.".
+- O do manual sobre trocar a escolha cobra o texto novo.
+
+### Critérios de aceite novos
+31. A escolha de um item da mesa que acaba com outro item do pedido no carrinho chega à comanda uma vez só e com a marca, quando o outro também acaba
+    e quando o garçom o tira pela lixeira. Prova: os 2 casos de "sem observação também: refeito..." (mesa); "nenhum item do pedido da mesa é refeito
+    pela grade..." (pedido).
+32. Com outro item da mesa por escolher, tirar a única escolha pronta diz por onde trocar antes de lançar, por 10 segundos e sem folha por cima, e o
+    caminho traz de volta o item com a observação. Prova: "a escolha do único item pronto, com outro por escolher..." (mesa); os 2 casos de "tirada a
+    única escolha pronta..." (gancho); "o que dizer do pedido da mesa depois de tirar..." (pedido).
+33. Com um item da pessoa junto do pedido da mesa, a linha e o aviso dizem para pôr de novo o que é dela. Prova: "com um item do garçom junto..."
+    (mesa); "com outro item do pedido e um da pessoa ficando..." (pedido).
+34. O que trava diz quantos eram, na linha e no aviso de tirar, quando passa de 1, no pedido de agora, no que voltou guardado e na espera; com 1 o
+    texto é o de antes, e no carrinho a frase não repete. Prova: "a quantidade do que trava..." e "no carrinho, a linha do item já mostra..."
+    (pedido); "com mais de um, o aviso de tirar diz quantos saíram..." (gancho); "no lançamento, o item que trava diz quantos eram..." (tela).
+35. Com outra espera na lista, a folha fecha para o aviso da comanda aberta ser lido, e sem esse aviso continua aberta. Prova: "na espera, com outra
+    na lista..." (gancho).
+36. A comanda que o lançamento abriu e ficou vazia porque a gravação dos itens falhou é dita ao tirar o último item, no carrinho e na espera; a que
+    não chegou a abrir, e a que a pessoa abriu vazia, não. Prova: os 2 casos de "...também quando a gravação dos itens falha por erro" e "não fala da
+    comanda que não abriu..." (gancho).
+37. O manual manda trocar a escolha pelo próprio pedido, antes de lançar, e diz por quê. Prova: "no pedido da mesa, diz para trocar a escolha que
+    acabou sempre pelo próprio pedido..." (`celular.esperas.test.js`).
+
+### Resultado da verificação
+37 de 37 critérios em sim, contando os da seção 5 e os do ajuste 1.
+
+- **17 testes novos**: 5 da regra do pedido, 7 do gancho, 1 da tela e 4 do pedido da mesa. Outros 4 mudaram e 3 deram lugar a eles, os listados acima.
+- **Vistos falhando antes, pelo motivo certo**, com o código do ajuste 1: 15 dos novos e os 4 que mudaram. Os outros 2 novos já passavam e ficam como
+  guarda: a frase do carrinho que não repete a quantidade, e a comanda que não abriu ou que a pessoa abriu vazia.
+- **O dobro foi reproduzido** com o código de antes, na tela inteira e nos dois caminhos: a comanda recebia o Refri de Fanta sem a marca, e depois
+  outro com ela.
+- **20 mutações**, uma de cada vez, com o código restaurado, todas pegas: entre elas não dizer para pôr de novo o item da pessoa, ignorar o que falta
+  escolher, mostrar "1×", não fechar a folha de esperas ou fechá-la sempre, lembrar a comanda que não abriu, e não esquecer a que recebeu os itens.
+- `npm run lint` sem erro e sem aviso; `npm test` com 878 arquivos e 14777 testes, verde, já com a `main` da rodada 317; `npm run build` limpo. Sem
+  migration, sem banco e sem cenário.
+- **Sem conferência por imagem neste ajuste**: nenhum componente nem CSS mudou, e as frases novas são mais curtas que as maiores já conferidas no ajuste 1.
+
+### Por que continua intuitiva
+A frase do item manda para um lugar só, o mesmo "Ver pedido" que o garçom já usou para pegar o pedido, e diz o que fazer com o que é dele. Quem vai
+montar de novo lê quantos eram, sem depender da memória. E o aviso que pede uma ação não fica mais escondido atrás de uma folha. O caminho comum não
+ganhou passo nem linha.

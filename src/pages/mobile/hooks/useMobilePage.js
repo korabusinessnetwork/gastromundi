@@ -29,7 +29,7 @@ import {
   NAO_GUARDOU_O_CARRINHO, avisoDoCarrinhoMarcado, textoDoCarrinhoQueVoltou,
 } from "@/features/comandas/regras/carrinhoGuardado";
 import {
-  conferirPedido, dependeDasEscolhas, itemTravado, semMarcasDaTela, soPeloPedido, temTrava, textoDoQueSaiuDoPedido,
+  conferirPedido, dependeDasEscolhas, itemTravado, pedidoDaMesaDepoisDeTirar, semMarcasDaTela, temTrava, textoDoQueSaiuDoPedido,
 } from "@/features/comandas/regras/pedidoConferido";
 import {
   desmarcarCarrinhoLancando, marcarCarrinhoLancando, marcarCarrinhoLevadoAoCaixa, tirarCarrinhoDoAparelho,
@@ -473,10 +473,11 @@ export function useMobilePage() {
     setToast(texto);
     depois(() => setToast((atual) => (atual === texto ? "" : atual)), ms);
   };
-  // Ajuste 1 da revisão da rodada 316: as comandas que um lançamento abriu e parou antes de
-  // gravar os itens, porque a cozinha avisou nesse instante. Se o pedido segue, ele vai para
-  // ela; se não sobra nada, ela fica vazia no salão, e a tela diz. A lista só lembra quais
-  // são: se a comanda ainda está aberta e sem item, quem responde é a lista de comandas.
+  // Ajustes da revisão da rodada 316: as comandas que um lançamento abriu e ainda não receberam
+  // os itens, porque a cozinha avisou nesse instante ou porque a gravação deles falhou. Se o
+  // pedido segue, ele vai para ela; se não sobra nada, ela fica vazia no salão, e a tela diz. A
+  // lista só lembra quais são: se a comanda ainda está aberta e sem item, quem responde é a
+  // lista de comandas.
   const abertasSemItens = useRef(new Set());
   const ficouAberta = (serve) => [...abertasSemItens.current].find((nome) => serve(nome) && mapa[nome] && !mapa[nome].items?.length);
   // Rodada 315: o toque em Tirar do pedido. O que saiu da venda (ou precisa ser montado
@@ -490,19 +491,18 @@ export function useMobilePage() {
   // aparecer numa comanda: o que fica no carrinho a leva; sem nenhum, ele sai da mão
   // (`usePedidoDaMesa`), e o aviso, mais demorado, diz onde ele está. `faltaEscolher`
   // (ajuste 1 da revisão): ainda há item dele por escolher, fora do carrinho, que vai para a
-  // mesma comanda. Aí o pedido não voltou, e a comanda continua sendo a dele.
+  // mesma comanda. Aí o pedido não voltou, e a comanda continua sendo a dele. Se o que saiu
+  // foi uma escolha, o aviso diz por onde trocar antes de o resto ser lançado.
   const tirarForaDaVenda = (chave, { faltaEscolher = false } = {}) => {
     const sai = (item) => (chave === undefined || item._key === chave) && travado(item);
     const tirados = mudancasDoCarrinho.filter((m) => sai(itensMontados[m.indice]));
     if (tirados.length === 0 || salvando) return;
-    const carrinhoVazio = tirados.length === itensMontados.length;
+    const ficam = itensMontados.filter((i) => !sai(i));
+    const carrinhoVazio = ficam.length === 0;
     const vazio = carrinhoVazio && !faltaEscolher;
-    const daMesa = itensMontados.filter(doPedidoDaMesa);
-    const ficouDaMesa = faltaEscolher || daMesa.some((i) => !sai(i));
-    const foraDaMao = carrinhoVazio ? "voltou" : "depois";
-    const pedidoDaMesa = daMesa.some(sai) ? (ficouDaMesa ? "ficou" : foraDaMao) : undefined;
+    const pedidoDaMesa = pedidoDaMesaDepoisDeTirar(tirados, ficam, faltaEscolher);
     // O aviso diz por onde refazer ou achar o pedido da mesa.
-    const dizOCaminho = pedidoDaMesa === foraDaMao || soPeloPedido(tirados);
+    const dizOCaminho = pedidoDaMesa !== undefined && pedidoDaMesa !== "ficou";
     setCartItems((prev) => prev.filter((i) => !sai(i)));
     setLancErro("");
     // As folhas ficam por cima do aviso, e o caminho que ele diz a pessoa precisa ler.
@@ -530,8 +530,10 @@ export function useMobilePage() {
       // conteúdo: é ela que diz ao aparelho que esta é outra versão da espera.
       return vazio ? [] : [{ ...e, items: e.items.filter((i) => !travado(i)), guardadaEm: Math.max(Date.now(), (e.guardadaEm ?? 0) + 1) }];
     }));
-    if (vazio && esperas.length === 1) setShowEsperas(false);
     const aberta = vazio ? ficouAberta((nome) => nome === comanda) : undefined;
+    // A folha fica por cima do aviso, e o que fazer com a comanda aberta a pessoa precisa ler
+    // (ajuste da revisão).
+    if (aberta || (vazio && esperas.length === 1)) setShowEsperas(false);
     avisar(textoDoQueSaiuDoPedido(tirados, { comanda, vazio, ficouAberta: aberta }), aberta ? MS_DO_AVISO_COM_INSTRUCAO : undefined);
   };
 
@@ -580,8 +582,9 @@ export function useMobilePage() {
    *
    * Rodada 315: recebe os itens como foram montados e os confere depois de procurar a
    * comanda, antes de abrir uma nova, e de novo logo antes de gravar. Se algo saiu da
-   * venda nesse meio tempo, lança `TRAVOU_NO_CAMINHO` e nenhum item vai. Se a comanda já
-   * tinha sido aberta, ela fica em `abertasSemItens` até receber os itens.
+   * venda nesse meio tempo, lança `TRAVOU_NO_CAMINHO` e nenhum item vai. A comanda aberta
+   * aqui fica em `abertasSemItens` até receber os itens: parar por isso ou a gravação deles
+   * falhar dá no mesmo, ela fica vazia no salão.
    */
   const gravarLancamento = async (nomeComanda, mesa, itensCarrinho, apelido = "") => {
     let naFila = false;
@@ -602,8 +605,7 @@ export function useMobilePage() {
     // abrir uma comanda que ficaria vazia no salão (integração da rodada 315).
     if (temTrava(conferirAgora(itensCarrinho).mudancas)) throw TRAVOU_NO_CAMINHO;
 
-    const nova = !order;
-    if (nova) {
+    if (!order) {
       const agora = new Date().toISOString();
       order = {
         id: crypto.randomUUID(),
@@ -621,6 +623,7 @@ export function useMobilePage() {
       const { error, offline } = await addPending(order);
       if (error) throw error;
       if (offline) naFila = true;
+      if (itensCarrinho.length > 0) abertasSemItens.current.add(nomeComanda);
       // Rodada 220 (E-10): o usuário vem na frente, como no computador. Sem ele,
       // o banco gravava a ação como autor e "[object Object]" como a ação.
       logAction(currentUser?.username, "comanda:abrir", {
@@ -647,10 +650,7 @@ export function useMobilePage() {
       const agora = new Date().toISOString();
       const anteriores = Array.isArray(order.items) ? order.items : [];
       const { itens: deAgora, mudancas } = conferirAgora(itensCarrinho);
-      if (temTrava(mudancas)) {
-        if (nova) abertasSemItens.current.add(nomeComanda);
-        throw TRAVOU_NO_CAMINHO;
-      }
+      if (temTrava(mudancas)) throw TRAVOU_NO_CAMINHO;
       const novos = deAgora.map((item) => ({
         ...semMarcasDaTela(item),
         launched_at: agora,

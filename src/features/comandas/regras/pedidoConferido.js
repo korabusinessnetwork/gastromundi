@@ -61,28 +61,24 @@ function conferirCom(item, { escolhasACaminho, ...catalogo }) {
   return escolhasACaminho ? { situacao: "igual", item } : conferirItem(item, catalogo);
 }
 
-const ehCombo = (item) => (item.combo?.comboId ?? null) !== null;
-/** O cliente escreveu algo neste item ("sem gelo", "alergia a limão"). */
-const temObservacao = (item) => (item.obs?.length ?? 0) > 0;
+/** Com item da pessoa no carrinho, limpar tira também o que é dela. */
+const limpandoOCarrinho = (ficam) => (ficam.every(doPedidoDaMesa) ? "limpar" : "limparERepor");
 
 /**
- * Por onde refazer a escolha do item travado que veio do pedido da mesa, sem o pedido ir duas
- * vezes nem perder o que o cliente escreveu. É a marca dele, num item gravado na comanda, que
- * o tira da lista. `ficam` são os itens do carrinho que não travam:
- * - `grade`: outro item do pedido fica e leva a marca; monta-se de novo como qualquer produto;
- * - `limpar`: também fica outro, mas a grade do celular não serve: ela não tem combo, nem onde
- *   escrever a observação; e o item montado nela soma na linha do mesmo produto, e iria com a
- *   observação de outro (ajuste 1 da revisão). Limpando o carrinho, o pedido é posto de novo
- *   inteiro;
- * - `pedido`: não fica nenhum. Montado pela grade, o item novo iria sem a marca, e o pedido
- *   continuaria na lista para alguém lançar outra vez: a escolha é refeita pelo próprio pedido;
- * - `depois`: o mesmo, mas fica um item da pessoa, e com ele no carrinho o Ver pedido é
- *   recusado: antes é preciso lançar ou limpar o carrinho (ajuste 1 da revisão).
+ * Por onde refazer a escolha do item travado que veio do pedido da mesa: sempre pelo próprio
+ * pedido, que traz a observação do cliente e a marca. É a marca, num item gravado na comanda,
+ * que tira o pedido da lista. Montado pela grade o item não a leva: se o outro item do pedido
+ * também sai, o pedido volta inteiro para a lista, e ele vai duas vezes para a cozinha (ajuste
+ * da revisão). `ficam` são os itens do carrinho que não travam:
+ * - `limpar`: fica outro item do pedido. Limpando o carrinho, ele é posto de novo inteiro;
+ * - `limparERepor`: o mesmo, com um item da pessoa junto, que ela põe de novo depois;
+ * - `pedido`: não fica nenhum, e tirar o que travou já esvazia o carrinho;
+ * - `depois`: não fica nenhum do pedido, mas fica um da pessoa, e com ele no carrinho o Ver
+ *   pedido é recusado: antes é preciso lançar ou limpar o carrinho.
  */
-function porOndeRefazer(item, ficam) {
-  if (!ficam.some(doPedidoDaMesa)) return ficam.length > 0 ? "depois" : "pedido";
-  const iriaComAObservacaoDeOutro = ficam.some((i) => i.id === item.id && !ehCombo(i) && temObservacao(i));
-  return ehCombo(item) || temObservacao(item) || iriaComAObservacaoDeOutro ? "limpar" : "grade";
+function porOndeRefazer(ficam) {
+  if (ficam.some(doPedidoDaMesa)) return limpandoOCarrinho(ficam);
+  return ficam.length > 0 ? "depois" : "pedido";
 }
 
 /**
@@ -92,11 +88,11 @@ function porOndeRefazer(item, ficam) {
  * ainda a caminho (`escolhasACaminho`), só o item do pedido da mesa.
  *
  * `mesa`, no que trava, diz que o item veio do pedido da mesa e por onde refazer a escolha
- * (`porOndeRefazer`).
+ * (`porOndeRefazer`). `qtd` é quantos do item estão no pedido.
  *
  * @param {object[]} itens o carrinho, ou os itens de uma espera
  * @param {{ products: object[], combos: object[]|null, gruposPorProduto: object|null, escolhasACaminho?: true } | null} catalogo
- * @returns {{ itens: object[], mudancas: Array<{ indice: number, nome: string, situacao: "mudou"|"fora"|"remontar", trava: boolean, de?: number, para?: number, porque?: string, parte?: true, mesa?: "grade"|"limpar"|"pedido"|"depois" }> }}
+ * @returns {{ itens: object[], mudancas: Array<{ indice: number, nome: string, qtd: number, situacao: "mudou"|"fora"|"remontar", trava: boolean, de?: number, para?: number, porque?: string, parte?: true, mesa?: "limpar"|"limparERepor"|"pedido"|"depois" }> }}
  */
 export function conferirPedido(itens, catalogo) {
   if (!Array.isArray(itens)) return { itens: [], mudancas: [] };
@@ -107,8 +103,8 @@ export function conferirPedido(itens, catalogo) {
     if (conferido.situacao === "igual") return [];
     const montado = itens[indice];
     const trava = naoVai(conferido);
-    const mesa = trava && doPedidoDaMesa(montado) ? { mesa: porOndeRefazer(montado, ficam) } : {};
-    return [{ indice, nome: nomeDoItem(montado), trava, ...conferido, ...mesa }];
+    const mesa = trava && doPedidoDaMesa(montado) ? { mesa: porOndeRefazer(ficam) } : {};
+    return [{ indice, nome: nomeDoItem(montado), qtd: montado.qty ?? 1, trava, ...conferido, ...mesa }];
   });
   return { itens: conferidos.map(({ item }) => item), mudancas };
 }
@@ -120,8 +116,8 @@ export const temTrava = (mudancas) => mudancas.some((m) => m.trava);
 export const itemTravado = (item, catalogo) => Boolean(catalogo && naoVai(conferirCom(item, catalogo)));
 
 const REFAZER_O_DA_MESA = {
-  grade: "Avise a mesa, e monte de novo com outra escolha.",
   limpar: "Avise a mesa. Para trocar, limpe o carrinho e toque em Ver pedido na aba Comandas.",
+  limparERepor: "Avise a mesa. Para trocar, limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você acrescentou.",
   pedido: "Avise a mesa. Para trocar, tire do pedido e toque em Ver pedido na aba Comandas.",
   depois: "Avise a mesa. Para trocar, tire do pedido, lance ou limpe o carrinho, e depois toque em Ver pedido na aba Comandas.",
 };
@@ -133,14 +129,21 @@ const oQueFazer = ({ situacao, parte, mesa }) => {
   return parte ? " Monte de novo com outra escolha." : " Monte de novo.";
 };
 
-/** Uma mudança, com o nome do item: "Suco mudou de preço: era R$ 10,00, agora é R$ 12,00." */
+/** "Pão", ou "3× Pão": como a faixa do pedido da mesa e a lista de esperas escrevem. */
+const comQuantidade = ({ nome, qtd }) => (qtd > 1 ? `${qtd}× ${nome}` : nome);
+
+/**
+ * Uma mudança, com o nome do item: "Suco mudou de preço: era R$ 10,00, agora é R$ 12,00.". O que
+ * trava diz também quantos eram, quando passa de um: a quantidade sai com o item, e quem vai
+ * montar de novo precisa dela (ajuste da revisão).
+ */
 export function fraseDaMudanca(mudanca) {
-  const { situacao, nome, de, para, porque, parte } = mudanca;
+  const { situacao, nome, qtd, de, para, porque, parte } = mudanca;
   if (situacao === "mudou") return `${nome} mudou de preço: era ${formatarReais(de)}, agora é ${formatarReais(para)}.`;
-  return `${parte ? `${nome}: ` : ""}${porque}${oQueFazer(mudanca)}`;
+  return `${parte || qtd > 1 ? `${comQuantidade(mudanca)}: ` : ""}${porque}${oQueFazer(mudanca)}`;
 }
 
-/** A mesma mudança na linha do item no carrinho, onde o nome e o preço de agora já estão escritos. */
+/** A mesma mudança na linha do item no carrinho, onde o nome, a quantidade e o preço de agora já estão escritos. */
 export function fraseNaLinha(mudanca) {
   if (mudanca.situacao === "mudou") return `Mudou de preço, era ${formatarReais(mudanca.de)}.`;
   return `${mudanca.porque}${oQueFazer(mudanca)}`;
@@ -175,32 +178,52 @@ export function avisoDoCardapioMudado(mudancasDoCarrinho, esperas) {
   return onde.length > 0 ? `O cardápio mudou: confira ${onde.join(", e ")}.` : null;
 }
 
-/** O que dizer do pedido da mesa quando um item dele sai do carrinho. */
+/** O que dizer do pedido da mesa quando um item dele sai do carrinho (`pedidoDaMesaDepoisDeTirar`). */
 const DO_PEDIDO_DA_MESA = {
   ficou: "Avise a mesa.",
+  limpar: REFAZER_O_DA_MESA.limpar,
+  limparERepor: REFAZER_O_DA_MESA.limparERepor,
+  antesDeLancar: "Avise a mesa. Para trocar, toque em Ver pedido na aba Comandas antes de lançar.",
   voltou: "O pedido da mesa continua na aba Comandas: toque em Ver pedido para lançar de novo ou avisar a mesa.",
   depois: "O pedido da mesa continua na aba Comandas. Lance ou limpe o carrinho primeiro, e depois toque em Ver pedido para lançar de novo ou avisar a mesa.",
 };
 
-/** Tirada a escolha que só o próprio pedido refaz, o caminho some com a linha do item: é preciso repetir. */
-export const soPeloPedido = (tirados) => tirados.some((t) => t.situacao === "remontar" && t.mesa === "limpar");
+/**
+ * Como fica o pedido da mesa depois do toque em Tirar do pedido, ou undefined se nada dele saiu:
+ * - `voltou` e `depois`: não há mais item dele no carrinho nem por escolher, e ele volta para a
+ *   lista. No `depois`, ficou um item da pessoa, que barra o Ver pedido;
+ * - `ficou`: ele segue na mão, e o que saiu não tem o que trocar;
+ * - `limpar`, `limparERepor` e `antesDeLancar`: também segue, e saiu uma escolha. Lançado o resto,
+ *   ele sai da lista e o item se perde: o aviso diz antes por onde trocar, porque a frase saiu com
+ *   a linha do item. No `antesDeLancar` o carrinho está vazio, e só falta escolher outro.
+ *
+ * @param {Array<{ situacao: string, mesa?: string }>} tirados o que saiu, como `conferirPedido` o achou
+ * @param {object[]} ficam os itens que continuam no carrinho
+ * @param {boolean} [faltaEscolher] ainda há item dele por escolher, fora do carrinho
+ * @returns {keyof typeof DO_PEDIDO_DA_MESA | undefined}
+ */
+export function pedidoDaMesaDepoisDeTirar(tirados, ficam, faltaEscolher = false) {
+  const daMesa = tirados.filter((t) => t.mesa);
+  if (daMesa.length === 0) return undefined;
+  const vazio = ficam.length === 0;
+  if (!faltaEscolher && !ficam.some(doPedidoDaMesa)) return vazio ? "voltou" : "depois";
+  if (!daMesa.some((t) => t.situacao === "remontar")) return "ficou";
+  return vazio ? "antesDeLancar" : limpandoOCarrinho(ficam);
+}
 
 /**
- * O aviso de depois do toque em Tirar do pedido.
+ * O aviso de depois do toque em Tirar do pedido, com quantos saíram de cada item.
  *
- * `pedidoDaMesa`, com item dele entre os tirados: `ficou`, ainda há outro dele no carrinho ou
- * por escolher; `voltou`, não há nenhum, e o carrinho ficou vazio; `depois`, não há nenhum, e
- * ficou um item da pessoa, que barra o Ver pedido.
- *
- * @param {Array<{ nome: string, situacao?: string, mesa?: string }>} tirados
- * @param {{ comanda?: string, vazio?: boolean, pedidoDaMesa?: "ficou"|"voltou"|"depois", ficouAberta?: string }} [onde]
- *   a comanda da espera, se não sobrou nada no pedido, e a comanda que o lançamento abriu e ficou sem itens
+ * @param {Array<{ nome: string, qtd?: number }>} tirados
+ * @param {{ comanda?: string, vazio?: boolean, pedidoDaMesa?: ReturnType<typeof pedidoDaMesaDepoisDeTirar>, ficouAberta?: string }} [onde]
+ *   a comanda da espera, se não sobrou nada no pedido, como fica o pedido da mesa, e a comanda que o
+ *   lançamento abriu e ficou sem itens
  * @returns {string}
  */
 export function textoDoQueSaiuDoPedido(tirados, { comanda, vazio = false, pedidoDaMesa, ficouAberta } = {}) {
   const deOnde = comanda ? `do pedido da ${rotuloNaFrase(comanda)}` : "do pedido";
-  const partes = [`${emLista(tirados.map((t) => t.nome))} ${plural(tirados.length, "saiu", "saíram")} ${deOnde}${vazio ? ", e não sobrou nada nele" : ""}.`];
-  if (pedidoDaMesa) partes.push(soPeloPedido(tirados) ? REFAZER_O_DA_MESA.limpar : DO_PEDIDO_DA_MESA[pedidoDaMesa]);
+  const partes = [`${emLista(tirados.map(comQuantidade))} ${plural(tirados.length, "saiu", "saíram")} ${deOnde}${vazio ? ", e não sobrou nada nele" : ""}.`];
+  if (pedidoDaMesa) partes.push(DO_PEDIDO_DA_MESA[pedidoDaMesa]);
   if (ficouAberta) partes.push(`A ${rotuloNaFrase(ficouAberta)} ficou aberta, sem itens: use no próximo pedido, ou peça ao caixa para cancelar.`);
   return partes.join(" ");
 }

@@ -116,6 +116,20 @@ describe("MobilePage, o produto acaba com o pedido aberto", () => {
     expect(lancados()).toEqual(["1x Cerveja 16"]);
   });
 
+  // Ajuste da revisão (segurança A-2): tirado o item, a quantidade sumia, e o garçom monta de novo de cabeça.
+  it("no lançamento, o item que trava diz quantos eram, e o aviso de tirar repete", async () => {
+    await abrir();
+    await clicar(/^Cerveja/);
+    for (let n = 0; n < 3; n += 1) await clicar(/^\d*\s?Pão/);
+    await clicar("Abrir carrinho do pedido");
+    await clicar("Lançar pedido", folha("Carrinho"));
+    await mudar(CERVEJA, PAO_ACABOU);
+    const lancar = folha("Lançar Pedido");
+    expect(lancar.getByText(/^3× Pão: Pão acabou\. Bea avisou às \d\d:\d\d\.$/)).toBeInTheDocument();
+    await clicar("Tirar do pedido", lancar);
+    expect(screen.getByRole("status")).toHaveTextContent("3× Pão saiu do pedido.");
+  });
+
   it("na espera feita agora, a tela aponta a comanda, a lista diz o motivo, e ela fica enquanto a outra vai", async () => {
     await abrir();
     for (const [produto, comanda] of [[/^Cerveja/, "7"], [/^Pão/, "9"]]) {

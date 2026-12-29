@@ -148,6 +148,20 @@ describe("o que sai da venda com o carrinho aberto no celular", () => {
     expect(lancados().map((i) => i.combo.escolhas[0].nome)).toEqual(["Portuguesa"]);
   });
 
+  // Ajuste da revisão (segurança A-2).
+  it("com mais de um, o aviso de tirar diz quantos saíram, no pedido de agora e no que voltou guardado", async () => {
+    guardarCarrinho([{ id: 1, name: "Suco", price: 10, qty: 2, category: "Bebidas" }]);
+    app();
+    const { result, mudar } = await abrirCelular();
+    emEspera(result, "9", PAO, PAO, PAO);
+    por(result, PAO, PAO);
+    mudar(cardapioCom({ id: 1, active: false }, { id: 2, acabou: ACABOU }));
+    act(() => result.current.tirarForaDaVenda());
+    expect(result.current.toast).toBe("2× Pão saiu do pedido, e não sobrou nada nele.");
+    act(() => result.current.tirarForaDaEspera("9"));
+    expect(result.current.toast).toBe("2× Suco e 3× Pão saíram do pedido da Comanda 9, e não sobrou nada nele.");
+  });
+
   it("a cozinha avisou que voltou: o pedido segue, sem ninguém tirar nada", async () => {
     app();
     const { result, mudar } = await abrirCelular();
@@ -412,6 +426,27 @@ describe("o item do pedido da mesa no carrinho", () => {
     act(() => { vi.advanceTimersByTime(8_000); });
     expect(result.current.toast).toBe(NA_ABA);
   });
+
+  // Ajuste da revisão: quem segue a faixa e lança o resto tira o pedido da lista, e perde o que
+  // saiu. O caminho para trocar vem antes, e fica tempo de ler.
+  it.each([
+    ["o carrinho vazio", [], "toque em Ver pedido na aba Comandas antes de lançar."],
+    ["um item da pessoa no carrinho", [SUCO], "limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você acrescentou."],
+  ])("tirada a única escolha pronta, com outra por fazer e %s, o aviso diz por onde trocar e fica tempo de ler", async (_qual, daPessoa, caminho) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    app();
+    const { result, mudar } = await abrirCelular();
+    act(() => result.current.setCartItems([daMesa({ ...PIZZA, combo: { comboId: null, escolhas: sabor(CALABRESA) } }, 1)]));
+    por(result, ...daPessoa);
+    act(() => result.current.setCartAberto(true));
+    mudar(cardapioCom({ id: 31, acabou: ACABOU }));
+    act(() => result.current.tirarForaDaVenda("k1", { faltaEscolher: true }));
+    const DITO = `Pizza (Calabresa) saiu do pedido. Avise a mesa. Para trocar, ${caminho}`;
+    expect(result.current.toast).toBe(DITO);
+    expect(result.current.cartAberto).toBe(false);
+    act(() => { vi.advanceTimersByTime(8_000); });
+    expect(result.current.toast).toBe(DITO);
+  });
 });
 
 // Ajuste 1 da revisão: o aviso da cozinha que chega entre abrir a comanda e gravar os itens para o
@@ -457,6 +492,61 @@ describe("a comanda que o lançamento parado deixou aberta", () => {
     await pararNoCaminho(celular, (r) => r.current.enviarEsperas());
     act(() => celular.result.current.tirarForaDaEspera("12"));
     expect(celular.result.current.toast).toBe(`Pão saiu do pedido da Comanda 12, e não sobrou nada nele. ${ABERTA}`);
+  });
+
+  // Ajuste da revisão (segurança A-3): com outra espera na lista, a folha dela tapava o aviso.
+  it("na espera, com outra na lista, a folha fecha para o aviso ser lido; sem comanda aberta a dizer, continua aberta", async () => {
+    app();
+    const celular = await abrirCelular();
+    const { result } = celular;
+    emEspera(result, "12", PAO);
+    emEspera(result, "9", PAO);
+    emEspera(result, "7", PAO, SUCO);
+    act(() => result.current.setShowEsperas(true));
+    // A 12 para depois de aberta; as outras já travam quando o envio chega nelas.
+    await pararNoCaminho(celular, (r) => r.current.enviarEsperas());
+    act(() => result.current.tirarForaDaEspera("9"));
+    expect(result.current.toast).toBe("Pão saiu do pedido da Comanda 9, e não sobrou nada nele.");
+    expect(result.current.showEsperas).toBe(true);
+    act(() => result.current.tirarForaDaEspera("12"));
+    expect(result.current.toast).toBe(`Pão saiu do pedido da Comanda 12, e não sobrou nada nele. ${ABERTA}`);
+    expect(result.current.esperas.map((e) => e.comanda)).toEqual(["7"]);
+    expect(result.current.showEsperas).toBe(false);
+  });
+
+  // Ajuste da revisão: ela fica igualmente aberta e vazia quando os itens não gravam por erro.
+  it.each([
+    ["no lançamento", (result) => { por(result, PAO); act(() => result.current.setLancComanda("12")); }, (r) => r.current.handleLancar(), (r) => r.current.tirarForaDaVenda(), "do pedido"],
+    ["na espera", (result) => emEspera(result, "12", PAO), (r) => r.current.enviarEsperas(), (r) => r.current.tirarForaDaEspera("12"), "do pedido da Comanda 12"],
+  ])("%s, também quando a gravação dos itens falha por erro", async (_qual, montar, enviar, tirar, deOnde) => {
+    updatePending.mockResolvedValueOnce({ error: { message: "caiu" } });
+    app();
+    const { result, mudar } = await abrirCelular();
+    montar(result);
+    await act(async () => { await enviar(result); });
+    expect(addPending).toHaveBeenCalledTimes(1);
+    mudar(cardapioCom({ id: 2, acabou: ACABOU }), comanda12());
+    act(() => tirar(result));
+    expect(result.current.toast).toBe(`Pão saiu ${deOnde}, e não sobrou nada nele. ${ABERTA}`);
+  });
+
+  it("não fala da comanda que não abriu, nem da que a pessoa abriu vazia porque quis", async () => {
+    addPending.mockResolvedValueOnce({ error: { message: "caiu" } });
+    app();
+    const { result, mudar } = await abrirCelular();
+    const tirarOPao = () => {
+      mudar(cardapioCom({ id: 2, acabou: ACABOU }), comanda12());
+      act(() => result.current.tirarForaDaVenda());
+      expect(result.current.toast).toBe("Pão saiu do pedido, e não sobrou nada nele.");
+      mudar(CARDAPIO);
+    };
+    por(result, PAO);
+    await lancarNa(result, "12");
+    tirarOPao();
+    await lancarNa(result, "12");
+    expect(addPending).toHaveBeenCalledTimes(2);
+    por(result, PAO);
+    tirarOPao();
   });
 
   it.each([
