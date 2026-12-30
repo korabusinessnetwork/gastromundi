@@ -101,7 +101,8 @@ precisa para atender continua no Palm: o prato que acabou aparece marcado. Ajust
 | Ler os Manuais | O Caixa, com Relatórios. O Garçom, sem caminho |
 
 ### Caixa e garçom com Financeiro
-Nada de verdadeiro se perde. O banco não entrega lançamento, conta nem taxa: Entradas, Saídas e Saldo apareciam em R$ 0,00. **O cartão Lucro
+Dos números, nada de verdadeiro se perde. Uma coisa funcionava: a Gestão abria com Financeiro, e por ela se liam os Manuais. O Caixa continua
+lendo com Relatórios, e o Garçom fica sem caminho (pergunta D). O banco não entrega lançamento, conta nem taxa: Entradas, Saídas e Saldo apareciam em R$ 0,00. **O cartão Lucro
 era pior que vazio para o Caixa**: somava as vendas, que ele lê, sem nenhuma despesa e sem as taxas. O fiado que o cliente deve já era só da
 gerência. As vendas o Caixa vê com Relatórios.
 
@@ -271,3 +272,18 @@ para quem precisa de mais: mudar o cargo da pessoa.
 
 **Resultado:** 22 de 22 critérios em sim. 92 testes novos (93 escritos, e um da rodada 318 que dizia "só o Cadastro de produtos tem dono" saiu,
 trocado pela tabela inteira). Lint sem erro, suíte inteira verde com 14.938 testes, build limpo, sem migration e sem cenário de banco.
+
+## 14. Integração (2026-12-30)
+Revisão aprovada de primeira, com cinco menores, e três pontos baixos de segurança (um deles refutado pelo verificador, por já ser assim na `main`,
+e corrigido mesmo assim). Todos fechados aqui, com testes vistos falhando antes.
+
+1. **O quadro "Acesso deste funcionário" diz por que faltam acessos:** "Os outros acessos não servem ao cargo Garçom. Para liberar um deles, mude o
+   cargo da pessoa.". Aparece para garçom e caixa, e some ao trocar o cargo para gerente ou administrador.
+2. **O desligado que a tela não mostra não se perde mais ao mexer noutro acesso.** A frase da seção 3 passa a valer sempre. "Seguir o cargo" limpa tudo.
+3. **A tela "Você ainda não tem acesso a nenhuma tela" tem o botão Sair.** Em `/palm`, sem menu em volta, a pessoa ficava presa, e outra não
+   conseguia entrar no aparelho.
+4. **O guarda lê também as policies RESTRICTIVE**, que é como o projeto tira um cargo de uma tabela. A que ele não souber ler reprova. **Resíduo:** as
+   policies criadas por laço dentro de um `DO`, com `EXECUTE format`, continuam fora da leitura dele, porque o nome da tabela não está escrito no
+   comando. Hoje as tabelas conferidas têm a regra de cargo escrita por extenso.
+5. O manual do cardápio não fala mais de "outros cargos que abrem o cadastro", a perda dos Manuais entrou na seção 4, em Financeiro, e o comentário
+   com o nome antigo do teste foi corrigido.

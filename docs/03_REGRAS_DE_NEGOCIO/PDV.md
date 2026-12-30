@@ -636,7 +636,7 @@ porque a venda não os tinha tirado. Nada entra sozinho.
 ## Permissões
 | Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
 |------|------|---------|-------|-----------|---------|
-| Registrar venda | ✓ | ✓ | ✓ | ✓ | — |
+| Registrar venda | ✓ | ✓ | ✓ | não (lança o pedido pelo Palm; quem cobra é o caixa) | — |
 | Dar desconto | ✓ (com senha) | ✓ (com senha) | (senha de gerente ou admin) | (senha de gerente ou admin) | — |
 | Cancelar venda | ✓ | ✓ | (autorização) | — | — |
 | Pedir a conta e cancelar o pedido | ✓ | ✓ | ✓ | ✓ (com o Palm) | — |
@@ -660,6 +660,11 @@ nenhum deles, mesmo que o acesso antigo ainda valha por até uma hora. O Cadastr
 é oferecido ao caixa nem ao garçom em Configurações, Usuários (rodada 318, decisão 068), e quem tinha ligado antes deixa
 de ver a tela. Eles veem o preço na Frente de Caixa e na aba Pedido do celular. Vender,
 baixar o estoque e avisar que um produto acabou não dependem desta regra.
+
+**Configurações, Usuários só oferece o que funciona para o cargo** (rodada 319, decisão 069): Frente de Caixa, Estoque e
+Relatórios do caixa para cima; Financeiro, Configurações, Jarvas e Cadastro de Produtos só para gerente e administrador. O
+garçom pode ter Palm, Cozinha e Clientes. Transferir itens vem com a Frente de Caixa, e não é uma permissão à parte. A regra
+mora em `src/constants/roles.js`, e um guarda a compara com as migrations.
 
 **A recusa diz o que resolve, em português** (rodada 300). Quando o banco recusa a gravação do Cadastro de Produtos por
 acesso, a tela diz "Nada foi gravado. Seu acesso pode ter mudado: saia do sistema e entre de novo.", e nunca o texto

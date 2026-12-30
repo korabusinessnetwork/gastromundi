@@ -995,6 +995,42 @@ describe("UsuariosTab, Cadastro de produtos não é oferecido ao caixa nem ao ga
     expect((await salvar(user)).permissions).toEqual({ produtos: false });
   });
 
+  // Integração da rodada 319: o quadro do garçom ficou com três acessos, e nada nele dizia
+  // por que os outros não estavam ali nem o que fazer.
+  it.each([["garcom", "Garçom"], ["caixa", "Caixa"]])("no cadastro do %s, o quadro diz por que faltam acessos e o que fazer", async (role, nome) => {
+    const user = userEvent.setup();
+    await editar(user, pessoa(role));
+    expect(quadro().getByText(`Os outros acessos não servem ao cargo ${nome}. Para liberar um deles, mude o cargo da pessoa.`)).toBeInTheDocument();
+  });
+
+  it("no do gerente e do administrador nada falta, e trocar o cargo no formulário mostra a frase", async () => {
+    const user = userEvent.setup();
+    await editar(user, pessoa("gerente"));
+    expect(quadro().queryByText(/não servem ao cargo/)).toBeNull();
+    await cargo(user, /^Garçom/);
+    expect(quadro().getByText(/não servem ao cargo Garçom/)).toBeInTheDocument();
+    await cargo(user, /^Administrador/);
+    expect(quadro().queryByText(/não servem ao cargo/)).toBeNull();
+  });
+
+  // O caixa sem a Frente de Caixa que virou garçom: mexer noutro acesso apagava a exceção
+  // escondida, e ele a ganharia ao voltar a caixa.
+  it("mexer noutro acesso guarda o desligado que não serve ao cargo, que a tela não mostra", async () => {
+    const user = userEvent.setup();
+    await editar(user, pessoa("garcom", { pdv: false }));
+    const antes = acesso("Clientes").getAttribute("aria-pressed") === "true";
+    await user.click(acesso("Clientes"));
+    expect((await salvar(user)).permissions).toEqual({ pdv: false, clientes: !antes });
+  });
+
+  it("Seguir o cargo limpa também o que a tela não mostra", async () => {
+    const user = userEvent.setup();
+    await editar(user, pessoa("garcom", { pdv: false }));
+    await user.click(acesso("Clientes"));
+    await user.click(quadro().getByRole("button", { name: "Seguir o cargo" }));
+    expect((await salvar(user)).permissions).toBeNull();
+  });
+
   it("salvar de novo o caixa que tinha a opção ligada não falha e guarda as outras exceções", async () => {
     const user = userEvent.setup();
     await editar(user, pessoa("caixa", { produtos: true, estoque: true, clientes: false }));

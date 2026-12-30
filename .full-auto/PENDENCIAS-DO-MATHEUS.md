@@ -3,21 +3,28 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AR. A tela de permissões só oferece o que funciona para o cargo (rodada 319, decisão 069, 2026-12-30)
+
+1. Nada a fazer no cadastro: em produção ninguém tinha nenhuma dessas opções ligada (consulta só de leitura).
+2. **Decidir, sem pressa (TD116):** o garçom transferir itens e mudar a mesa pelo Palm; a Ficha Técnica para quem cozinha, só para
+   ler; os Manuais abertos para toda a equipe. Recomendo começar pelos Manuais, que ensinam o garçom e o caixa e hoje só a
+   gestão abre.
+
 ## AQ. O item que acaba trava o pedido aberto no celular (rodada 316, decisão 068, 2026-12-29)
 
 1. Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares do salão: a versão antiga continua lançando o que
    acabou com o pedido aberto.
-2. **Decidir (TD114):** o PDV rápido do celular (aba Mais) segue a regra do celular, que trava, ou a do caixa, que deixa vender?
+2. **[decidido em 2026-12-30: manter como o caixa]** **Decidir (TD114):** o PDV rápido do celular (aba Mais) segue a regra do celular, que trava, ou a do caixa, que deixa vender?
    Recomendo a do caixa, como é hoje: é venda de balcão, com o cliente na frente.
-3. **Decidir (TD115), para o celular e a Frente de Caixa juntos:** o item que o garçom soma no pedido da mesa vai para a cozinha com
+3. **[decidido em 2026-12-30: linha separada; rodada 340]** **Decidir (TD115), para o celular e a Frente de Caixa juntos:** o item que o garçom soma no pedido da mesa vai para a cozinha com
    a observação do cliente ("sem gelo"), porque entra na mesma linha. Recomendo passar a pôr em linha separada.
 
 ## AP. Cadastro de Produtos só do gerente e do administrador (rodada 318, decisão 068, 2026-12-29)
 
 1. Nada a fazer no cadastro: em produção ninguém tinha a opção ligada para caixa ou garçom (consulta só de leitura).
-2. **Decidir (TD113):** a tela ainda oferece outras permissões que o banco não aceita. A pior é Financeiro para caixa e garçom,
+2. **[decidido em 2026-12-30: parar de oferecer; feito na rodada 319]** **Decidir (TD113):** a tela ainda oferece outras permissões que o banco não aceita. A pior é Financeiro para caixa e garçom,
    que abre um financeiro vazio. Recomendo parar de oferecer, do mesmo jeito.
-3. **Decidir, numa rodada do delivery (TD112):** todo Caixa ver o Fechamento do Delivery, com o aviso do dinheiro que ainda está
+3. **[decidido em 2026-12-30: sim; espera a rodada do delivery]** **Decidir, numa rodada do delivery (TD112):** todo Caixa ver o Fechamento do Delivery, com o aviso do dinheiro que ainda está
    com o entregador, antes de fechar o caixa. Recomendo que sim.
 
 ## AO. A venda parada de um cliente excluído tem saída (rodada 317, decisão 068, 2026-12-29)

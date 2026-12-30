@@ -363,6 +363,18 @@ const TELAS_DO_APP = [
   "/app/admin", "/app/feedbacks", "/app/notas-fiscais", "/app/fiscal",
 ];
 
+// Integração da rodada 319: fora do computador a tela não tinha nenhum botão, e quem
+// entrasse sem tela nenhuma ficava preso nela, sem poder dar o lugar a outra pessoa.
+describe("quem não tem tela nenhuma consegue sair", () => {
+  it.each(["/palm", "/app"])("em %s há o botão Sair, que volta para a entrada", async (endereco) => {
+    entrarComo("garcom", { ajuste: NENHUMA });
+    const tela = await abrirOSistema(endereco);
+    const cartao = within(screen.getByText(FRASE_SEM_TELA).closest(".sem-acesso"));
+    await act(async () => { fireEvent.click(cartao.getByRole("button", { name: "Sair" })); });
+    expect(tela.rota()).toBe("/login");
+  });
+});
+
 describe("com tudo ligado no banco, cada um abre só o que funciona para o cargo (rodada 319)", () => {
   it.each(TELAS_DO_APP)("o garçom que abre %s vai para o Palm, sem gravar nada", async (endereco) => {
     entrarComo("garcom", COM_TUDO);

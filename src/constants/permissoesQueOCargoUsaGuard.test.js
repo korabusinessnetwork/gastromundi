@@ -34,33 +34,57 @@ const SQL = migracoes().filter((nome) => nome >= "20240108")
 
 /**
  * As policies vivas da tabela, pelas migrations na ordem em que rodam: a última
- * definição vale. As RESTRICTIVE só estreitam, e a que se prende a uma chave (o
- * caixa só grava o endereço da ponte em `config`) não abre a tabela.
+ * definição vale. A que se prende a uma chave (o caixa só grava o endereço da ponte
+ * em `config`) não abre a tabela.
  */
-function policiesDe(tabela) {
+function policiesDe(tabela, migrations = SQL) {
   const nome = String.raw`"?(\w+)"?\s+ON\s+(?:public\.)?${tabela}\b`;
   const comandos = new RegExp(
     `DROP POLICY (?:IF EXISTS )?${nome}`
     + String.raw`|CREATE POLICY ${nome}\s*(AS (?:RESTRICTIVE|PERMISSIVE)\s+)?(?:FOR (\w+))?([\s\S]*?);`
     + String.raw`|ALTER POLICY ${nome}([\s\S]*?);`, "g");
   const vivas = new Map();
-  for (const sql of SQL) {
+  for (const sql of migrations) {
     for (const [, apagada, criada, tipo, comando, corpo, mudada, corpoNovo] of sql.matchAll(comandos)) {
       if (apagada) vivas.delete(apagada);
       else if (criada) vivas.set(criada, { restritiva: /RESTRICTIVE/.test(tipo ?? ""), comando: (comando ?? "ALL").toUpperCase(), corpo });
       else if (vivas.has(mudada)) vivas.get(mudada).corpo = corpoNovo;
     }
   }
-  return [...vivas.values()].filter((p) => !p.restritiva);
+  return [...vivas.values()];
 }
 
 const cargosNoTexto = (texto) => Object.keys(ROLES).filter((cargo) => texto.includes(`'${cargo}'`));
-/** Os cargos com uma policy para o comando que vale na tabela inteira. */
-function cargosNaTabela(tabela, comando) {
-  const cargos = policiesDe(tabela)
-    .filter((p) => ["ALL", comando].includes(p.comando) && !/\b(?:key|origem)\s*(?:=|IN)\s*\(?\s*'/.test(p.corpo))
+/** As funções do cadastro que as policies chamam no lugar da lista de cargos. */
+const CARGOS_DA_FUNCAO = { gestao_ativa_no_cadastro: ["admin", "gerente"], caixa_ativo_no_cadastro: ["caixa"], admin_ativo_no_cadastro: ["admin"] };
+/** As que não falam de cargo: o estabelecimento, a mensalidade e a plataforma. */
+const SEM_CARGO = ["tenant_atual_id", "assinatura_atual_ativa", "is_super_admin"];
+
+/**
+ * Os cargos que uma policy RESTRICTIVE deixa passar, ou null quando ela não fala de
+ * cargo. A que o guarda não sabe ler vira um texto no lugar dos cargos, e o teste cai:
+ * passar calada seria oferecer o que talvez não funcione mais.
+ */
+function cargosDaRestritiva(corpo) {
+  if (/\(\s*false\s*\)/.test(corpo)) return [];
+  const daTabela = corpo.replace(/\(\s*(?:key|origem)\s*=\s*'[^']*'\s+AND\s+public\.\w+\(\)\s*\)/g, "");
+  const funcoes = [...daTabela.matchAll(/public\.(\w+)\(/g)].map((m) => m[1]);
+  const desconhecidas = funcoes.filter((f) => !SEM_CARGO.includes(f) && !Object.hasOwn(CARGOS_DA_FUNCAO, f));
+  const cargos = [...funcoes.flatMap((f) => CARGOS_DA_FUNCAO[f] ?? []), ...cargosNoTexto(daTabela)];
+  if (desconhecidas.length > 0 || (funcoes.length === 0 && cargos.length === 0)) return [`policy RESTRICTIVE que o guarda não sabe ler: ${corpo.trim()}`];
+  return cargos.length > 0 ? cargos : null;
+}
+
+/** Os cargos com uma policy para o comando que vale na tabela inteira, menos os que uma RESTRICTIVE tira. */
+function cargosNaTabela(tabela, comando, migrations = SQL) {
+  const doComando = policiesDe(tabela, migrations).filter((p) => ["ALL", comando].includes(p.comando));
+  const abrem = doComando
+    .filter((p) => !p.restritiva && !/\b(?:key|origem)\s*(?:=|IN)\s*\(?\s*'/.test(p.corpo))
     .flatMap((p) => cargosNoTexto(p.corpo));
-  return [...new Set(cargos)].sort();
+  const estreitam = doComando.filter((p) => p.restritiva).map((p) => cargosDaRestritiva(p.corpo)).filter(Boolean);
+  const semLeitura = estreitam.flat().filter((c) => !Object.hasOwn(ROLES, c));
+  if (semLeitura.length > 0) return semLeitura;
+  return [...new Set(abrem)].filter((cargo) => estreitam.every((cargos) => cargos.includes(cargo))).sort();
 }
 /** Os cargos da primeira conferência de cargo da função (`NOT IN (...)` antes do RAISE ou do não). */
 function cargosNaFuncao(funcao) {
@@ -96,10 +120,25 @@ describe("cada acesso só é oferecido a quem o banco aceita (rodadas 318 e 319)
     }
   });
 
+  // É por RESTRICTIVE com a função do cadastro que o projeto tira um cargo de uma tabela
+  // (integração da rodada 319): sem ler essas, a tela seguiria oferecendo o que já não funciona.
+  it("a policy que só estreita também conta: a que tira o caixa reprova, e a que o guarda não sabe ler também", () => {
+    const com = (regra) => cargosNaTabela("vendas", "SELECT", [...SQL, `CREATE POLICY nova ON public.vendas AS RESTRICTIVE FOR SELECT TO authenticated USING (${regra});`]);
+    expect(com("public.assinatura_atual_ativa() OR public.is_super_admin() IS TRUE")).toEqual(["admin", "caixa", "gerente"]);
+    expect(com("tenant_id = (SELECT public.tenant_atual_id())")).toEqual(["admin", "caixa", "gerente"]);
+    expect(com("public.gestao_ativa_no_cadastro() OR public.is_super_admin() IS TRUE")).toEqual(["admin", "gerente"]);
+    expect(com("public.admin_ativo_no_cadastro()")).toEqual(["admin"]);
+    expect(com("public.gestao_ativa_no_cadastro() OR public.caixa_ativo_no_cadastro()")).toEqual(["admin", "caixa", "gerente"]);
+    // O caixa só numa chave não é o caixa na tabela.
+    expect(com("public.gestao_ativa_no_cadastro() OR (key = 'x' AND public.caixa_ativo_no_cadastro())")).toEqual(["admin", "gerente"]);
+    expect(com("false")).toEqual([]);
+    expect(com("public.uma_regra_nova()")).toEqual([expect.stringContaining("uma_regra_nova")]);
+  });
+
   // O limite do caixa em `config` é por chave: se ele virar mais do que o endereço da
   // ponte, a pergunta de Configurações para o caixa volta ao dono.
   it("em Configurações, o caixa só grava o endereço da ponte", () => {
-    const doCaixa = policiesDe("config").filter((p) => cargosNoTexto(p.corpo).includes("caixa"));
+    const doCaixa = policiesDe("config").filter((p) => !p.restritiva && cargosNoTexto(p.corpo).includes("caixa"));
     expect(doCaixa.length).toBe(1);
     expect([...doCaixa[0].corpo.matchAll(/key\s*(?:=|IN)\s*\(?\s*('[^)]*')/g)].map((m) => m[1].trim())).toEqual(["'ponte_endereco'", "'ponte_endereco'"]);
   });

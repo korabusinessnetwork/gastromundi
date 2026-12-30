@@ -259,7 +259,12 @@ export default function UsuariosTab({ sz }) {
   const toggleOverridePerm = (key) => {
     if (!isAdminReal || !matrizLida || permissaoFixaDoCargo(form.role, key) || !permissaoServeAoCargo(form.role, key)) return;
     const desejado = { ...efetivoForm, [key]: !efetivoForm[key] };
-    setF("permissions", calcularOverride(desejado, baseCargoForm));
+    // O desligado que não serve ao cargo não aparece no quadro, e a diferença para o
+    // cargo o perderia: o caixa sem Frente de Caixa que virou garçom a ganharia ao
+    // voltar a caixa (integração da rodada 319).
+    const escondidas = Object.entries(ajusteForm ?? {}).filter(([k]) => !permissaoServeAoCargo(form.role, k));
+    const ajuste = { ...Object.fromEntries(escondidas), ...calcularOverride(desejado, baseCargoForm) };
+    setF("permissions", Object.keys(ajuste).length > 0 ? ajuste : null);
   };
 
   return (
@@ -584,6 +589,11 @@ export default function UsuariosTab({ sz }) {
                   );
                 })}
               </div>
+              {permissoesDoForm.length < PERMISSION_KEYS.length && (
+                <p className="usuarios-tab__acesso-fixo">
+                  {`Os outros acessos não servem ao cargo ${ROLE_MAP[form.role]?.label ?? form.role}. Para liberar um deles, mude o cargo da pessoa.`}
+                </p>
+              )}
               {temAcessoFixo && (
                 <p id="usuarios-tab-acesso-fixo" className="usuarios-tab__acesso-fixo">{CONFIGURACOES_FIXA}</p>
               )}
