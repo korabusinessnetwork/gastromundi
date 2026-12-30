@@ -32,6 +32,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "No celular, quando o passo a passo de um manual é feito na tela do computador, o fim dele diz isso antes, em vez de levar para uma tela que não tem aqueles passos." },
       { tipo: "corrigido", texto: "Quem perde o acesso a uma parte da Gestão não continua mais dentro dela depois de recarregar a página." },
       { tipo: "melhoria", texto: "Em Configurações, Usuários, cada cargo mostra só os acessos que funcionam para ele. Financeiro, Configurações e Jarvas aparecem só para o Gerente e o Administrador; Frente de Caixa, Estoque e Relatórios, também para o Caixa. Onde não há quadrinho, a linha diz para quem o acesso vale." },
+      { tipo: "interno", texto: "A verificação automática do Cardápio no celular não falha mais por causa da velocidade da máquina que a roda." },
       { tipo: "interno", texto: "Transferir comandas saiu da lista de permissões porque não mudava nada: quem tem a Frente de Caixa transfere itens, como antes." },
       { tipo: "melhoria", texto: "Quem entra e ainda não tem acesso a nenhuma tela agora tem o botão Sair, para outra pessoa usar o aparelho." },
     ],
