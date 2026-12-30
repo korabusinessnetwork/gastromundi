@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import MODULOS from "@/constants/modulos";
 import { ROLES, PERMISSION_KEYS, mesclarPermissoes } from "@/constants/roles";
-import { TELAS, telaNoPlano, podeAbrirTela, telaServeAoCargo } from "./telas";
+import { TELAS, abreComSenha, telaNoPlano, podeAbrirTela, telaServeAoCargo } from "./telas";
 
 describe("TELAS, o que cada tela pede para abrir", () => {
   it("tem a permissão e o módulo das telas que os manuais mais usam", () => {
@@ -49,6 +49,17 @@ describe("podeAbrirTela, a mesma conferência da rota protegida", () => {
     expect(podeAbrirTela("/app/delivery", gerente({}))).toBe(true);
     expect(podeAbrirTela("/app/delivery", { role: "garcom", permissions: { palm: true } })).toBe(false);
     expect(podeAbrirTela("/app/delivery", undefined)).toBe(false);
+  });
+});
+
+describe("abreComSenha, o cadeado do Relatório no menu (rodada 341)", () => {
+  it("só o Relatório, para quem tem a Frente de Caixa e não tem Relatórios", () => {
+    const caixa = (permissions) => ({ role: "caixa", permissions });
+    expect(abreComSenha("/app/relatorio", caixa({ pdv: true }))).toBe(true);
+    expect(abreComSenha("/app/relatorio", caixa({ pdv: true, relatorio: true }))).toBe(false);
+    expect(abreComSenha("/app/relatorio", caixa({ palm: true }))).toBe(false);
+    expect(abreComSenha("/app/relatorio", undefined)).toBe(false);
+    for (const rota of Object.keys(TELAS).filter((r) => r !== "/app/relatorio")) expect(abreComSenha(rota, caixa({ pdv: true })), rota).toBe(false);
   });
 });
 

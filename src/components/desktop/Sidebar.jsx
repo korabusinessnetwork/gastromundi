@@ -1,7 +1,7 @@
 import { NavLink } from "react-router-dom";
 import SidebarBranding from "./SidebarBranding";
 import {
-  LuReceipt, LuChartBar, LuLock, LuLockOpen, LuLogOut, LuChevronLeft, LuCircle, LuHistory, LuSparkles
+  LuReceipt, LuChartBar, LuLock, LuLockOpen, LuLogOut, LuChevronLeft, LuCircle, LuHistory, LuSparkles, LuBookMarked
 } from "react-icons/lu";
 import { NAV_ICONS } from "./sidebar/apoio";
 import { useSidebar } from "@/app/hooks/useSidebar";
@@ -19,13 +19,23 @@ import "./Sidebar.css";
 export default function Sidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoCaixa, onLogout, onBackToChoice, onClose, antesDeTrocarDeTela }) {
   const tela = useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoCaixa, onLogout, onBackToChoice, onClose });
   const {
-    upgradeInfo, setUpgradeInfo, showFechadas, setShowFechadas, cancelVenda, showAuthRel, currentUser, sz, podeMovimentarCaixa, abertas, fechadas, openAuthRel, temRelatorio, allItems, bottomItems, bloqueadoPorPlano, navigate, location,
+    upgradeInfo, setUpgradeInfo, showFechadas, setShowFechadas, cancelVenda, showAuthRel, currentUser, sz, podeMovimentarCaixa, abertas, fechadas, openAuthRel, temRelatorio, allItems, bottomItems, manuaisVisivel, bloqueadoPorPlano, navigate, location,
   } = tela;
 
   // Item de navegação: o visual mora em Sidebar.css (sidebar__nav-item e os
   // modificadores --ativo e --bloqueado).
   const classeItem = (isActive) => `sidebar__nav-item${isActive ? " sidebar__nav-item--ativo" : ""}`;
 
+
+  // O toque num item que troca de tela, no menu e nos Manuais do pé.
+  const aoTrocarDeTela = (to) => (e) => {
+    e.preventDefault();
+    // A gaveta fecha antes, para a pergunta ou o aviso ficarem à vista.
+    onClose?.();
+    const ir = () => navigate(to, { state: { ts: Date.now() } });
+    if (antesDeTrocarDeTela?.(ir)) return;
+    ir();
+  };
 
   const NavItem = ({ item }) => {
     const Icon = NAV_ICONS[item.to] ?? LuReceipt;
@@ -34,14 +44,7 @@ export default function Sidebar({ caixaAberto, onFechamento, onAbertura, onMovim
       <NavLink
         to={item.to}
         className={classeItem(isActive)}
-        onClick={e => {
-          e.preventDefault();
-          // A gaveta fecha antes, para a pergunta ou o aviso ficarem à vista.
-          onClose?.();
-          const ir = () => navigate(item.to, { state: { ts: Date.now() } });
-          if (antesDeTrocarDeTela?.(ir)) return;
-          ir();
-        }}
+        onClick={aoTrocarDeTela(item.to)}
       >
         <Icon size={sz.fontBase} />
         <span className="sidebar__nav-rotulo">{item.label}</span>
@@ -173,8 +176,21 @@ export default function Sidebar({ caixaAberto, onFechamento, onAbertura, onMovim
 
       {/* Reportar algo, no pé do menu: longe do caminho de operar, mas
           alcançável de qualquer tela. Quem vê o problema é quem está no
-          balcão, e até aqui não havia caminho entre essa pessoa e o dono. */}
+          balcão, e até aqui não havia caminho entre essa pessoa e o dono.
+          Na mesma linha, os Manuais, para toda a equipe (rodada 341): o menu não
+          cresce, e na tela baixa o Fechar Caixa continua à vista. */}
       <div className="sidebar__rodape-feedback">
+        {manuaisVisivel && (
+          <NavLink
+            to="/app/manuais"
+            title="Passo a passo das telas"
+            className={`sidebar__manuais${location.pathname === "/app/manuais" ? " sidebar__manuais--ativo" : ""}`}
+            onClick={aoTrocarDeTela("/app/manuais")}
+          >
+            <LuBookMarked size={14} aria-hidden="true" />
+            <span>Manuais</span>
+          </NavLink>
+        )}
         <BotaoFeedback usuario={currentUser?.username} />
       </div>
 

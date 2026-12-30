@@ -23,6 +23,8 @@ import MODULOS from "@/constants/modulos";
 import { PERMISSOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
 import ProvedorPedidosDelivery from "@/app/ProvedorPedidosDelivery";
 import RotaDoDelivery from "@/features/delivery/desktop/RotaDoDelivery";
+import RotaDosManuais from "@/features/manuais/desktop/RotaDosManuais";
+import PaginaDosManuais from "@/features/manuais/desktop/PaginaDosManuais";
 
 /**
  * Uma tela do computador dentro de `/app`: exige a permissão do papel (ou uma de
@@ -102,6 +104,9 @@ export const rotasEstabelecimento = [
       // Configuração fiscal do estabelecimento (CNPJ, série, ambiente),
       // junto das Configurações (Leva 13).
       telaDoApp("fiscal", PainelFiscalPage, "configuracoes"),
+      // Manuais, para toda a equipe (rodada 341): o único endereço do app que pede só o
+      // login. Cada cargo vê os dele, e nada além dos manuais abre por aqui.
+      { path: "manuais", element: <RotaDosManuais><PaginaDosManuais /></RotaDosManuais> },
     ],
   },
 

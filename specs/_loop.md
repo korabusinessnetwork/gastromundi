@@ -1,3 +1,19 @@
+## Rodada 341, TD116: os Manuais para toda a equipe, cada cargo só com os dele, 2026-12-30
+- Pedido do dono (decisão 070). Um mapa só diz quem lê cada artigo e cada seção; a lista, a busca, a contagem e o artigo aberto
+  saem dele. De fábrica: garçom 9, caixa 25, gerente 84, administrador 93. Artigo sem cargo só aparece para o administrador e
+  reprova a suíte. Item no pé do menu do computador, cartão na aba Mais do celular.
+- Revisão aprovada de primeira, com seis menores; segurança com um ponto médio e quatro baixos, todos confirmados. O médio: no
+  celular, 16 dos 25 manuais do caixa terminavam no PDV rápido, que não faz o que eles ensinam. O ajuste classificou os 64
+  artigos cuja tela tem versão do celular. Revisão do ajuste aprovada, com três menores.
+- Na integração: os textos do garçom e do balcão que dependiam dos arquivos da rodada 340, a busca por "fundo de caixa", e os
+  três menores (o aviso de pedido novo do delivery no celular, o aviso embaixo do botão no tablet, uma justificativa do spec).
+- Aberta a TD117: o arquivo principal do app está perto do limite do modo sem internet.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 319, 2026-12-30
+- Verificação da integração: lint, build e 880 arquivos com 14946 testes, verdes na máquina local, e o CI do PR #363 verde.
+  Sem banco. Mesclado pela regra de rodada terminada em 13a7d42d; deploy 8948286313. TD116 aberta (pendência AR 2).
+
 ## Rodada 319, TD113: a tela de permissões só oferece o que funciona para o cargo, 2026-12-30
 - Decisão do dono (069, item 1). A lista de quem pode ter cada acesso mora em `src/constants/roles.js`, e o guarda a compara com
   as policies e funções das migrations. Transferir comandas saiu: ninguém lia a chave. Ninguém ganhou permissão (1.684.480

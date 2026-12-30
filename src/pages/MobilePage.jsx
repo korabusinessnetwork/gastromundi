@@ -402,6 +402,7 @@ export default function MobilePage() {
             <TelaModulo
               chave={moduloAberto}
               onVoltar={() => setModuloAberto(null)}
+              onAbrirModulo={setModuloAberto}
             />
           ) : (
             <MaisTab

@@ -79,7 +79,7 @@ export const MANUAIS = [
           "Ligue “Publicar produto novo automaticamente” para todo produto novo do cadastro já entrar no cardápio online.",
           "Ligue “Desabilitar no cadastro tira do cardápio online” para a chave do produto no Delivery desligar junto quando ele for desabilitado no cadastro, e ligar de novo quando for reabilitado.",
         ],
-        dica: "Com a opção ligada ou desligada, o produto desabilitado no cadastro sai do cardápio online, porque o site só mostra o que está à venda no PDV. A opção decide só o que acontece com a chave dele no Delivery.",
+        dica: "As duas chaves ficam só no computador. Com a opção ligada ou desligada, o produto desabilitado no cadastro sai do cardápio online, porque o site só mostra o que está à venda no PDV. A opção decide só o que acontece com a chave dele no Delivery.",
       },
     ],
   },
@@ -94,8 +94,9 @@ export const MANUAIS = [
       {
         titulo: "Ouvir o aviso de pedido novo",
         passos: [
-          "Na aba “Pedidos”, toque em “Ativar avisos” para ouvir um som a cada pedido novo, em qualquer tela deste computador.",
-          "Para o alerta aparecer mesmo com outra janela na frente, toque em “Permitir alerta do sistema” e aceite no navegador.",
+          "No computador, na aba “Pedidos”, toque em “Ativar avisos” para ouvir um som a cada pedido novo, em qualquer tela deste computador.",
+          "Para o alerta aparecer no computador mesmo com outra janela na frente, toque em “Permitir alerta do sistema” e aceite no navegador.",
+          "No celular, se aparecer “Ativar som dos pedidos”, toque nele para ouvir os pedidos novos.",
           "Se a lista parecer parada, toque em “Atualizar”.",
         ],
       },
@@ -107,6 +108,7 @@ export const MANUAIS = [
           "Quando o pedido sair, toque em “Saiu para entrega”.",
           "Na entrega, toque em “Confirmar entrega”. A venda é registrada nessa hora.",
           "No pedido de retirada, quando ficar pronto, toque em “Pronto para retirar”. Quando o cliente buscar, toque em “Confirmar retirada”, e a venda é registrada.",
+          "Precisa cancelar? Cancelar é do Gerente e do Administrador: chame um deles.",
         ],
         dica: "Toque em “Ver itens” para conferir o que o cliente pediu, em “Reimprimir” para a via sair de novo na impressora, e em “WhatsApp” para falar com o cliente.",
       },
@@ -117,6 +119,14 @@ export const MANUAIS = [
           "Ajuste o valor da corrida, se precisar, e toque no visto para salvar.",
         ],
         dica: "Quem manda o pedido sair escolhe o entregador, no computador: o Caixa, o Gerente e o Administrador. Depois de entregue, ou com a corrida já paga, só o Gerente e o Administrador trocam o entregador ou o valor. O pedido de retirada não tem entregador nem corrida, porque o cliente busca no balcão. Cadastrar entregador é da gerência, na aba “Entregadores”.",
+      },
+      {
+        titulo: "Dizer ao cliente quanto fica a entrega",
+        passos: [
+          "No computador, no alto da tela “Delivery”, toque em “Ver cardápio do cliente”.",
+          "Ponha um item na sacola e toque em “Ir para a entrega”.",
+          "Preencha o bairro ou o CEP do cliente. O valor da entrega aparece ali mesmo. Não confirme o pedido.",
+        ],
       },
       {
         titulo: "Cancelar um pedido",
@@ -166,6 +176,7 @@ export const MANUAIS = [
       {
         titulo: "O que o cliente vê",
         passos: [
+          "Quem liga a chave “Agendar com a loja fechada” é a gerência.",
           "Com o horário automático, o cardápio fechado sempre diz quando abre, mesmo com a chave desligada.",
           "Com a chave ligada, o cliente monta a sacola, escolhe o dia e o horário e confirma. O pagamento é na entrega ou na retirada, como nos outros pedidos.",
           "Cada celular pode ter até 3 pedidos agendados esperando. Para marcar mais, o cliente fala com você.",

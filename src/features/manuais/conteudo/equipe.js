@@ -20,6 +20,9 @@
  * Financeiro, as Configurações e o Jarvas são só da gerência; a Frente de Caixa, o
  * Estoque e os Relatórios, do Caixa para cima. "Transferir comandas" saiu: não mudava
  * nada, e transferir itens vem com a Frente de Caixa.
+ *
+ * Rodada 341: os Manuais abrem para toda a equipe, no pé do menu do computador e no
+ * "Mais" do celular, e cada cargo lê os dele (regras/cargosDoManual.js).
  */
 
 const CONFIGURACOES = { rotulo: "Configurações", rota: "/app/configuracoes" };
@@ -109,6 +112,15 @@ export const MANUAIS = [
           "É quem muda as permissões dos cargos, a identidade do estabelecimento, a impressão e os meios de pagamento.",
         ],
         dica: "Algumas telas também dependem do plano. Tela fora do plano aparece no menu com um ícone de brilho e, ao tocar, explica como habilitar.",
+      },
+      {
+        titulo: "Os manuais de cada cargo",
+        passos: [
+          "Cada pessoa abre os manuais em “Manuais”, no pé do menu do computador. No celular, eles ficam na aba “Mais”, no cartão “Manuais”.",
+          "O Garçom lê só os do Garçom, e o Caixa lê só os do Caixa. O que é mesmo dos dois, como o painel da cozinha, aparece para os dois.",
+          "O Gerente lê os dele, os do Caixa e os do Garçom. O Administrador lê todos.",
+          "O manual de uma tela que está desligada para o Caixa ou para o Garçom também não aparece para ele. Quando o Administrador liga o acesso, o manual aparece junto.",
+        ],
       },
       {
         titulo: "Quando o cargo muda com o sistema aberto",

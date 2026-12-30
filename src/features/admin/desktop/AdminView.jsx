@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useCadastrosAdministrativos, AVISO_DA_CARGA } from "@/features/admin/hooks/useCadastrosAdministrativos";
 import { mesmoNome, reconhecerFornecedor } from "@/features/admin/regras/fornecedor";
 import { useSessao, useCatalogo } from "@/context/AppContext";
@@ -12,7 +12,6 @@ import {
 } from "react-icons/lu";
 import NotasFiscaisTab from "@/features/estoque/desktop/NotasFiscaisTab";
 import ImpostosAdmin from "@/features/fiscal/desktop/ImpostosAdmin";
-import Manuais from "@/features/manuais/desktop/Manuais";
 // TD015: as linhas de ingrediente e de item de compra são adicionadas e removidas
 // do meio da lista, então precisam de identidade própria. Não confundir com o `uid`
 // local deste arquivo, que é id de entidade (a ficha, a compra) e vai para o banco.
@@ -37,7 +36,13 @@ export default function AdminView() {
   // tela de destino (as abas internas ficam sempre visíveis).
   const secoesVisiveis = SECOES.filter(s => !s.perm || currentUser?.permissions?.[s.perm]);
 
-  const [secao, setSecao] = useState(null);
+  // "Ir para" de um manual que ensina uma seção daqui: o endereço chega dizendo qual, e a
+  // Gestão já abre nela (rodada 341). Seção que não existe ou que a pessoa não vê, a grade.
+  // A conferência é a cada desenho: a tela recarregada nasce com as permissões guardadas na
+  // aba, e as do cadastro chegam depois.
+  const { state } = useLocation();
+  const [secao, setSecao] = useState(state?.secao ?? null);
+  const secaoAberta = secoesVisiveis.some(s => s.id === secao && !s.to) ? secao : null;
   const {
     cadastros, notasFiscaisCount, loading, leituraFalhou, tentando, tentarDeNovo, mudar, trocarLista,
   } = useCadastrosAdministrativos();
@@ -65,26 +70,13 @@ export default function AdminView() {
     return { error: null, id: (existente ?? novo).id };
   };
 
-  // "Ir para" de um manual que ensina uma seção da Gestão: abre a seção aqui
-  // mesmo, ou a tela própria dela; seção que não existe ou que a pessoa não vê
-  // volta à grade.
-  const abrirSecaoDoManual = (id) => {
-    const alvo = secoesVisiveis.find(s => s.id === id);
-    if (!alvo) { setSecao(null); return; }
-    if (alvo.to) { navigate(alvo.to); return; }
-    setSecao(alvo.id);
-  };
-  const secaoAtual = SECOES.find(s => s.id === secao);
-  // Rodada 226: os manuais têm o próprio topo (título do blog e um voltar com
-  // o destino escrito). Com este cabeçalho junto, o artigo aberto teria dois
-  // "Voltar" empilhados.
-  const comCabecalho = secao !== "manuais";
+  const secaoAtual = SECOES.find(s => s.id === secaoAberta);
 
   return (
     <div className="admin-view" style={{ "--admin-pad": `${sz.pad}px` }}>
-      {comCabecalho && <div className="admin-view__header">
+      <div className="admin-view__header">
         <div className="admin-view__header-topo">
-          {secao && (
+          {secaoAberta && (
             <button
               onClick={() => setSecao(null)}
               disabled={gravandoCustos}
@@ -100,7 +92,7 @@ export default function AdminView() {
             </div>
           </div>
         </div>
-      </div>}
+      </div>
 
       <div className="admin-view__conteudo">
         {leituraFalhou && (
@@ -113,16 +105,15 @@ export default function AdminView() {
         )}
         {loading ? (
           <div className="admin-view__carregando">Carregando...</div>
-        ) : !secao ? (
+        ) : !secaoAberta ? (
           <GradeInicial sz={sz} secoes={secoesVisiveis} onSelecionar={setSecao} onNavegar={navigate} semLeitura={leituraFalhou} fichas={fichas} fornecedores={fornecedores} compras={compras} impostos={impostos} notasFiscaisCount={notasFiscaisCount} />
         ) : (
           <>
-            {secao === "fichas"       && <FichasTecnicasTab sz={sz} fichas={fichas}             semLeitura={leituraFalhou} products={products} estoque={estoque} onSave={mudar} onDelete={excluir} />}
-            {secao === "fornecedores" && <FornecedoresTab   sz={sz} fornecedores={fornecedores} semLeitura={leituraFalhou} onSave={mudar} onDelete={excluir} />}
-            {secao === "compras"      && <ComprasTab        sz={sz} compras={compras}           semLeitura={leituraFalhou} fornecedores={fornecedores} onSave={mudar} onDelete={excluir} />}
-            {secao === "impostos"     && <ImpostosAdmin      sz={sz} />}
-            {secao === "manuais"      && <Manuais onVoltar={() => setSecao(null)} onAbrirSecao={abrirSecaoDoManual} />}
-            {secao === "notas_fiscais" && (
+            {secaoAberta === "fichas"       && <FichasTecnicasTab sz={sz} fichas={fichas}             semLeitura={leituraFalhou} products={products} estoque={estoque} onSave={mudar} onDelete={excluir} />}
+            {secaoAberta === "fornecedores" && <FornecedoresTab   sz={sz} fornecedores={fornecedores} semLeitura={leituraFalhou} onSave={mudar} onDelete={excluir} />}
+            {secaoAberta === "compras"      && <ComprasTab        sz={sz} compras={compras}           semLeitura={leituraFalhou} fornecedores={fornecedores} onSave={mudar} onDelete={excluir} />}
+            {secaoAberta === "impostos"     && <ImpostosAdmin      sz={sz} />}
+            {secaoAberta === "notas_fiscais" && (
               <NotasFiscaisTab
                 sz={sz}
                 fornecedores={fornecedores}

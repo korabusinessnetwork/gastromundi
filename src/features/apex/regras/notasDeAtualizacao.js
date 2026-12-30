@@ -21,8 +21,11 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-30",
-    titulo: "Permissões que só mostram o que funciona para cada cargo",
+    titulo: "Manuais para toda a equipe e permissões que só mostram o que funciona para cada cargo",
     itens: [
+      { tipo: "novo", texto: "Os Manuais agora são para toda a equipe: no pé do menu do computador e, no celular, na aba Mais. Cada pessoa vê só os do cargo dela: o garçom vê os do garçom, o caixa vê os do caixa. O gerente vê os dele e os dos dois, para treinar a equipe." },
+      { tipo: "melhoria", texto: "No celular, quando o passo a passo de um manual é feito na tela do computador, o fim dele diz isso antes, em vez de levar para uma tela que não tem aqueles passos." },
+      { tipo: "corrigido", texto: "Quem perde o acesso a uma parte da Gestão não continua mais dentro dela depois de recarregar a página." },
       { tipo: "melhoria", texto: "Em Configurações, Usuários, cada cargo mostra só os acessos que funcionam para ele. Financeiro, Configurações e Jarvas aparecem só para o Gerente e o Administrador; Frente de Caixa, Estoque e Relatórios, também para o Caixa. Onde não há quadrinho, a linha diz para quem o acesso vale." },
       { tipo: "interno", texto: "Transferir comandas saiu da lista de permissões porque não mudava nada: quem tem a Frente de Caixa transfere itens, como antes." },
       { tipo: "melhoria", texto: "Quem entra e ainda não tem acesso a nenhuma tela agora tem o botão Sair, para outra pessoa usar o aparelho." },

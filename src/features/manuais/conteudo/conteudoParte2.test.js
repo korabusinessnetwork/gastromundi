@@ -17,6 +17,7 @@ import { MANUAIS as FISCAL } from "./fiscal";
 import { MANUAIS as JARVAS } from "./jarvas";
 import { MANUAIS as DELIVERY } from "./delivery";
 import { MANUAIS as CELULAR } from "./celular";
+import { MANUAIS as COZINHA } from "./cozinha";
 
 /**
  * Os manuais da parte 2 (rodada 228): Relatórios, Financeiro e clientes,
@@ -242,6 +243,15 @@ function textoDaSecao(id, titulo) {
   return [s.titulo, ...s.passos, s.dica ?? ""].join("\n");
 }
 
+const textoDasSecoes = (id, titulos) => titulos.map((titulo) => textoDaSecao(id, titulo)).join("\n");
+
+// Rodada 341: o que é do Administrador (ligar a permissão) saiu para uma seção própria, que o
+// Caixa não vê. Os dois lugares continuam dizendo tudo o que diziam.
+const ONDE_FALA_DO_CADEADO = [
+  ["relatorios-abrir-o-relatorio", ["Abrir o Relatório", "Abrir sem pedir a senha"]],
+  ["equipe-o-que-cada-cargo-ve", ["Caixa"]],
+];
+
 const telaDoArquivo = (caminho) => textosEscritos(readFileSync(join(RAIZ_SRC, caminho), "utf8"));
 
 /** O que as telas da main (rodadas 230 a 236) mostram, e que o artigo tem de citar. */
@@ -276,8 +286,8 @@ describe("manuais da parte 2, o que a revisão achou (ajuste 1 da rodada 228)", 
     expect(ROTAS).toContain('telaDoApp("relatorio", RelatorioPage, "relatorio", MODULOS.RELATORIOS, "Relatórios", RotaDoRelatorio)');
     const citam = TEXTOS.filter(([, t]) => citacoes(t).includes("Acessar Relatório")).map(([onde]) => onde.split(".")[0]);
     expect([...new Set(citam)].sort()).toEqual(["equipe-o-que-cada-cargo-ve", "relatorios-abrir-o-relatorio"]);
-    for (const [id, titulo] of [["relatorios-abrir-o-relatorio", "Abrir o Relatório"], ["equipe-o-que-cada-cargo-ve", "Caixa"]]) {
-      const secao = textoDaSecao(id, titulo);
+    for (const [id, titulo] of ONDE_FALA_DO_CADEADO) {
+      const secao = textoDasSecoes(id, titulo);
       const citados = citacoes(secao);
       expect(citados, `${id}, ${titulo}`).toEqual(expect.arrayContaining(["Acesso Restrito", "Acessar Relatório", "Permissões por cargo", "Acesso deste funcionário"]));
       expect(secao, `${id}, ${titulo} diz que vale só na visita`).toMatch(/só até [^.]*sair/);
@@ -325,7 +335,7 @@ describe("manuais da parte 2, o que a revisão achou (ajuste 1 da rodada 228)", 
   // Rodada 280: a Gestão abre também para Financeiro e Relatórios, e o aviso
   // passou a dizer isso e o que o Gerente vê nela.
   it("quem leva a uma tela da Gestão aberta por outra permissão avisa para quem o menu Gestão aparece", () => {
-    const porOutraPermissao = SECOES_DA_GESTAO.filter((s) => s.to && s.perm !== "configuracoes");
+    const porOutraPermissao = SECOES_DA_GESTAO.filter((s) => s.to && s.perm && s.perm !== "configuracoes");
     expect(porOutraPermissao.map((s) => s.to).sort()).toEqual(["/app/financeiro", "/app/notas-fiscais"]);
     const semAviso = [];
     for (const a of TODOS) {
@@ -541,8 +551,8 @@ describe("manuais da parte 2, o que a revisão de segurança achou (ajuste 2 da 
     const porRelatorio = [...ROTAS.matchAll(/telaDoApp\("([^"]+)", \w+, "relatorio"/g)].map((m) => m[1]).filter((t) => t !== "relatorio").sort();
     expect(porRelatorio).toEqual(["dashboard", "notas-fiscais"]);
     const nomes = { dashboard: "Painel", "notas-fiscais": SECOES_DA_GESTAO.find((s) => s.to === "/app/notas-fiscais").label };
-    for (const [id, titulo] of [["relatorios-abrir-o-relatorio", "Abrir o Relatório"], ["equipe-o-que-cada-cargo-ve", "Caixa"]]) {
-      const s = textoDaSecao(id, titulo);
+    for (const [id, titulo] of ONDE_FALA_DO_CADEADO) {
+      const s = textoDasSecoes(id, titulo);
       for (const tela of porRelatorio) expect(s, `${id}, ${titulo} cita ${nomes[tela]}`).toContain(nomes[tela]);
       expect(s, `${id}, ${titulo} diz do faturamento`).toMatch(/faturamento/);
       expect(s, `${id}, ${titulo} sugere a pessoa`).toMatch(/prefira/i);
@@ -623,5 +633,64 @@ describe("manuais da equipe, só é oferecido o que funciona para o cargo (rodad
     expect(textoDaSecao("equipe-criar-usuario", "Onde fica")).toMatch(/só o Gerente pode ganhar esse acesso/);
     const dica = TEXTOS.map(([, t]) => t).find((t) => t.startsWith("A tela abre para quem tem a permissão Configurações, de fábrica o Administrador."));
     expect(dica).toMatch(/Além dele, só o Gerente pode ter essa permissão\./);
+  });
+});
+
+// Rodada 341 (pedido do dono de 2026-12-30): os manuais abrem para toda a equipe, cada cargo só
+// com os dele. O conteúdo diz onde eles ficam, e o que saiu do artigo de um cargo porque é
+// trabalho de outro virou a frase que diz a quem chamar.
+describe("manuais por cargo, o que o texto diz (rodada 341)", () => {
+  it("o que cada cargo vê: onde ficam os manuais, no computador e no celular, e quem lê o quê", () => {
+    const secao = textoDaSecao("equipe-o-que-cada-cargo-ve", "Os manuais de cada cargo");
+    expect(citacoes(secao)).toEqual(expect.arrayContaining(["Manuais", "Mais"]));
+    expect(secao).toMatch(/pé do menu do computador/);
+    expect(secao).toMatch(/O Garçom lê só os do Garçom, e o Caixa lê só os do Caixa/);
+    // Os dois lugares de que o texto fala existem.
+    expect(lerDoSrc("components", "desktop", "Sidebar.jsx")).toContain('to="/app/manuais"');
+    expect(lerDoSrc("pages", "mobile", "pagina", "apoio.jsx")).toContain('chave: "manuais"');
+  });
+
+  it("a ficha do cliente avisa quem não é da gerência que o fiado e a exclusão não são dele", () => {
+    const ficha = textoDaSecao("financeiro-cadastrar-cliente", "O que a ficha mostra");
+    expect(citacoes(ficha)).toEqual(expect.arrayContaining(["Saldo de fiado", "Sem pendências", "Em dia"]));
+    expect(ficha).toMatch(/mesmo quando o cliente tem conta em aberto/);
+    expect(ficha).toMatch(/Excluir cliente também é do Gerente e do Administrador/);
+  });
+
+  it("o caixa sabe a quem pedir o cancelamento do delivery, e como dizer o preço da entrega", () => {
+    expect(textoDaSecao("delivery-atender-os-pedidos", "Andar com o pedido")).toMatch(/Cancelar é do Gerente e do Administrador: chame um deles/);
+    expect(citacoes(textoDaSecao("delivery-atender-os-pedidos", "Dizer ao cliente quanto fica a entrega"))).toEqual(["Delivery", "Ver cardápio do cliente", "Ir para a entrega"]);
+  });
+
+  // Ajuste da revisão: sem a seção "Ligar", que é da gerência, o caixa lia "a chave desligada"
+  // sem saber que chave é nem de quem ela é.
+  it("o caixa sabe que chave é a do agendamento, e de quem ela é, antes de ler o que muda com ela", () => {
+    const passos = textoDaSecao("delivery-agendar-com-a-loja-fechada", "O que o cliente vê").split("\n");
+    const explica = passos.findIndex((p) => p.includes("Quem liga a chave “Agendar com a loja fechada” é a gerência."));
+    expect(explica).toBeGreaterThanOrEqual(0);
+    expect(explica).toBeLessThan(passos.findIndex((p) => /com a chave (ligada|desligada)/i.test(p)));
+  });
+
+  it("quem lê sobre os manuais de cada cargo não recebe a ordem de ligar acesso, que é do Administrador", () => {
+    const secao = textoDaSecao("equipe-o-que-cada-cargo-ve", "Os manuais de cada cargo");
+    expect(secao).toMatch(/Quando o Administrador liga o acesso, o manual aparece junto\./);
+    expect(secao).not.toMatch(/Ligue o acesso/);
+  });
+
+  // Ajuste da revisão: estes três artigos terminam na versão do celular, e estas partes ela não tem.
+  // O aviso de pedido novo entrou na integração: no celular o som é ligado por outra faixa.
+  it("a parte que a versão do celular não tem diz que é no computador", () => {
+    expect(textoDaSecao("delivery-atender-os-pedidos", "Dizer ao cliente quanto fica a entrega")).toMatch(/No computador, no alto da tela “Delivery”, toque em “Ver cardápio do cliente”/);
+    const aviso = textoDaSecao("delivery-atender-os-pedidos", "Ouvir o aviso de pedido novo");
+    expect(aviso).toMatch(/No computador, na aba “Pedidos”, toque em “Ativar avisos”/);
+    expect(aviso).toMatch(/Para o alerta aparecer no computador mesmo com outra janela na frente, toque em “Permitir alerta do sistema”/);
+    expect(aviso).toMatch(/No celular, se aparecer “Ativar som dos pedidos”, toque nele/);
+    expect(textoDaSecao("delivery-horario-automatico", "Cardápio online sempre em dia")).toMatch(/As duas chaves ficam só no computador\./);
+    const cozinha = COZINHA.find((a) => a.id === "cozinha-painel-de-producao").secoes.find((x) => x.titulo === "Imprimir a via de produção");
+    expect(cozinha.passos[0]).toMatch(/^No computador, toque no ícone da impressora/);
+    // E a versão do celular de cada uma continua sem ela: se ganhar, o manual muda junto.
+    expect(lerDoSrc("pages", "mobile", "modulos", "delivery", "DeliveryModulo.jsx")).not.toMatch(/Ver cardápio do cliente|Ativar avisos|Permitir alerta do sistema/);
+    expect(lerDoSrc("pages", "mobile", "modulos", "configuracoes", "SecaoDelivery.jsx")).not.toContain("Publicar produto novo automaticamente");
+    expect(lerDoSrc("pages", "mobile", "modulos", "cozinha", "CozinhaModulo.jsx")).not.toContain("Imprimir via de produção");
   });
 });
