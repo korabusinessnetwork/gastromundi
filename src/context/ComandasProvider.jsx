@@ -13,6 +13,7 @@ import {
   recusaDoCancelamento, cancelarItensNaLista, cancelarTodosOsItens,
   SENHA_RECUSADA_AO_CANCELAR_COMANDA, SENHA_RECUSADA_AO_CANCELAR_ITEM, CANCELAR_SEM_INTERNET, ITEM_MUDOU, CANCELAMENTO_SEM_CONFIRMACAO,
 } from "@/features/comandas/regras/cancelamentoNaComanda";
+import { useAcoesDeTransferencia } from "@/features/comandas/hooks/useAcoesDeTransferencia";
 import { funcaoAindaNaoExiste } from "@/features/caixa/dados/caixa";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import { LOCK_TTL_MS, donoDaTrava, nomeTrava } from "@/features/comandas/regras/comandaLock";
@@ -382,6 +383,12 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     return { error: null, items, total, autorizadoPor: data.autorizado_por ?? null };
   };
 
+  // ── Transferir itens pelo banco (TD116, rodada 342) ───────────
+  // A Frente de Caixa continua com o caminho dela (acoesTransferencia.js).
+  const { transferirItens, conferirTransferencia } = useAcoesDeTransferencia({
+    definirComandas: setPendingLocal, currentUser, aindaComQuemPediu, registrarEvento, reportarFalha, reportarInconsistencia,
+  });
+
   // ── Trava de edição de comanda (Leva 14) ─────────────────────
   // Enquanto uma pessoa está com a comanda aberta, outra não mexe.
   // Adquirir = UPDATE condicional: só grava se a trava está livre, é minha,
@@ -466,15 +473,18 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   const addLancadaEstavel    = useFuncaoEstavel(addLancada);
   const cancelarComandaComSenhaEstavel = useFuncaoEstavel(cancelarComandaComSenha);
   const cancelarItensComSenhaEstavel   = useFuncaoEstavel(cancelarItensComSenha);
+  const transferirItensEstavel         = useFuncaoEstavel(transferirItens);
+  const conferirTransferenciaEstavel   = useFuncaoEstavel(conferirTransferencia);
   const valorComandas = useMemo(() => ({
     pending, lancadas,
     addPending: addPendingEstavel, removePending: removePendingEstavel, updatePending: updatePendingEstavel,
     adquirirTrava: adquirirTravaEstavel, liberarTrava: liberarTravaEstavel, renovarTrava: renovarTravaEstavel,
     addLancada: addLancadaEstavel,
     cancelarComandaComSenha: cancelarComandaComSenhaEstavel, cancelarItensComSenha: cancelarItensComSenhaEstavel,
+    transferirItens: transferirItensEstavel, conferirTransferencia: conferirTransferenciaEstavel,
   }), [pending, lancadas, addPendingEstavel, removePendingEstavel, updatePendingEstavel,
     adquirirTravaEstavel, liberarTravaEstavel, renovarTravaEstavel, addLancadaEstavel,
-    cancelarComandaComSenhaEstavel, cancelarItensComSenhaEstavel]);
+    cancelarComandaComSenhaEstavel, cancelarItensComSenhaEstavel, transferirItensEstavel, conferirTransferenciaEstavel]);
 
   return (
     <ComandasCargaContext.Provider value={valorCarga}>

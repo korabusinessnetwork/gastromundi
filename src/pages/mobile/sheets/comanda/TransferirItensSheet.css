@@ -1,0 +1,440 @@
+/* Transferir itens entre comandas, no celular do garçom (rodada 342). Por cima
+   da folha da comanda (9000), no mesmo desenho dela. Só tokens --gm-*, --fs-* e
+   --lh-*: segue o tema de cada estabelecimento. Pensada em 360 px. */
+
+.transferir-itens {
+  position: fixed;
+  inset: 0;
+  z-index: 9001;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.transferir-itens__fundo {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: color-mix(in srgb, var(--gm-bg) 78%, transparent);
+  cursor: pointer;
+}
+
+.transferir-itens__painel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 480px;
+  max-height: 92dvh;
+  border: 1px solid var(--gm-border);
+  border-bottom: none;
+  border-radius: 20px 20px 0 0;
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto);
+  box-shadow: 0 -8px 30px color-mix(in srgb, var(--gm-bg) 55%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .transferir-itens__painel {
+    animation: transferir-itens-sobe 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+}
+
+@keyframes transferir-itens-sobe {
+  from { transform: translateY(30%); opacity: 0; }
+  to   { transform: translateY(0); opacity: 1; }
+}
+
+/* ---------- Cabeçalho ---------- */
+
+.transferir-itens__cabecalho {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex-shrink: 0;
+  padding: 0.875rem 0.75rem 0.625rem 1.25rem;
+}
+
+.transferir-itens__titulos {
+  flex: 1;
+  min-width: 0;
+}
+
+.transferir-itens__titulo {
+  margin: 0;
+  font-family: var(--gm-font-titulo, var(--gm-font-texto));
+  font-size: var(--fs-xl);
+  line-height: var(--lh-xl);
+  font-weight: 700;
+}
+
+.transferir-itens__passos {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
+.transferir-itens__icone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  border: none;
+  border-radius: 12px;
+  background: var(--gm-surface);
+  color: var(--gm-muted);
+  font-size: var(--fs-lg);
+  cursor: pointer;
+}
+
+.transferir-itens__aviso {
+  flex-shrink: 0;
+  margin: 0 1.25rem 0.625rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid color-mix(in srgb, var(--gm-red) 40%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gm-red) 10%, transparent);
+  color: var(--gm-text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+}
+
+/* ---------- Corpo ---------- */
+
+.transferir-itens__corpo {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 1.25rem 1rem;
+}
+
+.transferir-itens__pergunta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 0 0.625rem;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 700;
+}
+
+.transferir-itens__pergunta p {
+  margin: 0;
+}
+
+.transferir-itens__tudo {
+  flex-shrink: 0;
+  min-height: var(--tap-min);
+  padding: 0 0.875rem;
+  border: 1px solid var(--gm-border);
+  border-radius: 12px;
+  background: var(--gm-surface);
+  color: var(--gm-accent);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.transferir-itens__dica {
+  margin: 0 0 0.75rem;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
+.transferir-itens__lista,
+.transferir-itens__vao {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---------- 1. O que vai ---------- */
+
+.transferir-itens__item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem;
+  border: 1px solid var(--gm-border);
+  border-radius: 14px;
+  background: var(--gm-surface);
+}
+
+.transferir-itens__item--vai {
+  border-color: var(--gm-accent);
+  background: var(--gm-alow);
+}
+
+.transferir-itens__item-todos {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  justify-content: center;
+  padding: 0.25rem 0.375rem;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.transferir-itens__item-nome {
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.transferir-itens__item-tem {
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  color: var(--gm-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.transferir-itens__quanto {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.transferir-itens__passo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  border: 1px solid var(--gm-border);
+  border-radius: 12px;
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-size: var(--fs-lg);
+  cursor: pointer;
+}
+
+.transferir-itens__numero {
+  min-width: 2.25rem;
+  text-align: center;
+  font-family: var(--gm-font-mono);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 2. Para onde ---------- */
+
+.transferir-itens__rotulo {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+}
+
+.transferir-itens__busca {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  margin-bottom: 0.625rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--gm-border);
+  border-radius: 12px;
+  background: var(--gm-input-bg, var(--gm-surface));
+  color: var(--gm-muted);
+}
+
+.transferir-itens__busca:focus-within {
+  border-color: var(--gm-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gm-accent) 30%, transparent);
+}
+
+.transferir-itens__busca input {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--gm-text);
+  font-family: inherit;
+}
+
+/* O foco é desenhado em volta da lupa e do campo: o do campo sozinho fazia um segundo contorno. */
+.transferir-itens .transferir-itens__busca input:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.transferir-itens__destinos {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.transferir-itens__destino {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 0.75rem;
+  width: 100%;
+  min-height: 56px;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--gm-border);
+  border-radius: 14px;
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.transferir-itens__destino--nova {
+  margin-bottom: 0.625rem;
+  border-color: var(--gm-accent);
+}
+
+.transferir-itens__destino--nova .transferir-itens__destino-total {
+  color: var(--gm-accent);
+  font-size: var(--fs-xl);
+}
+
+.transferir-itens__destino-nome {
+  min-width: 0;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.transferir-itens__destino-meta,
+.transferir-itens__destino-uso {
+  grid-column: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  color: var(--gm-muted);
+}
+
+.transferir-itens__destino-uso {
+  color: var(--gm-warn);
+  font-weight: 600;
+}
+
+.transferir-itens__destino-total {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  font-family: var(--gm-font-mono);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 3. Conferir ---------- */
+
+.transferir-itens__resumo {
+  margin-bottom: 0.75rem;
+  padding: 0.875rem;
+  border: 1px solid var(--gm-border);
+  border-radius: 14px;
+  background: var(--gm-surface);
+}
+
+.transferir-itens__de-para {
+  margin: 0 0 0.625rem;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 700;
+}
+
+.transferir-itens__vao li {
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 600;
+}
+
+/* ---------- Rodapé ---------- */
+
+.transferir-itens__rodape {
+  flex-shrink: 0;
+  padding: 0.75rem 1.25rem calc(0.875rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--gm-border);
+}
+
+.transferir-itens__senha {
+  margin-bottom: 0.75rem;
+}
+
+.transferir-itens__autoriza {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
+.transferir-itens__senha .senha-da-gerencia__rotulo {
+  margin-top: 0.375rem;
+}
+
+.transferir-itens__principal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 1rem;
+  border: none;
+  border-radius: 14px;
+  background: var(--gm-accent);
+  color: #fff;
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.transferir-itens__principal:disabled {
+  background: var(--gm-surface);
+  color: var(--gm-muted);
+}
+
+.transferir-itens button:disabled {
+  cursor: not-allowed;
+}
+
+.transferir-itens__passo:disabled,
+.transferir-itens__destino:disabled {
+  opacity: 0.55;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .transferir-itens__girando {
+    animation: transferir-itens-gira 0.7s linear infinite;
+  }
+}
+
+@keyframes transferir-itens-gira {
+  to { transform: rotate(360deg); }
+}

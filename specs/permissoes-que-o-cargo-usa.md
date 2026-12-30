@@ -60,7 +60,7 @@ O computador tem caminho: **o Palm abre no computador também**, e é para onde 
 | Abrir comanda e lançar pedido, com escolhas e observação | Palm, no celular ou no computador |
 | Cancelar item com a senha de um gerente | Palm, na comanda, na lixeira do item |
 | Pedir a conta, atender a mesa que chamou, conferir o pedido da mesa | Palm |
-| **Transferir itens de uma comanda para outra** (o banco aceita) | **Sem caminho para ele.** Quem tem a Frente de Caixa |
+| **Transferir itens de uma comanda para outra** (o banco aceita) | **Sem caminho para ele.** Quem tem a Frente de Caixa. **Desde a rodada 342:** Palm, na comanda, com a senha de um gerente ou administrador (`specs/transferir-itens-pelo-celular.md`) |
 | **Mudar a mesa ou o apelido** de comanda que já tem mesa | **Sem caminho.** O Palm só preenche a mesa vazia. Quem tem a Frente de Caixa |
 | **Vincular o cliente** à comanda (com a permissão Clientes) | **Sem caminho.** Quem tem a Frente de Caixa |
 | **Reimprimir a via da cozinha e imprimir a conta** na impressora do computador | **Sem caminho.** O Palm avisa o caixa com "Pedir a conta"; a via, com quem tem a Frente de Caixa |

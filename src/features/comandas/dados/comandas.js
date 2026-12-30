@@ -6,6 +6,22 @@
 import { supabase } from "@/lib/supabase";
 import { assinarMudancas } from "@/lib/dados/tempoReal";
 import { ehComandaDeDelivery } from "@/features/delivery/regras/espelhoDoDelivery";
+import { CODIGO_SO_O_CAIXA_TIRA } from "@/features/comandas/regras/transferirItens";
+
+const COLUNAS_COMANDA = "id,comanda,items,status,note,total,garcom,created_by,created_at,updated_at,mesa,apelido,cliente_id,cliente_nome";
+
+/**
+ * O banco não deixa o garçom apagar comanda nem tirar item já lançado (rodada 342, migration 20270521), e
+ * nenhuma tela dele faz isso. A recusa só aparece no reenvio da fila sem internet, quando o caixa cobrou ou
+ * transferiu, saiu, e um garçom entrou no mesmo aparelho. `manterNaFila` é a marca que o reenvio já
+ * conhece: a operação espera ali quem possa gravar, em vez de ser descartada com a venda por entrar.
+ */
+const esperaQuemPode = (resposta) => {
+  const { error } = resposta ?? {};
+  if (error?.code !== CODIGO_SO_O_CAIXA_TIRA) return resposta;
+  const { code, message, details = null, hint = null } = error;
+  return { ...resposta, error: { code, message, details, hint, manterNaFila: true } };
+};
 
 export function listarComandas(colunas) {
   return supabase.from("pending").select(colunas).order("created_at", { ascending: false });
@@ -41,7 +57,7 @@ export const COMANDA_NAO_APAGADA = "comanda_nao_apagada";
  * recusa do banco e a falha de rede passam como vieram.
  */
 export async function excluirComanda(id) {
-  const { data, error } = await supabase.from("pending").delete().eq("id", id).select("id");
+  const { data, error } = esperaQuemPode(await supabase.from("pending").delete().eq("id", id).select("id"));
   if (error) return { data, error };
   if (!Array.isArray(data) || data.length === 0) {
     return {
@@ -57,13 +73,13 @@ export async function excluirComanda(id) {
  * transação só, com a linha travada (migration 20261202). `baseUids` são os
  * uids do snapshot de onde a tela derivou `items`.
  */
-export function gravarItensComanda({ id, items, baseUids, total }) {
-  return supabase.rpc("gravar_itens_comanda", {
+export async function gravarItensComanda({ id, items, baseUids, total }) {
+  return esperaQuemPode(await supabase.rpc("gravar_itens_comanda", {
     p_id: id,
     p_items: items,
     p_base_uids: baseUids,
     p_total: total,
-  });
+  }));
 }
 
 /**
@@ -91,6 +107,53 @@ export function cancelarItensNoBanco(id, { itens, motivo, senha }) {
     p_motivo: motivo,
     p_senha: senha,
   });
+}
+
+/**
+ * Rodada 342 (TD116): transfere itens lançados de uma comanda para outra num passo só, no banco (migration
+ * 20270521). `destino` é `{ id }`, uma comanda aberta, ou `{ nome }`, uma nova. O garçom precisa da `senha`
+ * de um gerente ou administrador, que o banco confere. `chave` é uma por folha aberta: se a resposta se
+ * perde no caminho, a mesma chave devolve o que já aconteceu, sem transferir de novo.
+ */
+export function transferirItensNoBanco(origemId, { itens, destino, senha, aparelho, chave }) {
+  return supabase.rpc("transferir_itens_comanda", {
+    p_origem_id: origemId,
+    p_itens: itens,
+    p_destino_id: destino?.id ?? null,
+    p_destino_nome: destino?.id ? null : destino?.nome ?? null,
+    p_senha: senha ?? null,
+    p_aparelho: aparelho,
+    p_transferencia: chave,
+  });
+}
+
+/**
+ * Se o banco já tem a transferência. O app sobe antes da migration, e a folha não oferece um botão que
+ * ainda não funciona. A coluna nasceu junto com a função, e ler uma coluna não faz nada.
+ *
+ * @returns {Promise<boolean|null>} null quando não deu para saber (sem internet)
+ */
+export async function bancoTransfereItens() {
+  const { error } = await supabase.from("pending").select("itens_transferidos").limit(1);
+  if (!error) return true;
+  return error.code === "42703" ? false : null;
+}
+
+/**
+ * As comandas como estão no banco, depois de uma resposta que se perdeu: as de `ids`, e as que têm linha
+ * com a marca desta tentativa (a comanda nova, que a tela ainda não conhece).
+ *
+ * @returns {Promise<{ data: { comandas: object[], marcadas: object[] }|null, error: object|null }>}
+ */
+export async function relerDepoisDaTransferencia(ids, chave) {
+  const ler = () => supabase.from("pending").select(COLUNAS_COMANDA);
+  const [comandas, marcadas] = await Promise.all([
+    ler().in("id", ids),
+    ler().contains("items", JSON.stringify([{ transferencia: chave }])),
+  ]);
+  const error = comandas.error ?? marcadas.error;
+  if (error) return { data: null, error };
+  return { data: { comandas: comandas.data ?? [], marcadas: marcadas.data ?? [] }, error: null };
 }
 
 /**
@@ -145,8 +208,6 @@ export function liberarTravaDaComanda(id, usuario) {
 export function assinarComandas(aoMudar) {
   return assinarMudancas("pending-realtime", { table: "pending" }, aoMudar);
 }
-
-const COLUNAS_COMANDA = "id,comanda,items,status,note,total,garcom,created_by,created_at,updated_at,mesa,apelido,cliente_id,cliente_nome";
 
 /**
  * A comanda aberta com este número, se existir (rodada 1.3 da revisão, D-09).

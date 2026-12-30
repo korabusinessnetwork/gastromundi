@@ -1,0 +1,356 @@
+// @vitest-environment jsdom
+// Rodada 342 (TD116), pedido do dono de 2026-12-30: "o garçom não pode transferir itens apenas com senha
+// admin ou gerente". Pelo celular, ele passa itens de uma comanda para outra só com a senha de um gerente ou
+// administrador, que o banco confere no mesmo passo. Quem transfere é o provedor (transferirItens): aqui se
+// prende o que a pessoa vê e o que a tela manda.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, act, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+const { trava, banco } = vi.hoisted(() => ({ trava: { bloqueio: null }, banco: { current: null } }));
+vi.mock("@/context/AppContext", async () => {
+  const { ganchosDoMock } = await import("@/test/mockApp");
+  return { ...ganchosDoMock, AppProvider: ({ children }) => children };
+});
+vi.mock("@/lib/supabase", async () => {
+  const { createMockSupabase } = await import("@/test/mockSupabase");
+  banco.current = createMockSupabase();
+  return { supabase: banco.current };
+});
+vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
+vi.mock("@/hooks/useTravaComanda", () => ({ useTravaComanda: () => ({ bloqueio: trava.bloqueio }) }));
+
+import { setAppMock } from "@/test/mockApp";
+import { donoDaTrava } from "@/features/comandas/regras/comandaLock";
+import MobilePage from "./MobilePage";
+
+const CERVEJA = { uid: "u1", id: 1, name: "Cerveja", price: 16.1, qty: 3 };
+const PAO = { uid: "u2", id: 2, name: "Pão", price: 9, qty: 1, obs: ["sem glúten"] };
+const PIZZA_CANCELADA = { uid: "u3", id: 3, name: "Pizza", price: 50, qty: 1, cancelado: true, motivoCancelamento: "desistiu" };
+const comanda = (id, numero, items, mais = {}) => ({
+  id, comanda: numero, mesa: "", apelido: null, status: "open", items, total: 57.3, garcom: "Gabi", created_at: new Date().toISOString(), ...mais,
+});
+const CINCO = comanda("c5", "5", [CERVEJA, PIZZA_CANCELADA, PAO]);
+const SEIS = comanda("c6", "6", [], { mesa: "2", garcom: "Guga", total: 0 });
+const DOZE = comanda("c12", "12", [], { total: 0 });
+const ESPELHO = { ...comanda("dlv_9", "Delivery 9", [CERVEJA]), created_by: "delivery", garcom: null };
+
+const GARCOM = { id: 7, name: "Gabi", username: "gabi", role: "garcom", permissions: { palm: true } };
+let transferirItens, conferirTransferencia, arvore, app;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  trava.bloqueio = null;
+  banco.current.reset();
+  transferirItens = vi.fn(() => Promise.resolve({ error: null, destino: SEIS, origemSaiu: false, autorizadoPor: "Gil Gerente" }));
+  conferirTransferencia = vi.fn(() => Promise.resolve({ error: null, destino: SEIS, origemSaiu: false, autorizadoPor: null }));
+});
+afterEach(() => { vi.restoreAllMocks(); });
+
+async function montar(mais = {}) {
+  app = { caixaAberto: true, currentUser: GARCOM, pending: [CINCO, SEIS, DOZE, ESPELHO], transferirItens, conferirTransferencia, products: [], ...mais };
+  setAppMock(app);
+  const no = () => <MemoryRouter><MobilePage /></MemoryRouter>;
+  const { rerender } = render(no());
+  arvore = { mudar: async (novo) => { app = { ...app, ...novo }; setAppMock(app); await act(async () => { rerender(no()); }); } };
+  await act(async () => {});
+  fireEvent.click(screen.getByRole("tab", { name: /Comandas/ }));
+  fireEvent.change(screen.getByPlaceholderText(/Buscar comanda/), { target: { value: "5" } });
+  await clicar(/^Comanda 5/);
+}
+const clicar = (nome, dentro = screen) => act(async () => { fireEvent.click(dentro.getByRole("button", { name: nome })); });
+const janela = () => within(screen.getByRole("dialog", { name: "Transferir itens" }));
+const semJanela = () => expect(screen.queryByRole("dialog", { name: "Transferir itens" })).toBeNull();
+const digitar = (rotulo, valor) => fireEvent.change(janela().getByLabelText(rotulo), { target: { value: valor } });
+
+/** Abre a janela e escolhe duas cervejas. */
+async function escolherDuas() {
+  await clicar("Transferir itens");
+  await clicar("Levar mais um Cerveja", janela());
+  await clicar("Levar mais um Cerveja", janela());
+}
+async function ateASenha() {
+  await escolherDuas();
+  await clicar("Continuar com 2 itens", janela());
+  await clicar(/^Comanda 6/, janela());
+}
+
+describe("o garçom transfere itens com a senha de um gerente", () => {
+  it("escolhe os itens, a comanda, digita a senha, e o banco recebe tudo de uma vez", async () => {
+    await montar();
+    await ateASenha();
+    // A última tela repete o que vai acontecer.
+    expect(janela().getByText("Da Comanda 5 para a Comanda 6")).toBeInTheDocument();
+    expect(janela().getByText("2× Cerveja")).toBeInTheDocument();
+    expect(janela().getByText("Só administrador ou gerente autoriza.")).toBeInTheDocument();
+    // Sem a senha o botão espera, e diz o que falta.
+    expect(janela().getByRole("button", { name: "Digite a senha" })).toBeDisabled();
+    digitar(/Senha do administrador \/ gerente/, "1234");
+    await clicar("Transferir 2 itens", janela());
+
+    expect(transferirItens).toHaveBeenCalledTimes(1);
+    const [origem, pedido] = transferirItens.mock.calls[0];
+    expect(origem.id).toBe("c5");
+    expect(pedido).toEqual({ itens: [{ uid: "u1", qty: 2 }], destino: { id: "c6" }, senha: "1234", chave: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+    semJanela();
+    expect(screen.getByText("2 itens foram para a Comanda 6, com a autorização de Gil Gerente.")).toBeInTheDocument();
+    // A folha da comanda continua aberta, com o que ficou nela.
+    expect(screen.getByRole("dialog", { name: "Detalhe de Comanda 5" })).toBeInTheDocument();
+  });
+
+  it("só aparece o que foi lançado e ainda vale, com a observação de cada linha", async () => {
+    await montar();
+    await clicar("Transferir itens");
+    expect(janela().getAllByRole("listitem")).toHaveLength(2);
+    expect(janela().getByText("“sem glúten”")).toBeInTheDocument();
+    expect(janela().queryByText("Pizza")).toBeNull();
+    expect(janela().getByRole("button", { name: "Escolha os itens" })).toBeDisabled();
+    // O mais para no que a comanda tem, e o toque no item leva todos.
+    await clicar("Levar todos: Cerveja", janela());
+    expect(janela().getByRole("button", { name: "Levar mais um Cerveja" })).toBeDisabled();
+    await clicar("Levar tudo", janela());
+    await clicar("Continuar com 4 itens", janela());
+    expect(janela().getByText("Para onde vão os 4 itens?")).toBeInTheDocument();
+  });
+
+  it("a lista de destinos é a das abertas do salão, em ordem, sem a própria e sem a do delivery", async () => {
+    await montar();
+    await escolherDuas();
+    await clicar("Continuar com 2 itens", janela());
+    const nomes = () => janela().queryAllByRole("button", { name: /^(Comanda|Delivery)/ }).map((b) => b.textContent);
+    expect(nomes()).toEqual([expect.stringContaining("Comanda 6"), expect.stringContaining("Comanda 12")]);
+    digitar("Número ou nome da comanda", "12");
+    expect(nomes()).toEqual([expect.stringContaining("Comanda 12")]);
+    // A que já existe se escolhe; não há como abrir outra com o mesmo número.
+    expect(janela().queryByRole("button", { name: /Abrir a/ })).toBeNull();
+    digitar("Número ou nome da comanda", "5");
+    expect(janela().getByText("Os itens já estão na Comanda 5. Escolha outra.")).toBeInTheDocument();
+    expect(janela().queryByRole("button", { name: /Abrir a/ })).toBeNull();
+  });
+
+  it("para uma comanda nova, basta digitar o número dela", async () => {
+    transferirItens.mockResolvedValue({ error: null, destino: comanda("n", "99", []), origemSaiu: false, autorizadoPor: "Gil" });
+    await montar();
+    await escolherDuas();
+    await clicar("Continuar com 2 itens", janela());
+    expect(janela().getByText("Para abrir uma comanda nova, digite o número dela.")).toBeInTheDocument();
+    digitar("Número ou nome da comanda", " 99 ");
+    await clicar("Abrir a Comanda 99", janela());
+    expect(janela().getByText("Da Comanda 5 para a Comanda 99, que vai ser aberta agora")).toBeInTheDocument();
+    digitar(/Senha do administrador/, "1234");
+    await clicar("Transferir 2 itens", janela());
+    expect(transferirItens.mock.calls[0][1].destino).toEqual({ nome: "99" });
+    expect(screen.getByText("2 itens foram para a Comanda 99, com a autorização de Gil.")).toBeInTheDocument();
+  });
+
+  it("a senha errada fica no campo dela, a janela continua, e a nova tentativa leva a mesma chave", async () => {
+    transferirItens.mockResolvedValueOnce({ error: { code: "senha_incorreta", message: "Senha incorreta. Apenas admin ou gerente pode transferir itens." } });
+    await montar();
+    await ateASenha();
+    digitar(/Senha do administrador/, "errada");
+    await clicar("Transferir 2 itens", janela());
+    expect(janela().getByRole("alert")).toHaveTextContent("Senha incorreta. Apenas admin ou gerente pode transferir itens.");
+    expect(janela().getByLabelText(/Senha do administrador/)).toHaveAttribute("aria-invalid", "true");
+    digitar(/Senha do administrador/, "certa");
+    expect(janela().queryByRole("alert")).toBeNull();
+    await clicar("Transferir 2 itens", janela());
+    semJanela();
+    const chaves = transferirItens.mock.calls.map(([, p]) => p.chave);
+    expect(chaves[0]).toBe(chaves[1]);
+  });
+
+  it("a origem que ficou sem item: a folha dela fecha, com o aviso de para onde foi", async () => {
+    transferirItens.mockResolvedValue({ error: null, destino: SEIS, origemSaiu: true, autorizadoPor: "Gil" });
+    await montar();
+    await ateASenha();
+    digitar(/Senha do administrador/, "1234");
+    await clicar("Transferir 2 itens", janela());
+    await arvore.mudar({ pending: [SEIS, DOZE] });
+    expect(screen.getByText("2 itens foram para a Comanda 6, com a autorização de Gil.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Detalhe de Comanda 5" })).toBeNull();
+  });
+});
+
+describe("caixa, gerente e administrador, no celular", () => {
+  it.each(["caixa", "gerente", "admin"])("o %s transfere sem o campo da senha, como na Frente de Caixa", async (role) => {
+    transferirItens.mockResolvedValue({ error: null, destino: SEIS, origemSaiu: false, autorizadoPor: null });
+    await montar({ currentUser: { ...GARCOM, role } });
+    await ateASenha();
+    expect(janela().queryByLabelText(/Senha/)).toBeNull();
+    await clicar("Transferir 2 itens", janela());
+    expect(transferirItens.mock.calls[0][1].senha).toBeNull();
+    expect(screen.getByText("2 itens foram para a Comanda 6.")).toBeInTheDocument();
+  });
+
+  // O cargo mudou no cadastro, e a tela ainda não sabe.
+  it("se o banco pedir a senha, o campo aparece", async () => {
+    transferirItens.mockResolvedValueOnce({ error: { code: "senha_necessaria", message: "Para transferir, digite a senha do administrador ou do gerente." } });
+    await montar({ currentUser: { ...GARCOM, role: "caixa" } });
+    await ateASenha();
+    await clicar("Transferir 2 itens", janela());
+    expect(janela().getByRole("alert")).toHaveTextContent("Para transferir, digite a senha do administrador ou do gerente.");
+    expect(janela().getByLabelText(/Senha do administrador/)).toBeInTheDocument();
+  });
+});
+
+describe("quando o botão não serve", () => {
+  const folha = () => within(screen.getByRole("dialog", { name: "Detalhe de Comanda 5" }));
+
+  it("sem internet ele diz isso antes de a pessoa preencher, e não abre nada", async () => {
+    await montar({ redeOnline: false });
+    const botao = folha().getByRole("button", { name: /Transferir itens/ });
+    expect(botao).toBeDisabled();
+    expect(botao).toHaveTextContent("Precisa de internet");
+  });
+
+  it("com o banco ainda sem a transferência, o botão não aparece", async () => {
+    banco.current.setTableError("pending", { code: "42703", message: "column pending.itens_transferidos does not exist" });
+    await montar();
+    expect(folha().queryByRole("button", { name: /Transferir itens/ })).toBeNull();
+    // E o resto da folha continua.
+    expect(folha().getByRole("button", { name: "Adicionar itens" })).toBeEnabled();
+    expect(folha().getByRole("button", { name: "Excluir Cerveja" })).toBeEnabled();
+  });
+
+  it("com a comanda em uso por outro aparelho, também não", async () => {
+    trava.bloqueio = { nome: "Caio" };
+    await montar();
+    expect(folha().getByText(/Em uso por Caio/)).toBeInTheDocument();
+    expect(folha().queryByRole("button", { name: /Transferir itens/ })).toBeNull();
+  });
+
+  it("nem na comanda sem item ativo", async () => {
+    await montar({ pending: [comanda("c5", "5", [PIZZA_CANCELADA]), SEIS] });
+    expect(folha().queryByRole("button", { name: /Transferir itens/ })).toBeNull();
+  });
+
+  it("a comanda de destino em uso aparece, parada, com o nome de quem está nela", async () => {
+    const emUso = { ...SEIS, editando_por: donoDaTrava("caio"), editando_nome: "Caio", editando_desde: new Date().toISOString() };
+    await montar({ pending: [CINCO, emUso, DOZE] });
+    await escolherDuas();
+    await clicar("Continuar com 2 itens", janela());
+    const seis = janela().getByRole("button", { name: /^Comanda 6/ });
+    expect(seis).toBeDisabled();
+    expect(seis).toHaveTextContent("Em uso por Caio");
+  });
+
+  it("outro aparelho entra na comanda com a janela aberta: ela fecha, e a tela diz por quê", async () => {
+    await montar();
+    await escolherDuas();
+    trava.bloqueio = { nome: "Caio" };
+    await arvore.mudar({});
+    semJanela();
+    expect(screen.getByText("Os itens não foram transferidos, porque Caio abriu a comanda. Tente de novo quando ela for liberada.")).toBeInTheDocument();
+    expect(transferirItens).not.toHaveBeenCalled();
+  });
+});
+
+describe("o que está no carrinho", () => {
+  it("não vai junto, e a janela avisa", async () => {
+    await montar({ products: [{ id: 9, name: "Suco", price: 8, category: "Bebidas", produzivel: true, disponivel: true }] });
+    expect(screen.queryByText(/está no carrinho/)).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /Pedido/ }));
+    const suco = screen.queryAllByRole("button", { name: /Suco/ })[0];
+    await act(async () => { fireEvent.click(suco); });
+    await clicar("Transferir itens");
+    expect(janela().getByText("O que está no carrinho ainda não foi lançado, e não vai junto.")).toBeInTheDocument();
+    expect(janela().queryByText("Suco")).toBeNull();
+  });
+});
+
+describe("a resposta que se perdeu no caminho", () => {
+  const SEM_CONFIRMACAO = { error: { code: "sem_confirmacao", message: "A internet caiu antes de o sistema responder. Toque em “Conferir as comandas” para saber se os itens mudaram." } };
+
+  it("não deixa tentar de novo antes de conferir, e conferir não transfere outra vez", async () => {
+    transferirItens.mockResolvedValue(SEM_CONFIRMACAO);
+    await montar();
+    await ateASenha();
+    digitar(/Senha do administrador/, "1234");
+    await clicar("Transferir 2 itens", janela());
+    expect(janela().getByRole("alert")).toHaveTextContent("A internet caiu antes de o sistema responder.");
+    expect(janela().queryByRole("button", { name: /^Transferir/ })).toBeNull();
+    expect(janela().queryByRole("button", { name: "Voltar" })).toBeNull();
+
+    conferirTransferencia.mockResolvedValueOnce(SEM_CONFIRMACAO);
+    await clicar("Conferir as comandas", janela());
+    expect(janela().getByRole("alert")).toHaveTextContent("A internet caiu antes de o sistema responder.");
+
+    await clicar("Conferir as comandas", janela());
+    expect(conferirTransferencia).toHaveBeenCalledTimes(2);
+    expect(conferirTransferencia.mock.calls[1][1].chave).toBe(transferirItens.mock.calls[0][1].chave);
+    expect(transferirItens).toHaveBeenCalledTimes(1);
+    semJanela();
+    expect(screen.getByText("2 itens foram para a Comanda 6.")).toBeInTheDocument();
+  });
+
+  it("se não aconteceu, o botão de transferir volta, com a mesma chave", async () => {
+    transferirItens.mockResolvedValueOnce(SEM_CONFIRMACAO);
+    conferirTransferencia.mockResolvedValueOnce({ error: { code: "nao_transferiu", message: "A transferência não aconteceu, e nada mudou. Confira e tente de novo." } });
+    await montar();
+    await ateASenha();
+    digitar(/Senha do administrador/, "1234");
+    await clicar("Transferir 2 itens", janela());
+    await clicar("Conferir as comandas", janela());
+    expect(janela().getByRole("alert")).toHaveTextContent("A transferência não aconteceu, e nada mudou.");
+    await clicar("Transferir 2 itens", janela());
+    expect(transferirItens.mock.calls[1][1].chave).toBe(transferirItens.mock.calls[0][1].chave);
+    semJanela();
+  });
+
+  it("a comanda que sai da lista enquanto não se sabe não fecha a janela: a tela ainda deve uma resposta", async () => {
+    transferirItens.mockResolvedValue(SEM_CONFIRMACAO);
+    conferirTransferencia.mockResolvedValue({ error: null, destino: SEIS, origemSaiu: true, autorizadoPor: null });
+    await montar();
+    await ateASenha();
+    digitar(/Senha do administrador/, "1234");
+    await clicar("Transferir 2 itens", janela());
+    await arvore.mudar({ pending: [SEIS, DOZE] });
+    expect(screen.queryByText(/saiu da lista de comandas abertas/)).toBeNull();
+    await clicar("Conferir as comandas", janela());
+    expect(screen.getByText("2 itens foram para a Comanda 6.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Detalhe de Comanda 5" })).toBeNull();
+  });
+});
+
+describe("a comanda mudou em outro aparelho", () => {
+  it("o item que saiu: volta para a escolha, vazia, com o motivo", async () => {
+    transferirItens.mockResolvedValueOnce({ error: { code: "item_mudou", message: "Um dos itens já saiu ou mudou em outro aparelho. A comanda foi atualizada, escolha de novo." } });
+    await montar();
+    await ateASenha();
+    digitar(/Senha do administrador/, "1234");
+    await clicar("Transferir 2 itens", janela());
+    expect(janela().getByRole("alert")).toHaveTextContent("Um dos itens já saiu ou mudou em outro aparelho.");
+    expect(janela().getByRole("button", { name: "Escolha os itens" })).toBeDisabled();
+  });
+
+  it.each(["destino_fechado", "ja_existe", "em_uso"])("%s: volta para a escolha da comanda, sem perder os itens nem a senha", async (code) => {
+    transferirItens.mockResolvedValueOnce({ error: { code, message: "Escolha outra comanda, por favor." } });
+    await montar();
+    await ateASenha();
+    digitar(/Senha do administrador/, "1234");
+    await clicar("Transferir 2 itens", janela());
+    expect(janela().getByRole("alert")).toHaveTextContent("Escolha outra comanda, por favor.");
+    await clicar(/^Comanda 12/, janela());
+    await clicar("Transferir 2 itens", janela());
+    expect(transferirItens.mock.calls[1][1]).toMatchObject({ itens: [{ uid: "u1", qty: 2 }], destino: { id: "c12" }, senha: "1234" });
+  });
+
+  it("a comanda que fechou: a janela fecha, e o aviso diz", async () => {
+    transferirItens.mockResolvedValueOnce({ error: { code: "comanda_fechada", message: "Esta comanda não está mais aberta. Ela foi fechada ou cancelada em outro aparelho." } });
+    await montar();
+    await ateASenha();
+    digitar(/Senha do administrador/, "1234");
+    await clicar("Transferir 2 itens", janela());
+    semJanela();
+    expect(screen.getByText(/Esta comanda não está mais aberta/)).toBeInTheDocument();
+  });
+
+  it("outro aparelho lança com a janela aberta: a escolha continua na mesma linha", async () => {
+    await montar();
+    await escolherDuas();
+    await arvore.mudar({ pending: [{ ...CINCO, items: [{ uid: "n", id: 8, name: "Café", price: 5, qty: 1 }, ...CINCO.items] }, SEIS] });
+    await clicar("Continuar com 2 itens", janela());
+    await clicar(/^Comanda 6/, janela());
+    expect(janela().getByText("2× Cerveja")).toBeInTheDocument();
+  });
+});

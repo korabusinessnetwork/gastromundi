@@ -49,6 +49,7 @@ import { comandasDoSalao } from "@/features/delivery/dados/deliveryPedidos";
 import { useContasPedidas } from "@/features/contaPedida/hooks/useContasPedidas";
 import { pedidaPeloCliente, textoDoAviso } from "@/features/contaPedida/regras/contaPedida";
 import { useChamadosDaMesa } from "@/features/qrNaMesa/hooks/useChamadosDaMesa";
+import { useTransferenciaDisponivel } from "@/features/comandas/hooks/useTransferenciaDisponivel";
 import { textoDoAvisoDeChamado } from "@/features/qrNaMesa/regras/chamados";
 
 
@@ -80,7 +81,7 @@ export function useMobilePage() {
   const { redeOnline, aindaComQuemPediu } = useOffline();
   const { ponteEndereco } = useConfig();
   const { products, produtosDaCopia, categoriaGrupoMap } = useCatalogo();
-  const { pending, addPending, updatePending, lancadas, addLancada, cancelarItensComSenha } = useComandas();
+  const { pending, addPending, updatePending, lancadas, addLancada, cancelarItensComSenha, transferirItens, conferirTransferencia } = useComandas();
   const { caixaAberto, sales, sessaoAbertaEm } = useCaixa();
   // Grupos de escolha (sabor, ponto, tamanho), pela mesma carga do PDV do
   // computador (rodada 195, C8), com a última carga boa guardada no aparelho
@@ -266,6 +267,10 @@ export function useMobilePage() {
   const [detalheComanda, setDetalheComanda] = useState(null);
   const [detalheVisible, setDetalheVisible] = useState(false);
   const detalheTimer = useRef(null);
+  // Rodada 342: a janela de transferir itens, por cima da folha. "ocupada" é com uma resposta do banco a
+  // caminho, ou uma que se perdeu e ainda não foi conferida.
+  const [transferindo, setTransferindo] = useState(null); // null | "aberta" | "ocupada"
+  const transferenciaDisponivel = useTransferenciaDisponivel();
 
   // ── Detalhe da comanda (folha inferior) ───────────────────────
   const abrirDetalhe = (order) => {
@@ -278,6 +283,7 @@ export function useMobilePage() {
     // primeiro relógio apagaria a folha aberta logo depois.
     if (detalheTimer.current) clearTimeout(detalheTimer.current);
     setDetalheVisible(false);
+    setTransferindo(null);
     detalheTimer.current = depois(() => setDetalheComanda(null), 300);
   };
 
@@ -333,6 +339,8 @@ export function useMobilePage() {
     quantasAbertas.current = abertas.length;
     if (daFolhaNaLista) { vistaNaLista.current = daFolha; return; }
     if (daFolha === null || vistaNaLista.current !== daFolha) return;
+    // A transferência que esvaziou a comanda a tira da lista: quem conta é a janela, quando souber.
+    if (transferindo === "ocupada") return;
     // A releitura volta vazia, sem erro, com o login vencido ou a mensalidade
     // bloqueada (rodada 236): o salão inteiro sumir de uma vez não diz que esta
     // comanda fechou. Quando a lista voltar sem ela, a folha fecha.
@@ -342,14 +350,14 @@ export function useMobilePage() {
     depois(() => setToast(""), 4000);
     fecharDetalhe();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [daFolha, daFolhaNaLista, abertas.length]);
+  }, [daFolha, daFolhaNaLista, abertas.length, transferindo]);
 
   // Comanda "em edição" (para a trava): a que está aberta em detalhe, ou
   // a que o garçom está digitando no fluxo de lançamento. A folha da comanda que
   // já pediu a conta não a segura mais, nem depois de o caixa marcar Conta
   // entregue: é a hora de ele entrar nela para cobrar, e o celular costuma ir
-  // para o bolso com a folha aberta. A exceção é a janela de excluir item, que
-  // muda o total: enquanto ela está aberta, a comanda fica segura.
+  // para o bolso com a folha aberta. As exceções são a janela de excluir item e a de
+  // transferir, que mudam o total: enquanto uma está aberta, a comanda fica segura.
   const [excluindoItem, setExcluindoItem] = useState(false);
   // Pelo id, e não pelo número: a que saiu do caixa pode já ter outra no lugar. A
   // folha guarda a última versão vista, para quando a comanda some da lista.
@@ -362,12 +370,22 @@ export function useMobilePage() {
   }, [vivaNaLista]);
   const naFolha = vivaNaLista ?? detalheComanda;
   const comandaEmEdicao = naFolha
-    ? contaPedida.jaPediu(naFolha.id) && !excluindoItem ? null : naFolha
+    ? contaPedida.jaPediu(naFolha.id) && !excluindoItem && !transferindo ? null : naFolha
     : aba === "pedido" && lancComanda.trim()
     ? mapa[lancComanda.trim()]
     : null;
   const { bloqueio } = useTravaComanda(comandaEmEdicao, true);
   const emUsoPorOutro = (order) => travadaPorOutro(order, currentUser?.username);
+
+  // Outro aparelho entrou na comanda com a janela de transferir aberta: ele pode estar recebendo o
+  // pagamento, e tirar itens mudaria o total. Com a resposta a caminho, quem decide é o banco.
+  const quemEntrou = bloqueio?.nome ?? (naFolha && emUsoPorOutro(naFolha) ? nomeTrava(naFolha) : null);
+  useEffect(() => {
+    if (transferindo !== "aberta" || !quemEntrou) return;
+    setTransferindo(null);
+    avisar(`Os itens não foram transferidos, porque ${quemEntrou} abriu a comanda. Tente de novo quando ela for liberada.`, 6000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transferindo, quemEntrou]);
 
   // ── Cardápio ──────────────────────────────────────────────────
   // Só o que está no cardápio: o catálogo traz também o pausado, o insumo e o
@@ -966,6 +984,7 @@ export function useMobilePage() {
     abrirModalLancar, selecionarComanda, persistirLancamento, handleLancar, porEmEspera,
     enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas,
     fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem,
+    transferindo, setTransferindo, transferenciaDisponivel, transferirItens, conferirTransferencia, avisar,
     chamados: chamadosDaMesa.chamados, atenderMesa,
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
     pedindoSairComCarrinho, continuarNoPedidoAoSair, sairSemLancar, lancarESair,

@@ -507,6 +507,7 @@ CREATE TABLE public.pending (
   em_preparo_em   timestamptz, -- 20260711
   pronto_em       timestamptz, -- 20260711
   cozinha_rodadas jsonb,       -- 20270311
+  itens_transferidos text[],   -- 20270521
   tenant_id  uuid NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
 );
 -- 20270311 (rodada 251): cada lançamento é uma rodada na cozinha, em
@@ -530,6 +531,15 @@ CREATE TABLE public.pending (
 -- As outras colunas do espelho continuam mudando pelo app (a situação, a observação, o preparo da
 -- cozinha), e as funções do banco que rodam como dono (cancelar_itens_comanda) mudam a lista. O
 -- servidor (service_role) e o dono do banco gravam direto.
+-- 20270521 (rodada 342, TD116 e a parte do garçom na TD040): o gatilho pending_garcom_nao_tira_item (BEFORE
+-- INSERT OR DELETE OR UPDATE OF items, status, itens_transferidos, função comanda_garcom_nao_tira_item(), sem
+-- SECURITY DEFINER) decide por so_lanca_na_comanda(): quem grava pelo app e não tem no token caixa, gerente
+-- nem admin. Recusa (GMC09): baixar a quantidade ou o preço de item ativo, tirar linha ativa, pôr linha de
+-- valor negativo, mudar a situação da comanda com item ativo e apagá-la. Caixa, gerente e admin gravam como
+-- antes. itens_transferidos guarda os uids das linhas que saíram inteiras por transferir_itens_comanda, para
+-- a lista velha de outro aparelho não as trazer de volta (gravar_itens_comanda); o que o app mandar nela é
+-- jogado fora. A linha mexida por uma transferência leva a marca `transferencia` (a chave da tentativa), e a
+-- que chegou por ela, a hora do lançamento em `lancado_em`, com `launched_at` vazio.
 
 -- ── pedidos_de_conta — 20270312_pedir_a_conta.sql ─────────────
 -- A mesa pediu a conta, avisado pelo celular do garçom (rodada 252). Vale
@@ -2178,6 +2188,18 @@ CREATE TABLE public.vigia_conferencias (
 -- comanda_do_delivery_so_pelo_servidor() (gatilho pending_delivery_so_pelo_servidor) / login_delivery_reservado() (gatilho
 --   users_login_delivery_reservado) → 20270513 (decidem por current_user, sem SECURITY DEFINER e sem EXECUTE para o app;
 --   o que cada um recusa está nas notas de pending e de users, acima)
+-- transferir_itens_comanda(p_origem_id, p_itens, p_destino_id, p_destino_nome, p_senha, p_aparelho, p_transferencia) → 20270521
+--   (SECURITY DEFINER, só authenticated: transfere itens lançados de uma comanda para outra, aberta ou nova, num passo só, no
+--   estabelecimento do login. O garçom precisa da senha de um gerente ou admin ativo, conferida por último pela
+--   autorizador_pela_senha, e a errada devolve a recusa; caixa, gerente e admin, no token e no cadastro, não precisam. Leva a
+--   situação da cozinha, grava a trilha em operator_logs e tira das abertas a origem sem item ativo. A mesma
+--   p_transferencia de novo devolve o que já aconteceu. GMC03 item mudou, GMC07 em uso, GMC08 nome que já existe, P0002)
+-- junta_na_transferencia(jsonb, jsonb), comanda_depois_da_transferencia(pending) → 20270521 (peças dela, sem EXECUTE para ninguém)
+-- numero_do_item(jsonb, numeric), linhas_ativas_da_comanda(jsonb), itens_da_comanda_baixaram(jsonb, jsonb), so_lanca_na_comanda() →
+--   20270521 (a leitura do item e a regra da trava do garçom; executáveis por authenticated porque o gatilho e a
+--   gravar_itens_comanda rodam com o login de quem grava)
+-- gravar_itens_comanda(p_id, p_items, p_base_uids, p_total) → 20261202, 20270209 e 20270521 (SECURITY INVOKER; a lista velha não
+--   desfaz cancelamento nem transferência, e a do garçom não diminui o que outro aparelho somou)
 -- limpar_jarvas_eventos(p_dias, p_dias_documento, p_lote) (só service role; pg_cron limpar-jarvas-eventos todo dia às 7h30 UTC; 90 dias, 1 ano para quem viu o documento) → 20270220
 --   (agregação SQL de vendas 30d/top produtos para o assistente do Jarvas — TD009 etapa 2)
 -- jarvas_retrato_do_negocio(p_agora timestamptz, p_limite_produtos int, p_limite_estoque int) → 20270221 e 20270428

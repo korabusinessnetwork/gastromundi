@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import {
   LuUser, LuClock, LuLock, LuPlus, LuX,
-  LuTrash2, LuEye, LuEyeOff, LuLoaderCircle, LuTriangleAlert,
+  LuTrash2, LuLoaderCircle, LuTriangleAlert, LuArrowLeftRight,
 } from "react-icons/lu";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 import ContaDaComanda from "./ContaDaComanda";
 import DetalhesNaComanda from "./DetalhesNaComanda";
+import SenhaDaGerencia from "./SenhaDaGerencia";
 import "./DetalheComandaSheet.css";
 
 /**
@@ -26,6 +27,10 @@ import "./DetalheComandaSheet.css";
  * o pop-up fecha e a folha diz por quê: excluir ali mudaria o total no meio do
  * pagamento. `onJanelaExcluir(aberta)` avisa o shell, que segura a comanda
  * enquanto o pop-up está aberto.
+ *
+ * Transferir itens (rodada 342): `transferir` é `{ semInternet, onAbrir }`, ou null quando não há o que
+ * transferir por aqui (comanda travada, sem item ativo, ou o banco ainda sem a função). A janela é da
+ * TransferirItensSheet. Sem internet o botão fica parado e diz por quê, antes de a pessoa preencher.
  *
  * Fica sempre montado pelo shell — anima entrando/saindo conforme
  * `visivel`, sem desmontar no meio da transição de saída.
@@ -56,7 +61,9 @@ function formatHora(iso) {
 }
 
 function LinhaItem({ item, podeExcluir, onExcluir }) {
-  const { name, qty, price, launched_at, cancelado, motivoCancelamento, autorizadoPor } = item;
+  const { name, qty, price, launched_at, lancado_em, cancelado, motivoCancelamento, autorizadoPor } = item;
+  // O que veio de outra comanda pelo celular guarda a hora em `lancado_em` (rodada 342).
+  const lancado = launched_at || lancado_em;
 
   return (
     <li
@@ -83,10 +90,10 @@ function LinhaItem({ item, podeExcluir, onExcluir }) {
             </span>
           ) : (
             <>
-              {launched_at ? (
+              {lancado ? (
                 <span className="detalhe-comanda-sheet__item-hora">
                   <LuClock aria-hidden="true" />
-                  {formatHora(launched_at)}
+                  {formatHora(lancado)}
                 </span>
               ) : null}
               {qty > 1 ? (
@@ -120,6 +127,7 @@ function LinhaItem({ item, podeExcluir, onExcluir }) {
 export default function DetalheComandaSheet({
   order,
   conta = null, // pedir a conta (rodada 252); null quando não há conta a pedir
+  transferir = null,
   visivel,
   onFechar,
   onAdicionar,
@@ -134,7 +142,6 @@ export default function DetalheComandaSheet({
   const [excluindo, setExcluindo] = useState(null); // { indice, item } | null
   const [motivo, setMotivo] = useState("");
   const [senha, setSenha] = useState("");
-  const [senhaVis, setSenhaVis] = useState(false);
   // Texto: "senha errada" e "não deu para verificar agora" são coisas diferentes.
   const [senhaErro, setSenhaErro] = useState("");
   // A recusa que não é da senha (sem internet, mensalidade, falha).
@@ -159,7 +166,6 @@ export default function DetalheComandaSheet({
       setExcluindo(null);
       setMotivo("");
       setSenha("");
-      setSenhaVis(false);
       setSenhaErro("");
       setErroGeral("");
       setVerificando(false);
@@ -176,7 +182,6 @@ export default function DetalheComandaSheet({
     setExcluindo({ indice, item });
     setMotivo("");
     setSenha("");
-    setSenhaVis(false);
     setSenhaErro("");
     setErroGeral("");
     setVerificando(false);
@@ -301,6 +306,19 @@ export default function DetalheComandaSheet({
         {/* A chave zera o recado de erro ao trocar de comanda e ao reabrir. */}
         {conta ? <ContaDaComanda key={`${order.id}-${visivel}`} items={items} {...conta} /> : null}
 
+        {transferir ? (
+          <button
+            type="button"
+            className="detalhe-comanda-sheet__transferir"
+            onClick={transferir.onAbrir}
+            disabled={transferir.semInternet}
+          >
+            <LuArrowLeftRight aria-hidden="true" />
+            Transferir itens
+            {transferir.semInternet ? <span className="detalhe-comanda-sheet__transferir-aviso">Precisa de internet</span> : null}
+          </button>
+        ) : null}
+
         <footer className="detalhe-comanda-sheet__footer">
           <div className="detalhe-comanda-sheet__total">
             <span className="detalhe-comanda-sheet__total-rotulo">Total</span>
@@ -372,38 +390,12 @@ export default function DetalheComandaSheet({
                 autoComplete="off"
               />
 
-              <label className="detalhe-comanda-sheet__excluir-rotulo" htmlFor="excluir-senha">
-                <LuLock aria-hidden="true" /> Senha do administrador / gerente
-              </label>
-              <div className="detalhe-comanda-sheet__excluir-senha-wrap">
-                <input
-                  id="excluir-senha"
-                  type={senhaVis ? "text" : "password"}
-                  placeholder="Digite a senha…"
-                  className={
-                    senhaErro
-                      ? "detalhe-comanda-sheet__excluir-input detalhe-comanda-sheet__excluir-input--erro"
-                      : "detalhe-comanda-sheet__excluir-input"
-                  }
-                  value={senha}
-                  onChange={(e) => { setSenha(e.target.value); setSenhaErro(""); setErroGeral(""); }}
-                  aria-invalid={senhaErro ? true : undefined}
-                  autoComplete="off"
-                />
-                <button
-                  type="button"
-                  className="detalhe-comanda-sheet__excluir-olho"
-                  onClick={() => setSenhaVis((v) => !v)}
-                  aria-label={senhaVis ? "Ocultar senha" : "Mostrar senha"}
-                >
-                  {senhaVis ? <LuEyeOff aria-hidden="true" /> : <LuEye aria-hidden="true" />}
-                </button>
-              </div>
-              {senhaErro ? (
-                <p className="detalhe-comanda-sheet__excluir-erro" role="alert">
-                  {senhaErro}
-                </p>
-              ) : null}
+              <SenhaDaGerencia
+                id="excluir-senha"
+                senha={senha}
+                onSenha={(valor) => { setSenha(valor); setSenhaErro(""); setErroGeral(""); }}
+                erro={senhaErro}
+              />
               {erroGeral ? (
                 <p className="detalhe-comanda-sheet__excluir-erro" role="alert">
                   {erroGeral}

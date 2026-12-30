@@ -25,9 +25,10 @@ export function pertenceAoGarcom(comanda, { nome, username } = {}) {
 
 /**
  * Soma os itens lançados pelo garçom desde `desde` (abertura do caixa).
- * Cada item conta se seu launched_at (fallback: created_at da comanda) for
- * >= desde. Ignora itens cancelados. Filtrar por timestamp faz o "reset"
- * ao reabrir o caixa ser automático — sem contador armazenado.
+ * Cada item conta se seu launched_at (fallback: lancado_em, do item que veio de
+ * outra comanda pelo celular, e created_at da comanda) for >= desde. Ignora itens
+ * cancelados. Filtrar por timestamp faz o "reset" ao reabrir o caixa ser automático,
+ * sem contador armazenado.
  *
  * @param {Array<object>} comandas - comandas (pending e/ou vendas)
  * @param {{nome?:string, username?:string, desde?:string|number|Date}} ctx
@@ -41,7 +42,7 @@ export function totalLancamentosGarcom(comandas, { nome, username, desde } = {})
     let contou = false;
     for (const it of Array.isArray(c.items) ? c.items : []) {
       if (it?.cancelado) continue;
-      const marco = it?.launched_at ?? c.created_at ?? c.at;
+      const marco = it?.launched_at || it?.lancado_em || c.created_at || c.at;
       const t = marco ? new Date(marco).getTime() : 0;
       if (t >= desdeMs) {
         const qtd = it.qty ?? 1;

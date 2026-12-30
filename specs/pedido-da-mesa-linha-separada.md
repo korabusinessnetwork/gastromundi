@@ -159,6 +159,7 @@ tocar em Atualizar, o aparelho com a versão antiga continua somando na linha do
   isso, por acaso. O manual diz o caminho; um campo de observação no celular é decisão do dono.
 - **A transferência entre comandas ainda junta linhas da pessoa com observações diferentes**: o Pão "sem glúten" escrito no caixa, transferido para uma comanda que já tem Pão, perde a
   observação. É anterior à rodada e é da observação da própria pessoa, fora do pedido. Vale uma rodada, porque pode ser alergia.
+  **Resolvido na rodada 342** (TD118): a transferência só junta linhas com as mesmas observações e o mesmo preço, por uma regra só, com a do banco (`specs/transferir-itens-pelo-celular.md`).
 - **Na janela de remover vários da Frente de Caixa**, se o pedido da mesa sai do carrinho sozinho com ela aberta, a posição do item pode mudar embaixo dela. É anterior à rodada.
 - **O garçom monta pela grade, por conta própria, o que acabou no pedido da mesa** (rodada 316): continua como lá.
 - **Para a integração**: ver "Para o integrador", na seção 12.

@@ -186,6 +186,46 @@ describe("PDVView, transferência de itens", () => {
     });
   });
 
+  // TD118 (rodada 342): o Pão "sem glúten" entrava na linha do Pão que já estava lá, e a observação sumia.
+  describe("a linha com outra observação não se junta no destino", () => {
+    const PAO = { uid: "o1", id: 5, name: "Pão", price: 9.1, qty: 2 };
+    const NO_DESTINO = { ...PAO, uid: "d1", qty: 1 };
+    const transferirTudo = async (naOrigem, jaLa) => {
+      montar([origemCom([naOrigem, BATATA]), destinoCom([jaLa], jaLa.price)]);
+      abrirModalDeTransferencia();
+      fireEvent.click(botoesTodos()[0]);
+      fireEvent.click(screen.getByRole("button", { name: /Comanda 8/ }));
+      await confirmar();
+      return updatePending.mock.calls.map(([, mudancas]) => mudancas);
+    };
+
+    it.each([
+      ["a que chega tem alergia escrita", { ...PAO, obs: ["sem glúten"] }, NO_DESTINO],
+      ["a que já estava tem, e a que chega não", PAO, { ...NO_DESTINO, obs: ["sem glúten"] }],
+      ["as duas têm, e são diferentes", { ...PAO, obs: ["sem glúten"] }, { ...NO_DESTINO, obs: ["sem queijo"] }],
+    ])("%s", async (_caso, naOrigem, jaLa) => {
+      const [destino, origem] = await transferirTudo(naOrigem, jaLa);
+      // A que já estava não muda, e a que chega fica separada, com a observação dela.
+      expect(destino.items).toEqual([jaLa, { ...naOrigem, uid: expect.any(String) }]);
+      // O valor das duas comandas é o de antes.
+      expect(destino.total).toBe(27.3);
+      expect(origem.total).toBe(20);
+    });
+
+    it("com a mesma observação continua numa linha só", async () => {
+      const [destino] = await transferirTudo({ ...PAO, obs: ["sem glúten"] }, { ...NO_DESTINO, obs: ["sem glúten"] });
+      expect(destino.items).toEqual([{ ...NO_DESTINO, obs: ["sem glúten"], qty: 3 }]);
+      expect(destino.total).toBe(27.3);
+    });
+
+    // A junção é uma regra só, com a do banco: juntar dois preços trocava o valor da conta.
+    it("a que tem outro preço fica separada, e o valor das duas comandas não muda", async () => {
+      const [destino] = await transferirTudo(PAO, { ...NO_DESTINO, price: 8 });
+      expect(destino.items.map((i) => [i.qty, i.price])).toEqual([[1, 8], [2, 9.1]]);
+      expect(destino.total).toBe(26.2);
+    });
+  });
+
   it("para comanda nova, a linha também ganha uid próprio", async () => {
     montar([origemCom([BATATA]), destinoCom([])]);
 

@@ -30,6 +30,7 @@ import { avisoDaEsperaLevada, textoDaListaGuardada } from "@/features/comandas/r
 import { avisoDoCardapioMudado } from "@/features/comandas/regras/pedidoConferido";
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { pedidoDoItem } from "@/features/comandas/regras/cancelamentoNaComanda";
+import { linhasParaTransferir, precisaDaSenhaParaTransferir, textoDaTransferencia } from "@/features/comandas/regras/transferirItens";
 import { useCelularComPedidoDaMesa } from "@/features/qrNaMesa/hooks/useCelularComPedidoDaMesa";
 import PedidoDaMesa from "@/features/qrNaMesa/componentes/PedidoDaMesa";
 import AvisoPorLer from "@/features/qrNaMesa/componentes/AvisoPorLer";
@@ -49,6 +50,7 @@ import SairComEsperas from "@/pages/mobile/sheets/comanda/SairComEsperas";
 import SairComCarrinho from "@/pages/mobile/sheets/lancamento/SairComCarrinho";
 import EscolhasSheet from "@/pages/mobile/sheets/escolhas/EscolhasSheet";
 import DetalheComandaSheet from "@/pages/mobile/sheets/comanda/DetalheComandaSheet";
+import TransferirItensSheet from "@/pages/mobile/sheets/comanda/TransferirItensSheet";
 import { temTelaMobile } from "@/pages/mobile/modulos/registro";
 
 import TelaModulo from "./mobile/pagina/TelaModulo";
@@ -65,6 +67,7 @@ export default function MobilePage() {
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
     carrinhoGuardado, tudoGuardado, qtdDaMesa, avisoDoCarrinho, marcarLevadoAoCaixa,
     mudancasDoCarrinho, carrinhoTravado, tirarForaDaVenda, tirarForaDaEspera, conferindoCarrinho, conferindoEsperas,
+    transferindo, setTransferindo, transferenciaDisponivel, transferirItens, conferirTransferencia, avisar,
   } = tela;
   const { contas } = contaPedida;
   // Quem cobra vê a marca na aba Comandas e entrega a conta pela folha.
@@ -311,6 +314,12 @@ export default function MobilePage() {
         onEntregar: cobra ? () => contaPedida.entregarConta(contas[orderDetalhe.id]) : undefined,
       }
     : null;
+
+  // Transferir itens (rodada 342): da comanda do salão que ainda está aberta, com item ativo, e que ninguém
+  // mais está usando. Sem internet o botão aparece parado, dizendo por quê.
+  const folhaTravada = !!(bloqueio || (orderDetalhe && emUsoPorOutro(orderDetalhe)));
+  const podeTransferir = orderDetalhe && abertas.includes(orderDetalhe) && !folhaTravada && linhasParaTransferir(orderDetalhe.items).length > 0
+    && (transferenciaDisponivel.disponivel || transferenciaDisponivel.semInternet);
 
   return (
     <div className="mobile-page">
@@ -569,11 +578,36 @@ export default function MobilePage() {
             : "Item excluído da comanda.");
           return { error: null };
         }}
-        travada={!!(bloqueio || (orderDetalhe && emUsoPorOutro(orderDetalhe)))}
+        transferir={podeTransferir ? { semInternet: transferenciaDisponivel.semInternet, onAbrir: () => setTransferindo("aberta") } : null}
+        travada={folhaTravada}
         nomeTrava={
           bloqueio?.nome ?? (orderDetalhe ? nomeTrava(orderDetalhe) : "")
         }
       />
+
+      {transferindo && orderDetalhe ? (
+        <TransferirItensSheet
+          key={orderDetalhe.id}
+          order={orderDetalhe}
+          abertas={abertas}
+          precisaDaSenha={precisaDaSenhaParaTransferir(currentUser)}
+          semInternet={redeOnline === false}
+          temNoCarrinho={cartItems.length > 0}
+          emUsoPorOutro={emUsoPorOutro}
+          nomeDeQuemUsa={nomeTrava}
+          onTransferir={(pedido) => transferirItens(orderDetalhe, pedido)}
+          onConferir={(pedido) => conferirTransferencia(orderDetalhe, pedido)}
+          onOcupada={(ocupada) => setTransferindo(ocupada ? "ocupada" : "aberta")}
+          onFechar={() => setTransferindo(null)}
+          onFecharComAviso={(texto) => { setTransferindo(null); avisar(texto, 6000); }}
+          onFeito={({ quantos, paraOnde, origemSaiu, autorizadoPor, jaFeita }) => {
+            // A comanda que ficou sem item saiu das abertas: a folha dela não tem mais o que mostrar.
+            if (origemSaiu) fecharDetalhe();
+            setTransferindo(null);
+            avisar(textoDaTransferencia({ quantos, destino: paraOnde, autorizadoPor, jaFeita }), 6000);
+          }}
+        />
+      ) : null}
 
       {janelaDeSair(revisarAntesDeSair)}
 

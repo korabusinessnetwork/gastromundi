@@ -7,7 +7,11 @@ vi.mock("@/lib/supabase", async () => {
   return { supabase: mockSupabase.current };
 });
 
-import { excluirComanda, COMANDA_NAO_APAGADA, buscarComandaAbertaPorNumero } from "./comandas";
+import {
+  excluirComanda, COMANDA_NAO_APAGADA, buscarComandaAbertaPorNumero, gravarItensComanda, transferirItensNoBanco, bancoTransfereItens, relerDepoisDaTransferencia,
+} from "./comandas";
+import { criarFila, drenarFila } from "@/lib/offline/fila";
+import { isErroDeRede } from "@/lib/offline/rede";
 
 beforeEach(() => {
   mockSupabase.current.calls.splice(0);
@@ -108,5 +112,83 @@ describe("buscarComandaAbertaPorNumero pula o espelho do delivery", () => {
     const r = await buscarComandaAbertaPorNumero("5");
     expect(r.error).toBe(falha);
     expect(r.data).toBeNull();
+  });
+});
+
+// Rodada 342: a operação que o caixa fez sem internet e outro login está mandando. O banco recusa ao garçom
+// apagar comanda e tirar item (GMC09, migration 20270521), e a fila descarta de vez o que não é falha de
+// rede. Marcada, ela espera na fila quem possa gravar, e as de trás seguem.
+describe("o que só o caixa pode fazer espera na fila, em vez de ser descartado", () => {
+  const RECUSA = { code: "GMC09", message: "O garçom não apaga comanda com item lançado.", details: null, hint: null };
+
+  it("apagar a comanda e gravar os itens voltam marcados para continuar na fila", async () => {
+    mockSupabase.current.setTableError("pending", RECUSA);
+    expect((await excluirComanda("c1")).error).toEqual({ ...RECUSA, manterNaFila: true });
+
+    mockSupabase.current.rpc.mockResolvedValueOnce({ data: null, error: RECUSA });
+    expect((await gravarItensComanda({ id: "c1", items: [], baseUids: ["u1"], total: 0 })).error).toEqual({ ...RECUSA, manterNaFila: true });
+  });
+
+  // O caixa cobrou sem internet, saiu, e um garçom entrou no mesmo aparelho: a comanda paga não pode voltar
+  // a ficar aberta para sempre. A exclusão espera o caixa, e o que está atrás dela na fila sobe.
+  it("no reenvio da fila, a exclusão fica guardada até o caixa entrar, e o resto sobe", async () => {
+    const guardado = new Map();
+    const fila = criarFila({ storage: { getItem: (k) => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, v), removeItem: (k) => guardado.delete(k) } });
+    fila.enfileirar({ tipo: "delete", id: "paga" });
+    fila.enfileirar({ tipo: "delete", id: "vazia" });
+    let quem = "garcom";
+    mockSupabase.current.setTableHandler("pending", () => {
+      const id = mockSupabase.current.calls.findLast((c) => c.method === "eq").args[1];
+      return quem === "garcom" && id === "paga" ? { data: null, error: RECUSA } : { data: [{ id }], error: null };
+    });
+    const passada = () => drenarFila({ fila, executar: (op) => excluirComanda(op.id), isErroDeRede });
+    expect(await passada()).toMatchObject({ enviadas: 1, falhas: [], restantes: 1 });
+    expect(fila.listar().map((op) => op.id)).toEqual(["paga"]);
+    quem = "caixa";
+    expect(await passada()).toMatchObject({ enviadas: 1, falhas: [], restantes: 0 });
+  });
+
+  it("e qualquer outra recusa segue como veio", async () => {
+    const outra = { code: "42501", message: "permission denied" };
+    mockSupabase.current.rpc.mockResolvedValueOnce({ data: null, error: outra });
+    expect((await gravarItensComanda({ id: "c1", items: [], baseUids: [], total: 0 })).error).toBe(outra);
+  });
+});
+
+describe("transferir itens pela função do banco (rodada 342)", () => {
+  it("manda a origem, os itens, o destino, a senha, o aparelho e a chave da tentativa", async () => {
+    mockSupabase.current.rpc.mockResolvedValueOnce({ data: { transferido: true }, error: null });
+    await transferirItensNoBanco("a", { itens: [{ uid: "u1", qty: 2 }], destino: { id: "b" }, senha: "1234", aparelho: "ana.ap-1", chave: "k1" });
+    expect(mockSupabase.current.rpc).toHaveBeenLastCalledWith("transferir_itens_comanda", {
+      p_origem_id: "a", p_itens: [{ uid: "u1", qty: 2 }], p_destino_id: "b", p_destino_nome: null, p_senha: "1234", p_aparelho: "ana.ap-1", p_transferencia: "k1",
+    });
+    await transferirItensNoBanco("a", { itens: [], destino: { nome: "99" }, aparelho: "ana.ap-1", chave: "k2" });
+    expect(mockSupabase.current.rpc.mock.lastCall[1]).toMatchObject({ p_destino_id: null, p_destino_nome: "99", p_senha: null });
+  });
+
+  it("o banco sem a migration é reconhecido pela coluna, sem chamar a função", async () => {
+    mockSupabase.current.setTableResult("pending", { data: [], error: null });
+    expect(await bancoTransfereItens()).toBe(true);
+    mockSupabase.current.setTableError("pending", { code: "42703", message: "column pending.itens_transferidos does not exist" });
+    expect(await bancoTransfereItens()).toBe(false);
+    // Sem resposta não dá para saber.
+    mockSupabase.current.setTableError("pending", { message: "TypeError: Failed to fetch" });
+    expect(await bancoTransfereItens()).toBeNull();
+  });
+
+  it("a releitura busca as comandas pelos ids e a que tem a marca da tentativa", async () => {
+    mockSupabase.current.setTableResult("pending", { data: [{ id: "a" }], error: null });
+    const { data, error } = await relerDepoisDaTransferencia(["a", "b"], "k1");
+    expect(error).toBeNull();
+    expect(data).toEqual({ comandas: [{ id: "a" }], marcadas: [{ id: "a" }] });
+    const chamadas = mockSupabase.current.calls.filter((c) => c.table === "pending");
+    expect(chamadas.find((c) => c.method === "in").args).toEqual(["id", ["a", "b"]]);
+    expect(chamadas.find((c) => c.method === "contains").args).toEqual(["items", JSON.stringify([{ transferencia: "k1" }])]);
+  });
+
+  it("e a falha de uma das duas leituras vale para as duas", async () => {
+    const rede = { message: "TypeError: Failed to fetch" };
+    mockSupabase.current.setTableError("pending", rede);
+    expect(await relerDepoisDaTransferencia(["a"], "k1")).toEqual({ data: null, error: rede });
   });
 });
