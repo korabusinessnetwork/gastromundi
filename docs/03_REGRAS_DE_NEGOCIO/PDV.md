@@ -331,6 +331,18 @@ a comanda: alguém da equipe confere e lança**, sempre, sem opção de ir diret
   grade ou pelo "+" (decisão do dono de 2026-12-30, rodada 340). A linha do cliente nunca passa do que ele pediu, tem a marca
   "Pedido da mesa", e as duas continuam separadas na comanda, na cozinha, na transferência e na tela de finalizar. Na conta
   impressa e no comprovante, a observação e o dono não separam: o mesmo produto, com a mesma escolha, sai numa linha só.
+- **A observação do item é escrita do mesmo jeito nas duas telas** (decisão do dono de 2026-12-30, rodada 343): "Obs." na linha
+  do carrinho, na Frente de Caixa e no celular do garçom, com até 120 letras, mais de uma por item. O que está escrito vale
+  mesmo sem confirmar: no Lançar pedido, no Finalizar comanda, no Lançar e sair, na espera, ao fechar o carrinho do celular,
+  no caixa que fecha e abre em outro aparelho, no tablet que vira e, só no celular, na página que recarrega. Na Frente de
+  Caixa o carrinho não fica guardado: recarregada a página, o pedido por lançar some inteiro, com a observação.
+- **Enquanto a tela diz "Salvando...", o carrinho da Frente de Caixa não muda.** A observação, a quantidade e a lixeira
+  esperam, e o produto tocado avisa para esperar: o que mudasse ali não iria para a comanda.
+- **Onde duas listas se juntam sozinhas, a observação ou o preço diferente é outra linha**: a transferência entre comandas, a
+  espera da mesma comanda e o carrinho que volta do aparelho. A lista "Pedidos em espera" diz a observação inteira ao lado de
+  cada item. No carrinho, tocar no produto de novo soma na linha da pessoa, com a observação dela.
+- **No pedido da mesa**, quando o item do cliente sai e fica um parecido da pessoa sem a observação dele, a frase diz o que
+  escrever em Obs., no celular e na Frente de Caixa, e sai quando a observação é escrita.
 - **Do carrinho sai só o que veio do pedido.** O que a pessoa pôs a mais fica, e o aviso diz isso.
 - **A tela avisa quando o carrinho engana.** Tirado o item do cliente com um parecido da pessoa ficando, em qualquer ordem: se o
   pedido saiu inteiro, que ele continua na lista; se ainda vai outro item dele, que o da pessoa está sem a observação, e como

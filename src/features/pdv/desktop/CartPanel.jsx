@@ -235,17 +235,20 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                     <div className="cart-panel__item-nome-texto">
                       {item.name}
                     </div>
-                    <BotaoDeObservacao item={item} escrevendo={escrevendo} onAbrir={() => abrirCampoObs(i)} />
+                    <BotaoDeObservacao item={item} escrevendo={escrevendo} onAbrir={() => abrirCampoObs(i)} travado={salvando} />
                   </div>
+                  {/* No meio da gravação nada aqui muda: o que vai para a comanda já foi montado, e o carrinho esvazia
+                      quando ela volta. O que mudasse sumiria calado (revisão da rodada 343). */}
                   <div className="cart-panel__qty-controles">
-                    <QtyBtn onClick={() => onChangeQty(i, item.qty - 1)} label="−" />
+                    <QtyBtn onClick={() => onChangeQty(i, item.qty - 1)} label="−" disabled={salvando} />
                     <span className="cart-panel__qty-valor">
                       {item.qty}
                     </span>
-                    <QtyBtn onClick={() => onChangeQty(i, item.qty + 1)} label="+" />
+                    <QtyBtn onClick={() => onChangeQty(i, item.qty + 1)} label="+" disabled={salvando} />
                     <button
                       type="button"
                       onClick={() => abrirExcluir("carrinho", i, item)}
+                      disabled={salvando}
                       aria-label={`Tirar ${item.name}`}
                       className="cart-panel__btn-remover"
                     >
@@ -278,6 +281,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                   onDesistir={() => setCampoObs(null)}
                   onSair={sairDoCampoObs}
                   onTirar={(n) => onChangeObs(i, semObservacao(item, n).obs)}
+                  travado={salvando}
                 />
 
                 <MarcaDoPedidoDaMesa item={item} itens={items} />
@@ -548,11 +552,12 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
   );
 }
 
-function QtyBtn({ onClick, label }) {
+function QtyBtn({ onClick, label, disabled }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       aria-label={label === "−" ? "Diminuir quantidade" : "Aumentar quantidade"}
       className="cart-panel__qty-btn"
     >

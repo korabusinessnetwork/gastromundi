@@ -30,7 +30,7 @@ const PAO = { id: 2, name: "Pão", price: 8, category: "Bebidas", active: true }
 
 const comanda = (numero) => ({ id: `ORDEM${numero}`, comanda: numero, mesa: "3", garcom: "Bruno", status: "open", items: [], total: 0, created_at: new Date().toISOString() });
 
-let app, updatePending, user, redesenhar;
+let app, updatePending, user, redesenhar, notify;
 const tocar = (nome) => user.click(screen.getByRole("button", { name: nome }));
 const campo = () => screen.getByPlaceholderText("Observação do item...");
 const semCampo = () => expect(screen.queryByPlaceholderText("Observação do item...")).not.toBeInTheDocument();
@@ -45,13 +45,14 @@ const mudarApp = (extra) => { setAppMock(app = { ...app, ...extra }); redesenhar
 beforeEach(async () => {
   vi.clearAllMocks();
   user = userEvent.setup();
+  notify = vi.fn();
   updatePending = vi.fn(() => Promise.resolve({ error: null }));
   setAppMock(app = {
     caixaAberto: true, pending: [comanda("7"), comanda("8")],
     products: [CHOPE, PAO], updatePending, addPending: vi.fn(() => Promise.resolve({ error: null })), removePending: vi.fn(() => Promise.resolve({ error: null })),
   });
-  const { rerender } = render(<MemoryRouter><PDVView notify={vi.fn()} /></MemoryRouter>);
-  redesenhar = () => rerender(<MemoryRouter><PDVView notify={vi.fn()} /></MemoryRouter>);
+  const { rerender } = render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
+  redesenhar = () => rerender(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
   await abrirComanda("7");
   await tocar(/^Chope/);
   await tocar(/^Pão/);
@@ -175,5 +176,49 @@ describe("o carrinho sai da tela com o campo aberto", () => {
     expect(etiqueta("alergia a limão")).not.toBeInTheDocument();
     await tocar("Lançar pedido");
     await waitFor(() => expect(gravados()).toEqual([[["Pão", 1, undefined]]]));
+  });
+});
+
+// Revisão da rodada 343: o que ia para a comanda já estava montado no toque em Lançar pedido, mas o carrinho aceitava
+// mudança até a gravação voltar, e aí era esvaziado. A alergia escrita nesse meio tempo virava etiqueta e sumia calada.
+describe("enquanto o pedido é gravado, o carrinho não aceita mudança", () => {
+  let gravar;
+  const travados = ["Adicionar observação em Chope", "Tirar observação sem gelo", "Tirar Chope"];
+  const mudarQuantidade = () => [...screen.getAllByRole("button", { name: "Diminuir quantidade" }), ...screen.getAllByRole("button", { name: "Aumentar quantidade" })];
+  beforeEach(async () => {
+    await user.type(campo(), "sem gelo{Enter}");
+    await tocar("Adicionar observação em Pão");
+    updatePending.mockImplementation(() => new Promise((ok) => { gravar = ok; }));
+  });
+
+  it.each([
+    ["no Lançar pedido", () => tocar("Lançar pedido")],
+    ["no Finalizar comanda", async () => { await tocar(/^Finalizar comanda/); await tocar("Sim, finalizar"); }],
+  ])("%s, nada do que está nele muda, e o produto tocado avisa para esperar", async (_como, sair) => {
+    await sair();
+    await screen.findByText("Salvando...");
+    for (const nome of travados) expect(screen.getByRole("button", { name: nome })).toBeDisabled();
+    for (const botao of mudarQuantidade()) expect(botao).toBeDisabled();
+    expect(campo()).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Confirmar" })).toBeDisabled();
+
+    await tocar(/^Pão/);
+    expect(notify).toHaveBeenCalledWith("O pedido está sendo lançado. Espere terminar para pôr mais itens.", "err");
+    expect(screen.getByText("Adicionando (2)")).toBeInTheDocument();
+    gravar({ error: null });
+    await waitFor(() => expect(screen.queryByText("Salvando...")).not.toBeInTheDocument());
+    expect(gravados()).toEqual([[["Chope", 1, ["sem gelo"]], ["Pão", 1, undefined]]]);
+  });
+
+  it("a gravação que falha devolve o carrinho como estava, e a observação pode ser escrita", async () => {
+    await tocar("Lançar pedido");
+    await screen.findByText("Salvando...");
+    gravar({ error: { message: "falhou" } });
+    await screen.findByRole("button", { name: "Lançar pedido" });
+    await user.type(campo(), "sem glúten{Enter}");
+    await tocar(/^Chope/);
+    updatePending.mockResolvedValue({ error: null });
+    await tocar("Lançar pedido");
+    await waitFor(() => expect(gravados().at(-1)).toEqual([["Chope", 2, ["sem gelo"]], ["Pão", 1, ["sem glúten"]]]));
   });
 });

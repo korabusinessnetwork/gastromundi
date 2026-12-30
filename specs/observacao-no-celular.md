@@ -241,3 +241,12 @@ O revisor independente pediu quatro pontos. Os quatro foram confirmados no códi
   existia. Os 2 que já passavam ficam como guarda: a comanda encerrada em outro aparelho, e a lista que rola com o Enviar todos à vista.
 - **10 mutações** do código novo, uma por vez, com o código restaurado e conferido: todas pegas, uma delas por laço sem fim (guardar a cada desenho, e não na saída).
 - `npm run lint` sem erro e sem aviso; `npm test` com 920 arquivos e 15835 testes, verde; `npm run build` limpo. Sem migration, sem banco e sem cenário.
+
+## 13. Integração (2026-12-30)
+A revisão do ajuste 1 aprovou com um menor, e a revisão de segurança achou dois pontos. Os dois foram corrigidos aqui, com teste visto falhando antes.
+
+1. **A observação escrita durante o "Salvando..." sumia calada na Frente de Caixa** (média, três revisores, o mesmo ponto). Era antigo, e mais largo que a observação: um produto tocado nesse meio tempo, e a quantidade mudada, também sumiam. O que ia para a comanda já estava
+   montado no toque, e o carrinho é esvaziado quando a gravação volta. Agora, enquanto grava, o "Obs.", o campo, o xis, o mais, o menos e a lixeira da linha nova esperam (`travado` nos dois componentes, `salvando` no `CartPanel`), e o produto tocado avisa "O pedido está sendo
+   lançado. Espere terminar para pôr mais itens." (`handleAddProduct`, em `usePdv.js`). Se a gravação falha, o carrinho volta como estava. O celular já não tinha o problema. Prova: "enquanto o pedido é gravado, o carrinho não aceita mudança" (caixa).
+2. **O texto da observação podia ir para o relatório de erros** (baixa, dois revisores). O Sentry guarda o rótulo do botão tocado, e o do xis é "Tirar observação" com o texto. O `scrubLGPD` agora tira o rótulo, o nome, o título e o texto alternativo de toda migalha de toque e de
+   tecla, em qualquer tela; ficam a marca, a classe e o tipo. Prova: "tira do toque e da tecla o rótulo do botão..." e "a migalha de verdade..." (`observabilidade.test.js`).
