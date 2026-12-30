@@ -31,6 +31,11 @@ describe("o alto do celular", () => {
     expect(Number(regra(toast, ".toast").match(/z-index:\s*(\d+)/)[1])).toBeGreaterThan(Number(regra(frase, ".aviso-por-ler").match(/z-index:\s*(\d+)/)[1]));
   });
 
+  // Integração da rodada 340: este é fixo na tela inteira, não some sozinho, e tapava a frase com o Entendi à mostra.
+  it("o aviso de que a internet voltou espera o Entendi, só no celular", () => {
+    expect(regra(pagina, "body:has(.mobile-page__alto .aviso-por-ler) .aviso-internet-voltou")).toMatch(/display:\s*none/);
+  });
+
   it("a frase ocupa espaço na página, fora da área que rola: a lista não passa por baixo dela", () => {
     expect(regra(frase, ".aviso-por-ler")).toMatch(/position:\s*relative/);
   });

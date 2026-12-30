@@ -48,6 +48,12 @@
   top: calc(100% + 20px);
 }
 
+/* O aviso de que a internet voltou é fixo na tela inteira e não some sozinho: por cima da frase, deixava o
+   Entendi dela à mostra sem o texto. Espera a pessoa ler, e aparece em seguida (integração da rodada 340). */
+body:has(.mobile-page__alto .aviso-por-ler) .aviso-internet-voltou {
+  display: none;
+}
+
 /* Área que troca de aba. Rola por dentro; o padding inferior reserva o
    espaço da BottomNav fixa (que não é filha deste fluxo). */
 .mobile-page__conteudo {

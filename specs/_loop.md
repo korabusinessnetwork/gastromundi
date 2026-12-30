@@ -1,3 +1,18 @@
+## Rodada 340, TD115: o que a equipe soma no pedido da mesa vai em outra linha, 2026-12-30
+- Decisão do dono (069, item 2), que muda a da rodada 320 no celular do garçom e na Frente de Caixa. A linha do cliente nunca passa do
+  que ele pediu e leva a marca "Pedido da mesa".
+- Construção com um ajuste da revisão (a frase nascia atrás do carrinho aberto). A segurança achou dois pontos médios de alergia
+  depois de lançar: a tela de finalizar juntava as duas linhas e "remover 1" cancelava a do cliente, e a folha da comanda e a janela
+  Transferir mostravam as duas iguais. O ajuste corrigiu oito pontos; a revisão dele achou o aviso verde por cima da frase da alergia
+  com o Entendi à mostra, corrigido num segundo ajuste. Revisão final aprovada, com um menor.
+- Na integração: o menor (o aviso de que a internet voltou espera o Entendi, medido em 360, 390 e 412 px), e o aviso de que o acesso
+  mudou, que passou a descer para baixo da frase. Fica de fora o aviso de falha na carga, que tapa também o botão.
+- Aberta a TD118 (a transferência perde a observação da equipe). Verificação na integração: ver o PR.
+
+## Merge da rodada 341, 2026-12-30
+- Verificação da integração: lint, build e 887 arquivos com 15074 testes, verdes na máquina local, e o CI do PR #364 verde.
+  Sem banco. Mesclado pela regra de rodada terminada em 898a9b45; deploy 8950953195. TD117 aberta (pendência AS).
+
 ## Rodada 341, TD116: os Manuais para toda a equipe, cada cargo só com os dele, 2026-12-30
 - Pedido do dono (decisão 070). Um mapa só diz quem lê cada artigo e cada seção; a lista, a busca, a contagem e o artigo aberto
   saem dele. De fábrica: garçom 9, caixa 25, gerente 84, administrador 93. Artigo sem cargo só aparece para o administrador e

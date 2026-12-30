@@ -52,6 +52,16 @@ describe("o aviso de acesso não cobre os outros avisos do alto (ajuste da revis
     expect(topo()).toBe("158px");
   });
 
+  // Integração da rodada 340: a frase do celular que espera a pessoa ler (a observação do cliente que ficou de fora).
+  it("com a frase do pedido da mesa por ler no celular, o aviso começa logo abaixo dela", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () { return caixaDe(this); });
+    porNaTela("aviso-por-ler", { top: 10, bottom: 210, left: 490, right: 950 });
+
+    render(<AvisoAcessoMudado mensagem={FRASE} onFechar={() => {}} />);
+
+    expect(topo()).toBe("218px");
+  });
+
   it("o aviso curto do canto, numa tela larga, fica ao lado e não empurra nada", () => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () { return caixaDe(this); });
     porNaTela("notification", { top: 16, bottom: 70, left: 1100, right: 1424 });

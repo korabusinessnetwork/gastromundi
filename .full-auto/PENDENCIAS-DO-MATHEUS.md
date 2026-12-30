@@ -3,6 +3,15 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AT. O que o garçom soma no pedido da mesa vai em outra linha (rodada 340, decisão 069, 2026-12-30)
+
+1. Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares do salão e nos caixas: a versão antiga continua pondo na mesma
+   linha, com a observação do cliente.
+2. **Decidir, sem pressa:** o celular do garçom não tem onde escrever observação. Quem precisa de mais um "sem gelo" pede ao cliente
+   para mandar outro pedido, ou ao caixa. Recomendo um campo de observação no carrinho do celular, igual ao "Obs." do computador.
+3. **Decidir, sem pressa:** a conta impressa junta dois sabores do mesmo preço e escreve só o primeiro ("2 Refri, Coca"). Recomendo
+   escrever cada sabor na sua linha.
+
 ## AS. Manuais por cargo (rodada 341, decisão 070, 2026-12-30)
 
 1. Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares e nos caixas.
@@ -25,7 +34,7 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
    acabou com o pedido aberto.
 2. **[decidido em 2026-12-30: manter como o caixa]** **Decidir (TD114):** o PDV rápido do celular (aba Mais) segue a regra do celular, que trava, ou a do caixa, que deixa vender?
    Recomendo a do caixa, como é hoje: é venda de balcão, com o cliente na frente.
-3. **[decidido em 2026-12-30: linha separada; rodada 340]** **Decidir (TD115), para o celular e a Frente de Caixa juntos:** o item que o garçom soma no pedido da mesa vai para a cozinha com
+3. **[feito na rodada 340, seção AT]** **Decidir (TD115), para o celular e a Frente de Caixa juntos:** o item que o garçom soma no pedido da mesa vai para a cozinha com
    a observação do cliente ("sem gelo"), porque entra na mesma linha. Recomendo passar a pôr em linha separada.
 
 ## AP. Cadastro de Produtos só do gerente e do administrador (rodada 318, decisão 068, 2026-12-29)

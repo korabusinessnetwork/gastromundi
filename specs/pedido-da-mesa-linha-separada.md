@@ -446,6 +446,8 @@ O texto da seção 12 para `PDV.md` continua valendo, com um item a mais:
 
 ### Resíduos
 - **A conta impressa junta dois sabores do mesmo preço e só escreve o do primeiro.** É anterior à rodada, e o papel do cliente ficou como estava de propósito. Mudar o papel é decisão do dono.
+- **O aviso de falha na carga ainda pode cobrir a frase no celular.** Ele é fixo no alto da tela inteira e tapa a frase e o Entendi juntos, então ninguém fecha o que não leu. O de que a internet voltou deixava o
+  Entendi à mostra: na integração ele passou a esperar o Entendi (`MobilePage.css`, com teste e medido em 360, 390 e 412 px), e o de que o acesso mudou passou a descer para baixo da frase (`AvisoAcessoMudado.jsx`).
 - **Um aviso verde pode sair antes da hora se outro apareceu segundos antes**: o relógio do primeiro apaga o que estiver na tela. Visto no Chrome, com o "Não deu para guardar neste celular" logo antes do Tirar do pedido. É
   anterior à rodada, e não toca a frase que espera a pessoa. Vale uma rodada curta em `useMobilePage.js`.
 - **Para o leitor de tela, as lixeiras de duas linhas do mesmo produto têm o mesmo nome** ("Remover Refri"). Quem vê a tela distingue pela linha, e a janela diz qual é antes de tirar.
