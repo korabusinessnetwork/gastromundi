@@ -42,6 +42,21 @@
   opacity: 1;
 }
 
+/* O carrinho fecha sozinho quando uma lixeira pede que a pessoa leia o aviso atrás dele. O
+   segundo toque do mesmo gesto cairia num produto do cardápio, e poria um item que ninguém
+   pediu: o fundo segura o toque enquanto a folha sai da tela (ajuste 1 da revisão da rodada
+   340). `visibility` só muda no fim da espera, e escondido o fundo não recebe toque. */
+.carrinho-sheet__backdrop {
+  visibility: hidden;
+  pointer-events: auto;
+  transition: opacity 300ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s 300ms;
+}
+
+.carrinho-sheet--aberto .carrinho-sheet__backdrop {
+  visibility: visible;
+  transition-delay: 0s;
+}
+
 .carrinho-sheet__painel,
 .lancar-sheet__painel {
   position: absolute;
@@ -886,6 +901,11 @@
   .lancar-sheet__cta,
   .lancar-sheet__espera {
     transition: none;
+  }
+
+  /* Sem animação, o fundo do carrinho ainda segura o segundo toque. */
+  .carrinho-sheet__backdrop {
+    transition: visibility 0s 300ms;
   }
 
   .carrinho-sheet__fechar:active,

@@ -38,9 +38,8 @@ gelo" (TD115, primeira parte). O que muda, igual no celular do garçom e na Fren
 - **A marca fica em toda linha do pedido**, e não só quando há duas iguais. É a mesma informação sempre no mesmo lugar, e quem vê a segunda linha surgir já sabe
   qual é a do cliente. Não havia marca na linha do carrinho, só a faixa em cima; o ícone é o dela.
 - **Tirar a linha do cliente por engano ganhou um aviso.** É a confusão que duas linhas do mesmo item criam: tirada a do cliente, sobra um Chope no carrinho, que
-  parece certo, vai para a cozinha sem a marca, e o pedido continua na lista para outra pessoa lançar. O aviso espera a pessoa tocar em Entendi: "Chope do pedido
-  da Mesa 5 saiu do carrinho, e o pedido continua na lista. O que ficou no carrinho é o que você pôs a mais.". Só aparece quando não sobra nenhum item do pedido e
-  ficou o mesmo item na linha da pessoa. Os outros casos não mudaram.
+  parece certo, vai para a cozinha sem a marca, e o pedido continua na lista para outra pessoa lançar. O aviso espera a pessoa tocar em Entendi. O
+  texto dele, quando ele aparece e onde é lido no celular mudaram no ajuste 1 (seção 11).
 - **O aviso de que o pedido saiu diz "e o que você pôs a mais ficou" sempre que algo fica.** A conta de antes só via o que tinha sido somado na linha do pedido:
   com uma Água da pessoa no carrinho, em linha própria, a Água ficava e o aviso não dizia. Como cada linha tem um dono, a conta virou "o que sobra sem a marca".
 - **A linha somada pela versão antiga não chega à nova, então não há conta para ela.** O carrinho da Frente de Caixa vive só na memória da página. O do celular vai
@@ -66,7 +65,8 @@ gelo" (TD115, primeira parte). O que muda, igual no celular do garçom e na Fren
 - `src/features/comandas/regras/pedidosEmEspera.js`, `carrinhoGuardado.js` e `pedidoConferido.js`, com os testes
 - `src/features/pdv/hooks/usePdv.js` e `src/pages/mobile/hooks/useMobilePage.js` (usam a regra)
 - `src/features/pdv/acoesTransferencia.js` (não junta as duas) e `PDVView.transferir.test.jsx`
-- `src/features/pdv/desktop/CartPanel.jsx` e `src/pages/mobile/sheets/lancamento/CarrinhoSheet.jsx`, com `lancamento.css` (a marca na linha; o rascunho da observação)
+- `src/features/pdv/desktop/CartPanel.jsx` e `src/pages/mobile/sheets/lancamento/CarrinhoSheet.jsx`, com `lancamento.css` (a marca na linha; o rascunho da observação;
+  no ajuste 1, o fundo do carrinho segura o segundo toque, com `lancamento.toque.test.js`)
 - `src/features/qrNaMesa/componentes/MarcaDoPedidoDaMesa.jsx`, o `.css` e o teste (novos)
 - `src/features/qrNaMesa/regras/pedidoDaMesa.js` (`semOPedido`), `hooks/usePedidoDaMesa.js`, `hooks/usePdvComPedidoDaMesa.js`, `hooks/useCelularComPedidoDaMesa.js` e
   `desktop/PedidoDaMesaNoPdv.jsx` (a lista desce quando entra item do pedido, e não a cada linha nova)
@@ -110,8 +110,9 @@ Todos cobravam a decisão da rodada 320, que o dono mudou:
 12. O pedido lançado por outro aparelho, com ou sem toque, ou recusado na folha, sai inteiro. O que a pessoa pôs fica, vai para a comanda uma vez, sem a marca nem a observação, e o
     aviso diz que ficou; sem nada dela, não diz. Prova: "o que a pessoa somou na grade fica...", "o que ela somou no + ..." e "com os itens no carrinho, eles saem..." (caixa); "outro
     aparelho já lançou o pedido..." e "a pessoa desiste do pedido na folha..." (celular).
-13. Tirada à mão a última linha do pedido com o mesmo item da pessoa ficando, o aviso espera a pessoa e diz que o pedido continua na lista; pôr o pedido na comanda de novo tira o aviso;
-    nos outros casos não aparece. Prova: "tirada a linha do cliente..." (caixa e celular); "tirar a da pessoa..." (caixa).
+13. Quando o pedido sai inteiro do carrinho por toque da pessoa e fica algo dela do mesmo produto, o aviso espera a pessoa e diz que o pedido continua na lista; pôr o pedido na comanda
+    de novo tira o aviso. No celular ele é lido na hora, sem folha nenhuma por cima. **Corrigido no ajuste 1**: a primeira versão dava este critério por atendido, e no celular o aviso
+    nascia atrás do carrinho aberto. Prova: critérios 22 a 27 (seção 11).
 14. O item que acabou trava as duas linhas, só a do pedido manda avisar a mesa, cada uma sai com o seu toque, e o aviso diz o nome uma vez, com o total. Prova: "a cozinha avisa que
     acabou..." (celular); "ao tirar as duas linhas do mesmo item..." (`pedidoConferido.test.js`).
 15. A frase da 316 continua certa: quem limpa, põe o pedido de novo e acrescenta o seu leva os dois, cada um na sua linha. Prova: "com o que o garçom acrescentou, diz para pôr de
@@ -136,7 +137,8 @@ Todos cobravam a decisão da rodada 320, que o dono mudou:
   pessoa, que faz o mesmo, ou em nada, e aí não conta. Nunca cai em outro botão (medido em 360x640, 390x844, 960x657 e 1366x657). A frase diz quantos foram de verdade. Do segundo em diante
   nada sai do lugar.
 - **A pessoa tira o Chope do cliente porque ele desistiu, e fica com o seu**: o aviso aparece, e é o que ela precisa saber. O pedido continua na lista até alguém tocar em Não vou lançar.
-- **Com outro item do pedido ainda no carrinho**, tirar a linha do Chope do cliente não avisa: o pedido vai com a marca pelos outros itens, como hoje.
+- **Com outro item do pedido ainda no carrinho**, tirar a linha do Chope do cliente não tira o pedido da mão: ele vai com a marca pelos outros itens. Se o Chope tinha observação e
+  ficou um da pessoa sem ela, o aviso diz isso (ajuste 1). Antes da rodada não sobrava um Chope parecido, e o "como hoje" que estava escrito aqui não valia para esse caso.
 - **A comanda fechada em outro aparelho com o carrinho aberto na Frente de Caixa**: a comanda some, e com ela o carrinho inteiro, com o aviso de sempre. No celular o carrinho não é da
   comanda, e o que a pessoa pôs fica.
 
@@ -164,7 +166,7 @@ tocar em Atualizar, o aparelho com a versão antiga continua somando na linha do
 - **O caminho comum não ganhou toque.**
 
 ## 10. Resultado da verificação (2026-12-30)
-21 de 21 critérios em sim.
+21 de 21 critérios em sim, na conta da construção. A revisão achou que o 13 não valia no celular: ver a seção 11.
 
 - **46 testes novos**: 14 da regra, 5 da marca, 9 da Frente de Caixa, 7 do celular, 1 do celular ao recarregar, 1 do gancho dele, 3 da transferência, 3 dos manuais, e 1 em cada um de
   `pedidoConferido`, `pedidosEmEspera` e `carrinhoGuardado`. Os que mudaram estão na seção 4.
@@ -180,3 +182,69 @@ tocar em Atualizar, o aparelho com a versão antiga continua somando na linha do
   cliente continua entrando como texto (React), e a linha da pessoa não o leva. A marca do pedido vem do banco, e nenhum caminho a põe na linha da pessoa nem a tira da do cliente. O que foi olhado
   com mais atenção: o item em dobro (o aviso ao tirar a linha do cliente), a observação que passa de um prato a outro (o rascunho de "Obs." e a transferência) e o preço (o "+" num item com escolha).
 - `npm run lint` sem erro e sem aviso; `npm test` com 883 arquivos e 14892 testes, verde; `npm run build` limpo. Sem migration, sem banco e sem cenário.
+
+## 11. Ajuste 1 da revisão (2026-12-30)
+Os três pontos da revisão foram conferidos no código e procedem. Nenhum foi recusado.
+
+- **Obrigatório, a frase nascia atrás do carrinho aberto.** No celular, a lixeira e o menos só existem dentro da folha do carrinho, que cobre a tela, e a frase fica no alto da página. Quem
+  tirava o Chope do cliente via uma folha normal, com o Chope dele e o Lançar pedido. **Agora o carrinho fecha quando uma frase espera a pessoa ler**, como já fazia quando outro aparelho lança
+  o pedido (rodada 320) e quando o Tirar do pedido diz um caminho (rodada 316). A regra passou a morar num lugar só, na função que mostra a frase (`useCelularComPedidoDaMesa`), e não em
+  quem a chama: a próxima frase que alguém criar não nasce escondida.
+  - Descartada a frase dentro da folha: seria mais uma caixa em cima do Lançar pedido, que já pode ter duas, com a lista espremida em 360x640, e nada obrigaria a parar nela. Com o carrinho
+    fechado, a pessoa lê antes de voltar a ele, que está a um toque, na barra de baixo.
+  - **O segundo toque do mesmo gesto.** Fechado embaixo do dedo, o carrinho deixava o toque duplo na lixeira cair num produto do cardápio: medido em 390x844, entrava uma Água no pedido. O
+    fundo do carrinho passou a segurar o toque nos 300 ms em que a folha sai da tela. Vale para todo fechamento do carrinho, também com menos movimento pedido no aparelho.
+- **Menor, o aviso dependia da ordem.** A conta olhava só a linha tocada por último, e o tirar da faixa (o item por escolher) não passava por ela. Agora, quando o pedido sai inteiro da mão, o
+  que ficou é comparado com **tudo o que veio dele** (`naMao.vieram`), também com o que nunca chegou ao carrinho. A regra é pura e serve às duas telas: `avisoDoQueFicou`, em
+  `pedidoDaMesa.js`.
+  - **Parecido é o mesmo produto, ou o mesmo combo, com qualquer escolha.** Quem troca o sabor pela grade, ou monta por ela o Refri que o pedido esperava escolher, fica com um item que não é
+    do pedido e parece ser. Para somar na linha da pessoa, a regra continua exigindo a mesma escolha.
+  - **Com outro item do pedido ficando**, o Chope da pessoa ia sem o "sem amendoim, alergia", e o pedido saía da lista como anotado, sem uma palavra. Ganhou frase própria, só quando o que saiu
+    tinha uma observação que o da pessoa não tem. Sem observação, os dois são iguais para a cozinha, e a tela não diz nada.
+- **Menor, a frase deixava de ser verdade.** "O que ficou no carrinho é o que você pôs a mais" ficava na tela com o carrinho limpo, ou depois de lançar. As frases novas contam o que aconteceu, e
+  continuam certas depois:
+  - o pedido saiu inteiro: "O pedido da Mesa 5 saiu do carrinho e continua na lista. O que você pôs a mais não faz parte dele.";
+  - ainda vai outro item dele: "Você tirou Chope do pedido da Mesa 5. O que você pôs a mais entrou sem a observação do cliente.".
+
+  A segunda dá lugar à primeira se o resto também sai: as duas têm o mesmo assunto, e a tela mostra só a última.
+
+### Critérios novos
+22. No celular, a frase que espera a pessoa nunca nasce atrás do carrinho nem da janela de lançar: eles fecham, o texto e o Entendi ficam à vista, e o Entendi responde ao toque. Prova: "o carrinho
+    fecha para a frase no alto ser lida..." e as outras de "a linha do cliente sai, e a do garçom fica" (celular), que cobram as folhas fechadas; medido no Chrome.
+23. O segundo toque do mesmo gesto na lixeira não põe nem tira nada. Prova: "o fundo do carrinho segura o toque..." (`lancamento.toque.test.js`); medido no Chrome.
+24. O aviso vem em qualquer ordem em que a pessoa tire os itens, também quando o último sai pela faixa sem nunca ter entrado no carrinho, e com outra escolha do mesmo produto. Prova: "com dois itens no
+    pedido..." (caixa e celular); "e também quando o que sai por último..." e "quem montou pela grade..." (caixa); "o que faltava escolher sai por último..." (celular); "o que a tela diz quando a pessoa
+    tira um item do pedido e o dela fica" (`pedidoDaMesa.test.js`).
+25. Com outro item do pedido ficando, no carrinho ou por escolher, o aviso só vem se a observação do cliente saiu com o item dele e o da pessoa não a tem; o pedido segue na mão e vai com a marca. Prova:
+    "com outro item dele ficando..." (caixa); "com outro item do pedido ficando..." (celular); "com outro item do pedido no carrinho..." e "... por escolher..." (`pedidoDaMesa.test.js`).
+26. Tirar a linha da pessoa, tirar só uma parte da do cliente, ou tirar a do cliente sem ficar nada parecido não avisa nada. Prova: "tirar a da pessoa, só uma parte..." (caixa); "nada parecido
+    ficou..." (`pedidoDaMesa.test.js`).
+27. A frase continua certa depois de limpar o carrinho e depois de lançar, e sai quando o pedido é posto na comanda de novo. Prova: "o carrinho fecha..." e "com dois itens no pedido..." (celular).
+
+### Testes que mudaram
+São desta mesma rodada, e o ajuste mudou o que eles cobravam:
+- "tirada a linha do cliente..." (caixa e celular) ganhou a frase nova. No celular virou "o carrinho fecha para a frase no alto ser lida...", e cobra as folhas fechadas.
+- "tirar a da pessoa, ou a do cliente com outro item dele ficando, não avisa nada" (caixa) fixava o silêncio na ordem errada. Virou "com dois itens no pedido, o aviso vem em qualquer ordem..." e "com
+  outro item dele ficando...". O que continua sem aviso está em "tirar a da pessoa, só uma parte...".
+- "nem com outro item dele por escolher..." (caixa) usava um Chope "sem gelo", que agora avisa. Virou "e também quando o que sai por último é o que faltava escolher...", com o Chope sem observação, e
+  continua cobrando o silêncio enquanto o Refri não sai.
+
+### Resíduos
+- **O celular fecha o carrinho também quando a pessoa tirou o do cliente de propósito.** É um toque a mais para voltar, só quando fica algo parecido, que é quando o carrinho engana.
+- **O aviso verde comum do alto cobre a frase por alguns segundos**, se os dois vêm juntos. Ele some sozinho, e a frase fica. É assim desde a rodada 320.
+
+### Resultado da verificação
+6 de 6 critérios novos em sim, e o 13 refeito.
+
+- **15 testes novos**: 7 da regra, 3 da Frente de Caixa, 3 do celular e 2 da folha de estilo. Contra o código de antes do ajuste, falham os 15, e também 3 dos 4 que mudaram; o outro, "tirar a da pessoa, só uma
+  parte...", já passava e fica como guarda. As folhas fechadas foram cobradas à parte: com as frases novas já no lugar e o carrinho ainda aberto, 3 dos 4 do celular falhavam por isso.
+- **19 mutações** do código do ajuste, uma por vez, com o código restaurado e conferido: 18 pegas. A que sobrou (a conta feita também ao tirar uma linha da própria pessoa) levou a pergunta para
+  dentro da regra, com o teste "o item tirado é da própria pessoa...", visto falhando antes.
+- **Medido no Chrome**, com a `MobilePage` e o CSS reais e toque de verdade, em 390x844 e 360x640, nos temas escuro e claro, com o pedido saindo inteiro e com outro item dele ficando:
+  - com o código de antes, medido em 390x844, o texto e o Entendi ficavam embaixo do fundo do carrinho, e tocar em Entendi não funcionava;
+  - agora os dois ficam à vista nos oito casos, a faixa do pedido também quando ele segue na mão, e o Entendi tira a frase;
+  - o segundo toque na lixeira, 150 ms depois do primeiro: sem a guarda, em 390x844, o pedido ia de 1 para 2 itens, com uma Água; com ela, a 60, 150 e 250 ms, nada muda em nenhum dos oito casos;
+  - o caminho inteiro da sonda do revisor: tirada a linha do cliente, a frase é lida, e a comanda recebe só o Chope da pessoa, com o pedido na lista e a frase ainda certa. A janela de lançar recebe os
+    toques assim que abre, por cima do fundo do carrinho que sai.
+- **Segurança**: nada a corrigir. O ajuste não toca em rede, banco nem dado guardado no aparelho. O nome do item e o da mesa entram na frase como texto (React).
+- `npm run lint` sem erro e sem aviso; `npm test` com 883 arquivos e 14907 testes, verde; `npm run build` limpo. Sem migration, sem banco e sem cenário.

@@ -367,32 +367,80 @@ describe("o que a pessoa acrescenta ao pedido da mesa vai em linha separada", ()
 
   // Com duas linhas do mesmo item, tirar a do cliente por engano deixa um carrinho que parece certo, e o
   // pedido, sem a marca na comanda, voltaria a ser lançado por outra pessoa.
+  const FIXO = ["err", { fixo: true, chave: "pedido-da-mesa:ped1" }];
+  const SAIU = ["O pedido da Mesa 5 saiu do carrinho e continua na lista. O que você pôs a mais não faz parte dele.", ...FIXO];
+  const SEM_A_DO_CLIENTE = ["Você tirou Chope do pedido da Mesa 5. O que você pôs a mais entrou sem a observação do cliente.", ...FIXO];
+  const coca = item({ produto_id: 9, nome: "Coca", qtd: 1, obs: null });
+  const refri = item({ produto_id: 2, nome: "Refri", qtd: 1, obs: null });
+  const faixa = () => screen.queryByRole("region", { name: "Pedido da Mesa 5" });
+
   it("tirada a linha do cliente com a da pessoa ficando, um aviso diz que o pedido continua na lista", async () => {
     await pegar([item({ qtd: 1 })]);
     await naGrade("Chope");
     await clicar("Tirar Chope", linhas()[0]);
-    expect(notify.mock.calls).toEqual([["Chope do pedido da Mesa 5 saiu do carrinho, e o pedido continua na lista. O que ficou no carrinho é o que você pôs a mais.", "err", { fixo: true, chave: "pedido-da-mesa:ped1" }]]);
-    expect(screen.queryByRole("region", { name: "Pedido da Mesa 5" })).not.toBeInTheDocument();
+    expect(notify.mock.calls).toEqual([SAIU]);
+    expect(faixa()).not.toBeInTheDocument();
     expect(screen.getByText("Adicionando (1)")).toBeInTheDocument();
   });
 
-  it("tirar a da pessoa, ou a do cliente com outro item dele ficando, não avisa nada", async () => {
-    await pegar([item({ qtd: 1 }), item({ produto_id: 9, nome: "Coca", qtd: 1, obs: null })]);
-    await naGrade("Chope");
-    await clicar("Tirar Chope", linhas()[1]);
+  // Ajuste 1 da revisão: a conta olhava só a linha tocada por último, e a ordem calava o aviso.
+  it("com dois itens no pedido, o aviso vem em qualquer ordem, quando o último sai", async () => {
+    await pegar([item({ qtd: 1, obs: null }), coca]);
     await naGrade("Chope");
     await clicar("Tirar Chope", linhas()[0]);
-    await clicar("Tirar Coca", linhas()[1]);
     expect(notify).not.toHaveBeenCalled();
+    await clicar("Tirar Coca", linhas()[1]);
+    expect(notify.mock.calls).toEqual([SAIU]);
+    expect(faixa()).not.toBeInTheDocument();
   });
 
-  it("nem com outro item dele por escolher: o pedido continua na mão, e a faixa também", async () => {
-    await pegar([item({ qtd: 1 }), item({ produto_id: 2, nome: "Refri", qtd: 1, obs: null })]);
+  it("e também quando o que sai por último é o que faltava escolher, pela faixa", async () => {
+    await pegar([item({ qtd: 1, obs: null }), refri]);
     await clicar("Fechar");
     await naGrade("Chope");
     await clicar("Tirar Chope", linhas()[0]);
+    // O Refri ainda vai, com a marca: o pedido continua na mão.
     expect(notify).not.toHaveBeenCalled();
-    expect(screen.getByRole("region", { name: "Pedido da Mesa 5" })).toHaveTextContent("Falta escolher:1× Refri");
+    expect(faixa()).toHaveTextContent("Falta escolher:1× Refri");
+    await clicar("Tirar Refri do pedido");
+    expect(notify.mock.calls).toEqual([SAIU]);
+    expect(faixa()).not.toBeInTheDocument();
+  });
+
+  it("quem montou pela grade o que o pedido esperava escolher, e tirou o do pedido pela faixa, também lê", async () => {
+    await pegar([{ ...refri, obs: "com limão" }, coca]);
+    await clicar("Fechar");
+    await naGrade("Refri");
+    await clicar("Coca");
+    await clicar("Adicionar ao pedido");
+    expect(linhas()).toHaveLength(2);
+    await clicar("Tirar Refri do pedido");
+    const SEM_LIMAO = [SEM_A_DO_CLIENTE[0].replace("Chope", "Refri"), ...FIXO];
+    expect(notify.mock.calls).toEqual([SEM_LIMAO]);
+    // O Refri do pedido nunca entrou no carrinho, e ainda conta quando o resto sai.
+    await clicar("Tirar Coca", linhas()[0]);
+    expect(notify.mock.calls).toEqual([SEM_LIMAO, SAIU]);
+  });
+
+  it("com outro item dele ficando, o pedido ainda vai: o aviso é da observação que saiu com o do cliente", async () => {
+    await pegar([item({ qtd: 1 }), coca]);
+    await naGrade("Chope");
+    await clicar("Tirar Chope", linhas()[0]);
+    expect(notify.mock.calls).toEqual([SEM_A_DO_CLIENTE]);
+    expect(faixa()).toBeInTheDocument();
+    // Saiu o resto: o aviso novo, com o mesmo assunto, toma o lugar dele na tela.
+    await clicar("Tirar Coca", linhas()[1]);
+    expect(notify.mock.calls).toEqual([SEM_A_DO_CLIENTE, SAIU]);
+  });
+
+  it("tirar a da pessoa, só uma parte da do cliente, ou a dele sem ficar outra igual, não avisa nada", async () => {
+    await pegar([item(), coca]);
+    await naGrade("Chope");
+    await menos(0);
+    await clicar("Tirar Chope", linhas()[1]);
+    await clicar("Tirar Chope", linhas()[0]);
+    await clicar("Tirar Coca", linhas()[0]);
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it("a lista desce até o pedido quando ele entra, e não volta ao começo dele quando a pessoa acrescenta", async () => {

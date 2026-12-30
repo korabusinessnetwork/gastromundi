@@ -22,6 +22,9 @@ const emLista = (obs) => [obs ?? []].flat();
  */
 export const mesmaLinha = (a, b) => mesmoItemDeVenda(a, b) && (a.pedidoDaMesa ?? null) === (b.pedidoDaMesa ?? null);
 
+/** O mesmo produto, ou o mesmo combo, com qualquer escolha. */
+export const mesmoDoCardapio = (a, b) => a.id === b.id && (a.combo?.comboId ?? null) === (b.combo?.comboId ?? null);
+
 /**
  * O item sem o que é do pedido da mesa nem da linha de onde ele saiu. As escolhas e o combo dele foram
  * lidos quando o pedido entrou, e os da tela do celular podem ser mais velhos: `escolhasDeAgora` diz à
@@ -75,12 +78,13 @@ export function mudarQuantidade(itens, indice, qtd, { pediu = 0, podeSomarEm } =
 
 /**
  * O que a pessoa pôs a mais do item de uma linha do pedido da mesa: quantos, e se foi sem alguma
- * observação do cliente (na Frente de Caixa ela pode escrever a mesma na linha dela).
+ * observação do cliente (na Frente de Caixa ela pode escrever a mesma na linha dela). `mesmo` diz o
+ * que conta como o item da linha.
  *
  * @returns {{ qtd: number, semAObservacao: boolean }}
  */
-export function acrescentadoPelaPessoa(itens, linha) {
-  const dela = itens.filter((i) => !doPedidoDaMesa(i) && mesmoItemDeVenda(i, linha));
+export function acrescentadoPelaPessoa(itens, linha, mesmo = mesmoItemDeVenda) {
+  const dela = itens.filter((i) => !doPedidoDaMesa(i) && mesmo(i, linha));
   const semAObservacao = emLista(linha.obs).some((o) => dela.some((i) => !emLista(i.obs).includes(o)));
   return { qtd: dela.reduce((soma, i) => soma + i.qty, 0), semAObservacao };
 }

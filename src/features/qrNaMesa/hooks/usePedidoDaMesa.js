@@ -5,13 +5,11 @@ import { reportarFalha } from "@/lib/observabilidade";
 import { listarCombosParaVenda } from "@/features/cardapio/dados/combos";
 import { carregarTodosGrupos } from "@/features/cardapio/dados/gruposEscolha";
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
-import { doPedidoDaMesa } from "@/features/comandas/regras/esperasGuardadas";
-import { acrescentadoPelaPessoa } from "@/features/comandas/regras/linhaDoCarrinho";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { rotuloDaMesa } from "@/features/qrNaMesa/regras/enderecoDaMesa";
 import { pegarPedido, recusarPedido, anotarPedido } from "@/features/qrNaMesa/dados/pedidosDaMesa";
 import {
-  comandaDoPedido, comandasParaOPedido, itemEscolhido, montarItensDoPedido, numeroSugerido, pedidoSemExplicacao, pedidosNoCarrinho,
+  avisoDoQueFicou, comandaDoPedido, comandasParaOPedido, itemEscolhido, montarItensDoPedido, numeroSugerido, pedidoSemExplicacao, pedidosNoCarrinho,
   porQueForaDaVenda, porQueNaoPego, recusaDoPedido, semOPedido,
 } from "@/features/qrNaMesa/regras/pedidoDaMesa";
 
@@ -34,19 +32,21 @@ const SEM_OPCOES = "Não deu para carregar as opções dos produtos. Toque de no
  * sai da lista quando a marca dele aparece numa comanda gravada.
  *
  * `naMao` é o dono do que liga o pedido ao carrinho, e nada disso se guarda em outro lugar:
- * de qual pedido são os itens, o que veio dele e quanto (`prontos`), o que falta escolher,
- * para qual comanda vai (`destino`) e em qual entrada (`entrada`, um número por toque em Pôr
- * na comanda). Quando ele fica null, tudo isso deixa de valer junto: a comanda de destino é
- * solta, e a conferência que estava no ar não lança mais nada. Fica null quando a pessoa
- * tira tudo, limpa ou volta (`largar`), e quando o pedido já não se lança daqui
- * (`tirarDoCarrinho`), aí com o aviso e o carrinho sem o que era dele.
+ * de qual pedido são os itens, o que veio dele e quanto (`prontos`), o que falta escolher, tudo
+ * o que ele trazia ao entrar, também o que a pessoa tirou depois (`vieram`), para qual comanda
+ * vai (`destino`) e em qual entrada (`entrada`, um número por toque em Pôr na comanda). Quando
+ * ele fica null, tudo isso deixa de valer junto: a comanda de destino é solta, e a conferência
+ * que estava no ar não lança mais nada. Fica null quando a pessoa tira tudo, limpa ou volta
+ * (`largar`), e quando o pedido já não se lança daqui (`tirarDoCarrinho`), aí com o aviso e o
+ * carrinho sem o que era dele.
  *
  * @param {{ products: object[], abertas: object[], cartItems: object[], setCartItems: Function, emUsoPorOutro: (order: object) => boolean,
  *   avisar: (texto: string, porLer?: string) => void, tirarAviso?: (id: string) => void, entrar: (destino: object, naMao: object) => void,
- *   impedimento?: (p: { vendo: object, naMao: object|null }) => string, aoCompletar?: () => void, aoPerder?: (semToque: boolean) => void }} p
- *   `aoPerder`: o pedido saiu do carrinho sem a pessoa tirar; `semToque`, sem ela ter acabado
- *   de tocar em nada. Aí ela pode nem estar olhando, e `avisar` recebe em `porLer` o pedido
- *   de que a frase fala: a tela a mostra até alguém dizer que leu, ou até `tirarAviso`.
+ *   impedimento?: (p: { vendo: object, naMao: object|null }) => string, aoCompletar?: () => void, aoPerder?: () => void }} p
+ *   `aoPerder`: o pedido saiu do carrinho sem a pessoa tirar.
+ *   `avisar` recebe em `porLer` o pedido de que a frase fala quando ela precisa ser lida: a pessoa
+ *   pode nem estar olhando, ou o que ficou no carrinho engana. A tela a mostra, sem nada por cima,
+ *   até alguém dizer que leu, ou até `tirarAviso`.
  */
 export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, emUsoPorOutro, avisar, tirarAviso, entrar, impedimento, aoCompletar, aoPerder }) {
   const { redeOnline, aindaComQuemPediu } = useOffline();
@@ -111,7 +111,8 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
     const { order } = destino;
     if (emUso(order)) return;
     entradas.current += 1;
-    const mao = { ...quais, entrada: entradas.current, entrou: false, destino: { comanda: String(order?.comanda ?? destino.numero), mesa: order?.mesa || quais.mesa, apelido: order?.apelido ?? "" } };
+    const vieram = [...quais.prontos, ...quais.porEscolher.map((p) => itemEscolhido(quais.id, p, [], p.qtd))];
+    const mao = { ...quais, vieram, entrada: entradas.current, entrou: false, destino: { comanda: String(order?.comanda ?? destino.numero), mesa: order?.mesa || quais.mesa, apelido: order?.apelido ?? "" } };
     fechar();
     // "O pedido continua na lista" deixou de ser verdade: ele está no carrinho.
     tirarAviso?.(mao.id);
@@ -189,7 +190,10 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
   // como o pedido que acabou de ser lançado daqui sai da mão: o carrinho esvaziou.
   const semNada = Boolean(naMao?.entrou) && naMao.porEscolher.length === 0 && !pedidosNoCarrinho(cartItems).includes(naMao.id);
   useEffect(() => { if (semNada) { setNaMao(null); setEscolhendo(null); } }, [semNada]);
-  /** O pedido já não se lança daqui. `fora`: `[{ id, motivo }]`, com a frase de por quê. */
+  /**
+   * O pedido já não se lança daqui. `fora`: `[{ id, motivo }]`, com a frase de por quê. `semToque`: a
+   * pessoa não acabou de tocar em nada, e pode nem estar olhando.
+   */
   const tirarDoCarrinho = (fora, semToque = false) => {
     for (const { id, motivo } of fora) {
       const { naMao: mao, cartItems: itens } = deAgora.current;
@@ -198,23 +202,24 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
       if (mao?.id === id) largar();
       avisar(`${motivo} Os itens dele saíram do carrinho${ficou ? ", e o que você pôs a mais ficou" : ""}.`, semToque ? id : undefined);
     }
-    aoPerder?.(semToque);
+    aoPerder?.();
   };
 
   /**
    * A quantidade que a pessoa mudou numa linha do carrinho (rodada 340). `mudar` é a da tela, que
    * recebe também quantos o cliente pediu naquela linha: até ali o mais devolve o que ela tirou.
    *
-   * Tirada a última linha do pedido com a da pessoa, do mesmo item, ficando, o carrinho parece certo,
-   * e o pedido iria outra vez para a cozinha: a frase fica até ela ler.
+   * Tirada a linha do pedido com a da pessoa, do mesmo produto, ficando, o carrinho parece certo
+   * (`avisoDoQueFicou`): a frase fica até ela ler.
    */
   const mudarQtd = (mudar) => (indice, qtd) => {
     const linha = cartItems[indice];
     mudar(indice, qtd, naMao?.prontos.find((p) => p._key === linha?._key)?.qty);
-    if (qtd > 0 || !doPedidoDaMesa(linha) || naMao?.porEscolher.length > 0) return;
-    const ficam = cartItems.filter((i) => i !== linha);
-    if (pedidosNoCarrinho(ficam).length > 0 || acrescentadoPelaPessoa(ficam, linha).qtd === 0) return;
-    avisar(`${linha.name} do pedido da ${nomeDaMesa([linha.pedidoDaMesa])} saiu do carrinho, e o pedido continua na lista. O que ficou no carrinho é o que você pôs a mais.`, linha.pedidoDaMesa);
+    if (qtd <= 0 && naMao) avisarDoQueFicou(linha, cartItems.filter((i) => i !== linha), naMao.porEscolher);
+  };
+  const avisarDoQueFicou = (saiu, ficam, porEscolher) => {
+    const frase = avisoDoQueFicou({ saiu, ficam, faltaEscolher: porEscolher.length > 0, vieram: naMao.vieram, mesa: nomeDaMesa([naMao.id]) });
+    if (frase) avisar(frase, naMao.id);
   };
 
   const semEscolher = (mao, chave, quantos) => ({
@@ -247,8 +252,10 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
   };
   const tirar = (chave) => {
     const item = naMao.porEscolher.find((p) => p.chave === chave);
-    setNaMao(semEscolher(naMao, chave, item.qtd));
+    const mao = semEscolher(naMao, chave, item.qtd);
+    setNaMao(mao);
     if (escolhendo?.chave === chave) setEscolhendo(null);
+    avisarDoQueFicou(itemEscolhido(naMao.id, item, [], item.qtd), cartItems, mao.porEscolher);
   };
 
   // O que o tempo real já trouxe vale sem perguntar a ninguém: com a marca numa comanda desta

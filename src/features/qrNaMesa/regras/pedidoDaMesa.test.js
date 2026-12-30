@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   comoChamado, comandaDoPedido, pedidosNasComandas, pedidosNoCarrinho, semOPedido, montarItensDoPedido, itemEscolhido,
-  comandasParaOPedido, porQueNaoPego, recusaDoPedido, numeroSugerido,
+  comandasParaOPedido, porQueNaoPego, recusaDoPedido, numeroSugerido, avisoDoQueFicou,
 } from "./pedidoDaMesa";
 import { chamadosAbertos, chaveDoChamado, oQueAMesaPede, tempoDoChamado, textoDoAvisoDeChamado, quantasMesasChamando, aplicarChamado } from "./chamados";
 
@@ -171,6 +171,52 @@ describe("os itens no carrinho", () => {
     const ficou = semOPedido(carrinho, "p1");
     expect(ficou).toEqual([daPessoa]);
     expect(ficou[0]).toBe(daPessoa);
+  });
+});
+
+// Ajuste 1 da revisão da rodada 340: tirado o do cliente, o que a pessoa pôs a mais do mesmo produto parece ele.
+describe("o que a tela diz quando a pessoa tira um item do pedido e o dela fica", () => {
+  const SAIU = "O pedido da Mesa 5 saiu do carrinho e continua na lista. O que você pôs a mais não faz parte dele.";
+  const SEM_ELA = "Você tirou Chope do pedido da Mesa 5. O que você pôs a mais entrou sem a observação do cliente.";
+  const refri = (sabor, extra = {}) => ({ ...REFRI, qty: 1, combo: { escolhas: [{ produtoId: sabor, nome: sabor, qtd: 1 }] }, ...extra });
+  const doCliente = (item, obs) => ({ ...item, qty: 1, pedidoDaMesa: "p1", ...(obs ? { obs: [obs] } : {}) });
+  const chope = { ...CHOPE, qty: 1 };
+  const diz = (dados) => avisoDoQueFicou({ faltaEscolher: false, mesa: "Mesa 5", vieram: [dados.saiu], ...dados });
+
+  it("o pedido saiu inteiro: olha tudo o que veio nele, e não só o que saiu por último", () => {
+    const picanha = doCliente(PICANHA);
+    expect(diz({ saiu: picanha, ficam: [chope], vieram: [doCliente(CHOPE, "sem gelo"), picanha] })).toBe(SAIU);
+    expect(diz({ saiu: doCliente(CHOPE), ficam: [chope] })).toBe(SAIU);
+  });
+
+  it("o mesmo produto com outra escolha também: quem trocou o sabor pela grade montou um item que não é do pedido", () => {
+    expect(diz({ saiu: doCliente(refri("Coca")), ficam: [refri("Fanta")] })).toBe(SAIU);
+  });
+
+  it("o combo é outro item, também quando o principal dele é o próprio produto", () => {
+    const balde = { ...CHOPE, qty: 1, combo: { comboId: "k1", escolhas: [] } };
+    expect(diz({ saiu: doCliente(CHOPE), ficam: [balde] })).toBe("");
+    expect(diz({ saiu: doCliente(balde), ficam: [balde] })).toBe(SAIU);
+  });
+
+  it("nada parecido ficou, ou nada ficou: não diz nada", () => {
+    expect(diz({ saiu: doCliente(CHOPE, "sem gelo"), ficam: [{ ...PICANHA, qty: 1 }] })).toBe("");
+    expect(diz({ saiu: doCliente(CHOPE, "sem gelo"), ficam: [] })).toBe("");
+  });
+
+  it("o item tirado é da própria pessoa, com a observação que ela escreveu: não há o que dizer do pedido", () => {
+    const dela = refri("Coca", { obs: ["sem gelo"] });
+    expect(diz({ saiu: dela, ficam: [refri("Fanta"), doCliente(PICANHA)] })).toBe("");
+  });
+
+  it.each([
+    ["no carrinho", { ficam: [chope, doCliente(PICANHA)] }],
+    ["por escolher", { ficam: [chope], faltaEscolher: true }],
+  ])("com outro item do pedido %s, ele ainda vai: só avisa se a observação do cliente saiu com o dele", (_onde, resto) => {
+    expect(diz({ saiu: doCliente(CHOPE, "sem amendoim, alergia"), ...resto })).toBe(SEM_ELA);
+    expect(diz({ saiu: doCliente(CHOPE), ...resto })).toBe("");
+    const escrita = resto.ficam.map((i) => (i === chope ? { ...chope, obs: ["sem amendoim, alergia"] } : i));
+    expect(diz({ saiu: doCliente(CHOPE, "sem amendoim, alergia"), ...resto, ficam: escrita })).toBe("");
   });
 });
 

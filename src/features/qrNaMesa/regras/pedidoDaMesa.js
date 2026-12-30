@@ -11,6 +11,8 @@ import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { porQueSaiuDaVenda, produtoAcabadoNoCombo } from "@/features/cardapio/regras/acabou";
 import { categoriasQueSumiram, motivoDoComboDeMontar } from "@/features/cardapio/regras/composicaoDoCombo";
 import { resolverOpcoes } from "@/features/cardapio/dados/gruposEscolha";
+import { doPedidoDaMesa } from "@/features/comandas/regras/esperasGuardadas";
+import { acrescentadoPelaPessoa, mesmoDoCardapio } from "@/features/comandas/regras/linhaDoCarrinho";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { fusoDoEstabelecimento } from "@/utils/datas";
 import { novoUuid } from "@/lib/uuid";
@@ -66,6 +68,32 @@ export function pedidosNoCarrinho(itens) {
  * marca (`acrescentar`, em linhaDoCarrinho.js, rodada 340), e fica como está.
  */
 export const semOPedido = (itens, id) => itens.filter((item) => item.pedidoDaMesa !== id);
+
+/**
+ * O que dizer quando a pessoa tira um item do pedido, ou "" (rodada 340). O que ela pôs a mais do mesmo
+ * produto fica no carrinho, em linha dela, e parece o do cliente:
+ *
+ * - o pedido saiu inteiro: o que ficou vai para a cozinha sem a marca, e o pedido, que continua na lista,
+ *   iria outra vez. Olha tudo o que veio nele (`vieram`), porque o parecido pode ter saído antes do
+ *   último, e com qualquer escolha, porque há quem refaça o sabor pela grade;
+ * - ele ainda vai, com outro item no carrinho ou por escolher: só há o que dizer se o que saiu
+ *   (`saiu`) levou uma observação do cliente que o da pessoa não tem.
+ *
+ * A pessoa pode ler depois de limpar o carrinho ou de lançar: as frases contam o que aconteceu, e
+ * continuam certas.
+ *
+ * @param {{ saiu: object, ficam: object[], faltaEscolher: boolean, vieram: object[], mesa: string }} p
+ *   `ficam`: os itens que continuam no carrinho; `mesa`: como a tela a chama, "Mesa 5"
+ */
+export function avisoDoQueFicou({ saiu, ficam, faltaEscolher, vieram, mesa }) {
+  if (!doPedidoDaMesa(saiu)) return "";
+  const daPessoa = (item) => acrescentadoPelaPessoa(ficam, item, mesmoDoCardapio);
+  if (faltaEscolher || ficam.some(doPedidoDaMesa)) {
+    return daPessoa(saiu).semAObservacao ? `Você tirou ${saiu.name} do pedido da ${mesa}. O que você pôs a mais entrou sem a observação do cliente.` : "";
+  }
+  return vieram.some((item) => daPessoa(item).qtd > 0)
+    ? `O pedido da ${mesa} saiu do carrinho e continua na lista. O que você pôs a mais não faz parte dele.` : "";
+}
 
 // A chave da linha no carrinho é um uuid (integração das rodadas 330 a 336, resíduo da
 // rodada 331): o pedido monta várias linhas no mesmo milissegundo, e Date.now() +

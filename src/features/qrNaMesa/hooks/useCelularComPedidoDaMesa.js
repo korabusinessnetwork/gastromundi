@@ -23,10 +23,15 @@ export function useCelularComPedidoDaMesa(tela) {
   const relogio = useRef(null);
   useEffect(() => () => clearTimeout(relogio.current), []);
   // A frase que espera a pessoa ler: o aviso comum some em segundos, e o celular pode estar
-  // no bolso.
+  // no bolso. Ela fica no alto da página, e o carrinho aberto cobre a página inteira: ele fecha
+  // para ela aparecer (ajuste 1 da revisão da rodada 340).
   const [porLer, setPorLer] = useState(null);
   const avisar = (texto, esperar) => {
-    if (esperar) { setPorLer({ id: esperar, texto }); return; }
+    if (esperar) {
+      setPorLer({ id: esperar, texto });
+      tela.setCartAberto(false);
+      return;
+    }
     tela.setToast(texto);
     clearTimeout(relogio.current);
     relogio.current = setTimeout(() => tela.setToast(""), AVISO_MS);
@@ -59,11 +64,7 @@ export function useCelularComPedidoDaMesa(tela) {
     },
     aoCompletar: () => tela.setCartAberto(true),
     // Com a janela de lançar aberta, ela ficaria pedindo a comanda de um pedido que já saiu.
-    // O carrinho aberto taparia a frase que espera a pessoa.
-    aoPerder: (semToque) => {
-      tela.setShowLancar(false);
-      if (semToque) tela.setCartAberto(false);
-    },
+    aoPerder: () => tela.setShowLancar(false),
   });
   const { acao, conferindo } = useLancarConferindo(tela, pedido, (t) => t.lancComanda.trim());
 

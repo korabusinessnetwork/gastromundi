@@ -70,3 +70,23 @@ describe("o teclado da mesa no celular tem chaves 123 e ABC de 44 px de toque (g
     expect(linha["min-height"]).toMatch(ALVO);
   });
 });
+
+// Ajuste 1 da revisão da rodada 340: o carrinho fecha sozinho quando a lixeira pede que a pessoa leia o
+// aviso atrás dele. Medido no Chrome em 390x844, o segundo toque do mesmo gesto punha uma Água no pedido.
+describe("o fundo do carrinho segura o toque enquanto a folha sai da tela", () => {
+  const FUNDO = ".carrinho-sheet__backdrop";
+  const ABERTO = ".carrinho-sheet--aberto .carrinho-sheet__backdrop";
+  const daGuarda = css.slice(css.search(/\n\.carrinho-sheet__backdrop \{/));
+  const bloco = (seletor, onde) => onde.slice(onde.indexOf(`${seletor} {`)).match(/\{([^}]*)\}/)[1];
+
+  it("fechado ele some, para não travar a página, mas só depois da animação; aberto aparece na hora", () => {
+    expect(bloco(FUNDO, daGuarda)).toMatch(/visibility: hidden;\s*pointer-events: auto;/);
+    expect(bloco(FUNDO, daGuarda)).toMatch(/transition: opacity 300ms [^;]*, visibility 0s 300ms;/);
+    expect(bloco(ABERTO, daGuarda)).toMatch(/visibility: visible;\s*transition-delay: 0s;/);
+  });
+
+  it("também para quem pediu menos movimento", () => {
+    const semMovimento = css.slice(css.lastIndexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(bloco(`transition: none;\n  }\n\n  \n  ${FUNDO}`, semMovimento)).toMatch(/transition: visibility 0s 300ms;/);
+  });
+});

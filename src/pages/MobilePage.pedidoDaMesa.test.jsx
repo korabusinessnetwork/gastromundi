@@ -523,20 +523,81 @@ describe("o garçom e o pedido que veio da mesa", () => {
 
     // Com duas linhas do mesmo item, tirar a do cliente por engano deixa um carrinho que parece certo, e o
     // pedido, sem a marca na comanda, voltaria a ser lançado por outra pessoa.
-    it("tirada a linha do cliente com a do garçom ficando, a frase no alto diz que o pedido continua na lista", async () => {
-      await pegar({ pedidos: [pedido({ itens: [item({ qtd: 1 })] })] });
-      await naGrade(/^1\s?Chope/);
-      await clicar("Remover Chope", linhas()[0]);
-      esperaLer("Chope do pedido da Mesa 5 saiu do carrinho, e o pedido continua na lista. O que ficou no carrinho é o que você pôs a mais.");
-      expect(screen.queryByRole("region", { name: "Pedido da Mesa 5" })).not.toBeInTheDocument();
-      expect(linhas()).toHaveLength(1);
-      // Posto na comanda de novo, a frase deixa de ser verdade e sai.
-      await clicar("Limpar carrinho", carrinho());
-      await act(async () => { fireEvent.click(screen.getByRole("tab", { name: /Comandas/ })); });
-      agora += 1_000;
-      await clicar("Ver pedido, Mesa 5");
-      await clicar("Pôr na comanda");
-      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    describe("a linha do cliente sai, e a do garçom fica", () => {
+      const SAIU = "O pedido da Mesa 5 saiu do carrinho e continua na lista. O que você pôs a mais não faz parte dele.";
+      const faixa = () => screen.queryByRole("region", { name: "Pedido da Mesa 5" });
+      // Ajuste 1 da revisão: a frase nascia atrás do carrinho aberto, que cobre a tela, e o jsdom não vê
+      // sobreposição. Fechado, ele perde a classe que o põe por cima e que recebe os toques.
+      const semNadaPorCima = () => {
+        expect(document.querySelector(".carrinho-sheet--aberto, .lancar-sheet--aberto")).toBeNull();
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      };
+
+      it("o carrinho fecha para a frase no alto ser lida, e ela diz que o pedido continua na lista", async () => {
+        await pegar({ pedidos: [pedido({ itens: [item({ qtd: 1 })] })] });
+        await naGrade(/^1\s?Chope/);
+        await clicar("Remover Chope", linhas()[0]);
+        esperaLer(SAIU);
+        semNadaPorCima();
+        expect(faixa()).not.toBeInTheDocument();
+        await clicar("Abrir carrinho do pedido");
+        expect(linhas()).toHaveLength(1);
+        // Limpo o carrinho, a frase continua certa. Posto na comanda de novo, deixa de ser, e sai.
+        await clicar("Limpar carrinho", carrinho());
+        esperaLer(SAIU);
+        await act(async () => { fireEvent.click(screen.getByRole("tab", { name: /Comandas/ })); });
+        agora += 1_000;
+        await clicar("Ver pedido, Mesa 5");
+        await clicar("Pôr na comanda");
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        expect(carrinho().getByText("“sem gelo”")).toBeInTheDocument();
+      });
+
+      it("com dois itens no pedido, em qualquer ordem: a frase vem quando o último sai, e o que vai é só o do garçom", async () => {
+        await pegar({ pedidos: [pedido({ itens: [item({ qtd: 1, obs: null }), item({ produto_id: 9, nome: "Coca", qtd: 1, obs: null })] })] });
+        await naGrade(/^1\s?Chope/);
+        await clicar("Remover Chope", linhas()[0]);
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        expect(linhas()).toHaveLength(2);
+        await clicar("Remover Coca", carrinho());
+        esperaLer(SAIU);
+        semNadaPorCima();
+        await clicar("Abrir carrinho do pedido");
+        await clicar(/^Lançar pedido/, carrinho());
+        await clicar("7", within(screen.getByRole("dialog", { name: "Lançar Pedido" })));
+        await clicar(/Adicionar à Comanda/);
+        await waitFor(() => expect(atualizou).toHaveBeenCalledTimes(1));
+        expect(postos()).toEqual([["Chope", 1, undefined, undefined]]);
+        // Lançado o do garçom, o pedido continua na lista, e a frase também continua certa.
+        esperaLer(SAIU);
+        expect(screen.getByRole("button", { name: "Ver pedido, Mesa 5" })).toBeInTheDocument();
+      });
+
+      it("o que faltava escolher sai por último, pela faixa: a frase vem do mesmo jeito", async () => {
+        await pegar({ pedidos: [pedido({ itens: [item({ qtd: 1, obs: null }), item({ produto_id: 2, nome: "Refri", qtd: 1, obs: null })] })] });
+        await clicar("Fechar", within(screen.getByRole("dialog", { name: "Refri" })));
+        await clicar(/^1\s?Chope/);
+        await clicar("Abrir carrinho do pedido");
+        await clicar("Remover Chope", linhas()[0]);
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        await clicar("Fechar", carrinho());
+        await clicar("Tirar Refri do pedido");
+        esperaLer(SAIU);
+        expect(faixa()).not.toBeInTheDocument();
+      });
+
+      it("com outro item do pedido ficando, a frase é da observação que saiu com o do cliente, e o pedido segue", async () => {
+        await pegar({ pedidos: [pedido({ itens: [item({ qtd: 1, obs: "sem amendoim, alergia" }), item({ produto_id: 9, nome: "Coca", qtd: 1, obs: null })] })] });
+        await naGrade(/^1\s?Chope/);
+        await clicar("Remover Chope", linhas()[0]);
+        esperaLer("Você tirou Chope do pedido da Mesa 5. O que você pôs a mais entrou sem a observação do cliente.");
+        semNadaPorCima();
+        expect(faixa()).toHaveTextContent("Vai para a Comanda 7.");
+        await clicar("Abrir carrinho do pedido");
+        await lancar();
+        await waitFor(() => expect(atualizou).toHaveBeenCalledTimes(1));
+        expect(postos()).toEqual([["Chope", 1, undefined, undefined], ["Coca", 1, undefined, "ped1"]]);
+      });
     });
 
     it("a cozinha avisa que acabou: as duas linhas travam, cada uma com a sua frase, e saem com o nome uma vez", async () => {
