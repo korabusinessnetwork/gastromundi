@@ -63,7 +63,7 @@ export const MANUAIS = [
       {
         titulo: "Imprimir a via de produção",
         passos: [
-          "Toque no ícone da impressora no alto do cartão, “Imprimir via de produção”, para sair o papel do pedido.",
+          "No computador, toque no ícone da impressora no alto do cartão, “Imprimir via de produção”, para sair o papel do pedido.",
           "Se uma ação não der certo, a tela mostra a mensagem no pé. Toque de novo no botão.",
         ],
       },

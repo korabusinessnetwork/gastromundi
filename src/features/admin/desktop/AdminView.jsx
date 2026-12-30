@@ -38,8 +38,11 @@ export default function AdminView() {
 
   // "Ir para" de um manual que ensina uma seção daqui: o endereço chega dizendo qual, e a
   // Gestão já abre nela (rodada 341). Seção que não existe ou que a pessoa não vê, a grade.
+  // A conferência é a cada desenho: a tela recarregada nasce com as permissões guardadas na
+  // aba, e as do cadastro chegam depois.
   const { state } = useLocation();
-  const [secao, setSecao] = useState(() => secoesVisiveis.find(s => s.id === state?.secao && !s.to)?.id ?? null);
+  const [secao, setSecao] = useState(state?.secao ?? null);
+  const secaoAberta = secoesVisiveis.some(s => s.id === secao && !s.to) ? secao : null;
   const {
     cadastros, notasFiscaisCount, loading, leituraFalhou, tentando, tentarDeNovo, mudar, trocarLista,
   } = useCadastrosAdministrativos();
@@ -67,13 +70,13 @@ export default function AdminView() {
     return { error: null, id: (existente ?? novo).id };
   };
 
-  const secaoAtual = SECOES.find(s => s.id === secao);
+  const secaoAtual = SECOES.find(s => s.id === secaoAberta);
 
   return (
     <div className="admin-view" style={{ "--admin-pad": `${sz.pad}px` }}>
       <div className="admin-view__header">
         <div className="admin-view__header-topo">
-          {secao && (
+          {secaoAberta && (
             <button
               onClick={() => setSecao(null)}
               disabled={gravandoCustos}
@@ -102,15 +105,15 @@ export default function AdminView() {
         )}
         {loading ? (
           <div className="admin-view__carregando">Carregando...</div>
-        ) : !secao ? (
+        ) : !secaoAberta ? (
           <GradeInicial sz={sz} secoes={secoesVisiveis} onSelecionar={setSecao} onNavegar={navigate} semLeitura={leituraFalhou} fichas={fichas} fornecedores={fornecedores} compras={compras} impostos={impostos} notasFiscaisCount={notasFiscaisCount} />
         ) : (
           <>
-            {secao === "fichas"       && <FichasTecnicasTab sz={sz} fichas={fichas}             semLeitura={leituraFalhou} products={products} estoque={estoque} onSave={mudar} onDelete={excluir} />}
-            {secao === "fornecedores" && <FornecedoresTab   sz={sz} fornecedores={fornecedores} semLeitura={leituraFalhou} onSave={mudar} onDelete={excluir} />}
-            {secao === "compras"      && <ComprasTab        sz={sz} compras={compras}           semLeitura={leituraFalhou} fornecedores={fornecedores} onSave={mudar} onDelete={excluir} />}
-            {secao === "impostos"     && <ImpostosAdmin      sz={sz} />}
-            {secao === "notas_fiscais" && (
+            {secaoAberta === "fichas"       && <FichasTecnicasTab sz={sz} fichas={fichas}             semLeitura={leituraFalhou} products={products} estoque={estoque} onSave={mudar} onDelete={excluir} />}
+            {secaoAberta === "fornecedores" && <FornecedoresTab   sz={sz} fornecedores={fornecedores} semLeitura={leituraFalhou} onSave={mudar} onDelete={excluir} />}
+            {secaoAberta === "compras"      && <ComprasTab        sz={sz} compras={compras}           semLeitura={leituraFalhou} fornecedores={fornecedores} onSave={mudar} onDelete={excluir} />}
+            {secaoAberta === "impostos"     && <ImpostosAdmin      sz={sz} />}
+            {secaoAberta === "notas_fiscais" && (
               <NotasFiscaisTab
                 sz={sz}
                 fornecedores={fornecedores}

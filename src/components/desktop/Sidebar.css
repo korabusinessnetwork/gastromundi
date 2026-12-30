@@ -668,6 +668,12 @@
     display: none;
   }
 }
+/* O de 180px (tablet, ou janela estreita): os dois só com o nome. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .sidebar__rodape-feedback .btn-feedback svg {
+    display: none;
+  }
+}
 
 /* Tela baixa (monitor de 1024x768 com a barra do navegador): o rodapé do menu
    (caixa, Reportar algo, Área Admin, Configurações) comia quase metade da

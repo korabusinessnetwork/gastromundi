@@ -27,12 +27,12 @@ import "./Manuais.css";
  * de seção e não como fileira de filtros; a busca aceita a palavra do jeito que a pessoa
  * digitar; e a lista é curta, porque só tem o que é dela.
  *
- * @param {{ manuais?: object[], cabecalho?: import("react").ReactNode, onIrPara?: (tela: object) => void }} props
+ * @param {{ manuais?: object[], cabecalho?: import("react").ReactNode, telaDoFim?: (artigo: object) => object|null, onIrPara?: (tela: object) => void }} props
  *   `manuais` existe para o teste; o app usa os do sistema. `cabecalho` troca o topo do
- *   índice (o celular usa o das outras telas do Mais, com o Voltar). `onIrPara` recebe a
- *   tela do artigo no botão do fim; sem ele, o botão navega.
+ *   índice (o celular usa o das outras telas do Mais, com o Voltar). `telaDoFim` e `onIrPara`
+ *   são do celular: ver ArtigoDoManual.
  */
-export default function Manuais({ manuais = MANUAIS_DO_SISTEMA, cabecalho, onIrPara }) {
+export default function Manuais({ manuais = MANUAIS_DO_SISTEMA, cabecalho, telaDoFim, onIrPara }) {
   const { currentUser, moduloHabilitado } = useSessao();
   const [termo, setTermo] = useState("");
   const [abertoId, setAbertoId] = useState(null);
@@ -52,7 +52,7 @@ export default function Manuais({ manuais = MANUAIS_DO_SISTEMA, cabecalho, onIrP
   return (
     <div className="manuais">
       {aberto ? (
-        <ArtigoDoManual artigo={aberto} onVoltar={voltarAoIndice} onIrPara={onIrPara} />
+        <ArtigoDoManual artigo={aberto} onVoltar={voltarAoIndice} telaDoFim={telaDoFim} onIrPara={onIrPara} />
       ) : (
         <IndiceDosManuais
           manuais={visiveis}

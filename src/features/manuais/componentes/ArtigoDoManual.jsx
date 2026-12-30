@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { LuArrowRight, LuClock, LuLock, LuSparkles } from "react-icons/lu";
+import { LuArrowRight, LuClock, LuLock, LuMonitor, LuSparkles } from "react-icons/lu";
 import { useSessao } from "@/context/AppContext";
 import { tituloDaArea } from "../regras/areas";
 import { minutosDeLeitura } from "../regras/leitura";
@@ -27,20 +27,26 @@ import "./ArtigoDoManual.css";
  * (ajuste 2: o artigo sem módulo aparece em todo plano). E a tela que o cargo não
  * pode ter também não manda pedir (rodada 318). O Relatório de quem o abre pelo
  * cadeado do menu diz isso, em vez de mandar pedir a permissão (rodada 341).
- * @param {{ artigo: object, onVoltar: () => void, onIrPara?: (tela: object) => void }} props
- *   `onIrPara` recebe a tela do artigo (o celular abre a versão dele); sem ele, navega.
+ *
+ * No celular (ajuste da revisão da rodada 341), a tela do fim pode ser a do computador, porque a
+ * do celular não faz o que o manual ensina ou não existe: `noComputador`. O convite vira a frase
+ * de onde o passo a passo é feito, e o botão leva o mesmo aviso dos cartões do Mais.
+ * @param {{ artigo: object, onVoltar: () => void, telaDoFim?: (artigo: object) => object|null, onIrPara?: (tela: object) => void }} props
+ *   Os dois do celular: `telaDoFim` diz a tela em que o artigo termina, no lugar da do artigo, e
+ *   `onIrPara` a abre; sem ele, navega.
  */
-export default function ArtigoDoManual({ artigo, onVoltar, onIrPara }) {
+export default function ArtigoDoManual({ artigo, onVoltar, telaDoFim, onIrPara }) {
   const navigate = useNavigate();
   const { currentUser, moduloHabilitado } = useSessao();
   const comeco = useRef(null);
   const titulo = useRef(null);
+  const idDoAviso = useId();
   useEffect(() => {
     comeco.current?.scrollIntoView?.({ block: "start" });
     titulo.current?.focus({ preventScroll: true });
   }, [artigo.id]);
 
-  const tela = artigo.tela;
+  const tela = telaDoFim ? telaDoFim(artigo) : artigo.tela;
   const noPlano = tela && telaNoPlano(tela.rota, (modulo) => moduloHabilitado?.(modulo) ?? true);
   // A seção da Gestão pede a permissão dela, além da Gestão (rodada 280: o
   // Gerente abre a Gestão e não vê as seções que gravam nos cadastros).
@@ -81,11 +87,19 @@ export default function ArtigoDoManual({ artigo, onVoltar, onIrPara }) {
         <footer className="manual-artigo__rodape">
           {comAcesso && (
             <>
-              <p className="manual-artigo__convite">Agora é só abrir a tela e seguir os passos.</p>
-              <button type="button" className="manual-artigo__ir" onClick={irParaTela}>
+              <p className="manual-artigo__convite">
+                {tela.noComputador ? "Este passo a passo é feito na tela do computador." : "Agora é só abrir a tela e seguir os passos."}
+              </p>
+              <button type="button" className="manual-artigo__ir" onClick={irParaTela} aria-describedby={tela.noComputador ? idDoAviso : undefined}>
                 {`Ir para ${tela.rotulo}`}
                 <LuArrowRight size={18} aria-hidden="true" />
               </button>
+              {tela.noComputador && (
+                <p id={idDoAviso} className="manual-artigo__no-computador">
+                  <LuMonitor size={14} aria-hidden="true" />
+                  melhor no computador
+                </p>
+              )}
             </>
           )}
           {noPlano && !comAcesso && (

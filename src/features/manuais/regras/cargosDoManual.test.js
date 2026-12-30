@@ -158,6 +158,66 @@ describe("a seção que ensina o trabalho de outro cargo", () => {
     expect(escondidas).toEqual(esperadas);
   });
 
+  /*
+   * Ajuste da revisão: a falha é fechada para o artigo e aberta para a seção, que segue o artigo.
+   * Por isso as seções que o caixa e o garçom leem, com todos os acessos ligados, estão aqui
+   * escritas à mão. Reprovou por uma seção nova ou com outro nome? Diga de quem ela é: se for
+   * deles, ponha o título aqui; se ensinar o trabalho de outro cargo, ponha em `secoes`, no mapa.
+   */
+  const LIDAS_PELO_CAIXA = {
+    "caixa-abrir": ["Abrir o caixa", "Abrir pela própria Frente de Caixa", "Abrir pelo celular", "Quem pode abrir"],
+    "caixa-fechar": ["Antes de fechar", "Contar e fechar", "Se aparecer “Faltam as vendas de hoje nesta tela”", "Depois de fechar"],
+    "caixa-retirada-e-reforco": ["Registrar a retirada ou o reforço", "O limite de retirada sem senha"],
+    "caixa-saldo-do-dia": ["Abrir o saldo"],
+    "caixa-sem-internet": ["Como saber que a internet caiu", "O que continua funcionando", "O que precisa de internet", "Quando faltam as vendas de hoje", "Vendas guardadas neste aparelho"],
+    "vendas-abrir-comanda": ["Abrir a comanda", "Abrir pela mesa", "Lançar o pedido"],
+    "vendas-buscar-produto": ["Buscar pelo nome", "Escolher pela categoria", "Produto com escolha e combo", "Produto que acabou"],
+    "vendas-cliente-na-comanda": ["Vincular o cliente", "Trocar ou tirar o cliente"],
+    "vendas-transferir": ["Transferir itens", "Juntar a comanda inteira em outra", "Trocar a mesa"],
+    "vendas-reimprimir": ["A comanda da cozinha", "A conta, antes de pagar", "O comprovante, depois de pagar"],
+    "vendas-receber": ["Quando a mesa pede a conta pelo garçom", "Quando a mesa chama pelo QR Code", "Quando a mesa manda um pedido pelo celular", "Ir para o pagamento", "Escolher a forma de pagamento", "Receber em Pix com QR Code", "Dividir a conta", "Taxa de serviço", "Depois de receber"],
+    "vendas-desconto-acrescimo": ["Aplicar", "Conferir e tirar"],
+    "vendas-cancelar-item": ["Item que ainda não foi lançado", "Item já lançado, dentro da comanda", "Na tela de pagamento"],
+    "vendas-cancelar-comanda": ["Comanda sem nada lançado", "Comanda com item lançado"],
+    "vendas-cancelar-venda-paga": ["Cancelar", "O que acontece depois"],
+    "vendas-cpf-na-nota": ["Na hora de receber"],
+    "vendas-balcao": ["Fazer a venda"],
+    "estoque-dar-entrada": ["Liberar a entrada", "Somar o que chegou"],
+    "estoque-contar-e-corrigir": ["Corrigir no computador", "Contar no celular"],
+    "estoque-minimo-e-aviso": ["Definir o mínimo", "Onde aparece o aviso"],
+    "cozinha-painel-de-producao": ["Abrir o painel", "Preparar os pedidos", "Ver o total a fazer", "Avisar que um prato acabou", "Ver o que está fora e avisar que voltou", "Imprimir a via de produção", "No celular"],
+    "relatorios-painel-resumo-do-dia": ["Abrir o Painel", "O que cada quadro mostra"],
+    "relatorios-abrir-o-relatorio": ["Abrir o Relatório", "Escolher o período", "As abas", "Exportar"],
+    "relatorios-conferir-as-vendas": ["Os números do período", "Ver do seu jeito", "Reimprimir o comprovante"],
+    "relatorios-cancelamentos-e-fechamentos": ["Cancelamentos", "Fechamentos"],
+    "relatorios-delivery-e-frente-de-caixa": ["Ver a comparação"],
+    "financeiro-cadastrar-cliente": ["Cadastrar", "Editar", "O que a ficha mostra", "Na hora de cobrar"],
+    "financeiro-encontrar-clientes-e-aniversariantes": ["Buscar", "Filtrar"],
+    "configuracoes-reportar-algo": ["Enviar o relato"],
+    "fiscal-notas-emitidas": ["Abrir e filtrar", "Reimprimir o cupom", "Notas esperando a Sefaz"],
+    "delivery-atender-os-pedidos": ["Ouvir o aviso de pedido novo", "Andar com o pedido", "Escolher o entregador", "Dizer ao cliente quanto fica a entrega"],
+    "delivery-agendar-com-a-loja-fechada": ["O que o cliente vê", "Na hora de preparar"],
+    "celular-vender-no-balcao": ["Vender", "Receber em Pix com QR Code"],
+  };
+  const LIDAS_PELO_GARCOM = {
+    "cozinha-painel-de-producao": ["Abrir o painel", "Preparar os pedidos", "Ver o total a fazer", "Avisar que um prato acabou", "Ver o que está fora e avisar que voltou", "Imprimir a via de produção", "No celular"],
+    "financeiro-cadastrar-cliente": ["Cadastrar", "Editar", "O que a ficha mostra"],
+    "financeiro-encontrar-clientes-e-aniversariantes": ["Buscar", "Filtrar"],
+    "configuracoes-reportar-algo": ["Enviar o relato"],
+    "celular-usar-no-celular": ["Entrar", "Sair"],
+    "celular-lancar-um-pedido": ["Escolher os produtos", "Conferir e lançar", "Se a página recarregar no meio do pedido", "Se o cardápio mudar com o pedido no celular"],
+    "celular-pedidos-em-espera": ["Guardar", "Enviar", "Sair com pedido em espera"],
+    "celular-comandas": ["Ver as comandas", "Acrescentar itens", "Pedir a conta", "Quando a mesa chama pelo QR Code", "Quando a mesa manda um pedido pelo celular", "Excluir um item"],
+    "celular-painel-do-garcom": ["Os seus números", "Radar de oportunidades"],
+    "celular-aba-mais": ["Os módulos"],
+    "celular-sem-internet-ou-caixa-fechado": ["Sem internet", "Caixa fechado"],
+  };
+
+  it.each([["caixa", LIDAS_PELO_CAIXA], ["garcom", LIDAS_PELO_GARCOM]])("cada seção que o %s lê foi escolhida para ele", (role, esperadas) => {
+    const lidas = Object.fromEntries(manuaisDaPessoa(MANUAIS_DO_SISTEMA, comTudo(role)).map((a) => [a.id, a.secoes.map((x) => x.titulo)]));
+    expect(lidas, "Seção nova ou com outro nome: diga de quem ela é (o comentário acima diz como).").toEqual(esperadas);
+  });
+
   it("o gerente e o administrador leem o artigo inteiro", () => {
     for (const role of ["gerente", "admin"]) for (const id of Object.keys(ESCONDIDAS_DO_CAIXA)) {
       expect(secoesPara(deFabrica(role), id), `${role} ${id}`).toEqual(MANUAIS_DO_SISTEMA.find((a) => a.id === id).secoes.map((s) => s.titulo));

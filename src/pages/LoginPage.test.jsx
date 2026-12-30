@@ -318,8 +318,10 @@ describe("LoginPage, para onde vai quem entra", () => {
     expect(login).toHaveBeenCalledTimes(1);
   }
 
-  it("quem entra pela senha depois de alguém que saiu dos manuais vai para a tela inicial", async () => {
-    await entrarPelaSenha("/app/manuais");
+  // Ajuste da revisão: o roteador abre os manuais também com a barra no fim e com maiúscula, e
+  // esses dois endereços escapavam da regra.
+  it.each(["/app/manuais", "/app/manuais/", "/app/Manuais"])("quem entra pela senha depois de alguém que saiu dos manuais (%s) vai para a tela inicial", async (endereco) => {
+    await entrarPelaSenha(endereco);
     expect(screen.getByText("Tela inicial")).toBeInTheDocument();
   });
 

@@ -107,7 +107,7 @@ function Sonda() {
 
 async function abrirOSistema(endereco, largura = COMPUTADOR) {
   window.innerWidth = largura;
-  window.history.replaceState(null, "", endereco);
+  window.history.replaceState(null, "", endereco.pathname ?? endereco);
   // O Console é outra superfície: aqui só o lugar dele, para a conta da plataforma ter aonde ir.
   const rotas = createMemoryRouter([...rotasEstabelecimento, { path: "/console", element: <p>Console</p> }], { initialEntries: [endereco] });
   await act(async () => { render(<AppProvider><Sonda /><RouterProvider router={rotas} /></AppProvider>); });
@@ -158,6 +158,29 @@ describe("no computador", () => {
     await clicar(within(document.querySelector(".admin-view")).getByText("Manuais"));
     expect(tela.rota()).toBe("/app/manuais");
     conferirLista("gerente");
+  });
+
+  // Ajuste da revisão: com um manual aberto, o toque em "Manuais" não fazia nada.
+  it("com um manual aberto, tocar em Manuais no menu volta à lista, do começo e sem a busca", async () => {
+    entrarComo("caixa");
+    const tela = await abrirOSistema("/app/manuais");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "gaveta" } });
+    await clicar(botao("Fechar o caixa e conferir a gaveta"));
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    // Quem está no fim do artigo volta ao alto da lista, e não ao meio dela.
+    const rolagem = () => document.querySelector(".pagina-dos-manuais");
+    rolagem().scrollTop = 900;
+    await clicar(itemDoMenu());
+    expect(rolagem().scrollTop).toBe(0);
+    expect(tela.rota()).toBe("/app/manuais");
+    expect(screen.getByRole("heading", { level: 1, name: "Manuais" })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    conferirLista("caixa");
+    // O "Voltar aos manuais" continua devolvendo a busca como estava.
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "gaveta" } });
+    await clicar(botao("Fechar o caixa e conferir a gaveta"));
+    await clicar(botao("Voltar aos manuais"));
+    expect(screen.getByRole("searchbox")).toHaveValue("gaveta");
   });
 
   it("do manual se vai à tela, e a seção da Gestão já vem aberta", async () => {
@@ -286,6 +309,42 @@ describe("trocar de pessoa ou de cargo", () => {
   });
 });
 
+// Ajuste da revisão: a seção era escolhida uma vez, ao montar, com as permissões guardadas na
+// aba, e a tela recarregada ficava numa seção que o cadastro já não libera.
+describe("a Gestão recarregada numa seção", () => {
+  const SECAO = "Contatos e cadastro de fornecedores";
+  const GRADE = "Selecione uma área para gerenciar";
+  /** Recarrega /app/admin na seção Fornecedores: a aba guarda uma permissão, o cadastro diz outra. */
+  async function recarregar({ naAba, noCadastro }) {
+    entrarComo("gerente", { configuracoes: noCadastro });
+    saveSession({ id: 7, name: "Bia Teste", username: "bia", role: "gerente", auth_id: "AUTH1", active: true, permissions: { ...getPermissions("gerente"), configuracoes: naAba } });
+    const vistos = [];
+    const olho = new MutationObserver(() => vistos.push(document.querySelector(".admin-view__conteudo")?.textContent ?? ""));
+    olho.observe(document.body, { childList: true, subtree: true, characterData: true });
+    const tela = await abrirOSistema({ pathname: "/app/admin", state: { secao: "fornecedores" } });
+    olho.disconnect();
+    expect(tela.rota()).toBe("/app/admin");
+    return { mostrouAGrade: vistos.some((texto) => texto.includes("Notas Emitidas")), vistos };
+  }
+
+  it("quem perdeu a permissão cai na grade, sem a seção", async () => {
+    await recarregar({ naAba: true, noCadastro: false });
+    expect(sessao.currentUser.permissions.configuracoes).toBe(false);
+    expect(screen.getByText(GRADE)).toBeInTheDocument();
+    expect(screen.queryByText(SECAO)).toBeNull();
+    expect(screen.queryByRole("button", { name: /novo fornecedor/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Voltar" })).toBeNull();
+  });
+
+  it.each([["que a aba já sabia", true], ["que a aba ainda não sabia", false]])("quem tem a permissão, %s, fica na seção, e a grade não pisca antes", async (_qual, naAba) => {
+    const { mostrouAGrade, vistos } = await recarregar({ naAba, noCadastro: true });
+    expect(screen.getByText(SECAO)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /novo fornecedor/i })).toBeInTheDocument();
+    expect(vistos.length).toBeGreaterThan(0);
+    expect(mostrouAGrade).toBe(false);
+  });
+});
+
 describe("no celular", () => {
   async function abrirOMais(cargo, ajuste) {
     entrarComo(cargo, ajuste);
@@ -322,31 +381,100 @@ describe("no celular", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Módulos" })).toBeInTheDocument();
   });
 
-  it("Configurações também abre a versão do celular, e a seção da Gestão, que não tem, abre a do computador", async () => {
-    const irPeloManual = async (titulo, ir) => {
-      const tela = await abrirOMais("admin");
-      await clicar(cartao());
-      await screen.findByRole("heading", { level: 1, name: "Manuais" });
-      await clicar(botao(titulo));
-      await clicar(botao(ir));
-      return tela;
-    };
-    const config = await irPeloManual("Ajustar o jeito de trabalhar do estabelecimento", "Ir para Configurações");
-    expect(await screen.findByRole("heading", { level: 1, name: "Configurações" })).toBeInTheDocument();
-    expect(config.rota()).toBe("/palm");
-    cleanup();
-
-    const gestao = await irPeloManual("Cadastrar fornecedores", "Ir para Fornecedores");
-    expect(gestao.rota()).toBe("/app/admin");
-    expect(screen.getByText("Contatos e cadastro de fornecedores")).toBeInTheDocument();
-  });
-
-  it("a tela sem versão do celular abre a do computador, como os cartões do Mais", async () => {
-    const tela = await abrirOMais("caixa", { relatorio: true });
+  /** Do "Mais" ao fim de um manual, e o toque no botão da tela. */
+  async function abrirOFim(cargo, titulo, ajuste) {
+    const tela = await abrirOMais(cargo, ajuste);
     await clicar(cartao());
     await screen.findByRole("heading", { level: 1, name: "Manuais" });
-    await clicar(botao("Consultar e reimprimir as notas emitidas"));
-    await clicar(botao("Ir para Notas Emitidas"));
-    expect(tela.rota()).toBe("/app/notas-fiscais");
+    await clicar(botao(titulo));
+    return tela;
+  }
+  const CONVITE = "Agora é só abrir a tela e seguir os passos.";
+  const NO_COMPUTADOR = "Este passo a passo é feito na tela do computador.";
+
+  // Ajuste da revisão: a versão do celular da Frente de Caixa é o PDV rápido, que não fecha o
+  // caixa. O manual terminava nela.
+  it("fechar o caixa não termina no PDV rápido: o fim diz que é no computador, e o botão abre a tela que ele ensina", async () => {
+    const tela = await abrirOFim("caixa", "Fechar o caixa e conferir a gaveta");
+    expect(screen.getByText(NO_COMPUTADOR)).toBeInTheDocument();
+    expect(screen.queryByText(CONVITE)).toBeNull();
+    const ir = botao("Ir para Frente de Caixa");
+    expect(ir).toHaveAccessibleDescription("melhor no computador");
+    await clicar(ir);
+    expect(tela.rota()).toBe("/app/pdv");
+    expect(screen.queryByText("PDV rápido")).toBeNull();
+    await clicar(botao("Abrir menu"));
+    expect(menu().getByRole("button", { name: /Fechar Caixa/ })).toBeInTheDocument();
+  });
+
+  it("vender no balcão pelo celular termina no PDV rápido, sem sair do Palm", async () => {
+    const tela = await abrirOFim("caixa", "Vender no balcão pelo celular");
+    expect(screen.getByText(CONVITE)).toBeInTheDocument();
+    expect(screen.queryByText(/no computador/)).toBeNull();
+    await clicar(botao("Ir para PDV"));
+    expect(await screen.findByRole("heading", { level: 1, name: "PDV rápido" })).toBeInTheDocument();
+    expect(tela.rota()).toBe("/palm");
+  });
+
+  it.each([
+    ["gerente", "Lançar uma conta a pagar ou a receber", "Ir para Financeiro", "/app/financeiro"],
+    ["gerente", "Cadastrar e editar um produto", "Ir para Cadastro Produtos", "/app/produtos"],
+    ["caixa", "Cadastrar e editar um cliente", "Ir para Clientes", "/app/clientes"],
+    ["admin", "Criar um usuário para um funcionário", "Ir para Configurações", "/app/configuracoes"],
+  ])("o %s, em “%s”: a versão do celular não faz, e o botão abre a do computador, com o aviso", async (cargo, titulo, ir, rota) => {
+    const tela = await abrirOFim(cargo, titulo);
+    expect(screen.getByText(NO_COMPUTADOR)).toBeInTheDocument();
+    expect(botao(ir)).toHaveAccessibleDescription("melhor no computador");
+    await clicar(botao(ir));
+    expect(tela.rota()).toBe(rota);
+  });
+
+  it("Configurações abre a versão do celular quando ela faz o que o manual ensina", async () => {
+    const tela = await abrirOFim("admin", "Ligar o Radar de oportunidades do garçom");
+    expect(screen.getByText(CONVITE)).toBeInTheDocument();
+    await clicar(botao("Ir para Configurações"));
+    expect(await screen.findByRole("heading", { level: 1, name: "Configurações" })).toBeInTheDocument();
+    expect(tela.rota()).toBe("/palm");
+  });
+
+  // A tela que só existe no computador também tira a pessoa do Palm, e o cartão do Mais avisaria.
+  it.each([
+    ["admin", {}, "Cadastrar fornecedores", "Ir para Fornecedores", "/app/admin"],
+    ["caixa", { relatorio: true }, "Consultar e reimprimir as notas emitidas", "Ir para Notas Emitidas", "/app/notas-fiscais"],
+    ["caixa", { relatorio: true }, "Ver o resumo do dia no Painel", "Ir para Painel", "/app/dashboard"],
+  ])("o %s com %o, em “%s”: a tela só existe no computador, e o aviso é o mesmo", async (cargo, ajuste, titulo, ir, rota) => {
+    const tela = await abrirOFim(cargo, titulo, ajuste);
+    expect(screen.getByText(NO_COMPUTADOR)).toBeInTheDocument();
+    expect(botao(ir)).toHaveAccessibleDescription("melhor no computador");
+    await clicar(botao(ir));
+    expect(tela.rota()).toBe(rota);
+    if (rota === "/app/admin") expect(screen.getByText("Contatos e cadastro de fornecedores")).toBeInTheDocument();
+  });
+
+  it("o pedido que o caixa montava no celular continua lá depois de abrir a tela do computador", async () => {
+    entrarComo("caixa");
+    const tela = await abrirOSistema("/palm", CELULAR);
+    await clicar(botao(/Pizza da casa/));
+    const carrinho = () => botao("Abrir carrinho do pedido");
+    expect(carrinho()).toHaveTextContent("1 item");
+    await clicar(screen.getByRole("tab", { name: "Mais" }));
+    await clicar(cartao());
+    await screen.findByRole("heading", { level: 1, name: "Manuais" });
+    await clicar(botao("Fechar o caixa e conferir a gaveta"));
+    await clicar(botao("Ir para Frente de Caixa"));
+    expect(tela.rota()).toBe("/app/pdv");
+    await tela.ir("/palm");
+    expect(carrinho()).toHaveTextContent("1 item");
+  });
+
+  it("no computador nada muda: o convite de sempre, sem aviso, e o manual do celular sem botão", async () => {
+    entrarComo("caixa");
+    await abrirOSistema("/app/manuais");
+    await clicar(botao("Fechar o caixa e conferir a gaveta"));
+    expect(screen.getByText(CONVITE)).toBeInTheDocument();
+    expect(screen.queryByText("melhor no computador")).toBeNull();
+    await clicar(botao("Voltar aos manuais"));
+    await clicar(botao("Vender no balcão pelo celular"));
+    expect(screen.queryByRole("button", { name: /^Ir para/ })).toBeNull();
   });
 });

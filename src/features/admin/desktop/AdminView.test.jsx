@@ -412,4 +412,20 @@ describe("AdminView, Manuais", () => {
     expect(await screen.findByText("Selecione uma área para gerenciar")).toBeInTheDocument();
     expect(await screen.findByText("Manuais")).toBeInTheDocument();
   });
+
+  // Ajuste da revisão: a seção é conferida a cada desenho. A permissão que cai com a Gestão
+  // aberta fecha a seção na hora, no cabeçalho e no conteúdo.
+  it("a permissão que cai com a seção aberta devolve a grade", async () => {
+    const tela = (permissions) => {
+      setAppMock({ currentUser: { id: 1, name: "Dona", username: "dona", role: "gerente", permissions } });
+      return <MemoryRouter initialEntries={["/app/admin"]}><AdminView /></MemoryRouter>;
+    };
+    const { rerender } = render(tela({ configuracoes: true, relatorio: true }));
+    await abrirFornecedores(userEvent.setup());
+    rerender(tela({ configuracoes: false, relatorio: true }));
+    expect(screen.queryByRole("button", { name: /novo fornecedor/i })).not.toBeInTheDocument();
+    expect(screen.getByText("Selecione uma área para gerenciar")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Voltar" })).not.toBeInTheDocument();
+    expect(screen.getByText("Notas Emitidas")).toBeInTheDocument();
+  });
 });

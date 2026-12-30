@@ -119,7 +119,7 @@ export const MANUAIS = [
           "Cada pessoa abre os manuais em “Manuais”, no pé do menu do computador. No celular, eles ficam na aba “Mais”, no cartão “Manuais”.",
           "O Garçom lê só os do Garçom, e o Caixa lê só os do Caixa. O que é mesmo dos dois, como o painel da cozinha, aparece para os dois.",
           "O Gerente lê os dele, os do Caixa e os do Garçom. O Administrador lê todos.",
-          "O manual de uma tela que está desligada para o Caixa ou para o Garçom também não aparece para ele. Ligue o acesso, e o manual aparece junto.",
+          "O manual de uma tela que está desligada para o Caixa ou para o Garçom também não aparece para ele. Quando o Administrador liga o acesso, o manual aparece junto.",
         ],
       },
       {

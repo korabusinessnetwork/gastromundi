@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { matchPath, useNavigate, useLocation } from "react-router-dom";
 import { useSessao } from "@/context/AppContext";
 import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
@@ -152,8 +152,9 @@ export default function LoginPage() {
     if (isMobile && p.palm) { navigate("/palm", { replace: true }); return; }
     // Os Manuais pedem só o login (rodada 341): quem digitou o usuário aqui, depois de alguém
     // que saiu com eles abertos, vai para a tela inicial do cargo, e não para eles. A sessão
-    // que só voltou, numa aba nova, segue para o endereço que a pessoa abriu.
-    navigate(username && from === "/app/manuais" ? "/app" : from, { replace: true });
+    // que só voltou, numa aba nova, segue para o endereço que a pessoa abriu. Quem compara é a
+    // regra do roteador, que também abre com a barra no fim e com maiúscula.
+    navigate(username && matchPath("/app/manuais", from) ? "/app" : from, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- o redirecionamento acontece quando o login termina; depender de `navigate`, `from`, `username` ou `isMobile` redirecionaria de novo a cada mudança de tela
   }, [currentUser]);
 

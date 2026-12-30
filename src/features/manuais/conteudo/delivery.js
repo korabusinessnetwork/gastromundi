@@ -79,7 +79,7 @@ export const MANUAIS = [
           "Ligue “Publicar produto novo automaticamente” para todo produto novo do cadastro já entrar no cardápio online.",
           "Ligue “Desabilitar no cadastro tira do cardápio online” para a chave do produto no Delivery desligar junto quando ele for desabilitado no cadastro, e ligar de novo quando for reabilitado.",
         ],
-        dica: "Com a opção ligada ou desligada, o produto desabilitado no cadastro sai do cardápio online, porque o site só mostra o que está à venda no PDV. A opção decide só o que acontece com a chave dele no Delivery.",
+        dica: "As duas chaves ficam só no computador. Com a opção ligada ou desligada, o produto desabilitado no cadastro sai do cardápio online, porque o site só mostra o que está à venda no PDV. A opção decide só o que acontece com a chave dele no Delivery.",
       },
     ],
   },
@@ -122,7 +122,7 @@ export const MANUAIS = [
       {
         titulo: "Dizer ao cliente quanto fica a entrega",
         passos: [
-          "No alto da tela “Delivery”, toque em “Ver cardápio do cliente”.",
+          "No computador, no alto da tela “Delivery”, toque em “Ver cardápio do cliente”.",
           "Ponha um item na sacola e toque em “Ir para a entrega”.",
           "Preencha o bairro ou o CEP do cliente. O valor da entrega aparece ali mesmo. Não confirme o pedido.",
         ],
@@ -175,6 +175,7 @@ export const MANUAIS = [
       {
         titulo: "O que o cliente vê",
         passos: [
+          "Quem liga a chave “Agendar com a loja fechada” é a gerência.",
           "Com o horário automático, o cardápio fechado sempre diz quando abre, mesmo com a chave desligada.",
           "Com a chave ligada, o cliente monta a sacola, escolhe o dia e o horário e confirma. O pagamento é na entrega ou na retirada, como nos outros pedidos.",
           "Cada celular pode ter até 3 pedidos agendados esperando. Para marcar mais, o cliente fala com você.",
