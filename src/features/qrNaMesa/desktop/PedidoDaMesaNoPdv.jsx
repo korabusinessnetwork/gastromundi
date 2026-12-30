@@ -7,11 +7,12 @@ import PedidoDaMesa from "@/features/qrNaMesa/componentes/PedidoDaMesa";
  *
  * No carrinho, o que já foi lançado vem antes do que falta lançar. Numa tela baixa, com a
  * comanda cheia, os itens que acabaram de chegar ficavam abaixo da dobra: a lista desce
- * até eles, porque é o que a pessoa vai conferir.
+ * até eles, porque é o que a pessoa vai conferir. Só quando entra item do pedido: o que ela
+ * acrescenta cria linha (rodada 340), e a lista não sai de baixo do dedo dela.
  */
 export default function PedidoDaMesaNoPdv({ tela, chamados }) {
-  const { pedidoDaMesa: { naMao }, cartItems, mode } = tela;
-  const quantos = naMao?.entrou ? cartItems.length : 0;
+  const { pedidoDaMesa: { naMao }, mode } = tela;
+  const quantos = naMao?.entrou ? naMao.prontos.length : 0;
   useEffect(() => {
     if (quantos === 0) return;
     const [primeiro] = document.querySelectorAll(".cart-panel__item--novo");

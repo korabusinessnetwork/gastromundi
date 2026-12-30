@@ -6,7 +6,7 @@
 //
 // Funções puras — a tela (MobilePage) cuida de estado e persistência.
 
-import { mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
+import { mesmaLinha } from "@/features/comandas/regras/linhaDoCarrinho";
 
 /** Cria uma entrada de espera a partir do carrinho atual. */
 export const criarEspera = ({ comanda, mesa = "", apelido = "", items = [] }) => ({
@@ -21,7 +21,7 @@ export const criarEspera = ({ comanda, mesa = "", apelido = "", items = [] }) =>
  * funde os itens (mesmo item soma quantidade) em vez de duplicar a
  * entrada — o garçom vê uma linha por comanda, como espera ver.
  *
- * "Mesmo item" é a identidade do carrinho (`mesmoItemDeVenda`): mesmo
+ * "Mesmo item" é a identidade do carrinho (`mesmaLinha`): mesmo
  * produto e mesmas escolhas. Rodada 195: com a escolha no celular, juntar só
  * pelo id fazia a Fanta da segunda espera virar mais uma Coca, pelo preço da
  * Coca.
@@ -30,8 +30,14 @@ export const criarEspera = ({ comanda, mesa = "", apelido = "", items = [] }) =>
  * uma entrada malformada (campo ausente/tipo errado, ex.: vindo de um
  * `localStorage` corrompido) não quebra a fusão nem derruba a tela; a
  * comanda entra/atualiza só com os itens que de fato são válidos.
+ *
+ * Rodada 315: `podeSomarEm` diz em quais itens da espera dá para somar. O item que
+ * não pode mais ir (saiu da venda, precisa ser montado de novo) não recebe o que a
+ * pessoa montou agora: vira outra linha, e tirar o travado não leva
+ * o novo junto. A marca `levadaAoCaixa` fica na comanda, venha ela da espera ou do
+ * carrinho: os itens antigos continuam podendo já ter sido lançados.
  */
-export const adicionarEspera = (lista, nova) => {
+export const adicionarEspera = (lista, nova, { podeSomarEm = () => true } = {}) => {
   const fila = Array.isArray(lista) ? lista : [];
   const itensNovos = Array.isArray(nova?.items) ? nova.items : [];
   if (!nova?.comanda) return fila;
@@ -40,7 +46,7 @@ export const adicionarEspera = (lista, nova) => {
   const existente = fila[idx];
   const itens = [...existente.items];
   for (const item of itensNovos) {
-    const j = itens.findIndex(i => mesmoItemDeVenda(i, item));
+    const j = itens.findIndex(i => mesmaLinha(i, item) && podeSomarEm(i));
     if (j >= 0) itens[j] = { ...itens[j], qty: (itens[j].qty ?? 1) + (item.qty ?? 1) };
     else        itens.push({ ...item });
   }
@@ -49,6 +55,7 @@ export const adicionarEspera = (lista, nova) => {
     mesa: existente.mesa || nova.mesa,
     apelido: existente.apelido || nova.apelido,
     items: itens,
+    ...(nova.levadaAoCaixa ? { levadaAoCaixa: true } : {}),
   };
   return fila.map((e, n) => (n === idx ? fundida : e));
 };

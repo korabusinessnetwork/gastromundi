@@ -2,8 +2,8 @@
 // o texto fixo da tela, igual ao código; conteudoParte1.test.js confere que ele existe.
 
 const ESTOQUE = { rotulo: "Estoque", rota: "/app/estoque" };
-// Os artigos das seções da Gestão dizem qual seção abrir (secao), porque o
-// manual já está dentro da Gestão: o botão abre a seção, e não navega.
+// Os artigos das seções da Gestão dizem qual seção abrir (secao): a rota é a
+// mesma para todas, e o botão leva direto à seção.
 
 export const MANUAIS = [
   {

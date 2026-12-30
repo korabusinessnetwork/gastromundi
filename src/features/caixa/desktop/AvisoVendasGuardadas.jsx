@@ -59,9 +59,12 @@ export default function AvisoVendasGuardadas({ aoLiberar }) {
       </div>
       {/* Ajuste 1 da revisão da rodada 212: o cabeçalho diz só o fato. O que
           fazer depende do motivo de cada venda (a senha do gerente, o "Tentar
-          de novo", falar com o suporte) e fica nela. */}
+          de novo", falar com o suporte) e fica nela. Rodada 317: com fiado no
+          quadro, o dinheiro não foi todo recebido, e a frase não diz que foi. */}
       <p className="aviso-vendas-guardadas__texto">
-        O dinheiro já foi recebido, mas a venda ainda não entrou no caixa.
+        {vendasGuardadas.some((v) => v.fiado > 0)
+          ? "A conta já foi fechada, mas a venda ainda não entrou no caixa."
+          : "O dinheiro já foi recebido, mas a venda ainda não entrou no caixa."}
       </p>
       <ul className="aviso-vendas-guardadas__lista">
         {vendasGuardadas.map((venda) => (

@@ -69,6 +69,14 @@ describe("agruparPorArea, as seções do índice", () => {
     expect(grupos[1].manuais.map((m) => m.id)).toEqual(["e1", "e2"]);
     expect(agruparPorArea([])).toEqual([]);
   });
+
+  it("com um assunto pedido na frente, ele vem primeiro e os outros seguem a ordem (rodada 341)", () => {
+    const lista = [artigo("m1", "celular"), artigo("z1", "cozinha"), artigo("c1", "caixa")];
+    expect(agruparPorArea(lista, "celular").map((g) => g.area.id)).toEqual(["celular", "caixa", "cozinha"]);
+    expect(agruparPorArea(lista, null).map((g) => g.area.id)).toEqual(["caixa", "cozinha", "celular"]);
+    // Não reordena a lista das áreas, que é a mesma para todos.
+    expect(agruparPorArea(lista).map((g) => g.area.id)).toEqual(["caixa", "cozinha", "celular"]);
+  });
 });
 
 describe("visiveisNoPlano, só o que o plano do estabelecimento tem", () => {

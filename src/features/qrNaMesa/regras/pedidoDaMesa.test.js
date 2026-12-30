@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   comoChamado, comandaDoPedido, pedidosNasComandas, pedidosNoCarrinho, semOPedido, montarItensDoPedido, itemEscolhido,
-  comandasParaOPedido, porQueNaoPego, recusaDoPedido, numeroSugerido,
+  comandasParaOPedido, porQueNaoPego, recusaDoPedido, numeroSugerido, avisoDoQueFicou,
 } from "./pedidoDaMesa";
 import { chamadosAbertos, chaveDoChamado, oQueAMesaPede, tempoDoChamado, textoDoAvisoDeChamado, quantasMesasChamando, aplicarChamado } from "./chamados";
 
@@ -163,12 +163,110 @@ describe("os itens no carrinho", () => {
     expect(pedidosNoCarrinho([])).toEqual([]);
   });
 
-  it("o que passa do que veio do pedido é de quem somou: fica, sem a marca nem a observação do cliente", () => {
-    const veio = [{ _key: 1, id: 1, qty: 2, obs: ["sem gelo"], pedidoDaMesa: "p1" }, { _key: 2, id: 2, qty: 1, pedidoDaMesa: "p1" }, { _key: 3, id: 3, qty: 3, pedidoDaMesa: "p1" }];
-    const carrinho = [{ ...veio[0], qty: 5, obs: ["sem gelo", "copo alto"] }, { ...veio[1], qty: 2 }, { ...veio[2], qty: 1 }, { _key: 9, id: 1, qty: 1 }];
-    expect(semOPedido(carrinho, "p1", veio)).toEqual([{ _key: 1, id: 1, qty: 3, obs: ["copo alto"] }, { _key: 2, id: 2, qty: 1 }, { _key: 9, id: 1, qty: 1 }]);
-    expect(semOPedido([{ ...veio[0], qty: 3 }], "p1", veio)).toEqual([{ _key: 1, id: 1, qty: 1 }]);
-    expect(semOPedido(veio, "p1", veio)).toEqual([]);
+  // Rodada 340: o que a pessoa acrescenta tem linha dela, e a do pedido sai inteira, também com a
+  // observação que ela escreveu nela pela Frente de Caixa.
+  it("a linha do pedido sai inteira, e a da pessoa do mesmo item fica como estava", () => {
+    const daPessoa = { _key: 9, id: 1, qty: 1, obs: ["copo alto"] };
+    const carrinho = [{ _key: 1, id: 1, qty: 2, obs: ["sem gelo", "bem cheio"], pedidoDaMesa: "p1" }, daPessoa, { _key: 2, id: 2, qty: 1, pedidoDaMesa: "p1" }];
+    const ficou = semOPedido(carrinho, "p1");
+    expect(ficou).toEqual([daPessoa]);
+    expect(ficou[0]).toBe(daPessoa);
+  });
+});
+
+// Ajuste 1 da revisão da rodada 340: tirado o do cliente, o que a pessoa pôs a mais do mesmo produto parece ele.
+describe("o que a tela diz quando o item do pedido sai e o da pessoa fica, seja qual for a ordem e o caminho", () => {
+  const SAIU = "O pedido da Mesa 5 saiu do carrinho e continua na lista. O que você pôs a mais não faz parte dele.";
+  const semEla = (qual) => `Você tirou ${qual} do pedido da Mesa 5. O que você pôs a mais entrou sem a observação do cliente. Para levá-la, `;
+  const LIMPE = "limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você tiver acrescentado.";
+  const SEM_ELA = semEla("Chope") + LIMPE;
+  const ALERGIA = "sem amendoim, alergia";
+  const refri = (sabor, extra = {}) => ({ ...REFRI, qty: 1, combo: { escolhas: [{ produtoId: sabor, nome: sabor, qtd: 1 }] }, ...extra });
+  let n = 0;
+  const doCliente = (item, obs) => ({ ...item, qty: 1, pedidoDaMesa: "p1", _key: `k${n++}`, ...(obs ? { obs: [obs] } : {}) });
+  const chope = { ...CHOPE, qty: 1 };
+  /** `vieram`: o que o pedido trazia pronto; `itens`: o carrinho de agora. */
+  const diz = ({ vieram, itens, ...resto }) => avisoDoQueFicou({ vieram, prontos: vieram, porEscolher: [], itens, mesa: "Mesa 5", ...resto });
+
+  it("o pedido saiu inteiro: olha tudo o que veio nele, e não só o que saiu por último", () => {
+    expect(diz({ vieram: [doCliente(CHOPE, "sem gelo"), doCliente(PICANHA)], itens: [chope] })).toBe(SAIU);
+    expect(diz({ vieram: [doCliente(CHOPE)], itens: [chope] })).toBe(SAIU);
+  });
+
+  it("o mesmo produto com outra escolha também: quem trocou o sabor pela grade montou um item que não é do pedido", () => {
+    expect(diz({ vieram: [doCliente(refri("Coca"))], itens: [refri("Fanta")] })).toBe(SAIU);
+  });
+
+  it("o combo é outro item, também quando o principal dele é o próprio produto", () => {
+    const balde = { ...CHOPE, qty: 1, combo: { comboId: "k1", escolhas: [] } };
+    expect(diz({ vieram: [doCliente(CHOPE)], itens: [balde] })).toBe("");
+    expect(diz({ vieram: [doCliente(balde)], itens: [balde] })).toBe(SAIU);
+  });
+
+  it("nada parecido ficou, nada ficou, ou nada saiu: não diz nada", () => {
+    const pedido = [doCliente(CHOPE, "sem gelo")];
+    expect(diz({ vieram: pedido, itens: [{ ...PICANHA, qty: 1 }] })).toBe("");
+    expect(diz({ vieram: pedido, itens: [] })).toBe("");
+    expect(diz({ vieram: pedido, itens: [...pedido, chope] })).toBe("");
+  });
+
+  it("com outro item do pedido no carrinho, ele ainda vai: só avisa se a observação do cliente saiu com o dele, e diz a saída", () => {
+    const picanha = doCliente(PICANHA);
+    expect(diz({ vieram: [doCliente(CHOPE, ALERGIA), picanha], itens: [chope, picanha] })).toBe(SEM_ELA);
+    expect(diz({ vieram: [doCliente(CHOPE), picanha], itens: [chope, picanha] })).toBe("");
+    expect(diz({ vieram: [doCliente(CHOPE, ALERGIA), picanha], itens: [{ ...chope, obs: [ALERGIA] }, picanha] })).toBe("");
+  });
+
+  it("com outro por escolher, também; e o que ainda espera a escolha não saiu", () => {
+    const espera = { chave: "p1:1", titulo: "Refri", produto: REFRI, qtd: 1, obs: "com limão" };
+    const oRefri = { ...itemEscolhido("p1", espera, [], 1), _key: "p1:1" };
+    const chopeDele = doCliente(CHOPE, ALERGIA);
+    const base = { vieram: [chopeDele, oRefri], prontos: [chopeDele], porEscolher: [espera] };
+    expect(avisoDoQueFicou({ ...base, itens: [chope], mesa: "Mesa 5" })).toBe(SEM_ELA);
+    expect(avisoDoQueFicou({ ...base, itens: [chopeDele, refri("Fanta")], mesa: "Mesa 5" })).toBe("");
+    // Escolhido, ele é outra linha do carrinho, com a mesma observação: continua indo.
+    const escolhido = itemEscolhido("p1", espera, [{ produtoId: 9, nome: "Coca", qtd: 1 }], 1);
+    expect(avisoDoQueFicou({ ...base, porEscolher: [], prontos: [chopeDele, escolhido], itens: [chopeDele, escolhido, refri("Fanta")], mesa: "Mesa 5" })).toBe("");
+    expect(avisoDoQueFicou({ ...base, porEscolher: [], prontos: [chopeDele, escolhido], itens: [chopeDele, refri("Fanta")], mesa: "Mesa 5" })).toBe(semEla("Refri") + LIMPE);
+  });
+
+  it("o mesmo produto noutra linha do pedido, com outra observação ou sem nenhuma, não leva a que saiu", () => {
+    const [comAlergia, semNada, comGelo] = [doCliente(CHOPE, ALERGIA), doCliente(CHOPE), doCliente(CHOPE, "com gelo")];
+    expect(diz({ vieram: [comAlergia, semNada], itens: [semNada, chope] })).toBe(SEM_ELA);
+    expect(diz({ vieram: [comAlergia, comGelo], itens: [comGelo, chope] })).toBe(SEM_ELA);
+  });
+
+  it("saiu só uma parte do item, ou a pessoa apagou a observação na linha dele: ele ainda vai", () => {
+    const [um, outro] = [doCliente(CHOPE, ALERGIA), doCliente(CHOPE, ALERGIA)];
+    expect(diz({ vieram: [um, outro], itens: [outro, chope] })).toBe("");
+    expect(diz({ vieram: [um], itens: [{ ...um, obs: [] }, chope] })).toBe("");
+  });
+
+  it("dois itens com observação saíram: a frase diz os dois, porque a tela mostra só a última", () => {
+    const picanha = doCliente(PICANHA);
+    const vieram = [doCliente(CHOPE, "sem gelo"), doCliente(refri("Coca"), "com limão"), picanha];
+    expect(diz({ vieram, itens: [chope, refri("Fanta"), picanha] })).toBe(semEla("Chope e Refri") + LIMPE);
+  });
+
+  it("onde há campo de observação, a saída é escrever, com a observação que saiu da tela", () => {
+    const picanha = doCliente(PICANHA);
+    const vieram = [doCliente(CHOPE, ALERGIA), doCliente(refri("Coca"), "com limão"), picanha];
+    expect(diz({ vieram, itens: [chope, picanha], escreveObs: true })).toBe(`${semEla("Chope")}escreva “${ALERGIA}” em Obs. de Chope.`);
+    expect(diz({ vieram, itens: [chope, refri("Fanta"), picanha], escreveObs: true }))
+      .toBe(`${semEla("Chope e Refri")}escreva “${ALERGIA}” em Obs. de Chope e “com limão” em Obs. de Refri.`);
+  });
+
+  it("sem internet, limpar o carrinho antes de ela voltar prenderia o resto: a frase manda esperar", () => {
+    const picanha = doCliente(PICANHA);
+    expect(diz({ vieram: [doCliente(CHOPE, ALERGIA), picanha], itens: [chope, picanha], semInternet: true }))
+      .toBe(`${semEla("Chope")}espere a internet voltar e só então ${LIMPE}`);
+  });
+
+  it("o da pessoa que não pode mais ir não conta: ele não vai para a cozinha com nem sem observação", () => {
+    const picanha = doCliente(PICANHA);
+    const naoVai = (i) => i.id === CHOPE.id;
+    expect(diz({ vieram: [doCliente(CHOPE, ALERGIA), picanha], itens: [chope, picanha], naoVai })).toBe("");
+    expect(diz({ vieram: [doCliente(CHOPE, ALERGIA)], itens: [chope], naoVai })).toBe("");
   });
 });
 

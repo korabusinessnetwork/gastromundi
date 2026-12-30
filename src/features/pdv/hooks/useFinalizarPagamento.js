@@ -121,7 +121,9 @@ export function useFinalizarPagamento() {
       at:          new Date().toISOString(),
     };
 
-    await addSale(sale);
+    // Rodada 317, ajuste da revisão: a venda que foi para a fila leva junto a receita, a
+    // conta a receber e a nota fiscal dela (abaixo).
+    const vendaNaFila = Boolean((await addSale(sale))?.offline);
     // Ajuste da revisão da rodada 235: a pessoa pode sair e outra entrar nesta aba,
     // até de outro estabelecimento, com a venda pela metade. Cada passo daqui em diante confere
     // antes de gravar (`addSale`, `removePending` e as baixas conferem sozinhos), e
@@ -157,7 +159,10 @@ export function useFinalizarPagamento() {
                 valor: valorPagamento, competencia: hoje, status: "recebido",
                 origem: "venda", venda_id: sale.id, cliente_id: clienteId ?? null,
               };
-          let naFila = !aindaComQuemPediu();
+          // A venda que está na fila ainda não existe no banco: se a internet volta
+          // neste instante, a receita tentada direto é recusada (a chave da venda), não
+          // é erro de rede, e o Financeiro ficava sem ela. Vai para a fila, atrás da venda.
+          let naFila = vendaNaFila || !aindaComQuemPediu();
           let gravar = dados;
           let { error } = naFila ? { error: null } : await criarLancamento(gravar, currentUser?.username);
           // Ajuste 1 da revisão da rodada 313: o cliente foi excluído entre a
@@ -206,6 +211,14 @@ export function useFinalizarPagamento() {
       // Emitida daqui, a nota sairia com o certificado de quem entrou.
       if (!aindaComQuemPediu()) {
         enfileirarOffline({ tipo: "emitir_nfce", vendaId: sale.id, venda: sale, usuario: currentUser?.username });
+        return;
+      }
+      // Integração da rodada 317: a venda está na fila e ainda não existe no banco, então a
+      // nota tentada agora seria recusada. Ela espera na fila, atrás da venda, e muda junto
+      // se a venda sair sem o cliente. Pendurada na emissão, entrava depois, com o nome dele.
+      if (vendaNaFila) {
+        enfileirarOffline({ tipo: "emitir_nfce", vendaId: sale.id, venda: sale, usuario: currentUser?.username });
+        onNfce?.({ estado: "concluido", resultado: { status: "erro", vendaId: sale.id, naFila: true }, venda: sale });
         return;
       }
       // Leva 7: a modal do cupom abre JÁ em 'emitindo' (logo aqui, antes do

@@ -2,6 +2,7 @@ import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { createPortal } from "react-dom";
 import { LuArrowLeftRight } from "react-icons/lu";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
+import DetalhesDoItem from "../DetalhesDoItem";
 
 import { formatarReais } from "@/lib/dinheiro";
 // Janela de transferir itens para outra comanda.
@@ -58,6 +59,7 @@ export default function ModalTransferirItens({ tela }) {
                         <div className="pdv__transfer-item-nome">
                           {item.name}
                         </div>
+                        <DetalhesDoItem item={item} />
                         <div className="pdv__transfer-item-disponivel">Disponível: {qty}</div>
                       </div>
                       {/* Qty selector */}

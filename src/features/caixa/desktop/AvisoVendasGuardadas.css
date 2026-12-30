@@ -157,6 +157,20 @@
   cursor: not-allowed;
 }
 
+/* Rodada 317: a pergunta antes do envio (sem o cliente, ou com o escolhido no
+   fiado), e o Voltar dela, que é a saída e não compete com o envio. */
+.aviso-vendas-guardadas__pergunta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.aviso-vendas-guardadas__botao--discreto {
+  border: 1px solid var(--gm-border);
+  background: transparent;
+  color: var(--gm-text);
+}
+
 .aviso-vendas-guardadas__erro {
   font-size: var(--fs-sm);
   line-height: var(--lh-sm);

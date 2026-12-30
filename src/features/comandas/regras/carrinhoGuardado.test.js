@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   carrinhoParaGuardar, carrinhoDoGuardado, juntarCarrinhos, textoDoCarrinhoQueVoltou, textoDeSairComCarrinho,
-  avisoDoCarrinhoMarcado, NAO_GUARDOU_O_CARRINHO,
+  avisoDoCarrinhoMarcado, marcasQueFicam, NAO_GUARDOU_O_CARRINHO,
 } from "./carrinhoGuardado";
 import { VALIDADE_DA_ESPERA_MS, perguntaDeSair, explicacaoDeSair } from "./esperasGuardadas";
 
@@ -102,6 +102,38 @@ describe("juntarCarrinhos, o que a tela montou antes de saber de quem era, junto
     ]);
     expect(junto.guardadoEm).toBe(AGORA);
     expect(voltou.itens[0].qty).toBe(1);
+  });
+
+  // Rodada 340: a regra de qual linha recebe é a do carrinho.
+  it("o item guardado, que é da pessoa, não se junta à linha do pedido da mesa", () => {
+    const daMesa = { ...SUCO, qty: 2, obs: ["sem gelo"], pedidoDaMesa: "ped1" };
+    expect(juntarCarrinhos({ itens: [daMesa], guardadoEm: AGORA }, { itens: [SUCO], guardadoEm: AGORA }).itens).toEqual([SUCO, daMesa]);
+  });
+
+  // Ajuste da revisão da rodada 315: só acrescentar item não tira as marcas.
+  it("as marcas de que ele pode já ter ido para uma comanda ficam", () => {
+    const marcado = { ...voltou, lancandoNa: "12", levadoAoCaixa: true };
+    expect(juntarCarrinhos({ itens: [PAO], guardadoEm: AGORA }, marcado)).toMatchObject({ lancandoNa: "12", levadoAoCaixa: true, guardadoEm: AGORA });
+    expect(juntarCarrinhos({ itens: [PAO], guardadoEm: AGORA }, voltou)).toEqual({ itens: [SUCO, COCA, PAO], guardadoEm: AGORA });
+  });
+});
+
+// Ajuste da revisão da rodada 315. Seguir a própria instrução da tela ("Monte de novo com
+// outra escolha") apagava a marca que evita o pedido em dobro, com o resto do pedido, que
+// pode já estar na comanda, ainda no carrinho.
+describe("marcasQueFicam, as marcas do carrinho depois de uma mudança", () => {
+  const marcado = { itens: [], guardadoEm: AGORA, lancandoNa: "12", levadoAoCaixa: true, pedidoDaMesa: true };
+  const voltou = { ...SUCO, doAparelho: true };
+
+  it("ficam enquanto houver algum item que voltou do aparelho, ou que estava no carrinho levado ao caixa", () => {
+    expect(marcasQueFicam(marcado, [voltou, PAO])).toEqual({ lancandoNa: "12", levadoAoCaixa: true });
+    expect(marcasQueFicam({ ...marcado, lancandoNa: undefined }, [{ ...SUCO, levadoAoCaixa: true }, PAO])).toEqual({ levadoAoCaixa: true });
+    expect(marcasQueFicam({ itens: [], guardadoEm: AGORA }, [voltou])).toEqual({});
+  });
+
+  it("saem com o último deles, e com o carrinho vazio", () => {
+    expect(marcasQueFicam(marcado, [PAO])).toEqual({});
+    expect(marcasQueFicam(marcado, [])).toEqual({});
   });
 });
 

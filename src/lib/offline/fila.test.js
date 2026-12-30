@@ -56,6 +56,20 @@ describe("criarFila", () => {
     fila.limpar();
     expect(fila.tamanho()).toBe(0);
   });
+
+  // Rodada 317: a venda e a receita dela mudam juntas. Em duas gravações, a página
+  // que fecha entre uma e outra deixaria a venda liberada e a receita guardada
+  // para sempre, sem aparecer no aviso.
+  it("atualizarVarios muda várias ops numa gravação só, cada uma no lugar dela", () => {
+    const storage = criarStorage();
+    const fila = criarFila({ storage });
+    for (const id of ["a", "b", "c"]) fila.enfileirar({ tipo: "insert", payload: { id } });
+    const [a, , c] = fila.listar();
+    const gravar = vi.spyOn(storage, "setItem");
+    fila.atualizarVarios(new Map([[a.uid, { retida: null, x: 1 }], [c.uid, { x: 3 }], ["nao-existe", { x: 9 }]]));
+    expect(gravar).toHaveBeenCalledTimes(1);
+    expect(fila.listar().map((op) => [op.payload.id, op.x])).toEqual([["a", 1], ["b", undefined], ["c", 3]]);
+  });
 });
 
 describe("drenarFila", () => {

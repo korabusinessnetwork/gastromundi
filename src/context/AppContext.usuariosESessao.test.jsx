@@ -63,7 +63,7 @@ async function abrir(caminho) {
     { path: "/console", element: <Tela nome="Console" /> },
     { path: "/app", element: <PrivateRoute><Tela nome="Início" /></PrivateRoute> },
     protegida("/app/pdv", "pdv", "Frente de Caixa"),
-    protegida("/app/relatorio", "relatorio", "Relatório"),
+    protegida("/app/clientes", "clientes", "Clientes"),
     protegida("/app/cozinha", "cozinha", "Cozinha"),
     protegida("/app/configuracoes", "configuracoes", "Configurações"),
     protegida("/palm", "palm", "Palm"),
@@ -116,17 +116,17 @@ afterEach(() => {
 });
 
 describe("recarregar a página com permissão dada pela matriz por cargo (rodada 297, g17)", () => {
-  // A matriz do A dá Relatórios ao garçom, que de fábrica não tem.
+  // A matriz do A dá Clientes ao garçom, que de fábrica não tem.
   it("o F5 na tela liberada pela matriz continua nela", async () => {
     let app = await abrir("/login");
     expect(await entrar("garcom-a")).toEqual({ ok: true });
-    await ir(app, "/app/relatorio");
-    expect(screen.getByText("Relatório de Garçom do A (garcom)")).toBeTruthy();
+    await ir(app, "/app/clientes");
+    expect(screen.getByText("Clientes de Garçom do A (garcom)")).toBeTruthy();
 
-    app = await recarregar(app, "/app/relatorio");
+    app = await recarregar(app, "/app/clientes");
 
-    expect(ondeEsta(app)).toBe("/app/relatorio");
-    expect(screen.getByText("Relatório de Garçom do A (garcom)")).toBeTruthy();
+    expect(ondeEsta(app)).toBe("/app/clientes");
+    expect(screen.getByText("Clientes de Garçom do A (garcom)")).toBeTruthy();
     expect(vistas).not.toContain("Palm");
   });
 
@@ -136,12 +136,12 @@ describe("recarregar a página com permissão dada pela matriz por cargo (rodada
 
     // A carga do estabelecimento demora, como na rede de verdade.
     const presa = banco.prender("products");
-    app = await abrirOutraAba(app, "/app/relatorio");
+    app = await abrirOutraAba(app, "/app/clientes");
     await act(async () => { presa.soltar(); });
     await respirar();
 
-    expect(ondeEsta(app)).toBe("/app/relatorio");
-    expect(screen.getByText("Relatório de Garçom do A (garcom)")).toBeTruthy();
+    expect(ondeEsta(app)).toBe("/app/clientes");
+    expect(screen.getByText("Clientes de Garçom do A (garcom)")).toBeTruthy();
     expect(vistas).not.toContain("Palm");
   });
 
@@ -149,13 +149,13 @@ describe("recarregar a página com permissão dada pela matriz por cargo (rodada
     banco.tabelas[A].role_permissions = [];
     let app = await abrir("/login");
     await entrar("garcom-a");
-    expect(sessao.atual.currentUser.permissions.relatorio).toBe(false);
+    expect(sessao.atual.currentUser.permissions.clientes).toBe(false);
 
-    // O administrador liga Relatórios para o garçom em outro aparelho.
-    banco.tabelas[A].role_permissions = [{ role: "garcom", permissions: { palm: true, relatorio: true } }];
-    app = await recarregar(app, "/app/relatorio");
+    // O administrador liga Clientes para o garçom em outro aparelho.
+    banco.tabelas[A].role_permissions = [{ role: "garcom", permissions: { palm: true, clientes: true } }];
+    app = await recarregar(app, "/app/clientes");
 
-    expect(ondeEsta(app)).toBe("/app/relatorio");
+    expect(ondeEsta(app)).toBe("/app/clientes");
     expect(vistas).not.toContain("Palm");
   });
 
@@ -178,16 +178,16 @@ describe("recarregar a página com permissão dada pela matriz por cargo (rodada
     banco.tabelas[A].role_permissions = [];
     let app = await abrir("/login");
     await entrar("garcom-a");
-    banco.tabelas[A].role_permissions = [{ role: "garcom", permissions: { palm: true, relatorio: true } }];
+    banco.tabelas[A].role_permissions = [{ role: "garcom", permissions: { palm: true, clientes: true } }];
 
     const presa = banco.prender("products");
-    app = await recarregar(app, "/app/relatorio");
+    app = await recarregar(app, "/app/clientes");
     // A sessão já foi relida, com a matriz: a tela abre mesmo com a carga presa.
-    expect(ondeEsta(app)).toBe("/app/relatorio");
-    expect(screen.getByText("Relatório de Garçom do A (garcom)")).toBeTruthy();
+    expect(ondeEsta(app)).toBe("/app/clientes");
+    expect(screen.getByText("Clientes de Garçom do A (garcom)")).toBeTruthy();
     await act(async () => { presa.soltar(); });
     await respirar();
-    expect(ondeEsta(app)).toBe("/app/relatorio");
+    expect(ondeEsta(app)).toBe("/app/clientes");
     expect(vistas).not.toContain("Palm");
   });
 });
@@ -321,15 +321,15 @@ describe("a releitura com a matriz por cargo fora do ar (ajuste 1 da revisão da
   it("a renovação com a matriz fora do ar mantém a tela que a matriz liberou", async () => {
     const app = await abrir("/login");
     await entrar("garcom-a");
-    await ir(app, "/app/relatorio");
+    await ir(app, "/app/clientes");
     const antes = sessao.atual.currentUser;
 
     matrizForaDoAr();
     await renovarEEsperar();
 
-    expect(sessao.atual.currentUser.permissions.relatorio).toBe(true);
+    expect(sessao.atual.currentUser.permissions.clientes).toBe(true);
     expect(sessao.atual.currentUser).toBe(antes);
-    expect(ondeEsta(app)).toBe("/app/relatorio");
+    expect(ondeEsta(app)).toBe("/app/clientes");
     expect(vistas).not.toContain("Palm");
   });
 
@@ -350,14 +350,14 @@ describe("a releitura com a matriz por cargo fora do ar (ajuste 1 da revisão da
     await abrir("/login");
     await entrar("gerente-a");
     // O administrador passa o gerente para garçom em outro aparelho. No A, a
-    // matriz dá Relatórios ao garçom, que de fábrica não tem.
+    // matriz dá Clientes ao garçom, que de fábrica não tem.
     banco.tabelas[A].users[0].role = "garcom";
 
     matrizForaDoAr();
     await renovarEEsperar();
 
     expect(sessao.atual.currentUser.role).toBe("garcom");
-    expect(sessao.atual.currentUser.permissions.relatorio).toBe(true);
+    expect(sessao.atual.currentUser.permissions.clientes).toBe(true);
     expect(sessao.atual.currentUser.permissions.pdv).toBe(false);
   });
 
@@ -368,10 +368,10 @@ describe("a releitura com a matriz por cargo fora do ar (ajuste 1 da revisão da
     await renovarEEsperar();
 
     banco.erros = {};
-    banco.tabelas[A].role_permissions = [{ role: "garcom", permissions: { palm: true, relatorio: false } }];
+    banco.tabelas[A].role_permissions = [{ role: "garcom", permissions: { palm: true, clientes: false } }];
     await renovarEEsperar();
 
-    expect(sessao.atual.currentUser.permissions.relatorio).toBe(false);
+    expect(sessao.atual.currentUser.permissions.clientes).toBe(false);
   });
 });
 
@@ -553,11 +553,11 @@ describe("a matriz por cargo que a carga não conseguiu ler (ajuste da revisão 
   it("no F5, a matriz que a carga não leu não tira a permissão que a sessão leu", async () => {
     let app = await abrir("/login");
     await entrar("garcom-a");
-    await ir(app, "/app/relatorio");
+    await ir(app, "/app/clientes");
 
     // A leitura da matriz junto com o cadastro dá certo; a da carga, logo depois, não.
     const presa = banco.prender("role_permissions");
-    app = await recarregar(app, "/app/relatorio");
+    app = await recarregar(app, "/app/clientes");
     banco.erros.role_permissions = TEMPO_ESGOTADO;
     await act(async () => { presa.soltar(); });
     await esperarUmTurno();
@@ -565,11 +565,11 @@ describe("a matriz por cargo que a carga não conseguiu ler (ajuste da revisão 
 
     // Antes do ajuste: '/palm', com a lista de usuários refeita pelo padrão de fábrica.
     expect(sessao.atual.loading).toBe(false);
-    expect(sessao.atual.currentUser.permissions.relatorio).toBe(true);
-    expect(ondeEsta(app)).toBe("/app/relatorio");
+    expect(sessao.atual.currentUser.permissions.clientes).toBe(true);
+    expect(ondeEsta(app)).toBe("/app/clientes");
     expect(vistas).not.toContain("Palm");
-    expect(sessao.atual.users.find((u) => u.id === 2)?.permissions.relatorio).toBe(true);
-    expect(sessao.atual.rolePermissions.garcom.relatorio).toBe(true);
+    expect(sessao.atual.users.find((u) => u.id === 2)?.permissions.clientes).toBe(true);
+    expect(sessao.atual.rolePermissions.garcom.clientes).toBe(true);
   });
 
   it("a releitura com a matriz fora do ar usa a matriz lida no login, e não o padrão de fábrica da carga que falhou", async () => {
@@ -587,8 +587,8 @@ describe("a matriz por cargo que a carga não conseguiu ler (ajuste da revisão 
     });
     await respirar();
     expect(resposta).toEqual({ ok: true });
-    await ir(app, "/app/relatorio");
-    expect(ondeEsta(app)).toBe("/app/relatorio");
+    await ir(app, "/app/clientes");
+    expect(ondeEsta(app)).toBe("/app/clientes");
 
     banco.erros = { role_permissions: TEMPO_ESGOTADO };
     await act(async () => { banco.renovar(); });
@@ -596,8 +596,8 @@ describe("a matriz por cargo que a carga não conseguiu ler (ajuste da revisão 
     await respirar();
 
     // Antes do ajuste: false e '/palm'.
-    expect(sessao.atual.currentUser.permissions.relatorio).toBe(true);
-    expect(ondeEsta(app)).toBe("/app/relatorio");
+    expect(sessao.atual.currentUser.permissions.clientes).toBe(true);
+    expect(ondeEsta(app)).toBe("/app/clientes");
   });
 
   it("sem matriz lida nenhuma, a carga não põe o padrão de fábrica no lugar dela", async () => {
@@ -616,8 +616,8 @@ describe("a matriz por cargo que a carga não conseguiu ler (ajuste da revisão 
   it("a troca de estabelecimento pelo login, sem pintura entre a saída e a carga, não usa a matriz do anterior", async () => {
     await abrir("/login");
     await entrar("gerente-a");
-    // A matriz do A dá Relatórios e Financeiro ao garçom; o padrão de fábrica, não.
-    expect(sessao.atual.rolePermissions.garcom).toMatchObject({ relatorio: true, financeiro: true });
+    // A matriz do A dá Clientes ao garçom e tira a Cozinha; o padrão de fábrica, o contrário.
+    expect(sessao.atual.rolePermissions.garcom).toMatchObject({ clientes: true, cozinha: false });
 
     banco.tabelas[B].users.push({ id: 52, name: "Garçom do B", username: "garcom-b", role: "garcom", auth_id: "auth-garcom-b", active: true, permissions: null });
     banco.erros.role_permissions = TEMPO_ESGOTADO;
@@ -630,10 +630,10 @@ describe("a matriz por cargo que a carga não conseguiu ler (ajuste da revisão 
     expect(resposta).toEqual({ ok: true });
     expect(sessao.atual.currentUser.name).toBe("Admin do B");
     expect(sessao.atual.rolePermissions).toEqual({});
-    // Antes do ajuste: true e true, da matriz do A.
+    // Antes do ajuste: true e false, da matriz do A.
     const garcomDoB = sessao.atual.users.find((u) => u.id === 52);
-    expect(garcomDoB.permissions.relatorio).toBe(false);
-    expect(garcomDoB.permissions.financeiro).toBe(false);
+    expect(garcomDoB.permissions.clientes).toBe(false);
+    expect(garcomDoB.permissions.cozinha).toBe(true);
   });
 
   // Integração da rodada 297 (revisão do segundo ajuste): o login só passava
@@ -658,11 +658,11 @@ describe("a matriz por cargo que a carga não conseguiu ler (ajuste da revisão 
     expect(primeiro).toEqual({ ok: true });
     expect(segundo).toEqual({ ok: true });
     expect(sessao.atual.currentUser.name).toBe("Admin do B");
-    // Antes: a matriz do A (o garçom com Relatórios e Financeiro).
+    // Antes: a matriz do A (o garçom com Clientes e sem Cozinha).
     expect(sessao.atual.rolePermissions).toEqual({});
     const garcomDoB = sessao.atual.users.find((u) => u.id === 52);
-    expect(garcomDoB.permissions.relatorio).toBe(false);
-    expect(garcomDoB.permissions.financeiro).toBe(false);
+    expect(garcomDoB.permissions.clientes).toBe(false);
+    expect(garcomDoB.permissions.cozinha).toBe(true);
   });
 
   it("a troca de estabelecimento pelo Sair e depois o login também não usa a matriz do anterior", async () => {
@@ -677,8 +677,8 @@ describe("a matriz por cargo que a carga não conseguiu ler (ajuste da revisão 
 
     expect(sessao.atual.rolePermissions).toEqual({});
     const garcomDoB = sessao.atual.users.find((u) => u.id === 52);
-    expect(garcomDoB.permissions.relatorio).toBe(false);
-    expect(garcomDoB.permissions.financeiro).toBe(false);
+    expect(garcomDoB.permissions.clientes).toBe(false);
+    expect(garcomDoB.permissions.cozinha).toBe(true);
   });
 });
 
@@ -690,32 +690,32 @@ describe("a sessão que abriu sem internet relê o cadastro quando o aparelho re
   it("a tela que a matriz tirou sai quando a internet volta, sem esperar a renovação do token", async () => {
     let app = await abrir("/login");
     await entrar("garcom-a");
-    await ir(app, "/app/relatorio");
+    await ir(app, "/app/clientes");
 
-    // O administrador tira Relatórios do garçom em outro aparelho, e este cai sem internet.
+    // O administrador tira Clientes do garçom em outro aparelho, e este cai sem internet.
     banco.tabelas[A].role_permissions = [{ role: "garcom", permissions: { palm: true } }];
     banco.online = false;
-    app = await recarregar(app, "/app/relatorio");
+    app = await recarregar(app, "/app/clientes");
     await esperarUmTurno();
     await respirar();
     // Sem internet não há como saber da mudança: a tela guardada na aba fica (resíduo).
     expect(sessao.atual.loading).toBe(false);
-    expect(ondeEsta(app)).toBe("/app/relatorio");
+    expect(ondeEsta(app)).toBe("/app/clientes");
 
     banco.online = true;
     await act(async () => { window.dispatchEvent(new Event("online")); });
     await esperarUmTurno();
     await respirar();
 
-    // Antes do ajuste: continuava em '/app/relatorio' até a renovação do token.
-    expect(sessao.atual.currentUser.permissions.relatorio).toBe(false);
+    // Antes do ajuste: continuava em '/app/clientes' até a renovação do token.
+    expect(sessao.atual.currentUser.permissions.clientes).toBe(false);
     expect(ondeEsta(app)).toBe("/palm");
   });
 
   it("a volta da internet na sessão que leu o cadastro não relê nada", async () => {
     const app = await abrir("/login");
     await entrar("garcom-a");
-    await ir(app, "/app/relatorio");
+    await ir(app, "/app/clientes");
     const presa = banco.prender("users");
 
     await act(async () => { window.dispatchEvent(new Event("online")); });

@@ -8,11 +8,11 @@
 // decidem o que vai, o que volta e o que a tela diz. Quem lê e grava é
 // `@/features/comandas/dados/carrinhoGuardado`.
 
-import { mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
 import {
   HORAS_DE_VALIDADE, PEDIDO_DA_MESA_FICA_NA_ABA, doPedidoDaMesa, foraDaValidade, itensDoGuardado, itensParaGuardar,
 } from "@/features/comandas/regras/esperasGuardadas";
-import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
+import { mesmaLinha } from "@/features/comandas/regras/linhaDoCarrinho";
+import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
 
 const plural = (n, um, varios) => (n === 1 ? um : varios);
 
@@ -27,15 +27,8 @@ function comandaDoLancamento(comanda) {
   return typeof comanda === "string" && comanda.trim() !== "" && comanda.length <= MAIOR_COMANDA ? comanda : null;
 }
 
-/**
- * Onde a comanda entra na frase (ajuste da revisão): o número vira "na Comanda 12"
- * e o nome livre, que `fmtComanda` devolve sem mudança, "na comanda Balcão". Sem
- * isto a frase saía "lançado na Balcão".
- */
-function naComanda(comanda) {
-  const rotulo = fmtComanda(comanda);
-  return rotulo === comanda ? `na comanda ${comanda}` : `na ${rotulo}`;
-}
+/** Onde a comanda entra na frase (ajuste da revisão): "na Comanda 12", "na comanda Balcão". */
+const naComanda = (comanda) => `na ${rotuloNaFrase(comanda)}`;
 
 /**
  * As marcas do carrinho que dizem que ele pode já ter ido para alguma comanda, só
@@ -51,21 +44,42 @@ function marcasDoLancamento(carrinho) {
 }
 
 /**
+ * O item pode já ter ido para uma comanda com o carrinho marcado: ele voltou do aparelho
+ * (`doAparelho`), ou estava no carrinho quando a pessoa tocou no botão da página do Wi-Fi
+ * do caixa sem a página recarregar depois (`levadoAoCaixa`, a marca no item, só da tela).
+ */
+const podeJaTerIdo = (item) => item?.doAparelho === true || item?.levadoAoCaixa === true;
+
+/**
+ * As marcas do lançamento que o carrinho mantém depois de uma mudança (ajuste da revisão da
+ * rodada 315): todas, enquanto sobrar nele algum item que pode já ter ido para a comanda.
+ * Pôr outro item, mudar a quantidade ou tirar o que saiu da venda não as tira; limpar,
+ * lançar ou tirar o último desses itens, sim. Na rodada 314 qualquer mudança as tirava, e
+ * quem montava de novo a pizza que acabou, como a tela pede, perdia o aviso com o resto do
+ * pedido ainda no carrinho.
+ *
+ * @param {{ lancandoNa?: string, levadoAoCaixa?: true } | null} carrinho o de antes da mudança
+ * @param {object[]} itens os de depois
+ * @returns {{ lancandoNa?: string, levadoAoCaixa?: true }}
+ */
+export const marcasQueFicam = (carrinho, itens) => (itens.some(podeJaTerIdo) ? marcasDoLancamento(carrinho) : {});
+
+/**
  * O que vai para o aparelho: a hora da última mudança e, de cada item, só o que
  * a comanda usa. Carrinho vazio não vai (null): a chave sai do aparelho. O
  * carrinho sem hora recebe a de agora.
  *
- * As marcas do carrinho vão junto, e o carrinho que voltou com elas as leva até
- * mudar (a mudança na tela faz um carrinho novo, sem marca), para o aviso não se
- * perder num segundo recarregar:
+ * As marcas do carrinho vão junto, e o carrinho que voltou com elas as leva de novo,
+ * para o aviso não se perder num segundo recarregar:
  * - `pedidoDaMesa: true` (ajuste 1 da revisão) no lugar do item do pedido da mesa
  *   (rodada 320), que não vai; desde o ajuste da revisão, também quando ela veio do
- *   aparelho (o item já não está), e o carrinho só com ela vai sem item, até a tela
- *   principal mostrar o aviso;
+ *   aparelho (o item já não está), até o carrinho mudar, e o carrinho só com ela vai
+ *   sem item, até a tela principal mostrar o aviso;
  * - `lancandoNa`, a comanda para onde o carrinho estava sendo lançado, posta pela
  *   camada de dados durante o lançamento (ajuste 1 da revisão);
  * - `levadoAoCaixa: true`, posta pela camada de dados no toque do botão de sem
  *   internet, que leva à página do Wi-Fi do caixa (ajuste da revisão).
+ * As duas últimas ficam até sair do carrinho o que pode já ter ido (`marcasQueFicam`).
  *
  * @param {{ itens: object[], guardadoEm: number|null, pedidoDaMesa?: true, lancandoNa?: string, levadoAoCaixa?: true } | null} carrinho o carrinho da tela
  * @param {number} agora ms
@@ -110,11 +124,12 @@ export function carrinhoDoGuardado(guardado, agora) {
  * O carrinho que a tela montou antes de saber de quem era, junto do que voltou
  * do aparelho. O mesmo item (mesmo produto e mesmas escolhas, a identidade do
  * carrinho) soma a quantidade; o resto entra depois. A hora é a da tela, a
- * mudança mais recente. Não mexe nas entradas.
+ * mudança mais recente. As marcas do lançamento do que voltou ficam: a tela só
+ * acrescentou item (ajuste da revisão da rodada 315). Não mexe nas entradas.
  *
  * @param {{ itens: object[], guardadoEm: number|null }} daTela
- * @param {{ itens: object[], guardadoEm: number|null }} guardado
- * @returns {{ itens: object[], guardadoEm: number|null }}
+ * @param {{ itens: object[], guardadoEm: number|null, lancandoNa?: string, levadoAoCaixa?: true }} guardado
+ * @returns {{ itens: object[], guardadoEm: number|null, lancandoNa?: string, levadoAoCaixa?: true }}
  */
 export function juntarCarrinhos(daTela, guardado) {
   const tela = Array.isArray(daTela?.itens) ? daTela.itens : [];
@@ -123,11 +138,11 @@ export function juntarCarrinhos(daTela, guardado) {
   if (lidos.length === 0) return daTela;
   const itens = [...lidos];
   for (const item of tela) {
-    const j = itens.findIndex((i) => mesmoItemDeVenda(i, item));
+    const j = itens.findIndex((i) => mesmaLinha(i, item));
     if (j >= 0) itens[j] = { ...itens[j], qty: itens[j].qty + item.qty };
     else itens.push(item);
   }
-  return { itens, guardadoEm: daTela.guardadoEm ?? guardado.guardadoEm };
+  return { ...marcasDoLancamento(guardado), itens, guardadoEm: daTela.guardadoEm ?? guardado.guardadoEm };
 }
 
 const SO_O_PEDIDO_DA_MESA =
@@ -181,7 +196,8 @@ export function textoDoCarrinhoQueVoltou(volta) {
 /**
  * A linha fixa do lançamento e do carrinho quando ele pode já ter ido para uma
  * comanda (ajuste da revisão). O aviso da volta some em segundos, e o garçom pode
- * lançar depois; a marca fica no carrinho até ele mudar, e a linha com ela.
+ * lançar depois; a marca fica no carrinho enquanto ele tiver algum item que pode já
+ * ter ido (`marcasQueFicam`), e a linha com ela.
  *
  * @param {{ lancandoNa?: string|null, levadoAoCaixa?: boolean } | null} marca
  * @returns {string|null}

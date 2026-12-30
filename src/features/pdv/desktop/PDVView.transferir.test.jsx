@@ -159,6 +159,33 @@ describe("PDVView, transferência de itens", () => {
     expect(mudancasDestino.total).toBe(16.1);
   });
 
+  // Rodada 340: a linha do pedido que o cliente mandou pela mesa e a do que a equipe acrescentou são do
+  // mesmo produto. Juntas no destino, a observação de uma valeria para as duas, ou sumiria, com a marca.
+  describe("a linha do pedido da mesa e a da pessoa não se juntam no destino", () => {
+    const DO_CLIENTE = { uid: "m1", id: 1, name: "Cerveja", price: 16.1, qty: 2, obs: ["sem gelo"], pedidoDaMesa: "ped1" };
+    const DA_PESSOA = { uid: "p1", id: 1, name: "Cerveja", price: 16.1, qty: 1 };
+    const noDestino = async (naOrigem, jaLa) => {
+      montar([origemCom([...naOrigem, BATATA]), destinoCom(jaLa)]);
+      abrirModalDeTransferencia();
+      naOrigem.forEach((_, n) => fireEvent.click(botoesTodos()[n]));
+      fireEvent.click(screen.getByRole("button", { name: /Comanda 8/ }));
+      await confirmar();
+      return updatePending.mock.calls[0][1].items.map((i) => [i.qty, i.obs, i.pedidoDaMesa]);
+    };
+
+    it("transferidas as duas, chegam as duas", async () => {
+      expect(await noDestino([DO_CLIENTE, DA_PESSOA], [])).toEqual([[2, ["sem gelo"], "ped1"], [1, undefined, undefined]]);
+    });
+
+    it("a do cliente não some dentro da que já estava lá, e a da pessoa não entra na dele", async () => {
+      expect(await noDestino([DO_CLIENTE], [CERVEJA_ATIVA])).toEqual([[1, undefined, undefined], [2, ["sem gelo"], "ped1"]]);
+    });
+
+    it("a da pessoa soma na que já estava lá sem a marca, e o resto do mesmo pedido, na dele", async () => {
+      expect(await noDestino([DO_CLIENTE, DA_PESSOA], [CERVEJA_ATIVA, { ...DO_CLIENTE, uid: "m0", qty: 1 }])).toEqual([[2, undefined, undefined], [3, ["sem gelo"], "ped1"]]);
+    });
+  });
+
   it("para comanda nova, a linha também ganha uid próprio", async () => {
     montar([origemCom([BATATA]), destinoCom([])]);
 

@@ -18,6 +18,7 @@ import {
   MOTIVO_VENDA_GUARDADA,
   vendaGuardadaDaOp,
   uidsParaLiberar,
+  uidsPresosSemAVenda,
   cargoAutorizaNoAparelho,
   contarOpsGuardadas,
   VENDA_JA_REGISTRADA_NO_DESCONTO,
@@ -117,8 +118,26 @@ describe("vendasGuardadasDaFila", () => {
   it("lista as vendas guardadas do estabelecimento, com comanda, total e desconto", () => {
     expect(vendasGuardadasDaFila([op()], "t-a")).toEqual([{
       uid: "u-1", vendaId: "v-1", comanda: "12", total: 45, desconto: 10, subtotal: 50, valorTaxa: 5,
-      motivo: MOTIVO_DESCONTO_SEM_AUTORIZACAO, tentativas: 1, enfileiradaEm: "2026-12-19T12:00:00.000Z", tenant: "t-a",
+      motivo: MOTIVO_DESCONTO_SEM_AUTORIZACAO, tentativas: 1, enfileiradaEm: "2026-12-19T12:00:00.000Z", tenant: "t-a", fiado: 0, dividaNaFila: false,
+      clienteNaoServe: false,
     }]);
+  });
+
+  // Rodada 317, ajuste da revisão: o quadro diz que o cliente escolhido não serve.
+  it("diz quando o cliente escolhido no quadro não é deste estabelecimento", () => {
+    const trocada = (codigo, outroCliente = true) => op({ clienteTrocado: { outroCliente }, retida: { motivo: "cliente_excluido", codigo } });
+    expect(vendasGuardadasDaFila([trocada("P0002")], "t-a")[0].clienteNaoServe).toBe(true);
+    expect(vendasGuardadasDaFila([trocada("GMK03")], "t-a")[0].clienteNaoServe).toBe(false);
+    expect(vendasGuardadasDaFila([trocada("P0002", false)], "t-a")[0].clienteNaoServe).toBe(false);
+  });
+
+  // Rodada 317: o quadro precisa saber se a venda tem fiado, para não oferecer o
+  // envio sem o cliente, e se a dívida dela está guardada na fila.
+  it("diz quanto da venda é fiado e se a dívida está na fila", () => {
+    const comFiado = op({ payload: { id: "v-1", data: venda({ pagamentos: [{ metodo: "pix", valor: 15 }, { metodo: "fiado", valor: 30 }] }) } });
+    const divida = { uid: "u-f", tipo: "insert_lancamento", __tenant: "t-a", dados: { venda_id: "v-1", valor: 30, status: "previsto" } };
+    expect(vendasGuardadasDaFila([comFiado, divida], "t-a")).toEqual([expect.objectContaining({ fiado: 30, dividaNaFila: true })]);
+    expect(vendasGuardadasDaFila([comFiado], "t-a")).toEqual([expect.objectContaining({ fiado: 30, dividaNaFila: false })]);
   });
 
   // Rodada 212 (TD050): o aviso muda depois do primeiro "Tentar de novo" que o
@@ -236,6 +255,26 @@ describe("uidsParaLiberar, a venda guardada sai da guarda junto com o que espera
   it("o que espera por uma venda com o mesmo id, mas de outro estabelecimento, fica", () => {
     const ops = [op(), presa("r-1", "v-1"), presa("r-b", "v-1", "t-b")];
     expect(uidsParaLiberar(ops, "u-1", "t-a")).toEqual(["u-1", "r-1"]);
+  });
+});
+
+// Rodada 317, ajuste da revisão: a venda subiu e saiu da fila, e a receita ficou com o
+// carimbo de quem espera por ela. Nada mais a soltaria, e nenhum aviso a mostra.
+describe("uidsPresosSemAVenda, o que espera por uma venda que não está mais guardada", () => {
+  const presa = (uid, vendaId, extra = {}) => ({
+    uid, tipo: "insert_lancamento", dados: { venda_id: vendaId }, retida: { motivo: MOTIVO_VENDA_GUARDADA, vendaId }, __tenant: "t-a", ...extra,
+  });
+
+  it("a receita e a nota da venda que saiu da fila, ou que já foi solta", () => {
+    const nota = presa("n-9", "v-9", { tipo: "emitir_nfce", vendaId: "v-9" });
+    expect(uidsPresosSemAVenda([presa("r-9", "v-9"), nota], "t-a")).toEqual(["r-9", "n-9"]);
+    expect(uidsPresosSemAVenda([op({ retida: null }), presa("r-1", "v-1")], "t-a")).toEqual(["r-1"]);
+  });
+
+  it("não encosta no que espera uma venda guardada, no de outro estabelecimento nem no que tem outro motivo", () => {
+    const ops = [op(), presa("r-1", "v-1"), presa("r-b", "v-9", { __tenant: "t-b" }), presa("r-3", "v-9", { retida: { motivo: "outro" } }), presa("r-4", "v-9", { retida: null })];
+    expect(uidsPresosSemAVenda(ops, "t-a")).toEqual([]);
+    expect(uidsPresosSemAVenda(null, "t-a")).toEqual([]);
   });
 });
 

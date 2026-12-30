@@ -483,20 +483,26 @@ describe("recarregar no meio do lançamento", () => {
     expect(result.current.toast).toBe(LANCANDO_NA_12);
   });
 
-  it("o aviso continua no próximo recarregar, até o carrinho mudar", async () => {
+  // A rodada 315 mudou a regra: pôr outro item não tira a marca, porque o que voltou
+  // continua podendo já estar na comanda (até ali ela saía a qualquer mudança).
+  it("o aviso continua no próximo recarregar, também com outro item posto, até limpar o carrinho", async () => {
     entrar(LOJA_A, ANA);
     (await lancarSemResposta()).unmount();
-    (await abrirCelular()).unmount();
+    const segunda = await abrirCelular();
+    pegar(segunda.result, PAO);
+    expect(carrinhoDe(LOJA_A, ANA).lancandoNa).toBe("12");
+    segunda.unmount();
 
     const { result } = await abrirCelular();
     expect(result.current.toast).toBe(LANCANDO_NA_12);
+    act(() => result.current.setCartItems([]));
     pegar(result, PAO);
     expect(carrinhoDe(LOJA_A, ANA)).toEqual({ guardadoEm: expect.any(Number), itens: expect.any(Array) });
   });
 
   // Ajuste da revisão: o aviso passageiro some em 10 segundos, e o garçom pode lançar
   // depois. A marca que está no carrinho vira uma linha fixa no lançamento.
-  it("a linha fixa diz que ele pode já estar na comanda, depois que o aviso passageiro some, até o carrinho mudar", async () => {
+  it("a linha fixa diz que ele pode já estar na comanda, depois que o aviso passageiro some, até sair o que voltou", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     entrar(LOJA_A, ANA);
     (await lancarSemResposta()).unmount();
@@ -504,8 +510,12 @@ describe("recarregar no meio do lançamento", () => {
     const { result } = await abrirCelular();
     act(() => { vi.advanceTimersByTime(11_000); });
     expect(result.current.toast).toBe("");
-    expect(result.current.avisoDoCarrinho).toBe("Este pedido pode já estar na Comanda 12. Confira antes de lançar.");
+    const NA_12 = "Este pedido pode já estar na Comanda 12. Confira antes de lançar.";
+    expect(result.current.avisoDoCarrinho).toBe(NA_12);
     pegar(result, PAO);
+    expect(result.current.avisoDoCarrinho).toBe(NA_12);
+    act(() => result.current.handleChangeQty(0, 0));
+    expect(nomesNoCarrinho(result)).toEqual(["1x Pão"]);
     expect(result.current.avisoDoCarrinho).toBeNull();
   });
 
@@ -568,7 +578,7 @@ describe("o carrinho levado para a página do Wi-Fi do caixa", () => {
     expect(result.current.avisoDoCarrinho).toBe(LINHA);
   });
 
-  it("a marca continua no próximo recarregar, e sai quando o carrinho muda", async () => {
+  it("a marca continua no próximo recarregar e com outro item posto, e sai com o último item que foi levado", async () => {
     entrar(LOJA_A, ANA);
     const celular = await abrirCelular();
     pegar(celular.result, SUCO);
@@ -579,6 +589,8 @@ describe("o carrinho levado para a página do Wi-Fi do caixa", () => {
     const { result } = await abrirCelular();
     expect(result.current.toast).toBe(LEVADO);
     pegar(result, PAO);
+    expect(result.current.avisoDoCarrinho).toBe(LINHA);
+    act(() => result.current.handleChangeQty(0, 0));
     expect(result.current.avisoDoCarrinho).toBeNull();
     expect(carrinhoDe(LOJA_A, ANA).levadoAoCaixa).toBeUndefined();
   });
@@ -595,8 +607,30 @@ describe("o carrinho levado para a página do Wi-Fi do caixa", () => {
     act(() => result.current.marcarLevadoAoCaixa());
     expect(result.current.avisoDoCarrinho).toBe(LINHA);
     expect(carrinhoDe(LOJA_A, ANA).levadoAoCaixa).toBe(true);
+    // Pôr outro item depois não tira a linha; tirar o que foi levado tira.
     pegar(result, PAO);
+    expect(result.current.avisoDoCarrinho).toBe(LINHA);
+    expect(carrinhoDe(LOJA_A, ANA).levadoAoCaixa).toBe(true);
+    act(() => result.current.handleChangeQty(0, 0));
     expect(result.current.avisoDoCarrinho).toBeNull();
+  });
+
+  // Quem volta do caixa pela memória, põe outro item e toca de novo no botão levou os dois.
+  it("tocar no botão de novo conta também o item posto depois, e a marca não vai para a comanda", async () => {
+    entrar(LOJA_A, ANA);
+    const { result } = await abrirCelular();
+    pegar(result, SUCO);
+    act(() => result.current.marcarLevadoAoCaixa());
+    pegar(result, PAO);
+    act(() => result.current.marcarLevadoAoCaixa());
+    act(() => result.current.handleChangeQty(0, 0));
+    expect(nomesNoCarrinho(result)).toEqual(["1x Pão"]);
+    expect(result.current.avisoDoCarrinho).toBe(LINHA);
+    act(() => result.current.setLancComanda("7"));
+    await act(async () => { await result.current.handleLancar(); });
+    const [item] = updatePending.mock.calls.flatMap(([, patch]) => patch.items ?? []);
+    expect(item).toMatchObject({ name: "Pão" });
+    expect(item).not.toHaveProperty("levadoAoCaixa");
   });
 
   it("com o carrinho vazio, tocar no botão não grava nada", async () => {

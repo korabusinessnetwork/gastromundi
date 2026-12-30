@@ -151,6 +151,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+.checkout-view__item-composicao {
+  margin-top: 2px;
+  font-size: var(--fs-base);   /* role: o que vai no item (sabor, combo) */
+  line-height: var(--lh-base);
+  overflow-wrap: anywhere;
+}
+
 .checkout-view__item-obs {
   margin-top: 5px;
   border-radius: 6px;
@@ -1434,6 +1441,7 @@ body:has(.jarvas-bell) .checkout-view__btn-confirmar {
   color: var(--gm-muted);
   margin-top: 4px;
 }
+.checkout-view__item-composicao { color: var(--gm-muted); }
 .checkout-view__item-obs {
   color: var(--gm-accent);
   background: var(--gm-alow);

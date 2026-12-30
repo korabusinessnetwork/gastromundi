@@ -101,7 +101,7 @@ export const MANUAIS = [
         passos: [
           "Dentro da comanda, toque em “Cliente”, no alto.",
           "Digite no campo “Busque por nome ou telefone” e toque no cliente certo.",
-          "Se ele ainda não tem cadastro, toque no botão de cadastrar o nome digitado como novo cliente, preencha o telefone com DDD e toque em “Cadastrar e usar”.",
+          "Se a busca não achar ninguém, aparece o botão de cadastrar o nome digitado como novo cliente: toque nele, preencha o telefone com DDD e toque em “Cadastrar e usar”. A busca e o cadastro precisam de internet.",
           "Toque em “Vincular cliente”. O nome dele passa a aparecer no botão.",
         ],
         dica: "Com a nota fiscal ligada, o CPF do cliente vinculado já vem preenchido na hora de emitir.",
@@ -127,7 +127,7 @@ export const MANUAIS = [
         titulo: "Transferir itens",
         passos: [
           "Dentro da comanda, toque em “Transferir”. O botão aparece quando a comanda já tem item lançado.",
-          "Na janela “Transferir itens”, escolha quantas unidades de cada item vão mudar, com os botões de mais e de menos, ou toque em “Todos”.",
+          "Na janela “Transferir itens”, escolha quantas unidades de cada item vão mudar, com os botões de mais e de menos, ou toque em “Todos”. Com duas linhas do mesmo item, confira a observação e a marca “Pedido da mesa” para saber qual delas vai.",
           "Escolha o destino: “Comandas abertas” para uma que já existe, “Buscar por número” para digitar o número, ou “+ Nova comanda” para criar uma com esses itens.",
           "Toque no botão de confirmar, que mostra o nome da comanda de destino.",
         ],
@@ -214,10 +214,11 @@ export const MANUAIS = [
           "A mesa aparece no alto das comandas e no “Mapa”, com o aviso e o som de sempre. Toque em “Ver pedido”. Nada foi para a cozinha ainda.",
           "Confira os itens e as observações e toque em “Pôr na comanda”. Se a mesa não tem comanda, ou tem mais de uma, a tela pergunta em qual.",
           "Os itens entram no carrinho. Se um deles pede sabor ou tamanho, a faixa diz “Falta escolher”: pergunte à mesa e escolha.",
+          "Quer somar mais algum? Toque no produto, ou no botão de mais do item. O que você acrescenta vai em outra linha, sem a observação do cliente. Se o seu também precisa dela, escreva em “Obs.” na linha dele. O que o cliente mandou fica com a marca “Pedido da mesa”. Se você tirar o item do cliente e o seu ficar, a tela avisa e diz o que fazer.",
           "Confira o carrinho e toque em “Lançar pedido”. Só agora ele vai para a cozinha, e o cliente vê que o pedido foi anotado.",
           "Não dá para atender? Toque em “Não vou lançar” e em “Sim, avisar a mesa”. O cliente lê que o garçom vai falar com ele.",
         ],
-        dica: "Se outro aparelho lançar o mesmo pedido, ele sai sozinho do seu carrinho, com um aviso, e o que você tinha somado por conta própria fica. O item que acabou aparece em “Ficou de fora, avise a mesa”. Pedido sem resposta sai da lista depois de duas horas. Sem internet, confira com a equipe antes de lançar, para o mesmo pedido não ir duas vezes.",
+        dica: "Se outro aparelho lançar o mesmo pedido, ele sai sozinho do seu carrinho, com um aviso, e o que você tinha acrescentado por conta própria fica. O item que acabou aparece em “Ficou de fora, avise a mesa”. Pedido sem resposta sai da lista depois de duas horas. Sem internet, confira com a equipe antes de lançar, para o mesmo pedido não ir duas vezes.",
       },
       {
         titulo: "Ir para o pagamento",
@@ -334,7 +335,7 @@ export const MANUAIS = [
       {
         titulo: "Na tela de pagamento",
         passos: [
-          "Toque em “Remover item”, embaixo da lista, e depois na lixeira do item.",
+          "Toque em “Remover item”, embaixo da lista, e depois na lixeira do item. Com duas linhas do mesmo item, confira a observação e a marca “Pedido da mesa” para tirar a certa. No item com sabor ou opção, a linha diz qual é.",
           "Escolha a quantidade, escreva o motivo em “Motivo (obrigatório)” e peça a senha em “Senha de gerente ou admin”.",
           "Toque em “Remover tudo” ou em “Remover”. Para sair do modo de remoção, toque em “Concluir remoção”.",
         ],
@@ -422,7 +423,7 @@ export const MANUAIS = [
     id: "vendas-balcao",
     area: "vendas",
     titulo: "Vender no balcão, sem mesa",
-    resumo: "Como deixar a Frente de Caixa pronta para cobrar na hora, sem pedir mesa, e como fazer a venda rápida.",
+    resumo: "Como fazer a venda rápida, sem pedir a mesa e cobrando na hora.",
     modulo: null,
     tela: FRENTE_DE_CAIXA,
     secoes: [
@@ -442,6 +443,7 @@ export const MANUAIS = [
           "Toque em “Finalizar comanda”, confirme em “Sim, finalizar” e receba como em qualquer venda.",
           "Se o pedido precisa ir para a cozinha, toque em “Lançar pedido” antes de finalizar. Item finalizado sem lançar vai só para a conta.",
         ],
+        dica: "Se a comanda pedir a mesa, o estabelecimento está no atendimento com mesa. Quem muda isso é a gerência.",
       },
     ],
   },

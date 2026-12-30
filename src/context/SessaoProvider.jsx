@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SessaoContext } from "./SessaoContext";
-import { getPermissions, mesclarPermissoes, montarMapaCargos, ROLES } from "@/constants/roles";
+import { comPermissoesDoCargo, getPermissions, mesclarPermissoes, montarMapaCargos, ROLES } from "@/constants/roles";
 import { useIsMobile } from "@/utils/hooks";
 import { obterSessaoAuth, entrarComSenha, sairDoAuth, aoMudarSessaoAuth, naoPedirComoVisitante } from "@/features/sessao/dados/auth";
 import { useInatividade } from "@/features/sessao/hooks/useInatividade";
@@ -139,8 +139,9 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // a sessão do Supabase Auth junto. Com uma saída pela metade neste navegador
   // ninguém está logado, nem na primeira pintura. O cardápio público e o site da
   // Kora não abrem a sessão: dividem o token com quem trabalha em outra aba.
+  // A guardada por uma versão anterior passa pela regra do cargo (rodada 318).
   const [semLogin] = useState(semLoginAqui);
-  const [currentUser,  setCurrentUser]  = useState(() => (semLogin || saidaPelaMetade() ? null : lerSessao().user));
+  const [currentUser,  setCurrentUser]  = useState(() => (semLogin || saidaPelaMetade() ? null : comPermissoesDoCargo(lerSessao().user)));
   // Quem está na tela, e não a sessão guardada na aba: ela vence 8 horas depois do
   // login pelo relógio, e o cronômetro que tira a pessoa daqui não anda com o aparelho
   // dormindo. De layout, para valer antes do primeiro pedido das telas.

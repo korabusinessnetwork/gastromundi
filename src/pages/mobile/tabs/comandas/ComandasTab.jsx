@@ -5,6 +5,7 @@ import {
   LuPause,
   LuPlus,
 } from "react-icons/lu";
+import AvisoFixo from "@/pages/mobile/chrome/AvisoFixo";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
 import SeloContaPedida from "@/features/contaPedida/componentes/SeloContaPedida";
 import MesasChamando from "@/features/qrNaMesa/componentes/MesasChamando";
@@ -152,6 +153,7 @@ export default function ComandasTab({
         </button>
       ) : null}
 
+      <AvisoFixo texto={barraEsperas?.aviso} />
       {barraEsperas ? (
         <button
           type="button"

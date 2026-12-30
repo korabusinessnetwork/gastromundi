@@ -6,6 +6,7 @@ import {
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 import ContaDaComanda from "./ContaDaComanda";
+import DetalhesNaComanda from "./DetalhesNaComanda";
 import "./DetalheComandaSheet.css";
 
 /**
@@ -74,6 +75,7 @@ function LinhaItem({ item, podeExcluir, onExcluir }) {
         <span className="detalhe-comanda-sheet__item-nome">
           {name}
         </span>
+        <DetalhesNaComanda item={item} />
         <div className="detalhe-comanda-sheet__item-sub">
           {cancelado ? (
             <span className="detalhe-comanda-sheet__item-badge-cancelado">
@@ -347,9 +349,10 @@ export default function DetalheComandaSheet({
               </div>
 
               <h3 className="detalhe-comanda-sheet__excluir-titulo">Excluir item</h3>
-              <p className="detalhe-comanda-sheet__excluir-item">
+              <div className="detalhe-comanda-sheet__excluir-item">
                 {excluindo.item.qty}× {excluindo.item.name}
-              </p>
+                <DetalhesNaComanda item={excluindo.item} />
+              </div>
               <p className="detalhe-comanda-sheet__excluir-ajuda">
                 Só administrador ou gerente autoriza. O item fica cancelado na
                 comanda (registrado para conferência), não sai da conta por conta própria.

@@ -30,7 +30,7 @@ export const MANUAIS = [
           "O alto da tela mostra quantos itens estão no cardápio online e se o delivery está “Integrado ao PDV” ou é “Delivery independente”.",
           "Se o alto da tela diz que o cardápio online ainda não está no ar, a loja nunca salvou a entrega: toque em “Abrir delivery” ou preencha a aba “Entrega e taxas”.",
         ],
-        dica: "No plano que inclui o delivery, a aba “Pedidos” é do Caixa, do Gerente e do Administrador. As abas do cardápio, dos entregadores e da entrega são de quem tem a permissão de cadastro de produtos, e o “Fechamento” também pede um desses três cargos. Abrir e fechar o delivery é do Gerente e do Administrador que têm a permissão de cadastro de produtos.",
+        dica: "No plano que inclui o delivery, a aba “Pedidos” é do Caixa, do Gerente e do Administrador. As outras abas são do Gerente e do Administrador que têm a permissão de cadastro de produtos, e abrir e fechar o delivery também. O Caixa vê quanto do delivery já entrou em “Relatório”, aba “Vendas”, com os filtros “Delivery” e “Dinheiro”. Pede a permissão “Relatórios”, e quem tem a “Frente de Caixa” também abre com a senha de um gerente.",
       },
       {
         titulo: "Abrir e fechar na mão",
@@ -79,7 +79,7 @@ export const MANUAIS = [
           "Ligue “Publicar produto novo automaticamente” para todo produto novo do cadastro já entrar no cardápio online.",
           "Ligue “Desabilitar no cadastro tira do cardápio online” para a chave do produto no Delivery desligar junto quando ele for desabilitado no cadastro, e ligar de novo quando for reabilitado.",
         ],
-        dica: "Com a opção ligada ou desligada, o produto desabilitado no cadastro sai do cardápio online, porque o site só mostra o que está à venda no PDV. A opção decide só o que acontece com a chave dele no Delivery.",
+        dica: "As duas chaves ficam só no computador. Com a opção ligada ou desligada, o produto desabilitado no cadastro sai do cardápio online, porque o site só mostra o que está à venda no PDV. A opção decide só o que acontece com a chave dele no Delivery.",
       },
     ],
   },
@@ -94,8 +94,9 @@ export const MANUAIS = [
       {
         titulo: "Ouvir o aviso de pedido novo",
         passos: [
-          "Na aba “Pedidos”, toque em “Ativar avisos” para ouvir um som a cada pedido novo, em qualquer tela deste computador.",
-          "Para o alerta aparecer mesmo com outra janela na frente, toque em “Permitir alerta do sistema” e aceite no navegador.",
+          "No computador, na aba “Pedidos”, toque em “Ativar avisos” para ouvir um som a cada pedido novo, em qualquer tela deste computador.",
+          "Para o alerta aparecer no computador mesmo com outra janela na frente, toque em “Permitir alerta do sistema” e aceite no navegador.",
+          "No celular, se aparecer “Ativar som dos pedidos”, toque nele para ouvir os pedidos novos.",
           "Se a lista parecer parada, toque em “Atualizar”.",
         ],
       },
@@ -107,6 +108,7 @@ export const MANUAIS = [
           "Quando o pedido sair, toque em “Saiu para entrega”.",
           "Na entrega, toque em “Confirmar entrega”. A venda é registrada nessa hora.",
           "No pedido de retirada, quando ficar pronto, toque em “Pronto para retirar”. Quando o cliente buscar, toque em “Confirmar retirada”, e a venda é registrada.",
+          "Precisa cancelar? Cancelar é do Gerente e do Administrador: chame um deles.",
         ],
         dica: "Toque em “Ver itens” para conferir o que o cliente pediu, em “Reimprimir” para a via sair de novo na impressora, e em “WhatsApp” para falar com o cliente.",
       },
@@ -117,6 +119,14 @@ export const MANUAIS = [
           "Ajuste o valor da corrida, se precisar, e toque no visto para salvar.",
         ],
         dica: "Quem manda o pedido sair escolhe o entregador, no computador: o Caixa, o Gerente e o Administrador. Depois de entregue, ou com a corrida já paga, só o Gerente e o Administrador trocam o entregador ou o valor. O pedido de retirada não tem entregador nem corrida, porque o cliente busca no balcão. Cadastrar entregador é da gerência, na aba “Entregadores”.",
+      },
+      {
+        titulo: "Dizer ao cliente quanto fica a entrega",
+        passos: [
+          "No computador, no alto da tela “Delivery”, toque em “Ver cardápio do cliente”.",
+          "Ponha um item na sacola e toque em “Ir para a entrega”.",
+          "Preencha o bairro ou o CEP do cliente. O valor da entrega aparece ali mesmo. Não confirme o pedido.",
+        ],
       },
       {
         titulo: "Cancelar um pedido",
@@ -166,6 +176,7 @@ export const MANUAIS = [
       {
         titulo: "O que o cliente vê",
         passos: [
+          "Quem liga a chave “Agendar com a loja fechada” é a gerência.",
           "Com o horário automático, o cardápio fechado sempre diz quando abre, mesmo com a chave desligada.",
           "Com a chave ligada, o cliente monta a sacola, escolhe o dia e o horário e confirma. O pagamento é na entrega ou na retirada, como nos outros pedidos.",
           "Cada celular pode ter até 3 pedidos agendados esperando. Para marcar mais, o cliente fala com você.",
@@ -237,7 +248,7 @@ export const MANUAIS = [
           "Com a chave ligada, o cartão avisa quando o cliente não vê o item e diz por quê: desabilitado no PDV, acabou na cozinha, sem preço, ou, no combo, o produto ou o subproduto que está desativado. O alto da tela conta só o que o cliente vê, e logo depois de mexer numa chave mostra que está conferindo o cardápio online.",
           "Para tirar de vez, toque na lixeira e confirme em “Confirmar remoção”.",
         ],
-        dica: "Só o Gerente e o Administrador mexem no cardápio do delivery. Quem mais abrir a aba “Cardápio” confere o cardápio do delivery, com o aviso “Só a gerência muda o cardápio online”, e a chave fica travada.",
+        dica: "Só o Gerente e o Administrador que têm a permissão de cadastro de produtos abrem a aba “Cardápio” e mexem no cardápio do delivery.",
       },
     ],
   },
@@ -256,7 +267,7 @@ export const MANUAIS = [
           "Escreva o nome do grupo no campo “Novo grupo (ex.: Adicionais)” e toque em “Grupo”.",
           "Toque no cartão do grupo para editar.",
         ],
-        dica: "Só o Gerente e o Administrador criam e mudam os complementos. Quem mais abrir a aba “Complementos” confere os grupos, com o aviso “Só a gerência muda os complementos”, e os campos ficam travados.",
+        dica: "Só o Gerente e o Administrador que têm a permissão de cadastro de produtos abrem a aba “Complementos”, criam e mudam os complementos.",
       },
       {
         titulo: "Configurar o grupo",
@@ -334,7 +345,7 @@ export const MANUAIS = [
           "Crie os anéis: em “Até quantos km”, a distância, e em “Taxa R$”, o valor. Toque em “Adicionar”.",
           "Fora do maior anel, o cliente não consegue pedir.",
         ],
-        dica: "Só o Gerente e o Administrador mudam a entrega e as taxas. Quem mais abrir a aba “Entrega e taxas” confere como está, com o aviso “Só a gerência muda a entrega e as taxas”, e as chaves e os campos ficam travados.",
+        dica: "Só o Gerente e o Administrador que têm a permissão de cadastro de produtos abrem a aba “Entrega e taxas”. O Caixa vê a taxa de um endereço em “Ver cardápio do cliente”: põe um item na sacola, toca em “Ir para a entrega” e preenche o bairro ou o CEP, sem confirmar o pedido.",
       },
     ],
   },

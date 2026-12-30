@@ -2,7 +2,6 @@ import { useMemo, useRef } from "react";
 import { LuBookOpen, LuSearch, LuSearchX, LuX } from "react-icons/lu";
 import { buscarManuais, normalizarBusca } from "../regras/busca";
 import { agruparPorArea } from "../regras/catalogo";
-import BotaoVoltar from "./BotaoVoltar";
 import CartaoDoManual from "./CartaoDoManual";
 import "./IndiceDosManuais.css";
 
@@ -12,15 +11,15 @@ import "./IndiceDosManuais.css";
  * categoria (pedido do dono em outra tela): o assunto é o título da seção.
  *
  * @param {{
- *   manuais: object[], termo: string, onBuscar: (termo: string) => void,
+ *   manuais: object[], cabecalho?: import("react").ReactNode, treinaAEquipe: boolean,
+ *   primeiroAssunto?: string|null, termo: string, onBuscar: (termo: string) => void,
  *   onAbrir: (id: string) => void, focarId: string|null, onFocado: () => void,
- *   onVoltar?: () => void,
  * }} props
  */
-export default function IndiceDosManuais({ manuais, termo, onBuscar, onAbrir, focarId, onFocado, onVoltar }) {
+export default function IndiceDosManuais({ manuais, cabecalho, treinaAEquipe, primeiroAssunto = null, termo, onBuscar, onAbrir, focarId, onFocado }) {
   const campo = useRef(null);
   const encontrados = useMemo(() => buscarManuais(manuais, termo), [manuais, termo]);
-  const grupos = useMemo(() => agruparPorArea(encontrados), [encontrados]);
+  const grupos = useMemo(() => agruparPorArea(encontrados, primeiroAssunto), [encontrados, primeiroAssunto]);
   const buscando = normalizarBusca(termo) !== "";
   // Os dois "Limpar busca" somem depois do toque: o foco volta ao campo, pronto
   // para a próxima palavra.
@@ -31,14 +30,16 @@ export default function IndiceDosManuais({ manuais, termo, onBuscar, onAbrir, fo
 
   return (
     <div className="manuais-indice">
-      {onVoltar && <BotaoVoltar rotulo="Voltar à Gestão" onClick={onVoltar} />}
-
-      <header className="manuais-indice__topo">
-        <h1 className="manuais-indice__titulo">Manuais</h1>
-        <p className="manuais-indice__intro">
-          O passo a passo de cada tela do sistema, para aprender sem pressa e para treinar a equipe.
-        </p>
-      </header>
+      {cabecalho ?? (
+        <header className="manuais-indice__topo">
+          <h1 className="manuais-indice__titulo">Manuais</h1>
+          <p className="manuais-indice__intro">
+            {treinaAEquipe
+              ? "O passo a passo de cada tela do sistema, para aprender sem pressa e para treinar a equipe."
+              : "O passo a passo das telas que você usa, para aprender sem pressa."}
+          </p>
+        </header>
+      )}
 
       {manuais.length === 0 ? (
         <div className="manuais-indice__vazio" role="status">

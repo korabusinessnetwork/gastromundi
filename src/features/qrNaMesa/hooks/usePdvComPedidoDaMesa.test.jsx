@@ -56,7 +56,7 @@ describe("a conferência antes de lançar", () => {
     await act(async () => { await result.current[acao](); });
     expect(tela[acao]).not.toHaveBeenCalled();
     expect(tela.setCartItems.mock.calls[0][0]([...DA_MESA, { id: 2, name: "Água" }])).toEqual([{ id: 2, name: "Água" }]);
-    expect(tela.notify).toHaveBeenCalledWith("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho.", "err");
+    expect(tela.notify).toHaveBeenCalledWith("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho, e o que você pôs a mais ficou.", "err");
   });
 
   it("com a internet pendurada, a conferência desiste em cinco segundos e o lançamento segue", async () => {
@@ -75,6 +75,7 @@ describe("a conferência antes de lançar", () => {
   });
 
   const POR_LER = { fixo: true, chave: "pedido-da-mesa:ped1" };
+  const O_DELA = { fixo: true, chave: "pedido-da-mesa:ped1:a-mais" };
   const PAROU = (fim) => `O lançamento parou, porque você saiu da comanda antes de ele terminar. ${fim}`;
   const A_MAIS = " O que você pôs a mais também não foi lançado: ponha de novo.";
   // Tocar em Frente de Caixa no menu não desmonta a tela: ela volta para a lista e esvazia o carrinho.
@@ -82,6 +83,8 @@ describe("a conferência antes de lançar", () => {
     ["foi para outra tela", (m) => m.unmount()],
     ["tocou em Frente de Caixa no menu", (m) => m.rerender({ ...m.tela, mode: "grid", selected: null, cartItems: [] })],
   ];
+  // Segundo ajuste da revisão da rodada 340: numa frase só, "continua na lista" ficava na tela depois de outro lançar o
+  // pedido, para não levar junto o que é da pessoa. São duas: uma do que é dela, e uma do pedido, que sai com ele.
   it.each(SAIDAS)("%s com a conferência no ar: lê que parou, e que o que pôs a mais não foi", async (_como, sair) => {
     let responder;
     mock.supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
@@ -90,7 +93,20 @@ describe("a conferência antes de lançar", () => {
     sair(m);
     await act(async () => { responder(resposta("seu")); });
     expect(m.tela.handleLancar).not.toHaveBeenCalled();
-    expect(m.tela.notify.mock.calls).toEqual([[PAROU("O pedido da mesa continua na lista.") + A_MAIS, "err", POR_LER]]);
+    expect(m.tela.notify.mock.calls).toEqual([
+      [PAROU("O que você pôs a mais não foi lançado: ponha de novo."), "err", O_DELA],
+      ["O pedido da mesa também não foi lançado, e continua na lista.", "err", POR_LER],
+    ]);
+  });
+
+  it.each(SAIDAS)("%s, com algo a mais, e o pedido já não é daqui: uma frase só, porque nada nela deixa de valer", async (_como, sair) => {
+    let responder;
+    mock.supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+    const m = montar({ cartItems: [...DA_MESA, { id: 2, name: "Água", qty: 1 }] });
+    act(() => { m.result.current.handleLancar(); });
+    sair(m);
+    await act(async () => { responder(resposta("anotado")); });
+    expect(m.tela.notify.mock.calls).toEqual([[PAROU("O pedido da Mesa 5 já está na Comanda 12.") + A_MAIS, "err", POR_LER]]);
   });
 
   it.each(SAIDAS)("%s, e o banco responde que o pedido já não é daqui: a pessoa também lê, com o motivo", async (_como, sair) => {

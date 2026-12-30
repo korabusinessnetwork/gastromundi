@@ -1,3 +1,4 @@
+import { comoDoAparelho } from "@/features/comandas/regras/pedidoConferido";
 import { adicionarEspera } from "@/features/comandas/regras/pedidosEmEspera";
 import {
   chaveDasEsperas, deixarSoAsIguais, guardarEsperas, lerEsperasGuardadas,
@@ -10,7 +11,12 @@ const ESPERAS = {
   chave: chaveDasEsperas,
   ler: (dono) => {
     const { esperas, vencidas } = lerEsperasGuardadas(dono);
-    return { valor: esperas, volta: { voltaram: esperas.length, vencidas } };
+    return {
+      // Rodada 315: a marca de que o item voltou do aparelho. A conferência com o cardápio é
+      // de toda espera, também da feita agora (rodada 316).
+      valor: esperas.map((e) => ({ ...e, items: e.items.map(comoDoAparelho) })),
+      volta: { voltaram: esperas.length, vencidas, levadas: esperas.filter((e) => e.levadaAoCaixa).length },
+    };
   },
   // As feitas na tela antes de dar para saber de quem eram entram junto.
   juntar: (daTela, lidas) => daTela.reduce((lista, e) => adicionarEspera(lista, e), lidas),
@@ -36,7 +42,7 @@ const ESPERAS = {
  * aparelho a espera enviada sem depender da tela.
  *
  * @param {object|null} currentUser
- * @returns {{ esperas: object[], setEsperas: Function, volta: {voltaram: number, vencidas: number}|null, guardadas: boolean, dono: {tenant: string, conta: string}|null }}
+ * @returns {{ esperas: object[], setEsperas: Function, volta: {voltaram: number, vencidas: number, levadas: number}|null, guardadas: boolean, dono: {tenant: string, conta: string}|null }}
  */
 export function useEsperasGuardadas(currentUser) {
   const { valor, setValor, volta, guardado, dono } = useGuardadoNoAparelho(currentUser, ESPERAS);

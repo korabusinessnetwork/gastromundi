@@ -26,11 +26,13 @@ import {
 import {
   removerEspera, totalEspera, resumoEsperas
 } from "@/features/comandas/regras/pedidosEmEspera";
-import { textoDaListaGuardada } from "@/features/comandas/regras/esperasGuardadas";
+import { avisoDaEsperaLevada, textoDaListaGuardada } from "@/features/comandas/regras/esperasGuardadas";
+import { avisoDoCardapioMudado } from "@/features/comandas/regras/pedidoConferido";
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { pedidoDoItem } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { useCelularComPedidoDaMesa } from "@/features/qrNaMesa/hooks/useCelularComPedidoDaMesa";
 import PedidoDaMesa from "@/features/qrNaMesa/componentes/PedidoDaMesa";
+import AvisoPorLer from "@/features/qrNaMesa/componentes/AvisoPorLer";
 import { comandasQuePediram, pedidaPeloCliente, pediramNaFrente } from "@/features/contaPedida/regras/contaPedida";
 import { ehComandaDeDelivery } from "@/features/delivery/dados/deliveryPedidos";
 
@@ -59,9 +61,10 @@ import { nomeBateComBusca } from "@/lib/busca";
 export default function MobilePage() {
   const tela = useCelularComPedidoDaMesa(useMobilePage());
   const {
-    aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, naFolha: orderDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem, chamados, atenderMesa,
+    aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, cartFechouSozinho, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, naFolha: orderDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem, chamados, atenderMesa,
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
     carrinhoGuardado, tudoGuardado, qtdDaMesa, avisoDoCarrinho, marcarLevadoAoCaixa,
+    mudancasDoCarrinho, carrinhoTravado, tirarForaDaVenda, tirarForaDaEspera, conferindoCarrinho, conferindoEsperas,
   } = tela;
   const { contas } = contaPedida;
   // Quem cobra vê a marca na aba Comandas e entrega a conta pela folha.
@@ -120,8 +123,11 @@ export default function MobilePage() {
 
   // Barra de esperas (compartilhada por Pedido e Comandas).
   const resumo = resumoEsperas(esperas);
+  // Rodada 315: o que mudou no cardápio com o pedido no celular fica dito
+  // na tela principal até ser resolvido, a espera pela comanda dela. Na aba Comandas não
+  // há carrinho, e a linha fala só das esperas.
   const barraEsperas = esperas.length
-    ? { qtd: resumo.pedidos, total: resumo.total, onClick: () => setShowEsperas(true) }
+    ? { qtd: resumo.pedidos, total: resumo.total, onClick: () => setShowEsperas(true), aviso: avisoDoCardapioMudado([], esperas) }
     : null;
 
   // (a) PedidoTab
@@ -268,12 +274,18 @@ export default function MobilePage() {
       .join(", "),
     total: totalEspera(esp),
     erro: esp.erro,
+    aviso: avisoDaEsperaLevada(esp),
+    mudancas: esp.mudancas,
   }));
   const resumoEsperasTexto = `${resumo.pedidos} pedido(s) · ${resumo.itens} item(ns) · ${fmtDinheiro(
     resumo.total
   )}`;
 
   // ── Wiring das sheets de lançamento ───────────────────────────
+  // O item do pedido da mesa por escolher não está no carrinho, e ainda vai para a comanda: o
+  // aviso de tirar outro dele não pode dizer que não sobrou nada (ajuste 1 da rodada 316).
+  const faltaEscolher = tela.pedidoDaMesa.naMao?.porEscolher.length > 0;
+  const tirarDoPedido = (chave) => tirarForaDaVenda(chave, { faltaEscolher });
   const nomeLanc = lancComanda.trim();
   const existeLanc = mapa[nomeLanc];
   const textoConfirmarLancar =
@@ -305,8 +317,10 @@ export default function MobilePage() {
       {/* ── Sem internet + ponte configurada → oferece o modo local.
           Pill não-bloqueante: um toque leva à página servida pela ponte
           no Wi-Fi do caixa, onde o pedido continua saindo na impressora.
-          Só aparece quando faz sentido (prevenção > erro). ── */}
-      {redeOnline === false && ponteEndereco ? (
+          Só aparece quando faz sentido (prevenção > erro). Ela flutua no alto,
+          e a frase que espera o Entendi vem antes: por cima, tapava a primeira
+          linha dela (rodada 340). ── */}
+      {!tela.pedidoDaMesa.porLer && (redeOnline === false && ponteEndereco ? (
         <button
           type="button"
           className="mobile-page__offline-pill"
@@ -320,7 +334,14 @@ export default function MobilePage() {
           <LuWifiOff aria-hidden="true" />
           <span>Sem internet, lançar pelo Wi-Fi do caixa</span>
         </button>
-      ) : null}
+      ) : null)}
+
+      {/* O alto da página: a frase que espera o Entendi e, abaixo dela, o aviso verde, que some sozinho. No
+          mesmo lugar, um cobria o outro (rodada 340). */}
+      <div className="mobile-page__alto">
+        {tela.pedidoDaMesa.porLer && <AvisoPorLer texto={tela.pedidoDaMesa.porLer} onLi={tela.pedidoDaMesa.jaLi} />}
+        <Toast msg={toast} />
+      </div>
 
       <div className={`mobile-page__conteudo${aba === "pedido" ? " mobile-page__conteudo--pedido" : ""}`}>
         {/* O pedido que o cliente mandou pela mesa (rodada 320). */}
@@ -344,6 +365,7 @@ export default function MobilePage() {
             cargaOpcoes={cargaOpcoes}
             onTentarOpcoes={tentarCarregarOpcoes}
             temEscolhas={(p) => (gruposPorProduto[p.id]?.length ?? 0) > 0}
+            avisoDoCardapio={avisoDoCardapioMudado(mudancasDoCarrinho, esperas)}
           />
         )}
 
@@ -380,6 +402,7 @@ export default function MobilePage() {
             <TelaModulo
               chave={moduloAberto}
               onVoltar={() => setModuloAberto(null)}
+              onAbrirModulo={setModuloAberto}
             />
           ) : (
             <MaisTab
@@ -427,6 +450,7 @@ export default function MobilePage() {
 
       <CarrinhoSheet
         aberto={cartAberto}
+        fechouSozinho={cartFechouSozinho}
         itens={cartItems}
         onFechar={() => setCartAberto(false)}
         onQtd={handleChangeQty}
@@ -442,9 +466,11 @@ export default function MobilePage() {
           abrirModalLancar();
         }}
         total={total}
-        podeConfirmar={cartItems.length > 0}
+        podeConfirmar={cartItems.length > 0 && !carrinhoTravado}
         textoConfirmar="Lançar pedido"
         aviso={avisoDoCarrinho}
+        mudancas={mudancasDoCarrinho}
+        onTirar={tirarDoPedido}
       />
 
       <LancarSheet
@@ -469,6 +495,9 @@ export default function MobilePage() {
         textoConfirmar={textoConfirmarLancar}
         mostrarEspera={cartItems.length > 0}
         aviso={avisoDoCarrinho}
+        mudancas={mudancasDoCarrinho}
+        onTirar={() => tirarDoPedido()}
+        conferindo={conferindoCarrinho}
       />
 
       <EsperasSheet
@@ -484,7 +513,9 @@ export default function MobilePage() {
           })
         }
         onEnviarTodos={enviarEsperas}
+        onTirar={tirarForaDaEspera}
         enviando={salvando}
+        conferindo={conferindoEsperas}
         guardado={{ ok: esperasGuardadas, texto: textoDaListaGuardada(esperasGuardadas) }}
       />
 
@@ -556,8 +587,6 @@ export default function MobilePage() {
         onSairSemLancar={tela.sairSemLancar}
         onContinuar={tela.continuarNoPedidoAoSair}
       />
-
-      <Toast msg={toast} />
     </div>
   );
 }

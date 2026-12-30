@@ -1,5 +1,6 @@
 import MODULOS from "@/constants/modulos";
 import { acessoAoDelivery } from "@/features/delivery/regras/acessoAoDelivery";
+import { abreOsManuais } from "@/features/manuais/regras/cargosDoManual";
 
 export const TOTAL_COMANDAS = 1000;
 
@@ -27,15 +28,19 @@ export const MODULOS_MAIS = [
   { chave: "financeiro", perm: "financeiro", modulo: MODULOS.FINANCEIRO, rota: "/app/financeiro", icone: "financeiro", rotulo: "Financeiro", descricao: "Contas e fluxo de caixa" },
   { chave: "relatorio", perm: "relatorio", modulo: MODULOS.RELATORIOS, rota: "/app/relatorio", icone: "relatorios", rotulo: "Relatórios", descricao: "Vendas e desempenho" },
   { chave: "clientes", perm: "clientes", modulo: MODULOS.CLIENTES, rota: "/app/clientes", icone: "clientes", rotulo: "Clientes", descricao: "Cadastro e histórico" },
+  // Rodada 341: para toda a equipe, sem permissão nem módulo do plano; quem decide é
+  // `podeVerNoMais`. O último da grade, longe do caminho de operar.
+  { chave: "manuais", perm: null, modulo: null, rota: "/app/manuais", icone: "manuais", rotulo: "Manuais", descricao: "Passo a passo das telas" },
 ];
 
 /**
  * Se o cartão `m` do Mais aparece para este usuário: a permissão do cartão e
  * o módulo do plano; o Delivery, pela regra única do delivery (quem vê os
- * pedidos), a mesma do computador.
+ * pedidos), e os Manuais, pela regra dos manuais, as mesmas do computador.
  */
 export function podeVerNoMais(m, usuario, moduloHabilitado) {
   if (m?.chave === "delivery") return acessoAoDelivery(usuario, moduloHabilitado).verPedidos;
+  if (m?.chave === "manuais") return abreOsManuais(usuario, moduloHabilitado);
   return Boolean(usuario?.permissions?.[m?.perm]) && (!m?.modulo || Boolean(moduloHabilitado?.(m.modulo)));
 }
 

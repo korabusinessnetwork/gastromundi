@@ -25,7 +25,7 @@ import { percentualTaxaValido } from "@/features/pdv/regras/modoPdv";
 import { METODOS_CATALOG } from "@/constants/metodosPagamento";
 import { useEstadoAjusteCheckout } from "./useEstadoAjusteCheckout";
 import { useEstadoRemocaoCheckout } from "./useEstadoRemocaoCheckout";
-import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import { itensDoPapel, itensDoResumo } from "@/features/comandas/regras/itensDaConta";
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 
 // Estado e ações da finalização da comanda: pagamentos, divisão, taxa de serviço,
@@ -97,19 +97,7 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
     setRemSenhaErro, remSenhaVis, setRemSenhaVis, remErro, setRemErro, removendo, setRemovendo,
   } = useEstadoRemocaoCheckout();
 
-  // Agrupa itens ativos pelo mesmo produto (name + price), somando qty e unindo obs
-  const itensAgrupados = itensNaoCancelados(items).reduce((acc, item) => {
-    const chave = `${item.name}||${item.price}`;
-    const obs   = Array.isArray(item.obs) ? item.obs : (item.obs ? [item.obs] : []);
-    if (acc[chave]) {
-      acc[chave].qty += (item.qty ?? 1);
-      obs.forEach(o => { if (!acc[chave].obs.includes(o)) acc[chave].obs.push(o); });
-    } else {
-      acc[chave] = { ...item, qty: item.qty ?? 1, obs };
-    }
-    return acc;
-  }, {});
-  const itensVisiveis = Object.values(itensAgrupados);
+  const itensVisiveis = itensDoResumo(items);
 
   // Todo valor cobrado é arredondado a centavos: taxa de 10% e ajuste
   // percentual geram frações de centavo que estouravam a tolerância do
@@ -331,7 +319,7 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
     setRemErro("");
     try {
       const { error } = await onRemoverItem(
-        { name: remocao.item.name, price: remocao.item.price },
+        remocao.item,
         remocao.qtySel,
         remocao.motivo.trim(),
         remSenha,
@@ -442,7 +430,7 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
   // F015 — dados para os templates de impressão (comprovante/pré-nota).
   const montarVendaParaImpressao = () => ({
     comanda: comanda?.comanda,
-    items: itensVisiveis,
+    items: itensDoPapel(items),
     valorTaxa,
     ajuste: ajusteAplicado,
     valorAjuste,
@@ -485,7 +473,7 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
     ajusteSenhaErro, setAjusteSenhaErro, ajusteSenhaVis, setAjusteSenhaVis, aplicandoAjuste,
     setAplicandoAjuste, modoRemocao, setModoRemocao, remocao, setRemocao, remSenha, setRemSenha,
     remSenhaErro, setRemSenhaErro, remSenhaVis, setRemSenhaVis, remErro, setRemErro, removendo,
-    setRemovendo, sz, catalogCompleto, ativos, METODOS, itensAgrupados, itensVisiveis, round2,
+    setRemovendo, sz, catalogCompleto, ativos, METODOS, itensVisiveis, round2,
     subtotal, valorTaxa, baseComTaxa, calcAjuste, valorAjuste, total, ajusteValidacao,
     podeAplicarAjuste, ajusteErroVisivel, ajusteExigeAutorizacao, podeConfirmarAjuste, isSplit,
     singleMetodo, singleRecebido, singleTroco, somaValores, faltaAlocar, usaFiado,

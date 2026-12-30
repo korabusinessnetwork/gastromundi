@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -349,7 +350,7 @@ describe("AdminView, fornecedor cadastrado de dentro da nota", () => {
   });
 });
 
-// Rodada 226: os manuais do sistema, em estilo blog, dentro da própria Gestão.
+// Rodada 226: os manuais do sistema, em estilo blog. Desde a rodada 341, num endereço próprio.
 describe("AdminView, Manuais", () => {
   it("a grade tem o cartão Manuais, com a descrição e sem contagem de registros", async () => {
     renderWithProviders(<AdminView />);
@@ -360,21 +361,20 @@ describe("AdminView, Manuais", () => {
     expect(cartao).not.toHaveTextContent(/registros?/);
   });
 
-  it("abre a página dos manuais na própria Gestão, com um só jeito de voltar", async () => {
+  // Rodada 341: os manuais têm endereço próprio, para toda a equipe, e o cartão leva a ele.
+  // Uma página só: a Gestão não desenha mais uma segunda cópia dela.
+  it("leva à página dos manuais, a mesma do menu", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<AdminView />);
+    renderWithProviders(
+      <Routes>
+        <Route path="/app/admin" element={<AdminView />} />
+        <Route path="/app/manuais" element={<p>Página dos Manuais</p>} />
+      </Routes>,
+      { route: "/app/admin" },
+    );
 
     await user.click(await screen.findByText("Manuais"));
-
-    expect(screen.getByRole("heading", { level: 1, name: "Manuais" })).toBeInTheDocument();
-    // O cabeçalho genérico da Gestão sai: o "Voltar" dele ficaria em cima do
-    // "Voltar aos manuais" quando um artigo estiver aberto.
-    expect(screen.getAllByText("Manuais")).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: /^voltar$/i })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Voltar à Gestão" }));
-    expect(await screen.findByText("Ficha Técnica")).toBeInTheDocument();
-    expect(screen.getByText("Selecione uma área para gerenciar")).toBeInTheDocument();
+    expect(await screen.findByText("Página dos Manuais")).toBeInTheDocument();
   });
 
   it("aparece para quem abre a Gestão, sem pedir outra permissão", async () => {
@@ -384,14 +384,48 @@ describe("AdminView, Manuais", () => {
     expect(await screen.findByText("Manuais")).toBeInTheDocument();
   });
 
-  it("o manual de uma seção da Gestão abre a seção pelo botão do fim do artigo", async () => {
-    const user = userEvent.setup();
-    setAppMock({ currentUser: { id: 1, name: "Dona", username: "dona", role: "admin", permissions: { configuracoes: true } } });
-    renderWithProviders(<AdminView />);
+  /** A Gestão aberta pelo "Ir para" de um manual, que diz a seção no estado do endereço. */
+  function abrirPeloManual(secao, permissions) {
+    setAppMock({ currentUser: { id: 1, name: "Dona", username: "dona", role: "admin", permissions } });
+    return render(
+      <MemoryRouter initialEntries={[{ pathname: "/app/admin", state: { secao } }]}>
+        <AdminView />
+      </MemoryRouter>,
+    );
+  }
 
-    await user.click(await screen.findByText("Manuais"));
-    await user.click(screen.getByRole("button", { name: /Ficha técnica/i }));
-    await user.click(screen.getByRole("button", { name: "Ir para Ficha Técnica" }));
+  it("aberta pelo botão do fim de um manual, já mostra a seção que ele ensina", async () => {
+    const user = userEvent.setup();
+    abrirPeloManual("fichas", { configuracoes: true });
     expect(await screen.findByText("Receitas, ingredientes e custo por porção")).toBeInTheDocument();
+    expect(screen.queryByText("Selecione uma área para gerenciar")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(screen.getByText("Selecione uma área para gerenciar")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["que a pessoa não vê", "fichas", { relatorio: true }],
+    ["que não existe", "nao-existe", { configuracoes: true }],
+    ["que tem tela própria", "config_fiscal", { configuracoes: true }],
+  ])("com uma seção %s, abre na grade", async (_qual, secao, permissions) => {
+    abrirPeloManual(secao, permissions);
+    expect(await screen.findByText("Selecione uma área para gerenciar")).toBeInTheDocument();
+    expect(await screen.findByText("Manuais")).toBeInTheDocument();
+  });
+
+  // Ajuste da revisão: a seção é conferida a cada desenho. A permissão que cai com a Gestão
+  // aberta fecha a seção na hora, no cabeçalho e no conteúdo.
+  it("a permissão que cai com a seção aberta devolve a grade", async () => {
+    const tela = (permissions) => {
+      setAppMock({ currentUser: { id: 1, name: "Dona", username: "dona", role: "gerente", permissions } });
+      return <MemoryRouter initialEntries={["/app/admin"]}><AdminView /></MemoryRouter>;
+    };
+    const { rerender } = render(tela({ configuracoes: true, relatorio: true }));
+    await abrirFornecedores(userEvent.setup());
+    rerender(tela({ configuracoes: false, relatorio: true }));
+    expect(screen.queryByRole("button", { name: /novo fornecedor/i })).not.toBeInTheDocument();
+    expect(screen.getByText("Selecione uma área para gerenciar")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Voltar" })).not.toBeInTheDocument();
+    expect(screen.getByText("Notas Emitidas")).toBeInTheDocument();
   });
 });

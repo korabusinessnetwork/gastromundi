@@ -1,3 +1,112 @@
+## Rodada 340, TD115: o que a equipe soma no pedido da mesa vai em outra linha, 2026-12-30
+- Decisão do dono (069, item 2), que muda a da rodada 320 no celular do garçom e na Frente de Caixa. A linha do cliente nunca passa do
+  que ele pediu e leva a marca "Pedido da mesa".
+- Construção com um ajuste da revisão (a frase nascia atrás do carrinho aberto). A segurança achou dois pontos médios de alergia
+  depois de lançar: a tela de finalizar juntava as duas linhas e "remover 1" cancelava a do cliente, e a folha da comanda e a janela
+  Transferir mostravam as duas iguais. O ajuste corrigiu oito pontos; a revisão dele achou o aviso verde por cima da frase da alergia
+  com o Entendi à mostra, corrigido num segundo ajuste. Revisão final aprovada, com um menor.
+- Na integração: o menor (o aviso de que a internet voltou espera o Entendi, medido em 360, 390 e 412 px), e o aviso de que o acesso
+  mudou, que passou a descer para baixo da frase. Fica de fora o aviso de falha na carga, que tapa também o botão.
+- Aberta a TD118 (a transferência perde a observação da equipe). Verificação na integração: ver o PR.
+
+## Merge da rodada 341, 2026-12-30
+- Verificação da integração: lint, build e 887 arquivos com 15074 testes, verdes na máquina local, e o CI do PR #364 verde.
+  Sem banco. Mesclado pela regra de rodada terminada em 898a9b45; deploy 8950953195. TD117 aberta (pendência AS).
+
+## Rodada 341, TD116: os Manuais para toda a equipe, cada cargo só com os dele, 2026-12-30
+- Pedido do dono (decisão 070). Um mapa só diz quem lê cada artigo e cada seção; a lista, a busca, a contagem e o artigo aberto
+  saem dele. De fábrica: garçom 9, caixa 25, gerente 84, administrador 93. Artigo sem cargo só aparece para o administrador e
+  reprova a suíte. Item no pé do menu do computador, cartão na aba Mais do celular.
+- Revisão aprovada de primeira, com seis menores; segurança com um ponto médio e quatro baixos, todos confirmados. O médio: no
+  celular, 16 dos 25 manuais do caixa terminavam no PDV rápido, que não faz o que eles ensinam. O ajuste classificou os 64
+  artigos cuja tela tem versão do celular. Revisão do ajuste aprovada, com três menores.
+- Na integração: os textos do garçom e do balcão que dependiam dos arquivos da rodada 340, a busca por "fundo de caixa", e os
+  três menores (o aviso de pedido novo do delivery no celular, o aviso embaixo do botão no tablet, uma justificativa do spec).
+- Aberta a TD117: o arquivo principal do app está perto do limite do modo sem internet.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 319, 2026-12-30
+- Verificação da integração: lint, build e 880 arquivos com 14946 testes, verdes na máquina local, e o CI do PR #363 verde.
+  Sem banco. Mesclado pela regra de rodada terminada em 13a7d42d; deploy 8948286313. TD116 aberta (pendência AR 2).
+
+## Rodada 319, TD113: a tela de permissões só oferece o que funciona para o cargo, 2026-12-30
+- Decisão do dono (069, item 1). A lista de quem pode ter cada acesso mora em `src/constants/roles.js`, e o guarda a compara com
+  as policies e funções das migrations. Transferir comandas saiu: ninguém lia a chave. Ninguém ganhou permissão (1.684.480
+  conferências contra a main). Em produção ninguém tinha nenhuma ligada.
+- Revisão aprovada de primeira. Segurança: três pontos baixos.
+- Na integração, os sete menores: o quadro da pessoa diz por que faltam acessos e o que fazer; o desligado escondido não se
+  perde ao mexer noutro; a tela de quem não tem acesso ganhou o Sair; o guarda passou a ler as policies que só estreitam; dois
+  textos do manual do cardápio; uma perda que faltava no spec; um comentário com nome antigo.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 316, 2026-12-29
+- Verificação da integração: lint, build e 880 arquivos com 14846 testes, verdes na máquina local, e o CI do PR #360 verde.
+  Sem banco. Mesclado pela regra de rodada terminada em 88556d65; deploy 8941448825. TD114 e TD115 abertas. Falta tocar em
+  Atualizar nos celulares do salão (pendência AQ 1).
+
+## Rodada 316: no celular, o item que acaba com o pedido aberto trava o lançamento, 2026-12-29
+- Decisão do dono (068, item 1), que muda a da rodada 231 só no celular do garçom. O carrinho aberto, a espera da sessão e o
+  pedido da mesa passam pela conferência da rodada 315. O caixa não foi tocado.
+- Dois ajustes. O primeiro: observação do cliente que se perdia ao refazer o item. O segundo, da revisão de segurança (média,
+  confirmada na tela inteira): o item da mesa refeito pela grade podia ir duas vezes para a cozinha; agora a escolha é trocada
+  sempre pelo próprio pedido. Revisão final aprovada.
+- Na integração, os menores: a frase lembra sempre de pôr de novo o que o garçom acrescentou, também quando ele somou na linha
+  do pedido, e sem internet manda esperar antes de limpar o carrinho. Abertas a TD114 e a TD115.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 318, 2026-12-29
+- Verificação da integração: lint, build e 878 arquivos com 14766 testes, verdes na máquina local, e o CI do PR #359 verde.
+  Sem banco. Mesclado pela regra de rodada terminada em 2a90e590; deploy 8940481231. TD112 e TD113 abertas (pendência AP).
+
+## Rodada 318, TD081: o Cadastro de Produtos deixa de ser oferecido ao caixa e ao garçom, 2026-12-29
+- Decisão do dono (068, item 3). A regra de quem pode ter a permissão mora só em `src/constants/roles.js`: não aparece nas
+  telas de permissão, e a ligada antes não vale, sem gravar nada no banco. Um guarda confere com as migrations. Ninguém
+  ganhou permissão (441.408 casos comparados com a main).
+- Duas voltas de ajuste: o que o Caixa perdia no Delivery foi escrito no spec, e o Caixa que só cuida do delivery passou a
+  entrar direto nele, em vez de ler que não tem acesso a nenhuma tela. Revisão aprovada; segurança sem ponto no código, dois
+  baixos no texto do spec, fechados na integração.
+- Consulta só de leitura em produção: ninguém tinha a opção ligada, então a pergunta sobre o Fechamento do Delivery não
+  segurou o merge. Virou a TD112. As outras permissões que o banco não aceita viraram a TD113.
+- Na integração: o rodapé dos manuais (mandava o Caixa pedir uma permissão que não existe para ele, e negava o Delivery que
+  ele abre) e as dicas do manual do delivery.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 317, 2026-12-29
+- Verificação da integração (a main não andou, c9c28e5b): no CI do PR #358, lint, build e 876 arquivos com 14699 testes,
+  verde de primeira; lint e build também na máquina local. Sem banco. Mesclado pela regra de rodada terminada em
+  b71ee9c4; deploy 8940204710. Falta tocar em Atualizar nos caixas (pendência AO 1).
+
+## Rodada 317, parte da TD103: a venda parada no aparelho, de um cliente excluído, tem saída, 2026-12-29
+- Decisão do dono (068, item 2). Na recusa GMK03, pelo código: sem fiado, "Enviar sem o cliente"; com fiado, a busca do
+  fechamento escolhe outro cliente, que fica com a dívida. É a mesma venda (id, itens, pagamentos, hora, quem cobrou),
+  com a receita e a nota juntas, trocadas na fila antes do envio, numa gravação só. Resposta perdida, dois toques e
+  outra aba não criam outra venda (provado também num Postgres local). Sem migration.
+- Revisão aprovada; segurança com pontos baixos fechados no ajuste: a nota saía com o nome do excluído, o toque dobrado
+  enviava a dívida, o erro técnico sem internet e a recusa atrasada de outra aba. Defeito antigo fechado junto: a receita
+  de uma venda que foi para a fila era tentada direto, recusada e perdida; agora vai para a fila atrás da venda.
+- Na integração: a nota também vai direto para a fila com a venda, e a busca de cliente que falhou se refaz quando a
+  internet volta.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 315, 2026-12-29
+- Verificação da integração (a main não andou, 51cee1e8): lint sem erro, 872 arquivos e 14597 testes, build limpo, sem
+  banco. PR #357 com CI verde de primeira, mesclado pela regra de rodada terminada em c9c28e5b; deploy 8935787795.
+  Falta tocar em Atualizar nos celulares (pendência AN 1).
+
+## Rodada 315, TD102: o pedido que volta guardado no celular é conferido com o cardápio de agora, 2026-12-29
+- O defeito: o carrinho e a espera guardados no aparelho (rodadas 281 e 314) voltavam até 2 horas depois como estavam; o
+  produto pausado, excluído ou que acabou ia para a cozinha, e o preço velho entrava na comanda.
+- `conferirItem` (regra pura) diz, item a item, igual, mudou de preço, fora da venda ou montar de novo, com a mesma conta
+  de quando o item é montado. O preço de agora vale, com o de antes ao lado; o que saiu da venda fica marcado e trava até
+  "Tirar do pedido". Só confere com o cardápio vindo do banco: o `CatalogoProvider` passou a dizer se os produtos são da
+  cópia do aparelho. A espera levada ao Wi-Fi do caixa ganhou a marca do carrinho.
+- Revisão aprovada; segurança com três focos, seis pontos baixos confirmados com sonda, fechados no ajuste com os menores
+  (entre eles dois caminhos raros de pedido em dobro e o item que acabava no meio do envio). A marca que evita o dobro
+  agora fica enquanto houver no carrinho algum item que voltou do aparelho (muda a regra da rodada 314).
+- Na integração: a comanda que abria vazia quando o aviso chegava durante a busca, e a lixeira desligada durante o envio.
+- Decisão pendente do dono: conferir também o carrinho aberto e a espera da mesma sessão, sem recarregar.
+- Verificação na integração: ver o PR.
+
 ## Merge da integração das rodadas 330 a 336 e quatro migrations aplicadas em produção, 2026-12-29
 - A main de 28/12 (cópia de segurança diária do banco) entrou por merge (d46f8369), com conflito só nos registros: o
   bloco das notas desta integração passou a ser de 29/12. Verificação com ela junta: lint sem erro, 867 arquivos e

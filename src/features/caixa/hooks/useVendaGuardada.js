@@ -20,7 +20,7 @@ import { recusaDoDesconto, autorizacaoDaVendaGuardada, vendaJaRegistradaNoBanco 
  * @param {{ aoLiberar?: () => void }} [opcoes]
  */
 export function useVendaGuardada(venda, { aoLiberar } = {}) {
-  const { liberarVendaGuardada } = useOffline();
+  const { liberarVendaGuardada, trocarClienteDaVendaGuardada } = useOffline();
   const [senha, setSenhaLocal] = useState("");
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -67,5 +67,24 @@ export function useVendaGuardada(venda, { aoLiberar } = {}) {
     }
   };
 
-  return { senha, setSenha, erro, enviando, podeAutorizar, autorizar, tentarDeNovo };
+  // Rodada 317: a venda do cliente excluído sobe sem ele (`null`) ou, no fiado, com o
+  // cliente escolhido. A troca fica na fila antes do envio; se ela não pôde ser feita
+  // (o login deste aparelho mudou), nada é enviado e o aviso diz por quê.
+  const enviarComOCliente = async (clienteId) => {
+    if (enviando) return;
+    setEnviando(true);
+    setErro("");
+    try {
+      const { error } = trocarClienteDaVendaGuardada(venda.uid, clienteId);
+      if (error) {
+        setErro(error);
+        return;
+      }
+      await aoLiberar?.();
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  return { senha, setSenha, erro, enviando, podeAutorizar, autorizar, tentarDeNovo, enviarComOCliente };
 }

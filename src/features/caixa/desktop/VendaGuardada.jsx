@@ -19,6 +19,8 @@ import {
 } from "@/features/caixa/regras/esperaDaFila";
 import { useVendaGuardada } from "@/features/caixa/hooks/useVendaGuardada";
 import { MOTIVO_CLIENTE_EXCLUIDO, VENDA_GUARDADA_CLIENTE_EXCLUIDO } from "@/features/clientes/regras/clienteComFiado";
+import EnviarSemOCliente from "./EnviarSemOCliente";
+import EscolherOutroCliente from "./EscolherOutroCliente";
 
 // Uma venda guardada no aviso do caixa (rodada 210): o que ela é e, no desconto
 // sem autorização, a senha do gerente para autorizar e enviar ali mesmo. O
@@ -40,7 +42,10 @@ export default function VendaGuardada({ venda, aoLiberar }) {
   // estabelecimento, e a fila não envia nada até alguém deste entrar de novo
   // (integração da rodada 212). O aviso não oferece ação que não aconteceria.
   const { cargoDaSessao, loginDaSessao = true } = useOffline();
-  const { senha, setSenha, erro, enviando, podeAutorizar, autorizar, tentarDeNovo } = useVendaGuardada(venda, { aoLiberar });
+  const {
+    senha, setSenha, erro, enviando, podeAutorizar, autorizar, tentarDeNovo, enviarComOCliente,
+  } = useVendaGuardada(venda, { aoLiberar });
+  const gravaVenda = cargoGravaVenda(cargoDaSessao);
   const comanda = fmtComanda(venda.comanda) || "Venda sem comanda";
   // A venda guardada sem os dados (fila corrompida) não tem comanda nem total
   // (ajuste 1 da revisão da rodada 212: nada de total inventado). Ajuste 2: ela
@@ -63,7 +68,7 @@ export default function VendaGuardada({ venda, aoLiberar }) {
           <div className="aviso-vendas-guardadas__motivo">
             {venda.tentativas > 1 ? VENDA_RECUSADA_DE_NOVO : VENDA_RECUSADA_NO_AVISO}
           </div>
-          {cargoGravaVenda(cargoDaSessao) ? (
+          {gravaVenda ? (
             <div className="aviso-vendas-guardadas__linha">
               <button type="button" disabled={enviando} onClick={tentarDeNovo} className="aviso-vendas-guardadas__botao">
                 {enviando ? "Enviando..." : "Tentar de novo"}
@@ -76,8 +81,16 @@ export default function VendaGuardada({ venda, aoLiberar }) {
       ) : venda.motivo === MOTIVO_CLIENTE_EXCLUIDO ? (
         // Rodada 313: o cliente da venda foi excluído enquanto ela esperava, e o
         // banco recusa venda de cliente excluído. Sem "Tentar de novo": a
-        // resposta seria a mesma.
-        <div className="aviso-vendas-guardadas__motivo">{VENDA_GUARDADA_CLIENTE_EXCLUIDO}</div>
+        // resposta seria a mesma. Rodada 317: sem fiado, ela sobe sem o cliente;
+        // com fiado, com outro cliente, porque a dívida precisa de um dono. Se a
+        // dívida não está guardada aqui, nenhum dos dois resolve: é o suporte.
+        venda.fiado > 0 && !venda.dividaNaFila ? (
+          <div className="aviso-vendas-guardadas__motivo">{VENDA_GUARDADA_CLIENTE_EXCLUIDO}</div>
+        ) : venda.fiado > 0 ? (
+          <EscolherOutroCliente fiado={venda.fiado} naoServe={venda.clienteNaoServe} podeEnviar={gravaVenda} enviando={enviando} erro={erro} aoEnviar={enviarComOCliente} />
+        ) : (
+          <EnviarSemOCliente podeEnviar={gravaVenda} enviando={enviando} erro={erro} aoEnviar={() => enviarComOCliente(null)} />
+        )
       ) : venda.motivo !== MOTIVO_DESCONTO_SEM_AUTORIZACAO ? (
         <div className="aviso-vendas-guardadas__motivo">
           O total desta venda não fecha com a conta, e ela não pode entrar no caixa assim. Anote a comanda e o total e fale com o suporte.
