@@ -15,6 +15,11 @@
  *
  * Rodada 318 (TD081): o Cadastro de produtos não é mais oferecido ao Caixa nem ao
  * Garçom, porque o banco só aceita o Gerente e o Administrador mudando o cardápio.
+ *
+ * Rodada 319 (TD113): o mesmo com o resto do que não funcionava para o cargo. O
+ * Financeiro, as Configurações e o Jarvas são só da gerência; a Frente de Caixa, o
+ * Estoque e os Relatórios, do Caixa para cima. "Transferir comandas" saiu: não mudava
+ * nada, e transferir itens vem com a Frente de Caixa.
  */
 
 const CONFIGURACOES = { rotulo: "Configurações", rota: "/app/configuracoes" };
@@ -33,7 +38,7 @@ export const MANUAIS = [
         passos: [
           "No computador, toque em “Configurações”, no pé do menu da lateral esquerda, e abra a aba “Usuários”.",
         ],
-        dica: "Criar usuário, trocar senha e excluir é do Administrador. De fábrica, a tela de Configurações também só abre para ele. Quem mais abrir a aba vê, no lugar do “Novo Usuário”, o aviso “Só o administrador cria, edita e exclui usuários.”",
+        dica: "Criar usuário, trocar senha e excluir é do Administrador. De fábrica, a tela de Configurações também só abre para ele, e só o Gerente pode ganhar esse acesso. O Gerente que abre a aba vê, no lugar do “Novo Usuário”, o aviso “Só o administrador cria, edita e exclui usuários.”",
       },
       {
         titulo: "Criar o usuário",
@@ -70,7 +75,8 @@ export const MANUAIS = [
         passos: [
           "Tira pedidos pelo celular, onde vê o preço de cada produto na aba “Pedido”, e vê a cozinha.",
           "Mudar preço e cardápio é do Gerente e do Administrador.",
-          "Não abre a frente de caixa, os clientes, os relatórios nem as configurações.",
+          "De fábrica não abre os “Clientes”, e o Administrador pode liberar.",
+          "Trabalha pelo celular. “Frente de Caixa”, “Estoque”, “Relatórios”, “Cadastro de produtos”, “Financeiro”, “Configurações” e “Jarvas, o assistente” não têm como ser ligados para ele. Se a pessoa precisa de um deles, mude o cargo dela.",
         ],
       },
       {
@@ -82,6 +88,8 @@ export const MANUAIS = [
           "De fábrica, o “Relatório” aparece no menu com um cadeado. Para uma consulta, um gerente ou administrador com a permissão “Relatórios” digita o usuário e a senha dele na janela “Acesso Restrito” e toca em “Acessar Relatório”. O Relatório abre só até o Caixa sair dele; para ver de novo, pede a senha de novo.",
           "Para liberar de vez, o Administrador liga “Relatórios” para o cargo em “Permissões por cargo”, ou só para a pessoa em “Acesso deste funcionário”.",
           "A permissão “Relatórios” abre, além do Relatório com todas as vendas, os cancelamentos e os fechamentos de caixa, o “Painel”, com o faturamento, a tela “Notas Emitidas” e, no celular, o cartão “Relatórios” da aba “Mais”. Para liberar um funcionário só, prefira “Acesso deste funcionário” ao cargo inteiro.",
+          "“Estoque” também pode ser ligado para o cargo ou só para a pessoa.",
+          "“Cadastro de produtos”, “Financeiro”, “Configurações” e “Jarvas, o assistente” são da gerência e não têm como ser ligados para ele. Se a pessoa precisa de um deles, mude o cargo dela para Gerente.",
         ],
       },
       {
@@ -135,7 +143,10 @@ export const MANUAIS = [
           "Abra “Configurações”, aba “Usuários”, e desça até “Permissões por cargo”.",
           "Cada linha é um acesso, como “Frente de Caixa (PDV)”, “Relatórios” ou “Financeiro”, e cada coluna é um cargo.",
           "Toque no quadrinho do cargo para dar ou tirar o acesso. A mudança é salva na hora e vale para todos do cargo.",
-          "Na linha “Cadastro de produtos” só o Gerente e o Administrador têm quadrinho. O Caixa e o Garçom não têm, porque preço e cardápio só mudam pela gerência.",
+          "Onde não há quadrinho, o acesso não serve àquele cargo. A linha diz para quem ele vale.",
+          "Em “Cadastro de produtos”, “Financeiro”, “Configurações” e “Jarvas, o assistente”, só têm quadrinho o Gerente e o Administrador. O Caixa e o Garçom não têm, porque quem cuida disso é a gerência.",
+          "Em “Frente de Caixa (PDV)”, “Estoque” e “Relatórios”, só têm quadrinho o Caixa, o Gerente e o Administrador. O Garçom não tem: ele lança o pedido pelo celular.",
+          "Passar itens de uma comanda para outra vem junto com a “Frente de Caixa (PDV)”. Não é um acesso à parte.",
         ],
         dica: "Só o Administrador muda as permissões. A coluna do Administrador não muda: ele tem acesso total. Se a tela avisar que não conseguiu ler as permissões dos cargos, os quadrinhos ficam travados para não apagar o que já está salvo: recarregue a página para tentar de novo.",
       },
@@ -154,7 +165,9 @@ export const MANUAIS = [
         passos: [
           "Em “Configurações”, aba “Usuários”, toque em “Editar” na linha do funcionário.",
           "No quadro “Acesso deste funcionário”, toque em cada acesso para ligar ou desligar.",
-          "O “Cadastro de produtos” só aparece no quadro do Gerente e do Administrador. Se um Caixa ou Garçom vai cuidar do cardápio, mude o cargo dele.",
+          "O quadro só mostra o que funciona para o cargo da pessoa. Se ela precisa de um acesso que não aparece, mude o cargo dela.",
+          "“Cadastro de produtos”, “Financeiro”, “Configurações” e “Jarvas, o assistente” só aparecem no quadro do Gerente e do Administrador. No do Caixa e no do Garçom, não.",
+          "“Frente de Caixa (PDV)”, “Estoque” e “Relatórios” só aparecem no quadro do Caixa, do Gerente e do Administrador. No do Garçom, não.",
           "O quadro passa a dizer “Personalizado, difere do cargo em algumas permissões.”",
           "Toque em “Salvar Alterações”.",
         ],

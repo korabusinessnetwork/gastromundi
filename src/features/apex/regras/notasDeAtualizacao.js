@@ -20,6 +20,15 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-30",
+    titulo: "Permissões que só mostram o que funciona para cada cargo",
+    itens: [
+      { tipo: "melhoria", texto: "Em Configurações, Usuários, cada cargo mostra só os acessos que funcionam para ele. Financeiro, Configurações e Jarvas aparecem só para o Gerente e o Administrador; Frente de Caixa, Estoque e Relatórios, também para o Caixa. Onde não há quadrinho, a linha diz para quem o acesso vale." },
+      { tipo: "interno", texto: "Transferir comandas saiu da lista de permissões porque não mudava nada: quem tem a Frente de Caixa transfere itens, como antes." },
+      { tipo: "melhoria", texto: "Quem entra e ainda não tem acesso a nenhuma tela agora tem o botão Sair, para outra pessoa usar o aparelho." },
+    ],
+  },
+  {
     data: "2026-12-29",
     titulo: "Campo de dinheiro com vírgula em qualquer navegador, combo sem opção fora do site, estoque que não trava com a nota fiscal e o Sair que espera o lançamento",
     itens: [

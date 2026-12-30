@@ -384,3 +384,9 @@ de 2, e na segunda volta tudo passou, sem mexer nele.
 - **O manual do delivery** recebeu os textos da seção 11, com a correção da revisão de segurança sobre a senha do gerente.
 - **Dois pontos baixos da revisão de segurança, os dois no texto deste spec:** o telefone do entregador entrou como quarta perda, e a senha
   do gerente ficou descrita como é. O menor da revisão final (o agendamento) entrou na tabela.
+
+## 17. Rodada 319 (2026-12-30)
+A lista da seção 5 (TD113) foi resolvida em `specs/permissoes-que-o-cargo-usa.md`, com a mesma regra. Três coisas deste spec mudaram de nome
+ou de texto lá: o guarda virou `src/constants/permissoesQueOCargoUsaGuard.test.js`, o teste do app inteiro virou
+`src/app/permissoesQueOCargoUsa.test.jsx`, e a célula vazia passou a dizer "Só gerente e administrador podem ter este acesso." Os critérios
+1 a 22 continuam valendo, com esses nomes.

@@ -847,8 +847,8 @@ describe("o aviso de cargo mudado sobrevive ao F5 (reteste 3 pela tela da rodada
       await recarregar(router);
 
       expect(app.sessao.currentUser.role).toBe("caixa");
-      // Todas menos o Cadastro de Produtos, que o caixa não pode ter (rodada 318).
-      expect(app.sessao.currentUser.permissions).toEqual({ ...TODAS_AS_TELAS, produtos: false });
+      // Todas menos as que o caixa não pode ter (rodadas 318 e 319).
+      expect(app.sessao.currentUser.permissions).toEqual({ ...TODAS_AS_TELAS, produtos: false, financeiro: false, configuracoes: false, jarvas: false });
       expect(fraseDoAviso()).toBe(DEPOIS_DO_F5);
       expect(screen.queryByText(/seu menu/)).toBeNull();
 

@@ -1,3 +1,18 @@
+## Rodada 319, TD113: a tela de permissões só oferece o que funciona para o cargo, 2026-12-30
+- Decisão do dono (069, item 1). A lista de quem pode ter cada acesso mora em `src/constants/roles.js`, e o guarda a compara com
+  as policies e funções das migrations. Transferir comandas saiu: ninguém lia a chave. Ninguém ganhou permissão (1.684.480
+  conferências contra a main). Em produção ninguém tinha nenhuma ligada.
+- Revisão aprovada de primeira. Segurança: três pontos baixos.
+- Na integração, os sete menores: o quadro da pessoa diz por que faltam acessos e o que fazer; o desligado escondido não se
+  perde ao mexer noutro; a tela de quem não tem acesso ganhou o Sair; o guarda passou a ler as policies que só estreitam; dois
+  textos do manual do cardápio; uma perda que faltava no spec; um comentário com nome antigo.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 316, 2026-12-29
+- Verificação da integração: lint, build e 880 arquivos com 14846 testes, verdes na máquina local, e o CI do PR #360 verde.
+  Sem banco. Mesclado pela regra de rodada terminada em 88556d65; deploy 8941448825. TD114 e TD115 abertas. Falta tocar em
+  Atualizar nos celulares do salão (pendência AQ 1).
+
 ## Rodada 316: no celular, o item que acaba com o pedido aberto trava o lançamento, 2026-12-29
 - Decisão do dono (068, item 1), que muda a da rodada 231 só no celular do garçom. O carrinho aberto, a espera da sessão e o
   pedido da mesa passam pela conferência da rodada 315. O caixa não foi tocado.

@@ -89,7 +89,7 @@ export default function ArtigoDoManual({ artigo, onVoltar, onAbrirSecao }) {
             <p className="manual-artigo__sem-acesso">
               <LuLock size={20} aria-hidden="true" />
               <span>
-                {telaServeAoCargo(tela.rota, currentUser?.role)
+                {telaServeAoCargo(tela.rota, currentUser?.role, permDaSecao)
                   ? `Você ainda não tem acesso à tela ${tela.rotulo}. Peça a quem cuida das permissões para liberar esta tela.`
                   : `A tela ${tela.rotulo} não é do seu cargo. Se precisar de algo dela, fale com a gerência.`}
               </span>

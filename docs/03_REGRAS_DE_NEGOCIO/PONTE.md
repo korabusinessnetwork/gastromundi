@@ -83,7 +83,7 @@ Desde 2026-11-30 as impressoras, as áreas e o papel são escolhidos no Kora Pri
 | Usar o Palm pela Ponte (mandar pedido do celular) | ✓ | ✓ | ✓ | ✓ |
 | Mexer em `VITE_PONTE_LOCAL_ATIVA` | — (plataforma) | — | — | — |
 
-> A permissão `configuracoes` (`src/constants/roles.js`) é a que abre a tela, e a matriz de cargos é editável por estabelecimento — o tenant pode conceder `configuracoes` a outro cargo.
+> A permissão `configuracoes` (`src/constants/roles.js`) é a que abre a tela, e a matriz de cargos é editável por estabelecimento — o tenant pode conceder `configuracoes` ao gerente, e a mais ninguém (rodada 319).
 
 ## Exceções
 - **Trava global ligada (`false`) com o cliente com a chave ligada:** o estabelecimento vê a chave ligada e a Ponte não entra em ciclo. É o preço de ter um freio de mão do produto; por isso o padrão é liberado e o `false` só deve ser usado de forma deliberada e temporária.

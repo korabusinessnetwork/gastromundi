@@ -58,12 +58,17 @@ export function podeAbrirTela(rota, usuario) {
 
 /**
  * Se alguém pode liberar a tela para este cargo. O Cadastro de produtos é só do
- * gerente e do administrador (rodada 318): mandar o Caixa pedir a permissão seria
- * pedir o que ninguém consegue ligar.
+ * gerente e do administrador (rodada 318), e desde a rodada 319 o Financeiro, as
+ * Configurações, os Relatórios, o Estoque e a Frente de Caixa também só servem a
+ * alguns cargos: mandar pedir a permissão seria pedir o que ninguém consegue ligar.
+ * A seção da Gestão pede também a permissão dela: o Caixa com Relatórios abre a
+ * Gestão, e a Ficha Técnica, que pede Configurações, ninguém libera para ele.
  * @param {string} rota
  * @param {string|undefined} cargo
+ * @param {string|null} [permissaoDaSecao] - a da seção da Gestão, quando o manual aponta uma
  */
-export function telaServeAoCargo(rota, cargo) {
+export function telaServeAoCargo(rota, cargo, permissaoDaSecao = null) {
+  if (permissaoDaSecao && !permissaoServeAoCargo(cargo, permissaoDaSecao)) return false;
   const permissao = TELAS[rota]?.permissao;
   return !permissao || [].concat(permissao).some((p) => permissaoServeAoCargo(cargo, p));
 }

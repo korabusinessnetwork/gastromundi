@@ -333,7 +333,7 @@ describe("manuais do cardápio, de quem é o Cadastro de produtos (rodada 318)",
   });
 
   // Ajuste 1 da revisão: a Cozinha não está no menu do computador (pedido do dono,
-  // conferido em cadastroDeProdutosSoDaGestao.test.jsx). Quem só usa o computador lia
+  // conferido em permissoesQueOCargoUsa.test.jsx). Quem só usa o computador lia
   // "no celular, em Mais" e ficava sem saber por onde.
   it("no computador, o manual diz que a Cozinha não fica no menu e quem toca em Voltou", () => {
     const texto = secao("cardapio-tirar-do-cardapio", "Quando o selo mostra “Acabou”");

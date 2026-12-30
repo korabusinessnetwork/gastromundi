@@ -29,7 +29,7 @@ export const MANUAIS = [
         passos: [
           "No computador, toque em “Configurações”, no pé do menu da lateral esquerda. A aba “Geral” abre primeiro.",
         ],
-        dica: "De fábrica, só o Administrador abre as Configurações.",
+        dica: "De fábrica, só o Administrador abre as Configurações. Ele pode dar esse acesso ao Gerente, e a mais ninguém.",
       },
       {
         titulo: "Como é o atendimento",
@@ -308,7 +308,7 @@ export const MANUAIS = [
         passos: [
           "Abra o menu “Gestão” e toque em “Feedbacks”.",
         ],
-        dica: "A tela abre para quem tem a permissão Configurações, de fábrica o Administrador.",
+        dica: "A tela abre para quem tem a permissão Configurações, de fábrica o Administrador. Além dele, só o Gerente pode ter essa permissão.",
       },
       {
         titulo: "Ler e filtrar",

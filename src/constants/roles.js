@@ -15,7 +15,7 @@ export const ROLES = {
     description: "Tira pedidos via Palm",
     permissions: {
       pdv: false, produtos: false, relatorio: false,
-      configuracoes: false, transferir: false, palm: true, estoque: false,
+      configuracoes: false, palm: true, estoque: false,
       // X-09 (LGPD, 2026-12-12): o cadastro completo de clientes não é do
       // garçom por padrão. O estabelecimento pode liberar em Usuários, e o
       // banco segue a mesma liberação (pode_ver_clientes, 20270117).
@@ -29,7 +29,7 @@ export const ROLES = {
     description: "Tira pedidos e opera a frente de caixa",
     permissions: {
       pdv: true, produtos: false, relatorio: false,
-      configuracoes: false, transferir: true, palm: true, estoque: false,
+      configuracoes: false, palm: true, estoque: false,
       financeiro: false, cozinha: true, clientes: true,
       jarvas: false,
     },
@@ -40,7 +40,7 @@ export const ROLES = {
     description: "Caixa + relatórios e cadastro de produtos",
     permissions: {
       pdv: true, produtos: true, relatorio: true,
-      configuracoes: false, transferir: true, palm: true, estoque: true,
+      configuracoes: false, palm: true, estoque: true,
       financeiro: true, cozinha: true, clientes: true,
       // Rodada 218: cadastrar o cardápio pelo PDF com o Jarvas (junto com
       // `produtos`). O banco lê a mesma regra (jarvas_quem_cadastra_cardapio,
@@ -55,7 +55,7 @@ export const ROLES = {
     description: "Acesso completo ao sistema",
     permissions: {
       pdv: true, produtos: true, relatorio: true,
-      configuracoes: true, transferir: true, palm: true, estoque: true,
+      configuracoes: true, palm: true, estoque: true,
       financeiro: true, cozinha: true, clientes: true,
       jarvas: true,
     },
@@ -64,9 +64,9 @@ export const ROLES = {
 
 export const ROLE_FEATURES = {
   garcom:  ["Palm, tirar pedidos", "Cozinha (KDS)"],
-  caixa:   ["Palm, tirar pedidos", "Frente de Caixa", "Transferir Comandas", "Cozinha (KDS)", "Clientes"],
-  gerente: ["Palm, tirar pedidos", "Frente de Caixa", "Transferir Comandas", "Relatório de Vendas", "Cadastro de Produtos", "Financeiro", "Cozinha (KDS)", "Clientes", "Jarvas, o assistente"],
-  admin:   ["Palm, tirar pedidos", "Frente de Caixa", "Transferir Comandas", "Relatório de Vendas", "Cadastro de Produtos", "Configurações", "Financeiro", "Cozinha (KDS)", "Clientes", "Jarvas, o assistente"],
+  caixa:   ["Palm, tirar pedidos", "Frente de Caixa", "Cozinha (KDS)", "Clientes"],
+  gerente: ["Palm, tirar pedidos", "Frente de Caixa", "Relatório de Vendas", "Cadastro de Produtos", "Financeiro", "Cozinha (KDS)", "Clientes", "Jarvas, o assistente"],
+  admin:   ["Palm, tirar pedidos", "Frente de Caixa", "Relatório de Vendas", "Cadastro de Produtos", "Configurações", "Financeiro", "Cozinha (KDS)", "Clientes", "Jarvas, o assistente"],
 };
 
 // Cargo desconhecido não herda permissão de ninguém (fail-closed). Antes o
@@ -86,7 +86,6 @@ export const getPermissions = (role) =>
 export const PERMISSION_KEYS = [
   "pdv",
   "palm",
-  "transferir",
   "produtos",
   "estoque",
   "cozinha",
@@ -101,7 +100,6 @@ export const PERMISSION_KEYS = [
 export const PERMISSION_LABELS = {
   pdv:           "Frente de Caixa (PDV)",
   palm:          "Palm, tirar pedidos",
-  transferir:    "Transferir comandas",
   produtos:      "Cadastro de produtos",
   estoque:       "Estoque",
   cozinha:       "Cozinha (KDS)",
@@ -112,18 +110,18 @@ export const PERMISSION_LABELS = {
   jarvas:        "Jarvas, o assistente",
 };
 
-// Descrição curta de cada permissão (tooltip/ajuda nos editores).
+// Descrição curta de cada permissão (tooltip/ajuda nos editores). A que não é de
+// todos os cargos termina dizendo para quem vale, com as palavras de `quemPodeTer`.
 export const PERMISSION_DESCRICOES = {
-  pdv:           "Abrir comandas, lançar pedidos e processar pagamentos.",
+  pdv:           "Abrir comandas, lançar pedidos, transferir itens e receber os pagamentos. Vale para caixa, gerente e administrador.",
   palm:          "Abrir mesas e lançar pedidos pelo celular.",
-  transferir:    "Mover itens/comandas entre mesas.",
   produtos:      "Criar e editar produtos do cardápio. Vale para gerente e administrador.",
-  estoque:       "Consultar e ajustar quantidades em estoque.",
+  estoque:       "Consultar e ajustar quantidades em estoque. Vale para caixa, gerente e administrador.",
   cozinha:       "Ver e mover pedidos no painel da cozinha.",
   clientes:      "Cadastro e histórico de clientes.",
-  relatorio:     "Relatórios de vendas e desempenho.",
-  financeiro:    "Movimentos financeiros e fechamento.",
-  configuracoes: "Configurações do sistema e usuários.",
+  relatorio:     "Relatórios de vendas e desempenho. Vale para caixa, gerente e administrador.",
+  financeiro:    "Movimentos financeiros e fechamento. Vale para gerente e administrador.",
+  configuracoes: "Configurações do sistema e usuários. Vale para gerente e administrador.",
   jarvas:        "Ver o Jarvas: os avisos, as perguntas prontas e as perguntas ao assistente. Com Cadastro de produtos, também cadastra o cardápio pelo PDF. Vale para gerente e administrador.",
 };
 
@@ -143,16 +141,30 @@ export const permissaoFixaDoCargo = (role, key) =>
   Object.prototype.hasOwnProperty.call(PERMISSOES_FIXAS_DO_CARGO, role)
   && PERMISSOES_FIXAS_DO_CARGO[role].includes(key);
 
+const SO_DA_GERENCIA = Object.freeze(["gerente", "admin"]);
+const DO_CAIXA_PARA_CIMA = Object.freeze(["caixa", "gerente", "admin"]);
+
 /**
- * A permissão que só alguns cargos podem ter, porque o banco nunca aceita a dos
- * outros (rodada 318, TD081, decisão do dono de 2026-12-29). Preço e cardápio são
- * do gerente e do administrador: `products_write_gerente_admin` (20240108) e as
- * travas da 20270331. A tela oferecia o Cadastro de produtos ao caixa e ao garçom,
- * ele abria, e nada gravava. A que não está aqui serve a todos os cargos.
- * `cadastroDeProdutosSoDaGestaoGuard.test.js` confere esta lista com o banco.
+ * A permissão que só alguns cargos podem ter, porque o banco não aceita a dos outros:
+ * a tela abria para eles, vazia ou sem gravar nada (rodada 318, TD081, e rodada 319,
+ * TD113, decisões do dono de 2026-12-29 e 2026-12-30, "Parar de oferecer").
+ *
+ * - só da gerência: o cardápio, as contas do Financeiro, as Configurações e o Jarvas;
+ * - do caixa para cima: vender e abrir o caixa, ajustar o estoque e ler as vendas. O
+ *   garçom trabalha pelo Palm.
+ *
+ * A que não está aqui serve a todos os cargos. `permissoesQueOCargoUsaGuard.test.js`
+ * confere cada linha com o que o banco aceita. O medido está em
+ * specs/permissoes-que-o-cargo-usa.md.
  */
 const CARGOS_QUE_PODEM_TER = Object.freeze({
-  produtos: Object.freeze(["gerente", "admin"]),
+  produtos: SO_DA_GERENCIA,
+  financeiro: SO_DA_GERENCIA,
+  configuracoes: SO_DA_GERENCIA,
+  jarvas: SO_DA_GERENCIA,
+  relatorio: DO_CAIXA_PARA_CIMA,
+  estoque: DO_CAIXA_PARA_CIMA,
+  pdv: DO_CAIXA_PARA_CIMA,
 });
 
 /**
@@ -165,13 +177,23 @@ export const permissaoServeAoCargo = (role, key) =>
   || CARGOS_QUE_PODEM_TER[key].includes(role);
 
 /**
+ * Quem pode ter a permissão, em palavras: "gerente e administrador". Null quando ela
+ * serve a todos os cargos. É o texto da célula sem quadrinho e do fim da descrição.
+ */
+export const quemPodeTer = (key) => {
+  if (!Object.prototype.hasOwnProperty.call(CARGOS_QUE_PODEM_TER, key)) return null;
+  const nomes = CARGOS_QUE_PODEM_TER[key].map((cargo) => ROLES[cargo].label.toLowerCase());
+  return `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}`;
+};
+
+/**
  * O ajuste por pessoa só com o que vale no cargo. Null quando não sobra nada: a
  * pessoa volta a seguir o cargo. É o que a tela de Usuários mostra e grava. Saem:
  *
  * - a chave fixa do cargo: o cadastro do administrador com Configurações desligada
  *   (gravada antes da rodada 297) volta a seguir o cargo ao ser salvo;
- * - a permissão ligada que não serve ao cargo (rodada 318): o caixa que tinha o
- *   Cadastro de produtos. A desligada fica guardada, como as outras: não muda nada
+ * - a permissão ligada que não serve ao cargo (rodadas 318 e 319): o caixa que tinha
+ *   o Cadastro de produtos. A desligada fica guardada, como as outras: não muda nada
  *   no caixa, e o gerente que não tinha a permissão, virou caixa e voltou a gerente
  *   não a ganha no caminho.
  *
@@ -193,7 +215,7 @@ export const ajusteQueVale = (role, override) => {
  * vale o cargo (base). Chaves desconhecidas no override são ignoradas.
  * A permissão fixa do cargo vale sempre (rodada 297): o administrador fica com
  * Configurações mesmo com o ajuste gravado desligando. E a que não serve ao cargo
- * nunca vale (rodada 318): o caixa e o garçom ficam sem o Cadastro de produtos
+ * nunca vale (rodadas 318 e 319): o caixa e o garçom ficam sem o Cadastro de produtos
  * mesmo com a matriz ou o ajuste gravados ligando. É o único lugar que decide a
  * permissão efetiva, e o banco não é mexido.
  *

@@ -159,7 +159,7 @@ describe("sair e entrar em outro estabelecimento na mesma aba (rodada 235)", () 
     expect(cat.acabouDisponivel).toBe(true);
     expect(sobras(antes, fotografar(app)).filter((campo) => !doB.includes(campo))).toEqual([]);
     expect(JSON.stringify([s, cat, com, cx, cfg])).not.toMatch(/do A\b|-a\b/);
-    expect(s.rolePermissions.garcom.financeiro).toBeFalsy();
+    expect(s.rolePermissions.garcom).toMatchObject({ clientes: false, cozinha: true }); // no A, o contrário
   });
 
   it("dois logins do mesmo estabelecimento: o garçom não fica com as vendas e o financeiro do gerente", async () => {
