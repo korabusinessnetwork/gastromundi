@@ -204,10 +204,12 @@ export const MANUAIS = [
         titulo: "Pedido que não entrou na comanda",
         passos: [
           "Se outro aparelho fechou a comanda em que você está lançando, a tela avisa e o pedido continua no carrinho. Toque em “Lançar pedido” outra vez para abrir a comanda de novo com ele.",
-          "Se o pedido foi lançado sem internet e a comanda foi fechada em outro aparelho antes de ele chegar, aparece o quadro “Um pedido não entrou na comanda”, com a comanda, os itens que faltaram, a hora e quem lançou. Ele não entrou em conta nenhuma.",
+          "Se a comanda já foi aberta de novo com o mesmo número, o aviso diz a mesa, o nome e quem abriu. Se é a mesma mesa, toque em “Lançar pedido” para pôr o pedido nela. Se já é de outro cliente, toque em “Voltar” e lance em outra comanda.",
+          "Se o pedido foi lançado sem internet e a comanda foi fechada em outro aparelho antes de ele chegar, aparece o quadro “Um pedido não entrou na comanda”, com a comanda, os itens que faltaram, a hora e quem lançou. O que veio pelo Wi-Fi do caixa aparece sem o nome. Ele não entrou em conta nenhuma.",
           "Se o cliente ainda quer o pedido, toque em “Lançar de novo”. A tela diz se vai abrir a comanda outra vez ou pôr o pedido na que está aberta com esse número, e só lança depois que você confirmar. Lançar e descartar precisam de internet, e lançar precisa do caixa aberto.",
           "Antes de confirmar, veja a mesa, a hora e quem abriu a comanda, porque o número pode já estar com outro cliente. Se for de outro, toque em “Voltar”, lance os itens em outra comanda e descarte o pedido do quadro.",
           "Se o pedido não vale mais, toque em “Descartar” e depois em “Sim, descartar”. Fica registrado quem descartou e o que era.",
+          "Se o quadro disser “O papel dele já foi mandado para a cozinha”, o prato pode já ter saído. Confira com a cozinha antes de descartar, porque o pedido descartado não é cobrado em conta nenhuma.",
           "Para resolver depois, toque em “Recolher”. O quadro vira um selo pequeno, e o pedido continua guardado neste aparelho, mesmo se a página recarregar.",
         ],
         dica: "O quadro aparece no aparelho em que o pedido foi lançado, para qualquer pessoa deste estabelecimento que entrar nele. Não limpe os dados do navegador antes de resolver.",

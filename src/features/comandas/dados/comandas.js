@@ -5,20 +5,19 @@
 
 import { supabase } from "@/lib/supabase";
 import { assinarMudancas } from "@/lib/dados/tempoReal";
-import { ehComandaDeDelivery } from "@/features/delivery/regras/espelhoDoDelivery";
 import { CODIGO_SO_O_CAIXA_TIRA } from "@/features/comandas/regras/transferirItens";
 import { MOTIVO_ESPERA_O_CAIXA, esperaOCaixa } from "@/features/comandas/regras/comandasDaFila";
 import { refazerGravacaoQueEsperou } from "@/features/comandas/regras/gravacaoQueEsperou";
 import { COMANDA_FECHADA } from "@/features/comandas/regras/pedidoQueNaoEntrou";
+import { COLUNAS_COMANDA } from "@/features/comandas/dados/comandaPorNumero";
 import { semAComanda } from "@/features/comandas/dados/comandaQueSaiu";
 import { assinaturaAtivaNoBanco } from "@/features/assinatura/dados/assinatura";
 import { separarCampos, COLUNAS_REPLAY_PENDING } from "@/lib/camposPermitidos";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { isErroDeRede } from "@/lib/offline/rede";
 
-const COLUNAS_COMANDA = "id,comanda,items,status,note,total,garcom,created_by,created_at,updated_at,mesa,apelido,cliente_id,cliente_nome";
-
 export { MOTIVO_ESPERA_O_CAIXA };
+export { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandaPorNumero";
 
 /**
  * O banco não deixa o garçom apagar comanda nem tirar item já lançado (rodada 342, migration 20270521), e
@@ -376,24 +375,4 @@ export function liberarTravaDaComanda(id, usuario) {
  */
 export function assinarComandas(aoMudar) {
   return assinarMudancas("pending-realtime", { table: "pending" }, aoMudar);
-}
-
-/**
- * A comanda aberta com este número, se existir (rodada 1.3 da revisão, D-09).
- * O PDV confere antes de gravar a comanda que acabou de abrir: outro aparelho
- * pode ter aberto o mesmo número no meio tempo.
- *
- * O espelho do pedido do delivery (`ehComandaDeDelivery`) não conta: ele se
- * chama "Delivery <n>" ou "Retirada <n>", e a comanda digitada no salão com
- * esse nome mandava os itens para ele, que o banco não deixa mudar (20270513).
- * Por isso a leitura traz as abertas com o número e pula o espelho aqui, em vez
- * de pedir uma só (integração das rodadas 330 a 336, resíduo 6 da rodada 335).
- *
- * @returns {Promise<{ data: object|null, error: object|null }>}
- */
-export async function buscarComandaAbertaPorNumero(numero) {
-  const { data, error } = await supabase.from("pending").select(COLUNAS_COMANDA)
-    .eq("comanda", String(numero)).neq("status", "closed");
-  if (error) return { data: null, error };
-  return { data: (Array.isArray(data) ? data : []).find((c) => !ehComandaDeDelivery(c)) ?? null, error: null };
 }

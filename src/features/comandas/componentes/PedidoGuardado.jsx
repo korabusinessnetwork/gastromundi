@@ -1,8 +1,8 @@
 import { ENTRAR_DE_NOVO_NESTE_APARELHO } from "@/features/caixa/regras/esperaDaFila";
 import { usePedidoGuardado } from "@/features/comandas/hooks/usePedidoGuardado";
 import {
-  LANCAR_PRECISA_DO_CAIXA, NAO_SABE_O_QUE_ENTROU, PERGUNTA_DE_DESCARTAR, PRECISA_DE_INTERNET, SEM_SABER_A_COMANDA,
-  detalhesDaLinha, qualComanda, quandoFoi, quantidadeDaLinha, textoDaSituacao, textoDeQuemLancou, textoDoBotaoDeLancar,
+  LANCAR_PRECISA_DO_CAIXA, NAO_SABE_O_QUE_ENTROU, PAPEL_NA_COZINHA, PRECISA_DE_INTERNET, SEM_SABER_A_COMANDA,
+  detalhesDaLinha, perguntaDeDescartar, qualComanda, quandoFoi, quantidadeDaLinha, textoDaSituacao, textoDeQuemLancou, textoDoBotaoDeLancar,
 } from "@/features/comandas/regras/avisoDoPedidoGuardado";
 
 /** Por que o Lançar de novo está parado, ou null quando dá para tocar nele. */
@@ -40,6 +40,7 @@ export default function PedidoGuardado({ cartao, aoMudar, aoLancar }) {
               </li>
             ))}
           </ul>
+          {pedido.noPapel && <div className="aviso-vendas-guardadas__acao">{PAPEL_NA_COZINHA}</div>}
         </div>
       ))}
       {cartao.naoSabe && <div className="aviso-vendas-guardadas__acao">{NAO_SABE_O_QUE_ENTROU}</div>}
@@ -60,7 +61,7 @@ export default function PedidoGuardado({ cartao, aoMudar, aoLancar }) {
       )}
       {passo === "descartar" && (
         <div className="aviso-vendas-guardadas__pergunta">
-          <div role="status" className="aviso-pedidos-guardados__situacao">{PERGUNTA_DE_DESCARTAR}</div>
+          <div role="status" className="aviso-pedidos-guardados__situacao">{perguntaDeDescartar(cartao)}</div>
           <div className="aviso-vendas-guardadas__linha aviso-pedidos-guardados__botoes">
             <button type="button" disabled={ocupado || semBanco} onClick={descartar} className="aviso-vendas-guardadas__botao aviso-pedidos-guardados__descartar">
               Sim, descartar

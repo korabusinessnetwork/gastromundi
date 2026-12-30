@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { MANUAIS as CELULAR } from "./celular";
 import { MANUAIS as VENDAS } from "./vendas";
 import { MANUAIS as CAIXA } from "./caixa";
-import { tituloDosGuardados } from "@/features/comandas/regras/avisoDoPedidoGuardado";
+import { PAPEL_NA_COZINHA, tituloDosGuardados } from "@/features/comandas/regras/avisoDoPedidoGuardado";
 import { SENHA_RECUSADA_AO_TRANSFERIR } from "@/features/comandas/regras/transferirItens";
 
 /**
@@ -46,6 +46,17 @@ describe("os manuais de transferir itens", () => {
       expect(dele).toContain("o pedido continua no carrinho");
     },
   );
+
+  // Ajuste 1 da revisão da rodada 348.
+  it("os dois dizem o que fazer quando a comanda já foi aberta de novo com o mesmo número", () => {
+    for (const [manuais, id, botao] of [[CELULAR, "celular-transferir-itens", "Adicionar à Comanda"], [CAIXA, "caixa-sem-internet", "Lançar pedido"]]) {
+      expect(texto(manuais, id), id).toMatch(new RegExp(`já foi aberta de novo.*diz a mesa, o nome e quem abriu.*toque em “${botao}”.*outr[ao]`));
+    }
+  });
+
+  it("o do caixa manda conferir com a cozinha antes de descartar o pedido que já tem papel lá", () => {
+    expect(texto(CAIXA, "caixa-sem-internet")).toMatch(new RegExp(`“${PAPEL_NA_COZINHA.replace(/\.$/, "")}”.*Confira com a cozinha antes de descartar`));
+  });
 
   it("os dois dizem que a observação diferente fica em outra linha", () => {
     for (const [manuais, id] of [[CELULAR, "celular-transferir-itens"], [VENDAS, "vendas-transferir"]]) {

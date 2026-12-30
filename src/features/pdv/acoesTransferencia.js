@@ -2,7 +2,8 @@ import { logAction } from "@/features/auditoria/dados/logger";
 import { totalItensAtivos, itensNaoCancelados, ehLinha, numeroDoItem } from "@/features/comandas/regras/comandaItens";
 import { podeJuntarNaTransferencia } from "@/features/comandas/regras/juntarNaTransferencia";
 import { fmtComanda, rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
-import { COMANDA_FECHADA } from "@/features/comandas/regras/pedidoQueNaoEntrou";
+import { COMANDA_FECHADA, naoEntrou } from "@/features/comandas/regras/pedidoQueNaoEntrou";
+import { filaOffline } from "@/lib/offline/filaApp";
 
 const DESTINO_FECHADO = "A comanda de destino não está mais aberta. Nada foi alterado, escolha outra.";
 
@@ -10,7 +11,7 @@ const DESTINO_FECHADO = "A comanda de destino não está mais aberta. Nada foi a
 // Não guarda estado: recebe o estado de `useEstadoTransferencia` e o que a tela do PDV
 // já tem (comanda selecionada, trava, gravações), e devolve as duas ações.
 export function acoesTransferencia({
-    abertas, addPending, bloqueio, currentUser, notify, removePending, selected, setMode,
+    abertas, addPending, bloqueio, currentUser, enviarPedidosDaComanda, notify, removePending, selected, setMode,
     setSelected, setShowTransferir, updatePending, transQtds, setTransQtds, transDestino,
     setTransDestino, transMode, setTransMode, transNumero, setTransNumero, transNomeNova,
     setTransNomeNova, setTransNumeroErro, transferindo, setTransferindo,
@@ -28,8 +29,11 @@ export function acoesTransferencia({
     setShowTransferir(true);
   };
 
-  // Rodada 348: outro aparelho fechou a comanda de onde os itens sairiam, com eles na conta. O destino já foi
-  // desfeito, e não há mais nada para transferir: a tela volta para a lista.
+  /** O pedido que este aparelho tinha na fila para a comanda acabou de não achar onde entrar: ela já não está aberta. */
+  const jaFechou = (id) => filaOffline.listar().some((op) => op.id === id && naoEntrou(op));
+
+  // Rodada 348: outro aparelho fechou a comanda de onde os itens sairiam, com eles na conta. O destino não foi tocado,
+  // ou já foi desfeito, e não há mais nada para transferir: a tela volta para a lista.
   const origemFechou = () => {
     setShowTransferir(false);
     setSelected(null);
@@ -73,6 +77,13 @@ export function acoesTransferencia({
 
     setTransferindo(true);
     try {
+      // Rodada 348, ajuste 1 da revisão: o que este aparelho lançou nas duas comandas, e ainda está na fila, sobe antes.
+      // Com a transferência na frente, a cópia dele no destino passava por prova de que ele tinha chegado: o pedido saía
+      // da fila, o destino era desfeito, e ele sumia. Se não der para mandar, o que tira da origem vai atrás dele na fila,
+      // e o destino não é desfeito.
+      const naFila = !(await (enviarPedidosDaComanda?.([selected.id, destinoId].filter(Boolean)) ?? true));
+      if (jaFechou(selected.id)) { origemFechou(); return; }
+
       const aTransferir = itens
         .map((it, idx) => ({ it, qty: transQtds[idx] ?? 0 }))
         .filter(x => x.qty > 0);
@@ -122,7 +133,7 @@ export function acoesTransferencia({
 
         // 2º passo — remove da origem só depois do destino confirmado.
         const { error: erroOrigem } = await updatePending(
-          selected.id, { items: novosOrigem, total: totalOrigem }, { baseItems: itens },
+          selected.id, { items: novosOrigem, total: totalOrigem }, { baseItems: itens, naFila },
         );
         if (erroOrigem) {
           // Destino já criado e origem intacta: desfaz a criação
@@ -163,7 +174,7 @@ export function acoesTransferencia({
 
         // 1º passo — adiciona no destino. Origem ainda intacta.
         const { error: erroDestino } = await updatePending(
-          destinoId, { items: novosDestino, total: totalDestino }, { baseItems: itensDestinoOrig },
+          destinoId, { items: novosDestino, total: totalDestino }, { baseItems: itensDestinoOrig, transferencia: true },
         );
         if (erroDestino) {
           notify?.(erroDestino.code === COMANDA_FECHADA ? DESTINO_FECHADO : "Não foi possível transferir. Nada foi alterado, tente novamente.", "err");
@@ -172,7 +183,7 @@ export function acoesTransferencia({
 
         // 2º passo — remove da origem só depois do destino confirmado.
         const { error: erroOrigem } = await updatePending(
-          selected.id, { items: novosOrigem, total: totalOrigem }, { baseItems: itens },
+          selected.id, { items: novosOrigem, total: totalOrigem }, { baseItems: itens, naFila },
         );
         if (erroOrigem) {
           // Destino já recebeu os itens e origem intacta: tenta reverter o

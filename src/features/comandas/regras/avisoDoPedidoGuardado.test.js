@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import {
-  detalhesDaLinha, linhasPorLancar, pedidosGuardados, qualComanda, quandoFoi, quantidadeDaLinha, seloDosGuardados, textoDaSituacao,
+  detalhesDaLinha, linhasPorLancar, pedidosGuardados, perguntaDeDescartar, qualComanda, quandoFoi, quantidadeDaLinha, seloDosGuardados, textoDaSituacao,
   textoDeQuemLancou, textoDoBotaoDeLancar, textoDoLancado, tituloDosGuardados,
 } from "./avisoDoPedidoGuardado";
 import { definirFusoDoEstabelecimento, TZ_PADRAO } from "@/utils/datas";
@@ -28,6 +28,21 @@ describe("os cartões", () => {
     const [cartao] = pedidosGuardados([guardada("a", "c5", "t1"), guardada("b", "c5", "t1", { naoEntrou: { linhas: [], naoSabe: true } })], "t1");
     expect(cartao).toMatchObject({ comanda: "5", naoSabe: true });
     expect(pedidosGuardados([guardada("a", "c5", "t1", { naoEntrou: undefined })], "t1")[0]).toMatchObject({ comanda: null, pedidos: [{ linhas: [] }] });
+  });
+
+  // Ajuste 1 da revisão: qualquer uma das tentativas pode ter gravado antes de a página fechar.
+  it("junta as comandas em que os pedidos dele já foram tentados", () => {
+    const tentado = (uid, tentadas, abriu) => guardada(uid, "c5", "t1", { naoEntrou: { linhas: [], tentadas, ...(abriu ? { abriu } : {}) } });
+    expect(pedidosGuardados([guardada("a", "c5", "t1")], "t1")[0]).toMatchObject({ tentadas: [], abriu: null });
+    expect(pedidosGuardados([tentado("a", ["x"]), tentado("b", ["x", "y"], "y")], "t1")[0]).toMatchObject({ tentadas: ["x", "y"], abriu: "y" });
+  });
+
+  it("descartar diz a verdade sobre a cozinha: o papel de algum deles já pode ter ido", () => {
+    const cartao = (...papeis) => pedidosGuardados(papeis.map((noPapel, i) => guardada(`o${i}`, "c5", "t1", { noPapel })), "t1")[0];
+    expect(perguntaDeDescartar(cartao(false))).toBe("Descartar este pedido? Ele não vai para nenhuma comanda nem para a cozinha, e não dá para desfazer.");
+    for (const papeis of [[true], [false, true]]) {
+      expect(perguntaDeDescartar(cartao(...papeis))).toBe("Descartar este pedido? O papel dele já foi para a cozinha, e ele não vai entrar em conta nenhuma. Não dá para desfazer.");
+    }
   });
 
   it("o que já está na comanda não vai de novo", () => {

@@ -22,7 +22,9 @@ import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { acrescentar, mudarQuantidade } from "@/features/comandas/regras/linhaDoCarrinho";
 import { semMarcasDaTela } from "@/features/comandas/regras/pedidoConferido";
 import { pedidosDoGrupo } from "@/features/comandas/regras/cancelamentoNaComanda";
+import { deQuemE } from "@/features/comandas/regras/deQuemEAComanda";
 import { COMANDA_FECHADA, textoDoCarrinhoQueFicou } from "@/features/comandas/regras/pedidoQueNaoEntrou";
+import { oPapelNaoSaiu } from "@/features/comandas/dados/comandaQueSaiu";
 import { useCancelarComanda } from "./useCancelarComanda";
 import { comandasDoSalao } from "@/features/delivery/dados/deliveryPedidos";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
@@ -56,7 +58,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
   // estabelecimento). Salão: a comanda vazia pede a mesa antes de entrar.
   const pedeMesa = modoPdv !== "balcao";
   const { products, estoque, estoqueMinimos } = useCatalogo();
-  const { pending, addPending, updatePending, removePending, lancadas, addLancada, cancelarItensComSenha } = useComandas();
+  const { pending, addPending, updatePending, removePending, lancadas, addLancada, cancelarItensComSenha, enviarPedidosDaComanda } = useComandas();
   const { caixaAberto, sales } = useCaixa();
   const { finalizarPagamento } = useFinalizarPagamento();
   const { cancelarComanda } = useCancelarComanda();
@@ -254,7 +256,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
           if (error?.code === COMANDA_FECHADA) {
             setShowMesa(false);
             setMesaPendingOrder(null);
-            seguirSemAComanda(order, error.message);
+            seguirSemAComanda(order, error);
             return;
           }
           if (error) {
@@ -316,7 +318,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
           if (error?.code === COMANDA_FECHADA) {
             setShowCliente(false);
             setClientePendingOrder(null);
-            seguirSemAComanda(order, error.message);
+            seguirSemAComanda(order, error);
             return;
           }
           if (error) {
@@ -348,12 +350,14 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
     avisouQueFechou.current = false;
     notify?.("", "ok", { chave: AVISO_DA_FECHADA });
   };
-  const seguirSemAComanda = ({ comanda, mesa, apelido }, aviso) => {
-    if (cartItems.length === 0) { handleBack(); notify?.(aviso, "err"); return; }
-    setSelected(comandaSoDaTela(comanda, { mesa, apelido }));
+  // `aberta`: a comanda que já está com esse número, talvez de outro cliente. O aviso diz de quem ela é, e a da tela
+  // guarda qual o aviso disse: o próximo Lançar só faz o que a pessoa leu (ajuste 1 da revisão).
+  const seguirSemAComanda = ({ comanda, mesa, apelido }, { message, aberta = null }) => {
+    if (cartItems.length === 0) { handleBack(); notify?.(message, "err"); return; }
+    setSelected({ ...comandaSoDaTela(comanda, { mesa, apelido }), _avisada: { id: aberta?.id ?? null } });
     setMode("pedido");
     avisouQueFechou.current = true;
-    notify?.(textoDoCarrinhoQueFicou(comanda), "err", { fixo: true, chave: AVISO_DA_FECHADA });
+    notify?.(textoDoCarrinhoQueFicou(comanda, aberta?.quem), "err", { fixo: true, chave: AVISO_DA_FECHADA });
   };
 
   const handleBack = () => {
@@ -571,7 +575,8 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
       // pedido JÁ está gravado, então impressora fora do ar não pode
       // travar a tela nem sugerir que o lançamento falhou — só avisa.
       imprimirLancamento({ ...ordem, items: novos })
-        .then(({ error: erroImpressao }) => {
+        .then(({ error: erroImpressao, impresso }) => {
+          if (naFila && impresso === false) oPapelNaoSaiu(ordem.id, agora);
           if (erroImpressao) notify?.(`Pedido lançado, mas não saiu na produção: ${erroImpressao.message}`, "err");
         })
         .catch(() => {});
@@ -579,7 +584,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
       handleBack();
       return { lancou: true, naFila };
     } catch (err) {
-      if (err?.code === COMANDA_FECHADA) { seguirSemAComanda(selected); return NAO_LANCOU; }
+      if (err?.code === COMANDA_FECHADA) { seguirSemAComanda(selected, err); return NAO_LANCOU; }
       console.error("Erro ao lançar pedido:", resumoErro(err));
       notify?.("Erro ao lançar o pedido, nada foi salvo. Tente novamente.", "err");
       return NAO_LANCOU;
@@ -644,7 +649,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
       }
       setMode("checkout");
     } catch (err) {
-      if (err?.code === COMANDA_FECHADA) { seguirSemAComanda(selected); return; }
+      if (err?.code === COMANDA_FECHADA) { seguirSemAComanda(selected, err); return; }
       // Mantém o carrinho e NÃO entra no checkout: cobrar itens que não
       // foram gravados geraria divergência entre a conta e a comanda.
       console.error("handleFinalizar error:", resumoErro(err));
@@ -773,19 +778,30 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
   // ── Persiste comanda virtual no banco ─────────────────────────
   // Devolve a comanda e se ela foi para a fila deste aparelho (sem internet).
   const gravarComandaVirtual = async (order) => {
-    const { _virtual, ...payload } = order;
+    const { _virtual, _avisada, ...payload } = order;
     // Rodada 1.3 da revisão (D-09): outro aparelho pode ter aberto o mesmo
     // número enquanto esta comanda era só da tela. Aí os itens vão para a que
     // já existe, em vez de nascer uma segunda com o mesmo número. Sem resposta
     // do banco (sem internet), segue como antes. Rodada 235: se quem pediu já
     // saiu, a busca acharia a comanda de mesmo número de quem entrou.
+    let existente = null;
+    let respondeu = false;
     try {
-      const { data: existente } = aindaComQuemPediu() ? await buscarComandaAbertaPorNumero(order.comanda) : { data: null };
-      if (existente?.id && existente.id !== order.id) {
-        notify?.(`${fmtComanda(order.comanda)} já tinha sido aberta em outro aparelho. Os itens vão para ela.`, "ok");
-        return { ordem: existente, naFila: false };
+      if (aindaComQuemPediu()) {
+        const { data, error } = await buscarComandaAbertaPorNumero(order.comanda);
+        existente = data?.id && data.id !== order.id ? data : null;
+        respondeu = !error;
       }
     } catch { /* sem resposta: segue e grava a nova */ }
+    // Depois do aviso da comanda que fechou, só vale o que ele disse. Se o número mudou de mão enquanto a pessoa lia,
+    // o pedido não vai para a conta de ninguém: o aviso diz como está agora, e espera outro toque (rodada 348).
+    if (_avisada && respondeu && _avisada.id !== (existente?.id ?? null)) {
+      throw { code: COMANDA_FECHADA, aberta: existente && { id: existente.id, quem: deQuemE(existente) } };
+    }
+    if (existente) {
+      notify?.(`${fmtComanda(order.comanda)} já tinha sido aberta em outro aparelho. Os itens vão para ela.`, "ok");
+      return { ordem: existente, naFila: false };
+    }
     const { error, offline } = await addPending(payload);
     if (error) throw error;
     logAction(currentUser?.username, "comanda:abrir", { msg: `Comanda aberta: ${order.comanda}`, name: currentUser?.name, role: currentUser?.role, comanda: order.comanda });
@@ -795,7 +811,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
 
   // ── Transferir itens entre comandas ──────────────────────────
   const { abrirTransferir, handleTransferir } = acoesTransferencia({
-    abertas, addPending, bloqueio, currentUser, notify, removePending, selected, setMode,
+    abertas, addPending, bloqueio, currentUser, enviarPedidosDaComanda, notify, removePending, selected, setMode,
     setSelected, setShowTransferir, updatePending, transQtds, setTransQtds, transDestino,
     setTransDestino, transMode, setTransMode, transNumero, setTransNumero, transNomeNova,
     setTransNomeNova, setTransNumeroErro, transferindo, setTransferindo,

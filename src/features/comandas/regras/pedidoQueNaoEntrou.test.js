@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  COMANDA_FECHADA, ehDoDelivery, naoEntrou, oQueAOperacaoPunha, oQueFaltou, semOQueFoiParaOutra, textoDaComandaFechada,
+  COMANDA_FECHADA, ehDoDelivery, naoEntrou, oQueAOperacaoPunha, oQueFaltou, textoDaComandaFechada, textoDoCarrinhoQueFicou,
 } from "./pedidoQueNaoEntrou";
 import { linhasConhecidas } from "./comandaItens";
 
@@ -9,10 +9,10 @@ const CERVEJA = { uid: "u1", id: 1, name: "Cerveja", price: 16, qty: 3 };
 const PICANHA = { uid: "p1", id: 8, name: "Picanha", price: 120, qty: 1, launched_at: "t1" };
 let n = 0;
 const op = (antes, depois, mais = {}) => ({
-  uid: `op${++n}`, tipo: "update_itens", id: "c5", __tenant: T, items: depois, baseUids: antes.map((i) => i.uid), base: linhasConhecidas(antes), ...mais,
+  uid: `op${++n}`, tipo: "update_itens", id: "c5", __tenant: T, items: depois, baseUids: antes.map((i) => i.uid), base: linhasConhecidas(antes), transferencia: false, ...mais,
 });
 const nomes = ({ faltam }) => faltam.map((l) => `${l.name}×${l.qty}`);
-const faltou = (operacao, { ops = [operacao], copias = [] } = {}) => oQueFaltou(operacao, ops, copias);
+const faltou = (operacao, { ops = [operacao], copias = [], outras = [] } = {}) => oQueFaltou(operacao, ops, copias, outras);
 
 describe("o que a operação punha na comanda", () => {
   const posto = (o) => { const { sabe, postas } = oQueAOperacaoPunha(o); return [sabe, postas.map((p) => `${p.linha.name}+${p.qtd}`)]; };
@@ -109,25 +109,86 @@ describe("o que faltou", () => {
 describe("o que a Frente de Caixa levou para outra comanda, com uid novo e sem marca", () => {
   const o = op([CERVEJA], [CERVEJA, PICANHA]);
   const la = { id: "c6", items: [{ ...PICANHA, uid: "outro" }] };
-  const sobrou = (linhas, outras, ops = [o]) => semOQueFoiParaOutra(linhas, outras, o, ops).length;
+  const com = (mudanca) => [{ ...la, items: [{ ...la.items[0], ...mudanca }] }];
 
-  it("é reconhecido pelo instante do lançamento e pelo produto", () => {
-    expect(sobrou([PICANHA], [la])).toBe(0);
-    expect(sobrou([PICANHA], [{ ...la, items: [{ ...la.items[0], launched_at: "t2" }] }])).toBe(1);
-    expect(sobrou([PICANHA], [{ ...la, items: [{ ...la.items[0], id: 9, name: "Costela" }] }])).toBe(1);
-    expect(sobrou([{ ...PICANHA, launched_at: undefined }], [{ ...la, items: [{ ...la.items[0], launched_at: undefined }] }])).toBe(1);
+  it("é reconhecido pelo instante do lançamento e pelo item", () => {
+    expect(faltou(o, { outras: [la] })).toEqual({ faltam: [], naoSabe: false });
+    for (const outra of [{ launched_at: "t2" }, { id: 9, name: "Costela" }, { obs: ["mal passada"] }, { price: 99 }]) {
+      expect(nomes(faltou(o, { outras: com(outra) })), JSON.stringify(outra)).toEqual(["Picanha×1"]);
+    }
+    const { launched_at: _sem, ...semHora } = PICANHA;
+    expect(nomes(faltou(op([CERVEJA], [CERVEJA, semHora]), { outras: com({ launched_at: undefined }) }))).toEqual(["Picanha×1"]);
+    // O pedaço cancelado lá também tinha entrado.
+    expect(faltou(o, { outras: com({ cancelado: true, canceladoDe: "x" }) }).faltam).toEqual([]);
   });
 
-  it("a comanda de onde o item ainda vai sair não prova nada: tomá-lo por entregue o perderia", () => {
-    const tiraDaOrigem = op([PICANHA], [], { id: "c6" });
-    expect(sobrou([PICANHA], [la], [o, tiraDaOrigem])).toBe(1);
-    expect(sobrou([PICANHA], [{ ...la, id: "c5" }])).toBe(1);
+  // Ajuste 1 da revisão: uma que chegou não prova que a outra chegou.
+  it("conta as unidades: só sai do aviso o que está lá, somando as comandas, e cada unidade uma vez", () => {
+    const tres = { ...PICANHA, qty: 3 };
+    const lancou = op([CERVEJA], [CERVEJA, tres]);
+    expect(nomes(faltou(lancou, { outras: [la] }))).toEqual(["Picanha×2"]);
+    expect(nomes(faltou(lancou, { outras: [la, { ...la, id: "c7" }] }))).toEqual(["Picanha×1"]);
+    expect(nomes(faltou(lancou, { outras: [la, { id: "c7", items: [{ ...PICANHA, uid: "b", qty: 2 }] }] }))).toEqual([]);
+    // A mesma comanda lida duas vezes é uma só, e a própria não conta.
+    expect(nomes(faltou(lancou, { outras: [la, la, { ...la, id: "c5" }] }))).toEqual(["Picanha×2"]);
+    // Duas linhas iguais no mesmo pedido, a da pessoa e a do cliente, não se provam uma pela outra.
+    const daMesa = { ...PICANHA, uid: "p2", pedidoDaMesa: "ped1" };
+    expect(faltou(op([], [PICANHA, daMesa]), { outras: [la] }).faltam).toEqual([daMesa]);
+    const irma = { ...PICANHA, uid: "p3" };
+    expect(faltou(op([], [PICANHA, irma]), { outras: [la] }).faltam).toEqual([irma]);
+  });
+
+  it("a que este aparelho levou e já subiu não conta como a que ficou", () => {
+    const duas = { ...PICANHA, qty: 2 };
+    const lancou = op([CERVEJA], [CERVEJA, duas]);
+    const levouUma = op([CERVEJA, duas], [CERVEJA, PICANHA]);
+    expect(faltou(lancou, { ops: [lancou, levouUma], outras: [la] })).toEqual({ faltam: [PICANHA], naoSabe: false });
+    // Outro aparelho levou uma das duas: então elas tinham entrado, e só não se sabe onde a outra está.
+    expect(faltou(lancou, { outras: [la] })).toEqual({ faltam: [PICANHA], naoSabe: true });
+  });
+
+  it("a linha que ainda vai sair daquela comanda, ou baixar, não prova nada: tomá-la por entregue a perderia", () => {
+    const naOutra = la.items[0];
+    for (const mudanca of [op([naOutra], [], { id: "c6" }), { ...op([], [], { id: "c6" }), baseUids: undefined, base: undefined }]) {
+      expect(nomes(faltou(o, { ops: [o, mudanca], outras: [la] }))).toEqual(["Picanha×1"]);
+    }
+    const tres = { ...naOutra, qty: 3 };
+    expect(nomes(faltou(o, { ops: [o, op([tres], [{ ...tres, qty: 2 }], { id: "c6" })], outras: [{ id: "c6", items: [tres] }] }))).toEqual(["Picanha×1"]);
+  });
+
+  it("mas o que este aparelho lança nela sem conhecer a linha, ou a mesa que muda, não a desfaz", () => {
+    const SUCO = { uid: "s1", name: "Suco", price: 9, qty: 1 };
+    for (const depois of [op([], [SUCO], { id: "c6" }), { uid: "m", tipo: "update", id: "c6", __tenant: T, changes: { mesa: "9" } }, { ...op([la.items[0]], [], { id: "c6" }), __tenant: "loja-b" }]) {
+      expect(faltou(o, { ops: [o, depois], outras: [la] })).toEqual({ faltam: [], naoSabe: false });
+    }
+  });
+
+  it("a linha que uma transferência trouxe tem irmãs na origem: achá-las não prova, e o aviso diz que não sabe", () => {
+    const sobrouLa = { id: "c6", items: [{ ...PICANHA, uid: "outro", qty: 2 }] };
+    // A operação das versões antigas não diz se era transferência.
+    for (const transferencia of [true, undefined]) {
+      const trouxe = op([CERVEJA], [CERVEJA, PICANHA], { transferencia });
+      expect(faltou(trouxe, { outras: [sobrouLa] })).toEqual({ faltam: [PICANHA], naoSabe: true });
+      expect(faltou(trouxe)).toEqual({ faltam: [PICANHA], naoSabe: false });
+    }
+    // As unidades somadas numa linha que já estava lá: só se estão as antigas e as novas.
+    const somou = op([CERVEJA], [{ ...CERVEJA, qty: 5 }], { transferencia: true });
+    const naOutra = (qty) => ({ id: "c6", items: [{ ...CERVEJA, uid: "outro", qty }] });
+    const comHora = (operacao) => ({ ...operacao, items: operacao.items.map((i) => ({ ...i, launched_at: "t0" })) });
+    expect([3, 5].map((qty) => faltou(comHora(somou), { outras: [{ ...naOutra(qty), items: [{ ...naOutra(qty).items[0], launched_at: "t0" }] }] }).naoSabe)).toEqual([false, true]);
   });
 });
 
 it("a frase: o número quando se sabe, o nome livre, e o que a pessoa estava fazendo", () => {
   expect(textoDaComandaFechada("Balcão")).toBe("A comanda Balcão foi fechada em outro aparelho, e este pedido não foi lançado. Abra a comanda de novo ou escolha outra.");
   expect(textoDaComandaFechada(null, { deItens: false })).toBe("A comanda foi fechada em outro aparelho, e nada foi gravado nela. Abra a comanda de novo ou escolha outra.");
+});
+
+it("e com o número já em outra comanda, de quem ela é", () => {
+  expect(textoDaComandaFechada("5", { quem: "mesa 8, Ana" })).toBe("A Comanda 5 foi fechada em outro aparelho e já está aberta de novo: mesa 8, Ana. Este pedido não foi lançado. Se é dela, lance de novo. Se não, escolha outra comanda.");
+  expect(textoDaComandaFechada("5", { quem: "mesa 8", deItens: false })).toBe("A Comanda 5 foi fechada em outro aparelho e já está aberta de novo: mesa 8. Nada foi gravado. Se é ela que você quer mudar, abra e mude de novo.");
+  expect(textoDoCarrinhoQueFicou("5", "mesa 8")).toContain("Se é dela, toque em “Lançar pedido” para pôr nela. Se não, toque em “Voltar” e lance em outra comanda.");
+  expect(textoDoCarrinhoQueFicou("5")).toContain("para abrir a comanda de novo com ele");
 });
 
 it("o espelho do delivery, e a operação que não está guardada por isto, ficam de fora", () => {

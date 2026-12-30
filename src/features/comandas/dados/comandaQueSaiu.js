@@ -6,8 +6,10 @@ import { supabase } from "@/lib/supabase";
 import { assinaturaAtivaNoBanco } from "@/features/assinatura/dados/assinatura";
 import {
   COMANDA_FECHADA, MENSALIDADE_ATRASADA, MENSALIDADE_AO_LANCAR, MENSALIDADE_AO_MUDAR_A_COMANDA, NAO_GRAVOU_AGORA,
-  ehDoDelivery, oQueFaltou, semOQueFoiParaOutra, textoDaComandaFechada,
+  ehDoDelivery, oQueFaltou, textoDaComandaFechada,
 } from "@/features/comandas/regras/pedidoQueNaoEntrou";
+import { deQuemE } from "@/features/comandas/regras/deQuemEAComanda";
+import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandaPorNumero";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { isErroDeRede } from "@/lib/offline/rede";
 import { tokenLocalDoEstabelecimento } from "@/utils/session";
@@ -18,20 +20,28 @@ const UM_DIA_MS = 24 * 60 * 60 * 1000;
  * Por que a gravação de agora não achou a comanda. O nulo do banco também vem com a mensalidade em atraso, que esconde a
  * comanda aberta: a tela não pode dizer que ela fechou.
  *
+ * O número pode já ser de outra comanda, talvez de outro cliente, e esta tela ainda não saber. Mandar "abrir de novo"
+ * levaria o pedido para a conta dele: a frase diz de quem ela é, e a comanda vai em `aberta` (ajuste 1 da revisão).
+ *
  * @param {string} id
- * @param {{ comanda?: string|null, deItens?: boolean }} o que estava sendo gravado
- * @returns {Promise<{ code?: string, message: string }>} o erro, com a frase da tela; ou a falha de rede, como veio
+ * @param {{ comanda?: string|null, deItens?: boolean, continuar?: () => boolean }} o que estava sendo gravado.
+ *   `continuar`: quem pediu ainda está aqui, com o login dele. O de outro estabelecimento leria a comanda dele
+ * @returns {Promise<{ code?: string, message: string, aberta?: object }>} o erro, com a frase da tela; ou a falha de
+ *   rede, como veio
  */
-export async function porQueNaoGravou(id, { comanda = null, deItens = true } = {}) {
-  const [{ data: emDia, error: semResposta }, { data: abertas, error }] = await Promise.all([
+export async function porQueNaoGravou(id, { comanda = null, deItens = true, continuar = () => true } = {}) {
+  const [{ data: emDia, error: semResposta }, { data: abertas, error }, outra] = await Promise.all([
     assinaturaAtivaNoBanco(),
     supabase.from("pending").select("id").eq("id", id),
+    comanda ? buscarComandaAbertaPorNumero(comanda) : { data: null, error: null },
   ]);
   if (isErroDeRede(semResposta)) return semResposta;
   if (error) return error;
+  if (isErroDeRede(outra.error)) return outra.error;
   if (emDia === false) return { code: MENSALIDADE_ATRASADA, message: deItens ? MENSALIDADE_AO_LANCAR : MENSALIDADE_AO_MUDAR_A_COMANDA };
   if (abertas?.length > 0) return { code: "nao_gravou", message: NAO_GRAVOU_AGORA };
-  return { code: COMANDA_FECHADA, message: textoDaComandaFechada(comanda, { deItens }) };
+  const aberta = continuar() ? outra.data : null;
+  return { code: COMANDA_FECHADA, message: textoDaComandaFechada(comanda, { deItens, quem: aberta && deQuemE(aberta) }), ...(aberta ? { aberta } : {}) };
 }
 
 /**
@@ -97,15 +107,15 @@ export async function semAComanda(op) {
   if (rastro.aberta) return esperar("a comanda está aberta");
 
   const ops = filaOffline.listar();
-  const { faltam, naoSabe } = oQueFaltou(op, ops, rastro.copias);
-  let linhas = faltam;
-  const instantes = [...new Set(faltam.map((l) => l.launched_at).filter(Boolean))];
+  let faltou = oQueFaltou(op, ops, rastro.copias);
+  const instantes = [...new Set(faltou.faltam.map((l) => l.launched_at).filter(Boolean))];
   if (instantes.length > 0) {
     const quando = Date.parse(op.enfileiradaEm);
     const outras = await comandasDosInstantes(instantes, new Date((Number.isFinite(quando) ? quando : Date.now()) - UM_DIA_MS).toISOString());
     if (outras.error) return isErroDeRede(outras.error) ? { error: outras.error } : esperar("não deu para conferir as outras comandas");
-    linhas = semOQueFoiParaOutra(faltam, outras.data, op, ops);
+    faltou = oQueFaltou(op, ops, rastro.copias, outras.data);
   }
+  const { faltam: linhas, naoSabe } = faltou;
 
   for (const fn of querSaberDaSaida) fn({ id: op.id, tenant: op.__tenant });
   if (linhas.length === 0) return { error: null };
@@ -118,4 +128,20 @@ export async function semAComanda(op) {
     },
   });
   return { error: { code: null, message: "a comanda já não estava aberta", guardarNaFila: true, motivoGuardada: COMANDA_FECHADA } };
+}
+
+/**
+ * O papel do pedido que foi para a fila não saiu, porque o estabelecimento não imprime ao lançar ou o item não vai para a
+ * cozinha. Quem o marcou como mandado foi o lançamento, antes de tentar: se a comanda já tiver fechado, o aviso diria
+ * que a cozinha recebeu um pedido que ela nunca viu (ajuste 1 da revisão).
+ *
+ * @param {string} id a comanda
+ * @param {string} launchedAt o instante do lançamento
+ */
+export function oPapelNaoSaiu(id, launchedAt) {
+  for (const op of filaOffline.listar()) {
+    if (op.tipo === "update_itens" && op.id === id && op.noPapel && op.items?.some((i) => i?.launched_at === launchedAt)) {
+      filaOffline.atualizarPorUid(op.uid, { noPapel: false });
+    }
+  }
 }

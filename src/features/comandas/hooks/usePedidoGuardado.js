@@ -51,15 +51,27 @@ export function usePedidoGuardado(cartao, { aoMudar, aoLancar }) {
 
   const daFila = () => pedidosGuardados(filaOffline.listar(), estabelecimentoDaqui?.()).find(({ chave }) => chave === cartao.chave);
 
-  /** @returns {Promise<{ aberta: object|null }|{ erro: string }>} a comanda aberta com este número, agora */
-  const lerAberta = async () => {
+  /**
+   * Uma leitura do banco para este cartão. O login é conferido antes e depois: o de outro estabelecimento pode entrar
+   * por outra aba com a leitura no caminho, e ela traria a comanda dele (ajuste 1 da revisão).
+   *
+   * @returns {Promise<{ lido: any }|{ erro: string }>}
+   */
+  const ler = async (leitura) => {
     if (!loginEhODaTela()) return { erro: ENTRAR_DE_NOVO_NESTE_APARELHO };
+    let lido;
     try {
-      const { data, error } = await buscarComandaAbertaPorNumero(cartao.comanda);
-      return error ? naoDeu(error) : { aberta: data ?? null };
+      lido = await leitura();
     } catch (error) {
       return naoDeu(error);
     }
+    return loginEhODaTela() ? { lido } : { erro: ENTRAR_DE_NOVO_NESTE_APARELHO };
+  };
+  /** @returns {Promise<{ aberta: object|null }|{ erro: string }>} a comanda aberta com este número, agora */
+  const lerAberta = async () => {
+    const { lido, erro: naoLeu } = await ler(() => buscarComandaAbertaPorNumero(cartao.comanda));
+    if (naoLeu) return { erro: naoLeu };
+    return lido.error ? naoDeu(lido.error) : { aberta: lido.data ?? null };
   };
 
   /** Uma ação por vez neste cartão. */
@@ -103,14 +115,15 @@ export function usePedidoGuardado(cartao, { aoMudar, aoLancar }) {
     const agora = await lerAberta();
     if (agora.erro) return agora;
 
-    // Uma tentativa anterior pode ter lançado e a página ter fechado antes de tirá-lo da fila: a comanda pode estar
-    // aberta, ou já ter sido paga.
+    // Uma tentativa anterior pode ter lançado e a página ter fechado antes de tirá-lo da fila: a comanda em que ele
+    // entrou pode estar aberta, já ter sido paga, ou ter passado os itens para outra.
     const naComanda = Array.isArray(agora.aberta?.items) ? agora.aberta.items : [];
     const jaLancados = [...naComanda];
-    if (guardado.abriu && guardado.abriu !== agora.aberta?.id) {
-      const rastro = await lerRastroDaComanda(guardado.abriu);
+    for (const tentada of guardado.tentadas.filter((id) => id !== agora.aberta?.id)) {
+      const { lido: rastro, erro: naoLeu } = await ler(() => lerRastroDaComanda(tentada));
+      if (naoLeu) return { erro: naoLeu };
       if (rastro.error) return naoDeu(rastro.error);
-      jaLancados.push(...[rastro.aberta, ...rastro.copias].flatMap((c) => c?.items ?? []));
+      jaLancados.push(...[rastro.aberta, ...rastro.copias].flatMap((c) => [...(c?.items ?? []), ...(c?.itens_transferidos ?? [])]));
     }
     const linhas = linhasPorLancar(guardado, jaLancados);
     const lancado = { texto: textoDoLancado(guardado.comanda) };
@@ -131,6 +144,7 @@ export function usePedidoGuardado(cartao, { aoMudar, aoLancar }) {
     }
 
     const id = agora.aberta?.id ?? guardado.abriu ?? novoUuid();
+    anotarATentativa(guardado, id, { nova: !agora.aberta });
     // O papel que este computador já mandou para a cozinha, quando o pedido foi feito, não sai de novo.
     for (const { noPapel, linhas: dele } of guardado.pedidos) {
       if (noPapel) for (const { launched_at } of dele) registroLancamentos.marcar(chaveLancamento(id, launched_at));
@@ -145,10 +159,19 @@ export function usePedidoGuardado(cartao, { aoMudar, aoLancar }) {
     return { texto: textoDoLancado(guardado.comanda, { naFila: Boolean(offline) }) };
   };
 
-  /** Abre a comanda de novo, já com o pedido. O id dela fica guardado antes, para a tentativa seguinte a reconhecer. */
-  const abrirComEle = ({ comanda, mesa, apelido, pedidos }, id, linhas) => {
+  /**
+   * Escreve na fila, antes de ir ao banco, em qual comanda o pedido vai entrar, a nova ou a que já está aberta: se a
+   * página fechar depois de gravar, a tentativa seguinte a confere.
+   */
+  const anotarATentativa = ({ pedidos, tentadas }, id, { nova }) => {
     const ops = filaOffline.listar();
-    for (const { uid } of pedidos) filaOffline.atualizarPorUid(uid, { naoEntrou: { ...ops.find((op) => op.uid === uid)?.naoEntrou, abriu: id } });
+    filaOffline.atualizarVarios(new Map(pedidos.map(({ uid }) => [uid, {
+      naoEntrou: { ...ops.find((op) => op.uid === uid)?.naoEntrou, tentadas: [...new Set([...tentadas, id])], ...(nova ? { abriu: id } : {}) },
+    }])));
+  };
+
+  /** Abre a comanda de novo, já com o pedido. */
+  const abrirComEle = ({ comanda, mesa, apelido }, id, linhas) => {
     const agora = new Date().toISOString();
     return addPending({
       id, comanda, mesa: mesa ?? "", apelido, items: linhas, status: "open", total: totalItensAtivos(linhas),
