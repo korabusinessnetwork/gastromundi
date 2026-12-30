@@ -106,6 +106,17 @@ describe("montarComprovantePagamento (itens, totais, troco, identidade)", () => 
     expect(comprovante.total).toBe(61);
   });
 
+  it("a venda com 100% de desconto tem o total zero, e só a venda sem total fica com a soma dos itens", () => {
+    const itens = [{ name: "Suco", price: 13, qty: 1 }];
+    const total = (venda) => montarComprovantePagamento({ venda: { items: itens, ...venda } }).total;
+
+    expect(total({ valorAjuste: -13, total: 0 })).toBe(0);
+    expect(total({ valorAjuste: -13, total: "0.00" })).toBe(0);
+    expect(total({})).toBe(13);
+    expect(total({ total: null })).toBe(13);
+    expect(total({ total: "ilegível" })).toBe(13);
+  });
+
   it("soma o troco de todos os pagamentos (trocoTotal)", () => {
     const comprovante = montarComprovantePagamento({ venda: vendaBase });
 

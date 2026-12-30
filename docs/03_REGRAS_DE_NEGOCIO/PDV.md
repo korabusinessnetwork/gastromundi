@@ -338,7 +338,8 @@ a comanda: alguém da equipe confere e lança**, sempre, sem opção de ir diret
 - **Na tela de finalizar, só são uma linha os itens iguais em tudo**: produto, preço, escolha, observação e dono (o pedido da mesa
   ou a equipe). O Refri de Coca e o de Fanta são duas. Na conta impressa e no comprovante também são duas, cada uma com a
   sua quantidade, a sua escolha e o seu valor: ali só são uma linha os itens de mesmo nome, preço e escolha, que o papel
-  escreveria iguais (decisão do dono de 2026-12-30, rodada 344).
+  escreveria iguais (decisão do dono de 2026-12-30, rodada 344). O comprovante reimpresso em Relatórios usa a mesma regra
+  (rodada 345). A venda com 100% de desconto sai com o total R$ 0,00.
 - **Só lança o que a pessoa mandou lançar.** Se ela sai e abre outra comanda enquanto o sistema confere, ou volta e pega o mesmo
   pedido outra vez, a resposta atrasada não lança nada sozinha.
 - **A comanda escolhida pelo número que ainda não tem mesa** abre a janela da mesa com a do pedido já escrita. No celular do

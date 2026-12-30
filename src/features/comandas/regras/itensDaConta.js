@@ -45,7 +45,11 @@ function juntar(items, mesmo) {
 
 export const itensDoResumo = (items) => juntar(items, mesmoNoResumo);
 
-// A quantidade como o papel a escreve, um quando não é número (rodada 345): a reimpressão de Relatórios passa por
-// aqui com venda antiga, e somar um texto ("NaN", que o banco já aceitou) emendaria os dois em vez de contar.
-const comoContada = (item) => ({ ...item, qty: Number(item.qty) || 1 });
+// Um no lugar da quantidade que não é número, como `quantidadeGravada` faz na venda (rodada 345): a reimpressão de
+// Relatórios passa por aqui com venda antiga, e somar um texto ("NaN", que o banco já aceitou) emendaria os dois em
+// vez de contar.
+const comoContada = (item) => {
+  const qty = Number(item.qty ?? 1);
+  return { ...item, qty: Number.isFinite(qty) ? qty : 1 };
+};
 export const itensDoPapel = (items) => juntar(itensNaoCancelados(items).map(comoContada), mesmoNoPapel);

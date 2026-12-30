@@ -186,7 +186,7 @@ describe("itensDoPapel, cada sabor na sua linha", () => {
   it.each([
     ["que não é número", ["NaN", 2, 1]],
     ["em texto", ["2", 1, "3"]],
-    ["zerada, nula ou ausente", [0, null, 2, undefined]],
+    ["nula ou ausente", [null, 2, undefined]],
   ])("a quantidade %s soma o que o papel escreveria linha por linha", (_caso, quantidades) => {
     const itens = quantidades.map((qty) => linha("b", { name: "Bala", price: 0.07, qty }));
     const noPapel = (items) => montarComprovantePagamento({ venda: { items } });
@@ -194,5 +194,12 @@ describe("itensDoPapel, cada sabor na sua linha", () => {
     expect(juntos.itens).toHaveLength(1);
     expect(juntos.itens[0].qty).toBe(noPapel(itens).itens.reduce((s, i) => s + i.qty, 0));
     expect(juntos.subtotal).toBeCloseTo(noPapel(itens).subtotal, 10);
+  });
+
+  // Nenhuma tela grava zero, só quem escreve o item direto pela API. O que não foi cobrado não entra na soma.
+  it("a quantidade zero não soma um no papel", () => {
+    const itens = [0, 2].map((qty) => linha("chope", { name: "Chope", price: 10, qty }));
+    const [chope] = montarComprovantePagamento({ venda: { items: itensDoPapel(itens) } }).itens;
+    expect(chope.qty).toBe(2);
   });
 });

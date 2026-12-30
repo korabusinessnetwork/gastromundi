@@ -132,6 +132,9 @@ describe("o comprovante reimpresso em Relatórios é o da hora", () => {
       ajuste: { tipo: "acrescimo", mode: "percentual", valor: "10" },
       pagamentos: (total) => [{ metodo: "dinheiro", valor: total, recebido: 0 }],
     }, ["Subtotal R$ 217,80", "Acréscimo +R$ 21,78", "TOTAL R$ 239,58", "Pagamento: Dinheiro"]],
+    ["100% de desconto", {
+      ajuste: { tipo: "desconto", mode: "percentual", valor: "100", autorizadoPor: "Gil Gerente" }, pagamentos: pix,
+    }, ["Subtotal R$ 217,80", "Desconto -R$ 217,80", "TOTAL R$ 0,00", "Pagamento: Pix"]],
     ["só os itens", { pagamentos: pix }, ["TOTAL R$ 217,80", "Pagamento: Pix"]],
   ])("%s: a venda relida do banco dá o mesmo papel, inteiro", async (_caso, como, totais) => {
     const { venda, papel } = await fechar(ITENS, como);

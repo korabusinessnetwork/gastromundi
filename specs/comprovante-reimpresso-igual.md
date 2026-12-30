@@ -38,10 +38,11 @@ O botão "Reimprimir comprovante" (`BotaoReimprimirComprovante.jsx`) mandava a v
   X-Burguer de R$ 30,00, um com borda e outro sem, chegam iguais ao Relatório, e o papel não tem como dizer qual é qual. Juntos, virariam "2 X-Burguer", e quem confere com o pedido, que tem duas linhas, leria outra coisa. O delivery também não tem
   comprovante de pagamento da hora para igualar: o papel dele é a via do pedido, linha por linha. A data e o nome do desconto valem para todas as origens.
 - **3. A data é a da venda.** O comprovante da hora leva o relógio do momento em que é impresso, que é o da venda; reimpresso dias depois, dizia uma data em que a venda não aconteceu. `resolverBlocosComanda` já aceitava a data de fora (`agora`), e o
-  botão passou a mandá-la. Venda sem data que se leia continua com a de agora. O banco não grava venda sem data.
+  botão passou a mandá-la. Venda sem data que se leia continua com a de agora. O banco não grava venda sem data. A hora é a do fechamento da venda, e pode diferir em segundos ou
+  minutos da que saiu no papel da hora, que é a de quem tocou em imprimir.
 - **4. O desconto é reconhecido pelo sinal.** O banco guarda o valor do ajuste, e não o tipo. Negativo é desconto, sempre: é assim que o checkout grava, e o banco exige a autorização pelo mesmo sinal (20270213).
 - **5. `itensDoPapel` passou a contar a quantidade como o papel a escreve.** É a única mudança fora do botão. O banco aceitava a quantidade "NaN" até a 20270411, e essa venda volta com o texto "NaN". Somado a outra linha, ele virava "NaN2", e o papel
-  escrevia 1 no lugar de 3. Agora vale um, como o papel já fazia sem juntar. Com quantidade de verdade, que é a única que as telas gravam, nada muda na conta nem no comprovante da hora. `itensDoResumo` e `mesmoNoResumo` não mudaram.
+  escrevia 1 no lugar de 3. Agora vale um, como `quantidadeGravada` já faz na venda; a quantidade zero, que nenhuma tela grava, não soma nada. Com quantidade de verdade, que é a única que as telas gravam, nada muda na conta nem no comprovante da hora. `itensDoResumo` e `mesmoNoResumo` não mudaram.
 - **6. O manual não mudou.** "O comprovante de pagamento sai de novo na impressora." continua certo. Dizer "igual ao da hora" prometeria a observação e o troco, que ainda não voltam ao papel (seção 8), e a soma dos itens, que não vale no delivery.
 
 ## 4. Arquivos
@@ -86,7 +87,7 @@ Só o site: sem migration e sem versão nova do Kora Printer. Pode ir para a `ma
 antes, com o total certo.
 
 ## 8. Resíduos
-Os três primeiros são a diferença que sobra para o papel da hora.
+Os três primeiros são a diferença que sobra para o papel da hora, além dos segundos da decisão 3.
 
 - **A observação do item e o troco não voltam ao papel.** O comprovante da hora escreve "Obs.: sem gelo" e "Troco R$ 26,00". O banco não guarda nenhum dos dois: `venda_itens` não tem a observação, e `venda_pagamentos` só tem a forma e o valor. É
   anterior à rodada. Recomendação: uma rodada com migration que guarde a observação do item, o recebido de cada pagamento e a posição da linha (próximo resíduo), na mesma gravação. Vale só para venda nova; a antiga não tem de onde tirar. É decisão do dono.
@@ -94,8 +95,8 @@ Os três primeiros são a diferença que sobra para o papel da hora.
   anterior.
 - **Pelo Kora Printer, a data continua sendo a da reimpressão.** Ele recebe a data da venda, que chega como texto, e `resolverBlocosComanda` só aceita `Date`. É uma linha em `layoutComanda.js`, que esta rodada só podia ler, e só vale com uma versão nova
   do programa. O site já manda a data. Recomendação: entrar na próxima versão do Kora Printer.
-- **Venda com 100% de desconto sai com o TOTAL errado, nos dois papéis.** Uma conta de R$ 13,00 com R$ 13,00 de desconto imprime "TOTAL R$ 13,00": `montarComprovantePagamento` usa o subtotal quando o total é zero. É anterior à rodada, está certo no
-  sistema e errado só no papel. Fica em `src/features/impressao/dados/impressao.js`, fora do território. Recomendação: corrigir logo, numa rodada pequena do dono daquele arquivo.
+- **[fechado na integração, 2026-12-30]** A venda com 100% de desconto saía com o TOTAL errado nos dois papéis: uma conta de R$ 13,00 com R$ 13,00 de desconto imprimia "TOTAL R$ 13,00", porque `montarComprovantePagamento` usava o subtotal quando o
+  total era zero. Zero passou a ser um total de verdade, e a soma dos itens só vale quando não há total. Prova: "a venda com 100% de desconto tem o total zero..." (`impressao.test.js`) e o caso "100% de desconto" (igual), vistos falhando antes.
 
 ## 9. Por que é intuitivo
 Quem reimprime entrega ao cliente um papel que bate com o que ele já tem: os mesmos itens somados, o desconto pelo nome e o dia em que comprou. O botão, o lugar e o toque são os de antes, então não há nada a aprender.
@@ -109,7 +110,7 @@ Em `docs/03_REGRAS_DE_NEGOCIO/RELATORIOS.md`, em "Regras Gerais", um item novo:
 
 Em `docs/03_REGRAS_DE_NEGOCIO/PDV.md`, no item "Na tela de finalizar, só são uma linha os itens iguais em tudo", acrescentar no fim: "O comprovante reimpresso em Relatórios usa a mesma regra (rodada 345)."
 
-Também: as notas de atualização, e no backlog os resíduos da seção 8, com o do desconto de 100% à parte, porque o cliente lê um total que não pagou.
+Também: as notas de atualização, e no backlog os resíduos da seção 8 (TD119 e TD120).
 
 ## 11. Resultado da verificação (2026-12-30)
 10 de 10 critérios em sim, com os resíduos da seção 8 escritos.
@@ -120,3 +121,4 @@ Também: as notas de atualização, e no backlog os resíduos da seção 8, com 
   venda da tela mudada no lugar. As 10 foram pegas.
 - **Segurança**, conferida no código: nenhuma leitura, gravação ou chamada de rede nova, então não há como entrar no papel algo de outro estabelecimento. O documento ganhou só a data da venda e o tipo do desconto. Nenhum `console` e nenhuma mensagem nova.
 - `npm run lint` sem erro e sem aviso; `npm test` com 896 arquivos e 15257 testes, verde; `npm run build` limpo. Sem migration, sem banco e sem cenário.
+- **Na integração:** os dois menores da revisão (a quantidade zero e a hora do papel) e o total da venda com 100% de desconto.
