@@ -305,7 +305,7 @@ export const MANUAIS = [
       {
         titulo: "Sem internet",
         passos: [
-          "Com a internet fora, aparece no alto da tela o botão “Sem internet, lançar pelo Wi-Fi do caixa”.",
+          "Com a internet fora, aparece no alto da tela o botão “Sem internet, lançar pelo Wi-Fi do caixa”. Se houver ali um aviso com “Entendi”, leia e toque nele: o botão aparece em seguida.",
           "Com o celular no Wi-Fi do estabelecimento, toque nele. Abre a página do computador do caixa, e o pedido continua saindo na impressora.",
         ],
         dica: "O botão aparece quando o sistema já tem guardado o endereço do computador do caixa. Esse endereço é gravado sozinho quando um computador com “Receber pedidos do celular do garçom neste computador” ligado, em “Configurações”, aba “Impressão”, “Pedidos sem Internet”, encontra o programa da ponte. O botão não confere se o computador está ligado agora: se a página não abrir, confira se o computador do caixa está ligado, com o programa aberto, e se o celular está no Wi-Fi do estabelecimento. O pedido em espera não passa para a página do caixa: ele fica guardado no celular, e o que precisa sair agora tem de ser lançado de novo lá. Ao voltar ao sistema, a lista diz, em cada pedido em espera, que ele pode já ter sido lançado por lá: confira a comanda e tire da espera o que você já lançou pelo caixa, para não ir duas vezes para a cozinha. O pedido que você está montando também fica guardado no celular e não passa para a página do caixa. Ao voltar, a tela avisa que ele foi levado para a página do Wi-Fi do caixa: confira na comanda se ele já foi lançado antes de lançar de novo, ou limpe o carrinho.",

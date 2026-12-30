@@ -32,6 +32,7 @@ import { nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { pedidoDoItem } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { useCelularComPedidoDaMesa } from "@/features/qrNaMesa/hooks/useCelularComPedidoDaMesa";
 import PedidoDaMesa from "@/features/qrNaMesa/componentes/PedidoDaMesa";
+import AvisoPorLer from "@/features/qrNaMesa/componentes/AvisoPorLer";
 import { comandasQuePediram, pedidaPeloCliente, pediramNaFrente } from "@/features/contaPedida/regras/contaPedida";
 import { ehComandaDeDelivery } from "@/features/delivery/dados/deliveryPedidos";
 
@@ -316,8 +317,10 @@ export default function MobilePage() {
       {/* ── Sem internet + ponte configurada → oferece o modo local.
           Pill não-bloqueante: um toque leva à página servida pela ponte
           no Wi-Fi do caixa, onde o pedido continua saindo na impressora.
-          Só aparece quando faz sentido (prevenção > erro). ── */}
-      {redeOnline === false && ponteEndereco ? (
+          Só aparece quando faz sentido (prevenção > erro). Ela flutua no alto,
+          e a frase que espera o Entendi vem antes: por cima, tapava a primeira
+          linha dela (rodada 340). ── */}
+      {!tela.pedidoDaMesa.porLer && (redeOnline === false && ponteEndereco ? (
         <button
           type="button"
           className="mobile-page__offline-pill"
@@ -331,7 +334,14 @@ export default function MobilePage() {
           <LuWifiOff aria-hidden="true" />
           <span>Sem internet, lançar pelo Wi-Fi do caixa</span>
         </button>
-      ) : null}
+      ) : null)}
+
+      {/* O alto da página: a frase que espera o Entendi e, abaixo dela, o aviso verde, que some sozinho. No
+          mesmo lugar, um cobria o outro (rodada 340). */}
+      <div className="mobile-page__alto">
+        {tela.pedidoDaMesa.porLer && <AvisoPorLer texto={tela.pedidoDaMesa.porLer} onLi={tela.pedidoDaMesa.jaLi} />}
+        <Toast msg={toast} />
+      </div>
 
       <div className={`mobile-page__conteudo${aba === "pedido" ? " mobile-page__conteudo--pedido" : ""}`}>
         {/* O pedido que o cliente mandou pela mesa (rodada 320). */}
@@ -576,8 +586,6 @@ export default function MobilePage() {
         onSairSemLancar={tela.sairSemLancar}
         onContinuar={tela.continuarNoPedidoAoSair}
       />
-
-      <Toast msg={toast} />
     </div>
   );
 }

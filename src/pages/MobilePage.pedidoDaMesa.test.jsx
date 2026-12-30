@@ -543,6 +543,20 @@ describe("o garçom e o pedido que veio da mesa", () => {
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       };
 
+      /**
+       * Segundo ajuste da revisão: o aviso verde, que some sozinho, ficava por cima da frase uns 10 segundos, com o
+       * Entendi à mostra embaixo dele, como se fosse o botão dele. Ele mora logo abaixo dela, no mesmo lugar do alto, e
+       * o CSS dali, que o jsdom não desenha, é cobrado em `MobilePage.avisosDoAlto.test.js`.
+       */
+      const verdeEmbaixoDaFrase = (texto) => {
+        const [frase, verde, ...resto] = document.querySelector(".mobile-page__alto").children;
+        expect(resto).toEqual([]);
+        expect(frase).toBe(screen.getByRole("alert"));
+        expect(verde).toBe(screen.getByRole("status"));
+        expect(verde).toHaveClass("toast--visible");
+        expect(verde).toHaveTextContent(texto);
+      };
+
       it("o carrinho fecha para a frase no alto ser lida, e ela diz que o pedido continua na lista", async () => {
         await pegar({ pedidos: [pedido({ itens: [item({ qtd: 1 })] })] });
         await naGrade(/^1\s?Chope/);
@@ -688,9 +702,64 @@ describe("o garçom e o pedido que veio da mesa", () => {
         await clicar("Tirar do pedido: Coca", carrinho());
         esperaLer(SAIU);
         semNadaPorCima();
+        verdeEmbaixoDaFrase("Coca saiu do pedido. O pedido da mesa continua na aba Comandas.");
         expect(faixa()).not.toBeInTheDocument();
         await clicar("Abrir carrinho do pedido");
         expect(linhas()).toHaveLength(1);
+      });
+
+      it("trocado o sabor pela grade, e tirado pelo Tirar do pedido o que acabou: a frase da alergia e o aviso verde aparecem os dois", async () => {
+        const FANTA = { id: 10, name: "Fanta", price: 8, category: "Marcas", active: true };
+        const DUAS = { ...GRUPO, grupo_escolha_itens: [...GRUPO.grupo_escolha_itens, { id: "i2", produto_id: 10, preco_customizado: 0, ordem: 1, ativo: true }] };
+        const escolher = async (opcao) => {
+          const escolhas = within(screen.getByRole("dialog", { name: /^Refri/ }));
+          await clicar(opcao, escolhas);
+          await clicar("Adicionar ao pedido", escolhas);
+        };
+        await montar({ pedidos: [pedido({ itens: [item({ produto_id: 2, nome: "Refri", qtd: 1, obs: "alergia a limão" }), item({ qtd: 1, obs: null })] })], grupos: [DUAS] });
+        setAppMock(app = { ...app, products: [...app.products, FANTA] });
+        await clicar("Ver pedido, Mesa 5");
+        await clicar("Pôr na comanda");
+        await escolher("Coca");
+        setAppMock(app = { ...app, products: app.products.map((p) => (p.id === 9 ? { ...p, acabou: { acabou_por: "Bea", acabou_em: "2026-12-23T00:16:00Z" } } : p)) });
+        await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: { ...pedido(), vez: 2 } }); });
+        await naGrade(/^1\s?Refri/);
+        await escolher("Fanta");
+        await clicar("Tirar do pedido: Refri", carrinho());
+        esperaLer(SEM_A_DO_CLIENTE.replace("Chope", "Refri"));
+        semNadaPorCima();
+        verdeEmbaixoDaFrase("Refri (Coca) saiu do pedido. Avise a mesa.");
+        // Lida a frase, o aviso verde sobe, e é o mesmo: o leitor de tela não o lê de novo.
+        const verde = screen.getByRole("status");
+        await clicar("Entendi");
+        expect(document.querySelector(".mobile-page__alto").children).toHaveLength(1);
+        expect(screen.getByRole("status")).toBe(verde);
+        expect(aviso("Refri (Coca) saiu do pedido. Avise a mesa.")).toBe(true);
+      });
+
+      // Vale para qualquer aviso verde, e não só o do Tirar do pedido.
+      it("outra mesa chama com a frase na tela: o aviso verde vem embaixo dela, em qualquer aba", async () => {
+        await pegar({ pedidos: [pedido({ itens: [item({ qtd: 1 })] })] });
+        await naGrade(/^1\s?Chope/);
+        await clicar("Remover Chope", linhas()[0]);
+        await naAbaComandas();
+        await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "INSERT", new: pedido({ id: "ped9", mesa: "9" }) }); });
+        esperaLer(SAIU);
+        verdeEmbaixoDaFrase(/Mesa 9/);
+      });
+
+      // Ele flutua no alto até a internet voltar, e tapava a primeira linha da frase, que nessa hora manda esperar por ela.
+      it("sem internet, o botão do Wi-Fi do caixa espera a frase ser lida, em vez de ficar por cima dela", async () => {
+        const wifiDoCaixa = () => screen.queryByRole("button", { name: "Sem internet, lançar pelo Wi-Fi do caixa" });
+        await pegar({ pedidos: CHOPE_E_COCA("sem amendoim, alergia") });
+        setAppMock(app = { ...app, redeOnline: false, ponteEndereco: "http://192.168.0.10" });
+        await naGrade(/^1\s?Chope/);
+        expect(wifiDoCaixa()).toBeInTheDocument();
+        await clicar("Remover Chope", linhas()[0]);
+        esperaLer("espere a internet voltar");
+        expect(wifiDoCaixa()).not.toBeInTheDocument();
+        await clicar("Entendi");
+        expect(wifiDoCaixa()).toBeInTheDocument();
       });
 
       it("o que acabou é o próprio item: as duas linhas travam, e tirar a do cliente primeiro não fala da observação", async () => {

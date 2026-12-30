@@ -439,7 +439,8 @@ describe("o que a pessoa acrescenta ao pedido da mesa vai em linha separada", ()
   });
 
   // Ajuste 2 da revisão: nesta ordem ninguém avisava, e a alergia se perdia com o pedido dado como lançado.
-  it("tirada a do cliente, e só depois tocado o mesmo produto na grade: também avisa; escrita a observação, o aviso sai", async () => {
+  // Segundo ajuste da revisão: escrita com outra letra, a observação ia certa e o aviso continuava na tela.
+  it.each(["sem gelo", "Sem gelo", " SEM GELO "])("tirada a do cliente, e só depois tocado o mesmo produto na grade: também avisa; escrita a observação (%j), o aviso sai", async (escrita) => {
     await pegar([item({ qtd: 1 }), coca]);
     await clicar("Tirar Chope", linhas()[0]);
     expect(notify).not.toHaveBeenCalled();
@@ -448,12 +449,12 @@ describe("o que a pessoa acrescenta ao pedido da mesa vai em linha separada", ()
     await naGrade("Chope");
     expect(notify).toHaveBeenCalledTimes(1);
     await clicar("Adicionar observação em Chope");
-    fireEvent.change(screen.getByPlaceholderText("Observação do item..."), { target: { value: "sem gelo" } });
+    fireEvent.change(screen.getByPlaceholderText("Observação do item..."), { target: { value: escrita } });
     await clicar("Confirmar");
     expect(notify.mock.calls).toEqual([SEM_A_DO_CLIENTE, TIROU_O_AVISO]);
     await clicar(/Lançar pedido/);
     await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
-    expect(postos()).toEqual([["Coca", 1, undefined, "ped1"], ["Chope", 2, ["sem gelo"], undefined]]);
+    expect(postos()).toEqual([["Coca", 1, undefined, "ped1"], ["Chope", 2, [escrita.trim()], undefined]]);
   });
 
   // Ajuste 2 da revisão: quem lê "continua na lista" e não acha o pedido digita tudo à mão, e ele vai em dobro.
@@ -519,6 +520,50 @@ describe("o que a pessoa acrescenta ao pedido da mesa vai em linha separada", ()
       notify.mockClear();
       await voltaDeOutraTela([...app.pending, MARCADA]);
       expect(notify).not.toHaveBeenCalled();
+    });
+
+    // Segundo ajuste da revisão: com algo da pessoa no carrinho, "continua na lista" ficava na tela com o pedido já lançado.
+    describe("com o lançamento parado", () => {
+      const O_DELA = { fixo: true, chave: "pedido-da-mesa:ped1:a-mais" };
+      const TIROU_O_DELA = ["", "ok", { chave: "pedido-da-mesa:ped1:a-mais" }];
+      const PAROU = "O lançamento parou, porque você saiu da comanda antes de ele terminar.";
+      const parar = async (comAlgoDela, frases) => {
+        await pegar([item({ qtd: 1 })]);
+        if (comAlgoDela) await naGrade("Coca");
+        let responder;
+        mock.supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+        await clicar(/Lançar pedido/);
+        await peloMenu();
+        await act(async () => { responder(resposta("seu")); });
+        expect(notify.mock.calls).toEqual(frases);
+        notify.mockClear();
+      };
+      const AS_DUAS = [
+        [`${PAROU} O que você pôs a mais não foi lançado: ponha de novo.`, "err", O_DELA],
+        ["O pedido da Mesa 5 também não foi lançado, e continua na lista.", ...FIXO],
+      ];
+
+      it.each([
+        ["anotado, com algo da pessoa por pôr de novo: sai só a parte da lista, e o que é dela fica", "anotado", true, AS_DUAS],
+        ["recusado, com algo da pessoa por pôr de novo: também", "recusado", true, AS_DUAS],
+        ["anotado, sem nada dela: a frase é uma só, e sai inteira", "anotado", false, [[`${PAROU} O pedido da Mesa 5 continua na lista.`, ...FIXO]]],
+      ])("outro aparelho resolve o pedido, %s", async (_como, situacao, comAlgoDela, frases) => {
+        await parar(comAlgoDela, frases);
+        await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: pedido({ vez: 3, situacao, resolvido_em: new Date().toISOString() }) }); });
+        expect(notify.mock.calls).toEqual([TIROU_O_AVISO]);
+      });
+
+      it("a pessoa põe o pedido na comanda de novo: saem as duas, uma vez", async () => {
+        await parar(true, AS_DUAS);
+        await clicar("Ver pedido, Mesa 5");
+        await clicar("Pôr na comanda");
+        expect(notify.mock.calls).toEqual([TIROU_O_AVISO, TIROU_O_DELA]);
+        notify.mockClear();
+        await peloMenu();
+        await clicar("Ver pedido, Mesa 5");
+        await clicar("Pôr na comanda");
+        expect(notify.mock.calls).toEqual([TIROU_O_AVISO]);
+      });
     });
   });
 

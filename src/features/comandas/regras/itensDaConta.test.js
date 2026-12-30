@@ -32,6 +32,22 @@ describe("itensDoResumo, a lista da tela de finalizar", () => {
     expect(resumo([DO_CLIENTE, { ...DO_CLIENTE, uid: "m2", pedidoDaMesa: "ped2" }])).toEqual([["Chope", 4, ["sem amendoim, alergia"]]]);
   });
 
+  // Segundo ajuste da revisão: "×2 Refri" não dizia o sabor, e a janela de remover dizia só o do primeiro.
+  const refri = (uid, escolhas, extra) => linha(uid, { name: "Refri", price: 8, combo: { escolhas: escolhas.map((nome) => ({ produtoId: nome, nome, qtd: 1 })) }, ...extra });
+
+  it("nem o mesmo produto com outra escolha; com as mesmas, em qualquer ordem, junta", () => {
+    const composicao = (itens) => itensDoResumo(itens).map((i) => [i.qty, i.combo?.escolhas.map((e) => e.nome)]);
+    expect(composicao([refri("a", ["Coca"]), refri("b", ["Fanta"]), refri("c", ["Coca"])])).toEqual([[2, ["Coca"]], [1, ["Fanta"]]]);
+    expect(composicao([refri("a", ["Coca", "Limão"]), refri("b", ["Limão", "Coca"])])).toEqual([[2, ["Coca", "Limão"]]]);
+    expect(composicao([refri("a", ["Coca"]), linha("b", { name: "Refri", price: 8 })])).toEqual([[1, ["Coca"]], [1, undefined]]);
+    expect(composicao([refri("a", ["Coca"]), refri("b", ["Coca"], { combo: { escolhas: [{ produtoId: "Coca", nome: "Coca", qtd: 2 }] } })])).toHaveLength(2);
+  });
+
+  it("nem o combo cuja receita mudou no meio do turno, com o mesmo nome e o mesmo preço", () => {
+    const casal = (uid, quantidade) => linha(uid, { name: "Casal", price: 70, combo: { comboId: "k1", produtos: [{ id: 1, nome: "Chope", quantidade }], escolhas: [] } });
+    expect(itensDoResumo([casal("a", 2), casal("b", 3), casal("c", 2)]).map((i) => [i.qty, i.combo.produtos[0].quantidade])).toEqual([[2, 2], [1, 3]]);
+  });
+
   it("como sempre: outro nome ou outro preço é outra linha, o cancelado não entra, e sem quantidade é um", () => {
     expect(resumo([linha("a", { qty: undefined }), linha("b", { price: 12 }), linha("c", { name: "Coca" }), linha("d", { cancelado: true })]))
       .toEqual([["Chope", 1, []], ["Chope", 1, []], ["Coca", 1, []]]);
@@ -55,6 +71,13 @@ describe("tirar um item da conta", () => {
     expect(pedidosDoGrupo(itens, doCliente, 1)).toEqual([{ uid: "m1", qty: 1 }]);
     // Nunca passa do grupo, nem pedindo mais do que ele tem.
     expect(pedidosDoGrupo(itens, doCliente, 9)).toEqual([{ uid: "m1", qty: 2 }]);
+  });
+
+  it("e a escolha tocada é a que sai: tirar a Fanta não cancela a Coca", () => {
+    const refri = (uid, nome) => linha(uid, { name: "Refri", price: 8, combo: { escolhas: [{ produtoId: nome, nome, qtd: 1 }] } });
+    const itens = [refri("coca", "Coca"), refri("fanta", "Fanta")];
+    const [, fanta] = itensDoResumo(itens);
+    expect(pedidosDoGrupo(itens, fanta, 1)).toEqual([{ uid: "fanta", qty: 1 }]);
   });
 
   it("cada linha da comanda está num grupo só, e os grupos cobrem a comanda inteira", () => {
@@ -89,6 +112,12 @@ describe("o que é cobrado e o papel do cliente não mudam", () => {
     const soma = (lista) => Math.round(lista.reduce((s, i) => s + i.price * i.qty, 0) * 100) / 100;
     expect(soma(itensDoResumo(itens))).toBe(soma(comoEra(itens)));
     expect(soma(itensDoResumo(itens))).toBe(totalItensAtivos(itens));
+  });
+
+  it("no papel, dois sabores do mesmo preço continuam numa linha só, como antes", () => {
+    const itens = ["Coca", "Fanta"].map((nome) => linha(nome, { name: "Refri", price: 8, combo: { escolhas: [{ produtoId: nome, nome, qtd: 1 }] } }));
+    expect(itensDoPapel(itens)).toEqual(comoEra(itens));
+    expect(itensDoPapel(itens)).toHaveLength(1);
   });
 
   it("no papel o mesmo Chope é uma linha só: repetido, ele pareceria cobrado duas vezes", () => {

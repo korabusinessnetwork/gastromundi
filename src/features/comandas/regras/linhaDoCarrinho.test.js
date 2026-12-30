@@ -126,6 +126,9 @@ describe("o que é da pessoa e o que é do cliente", () => {
     expect(acrescentadoPelaPessoa([pedido, minha(), { ...refri(FANTA), qty: 5 }], pedido)).toEqual({ qtd: 2, semAObservacao: true });
     // No computador ela pode escrever a mesma observação na linha dela.
     expect(acrescentadoPelaPessoa([pedido, minha({ obs: ["sem gelo", "com limão"] })], pedido)).toEqual({ qtd: 2, semAObservacao: false });
+    // Segundo ajuste da revisão: o teclado do tablet começa com maiúscula, e o aviso não saía.
+    expect(acrescentadoPelaPessoa([pedido, minha({ obs: [" Sem GELO ", "COM limão"] })], pedido)).toEqual({ qtd: 2, semAObservacao: false });
+    expect(acrescentadoPelaPessoa([pedido, minha({ obs: ["gelo"] })], pedido)).toEqual({ qtd: 2, semAObservacao: true });
     expect(acrescentadoPelaPessoa([daMesa(refri(COCA), { obs: undefined }), minha()], daMesa(refri(COCA), { obs: undefined }))).toEqual({ qtd: 2, semAObservacao: false });
     expect(acrescentadoPelaPessoa([pedido], pedido)).toEqual({ qtd: 0, semAObservacao: false });
   });

@@ -9,6 +9,7 @@ import { formatarReais } from "@/lib/dinheiro";
 import { textoParaEditar } from "@/lib/dinheiroDigitado";
 import { CASAS_DO_PERCENTUAL } from "@/features/caixa/regras/vendas";
 import { rotuloPercentual, percentualTaxaValido } from "@/features/pdv/regras/modoPdv";
+import { composicaoDoItem } from "@/features/comandas/regras/composicaoDoItem";
 import MarcaDoPedidoDaMesa from "@/features/qrNaMesa/componentes/MarcaDoPedidoDaMesa";
 
 // Resumo do pedido: os itens da comanda e os totais.
@@ -27,6 +28,7 @@ export default function ResumoPedido({ tela }) {
       {itensVisiveis.map((item, i) => {
         const obsArr = Array.isArray(item.obs) ? item.obs : [];
         const qty = item.qty;
+        const composicao = composicaoDoItem(item);
         return (
           <div key={item.uid ?? i} className="checkout-view__item">
             <div className="checkout-view__item-icone">
@@ -40,6 +42,7 @@ export default function ResumoPedido({ tela }) {
               <div className="checkout-view__item-preco-unit">
                 {qty}× {formatarReais(Number(item.price))}
               </div>
+              {composicao && <div className="checkout-view__item-composicao">↳ {composicao}</div>}
               {obsArr.map((obs, j) => (
                 <div key={j} className="checkout-view__item-obs">
                   <LuNotebookPen size={12} className="gm-icone-texto" aria-hidden="true" /> {obs}

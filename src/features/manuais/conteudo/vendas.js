@@ -335,7 +335,7 @@ export const MANUAIS = [
       {
         titulo: "Na tela de pagamento",
         passos: [
-          "Toque em “Remover item”, embaixo da lista, e depois na lixeira do item. Com duas linhas do mesmo item, confira a observação e a marca “Pedido da mesa” para tirar a certa.",
+          "Toque em “Remover item”, embaixo da lista, e depois na lixeira do item. Com duas linhas do mesmo item, confira a observação e a marca “Pedido da mesa” para tirar a certa. No item com sabor ou opção, a linha diz qual é.",
           "Escolha a quantidade, escreva o motivo em “Motivo (obrigatório)” e peça a senha em “Senha de gerente ou admin”.",
           "Toque em “Remover tudo” ou em “Remover”. Para sair do modo de remoção, toque em “Concluir remoção”.",
         ],

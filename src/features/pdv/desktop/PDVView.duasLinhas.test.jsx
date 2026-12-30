@@ -86,6 +86,25 @@ describe("na tela de finalizar", () => {
     expect(todas(".checkout-view__item-obs").map((o) => o.textContent.trim())).toEqual(ficaCom);
   });
 
+  // Segundo ajuste da revisão: a lista dizia "×2 Refri", e a janela, o sabor do primeiro para as duas unidades.
+  it("dois sabores são duas linhas, cada uma diz o seu, e tirar a Fanta cancela a Fanta", async () => {
+    await abrir([REFRI("r1", "Coca"), REFRI("r2", "Fanta")]);
+    await naConta();
+    const [coca, fanta] = linhasDaConta();
+    expect(linhasDaConta()).toHaveLength(2);
+    expect(coca.getByText("↳ Coca")).toBeInTheDocument();
+    expect(fanta.getByText("↳ Fanta")).toBeInTheDocument();
+    expect(screen.getByText(/Comanda 7 · 2 itens/)).toBeInTheDocument();
+    await clicar("Remover item");
+    await clicar("Remover Refri", fanta);
+    expect(janela(".pag-janela").getByText("↳ Fanta")).toBeInTheDocument();
+    expect(janela(".pag-janela").queryByText(/Coca|Quantidade a remover|Todos os itens/)).not.toBeInTheDocument();
+    fireEvent.change(document.querySelector(".checkout-view__remocao-motivo"), { target: { value: "veio errado" } });
+    fireEvent.change(screen.getByPlaceholderText("Digite a senha"), { target: { value: "1234" } });
+    await clicar("Remover", janela(".pag-janela"));
+    expect(cancelarItensComSenha).toHaveBeenCalledWith(expect.objectContaining({ id: "O7" }), [{ uid: "r2", qty: 1 }], { motivo: "veio errado", senha: "1234" });
+  });
+
   it("a conta impressa, o total e a venda gravada são os de antes", async () => {
     await abrir();
     await naConta();

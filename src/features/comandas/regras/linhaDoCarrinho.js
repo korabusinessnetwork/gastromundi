@@ -14,6 +14,8 @@ import { semMarcasDaTela } from "@/features/comandas/regras/pedidoConferido";
 import { novoUuid } from "@/lib/uuid";
 
 const emLista = (obs) => [obs ?? []].flat();
+/** Como ela foi escrita não muda o que a cozinha lê: o teclado do tablet começa com maiúscula. */
+const semALetra = (obs) => String(obs).trim().toLocaleLowerCase("pt-BR");
 
 /**
  * Uma linha pode receber a quantidade da outra: o mesmo item, e do mesmo dono. A da pessoa e a do pedido
@@ -86,6 +88,7 @@ export function mudarQuantidade(itens, indice, qtd, { pediu = 0, podeSomarEm } =
  */
 export function acrescentadoPelaPessoa(itens, linha, mesmo = mesmoItemDeVenda) {
   const dela = itens.filter((i) => !doPedidoDaMesa(i) && mesmo(i, linha));
-  const semAObservacao = emLista(linha.obs).some((o) => dela.some((i) => !emLista(i.obs).includes(o)));
+  const tem = (item, obs) => emLista(item.obs).some((o) => semALetra(o) === semALetra(obs));
+  const semAObservacao = emLista(linha.obs).some((o) => dela.some((i) => !tem(i, o)));
   return { qtd: dela.reduce((soma, i) => soma + i.qty, 0), semAObservacao };
 }

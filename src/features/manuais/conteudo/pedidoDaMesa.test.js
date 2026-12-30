@@ -37,6 +37,18 @@ describe("os manuais dizem para onde vai o que a pessoa acrescenta ao pedido da 
     expect(secao.passos.join("\n")).toMatch(/duas linhas do mesmo item, confira a observação e a marca “Pedido da mesa”/);
   });
 
+  // Segundo ajuste da revisão: a tela de pagamento separa também os sabores, e diz qual é cada um.
+  it("Frente de Caixa, na tela de pagamento: diz que a linha mostra o sabor", () => {
+    const secao = VENDAS.find((a) => a.id === "vendas-cancelar-item").secoes.find((s) => s.titulo === "Na tela de pagamento");
+    expect(secao.passos.join("\n")).toContain("No item com sabor ou opção, a linha diz qual é.");
+  });
+
+  // Segundo ajuste da revisão: o botão ficava por cima da frase, e agora espera ela ser lida.
+  it("celular, sem internet: o botão do Wi-Fi do caixa vem depois do Entendi", () => {
+    const secao = CELULAR.find((a) => a.id === "celular-sem-internet-ou-caixa-fechado").secoes.find((s) => s.titulo === "Sem internet");
+    expect(secao.passos[0]).toContain("Se houver ali um aviso com “Entendi”, leia e toque nele: o botão aparece em seguida.");
+  });
+
   it.each([["celular", () => texto(CELULAR, "celular-comandas")], ["Frente de Caixa", () => texto(VENDAS, "vendas-receber")]])(
     "%s: diz que a tela avisa quando o item do cliente sai e o da pessoa fica", (_onde, manual) => {
       expect(manual()).toContain("Se você tirar o item do cliente e o seu ficar, a tela avisa e diz o que fazer.");

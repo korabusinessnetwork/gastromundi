@@ -28,6 +28,9 @@ const SEM_OPCOES = "Não deu para carregar as opções dos produtos. Toque de no
  * pessoa vai a outra e volta.
  */
 const ditosNaLista = new Set();
+/** Os do lançamento que parou com algo da pessoa no carrinho: ela tem uma frase só do que é dela, em outro aviso. */
+const comAlgoDela = new Set();
+const oQueEraDela = (id) => `${id}:a-mais`;
 
 /**
  * O pedido que o cliente mandou pela mesa, do toque em "Ver pedido" até o Lançar pedido
@@ -142,8 +145,9 @@ export function usePedidoDaMesa({
     const vieram = [...quais.prontos, ...quais.porEscolher.map((p) => ({ ...itemEscolhido(quais.id, p, [], p.qtd), _key: p.chave }))];
     const mao = { ...quais, vieram, entrada: entradas.current, entrou: false, destino: { comanda: String(order?.comanda ?? destino.numero), mesa: order?.mesa || quais.mesa, apelido: order?.apelido ?? "" } };
     fechar();
-    // "O pedido continua na lista" deixou de ser verdade: ele está no carrinho.
+    // "O pedido continua na lista" deixou de ser verdade: ele está no carrinho. O lançamento que parou recomeça aqui.
     calar(mao.id);
+    if (comAlgoDela.delete(mao.id)) tirarAviso?.(oQueEraDela(mao.id));
     setNaMao(mao);
     deAgora.current.entrar(destino, mao);
     if (mao.porEscolher.length > 0) setEscolhendo({ chave: mao.porEscolher[0].chave, todas: mao.porEscolher[0].qtd === 1 });
@@ -349,10 +353,18 @@ export function usePedidoDaMesa({
   /** Ela tocou em lançar e saiu da comanda antes da resposta: nada foi gravado, e o carrinho sumiu. */
   const avisarQueParou = (ids, fora, { mesa, aMais }) => {
     if (!aindaComQuemPediu()) return;
-    const continua = fora.length === 0;
-    const doPedido = continua ? `O pedido da ${mesa} continua na lista.` : fora.map((f) => f.motivo).join(" ");
-    // Com algo dela para pôr de novo, a frase fica até ela ler, mesmo que outro lance o pedido.
-    avisarPorLer(`O lançamento parou, porque você saiu da comanda antes de ele terminar. ${doPedido}${aMais ? " O que você pôs a mais também não foi lançado: ponha de novo." : ""}`, ids[0], { naLista: continua && !aMais });
+    const [id] = ids;
+    const parou = (fim) => `O lançamento parou, porque você saiu da comanda antes de ele terminar. ${fim}`;
+    if (fora.length > 0) {
+      avisarPorLer(parou(`${fora.map((f) => f.motivo).join(" ")}${aMais ? " O que você pôs a mais também não foi lançado: ponha de novo." : ""}`), id);
+      return;
+    }
+    if (!aMais) { avisarPorLer(parou(`O pedido da ${mesa} continua na lista.`), id, { naLista: true }); return; }
+    // São dois avisos, porque só o do pedido deixa de valer quando outro o lança. Trocar a frase única traria de
+    // volta a que a pessoa já leu: o aviso fixo não conta que ela tocou em Entendi, e ela poria o item outra vez.
+    comAlgoDela.add(id);
+    avisar(parou("O que você pôs a mais não foi lançado: ponha de novo."), oQueEraDela(id));
+    avisarPorLer(`O pedido da ${mesa} também não foi lançado, e continua na lista.`, id, { naLista: true });
   };
 
   /** Lançou: o banco confere a marca na comanda e avisa o cliente e os outros aparelhos. */

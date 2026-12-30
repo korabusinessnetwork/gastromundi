@@ -1,10 +1,8 @@
-/* Preso no alto da área que rola: com a lista de comandas rolada, no começo dela ninguém
-   o veria. */
+/* No alto da página, fora da área que rola (`.mobile-page__alto`): com a lista de comandas rolada, no começo
+   dela ninguém o veria. */
 .aviso-por-ler {
-  position: sticky;
-  top: 10px;
+  position: relative;
   z-index: 5;
-  flex-shrink: 0;
   display: flex;
   /* No celular o botão desce para baixo da frase: ao lado, ele a espremia em metade da largura. */
   flex-wrap: wrap;

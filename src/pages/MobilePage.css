@@ -35,6 +35,19 @@
   font-size: max(16px, var(--fs-base));
 }
 
+/* O alto da página, fora da área que rola: a frase que espera a pessoa ler ocupa espaço nele, e o aviso
+   verde, que some sozinho, fica por cima do que vem depois dela. Sem frase o lugar não tem altura, e o verde
+   fica onde sempre ficou. Sem z-index aqui: o do aviso verde vale na página inteira. */
+.mobile-page__alto {
+  position: relative;
+  flex: none;
+}
+
+.mobile-page__alto > .toast {
+  position: absolute;
+  top: calc(100% + 20px);
+}
+
 /* Área que troca de aba. Rola por dentro; o padding inferior reserva o
    espaço da BottomNav fixa (que não é filha deste fluxo). */
 .mobile-page__conteudo {
@@ -45,9 +58,8 @@
   padding-bottom: calc(var(--tap-min, 44px) + env(safe-area-inset-bottom, 0px));
 }
 
-/* Na aba Pedido, a faixa do pedido da mesa e o aviso que espera a pessoa dividem a altura
-   com a aba: quem encolhe é a lista de produtos, e a barra que abre o carrinho não sai da
-   tela. */
+/* Na aba Pedido, a faixa do pedido da mesa divide a altura com a aba: quem encolhe é a lista
+   de produtos, e a barra que abre o carrinho não sai da tela. */
 .mobile-page__conteudo--pedido {
   display: flex;
   flex-direction: column;

@@ -218,7 +218,8 @@ Os três pontos da revisão foram conferidos no código e procedem. Nenhum foi r
 
 ### Critérios novos
 22. No celular, a frase que espera a pessoa nunca nasce atrás do carrinho nem da janela de lançar: eles fecham, o texto e o Entendi ficam à vista, e o Entendi responde ao toque. Prova: "o carrinho
-    fecha para a frase no alto ser lida..." e as outras de "a linha do cliente sai, e a do garçom fica" (celular), que cobram as folhas fechadas; medido no Chrome.
+    fecha para a frase no alto ser lida..." e as outras de "a linha do cliente sai, e a do garçom fica" (celular), que cobram as folhas fechadas; medido no Chrome. **Corrigido no segundo ajuste**: não valia
+    quando a frase vinha do Tirar do pedido, porque o aviso verde a cobria por uns 10 segundos, nem sem internet, com o botão do Wi-Fi do caixa por cima (critérios 39 e 40, seção 13).
 23. O segundo toque do mesmo gesto na lixeira não põe nem tira nada. **O ajuste 2 estendeu**: até 600 ms, em qualquer lixeira (critérios 37 e 38). Prova: "o fundo do carrinho segura o toque..." (`lancamento.toque.test.js`); medido no Chrome.
 24. O aviso vem em qualquer ordem em que a pessoa tire os itens, também quando o último sai pela faixa sem nunca ter entrado no carrinho, e com outra escolha do mesmo produto. Prova: "com dois itens no
     pedido..." (caixa e celular); "e também quando o que sai por último..." e "quem montou pela grade..." (caixa); "o que faltava escolher sai por último..." (celular); "o que a tela diz quando o item do
@@ -240,7 +241,7 @@ São desta mesma rodada, e o ajuste mudou o que eles cobravam:
 
 ### Resíduos
 - **O celular fecha o carrinho também quando a pessoa tirou o do cliente de propósito.** É um toque a mais para voltar, só quando fica algo parecido, que é quando o carrinho engana.
-- **O aviso verde comum do alto cobre a frase por alguns segundos**, se os dois vêm juntos. Ele some sozinho, e a frase fica. É assim desde a rodada 320.
+- ~~O aviso verde comum do alto cobre a frase por alguns segundos, se os dois vêm juntos.~~ Fechado no segundo ajuste (seção 13): escondida, a frase era fechada sem ninguém ler.
 
 ### Resultado da verificação
 6 de 6 critérios novos em sim, e o 13 refeito.
@@ -266,7 +267,7 @@ número é outro: está dito em cada um.
   tirava o Chope que o garçom pôs a mais cancelava o do cliente, com a alergia, e ficava ativo o que não a tinha. Agora só se juntam as linhas do mesmo dono e com as mesmas observações, em qualquer
   ordem. A regra é uma, `mesmoNoResumo` em `itensDaConta.js`, e serve à lista e ao cancelamento. A janela de remover repete qual das duas sai.
   - **Dono é o cliente ou a equipe**, e não o número do pedido: a mesma Coca de dois pedidos da mesma mesa continua numa linha, porque tirar uma ou outra dá no mesmo.
-  - **Vale também sem pedido da mesa.** Dois Chopes da própria pessoa, um "sem gelo" e outro não, eram uma linha com "sem gelo" nos dois. Agora são duas.
+  - **Vale também sem pedido da mesa.** Dois Chopes da própria pessoa, um "sem gelo" e outro não, eram uma linha com "sem gelo" nos dois. Agora são duas. O segundo ajuste (seção 13) fez o mesmo com a escolha.
   - **O que se cobra não mudou.** O total, o desconto, a taxa e a divisão saem da soma das linhas, que é a mesma. A venda gravada, a nota fiscal e a baixa do estoque nunca leram esta lista: a
     venda leva as linhas da comanda, o que o teste prova, e a nota e o estoque leem dela.
   - **A conta impressa e o comprovante também não mudaram, nem no papel.** Eles usavam a lista da tela, e agora têm a sua, `itensDoPapel`, igual byte a byte à de antes. O papel não segue a tela de
@@ -300,7 +301,7 @@ número é outro: está dito em cada um.
 
 ### Arquivos
 - `src/features/comandas/regras/itensDaConta.js` e o teste (novos); `cancelamentoNaComanda.js`; `linhaDoCarrinho.js`; `pedidoConferido.js` (só exporta o que a frase reusa)
-- `src/features/pdv/hooks/useCheckout.js` e `usePdv.js`; `regras/composicaoDoItem.js` e o teste (novos, tirados do `CartPanel`); `desktop/DetalhesDoItem.jsx` e `.css` (novos), usados em `CartPanel.jsx`,
+- `src/features/pdv/hooks/useCheckout.js` e `usePdv.js`; `regras/composicaoDoItem.js` e o teste (novos, tirados do `CartPanel`; no segundo ajuste, em `src/features/comandas/regras/`); `desktop/DetalhesDoItem.jsx` e `.css` (novos), usados em `CartPanel.jsx`,
   `pdv/ModalTransferirItens.jsx` e `checkout/PopupRemocao.jsx`; `checkout/ResumoPedido.jsx`; `PDVView.duasLinhas.test.jsx` (novo)
 - `src/pages/mobile/sheets/comanda/DetalhesNaComanda.jsx` e `.css` (novos) e `DetalheComandaSheet.jsx`; `sheets/lancamento/CarrinhoSheet.jsx` e `lancamento.css`; `hooks/useMobilePage.js`; `MobilePage.jsx`
 - `src/features/qrNaMesa/regras/pedidoDaMesa.js`; `hooks/usePedidoDaMesa.js`, `usePdvComPedidoDaMesa.js` e `useCelularComPedidoDaMesa.js`; `componentes/AvisoPorLer.jsx`, `.css` e o teste (novo),
@@ -351,15 +352,16 @@ Em `docs/03_REGRAS_DE_NEGOCIO/PDV.md`, o item "Do carrinho sai só o que veio do
 Também: as notas de atualização, e a TD115 com a primeira parte feita.
 
 ### Resíduos
-- **A tela de finalizar continua juntando escolhas diferentes do mesmo preço**: o Refri de Coca e o de Fanta do mesmo dono são uma linha, sem dizer o sabor, e tirar um cancela o primeiro. A conta impressa
-  também só escreve o sabor do primeiro. É anterior à rodada, e não envolve observação nem o pedido da mesa. Vale uma rodada.
+- ~~A tela de finalizar continua juntando escolhas diferentes do mesmo preço.~~ Fechado no segundo ajuste (seção 13). Este ajuste tinha piorado o caso sem dizer: a janela de remover passou a mostrar o sabor do
+  primeiro como se fosse o das duas unidades. Fica só a conta impressa, que está nos resíduos de lá.
 - **Tirado o pedido inteiro, e só depois tocado o mesmo produto**: nada avisa, porque o pedido já não está na mão de ninguém, e saber exigiria guardar o que ele tinha. Ele está à vista na aba Comandas e na
   faixa das mesas.
-- **"O lançamento parou... O pedido da Mesa 5 continua na lista. O que você pôs a mais também não foi lançado: ponha de novo."** fica até a pessoa ler, mesmo que outro lance o pedido: tirada, ela
-  perderia o aviso do que é dela. Sem nada a mais, a frase sai como as outras.
+- ~~"O lançamento parou... O pedido da Mesa 5 continua na lista. O que você pôs a mais também não foi lançado: ponha de novo." fica até a pessoa ler, mesmo que outro lance o pedido.~~ Fechado no segundo ajuste
+  (seção 13): são duas frases, e a da lista sai com o pedido.
 - **Pedido recusado por outro aparelho com a pessoa em outra parte do computador**: o aviso fixo só sai quando ela toca em Entendi. O lançado, que é o que vai em dobro, sai quando ela volta.
 - **A frase da observação sai quando o lançamento daqui começa a gravar.** Se a gravação falha, ela não volta, e os itens continuam no carrinho. A pessoa já passou por ela para chegar ao botão.
-- **O aviso verde comum cobre a frase por até 10 segundos** quando os dois vêm do Tirar do pedido. Ele some sozinho, e ela fica.
+- ~~O aviso verde comum cobre a frase por até 10 segundos quando os dois vêm do Tirar do pedido.~~ Fechado no segundo ajuste (seção 13). O que estava escrito aqui não dizia o principal: o Entendi ficava à
+  mostra nesse tempo.
 - Os 300 ms do fechamento que a pessoa pediu continuam curtos para dois toques em sequência no X do carrinho. É outro gesto, e não foi pedido.
 
 ### Resultado da verificação
@@ -391,3 +393,81 @@ Também: as notas de atualização, e a TD115 com a primeira parte feita.
   A observação do cliente aparece em mais telas e no aviso da Frente de Caixa, sempre como texto (React), com os 120 caracteres que o pedido já aceita. O que ficou fora do gancho guarda só o número interno do pedido. Nenhuma
   chamada de rede, tabela, função do banco nem dado guardado no aparelho mudou.
 - `npm run lint` sem erro e sem aviso; `npm test` com 887 arquivos e 15064 testes, verde; `npm run build` limpo. Sem migration, sem banco e sem cenário.
+
+## 13. Segundo ajuste da revisão (2026-12-30)
+Um ponto obrigatório e três menores. Os quatro foram conferidos no código, o obrigatório também no Chrome, e procedem. Em um dos menores a correção é outra, e está dito por quê.
+
+- **Obrigatório, o aviso verde cobria a frase que espera a pessoa.** Os dois nasciam no mesmo lugar do alto do celular. No Tirar do pedido, o verde ficava por cima da frase por 10 segundos, com o Entendi à
+  mostra embaixo dele, como se fosse o botão dele: a pessoa tocava, a frase da alergia sumia sem ser lida, e o Refri que ela já tinha trocado pela grade ia sem a observação.
+  - **Agora o verde começa onde a frase acaba**, qualquer que seja a altura dela. Os dois moram no mesmo lugar da página, `.mobile-page__alto`, a frase primeiro. Vale para todo aviso verde, em qualquer aba, e não
+    só para o do Tirar do pedido. Sem frase, o verde fica onde sempre ficou. Lida a frase, ele sobe, e é o mesmo elemento: o leitor de tela não o lê duas vezes.
+  - **Descartado apagar o verde e levar para a frase o que só ele dizia**: resolveria este caminho, e o próximo aviso verde, de outra mesa que chama, cobriria a frase do mesmo jeito.
+  - A frase saiu de dentro da área que rola. Nas outras abas a lista passava por baixo dela; agora começa depois dela.
+  - **O mesmo defeito, achado ao medir: o botão "Sem internet, lançar pelo Wi-Fi do caixa"** flutua no alto até a internet voltar, e tapava a primeira linha da frase, que nessa hora manda esperar por ela. Ele agora
+    aparece depois do Entendi. Descer a frase para baixo dele foi medido e descartado: em 360x640 a barra do carrinho saía da tela. O manual do celular diz isso.
+- **Menor, a janela Remover item dizia o sabor da primeira unidade para as duas.** Feito o conserto completo: a escolha, e o que vem no combo, entraram na regra de quais linhas são uma só (`mesmoNoResumo`), e a lista da
+  tela de finalizar mostra o que vai em cada uma. O Refri de Coca e o de Fanta são duas linhas, e tirar a Fanta cancela a Fanta; antes, cancelava a Coca. Só ficam juntas as linhas que a tela mostraria iguais.
+  - **O papel, o total, a venda, a nota e o estoque não mudaram.** A conta impressa continua por nome e preço.
+  - `composicaoDoItem.js` foi de `pdv/regras` para `comandas/regras`: a regra da conta passou a usá-lo, e comandas não depende da Frente de Caixa.
+- **Menor, o aviso não saía se a observação fosse escrita com outra letra.** "Sem gelo", como o teclado do tablet começa, agora vale como "sem gelo", também com espaço nas pontas, no aviso e na frase da linha. O que vai para a
+  cozinha é o que a pessoa escreveu. Escrever só uma parte ("gelo") não basta.
+- **Menor, "continua na lista" ficava na tela com o pedido já lançado por outro.** O pedido era trocar a frase por outra quando ele saísse da lista. **São duas frases desde o começo**: "O lançamento parou, porque você saiu
+  da comanda antes de ele terminar. O que você pôs a mais não foi lançado: ponha de novo." e "O pedido da Mesa 5 também não foi lançado, e continua na lista.". A segunda sai com o pedido, e fica na tela a primeira, com as
+  palavras que a revisão pediu. Trocar traria de volta uma frase que a pessoa já leu: o aviso fixo da Frente de Caixa não conta a ninguém que ela tocou em Entendi, e, lendo "ponha de novo" outra vez, ela poria o item em dobro.
+  - Posto o pedido na comanda de novo, saem as duas, como antes. Sem nada da pessoa, ou com o pedido já em outra comanda, continua uma frase só.
+
+### Arquivos
+- `src/pages/MobilePage.jsx`, `MobilePage.css` e `MobilePage.avisosDoAlto.test.js` (novo); `src/features/qrNaMesa/componentes/AvisoPorLer.css` e `PedidoDaMesa.jsx` (a frase é desenhada pela página). `Toast.jsx` e
+  `Toast.css` não mudaram
+- `src/features/comandas/regras/itensDaConta.js`, `composicaoDoItem.js` (mudou de pasta, com o teste) e `linhaDoCarrinho.js`; `src/features/pdv/desktop/checkout/ResumoPedido.jsx` e `CheckoutView.css`
+- `src/features/qrNaMesa/hooks/usePedidoDaMesa.js`
+- `src/features/manuais/conteudo/vendas.js` e `celular.js`
+
+### Critérios novos
+39. No celular, nenhum aviso verde fica por cima da frase que espera a pessoa, no Tirar do pedido, com outra mesa chamando ou em outra aba: ele começa abaixo do Entendi, some sozinho, e a frase fica. Prova: "o último sai
+    pelo Tirar do pedido...", "trocado o sabor pela grade..." e "outra mesa chama com a frase na tela..." (celular); `MobilePage.avisosDoAlto.test.js`, que cobra o CSS, porque o jsdom não desenha; medido no Chrome.
+40. Sem internet, o botão do Wi-Fi do caixa espera o Entendi, e a barra do carrinho não sai da tela. Prova: "sem internet, o botão do Wi-Fi do caixa espera..." (celular); medido no Chrome.
+41. Na tela de finalizar, a mesma escolha é uma linha, em qualquer ordem, e outra escolha, ou outra receita do combo, é outra; cada linha e a janela dizem a sua, e o cancelamento é o da linha tocada. O papel não muda. Prova: "nem
+    o mesmo produto com outra escolha...", "nem o combo cuja receita mudou...", "e a escolha tocada é a que sai..." e "no papel, dois sabores..." (conta); "dois sabores são duas linhas..." (duas linhas).
+42. Escrita a observação do cliente, com qualquer letra maiúscula ou minúscula, o aviso sai; escrita só em parte, não. Prova: "tirada a do cliente, e só depois... escrita a observação..." (caixa, três grafias); "conta o que
+    ela pôs a mais..." (regra).
+43. Com o lançamento parado e algo da pessoa por pôr de novo, a frase da lista sai com o pedido, e a do que é dela fica até ela ler ou pôr o pedido de novo. Prova: "com o lançamento parado" (caixa); "com a conferência no ar..."
+    e "com algo a mais, e o pedido já não é daqui..." (`usePdvComPedidoDaMesa.test.jsx`).
+
+### Testes que mudaram
+- "com a conferência no ar: lê que parou, e que o que pôs a mais não foi" (dois casos, `usePdvComPedidoDaMesa.test.jsx`) esperava a frase única, e espera as duas. A frase única com o pedido já em outra comanda, que ninguém cobrava,
+  ganhou teste.
+- "tirada a do cliente, e só depois tocado o mesmo produto..." (caixa) roda com três grafias da observação. "o último sai pelo Tirar do pedido..." (celular) cobra também o lugar do aviso verde.
+
+### Para o integrador
+O texto da seção 12 para `PDV.md` continua valendo, com um item a mais:
+
+> - **Na tela de finalizar, só são uma linha os itens iguais em tudo**: produto, preço, escolha, observação e dono (o pedido da mesa ou a equipe). O Refri de Coca e o de Fanta são duas. Na conta impressa continuam por nome e preço.
+
+### Resíduos
+- **A conta impressa junta dois sabores do mesmo preço e só escreve o do primeiro.** É anterior à rodada, e o papel do cliente ficou como estava de propósito. Mudar o papel é decisão do dono.
+- **Um aviso verde pode sair antes da hora se outro apareceu segundos antes**: o relógio do primeiro apaga o que estiver na tela. Visto no Chrome, com o "Não deu para guardar neste celular" logo antes do Tirar do pedido. É
+  anterior à rodada, e não toca a frase que espera a pessoa. Vale uma rodada curta em `useMobilePage.js`.
+- **Para o leitor de tela, as lixeiras de duas linhas do mesmo produto têm o mesmo nome** ("Remover Refri"). Quem vê a tela distingue pela linha, e a janela diz qual é antes de tirar.
+- **Com a frase e o aviso verde juntos, o alto do celular fica cheio por até 10 segundos**, e o verde cobre o título e a busca, como já cobria. O toque continua passando por ele.
+
+### Resultado da verificação
+5 de 5 critérios novos em sim, e o 22 refeito.
+
+- **21 testes novos**: 4 da conta, 1 das duas linhas na tela de finalizar, 6 do pedido da mesa na Frente de Caixa, 2 do gancho dela, 3 do celular, 3 do alto do celular e 2 dos manuais.
+- **Rodados contra o código de antes deste ajuste**: 17 falham, pelo defeito, e também os 4 que mudaram ou ganharam mais uma cobrança. Os outros 4 já passavam e ficam como guarda: o papel com dois sabores, a frase única do lançamento que
+  parou sem nada da pessoa, e a de quando o pedido já estava em outra comanda (duas saídas).
+- **19 mutações** do código do ajuste, uma por vez, numa cópia. 18 pegas de primeira. A que sobrou (a frase única que não saía com o pedido) ganhou o teste "sem nada dela...", que a pega.
+- **Medido no Chrome**, com a `MobilePage` e o CSS reais e toque de verdade, em 360x640, 390x844 e 412x915, os dois caminhos do Tirar do pedido (com alergia, e com o pedido saindo inteiro):
+
+  | | Antes | Agora |
+  |---|---|---|
+  | Frase da alergia, 126 px de texto | 101 px cobertos, com o Entendi livre logo abaixo | nenhum; o verde começa 31 px abaixo do Entendi |
+  | Frase do pedido que saiu, 63 px de texto | coberta inteira, com o Entendi em parte (em 360, inteiro) | nenhum |
+  | Sem internet, com o botão do Wi-Fi do caixa (360 e 390) | o botão sobre a primeira linha, até a internet voltar | nenhum; ele volta com o Entendi |
+
+  O verde continua por 10,4 segundos em 390x844, e a frase fica depois dele. Nas três telas a barra do carrinho continua à vista. Com a aba Comandas rolada, e outra mesa chamando, também (360 e 390). O segundo toque do mesmo gesto
+  foi medido de novo, de 60 a 600 ms, em 390 e 412: continua segurado, e a 900 ms passa. Conferidas por imagem a lista e a janela de remover em 1366x657, e as duas frases do lançamento que parou em 1366 e 390.
+- **Segurança**: lido o que mudou, sem nada a corrigir. O cancelamento segue do grupo tocado, que ficou mais estreito, e é o banco que confere a senha e a linha. Nenhuma chamada de rede, tabela, função do banco nem dado
+  guardado no aparelho mudou. O que ficou fora do gancho continua sendo só o número interno do pedido.
+- `npm run lint` sem erro e sem aviso; `npm test` com 888 arquivos e 15085 testes, verde; `npm run build` limpo. Sem migration, sem banco e sem cenário.

@@ -14,7 +14,7 @@ import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { formatarReais } from "@/lib/dinheiro";
 import { plural } from "@/features/jarvas/regras/plural";
-import { composicaoDoItem } from "@/features/pdv/regras/composicaoDoItem";
+import { composicaoDoItem } from "@/features/comandas/regras/composicaoDoItem";
 import MarcaDoPedidoDaMesa from "@/features/qrNaMesa/componentes/MarcaDoPedidoDaMesa";
 
 

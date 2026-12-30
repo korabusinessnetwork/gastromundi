@@ -1,4 +1,4 @@
-import { composicaoDoItem } from "@/features/pdv/regras/composicaoDoItem";
+import { composicaoDoItem } from "@/features/comandas/regras/composicaoDoItem";
 import MarcaDoPedidoDaMesa from "@/features/qrNaMesa/componentes/MarcaDoPedidoDaMesa";
 import "./DetalhesDoItem.css";
 
