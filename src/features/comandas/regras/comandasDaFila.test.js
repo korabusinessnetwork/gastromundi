@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { aplicarFilaNasComandas } from "./comandasDaFila";
+import { aplicarFilaNasComandas, comOQueFaltaSubir, porSubirDaComanda, MOTIVO_ESPERA_O_CAIXA } from "./comandasDaFila";
 
 // Rodada 196 (C10 da varredura de 2026-12-17): ao abrir sem internet, a tela
 // mostra a cópia offline das comandas com o que ainda está na fila por cima,
@@ -139,9 +139,72 @@ describe("aplicarFilaNasComandas", () => {
     expect(lista).toEqual(copia);
   });
 
+  // Rodada 342, ajuste 3 (R-2): a operação que espera o caixa fica horas na fila, e a cópia é mais nova do que
+  // ela. Por cima da cópia, a exclusão escondia a comanda do cliente seguinte, e a lista velha, a Picanha dele.
+  it("a operação parada, esperando o caixa, não entra: a lista sem internet é a mesma que ele via com internet", () => {
+    const retida = { motivo: MOTIVO_ESPERA_O_CAIXA };
+    const naCopia = { ...COMANDA_12, items: [CAFE, PAO], total: 14 };
+    expect(aplicarFilaNasComandas([naCopia], [op({ tipo: "delete", id: "c12", linhas: [], retida })], T1)).toEqual([naCopia]);
+    expect(aplicarFilaNasComandas([naCopia], [op({ tipo: "update_itens", id: "c12", items: [CAFE], baseUids: ["u-cafe"], total: 6, resto: {}, retida })], T1)).toEqual([naCopia]);
+    // Solta, ela volta a valer: é a do caixa, que entrou.
+    expect(aplicarFilaNasComandas([naCopia], [op({ tipo: "delete", id: "c12", linhas: [], retida: null })], T1)).toEqual([]);
+  });
+
   it("entrada estranha não derruba a abertura", () => {
     expect(aplicarFilaNasComandas(null, [], T1)).toEqual([]);
     expect(aplicarFilaNasComandas([COMANDA_12], null, T1)).toEqual([COMANDA_12]);
     expect(aplicarFilaNasComandas([COMANDA_12], [null, { tipo: "insert", __tenant: T1 }], T1)).toEqual([COMANDA_12]);
+  });
+});
+
+// Rodada 342, ajuste 3 (A-1): o que o banco devolve de uma transferência troca a comanda na tela, e o pedido
+// que este aparelho lançou e ainda não subiu sumia dela. A pessoa lançava de novo.
+describe("comOQueFaltaSubir, as comandas do banco com o que falta subir por cima", () => {
+  const lancouPao = (mais = {}) => op({ tipo: "update_itens", id: "c12", items: [CAFE, PAO], baseUids: ["u-cafe"], total: 14, resto: {}, ...mais });
+
+  it("o item lançado aqui continua na comanda, com a conta refeita", () => {
+    expect(comOQueFaltaSubir([COMANDA_12, COMANDA_15], [lancouPao()], T1)).toEqual([{ ...COMANDA_12, items: [CAFE, PAO], total: 14 }, COMANDA_15]);
+  });
+
+  it("e não traz de volta o que foi transferido: vale a quantidade do banco, e só entra a linha nova", () => {
+    const depois = { ...COMANDA_12, items: [], total: 0 };
+    expect(comOQueFaltaSubir([depois], [lancouPao()], T1)).toEqual([{ ...depois, items: [PAO], total: 8 }]);
+  });
+
+  it("o que o banco já tem não entra duas vezes", () => {
+    const jaSubiu = { ...COMANDA_12, items: [CAFE, PAO], total: 14 };
+    expect(comOQueFaltaSubir([jaSubiu], [lancouPao()], T1)).toEqual([jaSubiu]);
+  });
+
+  it("a mesa e o apelido mudados aqui também ficam, e o resto é o do banco", () => {
+    const ops = [op({ tipo: "update", id: "c12", changes: { mesa: "4", updated_at: "antes" } }), lancouPao({ resto: { apelido: "Ana" } })];
+    expect(comOQueFaltaSubir([{ ...COMANDA_12, updated_at: "agora" }], ops, T1)[0]).toMatchObject({ mesa: "4", apelido: "Ana", updated_at: "agora", total: 14 });
+  });
+
+  it("a parada e a de outro estabelecimento não entram", () => {
+    expect(comOQueFaltaSubir([COMANDA_12], [lancouPao({ retida: { motivo: MOTIVO_ESPERA_O_CAIXA } }), { ...lancouPao(), __tenant: "t2" }], T1)).toEqual([COMANDA_12]);
+    expect(comOQueFaltaSubir([COMANDA_12], [lancouPao()], null)).toEqual([COMANDA_12]);
+  });
+});
+
+describe("porSubirDaComanda, o que segura uma transferência", () => {
+  const ops = [
+    op({ tipo: "insert", payload: { id: "c20" } }),
+    op({ tipo: "update_itens", id: "c12", items: [], baseUids: [] }),
+    op({ tipo: "update", id: "c12", changes: { mesa: "1" } }),
+    op({ tipo: "delete", id: "c12" }),
+    op({ tipo: "insert_venda", payload: { id: "c12" } }),
+    op({ tipo: "update_itens", id: "c15", items: [], retida: { motivo: MOTIVO_ESPERA_O_CAIXA } }),
+    { ...op({ tipo: "update_itens", id: "c12", items: [] }), __tenant: "t2" },
+    null,
+  ];
+  const tipos = (ids, tenant = T1) => porSubirDaComanda(ops, ids, tenant).map((o) => o.tipo);
+
+  it("a comanda aberta aqui, os itens e as mudanças dela, na ordem; nunca a exclusão, a parada nem a de outra loja", () => {
+    expect(tipos(["c12"])).toEqual(["update_itens", "update"]);
+    expect(tipos(["c20", "c12"])).toEqual(["insert", "update_itens", "update"]);
+    expect(tipos(["c15"])).toEqual([]);
+    expect(tipos(["c12"], null)).toEqual([]);
+    expect(porSubirDaComanda(null, ["c12"], T1)).toEqual([]);
   });
 });

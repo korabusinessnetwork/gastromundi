@@ -418,6 +418,31 @@ describe("com tudo ligado no banco, cada um abre só o que funciona para o cargo
     expect(nomesDoMenu().filter((n) => n.startsWith("Configurações"))).toEqual([]);
   });
 
+  // Ajuste da rodada 346: os cadastros da Gestão são só da gerência, também no banco. A
+  // loja daqui não tem nenhum gravado, e o banco diz que o caixa não é da gerência.
+  it("e abre sem aviso de falha: os cadastros que só a gerência lê nem são pedidos", async () => {
+    entrarComo("caixa", { ajuste: { relatorio: true } });
+    const pedidas = [];
+    const deSempre = mockSupabase.from.getMockImplementation();
+    mockSupabase.from.mockImplementation((tabela) => {
+      const consulta = deSempre(tabela);
+      if (tabela === "notas_fiscais") pedidas.push(tabela);
+      if (tabela !== "config") return consulta;
+      consulta.in = vi.fn((_, chaves) => {
+        if (!chaves.includes("fichas_tecnicas")) return consulta;
+        pedidas.push(...chaves);
+        return Object.assign(Promise.resolve({ data: [], error: null }), { setHeader() { return this; } });
+      });
+      return consulta;
+    });
+    await abrirOSistema("/app/admin");
+    const area = within(document.querySelector(".admin-view"));
+    expect(area.getByText("Notas Emitidas")).toBeInTheDocument();
+    expect(area.queryByRole("alert")).toBeNull();
+    expect(area.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+    expect(pedidas).toEqual([]);
+  });
+
   it("o caixa de fábrica continua com o cadeado do Relatório, que abre com a senha de um gerente", async () => {
     entrarComo("caixa");
     await abrirOSistema("/app/pdv");

@@ -49,6 +49,9 @@ import { comandasDoSalao } from "@/features/delivery/dados/deliveryPedidos";
 import { useContasPedidas } from "@/features/contaPedida/hooks/useContasPedidas";
 import { pedidaPeloCliente, textoDoAviso } from "@/features/contaPedida/regras/contaPedida";
 import { useChamadosDaMesa } from "@/features/qrNaMesa/hooks/useChamadosDaMesa";
+import { useTransferenciaDisponivel } from "@/features/comandas/hooks/useTransferenciaDisponivel";
+import { usePedidoPorSubir } from "@/features/comandas/hooks/usePedidoPorSubir";
+import { textoDaTransferencia, textoDeEsperarAResposta, textoDeSairSemResposta, textoDoQueNaoFoi } from "@/features/comandas/regras/transferirItens";
 import { textoDoAvisoDeChamado } from "@/features/qrNaMesa/regras/chamados";
 
 
@@ -58,6 +61,7 @@ import { useOpcoesDoCelular } from "./useOpcoesDoCelular";
 import { useEsperasGuardadas } from "./useEsperasGuardadas";
 import { useCarrinhoGuardado } from "./useCarrinhoGuardado";
 import { useCatalogoDeAgora } from "./useCatalogoDeAgora";
+import { useTentativasDeTransferencia } from "./useTentativasDeTransferencia";
 
 const NAO_GUARDOU = "Não deu para guardar os pedidos em espera neste celular. Envie antes de sair ou recarregar.";
 // Rodadas 315 e 316: o pedido com algo que não pode ir. O botão já fica travado, com os
@@ -66,6 +70,9 @@ const TIRE_PARA_LANCAR = "Tire do pedido o que não pode ir para lançar o resto
 const TIRE_PARA_ENVIAR = "Tire do pedido o que não pode ir e envie de novo.";
 // Algo do pedido saiu da venda com o envio já no caminho: nenhum item dele foi gravado.
 const TRAVOU_NO_CAMINHO = new Error("o pedido tem algo que não pode mais ir");
+/** As do provedor, na comanda que devia a resposta de uma transferência (rodada 342): já vêm com a frase da tela. */
+const RECUSAS_DE_LANCAR = ["espera_a_transferencia", "comanda_fechada"];
+const fraseDaFalha = (e, padrao) => (RECUSAS_DE_LANCAR.includes(e?.code) ? e.message : padrao);
 const ESPERE_O_ENVIO = "Os pedidos estão sendo enviados. Espere terminar para sair.";
 // Quanto tempo o aviso de que os pedidos foram enviados fica na tela antes de
 // o celular sair, quando a pessoa veio da pergunta de sair.
@@ -80,7 +87,7 @@ export function useMobilePage() {
   const { redeOnline, aindaComQuemPediu } = useOffline();
   const { ponteEndereco } = useConfig();
   const { products, produtosDaCopia, categoriaGrupoMap } = useCatalogo();
-  const { pending, addPending, updatePending, lancadas, addLancada, cancelarItensComSenha } = useComandas();
+  const { pending, addPending, updatePending, lancadas, addLancada, cancelarItensComSenha, transferirItens, conferirTransferencia } = useComandas();
   const { caixaAberto, sales, sessaoAbertaEm } = useCaixa();
   // Grupos de escolha (sabor, ponto, tamanho), pela mesma carga do PDV do
   // computador (rodada 195, C8), com a última carga boa guardada no aparelho
@@ -266,6 +273,30 @@ export function useMobilePage() {
   const [detalheComanda, setDetalheComanda] = useState(null);
   const [detalheVisible, setDetalheVisible] = useState(false);
   const detalheTimer = useRef(null);
+  // Rodada 342: a janela de transferir itens, por cima da folha. Null, ou um objeto novo a cada abertura, com
+  // o id da comanda dela.
+  const [transferindo, setTransferindo] = useState(null);
+  const transferenciaDisponivel = useTransferenciaDisponivel();
+  const tentativasDeTransferencia = useTentativasDeTransferencia({
+    transferirItens, conferirTransferencia, redeOnline, janela: transferindo, aindaAberta: (id) => abertas.some((o) => o.id === id),
+    aoResponder: ({ origem, quantos, paraOnde, janelaFechou }, { error, destino, origemSaiu, autorizadoPor, jaFeita }) => {
+      if (error) { avisar(textoDoQueNaoFoi(origem.comanda, error), 6000); return; }
+      // A comanda que ficou sem item saiu das abertas: a folha dela não tem mais o que mostrar.
+      if (origemSaiu && detalheComanda?.id === origem.id) fecharDetalhe();
+      if (transferindo?.id === origem.id) setTransferindo(null);
+      avisar(textoDaTransferencia({
+        quantos, de: janelaFechou ? origem.comanda : null, destino: destino?.comanda ?? (jaFeita ? null : paraOnde), autorizadoPor, jaFeita,
+      }), 6000);
+    },
+  });
+  const semRespostaDe = (id) => tentativasDeTransferencia.pendenteDe(id);
+  /** A comanda que deve a resposta de uma transferência não recebe pedido: ela pode já ter saído das abertas (ajuste 3). */
+  const porQueNaoLancar = (order) => (order && semRespostaDe(order.id) ? textoDeEsperarAResposta(order.comanda) : "");
+  /** Sair da janela. Sem a resposta, ela continua devendo, e o aviso diz que o celular confere sozinho. */
+  const sairDaTransferencia = () => {
+    if (transferindo && semRespostaDe(transferindo.id)) avisar(textoDeSairSemResposta(detalheComanda?.comanda), 6000);
+    setTransferindo(null);
+  };
 
   // ── Detalhe da comanda (folha inferior) ───────────────────────
   const abrirDetalhe = (order) => {
@@ -278,6 +309,7 @@ export function useMobilePage() {
     // primeiro relógio apagaria a folha aberta logo depois.
     if (detalheTimer.current) clearTimeout(detalheTimer.current);
     setDetalheVisible(false);
+    setTransferindo(null);
     detalheTimer.current = depois(() => setDetalheComanda(null), 300);
   };
 
@@ -292,6 +324,7 @@ export function useMobilePage() {
   });
 
   const daFolha = detalheVisible ? detalheComanda?.id ?? null : null;
+  const pedidoPorSubir = usePedidoPorSubir(daFolha);
 
   // Rodada 252: as mesas que pediram a conta. O aviso é de quem cobra, e não
   // entra na frente de uma venda no PDV rápido. A conta que o cliente pediu pelo QR
@@ -333,6 +366,8 @@ export function useMobilePage() {
     quantasAbertas.current = abertas.length;
     if (daFolhaNaLista) { vistaNaLista.current = daFolha; return; }
     if (daFolha === null || vistaNaLista.current !== daFolha) return;
+    // A transferência que esvaziou a comanda a tira da lista: quem conta é a janela, quando souber.
+    if (transferindo && semRespostaDe(daFolha)) return;
     // A releitura volta vazia, sem erro, com o login vencido ou a mensalidade
     // bloqueada (rodada 236): o salão inteiro sumir de uma vez não diz que esta
     // comanda fechou. Quando a lista voltar sem ela, a folha fecha.
@@ -342,14 +377,14 @@ export function useMobilePage() {
     depois(() => setToast(""), 4000);
     fecharDetalhe();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [daFolha, daFolhaNaLista, abertas.length]);
+  }, [daFolha, daFolhaNaLista, abertas.length, transferindo]);
 
   // Comanda "em edição" (para a trava): a que está aberta em detalhe, ou
   // a que o garçom está digitando no fluxo de lançamento. A folha da comanda que
   // já pediu a conta não a segura mais, nem depois de o caixa marcar Conta
   // entregue: é a hora de ele entrar nela para cobrar, e o celular costuma ir
-  // para o bolso com a folha aberta. A exceção é a janela de excluir item, que
-  // muda o total: enquanto ela está aberta, a comanda fica segura.
+  // para o bolso com a folha aberta. As exceções são a janela de excluir item e a de
+  // transferir, que mudam o total: enquanto uma está aberta, a comanda fica segura.
   const [excluindoItem, setExcluindoItem] = useState(false);
   // Pelo id, e não pelo número: a que saiu do caixa pode já ter outra no lugar. A
   // folha guarda a última versão vista, para quando a comanda some da lista.
@@ -362,12 +397,23 @@ export function useMobilePage() {
   }, [vivaNaLista]);
   const naFolha = vivaNaLista ?? detalheComanda;
   const comandaEmEdicao = naFolha
-    ? contaPedida.jaPediu(naFolha.id) && !excluindoItem ? null : naFolha
+    ? contaPedida.jaPediu(naFolha.id) && !excluindoItem && !transferindo ? null : naFolha
     : aba === "pedido" && lancComanda.trim()
     ? mapa[lancComanda.trim()]
     : null;
   const { bloqueio } = useTravaComanda(comandaEmEdicao, true);
   const emUsoPorOutro = (order) => travadaPorOutro(order, currentUser?.username);
+
+  // Outro aparelho entrou na comanda com a janela de transferir aberta: ele pode estar recebendo o
+  // pagamento, e tirar itens mudaria o total. Com a resposta a caminho, quem decide é o banco, e conferir a
+  // que se perdeu é só leitura.
+  const quemEntrou = bloqueio?.nome ?? (naFolha && emUsoPorOutro(naFolha) ? nomeTrava(naFolha) : null);
+  useEffect(() => {
+    if (!transferindo || semRespostaDe(transferindo.id) || !quemEntrou) return;
+    setTransferindo(null);
+    avisar(`Os itens não foram transferidos, porque ${quemEntrou} abriu a comanda. Tente de novo quando ela for liberada.`, 6000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transferindo, quemEntrou]);
 
   // ── Cardápio ──────────────────────────────────────────────────
   // Só o que está no cardápio: o catálogo traz também o pausado, o insumo e o
@@ -737,6 +783,11 @@ export function useMobilePage() {
       setShowEsperas(true);
       return;
     }
+    // Depois das esperas: com outras acumuladas ele vira mais uma, e ela não some.
+    if (cartItems.length > 0 && porQueNaoLancar(existente)) {
+      setLancErro(porQueNaoLancar(existente));
+      return;
+    }
 
     setSalvando(true);
     // O dono e a versão do carrinho, pegos agora: o carrinho que chega ao banco
@@ -792,7 +843,7 @@ export function useMobilePage() {
         setLancErro(TIRE_PARA_LANCAR);
       } else {
         console.error("Erro ao lançar pedido:", e);
-        setLancErro("Erro ao lançar. Tente de novo.");
+        setLancErro(fraseDaFalha(e, "Erro ao lançar. Tente de novo."));
       }
     } finally {
       setSalvando(false);
@@ -854,6 +905,10 @@ export function useMobilePage() {
         ficou(esp, `Em uso por ${nomeTrava(existente)}. Aguarde liberar e envie de novo.`);
         continue;
       }
+      if (porQueNaoLancar(existente)) {
+        ficou(esp, porQueNaoLancar(existente));
+        continue;
+      }
       try {
         const gravado = await gravarLancamento(esp.comanda, esp.mesa || "", esp.items, esp.apelido || "");
         enviados++;
@@ -865,7 +920,7 @@ export function useMobilePage() {
         setEsperas((prev) => prev.filter((e) => !mesmaEspera(e, esp)));
       } catch (e) {
         if (e !== TRAVOU_NO_CAMINHO) console.error("Erro ao enviar espera:", e);
-        ficou(esp, e === TRAVOU_NO_CAMINHO ? TIRE_PARA_ENVIAR : "Erro ao enviar. Tente de novo.");
+        ficou(esp, e === TRAVOU_NO_CAMINHO ? TIRE_PARA_ENVIAR : fraseDaFalha(e, "Erro ao enviar. Tente de novo."));
       }
     }
     setEsperas((prev) => prev.map((e) => {
@@ -966,6 +1021,7 @@ export function useMobilePage() {
     abrirModalLancar, selecionarComanda, persistirLancamento, handleLancar, porEmEspera,
     enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas,
     fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem,
+    transferindo, setTransferindo, transferenciaDisponivel, tentativasDeTransferencia, sairDaTransferencia, pedidoPorSubir, porQueNaoLancar, avisar,
     chamados: chamadosDaMesa.chamados, atenderMesa,
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
     pedindoSairComCarrinho, continuarNoPedidoAoSair, sairSemLancar, lancarESair,

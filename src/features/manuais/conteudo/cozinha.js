@@ -6,7 +6,7 @@ export const MANUAIS = [
     id: "cozinha-painel-de-producao",
     area: "cozinha",
     titulo: "Usar o painel de produção da cozinha",
-    resumo: "Como a cozinha acompanha os pedidos lançados, marca o começo do preparo, avisa quando está pronto e tira da venda o prato que acabou.",
+    resumo: "Como a cozinha acompanha os pedidos lançados, marca o começo do preparo, lê a receita do prato, avisa quando está pronto e tira da venda o prato que acabou.",
     modulo: "cozinha",
     tela: { rotulo: "Cozinha", rota: "/app/cozinha" },
     secoes: [
@@ -31,6 +31,15 @@ export const MANUAIS = [
           "O pedido sai do painel quando a comanda é fechada no caixa.",
         ],
         dica: "Pedido parado há mais de 15 minutos na mesma etapa ganha um sinal de atraso no cartão.",
+      },
+      {
+        titulo: "Ver a receita do prato",
+        passos: [
+          "Toque em “Receita”, ao lado do item. A janela mostra quanto rende, os ingredientes com as quantidades e o modo de preparo.",
+          "As quantidades são da receita inteira, e não do pedido: veja quantas porções ela rende antes de separar os ingredientes.",
+          "O combo mostra a receita de cada prato dele, uma embaixo da outra.",
+        ],
+        dica: "O item sem “Receita” não tem ficha técnica. Quem monta a ficha é a gerência.",
       },
       {
         titulo: "Ver o total a fazer",
@@ -71,7 +80,7 @@ export const MANUAIS = [
         titulo: "No celular",
         passos: [
           "As etapas se chamam “Fila”, “Em preparo” e “Prontos”, e os botões são “Começar preparo” e “Marcar pronto”.",
-          "O aviso de que acabou funciona igual: toque no item, escolha na janela, e a faixa “Acabou hoje” aparece no alto da lista.",
+          "A “Receita” e o aviso de que acabou funcionam igual nos pedidos da “Fila” e em “Em preparo”. No aviso, toque no item, escolha na janela, e a faixa “Acabou hoje” aparece no alto da lista.",
         ],
       },
     ],

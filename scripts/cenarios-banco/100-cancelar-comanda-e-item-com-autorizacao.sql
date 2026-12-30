@@ -765,8 +765,14 @@ SELECT teste.funcionarios98();
 SELECT teste.comandas98();
 SELECT teste.como_funcionario98('garcom', :A, 'c9800000-0000-0000-0000-00000000000c'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.cancelou98(teste.cancelar_itens98('p-a1', '[{"uid":"u2","qty":1}]', 'caiu no chão', 'senha-do-gil'))
-  AND teste.linhas98($$DELETE FROM public.pending WHERE id = 'p-a1'$$) = 1,
-  '16. o garçom cancela a Batata com a senha do Gil, e a comanda sai das abertas');
+  AND teste.recusa98($$DELETE FROM public.pending WHERE id = 'p-a1'$$) LIKE 'GMC09 %',
+  '16. o garçom cancela a Batata com a senha do Gil, e não apaga a comanda, que ainda tem a Cerveja (20270521)');
+RESET ROLE;
+-- Quem fecha a comanda é o caixa.
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.linhas98($$DELETE FROM public.pending WHERE id = 'p-a1'$$) = 1, '16. fechada pelo caixa, a comanda sai das abertas');
+RESET ROLE;
+SELECT teste.como_funcionario98('garcom', :A, 'c9800000-0000-0000-0000-00000000000c'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa98($$INSERT INTO public.pending (id, comanda, items, status, total, tenant_id)
     VALUES ('p-a1', '1', '[]', 'open', 0, 'aaaaaaaa-0000-0000-0000-000000000001')$$) IS NULL
   AND teste.linhas98($$DELETE FROM public.pending WHERE id = 'p-a1'$$) = 1,

@@ -68,7 +68,7 @@ beforeEach(() => {
     pedidos.push(headers.get("Authorization"));
     const tenant = quemPede(headers);
     if (tenant === undefined) return resposta({ code: "PGRST303", message: "JWT expired" }, 401);
-    if (pathname === "/rest/v1/rpc/assinatura_atual_ativa") return resposta(true);
+    if (pathname === "/rest/v1/rpc/assinatura_atual_ativa" || pathname === "/rest/v1/rpc/gestao_ativa_no_cadastro") return resposta(true);
     if (method === "POST") {
       const { key, value } = JSON.parse(body);
       if (!tenant) return resposta({ code: "42501", message: "row-level security" }, 401);

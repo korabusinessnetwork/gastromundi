@@ -406,6 +406,20 @@ describe("FinanceiroView, fichas técnicas que não carregaram", () => {
     await waitFor(() => expect(card("Lucro (vendas − custo das fichas − saídas pagas)")).toBe("R$ 70,00"));
     expect(screen.queryByRole("alert")).toBeNull();
   });
+
+  // Rodada 346: o banco esconde as fichas de quem não é da gerência ativa, sem dar
+  // erro. Tomado por "nenhuma ficha", o custo seria zero e o lucro, a venda inteira.
+  it("fichas que o banco escondeu não viram lucro sem custo; sem ficha nenhuma, a conta segue", async () => {
+    const naoVeio = { sales: [venda("2026-07-15T18:00:00.000Z")], erroFichas: { code: "PGRST116", message: "no rows" } };
+    mockSupabase.current.setRpcResult("gestao_ativa_no_cadastro", { data: false, error: null });
+    const { unmount } = await montar(naoVeio);
+    expect(card("Lucro (o custo dos produtos não carregou)")).toBe("—");
+    unmount();
+
+    mockSupabase.current.setRpcResult("gestao_ativa_no_cadastro", { data: true, error: null });
+    await montar(naoVeio);
+    expect(screen.queryByText(/o custo dos produtos não carregou/i)).toBeNull();
+  });
 });
 
 // Rodada 250: a taxa da maquininha sai do lucro, e a tela diz quanto ainda vai cair.

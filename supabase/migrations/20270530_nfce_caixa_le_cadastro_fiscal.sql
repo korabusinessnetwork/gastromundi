@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270520 · O caixa lê o cadastro fiscal e o banco fiscal fechado.
+-- 20270530 · O caixa lê o cadastro fiscal e o banco fiscal fechado.
 --            Rodada 231, frente 2 do raio-x da nota fiscal de 2026-12-20.
 --
 -- OS DEFEITOS
@@ -204,7 +204,7 @@ BEGIN
    WHERE p.tenant_id = p_tenant_id
      AND p.token_secret_id IS NOT NULL;
 
-  -- ── Os segredos do certificado no cofre (20270520) ─────────────
+  -- ── Os segredos do certificado no cofre (20270530) ─────────────
   -- Lidos ANTES da varredura: ela apaga a ficha (tenant_certificado_fiscal),
   -- que é o único lugar que guarda os ids. Sem isso, certificado, senha e CSC
   -- ficavam no Vault depois da eliminação (S-10, C48).
@@ -268,7 +268,7 @@ BEGIN
     v_contagem := v_contagem || jsonb_build_object('segredos_do_emissor', v_n);
   END IF;
 
-  -- ── O cofre: certificado, senha e CSC (20270520) ────────────────
+  -- ── O cofre: certificado, senha e CSC (20270530) ────────────────
   -- Pelos ids da ficha e também pelo nome que a gravação dá a cada segredo
   -- (com o id do estabelecimento), para não sobrar o que ficou sem ficha.
   -- Mesma transação: se algo acima falhar, nada sai do cofre.
@@ -333,4 +333,4 @@ $function$;
 REVOKE EXECUTE ON FUNCTION public.apagar_dados_estabelecimento(uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.apagar_dados_estabelecimento(uuid, text) TO authenticated, service_role;
 
-SELECT public.vigia_aceitar('20270520_nfce_caixa_le_cadastro_fiscal');
+SELECT public.vigia_aceitar('20270530_nfce_caixa_le_cadastro_fiscal');

@@ -10,6 +10,7 @@
 import { isErroDeRede } from "@/lib/offline/rede";
 import { recusaDaMensalidade } from "@/features/caixa/regras/avisosDoCancelamento";
 import { mesmoNoResumo } from "@/features/comandas/regras/itensDaConta";
+import { ehLinha, numeroDoItem } from "@/features/comandas/regras/comandaItens";
 
 /**
  * Frases da senha recusada. O banco devolve as mesmas (migration 20270209), e o
@@ -71,8 +72,8 @@ export function recusaDoCancelamento(error) {
  */
 export function pedidoDoItem(items, indice, qty) {
   const linha = Array.isArray(items) ? items[indice] : null;
-  if (!linha || typeof linha !== "object") return null;
-  const quantidade = qty ?? linha.qty ?? 1;
+  if (!ehLinha(linha ?? null)) return null;
+  const quantidade = qty ?? numeroDoItem(linha.qty, 1);
   if (linha.uid) return { uid: linha.uid, qty: quantidade };
   return { indice, name: linha.name, price: linha.price, qty: quantidade };
 }
@@ -87,8 +88,8 @@ export function pedidosDoGrupo(items, item, qty) {
   const pedidos = [];
   let restante = qty;
   lista.forEach((linha, indice) => {
-    if (restante <= 0 || !linha || linha.cancelado || !mesmoNoResumo(linha, item)) return;
-    const daLinha = Math.min(linha.qty ?? 1, restante);
+    if (restante <= 0 || !ehLinha(linha) || linha.cancelado || !mesmoNoResumo(linha, item)) return;
+    const daLinha = Math.min(numeroDoItem(linha.qty, 1), restante);
     restante -= daLinha;
     pedidos.push(pedidoDoItem(lista, indice, daLinha));
   });

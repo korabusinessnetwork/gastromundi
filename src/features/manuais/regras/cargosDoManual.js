@@ -148,6 +148,7 @@ export const CARGOS_DOS_MANUAIS = {
   "celular-lancar-um-pedido": NO_PALM,
   "celular-pedidos-em-espera": NO_PALM,
   "celular-comandas": NO_PALM,
+  "celular-transferir-itens": NO_PALM,
   "celular-painel-do-garcom": NO_PALM,
   "celular-aba-mais": NO_PALM,
   // Vender no balcão é a Frente de Caixa no celular, que o garçom não tem.

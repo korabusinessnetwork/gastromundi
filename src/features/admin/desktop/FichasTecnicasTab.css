@@ -203,8 +203,6 @@
   flex-shrink: 0;
 }
 
-.fichas-tab__rendimento-unidade.fichas-tab__rendimento-unidade--vinculado { color: var(--gm-accent); }
-
 .fichas-tab__form-corpo {
   display: grid;
   grid-template-columns: 1fr 280px;

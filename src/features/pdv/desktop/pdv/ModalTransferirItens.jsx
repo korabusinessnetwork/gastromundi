@@ -2,6 +2,7 @@ import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { createPortal } from "react-dom";
 import { LuArrowLeftRight } from "react-icons/lu";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
+import { ehLinha, numeroDoItem } from "@/features/comandas/regras/comandaItens";
 import DetalhesDoItem from "../DetalhesDoItem";
 
 import { formatarReais } from "@/lib/dinheiro";
@@ -48,9 +49,9 @@ export default function ModalTransferirItens({ tela }) {
                     `transQtds` é indexado por posição na lista de `selected`. */}
                 {(Array.isArray(selected?.items) ? selected.items : [])
                   .map((item, idx) => ({ item, idx }))
-                  .filter(({ item }) => !item?.cancelado)
+                  .filter(({ item }) => ehLinha(item) && !item.cancelado)
                   .map(({ item, idx }) => {
-                  const qty    = item.qty ?? 1;
+                  const qty    = numeroDoItem(item.qty, 1);
                   const qSel   = transQtds[idx] ?? 0;
                   const ativo  = qSel > 0;
                   return (

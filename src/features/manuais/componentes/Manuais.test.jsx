@@ -533,7 +533,7 @@ describe("Manuais, cada cargo só com os dele", () => {
   it("o garçom vê três assuntos, o trabalho dele primeiro, e nenhum é o Caixa nem as Vendas", () => {
     deVerdade(quem("garcom"));
     expect(assuntos()).toEqual(["No celular", "Cozinha", "Configurações e assinatura"]);
-    expect(titulos()).toHaveLength(9);
+    expect(titulos()).toHaveLength(10);
     expect(titulos()).toContain("Lançar um pedido pelo celular");
     expect(titulos()).not.toContain("Vender no balcão pelo celular");
   });
@@ -625,7 +625,7 @@ describe("Manuais, a pessoa muda com a página aberta (rodada 341)", () => {
     rerender(tela());
     expect(screen.queryByText("Abrir o caixa")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Manuais" })).toBeInTheDocument();
-    expect(titulos()).toHaveLength(9);
+    expect(titulos()).toHaveLength(10);
   });
 
   it("o caixa que vira garçom também, e o contrário", async () => {

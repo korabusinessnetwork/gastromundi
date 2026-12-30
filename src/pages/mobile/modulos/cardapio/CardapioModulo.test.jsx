@@ -109,6 +109,8 @@ describe("CardapioModulo, prato que a cozinha avisou que acabou", () => {
       marcarVoltou.mockResolvedValue({ error: { message: "Sem internet, tente de novo." } });
       fireEvent.click(screen.getByRole("button", { name: "Voltou, Café expresso" }));
       const alerta = await screen.findByRole("alert");
+      // A rolagem vem num efeito, depois de o aviso entrar na página: na máquina ocupada ela ainda não aconteceu aqui.
+      await waitFor(() => expect(rolar).toHaveBeenCalled());
       expect(rolar).toHaveBeenCalledTimes(1);
       expect(rolar.mock.contexts[0]).toBe(alerta);
       expect(rolar).toHaveBeenCalledWith({ block: "nearest" });

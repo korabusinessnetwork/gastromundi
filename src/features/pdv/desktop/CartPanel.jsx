@@ -10,7 +10,7 @@ import BotaoReimprimirVia from "./BotaoReimprimirVia";
 import DetalhesDoItem from "./DetalhesDoItem";
 import "./CartPanel.css";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
-import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import { contarUnidades, ehLinha, itensCancelados, itensNaoCancelados, porQueNaoSoma, quantidadeCancelada, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { formatarReais } from "@/lib/dinheiro";
 import { plural } from "@/features/jarvas/regras/plural";
@@ -28,9 +28,10 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
   // para totais e contagens, exclui cancelados
   const itensAtivos     = itensNaoCancelados(itensAcumulados);
   const total           = items.reduce((s, i) => s + i.price * i.qty, 0);
-  const totalAcumulado  = itensAtivos.reduce((s, i) => s + i.price * (i.qty ?? 1), 0);
-  const totalGeral      = totalAcumulado + total;
-  const qtdGeral        = itensAtivos.reduce((s, i) => s + (i.qty ?? 1), 0)
+  const totalGeral      = totalItensAtivos(itensAcumulados) + total;
+  // Com um item que não dá para ler não há total: a tela de receber diz qual é (rodada 342, ajuste 3).
+  const contaIlegivel   = Boolean(porQueNaoSoma(itensAcumulados));
+  const qtdGeral        = contarUnidades(itensAcumulados)
                         + items.reduce((s, i) => s + i.qty, 0);
   const temItens        = items.length > 0 || itensAcumulados.length > 0;
   const temItensNovos   = items.length > 0;
@@ -155,14 +156,16 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
           {itensAcumulados.length > 0 && (
             <>
               <div className="cart-panel__secao-titulo">
-                <span className="cart-panel__valor-inteiro">Lançados ({itensAtivos.reduce((s, i) => s + (i.qty ?? 1), 0)})</span>
-                {itensAcumulados.some(i => i.cancelado) && (
+                <span className="cart-panel__valor-inteiro">Lançados ({contarUnidades(itensAcumulados)})</span>
+                {itensCancelados(itensAcumulados).length > 0 && (
                   <span className="cart-panel__secao-cancelados">
-                    · {itensAcumulados.filter(i => i.cancelado).reduce((s, i) => s + (i.qty ?? 1), 0)} cancelado(s)
+                    · {quantidadeCancelada(itensAcumulados)} cancelado(s)
                   </span>
                 )}
               </div>
               {itensAcumulados.map((item, idx) => {
+                // O `idx` é o da comanda: o que não é linha é pulado aqui, e não tirado antes.
+                if (!ehLinha(item)) return null;
                 const qty      = item.qty ?? 1;
                 const cancelado = !!item.cancelado;
                 return (
@@ -331,7 +334,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
         <div className="cart-panel__total-linha">
           <span className="cart-panel__total-label">Total da comanda</span>
           <span className="cart-panel__total-valor">
-            {formatarReais(totalGeral)}
+            {contaIlegivel ? "—" : formatarReais(totalGeral)}
           </span>
         </div>
 
@@ -363,7 +366,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
               <LuWallet size={15} className="cart-panel__icone-botao" />
               Finalizar comanda
             </span>
-            {!balcao && totalGeral > 0 && <>{" "}<span className="cart-panel__valor-inteiro">· {formatarReais(totalGeral)}</span></>}
+            {!balcao && !contaIlegivel && totalGeral > 0 && <>{" "}<span className="cart-panel__valor-inteiro">· {formatarReais(totalGeral)}</span></>}
           </span>
           <kbd className="gm-atalho" aria-hidden="true">F9</kbd>
         </button>
@@ -545,7 +548,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
               </div>
               <div className="cart-panel__resumo-total">
                 <div className="cart-panel__resumo-total-label">Total</div>
-                <div className="cart-panel__resumo-total-valor">{formatarReais(totalGeral)}</div>
+                <div className="cart-panel__resumo-total-valor">{contaIlegivel ? "—" : formatarReais(totalGeral)}</div>
               </div>
             </div>
 

@@ -30,6 +30,7 @@ describe("os manuais dizem para onde vai o que a pessoa acrescenta ao pedido da 
   // Ajuste 2 da revisão: onde se tira ou se leva um item já lançado, as duas linhas do mesmo produto existem.
   it.each([
     ["celular, excluir um item", CELULAR, "celular-comandas", "Excluir um item"],
+    ["celular, transferir", CELULAR, "celular-transferir-itens", "Transferir"],
     ["Frente de Caixa, transferir", VENDAS, "vendas-transferir", "Transferir itens"],
     ["Frente de Caixa, na tela de pagamento", VENDAS, "vendas-cancelar-item", "Na tela de pagamento"],
   ])("%s: manda conferir a observação e a marca antes de tocar", (_onde, manuais, id, titulo) => {

@@ -60,6 +60,7 @@ const TOKEN = `x.${btoa(JSON.stringify({ app_metadata: { tenant_id: "t1" } }))}.
 
 beforeEach(() => {
   mockSupabase.current.reset();
+  mockSupabase.current.setRpcResult("gestao_ativa_no_cadastro", { data: true, error: null });
   mockSupabase.current.auth.getSession.mockResolvedValue({ data: { session: { access_token: TOKEN } }, error: null });
   setAppMock({ currentUser: DONO });
   config();

@@ -254,6 +254,11 @@ export const supabaseFalso = {
     const handler = banco.rpcHandlers[nome];
     if (handler) return handler(args, eu);
     if (nome === "assinatura_atual_ativa") return { data: true, error: null };
+    // Rodada 342 (20270521): a exclusão que esperou na fila sobe por esta função, que apaga a comanda.
+    if (nome === "excluir_comanda_conferida") {
+      banco.gravacoes.push({ tabela: "pending", operacao: "delete", linha: null, tenant: eu?.tenant ?? null, quem: eu?.sub ?? null });
+      return { data: { saiu: true, comanda: null }, error: null };
+    }
     if (nome === "sincronizar_status_assinatura") return { data: "ativo", error: null };
     return { data: null, error: null };
   }),

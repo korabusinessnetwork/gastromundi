@@ -372,7 +372,7 @@ RESET ROLE;
 SELECT teste.conferir((SELECT provedor = 'brasilnfe' FROM public.tenant_fiscal_config WHERE tenant_id = :A),
   '135 8. a configuração da loja A continua no emissor');
 SELECT teste.como135('admin', :B); SET LOCAL ROLE authenticated;
--- Desde a 20270520 (revisão de segurança do PR 316) o app não apaga a
+-- Desde a 20270530 (revisão de segurança do PR 316) o app não apaga a
 -- configuração de ninguém: apagar e criar de novo voltaria o contador da nota.
 SELECT teste.conferir(teste.recusa135($q$DELETE FROM public.tenant_fiscal_config WHERE tenant_id = 'bbbbbbbb-0000-0000-0000-000000000002'$q$) LIKE '42501%',
   '135 8. nem o dono da loja na Sefaz direta apaga a configuração pelo app (o contador da nota voltaria)');

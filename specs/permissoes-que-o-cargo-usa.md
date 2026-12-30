@@ -60,7 +60,7 @@ O computador tem caminho: **o Palm abre no computador também**, e é para onde 
 | Abrir comanda e lançar pedido, com escolhas e observação | Palm, no celular ou no computador |
 | Cancelar item com a senha de um gerente | Palm, na comanda, na lixeira do item |
 | Pedir a conta, atender a mesa que chamou, conferir o pedido da mesa | Palm |
-| **Transferir itens de uma comanda para outra** (o banco aceita) | **Sem caminho para ele.** Quem tem a Frente de Caixa |
+| **Transferir itens de uma comanda para outra** (o banco aceita) | **Sem caminho para ele.** Quem tem a Frente de Caixa. **Desde a rodada 342:** Palm, na comanda, com a senha de um gerente ou administrador (`specs/transferir-itens-pelo-celular.md`) |
 | **Mudar a mesa ou o apelido** de comanda que já tem mesa | **Sem caminho.** O Palm só preenche a mesa vazia. Quem tem a Frente de Caixa |
 | **Vincular o cliente** à comanda (com a permissão Clientes) | **Sem caminho.** Quem tem a Frente de Caixa |
 | **Reimprimir a via da cozinha e imprimir a conta** na impressora do computador | **Sem caminho.** O Palm avisa o caixa com "Pedir a conta"; a via, com quem tem a Frente de Caixa |
@@ -117,6 +117,8 @@ Nada: ligar ou desligar não mudava o sistema (seção 5).
 - **B. Trazer para o Palm o que é do serviço do garçom**, transferir itens e mudar a mesa, que o banco já aceita dele. É uma rodada do celular,
   sem banco.
 - **C. A Ficha Técnica para quem cozinha.** Hoje só a gerência lê a receita. Uma consulta, só de leitura, no painel da Cozinha resolveria.
+  **Respondida em 2026-12-30: "Sim, sem os custos."** Feita na rodada 346: o item do pedido ganhou o botão Receita, para quem tem a permissão Cozinha,
+  e o custo passou a ser só da gerência também no banco (`specs/ficha-tecnica-na-cozinha.md`).
 - **D. Os Manuais para toda a equipe.** Eles ensinam o garçom e o caixa, e só abre quem tem a Gestão.
 
 ## 5. "Transferir comandas": ninguém lê a chave

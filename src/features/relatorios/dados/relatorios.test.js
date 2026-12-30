@@ -278,11 +278,24 @@ describe("buscarFichasTecnicas", () => {
 
   it("retorna lista vazia quando nenhuma ficha foi cadastrada ainda (não é erro)", async () => {
     mockSupabase.current.setTableError("config", { code: "PGRST116", message: "no rows" });
+    mockSupabase.current.setRpcResult("gestao_ativa_no_cadastro", { data: true, error: null });
 
     const { data, error } = await buscarFichasTecnicas();
 
     expect(error).toBeNull();
     expect(data).toEqual([]);
+  });
+
+  // Rodada 346: a chave existe e o banco a esconde de quem não é da gerência ativa.
+  // Sem o erro, o lucro sairia com custo zero e a margem diria "sem custo cadastrado".
+  it.each([
+    ["não é da gerência ativa", { data: false, error: null }, "leitura_sem_cargo"],
+    ["não conseguiu perguntar", { data: null, error: { code: "42501" } }, "42501"],
+  ])("nenhuma linha para quem %s é erro, e nunca 'nenhuma ficha'", async (_, resposta, code) => {
+    mockSupabase.current.setTableError("config", { code: "PGRST116", message: "no rows" });
+    mockSupabase.current.setRpcResult("gestao_ativa_no_cadastro", resposta);
+
+    expect(await buscarFichasTecnicas()).toMatchObject({ data: [], error: { code } });
   });
 });
 

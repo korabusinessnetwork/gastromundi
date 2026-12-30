@@ -1,6 +1,8 @@
 import { useResponsive } from "@/utils/hooks";
 import { usePainelDaCozinha } from "@/features/cozinha/hooks/usePainelDaCozinha";
 import AvisosDaCozinha from "@/features/cozinha/componentes/AvisosDaCozinha";
+import BotaoReceita from "@/features/cozinha/componentes/BotaoReceita";
+import JanelaReceita from "@/features/cozinha/componentes/JanelaReceita";
 import RotuloAcabou from "@/features/cozinha/componentes/RotuloAcabou";
 import TotalAFazer from "@/features/cozinha/componentes/TotalAFazer";
 import { getSizes } from "@/constants/sizes";
@@ -31,11 +33,12 @@ const LIMITE_DO_TOTAL = 6;
  * os do `usePainelDaCozinha`, o mesmo do celular.
  *
  * Tocar num item do pedido abre o "Acabou" (rodada 231), que tira o prato de
- * todas as telas de venda; a faixa no topo mostra o que está fora.
+ * todas as telas de venda; a faixa no topo mostra o que está fora. Ao lado do item
+ * que tem ficha técnica, "Receita" (rodada 346) mostra como se faz.
  */
 export default function CozinhaView() {
   const {
-    colunas, total, loading, erro, recarregar, avisos, processando, comecar, terminar, voltar,
+    colunas, total, loading, erro, recarregar, avisos, receitas, processando, comecar, terminar, voltar,
   } = usePainelDaCozinha();
   const { width } = useResponsive();
   const sz = getSizes(width);
@@ -77,6 +80,7 @@ export default function CozinhaView() {
       )}
 
       <AvisosDaCozinha avisos={avisos} />
+      {receitas.item && <JanelaReceita receitas={receitas} />}
       <TotalAFazer total={total} limite={LIMITE_DO_TOTAL} />
 
       {/* Colunas */}
@@ -111,6 +115,7 @@ export default function CozinhaView() {
                       onImprimirVia={() => handleImprimirVia(pedido)}
                       onTocarItem={avisos.disponivel ? avisos.tocarNoItem : null}
                       foraDaVenda={avisos.foraDaVenda}
+                      receitas={receitas}
                     />
                   ))
                 )}
@@ -123,7 +128,7 @@ export default function CozinhaView() {
   );
 }
 
-function PedidoCard({ pedido, processando, onIniciarPreparo, onMarcarPronto, onVoltar, onImprimirVia, onTocarItem, foraDaVenda }) {
+function PedidoCard({ pedido, processando, onIniciarPreparo, onMarcarPronto, onVoltar, onImprimirVia, onTocarItem, foraDaVenda, receitas }) {
   const status = statusCozinha(pedido);
   const referencia = referenciaDaEtapa(pedido);
   const minutos = tempoDecorridoMin(referencia);
@@ -160,7 +165,7 @@ function PedidoCard({ pedido, processando, onIniciarPreparo, onMarcarPronto, onV
       )}
 
       {/* Itens */}
-      <div className="pedido-card__itens">
+      <div className="pedido-card__itens itens-com-receita">
         {pedido.items.map((item, idx) => {
           const escolhas = escolhasNoTexto(item);
           const conteudo = (
@@ -174,14 +179,20 @@ function PedidoCard({ pedido, processando, onIniciarPreparo, onMarcarPronto, onV
               )}
             </>
           );
-          // Sem o Acabou no banco ainda, o item é só texto, como antes.
-          return onTocarItem ? (
-            <button key={item.uid ?? idx} type="button" className="pedido-card__item pedido-card__item--tocavel" onClick={() => onTocarItem(item)}>
-              <span className="pedido-card__item-texto">{conteudo}</span>
-              <RotuloAcabou item={item} foraDaVenda={foraDaVenda} />
-            </button>
-          ) : (
-            <div key={item.uid ?? idx} className="pedido-card__item">{conteudo}</div>
+          const temReceita = receitas.oferece(item);
+          return (
+            <div key={item.uid ?? idx} className={`linha-do-item${temReceita ? " linha-do-item--com-receita" : ""}`}>
+              {/* Sem o Acabou no banco ainda, o item é só texto, como antes. */}
+              {onTocarItem ? (
+                <button type="button" className="pedido-card__item pedido-card__item--tocavel" onClick={() => onTocarItem(item)}>
+                  <span className="pedido-card__item-texto">{conteudo}</span>
+                  <RotuloAcabou item={item} foraDaVenda={foraDaVenda} />
+                </button>
+              ) : (
+                <div className="pedido-card__item">{conteudo}</div>
+              )}
+              {temReceita && <BotaoReceita item={item} onAbrir={receitas.abrir} />}
+            </div>
           );
         })}
       </div>

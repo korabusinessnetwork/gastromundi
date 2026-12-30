@@ -15,7 +15,7 @@ import MarcaDoPedidoDaMesa from "@/features/qrNaMesa/componentes/MarcaDoPedidoDa
 // Resumo do pedido: os itens da comanda e os totais.
 export default function ResumoPedido({ tela }) {
   const {
-    aplicarTaxa, setAplicarTaxa, taxaServico, percentualTaxa, ajusteAplicado, setAjusteAplicado, modoRemocao, setModoRemocao, itensVisiveis, subtotal, valorAjuste, total, abrirRemocao, isMob, comanda, onRemoverItem,
+    aplicarTaxa, setAplicarTaxa, taxaServico, percentualTaxa, ajusteAplicado, setAjusteAplicado, modoRemocao, setModoRemocao, itensVisiveis, subtotal, valorAjuste, total, contaIlegivel, abrirRemocao, isMob, comanda, onRemoverItem,
   } = tela;
   return (
     <div className={`checkout-view__resumo${isMob ? " checkout-view__resumo--mob" : ""}`}>
@@ -27,7 +27,8 @@ export default function ResumoPedido({ tela }) {
 
       {itensVisiveis.map((item, i) => {
         const obsArr = Array.isArray(item.obs) ? item.obs : [];
-        const qty = item.qty;
+        // A quantidade que não dá para ler (rodada 342, ajuste 3): o aviso junto do Receber diz o que fazer.
+        const qty = Number.isFinite(item.qty) ? item.qty : "?";
         const composicao = composicaoDoItem(item);
         return (
           <div key={item.uid ?? i} className="checkout-view__item">
@@ -144,7 +145,7 @@ export default function ResumoPedido({ tela }) {
       <div className="checkout-view__total-linha">
         <span className="checkout-view__total-label">Total</span>
         <span className="checkout-view__total-valor">
-          {formatarReais(total)}
+          {contaIlegivel ? "—" : formatarReais(total)}
         </span>
       </div>
 

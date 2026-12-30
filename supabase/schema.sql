@@ -507,6 +507,7 @@ CREATE TABLE public.pending (
   em_preparo_em   timestamptz, -- 20260711
   pronto_em       timestamptz, -- 20260711
   cozinha_rodadas jsonb,       -- 20270311
+  itens_transferidos jsonb,    -- 20270521
   tenant_id  uuid NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
 );
 -- 20270311 (rodada 251): cada lançamento é uma rodada na cozinha, em
@@ -530,6 +531,19 @@ CREATE TABLE public.pending (
 -- As outras colunas do espelho continuam mudando pelo app (a situação, a observação, o preparo da
 -- cozinha), e as funções do banco que rodam como dono (cancelar_itens_comanda) mudam a lista. O
 -- servidor (service_role) e o dono do banco gravam direto.
+-- 20270521 (rodada 342, TD116 e a parte do garçom na TD040): o gatilho pending_garcom_nao_tira_item (BEFORE
+-- INSERT OR DELETE OR UPDATE OF items, status, itens_transferidos, função comanda_garcom_nao_tira_item(), sem
+-- SECURITY DEFINER) decide por so_lanca_na_comanda(): quem grava pelo app e não tem no token caixa, gerente
+-- nem admin. Recusa (GMC09): baixar a quantidade ou o preço de item ativo, tirar linha ativa, pôr linha de
+-- valor negativo, pôr linha que a tela de receber não soma como o banco (price ou qty que não é número ou passa de
+-- 999.999.999, elemento que não é objeto; a que já estava assim continua; a sem price entra com zero, e o número em
+-- texto, como número), mudar a situação da comanda com item ativo e apagá-la. Caixa, gerente e admin gravam como
+-- antes. itens_transferidos guarda o que cada transferência mudou em cada linha, [{uid, chave, qtd, pedaco}], qtd
+-- negativa no que saiu e positiva no que chegou (pedaco: a unidade cancelada que saiu com a conta paga, pelo uid do
+-- pedaço): gravar_itens_comanda soma o que o aparelho não viu à
+-- quantidade que ele mandou. O que o app mandar nela é jogado fora. A linha leva em `transferencias` as chaves
+-- por que passou (o gatilho repõe a que faltar), e a que chegou nova por uma transferência, a hora do lançamento
+-- em `lancado_em`, com `launched_at` vazio. A cozinha compara as linhas sem essa marca (cozinha_itens_da_comanda).
 
 -- ── pedidos_de_conta — 20270312_pedir_a_conta.sql ─────────────
 -- A mesa pediu a conta, avisado pelo celular do garçom (rodada 252). Vale
@@ -2093,6 +2107,9 @@ CREATE TABLE public.vigia_conferencias (
 --   (avança ou volta um passo de uma rodada da comanda; exige a permissão Cozinha, como a de cima, e a situação que
 --    a tela viu: se outra estação mexeu antes, devolve moveu = false. Devolve sempre os itens e as rodadas como
 --    estão, com a hora, para a tela trocar os dois juntos)
+-- fichas_da_cozinha()                                       → 20270522 (as fichas técnicas da loja de quem chama,
+--    montadas por lista do que pode sair: ingredientes, quantidades, rendimento e preparo, nunca o custo; a unidade
+--    vazia vem do produto ligado; exige a permissão Cozinha, como as de cima)
 -- delivery_contato_da_loja(p_slug text)                     → 20270308 (pública: anon e authenticated; devolve só
 --   {"whatsapp": dígitos ou null}; slug desconhecido, loja fora da vitrine e loja sem número respondem igual)
 -- comecar_pedido_agendado(p_pedido_id uuid, p_mesmo_assim boolean) → 20270420
@@ -2178,6 +2195,26 @@ CREATE TABLE public.vigia_conferencias (
 -- comanda_do_delivery_so_pelo_servidor() (gatilho pending_delivery_so_pelo_servidor) / login_delivery_reservado() (gatilho
 --   users_login_delivery_reservado) → 20270513 (decidem por current_user, sem SECURITY DEFINER e sem EXECUTE para o app;
 --   o que cada um recusa está nas notas de pending e de users, acima)
+-- transferir_itens_comanda(p_origem_id, p_itens, p_destino_id, p_destino_nome, p_senha, p_aparelho, p_transferencia) → 20270521
+--   (SECURITY DEFINER, só authenticated: transfere itens lançados de uma comanda para outra, aberta ou nova, num passo só, no
+--   estabelecimento do login. O garçom precisa da senha de um gerente ou admin ativo, conferida por último pela
+--   autorizador_pela_senha, e a errada devolve a recusa; caixa, gerente e admin, no token e no cadastro, não precisam. Leva a
+--   situação da cozinha, grava a trilha em operator_logs e tira das abertas a origem sem item ativo. A mesma
+--   p_transferencia de novo devolve o que já aconteceu. GMC03 item mudou, GMC07 em uso, GMC08 nome que já existe, P0002)
+-- excluir_comanda_conferida(p_id, p_linhas, p_chave) → 20270521 (SECURITY DEFINER, só authenticated: a exclusão de comanda
+--   feita sem internet, no reenvio da fila. Só saem as linhas que o aparelho conhecia, com a cópia no arquivo; o que entrou
+--   depois continua na comanda aberta, sem o cliente de quem pagou, e o pedido de conta dele em pedidos_de_conta termina
+--   (comanda_fechada). Sem item ativo saindo, nada sai: a linha cancelada só vai com a conta paga. No estabelecimento do
+--   login, com a mensalidade em dia; com item ativo, só caixa, gerente e admin, GMC09. A mesma p_chave de novo não tira
+--   mais nada)
+-- junta_na_transferencia(jsonb, jsonb), comanda_depois_da_transferencia(pending) → 20270521 (peças delas, sem EXECUTE para ninguém)
+-- numero_do_item(jsonb, numeric), linhas_ativas_da_comanda(jsonb), itens_da_comanda_baixaram(jsonb, jsonb), so_lanca_na_comanda(),
+--   com_as_transferencias(jsonb, jsonb) → 20270521 (a leitura do item, a regra da trava do garçom e a marca da transferência
+--   na linha; executáveis por authenticated porque o gatilho e a gravar_itens_comanda rodam com o login de quem grava)
+-- cozinha_itens_da_comanda(jsonb) → 20270311 e 20270521 (os itens como a cozinha os conta, sem a marca `transferencias` e com o preço ausente como zero; sem EXECUTE)
+-- gravar_itens_comanda(p_id, p_items, p_base_uids, p_total) → 20261202, 20270209 e 20270521 (SECURITY INVOKER; a lista velha não
+--   desfaz cancelamento nem transferência, nem cobra a unidade cancelada de uma linha que já saiu, e a do garçom não diminui o
+--   que outro aparelho somou)
 -- limpar_jarvas_eventos(p_dias, p_dias_documento, p_lote) (só service role; pg_cron limpar-jarvas-eventos todo dia às 7h30 UTC; 90 dias, 1 ano para quem viu o documento) → 20270220
 --   (agregação SQL de vendas 30d/top produtos para o assistente do Jarvas — TD009 etapa 2)
 -- jarvas_retrato_do_negocio(p_agora timestamptz, p_limite_produtos int, p_limite_estoque int) → 20270221 e 20270428
@@ -2268,6 +2305,7 @@ CREATE TABLE public.vigia_conferencias (
 -- caixa_movimentos      → caixa_movimentos_select_auth ; caixa_movimentos_insert_operacao (admin/gerente/caixa) ; caixa_movimentos_tenant_isolation (RESTRICTIVE) — 20260916 (F005). SEM policy de UPDATE/DELETE: razão append-only, a trilha da sangria não se apaga.
 -- config                → config_select_auth ; config_write_gerente_admin ; config_write_caixa_sessao (caixa: só ponte_endereco desde 20270215; fundo_atual/caixa_aberto/sessao_aberta_em pela abrir_caixa e fechar_caixa)
 --                         20270313: config_{insert,update,delete}_so_gestao_ativa (RESTRICTIVE): criar, mudar e excluir só com gestao_ativa_no_cadastro(), ou caixa_ativo_no_cadastro() na chave ponte_endereco, porque o token do rebaixado ou desligado ainda vale; o super-admin não é barrado
+--                         20270522: config_select_custo_so_gerencia (RESTRICTIVE, SELECT, authenticated): fichas_tecnicas, compras, fornecedores, impostos e cmv_maximo só para quem é gestão ativa no cadastro; toda outra chave segue legível para qualquer logado
 -- chave_pix             → 20270301: chave_pix_select_quem_recebe (caixa/gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções, só do administrador
 -- chave_pix_trocas      → 20270301: chave_pix_trocas_select_admin (só admin) + RESTRICTIVE de isolamento; escrita só pelas funções
 -- taxas_pagamento       → 20270310: taxas_pagamento_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento e taxas_pagamento_assinatura_*; escrita só pela função
