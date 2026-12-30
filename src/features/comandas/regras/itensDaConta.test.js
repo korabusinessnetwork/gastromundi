@@ -58,6 +58,24 @@ describe("itensDoResumo, a lista da tela de finalizar", () => {
     expect(itensDoResumo(undefined)).toEqual([]);
   });
 
+  // Rodada 342, ajuste 3: "0.0" na frente de três cervejas virava "0.03" na tela, e duas de "1.0", "1.01.0".
+  it.each([
+    ["em texto, na frente", ["0.0", 3], 3],
+    ["em texto, no fim", [3, "0.0"], 3],
+    ["em texto nas duas", ["1.0", "1.0"], 2],
+    ["ausente e nula", [undefined, null], 2],
+  ])("a quantidade %s soma, em vez de emendar", (_caso, [a, b], junto) => {
+    expect(itensDoResumo([linha("a", { qty: a }), linha("b", { qty: b })]).map((i) => i.qty)).toEqual([junto]);
+  });
+
+  it("o preço em texto é o mesmo produto, e sem preço é zero: a janela de remover acha as linhas dele", () => {
+    const itens = [linha("a", { price: "13.00" }), linha("b"), linha("c", { name: "Água", price: undefined }), null, 3, []];
+    const [chope, agua] = itensDoResumo(itens);
+    expect([chope.qty, chope.price, agua.price]).toEqual([2, 13, 0]);
+    expect(pedidosDoGrupo(itens, chope, 2)).toEqual([{ uid: "a", qty: 1 }, { uid: "b", qty: 1 }]);
+    expect(pedidosDoGrupo(itens, agua, 1)).toEqual([{ uid: "c", qty: 1 }]);
+  });
+
   it("não escreve na comanda: a observação de uma linha não passa para a outra na memória", () => {
     const itens = [linha("a", { obs: ["sem gelo"] }), linha("b", { obs: ["com limão"] })];
     itensDoResumo(itens);

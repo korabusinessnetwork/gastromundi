@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { ComandasContext } from "./ComandasContext";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { useOffline } from "./OfflineContext";
+import { useOfflineCarga } from "./OfflineProvider";
 import { useSessao } from "./SessaoContext";
 import {
   inserirComanda, atualizarComanda, apagarComanda, excluirComandaConferida, aoSobrarComanda, lerItensDaComanda, gravarItensComanda,
@@ -52,6 +53,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   const { currentUser } = useSessao();
   // A fila offline mora no OfflineProvider, por fora deste (tarefa 2.9).
   const { enfileirarOffline, aindaComQuemPediu, estabelecimentoDaqui } = useOffline();
+  const { definirPendencias } = useOfflineCarga();
   const { registrarEvento, reportarFalha, reportarInconsistencia } = useRegistrosDaqui();
   const [pending,  setPendingLocal] = useState([]);
   const [lancadas, setLancadas]     = useState(new Set());
@@ -153,6 +155,11 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   // cancelamento só com a senha conferida na hora, nunca depois, no reenvio).
   const updatePending = async (id, changes, { baseItems, semFila = false } = {}) => {
     const podeMesclar = Array.isArray(changes.items) && Array.isArray(baseItems);
+    // Rodada 342: a comanda que deve a resposta de uma transferência pode já ter saído das abertas.
+    if (Array.isArray(changes.items) && deveResposta(id)) {
+      const recusa = await antesDeLancar(id);
+      if (recusa) return { error: recusa };
+    }
     if (Array.isArray(changes.items)) changes = { ...changes, items: garantirUidItens(changes.items) };
 
     // Allowlist antes de qualquer coisa. Aqui ela pesa mais que nos outros
@@ -213,6 +220,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
           id,
           items,
           baseUids: oQueATelaConhecia(baseItems),
+          base: linhasConhecidas(baseItems),
           total: Number.isFinite(total) ? total : null,
           resto,
         });
@@ -405,8 +413,9 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
 
   // ── Transferir itens pelo banco (TD116, rodada 342) ───────────
   // A Frente de Caixa continua com o caminho dela (acoesTransferencia.js).
-  const { transferirItens, conferirTransferencia } = useAcoesDeTransferencia({
-    definirComandas: setPendingLocal, currentUser, aindaComQuemPediu, registrarEvento, reportarFalha, reportarInconsistencia,
+  const { transferirItens, conferirTransferencia, enviarPedidosDaComanda, deveResposta, antesDeLancar } = useAcoesDeTransferencia({
+    definirComandas: setPendingLocal, currentUser, aindaComQuemPediu, estabelecimentoDaqui, relerFila: definirPendencias,
+    registrarEvento, reportarFalha, reportarInconsistencia,
   });
 
   // ── Trava de edição de comanda (Leva 14) ─────────────────────
@@ -495,16 +504,17 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   const cancelarItensComSenhaEstavel   = useFuncaoEstavel(cancelarItensComSenha);
   const transferirItensEstavel         = useFuncaoEstavel(transferirItens);
   const conferirTransferenciaEstavel   = useFuncaoEstavel(conferirTransferencia);
+  const enviarPedidosDaComandaEstavel  = useFuncaoEstavel(enviarPedidosDaComanda);
   const valorComandas = useMemo(() => ({
     pending, lancadas,
     addPending: addPendingEstavel, removePending: removePendingEstavel, updatePending: updatePendingEstavel,
     adquirirTrava: adquirirTravaEstavel, liberarTrava: liberarTravaEstavel, renovarTrava: renovarTravaEstavel,
     addLancada: addLancadaEstavel,
     cancelarComandaComSenha: cancelarComandaComSenhaEstavel, cancelarItensComSenha: cancelarItensComSenhaEstavel,
-    transferirItens: transferirItensEstavel, conferirTransferencia: conferirTransferenciaEstavel,
+    transferirItens: transferirItensEstavel, conferirTransferencia: conferirTransferenciaEstavel, enviarPedidosDaComanda: enviarPedidosDaComandaEstavel,
   }), [pending, lancadas, addPendingEstavel, removePendingEstavel, updatePendingEstavel,
     adquirirTravaEstavel, liberarTravaEstavel, renovarTravaEstavel, addLancadaEstavel,
-    cancelarComandaComSenhaEstavel, cancelarItensComSenhaEstavel, transferirItensEstavel, conferirTransferenciaEstavel]);
+    cancelarComandaComSenhaEstavel, cancelarItensComSenhaEstavel, transferirItensEstavel, conferirTransferenciaEstavel, enviarPedidosDaComandaEstavel]);
 
   return (
     <ComandasCargaContext.Provider value={valorCarga}>

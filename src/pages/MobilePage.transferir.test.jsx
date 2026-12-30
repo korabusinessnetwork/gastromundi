@@ -22,7 +22,8 @@ vi.mock("@/hooks/useTravaComanda", () => ({ useTravaComanda: () => ({ bloqueio: 
 
 import { setAppMock } from "@/test/mockApp";
 import { donoDaTrava } from "@/features/comandas/regras/comandaLock";
-import { TRANSFERENCIA_SEM_CONFIRMACAO } from "@/features/comandas/regras/transferirItens";
+import { PEDIDO_NA_FILA, TRANSFERENCIA_SEM_CONFIRMACAO } from "@/features/comandas/regras/transferirItens";
+import { filaOffline } from "@/lib/offline/filaApp";
 import MobilePage from "./MobilePage";
 
 const CERVEJA = { uid: "u1", id: 1, name: "Cerveja", price: 16.1, qty: 3 };
@@ -43,6 +44,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   trava.bloqueio = null;
   banco.current.reset();
+  filaOffline.limpar();
   transferirItens = vi.fn(() => Promise.resolve({ error: null, destino: SEIS, origemSaiu: false, autorizadoPor: "Gil Gerente" }));
   conferirTransferencia = vi.fn(() => Promise.resolve({ error: null, destino: SEIS, origemSaiu: false, autorizadoPor: null }));
 });
@@ -627,5 +629,253 @@ describe("a comanda mudou em outro aparelho", () => {
     await clicar("Continuar com 2 itens", janela());
     await clicar(/^Comanda 6/, janela());
     expect(janela().getByText("2× Cerveja")).toBeInTheDocument();
+  });
+});
+
+// Ajuste 3 da revisão (A-1). O que este celular lançou e ainda não subiu, o banco não conhece: transferir antes de ele
+// chegar lá apagava o pedido. O provedor sobe a fila antes (transferirComPedidoNaFila.test.jsx); aqui, o que se vê.
+describe("com um pedido deste celular ainda na fila", () => {
+  const NA_FILA = { tipo: "update_itens", id: "c5", items: CINCO.items, baseUids: ["u1", "u3"], total: 57.3, resto: {}, __tenant: "loja-a" };
+  let enviarPedidosDaComanda;
+  const montarComFila = (mais) => {
+    filaOffline.enfileirar(NA_FILA);
+    enviarPedidosDaComanda = vi.fn(() => Promise.resolve(false));
+    return montar({ estabelecimentoDaqui: () => "loja-a", enviarPedidosDaComanda, ...mais });
+  };
+
+  it("o botão espera, e diz o que se está esperando; o celular manda o pedido na hora, sem esperar o minuto da fila", async () => {
+    await montarComFila();
+    const botao = () => daFolha().getByRole("button", { name: /Transferir itens/ });
+    expect(botao()).toBeDisabled();
+    expect(botao()).toHaveTextContent("Enviando o pedido que você lançou");
+    expect(enviarPedidosDaComanda).toHaveBeenCalledWith(["c5"]);
+
+    filaOffline.limpar();
+    await arvore.mudar({ pendenciasOffline: 0 });
+    expect(botao()).toBeEnabled();
+    expect(botao()).not.toHaveTextContent("Enviando");
+  });
+
+  it("enquanto o link não volta, tenta de novo de poucos em poucos segundos, uma de cada vez", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      await montarComFila();
+      expect(enviarPedidosDaComanda).toHaveBeenCalledTimes(1);
+      let responder;
+      enviarPedidosDaComanda.mockReturnValueOnce(new Promise((r) => { responder = r; }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+      expect(enviarPedidosDaComanda).toHaveBeenCalledTimes(2);
+      await act(async () => { responder(false); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+      expect(enviarPedidosDaComanda).toHaveBeenCalledTimes(3);
+      await clicar("Fechar", daFolha());
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      expect(enviarPedidosDaComanda).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sem internet, o que falta é a internet, e nada é tentado", async () => {
+    await montarComFila({ redeOnline: false });
+    expect(daFolha().getByRole("button", { name: /Transferir itens/ })).toHaveTextContent("Precisa de internet");
+    expect(enviarPedidosDaComanda).not.toHaveBeenCalled();
+  });
+
+  it("o pedido de outra comanda não segura esta", async () => {
+    filaOffline.enfileirar({ ...NA_FILA, id: "c12" });
+    await montar({ estabelecimentoDaqui: () => "loja-a", enviarPedidosDaComanda: vi.fn() });
+    expect(daFolha().getByRole("button", { name: "Transferir itens" })).toBeEnabled();
+  });
+
+  // O que está na fila é da comanda de destino, que a folha não mostra.
+  it("se o provedor não consegue subir, a janela continua com a escolha, e diz por quê", async () => {
+    transferirItens.mockResolvedValueOnce({ error: { code: "pedido_na_fila", message: PEDIDO_NA_FILA } });
+    await montar();
+    await ateASenha();
+    digitar(/Senha do administrador/, "1234");
+    await clicar("Transferir 2 itens", janela());
+    expect(janela().getByRole("alert")).toHaveTextContent("O pedido que você acabou de lançar ainda está sendo enviado");
+    expect(janela().getByText("2× Cerveja")).toBeInTheDocument();
+    expect(campoDaSenha()).toHaveValue("");
+  });
+});
+
+// Ajuste 3 da revisão (A-1): se a transferência sem resposta esvaziou a comanda, ela já saiu das abertas, e o que for
+// lançado nela some calado.
+describe("lançar numa comanda que deve a resposta de uma transferência", () => {
+  const SUCO = { id: 9, name: "Suco", price: 8, category: "Bebidas", produzivel: true, disponivel: true };
+  const NAO_LANCE = "Ainda não se sabe se os itens da Comanda 5 mudaram de comanda, e o que for lançado nela agora pode se perder. Espere a internet voltar, ou deixe o pedido em espera.";
+  let updatePending;
+
+  beforeEach(async () => {
+    updatePending = vi.fn(() => Promise.resolve({ error: null }));
+    transferirItens.mockResolvedValue({ error: { code: "sem_confirmacao", message: TRANSFERENCIA_SEM_CONFIRMACAO } });
+    conferirTransferencia.mockResolvedValue({ error: { code: "sem_confirmacao", message: TRANSFERENCIA_SEM_CONFIRMACAO } });
+    await montar({ updatePending, products: [SUCO] });
+    await ateASenha();
+    digitar(/Senha do administrador/, "1234");
+    await clicar("Transferir 2 itens", janela());
+    await clicar("Conferir depois", janela());
+  });
+  /** Põe um Suco no carrinho e abre o lançamento, com o número digitado. */
+  async function lancarNa(numero) {
+    await clicar("Fechar", daFolha());
+    fireEvent.click(screen.getByRole("tab", { name: /Pedido/ }));
+    await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: /Suco/ })[0]); });
+    await clicar("Abrir carrinho do pedido");
+    await clicar("Lançar pedido");
+    fireEvent.click(within(screen.getByRole("group", { name: "Teclado numérico da comanda" })).getByRole("button", { name: numero }));
+  }
+
+  it("a folha para o Adicionar itens, e diz por quê e o que fazer", async () => {
+    expect(daFolha().getByRole("button", { name: "Adicionar itens" })).toBeDisabled();
+    expect(daFolha().getByText(NAO_LANCE)).toBeInTheDocument();
+    // Resolvida, tudo volta.
+    await clicar(/Conferir a transferência/, daFolha());
+    conferirTransferencia.mockResolvedValue({ error: null, destino: SEIS, origemSaiu: false, autorizadoPor: null });
+    await clicar("Conferir as comandas", janela());
+    expect(daFolha().getByRole("button", { name: "Adicionar itens" })).toBeEnabled();
+    expect(daFolha().queryByText(NAO_LANCE)).toBeNull();
+  });
+
+  it("o número digitado no lançamento também não passa, e nada é gravado; em espera, sim", async () => {
+    await lancarNa("5");
+    await clicar("Adicionar à Comanda");
+    expect(document.querySelector(".lancar-sheet__erro")).toHaveTextContent(NAO_LANCE);
+    expect(updatePending).not.toHaveBeenCalled();
+    await clicar(/Deixar em espera/);
+    expect(updatePending).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /em espera/ })).toHaveTextContent("1");
+  });
+
+  it("o que está em espera para ela continua em espera, e as outras vão", async () => {
+    await lancarNa("5");
+    await clicar(/Deixar em espera/);
+    await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: /Suco/ })[0]); });
+    await clicar("Abrir carrinho do pedido");
+    await clicar("Lançar pedido");
+    fireEvent.click(within(screen.getByRole("group", { name: "Teclado numérico da comanda" })).getByRole("button", { name: "6" }));
+    await clicar(/Revisar e lançar todos/);
+    await clicar(/^Enviar/);
+    expect(updatePending.mock.calls.map(([id]) => id)).toEqual(["c6"]);
+    expect(document.querySelector(".esperas-sheet__erro")).toHaveTextContent(NAO_LANCE);
+  });
+
+  it("e na lista de esperas, a recusa do provedor também", async () => {
+    updatePending.mockResolvedValueOnce({ error: { code: "comanda_fechada", message: "A Comanda 6 não está mais aberta: os itens dela foram para a Comanda 12. Escolha de novo a comanda deste pedido." } });
+    await lancarNa("6");
+    await clicar(/Deixar em espera/);
+    await clicar(/em espera/);
+    await clicar(/^Enviar/);
+    expect(document.querySelector(".esperas-sheet__erro")).toHaveTextContent("A Comanda 6 não está mais aberta");
+  });
+
+  it("a recusa que só o provedor sabe dar também é dita como veio", async () => {
+    // A tela foi trocada no meio, e a tentativa saiu da memória dela.
+    updatePending.mockResolvedValueOnce({ error: { code: "comanda_fechada", message: "A Comanda 6 não está mais aberta: os itens dela foram para a Comanda 12. Escolha de novo a comanda deste pedido." } });
+    await lancarNa("6");
+    await clicar("Adicionar à Comanda");
+    expect(screen.getByText(/A Comanda 6 não está mais aberta: os itens dela foram para a Comanda 12/)).toBeInTheDocument();
+  });
+});
+
+// Ajuste 3 da revisão (A-2). Com a resposta a caminho dá para sair, e a função da janela que já fechou continuava
+// esperando: a recusa da 5 fechava a janela da 7, com a senha do gerente já digitada.
+describe("a resposta que chega com a janela já fechada", () => {
+  const SETE = comanda("c7", "7", [{ uid: "s1", id: 4, name: "Suco", price: 8, qty: 1 }], { total: 8 });
+  const FECHADA = { error: { code: "comanda_fechada", message: "Esta comanda não está mais aberta. Ela foi fechada ou cancelada em outro aparelho." } };
+  const AVISO_DA_5 = "Os itens da Comanda 5 não foram transferidos. Esta comanda não está mais aberta. Ela foi fechada ou cancelada em outro aparelho.";
+  let responder;
+  beforeEach(async () => {
+    transferirItens.mockReturnValueOnce(new Promise((r) => { responder = r; }));
+    await montar({ pending: [CINCO, SEIS, DOZE, SETE] });
+    await ateASenha();
+    digitar(/Senha do administrador/, "1234");
+    await clicar("Transferir 2 itens", janela());
+    await clicar("Fechar", janela());
+  });
+
+  it("não mexe na janela de outra comanda: a escolha, a senha digitada e o aviso com o número ficam", async () => {
+    await clicar("Fechar", daFolha());
+    fireEvent.change(screen.getByPlaceholderText(/Buscar comanda/), { target: { value: "7" } });
+    await clicar(/^Comanda 7/);
+    await clicar("Transferir itens");
+    await clicar("Levar mais um Suco", janela());
+    await clicar("Continuar com 1 item", janela());
+    await clicar(/^Comanda 6/, janela());
+    digitar(/Senha do administrador/, "do-gerente");
+
+    await act(async () => { responder(FECHADA); });
+    expect(janela().getByText("Da Comanda 7 para a Comanda 6")).toBeInTheDocument();
+    expect(campoDaSenha()).toHaveValue("do-gerente");
+    expect(screen.getByText(AVISO_DA_5)).toBeInTheDocument();
+    expect(screen.queryByText(FECHADA.error.message)).toBeNull();
+  });
+
+  it("e sem outra janela, o aviso é o que diz de qual comanda é", async () => {
+    await act(async () => { responder(FECHADA); });
+    expect(screen.getByText(AVISO_DA_5)).toBeInTheDocument();
+  });
+
+  // A-3: quem voltava por "Conferir a transferência" via a janela passar, calada, para o passo 1 vazio.
+  it.each([
+    ["a senha incorreta", "senha_incorreta", "Senha incorreta. Apenas admin ou gerente pode transferir itens.", true],
+    ["muitas tentativas", "senha_nao_verificada", "Muitas tentativas de senha. Aguarde um minuto e tente novamente.", true],
+    ["a falha que ninguém explica", "falha", "Não foi possível transferir. Nada mudou, tente de novo.", false],
+  ])("quem reabre a janela antes da resposta vê nela %s, com a escolha que tinha feito", async (_caso, code, message, daSenha) => {
+    await clicar(/Conferir a transferência/, daFolha());
+    expect(janela().getAllByRole("alert")).toHaveLength(1);
+    await act(async () => { responder({ error: { code, message } }); });
+    const alertas = janela().getAllByRole("alert").map((a) => a.textContent).join(" ");
+    expect(alertas).toContain("não foram transferidos");
+    expect(alertas).toContain(message);
+    expect(janela().getByText("Da Comanda 5 para a Comanda 6")).toBeInTheDocument();
+    expect(janela().getByText("2× Cerveja")).toBeInTheDocument();
+    expect(campoDaSenha()).toHaveValue("");
+    if (daSenha) expect(campoDaSenha()).toHaveAttribute("aria-invalid", "true");
+    // E dali mesmo dá para tentar de novo, com a mesma chave.
+    digitar(/Senha do administrador/, "certa");
+    await clicar("Transferir 2 itens", janela());
+    expect(transferirItens.mock.calls[1][1]).toMatchObject({ itens: [{ uid: "u1", qty: 2 }], destino: { id: "c6" }, senha: "certa", chave: transferirItens.mock.calls[0][1].chave });
+  });
+
+  it("e a comanda de destino em uso volta para a escolha dela, com o motivo e os itens", async () => {
+    await clicar(/Conferir a transferência/, daFolha());
+    await act(async () => { responder({ error: { code: "em_uso", message: "A comanda 6 está em uso por Caio. Espere ela ser liberada e tente de novo." } }); });
+    expect(janela().getByRole("alert")).toHaveTextContent("Os itens da Comanda 5 não foram transferidos. A comanda 6 está em uso por Caio.");
+    await clicar(/^Comanda 12/, janela());
+    expect(janela().getByText("2× Cerveja")).toBeInTheDocument();
+  });
+
+  it("e se a comanda fechou, a janela reaberta fecha, e o aviso é o que diz de qual comanda é", async () => {
+    await clicar(/Conferir a transferência/, daFolha());
+    await act(async () => { responder(FECHADA); });
+    semJanela();
+    expect(screen.getByText(AVISO_DA_5)).toBeInTheDocument();
+    expect(screen.queryByText(FECHADA.error.message)).toBeNull();
+  });
+
+  it("a que a pessoa fecha e abre de novo depois disso começa do zero, sem o motivo de antes", async () => {
+    await clicar(/Conferir a transferência/, daFolha());
+    await act(async () => { responder({ error: { code: "senha_incorreta", message: "Senha incorreta. Apenas admin ou gerente pode transferir itens." } }); });
+    await clicar("Fechar", janela());
+    await clicar("Transferir itens", daFolha());
+    expect(janela().queryByRole("alert")).toBeNull();
+    expect(janela().getByRole("button", { name: "Escolha os itens" })).toBeInTheDocument();
+  });
+});
+
+// Ajuste 3 da revisão: pela API dá para gravar um nulo na lista da comanda, e o celular também não pode cair.
+describe("a comanda com uma linha estranha", () => {
+  it("abre, mostra o que dá para ler, e só ele se transfere", async () => {
+    await montar({ pending: [comanda("c5", "5", [null, CERVEJA, 3, [], { uid: "a1", id: 3, name: "Água", qty: "2.0" }]), SEIS] });
+    expect(daFolha().getAllByRole("listitem")).toHaveLength(2);
+    await clicar("Transferir itens");
+    expect(janela().getAllByRole("listitem")).toHaveLength(2);
+    expect(janela().getByText("2 na comanda · R$ 0,00")).toBeInTheDocument();
+    await clicar("Levar tudo", janela());
+    expect(janela().getByRole("button", { name: "Continuar com 5 itens" })).toBeEnabled();
   });
 });

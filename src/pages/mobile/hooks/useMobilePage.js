@@ -50,7 +50,8 @@ import { useContasPedidas } from "@/features/contaPedida/hooks/useContasPedidas"
 import { pedidaPeloCliente, textoDoAviso } from "@/features/contaPedida/regras/contaPedida";
 import { useChamadosDaMesa } from "@/features/qrNaMesa/hooks/useChamadosDaMesa";
 import { useTransferenciaDisponivel } from "@/features/comandas/hooks/useTransferenciaDisponivel";
-import { textoDaTransferencia, textoDeSairSemResposta, textoDoQueNaoFoi } from "@/features/comandas/regras/transferirItens";
+import { usePedidoPorSubir } from "@/features/comandas/hooks/usePedidoPorSubir";
+import { textoDaTransferencia, textoDeEsperarAResposta, textoDeSairSemResposta, textoDoQueNaoFoi } from "@/features/comandas/regras/transferirItens";
 import { textoDoAvisoDeChamado } from "@/features/qrNaMesa/regras/chamados";
 
 
@@ -69,6 +70,9 @@ const TIRE_PARA_LANCAR = "Tire do pedido o que não pode ir para lançar o resto
 const TIRE_PARA_ENVIAR = "Tire do pedido o que não pode ir e envie de novo.";
 // Algo do pedido saiu da venda com o envio já no caminho: nenhum item dele foi gravado.
 const TRAVOU_NO_CAMINHO = new Error("o pedido tem algo que não pode mais ir");
+/** As do provedor, na comanda que devia a resposta de uma transferência (rodada 342): já vêm com a frase da tela. */
+const RECUSAS_DE_LANCAR = ["espera_a_transferencia", "comanda_fechada"];
+const fraseDaFalha = (e, padrao) => (RECUSAS_DE_LANCAR.includes(e?.code) ? e.message : padrao);
 const ESPERE_O_ENVIO = "Os pedidos estão sendo enviados. Espere terminar para sair.";
 // Quanto tempo o aviso de que os pedidos foram enviados fica na tela antes de
 // o celular sair, quando a pessoa veio da pergunta de sair.
@@ -286,6 +290,8 @@ export function useMobilePage() {
     },
   });
   const semRespostaDe = (id) => tentativasDeTransferencia.pendenteDe(id);
+  /** A comanda que deve a resposta de uma transferência não recebe pedido: ela pode já ter saído das abertas (ajuste 3). */
+  const porQueNaoLancar = (order) => (order && semRespostaDe(order.id) ? textoDeEsperarAResposta(order.comanda) : "");
   /** Sair da janela. Sem a resposta, ela continua devendo, e o aviso diz que o celular confere sozinho. */
   const sairDaTransferencia = () => {
     if (transferindo && semRespostaDe(transferindo.id)) avisar(textoDeSairSemResposta(detalheComanda?.comanda), 6000);
@@ -318,6 +324,7 @@ export function useMobilePage() {
   });
 
   const daFolha = detalheVisible ? detalheComanda?.id ?? null : null;
+  const pedidoPorSubir = usePedidoPorSubir(daFolha);
 
   // Rodada 252: as mesas que pediram a conta. O aviso é de quem cobra, e não
   // entra na frente de uma venda no PDV rápido. A conta que o cliente pediu pelo QR
@@ -776,6 +783,11 @@ export function useMobilePage() {
       setShowEsperas(true);
       return;
     }
+    // Depois das esperas: com outras acumuladas ele vira mais uma, e ela não some.
+    if (cartItems.length > 0 && porQueNaoLancar(existente)) {
+      setLancErro(porQueNaoLancar(existente));
+      return;
+    }
 
     setSalvando(true);
     // O dono e a versão do carrinho, pegos agora: o carrinho que chega ao banco
@@ -831,7 +843,7 @@ export function useMobilePage() {
         setLancErro(TIRE_PARA_LANCAR);
       } else {
         console.error("Erro ao lançar pedido:", e);
-        setLancErro("Erro ao lançar. Tente de novo.");
+        setLancErro(fraseDaFalha(e, "Erro ao lançar. Tente de novo."));
       }
     } finally {
       setSalvando(false);
@@ -893,6 +905,10 @@ export function useMobilePage() {
         ficou(esp, `Em uso por ${nomeTrava(existente)}. Aguarde liberar e envie de novo.`);
         continue;
       }
+      if (porQueNaoLancar(existente)) {
+        ficou(esp, porQueNaoLancar(existente));
+        continue;
+      }
       try {
         const gravado = await gravarLancamento(esp.comanda, esp.mesa || "", esp.items, esp.apelido || "");
         enviados++;
@@ -904,7 +920,7 @@ export function useMobilePage() {
         setEsperas((prev) => prev.filter((e) => !mesmaEspera(e, esp)));
       } catch (e) {
         if (e !== TRAVOU_NO_CAMINHO) console.error("Erro ao enviar espera:", e);
-        ficou(esp, e === TRAVOU_NO_CAMINHO ? TIRE_PARA_ENVIAR : "Erro ao enviar. Tente de novo.");
+        ficou(esp, e === TRAVOU_NO_CAMINHO ? TIRE_PARA_ENVIAR : fraseDaFalha(e, "Erro ao enviar. Tente de novo."));
       }
     }
     setEsperas((prev) => prev.map((e) => {
@@ -1005,7 +1021,7 @@ export function useMobilePage() {
     abrirModalLancar, selecionarComanda, persistirLancamento, handleLancar, porEmEspera,
     enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas,
     fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem,
-    transferindo, setTransferindo, transferenciaDisponivel, tentativasDeTransferencia, sairDaTransferencia, avisar,
+    transferindo, setTransferindo, transferenciaDisponivel, tentativasDeTransferencia, sairDaTransferencia, pedidoPorSubir, porQueNaoLancar, avisar,
     chamados: chamadosDaMesa.chamados, atenderMesa,
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
     pedindoSairComCarrinho, continuarNoPedidoAoSair, sairSemLancar, lancarESair,

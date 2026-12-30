@@ -324,6 +324,14 @@
   font-weight: 600;
 }
 
+.detalhe-comanda-sheet__nao-lancar {
+  flex-shrink: 0;
+  margin: 0 1.25rem 0.75rem;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
 /* ---------- Footer ---------- */
 
 .detalhe-comanda-sheet__footer {

@@ -22,7 +22,7 @@ const PIX_SEM_QR = { codigoDe: () => null, nome: null, carregando: false, daCopi
 // `pix` vem do gancho useCobrancaPix (rodada 230): o código do QR de cada valor.
 export default function PainelPagamento({ tela, pix = PIX_SEM_QR }) {
   const {
-    pagamentos, showDivisor, setShowDivisor, nPessoas, setNPessoas, confirmando, erroConfirmar, clienteFiado, setClienteFiado, currentUser, METODOS, itensVisiveis, total, isSplit, singleMetodo, singleRecebido, singleTroco, faltaAlocar, usaFiado, metodoIndisponivelOffline, tefOffline, dinheiroInsuficiente, faltaEmDinheiro, podeConfirmar, ajusteAplicadoErro, valorIlegivel = false, updatePagamento, removePagamento, addPagamento, dividirPagamento, voltarParaUnico, handleConfirm,
+    pagamentos, showDivisor, setShowDivisor, nPessoas, setNPessoas, confirmando, erroConfirmar, clienteFiado, setClienteFiado, currentUser, METODOS, itensVisiveis, total, isSplit, singleMetodo, singleRecebido, singleTroco, faltaAlocar, usaFiado, metodoIndisponivelOffline, tefOffline, dinheiroInsuficiente, faltaEmDinheiro, podeConfirmar, contaIlegivel = null, ajusteAplicadoErro, valorIlegivel = false, updatePagamento, removePagamento, addPagamento, dividirPagamento, voltarParaUnico, handleConfirm,
   } = tela;
   // Tela de toque: teclado próprio do caixa, sem abrir o do aparelho por cima.
   const toque = ehTelaDeToque();
@@ -36,7 +36,9 @@ export default function PainelPagamento({ tela, pix = PIX_SEM_QR }) {
   // O botão diz o que vai acontecer no momento do compromisso: quanto e como.
   // Com o QR Code na tela, quem confirma é a pessoa que viu o dinheiro entrar.
   const metodoEscolhido = METODOS.find((m) => m.id === singleMetodo);
-  const rotuloConfirmar = isSplit
+  const rotuloConfirmar = contaIlegivel
+    ? "Receber"
+    : isSplit
     ? `${pagamentos.some(codigoDaParte) ? "Recebi" : "Receber"} ${formatarReais(total)} em ${pagamentos.length} pagamentos`
     : codigoDaConta
     ? `Recebi o Pix de ${formatarReais(total)}`
@@ -378,7 +380,9 @@ export default function PainelPagamento({ tela, pix = PIX_SEM_QR }) {
         )}
         {!podeConfirmar && (
           <div className="checkout-view__aviso-confirmar">
-            {itensVisiveis.length === 0
+            {contaIlegivel
+              ? contaIlegivel
+              : itensVisiveis.length === 0
               ? "Todos os itens foram removidos, volte para a comanda"
               : ajusteAplicadoErro
               ? `${ajusteAplicadoErro} Volte e ajuste o desconto.`

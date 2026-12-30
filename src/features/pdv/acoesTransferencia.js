@@ -1,5 +1,5 @@
 import { logAction } from "@/features/auditoria/dados/logger";
-import { totalItensAtivos, itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import { totalItensAtivos, itensNaoCancelados, ehLinha, numeroDoItem } from "@/features/comandas/regras/comandaItens";
 import { podeJuntarNaTransferencia } from "@/features/comandas/regras/juntarNaTransferencia";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 
@@ -69,7 +69,7 @@ export function acoesTransferencia({
       const novosOrigem = itens.map((it, idx) => {
         const qRemover = transQtds[idx] ?? 0;
         if (!qRemover) return it;
-        const novaQty = (it.qty ?? 1) - qRemover;
+        const novaQty = numeroDoItem(it.qty, 1) - qRemover;
         return novaQty > 0 ? { ...it, qty: novaQty } : null;
       }).filter(Boolean);
       const totalOrigem = totalItensAtivos(novosOrigem);
@@ -138,9 +138,9 @@ export function acoesTransferencia({
         const itensDestinoOrig = Array.isArray(destino.items) ? destino.items : [];
         const novosDestino     = [...itensDestinoOrig];
         aTransferir.forEach(({ it, qty }) => {
-          const existIdx = novosDestino.findIndex(d => podeJuntarNaTransferencia(it, d) && !d.cancelado);
+          const existIdx = novosDestino.findIndex(d => ehLinha(d) && podeJuntarNaTransferencia(it, d) && !d.cancelado);
           if (existIdx >= 0) {
-            novosDestino[existIdx] = { ...novosDestino[existIdx], qty: (novosDestino[existIdx].qty ?? 1) + qty };
+            novosDestino[existIdx] = { ...novosDestino[existIdx], qty: numeroDoItem(novosDestino[existIdx].qty, 1) + qty };
           } else {
             novosDestino.push({ ...it, qty, uid: crypto.randomUUID() });
           }

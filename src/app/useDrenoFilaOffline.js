@@ -3,7 +3,7 @@ import { baixarEstoqueNoBanco, baixarEstoqueSubprodutoNoBanco } from "@/features
 import {
   gravarVendaNormalizada
 } from "@/features/caixa/dados/vendas";
-import { regravarComanda, atualizarComanda, excluirComanda, gravarItensComanda } from "@/features/comandas/dados/comandas";
+import { regravarComanda, atualizarComanda, excluirComanda, reenviarItensComanda } from "@/features/comandas/dados/comandas";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { criarLancamento } from "@/features/financeiro/dados/financeiro";
 import { emitirDocumentoFiscal } from "@/features/fiscal/dados/fiscal";
@@ -136,7 +136,7 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
       return atualizarComanda(op.id, campos);
     }
     if (op.tipo === "update_itens") return reenviarItensComanda(op);
-    if (op.tipo === "delete") return excluirComanda(op.id);
+    if (op.tipo === "delete") return excluirComanda(op);
     // Cobrança offline (não-TEF): venda fechada sem internet. Upsert por id
     // — se a primeira tentativa gravou mas a resposta se perdeu, reenviar
     // não duplica. Evento + gravação dupla só acontecem aqui, no reenvio
@@ -182,22 +182,6 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
   // servidor. Seguro repetir: a emissão é IDEMPOTENTE por vendaId no servidor
   // (ver nfceIdempotencia) — venda com nota já autorizada recebe a mesma nota
   // de volta, nunca sai uma segunda.
-  // Rodada 0.4 da revisão (D-05): itens lançados sem internet sobem pela
-  // mesma função que mescla no banco, com os itens que a tela conhecia como
-  // base. Assim o que outro aparelho lançou nesse meio tempo fica na conta.
-  const reenviarItensComanda = async (op) => {
-    const res = await gravarItensComanda({ id: op.id, items: op.items, baseUids: op.baseUids ?? [], total: op.total ?? null });
-    let error = res?.error ?? null;
-    // Banco sem a função (migration 20261202 não aplicada): grava como antes.
-    if (error?.code === "PGRST202" || error?.code === "42883") {
-      ({ error } = await atualizarComanda(op.id, { items: op.items, ...(op.total == null ? {} : { total: op.total }) }));
-    }
-    if (error) return { error };
-    const { campos } = separarCampos(op.resto ?? {}, COLUNAS_REPLAY_PENDING);
-    if (Object.keys(campos).length === 0) return { error: null };
-    return atualizarComanda(op.id, { ...campos, updated_at: new Date().toISOString() });
-  };
-
   const reemitirNfceOffline = async (op) => {
     const resultado = await emitirDocumentoFiscal(op.venda, { usuario: op.usuario });
     // Desfecho conclusivo (autorizada, rejeitada, ou pendente em contingência):

@@ -1,12 +1,16 @@
-import { transferirItensNoBanco, relerDepoisDaTransferencia } from "@/features/comandas/dados/comandas";
+import { useRef } from "react";
+import { enviarOpsDaComanda, transferirItensNoBanco, relerDepoisDaTransferencia } from "@/features/comandas/dados/comandas";
 import {
-  FALTA_A_SENHA_PARA_TRANSFERIR, SENHA_RECUSADA_AO_TRANSFERIR, TRANSFERENCIA_INDISPONIVEL, TRANSFERENCIA_NAO_ACONTECEU,
-  TRANSFERENCIA_SEM_CONFIRMACAO, recusaDaTransferencia,
+  FALTA_A_SENHA_PARA_TRANSFERIR, PEDIDO_NA_FILA, SENHA_RECUSADA_AO_TRANSFERIR, TRANSFERENCIA_INDISPONIVEL, TRANSFERENCIA_NAO_ACONTECEU,
+  TRANSFERENCIA_SEM_CONFIRMACAO, recusaDaTransferencia, textoDaOrigemQueSaiu, textoDeEsperarAResposta,
 } from "@/features/comandas/regras/transferirItens";
+import { comOQueFaltaSubir, porSubirDaComanda, temPedidoPorSubir } from "@/features/comandas/regras/comandasDaFila";
 import { donoDaTrava } from "@/features/comandas/regras/comandaLock";
 import { funcaoAindaNaoExiste } from "@/features/caixa/dados/caixa";
 import { sessaoMudou } from "@/context/sessaoMudou";
+import { filaOffline } from "@/lib/offline/filaApp";
 import { isErroDeRede } from "@/lib/offline/rede";
+import { comTravaEntreAbas } from "@/lib/offline/travaEntreAbas";
 
 const FRASES_DA_SENHA = { senha_incorreta: SENHA_RECUSADA_AO_TRANSFERIR, senha_necessaria: FALTA_A_SENHA_PARA_TRANSFERIR };
 /** As recusas que dizem que uma das comandas não está como a tela mostra. */
@@ -21,15 +25,71 @@ const A_TELA_ESTA_VELHA = ["item_mudou", "comanda_fechada", "destino_fechado", "
  * abertas); `{ error }` quando não, com `code` para a folha decidir onde mostrar. `sem_confirmacao` é o único em que não se sabe: a resposta
  * se perdeu e a releitura também falhou. Transferir nunca vai para a fila sem internet: a senha não pode ser
  * guardada no aparelho para conferir depois.
+ *
+ * O que o banco não conhece não pode ser apagado por aqui (ajuste 3 da revisão). O pedido que este aparelho lançou numa
+ * das duas comandas e ainda está na fila sobe antes; se não der, a transferência não sai (`pedido_na_fila`). E a comanda
+ * que deve uma resposta não recebe pedido (`antesDeLancar`): se ela ficou sem item, já saiu das abertas.
+ *
+ * @param {() => string|null} estabelecimentoDaqui de quem são as operações da fila que valem aqui
+ * @param {() => void} relerFila a fila mudou fora do reenvio: o contador do aparelho é outro
  */
-export function useAcoesDeTransferencia({ definirComandas, currentUser, aindaComQuemPediu, registrarEvento, reportarFalha, reportarInconsistencia }) {
-  const trocarNaTela = (comandas, sairam = []) => definirComandas((prev) => {
-    const novas = comandas.filter((c) => !prev.some((o) => o.id === c.id));
-    return [
-      ...novas,
-      ...prev.filter((o) => !sairam.includes(o.id)).map((o) => ({ ...o, ...comandas.find((c) => c.id === o.id) })),
-    ];
-  });
+export function useAcoesDeTransferencia({
+  definirComandas, currentUser, aindaComQuemPediu, estabelecimentoDaqui, relerFila, registrarEvento, reportarFalha, reportarInconsistencia,
+}) {
+  const trocarNaTela = (comandas, sairam = []) => {
+    const doBanco = comOQueFaltaSubir(comandas, filaOffline.listar(), estabelecimentoDaqui?.());
+    definirComandas((prev) => {
+      const novas = doBanco.filter((c) => !prev.some((o) => o.id === c.id));
+      return [
+        ...novas,
+        ...prev.filter((o) => !sairam.includes(o.id)).map((o) => ({ ...o, ...doBanco.find((c) => c.id === o.id) })),
+      ];
+    });
+  };
+
+  /**
+   * Manda já o que este aparelho lançou nestas comandas e ainda está na fila.
+   *
+   * @param {string[]} ids
+   * @returns {Promise<boolean>} não falta mais nenhum pedido delas
+   */
+  const enviarPedidosDaComanda = async (ids) => {
+    const tenant = estabelecimentoDaqui?.();
+    const falta = () => temPedidoPorSubir(filaOffline.listar(), ids, tenant);
+    if (!falta()) return true;
+    // A mesma trava do reenvio: se ele está passando, em qualquer aba, é ele quem manda.
+    await comTravaEntreAbas("dreno-fila", () => enviarOpsDaComanda(porSubirDaComanda(filaOffline.listar(), ids, tenant), { continuar: aindaComQuemPediu }));
+    relerFila?.();
+    return !falta();
+  };
+
+  // As transferências sem resposta, por comanda de origem: { origem, pedido, noCaminho }.
+  const semResposta = useRef(new Map());
+  /** Guarda a comanda como devendo a resposta até `acao` trazer uma. */
+  const devendo = async (origem, pedido, acao, noCaminho) => {
+    semResposta.current.set(origem.id, { origem, pedido, noCaminho });
+    const resultado = await acao();
+    if (resultado.error?.code === "sem_confirmacao") semResposta.current.set(origem.id, { origem, pedido, noCaminho: false });
+    else semResposta.current.delete(origem.id);
+    return resultado;
+  };
+
+  const deveResposta = (id) => semResposta.current.has(id);
+  /**
+   * Antes de pôr itens numa comanda que deve uma resposta: confere, e diz por que não dá, ou null quando dá.
+   *
+   * @param {string} id
+   * @returns {Promise<{ code: string, message: string }|null>}
+   */
+  const antesDeLancar = async (id) => {
+    const { origem, pedido, noCaminho } = semResposta.current.get(id);
+    const espere = { code: "espera_a_transferencia", message: textoDeEsperarAResposta(origem.comanda) };
+    // Com a transferência ainda a caminho, o banco pode dizer que não aconteceu e ela acontecer em seguida.
+    if (noCaminho) return espere;
+    const { error, origemSaiu, destino } = await conferirTransferencia(origem, pedido);
+    if (error) return error.code === "sem_confirmacao" ? espere : error.code === "nao_transferiu" ? null : error;
+    return origemSaiu ? { code: "comanda_fechada", message: textoDaOrigemQueSaiu(origem.comanda, destino?.comanda) } : null;
+  };
 
   /** A comanda nova é um pedido aberto como outro qualquer, na trilha do estabelecimento. */
   const registrarAbertura = (destino, pedido) => {
@@ -44,7 +104,7 @@ export function useAcoesDeTransferencia({ definirComandas, currentUser, aindaCom
    * segue. Sem a chave, não aconteceu. A leitura vazia não prova nada (com o login vencido, o banco devolve
    * vazio sem erro), e a tela fica como está.
    */
-  const conferirTransferencia = async (origem, pedido) => {
+  const reler = async (origem, pedido) => {
     const ids = [origem.id, pedido.destino.id].filter(Boolean);
     let leitura;
     try {
@@ -67,6 +127,8 @@ export function useAcoesDeTransferencia({ definirComandas, currentUser, aindaCom
     return { error: null, destino: destino ?? null, origemSaiu: sairam.includes(origem.id), autorizadoPor: null };
   };
 
+  const conferirTransferencia = (origem, pedido) => devendo(origem, pedido, () => reler(origem, pedido), false);
+
   /**
    * @param {object} origem a comanda de onde os itens saem
    * @param {{ itens: object[], destino: { id: string }|{ nome: string }, senha?: string, chave: string }} pedido
@@ -74,6 +136,13 @@ export function useAcoesDeTransferencia({ definirComandas, currentUser, aindaCom
    */
   const transferirItens = async (origem, pedido) => {
     if (!aindaComQuemPediu()) return { error: sessaoMudou("A transferência não foi feita") };
+    const subiu = await enviarPedidosDaComanda([origem.id, pedido.destino.id].filter(Boolean));
+    if (!aindaComQuemPediu()) return { error: sessaoMudou("A transferência não foi feita") };
+    if (!subiu) return { error: { code: "pedido_na_fila", message: PEDIDO_NA_FILA } };
+    return devendo(origem, pedido, () => mandar(origem, pedido), true);
+  };
+
+  const mandar = async (origem, pedido) => {
     let resposta;
     try {
       resposta = await transferirItensNoBanco(origem.id, { ...pedido, aparelho: donoDaTrava(currentUser?.username) });
@@ -82,7 +151,7 @@ export function useAcoesDeTransferencia({ definirComandas, currentUser, aindaCom
     }
     const { data, error } = resposta ?? {};
     if (!aindaComQuemPediu()) return { error: sessaoMudou("A transferência não foi conferida") };
-    if (isErroDeRede(error)) return conferirTransferencia(origem, pedido);
+    if (isErroDeRede(error)) return reler(origem, pedido);
     if (funcaoAindaNaoExiste(error)) return { error: { code: "indisponivel", message: TRANSFERENCIA_INDISPONIVEL } };
     if (error) {
       const recusa = recusaDaTransferencia(error);
@@ -93,7 +162,7 @@ export function useAcoesDeTransferencia({ definirComandas, currentUser, aindaCom
       if (!A_TELA_ESTA_VELHA.includes(recusa.code)) return { error: recusa };
       // Relê para a folha mostrar como as comandas estão. Se a chave desta tentativa está lá, foi ela que as
       // mudou, e a resposta é que se perdeu.
-      const conferida = await conferirTransferencia(origem, pedido);
+      const conferida = await reler(origem, pedido);
       return conferida.error ? { error: recusa } : conferida;
     }
     // A recusa da senha volta sem erro, para a tentativa contada no banco valer.
@@ -102,7 +171,7 @@ export function useAcoesDeTransferencia({ definirComandas, currentUser, aindaCom
     const semDestino = data?.ja_feita === true && Boolean(data.origem?.id);
     if (data?.transferido !== true || !(data.destino?.id || semDestino)) {
       reportarInconsistencia("transferência sem resposta do banco", { acao: "transferirItens", tabela: "pending", id: origem.id });
-      return conferirTransferencia(origem, pedido);
+      return reler(origem, pedido);
     }
     // As duas comandas como o banco as deixou, sem esperar o tempo real.
     trocarNaTela([data.origem, data.destino].filter(Boolean), data.origem ? [] : [origem.id]);
@@ -110,5 +179,5 @@ export function useAcoesDeTransferencia({ definirComandas, currentUser, aindaCom
     return { error: null, destino: data.destino, origemSaiu: !data.origem, autorizadoPor: data.autorizado_por ?? null, jaFeita: data.ja_feita === true };
   };
 
-  return { transferirItens, conferirTransferencia };
+  return { transferirItens, conferirTransferencia, enviarPedidosDaComanda, deveResposta, antesDeLancar };
 }

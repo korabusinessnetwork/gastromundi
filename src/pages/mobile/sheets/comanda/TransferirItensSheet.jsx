@@ -1,11 +1,11 @@
-import { useId, useImperativeHandle, useState } from "react";
+import { useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { LuArrowLeft, LuArrowLeftRight, LuLoaderCircle, LuLock, LuMinus, LuPlus, LuRefreshCw, LuSearch, LuX } from "react-icons/lu";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
 import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 import {
   LETRAS_DA_COMANDA_NOVA, TRANSFERENCIA_SEM_CONFIRMACAO, destinosPossiveis, escolhidos, linhasParaTransferir, mudarQuanto,
-  nomeDaComandaNova, pedidosDaTransferencia, textoDeQuantos,
+  nomeDaComandaNova, pedidosDaTransferencia, textoDeQuantos, textoDoQueNaoFoi,
 } from "@/features/comandas/regras/transferirItens";
 import { novoUuid } from "@/lib/uuid";
 import DetalhesNaComanda from "./DetalhesNaComanda";
@@ -30,6 +30,11 @@ import "./TransferirItensSheet.css";
  * `onTransferir(mandado)` e `onConferir()` devolvem o contrato de `useAcoesDeTransferencia`. Quem fecha a
  * janela e dá o aviso do que aconteceu é a tela; aqui se mostra a recusa. `conferirSozinha` é a ref por onde a
  * tela manda conferir sem toque, quando a internet volta.
+ *
+ * `recusa` é a que chegou para esta comanda enquanto a pessoa reabria a janela: `{ error, mandado }`, ou null. Quem
+ * mandou foi a janela anterior, que já não está aqui. Esta mostra o motivo e volta para a conferência com o que tinha
+ * sido escolhido, como se nunca tivesse fechado. Ao contrário, a que já fechou não mexe em mais nada na tela: a resposta
+ * dela é da tela contar, com o número da comanda (ajuste 3).
  *
  * A senha sai do campo em toda resposta e em todo passo para trás: o gerente digita, e o celular volta
  * para a mão do garçom.
@@ -102,9 +107,11 @@ function Resumo({ de, para, nova, vao }) {
 }
 
 export default function TransferirItensSheet({
-  order, abertas, precisaDaSenha, semInternet, temNoCarrinho, emUsoPorOutro, nomeDeQuemUsa, chaveDeAntes, tentativa, onTransferir, onConferir,
+  order, abertas, precisaDaSenha, semInternet, temNoCarrinho, emUsoPorOutro, nomeDeQuemUsa, chaveDeAntes, tentativa, recusa = null, onTransferir, onConferir,
   conferirSozinha, onFecharComAviso, onFechar,
 }) {
+  const aberta = useRef(true);
+  useEffect(() => { aberta.current = true; return () => { aberta.current = false; }; }, []);
   const idDaBusca = useId();
   const [chave] = useState(() => chaveDeAntes ?? novoUuid());
   const [passo, setPasso] = useState("itens");
@@ -152,11 +159,31 @@ export default function TransferirItensSheet({
     setAviso("");
     setSenhaErro("");
     const resultado = await acao();
+    if (!aberta.current) return;
     setTransferindo(false);
     setSenha("");
     if (resultado?.error) mostrarRecusa(resultado.error);
   };
   useImperativeHandle(conferirSozinha, () => () => mandar(onConferir));
+
+  // A recusa do que a janela anterior mandou: ela aparece aqui, por cima do que tinha sido escolhido.
+  const erroDeAntes = recusa?.error;
+  useEffect(() => {
+    if (!erroDeAntes) return;
+    // Sem comanda não há o que mostrar aqui. O aviso da tela já diz qual é, e a frase da janela não diz.
+    if (erroDeAntes.code === "comanda_fechada") { onFechar(); return; }
+    const { pedido, paraOnde, vao: iam } = recusa.mandado;
+    setQuanto(Object.fromEntries(iam.map((l) => [l.chave, l.vai])));
+    setDestino(pedido.destino.id ? { id: pedido.destino.id, comanda: paraOnde } : { nome: paraOnde });
+    setPasso("confirmar");
+    // A da senha sai no campo dela, e o alto diz o que aconteceu com os itens; as outras, inteiras no alto.
+    mostrarRecusa(erroDeAntes);
+    setAviso(RECUSAS_DA_SENHA.includes(erroDeAntes.code)
+      ? `Os itens da ${rotuloNaFrase(order.comanda)} não foram transferidos, e nada mudou.`
+      : textoDoQueNaoFoi(order.comanda, erroDeAntes));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- uma vez por recusa que chega: o resto é o do desenho em que ela chegou
+  }, [erroDeAntes]);
+
   const transferir = () => {
     setTransferindo(true);
     mandar(() => onTransferir({

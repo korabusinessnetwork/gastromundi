@@ -7,12 +7,16 @@ import { supabase } from "@/lib/supabase";
 import { assinarMudancas } from "@/lib/dados/tempoReal";
 import { ehComandaDeDelivery } from "@/features/delivery/regras/espelhoDoDelivery";
 import { CODIGO_SO_O_CAIXA_TIRA } from "@/features/comandas/regras/transferirItens";
+import { MOTIVO_ESPERA_O_CAIXA, esperaOCaixa } from "@/features/comandas/regras/comandasDaFila";
+import { refazerGravacaoQueEsperou } from "@/features/comandas/regras/gravacaoQueEsperou";
+import { assinaturaAtivaNoBanco } from "@/features/assinatura/dados/assinatura";
+import { separarCampos, COLUNAS_REPLAY_PENDING } from "@/lib/camposPermitidos";
 import { filaOffline } from "@/lib/offline/filaApp";
+import { isErroDeRede } from "@/lib/offline/rede";
 
 const COLUNAS_COMANDA = "id,comanda,items,status,note,total,garcom,created_by,created_at,updated_at,mesa,apelido,cliente_id,cliente_nome";
 
-/** Por que a operação está parada na fila: o banco só a aceita de quem é do caixa. */
-export const MOTIVO_ESPERA_O_CAIXA = "espera_o_caixa";
+export { MOTIVO_ESPERA_O_CAIXA };
 
 /**
  * O banco não deixa o garçom apagar comanda nem tirar item já lançado (rodada 342, migration 20270521), e
@@ -37,7 +41,7 @@ const esperaQuemPode = (resposta) => {
 export function soltarOQueEsperaOCaixa(tenant) {
   if (!tenant) return;
   for (const op of filaOffline.listar()) {
-    if (op.retida?.motivo === MOTIVO_ESPERA_O_CAIXA && op.__tenant === tenant) filaOffline.atualizarPorUid(op.uid, { retida: null });
+    if (esperaOCaixa(op) && op.__tenant === tenant) filaOffline.atualizarPorUid(op.uid, { retida: null });
   }
 }
 
@@ -114,32 +118,28 @@ export function aoSobrarComanda(fn) {
 }
 
 /**
- * As exclusões da fila que o banco já respondeu. O reenvio só tira da fila no fim da passada, e até lá a que
- * subiu continua na lista, na frente da segunda exclusão da mesma comanda.
- */
-const respondidas = new Set();
-
-/**
- * A exclusão que esperou na fila sem internet, no reenvio (`useDrenoFilaOffline`, que passa só o id). Ela
- * pode ter esperado horas: a que o caixa deixou num aparelho em que um garçom entrou só sobe quando um caixa
- * entrar de novo ali (GMC09). O que foi lançado na comanda nesse meio tempo não pode sair com a conta paga.
- * As linhas que o aparelho conhecia ficam na própria operação, que continua na fila até o reenvio terminar.
- * A operação guardada por uma versão antiga do app não as tem, e apaga como antes.
+ * A exclusão que esperou na fila sem internet, no reenvio (`useDrenoFilaOffline`). Ela pode ter esperado horas: a
+ * que o caixa deixou num aparelho em que um garçom entrou só sobe quando um caixa entrar de novo ali (GMC09). O que
+ * foi lançado na comanda nesse meio tempo não pode sair com a conta paga: vão as linhas que o aparelho conhecia,
+ * guardadas na própria operação. A guardada por uma versão antiga do app não as tem, e apaga como antes.
  *
- * A mesma comanda pode ter duas exclusões na fila: cobrada, ela voltou para a tela com o que entrou depois, e
- * foi cobrada de novo. O reenvio vai na ordem, então a da vez é a primeira que o banco ainda não respondeu
- * (ajuste 2 da revisão).
+ * Recebe a operação, e não o id: a mesma comanda pode ter duas exclusões na fila (cobrada, ela voltou para a tela
+ * com o que entrou depois, e foi cobrada de novo), e cada uma sobe com as linhas e a chave dela.
+ *
+ * @param {{ uid: string, id: string, linhas?: object[], __tenant?: string|null }} op
  */
-export async function excluirComanda(id) {
-  const daComanda = filaOffline.listar().filter((op) => op.tipo === "delete" && op.id === id && !op.retida);
-  const faltam = daComanda.filter((op) => !respondidas.has(op.uid));
-  const guardada = faltam[0] ?? daComanda[0];
-  if (!Array.isArray(guardada?.linhas)) return apagarComanda(id);
-  const resposta = await excluirComandaConferida(id, { linhas: guardada.linhas, chave: guardada.uid });
-  if (!resposta.error) respondidas.add(guardada.uid);
-  // Com outra exclusão da mesma comanda por subir, o que sobrou desta já foi cobrado também.
-  if (resposta.sobrou && faltam.length <= 1) {
-    for (const fn of querSaberDaSobra) fn({ comanda: resposta.sobrou, tenant: guardada.__tenant ?? null });
+export async function excluirComanda(op) {
+  const naFila = () => filaOffline.listar();
+  // Sem a trava entre abas do navegador, outra aba pode ter mandado esta operação e tirado da fila no meio desta
+  // passada. Não há mais o que apagar: a comanda que está lá agora é a do cliente seguinte (ajuste 3 da revisão).
+  if (!naFila().some(({ uid }) => uid === op.uid)) return { data: [], error: null };
+  if (!Array.isArray(op.linhas)) return apagarComanda(op.id);
+  const resposta = await excluirComandaConferida(op.id, { linhas: op.linhas, chave: op.uid });
+  if (resposta.sobrou) {
+    // Com outra exclusão da mesma comanda atrás desta, o que sobrou já foi cobrado também.
+    const agora = naFila();
+    const cobradaDeNovo = agora.slice(agora.findIndex(({ uid }) => uid === op.uid) + 1).some((o) => o.tipo === "delete" && o.id === op.id);
+    if (!cobradaDeNovo) for (const fn of querSaberDaSobra) fn({ comanda: resposta.sobrou, tenant: op.__tenant ?? null });
   }
   return resposta;
 }
@@ -157,6 +157,69 @@ export async function gravarItensComanda({ id, items, baseUids, total }) {
     p_total: total,
   }));
 }
+
+/**
+ * Itens lançados sem internet, no reenvio da fila (rodada 0.4, D-05): sobem pela mesma função que mescla no banco, com
+ * os itens que a tela conhecia como base. Assim o que outro aparelho lançou nesse meio tempo fica na conta.
+ *
+ * A que esperou o caixa (rodada 342, ajuste 3) guardou a lista de horas atrás, e as que vinham atrás dela já subiram:
+ * é refeita sobre a comanda de agora, para tirar só o que ela tirou. A refeita fica na fila antes de ir ao banco, e
+ * uma vez só por espera: se a resposta se perde, a mesma lista vai de novo, e nada sai duas vezes.
+ *
+ * @param {object} op a operação `update_itens` da fila
+ */
+export async function reenviarItensComanda(op) {
+  const esperas = Number(op.guardadaPorMotivo?.[MOTIVO_ESPERA_O_CAIXA]) || 0;
+  let gravacao = op;
+  if (esperas > (op.refeitaNaEspera ?? 0)) {
+    const { data, error } = await lerItensDaComanda(op.id);
+    if (error) return { error };
+    const refeita = refazerGravacaoQueEsperou(op, data?.items);
+    if (refeita) {
+      gravacao = { ...op, ...refeita };
+      filaOffline.atualizarPorUid(op.uid, { ...refeita, refeitaNaEspera: esperas });
+    }
+  }
+  const { items, baseUids = [], total = null } = gravacao;
+  const res = await gravarItensComanda({ id: op.id, items, baseUids, total });
+  let error = res?.error ?? null;
+  // Banco sem a função (migration 20261202 não aplicada): grava como antes.
+  if (error?.code === "PGRST202" || error?.code === "42883") {
+    ({ error } = await atualizarComanda(op.id, { items, ...(total == null ? {} : { total }) }));
+  }
+  if (error) return { error };
+  const { campos } = separarCampos(op.resto ?? {}, COLUNAS_REPLAY_PENDING);
+  if (Object.keys(campos).length === 0) return { error: null };
+  return atualizarComanda(op.id, { ...campos, updated_at: new Date().toISOString() });
+}
+
+/**
+ * Manda agora, na ordem, o que este aparelho fez numa comanda e ainda está na fila (`porSubirDaComanda`), sem esperar
+ * a passada de cada minuto (rodada 342, ajuste 3). Cada uma sai da fila quando o banco responde. A que falhar, por
+ * qualquer motivo, fica com as seguintes para o reenvio de sempre, que é quem decide o destino da recusa. Antes da
+ * primeira, a mesma pergunta que ele faz: com a mensalidade em atraso, o banco devolve a gravação sem erro e sem gravar.
+ *
+ * @param {object[]} ops
+ * @param {{ continuar?: () => boolean }} [quem] `continuar`: quem começou ainda está aqui, com o login dele
+ * @returns {Promise<boolean>} todas chegaram ao banco
+ */
+export async function enviarOpsDaComanda(ops, { continuar = () => true } = {}) {
+  const { data: emDia, error: semResposta } = await assinaturaAtivaNoBanco();
+  if (emDia === false || isErroDeRede(semResposta)) return false;
+  for (const op of ops) {
+    if (!continuar()) return false;
+    const { error } = await reenviarOpDaComanda(op);
+    if (error) return false;
+    filaOffline.removerPorUid(new Set([op.uid]));
+  }
+  return true;
+}
+
+const reenviarOpDaComanda = (op) => {
+  if (op.tipo === "insert") return regravarComanda(op.payload);
+  if (op.tipo === "update_itens") return reenviarItensComanda(op);
+  return atualizarComanda(op.id, separarCampos(op.changes, COLUNAS_REPLAY_PENDING).campos);
+};
 
 /**
  * TD036 (rodada 207): cancela a comanda inteira com a senha de gerente ou admin

@@ -15,7 +15,8 @@ const MS_ENTRE_CONFERENCIAS = 30_000;
  *
  * Uma tentativa é o que a janela mandou, sem a senha, com a `situacao`: "no_caminho" (a resposta ainda não
  * veio), "a_conferir" (a resposta se perdeu) ou "livre" (não transferiu; fica só a chave, que a próxima
- * tentativa repete, para o banco reconhecer a que chegasse atrasada).
+ * tentativa repete, para o banco reconhecer a que chegasse atrasada). A recusa que chega com outra janela da
+ * mesma comanda aberta fica na "livre", em `recusa`, para essa janela mostrar (ajuste 3).
  *
  * @param {object|null} janela a janela aberta, ou null: cada abertura é um objeto novo
  * @param {(id: string) => boolean} aindaAberta a comanda está na lista das abertas
@@ -55,7 +56,13 @@ export function useTentativasDeTransferencia({ transferirItens, conferirTransfer
     const janelaFechou = !daJanela || agora.current.janela !== daJanela;
     // As duas comandas já saíram das abertas, pagas: não há mais o que conferir, nem onde tocar.
     const acabou = !resultado.error || (resultado.error.leituraVazia && janelaFechou && !agora.current.aindaAberta(origem.id));
-    guardar(origem.id, acabou ? null : { ...tentativa, situacao: semResposta ? "a_conferir" : "livre" });
+    // Quem mandou já fechou, e a pessoa voltou para esta comanda: a janela que está na frente dela é que tem de dizer.
+    const outraJanela = janelaFechou && agora.current.janela?.id === origem.id ? agora.current.janela : null;
+    guardar(origem.id, acabou ? null : {
+      ...tentativa,
+      situacao: semResposta ? "a_conferir" : "livre",
+      ...(resultado.error && !semResposta && outraJanela ? { recusa: { error: resultado.error, janela: outraJanela } } : {}),
+    });
     if (!resultado.error || (janelaFechou && !semResposta)) agora.current.aoResponder({ ...tentativa, janelaFechou }, resultado);
     return resultado;
   };
@@ -87,6 +94,11 @@ export function useTentativasDeTransferencia({ transferirItens, conferirTransfer
     pendenteDe: (id) => pendentes.find(({ origem }) => origem.id === id) ?? null,
     /** A chave que a próxima tentativa desta comanda repete, ou undefined. */
     chaveDe: (id) => tentativas[id]?.pedido.chave,
+    /** A recusa que chegou para esta janela, sem ter sido ela quem mandou, com o que foi mandado; ou null. */
+    recusaPara: (qual) => {
+      const { recusa, ...mandado } = tentativas[qual?.id] ?? {};
+      return recusa && recusa.janela === qual ? { error: recusa.error, mandado } : null;
+    },
     comecar: (origem, mandado) => mandar(transferirItens, origem, mandado),
     conferir: (origem) => mandar(conferirTransferencia, origem, tentativas[origem.id]),
     /** Para a janela: é por aqui que o celular manda ela conferir sozinha. */

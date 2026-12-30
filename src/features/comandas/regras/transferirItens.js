@@ -7,6 +7,7 @@ import { isErroDeRede } from "@/lib/offline/rede";
 import { recusaDaMensalidade } from "@/features/caixa/regras/avisosDoCancelamento";
 import { CODIGO_ITEM_MUDOU_NO_BANCO, COMANDA_JA_SAIU, pedidoDoItem } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { fmtComanda, rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
+import { ehLinha, numeroDoItem } from "@/features/comandas/regras/comandaItens";
 
 /** O teto do nome da comanda nova, o mesmo do banco (o guarda confere). */
 export const LETRAS_DA_COMANDA_NOVA = 40;
@@ -24,6 +25,9 @@ export const CODIGO_SO_O_CAIXA_TIRA = "GMC09";
 export const TRANSFERENCIA_NAO_ACONTECEU = "A transferência não aconteceu, e nada mudou. Confira e tente de novo.";
 export const TRANSFERENCIA_SEM_CONFIRMACAO =
   "A internet caiu antes de o sistema responder. Ainda não se sabe se os itens mudaram. Você pode continuar trabalhando: quando a internet voltar, o celular confere sozinho e avisa.";
+/** Transferir agora levaria a comanda sem o pedido que este aparelho lançou nela e ainda não mandou (ajuste 3). */
+export const PEDIDO_NA_FILA =
+  "O pedido que você acabou de lançar ainda está sendo enviado, e a transferência espera por ele. Nada mudou, tente de novo em instantes.";
 export const TRANSFERENCIA_INDISPONIVEL = "Transferir pelo celular ainda não está disponível. Peça ao caixa.";
 export const ITENS_MUDARAM = "Um dos itens já saiu ou mudou em outro aparelho. A comanda foi atualizada, escolha de novo.";
 export const DESTINO_JA_SAIU = "A comanda de destino não está mais aberta. Nada mudou, escolha outra.";
@@ -72,8 +76,8 @@ export const precisaDaSenhaParaTransferir = (usuario) => !["caixa", "gerente", "
  */
 export function linhasParaTransferir(items) {
   return (Array.isArray(items) ? items : [])
-    .map((item, indice) => ({ chave: item?.uid || `#${indice}`, indice, item, tem: Number(item?.qty ?? 1) }))
-    .filter(({ item, tem }) => item && !item.cancelado && tem > 0);
+    .map((item, indice) => ({ chave: item?.uid || `#${indice}`, indice, item, tem: numeroDoItem(item?.qty, 1) }))
+    .filter(({ item, tem }) => ehLinha(item) && !item.cancelado && tem > 0 && Number.isFinite(tem));
 }
 
 /** Quanto de cada linha foi escolhido, sem passar do que ela tem agora. Linha que saiu não conta. */
@@ -142,6 +146,13 @@ export function textoDaTransferencia({ quantos, de, destino, autorizadoPor, jaFe
   const foram = /^1 /.test(quantos) ? "foi" : "foram";
   return `${quantos}${de ? ` da ${rotuloNaFrase(de)}` : ""} ${foram} para a ${rotuloNaFrase(destino)}${autorizadoPor ? `, com a autorização de ${autorizadoPor}` : ""}.`;
 }
+
+/** Lançar numa comanda que deve a resposta de uma transferência: se ela ficou sem item, já não existe (ajuste 3). */
+export const textoDeEsperarAResposta = (de) =>
+  `Ainda não se sabe se os itens da ${rotuloNaFrase(de)} mudaram de comanda, e o que for lançado nela agora pode se perder. Espere a internet voltar, ou deixe o pedido em espera.`;
+/** A resposta chegou na hora de lançar: a comanda ficou sem item, e já não está aberta. */
+export const textoDaOrigemQueSaiu = (de, destino) =>
+  `A ${rotuloNaFrase(de)} não está mais aberta: os itens dela foram para ${destino ? `a ${rotuloNaFrase(destino)}` : "outra comanda"}. Escolha de novo a comanda deste pedido.`;
 
 /** Os avisos de quem saiu da janela antes de a resposta chegar. `de`: a comanda de onde os itens saem. */
 export const textoDeSairSemResposta = (de) => `Ainda sem resposta sobre os itens da ${rotuloNaFrase(de)}. O celular confere sozinho e avisa aqui.`;

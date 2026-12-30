@@ -29,7 +29,8 @@ A comanda do delivery (`dlv_`) nunca é origem nem destino.
 - A TD040 do caixa, do gerente e do administrador: eles continuam gravando a comanda direto, como a Frente de Caixa faz para transferir e fechar a conta.
 - Mudar a mesa de uma comanda pelo celular, e a Ficha Técnica para quem cozinha (o resto da TD116).
 - O que a Frente de Caixa já fazia na cozinha ao transferir (o papel que sai de novo, resíduo 1). Ela não muda.
-- O delivery, o fiscal, o Jarvas, a Ponte, o reenvio da fila sem internet, a impressão e a tela da cozinha: só foram lidos. Da cozinha no banco, só a leitura do item mudou (ajuste 2, seção 3).
+- O delivery, o fiscal, o Jarvas, a Ponte, a impressão e a tela da cozinha: só foram lidos. Da cozinha no banco, só a leitura do item mudou (ajustes 2 e 3, seção 3). Do reenvio da fila sem internet, só a exclusão de comanda e a gravação de itens (ajuste 3).
+- A gravação que não acha mais a comanda e volta sem erro, para qualquer motivo de ela ter saído (resíduo 8): é a rodada seguinte.
 - Notas de atualização, `docs/`, backlog, `memory/` e registros do loop: são do integrador (textos prontos na seção 11).
 
 ## 3. Decisões
@@ -56,6 +57,9 @@ chaves por que passou, e o app as devolve com ela: a chave que falta é a transf
 - a lista velha com um lançamento: 4 menos 1 dá 3, e o lançamento entra;
 - a Frente de Caixa que somou 2 numa linha de 1 em que o celular pôs mais 1: 3 mais 1 dá 4, e nenhuma some.
 
+**A unidade cancelada com senha também sai da conta** (ajuste 3). Com três cervejas na lista velha, uma cancelada pelo gerente e as outras duas transferidas, 3 menos 2 dava 1, e o cliente pagava a cancelada. Quando a linha já saiu da comanda, o banco tira também os pedaços
+cancelados dela (`canceladoDe`) que o aparelho não conhece. Na conta paga sem internet o pedaço cancelado sai junto, e por isso a exclusão o anota em `itens_transferidos`, com o uid dele em `pedaco`: quem já sabia do cancelamento não tem a unidade descontada de novo.
+
 A linha que o caixa tirou inteira sem ter visto a transferência fica com o que chegou nela. Para o banco saber o que ele via, a tela manda "uid#chave" junto dos uids de base (`oQueATelaConhecia`). E a marca
 apagada da linha pela API é posta de volta pelo gatilho: sem isso, a lista certa do caixa pareceria velha, e a diferença seria descontada de novo.
 
@@ -66,8 +70,14 @@ O uid da linha que fica não muda: trocar o uid quebraria o preparo da cozinha e
 não mandou de volta, que o celular nunca faz. Direto na tabela, que o celular não usa para itens, qualquer diminuição é recusada.
 
 **Mais três caminhos que dariam no mesmo que tirar o item** entraram na trava, porque sem eles ela não valeria: marcar a comanda como fechada (ela some do salão, como a
-apagada), pôr uma linha de valor negativo, e gravar um número que a tela e o banco leem diferente (o texto vazio, que vale 1 no banco e zero na tela; o "5e0", zero
-no banco e cinco na tela). Nenhuma tela faz nada disso.
+apagada), pôr uma linha de valor negativo, e pôr uma linha que a tela de receber não soma como o banco. Nenhuma tela faz nada disso.
+
+**A linha que a tela não soma** (refeito no ajuste 3). A construção só fechava o texto que os dois leem diferente, e sobrava jeito: com uma linha sem o preço, uma lista no lugar da linha, um `1e309` ou duas quantidades `"1.0"`, a tela de receber mostrava R$ 0,00 na comanda inteira, com o botão aceso. Fechado dos dois lados:
+- *No app, uma função só soma a comanda como o banco a lê* (`totalItensAtivos` e `numeroDoItem`, em `comandaItens.js`): sem preço é zero, sem quantidade é um, o número em texto é número, e o que não é linha não conta. É ela no carrinho da comanda, na tela de receber, na venda gravada, nos cartões do salão, no Saldo do dia e no
+  Painel do garçom. Se um preço ou uma quantidade não dá para ler, o Receber e a conta impressa ficam parados, com o nome do item e o que fazer: "Não dá para receber: o preço ou a quantidade de “Água” não é um número. Remova esse item e lance de novo. Se não der, fale com o suporte." Nunca vira zero calado. E o elemento nulo não derruba mais a Frente de Caixa.
+- *No banco, a trava do garçom recusa* a linha nova que não é linha, a que tem no preço ou na quantidade algo que não é número, e o número acima de 999.999.999. "Nova" é conferido campo a campo, pelo uid (ou pelo nome, na linha antiga sem uid): a comanda antiga que já tem uma assim continua recebendo pedido.
+- *A linha sem o preço e o número escrito como texto não são recusados: a trava escreve o número na linha*, o mesmo que o banco já lia. O pedido mandava recusar a linha sem preço se nenhum caminho legítimo pudesse gerá-la. Nenhuma tela gera: o preço é obrigatório no cadastro, a conta das escolhas sempre dá um número, o pedido da mesa usa o produto do
+  cadastro, e a Ponte arredonda antes. Mas o cenário da rodada 251, fora do território, lança pelo garçom linhas sem preço e com a quantidade em texto, e entre bloquear e perder lançamento o pedido manda deixar passar. Escrever o número fecha o abuso do mesmo jeito, também para o app antigo, porque a tela passa a ler o que o banco lê, e nenhum lançamento se perde.
 
 **O código da trava é próprio (`GMC09`), e não o de falta de permissão.** O `42501` faria a sessão reler o cadastro como se o cargo tivesse mudado. E é por ele que a
 camada de dados (`dados/comandas.js`) reconhece a recusa e deixa a operação parada na fila. Ver o item seguinte.
@@ -75,11 +85,14 @@ camada de dados (`dados/comandas.js`) reconhece a recusa e deixa a operação pa
 **A venda que o caixa fez sem internet, com um garçom entrando depois no mesmo aparelho.** A fila tem a venda e a exclusão da comanda paga. A venda já esperava o
 caixa voltar (rodada 212), mas a exclusão subia com o login do garçom. O banco não tem como separar essa exclusão de um abuso, e agora recusa. O reenvio descarta de vez
 o que não é falha de rede, e a comanda paga voltaria a ficar aberta. Por isso a camada de dados marca essa recusa com `guardarNaFila`, o destino que o reenvio já conhecia para o que só uma pessoa resolve (rodada 210), com o motivo
-"espera o caixa": a exclusão fica parada, e o que está atrás dela sobe. Quando entra um caixa, gerente ou administrador, o provedor das comandas a solta (`useSoltaOQueEsperaOCaixa`), antes da passada que o login dispara. Nenhuma linha do reenvio mudou. O mesmo vale para a transferência que o caixa fez sem internet.
+"espera o caixa": a exclusão fica parada, e o que está atrás dela sobe. Quando entra um caixa, gerente ou administrador, o provedor das comandas a solta (`useSoltaOQueEsperaOCaixa`), antes da passada que o login dispara. O mesmo vale para a transferência que o caixa fez sem internet. O indicador do aparelho diz que há registros esperando o caixa, o gerente ou o admin entrar ali (ajuste 3).
+
+**A gravação que esperou o caixa só faz a parte dela** (ajuste 3). Ela sobe por último, e a lista guardada na fila é de antes do que veio atrás. Mandada inteira, a comanda 5 voltava de 4 cervejas para 3, e a da comanda 6 já tinha saído: um item sumia do salão. No reenvio a comanda é relida, e só o que aquela gravação tirou ou pôs é aplicado sobre o que ela tem
+agora (`refazerGravacaoQueEsperou`). A lista refeita é guardada na fila antes de ser mandada: se a resposta se perder, a mesma lista sobe de novo, e nada é tirado duas vezes. A guardada por uma versão antiga do app não tem as quantidades de antes, e dela sai só a linha inteira.
 
 **O que está parado não segura a lista do garçom** (refeito no ajuste 2). O app só relê as comandas ao voltar para a tela, ou quando o tempo real volta depois de cair, se nada na fila ainda vai subir: senão o que foi feito sem internet sumiria da tela.
 Até o ajuste 1 a exclusão que esperava o caixa contava como "ainda vai subir", e a releitura ficava desligada por horas: a comanda paga em outro aparelho continuava aberta para o garçom, e o que ele lançava nela se perdia calado. Parada, ela não conta (`opNaoSobeAgora`
-já pulava o que está guardado), não vai ao banco a cada minuto, e o indicador deixa de dizer "Enviando" para o que não sai. O que o próprio garçom lançou e ainda não subiu continua segurando a releitura, como tem de ser.
+já pulava o que está guardado), não vai ao banco a cada minuto, e o indicador deixa de dizer "Enviando" para o que não sai. Com o app reaberto sem internet, a operação parada também não é aplicada na tela (ajuste 3): a cópia do aparelho é mais nova do que ela, e a comanda do cliente seguinte sumia da lista. O que o próprio garçom lançou e ainda não subiu continua segurando a releitura, como tem de ser.
 
 **A exclusão que esperou só leva o que o aparelho conhecia** (ajuste 1). Essa espera pelo caixa é nova, nasce desta rodada e pode levar horas, com a comanda paga aparecendo aberta para o salão. O que for lançado nela para o
 cliente seguinte sairia junto quando a exclusão subisse, sem ser cobrado. Por isso a operação na fila guarda as linhas que o aparelho conhecia ao tirar a comanda da tela, e o banco (`excluir_comanda_conferida`) tira só essas, com a
@@ -87,13 +100,17 @@ cópia no arquivo. Se sobrou item ativo, a comanda continua aberta só com ele, 
 **Quem pagou leva os dados dele** (ajuste 2). A comanda que sobra fica sem o cliente vinculado, senão a conta seguinte iria para o fiado, ou para o CPF na nota, do cliente de antes, e a cópia no arquivo guarda de quem era. O pedido de conta dele termina junto (`comanda_fechada`). O pedido que já conta
 alguma coisa do que ficou foi feito depois da conta, pelo cliente seguinte, e continua esperando: o banco compara o que ele anotou com o que saiu. A comanda que a Frente de Caixa esvaziou transferindo não foi paga, e não perde nada disso.
 **A mesma comanda pode ter duas exclusões na fila** (ajuste 2): cobrada, ela volta para a tela com o que entrou depois, e é cobrada de novo sem internet. O reenvio só tira da fila no fim da passada, então a camada de dados guarda quais o banco já respondeu, e cada uma sobe com as linhas e a chave dela.
-O reenvio passa só o id da comanda, e a fila é só leitura nesta rodada: quem acha as linhas na operação é a camada de dados (`excluirComanda`). A comanda que a Frente de Caixa esvazia transferindo sai pelo mesmo caminho, também com internet.
+O reenvio passa a própria operação (ajuste 3), e a camada de dados (`excluirComanda`) a procura na fila entre todas as exclusões daquela comanda, também as paradas. A exclusão da comanda inteira, com o que quer que esteja nela, só acontece quando a operação está na fila e foi guardada por uma versão antiga, sem as linhas. Não achada, outra aba já a mandou, e
+nada é apagado. A comanda que a Frente de Caixa esvazia transferindo sai pelo mesmo caminho, também com internet.
 
 **Cozinha: a situação vai junto, calculada pela função.** O gatilho da rodada 251 procura a origem do item transferido comparando a linha inteira, e a marca nova
 atrapalharia a comparação. A função faz melhor que procurar: ela sabe de onde veio cada unidade, e entrega ao destino as rodadas prontas. São as mesmas unidades
 que o gatilho tira da origem (as menos adiantadas e, entre iguais, as mais novas), com as horas delas e sem o nome de quem preparou, que fica na origem.
 **E a marca não atrapalha a transferência da Frente de Caixa** (ajuste 2). Com a lista atrasada, ela manda a linha sem a marca, o gatilho não achava a origem, e o hambúrguer pronto voltava para a cozinha como pedido novo. A função do banco que lê os itens para a cozinha
-(`cozinha_itens_da_comanda`, da rodada 251) passa a lê-los sem a marca. É a única coisa que muda nela, e o guarda cobra que o resto seja igual à da 20270311.
+(`cozinha_itens_da_comanda`, da rodada 251) passa a lê-los sem a marca, e com o preço que falta como zero (ajuste 3), porque a trava o escreve na linha. É só o que muda nela, e o guarda cobra que o resto seja igual à da 20270311.
+
+**A linha cancelada só sai com a conta paga** (ajuste 3). Ela guarda o motivo e quem autorizou, e desde a 20270209 nada cancelado sai da lista. A `excluir_comanda_conferida` roda como dona, e o caixa podia tirar por ela só a cancelada, que sumia do Saldo do dia e da aba Cancelamentos. Agora, se nenhum item ativo sai naquela chamada, nada sai e nada vai para o
+arquivo. A comanda que só tem canceladas continua podendo ser tirada das abertas, como hoje.
 
 **O papel da cozinha não sai de novo.** O computador do caixa imprime como pedido novo toda comanda com um `launched_at` que ele ainda não viu. É assim que o pedido do celular sai no papel,
 e é por isso que a transferência da Frente de Caixa já imprime em dobro (resíduo 1). A linha que chega pelo celular leva a hora do lançamento em `lancado_em`, com `launched_at`
@@ -108,6 +125,16 @@ chave: se está lá, aconteceu; se não está, diz que nada mudou. Se nem a rele
 aquela comanda mostra "Conferir a transferência". O celular confere sozinho quando a internet volta, de meio em meio minuto e ao voltar para o app, e avisa o que aconteceu. Com a janela aberta também (ajuste 2): é a frase que está nela, e quem confere é a própria janela, para o resultado aparecer ali. Dá para sair também com a resposta ainda a caminho, que com a internet ruim
 demora minutos. A mesma chave mandada de novo não transfere duas vezes, nem em duas conexões ao mesmo tempo, nem com o destino já pago (quem diz é a origem). A leitura vazia não prova nada (com o login vencido o banco devolve vazio sem erro), e a
 tela não apaga comanda nenhuma por causa dela.
+
+**O pedido que ainda não subiu espera a vez, e segura a transferência** (ajuste 3). O garçom lança uma Picanha com o link caído, ela fica na fila, e em seguida ele transfere "tudo": o banco não conhece a Picanha, tira a comanda das abertas, e o pedido sobe para uma comanda que não existe mais, sem aviso. Fechado em quatro pontos:
+- *Antes de transferir, o celular manda o que ele lançou nas duas comandas*, na ordem, com a mesma trava do reenvio, e só então transfere. Se não sobe, nada é transferido. O botão da folha já diz: "Enviando o pedido que você lançou", parado, e o celular tenta de 5 em 5 segundos enquanto ela está aberta. A comanda aberta neste celular e ainda na fila sobe do mesmo jeito.
+- *A tela não perde o que falta subir.* O que o banco devolve é mostrado com a fila por cima: só a linha nova entra, e a quantidade das outras é a do banco.
+- *A comanda que deve a resposta não recebe pedido*: se ela ficou sem item, já saiu das abertas. O "+ Adicionar itens" fica parado e a folha diz por quê e o que fazer. Na lista de esperas o pedido dela continua lá, e os das outras vão. Com a internet de volta, o provedor confere antes de lançar.
+- *Nenhuma frase diz que a comanda fechou em outro aparelho* quando ela só ainda não subiu deste.
+
+O que espera o caixa não conta: não sobe com aquele login, e a transferência não depende dele.
+
+**A resposta é da tela, e não da janela que já fechou** (ajuste 3). Quem sai com a resposta a caminho e abre a janela de outra comanda não tem mais essa janela mexida quando ela chega. E quem volta para a mesma comanda antes da resposta vê ali dentro que foi recusada e por quê, com os itens e o destino que tinha escolhido.
 
 **A senha do gerente não fica no celular** (ajuste 1). Ela sai do campo em toda resposta que não seja a transferência feita, em todo passo para trás e quando a resposta se perde. O gerente digita, e o aparelho volta para a mão do garçom.
 
@@ -126,6 +153,7 @@ Novos:
 - `src/pages/mobile/sheets/comanda/TransferirItensSheet.jsx` e `.css`, `SenhaDaGerencia.jsx` e `.css`, e `src/pages/MobilePage.transferir.test.jsx`
 - `src/pages/mobile/hooks/useTentativasDeTransferencia.js` e `src/features/comandas/exclusaoQueEsperou.test.jsx` (ajuste 1)
 - `src/features/comandas/hooks/useSoltaOQueEsperaOCaixa.js`, com o teste (ajuste 2)
+- `src/features/comandas/regras/gravacaoQueEsperou.js`, com o teste, `src/features/comandas/hooks/usePedidoPorSubir.js`, `src/features/comandas/transferirComPedidoNaFila.test.jsx` e `src/features/pdv/desktop/PDVView.linhaQueNaoSoma.test.jsx` (ajuste 3)
 - `src/features/manuais/conteudo/transferir.test.js` e este spec
 
 Alterados:
@@ -133,6 +161,8 @@ Alterados:
 - `src/context/ComandasProvider.jsx`: uma chamada ao gancho, duas ações a mais no valor, e no ajuste 1 a exclusão com as linhas, e no ajuste 2 a chamada ao gancho que solta o que esperava o caixa. Ver a seção 12
 - `src/features/pdv/acoesTransferencia.js` (a TD118, duas linhas, e no ajuste 1 o que ela conhecia da origem vazia) e `PDVView.transferir.test.jsx`
 - `src/pages/MobilePage.jsx`, `src/pages/mobile/hooks/useMobilePage.js`, `sheets/comanda/DetalheComandaSheet.jsx` e `.css`
+- no ajuste 3, a soma da comanda: `regras/comandaItens.js`, `itensDaConta.js`, `cancelamentoNaComanda.js` e `painelGarcom.js`; `src/features/pdv/hooks/useCheckout.js` e `useFinalizarPagamento.js`; e, em `src/features/pdv/desktop/`, `CartPanel.jsx`, `ComandaGrid.jsx`, `CheckoutView.jsx`, `ImpressaoAcoes.jsx`, `checkout/ResumoPedido.jsx`, `checkout/PainelPagamento.jsx`, `pdv/ModalTransferirItens.jsx` e `pdv/SaldoModal.jsx`
+- no ajuste 3, a fila: `regras/comandasDaFila.js`, `src/app/useDrenoFilaOffline.js` (passa a operação, e a gravação de itens foi para a camada de dados), `src/features/caixa/regras/esperaDaFila.js` e o comentário de `src/app/CoordenacaoDaCarga.jsx`
 - `src/features/manuais/conteudo/celular.js` e `vendas.js`, `regras/cargosDoManual.js`, e as contagens e listas nos testes (`cargosDoManual`, `manuaisPorCargo`, `Manuais`, `pedidoDaMesa`)
 - `supabase/schema.sql` e `scripts/cenarios-banco/rodar.sh`, no próprio trecho
 - `scripts/cenarios-banco/100-*.sql` e `141-*.sql`, um ponto em cada. Ver a seção 12
@@ -142,7 +172,7 @@ Alterados:
 
 ## 5. Critérios de aceite
 "Cenário 210.N" é o bloco N de `210-transferir-itens-com-autorizacao.sql`. Rodado no banco sem a migration, ele reprova em mais de cem pontos, e os 14 do bloco 4 (os caminhos legítimos)
-passam antes e depois. Os critérios 36 a 46 são do ajuste 1 da revisão, e mudaram os de número 17, 25, 26, 32 e 34. Os de 47 a 54 são do ajuste 2, e mudaram os de número 32, 34 e 35.
+passam antes e depois. Os critérios 36 a 46 são do ajuste 1 da revisão, e mudaram os de número 17, 25, 26, 32 e 34. Os de 47 a 54 são do ajuste 2, e mudaram os de número 32, 34 e 35. Os de 55 a 68 são do ajuste 3, e mudaram os de número 13, 17, 32, 34, 35 e 51.
 
 **No banco, a transferência**
 1. Tira da origem, soma no destino e refaz os dois totais num passo só, para uma comanda aberta e para uma nova, que nasce com a mesa e o apelido da origem. Prova: 210.7.
@@ -162,13 +192,13 @@ passam antes e depois. Os critérios 36 a 46 são do ajuste 1 da revisão, e mud
     novo como pedido novo. Prova: 210.13, e o sorteio da seção 10.
 
 **No banco, a trava do garçom**
-13. Direto na tabela, ele não baixa a quantidade nem o preço, não tira a linha nem a lista, não troca uma linha por outra, não põe valor negativo nem número torto, não fecha e não apaga a comanda com
+13. Direto na tabela, ele não baixa a quantidade nem o preço, não tira a linha nem a lista, não troca uma linha por outra, não põe valor negativo nem linha que a tela de receber não soma (critério 56), não fecha e não apaga a comanda com
     item ativo, nem pelo "gravar ou trocar" da API. Prova: 210.2.
 14. Pela `gravar_itens_comanda`, a linha que ele conhecia e não mandou é recusada, e a quantidade e o preço menores não valem. Prova: 210.3.
 15. Nenhum caminho legítimo dele quebra: abrir, lançar, somar, observação, mesa e apelido, cliente e nota, pedido da mesa, a fila sem internet, a Ponte, a trava de edição, marcar o preparo, cancelar com a senha
     e apagar a comanda vazia. Prova: 210.4, igual no banco sem a migration.
 16. A lista velha da fila não é recusada, o lançamento dele entra, e o que outro aparelho somou fica. Prova: 210.5, e o sorteio da seção 10.
-17. A lista velha, do garçom ou do caixa, não traz de volta o que foi transferido, nem apaga o que chegou no destino, e quem já viu a transferência continua podendo mexer na linha. Prova: 210.12 e 210.17.
+17. A lista velha, do garçom ou do caixa, não traz de volta o que foi transferido, nem apaga o que chegou no destino, e quem já viu a transferência continua podendo mexer na linha. Com unidade cancelada, o critério 64. Prova: 210.12 e 210.17.
 18. O caixa, o gerente e o administrador gravam como antes. Prova: 210.2, e os cenários das rodadas 207, 251, 320 e 335.
 
 **No celular**
@@ -191,8 +221,8 @@ passam antes e depois. Os critérios 36 a 46 são do ajuste 1 da revisão, e mud
 31. O app velho com o banco novo lança, soma e cancela item: ele usa as mesmas funções, com os mesmos parâmetros. Prova: 210.4 e 210.5, que são as chamadas dele, e o cenário 100.
 32. A exclusão da comanda paga pelo caixa, mandada com o login do garçom, fica parada na fila até o caixa entrar, sem voltar ao banco a cada minuto, e o resto da fila sobe. Prova: `dados/comandas.test.js`, "no reenvio da fila...". Visto falhando.
 33. O garçom de fábrica lê 10 manuais, com o novo entre eles, e o caixa não o lê. Prova: `cargosDoManual.test.js`, `manuaisPorCargo.test.jsx`, `Manuais.test.jsx`. Visto falhando.
-34. Cada conferência do guarda SQL está viva: tirado do SQL o trecho que ela procura, ela reclama. Prova: o próprio guarda, 73 trechos.
-35. A volta atrás da seção 8 deixa o banco como estava. Prova: rodada no banco local, também nos ajustes 1 e 2, com os cenários 100 e 141 de antes inteiros verdes depois dela, e a migration aplicando de novo.
+34. Cada conferência do guarda SQL está viva: tirado do SQL o trecho que ela procura, ela reclama. Prova: o próprio guarda, 82 trechos.
+35. A volta atrás da seção 8 deixa o banco como estava. Prova: rodada no banco local, também nos ajustes 1, 2 e 3, com os cenários 100 e 141 de antes inteiros verdes depois dela, e a migration aplicando de novo.
 
 **Do ajuste 1 da revisão** (todos vistos falhando antes)
 36. Sem internet no meio da transferência, a pessoa sai da janela (em "Conferir depois", no X ou no fundo), lança em outra comanda, e ao voltar só pode conferir. Prova: `MobilePage.transferir.test.jsx`, "sem internet, a pessoa sai da janela..." e "o toque ... sai da janela".
@@ -217,6 +247,23 @@ passam antes e depois. Os critérios 36 a 46 são do ajuste 1 da revisão, e mud
 53. A comanda que sobra da exclusão fica sem o cliente e sem o pedido de conta de quem pagou, no banco e na resposta. A cópia no arquivo guarda o cliente, o pedido feito depois pelo cliente seguinte continua esperando, o de outro estabelecimento não é tocado, e sem conta paga nada disso muda. Prova: 210.18.
 54. Com a janela sem resposta aberta, a internet que volta faz o celular conferir sem nenhum toque: a janela fecha com o aviso, ou diz que nada mudou e devolve o botão de transferir. Com o link caído e o aparelho dizendo que há internet, tenta de meio em meio minuto. Prova: `MobilePage.transferir.test.jsx`, "com a janela aberta, também...".
 
+**Do ajuste 3 da revisão** (todos vistos falhando antes, menos o 58, que protege o que já valia)
+55. A comanda com uma linha sem preço, nula, que é uma lista ou um número, ou com a quantidade em texto, vale na grade, no carrinho, na tela de receber e na venda gravada o que valia sem ela, e a Frente de Caixa abre. Com um preço ou uma quantidade que não dá para ler, o Receber e a conta impressa ficam parados, a tela diz qual é o item, e nada é gravado.
+    Prova: `PDVView.linhaQueNaoSoma.test.jsx`, `comandaItens.test.js`, `itensDaConta.test.js`, `useFinalizarPagamento.test.jsx` e `SaldoModal.test.jsx`.
+56. Pela API, direto na tabela e pela `gravar_itens_comanda`, o garçom não põe na comanda linha que não é linha, preço ou quantidade que não é número, nem número acima do teto, e a comanda também não nasce com uma. Prova: 210.2 e 210.3, dezesseis formas em cada caminho.
+57. A linha nova sem o preço, ou com o número em texto, entra, com o número que o banco lê escrito nela. Toda lista que a trava aceita tem a mesma conta na tela e no banco, e nenhuma sem defeito é recusada. Prova: 210.2, 210.3 e o sorteio de 400 listas em cada passada. A cozinha continua conhecendo a linha. Prova: 210.13 e o cenário 141, sem mudança.
+58. O que as telas gravam passa (preço zero, nulo, sem quantidade, por peso), e a comanda antiga que já tinha linhas assim recebe pedido, soma e ganha uid. Prova: 210.2.
+59. Com um pedido deste celular na fila, levar tudo leva também o pedido; levar parte deixa a comanda aberta com ele, na tela e no banco. A comanda aberta aqui e ainda na fila sobe antes, na origem e no destino. Sem o link, nada é transferido, e nenhuma frase diz que ela fechou em outro aparelho. Prova: `transferirComPedidoNaFila.test.jsx`, no provedor e na fila de verdade.
+60. Enquanto o pedido não sobe, o botão da folha espera e diz "Enviando o pedido que você lançou", e o celular tenta sozinho de 5 em 5 segundos, um envio de cada vez. O pedido de outra comanda não segura esta. Prova: `MobilePage.transferir.test.jsx`, "com um pedido deste celular ainda na fila".
+61. A comanda que deve a resposta de uma transferência não recebe pedido, pela folha, pelo número digitado nem pela lista de esperas, e a tela diz por quê e o que fazer. As outras recebem, também a de destino. Quando a internet volta, lançar nela confere antes. Prova: a mesma, "lançar numa comanda que deve a resposta...", e `transferirComPedidoNaFila.test.jsx`.
+62. A gravação que esperou o caixa tira só o que ela tirou: nos passos da revisão, a comanda 5 termina com 4 cervejas e a 6 com a batata, e o que outro computador pôs nesse meio tempo fica. Com a resposta perdida, não tira de novo. Prova: `exclusaoQueEsperou.test.jsx`, "a transferência que esperou o caixa...", `gravacaoQueEsperou.test.js`, `dados/comandas.test.js` e 210.19.
+63. O garçom reabre o app sem internet com uma operação parada na fila: a comanda do cliente seguinte continua na tela, com o que tem. Prova: `comandasDaFila.test.js` e `exclusaoQueEsperou.test.jsx`, "o que espera o caixa aparece no aparelho".
+64. A unidade cancelada com senha não volta a ser cobrada pela lista velha, com o resto da linha transferido (28,00 e não 44,10) nem com a conta paga sem internet (16,00 e não 32,10), e quem já sabia do cancelamento não perde o que somou nem o que lançou. Prova: 210.12, com o sorteio de 150 comandas em cada passada.
+65. A exclusão que outra aba parou no meio, ou já mandou e tirou da fila, não vira a exclusão da comanda inteira. Prova: `dados/comandas.test.js`, "a que outra aba...".
+66. Com uma operação de comanda esperando o caixa, o indicador diz que há registros esperando, e não que está enviando, e se cala quando ela sobe. A releitura das comandas continua (critérios 47 a 49). Prova: `esperaDaFila.test.js` e `exclusaoQueEsperou.test.jsx`.
+67. Pela `excluir_comanda_conferida`, a linha cancelada não sai sem item ativo saindo junto, e nada vai para o arquivo. Com a conta paga ela sai, e a comanda só com canceladas ainda pode ser tirada das abertas. Prova: 210.18.
+68. A resposta que chega com a janela já fechada não mexe na janela de outra comanda: a escolha e a senha digitada ficam. Quem reabriu a mesma comanda antes da resposta vê nela o motivo da recusa, com o que tinha escolhido. Prova: `MobilePage.transferir.test.jsx`, "a resposta que chega com a janela já fechada".
+
 ## 6. Edge cases
 - **Comanda antiga, com linha sem uid:** transfere pela posição, conferindo nome e preço, e a trava a conhece pelos dois. Cenário 210.14.
 - **O item vendido por peso (0,350):** vai inteiro ou não vai.
@@ -230,6 +277,10 @@ passam antes e depois. Os critérios 36 a 46 são do ajuste 1 da revisão, e mud
 - **A pessoa recarrega a página devendo uma resposta:** a tentativa sai da memória, e as comandas são lidas do banco, já como ficaram.
 - **O destino some da lista com a janela no último passo:** o banco recusa, e a janela volta para a lista de comandas.
 - **Outro aparelho abre o mesmo número no meio:** o banco recusa a comanda nova, e a janela volta para a lista, onde ela já aparece.
+- **O pedido lançado sem internet, e a internet volta com a folha aberta:** ele sobe na hora, sem esperar o minuto da fila, e o botão acende.
+- **A mensalidade em atraso com pedido na fila:** o pedido continua guardado, e a transferência não sai. O banco também a recusaria.
+- **A comanda reaberta antes da resposta, e a resposta é que ela fechou:** a janela fecha, e o aviso diz qual comanda era.
+- **Duas linhas da comanda não dão para ler:** a frase diz as duas.
 - **O gerente troca de senha, ou é desligado, no meio:** vale o cadastro na hora do toque.
 - **Quem transfere para uma comanda nova** fica como garçom dela, como na Frente de Caixa.
 - **Duas comandas do delivery com nome igual ao do salão:** a comparação de nome pula o espelho, como o app já fazia.
@@ -238,6 +289,7 @@ passam antes e depois. Os critérios 36 a 46 são do ajuste 1 da revisão, e mud
 1. **O app primeiro.** Sem a migration, a única diferença que se vê é a TD118 na Frente de Caixa e o manual novo. O botão do celular não aparece.
 2. **Esperar os aparelhos recarregarem**, de preferência com as filas sem internet vazias. O app velho com o banco novo funciona, com uma exceção: a exclusão da comanda paga pelo caixa, reenviada com o login de um garçom no
    mesmo aparelho, seria descartada em vez de esperar. E o app velho da Frente de Caixa não diz ao banco as transferências que já via: ao transferir inteira uma linha em que o celular somou, a parte do celular continua na origem, e aparece a mais.
+   E o app velho não segura a transferência pelo pedido que ainda está na fila (critério 59).
    A exclusão que uma versão antiga guardou na fila não leva as linhas, e apaga a comanda inteira, como hoje. Com o banco sem a migration nada fica parado: quem recusa é ela.
 3. **A migration `20270521_transferir_itens_com_autorizacao.sql`**, no SQL Editor, como um arquivo só, fora do horário de pico. Ela pede a tabela das comandas por um instante e desiste em 5 segundos se houver consulta longa: se
    vier "canceling statement due to lock timeout", nada mudou, e é só rodar de novo. O botão aparece quando a pessoa volta para o app.
@@ -285,10 +337,13 @@ Rodado no banco local depois da migration, com os cenários 100 e 141 de antes i
 - **O que não dá para fazer se explica antes**: sem internet o botão já diz, e a comanda em uso aparece parada com o nome de quem está nela.
 - **Quando a internet cai no meio, a tela não deixa adivinhar nem prende ninguém**: diz que ainda não se sabe, mostra o que foi mandado e oferece "Conferir as comandas" ou "Conferir depois". Sem internet, só a saída fica acesa. O celular confere sozinho, também com a janela aberta, e
   conta, e a comanda mostra "Conferir a transferência, ainda sem resposta" no lugar do botão de sempre.
+- **O botão que espera diz o que está esperando**: "Enviando o pedido que você lançou", e acende sozinho. A comanda que ainda deve uma resposta diz por que não recebe pedido e o que fazer: esperar a internet voltar, ou deixar o pedido em espera.
+- **A recusa aparece onde a pessoa está**: na janela que ela reabriu, com tudo o que tinha escolhido, e não num aviso atrás dela.
+- **A conta que não dá para somar diz qual é o item e o que fazer**, em vez de mostrar R$ 0,00 com o botão de receber aceso.
 - **Alvos grandes em 360 px**: mais e menos de 44 px, linhas de 56, e o nome do item inteiro como atalho para levar todas as unidades.
 
 ## 10. Resultado da verificação (2026-12-30)
-Os números desta seção são os da construção. Os do ajuste 1 estão na seção 13, e os do ajuste 2, na 14.
+Os números desta seção são os da construção. Os do ajuste 1 estão na seção 13, os do ajuste 2, na 14, e os do ajuste 3, na 15.
 
 - **159 testes novos**: 63 do guarda SQL, 26 da tela do celular, 21 da junção, 18 das regras da janela, 15 do provedor, 6 da camada de dados, 5 da Frente de Caixa, 4 dos manuais e 1 do Painel do garçom. Vistos falhando antes, pelo
   motivo do critério: a tela sem o botão, o provedor e a camada de dados sem as ações, a junção com a regra de antes, os manuais sem o artigo, e o cenário no banco sem a migration.
@@ -308,7 +363,7 @@ Os números desta seção são os da construção. Os do ajuste 1 estão na seç
 - *Corrida:* as duas comandas travadas na ordem do id, a comanda nova com uma trava pelo nome, e a chave da tentativa procurada depois da trava.
 - *Testar senha pela exclusão que esperou:* ela não recebe senha, e com item ativo só passa quem é caixa, gerente ou administrador no token, como na exclusão direta.
 - *O que a função devolve:* as duas comandas, com o que a tela mostra, e o nome de quem autorizou. Nada que o login não leia já.
-- *A trava por dentro:* decide por `current_user`, como as das rodadas 207 e 335, então a função dela passa e o navegador não. Achado na construção e fechado: o número que a tela e o banco leem diferente.
+- *A trava por dentro:* decide por `current_user`, como as das rodadas 207 e 335, então a função dela passa e o navegador não. Achado na construção: o número que a tela e o banco leem diferente. Fechado ali só em parte, e por inteiro no ajuste 3 (critérios 55 a 57).
 
 **Tempo:** lançar numa comanda de 41 linhas passa de cerca de 5 para 8 milissegundos no banco local para o garçom, e não muda para o caixa.
 
@@ -324,7 +379,11 @@ Os números desta seção são os da construção. Os do ajuste 1 estão na seç
 > aparelho mexeu na mesma linha, vale a maior quantidade, e o lançamento dele entra. Para tirar, a lixeira do item ou "Transferir itens", com a senha.
 >
 > **A comanda cobrada sem internet** sai das abertas quando a fila do aparelho sobe. Se o garçom está nele, ela espera um caixa, gerente ou administrador entrar ali, e até lá aparece aberta. Só sai o que o aparelho conhecia ao cobrar: o que
-> foi lançado depois continua na comanda, para ser cobrado, sem o cliente nem o pedido de conta de quem já pagou.
+> foi lançado depois continua na comanda, para ser cobrado, sem o cliente nem o pedido de conta de quem já pagou. Até lá, o indicador do aparelho diz que há registros esperando.
+>
+> **O pedido lançado no celular sobe antes de os itens mudarem de comanda.** Enquanto ele não sobe, "Transferir itens" espera e diz por quê. A comanda que ainda não sabe se a transferência aconteceu não recebe pedido.
+>
+> **A conta é somada de um jeito só**, na tela e no banco: item sem preço vale zero, sem quantidade vale um. Se um preço ou uma quantidade não é número, o Receber não acende, e a tela diz qual é o item.
 
 No mesmo arquivo, a frase da rodada 319, "Transferir itens vem com a Frente de Caixa, e não é uma permissão à parte.", ganha o fim: "O garçom transfere pelo celular, com a senha de um gerente ou administrador (rodada 342)."
 
@@ -334,28 +393,19 @@ No mesmo arquivo, a frase da rodada 319, "Transferir itens vem com a Frente de C
 - em `equipe-senha-de-gerente`, "Quando o sistema pede", um passo novo depois do de cancelar item: `Para o garçom passar itens de uma comanda para outra pelo celular.`
 - em `equipe-permissoes-por-cargo`, a frase "Passar itens de uma comanda para outra vem junto com a “Frente de Caixa (PDV)”. Não é um acesso à parte." ganha o fim: `O garçom faz isso pelo celular, com a senha do administrador ou do gerente.`
 
-**`src/features/caixa/regras/esperaDaFila.js`**, fora do território. **A rodada não depende dela para subir** (seção 14): a releitura voltou a funcionar sem tocar nesse arquivo. Fica uma melhoria do indicador. Com o garçom no aparelho e uma exclusão parada, ele não diz nada; antes dizia "Enviando", o que não era verdade.
-Para ele dizer "Há registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho", são quatro linhas, experimentadas nesta rodada com os testes de `src/context`, `src/app`, `src/features/caixa`, `src/features/sessao` e `src/pages/desktop` verdes, sem mudar nenhum, e desfeitas em seguida:
-
-```js
-/** Parada sem aviso próprio: o banco só a aceita do caixa, do gerente ou do admin (rodada 342). */
-const esperaOCaixa = (op) => op?.retida?.motivo === "espera_o_caixa";
-// resumoDaEspera e pendenciasDaSessao, no filtro:   && !op.retida   vira   && (!op.retida || esperaOCaixa(op))
-// resumoDaEspera, na conta:   (op) => opEsperaQuemGrava(op, ops, cargo)   vira   (op) => esperaOCaixa(op) || opEsperaQuemGrava(op, ops, cargo)
-```
-
-A linha `delete: FRENTE_DE_CAIXA` em `QUEM_GRAVA`, que o ajuste 1 sugeria aqui, não é o melhor caminho: não alcança a transferência recusada (`update_itens`), segura também a exclusão que o banco aceitaria do garçom (a comanda sem item ativo), e muda três testes fora do território, e não um.
-
-**`src/app/CoordenacaoDaCarga.jsx`**, fora do território, só o comentário da `filaVazia`: "todo cargo grava comanda, então o que espera nunca é comanda" deixou de ser verdade. O que espera pode ser a exclusão da comanda paga, ou a transferência do caixa, e nenhuma das duas impede reler. O mesmo vale para a frase de `opNaoSobeAgora`.
-
-**`src/app/useDrenoFilaOffline.js`**, fora do território: nada a mudar. O ajuste 1 dizia que passar a operação no lugar do id "não muda o que acontece", e **não era verdade**: com duas exclusões da mesma comanda, a camada de dados achava sempre a primeira. Está corrigido na camada de dados (critério 51).
+**`esperaDaFila.js`, `CoordenacaoDaCarga.jsx` e `useDrenoFilaOffline.js`:** nada a fazer. O que os ajustes 1 e 2 deixavam aqui como sugestão foi aplicado no ajuste 3: o indicador conta o que espera o caixa, os dois comentários que diziam "o que espera nunca é comanda" foram corrigidos, e o reenvio passa a operação no lugar do id. A linha `delete: FRENTE_DE_CAIXA` em
+`QUEM_GRAVA` continua não sendo o caminho: não alcança a transferência recusada (`update_itens`) e seguraria a exclusão que o banco aceita do garçom (a comanda sem item ativo).
 
 **Backlog:** TD118 resolvida. TD116, transferir itens resolvido no código, à espera da migration; abertos, mudar a mesa pelo celular e a Ficha Técnica. TD040, a parte do garçom resolvida no código, à espera da migration; a do caixa, do gerente e do administrador continua aberta.
 
-**Notas de atualização:** "Celular do garçom: agora dá para transferir itens de uma comanda para outra, com a senha de um gerente ou administrador." e "Frente de Caixa: ao transferir, o item com observação diferente, como 'sem glúten', fica em outra linha, e a observação não se perde mais."
+**Notas de atualização:** "Celular do garçom: agora dá para transferir itens de uma comanda para outra, com a senha de um gerente ou administrador." e "Frente de Caixa: ao transferir, o item com observação diferente, como 'sem glúten', fica em outra linha, e a observação não se perde mais." e, do ajuste 3, "Frente de Caixa: se um item da comanda estiver com o preço ou a quantidade errados, a tela diz qual é, em vez de mostrar a conta zerada."
+
+**`src/features/manuais/conteudo/celular.js`** já ganhou, no ajuste 3, dois passos em "Se a internet cair ou aparecer um aviso": o botão que espera o pedido, e a comanda que não recebe pedido.
 
 ## 12. Fora do território, com o motivo
 - **`src/context/ComandasProvider.jsx`** (12 linhas): o território autoriza "o provider" das comandas, mas ele mora em `src/context/`, listado como só leitura. É o dono da lista das comandas abertas, e sem ele a tela não mostraria o que o banco devolveu. A lógica toda ficou no gancho, em `src/features/comandas/hooks/`. No ajuste 1 mudaram nele a exclusão (`removePending`, com as linhas) e os uids de base das gravações, e no ajuste 2, duas linhas: a importação e a chamada de `useSoltaOQueEsperaOCaixa`.
+  No ajuste 3, o território abriu "o fio dos ganchos": a gravação de itens guarda na fila o que a tela conhecia (`base`), a comanda que deve resposta é conferida antes de lançar, e o gancho recebe o estabelecimento e a fila, e devolve `enviarPedidosDaComanda`.
+- **Os vizinhos da tela de receber** (ajuste 3, abertos pelo território para o ponto da soma): `ComandaGrid.jsx`, `CheckoutView.jsx`, `ImpressaoAcoes.jsx`, `ResumoPedido.jsx`, `PainelPagamento.jsx`, `ModalTransferirItens.jsx` e `SaldoModal.jsx` faziam a conta cada um do seu jeito, ou caíam com um elemento nulo. Só a conta mudou neles, e o Receber parado.
 - **`src/context/bancoDaTrocaDeLogin.js`** (5 linhas, ajuste 1): é o banco falso dos testes da troca de login. Ele respondia nulo a toda função que não conhece, e a exclusão da fila agora sobe por uma. Ganhou a função, que apaga e registra como a de antes; nenhuma conferência dos testes mudou.
 - **`src/features/pdv/acoesTransferencia.js`** (uma linha, ajuste 1), que o território abria só para a TD118: a origem que ficou vazia sai dizendo o que a tela conhecia dela. Sem isso, o que o celular pôs nela no meio tempo, que o banco acabou de guardar, seria apagado na chamada seguinte.
 - **`scripts/cenarios-banco/100-*.sql` e `141-*.sql`**, um ponto em cada: usavam o garçom para apagar uma comanda com item ativo e para tirar uma linha pela API, que é o que esta rodada passa a recusar. No 100, a recusa ao garçom virou mais uma conferência, e quem fecha é o caixa. No 141, a linha extra fica na lista. O que os dois provavam continua provado.
@@ -412,21 +462,61 @@ O que esse caminho pede em troca: a operação parada precisa de alguém que a s
 - **Sorteio da cozinha com a lista atrasada:** 1.000 rodadas em que o celular leva uma parte de uma linha pronta e a Frente de Caixa, com o que via antes, passa outra adiante. Com a migration do ajuste 1, item pronto voltou para a fila em 514. Com esta, em nenhuma. Em nenhuma sumiu item.
 - **Volta atrás** da seção 8 rodada de novo no banco local (critério 35).
 
+## 15. Ajuste 3 da revisão (2026-12-30)
+A revisão de segurança, com as skills `security-review` e `security-audit` e mais dois focos, achou seis pontos, e a revisão do ajuste 2 deixou quatro menores. Os dez foram confirmados no código e corrigidos.
+
+| Ponto | Era assim? | O que mudou |
+|---|---|---|
+| 1. A linha nova que o banco lê como zero e a tela não soma (S-1 e B-1, média) | Sim. A comanda de R$ 68,30 era cobrada por R$ 0,00, sem senha | No app, uma função só soma como o banco, e o que não dá para ler para o Receber com o nome do item. No banco, a trava recusa a linha que não é linha, o que não é número e o que passa do teto, e escreve o número na linha sem preço ou com o número em texto. Critérios 55 a 58 |
+| 2. Transferir com um pedido deste celular na fila apaga o pedido (A-1, média) | Sim, nos cinco casos | O pedido sobe antes, a tela mostra a fila por cima, e a comanda que deve resposta não recebe pedido. Critérios 59 a 61 |
+| 3. A gravação que esperou o caixa sobe com a lista de antes (R-1) | Sim. A comanda ficava com 3 cervejas em vez de 4, e a que faltava não estava em lugar nenhum | Só a parte dela é aplicada sobre a comanda de agora. Critério 62 |
+| 4. O app reaberto sem internet aplica a operação parada na tela (R-2) | Sim | Ela é pulada. Critério 63 |
+| 5. A reserva da exclusão apaga a comanda inteira (R-3) | Sim, com duas abas e sem Web Locks | Procura também entre as paradas, e o que não acha não apaga. Critério 65 |
+| 6. O indicador não diz nada com a operação parada (R-4) | Sim | As linhas da seção 11 foram aplicadas, com teste, e os dois comentários corrigidos. Critério 66 |
+| 7. A exclusão conferida tira a linha cancelada de uma comanda aberta (S-2, baixa) | Sim | Só com item ativo saindo junto. Critério 67 |
+| 8. A unidade cancelada com senha volta a ser cobrada (B-2, baixa) | Sim, pelos dois caminhos | Os pedaços cancelados que o aparelho não viu também são descontados. Critério 64 |
+| 9. A janela que já fechou mexe na que está aberta (A-2, baixa) | Sim | A resposta dela é da tela. Critério 68 |
+| 10. Quem reabre a janela não vê a recusa (A-3, baixa) | Sim | Vê, com o que tinha escolhido. Critério 68 |
+
+**O que foi achado além dos dez, no caminho, e corrigido por ser do mesmo defeito**
+- A lista velha que já conhecia o cancelamento era recusada inteira depois da conta paga: a linha cancelada tinha saído com a conta, a lista a trazia de volta, e a regra da 20270209 recusava o lançamento junto. Agora ela é tirada da lista, e o pedido entra (critério 64, segunda parte).
+- Escrever o preço na linha faria dela outro item para a cozinha, que compara a linha inteira. A leitura da cozinha passou a tratar o preço ausente como zero (critério 57).
+- A `gravar_itens_comanda` somava o total com outra leitura dos números, e um preço que não é número derrubava o lançamento com erro. Agora é a mesma da trava.
+
+**Onde o ajuste não seguiu o pedido ao pé da letra:** a linha nova sem preço e o número em texto são corrigidos, e não recusados, pelo motivo da seção 3: um cenário anterior, fora do território, lança assim pelo garçom, e nada que dê para ler precisa ser perdido. É também a correção que o achado S-1 sugeria.
+
+**Verificação do ajuste**
+- **121 testes a mais**, em quatro arquivos novos e dez que já existiam: 24 das regras da soma e da conta, 19 da tela do celular, 18 das regras da fila e da gravação que esperou, 15 do provedor com a fila de verdade, 12 da Frente de Caixa, 9 da camada de dados, 9 do guarda SQL, 5 da venda gravada e do Saldo do dia, 5 do caminho inteiro da exclusão na fila, 4 do
+  indicador e 1 do manual. Os quatorze arquivos rodados contra o código do ajuste 2: 97 testes falham, pelos defeitos que a revisão descreveu e pelas conferências novas do guarda, e os 11 da regra da gravação que esperou nem abrem, porque ela não existia. Os que passam nos dois protegem o que já valia. No cenário do banco, a versão do ajuste 2 reprova em cerca de quarenta pontos. Nenhum teste foi tirado: os de `excluirComanda` passaram a mandar a operação, ou a chamar a exclusão direta, que é a que eles sempre conferiram, com as mesmas conferências.
+- **Lint** sem erro. **Suíte** inteira verde, 15.612 testes em 907 arquivos, no limite de tempo de sempre. **Build** limpo.
+- **Cenários de banco:** 4.529 conferências, nenhuma falha. São 268 do cenário 210, setenta e uma a mais, nos blocos 2, 3, 12, 13, 18 e no 19, novo.
+- **Sorteio da linha que não soma:** 4.500 listas gravadas pelo garçom no banco. Nenhuma das aceitas ficou com linha que a tela não soma, nem com conta menor, e nenhuma sem defeito foi recusada. Fora do cenário, 30.000 listas passadas pela trava do ajuste 2 e somadas como a tela de antes somava: das 46.826 montagens que ela aceitava, com as linhas na frente
+  e no fim, 9.272 davam conta menor e 1.338 derrubavam a tela. Com a soma de agora, nenhuma: ou a conta é a certa, ou o Receber fica parado.
+- **Sorteio do cancelamento com lista velha:** 1.200 comandas em três sementes, com cancelar, transferir, cobrar sem internet e lançar com a lista velha, 686 delas com unidade cancelada. Com a migration do ajuste 2, em uma das sementes 61 de 400 terminavam cobrando a mais. Com esta, nenhuma, e nenhum lançamento perdido.
+- **Volta atrás** da seção 8 rodada num banco montado do zero: o esquema fica idêntico ao de um banco que nunca teve a migration, comparado inteiro, os cenários 100 e 141 de antes ficam verdes, e a migration aplica de novo.
+- **Tempo:** lançar numa comanda de 41 linhas passa de 10,5 para 12,6 milissegundos para o garçom, no banco local, e não muda para o caixa.
+
 ## Resíduos
 1. **A Frente de Caixa imprime de novo na cozinha o que transfere.** Com "Imprimir ao lançar" ligado, o computador do caixa vê o `launched_at` na comanda de destino como um lançamento que ainda não imprimiu. Anterior a esta rodada, achado nela, e não mudou, como o pedido manda. A saída é a de aqui: `launched_at` vazio e a hora em `lancado_em`.
 2. **O pedido lançado com o computador do caixa fora do ar e transferido pelo celular antes de ele voltar não sai no papel.** O painel da cozinha mostra. É o outro lado do item anterior: entre imprimir em dobro em toda transferência e deixar de imprimir nesse caso raro, ficou o segundo.
 3. **A lista velha ainda pode trazer de volta o que a Frente de Caixa transferiu**, como hoje: ela grava a comanda direto e não deixa as marcas. Fecha quando a transferência dela usar a mesma função. É da mesma família, e anterior (rodada 207), a soma dela numa linha de que outro aparelho
    cancelou uma parte sem ela ver: vale a do banco, e a soma se perde.
-4. **O caixa que transfere sem internet uma parte de uma linha, sai, e um garçom entra no mesmo aparelho:** o banco não separa essa lista de uma lista velha do garçom, fica com a quantidade maior, e a parte transferida aparece nas duas comandas. Nada se perde, e dá para ver. A linha inteira e a comanda paga esperam o caixa (seção 3).
+4. **O caixa que transfere sem internet uma parte de uma linha, sai, e um garçom entra no mesmo aparelho:** o banco não separa essa lista de uma lista velha do garçom, fica com a quantidade maior, e a parte transferida aparece nas duas comandas. Nada se perde, e dá para ver. A linha inteira e a comanda paga esperam o caixa (seção 3), e quando ele volta a gravação só tira o que tirou (critério 62).
 5. **A comanda paga sem internet fica aberta no salão até um caixa entrar naquele aparelho, e essa espera é nova.** Antes desta rodada, a exclusão subia na hora com o login do garçom. Agora o banco a recusa, porque não tem como separá-la de um abuso, e ela pode esperar horas. O que é lançado
-   nesse intervalo não se perde mais (ajuste 1), mas a comanda mostra o que já foi pago junto do que é novo: quem a cobrar em outro aparelho antes de a exclusão subir cobra as duas coisas. O indicador do aparelho não diz nada enquanto isso, e as linhas de `esperaDaFila.js` da seção 11 o fazem dizer que espera o caixa.
-6. **Pela API, o garçom ainda escreve o total da comanda** (a coluna) sem mexer nos itens. A lista do salão mostraria outro valor até o próximo lançamento; a cobrança soma os itens e não muda.
+   nesse intervalo não se perde mais (ajuste 1), mas a comanda mostra o que já foi pago junto do que é novo: quem a cobrar em outro aparelho antes de a exclusão subir cobra as duas coisas. O indicador daquele aparelho diz que há registros esperando o caixa, o gerente ou o admin (ajuste 3); os outros aparelhos não têm como saber.
+6. **Pela API, o garçom ainda escreve o total da comanda** (a coluna) sem mexer nos itens. A lista do salão mostraria outro valor até o próximo lançamento; a cobrança soma os itens e não muda. Desde o ajuste 3 isso vale também para a linha que a tela não somava.
 7. **Pela API, o garçom ainda cria uma comanda que já nasce fechada**, que não aparece no salão e que a cozinha prepararia. É da família da TD092, e não tira nada que já estava lançado.
-8. **O pedido lançado sem internet numa comanda que saiu das abertas nesse meio tempo** (paga ou esvaziada) some calado: a gravação não acha a comanda e volta sem erro. Anterior, vale para qualquer comanda fechada, e a transferência é mais um jeito de esvaziar.
+8. **O pedido lançado sem internet numa comanda que saiu das abertas nesse meio tempo** (paga ou esvaziada) some calado: a gravação não acha a comanda e volta sem erro. Anterior, vale para qualquer comanda fechada, e fica para a rodada seguinte. Conferido no ajuste 3 que não ficou mais frequente: a transferência feita neste celular manda o pedido antes, e a comanda que pode ter saído não recebe outro. Sobra o que outro aparelho
+   esvazia ou cobra nesse meio tempo. O ponto a corrigir ficou num lugar só, `reenviarItensComanda`, em `dados/comandas.js`.
 9. **O gerente dono da senha pode ser o de sempre:** a senha certa zera as tentativas, e quem já sabe uma intercala acertos e chutes (TD043, anterior).
 10. **O caixa, o gerente e o administrador** continuam podendo tirar item pela API sem senha: o resto da TD040.
-11. **Pela API, o garçom ainda muda o nome, o produto, a observação e as marcas de uma linha já lançada** (o que vai ou não para a cozinha, a hora, o pedido da mesa), desde que a quantidade e o preço não desçam. A conta não baixa, mas a comanda pode dizer outro produto pelo mesmo preço, e a cozinha pode não receber o item. Nenhuma tela faz isso.
+11. **Pela API, o garçom ainda muda o nome, o produto, a observação e as marcas de uma linha já lançada** (o que vai ou não para a cozinha, a hora, o pedido da mesa), desde que a quantidade e o preço não desçam. A conta não baixa (no ajuste 3, nem com a linha que a tela não somava), mas a comanda pode dizer outro produto pelo mesmo preço, e a cozinha pode não receber o item. Nenhuma tela faz isso.
 12. **O sistema fechado com a tentativa sem resposta** perde só o aviso: as comandas abrem como o banco as deixou.
 13. **Os avisos do celular ficam atrás da folha da comanda, escurecidos**, também os desta rodada. É de antes, e o que importa está escrito na própria folha.
 14. **Na comanda que sobra da conta paga, a mesa, o apelido e a observação da comanda ficam** (ajuste 2). São como o salão acha a comanda, o garçom pode tê-los mudado para o cliente seguinte, e nenhum entra na conta, no fiado ou na nota. Se o apelido for o de quem saiu, dá para trocar na folha.
 15. **O cliente vinculado à comanda depois da conta, e antes de a exclusão subir, também sai** (ajuste 2): a exclusão não sabe de quem era o vínculo. O caixa escolhe de novo ao cobrar. O erro ficou para o lado que não cobra de ninguém errado.
+16. **A linha que não dá para ler, gravada antes desta migration ou por um caixa pela API**, para o Receber daquela comanda até sair (ajuste 3). A tela diz qual é, e a lixeira do item a cancela com a senha, se ela tem uid e nome. Se nem isso funcionar, a frase manda falar com o suporte. Nenhuma tela grava uma dessas.
+17. **Pela API, o garçom ainda pode gravar no nome do item algo que não é texto**, e a tela que o desenha cai. É da família do resíduo 11 e anterior: esta rodada só fechou o elemento que não é linha, o preço e a quantidade.
+18. **A gravação que esperou o caixa numa comanda antiga, com linha sem uid**, sobe como foi guardada (ajuste 3): sem uid não dá para saber o que ela tirou. Só acontece com comanda aberta por uma versão antiga do app.
+19. **O tempo real troca a comanda na tela pela do banco** e esconde, até subir, o que este aparelho lançou nela e ainda está na fila. Nada se perde, e é anterior: o ajuste 3 só cuidou da troca que a própria transferência faz.
+20. **Navegador sem Web Locks com duas abas**: a comanda aberta sem internet pode ser mandada pelas duas, e a segunda a abriria de novo se a primeira já a esvaziou transferindo. É a mesma janela de sempre do reenvio nesses navegadores (os de antes de 2022), agora também na transferência.

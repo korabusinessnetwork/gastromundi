@@ -9,8 +9,9 @@
 -- O que se confere aqui:
 --   1. o defeito, com o gatilho desta migration tirado;
 --   2. a trava, direto na tabela: quantidade, preço, linha, lista, situação, valor
---      negativo, "gravar ou trocar", apagar; e o caixa, como antes;
---   3. a trava pela gravar_itens_comanda;
+--      negativo, "gravar ou trocar", apagar; e o caixa, como antes. A linha nova que a
+--      tela de receber não saberia somar, com sorteio (ajuste 3);
+--   3. a trava pela gravar_itens_comanda, com as mesmas linhas;
 --   4. todo caminho legítimo do garçom continua: abrir, lançar, somar, mesa e
 --      apelido, observação, pedido da mesa, a fila sem internet, a Ponte, a trava de
 --      edição, a cozinha, cancelar item com a senha, apagar a comanda vazia;
@@ -26,7 +27,8 @@
 --      mensalidade;
 --  10. a origem esvaziada sai das abertas, com a cópia no arquivo;
 --  11. a mesma tentativa duas vezes transfere uma vez;
---  12. a lista velha não ressuscita o que foi transferido, de nenhum cargo;
+--  12. a lista velha não ressuscita o que foi transferido, de nenhum cargo, nem a
+--      unidade cancelada com senha antes de o resto da linha sair, com sorteio (ajuste 3);
 --  13. a cozinha: o que estava pronto, em preparo e na fila continua onde estava, e
 --      nada sai de novo como pedido novo;
 --  14. a comanda antiga, com linha sem uid;
@@ -36,7 +38,10 @@
 --      celular acabou de mexer, e nenhuma cerveja some do salão (ajuste 1);
 --  18. a exclusão da comanda cobrada sem internet, que esperou o caixa: o que entrou
 --      depois da conta fica na comanda (ajuste 1), sem o cliente nem o pedido de conta
---      de quem já pagou (ajuste 2). No 13, a cozinha com a lista atrasada (ajuste 2).
+--      de quem já pagou (ajuste 2). A linha cancelada só sai com a conta paga (ajuste 3).
+--      No 13, a cozinha com a lista atrasada (ajuste 2);
+--  19. a gravação da Frente de Caixa que esperou o caixa na fila, com as que vinham atrás
+--      dela já no banco (ajuste 3).
 -- A 20270521 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -132,6 +137,82 @@ CREATE OR REPLACE FUNCTION teste.loja210() RETURNS void LANGUAGE sql AS $$
     ('dlv_210', 'Delivery 210', NULL, NULL, '[{"uid":"d1","id":1,"name":"Marmita","price":25,"qty":2}]', 'open', 50, NULL, 'delivery', 'aaaaaaaa-0000-0000-0000-000000000001'),
     ('z210', '5', NULL, NULL, '[{"uid":"z1","id":9,"name":"Cerveja B","price":10,"qty":2}]', 'open', 20, 'Bia Garçom B', 'bia210', 'bbbbbbbb-0000-0000-0000-000000000002');
 $$;
+-- As linhas que nenhuma tela grava, e que a tela de receber não sabia somar (ajuste 3).
+CREATE TABLE teste.nao_somam210 (caso text, linha text);
+INSERT INTO teste.nao_somam210 VALUES
+  ('uma lista', '[]'), ('um número', '3'), ('um texto', '"x"'), ('um sim ou não', 'true'), ('nula', 'null'),
+  ('a quantidade que o navegador não conta', '{"uid":"n1","id":3,"name":"Água","price":0,"qty":1e309}'),
+  ('o preço que o navegador não conta', '{"uid":"n1","id":3,"name":"Água","price":1e309,"qty":1}'),
+  ('a quantidade acima do teto', '{"uid":"n1","id":3,"name":"Água","price":0,"qty":1000000000}'),
+  ('o preço acima do teto', '{"uid":"n1","id":3,"name":"Água","price":1000000000,"qty":1}'),
+  ('a quantidade em texto vazio', '{"uid":"n1","id":3,"name":"Água","price":0,"qty":""}'),
+  ('a quantidade "5e0", que o navegador lê como cinco', '{"uid":"n1","id":3,"name":"Água","price":0,"qty":"5e0"}'),
+  ('a quantidade em texto acima do teto', '{"uid":"n1","id":3,"name":"Água","price":0,"qty":"1000000000"}'),
+  ('o preço em texto que não é número', '{"uid":"n1","id":3,"name":"Água","price":"abc","qty":1}'),
+  ('o preço negativo, em texto', '{"uid":"n1","id":3,"name":"Água","price":"-50","qty":1}'),
+  ('a quantidade que é uma lista', '{"uid":"n1","id":3,"name":"Água","price":0,"qty":[]}'),
+  ('o preço que é um sim ou não', '{"uid":"n1","id":3,"name":"Água","price":true,"qty":1}');
+GRANT SELECT ON teste.nao_somam210 TO authenticated;
+-- A linha que a tela soma, escrita de novo aqui, sem usar as funções da migration.
+CREATE OR REPLACE FUNCTION teste.soma210(p_linha jsonb) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
+  SELECT COALESCE(jsonb_typeof(p_linha) = 'object'
+    AND CASE jsonb_typeof(p_linha -> 'price') WHEN 'number' THEN abs((p_linha ->> 'price')::numeric) <= 999999999 WHEN 'null' THEN true ELSE false END
+    AND CASE COALESCE(jsonb_typeof(p_linha -> 'qty'), 'null') WHEN 'number' THEN abs((p_linha ->> 'qty')::numeric) <= 999999999 WHEN 'null' THEN true ELSE false END, false);
+$$;
+CREATE OR REPLACE FUNCTION teste.valor210(p_linha jsonb) RETURNS numeric LANGUAGE sql IMMUTABLE AS $$
+  SELECT COALESCE((p_linha ->> 'price')::numeric, 0) * COALESCE((p_linha ->> 'qty')::numeric, 1);
+$$;
+-- Listas sorteadas por cima da comanda 5 (68,30), como garçom: até quatro linhas novas, na frente ou no fim.
+CREATE OR REPLACE FUNCTION teste.sorteio_linhas210(p_n integer) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE
+  -- Os sete primeiros são os que as telas gravam.
+  valores text[] := ARRAY['1', '0', '2.5', '16.1', 'null', '3', '20', '1e309', '999999999', '1000000000', '-1', '"0.0"', '"1.0"', '"16.1"', '""', '"abc"', '"5e0"', 'true', '[]', '{}'];
+  v_um text;
+  v_outro text;
+  v_novas jsonb;
+  v_depois jsonb;
+  v_frente boolean;
+  v_certa boolean;
+  ruins integer := 0;
+  aceitas integer := 0;
+  recusadas integer := 0;
+BEGIN
+  FOR i IN 1..p_n LOOP
+    v_novas := '[]';
+    FOR j IN 1..(1 + floor(random() * 4)::int) LOOP
+      v_um := valores[1 + floor(random() * CASE WHEN random() < 0.8 THEN 7 ELSE 20 END)::int];
+      v_outro := valores[1 + floor(random() * CASE WHEN random() < 0.8 THEN 7 ELSE 20 END)::int];
+      v_novas := v_novas || jsonb_build_array(CASE WHEN random() < 0.05 THEN (ARRAY['null', '3', '[]', '"x"'])[1 + floor(random() * 4)::int]::jsonb
+        ELSE jsonb_build_object('uid', 'n' || j, 'id', 3, 'name', 'Água')
+          || CASE WHEN random() < 0.05 THEN '{}'::jsonb ELSE jsonb_build_object('price', v_um::jsonb) END
+          || CASE WHEN random() < 0.05 THEN '{}'::jsonb ELSE jsonb_build_object('qty', v_outro::jsonb) END END);
+    END LOOP;
+    v_frente := random() < 0.5;
+    -- A que só não tem o preço está certa, e vale zero; e a que tem o número escrito como texto também.
+    SELECT bool_and(CASE WHEN teste.soma210(c.linha) THEN teste.valor210(c.linha) >= 0 ELSE false END) INTO v_certa
+      FROM jsonb_array_elements(v_novas) e CROSS JOIN LATERAL (SELECT CASE WHEN jsonb_typeof(e) = 'object' THEN '{"price":0}'::jsonb || e || COALESCE((
+        SELECT jsonb_object_agg(k, (v #>> '{}')::numeric) FROM jsonb_each(e) AS x(k, v) WHERE v IN ('"0.0"', '"1.0"', '"16.1"')), '{}') ELSE e END AS linha) c;
+    PERFORM teste.como210('garcom', 1);
+    BEGIN
+      SET LOCAL ROLE authenticated;
+      UPDATE public.pending SET items = CASE WHEN v_frente THEN v_novas || items ELSE items || v_novas END WHERE id = 'a210' RETURNING items INTO v_depois;
+      RESET ROLE;
+      aceitas := aceitas + 1;
+      -- A conta como a tela a faz, que não pode ficar abaixo da de antes.
+      IF (SELECT bool_and(teste.soma210(e)) FROM jsonb_array_elements(v_depois) e) IS NOT TRUE THEN
+        ruins := ruins + 1;
+      ELSIF (SELECT sum(teste.valor210(e)) FROM jsonb_array_elements(v_depois) e) < 68.3 THEN
+        ruins := ruins + 1;
+      END IF;
+      UPDATE public.pending SET items = '[{"uid":"u1","id":1,"name":"Cerveja","price":16.1,"qty":3},{"uid":"u2","id":2,"name":"Batata","price":20,"qty":1}]' WHERE id = 'a210';
+    EXCEPTION WHEN SQLSTATE 'GMC09' THEN
+      recusadas := recusadas + 1;
+      -- A lista sem nada de errado, recusada, seria um lançamento perdido.
+      IF v_certa THEN ruins := ruins + 1; END IF;
+    END;
+  END LOOP;
+  RETURN format('ruins=%s aceitas=%s recusadas=%s', ruins, aceitas, recusadas);
+END $$;
 -- Nada mudou nas comandas do começo.
 CREATE OR REPLACE FUNCTION teste.intactas210() RETURNS boolean LANGUAGE sql AS $$
   SELECT teste.itens210('a210') = 'Cerveja×3 | Batata×1' AND teste.total210('a210') = 68.3 AND teste.itens210('b210') = 'Cerveja×1'
@@ -185,6 +266,31 @@ SELECT teste.conferir(teste.tenta210($$UPDATE public.pending SET items = items |
   '210.2 nem põe uma linha de valor negativo, que baixa a conta do mesmo jeito');
 SELECT teste.conferir(teste.tenta210($$INSERT INTO public.pending (id, comanda, items) VALUES ('a210', '5', '[]') ON CONFLICT (id) DO UPDATE SET items = EXCLUDED.items$$) = :NAO_TIRA,
   '210.2 nem pelo gravar ou trocar da API');
+-- A linha nova que o banco lê como zero e a tela de receber não sabia somar (ajuste 3): com ela, a
+-- comanda inteira de R$ 68,30 era cobrada por R$ 0,00, sem senha.
+SELECT teste.conferir(teste.tenta210(format('UPDATE public.pending SET items = items || %L WHERE id = %L', jsonb_build_array(linha::jsonb), 'a210')) = :NAO_TIRA
+    AND teste.tenta210(format('INSERT INTO public.pending (id, comanda, items) VALUES (%L, %L, %L)', 'n210', '90', jsonb_build_array(linha::jsonb))) = :NAO_TIRA,
+  '210.2 nem põe uma linha nova que a tela não soma: ' || caso)
+  FROM teste.nao_somam210;
+-- A que vem sem o preço, ou com o número em texto, entra com o número que o banco lê, escrito na linha: a tela antiga
+-- também a soma, e nenhum lançamento se perde.
+SAVEPOINT sem_preco;
+SELECT teste.conferir(teste.tenta210($$UPDATE public.pending SET items = '[{"uid":"n1","id":3,"name":"Água","qty":1}]'::jsonb || items || '[{"id":4,"name":"Gelo"}]' WHERE id = 'a210'$$) = '1'
+  AND teste.tenta210($$INSERT INTO public.pending (id, comanda, items) VALUES ('n210', '90', '[{"uid":"n1","id":3,"name":"Água","qty":1}]')$$) = '1',
+  '210.2 a linha nova sem o preço não é recusada, nem a comanda que nasce com uma');
+SELECT teste.conferir((SELECT items -> 0 -> 'price' = '0' AND items -> 3 -> 'price' = '0' AND items -> 1 ->> 'price' = '16.1' AND jsonb_array_length(items) = 4 FROM public.pending WHERE id = 'a210')
+  AND (SELECT items -> 0 -> 'price' = '0' FROM public.pending WHERE id = 'n210'), '210.2 ela entra com o preço zero escrito, e as outras ficam como estavam');
+ROLLBACK TO sem_preco;
+SELECT teste.conferir(teste.tenta210($$UPDATE public.pending SET items = '[{"uid":"n1","id":1,"name":"Cerveja","price":16.1,"qty":"0.0"}]'::jsonb || items
+    || '[{"uid":"n2","id":3,"name":"Água","price":"5.50","qty":"1.0"},{"uid":"n3","id":3,"name":"Água","price":"5.50","qty":"1.0"}]' WHERE id = 'a210'$$) = '1',
+  '210.2 a linha nova com o número em texto também não é recusada');
+SELECT teste.conferir((SELECT string_agg((e -> 'price')::text || 'x' || (e -> 'qty')::text, ' | ' ORDER BY o) = '16.1x0 | 16.1x3 | 20x1 | 5.5x1 | 5.5x1'
+    FROM public.pending, jsonb_array_elements(items) WITH ORDINALITY AS t(e, o) WHERE id = 'a210'),
+  '210.2 ela entra com o número: "0.0" na frente de 3 não vira mais 0.03, nem duas de "1.0" viram "1.01.0"');
+ROLLBACK TO sem_preco;
+SELECT teste.conferir(teste.tenta210($$UPDATE public.pending SET items = jsonb_set(items, '{1,price}', '"20 reais"') WHERE id = 'a210'$$) = :NAO_TIRA
+  AND teste.tenta210($$UPDATE public.pending SET items = jsonb_set(items, '{1,qty}', '1e309') WHERE id = 'a210'$$) = :NAO_TIRA,
+  '210.2 e nem deixa sem somar uma linha que já estava lá');
 SELECT teste.conferir(teste.tenta210($$UPDATE public.pending SET status = 'closed' WHERE id = 'a210'$$) = :NAO_FECHA,
   '210.2 nem marca a comanda como fechada, que some do salão como a apagada');
 SELECT teste.conferir(teste.tenta210($$DELETE FROM public.pending WHERE id = 'a210'$$) = :NAO_APAGA
@@ -194,6 +300,31 @@ SELECT teste.conferir(teste.tenta210($$UPDATE public.pending SET items = jsonb_s
   '210.2 marcar como cancelado continua com a recusa de sempre');
 RESET ROLE;
 SELECT teste.conferir(teste.intactas210(), '210.2 nenhuma tentativa mudou comanda nenhuma');
+-- O que as telas gravam passa: o preço zero e o nulo, a quantidade que falta, e o que é vendido por peso.
+SAVEPOINT certas;
+SELECT teste.como210('garcom', 1); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.tenta210($$UPDATE public.pending SET items = items || '[{"uid":"n1","id":3,"name":"Água","price":0,"qty":1},{"uid":"n2","id":3,"name":"Água","price":null,"qty":1},
+    {"uid":"n3","id":3,"name":"Água","price":5},{"uid":"n4","id":9,"name":"Queijo","price":89.9,"qty":0.350},{"uid":"n5","id":9,"name":"Mesa posta","price":999999999,"qty":1}]' WHERE id = 'a210'$$) = '1',
+  '210.2 a linha com preço zero, nulo, sem quantidade ou por peso entra');
+RESET ROLE;
+-- A comanda antiga, que já tinha linhas assim, continua recebendo lançamento: a conferência é da linha nova, pelo uid.
+UPDATE public.pending SET items = '[null, {"uid":"v1","id":3,"name":"Água","qty":1}, {"id":4,"name":"Gelo","qty":2}, {"uid":"v3","id":5,"name":"Café","price":"4.50","qty":"2"}, 3]', total = 9 WHERE id = 'v210';
+SELECT teste.como210('garcom', 1); SET LOCAL ROLE authenticated;
+SAVEPOINT antiga;
+SELECT teste.conferir((public.gravar_itens_comanda('v210', '[null, {"uid":"v1","id":3,"name":"Água","qty":3}, {"uid":"v2","id":4,"name":"Gelo","qty":2}, {"uid":"v3","id":5,"name":"Café","price":"4.50","qty":"2"}, 3, {"uid":"g1","id":3,"name":"Suco","price":8,"qty":1}]',
+    ARRAY['v1','v3'], 17) ->> 'total')::numeric = 17, '210.2 a comanda antiga com linhas assim ganha uid, soma na que não tem preço e recebe o suco');
+SELECT teste.conferir((SELECT items -> 1 -> 'price' = '0' AND items -> 3 -> 'price' = '4.5' AND items -> 3 -> 'qty' = '2' AND items -> 0 = 'null' FROM public.pending WHERE id = 'v210'), '210.2 e o que dá para ler nela fica escrito como número');
+ROLLBACK TO antiga;
+SELECT teste.conferir(teste.tenta210($$UPDATE public.pending SET items = jsonb_set(items, '{1,obs}', '["com gás"]') WHERE id = 'v210'$$) = '1', '210.2 e a observação dela muda');
+SELECT teste.conferir(teste.tenta210($$UPDATE public.pending SET items = jsonb_set(items, '{3,price}', '"9e9"') WHERE id = 'v210'$$) = :NAO_TIRA
+  AND teste.tenta210($$UPDATE public.pending SET items = items || '[{"uid":"v9","id":3,"name":"Água","price":0,"qty":"muitas"}]' WHERE id = 'v210'$$) = :NAO_TIRA
+  AND teste.tenta210($$UPDATE public.pending SET items = items || '[[]]' WHERE id = 'v210'$$) = :NAO_TIRA, '210.2 mas não ganha outra que não soma, nem perde o número que tinha');
+RESET ROLE;
+ROLLBACK TO certas;
+-- Sorteio: listas com linhas de todo jeito. Toda linha nova que a trava deixa passar a tela soma, e a conta não desce;
+-- e a que não tem nada de errado não é recusada.
+SELECT setseed(0.342);
+SELECT teste.conferir(r LIKE 'ruins=0 %' AND r NOT LIKE '% aceitas=0 %' AND r NOT LIKE '% recusadas=0', '210.2 sorteio de 400 listas: ' || r) FROM (SELECT teste.sorteio_linhas210(400) AS r) x;
 -- Um token sem cargo do caixa também só lança: a dúvida fecha.
 SELECT teste.como210('qualquer', 1); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.tenta210($$DELETE FROM public.pending WHERE id = 'a210'$$) = :NAO_APAGA, '210.2 o cargo que o banco não conhece também não apaga');
@@ -222,6 +353,15 @@ SELECT teste.conferir(teste.tenta210($$SELECT public.gravar_itens_comanda('a210'
 SELECT teste.conferir((public.gravar_itens_comanda('a210', '[{"uid":"u1","id":1,"name":"Cerveja","price":1,"qty":1},{"uid":"u2","id":2,"name":"Batata","price":20,"qty":1}]', ARRAY['u1','u2'], 21) ->> 'total')::numeric = 68.3,
   '210.3 a quantidade e o preço menores não valem: fica o que estava, e a conta também');
 SELECT teste.conferir((public.gravar_itens_comanda('a210', '[]', NULL, 0) ->> 'total')::numeric = 68.3, '210.3 sem dizer o que conhecia, a lista vazia não tira nada');
+SELECT teste.conferir(teste.tenta210(format('SELECT public.gravar_itens_comanda(%L, %L, %L, 68.3)', 'a210',
+    '[{"uid":"u1","id":1,"name":"Cerveja","price":16.1,"qty":3},{"uid":"u2","id":2,"name":"Batata","price":20,"qty":1}]'::jsonb || jsonb_build_array(linha::jsonb), '{u1,u2}')) = :NAO_TIRA,
+  '210.3 a linha que a tela não soma também não entra por aqui: ' || caso)
+  FROM teste.nao_somam210;
+SAVEPOINT sem_preco;
+SELECT teste.conferir((public.gravar_itens_comanda('a210', (SELECT items || '[{"uid":"n1","id":3,"name":"Água","qty":1},{"uid":"n2","id":3,"name":"Água","price":"2.50","qty":"2.0"}]' FROM public.pending WHERE id = 'a210'), ARRAY['u1','u2'], 73.3) ->> 'total')::numeric = 73.3,
+  '210.3 a linha nova sem o preço, ou com o número em texto, não é recusada, e a conta é a que o banco lê');
+SELECT teste.conferir((SELECT items -> 2 -> 'price' = '0' AND items -> 3 -> 'price' = '2.5' AND items -> 3 -> 'qty' = '2' FROM public.pending WHERE id = 'a210'), '210.3 e entra com o número escrito');
+ROLLBACK TO sem_preco;
 RESET ROLE;
 SELECT teste.conferir(teste.intactas210(), '210.3 a comanda continua como estava');
 ROLLBACK;
@@ -578,6 +718,130 @@ SELECT teste.conferir((SELECT jsonb_array_length(itens_transferidos) = 2 AND ite
   AND (SELECT itens_transferidos IS NULL FROM public.pending WHERE id = 'n210'), '210.12 e nada do que ele mandou fica');
 ROLLBACK;
 
+-- A unidade cancelada com senha, e depois o resto da linha, inteiro, para outra comanda (ajuste 3). A lista
+-- velha chega com as três cervejas de antes: menos as duas que foram, sobrava uma, a cancelada, para o
+-- cliente pagar.
+\set VELHA '''[{"uid":"u1","id":1,"name":"Cerveja","price":16.1,"qty":3},{"uid":"u2","id":2,"name":"Batata","price":20,"qty":1},{"uid":"g9","id":3,"name":"Suco","price":8,"qty":1}]'''
+BEGIN;
+SELECT teste.loja210();
+SELECT teste.como210('garcom', 1); SET LOCAL ROLE authenticated;
+SELECT public.cancelar_itens_comanda('a210', '[{"uid":"u1","qty":1}]', 'desistiu', 'senha-gil-210');
+SAVEPOINT cancelou;
+SELECT teste.transferir210('a210', '[{"uid":"u1","qty":2}]', 'b210', p_senha => 'senha-gil-210');
+SAVEPOINT transferiu;
+SELECT public.gravar_itens_comanda('a210', :VELHA, ARRAY['u1','u2'], 76.3);
+SELECT teste.conferir(teste.itens210('a210') = 'Batata×1 | Suco×1 | Cerveja×1 cancelada' AND teste.total210('a210') = 28,
+  '210.12 a cerveja cancelada com senha não volta a ser cobrada quando o resto da linha é transferido');
+ROLLBACK TO transferiu;
+RESET ROLE;
+SELECT teste.como210('caixa', 2); SET LOCAL ROLE authenticated;
+SELECT public.gravar_itens_comanda('a210', :VELHA, ARRAY['u1','u2'], 76.3);
+SELECT teste.conferir(teste.itens210('a210') = 'Batata×1 | Suco×1 | Cerveja×1 cancelada' AND teste.total210('a210') = 28, '210.12 nem com a lista velha do caixa');
+-- Quem somou duas na linha sem ver nada disso não as perde.
+SELECT public.gravar_itens_comanda('a210', jsonb_set(:VELHA, '{0,qty}', '5'), ARRAY['u1','u2'], 108.5);
+SELECT teste.conferir(teste.itens210('a210') = 'Cerveja×2 | Batata×1 | Suco×1 | Cerveja×1 cancelada' AND teste.total210('a210') = 60.2, '210.12 e as duas que ele somou sem ver ficam');
+ROLLBACK TO transferiu;
+RESET ROLE;
+SELECT teste.como210('garcom', 1); SET LOCAL ROLE authenticated;
+-- Quem já tinha visto o cancelamento sabia de duas: a que passa disso é dele, e não a cancelada.
+SELECT public.gravar_itens_comanda('a210', '[{"uid":"u1","id":1,"name":"Cerveja","price":16.1,"qty":3},{"uid":"u2","id":2,"name":"Batata","price":20,"qty":1}]'::jsonb
+  || (SELECT jsonb_agg(e) FROM public.pending p, jsonb_array_elements(p.items) e WHERE p.id = 'a210' AND e ? 'cancelado'), ARRAY['u1','u2'], 68.3);
+SELECT teste.conferir(teste.itens210('a210') = 'Cerveja×1 | Batata×1 | Cerveja×1 cancelada', '210.12 quem já tinha visto o cancelamento, e somou uma, fica com a que somou');
+ROLLBACK TO cancelou;
+-- Os controles: só o cancelamento, e o cancelamento com só uma parte do resto transferida.
+SELECT public.gravar_itens_comanda('a210', :VELHA, ARRAY['u1','u2'], 76.3);
+SELECT teste.conferir(teste.total210('a210') = 60.2, '210.12 só com o cancelamento, a conta é a de antes');
+ROLLBACK TO cancelou;
+SELECT teste.transferir210('a210', '[{"uid":"u1","qty":1}]', 'b210', p_senha => 'senha-gil-210');
+SELECT public.gravar_itens_comanda('a210', :VELHA, ARRAY['u1','u2'], 76.3);
+SELECT teste.conferir(teste.total210('a210') = 44.1, '210.12 com uma parte transferida, também');
+ROLLBACK TO cancelou;
+-- O outro caminho: a conta paga sem internet leva a linha e o pedaço cancelado, e o suco lançado depois fica.
+SELECT public.gravar_itens_comanda('a210', (SELECT items || '[{"uid":"s9","id":3,"name":"Suco","price":8,"qty":1}]' FROM public.pending WHERE id = 'a210'), ARRAY['u1','u2'], 60.2);
+RESET ROLE;
+CREATE TEMP TABLE conta12 AS SELECT jsonb_agg(e) FILTER (WHERE e ->> 'uid' <> 's9') AS linhas FROM public.pending p, jsonb_array_elements(p.items) e WHERE p.id = 'a210';
+GRANT SELECT ON conta12 TO authenticated;
+SELECT teste.como210('caixa', 2); SET LOCAL ROLE authenticated;
+SELECT public.excluir_comanda_conferida('a210', (SELECT linhas FROM conta12), 'e1');
+SELECT teste.conferir(teste.itens210('a210') = 'Suco×1', '210.12 a conta paga sai com o pedaço cancelado, e fica o suco lançado depois');
+RESET ROLE;
+SAVEPOINT pagou;
+SELECT teste.como210('garcom', 5); SET LOCAL ROLE authenticated;
+SELECT public.gravar_itens_comanda('a210', :VELHA, ARRAY['u1','u2'], 76.3);
+SELECT teste.conferir(teste.itens210('a210') = 'Suco×1 | Suco×1' AND teste.total210('a210') = 16, '210.12 e a lista velha não traz de volta a cerveja cancelada, que saiu com a conta');
+RESET ROLE;
+ROLLBACK TO pagou;
+SELECT teste.como210('garcom', 5); SET LOCAL ROLE authenticated;
+SELECT public.gravar_itens_comanda('a210', jsonb_set((SELECT linhas FROM conta12), '{0,qty}', '3') || '[{"uid":"g9","id":3,"name":"Suco","price":8,"qty":1}]', (SELECT array_agg(e ->> 'uid') FROM conta12, jsonb_array_elements(linhas) e), 76.3);
+SELECT teste.conferir(teste.itens210('a210') LIKE 'Cerveja×1 | %' AND teste.total210('a210') = 32.1, '210.12 quem já tinha visto o cancelamento, e somou uma antes da conta, fica com a que somou');
+RESET ROLE;
+ROLLBACK;
+-- Sorteio: a comanda 5 com quatro a oito cervejas. Cancelar com senha, levar para a 6 e cobrar sem internet, em qualquer
+-- ordem, e duas listas velhas no fim, uma do garçom e uma do caixa. Nenhuma cerveja a mais, nenhuma a menos.
+CREATE OR REPLACE FUNCTION teste.sorteio_cancelado210(p_n integer) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE
+  v_tinha integer;
+  v_ativa integer;
+  v_leva integer;
+  v_devia integer;
+  v_ha numeric;
+  v_canceladas integer;
+  v_quem text;
+  a_mais integer := 0;
+  a_menos integer := 0;
+  perdidos integer := 0;
+  valeram integer := 0;
+BEGIN
+  FOR i IN 1..p_n LOOP
+    v_tinha := 4 + floor(random() * 5)::int;
+    v_devia := v_tinha;
+    v_canceladas := 0;
+    DELETE FROM public.pending WHERE id IN ('a210', 'b210');
+    INSERT INTO public.pending (id, comanda, items, status, total, tenant_id) VALUES
+      ('a210', '5', jsonb_build_array(jsonb_build_object('uid', 'u1', 'id', 1, 'name', 'Cerveja', 'price', 16.1, 'qty', v_tinha), '{"uid":"u2","id":2,"name":"Batata","price":20,"qty":1}'::jsonb), 'open', 0, 'aaaaaaaa-0000-0000-0000-000000000001'),
+      ('b210', '6', '[]', 'open', 0, 'aaaaaaaa-0000-0000-0000-000000000001');
+    FOR passo IN 1..(2 + floor(random() * 4)::int) LOOP
+      SELECT COALESCE(sum((e ->> 'qty')::numeric), 0) INTO v_ativa FROM public.pending p, jsonb_array_elements(p.items) e WHERE p.id = 'a210' AND e ->> 'uid' = 'u1' AND NOT e ? 'cancelado';
+      EXIT WHEN v_ativa = 0;
+      v_leva := CASE WHEN random() < 0.4 THEN v_ativa ELSE 1 + floor(random() * v_ativa)::int END;
+      IF random() < 0.45 THEN
+        PERFORM teste.como210('garcom', 1);
+        PERFORM public.cancelar_itens_comanda('a210', jsonb_build_array(jsonb_build_object('uid', 'u1', 'qty', v_leva)), 'sorteio', 'senha-gil-210');
+        v_devia := v_devia - v_leva;
+        v_canceladas := v_canceladas + 1;
+      ELSIF random() < 0.75 THEN
+        PERFORM teste.como210('caixa', 2);
+        PERFORM public.transferir_itens_comanda('a210', jsonb_build_array(jsonb_build_object('uid', 'u1', 'qty', v_leva)), 'b210');
+      ELSE
+        -- Cobrada com o que está na tela, e um café lançado depois da conta.
+        PERFORM teste.como210('caixa', 2);
+        UPDATE public.pending SET items = items || jsonb_build_array(jsonb_build_object('uid', 'cafe' || passo, 'id', 7, 'name', 'Café', 'price', 5, 'qty', 1)) WHERE id = 'a210';
+        PERFORM public.excluir_comanda_conferida('a210', (SELECT jsonb_agg(e) FROM public.pending p, jsonb_array_elements(p.items) e WHERE p.id = 'a210' AND e ->> 'uid' <> 'cafe' || passo), 'e' || i || '-' || passo);
+        v_devia := v_devia - v_ativa;
+      END IF;
+    END LOOP;
+    CONTINUE WHEN v_canceladas = 0 OR NOT EXISTS (SELECT 1 FROM public.pending WHERE id = 'a210');
+    valeram := valeram + 1;
+    FOREACH v_quem IN ARRAY ARRAY['garcom', 'caixa'] LOOP
+      PERFORM teste.como210(v_quem, CASE v_quem WHEN 'garcom' THEN 5 ELSE 2 END);
+      SET LOCAL ROLE authenticated;
+      PERFORM public.gravar_itens_comanda('a210', jsonb_build_array(jsonb_build_object('uid', 'u1', 'id', 1, 'name', 'Cerveja', 'price', 16.1, 'qty', v_tinha), '{"uid":"u2","id":2,"name":"Batata","price":20,"qty":1}'::jsonb,
+        jsonb_build_object('uid', 'novo-' || v_quem, 'id', 3, 'name', 'Suco', 'price', 8, 'qty', 1)), ARRAY['u1', 'u2'], 0);
+      RESET ROLE;
+    END LOOP;
+    SELECT COALESCE(sum((e ->> 'qty')::numeric), 0) INTO v_ha FROM public.pending p, jsonb_array_elements(p.items) e WHERE p.id IN ('a210', 'b210') AND e ->> 'name' = 'Cerveja' AND NOT e ? 'cancelado';
+    a_mais := a_mais + (v_ha > v_devia)::int;
+    a_menos := a_menos + (v_ha < v_devia)::int;
+    perdidos := perdidos + ((SELECT count(*) FROM public.pending p, jsonb_array_elements(p.items) e WHERE p.id = 'a210' AND e ->> 'uid' LIKE 'novo-%') <> 2)::int;
+  END LOOP;
+  RETURN format('a mais=%s a menos=%s lançamentos perdidos=%s, em %s com cancelamento', a_mais, a_menos, perdidos, valeram);
+END $$;
+BEGIN;
+SELECT teste.loja210();
+SELECT setseed(0.342);
+SELECT teste.conferir(r LIKE 'a mais=0 a menos=0 lançamentos perdidos=0, %' AND r NOT LIKE '% em 0 com%', '210.12 sorteio de 150 comandas: ' || r) FROM (SELECT teste.sorteio_cancelado210(150) AS r) x;
+ROLLBACK;
+
 -- ── 13. A cozinha ──────────────────────────────────────────────────
 -- A comanda 5 com um hambúrguer pronto, dois em preparo e um na fila, na mesma linha,
 -- e um suco pronto. Bea é quem preparou.
@@ -658,6 +922,22 @@ SELECT teste.conferir(teste.rodadas210('v210') = '1 pronto Hambúrguer=2', '210.
 ROLLBACK TO celular;
 SELECT teste.tenta210($$INSERT INTO public.pending (id, comanda, items) VALUES ('n210', '41', '[{"uid":"h8","id":101,"name":"Hambúrguer","price":30,"qty":2,"launched_at":"2026-12-30T20:00:00.000Z"}]')$$);
 SELECT teste.conferir(teste.rodadas210('n210') = '1 pronto Hambúrguer=2', '210.13 e para uma comanda nova');
+RESET ROLE;
+ROLLBACK;
+-- A linha que o garçom mandou sem o preço ficou com o zero escrito, e quem a tem sem ele fala da mesma linha.
+BEGIN;
+SELECT teste.loja210();
+SELECT teste.como210('garcom', 1); SET LOCAL ROLE authenticated;
+INSERT INTO public.pending (id, comanda, items) VALUES ('w210', '42', '[{"id":101,"name":"Hambúrguer","qty":1}]');
+UPDATE public.pending SET items = '[{"uid":"w1","id":101,"name":"Hambúrguer","qty":1,"produzivel":false}]' WHERE id = 'w210';
+SELECT teste.conferir(teste.rodadas210('w210') = '1 aguardando Hambúrguer=1' AND (SELECT items -> 0 -> 'price' = '0' FROM public.pending WHERE id = 'w210'),
+  '210.13 a linha sem o preço não vira outro item na cozinha, nem some da fila, por ganhar o zero');
+RESET ROLE;
+UPDATE public.pending SET items = '[{"uid":"w1","id":101,"name":"Hambúrguer","price":0,"qty":1,"launched_at":"2026-12-30T20:00:00.000Z"}]' WHERE id = 'w210';
+UPDATE public.pending SET cozinha_rodadas = jsonb_build_array(jsonb_build_object('n', 1, 'situacao', 'pronto', 'chegou_em', now(), 'em_preparo_em', now(), 'pronto_em', now(), 'itens', '{"w1":1}'::jsonb)) WHERE id = 'w210';
+SELECT teste.como210('caixa', 2); SET LOCAL ROLE authenticated;
+INSERT INTO public.pending (id, comanda, items) VALUES ('n210', '43', '[{"uid":"w2","id":101,"name":"Hambúrguer","qty":1,"launched_at":"2026-12-30T20:00:00.000Z"}]');
+SELECT teste.conferir(teste.rodadas210('n210') = '1 pronto Hambúrguer=1', '210.13 e a que estava pronta continua pronta quando a Frente de Caixa a passa adiante sem o preço');
 RESET ROLE;
 ROLLBACK;
 
@@ -753,6 +1033,7 @@ DELETE FROM public.comandas_arquivadas WHERE id LIKE '%210' OR (comanda = '77' A
 DELETE FROM public.users WHERE id BETWEEN 21001 AND 21010;
 DELETE FROM auth.users WHERE id::text LIKE 'c2100000-%';
 DROP EXTENSION dblink;
+DROP TABLE teste.nao_somam210;
 
 -- ── 16. As funções por dentro ──────────────────────────────────────
 SELECT teste.conferir((SELECT prosecdef AND proconfig @> ARRAY['search_path=public, auth, extensions'] FROM pg_proc WHERE oid = 'public.transferir_itens_comanda(text, jsonb, text, text, text, text, uuid)'::regprocedure)
@@ -1037,6 +1318,37 @@ SELECT teste.excluir210('c210', '[{"uid":"u5","qty":1,"cancelado":true}]', 'c5')
 SELECT teste.excluir210('a210', '[]', 'c6');
 SELECT teste.conferir((SELECT bool_and(cliente_nome = 'Maria' AND cliente_id IS NOT NULL) AND count(*) = 2 FROM public.pending WHERE id IN ('a210', 'c210')) AND teste.conta_pedida210('c210') = 'esperando',
   '210.18 sem conta paga, o cliente e o pedido de conta continuam na comanda');
+-- A linha cancelada guarda o motivo e quem autorizou, e "nada cancelado sai da lista" (20270209). Só ela, sem
+-- conta paga nenhuma, não sai por aqui (ajuste 3), nem na segunda vez.
+SELECT teste.conferir(teste.itens210('c210') = 'Suco×1 | Pizza×1 cancelada | Café×1' AND NOT EXISTS (SELECT 1 FROM public.comandas_arquivadas WHERE id LIKE 'c210%'),
+  '210.18 a linha cancelada não sai sozinha: fica na comanda, e nada vai para o arquivo');
+SELECT teste.conferir((SELECT r ->> 'saiu' = 'false' AND r #>> '{comanda,items,1,autorizadoPor}' = 'Gil Gerente' AND r #>> '{comanda,cliente_nome}' = 'Maria'
+                         FROM (SELECT teste.excluir210('c210', '[{"uid":"u5","qty":1,"cancelado":true}]', 'c5')::jsonb AS r) x)
+  AND teste.itens210('c210') = 'Suco×1 | Pizza×1 cancelada | Café×1', '210.18 e a resposta traz a comanda como ela está');
+SELECT teste.conferir(teste.excluir210('c210', '[{"uid":"nenhuma","qty":1}]', 'c7')::jsonb ->> 'saiu' = 'false' AND teste.itens210('c210') = 'Suco×1 | Pizza×1 cancelada | Café×1',
+  '210.18 a exclusão que não conhecia nada do que está lá não muda nada');
+-- Com a conta paga ela vai junto, para o arquivo, como sempre.
+SELECT teste.excluir210('c210', '[{"uid":"u4","qty":1},{"uid":"u5","qty":1,"cancelado":true}]', 'c8');
+SELECT teste.conferir(teste.itens210('c210') = 'Café×1', '210.18 com a conta paga ela vai junto');
+RESET ROLE;
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(total = 8 AND dados #>> '{items,1,autorizadoPor}' = 'Gil Gerente') FROM public.comandas_arquivadas WHERE id LIKE 'c210%'), '210.18 para o arquivo, com quem autorizou');
+ROLLBACK;
+
+-- A comanda vazia, só com canceladas, ainda sai: pelo apagar direto e pela exclusão que esperou, também com o garçom.
+BEGIN;
+SELECT teste.loja210();
+UPDATE public.pending SET items = '[{"uid":"u5","id":4,"name":"Pizza","price":50,"qty":1,"cancelado":true,"autorizadoPor":"Gil Gerente"}]', total = 0 WHERE id = 'c210';
+SAVEPOINT vazia;
+SELECT teste.como210('garcom', 1); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.tenta210($$DELETE FROM public.pending WHERE id = 'c210'$$) = '1', '210.18 a comanda só com canceladas o garçom ainda apaga direto');
+ROLLBACK TO vazia;
+SELECT teste.como210('garcom', 1); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.excluir210('c210', '[]', 'v1') = '{"saiu": true, "comanda": null}', '210.18 e pela exclusão que esperou, mesmo sem conhecer a cancelada');
+RESET ROLE;
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(dados #>> '{items,0,autorizadoPor}' = 'Gil Gerente') FROM public.comandas_arquivadas WHERE id LIKE 'c210%'), '210.18 com a cancelada na cópia do arquivo');
+ROLLBACK TO vazia;
+SELECT teste.como210('caixa', 2); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.excluir210('c210', '[{"uid":"u5","qty":1,"cancelado":true}]', 'v2') = '{"saiu": true, "comanda": null}', '210.18 e o caixa também');
 RESET ROLE;
 ROLLBACK;
 
@@ -1065,4 +1377,32 @@ SELECT teste.como210('caixa', 2); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.excluir210('a210', :CONTA_5, 'k9') = '42501 O estabelecimento está bloqueado pela mensalidade.', '210.18 com a mensalidade em atraso, a fila espera');
 RESET ROLE;
 SELECT teste.conferir((SELECT count(*) = 1 FROM public.pending WHERE id = 'a210') AND teste.itens210('dlv_210') = 'Marmita×2', '210.18 e nada mudou');
+ROLLBACK;
+
+-- ── 19. A gravação que esperou o caixa na fila ─────────────────────
+-- Os passos do achado (ajuste 3). Sem internet, no mesmo aparelho, o caixa passa a Batata inteira da 5 para a 6 e
+-- depois 1 Cerveja da 6 para a 5, que junta na linha dela. Ele sai, e um garçom entra: as quatro gravações sobem
+-- com o login do garçom, e as duas que tiram linha inteira param. Quando o caixa volta, o app relê a comanda e manda
+-- só o que elas tiraram (gravacaoQueEsperou.js, com o caminho inteiro em exclusaoQueEsperou.test.jsx).
+BEGIN;
+SELECT teste.loja210();
+SELECT teste.como210('garcom', 1); SET LOCAL ROLE authenticated;
+SELECT public.gravar_itens_comanda('b210', '[{"uid":"u3","id":1,"name":"Cerveja","price":16.1,"qty":1},{"uid":"b9","id":2,"name":"Batata","price":20,"qty":1}]', ARRAY['u3'], 36.1);
+SELECT teste.conferir(teste.tenta210($$SELECT public.gravar_itens_comanda('a210', '[{"uid":"u1","id":1,"name":"Cerveja","price":16.1,"qty":3}]', ARRAY['u1','u2'], 48.3)$$) = :NAO_TIRA, '210.19 a que tira a batata da 5 espera o caixa');
+SELECT public.gravar_itens_comanda('a210', '[{"uid":"u1","id":1,"name":"Cerveja","price":16.1,"qty":4}]', ARRAY['u1'], 64.4);
+SELECT teste.conferir(teste.tenta210($$SELECT public.gravar_itens_comanda('b210', '[{"uid":"b9","id":2,"name":"Batata","price":20,"qty":1}]', ARRAY['u3','b9'], 20)$$) = :NAO_TIRA, '210.19 a que tira a cerveja da 6 também');
+RESET ROLE;
+SELECT teste.conferir(teste.itens210('a210') = 'Cerveja×4 | Batata×1' AND teste.itens210('b210') = 'Cerveja×1 | Batata×1', '210.19 as que põem já subiram: enquanto espera, o que mudou de comanda aparece nas duas');
+SELECT teste.como210('caixa', 2); SET LOCAL ROLE authenticated;
+SAVEPOINT voltou;
+-- Como subia antes: a lista guardada, de antes da cerveja que entrou.
+SELECT public.gravar_itens_comanda('a210', '[{"uid":"u1","id":1,"name":"Cerveja","price":16.1,"qty":3}]', ARRAY['u1','u2'], 48.3);
+SELECT teste.conferir(teste.itens210('a210') = 'Cerveja×3', '210.19 com a lista guardada, a cerveja sumia do salão (o defeito)');
+ROLLBACK TO voltou;
+-- Como sobe agora: a comanda relida, sem o que a gravação tirou, e dizendo ao banco que a conhece.
+SELECT public.gravar_itens_comanda(p.id, (SELECT jsonb_agg(e) FROM jsonb_array_elements(p.items) e WHERE e ->> 'uid' <> 'u2'), (SELECT array_agg(e ->> 'uid') FROM jsonb_array_elements(p.items) e), 64.4) FROM public.pending p WHERE p.id = 'a210';
+SELECT public.gravar_itens_comanda(p.id, (SELECT jsonb_agg(e) FROM jsonb_array_elements(p.items) e WHERE e ->> 'uid' <> 'u3'), (SELECT array_agg(e ->> 'uid') FROM jsonb_array_elements(p.items) e), 20) FROM public.pending p WHERE p.id = 'b210';
+SELECT teste.conferir(teste.itens210('a210') = 'Cerveja×4' AND teste.total210('a210') = 64.4 AND teste.itens210('b210') = 'Batata×1' AND teste.total210('b210') = 20,
+  '210.19 refeita sobre a comanda de agora, cada item fica numa comanda só, com a quantidade certa');
+RESET ROLE;
 ROLLBACK;

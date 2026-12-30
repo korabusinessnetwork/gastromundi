@@ -200,6 +200,33 @@ describe("resumoDaEspera e textoDaEspera", () => {
       .toBe("Há registros guardados esperando alguém deste estabelecimento entrar de novo neste aparelho");
   });
 
+  // Rodada 342, ajuste 3 (R-4): a exclusão da comanda paga que o banco recusou ao garçom fica parada na fila, com a
+  // comanda aparecendo aberta para o salão. O aparelho não dizia nada a ninguém.
+  describe("a operação de comanda que espera o caixa", () => {
+    const parada = { tipo: "delete", id: "c5", __tenant: T, retida: { motivo: "espera_o_caixa" } };
+
+    it("com o garçom no aparelho, o indicador diz que ela espera o caixa, e não que está enviando", () => {
+      const espera = resumoDaEspera([parada], { tenant: T, cargo: "garcom" });
+      expect(espera).toEqual({ motivo: MOTIVO_ESPERA_QUEM_GRAVA, quantidade: 1 });
+      expect(textoDaEspera(espera)).toBe("Há registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho");
+      // O que está "enviando" é o que a sessão tem para mandar menos o que espera.
+      expect(pendenciasDaSessao([parada], T) - espera.quantidade).toBe(0);
+    });
+
+    it("soma com a venda que espera, e a guardada pelo desconto continua fora", () => {
+      expect(resumoDaEspera([...ops, parada], { tenant: T, cargo: "garcom" })).toEqual({ motivo: MOTIVO_ESPERA_QUEM_GRAVA, quantidade: 3 });
+      expect(pendenciasDaSessao([...ops, parada], T)).toBe(pendenciasDaSessao(ops, T) + 1);
+    });
+
+    it("a de outro estabelecimento não aparece aqui", () => {
+      expect(resumoDaEspera([{ ...parada, __tenant: "t-b" }], { tenant: T, cargo: "garcom" })).toEqual({ motivo: null, quantidade: 0 });
+    });
+
+    it("e continua sem segurar a releitura das comandas", () => {
+      expect(opNaoSobeAgora(parada, [parada], "garcom")).toBe(true);
+    });
+  });
+
   // Ajuste da revisão da rodada 293 (g19): a quantidade conta as operações da
   // fila, e uma venda sem internet são seis. Com a mensalidade bloqueada, a
   // pessoa lia "6 registros guardados" depois de uma venda só. O aviso diz o

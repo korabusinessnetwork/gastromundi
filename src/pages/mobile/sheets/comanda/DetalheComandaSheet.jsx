@@ -4,6 +4,7 @@ import {
   LuTrash2, LuLoaderCircle, LuTriangleAlert, LuArrowLeftRight, LuRefreshCw,
 } from "react-icons/lu";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
+import { ehLinha, numeroDoItem } from "@/features/comandas/regras/comandaItens";
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 import ContaDaComanda from "./ContaDaComanda";
 import DetalhesNaComanda from "./DetalhesNaComanda";
@@ -28,10 +29,12 @@ import "./DetalheComandaSheet.css";
  * pagamento. `onJanelaExcluir(aberta)` avisa o shell, que segura a comanda
  * enquanto o pop-up está aberto.
  *
- * Transferir itens (rodada 342): `transferir` é `{ semInternet, aConferir, onAbrir }`, ou null quando não há o
+ * Transferir itens (rodada 342): `transferir` é `{ semInternet, enviando, aConferir, onAbrir }`, ou null quando não há o
  * que transferir por aqui (comanda travada, sem item ativo, ou o banco ainda sem a função). A janela é da
- * TransferirItensSheet. Sem internet o botão fica parado e diz por quê, antes de a pessoa preencher. Com
- * `aConferir`, a transferência anterior ainda não teve resposta, e o botão só confere.
+ * TransferirItensSheet. Sem internet o botão fica parado e diz por quê, antes de a pessoa preencher; `enviando` é o
+ * pedido que este aparelho lançou e ainda não mandou, e ele espera também. Com `aConferir`, a transferência anterior
+ * ainda não teve resposta, e o botão só confere. Até lá não se lança nesta comanda: `naoLancar` é a frase que diz por
+ * quê e o que fazer (ajuste 3).
  *
  * Fica sempre montado pelo shell — anima entrando/saindo conforme
  * `visivel`, sem desmontar no meio da transição de saída.
@@ -62,9 +65,11 @@ function formatHora(iso) {
 }
 
 function LinhaItem({ item, podeExcluir, onExcluir }) {
-  const { name, qty, price, launched_at, lancado_em, cancelado, motivoCancelamento, autorizadoPor } = item;
+  const { name, launched_at, lancado_em, cancelado, motivoCancelamento, autorizadoPor } = item;
   // O que veio de outra comanda pelo celular guarda a hora em `lancado_em` (rodada 342).
   const lancado = launched_at || lancado_em;
+  const qty = numeroDoItem(item.qty, 1);
+  const price = numeroDoItem(item.price, 0);
 
   return (
     <li
@@ -75,7 +80,7 @@ function LinhaItem({ item, podeExcluir, onExcluir }) {
       }
     >
       <div className="detalhe-comanda-sheet__item-qtd">
-        <span className="detalhe-comanda-sheet__item-qtd-num">{qty}</span>
+        <span className="detalhe-comanda-sheet__item-qtd-num">{Number.isFinite(qty) ? qty : "?"}</span>
         <span className="detalhe-comanda-sheet__item-qtd-un">un</span>
       </div>
 
@@ -129,6 +134,7 @@ export default function DetalheComandaSheet({
   order,
   conta = null, // pedir a conta (rodada 252); null quando não há conta a pedir
   transferir = null,
+  naoLancar = "",
   visivel,
   onFechar,
   onAdicionar,
@@ -294,14 +300,15 @@ export default function DetalheComandaSheet({
         ) : null}
 
         <ul className="detalhe-comanda-sheet__lista">
-          {items.map((item, indice) => (
+          {/* O índice é o da comanda: o que não é linha é pulado, e não tirado antes. */}
+          {items.map((item, indice) => (ehLinha(item) ? (
             <LinhaItem
               key={`${item.name}-${indice}`}
               item={item}
               podeExcluir={podeExcluir}
               onExcluir={() => abrirExcluir(indice, item)}
             />
-          ))}
+          ) : null))}
         </ul>
 
         {/* A chave zera o recado de erro ao trocar de comanda e ao reabrir. */}
@@ -312,17 +319,18 @@ export default function DetalheComandaSheet({
             type="button"
             className="detalhe-comanda-sheet__transferir"
             onClick={transferir.onAbrir}
-            disabled={transferir.semInternet}
+            disabled={transferir.semInternet || transferir.enviando}
           >
             {transferir.aConferir ? <LuRefreshCw aria-hidden="true" /> : <LuArrowLeftRight aria-hidden="true" />}
             {transferir.aConferir ? "Conferir a transferência" : "Transferir itens"}
-            {transferir.semInternet || transferir.aConferir ? (
+            {transferir.semInternet || transferir.aConferir || transferir.enviando ? (
               <span className="detalhe-comanda-sheet__transferir-aviso">
-                {transferir.semInternet ? "Precisa de internet" : "Ainda sem resposta"}
+                {transferir.semInternet ? "Precisa de internet" : transferir.aConferir ? "Ainda sem resposta" : "Enviando o pedido que você lançou"}
               </span>
             ) : null}
           </button>
         ) : null}
+        {naoLancar ? <p className="detalhe-comanda-sheet__nao-lancar">{naoLancar}</p> : null}
 
         <footer className="detalhe-comanda-sheet__footer">
           <div className="detalhe-comanda-sheet__total">
@@ -344,8 +352,9 @@ export default function DetalheComandaSheet({
           ) : (
             <button
               type="button"
-              className="detalhe-comanda-sheet__adicionar"
+              className={naoLancar ? "detalhe-comanda-sheet__adicionar detalhe-comanda-sheet__adicionar--travado" : "detalhe-comanda-sheet__adicionar"}
               onClick={onAdicionar}
+              disabled={naoLancar !== ""}
             >
               <LuPlus aria-hidden="true" />
               Adicionar itens

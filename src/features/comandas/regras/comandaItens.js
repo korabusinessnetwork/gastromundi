@@ -9,6 +9,13 @@ import { round2 } from "@/features/caixa/regras/vendas";
 // de base com o que está no banco e preservamos os itens que outro
 // dispositivo lançou no meio do caminho.
 
+/**
+ * O elemento da lista é uma linha da comanda? Pela API dá para gravar nela um nulo, um número ou uma lista. O
+ * banco pula o que não é linha, e a tela também: lido como item, um nulo derrubava a Frente de Caixa
+ * (rodada 342, ajuste 3).
+ */
+export const ehLinha = (i) => i !== null && typeof i === "object" && !Array.isArray(i);
+
 /** Garante `uid` estável em todos os itens (idempotente). */
 export function garantirUidItens(items) {
   if (!Array.isArray(items)) return items;
@@ -46,7 +53,7 @@ export function mesclarItensComanda({ base, propostos, banco }) {
   return { items: [...propostos, ...remotos], houveMescla: true };
 }
 
-const linhas = (items) => (Array.isArray(items) ? items : []).filter((i) => i && typeof i === "object");
+const linhas = (items) => (Array.isArray(items) ? items : []).filter(ehLinha);
 
 /**
  * O que a tela conhecia da comanda, para o banco mesclar (`p_base_uids` de gravar_itens_comanda): o uid de
@@ -108,8 +115,7 @@ export function comandaEsquecida(order, agora, limiteHoras = HORAS_COMANDA_ESQUE
   if (!Number.isFinite(abertaEm)) return { esquecida: false, horas: 0 };
   const horas = Math.floor((agora - abertaEm) / 3600000);
   if (horas < limiteHoras) return { esquecida: false, horas: Math.max(0, horas) };
-  const temConsumo = (Array.isArray(order?.items) ? order.items : [])
-    .some((i) => !i?.cancelado && (i?.qty ?? 1) > 0);
+  const temConsumo = itensNaoCancelados(order?.items).some((i) => (i.qty ?? 1) > 0);
   return { esquecida: !temConsumo, horas };
 }
 
@@ -119,7 +125,7 @@ export function comandaEsquecida(order, agora, limiteHoras = HORAS_COMANDA_ESQUE
  * 4.8: o filtro estava escrito 14 vezes pelo app.
  */
 export function itensNaoCancelados(items) {
-  return (Array.isArray(items) ? items : []).filter((i) => !i?.cancelado);
+  return linhas(items).filter((i) => !i.cancelado);
 }
 
 /**
@@ -136,16 +142,59 @@ export function quantidadeCancelada(items) {
   return itensCancelados(items).reduce((s, i) => s + (Number(i.qty ?? 1) || 0), 0);
 }
 
+// ── Quanto vale cada linha (rodada 342, ajuste 3) ──
+// A comanda aceita pela API o que a tela não grava. A conta é somada como o banco a soma (numero_do_item,
+// migration 20270521): ausente, nulo ou vazio vale o padrão, e o número em texto vira número. Uma conta só,
+// para o total da comanda, a tela de receber e a venda: com cada uma lendo de um jeito, a linha sem preço
+// fazia a soma não ser um número, e o round2 a transformava em R$ 0,00.
+const NUMERO_EM_TEXTO = /^-?\d{1,12}(\.\d+)?$/;
+
+/**
+ * O número do item, ou NaN (ou infinito) quando não dá para ler: nunca zero calado.
+ *
+ * @param {any} valor o `price` ou o `qty`
+ * @param {number} padrao quanto vale quando não veio: zero no preço, um na quantidade
+ */
+export function numeroDoItem(valor, padrao) {
+  if (valor === undefined || valor === null || valor === "") return padrao;
+  if (typeof valor === "number") return valor;
+  return typeof valor === "string" && NUMERO_EM_TEXTO.test(valor) ? Number(valor) : NaN;
+}
+
+const valorDaLinha = ({ price, qty }) => numeroDoItem(price, 0) * numeroDoItem(qty, 1);
+
+/** Quantas unidades ativas a comanda tem. A quantidade que não dá para ler conta um, como a venda a grava. */
+export const contarUnidades = (items) => itensNaoCancelados(items).reduce((s, { qty }) => {
+  const n = numeroDoItem(qty, 1);
+  return s + (Number.isFinite(n) ? n : 1);
+}, 0);
+
+const emLista = (partes) => (partes.length < 2 ? partes.join("") : `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}`);
+
+/**
+ * Por que não dá para receber esta conta, ou null quando dá: algum item tem um preço ou uma quantidade que não
+ * é um número. Nenhuma tela grava isso. Quem recebe trava com esta frase, em vez de cobrar a conta sem ele.
+ *
+ * @param {object[]|null|undefined} items
+ * @returns {string|null}
+ */
+export function porQueNaoSoma(items) {
+  const ilegiveis = itensNaoCancelados(items).filter((i) => !Number.isFinite(valorDaLinha(i)));
+  if (ilegiveis.length === 0) return null;
+  const nomes = ilegiveis.map(({ name }) => (name ? `“${name}”` : "um item sem nome"));
+  return `Não dá para receber: o preço ou a quantidade de ${emLista(nomes)} não é um número. Remova ${ilegiveis.length === 1 ? "esse item" : "esses itens"} e lance de novo. Se não der, fale com o suporte.`;
+}
+
 /**
  * Total da conta: soma apenas itens não cancelados, arredondado.
  *
  * O round2 não é enfeite: o retorno daqui é gravado em `pending.total` e é
  * ele que o Palm e a lista de destino da transferência mostram na tela. Sem
  * arredondar, três cervejas de R$ 16,10 viram R$ 48,300000000000004 no banco.
+ *
+ * A linha que não dá para ler fica de fora, e não zera as outras. Para receber,
+ * `porQueNaoSoma` diz antes se há alguma.
  */
 export function totalItensAtivos(items) {
-  return round2(
-    itensNaoCancelados(items)
-      .reduce((s, i) => s + (i.price ?? 0) * (i.qty ?? 1), 0),
-  );
+  return round2(itensNaoCancelados(items).map(valorDaLinha).filter(Number.isFinite).reduce((s, v) => s + v, 0));
 }

@@ -25,6 +25,7 @@ import { METODOS_CATALOG } from "@/constants/metodosPagamento";
 import { useEstadoAjusteCheckout } from "./useEstadoAjusteCheckout";
 import { useEstadoRemocaoCheckout } from "./useEstadoRemocaoCheckout";
 import { itensDoPapel, itensDoResumo } from "@/features/comandas/regras/itensDaConta";
+import { porQueNaoSoma, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 
 // Estado e ações da finalização da comanda: pagamentos, divisão, taxa de serviço,
@@ -100,7 +101,10 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
   // Um arredondamento de dinheiro só, o de `vendas`: arredondado de dois
   // jeitos na mesma tela é como nasce a diferença de um centavo no fechamento.
 
-  const subtotal      = round2(itensVisiveis.reduce((s, i) => s + i.price * i.qty, 0));
+  // Rodada 342, ajuste 3: a soma é a da comanda, e a mesma que a venda grava. Com um item que não dá para
+  // ler não há conta: a tela diz qual é, e o Receber fica travado, em vez de cobrar R$ 0,00.
+  const contaIlegivel = porQueNaoSoma(items);
+  const subtotal      = contaIlegivel ? 0 : totalItensAtivos(items);
   // Percentual do estabelecimento (padrão 10%), não mais cravado no código.
   const valorTaxa     = aplicarTaxa ? round2(subtotal * (percentualTaxaValido(percentualTaxa) / 100)) : 0;
   const baseComTaxa   = round2(subtotal + valorTaxa);
@@ -196,7 +200,7 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
     p => (isSplit && Number.isNaN(p.valor)) || (p.metodo === "dinheiro" && Number.isNaN(p.recebido))
   );
 
-  const podeConfirmar = !ajusteAplicadoErro && !valorIlegivel && itensVisiveis.length > 0 && (isSplit
+  const podeConfirmar = !contaIlegivel && !ajusteAplicadoErro && !valorIlegivel && itensVisiveis.length > 0 && (isSplit
     ? pagamentos.every(p => !!p.metodo) && Math.abs(faltaAlocar) < 0.005
     : !!singleMetodo) && !dinheiroInsuficiente && (!usaFiado || !!clienteFiado) && !tefOffline;
 
@@ -296,7 +300,7 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
 
   // Leva 15.1 — abre o popup de remoção para um item agrupado da lista
   const abrirRemocao = (item) => {
-    setRemocao({ item, qtyMax: item.qty, qtySel: 1, motivo: "" });
+    setRemocao({ item, qtyMax: Number.isFinite(item.qty) ? item.qty : 1, qtySel: 1, motivo: "" });
     setRemSenha("");
     setRemSenhaErro("");
     setRemSenhaVis(false);
@@ -461,7 +465,7 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
     subtotal, valorTaxa, baseComTaxa, calcAjuste, valorAjuste, total, ajusteValidacao,
     podeAplicarAjuste, ajusteErroVisivel, ajusteExigeAutorizacao, podeConfirmarAjuste, isSplit,
     singleMetodo, singleRecebido, singleTroco, somaValores, faltaAlocar, usaFiado,
-    metodoIndisponivelOffline, tefOffline, dinheiroInsuficiente, faltaEmDinheiro, podeConfirmar, ajusteAplicadoErro, valorIlegivel,
+    metodoIndisponivelOffline, tefOffline, dinheiroInsuficiente, faltaEmDinheiro, podeConfirmar, ajusteAplicadoErro, valorIlegivel, contaIlegivel,
     updatePagamento, removePagamento, addPagamento, dividirPagamento, voltarParaUnico,
     abrirAjuste, fecharAjuste, aplicarAjuste, abrirRemocao, confirmarRemocao,
     buildPayloadPagamentos, finalizar, handleConfirm, confirmarCpfNota, buildPrintPagamentos,

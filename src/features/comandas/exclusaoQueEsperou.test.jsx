@@ -17,7 +17,7 @@ const mockSupabase = vi.hoisted(() => {
   const consulta = (fn) => {
     const b = {};
     for (const m of ["select", "eq", "neq", "order", "limit", "in", "single", "maybeSingle", "gte", "lte", "not", "or", "range"]) {
-      b[m] = (...args) => { if (m === "eq") b.id = args[1]; return b; };
+      b[m] = (...args) => { if (m === "eq") b.id = args[1]; if (m === "maybeSingle") b.umaSo = true; return b; };
     }
     b.then = (ok, falha) => Promise.resolve().then(() => (banco.online ? fn(b) : { data: null, error: SEM_REDE })).then(ok, falha);
     return b;
@@ -27,7 +27,10 @@ const mockSupabase = vi.hoisted(() => {
   return {
     from: (tabela) => ({
       select: () => {
-        const b = consulta(() => ({ data: tabela === "pending" ? structuredClone(banco.comandas) : [], error: null }));
+        const b = consulta(({ umaSo, id }) => {
+          const linhas = tabela === "pending" ? structuredClone(banco.comandas) : [];
+          return { data: umaSo ? linhas.find((c) => c.id === id) ?? null : linhas, error: null };
+        });
         if (tabela === "users") b.single = () => Promise.resolve({ data: banco.perfil, error: null });
         return b;
       },
@@ -99,7 +102,7 @@ vi.mock("@/features/tenant/dados/tenant", () => ({
 import { AppProvider } from "@/context/AppContext";
 import { reportarFalha } from "@/lib/observabilidade";
 import { filaOffline } from "@/lib/offline/filaApp";
-import { guardarTokenDeTeste, TOKEN_DE_TESTE } from "@/test/sessaoDeTeste";
+import { guardarTokenDeTeste, tokenDe, TENANT_DE_TESTE, TOKEN_DE_TESTE } from "@/test/sessaoDeTeste";
 import { useContextoCompleto } from "@/test/contextoCompleto";
 
 const GARCOM = { id: 3, name: "Gabi", username: "gabi", role: "garcom", auth_id: "auth-gabi", permissions: null };
@@ -107,7 +110,7 @@ const CAIXA = { id: 2, name: "Carla", username: "carla", role: "caixa", auth_id:
 const CERVEJA = { uid: "u1", id: 1, name: "Cerveja", price: 16, qty: 3 };
 const PICANHA = { uid: "p1", id: 8, name: "Picanha", price: 120, qty: 1 };
 
-let onLineOriginal, app, relogio;
+let onLineOriginal, app, relogio, desmontar;
 const respirar = async (n = 10) => { for (let i = 0; i < n; i++) await act(async () => {}); };
 async function rede(ligada) {
   banco.online = ligada;
@@ -124,6 +127,24 @@ async function trocarPara(perfil) {
   guardarTokenDeTeste();
   await act(async () => { await app.current.login(perfil.username, "senha"); });
   await respirar();
+}
+async function abrir() {
+  app = { current: null };
+  function Sonda() { app.current = useContextoCompleto(); return null; }
+  ({ unmount: desmontar } = render(<AppProvider><Sonda /></AppProvider>));
+  await respirar();
+}
+/** F5 sem internet: a página sai, e volta com o que o aparelho guardou. */
+async function reabrirSemInternet() {
+  await rede(false);
+  act(() => { window.dispatchEvent(new Event("pagehide")); });
+  desmontar();
+  // A abertura confere se o login guardado é o de quem estava na aba.
+  const token = tokenDe({ tenantId: TENANT_DE_TESTE, cargo: banco.perfil.role, authId: banco.perfil.auth_id });
+  banco.sessao = { access_token: token, user: { id: banco.perfil.auth_id } };
+  guardarTokenDeTeste(token);
+  await abrir();
+  expect(app.current.abriuSemInternet).toBe(true);
 }
 const naTela = () => app.current.pending.find((c) => c.id === "c5");
 const naFila = () => filaOffline.listar().map((op) => op.tipo);
@@ -149,10 +170,7 @@ beforeEach(async () => {
   relogio = vi.spyOn(Date, "now");
   onLineOriginal = Object.getOwnPropertyDescriptor(window.navigator, "onLine");
   Object.defineProperty(window.navigator, "onLine", { configurable: true, get: () => banco.online });
-  app = { current: null };
-  function Sonda() { app.current = useContextoCompleto(); return null; }
-  render(<AppProvider><Sonda /></AppProvider>);
-  await respirar();
+  await abrir();
   // O caixa cobra a comanda 5 sem internet: ela sai da tela dele, e a exclusão espera na fila.
   await rede(false);
   await act(async () => { await app.current.removePending("c5"); });
@@ -298,5 +316,76 @@ describe("duas exclusões da mesma comanda na fila", () => {
     expect(banco.comandas).toEqual([]);
     expect(naTela()).toBeUndefined();
     expect(reportarFalha).not.toHaveBeenCalled();
+  });
+});
+
+// Ajuste 3 da revisão (R-1). A gravação que espera o caixa sobe depois das que vinham atrás dela, e levava a lista
+// de antes delas. Os passos do achado: duas transferências da Frente de Caixa sem internet, e um garçom que entra.
+describe("a transferência que esperou o caixa sobe depois das outras", () => {
+  const BATATA = { uid: "u2", id: 2, name: "Batata", price: 20, qty: 1 };
+  const noBanco = (id) => banco.comandas.find((c) => c.id === id)?.items.map((i) => `${i.name}×${i.qty}`).join(" | ");
+  const mudar = (id, items, baseItems) => act(async () => { await app.current.updatePending(id, { items, total: 0 }, { baseItems }); });
+
+  beforeEach(async () => {
+    await rede(true);
+    banco.comandas = [
+      { id: "c8", comanda: "8", status: "open", items: [CERVEJA, BATATA], total: 68 },
+      { id: "c9", comanda: "9", status: "open", items: [{ ...CERVEJA, uid: "u9", qty: 1 }], total: 16 },
+    ];
+    await tempoRealVolta();
+    await rede(false);
+    // A Batata inteira vai da 8 para a 9, e depois a Cerveja da 9 vai para a 8, que junta na linha dela.
+    const naNove = [{ ...CERVEJA, uid: "u9", qty: 1 }, { ...BATATA, uid: "u3" }];
+    await mudar("c9", naNove, naNove.slice(0, 1));
+    await mudar("c8", [CERVEJA], [CERVEJA, BATATA]);
+    await mudar("c8", [{ ...CERVEJA, qty: 4 }], [CERVEJA]);
+    await mudar("c9", naNove.slice(1), naNove);
+    banco.online = true;
+    await trocarPara(GARCOM);
+    // As duas que tiram linha inteira esperam; as duas que põem já subiram.
+    expect(filaOffline.listar().map((op) => [op.id, op.retida?.motivo])).toEqual([["c8", "espera_o_caixa"], ["c9", "espera_o_caixa"]]);
+    expect([noBanco("c8"), noBanco("c9")]).toEqual(["Cerveja×4 | Batata×1", "Cerveja×1 | Batata×1"]);
+  });
+
+  it("quando o caixa volta, cada item está numa comanda só, com a quantidade certa", async () => {
+    await trocarPara(CAIXA);
+    expect(naFila()).toEqual([]);
+    expect([noBanco("c8"), noBanco("c9")]).toEqual(["Cerveja×4", "Batata×1"]);
+    expect(banco.comandas.map((c) => c.total)).toEqual([64, 20]);
+  });
+
+  it("e o que outro computador pôs nela durante a espera fica", async () => {
+    banco.comandas[0].items = [{ ...CERVEJA, qty: 6 }, BATATA, PICANHA];
+    await trocarPara(CAIXA);
+    expect([noBanco("c8"), noBanco("c9")]).toEqual(["Cerveja×6 | Picanha×1", "Batata×1"]);
+  });
+});
+
+// Ajuste 3 da revisão (R-4 e R-2): o aparelho diz que espera o caixa, e reabrir sem internet não esconde nada.
+describe("o que espera o caixa aparece no aparelho", () => {
+  it("o indicador diz que espera, sem dizer que está enviando, e se cala quando o caixa entra", async () => {
+    banco.online = true;
+    await trocarPara(GARCOM);
+    expect(naFila()).toEqual(["delete"]);
+    expect(app.current.esperaDaFila).toEqual({ motivo: "quem_grava", quantidade: 1 });
+    expect(app.current.pendenciasDaSessao).toBe(1);
+    await trocarPara(CAIXA);
+    expect(app.current.esperaDaFila.quantidade).toBe(0);
+    expect(app.current.pendenciasDaSessao).toBe(0);
+  });
+
+  it("o garçom reabre o app sem internet: a comanda do cliente seguinte continua na tela, com a Picanha dele", async () => {
+    banco.online = true;
+    await trocarPara(GARCOM);
+    await act(async () => { await app.current.updatePending("c5", { items: [CERVEJA, PICANHA], total: 168 }, { baseItems: [CERVEJA] }); });
+    await reabrirSemInternet();
+    expect(naFila()).toEqual(["delete"]);
+    expect(naTela()).toMatchObject({ comanda: "5", items: [CERVEJA, PICANHA], total: 168 });
+  });
+
+  it("o caixa reabre sem internet: a comanda que ele cobrou não volta para a tela dele", async () => {
+    await reabrirSemInternet();
+    expect(naFila()).toEqual(["delete"]);
+    expect(naTela()).toBeUndefined();
   });
 });

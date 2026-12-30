@@ -114,17 +114,29 @@ const CONFERENCIAS = [
     /WHERE d\.uid IS NULL OR d\.qtd < a\.qtd OR d\.valor < a\.valor OR \(d\.linhas = 1 AND d\.preco < a\.preco\)/],
   ["uma linha de valor negativo baixa a conta", "itens_da_comanda_baixaram", /sum\(least\(d\.qtd \* d\.preco, 0\)\)/],
 
-  ["um número que a tela e o banco leem diferente deixa baixar depois", "itens_da_comanda_baixaram", /WHERE jsonb_typeof\(n\.v\) NOT IN \('null', 'number'\)[\s\S]*?AND NOT EXISTS \(SELECT 1 FROM antes a WHERE a\.item = d\.item\)/],
+  ["a linha que a tela de receber não soma entra, e a conta inteira aparece zerada", "itens_da_comanda_baixaram",
+    /AND \(jsonb_typeof\(d\.e\) = 'object'\s+AND jsonb_typeof\(COALESCE\(c\.v, 'null'::jsonb\)\) IN \('null', 'number'\)\s+AND abs\(public\.numero_do_item\(c\.v, 0\)\) <= 999999999\) IS NOT TRUE/],
+  ["a linha sem o preço é gravada assim, e a tela de receber de antes zera a conta", TRAVA,
+    /WHERE NOT l\.item \? 'price' OR 'string' IN \(jsonb_typeof\(l\.item -> 'price'\), jsonb_typeof\(l\.item -> 'qty'\)\)\) THEN\s+SELECT jsonb_agg\(CASE WHEN jsonb_typeof\(t\.e\) = 'object' AND NOT public\.item_da_comanda_cancelado\(t\.e\)\s+THEN '\{"price": 0\}'::jsonb \|\| t\.e/],
+  ["o número em texto é gravado como texto, ou recusado, e o lançamento se perde", TRAVA,
+    /SELECT jsonb_object_agg\(c\.campo, trim_scale\(public\.numero_do_item\(c\.v, 0\)\)\)[\s\S]*?ELSE t\.e END ORDER BY t\.o\)\s+INTO NEW\.items/],
+  ["a comanda antiga que já tinha uma linha assim deixa de receber lançamento", "itens_da_comanda_baixaram", /AND a\.e -> c\.campo IS NOT DISTINCT FROM c\.v END\)\)/],
 
   // ── Lançar com a lista velha ──
   ["o lançamento deixou de rodar com o login de quem grava", GRAVAR, /LANGUAGE plpgsql\s+SECURITY INVOKER\s+SET search_path = public/],
   ["não trava a comanda antes de ler", GRAVAR, /WHERE p\.id = p_id\s+FOR UPDATE;/],
   ["a linha cancelada no banco não vence a lista que chega (20270209)", GRAVAR, /WHEN b\.e IS NOT NULL AND public\.item_da_comanda_cancelado\(b\.e\) THEN b\.e/],
-  ["a lista velha desfaz o cancelamento parcial (20270209)", GRAVAR, /c ->> 'canceladoDe' = t\.e ->> 'uid'/],
+  ["a lista velha desfaz o cancelamento parcial (20270209)", GRAVAR, /AND c ->> 'canceladoDe' = t\.e ->> 'uid'\s+AND NOT \(COALESCE\(c ->> 'uid', ''\) = ANY \(v_conhecidos\)\)\)\s+THEN b\.e/],
+  ["a unidade cancelada com senha volta a ser cobrada quando o resto da linha é transferido", GRAVAR,
+    /WHERE b\.e IS NULL\s+AND t\.vez = 1\s+AND public\.item_da_comanda_cancelado\(c\)\s+AND c ->> 'canceladoDe' = t\.e ->> 'uid'\s+AND NOT \(COALESCE\(c ->> 'uid', ''\) = ANY \(v_conhecidos\)\)\) AS k/],
+  ["quem já sabia do cancelamento perde a unidade que somou", GRAVAR, /AND \(x\.pedaco = ANY \(v_conhecidos\)\) IS NOT TRUE/],
+  ["a linha cancelada que saiu com a conta paga faz a trava do cancelamento recusar o lançamento inteiro", GRAVAR,
+    /WHEN b\.e IS NULL AND m\.mudou <> 0 AND public\.item_da_comanda_cancelado\(t\.e\) THEN NULL/],
+  ["o total é somado com outra regra, e um preço que não é número derruba o lançamento", GRAVAR, /INTO v_total FROM public\.linhas_ativas_da_comanda\(v_items\) l;/],
   ["a linha cancelada que não veio na lista some (20270209)", GRAVAR, /WHERE \(NOT d\.veio AND \(NOT d\.conhecia OR d\.cancelada\)\)/],
-  ["a quantidade de quem não viu a transferência vale como chegou, ou não vale nada", GRAVAR, /SELECT greatest\(n\.qtd \+ m\.mudou,/],
+  ["a quantidade de quem não viu a transferência vale como chegou, ou não vale nada", GRAVAR, /SELECT greatest\(n\.qtd \+ m\.mudou - k\.qtd,/],
   ["a transferência que o chamador já tinha visto conta de novo", GRAVAR, /AND \(t\.e -> 'transferencias' \? x\.chave\) IS NOT TRUE\) AS m/],
-  ["a lista velha traz de volta a linha que foi transferida", GRAVAR, /WHEN m\.mudou <> 0 AND q\.qtd <= 0 THEN NULL/],
+  ["a lista velha traz de volta a linha que foi transferida", GRAVAR, /WHEN \(m\.mudou <> 0 OR k\.qtd > 0\) AND q\.qtd <= 0 THEN NULL/],
   ["a linha que o caixa tirou inteira leva junto o que chegou nela sem ele ver", GRAVAR, /OR d\.so_a_que_chegou/],
   ["quem já viu a transferência não consegue tirar a linha", GRAVAR, /AND NOT \(\(y\.uid \|\| '#' \|\| y\.chave\) = ANY \(v_conhecidos\)\)/],
   ["a linha gravada fica sem a marca da transferência", GRAVAR, /v_items := public\.com_as_transferencias\(v_items \|\| v_remotos, v_movidas\);/],
@@ -145,11 +157,15 @@ const CONFERENCIAS = [
   ["o que entrou depois da conta sai junto com ela", EXCLUIR, /IF NOT EXISTS \(SELECT 1 FROM public\.linhas_ativas_da_comanda\(v_fica\)\) THEN\s+DELETE FROM public\.pending/],
   ["o que foi pago sai sem cópia no arquivo", EXCLUIR, /INSERT INTO public\.comandas_arquivadas [\s\S]*?to_jsonb\(v_comanda\) \|\| jsonb_build_object\('items', v_sai, 'total', v_total\), v_tenant\);/],
   ["a comanda que sobra continua com o cliente que já pagou, e a conta seguinte vai para o fiado ou a nota dele", EXCLUIR,
-    /cliente_id\s+= CASE WHEN v_cobrada THEN NULL ELSE p\.cliente_id END,\s+cliente_nome\s+= CASE WHEN v_cobrada THEN NULL ELSE p\.cliente_nome END,/],
+    /cliente_id\s+= NULL,\s+cliente_nome\s+= NULL,/],
+  ["a linha cancelada, com o motivo e quem autorizou, sai da comanda sem conta paga nenhuma, ou a comanda perde o cliente", EXCLUIR,
+    /IF NOT EXISTS \(SELECT 1 FROM public\.linhas_ativas_da_comanda\(v_sai\)\) THEN\s+RETURN jsonb_build_object\('saiu', false, 'comanda', public\.comanda_depois_da_transferencia\(v_comanda\)/],
+  ["o pedaço cancelado que sai com a conta não fica anotado, e a lista velha o traz de volta para ser cobrado", EXCLUIR,
+    /'uid', e ->> 'canceladoDe', 'chave', v_chave, 'qtd', -public\.numero_do_item\(e -> 'qty', 1\), 'pedaco', e ->> 'uid'/],
   ["a resposta não diz de quem é a comanda que sobrou, e a tela continua com o cliente que já pagou", EXCLUIR,
     /RETURNING \* INTO v_comanda;\s+RETURN jsonb_build_object\('saiu', false, 'comanda', public\.comanda_depois_da_transferencia\(v_comanda\)\s+\|\| jsonb_build_object\('cliente_id', v_comanda\.cliente_id, 'cliente_nome', v_comanda\.cliente_nome\)\);/],
   ["o pedido de conta de quem já pagou continua aberto, ou o de outro estabelecimento é encerrado", EXCLUIR,
-    /IF v_cobrada THEN\s+UPDATE public\.pedidos_de_conta c\s+SET encerrado_em = now\(\), desfecho = 'comanda_fechada'\s+WHERE c\.tenant_id = v_tenant\s+AND c\.comanda_id = v_comanda\.id\s+AND c\.encerrado_em IS NULL/],
+    /UPDATE public\.pedidos_de_conta c\s+SET encerrado_em = now\(\), desfecho = 'comanda_fechada'\s+WHERE c\.tenant_id = v_tenant\s+AND c\.comanda_id = v_comanda\.id\s+AND c\.encerrado_em IS NULL/],
   ["o pedido de conta do cliente seguinte é encerrado junto", EXCLUIR, /public\.numero_do_item\(c\.itens_no_pedido -> l\.uid, 0\) > COALESCE\(-m\.qtd, 0\)/],
   ["a lista velha de outro aparelho traz de volta o que foi pago", EXCLUIR, /itens_transferidos = COALESCE\(p\.itens_transferidos, '\[\]'::jsonb\) \|\| v_movidas,/],
 ];
@@ -223,12 +239,13 @@ describe("migration 20270521, transferir itens com a senha conferida no banco", 
 
   // Ajuste 2 da revisão: a cozinha procura a origem do item transferido comparando a linha inteira, e a marca
   // da transferência fazia dela outro item. Só muda a leitura do item, e só nisso.
-  it("da cozinha, só troca a função que lê os itens, igual à da 20270311 sem a marca da transferência", () => {
+  // Ajuste 3: a linha sem o preço ganha o zero escrito, e sem ele nas duas leituras ela também viraria outro item.
+  it("da cozinha, só troca a função que lê os itens, igual à da 20270311 sem a marca da transferência e com o preço ausente lido como zero", () => {
     const daCozinha = [...SQL.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w*cozinha\w*)\(/g)].map((m) => m[1]);
     expect(daCozinha).toEqual(["cozinha_itens_da_comanda"]);
     const antes = funcao(semComentario(ler("supabase", "migrations", "20270311_cozinha_por_rodada.sql")), "cozinha_itens_da_comanda");
     expect(antes).toContain("t.e AS item,");
-    expect(funcao(SQL, "cozinha_itens_da_comanda")).toBe(antes.replace("t.e AS item,", "t.e - 'transferencias' AS item,"));
+    expect(funcao(SQL, "cozinha_itens_da_comanda")).toBe(antes.replace("t.e AS item,", `'{"price": 0}'::jsonb || (t.e - 'transferencias') AS item,`));
     expect(SQL).toMatch(/REVOKE ALL ON FUNCTION public\.cozinha_itens_da_comanda\(jsonb\) FROM PUBLIC, anon, authenticated, service_role;/);
   });
 

@@ -84,6 +84,29 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+// Rodada 342, ajuste 3: a soma que não era um número virava R$ 0,00 na venda gravada, sem senha de desconto.
+describe("a linha que a tela não sabia somar", () => {
+  const comMais = (linha) => ({ ...selectedComanda, items: [...selectedComanda.items, linha] });
+
+  it.each([
+    ["sem o preço", { uid: "n", id: 3, name: "Água", qty: 1 }],
+    ["com a quantidade em texto", { uid: "n", id: 3, name: "Água", price: 0, qty: "1.0" }],
+    ["que nem é linha", null],
+  ])("%s: o subtotal da venda é o da comanda", async (_caso, linha) => {
+    const { appMock, finalizarPagamento } = setup();
+    await finalizarPagamento(comMais(linha), [], payload);
+    expect(appMock.addSale.mock.calls[0][0]).toMatchObject({ subtotal: 30, total: 30 });
+  });
+
+  it("com um preço que não dá para ler, nada é gravado, e o erro diz qual é o item", async () => {
+    const { appMock, finalizarPagamento } = setup();
+    await expect(finalizarPagamento(comMais({ uid: "n", name: "Água", price: JSON.parse("1e309"), qty: 1 }), [], payload))
+      .rejects.toThrow("Não dá para receber: o preço ou a quantidade de “Água” não é um número.");
+    expect(appMock.addSale).not.toHaveBeenCalled();
+    expect(appMock.removePending).not.toHaveBeenCalled();
+  });
+});
+
 describe("useFinalizarPagamento (regressão do incidente)", () => {
   it("finaliza o pagamento sem lançar exceção e completa todo o fluxo esperado", async () => {
     const { appMock, finalizarPagamento } = setup();

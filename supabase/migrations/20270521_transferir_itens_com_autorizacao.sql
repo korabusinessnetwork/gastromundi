@@ -55,7 +55,8 @@
 --    pedido novo toda comanda com um `launched_at` que ele ainda não viu, e a
 --    transferência da Frente de Caixa sai em papel de novo na cozinha por isso
 --    (resíduo do spec, ela não muda aqui). A cozinha_itens_da_comanda (20270311) passa a
---    ler o item sem a marca `transferencias` (item 3): ela não faz da linha outro item.
+--    ler o item sem a marca `transferencias` (item 3) e com o preço que falta como zero
+--    (item 4): nenhum dos dois faz da linha outro item.
 --
 -- 3. A lista velha (fila sem internet, outro aparelho) não ressuscita item
 --    transferido, nem apaga o que chegou. pending.itens_transferidos, que só as
@@ -67,12 +68,20 @@
 --    atrasada, que somou duas cervejas numa linha em que o celular pôs mais uma, não
 --    perde nem as dela nem a do celular. A linha que ele conhecia e tirou inteira
 --    fica com o que ele não viu chegar: em p_base_uids, "uid#chave" diz o que ele via.
+--    A unidade cancelada com senha também sai da quantidade dele quando o resto da linha
+--    já saiu: com três cervejas na lista velha, uma cancelada e duas transferidas, sobrava
+--    uma, que o cliente pagaria.
 --
 -- 4. A trava do garçom: comanda_garcom_nao_tira_item, gatilho em pending. Para
 --    quem grava pelo app e não é caixa, gerente nem administrador, recusa
 --    (GMC09): baixar a quantidade ou o preço de item ativo, tirar linha ativa, pôr
 --    linha com valor negativo, mudar a situação da comanda que tem item ativo (a
---    fechada some do salão, como a apagada) e apagar a comanda com item ativo.
+--    fechada some do salão, como a apagada) e apagar a comanda com item ativo. E a
+--    linha nova que a tela de receber não soma como o banco (um nulo, uma lista, um texto
+--    que não é número, um número que o navegador não conta): com ela a conta inteira
+--    aparecia como R$ 0,00. A comanda antiga que já tem uma assim continua recebendo pedido.
+--    A linha sem o preço, ou com o número em texto, fazia o mesmo e não é recusada: é
+--    gravada com o número que ela vale aqui.
 --    Lançar, somar, mudar mesa e apelido, a trava de edição e a cozinha passam.
 --    Dentro das funções que rodam como dono, current_user é o dono, e elas passam.
 --    A lista velha do garçom não é recusada: se outro aparelho somou na mesma linha,
@@ -89,7 +98,8 @@
 --    comanda saiu da tela dele: só elas saem, com a cópia no arquivo. Se sobrou item
 --    ativo, a comanda continua aberta só com ele, sem o cliente nem o pedido de conta de
 --    quem já pagou. A mesma chave de novo não tira mais nada: a resposta pode ter se
---    perdido no caminho.
+--    perdido no caminho. Sem item ativo saindo ninguém pagou nada, e nada sai: a linha
+--    cancelada, que guarda o motivo e quem autorizou, só vai com a conta (20270209).
 --
 -- O QUE FICA ABERTO está no spec, seção de resíduos.
 --
@@ -113,7 +123,7 @@ SET lock_timeout = '5s';
 ALTER TABLE public.pending ADD COLUMN IF NOT EXISTS itens_transferidos jsonb;
 
 COMMENT ON COLUMN public.pending.itens_transferidos IS
-  'O que cada transferência mudou em cada linha desta comanda, em [{uid, chave, qtd}]: qtd negativa no que saiu, positiva no que somou, zero na linha que chegou nova. A lista velha de outro aparelho é corrigida por ela. Escrita só por transferir_itens_comanda e excluir_comanda_conferida (20270521).';
+  'O que cada transferência mudou em cada linha desta comanda, em [{uid, chave, qtd, pedaco}]: qtd negativa no que saiu, positiva no que somou, zero na linha que chegou nova. Com pedaco, é a unidade da linha que tinha sido cancelada e saiu com a conta paga: o uid do pedaço cancelado, que diz quem já sabia dela. A lista velha de outro aparelho é corrigida por ela. Escrita só por transferir_itens_comanda e excluir_comanda_conferida (20270521).';
 
 -- ── 1. Como o banco lê o item ─────────────────────────────────────
 
@@ -219,9 +229,13 @@ GRANT EXECUTE ON FUNCTION public.so_lanca_na_comanda() TO authenticated;
 -- preço a preço recusaria o lançamento do garçom com a lista velha. A linha de comanda
 -- antiga, sem uid, é conhecida pelo nome e pelo preço, e pode ter ganhado uid ao ser
 -- regravada. E o que tem valor negativo não cresce: uma linha nova de R$ -50,00
--- baixaria a conta do mesmo jeito. Conta também a linha nova com uma quantidade ou um
--- preço que o banco e a tela leem diferente: o texto vazio vale 1 aqui e zero lá, e o
--- "5e0", zero aqui e cinco lá, e daria para baixá-lo depois.
+-- baixaria a conta do mesmo jeito.
+-- Conta também o que nenhuma tela grava e a de receber não soma como o banco: o elemento
+-- que não é linha (nulo, número, lista), e o preço ou a quantidade que não é número ou passa
+-- de 999.999.999 (o navegador lê 1e309 como infinito). Só conta o que é novo: o mesmo campo,
+-- com o mesmo valor, na linha que já estava lá (o uid, ou o nome na que ainda não tinha uid)
+-- é da comanda antiga, e recusá-la perderia o lançamento. A linha sem o preço e o número em
+-- texto não chegam aqui: o gatilho escreve o número antes (parte 6).
 CREATE OR REPLACE FUNCTION public.itens_da_comanda_baixaram(p_antes jsonb, p_depois jsonb)
 RETURNS boolean
 LANGUAGE sql
@@ -249,10 +263,19 @@ AS $$
       OR COALESCE((SELECT sum(least(d.qtd * d.preco, 0)) FROM depois d), 0)
          < COALESCE((SELECT sum(least(a.qtd * a.preco, 0)) FROM antes a), 0)
       OR EXISTS (
-           SELECT 1 FROM depois d CROSS JOIN LATERAL (VALUES (d.item -> 'qty'), (d.item -> 'price')) AS n(v)
-            WHERE jsonb_typeof(n.v) NOT IN ('null', 'number')
-              AND (n.v #>> '{}' ~ '^-?[0-9]{1,12}(\.[0-9]+)?$' AND jsonb_typeof(n.v) = 'string') IS NOT TRUE
-              AND NOT EXISTS (SELECT 1 FROM antes a WHERE a.item = d.item));
+           SELECT 1
+             FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_depois) = 'array' THEN p_depois ELSE '[]'::jsonb END) AS d(e)
+             CROSS JOIN LATERAL (VALUES ('price', d.e -> 'price'), ('qty', d.e -> 'qty')) AS c(campo, v)
+            WHERE NOT public.item_da_comanda_cancelado(d.e)
+              AND (jsonb_typeof(d.e) = 'object'
+                   AND jsonb_typeof(COALESCE(c.v, 'null'::jsonb)) IN ('null', 'number')
+                   AND abs(public.numero_do_item(c.v, 0)) <= 999999999) IS NOT TRUE
+              AND NOT EXISTS (
+                    SELECT 1
+                      FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_antes) = 'array' THEN p_antes ELSE '[]'::jsonb END) AS a(e)
+                     WHERE CASE WHEN jsonb_typeof(d.e) <> 'object' OR jsonb_typeof(a.e) <> 'object' THEN a.e = d.e
+                                ELSE (a.e ->> 'uid' = d.e ->> 'uid' OR (COALESCE(a.e ->> 'uid', '') = '' AND a.e -> 'name' IS NOT DISTINCT FROM d.e -> 'name'))
+                                 AND a.e -> c.campo IS NOT DISTINCT FROM c.v END));
 $$;
 
 REVOKE ALL ON FUNCTION public.itens_da_comanda_baixaram(jsonb, jsonb) FROM PUBLIC, anon;
@@ -288,7 +311,8 @@ GRANT EXECUTE ON FUNCTION public.com_as_transferencias(jsonb, jsonb) TO authenti
 -- A marca não faz da linha outro item. A cozinha procura de onde veio o item transferido
 -- comparando a linha inteira (cozinha_conferir_rodadas, 20270311), e a Frente de Caixa com a lista
 -- atrasada manda a linha sem a marca: sem achar a origem, o hambúrguer pronto voltava para a fila
--- como pedido novo. Muda só a leitura do item, que passa a vir sem ela.
+-- como pedido novo. Muda só a leitura do item, que passa a vir sem ela. E com o preço que falta
+-- lido como zero, porque a trava o escreve na linha (parte 6): com ele ou sem ele, é a mesma.
 CREATE OR REPLACE FUNCTION public.cozinha_itens_da_comanda(p_items jsonb)
 RETURNS TABLE (ord integer, chave text, item jsonb, qtd numeric)
 LANGUAGE sql
@@ -298,7 +322,7 @@ AS $$
   SELECT x.ord, x.chave, x.item, x.qtd
     FROM (SELECT (t.o - 1)::integer AS ord,
                  COALESCE(NULLIF(t.e ->> 'uid', ''), '#' || (t.o - 1)) AS chave,
-                 t.e - 'transferencias' AS item,
+                 '{"price": 0}'::jsonb || (t.e - 'transferencias') AS item,
                  CASE WHEN t.e ->> 'qty' ~ '^[0-9]{1,9}(\.[0-9]+)?$'
                       THEN trim_scale(round(substring(t.e ->> 'qty' FROM '^[0-9]+(?:\.[0-9]{1,6})?')::numeric, 3))
                       ELSE 1 END AS qtd
@@ -344,6 +368,21 @@ BEGIN
     RETURN OLD;
   END IF;
 
+  -- A linha sem o preço, ou com o número em texto ("1.0"), a tela de receber de antes não somava como o banco: a
+  -- conta inteira virava R$ 0,00. Nenhuma tela a grava, e recusar perderia um pedido se alguma viesse a gravar:
+  -- ela entra com o número que o banco lê escrito na linha.
+  IF jsonb_typeof(NEW.items) = 'array' AND EXISTS (SELECT 1 FROM public.linhas_ativas_da_comanda(NEW.items) l
+       WHERE NOT l.item ? 'price' OR 'string' IN (jsonb_typeof(l.item -> 'price'), jsonb_typeof(l.item -> 'qty'))) THEN
+    SELECT jsonb_agg(CASE WHEN jsonb_typeof(t.e) = 'object' AND NOT public.item_da_comanda_cancelado(t.e)
+                          THEN '{"price": 0}'::jsonb || t.e || COALESCE((
+                            SELECT jsonb_object_agg(c.campo, trim_scale(public.numero_do_item(c.v, 0)))
+                              FROM (VALUES ('price', t.e -> 'price'), ('qty', t.e -> 'qty')) AS c(campo, v)
+                             WHERE jsonb_typeof(c.v) = 'string' AND c.v #>> '{}' ~ '^-?[0-9]{1,12}(\.[0-9]+)?$'), '{}'::jsonb)
+                          ELSE t.e END ORDER BY t.o)
+      INTO NEW.items
+      FROM jsonb_array_elements(NEW.items) WITH ORDINALITY AS t(e, o);
+  END IF;
+
   IF public.itens_da_comanda_baixaram(CASE WHEN TG_OP = 'UPDATE' THEN OLD.items END, NEW.items) IS NOT FALSE THEN
     RAISE EXCEPTION 'O garçom não tira nem diminui item já lançado. Use a lixeira do item ou “Transferir itens”, com a senha do administrador ou do gerente.'
       USING ERRCODE = 'GMC09';
@@ -361,9 +400,10 @@ $$;
 REVOKE ALL ON FUNCTION public.comanda_garcom_nao_tira_item() FROM PUBLIC, anon, authenticated;
 
 -- ── 7. Lançar com a lista velha ───────────────────────────────────
--- A versão anterior é a da 20270209. Muda só a mescla: a linha que passou por uma
+-- A versão anterior é a da 20270209. Muda a mescla: a linha que passou por uma
 -- transferência que o chamador não viu fica com a quantidade dele mais o que ela mudou,
--- e a lista velha do garçom não diminui nada.
+-- e a lista velha do garçom não diminui nada. E o total é somado como a trava lê os
+-- números: um preço que não é número vale zero, e não derruba o lançamento.
 CREATE OR REPLACE FUNCTION public.gravar_itens_comanda(
   p_id        text,
   p_items     jsonb,
@@ -434,7 +474,11 @@ BEGIN
   -- cancelamento parcial que o chamador não viu (o pedaço cancelado tem uid que
   -- ele não conhece) fica como está no banco. Nas outras, a quantidade é a que ele
   -- mandou mais o que mudaram as transferências que ele não viu (`m.mudou`): a que
-  -- não deixa nada sai da lista, e por isso a linha transferida inteira não volta.
+  -- não deixa nada sai da lista, e por isso a linha transferida inteira não volta. Se a
+  -- linha já saiu do banco, sai também da quantidade dele o que dela foi cancelado sem ele
+  -- ver (`k.qtd`): o pedaço cancelado que ficou aqui, ou que saiu com a conta paga
+  -- (`pedaco`, em m). A linha cancelada que saiu com a conta também não volta: a trava do
+  -- cancelamento recusaria a lista inteira, com o que ele lançou.
   -- Cada linha que chega é comparada com a do banco de mesmo uid e mesma vez
   -- entre as de mesmo uid: o cancelamento parcial do app de antes deixava o
   -- pedaço cancelado com o uid da linha ativa, logo depois dela, e comparar
@@ -452,8 +496,9 @@ BEGIN
                                    AND c ->> 'canceladoDe' = t.e ->> 'uid'
                                    AND NOT (COALESCE(c ->> 'uid', '') = ANY (v_conhecidos)))
                  THEN b.e
+               WHEN b.e IS NULL AND m.mudou <> 0 AND public.item_da_comanda_cancelado(t.e) THEN NULL
                WHEN public.item_da_comanda_cancelado(t.e) OR jsonb_typeof(t.e) <> 'object' THEN t.e
-               WHEN m.mudou <> 0 AND q.qtd <= 0 THEN NULL
+               WHEN (m.mudou <> 0 OR k.qtd > 0) AND q.qtd <= 0 THEN NULL
                ELSE t.e
                  || CASE WHEN q.qtd <> n.qtd THEN jsonb_build_object('qty', q.qtd) ELSE '{}'::jsonb END
                  || CASE WHEN v_so_lanca AND b.e IS NOT NULL
@@ -472,15 +517,24 @@ BEGIN
          AND b.vez = t.vez
        CROSS JOIN LATERAL (
          SELECT COALESCE(sum(x.qtd), 0) AS mudou
-           FROM jsonb_to_recordset(v_movidas) AS x(uid text, chave text, qtd numeric)
+           FROM jsonb_to_recordset(v_movidas) AS x(uid text, chave text, qtd numeric, pedaco text)
           WHERE t.vez = 1
             AND x.uid = t.e ->> 'uid'
+            AND (x.pedaco = ANY (v_conhecidos)) IS NOT TRUE
             AND (t.e -> 'transferencias' ? x.chave) IS NOT TRUE) AS m
+       CROSS JOIN LATERAL (
+         SELECT COALESCE(sum(public.numero_do_item(c -> 'qty', 1)), 0) AS qtd
+           FROM jsonb_array_elements(v_banco) AS c
+          WHERE b.e IS NULL
+            AND t.vez = 1
+            AND public.item_da_comanda_cancelado(c)
+            AND c ->> 'canceladoDe' = t.e ->> 'uid'
+            AND NOT (COALESCE(c ->> 'uid', '') = ANY (v_conhecidos))) AS k
        CROSS JOIN LATERAL (SELECT public.numero_do_item(t.e -> 'qty', 1) AS qtd) AS n
        -- Outro aparelho mexeu na mesma linha sem deixar marca: a lista velha do garçom
        -- chega com a quantidade menor. Fica a maior, e o lançamento dele entra.
        CROSS JOIN LATERAL (
-         SELECT greatest(n.qtd + m.mudou,
+         SELECT greatest(n.qtd + m.mudou - k.qtd,
                          CASE WHEN v_so_lanca AND b.e IS NOT NULL THEN public.numero_do_item(b.e -> 'qty', 1) END) AS qtd) AS q
     ) AS f;
 
@@ -501,8 +555,9 @@ BEGIN
                    WHERE l.e ->> 'uid' IS NOT NULL) AS x
            CROSS JOIN LATERAL (
              SELECT COALESCE(sum(y.qtd), 0) AS chegou
-               FROM jsonb_to_recordset(v_movidas) AS y(uid text, chave text, qtd numeric)
+               FROM jsonb_to_recordset(v_movidas) AS y(uid text, chave text, qtd numeric, pedaco text)
               WHERE p_base_uids IS NOT NULL
+                AND y.pedaco IS NULL
                 AND y.uid = x.e ->> 'uid'
                 AND NOT ((y.uid || '#' || y.chave) = ANY (v_conhecidos))) AS m) AS d
    WHERE (NOT d.veio AND (NOT d.conhecia OR d.cancelada))
@@ -536,13 +591,7 @@ BEGIN
   IF p_total IS NULL THEN
     v_total := NULL;
   ELSIF v_mudou THEN
-    SELECT round(COALESCE(sum(
-             COALESCE(NULLIF(e ->> 'price', '')::numeric, 0)
-             * COALESCE(NULLIF(e ->> 'qty', '')::numeric, 1)
-           ), 0), 2)
-      INTO v_total
-      FROM jsonb_array_elements(v_items) AS e
-     WHERE jsonb_typeof(e) = 'object' AND NOT public.item_da_comanda_cancelado(e);
+    SELECT round(COALESCE(sum(l.qtd * l.preco), 0), 2) INTO v_total FROM public.linhas_ativas_da_comanda(v_items) l;
   ELSE
     v_total := p_total;
   END IF;
@@ -979,8 +1028,9 @@ GRANT EXECUTE ON FUNCTION public.transferir_itens_comanda(text, jsonb, text, tex
 -- [{"uid", "name", "price", "qty", "cancelado"}]. A linha antiga, sem uid, é conhecida pelo
 -- nome e pelo preço, e pode ter ganhado uid ao ser regravada. p_chave: a da operação na fila.
 -- Devolve {saiu, comanda}: a comanda inteira saiu; ou ela continua, só com o que
--- entrou depois (com o cliente dela, para a tela não ficar com o de quem pagou); ou as
--- duas coisas falsas, quando ela já não estava aberta.
+-- entrou depois (com o cliente dela, para a tela não ficar com o de quem pagou), ou como
+-- estava, quando nada que foi pago estava nela; ou as duas coisas falsas, quando ela já
+-- não estava aberta.
 CREATE OR REPLACE FUNCTION public.excluir_comanda_conferida(p_id text, p_linhas jsonb, p_chave text DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -997,7 +1047,6 @@ DECLARE
   v_movidas jsonb;
   v_quanto  jsonb;
   v_rodadas jsonb;
-  v_cobrada boolean;
   v_total   numeric;
 BEGIN
   IF p_id IS NULL OR left(p_id, 4) = 'dlv_' OR jsonb_typeof(p_linhas) IS DISTINCT FROM 'array' THEN
@@ -1062,13 +1111,25 @@ BEGIN
     RETURN jsonb_build_object('saiu', true, 'comanda', NULL);
   END IF;
 
-  -- O que sai vai para o arquivo como a comanda que era, com a conta dela.
-  IF v_sai <> '[]'::jsonb THEN
-    SELECT round(COALESCE(sum(l.qtd * l.preco), 0), 2) INTO v_total FROM public.linhas_ativas_da_comanda(v_sai) l;
-    INSERT INTO public.comandas_arquivadas (id, comanda, mesa, total, garcom, criada_em, dados, tenant_id)
-    VALUES (v_comanda.id || ':' || gen_random_uuid()::text, v_comanda.comanda, v_comanda.mesa, v_total, v_comanda.garcom, v_comanda.created_at,
-            to_jsonb(v_comanda) || jsonb_build_object('items', v_sai, 'total', v_total), v_tenant);
+  -- Nenhum item ativo sai: ninguém pagou nada, e a comanda fica como está. É a que a Frente de Caixa
+  -- esvaziou transferindo e recebeu um item no meio tempo. A linha cancelada também fica: ela guarda o motivo e
+  -- quem autorizou, e só sai com a conta (20270209).
+  IF NOT EXISTS (SELECT 1 FROM public.linhas_ativas_da_comanda(v_sai)) THEN
+    RETURN jsonb_build_object('saiu', false, 'comanda', public.comanda_depois_da_transferencia(v_comanda)
+      || jsonb_build_object('cliente_id', v_comanda.cliente_id, 'cliente_nome', v_comanda.cliente_nome));
   END IF;
+
+  -- O pedaço cancelado que sai com a conta: a lista velha que não o conhece ainda conta aquela unidade na linha.
+  SELECT v_movidas || COALESCE(jsonb_agg(jsonb_build_object('uid', e ->> 'canceladoDe', 'chave', v_chave, 'qtd', -public.numero_do_item(e -> 'qty', 1), 'pedaco', e ->> 'uid')), '[]'::jsonb)
+    INTO v_movidas
+    FROM jsonb_array_elements(v_sai) AS e
+   WHERE public.item_da_comanda_cancelado(e) AND e ->> 'canceladoDe' <> '' AND e ->> 'uid' <> '';
+
+  -- O que sai vai para o arquivo como a comanda que era, com a conta dela.
+  SELECT round(COALESCE(sum(l.qtd * l.preco), 0), 2) INTO v_total FROM public.linhas_ativas_da_comanda(v_sai) l;
+  INSERT INTO public.comandas_arquivadas (id, comanda, mesa, total, garcom, criada_em, dados, tenant_id)
+  VALUES (v_comanda.id || ':' || gen_random_uuid()::text, v_comanda.comanda, v_comanda.mesa, v_total, v_comanda.garcom, v_comanda.created_at,
+          to_jsonb(v_comanda) || jsonb_build_object('items', v_sai, 'total', v_total), v_tenant);
 
   -- Na cozinha, da linha que fica em parte fica o que está mais atrasado: é o que entrou
   -- depois da conta. O gatilho faria o contrário, e a cozinha não prepararia.
@@ -1088,29 +1149,25 @@ BEGIN
 
   -- Quem pagou foi embora, e leva os dados dele: a conta seguinte iria para o fiado, ou para o CPF na
   -- nota, do cliente de antes. O pedido de conta dele termina junto. O que já conta alguma coisa do que
-  -- fica foi feito depois, pelo cliente seguinte, e continua esperando. A comanda esvaziada por uma
-  -- transferência não foi paga: nada ativo sai dela aqui, e nada disso muda.
-  v_cobrada := EXISTS (SELECT 1 FROM public.linhas_ativas_da_comanda(v_sai));
-  IF v_cobrada THEN
-    UPDATE public.pedidos_de_conta c
-       SET encerrado_em = now(), desfecho = 'comanda_fechada'
-     WHERE c.tenant_id = v_tenant
-       AND c.comanda_id = v_comanda.id
-       AND c.encerrado_em IS NULL
-       AND NOT EXISTS (
-         SELECT 1
-           FROM public.linhas_ativas_da_comanda(v_fica) l
-           LEFT JOIN jsonb_to_recordset(v_movidas) AS m(uid text, qtd numeric) ON m.uid = l.uid
-          WHERE l.uid IS NOT NULL
-            AND public.numero_do_item(c.itens_no_pedido -> l.uid, 0) > COALESCE(-m.qtd, 0));
-  END IF;
+  -- fica foi feito depois, pelo cliente seguinte, e continua esperando.
+  UPDATE public.pedidos_de_conta c
+     SET encerrado_em = now(), desfecho = 'comanda_fechada'
+   WHERE c.tenant_id = v_tenant
+     AND c.comanda_id = v_comanda.id
+     AND c.encerrado_em IS NULL
+     AND NOT EXISTS (
+       SELECT 1
+         FROM public.linhas_ativas_da_comanda(v_fica) l
+         LEFT JOIN jsonb_to_recordset(v_movidas) AS m(uid text, qtd numeric, pedaco text) ON m.uid = l.uid AND m.pedaco IS NULL
+        WHERE l.uid IS NOT NULL
+          AND public.numero_do_item(c.itens_no_pedido -> l.uid, 0) > COALESCE(-m.qtd, 0));
 
   SELECT round(COALESCE(sum(l.qtd * l.preco), 0), 2) INTO v_total FROM public.linhas_ativas_da_comanda(v_fica) l;
   UPDATE public.pending p
      SET items              = public.com_as_transferencias(v_fica, v_movidas),
          total              = v_total,
-         cliente_id         = CASE WHEN v_cobrada THEN NULL ELSE p.cliente_id END,
-         cliente_nome       = CASE WHEN v_cobrada THEN NULL ELSE p.cliente_nome END,
+         cliente_id         = NULL,
+         cliente_nome       = NULL,
          cozinha_rodadas    = COALESCE(v_rodadas, p.cozinha_rodadas),
          itens_transferidos = COALESCE(p.itens_transferidos, '[]'::jsonb) || v_movidas,
          updated_at         = now()

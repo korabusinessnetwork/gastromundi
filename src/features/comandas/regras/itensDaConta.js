@@ -11,7 +11,7 @@
 //
 // Nenhuma das duas é o que se cobra: a venda, a nota e o estoque leem as linhas da comanda.
 
-import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import { itensNaoCancelados, numeroDoItem } from "@/features/comandas/regras/comandaItens";
 import { partesDoItem } from "@/features/comandas/regras/composicaoDoItem";
 import { doPedidoDaMesa } from "@/features/comandas/regras/esperasGuardadas";
 import { escolhasDoItem } from "@/features/impressao/regras/viaProducao";
@@ -19,7 +19,8 @@ import { escolhasDoItem } from "@/features/impressao/regras/viaProducao";
 const observacoes = ({ obs }) => [obs ?? []].flat().filter(Boolean);
 const emOrdem = (partes) => JSON.stringify([...partes].sort());
 const oQueDistingue = (item) => emOrdem(new Set(observacoes(item))) + emOrdem(partesDoItem(item));
-const mesmoProduto = (a, b) => a.name === b.name && String(a.price) === String(b.price);
+const preco = ({ price }) => numeroDoItem(price, 0);
+const mesmoProduto = (a, b) => a.name === b.name && String(preco(a)) === String(preco(b));
 
 /** Duas linhas da comanda são uma só na tela de finalizar, e tirar uma ou outra dá no mesmo para a cozinha. */
 export const mesmoNoResumo = (a, b) =>
@@ -31,13 +32,17 @@ const comoSai = ({ nome, qtd }) => `${qtd}x ${nome.replace(/\s+/g, " ").trim()}`
 const escolhasNoPapel = (item) => emOrdem(escolhasDoItem(item).map(comoSai));
 const mesmoNoPapel = (a, b) => mesmoProduto(a, b) && escolhasNoPapel(a) === escolhasNoPapel(b);
 
-/** As linhas ativas, com a quantidade somada e as observações de todas, na ordem em que aparecem. */
+/**
+ * As linhas ativas, com a quantidade somada e as observações de todas, na ordem em que aparecem. O preço e a
+ * quantidade saem lidos como o banco os lê (`numeroDoItem`): em texto, duas de "1.0" emendavam em "1.01.0".
+ */
 function juntar(items, mesmo) {
   const juntos = [];
   for (const item of itensNaoCancelados(items)) {
+    const qty = numeroDoItem(item.qty, 1);
     const igual = juntos.find((j) => mesmo(j, item));
-    if (!igual) { juntos.push({ ...item, qty: item.qty ?? 1, obs: observacoes(item) }); continue; }
-    igual.qty += item.qty ?? 1;
+    if (!igual) { juntos.push({ ...item, price: preco(item), qty, obs: observacoes(item) }); continue; }
+    igual.qty += qty;
     igual.obs = [...new Set([...igual.obs, ...observacoes(item)])];
   }
   return juntos;

@@ -31,6 +31,7 @@ import { avisoDoCardapioMudado } from "@/features/comandas/regras/pedidoConferid
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { pedidoDoItem } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { linhasParaTransferir, precisaDaSenhaParaTransferir } from "@/features/comandas/regras/transferirItens";
+import { contarUnidades } from "@/features/comandas/regras/comandaItens";
 import { useCelularComPedidoDaMesa } from "@/features/qrNaMesa/hooks/useCelularComPedidoDaMesa";
 import PedidoDaMesa from "@/features/qrNaMesa/componentes/PedidoDaMesa";
 import AvisoPorLer from "@/features/qrNaMesa/componentes/AvisoPorLer";
@@ -67,7 +68,7 @@ export default function MobilePage() {
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
     carrinhoGuardado, tudoGuardado, qtdDaMesa, avisoDoCarrinho, marcarLevadoAoCaixa,
     mudancasDoCarrinho, carrinhoTravado, tirarForaDaVenda, tirarForaDaEspera, conferindoCarrinho, conferindoEsperas,
-    transferindo, setTransferindo, transferenciaDisponivel, tentativasDeTransferencia, sairDaTransferencia, avisar,
+    transferindo, setTransferindo, transferenciaDisponivel, tentativasDeTransferencia, sairDaTransferencia, pedidoPorSubir, porQueNaoLancar, avisar,
   } = tela;
   const { contas } = contaPedida;
   // Quem cobra vê a marca na aba Comandas e entrega a conta pela folha.
@@ -149,9 +150,7 @@ export default function MobilePage() {
   const estadoDaOrder = (order) => {
     if (!order) return "vazia";
     if (lancadas.has(order.id)) return "lancada";
-    const itens = Array.isArray(order.items) ? order.items : [];
-    const qtd = itens.reduce((s, it) => s + (it.qty || 1), 0);
-    return qtd > 0 ? "comItens" : "vazia";
+    return contarUnidades(order.items) > 0 ? "comItens" : "vazia";
   };
   const qGrid = buscaGrid.trim().toLowerCase();
   const resultadosGrid = qGrid
@@ -316,7 +315,8 @@ export default function MobilePage() {
     : null;
 
   // Transferir itens (rodada 342): da comanda do salão que ainda está aberta, com item ativo, e que ninguém
-  // mais está usando. Sem internet o botão aparece parado, dizendo por quê. A que ainda deve a resposta de uma
+  // mais está usando. Sem internet o botão aparece parado, dizendo por quê, e com um pedido deste celular ainda por
+  // subir também: o banco não o conhece, e ele se perderia (ajuste 3). A que ainda deve a resposta de uma
   // transferência só deixa conferir, que é leitura e vale também com a comanda em uso.
   const folhaTravada = !!(bloqueio || (orderDetalhe && emUsoPorOutro(orderDetalhe)));
   const podeTransferir = orderDetalhe && abertas.includes(orderDetalhe) && !folhaTravada && linhasParaTransferir(orderDetalhe.items).length > 0
@@ -325,7 +325,7 @@ export default function MobilePage() {
   const abrirTransferencia = () => setTransferindo({ id: orderDetalhe.id });
   const botaoDeTransferir = semResposta
     ? { aConferir: true, semInternet: redeOnline === false, onAbrir: abrirTransferencia }
-    : podeTransferir ? { semInternet: transferenciaDisponivel.semInternet, onAbrir: abrirTransferencia } : null;
+    : podeTransferir ? { semInternet: transferenciaDisponivel.semInternet, enviando: pedidoPorSubir, onAbrir: abrirTransferencia } : null;
 
   return (
     <div className="mobile-page">
@@ -585,6 +585,7 @@ export default function MobilePage() {
           return { error: null };
         }}
         transferir={botaoDeTransferir}
+        naoLancar={porQueNaoLancar(orderDetalhe)}
         travada={folhaTravada}
         nomeTrava={
           bloqueio?.nome ?? (orderDetalhe ? nomeTrava(orderDetalhe) : "")
@@ -603,6 +604,7 @@ export default function MobilePage() {
           nomeDeQuemUsa={nomeTrava}
           chaveDeAntes={tentativasDeTransferencia.chaveDe(orderDetalhe.id)}
           tentativa={semResposta}
+          recusa={tentativasDeTransferencia.recusaPara(transferindo)}
           onTransferir={(mandado) => tentativasDeTransferencia.comecar(orderDetalhe, mandado)}
           onConferir={() => tentativasDeTransferencia.conferir(orderDetalhe)}
           conferirSozinha={tentativasDeTransferencia.conferirNaJanela}

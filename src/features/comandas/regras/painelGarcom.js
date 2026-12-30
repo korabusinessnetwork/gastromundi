@@ -12,6 +12,8 @@
 //      declarativas (REGRAS_OPORTUNIDADE) — dá pra adicionar regra nova sem
 //      tocar na lógica.
 
+import { contarUnidades, itensNaoCancelados, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
+
 /**
  * A comanda foi lançada por este garçom? Casa por nome (garcom) ou por
  * login (created_by) — o Palm grava os dois ao abrir a comanda.
@@ -36,24 +38,18 @@ export function pertenceAoGarcom(comanda, { nome, username } = {}) {
  */
 export function totalLancamentosGarcom(comandas, { nome, username, desde } = {}) {
   const desdeMs = desde ? new Date(desde).getTime() : 0;
-  let total = 0, itens = 0, comandasContadas = 0;
+  const lancados = [];
+  let comandasContadas = 0;
   for (const c of Array.isArray(comandas) ? comandas : []) {
     if (!pertenceAoGarcom(c, { nome, username })) continue;
-    let contou = false;
-    for (const it of Array.isArray(c.items) ? c.items : []) {
-      if (it?.cancelado) continue;
-      const marco = it?.launched_at || it?.lancado_em || c.created_at || c.at;
-      const t = marco ? new Date(marco).getTime() : 0;
-      if (t >= desdeMs) {
-        const qtd = it.qty ?? 1;
-        total += (Number(it.price) || 0) * qtd;
-        itens += qtd;
-        contou = true;
-      }
-    }
-    if (contou) comandasContadas += 1;
+    const daqui = itensNaoCancelados(c.items).filter((it) => {
+      const marco = it.launched_at || it.lancado_em || c.created_at || c.at;
+      return (marco ? new Date(marco).getTime() : 0) >= desdeMs;
+    });
+    lancados.push(...daqui);
+    if (daqui.length > 0) comandasContadas += 1;
   }
-  return { total, itens, comandas: comandasContadas };
+  return { total: totalItensAtivos(lancados), itens: contarUnidades(lancados), comandas: comandasContadas };
 }
 
 // ── Bloco 2 — Radar de oportunidades ────────────────────────────────
@@ -188,8 +184,7 @@ export function radarOportunidades(comandas, categoriaGrupo = {}, products = [])
   }
   const cards = [];
   for (const c of Array.isArray(comandas) ? comandas : []) {
-    const temItens = Array.isArray(c?.items) && c.items.some((it) => !it?.cancelado);
-    if (!temItens) continue;
+    if (itensNaoCancelados(c?.items).length === 0) continue;
     cards.push(...oportunidadesDaComanda(c, categoriaGrupo, produtosPorId, REGRAS_OPORTUNIDADE, gruposOferecidos));
   }
   return cards;

@@ -254,8 +254,10 @@ export const MANUAIS = [
         titulo: "Se a internet cair ou aparecer um aviso",
         passos: [
           "Sem internet, o botão fica parado e diz “Precisa de internet”. Espere ela voltar, ou peça ao caixa.",
+          "Se você acabou de lançar um pedido nesta comanda e ele ainda não foi enviado, o botão diz “Enviando o pedido que você lançou”. Espere um instante: ele acende sozinho quando o pedido chega.",
           "Se a internet cair no meio, a tela não deixa tentar de novo antes de saber o que aconteceu. Toque em “Conferir depois” e continue trabalhando: quando a internet voltar, o celular confere sozinho e avisa se os itens mudaram. Nada é transferido duas vezes.",
           "Até lá, no lugar de “Transferir itens” a comanda mostra “Conferir a transferência”. Com internet, toque nele e em “Conferir as comandas” para saber na hora.",
+          "Enquanto não se sabe, não dá para lançar nela, para o pedido não se perder. Lance nas outras comandas, e o desta guarde com “Deixar em espera e ir pra próxima”.",
           "A comanda que outra pessoa está usando aparece parada, com “Em uso por” e o nome dela. Espere ela sair, porque o caixa pode estar recebendo o pagamento.",
           "O que está no carrinho ainda não foi lançado, e não vai junto. Os pedidos do delivery não entram na transferência.",
         ],
