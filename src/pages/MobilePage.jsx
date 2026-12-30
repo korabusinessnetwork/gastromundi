@@ -28,6 +28,7 @@ import {
 } from "@/features/comandas/regras/pedidosEmEspera";
 import { avisoDaEsperaLevada, textoDaListaGuardada } from "@/features/comandas/regras/esperasGuardadas";
 import { avisoDoCardapioMudado } from "@/features/comandas/regras/pedidoConferido";
+import { observacoesDoItem } from "@/features/comandas/regras/observacaoDoItem";
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { pedidoDoItem } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { linhasParaTransferir, precisaDaSenhaParaTransferir } from "@/features/comandas/regras/transferirItens";
@@ -64,7 +65,7 @@ import { nomeBateComBusca } from "@/lib/busca";
 export default function MobilePage() {
   const tela = useCelularComPedidoDaMesa(useMobilePage());
   const {
-    aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, cartFechouSozinho, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, naFolha: orderDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem, chamados, atenderMesa,
+    aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, cartFechouSozinho, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, naFolha: orderDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, observacao, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem, chamados, atenderMesa,
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
     carrinhoGuardado, tudoGuardado, qtdDaMesa, avisoDoCarrinho, marcarLevadoAoCaixa,
     mudancasDoCarrinho, carrinhoTravado, tirarForaDaVenda, tirarForaDaEspera, conferindoCarrinho, conferindoEsperas,
@@ -263,10 +264,12 @@ export default function MobilePage() {
 
   // (e) EsperasSheet
   // A escolha vai entre parênteses ("1× Refrigerante (Coca)"): sem ela, duas
-  // linhas do mesmo produto com sabores diferentes pareciam repetidas.
+  // linhas do mesmo produto com sabores diferentes pareciam repetidas. A observação
+  // também separa as linhas (rodada 343), e vai entre aspas, como na folha da comanda.
   const textoItemEspera = (it) => {
     const escolhas = fmtEscolhas(it);
-    return `${it.qty ?? 1}× ${it.name}${escolhas ? ` (${escolhas})` : ""}`;
+    const obs = observacoesDoItem(it).join(", ");
+    return `${it.qty ?? 1}× ${it.name}${escolhas ? ` (${escolhas})` : ""}${obs ? ` “${obs}”` : ""}`;
   };
   const esperasAdaptadas = esperas.map((esp) => ({
     id: esp.comanda,
@@ -486,6 +489,8 @@ export default function MobilePage() {
         aviso={avisoDoCarrinho}
         mudancas={mudancasDoCarrinho}
         onTirar={tirarDoPedido}
+        observacao={observacao}
+        porLer={tela.pedidoDaMesa.porLer}
       />
 
       <LancarSheet

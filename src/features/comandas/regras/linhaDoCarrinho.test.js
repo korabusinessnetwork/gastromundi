@@ -45,6 +45,18 @@ describe("acrescentar, o toque no cardápio", () => {
     expect(acrescentar(carrinho, refri(COCA)).map((i) => i.combo?.escolhas[0].nome)).toEqual(["Coca", "Coca", undefined]);
   });
 
+  // Rodada 343: na linha da pessoa a observação é dela, e o toque soma ali, como sempre foi no computador. O carrinho
+  // do celular que volta do aparelho pode ter as duas, com e sem: aí o que entra sem observação vai na que não tem.
+  it("com a observação da própria pessoa soma na linha dela; havendo outra sem observação, soma nessa", () => {
+    const comObs = { ...CHOPE, qty: 1, obs: ["sem gelo"], _key: "a" };
+    expect(resumo(acrescentar([comObs], CHOPE))).toEqual([["Chope", 2, ["sem gelo"], undefined]]);
+    const semObs = { ...CHOPE, qty: 1, _key: "b" };
+    expect(resumo(acrescentar([comObs, semObs], CHOPE))).toEqual([["Chope", 1, ["sem gelo"], undefined], ["Chope", 2, undefined, undefined]]);
+    expect(resumo(acrescentar([comObs, { ...semObs, obs: [] }], CHOPE)).map(([, qtd]) => qtd)).toEqual([1, 2]);
+    // A que está sendo escrita já é uma observação.
+    expect(acrescentar([{ ...semObs, escrevendo: "sem gelo" }, { ...semObs, _key: "c" }], CHOPE).map((i) => i.qty)).toEqual([1, 2]);
+  });
+
   it("não soma na linha que não pode mais ir: entra outra", () => {
     const carrinho = [{ ...CHOPE, qty: 1, _key: "travada" }];
     expect(acrescentar(carrinho, CHOPE, { podeSomarEm: (i) => i._key !== "travada" })).toHaveLength(2);
@@ -77,6 +89,14 @@ describe("mudarQuantidade, os botões da linha", () => {
     expect(dependeDasEscolhas(doMais)).toBe(false);
     expect(semMarcasDaTela(doMais)).toEqual({ ...CHOPE, qty: 1 });
     expect(dependeDasEscolhas(acrescentar([daMesa(CHOPE)], CHOPE)[1])).toBe(true);
+  });
+
+  // Rodada 343: o que a pessoa está escrevendo na linha do cliente é dela, e não passa para a outra com o mais.
+  it("o que está sendo escrito na linha do pedido fica nela", () => {
+    const linha = daMesa(CHOPE, { escrevendo: "alergia a limão" });
+    const [doCliente, daPessoa] = mudarQuantidade([linha], 0, 3, { pediu: 2 });
+    expect(doCliente).toEqual(linha);
+    expect(daPessoa).toEqual({ ...CHOPE, qty: 1, _key: expect.any(String), escolhasDeAgora: true });
   });
 
   it("tirado um por engano, o mais devolve ao pedido até o que o cliente pediu, e só depois passa para a pessoa", () => {

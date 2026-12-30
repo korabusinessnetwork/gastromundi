@@ -10,10 +10,10 @@
 
 import { mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
 import { doPedidoDaMesa } from "@/features/comandas/regras/esperasGuardadas";
+import { comOQueEstaEscrito, observacoesDoItem } from "@/features/comandas/regras/observacaoDoItem";
 import { semMarcasDaTela } from "@/features/comandas/regras/pedidoConferido";
 import { novoUuid } from "@/lib/uuid";
 
-const emLista = (obs) => [obs ?? []].flat();
 /** Como ela foi escrita não muda o que a cozinha lê: o teclado do tablet começa com maiúscula. */
 const semALetra = (obs) => String(obs).trim().toLocaleLowerCase("pt-BR");
 
@@ -39,9 +39,13 @@ function comoDaPessoa(item) {
   return { ...daPessoa, escolhasDeAgora: true };
 }
 
+const temObservacao = (item) => observacoesDoItem(comOQueEstaEscrito(item)).length > 0;
+
 /**
- * O carrinho com mais unidades de um item, postas pela pessoa. Soma na linha dela, se houver. A linha
- * nova entra logo abaixo da do pedido da mesa com o mesmo item, para ela ver para onde foi, ou no fim.
+ * O carrinho com mais unidades de um item, postas pela pessoa. Soma na linha dela, se houver, com a
+ * observação que ela escreveu; havendo mais de uma (o carrinho que voltou do aparelho separa as
+ * observações, rodada 343), na que não tem nenhuma. A linha nova entra logo abaixo da do pedido da mesa
+ * com o mesmo item, para ela ver para onde foi, ou no fim.
  *
  * @param {object[]} itens o carrinho
  * @param {object} item o produto ou o combo montado; o de uma linha do pedido da mesa vai sem o que é dela
@@ -51,8 +55,9 @@ function comoDaPessoa(item) {
  */
 export function acrescentar(itens, item, { qtd = 1, podeSomarEm = () => true } = {}) {
   const daPessoa = comoDaPessoa(item);
-  const onde = itens.findIndex((i) => mesmaLinha(i, daPessoa) && podeSomarEm(i));
-  if (onde >= 0) return itens.map((i, n) => (n === onde ? { ...i, qty: i.qty + qtd } : i));
+  const recebem = itens.filter((i) => mesmaLinha(i, daPessoa) && podeSomarEm(i));
+  const recebe = recebem.find((i) => !temObservacao(i)) ?? recebem[0];
+  if (recebe) return itens.map((i) => (i === recebe ? { ...i, qty: i.qty + qtd } : i));
   const nova = { ...daPessoa, qty: qtd, _key: novoUuid() };
   const abaixoDe = itens.map((i) => doPedidoDaMesa(i) && mesmoItemDeVenda(i, nova)).lastIndexOf(true);
   return abaixoDe < 0 ? [...itens, nova] : [...itens.slice(0, abaixoDe + 1), nova, ...itens.slice(abaixoDe + 1)];
@@ -81,14 +86,14 @@ export function mudarQuantidade(itens, indice, qtd, { pediu = 0, podeSomarEm } =
 
 /**
  * O que a pessoa pôs a mais do item de uma linha do pedido da mesa: quantos, e se foi sem alguma
- * observação do cliente (na Frente de Caixa ela pode escrever a mesma na linha dela). `mesmo` diz o
+ * observação do cliente (ela pode escrever a mesma na linha dela, em Obs.). `mesmo` diz o
  * que conta como o item da linha.
  *
  * @returns {{ qtd: number, semAObservacao: boolean }}
  */
 export function acrescentadoPelaPessoa(itens, linha, mesmo = mesmoItemDeVenda) {
   const dela = itens.filter((i) => !doPedidoDaMesa(i) && mesmo(i, linha));
-  const tem = (item, obs) => emLista(item.obs).some((o) => semALetra(o) === semALetra(obs));
-  const semAObservacao = emLista(linha.obs).some((o) => dela.some((i) => !tem(i, o)));
+  const tem = (item, obs) => observacoesDoItem(item).some((o) => semALetra(o) === semALetra(obs));
+  const semAObservacao = observacoesDoItem(linha).some((o) => dela.some((i) => !tem(i, o)));
   return { qtd: dela.reduce((soma, i) => soma + i.qty, 0), semAObservacao };
 }

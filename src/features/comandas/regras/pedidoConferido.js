@@ -16,6 +16,7 @@
 
 import { conferirItem } from "@/features/cardapio/regras/conferirItem";
 import { doPedidoDaMesa } from "@/features/comandas/regras/esperasGuardadas";
+import { comOQueEstaEscrito } from "@/features/comandas/regras/observacaoDoItem";
 import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
 import { escolhasDoItem } from "@/features/impressao/regras/viaProducao";
 import { formatarReais } from "@/lib/dinheiro";
@@ -32,8 +33,11 @@ export const emLista = (partes) => (partes.length < 2 ? partes.join("") : `${par
  */
 export const comoDoAparelho = (item) => ({ ...item, doAparelho: true });
 
-/** O item sem o que é só da tela (a chave da lista e as marcas dela), como ele vai para a comanda. */
-export const semMarcasDaTela = ({ _key, doAparelho: _doAparelho, levadoAoCaixa: _levado, escolhasDeAgora: _deAgora, ...item }) => item;
+/**
+ * O item sem o que é só da tela (a chave da lista e as marcas dela), como ele vai para a comanda. O que
+ * ainda estava sendo escrito em Obs. vai como observação (rodada 343).
+ */
+export const semMarcasDaTela = ({ _key, doAparelho: _doAparelho, levadoAoCaixa: _levado, escolhasDeAgora: _deAgora, ...item }) => comOQueEstaEscrito(item);
 
 const naoVai = ({ situacao }) => situacao === "fora" || situacao === "remontar";
 

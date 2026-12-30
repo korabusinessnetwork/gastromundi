@@ -37,6 +37,7 @@ import {
 import { useTravaComanda } from "@/hooks/useTravaComanda";
 import { travadaPorOutro, nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { acrescentar, mudarQuantidade } from "@/features/comandas/regras/linhaDoCarrinho";
+import { abrirCampo, comOQueEstaEscrito, comOsCamposFechados, semObservacao } from "@/features/comandas/regras/observacaoDoItem";
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandas";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
@@ -165,8 +166,12 @@ export function useMobilePage() {
   // `sozinho`: a tela fechou o carrinho, para a pessoa ler o que está atrás dele, com o dedo dela ainda no
   // botão (rodada 340). O segundo toque, que cai no fundo já fechado, não muda isso.
   const [carrinho, setCarrinho] = useState({ aberto: false, sozinho: false });
-  const setCartAberto = (aberto, { pelaTela = false } = {}) =>
+  // Rodada 343: fechado o carrinho, por quem for, o que estava escrito em Obs. passa a valer, sem ninguém confirmar.
+  // O Lançar pedido, a espera e o Sair só vêm depois de ele fechar.
+  const setCartAberto = (aberto, { pelaTela = false } = {}) => {
+    if (!aberto) setCartItems(comOsCamposFechados);
     setCarrinho((atual) => (atual.aberto === aberto ? atual : { aberto, sozinho: !aberto && pelaTela }));
+  };
   const [toast, setToast] = useState("");
   const [buscaGrid, setBuscaGrid] = useState("");
   const [buscaItens, setBuscaItens] = useState("");
@@ -503,6 +508,17 @@ export function useMobilePage() {
 
   // `pediu`: quantos o cliente pediu, na linha do pedido da mesa (rodada 340).
   const handleChangeQty = (index, qty, pediu) => setCartItems((prev) => mudarQuantidade(prev, index, qty, { pediu, podeSomarEm }));
+
+  // A observação do item (rodada 343), pela chave dele. O texto do campo aberto mora no item: ele vai para o aparelho
+  // a cada letra e nunca muda de linha.
+  const noItem = (mudar) => (chave, ...args) => setCartItems((prev) => prev.map((i) => (i._key === chave ? mudar(i, ...args) : i)));
+  const observacao = {
+    abrir: (chave) => setCartItems((prev) => abrirCampo(prev, chave)),
+    escrever: noItem((item, escrevendo) => ({ ...item, escrevendo })),
+    confirmar: noItem(comOQueEstaEscrito),
+    desistir: noItem(({ escrevendo: _desistiu, ...item }) => item),
+    tirar: noItem(semObservacao),
+  };
 
   // O relógio de um aviso só apaga o próprio: tirados dois itens seguidos, o do primeiro
   // levaria o segundo embora antes da hora.
@@ -1017,7 +1033,7 @@ export function useMobilePage() {
     // Como a da espera: a frase de tirar o que não pode ir só vale enquanto algo trava.
     lancErro: lancErro === TIRE_PARA_LANCAR && !carrinhoTravado ? "" : lancErro,
     navigate, detalheTimer, abrirDetalhe, fecharDetalhe, naFolha, abertas, mapa, comandaEmEdicao,
-    emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty,
+    emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, observacao,
     abrirModalLancar, selecionarComanda, persistirLancamento, handleLancar, porEmEspera,
     enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas,
     fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem,

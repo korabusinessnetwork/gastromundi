@@ -1,0 +1,108 @@
+/* O Obs. do item no carrinho: o botão, as etiquetas e o campo. É um só, na Frente de Caixa e no celular do garçom
+   (rodada 343). O que é de uma tela só (a letra maior e o lugar na linha do celular) fica no CSS dela. */
+
+/* "Obs." por escrito, porque o título de um ícone nunca aparece numa tela de toque. */
+.botao-de-observacao {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--gm-muted);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.botao-de-observacao--ativo {
+  color: var(--gm-accent);
+}
+
+/* A mesma altura para os dois: a observação confirmada no toque em outro botão troca o campo pela etiqueta, e a lista
+   não pode andar embaixo do dedo. São o alvo de 44 px e as duas bordas da etiqueta. */
+.observacao-do-item,
+.observacao-do-item__campo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: calc(var(--tap-min) + 2px);
+  box-sizing: border-box;
+}
+
+/* A lista que desce até o campo deixa ver o contorno dele. */
+.observacao-do-item__campo {
+  scroll-margin: 8px;
+}
+
+.observacao-do-item {
+  padding-left: 8px;
+  border: 1px solid color-mix(in srgb, var(--gm-accent) 27%, transparent);
+  border-radius: 8px;
+  background: var(--gm-alow);
+}
+
+/* Na cor do texto, e não na de destaque: é o que a pessoa confere antes de lançar, e pode ser alergia. */
+.observacao-do-item__texto {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  color: var(--gm-text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.observacao-do-item__tirar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--gm-muted);
+  cursor: pointer;
+}
+
+/* No foco, a borda segue a regra global dos campos (src/styles/inputs.css). */
+.observacao-do-item__entrada {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap-min);
+  padding: 7px 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--gm-input-border);
+  border-radius: 8px;
+  outline: none;
+  background: var(--gm-input-bg);
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+}
+
+.observacao-do-item__confirmar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  border: none;
+  border-radius: 8px;
+  background: var(--gm-green);
+  color: #fff;   /* literal: texto sobre a cor de ação, como no Confirmar do pagamento */
+  cursor: pointer;
+}

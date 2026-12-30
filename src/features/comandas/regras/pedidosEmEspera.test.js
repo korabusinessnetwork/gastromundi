@@ -131,6 +131,31 @@ describe("adicionarEspera", () => {
   });
 });
 
+// Rodada 343: com o Obs. no celular, a espera "Chope sem gelo" mais outra espera com Chope virava uma linha só, e a
+// observação passava a valer para os dois, ou sumia. Pode ser alergia. A regra é a da transferência (rodada 342).
+describe("pôr em espera na mesma comanda, com observação", () => {
+  const chope = (extra) => ({ id: 1, name: "Chope", price: 13, qty: 1, ...extra });
+  const emEspera = (...pedidos) => pedidos
+    .reduce((fila, items) => adicionarEspera(fila, criarEspera({ comanda: "7", items })), [])[0].items.map((i) => [i.qty, i.obs, i.price]);
+
+  it("a observação diferente é outra linha, venha ela antes, depois ou em outra", () => {
+    expect(emEspera([chope({ obs: ["sem gelo"] })], [chope()])).toEqual([[1, ["sem gelo"], 13], [1, undefined, 13]]);
+    expect(emEspera([chope()], [chope({ obs: ["sem gelo"] })])).toEqual([[1, undefined, 13], [1, ["sem gelo"], 13]]);
+    expect(emEspera([chope({ obs: ["sem gelo"] })], [chope({ obs: ["sem gelo", "copo alto"] })])).toHaveLength(2);
+  });
+
+  it("a mesma observação soma, e cada pedido soma na linha dele", () => {
+    expect(emEspera([chope({ obs: ["sem gelo"] }), chope()], [chope({ qty: 2 })], [chope({ obs: ["sem gelo"] })]))
+      .toEqual([[2, ["sem gelo"], 13], [3, undefined, 13]]);
+    // Tirada a observação, a lista fica vazia: é o mesmo que nunca ter tido.
+    expect(emEspera([chope({ obs: [] })], [chope()])).toEqual([[2, [], 13]]);
+  });
+
+  it("outro preço também é outra linha, como na transferência: juntos, um deles mudaria a conta", () => {
+    expect(emEspera([chope()], [chope({ price: 15 })])).toEqual([[1, undefined, 13], [1, undefined, 15]]);
+  });
+});
+
 describe("removerEspera", () => {
   it("remove só a comanda pedida", () => {
     const fila = [criarEspera({ comanda: "1" }), criarEspera({ comanda: "2" })];

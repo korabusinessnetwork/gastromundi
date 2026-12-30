@@ -5,7 +5,7 @@ import C from "@/constants/colors";
 import { varColor } from "@/lib/tema";
 import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
-import { LuMinus, LuPlus, LuFileText, LuTrash2, LuCheck, LuWallet, LuUser, LuX, LuLock, LuEye, LuEyeOff } from "react-icons/lu";
+import { LuMinus, LuPlus, LuTrash2, LuCheck, LuWallet, LuUser, LuLock, LuEye, LuEyeOff } from "react-icons/lu";
 import BotaoReimprimirVia from "./BotaoReimprimirVia";
 import DetalhesDoItem from "./DetalhesDoItem";
 import "./CartPanel.css";
@@ -14,7 +14,10 @@ import { contarUnidades, ehLinha, itensCancelados, itensNaoCancelados, porQueNao
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { formatarReais } from "@/lib/dinheiro";
 import { plural } from "@/features/jarvas/regras/plural";
+import BotaoDeObservacao from "@/features/comandas/componentes/BotaoDeObservacao";
+import ObservacoesDoItem from "@/features/comandas/componentes/ObservacoesDoItem";
 import { composicaoDoItem } from "@/features/comandas/regras/composicaoDoItem";
+import { comObservacao, semObservacao } from "@/features/comandas/regras/observacaoDoItem";
 import MarcaDoPedidoDaMesa from "@/features/qrNaMesa/componentes/MarcaDoPedidoDaMesa";
 
 
@@ -37,7 +40,9 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
   const temItensNovos   = items.length > 0;
 
   const [confirmando,    setConfirmando]    = useState(false);
-  const [drafts,         setDrafts]         = useState({});
+  // O campo da observação aberto: `{ chave, texto }`, ou null. A chave é a do item, e não o lugar dele:
+  // a linha que entra no meio da lista (rodada 340) levaria o "alergia a limão" para o item de cima.
+  const [campoObs,       setCampoObs]       = useState(null);
   // popup de exclusão: { tipo: "carrinho"|"lancado", idx, qtyMax, qtySel, motivo, item }
   const [confirmExcluir, setConfirmExcluir] = useState(null);
   const [qtyInputStr,    setQtyInputStr]    = useState("");
@@ -52,25 +57,19 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
   const [cancelandoItem, setCancelandoItem] = useState(false);
   const [itemErro,       setItemErro]       = useState("");
 
-  const getObs = (item) => Array.isArray(item.obs) ? item.obs : (item.obs ? [item.obs] : []);
-
-  // O rascunho da observação é do item, e não do lugar dele: a linha que entra no meio da
-  // lista (rodada 340) levaria o "alergia a limão" para o item de cima.
   const chaveDo = (i) => items[i]._key ?? i;
-  const semDraft = (chave) => setDrafts(prev => { const n = { ...prev }; delete n[chave]; return n; });
-  const addObsDraft = (i) => setDrafts(prev => ({ [chaveDo(i)]: "", ...prev }));
-
-  const removeObs = (itemIdx, obsIdx) => {
-    const arr = getObs(items[itemIdx]);
-    onChangeObs(itemIdx, arr.filter((_, j) => j !== obsIdx));
+  // O que está escrito vale (rodada 343): o campo que perde o foco guarda o texto antes de o toque chegar ao
+  // botão, qualquer que seja ele. Antes o Lançar pedido, o Finalizar e o Voltar o jogavam fora calados.
+  const guardarObs = () => {
+    const i = items.findIndex((_, n) => chaveDo(n) === campoObs?.chave);
+    if (i < 0) return;
+    const comEla = comObservacao(items[i], campoObs.texto);
+    if (comEla !== items[i]) onChangeObs(i, comEla.obs);
   };
-
-  const confirmDraft = (itemIdx) => {
-    const chave = chaveDo(itemIdx);
-    const text = (drafts[chave] ?? "").trim();
-    if (text) onChangeObs(itemIdx, [...getObs(items[itemIdx]), text]);
-    semDraft(chave);
-  };
+  const confirmarObs = () => { guardarObs(); setCampoObs(null); };
+  // Vazio, o campo fica onde está: fechado, a lista andaria embaixo do dedo.
+  const sairDoCampoObs = () => { if (campoObs?.texto.trim()) confirmarObs(); };
+  const abrirCampoObs = (i) => { guardarObs(); setCampoObs({ chave: chaveDo(i), texto: "" }); };
 
   const abrirExcluir = (tipo, idx, item) => {
     const qtyMax = item.qty ?? 1;
@@ -222,10 +221,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
             </div>
           )}
           {items.map((item, i) => {
-            const obsArr   = getObs(item);
-            const chave    = chaveDo(i);
-            const hasDraft = drafts[chave] !== undefined;
-            const hasObs   = obsArr.length > 0 || hasDraft;
+            const escrevendo = campoObs?.chave === chaveDo(i) ? campoObs.texto : undefined;
             return (
               <div key={item._key ?? i} className="cart-panel__item cart-panel__item--novo">
                 {/* Linha 1: nome + obs icon + qty + excluir */}
@@ -234,14 +230,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                     <div className="cart-panel__item-nome-texto">
                       {item.name}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => addObsDraft(i)}
-                      aria-label={`Adicionar observação em ${item.name}`}
-                      className={`cart-panel__btn-obs${hasObs ? " cart-panel__btn-obs--ativo" : ""}`}
-                    >
-                      <LuFileText size={16} aria-hidden="true" /> Obs.
-                    </button>
+                    <BotaoDeObservacao item={item} escrevendo={escrevendo} onAbrir={() => abrirCampoObs(i)} />
                   </div>
                   <div className="cart-panel__qty-controles">
                     <QtyBtn onClick={() => onChangeQty(i, item.qty - 1)} label="−" />
@@ -276,37 +265,17 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                   </span>
                 </div>
 
-                {/* Observações confirmadas */}
-                {obsArr.map((obs, j) => (
-                  <div key={j} className="cart-panel__obs-chip">
-                    <span className="cart-panel__obs-chip-texto">
-                      {obs}
-                    </span>
-                    <button type="button" onClick={() => removeObs(i, j)} aria-label={`Tirar observação ${obs}`} className="cart-panel__obs-remover">
-                      <LuX size={12} />
-                    </button>
-                  </div>
-                ))}
+                <ObservacoesDoItem
+                  item={item}
+                  escrevendo={escrevendo}
+                  onEscrever={(texto) => setCampoObs((campo) => ({ ...campo, texto }))}
+                  onConfirmar={confirmarObs}
+                  onDesistir={() => setCampoObs(null)}
+                  onSair={sairDoCampoObs}
+                  onTirar={(n) => onChangeObs(i, semObservacao(item, n).obs)}
+                />
 
                 <MarcaDoPedidoDaMesa item={item} itens={items} />
-
-                {/* Campo de nova obs (draft) */}
-                {hasDraft && (
-                  <div className="cart-panel__obs-draft">
-                    <input
-                      autoFocus
-                      value={drafts[chave]}
-                      onChange={e => setDrafts(prev => ({ ...prev, [chave]: e.target.value }))}
-                      onKeyDown={e => { if (e.key === "Enter") confirmDraft(i); if (e.key === "Escape") semDraft(chave); }}
-                      placeholder="Observação do item..."
-                      maxLength={120}
-                      className="cart-panel__obs-input"
-                    />
-                    <button aria-label="Confirmar" onClick={() => confirmDraft(i)} className="cart-panel__obs-confirmar">
-                      <LuCheck size={15} />
-                    </button>
-                  </div>
-                )}
               </div>
             );
           })}
