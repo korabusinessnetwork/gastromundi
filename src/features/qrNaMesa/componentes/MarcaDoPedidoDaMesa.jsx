@@ -7,14 +7,15 @@ import "./MarcaDoPedidoDaMesa.css";
 const FOLGA_PX = 8;
 
 /**
- * Na linha do carrinho que veio do pedido da mesa, na Frente de Caixa e no celular (rodada 340): diz
- * que ela é dele, com o ícone da faixa do pedido, e quanto a pessoa pôs a mais do mesmo item.
+ * Na linha que veio do pedido da mesa, na Frente de Caixa e no celular (rodada 340): diz que ela é dele,
+ * com o ícone da faixa do pedido. No carrinho (`itens`), diz também quanto a pessoa pôs a mais do mesmo
+ * item; na comanda, onde nada mais se soma, só a marca.
  *
  * O que ela acrescenta vai em outra linha, e a quantidade desta não muda: a frase aparece onde o dedo
  * está, a cada toque no mais, e avisa quando a observação do cliente não foi junto. Se o fim da lista
  * a corta, a lista desce até ela: sem isso o toque pareceria não ter funcionado.
  */
-export default function MarcaDoPedidoDaMesa({ item, itens }) {
+export default function MarcaDoPedidoDaMesa({ item, itens = [] }) {
   const daMesa = doPedidoDaMesa(item);
   const { qtd, semAObservacao } = acrescentadoPelaPessoa(daMesa ? itens : [], item);
   const frase = useRef(null);

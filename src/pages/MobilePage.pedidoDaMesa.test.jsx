@@ -371,6 +371,9 @@ describe("o garçom e o pedido que veio da mesa", () => {
       setAppMock({ ...app, pending: [...app.pending, LANCADA] });
       await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: pedido({ vez: 2 }) }); });
       esperaLer("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho.");
+      // Ela diz onde o pedido foi parar: não sai quando ele sai da lista.
+      await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: pedido({ vez: 3, situacao: "anotado", resolvido_em: "2026-12-23T00:18:00Z" }) }); });
+      esperaLer("O pedido da Mesa 5 já está na Comanda 12.");
       // O carrinho aberto taparia a frase.
       expect(screen.queryByRole("dialog", { name: "Carrinho" })).not.toBeInTheDocument();
       await clicar("Entendi");
@@ -525,7 +528,14 @@ describe("o garçom e o pedido que veio da mesa", () => {
     // pedido, sem a marca na comanda, voltaria a ser lançado por outra pessoa.
     describe("a linha do cliente sai, e a do garçom fica", () => {
       const SAIU = "O pedido da Mesa 5 saiu do carrinho e continua na lista. O que você pôs a mais não faz parte dele.";
+      // Ajuste 2 da revisão: a frase contava o problema e não dizia a saída. É a da rodada 316, com as mesmas palavras.
+      const SEM_A_DO_CLIENTE = "Você tirou Chope do pedido da Mesa 5. O que você pôs a mais entrou sem a observação do cliente. Para levá-la, limpe o carrinho, toque em Ver pedido na aba Comandas e ponha de novo o que você tiver acrescentado.";
+      const CHOPE_E_COCA = (obs = null) => [pedido({ itens: [item({ qtd: 1, obs }), item({ produto_id: 9, nome: "Coca", qtd: 1, obs: null })] })];
       const faixa = () => screen.queryByRole("region", { name: "Pedido da Mesa 5" });
+      const naAbaComandas = async () => {
+        await act(async () => { fireEvent.click(screen.getByRole("tab", { name: /Comandas/ })); });
+        agora += 1_000;
+      };
       // Ajuste 1 da revisão: a frase nascia atrás do carrinho aberto, que cobre a tela, e o jsdom não vê
       // sobreposição. Fechado, ele perde a classe que o põe por cima e que recebe os toques.
       const semNadaPorCima = () => {
@@ -551,6 +561,22 @@ describe("o garçom e o pedido que veio da mesa", () => {
         await clicar("Pôr na comanda");
         expect(screen.queryByRole("alert")).not.toBeInTheDocument();
         expect(carrinho().getByText("“sem gelo”")).toBeInTheDocument();
+      });
+
+      // Ajuste 2 da revisão: com 290 a 600 ms entre os toques, o segundo punha um item do cardápio no pedido.
+      it("o carrinho que a tela fechou segura o toque por mais tempo; o que a pessoa fechou, não", async () => {
+        const fechouSozinho = () => document.querySelector(".carrinho-sheet--fechou-sozinho");
+        await pegar({ pedidos: [pedido({ itens: [item({ qtd: 1 })] })] });
+        await naGrade(/^1\s?Chope/);
+        expect(fechouSozinho()).toBeNull();
+        await clicar("Remover Chope", linhas()[0]);
+        expect(fechouSozinho()).toBeInTheDocument();
+        // O segundo toque cai no fundo, que é o botão de fechar: a espera não encurta.
+        await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Fechar carrinho", hidden: true })); });
+        expect(fechouSozinho()).toBeInTheDocument();
+        await clicar("Abrir carrinho do pedido");
+        await clicar("Fechar", carrinho());
+        expect(fechouSozinho()).toBeNull();
       });
 
       it("com dois itens no pedido, em qualquer ordem: a frase vem quando o último sai, e o que vai é só o do garçom", async () => {
@@ -590,13 +616,130 @@ describe("o garçom e o pedido que veio da mesa", () => {
         await pegar({ pedidos: [pedido({ itens: [item({ qtd: 1, obs: "sem amendoim, alergia" }), item({ produto_id: 9, nome: "Coca", qtd: 1, obs: null })] })] });
         await naGrade(/^1\s?Chope/);
         await clicar("Remover Chope", linhas()[0]);
-        esperaLer("Você tirou Chope do pedido da Mesa 5. O que você pôs a mais entrou sem a observação do cliente.");
+        esperaLer(SEM_A_DO_CLIENTE);
         semNadaPorCima();
         expect(faixa()).toHaveTextContent("Vai para a Comanda 7.");
         await clicar("Abrir carrinho do pedido");
         await lancar();
         await waitFor(() => expect(atualizou).toHaveBeenCalledTimes(1));
         expect(postos()).toEqual([["Chope", 1, undefined, undefined], ["Coca", 1, undefined, "ped1"]]);
+        // Lançado o pedido, não há mais o que pôr de novo pela aba Comandas: a frase sai.
+        setAppMock({ ...app, pending: [comanda("O7", "7", "5", { items: atualizou.mock.calls[0][1].items })] });
+        await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: pedido({ vez: 3, situacao: "anotado", resolvido_em: "2026-12-23T00:18:00Z" }) }); });
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      });
+
+      it("e se outro aparelho lança enquanto ela está na tela, a que diz onde o pedido foi parar toma o lugar dela", async () => {
+        await pegar({ pedidos: CHOPE_E_COCA("sem amendoim, alergia") });
+        await naGrade(/^1\s?Chope/);
+        await clicar("Remover Chope", linhas()[0]);
+        esperaLer(SEM_A_DO_CLIENTE);
+        setAppMock({ ...app, pending: [...app.pending, comanda("O12", "12", "5", { items: [{ uid: "x1", id: 9, name: "Coca", price: 8, qty: 1, pedidoDaMesa: "ped1" }] })] });
+        await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: pedido({ vez: 3, situacao: "anotado", resolvido_em: "2026-12-23T00:18:00Z" }) }); });
+        esperaLer("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho, e o que você pôs a mais ficou.");
+      });
+
+      // Ajuste 2 da revisão: tirada a do cliente antes, o Chope posto pela grade ia sem a alergia, em silêncio, e o
+      // pedido saía da lista como lançado.
+      it("na ordem inversa também: tirada a do cliente, o que ela põe pela grade depois não leva a observação", async () => {
+        await pegar({ pedidos: CHOPE_E_COCA("sem amendoim, alergia") });
+        await clicar("Remover Chope", linhas()[0]);
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        await clicar("Fechar", carrinho());
+        await clicar(/^Chope/);
+        esperaLer(SEM_A_DO_CLIENTE);
+        // Uma vez por acontecimento: lida, ela não volta a cada toque.
+        await clicar("Entendi");
+        await clicar(/^1\s?Chope/);
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        // E a saída que ela diz funciona: o do cliente volta com a observação e a marca.
+        await clicar("Abrir carrinho do pedido");
+        await clicar("Limpar carrinho", carrinho());
+        await naAbaComandas();
+        await clicar("Ver pedido, Mesa 5");
+        await clicar("Pôr na comanda");
+        expect(linhas()[0].getByText("“sem amendoim, alergia”")).toBeInTheDocument();
+      });
+
+      // Sem internet o Ver pedido não põe na comanda, e o carrinho limpo prenderia o resto (rodada 316).
+      it("sem internet, a saída manda esperar; ela voltar depois não traz de volta a frase já lida", async () => {
+        await pegar({ pedidos: CHOPE_E_COCA("sem amendoim, alergia") });
+        const rede = async (redeOnline) => {
+          setAppMock(app = { ...app, redeOnline });
+          await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: { ...pedido(), vez: 2 } }); });
+        };
+        await rede(false);
+        await naGrade(/^1\s?Chope/);
+        await clicar("Remover Chope", linhas()[0]);
+        esperaLer(SEM_A_DO_CLIENTE.replace("Para levá-la, ", "Para levá-la, espere a internet voltar e só então "));
+        await clicar("Entendi");
+        await rede(true);
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      });
+
+      // Ajuste 2 da revisão: a conta não passava pelo Tirar do pedido, do item que acabou.
+      it("o último sai pelo Tirar do pedido, porque acabou: a frase vem do mesmo jeito", async () => {
+        await pegar({ pedidos: CHOPE_E_COCA() });
+        await naGrade(/^1\s?Chope/);
+        setAppMock({ ...app, products: app.products.map((p) => (p.id === 9 ? { ...p, acabou: { acabou_por: "Bea", acabou_em: "2026-12-23T00:16:00Z" } } : p)) });
+        await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: { ...pedido(), vez: 2 } }); });
+        await clicar("Remover Chope", linhas()[0]);
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        await clicar("Tirar do pedido: Coca", carrinho());
+        esperaLer(SAIU);
+        semNadaPorCima();
+        expect(faixa()).not.toBeInTheDocument();
+        await clicar("Abrir carrinho do pedido");
+        expect(linhas()).toHaveLength(1);
+      });
+
+      it("o que acabou é o próprio item: as duas linhas travam, e tirar a do cliente primeiro não fala da observação", async () => {
+        await pegar({ pedidos: CHOPE_E_COCA("sem amendoim, alergia") });
+        await naGrade(/^1\s?Chope/);
+        setAppMock({ ...app, products: app.products.map((p) => (p.id === 1 ? { ...p, acabou: { acabou_por: "Bea", acabou_em: "2026-12-23T00:16:00Z" } } : p)) });
+        await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: { ...pedido(), vez: 2 } }); });
+        await clicar("Tirar do pedido: Chope", linhas()[0]);
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      });
+
+      // Ajuste 2 da revisão: quem lê "continua na lista" e não acha o pedido digita tudo à mão, e ele vai em dobro.
+      describe("a frase sai quando o pedido sai da lista", () => {
+        const comAFrase = async () => {
+          await pegar({ pedidos: [pedido({ itens: [item({ qtd: 1 })] })] });
+          await naGrade(/^1\s?Chope/);
+          await clicar("Remover Chope", linhas()[0]);
+          esperaLer(SAIU);
+          await naAbaComandas();
+        };
+        const resolvido = (situacao) => ({ eventType: "UPDATE", new: pedido({ vez: 3, situacao, resolvido_em: "2026-12-23T00:18:00Z" }) });
+        const semFrase = () => expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+        it("a própria pessoa toca em Não vou lançar, e dá certo; recusado pelo banco, ela fica", async () => {
+          await comAFrase();
+          await clicar("Ver pedido, Mesa 5");
+          await clicar("Não vou lançar");
+          mock.supabase.setRpcResult("recusar_pedido_da_mesa", { data: null, error: { code: "42501", message: "Seu usuário não pode pedir a conta." } });
+          await clicar("Sim, avisar a mesa");
+          expect(screen.getByText(SAIU)).toBeInTheDocument();
+          mock.supabase.setRpcResult("recusar_pedido_da_mesa", resposta("recusado"));
+          await clicar("Não vou lançar");
+          await clicar("Sim, avisar a mesa");
+          semFrase();
+        });
+
+        it.each([
+          ["lança: a marca chega numa comanda", { pending: [comanda("O12", "12", "5", { items: [{ uid: "x1", id: 1, name: "Chope", price: 13, qty: 1, pedidoDaMesa: "ped1" }] })] }, { eventType: "UPDATE", new: { id: "outro", mesa: "9", itens: [], situacao: "aberto", vez: 1, enviado_em: "2026-12-23T00:16:00Z" } }],
+          ["lança: o tempo real diz que foi anotado", {}, resolvido("anotado")],
+          ["não vai lançar", {}, resolvido("recusado")],
+        ])("outro aparelho %s", async (_o, extra, evento) => {
+          await comAFrase();
+          // Pego por outro, e ainda por lançar, ele continua na lista.
+          await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: pedido({ vez: 2, pego_por: "Ana", pego_em: "2026-12-23T00:17:30Z", pego_aparelho: "outro0000000" }) }); });
+          esperaLer(SAIU);
+          setAppMock({ ...app, ...extra });
+          await act(async () => { mock.supabase.emitRealtime(CANAL, evento); });
+          semFrase();
+        });
       });
     });
 
@@ -929,6 +1072,19 @@ describe("o garçom e o pedido que veio da mesa", () => {
       await lancar();
       expect(novosNaComanda()).toEqual([["Casal", 70, "ped1"], ["Casal", 70, undefined], ["Refri", 11, "ped1"], ["Refri", 11, undefined]]);
       expect(atualizou.mock.calls[0][1].items.some((i) => "escolhasDeAgora" in i || "_key" in i)).toBe(false);
+    });
+
+    // Ajuste 2 da revisão: a tela abriu com a Coca pedindo uma escolha, e o cadastro a tirou durante o turno.
+    it("nem o do produto simples que perdeu a escolha obrigatória: o Lançar pedido não trava", async () => {
+      await montar({ pedidos: [pedido({ itens: [item({ produto_id: 9, nome: "Coca", qtd: 1, obs: null })] })], grupos: [GRUPO, { ...GRUPO, id: "g-velho", produto_id: 9 }] });
+      mock.supabase.setTableResult("grupos_escolha", { data: [GRUPO], error: null });
+      await porNaComanda();
+      await clicar("Aumentar quantidade de Coca", carrinho());
+      expect(linhas()).toHaveLength(2);
+      expect(carrinho().queryByText(/Monte de novo|Tirar do pedido/)).toBeNull();
+      expect(carrinho().getByRole("button", { name: /^Lançar pedido/ })).toBeEnabled();
+      await lancar();
+      expect(novosNaComanda()).toEqual([["Coca", 8, "ped1"], ["Coca", 8, undefined]]);
     });
   });
 });

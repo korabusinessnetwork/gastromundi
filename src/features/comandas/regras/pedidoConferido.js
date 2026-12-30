@@ -23,7 +23,7 @@ import { formatarReais } from "@/lib/dinheiro";
 const plural = (n, um, varios) => (n === 1 ? um : varios);
 
 /** "A", "A e B", "A, B e C". */
-const emLista = (partes) => (partes.length < 2 ? partes.join("") : `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}`);
+export const emLista = (partes) => (partes.length < 2 ? partes.join("") : `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}`);
 
 /**
  * O item que voltou do aparelho, com a marca de que ele pode já ter ido para uma comanda
@@ -124,8 +124,9 @@ const REFAZER_O_DA_MESA = {
   depois: "tire do pedido, lance ou limpe o carrinho, e depois toque em Ver pedido na aba Comandas.",
   antesDeLancar: "toque em Ver pedido na aba Comandas antes de lançar.",
 };
-const paraTrocar = (caminho, semInternet) =>
-  `Avise a mesa. Para trocar, ${semInternet ? "espere a internet voltar e só então " : ""}${REFAZER_O_DA_MESA[caminho]}`;
+/** "limpe o carrinho, toque em Ver pedido...": as mesmas palavras em toda frase que manda refazer pelo pedido. */
+export const comoRefazerODaMesa = (caminho, semInternet) => `${semInternet ? "espere a internet voltar e só então " : ""}${REFAZER_O_DA_MESA[caminho]}`;
+const paraTrocar = (caminho, semInternet) => `Avise a mesa. Para trocar, ${comoRefazerODaMesa(caminho, semInternet)}`;
 
 /** O que fazer com o item que não pode ir, além de tirar: montar de novo, avisar a mesa que mandou o pedido. */
 const oQueFazer = ({ situacao, parte, mesa, semInternet }) => {

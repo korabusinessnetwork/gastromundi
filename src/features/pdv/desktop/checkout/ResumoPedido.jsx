@@ -9,6 +9,7 @@ import { formatarReais } from "@/lib/dinheiro";
 import { textoParaEditar } from "@/lib/dinheiroDigitado";
 import { CASAS_DO_PERCENTUAL } from "@/features/caixa/regras/vendas";
 import { rotuloPercentual, percentualTaxaValido } from "@/features/pdv/regras/modoPdv";
+import MarcaDoPedidoDaMesa from "@/features/qrNaMesa/componentes/MarcaDoPedidoDaMesa";
 
 // Resumo do pedido: os itens da comanda e os totais.
 export default function ResumoPedido({ tela }) {
@@ -44,6 +45,7 @@ export default function ResumoPedido({ tela }) {
                   <LuNotebookPen size={12} className="gm-icone-texto" aria-hidden="true" /> {obs}
                 </div>
               ))}
+              <MarcaDoPedidoDaMesa item={item} />
             </div>
 
             <div className="checkout-view__item-total">

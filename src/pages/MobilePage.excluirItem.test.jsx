@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 /**
@@ -51,7 +51,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function montar() {
+function montar(items = [CERVEJA, BATATA]) {
   setAppMock({
     caixaAberto: true,
     loading: false,
@@ -59,7 +59,7 @@ function montar() {
     sales: [],
     pending: [{
       id: "ORDEM7", comanda: "7", mesa: "", apelido: null, status: "open",
-      items: [CERVEJA, BATATA], total: 68.3, garcom: "Bruno",
+      items, total: 68.3, garcom: "Bruno",
       created_at: new Date().toISOString(),
     }],
     updatePending, cancelarItensComSenha,
@@ -143,5 +143,43 @@ describe("MobilePage, excluir item da comanda", () => {
 
     expect(screen.queryByRole("dialog", { name: "Excluir item" })).toBeNull();
     expect(screen.getByText(/Este item já foi cancelado ou mudou em outro aparelho/)).toBeInTheDocument();
+  });
+});
+
+// Ajuste 2 da revisão da rodada 340: a comanda tem a linha do cliente e a do que a equipe pôs a mais, do mesmo
+// produto. Iguais na tela, quem ia tirar o que pôs a mais tirava o do cliente, com a alergia escrita.
+describe("as duas linhas do mesmo item se distinguem na folha da comanda e na janela de excluir", () => {
+  const ALERGIA = "“sem amendoim, alergia”";
+  const DO_CLIENTE = { uid: "m1", id: 1, name: "Cerveja", price: 16.1, qty: 1, obs: ["sem amendoim, alergia"], pedidoDaMesa: "ped1" };
+  const DA_PESSOA = { uid: "p1", id: 1, name: "Cerveja", price: 16.1, qty: 1 };
+  const refri = (uid, sabor) => ({ uid, id: 2, name: "Refri", price: 8, qty: 1, combo: { escolhas: [{ produtoId: sabor, nome: sabor, qtd: 1 }] } });
+  const linhas = () => screen.getAllByRole("listitem").map((l) => within(l));
+  const janela = () => within(screen.getByRole("dialog", { name: "Excluir item" }));
+
+  it("só a do cliente leva a observação e a marca do pedido, e a excluída é a tocada", async () => {
+    montar([DO_CLIENTE, DA_PESSOA]);
+    abrirDetalheDaComandaSete();
+    const [doCliente, daPessoa] = linhas();
+    expect(doCliente.getByText(ALERGIA)).toBeInTheDocument();
+    expect(doCliente.getByText("Pedido da mesa")).toBeInTheDocument();
+    expect(daPessoa.queryByText(/“|Pedido da mesa/)).not.toBeInTheDocument();
+
+    fireEvent.click(doCliente.getByRole("button", { name: "Excluir Cerveja" }));
+    expect(janela().getByText(ALERGIA)).toBeInTheDocument();
+    expect(janela().getByText("Pedido da mesa")).toBeInTheDocument();
+    fireEvent.click(janela().getByRole("button", { name: "Cancelar" }));
+
+    fireEvent.click(daPessoa.getByRole("button", { name: "Excluir Cerveja" }));
+    expect(janela().queryByText(/“|Pedido da mesa/)).not.toBeInTheDocument();
+    await confirmarExclusao();
+    expect(cancelarItensComSenha.mock.calls[0][1]).toEqual([{ uid: "p1", qty: 1 }]);
+  });
+
+  it("e a escolha também, no mesmo formato do carrinho", () => {
+    montar([refri("r1", "Coca"), refri("r2", "Fanta")]);
+    abrirDetalheDaComandaSete();
+    expect(linhas()[0].getByText("Coca")).toBeInTheDocument();
+    fireEvent.click(linhas()[1].getByRole("button", { name: "Excluir Refri" }));
+    expect(janela().getByText("Fanta")).toBeInTheDocument();
   });
 });

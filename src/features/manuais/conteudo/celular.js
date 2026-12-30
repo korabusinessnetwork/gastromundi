@@ -200,7 +200,7 @@ export const MANUAIS = [
           "Na aba “Comandas”, toque em “Ver pedido” na mesa que mandou. Nada foi para a cozinha ainda.",
           "Toque em “Pôr na comanda”. O carrinho e os pedidos em espera precisam estar vazios: lance ou limpe o que está lá primeiro. Se a mesa não tem comanda, ou tem mais de uma, a tela pergunta em qual.",
           "Na aba “Pedido”, escolha o que falta, como o sabor, confira o carrinho e toque em “Lançar pedido”.",
-          "Quer somar mais algum? Toque no produto, ou no botão de mais do item. O que você acrescenta vai em outra linha, sem a observação do cliente, e o que ele mandou fica com a marca “Pedido da mesa”. Se o seu também precisa da observação, peça ao cliente para mandar outro pedido pelo celular dele, ou ao caixa para lançar com a observação.",
+          "Quer somar mais algum? Toque no produto, ou no botão de mais do item. O que você acrescenta vai em outra linha, sem a observação do cliente, e o que ele mandou fica com a marca “Pedido da mesa”. Se o seu também precisa da observação, peça ao cliente para mandar outro pedido pelo celular dele, ou ao caixa para lançar com a observação. Se você tirar o item do cliente e o seu ficar, a tela avisa e diz o que fazer.",
           "Confira a comanda, que já vem preenchida, e toque em “Adicionar à Comanda” ou em “Criar e Lançar”. Só agora o pedido vai para a cozinha.",
           "Se um item acabar com o pedido no carrinho, toque em “Tirar do pedido” nele e avise a mesa: o resto vai para a comanda. Se era o único, o pedido continua na aba “Comandas”. Toque em “Ver pedido” para pôr de novo ou para dizer que não vai lançar. Se você pôs outro item no carrinho, lance ou limpe o carrinho primeiro.",
           "Para trocar a escolha que acabou, como o sabor, refaça pelo próprio pedido, antes de lançar: toque em “Limpar carrinho” e, na aba “Comandas”, em “Ver pedido” de novo. Montado pelo cardápio, o item iria sem a observação do cliente e poderia ir duas vezes para a cozinha. Se você tinha acrescentado algum item, ponha de novo. Isso precisa de internet: sem ela, espere voltar antes de limpar o carrinho.",
@@ -211,7 +211,7 @@ export const MANUAIS = [
       {
         titulo: "Excluir um item",
         passos: [
-          "No detalhe da comanda, toque na lixeira do item.",
+          "No detalhe da comanda, toque na lixeira do item. Com duas linhas do mesmo item, confira a observação e a marca “Pedido da mesa” para tirar a certa.",
           "Escreva o motivo e digite a senha do administrador ou do gerente.",
           "Toque em “Excluir item”.",
         ],

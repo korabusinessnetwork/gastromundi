@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import FolhaDoPedidoDaMesa from "./FolhaDoPedidoDaMesa";
 import PedidoPorLancar from "./PedidoPorLancar";
 import AvisoPorLer from "./AvisoPorLer";
@@ -19,6 +20,12 @@ export default function PedidoDaMesa({ tela, chamados, Seletor, noCarrinho }) {
   const { pedidoDaMesa: pedido, abertas, products } = tela;
   const { naMao, esperando, escolhendo } = pedido;
   const mostraAFaixa = noCarrinho && naMao?.entrou;
+  // A frase que diz que um pedido continua na lista sai da tela quando ele sai da lista.
+  useEffect(() => {
+    pedido.conferirFrases(chamados);
+    // A função vem da tela de agora, e muda a cada desenho.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chamados]);
   return (
     <>
       <FolhaDoPedidoDaMesa pedido={pedido} chamados={chamados} abertas={abertas} />

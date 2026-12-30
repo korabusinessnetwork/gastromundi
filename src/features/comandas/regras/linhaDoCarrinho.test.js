@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { acrescentadoPelaPessoa, acrescentar, mesmaLinha, mudarQuantidade } from "./linhaDoCarrinho";
-import { semMarcasDaTela } from "./pedidoConferido";
+import { dependeDasEscolhas, semMarcasDaTela } from "./pedidoConferido";
 
 // Rodada 340 (decisão do dono de 2026-12-30): "o item que o garçom acrescenta vai sem a observação
 // do cliente". Uma regra só, para o celular e a Frente de Caixa.
@@ -68,6 +68,15 @@ describe("mudarQuantidade, os botões da linha", () => {
     expect(semMarcasDaTela(depois[1])).toEqual({ ...refri(COCA), qty: 1 });
     expect(depois[1]._key).not.toBe("mesa");
     expect(resumo(mudarQuantidade(depois, 0, 3, { pediu: 2 }))).toEqual([["Refri", 2, ["sem gelo"], "ped1"], ["Refri", 2, undefined, undefined]]);
+  });
+
+  // Ajuste 2 da revisão: só o item com escolha levava a marca. O produto simples cujo grupo obrigatório saiu do
+  // cadastro durante o turno era conferido com as escolhas velhas da tela, e travava o pedido inteiro.
+  it("o que nasce do mais é conferido como a linha do pedido, também sem escolha nenhuma; o da grade, não", () => {
+    const [, doMais] = mudarQuantidade([daMesa(CHOPE)], 0, 3, { pediu: 2 });
+    expect(dependeDasEscolhas(doMais)).toBe(false);
+    expect(semMarcasDaTela(doMais)).toEqual({ ...CHOPE, qty: 1 });
+    expect(dependeDasEscolhas(acrescentar([daMesa(CHOPE)], CHOPE)[1])).toBe(true);
   });
 
   it("tirado um por engano, o mais devolve ao pedido até o que o cliente pediu, e só depois passa para a pessoa", () => {

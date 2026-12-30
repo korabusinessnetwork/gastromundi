@@ -2,7 +2,7 @@
 // Rodada 320: o pedido que o cliente mandou pela mesa, na Frente de Caixa. Ele só vira
 // comanda pelo Lançar pedido de sempre, uma vez, e nunca se perde.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, act, waitFor, within } from "@testing-library/react";
+import { render, screen, fireEvent, act, cleanup, waitFor, within } from "@testing-library/react";
 import { Link, MemoryRouter } from "react-router-dom";
 
 vi.mock("@/context/AppContext", async () => {
@@ -369,7 +369,10 @@ describe("o que a pessoa acrescenta ao pedido da mesa vai em linha separada", ()
   // pedido, sem a marca na comanda, voltaria a ser lançado por outra pessoa.
   const FIXO = ["err", { fixo: true, chave: "pedido-da-mesa:ped1" }];
   const SAIU = ["O pedido da Mesa 5 saiu do carrinho e continua na lista. O que você pôs a mais não faz parte dele.", ...FIXO];
-  const SEM_A_DO_CLIENTE = ["Você tirou Chope do pedido da Mesa 5. O que você pôs a mais entrou sem a observação do cliente.", ...FIXO];
+  // Ajuste 2 da revisão: com a saída. Aqui há onde escrever, e a observação saiu da tela com a linha dele.
+  const semEla = (nome, obs) => [`Você tirou ${nome} do pedido da Mesa 5. O que você pôs a mais entrou sem a observação do cliente. Para levá-la, escreva “${obs}” em Obs. de ${nome}.`, ...FIXO];
+  const SEM_A_DO_CLIENTE = semEla("Chope", "sem gelo");
+  const TIROU_O_AVISO = ["", "ok", { chave: "pedido-da-mesa:ped1" }];
   const coca = item({ produto_id: 9, nome: "Coca", qtd: 1, obs: null });
   const refri = item({ produto_id: 2, nome: "Refri", qtd: 1, obs: null });
   const faixa = () => screen.queryByRole("region", { name: "Pedido da Mesa 5" });
@@ -414,8 +417,10 @@ describe("o que a pessoa acrescenta ao pedido da mesa vai em linha separada", ()
     await clicar("Coca");
     await clicar("Adicionar ao pedido");
     expect(linhas()).toHaveLength(2);
+    // O do pedido ainda espera a escolha: ele não saiu.
+    expect(notify).not.toHaveBeenCalled();
     await clicar("Tirar Refri do pedido");
-    const SEM_LIMAO = [SEM_A_DO_CLIENTE[0].replace("Chope", "Refri"), ...FIXO];
+    const SEM_LIMAO = semEla("Refri", "com limão");
     expect(notify.mock.calls).toEqual([SEM_LIMAO]);
     // O Refri do pedido nunca entrou no carrinho, e ainda conta quando o resto sai.
     await clicar("Tirar Coca", linhas()[0]);
@@ -431,6 +436,90 @@ describe("o que a pessoa acrescenta ao pedido da mesa vai em linha separada", ()
     // Saiu o resto: o aviso novo, com o mesmo assunto, toma o lugar dele na tela.
     await clicar("Tirar Coca", linhas()[1]);
     expect(notify.mock.calls).toEqual([SEM_A_DO_CLIENTE, SAIU]);
+  });
+
+  // Ajuste 2 da revisão: nesta ordem ninguém avisava, e a alergia se perdia com o pedido dado como lançado.
+  it("tirada a do cliente, e só depois tocado o mesmo produto na grade: também avisa; escrita a observação, o aviso sai", async () => {
+    await pegar([item({ qtd: 1 }), coca]);
+    await clicar("Tirar Chope", linhas()[0]);
+    expect(notify).not.toHaveBeenCalled();
+    await naGrade("Chope");
+    expect(notify.mock.calls).toEqual([SEM_A_DO_CLIENTE]);
+    await naGrade("Chope");
+    expect(notify).toHaveBeenCalledTimes(1);
+    await clicar("Adicionar observação em Chope");
+    fireEvent.change(screen.getByPlaceholderText("Observação do item..."), { target: { value: "sem gelo" } });
+    await clicar("Confirmar");
+    expect(notify.mock.calls).toEqual([SEM_A_DO_CLIENTE, TIROU_O_AVISO]);
+    await clicar(/Lançar pedido/);
+    await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
+    expect(postos()).toEqual([["Coca", 1, undefined, "ped1"], ["Chope", 2, ["sem gelo"], undefined]]);
+  });
+
+  // Ajuste 2 da revisão: quem lê "continua na lista" e não acha o pedido digita tudo à mão, e ele vai em dobro.
+  describe("o aviso sai quando o pedido sai da lista", () => {
+    const comOAviso = async () => {
+      await pegar([item({ qtd: 1 })]);
+      await naGrade("Chope");
+      await clicar("Tirar Chope", linhas()[0]);
+      expect(notify.mock.calls).toEqual([SAIU]);
+      notify.mockClear();
+    };
+    const MARCADA = comanda("O12", "12", "5", { items: [{ uid: "x1", id: 1, name: "Chope", price: 13, qty: 1, pedidoDaMesa: "ped1" }] });
+
+    it("a própria pessoa toca em Não vou lançar, e dá certo", async () => {
+      await comOAviso();
+      await peloMenu();
+      mock.supabase.setRpcResult("recusar_pedido_da_mesa", resposta("recusado"));
+      await clicar("Ver pedido, Mesa 5");
+      await clicar("Não vou lançar");
+      expect(notify).not.toHaveBeenCalled();
+      await clicar("Sim, avisar a mesa");
+      expect(notify.mock.calls).toEqual([TIROU_O_AVISO]);
+    });
+
+    it.each([
+      ["lança", { situacao: "anotado" }, [MARCADA]],
+      ["não vai lançar", { situacao: "recusado" }, []],
+    ])("outro aparelho %s", async (_o, extra, mais) => {
+      await comOAviso();
+      await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: pedido({ vez: 2, pego_por: "Ana" }) }); });
+      expect(notify).not.toHaveBeenCalled();
+      setAppMock({ ...app, pending: [...app.pending, ...mais] });
+      await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: pedido({ vez: 3, resolvido_em: new Date().toISOString(), ...extra }) }); });
+      expect(notify.mock.calls).toEqual([TIROU_O_AVISO]);
+    });
+
+    const voltaDeOutraTela = async (pending) => {
+      cleanup();
+      setAppMock({ ...app, pending });
+      render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
+      await act(async () => {});
+    };
+
+    it("lançado enquanto a pessoa estava em outra tela do computador: ao voltar, ele sai; ainda na lista, fica", async () => {
+      await comOAviso();
+      await voltaDeOutraTela(app.pending);
+      expect(screen.getByRole("button", { name: "Ver pedido, Mesa 5" })).toBeInTheDocument();
+      expect(notify).not.toHaveBeenCalled();
+      await voltaDeOutraTela([...app.pending, MARCADA]);
+      expect(notify.mock.calls).toEqual([TIROU_O_AVISO]);
+    });
+
+    it("o que diz que o lançamento parou, porque o pedido já estava em outra comanda, não sai com ele", async () => {
+      await pegar([item({ qtd: 1 }), coca]);
+      await naGrade("Chope");
+      await clicar("Tirar Chope", linhas()[0]);
+      let responder;
+      mock.supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+      await clicar(/Lançar pedido/);
+      cleanup();
+      await act(async () => { responder(resposta("anotado", pedido(), { comanda: "12" })); });
+      expect(notify).toHaveBeenLastCalledWith(expect.stringMatching(/^O lançamento parou.* O pedido da Mesa 5 já está na Comanda 12\./), ...FIXO);
+      notify.mockClear();
+      await voltaDeOutraTela([...app.pending, MARCADA]);
+      expect(notify).not.toHaveBeenCalled();
+    });
   });
 
   it("tirar a da pessoa, só uma parte da do cliente, ou a dele sem ficar outra igual, não avisa nada", async () => {

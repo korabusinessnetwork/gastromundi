@@ -29,7 +29,7 @@ export function useCelularComPedidoDaMesa(tela) {
   const avisar = (texto, esperar) => {
     if (esperar) {
       setPorLer({ id: esperar, texto });
-      tela.setCartAberto(false);
+      tela.setCartAberto(false, { pelaTela: true });
       return;
     }
     tela.setToast(texto);
@@ -43,6 +43,7 @@ export function useCelularComPedidoDaMesa(tela) {
     tela.setLancErro("");
   };
 
+  const travados = tela.mudancasDoCarrinho.filter((m) => m.trava).map((m) => tela.cartItems[m.indice]);
   const pedido = usePedidoDaMesa({
     products: tela.products,
     abertas: tela.abertas,
@@ -65,6 +66,7 @@ export function useCelularComPedidoDaMesa(tela) {
     aoCompletar: () => tela.setCartAberto(true),
     // Com a janela de lançar aberta, ela ficaria pedindo a comanda de um pedido que já saiu.
     aoPerder: () => tela.setShowLancar(false),
+    naoVai: (item) => travados.includes(item),
   });
   const { acao, conferindo } = useLancarConferindo(tela, pedido, (t) => t.lancComanda.trim());
 

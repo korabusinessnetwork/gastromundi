@@ -155,7 +155,11 @@ export function useMobilePage() {
   const [salvando, setSalvando] = useState(false);
   const [limite, setLimite] = useState(PAGE);
   const [catAtiva, setCatAtiva] = useState("Todos");
-  const [cartAberto, setCartAberto] = useState(false);
+  // `sozinho`: a tela fechou o carrinho, para a pessoa ler o que está atrás dele, com o dedo dela ainda no
+  // botão (rodada 340). O segundo toque, que cai no fundo já fechado, não muda isso.
+  const [carrinho, setCarrinho] = useState({ aberto: false, sozinho: false });
+  const setCartAberto = (aberto, { pelaTela = false } = {}) =>
+    setCarrinho((atual) => (atual.aberto === aberto ? atual : { aberto, sozinho: !aberto && pelaTela }));
   const [toast, setToast] = useState("");
   const [buscaGrid, setBuscaGrid] = useState("");
   const [buscaItens, setBuscaItens] = useState("");
@@ -494,7 +498,7 @@ export function useMobilePage() {
     setLancErro("");
     // As folhas ficam por cima do aviso, e o caminho que ele diz a pessoa precisa ler.
     if (carrinhoVazio || dizOCaminho) {
-      setCartAberto(false);
+      setCartAberto(false, { pelaTela: true });
       setShowLancar(false);
     }
     if (vazio) {
@@ -948,7 +952,7 @@ export function useMobilePage() {
 
   return {
     aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, setSalvando,
-    limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast,
+    limite, setLimite, catAtiva, setCatAtiva, cartAberto: carrinho.aberto, cartFechouSozinho: carrinho.sozinho, setCartAberto, toast, setToast,
     buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas,
     setShowEsperas, detalheComanda, setDetalheComanda, detalheVisible, setDetalheVisible,
     currentUser, bootstrapLoading, logout, moduloHabilitado, tenant, redeOnline, ponteEndereco,

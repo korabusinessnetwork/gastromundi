@@ -26,4 +26,19 @@ describe("os manuais dizem para onde vai o que a pessoa acrescenta ao pedido da 
     expect(texto(VENDAS, "vendas-receber")).toContain("escreva em “Obs.” na linha dele");
     expect(texto(CELULAR, "celular-comandas")).toContain("peça ao cliente para mandar outro pedido pelo celular dele, ou ao caixa para lançar com a observação");
   });
+
+  // Ajuste 2 da revisão: onde se tira ou se leva um item já lançado, as duas linhas do mesmo produto existem.
+  it.each([
+    ["celular, excluir um item", CELULAR, "celular-comandas", "Excluir um item"],
+    ["Frente de Caixa, transferir", VENDAS, "vendas-transferir", "Transferir itens"],
+    ["Frente de Caixa, na tela de pagamento", VENDAS, "vendas-cancelar-item", "Na tela de pagamento"],
+  ])("%s: manda conferir a observação e a marca antes de tocar", (_onde, manuais, id, titulo) => {
+    const secao = manuais.find((a) => a.id === id).secoes.find((s) => s.titulo === titulo);
+    expect(secao.passos.join("\n")).toMatch(/duas linhas do mesmo item, confira a observação e a marca “Pedido da mesa”/);
+  });
+
+  it.each([["celular", () => texto(CELULAR, "celular-comandas")], ["Frente de Caixa", () => texto(VENDAS, "vendas-receber")]])(
+    "%s: diz que a tela avisa quando o item do cliente sai e o da pessoa fica", (_onde, manual) => {
+      expect(manual()).toContain("Se você tirar o item do cliente e o seu ficar, a tela avisa e diz o que fazer.");
+    });
 });

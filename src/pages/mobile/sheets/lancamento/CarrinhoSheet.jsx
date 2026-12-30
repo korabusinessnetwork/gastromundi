@@ -21,6 +21,8 @@
  *
  * A linha que veio do pedido da mesa diz isso embaixo (rodada 340), e quanto a pessoa pôs a mais do
  * mesmo item, que vai em outra linha.
+ *
+ * `fechouSozinho`: quem fechou foi a tela, e o fundo segura o toque por mais tempo (lancamento.css).
  */
 import { useRef, useState } from "react";
 import {
@@ -43,6 +45,7 @@ const LIMIAR_FECHAR_PX = 90;
 
 export default function CarrinhoSheet({
   aberto,
+  fechouSozinho = false,
   itens,
   onFechar,
   onQtd,
@@ -92,9 +95,7 @@ export default function CarrinhoSheet({
 
   return (
     <div
-      className={
-        aberto ? "carrinho-sheet carrinho-sheet--aberto" : "carrinho-sheet"
-      }
+      className={`carrinho-sheet${aberto ? " carrinho-sheet--aberto" : ""}${fechouSozinho ? " carrinho-sheet--fechou-sozinho" : ""}`}
       aria-hidden={!aberto}
     >
       <button

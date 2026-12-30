@@ -6,6 +6,8 @@
   z-index: 5;
   flex-shrink: 0;
   display: flex;
+  /* No celular o botão desce para baixo da frase: ao lado, ele a espremia em metade da largura. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   margin: 10px 16px 0;
@@ -25,13 +27,14 @@
 }
 
 .aviso-por-ler__texto {
-  flex: 1;
+  flex: 1 1 240px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .aviso-por-ler__botao {
   flex: none;
+  margin-left: auto;
   min-height: var(--tap-min);
   padding: 0 16px;
   border: 1.5px solid var(--gm-border);
@@ -42,4 +45,10 @@
   font-size: var(--fs-sm);
   font-weight: 700;
   cursor: pointer;
+}
+
+/* Por cima da página, com o Entendi, só nos primeiros instantes: segura o segundo toque do mesmo gesto. */
+.aviso-por-ler__segura {
+  position: fixed;
+  inset: 0;
 }

@@ -127,7 +127,7 @@ export const MANUAIS = [
         titulo: "Transferir itens",
         passos: [
           "Dentro da comanda, toque em “Transferir”. O botão aparece quando a comanda já tem item lançado.",
-          "Na janela “Transferir itens”, escolha quantas unidades de cada item vão mudar, com os botões de mais e de menos, ou toque em “Todos”.",
+          "Na janela “Transferir itens”, escolha quantas unidades de cada item vão mudar, com os botões de mais e de menos, ou toque em “Todos”. Com duas linhas do mesmo item, confira a observação e a marca “Pedido da mesa” para saber qual delas vai.",
           "Escolha o destino: “Comandas abertas” para uma que já existe, “Buscar por número” para digitar o número, ou “+ Nova comanda” para criar uma com esses itens.",
           "Toque no botão de confirmar, que mostra o nome da comanda de destino.",
         ],
@@ -214,7 +214,7 @@ export const MANUAIS = [
           "A mesa aparece no alto das comandas e no “Mapa”, com o aviso e o som de sempre. Toque em “Ver pedido”. Nada foi para a cozinha ainda.",
           "Confira os itens e as observações e toque em “Pôr na comanda”. Se a mesa não tem comanda, ou tem mais de uma, a tela pergunta em qual.",
           "Os itens entram no carrinho. Se um deles pede sabor ou tamanho, a faixa diz “Falta escolher”: pergunte à mesa e escolha.",
-          "Quer somar mais algum? Toque no produto, ou no botão de mais do item. O que você acrescenta vai em outra linha, sem a observação do cliente. Se o seu também precisa dela, escreva em “Obs.” na linha dele. O que o cliente mandou fica com a marca “Pedido da mesa”.",
+          "Quer somar mais algum? Toque no produto, ou no botão de mais do item. O que você acrescenta vai em outra linha, sem a observação do cliente. Se o seu também precisa dela, escreva em “Obs.” na linha dele. O que o cliente mandou fica com a marca “Pedido da mesa”. Se você tirar o item do cliente e o seu ficar, a tela avisa e diz o que fazer.",
           "Confira o carrinho e toque em “Lançar pedido”. Só agora ele vai para a cozinha, e o cliente vê que o pedido foi anotado.",
           "Não dá para atender? Toque em “Não vou lançar” e em “Sim, avisar a mesa”. O cliente lê que o garçom vai falar com ele.",
         ],
@@ -335,7 +335,7 @@ export const MANUAIS = [
       {
         titulo: "Na tela de pagamento",
         passos: [
-          "Toque em “Remover item”, embaixo da lista, e depois na lixeira do item.",
+          "Toque em “Remover item”, embaixo da lista, e depois na lixeira do item. Com duas linhas do mesmo item, confira a observação e a marca “Pedido da mesa” para tirar a certa.",
           "Escolha a quantidade, escreva o motivo em “Motivo (obrigatório)” e peça a senha em “Senha de gerente ou admin”.",
           "Toque em “Remover tudo” ou em “Remover”. Para sair do modo de remoção, toque em “Concluir remoção”.",
         ],

@@ -26,14 +26,15 @@ export const mesmaLinha = (a, b) => mesmoItemDeVenda(a, b) && (a.pedidoDaMesa ??
 export const mesmoDoCardapio = (a, b) => a.id === b.id && (a.combo?.comboId ?? null) === (b.combo?.comboId ?? null);
 
 /**
- * O item sem o que é do pedido da mesa nem da linha de onde ele saiu. As escolhas e o combo dele foram
- * lidos quando o pedido entrou, e os da tela do celular podem ser mais velhos: `escolhasDeAgora` diz à
- * conferência para não os comparar (`dependeDasEscolhas`). É só da tela.
+ * O item sem o que é do pedido da mesa nem da linha de onde ele saiu. As escolhas do cadastro foram lidas
+ * quando o pedido entrou, e as da tela do celular podem ser mais velhas: `escolhasDeAgora` diz à
+ * conferência para não o comparar com elas (`dependeDasEscolhas`). Vale também para o produto simples: a
+ * tela pode achar que ele ainda pede uma escolha que saiu do cadastro. É só da tela.
  */
 function comoDaPessoa(item) {
   if (!doPedidoDaMesa(item)) return item;
   const { pedidoDaMesa: _marca, obs: _doCliente, ...daPessoa } = semMarcasDaTela(item);
-  return item.combo ? { ...daPessoa, escolhasDeAgora: true } : daPessoa;
+  return { ...daPessoa, escolhasDeAgora: true };
 }
 
 /**

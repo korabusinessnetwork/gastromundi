@@ -29,6 +29,7 @@ export function usePdvComPedidoDaMesa(tela) {
     entrar,
     // A pergunta do Voltar e do Sair conta os itens por lançar, e eles acabaram de sair.
     aoPerder: () => tela.continuarNoPedido?.(),
+    escreveObs: true,
   });
   const { acao, conferindo, desistir } = useLancarConferindo(tela, pedido, (t) => t.selected?.id, (t) => t.mode !== "pedido" || !t.selected);
 

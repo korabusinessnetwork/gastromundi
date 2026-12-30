@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+// Ajuste 2 da revisão da rodada 340: depois de lançar, a linha do cliente e a do que a equipe pôs a mais são
+// do mesmo produto. Em toda tela da Frente de Caixa em que se escolhe uma delas, dá para ver qual é qual.
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, act, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+vi.mock("@/context/AppContext", async () => {
+  const { ganchosDoMock } = await import("@/test/mockApp");
+  return { ...ganchosDoMock, AppProvider: ({ children }) => children };
+});
+vi.mock("@/lib/supabase", async () => {
+  const { createMockSupabase } = await import("@/test/mockSupabase");
+  return { supabase: createMockSupabase() };
+});
+vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
+vi.mock("@/features/jarvas/dados/jarvas", () => ({ emitirEvento: vi.fn() }));
+vi.mock("@/hooks/useTravaComanda", () => ({ useTravaComanda: () => ({ bloqueio: null }) }));
+vi.mock("@/features/impressao/regras/drivers", async (original) => ({ ...(await original()), imprimirDocumento: vi.fn(() => Promise.resolve({ error: null })) }));
+
+import { setAppMock } from "@/test/mockApp";
+import { imprimirDocumento } from "@/features/impressao/regras/drivers";
+import PDVView from "./index";
+
+const ALERGIA = "sem amendoim, alergia";
+const DO_CLIENTE = { uid: "m1", id: 1, name: "Chope", price: 13.1, qty: 1, obs: [ALERGIA], pedidoDaMesa: "ped1" };
+const DA_PESSOA = { uid: "p1", id: 1, name: "Chope", price: 13.1, qty: 1 };
+const REFRI = (uid, sabor) => ({ uid, id: 2, name: "Refri", price: 8, qty: 1, combo: { escolhas: [{ produtoId: sabor, nome: sabor, qtd: 1 }] } });
+let app;
+let cancelarItensComSenha;
+let addSale;
+
+async function abrir(items = [DO_CLIENTE, DA_PESSOA]) {
+  cancelarItensComSenha = vi.fn(async (comanda, pedidos) => {
+    const ficam = comanda.items.map((i) => (pedidos.some((p) => p.uid === i.uid) ? { ...i, cancelado: true } : i));
+    app.pending = [{ ...comanda, items: ficam }];
+    return { error: null, items: ficam, total: 13.1, autorizadoPor: "Gil" };
+  });
+  addSale = vi.fn(async (venda) => ({ sale: venda, error: null }));
+  app = setAppMock({
+    caixaAberto: true, cancelarItensComSenha, addSale,
+    pending: [{ id: "O7", comanda: "7", mesa: "5", garcom: "Bruno", status: "open", items, total: 26.2, created_at: new Date().toISOString() }],
+  });
+  render(<MemoryRouter><PDVView notify={vi.fn()} /></MemoryRouter>);
+  fireEvent.change(screen.getByPlaceholderText("Número da comanda"), { target: { value: "7" } });
+  await clicar(/Comanda 7/);
+}
+const clicar = (nome, dentro = screen) => act(async () => { fireEvent.click(dentro.getByRole("button", { name: nome })); });
+const todas = (classe) => [...document.querySelectorAll(classe)];
+const naConta = async () => { await clicar(/Finalizar comanda/); await clicar("Sim, finalizar"); };
+const linhasDaConta = () => todas(".checkout-view__item").map((l) => within(l));
+const janela = (classe) => within(document.querySelector(classe));
+
+beforeEach(() => { vi.clearAllMocks(); });
+
+describe("na tela de finalizar", () => {
+  it("são duas linhas, e só a do cliente leva a observação e a marca do pedido", async () => {
+    await abrir();
+    await naConta();
+    const [doCliente, daPessoa] = linhasDaConta();
+    expect(linhasDaConta()).toHaveLength(2);
+    expect(doCliente.getByText(ALERGIA)).toBeInTheDocument();
+    expect(doCliente.getByText("Pedido da mesa")).toBeInTheDocument();
+    expect(daPessoa.getByText("Chope")).toBeInTheDocument();
+    expect(daPessoa.queryByText(ALERGIA)).not.toBeInTheDocument();
+    expect(daPessoa.queryByText("Pedido da mesa")).not.toBeInTheDocument();
+    expect(screen.getByText(/Comanda 7 · 2 itens/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a da pessoa: a do cliente fica, com a alergia", 1, "p1", [ALERGIA]],
+    ["a do cliente: fica a da pessoa", 0, "m1", []],
+  ])("tirar %s", async (_qual, posicao, uid, ficaCom) => {
+    await abrir();
+    await naConta();
+    await clicar("Remover item");
+    await clicar("Remover Chope", linhasDaConta()[posicao]);
+    // A janela repete de qual das duas ela fala.
+    expect(janela(".pag-janela").queryAllByText(ALERGIA, { exact: false })).toHaveLength(uid === "m1" ? 1 : 0);
+    expect(janela(".pag-janela").queryAllByText("Pedido da mesa")).toHaveLength(uid === "m1" ? 1 : 0);
+    fireEvent.change(document.querySelector(".checkout-view__remocao-motivo"), { target: { value: "a mais" } });
+    fireEvent.change(screen.getByPlaceholderText("Digite a senha"), { target: { value: "1234" } });
+    await clicar("Remover", janela(".pag-janela"));
+    expect(cancelarItensComSenha).toHaveBeenCalledWith(expect.objectContaining({ id: "O7" }), [{ uid, qty: 1 }], { motivo: "a mais", senha: "1234" });
+    expect(linhasDaConta()).toHaveLength(1);
+    expect(todas(".checkout-view__item-obs").map((o) => o.textContent.trim())).toEqual(ficaCom);
+  });
+
+  it("a conta impressa, o total e a venda gravada são os de antes", async () => {
+    await abrir();
+    await naConta();
+    expect(document.querySelector(".checkout-view__total-valor")).toHaveTextContent("R$ 26,20");
+    await clicar("Imprimir conta");
+    await waitFor(() => expect(imprimirDocumento).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(imprimirDocumento).mock.calls[0][0].itens.map((i) => [i.nome, i.qty, i.preco, i.obs])).toEqual([["Chope", 2, 13.1, [ALERGIA]]]);
+    await clicar("Pix");
+    await clicar(/^✓ Receber/);
+    await waitFor(() => expect(addSale).toHaveBeenCalledTimes(1));
+    // É desta lista que saem a nota e a baixa do estoque: as linhas da comanda, como foram lançadas.
+    expect(addSale.mock.calls[0][0]).toMatchObject({ total: 26.2, items: [DO_CLIENTE, DA_PESSOA] });
+  });
+});
+
+describe("na comanda aberta e na janela de cancelar item", () => {
+  const lancadas = () => todas(".cart-panel__item--lancado").map((l) => within(l));
+
+  it("a linha do cliente tem a marca do pedido, e a janela diz a observação de quem sai", async () => {
+    await abrir();
+    expect(lancadas()[0].getByText("Pedido da mesa")).toBeInTheDocument();
+    expect(lancadas()[1].queryByText("Pedido da mesa")).not.toBeInTheDocument();
+    await clicar("Cancelar Chope", lancadas()[0]);
+    expect(janela(".cart-panel__modal").getByText(ALERGIA, { exact: false })).toBeInTheDocument();
+    expect(janela(".cart-panel__modal").getByText("Pedido da mesa")).toBeInTheDocument();
+    await clicar("Cancelar", janela(".cart-panel__modal"));
+    await clicar("Cancelar Chope", lancadas()[1]);
+    expect(janela(".cart-panel__modal").getByText("Chope")).toBeInTheDocument();
+    expect(janela(".cart-panel__modal").queryByText(ALERGIA, { exact: false })).not.toBeInTheDocument();
+    expect(janela(".cart-panel__modal").queryByText("Pedido da mesa")).not.toBeInTheDocument();
+  });
+
+  it("e a escolha, quando é o que distingue uma da outra", async () => {
+    await abrir([REFRI("r1", "Coca"), REFRI("r2", "Fanta")]);
+    await clicar("Cancelar Refri", lancadas()[1]);
+    expect(janela(".cart-panel__modal").getByText("Fanta", { exact: false })).toBeInTheDocument();
+  });
+});
+
+describe("na janela Transferir itens", () => {
+  const deTransferir = () => todas(".pdv__transfer-item").map((l) => within(l));
+
+  it("cada linha diz a observação, a escolha e se veio do pedido da mesa", async () => {
+    await abrir([DO_CLIENTE, DA_PESSOA, REFRI("r1", "Coca"), REFRI("r2", "Fanta")]);
+    await clicar("Transferir");
+    const [doCliente, daPessoa, coca, fanta] = deTransferir();
+    expect(doCliente.getByText(ALERGIA, { exact: false })).toBeInTheDocument();
+    expect(doCliente.getByText("Pedido da mesa")).toBeInTheDocument();
+    expect(daPessoa.queryByText(ALERGIA, { exact: false })).not.toBeInTheDocument();
+    expect(daPessoa.queryByText("Pedido da mesa")).not.toBeInTheDocument();
+    expect(coca.getByText("Coca", { exact: false })).toBeInTheDocument();
+    expect(fanta.getByText("Fanta", { exact: false })).toBeInTheDocument();
+  });
+});

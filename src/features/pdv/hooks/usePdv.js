@@ -668,8 +668,8 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
   };
 
   // ── Remover (cancelar) item na tela de finalizar, Leva 15.1 ──
-  // Recebe o item agrupado do CheckoutView (name+price) e cancela a
-  // quantidade pedida nas linhas lançadas correspondentes, na ordem, a última
+  // Recebe o item da lista do CheckoutView (`itensDoResumo`) e cancela a
+  // quantidade pedida nas linhas lançadas do grupo dele, na ordem, a última
   // pela metade quando a remoção é parcial (pedidosDoGrupo).
   //
   // TD036 (rodada 207): quem cancela é o banco, com a senha conferida no mesmo

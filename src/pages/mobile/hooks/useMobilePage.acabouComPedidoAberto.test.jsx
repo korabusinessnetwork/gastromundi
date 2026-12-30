@@ -436,6 +436,8 @@ describe("o item do pedido da mesa no carrinho", () => {
     expect(result.current.toast).toBe(NA_ABA);
     // As folhas ficam por cima do aviso.
     expect([result.current.cartAberto, result.current.showLancar]).toEqual([false, false]);
+    // Quem fechou foi a tela, com o dedo da pessoa ainda no botão (ajuste 2 da revisão da rodada 340).
+    expect(result.current.cartFechouSozinho).toBe(true);
     expect(linhas(result)).toEqual(["1x Pizza 40"]);
     act(() => { vi.advanceTimersByTime(8_000); });
     expect(result.current.toast).toBe(NA_ABA);
