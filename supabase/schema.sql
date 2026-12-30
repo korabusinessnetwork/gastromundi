@@ -540,7 +540,7 @@ CREATE TABLE public.pending (
 -- negativa no que saiu e positiva no que chegou: gravar_itens_comanda soma o que o aparelho não viu à
 -- quantidade que ele mandou. O que o app mandar nela é jogado fora. A linha leva em `transferencias` as chaves
 -- por que passou (o gatilho repõe a que faltar), e a que chegou nova por uma transferência, a hora do lançamento
--- em `lancado_em`, com `launched_at` vazio.
+-- em `lancado_em`, com `launched_at` vazio. A cozinha compara as linhas sem essa marca (cozinha_itens_da_comanda).
 
 -- ── pedidos_de_conta — 20270312_pedir_a_conta.sql ─────────────
 -- A mesa pediu a conta, avisado pelo celular do garçom (rodada 252). Vale
@@ -2197,12 +2197,14 @@ CREATE TABLE public.vigia_conferencias (
 --   p_transferencia de novo devolve o que já aconteceu. GMC03 item mudou, GMC07 em uso, GMC08 nome que já existe, P0002)
 -- excluir_comanda_conferida(p_id, p_linhas, p_chave) → 20270521 (SECURITY DEFINER, só authenticated: a exclusão de comanda
 --   feita sem internet, no reenvio da fila. Só saem as linhas que o aparelho conhecia, com a cópia no arquivo; o que entrou
---   depois continua na comanda aberta. No estabelecimento do login, com a mensalidade em dia; com item ativo, só caixa,
+--   depois continua na comanda aberta, sem o cliente de quem pagou, e o pedido de conta dele em pedidos_de_conta termina
+--   (comanda_fechada). No estabelecimento do login, com a mensalidade em dia; com item ativo, só caixa,
 --   gerente e admin, GMC09. A mesma p_chave de novo não tira mais nada)
 -- junta_na_transferencia(jsonb, jsonb), comanda_depois_da_transferencia(pending) → 20270521 (peças delas, sem EXECUTE para ninguém)
 -- numero_do_item(jsonb, numeric), linhas_ativas_da_comanda(jsonb), itens_da_comanda_baixaram(jsonb, jsonb), so_lanca_na_comanda(),
 --   com_as_transferencias(jsonb, jsonb) → 20270521 (a leitura do item, a regra da trava do garçom e a marca da transferência
 --   na linha; executáveis por authenticated porque o gatilho e a gravar_itens_comanda rodam com o login de quem grava)
+-- cozinha_itens_da_comanda(jsonb) → 20270311 e 20270521 (os itens como a cozinha os conta, sem a marca `transferencias`; sem EXECUTE)
 -- gravar_itens_comanda(p_id, p_items, p_base_uids, p_total) → 20261202, 20270209 e 20270521 (SECURITY INVOKER; a lista velha não
 --   desfaz cancelamento nem transferência, e a do garçom não diminui o que outro aparelho somou)
 -- limpar_jarvas_eventos(p_dias, p_dias_documento, p_lote) (só service role; pg_cron limpar-jarvas-eventos todo dia às 7h30 UTC; 90 dias, 1 ano para quem viu o documento) → 20270220

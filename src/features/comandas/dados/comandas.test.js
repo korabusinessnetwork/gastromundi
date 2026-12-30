@@ -9,9 +9,10 @@ vi.mock("@/lib/supabase", async () => {
 
 import {
   excluirComanda, excluirComandaConferida, aoSobrarComanda, COMANDA_NAO_APAGADA, buscarComandaAbertaPorNumero, gravarItensComanda,
+  soltarOQueEsperaOCaixa, MOTIVO_ESPERA_O_CAIXA,
   transferirItensNoBanco, bancoTransfereItens, relerDepoisDaTransferencia,
 } from "./comandas";
-import { criarFila, drenarFila } from "@/lib/offline/fila";
+import { drenarFila } from "@/lib/offline/fila";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { isErroDeRede } from "@/lib/offline/rede";
 
@@ -119,35 +120,55 @@ describe("buscarComandaAbertaPorNumero pula o espelho do delivery", () => {
 
 // Rodada 342: a operação que o caixa fez sem internet e outro login está mandando. O banco recusa ao garçom
 // apagar comanda e tirar item (GMC09, migration 20270521), e a fila descarta de vez o que não é falha de
-// rede. Marcada, ela espera na fila quem possa gravar, e as de trás seguem.
+// rede. Marcada, ela fica parada na fila até entrar quem possa gravar, e as de trás seguem.
 describe("o que só o caixa pode fazer espera na fila, em vez de ser descartado", () => {
   const RECUSA = { code: "GMC09", message: "O garçom não apaga comanda com item lançado.", details: null, hint: null };
+  const PARADA = { ...RECUSA, guardarNaFila: true, motivoGuardada: MOTIVO_ESPERA_O_CAIXA };
+  beforeEach(() => { filaOffline.limpar(); });
 
   it("apagar a comanda e gravar os itens voltam marcados para continuar na fila", async () => {
     mockSupabase.current.setTableError("pending", RECUSA);
-    expect((await excluirComanda("c1")).error).toEqual({ ...RECUSA, manterNaFila: true });
+    expect((await excluirComanda("c1")).error).toEqual(PARADA);
 
     mockSupabase.current.rpc.mockResolvedValueOnce({ data: null, error: RECUSA });
-    expect((await gravarItensComanda({ id: "c1", items: [], baseUids: ["u1"], total: 0 })).error).toEqual({ ...RECUSA, manterNaFila: true });
+    expect((await gravarItensComanda({ id: "c1", items: [], baseUids: ["u1"], total: 0 })).error).toEqual(PARADA);
   });
 
   // O caixa cobrou sem internet, saiu, e um garçom entrou no mesmo aparelho: a comanda paga não pode voltar
   // a ficar aberta para sempre. A exclusão espera o caixa, e o que está atrás dela na fila sobe.
   it("no reenvio da fila, a exclusão fica guardada até o caixa entrar, e o resto sobe", async () => {
-    const guardado = new Map();
-    const fila = criarFila({ storage: { getItem: (k) => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, v), removeItem: (k) => guardado.delete(k) } });
-    fila.enfileirar({ tipo: "delete", id: "paga" });
-    fila.enfileirar({ tipo: "delete", id: "vazia" });
+    filaOffline.enfileirar({ tipo: "delete", id: "paga", __tenant: "loja-a" });
+    filaOffline.enfileirar({ tipo: "delete", id: "vazia", __tenant: "loja-a" });
     let quem = "garcom";
+    const foramAoBanco = [];
     mockSupabase.current.setTableHandler("pending", () => {
       const id = mockSupabase.current.calls.findLast((c) => c.method === "eq").args[1];
+      foramAoBanco.push(id);
       return quem === "garcom" && id === "paga" ? { data: null, error: RECUSA } : { data: [{ id }], error: null };
     });
-    const passada = () => drenarFila({ fila, executar: (op) => excluirComanda(op.id), isErroDeRede });
+    const passada = () => drenarFila({ fila: filaOffline, executar: (op) => excluirComanda(op.id), isErroDeRede, tenantAtual: "loja-a" });
     expect(await passada()).toMatchObject({ enviadas: 1, falhas: [], restantes: 1 });
-    expect(fila.listar().map((op) => op.id)).toEqual(["paga"]);
+    expect(filaOffline.listar().map((op) => op.id)).toEqual(["paga"]);
+
+    // Parada: não vai ao banco de novo a cada minuto enquanto o garçom está no aparelho.
+    foramAoBanco.splice(0);
+    expect(await passada()).toMatchObject({ enviadas: 0, falhas: [], restantes: 1 });
+    expect(foramAoBanco).toEqual([]);
+
     quem = "caixa";
+    soltarOQueEsperaOCaixa("loja-a");
     expect(await passada()).toMatchObject({ enviadas: 1, falhas: [], restantes: 0 });
+  });
+
+  it("quem entra só solta o que é do estabelecimento dele, e só o que esperava o caixa", () => {
+    filaOffline.enfileirar({ tipo: "delete", id: "minha", __tenant: "loja-a", retida: { motivo: MOTIVO_ESPERA_O_CAIXA } });
+    filaOffline.enfileirar({ tipo: "delete", id: "de-outra-loja", __tenant: "loja-b", retida: { motivo: MOTIVO_ESPERA_O_CAIXA } });
+    filaOffline.enfileirar({ tipo: "insert_venda", id: "com-desconto", __tenant: "loja-a", retida: { motivo: "desconto_sem_autorizacao" } });
+    const paradas = () => filaOffline.listar().filter((op) => op.retida).map((op) => op.id);
+    soltarOQueEsperaOCaixa(null);
+    expect(paradas()).toEqual(["minha", "de-outra-loja", "com-desconto"]);
+    soltarOQueEsperaOCaixa("loja-a");
+    expect(paradas()).toEqual(["de-outra-loja", "com-desconto"]);
   });
 
   it("e qualquer outra recusa segue como veio", async () => {
@@ -197,11 +218,35 @@ describe("a exclusão que esperou na fila não leva o que entrou depois", () => 
     responder({ saiu: false, comanda: null });
     expect((await excluirComanda("c1")).error).toMatchObject({ code: COMANDA_NAO_APAGADA });
     responder(null, { code: "GMC09", message: "O garçom não apaga comanda com item lançado." });
-    expect((await excluirComanda("c1")).error).toMatchObject({ code: "GMC09", manterNaFila: true });
+    expect((await excluirComanda("c1")).error).toMatchObject({ code: "GMC09", guardarNaFila: true });
     const rede = { message: "TypeError: Failed to fetch" };
     responder(null, rede);
     expect((await excluirComanda("c1")).error).toBe(rede);
     expect(apagouDireto()).toBe(false);
+  });
+
+  // Ajuste 2 da revisão. O reenvio só tira da fila no fim da passada, e a segunda exclusão da mesma comanda
+  // subia com as linhas e a chave da primeira: o banco dizia que já tinha acontecido, e nada saía.
+  it("com duas exclusões da mesma comanda na fila, cada uma sobe com as linhas e a chave dela", async () => {
+    filaOffline.limpar();
+    const PICANHA = { uid: "p1", name: "Picanha", price: 120, qty: 1 };
+    filaOffline.enfileirar({ tipo: "delete", id: "c1", __tenant: "loja-a", linhas: LINHAS });
+    filaOffline.enfileirar({ tipo: "delete", id: "c1", __tenant: "loja-a", linhas: [...LINHAS, PICANHA] });
+    const [primeira, segunda] = filaOffline.listar();
+    const avisos = [];
+    const parar = aoSobrarComanda((aviso) => avisos.push(aviso));
+    // A internet cai na primeira passada, antes da resposta: nada foi respondido, e a primeira vai de novo.
+    responder(null, { message: "TypeError: Failed to fetch" });
+    const passada = () => drenarFila({ fila: filaOffline, executar: (op) => excluirComanda(op.id), isErroDeRede, tenantAtual: "loja-a" });
+    expect(await passada()).toMatchObject({ enviadas: 0, restantes: 2 });
+    responder({ saiu: false, comanda: { id: "c1", items: [PICANHA], total: 120 } });
+    responder({ saiu: true, comanda: null });
+    expect(await passada()).toMatchObject({ enviadas: 2, falhas: [], restantes: 0 });
+    expect(mockSupabase.current.rpc.mock.calls.map(([, args]) => [args.p_chave, args.p_linhas.length]))
+      .toEqual([[primeira.uid, 1], [primeira.uid, 1], [segunda.uid, 2]]);
+    // O que sobrou da primeira a segunda já cobrou: a comanda não volta para a tela.
+    expect(avisos).toEqual([]);
+    parar();
   });
 
   it("o banco sem a função apaga como antes, e a operação guardada por uma versão antiga também", async () => {

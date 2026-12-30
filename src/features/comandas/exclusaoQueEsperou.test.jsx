@@ -47,6 +47,10 @@ const mockSupabase = vi.hoisted(() => {
       if (nome === "assinatura_atual_ativa") return { data: true, error: null };
       const comanda = banco.comandas.find((c) => c.id === args.p_id);
       if (nome === "gravar_itens_comanda" && comanda) {
+        const enviados = args.p_items.map((i) => i.uid);
+        if (banco.perfil.role === "garcom" && comanda.items.some((i) => args.p_base_uids.includes(i.uid) && !enviados.includes(i.uid))) {
+          return { data: null, error: { ...GMC09, message: "O garçom não tira nem diminui item já lançado." } };
+        }
         const conhecidos = [...args.p_base_uids, ...args.p_items.map((i) => i.uid)];
         comanda.items = [...args.p_items, ...comanda.items.filter((i) => !conhecidos.includes(i.uid))];
         comanda.total = total(comanda.items);
@@ -54,8 +58,12 @@ const mockSupabase = vi.hoisted(() => {
       }
       if (nome === "excluir_comanda_conferida") {
         if (banco.semAFuncao) return { data: null, error: { code: "PGRST202", message: "Could not find the function" } };
+        if (banco.semRedeNaExclusao) return { data: null, error: SEM_REDE };
+        banco.exclusoes += 1;
         if (banco.perfil.role === "garcom") return { data: null, error: GMC09 };
         if (!comanda) return { data: { saiu: false, comanda: null }, error: null };
+        if (comanda.chaves?.includes(args.p_chave)) return { data: { saiu: false, comanda: structuredClone(comanda) }, error: null };
+        comanda.chaves = [...(comanda.chaves ?? []), args.p_chave];
         comanda.items = comanda.items.filter((i) => !args.p_linhas.some((l) => l.uid === i.uid));
         comanda.total = total(comanda.items);
         if (comanda.items.length > 0) return { data: { saiu: false, comanda: structuredClone(comanda) }, error: null };
@@ -99,7 +107,7 @@ const CAIXA = { id: 2, name: "Carla", username: "carla", role: "caixa", auth_id:
 const CERVEJA = { uid: "u1", id: 1, name: "Cerveja", price: 16, qty: 3 };
 const PICANHA = { uid: "p1", id: 8, name: "Picanha", price: 120, qty: 1 };
 
-let onLineOriginal, app;
+let onLineOriginal, app, relogio;
 const respirar = async (n = 10) => { for (let i = 0; i < n; i++) await act(async () => {}); };
 async function rede(ligada) {
   banco.online = ligada;
@@ -119,6 +127,12 @@ async function trocarPara(perfil) {
 }
 const naTela = () => app.current.pending.find((c) => c.id === "c5");
 const naFila = () => filaOffline.listar().map((op) => op.tipo);
+const abertasNaTela = () => app.current.pending.map((c) => c.comanda).sort();
+/** O tempo real caiu e voltou: é a hora em que o app relê as comandas (D-14). */
+const tempoRealVolta = async () => {
+  await act(async () => { window.dispatchEvent(new Event("kora:tempo-real-voltou")); });
+  await respirar();
+};
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -126,11 +140,13 @@ beforeEach(async () => {
   window.sessionStorage.clear();
   filaOffline.limpar();
   Object.assign(banco, {
-    online: true, semAFuncao: false, perfil: CAIXA, proximoLogin: null,
+    online: true, semAFuncao: false, semRedeNaExclusao: false, exclusoes: 0, perfil: CAIXA, proximoLogin: null,
     sessao: { access_token: TOKEN_DE_TESTE, user: { id: CAIXA.auth_id } },
     comandas: [{ id: "c5", comanda: "5", status: "open", items: [CERVEJA], total: 48 }],
   });
   guardarTokenDeTeste();
+  // O app guarda a função do relógio ao montar: para adiantá-lo, ela já tem de ser a espiada.
+  relogio = vi.spyOn(Date, "now");
   onLineOriginal = Object.getOwnPropertyDescriptor(window.navigator, "onLine");
   Object.defineProperty(window.navigator, "onLine", { configurable: true, get: () => banco.online });
   app = { current: null };
@@ -145,6 +161,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  relogio.mockRestore();
   if (onLineOriginal) Object.defineProperty(window.navigator, "onLine", onLineOriginal);
   else delete window.navigator.onLine;
 });
@@ -185,5 +202,101 @@ describe("a comanda cobrada sem internet, e o cliente seguinte", () => {
     await rede(true);
     expect(naFila()).toEqual([]);
     expect(banco.comandas).toEqual([]);
+  });
+});
+
+// Ajuste 2 da revisão. O app só relê as comandas ao voltar se nada na fila ainda vai subir, para o que foi
+// feito sem internet não sumir da tela. A exclusão que espera o caixa fica horas ali: com ela contando, a
+// comanda paga em outro aparelho continuava aberta para o garçom, e o que ele lançava nela se perdia calado.
+describe("o que espera o caixa não para a lista do garçom", () => {
+  const COMANDA_12 = { id: "c12", comanda: "12", status: "open", items: [CERVEJA], total: 48 };
+
+  beforeEach(async () => {
+    banco.online = true;
+    await trocarPara(GARCOM);
+    expect(naFila()).toEqual(["delete"]);
+  });
+
+  it("o tempo real volta, e a lista é a do banco: entra a que abriu em outro aparelho, e sai a que foi paga lá", async () => {
+    banco.comandas.push(COMANDA_12);
+    await tempoRealVolta();
+    expect(abertasNaTela()).toEqual(["12", "5"]);
+
+    banco.comandas = banco.comandas.filter((c) => c.id !== "c12");
+    await tempoRealVolta();
+    expect(abertasNaTela()).toEqual(["5"]);
+    expect(naFila()).toEqual(["delete"]);
+  });
+
+  it("e também ao voltar para o app, com o celular desbloqueado", async () => {
+    banco.comandas.push(COMANDA_12);
+    relogio.mockReturnValue(Date.now() + 10 * 60_000);
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    await respirar();
+    expect(abertasNaTela()).toEqual(["12", "5"]);
+  });
+
+  it("a exclusão não vai ao banco a cada volta da fila enquanto o garçom está no aparelho, e sobe quando o caixa entra", async () => {
+    const depoisDaRecusa = banco.exclusoes;
+    await rede(false);
+    await rede(true);
+    expect(banco.exclusoes).toBe(depoisDaRecusa);
+    expect(naFila()).toEqual(["delete"]);
+    await trocarPara(CAIXA);
+    expect(naFila()).toEqual([]);
+    expect(banco.comandas).toEqual([]);
+  });
+
+  it("vale também para a linha inteira que o caixa transferiu sem internet, e ela sobe quando ele volta", async () => {
+    banco.comandas.push({ id: "c6", comanda: "6", status: "open", items: [CERVEJA, PICANHA], total: 168 });
+    await trocarPara(CAIXA);
+    await rede(false);
+    await act(async () => { await app.current.updatePending("c6", { items: [CERVEJA], total: 48 }, { baseItems: [CERVEJA, PICANHA] }); });
+    banco.online = true;
+    await trocarPara(GARCOM);
+    expect(naFila()).toEqual(["update_itens"]);
+
+    banco.comandas.push(COMANDA_12);
+    await tempoRealVolta();
+    expect(abertasNaTela()).toEqual(["12", "6"]);
+
+    await trocarPara(CAIXA);
+    expect(naFila()).toEqual([]);
+    expect(banco.comandas.find((c) => c.id === "c6").items).toEqual([CERVEJA]);
+  });
+
+  it("o que o próprio garçom lançou e ainda não subiu continua segurando a lista: não some da tela dele", async () => {
+    // O link caiu com o navegador dizendo que há internet: o lançamento vai para a fila.
+    banco.online = false;
+    await act(async () => { await app.current.updatePending("c5", { items: [CERVEJA, PICANHA], total: 168 }, { baseItems: [CERVEJA] }); });
+    await respirar();
+    expect(naFila()).toEqual(["delete", "update_itens"]);
+    banco.online = true;
+    await tempoRealVolta();
+    expect(naTela().items).toEqual([CERVEJA, PICANHA]);
+  });
+});
+
+// Ajuste 2 da revisão: a mesma comanda cobrada duas vezes sem internet. A segunda exclusão subia com as
+// linhas da primeira, o banco respondia "já aconteceu", e a Picanha paga ficava aberta para cobrar de novo.
+describe("duas exclusões da mesma comanda na fila", () => {
+  it("cada uma leva o que ela conhecia, e a comanda paga pela segunda vez sai", async () => {
+    banco.online = true;
+    await trocarPara(GARCOM);
+    await act(async () => { await app.current.updatePending("c5", { items: [CERVEJA, PICANHA], total: 168 }, { baseItems: [CERVEJA] }); });
+    // O caixa entra, e a internet cai antes de a exclusão subir. Ele cobra a 5 de novo, com a Picanha.
+    banco.semRedeNaExclusao = true;
+    await trocarPara(CAIXA);
+    expect(naTela().items).toHaveLength(2);
+    await rede(false);
+    await act(async () => { await app.current.removePending("c5"); });
+    expect(naFila()).toEqual(["delete", "delete"]);
+
+    banco.semRedeNaExclusao = false;
+    await rede(true);
+    expect(naFila()).toEqual([]);
+    expect(banco.comandas).toEqual([]);
+    expect(naTela()).toBeUndefined();
+    expect(reportarFalha).not.toHaveBeenCalled();
   });
 });

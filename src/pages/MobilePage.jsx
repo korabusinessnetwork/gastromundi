@@ -605,6 +605,7 @@ export default function MobilePage() {
           tentativa={semResposta}
           onTransferir={(mandado) => tentativasDeTransferencia.comecar(orderDetalhe, mandado)}
           onConferir={() => tentativasDeTransferencia.conferir(orderDetalhe)}
+          conferirSozinha={tentativasDeTransferencia.conferirNaJanela}
           onFechar={sairDaTransferencia}
           onFecharComAviso={(texto) => { setTransferindo(null); avisar(texto, 6000); }}
         />

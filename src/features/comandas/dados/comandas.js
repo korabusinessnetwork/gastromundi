@@ -11,18 +11,35 @@ import { filaOffline } from "@/lib/offline/filaApp";
 
 const COLUNAS_COMANDA = "id,comanda,items,status,note,total,garcom,created_by,created_at,updated_at,mesa,apelido,cliente_id,cliente_nome";
 
+/** Por que a operação está parada na fila: o banco só a aceita de quem é do caixa. */
+export const MOTIVO_ESPERA_O_CAIXA = "espera_o_caixa";
+
 /**
  * O banco não deixa o garçom apagar comanda nem tirar item já lançado (rodada 342, migration 20270521), e
  * nenhuma tela dele faz isso. A recusa só aparece no reenvio da fila sem internet, quando o caixa cobrou ou
- * transferiu, saiu, e um garçom entrou no mesmo aparelho. `manterNaFila` é a marca que o reenvio já
- * conhece: a operação espera ali quem possa gravar, em vez de ser descartada com a venda por entrar.
+ * transferiu, saiu, e um garçom entrou no mesmo aparelho. `guardarNaFila` é o destino que o reenvio já conhece
+ * para o que só uma pessoa resolve: a operação fica na fila, parada, em vez de ser descartada com a venda por
+ * entrar. Parada, ela não vai ao banco a cada passada, e não conta como "ainda vai subir": as comandas
+ * continuam sendo relidas ao voltar para o app (ajuste 2 da revisão). Quem a solta é `soltarOQueEsperaOCaixa`.
  */
 const esperaQuemPode = (resposta) => {
   const { error } = resposta ?? {};
   if (error?.code !== CODIGO_SO_O_CAIXA_TIRA) return resposta;
   const { code, message, details = null, hint = null } = error;
-  return { ...resposta, error: { code, message, details, hint, manterNaFila: true } };
+  return { ...resposta, error: { code, message, details, hint, guardarNaFila: true, motivoGuardada: MOTIVO_ESPERA_O_CAIXA } };
 };
+
+/**
+ * Entrou no aparelho quem pode: o que esperava por ele volta a subir na próxima passada da fila.
+ *
+ * @param {string|null|undefined} tenant o estabelecimento de quem entrou: a operação de outro continua parada
+ */
+export function soltarOQueEsperaOCaixa(tenant) {
+  if (!tenant) return;
+  for (const op of filaOffline.listar()) {
+    if (op.retida?.motivo === MOTIVO_ESPERA_O_CAIXA && op.__tenant === tenant) filaOffline.atualizarPorUid(op.uid, { retida: null });
+  }
+}
 
 export function listarComandas(colunas) {
   return supabase.from("pending").select(colunas).order("created_at", { ascending: false });
@@ -97,17 +114,33 @@ export function aoSobrarComanda(fn) {
 }
 
 /**
+ * As exclusões da fila que o banco já respondeu. O reenvio só tira da fila no fim da passada, e até lá a que
+ * subiu continua na lista, na frente da segunda exclusão da mesma comanda.
+ */
+const respondidas = new Set();
+
+/**
  * A exclusão que esperou na fila sem internet, no reenvio (`useDrenoFilaOffline`, que passa só o id). Ela
  * pode ter esperado horas: a que o caixa deixou num aparelho em que um garçom entrou só sobe quando um caixa
  * entrar de novo ali (GMC09). O que foi lançado na comanda nesse meio tempo não pode sair com a conta paga.
  * As linhas que o aparelho conhecia ficam na própria operação, que continua na fila até o reenvio terminar.
  * A operação guardada por uma versão antiga do app não as tem, e apaga como antes.
+ *
+ * A mesma comanda pode ter duas exclusões na fila: cobrada, ela voltou para a tela com o que entrou depois, e
+ * foi cobrada de novo. O reenvio vai na ordem, então a da vez é a primeira que o banco ainda não respondeu
+ * (ajuste 2 da revisão).
  */
 export async function excluirComanda(id) {
-  const guardada = filaOffline.listar().find((op) => op?.tipo === "delete" && op.id === id);
+  const daComanda = filaOffline.listar().filter((op) => op.tipo === "delete" && op.id === id && !op.retida);
+  const faltam = daComanda.filter((op) => !respondidas.has(op.uid));
+  const guardada = faltam[0] ?? daComanda[0];
   if (!Array.isArray(guardada?.linhas)) return apagarComanda(id);
   const resposta = await excluirComandaConferida(id, { linhas: guardada.linhas, chave: guardada.uid });
-  if (resposta.sobrou) for (const fn of querSaberDaSobra) fn({ comanda: resposta.sobrou, tenant: guardada.__tenant ?? null });
+  if (!resposta.error) respondidas.add(guardada.uid);
+  // Com outra exclusão da mesma comanda por subir, o que sobrou desta já foi cobrado também.
+  if (resposta.sobrou && faltam.length <= 1) {
+    for (const fn of querSaberDaSobra) fn({ comanda: resposta.sobrou, tenant: guardada.__tenant ?? null });
+  }
   return resposta;
 }
 

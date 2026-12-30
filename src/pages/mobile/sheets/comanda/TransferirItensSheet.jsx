@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useImperativeHandle, useState } from "react";
 import { LuArrowLeft, LuArrowLeftRight, LuLoaderCircle, LuLock, LuMinus, LuPlus, LuRefreshCw, LuSearch, LuX } from "react-icons/lu";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
 import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
@@ -28,7 +28,8 @@ import "./TransferirItensSheet.css";
  * a janela mostra o que foi mandado e só deixa conferir, ou conferir depois.
  *
  * `onTransferir(mandado)` e `onConferir()` devolvem o contrato de `useAcoesDeTransferencia`. Quem fecha a
- * janela e dá o aviso do que aconteceu é a tela; aqui se mostra a recusa.
+ * janela e dá o aviso do que aconteceu é a tela; aqui se mostra a recusa. `conferirSozinha` é a ref por onde a
+ * tela manda conferir sem toque, quando a internet volta.
  *
  * A senha sai do campo em toda resposta e em todo passo para trás: o gerente digita, e o celular volta
  * para a mão do garçom.
@@ -102,7 +103,7 @@ function Resumo({ de, para, nova, vao }) {
 
 export default function TransferirItensSheet({
   order, abertas, precisaDaSenha, semInternet, temNoCarrinho, emUsoPorOutro, nomeDeQuemUsa, chaveDeAntes, tentativa, onTransferir, onConferir,
-  onFecharComAviso, onFechar,
+  conferirSozinha, onFecharComAviso, onFechar,
 }) {
   const idDaBusca = useId();
   const [chave] = useState(() => chaveDeAntes ?? novoUuid());
@@ -155,6 +156,7 @@ export default function TransferirItensSheet({
     setSenha("");
     if (resultado?.error) mostrarRecusa(resultado.error);
   };
+  useImperativeHandle(conferirSozinha, () => () => mandar(onConferir));
   const transferir = () => {
     setTransferindo(true);
     mandar(() => onTransferir({

@@ -16,6 +16,7 @@ import {
   SENHA_RECUSADA_AO_CANCELAR_COMANDA, SENHA_RECUSADA_AO_CANCELAR_ITEM, CANCELAR_SEM_INTERNET, ITEM_MUDOU, CANCELAMENTO_SEM_CONFIRMACAO,
 } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { useAcoesDeTransferencia } from "@/features/comandas/hooks/useAcoesDeTransferencia";
+import { useSoltaOQueEsperaOCaixa } from "@/features/comandas/hooks/useSoltaOQueEsperaOCaixa";
 import { funcaoAindaNaoExiste } from "@/features/caixa/dados/caixa";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import { LOCK_TTL_MS, donoDaTrava, nomeTrava } from "@/features/comandas/regras/comandaLock";
@@ -136,6 +137,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   useEffect(() => aoSobrarComanda(({ comanda, tenant }) => {
     if (tenant !== null && tenant === estabelecimentoDaqui?.()) porDeVolta(comanda);
   }), [estabelecimentoDaqui]);
+  useSoltaOQueEsperaOCaixa({ currentUser, estabelecimentoDaqui });
 
   // `baseItems` = snapshot de onde o chamador derivou `changes.items`.
   // Com ele, itens lançados por outro dispositivo (Palm) entre o snapshot

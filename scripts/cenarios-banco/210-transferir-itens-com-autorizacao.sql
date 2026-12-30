@@ -35,7 +35,8 @@
 --  17. a Frente de Caixa com a lista atrasada: ela transfere para uma linha que o
 --      celular acabou de mexer, e nenhuma cerveja some do salão (ajuste 1);
 --  18. a exclusão da comanda cobrada sem internet, que esperou o caixa: o que entrou
---      depois da conta fica na comanda (ajuste 1).
+--      depois da conta fica na comanda (ajuste 1), sem o cliente nem o pedido de conta
+--      de quem já pagou (ajuste 2). No 13, a cozinha com a lista atrasada (ajuste 2).
 -- A 20270521 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -634,6 +635,32 @@ SELECT teste.conferir(teste.rodadas210('f210') = '1 pronto Suco=1', '210.13 e o 
 RESET ROLE;
 ROLLBACK;
 
+-- A Frente de Caixa com a lista atrasada passa adiante uma parte da linha de que o celular já
+-- levou outra (ajuste 2 da revisão): a marca da transferência, que a lista dela não tem, não faz
+-- da linha outro item, e o que está pronto não volta para a cozinha como pedido novo.
+BEGIN;
+SELECT teste.loja210();
+UPDATE public.pending SET items = '[{"uid":"h1","id":101,"name":"Hambúrguer","price":30,"qty":4,"launched_at":"2026-12-30T20:00:00.000Z"}]', total = 120 WHERE id = 'a210';
+UPDATE public.pending SET cozinha_rodadas = jsonb_build_array(jsonb_build_object('n', 1, 'situacao', 'pronto', 'chegou_em', now() - interval '50 minutes',
+  'em_preparo_em', now() - interval '45 minutes', 'pronto_em', now() - interval '30 minutes', 'itens', '{"h1":4}'::jsonb)) WHERE id = 'a210';
+SELECT teste.como210('garcom', 1); SET LOCAL ROLE authenticated;
+SELECT teste.transferir210('a210', '[{"uid":"h1","qty":1}]', 'b210', p_senha => 'senha-gil-210');
+RESET ROLE;
+SELECT teste.como210('caixa', 2); SET LOCAL ROLE authenticated;
+SAVEPOINT celular;
+SELECT public.gravar_itens_comanda('v210', '[{"uid":"h8","id":101,"name":"Hambúrguer","price":30,"qty":1,"launched_at":"2026-12-30T20:00:00.000Z"}]', '{}', 30);
+SELECT teste.conferir(teste.rodadas210('v210') = '1 pronto Hambúrguer=1', '210.13 um hambúrguer pronto que a Frente de Caixa passa adiante com a lista atrasada continua pronto');
+SELECT public.gravar_itens_comanda('a210', '[{"uid":"h1","id":101,"name":"Hambúrguer","price":30,"qty":3,"launched_at":"2026-12-30T20:00:00.000Z"}]', ARRAY['h1'], 90);
+SELECT teste.conferir(teste.rodadas210('a210') = '1 pronto Hambúrguer=2' AND teste.na_cozinha210() LIKE 'aguardando Suco=1 | pronto Hambúrguer=4', '210.13 e no salão continuam os quatro, prontos');
+ROLLBACK TO celular;
+SELECT public.gravar_itens_comanda('v210', '[{"uid":"h8","id":101,"name":"Hambúrguer","price":30,"qty":2,"launched_at":"2026-12-30T20:00:00.000Z"}]', '{}', 60);
+SELECT teste.conferir(teste.rodadas210('v210') = '1 pronto Hambúrguer=2', '210.13 dois de uma vez também');
+ROLLBACK TO celular;
+SELECT teste.tenta210($$INSERT INTO public.pending (id, comanda, items) VALUES ('n210', '41', '[{"uid":"h8","id":101,"name":"Hambúrguer","price":30,"qty":2,"launched_at":"2026-12-30T20:00:00.000Z"}]')$$);
+SELECT teste.conferir(teste.rodadas210('n210') = '1 pronto Hambúrguer=2', '210.13 e para uma comanda nova');
+RESET ROLE;
+ROLLBACK;
+
 -- ── 14. A comanda antiga, com linha sem uid ────────────────────────
 BEGIN;
 SELECT teste.loja210();
@@ -942,6 +969,74 @@ RESET ROLE;
 SELECT teste.como210('caixa', 2); SET LOCAL ROLE authenticated;
 SELECT teste.excluir210('a210', '[{"name":"Água","price":5,"qty":2}]', 'k8');
 SELECT teste.conferir(teste.itens210('a210') = 'Suco×1', '210.18 na comanda antiga, a linha sem uid sai pelo nome e pelo preço');
+RESET ROLE;
+ROLLBACK;
+
+-- Quem pagou leva os dados dele (ajuste 2 da revisão): a conta seguinte não vai para o fiado
+-- nem para a nota do cliente de antes, e a comanda não aparece como quem ainda espera a conta.
+CREATE OR REPLACE FUNCTION teste.conta_de_maria210() RETURNS void LANGUAGE sql AS $$
+  INSERT INTO public.clientes (id, nome, tenant_id) VALUES ('c2100000-0000-0000-0001-000000000001', 'Maria', 'aaaaaaaa-0000-0000-0000-000000000001');
+  UPDATE public.pending SET cliente_id = 'c2100000-0000-0000-0001-000000000001', cliente_nome = 'Maria', note = 'aniversário' WHERE id IN ('a210', 'c210');
+$$;
+CREATE OR REPLACE FUNCTION teste.conta_pedida210(p_id text) RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(COALESCE(desfecho, 'esperando'), ' | ' ORDER BY pedido_em, id) FROM public.pedidos_de_conta WHERE comanda_id = p_id AND tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001';
+$$;
+BEGIN;
+SELECT teste.loja210();
+SELECT teste.conta_de_maria210();
+-- O pedido de conta de outro estabelecimento, com o mesmo id de comanda.
+INSERT INTO public.pedidos_de_conta (tenant_id, comanda_id, pedido_por) VALUES (:B, 'a210', 'Bia');
+SELECT teste.como210('garcom', 1); SET LOCAL ROLE authenticated;
+SAVEPOINT aberta;
+SELECT public.pedir_conta('a210');
+SELECT teste.lancar210('a210', '{"uid":"p1","id":8,"name":"Picanha","price":120,"qty":1}');
+RESET ROLE;
+SELECT teste.como210('caixa', 2); SET LOCAL ROLE authenticated;
+SELECT teste.conferir((SELECT r ->> 'saiu' = 'false' AND r #>> '{comanda,items,0,name}' = 'Picanha' AND r -> 'comanda' -> 'cliente_id' = 'null' AND r -> 'comanda' -> 'cliente_nome' = 'null'
+                         FROM (SELECT teste.excluir210('a210', :CONTA_5, 'c1')::jsonb AS r) x), '210.18 a comanda que sobra volta para a tela sem o cliente que já pagou');
+RESET ROLE;
+SELECT teste.conferir((SELECT cliente_id IS NULL AND cliente_nome IS NULL AND comanda = '5' AND mesa = '1' AND apelido = 'João' AND note = 'aniversário' FROM public.pending WHERE id = 'a210'),
+  '210.18 e fica no banco sem ele, com a mesa, o apelido e a nota, que são da comanda');
+SELECT teste.conferir((SELECT dados ->> 'cliente_nome' = 'Maria' AND dados ->> 'cliente_id' = 'c2100000-0000-0000-0001-000000000001' FROM public.comandas_arquivadas WHERE id LIKE 'a210%'), '210.18 a cópia no arquivo guarda de quem era a conta');
+SELECT teste.conferir(teste.conta_pedida210('a210') = 'comanda_fechada', '210.18 o pedido de conta de quem pagou termina junto');
+SELECT teste.conferir((SELECT encerrado_em IS NULL FROM public.pedidos_de_conta WHERE comanda_id = 'a210' AND tenant_id = :B), '210.18 e o de outro estabelecimento não é tocado');
+ROLLBACK TO aberta;
+-- O cliente seguinte já pediu a conta dele antes de a exclusão subir: o pedido conta a Picanha, e continua esperando.
+SELECT teste.lancar210('a210', '{"uid":"p1","id":8,"name":"Picanha","price":120,"qty":1}');
+SELECT public.pedir_conta('a210');
+RESET ROLE;
+SELECT teste.como210('caixa', 2); SET LOCAL ROLE authenticated;
+SELECT teste.excluir210('a210', :CONTA_5, 'c2');
+SELECT teste.conferir(teste.itens210('a210') = 'Picanha×1' AND teste.conta_pedida210('a210') = 'esperando', '210.18 o pedido de conta feito depois, para o que ficou, continua esperando');
+RESET ROLE;
+ROLLBACK TO aberta;
+-- Na linha que cresceu: antes da conta o pedido tinha três cervejas, e depois, quatro.
+SELECT public.pedir_conta('a210');
+SELECT public.gravar_itens_comanda('a210', (SELECT jsonb_set(items, '{0,qty}', '4') FROM public.pending WHERE id = 'a210'), ARRAY['u1','u2'], 84.4);
+SAVEPOINT cresceu;
+RESET ROLE;
+SELECT teste.como210('caixa', 2); SET LOCAL ROLE authenticated;
+SELECT teste.excluir210('a210', :CONTA_5, 'c3');
+SELECT teste.conferir(teste.itens210('a210') = 'Cerveja×1' AND teste.conta_pedida210('a210') = 'comanda_fechada', '210.18 na linha que cresceu, o pedido feito antes da conta termina');
+RESET ROLE;
+ROLLBACK TO cresceu;
+SELECT public.encerrar_pedido_de_conta((SELECT id FROM public.pedidos_de_conta WHERE comanda_id = 'a210' AND encerrado_em IS NULL), 'cancelado');
+SELECT public.pedir_conta('a210');
+RESET ROLE;
+SELECT teste.como210('caixa', 2); SET LOCAL ROLE authenticated;
+SELECT teste.excluir210('a210', :CONTA_5, 'c4');
+SELECT teste.conferir(teste.itens210('a210') = 'Cerveja×1' AND teste.conta_pedida210('a210') LIKE '%esperando%', '210.18 e o feito depois, que conta a cerveja a mais, não');
+RESET ROLE;
+ROLLBACK TO aberta;
+-- A comanda que a Frente de Caixa esvaziou transferindo, e a de onde só saiu item cancelado: ninguém pagou nada.
+SELECT teste.lancar210('c210', '{"uid":"p2","id":7,"name":"Café","price":5,"qty":1}');
+SELECT public.pedir_conta('c210');
+RESET ROLE;
+SELECT teste.como210('caixa', 2); SET LOCAL ROLE authenticated;
+SELECT teste.excluir210('c210', '[{"uid":"u5","qty":1,"cancelado":true}]', 'c5');
+SELECT teste.excluir210('a210', '[]', 'c6');
+SELECT teste.conferir((SELECT bool_and(cliente_nome = 'Maria' AND cliente_id IS NOT NULL) AND count(*) = 2 FROM public.pending WHERE id IN ('a210', 'c210')) AND teste.conta_pedida210('c210') = 'esperando',
+  '210.18 sem conta paga, o cliente e o pedido de conta continuam na comanda');
 RESET ROLE;
 ROLLBACK;
 

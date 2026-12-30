@@ -54,7 +54,8 @@
 --    `lancado_em`, com `launched_at` vazio: o computador do caixa imprime como
 --    pedido novo toda comanda com um `launched_at` que ele ainda não viu, e a
 --    transferência da Frente de Caixa sai em papel de novo na cozinha por isso
---    (resíduo do spec, ela não muda aqui).
+--    (resíduo do spec, ela não muda aqui). A cozinha_itens_da_comanda (20270311) passa a
+--    ler o item sem a marca `transferencias` (item 3): ela não faz da linha outro item.
 --
 -- 3. A lista velha (fila sem internet, outro aparelho) não ressuscita item
 --    transferido, nem apaga o que chegou. pending.itens_transferidos, que só as
@@ -86,8 +87,9 @@
 --    lançado nela para o cliente seguinte não pode sair junto, sem ser cobrado.
 --    excluir_comanda_conferida recebe as linhas que o aparelho conhecia quando a
 --    comanda saiu da tela dele: só elas saem, com a cópia no arquivo. Se sobrou item
---    ativo, a comanda continua aberta só com ele. A mesma chave de novo não tira mais
---    nada: a resposta pode ter se perdido no caminho.
+--    ativo, a comanda continua aberta só com ele, sem o cliente nem o pedido de conta de
+--    quem já pagou. A mesma chave de novo não tira mais nada: a resposta pode ter se
+--    perdido no caminho.
 --
 -- O QUE FICA ABERTO está no spec, seção de resíduos.
 --
@@ -95,9 +97,10 @@
 -- botão. O app velho com ela continua lançando, somando e cancelando item.
 --
 -- PARA VOLTAR ATRÁS, o texto pronto está no spec, seção "Como voltar atrás": o
--- gatilho sai primeiro, a gravar_itens_comanda volta a ser a da 20270209, e as
--- funções novas e a coluna itens_transferidos saem juntas (é pela coluna que o app
--- sabe que pode mostrar o botão). O que já foi transferido fica como está.
+-- gatilho sai primeiro, a gravar_itens_comanda volta a ser a da 20270209, a
+-- cozinha_itens_da_comanda volta a ser a da 20270311, e as funções novas e a coluna
+-- itens_transferidos saem juntas (é pela coluna que o app sabe que pode mostrar o
+-- botão). O que já foi transferido fica como está.
 --
 -- Idempotente. RODAR MANUALMENTE no SQL Editor do Supabase, como um arquivo só.
 -- ══════════════════════════════════════════════════════════════════
@@ -281,6 +284,32 @@ $$;
 
 REVOKE ALL ON FUNCTION public.com_as_transferencias(jsonb, jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.com_as_transferencias(jsonb, jsonb) TO authenticated;
+
+-- A marca não faz da linha outro item. A cozinha procura de onde veio o item transferido
+-- comparando a linha inteira (cozinha_conferir_rodadas, 20270311), e a Frente de Caixa com a lista
+-- atrasada manda a linha sem a marca: sem achar a origem, o hambúrguer pronto voltava para a fila
+-- como pedido novo. Muda só a leitura do item, que passa a vir sem ela.
+CREATE OR REPLACE FUNCTION public.cozinha_itens_da_comanda(p_items jsonb)
+RETURNS TABLE (ord integer, chave text, item jsonb, qtd numeric)
+LANGUAGE sql
+IMMUTABLE
+SET search_path = public
+AS $$
+  SELECT x.ord, x.chave, x.item, x.qtd
+    FROM (SELECT (t.o - 1)::integer AS ord,
+                 COALESCE(NULLIF(t.e ->> 'uid', ''), '#' || (t.o - 1)) AS chave,
+                 t.e - 'transferencias' AS item,
+                 CASE WHEN t.e ->> 'qty' ~ '^[0-9]{1,9}(\.[0-9]+)?$'
+                      THEN trim_scale(round(substring(t.e ->> 'qty' FROM '^[0-9]+(?:\.[0-9]{1,6})?')::numeric, 3))
+                      ELSE 1 END AS qtd
+            FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_items) = 'array' THEN p_items ELSE '[]'::jsonb END)
+                 WITH ORDINALITY AS t(e, o)
+           WHERE jsonb_typeof(t.e) = 'object'
+             AND NOT public.item_da_comanda_cancelado(t.e)) AS x
+   WHERE x.qtd > 0;
+$$;
+
+REVOKE ALL ON FUNCTION public.cozinha_itens_da_comanda(jsonb) FROM PUBLIC, anon, authenticated, service_role;
 
 -- ── 6. A trava do garçom ──────────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.comanda_garcom_nao_tira_item()
@@ -950,7 +979,8 @@ GRANT EXECUTE ON FUNCTION public.transferir_itens_comanda(text, jsonb, text, tex
 -- [{"uid", "name", "price", "qty", "cancelado"}]. A linha antiga, sem uid, é conhecida pelo
 -- nome e pelo preço, e pode ter ganhado uid ao ser regravada. p_chave: a da operação na fila.
 -- Devolve {saiu, comanda}: a comanda inteira saiu; ou ela continua, só com o que
--- entrou depois; ou as duas coisas falsas, quando ela já não estava aberta.
+-- entrou depois (com o cliente dela, para a tela não ficar com o de quem pagou); ou as
+-- duas coisas falsas, quando ela já não estava aberta.
 CREATE OR REPLACE FUNCTION public.excluir_comanda_conferida(p_id text, p_linhas jsonb, p_chave text DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -967,6 +997,7 @@ DECLARE
   v_movidas jsonb;
   v_quanto  jsonb;
   v_rodadas jsonb;
+  v_cobrada boolean;
   v_total   numeric;
 BEGIN
   IF p_id IS NULL OR left(p_id, 4) = 'dlv_' OR jsonb_typeof(p_linhas) IS DISTINCT FROM 'array' THEN
@@ -993,7 +1024,8 @@ BEGIN
 
   -- Já aconteceu, e a resposta se perdeu: o que sobrou não sai agora.
   IF v_comanda.itens_transferidos @> jsonb_build_array(jsonb_build_object('chave', v_chave)) THEN
-    RETURN jsonb_build_object('saiu', false, 'comanda', public.comanda_depois_da_transferencia(v_comanda));
+    RETURN jsonb_build_object('saiu', false, 'comanda', public.comanda_depois_da_transferencia(v_comanda)
+      || jsonb_build_object('cliente_id', v_comanda.cliente_id, 'cliente_nome', v_comanda.cliente_nome));
   END IF;
 
   -- De cada linha fica o que passa do que o aparelho conhecia.
@@ -1054,17 +1086,39 @@ BEGIN
     INTO v_rodadas
     FROM jsonb_array_elements(v_comanda.cozinha_rodadas) WITH ORDINALITY AS r(v, o);
 
+  -- Quem pagou foi embora, e leva os dados dele: a conta seguinte iria para o fiado, ou para o CPF na
+  -- nota, do cliente de antes. O pedido de conta dele termina junto. O que já conta alguma coisa do que
+  -- fica foi feito depois, pelo cliente seguinte, e continua esperando. A comanda esvaziada por uma
+  -- transferência não foi paga: nada ativo sai dela aqui, e nada disso muda.
+  v_cobrada := EXISTS (SELECT 1 FROM public.linhas_ativas_da_comanda(v_sai));
+  IF v_cobrada THEN
+    UPDATE public.pedidos_de_conta c
+       SET encerrado_em = now(), desfecho = 'comanda_fechada'
+     WHERE c.tenant_id = v_tenant
+       AND c.comanda_id = v_comanda.id
+       AND c.encerrado_em IS NULL
+       AND NOT EXISTS (
+         SELECT 1
+           FROM public.linhas_ativas_da_comanda(v_fica) l
+           LEFT JOIN jsonb_to_recordset(v_movidas) AS m(uid text, qtd numeric) ON m.uid = l.uid
+          WHERE l.uid IS NOT NULL
+            AND public.numero_do_item(c.itens_no_pedido -> l.uid, 0) > COALESCE(-m.qtd, 0));
+  END IF;
+
   SELECT round(COALESCE(sum(l.qtd * l.preco), 0), 2) INTO v_total FROM public.linhas_ativas_da_comanda(v_fica) l;
   UPDATE public.pending p
      SET items              = public.com_as_transferencias(v_fica, v_movidas),
          total              = v_total,
+         cliente_id         = CASE WHEN v_cobrada THEN NULL ELSE p.cliente_id END,
+         cliente_nome       = CASE WHEN v_cobrada THEN NULL ELSE p.cliente_nome END,
          cozinha_rodadas    = COALESCE(v_rodadas, p.cozinha_rodadas),
          itens_transferidos = COALESCE(p.itens_transferidos, '[]'::jsonb) || v_movidas,
          updated_at         = now()
    WHERE p.id = v_comanda.id
      AND p.tenant_id = v_tenant
   RETURNING * INTO v_comanda;
-  RETURN jsonb_build_object('saiu', false, 'comanda', public.comanda_depois_da_transferencia(v_comanda));
+  RETURN jsonb_build_object('saiu', false, 'comanda', public.comanda_depois_da_transferencia(v_comanda)
+      || jsonb_build_object('cliente_id', v_comanda.cliente_id, 'cliente_nome', v_comanda.cliente_nome));
 END;
 $$;
 

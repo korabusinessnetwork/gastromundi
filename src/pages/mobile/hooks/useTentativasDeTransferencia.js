@@ -10,8 +10,8 @@ const MS_ENTRE_CONFERENCIAS = 30_000;
  * A internet que cai no meio da transferência não pode prender o garçom na janela: o celular lança sem
  * internet, e é nessa hora que as outras mesas precisam dele. A tentativa mora aqui, na tela, e não na
  * janela. Ele sai, continua trabalhando, e enquanto não se sabe se os itens mudaram a comanda só deixa
- * conferir. Com a janela fechada, o celular confere sozinho: na hora em que a internet volta, de tempos em
- * tempos e ao voltar para o app.
+ * conferir. O celular confere sozinho: na hora em que a internet volta, de tempos em tempos e ao voltar para
+ * o app. Com a janela aberta quem confere é ela, para mostrar ali mesmo o que a resposta disser (ajuste 2).
  *
  * Uma tentativa é o que a janela mandou, sem a senha, com a `situacao`: "no_caminho" (a resposta ainda não
  * veio), "a_conferir" (a resposta se perdeu) ou "livre" (não transferiu; fica só a chave, que a próxima
@@ -25,6 +25,8 @@ const MS_ENTRE_CONFERENCIAS = 30_000;
 export function useTentativasDeTransferencia({ transferirItens, conferirTransferencia, redeOnline, janela, aindaAberta, aoResponder }) {
   const [tentativas, setTentativas] = useState({});
   const noCaminho = useRef(new Set());
+  // A janela aberta põe aqui o conferir dela.
+  const conferirNaJanela = useRef(null);
   const montada = useRef(true);
   useEffect(() => { montada.current = true; return () => { montada.current = false; }; }, []);
   // O do desenho mais recente, para a resposta que chega depois dele.
@@ -59,14 +61,17 @@ export function useTentativasDeTransferencia({ transferirItens, conferirTransfer
   };
 
   const pendentes = Object.values(tentativas).filter(({ situacao }) => situacao !== "livre");
+  const devendo = pendentes.length > 0;
+  // Sair da janela, ou voltar para ela, confere na hora.
   const forDaJanela = pendentes.some(({ origem }) => origem.id !== janela?.id);
   useEffect(() => {
-    if (!forDaJanela || redeOnline === false) return undefined;
+    if (!devendo || redeOnline === false) return undefined;
     const conferir = () => {
       const { tentativas: todas, janela: aberta } = agora.current;
       for (const tentativa of Object.values(todas)) {
-        if (tentativa.situacao !== "a_conferir" || tentativa.origem.id === aberta?.id) continue;
-        mandar(agora.current.conferirTransferencia, tentativa.origem, tentativa);
+        if (tentativa.situacao !== "a_conferir") continue;
+        if (tentativa.origem.id === aberta?.id && conferirNaJanela.current) conferirNaJanela.current();
+        else mandar(agora.current.conferirTransferencia, tentativa.origem, tentativa);
       }
     };
     conferir();
@@ -75,7 +80,7 @@ export function useTentativasDeTransferencia({ transferirItens, conferirTransfer
     return () => { clearInterval(relogio); parar(); };
     // `mandar` lê tudo do desenho mais recente.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [forDaJanela, redeOnline]);
+  }, [devendo, forDaJanela, redeOnline]);
 
   return {
     /** A tentativa desta comanda que ainda deve uma resposta, ou null. */
@@ -84,5 +89,7 @@ export function useTentativasDeTransferencia({ transferirItens, conferirTransfer
     chaveDe: (id) => tentativas[id]?.pedido.chave,
     comecar: (origem, mandado) => mandar(transferirItens, origem, mandado),
     conferir: (origem) => mandar(conferirTransferencia, origem, tentativas[origem.id]),
+    /** Para a janela: é por aqui que o celular manda ela conferir sozinha. */
+    conferirNaJanela,
   };
 }

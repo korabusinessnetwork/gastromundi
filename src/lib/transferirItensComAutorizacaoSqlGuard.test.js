@@ -144,6 +144,13 @@ const CONFERENCIAS = [
   ["mandada de novo, a mesma exclusão leva o que sobrou", EXCLUIR, /IF v_comanda\.itens_transferidos @> jsonb_build_array\(jsonb_build_object\('chave', v_chave\)\) THEN\s+RETURN/],
   ["o que entrou depois da conta sai junto com ela", EXCLUIR, /IF NOT EXISTS \(SELECT 1 FROM public\.linhas_ativas_da_comanda\(v_fica\)\) THEN\s+DELETE FROM public\.pending/],
   ["o que foi pago sai sem cópia no arquivo", EXCLUIR, /INSERT INTO public\.comandas_arquivadas [\s\S]*?to_jsonb\(v_comanda\) \|\| jsonb_build_object\('items', v_sai, 'total', v_total\), v_tenant\);/],
+  ["a comanda que sobra continua com o cliente que já pagou, e a conta seguinte vai para o fiado ou a nota dele", EXCLUIR,
+    /cliente_id\s+= CASE WHEN v_cobrada THEN NULL ELSE p\.cliente_id END,\s+cliente_nome\s+= CASE WHEN v_cobrada THEN NULL ELSE p\.cliente_nome END,/],
+  ["a resposta não diz de quem é a comanda que sobrou, e a tela continua com o cliente que já pagou", EXCLUIR,
+    /RETURNING \* INTO v_comanda;\s+RETURN jsonb_build_object\('saiu', false, 'comanda', public\.comanda_depois_da_transferencia\(v_comanda\)\s+\|\| jsonb_build_object\('cliente_id', v_comanda\.cliente_id, 'cliente_nome', v_comanda\.cliente_nome\)\);/],
+  ["o pedido de conta de quem já pagou continua aberto, ou o de outro estabelecimento é encerrado", EXCLUIR,
+    /IF v_cobrada THEN\s+UPDATE public\.pedidos_de_conta c\s+SET encerrado_em = now\(\), desfecho = 'comanda_fechada'\s+WHERE c\.tenant_id = v_tenant\s+AND c\.comanda_id = v_comanda\.id\s+AND c\.encerrado_em IS NULL/],
+  ["o pedido de conta do cliente seguinte é encerrado junto", EXCLUIR, /public\.numero_do_item\(c\.itens_no_pedido -> l\.uid, 0\) > COALESCE\(-m\.qtd, 0\)/],
   ["a lista velha de outro aparelho traz de volta o que foi pago", EXCLUIR, /itens_transferidos = COALESCE\(p\.itens_transferidos, '\[\]'::jsonb\) \|\| v_movidas,/],
 ];
 
@@ -209,9 +216,20 @@ describe("migration 20270521, transferir itens com a senha conferida no banco", 
     for (const nome of criadas) expect(SQL, nome).toMatch(new RegExp(`REVOKE (ALL|EXECUTE) ON FUNCTION public\\.${nome}\\(`));
   });
 
-  it("não mexe na regra de acesso de pending, nem em função do delivery ou da cozinha", () => {
+  it("não mexe na regra de acesso de pending, nem em função do delivery", () => {
     expect(SQL).not.toMatch(/\bPOLICY\b|ROW LEVEL SECURITY/);
-    expect(SQL).not.toMatch(/CREATE OR REPLACE FUNCTION public\.(cozinha_|delivery_|comanda_do_delivery|criar_pedido)/);
+    expect(SQL).not.toMatch(/CREATE OR REPLACE FUNCTION public\.(delivery_|comanda_do_delivery|criar_pedido|pedir_conta|encerrar_pedido)/);
+  });
+
+  // Ajuste 2 da revisão: a cozinha procura a origem do item transferido comparando a linha inteira, e a marca
+  // da transferência fazia dela outro item. Só muda a leitura do item, e só nisso.
+  it("da cozinha, só troca a função que lê os itens, igual à da 20270311 sem a marca da transferência", () => {
+    const daCozinha = [...SQL.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w*cozinha\w*)\(/g)].map((m) => m[1]);
+    expect(daCozinha).toEqual(["cozinha_itens_da_comanda"]);
+    const antes = funcao(semComentario(ler("supabase", "migrations", "20270311_cozinha_por_rodada.sql")), "cozinha_itens_da_comanda");
+    expect(antes).toContain("t.e AS item,");
+    expect(funcao(SQL, "cozinha_itens_da_comanda")).toBe(antes.replace("t.e AS item,", "t.e - 'transferencias' AS item,"));
+    expect(SQL).toMatch(/REVOKE ALL ON FUNCTION public\.cozinha_itens_da_comanda\(jsonb\) FROM PUBLIC, anon, authenticated, service_role;/);
   });
 
   it("avisa o vigia no fim e entra na reaplicação dos cenários", () => {

@@ -341,6 +341,10 @@ describe("a resposta que se perdeu no caminho", () => {
     await clicar("Adicionar à Comanda");
     expect(updatePending).toHaveBeenCalledWith("c6", expect.objectContaining({ items: [expect.objectContaining({ name: "Suco" })] }), expect.anything());
 
+    // A folha da comanda 6 abre sozinha logo depois do lançamento. Sem esperar por ela, com a máquina ocupada
+    // ela abria por cima da comanda 5.
+    await clicar("Fechar", within(await screen.findByRole("dialog", { name: "Detalhe de Comanda 6" })));
+
     // De volta à comanda 5: transferir de novo, não; só conferir, quando houver internet.
     fireEvent.click(screen.getByRole("tab", { name: /Comandas/ }));
     await clicar(/^Comanda 5/);
@@ -384,6 +388,57 @@ describe("a resposta que se perdeu no caminho", () => {
     expect(conferirTransferencia.mock.calls[0][0].id).toBe("c5");
     expect(screen.getByText("2 itens da Comanda 5 foram para a Comanda 6.")).toBeInTheDocument();
     expect(transferirItens).toHaveBeenCalledTimes(1);
+  });
+
+  // Ajuste 2 da revisão: a frase diz que o celular confere sozinho, e com a janela aberta ele não conferia.
+  // Quem ficava esperando ali, confiando nela, esperava sem fim.
+  it("com a janela aberta, também: a internet volta, ele confere sem nenhum toque, e a janela fecha com o aviso", async () => {
+    await semResposta();
+    await arvore.mudar({ redeOnline: false });
+    expect(conferirTransferencia).not.toHaveBeenCalled();
+    conferirTransferencia.mockResolvedValue(FOI);
+    await arvore.mudar({ redeOnline: true });
+    expect(conferirTransferencia).toHaveBeenCalledTimes(1);
+    expect(conferirTransferencia.mock.calls[0][1]).toEqual({ destino: { id: "c6" }, chave: transferirItens.mock.calls[0][1].chave });
+    semJanela();
+    expect(screen.getByText("2 itens foram para a Comanda 6.")).toBeInTheDocument();
+    expect(transferirItens).toHaveBeenCalledTimes(1);
+  });
+
+  it("e se não aconteceu, a própria janela diz, e o botão de transferir volta nela", async () => {
+    await semResposta();
+    await arvore.mudar({ redeOnline: false });
+    conferirTransferencia.mockResolvedValue(NAO_ACONTECEU);
+    await arvore.mudar({ redeOnline: true });
+    expect(janela().getByRole("alert")).toHaveTextContent("A transferência não aconteceu, e nada mudou.");
+    expect(janela().getByText("2× Cerveja")).toBeInTheDocument();
+    expect(campoDaSenha()).toHaveValue("");
+    digitar(/Senha do administrador/, "1234");
+    transferirItens.mockResolvedValueOnce(FOI);
+    await clicar("Transferir 2 itens", janela());
+    expect(transferirItens.mock.calls[1][1].chave).toBe(transferirItens.mock.calls[0][1].chave);
+    semJanela();
+  });
+
+  it("com o link caído e o aparelho dizendo que há internet, a janela aberta confere de meio em meio minuto", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      await semResposta();
+      let responder;
+      conferirTransferencia.mockReturnValueOnce(new Promise((r) => { responder = r; }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      expect(conferirTransferencia).toHaveBeenCalledTimes(1);
+      expect(janela().getByRole("button", { name: "Conferindo…" })).toBeDisabled();
+      await act(async () => { responder(SEM_CONFIRMACAO); });
+      expect(janela().getByRole("button", { name: "Conferir as comandas" })).toBeEnabled();
+      conferirTransferencia.mockResolvedValue(FOI);
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      semJanela();
+      await act(async () => { await vi.advanceTimersByTimeAsync(90_000); });
+      expect(conferirTransferencia).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("e se a transferência não aconteceu, avisa, e o botão de transferir volta com a mesma chave", async () => {
