@@ -23,6 +23,7 @@ vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
 vi.mock("@/features/jarvas/dados/jarvas", () => ({ emitirEvento: vi.fn() }));
 
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
+import { tokenDe } from "@/test/sessaoDeTeste";
 import CozinhaView from "@/features/cozinha/desktop/CozinhaView";
 import CozinhaModulo from "@/pages/mobile/modulos/cozinha/CozinhaModulo";
 
@@ -52,6 +53,7 @@ function preparar({ products = [BURGUER, BATATA, COCA], disponivel = true, items
 beforeEach(() => {
   vi.clearAllMocks();
   mockSupabase.current.reset();
+  mockSupabase.current.auth.getSession.mockResolvedValue({ data: { session: { access_token: tokenDe({ tenantId: "t1", cargo: "garcom" }) } } });
   marcarAcabou = vi.fn(() => Promise.resolve({ error: null }));
   marcarVoltou = vi.fn(() => Promise.resolve({ error: null }));
 });

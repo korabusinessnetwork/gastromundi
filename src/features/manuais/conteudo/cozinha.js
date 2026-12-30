@@ -6,7 +6,7 @@ export const MANUAIS = [
     id: "cozinha-painel-de-producao",
     area: "cozinha",
     titulo: "Usar o painel de produção da cozinha",
-    resumo: "Como a cozinha acompanha os pedidos lançados, marca o começo do preparo, avisa quando está pronto e tira da venda o prato que acabou.",
+    resumo: "Como a cozinha acompanha os pedidos lançados, marca o começo do preparo, lê a receita do prato, avisa quando está pronto e tira da venda o prato que acabou.",
     modulo: "cozinha",
     tela: { rotulo: "Cozinha", rota: "/app/cozinha" },
     secoes: [
@@ -25,6 +25,8 @@ export const MANUAIS = [
           "Os pedidos ficam em três colunas: “Aguardando”, “Em Preparo” e “Pronto”. Nas duas primeiras, o mais antigo vem primeiro.",
           "Cada cartão mostra a comanda, a mesa, há quanto tempo está na etapa e os itens com as observações.",
           "Quando a mesa pede mais, o que chegou depois vira um cartão novo em “Aguardando”, marcado como 2ª rodada, só com os itens novos. O que já estava em preparo ou pronto continua onde estava.",
+          "Para ver como se faz um prato, toque em “Receita”, ao lado do item. A janela mostra quanto rende, os ingredientes com as quantidades e o modo de preparo.",
+          "As quantidades são da receita inteira, e não do pedido: veja quantas porções ela rende antes de separar os ingredientes. O item sem “Receita” não tem ficha técnica. Quem monta a ficha é a gerência.",
           "Ao começar um pedido, toque em “Iniciar Preparo”. Ele passa para “Em Preparo”.",
           "Quando terminar, toque em “Marcar Pronto”. Ele passa para “Pronto”.",
           "Tocou errado? Use “Voltar para a fila” ou “Voltar para o preparo”.",
@@ -71,7 +73,7 @@ export const MANUAIS = [
         titulo: "No celular",
         passos: [
           "As etapas se chamam “Fila”, “Em preparo” e “Prontos”, e os botões são “Começar preparo” e “Marcar pronto”.",
-          "O aviso de que acabou funciona igual: toque no item, escolha na janela, e a faixa “Acabou hoje” aparece no alto da lista.",
+          "A “Receita” e o aviso de que acabou funcionam igual nos pedidos da “Fila” e em “Em preparo”. No aviso, toque no item, escolha na janela, e a faixa “Acabou hoje” aparece no alto da lista.",
         ],
       },
     ],

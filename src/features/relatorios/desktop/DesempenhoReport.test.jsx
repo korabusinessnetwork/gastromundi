@@ -144,6 +144,20 @@ describe("DesempenhoReport, fichas técnicas que não carregaram", () => {
     await waitFor(() => expect(screen.getByText(/R\$ 180.00 \(60%\)/)).toBeInTheDocument());
     expect(screen.queryByRole("alert")).toBeNull();
   });
+
+  // Rodada 346: o banco esconde as fichas de quem não é da gerência ativa, sem dar
+  // erro. É quem foi rebaixado ou desligado com o Relatório aberto.
+  it("fichas que o banco escondeu também não viram 'sem custo cadastrado'", async () => {
+    mockSupabase.current.setRpcResult("relatorio_vendas", { data: RESUMO_PADRAO, error: null });
+    mockSupabase.current.setRpcResult("gestao_ativa_no_cadastro", { data: false, error: null });
+    mockSupabase.current.setTableError("config", { code: "PGRST116", message: "no rows" });
+
+    render(<DesempenhoReport />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("O custo dos produtos não carregou, então a margem não aparece agora.");
+    expect(screen.queryByText(/sem custo cadastrado/i)).toBeNull();
+    mockSupabase.current.setTableError("config", null);
+  });
 });
 
 // TD073 (rodada 291): o relatório do banco devolve a forma como foi gravada.

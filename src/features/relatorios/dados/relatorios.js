@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { recusaDaGerencia } from "@/features/admin/dados/configDaGerencia";
 import { fusoDoEstabelecimento } from "@/utils/datas";
 import { lerEmPaginas } from "@/lib/dados/paginacao";
 
@@ -240,7 +241,8 @@ export async function buscarRelatorioVendas({ inicio, fim, limiteProdutos = 20, 
  * Busca as fichas técnicas cadastradas (custo por porção), usadas para
  * a margem. Ficam em public.config (key 'fichas_tecnicas') — não é
  * uma tabela normalizada ainda, mas é um único registro pequeno, sem
- * relação com o volume de vendas.
+ * relação com o volume de vendas. O banco só a mostra à gerência ativa: quem
+ * não lê recebe erro, nunca "nenhuma ficha".
  *
  * @returns {Promise<{data: Array<object>, error: object|null}>}
  */
@@ -252,8 +254,9 @@ export async function buscarFichasTecnicas() {
       .eq("key", "fichas_tecnicas")
       .single();
     if (error) {
-      // Nenhuma ficha cadastrada ainda não é erro — só não há linha.
-      if (error.code === "PGRST116") return { data: [], error: null };
+      // Sem linha não é erro para a gerência: nenhuma ficha cadastrada ainda. Para
+      // quem não é da gerência ativa, a chave existe e o banco a esconde (rodada 346).
+      if (error.code === "PGRST116") return { data: [], error: await recusaDaGerencia() };
       return { data: [], error };
     }
     return { data: Array.isArray(data?.value) ? data.value : [], error: null };
