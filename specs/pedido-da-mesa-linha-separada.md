@@ -10,7 +10,7 @@ gelo" (TD115, primeira parte). O que muda, igual no celular do garçom e na Fren
   outra linha, sem esta observação.". O de menos e a lixeira continuam tirando do pedido.
 - **A linha do pedido diz que é dele**, com o ícone da faixa do pedido e "Pedido da mesa".
 - **As duas linhas não se juntam onde alguém lê ou escolhe**: ao gravar na comanda, no papel da cozinha, ao transferir para outra comanda e, desde o ajuste 2 (seção 12), na tela de
-  finalizar. Só a conta impressa e o comprovante continuam somando o mesmo produto numa linha, como sempre: ali ninguém escolhe nada.
+  finalizar. Só a conta impressa e o comprovante continuam somando o mesmo produto numa linha, como sempre: ali ninguém escolhe nada. Desde a rodada 344, o mesmo produto com a mesma escolha.
 - **Depois de lançadas, dá para ver qual é qual** (ajuste 2): a observação, a escolha e a marca "Pedido da mesa" aparecem na folha da comanda do celular, na comanda aberta na Frente de Caixa,
   na janela Transferir itens e nas janelas de tirar um item.
 - **Quando o pedido sai do carrinho, o que a pessoa pôs fica como está**, e o aviso continua dizendo isso.
@@ -316,7 +316,7 @@ número é outro: está dito em cada um.
 29. Tirar a da pessoa deixa ativa a do cliente, com a observação, e o contrário também; a janela diz qual é, e o cancelamento nunca passa do grupo tocado. Prova: "tirar a da pessoa..." e "tirar a do
     cliente..." (duas linhas); "tirar um item da conta" (conta).
 30. O total, a conta impressa, a venda gravada, e com ela a nota e o estoque, são os de antes. Prova: "a conta impressa, o total e a venda gravada..." (duas linhas), que já passava com o código antigo;
-    "o que é cobrado e o papel do cliente não mudam" (conta), contra a conta antiga copiada no teste.
+    "o que é cobrado e o papel do cliente não mudam" (conta), contra a conta antiga copiada no teste. **Mudou na rodada 344**: na conta impressa, cada sabor sai na sua linha. O resto vale, e o papel de item sem escolha é o de antes.
 31. Depois de lançadas, as duas linhas se distinguem pela observação, pela escolha e pela marca na folha do celular e na janela Excluir item, na comanda aberta e na janela de cancelar da Frente de Caixa,
     e na Transferir itens. Prova: "as duas linhas do mesmo item se distinguem..." (excluir); "na comanda aberta..." e "na janela Transferir itens" (duas linhas).
 32. A frase que manda procurar o pedido na lista sai quando ele é recusado por esta pessoa, recusado ou lançado por outro aparelho, e lançado daqui; pego por outro e ainda por lançar, ela fica, e
@@ -428,7 +428,7 @@ Um ponto obrigatório e três menores. Os quatro foram conferidos no código, o 
     pelo Tirar do pedido...", "trocado o sabor pela grade..." e "outra mesa chama com a frase na tela..." (celular); `MobilePage.avisosDoAlto.test.js`, que cobra o CSS, porque o jsdom não desenha; medido no Chrome.
 40. Sem internet, o botão do Wi-Fi do caixa espera o Entendi, e a barra do carrinho não sai da tela. Prova: "sem internet, o botão do Wi-Fi do caixa espera..." (celular); medido no Chrome.
 41. Na tela de finalizar, a mesma escolha é uma linha, em qualquer ordem, e outra escolha, ou outra receita do combo, é outra; cada linha e a janela dizem a sua, e o cancelamento é o da linha tocada. O papel não muda. Prova: "nem
-    o mesmo produto com outra escolha...", "nem o combo cuja receita mudou...", "e a escolha tocada é a que sai..." e "no papel, dois sabores..." (conta); "dois sabores são duas linhas..." (duas linhas).
+    o mesmo produto com outra escolha...", "nem o combo cuja receita mudou...", "e a escolha tocada é a que sai..." e "no papel, dois sabores..." (conta); "dois sabores são duas linhas..." (duas linhas). **"O papel não muda" deixou de valer na rodada 344**, e o teste "no papel, dois sabores..." saiu com ela.
 42. Escrita a observação do cliente, com qualquer letra maiúscula ou minúscula, o aviso sai; escrita só em parte, não. Prova: "tirada a do cliente, e só depois... escrita a observação..." (caixa, três grafias); "conta o que
     ela pôs a mais..." (regra).
 43. Com o lançamento parado e algo da pessoa por pôr de novo, a frase da lista sai com o pedido, e a do que é dela fica até ela ler ou pôr o pedido de novo. Prova: "com o lançamento parado" (caixa); "com a conferência no ar..."
@@ -445,7 +445,8 @@ O texto da seção 12 para `PDV.md` continua valendo, com um item a mais:
 > - **Na tela de finalizar, só são uma linha os itens iguais em tudo**: produto, preço, escolha, observação e dono (o pedido da mesa ou a equipe). O Refri de Coca e o de Fanta são duas. Na conta impressa continuam por nome e preço.
 
 ### Resíduos
-- **A conta impressa junta dois sabores do mesmo preço e só escreve o do primeiro.** É anterior à rodada, e o papel do cliente ficou como estava de propósito. Mudar o papel é decisão do dono.
+- ~~A conta impressa junta dois sabores do mesmo preço e só escreve o do primeiro.~~ Fechado na rodada 344, por decisão do dono de 2026-12-30: cada sabor sai na sua linha (`specs/conta-impressa-por-sabor.md`). O texto novo das duas
+  frases sobre a conta impressa em `PDV.md` está lá, em "Para o integrador", e vale por cima dos daqui.
 - **O aviso de falha na carga ainda pode cobrir a frase no celular.** Ele é fixo no alto da tela inteira e tapa a frase e o Entendi juntos, então ninguém fecha o que não leu. O de que a internet voltou deixava o
   Entendi à mostra: na integração ele passou a esperar o Entendi (`MobilePage.css`, com teste e medido em 360, 390 e 412 px), e o de que o acesso mudou passou a descer para baixo da frase (`AvisoAcessoMudado.jsx`).
 - **Um aviso verde pode sair antes da hora se outro apareceu segundos antes**: o relógio do primeiro apaga o que estiver na tela. Visto no Chrome, com o "Não deu para guardar neste celular" logo antes do Tirar do pedido. É

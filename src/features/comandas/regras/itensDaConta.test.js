@@ -1,7 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { itensDoPapel, itensDoResumo, mesmoNoResumo } from "./itensDaConta";
 import { pedidosDoGrupo } from "./cancelamentoNaComanda";
 import { totalItensAtivos } from "./comandaItens";
+import { montarComprovantePagamento } from "@/features/impressao/dados/impressao";
+import { formatarComprovanteEscpos } from "@/features/impressao/regras/escposFormatador";
+
+vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 
 // Ajuste 2 da revisão da rodada 340: a tela de finalizar juntava por nome e preço o Chope do cliente, com
 // a alergia escrita, e o que o garçom pôs a mais. Tirar um cancelava sempre o do cliente.
@@ -114,13 +118,65 @@ describe("o que é cobrado e o papel do cliente não mudam", () => {
     expect(soma(itensDoResumo(itens))).toBe(totalItensAtivos(itens));
   });
 
-  it("no papel, dois sabores do mesmo preço continuam numa linha só, como antes", () => {
-    const itens = ["Coca", "Fanta"].map((nome) => linha(nome, { name: "Refri", price: 8, combo: { escolhas: [{ produtoId: nome, nome, qtd: 1 }] } }));
-    expect(itensDoPapel(itens)).toEqual(comoEra(itens));
-    expect(itensDoPapel(itens)).toHaveLength(1);
-  });
-
   it("no papel o mesmo Chope é uma linha só: repetido, ele pareceria cobrado duas vezes", () => {
     expect(itensDoPapel([DO_CLIENTE, DA_PESSOA]).map((i) => [i.name, i.qty, i.obs])).toEqual([["Chope", 3, ["sem amendoim, alergia"]]]);
+  });
+});
+
+// Rodada 344, decisão do dono: a conta escrevia "2 Refri" com a Coca, e a Fanta sumia do papel do cliente.
+describe("itensDoPapel, cada sabor na sua linha", () => {
+  const escolha = (nome, qtd = 1) => ({ produtoId: nome, nome, qtd });
+  const refri = (escolhas, extra) => linha("r", { name: "Refri", price: 8.1, combo: { escolhas }, ...extra });
+  const COCA = [escolha("Coca")];
+  const FANTA = [escolha("Fanta")];
+  const doPapel = (itens) => itensDoPapel(itens).map((i) => [i.name, i.qty, (i.combo?.escolhas ?? []).map((e) => e.nome), i.obs]);
+  const soma = (lista) => Math.round(lista.reduce((s, i) => s + i.price * i.qty, 0) * 100) / 100;
+
+  // O que a impressora escreve de uma unidade do item, pelo caminho da conta. As escolhas em ordem, porque a
+  // ordem em que a pessoa tocou nelas não muda o que o cliente leva.
+  const papelDe = (item) => formatarComprovanteEscpos(montarComprovantePagamento({
+    venda: { items: [{ ...item, qty: 1, obs: [] }] }, configImpressao: { layoutComanda: [{ tipo: "itens" }] },
+  }), 48).sort().join("\n");
+
+  it("a Coca e a Fanta são duas linhas, cada uma com a sua quantidade, a sua escolha e a sua observação", () => {
+    expect(doPapel([refri(COCA, { qty: 2 }), refri(FANTA, { obs: ["sem gelo"] }), refri(COCA)]))
+      .toEqual([["Refri", 3, ["Coca"], []], ["Refri", 1, ["Fanta"], ["sem gelo"]]]);
+  });
+
+  it.each([
+    ["as mesmas escolhas em outra ordem", refri([...COCA, escolha("Limão")]), refri([escolha("Limão"), ...COCA]), 1],
+    ["a quantidade da escolha que falta vale um", refri(COCA), refri([{ nome: "Coca" }]), 1],
+    ["a escolha sem nome, que o papel não escreve", refri(COCA), refri([...COCA, { qtd: 1 }]), 1],
+    ["a receita do combo, que o papel não escreve", refri(COCA, { combo: { produtos: [{ nome: "Chope", quantidade: 2 }], escolhas: COCA } }), refri(COCA, { combo: { produtos: [{ nome: "Chope", quantidade: 3 }], escolhas: COCA } }), 1],
+    ["sem combo e com combo sem escolha", refri([], { combo: undefined }), refri([], { combo: { comboId: "k1" } }), 1],
+    ["outra escolha", refri(COCA), refri(FANTA), 2],
+    ["uma escolha a mais", refri(COCA), refri([...COCA, escolha("Limão")]), 2],
+    ["a escolha duas vezes", refri(COCA), refri([...COCA, ...COCA]), 2],
+    ["a escolha em dobro", refri(COCA), refri([escolha("Coca", 2)]), 2],
+    ["sem escolha nenhuma", refri(COCA), refri([]), 2],
+  ])("%s", (_caso, a, b, linhas) => {
+    expect(itensDoPapel([a, b])).toHaveLength(linhas);
+    // A régua é o papel: uma linha só quando ele escreveria o mesmo das duas, e nunca duas iguais.
+    expect(papelDe(a) === papelDe(b)).toBe(linhas === 1);
+  });
+
+  it("a observação e o dono continuam sem separar: a mesma Coca do cliente e da equipe é uma linha, com a alergia", () => {
+    expect(doPapel([refri(COCA, { obs: ["sem gelo, alergia"], pedidoDaMesa: "ped1" }), refri(COCA), refri(COCA, { obs: ["sem gelo, alergia", "com limão"] })]))
+      .toEqual([["Refri", 3, ["Coca"], ["sem gelo, alergia", "com limão"]]]);
+  });
+
+  it("o sabor cancelado não vai para o papel, nem soma no que ficou", () => {
+    expect(doPapel([refri(COCA), refri(FANTA, { cancelado: true }), refri(COCA, { cancelado: true, qty: 5 })])).toEqual([["Refri", 1, ["Coca"], []]]);
+  });
+
+  it("a soma das linhas do papel é a da comanda, com centavos, e a do papel de antes", () => {
+    const itens = [refri(COCA, { qty: 3 }), refri(FANTA, { price: 16.13 }), refri(FANTA, { qty: 7 }), refri(COCA, { price: 16.13, qty: 3 }), refri(FANTA, { cancelado: true, qty: 9 }), linha("b", { name: "Bala", price: 0.07, qty: 33 }), refri(COCA, { qty: undefined })];
+    const papel = itensDoPapel(itens);
+    expect(papel).toHaveLength(5);
+    expect(soma(papel)).toBe(totalItensAtivos(itens));
+    expect(soma(papel)).toBe(soma(comoEra(itens)));
+    // E a dos valores como saem escritos, linha a linha: ninguém paga centavo que o papel não mostra.
+    const escritos = papel.map((i) => Math.round(i.price * i.qty * 100));
+    expect(escritos.reduce((s, c) => s + c, 0) / 100).toBe(totalItensAtivos(itens));
   });
 });
