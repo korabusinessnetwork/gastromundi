@@ -33,6 +33,8 @@ const CAMPOS_DA_FICHA = ["produtoId", "nome", "categoria", "rendimento", "prepar
 const CAMPOS_DO_INGREDIENTE = ["nome", "qtd", "unidade"];
 /** O que a função lê da ficha e não devolve: o produto do ingrediente, para achar o nome atual dele. */
 const SO_PARA_LIGAR = ["produtoId"];
+/** Tudo o que ela lê do produto do ingrediente: o nome, as duas unidades (para a ficha que veio sem) e a ligação. */
+const DO_PRODUTO = ["name", "unidade_consumo", "unidade_estoque", "tenant_id", "id"];
 
 /** O que está errado na regra de leitura; vazio é correto. */
 function problemasDaRegra(sql) {
@@ -71,6 +73,11 @@ function problemasDaFuncao(sql) {
   // Texto ou número só: um objeto no lugar do nome traria o custo dentro dele.
   const conferidos = [...corpo.matchAll(/CASE WHEN jsonb_typeof\((\w)\.v -> '(\w+)'\) (?:= 'string'|IN \('string', 'number'\)) THEN \1\.v ->> '\2' END/g)].map((m) => m[2]);
   if (conferidos.join() !== esperados.filter((c) => c !== "ingredientes").join()) p.push("devolve um campo sem conferir que é texto ou número");
+  // Do produto, só o nome e a unidade, e só do da própria loja. A unidade é a de `labelConsumo`, na mesma ordem.
+  const doProduto = [...corpo.matchAll(/\bp\.(\w+)/g)].map((m) => m[1]);
+  if (doProduto.join() !== DO_PRODUTO.join() || /\bp\b(?!\.\w)/.test(corpo.replace("public.products p ON", ""))) p.push(`lê do produto: ${doProduto.join(", ")}`);
+  if (!corpo.includes("LEFT JOIN public.products p ON p.tenant_id = v_tenant AND p.id =")) p.push("produto que pode ser de outro estabelecimento");
+  if (!corpo.includes("END), ''), NULLIF(btrim(p.unidade_consumo), ''), NULLIF(btrim(p.unidade_estoque), ''))")) p.push("a unidade que falta não é a de consumo do produto, senão a de estoque");
   if (/-\s*'|-\s*ARRAY|#-|jsonb_set|\|\||to_jsonb|row_to_json|jsonb_each|custo/i.test(corpo)) p.push("monta a resposta tirando ou juntando, e não por lista");
   if (/\bRAISE\b/.test(corpo)) p.push("levanta um erro próprio");
   if (!sql.includes("REVOKE ALL ON FUNCTION public.fichas_da_cozinha() FROM PUBLIC, anon, service_role; GRANT EXECUTE ON FUNCTION public.fichas_da_cozinha() TO authenticated;")) p.push("quem executa");
@@ -108,6 +115,10 @@ describe(`a Ficha Técnica na cozinha, sem os custos (${NOME})`, () => {
       [problemasDaFuncao, "'unidade',", "'valor', i.v ->> 'custoUnit', 'unidade',"],
       [problemasDaFuncao, "CASE WHEN jsonb_typeof(i.v -> 'qtd') IN ('string', 'number') THEN i.v ->> 'qtd' END", "i.v ->> 'qtd'"],
       [problemasDaFuncao, "'categoria',", "'margem', f.v ->> 'margem', 'categoria',"],
+      [problemasDaFuncao, "NULLIF(btrim(p.unidade_estoque), '')", "p.price::text"],
+      [problemasDaFuncao, "NULLIF(btrim(p.unidade_consumo), ''), ", ""],
+      [problemasDaFuncao, "COALESCE(p.name,", "COALESCE(p::text,"],
+      [problemasDaFuncao, "p.tenant_id = v_tenant AND ", ""],
       [problemasDaFuncao, "jsonb_agg(jsonb_build_object( 'nome'", "jsonb_agg(i.v - 'custoUnit' || jsonb_build_object( 'nome'"],
       [problemasDaFuncao, "jsonb_agg(jsonb_build_object( 'produtoId'", "jsonb_agg(f.v || jsonb_build_object( 'produtoId'"],
       [problemasDaFuncao, "FROM PUBLIC, anon, service_role;", "FROM PUBLIC;"],

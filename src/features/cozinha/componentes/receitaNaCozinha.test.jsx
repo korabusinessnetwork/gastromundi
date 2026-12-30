@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -29,7 +30,7 @@ const BATATA = { id: 7, name: "Batata frita", category: "Porções", active: tru
 const COCA = { id: 9, name: "Coca", category: "Bebidas", active: true, price: 8 };
 const FICHA_PIZZA = {
   produtoId: "1", nome: "Pizza", categoria: "Pizzas", rendimento: "4", preparo: "Abrir a massa.\nAssar por 10 minutos.",
-  ingredientes: [{ nome: "Mussarela", qtd: "0.8", unidade: "kg" }, { nome: "Orégano", qtd: "", unidade: "g" }],
+  ingredientes: [{ nome: "Mussarela", qtd: "0.8", unidade: "kg" }, { nome: "Orégano", qtd: "", unidade: "g" }, { nome: "Molho", qtd: "200", unidade: null }],
 };
 const FICHA_BATATA = { produtoId: "7", nome: "Batata", categoria: "", rendimento: "1", preparo: "", ingredientes: [{ nome: "Batata", qtd: "200", unidade: "g" }] };
 const COMBO_DELIVERY = "a1310000-0000-0000-0000-000000000001";
@@ -62,6 +63,9 @@ function prenderFichas() {
   supa().rpc.mockImplementation((nome, args) => (nome === "fichas_da_cozinha" ? espera : rpcDeSempre(nome, args)));
   return chegar;
 }
+const respirar = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+const voltouARede = async () => { window.dispatchEvent(new Event("kora:tempo-real-voltou")); await respirar(); };
+const SEM_REDE = { message: "TypeError: Failed to fetch" };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -92,7 +96,7 @@ describe.each([
     expect(within(janela).getByRole("heading", { name: "Pizza Calabresa" })).toBeInTheDocument();
     expect(janela).toHaveTextContent("Rende 4 porções");
     expect(janela).toHaveTextContent("As quantidades são da receita inteira.");
-    expect(within(janela).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["0,8 kgMussarela", "sem quantidade na fichaOrégano"]);
+    expect(within(janela).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["0,8 kgMussarela", "sem quantidade na fichaOrégano", "200, sem unidade na fichaMolho"]);
     expect(within(janela).getByText(/Abrir a massa\./).textContent).toBe("Abrir a massa.\nAssar por 10 minutos.");
     // Só para ler: nenhum preço, custo ou saldo, nada para digitar, e nada que tire o prato da venda.
     expect(janela).not.toHaveTextContent(/R\$|custo|preço|margem|estoque|acabou/i);
@@ -111,10 +115,13 @@ describe.each([
   });
 
   it("item sem ficha não oferece receita, e loja sem ficha nenhuma fica como era", async () => {
+    // O espaço a mais do cartão estreito é só da linha que tem o botão (ajuste da revisão).
+    const linhas = () => [...document.querySelectorAll(".linha-do-item")].map((l) => [l.textContent.includes("Coca"), l.classList.contains("linha-do-item--com-receita")]);
     preparar();
     const { unmount } = abrir();
     await screen.findByRole("button", receitaDe("Pizza Calabresa"));
     expect(screen.queryByRole("button", receitaDe("Coca"))).toBeNull();
+    expect(linhas()).toEqual([[false, true], [true, false]]);
     unmount();
 
     preparar({ fichas: [] });
@@ -122,6 +129,7 @@ describe.each([
     await screen.findByRole("button", { name: /Pizza Calabresa/ });
     await waitFor(() => expect(leituras()).toBe(2));
     expect(screen.queryByRole("button", { name: /^Receita/ })).toBeNull();
+    expect(linhas()).toEqual([[false, false], [true, false]]);
   });
 
   // O app sobe antes da migration.
@@ -143,13 +151,13 @@ describe.each([
   });
 
   it.each([
-    ["sem internet", { message: "TypeError: Failed to fetch" }, "Sem internet, a receita não carregou. Confira a rede e toque em Tentar de novo."],
+    ["sem internet", SEM_REDE, "Sem internet, a receita não carregou. Confira a rede e toque em Tentar de novo."],
     ["o banco recusou", { code: "42501", message: "permission denied for function fichas_da_cozinha" }, "Não deu para carregar a receita. Toque em Tentar de novo."],
   ])("%s: a janela diz, sem texto técnico, e tentar de novo traz a receita", async (_, error, frase) => {
     preparar();
     responderFichas(null, error);
     const { user, janela } = await abrirReceita("Pizza Calabresa");
-    expect(within(janela).getByRole("alert")).toHaveTextContent(frase);
+    expect(await within(janela).findByRole("alert")).toHaveTextContent(frase);
     expect(janela).not.toHaveTextContent(/denied|fetch/i);
     responderFichas([FICHA_PIZZA]);
     await user.click(within(janela).getByRole("button", { name: "Tentar de novo" }));
@@ -164,9 +172,81 @@ describe.each([
     preparar();
     responderFichas(null, { message: "caiu" });
     const { user, janela } = await abrirReceita("Coca");
+    const tentar = await within(janela).findByRole("button", { name: "Tentar de novo" });
     responderFichas([FICHA_PIZZA]);
-    await user.click(within(janela).getByRole("button", { name: "Tentar de novo" }));
+    await user.click(tentar);
     expect(await within(janela).findByText("Este prato não tem ficha técnica.")).toBeInTheDocument();
+  });
+
+  // O tablet que abriu antes da rede ficava o turno inteiro com Receita em todos os
+  // itens, e quem tocava lia "Sem internet" com a internet funcionando.
+  it("a que falhou na abertura é lida de novo ao tocar em Receita, com Carregando, sem pedir outro toque", async () => {
+    preparar();
+    responderFichas(null, SEM_REDE);
+    abrir();
+    const botao = await screen.findByRole("button", receitaDe("Pizza Calabresa"));
+    expect(leituras()).toBe(1);
+    const chegar = prenderFichas();
+    await userEvent.click(botao);
+    const janela = screen.getByRole("dialog");
+    expect(within(janela).getByRole("status")).toHaveTextContent("Carregando a receita…");
+    expect(within(janela).queryByRole("alert")).toBeNull();
+    await act(async () => { chegar({ data: [FICHA_PIZZA], error: null }); });
+    expect(janela).toHaveTextContent("Mussarela");
+    await userEvent.click(screen.getByRole("button", { name: "Fechar receita" }));
+    expect(screen.queryByRole("button", receitaDe("Coca"))).toBeNull();
+  });
+
+  it("a que falhou é lida de novo quando a internet volta, e o botão fica só no item que tem ficha", async () => {
+    preparar();
+    responderFichas(null, SEM_REDE);
+    abrir();
+    expect(await screen.findByRole("button", receitaDe("Coca"))).toBeInTheDocument();
+    responderFichas([FICHA_PIZZA]);
+    await voltouARede();
+    expect(leituras()).toBe(2);
+    expect(screen.queryByRole("button", receitaDe("Coca"))).toBeNull();
+    // Deu certo: daqui em diante, nem tocar nem a rede cair e voltar pedem outra leitura.
+    await userEvent.click(screen.getByRole("button", receitaDe("Pizza Calabresa")));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Mussarela");
+    await voltouARede();
+    expect(leituras()).toBe(2);
+  });
+
+  it("a internet volta com a janela aberta na falha, e a receita aparece sozinha", async () => {
+    preparar();
+    responderFichas(null, SEM_REDE);
+    const { janela } = await abrirReceita("Pizza Calabresa");
+    expect(await within(janela).findByRole("alert")).toHaveTextContent("Sem internet, a receita não carregou.");
+    responderFichas([FICHA_PIZZA]);
+    await voltouARede();
+    expect(janela).toHaveTextContent("Mussarela");
+    expect(within(janela).queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    ["outra pessoa", "t1", { currentUser: { ...BEA, id: 22, username: "teo" } }],
+    ["outro estabelecimento", "t2", { tenant: { id: "t2" } }],
+  ])("a releitura pedida por quem saiu não vale quando entra %s", async (_, tenantId, extra) => {
+    preparar();
+    responderFichas(null, SEM_REDE);
+    const { rerender } = abrir();
+    await screen.findByRole("button", receitaDe("Pizza Calabresa"));
+    const chegar = prenderFichas();
+    const pedidos = supa().rpc.mock.calls.length;
+    await voltouARede();
+    expect(supa().rpc.mock.calls).toHaveLength(pedidos + 1);
+    supa().rpc.mockImplementation(rpcDeSempre);
+    responderFichas([{ ...FICHA_BATATA, produtoId: "9" }]);
+    entrar(tenantId);
+    setAppMock(contexto(extra));
+    rerender(<MemoryRouter>{tela()}</MemoryRouter>);
+    await waitFor(() => expect(leituras()).toBe(2));
+    await respirar();
+    chegar({ data: [FICHA_PIZZA], error: null });
+    await respirar();
+    // Fica o que a leitura de quem entrou trouxe.
+    expect(screen.getAllByRole("button", { name: /^Receita/ }).map((b) => b.getAttribute("aria-label"))).toEqual(["Receita de Coca"]);
   });
 
   it("a fila aparece sem esperar a receita, e a demora vira Carregando na janela", async () => {
@@ -259,6 +339,7 @@ describe.each([
   });
 
   // O mesmo aparelho passa de mão em mão: a receita fica só na memória, e é de quem a pediu.
+  // Pelo mesmo caminho de `renderWithProviders`, para a tela trocar de pessoa sem ser aberta de novo.
   it.each([
     ["outra pessoa", "t1", { currentUser: { ...BEA, id: 22, username: "teo" } }],
     ["outro estabelecimento", "t2", { tenant: { id: "t2" } }],
@@ -268,8 +349,9 @@ describe.each([
     responderFichas(null, { code: "42501", message: "sem permissão" });
     entrar(tenantId);
     setAppMock(contexto(extra));
-    rerender(tela());
+    rerender(<MemoryRouter>{tela()}</MemoryRouter>);
     expect(screen.queryByText("Mussarela")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Receita/ })).toBeNull();
     await waitFor(() => expect(leituras()).toBe(2));
     expect(screen.queryByText("Mussarela")).toBeNull();
   });

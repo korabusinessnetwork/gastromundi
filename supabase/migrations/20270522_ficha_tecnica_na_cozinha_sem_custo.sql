@@ -17,6 +17,8 @@
 --    rendimento, preparo e, de cada ingrediente, nome, quantidade e unidade). Não
 --    é a ficha menos o custo: um campo novo na ficha não vaza sozinho. Texto ou
 --    número só; um objeto no lugar (que poderia trazer o custo dentro) vira nulo.
+--    Do produto ligado ao ingrediente saem só o nome de agora e, quando a ficha não
+--    diz a unidade, a unidade dele.
 --    Quem pode é quem a cozinha_quem_avisa (20270302) deixa: cadastro ativo, a
 --    permissão Cozinha (da pessoa, senão do cargo, senão o padrão) e a
 --    mensalidade em dia. O módulo do plano não é cobrado, como nas outras funções
@@ -93,7 +95,10 @@ BEGIN
                         -- Ficha Técnica da Gestão. Só o produto da própria loja conta.
                         'nome',    COALESCE(p.name, CASE WHEN jsonb_typeof(i.v -> 'nome') = 'string' THEN i.v ->> 'nome' END),
                         'qtd',     CASE WHEN jsonb_typeof(i.v -> 'qtd') IN ('string', 'number') THEN i.v ->> 'qtd' END,
-                        'unidade', CASE WHEN jsonb_typeof(i.v -> 'unidade') = 'string' THEN i.v ->> 'unidade' END
+                        -- A ficha sem a unidade ("200" sozinho não diz do quê): a de consumo do produto, na
+                        -- ordem do app (labelConsumo, src/utils/conversaoUnidades.js). Sem produto, fica nula.
+                        'unidade', COALESCE(NULLIF(btrim(CASE WHEN jsonb_typeof(i.v -> 'unidade') = 'string' THEN i.v ->> 'unidade' END), ''),
+                                            NULLIF(btrim(p.unidade_consumo), ''), NULLIF(btrim(p.unidade_estoque), ''))
                       ) ORDER BY i.o), '[]'::jsonb)
                  FROM jsonb_array_elements(CASE WHEN jsonb_typeof(f.v -> 'ingredientes') = 'array' THEN f.v -> 'ingredientes' ELSE '[]'::jsonb END)
                       WITH ORDINALITY AS i(v, o)

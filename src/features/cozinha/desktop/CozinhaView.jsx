@@ -179,8 +179,9 @@ function PedidoCard({ pedido, processando, onIniciarPreparo, onMarcarPronto, onV
               )}
             </>
           );
+          const temReceita = receitas.oferece(item);
           return (
-            <div key={item.uid ?? idx} className="linha-com-receita">
+            <div key={item.uid ?? idx} className={`linha-do-item${temReceita ? " linha-do-item--com-receita" : ""}`}>
               {/* Sem o Acabou no banco ainda, o item é só texto, como antes. */}
               {onTocarItem ? (
                 <button type="button" className="pedido-card__item pedido-card__item--tocavel" onClick={() => onTocarItem(item)}>
@@ -190,7 +191,7 @@ function PedidoCard({ pedido, processando, onIniciarPreparo, onMarcarPronto, onV
               ) : (
                 <div className="pedido-card__item">{conteudo}</div>
               )}
-              {receitas.oferece(item) && <BotaoReceita item={item} onAbrir={receitas.abrir} />}
+              {temReceita && <BotaoReceita item={item} onAbrir={receitas.abrir} />}
             </div>
           );
         })}

@@ -5,6 +5,7 @@ import { bancoSemAReceita, lerReceitas } from "@/features/cozinha/dados/receitas
 import { comboDoDelivery, receitasPorProduto } from "@/features/cozinha/regras/receita";
 import { noPrazo } from "@/lib/dados/mudarConfig";
 import { isErroDeRede } from "@/lib/offline/rede";
+import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
 
 // Até aqui a espera não aparece: a leitura leva uma fração de segundo, e o botão que
 // piscasse em todos os itens empurraria o Acabou bem na hora do toque.
@@ -15,12 +16,13 @@ const NADA_LIDO = { situacao: "abrindo", receitas: SEM_RECEITA };
 /**
  * As receitas do estabelecimento para a tela da Cozinha (rodada 346), iguais no
  * computador e no celular: uma leitura só por abertura, depois da fila, e qual item
- * está com a receita aberta.
+ * está com a receita aberta. A que falhou é refeita ao tocar em Receita e quando a
+ * internet volta, como a fila: a tela fica aberta o turno inteiro.
  *
  * `situacao`:
  * - "abrindo": ainda sem resposta, e a cozinha é como era, sem o botão;
  * - "indisponivel": o banco ainda não tem a função, idem;
- * - "carregando": está demorando, ou a pessoa pediu de novo;
+ * - "carregando": está demorando, ou é a releitura da que falhou;
  * - "erro": não veio, e `semInternet` diz se foi a rede;
  * - "ok": o botão só aparece no item que tem receita.
  *
@@ -61,20 +63,28 @@ export function useReceitasDaCozinha(filaChegou) {
     return () => { vez.current += 1; };
   }, [ler, pronta]);
 
+  const lerDeNovo = useCallback(() => {
+    setLido({ situacao: "carregando", receitas: SEM_RECEITA, deQuem });
+    return ler(0);
+  }, [ler, deQuem]);
+
   const { situacao, receitas, semInternet = false } = lido.deQuem === deQuem ? lido : NADA_LIDO;
+  const falhou = situacao === "erro";
+  useEffect(() => (falhou ? aoVoltarParaOApp(lerDeNovo) : undefined), [falhou, lerDeNovo]);
+
   const comReceita = useMemo(() => products.filter((p) => receitas.has(String(p.id))), [products, receitas]);
 
   /** Este item tem o que mostrar? Sem saber quais têm ficha, a janela é que diz. */
   const oferece = (item) => {
-    if (situacao === "carregando" || situacao === "erro") return true;
+    if (situacao === "carregando" || falhou) return true;
     return situacao === "ok" && comReceita.length > 0 && (comboDoDelivery(item) || produtosDoItem(item, comReceita).length > 0);
   };
 
   return {
     situacao, receitas, semInternet, products, oferece,
     item: aberta?.deQuem === deQuem && situacao !== "abrindo" && situacao !== "indisponivel" ? aberta.item : null,
-    abrir: (item) => setAberta({ item, deQuem }),
+    abrir: (item) => { setAberta({ item, deQuem }); if (falhou) lerDeNovo(); },
     fechar: () => setAberta(null),
-    tentarDeNovo: () => { setLido({ situacao: "carregando", receitas: SEM_RECEITA, deQuem }); ler(0); },
+    tentarDeNovo: lerDeNovo,
   };
 }

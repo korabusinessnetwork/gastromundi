@@ -25,7 +25,13 @@ import { uid, FORN_VAZIO, SECOES } from "./apoio";
 
 // ── Helpers ───────────────────────────────────────────────────────
 
+/** Cada pessoa abre a própria Gestão: o que a anterior leu, abriu ou tentou gravar neste aparelho não passa adiante. */
 export default function AdminView() {
+  const { currentUser } = useSessao();
+  return <Gestao key={currentUser?.id} />;
+}
+
+function Gestao() {
   const { width } = useResponsive();
   const sz = getSizes(width);
   const navigate = useNavigate();

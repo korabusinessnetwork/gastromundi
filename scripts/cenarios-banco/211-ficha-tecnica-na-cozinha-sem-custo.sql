@@ -16,7 +16,8 @@
 --   3. o retorno da escrita não mostra o custo, e quem não lê não grava por cima, nem
 --      com uma regra de escrita aberta por engano;
 --   4. a função devolve só os campos permitidos, no formato exato, igual para os quatro
---      cargos, com o nome atual do ingrediente ligado ao cadastro;
+--      cargos, com o nome atual do ingrediente ligado ao cadastro e, na ficha sem a
+--      unidade, a unidade de consumo dele;
 --   5. quem pode chamar: a permissão Cozinha da pessoa, do cargo ou o padrão; o
 --      desligado, o login sem cadastro, a plataforma, o visitante e a loja bloqueada
 --      pela mensalidade não recebem nada, e cada loja recebe só a dela;
@@ -101,10 +102,12 @@ CREATE OR REPLACE FUNCTION teste.loja211() RETURNS void LANGUAGE sql AS $$
       (11, 'Beto', 'admin', true, 'bbbbbbbb-0000-0000-0000-000000000002', NULL),
       (12, 'Bia', 'garcom', true, 'bbbbbbbb-0000-0000-0000-000000000002', NULL),
       (13, 'Kora', 'plataforma', true, NULL, NULL)) AS p(n, nome, cargo, ativo, loja, permissoes);
-  INSERT INTO public.products (id, name, price, category, tenant_id) VALUES
-    (21101, 'Pizza 211', 60, 'Pizzas', 'aaaaaaaa-0000-0000-0000-000000000001'),
-    (21102, 'Queijo mussarela 211', 1, 'Insumo', 'aaaaaaaa-0000-0000-0000-000000000001'),
-    (21201, 'Segredo da loja B 211', 1, 'Insumo', 'bbbbbbbb-0000-0000-0000-000000000002');
+  INSERT INTO public.products (id, name, price, category, tenant_id, unidade_estoque, unidade_consumo) VALUES
+    (21101, 'Pizza 211', 60, 'Pizzas', 'aaaaaaaa-0000-0000-0000-000000000001', 'un', NULL),
+    (21102, 'Queijo mussarela 211', 987.65, 'Insumo', 'aaaaaaaa-0000-0000-0000-000000000001', 'kg', 'g'),
+    (21103, 'Molho 211', 987.65, 'Insumo', 'aaaaaaaa-0000-0000-0000-000000000001', 'L', NULL),
+    (21104, 'Azeite 211', 987.65, 'Insumo', 'aaaaaaaa-0000-0000-0000-000000000001', 'mL', '  '),
+    (21201, 'Segredo da loja B 211', 987.65, 'Insumo', 'bbbbbbbb-0000-0000-0000-000000000002', 'segredo', 'segredo');
   DELETE FROM public.role_permissions WHERE tenant_id IN ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002');
   DELETE FROM public.config WHERE tenant_id IN ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002');
   INSERT INTO public.config (tenant_id, key, value)
@@ -303,6 +306,28 @@ SELECT teste.como211(4, 'garcom', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir((SELECT string_agg(i ->> 'nome', '|' ORDER BY o) = 'Tempero|Saiu do cadastro|Queijo mussarela 211|Queijo mussarela 211'
     FROM jsonb_array_elements(teste.pede211('SELECT public.fichas_da_cozinha()')::jsonb -> 0 -> 'ingredientes') WITH ORDINALITY AS x(i, o)),
   '211.4 o nome vem do cadastro da própria loja, senão o escrito na ficha, na ordem dela');
+RESET ROLE;
+-- A ficha sem a unidade: a de consumo do produto da própria loja, senão a de estoque
+-- dele (a ordem de labelConsumo, do app). O que a ficha diz vale mais, a unidade que não
+-- é texto conta como vazia, e nada mais do produto sai, nem o preço.
+UPDATE public.config SET value = '[{"produtoId": "21101", "nome": "Pizza", "rendimento": 1, "ingredientes": [
+    {"produtoId": 21102, "qtd": "200", "unidade": ""}, {"produtoId": 21102, "qtd": "200", "unidade": "   "}, {"produtoId": "21102", "qtd": "200"},
+    {"produtoId": 21102, "qtd": "200", "unidade": null}, {"produtoId": 21102, "qtd": "200", "unidade": {"custoUnit": 987.65}},
+    {"produtoId": 21102, "qtd": "0.2", "unidade": "kg"}, {"produtoId": 21103, "qtd": "2", "unidade": ""}, {"produtoId": 21104, "qtd": "5", "unidade": ""},
+    {"produtoId": 21201, "nome": "Tempero", "qtd": "3", "unidade": ""}, {"produtoId": 999999, "nome": "Saiu do cadastro", "qtd": "4", "unidade": " "},
+    {"produtoId": null, "nome": "Sal", "qtd": "5", "unidade": ""}]}]'
+ WHERE tenant_id = :A AND key = 'fichas_tecnicas';
+SELECT teste.como211(4, 'garcom', :A); SET LOCAL ROLE authenticated;
+CREATE TEMP TABLE unidades211 ON COMMIT DROP AS
+  SELECT o, i FROM jsonb_array_elements(teste.pede211('SELECT public.fichas_da_cozinha()')::jsonb -> 0 -> 'ingredientes') WITH ORDINALITY AS x(i, o);
+SELECT teste.conferir((SELECT string_agg(i ->> 'unidade', ' ' ORDER BY o) = 'g g g g g' FROM unidades211 WHERE o <= 5),
+  '211.4 a ficha sem a unidade recebe a de consumo do produto ligado, em cada forma de estar vazia');
+SELECT teste.conferir((SELECT i ->> 'unidade' = 'kg' FROM unidades211 WHERE o = 6), '211.4 a unidade que a ficha diz vale mais que a do produto');
+SELECT teste.conferir((SELECT string_agg(i ->> 'unidade', ' ' ORDER BY o) = 'L mL' FROM unidades211 WHERE o IN (7, 8)), '211.4 produto sem unidade de consumo: a de estoque, como no app');
+SELECT teste.conferir((SELECT count(*) = 3 AND bool_and(i -> 'unidade' = 'null') FROM unidades211 WHERE o >= 9),
+  '211.4 sem produto, com o que saiu do cadastro ou com o de outra loja, a unidade vem vazia, e a da outra loja não aparece');
+SELECT teste.conferir((SELECT count(*) = 11 AND bool_and((SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(i) k) = ARRAY['nome', 'qtd', 'unidade']) AND string_agg(i::text, '') !~* '987|segredo|insumo'
+    FROM unidades211), '211.4 e do produto não sai mais nada, nem o preço');
 RESET ROLE;
 DELETE FROM public.config WHERE tenant_id = :A AND key = 'fichas_tecnicas';
 SELECT teste.como211(4, 'garcom', :A); SET LOCAL ROLE authenticated;

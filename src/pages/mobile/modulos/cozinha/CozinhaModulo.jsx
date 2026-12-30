@@ -283,8 +283,9 @@ function CartaoPedido({ pedido, processando, onComecar, onPronto, onVoltarPasso,
               {escolhas ? <span className="cozinha-modulo__itemEscolhas">{escolhas}</span> : null}
             </>
           );
+          const temReceita = receitas.oferece(item);
           return (
-            <li key={`${item?.id ?? item?.name ?? "item"}-${idx}`} className="cozinha-modulo__item linha-com-receita">
+            <li key={`${item?.id ?? item?.name ?? "item"}-${idx}`} className={`cozinha-modulo__item linha-do-item${temReceita ? " linha-do-item--com-receita" : ""}`}>
               {/* Sem o Acabou no banco ainda, o item é só texto, como antes. */}
               {onTocarItem ? (
                 <button type="button" className="cozinha-modulo__itemBotao" onClick={() => onTocarItem(item)}>
@@ -292,7 +293,7 @@ function CartaoPedido({ pedido, processando, onComecar, onPronto, onVoltarPasso,
                   <RotuloAcabou item={item} foraDaVenda={foraDaVenda} />
                 </button>
               ) : <span>{conteudo}</span>}
-              {receitas.oferece(item) && <BotaoReceita item={item} onAbrir={receitas.abrir} />}
+              {temReceita && <BotaoReceita item={item} onAbrir={receitas.abrir} />}
             </li>
           );
         })}

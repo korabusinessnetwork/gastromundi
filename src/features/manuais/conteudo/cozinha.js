@@ -25,14 +25,21 @@ export const MANUAIS = [
           "Os pedidos ficam em três colunas: “Aguardando”, “Em Preparo” e “Pronto”. Nas duas primeiras, o mais antigo vem primeiro.",
           "Cada cartão mostra a comanda, a mesa, há quanto tempo está na etapa e os itens com as observações.",
           "Quando a mesa pede mais, o que chegou depois vira um cartão novo em “Aguardando”, marcado como 2ª rodada, só com os itens novos. O que já estava em preparo ou pronto continua onde estava.",
-          "Para ver como se faz um prato, toque em “Receita”, ao lado do item. A janela mostra quanto rende, os ingredientes com as quantidades e o modo de preparo.",
-          "As quantidades são da receita inteira, e não do pedido: veja quantas porções ela rende antes de separar os ingredientes. O item sem “Receita” não tem ficha técnica. Quem monta a ficha é a gerência.",
           "Ao começar um pedido, toque em “Iniciar Preparo”. Ele passa para “Em Preparo”.",
           "Quando terminar, toque em “Marcar Pronto”. Ele passa para “Pronto”.",
           "Tocou errado? Use “Voltar para a fila” ou “Voltar para o preparo”.",
           "O pedido sai do painel quando a comanda é fechada no caixa.",
         ],
         dica: "Pedido parado há mais de 15 minutos na mesma etapa ganha um sinal de atraso no cartão.",
+      },
+      {
+        titulo: "Ver a receita do prato",
+        passos: [
+          "Toque em “Receita”, ao lado do item. A janela mostra quanto rende, os ingredientes com as quantidades e o modo de preparo.",
+          "As quantidades são da receita inteira, e não do pedido: veja quantas porções ela rende antes de separar os ingredientes.",
+          "O combo mostra a receita de cada prato dele, uma embaixo da outra.",
+        ],
+        dica: "O item sem “Receita” não tem ficha técnica. Quem monta a ficha é a gerência.",
       },
       {
         titulo: "Ver o total a fazer",

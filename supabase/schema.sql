@@ -2094,8 +2094,8 @@ CREATE TABLE public.vigia_conferencias (
 --    a tela viu: se outra estação mexeu antes, devolve moveu = false. Devolve sempre os itens e as rodadas como
 --    estão, com a hora, para a tela trocar os dois juntos)
 -- fichas_da_cozinha()                                       → 20270522 (as fichas técnicas da loja de quem chama,
---    montadas por lista do que pode sair: ingredientes, quantidades, rendimento e preparo, nunca o custo; exige a
---    permissão Cozinha, como as de cima)
+--    montadas por lista do que pode sair: ingredientes, quantidades, rendimento e preparo, nunca o custo; a unidade
+--    vazia vem do produto ligado; exige a permissão Cozinha, como as de cima)
 -- delivery_contato_da_loja(p_slug text)                     → 20270308 (pública: anon e authenticated; devolve só
 --   {"whatsapp": dígitos ou null}; slug desconhecido, loja fora da vitrine e loja sem número respondem igual)
 -- comecar_pedido_agendado(p_pedido_id uuid, p_mesmo_assim boolean) → 20270420

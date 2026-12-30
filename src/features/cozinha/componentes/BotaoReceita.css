@@ -30,34 +30,35 @@
 .botao-receita:hover { border-color: var(--gm-muted); }
 .botao-receita:active { background: var(--gm-surface); }
 
-/* O item do pedido com o botão ao lado, nas duas telas. O espaço entre os dois é
-   maior que o de costume: errar de um para o outro não pode ser fácil. */
-.linha-com-receita {
+/* O item do pedido, com o botão ao lado quando tem ficha, nas duas telas. O espaço
+   entre os dois é maior que o de costume: errar de um para o outro não pode ser fácil. */
+.linha-do-item {
   display: flex;
   align-items: stretch;
   gap: 10px;
 }
 
-.linha-com-receita > :first-child {
+.linha-do-item > :first-child {
   flex: 1;
   min-width: 0;
 }
 
 /* A largura que conta é a do cartão, e não a da tela: três colunas num tablet de
    1024 deixam menos espaço que o celular. Sem lugar para os dois, o item fica como
-   sempre foi, e a receita vai para a linha de baixo. */
+   sempre foi, e a receita vai para a linha de baixo. Só a linha que tem o botão muda:
+   a loja sem ficha nenhuma vê a lista de sempre. */
 .itens-com-receita { container-type: inline-size; }
 
 @container (max-width: 264px) {
-  .linha-com-receita {
+  .linha-do-item--com-receita {
     flex-direction: column;
     gap: 4px;
   }
 
-  /* Mais perto do prato dele do que do seguinte. */
-  .linha-com-receita + .linha-com-receita { margin-top: 10px; }
+  /* O botão fica mais perto do prato dele do que do seguinte. */
+  .linha-do-item--com-receita:not(:last-child) { margin-bottom: 10px; }
 
-  .linha-com-receita > .botao-receita {
+  .linha-do-item--com-receita > .botao-receita {
     flex-direction: row;
     gap: 6px;
     min-height: var(--tap-min);

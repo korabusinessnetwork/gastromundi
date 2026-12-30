@@ -13,14 +13,19 @@ const lerDoSrc = (...partes) => readFileSync(join(process.cwd(), "src", ...parte
 
 describe("a receita na cozinha, nos manuais", () => {
   const painel = artigo(COZINHA, "cozinha-painel-de-producao");
-  const cozinha = textoDe(painel.secoes);
 
-  it("o painel de produção diz onde tocar, o que aparece e o que quer dizer não ter o botão", () => {
+  it("o painel de produção tem a seção da receita: onde tocar, o que aparece e o que quer dizer não ter o botão", () => {
     expect(painel.resumo).toMatch(/receita/);
-    expect(cozinha).toMatch(/toque em “Receita”, ao lado do item/);
-    expect(cozinha).toMatch(/quanto rende, os ingredientes com as quantidades e o modo de preparo/);
-    expect(cozinha).toMatch(/As quantidades são da receita inteira, e não do pedido/);
-    expect(cozinha).toMatch(/O item sem “Receita” não tem ficha técnica\. Quem monta a ficha é a gerência\./);
+    const titulos = painel.secoes.map((s) => s.titulo);
+    expect(titulos.indexOf("Ver a receita do prato")).toBe(titulos.indexOf("Preparar os pedidos") + 1);
+    const secao = textoDe(painel.secoes.filter((s) => s.titulo === "Ver a receita do prato"));
+    expect(secao).toMatch(/Toque em “Receita”, ao lado do item/);
+    expect(secao).toMatch(/quanto rende, os ingredientes com as quantidades e o modo de preparo/);
+    expect(secao).toMatch(/As quantidades são da receita inteira, e não do pedido/);
+    expect(secao).toMatch(/O combo mostra a receita de cada prato dele/);
+    expect(secao).toMatch(/O item sem “Receita” não tem ficha técnica\. Quem monta a ficha é a gerência\./);
+    // Um lugar só: os passos de preparar o pedido não repetem.
+    expect(textoDe(painel.secoes.filter((s) => s.titulo === "Preparar os pedidos"))).not.toMatch(/receita/i);
     // É a frase da janela.
     expect(lerDoSrc("features", "cozinha", "componentes", "JanelaReceita.jsx")).toContain("As quantidades são da receita inteira.");
   });

@@ -129,7 +129,7 @@
   overflow-wrap: anywhere;
 }
 
-.janela-receita__quantidade--falta {
+.janela-receita__falta {
   color: var(--gm-muted);
   font-size: var(--fs-base);
   font-weight: 600;

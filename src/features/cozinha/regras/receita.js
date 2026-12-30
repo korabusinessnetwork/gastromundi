@@ -37,12 +37,18 @@ export function receitasPorProduto(fichas) {
   return mapa;
 }
 
-/** O ingrediente como a tela escreve. `quantidade` nula é a que a ficha não tem. */
+/**
+ * O ingrediente como a tela escreve. `falta` é o que a ficha não diz: a quantidade, ou a
+ * unidade, porque "200" sozinho não diz do quê. O banco já completa a unidade vazia com
+ * a do produto ligado; a que chega vazia aqui ninguém sabe qual é.
+ */
 export function linhaDoIngrediente({ nome, qtd, unidade }) {
   const numero = emNumero(qtd);
+  const medida = texto(unidade);
   return {
     nome: texto(nome) || "Ingrediente sem nome na ficha",
-    quantidade: numero && `${numero} ${texto(unidade)}`.trim(),
+    quantidade: numero && medida ? `${numero} ${medida}` : numero,
+    falta: !numero ? "sem quantidade na ficha" : !medida ? "sem unidade na ficha" : null,
   };
 }
 

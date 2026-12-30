@@ -43,12 +43,15 @@ describe("linhaDoIngrediente", () => {
     // Sem o ponto do milhar: "1.500 g" pode ser lido como um e meio.
     [{ nome: "Farinha", qtd: "1500", unidade: " g " }, "1500 g"],
     [{ nome: "Fermento", qtd: "0.0005", unidade: "L" }, "0,0005 L"],
-    [{ nome: "Ovo", qtd: "2", unidade: "" }, "2"],
-    [{ nome: "Ovo", qtd: "2", unidade: null }, "2"],
-  ])("%j", (ing, quantidade) => expect(linhaDoIngrediente(ing)).toEqual({ nome: ing.nome, quantidade }));
+  ])("%j", (ing, quantidade) => expect(linhaDoIngrediente(ing)).toEqual({ nome: ing.nome, quantidade, falta: null }));
+
+  // O banco já completa a unidade vazia com a do produto. A que chega vazia ninguém sabe qual é.
+  it.each(["", "  ", null, undefined])("unidade %j: o número sozinho não diz do quê, e a linha diz que falta", (unidade) => {
+    expect(linhaDoIngrediente({ nome: "Ovo", qtd: "200", unidade })).toEqual({ nome: "Ovo", quantidade: "200", falta: "sem unidade na ficha" });
+  });
 
   it.each(["", null, "0", "-1", "um pouco", undefined])("quantidade %j não vira número inventado", (qtd) => {
-    expect(linhaDoIngrediente({ nome: "Sal", qtd, unidade: "g" }).quantidade).toBeNull();
+    expect(linhaDoIngrediente({ nome: "Sal", qtd, unidade: "g" })).toEqual({ nome: "Sal", quantidade: null, falta: "sem quantidade na ficha" });
   });
 
   it("sem nome na ficha, diz isso em vez de deixar um buraco", () => {

@@ -101,12 +101,13 @@ function Receita({ nome, receita }) {
           <p className="janela-receita__texto">As quantidades são da receita inteira.</p>
           <ul className="janela-receita__ingredientes">
             {receita.ingredientes.map((ing, i) => {
-              const { nome: ingrediente, quantidade } = linhaDoIngrediente(ing);
+              const { nome: ingrediente, quantidade, falta } = linhaDoIngrediente(ing);
               return (
                 // Lista só de leitura, e o mesmo ingrediente pode aparecer duas vezes na ficha.
                 <li key={i} className="janela-receita__ingrediente">
-                  <span className={`janela-receita__quantidade${quantidade ? "" : " janela-receita__quantidade--falta"}`}>
-                    {quantidade ?? "sem quantidade na ficha"}
+                  <span className="janela-receita__quantidade">
+                    {quantidade}
+                    {falta && <span className="janela-receita__falta">{quantidade ? `, ${falta}` : falta}</span>}
                   </span>
                   <span className="janela-receita__ingrediente-nome">{ingrediente}</span>
                 </li>
