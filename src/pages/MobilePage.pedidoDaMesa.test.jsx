@@ -394,6 +394,14 @@ describe("o garçom e o pedido que veio da mesa", () => {
       semDestino();
     });
 
+    // Rodada 347: com o pedido na mão, alguém muda a comanda de mesa. A folha de lançar mostrava a de quando ele foi pego.
+    it("a comanda muda de mesa com o pedido na mão: a folha de lançar mostra a mesa de agora", async () => {
+      await porNaComanda();
+      setAppMock({ ...app, pending: [comanda("O7", "7", "8", { apelido: "Ana" }), comanda("O71", "71", "9")] });
+      await clicar(/^Lançar pedido/, carrinho());
+      expect(screen.getByLabelText("Mesa desta comanda")).toHaveTextContent("8");
+    });
+
     it("o número que a pessoa digitou não é do pedido, e fica", async () => {
       await porNaComanda();
       await clicar(/^Lançar pedido/, carrinho());
@@ -405,6 +413,9 @@ describe("o garçom e o pedido que veio da mesa", () => {
       await clicar("Remover Chope", carrinho());
       expect([...seguras]).toEqual(["O71"]);
       expect(daFolhaDeLancar("Editar número da comanda")).toHaveTextContent("71");
+      // A 71 já tem mesa, e a folha mostra a dela (rodada 347). A do pedido saiu com ele: sem o número, o campo está vazio.
+      expect(screen.getByLabelText("Mesa desta comanda")).toHaveTextContent("9");
+      fireEvent.click(daFolhaDeLancar("Limpar"));
       expect(daFolhaDeLancar("Editar mesa")).toHaveTextContent("Toque para digitar");
     });
   });

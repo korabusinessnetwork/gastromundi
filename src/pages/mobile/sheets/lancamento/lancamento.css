@@ -695,6 +695,20 @@
   background: color-mix(in srgb, var(--gm-accent) 12%, var(--gm-card));
 }
 
+/* A mesa que a comanda já tem (rodada 347): o mesmo lugar, sem a borda de quem se toca. */
+.lancar-sheet__display--fixo {
+  border-color: transparent;
+  color: var(--gm-muted);
+  cursor: default;
+}
+
+.lancar-sheet__display-fixo-texto {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .lancar-sheet__display-placeholder {
   font-size: var(--fs-sm);
   font-weight: 500;

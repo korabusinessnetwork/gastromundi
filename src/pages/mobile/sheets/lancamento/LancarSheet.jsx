@@ -33,9 +33,15 @@
  * lançar e deixar em espera esperam a pessoa tirar, e o aviso vem no alto, antes
  * do teclado: é a primeira coisa a resolver. `conferindo`: o cardápio ainda está
  * chegando, e o pedido espera ser conferido.
+ *
+ * `daComanda` (rodada 347): a comanda aberta com o número digitado, se há. A mesa e o nome que ela já tem aparecem como são,
+ * sem campo: escrever outros aqui não mudava nada, e a pessoa não ficava sabendo. O que ela tinha escrito não se perde, e volta
+ * se o número mudar. Quem troca é o Mudar mesa, na folha da comanda, e a frase diz isso.
  */
 import { useEffect, useState } from "react";
 import { LuCheck, LuDelete, LuLoaderCircle, LuPause, LuTriangleAlert, LuX } from "react-icons/lu";
+import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
+import { rotuloDaMesa } from "@/features/qrNaMesa/regras/enderecoDaMesa";
 import AvisoDoCardapio from "./AvisoDoCardapio";
 import "./lancamento.css";
 
@@ -69,10 +75,13 @@ export default function LancarSheet({
   mudancas = [],
   onTirar,
   conferindo = false,
+  daComanda = null,
 }) {
   const valorComanda = comanda ?? "";
   const valorMesa = mesa ?? "";
-  const valorNome = nome ?? "";
+  const mesaFixa = daComanda?.mesa || "";
+  const nomeFixo = daComanda?.apelido || "";
+  const valorNome = nomeFixo || (nome ?? "");
   const semValor = valorComanda.trim().length === 0;
   const travado = mudancas.some((m) => m.trava);
   const ctaDesabilitado = salvando || semValor || travado || conferindo;
@@ -93,6 +102,9 @@ export default function LancarSheet({
       setModoMesa("num");
     }
   }, [aberto]);
+
+  // A mesa que passou a ser a da comanda não tem campo: o teclado volta para o número, e fica nele.
+  useEffect(() => { if (mesaFixa) setCampoAtivo("comanda"); }, [mesaFixa]);
 
   const editandoComanda = campoAtivo === "comanda";
   const valorAtivo = editandoComanda ? valorComanda : valorMesa;
@@ -178,7 +190,7 @@ export default function LancarSheet({
             <div className="lancar-sheet__campo">
               <div className="lancar-sheet__rotulo-linha">
                 <span className="lancar-sheet__rotulo">Mesa</span>
-                <div
+                {mesaFixa ? null : <div
                   className="lancar-sheet__toggle"
                   role="group"
                   aria-label="Teclado da mesa"
@@ -207,9 +219,13 @@ export default function LancarSheet({
                   >
                     ABC
                   </button>
-                </div>
+                </div>}
               </div>
-              <button
+              {mesaFixa ? (
+                <div className="lancar-sheet__display lancar-sheet__display--fixo" role="group" aria-label="Mesa desta comanda">
+                  <span className="lancar-sheet__display-fixo-texto">{mesaFixa}</span>
+                </div>
+              ) : <button
                 type="button"
                 className={
                   !editandoComanda
@@ -225,9 +241,14 @@ export default function LancarSheet({
                     Toque para digitar
                   </span>
                 )}
-              </button>
+              </button>}
             </div>
           </div>
+          {mesaFixa ? (
+            <span className="lancar-sheet__ajuda" role="status">
+              A {rotuloNaFrase(daComanda.comanda)} já está na {rotuloDaMesa(mesaFixa)}. Para trocar, abra a comanda e toque em Mudar mesa.
+            </span>
+          ) : null}
 
           {tecladoAbc ? (
             <div
@@ -333,9 +354,10 @@ export default function LancarSheet({
               className="lancar-sheet__input"
               value={valorNome}
               onChange={(e) => onNome(e.target.value)}
+              readOnly={nomeFixo !== ""}
             />
             <span className="lancar-sheet__ajuda">
-              Sai impresso na comanda como referência. Não substitui o número.
+              {nomeFixo ? "É o apelido que a comanda já tem. Quem troca é o Mudar mesa, na comanda." : "Sai impresso na comanda como referência. Não substitui o número."}
             </span>
           </div>
 

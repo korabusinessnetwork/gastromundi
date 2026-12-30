@@ -9,6 +9,7 @@ import AvisoFixo from "@/pages/mobile/chrome/AvisoFixo";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
 import SeloContaPedida from "@/features/contaPedida/componentes/SeloContaPedida";
 import MesasChamando from "@/features/qrNaMesa/componentes/MesasChamando";
+import { rotuloDaMesa } from "@/features/qrNaMesa/regras/enderecoDaMesa";
 import "./ComandasTab.css";
 
 /**
@@ -48,7 +49,7 @@ function celulaInfo(comanda) {
 }
 
 function CelulaComanda({ comanda }) {
-  const { numero, emUso, nomeTrava, conta, items, onClick } = comanda;
+  const { numero, mesa, emUso, nomeTrava, conta, items, onClick } = comanda;
   const info = celulaInfo(comanda);
 
   return (
@@ -61,6 +62,9 @@ function CelulaComanda({ comanda }) {
         <span className="comandas-tab__numero">{fmtComanda(numero)}</span>
         <span className="comandas-tab__badge">{info.rotulo}</span>
       </div>
+
+      {/* Rodada 347: o garçom conhece a mesa, e confere aqui a que acabou de mudar. */}
+      {mesa ? <span className="comandas-tab__mesa">{rotuloDaMesa(mesa)}</span> : null}
 
       {conta ? <SeloContaPedida pedido={conta} items={items} /> : null}
 
