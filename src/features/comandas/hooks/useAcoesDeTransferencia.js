@@ -13,6 +13,8 @@ import { isErroDeRede } from "@/lib/offline/rede";
 import { comTravaEntreAbas } from "@/lib/offline/travaEntreAbas";
 
 const FRASES_DA_SENHA = { senha_incorreta: SENHA_RECUSADA_AO_TRANSFERIR, senha_necessaria: FALTA_A_SENHA_PARA_TRANSFERIR };
+/** Quanto a transferência espera um pedido que está a caminho do banco. Preso por mais que isso, ela não sai. */
+const MS_ESPERANDO_O_PEDIDO = 15_000;
 /** As recusas que dizem que uma das comandas não está como a tela mostra. */
 const A_TELA_ESTA_VELHA = ["item_mudou", "comanda_fechada", "destino_fechado", "em_uso", "ja_existe"];
 
@@ -27,8 +29,8 @@ const A_TELA_ESTA_VELHA = ["item_mudou", "comanda_fechada", "destino_fechado", "
  * guardada no aparelho para conferir depois.
  *
  * O que o banco não conhece não pode ser apagado por aqui (ajuste 3 da revisão). O pedido que este aparelho lançou numa
- * das duas comandas e ainda está na fila sobe antes; se não der, a transferência não sai (`pedido_na_fila`). E a comanda
- * que deve uma resposta não recebe pedido (`antesDeLancar`): se ela ficou sem item, já saiu das abertas.
+ * das duas comandas e ainda está a caminho (`acompanhar`) ou na fila chega antes; se não der, a transferência não sai
+ * (`pedido_na_fila`). E a comanda que deve uma resposta não recebe pedido (`antesDeLancar`): se ela ficou sem item, já saiu das abertas.
  *
  * @param {() => string|null} estabelecimentoDaqui de quem são as operações da fila que valem aqui
  * @param {() => void} relerFila a fila mudou fora do reenvio: o contador do aparelho é outro
@@ -61,6 +63,26 @@ export function useAcoesDeTransferencia({
     await comTravaEntreAbas("dreno-fila", () => enviarOpsDaComanda(porSubirDaComanda(filaOffline.listar(), ids, tenant), { continuar: aindaComQuemPediu }));
     relerFila?.();
     return !falta();
+  };
+
+  // As gravações de itens que saíram e ainda não voltaram: [{ id, fim }]. Elas não estão na fila, e o banco não as conhece.
+  const aCaminho = useRef([]);
+  /** Guarda a gravação de uma comanda até ela terminar: no banco, na fila ou recusada. */
+  const acompanhar = (id, gravacao) => {
+    const uma = { id };
+    uma.fim = gravacao.catch(() => {}).then(() => { aCaminho.current = aCaminho.current.filter((g) => g !== uma); });
+    aCaminho.current = [...aCaminho.current, uma];
+    return gravacao;
+  };
+  /** @returns {Promise<boolean>} terminaram todas as destas comandas */
+  const esperarOsPedidos = async (ids) => {
+    const destas = () => aCaminho.current.filter((g) => ids.includes(g.id));
+    if (destas().length === 0) return true;
+    let relogio;
+    const prazo = new Promise((r) => { relogio = setTimeout(r, MS_ESPERANDO_O_PEDIDO); });
+    await Promise.race([Promise.all(destas().map((g) => g.fim)), prazo]);
+    clearTimeout(relogio);
+    return destas().length === 0;
   };
 
   // As transferências sem resposta, por comanda de origem: { origem, pedido, noCaminho }.
@@ -136,7 +158,8 @@ export function useAcoesDeTransferencia({
    */
   const transferirItens = async (origem, pedido) => {
     if (!aindaComQuemPediu()) return { error: sessaoMudou("A transferência não foi feita") };
-    const subiu = await enviarPedidosDaComanda([origem.id, pedido.destino.id].filter(Boolean));
+    const ids = [origem.id, pedido.destino.id].filter(Boolean);
+    const subiu = await esperarOsPedidos(ids) && await enviarPedidosDaComanda(ids);
     if (!aindaComQuemPediu()) return { error: sessaoMudou("A transferência não foi feita") };
     if (!subiu) return { error: { code: "pedido_na_fila", message: PEDIDO_NA_FILA } };
     return devendo(origem, pedido, () => mandar(origem, pedido), true);
@@ -179,5 +202,5 @@ export function useAcoesDeTransferencia({
     return { error: null, destino: data.destino, origemSaiu: !data.origem, autorizadoPor: data.autorizado_por ?? null, jaFeita: data.ja_feita === true };
   };
 
-  return { transferirItens, conferirTransferencia, enviarPedidosDaComanda, deveResposta, antesDeLancar };
+  return { transferirItens, conferirTransferencia, enviarPedidosDaComanda, deveResposta, antesDeLancar, acompanhar };
 }

@@ -274,7 +274,7 @@ passam antes e depois. Os critérios 36 a 46 são do ajuste 1 da revisão, e mud
 - **O destino daquela tentativa já foi pago:** o aviso diz "Os itens já tinham ido para outra comanda, que não está mais aberta.".
 - **Duas transferências sem resposta, de comandas diferentes:** cada comanda guarda a sua, e o celular confere as duas.
 - **O garçom recarrega a página com a exclusão parada:** ela continua parada, e as comandas são relidas. **O caixa recarrega** com alguma coisa ainda parada: ela é solta quando a fila guardada no aparelho termina de ser lida.
-- **A pessoa recarrega a página devendo uma resposta:** a tentativa sai da memória, e as comandas são lidas do banco, já como ficaram.
+- **A pessoa recarrega a página devendo uma resposta:** a tentativa sai da memória, e as comandas são lidas do banco, já como ficaram. Sem internet, o app abre com a cópia do aparelho, e a comanda volta a aceitar pedido (resíduo 8).
 - **O destino some da lista com a janela no último passo:** o banco recusa, e a janela volta para a lista de comandas.
 - **Outro aparelho abre o mesmo número no meio:** o banco recusa a comanda nova, e a janela volta para a lista, onde ela já aparece.
 - **O pedido lançado sem internet, e a internet volta com a folha aberta:** ele sobe na hora, sem esperar o minuto da fila, e o botão acende.
@@ -496,6 +496,13 @@ A revisão de segurança, com as skills `security-review` e `security-audit` e m
 - **Volta atrás** da seção 8 rodada num banco montado do zero: o esquema fica idêntico ao de um banco que nunca teve a migration, comparado inteiro, os cenários 100 e 141 de antes ficam verdes, e a migration aplica de novo.
 - **Tempo:** lançar numa comanda de 41 linhas passa de 10,5 para 12,6 milissegundos para o garçom, no banco local, e não muda para o caixa.
 
+## 16. Integração (2026-12-30)
+A revisão do ajuste 3 aprovou, com quatro menores. Dois eram de código e entraram aqui, com teste visto falhando antes:
+- **O pedido ainda a caminho do banco** não está na fila, e a transferência o perdia do mesmo jeito. Agora ela espera a gravação terminar, por até 15 segundos, e só então segue; presa por mais que isso, ela não sai e diz por quê. Prova: "transferir com um pedido deste celular ainda a caminho do banco" (`transferirComPedidoNaFila.test.jsx`).
+- **O Sair do computador** contava a comanda que espera o caixa como pedido por enviar, e mandava continuar no sistema, o que não a faria subir. Prova: `guardaDeEnvio.test.js`.
+
+Os outros dois eram do texto dos resíduos 8 e 16. Com a rodada 346 na main, a 20270522 já está aplicada quando esta entrar: as duas migrations não se tocam, e os cenários rodaram com as duas.
+
 ## Resíduos
 1. **A Frente de Caixa imprime de novo na cozinha o que transfere.** Com "Imprimir ao lançar" ligado, o computador do caixa vê o `launched_at` na comanda de destino como um lançamento que ainda não imprimiu. Anterior a esta rodada, achado nela, e não mudou, como o pedido manda. A saída é a de aqui: `launched_at` vazio e a hora em `lancado_em`.
 2. **O pedido lançado com o computador do caixa fora do ar e transferido pelo celular antes de ele voltar não sai no papel.** O painel da cozinha mostra. É o outro lado do item anterior: entre imprimir em dobro em toda transferência e deixar de imprimir nesse caso raro, ficou o segundo.
@@ -506,8 +513,8 @@ A revisão de segurança, com as skills `security-review` e `security-audit` e m
    nesse intervalo não se perde mais (ajuste 1), mas a comanda mostra o que já foi pago junto do que é novo: quem a cobrar em outro aparelho antes de a exclusão subir cobra as duas coisas. O indicador daquele aparelho diz que há registros esperando o caixa, o gerente ou o admin (ajuste 3); os outros aparelhos não têm como saber.
 6. **Pela API, o garçom ainda escreve o total da comanda** (a coluna) sem mexer nos itens. A lista do salão mostraria outro valor até o próximo lançamento; a cobrança soma os itens e não muda. Desde o ajuste 3 isso vale também para a linha que a tela não somava.
 7. **Pela API, o garçom ainda cria uma comanda que já nasce fechada**, que não aparece no salão e que a cozinha prepararia. É da família da TD092, e não tira nada que já estava lançado.
-8. **O pedido lançado sem internet numa comanda que saiu das abertas nesse meio tempo** (paga ou esvaziada) some calado: a gravação não acha a comanda e volta sem erro. Anterior, vale para qualquer comanda fechada, e fica para a rodada seguinte. Conferido no ajuste 3 que não ficou mais frequente: a transferência feita neste celular manda o pedido antes, e a comanda que pode ter saído não recebe outro. Sobra o que outro aparelho
-   esvazia ou cobra nesse meio tempo. O ponto a corrigir ficou num lugar só, `reenviarItensComanda`, em `dados/comandas.js`.
+8. **O pedido lançado sem internet numa comanda que saiu das abertas nesse meio tempo** (paga ou esvaziada) some calado: a gravação não acha a comanda e volta sem erro. Anterior, vale para qualquer comanda fechada, e fica para a rodada seguinte. Conferido no ajuste 3 que não ficou mais frequente: a transferência feita neste celular espera o pedido que está a caminho e manda antes o que está na fila (a parte do pedido a caminho entrou na integração), e a comanda que pode ter saído não recebe outro. Sobra o que outro aparelho
+   esvazia ou cobra nesse meio tempo, e o celular que recarrega a página sem internet devendo a resposta: a trava mora só na memória. O ponto a corrigir ficou num lugar só, `reenviarItensComanda`, em `dados/comandas.js`.
 9. **O gerente dono da senha pode ser o de sempre:** a senha certa zera as tentativas, e quem já sabe uma intercala acertos e chutes (TD043, anterior).
 10. **O caixa, o gerente e o administrador** continuam podendo tirar item pela API sem senha: o resto da TD040.
 11. **Pela API, o garçom ainda muda o nome, o produto, a observação e as marcas de uma linha já lançada** (o que vai ou não para a cozinha, a hora, o pedido da mesa), desde que a quantidade e o preço não desçam. A conta não baixa (no ajuste 3, nem com a linha que a tela não somava), mas a comanda pode dizer outro produto pelo mesmo preço, e a cozinha pode não receber o item. Nenhuma tela faz isso.
@@ -515,7 +522,7 @@ A revisão de segurança, com as skills `security-review` e `security-audit` e m
 13. **Os avisos do celular ficam atrás da folha da comanda, escurecidos**, também os desta rodada. É de antes, e o que importa está escrito na própria folha.
 14. **Na comanda que sobra da conta paga, a mesa, o apelido e a observação da comanda ficam** (ajuste 2). São como o salão acha a comanda, o garçom pode tê-los mudado para o cliente seguinte, e nenhum entra na conta, no fiado ou na nota. Se o apelido for o de quem saiu, dá para trocar na folha.
 15. **O cliente vinculado à comanda depois da conta, e antes de a exclusão subir, também sai** (ajuste 2): a exclusão não sabe de quem era o vínculo. O caixa escolhe de novo ao cobrar. O erro ficou para o lado que não cobra de ninguém errado.
-16. **A linha que não dá para ler, gravada antes desta migration ou por um caixa pela API**, para o Receber daquela comanda até sair (ajuste 3). A tela diz qual é, e a lixeira do item a cancela com a senha, se ela tem uid e nome. Se nem isso funcionar, a frase manda falar com o suporte. Nenhuma tela grava uma dessas.
+16. **A linha que não dá para ler, gravada antes desta migration ou por um caixa pela API**, para o Receber daquela comanda até sair (ajuste 3). A tela diz qual é. A lixeira do item a cancela com a senha quando o ilegível é só o preço, numa linha só, com uid e nome. Com a quantidade ilegível, ou com duas linhas assim, a `cancelar_itens_comanda` não consegue somar e recusa, e a comanda precisa do suporte. Nenhuma tela grava uma dessas, e com a migration o garçom também não consegue pela API. Fecha quando a `cancelar_itens_comanda` ler os números por `numero_do_item`.
 17. **Pela API, o garçom ainda pode gravar no nome do item algo que não é texto**, e a tela que o desenha cai. É da família do resíduo 11 e anterior: esta rodada só fechou o elemento que não é linha, o preço e a quantidade.
 18. **A gravação que esperou o caixa numa comanda antiga, com linha sem uid**, sobe como foi guardada (ajuste 3): sem uid não dá para saber o que ela tirou. Só acontece com comanda aberta por uma versão antiga do app.
 19. **O tempo real troca a comanda na tela pela do banco** e esconde, até subir, o que este aparelho lançou nela e ainda está na fila. Nada se perde, e é anterior: o ajuste 3 só cuidou da troca que a própria transferência faz.

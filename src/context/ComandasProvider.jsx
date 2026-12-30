@@ -413,7 +413,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
 
   // ── Transferir itens pelo banco (TD116, rodada 342) ───────────
   // A Frente de Caixa continua com o caminho dela (acoesTransferencia.js).
-  const { transferirItens, conferirTransferencia, enviarPedidosDaComanda, deveResposta, antesDeLancar } = useAcoesDeTransferencia({
+  const { transferirItens, conferirTransferencia, enviarPedidosDaComanda, deveResposta, antesDeLancar, acompanhar } = useAcoesDeTransferencia({
     definirComandas: setPendingLocal, currentUser, aindaComQuemPediu, estabelecimentoDaqui, relerFila: definirPendencias,
     registrarEvento, reportarFalha, reportarInconsistencia,
   });
@@ -493,9 +493,9 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
 
   // ── Valor memorizado (ver as tarefas 2.2 e 2.6) ─────────────────
   // Comandas em aberto, a trava de edição e o que o garçom já lançou.
-  const addPendingEstavel    = useFuncaoEstavel(addPending);
+  const addPendingEstavel    = useFuncaoEstavel((order) => acompanhar(order.id, addPending(order)));
   const removePendingEstavel = useFuncaoEstavel(removePending);
-  const updatePendingEstavel = useFuncaoEstavel(updatePending);
+  const updatePendingEstavel = useFuncaoEstavel((id, ...resto) => acompanhar(id, updatePending(id, ...resto)));
   const adquirirTravaEstavel = useFuncaoEstavel(adquirirTrava);
   const liberarTravaEstavel  = useFuncaoEstavel(liberarTrava);
   const renovarTravaEstavel  = useFuncaoEstavel(renovarTrava);

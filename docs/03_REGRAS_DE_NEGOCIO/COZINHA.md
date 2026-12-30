@@ -41,6 +41,8 @@ A mesa que pede mais um prato depois de a comanda ficar pronta volta para a fila
   destino já tinha o produto, ou foi só uma parte dele), o prato pronto pode voltar para a fila. O contrário tem um
   caminho conhecido, quando a internet cai no meio da transferência (resíduo 9 de `specs/cozinha-por-rodada.md`). Sem
   nenhuma origem, é Aguardando, chegando agora, e também quando entram mais de 100 linhas de uma vez.
+- **Pelo celular (rodada 342)** quem leva a situação é a própria função do banco, unidade por unidade, e o item não sai de novo
+  no papel da cozinha.
 - **Quem preparou assina só onde preparou.** O item transferido leva as horas, e não o nome de quem começou ou terminou,
   que fica na comanda de origem.
 - **Total a fazer**, no topo: quanto há de cada produto na fila e em preparo, somando todas as comandas, o maior
@@ -178,5 +180,5 @@ permissão efetiva em `cozinha_quem_avisa`.
 | 3 | Métricas de tempo médio por item | Roadmap |
 | 231 | Acabou na cozinha: aviso pelo item do pedido, faixa com o Voltou, trava no caixa, no celular e no cardápio online (`src/features/cozinha/componentes/`, `src/features/cardapio/hooks/useAcabou.js`, `20270302_produto_acabou.sql`). Spec em `specs/acabou-na-cozinha.md`. | ✅ 2026-12-22, migration a aplicar |
 | 251 | Cozinha por rodada: o que foi lançado depois volta para a fila, avançar e voltar por rodada, total a fazer, e o que não vai para a cozinha preparar fora da fila (`src/features/cozinha/regras/rodadas.js`, `src/features/cozinha/hooks/usePainelDaCozinha.js`, `20270311_cozinha_por_rodada.sql`). Spec em `specs/cozinha-por-rodada.md`. | ✅ 2026-12-22, migration a aplicar |
-| 346 | Receita na cozinha, sem os custos, e o custo só da gerência também no banco (`src/features/cozinha/hooks/useReceitasDaCozinha.js`, `20270522_ficha_tecnica_na_cozinha_sem_custo.sql`). Spec em `specs/ficha-tecnica-na-cozinha.md`. | ✅ 2026-12-30, migration a aplicar |
+| 346 | Receita na cozinha, sem os custos, e o custo só da gerência também no banco (`src/features/cozinha/hooks/useReceitasDaCozinha.js`, `20270522_ficha_tecnica_na_cozinha_sem_custo.sql`). Spec em `specs/ficha-tecnica-na-cozinha.md`. | ✅ 2026-12-30, migration aplicada |
 | F015 | Via de produção impressa (`src/features/impressao/dados/impressao.js` → `montarViaProducao`, botão por comanda no KDS) — enxuta, sem preço, só itens produzíveis; fallback de impressão para quando a tela está indisponível | ✅ 2026-07-06 |

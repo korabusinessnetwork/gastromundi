@@ -1,3 +1,23 @@
+## Rodada 342, TD116 e TD118: o garçom transfere itens pelo celular, com a senha da gerência, 2026-12-30
+- Decisão do dono (070, item 2). A transferência inteira é uma função do banco, com a senha conferida no mesmo passo e o limite de tentativas
+  do cancelamento. Pela API o banco aceitava do garçom tirar item sem senha: a trava nova recusa, e guarda na fila o que é do caixa. A
+  transferência deixou de juntar linhas com observação diferente (TD118).
+- Construção com dois ajustes da revisão (o aparelho preso sem internet, a releitura das comandas parada, a cozinha com a lista velha). A
+  segurança não achou senha vazando nem loja alcançando outra, e achou três médios: a conta que virava R$ 0,00 com uma linha gravada pela API
+  (dois revisores, o mesmo ponto) e o pedido da fila que sumia ao transferir. Um terceiro ajuste corrigiu os dez pontos, com 4.500 listas e
+  1.200 comandas sorteadas no banco. Revisão final aprovada, com quatro menores.
+- Na integração: os quatro menores (a transferência espera também o pedido que está a caminho do banco, e o Sair não conta a comanda que
+  espera o caixa), a junção com a 346 e uma releitura da migration inteira, sem achado.
+- Achada no caminho a TD121, que é a rodada 348. Verificação na integração: ver o PR.
+
+## Merge da rodada 346 e migration 20270522 aplicada em produção, 2026-12-30
+- Verificação da integração: lint, build e os testes das pastas tocadas, verdes na máquina local; 4.360 conferências nos cenários de banco,
+  nenhuma falha; a suíte completa, verde no CI do PR #370. Mesclado com o ok do dono em 93ad692b; deploy 8965972910.
+- Só lendo, antes: vigia em 0, 11 regras em `config`, nenhuma consulta longa, e o login de Caixa lendo as duas chaves com custo que a loja tem.
+- Aplicada às 18:09 UTC, de primeira, numa transação. Depois: o corpo de `fichas_da_cozinha` igual ao do arquivo, sem execução para o
+  visitante; 12 regras; o Caixa lê 0 chaves com custo e continua lendo as da abertura; o administrador lê todas; a função devolve as três
+  fichas sem custo; vigia em 0, com o aceite registrado.
+
 ## Rodada 346, TD116: quem cozinha lê a Ficha Técnica, sem os custos, 2026-12-30
 - Decisão do dono (072, item 3). Botão Receita no item que tem ficha, no computador e no celular, sem afastar o Acabou. O banco entregava a
   ficha inteira, com o custo, a qualquer login da loja: a leitura das cinco chaves de custo fica só com a gerência ativa no cadastro, e a

@@ -63,6 +63,8 @@ const mockSupabase = vi.hoisted(() => {
       if (!banco.online) return { data: null, error: SEM_REDE };
       if (nome === "assinatura_atual_ativa") return { data: banco.emDia, error: null };
       if (nome === "gravar_itens_comanda") {
+        // A gravação que demora: o banco só a faz quando o teste soltar.
+        if (banco.segurarGravacao) { const espera = banco.segurarGravacao; banco.segurarGravacao = null; return espera.then(() => mockSupabase.rpc(nome, args)); }
         const comanda = achar(args.p_id);
         banco.gravacoes.push(comanda ? "gravou" : "nula");
         // A que já saiu das abertas: a função devolve nulo, sem erro.
@@ -144,7 +146,7 @@ beforeEach(async () => {
   window.sessionStorage.clear();
   filaOffline.limpar();
   Object.assign(banco, {
-    online: true, emDia: true, perfil: GARCOM, sessao: { access_token: TOKEN_DE_TESTE, user: { id: GARCOM.auth_id } }, transferencias: 0, gravacoes: [], perderAResposta: false,
+    online: true, emDia: true, perfil: GARCOM, sessao: { access_token: TOKEN_DE_TESTE, user: { id: GARCOM.auth_id } }, transferencias: 0, gravacoes: [], perderAResposta: false, segurarGravacao: null,
     comandas: [
       { id: "c5", comanda: "5", status: "open", items: structuredClone([CERVEJA, BATATA]), total: 68 },
       { id: "c6", comanda: "6", status: "open", items: [], total: 0 },
@@ -157,6 +159,70 @@ beforeEach(async () => {
   await respirar();
 });
 afterEach(() => { vi.useRealTimers(); });
+
+// Integração da rodada: o pedido que ainda está a caminho do banco não está na fila, e se perdia do mesmo jeito.
+describe("transferir com um pedido deste celular ainda a caminho do banco", () => {
+  let soltar;
+  let lancamento;
+  const comecarALancar = async () => {
+    banco.segurarGravacao = new Promise((r) => { soltar = r; });
+    await act(async () => {
+      lancamento = app.current.updatePending("c5", { items: TUDO, total: 188 }, { baseItems: [CERVEJA, BATATA] });
+    });
+    expect(naTela("c5")).toBe("Cerveja×3 | Batata×1 | Picanha×1");
+    expect(naFila()).toEqual([]);
+  };
+  const pedirParaLevar = (itens) => app.current.transferirItens(app.current.pending.find((c) => c.id === "c5"), {
+    itens: itens.map(({ uid, qty }) => ({ uid, qty })), destino: { id: "c6" }, senha: "1234", chave: "k1",
+  });
+
+  it("a transferência espera o pedido chegar, e a Picanha vai junto", async () => {
+    await comecarALancar();
+    let resposta;
+    await act(async () => { resposta = pedirParaLevar(TUDO); });
+    expect(banco.transferencias).toBe(0);
+    await act(async () => { soltar(); });
+    let r;
+    await act(async () => { r = await resposta; });
+    expect(r).toMatchObject({ error: null, origemSaiu: true });
+    expect((await lancamento).error).toBeNull();
+    expect(noBanco("c6")).toBe("Cerveja×3 | Batata×1 | Picanha×1");
+    expect(banco.gravacoes).toEqual(["gravou"]);
+  });
+
+  it("o pedido que cai no caminho vai para a fila, sobe, e só então a transferência sai", async () => {
+    await comecarALancar();
+    let resposta;
+    await act(async () => { resposta = pedirParaLevar([CERVEJA, BATATA]); });
+    banco.online = false;
+    await act(async () => { soltar(); });
+    let r;
+    await act(async () => { r = await resposta; });
+    expect(r.error).toMatchObject({ code: "pedido_na_fila", message: PEDIDO_NA_FILA });
+    expect(naFila()).toEqual(["update_itens"]);
+    banco.online = true;
+    expect(await levar("c5", [CERVEJA, BATATA])).toMatchObject({ error: null, origemSaiu: false });
+    expect(noBanco("c5")).toBe("Picanha×1");
+  });
+
+  it("o pedido que não chega nunca não prende a tela: a transferência não sai, e diz por quê", async () => {
+    await comecarALancar();
+    vi.useFakeTimers();
+    let resposta;
+    await act(async () => { resposta = pedirParaLevar(TUDO); await vi.advanceTimersByTimeAsync(60_000); });
+    expect((await resposta).error).toMatchObject({ code: "pedido_na_fila", message: PEDIDO_NA_FILA });
+    expect(banco.transferencias).toBe(0);
+    expect(noBanco("c5")).toBe("Cerveja×3 | Batata×1");
+  });
+
+  it("o pedido a caminho de outra comanda não segura", async () => {
+    banco.comandas.push({ id: "c7", comanda: "7", status: "open", items: [], total: 0 });
+    banco.segurarGravacao = new Promise((r) => { soltar = r; });
+    await act(async () => { app.current.updatePending("c7", { items: [PICANHA], total: 120 }, { baseItems: [] }); });
+    expect(await levar("c5", [BATATA])).toMatchObject({ error: null });
+    await act(async () => { soltar(); });
+  });
+});
 
 /** A Picanha lançada com o link caído, e o celular dizendo que há internet. O link volta. */
 async function picanhaNaFila() {

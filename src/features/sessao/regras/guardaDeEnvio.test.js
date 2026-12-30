@@ -3,6 +3,7 @@ import {
   ESPERE_PARA_SAIR, ESPERE_PARA_TROCAR_DE_TELA, PERGUNTA_DA_FILA, EXPLICACAO_DA_FILA,
   pedidosPorEnviar, filaSeguraASaida,
 } from "./guardaDeEnvio";
+import { MOTIVO_ESPERA_O_CAIXA } from "@/features/comandas/regras/comandasDaFila";
 import { textoDeGuardadosSemInternet } from "@/features/comandas/regras/esperasGuardadas";
 import { pendenciasDaSessao, MOTIVO_ESPERA_MENSALIDADE, MOTIVO_ESPERA_LOGIN, MOTIVO_ESPERA_QUEM_GRAVA } from "@/features/caixa/regras/esperaDaFila";
 
@@ -54,6 +55,14 @@ describe("guarda de envio do computador (rodada 334, TD086)", () => {
     // O garçom não grava a venda: ela espera alguém do caixa entrar; as comandas sobem.
     expect(pedidosPorEnviar(ops, { tenant: "t1", cargo: "garcom", esperaDaFila: { motivo: MOTIVO_ESPERA_QUEM_GRAVA, quantidade: 1 } })).toBe(2);
     expect(pedidosPorEnviar(ops, { tenant: "t1", cargo: "caixa" })).toBe(3);
+  });
+
+  // Integração da rodada 342: a comanda que o banco recusou ao garçom espera um caixa entrar neste aparelho.
+  it("a comanda que espera o caixa também não conta: continuar no sistema não a faria subir", () => {
+    const parada = { tipo: "delete", id: "c5", __tenant: "t1", retida: { motivo: MOTIVO_ESPERA_O_CAIXA } };
+    expect(pendenciasDaSessao([parada], "t1")).toBe(1);
+    expect(pedidosPorEnviar([parada], { tenant: "t1", cargo: "garcom" })).toBe(0);
+    expect(pedidosPorEnviar([parada, comandaNova()], { tenant: "t1", cargo: "garcom" })).toBe(1);
   });
 
   it("sem internet e com pedido por enviar, a fila segura a saída", () => {

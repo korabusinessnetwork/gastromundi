@@ -158,7 +158,7 @@ export const MANUAIS = [
           "Onde não há quadrinho, o acesso não serve àquele cargo. A linha diz para quem ele vale.",
           "Em “Cadastro de produtos”, “Financeiro”, “Configurações” e “Jarvas, o assistente”, só têm quadrinho o Gerente e o Administrador. O Caixa e o Garçom não têm, porque quem cuida disso é a gerência.",
           "Em “Frente de Caixa (PDV)”, “Estoque” e “Relatórios”, só têm quadrinho o Caixa, o Gerente e o Administrador. O Garçom não tem: ele lança o pedido pelo celular.",
-          "Passar itens de uma comanda para outra vem junto com a “Frente de Caixa (PDV)”. Não é um acesso à parte.",
+          "Passar itens de uma comanda para outra vem junto com a “Frente de Caixa (PDV)”. Não é um acesso à parte. O garçom faz isso pelo celular, com a senha do administrador ou do gerente.",
         ],
         dica: "Só o Administrador muda as permissões. A coluna do Administrador não muda: ele tem acesso total. Se a tela avisar que não conseguiu ler as permissões dos cargos, os quadrinhos ficam travados para não apagar o que já está salvo: recarregue a página para tentar de novo.",
       },
@@ -207,6 +207,7 @@ export const MANUAIS = [
         passos: [
           "Para dar desconto na cobrança.",
           "Para cancelar um item lançado, uma comanda que já tem item ou uma venda já paga.",
+          "Para o garçom passar itens de uma comanda para outra pelo celular.",
           "Para retirar dinheiro do caixa acima do limite de retirada sem autorização.",
           "Para registrar entrada de mercadoria no estoque.",
           "Para o Caixa abrir o Relatório pelo cadeado do menu, só naquela visita. Aqui, a senha é de quem tem a permissão “Relatórios”.",
