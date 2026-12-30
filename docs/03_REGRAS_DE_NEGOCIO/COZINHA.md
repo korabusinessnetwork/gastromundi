@@ -41,6 +41,8 @@ A mesa que pede mais um prato depois de a comanda ficar pronta volta para a fila
   destino já tinha o produto, ou foi só uma parte dele), o prato pronto pode voltar para a fila. O contrário tem um
   caminho conhecido, quando a internet cai no meio da transferência (resíduo 9 de `specs/cozinha-por-rodada.md`). Sem
   nenhuma origem, é Aguardando, chegando agora, e também quando entram mais de 100 linhas de uma vez.
+- **Pelo celular (rodada 342)** quem leva a situação é a própria função do banco, unidade por unidade, e o item não sai de novo
+  no papel da cozinha.
 - **Quem preparou assina só onde preparou.** O item transferido leva as horas, e não o nome de quem começou ou terminou,
   que fica na comanda de origem.
 - **Total a fazer**, no topo: quanto há de cada produto na fila e em preparo, somando todas as comandas, o maior
@@ -106,6 +108,23 @@ Quem está na cozinha tira o prato de todas as telas de venda sem chamar o geren
 - O cadastro de produtos (computador) e o Cardápio do celular mostram que o produto está como Acabou, com o Voltou
   para quem tem a permissão Cozinha. Quem não tem lê "Quem tem a permissão Cozinha pode avisar que voltou".
 
+## Receita (rodada 346)
+Quem cozinha lê a Ficha Técnica do prato sem sair da fila, só para ler e sem os custos (decisão do dono, 2026-12-30).
+
+- O item que tem ficha técnica mostra **Receita** ao lado, no computador e no celular. Um toque abre a janela com quanto rende, os ingredientes com
+  quantidade e unidade, e o modo de preparo. O Acabou continua no próprio item, com a janela dele.
+- As quantidades são da receita inteira, com "Rende 4 porções" antes da lista. A tela não multiplica pelo pedido.
+- Combo e item com escolha mostram a receita de cada produto, uma embaixo da outra, e dizem quais não têm ficha. Do delivery, a escolha do cliente é só
+  texto, e a janela diz que ela está no pedido.
+- Item sem ficha não tem o botão. Quando a leitura falha, o botão aparece em todos, e a janela diz o que houve e oferece Tentar de novo.
+- As receitas são lidas uma vez, ao abrir a tela, depois da fila. A leitura que falhou se refaz ao tocar em Receita e quando a internet volta. A ficha
+  mudada aparece quando a tela é aberta de novo.
+- Ingrediente sem a unidade na ficha mostra a do produto ligado a ele. Sem produto, a janela diz "200, sem unidade na ficha".
+- **O custo é só da gerência, também no banco.** A Cozinha lê pela função `fichas_da_cozinha` (`20270522`), que monta a resposta por lista do que pode
+  sair e exige a permissão Cozinha. As chaves `fichas_tecnicas`, `compras`, `fornecedores`, `impostos` e `cmv_maximo` de `config` só aparecem para o
+  gerente e o administrador ativos no cadastro.
+- Sem a migration no banco, a tela é a de antes, sem o botão.
+
 ## Validações
 - Só exibe pedidos em estados de produção (`criado`/`em preparo`); pedidos `entregue`/`cancelado` saem do painel.
 - Marcar `pronto` exige que a rodada esteja `em preparo`; o banco recusa pular o passo.
@@ -117,6 +136,7 @@ Quem está na cozinha tira o prato de todas as telas de venda sem chamar o geren
 | Iniciar/concluir preparo e voltar um passo | com a permissão | com a permissão | com a permissão | com a permissão | ✓ |
 | Reordenar/priorizar | ✓ | ✓ | — | — | ✓ |
 | Avisar que acabou e que voltou | com a permissão | com a permissão | com a permissão | com a permissão | ✓ |
+| Ler a receita do prato, sem os custos | com a permissão | com a permissão | com a permissão | com a permissão | ✓ |
 
 A permissão Cozinha vem ligada nos quatro cargos e pode ser tirada por cargo ou por pessoa; o banco confere a
 permissão efetiva em `cozinha_quem_avisa`.
@@ -160,4 +180,5 @@ permissão efetiva em `cozinha_quem_avisa`.
 | 3 | Métricas de tempo médio por item | Roadmap |
 | 231 | Acabou na cozinha: aviso pelo item do pedido, faixa com o Voltou, trava no caixa, no celular e no cardápio online (`src/features/cozinha/componentes/`, `src/features/cardapio/hooks/useAcabou.js`, `20270302_produto_acabou.sql`). Spec em `specs/acabou-na-cozinha.md`. | ✅ 2026-12-22, migration a aplicar |
 | 251 | Cozinha por rodada: o que foi lançado depois volta para a fila, avançar e voltar por rodada, total a fazer, e o que não vai para a cozinha preparar fora da fila (`src/features/cozinha/regras/rodadas.js`, `src/features/cozinha/hooks/usePainelDaCozinha.js`, `20270311_cozinha_por_rodada.sql`). Spec em `specs/cozinha-por-rodada.md`. | ✅ 2026-12-22, migration a aplicar |
+| 346 | Receita na cozinha, sem os custos, e o custo só da gerência também no banco (`src/features/cozinha/hooks/useReceitasDaCozinha.js`, `20270522_ficha_tecnica_na_cozinha_sem_custo.sql`). Spec em `specs/ficha-tecnica-na-cozinha.md`. | ✅ 2026-12-30, migration aplicada |
 | F015 | Via de produção impressa (`src/features/impressao/dados/impressao.js` → `montarViaProducao`, botão por comanda no KDS) — enxuta, sem preço, só itens produzíveis; fallback de impressão para quando a tela está indisponível | ✅ 2026-07-06 |

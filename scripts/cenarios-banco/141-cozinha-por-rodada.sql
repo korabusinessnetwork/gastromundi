@@ -693,7 +693,8 @@ SELECT teste.como_funcionario141('garcom', :A, 'c1410000-0000-0000-0000-00000000
 INSERT INTO public.pending (id, comanda, items, status_cozinha, em_preparo_em, pronto_em) VALUES ('k2141', '41', '[{"uid":"k","name":"Prato","qty":1}]', 'pronto', now(), now());
 SELECT teste.conferir((SELECT p.status_cozinha = 'aguardando' AND p.em_preparo_em IS NULL AND p.pronto_em IS NULL FROM public.pending p WHERE id = 'k2141'),
   '13. com a conferência quebrada, a comanda que diz que está pronta nasce em Aguardando, sem hora de preparo');
-UPDATE public.pending SET items = '[{"uid":"a","id":101,"name":"Hambúrguer","qty":2}]', status_cozinha = 'pronto', em_preparo_em = now(), pronto_em = now() WHERE id = 'c141';
+-- A outra linha fica: desde a 20270521 o garçom não tira item já lançado.
+UPDATE public.pending SET items = jsonb_set(items, '{0,qty}', '2'), status_cozinha = 'pronto', em_preparo_em = now(), pronto_em = now() WHERE id = 'c141';
 SELECT teste.conferir((SELECT p.items -> 0 ->> 'qty' = '2' AND p.status_cozinha = 'aguardando' AND p.em_preparo_em IS NULL AND p.pronto_em IS NULL FROM public.pending p WHERE id = 'c141'),
   '13. e a que já existia fica na situação em que estava, com o lançamento gravado');
 RESET ROLE;

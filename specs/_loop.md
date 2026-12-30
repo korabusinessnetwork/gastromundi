@@ -1,3 +1,59 @@
+## Rodada 342, TD116 e TD118: o garçom transfere itens pelo celular, com a senha da gerência, 2026-12-30
+- Decisão do dono (070, item 2). A transferência inteira é uma função do banco, com a senha conferida no mesmo passo e o limite de tentativas
+  do cancelamento. Pela API o banco aceitava do garçom tirar item sem senha: a trava nova recusa, e guarda na fila o que é do caixa. A
+  transferência deixou de juntar linhas com observação diferente (TD118).
+- Construção com dois ajustes da revisão (o aparelho preso sem internet, a releitura das comandas parada, a cozinha com a lista velha). A
+  segurança não achou senha vazando nem loja alcançando outra, e achou três médios: a conta que virava R$ 0,00 com uma linha gravada pela API
+  (dois revisores, o mesmo ponto) e o pedido da fila que sumia ao transferir. Um terceiro ajuste corrigiu os dez pontos, com 4.500 listas e
+  1.200 comandas sorteadas no banco. Revisão final aprovada, com quatro menores.
+- Na integração: os quatro menores (a transferência espera também o pedido que está a caminho do banco, e o Sair não conta a comanda que
+  espera o caixa), a junção com a 346 e uma releitura da migration inteira, sem achado.
+- Achada no caminho a TD121, que é a rodada 348. Verificação na integração: ver o PR.
+
+## Merge da rodada 346 e migration 20270522 aplicada em produção, 2026-12-30
+- Verificação da integração: lint, build e os testes das pastas tocadas, verdes na máquina local; 4.360 conferências nos cenários de banco,
+  nenhuma falha; a suíte completa, verde no CI do PR #370. Mesclado com o ok do dono em 93ad692b; deploy 8965972910.
+- Só lendo, antes: vigia em 0, 11 regras em `config`, nenhuma consulta longa, e o login de Caixa lendo as duas chaves com custo que a loja tem.
+- Aplicada às 18:09 UTC, de primeira, numa transação. Depois: o corpo de `fichas_da_cozinha` igual ao do arquivo, sem execução para o
+  visitante; 12 regras; o Caixa lê 0 chaves com custo e continua lendo as da abertura; o administrador lê todas; a função devolve as três
+  fichas sem custo; vigia em 0, com o aceite registrado.
+
+## Rodada 346, TD116: quem cozinha lê a Ficha Técnica, sem os custos, 2026-12-30
+- Decisão do dono (072, item 3). Botão Receita no item que tem ficha, no computador e no celular, sem afastar o Acabou. O banco entregava a
+  ficha inteira, com o custo, a qualquer login da loja: a leitura das cinco chaves de custo fica só com a gerência ativa no cadastro, e a
+  cozinha lê por uma função que monta a resposta por lista do que pode sair.
+- Revisão aprovada de primeira, com quatro menores; segurança sem vazamento, com dois pontos de uso, um médio: o Caixa com Relatórios veria na
+  Gestão um aviso falso de conexão. O ajuste corrigiu os seis. Revisão do ajuste aprovada, com um menor, fechado na integração (a
+  releitura quando a internet volta era pedida uma vez por canal do tempo real).
+- Abertas a TD121 (achada na revisão da rodada 342) e a TD122. Verificação na integração: ver o PR.
+
+## Merge da rodada 345, 2026-12-30
+- Verificação da integração: lint, build e os testes das pastas tocadas, verdes na máquina local; a suíte completa, verde no CI do PR
+  #369. Sem banco. Mesclado pela regra de rodada terminada em 03a9832f; deploy 8963894814. TD119 e TD120 abertas (pendência AV).
+
+## Rodada 345: o comprovante reimpresso em Relatórios sai igual ao da hora, 2026-12-30
+- Decisão do dono (072, item 1). O botão usa a mesma `itensDoPapel` do caixa. A comparação do papel inteiro achou mais duas diferenças,
+  corrigidas junto: o desconto saía como "Acréscimo" negativo, e a data era a da reimpressão. A venda do delivery fica linha por linha.
+- Revisão aprovada de primeira, com dois menores; segurança sem achado. Na integração: os dois menores e um defeito antigo que a rodada
+  achou, a venda com 100% de desconto imprimindo o total cheio nos dois papéis. Abertas a TD119 e a TD120.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 344, 2026-12-30
+- Verificação da integração: lint, build e 895 arquivos com 15230 testes, verdes na máquina local. O primeiro CI do PR #368 reprovou num
+  teste instável do Cardápio no celular, sem relação com a rodada: ele cobrava a rolagem antes de o efeito rodar. Corrigido no teste, com
+  a corrida provocada para provar; o CI seguinte ficou verde. Sem banco. Mesclado em f39a33bb; deploy 8960247941.
+
+## Rodada 344: na conta impressa e no comprovante, cada sabor na sua linha, 2026-12-30
+- Decisão do dono (071, item 2). `itensDoPapel` passa a separar pelas escolhas que o papel escreve; a observação e o dono continuam sem
+  separar, para o mesmo Chope não parecer cobrado duas vezes. Total, venda, nota, estoque e Pix iguais.
+- Revisão aprovada de primeira, com um menor de texto; segurança com um ponto baixo (nome de sabor com espaço a mais saía em duas linhas
+  iguais), os dois fechados na integração. Consulta só de leitura em produção: nenhuma loja tem as escolhas desligadas no layout.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 340, 2026-12-30
+- Verificação da integração: lint, build e 895 arquivos com 15215 testes, verdes na máquina local, e o CI do PR #365 verde.
+  Sem banco. Mesclado pela regra de rodada terminada em 3946c839; deploy 8952280135. TD118 aberta, entra na rodada 342 (pendência AT).
+
 ## Rodada 340, TD115: o que a equipe soma no pedido da mesa vai em outra linha, 2026-12-30
 - Decisão do dono (069, item 2), que muda a da rodada 320 no celular do garçom e na Frente de Caixa. A linha do cliente nunca passa do
   que ele pediu e leva a marca "Pedido da mesa".

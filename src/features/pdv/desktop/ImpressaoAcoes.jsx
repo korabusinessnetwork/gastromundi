@@ -25,8 +25,11 @@ import { mensagemDeFalha } from "@/features/pdv/regras/mensagemDeFalha";
  * Com a chave "QR Code do Pix na conta" ligada (rodada 323), a conta sai com o
  * código do valor dela. Quando não dá, ela sai do mesmo jeito, sem ele, e o
  * motivo fica escrito embaixo do botão até a próxima impressão.
+ *
+ * `semConta`: um item da comanda não dá para somar, e a tela diz qual (rodada 342, ajuste 3). Não há conta para
+ * levar ao cliente, nem sozinha ao abrir o fechamento.
  */
-export default function ImpressaoAcoes({ montarVenda }) {
+export default function ImpressaoAcoes({ montarVenda, semConta = false }) {
   const { tenant } = useSessao();
   const [status, setStatus] = useState(null); // null | "imprimindo" | "erro" | "sucesso"
   const [mensagemErro, setMensagemErro] = useState("");
@@ -84,7 +87,7 @@ export default function ImpressaoAcoes({ montarVenda }) {
       const { data: configImpressao } = await buscarConfigImpressao();
       // Se o operador voltou do fechamento antes da config chegar, não sai
       // papel de uma conta que ele desistiu de fechar.
-      if (!vivo || !configImpressao?.imprimirContaNoCheckout) return;
+      if (!vivo || semConta || !configImpressao?.imprimirContaNoCheckout) return;
       imprimir({ config: configImpressao, prazo });
     })();
     return () => { vivo = false; };
@@ -96,7 +99,7 @@ export default function ImpressaoAcoes({ montarVenda }) {
         type="button"
         className="impressao-acoes__botao"
         onClick={() => imprimir()}
-        disabled={status === "imprimindo"}
+        disabled={semConta || status === "imprimindo"}
       >
         <LuReceipt size={16} /> {status === "imprimindo" ? "Imprimindo…" : "Imprimir conta"}
       </button>

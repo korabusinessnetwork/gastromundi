@@ -63,7 +63,8 @@ senha, chave, endereço interno, telefone, nome de cliente ou de estabelecimento
 "sim" é de fábrica; entre parênteses, o acesso que a pessoa precisa ter, que o cargo já tem de fábrica. "com X ligado" só aparece quando o
 estabelecimento liga o acesso X para o cargo ou para a pessoa. O plano continua valendo antes: sem Delivery no plano, nenhum manual dele aparece.
 
-De fábrica: garçom 9, caixa 25, gerente 84, administrador 93. Com tudo o que o cargo pode ter ligado: garçom 11, caixa 33.
+De fábrica: garçom 10, caixa 25, gerente 85, administrador 94. Com tudo o que o cargo pode ter ligado: garçom 12, caixa 33. (Desde a rodada 342, com o manual de transferir itens
+pelo celular; antes, 9, 25, 84 e 93, e 11 e 33. As outras contas deste spec são as da rodada 341.)
 
 | Artigo | Título | Garçom | Caixa | Gerente | Administrador | Porquê |
 |---|---|---|---|---|---|---|
@@ -75,7 +76,7 @@ De fábrica: garçom 9, caixa 25, gerente 84, administrador 93. Com tudo o que o
 | `vendas-abrir-comanda` | Abrir uma comanda ou mesa e lançar o pedido | não | sim (Frente de Caixa) | sim | sim | Ensina a abrir pela Frente de Caixa. O do garçom é o do Palm. |
 | `vendas-buscar-produto` | Achar o produto pela busca ou pelo botão Categorias | não | sim (Frente de Caixa) | sim | sim |  |
 | `vendas-cliente-na-comanda` | Pôr o cliente na comanda | não | sim (Frente de Caixa) | sim | sim |  |
-| `vendas-transferir` | Transferir itens ou a comanda inteira | não | sim (Frente de Caixa) | sim | sim | O garçom não transfere pelo Palm (TD116). |
+| `vendas-transferir` | Transferir itens ou a comanda inteira | não | sim (Frente de Caixa) | sim | sim | O garçom tem o dele, `celular-transferir-itens` (rodada 342). |
 | `vendas-reimprimir` | Reimprimir a comanda da cozinha, a conta e o comprovante | não | sim (Frente de Caixa) | sim | sim |  |
 | `vendas-receber` | Finalizar a comanda e receber | não | sim (Frente de Caixa) | sim | sim |  |
 | `vendas-desconto-acrescimo` | Dar desconto ou cobrar acréscimo | não | sim (Frente de Caixa) | sim | sim |  |
@@ -156,6 +157,7 @@ De fábrica: garçom 9, caixa 25, gerente 84, administrador 93. Com tudo o que o
 | `celular-lancar-um-pedido` | Lançar um pedido pelo celular | sim (Palm) | não | sim | sim | Idem. |
 | `celular-pedidos-em-espera` | Guardar pedidos em espera e enviar todos juntos | sim (Palm) | não | sim | sim | Idem. |
 | `celular-comandas` | Ver as comandas e acrescentar itens pelo celular | sim (Palm) | não | sim | sim | Idem. |
+| `celular-transferir-itens` | Transferir itens para outra comanda | sim (Palm) | não | sim | sim | Rodada 342: o garçom transfere pelo celular, com a senha de um gerente ou administrador. O do caixa é `vendas-transferir`. |
 | `celular-painel-do-garcom` | Acompanhar o próprio movimento no Painel do celular | sim (Palm) | não | sim | sim | Idem. |
 | `celular-aba-mais` | Abrir as outras telas pela aba Mais | sim (Palm) | não | sim | sim | Idem. |
 | `celular-vender-no-balcao` | Vender no balcão pelo celular | não | sim (Frente de Caixa e Palm) | sim | sim | É a Frente de Caixa no celular. O garçom não cobra. |
@@ -226,7 +228,7 @@ manuais dentro da Gestão agora provam o endereço e a seção aberta pelo manua
 ## 7. Critérios de aceite
 "Visto falhando" quer dizer rodado contra o comportamento de antes, com a falha pelo motivo do critério.
 
-1. O garçom de fábrica vê exatamente os 9 dele, e o caixa exatamente os 25 dele. Prova: `cargosDoManual.test.js`, "os manuais de cada cargo", com as
+1. O garçom de fábrica vê exatamente os 10 dele (9 até a rodada 342), e o caixa exatamente os 25 dele. Prova: `cargosDoManual.test.js`, "os manuais de cada cargo", com as
    listas escritas à mão. Visto falhando.
 2. Com todos os acessos ligados no banco, o garçom não vê nenhum manual da Frente de Caixa, do Estoque nem dos Relatórios, e o caixa não vê nenhum do
    garçom. Prova: a mesma, "nem com todas as permissões ligadas". Visto falhando.

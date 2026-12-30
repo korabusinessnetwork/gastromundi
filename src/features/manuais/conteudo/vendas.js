@@ -131,7 +131,7 @@ export const MANUAIS = [
           "Escolha o destino: “Comandas abertas” para uma que já existe, “Buscar por número” para digitar o número, ou “+ Nova comanda” para criar uma com esses itens.",
           "Toque no botão de confirmar, que mostra o nome da comanda de destino.",
         ],
-        dica: "Só item lançado pode ser transferido. Se aparecer aviso de itens duplicados, confira as duas comandas antes de cobrar.",
+        dica: "Só item lançado pode ser transferido. O item com observação diferente fica em outra linha no destino, para a observação não se perder. Se aparecer aviso de itens duplicados, confira as duas comandas antes de cobrar. O garçom também transfere, pelo celular, com a senha do administrador ou do gerente.",
       },
       {
         titulo: "Juntar a comanda inteira em outra",

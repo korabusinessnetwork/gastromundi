@@ -14,7 +14,7 @@ import { CARGOS_DOS_MANUAIS, abreOsManuais, manuaisDaPessoa } from "./cargosDoMa
 
 const DO_GARCOM = [
   "celular-usar-no-celular", "celular-lancar-um-pedido", "celular-pedidos-em-espera", "celular-comandas",
-  "celular-painel-do-garcom", "celular-aba-mais", "celular-sem-internet-ou-caixa-fechado",
+  "celular-transferir-itens", "celular-painel-do-garcom", "celular-aba-mais", "celular-sem-internet-ou-caixa-fechado",
 ];
 const DO_CAIXA = [
   "caixa-abrir", "caixa-fechar", "caixa-retirada-e-reforco", "caixa-saldo-do-dia", "caixa-sem-internet",
@@ -185,7 +185,7 @@ describe("a seção que ensina o trabalho de outro cargo", () => {
     "estoque-dar-entrada": ["Liberar a entrada", "Somar o que chegou"],
     "estoque-contar-e-corrigir": ["Corrigir no computador", "Contar no celular"],
     "estoque-minimo-e-aviso": ["Definir o mínimo", "Onde aparece o aviso"],
-    "cozinha-painel-de-producao": ["Abrir o painel", "Preparar os pedidos", "Ver o total a fazer", "Avisar que um prato acabou", "Ver o que está fora e avisar que voltou", "Imprimir a via de produção", "No celular"],
+    "cozinha-painel-de-producao": ["Abrir o painel", "Preparar os pedidos", "Ver a receita do prato", "Ver o total a fazer", "Avisar que um prato acabou", "Ver o que está fora e avisar que voltou", "Imprimir a via de produção", "No celular"],
     "relatorios-painel-resumo-do-dia": ["Abrir o Painel", "O que cada quadro mostra"],
     "relatorios-abrir-o-relatorio": ["Abrir o Relatório", "Escolher o período", "As abas", "Exportar"],
     "relatorios-conferir-as-vendas": ["Os números do período", "Ver do seu jeito", "Reimprimir o comprovante"],
@@ -200,7 +200,7 @@ describe("a seção que ensina o trabalho de outro cargo", () => {
     "celular-vender-no-balcao": ["Vender", "Receber em Pix com QR Code"],
   };
   const LIDAS_PELO_GARCOM = {
-    "cozinha-painel-de-producao": ["Abrir o painel", "Preparar os pedidos", "Ver o total a fazer", "Avisar que um prato acabou", "Ver o que está fora e avisar que voltou", "Imprimir a via de produção", "No celular"],
+    "cozinha-painel-de-producao": ["Abrir o painel", "Preparar os pedidos", "Ver a receita do prato", "Ver o total a fazer", "Avisar que um prato acabou", "Ver o que está fora e avisar que voltou", "Imprimir a via de produção", "No celular"],
     "financeiro-cadastrar-cliente": ["Cadastrar", "Editar", "O que a ficha mostra"],
     "financeiro-encontrar-clientes-e-aniversariantes": ["Buscar", "Filtrar"],
     "configuracoes-reportar-algo": ["Enviar o relato"],
@@ -208,6 +208,7 @@ describe("a seção que ensina o trabalho de outro cargo", () => {
     "celular-lancar-um-pedido": ["Escolher os produtos", "Conferir e lançar", "Se a página recarregar no meio do pedido", "Se o cardápio mudar com o pedido no celular"],
     "celular-pedidos-em-espera": ["Guardar", "Enviar", "Sair com pedido em espera"],
     "celular-comandas": ["Ver as comandas", "Acrescentar itens", "Pedir a conta", "Quando a mesa chama pelo QR Code", "Quando a mesa manda um pedido pelo celular", "Excluir um item"],
+    "celular-transferir-itens": ["Transferir", "Quem autoriza", "Se a internet cair ou aparecer um aviso"],
     "celular-painel-do-garcom": ["Os seus números", "Radar de oportunidades"],
     "celular-aba-mais": ["Os módulos"],
     "celular-sem-internet-ou-caixa-fechado": ["Sem internet", "Caixa fechado"],

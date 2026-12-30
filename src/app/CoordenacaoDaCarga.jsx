@@ -530,8 +530,9 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
     ativo: !!currentUser,
     // A venda guardada esperando um gerente (rodada 210) não muda comanda
     // nenhuma: não impede reler as comandas ao voltar para o app. Nem o que
-    // espera alguém do caixa entrar (rodada 212): todo cargo grava comanda,
-    // então o que espera nunca é comanda.
+    // espera alguém do caixa entrar: a venda (rodada 212), e a exclusão da comanda
+    // paga ou a transferência que o banco recusou ao garçom (rodada 342). Ela pode
+    // esperar horas, e sem reler ele não veria o que os outros fizeram.
     filaVazia: () => {
       const ops = filaOffline.listar();
       const cargo = cargoQueOBancoLe(lerCargoDoTokenLocal(tenantIdRef.current), currentUser?.role);

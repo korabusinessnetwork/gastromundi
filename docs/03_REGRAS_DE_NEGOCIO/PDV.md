@@ -330,13 +330,35 @@ a comanda: alguém da equipe confere e lança**, sempre, sem opção de ir diret
 - **O que a pessoa soma vai em outra linha, sem a observação do cliente.** Vale no celular do garçom e na Frente de Caixa, pela
   grade ou pelo "+" (decisão do dono de 2026-12-30, rodada 340). A linha do cliente nunca passa do que ele pediu, tem a marca
   "Pedido da mesa", e as duas continuam separadas na comanda, na cozinha, na transferência e na tela de finalizar. Na conta
-  impressa o mesmo produto sai numa linha só.
+  impressa e no comprovante, a observação e o dono não separam: o mesmo produto, com a mesma escolha, sai numa linha só.
 - **Do carrinho sai só o que veio do pedido.** O que a pessoa pôs a mais fica, e o aviso diz isso.
 - **A tela avisa quando o carrinho engana.** Tirado o item do cliente com um parecido da pessoa ficando, em qualquer ordem: se o
   pedido saiu inteiro, que ele continua na lista; se ainda vai outro item dele, que o da pessoa está sem a observação, e como
   levá-la. O aviso sai sozinho quando o pedido é lançado ou recusado. No celular, nenhum aviso comum fica por cima dele.
 - **Na tela de finalizar, só são uma linha os itens iguais em tudo**: produto, preço, escolha, observação e dono (o pedido da mesa
-  ou a equipe). O Refri de Coca e o de Fanta são duas. Na conta impressa continuam por nome e preço.
+  ou a equipe). O Refri de Coca e o de Fanta são duas. Na conta impressa e no comprovante também são duas, cada uma com a
+  sua quantidade, a sua escolha e o seu valor: ali só são uma linha os itens de mesmo nome, preço e escolha, que o papel
+  escreveria iguais (decisão do dono de 2026-12-30, rodada 344). O comprovante reimpresso em Relatórios usa a mesma regra
+  (rodada 345). A venda com 100% de desconto sai com o total R$ 0,00.
+- **Transferir itens** (rodada 342). A Frente de Caixa transfere itens lançados entre comandas sem senha. Pelo celular, na
+  folha da comanda, o garçom também transfere, só com a senha de um gerente ou administrador ativo do estabelecimento,
+  conferida no banco no mesmo passo (`transferir_itens_comanda`, migration 20270521). Caixa, gerente e administrador, no
+  celular, não precisam dela. A trilha guarda quem transferiu, quem autorizou, as comandas, os itens e a quantidade. No
+  destino, só viram uma linha os itens com o mesmo produto, as mesmas escolhas, o mesmo preço, o mesmo dono (o pedido da mesa
+  e o da equipe) e as mesmas observações: a regra é a mesma na Frente de Caixa e no banco. O item transferido leva a situação
+  da cozinha. A comanda do delivery não entra, e a que está em uso por outro aparelho espera.
+- **O garçom não tira item já lançado sem a senha** (a parte dele na TD040): o banco recusa baixar quantidade ou preço, tirar
+  a linha, fechar e apagar a comanda com item ativo, por qualquer caminho. Lançar, somar, mudar mesa e apelido e marcar o
+  preparo continuam livres. Se ele lançou sem internet e outro aparelho mexeu na mesma linha, vale a maior quantidade, e o
+  lançamento dele entra. Para tirar, a lixeira do item ou "Transferir itens", com a senha.
+- **A comanda cobrada sem internet** sai das abertas quando a fila do aparelho sobe. Se o garçom está nele, ela espera um
+  caixa, gerente ou administrador entrar ali, e até lá aparece aberta. Só sai o que o aparelho conhecia ao cobrar: o que foi
+  lançado depois continua na comanda, para ser cobrado, sem o cliente nem o pedido de conta de quem já pagou. Até lá, o
+  indicador do aparelho diz que há registros esperando.
+- **O pedido lançado no celular sobe antes de os itens mudarem de comanda.** Enquanto ele não sobe, "Transferir itens" espera
+  e diz por quê. A comanda que ainda não sabe se a transferência aconteceu não recebe pedido.
+- **A conta é somada de um jeito só**, na tela e no banco: item sem preço vale zero, sem quantidade vale um. Se um preço ou
+  uma quantidade não é número, o Receber não acende, e a tela diz qual é o item.
 - **Só lança o que a pessoa mandou lançar.** Se ela sai e abre outra comanda enquanto o sistema confere, ou volta e pega o mesmo
   pedido outra vez, a resposta atrasada não lança nada sozinha.
 - **A comanda escolhida pelo número que ainda não tem mesa** abre a janela da mesa com a do pedido já escrita. No celular do
@@ -670,7 +692,8 @@ baixar o estoque e avisar que um produto acabou não dependem desta regra.
 
 **Configurações, Usuários só oferece o que funciona para o cargo** (rodada 319, decisão 069): Frente de Caixa, Estoque e
 Relatórios do caixa para cima; Financeiro, Configurações, Jarvas e Cadastro de Produtos só para gerente e administrador. O
-garçom pode ter Palm, Cozinha e Clientes. Transferir itens vem com a Frente de Caixa, e não é uma permissão à parte. A regra
+garçom pode ter Palm, Cozinha e Clientes. Transferir itens vem com a Frente de Caixa, e não é uma permissão à parte. O garçom
+transfere pelo celular, com a senha de um gerente ou administrador (rodada 342). A regra
 mora em `src/constants/roles.js`, e um guarda a compara com as migrations.
 
 **A recusa diz o que resolve, em português** (rodada 300). Quando o banco recusa a gravação do Cadastro de Produtos por

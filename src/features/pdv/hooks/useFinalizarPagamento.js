@@ -13,7 +13,7 @@ import { round2 } from "@/features/caixa/regras/vendas";
 import { reportarFalha, resumoErro } from "@/lib/observabilidade";
 import { iniciarLoteDeBaixas, fecharLoteDeBaixas } from "@/features/estoque/regras/estoque";
 import { hojeLocalISO, diaLocalDaqui } from "@/utils/datas";
-import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import { ehLinha, porQueNaoSoma, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { recusaPorClienteExcluido, avisoDoFiadoSemCliente, receitaSemOClienteExcluido } from "@/features/clientes/regras/clienteComFiado";
 
 import { formatarReais } from "@/lib/dinheiro";
@@ -79,11 +79,15 @@ export function useFinalizarPagamento() {
     }
     const itensAcumulados = Array.isArray(selected.items) ? selected.items : [];
     const itensLocais     = cartItems.map(({ _key, ...rest }) => rest);
-    const todosItens      = [...itensAcumulados, ...itensLocais];
+    const todosItens      = [...itensAcumulados, ...itensLocais].filter(ehLinha);
     // P7 — arredonda o subtotal na ORIGEM (não só na gravação em vendas.js):
     // este `subtotal` vai para recibo, UI e sales.data; sem round2 o erro de
     // ponto flutuante (0.1+0.2) vazaria para essas superfícies.
-    const subtotal        = round2(itensNaoCancelados(todosItens).reduce((s, i) => s + i.price * (i.qty ?? 1), 0));
+    // Rodada 342, ajuste 3: a mesma soma da tela de receber. O item que não dá para ler para a venda aqui,
+    // antes de qualquer gravação: somado, ele fazia a comanda inteira ser gravada por R$ 0,00.
+    const contaIlegivel   = porQueNaoSoma(todosItens);
+    if (contaIlegivel) throw new Error(contaIlegivel);
+    const subtotal        = totalItensAtivos(todosItens);
     // Mesmo motivo do subtotal acima: o total chega pronto do chamador e vai
     // direto para sales.data, para o recibo e para o log. Um chamador que
     // some centavos sem arredondar (divisão da conta, taxa, desconto) gravava

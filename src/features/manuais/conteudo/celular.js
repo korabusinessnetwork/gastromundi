@@ -35,6 +35,9 @@
  * Rodada 316 (decisão do dono, "Travar no celular"): o pedido aberto na tela, a espera feita
  * agora e o item do pedido da mesa passam pela mesma conferência. No caixa do computador, não.
  *
+ * Rodada 342 (TD116): transferir itens pelo celular, com a senha do administrador ou do
+ * gerente (TransferirItensSheet, features/comandas/regras/transferirItens).
+ *
  * Tela nula de propósito: no computador, o botão de ir para a tela abriria a tela do
  * celular. No celular, a tela do fim está em regras/fimNoCelular.js (rodada 341).
  */
@@ -215,7 +218,49 @@ export const MANUAIS = [
           "Escreva o motivo e digite a senha do administrador ou do gerente.",
           "Toque em “Excluir item”.",
         ],
-        dica: "Só administrador ou gerente autoriza. O item fica cancelado na comanda, registrado para conferência.",
+        dica: "Só administrador ou gerente autoriza. O item fica cancelado na comanda, registrado para conferência. Se o item é de outra mesa, não exclua: use “Transferir itens”.",
+      },
+    ],
+  },
+  {
+    id: "celular-transferir-itens",
+    area: "celular",
+    titulo: "Transferir itens para outra comanda",
+    resumo: "Como passar itens já lançados de uma comanda para outra pelo celular, com a senha do administrador ou do gerente.",
+    modulo: null,
+    tela: null,
+    secoes: [
+      {
+        titulo: "Transferir",
+        passos: [
+          "Na aba “Comandas”, toque na comanda de onde os itens vão sair e depois em “Transferir itens”.",
+          "Escolha o que vai: o mais e o menos dizem quantas unidades, e um toque no nome do item leva todas. Para passar a comanda inteira, toque em “Levar tudo”. Com duas linhas do mesmo item, confira a observação e a marca “Pedido da mesa” para saber qual delas vai.",
+          "Toque em “Continuar com”, que mostra quantos itens vão, e escolha a comanda na lista. Para achar mais rápido, digite em “Número ou nome da comanda”.",
+          "Para uma comanda nova, digite o número dela no mesmo campo e toque nela, que aparece com “Abrir comanda nova com este número”.",
+          "Confira de onde, para onde e o quê. Se o campo “Senha do administrador / gerente” aparecer, peça a um deles para digitar a senha. Depois toque no botão de transferir.",
+        ],
+        dica: "A comanda que ficar sem nenhum item sai da lista sozinha. O item que já está pronto na cozinha continua pronto na outra comanda, e nada é pedido de novo.",
+      },
+      {
+        titulo: "Quem autoriza",
+        passos: [
+          "Só a senha de um administrador ou de um gerente deste estabelecimento serve. Se você é garçom, a sua senha não autoriza, nem a de outro garçom.",
+          "Caixa, gerente e administrador transferem sem digitar senha: o campo não aparece.",
+          "Fica registrado quem transferiu, quem autorizou, os itens e as duas comandas.",
+        ],
+        dica: "O item com observação diferente chega em outra linha na comanda de destino, para a observação não se perder.",
+      },
+      {
+        titulo: "Se a internet cair ou aparecer um aviso",
+        passos: [
+          "Sem internet, o botão fica parado e diz “Precisa de internet”. Espere ela voltar, ou peça ao caixa.",
+          "Se você acabou de lançar um pedido nesta comanda e ele ainda não foi enviado, o botão diz “Enviando o pedido que você lançou”. Espere um instante: ele acende sozinho quando o pedido chega.",
+          "Se a internet cair no meio, a tela não deixa tentar de novo antes de saber o que aconteceu. Toque em “Conferir depois” e continue trabalhando: quando a internet voltar, o celular confere sozinho e avisa se os itens mudaram. Nada é transferido duas vezes.",
+          "Até lá, no lugar de “Transferir itens” a comanda mostra “Conferir a transferência”. Com internet, toque nele e em “Conferir as comandas” para saber na hora.",
+          "Enquanto não se sabe, não dá para lançar nela, para o pedido não se perder. Lance nas outras comandas, e o desta guarde com “Deixar em espera e ir pra próxima”.",
+          "A comanda que outra pessoa está usando aparece parada, com “Em uso por” e o nome dela. Espere ela sair, porque o caixa pode estar recebendo o pagamento.",
+          "O que está no carrinho ainda não foi lançado, e não vai junto. Os pedidos do delivery não entram na transferência.",
+        ],
       },
     ],
   },

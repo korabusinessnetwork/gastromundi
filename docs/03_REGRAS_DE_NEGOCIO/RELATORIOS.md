@@ -12,6 +12,13 @@ Relatórios consolidam os eventos de todos os módulos (decisão 009): vendas, p
 - Toda métrica respeita o **período** selecionado e o **fuso** do estabelecimento.
 - Indicadores monetários usam algarismos tabulares (ver `02_DESIGN_SYSTEM/TIPOGRAFIA.md`).
 - Multi-tenant: cada estabelecimento vê apenas seus próprios dados (decisão 002).
+- O aviso do Painel sobre os produtos com custo acima do limite é só da gerência, como o custo dos pratos, também no banco
+  (rodada 346, `specs/ficha-tecnica-na-cozinha.md`).
+- **O comprovante reimpresso na aba Vendas é o da hora** (decisão 072, rodada 345, `specs/comprovante-reimpresso-igual.md`):
+  os itens de mesmo nome, preço e escolha saem numa linha só, com a soma, pela mesma regra do caixa; o desconto sai com o nome
+  dele; e a data é a da venda. A tela continua mostrando cada lançamento. A venda do delivery sai linha por linha, porque ela não
+  guarda o complemento sem produto ligado nem a observação, e duas linhas que parecem iguais podem não ser. Ainda faltam no
+  reimpresso a observação do item e o troco, que a venda gravada não guarda (TD119), e, pelo Kora Printer, a data da venda (TD120).
 - A forma de pagamento é o texto que está na venda, e o banco aceita qualquer um. Cada texto diferente é uma linha
   separada, mesmo parecido com outro, e todo pagamento que diz a forma aparece em alguma linha: sem nome legível vira
   "Forma sem nome", e o que se lê como uma forma que existe sem ser ela ganha "(forma não cadastrada)". Em Vendas por

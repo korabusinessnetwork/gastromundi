@@ -2,23 +2,29 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { ComandasContext } from "./ComandasContext";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { useOffline } from "./OfflineContext";
+import { useOfflineCarga } from "./OfflineProvider";
 import { useSessao } from "./SessaoContext";
 import {
-  inserirComanda, atualizarComanda, excluirComanda, lerItensDaComanda, gravarItensComanda,
+  inserirComanda, atualizarComanda, apagarComanda, excluirComandaConferida, aoSobrarComanda, lerItensDaComanda, gravarItensComanda,
   adquirirTravaDaComanda, lerDonoDaTrava, liberarTravaDaComanda, assinarComandas,
   cancelarComandaNoBanco, cancelarItensNoBanco,
 } from "@/features/comandas/dados/comandas";
-import { garantirUidItens, mesclarItensComanda, totalItensAtivos, itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import {
+  garantirUidItens, mesclarItensComanda, totalItensAtivos, itensNaoCancelados, linhasConhecidas, oQueATelaConhecia,
+} from "@/features/comandas/regras/comandaItens";
 import {
   recusaDoCancelamento, cancelarItensNaLista, cancelarTodosOsItens,
   SENHA_RECUSADA_AO_CANCELAR_COMANDA, SENHA_RECUSADA_AO_CANCELAR_ITEM, CANCELAR_SEM_INTERNET, ITEM_MUDOU, CANCELAMENTO_SEM_CONFIRMACAO,
 } from "@/features/comandas/regras/cancelamentoNaComanda";
+import { useAcoesDeTransferencia } from "@/features/comandas/hooks/useAcoesDeTransferencia";
+import { useSoltaOQueEsperaOCaixa } from "@/features/comandas/hooks/useSoltaOQueEsperaOCaixa";
 import { funcaoAindaNaoExiste } from "@/features/caixa/dados/caixa";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import { LOCK_TTL_MS, donoDaTrava, nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { separarCampos, COLUNAS_ESCRITA_PENDING } from "@/lib/camposPermitidos";
 import { useRegistrosDaqui } from "./useRegistrosDaqui";
 import { isErroDeRede } from "@/lib/offline/rede";
+import { novoUuid } from "@/lib/uuid";
 
 /**
  * Dono do estado das comandas em aberto (tarefa 2.9 do plano de
@@ -46,7 +52,8 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   // O usuário logado mora no SessaoProvider, por fora deste (tarefa 2.9).
   const { currentUser } = useSessao();
   // A fila offline mora no OfflineProvider, por fora deste (tarefa 2.9).
-  const { enfileirarOffline, aindaComQuemPediu } = useOffline();
+  const { enfileirarOffline, aindaComQuemPediu, estabelecimentoDaqui } = useOffline();
+  const { definirPendencias } = useOfflineCarga();
   const { registrarEvento, reportarFalha, reportarInconsistencia } = useRegistrosDaqui();
   const [pending,  setPendingLocal] = useState([]);
   const [lancadas, setLancadas]     = useState(new Set());
@@ -88,25 +95,30 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
 
   // `semFila`: sem internet a exclusão falha em vez de ir para a fila. É o caso
   // do cancelamento, que depende da senha conferida no banco na hora (TD036).
-  const removePending = async (id, { semFila = false } = {}) => {
+  // `linhas`: o que quem chama conhecia da comanda. A que entrou depois não sai com
+  // ela, e a comanda continua aberta só com o que sobrou (rodada 342). A exclusão que
+  // vai para a fila sempre leva as linhas, porque pode esperar horas para subir.
+  const removePending = async (id, { semFila = false, linhas = null } = {}) => {
+    const paraAFila = (comanda) => {
+      const items = linhas ?? comanda?.items;
+      enfileirarOffline({ tipo: "delete", id, ...(Array.isArray(items) ? { linhas: linhasConhecidas(items) } : {}) });
+      return { error: null, offline: true };
+    };
+    const daTela = pending.find(o => o.id === id);
     // A comanda cobrada sai depois de a venda ser gravada, e nesse meio tempo
     // outra pessoa pode ter entrado nesta aba (ajuste da revisão da rodada 235).
     // Com o login de outro estabelecimento, a exclusão não acharia a comanda.
-    if (!semFila && !aindaComQuemPediu()) {
-      enfileirarOffline({ tipo: "delete", id });
-      return { error: null, offline: true };
-    }
+    if (!semFila && !aindaComQuemPediu()) return paraAFila(daTela);
     let removida = null;
     setPendingLocal(prev => {
       removida = prev.find(o => o.id === id) ?? removida;
       return prev.filter(o => o.id !== id);
     });
-    const { error } = await excluirComanda(id);
+    const { error, sobrou } = linhas
+      ? await excluirComandaConferida(id, { linhas: linhasConhecidas(linhas), chave: novoUuid() })
+      : await apagarComanda(id);
     if (error) {
-      if (isErroDeRede(error) && !semFila) {
-        enfileirarOffline({ tipo: "delete", id });
-        return { error: null, offline: true };
-      }
+      if (isErroDeRede(error) && !semFila) return paraAFila(removida ?? daTela);
       console.error("removePending error:", error);
       if (!isErroDeRede(error)) reportarFalha(error, { acao: "removePending", tabela: "pending", id });
       // Restaura a comanda: ela continua existindo no banco. A leitura de
@@ -115,8 +127,19 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
       setPendingLocal(prev => (!removida || prev.some(o => o.id === id)) ? prev : [removida, ...prev]);
       return { error };
     }
+    if (sobrou) porDeVolta(sobrou);
     return { error: null };
   };
+
+  // A comanda que uma exclusão deixou aberta, com o que entrou nela depois. A que veio
+  // da fila é a de quem estava no aparelho: só entra na tela do mesmo estabelecimento.
+  const porDeVolta = (comanda) => setPendingLocal(prev => (
+    prev.some(o => o.id === comanda.id) ? prev.map(o => (o.id === comanda.id ? { ...o, ...comanda } : o)) : [comanda, ...prev]
+  ));
+  useEffect(() => aoSobrarComanda(({ comanda, tenant }) => {
+    if (tenant !== null && tenant === estabelecimentoDaqui?.()) porDeVolta(comanda);
+  }), [estabelecimentoDaqui]);
+  useSoltaOQueEsperaOCaixa({ currentUser, estabelecimentoDaqui });
 
   // `baseItems` = snapshot de onde o chamador derivou `changes.items`.
   // Com ele, itens lançados por outro dispositivo (Palm) entre o snapshot
@@ -132,6 +155,11 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   // cancelamento só com a senha conferida na hora, nunca depois, no reenvio).
   const updatePending = async (id, changes, { baseItems, semFila = false } = {}) => {
     const podeMesclar = Array.isArray(changes.items) && Array.isArray(baseItems);
+    // Rodada 342: a comanda que deve a resposta de uma transferência pode já ter saído das abertas.
+    if (Array.isArray(changes.items) && deveResposta(id)) {
+      const recusa = await antesDeLancar(id);
+      if (recusa) return { error: recusa };
+    }
     if (Array.isArray(changes.items)) changes = { ...changes, items: garantirUidItens(changes.items) };
 
     // Allowlist antes de qualquer coisa. Aqui ela pesa mais que nos outros
@@ -191,7 +219,8 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
           tipo: "update_itens",
           id,
           items,
-          baseUids: baseItems.map(item => item?.uid).filter(Boolean),
+          baseUids: oQueATelaConhecia(baseItems),
+          base: linhasConhecidas(baseItems),
           total: Number.isFinite(total) ? total : null,
           resto,
         });
@@ -211,7 +240,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
       const res = await gravarItensComanda({
         id,
         items: changes.items,
-        baseUids: baseItems.map(item => item?.uid).filter(Boolean),
+        baseUids: oQueATelaConhecia(baseItems),
         total: "total" in changes ? changes.total : null,
       });
       // Migration ainda não rodou neste banco (PostgREST: PGRST202;
@@ -382,6 +411,13 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     return { error: null, items, total, autorizadoPor: data.autorizado_por ?? null };
   };
 
+  // ── Transferir itens pelo banco (TD116, rodada 342) ───────────
+  // A Frente de Caixa continua com o caminho dela (acoesTransferencia.js).
+  const { transferirItens, conferirTransferencia, enviarPedidosDaComanda, deveResposta, antesDeLancar, acompanhar } = useAcoesDeTransferencia({
+    definirComandas: setPendingLocal, currentUser, aindaComQuemPediu, estabelecimentoDaqui, relerFila: definirPendencias,
+    registrarEvento, reportarFalha, reportarInconsistencia,
+  });
+
   // ── Trava de edição de comanda (Leva 14) ─────────────────────
   // Enquanto uma pessoa está com a comanda aberta, outra não mexe.
   // Adquirir = UPDATE condicional: só grava se a trava está livre, é minha,
@@ -457,24 +493,28 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
 
   // ── Valor memorizado (ver as tarefas 2.2 e 2.6) ─────────────────
   // Comandas em aberto, a trava de edição e o que o garçom já lançou.
-  const addPendingEstavel    = useFuncaoEstavel(addPending);
+  const addPendingEstavel    = useFuncaoEstavel((order) => acompanhar(order.id, addPending(order)));
   const removePendingEstavel = useFuncaoEstavel(removePending);
-  const updatePendingEstavel = useFuncaoEstavel(updatePending);
+  const updatePendingEstavel = useFuncaoEstavel((id, ...resto) => acompanhar(id, updatePending(id, ...resto)));
   const adquirirTravaEstavel = useFuncaoEstavel(adquirirTrava);
   const liberarTravaEstavel  = useFuncaoEstavel(liberarTrava);
   const renovarTravaEstavel  = useFuncaoEstavel(renovarTrava);
   const addLancadaEstavel    = useFuncaoEstavel(addLancada);
   const cancelarComandaComSenhaEstavel = useFuncaoEstavel(cancelarComandaComSenha);
   const cancelarItensComSenhaEstavel   = useFuncaoEstavel(cancelarItensComSenha);
+  const transferirItensEstavel         = useFuncaoEstavel(transferirItens);
+  const conferirTransferenciaEstavel   = useFuncaoEstavel(conferirTransferencia);
+  const enviarPedidosDaComandaEstavel  = useFuncaoEstavel(enviarPedidosDaComanda);
   const valorComandas = useMemo(() => ({
     pending, lancadas,
     addPending: addPendingEstavel, removePending: removePendingEstavel, updatePending: updatePendingEstavel,
     adquirirTrava: adquirirTravaEstavel, liberarTrava: liberarTravaEstavel, renovarTrava: renovarTravaEstavel,
     addLancada: addLancadaEstavel,
     cancelarComandaComSenha: cancelarComandaComSenhaEstavel, cancelarItensComSenha: cancelarItensComSenhaEstavel,
+    transferirItens: transferirItensEstavel, conferirTransferencia: conferirTransferenciaEstavel, enviarPedidosDaComanda: enviarPedidosDaComandaEstavel,
   }), [pending, lancadas, addPendingEstavel, removePendingEstavel, updatePendingEstavel,
     adquirirTravaEstavel, liberarTravaEstavel, renovarTravaEstavel, addLancadaEstavel,
-    cancelarComandaComSenhaEstavel, cancelarItensComSenhaEstavel]);
+    cancelarComandaComSenhaEstavel, cancelarItensComSenhaEstavel, transferirItensEstavel, conferirTransferenciaEstavel, enviarPedidosDaComandaEstavel]);
 
   return (
     <ComandasCargaContext.Provider value={valorCarga}>

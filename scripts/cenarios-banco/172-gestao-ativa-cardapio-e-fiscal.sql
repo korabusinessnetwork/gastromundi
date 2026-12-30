@@ -364,7 +364,7 @@ SELECT teste.nenhum170(array_agg(a.alvo || ' ' || a.operacao || ' (' || a.quem |
   FROM teste.efeitos170 a JOIN teste.efeitos170 d USING (alvo, operacao, quem) WHERE a.versao = 'antes' AND d.versao = 'depois' AND a.em_dia;
 -- A matriz por extenso, para o "igual a antes" não ser igual por engano. A nota
 -- emitida ninguém do app apaga, e apagar a configuração fiscal depende de uma
--- permissão de tabela que a 20270310_nfce_caixa_le_cadastro_fiscal tira.
+-- permissão de tabela que a 20270530_nfce_caixa_le_cadastro_fiscal tira.
 SELECT teste.nenhum170(array_agg(alvo || ' ' || operacao || ' (' || quem || ') ' || resultado) FILTER (WHERE (efeito <> 'recusado') <> CASE
     WHEN alvo = 'nfce_emitidas' AND operacao = 'excluir' THEN false
     WHEN alvo = 'tenant_fiscal_config' AND operacao = 'excluir' AND NOT has_table_privilege('authenticated', 'public.tenant_fiscal_config', 'DELETE') THEN false

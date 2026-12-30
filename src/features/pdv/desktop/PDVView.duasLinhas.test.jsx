@@ -20,6 +20,8 @@ vi.mock("@/features/impressao/regras/drivers", async (original) => ({ ...(await 
 
 import { setAppMock } from "@/test/mockApp";
 import { imprimirDocumento } from "@/features/impressao/regras/drivers";
+import { formatarComprovanteEscpos } from "@/features/impressao/regras/escposFormatador";
+import { colunasEscpos } from "@/features/impressao/regras/largura";
 import PDVView from "./index";
 
 const ALERGIA = "sem amendoim, alergia";
@@ -117,6 +119,32 @@ describe("na tela de finalizar", () => {
     await waitFor(() => expect(addSale).toHaveBeenCalledTimes(1));
     // É desta lista que saem a nota e a baixa do estoque: as linhas da comanda, como foram lançadas.
     expect(addSale.mock.calls[0][0]).toMatchObject({ total: 26.2, items: [DO_CLIENTE, DA_PESSOA] });
+  });
+
+  // Rodada 344: o papel dizia "2 Refri" e "1x Coca", e o cliente que pediu a Fanta lia errado.
+  it("a conta e o comprovante dizem cada sabor na sua linha, em 58 e em 80 mm, e a venda gravada não muda", async () => {
+    const itens = [REFRI("r1", "Coca"), REFRI("r2", "Fanta"), { ...REFRI("r3", "Coca"), obs: ["sem gelo"] }];
+    // As linhas dos itens, como a impressora as escreve, entre a primeira divisória e a segunda.
+    const impresso = (vez, larguraMm) => {
+      const linhas = formatarComprovanteEscpos(vi.mocked(imprimirDocumento).mock.calls[vez][0], colunasEscpos(larguraMm)).map((l) => l.trim().replace(/\s+/g, " "));
+      const divisorias = linhas.flatMap((l, n) => (/^-+$/.test(l) ? [n] : []));
+      return linhas.slice(divisorias[0] + 1, divisorias[1]);
+    };
+    await abrir(itens);
+    await naConta();
+    expect(document.querySelector(".checkout-view__total-valor")).toHaveTextContent("R$ 24,00");
+    await clicar("Imprimir conta");
+    await waitFor(() => expect(imprimirDocumento).toHaveBeenCalledTimes(1));
+    await clicar("Pix");
+    await clicar(/^✓ Receber/);
+    await clicar("Imprimir comprovante");
+    await waitFor(() => expect(imprimirDocumento).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(imprimirDocumento).mock.calls.map(([d]) => [d.tipo, d.subtotal, d.total])).toEqual([["cupom_pre_nota", 24, 24], ["comprovante", 24, 24]]);
+    for (const [vez, larguraMm] of [[0, 58], [0, 80], [1, 58], [1, 80]]) {
+      expect(impresso(vez, larguraMm)).toEqual(["Refri 2x R$ 8,00 R$ 16,00", "1x Coca", "Obs.: sem gelo", "Refri 1x R$ 8,00 R$ 8,00", "1x Fanta"]);
+    }
+    expect(addSale).toHaveBeenCalledTimes(1);
+    expect(addSale.mock.calls[0][0]).toMatchObject({ total: 24, items: itens });
   });
 });
 

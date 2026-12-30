@@ -169,6 +169,7 @@ export const MANUAIS = [
           "O cartão da ficha mostra o “Rendimento” e o “Custo/porção”.",
           "Para cada ingrediente, mostra o “Necessário” e o que há “Em estoque”.",
           "Para mudar, toque no lápis do cartão.",
+          "Quem tem a permissão Cozinha lê esta ficha na tela “Cozinha”, sem os custos. O que você escrever no modo de preparo aparece para a cozinha. A mudança aparece lá quando a tela é aberta de novo.",
         ],
         dica: "A ficha serve para custo e conferência, e o custo por porção entra na margem dos produtos nos relatórios. Vender o prato baixa o próprio produto, e não os ingredientes da ficha. Quando uma nota de entrada muda o preço de um ingrediente, a própria importação da nota oferece atualizar o custo dos pratos.",
       },

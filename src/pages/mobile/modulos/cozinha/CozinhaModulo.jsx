@@ -11,6 +11,8 @@ import {
 } from "react-icons/lu";
 import { usePainelDaCozinha } from "@/features/cozinha/hooks/usePainelDaCozinha";
 import AvisosDaCozinha from "@/features/cozinha/componentes/AvisosDaCozinha";
+import BotaoReceita from "@/features/cozinha/componentes/BotaoReceita";
+import JanelaReceita from "@/features/cozinha/componentes/JanelaReceita";
 import RotuloAcabou from "@/features/cozinha/componentes/RotuloAcabou";
 import TotalAFazer from "@/features/cozinha/componentes/TotalAFazer";
 import {
@@ -41,6 +43,9 @@ import "./CozinhaModulo.css";
  * está: no rótulo do item e num recado preso acima da barra de abas, porque a
  * tela inteira rola e o topo dela fica fora da vista. O avanço que não saiu usa o
  * mesmo recado.
+ *
+ * Ao lado do item que tem ficha técnica, "Receita" (rodada 346) mostra como se faz,
+ * também com a mesma peça do computador.
  */
 
 // Quantos produtos o Total a fazer mostra antes de "Ver todos".
@@ -82,7 +87,7 @@ function rotuloComanda(comanda) {
 
 export default function CozinhaModulo({ onVoltar }) {
   const {
-    colunas, total, loading, erro: erroCarga, recarregar, avisos, processando, comecar, terminar, voltar,
+    colunas, total, loading, erro: erroCarga, recarregar, avisos, receitas, processando, comecar, terminar, voltar,
   } = usePainelDaCozinha();
   const [filtro, setFiltro] = useState("aguardando");
 
@@ -109,6 +114,7 @@ export default function CozinhaModulo({ onVoltar }) {
       </header>
 
       <AvisosDaCozinha avisos={avisos} />
+      {receitas.item && <JanelaReceita receitas={receitas} />}
       <TotalAFazer total={total} limite={LIMITE_DO_TOTAL} />
 
       <div className="mod-chips" role="tablist" aria-label="Etapa do preparo">
@@ -155,6 +161,7 @@ export default function CozinhaModulo({ onVoltar }) {
               onVoltarPasso={() => voltar(pedido)}
               onTocarItem={avisos.disponivel ? avisos.tocarNoItem : null}
               foraDaVenda={avisos.foraDaVenda}
+              receitas={receitas}
             />
           ))}
         </div>
@@ -212,7 +219,7 @@ function BotaoVoltar({ pedido, processando, onVoltarPasso }) {
   );
 }
 
-function CartaoPedido({ pedido, processando, onComecar, onPronto, onVoltarPasso, onTocarItem, foraDaVenda }) {
+function CartaoPedido({ pedido, processando, onComecar, onPronto, onVoltarPasso, onTocarItem, foraDaVenda, receitas }) {
   const status = statusCozinha(pedido);
   const itens = pedido.items;
   const atrasado = estaAtrasado(pedido);
@@ -263,7 +270,7 @@ function CartaoPedido({ pedido, processando, onComecar, onPronto, onVoltarPasso,
 
       <Chegada pedido={pedido} />
 
-      <ul className="cozinha-modulo__itens">
+      <ul className="cozinha-modulo__itens itens-com-receita">
         {itens.map((item, idx) => {
           const escolhas = escolhasNoTexto(item);
           const conteudo = (
@@ -276,15 +283,17 @@ function CartaoPedido({ pedido, processando, onComecar, onPronto, onVoltarPasso,
               {escolhas ? <span className="cozinha-modulo__itemEscolhas">{escolhas}</span> : null}
             </>
           );
+          const temReceita = receitas.oferece(item);
           return (
-            <li key={`${item?.id ?? item?.name ?? "item"}-${idx}`} className="cozinha-modulo__item">
+            <li key={`${item?.id ?? item?.name ?? "item"}-${idx}`} className={`cozinha-modulo__item linha-do-item${temReceita ? " linha-do-item--com-receita" : ""}`}>
               {/* Sem o Acabou no banco ainda, o item é só texto, como antes. */}
               {onTocarItem ? (
                 <button type="button" className="cozinha-modulo__itemBotao" onClick={() => onTocarItem(item)}>
                   <span className="cozinha-modulo__itemTexto">{conteudo}</span>
                   <RotuloAcabou item={item} foraDaVenda={foraDaVenda} />
                 </button>
-              ) : conteudo}
+              ) : <span>{conteudo}</span>}
+              {temReceita && <BotaoReceita item={item} onAbrir={receitas.abrir} />}
             </li>
           );
         })}

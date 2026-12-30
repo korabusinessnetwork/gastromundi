@@ -371,7 +371,7 @@ describe("no celular", () => {
     await screen.findByRole("heading", { level: 1, name: "Manuais" });
     await clicar(botao(DO_GARCOM));
     await clicar(botao("Voltar aos manuais"));
-    expect(titulos()).toHaveLength(9);
+    expect(titulos()).toHaveLength(10);
 
     await clicar(botao("Usar o painel de produção da cozinha"));
     await clicar(botao("Ir para Cozinha"));

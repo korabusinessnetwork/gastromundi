@@ -265,6 +265,15 @@ describe("quadro do que mudou de preço depois da nota", () => {
     expect(await screen.findByText(/só não deu para comparar os preços/i)).toBeInTheDocument();
   });
 
+  // Rodada 346: as fichas que o banco esconde de quem não é da gerência ativa.
+  it("fichas que o banco escondeu são falha, e a tela não diz que nenhum prato usa o ingrediente", async () => {
+    prepararBanco({ erroFichas: { code: "PGRST116", message: "no rows" } });
+    mockSupabase.current.setRpcResult("gestao_ativa_no_cadastro", { data: false, error: null });
+    await importarNotaDigitada();
+    expect(await screen.findByText(/só não deu para comparar os preços/i)).toBeInTheDocument();
+    expect(screen.queryByText(/nenhuma ficha técnica ligada/i)).toBeNull();
+  });
+
   it("sem mudança de preço e com a ficha em dia, é só uma frase", async () => {
     prepararBanco({ daNota: [{ ...DA_NOTA, preco_unitario: 40 }] });
     await importarNotaDigitada();

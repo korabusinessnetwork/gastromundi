@@ -76,6 +76,16 @@ describe("Saldo do dia, comandas inteiras canceladas", () => {
   });
 });
 
+// Rodada 342, ajuste 3: um elemento nulo na comanda, que só a API grava, derrubava a janela.
+describe("Saldo do dia, com uma linha estranha numa comanda aberta", () => {
+  it("abre, e a conta em aberto é a das linhas que dá para ler", async () => {
+    const items = [null, { uid: "a", name: "Cerveja", price: 16.1, qty: 3 }, 3, { uid: "b", name: "Água", qty: "2.0" }, { uid: "c", name: "Pizza", price: 50, qty: 1, cancelado: true }];
+    await act(async () => { montar({ pending: [{ id: "p1", comanda: "5", status: "open", items }] }); });
+    expect(document.querySelector(".pdv__saldo-comanda-valor").textContent).toBe("R$ 48,30");
+    expect(screen.getByText("5 item(ns)")).toBeInTheDocument();
+  });
+});
+
 // TD073 (rodada 291): o banco aceita qualquer texto como forma de pagamento, e a
 // soma por forma virava texto ("constructor") ou perdia o valor ("__proto__").
 describe("Saldo do dia, vendas por método com uma forma de pagamento estranha", () => {
