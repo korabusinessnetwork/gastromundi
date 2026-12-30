@@ -368,6 +368,8 @@ export function montarComprovantePagamento({ venda, tenant, configImpressao } = 
   const subtotal = itens.reduce((s, i) => s + i.preco * i.qty, 0);
   const pagamentos = Array.isArray(venda?.pagamentos) ? venda.pagamentos : [];
   const trocoTotal = pagamentos.reduce((s, p) => s + (Number(p?.troco) || 0), 0);
+  // Zero é um total de verdade, o da venda com 100% de desconto. A soma dos itens só vale quando não há total.
+  const cobrado = Number(venda?.total ?? NaN);
 
   return {
     tipo: "comprovante",
@@ -385,7 +387,7 @@ export function montarComprovantePagamento({ venda, tenant, configImpressao } = 
     taxaDeEntrega: venda?.origem === "delivery",
     ajuste: venda?.ajuste ?? null,
     valorAjuste: Number(venda?.valorAjuste) || 0,
-    total: Number(venda?.total) || subtotal,
+    total: Number.isFinite(cobrado) ? cobrado : subtotal,
     pagamentos,
     trocoTotal,
   };

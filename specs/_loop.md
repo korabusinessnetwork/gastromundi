@@ -1,3 +1,15 @@
+## Rodada 345: o comprovante reimpresso em Relatórios sai igual ao da hora, 2026-12-30
+- Decisão do dono (072, item 1). O botão usa a mesma `itensDoPapel` do caixa. A comparação do papel inteiro achou mais duas diferenças,
+  corrigidas junto: o desconto saía como "Acréscimo" negativo, e a data era a da reimpressão. A venda do delivery fica linha por linha.
+- Revisão aprovada de primeira, com dois menores; segurança sem achado. Na integração: os dois menores e um defeito antigo que a rodada
+  achou, a venda com 100% de desconto imprimindo o total cheio nos dois papéis. Abertas a TD119 e a TD120.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 344, 2026-12-30
+- Verificação da integração: lint, build e 895 arquivos com 15230 testes, verdes na máquina local. O primeiro CI do PR #368 reprovou num
+  teste instável do Cardápio no celular, sem relação com a rodada: ele cobrava a rolagem antes de o efeito rodar. Corrigido no teste, com
+  a corrida provocada para provar; o CI seguinte ficou verde. Sem banco. Mesclado em f39a33bb; deploy 8960247941.
+
 ## Rodada 344: na conta impressa e no comprovante, cada sabor na sua linha, 2026-12-30
 - Decisão do dono (071, item 2). `itensDoPapel` passa a separar pelas escolhas que o papel escreve; a observação e o dono continuam sem
   separar, para o mesmo Chope não parecer cobrado duas vezes. Total, venda, nota, estoque e Pix iguais.

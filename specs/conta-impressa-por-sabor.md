@@ -86,6 +86,7 @@ em Atualizar continua imprimindo como antes, com o total certo.
 ## 8. Resíduos
 - **O layout gravado com as escolhas desligadas** (decisão 4). A consulta de "Para o integrador" rodou em produção em 2026-12-30, só lendo, e não achou nenhum. Se um dia achar: ligar a opção no banco só resolve o papel que sai pelo navegador e o Kora Printer ainda sem configuração. No computador já configurado a cópia do layout fica no programa e precisa ser trocada lá, ou o caso vai para uma rodada que junte as linhas em `resolverBlocosComanda`.
 - **O comprovante reimpresso em Relatórios não junta nada**: três Cocas lançadas em três vezes saem em três linhas iguais, enquanto o comprovante da hora traz uma, com 3. O total é o mesmo. É anterior à rodada, e juntar lá é decisão do dono.
+  **Fechado na rodada 345** (decisão do dono de 2026-12-30): o reimpresso junta pela mesma `itensDoPapel`, menos na venda do delivery. Ver `specs/comprovante-reimpresso-igual.md`.
 
 ## 9. Por que é intuitivo
 O cliente lê na conta o que pediu, com o nome do que veio, e acha cada refrigerante sem perguntar. O que é igual continua somado, então nenhuma linha parece repetida. Quem está no caixa vê no papel a mesma separação por sabor da tela de finalizar, e

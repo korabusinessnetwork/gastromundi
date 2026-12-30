@@ -5,7 +5,8 @@ import { render, screen, fireEvent, act } from "@testing-library/react";
 /**
  * Reimpressão do comprovante no histórico de vendas. O que importa:
  * (1) usa a MESMA montadora do fechamento (`montarComprovantePagamento`)
- *     com a venda daquela linha — o papel sai idêntico ao original;
+ *     com a venda daquela linha, como o checkout a entrega na hora (o papel
+ *     inteiro é comparado em BotaoReimprimirComprovante.igualAoDaHora);
  * (2) despacha para a impressora e dá feedback visível de sucesso;
  * (3) erro de impressão não quebra a tela — mostra a mensagem ao lado.
  */
@@ -52,7 +53,7 @@ describe("BotaoReimprimirComprovante", () => {
     await clicar(/Reimprimir comprovante/);
 
     expect(montarComprovantePagamento).toHaveBeenCalledTimes(1);
-    expect(montarComprovantePagamento.mock.calls[0][0].venda).toBe(VENDA);
+    expect(montarComprovantePagamento.mock.calls[0][0].venda).toEqual({ ...VENDA, items: [{ name: "Cerveja", price: 16.1, qty: 3, obs: [] }], ajuste: null });
     expect(imprimirDocumento).toHaveBeenCalledWith(
       { tipo: "comprovante", _args: expect.any(Object) },
       { modo: "navegador" }
