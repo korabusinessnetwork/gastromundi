@@ -44,8 +44,8 @@ Os dez pontos do pedido, que o revisor confere:
 - **A fila que ainda não subiu recebe a mesa nova.** Mudar sem internet, a internet voltar, e mudar de novo antes de a fila subir (até um minuto): a segunda mudança chega ao banco na hora, e a primeira, que esperava, traria a mesa velha de volta. Agora
   a que espera leva a mesa nova (`mesaNovaNaFila`). Vale também para a comanda que nasceu sem internet. O teste falhava com a mesa 7 no lugar da 8.
 - **A lista de comandas do celular passou a mostrar a mesa.** Ela nunca mostrou, embora `specs/permissoes-que-o-cargo-usa.md` dissesse que sim. O garçom conhece a mesa, e é ali que confere a que acabou de mudar.
-- **Na folha de lançar, a comanda que já tem mesa mostra a dela, sem campo**, com a frase "A Comanda 7 já está na Mesa 5. Para trocar, abra a comanda e toque em Mudar mesa." É a mais simples das duas saídas do pedido: mudar de fato por ali poria duas
-  perguntas no caminho mais rápido do garçom. O apelido segue a mesma regra. O que a pessoa tinha escrito não se perde, e volta se o número mudar.
+- **Na folha de lançar, a comanda que já tem mesa mostra a dela, sem campo**, com o rótulo "Mesa da comanda" e a frase "Esta comanda já tem mesa. Para trocar, abra a comanda e toque em Mudar mesa." É a mais simples das duas saídas do pedido: mudar de
+  fato por ali poria duas perguntas no caminho mais rápido do garçom. O apelido segue a mesma regra. O que a pessoa tinha escrito não se perde, e volta se o número mudar. Onde a frase fica, e por que ela não diz o número nem a mesa, está na seção 12.
   - Sobra um caso: o número que o celular ainda não conhece, e que outro aparelho abriu em outra mesa. Só o banco sabe, então quem diz é o aviso do lançamento: "A Comanda 7 já estava na Mesa 5." Na lista de espera também.
 - **O papel que já saiu**: a frase de sucesso diz "Se já saiu papel na cozinha, ele continua com a Mesa 5.", só quando a comanda tem item valendo e tinha outra mesa. O manual pede para avisar quem leva os pratos.
 - **Sem lista de mesas para tocar.** As mesas cadastradas não são carregadas no celular do garçom (só em Configurações), e o pedido proíbe consulta nova a cada abertura. O texto livre é o do computador.
@@ -73,6 +73,7 @@ Os dez pontos do pedido, que o revisor confere:
 ### Testes de antes que mudaram
 - "o número que a pessoa digitou não é do pedido, e fica" (`MobilePage.pedidoDaMesa.test.jsx`): a comanda digitada ali já tem mesa, e o campo dela agora mostra a da comanda. A cobrança é a mesma (a mesa do pedido saiu com ele), feita depois de limpar o número.
 - `cargosDoManual.test.js`: a lista de seções que o garçom lê ganhou "Mudar a mesa ou o apelido", como o próprio teste pede a cada seção nova.
+- No ajuste 1, os desta rodada que mudaram estão na seção 12.
 
 ## 5. Critérios de aceite
 "Mesa" é `MobilePage.mudarMesa.test.jsx`; "fila", `MobilePage.mudarMesaNaFila.test.jsx`; "lugares", `MobilePage.mesaEmTodoLugar.test.jsx`; "lançar", `MobilePage.mesaNoLancamento.test.jsx`; "caixa", `MobilePage.manuaisComCaixaFechado.test.jsx`;
@@ -96,7 +97,7 @@ Os dez pontos do pedido, que o revisor confere:
 16. A mesa nova aparece na lista do celular, no mapa (e a antiga volta a livre), na cozinha com o prato que já estava em preparo, no próximo papel e na conta pedida pelo QR Code. Prova: `MobilePage.mesaEmTodoLugar.test.jsx`.
 17. O pedido do cliente que já senta na mesa nova cai na comanda dele. Prova: "ao pedido do cliente que já senta na mesa nova..." (lugares).
 18. Com o pedido da mesa na mão, a folha de lançar mostra a mesa de agora. Prova: "a comanda muda de mesa com o pedido na mão..." (`MobilePage.pedidoDaMesa.test.jsx`).
-19. Na folha de lançar, a comanda que já tem mesa mostra a dela e diz por onde trocar; o que foi escrito antes não se perde. Prova: "a comanda que já tem mesa mostra a dela..." e "a mesa escrita antes do número não some..." (lançar).
+19. Na folha de lançar, a comanda que já tem mesa mostra a dela e diz por onde trocar (a frase, na seção 12); o que foi escrito antes não se perde. Prova: "a comanda que já tem mesa mostra a dela..." e "a mesa escrita antes do número não some..." (lançar).
 20. O número que outro aparelho abriu em outra mesa: o aviso diz em qual ele está, no lançamento e na espera. Prova: "o pedido vai para ela..." e "na espera também" (lançar).
 21. O histórico guarda a comanda, as duas mesas e quem mudou, nunca o apelido, e nada quando outra pessoa entrou no aparelho no meio, quando a gravação falhou ou quando a comanda já tinha sido paga. Prova: os casos de "o histórico de ações" (mesa); "o registro leva..." (regra).
 22. O aviso Caixa fechado tem Manuais entre a ação principal e o Sair, discreto, com ou sem internet; deitado, o Sair continua à vista. Prova: "Manuais vem entre a ação principal e o Sair..." (`Guarda.test.jsx`); CSS; Chrome.
@@ -108,6 +109,18 @@ Os dez pontos do pedido, que o revisor confere:
 28. A comanda do delivery não ganha mesa por aqui. Prova: "a comanda do delivery não aparece na lista..." (mesa).
 29. Texto malicioso continua texto, e o código de impressora e o invisível não vão. Prova: "o que parece código continua texto..." (mesa); "vai sem espaço sobrando..." (regra).
 30. Texto de tela sem travessão e sem emoji. Prova: `travessaoGuard` e `emojiGuard` verdes.
+
+Do ajuste 1 da revisão:
+
+31. Na folha de lançar, o teclado não sai do lugar com o número digitado: 15, com a comanda 1 aberta e com mesa, dá "15". A frase fica embaixo do teclado, num lugar que já existe antes do número e que tem sempre a altura da maior frase. Prova: os 5 casos de "a frase
+    troca no lugar que já existia..." (lançar); "a frase da vez e a maior delas..." (`lancamento.toque.test.js`); Chrome, seção 7.
+32. O rótulo diz que a mesa mostrada é a da comanda. Prova: "ao lado do número, o rótulo..." (lançar).
+33. A mesa que outra pessoa põe com o teclado da mesa aberto para o teclado, e nenhum dígito dela entra no número. Tocar no número devolve o teclado a ele. Prova: os 2 casos de "outra pessoa põe a mesa com o teclado dela aberto..." (lançar); "a tecla parada parece
+    parada" (`lancamento.toque.test.js`).
+34. Com os Manuais abertos pelo aviso Caixa fechado, o toque no aviso de pedido novo do delivery mostra o pedido, ou o aviso Caixa fechado se ele ainda não abriu. Prova: `MobilePage.manuaisEOPedidoDoDelivery.test.jsx`.
+35. A recusa pela mensalidade em atraso (`mensalidade_atrasada`, da rodada 348) sai com a frase dela na mudança de mesa, no lançamento e na espera. Prova: "a recusa com frase própria sai com ela: mensalidade_atrasada" (mesa); "a recusa pela mensalidade em atraso..."
+    (`MobilePage.lancamento.test.jsx`).
+36. O manual só promete o histórico para a mudança feita com internet. Prova: "só promete o histórico..." (`mudarMesa.test.js` dos manuais).
 
 ## 6. Edge cases
 - **Mesa e apelido de 40 letras**: no botão da folha a mesa é cortada com reticências e o "Mudar mesa" continua inteiro; na janela e na frase aparece tudo.
@@ -164,7 +177,28 @@ Deitado, o Sair ficou na mesma altura de antes em todas. Os dois têm 44 px de a
 
 **Os Manuais com o caixa fechado**: sem abas, a seta do alto com 44x44, e o "Fechar os manuais" fixo embaixo, de 588 a 640 em 360x640. Simulado o caixa que abre com a pessoa no fim do artigo da Cozinha, a frase virou o botão "Ir para Cozinha" sem sair do artigo, e fechar mostrou as abas.
 
-**A folha de lançar** com a comanda que já tem mesa: a frase ocupa duas linhas, e o corpo da folha, que já rolava em 360x640 (669 px em 486), passou a 716.
+**A folha de lançar** (refeita no ajuste 1; a medida de antes contou 47 px a mais no corpo da folha e não viu que o teclado descia com eles). A comanda 1 está aberta na mesa 3, e o toque é no centro da tecla 1 e depois onde a tecla 5 estava antes do primeiro toque:
+
+| Tela | Topo da tecla 5 antes do 1, depois do 1, depois do 5 | O que ficou escrito | Antes do ajuste |
+|---|---|---|---|
+| 360x560 | 338, 338, 338 | 15 | 338, 385, 385: "12" |
+| 360x640 | 348, 348, 348 | 15 | 348, 394, 394: "12" |
+| 375x553 | 337, 337, 337 | 15 | 337, 384, 384: "12" |
+| 375x667 | 351, 351, 351 | 15 | 351, 397, 397: "12" |
+| 390x664 | 351, 351, 351 | 15 | 351, 397, 397: "12" |
+| 390x763 | 363, 363, 363 | 15 | 363, 409, 409: "12" |
+| 390x844 | 372, 372, 372 | 15 | 372, 419, 419: "12" |
+| 412x915 | 440, 440, 440 | 15 | 440, 440, 440: "15" |
+| 430x932, com apelido na comanda | 457, 457, 457 | 15 | 473, 457, 473: "15" |
+
+- Também em 320x568, 600x960, 768x1024, 640x360 e 844x390, e nos quatro casos (mesa, mesa e apelido, só apelido, os dois com 40 letras): 56 medidas, e a tecla não mudou de lugar em nenhuma, nem ao apagar um dígito. A `main` dá o mesmo resultado; no código de antes do
+  ajuste ela mudava em 34.
+- **De 300 a 900 px de largura, com a letra do aparelho em 100% e em 130%**, a frase tem a mesma altura em todos os casos: uma, duas ou três linhas, conforme a largura. Com a letra em 200%, a caixa do número cresce 4 px no primeiro dígito, porque o algarismo não cabe nela,
+  igual na `main` e com qualquer comanda.
+- O corpo da folha tem 669 px em 360x640, como na `main`, com ou sem mesa. Em 430x932 ele passou de 653 para 669, porque a frase ganhou o lugar da segunda linha.
+- A frase aparece logo acima do botão de lançar: em 360x640, com a folha rolada até o fim, ela vai de 464 a 496 e o botão de 510 a 562. Antes de rolar, quem diz é o rótulo "Mesa da comanda", ao lado do número.
+
+**A frase da mensalidade em atraso** na janela Mudar mesa, com o teclado do Android: o Salvar termina em 366, com 360 à vista, em 360x640 (a janela rola), e em 347 em 390x844 (508 à vista) e em 412x915 (585). Ali não adianta salvar de novo.
 
 ## 8. Segurança
 Lido o diff com as skills `security-review` e `security-audit` (modo guia, só do que mudou).
@@ -205,11 +239,17 @@ recusa `comanda_fechada` já é tratada aqui. Voltar para a versão anterior nã
    - A mesa que ficou vazia volta a livre no mapa, e a página do QR Code dela deixa de mostrar a conta de quem saiu.
 3. **A mesa nova que já tem outra comanda aberta não avisa**, como no computador. As duas ficam na mesma mesa, e o mapa mostra só uma. **Recomendação**: dizer na janela "A Mesa 8 já tem a Comanda 20", sem impedir, nas duas telas.
 4. **O banco aceita, pela API, mesa e apelido no espelho do delivery.** Nenhuma tela faz isso, e o efeito é um texto errado no cartão da cozinha do próprio estabelecimento. **Correção proposta**: incluir `mesa` e `apelido` na comparação do ramo `dlv_` da `comanda_do_delivery_so_pelo_servidor`, numa migration.
-5. **Sem internet, o histórico não guarda a mudança**, como não guarda o lançamento feito sem ela: o registro é mandado uma vez e não vai para a fila.
+5. **Sem internet, o histórico não guarda a mudança**, como não guarda o lançamento feito sem ela: o registro é mandado uma vez e não vai para a fila. O manual e o texto do PDV.md dizem isso (ajuste 1).
 6. **O mapa compara a mesa letra por letra**: "08" ou "Mesa 8" não acendem a mesa 8, também pela Frente de Caixa. O QR Code já compara do outro jeito (`mesmaMesa`), e o mapa podia usar a mesma regra.
 7. **O reenvio da fila que já está no meio** quando a segunda mudança chega ainda pode levar a mesa velha por último: são milésimos de segundo, e só com duas mudanças da mesma comanda em menos de um minuto, em volta da queda da internet. A saída é o banco comparar a hora, que é migration.
 8. **A conta e o comprovante impressos não trazem a mesa**, nem antes nem agora: a venda é que guarda a mesa, e guarda a de quando foi cobrada.
-9. **Manual da Frente de Caixa** (`vendas.js`, "Trocar a mesa"): não diz que é só ali, então não ficou errado. Vale acrescentar "O garçom também troca, pelo celular." O arquivo não é desta rodada.
+9. **A mudança de mesa que o banco recusa desfaz da tela o pedido lançado no meio** (visto na revisão, e confirmado: o banco com Chope e Batata, a tela só com Chope). O `updatePending` devolve a comanda inteira ao que era antes da mudança, e não só a mesa. É de antes desta rodada, em
+   `src/context/ComandasProvider.jsx`, que é da rodada 348 enquanto ela corre. **Correção proposta**, no fim do `updatePending`, no lugar de `? anterior : o`:
+   `? { ...o, ...Object.fromEntries(Object.keys(changes).map(campo => [campo, anterior[campo]])) } : o`. Experimentada aqui e desfeita: a sonda passou, e os testes de `src/context`, `src/features/comandas` e `src/pages/MobilePage.*` continuaram verdes.
+   - Por que o lançamento não espera a resposta da mesa, que era a outra saída: a espera pegaria toda rede lenta, que é comum, para evitar uma recusa que é rara. O garçom ficaria sem lançar numa comanda boa. E só cobriria o lançamento, e não a exclusão de item nem a transferência, que o mesmo desfazer apaga.
+10. **O erro de lançar também move o teclado, em tela alta**, e já era assim. A folha é presa embaixo: em 412x915 a frase "Em uso por Caio..." sobe o teclado de 366 para 312, e o primeiro dígito seguinte a tira e o desce de volta. Em 360x640 e 390x844 ele não se move, porque a folha já
+   está na altura máxima. **Recomendação**: reservar o lugar do erro, ou tirá-lo só quando a pessoa lançar de novo. Não é desta rodada nem do pedido da revisão.
+11. **Manual da Frente de Caixa** (`vendas.js`, "Trocar a mesa"): não diz que é só ali, então não ficou errado. Vale acrescentar "O garçom também troca, pelo celular." O arquivo não é desta rodada.
 
 ## 10. Para o integrador
 Em `docs/03_REGRAS_DE_NEGOCIO/PDV.md`:
@@ -218,10 +258,12 @@ Em `docs/03_REGRAS_DE_NEGOCIO/PDV.md`:
 >   aparelho não muda. Sem internet a mudança espera na fila; se duas pessoas mudam a mesma mesa, vale a última que chega ao banco.
 > - **A mesa mora só na comanda.** O mapa, a cozinha, os próximos papéis e a conta pedida pelo QR Code leem dela, e mudam juntos. O papel que já saiu na cozinha continua com a mesa de antes. O pedido que o cliente mandou pelo QR Code e ainda não foi lançado continua com a mesa de quando foi mandado: lance antes de mudar.
 > - **O lançamento não troca a mesa** de uma comanda que já tem uma: a folha de lançar mostra a mesa dela e aponta para o Mudar mesa. Só preenche a que está vazia.
-> - **A mudança feita pelo celular fica no histórico de ações** (`comanda:mudar_mesa`), com a mesa de antes e a nova, sem o apelido, que é nome de cliente.
+> - **A mudança feita pelo celular, com internet, fica no histórico de ações** (`comanda:mudar_mesa`), com a mesa de antes e a nova, sem o apelido, que é nome de cliente. A feita sem internet não deixa registro, como o lançamento.
 > - **Os Manuais abrem também no aviso Caixa fechado do celular**, com o mesmo filtro por cargo. Com o caixa fechado, o fim do artigo não oferece a tela do celular, que o aviso cobre; a do computador continua abrindo.
 
-Também: as notas de atualização (o garçom muda a mesa pelo celular, a lista de comandas do celular mostra a mesa, e os Manuais no aviso Caixa fechado), os resíduos 1 a 4 no backlog, e a pergunta do resíduo 2 ao dono.
+Também: as notas de atualização (o garçom muda a mesa pelo celular, a lista de comandas do celular mostra a mesa, e os Manuais no aviso Caixa fechado), os resíduos 1 a 4, 9 e 10 no backlog, e a pergunta do resíduo 2 ao dono.
+
+Com a rodada 348: ela muda o `updatePending`, e o resíduo 9 é uma linha dele, para aplicar quando as duas estiverem juntas. As recusas que ela acrescenta (`comanda_fechada` e `mensalidade_atrasada`) já saem aqui com a frase dela.
 
 ## 11. Resultado da verificação (2026-12-30)
 30 de 30 critérios em sim, o 5 com o iPhone por conta, e não por medida.
@@ -232,3 +274,29 @@ Também: as notas de atualização (o garçom muda a mesa pelo celular, a lista 
 - **32 mutações** do código novo, uma por vez, com o código restaurado e conferido. Cinco passaram na primeira vez e ganharam teste (a mesa na grade sem busca, a espera com a mesa que a tela mostrava, o aviso que espera o manual fechar, a operação da fila sem o campo, a mesa selecionada); duas mostraram código sobrando, que saiu. As outras 25 foram pegas de
   primeira.
 - `npm run lint` sem erro e sem aviso; `npm test` com 928 arquivos e 15934 testes, verde; `npm run build` limpo. Sem migration, sem banco e sem cenário.
+
+## 12. Ajuste 1 da revisão (2026-12-30)
+O revisor pediu um ponto obrigatório e cinco menores. Os seis foram conferidos no código e procedem. Cinco foram corrigidos, e o da comanda desfeita ficou no resíduo 9, com a correção pronta.
+
+1. **O teclado da folha de lançar andava debaixo do dedo (obrigatório).** A comanda da folha é a do número digitado até ali, e quem digita 15 passa pela 1. A frase entrava entre os campos e o teclado, que descia 46 ou 47 px, e o segundo toque acertava o 2.
+   - **Pôr a frase embaixo do teclado não bastava.** A folha é presa embaixo da tela: em tela alta, em que ela não chega à altura máxima, o que cresce abaixo do teclado o empurra para cima. Era o que já acontecia com a frase do apelido em 430x932: 16 px. Por isso a frase troca no lugar da
+     ajuda do nome, que já existia, e a maior delas vai junto, invisível, na mesma célula: a altura é a da maior em qualquer largura e tamanho de letra, sem número fixo no CSS.
+   - **A frase não diz mais o número nem a mesa** ("Esta comanda já tem mesa e apelido. Para trocar, abra a comanda e toque em Mudar mesa."). Os dois estão escritos em cima, e uma mesa de 40 letras mudaria a altura. Na comanda que só tem apelido, ela diz "Informar mesa", que é o que está
+     escrito no botão da folha dela; antes dizia "Mudar mesa".
+   - **O rótulo passa a "Mesa da comanda"**, porque a frase saiu do lado da mesa e em tela baixa só aparece ao rolar até o botão de lançar.
+2. **O teclado que voltava sozinho ao número.** Se outra pessoa põe a mesa enquanto esta digita a dela, o teclado para, com as teclas apagadas, até o toque no número. Não falta nada a digitar ali: a comanda e a mesa já estão escolhidas.
+3. **O pedido do delivery atrás dos Manuais.** O toque no aviso fecha os Manuais abertos pelo aviso Caixa fechado. Nada do delivery mudou: é o gancho da tela do celular que ouve o toque.
+4. **A mesa recusada que desfaz o pedido lançado no meio**: resíduo 9.
+5. **A mensalidade em atraso** entrou na lista das recusas que já vêm com a frase da tela. Vale para a mesa, o lançamento e a espera. Sem a rodada 348 o código não chega, e nada muda.
+6. **O histórico no manual**: "A mudança feita com internet fica no histórico, com quem mudou, a mesa de antes e a nova."
+
+**Arquivos**: `LancarSheet.jsx`, `lancamento.css`, `useMobilePage.js`, `celular.js` dos manuais, os testes e este spec.
+
+**Testes desta rodada que mudaram**: "com o teclado da mesa aberto, o número que já tem mesa devolve o teclado à comanda" cobrava o comportamento que a revisão mandou tirar, e virou os 2 casos do critério 33. Os três que liam a frase da folha de lançar leem a nova. "A recusa com frase própria"
+ganhou o caso da mensalidade e compara a frase inteira.
+
+**Verificação**: 36 de 36 critérios em sim, o 5 com o iPhone por conta, e não por medida.
+- **15 testes novos**, dois deles no lugar do que mudou, todos vistos falhando antes pelo defeito: a frase nascia em cima do teclado, o lugar dela não existia, o teclado trocava de campo sozinho, os Manuais ficavam na frente do Delivery, a frase da mensalidade
+  virava "Toque em Salvar de novo" e "Tente de novo", e o manual prometia o histórico sem ressalva.
+- **11 mutações** do código novo, uma por vez, com o código restaurado e conferido: todas pegas.
+- `npm run lint` sem erro e sem aviso; `npm test` com 929 arquivos e 15948 testes, verde; `npm run build` limpo. Sem migration, sem banco e sem cenário.

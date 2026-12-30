@@ -185,14 +185,17 @@ describe("nunca calado", () => {
     expect(folha().getByRole("status")).toHaveTextContent("A Comanda 12 agora está na Mesa 8.");
   });
 
-  it("a recusa com frase própria sai com ela", async () => {
-    const message = "A Comanda 12 espera a resposta de uma transferência.";
-    updatePending = gravar({ error: { code: "espera_a_transferencia", message } });
+  // A da mensalidade é da rodada 348: repetir o Salvar não resolve, e a frase dela diz quem resolve (ajuste 1 da revisão).
+  it.each([
+    ["espera_a_transferencia", "A Comanda 12 espera a resposta de uma transferência."],
+    ["mensalidade_atrasada", "O sistema está bloqueado pela mensalidade, e nada foi gravado. O dono ou o gerente pode regularizar em Configurações, Minha assinatura."],
+  ])("a recusa com frase própria sai com ela: %s", async (code, message) => {
+    updatePending = gravar({ error: { code, message } });
     await montar();
     await abrir();
     escrever(campoMesa(), "8");
     await salvar();
-    expect(janela().getByRole("alert")).toHaveTextContent(message);
+    expect(janela().getByRole("alert").textContent).toBe(message);
   });
 
   it("outro aparelho já fechou a comanda: a frase é a dela, e a folha fecha", async () => {

@@ -73,8 +73,11 @@ const TIRE_PARA_LANCAR = "Tire do pedido o que não pode ir para lançar o resto
 const TIRE_PARA_ENVIAR = "Tire do pedido o que não pode ir e envie de novo.";
 // Algo do pedido saiu da venda com o envio já no caminho: nenhum item dele foi gravado.
 const TRAVOU_NO_CAMINHO = new Error("o pedido tem algo que não pode mais ir");
-/** As do provedor, na comanda que devia a resposta de uma transferência (rodada 342): já vêm com a frase da tela. */
-const RECUSAS_DE_LANCAR = ["espera_a_transferencia", "comanda_fechada"];
+/**
+ * As do provedor que já vêm com a frase da tela: a comanda que devia a resposta de uma transferência (rodada 342), e a que
+ * o banco não achou, porque fechou em outro aparelho ou porque a mensalidade em atraso a esconde (rodada 348).
+ */
+const RECUSAS_DE_LANCAR = ["espera_a_transferencia", "comanda_fechada", "mensalidade_atrasada"];
 const fraseDaFalha = (e, padrao) => (RECUSAS_DE_LANCAR.includes(e?.code) ? e.message : padrao);
 const ESPERE_O_ENVIO = "Os pedidos estão sendo enviados. Espere terminar para sair.";
 // Quanto tempo o aviso de que os pedidos foram enviados fica na tela antes de
@@ -115,10 +118,15 @@ export function useMobilePage() {
   // o pedido abre aqui mesmo, no módulo Delivery do Palm, sem sair para a tela
   // do computador. O módulo troca o filtro para a etapa do pedido.
   const focoDelivery = useCentralPedidosDelivery()?.foco;
+  // Rodada 347: os Manuais abertos pelo aviso Caixa fechado. Ficam na tela até a pessoa fechá-los, também se o caixa abrir
+  // em outro aparelho.
+  const [manuaisNoAviso, setManuaisNoAviso] = useState(false);
   useEffect(() => {
     if (!focoDelivery) return;
     setAba("mais");
     setModuloAberto("delivery");
+    // Quem tocou no aviso quer ver o pedido, e atrás dos Manuais ele não apareceria.
+    setManuaisNoAviso(false);
   }, [focoDelivery]);
   // Rodada 281 (TD069): as esperas ficam guardadas no aparelho, por
   // estabelecimento e por pessoa, e voltam depois de recarregar ou sair.
@@ -221,9 +229,7 @@ export function useMobilePage() {
   // ver (ajuste 1 da revisão). A volta fica guardada até a tela abrir. O
   // carrinho que voltou (rodada 314) entra no mesmo aviso, depois das esperas:
   // dois avisos no mesmo instante, um apagaria o outro.
-  // Rodada 347: os Manuais abertos pelo aviso Caixa fechado. Ficam na tela até a pessoa tocar em Voltar, também se o caixa
-  // abrir em outro aparelho, e por isso a tela principal só aparece depois: o aviso da volta espera junto.
-  const [manuaisNoAviso, setManuaisNoAviso] = useState(false);
+  // Os Manuais abertos pelo aviso Caixa fechado (rodada 347) também tomam a tela, e o aviso da volta espera por eles.
   const telaPrincipal = !bootstrapLoading && Boolean(caixaAberto) && !manuaisNoAviso;
   const voltaAvisada = useRef(null);
   const voltaDoCarrinhoAvisada = useRef(null);

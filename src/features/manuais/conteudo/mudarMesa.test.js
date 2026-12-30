@@ -28,6 +28,12 @@ describe("o manual de mudar a mesa pelo celular", () => {
     expect(texto).toMatch(/em uso/);
   });
 
+  // Sem internet o registro é tentado uma vez e se perde (resíduo 5 do spec): o manual não pode prometer (ajuste 1 da revisão).
+  it("só promete o histórico para a mudança feita com internet", () => {
+    expect(texto).toMatch(/A mudança feita com internet fica no histórico, com quem mudou, a mesa de antes e a nova\./);
+    expect(texto.match(/histórico/g)).toHaveLength(1);
+  });
+
   it("o de lançar aponta para ele, na comanda que já tem mesa", () => {
     expect(secao(artigo(doGarcom, "celular-lancar-um-pedido"), "Conferir e lançar")).toMatch(/já tem mesa.*“Mudar mesa”/);
   });

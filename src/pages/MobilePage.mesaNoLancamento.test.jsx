@@ -54,7 +54,10 @@ const teclar = (teclado, texto) => { for (const d of texto) fireEvent.click(with
 const digitarComanda = (numero) => teclar("Teclado numérico da comanda", numero);
 const campoDaMesa = () => screen.queryByRole("button", { name: "Editar mesa" });
 const nome = () => screen.getByLabelText(/Nome \/ complemento/);
-const PORQUE = "A Comanda 7 já está na Mesa 5. Para trocar, abra a comanda e toque em Mudar mesa.";
+const PORQUE = "Esta comanda já tem mesa e apelido. Para trocar, abra a comanda e toque em Mudar mesa.";
+const SO_MESA = "Esta comanda já tem mesa. Para trocar, abra a comanda e toque em Mudar mesa.";
+const SO_APELIDO = "Esta comanda já tem apelido. Para trocar, abra a comanda e toque em Informar mesa.";
+const DO_NOME = "Sai impresso na comanda como referência. Não substitui o número.";
 
 describe("a mesa na folha de lançar", () => {
   it("a comanda que já tem mesa mostra a dela, sem deixar escrever outra, e diz por onde trocar", async () => {
@@ -102,25 +105,36 @@ describe("a mesa na folha de lançar", () => {
     expect(screen.getByText("✓ Pedido enviado com sucesso!")).toBeInTheDocument();
   });
 
-  it("com o teclado da mesa aberto, o número que já tem mesa devolve o teclado à comanda", async () => {
-    await montar([comanda("7", { mesa: "" })]);
-    await abrirLancamento();
-    digitarComanda("7");
-    fireEvent.click(campoDaMesa());
-    // Outra pessoa pôs a mesa nesse meio tempo.
-    await redesenhar({ pending: [SETE] });
-    expect(screen.getByRole("group", { name: "Teclado numérico da comanda" })).toBeInTheDocument();
-    expect(screen.getByText(PORQUE)).toBeInTheDocument();
-    // O resto do número continua indo para a comanda, também quando ele deixa de ser o de uma que tem mesa.
-    digitarComanda("25");
-    expect(screen.getByRole("button", { name: "Editar número da comanda" })).toHaveTextContent("725");
-    expect(campoDaMesa()).toHaveTextContent("Toque para digitar");
-  });
+  // Ajuste 1 da revisão: devolvido sozinho ao número, o teclado punha nele o dígito seguinte, que era da mesa, e o pedido ia
+  // para outra comanda.
+  it.each([["números", "123", "Teclado numérico da mesa", "2"], ["letras", "ABC", "Teclado ABC da mesa", "V"]])(
+    "outra pessoa põe a mesa com o teclado dela aberto, em %s: ele para, e nada do que é da mesa vai para o número",
+    async (_qual, modo, teclado, tecla) => {
+      await montar([comanda("7", { mesa: "" })]);
+      await abrirLancamento();
+      digitarComanda("7");
+      await clicar(modo);
+      teclar(teclado, tecla);
+      await redesenhar({ pending: [SETE] });
+      const numero = screen.getByRole("button", { name: "Editar número da comanda" });
+      for (const botao of within(screen.getByRole("group", { name: teclado })).getAllByRole("button")) expect(botao).toBeDisabled();
+      teclar(teclado, tecla);
+      expect(numero).toHaveTextContent(/^7$/);
+      expect(numero).toHaveAttribute("aria-pressed", "false");
+      expect(screen.getByText(PORQUE)).toBeInTheDocument();
+      // O toque no número devolve o teclado a ele, também quando ele deixa de ser o de uma que tem mesa.
+      fireEvent.click(numero);
+      digitarComanda("25");
+      expect(numero).toHaveTextContent("725");
+      expect(campoDaMesa()).toHaveTextContent(tecla);
+    },
+  );
 
   it("a comanda com mesa e sem apelido ainda recebe o nome", async () => {
     await montar([comanda("7", { mesa: "5" })]);
     await abrirLancamento();
     digitarComanda("7");
+    expect(screen.getByText(SO_MESA)).toBeInTheDocument();
     expect(nome()).not.toHaveAttribute("readonly");
     fireEvent.change(nome(), { target: { value: "Rui" } });
     await clicar("Adicionar à Comanda");
@@ -151,6 +165,48 @@ describe("a mesa na folha de lançar", () => {
     await clicar(/1 pedido em espera/);
     await clicar(/Enviar todos/);
     expect(updatePending.mock.calls.map(([, mudou]) => Object.keys(mudou).sort())).toEqual([["items", "total"]]);
+  });
+});
+
+// Ajuste 1 da revisão. A frase nascia entre os campos e o teclado assim que o número digitado até ali era o de uma comanda com
+// mesa: quem digitava 15 passava pelo 1, o teclado descia 47 px, e o segundo toque acertava o 2. O jsdom não mede: aqui se
+// prende onde a frase está, e no spec, seção 7, a posição das teclas no Chrome.
+describe("o teclado não sai do lugar com o número digitado", () => {
+  const teclado = () => screen.getByRole("group", { name: "Teclado numérico da comanda" });
+  const lugar = (frase) => screen.getByText(frase).closest("[data-reserva]");
+
+  it.each([
+    ["mesa e apelido", SETE, PORQUE],
+    ["só mesa", comanda("7", { mesa: "5" }), SO_MESA],
+    ["só apelido", comanda("7", { apelido: "João" }), SO_APELIDO],
+    ["a mesa e o apelido mais compridos", comanda("7", { mesa: "M".repeat(40), apelido: "A".repeat(40) }), PORQUE],
+    ["nenhum dos dois", OITO, DO_NOME],
+  ])("a comanda com %s: a frase troca no lugar que já existia, embaixo do teclado, e que já tinha a altura da maior", async (_nome, dela, frase) => {
+    await montar([{ ...dela, comanda: "1" }]);
+    await abrirLancamento();
+    const antes = lugar(DO_NOME);
+    const reserva = antes.dataset.reserva;
+    const emVolta = () => [teclado().previousElementSibling.className, antes.previousElementSibling, antes.parentElement.nextElementSibling];
+    const vizinhos = emVolta();
+    expect(teclado().compareDocumentPosition(antes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    digitarComanda("1");
+    expect(lugar(frase)).toBe(antes);
+    expect(antes.textContent).toBe(frase);
+    // Nada nasce entre os campos e o teclado, nem entre a frase e o botão de lançar.
+    expect(emVolta()).toEqual(vizinhos);
+    expect(antes.dataset.reserva).toBe(reserva);
+    expect(reserva.length).toBeGreaterThanOrEqual(frase.length);
+    digitarComanda("5");
+    expect(screen.getByRole("button", { name: "Editar número da comanda" })).toHaveTextContent("15");
+    expect(lugar(DO_NOME)).toBe(antes);
+  });
+
+  it("ao lado do número, o rótulo diz que a mesa é a da comanda", async () => {
+    await montar();
+    await abrirLancamento();
+    expect(screen.queryByText("Mesa da comanda")).toBeNull();
+    digitarComanda("7");
+    expect(screen.getByText("Mesa da comanda")).toBeInTheDocument();
   });
 });
 

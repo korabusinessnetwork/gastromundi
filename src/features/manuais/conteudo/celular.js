@@ -196,7 +196,7 @@ export const MANUAIS = [
           "A mesa nova aparece na “Frente de Caixa”, no mapa das mesas e no painel da cozinha, também no prato que já estava em preparo.",
           "Se a comanda estiver em uso por outra pessoa, espere ela sair. Sem internet, a mudança fica guardada no celular e chega aos outros aparelhos quando ela voltar.",
         ],
-        dica: "O papel que já saiu na cozinha continua com a mesa de antes: avise quem leva os pratos. Se o cliente pediu pelo QR Code e o pedido ainda não foi lançado, lance o pedido dele antes de mudar a mesa. Fica no histórico quem mudou, a mesa de antes e a nova.",
+        dica: "O papel que já saiu na cozinha continua com a mesa de antes: avise quem leva os pratos. Se o cliente pediu pelo QR Code e o pedido ainda não foi lançado, lance o pedido dele antes de mudar a mesa. A mudança feita com internet fica no histórico, com quem mudou, a mesa de antes e a nova.",
       },
       {
         titulo: "Pedir a conta",

@@ -37,11 +37,14 @@
  * `daComanda` (rodada 347): a comanda aberta com o número digitado, se há. A mesa e o nome que ela já tem aparecem como são,
  * sem campo: escrever outros aqui não mudava nada, e a pessoa não ficava sabendo. O que ela tinha escrito não se perde, e volta
  * se o número mudar. Quem troca é o Mudar mesa, na folha da comanda, e a frase diz isso.
+ *
+ * O teclado não sai do lugar (ajuste 1 da revisão). A comanda muda a cada dígito, porque quem digita 15 passa pelo 1, e o
+ * garçom bate rápido: a tecla que anda faz o segundo toque acertar outra, e o pedido vai para a comanda errada. Por isso nada
+ * que dependa dela entra antes do teclado, e a frase, embaixo do nome, tem sempre a altura da maior. A folha é presa
+ * embaixo, e em tela alta o que cresce abaixo do teclado o empurra para cima.
  */
 import { useEffect, useState } from "react";
 import { LuCheck, LuDelete, LuLoaderCircle, LuPause, LuTriangleAlert, LuX } from "react-icons/lu";
-import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
-import { rotuloDaMesa } from "@/features/qrNaMesa/regras/enderecoDaMesa";
 import AvisoDoCardapio from "./AvisoDoCardapio";
 import "./lancamento.css";
 
@@ -54,6 +57,11 @@ const LINHAS_ABC = [
   ["A", "S", "D", "F", "G", "H", "J", "K", "L"],
   ["Z", "X", "C", "V", "B", "N", "M"],
 ];
+
+const AJUDA_DO_NOME = "Sai impresso na comanda como referência. Não substitui o número.";
+/** Sem o número nem o nome da mesa: os dois estão escritos em cima, e o tamanho deles mudaria a altura da frase. */
+const jaTem = (oQue, botao) => `Esta comanda já tem ${oQue}. Para trocar, abra a comanda e toque em ${botao}.`;
+const A_FRASE_MAIOR = jaTem("mesa e apelido", "Mudar mesa");
 
 export default function LancarSheet({
   aberto,
@@ -82,6 +90,9 @@ export default function LancarSheet({
   const mesaFixa = daComanda?.mesa || "";
   const nomeFixo = daComanda?.apelido || "";
   const valorNome = nomeFixo || (nome ?? "");
+  const fixos = [mesaFixa && "mesa", nomeFixo && "apelido"].filter(Boolean).join(" e ");
+  // Na folha da comanda que ainda não tem mesa, o botão diz Informar mesa.
+  const ajuda = fixos ? jaTem(fixos, mesaFixa ? "Mudar mesa" : "Informar mesa") : AJUDA_DO_NOME;
   const semValor = valorComanda.trim().length === 0;
   const travado = mudancas.some((m) => m.trava);
   const ctaDesabilitado = salvando || semValor || travado || conferindo;
@@ -103,10 +114,10 @@ export default function LancarSheet({
     }
   }, [aberto]);
 
-  // A mesa que passou a ser a da comanda não tem campo: o teclado volta para o número, e fica nele.
-  useEffect(() => { if (mesaFixa) setCampoAtivo("comanda"); }, [mesaFixa]);
-
   const editandoComanda = campoAtivo === "comanda";
+  // Outra pessoa pôs a mesa com o teclado dela aberto aqui, e o campo saiu da tela. O teclado para até a pessoa tocar no
+  // número: devolvido a ele sozinho, o dígito seguinte da mesa entraria no número, e o pedido iria para outra comanda.
+  const tecladoParado = !editandoComanda && mesaFixa !== "";
   const valorAtivo = editandoComanda ? valorComanda : valorMesa;
   const onAtivo = editandoComanda ? onComanda : onMesa;
 
@@ -189,7 +200,7 @@ export default function LancarSheet({
 
             <div className="lancar-sheet__campo">
               <div className="lancar-sheet__rotulo-linha">
-                <span className="lancar-sheet__rotulo">Mesa</span>
+                <span className="lancar-sheet__rotulo">{mesaFixa ? "Mesa da comanda" : "Mesa"}</span>
                 {mesaFixa ? null : <div
                   className="lancar-sheet__toggle"
                   role="group"
@@ -244,11 +255,6 @@ export default function LancarSheet({
               </button>}
             </div>
           </div>
-          {mesaFixa ? (
-            <span className="lancar-sheet__ajuda" role="status">
-              A {rotuloNaFrase(daComanda.comanda)} já está na {rotuloDaMesa(mesaFixa)}. Para trocar, abra a comanda e toque em Mudar mesa.
-            </span>
-          ) : null}
 
           {tecladoAbc ? (
             <div
@@ -264,6 +270,7 @@ export default function LancarSheet({
                       key={l}
                       type="button"
                       className="lancar-sheet__tecla lancar-sheet__tecla--abc"
+                      disabled={tecladoParado}
                       onClick={() => digitar(l)}
                     >
                       {l}
@@ -275,6 +282,7 @@ export default function LancarSheet({
                 <button
                   type="button"
                   className="lancar-sheet__tecla lancar-sheet__tecla--texto"
+                  disabled={tecladoParado}
                   onClick={limpar}
                 >
                   Limpar
@@ -282,6 +290,7 @@ export default function LancarSheet({
                 <button
                   type="button"
                   className="lancar-sheet__tecla lancar-sheet__tecla--espaco"
+                  disabled={tecladoParado}
                   onClick={() => digitar(" ")}
                 >
                   Espaço
@@ -289,6 +298,7 @@ export default function LancarSheet({
                 <button
                   type="button"
                   className="lancar-sheet__tecla lancar-sheet__tecla--apagar"
+                  disabled={tecladoParado}
                   onClick={apagar}
                   aria-label="Apagar último caractere"
                 >
@@ -311,6 +321,7 @@ export default function LancarSheet({
                   key={d}
                   type="button"
                   className="lancar-sheet__tecla"
+                  disabled={tecladoParado}
                   onClick={() => digitar(d)}
                 >
                   {d}
@@ -320,6 +331,7 @@ export default function LancarSheet({
               <button
                 type="button"
                 className="lancar-sheet__tecla lancar-sheet__tecla--texto"
+                disabled={tecladoParado}
                 onClick={limpar}
               >
                 Limpar
@@ -327,6 +339,7 @@ export default function LancarSheet({
               <button
                 type="button"
                 className="lancar-sheet__tecla"
+                disabled={tecladoParado}
                 onClick={() => digitar("0")}
               >
                 0
@@ -334,6 +347,7 @@ export default function LancarSheet({
               <button
                 type="button"
                 className="lancar-sheet__tecla lancar-sheet__tecla--apagar"
+                disabled={tecladoParado}
                 onClick={apagar}
                 aria-label="Apagar último dígito"
               >
@@ -356,9 +370,9 @@ export default function LancarSheet({
               onChange={(e) => onNome(e.target.value)}
               readOnly={nomeFixo !== ""}
             />
-            <span className="lancar-sheet__ajuda">
-              {nomeFixo ? "É o apelido que a comanda já tem. Quem troca é o Mudar mesa, na comanda." : "Sai impresso na comanda como referência. Não substitui o número."}
-            </span>
+            <p className="lancar-sheet__ajuda lancar-sheet__ajuda--reservada" data-reserva={A_FRASE_MAIOR} aria-live="polite">
+              <span>{ajuda}</span>
+            </p>
           </div>
 
           {aviso ? (
