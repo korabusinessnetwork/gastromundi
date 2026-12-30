@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from "fs";
 import { join, relative, sep } from "path";
 import { parse } from "@babel/parser";
 import MODULOS from "@/constants/modulos";
-import { ROLES, PERMISSION_LABELS, permissaoServeAoCargo } from "@/constants/roles";
+import { ROLES, PERMISSION_KEYS, PERMISSION_LABELS, permissaoServeAoCargo, quemPodeTer } from "@/constants/roles";
 import { SECOES as SECOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
 import { RESPOSTA_DIRETA_LIGADA } from "@/features/jarvas/regras/saidaDaPergunta";
 import { pixNaMaquininha } from "@/features/pdv/regras/pixNaMaquininha";
@@ -573,5 +573,55 @@ describe("manuais da equipe, o Cadastro de produtos é da gerência (rodada 318)
       expect(texto, titulo).toMatch(/preço/);
       expect(texto, titulo).toMatch(/[Mm]udar preço e cardápio é do Gerente e do Administrador/);
     }
+  });
+});
+
+// Rodada 319 (TD113, decisão do dono de 2026-12-30): some das telas de permissão o que
+// não funciona para o cargo. O manual diz, cargo por cargo, o que não aparece e o que
+// fazer com quem precisa daquilo, pela mesma regra da tela.
+describe("manuais da equipe, só é oferecido o que funciona para o cargo (rodada 319)", () => {
+  const deAlguns = PERMISSION_KEYS.filter((key) => quemPodeTer(key));
+  const linhaQueCita = (id, titulo, rotulo) => textoDaSecao(id, titulo).split("\n").filter((t) => citacoes(t).includes(rotulo));
+
+  it("mudar o cargo e a exceção da pessoa: para cada acesso sem quadrinho, a frase diz quem não tem e quem tem", () => {
+    expect(deAlguns).toHaveLength(7);
+    for (const [id, titulo] of [["equipe-permissoes-por-cargo", "Mudar um acesso do cargo"], ["equipe-excecao-por-funcionario", "Abrir a exceção"]]) {
+      for (const key of deAlguns) {
+        const deFora = Object.keys(ROLES).filter((cargo) => !permissaoServeAoCargo(cargo, key)).map((cargo) => ROLES[cargo].label);
+        const doLado = Object.keys(ROLES).filter((cargo) => permissaoServeAoCargo(cargo, key)).map((cargo) => ROLES[cargo].label);
+        const frases = linhaQueCita(id, titulo, PERMISSION_LABELS[key]).filter((t) => /só (têm|aparecem)/.test(t));
+        expect(frases, `${id} explica “${PERMISSION_LABELS[key]}” uma vez`).toHaveLength(1);
+        const [so, naoTem] = frases[0].split(". ");
+        for (const cargo of doLado) expect(so, `${id}, ${key}: ${cargo} tem`).toContain(cargo);
+        for (const cargo of deFora) {
+          expect(so, `${id}, ${key}: ${cargo} não tem`).not.toContain(cargo);
+          expect(naoTem, `${id}, ${key}: diz que ${cargo} não tem`).toContain(cargo);
+        }
+      }
+    }
+  });
+
+  it("transferir itens vem com a Frente de Caixa, e nenhum manual manda procurar um acesso separado", () => {
+    expect(textoDaSecao("equipe-permissoes-por-cargo", "Mudar um acesso do cargo")).toMatch(/Passar itens de uma comanda para outra vem junto com a “Frente de Caixa \(PDV\)”/);
+    expect(TEXTOS.filter(([, t]) => /Transferir comandas/.test(t))).toEqual([]);
+  });
+
+  it("o que cada cargo vê: o garçom e o caixa leem o que não pode ser ligado para eles", () => {
+    const NO_TEXTO = { ...PERMISSION_LABELS, pdv: "Frente de Caixa", configuracoes: "Configurações" };
+    for (const [cargo, titulo] of [["garcom", "Garçom"], ["caixa", "Caixa"]]) {
+      const frase = textoDaSecao("equipe-o-que-cada-cargo-ve", titulo).split("\n").find((t) => /não têm como ser ligad/.test(t));
+      expect(frase, titulo).toBeTruthy();
+      for (const key of PERMISSION_KEYS) {
+        expect(citacoes(frase).includes(NO_TEXTO[key]), `${titulo}: ${NO_TEXTO[key]}`).toBe(!permissaoServeAoCargo(cargo, key));
+      }
+      expect(frase, titulo).toMatch(/mude o cargo/);
+    }
+  });
+
+  it("Configurações: só o Gerente pode ganhar o acesso, e o artigo dos Feedbacks diz isso", () => {
+    expect(quemPodeTer("configuracoes")).toBe("gerente e administrador");
+    expect(textoDaSecao("equipe-criar-usuario", "Onde fica")).toMatch(/só o Gerente pode ganhar esse acesso/);
+    const dica = TEXTOS.map(([, t]) => t).find((t) => t.startsWith("A tela abre para quem tem a permissão Configurações, de fábrica o Administrador."));
+    expect(dica).toMatch(/Além dele, só o Gerente pode ter essa permissão\./);
   });
 });

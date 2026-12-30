@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import MODULOS from "@/constants/modulos";
+import { ROLES, PERMISSION_KEYS, mesclarPermissoes } from "@/constants/roles";
 import { TELAS, telaNoPlano, podeAbrirTela, telaServeAoCargo } from "./telas";
 
 describe("TELAS, o que cada tela pede para abrir", () => {
@@ -58,12 +59,37 @@ describe("telaServeAoCargo, se alguém pode liberar a tela para quem lê (rodada
     expect(telaServeAoCargo("/app/delivery", "garcom")).toBe(false);
   });
 
-  it("para a gerência, e nas outras telas para qualquer cargo, há o que liberar", () => {
-    expect(telaServeAoCargo("/app/produtos", "gerente")).toBe(true);
-    expect(telaServeAoCargo("/app/produtos", "admin")).toBe(true);
-    for (const rota of ["/app/pdv", "/app/admin", "/app/relatorio", "/app/estoque"]) {
-      expect(telaServeAoCargo(rota, "caixa")).toBe(true);
-      expect(telaServeAoCargo(rota, "garcom")).toBe(true);
+  it("para a gerência há o que liberar em toda tela", () => {
+    for (const cargo of ["gerente", "admin"]) for (const rota of Object.keys(TELAS)) expect(telaServeAoCargo(rota, cargo), `${cargo} ${rota}`).toBe(true);
+  });
+
+  // Rodada 319: o que não funciona para o cargo não é mais liberado para ele.
+  it("cada tela do caixa e do garçom, uma por uma (rodada 319)", () => {
+    const servem = (cargo) => Object.keys(TELAS).filter((rota) => telaServeAoCargo(rota, cargo)).sort();
+    expect(servem("garcom")).toEqual(["/app/clientes", "/app/cozinha", "/palm"]);
+    expect(servem("caixa")).toEqual([
+      "/app/admin", "/app/clientes", "/app/cozinha", "/app/dashboard", "/app/estoque", "/app/notas-fiscais", "/app/pdv", "/app/relatorio", "/palm",
+    ]);
+  });
+
+  it("não é do seu cargo só para quem não abriria a tela nem com tudo ligado (rodada 319)", () => {
+    const TUDO = Object.fromEntries(PERMISSION_KEYS.map((k) => [k, true]));
+    for (const cargo of Object.keys(ROLES)) for (const rota of Object.keys(TELAS)) {
+      const comTudo = { role: cargo, permissions: mesclarPermissoes(TUDO, TUDO, cargo) };
+      const semNada = { role: cargo, permissions: {} };
+      const naoEDoCargo = !podeAbrirTela(rota, semNada) && !telaServeAoCargo(rota, cargo);
+      expect(naoEDoCargo, `${cargo} ${rota}`).toBe(!podeAbrirTela(rota, comTudo));
     }
+  });
+
+  // A Gestão abre para o caixa com Relatórios, e as seções dela que pedem
+  // Configurações ou Financeiro ninguém consegue liberar para ele.
+  it("a seção da Gestão pede também a permissão dela (rodada 319)", () => {
+    for (const permissao of ["configuracoes", "financeiro"]) {
+      expect(telaServeAoCargo("/app/admin", "caixa", permissao), permissao).toBe(false);
+      expect(telaServeAoCargo("/app/admin", "gerente", permissao), permissao).toBe(true);
+    }
+    expect(telaServeAoCargo("/app/admin", "caixa", "relatorio")).toBe(true);
+    expect(telaServeAoCargo("/app/admin", "caixa", null)).toBe(true);
   });
 });

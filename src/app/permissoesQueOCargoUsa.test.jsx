@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 //
-// Rodada 318 (TD081, decisão do dono de 2026-12-29): preço e cardápio são do
-// gerente e do administrador. Havia estabelecimento que tinha ligado o Cadastro de
-// produtos para o caixa ou o garçom, e o banco nunca aceitou a gravação deles. O
-// app é o de verdade (provedores, rotas, menu e o Palm); de mentira, só o Supabase.
+// Rodadas 318 (TD081) e 319 (TD113), decisões do dono de 2026-12-29 e 2026-12-30: o que
+// não funciona para o cargo some das permissões, e quem tinha ligado deixa de ver a
+// tela. O app é o de verdade (provedores, rotas, menu e o Palm); de mentira, só o
+// Supabase.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, act, screen, fireEvent, within } from "@testing-library/react";
+import { render, act, screen, fireEvent, within, cleanup } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 
 const { mockSupabase, mockBootstrapTenant } = vi.hoisted(() => ({
@@ -64,9 +64,9 @@ function entrarComo(cargo, { ajuste = null, matriz = null } = {}) {
 }
 
 /** A sessão que uma versão anterior deixou guardada na aba: a permissão ligada, já calculada. */
-const guardarSessaoDeAntes = (cargo) => saveSession({
+const guardarSessaoDeAntes = (cargo, ligadas = { produtos: true }) => saveSession({
   id: 7, name: "Bia Teste", username: "bia", role: cargo, auth_id: "AUTH1", active: true,
-  permissoesOverride: { produtos: true }, permissions: { ...getPermissions(cargo), produtos: true },
+  permissoesOverride: ligadas, permissions: { ...getPermissions(cargo), ...ligadas },
 });
 
 beforeEach(() => {
@@ -220,10 +220,10 @@ describe("no celular (rodada 318)", () => {
   const cartao = (nome) => screen.queryByRole("button", { name: new RegExp(`^${nome}`) });
 
   it.each(["caixa", "garcom"])("o Mais do %s não tem o cartão Cardápio, e os outros continuam", async (cargo) => {
-    await abrirOMais(cargo, { ajuste: { produtos: true, estoque: true } });
+    await abrirOMais(cargo, { ajuste: { produtos: true, clientes: true } });
     expect(cartao("Cardápio")).toBeNull();
     expect(cartao("Cozinha")).toBeInTheDocument();
-    expect(cartao("Estoque")).toBeInTheDocument();
+    expect(cartao("Clientes")).toBeInTheDocument();
     semGravarPermissao();
   });
 
@@ -345,5 +345,183 @@ describe("o caixa que só cuida do delivery entra pelo Delivery (rodada 318, aju
     });
     await abrirOSistema("/app");
     expect(semAcesso()).toBeInTheDocument();
+  });
+});
+
+// Rodada 319 (TD113, decisão do dono de 2026-12-30): Financeiro, Configurações e Jarvas
+// só da gerência; Relatórios, Estoque e Frente de Caixa, do caixa para cima.
+const TUDO = Object.fromEntries(
+  ["pdv", "palm", "transferir", "produtos", "estoque", "cozinha", "clientes", "relatorio", "financeiro", "configuracoes", "jarvas"].map((k) => [k, true]),
+);
+const COM_TUDO = { ajuste: TUDO, matriz: TUDO };
+const NENHUMA = Object.fromEntries(Object.keys(TUDO).map((k) => [k, false]));
+const FRASE_SEM_TELA = "Você ainda não tem acesso a nenhuma tela";
+const semTela = () => screen.queryByText(FRASE_SEM_TELA);
+const nomesDoMenu = () => [...menu().queryAllByRole("link"), ...menu().queryAllByRole("button")].map((e) => e.textContent);
+const TELAS_DO_APP = [
+  "/app/dashboard", "/app/pdv", "/app/estoque", "/app/relatorio", "/app/financeiro", "/app/configuracoes",
+  "/app/admin", "/app/feedbacks", "/app/notas-fiscais", "/app/fiscal",
+];
+
+describe("com tudo ligado no banco, cada um abre só o que funciona para o cargo (rodada 319)", () => {
+  it.each(TELAS_DO_APP)("o garçom que abre %s vai para o Palm, sem gravar nada", async (endereco) => {
+    entrarComo("garcom", COM_TUDO);
+    const tela = await abrirOSistema(endereco);
+    expect(tela.rota()).toBe("/palm");
+    expect(screen.getByRole("button", { name: /Pizza da casa/ })).toBeInTheDocument(); // o Palm abre também no computador
+    semGravarPermissao();
+  });
+
+  it("o menu do garçom só tem Clientes, que o estabelecimento liberou", async () => {
+    entrarComo("garcom", COM_TUDO);
+    await abrirOSistema("/app/clientes");
+    expect(menu().getByRole("link", { name: /Clientes/ })).toBeInTheDocument();
+    for (const nome of ["Painel", "Frente de Caixa", "Estoque", "Relatório", "Gestão", "Configurações", "Financeiro", "Cadastro Produtos", "Delivery"]) {
+      expect(nomesDoMenu().filter((n) => n.startsWith(nome)), nome).toEqual([]);
+    }
+  });
+
+  it.each(["/app/financeiro", "/app/configuracoes", "/app/feedbacks", "/app/fiscal"])("o caixa que abre %s vai para a Frente de Caixa", async (endereco) => {
+    entrarComo("caixa", COM_TUDO);
+    const tela = await abrirOSistema(endereco);
+    expect(tela.rota()).toBe("/app/pdv");
+    semGravarPermissao();
+  });
+
+  it.each(["/app/dashboard", "/app/pdv", "/app/estoque", "/app/relatorio", "/app/admin", "/app/notas-fiscais", "/app/clientes"])("o caixa continua abrindo %s", async (endereco) => {
+    entrarComo("caixa", COM_TUDO);
+    const tela = await abrirOSistema(endereco);
+    expect(tela.rota()).toBe(endereco);
+  });
+
+  it("o caixa com Relatórios abre a Gestão, só com Notas Emitidas e Manuais", async () => {
+    entrarComo("caixa", { ajuste: { relatorio: true, financeiro: true, configuracoes: true } });
+    await abrirOSistema("/app/admin");
+    const area = within(document.querySelector(".admin-view"));
+    for (const nome of ["Notas Emitidas", "Manuais"]) expect(area.getByText(nome)).toBeInTheDocument();
+    for (const nome of ["Financeiro", "Ficha Técnica", "Fornecedores", "Compras", "Impostos", "Notas de Entrada", "Configuração Fiscal", "Feedbacks"]) {
+      expect(area.queryByText(nome), nome).toBeNull();
+    }
+    expect(nomesDoMenu().filter((n) => n.startsWith("Gestão"))).toHaveLength(1);
+    expect(nomesDoMenu().filter((n) => n.startsWith("Configurações"))).toEqual([]);
+  });
+
+  it("o caixa de fábrica continua com o cadeado do Relatório, que abre com a senha de um gerente", async () => {
+    entrarComo("caixa");
+    await abrirOSistema("/app/pdv");
+    await act(async () => { fireEvent.click(menu().getByText("Relatório")); });
+    expect(screen.getByText("Acesso Restrito")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Acessar Relatório" })).toBeInTheDocument();
+  });
+
+  it.each(["gerente", "admin"])("o %s com tudo ligado abre todas", async (cargo) => {
+    for (const endereco of [...TELAS_DO_APP, "/app/produtos"]) {
+      entrarComo(cargo, COM_TUDO);
+      const tela = await abrirOSistema(endereco);
+      expect(tela.rota(), endereco).toBe(endereco);
+      cleanup();
+    }
+  });
+});
+
+describe("quem só tinha uma dessas telas (rodada 319)", () => {
+  const SO = (key) => ({ ajuste: { ...NENHUMA, [key]: true } });
+  const TELA_DE = { pdv: "/app/pdv", estoque: "/app/estoque", relatorio: "/app/relatorio", financeiro: "/app/financeiro", configuracoes: "/app/configuracoes" };
+
+  it.each(Object.entries(TELA_DE))("o garçom só com %s lê que ainda não tem acesso, na entrada e no endereço da tela, sem voltas", async (key, endereco) => {
+    for (const [onde, largura] of [["/app", COMPUTADOR], [endereco, COMPUTADOR], ["/app", CELULAR], [endereco, CELULAR], ["/palm", CELULAR]]) {
+      entrarComo("garcom", SO(key));
+      const tela = await abrirOSistema(onde, largura);
+      expect(semTela(), `${onde} ${largura}`).toBeInTheDocument();
+      expect(tela.rota(), `${onde} ${largura}`).toBe(onde);
+      cleanup();
+    }
+    semGravarPermissao();
+  });
+
+  // O Delivery do caixa abre pelo cargo (rodada 291): ele nunca fica só com a frase.
+  it.each(["financeiro", "configuracoes"])("o caixa só com %s entra pelo Delivery", async (key) => {
+    entrarComo("caixa", SO(key));
+    const tela = await abrirOSistema(TELA_DE[key]);
+    expect(semTela()).toBeNull();
+    expect(tela.rota()).toBe("/app/delivery");
+  });
+
+  it.each(["pdv", "estoque", "relatorio"])("o caixa só com %s continua entrando nela", async (key) => {
+    entrarComo("caixa", SO(key));
+    const tela = await abrirOSistema("/app");
+    expect(tela.rota()).toBe(TELA_DE[key]);
+  });
+});
+
+describe("a sessão guardada por uma versão anterior com o que o cargo não pode ter (rodada 319)", () => {
+  const LIGADAS = { transferir: true, financeiro: true, configuracoes: true };
+
+  it("com o cadastro ainda sendo lido, o Financeiro não aparece nem por um instante", async () => {
+    entrarComo("caixa", { ajuste: LIGADAS });
+    guardarSessaoDeAntes("caixa", LIGADAS);
+    banco.users = new Promise(() => {});
+    await abrirOSistema("/app/financeiro");
+    expect(document.querySelector(".financeiro-view")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Conferindo o seu acesso…");
+  });
+
+  it("sem internet, o caixa vai para a Frente de Caixa, e o garçom para o Palm", async () => {
+    for (const [cargo, destino] of [["caixa", "/app/pdv"], ["garcom", "/palm"]]) {
+      entrarComo(cargo, { ajuste: LIGADAS });
+      guardarSessaoDeAntes(cargo, LIGADAS);
+      semInternet = true;
+      const tela = await abrirOSistema("/app/financeiro");
+      expect(tela.rota(), cargo).toBe(destino);
+      cleanup();
+    }
+  });
+
+  it("o F5 depois da atualização não diz que o administrador mudou o acesso: ninguém mudou", async () => {
+    entrarComo("caixa", { ajuste: LIGADAS });
+    guardarSessaoDeAntes("caixa", LIGADAS);
+    await abrirOSistema("/app/pdv");
+    await act(async () => { sessao.conferirMeuCadastro(); await new Promise((ok) => setTimeout(ok, 5)); });
+    await respirar();
+    expect(screen.queryByText(/O administrador mudou o seu acesso/)).toBeNull();
+  });
+});
+
+describe("o Mais do celular com tudo ligado no banco (rodada 319)", () => {
+  const CARTOES = ["PDV", "Cardápio", "Estoque", "Cozinha", "Delivery", "Financeiro", "Relatórios", "Clientes"];
+  const DO_CARGO = {
+    garcom: ["Cozinha", "Clientes"],
+    caixa: ["PDV", "Estoque", "Cozinha", "Delivery", "Relatórios", "Clientes"],
+    gerente: CARTOES,
+    admin: CARTOES,
+  };
+  it.each(Object.entries(DO_CARGO))("%s: os cartões são %j, e o botão Configurações é só da gerência", async (cargo, esperados) => {
+    entrarComo(cargo, COM_TUDO);
+    await abrirOSistema("/palm", CELULAR);
+    await act(async () => { fireEvent.click(screen.getByRole("tab", { name: "Mais" })); });
+    await respirar();
+    const tem = (nome) => screen.queryByRole("button", { name: new RegExp(`^${nome}`) }) !== null;
+    expect(CARTOES.filter(tem)).toEqual(esperados);
+    expect(tem("Configurações")).toBe(["gerente", "admin"].includes(cargo));
+  });
+});
+
+// "Transferir comandas" não era lida por ninguém: quem tem a Frente de Caixa transfere,
+// com a chave antiga ligada, desligada ou ausente no banco.
+describe("transferir itens continua sendo da Frente de Caixa (rodada 319)", () => {
+  it.each([["caixa", true], ["caixa", false], ["gerente", false], ["admin", undefined]])("o %s com a chave antiga em %s abre a janela Transferir itens", async (cargo, valor) => {
+    const chave = valor === undefined ? {} : { transferir: valor };
+    entrarComo(cargo, { ajuste: chave, matriz: { ...getPermissions(cargo), ...chave } });
+    banco.pending = [{
+      id: "p1", comanda: "3", status: "open", total: 45.9, mesa: null, created_at: ABERTO_HOJE, updated_at: ABERTO_HOJE,
+      items: [{ uid: "u1", id: 101, name: "Pizza da casa", qty: 1, price: 45.9, launched_at: ABERTO_HOJE }],
+    }];
+    await abrirOSistema("/app/pdv");
+    await act(async () => { fireEvent.click(screen.getAllByText("3")[0]); });
+    await respirar();
+    const mesa = screen.queryByRole("button", { name: /Entrar na comanda/ });
+    if (mesa) { await act(async () => { fireEvent.click(mesa); }); await respirar(); }
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Transferir" })); });
+    expect(screen.getByText("Transferir itens")).toBeInTheDocument();
   });
 });

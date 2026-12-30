@@ -39,7 +39,9 @@ const tabelasDoA = () => ({
   estoque: [{ produto_id: "prod-a", quantidade: 3, minimo: 2 }],
   grupos_categoria: [{ id: 1, nome: "Comida do A" }],
   categoria_grupo: [{ category: "Pratos do A", grupo_id: 1 }],
-  role_permissions: [{ role: "garcom", permissions: { palm: true, financeiro: true, relatorio: true } }],
+  // O que o garçom pode ter além do de fábrica é Clientes; a Cozinha, o A tira dele
+  // (as telas que não servem ao cargo não valem nem ligadas, rodada 319).
+  role_permissions: [{ role: "garcom", permissions: { palm: true, clientes: true, cozinha: false } }],
   config: [
     { key: "fundo_atual", value: 321 },
     { key: "caixa_aberto", value: false },

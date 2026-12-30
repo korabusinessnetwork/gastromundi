@@ -9,7 +9,7 @@ import {
 } from "@/features/sessao/regras/loginDoFuncionario";
 import { recusadaPorPermissao } from "@/features/sessao/regras/recusaDePermissao";
 import { mudancaDoProprioCargo } from "@/features/configuracoes/regras/proprioCargo";
-import { getPermissions, PERMISSION_KEYS, PERMISSION_LABELS, PERMISSION_DESCRICOES, mesclarPermissoes, calcularOverride, permissaoFixaDoCargo, permissaoServeAoCargo, ajusteQueVale } from "@/constants/roles";
+import { getPermissions, PERMISSION_KEYS, PERMISSION_LABELS, PERMISSION_DESCRICOES, mesclarPermissoes, calcularOverride, permissaoFixaDoCargo, permissaoServeAoCargo, quemPodeTer, ajusteQueVale } from "@/constants/roles";
 import { LuEye, LuEyeOff, LuCrown, LuBriefcase, LuMonitor, LuUtensils } from "react-icons/lu";
 import PermCheck from "./PermCheck";
 import RoleBadge from "./RoleBadge";
@@ -25,9 +25,9 @@ import "./UsuariosTab.css";
 // não muda.
 const CONFIGURACOES_FIXA = "O administrador sempre acessa Configurações, porque é por lá que ele cuida da equipe.";
 const LOGIN_FIXO = "O login não muda depois de criado. Para outro login, crie outro usuário.";
-// Rodada 318 (TD081): a célula sem quadrinho na tabela "Permissões por cargo". A
-// permissão só serve a estes dois cargos (permissaoServeAoCargo, em roles.js).
-const SO_DA_GERENCIA = "Só gerente e administrador têm este acesso.";
+// Rodadas 318 e 319: a célula sem quadrinho na tabela "Permissões por cargo" diz quem
+// pode ter o acesso (CARGOS_QUE_PODEM_TER, em roles.js).
+const soDe = (key) => `Só ${quemPodeTer(key)} podem ter este acesso.`;
 // Ajuste da revisão da rodada 297: a matriz por cargo que não foi lida não se
 // edita. Marcar uma célula grava o cargo inteiro, e a partir do padrão de fábrica
 // isso apagaria o que o estabelecimento configurou nas outras células.
@@ -116,8 +116,8 @@ export default function UsuariosTab({ sz }) {
     // Base = permissões do cargo; o funcionário grava só o OVERRIDE (diferença
     // do cargo) ou null quando segue o cargo. O app mescla cargo ⊕ override.
     // Só com o que vale no cargo: o administrador que tinha Configurações
-    // desligada (rodada 297) e o caixa que tinha Cadastro de produtos ligado
-    // (rodada 318) voltam a seguir o cargo nessa permissão ao ser salvos.
+    // desligada (rodada 297) e o caixa que tinha ligado o que não serve a ele
+    // (rodadas 318 e 319) voltam a seguir o cargo nessa permissão ao ser salvos.
     const permissions = ajusteQueVale(form.role, form.permissions);
 
     setSalvando(true);
@@ -227,15 +227,16 @@ export default function UsuariosTab({ sz }) {
 
   // Base do cargo escolhido no form + acesso efetivo do funcionário (cargo ⊕
   // override). Usados no editor de override dentro do modal. O ajuste mostrado
-  // é o que será gravado: só com o que vale no cargo (rodadas 297 e 318).
+  // é o que será gravado: só com o que vale no cargo (rodadas 297, 318 e 319).
   const baseCargoForm = mapaDoCargo(form.role);
   const ajusteForm    = ajusteQueVale(form.role, form.permissions);
   const efetivoForm   = mesclarPermissoes(baseCargoForm, ajusteForm, form.role);
   const temAcessoFixo = PERMISSION_KEYS.some((key) => permissaoFixaDoCargo(form.role, key));
   // A permissão que não serve ao cargo não aparece no quadro (rodada 318), e a
-  // exceção guardada só nela não faz o quadro dizer que a pessoa difere do cargo.
+  // exceção guardada só nela, ou só numa que não existe mais (Transferir comandas,
+  // rodada 319), não faz o quadro dizer que a pessoa difere do cargo.
   const permissoesDoForm = PERMISSION_KEYS.filter((key) => permissaoServeAoCargo(form.role, key));
-  const personalizado = Object.keys(ajusteForm ?? {}).some((key) => permissaoServeAoCargo(form.role, key));
+  const personalizado = permissoesDoForm.some((key) => Object.hasOwn(ajusteForm ?? {}, key));
 
   // Liga/desliga uma permissão de um CARGO (persiste na matriz do tenant).
   // Admin fica travado (acesso total); só o admin de verdade edita.
@@ -308,6 +309,7 @@ export default function UsuariosTab({ sz }) {
             {isAdminReal
               ? "Marque o que cada cargo acessa neste estabelecimento. Vale para todos os funcionários do cargo, exceções por pessoa ficam no cadastro do usuário."
               : "Só o administrador altera as permissões dos cargos. Aqui você confere o que cada um acessa."}
+            {" Onde não há quadrinho, o acesso não serve ao cargo."}
           </div>
         </div>
         {!matrizLida && (
@@ -339,7 +341,7 @@ export default function UsuariosTab({ sz }) {
                     if (!permissaoServeAoCargo(r.id, key)) {
                       return (
                         <td key={r.id} className="perm-matriz__cell">
-                          <span className="usuarios-tab__nao-serve" role="img" aria-label={SO_DA_GERENCIA} title={SO_DA_GERENCIA}>{"—"}</span>
+                          <span className="usuarios-tab__nao-serve" role="img" aria-label={soDe(key)} title={soDe(key)}>{"—"}</span>
                         </td>
                       );
                     }

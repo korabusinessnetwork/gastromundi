@@ -10,7 +10,10 @@ vi.mock("@/context/AppContext", async () => {
 });
 
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
+import { PERMISSION_KEYS, mesclarPermissoes } from "@/constants/roles";
 import Manuais from "./Manuais";
+import ArtigoDoManual from "./ArtigoDoManual";
+import { MANUAIS_DO_SISTEMA } from "../regras/manuaisDoSistema";
 import { MANUAIS as FISCAL } from "../conteudo/fiscal";
 
 const ABRIR = {
@@ -337,6 +340,28 @@ describe("Manuais, o artigo", () => {
     await user.click(screen.getByRole("button", { name: "Voltar aos manuais" }));
     await user.click(screen.getByRole("button", { name: "Aceitar um pedido" }));
     expect(screen.getByRole("button", { name: "Ir para Delivery" })).toBeInTheDocument();
+  });
+
+  // Rodada 319: Configurações e Financeiro são só da gerência, e quem lê manual com o
+  // cargo de Caixa é o que tem Relatórios, que abre a Gestão. O rodapé dos manuais de
+  // verdade, um por um: ele nunca manda pedir o que ninguém consegue ligar para ele.
+  it("o Caixa com Relatórios lê, em cada manual, o botão ou que a tela não é do cargo dele, e nunca que falta liberar", async () => {
+    const quem = { id: 3, name: "Bia", username: "bia", role: "caixa" };
+    const tudo = Object.fromEntries(PERMISSION_KEYS.map((k) => [k, true]));
+    const rodapes = {};
+    for (const artigo of MANUAIS_DO_SISTEMA.filter((a) => a.tela)) {
+      setAppMock({ currentUser: { ...quem, permissions: mesclarPermissoes(tudo, null, "caixa") } });
+      const { unmount } = renderWithProviders(<ArtigoDoManual artigo={artigo} onVoltar={() => {}} onAbrirSecao={() => {}} />);
+      const texto = document.querySelector(".manual-artigo__rodape").textContent;
+      expect(texto, artigo.id).not.toMatch(/quem cuida das permissões/);
+      (rodapes[artigo.tela.rotulo] ??= new Set()).add(/não é do seu cargo/.test(texto) ? "não é do cargo" : /^Agora é só abrir/.test(texto) ? "botão" : texto);
+      unmount();
+    }
+    const com = (rodape) => Object.keys(rodapes).filter((rotulo) => [...rodapes[rotulo]].join() === rodape).sort();
+    expect(com("botão")).toEqual(["Clientes", "Cozinha", "Delivery", "Estoque", "Frente de Caixa", "Notas Emitidas", "Painel", "Relatório"]);
+    expect(com("não é do cargo")).toEqual([
+      "Cadastro Produtos", "Compras", "Configuração Fiscal", "Configurações", "Feedbacks", "Ficha Técnica", "Financeiro", "Fornecedores", "Impostos", "Notas de Entrada",
+    ]);
   });
 
   // Ajuste 1 da revisão da rodada 280: o artigo dos impostos levava à Gestão sem
