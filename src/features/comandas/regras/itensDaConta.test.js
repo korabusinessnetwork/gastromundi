@@ -180,4 +180,19 @@ describe("itensDoPapel, cada sabor na sua linha", () => {
     const escritos = papel.map((i) => Math.round(i.price * i.qty * 100));
     expect(escritos.reduce((s, c) => s + c, 0) / 100).toBe(totalItensAtivos(itens));
   });
+
+  // Rodada 345: a venda antiga também passa por aqui, na reimpressão de Relatórios. O banco aceitava a quantidade
+  // "NaN" até a 20270411, e ela volta como texto: somada a outra linha, virava "NaN2", e o papel escrevia 1.
+  it.each([
+    ["que não é número", ["NaN", 2, 1]],
+    ["em texto", ["2", 1, "3"]],
+    ["zerada, nula ou ausente", [0, null, 2, undefined]],
+  ])("a quantidade %s soma o que o papel escreveria linha por linha", (_caso, quantidades) => {
+    const itens = quantidades.map((qty) => linha("b", { name: "Bala", price: 0.07, qty }));
+    const noPapel = (items) => montarComprovantePagamento({ venda: { items } });
+    const juntos = noPapel(itensDoPapel(itens));
+    expect(juntos.itens).toHaveLength(1);
+    expect(juntos.itens[0].qty).toBe(noPapel(itens).itens.reduce((s, i) => s + i.qty, 0));
+    expect(juntos.subtotal).toBeCloseTo(noPapel(itens).subtotal, 10);
+  });
 });

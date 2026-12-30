@@ -5,9 +5,9 @@
 //   a equipe pôs a mais são do mesmo produto e do mesmo preço (rodada 340), e juntas o "tirar 1" cancelava
 //   sempre a do cliente, com a alergia dele. Só são uma linha as que a tela mostraria iguais: dono,
 //   observação ou escolha diferente fica em outra (o Refri de Coca e o de Fanta);
-// - a do papel que o cliente recebe (`itensDoPapel`). Só são uma linha as que ele escreveria iguais: nome,
-//   preço e escolhas (rodada 344). A observação, o dono e a receita do combo não separam: ali ninguém
-//   escolhe nada, e o mesmo Chope em duas linhas pareceria cobrado duas vezes.
+// - a do papel que o cliente recebe (`itensDoPapel`), na hora e reimpresso em Relatórios. Só são uma linha
+//   as que ele escreveria iguais: nome, preço e escolhas (rodada 344). A observação, o dono e a receita do
+//   combo não separam: ali ninguém escolhe nada, e o mesmo Chope em duas linhas pareceria cobrado duas vezes.
 //
 // Nenhuma das duas é o que se cobra: a venda, a nota e o estoque leem as linhas da comanda.
 
@@ -44,4 +44,8 @@ function juntar(items, mesmo) {
 }
 
 export const itensDoResumo = (items) => juntar(items, mesmoNoResumo);
-export const itensDoPapel = (items) => juntar(items, mesmoNoPapel);
+
+// A quantidade como o papel a escreve, um quando não é número (rodada 345): a reimpressão de Relatórios passa por
+// aqui com venda antiga, e somar um texto ("NaN", que o banco já aceitou) emendaria os dois em vez de contar.
+const comoContada = (item) => ({ ...item, qty: Number(item.qty) || 1 });
+export const itensDoPapel = (items) => juntar(itensNaoCancelados(items).map(comoContada), mesmoNoPapel);
