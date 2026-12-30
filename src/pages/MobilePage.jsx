@@ -24,7 +24,7 @@ import {
   totalLancamentosGarcom, radarOportunidades, radarConfigurado
 } from "@/features/comandas/regras/painelGarcom";
 import {
-  removerEspera, totalEspera, resumoEsperas
+  removerEspera, itensParaMostrar, totalEspera, resumoEsperas
 } from "@/features/comandas/regras/pedidosEmEspera";
 import { avisoDaEsperaLevada, textoDaListaGuardada } from "@/features/comandas/regras/esperasGuardadas";
 import { avisoDoCardapioMudado } from "@/features/comandas/regras/pedidoConferido";
@@ -274,9 +274,7 @@ export default function MobilePage() {
   const esperasAdaptadas = esperas.map((esp) => ({
     id: esp.comanda,
     nome: esp.comanda,
-    itensTexto: (Array.isArray(esp.items) ? esp.items : [])
-      .map(textoItemEspera)
-      .join(", "),
+    itensTexto: itensParaMostrar(esp.items).map(textoItemEspera).join(", "),
     total: totalEspera(esp),
     erro: esp.erro,
     aviso: avisoDaEsperaLevada(esp),

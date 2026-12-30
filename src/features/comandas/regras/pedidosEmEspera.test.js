@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  criarEspera, adicionarEspera, removerEspera,
+  criarEspera, adicionarEspera, removerEspera, itensParaMostrar,
   totalEspera, qtdItensEspera, resumoEsperas,
 } from "./pedidosEmEspera";
 
@@ -153,6 +153,28 @@ describe("pôr em espera na mesma comanda, com observação", () => {
 
   it("outro preço também é outra linha, como na transferência: juntos, um deles mudaria a conta", () => {
     expect(emEspera([chope()], [chope({ price: 15 })])).toEqual([[1, undefined, 13], [1, undefined, 15]]);
+  });
+});
+
+// Ajuste 1 da revisão da rodada 343: o preço que mudou entre duas esperas separa as linhas, e a conferência passa as
+// duas para o de agora. "1× Chope, 1× Chope" parece pedido repetido, e um dos dois sairia da lista.
+describe("os itens da espera, como a lista os mostra", () => {
+  const chope = (extra) => ({ id: 1, name: "Chope", price: 15, qty: 1, ...extra });
+  const mostrados = (...itens) => itensParaMostrar(itens).map((i) => [i.name, i.qty, i.obs]);
+
+  it("as linhas que ficaram iguais aparecem uma vez, com a soma, no lugar da primeira", () => {
+    expect(mostrados(chope(), { id: 2, name: "Pão", price: 8, qty: 1 }, chope({ qty: 2 }))).toEqual([["Chope", 3, undefined], ["Pão", 1, undefined]]);
+  });
+
+  it("a observação, o preço e o pedido da mesa diferentes continuam separados", () => {
+    expect(mostrados(chope(), chope({ obs: ["sem gelo"] }), chope({ pedidoDaMesa: "p1" }), chope({ price: 13 }))).toHaveLength(4);
+  });
+
+  it("é só para mostrar: os itens da espera não mudam", () => {
+    const itens = [chope(), chope()];
+    itensParaMostrar(itens);
+    expect(itens).toEqual([chope(), chope()]);
+    expect(itensParaMostrar(undefined)).toEqual([]);
   });
 });
 

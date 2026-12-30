@@ -280,6 +280,25 @@ describe("a observação diferente é outra linha onde duas listas se juntam", (
     await tocar(/Enviar todos/);
     await waitFor(() => expect(gravados()).toEqual([[["Chope", 1, ["sem gelo"]], ["Chope", 2, undefined]]]));
   });
+
+  // Ajuste 1 da revisão: "1× Chope, 1× Chope" parece pedido repetido, e alguém tiraria um.
+  it("o preço muda entre duas esperas da mesma comanda: a lista mostra os dois Chopes juntos, com o preço de agora", async () => {
+    const { redesenhar } = await abrir();
+    await daGrade("Chope");
+    await abrirCarrinho();
+    await emEspera("7");
+    mudarApp({ products: [{ ...CHOPE, price: 15 }, PAO] });
+    redesenhar();
+    await daGrade("Chope");
+    await abrirCarrinho();
+    await emEspera("7");
+    await tocar(/Revisar e enviar/);
+    const lista = screen.getByRole("dialog", { name: "Pedidos em espera" });
+    expect(within(lista).getByText("2× Chope")).toBeInTheDocument();
+    expect(lista).toHaveTextContent("Chope mudou de preço: era R$ 13,00, agora é R$ 15,00.");
+    await tocar(/Enviar todos/);
+    await waitFor(() => expect(updatePending.mock.calls.map(([, { items, total }]) => [items.reduce((n, i) => n + i.qty, 0), total])).toEqual([[2, 30]]));
+  });
 });
 
 describe("a observação segue até o fim", () => {

@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { createPortal } from "react-dom";
 import C from "@/constants/colors";
@@ -70,6 +70,11 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
   // Vazio, o campo fica onde está: fechado, a lista andaria embaixo do dedo.
   const sairDoCampoObs = () => { if (campoObs?.texto.trim()) confirmarObs(); };
   const abrirCampoObs = (i) => { guardarObs(); setCampoObs({ chave: chaveDo(i), texto: "" }); };
+  // O carrinho também sai da tela sem ninguém tocar em nada (ajuste 1): o caixa fecha em outro aparelho, ou o tablet
+  // vira para em pé e mostra os produtos. O campo some sem perder o foco, e quem guarda é a saída.
+  const aoSairDaTela = useRef(guardarObs);
+  aoSairDaTela.current = guardarObs;
+  useEffect(() => () => aoSairDaTela.current(), []);
 
   const abrirExcluir = (tipo, idx, item) => {
     const qtyMax = item.qty ?? 1;

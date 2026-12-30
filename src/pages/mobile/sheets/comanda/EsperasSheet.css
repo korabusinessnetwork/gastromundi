@@ -199,13 +199,13 @@
   white-space: nowrap;
 }
 
+/* Inteiro, em quantas linhas precisar: é aqui que se confere a observação antes de
+   enviar, e ela pode ser alergia. Quem rola é a lista (ajuste 1 da rodada 343). */
 .esperas-sheet__itens {
   font-size: var(--fs-sm);
   line-height: var(--lh-sm);
   color: var(--gm-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .esperas-sheet__erro {

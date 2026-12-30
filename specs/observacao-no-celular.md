@@ -36,8 +36,9 @@ Depois do pedido, a rodada 342 entrou na `main`: a regra de juntar linhas na tra
   outra linha quando a lista muda; e é da mesma pessoa e do mesmo estabelecimento que o carrinho. A marca é só da tela: quem leva o item embora a transforma em observação.
   - **A troca de aba**: o carrinho aberto cobre a tela inteira, abas incluídas, então não há como trocar sem fechá-lo antes. O toque num pedido do delivery troca a aba por trás, e o carrinho e o campo continuam abertos por cima.
   - **O que ninguém pediu e entrou junto**: a página que recarrega, a bateria que acaba e o caixa que fecha no meio da escrita. O texto é guardado no aparelho a cada letra, como o resto do carrinho, e volta como etiqueta.
-- **A Frente de Caixa perdia o texto, em quatro saídas**: Lançar pedido, Finalizar comanda pelo toque e pela tecla F9, e o Lançar e sair da pergunta do Voltar. Os testes novos falham nas quatro contra o código antigo, e o Chrome confirmou duas. A
-  correção é pequena e só no `CartPanel`: o campo que perde o foco guarda o que está escrito, antes de o toque chegar ao botão, qualquer que seja ele. Três cuidados:
+- **A Frente de Caixa perdia o texto em seis saídas.** Quatro pelo toque ou pela tecla: Lançar pedido, Finalizar comanda pelo toque e pela F9, e o Lançar e sair da pergunta do Voltar. Duas sem ninguém tocar em nada (ajuste 1): o caixa que fecha em outro
+  aparelho, e o tablet que vira para em pé e troca o carrinho pelos produtos. Os testes novos falham nas seis contra o código antigo, e o Chrome confirmou quatro. A correção é pequena e só no `CartPanel`: o campo que perde o foco guarda o que está escrito, antes
+  de o toque chegar ao botão, qualquer que seja ele, e o carrinho que sai da tela com o campo aberto também guarda. Três cuidados:
   - o campo vazio não fecha sozinho, para a lista não andar embaixo do dedo; e a etiqueta tem a altura do campo, pelo mesmo motivo (medido: 0 px);
   - ir a outra janela do computador também tira o foco, e não confirma metade da frase;
   - no celular não é assim: lá o texto já está no item, e fechar o campo a cada toque só faria a lista andar.
@@ -46,7 +47,7 @@ Depois do pedido, a rodada 342 entrou na `main`: a regra de juntar linhas na tra
 - **No celular a observação deixou de vir entre aspas** no carrinho: é a etiqueta do computador. Na folha da comanda e na lista de espera, onde não se tira nada, continua entre aspas.
 - **Onde duas listas se juntam sozinhas vale a regra da transferência inteira**, com o preço também: em espera, dois Chopes de preços diferentes viravam uma linha com o preço do primeiro, e sem o cardápio para conferir a conta mudava. A gravação na
   comanda não junta nada, e isso já estava provado.
-  - A lista "Pedidos em espera" passou a dizer a observação de cada item. Sem ela, "1× Chope, 1× Chope" pareceria repetido, como já era com o sabor (rodada 195).
+  - A lista "Pedidos em espera" passou a dizer a observação de cada item, inteira, em quantas linhas precisar. Sem ela, "1× Chope, 1× Chope" pareceria repetido, como já era com o sabor (rodada 195).
 - **Havendo no carrinho a linha com observação e a sem, o toque no produto soma na sem.** Só acontece no celular, quando o carrinho que volta do aparelho se junta ao da tela. Com uma linha só, continua como no computador.
 - **Na linha do pedido da mesa a pessoa escreve e tira observação, como na Frente de Caixa hoje**, sem regra nova. O que ela escreve na linha do cliente fica nela: o mais, que põe outro na linha da pessoa, não o leva, nem escrito pela metade.
 - **A frase do pedido da mesa vem também dentro do carrinho.** Ela diz "escreva “sem amendoim, alergia” em Obs. de Chope", e o carrinho cobre o alto da página, onde ela mora: a pessoa teria de decorar uma alergia. Enquanto vale, ela aparece no começo
@@ -55,10 +56,11 @@ Depois do pedido, a rodada 342 entrou na `main`: a regra de juntar linhas na tra
   - A frase passou a levar o texto do cliente, de até 120 letras, e em 360x640 empurrava a barra do carrinho para fora da tela. Agora ela tem altura máxima e rola.
 - **120 letras, nas duas telas.** O banco não limita (a comanda é um jsonb), o papel quebra em linhas e a cozinha também. É o que o computador já tinha e o que o cliente tem no pedido da mesa, e assim a observação dele cabe no campo.
 - **O texto é limpo ao entrar**: sai o código de controle e o que não se vê (o que vira a ordem das letras). Ver a seção 8.
-- **Com o teclado aberto, o rodapé do carrinho encolhe.** O viewport encolhe com o teclado (`index.html`), e em 360x640 sobravam 61 px de lista. Enquanto a observação é escrita numa tela de até 600 px de altura, do rodapé fica só o Lançar pedido: 153 px, o item
+- **Com o teclado aberto, o rodapé do carrinho encolhe.** No Android a janela encolhe com o teclado (`interactive-widget=resizes-content`, no `index.html`; o iPhone é o resíduo 7), e em 360x640 sobravam 61 px de lista. Enquanto a observação é escrita numa tela de até 600 px de altura, do rodapé fica só o Lançar pedido: 153 px, o item
   e o campo juntos.
 
 ## 4. Arquivos
+- Do ajuste 1: `EsperasSheet.css` e `EsperasSheet.test.js` (novo), `pedidosEmEspera.js` (`itensParaMostrar`), `MobilePage.jsx` e `CartPanel.jsx`, com os testes.
 - Novos: `src/features/comandas/regras/observacaoDoItem.js`; `src/features/comandas/componentes/BotaoDeObservacao.jsx`, `ObservacoesDoItem.jsx` e `ObservacoesDoItem.css`; os testes deles, `observacaoNaFila.test.jsx`, `MobilePage.observacao.test.jsx`,
   `PDVView.observacao.test.jsx` e `observacao.test.js` dos manuais.
 - Regras: `linhaDoCarrinho.js`, `pedidosEmEspera.js`, `carrinhoGuardado.js`, `esperasGuardadas.js`, `pedidoConferido.js`, com os testes.
@@ -80,11 +82,11 @@ Todos cobravam o que a decisão do dono mudou:
 1. Cada linha do carrinho do celular tem "Obs.", que abre o campo nela, já com o foco; o botão confirma, vira etiqueta e vai para a comanda. Prova: "abre o campo na própria linha..." (celular).
 2. A tecla do teclado confirma, cabe mais de uma, e o xis tira só aquela. Prova: "a tecla do teclado também confirma..." (celular).
 3. Alvos de 44 px, letra de 16 px, sem um alvo por cima de outro. Prova: "os alvos do Obs. têm 44 px..." e "no celular a letra do campo..." (campo); Chrome.
-4. Com o teclado aberto, o campo e o botão de confirmar ficam à vista, com o carrinho cheio e o item no fim da lista, e o Lançar pedido também. Prova: "a tela encolhe quando ele abre..." (campo); Chrome.
+4. No Android, com o teclado aberto, o campo e o botão de confirmar ficam à vista, com o carrinho cheio e o item no fim da lista, e o Lançar pedido também. Prova: "a tela encolhe quando ele abre..." (campo); Chrome. O iPhone não foi conferido (resíduo 7).
 5. O texto não confirmado vale no Lançar pedido, no X, no fundo, na folha puxada, na espera, no caixa que fecha e abre, e na página que recarrega. Prova: os 7 de "o que está escrito e ninguém confirmou..." (celular); Chrome.
 6. Também quando quem fecha o carrinho é a tela. Prova: "outro aparelho lança enquanto o garçom escreve..." (mesa).
 7. Aberto em outra linha, o texto fica na primeira; a tecla Esc desiste; vazio não vira observação. Prova: "aberto em outra linha..." e "sem nada escrito..." (celular).
-8. Na Frente de Caixa o texto não confirmado vale nas quatro saídas, só no item dele, e confirmar pelo botão ou pela tecla não o põe duas vezes. Prova: os 4 casos de "vale e vai para a comanda..." e "o botão de confirmar..." (caixa); Chrome.
+8. Na Frente de Caixa o texto não confirmado vale nas quatro saídas pelo toque ou pela tecla (as outras duas, no critério 25), só no item dele, e confirmar pelo botão ou pela tecla não o põe duas vezes. Prova: os 4 casos de "vale e vai para a comanda..." e "o botão de confirmar..." (caixa); Chrome.
 9. Ali, ir a outra janela não confirma pela metade, e o campo vazio não some do lugar. Prova: "ir a outra janela..." e "a tecla Esc desiste..." (caixa).
 10. Em espera na mesma comanda, a observação ou o preço diferente é outra linha, a mesma soma, e a lista diz qual é qual. Prova: "pôr em espera na mesma comanda, com observação" (`pedidosEmEspera.test.js`); "duas esperas da mesma comanda..." (celular).
 11. Na volta do carrinho guardado também, contando a que está sendo escrita. Prova: "a observação diferente é outra linha..." (`carrinhoGuardado.test.js`).
@@ -103,9 +105,20 @@ Todos cobravam o que a decisão do dono mudou:
 23. Os manuais dizem o passo, a espera e a saída do pedido da mesa. Prova: `observacao.test.js` e `pedidoDaMesa.test.js` dos manuais; `manuaisRotulosGuard` verde.
 24. Texto de tela sem travessão e sem emoji. Prova: `travessaoGuard` e `emojiGuard` verdes.
 
+Do ajuste 1 da revisão ("espera" é `pedidosEmEspera.test.js`; "lista", `EsperasSheet.test.js`):
+
+25. Na Frente de Caixa, o carrinho que sai da tela com o campo aberto guarda o texto como etiqueta, no item dele, e ele vai para a comanda: o caixa que fecha em outro aparelho e abre de novo, e a largura que passa de 1180 para 744. Prova: "o caixa fecha em outro
+    aparelho..." e "o tablet vira para em pé..." (caixa); Chrome.
+26. Ali, ela se junta à que já estava confirmada, a que a pessoa desistiu de escrever não volta, e a da comanda encerrada em outro aparelho não aparece na próxima. Prova: "junta com a que já estava confirmada..." e "a comanda encerrada em outro aparelho..." (caixa).
+27. Na lista "Pedidos em espera", os itens e a observação aparecem inteiros em 360x640, 390x844 e 412x915, também com 120 letras. Prova: "mostra os itens inteiros..." (lista); Chrome.
+28. Com três pedidos altos, quem rola é a lista, e o Enviar todos continua à vista. Prova: "com os pedidos mais altos..." (lista); Chrome.
+29. O preço que muda entre duas esperas da mesma comanda não deixa duas linhas iguais na lista: aparece "2× Chope", com a linha do preço que mudou embaixo, e a conta é a de agora. A observação, o preço de agora ou o pedido da mesa diferente continua separado. Prova: "os
+    itens da espera, como a lista os mostra" (espera); "o preço muda entre duas esperas..." (celular).
+
 ## 6. Edge cases
 - **Um só dos Chopes é sem gelo, no mesmo pedido**: não dá para ter as duas linhas, porque o segundo toque soma na primeira. É como no computador (resíduo 1), e o manual do celular diz o jeito: lançar esse primeiro, e os outros depois.
-- **Metade da frase escrita quando a página recarrega**: volta "sem ge" como etiqueta. A pessoa vê, tira e escreve de novo. É melhor do que não voltar nada.
+- **Metade da frase escrita quando a página recarrega**: volta "sem ge" como etiqueta. A pessoa vê, tira e escreve de novo. É melhor do que não voltar nada. Na Frente de Caixa é igual quando o caixa fecha ou o tablet vira no meio da escrita.
+- **O preço muda entre duas esperas da mesma comanda**: a lista mostra "2× Chope", e a comanda e a cozinha recebem duas linhas de um Chope, com o mesmo preço, porque foram dois pedidos. Tirar o que não pode ir continua sendo por linha.
 - **O item acaba enquanto a pessoa escreve nele**: o campo continua aberto, e o texto fica com o item até ela tocar em Tirar do pedido.
 - **O pedido da mesa sai do carrinho com algo que a pessoa escreveu na linha dele**: sai junto, como na Frente de Caixa desde a rodada 340.
 - **A pessoa tira a observação do cliente na linha dele**: o item continua indo, com a marca, e a tela não avisa. É como no computador (resíduo 3).
@@ -113,7 +126,8 @@ Todos cobravam o que a decisão do dono mudou:
 - **Duas vezes no "Obs."**: o campo abre no primeiro toque e continua aberto, com o foco.
 
 ## 7. Medidas no Chrome
-Com a `MobilePage`, a Frente de Caixa, a cozinha e o CSS reais, toque e mouse de verdade. O teclado foi simulado encolhendo a janela, que é o que ele faz no Android com o `interactive-widget=resizes-content` do `index.html`. Não foi medido num aparelho.
+Com a `MobilePage`, a Frente de Caixa, a cozinha e o CSS reais, toque e mouse de verdade. O teclado foi simulado encolhendo a janela, que é o que ele faz no Android com o `interactive-widget=resizes-content` do `index.html`. **As medidas com o teclado aberto valem para o
+Android**: no iPhone ele sobe por cima da página, e isso não foi medido (resíduo 7). Nada foi medido num aparelho.
 
 **O campo aberto no último de seis itens, com o Lançar pedido à vista:**
 
@@ -133,6 +147,19 @@ Com a `MobilePage`, a Frente de Caixa, a cozinha e o CSS reais, toque e mouse de
   do item de baixo continua contando, com a lista parada (0 px).
 - Conferido por imagem nos temas escuro e claro, com duas etiquetas de 120 letras, uma delas sem espaço nenhum.
 
+**A lista "Pedidos em espera" (ajuste 1)**, com três comandas: na 7, "1× Chope artesanal da casa “sem gelo”, 2× Chope artesanal da casa"; na 8, três itens, com "alergia a limão" no terceiro; na 9, um hambúrguer com uma observação de 120 letras e uma Coca.
+
+| Tela | Largura do texto | Linhas de texto, antes | Linhas de texto, agora | Lista | Enviar todos |
+|---|---|---|---|---|---|
+| 360x640 | 152 px | 1, 1 e 1, cortadas | 4, 4 e 8, inteiras | 230 a 569, rola 158 px | 582 a 626, à vista |
+| 390x844 | 182 px | 1, 1 e 1, cortadas | 3, 3 e 6, inteiras | 354 a 773, sem rolar | 786 a 830, à vista |
+| 412x915 | 204 px | 1, 1 e 1, cortadas | 3, 3 e 6, inteiras | 425 a 844, sem rolar | 857 a 901, à vista |
+
+Antes, a observação da 8 e a da 9 não apareciam em nenhuma das três larguras, e a da 7 só em 412, como "se". Em 360 o terceiro cartão aparece pela metade, o que mostra que há mais para baixo. Tocado o Enviar todos, as três comandas receberam cada item com a observação dele.
+
+**O carrinho da Frente de Caixa que sai da tela (ajuste 1)**, com "alergia a limão" escrito no Chope e sem confirmar: o caixa fecha e abre em 1180x820, e a janela passa de 1180x820 para 744x1133. Antes, nas duas, a etiqueta não existia e o Lançar pedido gravava o Chope
+sem nada. Agora ela está no item, na volta do caixa e na aba Carrinho, e vai para a comanda.
+
 ## 8. Segurança
 Lido o diff com as skills `security-review` e `security-audit` (modo guia, só do que mudou), sem nada a corrigir. O que foi olhado com mais atenção:
 - **Observação trocada de item ou de comanda**: o texto mora no item e é mudado pela chave dele, agora única também no carrinho que volta. O mais da linha do cliente não o leva. Onde duas listas se juntam, a observação diferente separa.
@@ -140,6 +167,8 @@ Lido o diff com as skills `security-review` e `security-audit` (modo guia, só d
 - **Texto malicioso na cozinha**: as telas o escrevem como texto (React), e o papel do navegador passa por `esc`. O que vira a ordem das letras sai ao entrar.
 - **Código de impressora**: o formatador (`escposFormatador.js`) tira só os espaços e as quebras de linha. Quem corta o resto é a Ponte, duas vezes: ao receber (`filaImpressao.js`) e ao montar os bytes (`escpos.js`), e o Kora Printer usa a mesma. Nenhum caminho chega à impressora
   sem passar por ela, então não há pendência. A limpeza na entrada é uma camada a mais, nas duas telas.
+- **O texto guardado quando o carrinho sai da tela (ajuste 1)**: fica só na memória da Frente de Caixa, no item dele, como o que é confirmado. Não vai para o aparelho nem para o banco antes do lançamento, e some com o carrinho na troca de comanda, na comanda encerrada em outro
+  aparelho e na saída da pessoa.
 - Nenhuma chamada de rede, tabela, função do banco ou permissão mudou. Pela API, quem é da equipe já podia gravar qualquer texto na comanda. O registro de atividades não leva a observação.
 
 ## 9. Ordem de publicação, por que é intuitivo e resíduos
@@ -163,13 +192,20 @@ Só tela: sem migration e sem mudança no banco. Pode ir para a `main` quando a 
 5. **Uma palavra comprida demais para a largura do cartão, sem espaço, sai dele na cozinha do computador** quando o item não abre o Acabou. Já era assim pela Frente de Caixa, e a tela da cozinha é só leitura nesta rodada.
 6. **Com a faixa dos pedidos agendados no alto (44 px) e a frase do pedido da mesa na tela, em 360x640 a barra do carrinho deve descer para baixo das abas.** É conta, não foi medido. Vem da rodada 340, sai com o Entendi, e só vale para quem
    recebe os pedidos do delivery no celular.
+7. **O teclado do iPhone não foi conferido.** O Safari não segue o `interactive-widget`: ali o teclado sobe por cima da página, a janela não muda de tamanho, e nem o rodapé que encolhe nem a lista que desce de novo entram em ação. O Safari sobe sozinho até o campo que
+   ganhou o foco, então o campo e o botão de confirmar devem ficar à vista, mas o Lançar pedido deve ficar atrás do teclado até ele fechar. O texto não se perde em nenhum dos casos. Isto é o que se sabe do Safari, e não uma medida: vale abrir o carrinho num iPhone com seis
+   itens e escrever no último. Se for preciso cobrir, o caminho é ouvir também o `resize` do `window.visualViewport`.
+8. **A Frente de Caixa grava a observação pela posição da linha** (`handleChangeObs`, em `usePdv.js`), como sempre fez. No toque isso não erra, porque a tela e o carrinho são o mesmo desenho. Na saída do carrinho da tela, erraria se a lista perdesse uma linha no mesmo desenho em
+   que ele sai: o pedido da mesa lançado por outro aparelho e o caixa fechado por um terceiro com milésimos de diferença, e o campo aberto num item de baixo. Não consegui provocar pela tela, e a comanda que é encerrada junto está coberta pelo critério 26. **Recomendação**:
+   gravar pela chave do item (`_key`), como o celular. O arquivo é da rodada 348 enquanto ela corre.
 
 ## 10. Para o integrador
 Em `docs/03_REGRAS_DE_NEGOCIO/PDV.md`:
 
 > - **A observação do item é escrita do mesmo jeito nas duas telas** (decisão do dono de 2026-12-30, rodada 343): "Obs." na linha do carrinho, na Frente de Caixa e no celular do garçom, com até 120 letras, mais de uma por item. O que está escrito vale mesmo
->   sem confirmar, em qualquer saída: Lançar pedido, espera, fechar o carrinho, Finalizar comanda, Voltar e, no celular, a página que recarrega.
-> - **Onde duas listas se juntam sozinhas, a observação ou o preço diferente é outra linha**: a transferência entre comandas, a espera da mesma comanda e o carrinho que volta do aparelho. No carrinho, tocar no produto de novo soma na linha da pessoa, com a observação dela.
+>   sem confirmar enquanto o pedido existir: no Lançar pedido, no Finalizar comanda, no Lançar e sair, na espera, ao fechar o carrinho do celular, no caixa que fecha e abre em outro aparelho, no tablet que vira e, só no celular, na página que recarrega. Na Frente de
+>   Caixa o carrinho não fica guardado: recarregada a página, o pedido por lançar some inteiro, com a observação.
+> - **Onde duas listas se juntam sozinhas, a observação ou o preço diferente é outra linha**: a transferência entre comandas, a espera da mesma comanda e o carrinho que volta do aparelho. A lista "Pedidos em espera" diz a observação inteira ao lado de cada item. No carrinho, tocar no produto de novo soma na linha da pessoa, com a observação dela.
 > - **No pedido da mesa**, quando o item do cliente sai e fica um parecido da pessoa sem a observação dele, a frase diz o que escrever em Obs., no celular e na Frente de Caixa, e sai quando a observação é escrita.
 
 O segundo item completa "O que a pessoa soma vai em outra linha". Também: as notas de atualização, com o garçom que escreve a observação no celular e a Frente de Caixa que não perde mais o texto não confirmado.
@@ -182,3 +218,26 @@ O segundo item completa "O que a pessoa soma vai em outra linha". Também: as no
   Frente de Caixa, duas esperas viram uma linha, duas linhas voltam com a mesma chave. Os 4 que já passavam ficam como guarda.
 - **27 mutações** do código novo, uma por vez, com o código restaurado e conferido: todas pegas.
 - `npm run lint` sem erro e sem aviso; `npm test` com 919 arquivos e 15825 testes, verde; `npm run build` limpo. Sem migration, sem banco e sem cenário.
+
+## 12. Ajuste 1 da revisão (2026-12-30)
+O revisor independente pediu quatro pontos. Os quatro foram confirmados no código e no Chrome antes de mexer, e nenhum foi recusado. O do iPhone foi registrado, e não corrigido.
+
+1. **O texto ainda se perdia na Frente de Caixa em dois caminhos (importante).** Confirmado: o caixa que fecha em outro aparelho e o tablet que vira para em pé tiram o carrinho da tela com o foco no campo, e o rascunho morava só nele. Agora o `CartPanel` guarda o que está
+   escrito ao sair da tela, no item dele, pela mesma função do campo que perde o foco. Critérios 25 e 26.
+   - A outra saída era o texto morar no item, como no celular. Pediria mexer em `usePdv.js`, que a rodada 348 está mudando, e o efeito é o mesmo para quem usa. O que ela resolveria a mais está no resíduo 8.
+   - O texto volta como etiqueta, e não no campo aberto, como no celular quando a página recarrega: quem vira o tablet cai na aba Produtos, e um campo aberto numa aba que não se vê seria outra coisa a descobrir.
+   - A frase das quatro saídas da seção 3 e o "em qualquer saída" da seção 10 foram corrigidos.
+2. **A lista "Pedidos em espera" cortava a observação (importante).** Confirmado: em 360x640 a de um "sem gelo" já não aparecia. O texto agora quebra em linhas. O manual já dizia que ela fica ao lado do nome, e passou a ser verdade. Critérios 27 e 28.
+   - Um item por linha, com a observação embaixo, foi considerado: o pedido comum, de três itens simples, ficaria com três linhas em vez de duas, e a lista de várias comandas rolaria à toa.
+   - Vale para o sabor também: "Refrigerante (Coca)" era cortado do mesmo jeito desde a rodada 195.
+3. **Duas linhas iguais quando o preço muda entre duas esperas (menor).** Corrigido só no texto da lista, como sugerido. O que vai para a comanda não muda. Critério 29.
+4. **O teclado do iPhone (menor).** O critério 4, a seção 3 e a seção 7 dizem agora que a medida vale para o Android, e o iPhone é o resíduo 7. Não foi posto o `visualViewport` porque não há como conferir aqui se ele ajuda.
+
+### Resultado da verificação
+29 de 29 critérios em sim, o 4 só para o Android.
+
+- **10 testes novos**: 4 da Frente de Caixa, 3 da regra das esperas, 1 do celular e 2 do CSS da lista.
+- **Vistos falhando antes**: 8 dos 10, contra o código do commit anterior. Os da Frente de Caixa porque a etiqueta não existia ou a gravação ia sem a observação; o do celular porque a lista dizia "1× Chope, 1× Chope"; o do CSS porque o texto tinha o corte; os 3 da regra porque a função não
+  existia. Os 2 que já passavam ficam como guarda: a comanda encerrada em outro aparelho, e a lista que rola com o Enviar todos à vista.
+- **10 mutações** do código novo, uma por vez, com o código restaurado e conferido: todas pegas, uma delas por laço sem fim (guardar a cada desenho, e não na saída).
+- `npm run lint` sem erro e sem aviso; `npm test` com 920 arquivos e 15835 testes, verde; `npm run build` limpo. Sem migration, sem banco e sem cenário.
