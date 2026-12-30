@@ -213,6 +213,25 @@ describe.each([
     expect(leituras()).toBe(2);
   });
 
+  // Cada canal do tempo real avisa que voltou, todos juntos, antes de a tela sair da falha.
+  it("vários avisos de que a internet voltou pedem uma leitura só, e a que falhou de novo ainda se refaz", async () => {
+    preparar();
+    responderFichas(null, SEM_REDE);
+    abrir();
+    await screen.findByRole("button", receitaDe("Coca"));
+    const voltaramTodos = () => act(async () => {
+      for (let canal = 0; canal < 3; canal += 1) window.dispatchEvent(new Event("kora:tempo-real-voltou"));
+    });
+    await voltaramTodos();
+    expect(leituras()).toBe(2);
+    await respirar();
+    responderFichas([FICHA_PIZZA]);
+    await voltaramTodos();
+    await respirar();
+    expect(leituras()).toBe(3);
+    expect(screen.queryByRole("button", receitaDe("Coca"))).toBeNull();
+  });
+
   it("a internet volta com a janela aberta na falha, e a receita aparece sozinha", async () => {
     preparar();
     responderFichas(null, SEM_REDE);

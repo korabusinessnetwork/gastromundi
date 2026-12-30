@@ -350,7 +350,8 @@ A revisão aprovou a rodada, sem vazamento achado, com seis pontos. Os seis fora
    editada no lugar, porque não foi aplicada.
 4. **A loja sem ficha via a lista mais espaçada no cartão estreito.** O espaço a mais agora é só da linha que tem o botão.
 5. **A leitura que falhou na abertura não se refazia.** Agora se refaz ao tocar em Receita, com Carregando, e quando o tempo real volta ou a pessoa volta
-   para a aba, pelo mesmo `aoVoltarParaOApp` da fila. A que deu certo continua uma só por abertura.
+   para a aba, pelo mesmo `aoVoltarParaOApp` da fila. A que deu certo continua uma só por abertura. Na integração: cada canal do tempo real
+   avisa que voltou, todos juntos, e a releitura passou a ser uma só ("vários avisos de que a internet voltou...", `receitaNaCozinha.test.jsx`).
 6. **O manual ganhou a seção "Ver a receita do prato"**, depois de "Preparar os pedidos", e os dois passos saíram de lá.
 
 ### A medida do ponto 4

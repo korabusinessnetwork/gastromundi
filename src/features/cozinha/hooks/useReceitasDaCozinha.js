@@ -41,6 +41,7 @@ export function useReceitasDaCozinha(filaChegou) {
   const [aberta, setAberta] = useState(null);
   const [liberada, setLiberada] = useState(false);
   const vez = useRef(0);
+  const relendo = useRef(false);
 
   // A fila é relida ao longo do turno; a receita espera só a primeira.
   useEffect(() => { if (filaChegou) setLiberada(true); }, [filaChegou]);
@@ -60,12 +61,15 @@ export function useReceitasDaCozinha(filaChegou) {
   const pronta = liberada && !(loading && !tenantId);
   useEffect(() => {
     if (pronta) ler(DEMORA_MS);
-    return () => { vez.current += 1; };
+    return () => { vez.current += 1; relendo.current = false; };
   }, [ler, pronta]);
 
-  const lerDeNovo = useCallback(() => {
+  // Quando a internet volta, cada canal do tempo real avisa, todos juntos: a releitura é uma só.
+  const lerDeNovo = useCallback(async () => {
+    if (relendo.current) return;
+    relendo.current = true;
     setLido({ situacao: "carregando", receitas: SEM_RECEITA, deQuem });
-    return ler(0);
+    try { await ler(0); } finally { relendo.current = false; }
   }, [ler, deQuem]);
 
   const { situacao, receitas, semInternet = false } = lido.deQuem === deQuem ? lido : NADA_LIDO;

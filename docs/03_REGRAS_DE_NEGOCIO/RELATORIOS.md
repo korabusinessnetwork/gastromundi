@@ -12,6 +12,8 @@ Relatórios consolidam os eventos de todos os módulos (decisão 009): vendas, p
 - Toda métrica respeita o **período** selecionado e o **fuso** do estabelecimento.
 - Indicadores monetários usam algarismos tabulares (ver `02_DESIGN_SYSTEM/TIPOGRAFIA.md`).
 - Multi-tenant: cada estabelecimento vê apenas seus próprios dados (decisão 002).
+- O aviso do Painel sobre os produtos com custo acima do limite é só da gerência, como o custo dos pratos, também no banco
+  (rodada 346, `specs/ficha-tecnica-na-cozinha.md`).
 - **O comprovante reimpresso na aba Vendas é o da hora** (decisão 072, rodada 345, `specs/comprovante-reimpresso-igual.md`):
   os itens de mesmo nome, preço e escolha saem numa linha só, com a soma, pela mesma regra do caixa; o desconto sai com o nome
   dele; e a data é a da venda. A tela continua mostrando cada lançamento. A venda do delivery sai linha por linha, porque ela não
