@@ -172,9 +172,10 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   // A comanda que outro aparelho já fechou volta com `code` `comanda_fechada` e a frase da
   // tela, e sai da lista (rodada 348). Quem chama não esvazia o carrinho. Se o número já é de outra
   // comanda, ela entra na lista, e `aberta` diz qual é e de quem (`{ id, quem }`).
-  // As duas da transferência da Frente de Caixa (ajuste 1 da revisão): `naFila`, vai direto para a
-  // fila, atrás do pedido que não conseguiu subir; `transferencia`, os itens novos vieram de outra comanda.
-  const updatePending = async (id, changes, { baseItems, semFila = false, naFila = false, transferencia = false } = {}) => {
+  // `naFila` (a transferência da Frente de Caixa): vai direto para a fila, atrás do pedido que não conseguiu
+  // subir. `jaLancados`: os itens novos aqui não são novos no salão, vieram de outra comanda ou do aviso do pedido
+  // que não entrou, e podem ter irmãos com o mesmo instante de lançamento (ajustes 1 e 2 da revisão da rodada 348).
+  const updatePending = async (id, changes, { baseItems, semFila = false, naFila = false, jaLancados = false } = {}) => {
     const daTela = pending.find(o => o.id === id);
     const podeMesclar = Array.isArray(changes.items) && Array.isArray(baseItems);
     // Rodada 342: a comanda que deve a resposta de uma transferência pode já ter saído das abertas.
@@ -183,6 +184,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
       if (recusa) return { error: recusa };
     }
     if (Array.isArray(changes.items)) changes = { ...changes, items: garantirUidItens(changes.items) };
+    const novas = podeMesclar ? changes.items.filter(i => i && !baseItems.some(b => b?.uid === i.uid)) : [];
 
     // Allowlist antes de qualquer coisa. Aqui ela pesa mais que nos outros
     // pontos: com a rede fora, este `changes` é gravado no localStorage pela
@@ -240,7 +242,6 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
       // apagar o que foi lançado lá.
       if (podeMesclar) {
         const { items, total, ...resto } = changes;
-        const novas = items.filter(i => i && !baseItems.some(b => b?.uid === i.uid));
         enfileirarOffline({
           tipo: "update_itens",
           id,
@@ -255,7 +256,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
           comanda: daTela?.comanda ?? null, mesa: daTela?.mesa || null, apelido: daTela?.apelido || null,
           lancadoPor: novas.some(i => i.palm_pedido_id) ? null : currentUser?.name ?? null,
           noPapel: novas.some(i => i.launched_at && registroLancamentos.viu(chaveLancamento(id, i.launched_at))),
-          transferencia,
+          jaLancados,
         });
       } else {
         enfileirarOffline({ tipo: "update", id, changes: { ...changes, updated_at: new Date().toISOString() } });
@@ -318,7 +319,10 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
         tirarDaTela(id);
         const { aberta, ...recusa } = error;
         if (!aberta) return { error: recusa };
-        porDeVolta(aberta);
+        // O pedido do Wi-Fi do caixa é gravado sem ninguém lendo a resposta. Com a comanda do cliente seguinte na lista,
+        // a Ponte o poria nela calada no ciclo de depois. Fora dela, ele abre a dele, com a mesa dele.
+        const semNinguemLendo = !jaLancados && novas.some(i => i.palm_pedido_id);
+        if (!semNinguemLendo) porDeVolta(aberta);
         // Só o que a tela diz: quem chama escreve o erro no console, e a comanda é de outro cliente.
         return { error: { ...recusa, aberta: { id: aberta.id, quem: deQuemE(aberta) } } };
       }

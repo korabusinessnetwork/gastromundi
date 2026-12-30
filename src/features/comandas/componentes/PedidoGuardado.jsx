@@ -15,8 +15,8 @@ function porQueNaoDaParaLancar({ comanda }, { loginDaSessao, semInternet, caixaF
 
 // Os pedidos de uma comanda no aviso dos que não entraram (rodada 348): o que faltou, como a cozinha o leria, e as duas
 // saídas. As contas e as gravações estão em usePedidoGuardado.
-export default function PedidoGuardado({ cartao, aoMudar, aoLancar }) {
-  const guardado = usePedidoGuardado(cartao, { aoMudar, aoLancar });
+export default function PedidoGuardado({ cartao, aoMudar, aoResolver }) {
+  const guardado = usePedidoGuardado(cartao, { aoMudar, aoResolver });
   const { passo, aberta, erro, ocupado, pedirParaLancar, lancar, descartar, voltar, pedirParaDescartar } = guardado;
   const parado = porQueNaoDaParaLancar(cartao, guardado);
   // Descartar também precisa do banco: quem descartou, e o quê, fica no Histórico de ações.
@@ -64,7 +64,7 @@ export default function PedidoGuardado({ cartao, aoMudar, aoLancar }) {
           <div role="status" className="aviso-pedidos-guardados__situacao">{perguntaDeDescartar(cartao)}</div>
           <div className="aviso-vendas-guardadas__linha aviso-pedidos-guardados__botoes">
             <button type="button" disabled={ocupado || semBanco} onClick={descartar} className="aviso-vendas-guardadas__botao aviso-pedidos-guardados__descartar">
-              Sim, descartar
+              {ocupado ? "Conferindo..." : "Sim, descartar"}
             </button>
             <button type="button" disabled={ocupado} onClick={voltar} className="aviso-vendas-guardadas__botao aviso-vendas-guardadas__botao--discreto">
               Voltar

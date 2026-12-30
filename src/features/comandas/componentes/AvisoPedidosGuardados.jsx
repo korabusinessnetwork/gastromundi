@@ -72,7 +72,7 @@ export default function AvisoPedidosGuardados({ aoMudar }) {
           <p className="aviso-vendas-guardadas__texto">{n === 1 ? POR_QUE_NAO_ENTROU : POR_QUE_NAO_ENTRARAM}</p>
           <ul className="aviso-vendas-guardadas__lista">
             {cartoes.map((cartao) => (
-              <PedidoGuardado key={cartao.chave} cartao={cartao} aoMudar={mudou} aoLancar={(texto) => setLancado({ texto })} />
+              <PedidoGuardado key={cartao.chave} cartao={cartao} aoMudar={mudou} aoResolver={(texto) => setLancado({ texto })} />
             ))}
           </ul>
         </section>

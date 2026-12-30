@@ -70,6 +70,10 @@ export const textoDoBotaoDeLancar = (comanda, aberta) => (aberta ? `Pôr na ${ro
 export const textoDoLancado = (comanda, { naFila = false } = {}) => (naFila
   ? `A internet caiu. O pedido vai para a ${rotuloNaFrase(comanda)} assim que ela voltar.`
   : `Pedido lançado na ${rotuloNaFrase(comanda)}.`);
+/** Quem descarta um pedido que uma tentativa anterior já tinha lançado lê onde ele está (ajuste 2 da revisão). */
+export const textoDoQueJaTinhaEntrado = (comanda, { inteiro }) => (inteiro
+  ? `Nada foi descartado: este pedido já tinha entrado na ${rotuloNaFrase(comanda)}. Se precisar, cancele os itens nela.`
+  : `Parte deste pedido já tinha entrado na ${rotuloNaFrase(comanda)}, e continua nela. O resto foi descartado.`);
 export const textoDaComandaEmUso = (comanda, quem) => `A ${rotuloNaFrase(comanda)} está em uso por ${quem}. Espere liberar e toque de novo.`;
 
 export const POR_QUE_NAO_ENTROU = "A comanda foi fechada em outro aparelho antes de ele chegar. Ele está guardado aqui, e não entrou em conta nenhuma.";
@@ -79,7 +83,7 @@ export const SEM_SABER_A_COMANDA = "Não ficou guardado de qual comanda ele era.
 export const PRECISA_DE_INTERNET = "Sem internet, não dá para saber se a comanda está aberta. Quando ela voltar, lance de novo ou descarte.";
 export const LANCAR_PRECISA_DO_CAIXA = "O caixa está fechado. Para lançar de novo, o caixa precisa estar aberto.";
 export const A_COMANDA_MUDOU = "A comanda mudou enquanto você lia. Confira de novo:";
-export const NAO_LANCOU_AGORA = "Não deu para lançar agora. O pedido continua guardado aqui, tente de novo.";
+export const NAO_DEU_AGORA = "Não deu certo agora. O pedido continua guardado aqui, tente de novo.";
 export const OUTRA_ABA_LANCANDO = "Outra aba deste aparelho está lançando um pedido guardado. Espere um instante e toque de novo.";
 /** A Frente de Caixa manda o papel para a cozinha na hora, mesmo sem internet (ajuste 1 da revisão). */
 export const PAPEL_NA_COZINHA = "O papel dele já foi mandado para a cozinha.";

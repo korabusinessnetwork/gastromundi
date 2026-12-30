@@ -168,17 +168,23 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
       if (fresca !== selected) setSelected(fresca);
       return;
     }
-    // A comanda sumiu do banco. Fluxos locais (finalizar/cancelar/
-    // transferir) navegam por conta própria — só reagimos quando foi
-    // OUTRO dispositivo que encerrou, para não cobrar de novo.
-    if (salvando || transferindo || cancelandoComanda) return;
+    // A comanda sumiu do banco. Fluxos locais (finalizar, cancelar,
+    // transferir, mudar a mesa ou o cliente) navegam por conta própria: só
+    // reagimos quando foi OUTRO dispositivo que encerrou, para não cobrar de novo.
+    if (salvando || transferindo || cancelandoComanda || salvandoMesa || salvandoCliente) return;
     if (cobradaAqui.current === selected.id) return;
-    setSelected(null);
-    setCartItems([]);
-    setMode("grid");
-    notify?.(`${fmtComanda(selected.comanda)} foi encerrada em outro dispositivo.`, "err");
+    // O que está no carrinho não some com ela (ajuste 2 da revisão da rodada 348). As janelas que falavam dela
+    // fecham, e a pergunta de sair também, para o aviso ser lido antes de qualquer outra coisa.
+    setShowTransferir(false);
+    setShowCancelarComanda(false);
+    fecharPerguntaDeSair();
+    const aberta = abertas.find(o => String(o.comanda) === String(selected.comanda));
+    seguirSemAComanda(selected, {
+      message: `${fmtComanda(selected.comanda)} foi encerrada em outro dispositivo.`,
+      aberta: aberta && { id: aberta.id, quem: deQuemE(aberta) },
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending, selected, salvando, transferindo, cancelandoComanda]);
+  }, [pending, selected, salvando, transferindo, cancelandoComanda, salvandoMesa, salvandoCliente]);
 
   // ── Trava de edição (Leva 14) ─────────────────────────────────
   // Enquanto o caixa está com a comanda aberta (pedido/checkout), o Palm
@@ -340,7 +346,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
     }
   };
 
-  // Rodada 348: outro aparelho fechou a comanda, e a gravação descobriu antes do tempo real. O que está no
+  // Rodada 348: outro aparelho fechou a comanda, e a gravação, o reenvio da fila ou o tempo real avisou. O que está no
   // carrinho continua nele, agora numa comanda nova com o mesmo número, que só nasce no próximo Lançar pedido. O
   // cliente vinculado fica com a que fechou: a conta nova pode ser de outra pessoa. Sem nada no carrinho, a tela
   // volta para a lista.
@@ -353,7 +359,8 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
   // `aberta`: a comanda que já está com esse número, talvez de outro cliente. O aviso diz de quem ela é, e a da tela
   // guarda qual o aviso disse: o próximo Lançar só faz o que a pessoa leu (ajuste 1 da revisão).
   const seguirSemAComanda = ({ comanda, mesa, apelido }, { message, aberta = null }) => {
-    if (cartItems.length === 0) { handleBack(); notify?.(message, "err"); return; }
+    // O carrinho de agora: o leitor de código de barras pode ter posto um item enquanto o banco respondia.
+    if (carrinhoAgora.current.length === 0) { handleBack(); notify?.(message, "err"); return; }
     setSelected({ ...comandaSoDaTela(comanda, { mesa, apelido }), _avisada: { id: aberta?.id ?? null } });
     setMode("pedido");
     avisouQueFechou.current = true;
@@ -448,9 +455,8 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
     return saida;
   };
   // A pergunta é sobre o carrinho: sem nada nele, não há o que perguntar. O
-  // carrinho esvazia com a pergunta aberta quando o tempo real tira a comanda
-  // (encerrada em outro aparelho) ou outro aparelho pega a trava; a tela já diz
-  // o que houve, e a saída pedida desiste (ajuste da revisão da rodada 293).
+  // carrinho esvazia com a pergunta aberta quando outro aparelho pega a trava; a
+  // tela já diz o que houve, e a saída pedida desiste (ajuste da revisão da rodada 293).
   useEffect(() => {
     if (!confirmVoltar || cartItems.length > 0) return;
     saidaPedida.current = null;
@@ -811,7 +817,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
 
   // ── Transferir itens entre comandas ──────────────────────────
   const { abrirTransferir, handleTransferir } = acoesTransferencia({
-    abertas, addPending, bloqueio, currentUser, enviarPedidosDaComanda, notify, removePending, selected, setMode,
+    abertas, addPending, bloqueio, currentUser, enviarPedidosDaComanda, notify, removePending, seguirSemAComanda, selected, setMode,
     setSelected, setShowTransferir, updatePending, transQtds, setTransQtds, transDestino,
     setTransDestino, transMode, setTransMode, transNumero, setTransNumero, transNomeNova,
     setTransNomeNova, setTransNumeroErro, transferindo, setTransferindo,

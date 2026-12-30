@@ -84,6 +84,7 @@ export function aoSaberQueSaiu(fn) {
 }
 
 const esperar = (message) => ({ error: { code: null, message, manterNaFila: true } });
+const OUTRO_LOGIN = "o login deste navegador mudou";
 
 /**
  * A operação da fila que não achou a comanda: o que o reenvio faz com ela. Antes de alarmar, confere se o pedido já
@@ -102,7 +103,7 @@ export async function semAComanda(op) {
   if (isErroDeRede(semResposta)) return { error: semResposta };
   if (rastro.error) return isErroDeRede(rastro.error) ? { error: rastro.error } : esperar("não deu para conferir a comanda");
   // O login guardado agora é de outro estabelecimento: ele não enxerga a comanda, aberta ou não.
-  if (!tokenLocalDoEstabelecimento(op.__tenant)) return esperar("o login deste navegador mudou");
+  if (!tokenLocalDoEstabelecimento(op.__tenant)) return esperar(OUTRO_LOGIN);
   if (emDia === false) return { error: { pararNaMensalidade: true, message: "mensalidade em atraso" } };
   if (rastro.aberta) return esperar("a comanda está aberta");
 
@@ -113,6 +114,8 @@ export async function semAComanda(op) {
     const quando = Date.parse(op.enfileiradaEm);
     const outras = await comandasDosInstantes(instantes, new Date((Number.isFinite(quando) ? quando : Date.now()) - UM_DIA_MS).toISOString());
     if (outras.error) return isErroDeRede(outras.error) ? { error: outras.error } : esperar("não deu para conferir as outras comandas");
+    // Esta leitura também: o outro login não acharia o pedido que está lá, e ele viraria um aviso falso para sempre.
+    if (!tokenLocalDoEstabelecimento(op.__tenant)) return esperar(OUTRO_LOGIN);
     faltou = oQueFaltou(op, ops, rastro.copias, outras.data);
   }
   const { faltam: linhas, naoSabe } = faltou;

@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import {
   detalhesDaLinha, linhasPorLancar, pedidosGuardados, perguntaDeDescartar, qualComanda, quandoFoi, quantidadeDaLinha, seloDosGuardados, textoDaSituacao,
-  textoDeQuemLancou, textoDoBotaoDeLancar, textoDoLancado, tituloDosGuardados,
+  textoDeQuemLancou, textoDoBotaoDeLancar, textoDoLancado, textoDoQueJaTinhaEntrado, tituloDosGuardados,
 } from "./avisoDoPedidoGuardado";
 import { definirFusoDoEstabelecimento, TZ_PADRAO } from "@/utils/datas";
 
@@ -94,5 +94,6 @@ describe("o que o aviso diz", () => {
   it("e no fim, a verdade: foi para a comanda, ou espera a internet", () => {
     expect(textoDoLancado("5")).toBe("Pedido lançado na Comanda 5.");
     expect(textoDoLancado("5", { naFila: true })).toBe("A internet caiu. O pedido vai para a Comanda 5 assim que ela voltar.");
+    expect(textoDoQueJaTinhaEntrado("Balcão", { inteiro: true })).toBe("Nada foi descartado: este pedido já tinha entrado na comanda Balcão. Se precisar, cancele os itens nela.");
   });
 });

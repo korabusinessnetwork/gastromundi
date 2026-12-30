@@ -53,16 +53,20 @@ export function useAcoesDeTransferencia({
    * Manda já o que este aparelho lançou nestas comandas e ainda está na fila.
    *
    * @param {string[]} ids
+   * @param {{ seJaEstaIndo?: () => void }} [avisos] `seJaEstaIndo`: não foi daqui porque o reenvio está passando agora, e
+   *   não por falta de internet (ajuste 2 da revisão da rodada 348)
    * @returns {Promise<boolean>} não falta mais nenhum pedido delas
    */
-  const enviarPedidosDaComanda = async (ids) => {
+  const enviarPedidosDaComanda = async (ids, { seJaEstaIndo } = {}) => {
     const tenant = estabelecimentoDaqui?.();
     const falta = () => temPedidoPorSubir(filaOffline.listar(), ids, tenant);
     if (!falta()) return true;
     // A mesma trava do reenvio: se ele está passando, em qualquer aba, é ele quem manda.
-    await comTravaEntreAbas("dreno-fila", () => enviarOpsDaComanda(porSubirDaComanda(filaOffline.listar(), ids, tenant), { continuar: aindaComQuemPediu }));
+    const mandou = await comTravaEntreAbas("dreno-fila", () => enviarOpsDaComanda(porSubirDaComanda(filaOffline.listar(), ids, tenant), { continuar: aindaComQuemPediu }));
     relerFila?.();
-    return !falta();
+    const subiu = !falta();
+    if (!subiu && !mandou) seJaEstaIndo?.();
+    return subiu;
   };
 
   // As gravações de itens que saíram e ainda não voltaram: [{ id, fim }]. Elas não estão na fila, e o banco não as conhece.

@@ -50,6 +50,11 @@ const lancar = async (id, linhas, base, mais = {}) => {
   await act(async () => { r = await app.current.updatePending(id, { items: [...base, ...linhas], total: 0 }, { baseItems: base, ...mais }); });
   return r;
 };
+/** A Frente de Caixa, sem internet: o destino recebe, a origem perde. */
+const levar = async (de, base, resta, para, baseDeLa, linha) => {
+  await lancar(para, [linha], baseDeLa, { jaLancados: true });
+  await act(async () => { await app.current.updatePending(de, { items: resta, total: 0 }, { baseItems: base }); });
+};
 async function rede(ligada) {
   banco.online = ligada;
   await act(async () => { window.dispatchEvent(new Event(ligada ? "online" : "offline")); });
@@ -132,6 +137,15 @@ describe("na hora, com internet: a comanda que outro aparelho já fechou", () =>
       expect(noBanco("c5b")).toBe("Suco×2");
       expect([naTela("c5"), naTela("c5b")]).toEqual([undefined, "Suco×2"]);
     });
+
+    // Ajuste 2 da revisão. A Ponte tenta outra vez sozinha, sem ninguém ler de quem é a comanda.
+    it.each([["o pedido do Wi-Fi do caixa não a traz", {}, undefined], ["mas o item dele, transferido por uma pessoa, traz", { jaLancados: true }, "Suco×2"]])(
+      "%s para a tela", async (_qual, mais, naLista) => {
+        const { error } = await lancar("c5", [{ ...PICANHA, palm_pedido_id: "palm-1" }], BASE, mais);
+        expect(error.code).toBe("comanda_fechada");
+        expect([naTela("c5"), naTela("c5b")]).toEqual([undefined, naLista]);
+      },
+    );
 
     it("o espelho do delivery com esse nome não é a comanda do salão", async () => {
       Object.assign(aberta("c5b"), { id: "dlv_5", created_by: "delivery", garcom: "" });
@@ -353,11 +367,6 @@ describe("no reenvio: o pedido que já tinha entrado não vira alarme", () => {
 describe("no reenvio: o que se acha em outra comanda (ajuste 1 da revisão)", () => {
   const PARTE = (qty) => ({ ...PICANHA, uid: `p1-la${qty}`, qty });
   const guardados = () => filaOffline.listar().map((op) => [op.id, op.naoEntrou?.linhas.map((l) => `${l.name}×${l.qty}`).join(" | "), op.naoEntrou?.naoSabe]);
-  /** A Frente de Caixa, sem internet: o destino recebe, a origem perde. */
-  const levar = async (de, base, resta, para, baseDeLa, linha) => {
-    await lancar(para, [linha], baseDeLa, { transferencia: true });
-    await act(async () => { await app.current.updatePending(de, { items: resta, total: 0 }, { baseItems: base }); });
-  };
 
   it("duas lançadas e uma levada: se o destino sobe antes, a que ficou não some", async () => {
     await rede(false);
@@ -442,7 +451,7 @@ describe("no reenvio: o que este aparelho fez depois conta", () => {
   // A Frente de Caixa sem internet: o destino recebe, a origem perde.
   const transferirSemInternet = async () => {
     await rede(false);
-    await lancar("c6", [{ ...BATATA, uid: "u2-la" }], [], { transferencia: true });
+    await lancar("c6", [{ ...BATATA, uid: "u2-la" }], [], { jaLancados: true });
     await act(async () => { await app.current.updatePending("c5", { items: [CERVEJA], total: 48 }, { baseItems: BASE }); });
     expect(naFila()).toEqual(["update_itens", "update_itens"]);
   };
@@ -468,7 +477,7 @@ describe("no reenvio: o que este aparelho fez depois conta", () => {
   it("o pedido lançado e levado para outra comanda antes de subir não é dado como perdido", async () => {
     await rede(false);
     await lancar("c5", [PICANHA], BASE);
-    await lancar("c6", [{ ...PICANHA, uid: "p1-la" }], [], { transferencia: true });
+    await lancar("c6", [{ ...PICANHA, uid: "p1-la" }], [], { jaLancados: true });
     await act(async () => { await app.current.updatePending("c5", { items: BASE, total: 68 }, { baseItems: [...BASE, PICANHA] }); });
     fecharEmOutroAparelho("c5");
     await rede(true);
@@ -541,6 +550,30 @@ describe("no reenvio: na dúvida, nada é dado como perdido nem como enviado", (
     await rede(true);
     expect(naFila()).toEqual(["update_itens"]);
   });
+});
+
+// Ajuste 2 da revisão: a segunda leitura, a das outras comandas, também vai com o login do navegador.
+it("no reenvio: o login de outro estabelecimento que entra entre uma leitura e a outra não vira alarme falso", async () => {
+  await rede(false);
+  await lancar("c5", [PICANHA], BASE);
+  // Ele tinha entrado, e a Frente de Caixa o levou para a 6, com outro uid e sem marca.
+  aberta("c6").items = [{ ...PICANHA, uid: "p1-la" }];
+  fecharEmOutroAparelho("c5");
+  const daqui = banco.comandas;
+  banco.antes["ler:comandas_arquivadas"] = () => {
+    banco.antes["ler:pending"] = () => {
+      guardarTokenDeTeste(tokenDoPerfil(GARCOM, "66666666-6666-6666-6666-666666666666"));
+      banco.comandas = [];
+    };
+  };
+  await rede(true);
+  expect(naFila()).toEqual(["update_itens"]);
+  // Com o login de volta, a passada seguinte acha a Picanha na 6: não há o que avisar.
+  banco.comandas = daqui;
+  guardarTokenDeTeste(tokenDoPerfil(GARCOM));
+  await rede(false);
+  await rede(true);
+  expect(naFila()).toEqual([]);
 });
 
 describe("o aviso do pedido que não entrou, e as duas saídas", () => {
@@ -774,6 +807,87 @@ describe("o aviso do pedido que não entrou, e as duas saídas", () => {
     await tocar("Abrir a Comanda 5");
     expect(banco.comandas.filter((c) => c.comanda === "5").map(resumo)).toEqual(["Picanha×1"]);
     expect(naFila()).toEqual([]);
+  });
+
+  // Ajuste 2 da revisão: a que está na 6 tem o mesmo instante desta, e passava por prova de que esta tinha chegado.
+  it("lançado de novo com a internet caindo, numa comanda que fecha também: ele volta ao aviso, e não some", async () => {
+    const duas = { ...PICANHA, qty: 2 };
+    await rede(false);
+    await lancar("c5", [duas], BASE);
+    await levar("c5", [...BASE, duas], [...BASE, PICANHA], "c6", [], { ...PICANHA, uid: "p1-la" });
+    fecharEmOutroAparelho("c5");
+    await rede(true);
+    expect([noBanco("c6"), naFila()]).toEqual(["Picanha×1", ["update_itens:comanda_fechada"]]);
+
+    banco.comandas.push({ id: "c5b", comanda: "5", status: "open", items: [SUCO], total: 18 });
+    await tocar("Lançar de novo");
+    // A internet cai depois de o app conferir a comanda, e antes de gravar nela.
+    banco.antes["ler:pending"] = () => { banco.antes["ler:pending"] = () => { banco.online = false; }; };
+    await tocar("Pôr na Comanda 5");
+    expect(naFila()).toEqual(["update_itens"]);
+    fecharEmOutroAparelho("c5b");
+    await rede(false);
+    await rede(true);
+    expect(filaOffline.listar()).toMatchObject([{ id: "c5b", naoEntrou: { linhas: [{ name: "Picanha", qty: 1 }], naoSabe: true } }]);
+    expect(aviso().textContent).toContain("Não dá para saber ao certo o que deste pedido já tinha entrado.");
+  });
+
+  // Ajuste 2 da revisão: a tentativa que gravou antes de a página fechar também vale para quem descarta.
+  describe("Descartar o que uma tentativa anterior pode ter lançado", () => {
+    const comATentativa = async (itens, linhas = [PICANHA]) => {
+      await comOPedidoGuardado(linhas);
+      banco.comandas.push({ id: "c5b", comanda: "5", status: "open", items: structuredClone(itens), total: 18 });
+      const [{ uid, naoEntrou }] = filaOffline.listar();
+      filaOffline.atualizarPorUid(uid, { naoEntrou: { ...naoEntrou, tentadas: ["c5b"] } });
+    };
+    const descartar = async () => { await tocar("Descartar"); await tocar("Sim, descartar"); };
+    const historico = () => banco.logs.filter(({ action_type }) => action_type.startsWith("itens:")).map(({ action_type, payload }) => [action_type, payload.msg]);
+
+    it.each([["aberta", () => {}], ["já paga", () => fecharEmOutroAparelho("c5b")]])(
+      "ele está na comanda, %s: a tela diz onde, e o histórico não diz que foi descartado", async (_como, depois) => {
+      await comATentativa([SUCO, PICANHA]);
+      depois();
+      await descartar();
+      expect(screen.getByRole("status").textContent).toContain("Nada foi descartado: este pedido já tinha entrado na Comanda 5. Se precisar, cancele os itens nela.");
+      expect(naFila()).toEqual([]);
+      expect(picanhas()).toBe(1);
+      expect(historico()).toEqual([["itens:lancar", "Pedido guardado, já lançado na Comanda 5 · Mesa 3"]]);
+    });
+
+    it("se só uma parte entrou, sai só o que faltava, e a tela diz que o resto está na comanda", async () => {
+      await comATentativa([SUCO, PICANHA], [PICANHA, LIMAO]);
+      await descartar();
+      expect(screen.getByRole("status").textContent).toContain("Parte deste pedido já tinha entrado na Comanda 5, e continua nela. O resto foi descartado.");
+      expect(historico()).toEqual([["itens:descartar", "Pedido que não tinha entrado na Comanda 5 · Mesa 3, descartado: 2× Refrigerante (Limão, sem gelo)"]]);
+      expect(naFila()).toEqual([]);
+    });
+
+    it("se ela não chegou a gravar, descarta como sempre", async () => {
+      await comATentativa([SUCO]);
+      await descartar();
+      expect(historico()).toEqual([["itens:descartar", "Pedido que não tinha entrado na Comanda 5 · Mesa 3, descartado: 1× Picanha (mal passada)"]]);
+      expect(naFila()).toEqual([]);
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("com outra aba lançando no mesmo instante, espera por ela", async () => {
+      await comATentativa([SUCO]);
+      Object.defineProperty(window.navigator, "locks", { configurable: true, value: { request: async (_nome, _opcoes, fn) => fn(null) } });
+      await descartar();
+      delete window.navigator.locks;
+      expect(within(aviso()).getByRole("alert").textContent).toBe("Outra aba deste aparelho está lançando um pedido guardado. Espere um instante e toque de novo.");
+      expect(naFila()).toEqual(["update_itens:comanda_fechada"]);
+    });
+
+    it("sem conseguir conferir, ele continua guardado", async () => {
+      await comATentativa([SUCO, PICANHA]);
+      await tocar("Descartar");
+      banco.online = false;
+      await tocar("Sim, descartar");
+      expect(within(aviso()).getByRole("alert").textContent).toBe("Sem internet, não dá para saber se a comanda está aberta. Quando ela voltar, lance de novo ou descarte.");
+      expect(naFila()).toEqual(["update_itens:comanda_fechada"]);
+      expect(historico()).toEqual([]);
+    });
   });
 
   // O registro dos papéis vale para a página inteira: a Picanha destes testes tem instante próprio.

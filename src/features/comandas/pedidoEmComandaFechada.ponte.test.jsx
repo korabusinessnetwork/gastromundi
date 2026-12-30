@@ -3,7 +3,7 @@
 // Rodada 348 (TD121), o caminho da Ponte: o garçom sem internet lança pelo Wi-Fi do caixa, e é o computador do caixa que
 // grava na comanda. Se outro aparelho a tinha fechado, o computador lia o nulo do banco como gravado, confirmava, e a
 // Ponte jogava o pedido fora. Nada mudou no código da Ponte: ela já segura o pedido que volta com erro.
-import { it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, act, cleanup } from "@testing-library/react";
 
 const ponte = vi.hoisted(() => ({ pedidos: [], confirmacoes: [] }));
@@ -54,6 +54,7 @@ beforeEach(async () => {
   imprimirLancamento.mockReset().mockResolvedValue({ error: null });
   Object.assign(ponte, { pedidos: [], confirmacoes: [] });
   memoriaDaPonte.dono = null;
+  memoriaDaPonte.processados.clear();
   const token = tokenDe({ tenantId: TENANT_DE_TESTE, cargo: "caixa", authId: CAIXA.auth_id });
   guardarTokenDeTeste(token);
   reiniciarBanco({
@@ -66,9 +67,12 @@ beforeEach(async () => {
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
+const CERVEJA_DO_PALM = { uid: "p1", id: 1, name: "Cerveja", price: 16, qty: 1, palm_pedido_id: "palm-1" };
+const noBanco = () => banco.comandas.map((c) => [c.comanda, c.mesa ?? null, c.items.map((i) => i.name)]);
+
 it("o pedido do Wi-Fi do caixa numa comanda já fechada não some: a Ponte o segura, e ele abre a comanda no ciclo seguinte", async () => {
   fecharEmOutroAparelho("c5");
-  ponte.pedidos = [{ id: "r1", pedido: { id: "palm-1", comanda: "5", garcom: "Gabi", total: 16, items: [{ uid: "p1", id: 1, name: "Cerveja", price: 16, qty: 1, palm_pedido_id: "palm-1" }] } }];
+  ponte.pedidos = [{ id: "r1", pedido: { id: "palm-1", comanda: "5", garcom: "Gabi", total: 16, items: [CERVEJA_DO_PALM] } }];
   await passar(CICLO);
   // A gravação voltou com o erro: nada foi confirmado, nem impresso.
   expect(ponte.confirmacoes).toEqual([]);
@@ -82,4 +86,36 @@ it("o pedido do Wi-Fi do caixa numa comanda já fechada não some: a Ponte o seg
   await passar(CICLO * 3);
   expect(banco.comandas).toHaveLength(1);
   expect(imprimirLancamento).toHaveBeenCalledTimes(1);
+});
+
+// Ajuste 2 da revisão: aqui ninguém lê de quem é a comanda. O pedido da mesa 3 não pode cair calado na conta da Ana.
+describe("e o número já é de outro cliente", () => {
+  const daAna = { id: "c5b", comanda: "5", mesa: "8", apelido: "Ana", status: "open", created_at: "2026-12-30T18:05:00.000Z", items: [{ uid: "s1", id: 9, name: "Suco", price: 9, qty: 2 }], total: 18 };
+  beforeEach(() => {
+    fecharEmOutroAparelho("c5");
+    banco.comandas.push(structuredClone(daAna));
+    ponte.pedidos = [{ id: "r1", pedido: { id: "palm-1", comanda: "5", mesa: "3", garcom: "Gabi", total: 16, items: [CERVEJA_DO_PALM] } }];
+  });
+
+  it("sem este computador saber: o pedido abre a comanda dele, com a mesa dele, uma vez só", async () => {
+    await passar(CICLO);
+    expect(ponte.confirmacoes).toEqual([]);
+    expect(noBanco()).toEqual([["5", "8", ["Suco"]]]);
+
+    await passar(CICLO * 3);
+    expect(noBanco()).toEqual([["5", "8", ["Suco"]], ["5", "3", ["Cerveja"]]]);
+    expect(ponte.confirmacoes).toEqual(["r1"]);
+    expect(imprimirLancamento).toHaveBeenCalledTimes(1);
+    expect(imprimirLancamento.mock.calls[0][0]).toMatchObject({ comanda: "5", mesa: "3" });
+  });
+
+  // A regra da Ponte, que esta rodada não muda: ela junta pelo número com a comanda que o computador conhece.
+  it("com o tempo real avisando antes, ela junta pelo número, como sempre (resíduo 15)", async () => {
+    await act(async () => {
+      banco.ouvintes.pending({ eventType: "DELETE", old: { id: "c5" } });
+      banco.ouvintes.pending({ eventType: "INSERT", new: structuredClone(daAna) });
+    });
+    await passar(CICLO);
+    expect(noBanco()).toEqual([["5", "8", ["Suco", "Cerveja"]]]);
+  });
 });

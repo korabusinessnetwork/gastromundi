@@ -3,6 +3,7 @@ import { totalItensAtivos, itensNaoCancelados, ehLinha, numeroDoItem } from "@/f
 import { podeJuntarNaTransferencia } from "@/features/comandas/regras/juntarNaTransferencia";
 import { fmtComanda, rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
 import { COMANDA_FECHADA, naoEntrou } from "@/features/comandas/regras/pedidoQueNaoEntrou";
+import { PEDIDO_NA_FILA } from "@/features/comandas/regras/transferirItens";
 import { filaOffline } from "@/lib/offline/filaApp";
 
 const DESTINO_FECHADO = "A comanda de destino não está mais aberta. Nada foi alterado, escolha outra.";
@@ -11,7 +12,7 @@ const DESTINO_FECHADO = "A comanda de destino não está mais aberta. Nada foi a
 // Não guarda estado: recebe o estado de `useEstadoTransferencia` e o que a tela do PDV
 // já tem (comanda selecionada, trava, gravações), e devolve as duas ações.
 export function acoesTransferencia({
-    abertas, addPending, bloqueio, currentUser, enviarPedidosDaComanda, notify, removePending, selected, setMode,
+    abertas, addPending, bloqueio, currentUser, enviarPedidosDaComanda, notify, removePending, seguirSemAComanda, selected, setMode,
     setSelected, setShowTransferir, updatePending, transQtds, setTransQtds, transDestino,
     setTransDestino, transMode, setTransMode, transNumero, setTransNumero, transNomeNova,
     setTransNomeNova, setTransNumeroErro, transferindo, setTransferindo,
@@ -33,12 +34,11 @@ export function acoesTransferencia({
   const jaFechou = (id) => filaOffline.listar().some((op) => op.id === id && naoEntrou(op));
 
   // Rodada 348: outro aparelho fechou a comanda de onde os itens sairiam, com eles na conta. O destino não foi tocado,
-  // ou já foi desfeito, e não há mais nada para transferir: a tela volta para a lista.
+  // ou já foi desfeito, e não há mais nada para transferir: a tela volta para a lista, ou fica com o que está no
+  // carrinho e ainda não foi lançado.
   const origemFechou = () => {
     setShowTransferir(false);
-    setSelected(null);
-    setMode("grid");
-    notify?.(`A ${rotuloNaFrase(selected.comanda)} foi fechada em outro aparelho, e nada foi transferido.`, "err");
+    seguirSemAComanda(selected, { message: `A ${rotuloNaFrase(selected.comanda)} foi fechada em outro aparelho, e nada foi transferido.` });
   };
 
   const handleTransferir = async () => {
@@ -81,8 +81,12 @@ export function acoesTransferencia({
       // Com a transferência na frente, a cópia dele no destino passava por prova de que ele tinha chegado: o pedido saía
       // da fila, o destino era desfeito, e ele sumia. Se não der para mandar, o que tira da origem vai atrás dele na fila,
       // e o destino não é desfeito.
-      const naFila = !(await (enviarPedidosDaComanda?.([selected.id, destinoId].filter(Boolean)) ?? true));
+      // Com o reenvio passando agora, há internet, e em instantes se sabe se a origem ainda está aberta. Na frente dele,
+      // o que já foi pago nela entraria também no destino: a tela pede para esperar, como no celular (ajuste 2).
+      let jaEstaIndo = false;
+      const naFila = !(await (enviarPedidosDaComanda?.([selected.id, destinoId].filter(Boolean), { seJaEstaIndo: () => { jaEstaIndo = true; } }) ?? true));
       if (jaFechou(selected.id)) { origemFechou(); return; }
+      if (jaEstaIndo) { notify?.(PEDIDO_NA_FILA, "err"); return; }
 
       const aTransferir = itens
         .map((it, idx) => ({ it, qty: transQtds[idx] ?? 0 }))
@@ -174,7 +178,7 @@ export function acoesTransferencia({
 
         // 1º passo — adiciona no destino. Origem ainda intacta.
         const { error: erroDestino } = await updatePending(
-          destinoId, { items: novosDestino, total: totalDestino }, { baseItems: itensDestinoOrig, transferencia: true },
+          destinoId, { items: novosDestino, total: totalDestino }, { baseItems: itensDestinoOrig, jaLancados: true },
         );
         if (erroDestino) {
           notify?.(erroDestino.code === COMANDA_FECHADA ? DESTINO_FECHADO : "Não foi possível transferir. Nada foi alterado, tente novamente.", "err");

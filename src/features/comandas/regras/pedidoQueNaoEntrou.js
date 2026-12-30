@@ -28,14 +28,15 @@ const jaReaberta = (comanda, quem) => `${aComanda(comanda)} ${EM_OUTRO_APARELHO}
 
 /**
  * @param {string|null|undefined} comanda o número ou o nome, se este aparelho o sabe
- * @param {{ deItens?: boolean, quem?: string|null }} [mudanca] `deItens` falso: era a mesa, o apelido ou o cliente.
+ * @param {{ deItens?: boolean, quem?: string|null }} [mudanca] `deItens` falso: era a mesa, o apelido ou o cliente. O
+ *   celular grava o nome que faltava antes do pedido, então a frase serve também para quem estava lançando.
  *   `quem`: de quem é a comanda que está aberta agora com o mesmo número (`deQuemE`), se há uma
  */
 export const textoDaComandaFechada = (comanda, { deItens = true, quem = null } = {}) => {
   if (!quem) return `${aComanda(comanda)} ${EM_OUTRO_APARELHO}, e ${deItens ? "este pedido não foi lançado" : "nada foi gravado nela"}. Abra a comanda de novo ou escolha outra.`;
   return `${jaReaberta(comanda, quem)} ${deItens
     ? "Este pedido não foi lançado. Se é dela, lance de novo. Se não, escolha outra comanda."
-    : "Nada foi gravado. Se é ela que você quer mudar, abra e mude de novo."}`;
+    : "Nada foi gravado. Se é nela mesmo, tente de novo. Se não, escolha outra comanda."}`;
 };
 
 /** Na Frente de Caixa o pedido continua no carrinho, e o Lançar pedido abre a comanda de novo, ou o põe na que está aberta. */
@@ -158,7 +159,8 @@ function procurarEm(outras, op, ops) {
  * Da linha nova, o uid na cópia diz com certeza. Em outra comanda, quem diz é o instante do lançamento, unidade por
  * unidade: das duas Picanhas lançadas, a que foi para a Comanda 6 não prova que a outra chegou a algum lugar (ajuste 1
  * da revisão). E só prova a do pedido lançado nesta operação. A linha que uma transferência trouxe já tinha irmãs na
- * comanda de onde saiu, com o mesmo instante.
+ * comanda de onde saiu, com o mesmo instante, e a que o aviso lançou de novo pode ter uma na comanda para onde foi
+ * (`jaLancados`, ajuste 2).
  *
  * As unidades a mais de uma linha que já estava lá não têm marca: se a cópia tem tantas quantas esta operação deixaria,
  * elas podem ser dela ou de outro aparelho. Nesses casos quem decide é a pessoa.
@@ -174,8 +176,8 @@ export function oQueFaltou(op, ops, copias, outras = []) {
   const { sabe, postas } = oQueAOperacaoPunha(op);
   const depois = seguintes(op, ops).filter(({ id }) => id === op.id);
   const quantasEmOutras = procurarEm(outras, op, ops);
-  // As versões antigas do app não dizem se era transferência.
-  const lancadaAqui = op.transferencia === false;
+  // As versões antigas do app não dizem se os itens já tinham sido lançados antes.
+  const lancadaAqui = op.jaLancados === false;
   let naoSabe = !sabe;
   const faltam = postas.flatMap(({ linha, tinha, qtd }, n) => {
     const { uid } = linha;

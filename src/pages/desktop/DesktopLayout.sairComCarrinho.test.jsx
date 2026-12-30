@@ -454,10 +454,11 @@ describe("a saída do Lançar e sair acontece uma vez só (segundo ajuste da rev
   });
 });
 
-// Ajuste da revisão da rodada 293: a pergunta é sobre o carrinho. Quando ele
-// esvazia por outro motivo com ela aberta, ela fecha e a tela diz o que houve.
-describe("a pergunta com o carrinho esvaziado por outro aparelho (ajuste da revisão)", () => {
-  it("a comanda encerrada em outro aparelho com a pergunta aberta: a pergunta fecha, o aviso diz o que houve, e ninguém sai", async () => {
+// Ajuste da revisão da rodada 293: quando a comanda some com a pergunta aberta, ela
+// fecha e a tela diz o que houve. Rodada 348: o item continua no carrinho, em vez de
+// sumir com a comanda, e o Sair pergunta de novo.
+describe("a pergunta com a comanda encerrada em outro aparelho (ajuste da revisão)", () => {
+  it("a pergunta fecha, o aviso diz o que houve, o item continua no carrinho, e ninguém sai", async () => {
     const tela = montar();
     await entrarComUmItem();
     await sair();
@@ -465,7 +466,12 @@ describe("a pergunta com o carrinho esvaziado por outro aparelho (ajuste da revi
 
     tela.mudar({ pending: [] });
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(screen.getByText("Comanda 33 foi encerrada em outro dispositivo.")).toBeInTheDocument();
+    expect(screen.getByText(/^A Comanda 33 foi fechada em outro aparelho.*Ele continua no carrinho/)).toBeInTheDocument();
+    expect(screen.getByText(/Adicionando \(1\)/)).toBeInTheDocument();
+    expect(logout).not.toHaveBeenCalled();
+
+    await sair();
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("1 item ainda não foi lançado");
     expect(logout).not.toHaveBeenCalled();
   });
 });

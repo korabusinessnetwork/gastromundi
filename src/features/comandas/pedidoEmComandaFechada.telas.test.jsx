@@ -25,6 +25,7 @@ import { AppProvider } from "@/context/AppContext";
 import MobilePage from "@/pages/MobilePage";
 import PDVView from "@/features/pdv/desktop";
 import { imprimirLancamento } from "@/features/impressao/regras/despacho";
+import { PEDIDO_NA_FILA } from "@/features/comandas/regras/transferirItens";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { guardarTokenDeTeste, tokenDe, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
 import { aberta, banco, fecharEmOutroAparelho, reiniciarBanco } from "@/test/bancoDasComandas";
@@ -115,6 +116,18 @@ describe("o celular do garçom", () => {
     expect(com("5")).toEqual(["Suco×2 | Cerveja×1"]);
   });
 
+  // Ajuste 2 da revisão: preencher o nome que falta grava antes do pedido, e a frase era a de quem só mudava a comanda.
+  it("lançando com o nome preenchido, numa que já foi reaberta: a frase diz o que fazer com o pedido", async () => {
+    await abrir(GARCOM, <MobilePage />);
+    await porNoCarrinho();
+    fireEvent.change(screen.getByPlaceholderText("Ex: Mesa VIP, João da esquina"), { target: { value: "Bia" } });
+    reabrirParaAna();
+    await clicar("Adicionar à Comanda");
+    expect(screen.getByText(new RegExp(`^${REABERTA} Nada foi gravado\\. Se é nela mesmo, tente de novo\\. Se não, escolha outra comanda\\.$`))).toBeInTheDocument();
+    expect(carrinho()).toContain("1 item");
+    expect(aberta("c5b")).toMatchObject({ apelido: "Ana", total: 18 });
+  });
+
   it("a espera continua na lista, com a frase", async () => {
     await abrir(GARCOM, <MobilePage />);
     await porNoCarrinho();
@@ -145,6 +158,18 @@ describe("a Frente de Caixa", () => {
   };
   const porNoCarrinho = async () => { fireEvent.click(screen.getAllByText("Cerveja")[0]); await respirar(); };
   const noCarrinho = () => screen.queryAllByRole("button", { name: "Tirar Cerveja" }).length;
+  const guardados = () => filaOffline.listar().filter((op) => op.retida).map((op) => [op.id, op.naoEntrou.linhas.map((l) => `${l.name}×${l.qty}`).join(" | ")]);
+  /** O link caiu com o navegador se dizendo online, e o que o caixa lançou na 5 está na fila. */
+  const lancarSemInternet = async () => {
+    await entrarNaComanda("5");
+    await porNoCarrinho();
+    banco.online = false;
+    await clicar(/Lançar pedido/i);
+    expect(filaOffline.listar().map((op) => op.tipo)).toEqual(["update_itens"]);
+  };
+  const passarAFila = async () => {
+    for (const evento of ["offline", "online"]) { await act(async () => { window.dispatchEvent(new Event(evento)); }); await respirar(20); }
+  };
   beforeEach(async () => {
     notify = vi.fn();
     await abrir(CAIXA, <PDVView notify={notify} />);
@@ -273,7 +298,7 @@ describe("a Frente de Caixa", () => {
     await entrarNaComanda("5");
     reabrirParaAna();
     await mudarAMesa();
-    expect(notify).toHaveBeenLastCalledWith(expect.stringMatching(new RegExp(`^${REABERTA} Nada foi gravado\\. Se é ela que você quer mudar, abra e mude de novo\\.$`)), "err");
+    expect(notify).toHaveBeenLastCalledWith(expect.stringMatching(new RegExp(`^${REABERTA} Nada foi gravado\\. Se é nela mesmo, tente de novo\\. Se não, escolha outra comanda\\.$`)), "err");
     expect(aberta("c5b").mesa).toBe("8");
   });
 
@@ -301,6 +326,112 @@ describe("a Frente de Caixa", () => {
     expect(screen.getByPlaceholderText("Número da comanda")).toBeInTheDocument();
   });
 
+  // Ajuste 2 da revisão: com cada resposta demorando, a tela se desenha no meio da gravação, e via a comanda sumir da
+  // lista antes de saber por quê. O carrinho se esvaziava, e o aviso dizia que o pedido continuava nele.
+  describe("a comanda que some da lista com item no carrinho", () => {
+    const PARA_ABRIR = "A Comanda 5 foi fechada em outro aparelho, e este pedido não foi lançado. Ele continua no carrinho: toque em “Lançar pedido” para abrir a comanda de novo com ele.";
+    const esperar = async (ms) => { for (let t = 0; t < ms; t += 5) await act(async () => { await new Promise((r) => { setTimeout(r, 5); }); }); };
+    /** Uma Cerveja na fila, outra no carrinho, e a 5 fechada em outro aparelho. */
+    const comUmNaFilaEOutroNoCarrinho = async () => {
+      await lancarSemInternet();
+      banco.online = true;
+      await entrarNaComanda("5");
+      await porNoCarrinho();
+      fecharEmOutroAparelho("c5");
+      banco.atraso = 10;
+    };
+    const oCarrinhoFicou = async (naNova) => {
+      expect(noCarrinho()).toBe(1);
+      expect(notify).toHaveBeenLastCalledWith(PARA_ABRIR, "err", { fixo: true, chave: "comanda-fechada" });
+      // Um aviso só, e não o de sempre seguido deste.
+      expect(notify.mock.calls.filter(([texto]) => /foi (encerrada|fechada) em outro/.test(texto))).toHaveLength(1);
+      expect(guardados()).toEqual([["c5", "Cerveja×1"]]);
+      banco.atraso = 0;
+      await clicar(/Lançar pedido/i);
+      expect(com("5")).toEqual(["Cerveja×1"]);
+      expect(banco.comandas.find((c) => c.comanda === "5")).toMatchObject(naNova);
+    };
+
+    it("mudando a mesa, com um pedido dela na fila", async () => {
+      await comUmNaFilaEOutroNoCarrinho();
+      await mudarAMesa();
+      await esperar(200);
+      await oCarrinhoFicou({ mesa: "9" });
+    });
+
+    it("tirando o cliente vinculado, com um pedido dela na fila", async () => {
+      Object.assign(aberta("c5"), { cliente_id: "cli-1", cliente_nome: "Maria" });
+      await act(async () => { banco.ouvintes.pending({ eventType: "UPDATE", new: structuredClone(aberta("c5")) }); });
+      await comUmNaFilaEOutroNoCarrinho();
+      fireEvent.click(screen.getByTitle("Vincular cliente à comanda"));
+      await esperar(100);
+      await clicar("Trocar cliente");
+      await clicar("Salvar sem cliente");
+      await esperar(200);
+      await oCarrinhoFicou({ mesa: "3" });
+    });
+
+    it("o item que o leitor de código de barras põe enquanto a mesa é gravada também fica", async () => {
+      await entrarNaComanda("5");
+      fecharEmOutroAparelho("c5");
+      banco.atraso = 10;
+      await mudarAMesa();
+      await porNoCarrinho();
+      await esperar(200);
+      expect(noCarrinho()).toBe(1);
+      expect(notify).toHaveBeenLastCalledWith(PARA_ABRIR, "err", { fixo: true, chave: "comanda-fechada" });
+    });
+
+    it("no reenvio da fila, com a pessoa montando o pedido", async () => {
+      await comUmNaFilaEOutroNoCarrinho();
+      await passarAFila();
+      await esperar(200);
+      await oCarrinhoFicou({ mesa: "3" });
+    });
+
+    it("pelo tempo real, com a janela de transferir aberta: ela fecha, porque não há mais o que transferir", async () => {
+      await entrarNaComanda("5");
+      await porNoCarrinho();
+      await clicar("Transferir");
+      expect(document.querySelector(".pdv__transfer-card")).not.toBeNull();
+      await act(async () => fecharEmOutroAparelho("c5", { avisar: true }));
+      expect(noCarrinho()).toBe(1);
+      expect(notify).toHaveBeenLastCalledWith(PARA_ABRIR, "err", { fixo: true, chave: "comanda-fechada" });
+      expect(document.querySelector(".pdv__transfer-card")).toBeNull();
+    });
+
+    it("pelo tempo real, com a janela de cancelar aberta: ela fecha, e não cancela a que só existe na tela", async () => {
+      await entrarNaComanda("5");
+      await porNoCarrinho();
+      await clicar("Cancelar comanda");
+      expect(screen.getByText("Cancelar comanda?")).toBeInTheDocument();
+      await act(async () => fecharEmOutroAparelho("c5", { avisar: true }));
+      expect(noCarrinho()).toBe(1);
+      expect(screen.queryByText("Cancelar comanda?")).toBeNull();
+    });
+
+    it("e se a lista já tem a comanda reaberta, o aviso diz de quem ela é", async () => {
+      await entrarNaComanda("5");
+      await porNoCarrinho();
+      reabrirParaAna();
+      await act(async () => {
+        banco.ouvintes.pending({ eventType: "INSERT", new: structuredClone(aberta("c5b")) });
+        banco.ouvintes.pending({ eventType: "DELETE", old: { id: "c5" } });
+      });
+      expect(notify).toHaveBeenLastCalledWith(expect.stringMatching(NA_DA_ANA), "err", { fixo: true, chave: "comanda-fechada" });
+      expect(noCarrinho()).toBe(1);
+      await clicar(/Lançar pedido/i);
+      expect(com("5")).toEqual(["Suco×2 | Cerveja×1"]);
+    });
+
+    it("sem nada no carrinho, a tela volta para a lista e diz o que houve, como sempre", async () => {
+      await entrarNaComanda("5");
+      await act(async () => fecharEmOutroAparelho("c5", { avisar: true }));
+      expect(notify).toHaveBeenLastCalledWith("Comanda 5 foi encerrada em outro dispositivo.", "err");
+      expect(screen.getByPlaceholderText("Número da comanda")).toBeInTheDocument();
+    });
+  });
+
   const transferirPara = async (numero, antes) => {
     await entrarNaComanda("5");
     await clicar("Transferir");
@@ -325,17 +456,9 @@ describe("a Frente de Caixa", () => {
 
   // Ajuste 1 da revisão: o link caiu com o navegador se dizendo online, e o que o caixa lançou está na fila.
   describe("transferir com um pedido ainda na fila", () => {
-    const guardados = () => filaOffline.listar().filter((op) => op.retida).map((op) => [op.id, op.naoEntrou.linhas.map((l) => `${l.name}×${l.qty}`).join(" | ")]);
     /** Nas comandas abertas, e no aviso. */
     const cervejas = () => [...banco.comandas.flatMap((c) => c.items), ...filaOffline.listar().flatMap((op) => op.naoEntrou?.linhas ?? [])]
       .filter((i) => i.name === "Cerveja").reduce((s, i) => s + i.qty, 0);
-    const lancarSemInternet = async () => {
-      await entrarNaComanda("5");
-      await porNoCarrinho();
-      banco.online = false;
-      await clicar(/Lançar pedido/i);
-      expect(filaOffline.listar().map((op) => op.tipo)).toEqual(["update_itens"]);
-    };
     const NA_LISTA = async () => fireEvent.click(screen.getByRole("button", { name: /Comanda 8/ }));
     const NUMA_NOVA = async () => {
       await clicar("+ Nova comanda");
@@ -353,9 +476,6 @@ describe("a Frente de Caixa", () => {
     const voltarNoMeio = () => {
       let falta = 1;
       Object.defineProperty(banco, "online", { configurable: true, enumerable: true, get: () => falta-- <= 0, set: () => {} });
-    };
-    const passarAFila = async () => {
-      for (const evento of ["offline", "online"]) { await act(async () => { window.dispatchEvent(new Event(evento)); }); await respirar(20); }
     };
 
     it.each([["para uma comanda aberta", NA_LISTA], ["para uma nova", NUMA_NOVA]])(
@@ -389,6 +509,80 @@ describe("a Frente de Caixa", () => {
       expect(resumo(aberta("c8"))).toBe("Batata×1 | Cerveja×1");
       expect(filaOffline.listar()).toEqual([]);
       expect(aberta("c5")).toBeUndefined();
+    });
+
+    it("sem internet, tudo vai para a fila, na ordem, e sobe quando ela volta: a tela não pede para esperar", async () => {
+      await lancarSemInternet();
+      await levarTudo(NA_LISTA, () => {});
+      expect(filaOffline.listar().map((op) => [op.tipo, op.id])).toEqual([["update_itens", "c5"], ["update_itens", "c8"], ["update_itens", "c5"], ["delete", "c5"]]);
+      banco.online = true;
+      await passarAFila();
+      expect(resumo(aberta("c8"))).toBe("Batata×1 | Cerveja×1");
+      expect(aberta("c5")).toBeUndefined();
+    });
+
+    // Ajuste 2 da revisão: com o reenvio passando, o pedido não sobe por aqui, e não é por falta de internet. A
+    // transferência ia na frente, e a Batata já paga na 5 entrava também na 8.
+    describe("com o reenvio da fila passando na mesma hora", () => {
+      const locks = Object.getOwnPropertyDescriptor(window.navigator, "locks");
+      beforeEach(() => {
+        const presas = new Set();
+        const request = async (nome, _opcoes, fn) => {
+          if (presas.has(nome)) return fn(null);
+          presas.add(nome);
+          try { return await fn({ name: nome }); } finally { presas.delete(nome); }
+        };
+        Object.defineProperty(window.navigator, "locks", { configurable: true, value: { request } });
+      });
+      afterEach(() => {
+        if (locks) Object.defineProperty(window.navigator, "locks", locks);
+        else delete window.navigator.locks;
+      });
+      const comOReenvioPassando = async (antes = () => {}) => {
+        await lancarSemInternet();
+        await levarTudo(NA_LISTA, () => {
+          antes();
+          Object.assign(banco, { online: true, atraso: 20 });
+          for (const evento of ["offline", "online"]) act(() => { window.dispatchEvent(new Event(evento)); });
+        });
+        expect(notify).toHaveBeenLastCalledWith(PEDIDO_NA_FILA, "err");
+        expect(resumo(aberta("c8"))).toBe("");
+        await act(async () => { await new Promise((r) => { setTimeout(r, 300); }); });
+        banco.atraso = 0;
+      };
+
+      it("de uma que outro aparelho já fechou: a tela pede para esperar, e nada é cobrado duas vezes", async () => {
+        await comOReenvioPassando(() => fecharEmOutroAparelho("c5"));
+        expect(guardados()).toEqual([["c5", "Cerveja×1"]]);
+        expect(filaOffline.listar()).toHaveLength(1);
+        expect(resumo(aberta("c8"))).toBe("");
+        expect(cervejas()).toBe(1);
+      });
+
+      it("com as duas abertas: a janela continua ali, e o toque seguinte transfere", async () => {
+        await comOReenvioPassando();
+        expect(filaOffline.listar()).toEqual([]);
+        document.querySelectorAll(".pdv__transfer-todos-btn:not(.pdv__transfer-todos-btn--ativo)").forEach((b) => fireEvent.click(b));
+        await clicar(/Transferindo para/);
+        expect(resumo(aberta("c8"))).toBe("Batata×1 | Cerveja×1");
+        expect(aberta("c5")).toBeUndefined();
+      });
+    });
+
+    it("de uma que outro aparelho já fechou, com item no carrinho: ele não some junto", async () => {
+      await lancarSemInternet();
+      await entrarNaComanda("5");
+      await porNoCarrinho();
+      await clicar("Transferir");
+      document.querySelectorAll(".pdv__transfer-todos-btn").forEach((b) => fireEvent.click(b));
+      await NA_LISTA();
+      fecharEmOutroAparelho("c5");
+      banco.online = true;
+      await clicar(/Transferindo para/);
+      expect(noCarrinho()).toBe(1);
+      expect(notify.mock.lastCall[0]).toContain("Ele continua no carrinho");
+      expect(document.querySelector(".pdv__transfer-card")).toBeNull();
+      expect(resumo(aberta("c8"))).toBe("");
     });
 
     // Outra ponta da mesma prova: as Batatas que ficaram na 5 têm o instante da que foi levada.

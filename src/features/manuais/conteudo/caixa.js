@@ -203,7 +203,7 @@ export const MANUAIS = [
       {
         titulo: "Pedido que não entrou na comanda",
         passos: [
-          "Se outro aparelho fechou a comanda em que você está lançando, a tela avisa e o pedido continua no carrinho. Toque em “Lançar pedido” outra vez para abrir a comanda de novo com ele.",
+          "Se outro aparelho fechou a comanda enquanto você montava ou lançava, a tela avisa e o pedido continua no carrinho. Toque em “Lançar pedido” para abrir a comanda de novo com ele.",
           "Se a comanda já foi aberta de novo com o mesmo número, o aviso diz a mesa, o nome e quem abriu. Se é a mesma mesa, toque em “Lançar pedido” para pôr o pedido nela. Se já é de outro cliente, toque em “Voltar” e lance em outra comanda.",
           "Se o pedido foi lançado sem internet e a comanda foi fechada em outro aparelho antes de ele chegar, aparece o quadro “Um pedido não entrou na comanda”, com a comanda, os itens que faltaram, a hora e quem lançou. O que veio pelo Wi-Fi do caixa aparece sem o nome. Ele não entrou em conta nenhuma.",
           "Se o cliente ainda quer o pedido, toque em “Lançar de novo”. A tela diz se vai abrir a comanda outra vez ou pôr o pedido na que está aberta com esse número, e só lança depois que você confirmar. Lançar e descartar precisam de internet, e lançar precisa do caixa aberto.",

@@ -37,6 +37,8 @@ export function reiniciarBanco(estado = {}) {
     // `antes[função ou "insert"]`: roda uma vez, antes de o banco fazer; `perder[...]`: o banco faz, e a internet cai
     // antes de a resposta chegar.
     antes: {}, perder: {}, respostas: {}, ouvintes: {},
+    // Quantos milésimos cada resposta demora: com zero, elas chegam juntas, e a tela não se desenha no meio.
+    atraso: 0,
   }, estado);
 }
 reiniciarBanco();
@@ -88,6 +90,7 @@ const FUNCOES = {
 };
 
 const responder = async (nome, fazer) => {
+  if (banco.atraso > 0) await new Promise((r) => { setTimeout(r, banco.atraso); });
   if (!banco.online) return { data: null, error: SEM_REDE };
   const antes = banco.antes[nome];
   if (antes) { delete banco.antes[nome]; await antes(); }
