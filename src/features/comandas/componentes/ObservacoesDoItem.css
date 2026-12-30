@@ -37,8 +37,9 @@
   box-sizing: border-box;
 }
 
-/* A lista que desce até o campo deixa ver o contorno dele. */
-.observacao-do-item__campo {
+/* A lista que desce até o campo, ou até a pergunta, deixa ver o contorno. */
+.observacao-do-item__campo,
+.observacao-do-item--pergunta {
   scroll-margin: 8px;
 }
 
@@ -74,6 +75,44 @@
   background: none;
   color: var(--gm-muted);
   cursor: pointer;
+}
+
+/* A etiqueta do pedido da mesa perguntando antes de tirar (rodada 349). Duas linhas de texto cabem na altura dela, e
+   com a observação curta a lista não anda nem ao perguntar nem ao responder. */
+.observacao-do-item--pergunta {
+  gap: 2px;
+  border-color: var(--gm-warn);
+}
+
+.observacao-do-item--pergunta .observacao-do-item__texto {
+  padding: 2px 4px 2px 0;
+  font-weight: 500;
+}
+
+.observacao-do-item--pergunta strong {
+  font-weight: 700;
+}
+
+/* O alvo tem 44 px e quase a altura da etiqueta: a borda sem cor deixa um respiro em volta do que se vê. */
+.observacao-do-item__resposta {
+  flex-shrink: 0;
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  padding: 0 10px;
+  border: 4px solid transparent;
+  border-radius: 10px;
+  background: var(--gm-card) padding-box;
+  color: var(--gm-red);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* A saída segura é a que mais aparece. */
+.observacao-do-item__resposta--deixar {
+  background-color: var(--gm-accent);
+  color: #fff;   /* literal: texto sobre a cor de ação, como no Lançar pedido da Frente de Caixa */
 }
 
 /* No foco, a borda segue a regra global dos campos (src/styles/inputs.css). */

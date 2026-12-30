@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
@@ -119,6 +119,85 @@ describe("a observação escrita e não confirmada na Frente de Caixa", () => {
   });
 });
 
+// Rodada 349 (decisão do dono de 2026-12-30): tocar de novo num Chope que já está sem gelo fazia dois sem gelo. O toque no
+// cardápio põe um sem observação, e o mais da linha é que põe outro igual.
+describe("o toque no cardápio não leva a observação que já está escrita", () => {
+  const linhas = () => [...document.querySelectorAll(".cart-panel__item--novo")].map((l) => within(l));
+  const mais = (n) => user.click(linhas()[n].getByRole("button", { name: "Aumentar quantidade" }));
+
+  it("dois Chopes, um sem gelo: a comanda recebe duas linhas, a nova logo abaixo, e o cartão do produto conta as duas", async () => {
+    await user.type(campo(), "sem gelo{Enter}");
+    await tocar(/^\d*\s?Chope/);
+    expect(linhas().map((l) => l.getByText(/^(Chope|Pão)$/).textContent)).toEqual(["Chope", "Chope", "Pão"]);
+    expect(linhas()[0].getByRole("button", { name: "Tirar observação sem gelo" })).toBeInTheDocument();
+    expect(linhas()[1].queryByRole("button", { name: /^Tirar observação/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^\d*\s?Chope/ })).toHaveTextContent(/2/);
+    // O toque seguinte soma na nova, sem abrir uma terceira.
+    await tocar(/^\d*\s?Chope/);
+    expect(linhas()).toHaveLength(3);
+    await tocar("Lançar pedido");
+    await waitFor(() => expect(gravados()).toEqual([[["Chope", 1, ["sem gelo"]], ["Chope", 2, undefined], ["Pão", 1, undefined]]]));
+    expect(updatePending.mock.calls[0][1].total).toBe(3 * 13 + 8);
+  });
+
+  it("dois sem gelo: o mais da linha soma nela, com a observação, também depois de haver a outra", async () => {
+    await user.type(campo(), "sem gelo{Enter}");
+    await mais(0);
+    expect(linhas()).toHaveLength(2);
+    await tocar(/^\d*\s?Chope/);
+    await mais(0);
+    await tocar("Lançar pedido");
+    await waitFor(() => expect(gravados()).toEqual([[["Chope", 3, ["sem gelo"]], ["Chope", 1, undefined], ["Pão", 1, undefined]]]));
+  });
+
+  it("com o texto ainda no campo, sem confirmar, o segundo Chope também não ganha a observação", async () => {
+    await user.type(campo(), "alergia a limão");
+    await tocar(/^\d*\s?Chope/);
+    await tocar("Lançar pedido");
+    await waitFor(() => expect(gravados()).toEqual([[["Chope", 1, ["alergia a limão"]], ["Chope", 1, undefined], ["Pão", 1, undefined]]]));
+  });
+
+  // Na conta quem escolhe o que tirar vê qual é qual; as iguais em tudo se juntam, como já era.
+  it("na tela de finalizar, a sem gelo e a sem nada são duas linhas; escrita a mesma nas duas, é uma", async () => {
+    await user.type(campo(), "sem gelo{Enter}");
+    await tocar(/^\d*\s?Chope/);
+    await user.click(linhas()[1].getByRole("button", { name: "Adicionar observação em Chope" }));
+    await user.type(campo(), "sem gelo{Enter}");
+    await tocar(/^\d*\s?Chope/);
+    await tocar(/^Finalizar comanda/);
+    await tocar("Sim, finalizar");
+    const naConta = (l) => ["qtd", "nome", "obs"].map((parte) => l.querySelector(`.checkout-view__item-${parte}`)?.textContent.trim());
+    await waitFor(() => expect([...document.querySelectorAll(".checkout-view__item")].map(naConta)).toEqual([["×2", "Chope", "sem gelo"], ["×1", "Chope", undefined], ["×1", "Pão", undefined]]));
+  });
+
+  // O jsdom não desenha: aqui cada linha vale 100 px. A linha nova entrava acima do campo aberto e vazio, e em 657 px de
+  // altura o empurrava para fora da lista (medido no Chrome).
+  it("a linha que o cardápio põe acima do campo aberto não o tira do lugar: a lista desce junto", async () => {
+    const lista = document.querySelector(".cart-panel__lista");
+    const medir = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+      const linha = [...lista.children].findIndex((l) => l.contains(this));
+      return { top: 100 * linha - lista.scrollTop };
+    });
+    try {
+      await user.type(campo(), "sem gelo{Enter}");
+      await tocar("Adicionar observação em Pão");
+      const antes = campo().getBoundingClientRect().top;
+      await tocar(/^\d*\s?Chope/);
+      expect(linhas()).toHaveLength(3);
+      expect(campo().getBoundingClientRect().top).toBe(antes);
+      expect(lista.scrollTop).toBe(100);
+      // Somar numa linha que já existe não muda nada de lugar.
+      await tocar(/^\d*\s?Chope/);
+      expect(lista.scrollTop).toBe(100);
+      // Rolada depois do toque, ela fica onde a pessoa a deixou, também com mais um posto pela tecla.
+      lista.scrollTop = 30;
+      await user.keyboard("{Enter}");
+      expect(linhas()[1].getByText("3")).toBeInTheDocument();
+      expect(lista.scrollTop).toBe(30);
+    } finally { medir.mockRestore(); }
+  });
+});
+
 // Ajuste 1 da revisão: o carrinho também sai da tela sem ninguém tocar em nada, e aí o campo não perde o foco: ele some.
 describe("o carrinho sai da tela com o campo aberto", () => {
   const LARGURA = window.innerWidth;
@@ -219,6 +298,6 @@ describe("enquanto o pedido é gravado, o carrinho não aceita mudança", () => 
     await tocar(/^Chope/);
     updatePending.mockResolvedValue({ error: null });
     await tocar("Lançar pedido");
-    await waitFor(() => expect(gravados().at(-1)).toEqual([["Chope", 2, ["sem gelo"]], ["Pão", 1, ["sem glúten"]]]));
+    await waitFor(() => expect(gravados().at(-1)).toEqual([["Chope", 1, ["sem gelo"]], ["Chope", 1, undefined], ["Pão", 1, ["sem glúten"]]]));
   });
 });

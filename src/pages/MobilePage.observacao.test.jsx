@@ -173,17 +173,88 @@ describe("o Obs. na linha do carrinho do celular", () => {
     expect(document.querySelector(".carrinho-sheet img")).toBeNull();
   });
 
-  it("tocar de novo no produto, e o mais, somam na linha com a observação, como no computador", async () => {
+  // Rodada 349 (decisão do dono de 2026-12-30): o toque no cardápio punha mais um sem gelo, e não havia como pôr no mesmo
+  // pedido um com e um sem.
+  it("tocar de novo no produto põe um sem a observação, em outra linha logo abaixo, e o cartão conta os dois", async () => {
+    await abrir();
+    await daGrade("Chope", "Pão");
+    await abrirCarrinho();
+    await escrever("Chope", "sem gelo{Enter}");
+    await tocar("Fechar", carrinho());
+    await daGrade("Chope", "Chope");
+    expect(screen.getByRole("button", { name: /^3\s?Chope/ })).toBeInTheDocument();
+    await abrirCarrinho();
+    expect(linhas().map((l) => [l.getByText(/^(Chope|Pão)$/).textContent, etiquetas(l)])).toEqual([["Chope", ["sem gelo"]], ["Chope", []], ["Pão", []]]);
+    await lancarNa("7");
+    await waitFor(() => expect(gravados()).toEqual([[["Chope", 1, ["sem gelo"]], ["Chope", 2, undefined], ["Pão", 1, undefined]]]));
+    expect(updatePending.mock.calls[0][1].total).toBe(3 * 13 + 8);
+  });
+
+  it("dois sem gelo é o mais da linha, que soma nela, com a observação", async () => {
     await abrir();
     await daGrade("Chope");
     await abrirCarrinho();
     await escrever("Chope", "sem gelo{Enter}");
     await tocar("Aumentar quantidade de Chope", carrinho());
+    await lancarNa("7");
+    await waitFor(() => expect(gravados()).toEqual([[["Chope", 2, ["sem gelo"]]]]));
+  });
+
+  it("com o texto ainda no campo, o Chope tocado depois não ganha a observação", async () => {
+    await abrir();
+    await daGrade("Chope");
+    await abrirCarrinho();
+    await escrever("Chope", "alergia a limão");
     await tocar("Fechar", carrinho());
     await daGrade("Chope");
     await abrirCarrinho();
     await lancarNa("7");
-    await waitFor(() => expect(gravados()).toEqual([[["Chope", 3, ["sem gelo"]]]]));
+    await waitFor(() => expect(gravados()).toEqual([[["Chope", 1, ["alergia a limão"]], ["Chope", 1, undefined]]]));
+  });
+
+  it("o produto com sabor segue a mesma regra, e cada sabor continua na sua linha", async () => {
+    const REFRI = { id: 3, name: "Refri", price: 8, category: "Bebidas", active: true };
+    const SABORES = [{ id: 4, name: "Coca", price: 8, category: "Marcas", active: true }, { id: 5, name: "Fanta", price: 8, category: "Marcas", active: true }];
+    mock.supabase.setTableResult("grupos_escolha", { error: null, data: [{ id: "g1", produto_id: 3, combo_id: null, nome: "Qual refri?", minimo: 1, maximo: 1, origem: "lista", categoria: null, regra_preco: "soma", ordem: 0,
+      grupo_escolha_itens: SABORES.map((p, n) => ({ id: `i${n}`, produto_id: p.id, preco_customizado: 0, ordem: n, ativo: true })) }] });
+    await abrir({ products: [CHOPE, PAO, REFRI, ...SABORES] });
+    const montar = async (sabor) => {
+      await daGrade("Refri");
+      const folha = within(screen.getByRole("dialog", { name: /^Refri/ }));
+      await tocar(sabor, folha);
+      await tocar("Adicionar ao pedido", folha);
+    };
+    await montar("Coca");
+    await abrirCarrinho();
+    await escrever("Refri", "com limão{Enter}");
+    await tocar("Fechar", carrinho());
+    await montar("Fanta");
+    await montar("Coca");
+    await montar("Coca");
+    await abrirCarrinho();
+    await lancarNa("7");
+    await waitFor(() => expect(updatePending).toHaveBeenCalledTimes(1));
+    expect(updatePending.mock.calls[0][1].items.map((i) => [i.combo.escolhas[0].nome, i.qty, i.obs])).toEqual([["Coca", 1, ["com limão"]], ["Coca", 2, undefined], ["Fanta", 1, undefined]]);
+  });
+
+  it("as duas linhas vão separadas para a espera, e voltam separadas quando a página recarrega", async () => {
+    const primeira = await abrir();
+    await daGrade("Chope");
+    await abrirCarrinho();
+    await escrever("Chope", "sem gelo{Enter}");
+    await tocar("Fechar", carrinho());
+    await daGrade("Chope");
+    primeira.unmount();
+    await abrir();
+    // O toque depois da volta acha a que não tem observação.
+    await daGrade("Chope");
+    await abrirCarrinho();
+    expect(linhas().map(etiquetas)).toEqual([["sem gelo"], []]);
+    await emEspera("7");
+    await tocar(/Revisar e enviar/);
+    expect(screen.getByRole("dialog", { name: "Pedidos em espera" })).toHaveTextContent("1× Chope “sem gelo”, 2× Chope");
+    await tocar(/Enviar todos/);
+    await waitFor(() => expect(gravados()).toEqual([[["Chope", 1, ["sem gelo"]], ["Chope", 2, undefined]]]));
   });
 });
 

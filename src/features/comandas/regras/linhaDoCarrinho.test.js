@@ -45,16 +45,54 @@ describe("acrescentar, o toque no cardápio", () => {
     expect(acrescentar(carrinho, refri(COCA)).map((i) => i.combo?.escolhas[0].nome)).toEqual(["Coca", "Coca", undefined]);
   });
 
-  // Rodada 343: na linha da pessoa a observação é dela, e o toque soma ali, como sempre foi no computador. O carrinho
-  // do celular que volta do aparelho pode ter as duas, com e sem: aí o que entra sem observação vai na que não tem.
-  it("com a observação da própria pessoa soma na linha dela; havendo outra sem observação, soma nessa", () => {
+  // Rodada 349 (decisão do dono de 2026-12-30): tocar de novo num Chope que já está sem gelo fazia dois sem gelo. O
+  // toque no cardápio nunca leva a observação que a pessoa escreveu: soma na linha dela sem nenhuma, ou cria uma.
+  describe("nunca leva a observação que já está escrita", () => {
     const comObs = { ...CHOPE, qty: 1, obs: ["sem gelo"], _key: "a" };
-    expect(resumo(acrescentar([comObs], CHOPE))).toEqual([["Chope", 2, ["sem gelo"], undefined]]);
     const semObs = { ...CHOPE, qty: 1, _key: "b" };
-    expect(resumo(acrescentar([comObs, semObs], CHOPE))).toEqual([["Chope", 1, ["sem gelo"], undefined], ["Chope", 2, undefined, undefined]]);
-    expect(resumo(acrescentar([comObs, { ...semObs, obs: [] }], CHOPE)).map(([, qtd]) => qtd)).toEqual([1, 2]);
-    // A que está sendo escrita já é uma observação.
-    expect(acrescentar([{ ...semObs, escrevendo: "sem gelo" }, { ...semObs, _key: "c" }], CHOPE).map((i) => i.qty)).toEqual([1, 2]);
+
+    it("só com a linha que tem observação, cria outra sem nenhuma, e a de antes fica como estava", () => {
+      const depois = acrescentar([comObs], CHOPE);
+      expect(depois[0]).toBe(comObs);
+      expect(depois[1]).toEqual({ ...CHOPE, qty: 1, _key: expect.any(String) });
+      // O toque seguinte soma na sem observação, e não abre uma terceira.
+      expect(resumo(acrescentar(depois, CHOPE))).toEqual([["Chope", 1, ["sem gelo"], undefined], ["Chope", 2, undefined, undefined]]);
+    });
+
+    it("havendo as duas, soma na que não tem, em qualquer ordem; a que ficou com a lista vazia não tem", () => {
+      expect(resumo(acrescentar([comObs, semObs], CHOPE)).map(([, qtd]) => qtd)).toEqual([1, 2]);
+      expect(resumo(acrescentar([semObs, comObs], CHOPE)).map(([, qtd]) => qtd)).toEqual([2, 1]);
+      expect(resumo(acrescentar([comObs, { ...semObs, obs: [] }], CHOPE)).map(([, qtd]) => qtd)).toEqual([1, 2]);
+    });
+
+    it("a que está sendo escrita, sem confirmar, já é uma observação; o campo aberto e vazio, não", () => {
+      const escrevendo = { ...semObs, escrevendo: "sem gelo" };
+      const depois = acrescentar([escrevendo], CHOPE);
+      expect(depois[0]).toBe(escrevendo);
+      expect(depois[1]).toEqual({ ...CHOPE, qty: 1, _key: expect.any(String) });
+      expect(acrescentar([escrevendo, { ...semObs, _key: "c" }], CHOPE).map((i) => i.qty)).toEqual([1, 2]);
+      expect(acrescentar([{ ...semObs, escrevendo: "" }], CHOPE).map((i) => i.qty)).toEqual([2]);
+    });
+
+    it("com o sabor e com o combo é igual, e cada sabor continua na sua linha", () => {
+      const casal = { ...CHOPE, name: "Casal", combo: { comboId: "k1", escolhas: [] } };
+      const carrinho = [{ ...refri(COCA), qty: 1, obs: ["com limão"], _key: "r" }, { ...casal, qty: 1, obs: ["sem gelo"], _key: "k" }];
+      const quem = (itens) => itens.map((i) => [i.combo.escolhas[0]?.nome ?? i.name, i.qty, i.obs]);
+      expect(quem(acrescentar(carrinho, refri(COCA)))).toEqual([["Coca", 1, ["com limão"]], ["Coca", 1, undefined], ["Casal", 1, ["sem gelo"]]]);
+      expect(quem(acrescentar(carrinho, casal))).toEqual([["Coca", 1, ["com limão"]], ["Casal", 1, ["sem gelo"]], ["Casal", 1, undefined]]);
+      expect(quem(acrescentar(carrinho, refri(FANTA))).at(-1)).toEqual(["Fanta", 1, undefined]);
+    });
+
+    // Para a pessoa ver para onde foi. Antes só a do pedido da mesa tinha a nova logo abaixo.
+    it("a linha nova entra logo abaixo da última do mesmo item, e não no fim do carrinho", () => {
+      const batata = { id: 3, name: "Batata", price: 20, qty: 1, _key: "z" };
+      const deQuem = (itens) => acrescentar(itens, CHOPE).map((i) => [i.name, i.obs?.[0]]);
+      expect(deQuem([comObs, batata])).toEqual([["Chope", "sem gelo"], ["Chope", undefined], ["Batata", undefined]]);
+      expect(deQuem([comObs, batata, { ...comObs, obs: ["copo alto"], _key: "c" }, { ...batata, _key: "y" }]))
+        .toEqual([["Chope", "sem gelo"], ["Batata", undefined], ["Chope", "copo alto"], ["Chope", undefined], ["Batata", undefined]]);
+      // A que não pode mais ir também mostra o lugar: a nova fica ao lado dela.
+      expect(acrescentar([semObs, batata], CHOPE, { podeSomarEm: (i) => i._key !== "b" }).map((i) => i.name)).toEqual(["Chope", "Chope", "Batata"]);
+    });
   });
 
   it("não soma na linha que não pode mais ir: entra outra", () => {
@@ -117,6 +155,21 @@ describe("mudarQuantidade, os botões da linha", () => {
     expect(resumo(mudarQuantidade(carrinho, 0, 0, { pediu: 2 }))).toEqual([["Chope", 1, undefined, undefined]]);
   });
 
+  // Rodada 349: o caminho de "dois sem gelo" é o mais da linha, e o toque no cardápio é o de "um sem nada".
+  it("o mais da linha com observação soma nela, com a observação, também com a outra ao lado", () => {
+    const carrinho = [{ ...CHOPE, qty: 1, obs: ["sem gelo"], _key: "a" }, { ...CHOPE, qty: 1, _key: "b" }];
+    expect(resumo(mudarQuantidade(carrinho, 0, 2))).toEqual([["Chope", 2, ["sem gelo"], undefined], ["Chope", 1, undefined, undefined]]);
+    expect(resumo(mudarQuantidade(carrinho.slice(0, 1), 0, 2))).toEqual([["Chope", 2, ["sem gelo"], undefined]]);
+  });
+
+  it("o mais da linha do cliente não soma na da pessoa que tem observação: vai para a sem nenhuma, ou para uma nova", () => {
+    const minha = { ...CHOPE, qty: 1, obs: ["copo alto"], _key: "minha" };
+    const pedido = daMesa(CHOPE);
+    const depois = mudarQuantidade([pedido, minha], 0, 3, { pediu: 2 });
+    expect(resumo(depois)).toEqual([["Chope", 2, ["sem gelo"], "ped1"], ["Chope", 1, ["copo alto"], undefined], ["Chope", 1, undefined, undefined]]);
+    expect(resumo(mudarQuantidade(depois, 0, 4, { pediu: 2 })).map(([, qtd]) => qtd)).toEqual([2, 1, 3]);
+  });
+
   it("na linha da pessoa é o de sempre, com a observação que ela escreveu", () => {
     const carrinho = [daMesa(CHOPE), { ...CHOPE, qty: 1, obs: ["copo alto"], _key: "minha" }];
     expect(resumo(mudarQuantidade(carrinho, 1, 4))).toEqual([["Chope", 2, ["sem gelo"], "ped1"], ["Chope", 4, ["copo alto"], undefined]]);
@@ -140,16 +193,36 @@ describe("o que é da pessoa e o que é do cliente", () => {
     expect(mesmaLinha(refri(COCA), refri(FANTA))).toBe(false);
   });
 
-  it("conta o que ela pôs a mais do mesmo item, e diz se foi sem a observação do cliente", () => {
-    const pedido = daMesa(refri(COCA));
-    const minha = (extra) => ({ ...refri(COCA), qty: 2, _key: "m", ...extra });
-    expect(acrescentadoPelaPessoa([pedido, minha(), { ...refri(FANTA), qty: 5 }], pedido)).toEqual({ qtd: 2, semAObservacao: true });
+  const pedido = daMesa(refri(COCA));
+  const minha = (extra) => ({ ...refri(COCA), qty: 2, _key: "m", ...extra });
+
+  it("conta o que ela pôs a mais do mesmo item, e quanto disso foi sem a observação do cliente", () => {
+    const conta = (...itens) => { const { qtd, linhas, qtdSemEla } = acrescentadoPelaPessoa([pedido, ...itens], pedido); return [qtd, linhas, qtdSemEla]; };
+    expect(conta(minha(), { ...refri(FANTA), qty: 5 })).toEqual([2, 1, 2]);
     // No computador ela pode escrever a mesma observação na linha dela.
-    expect(acrescentadoPelaPessoa([pedido, minha({ obs: ["sem gelo", "com limão"] })], pedido)).toEqual({ qtd: 2, semAObservacao: false });
+    expect(conta(minha({ obs: ["sem gelo", "com limão"] }))).toEqual([2, 1, 0]);
     // Segundo ajuste da revisão: o teclado do tablet começa com maiúscula, e o aviso não saía.
-    expect(acrescentadoPelaPessoa([pedido, minha({ obs: [" Sem GELO ", "COM limão"] })], pedido)).toEqual({ qtd: 2, semAObservacao: false });
-    expect(acrescentadoPelaPessoa([pedido, minha({ obs: ["gelo"] })], pedido)).toEqual({ qtd: 2, semAObservacao: true });
-    expect(acrescentadoPelaPessoa([daMesa(refri(COCA), { obs: undefined }), minha()], daMesa(refri(COCA), { obs: undefined }))).toEqual({ qtd: 2, semAObservacao: false });
-    expect(acrescentadoPelaPessoa([pedido], pedido)).toEqual({ qtd: 0, semAObservacao: false });
+    expect(conta(minha({ obs: [" Sem GELO ", "COM limão"] }))).toEqual([2, 1, 0]);
+    expect(conta(minha({ obs: ["gelo"] }))).toEqual([2, 1, 2]);
+    expect(conta()).toEqual([0, 0, 0]);
+    // Rodada 349: a pessoa passa a ter mais de uma linha do mesmo item, e só parte pode ter ido sem.
+    expect(conta(minha({ obs: ["sem gelo"] }), minha({ qty: 1 }))).toEqual([3, 2, 1]);
+    const semObs = daMesa(refri(COCA), { obs: undefined });
+    expect(acrescentadoPelaPessoa([semObs, minha()], semObs)).toEqual({ qtd: 2, linhas: 1, qtdSemEla: 0, semAObservacao: false });
+  });
+
+  // Rodada 349: o aviso de que a observação do cliente ficou para trás (`avisoDoQueFicou`). O toque que põe mais um cria
+  // agora a linha sem observação, e ele voltaria a cada Chope a mais, já com a alergia escrita no que a leva.
+  it("a observação do cliente ficou para trás enquanto as unidades com ela não chegam às que ele pediu", () => {
+    const falta = (pediu, ...itens) => acrescentadoPelaPessoa(itens, { ...pedido, qty: pediu }).semAObservacao;
+    const com = (qty) => minha({ obs: ["Sem gelo"], qty });
+    const sem = (qty) => minha({ qty });
+    expect(falta(1, sem(1))).toBe(true);
+    expect(falta(1, com(1), sem(3))).toBe(false);
+    // Refazendo os dois que ele pediu: o segundo toque não leva a observação do primeiro.
+    expect(falta(2, com(1))).toBe(false);
+    expect(falta(2, com(1), sem(1))).toBe(true);
+    expect(falta(2, com(1), com(1))).toBe(false);
+    expect(falta(1)).toBe(false);
   });
 });

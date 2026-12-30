@@ -20,6 +20,16 @@ describe("a marca da linha que veio do pedido da mesa", () => {
     expect(texto(DA_MESA, [DA_MESA, { ...DA_PESSOA, obs: ["sem gelo"] }])).toBe("Pedido da mesa. Você pôs mais 3 em outra linha.");
   });
 
+  // Rodada 349: o toque no cardápio não soma mais na linha com observação, e a pessoa pode ter duas do mesmo item.
+  it("com mais de uma linha da pessoa, conta todas, e diz quantas foram sem a observação", () => {
+    const COM = { ...DA_PESSOA, obs: ["Sem gelo"], qty: 2 };
+    const DISSE = "Pedido da mesa. Você pôs mais ";
+    expect(texto(DA_MESA, [DA_MESA, COM, { ...DA_PESSOA, qty: 1 }])).toBe(`${DISSE}3 em outras linhas, 1 sem esta observação.`);
+    expect(texto(DA_MESA, [DA_MESA, { ...COM, obs: ["copo alto"] }, DA_PESSOA])).toBe(`${DISSE}5 em outras linhas, sem esta observação.`);
+    expect(texto(DA_MESA, [DA_MESA, COM, COM])).toBe(`${DISSE}4 em outras linhas.`);
+    expect(texto({ ...DA_MESA, obs: undefined }, [COM, DA_PESSOA])).toBe(`${DISSE}5 em outras linhas.`);
+  });
+
   it("o leitor de tela lê a mudança sem ninguém sair do botão", () => {
     const { container } = render(<MarcaDoPedidoDaMesa item={DA_MESA} itens={[DA_MESA]} />);
     expect(container.querySelector("[aria-live='polite']")).not.toBeNull();

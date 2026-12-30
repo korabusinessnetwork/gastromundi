@@ -121,6 +121,26 @@ describe("na tela de finalizar", () => {
     expect(addSale.mock.calls[0][0]).toMatchObject({ total: 26.2, items: [DO_CLIENTE, DA_PESSOA] });
   });
 
+  // Rodada 349: o toque no cardápio põe o Chope sem a observação em outra linha, e as duas vão no mesmo lançamento.
+  it("com e sem a observação da equipe: a tela separa, e a conta impressa, o comprovante e o total são de três Chopes", async () => {
+    const [semGelo, semNada, outroSemGelo] = [{ ...DA_PESSOA, obs: ["sem gelo"] }, { ...DA_PESSOA, uid: "p2" }, { ...DA_PESSOA, uid: "p3", obs: ["sem gelo"] }];
+    await abrir([semGelo, semNada, outroSemGelo]);
+    await naConta();
+    expect(linhasDaConta().map((l) => [l.getByText(/^×/).textContent, Boolean(l.queryByText("sem gelo"))])).toEqual([["×2", true], ["×1", false]]);
+    expect(document.querySelector(".checkout-view__total-valor")).toHaveTextContent("R$ 39,30");
+    await clicar("Imprimir conta");
+    await waitFor(() => expect(imprimirDocumento).toHaveBeenCalledTimes(1));
+    await clicar("Pix");
+    await clicar(/^✓ Receber/);
+    await clicar("Imprimir comprovante");
+    await waitFor(() => expect(imprimirDocumento).toHaveBeenCalledTimes(2));
+    for (const [papel] of vi.mocked(imprimirDocumento).mock.calls) {
+      expect(papel.itens.map((i) => [i.nome, i.qty, i.obs])).toEqual([["Chope", 3, ["sem gelo"]]]);
+      expect(papel.total).toBe(39.3);
+    }
+    expect(addSale.mock.calls[0][0].items).toEqual([semGelo, semNada, outroSemGelo]);
+  });
+
   // Rodada 344: o papel dizia "2 Refri" e "1x Coca", e o cliente que pediu a Fanta lia errado.
   it("a conta e o comprovante dizem cada sabor na sua linha, em 58 e em 80 mm, e a venda gravada não muda", async () => {
     const itens = [REFRI("r1", "Coca"), REFRI("r2", "Fanta"), { ...REFRI("r3", "Coca"), obs: ["sem gelo"] }];

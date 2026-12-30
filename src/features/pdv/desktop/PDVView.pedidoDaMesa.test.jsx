@@ -301,6 +301,11 @@ describe("o que a pessoa acrescenta ao pedido da mesa vai em linha separada", ()
   };
   const mais = (n) => clicar("Aumentar quantidade", linhas()[n]);
   const menos = (n) => clicar("Diminuir quantidade", linhas()[n]);
+  const escreverObs = async (n, texto) => {
+    await clicar("Adicionar observação em Chope", linhas()[n]);
+    fireEvent.change(screen.getByPlaceholderText("Observação do item..."), { target: { value: texto } });
+    await clicar("Confirmar");
+  };
 
   it.each([
     ["Lançar pedido", async () => { await clicar(/Lançar pedido/); }],
@@ -363,6 +368,125 @@ describe("o que a pessoa acrescenta ao pedido da mesa vai em linha separada", ()
     await clicar(/Lançar pedido/);
     await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
     expect(postos()).toEqual([["Chope", 2, ["sem gelo"], "ped1"], ["Chope", 1, undefined, undefined], ["Coca", 1, ["alergia a limão"], "ped1"]]);
+  });
+
+  // Rodada 349: a linha que o mais põe entra embaixo do dedo. Quem fica no lugar é o botão, e não o campo aberto adiante.
+  it("com um campo aberto mais abaixo, o mais da linha não faz a lista andar", async () => {
+    await pegar([item(), coca]);
+    await clicar("Adicionar observação em Coca");
+    const lista = document.querySelector(".cart-panel__lista");
+    const medir = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+      const top = 100 * [...lista.children].findIndex((l) => l.contains(this)) - lista.scrollTop;
+      return { top, bottom: this === lista ? 1000 : top };
+    });
+    try {
+      // O toque de antes foi fora da lista.
+      fireEvent.pointerDown(document.body);
+      fireEvent.pointerDown(linhas()[0].getByRole("button", { name: "Aumentar quantidade" }));
+      await mais(0);
+      expect(linhas()).toHaveLength(3);
+      expect(lista.scrollTop).toBe(0);
+    } finally { medir.mockRestore(); }
+  });
+
+  // Rodada 349 (decisão do dono de 2026-12-30): pode ser alergia, e o xis fica ao lado do texto dela.
+  describe("tirar a observação do cliente pergunta antes, na própria etiqueta", () => {
+    const xis = (dentro = screen) => dentro.queryByRole("button", { name: "Tirar observação sem gelo" });
+    const pergunta = () => screen.queryByRole("group", { name: "Tirar “sem gelo” do pedido do cliente?" });
+    const lancar = async () => {
+      await clicar(/Lançar pedido/);
+      await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
+    };
+
+    it("o xis pergunta sem janela por cima, e só o Tirar tira", async () => {
+      await pegar();
+      await clicar("Tirar observação sem gelo");
+      expect(pergunta()).toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      await clicar("Deixar");
+      expect(xis(linhas()[0])).toBeInTheDocument();
+      await clicar("Tirar observação sem gelo");
+      await clicar("Tirar");
+      expect(pergunta()).not.toBeInTheDocument();
+      expect(xis()).not.toBeInTheDocument();
+      await lancar();
+      expect(postos()).toEqual([["Chope", 2, [], "ped1"]]);
+    });
+
+    it.each([
+      ["com um toque no cardápio", () => naGrade("Coca"), [["Chope", 2, ["sem gelo"], "ped1"], ["Coca", 1, undefined, undefined]]],
+      ["com o mais da mesma linha", () => mais(0), [["Chope", 2, ["sem gelo"], "ped1"], ["Chope", 1, undefined, undefined]]],
+      ["com o Obs. da mesma linha", () => clicar("Adicionar observação em Chope"), [["Chope", 2, ["sem gelo"], "ped1"]]],
+    ])("sem resposta, %s, a observação fica e vai para a cozinha", async (_como, tocar, foi) => {
+      await pegar();
+      await clicar("Tirar observação sem gelo");
+      await tocar();
+      expect(pergunta()).not.toBeInTheDocument();
+      expect(xis(linhas()[0])).toBeInTheDocument();
+      await lancar();
+      expect(postos()).toEqual(foi);
+    });
+
+    it("tocado direto em Lançar pedido com a pergunta aberta, ela vai junto", async () => {
+      await pegar();
+      await clicar("Tirar observação sem gelo");
+      await lancar();
+      expect(postos()).toEqual([["Chope", 2, ["sem gelo"], "ped1"]]);
+    });
+
+    it("o caixa fecha em outro aparelho e abre de novo: volta a etiqueta, sem a pergunta", async () => {
+      await pegar();
+      await clicar("Tirar observação sem gelo");
+      const caixa = async (caixaAberto) => {
+        setAppMock({ ...app, caixaAberto });
+        await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: pedido({ vez: 2 }) }); });
+      };
+      await caixa(false);
+      expect(screen.getByText("Caixa fechado")).toBeInTheDocument();
+      await caixa(true);
+      expect(pergunta()).not.toBeInTheDocument();
+      expect(xis(linhas()[0])).toBeInTheDocument();
+    });
+
+    // A chave do item e a observação, e não a posição: a linha nova entra no meio da lista, e o Tirar é o da linha dele.
+    it("a pergunta continua na linha dela quando a lista muda sozinha, e tira só a do cliente", async () => {
+      await pegar([item({ qtd: 1 }), item({ produto_id: 9, nome: "Coca", qtd: 1, obs: "sem gelo" })]);
+      await clicar("Tirar observação sem gelo", linhas()[1]);
+      // Outro aparelho mexe na comanda, e a tela redesenha com a pergunta aberta.
+      setAppMock({ ...app, pending: app.pending.map((c) => ({ ...c, mesa: "05" })) });
+      await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: pedido({ vez: 2 }) }); });
+      expect(linhas()[1].getByRole("group")).toBeInTheDocument();
+      expect(linhas()[0].queryByRole("group")).not.toBeInTheDocument();
+      await clicar("Tirar", linhas()[1]);
+      await lancar();
+      expect(postos()).toEqual([["Chope", 1, ["sem gelo"], "ped1"], ["Coca", 1, [], "ped1"]]);
+    });
+
+    it("na linha do que a pessoa pôs, a observação dela sai com um toque", async () => {
+      await pegar();
+      await naGrade("Chope");
+      await escreverObs(1, "copo alto");
+      await clicar("Tirar observação copo alto");
+      expect(screen.queryByRole("group")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Tirar observação copo alto" })).not.toBeInTheDocument();
+      expect(xis(linhas()[0])).toBeInTheDocument();
+    });
+  });
+
+  // Rodada 349: o toque no cardápio não soma mais na linha com observação, e ela passa a ter duas do mesmo item.
+  it("com a observação escrita na linha dela, o toque seguinte abre outra, e a marca diz quantos foram sem", async () => {
+    await pegar();
+    await naGrade("Chope");
+    await escreverObs(1, "Sem gelo");
+    expect(marca(linhas()[0])).toHaveTextContent(/^Pedido da mesa\. Você pôs mais 1 em outra linha\.$/);
+    await naGrade("Chope");
+    expect(marca(linhas()[0])).toHaveTextContent(/^Pedido da mesa\. Você pôs mais 2 em outras linhas, 1 sem esta observação\.$/);
+    // O mais da linha do cliente também vai para a sem observação.
+    await mais(0);
+    expect(marca(linhas()[0])).toHaveTextContent("Você pôs mais 3 em outras linhas, 2 sem esta observação.");
+    await clicar(/Lançar pedido/);
+    await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
+    expect(postos()).toEqual([["Chope", 2, ["sem gelo"], "ped1"], ["Chope", 1, ["Sem gelo"], undefined], ["Chope", 2, undefined, undefined]]);
   });
 
   // Com duas linhas do mesmo item, tirar a do cliente por engano deixa um carrinho que parece certo, e o
@@ -455,6 +579,32 @@ describe("o que a pessoa acrescenta ao pedido da mesa vai em linha separada", ()
     await clicar(/Lançar pedido/);
     await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
     expect(postos()).toEqual([["Coca", 1, undefined, "ped1"], ["Chope", 2, [escrita.trim()], undefined]]);
+  });
+
+  // Rodada 349: escrita a alergia no que a leva, o Chope a mais para outra pessoa entra sem ela, e isso não é perda.
+  it("escrita a observação no que ela pôs, mais um do cardápio não traz o aviso de volta", async () => {
+    await pegar([item({ qtd: 1 }), coca]);
+    await clicar("Tirar Chope", linhas()[0]);
+    await naGrade("Chope");
+    await escreverObs(1, "sem gelo");
+    expect(notify.mock.calls).toEqual([SEM_A_DO_CLIENTE, TIROU_O_AVISO]);
+    await naGrade("Chope");
+    expect(linhas()).toHaveLength(3);
+    expect(notify).toHaveBeenCalledTimes(2);
+  });
+
+  it("refeitos pelo cardápio os dois que o cliente pediu, o aviso volta enquanto um deles está sem a observação", async () => {
+    await pegar([item({ qtd: 2 }), coca]);
+    await menos(0);
+    await menos(0);
+    await naGrade("Chope");
+    await escreverObs(1, "sem gelo");
+    expect(notify.mock.calls).toEqual([SEM_A_DO_CLIENTE, TIROU_O_AVISO]);
+    // Antes o segundo toque somava na linha com a observação. Agora entra sem, e a tela não pode calar.
+    await naGrade("Chope");
+    expect(notify.mock.calls).toEqual([SEM_A_DO_CLIENTE, TIROU_O_AVISO, SEM_A_DO_CLIENTE]);
+    await escreverObs(2, "sem gelo");
+    expect(notify.mock.calls.at(-1)).toEqual(TIROU_O_AVISO);
   });
 
   // Ajuste 2 da revisão: quem lê "continua na lista" e não acha o pedido digita tudo à mão, e ele vai em dobro.

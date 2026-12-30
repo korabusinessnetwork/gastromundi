@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { createPortal } from "react-dom";
 import C from "@/constants/colors";
@@ -76,6 +76,24 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
   aoSairDaTela.current = guardarObs;
   useEffect(() => () => aoSairDaTela.current(), []);
 
+  // A linha nova entra logo abaixo da do mesmo item (rodada 349), e o campo aberto e vazio de um item mais abaixo descia
+  // com ela, em tela baixa para fora da lista. Vinda do cardápio, a lista desce junto e ele fica onde estava. Vinda do
+  // mais de uma linha, não: quem não pode andar é o botão que está embaixo do dedo. A altura é a da tela, medida quando o
+  // dedo encosta, porque às vezes o navegador já segura a lista sozinho, e a conta por fora a rolaria duas vezes.
+  const lista = useRef(null);
+  const alturaDoCampo = useRef(null);
+  const medirCampo = () => lista.current.querySelector(".observacao-do-item__campo")?.getBoundingClientRect().top ?? null;
+  useEffect(() => {
+    const aoEncostar = (e) => { alturaDoCampo.current = lista.current.contains(e.target) ? null : medirCampo(); };
+    document.addEventListener("pointerdown", aoEncostar, true);
+    return () => document.removeEventListener("pointerdown", aoEncostar, true);
+  }, []);
+  useLayoutEffect(() => {
+    const [antes, agora] = [alturaDoCampo.current, medirCampo()];
+    alturaDoCampo.current = null;
+    if (antes !== null && agora !== null) lista.current.scrollTop += agora - antes;
+  }, [items]);
+
   const abrirExcluir = (tipo, idx, item) => {
     const qtyMax = item.qty ?? 1;
     // Item ainda não lançado, com uma unidade só: a lixeira tira direto, igual
@@ -149,7 +167,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
       </div>
 
       {/* Lista de itens */}
-      <div className="cart-panel__lista">
+      <div ref={lista} className="cart-panel__lista">
         {!temItens ? (
           <div className="cart-panel__vazio">
             Toque nos produtos para adicionar

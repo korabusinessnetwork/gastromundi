@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  MAIOR_OBSERVACAO, abrirCampo, comOQueEstaEscrito, comOsCamposFechados, comObservacao, observacoesDoItem, semObservacao,
+  MAIOR_OBSERVACAO, abrirCampo, comOQueEstaEscrito, comOsCamposFechados, comObservacao, lugarDaObservacao, observacoesDoItem, semObservacao,
 } from "./observacaoDoItem";
 import { MAX_OBS } from "@/features/qrNaMesa/regras/sacolaDaMesa";
 import { formatarViaProducaoEscpos } from "@/features/impressao/regras/escposFormatador";
@@ -38,6 +38,17 @@ describe("a observação confirmada", () => {
     expect(semObservacao(semObservacao(item, 0), 0).obs).toEqual([]);
     expect(observacoesDoItem({ obs: null })).toEqual([]);
     expect(observacoesDoItem({ obs: "sem gelo" })).toEqual(["sem gelo"]);
+  });
+
+  // Rodada 349: a pergunta antes de tirar fica aberta, e a lista pode mudar até a resposta.
+  it("é achada por ela mesma, e não pelo lugar em que estava; com duas iguais, vale a tocada", () => {
+    const com = (...obs) => ({ ...CHOPE, obs });
+    expect(lugarDaObservacao(com("copo alto", "sem gelo"), "sem gelo", 1)).toBe(1);
+    expect(lugarDaObservacao(com("sem gelo", "com limão"), "sem gelo", 1)).toBe(0);
+    expect(lugarDaObservacao(com("sem gelo", "copo alto", "sem gelo"), "sem gelo", 2)).toBe(2);
+    expect(lugarDaObservacao(com("copo alto"), "sem gelo", 0)).toBe(-1);
+    expect(lugarDaObservacao(CHOPE, "sem gelo", 0)).toBe(-1);
+    expect(lugarDaObservacao({ ...CHOPE, obs: "sem gelo" }, "sem gelo", 0)).toBe(0);
   });
 });
 
