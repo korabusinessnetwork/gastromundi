@@ -1,4 +1,5 @@
 import { ehLinha, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
+import { naoEntrou } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 
 /** Por que a operação está parada na fila: o banco só a aceita de quem é do caixa (rodada 342). */
 export const MOTIVO_ESPERA_O_CAIXA = "espera_o_caixa";
@@ -30,7 +31,8 @@ export const esperaOCaixa = (op) => op?.retida?.motivo === MOTIVO_ESPERA_O_CAIXA
  *
  * A que espera o caixa também fica de fora (rodada 342, ajuste 3): ela passa horas na fila, e a cópia é mais nova.
  * Por cima, a exclusão da conta paga esconderia a comanda do cliente seguinte, e a lista velha, os itens dele.
- * Enquanto espera, o aparelho mostra sem internet o mesmo que mostrava com ela.
+ * Enquanto espera, o aparelho mostra sem internet o mesmo que mostrava com ela. Nem a que ficou guardada porque a
+ * comanda já tinha fechado (rodada 348): o pedido não está nela, e quem o mostra é o aviso.
  *
  * @param {object[]} comandas
  * @param {object[]} ops operações da fila offline
@@ -46,7 +48,7 @@ export function aplicarFilaNasComandas(comandas, ops, tenantId) {
   };
 
   for (const op of ops) {
-    if (!op || op.__tenant !== tenantId || esperaOCaixa(op)) continue;
+    if (!op || op.__tenant !== tenantId || esperaOCaixa(op) || naoEntrou(op)) continue;
     if (op.tipo === "insert") {
       const nova = op.payload;
       if (!nova?.id || lista.some((c) => c?.id === nova.id)) continue;

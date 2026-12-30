@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { MANUAIS as CELULAR } from "./celular";
 import { MANUAIS as VENDAS } from "./vendas";
+import { MANUAIS as CAIXA } from "./caixa";
+import { tituloDosGuardados } from "@/features/comandas/regras/avisoDoPedidoGuardado";
 import { SENHA_RECUSADA_AO_TRANSFERIR } from "@/features/comandas/regras/transferirItens";
 
 /**
@@ -32,6 +34,18 @@ describe("os manuais de transferir itens", () => {
     expect(doGarcom).toContain("“Enviando o pedido que você lançou”");
     expect(doGarcom).toMatch(/não dá para lançar nela.*“Deixar em espera e ir pra próxima”/);
   });
+
+  // Rodada 348: o pedido lançado numa comanda que outro aparelho já tinha fechado.
+  it.each([["do celular", CELULAR, "celular-transferir-itens"], ["do caixa sem internet", CAIXA, "caixa-sem-internet"]])(
+    "o %s ensina o quadro do pedido que não entrou: as duas saídas, conferir de quem é a comanda, e que ele não some", (_qual, manuais, id) => {
+      const dele = texto(manuais, id);
+      expect(dele).toContain(`“${tituloDosGuardados(1)}”`);
+      for (const nome of ["Lançar de novo", "Descartar", "Sim, descartar", "Voltar", "Recolher"]) expect(dele, nome).toContain(`“${nome}”`);
+      expect(dele).toContain("o número pode já estar com outro cliente");
+      expect(dele).toMatch(/continua guardado neste (celular|aparelho)/);
+      expect(dele).toContain("o pedido continua no carrinho");
+    },
+  );
 
   it("os dois dizem que a observação diferente fica em outra linha", () => {
     for (const [manuais, id] of [[CELULAR, "celular-transferir-itens"], [VENDAS, "vendas-transferir"]]) {

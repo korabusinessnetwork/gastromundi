@@ -227,6 +227,17 @@ describe("resumoDaEspera e textoDaEspera", () => {
     });
   });
 
+  // Rodada 348: o pedido lançado numa comanda que já tinha fechado tem aviso próprio, e ninguém entrar no aparelho o
+  // resolve. O indicador não diz que ele espera o caixa, nem que está sendo enviado.
+  it("o pedido que não entrou na comanda não é espera nem envio, e não segura a releitura", () => {
+    const guardado = { tipo: "update_itens", id: "c5", __tenant: T, retida: { motivo: "comanda_fechada" } };
+    for (const cargo of ["garcom", "caixa"]) {
+      expect(resumoDaEspera([guardado], { tenant: T, cargo })).toEqual({ motivo: null, quantidade: 0 });
+      expect(opNaoSobeAgora(guardado, [guardado], cargo)).toBe(true);
+    }
+    expect(pendenciasDaSessao([guardado], T)).toBe(0);
+  });
+
   // Ajuste da revisão da rodada 293 (g19): a quantidade conta as operações da
   // fila, e uma venda sem internet são seis. Com a mensalidade bloqueada, a
   // pessoa lia "6 registros guardados" depois de uma venda só. O aviso diz o

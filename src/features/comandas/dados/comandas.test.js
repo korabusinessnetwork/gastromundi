@@ -308,7 +308,11 @@ describe("a gravação de itens no reenvio da fila", () => {
   const leu = () => mockSupabase.current.calls.filter((c) => c.table === "pending" && c.method === "select").length;
   const reenviar = () => reenviarItensComanda(filaOffline.listar()[0]);
   const esperou = (vezes = 1) => ({ guardadaPorMotivo: { [MOTIVO_ESPERA_O_CAIXA]: vezes } });
-  beforeEach(() => { filaOffline.limpar(); mockSupabase.current.rpc.mockClear(); noBanco([{ ...CERVEJA, qty: 5 }, BATATA]); });
+  beforeEach(() => {
+    filaOffline.limpar(); mockSupabase.current.rpc.mockClear(); noBanco([{ ...CERVEJA, qty: 5 }, BATATA]);
+    // A comanda está aberta: o banco devolve a lista gravada. O nulo é a que já fechou (rodada 348).
+    mockSupabase.current.setRpcResult("gravar_itens_comanda", { data: { items: [], total: null, houve_mescla: false }, error: null });
+  });
 
   it("a que nunca esperou vai como foi guardada, sem ler nada antes", async () => {
     naFila();

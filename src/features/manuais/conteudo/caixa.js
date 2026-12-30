@@ -150,7 +150,7 @@ export const MANUAIS = [
     id: "caixa-sem-internet",
     area: "caixa",
     titulo: "O caixa sem internet",
-    resumo: "O que continua funcionando quando a internet cai, o que precisa esperar a conexão voltar e como conferir as vendas guardadas no aparelho.",
+    resumo: "O que continua funcionando quando a internet cai, o que precisa esperar a conexão voltar e como resolver as vendas e os pedidos guardados no aparelho.",
     modulo: null,
     tela: { rotulo: "Frente de Caixa", rota: "/app/pdv" },
     secoes: [
@@ -199,6 +199,18 @@ export const MANUAIS = [
           "Para tirar o quadro da frente sem resolver agora, toque em “Recolher”. Ele vira um selo pequeno, e um toque no selo abre de novo.",
         ],
         dica: "Não limpe os dados do navegador deste aparelho enquanto houver venda guardada, porque ela fica só nele até subir.",
+      },
+      {
+        titulo: "Pedido que não entrou na comanda",
+        passos: [
+          "Se outro aparelho fechou a comanda em que você está lançando, a tela avisa e o pedido continua no carrinho. Toque em “Lançar pedido” outra vez para abrir a comanda de novo com ele.",
+          "Se o pedido foi lançado sem internet e a comanda foi fechada em outro aparelho antes de ele chegar, aparece o quadro “Um pedido não entrou na comanda”, com a comanda, os itens que faltaram, a hora e quem lançou. Ele não entrou em conta nenhuma.",
+          "Se o cliente ainda quer o pedido, toque em “Lançar de novo”. A tela diz se vai abrir a comanda outra vez ou pôr o pedido na que está aberta com esse número, e só lança depois que você confirmar. Lançar e descartar precisam de internet, e lançar precisa do caixa aberto.",
+          "Antes de confirmar, veja a mesa, a hora e quem abriu a comanda, porque o número pode já estar com outro cliente. Se for de outro, toque em “Voltar”, lance os itens em outra comanda e descarte o pedido do quadro.",
+          "Se o pedido não vale mais, toque em “Descartar” e depois em “Sim, descartar”. Fica registrado quem descartou e o que era.",
+          "Para resolver depois, toque em “Recolher”. O quadro vira um selo pequeno, e o pedido continua guardado neste aparelho, mesmo se a página recarregar.",
+        ],
+        dica: "O quadro aparece no aparelho em que o pedido foi lançado, para qualquer pessoa deste estabelecimento que entrar nele. Não limpe os dados do navegador antes de resolver.",
       },
     ],
   },

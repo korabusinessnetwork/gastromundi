@@ -3,7 +3,7 @@ import { baixarEstoqueNoBanco, baixarEstoqueSubprodutoNoBanco } from "@/features
 import {
   gravarVendaNormalizada
 } from "@/features/caixa/dados/vendas";
-import { regravarComanda, atualizarComanda, excluirComanda, reenviarItensComanda } from "@/features/comandas/dados/comandas";
+import { regravarComanda, excluirComanda, reenviarItensComanda, reenviarMudancaDaComanda } from "@/features/comandas/dados/comandas";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { criarLancamento } from "@/features/financeiro/dados/financeiro";
 import { emitirDocumentoFiscal } from "@/features/fiscal/dados/fiscal";
@@ -30,7 +30,6 @@ import {
 } from "@/features/caixa/regras/esperaDaFila";
 import { assinaturaAtivaNoBanco } from "@/features/assinatura/dados/assinatura";
 import { reportarFalha } from "@/lib/observabilidade";
-import { separarCampos, COLUNAS_REPLAY_PENDING } from "@/lib/camposPermitidos";
 import { drenarFila } from "@/lib/offline/fila";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { comTravaEntreAbas } from "@/lib/offline/travaEntreAbas";
@@ -128,13 +127,7 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
       return Promise.resolve({ error: { manterNaFila: true, message: "a venda ainda não subiu" } });
     }
     if (op.tipo === "insert") return regravarComanda(op.payload);
-    // A operação dormiu no localStorage até a rede voltar, e o navegador deixa
-    // qualquer um editar o localStorage. Filtrar de novo na saída custa nada e
-    // garante que o que volta da fila tem a mesma forma do que entrou nela.
-    if (op.tipo === "update") {
-      const { campos } = separarCampos(op.changes, COLUNAS_REPLAY_PENDING);
-      return atualizarComanda(op.id, campos);
-    }
+    if (op.tipo === "update") return reenviarMudancaDaComanda(op);
     if (op.tipo === "update_itens") return reenviarItensComanda(op);
     if (op.tipo === "delete") return excluirComanda(op);
     // Cobrança offline (não-TEF): venda fechada sem internet. Upsert por id

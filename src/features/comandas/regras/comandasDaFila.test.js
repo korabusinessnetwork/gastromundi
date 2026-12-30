@@ -150,6 +150,14 @@ describe("aplicarFilaNasComandas", () => {
     expect(aplicarFilaNasComandas([naCopia], [op({ tipo: "delete", id: "c12", linhas: [], retida: null })], T1)).toEqual([]);
   });
 
+  // Rodada 348: a comanda já tinha fechado quando o pedido chegou. Ele está no aviso, e não na comanda.
+  it("nem a que ficou guardada porque a comanda já tinha fechado", () => {
+    const guardada = op({ tipo: "update_itens", id: "c12", items: [CAFE, PAO], baseUids: ["u-cafe"], total: 14, resto: {}, retida: { motivo: "comanda_fechada" } });
+    expect(aplicarFilaNasComandas([COMANDA_12], [guardada], T1)).toEqual([COMANDA_12]);
+    expect(comOQueFaltaSubir([COMANDA_12], [guardada], T1)).toEqual([COMANDA_12]);
+    expect(porSubirDaComanda([guardada], ["c12"], T1)).toEqual([]);
+  });
+
   it("entrada estranha não derruba a abertura", () => {
     expect(aplicarFilaNasComandas(null, [], T1)).toEqual([]);
     expect(aplicarFilaNasComandas([COMANDA_12], null, T1)).toEqual([COMANDA_12]);

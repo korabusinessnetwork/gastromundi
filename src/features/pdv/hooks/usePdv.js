@@ -22,6 +22,7 @@ import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { acrescentar, mudarQuantidade } from "@/features/comandas/regras/linhaDoCarrinho";
 import { semMarcasDaTela } from "@/features/comandas/regras/pedidoConferido";
 import { pedidosDoGrupo } from "@/features/comandas/regras/cancelamentoNaComanda";
+import { COMANDA_FECHADA, textoDoCarrinhoQueFicou } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 import { useCancelarComanda } from "./useCancelarComanda";
 import { comandasDoSalao } from "@/features/delivery/dados/deliveryPedidos";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
@@ -43,6 +44,8 @@ import { textoDeGuardadosSemInternet } from "@/features/comandas/regras/esperasG
 // cozinha.
 const ESPERE_PARA_VOLTAR = "O pedido está sendo lançado. Espere terminar para voltar.";
 const ESPERE_PARA_FECHAR = "O pedido está sendo lançado. Espere terminar para fechar a conta.";
+// O aviso fixo da comanda que fechou com itens no carrinho sai sozinho quando eles são lançados, ou descartados.
+const AVISO_DA_FECHADA = "comanda-fechada";
 // Estado e ações da Frente de Caixa: comandas, carrinho, lançamento, finalização,
 // cancelamento, mesa, cliente, leitor de código de barras e combos.
 export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
@@ -248,6 +251,12 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
         const mudou = mesa !== (mesaPendingOrder.mesa || "") || apelido !== (mesaPendingOrder.apelido || "");
         if (mudou) {
           const { error } = await updatePending(order.id, { mesa, apelido });
+          if (error?.code === COMANDA_FECHADA) {
+            setShowMesa(false);
+            setMesaPendingOrder(null);
+            seguirSemAComanda(order, error.message);
+            return;
+          }
           if (error) {
             notify?.("Não foi possível salvar a mesa. Tente novamente.", "err");
             return;
@@ -304,6 +313,12 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
         const mudou = cliente_id !== (clientePendingOrder.cliente_id ?? null);
         if (mudou) {
           const { error } = await updatePending(order.id, { cliente_id, cliente_nome });
+          if (error?.code === COMANDA_FECHADA) {
+            setShowCliente(false);
+            setClientePendingOrder(null);
+            seguirSemAComanda(order, error.message);
+            return;
+          }
           if (error) {
             notify?.("Não foi possível vincular o cliente. Tente novamente.", "err");
             return;
@@ -323,7 +338,26 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
     }
   };
 
+  // Rodada 348: outro aparelho fechou a comanda, e a gravação descobriu antes do tempo real. O que está no
+  // carrinho continua nele, agora numa comanda nova com o mesmo número, que só nasce no próximo Lançar pedido. O
+  // cliente vinculado fica com a que fechou: a conta nova pode ser de outra pessoa. Sem nada no carrinho, a tela
+  // volta para a lista.
+  const avisouQueFechou = useRef(false);
+  const tirarAvisoDaFechada = () => {
+    if (!avisouQueFechou.current) return;
+    avisouQueFechou.current = false;
+    notify?.("", "ok", { chave: AVISO_DA_FECHADA });
+  };
+  const seguirSemAComanda = ({ comanda, mesa, apelido }, aviso) => {
+    if (cartItems.length === 0) { handleBack(); notify?.(aviso, "err"); return; }
+    setSelected(comandaSoDaTela(comanda, { mesa, apelido }));
+    setMode("pedido");
+    avisouQueFechou.current = true;
+    notify?.(textoDoCarrinhoQueFicou(comanda), "err", { fixo: true, chave: AVISO_DA_FECHADA });
+  };
+
   const handleBack = () => {
+    tirarAvisoDaFechada();
     cobradaAqui.current = null;
     setBuscaComanda("");
     setMode("grid");
@@ -545,6 +579,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
       handleBack();
       return { lancou: true, naFila };
     } catch (err) {
+      if (err?.code === COMANDA_FECHADA) { seguirSemAComanda(selected); return NAO_LANCOU; }
       console.error("Erro ao lançar pedido:", resumoErro(err));
       notify?.("Erro ao lançar o pedido, nada foi salvo. Tente novamente.", "err");
       return NAO_LANCOU;
@@ -605,9 +640,11 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
         gravou = true;
         setSelected(prev => ({ ...prev, items: acumulados, total: novoTotal }));
         setCartItems([]);
+        tirarAvisoDaFechada();
       }
       setMode("checkout");
     } catch (err) {
+      if (err?.code === COMANDA_FECHADA) { seguirSemAComanda(selected); return; }
       // Mantém o carrinho e NÃO entra no checkout: cobrar itens que não
       // foram gravados geraria divergência entre a conta e a comanda.
       console.error("handleFinalizar error:", resumoErro(err));
@@ -698,23 +735,26 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
     return { error: null };
   };
 
+  // Uma comanda que só existe na tela: só persiste ao lançar.
+  const comandaSoDaTela = (nome, { mesa, apelido } = {}) => ({
+    id:         crypto.randomUUID(),
+    comanda:    nome,
+    mesa:       mesa || "",
+    apelido:    apelido || "",
+    items:      [],
+    status:     "open",
+    total:      0,
+    garcom:     currentUser?.name     || "",
+    created_by: currentUser?.username || "",
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+    _virtual:   true, // não persistida ainda
+  });
+
   // ── Abrir slot vazio — cria comanda virtual (só persiste ao lançar) ──
   const handleOpenEmpty = (nome, { mesa } = {}) => {
     if (!caixaAberto) return;
-    const order = {
-      id:         crypto.randomUUID(),
-      comanda:    nome,
-      mesa:       "",
-      apelido:    "",
-      items:      [],
-      status:     "open",
-      total:      0,
-      garcom:     currentUser?.name     || "",
-      created_by: currentUser?.username || "",
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-      _virtual:   true, // não persistida ainda
-    };
+    const order = comandaSoDaTela(nome);
     setBuscaComanda("");
     if (!pedeMesa) {
       // Balcão: entra direto; a mesa do mapa, se veio, já vai junto.

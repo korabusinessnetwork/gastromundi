@@ -1,0 +1,85 @@
+/* Rodada 348: o aviso dos pedidos que não entraram na comanda. A caixa, o cabeçalho e os botões são os do aviso das
+   vendas guardadas; aqui só os itens do pedido, a pergunta e o "Pedido lançado". Onde os dois ficam na tela é da pilha
+   (src/app/PilhaDeAvisos.css). */
+.aviso-pedidos-guardados__pedido {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.aviso-pedidos-guardados__itens {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aviso-pedidos-guardados__item {
+  display: flex;
+  gap: 8px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.aviso-pedidos-guardados__quantidade {
+  flex-shrink: 0;
+  min-width: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.aviso-pedidos-guardados__detalhe {
+  display: block;
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
+.aviso-pedidos-guardados__situacao {
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  overflow-wrap: anywhere;
+}
+
+/* O nome de uma comanda pode ser comprido: o botão quebra a linha em vez de sair do cartão. */
+.aviso-pedidos-guardados__botoes {
+  flex-wrap: wrap;
+}
+
+.aviso-pedidos-guardados__botoes > .aviso-vendas-guardadas__botao {
+  flex: 1 1 auto;
+  max-width: 100%;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
+}
+
+.aviso-pedidos-guardados__descartar {
+  background: var(--gm-red);
+}
+
+/* Some sozinho e não tem ação: o toque passa para o botão que estiver embaixo, como no aviso verde do celular. */
+.pilha-de-avisos > .aviso-pedido-lancado {
+  pointer-events: none;
+}
+
+.aviso-pedido-lancado {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border-left: 4px solid var(--gm-green);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-size: var(--fs-base);
+  font-weight: 600;
+  line-height: var(--lh-base);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+
+.aviso-pedido-lancado > svg {
+  flex-shrink: 0;
+  color: var(--gm-green);
+}

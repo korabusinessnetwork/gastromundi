@@ -169,7 +169,7 @@ describe("a seção que ensina o trabalho de outro cargo", () => {
     "caixa-fechar": ["Antes de fechar", "Contar e fechar", "Se aparecer “Faltam as vendas de hoje nesta tela”", "Depois de fechar"],
     "caixa-retirada-e-reforco": ["Registrar a retirada ou o reforço", "O limite de retirada sem senha"],
     "caixa-saldo-do-dia": ["Abrir o saldo"],
-    "caixa-sem-internet": ["Como saber que a internet caiu", "O que continua funcionando", "O que precisa de internet", "Quando faltam as vendas de hoje", "Vendas guardadas neste aparelho"],
+    "caixa-sem-internet": ["Como saber que a internet caiu", "O que continua funcionando", "O que precisa de internet", "Quando faltam as vendas de hoje", "Vendas guardadas neste aparelho", "Pedido que não entrou na comanda"],
     "vendas-abrir-comanda": ["Abrir a comanda", "Abrir pela mesa", "Lançar o pedido"],
     "vendas-buscar-produto": ["Buscar pelo nome", "Escolher pela categoria", "Produto com escolha e combo", "Produto que acabou"],
     "vendas-cliente-na-comanda": ["Vincular o cliente", "Trocar ou tirar o cliente"],

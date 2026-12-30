@@ -1,7 +1,10 @@
 import { logAction } from "@/features/auditoria/dados/logger";
 import { totalItensAtivos, itensNaoCancelados, ehLinha, numeroDoItem } from "@/features/comandas/regras/comandaItens";
 import { podeJuntarNaTransferencia } from "@/features/comandas/regras/juntarNaTransferencia";
-import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
+import { fmtComanda, rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
+import { COMANDA_FECHADA } from "@/features/comandas/regras/pedidoQueNaoEntrou";
+
+const DESTINO_FECHADO = "A comanda de destino não está mais aberta. Nada foi alterado, escolha outra.";
 
 // Ações de transferir itens entre comandas: abrir a janela e executar a transferência.
 // Não guarda estado: recebe o estado de `useEstadoTransferencia` e o que a tela do PDV
@@ -23,6 +26,15 @@ export function acoesTransferencia({
     setTransNomeNova("");
     setTransNumeroErro("");
     setShowTransferir(true);
+  };
+
+  // Rodada 348: outro aparelho fechou a comanda de onde os itens sairiam, com eles na conta. O destino já foi
+  // desfeito, e não há mais nada para transferir: a tela volta para a lista.
+  const origemFechou = () => {
+    setShowTransferir(false);
+    setSelected(null);
+    setMode("grid");
+    notify?.(`A ${rotuloNaFrase(selected.comanda)} foi fechada em outro aparelho, e nada foi transferido.`, "err");
   };
 
   const handleTransferir = async () => {
@@ -119,6 +131,8 @@ export function acoesTransferencia({
           const { error: erroCompensacao } = await removePending(novaOrder.id);
           if (erroCompensacao) {
             notify?.("Atenção: os itens podem ter ficado duplicados. Confira as duas comandas.", "err");
+          } else if (erroOrigem.code === COMANDA_FECHADA) {
+            origemFechou();
           } else {
             notify?.("Não foi possível transferir. Nada foi alterado, tente novamente.", "err");
           }
@@ -132,7 +146,7 @@ export function acoesTransferencia({
         // TypeError: a modal ficava aberta, sem mensagem, e o clique de novo
         // repetia o erro.
         if (!destino) {
-          notify?.("A comanda de destino não está mais aberta. Nada foi alterado, escolha outra.", "err");
+          notify?.(DESTINO_FECHADO, "err");
           return;
         }
         const itensDestinoOrig = Array.isArray(destino.items) ? destino.items : [];
@@ -152,7 +166,7 @@ export function acoesTransferencia({
           destinoId, { items: novosDestino, total: totalDestino }, { baseItems: itensDestinoOrig },
         );
         if (erroDestino) {
-          notify?.("Não foi possível transferir. Nada foi alterado, tente novamente.", "err");
+          notify?.(erroDestino.code === COMANDA_FECHADA ? DESTINO_FECHADO : "Não foi possível transferir. Nada foi alterado, tente novamente.", "err");
           return;
         }
 
@@ -171,6 +185,8 @@ export function acoesTransferencia({
           );
           if (erroCompensacao) {
             notify?.("Atenção: os itens podem ter ficado duplicados. Confira as duas comandas.", "err");
+          } else if (erroOrigem.code === COMANDA_FECHADA) {
+            origemFechou();
           } else {
             notify?.("Não foi possível transferir. Nada foi alterado, tente novamente.", "err");
           }

@@ -1,0 +1,177 @@
+// O banco de mentira das comandas abertas e do arquivo delas (rodada 348).
+//
+// Faz o que o banco de verdade faz com uma comanda que já saiu das abertas: gravar_itens_comanda devolve nulo, sem
+// erro, e a mudança de mesa não acha linha nenhuma. A que sai (paga, cancelada, esvaziada) deixa cópia no arquivo,
+// como o gatilho arquivar_comanda e a excluir_comanda_conferida (migrations 20270209 e 20270521).
+//
+// Uso no teste:
+//   vi.mock("@/lib/supabase", async () => ({ supabase: (await import("@/test/bancoDasComandas")).supabase }));
+//   import { banco } from "@/test/bancoDasComandas";
+
+export const SEM_REDE = { message: "TypeError: Failed to fetch" };
+
+const total = (items) => items.filter((i) => !i.cancelado).reduce((s, i) => s + i.price * i.qty, 0);
+const copia = (valor) => (valor === undefined ? undefined : structuredClone(valor));
+
+/** O `@>` do Postgres, no que as consultas daqui usam. */
+function contem(valor, parte) {
+  if (Array.isArray(parte)) return Array.isArray(valor) && parte.every((p) => valor.some((v) => contem(v, p)));
+  if (parte && typeof parte === "object") {
+    return Boolean(valor) && typeof valor === "object" && !Array.isArray(valor) && Object.entries(parte).every(([k, v]) => contem(valor[k], v));
+  }
+  return valor === parte;
+}
+
+export const banco = {};
+
+/** O estado de partida: com internet, a mensalidade em dia, ninguém logado e nenhuma comanda. */
+export function reiniciarBanco(estado = {}) {
+  for (const chave of Object.keys(banco)) delete banco[chave];
+  Object.assign(banco, {
+    online: true, emDia: true, perfil: null, sessao: null, proximoLogin: null,
+    comandas: [], arquivo: [], logs: [],
+    // O resto que uma tela lê (products, config...), por tabela.
+    tabelas: {},
+    // O que foi ao banco, na ordem: as funções chamadas, e as gravações em `pending`.
+    funcoes: [], gravacoes: [],
+    // `antes[função ou "insert"]`: roda uma vez, antes de o banco fazer; `perder[...]`: o banco faz, e a internet cai
+    // antes de a resposta chegar.
+    antes: {}, perder: {}, respostas: {}, ouvintes: {},
+  }, estado);
+}
+reiniciarBanco();
+
+export const aberta = (id) => banco.comandas.find((c) => c.id === id);
+
+/** A comanda sai das abertas em outro aparelho, com a cópia no arquivo. O tempo real só avisa se `avisar`. */
+export function fecharEmOutroAparelho(id, { status, avisar = false } = {}) {
+  const comanda = aberta(id);
+  if (!comanda) return;
+  arquivar(status ? { ...comanda, status } : comanda);
+  if (avisar) banco.ouvintes.pending?.({ eventType: "DELETE", old: { id } });
+}
+
+function arquivar(comanda, id = comanda.id) {
+  banco.comandas = banco.comandas.filter((c) => c.id !== comanda.id);
+  banco.arquivo.push({ id, comanda: comanda.comanda, mesa: comanda.mesa ?? null, arquivada_em: "2026-12-30T18:02:00.000Z", dados: copia(comanda) });
+}
+
+const FUNCOES = {
+  assinatura_atual_ativa: () => banco.emDia,
+  gravar_itens_comanda({ p_id, p_items, p_base_uids }) {
+    const comanda = banco.emDia ? aberta(p_id) : null;
+    banco.gravacoes.push(comanda ? `itens:${p_id}` : `nula:${p_id}`);
+    if (!comanda) return null;
+    const conhecidos = [...(p_base_uids ?? []), ...p_items.map((i) => i.uid)];
+    // O que uma transferência já levou daqui não volta com a lista de quem não a viu.
+    const levadas = (comanda.itens_transferidos ?? []).map((t) => t.uid);
+    const antes = JSON.stringify(p_items);
+    comanda.items = copia([
+      ...p_items.filter((i) => !levadas.includes(i.uid) || comanda.items.some((d) => d.uid === i.uid)),
+      ...comanda.items.filter((i) => !conhecidos.includes(i.uid)),
+    ]);
+    comanda.total = total(comanda.items);
+    return { items: copia(comanda.items), total: comanda.total, houve_mescla: JSON.stringify(comanda.items) !== antes };
+  },
+  excluir_comanda_conferida({ p_id, p_linhas }) {
+    const comanda = aberta(p_id);
+    if (!comanda) return { saiu: false, comanda: null };
+    const fica = comanda.items.filter((i) => !p_linhas.some((l) => l.uid === i.uid));
+    if (fica.length === 0) { arquivar(comanda); return { saiu: true, comanda: null }; }
+    const saiu = comanda.items.filter((i) => !fica.includes(i));
+    banco.arquivo.push({ id: `${p_id}:sobra`, comanda: comanda.comanda, mesa: comanda.mesa ?? null, arquivada_em: "2026-12-30T18:02:00.000Z", dados: copia({ ...comanda, items: saiu }) });
+    comanda.itens_transferidos = [...(comanda.itens_transferidos ?? []), ...saiu.map((i) => ({ uid: i.uid, chave: "conta", qtd: -i.qty }))];
+    comanda.items = fica;
+    comanda.total = total(fica);
+    return { saiu: false, comanda: copia(comanda) };
+  },
+};
+
+const responder = async (nome, fazer) => {
+  if (!banco.online) return { data: null, error: SEM_REDE };
+  const antes = banco.antes[nome];
+  if (antes) { delete banco.antes[nome]; await antes(); }
+  const resposta = fazer();
+  if (banco.perder[nome]) { delete banco.perder[nome]; banco.online = false; return { data: null, error: SEM_REDE }; }
+  return resposta;
+};
+
+function consulta(executar) {
+  const filtros = [];
+  const b = { filtros };
+  const filtro = (testa) => { filtros.push(testa); return b; };
+  for (const m of ["select", "order", "limit", "not", "or", "range", "is", "gt", "lt"]) b[m] = () => b;
+  b.eq = (coluna, valor) => { if (coluna === "id") b.id = valor; return filtro((l) => l[coluna] === valor); };
+  b.neq = (coluna, valor) => filtro((l) => l[coluna] !== valor);
+  b.in = (coluna, valores) => filtro((l) => valores.includes(l[coluna]));
+  b.gte = (coluna, valor) => filtro((l) => l[coluna] === undefined || l[coluna] >= valor);
+  b.lte = () => b;
+  b.like = (coluna, molde) => filtro((l) => new RegExp(`^${molde.replaceAll("%", ".*")}$`).test(l[coluna]));
+  b.contains = (coluna, parte) => filtro((l) => contem(l[coluna], typeof parte === "string" ? JSON.parse(parte) : parte));
+  b.maybeSingle = () => { b.umaSo = true; return b; };
+  b.single = b.maybeSingle;
+  b.then = (ok, falha) => executar(b).then(ok, falha);
+  return b;
+}
+const passam = (linhas, { filtros }) => linhas.filter((l) => filtros.every((testa) => testa(l)));
+
+export const supabase = {
+  from: (tabela) => ({
+    select: () => {
+      const b = consulta((q) => responder(`ler:${tabela}`, () => {
+        if (tabela === "users") return { data: q.umaSo ? banco.perfil : [], error: null };
+        // A regra da mensalidade esconde a comanda aberta também de quem lê.
+        const todas = tabela === "pending" ? (banco.emDia ? banco.comandas : []) : tabela === "comandas_arquivadas"
+          ? banco.arquivo.map((a) => ({ ...a, items: a.dados.items, itens_transferidos: a.dados.itens_transferidos ?? null }))
+          : banco.tabelas[tabela] ?? [];
+        const linhas = copia(passam(todas, q));
+        return { data: q.umaSo ? linhas[0] ?? null : linhas, error: null };
+      }));
+      return b;
+    },
+    insert: (linha) => consulta(() => responder(tabela === "pending" ? "insert" : `insert:${tabela}`, () => {
+      if (tabela === "pending") { banco.gravacoes.push(`nova:${linha.comanda}`); banco.comandas.push(copia(linha)); }
+      if (tabela === "operator_logs") banco.logs.push(linha);
+      return { data: null, error: null };
+    })),
+    upsert: (linha) => consulta(() => responder("upsert", () => {
+      if (tabela === "pending" && !aberta(linha.id)) { banco.gravacoes.push(`nova:${linha.comanda}`); banco.comandas.push(copia(linha)); }
+      return { data: null, error: null };
+    })),
+    update: (campos, opcoes) => consulta((q) => responder("update", () => {
+      const alvo = tabela === "pending" && banco.emDia ? passam(banco.comandas, q) : [];
+      for (const linha of alvo) Object.assign(linha, copia(campos));
+      if (tabela === "pending" && !("editando_por" in campos)) banco.gravacoes.push(`mudou:${q.id}:${alvo.length}`);
+      const data = q.umaSo ? copia(alvo[0]) ?? null : null;
+      return { data, error: null, count: opcoes?.count === "exact" ? alvo.length : null };
+    })),
+    delete: () => consulta((q) => responder("delete", () => {
+      const alvo = tabela === "pending" ? passam(banco.comandas, q) : [];
+      alvo.forEach((c) => arquivar(c));
+      if (tabela === "pending") banco.gravacoes.push(`apagou:${q.id}:${alvo.length}`);
+      return { data: alvo.map(({ id }) => ({ id })), error: null };
+    })),
+  }),
+  rpc: (nome, args) => ({
+    then: (ok, falha) => responder(nome, () => {
+      banco.funcoes.push(nome);
+      const pronta = banco.respostas[nome];
+      if (pronta) return typeof pronta === "function" ? pronta(args) : pronta;
+      return { data: FUNCOES[nome]?.(args) ?? null, error: null };
+    }).then(ok, falha),
+  }),
+  channel: () => {
+    const canal = {
+      on: (_tipo, { table }, entregar) => { banco.ouvintes[table] = entregar; return canal; },
+      subscribe: () => canal,
+    };
+    return canal;
+  },
+  removeChannel: () => {},
+  auth: {
+    getSession: () => Promise.resolve({ data: { session: banco.sessao } }),
+    signOut: () => Promise.resolve({ error: null }),
+    signInWithPassword: () => Promise.resolve(banco.proximoLogin ?? { data: null, error: { message: "não usado" } }),
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
+  },
+};

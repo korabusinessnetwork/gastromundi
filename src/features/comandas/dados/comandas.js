@@ -9,6 +9,8 @@ import { ehComandaDeDelivery } from "@/features/delivery/regras/espelhoDoDeliver
 import { CODIGO_SO_O_CAIXA_TIRA } from "@/features/comandas/regras/transferirItens";
 import { MOTIVO_ESPERA_O_CAIXA, esperaOCaixa } from "@/features/comandas/regras/comandasDaFila";
 import { refazerGravacaoQueEsperou } from "@/features/comandas/regras/gravacaoQueEsperou";
+import { COMANDA_FECHADA } from "@/features/comandas/regras/pedidoQueNaoEntrou";
+import { semAComanda } from "@/features/comandas/dados/comandaQueSaiu";
 import { assinaturaAtivaNoBanco } from "@/features/assinatura/dados/assinatura";
 import { separarCampos, COLUNAS_REPLAY_PENDING } from "@/lib/camposPermitidos";
 import { filaOffline } from "@/lib/offline/filaApp";
@@ -62,8 +64,12 @@ export function regravarComanda(linha) {
   return supabase.from("pending").upsert(linha, { onConflict: "id", ignoreDuplicates: true });
 }
 
+/**
+ * A mudança numa comanda que já saiu das abertas volta sem erro e sem mudar nada (rodada 348): `count` diz quantas
+ * linhas mudaram, e zero é ela.
+ */
 export function atualizarComanda(id, campos) {
-  return supabase.from("pending").update(campos).eq("id", id);
+  return supabase.from("pending").update(campos, { count: "exact" }).eq("id", id);
 }
 
 /** Código do erro da exclusão que não tirou nenhuma linha do banco. */
@@ -148,6 +154,9 @@ export async function excluirComanda(op) {
  * TD013, gravação atômica dos itens: o Postgres lê, mescla e grava numa
  * transação só, com a linha travada (migration 20261202). `baseUids` são os
  * uids do snapshot de onde a tela derivou `items`.
+ *
+ * `data` nulo, sem erro, não é gravado: o banco não achou a comanda, que já saiu das abertas (rodada 348). Quem chama
+ * confere o que houve (`dados/comandaQueSaiu.js`).
  */
 export async function gravarItensComanda({ id, items, baseUids, total }) {
   return esperaQuemPode(await supabase.rpc("gravar_itens_comanda", {
@@ -166,6 +175,8 @@ export async function gravarItensComanda({ id, items, baseUids, total }) {
  * é refeita sobre a comanda de agora, para tirar só o que ela tirou. A refeita fica na fila antes de ir ao banco, e
  * uma vez só por espera: se a resposta se perde, a mesma lista vai de novo, e nada sai duas vezes.
  *
+ * A comanda que outro aparelho já fechou não recebe nada, e o pedido não sai da fila calado (rodada 348): `semAComanda`.
+ *
  * @param {object} op a operação `update_itens` da fila
  */
 export async function reenviarItensComanda(op) {
@@ -183,14 +194,31 @@ export async function reenviarItensComanda(op) {
   const { items, baseUids = [], total = null } = gravacao;
   const res = await gravarItensComanda({ id: op.id, items, baseUids, total });
   let error = res?.error ?? null;
+  let achou = res?.data != null;
   // Banco sem a função (migration 20261202 não aplicada): grava como antes.
   if (error?.code === "PGRST202" || error?.code === "42883") {
-    ({ error } = await atualizarComanda(op.id, { items, ...(total == null ? {} : { total }) }));
+    let count;
+    ({ error, count } = await atualizarComanda(op.id, { items, ...(total == null ? {} : { total }) }));
+    achou = count !== 0;
   }
   if (error) return { error };
+  if (!achou) return semAComanda(gravacao);
   const { campos } = separarCampos(op.resto ?? {}, COLUNAS_REPLAY_PENDING);
   if (Object.keys(campos).length === 0) return { error: null };
   return atualizarComanda(op.id, { ...campos, updated_at: new Date().toISOString() });
+}
+
+/**
+ * A mudança de mesa, de nome ou de cliente feita sem internet, no reenvio da fila. A das versões antigas do app levava
+ * também a lista inteira de itens, e na comanda que já fechou ela não pode sair calada (rodada 348). A fila mora no
+ * navegador, que deixa qualquer um editá-la: os campos são filtrados outra vez na saída.
+ *
+ * @param {object} op a operação `update` da fila
+ */
+export async function reenviarMudancaDaComanda(op) {
+  const { campos } = separarCampos(op.changes, COLUNAS_REPLAY_PENDING);
+  const { error, count } = await atualizarComanda(op.id, campos);
+  return error || count !== 0 ? { error: error ?? null } : semAComanda(op);
 }
 
 /**
@@ -198,10 +226,11 @@ export async function reenviarItensComanda(op) {
  * a passada de cada minuto (rodada 342, ajuste 3). Cada uma sai da fila quando o banco responde. A que falhar, por
  * qualquer motivo, fica com as seguintes para o reenvio de sempre, que é quem decide o destino da recusa. Antes da
  * primeira, a mesma pergunta que ele faz: com a mensalidade em atraso, o banco devolve a gravação sem erro e sem gravar.
+ * A da comanda que já fechou fica guardada para o aviso, e não segura as outras (rodada 348).
  *
  * @param {object[]} ops
  * @param {{ continuar?: () => boolean }} [quem] `continuar`: quem começou ainda está aqui, com o login dele
- * @returns {Promise<boolean>} todas chegaram ao banco
+ * @returns {Promise<boolean>} nenhuma ficou por mandar
  */
 export async function enviarOpsDaComanda(ops, { continuar = () => true } = {}) {
   const { data: emDia, error: semResposta } = await assinaturaAtivaNoBanco();
@@ -209,6 +238,7 @@ export async function enviarOpsDaComanda(ops, { continuar = () => true } = {}) {
   for (const op of ops) {
     if (!continuar()) return false;
     const { error } = await reenviarOpDaComanda(op);
+    if (error?.motivoGuardada === COMANDA_FECHADA) continue;
     if (error) return false;
     filaOffline.removerPorUid(new Set([op.uid]));
   }
@@ -218,7 +248,7 @@ export async function enviarOpsDaComanda(ops, { continuar = () => true } = {}) {
 const reenviarOpDaComanda = (op) => {
   if (op.tipo === "insert") return regravarComanda(op.payload);
   if (op.tipo === "update_itens") return reenviarItensComanda(op);
-  return atualizarComanda(op.id, separarCampos(op.changes, COLUNAS_REPLAY_PENDING).campos);
+  return reenviarMudancaDaComanda(op);
 };
 
 /**
