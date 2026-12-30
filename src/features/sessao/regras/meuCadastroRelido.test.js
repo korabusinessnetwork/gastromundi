@@ -9,8 +9,8 @@ import { cadastroRelidoSemMatriz } from "./meuCadastroRelido";
 
 const comPadrao = (u) => ({ ...u, permissions: mesclarPermissoes(getPermissions(u.role), u.permissoesOverride, u.role) });
 
-// A matriz do estabelecimento dá Relatórios ao garçom, que de fábrica não tem.
-const matrizCarregada = montarMapaCargos([{ role: "garcom", permissions: { palm: true, relatorio: true } }]);
+// A matriz do estabelecimento dá Clientes ao garçom, que de fábrica não tem.
+const matrizCarregada = montarMapaCargos([{ role: "garcom", permissions: { palm: true, clientes: true } }]);
 
 describe("o cadastro relido sem a matriz por cargo (ajuste 1 da revisão da rodada 297)", () => {
   it("com a matriz já carregada, a base é ela, e não o padrão do cargo", () => {
@@ -19,7 +19,7 @@ describe("o cadastro relido sem a matriz por cargo (ajuste 1 da revisão da roda
 
     const r = cadastroRelidoSemMatriz({ relido, naTela, matrizCarregada });
 
-    expect(r.permissions.relatorio).toBe(true);
+    expect(r.permissions.clientes).toBe(true);
     expect(r.permissions).toEqual(naTela.permissions);
   });
 
@@ -31,7 +31,7 @@ describe("o cadastro relido sem a matriz por cargo (ajuste 1 da revisão da roda
 
     expect(r.permissoesOverride).toEqual({ cozinha: false });
     expect(r.permissions.cozinha).toBe(false);
-    expect(r.permissions.relatorio).toBe(true);
+    expect(r.permissions.clientes).toBe(true);
   });
 
   it("o cargo novo usa a linha dele na matriz já carregada", () => {
@@ -41,12 +41,12 @@ describe("o cadastro relido sem a matriz por cargo (ajuste 1 da revisão da roda
     const r = cadastroRelidoSemMatriz({ relido, naTela, matrizCarregada });
 
     expect(r.role).toBe("garcom");
-    expect(r.permissions.relatorio).toBe(true);
+    expect(r.permissions.clientes).toBe(true);
     expect(r.permissions.pdv).toBe(false);
   });
 
   it("sem matriz carregada e com o mesmo cargo, as permissões da tela ficam como estão", () => {
-    const naTela = { id: 2, name: "Garçom", role: "garcom", permissoesOverride: null, permissions: { ...getPermissions("garcom"), relatorio: true } };
+    const naTela = { id: 2, name: "Garçom", role: "garcom", permissoesOverride: null, permissions: { ...getPermissions("garcom"), clientes: true } };
     const relido = comPadrao({ id: 2, name: "Garçom Silva", role: "garcom", permissoesOverride: { cozinha: false } });
 
     const r = cadastroRelidoSemMatriz({ relido, naTela, matrizCarregada: {} });

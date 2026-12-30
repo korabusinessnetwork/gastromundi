@@ -3,6 +3,60 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AT. O que o garçom soma no pedido da mesa vai em outra linha (rodada 340, decisão 069, 2026-12-30)
+
+1. Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares do salão e nos caixas: a versão antiga continua pondo na mesma
+   linha, com a observação do cliente.
+2. **Decidir, sem pressa:** o celular do garçom não tem onde escrever observação. Quem precisa de mais um "sem gelo" pede ao cliente
+   para mandar outro pedido, ou ao caixa. Recomendo um campo de observação no carrinho do celular, igual ao "Obs." do computador.
+3. **Decidir, sem pressa:** a conta impressa junta dois sabores do mesmo preço e escreve só o primeiro ("2 Refri, Coca"). Recomendo
+   escrever cada sabor na sua linha.
+
+## AS. Manuais por cargo (rodada 341, decisão 070, 2026-12-30)
+
+1. Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares e nos caixas.
+2. **Confirmar:** o gerente vê os manuais dele, os do caixa e os do garçom, menos os nove que são só do administrador. A lista de qual manual
+   é de quem está na seção 4 de `specs/manuais-por-cargo.md`. Trocar um de cargo é uma linha.
+3. **Confirmar:** o garçom com Clientes ligado vê os dois manuais de Clientes. De fábrica ele não tem Clientes, então não os vê.
+4. **Decidir, sem pressa:** com o caixa fechado, o celular mostra só o aviso "Caixa fechado", e o garçom não chega aos Manuais. Dá para
+   pôr o cartão também ali.
+
+## AR. A tela de permissões só oferece o que funciona para o cargo (rodada 319, decisão 069, 2026-12-30)
+
+1. Nada a fazer no cadastro: em produção ninguém tinha nenhuma dessas opções ligada (consulta só de leitura).
+2. **[decidido em 2026-12-30: Manuais por cargo, feitos na rodada 341; o garçom transfere itens só com a senha de gerente ou
+   administrador, rodada 342]** **Ainda a decidir, sem pressa (TD116):** o garçom mudar a mesa pelo Palm; a Ficha Técnica para quem
+   cozinha, só para ler.
+
+## AQ. O item que acaba trava o pedido aberto no celular (rodada 316, decisão 068, 2026-12-29)
+
+1. Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares do salão: a versão antiga continua lançando o que
+   acabou com o pedido aberto.
+2. **[decidido em 2026-12-30: manter como o caixa]** **Decidir (TD114):** o PDV rápido do celular (aba Mais) segue a regra do celular, que trava, ou a do caixa, que deixa vender?
+   Recomendo a do caixa, como é hoje: é venda de balcão, com o cliente na frente.
+3. **[feito na rodada 340, seção AT]** **Decidir (TD115), para o celular e a Frente de Caixa juntos:** o item que o garçom soma no pedido da mesa vai para a cozinha com
+   a observação do cliente ("sem gelo"), porque entra na mesma linha. Recomendo passar a pôr em linha separada.
+
+## AP. Cadastro de Produtos só do gerente e do administrador (rodada 318, decisão 068, 2026-12-29)
+
+1. Nada a fazer no cadastro: em produção ninguém tinha a opção ligada para caixa ou garçom (consulta só de leitura).
+2. **[decidido em 2026-12-30: parar de oferecer; feito na rodada 319]** **Decidir (TD113):** a tela ainda oferece outras permissões que o banco não aceita. A pior é Financeiro para caixa e garçom,
+   que abre um financeiro vazio. Recomendo parar de oferecer, do mesmo jeito.
+3. **[decidido em 2026-12-30: sim; espera a rodada do delivery]** **Decidir, numa rodada do delivery (TD112):** todo Caixa ver o Fechamento do Delivery, com o aviso do dinheiro que ainda está
+   com o entregador, antes de fechar o caixa. Recomendo que sim.
+
+## AO. A venda parada de um cliente excluído tem saída (rodada 317, decisão 068, 2026-12-29)
+
+1. Sem banco: o merge publica. Depois, tocar em Atualizar nos caixas: a aba antiga ainda manda falar com o suporte e
+   ainda pode perder a receita da venda feita na hora em que a internet cai e volta.
+
+## AN. O pedido guardado no celular confere o cardápio (rodada 315, 2026-12-29)
+
+1. Sem banco: o merge publica. Depois, tocar em Atualizar no aviso de versão nova nos celulares do salão.
+2. **[decidido em 2026-12-29: travar no celular, o caixa não muda; rodada 316]** **Decisão:** hoje só o pedido que voltou guardado é conferido. Com a tela aberta, o produto que a cozinha avisou que
+   acabou ainda pode ser lançado (decisão da rodada 231). Travar também nesse caso? Recomendo que sim; a mesma
+   conferência serve.
+
 ## AM. Os erros abertos do QA (rodadas 330 a 336, integração de 27/12, publicada em 2026-12-29)
 
 1. **[feito em 2026-12-29, com a sua autorização: PR #351, deploy e migrations conferidas]** A `20270511` antes do
@@ -29,13 +83,13 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 1. **[feito em 2026-12-26, com a sua autorização: PR #350, deploy e migration conferida só lendo]** **Publicar o app primeiro e aplicar a `20270426_cliente_com_fiado_protegido` logo depois.** Sem a migration, o app
    novo funciona como hoje. Conferido só lendo: o banco reconhece É e ç como letras (en_US.UTF-8), e o que ela usa
    existe.
-2. **Decisão (TD103):** oferecer "Enviar sem o cliente" para a venda guardada sem internet de um cliente que foi
+2. **[decidido em 2026-12-29: sim, menos no fiado; feito na rodada 317]** **Decisão (TD103):** oferecer "Enviar sem o cliente" para a venda guardada sem internet de um cliente que foi
    excluído nesse meio tempo.
 
 ## AK. O pedido sendo montado no celular fica guardado (rodada 314, decisão 067, 2026-12-26)
 
 1. Sem banco: o merge publica. Depois, pedir para recarregar a página nos celulares.
-2. **Decisão (TD102):** conferir o carrinho e a espera que voltam contra o cardápio de agora (produto pausado, esgotado
+2. **[feito na rodada 315, 2026-12-29]** **Decisão (TD102):** conferir o carrinho e a espera que voltam contra o cardápio de agora (produto pausado, esgotado
    ou com preço mudado), numa rodada própria.
 
 ## AJ. Cadeado do Relatório só com a permissão Relatórios (rodada 312, decisão 067, 2026-12-26)
@@ -85,7 +139,7 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
    specs/forma-de-pagamento-estranha.md, seção 10 (vendas com valor ou código inválido).
 3. **[feito em 2026-12-24, com a sua autorização, e conferido]** **Aplicar, com o caixa parado:** `20270331_so_gestao_ativa_muda_cardapio_e_fiscal` e `20270411_venda_sem_valor_invalido`. As duas
    desistem sem mudar nada se a tabela estiver ocupada, e podem ser repetidas.
-4. **Decidir (TD081):** a tela deixa liberar o Cadastro de Produtos para caixa e garçom, e o banco nunca aceitou. Recomendo a tela
+4. **[decidido em 2026-12-29: parar de oferecer; feito na rodada 318]** **Decidir (TD081):** a tela deixa liberar o Cadastro de Produtos para caixa e garçom, e o banco nunca aceitou. Recomendo a tela
    parar de oferecer.
 5. **Quando o PR 316 (nota fiscal) for juntado:** o cenário 120 dele simula a gestão sem cadastro e vai cair. Trocar teste.como
    por teste.como_em_dia nas chamadas de caixa, gerente e admin com loja.

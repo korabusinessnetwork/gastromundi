@@ -11,6 +11,9 @@ import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { porQueSaiuDaVenda, produtoAcabadoNoCombo } from "@/features/cardapio/regras/acabou";
 import { categoriasQueSumiram, motivoDoComboDeMontar } from "@/features/cardapio/regras/composicaoDoCombo";
 import { resolverOpcoes } from "@/features/cardapio/dados/gruposEscolha";
+import { doPedidoDaMesa } from "@/features/comandas/regras/esperasGuardadas";
+import { acrescentadoPelaPessoa, mesmoDoCardapio } from "@/features/comandas/regras/linhaDoCarrinho";
+import { comoRefazerODaMesa, emLista } from "@/features/comandas/regras/pedidoConferido";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { fusoDoEstabelecimento } from "@/utils/datas";
 import { novoUuid } from "@/lib/uuid";
@@ -62,20 +65,50 @@ export function pedidosNoCarrinho(itens) {
 }
 
 /**
- * O carrinho sem o que veio daquele pedido. `veio` são os itens como entraram, com a mesma
- * `_key`: o toque na grade no mesmo produto soma na linha que veio da mesa, e o que passa
- * do que o cliente pediu é da pessoa. Fica, sem a marca nem a observação dele.
+ * O carrinho sem o que veio daquele pedido. O que a pessoa acrescentou está em linha dela, sem a
+ * marca (`acrescentar`, em linhaDoCarrinho.js, rodada 340), e fica como está.
  */
-export function semOPedido(itens, id, veio = []) {
-  return itens.flatMap((item) => {
-    if (item.pedidoDaMesa !== id) return item;
-    const entrou = veio.find((v) => v._key === item._key);
-    const somado = entrou ? item.qty - entrou.qty : 0;
-    if (somado <= 0) return [];
-    const { pedidoDaMesa: _marca, obs, ...resto } = item;
-    const daPessoa = (obs ?? []).filter((o) => !(entrou.obs ?? []).includes(o));
-    return { ...resto, qty: somado, ...(daPessoa.length > 0 ? { obs: daPessoa } : {}) };
-  });
+export const semOPedido = (itens, id) => itens.filter((item) => item.pedidoDaMesa !== id);
+
+/** O mesmo do cardápio, com a mesma observação. */
+const comoEle = (item) => (outro) => mesmoDoCardapio(item, outro) && String(item.obs ?? "") === String(outro.obs ?? "");
+
+/**
+ * O que dizer do pedido que está na mão, pelo que há no carrinho agora, ou "" (rodada 340). O que a pessoa
+ * pôs a mais do mesmo produto fica em linha dela, e parece o do cliente:
+ *
+ * - não resta nada do pedido: o que ficou vai para a cozinha sem a marca, e o pedido, que continua na
+ *   lista, iria outra vez. Olha tudo o que veio nele, com qualquer escolha, porque há quem refaça o sabor
+ *   pela grade;
+ * - ele ainda vai, com outro item no carrinho ou por escolher: só há o que dizer se algum que saiu levou
+ *   uma observação do cliente que o da pessoa não tem. A frase diz todos eles, porque a tela mostra só a
+ *   última, e a saída: escrever, onde há campo para isso, ou refazer pelo pedido.
+ *
+ * É uma conta sobre o carrinho, e não sobre o toque: a ordem e o caminho por onde o item saiu, ou o da
+ * pessoa entrou, não mudam a resposta (ajuste 2 da revisão).
+ *
+ * @param {{ vieram: object[], prontos: object[], porEscolher: object[], itens: object[], mesa: string,
+ *   escreveObs?: boolean, semInternet?: boolean, naoVai?: (item: object) => boolean }} p
+ *   `vieram`: tudo o que o pedido trazia, o que esperava escolha com a chave dela em `_key`; `prontos`: o que
+ *   dele entrou no carrinho, como entrou; `itens`: o carrinho de agora; `mesa`: como a tela a chama, "Mesa 5";
+ *   `escreveObs`: a tela tem onde escrever observação; `naoVai`: a linha que não pode mais ir
+ */
+export function avisoDoQueFicou({ vieram, prontos, porEscolher, itens, mesa, escreveObs = false, semInternet = false, naoVai = () => false }) {
+  const quePodemIr = itens.filter((i) => !naoVai(i));
+  const daPessoa = (item) => acrescentadoPelaPessoa(quePodemIr, item, mesmoDoCardapio);
+  // Como entraram: quem apaga a observação numa linha do pedido não a tirou do carrinho.
+  const restam = itens.filter(doPedidoDaMesa).map((i) => prontos.find((p) => p._key === i._key) ?? i);
+  if (restam.length === 0 && porEscolher.length === 0) {
+    return vieram.some((item) => daPessoa(item).qtd > 0)
+      ? `O pedido da ${mesa} saiu do carrinho e continua na lista. O que você pôs a mais não faz parte dele.` : "";
+  }
+  const aindaVai = (item) => porEscolher.some((p) => p.chave === item._key) || restam.some(comoEle(item));
+  const sairam = vieram.filter((item) => !aindaVai(item) && daPessoa(item).semAObservacao);
+  if (sairam.length === 0) return "";
+  const saida = escreveObs
+    ? `escreva ${emLista(sairam.map(({ name, obs }) => `“${obs.join(", ")}” em Obs. de ${name}`))}.`
+    : comoRefazerODaMesa("limpar", semInternet);
+  return `Você tirou ${emLista([...new Set(sairam.map((i) => i.name))])} do pedido da ${mesa}. O que você pôs a mais entrou sem a observação do cliente. Para levá-la, ${saida}`;
 }
 
 // A chave da linha no carrinho é um uuid (integração das rodadas 330 a 336, resíduo da

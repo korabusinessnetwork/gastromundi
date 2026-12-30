@@ -4,7 +4,8 @@ import { lugarDoAvisoDeAcesso } from "@/features/usuarios/regras/lugarDoAvisoDeA
 import "./AvisoAcessoMudado.css";
 
 // Os outros avisos da tela (ajuste da revisão da rodada 300 e ajuste 2 da
-// integração). No alto: o pedido novo do delivery, a internet que voltou, a carga
+// integração). No alto: o pedido novo do delivery, a frase do pedido da mesa que o
+// celular espera a pessoa ler (rodada 340), a internet que voltou, a carga
 // que falhou, o aviso curto do canto, as vendas guardadas e o selo delas, e o
 // toast do PDV, que fica sempre na página e só conta quando está à vista. No pé:
 // a versão nova, os avisos fixos, o indicador de rede e a impressora. O de
@@ -12,7 +13,7 @@ import "./AvisoAcessoMudado.css";
 // Recolher das vendas guardadas e o toast; e, descendo, podia cair em cima dos
 // do pé. Onde ele fica está em lugarDoAvisoDeAcesso.js.
 const OUTROS_AVISOS = [
-  ".aviso-delivery", ".aviso-internet-voltou", ".aviso-falha-carga", ".notification",
+  ".aviso-delivery", ".aviso-internet-voltou", ".aviso-falha-carga", ".notification", ".aviso-por-ler",
   ".aviso-vendas-guardadas", ".aviso-vendas-guardadas-selo", ".pdv__toast--flutuante.pdv__toast--visivel",
   ".aviso-versao", ".notification-fixos", ".indicador-rede", ".aviso-impressao-ponte",
 ].join(", ");

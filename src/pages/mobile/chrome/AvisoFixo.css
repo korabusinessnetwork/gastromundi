@@ -1,0 +1,30 @@
+/* A linha de atenção que não some sozinha (rodada 315), na cor de atenção do tema,
+   como a `.lancamento-aviso` das folhas de lançamento. */
+.aviso-fixo {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--gm-warn) 45%, transparent);
+  background: color-mix(in srgb, var(--gm-warn) 12%, transparent);
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+}
+
+.aviso-fixo svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--gm-warn);
+}
+
+.aviso-fixo span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

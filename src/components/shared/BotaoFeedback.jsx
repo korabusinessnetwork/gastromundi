@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { useLocation } from "react-router-dom";
+import { matchPath, useLocation } from "react-router-dom";
 import { LuMessageSquare, LuX, LuCheck } from "react-icons/lu";
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { enviarFeedbackEquipe, validarFeedbackEquipe, LIMITE_TEXTO } from "@/features/feedback/dados/feedback";
@@ -37,8 +37,11 @@ function nomeDaTela(pathname) {
     "/app/relatorios": "Relatórios",
     "/app/caixa": "Caixa",
     "/app/configuracoes": "Configurações",
+    "/app/manuais": "Manuais",
   };
-  return mapa[pathname] ?? pathname ?? "";
+  // A regra do roteador, que também abre com a barra no fim e com maiúscula.
+  const rota = Object.keys(mapa).find((r) => matchPath(r, pathname ?? ""));
+  return mapa[rota] ?? pathname ?? "";
 }
 
 export default function BotaoFeedback({ usuario }) {

@@ -20,9 +20,36 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-30",
+    titulo: "Pedido da mesa sem misturar observação, manuais para toda a equipe e permissões que só mostram o que funciona para cada cargo",
+    itens: [
+      { tipo: "melhoria", texto: "No pedido que o cliente manda pela mesa, o que o garçom ou o caixa acrescenta vai em outra linha, sem a observação do cliente. O que o cliente pediu fica com a marca Pedido da mesa, no carrinho e na comanda. Se o item dele sair e o seu ficar, a tela avisa e diz o que fazer." },
+      { tipo: "corrigido", texto: "Na tela de finalizar, itens com observação ou sabor diferente aparecem em linhas separadas, e remover um tira exatamente o que você tocou. O total e a conta impressa não mudam." },
+      { tipo: "melhoria", texto: "Ao excluir, cancelar ou transferir um item, a tela mostra a observação e o sabor de cada linha, para você escolher a certa." },
+      { tipo: "corrigido", texto: "No celular, nenhum outro aviso cobre a frase que pede para você tocar em Entendi, e um toque duplo sem querer não coloca item a mais no pedido." },
+      { tipo: "novo", texto: "Os Manuais agora são para toda a equipe: no pé do menu do computador e, no celular, na aba Mais. Cada pessoa vê só os do cargo dela: o garçom vê os do garçom, o caixa vê os do caixa. O gerente vê os dele e os dos dois, para treinar a equipe." },
+      { tipo: "melhoria", texto: "No celular, quando o passo a passo de um manual é feito na tela do computador, o fim dele diz isso antes, em vez de levar para uma tela que não tem aqueles passos." },
+      { tipo: "corrigido", texto: "Quem perde o acesso a uma parte da Gestão não continua mais dentro dela depois de recarregar a página." },
+      { tipo: "melhoria", texto: "Em Configurações, Usuários, cada cargo mostra só os acessos que funcionam para ele. Financeiro, Configurações e Jarvas aparecem só para o Gerente e o Administrador; Frente de Caixa, Estoque e Relatórios, também para o Caixa. Onde não há quadrinho, a linha diz para quem o acesso vale." },
+      { tipo: "interno", texto: "Transferir comandas saiu da lista de permissões porque não mudava nada: quem tem a Frente de Caixa transfere itens, como antes." },
+      { tipo: "melhoria", texto: "Quem entra e ainda não tem acesso a nenhuma tela agora tem o botão Sair, para outra pessoa usar o aparelho." },
+      { tipo: "interno", texto: "As correções da nota fiscal foram juntadas com as novidades de hoje, sem mudar nada para quem usa." },
+    ],
+  },
+  {
     data: "2026-12-29",
     titulo: "Campo de dinheiro com vírgula em qualquer navegador, combo sem opção fora do site, estoque que não trava com a nota fiscal e o Sair que espera o lançamento",
     itens: [
+      { tipo: "melhoria", texto: "No celular do garçom, quando a cozinha avisa que um item acabou, ele fica marcado também no pedido que está aberto na tela, e o pedido só segue depois de tocar em Tirar do pedido. No caixa nada muda." },
+      { tipo: "melhoria", texto: "Se acaba um item do pedido que a mesa mandou pelo QR, o celular diz para avisar a mesa e por onde trocar a escolha, sem perder a observação do cliente e sem mandar o item duas vezes para a cozinha." },
+      { tipo: "melhoria", texto: "Em Configurações, Usuários, o Cadastro de produtos aparece só para o Gerente e o Administrador, que são quem muda preço e cardápio. O Caixa e o Garçom continuam vendo o preço na Frente de Caixa e no celular." },
+      { tipo: "corrigido", texto: "O Caixa que só cuida do delivery entra direto na tela Delivery, em vez de ler que não tem acesso a nenhuma tela." },
+      { tipo: "corrigido", texto: "Nos manuais, o Caixa tem o botão para ir ao Delivery, e a tela que não é do cargo da pessoa não manda mais pedir uma permissão que ninguém consegue ligar." },
+      { tipo: "novo", texto: "A venda feita sem internet que ficava parada no aparelho porque o cliente foi excluído agora tem o botão Enviar sem o cliente. Se ela tem fiado, dá para escolher ali mesmo outro cliente, que fica com a dívida." },
+      { tipo: "corrigido", texto: "A venda fechada bem na hora em que a internet cai e volta não perde mais a receita no Financeiro." },
+      { tipo: "corrigido", texto: "Sem internet, a busca de cliente diz isso, em vez de oferecer um cadastro que não ia funcionar, e se refaz sozinha quando a conexão volta." },
+      { tipo: "melhoria", texto: "No celular, o pedido que volta guardado é conferido com o cardápio de agora. Preço que mudou passa a valer o novo, com o de antes escrito ao lado. O que acabou ou saiu do cardápio fica marcado, com o motivo, e só segue para a cozinha depois de tocar em Tirar do pedido." },
+      { tipo: "corrigido", texto: "No celular, o pedido em espera levado para a página do Wi-Fi do caixa volta pedindo para conferir a comanda antes de enviar, para não ir duas vezes para a cozinha. E durante o envio não dá mais para apagar um pedido que já está indo." },
       { tipo: "corrigido", texto: "Os campos de dinheiro aceitam vírgula e ponto em qualquer computador, mesmo com o navegador em inglês. Centavos a mais do que o campo guarda, ou um valor grande demais, são avisados junto do campo antes de gravar." },
       { tipo: "corrigido", texto: "Combo: o item com preço R$ 0 fica a R$ 0. Deixar o preço do item vazio usa o preço do cadastro do produto." },
       { tipo: "melhoria", texto: "A taxa de serviço, o desconto e o acréscimo em porcentagem aceitam vírgula, como 12,5%. No desconto e no acréscimo do fechamento cabem até quatro casas, como 33,333%." },

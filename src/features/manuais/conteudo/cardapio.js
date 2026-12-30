@@ -24,7 +24,7 @@ export const MANUAIS = [
           "Em “Unidades de medida”, escolha em “Eu estoco esse produto em” a unidade em que ele é contado no estoque.",
           "Toque em “Cadastrar Produto”.",
         ],
-        dica: "Os botões de cadastro aparecem para o gerente e o administrador.",
+        dica: "A tela “Cadastro Produtos” é do gerente e do administrador. O caixa e o garçom veem o preço na Frente de Caixa e na aba “Pedido” do celular, onde lançam o pedido.",
       },
       {
         titulo: "Editar",
@@ -104,6 +104,7 @@ export const MANUAIS = [
           "Se a cozinha avisou que o produto acabou, a coluna “Situação” mostra “Acabou” no lugar de “À venda”. Embaixo do nome aparece “Acabou, fora da venda”, com quem avisou, a hora e até quando.",
           "“Só hoje, volta sozinho amanhã” quer dizer que ele volta na virada do dia. “Até alguém avisar que voltou” quer dizer que ele fica fora até alguém tocar em “Voltou”.",
           "Se o produto chegou antes, toque em “Voltou”, ao lado do aviso. Ele volta para a venda na hora.",
+          "O caixa e o garçom avisam que voltou pela “Cozinha”: no celular, em “Mais”. No computador, a “Cozinha” não fica no menu, então quem toca em “Voltou” é a gerência, nesta tela, ou quem está com a “Cozinha” aberta. O atalho para abrir está no manual do painel da cozinha.",
           "Tocar no selo “Acabou” desabilita o produto no cadastro. Faça isso só se ele não vai voltar.",
         ],
         dica: "O botão “Voltou” aparece para quem tem a permissão Cozinha. Para os outros, o aviso diz quem pode avisar que voltou. O mesmo aviso aparece ao abrir o produto com “Editar”.",
@@ -153,7 +154,7 @@ export const MANUAIS = [
           "Para baixar o estoque a cada venda, ligue “Controlar estoque” e preencha “Qtd. em estoque” e “Estoque mínimo”.",
           "Toque em “Criar subproduto”. Se você preencheu a quantidade, o botão vira “Liberar e criar” e pede a senha, como explicado abaixo.",
         ],
-        dica: "O subproduto entra na venda pelos combos. Monte o combo na aba “Combos”. Só o gerente e o administrador criam, editam e excluem subprodutos; os outros cargos que abrem o cadastro só veem a lista.",
+        dica: "O subproduto entra na venda pelos combos. Monte o combo na aba “Combos”. Só o gerente e o administrador criam, editam e excluem subprodutos.",
       },
       {
         titulo: "Pôr ou mudar a quantidade em estoque",
@@ -191,7 +192,7 @@ export const MANUAIS = [
           "Confira o “Preço total calculado”, ou digite o “Preço fixo do combo” para cobrar outro valor. No combo só de escolhas, o preço fixo é obrigatório.",
           "Toque em “Criar combo”.",
         ],
-        dica: "Só o gerente e o administrador criam, editam, pausam e excluem combos; os outros cargos que abrem o cadastro só veem a lista.",
+        dica: "Só o gerente e o administrador criam, editam, pausam e excluem combos.",
       },
       {
         titulo: "Como o combo aparece no caixa",

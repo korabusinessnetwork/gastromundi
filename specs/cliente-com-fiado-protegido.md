@@ -458,7 +458,9 @@ em branco (está em Resíduos, como fechado).
   a caixa grava um nome só com uma dessas marcas, que na tela aparece quase invisível. No outro sentido, letras de
   Unicode recente que o app aceita e o banco recusa: a tela deixaria salvar e o banco recusaria com a frase dele. Os
   dois lados são raros no uso normal; fechar pede a mesma tabela de caracteres nos dois.
-- **A venda guardada do cliente excluído não tem saída no aparelho**: o aviso manda anotar e falar com o suporte, e ela
+- **(Fechado na rodada 317, `specs/enviar-venda-sem-o-cliente.md`, decisão do dono "Sim, menos no fiado": a venda sobe
+  sem o cliente pelo botão "Enviar sem o cliente", e com fiado sobe com outro cliente escolhido no quadro.) A venda
+  guardada do cliente excluído não tem saída no aparelho**: o aviso manda anotar e falar com o suporte, e ela
   continua no quadro. Oferecer "Enviar sem o cliente" (com a receita e o fiado dela também sem cliente, como conta a
   receber sem dono) é decisão do dono; mexe na fila (`useDrenoFilaOffline`, `filaOffline`). Também não vai ao
   diagnóstico, que hoje recebe só a recusa genérica e a conta que não fecha.
@@ -482,7 +484,7 @@ em branco (está em Resíduos, como fechado).
   critério 3 e é decisão do dono.
 - **(Fechado no ajuste da revisão.) Caracteres invisíveis acima de U+FFFF** (etiquetas, marcas da notação musical):
   com a regra da letra ou do algarismo, eles contam como nome em branco.
-- **O topo do quadro das vendas guardadas** diz "O dinheiro já foi recebido", o que não vale para a venda fiado. É de
+- **(Fechado na rodada 317.) O topo do quadro das vendas guardadas** diz "O dinheiro já foi recebido", o que não vale para a venda fiado. É de
   antes desta rodada.
 - **21 mensagens com travessão em `RAISE EXCEPTION` de migrations antigas** continuam (CLAUDE.md); as desta rodada não
   têm.

@@ -29,6 +29,7 @@ export function usePdvComPedidoDaMesa(tela) {
     entrar,
     // A pergunta do Voltar e do Sair conta os itens por lançar, e eles acabaram de sair.
     aoPerder: () => tela.continuarNoPedido?.(),
+    escreveObs: true,
   });
   const { acao, conferindo, desistir } = useLancarConferindo(tela, pedido, (t) => t.selected?.id, (t) => t.mode !== "pedido" || !t.selected);
 
@@ -58,6 +59,7 @@ export function usePdvComPedidoDaMesa(tela) {
     // depois não lança. Quando já está gravando, a tela pede para esperar.
     soConferindo: conferindo && !tela.salvando,
     handleBack: (...args) => { desistir(); return tela.handleBack(...args); },
+    handleChangeQty: pedido.mudarQtd(tela.handleChangeQty),
     ...(tela.sairSemLancar ? { sairSemLancar: () => { desistir(); return tela.sairSemLancar(); } } : {}),
     handleLancar: acao("handleLancar"),
     handleFinalizar: acao("handleFinalizar"),

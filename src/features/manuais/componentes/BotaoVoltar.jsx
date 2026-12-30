@@ -3,8 +3,8 @@ import "./BotaoVoltar.css";
 
 /**
  * O voltar dos manuais: no canto de cima, à esquerda, como o "Voltar" da
- * Gestão, e com o destino escrito ("Voltar à Gestão", "Voltar aos manuais"),
- * para ninguém precisar adivinhar para onde ele leva.
+ * Gestão, e com o destino escrito ("Voltar aos manuais"), para ninguém
+ * precisar adivinhar para onde ele leva.
  * @param {{ rotulo: string, onClick: () => void }} props
  */
 export default function BotaoVoltar({ rotulo, onClick }) {

@@ -114,12 +114,6 @@
   line-height: var(--lh-base);
 }
 
-/* Observação de item já lançado (era 18px literal). */
-.cart-panel__obs-lancado {
-  font-size: var(--fs-base);
-  line-height: var(--lh-base);
-}
-
 /* Motivo do cancelamento, exibido junto ao item (era 14px literal). */
 .cart-panel__motivo-cancelado {
   font-size: var(--fs-sm);
@@ -702,13 +696,7 @@ body:has(.jarvas-bell) .cart-panel__btn-finalizar .cart-panel__valor-inteiro {
 .cart-panel__item-qty-mult { font-weight: 500; }
 
 .cart-panel__combo-resumo { color: var(--gm-muted); }
-.cart-panel__item--lancado .cart-panel__combo-resumo { margin-top: 2px; }
 .cart-panel__item--novo .cart-panel__combo-resumo { margin-top: -4px; }
-
-.cart-panel__obs-lancado {
-  color: var(--gm-accent);
-  margin-top: 2px;
-}
 
 .cart-panel__motivo-cancelado {
   color: var(--gm-red);
@@ -734,13 +722,13 @@ body:has(.jarvas-bell) .cart-panel__btn-finalizar .cart-panel__valor-inteiro {
 
 /* Tudo o que é texto do item cancelado fica riscado e apagado. */
 .cart-panel__item--cancelado .cart-panel__item-nome-texto,
-.cart-panel__item--cancelado .cart-panel__obs-lancado,
+.cart-panel__item--cancelado .detalhes-do-item--obs,
 .cart-panel__item--cancelado .cart-panel__item-preco-cancelado {
   color: var(--gm-muted);
   text-decoration: line-through;
 }
 
-.cart-panel__item--cancelado .cart-panel__combo-resumo { text-decoration: line-through; }
+.cart-panel__item--cancelado .detalhes-do-item--composicao { text-decoration: line-through; }
 
 .cart-panel__btn-remover {
   border: 1px solid color-mix(in srgb, var(--gm-red) 27%, transparent);

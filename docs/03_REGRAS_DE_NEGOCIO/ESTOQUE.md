@@ -26,7 +26,7 @@ O Estoque é alimentado automaticamente pela venda (decisão 009): ao finalizar 
 ## Permissões
 | Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
 |------|------|---------|-------|-----------|---------|
-| Ver estoque | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Ver estoque | ✓ | ✓ | com a permissão Estoque | não (rodada 319) | ✓ |
 | Registrar entrada/compra | ✓ | ✓ | — | — | — |
 | Dar entrada pela tela de Estoque, com a senha de um gerente ou admin | ✓ | ✓ | com a permissão Estoque | — | — |
 | Ajuste de inventário/perda | ✓ | ✓ | — | — | — |

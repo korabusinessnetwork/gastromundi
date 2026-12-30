@@ -15,6 +15,7 @@ import {
 import { CARGOS_MOVIMENTO_CAIXA } from "@/components/desktop/sidebar/apoio";
 import { comandasDoSalao } from "@/features/delivery/dados/deliveryPedidos";
 import { acessoAoDelivery } from "@/features/delivery/regras/acessoAoDelivery";
+import { abreOsManuais } from "@/features/manuais/regras/cargosDoManual";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { formatarReais } from "@/lib/dinheiro";
 
@@ -221,6 +222,9 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
     { to: "/app/configuracoes", label: "Configurações", perms: ["configuracoes"] },
   ].filter(item => item.perms.some(p => currentUser?.permissions?.[p]));
 
+  // Rodada 341: os Manuais, no pé do menu, são de toda a equipe.
+  const manuaisVisivel = abreOsManuais(currentUser, moduloHabilitado);
+
   // Fase 2 (ADR-005) — gating por plano: item com permissão de papel OK mas
   // módulo fora do plano do tenant aparece bloqueado (convite a upgrade),
   // nunca escondido nem quebrado (princípio nº 1 — intuitividade).
@@ -241,7 +245,7 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
     metodosCustom, pending, sales, sessaoAbertaEm, cancelarVendaFechada, width, customLabels, sz,
     podeMovimentarCaixa, abertas, naoCanceladas, fechadas, abrirCancelamento,
     confirmarCancelamento, openAuthRel, fecharAuthRel, handleAuthRelatorio, temRelatorio, relatorioVisivel,
-    allItems, bottomItems, bloqueadoPorPlano, caixaAberto, onFechamento, onAbertura,
+    allItems, bottomItems, manuaisVisivel, bloqueadoPorPlano, caixaAberto, onFechamento, onAbertura,
     onMovimentoCaixa, onLogout, onBackToChoice, onClose,
   };
 }

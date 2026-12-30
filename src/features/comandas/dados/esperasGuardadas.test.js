@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   PREFIXO_DAS_ESPERAS, donoDasEsperas, chaveDasEsperas, lerEsperasGuardadas, guardarEsperas,
-  deixarSoAsIguais, tirarEsperaDoAparelho,
+  deixarSoAsIguais, tirarEsperaDoAparelho, marcarEsperasLevadasAoCaixa,
 } from "./esperasGuardadas";
 import { VALIDADE_DA_ESPERA_MS } from "@/features/comandas/regras/esperasGuardadas";
 import { guardarTokenDeTeste, tokenDe } from "@/test/sessaoDeTeste";
@@ -245,5 +245,30 @@ describe("guardar e ler as esperas no aparelho", () => {
     expect(setItem).not.toHaveBeenCalled();
     expect(lerEsperasGuardadas(null, { agora: AGORA })).toEqual({ esperas: [], vencidas: 0 });
     setItem.mockRestore();
+  });
+});
+
+// Rodada 315 (TD102): o botão de sem internet sai da página antes de a tela gravar, então
+// a marca vai direto para o aparelho, como a do carrinho (rodada 314).
+describe("marcar as esperas levadas à página do Wi-Fi do caixa", () => {
+  const DONO_ANA = { tenant: LOJA_A, conta: "auth-ana" };
+  const marcadas = (dono) => lerEsperasGuardadas(dono, { agora: AGORA }).esperas.map((e) => [e.comanda, e.levadaAoCaixa === true]);
+
+  it("marca só as da tela na mesma versão, e ler devolve", () => {
+    guardarEsperas(DONO_ANA, [espera("7"), espera("9"), espera("12", { guardadaEm: AGORA - MINUTO })], { agora: AGORA });
+    marcarEsperasLevadasAoCaixa(DONO_ANA, [espera("7"), espera("12")]);
+    expect(marcadas(DONO_ANA)).toEqual([["7", true], ["9", false], ["12", false]]);
+  });
+
+  it("não lança, sem espaço deixa como estava, e sem dono ou com o carimbo de outro não mexe em nada", () => {
+    guardarEsperas(DONO_ANA, [espera("7")], { agora: AGORA });
+    const antes = window.localStorage.getItem(chaveDasEsperas(DONO_ANA));
+    marcarEsperasLevadasAoCaixa(DONO_ANA, [espera("7")], { storage: bloqueadoParaGravar() });
+    marcarEsperasLevadasAoCaixa(null, [espera("7")]);
+    marcarEsperasLevadasAoCaixa({ tenant: LOJA_B, conta: "auth-ana" }, [espera("7")]);
+    expect(window.localStorage.getItem(chaveDasEsperas(DONO_ANA))).toBe(antes);
+    window.localStorage.setItem(chaveDasEsperas({ tenant: LOJA_B, conta: "auth-ana" }), antes);
+    marcarEsperasLevadasAoCaixa({ tenant: LOJA_B, conta: "auth-ana" }, [espera("7")]);
+    expect(window.localStorage.getItem(chaveDasEsperas({ tenant: LOJA_B, conta: "auth-ana" }))).toBe(antes);
   });
 });

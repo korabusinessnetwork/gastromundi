@@ -9,6 +9,7 @@
 // tem a função: são a mesma conta que o banco faz.
 import { isErroDeRede } from "@/lib/offline/rede";
 import { recusaDaMensalidade } from "@/features/caixa/regras/avisosDoCancelamento";
+import { mesmoNoResumo } from "@/features/comandas/regras/itensDaConta";
 
 /**
  * Frases da senha recusada. O banco devolve as mesmas (migration 20270209), e o
@@ -77,16 +78,16 @@ export function pedidoDoItem(items, indice, qty) {
 }
 
 /**
- * O item agrupado da tela de finalizar (mesmo nome e preço) como pedidos de
- * cancelamento: a quantidade sai das linhas ativas do grupo, na ordem, e a
- * última pode ser parcial. É a conta que a tela de finalizar fazia.
+ * O item da tela de finalizar (`itensDoResumo`) como pedidos de cancelamento: a
+ * quantidade sai das linhas ativas do grupo dele, na ordem, e a última pode ser
+ * parcial. O que é do grupo é a mesma regra que o montou (`mesmoNoResumo`).
  */
-export function pedidosDoGrupo(items, { name, price }, qty) {
+export function pedidosDoGrupo(items, item, qty) {
   const lista = Array.isArray(items) ? items : [];
   const pedidos = [];
   let restante = qty;
   lista.forEach((linha, indice) => {
-    if (restante <= 0 || !linha || linha.cancelado || linha.name !== name || linha.price !== price) return;
+    if (restante <= 0 || !linha || linha.cancelado || !mesmoNoResumo(linha, item)) return;
     const daLinha = Math.min(linha.qty ?? 1, restante);
     restante -= daLinha;
     pedidos.push(pedidoDoItem(lista, indice, daLinha));

@@ -710,6 +710,63 @@ describe("useFinalizarPagamento, Leva 12 (offline-first no checkout)", () => {
     expect(appMock.enfileirarOffline.mock.calls[0][0].dados.id).toBe(enviado.id);
   });
 
+  // Rodada 317, ajuste da revisão: a venda foi para a fila e a internet voltou no
+  // instante seguinte. Tentada direto, a receita era recusada (a venda ainda não está no
+  // banco, 23503), que não é erro de rede, e o Financeiro ficava sem ela.
+  it.each([
+    ["dinheiro", { status: "recebido", descricao: "Venda, comanda 5" }],
+    ["fiado", { status: "previsto", descricao: "Fiado, comanda 5", vencimento: diaLocalDaqui(30) }],
+  ])("a receita de uma venda que foi para a fila vai direto para a fila, em %s", async (metodo, esperado) => {
+    // Sem a nota ligada: com a decisão 054 a nota não espera mais o adicional, e aqui
+    // só a ordem da venda e da receita importa (a nota na fila tem o teste abaixo).
+    emissaoFiscalLigadaMock.mockResolvedValueOnce(false);
+    const ordem = [];
+    const { finalizarPagamento } = setup({
+      addSale: vi.fn(async (sale) => { ordem.push(["insert_venda", sale.id]); return { error: null, offline: true }; }),
+      enfileirarOffline: vi.fn((op) => { ordem.push([op.tipo, op.dados]); }),
+    });
+    const onAviso = vi.fn();
+    const sale = await finalizarPagamento(selectedComanda, [], { ...payload, pagamentos: [{ metodo, valor: 30 }], clienteId: "cli-1" }, { onAviso });
+    await waitFor(() => expect(ordem).toHaveLength(2));
+    expect(ordem).toEqual([
+      ["insert_venda", sale.id],
+      ["insert_lancamento", expect.objectContaining({ id: expect.any(String), venda_id: sale.id, valor: 30, cliente_id: "cli-1", ...esperado })],
+    ]);
+    expect(criarLancamentoMock).not.toHaveBeenCalled();
+    expect(onAviso).not.toHaveBeenCalled();
+    expect(reportarFalhaMock).not.toHaveBeenCalled();
+  });
+
+  // Integração da rodada 317 (menor da revisão do ajuste): a nota ainda era tentada na
+  // hora, e o banco a recusava de qualquer jeito, porque a venda não está lá. Pendurada,
+  // ela só entrava na fila depois, com o nome de quem já tinha saído da venda.
+  it("a nota de uma venda que foi para a fila também vai direto para a fila, e a janela diz isso", async () => {
+    const { appMock, finalizarPagamento } = setup({
+      addonHabilitado: (a) => a === "nfe",
+      addSale: vi.fn(() => Promise.resolve({ error: null, offline: true })),
+    });
+    const onNfce = vi.fn();
+    const sale = await finalizarPagamento(selectedComanda, [], payload, { onNfce });
+    await waitFor(() => expect(onNfce).toHaveBeenCalled());
+    expect(appMock.enfileirarOffline.mock.calls.map(([op]) => op).filter((op) => op.tipo === "emitir_nfce"))
+      .toEqual([{ tipo: "emitir_nfce", vendaId: sale.id, venda: sale, usuario: "maria" }]);
+    expect(emitirDocumentoFiscalMock).not.toHaveBeenCalled();
+    expect(onNfce.mock.calls).toEqual([[{ estado: "concluido", resultado: { status: "erro", vendaId: sale.id, naFila: true }, venda: sale }]]);
+  });
+
+  it("a venda na fila de quem não emite nota continua sem nota e sem fila", async () => {
+    emissaoFiscalLigadaMock.mockResolvedValueOnce(false);
+    const { appMock, finalizarPagamento } = setup({
+      addonHabilitado: (a) => a === "nfe",
+      addSale: vi.fn(() => Promise.resolve({ error: null, offline: true })),
+    });
+    const onNfce = vi.fn();
+    await finalizarPagamento(selectedComanda, [], payload, { onNfce });
+    await waitFor(() => expect(appMock.enfileirarOffline).toHaveBeenCalledTimes(1));
+    expect(appMock.enfileirarOffline.mock.calls[0][0].tipo).toBe("insert_lancamento");
+    expect(onNfce).not.toHaveBeenCalled();
+  });
+
   it("erro DEFINITIVO do lançamento (não-rede) segue fire-and-forget, sem enfileirar", async () => {
     criarLancamentoMock.mockResolvedValueOnce({ data: null, error: { message: "violates row-level security policy" } });
     const { appMock, finalizarPagamento } = setup();

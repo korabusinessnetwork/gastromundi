@@ -9,7 +9,6 @@ import { FEATURE_BARCODE_SCANNER } from "@/constants/features";
 import { useBarcodeScanner } from "@/utils/useBarcodeScanner";
 import { useOpcoesDeVenda } from "./useOpcoesDeVenda";
 import { resumoErro } from "@/lib/observabilidade";
-import { mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
 import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { buscarClientePorId } from "@/features/clientes/dados/clientes";
 import { imprimirLancamento } from "@/features/impressao/regras/despacho";
@@ -20,6 +19,8 @@ import { useFinalizarPagamento } from "./useFinalizarPagamento";
 import { useTravaComanda } from "@/hooks/useTravaComanda";
 import { travadaPorOutro, nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
+import { acrescentar, mudarQuantidade } from "@/features/comandas/regras/linhaDoCarrinho";
+import { semMarcasDaTela } from "@/features/comandas/regras/pedidoConferido";
 import { pedidosDoGrupo } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { useCancelarComanda } from "./useCancelarComanda";
 import { comandasDoSalao } from "@/features/delivery/dados/deliveryPedidos";
@@ -460,15 +461,9 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
   };
 
   // ── Adicionar produto ao carrinho ──────────────────────────────
-  const handleAddProduct = (product) => {
-    setCartItems(prev => {
-      // Combo e produto avulso do mesmo principal são linhas diferentes
-      // (mesmoItemDeVenda compara id + comboId) — misturar cobraria errado.
-      const idx = prev.findIndex(i => mesmoItemDeVenda(i, product));
-      if (idx >= 0) return prev.map((i, n) => n === idx ? { ...i, qty: i.qty + 1 } : i);
-      return [...prev, { ...product, qty: 1, _key: Date.now() + Math.random() }];
-    });
-  };
+  // Em qual linha ele entra é regra só, com o celular (rodada 340): combo e produto
+  // avulso do mesmo principal são linhas diferentes, e a do pedido da mesa não cresce.
+  const handleAddProduct = (product) => setCartItems(prev => acrescentar(prev, product));
 
   // ── Barcode scan handler ──────────────────────────────────────
   const handleBarcodeScan = useCallback((code) => {
@@ -488,10 +483,8 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
 
   useBarcodeScanner(handleBarcodeScan, FEATURE_BARCODE_SCANNER && mode === "pedido");
 
-  const handleChangeQty = (index, newQty) => {
-    if (newQty <= 0) setCartItems(prev => prev.filter((_, i) => i !== index));
-    else             setCartItems(prev => prev.map((it, i) => i === index ? { ...it, qty: newQty } : it));
-  };
+  // `pediu`: quantos o cliente pediu, na linha do pedido da mesa (rodada 340).
+  const handleChangeQty = (index, newQty, pediu) => setCartItems(prev => mudarQuantidade(prev, index, newQty, { pediu }));
 
   const handleChangeObs = (index, obs) => {
     // obs is now an array of strings
@@ -525,7 +518,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
       // launched_at por item — mesmo padrão do Palm (MobilePage handleLancar):
       // é a fonte do horário de lançamento na via de produção (B1/F015).
       const agora      = new Date().toISOString();
-      const novos      = cartItems.map(({ _key, ...rest }) => ({ ...rest, launched_at: agora }));
+      const novos      = cartItems.map((item) => ({ ...semMarcasDaTela(item), launched_at: agora }));
       const acumulados = [...anteriores, ...novos];
       // Item cancelado não entra: senão a cerveja cancelada volta ao total
       // gravado no próximo lançamento e a comanda passa a mostrar um valor
@@ -604,7 +597,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
       }
       if (cartItems.length > 0) {
         const anteriores = Array.isArray(ordem.items) ? ordem.items : [];
-        const novos      = cartItems.map(({ _key, ...rest }) => rest);
+        const novos      = cartItems.map(semMarcasDaTela);
         const acumulados = [...anteriores, ...novos];
         const novoTotal  = totalItensAtivos(acumulados);
         const { error, offline } = await updatePending(ordem.id, { items: acumulados, total: novoTotal }, { baseItems: anteriores });
@@ -677,8 +670,8 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
   };
 
   // ── Remover (cancelar) item na tela de finalizar, Leva 15.1 ──
-  // Recebe o item agrupado do CheckoutView (name+price) e cancela a
-  // quantidade pedida nas linhas lançadas correspondentes, na ordem, a última
+  // Recebe o item da lista do CheckoutView (`itensDoResumo`) e cancela a
+  // quantidade pedida nas linhas lançadas do grupo dele, na ordem, a última
   // pela metade quando a remoção é parcial (pedidosDoGrupo).
   //
   // TD036 (rodada 207): quem cancela é o banco, com a senha conferida no mesmo

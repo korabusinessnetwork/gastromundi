@@ -7,12 +7,15 @@ import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
 import { LuMinus, LuPlus, LuFileText, LuTrash2, LuCheck, LuWallet, LuUser, LuX, LuLock, LuEye, LuEyeOff } from "react-icons/lu";
 import BotaoReimprimirVia from "./BotaoReimprimirVia";
+import DetalhesDoItem from "./DetalhesDoItem";
 import "./CartPanel.css";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { formatarReais } from "@/lib/dinheiro";
 import { plural } from "@/features/jarvas/regras/plural";
+import { composicaoDoItem } from "@/features/comandas/regras/composicaoDoItem";
+import MarcaDoPedidoDaMesa from "@/features/qrNaMesa/componentes/MarcaDoPedidoDaMesa";
 
 
 // `balcao`: o estabelecimento cobra na hora (Configurações, Como é o atendimento).
@@ -50,20 +53,11 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
 
   const getObs = (item) => Array.isArray(item.obs) ? item.obs : (item.obs ? [item.obs] : []);
 
-  // Composição visível no carrinho: o que já vem no combo (produtos e
-  // subprodutos) e as escolhas que o operador fez no combo ou no produto com
-  // seleção. Ele confere o que vai sem decorar a receita.
-  const resumoCombo = (item) => {
-    const fmt = (x, qtd) => (Number(qtd ?? 1) > 1 ? `${qtd}× ${x}` : x);
-    const partes = [
-      ...(item?.combo?.produtos ?? []).filter(p => p?.nome).map(p => fmt(p.nome, p.quantidade)),
-      ...(item?.combo?.subprodutos ?? []).filter(s => s?.nome).map(s => fmt(s.nome, s.quantidade)),
-      ...(item?.combo?.escolhas ?? []).filter(e => e?.nome).map(e => fmt(e.nome, e.qtd)),
-    ];
-    return partes.length ? partes.join(" + ") : null;
-  };
-
-  const addObsDraft = (i) => setDrafts(prev => ({ ...prev, [i]: prev[i] !== undefined ? prev[i] : "" }));
+  // O rascunho da observação é do item, e não do lugar dele: a linha que entra no meio da
+  // lista (rodada 340) levaria o "alergia a limão" para o item de cima.
+  const chaveDo = (i) => items[i]._key ?? i;
+  const semDraft = (chave) => setDrafts(prev => { const n = { ...prev }; delete n[chave]; return n; });
+  const addObsDraft = (i) => setDrafts(prev => ({ [chaveDo(i)]: "", ...prev }));
 
   const removeObs = (itemIdx, obsIdx) => {
     const arr = getObs(items[itemIdx]);
@@ -71,11 +65,10 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
   };
 
   const confirmDraft = (itemIdx) => {
-    const text = (drafts[itemIdx] ?? "").trim();
-    if (!text) { setDrafts(prev => { const n = { ...prev }; delete n[itemIdx]; return n; }); return; }
-    const arr = getObs(items[itemIdx]);
-    onChangeObs(itemIdx, [...arr, text]);
-    setDrafts(prev => { const n = { ...prev }; delete n[itemIdx]; return n; });
+    const chave = chaveDo(itemIdx);
+    const text = (drafts[chave] ?? "").trim();
+    if (text) onChangeObs(itemIdx, [...getObs(items[itemIdx]), text]);
+    semDraft(chave);
   };
 
   const abrirExcluir = (tipo, idx, item) => {
@@ -171,7 +164,6 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
               </div>
               {itensAcumulados.map((item, idx) => {
                 const qty      = item.qty ?? 1;
-                const obsArr   = Array.isArray(item.obs) ? item.obs : (item.obs ? [item.obs] : []);
                 const cancelado = !!item.cancelado;
                 return (
                   <div key={item.uid ?? idx} className={`cart-panel__item cart-panel__item--transicao cart-panel__item--lancado${cancelado ? " cart-panel__item--cancelado" : ""}`}>
@@ -181,14 +173,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                           <span className="cart-panel__item-nome-corte">{item.name}</span>
                           <span className="cart-panel__item-qty-mult">× {qty}</span>
                         </div>
-                        {resumoCombo(item) && (
-                          <div className="cart-panel__combo-resumo">
-                            ↳ {resumoCombo(item)}
-                          </div>
-                        )}
-                        {obsArr.map((obs, j) => (
-                          <div key={j} className="cart-panel__obs-lancado">↳ {obs}</div>
-                        ))}
+                        <DetalhesDoItem item={item} />
                         {cancelado && item.motivoCancelamento && (
                           <div className="cart-panel__motivo-cancelado">
                             Motivo: {item.motivoCancelamento}
@@ -235,7 +220,8 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
           )}
           {items.map((item, i) => {
             const obsArr   = getObs(item);
-            const hasDraft = drafts[i] !== undefined;
+            const chave    = chaveDo(i);
+            const hasDraft = drafts[chave] !== undefined;
             const hasObs   = obsArr.length > 0 || hasDraft;
             return (
               <div key={item._key ?? i} className="cart-panel__item cart-panel__item--novo">
@@ -271,9 +257,9 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                   </div>
                 </div>
 
-                {resumoCombo(item) && (
+                {composicaoDoItem(item) && (
                   <div className="cart-panel__combo-resumo">
-                    ↳ {resumoCombo(item)}
+                    ↳ {composicaoDoItem(item)}
                   </div>
                 )}
 
@@ -299,14 +285,16 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                   </div>
                 ))}
 
+                <MarcaDoPedidoDaMesa item={item} itens={items} />
+
                 {/* Campo de nova obs (draft) */}
                 {hasDraft && (
                   <div className="cart-panel__obs-draft">
                     <input
                       autoFocus
-                      value={drafts[i]}
-                      onChange={e => setDrafts(prev => ({ ...prev, [i]: e.target.value }))}
-                      onKeyDown={e => { if (e.key === "Enter") confirmDraft(i); if (e.key === "Escape") setDrafts(prev => { const n = { ...prev }; delete n[i]; return n; }); }}
+                      value={drafts[chave]}
+                      onChange={e => setDrafts(prev => ({ ...prev, [chave]: e.target.value }))}
+                      onKeyDown={e => { if (e.key === "Enter") confirmDraft(i); if (e.key === "Escape") semDraft(chave); }}
                       placeholder="Observação do item..."
                       maxLength={120}
                       className="cart-panel__obs-input"
@@ -400,6 +388,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                 <div className="cart-panel__modal-nome-item">
                   {confirmExcluir.item.name}
                 </div>
+                <DetalhesDoItem item={confirmExcluir.item} />
               </div>
             </div>
 

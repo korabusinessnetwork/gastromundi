@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   HORAS_DE_VALIDADE, VALIDADE_DA_ESPERA_MS, carimbarEspera, esperasParaGuardar, esperasDoGuardado,
   textoDasEsperasQueVoltaram, perguntaDeSair, explicacaoDeSair, textoDaListaGuardada, textoDeEnviadosAoSair,
-  textoDeGuardadosSemInternet,
+  textoDeGuardadosSemInternet, avisoDaEsperaLevada,
 } from "./esperasGuardadas";
 import { adicionarEspera } from "./pedidosEmEspera";
 
@@ -228,5 +228,43 @@ describe("o que a tela diz", () => {
   it("a linha da folha de esperas diz se elas estão guardadas", () => {
     expect(textoDaListaGuardada(true)).toBe("Guardados neste celular por até 2 horas.");
     expect(textoDaListaGuardada(false)).toBe("Não deu para guardar estes pedidos neste celular. Envie antes de sair ou recarregar.");
+  });
+});
+
+// Rodada 315 (TD102): a espera levada à página do Wi-Fi do caixa ganha a marca que o
+// carrinho ganhou na rodada 314, e volta pedindo para conferir a comanda.
+describe("a espera levada para a página do Wi-Fi do caixa", () => {
+  it("a marca vai e volta com a espera, só quando é verdadeira", () => {
+    const [guardada] = esperasParaGuardar([espera({ levadaAoCaixa: true })], AGORA);
+    expect(guardada.levadaAoCaixa).toBe(true);
+    expect(esperasDoGuardado([guardada], AGORA).esperas[0].levadaAoCaixa).toBe(true);
+    for (const estranha of [undefined, false, "sim", 1]) {
+      expect(esperasParaGuardar([espera({ levadaAoCaixa: estranha })], AGORA)[0]).not.toHaveProperty("levadaAoCaixa");
+      expect(esperasDoGuardado([{ ...guardada, levadaAoCaixa: estranha }], AGORA).esperas[0]).not.toHaveProperty("levadaAoCaixa");
+    }
+  });
+
+  it("o aviso da volta diz quantas foram levadas, e pede para conferir a comanda", () => {
+    expect(textoDasEsperasQueVoltaram({ voltaram: 1, vencidas: 0, levadas: 1 })).toBe(
+      "1 pedido em espera voltou. Ele foi levado para a página do Wi-Fi do caixa e pode já ter sido lançado por lá. Confira a comanda antes de enviar: se ele já estiver nela, tire da lista.",
+    );
+    expect(textoDasEsperasQueVoltaram({ voltaram: 2, vencidas: 1, levadas: 2 })).toBe(
+      "2 pedidos em espera voltaram. Eles foram levados para a página do Wi-Fi do caixa e podem já ter sido lançados por lá. Confira cada comanda antes de enviar: o que já estiver nela, tire da lista. "
+      + "1 pedido em espera tinha mais de 2 horas e foi descartado.",
+    );
+    expect(textoDasEsperasQueVoltaram({ voltaram: 3, vencidas: 0, levadas: 1 })).toBe(
+      "3 pedidos em espera voltaram. 1 deles foi levado para a página do Wi-Fi do caixa e pode já ter sido lançado por lá. Confira a comanda dele antes de enviar: se já estiver nela, tire da lista.",
+    );
+    expect(textoDasEsperasQueVoltaram({ voltaram: 3, vencidas: 0, levadas: 2 })).toBe(
+      "3 pedidos em espera voltaram. 2 deles foram levados para a página do Wi-Fi do caixa e podem já ter sido lançados por lá. Confira cada comanda antes de enviar: o que já estiver nela, tire da lista.",
+    );
+  });
+
+  it("a linha fixa da espera diz qual comanda conferir", () => {
+    expect(avisoDaEsperaLevada({ comanda: "7" })).toBeNull();
+    expect(avisoDaEsperaLevada({ comanda: "7", levadaAoCaixa: true }))
+      .toBe("Este pedido pode já ter sido lançado pela página do Wi-Fi do caixa. Confira a Comanda 7 antes de enviar.");
+    expect(avisoDaEsperaLevada({ comanda: "Balcão", levadaAoCaixa: true }))
+      .toBe("Este pedido pode já ter sido lançado pela página do Wi-Fi do caixa. Confira a comanda Balcão antes de enviar.");
   });
 });

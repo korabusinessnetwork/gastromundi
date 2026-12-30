@@ -25,6 +25,10 @@
 // (`deixarSoAsIguais`): a enviada não volta, e a antiga que nunca foi enviada
 // não se perde.
 //
+// Rodada 315: a espera levada à página do Wi-Fi do caixa é marcada no toque
+// (`marcarEsperasLevadasAoCaixa`), como o carrinho, e volta pedindo para conferir a
+// comanda antes de enviar.
+//
 // Rodada 314: o carrinho do celular também fica guardado no aparelho
 // (`carrinhoGuardado.js`, ao lado), com o mesmo dono, o mesmo carimbo, a mesma
 // limpeza das vencidas e a mesma regravação quando a cota estoura. Essas peças
@@ -33,7 +37,7 @@
 
 import { estabelecimentoDoToken } from "@/lib/tokenSessao";
 import { lerContaDoTokenLocal, lerTokenAuthLocal } from "@/utils/session";
-import { esperasDoGuardado, esperasParaGuardar } from "@/features/comandas/regras/esperasGuardadas";
+import { esperasDoGuardado, esperasParaGuardar, mesmaEspera } from "@/features/comandas/regras/esperasGuardadas";
 
 export const PREFIXO_DAS_ESPERAS = "kora.esperas.v1:";
 
@@ -143,9 +147,6 @@ export function lerEsperasGuardadas(dono, { agora = Date.now(), storage = storag
   limparSemNadaValido(storage, PREFIXO_DAS_ESPERAS, (g) => esperasDoGuardado(g?.esperas, agora).esperas.length > 0);
   return lidas;
 }
-
-/** A mesma espera na mesma versão: mesma comanda e mesma hora da última mudança. */
-const mesmaEspera = (a, b) => a?.comanda === b?.comanda && a?.guardadaEm === b?.guardadaEm;
 
 /**
  * Regrava na chave do dono só a parte do que já está lá que ainda vale:
@@ -259,4 +260,29 @@ export function deixarSoAsIguais(dono, esperasDaTela, { storage = storagePadrao(
 export function tirarEsperaDoAparelho(dono, espera, { storage = storagePadrao() } = {}) {
   if (!dono || !storage || !espera) return;
   regravarAsEsperas(storage, dono, (e) => !mesmaEspera(espera, e));
+}
+
+/**
+ * Marca no aparelho que as esperas da tela foram levadas para a página do Wi-Fi do
+ * caixa (rodada 315, como o carrinho na 314). O botão "Sem internet, lançar pelo Wi-Fi
+ * do caixa" sai para outra origem, onde o garçom monta e lança de novo o que precisa
+ * sair agora; as esperas continuam guardadas aqui e, na volta, a tela pede para conferir
+ * a comanda antes de enviar. Gravado na hora do toque, pela camada de dados, porque a
+ * página sai antes de a tela gravar qualquer coisa. Só marca a mesma versão (mesma
+ * comanda e mesma hora); sem espaço, ou com o storage bloqueado, deixa como estava.
+ * Nunca lança.
+ *
+ * @param {{ tenant: string, conta: string } | null} dono
+ * @param {object[]} esperasDaTela
+ * @param {{ storage?: Storage | null }} [opcoes]
+ */
+export function marcarEsperasLevadasAoCaixa(dono, esperasDaTela, { storage = storagePadrao() } = {}) {
+  if (!dono || !storage) return;
+  const chave = chaveDasEsperas(dono);
+  const guardado = lerDoDono(storage, chave, dono);
+  if (!Array.isArray(guardado?.esperas)) return;
+  const esperas = guardado.esperas.map((e) => (esperasDaTela.some((t) => mesmaEspera(t, e)) ? { ...e, levadaAoCaixa: true } : e));
+  try {
+    storage.setItem(chave, JSON.stringify({ ...guardado, esperas }));
+  } catch { /* fica como estava */ }
 }

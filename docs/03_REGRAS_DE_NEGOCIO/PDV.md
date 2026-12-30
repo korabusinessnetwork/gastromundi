@@ -327,15 +327,26 @@ a comanda: alguém da equipe confere e lança**, sempre, sem opção de ir diret
   outro chega a este aparelho, sem ninguém tocar em nada e também com escolha por fazer, ou ao lançar, quando o sistema
   confere de novo. Vale também sem internet, ou com ela falhando, se a comanda do outro já chegou. Se ela ainda não chegou, o
   lançamento segue, como qualquer outro.
-- **Do carrinho sai só o que veio do pedido.** O que a pessoa somou ao item do cliente, tocando na grade ou no "+", fica, sem a
-  observação dele, e o aviso diz que ficou. Enquanto está no carrinho, o que ela soma entra na mesma linha, como em qualquer
-  item com observação.
+- **O que a pessoa soma vai em outra linha, sem a observação do cliente.** Vale no celular do garçom e na Frente de Caixa, pela
+  grade ou pelo "+" (decisão do dono de 2026-12-30, rodada 340). A linha do cliente nunca passa do que ele pediu, tem a marca
+  "Pedido da mesa", e as duas continuam separadas na comanda, na cozinha, na transferência e na tela de finalizar. Na conta
+  impressa o mesmo produto sai numa linha só.
+- **Do carrinho sai só o que veio do pedido.** O que a pessoa pôs a mais fica, e o aviso diz isso.
+- **A tela avisa quando o carrinho engana.** Tirado o item do cliente com um parecido da pessoa ficando, em qualquer ordem: se o
+  pedido saiu inteiro, que ele continua na lista; se ainda vai outro item dele, que o da pessoa está sem a observação, e como
+  levá-la. O aviso sai sozinho quando o pedido é lançado ou recusado. No celular, nenhum aviso comum fica por cima dele.
+- **Na tela de finalizar, só são uma linha os itens iguais em tudo**: produto, preço, escolha, observação e dono (o pedido da mesa
+  ou a equipe). O Refri de Coca e o de Fanta são duas. Na conta impressa continuam por nome e preço.
 - **Só lança o que a pessoa mandou lançar.** Se ela sai e abre outra comanda enquanto o sistema confere, ou volta e pega o mesmo
   pedido outra vez, a resposta atrasada não lança nada sozinha.
 - **A comanda escolhida pelo número que ainda não tem mesa** abre a janela da mesa com a do pedido já escrita. No celular do
   garçom, a mesa vai junto no lançamento.
 - **"Não vou lançar"** pergunta antes, tira o pedido de todos os aparelhos e avisa o cliente de que o garçom vai falar com ele. Se
   os itens estavam no carrinho deste celular, saem dele.
+- **Quando um item do pedido da mesa acaba com ele no carrinho do celular** (rodada 316), a pessoa tira o item e avisa a mesa;
+  o resto vai para a comanda com a marca do pedido. Se era o único, o pedido continua na aba Comandas. A escolha que acabou
+  (o sabor) é trocada sempre pelo próprio pedido, em Ver pedido, e nunca pela grade: o item da grade não leva a observação do
+  cliente nem a marca, e poderia ir duas vezes para a cozinha. A troca precisa de internet, e a tela diz.
 - **No celular do garçom** o pedido da mesa pede o carrinho vazio e nenhuma espera guardada, e não vai para a espera. Limpar
   carrinho desiste do pedido inteiro; tirar um item só tira aquele, e o que falta escolher continua à vista. Enquanto faltar
   escolher, o pedido de outra mesa espera, com o aviso. A comanda para onde o pedido ia fica em uso por este celular só
@@ -632,7 +643,7 @@ porque a venda não os tinha tirado. Nada entra sozinho.
 ## Permissões
 | Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
 |------|------|---------|-------|-----------|---------|
-| Registrar venda | ✓ | ✓ | ✓ | ✓ | — |
+| Registrar venda | ✓ | ✓ | ✓ | não (lança o pedido pelo Palm; quem cobra é o caixa) | — |
 | Dar desconto | ✓ (com senha) | ✓ (com senha) | (senha de gerente ou admin) | (senha de gerente ou admin) | — |
 | Cancelar venda | ✓ | ✓ | (autorização) | — | — |
 | Pedir a conta e cancelar o pedido | ✓ | ✓ | ✓ | ✓ (com o Palm) | — |
@@ -652,9 +663,15 @@ porque a venda não os tinha tirado. Nada entra sozinho.
 
 **Preço, cardápio e dados fiscais só mudam por quem está ativo no cadastro com o cargo da tabela**, e o banco confere
 isso na hora de gravar (migration 20270331, TD072). Quem foi desligado ou rebaixado com o sistema aberto não muda mais
-nenhum deles, mesmo que o acesso antigo ainda valha por até uma hora. Liberar o Cadastro de Produtos para o caixa ou o
-garçom em Configurações, Usuários, mostra a tela, mas o banco já não aceitava a mudança e continua não aceitando. Vender,
+nenhum deles, mesmo que o acesso antigo ainda valha por até uma hora. O Cadastro de Produtos não
+é oferecido ao caixa nem ao garçom em Configurações, Usuários (rodada 318, decisão 068), e quem tinha ligado antes deixa
+de ver a tela. Eles veem o preço na Frente de Caixa e na aba Pedido do celular. Vender,
 baixar o estoque e avisar que um produto acabou não dependem desta regra.
+
+**Configurações, Usuários só oferece o que funciona para o cargo** (rodada 319, decisão 069): Frente de Caixa, Estoque e
+Relatórios do caixa para cima; Financeiro, Configurações, Jarvas e Cadastro de Produtos só para gerente e administrador. O
+garçom pode ter Palm, Cozinha e Clientes. Transferir itens vem com a Frente de Caixa, e não é uma permissão à parte. A regra
+mora em `src/constants/roles.js`, e um guarda a compara com as migrations.
 
 **A recusa diz o que resolve, em português** (rodada 300). Quando o banco recusa a gravação do Cadastro de Produtos por
 acesso, a tela diz "Nada foi gravado. Seu acesso pode ter mudado: saia do sistema e entre de novo.", e nunca o texto
@@ -755,7 +772,8 @@ No Salvar do produto (ajuste da revisão da rodada 300):
 **Quem não é da gerência só olha** (ajuste da revisão da rodada 300). O caixa ou o garçom com o Cadastro de Produtos
 liberado pela matriz vê os produtos, os subprodutos e os combos, sem os botões de criar, editar e excluir, e com o selo
 "Ativo" e o "À venda" travados. Quem perde a gerência com a tela aberta e continua nela tem a janela que estava aberta
-(produto, categorias, subproduto, combo, confirmação de exclusão) fechada, com o aviso do cargo novo no alto.
+(produto, categorias, subproduto, combo, confirmação de exclusão) fechada, com o aviso do cargo novo no alto. Desde a
+rodada 318 só chega aí quem perde a gerência com a tela aberta e ainda não foi tirado dela.
 
 ## Exceções
 - **Modo offline/resiliência** (roadmap): venda registrada localmente e sincronizada depois — não pode parar o balcão.
