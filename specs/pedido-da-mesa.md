@@ -204,6 +204,7 @@ pela conferência, sem mudança (`usePdvComPedidoDaMesa.test.jsx`).
    forma como a comanda é gravada. Fica para o dono decidir.
 2. **O item somado pela grade** a um que veio da mesa entra na mesma linha, com a observação do cliente, como já acontece com qualquer item
    com observação: quem lança lê a linha antes. Se o pedido sai do carrinho, o que passa do que veio dele fica, sem a observação.
+   **Fechado na rodada 340** (`specs/pedido-da-mesa-linha-separada.md`): o dono decidiu separar em outra linha, sem a observação, nas duas telas.
 3. **O cliente cancelar o pedido** antes de alguém pegar, e **escolher as opções** do produto, são os próximos passos naturais.
 4. **Quem tem a foto do QR Code** pode encher a mesa com oito pedidos falsos, e os de verdade esperam até alguém tocar em Não vou lançar. É
    o mesmo risco do chamado; trocar o QR Code da mesa ou desligar a chave resolve. Fazendo isso ele também **deduz quantos pedidos
@@ -305,6 +306,8 @@ deixa de valer junto.
 2. **Do carrinho sai só o que veio do pedido.** A soma na grade, ou no "+", continua na mesma linha, como em qualquer item com observação. O que passa do que o
    cliente pediu fica, sem a marca nem a observação dele, e a frase diz: "Os itens dele saíram do carrinho, e o que você pôs a mais ficou.". Preferi isso a a grade
    criar outra linha: a linha nova não resolveria o "+" da própria linha, e mudaria a grade para todo item com observação.
+   **Mudou na rodada 340, por decisão do dono de 2026-12-30** (`specs/pedido-da-mesa-linha-separada.md`): o que a pessoa soma, na grade ou no "+", vai em linha
+   separada, sem a observação do cliente, e só para o item do pedido da mesa.
 3. **A marca que chega tira o pedido na hora**, com itens no carrinho ou só com escolhas por fazer, haja ou não internet, e o de outra mesa já pode entrar. A marca do
    próprio lançamento não é confundida: enquanto ele não termina, nada sai; terminado, o carrinho já está vazio. Se a gravação daqui falha, os itens continuam. A
    marca que chega durante a conferência também vale, mesmo que o banco tenha respondido, antes dela, que o pedido ainda era daqui.
@@ -330,7 +333,8 @@ deixa de valer junto.
     "a comanda de destino não fica presa depois que o pedido sai do carrinho" em `MobilePage.pedidoDaMesa.test.jsx`, com o `useTravaComanda` de verdade.
 31. Quando o pedido sai, o que a pessoa somou na grade ou no "+" fica no carrinho, sem a marca nem a observação do cliente, e o aviso diz isso. Prova: "o que a pessoa
     somou na grade fica..." e "o que ela somou no + ..." em `PDVView.pedidoDaMesa.test.jsx`; "o que o garçom somou na grade..." em `MobilePage.pedidoDaMesa.test.jsx`;
-    "o que passa do que veio do pedido..." em `pedidoDaMesa.test.js`.
+    "o que passa do que veio do pedido..." em `pedidoDaMesa.test.js`. **Desde a rodada 340** o que ela soma já está em linha dela, sem a marca nem a observação, e
+    a prova é a dos critérios 1, 3 e 12 de `specs/pedido-da-mesa-linha-separada.md`.
 32. A marca do pedido que aparece numa comanda da tela o tira na hora, com o aviso, também com escolha por fazer e sem internet, e o de outra mesa pode entrar; a do
     próprio lançamento, dando certo ou falhando, não. Prova: "outro aparelho lançou, e a marca chega a esta tela" em `PDVView.pedidoDaMesa.test.jsx`; "outro lançou com a
     escolha daqui por fazer..." e "nem duas vezes, com a comanda do outro aparelho já na tela" em `MobilePage.pedidoDaMesa.test.jsx`; "o banco disse que o pedido é

@@ -13,6 +13,7 @@ import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { formatarReais } from "@/lib/dinheiro";
 import { plural } from "@/features/jarvas/regras/plural";
+import MarcaDoPedidoDaMesa from "@/features/qrNaMesa/componentes/MarcaDoPedidoDaMesa";
 
 
 // `balcao`: o estabelecimento cobra na hora (Configurações, Como é o atendimento).
@@ -63,7 +64,11 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
     return partes.length ? partes.join(" + ") : null;
   };
 
-  const addObsDraft = (i) => setDrafts(prev => ({ ...prev, [i]: prev[i] !== undefined ? prev[i] : "" }));
+  // O rascunho da observação é do item, e não do lugar dele: a linha que entra no meio da
+  // lista (rodada 340) levaria o "alergia a limão" para o item de cima.
+  const chaveDo = (i) => items[i]._key ?? i;
+  const semDraft = (chave) => setDrafts(prev => { const n = { ...prev }; delete n[chave]; return n; });
+  const addObsDraft = (i) => setDrafts(prev => ({ [chaveDo(i)]: "", ...prev }));
 
   const removeObs = (itemIdx, obsIdx) => {
     const arr = getObs(items[itemIdx]);
@@ -71,11 +76,10 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
   };
 
   const confirmDraft = (itemIdx) => {
-    const text = (drafts[itemIdx] ?? "").trim();
-    if (!text) { setDrafts(prev => { const n = { ...prev }; delete n[itemIdx]; return n; }); return; }
-    const arr = getObs(items[itemIdx]);
-    onChangeObs(itemIdx, [...arr, text]);
-    setDrafts(prev => { const n = { ...prev }; delete n[itemIdx]; return n; });
+    const chave = chaveDo(itemIdx);
+    const text = (drafts[chave] ?? "").trim();
+    if (text) onChangeObs(itemIdx, [...getObs(items[itemIdx]), text]);
+    semDraft(chave);
   };
 
   const abrirExcluir = (tipo, idx, item) => {
@@ -235,7 +239,8 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
           )}
           {items.map((item, i) => {
             const obsArr   = getObs(item);
-            const hasDraft = drafts[i] !== undefined;
+            const chave    = chaveDo(i);
+            const hasDraft = drafts[chave] !== undefined;
             const hasObs   = obsArr.length > 0 || hasDraft;
             return (
               <div key={item._key ?? i} className="cart-panel__item cart-panel__item--novo">
@@ -299,14 +304,16 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                   </div>
                 ))}
 
+                <MarcaDoPedidoDaMesa item={item} itens={items} />
+
                 {/* Campo de nova obs (draft) */}
                 {hasDraft && (
                   <div className="cart-panel__obs-draft">
                     <input
                       autoFocus
-                      value={drafts[i]}
-                      onChange={e => setDrafts(prev => ({ ...prev, [i]: e.target.value }))}
-                      onKeyDown={e => { if (e.key === "Enter") confirmDraft(i); if (e.key === "Escape") setDrafts(prev => { const n = { ...prev }; delete n[i]; return n; }); }}
+                      value={drafts[chave]}
+                      onChange={e => setDrafts(prev => ({ ...prev, [chave]: e.target.value }))}
+                      onKeyDown={e => { if (e.key === "Enter") confirmDraft(i); if (e.key === "Escape") semDraft(chave); }}
                       placeholder="Observação do item..."
                       maxLength={120}
                       className="cart-panel__obs-input"

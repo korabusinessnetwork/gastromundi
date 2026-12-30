@@ -137,8 +137,8 @@ describe("conferirPedido, o pedido da mesa", () => {
     }
   });
 
-  // O passo completo: limpar tira também o que a pessoa pôs, em linha dela ou somado na do pedido
-  // (rodada 320), que a conferência não distingue. A frase é uma só (integração).
+  // O passo completo: limpar tira também o que a pessoa pôs, na linha dela (rodada 340). A frase é
+  // uma só (integração da rodada 316).
   it("com outro item do pedido ficando, diz sempre para pôr de novo o que a pessoa tiver acrescentado", () => {
     const doGarcom = { id: 1, name: "Suco", price: 12, qty: 1 };
     const frase = (...itens) => fraseNaLinha(conferirPedido([pizzaDaMesa, ...itens], comAviso(21)).mudancas[0]);
@@ -247,6 +247,15 @@ describe("o que a tela diz", () => {
       "Pão saiu do pedido, e não sobrou nada nele. O pedido da mesa continua na aba Comandas: toque em Ver pedido para lançar de novo ou avisar a mesa.",
     );
     expect(textoDoQueSaiuDoPedido([mudancas[1]], { comanda: "Balcão", vazio: true })).toBe("Pão saiu do pedido da comanda Balcão, e não sobrou nada nele.");
+  });
+
+  // Rodada 340: o mesmo item tem duas linhas, a do cliente e a da pessoa, e as duas podem travar juntas.
+  it("ao tirar as duas linhas do mesmo item, diz o nome uma vez, com a quantidade das duas", () => {
+    const { mudancas: doisPaes } = conferirPedido([{ ...PAO, qty: 2, obs: ["bem tostado"], pedidoDaMesa: "ped1" }, { ...PAO, qty: 1 }], CATALOGO);
+    expect(doisPaes.map((m) => m.trava)).toEqual([true, true]);
+    expect(doisPaes.map(fraseNaLinha)).toEqual([expect.stringMatching(/Avise a mesa\.$/), expect.not.stringMatching(/mesa/)]);
+    expect(textoDoQueSaiuDoPedido(doisPaes)).toBe("3× Pão saiu do pedido.");
+    expect(textoDoQueSaiuDoPedido([...doisPaes, mudancas[2]])).toBe("3× Pão e Pizza (Calabresa) saíram do pedido.");
   });
 
   // Ajuste 1 da revisão.

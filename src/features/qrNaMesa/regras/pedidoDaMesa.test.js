@@ -163,12 +163,14 @@ describe("os itens no carrinho", () => {
     expect(pedidosNoCarrinho([])).toEqual([]);
   });
 
-  it("o que passa do que veio do pedido é de quem somou: fica, sem a marca nem a observação do cliente", () => {
-    const veio = [{ _key: 1, id: 1, qty: 2, obs: ["sem gelo"], pedidoDaMesa: "p1" }, { _key: 2, id: 2, qty: 1, pedidoDaMesa: "p1" }, { _key: 3, id: 3, qty: 3, pedidoDaMesa: "p1" }];
-    const carrinho = [{ ...veio[0], qty: 5, obs: ["sem gelo", "copo alto"] }, { ...veio[1], qty: 2 }, { ...veio[2], qty: 1 }, { _key: 9, id: 1, qty: 1 }];
-    expect(semOPedido(carrinho, "p1", veio)).toEqual([{ _key: 1, id: 1, qty: 3, obs: ["copo alto"] }, { _key: 2, id: 2, qty: 1 }, { _key: 9, id: 1, qty: 1 }]);
-    expect(semOPedido([{ ...veio[0], qty: 3 }], "p1", veio)).toEqual([{ _key: 1, id: 1, qty: 1 }]);
-    expect(semOPedido(veio, "p1", veio)).toEqual([]);
+  // Rodada 340: o que a pessoa acrescenta tem linha dela, e a do pedido sai inteira, também com a
+  // observação que ela escreveu nela pela Frente de Caixa.
+  it("a linha do pedido sai inteira, e a da pessoa do mesmo item fica como estava", () => {
+    const daPessoa = { _key: 9, id: 1, qty: 1, obs: ["copo alto"] };
+    const carrinho = [{ _key: 1, id: 1, qty: 2, obs: ["sem gelo", "bem cheio"], pedidoDaMesa: "p1" }, daPessoa, { _key: 2, id: 2, qty: 1, pedidoDaMesa: "p1" }];
+    const ficou = semOPedido(carrinho, "p1");
+    expect(ficou).toEqual([daPessoa]);
+    expect(ficou[0]).toBe(daPessoa);
   });
 });
 

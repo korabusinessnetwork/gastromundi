@@ -214,10 +214,11 @@ export const MANUAIS = [
           "A mesa aparece no alto das comandas e no “Mapa”, com o aviso e o som de sempre. Toque em “Ver pedido”. Nada foi para a cozinha ainda.",
           "Confira os itens e as observações e toque em “Pôr na comanda”. Se a mesa não tem comanda, ou tem mais de uma, a tela pergunta em qual.",
           "Os itens entram no carrinho. Se um deles pede sabor ou tamanho, a faixa diz “Falta escolher”: pergunte à mesa e escolha.",
+          "Quer somar mais algum? Toque no produto, ou no botão de mais do item. O que você acrescenta vai em outra linha, sem a observação do cliente. Se o seu também precisa dela, escreva em “Obs.” na linha dele. O que o cliente mandou fica com a marca “Pedido da mesa”.",
           "Confira o carrinho e toque em “Lançar pedido”. Só agora ele vai para a cozinha, e o cliente vê que o pedido foi anotado.",
           "Não dá para atender? Toque em “Não vou lançar” e em “Sim, avisar a mesa”. O cliente lê que o garçom vai falar com ele.",
         ],
-        dica: "Se outro aparelho lançar o mesmo pedido, ele sai sozinho do seu carrinho, com um aviso, e o que você tinha somado por conta própria fica. O item que acabou aparece em “Ficou de fora, avise a mesa”. Pedido sem resposta sai da lista depois de duas horas. Sem internet, confira com a equipe antes de lançar, para o mesmo pedido não ir duas vezes.",
+        dica: "Se outro aparelho lançar o mesmo pedido, ele sai sozinho do seu carrinho, com um aviso, e o que você tinha acrescentado por conta própria fica. O item que acabou aparece em “Ficou de fora, avise a mesa”. Pedido sem resposta sai da lista depois de duas horas. Sem internet, confira com a equipe antes de lançar, para o mesmo pedido não ir duas vezes.",
       },
       {
         titulo: "Ir para o pagamento",

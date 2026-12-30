@@ -32,8 +32,8 @@ const emLista = (partes) => (partes.length < 2 ? partes.join("") : `${partes.sli
  */
 export const comoDoAparelho = (item) => ({ ...item, doAparelho: true });
 
-/** O item sem o que é só da tela (a chave da lista, a marca de cima e a de levado ao caixa), como ele vai para a comanda. */
-export const semMarcasDaTela = ({ _key, doAparelho: _doAparelho, levadoAoCaixa: _levado, ...item }) => item;
+/** O item sem o que é só da tela (a chave da lista e as marcas dela), como ele vai para a comanda. */
+export const semMarcasDaTela = ({ _key, doAparelho: _doAparelho, levadoAoCaixa: _levado, escolhasDeAgora: _deAgora, ...item }) => item;
 
 const naoVai = ({ situacao }) => situacao === "fora" || situacao === "remontar";
 
@@ -47,9 +47,10 @@ function nomeDoItem(item) {
  * O item só pode ir depois de conferido com as escolhas e os combos da tela. O do pedido da
  * mesa (rodada 320) não: ele é montado com as escolhas e os combos lidos na hora em que entra
  * no carrinho, e os da tela são de quando ela abriu. Conferido com eles, o combo cadastrado
- * depois "não existiria" e o acréscimo voltaria ao preço velho.
+ * depois "não existiria" e o acréscimo voltaria ao preço velho. Nem o que a pessoa pôs pelo mais
+ * dessa linha, que nasce com as mesmas escolhas (`escolhasDeAgora`, rodada 340).
  */
-export const dependeDasEscolhas = (item) => !doPedidoDaMesa(item);
+export const dependeDasEscolhas = (item) => !doPedidoDaMesa(item) && !item?.escolhasDeAgora;
 
 /**
  * O item conferido com o que vale para ele: o do pedido da mesa, só com o que depende dos
@@ -68,8 +69,8 @@ function conferirCom(item, { escolhasACaminho, ...catalogo }) {
  * também sai, o pedido volta inteiro para a lista, e ele vai duas vezes para a cozinha (ajuste
  * da revisão). `ficam` são os itens do carrinho que não travam:
  * - `limpar`: fica outro item do pedido. Limpando o carrinho, ele é posto de novo inteiro. Limpar
- *   leva também o que a pessoa acrescentou, em linha dela ou somado na do pedido (rodada 320), que
- *   daqui não se distingue: a frase sempre lembra de pôr de novo (integração);
+ *   leva também o que a pessoa acrescentou, que tem linha dela (rodada 340): a frase sempre lembra
+ *   de pôr de novo (integração);
  * - `pedido`: não fica nenhum, e tirar o que travou já esvazia o carrinho;
  * - `depois`: não fica nenhum do pedido, mas fica um da pessoa, e com ele no carrinho o Ver
  *   pedido é recusado: antes é preciso lançar ou limpar o carrinho.
@@ -214,6 +215,13 @@ export function pedidoDaMesaDepoisDeTirar(tirados, ficam, faltaEscolher = false)
   return vazio ? "antesDeLancar" : "limpar";
 }
 
+/** O que saiu, com o nome uma vez: a linha do cliente e a da pessoa podem travar juntas (rodada 340). */
+const porNome = (tirados) => tirados.reduce((juntos, { nome, qtd = 1 }) => {
+  const igual = juntos.find((j) => j.nome === nome);
+  if (!igual) return [...juntos, { nome, qtd }];
+  return juntos.map((j) => (j === igual ? { nome, qtd: j.qtd + qtd } : j));
+}, []);
+
 /**
  * O aviso de depois do toque em Tirar do pedido, com quantos saíram de cada item.
  *
@@ -225,7 +233,8 @@ export function pedidoDaMesaDepoisDeTirar(tirados, ficam, faltaEscolher = false)
  */
 export function textoDoQueSaiuDoPedido(tirados, { comanda, vazio = false, pedidoDaMesa, ficouAberta } = {}) {
   const deOnde = comanda ? `do pedido da ${rotuloNaFrase(comanda)}` : "do pedido";
-  const partes = [`${emLista(tirados.map(comQuantidade))} ${plural(tirados.length, "saiu", "saíram")} ${deOnde}${vazio ? ", e não sobrou nada nele" : ""}.`];
+  const sairam = porNome(tirados);
+  const partes = [`${emLista(sairam.map(comQuantidade))} ${plural(sairam.length, "saiu", "saíram")} ${deOnde}${vazio ? ", e não sobrou nada nele" : ""}.`];
   if (pedidoDaMesa) partes.push(DO_PEDIDO_DA_MESA[pedidoDaMesa](tirados.some((t) => t.semInternet)));
   if (ficouAberta) partes.push(`A ${rotuloNaFrase(ficouAberta)} ficou aberta, sem itens: use no próximo pedido, ou peça ao caixa para cancelar.`);
   return partes.join(" ");

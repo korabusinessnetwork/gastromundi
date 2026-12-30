@@ -184,7 +184,9 @@ com a versão antiga continua lançando o que acabou com o pedido aberto.
   Fechar de vez é gravar a comanda já com os itens, de uma vez só, e isso muda o caminho de todo lançamento novo do celular.
 - **O toque na grade soma na linha do pedido da mesa que tem observação** (rodada 320): o Chope que o garçom acrescenta vai para a cozinha com o
   "sem gelo" do cliente. É anterior à rodada, e é **decisão escrita da rodada 320** (`specs/pedido-da-mesa.md`, item 2 do ajuste da revisão, critério 31 e
-  resíduo 2), que considerou e descartou pôr o item da grade em outra linha. Por que não mudou aqui está na seção 12, ponto 6.
+  resíduo 2), que considerou e descartou pôr o item da grade em outra linha. Por que não mudou aqui está na seção 12, ponto 6. **Fechado na rodada 340**, por
+  decisão do dono de 2026-12-30: o que o garçom ou o caixa acrescenta vai em linha separada, sem a observação (`specs/pedido-da-mesa-linha-separada.md`). A
+  frase da seção 13, ponto 1, não mudou: limpar o carrinho continua levando os dois.
 - **O garçom monta pela grade, por conta própria, a escolha que acabou no pedido da mesa** (ajuste da revisão): a tela não manda mais fazer isso, e diz
   por onde é, mas a grade continua aberta para vender o mesmo produto a quem pediu mais um, e não há como distinguir os dois toques. O item dele vai sem
   a marca, como todo item da pessoa. Por esse caminho o item em dobro da seção 12, ponto 1, continua possível: se o outro item do pedido também sai do

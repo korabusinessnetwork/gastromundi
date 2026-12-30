@@ -186,6 +186,20 @@
   min-width: 0;
 }
 
+/* A marca do pedido da mesa vem embaixo, na largura toda: quando a frase cresce no toque do mais, o
+   botão não sai de baixo do dedo. */
+.carrinho-sheet__item--da-mesa {
+  flex-wrap: wrap;
+}
+
+.carrinho-sheet__item--da-mesa .carrinho-sheet__item-info {
+  flex: 1 1 0;
+}
+
+.carrinho-sheet__item--da-mesa .marca-do-pedido {
+  flex: 1 0 100%;
+}
+
 .carrinho-sheet__item-nome {
   display: flex;
   align-items: center;

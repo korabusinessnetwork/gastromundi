@@ -102,6 +102,7 @@ export function useCelularComPedidoDaMesa(tela) {
       if (Array.isArray(itens) && itens.length === 0) largar();
       tela.setCartItems(itens);
     },
+    handleChangeQty: pedido.mudarQtd(tela.handleChangeQty),
     abrirModalLancar: comAComanda(tela.abrirModalLancar),
     ...(tela.lancarESair ? { lancarESair: () => {
       // A pergunta do Sair ficaria por cima da escolha que falta.

@@ -177,6 +177,14 @@ describe("adicionarEspera, o pedido que voltou do aparelho", () => {
     expect(juntada.items.map((i) => [i.id, i.qty])).toEqual([["a", 2], ["b", 2], ["a", 1]]);
   });
 
+  // Rodada 340: a regra de qual linha recebe é a do carrinho.
+  it("o item da pessoa não soma na linha do pedido da mesa, nem o contrário", () => {
+    const daMesa = item("a", 10, 2, { obs: ["sem gelo"], pedidoDaMesa: "ped1" });
+    const [juntada] = adicionarEspera([{ comanda: "1", items: [daMesa] }], { comanda: "1", items: [item("a", 10)] });
+    expect(juntada.items).toEqual([daMesa, item("a", 10)]);
+    expect(adicionarEspera([{ comanda: "1", items: [item("a", 10)] }], { comanda: "1", items: [daMesa] })[0].items).toEqual([item("a", 10), daMesa]);
+  });
+
   it("a marca de levada ao caixa fica na comanda, venha ela da espera ou do carrinho", () => {
     const antiga = { comanda: "1", items: [item("a", 10)], levadaAoCaixa: true };
     expect(adicionarEspera([antiga], { comanda: "1", items: [item("b", 5)] })[0].levadaAoCaixa).toBe(true);

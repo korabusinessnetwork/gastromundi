@@ -62,21 +62,10 @@ export function pedidosNoCarrinho(itens) {
 }
 
 /**
- * O carrinho sem o que veio daquele pedido. `veio` são os itens como entraram, com a mesma
- * `_key`: o toque na grade no mesmo produto soma na linha que veio da mesa, e o que passa
- * do que o cliente pediu é da pessoa. Fica, sem a marca nem a observação dele.
+ * O carrinho sem o que veio daquele pedido. O que a pessoa acrescentou está em linha dela, sem a
+ * marca (`acrescentar`, em linhaDoCarrinho.js, rodada 340), e fica como está.
  */
-export function semOPedido(itens, id, veio = []) {
-  return itens.flatMap((item) => {
-    if (item.pedidoDaMesa !== id) return item;
-    const entrou = veio.find((v) => v._key === item._key);
-    const somado = entrou ? item.qty - entrou.qty : 0;
-    if (somado <= 0) return [];
-    const { pedidoDaMesa: _marca, obs, ...resto } = item;
-    const daPessoa = (obs ?? []).filter((o) => !(entrou.obs ?? []).includes(o));
-    return { ...resto, qty: somado, ...(daPessoa.length > 0 ? { obs: daPessoa } : {}) };
-  });
-}
+export const semOPedido = (itens, id) => itens.filter((item) => item.pedidoDaMesa !== id);
 
 // A chave da linha no carrinho é um uuid (integração das rodadas 330 a 336, resíduo da
 // rodada 331): o pedido monta várias linhas no mesmo milissegundo, e Date.now() +

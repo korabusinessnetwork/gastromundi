@@ -18,6 +18,9 @@
  * no pedido, cada uma na linha do seu item (`indice`). O item que não pode ir perde
  * o mais e o menos e ganha "Tirar do pedido", que chama `onTirar(item._key)`; quem
  * trava o "Lançar pedido" é o shell, por `podeConfirmar`.
+ *
+ * A linha que veio do pedido da mesa diz isso embaixo (rodada 340), e quanto a pessoa pôs a mais do
+ * mesmo item, que vai em outra linha.
  */
 import { useRef, useState } from "react";
 import {
@@ -29,7 +32,9 @@ import {
   LuTriangleAlert,
   LuX,
 } from "react-icons/lu";
+import { doPedidoDaMesa } from "@/features/comandas/regras/esperasGuardadas";
 import { fraseNaLinha, resumoDasMudancas } from "@/features/comandas/regras/pedidoConferido";
+import MarcaDoPedidoDaMesa from "@/features/qrNaMesa/componentes/MarcaDoPedidoDaMesa";
 import { fmtDinheiro, fmtEscolhas } from "@/pages/mobile/fmt";
 import "./lancamento.css";
 
@@ -155,7 +160,7 @@ export default function CarrinhoSheet({
                 const escolhas = fmtEscolhas(item);
                 const mudanca = mudancas.find((m) => m.indice === index);
                 return (
-                  <li className={`carrinho-sheet__item${mudanca?.trava ? " carrinho-sheet__item--trava" : ""}`} key={item._key}>
+                  <li className={`carrinho-sheet__item${mudanca?.trava ? " carrinho-sheet__item--trava" : ""}${doPedidoDaMesa(item) ? " carrinho-sheet__item--da-mesa" : ""}`} key={item._key}>
                     <div className="carrinho-sheet__item-info">
                       <span className="carrinho-sheet__item-nome">
                         {item.name}
@@ -230,6 +235,7 @@ export default function CarrinhoSheet({
                         {mudanca?.trava ? `${item.qty}× ` : ""}{fmtDinheiro(item.price * item.qty)}
                       </span>
                     </div>
+                    <MarcaDoPedidoDaMesa item={item} itens={listaItens} />
                   </li>
                 );
               })}

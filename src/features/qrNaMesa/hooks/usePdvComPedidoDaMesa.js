@@ -58,6 +58,7 @@ export function usePdvComPedidoDaMesa(tela) {
     // depois não lança. Quando já está gravando, a tela pede para esperar.
     soConferindo: conferindo && !tela.salvando,
     handleBack: (...args) => { desistir(); return tela.handleBack(...args); },
+    handleChangeQty: pedido.mudarQtd(tela.handleChangeQty),
     ...(tela.sairSemLancar ? { sairSemLancar: () => { desistir(); return tela.sairSemLancar(); } } : {}),
     handleLancar: acao("handleLancar"),
     handleFinalizar: acao("handleFinalizar"),

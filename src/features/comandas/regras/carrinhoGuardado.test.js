@@ -104,6 +104,12 @@ describe("juntarCarrinhos, o que a tela montou antes de saber de quem era, junto
     expect(voltou.itens[0].qty).toBe(1);
   });
 
+  // Rodada 340: a regra de qual linha recebe é a do carrinho.
+  it("o item guardado, que é da pessoa, não se junta à linha do pedido da mesa", () => {
+    const daMesa = { ...SUCO, qty: 2, obs: ["sem gelo"], pedidoDaMesa: "ped1" };
+    expect(juntarCarrinhos({ itens: [daMesa], guardadoEm: AGORA }, { itens: [SUCO], guardadoEm: AGORA }).itens).toEqual([SUCO, daMesa]);
+  });
+
   // Ajuste da revisão da rodada 315: só acrescentar item não tira as marcas.
   it("as marcas de que ele pode já ter ido para uma comanda ficam", () => {
     const marcado = { ...voltou, lancandoNa: "12", levadoAoCaixa: true };

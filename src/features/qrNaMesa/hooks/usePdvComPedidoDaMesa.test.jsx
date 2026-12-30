@@ -56,7 +56,7 @@ describe("a conferência antes de lançar", () => {
     await act(async () => { await result.current[acao](); });
     expect(tela[acao]).not.toHaveBeenCalled();
     expect(tela.setCartItems.mock.calls[0][0]([...DA_MESA, { id: 2, name: "Água" }])).toEqual([{ id: 2, name: "Água" }]);
-    expect(tela.notify).toHaveBeenCalledWith("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho.", "err");
+    expect(tela.notify).toHaveBeenCalledWith("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho, e o que você pôs a mais ficou.", "err");
   });
 
   it("com a internet pendurada, a conferência desiste em cinco segundos e o lançamento segue", async () => {

@@ -5,6 +5,8 @@ import { reportarFalha } from "@/lib/observabilidade";
 import { listarCombosParaVenda } from "@/features/cardapio/dados/combos";
 import { carregarTodosGrupos } from "@/features/cardapio/dados/gruposEscolha";
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
+import { doPedidoDaMesa } from "@/features/comandas/regras/esperasGuardadas";
+import { acrescentadoPelaPessoa } from "@/features/comandas/regras/linhaDoCarrinho";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { rotuloDaMesa } from "@/features/qrNaMesa/regras/enderecoDaMesa";
 import { pegarPedido, recusarPedido, anotarPedido } from "@/features/qrNaMesa/dados/pedidosDaMesa";
@@ -191,13 +193,28 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
   const tirarDoCarrinho = (fora, semToque = false) => {
     for (const { id, motivo } of fora) {
       const { naMao: mao, cartItems: itens } = deAgora.current;
-      const veio = mao?.id === id ? mao.prontos : [];
-      const ficou = semOPedido(itens.filter((i) => i.pedidoDaMesa === id), id, veio).length > 0;
-      setCartItems((atuais) => semOPedido(atuais, id, veio));
+      const ficou = semOPedido(itens, id).length > 0;
+      setCartItems((atuais) => semOPedido(atuais, id));
       if (mao?.id === id) largar();
       avisar(`${motivo} Os itens dele saíram do carrinho${ficou ? ", e o que você pôs a mais ficou" : ""}.`, semToque ? id : undefined);
     }
     aoPerder?.(semToque);
+  };
+
+  /**
+   * A quantidade que a pessoa mudou numa linha do carrinho (rodada 340). `mudar` é a da tela, que
+   * recebe também quantos o cliente pediu naquela linha: até ali o mais devolve o que ela tirou.
+   *
+   * Tirada a última linha do pedido com a da pessoa, do mesmo item, ficando, o carrinho parece certo,
+   * e o pedido iria outra vez para a cozinha: a frase fica até ela ler.
+   */
+  const mudarQtd = (mudar) => (indice, qtd) => {
+    const linha = cartItems[indice];
+    mudar(indice, qtd, naMao?.prontos.find((p) => p._key === linha?._key)?.qty);
+    if (qtd > 0 || !doPedidoDaMesa(linha) || naMao?.porEscolher.length > 0) return;
+    const ficam = cartItems.filter((i) => i !== linha);
+    if (pedidosNoCarrinho(ficam).length > 0 || acrescentadoPelaPessoa(ficam, linha).qtd === 0) return;
+    avisar(`${linha.name} do pedido da ${nomeDaMesa([linha.pedidoDaMesa])} saiu do carrinho, e o pedido continua na lista. O que ficou no carrinho é o que você pôs a mais.`, linha.pedidoDaMesa);
   };
 
   const semEscolher = (mao, chave, quantos) => ({
@@ -288,8 +305,7 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
   const avisarQueJaVai = (ids) => avisar(`O pedido da ${nomeDaMesa(ids)} já está sendo lançado. Espere um instante.`);
   /** De que mesa são estes pedidos, e se há mais no carrinho do que veio deles. */
   const oQueVai = (ids) => {
-    const { naMao: mao, cartItems: itens } = deAgora.current;
-    const sobra = ids.reduce((resto, id) => semOPedido(resto, id, mao?.id === id ? mao.prontos : []), itens);
+    const sobra = ids.reduce(semOPedido, deAgora.current.cartItems);
     return { mesa: nomeDaMesa(ids), aMais: sobra.length > 0 };
   };
   /** Ela tocou em lançar e saiu da comanda antes da resposta: nada foi gravado, e o carrinho sumiu. */
@@ -313,6 +329,6 @@ export function usePedidoDaMesa({ products, abertas, cartItems, setCartItems, em
     jaLancado: naMao?.entrou && !semNada ? jaEstaNaComanda(naMao.id) : "",
     esperando, escolhendo, escolher: (chave, todas) => setEscolhendo({ chave, todas }), fecharEscolha: () => setEscolhendo(null), confirmarEscolha, tirar,
     esquecerFora: () => setNaMao((mao) => (mao ? { ...mao, fora: [] } : mao)),
-    faltaEscolher, conferirAntesDeLancar, avisarQueLancou, avisarQueJaVai, oQueVai, avisarQueParou,
+    mudarQtd, faltaEscolher, conferirAntesDeLancar, avisarQueLancou, avisarQueJaVai, oQueVai, avisarQueParou,
   };
 }

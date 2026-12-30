@@ -8,10 +8,10 @@
 // decidem o que vai, o que volta e o que a tela diz. Quem lê e grava é
 // `@/features/comandas/dados/carrinhoGuardado`.
 
-import { mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
 import {
   HORAS_DE_VALIDADE, PEDIDO_DA_MESA_FICA_NA_ABA, doPedidoDaMesa, foraDaValidade, itensDoGuardado, itensParaGuardar,
 } from "@/features/comandas/regras/esperasGuardadas";
+import { mesmaLinha } from "@/features/comandas/regras/linhaDoCarrinho";
 import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
 
 const plural = (n, um, varios) => (n === 1 ? um : varios);
@@ -138,7 +138,7 @@ export function juntarCarrinhos(daTela, guardado) {
   if (lidos.length === 0) return daTela;
   const itens = [...lidos];
   for (const item of tela) {
-    const j = itens.findIndex((i) => mesmoItemDeVenda(i, item));
+    const j = itens.findIndex((i) => mesmaLinha(i, item));
     if (j >= 0) itens[j] = { ...itens[j], qty: itens[j].qty + item.qty };
     else itens.push(item);
   }

@@ -1,6 +1,6 @@
 import { logAction } from "@/features/auditoria/dados/logger";
-import { mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
 import { totalItensAtivos, itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import { mesmaLinha } from "@/features/comandas/regras/linhaDoCarrinho";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 
 // Ações de transferir itens entre comandas: abrir a janela e executar a transferência.
@@ -138,7 +138,7 @@ export function acoesTransferencia({
         const itensDestinoOrig = Array.isArray(destino.items) ? destino.items : [];
         const novosDestino     = [...itensDestinoOrig];
         aTransferir.forEach(({ it, qty }) => {
-          const existIdx = novosDestino.findIndex(d => mesmoItemDeVenda(d, it) && !d.cancelado);
+          const existIdx = novosDestino.findIndex(d => mesmaLinha(d, it) && !d.cancelado);
           if (existIdx >= 0) {
             novosDestino[existIdx] = { ...novosDestino[existIdx], qty: (novosDestino[existIdx].qty ?? 1) + qty };
           } else {

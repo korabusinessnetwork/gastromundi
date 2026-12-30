@@ -36,12 +36,13 @@ import {
 } from "@/features/comandas/dados/carrinhoGuardado";
 import { useTravaComanda } from "@/hooks/useTravaComanda";
 import { travadaPorOutro, nomeTrava } from "@/features/comandas/regras/comandaLock";
+import { acrescentar, mudarQuantidade } from "@/features/comandas/regras/linhaDoCarrinho";
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandas";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { formatarReais } from "@/lib/dinheiro";
 import { produtoNoCardapio, produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
-import { montarItemProdutoEscolhas, mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
+import { montarItemProdutoEscolhas } from "@/features/cardapio/regras/combos";
 import { porQueSaiuDaVenda } from "@/features/cardapio/regras/acabou";
 import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { comandasDoSalao } from "@/features/delivery/dados/deliveryPedidos";
@@ -407,19 +408,12 @@ export function useMobilePage() {
     marcarLevadoAoCaixaNaTela();
   };
 
-  // Mesma identidade de item do PDV do computador: o mesmo produto com
-  // escolhas diferentes é outra linha (a cozinha precisa saber qual sai). O item
-  // que não pode mais ir não recebe o que foi montado depois (rodada 315): os dois
+  // Em qual linha ele entra é regra só, com a Frente de Caixa (rodada 340): o mesmo produto com
+  // escolhas diferentes é outra linha (a cozinha precisa saber qual sai), e a do pedido da mesa não
+  // cresce. O item que não pode mais ir não recebe o que foi montado depois (rodada 315): os dois
   // são linhas separadas, e tirar o travado deixa o novo.
-  const porNoCarrinho = (item) => {
-    setCartItems((prev) => {
-      const idx = prev.findIndex((i) => mesmoItemDeVenda(i, item) && !travado(i));
-      if (idx >= 0) {
-        return prev.map((it, i) => (i === idx ? { ...it, qty: it.qty + 1 } : it));
-      }
-      return [...prev, { ...item, qty: 1, _key: Date.now() + Math.random() }];
-    });
-  };
+  const podeSomarEm = (i) => !travado(i);
+  const porNoCarrinho = (item) => setCartItems((prev) => acrescentar(prev, item, { podeSomarEm }));
 
   // C8 (rodada 195): o produto que no caixa pede sabor, ponto ou tamanho
   // entrava aqui com um toque, sem a escolha e pelo preço base. Sem a carga
@@ -457,15 +451,8 @@ export function useMobilePage() {
   };
   const fecharSeletorEscolhas = () => setSeletorEscolhas(null);
 
-  const handleChangeQty = (index, qty) => {
-    if (qty <= 0) {
-      setCartItems((prev) => prev.filter((_, i) => i !== index));
-    } else {
-      setCartItems((prev) =>
-        prev.map((it, i) => (i === index ? { ...it, qty } : it))
-      );
-    }
-  };
+  // `pediu`: quantos o cliente pediu, na linha do pedido da mesa (rodada 340).
+  const handleChangeQty = (index, qty, pediu) => setCartItems((prev) => mudarQuantidade(prev, index, qty, { pediu, podeSomarEm }));
 
   // O relógio de um aviso só apaga o próprio: tirados dois itens seguidos, o do primeiro
   // levaria o segundo embora antes da hora.
@@ -699,7 +686,7 @@ export function useMobilePage() {
     adicionarEspera(
       prev,
       { comanda, mesa, apelido, items: itensMontados, ...(marcaDoCarrinho.levadoAoCaixa ? { levadaAoCaixa: true } : {}) },
-      { podeSomarEm: (i) => !travado(i) },
+      { podeSomarEm },
     ),
     comanda, Date.now(),
   ));

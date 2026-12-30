@@ -113,6 +113,29 @@ describe("junção 314 com 320: o pedido da mesa no carrinho e o recarregar", ()
     expect(atualizou.mock.calls.flatMap(([, p]) => p.items ?? []).filter((i) => i.name === "Chope").every((i) => i.pedidoDaMesa === "ped1")).toBe(true);
   });
 
+  // Rodada 340: somado na linha do pedido, o Chope do garçom sumia junto ao recarregar.
+  it("o que o garçom acrescentou está em linha dele: volta sozinho, sem a observação do cliente, e o pedido continua na lista", async () => {
+    const primeira = await abrirCelular();
+    await irPara(/Comandas/);
+    agora += 1_000;
+    await clicar("Ver pedido, Mesa 5");
+    await clicar("Pôr na comanda");
+    await clicar("Fechar", carrinho());
+    await clicar(/^2\s?Chope/);
+    primeira.unmount();
+    agora += 1_000;
+    await abrirCelular();
+    await clicar("Abrir carrinho do pedido");
+    const linhas = carrinho().getAllByRole("listitem");
+    expect(linhas).toHaveLength(1);
+    expect(linhas[0]).toHaveTextContent("Chope");
+    expect(linhas[0]).not.toHaveTextContent("sem gelo");
+    expect(linhas[0]).not.toHaveTextContent("Pedido da mesa");
+    expect(within(linhas[0]).getByRole("button", { name: "Remover Chope" })).toBeInTheDocument();
+    await irPara(/Comandas/);
+    expect(screen.getByRole("button", { name: "Ver pedido, Mesa 5" })).toBeInTheDocument();
+  });
+
   // Ajuste da revisão: as perguntas de sair prometiam que os itens do pedido da mesa
   // voltam quando a pessoa entra de novo, e eles não ficam guardados no celular.
   it("a pergunta de sair com o pedido da mesa no carrinho não promete guardar, e diz que ele continua na aba Comandas", async () => {

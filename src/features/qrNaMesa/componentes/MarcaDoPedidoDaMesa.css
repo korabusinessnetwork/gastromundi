@@ -1,0 +1,20 @@
+/* A linha do carrinho que veio do pedido da mesa: a cor e o ícone são os da faixa do pedido. */
+.marca-do-pedido {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  overflow-wrap: anywhere;
+}
+
+.marca-do-pedido svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--gm-accent);
+}

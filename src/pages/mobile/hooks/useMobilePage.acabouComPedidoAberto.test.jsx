@@ -371,6 +371,20 @@ describe("sem catálogo confiável, nada trava com o pedido aberto", () => {
 describe("o item do pedido da mesa no carrinho", () => {
   const daMesa = (produto, n) => ({ ...produto, qty: 1, _key: `k${n}`, pedidoDaMesa: "ped1" });
 
+  // Rodada 340: o mais da linha do pedido põe na linha da pessoa, e não na que ela já precisa tirar.
+  it("o mais da linha do pedido não soma na linha da pessoa que não pode mais ir", async () => {
+    app();
+    const { result, mudar } = await abrirCelular();
+    act(() => result.current.setCartItems([daMesa({ ...PIZZA, combo: { escolhas: sabor(CALABRESA) } }, 1)]));
+    porPizza(result, CALABRESA);
+    // Pausada no cadastro: a que ela montou pela grade é conferida com as escolhas, e a do pedido, não.
+    mudar(cardapioCom({ id: 31, active: false }));
+    expect(result.current.mudancasDoCarrinho.map((m) => [m.indice, m.trava])).toEqual([[1, true]]);
+    act(() => result.current.handleChangeQty(0, 2));
+    expect(result.current.cartItems.map((i) => [i.qty, i.pedidoDaMesa])).toEqual([[1, "ped1"], [1, undefined], [1, undefined]]);
+    expect(result.current.mudancasDoCarrinho).toHaveLength(1);
+  });
+
   // Ele lê as escolhas dele e entra mesmo com a grade ainda travada, à espera das da tela. Ajuste 1 da
   // revisão: é conferido só pelos produtos, que já vieram, e não espera por elas.
   it("com as escolhas da tela ainda a caminho, é conferido e lançado: o que acabou trava, e o resto vai sem esperar", async () => {

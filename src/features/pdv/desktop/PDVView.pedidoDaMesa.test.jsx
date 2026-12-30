@@ -21,6 +21,8 @@ vi.mock("@/hooks/useTravaComanda", () => ({ useTravaComanda: () => ({ bloqueio: 
 vi.mock("@/features/impressao/regras/despacho", () => ({ imprimirLancamento: vi.fn(() => Promise.resolve({ error: null })) }));
 
 import { setAppMock } from "@/test/mockApp";
+import { imprimirLancamento } from "@/features/impressao/regras/despacho";
+import { montarViaProducao } from "@/features/impressao/regras/viaProducao";
 import { pausarTempoReal, retomarTempoReal } from "@/lib/dados/tempoReal";
 import { idDoAparelho } from "@/lib/idDoAparelho";
 import PDVView from "./index";
@@ -65,6 +67,13 @@ const peloMenu = () => act(async () => { fireEvent.click(screen.getByRole("link"
 const folha = () => within(screen.getByRole("dialog"));
 const rpcs = (nome) => mock.supabase.calls.filter((c) => c.rpc === nome && !c.method).map((c) => c.args[0]);
 const lancado = () => mock.atualizou.mock.calls.at(-1)?.[1].items ?? [];
+/** O que foi para a comanda além do que já estava nela. */
+const postos = () => lancado().slice(1).map((i) => [i.name, i.qty, i.obs, i.pedidoDaMesa]);
+const naGrade = (nome) => act(async () => { fireEvent.click(screen.getByText(nome, { selector: ".produto-card__nome" })); });
+/** As linhas do carrinho que ainda não foram lançadas. */
+const linhas = () => [...document.querySelectorAll(".cart-panel__item--novo")].map((l) => within(l));
+/** A frase da marca que diz que a linha veio do pedido da mesa. */
+const marca = (linha) => linha.getByText("Pedido da mesa").closest("p");
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -280,6 +289,130 @@ describe("nem duas vezes", () => {
 
 // Ajuste da revisão: o que está no carrinho e o pedido na mão andam juntos. A comanda que o
 // outro aparelho gravou chega a esta tela, e o pedido sai daqui na hora, sem ninguém tocar.
+// Rodada 340 (decisão do dono de 2026-12-30, "Separar em outra linha"): o que a pessoa acrescenta vai
+// sem a observação do cliente. Muda o critério 31 da rodada 320, que somava na linha do pedido.
+describe("o que a pessoa acrescenta ao pedido da mesa vai em linha separada", () => {
+  const SEM_ELA = "Pedido da mesa. Você pôs mais 1 em outra linha, sem esta observação.";
+  const pegar = async (itens) => {
+    await comGravacao(itens ? { pedidos: [pedido({ itens })] } : {});
+    await clicar("Ver pedido, Mesa 5");
+    await clicar("Pôr na comanda");
+    notify.mockClear();
+  };
+  const mais = (n) => clicar("Aumentar quantidade", linhas()[n]);
+  const menos = (n) => clicar("Diminuir quantidade", linhas()[n]);
+
+  it.each([
+    ["Lançar pedido", async () => { await clicar(/Lançar pedido/); }],
+    ["Finalizar comanda", async () => { await clicar(/Finalizar comanda/); await clicar("Sim, finalizar"); }],
+  ])("tocado na grade, o Chope chega à comanda em duas linhas, e só a do cliente leva sem gelo: %s", async (como, lancar) => {
+    await pegar();
+    await naGrade("Chope");
+    const [doCliente, daPessoa] = linhas();
+    expect(doCliente.getByText("sem gelo")).toBeInTheDocument();
+    expect(marca(doCliente)).toHaveTextContent(SEM_ELA);
+    expect(daPessoa.getByText("Chope")).toBeInTheDocument();
+    expect(daPessoa.queryByText("sem gelo")).not.toBeInTheDocument();
+    expect(daPessoa.queryByText(/Pedido da mesa/)).not.toBeInTheDocument();
+    await lancar();
+    await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
+    expect(postos()).toEqual([["Chope", 2, ["sem gelo"], "ped1"], ["Chope", 1, undefined, undefined]]);
+    expect(mock.atualizou.mock.calls[0][1].total).toBe(24 + 3 * 13);
+    // O papel da cozinha, montado do que foi lançado: a observação fica só na linha dela.
+    if (como === "Lançar pedido") {
+      const [{ items }] = vi.mocked(imprimirLancamento).mock.calls[0];
+      expect(montarViaProducao({ pedido: { items } }).itens.map((i) => [i.nome, i.qty, i.obs])).toEqual([["Chope", 2, ["sem gelo"]], ["Chope", 1, []]]);
+    }
+  });
+
+  it("o mais da linha do cliente também vai para a da pessoa, e a tela diz para onde foi, a cada toque", async () => {
+    await pegar([item(), item({ produto_id: 9, nome: "Coca", qtd: 1, obs: null })]);
+    await mais(0);
+    // Logo abaixo da linha tocada, antes da Coca do pedido.
+    expect(linhas().map((l) => l.getByText(/^(Chope|Coca)$/).textContent)).toEqual(["Chope", "Chope", "Coca"]);
+    expect(marca(linhas()[0])).toHaveTextContent(SEM_ELA);
+    await mais(0);
+    expect(marca(linhas()[0])).toHaveTextContent("Você pôs mais 2 em outra linha, sem esta observação.");
+    // Sem observação, as duas linhas seriam iguais: a do pedido diz que é dele.
+    await mais(2);
+    expect(marca(linhas()[2])).toHaveTextContent(/^Pedido da mesa\. Você pôs mais 1 em outra linha\.$/);
+    expect(screen.getByText("Adicionando (6)")).toBeInTheDocument();
+    await clicar(/Lançar pedido/);
+    await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
+    expect(postos()).toEqual([["Chope", 2, ["sem gelo"], "ped1"], ["Chope", 2, undefined, undefined], ["Coca", 1, undefined, "ped1"], ["Coca", 1, undefined, undefined]]);
+  });
+
+  it("tirado um por engano, o mais devolve ao pedido do cliente, com a observação", async () => {
+    await pegar();
+    await menos(0);
+    expect(screen.getByText("Adicionando (1)")).toBeInTheDocument();
+    await mais(0);
+    expect(linhas()).toHaveLength(1);
+    expect(screen.getByText("Adicionando (2)")).toBeInTheDocument();
+    await mais(0);
+    expect(linhas()).toHaveLength(2);
+  });
+
+  it("a observação que está sendo escrita noutro item continua nele quando a linha nova entra no meio", async () => {
+    await pegar([item(), item({ produto_id: 9, nome: "Coca", qtd: 1, obs: null })]);
+    await clicar("Adicionar observação em Coca");
+    fireEvent.change(screen.getByPlaceholderText("Observação do item..."), { target: { value: "alergia a limão" } });
+    await mais(0);
+    expect(linhas()[2].getByPlaceholderText("Observação do item...")).toHaveValue("alergia a limão");
+    await clicar("Confirmar", linhas()[2]);
+    await clicar(/Lançar pedido/);
+    await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
+    expect(postos()).toEqual([["Chope", 2, ["sem gelo"], "ped1"], ["Chope", 1, undefined, undefined], ["Coca", 1, ["alergia a limão"], "ped1"]]);
+  });
+
+  // Com duas linhas do mesmo item, tirar a do cliente por engano deixa um carrinho que parece certo, e o
+  // pedido, sem a marca na comanda, voltaria a ser lançado por outra pessoa.
+  it("tirada a linha do cliente com a da pessoa ficando, um aviso diz que o pedido continua na lista", async () => {
+    await pegar([item({ qtd: 1 })]);
+    await naGrade("Chope");
+    await clicar("Tirar Chope", linhas()[0]);
+    expect(notify.mock.calls).toEqual([["Chope do pedido da Mesa 5 saiu do carrinho, e o pedido continua na lista. O que ficou no carrinho é o que você pôs a mais.", "err", { fixo: true, chave: "pedido-da-mesa:ped1" }]]);
+    expect(screen.queryByRole("region", { name: "Pedido da Mesa 5" })).not.toBeInTheDocument();
+    expect(screen.getByText("Adicionando (1)")).toBeInTheDocument();
+  });
+
+  it("tirar a da pessoa, ou a do cliente com outro item dele ficando, não avisa nada", async () => {
+    await pegar([item({ qtd: 1 }), item({ produto_id: 9, nome: "Coca", qtd: 1, obs: null })]);
+    await naGrade("Chope");
+    await clicar("Tirar Chope", linhas()[1]);
+    await naGrade("Chope");
+    await clicar("Tirar Chope", linhas()[0]);
+    await clicar("Tirar Coca", linhas()[1]);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("nem com outro item dele por escolher: o pedido continua na mão, e a faixa também", async () => {
+    await pegar([item({ qtd: 1 }), item({ produto_id: 2, nome: "Refri", qtd: 1, obs: null })]);
+    await clicar("Fechar");
+    await naGrade("Chope");
+    await clicar("Tirar Chope", linhas()[0]);
+    expect(notify).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "Pedido da Mesa 5" })).toHaveTextContent("Falta escolher:1× Refri");
+  });
+
+  it("a lista desce até o pedido quando ele entra, e não volta ao começo dele quando a pessoa acrescenta", async () => {
+    const posicao = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+      const eh = (classe) => this.classList.contains(classe);
+      return { top: eh("cart-panel__item--novo") ? 300 : 0, bottom: eh("cart-panel__lista") ? 600 : 0, left: 0, right: 0, width: 0, height: 0 };
+    });
+    try {
+      await pegar();
+      const lista = document.querySelector(".cart-panel__lista");
+      expect(lista.scrollTop).toBe(300);
+      lista.scrollTop = 40;
+      await mais(0);
+      await naGrade("Coca");
+      expect(linhas()).toHaveLength(3);
+      expect(lista.scrollTop).toBe(40);
+    } finally { posicao.mockRestore(); }
+  });
+});
+
 describe("outro aparelho lançou, e a marca chega a esta tela", () => {
   const LANCADA = { uid: "x1", id: 1, name: "Chope", price: 13, qty: 2, pedidoDaMesa: "ped1" };
   const chega = async (pending) => {
@@ -326,16 +459,17 @@ describe("outro aparelho lançou, e a marca chega a esta tela", () => {
 
   it("o que a pessoa somou na grade fica, sem a marca nem a observação do cliente", async () => {
     await comItensNoCarrinho();
-    await act(async () => { fireEvent.click(screen.getByText("Chope", { selector: ".produto-card__nome" })); });
+    await naGrade("Chope");
     expect(screen.getByText("Adicionando (3)")).toBeInTheDocument();
-    expect(screen.getByText("sem gelo")).toBeInTheDocument();
+    expect(linhas()).toHaveLength(2);
     await chega([comanda("O7", "7", "5"), comanda("O12", "12", "5", { items: [LANCADA] })]);
     expect(notify).toHaveBeenCalledWith("O pedido da Mesa 5 já está na Comanda 12. Os itens dele saíram do carrinho, e o que você pôs a mais ficou.", "err", FIXO);
     expect(screen.getByText("Adicionando (1)")).toBeInTheDocument();
     expect(screen.queryByText("sem gelo")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Você pôs mais/)).not.toBeInTheDocument();
     await clicar(/Lançar pedido/);
     await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
-    expect([lancado().at(-1).name, lancado().at(-1).qty, lancado().at(-1).obs, lancado().at(-1).pedidoDaMesa]).toEqual(["Chope", 1, undefined, undefined]);
+    expect(postos()).toEqual([["Chope", 1, undefined, undefined]]);
   });
 
   it("a conferência não responde em cinco segundos, e a comanda do outro chega nesse meio tempo", async () => {
@@ -356,11 +490,13 @@ describe("outro aparelho lançou, e a marca chega a esta tela", () => {
     await clicar("Adicionar ao pedido");
     await clicar("Aumentar quantidade");
     expect(screen.getByText("Adicionando (2)")).toBeInTheDocument();
+    expect(linhas()).toHaveLength(2);
     await chega([comanda("O7", "7", "5"), comanda("O12", "12", "5", { items: [LANCADA] })]);
     await clicar(/Lançar pedido/);
     await waitFor(() => expect(mock.atualizou).toHaveBeenCalledTimes(1));
     const posto = lancado().at(-1);
     expect([posto.name, posto.qty, posto.obs, posto.combo.escolhas[0].nome, posto.pedidoDaMesa]).toEqual(["Refri", 1, undefined, "Coca", undefined]);
+    expect(Object.keys(posto)).not.toEqual(expect.arrayContaining(["escolhasDeAgora"]));
   });
 
   // A gravação daqui põe a marca na comanda da tela antes de o banco responder.
