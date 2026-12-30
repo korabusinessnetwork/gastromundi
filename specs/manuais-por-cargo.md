@@ -323,7 +323,8 @@ Sem migration e sem ordem com o banco. É só o app.
 - **A tela do computador aberta no celular não tem no menu um caminho de volta ao Palm.** Volta-se pelo Voltar do aparelho, ou abrindo o sistema de novo, que no celular cai no Palm.
   Já era assim nos itens "Melhor no computador" das Configurações, e o conserto é no menu do computador, fora desta rodada. O pedido montado não se perde: fica guardado no
   aparelho (critério 27). O que veio do pedido da mesa não fica guardado, e volta pelo aviso da mesa, como em qualquer recarregar.
-- **Partes pequenas que a versão do celular não tem** em artigos que terminam nela: mudar o nome de uma forma de pagamento, reimprimir e escolher o entregador no Delivery. A tabela da seção 14 as diz.
+- **Partes pequenas que a versão do celular não tem** em artigos que terminam nela: mudar o nome de uma forma de pagamento, reimprimir, escolher o entregador e
+  ligar os avisos do computador no Delivery. A tabela da seção 14 as diz.
 - **O nome da tela no "Reportar algo"** falta para o Relatório, o Painel e a Gestão, e o relato sai com o endereço ("/app/relatorio"): a lista tem "/app/relatorios", que não existe. É
   de antes desta rodada.
 - **O gerente** (seção 3) espera a confirmação do dono, e também os dois manuais de Clientes para o garçom que tem Clientes ligado.
@@ -395,7 +396,7 @@ A pessoa abre os manuais e encontra o trabalho dela, e só ele: nove artigos par
 filtro. O item tem o mesmo nome e o mesmo ícone no computador, no celular e na Gestão, e fica no pé, junto do "Reportar algo", onde quem está com dúvida já olha. No
 celular ele é mais um cartão no lugar de sempre, com o mesmo Voltar das outras telas. O manual que não é da pessoa não aparece trancado nem com aviso: simplesmente não está
 ali. E o fim de cada manual com tela diz a verdade: o botão grande abre a tela em que os passos funcionam. No celular, quando ela é a do computador, a frase diz isso antes do
-toque, com o aviso que a pessoa já conhece dos cartões do Mais. No menu, tocar em "Manuais" sempre mostra a lista.
+toque, com as mesmas palavras e o mesmo ícone que os cartões do Mais usam para a tela sem versão do celular (hoje nenhum cartão está nesse caso) e que as Configurações do celular já usam. No menu, tocar em "Manuais" sempre mostra a lista.
 
 ## 14. O fim de cada manual, no celular
 Todo artigo cuja tela tem versão do celular, com o que ela faz, lido na tela e no texto. A pergunta é uma só: ela faz, do começo ao fim, o que o título do manual promete? Na dúvida, é no
@@ -461,7 +462,7 @@ computador, nada disto vale: cada manual termina na tela dele, como antes.
 | `configuracoes-qr-code-na-mesa` | Pôr QR Code nas mesas | computador | Só liga e desliga. Escolher as categorias e imprimir são do computador. |
 | `delivery-horario-automatico` | Abrir e fechar o delivery no horário certo | celular | Liga, marca os dias e os horários e salva. As duas chaves do cardápio online ficam no computador. |
 | `delivery-abrir-e-fechar` | Abrir e fechar o delivery | computador | O Delivery do celular é a lista de pedidos, sem o botão de abrir e fechar. |
-| `delivery-atender-os-pedidos` | Atender os pedidos do delivery | celular | Anda com o pedido, cancela (a gerência) e abre o WhatsApp. O entregador, a via impressa e o cardápio do cliente ficam no computador. |
+| `delivery-atender-os-pedidos` | Atender os pedidos do delivery | celular | Anda com o pedido, cancela (a gerência) e abre o WhatsApp. O entregador, a via impressa, o cardápio do cliente e os avisos em qualquer tela (“Ativar avisos”) ficam no computador; no celular o som é ligado pela faixa “Ativar som dos pedidos”. |
 | `delivery-agendar-com-a-loja-fechada` | Receber pedidos agendados com a loja fechada | celular para o caixa, computador para a gerência | O caixa só lê a hora de preparar, que o celular faz. A gerência lê também como ligar, que é na aba “Entrega e taxas”. |
 | `delivery-fechamento` | Conferir o fechamento do delivery | computador | Não tem a aba. |
 | `delivery-montar-o-cardapio` | Montar o cardápio do delivery | computador | Não tem a aba. |
@@ -492,6 +493,10 @@ A revisão aprovou a rodada com dez pontos. Os dez foram conferidos no código e
 
 **Testes de antes que mudaram no ajuste:** em `manuaisPorCargo.test.jsx`, dois do "Ir para" no celular deram lugar aos dos critérios 23 e 24, porque um provava que "Ajustar o jeito de trabalhar"
 abria as Configurações do celular, que não fazem isso. As conferências que valiam ficaram: a versão do celular das Configurações, a seção da Gestão e as Notas Emitidas. Nenhuma foi afrouxada.
+
+**Na integração:** os textos da seção 11 foram aplicados em `celular.js` e `vendas.js`, com a linha "fundo de caixa" no teste, e os três menores da revisão do ajuste foram corrigidos: a seção
+"Ouvir o aviso de pedido novo" diz o que é do computador e o que é do celular, o aviso "melhor no computador" fica embaixo do botão também no tablet, e a seção 13 não diz mais que a pessoa já
+conhece o aviso dos cartões do Mais.
 
 **Resultado:** 33 de 33 critérios em sim. Na rodada, 89 testes novos, e 4 antigos saíram com o comportamento que provavam; no ajuste, 45 novos, e 2 antigos substituídos. 21 versões estragadas do
 código na rodada e 26 no ajuste, todas reprovadas pelos testes (uma do ajuste só depois de um teste a mais). Lint sem erro, suíte inteira verde com 15.074 testes, build limpo, sem migration e sem

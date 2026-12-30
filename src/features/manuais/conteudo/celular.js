@@ -35,8 +35,8 @@
  * Rodada 316 (decisão do dono, "Travar no celular"): o pedido aberto na tela, a espera feita
  * agora e o item do pedido da mesa passam pela mesma conferência. No caixa do computador, não.
  *
- * Tela nula de propósito: os manuais são lidos no computador, e o botão de ir
- * para a tela abriria a tela do celular no computador.
+ * Tela nula de propósito: no computador, o botão de ir para a tela abriria a tela do
+ * celular. No celular, a tela do fim está em regras/fimNoCelular.js (rodada 341).
  */
 
 export const MANUAIS = [
@@ -253,11 +253,11 @@ export const MANUAIS = [
       {
         titulo: "Os módulos",
         passos: [
-          "Toque na aba “Mais”. Em “Módulos”, aparecem os cartões das telas que o seu cargo e o plano liberam: “PDV”, “Cardápio”, “Estoque”, “Cozinha”, “Delivery”, “Financeiro”, “Relatórios” e “Clientes”.",
+          "Toque na aba “Mais”. Em “Módulos”, aparecem os cartões das telas que o seu cargo e o plano liberam: “PDV”, “Cardápio”, “Estoque”, “Cozinha”, “Delivery”, “Financeiro”, “Relatórios” e “Clientes”. O cartão “Manuais”, com o passo a passo das telas que você usa, aparece para todos.",
           "No alto, a faixa diz se o caixa está aberto ou fechado.",
           "Quem tem a permissão de Configurações vê também o botão “Configurações”.",
         ],
-        dica: "No celular, o Financeiro e os Relatórios são resumos para consulta. Lançar conta e ver os relatórios completos é no computador.",
+        dica: "Se uma tela que você usa não aparece aqui, fale com a gerência: ela pode não estar ligada para você.",
       },
     ],
   },
@@ -297,7 +297,7 @@ export const MANUAIS = [
     id: "celular-sem-internet-ou-caixa-fechado",
     area: "celular",
     titulo: "Quando o celular fica sem internet ou o caixa está fechado",
-    resumo: "Se a internet cair, o celular pode lançar o pedido pelo Wi-Fi do caixa. Com o caixa fechado, ele para e mostra o que fazer: abrir o caixa, verificar de novo ou sair.",
+    resumo: "Se a internet cair, o celular pode lançar o pedido pelo Wi-Fi do caixa. Com o caixa fechado, ele para e mostra o que fazer: verificar de novo ou sair.",
     modulo: null,
     tela: null,
     secoes: [
@@ -313,11 +313,11 @@ export const MANUAIS = [
         titulo: "Caixa fechado",
         passos: [
           "Com o caixa fechado, o celular troca a tela pelo aviso “Caixa fechado”. Ele diz se o caixa ainda não foi aberto nenhuma vez.",
-          "Quem pode abrir o caixa vê o botão “Abrir caixa”. Ele leva à “Frente de Caixa” já com a janela de abrir: informe o “Fundo de Caixa”, o dinheiro que já está na gaveta, e confirme.",
+          "O botão “Abrir caixa” só aparece para quem abre o caixa: o Caixa, o Gerente ou o Administrador.",
           "Quem não pode abrir pede ao responsável e, depois, toca em “Verificar de novo”.",
           "Para trocar de usuário, toque em “Sair”, embaixo dos botões. Com pedido em espera, o celular pergunta antes.",
         ],
-        dica: "Abrir o caixa é do Caixa, do Gerente e do Administrador, com acesso à Frente de Caixa. Sem internet, o aviso não oferece “Abrir caixa”: quando ela voltar, toque em “Verificar de novo”. “Verificar de novo” recarrega a página, e o pedido em espera continua guardado no celular: ele aparece de novo quando o caixa estiver aberto.",
+        dica: "Sem internet, espere ela voltar para tocar em “Verificar de novo”. “Verificar de novo” recarrega a página, e o pedido em espera continua guardado no celular: ele aparece de novo quando o caixa estiver aberto.",
       },
     ],
   },

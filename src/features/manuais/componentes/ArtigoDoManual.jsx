@@ -90,16 +90,18 @@ export default function ArtigoDoManual({ artigo, onVoltar, telaDoFim, onIrPara }
               <p className="manual-artigo__convite">
                 {tela.noComputador ? "Este passo a passo é feito na tela do computador." : "Agora é só abrir a tela e seguir os passos."}
               </p>
-              <button type="button" className="manual-artigo__ir" onClick={irParaTela} aria-describedby={tela.noComputador ? idDoAviso : undefined}>
-                {`Ir para ${tela.rotulo}`}
-                <LuArrowRight size={18} aria-hidden="true" />
-              </button>
-              {tela.noComputador && (
-                <p id={idDoAviso} className="manual-artigo__no-computador">
-                  <LuMonitor size={14} aria-hidden="true" />
-                  melhor no computador
-                </p>
-              )}
+              <div className="manual-artigo__acao">
+                <button type="button" className="manual-artigo__ir" onClick={irParaTela} aria-describedby={tela.noComputador ? idDoAviso : undefined}>
+                  {`Ir para ${tela.rotulo}`}
+                  <LuArrowRight size={18} aria-hidden="true" />
+                </button>
+                {tela.noComputador && (
+                  <p id={idDoAviso} className="manual-artigo__no-computador">
+                    <LuMonitor size={14} aria-hidden="true" />
+                    melhor no computador
+                  </p>
+                )}
+              </div>
             </>
           )}
           {noPlano && !comAcesso && (

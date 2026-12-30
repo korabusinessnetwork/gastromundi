@@ -85,7 +85,7 @@ describe("o garçom não vê manual de caixa, e o caixa não vê manual de garç
   it("a busca do garçom não acha nada do caixa, nem o contrário", () => {
     const achados = (usuario, termo) => buscarManuais(manuaisDaPessoa(MANUAIS_DO_SISTEMA, usuario), termo).map((a) => a.id);
     expect(buscarManuais(MANUAIS_DO_SISTEMA, "sangria").length).toBeGreaterThan(0);
-    for (const termo of ["sangria", "troco", "maquininha", "suprimento"]) expect(achados(comTudo("garcom"), termo), termo).toEqual([]);
+    for (const termo of ["sangria", "troco", "maquininha", "suprimento", "fundo de caixa"]) expect(achados(comTudo("garcom"), termo), termo).toEqual([]);
     for (const termo of ["radar", "pra próxima"]) expect(achados(comTudo("caixa"), termo), termo).toEqual([]);
   });
 });

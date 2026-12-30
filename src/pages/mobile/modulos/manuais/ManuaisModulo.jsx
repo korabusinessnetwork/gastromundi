@@ -15,7 +15,8 @@ import "./ManuaisModulo.css";
  * "Ir para" abre a versão do celular da tela, como o cartão dela no Mais (`onAbrirModulo`), só
  * quando ela faz o que o manual ensina (`fimNoCelular.js`), e o Voltar de lá é o de sempre.
  * Quando não faz, ou quando a tela só existe no computador, o fim do artigo diz isso antes do
- * toque, com o mesmo aviso dos cartões do Mais, e o botão abre a tela do computador.
+ * toque, com as palavras que os cartões do Mais usam nesse caso, e o botão abre a tela do
+ * computador.
  *
  * Por que é intuitivo: é um cartão no mesmo lugar dos outros, a lista só tem o que é da
  * pessoa, e o botão do fim de cada manual leva à tela em que os passos funcionam, dizendo antes

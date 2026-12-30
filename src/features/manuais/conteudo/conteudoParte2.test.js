@@ -678,13 +678,18 @@ describe("manuais por cargo, o que o texto diz (rodada 341)", () => {
   });
 
   // Ajuste da revisão: estes três artigos terminam na versão do celular, e estas partes ela não tem.
+  // O aviso de pedido novo entrou na integração: no celular o som é ligado por outra faixa.
   it("a parte que a versão do celular não tem diz que é no computador", () => {
     expect(textoDaSecao("delivery-atender-os-pedidos", "Dizer ao cliente quanto fica a entrega")).toMatch(/No computador, no alto da tela “Delivery”, toque em “Ver cardápio do cliente”/);
+    const aviso = textoDaSecao("delivery-atender-os-pedidos", "Ouvir o aviso de pedido novo");
+    expect(aviso).toMatch(/No computador, na aba “Pedidos”, toque em “Ativar avisos”/);
+    expect(aviso).toMatch(/Para o alerta aparecer no computador mesmo com outra janela na frente, toque em “Permitir alerta do sistema”/);
+    expect(aviso).toMatch(/No celular, se aparecer “Ativar som dos pedidos”, toque nele/);
     expect(textoDaSecao("delivery-horario-automatico", "Cardápio online sempre em dia")).toMatch(/As duas chaves ficam só no computador\./);
     const cozinha = COZINHA.find((a) => a.id === "cozinha-painel-de-producao").secoes.find((x) => x.titulo === "Imprimir a via de produção");
     expect(cozinha.passos[0]).toMatch(/^No computador, toque no ícone da impressora/);
     // E a versão do celular de cada uma continua sem ela: se ganhar, o manual muda junto.
-    expect(lerDoSrc("pages", "mobile", "modulos", "delivery", "DeliveryModulo.jsx")).not.toContain("Ver cardápio do cliente");
+    expect(lerDoSrc("pages", "mobile", "modulos", "delivery", "DeliveryModulo.jsx")).not.toMatch(/Ver cardápio do cliente|Ativar avisos|Permitir alerta do sistema/);
     expect(lerDoSrc("pages", "mobile", "modulos", "configuracoes", "SecaoDelivery.jsx")).not.toContain("Publicar produto novo automaticamente");
     expect(lerDoSrc("pages", "mobile", "modulos", "cozinha", "CozinhaModulo.jsx")).not.toContain("Imprimir via de produção");
   });

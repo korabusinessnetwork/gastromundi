@@ -3,12 +3,21 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AS. Manuais por cargo (rodada 341, decisão 070, 2026-12-30)
+
+1. Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares e nos caixas.
+2. **Confirmar:** o gerente vê os manuais dele, os do caixa e os do garçom, menos os nove que são só do administrador. A lista de qual manual
+   é de quem está na seção 4 de `specs/manuais-por-cargo.md`. Trocar um de cargo é uma linha.
+3. **Confirmar:** o garçom com Clientes ligado vê os dois manuais de Clientes. De fábrica ele não tem Clientes, então não os vê.
+4. **Decidir, sem pressa:** com o caixa fechado, o celular mostra só o aviso "Caixa fechado", e o garçom não chega aos Manuais. Dá para
+   pôr o cartão também ali.
+
 ## AR. A tela de permissões só oferece o que funciona para o cargo (rodada 319, decisão 069, 2026-12-30)
 
 1. Nada a fazer no cadastro: em produção ninguém tinha nenhuma dessas opções ligada (consulta só de leitura).
-2. **Decidir, sem pressa (TD116):** o garçom transferir itens e mudar a mesa pelo Palm; a Ficha Técnica para quem cozinha, só para
-   ler; os Manuais abertos para toda a equipe. Recomendo começar pelos Manuais, que ensinam o garçom e o caixa e hoje só a
-   gestão abre.
+2. **[decidido em 2026-12-30: Manuais por cargo, feitos na rodada 341; o garçom transfere itens só com a senha de gerente ou
+   administrador, rodada 342]** **Ainda a decidir, sem pressa (TD116):** o garçom mudar a mesa pelo Palm; a Ficha Técnica para quem
+   cozinha, só para ler.
 
 ## AQ. O item que acaba trava o pedido aberto no celular (rodada 316, decisão 068, 2026-12-29)
 

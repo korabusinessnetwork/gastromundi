@@ -94,8 +94,9 @@ export const MANUAIS = [
       {
         titulo: "Ouvir o aviso de pedido novo",
         passos: [
-          "Na aba “Pedidos”, toque em “Ativar avisos” para ouvir um som a cada pedido novo, em qualquer tela deste computador.",
-          "Para o alerta aparecer mesmo com outra janela na frente, toque em “Permitir alerta do sistema” e aceite no navegador.",
+          "No computador, na aba “Pedidos”, toque em “Ativar avisos” para ouvir um som a cada pedido novo, em qualquer tela deste computador.",
+          "Para o alerta aparecer no computador mesmo com outra janela na frente, toque em “Permitir alerta do sistema” e aceite no navegador.",
+          "No celular, se aparecer “Ativar som dos pedidos”, toque nele para ouvir os pedidos novos.",
           "Se a lista parecer parada, toque em “Atualizar”.",
         ],
       },

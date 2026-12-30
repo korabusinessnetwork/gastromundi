@@ -115,6 +115,13 @@
   color: var(--gm-muted);
 }
 
+/* O botão e o aviso dele andam juntos: em qualquer largura, o aviso fica embaixo do botão. */
+.manual-artigo__acao {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 .manual-artigo__ir {
   display: inline-flex;
   align-items: center;
@@ -142,14 +149,13 @@
   outline-offset: 2px;
 }
 
-/* Só no celular: o botão abre a tela do computador. É o aviso dos cartões do Mais, no meio,
-   logo abaixo do botão que ele explica. */
+/* Só no celular: o botão abre a tela do computador. São as palavras e o ícone que os cartões do
+   Mais usam para a tela sem versão do celular. */
 .manual-artigo__no-computador {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  width: 100%;
   margin: 0;
   color: var(--gm-muted);
   font-size: var(--fs-sm);
@@ -158,7 +164,7 @@
 
 /* Tela estreita: o botão ocupa a largura toda, fácil de acertar com o dedo. */
 @media (max-width: 640px) {
-  .manual-artigo__ir {
+  .manual-artigo__acao {
     width: 100%;
   }
 }

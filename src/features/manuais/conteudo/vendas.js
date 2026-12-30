@@ -422,7 +422,7 @@ export const MANUAIS = [
     id: "vendas-balcao",
     area: "vendas",
     titulo: "Vender no balcão, sem mesa",
-    resumo: "Como deixar a Frente de Caixa pronta para cobrar na hora, sem pedir mesa, e como fazer a venda rápida.",
+    resumo: "Como fazer a venda rápida, sem pedir a mesa e cobrando na hora.",
     modulo: null,
     tela: FRENTE_DE_CAIXA,
     secoes: [
@@ -442,6 +442,7 @@ export const MANUAIS = [
           "Toque em “Finalizar comanda”, confirme em “Sim, finalizar” e receba como em qualquer venda.",
           "Se o pedido precisa ir para a cozinha, toque em “Lançar pedido” antes de finalizar. Item finalizado sem lançar vai só para a conta.",
         ],
+        dica: "Se a comanda pedir a mesa, o estabelecimento está no atendimento com mesa. Quem muda isso é a gerência.",
       },
     ],
   },
