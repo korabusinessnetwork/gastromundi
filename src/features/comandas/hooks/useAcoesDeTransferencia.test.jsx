@@ -129,7 +129,7 @@ describe("transferir pela função do banco", () => {
   // A primeira resposta demorou, a pessoa tentou de novo, e a comanda de destino já fechou nesse meio tempo.
   it("a recusa de uma tentativa que já tinha acontecido vira o que ela é: aconteceu", async () => {
     recusa({ code: "GMC03", message: "Um dos itens já saiu ou mudou em outro aparelho." });
-    const depois = linha("b", "6", [{ ...CERVEJA, uid: "n", transferencia: "k1" }], 48.3);
+    const depois = linha("b", "6", [{ ...CERVEJA, uid: "n", transferencias: ["k1"] }], 48.3);
     releitura([linha("a", "5", [BATATA], 20), depois], [depois]);
     expect((await transferir()).error).toBeNull();
   });
@@ -138,6 +138,15 @@ describe("transferir pela função do banco", () => {
     resposta({ transferido: true, ja_feita: true, autorizado_por: null, origem: linha("a", "5", [BATATA], 20), destino: linha("b", "6", [CERVEJA], 48.3) });
     expect((await transferir()).jaFeita).toBe(true);
     expect(emitirEvento).not.toHaveBeenCalled();
+  });
+
+  // O destino era uma comanda nova e já foi paga: quem diz que aconteceu é a origem.
+  it("com o destino já pago, a mesma tentativa volta como feita, sem reler nem transferir de novo", async () => {
+    resposta({ transferido: true, ja_feita: true, autorizado_por: null, origem: linha("a", "5", [BATATA], 20), destino: null });
+    expect(await transferir({ ...PEDIDO, destino: { nome: "77" } })).toEqual({ error: null, destino: null, origemSaiu: false, autorizadoPor: null, jaFeita: true });
+    expect(naTela("a").items).toEqual([BATATA]);
+    expect(emitirEvento).not.toHaveBeenCalled();
+    expect(banco.current.calls.filter((c) => c.table === "pending")).toEqual([]);
   });
 
   it("a falha que ninguém explica é registrada, e a frase diz que nada mudou", async () => {
@@ -154,13 +163,44 @@ describe("transferir pela função do banco", () => {
   });
 });
 
+// Ajuste 1 da revisão: a Frente de Caixa com a lista atrasada. O banco corrige a quantidade pelo que ela não
+// viu, e para isso a tela diz quais transferências cada linha já mostrava.
+describe("lançar depois de uma transferência", () => {
+  const MARCADA = { ...CERVEJA, qty: 2, transferencias: ["k1"] };
+
+  it("a lista vai com as transferências que a tela já mostrava, com internet e na fila", async () => {
+    banco.current.setRpcResult("gravar_itens_comanda", { data: { items: [], total: 0, houve_mescla: false }, error: null });
+    await act(async () => { await app.current.updatePending("a", { items: [BATATA], total: 20 }, { baseItems: [MARCADA, BATATA] }); });
+    const chamada = banco.current.calls.find((c) => c.rpc === "gravar_itens_comanda");
+    expect(chamada.args[0].p_base_uids).toEqual(["u1", "u2", "u1#k1"]);
+
+    banco.current.setRpcError("gravar_itens_comanda", SEM_REDE);
+    await act(async () => { await app.current.updatePending("a", { items: [BATATA], total: 20 }, { baseItems: [MARCADA, BATATA] }); });
+    const [op] = JSON.parse(storageFilaOffline.getItem(CHAVE_FILA_PENDING));
+    expect(op).toMatchObject({ tipo: "update_itens", baseUids: ["u1", "u2", "u1#k1"] });
+  });
+
+  // A origem que a Frente de Caixa esvaziou com a lista atrasada recebeu um item no meio tempo.
+  it("tirar a comanda dizendo o que se conhecia dela deixa na tela o que sobrou", async () => {
+    banco.current.setRpcResult("excluir_comanda_conferida", { data: { saiu: false, comanda: linha("a", "5", [BATATA], 20) }, error: null });
+    let r;
+    await act(async () => { r = await app.current.removePending("a", { linhas: [CERVEJA] }); });
+    expect(r).toEqual({ error: null });
+    expect(naTela("a")).toMatchObject({ items: [BATATA], total: 20 });
+    const { args } = banco.current.calls.find((c) => c.rpc === "excluir_comanda_conferida");
+    expect(args[0]).toMatchObject({ p_id: "a", p_linhas: [{ uid: "u1", name: "Cerveja", price: 16.1, qty: 3 }] });
+    expect(banco.current.calls.some((c) => c.table === "pending" && c.method === "delete")).toBe(false);
+  });
+});
+
 describe("a resposta que se perdeu no caminho", () => {
   const mandou = () => banco.current.calls.filter((c) => c.rpc === "transferir_itens_comanda").length;
 
   it("se o banco transferiu, a tela relê as comandas e diz que foi, sem mandar de novo", async () => {
     recusa(SEM_REDE);
-    const depois = linha("b", "6", [{ ...CERVEJA, uid: "n", qty: 1, transferencia: "k1" }], 16.1);
-    releitura([linha("a", "5", [{ ...CERVEJA, qty: 2, transferencia: "k1" }, BATATA], 52.2), depois], [depois]);
+    const depois = linha("b", "6", [{ ...CERVEJA, uid: "n", qty: 1, transferencias: ["k1"] }], 16.1);
+    const origem = linha("a", "5", [{ ...CERVEJA, qty: 2, transferencias: ["k1"] }, BATATA], 52.2);
+    releitura([origem, depois], [origem, depois]);
     const { error, destino, origemSaiu } = await transferir();
     expect(error).toBeNull();
     expect(destino.id).toBe("b");
@@ -170,9 +210,18 @@ describe("a resposta que se perdeu no caminho", () => {
     expect(mandou()).toBe(1);
   });
 
+  it("se só a origem tem a marca, a transferência aconteceu, e o destino já saiu das abertas", async () => {
+    recusa(SEM_REDE);
+    const origem = linha("a", "5", [BATATA], 20);
+    releitura([origem], [origem]);
+    const r = await transferir({ ...PEDIDO, destino: { nome: "77" } });
+    expect(r).toMatchObject({ error: null, destino: null, origemSaiu: false });
+    expect(naTela("a").items).toEqual([BATATA]);
+  });
+
   it("também quando a origem já saiu e a comanda nova já nasceu", async () => {
     recusa(SEM_REDE);
-    const nova = linha("nova", "99", [{ ...CERVEJA, transferencia: "k1" }], 48.3);
+    const nova = linha("nova", "99", [{ ...CERVEJA, transferencias: ["k1"] }], 48.3);
     releitura([], [nova]);
     const { error, origemSaiu } = await transferir({ ...PEDIDO, destino: { nome: "99" } });
     expect(error).toBeNull();
@@ -194,7 +243,7 @@ describe("a resposta que se perdeu no caminho", () => {
     expect((await transferir()).error).toEqual({ code: "sem_confirmacao", message: TRANSFERENCIA_SEM_CONFIRMACAO });
     expect(JSON.parse(storageFilaOffline.getItem(CHAVE_FILA_PENDING) ?? "[]")).toEqual([]);
 
-    const depois = linha("b", "6", [{ ...CERVEJA, uid: "n", qty: 1, transferencia: "k1" }], 16.1);
+    const depois = linha("b", "6", [{ ...CERVEJA, uid: "n", qty: 1, transferencias: ["k1"] }], 16.1);
     releitura([linha("a", "5", [{ ...CERVEJA, qty: 2 }, BATATA], 52.2), depois], [depois]);
     let conferida;
     await act(async () => { conferida = await app.current.conferirTransferencia(naTela("a"), PEDIDO); });
@@ -206,7 +255,8 @@ describe("a resposta que se perdeu no caminho", () => {
   it("a releitura vazia não prova nada: as comandas não somem da tela", async () => {
     recusa(SEM_REDE);
     releitura([], []);
-    expect((await transferir()).error.code).toBe("sem_confirmacao");
+    // `leituraVazia`: o banco respondeu, e quem espera a resposta sabe que não foi a internet.
+    expect((await transferir()).error).toEqual({ code: "sem_confirmacao", message: TRANSFERENCIA_SEM_CONFIRMACAO, leituraVazia: true });
     expect(naTela("a")).toBeDefined();
     expect(naTela("b")).toBeDefined();
   });

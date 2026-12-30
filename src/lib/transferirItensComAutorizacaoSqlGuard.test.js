@@ -44,6 +44,9 @@ const recusa = (frase, codigo) => new RegExp(`RAISE EXCEPTION '${literal(frase)}
 const TRANSFERIR = "transferir_itens_comanda";
 const TRAVA = "comanda_garcom_nao_tira_item";
 const GRAVAR = "gravar_itens_comanda";
+const EXCLUIR = "excluir_comanda_conferida";
+const MARCAR = "com_as_transferencias";
+const APAGAR = "O garçom não apaga comanda com item lançado. Chame o caixa, o gerente ou o administrador.";
 const TIRAR = "O garçom não tira nem diminui item já lançado. Use a lixeira do item ou “Transferir itens”, com a senha do administrador ou do gerente.";
 
 /** [o que está errado quando o trecho não está lá, a função, o trecho] */
@@ -64,7 +67,9 @@ const CONFERENCIAS = [
   ["as comandas não são travadas na mesma ordem: duas transferências cruzadas travam uma à outra", TRANSFERIR,
     /WHERE p\.tenant_id = v_tenant\s+AND p\.id IN \(p_origem_id, p_destino_id\)\s+ORDER BY p\.id\s+FOR UPDATE;/],
   ["a mesma tentativa transfere duas vezes", TRANSFERIR,
-    /AND p\.items @> jsonb_build_array\(jsonb_build_object\('transferencia', v_chave\)\)\s+ORDER BY p\.id\s+LIMIT 1;\s+IF FOUND THEN\s+RETURN/],
+    /AND p\.itens_transferidos @> jsonb_build_array\(jsonb_build_object\('chave', v_chave\)\)\s+ORDER BY p\.id\s+LIMIT 1;\s+IF FOUND OR/],
+  ["com o destino já pago, a mesma tentativa transfere duas vezes", TRANSFERIR,
+    /IF FOUND OR v_origem\.itens_transferidos @> jsonb_build_array\(jsonb_build_object\('chave', v_chave\)\) THEN\s+RETURN jsonb_build_object\('transferido', true, 'ja_feita', true/],
   ["a origem que não está aberta não é recusada", TRANSFERIR, recusa("Esta comanda não está mais aberta.", "no_data_found")],
   ["o destino que não está aberto não é recusado", TRANSFERIR, recusa("A comanda de destino não está mais aberta.", "no_data_found")],
   ["mexe na comanda de origem aberta em outro aparelho", TRANSFERIR,
@@ -83,9 +88,10 @@ const CONFERENCIAS = [
   ["a linha não ganha uid próprio no destino", TRANSFERIR, /v_uid := gen_random_uuid\(\)::text;/],
   ["a junção no destino não é a regra do app", TRANSFERIR, /AND public\.junta_na_transferencia\(l\.item, v_linha\)/],
   ["o item transferido sai em papel de novo na cozinha", TRANSFERIR, /jsonb_build_object\('launched_at', '', 'lancado_em', v_hora\)/],
-  ["a cozinha não recebe a situação do que mudou de comanda", TRANSFERIR, /cozinha_rodadas = v_do_destino,/],
+  ["a cozinha não recebe a situação do que mudou de comanda", TRANSFERIR, /cozinha_rodadas\s+= v_do_destino,/],
   ["quem preparou assina na outra comanda", TRANSFERIR, /x\.v - 'em_preparo_por' - 'pronto_por'/],
-  ["o uid que saiu inteiro não fica guardado, e a lista velha o traz de volta", TRANSFERIR, /itens_transferidos = COALESCE\(p\.itens_transferidos, '\{\}'::text\[\]\) \|\| v_sairam,/],
+  ["o que saiu de cada linha não fica guardado, e a lista velha o traz de volta", TRANSFERIR, /itens_transferidos = COALESCE\(p\.itens_transferidos, '\[\]'::jsonb\) \|\| v_da_origem,/],
+  ["o que chegou em cada linha não fica guardado, e a lista velha o apaga", TRANSFERIR, /itens_transferidos = COALESCE\(p\.itens_transferidos, '\[\]'::jsonb\) \|\| v_no_que_chega,/],
   ["a origem vazia continua nas abertas, ou a de outro estabelecimento sai", TRANSFERIR,
     /IF v_saiu THEN\s+DELETE FROM public\.pending p WHERE p\.id = v_origem\.id AND p\.tenant_id = v_tenant;/],
   ["não registra quem fez e quem autorizou na trilha do estabelecimento", TRANSFERIR,
@@ -95,6 +101,9 @@ const CONFERENCIAS = [
   ["quem só lança é decidido pelo token, e a própria função de transferir seria recusada", "so_lanca_na_comanda", /SELECT current_user IN \('authenticated', 'anon'\)/],
   ["o cargo que o banco não conhece passa por caixa", "so_lanca_na_comanda", /IN \('caixa', 'gerente', 'admin'\)\) IS NOT TRUE;/],
   ["o navegador escreve os itens transferidos", TRAVA, /NEW\.itens_transferidos := OLD\.itens_transferidos;/],
+  ["a marca da transferência apagada pela API faz a lista certa de outro aparelho perder item", TRAVA, /NEW\.items := public\.com_as_transferencias\(NEW\.items, OLD\.itens_transferidos\);/],
+  ["a marca é posta de novo em quem já a tem", MARCAR, /AND \(t\.e -> 'transferencias' \? m\.chave\) IS NOT TRUE/],
+  ["a marca reescreve o item cancelado, e a trava do cancelamento recusa o lançamento", MARCAR, /AND NOT public\.item_da_comanda_cancelado\(t\.e\)/],
   ["a trava pega quem não é garçom", TRAVA, /IF public\.so_lanca_na_comanda\(\) IS NOT TRUE THEN/],
   ["o garçom apaga a comanda com item ativo", TRAVA,
     new RegExp(`IF TG_OP = 'DELETE' THEN\\s+IF EXISTS \\(SELECT 1 FROM public\\.linhas_ativas_da_comanda\\(OLD\\.items\\)\\) THEN\\s+RAISE EXCEPTION '[^']+'\\s+USING ERRCODE = '${CODIGO_SO_O_CAIXA_TIRA}';`)],
@@ -112,13 +121,30 @@ const CONFERENCIAS = [
   ["não trava a comanda antes de ler", GRAVAR, /WHERE p\.id = p_id\s+FOR UPDATE;/],
   ["a linha cancelada no banco não vence a lista que chega (20270209)", GRAVAR, /WHEN b\.e IS NOT NULL AND public\.item_da_comanda_cancelado\(b\.e\) THEN b\.e/],
   ["a lista velha desfaz o cancelamento parcial (20270209)", GRAVAR, /c ->> 'canceladoDe' = t\.e ->> 'uid'/],
-  ["a linha cancelada que não veio na lista some (20270209)", GRAVAR, /OR public\.item_da_comanda_cancelado\(d\.e\)\)\)/],
-  ["a lista velha desfaz a transferência de parte da linha", GRAVAR, /b\.e \? 'transferencia' AND b\.e -> 'transferencia' IS DISTINCT FROM t\.e -> 'transferencia'/],
-  ["a lista velha traz de volta a linha que foi transferida", GRAVAR, /FILTER \(WHERE b\.e IS NOT NULL OR \(t\.e ->> 'uid' = ANY \(v_transferidos\)\) IS NOT TRUE\)/],
+  ["a linha cancelada que não veio na lista some (20270209)", GRAVAR, /WHERE \(NOT d\.veio AND \(NOT d\.conhecia OR d\.cancelada\)\)/],
+  ["a quantidade de quem não viu a transferência vale como chegou, ou não vale nada", GRAVAR, /SELECT greatest\(n\.qtd \+ m\.mudou,/],
+  ["a transferência que o chamador já tinha visto conta de novo", GRAVAR, /AND \(t\.e -> 'transferencias' \? x\.chave\) IS NOT TRUE\) AS m/],
+  ["a lista velha traz de volta a linha que foi transferida", GRAVAR, /WHEN m\.mudou <> 0 AND q\.qtd <= 0 THEN NULL/],
+  ["a linha que o caixa tirou inteira leva junto o que chegou nela sem ele ver", GRAVAR, /OR d\.so_a_que_chegou/],
+  ["quem já viu a transferência não consegue tirar a linha", GRAVAR, /AND NOT \(\(y\.uid \|\| '#' \|\| y\.chave\) = ANY \(v_conhecidos\)\)/],
+  ["a linha gravada fica sem a marca da transferência", GRAVAR, /v_items := public\.com_as_transferencias\(v_items \|\| v_remotos, v_movidas\);/],
   ["a lista velha do garçom diminui o que outro aparelho somou, e a trava recusa o lançamento dele", GRAVAR,
-    /CASE WHEN public\.numero_do_item\(t\.e -> 'qty', 1\) < public\.numero_do_item\(b\.e -> 'qty', 1\)\s+THEN jsonb_build_object\('qty', b\.e -> 'qty'\)/],
+    /CASE WHEN v_so_lanca AND b\.e IS NOT NULL THEN public\.numero_do_item\(b\.e -> 'qty', 1\) END\) AS qtd\) AS q/],
   ["a linha que o garçom conhecia e não mandou some", GRAVAR, new RegExp(`l ->> 'uid' = ANY \\(array_remove\\(p_base_uids, NULL\\)\\)[\\s\\S]*?${recusa(TIRAR, CODIGO_SO_O_CAIXA_TIRA).source}`)],
   ["o espelho do delivery entra na mescla do garçom", GRAVAR, /AND \(left\(p_id, 4\) = 'dlv_'\) IS NOT TRUE;/],
+
+  // ── A exclusão que esperou na fila (ajuste 1 da revisão) ──
+  ["a exclusão não roda como dona, ou não fixa o search_path", EXCLUIR, /VOLATILE\s+SECURITY DEFINER\s+SET search_path = public\s/],
+  ["a exclusão alcança a comanda de outro estabelecimento", EXCLUIR, /v_tenant\s+uuid := public\.tenant_atual_id\(\);[\s\S]*?WHERE p\.tenant_id = v_tenant AND p\.id = p_id FOR UPDATE;/],
+  ["a exclusão passa por cima do bloqueio da mensalidade", EXCLUIR,
+    new RegExp(`IF public\\.assinatura_ativa\\(v_tenant\\) IS NOT TRUE THEN\\s+${recusa(RECUSA_DA_MENSALIDADE_NO_BANCO, "insufficient_privilege").source}`)],
+  ["a comanda do delivery sai por aqui", EXCLUIR, /left\(p_id, 4\) = 'dlv_'/],
+  ["o garçom apaga por aqui a comanda com item ativo", EXCLUIR,
+    new RegExp(`IN \\('caixa', 'gerente', 'admin'\\)\\) IS NOT TRUE\\s+AND EXISTS \\(SELECT 1 FROM public\\.linhas_ativas_da_comanda\\(v_comanda\\.items\\)\\) THEN\\s+${recusa(APAGAR, CODIGO_SO_O_CAIXA_TIRA).source}`)],
+  ["mandada de novo, a mesma exclusão leva o que sobrou", EXCLUIR, /IF v_comanda\.itens_transferidos @> jsonb_build_array\(jsonb_build_object\('chave', v_chave\)\) THEN\s+RETURN/],
+  ["o que entrou depois da conta sai junto com ela", EXCLUIR, /IF NOT EXISTS \(SELECT 1 FROM public\.linhas_ativas_da_comanda\(v_fica\)\) THEN\s+DELETE FROM public\.pending/],
+  ["o que foi pago sai sem cópia no arquivo", EXCLUIR, /INSERT INTO public\.comandas_arquivadas [\s\S]*?to_jsonb\(v_comanda\) \|\| jsonb_build_object\('items', v_sai, 'total', v_total\), v_tenant\);/],
+  ["a lista velha de outro aparelho traz de volta o que foi pago", EXCLUIR, /itens_transferidos = COALESCE\(p\.itens_transferidos, '\[\]'::jsonb\) \|\| v_movidas,/],
 ];
 
 const problemas = (sql) => CONFERENCIAS.filter(([, nome, trecho]) => !trecho.test(funcao(sql, nome))).map(([frase]) => frase);
@@ -148,6 +174,18 @@ describe("migration 20270521, transferir itens com a senha conferida no banco", 
     expect(SQL).not.toMatch(/RAISE (NOTICE|WARNING|LOG)/);
   });
 
+  it("a exclusão também só grava no estabelecimento do login, e a chamada tem os parâmetros dela", () => {
+    const corpo = funcao(SQL, EXCLUIR);
+    const gravacoes = corpo.match(/(UPDATE public\.pending p|DELETE FROM public\.pending p)[\s\S]*?;/g);
+    expect(gravacoes).toHaveLength(2);
+    for (const g of gravacoes) expect(g).toMatch(/AND p\.tenant_id = v_tenant/);
+    const dados = ler("src", "features", "comandas", "dados", "comandas.js");
+    const chamada = dados.slice(dados.indexOf(`rpc("${EXCLUIR}"`));
+    expect([...chamada.slice(0, chamada.indexOf("})")).matchAll(/(p_\w+):/g)].map((m) => m[1])).toEqual(["p_id", "p_linhas", "p_chave"]);
+    expect(corpo.split(")")[0]).toMatch(/\(p_id text, p_linhas jsonb, p_chave text DEFAULT NULL$/);
+    expect(SQL).toMatch(/REVOKE ALL ON FUNCTION public\.excluir_comanda_conferida\([^)]*\) FROM PUBLIC, anon;\s+GRANT EXECUTE ON FUNCTION public\.excluir_comanda_conferida\([^)]*\) TO authenticated;/);
+  });
+
   it("toda gravação da transferência é no estabelecimento do login", () => {
     const corpo = funcao(SQL, TRANSFERIR);
     const gravacoes = corpo.match(/(UPDATE public\.pending p|DELETE FROM public\.pending p)[\s\S]*?;/g);
@@ -157,7 +195,7 @@ describe("migration 20270521, transferir itens com a senha conferida no banco", 
   });
 
   it("a trava não roda como dona, vale para criar, mudar e apagar, e não pesa na trava de edição", () => {
-    for (const nome of [TRAVA, "so_lanca_na_comanda", GRAVAR]) expect(funcao(SQL, nome), nome).not.toMatch(/SECURITY DEFINER/);
+    for (const nome of [TRAVA, "so_lanca_na_comanda", GRAVAR, MARCAR]) expect(funcao(SQL, nome), nome).not.toMatch(/SECURITY DEFINER/);
     expect(SQL).toMatch(/CREATE OR REPLACE TRIGGER pending_garcom_nao_tira_item\s+BEFORE INSERT OR DELETE OR UPDATE OF items, status, itens_transferidos ON public\.pending\s+FOR EACH ROW EXECUTE FUNCTION public\.comanda_garcom_nao_tira_item\(\);/);
   });
 
@@ -206,7 +244,7 @@ describe("o app e o banco falam a mesma coisa", () => {
   });
 
   it("a coluna que diz se o banco já transfere é a da migration", () => {
-    expect(SQL).toMatch(/ALTER TABLE public\.pending ADD COLUMN IF NOT EXISTS itens_transferidos text\[\];/);
+    expect(SQL).toMatch(/ALTER TABLE public\.pending ADD COLUMN IF NOT EXISTS itens_transferidos jsonb;/);
     expect(DADOS).toContain('select("itens_transferidos")');
   });
 });

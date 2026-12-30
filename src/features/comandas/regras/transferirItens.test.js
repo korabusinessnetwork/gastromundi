@@ -99,5 +99,9 @@ describe("o aviso no fim", () => {
     expect(textoDaTransferencia({ quantos: "3 itens", destino: "6", autorizadoPor: "Gil Gerente" })).toBe("3 itens foram para a Comanda 6, com a autorização de Gil Gerente.");
     expect(textoDaTransferencia({ quantos: "1 item", destino: "Mesa VIP", autorizadoPor: null })).toBe("1 item foi para a comanda Mesa VIP.");
     expect(textoDaTransferencia({ quantos: "3 itens", destino: "6", autorizadoPor: null, jaFeita: true })).toBe("Os itens já tinham ido para a Comanda 6. Confira as duas comandas.");
+    // O destino daquela tentativa já foi pago: não há como dizer qual era.
+    expect(textoDaTransferencia({ quantos: "3 itens", destino: null, jaFeita: true })).toBe("Os itens já tinham ido para outra comanda, que não está mais aberta.");
+    // Depois de sair da janela, a pessoa pode estar em outra comanda: o aviso diz de onde.
+    expect(textoDaTransferencia({ quantos: "2 itens", de: "5", destino: "6", autorizadoPor: "Gil" })).toBe("2 itens da Comanda 5 foram para a Comanda 6, com a autorização de Gil.");
   });
 });

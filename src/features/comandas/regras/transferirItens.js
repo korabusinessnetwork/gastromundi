@@ -23,7 +23,7 @@ export const CODIGO_SO_O_CAIXA_TIRA = "GMC09";
 
 export const TRANSFERENCIA_NAO_ACONTECEU = "A transferência não aconteceu, e nada mudou. Confira e tente de novo.";
 export const TRANSFERENCIA_SEM_CONFIRMACAO =
-  "A internet caiu antes de o sistema responder. Toque em “Conferir as comandas” para saber se os itens mudaram.";
+  "A internet caiu antes de o sistema responder. Ainda não se sabe se os itens mudaram. Você pode continuar trabalhando: quando a internet voltar, o celular confere sozinho e avisa.";
 export const TRANSFERENCIA_INDISPONIVEL = "Transferir pelo celular ainda não está disponível. Peça ao caixa.";
 export const ITENS_MUDARAM = "Um dos itens já saiu ou mudou em outro aparelho. A comanda foi atualizada, escolha de novo.";
 export const DESTINO_JA_SAIU = "A comanda de destino não está mais aberta. Nada mudou, escolha outra.";
@@ -129,11 +129,22 @@ export function nomeDaComandaNova(texto, abertas) {
 // ── O que aconteceu ───────────────────────────────────────────────
 
 /**
- * "2 itens foram para a Comanda 6, com a autorização de Gil." `jaFeita`: quem transferiu foi uma tentativa
- * anterior, que pode ter levado outros itens, e a frase não os conta.
+ * "2 itens foram para a Comanda 6, com a autorização de Gil." `de`: a comanda de onde saíram, para quem já
+ * fechou a janela e está em outra. `jaFeita`: quem transferiu foi uma tentativa anterior, que pode ter levado
+ * outros itens, e a frase não os conta; sem `destino`, a comanda que os recebeu já saiu das abertas.
  */
-export function textoDaTransferencia({ quantos, destino, autorizadoPor, jaFeita = false }) {
-  if (jaFeita) return `Os itens já tinham ido para a ${rotuloNaFrase(destino)}. Confira as duas comandas.`;
+export function textoDaTransferencia({ quantos, de, destino, autorizadoPor, jaFeita = false }) {
+  if (jaFeita) {
+    return destino
+      ? `Os itens já tinham ido para a ${rotuloNaFrase(destino)}. Confira as duas comandas.`
+      : "Os itens já tinham ido para outra comanda, que não está mais aberta.";
+  }
   const foram = /^1 /.test(quantos) ? "foi" : "foram";
-  return `${quantos} ${foram} para a ${rotuloNaFrase(destino)}${autorizadoPor ? `, com a autorização de ${autorizadoPor}` : ""}.`;
+  return `${quantos}${de ? ` da ${rotuloNaFrase(de)}` : ""} ${foram} para a ${rotuloNaFrase(destino)}${autorizadoPor ? `, com a autorização de ${autorizadoPor}` : ""}.`;
 }
+
+/** Os avisos de quem saiu da janela antes de a resposta chegar. `de`: a comanda de onde os itens saem. */
+export const textoDeSairSemResposta = (de) => `Ainda sem resposta sobre os itens da ${rotuloNaFrase(de)}. O celular confere sozinho e avisa aqui.`;
+export const textoDoQueNaoFoi = (de, error) => (error.code === "nao_transferiu"
+  ? `Os itens da ${rotuloNaFrase(de)} não foram transferidos, e nada mudou. Se ainda quiser, transfira de novo.`
+  : `Os itens da ${rotuloNaFrase(de)} não foram transferidos. ${error.message}`);

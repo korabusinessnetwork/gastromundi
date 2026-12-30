@@ -8,9 +8,11 @@ vi.mock("@/lib/supabase", async () => {
 });
 
 import {
-  excluirComanda, COMANDA_NAO_APAGADA, buscarComandaAbertaPorNumero, gravarItensComanda, transferirItensNoBanco, bancoTransfereItens, relerDepoisDaTransferencia,
+  excluirComanda, excluirComandaConferida, aoSobrarComanda, COMANDA_NAO_APAGADA, buscarComandaAbertaPorNumero, gravarItensComanda,
+  transferirItensNoBanco, bancoTransfereItens, relerDepoisDaTransferencia,
 } from "./comandas";
 import { criarFila, drenarFila } from "@/lib/offline/fila";
+import { filaOffline } from "@/lib/offline/filaApp";
 import { isErroDeRede } from "@/lib/offline/rede";
 
 beforeEach(() => {
@@ -155,6 +157,73 @@ describe("o que só o caixa pode fazer espera na fila, em vez de ser descartado"
   });
 });
 
+// Ajuste 1 da revisão da rodada 342: a exclusão que esperou na fila pode levar horas para subir, e até lá a
+// comanda paga aparece aberta. Só sai o que o aparelho conhecia dela quando a tirou da tela.
+describe("a exclusão que esperou na fila não leva o que entrou depois", () => {
+  const LINHAS = [{ uid: "u1", name: "Cerveja", price: 16.1, qty: 3 }];
+  const responder = (data, error = null) => mockSupabase.current.rpc.mockResolvedValueOnce({ data, error });
+  const naFila = (mais = {}) => {
+    filaOffline.limpar();
+    filaOffline.enfileirar({ tipo: "delete", id: "c1", __tenant: "loja-a", linhas: LINHAS, ...mais });
+    return filaOffline.listar()[0];
+  };
+  const apagouDireto = () => mockSupabase.current.calls.some((c) => c.table === "pending" && c.method === "delete");
+  beforeEach(() => { filaOffline.limpar(); mockSupabase.current.rpc.mockClear(); });
+
+  it("o reenvio, que só passa o id, manda as linhas guardadas na operação e a chave dela", async () => {
+    const op = naFila();
+    responder({ saiu: true, comanda: null });
+    expect((await excluirComanda("c1")).error).toBeNull();
+    expect(mockSupabase.current.rpc).toHaveBeenCalledWith("excluir_comanda_conferida", { p_id: "c1", p_linhas: LINHAS, p_chave: op.uid });
+    expect(apagouDireto()).toBe(false);
+  });
+
+  it("o que sobrou na comanda é avisado, com o estabelecimento da operação, e a operação sai da fila", async () => {
+    naFila();
+    const sobra = { id: "c1", comanda: "5", items: [{ uid: "p1", name: "Picanha", price: 120, qty: 1 }], total: 120 };
+    const avisos = [];
+    const parar = aoSobrarComanda((aviso) => avisos.push(aviso));
+    responder({ saiu: false, comanda: sobra });
+    expect(await excluirComanda("c1")).toEqual({ data: [], error: null, sobrou: sobra });
+    expect(avisos).toEqual([{ comanda: sobra, tenant: "loja-a" }]);
+    parar();
+    responder({ saiu: false, comanda: sobra });
+    await excluirComanda("c1");
+    expect(avisos).toHaveLength(1);
+  });
+
+  it("a que já não estava aberta volta com o erro de sempre, e a recusa ao garçom espera na fila", async () => {
+    naFila();
+    responder({ saiu: false, comanda: null });
+    expect((await excluirComanda("c1")).error).toMatchObject({ code: COMANDA_NAO_APAGADA });
+    responder(null, { code: "GMC09", message: "O garçom não apaga comanda com item lançado." });
+    expect((await excluirComanda("c1")).error).toMatchObject({ code: "GMC09", manterNaFila: true });
+    const rede = { message: "TypeError: Failed to fetch" };
+    responder(null, rede);
+    expect((await excluirComanda("c1")).error).toBe(rede);
+    expect(apagouDireto()).toBe(false);
+  });
+
+  it("o banco sem a função apaga como antes, e a operação guardada por uma versão antiga também", async () => {
+    naFila();
+    mockSupabase.current.setTableResult("pending", { data: [{ id: "c1" }], error: null });
+    responder(null, { code: "PGRST202", message: "Could not find the function" });
+    expect((await excluirComanda("c1")).error).toBeNull();
+    expect(apagouDireto()).toBe(true);
+
+    mockSupabase.current.rpc.mockClear();
+    naFila({ linhas: undefined });
+    expect((await excluirComanda("c1")).error).toBeNull();
+    expect(mockSupabase.current.rpc).not.toHaveBeenCalled();
+  });
+
+  it("com internet, quem sabe o que conhecia da comanda também só leva isso", async () => {
+    responder({ saiu: true, comanda: null });
+    expect((await excluirComandaConferida("c9", { linhas: [], chave: "k" })).error).toBeNull();
+    expect(mockSupabase.current.rpc).toHaveBeenCalledWith("excluir_comanda_conferida", { p_id: "c9", p_linhas: [], p_chave: "k" });
+  });
+});
+
 describe("transferir itens pela função do banco (rodada 342)", () => {
   it("manda a origem, os itens, o destino, a senha, o aparelho e a chave da tentativa", async () => {
     mockSupabase.current.rpc.mockResolvedValueOnce({ data: { transferido: true }, error: null });
@@ -183,7 +252,7 @@ describe("transferir itens pela função do banco (rodada 342)", () => {
     expect(data).toEqual({ comandas: [{ id: "a" }], marcadas: [{ id: "a" }] });
     const chamadas = mockSupabase.current.calls.filter((c) => c.table === "pending");
     expect(chamadas.find((c) => c.method === "in").args).toEqual(["id", ["a", "b"]]);
-    expect(chamadas.find((c) => c.method === "contains").args).toEqual(["items", JSON.stringify([{ transferencia: "k1" }])]);
+    expect(chamadas.find((c) => c.method === "contains").args).toEqual(["itens_transferidos", JSON.stringify([{ chave: "k1" }])]);
   });
 
   it("e a falha de uma das duas leituras vale para as duas", async () => {

@@ -4,8 +4,8 @@ import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
 import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 import {
-  LETRAS_DA_COMANDA_NOVA, destinosPossiveis, escolhidos, linhasParaTransferir, mudarQuanto, nomeDaComandaNova,
-  pedidosDaTransferencia, textoDeQuantos,
+  LETRAS_DA_COMANDA_NOVA, TRANSFERENCIA_SEM_CONFIRMACAO, destinosPossiveis, escolhidos, linhasParaTransferir, mudarQuanto,
+  nomeDaComandaNova, pedidosDaTransferencia, textoDeQuantos,
 } from "@/features/comandas/regras/transferirItens";
 import { novoUuid } from "@/lib/uuid";
 import DetalhesNaComanda from "./DetalhesNaComanda";
@@ -20,15 +20,22 @@ import "./TransferirItensSheet.css";
  * itens"), e a última tela repete de onde, para onde e o quê antes de qualquer coisa mudar.
  *
  * Só monta aberta, então cada abertura começa do zero, com uma chave nova (`chave`). A chave é a mesma em
- * toda nova tentativa: se a resposta se perdeu no caminho, o banco reconhece e não transfere duas vezes. E
- * enquanto não se sabe se transferiu, o único botão é o de conferir.
+ * toda nova tentativa, também na janela seguinte (`chaveDeAntes`): se a resposta se perdeu no caminho, o
+ * banco reconhece e não transfere duas vezes.
  *
- * `onTransferir(pedido)` e `onConferir(pedido)` devolvem o contrato de `useAcoesDeTransferencia`.
- * `onOcupada(bool)` avisa a tela que há uma resposta a caminho, ou uma a conferir: ela não fecha a folha.
+ * `tentativa` é a transferência desta comanda que ainda não teve resposta, guardada pela tela
+ * (`useTentativasDeTransferencia`), e não aqui: dá para sair da janela a qualquer hora. Enquanto ela existe,
+ * a janela mostra o que foi mandado e só deixa conferir, ou conferir depois.
+ *
+ * `onTransferir(mandado)` e `onConferir()` devolvem o contrato de `useAcoesDeTransferencia`. Quem fecha a
+ * janela e dá o aviso do que aconteceu é a tela; aqui se mostra a recusa.
+ *
+ * A senha sai do campo em toda resposta e em todo passo para trás: o gerente digita, e o celular volta
+ * para a mão do garçom.
  */
 
 const PASSOS = { itens: 1, destino: 2, confirmar: 3 };
-/** As recusas da comanda de destino: volta para a lista, sem perder os itens nem a senha. */
+/** As recusas da comanda de destino: volta para a lista, sem perder os itens. */
 const DO_DESTINO = ["destino_fechado", "em_uso", "ja_existe"];
 
 function Linha({ linha, vai, onMudar }) {
@@ -74,12 +81,31 @@ function Destino({ comanda, emUso, quemUsa, onEscolher }) {
   );
 }
 
+/** O que muda de comanda, de onde e para onde: a conferência antes de transferir, e o que se está esperando. */
+function Resumo({ de, para, nova, vao }) {
+  return (
+    <div className="transferir-itens__resumo">
+      <p className="transferir-itens__de-para">
+        Da {rotuloNaFrase(de)} para a {rotuloNaFrase(para)}{nova ? ", que vai ser aberta agora" : ""}
+      </p>
+      <ul className="transferir-itens__vao">
+        {vao.map(({ chave: qual, item, vai }) => (
+          <li key={qual}>
+            <span>{String(vai).replace(".", ",")}× {item.name}</span>
+            <DetalhesNaComanda item={item} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export default function TransferirItensSheet({
-  order, abertas, precisaDaSenha, semInternet, temNoCarrinho, emUsoPorOutro, nomeDeQuemUsa, onTransferir, onConferir, onFeito, onFecharComAviso,
-  onOcupada, onFechar,
+  order, abertas, precisaDaSenha, semInternet, temNoCarrinho, emUsoPorOutro, nomeDeQuemUsa, chaveDeAntes, tentativa, onTransferir, onConferir,
+  onFecharComAviso, onFechar,
 }) {
   const idDaBusca = useId();
-  const [chave] = useState(novoUuid);
+  const [chave] = useState(() => chaveDeAntes ?? novoUuid());
   const [passo, setPasso] = useState("itens");
   const [quanto, setQuanto] = useState({});
   const [busca, setBusca] = useState("");
@@ -88,9 +114,11 @@ export default function TransferirItensSheet({
   const [senha, setSenha] = useState("");
   const [senhaErro, setSenhaErro] = useState("");
   const [aviso, setAviso] = useState("");
-  const [enviando, setEnviando] = useState(false);
-  // O que foi mandado e ficou sem resposta: até conferir, não dá para mudar nada nem tentar de novo.
-  const [semResposta, setSemResposta] = useState(null);
+  const enviando = tentativa?.situacao === "no_caminho";
+  // Transferindo é a tentativa que saiu desta janela agora: a tela da conferência fica como está, com o botão
+  // girando. A que se perdeu, e a que a janela encontra ao abrir, só se confere.
+  const [transferindo, setTransferindo] = useState(false);
+  const esperando = tentativa !== null && !(transferindo && enviando);
 
   const linhas = linhasParaTransferir(order.items);
   const vao = escolhidos(linhas, quanto);
@@ -103,15 +131,12 @@ export default function TransferirItensSheet({
   const eAPropria = busca.trim() !== "" && busca.trim() === String(order.comanda ?? "").trim();
   const nomeDoDestino = destino?.comanda ?? destino?.nome;
 
-  const irPara = (proximo) => { setAviso(""); setSenhaErro(""); setPasso(proximo); };
+  const irPara = (proximo) => { setAviso(""); setSenha(""); setSenhaErro(""); setPasso(proximo); };
   const escolherDestino = (qual) => { setDestino(qual); irPara("confirmar"); };
   const voltar = () => irPara(passo === "confirmar" ? "destino" : "itens");
-  const fechar = () => { if (!enviando && !semResposta) onFechar(); };
 
-  const mostrarRecusa = (error, mandado) => {
-    if (error.code === "sem_confirmacao") { setSemResposta(mandado); setAviso(error.message); return; }
-    setSemResposta(null);
-    onOcupada(false);
+  const mostrarRecusa = (error) => {
+    if (error.code === "sem_confirmacao") return;
     if (error.code === "senha_necessaria" || RECUSAS_DA_SENHA.includes(error.code)) { setPedeSenha(true); setSenhaErro(error.message); return; }
     if (error.code === "comanda_fechada") { onFecharComAviso(error.message); return; }
     if (error.code === "item_mudou") { setQuanto({}); setPasso("itens"); }
@@ -120,61 +145,74 @@ export default function TransferirItensSheet({
   };
 
   // O mesmo caminho para transferir e para conferir: a resposta é a mesma. O que vai no aviso do fim é o do
-  // toque, porque a comanda da tela já pode ter mudado quando a resposta chega.
-  const mandar = async (acao, mandado) => {
+  // toque (`mandado`), porque a comanda da tela já pode ter mudado quando a resposta chega.
+  const mandar = async (acao) => {
     if (enviando) return;
-    setEnviando(true);
     setAviso("");
     setSenhaErro("");
-    onOcupada(true);
-    let resultado;
-    try {
-      resultado = await acao(mandado.pedido);
-    } catch {
-      resultado = { error: { code: "falha", message: "Não foi possível transferir. Confira as duas comandas e tente de novo." } };
-    }
-    setEnviando(false);
-    if (resultado.error) { mostrarRecusa(resultado.error, mandado); return; }
-    onFeito({ ...resultado, quantos: mandado.quantos, paraOnde: resultado.destino?.comanda ?? mandado.paraOnde });
+    const resultado = await acao();
+    setTransferindo(false);
+    setSenha("");
+    if (resultado?.error) mostrarRecusa(resultado.error);
   };
-  const transferir = () => mandar(onTransferir, {
-    pedido: {
-      itens: pedidosDaTransferencia(order.items, vao),
-      destino: destino.id ? { id: destino.id } : { nome: destino.nome },
-      senha: pedeSenha ? senha : null,
-      chave,
-    },
-    quantos,
-    paraOnde: nomeDoDestino,
-  });
+  const transferir = () => {
+    setTransferindo(true);
+    mandar(() => onTransferir({
+      pedido: {
+        itens: pedidosDaTransferencia(order.items, vao),
+        destino: destino.id ? { id: destino.id } : { nome: destino.nome },
+        senha: pedeSenha ? senha : null,
+        chave,
+      },
+      quantos,
+      paraOnde: nomeDoDestino,
+      vao,
+    }));
+  };
 
   const faltaASenha = pedeSenha && senha.length === 0;
   const oQueFalta = semInternet ? "Sem internet" : vao.length === 0 ? "Escolha os itens" : faltaASenha ? "Digite a senha" : "";
 
   return (
     <div className="transferir-itens">
-      <button type="button" className="transferir-itens__fundo" onClick={fechar} aria-label="Fechar a transferência" tabIndex={-1} />
+      <button type="button" className="transferir-itens__fundo" onClick={onFechar} aria-label="Fechar a transferência" tabIndex={-1} />
       <div className="transferir-itens__painel" role="dialog" aria-modal="true" aria-label="Transferir itens">
         <header className="transferir-itens__cabecalho">
-          {passo !== "itens" && !semResposta ? (
+          {passo !== "itens" && !esperando ? (
             <button type="button" className="transferir-itens__icone" onClick={voltar} disabled={enviando} aria-label="Voltar">
               <LuArrowLeft aria-hidden="true" />
             </button>
           ) : null}
           <div className="transferir-itens__titulos">
             <h3 className="transferir-itens__titulo">Transferir itens</h3>
-            <span className="transferir-itens__passos">Da {rotuloNaFrase(order.comanda)} · passo {PASSOS[passo]} de 3</span>
+            <span className="transferir-itens__passos">Da {rotuloNaFrase(order.comanda)}{esperando ? "" : ` · passo ${PASSOS[passo]} de 3`}</span>
           </div>
-          {semResposta ? null : (
-            <button type="button" className="transferir-itens__icone" onClick={fechar} disabled={enviando} aria-label="Fechar">
-              <LuX aria-hidden="true" />
-            </button>
-          )}
+          <button type="button" className="transferir-itens__icone" onClick={onFechar} aria-label="Fechar">
+            <LuX aria-hidden="true" />
+          </button>
         </header>
 
-        {aviso ? <p className="transferir-itens__aviso" role="alert">{aviso}</p> : null}
+        {esperando || aviso ? <p className="transferir-itens__aviso" role="alert">{esperando ? TRANSFERENCIA_SEM_CONFIRMACAO : aviso}</p> : null}
 
-        {passo === "itens" ? (
+        {esperando ? (
+          <>
+            <div className="transferir-itens__corpo">
+              <Resumo de={order.comanda} para={tentativa.paraOnde} vao={tentativa.vao} />
+            </div>
+            <footer className="transferir-itens__rodape">
+              <button type="button" className="transferir-itens__principal" onClick={() => mandar(onConferir)} disabled={enviando || semInternet}>
+                {enviando ? <LuLoaderCircle className="transferir-itens__girando" aria-hidden="true" /> : <LuRefreshCw aria-hidden="true" />}
+                {enviando ? "Conferindo…" : semInternet ? "Sem internet" : "Conferir as comandas"}
+              </button>
+              {/* Sem internet é a única saída que serve, e a mais visível. */}
+              <button type="button" className={semInternet ? "transferir-itens__depois transferir-itens__depois--unica" : "transferir-itens__depois"} onClick={onFechar}>
+                Conferir depois
+              </button>
+            </footer>
+          </>
+        ) : null}
+
+        {!esperando && passo === "itens" ? (
           <>
             <div className="transferir-itens__corpo">
               <div className="transferir-itens__pergunta">
@@ -200,7 +238,7 @@ export default function TransferirItensSheet({
           </>
         ) : null}
 
-        {passo === "destino" ? (
+        {!esperando && passo === "destino" ? (
           <div className="transferir-itens__corpo">
             <p className="transferir-itens__pergunta">{quantos === "1 item" ? "Para onde vai o item?" : `Para onde vão os ${quantos}?`}</p>
             <label className="transferir-itens__rotulo" htmlFor={idDaBusca}>Número ou nome da comanda</label>
@@ -229,42 +267,23 @@ export default function TransferirItensSheet({
           </div>
         ) : null}
 
-        {passo === "confirmar" ? (
+        {!esperando && passo === "confirmar" ? (
           <>
             <div className="transferir-itens__corpo">
-              <div className="transferir-itens__resumo">
-                <p className="transferir-itens__de-para">
-                  Da {rotuloNaFrase(order.comanda)} para a {rotuloNaFrase(nomeDoDestino)}{destino?.id ? "" : ", que vai ser aberta agora"}
-                </p>
-                <ul className="transferir-itens__vao">
-                  {vao.map(({ chave: qual, item, vai }) => (
-                    <li key={qual}>
-                      <span>{String(vai).replace(".", ",")}× {item.name}</span>
-                      <DetalhesNaComanda item={item} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <Resumo de={order.comanda} para={nomeDoDestino} nova={!destino?.id} vao={enviando ? tentativa.vao : vao} />
             </div>
             <footer className="transferir-itens__rodape">
               {/* No rodapé, e não na lista que rola: com muitos itens, o campo e a recusa da senha ficavam fora da tela. */}
-              {pedeSenha && !semResposta ? (
+              {pedeSenha ? (
                 <div className="transferir-itens__senha">
                   <p className="transferir-itens__autoriza">Só administrador ou gerente autoriza.</p>
                   <SenhaDaGerencia id="transferir-senha" senha={senha} onSenha={(valor) => { setSenha(valor); setSenhaErro(""); setAviso(""); }} erro={senhaErro} />
                 </div>
               ) : null}
-              {semResposta ? (
-                <button type="button" className="transferir-itens__principal" onClick={() => mandar(onConferir, semResposta)} disabled={enviando}>
-                  {enviando ? <LuLoaderCircle className="transferir-itens__girando" aria-hidden="true" /> : <LuRefreshCw aria-hidden="true" />}
-                  {enviando ? "Conferindo…" : "Conferir as comandas"}
-                </button>
-              ) : (
-                <button type="button" className="transferir-itens__principal" onClick={transferir} disabled={enviando || oQueFalta !== ""}>
-                  {enviando ? <LuLoaderCircle className="transferir-itens__girando" aria-hidden="true" /> : <LuArrowLeftRight aria-hidden="true" />}
-                  {enviando ? "Transferindo…" : oQueFalta || `Transferir ${quantos}`}
-                </button>
-              )}
+              <button type="button" className="transferir-itens__principal" onClick={transferir} disabled={enviando || oQueFalta !== ""}>
+                {enviando ? <LuLoaderCircle className="transferir-itens__girando" aria-hidden="true" /> : <LuArrowLeftRight aria-hidden="true" />}
+                {enviando ? "Transferindo…" : oQueFalta || `Transferir ${quantos}`}
+              </button>
             </footer>
           </>
         ) : null}

@@ -13,10 +13,14 @@ const texto = (manuais, id) => {
 };
 
 describe("os manuais de transferir itens", () => {
-  it("o do garçom diz que a senha é do administrador ou do gerente, e que a dele não serve", () => {
+  it("o do celular diz de quem é a senha, para o garçom e para quem não precisa dela", () => {
     const doGarcom = texto(CELULAR, "celular-transferir-itens");
     expect(doGarcom).toContain("“Senha do administrador / gerente”");
-    expect(doGarcom).toMatch(/A sua não autoriza/);
+    // O gerente e o administrador leem o mesmo artigo: a senha deles é a que autoriza (ajuste 1 da revisão).
+    expect(doGarcom).toContain("Se você é garçom, a sua senha não autoriza, nem a de outro garçom.");
+    expect(doGarcom).toContain("Caixa, gerente e administrador transferem sem digitar senha");
+    expect(doGarcom).not.toMatch(/A sua não autoriza/);
+    expect(doGarcom).toContain("“Conferir depois”");
     expect(doGarcom).toContain("Precisa de internet");
     // Nenhum passo promete o que o banco recusa.
     expect(SENHA_RECUSADA_AO_TRANSFERIR).toMatch(/admin ou gerente/);

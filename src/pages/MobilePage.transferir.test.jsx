@@ -22,6 +22,7 @@ vi.mock("@/hooks/useTravaComanda", () => ({ useTravaComanda: () => ({ bloqueio: 
 
 import { setAppMock } from "@/test/mockApp";
 import { donoDaTrava } from "@/features/comandas/regras/comandaLock";
+import { TRANSFERENCIA_SEM_CONFIRMACAO } from "@/features/comandas/regras/transferirItens";
 import MobilePage from "./MobilePage";
 
 const CERVEJA = { uid: "u1", id: 1, name: "Cerveja", price: 16.1, qty: 3 };
@@ -62,6 +63,8 @@ const clicar = (nome, dentro = screen) => act(async () => { fireEvent.click(dent
 const janela = () => within(screen.getByRole("dialog", { name: "Transferir itens" }));
 const semJanela = () => expect(screen.queryByRole("dialog", { name: "Transferir itens" })).toBeNull();
 const digitar = (rotulo, valor) => fireEvent.change(janela().getByLabelText(rotulo), { target: { value: valor } });
+const daFolha = () => within(screen.getByRole("dialog", { name: "Detalhe de Comanda 5" }));
+const campoDaSenha = () => janela().getByLabelText(/Senha do administrador/);
 
 /** Abre a janela e escolhe duas cervejas. */
 async function escolherDuas() {
@@ -259,15 +262,23 @@ describe("o que está no carrinho", () => {
 });
 
 describe("a resposta que se perdeu no caminho", () => {
-  const SEM_CONFIRMACAO = { error: { code: "sem_confirmacao", message: "A internet caiu antes de o sistema responder. Toque em “Conferir as comandas” para saber se os itens mudaram." } };
-
-  it("não deixa tentar de novo antes de conferir, e conferir não transfere outra vez", async () => {
+  const SEM_CONFIRMACAO = { error: { code: "sem_confirmacao", message: TRANSFERENCIA_SEM_CONFIRMACAO } };
+  const NAO_ACONTECEU = { error: { code: "nao_transferiu", message: "A transferência não aconteceu, e nada mudou. Confira e tente de novo." } };
+  const FOI = { error: null, destino: SEIS, origemSaiu: false, autorizadoPor: null };
+  /** Transfere duas cervejas da 5 para a 6, e a resposta se perde. */
+  async function semResposta(mais) {
     transferirItens.mockResolvedValue(SEM_CONFIRMACAO);
-    await montar();
+    await montar(mais);
     await ateASenha();
     digitar(/Senha do administrador/, "1234");
     await clicar("Transferir 2 itens", janela());
+  }
+
+  it("não deixa tentar de novo antes de conferir, e conferir não transfere outra vez", async () => {
+    await semResposta();
     expect(janela().getByRole("alert")).toHaveTextContent("A internet caiu antes de o sistema responder.");
+    expect(janela().getByText("Da Comanda 5 para a Comanda 6")).toBeInTheDocument();
+    expect(janela().getByText("2× Cerveja")).toBeInTheDocument();
     expect(janela().queryByRole("button", { name: /^Transferir/ })).toBeNull();
     expect(janela().queryByRole("button", { name: "Voltar" })).toBeNull();
 
@@ -277,38 +288,246 @@ describe("a resposta que se perdeu no caminho", () => {
 
     await clicar("Conferir as comandas", janela());
     expect(conferirTransferencia).toHaveBeenCalledTimes(2);
-    expect(conferirTransferencia.mock.calls[1][1].chave).toBe(transferirItens.mock.calls[0][1].chave);
+    expect(conferirTransferencia.mock.calls[1][1]).toEqual({ destino: { id: "c6" }, chave: transferirItens.mock.calls[0][1].chave });
     expect(transferirItens).toHaveBeenCalledTimes(1);
     semJanela();
     expect(screen.getByText("2 itens foram para a Comanda 6.")).toBeInTheDocument();
   });
 
-  it("se não aconteceu, o botão de transferir volta, com a mesma chave", async () => {
-    transferirItens.mockResolvedValueOnce(SEM_CONFIRMACAO);
-    conferirTransferencia.mockResolvedValueOnce({ error: { code: "nao_transferiu", message: "A transferência não aconteceu, e nada mudou. Confira e tente de novo." } });
-    await montar();
-    await ateASenha();
-    digitar(/Senha do administrador/, "1234");
-    await clicar("Transferir 2 itens", janela());
+  it("se não aconteceu, o botão de transferir volta, com a mesma chave, e a senha é digitada de novo", async () => {
+    await semResposta();
+    conferirTransferencia.mockResolvedValueOnce(NAO_ACONTECEU);
     await clicar("Conferir as comandas", janela());
     expect(janela().getByRole("alert")).toHaveTextContent("A transferência não aconteceu, e nada mudou.");
+    expect(campoDaSenha()).toHaveValue("");
+    expect(janela().getByRole("button", { name: "Digite a senha" })).toBeDisabled();
+    digitar(/Senha do administrador/, "1234");
+    transferirItens.mockResolvedValueOnce(FOI);
     await clicar("Transferir 2 itens", janela());
     expect(transferirItens.mock.calls[1][1].chave).toBe(transferirItens.mock.calls[0][1].chave);
     semJanela();
   });
 
   it("a comanda que sai da lista enquanto não se sabe não fecha a janela: a tela ainda deve uma resposta", async () => {
-    transferirItens.mockResolvedValue(SEM_CONFIRMACAO);
     conferirTransferencia.mockResolvedValue({ error: null, destino: SEIS, origemSaiu: true, autorizadoPor: null });
-    await montar();
-    await ateASenha();
-    digitar(/Senha do administrador/, "1234");
-    await clicar("Transferir 2 itens", janela());
+    await semResposta();
     await arvore.mudar({ pending: [SEIS, DOZE] });
     expect(screen.queryByText(/saiu da lista de comandas abertas/)).toBeNull();
     await clicar("Conferir as comandas", janela());
     expect(screen.getByText("2 itens foram para a Comanda 6.")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Detalhe de Comanda 5" })).toBeNull();
+  });
+
+  // Ajuste 1 da revisão: a janela não tinha saída, e o celular, que sabe lançar sem internet, ficava
+  // inutilizado para as outras mesas até ela voltar.
+  it("sem internet, a pessoa sai da janela, lança em outra comanda, e ao voltar só pode conferir", async () => {
+    const updatePending = vi.fn(() => Promise.resolve({ error: null, offline: true }));
+    await semResposta({ updatePending, products: [{ id: 9, name: "Suco", price: 8, category: "Bebidas", produzivel: true, disponivel: true }] });
+    conferirTransferencia.mockResolvedValue(SEM_CONFIRMACAO);
+    await arvore.mudar({ redeOnline: false });
+    // Conferir precisa de internet: o botão diz isso, e a saída é a única que serve.
+    expect(janela().getByRole("button", { name: "Sem internet" })).toBeDisabled();
+    await clicar("Conferir depois", janela());
+    semJanela();
+    expect(screen.getByText("Ainda sem resposta sobre os itens da Comanda 5. O celular confere sozinho e avisa aqui.")).toBeInTheDocument();
+
+    // As outras mesas continuam.
+    await clicar("Fechar", daFolha());
+    fireEvent.click(screen.getByRole("tab", { name: /Pedido/ }));
+    await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: /Suco/ })[0]); });
+    await clicar("Abrir carrinho do pedido");
+    await clicar("Lançar pedido");
+    fireEvent.click(within(screen.getByRole("group", { name: "Teclado numérico da comanda" })).getByRole("button", { name: "6" }));
+    await clicar("Adicionar à Comanda");
+    expect(updatePending).toHaveBeenCalledWith("c6", expect.objectContaining({ items: [expect.objectContaining({ name: "Suco" })] }), expect.anything());
+
+    // De volta à comanda 5: transferir de novo, não; só conferir, quando houver internet.
+    fireEvent.click(screen.getByRole("tab", { name: /Comandas/ }));
+    await clicar(/^Comanda 5/);
+    expect(daFolha().queryByRole("button", { name: /Transferir itens/ })).toBeNull();
+    const conferir = daFolha().getByRole("button", { name: /Conferir a transferência/ });
+    expect(conferir).toBeDisabled();
+    expect(conferir).toHaveTextContent("Precisa de internet");
+    expect(transferirItens).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["no X", () => clicar("Fechar", janela())],
+    ["no fundo", () => act(async () => { fireEvent.click(screen.getByRole("button", { name: "Fechar a transferência" })); })],
+    ["em Conferir depois", () => clicar("Conferir depois", janela())],
+  ])("o toque %s sai da janela, e a volta mostra só o conferir, com o que foi mandado", async (_onde, sair) => {
+    await semResposta();
+    conferirTransferencia.mockResolvedValue(SEM_CONFIRMACAO);
+    await sair();
+    semJanela();
+    await clicar(/Conferir a transferência/, daFolha());
+    expect(janela().getByText("2× Cerveja")).toBeInTheDocument();
+    expect(janela().queryByRole("button", { name: /^(Transferir|Continuar|Levar)/ })).toBeNull();
+    conferirTransferencia.mockResolvedValue(FOI);
+    await clicar("Conferir as comandas", janela());
+    semJanela();
+    expect(screen.getByText("2 itens foram para a Comanda 6.")).toBeInTheDocument();
+    expect(daFolha().getByRole("button", { name: "Transferir itens" })).toBeEnabled();
+  });
+
+  it("quando a internet volta, o celular confere sozinho e conta o que aconteceu, com a comanda de onde saiu", async () => {
+    await semResposta();
+    conferirTransferencia.mockResolvedValue(SEM_CONFIRMACAO);
+    await arvore.mudar({ redeOnline: false });
+    await clicar("Conferir depois", janela());
+    expect(conferirTransferencia).not.toHaveBeenCalled();
+    await clicar("Fechar", daFolha());
+
+    conferirTransferencia.mockResolvedValue({ ...FOI, origemSaiu: true });
+    await arvore.mudar({ redeOnline: true });
+    expect(conferirTransferencia).toHaveBeenCalledTimes(1);
+    expect(conferirTransferencia.mock.calls[0][0].id).toBe("c5");
+    expect(screen.getByText("2 itens da Comanda 5 foram para a Comanda 6.")).toBeInTheDocument();
+    expect(transferirItens).toHaveBeenCalledTimes(1);
+  });
+
+  it("e se a transferência não aconteceu, avisa, e o botão de transferir volta com a mesma chave", async () => {
+    await semResposta();
+    conferirTransferencia.mockResolvedValue(NAO_ACONTECEU);
+    await clicar("Conferir depois", janela());
+    expect(screen.getByText("Os itens da Comanda 5 não foram transferidos, e nada mudou. Se ainda quiser, transfira de novo.")).toBeInTheDocument();
+    await clicar("Transferir itens", daFolha());
+    await clicar("Levar mais um Pão", janela());
+    await clicar("Continuar com 1 item", janela());
+    await clicar(/^Comanda 6/, janela());
+    digitar(/Senha do administrador/, "1234");
+    transferirItens.mockResolvedValueOnce(FOI);
+    await clicar("Transferir 1 item", janela());
+    expect(transferirItens.mock.calls[1][1].chave).toBe(transferirItens.mock.calls[0][1].chave);
+  });
+
+  it("sem resposta de novo, o celular tenta de tempos em tempos, e não em seguida", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      await semResposta();
+      conferirTransferencia.mockResolvedValue(SEM_CONFIRMACAO);
+      await clicar("Conferir depois", janela());
+      for (let i = 0; i < 5; i++) await act(async () => {});
+      expect(conferirTransferencia).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      expect(conferirTransferencia).toHaveBeenCalledTimes(2);
+      conferirTransferencia.mockResolvedValue(FOI);
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      expect(screen.getByText("2 itens da Comanda 5 foram para a Comanda 6.")).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(90_000); });
+      expect(conferirTransferencia).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // A origem e o destino já saíram das abertas (pagos): não há mais o que conferir, nem onde tocar.
+  it("com a comanda já fora da lista e o banco sem nada a dizer, o celular para de perguntar", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      await semResposta();
+      conferirTransferencia.mockResolvedValue({ error: { ...SEM_CONFIRMACAO.error, leituraVazia: true } });
+      await clicar("Conferir depois", janela());
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      expect(conferirTransferencia).toHaveBeenCalledTimes(2);
+      await arvore.mudar({ pending: [DOZE, { ...DOZE, id: "c13", comanda: "13" }] });
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+      expect(conferirTransferencia).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Com a internet ruim, a resposta pode demorar minutos para falhar.
+  it("com a resposta ainda a caminho também dá para sair, e o aviso vem quando ela chega", async () => {
+    let responder;
+    transferirItens.mockReturnValue(new Promise((r) => { responder = r; }));
+    await montar();
+    await ateASenha();
+    digitar(/Senha do administrador/, "1234");
+    await clicar("Transferir 2 itens", janela());
+    expect(janela().getByRole("button", { name: "Transferindo…" })).toBeDisabled();
+    await clicar("Fechar", janela());
+    semJanela();
+    expect(daFolha().queryByRole("button", { name: /Transferir itens/ })).toBeNull();
+    await act(async () => { responder({ ...FOI, autorizadoPor: "Gil" }); });
+    expect(screen.getByText("2 itens da Comanda 5 foram para a Comanda 6, com a autorização de Gil.")).toBeInTheDocument();
+    expect(daFolha().getByRole("button", { name: "Transferir itens" })).toBeEnabled();
+  });
+
+  it("e a recusa que chega depois de a pessoa sair também é contada", async () => {
+    let responder;
+    transferirItens.mockReturnValue(new Promise((r) => { responder = r; }));
+    await montar();
+    await ateASenha();
+    digitar(/Senha do administrador/, "errada");
+    await clicar("Transferir 2 itens", janela());
+    await clicar("Fechar", janela());
+    await act(async () => { responder({ error: { code: "senha_incorreta", message: "Senha incorreta. Apenas admin ou gerente pode transferir itens." } }); });
+    expect(screen.getByText("Os itens da Comanda 5 não foram transferidos. Senha incorreta. Apenas admin ou gerente pode transferir itens.")).toBeInTheDocument();
+  });
+
+  it("enquanto não se sabe, o aparelho que entra na comanda não muda a conversa: conferir é só leitura", async () => {
+    await semResposta();
+    trava.bloqueio = { nome: "Caio" };
+    await arvore.mudar({});
+    expect(screen.queryByText(/Os itens não foram transferidos/)).toBeNull();
+    expect(janela().getByRole("button", { name: "Conferir as comandas" })).toBeEnabled();
+    conferirTransferencia.mockResolvedValue(SEM_CONFIRMACAO);
+    await clicar("Conferir depois", janela());
+    expect(daFolha().getByRole("button", { name: /Conferir a transferência/ })).toBeEnabled();
+  });
+
+  it("a mesma tentativa já feita, com o destino já pago: a frase não inventa para onde foi", async () => {
+    transferirItens.mockResolvedValue({ error: null, destino: null, origemSaiu: false, autorizadoPor: null, jaFeita: true });
+    await montar();
+    await ateASenha();
+    digitar(/Senha do administrador/, "1234");
+    await clicar("Transferir 2 itens", janela());
+    expect(screen.getByText("Os itens já tinham ido para outra comanda, que não está mais aberta.")).toBeInTheDocument();
+  });
+});
+
+// Ajuste 1 da revisão: a senha que o gerente digitou ficava no campo, e o celular voltava para a mão do garçom.
+describe("a senha do gerente não fica no celular", () => {
+  const RECUSADO = (code) => ({ error: { code, message: "Escolha outra comanda, por favor." } });
+
+  it.each([
+    ["o Voltar", null],
+    ["a comanda de destino em uso", RECUSADO("em_uso")],
+    ["o item que mudou", { error: { code: "item_mudou", message: "Um dos itens já saiu ou mudou em outro aparelho." } }],
+    ["uma falha que não é da senha", { error: { code: "falha", message: "Não foi possível transferir. Nada mudou, tente de novo." } }],
+    ["a senha errada", { error: { code: "senha_incorreta", message: "Senha incorreta. Apenas admin ou gerente pode transferir itens." } }],
+  ])("%s esvazia o campo", async (_caso, resposta) => {
+    await montar();
+    await ateASenha();
+    digitar(/Senha do administrador/, "do-gerente");
+    if (resposta) {
+      transferirItens.mockResolvedValueOnce(resposta);
+      await clicar("Transferir 2 itens", janela());
+    } else {
+      await clicar("Voltar", janela());
+    }
+    // De volta à conferência, seja qual for o passo em que a janela parou.
+    if (janela().queryByRole("button", { name: "Levar mais um Cerveja" })) {
+      await clicar("Levar mais um Cerveja", janela());
+      await clicar(/^Continuar com/, janela());
+    }
+    if (!janela().queryByLabelText(/Senha do administrador/)) await clicar(/^Comanda 12/, janela());
+    await clicar("Mostrar senha", janela());
+    expect(campoDaSenha()).toHaveValue("");
+    expect(janela().getByRole("button", { name: "Digite a senha" })).toBeDisabled();
+  });
+
+  it("e não vai junto do que fica guardado para conferir", async () => {
+    transferirItens.mockResolvedValue({ error: { code: "sem_confirmacao", message: TRANSFERENCIA_SEM_CONFIRMACAO } });
+    await montar();
+    await ateASenha();
+    digitar(/Senha do administrador/, "do-gerente");
+    await clicar("Transferir 2 itens", janela());
+    await clicar("Conferir as comandas", janela());
+    expect(JSON.stringify(conferirTransferencia.mock.calls)).not.toContain("do-gerente");
   });
 });
 
@@ -323,7 +542,7 @@ describe("a comanda mudou em outro aparelho", () => {
     expect(janela().getByRole("button", { name: "Escolha os itens" })).toBeDisabled();
   });
 
-  it.each(["destino_fechado", "ja_existe", "em_uso"])("%s: volta para a escolha da comanda, sem perder os itens nem a senha", async (code) => {
+  it.each(["destino_fechado", "ja_existe", "em_uso"])("%s: volta para a escolha da comanda, sem perder os itens", async (code) => {
     transferirItens.mockResolvedValueOnce({ error: { code, message: "Escolha outra comanda, por favor." } });
     await montar();
     await ateASenha();
@@ -331,8 +550,9 @@ describe("a comanda mudou em outro aparelho", () => {
     await clicar("Transferir 2 itens", janela());
     expect(janela().getByRole("alert")).toHaveTextContent("Escolha outra comanda, por favor.");
     await clicar(/^Comanda 12/, janela());
+    digitar(/Senha do administrador/, "5678");
     await clicar("Transferir 2 itens", janela());
-    expect(transferirItens.mock.calls[1][1]).toMatchObject({ itens: [{ uid: "u1", qty: 2 }], destino: { id: "c12" }, senha: "1234" });
+    expect(transferirItens.mock.calls[1][1]).toMatchObject({ itens: [{ uid: "u1", qty: 2 }], destino: { id: "c12" }, senha: "5678" });
   });
 
   it("a comanda que fechou: a janela fecha, e o aviso diz", async () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { garantirUidItens, mesclarItensComanda, totalItensAtivos, comandaEsquecida, HORAS_COMANDA_ESQUECIDA, itensNaoCancelados, itensCancelados, quantidadeCancelada } from "./comandaItens";
+import { garantirUidItens, mesclarItensComanda, totalItensAtivos, comandaEsquecida, HORAS_COMANDA_ESQUECIDA, itensNaoCancelados, itensCancelados, quantidadeCancelada, linhasConhecidas, oQueATelaConhecia } from "./comandaItens";
 
 describe("garantirUidItens", () => {
   it("adiciona uid a itens sem uid e preserva os existentes", () => {
@@ -71,6 +71,30 @@ describe("mesclarItensComanda", () => {
     const { items, houveMescla } = mesclarItensComanda({ base: [cafe], propostos: [cafe], banco: null });
     expect(houveMescla).toBe(false);
     expect(items).toEqual([cafe]);
+  });
+});
+
+// Rodada 342, ajuste 1 da revisão: o que o aparelho diz ao banco que conhecia.
+describe("o que este aparelho conhecia da comanda", () => {
+  it("para mesclar: o uid de cada linha, e as transferências que ela já mostrava", () => {
+    expect(oQueATelaConhecia([{ uid: "a" }, { name: "sem uid" }, { uid: "b", transferencias: ["k1", "k2"] }, null])).toEqual(["a", "b", "b#k1", "b#k2"]);
+    expect(oQueATelaConhecia(undefined)).toEqual([]);
+    // Uma marca que não é lista (a comanda reescrita à mão) não derruba o lançamento.
+    expect(oQueATelaConhecia([{ uid: "a", transferencias: "k1" }])).toEqual(["a"]);
+  });
+
+  it("para excluir: as linhas com a quantidade, e só o que diz qual é cada uma", () => {
+    expect(linhasConhecidas([
+      { uid: "a", id: 1, name: "Cerveja", price: 16.1, qty: 3, obs: ["gelada"], launched_at: "x" },
+      { name: "Água", price: 5 },
+      { uid: "c", name: "Pizza", price: 50, qty: 1, cancelado: true, autorizadoPor: "Gil" },
+      null,
+    ])).toEqual([
+      { uid: "a", name: "Cerveja", price: 16.1, qty: 3 },
+      { uid: null, name: "Água", price: 5, qty: 1 },
+      { uid: "c", name: "Pizza", price: 50, qty: 1, cancelado: true },
+    ]);
+    expect(linhasConhecidas(null)).toEqual([]);
   });
 });
 

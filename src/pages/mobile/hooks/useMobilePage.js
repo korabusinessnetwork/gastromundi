@@ -50,6 +50,7 @@ import { useContasPedidas } from "@/features/contaPedida/hooks/useContasPedidas"
 import { pedidaPeloCliente, textoDoAviso } from "@/features/contaPedida/regras/contaPedida";
 import { useChamadosDaMesa } from "@/features/qrNaMesa/hooks/useChamadosDaMesa";
 import { useTransferenciaDisponivel } from "@/features/comandas/hooks/useTransferenciaDisponivel";
+import { textoDaTransferencia, textoDeSairSemResposta, textoDoQueNaoFoi } from "@/features/comandas/regras/transferirItens";
 import { textoDoAvisoDeChamado } from "@/features/qrNaMesa/regras/chamados";
 
 
@@ -59,6 +60,7 @@ import { useOpcoesDoCelular } from "./useOpcoesDoCelular";
 import { useEsperasGuardadas } from "./useEsperasGuardadas";
 import { useCarrinhoGuardado } from "./useCarrinhoGuardado";
 import { useCatalogoDeAgora } from "./useCatalogoDeAgora";
+import { useTentativasDeTransferencia } from "./useTentativasDeTransferencia";
 
 const NAO_GUARDOU = "Não deu para guardar os pedidos em espera neste celular. Envie antes de sair ou recarregar.";
 // Rodadas 315 e 316: o pedido com algo que não pode ir. O botão já fica travado, com os
@@ -267,10 +269,28 @@ export function useMobilePage() {
   const [detalheComanda, setDetalheComanda] = useState(null);
   const [detalheVisible, setDetalheVisible] = useState(false);
   const detalheTimer = useRef(null);
-  // Rodada 342: a janela de transferir itens, por cima da folha. "ocupada" é com uma resposta do banco a
-  // caminho, ou uma que se perdeu e ainda não foi conferida.
-  const [transferindo, setTransferindo] = useState(null); // null | "aberta" | "ocupada"
+  // Rodada 342: a janela de transferir itens, por cima da folha. Null, ou um objeto novo a cada abertura, com
+  // o id da comanda dela.
+  const [transferindo, setTransferindo] = useState(null);
   const transferenciaDisponivel = useTransferenciaDisponivel();
+  const tentativasDeTransferencia = useTentativasDeTransferencia({
+    transferirItens, conferirTransferencia, redeOnline, janela: transferindo, aindaAberta: (id) => abertas.some((o) => o.id === id),
+    aoResponder: ({ origem, quantos, paraOnde, janelaFechou }, { error, destino, origemSaiu, autorizadoPor, jaFeita }) => {
+      if (error) { avisar(textoDoQueNaoFoi(origem.comanda, error), 6000); return; }
+      // A comanda que ficou sem item saiu das abertas: a folha dela não tem mais o que mostrar.
+      if (origemSaiu && detalheComanda?.id === origem.id) fecharDetalhe();
+      if (transferindo?.id === origem.id) setTransferindo(null);
+      avisar(textoDaTransferencia({
+        quantos, de: janelaFechou ? origem.comanda : null, destino: destino?.comanda ?? (jaFeita ? null : paraOnde), autorizadoPor, jaFeita,
+      }), 6000);
+    },
+  });
+  const semRespostaDe = (id) => tentativasDeTransferencia.pendenteDe(id);
+  /** Sair da janela. Sem a resposta, ela continua devendo, e o aviso diz que o celular confere sozinho. */
+  const sairDaTransferencia = () => {
+    if (transferindo && semRespostaDe(transferindo.id)) avisar(textoDeSairSemResposta(detalheComanda?.comanda), 6000);
+    setTransferindo(null);
+  };
 
   // ── Detalhe da comanda (folha inferior) ───────────────────────
   const abrirDetalhe = (order) => {
@@ -340,7 +360,7 @@ export function useMobilePage() {
     if (daFolhaNaLista) { vistaNaLista.current = daFolha; return; }
     if (daFolha === null || vistaNaLista.current !== daFolha) return;
     // A transferência que esvaziou a comanda a tira da lista: quem conta é a janela, quando souber.
-    if (transferindo === "ocupada") return;
+    if (transferindo && semRespostaDe(daFolha)) return;
     // A releitura volta vazia, sem erro, com o login vencido ou a mensalidade
     // bloqueada (rodada 236): o salão inteiro sumir de uma vez não diz que esta
     // comanda fechou. Quando a lista voltar sem ela, a folha fecha.
@@ -378,10 +398,11 @@ export function useMobilePage() {
   const emUsoPorOutro = (order) => travadaPorOutro(order, currentUser?.username);
 
   // Outro aparelho entrou na comanda com a janela de transferir aberta: ele pode estar recebendo o
-  // pagamento, e tirar itens mudaria o total. Com a resposta a caminho, quem decide é o banco.
+  // pagamento, e tirar itens mudaria o total. Com a resposta a caminho, quem decide é o banco, e conferir a
+  // que se perdeu é só leitura.
   const quemEntrou = bloqueio?.nome ?? (naFolha && emUsoPorOutro(naFolha) ? nomeTrava(naFolha) : null);
   useEffect(() => {
-    if (transferindo !== "aberta" || !quemEntrou) return;
+    if (!transferindo || semRespostaDe(transferindo.id) || !quemEntrou) return;
     setTransferindo(null);
     avisar(`Os itens não foram transferidos, porque ${quemEntrou} abriu a comanda. Tente de novo quando ela for liberada.`, 6000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -984,7 +1005,7 @@ export function useMobilePage() {
     abrirModalLancar, selecionarComanda, persistirLancamento, handleLancar, porEmEspera,
     enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas,
     fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem,
-    transferindo, setTransferindo, transferenciaDisponivel, transferirItens, conferirTransferencia, avisar,
+    transferindo, setTransferindo, transferenciaDisponivel, tentativasDeTransferencia, sairDaTransferencia, avisar,
     chamados: chamadosDaMesa.chamados, atenderMesa,
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
     pedindoSairComCarrinho, continuarNoPedidoAoSair, sairSemLancar, lancarESair,

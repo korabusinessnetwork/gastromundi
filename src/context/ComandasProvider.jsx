@@ -4,11 +4,13 @@ import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { useOffline } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
 import {
-  inserirComanda, atualizarComanda, excluirComanda, lerItensDaComanda, gravarItensComanda,
+  inserirComanda, atualizarComanda, apagarComanda, excluirComandaConferida, aoSobrarComanda, lerItensDaComanda, gravarItensComanda,
   adquirirTravaDaComanda, lerDonoDaTrava, liberarTravaDaComanda, assinarComandas,
   cancelarComandaNoBanco, cancelarItensNoBanco,
 } from "@/features/comandas/dados/comandas";
-import { garantirUidItens, mesclarItensComanda, totalItensAtivos, itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import {
+  garantirUidItens, mesclarItensComanda, totalItensAtivos, itensNaoCancelados, linhasConhecidas, oQueATelaConhecia,
+} from "@/features/comandas/regras/comandaItens";
 import {
   recusaDoCancelamento, cancelarItensNaLista, cancelarTodosOsItens,
   SENHA_RECUSADA_AO_CANCELAR_COMANDA, SENHA_RECUSADA_AO_CANCELAR_ITEM, CANCELAR_SEM_INTERNET, ITEM_MUDOU, CANCELAMENTO_SEM_CONFIRMACAO,
@@ -20,6 +22,7 @@ import { LOCK_TTL_MS, donoDaTrava, nomeTrava } from "@/features/comandas/regras/
 import { separarCampos, COLUNAS_ESCRITA_PENDING } from "@/lib/camposPermitidos";
 import { useRegistrosDaqui } from "./useRegistrosDaqui";
 import { isErroDeRede } from "@/lib/offline/rede";
+import { novoUuid } from "@/lib/uuid";
 
 /**
  * Dono do estado das comandas em aberto (tarefa 2.9 do plano de
@@ -47,7 +50,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   // O usuário logado mora no SessaoProvider, por fora deste (tarefa 2.9).
   const { currentUser } = useSessao();
   // A fila offline mora no OfflineProvider, por fora deste (tarefa 2.9).
-  const { enfileirarOffline, aindaComQuemPediu } = useOffline();
+  const { enfileirarOffline, aindaComQuemPediu, estabelecimentoDaqui } = useOffline();
   const { registrarEvento, reportarFalha, reportarInconsistencia } = useRegistrosDaqui();
   const [pending,  setPendingLocal] = useState([]);
   const [lancadas, setLancadas]     = useState(new Set());
@@ -89,25 +92,30 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
 
   // `semFila`: sem internet a exclusão falha em vez de ir para a fila. É o caso
   // do cancelamento, que depende da senha conferida no banco na hora (TD036).
-  const removePending = async (id, { semFila = false } = {}) => {
+  // `linhas`: o que quem chama conhecia da comanda. A que entrou depois não sai com
+  // ela, e a comanda continua aberta só com o que sobrou (rodada 342). A exclusão que
+  // vai para a fila sempre leva as linhas, porque pode esperar horas para subir.
+  const removePending = async (id, { semFila = false, linhas = null } = {}) => {
+    const paraAFila = (comanda) => {
+      const items = linhas ?? comanda?.items;
+      enfileirarOffline({ tipo: "delete", id, ...(Array.isArray(items) ? { linhas: linhasConhecidas(items) } : {}) });
+      return { error: null, offline: true };
+    };
+    const daTela = pending.find(o => o.id === id);
     // A comanda cobrada sai depois de a venda ser gravada, e nesse meio tempo
     // outra pessoa pode ter entrado nesta aba (ajuste da revisão da rodada 235).
     // Com o login de outro estabelecimento, a exclusão não acharia a comanda.
-    if (!semFila && !aindaComQuemPediu()) {
-      enfileirarOffline({ tipo: "delete", id });
-      return { error: null, offline: true };
-    }
+    if (!semFila && !aindaComQuemPediu()) return paraAFila(daTela);
     let removida = null;
     setPendingLocal(prev => {
       removida = prev.find(o => o.id === id) ?? removida;
       return prev.filter(o => o.id !== id);
     });
-    const { error } = await excluirComanda(id);
+    const { error, sobrou } = linhas
+      ? await excluirComandaConferida(id, { linhas: linhasConhecidas(linhas), chave: novoUuid() })
+      : await apagarComanda(id);
     if (error) {
-      if (isErroDeRede(error) && !semFila) {
-        enfileirarOffline({ tipo: "delete", id });
-        return { error: null, offline: true };
-      }
+      if (isErroDeRede(error) && !semFila) return paraAFila(removida ?? daTela);
       console.error("removePending error:", error);
       if (!isErroDeRede(error)) reportarFalha(error, { acao: "removePending", tabela: "pending", id });
       // Restaura a comanda: ela continua existindo no banco. A leitura de
@@ -116,8 +124,18 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
       setPendingLocal(prev => (!removida || prev.some(o => o.id === id)) ? prev : [removida, ...prev]);
       return { error };
     }
+    if (sobrou) porDeVolta(sobrou);
     return { error: null };
   };
+
+  // A comanda que uma exclusão deixou aberta, com o que entrou nela depois. A que veio
+  // da fila é a de quem estava no aparelho: só entra na tela do mesmo estabelecimento.
+  const porDeVolta = (comanda) => setPendingLocal(prev => (
+    prev.some(o => o.id === comanda.id) ? prev.map(o => (o.id === comanda.id ? { ...o, ...comanda } : o)) : [comanda, ...prev]
+  ));
+  useEffect(() => aoSobrarComanda(({ comanda, tenant }) => {
+    if (tenant !== null && tenant === estabelecimentoDaqui?.()) porDeVolta(comanda);
+  }), [estabelecimentoDaqui]);
 
   // `baseItems` = snapshot de onde o chamador derivou `changes.items`.
   // Com ele, itens lançados por outro dispositivo (Palm) entre o snapshot
@@ -192,7 +210,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
           tipo: "update_itens",
           id,
           items,
-          baseUids: baseItems.map(item => item?.uid).filter(Boolean),
+          baseUids: oQueATelaConhecia(baseItems),
           total: Number.isFinite(total) ? total : null,
           resto,
         });
@@ -212,7 +230,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
       const res = await gravarItensComanda({
         id,
         items: changes.items,
-        baseUids: baseItems.map(item => item?.uid).filter(Boolean),
+        baseUids: oQueATelaConhecia(baseItems),
         total: "total" in changes ? changes.total : null,
       });
       // Migration ainda não rodou neste banco (PostgREST: PGRST202;

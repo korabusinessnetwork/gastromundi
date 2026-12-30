@@ -507,7 +507,7 @@ CREATE TABLE public.pending (
   em_preparo_em   timestamptz, -- 20260711
   pronto_em       timestamptz, -- 20260711
   cozinha_rodadas jsonb,       -- 20270311
-  itens_transferidos text[],   -- 20270521
+  itens_transferidos jsonb,    -- 20270521
   tenant_id  uuid NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
 );
 -- 20270311 (rodada 251): cada lançamento é uma rodada na cozinha, em
@@ -536,10 +536,11 @@ CREATE TABLE public.pending (
 -- SECURITY DEFINER) decide por so_lanca_na_comanda(): quem grava pelo app e não tem no token caixa, gerente
 -- nem admin. Recusa (GMC09): baixar a quantidade ou o preço de item ativo, tirar linha ativa, pôr linha de
 -- valor negativo, mudar a situação da comanda com item ativo e apagá-la. Caixa, gerente e admin gravam como
--- antes. itens_transferidos guarda os uids das linhas que saíram inteiras por transferir_itens_comanda, para
--- a lista velha de outro aparelho não as trazer de volta (gravar_itens_comanda); o que o app mandar nela é
--- jogado fora. A linha mexida por uma transferência leva a marca `transferencia` (a chave da tentativa), e a
--- que chegou por ela, a hora do lançamento em `lancado_em`, com `launched_at` vazio.
+-- antes. itens_transferidos guarda o que cada transferência mudou em cada linha, [{uid, chave, qtd}], qtd
+-- negativa no que saiu e positiva no que chegou: gravar_itens_comanda soma o que o aparelho não viu à
+-- quantidade que ele mandou. O que o app mandar nela é jogado fora. A linha leva em `transferencias` as chaves
+-- por que passou (o gatilho repõe a que faltar), e a que chegou nova por uma transferência, a hora do lançamento
+-- em `lancado_em`, com `launched_at` vazio.
 
 -- ── pedidos_de_conta — 20270312_pedir_a_conta.sql ─────────────
 -- A mesa pediu a conta, avisado pelo celular do garçom (rodada 252). Vale
@@ -2194,10 +2195,14 @@ CREATE TABLE public.vigia_conferencias (
 --   autorizador_pela_senha, e a errada devolve a recusa; caixa, gerente e admin, no token e no cadastro, não precisam. Leva a
 --   situação da cozinha, grava a trilha em operator_logs e tira das abertas a origem sem item ativo. A mesma
 --   p_transferencia de novo devolve o que já aconteceu. GMC03 item mudou, GMC07 em uso, GMC08 nome que já existe, P0002)
--- junta_na_transferencia(jsonb, jsonb), comanda_depois_da_transferencia(pending) → 20270521 (peças dela, sem EXECUTE para ninguém)
--- numero_do_item(jsonb, numeric), linhas_ativas_da_comanda(jsonb), itens_da_comanda_baixaram(jsonb, jsonb), so_lanca_na_comanda() →
---   20270521 (a leitura do item e a regra da trava do garçom; executáveis por authenticated porque o gatilho e a
---   gravar_itens_comanda rodam com o login de quem grava)
+-- excluir_comanda_conferida(p_id, p_linhas, p_chave) → 20270521 (SECURITY DEFINER, só authenticated: a exclusão de comanda
+--   feita sem internet, no reenvio da fila. Só saem as linhas que o aparelho conhecia, com a cópia no arquivo; o que entrou
+--   depois continua na comanda aberta. No estabelecimento do login, com a mensalidade em dia; com item ativo, só caixa,
+--   gerente e admin, GMC09. A mesma p_chave de novo não tira mais nada)
+-- junta_na_transferencia(jsonb, jsonb), comanda_depois_da_transferencia(pending) → 20270521 (peças delas, sem EXECUTE para ninguém)
+-- numero_do_item(jsonb, numeric), linhas_ativas_da_comanda(jsonb), itens_da_comanda_baixaram(jsonb, jsonb), so_lanca_na_comanda(),
+--   com_as_transferencias(jsonb, jsonb) → 20270521 (a leitura do item, a regra da trava do garçom e a marca da transferência
+--   na linha; executáveis por authenticated porque o gatilho e a gravar_itens_comanda rodam com o login de quem grava)
 -- gravar_itens_comanda(p_id, p_items, p_base_uids, p_total) → 20261202, 20270209 e 20270521 (SECURITY INVOKER; a lista velha não
 --   desfaz cancelamento nem transferência, e a do garçom não diminui o que outro aparelho somou)
 -- limpar_jarvas_eventos(p_dias, p_dias_documento, p_lote) (só service role; pg_cron limpar-jarvas-eventos todo dia às 7h30 UTC; 90 dias, 1 ano para quem viu o documento) → 20270220

@@ -46,6 +46,36 @@ export function mesclarItensComanda({ base, propostos, banco }) {
   return { items: [...propostos, ...remotos], houveMescla: true };
 }
 
+const linhas = (items) => (Array.isArray(items) ? items : []).filter((i) => i && typeof i === "object");
+
+/**
+ * O que a tela conhecia da comanda, para o banco mesclar (`p_base_uids` de gravar_itens_comanda): o uid de
+ * cada linha e, de cada transferência que ela já mostrava, "uid#chave". Com isto o banco sabe se a linha
+ * que a tela tirou recebeu, sem ela ver, um item transferido pelo celular, que não pode sair junto
+ * (rodada 342). O banco de antes da migration 20270521 só procura os uids, e ignora o resto.
+ *
+ * @param {object[]|null|undefined} items
+ * @returns {string[]}
+ */
+export function oQueATelaConhecia(items) {
+  const comUid = linhas(items).filter(({ uid }) => uid);
+  return [
+    ...comUid.map(({ uid }) => uid),
+    ...comUid.flatMap(({ uid, transferencias }) => (Array.isArray(transferencias) ? transferencias : []).map((chave) => `${uid}#${chave}`)),
+  ];
+}
+
+/**
+ * As linhas de uma comanda como este aparelho as conhece, para a exclusão dela só levar estas
+ * (excluir_comanda_conferida, rodada 342): o que entrou depois continua na comanda. A linha antiga, sem
+ * uid, é conhecida pelo nome e pelo preço.
+ *
+ * @param {object[]|null|undefined} items
+ */
+export const linhasConhecidas = (items) => linhas(items).map(({ uid, name, price, qty, cancelado }) => (
+  { uid: uid ?? null, name, price, qty: qty ?? 1, ...(cancelado ? { cancelado: true } : {}) }
+));
+
 /**
  * Horas de comanda aberta sem nenhum item ativo a partir das quais o PDV
  * passa a tratá-la como esquecida. Seis horas cobrem um turno inteiro: uma

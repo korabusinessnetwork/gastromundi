@@ -183,7 +183,9 @@ export function acoesTransferencia({
 
       const itensAtivosRestantes = itensNaoCancelados(novosOrigem);
       if (itensAtivosRestantes.length === 0) {
-        const { error } = await removePending(selected.id);
+        // Só sai o que esta tela conhecia: o que o celular lançou ou transferiu para cá sem ela ver continua
+        // na comanda (rodada 342).
+        const { error } = await removePending(selected.id, { linhas: novosOrigem });
         if (error) notify?.("Itens transferidos, mas a comanda de origem vazia não pôde ser removida.", "err");
         setSelected(null);
         setMode("grid");

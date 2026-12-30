@@ -17,8 +17,8 @@ const A_TELA_ESTA_VELHA = ["item_mudou", "comanda_fechada", "destino_fechado", "
  * é o dono da lista das comandas abertas (`definirComandas`).
  *
  * Contrato: `{ error: null, destino, origemSaiu, autorizadoPor, jaFeita }` quando transferiu (`jaFeita`: foi
- * uma tentativa anterior com a mesma chave, e não esta); `{ error }` quando não, com `code` para a folha
- * decidir onde mostrar. `sem_confirmacao` é o único em que não se sabe: a resposta
+ * uma tentativa anterior com a mesma chave, e não esta; `destino` nulo: a comanda que recebeu já saiu das
+ * abertas); `{ error }` quando não, com `code` para a folha decidir onde mostrar. `sem_confirmacao` é o único em que não se sabe: a resposta
  * se perdeu e a releitura também falhou. Transferir nunca vai para a fila sem internet: a senha não pode ser
  * guardada no aparelho para conferir depois.
  */
@@ -40,8 +40,8 @@ export function useAcoesDeTransferencia({ definirComandas, currentUser, aindaCom
   };
 
   /**
-   * O que o banco tem agora. Com a marca desta tentativa numa das comandas, ela aconteceu: a tela mostra e
-   * segue. Sem a marca, não aconteceu. A leitura vazia não prova nada (com o login vencido, o banco devolve
+   * O que o banco tem agora. Com a chave desta tentativa numa das comandas, ela aconteceu: a tela mostra e
+   * segue. Sem a chave, não aconteceu. A leitura vazia não prova nada (com o login vencido, o banco devolve
    * vazio sem erro), e a tela fica como está.
    */
   const conferirTransferencia = async (origem, pedido) => {
@@ -54,8 +54,9 @@ export function useAcoesDeTransferencia({ definirComandas, currentUser, aindaCom
     }
     if (!aindaComQuemPediu()) return { error: sessaoMudou("A transferência não foi conferida") };
     const { comandas = [], marcadas = [] } = leitura.data ?? {};
-    if (leitura.error || comandas.length + marcadas.length === 0) {
-      return { error: { code: "sem_confirmacao", message: TRANSFERENCIA_SEM_CONFIRMACAO } };
+    if (leitura.error) return { error: { code: "sem_confirmacao", message: TRANSFERENCIA_SEM_CONFIRMACAO } };
+    if (comandas.length + marcadas.length === 0) {
+      return { error: { code: "sem_confirmacao", message: TRANSFERENCIA_SEM_CONFIRMACAO, leituraVazia: true } };
     }
     const sairam = ids.filter((id) => !comandas.some((c) => c.id === id));
     const novas = marcadas.filter((c) => !comandas.some((o) => o.id === c.id));
@@ -90,14 +91,16 @@ export function useAcoesDeTransferencia({ definirComandas, currentUser, aindaCom
         return { error: { code: "falha", message: "Não foi possível transferir. Nada mudou, tente de novo." } };
       }
       if (!A_TELA_ESTA_VELHA.includes(recusa.code)) return { error: recusa };
-      // Relê para a folha mostrar como as comandas estão. Se a marca desta tentativa está lá, foi ela que as
+      // Relê para a folha mostrar como as comandas estão. Se a chave desta tentativa está lá, foi ela que as
       // mudou, e a resposta é que se perdeu.
       const conferida = await conferirTransferencia(origem, pedido);
       return conferida.error ? { error: recusa } : conferida;
     }
     // A recusa da senha volta sem erro, para a tentativa contada no banco valer.
     if (FRASES_DA_SENHA[data?.recusa]) return { error: { code: data.recusa, message: FRASES_DA_SENHA[data.recusa] } };
-    if (data?.transferido !== true || !data.destino?.id) {
+    // A tentativa que já tinha acontecido volta sem destino quando ele já foi pago: quem diz é a origem.
+    const semDestino = data?.ja_feita === true && Boolean(data.origem?.id);
+    if (data?.transferido !== true || !(data.destino?.id || semDestino)) {
       reportarInconsistencia("transferência sem resposta do banco", { acao: "transferirItens", tabela: "pending", id: origem.id });
       return conferirTransferencia(origem, pedido);
     }

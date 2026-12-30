@@ -237,14 +237,15 @@ export const MANUAIS = [
           "Escolha o que vai: o mais e o menos dizem quantas unidades, e um toque no nome do item leva todas. Para passar a comanda inteira, toque em “Levar tudo”. Com duas linhas do mesmo item, confira a observação e a marca “Pedido da mesa” para saber qual delas vai.",
           "Toque em “Continuar com”, que mostra quantos itens vão, e escolha a comanda na lista. Para achar mais rápido, digite em “Número ou nome da comanda”.",
           "Para uma comanda nova, digite o número dela no mesmo campo e toque nela, que aparece com “Abrir comanda nova com este número”.",
-          "Confira de onde, para onde e o quê. Peça ao administrador ou ao gerente para digitar a senha dele em “Senha do administrador / gerente”, e toque no botão de transferir.",
+          "Confira de onde, para onde e o quê. Se o campo “Senha do administrador / gerente” aparecer, peça a um deles para digitar a senha. Depois toque no botão de transferir.",
         ],
         dica: "A comanda que ficar sem nenhum item sai da lista sozinha. O item que já está pronto na cozinha continua pronto na outra comanda, e nada é pedido de novo.",
       },
       {
         titulo: "Quem autoriza",
         passos: [
-          "Só a senha de um administrador ou de um gerente deste estabelecimento serve. A sua não autoriza, nem a de outro garçom.",
+          "Só a senha de um administrador ou de um gerente deste estabelecimento serve. Se você é garçom, a sua senha não autoriza, nem a de outro garçom.",
+          "Caixa, gerente e administrador transferem sem digitar senha: o campo não aparece.",
           "Fica registrado quem transferiu, quem autorizou, os itens e as duas comandas.",
         ],
         dica: "O item com observação diferente chega em outra linha na comanda de destino, para a observação não se perder.",
@@ -253,7 +254,8 @@ export const MANUAIS = [
         titulo: "Se a internet cair ou aparecer um aviso",
         passos: [
           "Sem internet, o botão fica parado e diz “Precisa de internet”. Espere ela voltar, ou peça ao caixa.",
-          "Se a internet cair no meio, a tela não deixa tentar de novo antes de saber o que aconteceu: toque em “Conferir as comandas”. Ela diz se os itens mudaram, e nada é transferido duas vezes.",
+          "Se a internet cair no meio, a tela não deixa tentar de novo antes de saber o que aconteceu. Toque em “Conferir depois” e continue trabalhando: quando a internet voltar, o celular confere sozinho e avisa se os itens mudaram. Nada é transferido duas vezes.",
+          "Até lá, no lugar de “Transferir itens” a comanda mostra “Conferir a transferência”. Com internet, toque nele e em “Conferir as comandas” para saber na hora.",
           "A comanda que outra pessoa está usando aparece parada, com “Em uso por” e o nome dela. Espere ela sair, porque o caixa pode estar recebendo o pagamento.",
           "O que está no carrinho ainda não foi lançado, e não vai junto. Os pedidos do delivery não entram na transferência.",
         ],

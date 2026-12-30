@@ -30,7 +30,7 @@ import { avisoDaEsperaLevada, textoDaListaGuardada } from "@/features/comandas/r
 import { avisoDoCardapioMudado } from "@/features/comandas/regras/pedidoConferido";
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { pedidoDoItem } from "@/features/comandas/regras/cancelamentoNaComanda";
-import { linhasParaTransferir, precisaDaSenhaParaTransferir, textoDaTransferencia } from "@/features/comandas/regras/transferirItens";
+import { linhasParaTransferir, precisaDaSenhaParaTransferir } from "@/features/comandas/regras/transferirItens";
 import { useCelularComPedidoDaMesa } from "@/features/qrNaMesa/hooks/useCelularComPedidoDaMesa";
 import PedidoDaMesa from "@/features/qrNaMesa/componentes/PedidoDaMesa";
 import AvisoPorLer from "@/features/qrNaMesa/componentes/AvisoPorLer";
@@ -67,7 +67,7 @@ export default function MobilePage() {
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
     carrinhoGuardado, tudoGuardado, qtdDaMesa, avisoDoCarrinho, marcarLevadoAoCaixa,
     mudancasDoCarrinho, carrinhoTravado, tirarForaDaVenda, tirarForaDaEspera, conferindoCarrinho, conferindoEsperas,
-    transferindo, setTransferindo, transferenciaDisponivel, transferirItens, conferirTransferencia, avisar,
+    transferindo, setTransferindo, transferenciaDisponivel, tentativasDeTransferencia, sairDaTransferencia, avisar,
   } = tela;
   const { contas } = contaPedida;
   // Quem cobra vê a marca na aba Comandas e entrega a conta pela folha.
@@ -316,10 +316,16 @@ export default function MobilePage() {
     : null;
 
   // Transferir itens (rodada 342): da comanda do salão que ainda está aberta, com item ativo, e que ninguém
-  // mais está usando. Sem internet o botão aparece parado, dizendo por quê.
+  // mais está usando. Sem internet o botão aparece parado, dizendo por quê. A que ainda deve a resposta de uma
+  // transferência só deixa conferir, que é leitura e vale também com a comanda em uso.
   const folhaTravada = !!(bloqueio || (orderDetalhe && emUsoPorOutro(orderDetalhe)));
   const podeTransferir = orderDetalhe && abertas.includes(orderDetalhe) && !folhaTravada && linhasParaTransferir(orderDetalhe.items).length > 0
     && (transferenciaDisponivel.disponivel || transferenciaDisponivel.semInternet);
+  const semResposta = orderDetalhe ? tentativasDeTransferencia.pendenteDe(orderDetalhe.id) : null;
+  const abrirTransferencia = () => setTransferindo({ id: orderDetalhe.id });
+  const botaoDeTransferir = semResposta
+    ? { aConferir: true, semInternet: redeOnline === false, onAbrir: abrirTransferencia }
+    : podeTransferir ? { semInternet: transferenciaDisponivel.semInternet, onAbrir: abrirTransferencia } : null;
 
   return (
     <div className="mobile-page">
@@ -578,7 +584,7 @@ export default function MobilePage() {
             : "Item excluído da comanda.");
           return { error: null };
         }}
-        transferir={podeTransferir ? { semInternet: transferenciaDisponivel.semInternet, onAbrir: () => setTransferindo("aberta") } : null}
+        transferir={botaoDeTransferir}
         travada={folhaTravada}
         nomeTrava={
           bloqueio?.nome ?? (orderDetalhe ? nomeTrava(orderDetalhe) : "")
@@ -595,17 +601,12 @@ export default function MobilePage() {
           temNoCarrinho={cartItems.length > 0}
           emUsoPorOutro={emUsoPorOutro}
           nomeDeQuemUsa={nomeTrava}
-          onTransferir={(pedido) => transferirItens(orderDetalhe, pedido)}
-          onConferir={(pedido) => conferirTransferencia(orderDetalhe, pedido)}
-          onOcupada={(ocupada) => setTransferindo(ocupada ? "ocupada" : "aberta")}
-          onFechar={() => setTransferindo(null)}
+          chaveDeAntes={tentativasDeTransferencia.chaveDe(orderDetalhe.id)}
+          tentativa={semResposta}
+          onTransferir={(mandado) => tentativasDeTransferencia.comecar(orderDetalhe, mandado)}
+          onConferir={() => tentativasDeTransferencia.conferir(orderDetalhe)}
+          onFechar={sairDaTransferencia}
           onFecharComAviso={(texto) => { setTransferindo(null); avisar(texto, 6000); }}
-          onFeito={({ quantos, paraOnde, origemSaiu, autorizadoPor, jaFeita }) => {
-            // A comanda que ficou sem item saiu das abertas: a folha dela não tem mais o que mostrar.
-            if (origemSaiu) fecharDetalhe();
-            setTransferindo(null);
-            avisar(textoDaTransferencia({ quantos, destino: paraOnde, autorizadoPor, jaFeita }), 6000);
-          }}
         />
       ) : null}
 

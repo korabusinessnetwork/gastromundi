@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { assinarMudancas } from "@/lib/dados/tempoReal";
 import { ehComandaDeDelivery } from "@/features/delivery/regras/espelhoDoDelivery";
 import { CODIGO_SO_O_CAIXA_TIRA } from "@/features/comandas/regras/transferirItens";
+import { filaOffline } from "@/lib/offline/filaApp";
 
 const COLUNAS_COMANDA = "id,comanda,items,status,note,total,garcom,created_by,created_at,updated_at,mesa,apelido,cliente_id,cliente_nome";
 
@@ -56,16 +57,58 @@ export const COMANDA_NAO_APAGADA = "comanda_nao_apagada";
  * aconteceu. Zero linhas volta com `error.code === COMANDA_NAO_APAGADA`; a
  * recusa do banco e a falha de rede passam como vieram.
  */
-export async function excluirComanda(id) {
+export async function apagarComanda(id) {
   const { data, error } = esperaQuemPode(await supabase.from("pending").delete().eq("id", id).select("id"));
   if (error) return { data, error };
-  if (!Array.isArray(data) || data.length === 0) {
-    return {
-      data: [],
-      error: { code: COMANDA_NAO_APAGADA, message: "A comanda não saiu do banco: ela já não estava aberta, ou o banco não deixou apagar." },
-    };
-  }
-  return { data, error: null };
+  return Array.isArray(data) && data.length > 0 ? { data, error: null } : naoSaiu();
+}
+
+const naoSaiu = () => ({
+  data: [],
+  error: { code: COMANDA_NAO_APAGADA, message: "A comanda não saiu do banco: ela já não estava aberta, ou o banco não deixou apagar." },
+});
+
+/**
+ * Apaga a comanda levando só o que quem apaga conhecia dela (rodada 342, ajuste 1 da revisão; função
+ * excluir_comanda_conferida, migration 20270521). `linhas` vem de `linhasConhecidas`; `chave`, uma por
+ * exclusão, faz a resposta que se perdeu não tirar mais nada na segunda vez. Se entrou item depois, a
+ * comanda continua aberta só com ele, e volta em `sobrou`.
+ */
+export async function excluirComandaConferida(id, { linhas, chave }) {
+  const { data, error } = esperaQuemPode(await supabase.rpc("excluir_comanda_conferida", { p_id: id, p_linhas: linhas, p_chave: chave }));
+  // O app sobe antes da migration.
+  if (error?.code === "PGRST202" || error?.code === "42883") return apagarComanda(id);
+  if (error) return { data: null, error };
+  if (data?.saiu === true) return { data: [{ id }], error: null };
+  return data?.comanda?.id ? { data: [], error: null, sobrou: data.comanda } : naoSaiu();
+}
+
+const querSaberDaSobra = new Set();
+/**
+ * Avisa quando uma exclusão que esperou na fila deixou a comanda aberta, com o que entrou nela depois.
+ * Quem fez a exclusão já a tinha tirado da tela, e o tempo real não põe de volta comanda que a tela não tem.
+ *
+ * @param {(aviso: { comanda: object, tenant: string|null }) => void} fn `tenant`: o da operação na fila
+ * @returns {() => void} para de avisar
+ */
+export function aoSobrarComanda(fn) {
+  querSaberDaSobra.add(fn);
+  return () => { querSaberDaSobra.delete(fn); };
+}
+
+/**
+ * A exclusão que esperou na fila sem internet, no reenvio (`useDrenoFilaOffline`, que passa só o id). Ela
+ * pode ter esperado horas: a que o caixa deixou num aparelho em que um garçom entrou só sobe quando um caixa
+ * entrar de novo ali (GMC09). O que foi lançado na comanda nesse meio tempo não pode sair com a conta paga.
+ * As linhas que o aparelho conhecia ficam na própria operação, que continua na fila até o reenvio terminar.
+ * A operação guardada por uma versão antiga do app não as tem, e apaga como antes.
+ */
+export async function excluirComanda(id) {
+  const guardada = filaOffline.listar().find((op) => op?.tipo === "delete" && op.id === id);
+  if (!Array.isArray(guardada?.linhas)) return apagarComanda(id);
+  const resposta = await excluirComandaConferida(id, { linhas: guardada.linhas, chave: guardada.uid });
+  if (resposta.sobrou) for (const fn of querSaberDaSobra) fn({ comanda: resposta.sobrou, tenant: guardada.__tenant ?? null });
+  return resposta;
 }
 
 /**
@@ -140,8 +183,8 @@ export async function bancoTransfereItens() {
 }
 
 /**
- * As comandas como estão no banco, depois de uma resposta que se perdeu: as de `ids`, e as que têm linha
- * com a marca desta tentativa (a comanda nova, que a tela ainda não conhece).
+ * As comandas como estão no banco, depois de uma resposta que se perdeu: as de `ids`, e as que guardam a
+ * chave desta tentativa, que são a origem e o destino (a comanda nova, que a tela ainda não conhece).
  *
  * @returns {Promise<{ data: { comandas: object[], marcadas: object[] }|null, error: object|null }>}
  */
@@ -149,7 +192,7 @@ export async function relerDepoisDaTransferencia(ids, chave) {
   const ler = () => supabase.from("pending").select(COLUNAS_COMANDA);
   const [comandas, marcadas] = await Promise.all([
     ler().in("id", ids),
-    ler().contains("items", JSON.stringify([{ transferencia: chave }])),
+    ler().contains("itens_transferidos", JSON.stringify([{ chave }])),
   ]);
   const error = comandas.error ?? marcadas.error;
   if (error) return { data: null, error };

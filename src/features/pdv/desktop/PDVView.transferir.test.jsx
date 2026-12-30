@@ -133,8 +133,9 @@ describe("PDVView, transferência de itens", () => {
     expect(mudancasOrigem.items).toEqual([CERVEJA_CANCELADA]);
     expect(mudancasOrigem.total).toBe(0);
 
-    // Sem item ativo restante, a origem é encerrada.
-    expect(removePending).toHaveBeenCalledWith("ORIGEM");
+    // Sem item ativo restante, a origem é encerrada, levando só o que o caixa conhecia dela: o que o celular
+    // lançou ou transferiu para ela sem ele ver fica na comanda (rodada 342, ajuste 1 da revisão).
+    expect(removePending).toHaveBeenCalledWith("ORIGEM", { linhas: [CERVEJA_CANCELADA] });
   });
 
   it("a linha que entra no destino ganha uid próprio: a cerveja já cancelada lá com o mesmo uid não fica repetida", async () => {

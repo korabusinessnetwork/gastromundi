@@ -420,6 +420,28 @@
   color: var(--gm-muted);
 }
 
+/* A saída de quem ainda não tem a resposta: tão fácil de tocar quanto o conferir, sem competir com ele. */
+.transferir-itens__depois {
+  width: 100%;
+  min-height: var(--tap-min);
+  margin-top: 0.5rem;
+  border: 1px solid var(--gm-border);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.transferir-itens__depois--unica {
+  border-color: var(--gm-accent);
+  background: var(--gm-accent);
+  color: #fff;
+}
+
 .transferir-itens button:disabled {
   cursor: not-allowed;
 }

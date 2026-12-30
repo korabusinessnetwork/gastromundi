@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   LuUser, LuClock, LuLock, LuPlus, LuX,
-  LuTrash2, LuLoaderCircle, LuTriangleAlert, LuArrowLeftRight,
+  LuTrash2, LuLoaderCircle, LuTriangleAlert, LuArrowLeftRight, LuRefreshCw,
 } from "react-icons/lu";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
@@ -28,9 +28,10 @@ import "./DetalheComandaSheet.css";
  * pagamento. `onJanelaExcluir(aberta)` avisa o shell, que segura a comanda
  * enquanto o pop-up está aberto.
  *
- * Transferir itens (rodada 342): `transferir` é `{ semInternet, onAbrir }`, ou null quando não há o que
- * transferir por aqui (comanda travada, sem item ativo, ou o banco ainda sem a função). A janela é da
- * TransferirItensSheet. Sem internet o botão fica parado e diz por quê, antes de a pessoa preencher.
+ * Transferir itens (rodada 342): `transferir` é `{ semInternet, aConferir, onAbrir }`, ou null quando não há o
+ * que transferir por aqui (comanda travada, sem item ativo, ou o banco ainda sem a função). A janela é da
+ * TransferirItensSheet. Sem internet o botão fica parado e diz por quê, antes de a pessoa preencher. Com
+ * `aConferir`, a transferência anterior ainda não teve resposta, e o botão só confere.
  *
  * Fica sempre montado pelo shell — anima entrando/saindo conforme
  * `visivel`, sem desmontar no meio da transição de saída.
@@ -313,9 +314,13 @@ export default function DetalheComandaSheet({
             onClick={transferir.onAbrir}
             disabled={transferir.semInternet}
           >
-            <LuArrowLeftRight aria-hidden="true" />
-            Transferir itens
-            {transferir.semInternet ? <span className="detalhe-comanda-sheet__transferir-aviso">Precisa de internet</span> : null}
+            {transferir.aConferir ? <LuRefreshCw aria-hidden="true" /> : <LuArrowLeftRight aria-hidden="true" />}
+            {transferir.aConferir ? "Conferir a transferência" : "Transferir itens"}
+            {transferir.semInternet || transferir.aConferir ? (
+              <span className="detalhe-comanda-sheet__transferir-aviso">
+                {transferir.semInternet ? "Precisa de internet" : "Ainda sem resposta"}
+              </span>
+            ) : null}
           </button>
         ) : null}
 
