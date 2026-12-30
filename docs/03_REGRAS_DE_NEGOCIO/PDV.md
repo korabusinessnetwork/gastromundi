@@ -330,13 +330,15 @@ a comanda: alguém da equipe confere e lança**, sempre, sem opção de ir diret
 - **O que a pessoa soma vai em outra linha, sem a observação do cliente.** Vale no celular do garçom e na Frente de Caixa, pela
   grade ou pelo "+" (decisão do dono de 2026-12-30, rodada 340). A linha do cliente nunca passa do que ele pediu, tem a marca
   "Pedido da mesa", e as duas continuam separadas na comanda, na cozinha, na transferência e na tela de finalizar. Na conta
-  impressa o mesmo produto sai numa linha só.
+  impressa e no comprovante, a observação e o dono não separam: o mesmo produto, com a mesma escolha, sai numa linha só.
 - **Do carrinho sai só o que veio do pedido.** O que a pessoa pôs a mais fica, e o aviso diz isso.
 - **A tela avisa quando o carrinho engana.** Tirado o item do cliente com um parecido da pessoa ficando, em qualquer ordem: se o
   pedido saiu inteiro, que ele continua na lista; se ainda vai outro item dele, que o da pessoa está sem a observação, e como
   levá-la. O aviso sai sozinho quando o pedido é lançado ou recusado. No celular, nenhum aviso comum fica por cima dele.
 - **Na tela de finalizar, só são uma linha os itens iguais em tudo**: produto, preço, escolha, observação e dono (o pedido da mesa
-  ou a equipe). O Refri de Coca e o de Fanta são duas. Na conta impressa continuam por nome e preço.
+  ou a equipe). O Refri de Coca e o de Fanta são duas. Na conta impressa e no comprovante também são duas, cada uma com a
+  sua quantidade, a sua escolha e o seu valor: ali só são uma linha os itens de mesmo nome, preço e escolha, que o papel
+  escreveria iguais (decisão do dono de 2026-12-30, rodada 344).
 - **Só lança o que a pessoa mandou lançar.** Se ela sai e abre outra comanda enquanto o sistema confere, ou volta e pega o mesmo
   pedido outra vez, a resposta atrasada não lança nada sozinha.
 - **A comanda escolhida pelo número que ainda não tem mesa** abre a janela da mesa com a do pedido já escrita. No celular do

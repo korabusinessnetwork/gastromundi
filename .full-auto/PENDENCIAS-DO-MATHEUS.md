@@ -3,13 +3,19 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AU. Cada sabor na sua linha na conta impressa (rodada 344, decisão 071, 2026-12-30)
+
+1. Sem banco e sem versão nova do Kora Printer: o merge publica. Depois, tocar em Atualizar nos caixas.
+2. **Decidir, sem pressa:** o comprovante reimpresso em Relatórios não soma os itens iguais: três Cocas lançadas em três vezes saem em três
+   linhas, enquanto o da hora traz uma, com 3. O total é o mesmo, e já era assim. Recomendo que o reimpresso saia igual ao da hora.
+
 ## AT. O que o garçom soma no pedido da mesa vai em outra linha (rodada 340, decisão 069, 2026-12-30)
 
 1. Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares do salão e nos caixas: a versão antiga continua pondo na mesma
    linha, com a observação do cliente.
-2. **Decidir, sem pressa:** o celular do garçom não tem onde escrever observação. Quem precisa de mais um "sem gelo" pede ao cliente
+2. **[decidido em 2026-12-30: sim; rodada 343, depois da 342]** **Decidir, sem pressa:** o celular do garçom não tem onde escrever observação. Quem precisa de mais um "sem gelo" pede ao cliente
    para mandar outro pedido, ou ao caixa. Recomendo um campo de observação no carrinho do celular, igual ao "Obs." do computador.
-3. **Decidir, sem pressa:** a conta impressa junta dois sabores do mesmo preço e escreve só o primeiro ("2 Refri, Coca"). Recomendo
+3. **[feito na rodada 344, seção AU]** **Decidir, sem pressa:** a conta impressa junta dois sabores do mesmo preço e escreve só o primeiro ("2 Refri, Coca"). Recomendo
    escrever cada sabor na sua linha.
 
 ## AS. Manuais por cargo (rodada 341, decisão 070, 2026-12-30)

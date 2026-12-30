@@ -26,7 +26,9 @@ export const mesmoNoResumo = (a, b) =>
   mesmoProduto(a, b) && doPedidoDaMesa(a) === doPedidoDaMesa(b) && oQueDistingue(a) === oQueDistingue(b);
 
 // As escolhas saem da mesma função que as escreve no papel. A receita ele não escreve, e por isso não é `partesDoItem`.
-const escolhasNoPapel = (item) => emOrdem(escolhasDoItem(item).map(({ nome, qtd }) => `${qtd}x ${nome}`));
+// Nem o espaço a mais de um nome: o que só difere nele sairia em duas linhas iguais.
+const comoSai = ({ nome, qtd }) => `${qtd}x ${nome.replace(/\s+/g, " ").trim()}`;
+const escolhasNoPapel = (item) => emOrdem(escolhasDoItem(item).map(comoSai));
 const mesmoNoPapel = (a, b) => mesmoProduto(a, b) && escolhasNoPapel(a) === escolhasNoPapel(b);
 
 /** As linhas ativas, com a quantidade somada e as observações de todas, na ordem em que aparecem. */

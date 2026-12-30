@@ -62,7 +62,7 @@ não muda.
 "Conta" é `itensDaConta.test.js`; "duas linhas", `PDVView.duasLinhas.test.jsx`.
 
 1. Dois sabores do mesmo preço são duas linhas, cada uma com a sua quantidade, a sua escolha e a sua observação, e o sabor lançado em duas vezes soma numa linha só. Prova: "a Coca e a Fanta são duas linhas..." (conta).
-2. Duas linhas que sairiam idênticas no papel nunca aparecem separadas, e duas que sairiam diferentes na escolha nunca aparecem juntas. Prova: dez casos (conta), cada um conferido contra o texto que o formatador da impressora escreve. Uma
+2. Duas linhas que sairiam idênticas no papel nunca aparecem separadas, e duas que sairiam diferentes na escolha nunca aparecem juntas. Prova: onze casos (conta), cada um conferido contra o texto que o formatador da impressora escreve. Uma
    linha só: escolhas em outra ordem, quantidade da escolha que falta, escolha sem nome, receita do combo, sem combo e com combo sem escolha. Duas linhas: outra escolha, uma a mais, a mesma duas vezes, em dobro, com e sem escolha.
 3. A observação e o dono continuam sem separar, e as observações das linhas juntas saem todas, sem repetir. Prova: "a observação e o dono continuam sem separar..." e "no papel o mesmo Chope é uma linha só..." (conta).
 4. O item cancelado não vai para o papel e não soma no que ficou. Prova: "o sabor cancelado não vai para o papel..." (conta).
@@ -72,6 +72,7 @@ não muda.
 7. A tela de finalizar não mudou. Prova: os testes de `itensDoResumo` e de "tirar um item da conta" (conta) e os da tela (duas linhas), sem nenhuma alteração.
 
 ## 6. Edge cases
+- **A escolha cujo nome só difere num espaço a mais** ("Coca  Zero"): uma linha, porque o papel não mostra o espaço. Achado da revisão de segurança, corrigido na integração, com teste visto falhando antes.
 - **Produtos diferentes com o mesmo nome na escolha** (duas "Coca" no cadastro): uma linha, porque o papel escreve o mesmo.
 - **A opção que mudou de nome no meio do turno** ("Coca" e "Coca-Cola"): duas linhas, cada uma com o nome que tinha quando foi lançada.
 - **A mesma escolha com outro acréscimo no preço**: duas linhas, pelo preço, como antes. A ordem em que a pessoa toca nas opções não muda o preço, que é calculado em centavos (`precoComEscolhas`).
@@ -83,7 +84,7 @@ Só o site: sem migration e sem versão nova do Kora Printer, que já escreve as
 em Atualizar continua imprimindo como antes, com o total certo.
 
 ## 8. Resíduos
-- **O layout gravado com as escolhas desligadas** (decisão 4). Se a consulta de "Para o integrador" achar algum, o conserto é ligar de novo a opção no layout daquele estabelecimento, ou uma rodada que junte as linhas em `resolverBlocosComanda`.
+- **O layout gravado com as escolhas desligadas** (decisão 4). A consulta de "Para o integrador" rodou em produção em 2026-12-30, só lendo, e não achou nenhum. Se um dia achar: ligar a opção no banco só resolve o papel que sai pelo navegador e o Kora Printer ainda sem configuração. No computador já configurado a cópia do layout fica no programa e precisa ser trocada lá, ou o caso vai para uma rodada que junte as linhas em `resolverBlocosComanda`.
 - **O comprovante reimpresso em Relatórios não junta nada**: três Cocas lançadas em três vezes saem em três linhas iguais, enquanto o comprovante da hora traz uma, com 3. O total é o mesmo. É anterior à rodada, e juntar lá é decisão do dono.
 
 ## 9. Por que é intuitivo

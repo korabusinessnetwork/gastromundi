@@ -147,6 +147,7 @@ describe("itensDoPapel, cada sabor na sua linha", () => {
     ["as mesmas escolhas em outra ordem", refri([...COCA, escolha("Limão")]), refri([escolha("Limão"), ...COCA]), 1],
     ["a quantidade da escolha que falta vale um", refri(COCA), refri([{ nome: "Coca" }]), 1],
     ["a escolha sem nome, que o papel não escreve", refri(COCA), refri([...COCA, { qtd: 1 }]), 1],
+    ["o nome com um espaço a mais no meio ou na ponta, que o papel não mostra", refri([escolha("Coca  Zero ")]), refri([escolha("Coca Zero")]), 1],
     ["a receita do combo, que o papel não escreve", refri(COCA, { combo: { produtos: [{ nome: "Chope", quantidade: 2 }], escolhas: COCA } }), refri(COCA, { combo: { produtos: [{ nome: "Chope", quantidade: 3 }], escolhas: COCA } }), 1],
     ["sem combo e com combo sem escolha", refri([], { combo: undefined }), refri([], { combo: { comboId: "k1" } }), 1],
     ["outra escolha", refri(COCA), refri(FANTA), 2],

@@ -1,3 +1,14 @@
+## Rodada 344: na conta impressa e no comprovante, cada sabor na sua linha, 2026-12-30
+- Decisão do dono (071, item 2). `itensDoPapel` passa a separar pelas escolhas que o papel escreve; a observação e o dono continuam sem
+  separar, para o mesmo Chope não parecer cobrado duas vezes. Total, venda, nota, estoque e Pix iguais.
+- Revisão aprovada de primeira, com um menor de texto; segurança com um ponto baixo (nome de sabor com espaço a mais saía em duas linhas
+  iguais), os dois fechados na integração. Consulta só de leitura em produção: nenhuma loja tem as escolhas desligadas no layout.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 340, 2026-12-30
+- Verificação da integração: lint, build e 895 arquivos com 15215 testes, verdes na máquina local, e o CI do PR #365 verde.
+  Sem banco. Mesclado pela regra de rodada terminada em 3946c839; deploy 8952280135. TD118 aberta, entra na rodada 342 (pendência AT).
+
 ## Rodada 340, TD115: o que a equipe soma no pedido da mesa vai em outra linha, 2026-12-30
 - Decisão do dono (069, item 2), que muda a da rodada 320 no celular do garçom e na Frente de Caixa. A linha do cliente nunca passa do
   que ele pediu e leva a marca "Pedido da mesa".

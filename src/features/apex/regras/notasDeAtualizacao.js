@@ -24,7 +24,8 @@ export const NOTAS_DE_ATUALIZACAO = [
     titulo: "Pedido da mesa sem misturar observação, manuais para toda a equipe e permissões que só mostram o que funciona para cada cargo",
     itens: [
       { tipo: "melhoria", texto: "No pedido que o cliente manda pela mesa, o que o garçom ou o caixa acrescenta vai em outra linha, sem a observação do cliente. O que o cliente pediu fica com a marca Pedido da mesa, no carrinho e na comanda. Se o item dele sair e o seu ficar, a tela avisa e diz o que fazer." },
-      { tipo: "corrigido", texto: "Na tela de finalizar, itens com observação ou sabor diferente aparecem em linhas separadas, e remover um tira exatamente o que você tocou. O total e a conta impressa não mudam." },
+      { tipo: "corrigido", texto: "Na tela de finalizar, itens com observação ou sabor diferente aparecem em linhas separadas, e remover um tira exatamente o que você tocou. O total não muda." },
+      { tipo: "corrigido", texto: "Na conta impressa e no comprovante, cada sabor sai na sua linha: um Refri de Coca e um de Fanta não aparecem mais como dois de Coca. O que é igual continua somado numa linha só, e o total não muda." },
       { tipo: "melhoria", texto: "Ao excluir, cancelar ou transferir um item, a tela mostra a observação e o sabor de cada linha, para você escolher a certa." },
       { tipo: "corrigido", texto: "No celular, nenhum outro aviso cobre a frase que pede para você tocar em Entendi, e um toque duplo sem querer não coloca item a mais no pedido." },
       { tipo: "novo", texto: "Os Manuais agora são para toda a equipe: no pé do menu do computador e, no celular, na aba Mais. Cada pessoa vê só os do cargo dela: o garçom vê os do garçom, o caixa vê os do caixa. O gerente vê os dele e os dos dois, para treinar a equipe." },
