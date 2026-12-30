@@ -28,6 +28,8 @@ const gravadas = () => sb.calls.filter((c) => c.table === "config" && c.method =
 beforeEach(() => {
   sb = mockSupabase.current;
   sb.reset();
+  // Quem está logado é da gerência ativa, quem usa estas telas (rodada 346).
+  sb.setRpcResult("gestao_ativa_no_cadastro", { data: true, error: null });
   sessoes(T1);
   responder([]);
 });
@@ -49,7 +51,7 @@ describe("lerCadastros, a leitura vazia só vale com prova", () => {
     sessoes(T1, depois);
     expect(await ler()).toMatchObject({ data: {}, error: null });
     const credenciais = sb.calls.filter((c) => c.method === "setHeader").map((c) => [c.table ?? c.rpc, ...c.args]);
-    expect(credenciais).toEqual([["config", "Authorization", `Bearer ${T1}`], ["assinatura_atual_ativa", "Authorization", `Bearer ${T1}`]]);
+    expect(credenciais).toEqual(["config", "assinatura_atual_ativa", "gestao_ativa_no_cadastro"].map((c) => [c, "Authorization", `Bearer ${T1}`]));
   });
 
   it.each([
@@ -79,8 +81,20 @@ describe("lerCadastros, a leitura vazia só vale com prova", () => {
     expect((await ler()).error).toBeTruthy();
     sb.reset();
     sb.setRpcResult("assinatura_atual_ativa", { data: true, error: null });
+    sb.setRpcResult("gestao_ativa_no_cadastro", { data: true, error: null });
     responder([]);
     expect((await ler()).error).toBeNull();
+  });
+
+  // Rodada 346: o banco esconde as quatro de quem não é da gerência ativa, sem dar
+  // erro. Quem foi rebaixado ou desligado com a tela aberta lia "0 fichas cadastradas".
+  it.each([
+    ["não é da gerência ativa", { data: false, error: null }, "leitura_sem_cargo"],
+    ["não se sabe se é, porque a pergunta falhou", { data: null, error: { code: "sem rede" } }, "sem rede"],
+    ["não se sabe se é, porque a resposta veio sem dizer", { data: null, error: null }, "leitura_sem_cargo"],
+  ])("vazia para quem %s é falha, e não lista vazia", async (_, resposta, code) => {
+    sb.setRpcResult("gestao_ativa_no_cadastro", resposta);
+    expect(await ler()).toMatchObject({ data: null, error: { code }, estabelecimento: "t1" });
   });
 
   // Ajuste da revisão: a visitante não vê linha nenhuma, e perguntar por ela só
@@ -155,6 +169,23 @@ describe.each(CHAVES_ADMINISTRATIVO)("mudarCadastro, %s", (chave) => {
   it("a primeira do estabelecimento novo entra, com a chave que ainda não existe", async () => {
     expect((await mudar({ tinhaItens: false })).error).toBeNull();
     expect(gravadas()).toEqual([{ key: chave, value: [{ id: "novo" }] }]);
+  });
+
+  // Rodada 346: quem não lê a lista nunca grava uma nova por cima da que existe. A
+  // conferência vem antes da releitura, e só quando a tela não tinha nada: com itens
+  // na tela, a releitura vazia já para sozinha.
+  it("quem não é da gerência ativa não grava por cima da lista que o banco escondeu", async () => {
+    sb.setRpcResult("gestao_ativa_no_cadastro", { data: false, error: null });
+    responder([]);
+    expect(await mudar({ tinhaItens: false })).toMatchObject({ data: null, error: { code: "leitura_sem_cargo" }, etapa: "leitura" });
+    expect(await mudar({ tinhaItens: true })).toMatchObject({ data: null, etapa: "vazia" });
+    expect(gravadas()).toEqual([]);
+  });
+
+  it("com itens na tela, a gerência grava sem pergunta a mais", async () => {
+    responder([{ key: chave, value: [{ id: "a" }] }]);
+    expect((await mudar()).error).toBeNull();
+    expect(sb.calls.some((c) => c.rpc)).toBe(false);
   });
 
   it.each([

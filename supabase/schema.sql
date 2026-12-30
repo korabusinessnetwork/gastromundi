@@ -2107,6 +2107,9 @@ CREATE TABLE public.vigia_conferencias (
 --   (avança ou volta um passo de uma rodada da comanda; exige a permissão Cozinha, como a de cima, e a situação que
 --    a tela viu: se outra estação mexeu antes, devolve moveu = false. Devolve sempre os itens e as rodadas como
 --    estão, com a hora, para a tela trocar os dois juntos)
+-- fichas_da_cozinha()                                       → 20270522 (as fichas técnicas da loja de quem chama,
+--    montadas por lista do que pode sair: ingredientes, quantidades, rendimento e preparo, nunca o custo; a unidade
+--    vazia vem do produto ligado; exige a permissão Cozinha, como as de cima)
 -- delivery_contato_da_loja(p_slug text)                     → 20270308 (pública: anon e authenticated; devolve só
 --   {"whatsapp": dígitos ou null}; slug desconhecido, loja fora da vitrine e loja sem número respondem igual)
 -- comecar_pedido_agendado(p_pedido_id uuid, p_mesmo_assim boolean) → 20270420
@@ -2302,6 +2305,7 @@ CREATE TABLE public.vigia_conferencias (
 -- caixa_movimentos      → caixa_movimentos_select_auth ; caixa_movimentos_insert_operacao (admin/gerente/caixa) ; caixa_movimentos_tenant_isolation (RESTRICTIVE) — 20260916 (F005). SEM policy de UPDATE/DELETE: razão append-only, a trilha da sangria não se apaga.
 -- config                → config_select_auth ; config_write_gerente_admin ; config_write_caixa_sessao (caixa: só ponte_endereco desde 20270215; fundo_atual/caixa_aberto/sessao_aberta_em pela abrir_caixa e fechar_caixa)
 --                         20270313: config_{insert,update,delete}_so_gestao_ativa (RESTRICTIVE): criar, mudar e excluir só com gestao_ativa_no_cadastro(), ou caixa_ativo_no_cadastro() na chave ponte_endereco, porque o token do rebaixado ou desligado ainda vale; o super-admin não é barrado
+--                         20270522: config_select_custo_so_gerencia (RESTRICTIVE, SELECT, authenticated): fichas_tecnicas, compras, fornecedores, impostos e cmv_maximo só para quem é gestão ativa no cadastro; toda outra chave segue legível para qualquer logado
 -- chave_pix             → 20270301: chave_pix_select_quem_recebe (caixa/gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções, só do administrador
 -- chave_pix_trocas      → 20270301: chave_pix_trocas_select_admin (só admin) + RESTRICTIVE de isolamento; escrita só pelas funções
 -- taxas_pagamento       → 20270310: taxas_pagamento_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento e taxas_pagamento_assinatura_*; escrita só pela função

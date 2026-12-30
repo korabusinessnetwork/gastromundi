@@ -48,6 +48,7 @@ const copia = (v) => JSON.parse(JSON.stringify(v));
 beforeEach(() => {
   const sb = mockSupabase.current;
   sb.reset();
+  sb.setRpcResult("gestao_ativa_no_cadastro", { data: true, error: null });
   setAppMock({ currentUser: DONO, products: [PIZZA, LASANHA, MISTO] });
   banco = { fichas_tecnicas: copia(FICHAS), fornecedores: [copia(FORNECEDOR)] };
   bancoDeOutro = {};

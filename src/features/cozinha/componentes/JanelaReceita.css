@@ -1,0 +1,202 @@
+/* A receita na cozinha (rodada 346). Lida de pé, com o aparelho na bancada: o
+   ingrediente e o preparo são a maior letra da tela. O topo e o Fechar ficam
+   presos, e só a receita rola. No celular sobe do rodapé, como a do Acabou. */
+.janela-receita__fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 9100;   /* a mesma da janela do Acabou */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.janela-receita {
+  --receita-letra: calc(var(--fs-2xl) + 0.125rem);
+  box-sizing: border-box;
+  width: min(100%, 680px);
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto);
+  overflow: hidden;
+}
+
+.janela-receita__topo {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--gm-border);
+}
+
+.janela-receita__titulo {
+  margin: 0;
+  padding-top: 6px;
+  font-size: var(--receita-letra);
+  line-height: 1.25;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.janela-receita__x {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  border-radius: 12px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-muted);
+  font-size: var(--fs-lg);
+  cursor: pointer;
+}
+
+.janela-receita__corpo {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 18px;
+}
+
+.janela-receita__texto {
+  margin: 0;
+  color: var(--gm-muted);
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  overflow-wrap: anywhere;
+}
+
+.janela-receita__prato {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.janela-receita__prato + .janela-receita__prato {
+  padding-top: 14px;
+  border-top: 1px solid var(--gm-border);
+}
+
+.janela-receita__nome {
+  margin: 0;
+  font-size: var(--receita-letra);
+  line-height: 1.25;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.janela-receita__rende {
+  margin: 0;
+  font-size: var(--fs-2xl);
+  line-height: 1.3;
+  font-weight: 800;
+}
+
+.janela-receita__ingredientes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* A quantidade primeiro e em negrito, na mesma coluna: é o que o olho procura. */
+.janela-receita__ingrediente {
+  display: grid;
+  grid-template-columns: minmax(88px, 30%) 1fr;
+  align-items: baseline;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--gm-border);
+  font-size: var(--receita-letra);
+  line-height: 1.25;
+}
+
+.janela-receita__quantidade {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.janela-receita__falta {
+  color: var(--gm-muted);
+  font-size: var(--fs-base);
+  font-weight: 600;
+}
+
+.janela-receita__ingrediente-nome { overflow-wrap: anywhere; }
+
+/* As quebras de linha de quem escreveu a ficha valem. */
+.janela-receita__preparo {
+  margin: 0;
+  padding-top: 4px;
+  font-size: var(--receita-letra);
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.janela-receita__erro {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--gm-red);
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 700;
+}
+
+.janela-receita__erro svg { flex-shrink: 0; }
+
+.janela-receita__tentar,
+.janela-receita__fechar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 56px;
+  border-radius: 14px;
+  border: 1.5px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.janela-receita__fechar {
+  flex-shrink: 0;
+  margin: 12px 18px 16px;
+}
+
+@media (max-width: 640px) {
+  .janela-receita__fundo {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .janela-receita {
+    width: 100%;
+    max-height: 92dvh;
+    border-radius: 20px 20px 0 0;
+    border-width: 1px 0 0;
+  }
+
+  .janela-receita__fechar {
+    margin-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+}

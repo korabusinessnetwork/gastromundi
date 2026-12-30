@@ -1,3 +1,16 @@
+## Rodada 346, TD116: quem cozinha lê a Ficha Técnica, sem os custos, 2026-12-30
+- Decisão do dono (072, item 3). Botão Receita no item que tem ficha, no computador e no celular, sem afastar o Acabou. O banco entregava a
+  ficha inteira, com o custo, a qualquer login da loja: a leitura das cinco chaves de custo fica só com a gerência ativa no cadastro, e a
+  cozinha lê por uma função que monta a resposta por lista do que pode sair.
+- Revisão aprovada de primeira, com quatro menores; segurança sem vazamento, com dois pontos de uso, um médio: o Caixa com Relatórios veria na
+  Gestão um aviso falso de conexão. O ajuste corrigiu os seis. Revisão do ajuste aprovada, com um menor, fechado na integração (a
+  releitura quando a internet volta era pedida uma vez por canal do tempo real).
+- Abertas a TD121 (achada na revisão da rodada 342) e a TD122. Verificação na integração: ver o PR.
+
+## Merge da rodada 345, 2026-12-30
+- Verificação da integração: lint, build e os testes das pastas tocadas, verdes na máquina local; a suíte completa, verde no CI do PR
+  #369. Sem banco. Mesclado pela regra de rodada terminada em 03a9832f; deploy 8963894814. TD119 e TD120 abertas (pendência AV).
+
 ## Rodada 345: o comprovante reimpresso em Relatórios sai igual ao da hora, 2026-12-30
 - Decisão do dono (072, item 1). O botão usa a mesma `itensDoPapel` do caixa. A comparação do papel inteiro achou mais duas diferenças,
   corrigidas junto: o desconto saía como "Acréscimo" negativo, e a data era a da reimpressão. A venda do delivery fica linha por linha.

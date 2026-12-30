@@ -4,6 +4,7 @@ import { CHAVES_ADMINISTRATIVO, lerCadastros, mudarCadastro, contarNotasFiscais 
 import { mudarItemNaLista } from "@/features/admin/regras/mudancaNaLista";
 import { estabelecimentoDoToken } from "@/lib/tokenSessao";
 import { lerTokenAuthLocal } from "@/utils/session";
+import { ehGerencia } from "@/constants/roles";
 
 const VAZIOS = Object.fromEntries(CHAVES_ADMINISTRATIVO.map((chave) => [chave, []]));
 
@@ -33,9 +34,14 @@ const MENSAGENS = {
 /**
  * Os cadastros da Área Admin (fichas técnicas, fornecedores, compras e
  * impostos): a carga, a falha dela e a mudança de um item por vez (rodada 236).
+ *
+ * São só da gerência, aqui e no banco, e a contagem das notas de entrada também
+ * (rodada 346). O Caixa com Relatórios abre a Gestão para as Notas Emitidas e os
+ * Manuais: para ele nada é pedido, e não há o que esperar nem o que avisar.
  */
 export function useCadastrosAdministrativos() {
-  const { tenant, loading: sistemaAbrindo } = useSessao();
+  const { tenant, loading: sistemaAbrindo, currentUser } = useSessao();
+  const gerencia = ehGerencia(currentUser);
   const tenantId = tenant?.id;
   // Ao recarregar a página, a tela aparece antes de o estabelecimento chegar.
   // Ler sem ele daria falha em quem ainda não tem cadastro nenhum.
@@ -71,7 +77,7 @@ export function useCadastrosAdministrativos() {
     setNotasFiscaisCount(count || 0);
     setLoading(false);
   }, [carregar]);
-  useEffect(() => { if (!esperandoEstabelecimento) abrir(); }, [abrir, esperandoEstabelecimento]);
+  useEffect(() => { if (gerencia && !esperandoEstabelecimento) abrir(); }, [abrir, gerencia, esperandoEstabelecimento]);
 
   // Sem `loading`: ele desmontaria a aba aberta, e a nota que a pessoa está
   // digitando iria embora junto.
@@ -120,5 +126,10 @@ export function useCadastrosAdministrativos() {
     return { error: null, existente: data.existente };
   };
 
-  return { cadastros, notasFiscaisCount, loading, leituraFalhou, tentando, tentarDeNovo, mudar, trocarLista };
+  return {
+    cadastros: gerencia ? cadastros : VAZIOS,
+    loading: gerencia && loading,
+    leituraFalhou: gerencia && leituraFalhou,
+    notasFiscaisCount, tentando, tentarDeNovo, mudar, trocarLista,
+  };
 }

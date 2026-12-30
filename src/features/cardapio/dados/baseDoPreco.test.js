@@ -22,6 +22,7 @@ beforeEach(() => {
   banco = instalarBancoDaConfig(sb.current);
   banco.t1.fichas_tecnicas = [FICHA];
   sb.current.setRpcResult("assinatura_atual_ativa", { data: true, error: null });
+  sb.current.setRpcResult("gestao_ativa_no_cadastro", { data: true, error: null });
 });
 
 describe("lerBaseDoPreco", () => {
@@ -55,6 +56,14 @@ describe("lerBaseDoPreco", () => {
   it("sem ficha nenhuma, com a sessão valendo, é lista vazia de verdade", async () => {
     delete banco.t1.fichas_tecnicas;
     expect(await lerBaseDoPreco("t1")).toMatchObject({ data: { fichas: [] }, error: null });
+  });
+
+  // Rodada 346: o banco esconde as duas chaves de quem deixou de ser da gerência.
+  it("quem deixou de ser da gerência com a tela aberta: falha, e não 'nenhuma ficha'", async () => {
+    delete banco.t1.fichas_tecnicas;
+    sb.current.setRpcResult("gestao_ativa_no_cadastro", { data: false, error: null });
+    expect(await lerBaseDoPreco("t1")).toMatchObject({ data: null, error: { code: "leitura_sem_cargo" } });
+    expect(passos("combos")).toEqual([]);
   });
 
   it("login vencido é falha, e não 'nenhuma ficha'", async () => {

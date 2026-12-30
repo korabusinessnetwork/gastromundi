@@ -5,15 +5,16 @@
 // não vai para a cópia guardada no aparelho.
 
 import { supabase } from "@/lib/supabase";
-import { lerConfig } from "@/lib/dados/mudarConfig";
+import { lerConfigDaGerencia } from "@/features/admin/dados/configDaGerencia";
 import { lerEmPaginas } from "@/lib/dados/paginacao";
 
 const FICHAS = "fichas_tecnicas";
 const CUSTO_MAXIMO = "cmv_maximo";
 
 /**
- * Tudo com prova, ou erro. Sem sessão o banco responde vazio sem dar erro, e a
- * tela diria que o produto não tem ficha (rodada 236). As outras listas vão com o
+ * Tudo com prova, ou erro. Sem sessão, ou para quem deixou de ser da gerência, o
+ * banco responde vazio sem dar erro, e a tela diria que o produto não tem ficha
+ * (rodadas 236 e 346). As outras listas vão com o
  * mesmo token da leitura já conferida, então o vazio delas também vale.
  *
  * @param {string|null|undefined} tenantId - o estabelecimento aberto na tela
@@ -23,7 +24,7 @@ const CUSTO_MAXIMO = "cmv_maximo";
  */
 export async function lerBaseDoPreco(tenantId) {
   try {
-    const { data: config, error, nestaSessao } = await lerConfig([FICHAS, CUSTO_MAXIMO], tenantId);
+    const { data: config, error, nestaSessao } = await lerConfigDaGerencia([FICHAS, CUSTO_MAXIMO], tenantId);
     if (error) return { data: null, error };
     const fichas = config[FICHAS] ?? [];
     if (!Array.isArray(fichas)) return { data: null, error: { message: `config.${FICHAS} está em outro formato` } };

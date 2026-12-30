@@ -3,6 +3,16 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AW. Quem cozinha lê a receita do prato, sem os custos (rodada 346, decisão 072, 2026-12-30)
+
+1. **Aprovar a publicação e a migration 20270522.** Primeiro o app, depois a migration: até ela entrar, a Cozinha é a de hoje, sem o botão
+   Receita, e o custo dos pratos continua aberto pela API a qualquer login da loja.
+2. Conferido em produção, só lendo, em 2026-12-30: só uma loja tem fichas (três), nenhum caixa ativo tem Relatórios ligado, e a tabela não
+   está no tempo real. Ninguém perde acesso que usa hoje.
+3. **Conferir as três fichas:** o campo Rendimento agora diz porções. Se alguma foi preenchida em gramas ou quilos, abrir e pôr quantas
+   porções a receita rende.
+4. Quem vê a receita é quem tem a tela da Cozinha. De fábrica, isso inclui o garçom e o caixa.
+
 ## AV. O comprovante reimpresso sai igual ao da hora (rodada 345, decisão 072, 2026-12-30)
 
 1. Sem banco e sem versão nova do Kora Printer: o merge publica. Depois, tocar em Atualizar nos caixas.

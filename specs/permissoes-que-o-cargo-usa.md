@@ -117,6 +117,8 @@ Nada: ligar ou desligar não mudava o sistema (seção 5).
 - **B. Trazer para o Palm o que é do serviço do garçom**, transferir itens e mudar a mesa, que o banco já aceita dele. É uma rodada do celular,
   sem banco.
 - **C. A Ficha Técnica para quem cozinha.** Hoje só a gerência lê a receita. Uma consulta, só de leitura, no painel da Cozinha resolveria.
+  **Respondida em 2026-12-30: "Sim, sem os custos."** Feita na rodada 346: o item do pedido ganhou o botão Receita, para quem tem a permissão Cozinha,
+  e o custo passou a ser só da gerência também no banco (`specs/ficha-tecnica-na-cozinha.md`).
 - **D. Os Manuais para toda a equipe.** Eles ensinam o garçom e o caixa, e só abre quem tem a Gestão.
 
 ## 5. "Transferir comandas": ninguém lê a chave

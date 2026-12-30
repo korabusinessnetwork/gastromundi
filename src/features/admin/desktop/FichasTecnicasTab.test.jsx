@@ -224,3 +224,28 @@ describe("FichasTecnicasTab, custo digitado com vírgula (rodada 330)", () => {
     expect(screen.getByText("Confira o custo de um dos ingredientes: o aviso está junto do campo.")).toBeInTheDocument();
   });
 });
+
+// Ajuste da rodada 346: o rótulo dizia a unidade do produto ("1500 g"), e o cartão, o
+// custo por porção, o manual e a tela da Cozinha leem o número como porções.
+describe("FichasTecnicasTab, o Rendimento é em porções", () => {
+  const PURE = { id: 11, name: "Purê da casa", category: "Acompanhamentos", unidade_estoque: "kg", unidade_consumo: "g" };
+  const campo = () => screen.getByPlaceholderText("1");
+  const rotulo = () => campo().nextElementSibling.textContent;
+
+  it("o rótulo ao lado do campo diz porções, seja qual for a unidade do produto, e o que é gravado não muda", async () => {
+    produtos = [PURE];
+    montar();
+    fireEvent.click(screen.getByRole("button", { name: /nova ficha/i }));
+    expect([campo().value, rotulo()]).toEqual(["1", "porção"]);
+    fireEvent.focus(screen.getAllByPlaceholderText("Buscar produto...")[0]);
+    fireEvent.mouseDown(screen.getAllByRole("button", { name: /Purê da casa/ })[0]);
+    expect(rotulo()).toBe("porção");
+    fireEvent.change(campo(), { target: { value: "12" } });
+    expect(rotulo()).toBe("porções");
+    fireEvent.change(campo(), { target: { value: "" } });
+    expect(rotulo()).toBe("porções");
+    fireEvent.change(campo(), { target: { value: "8" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^salvar$/i })); });
+    expect(onSave.mock.calls[0][1].depois).toMatchObject({ produtoId: 11, rendimento: "8" });
+  });
+});

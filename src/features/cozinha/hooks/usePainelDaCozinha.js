@@ -7,14 +7,15 @@ import { rodadasDaComanda, porSituacao, totalAFazer } from "@/features/cozinha/r
 import { PASSOS, jaMexeram, nomeDoCartao, recusaDoPasso } from "@/features/cozinha/regras/passosDaRodada";
 import { useAvisosDaCozinha } from "./useAvisosDaCozinha";
 import { usePedidosCozinha } from "./usePedidosCozinha";
+import { useReceitasDaCozinha } from "./useReceitasDaCozinha";
 
 const RELOGIO_MS = 30_000;
 
 /**
  * A cozinha inteira, igual no computador e no celular (rodada 251): os cartões
- * por coluna, um por rodada; o total a fazer; avançar e voltar; e os avisos de
- * Acabou, com o recado do pé da tela, que mostra também o avanço que não saiu. A
- * tela só desenha.
+ * por coluna, um por rodada; o total a fazer; avançar e voltar; os avisos de
+ * Acabou, com o recado do pé da tela, que mostra também o avanço que não saiu; e as
+ * receitas (rodada 346). A tela só desenha.
  *
  * Sem a migration 20270311 no banco a comanda é um cartão só e avança inteira,
  * como antes; por isso só o cartão `porRodada` tem o caminho de volta.
@@ -24,6 +25,7 @@ export function usePainelDaCozinha() {
   const { aindaComQuemPediu } = useOffline();
   const { pedidos, loading, erro, recarregar, guardarResposta } = usePedidosCozinha(tenant?.id);
   const avisos = useAvisosDaCozinha();
+  const receitas = useReceitasDaCozinha(!loading);
   const [processando, setProcessando] = useState({});
 
   // Os dados chegam ao vivo; só o relógio precisa andar sozinho, para o tempo
@@ -74,7 +76,7 @@ export function usePainelDaCozinha() {
   };
 
   return {
-    colunas, total, loading, erro, recarregar, avisos,
+    colunas, total, loading, erro, recarregar, avisos, receitas,
     processando: (rodada) => Boolean(processando[rodada.chave]),
     comecar: (rodada) => mover(rodada, PASSOS.comecar, iniciarPreparo),
     terminar: (rodada) => mover(rodada, PASSOS.terminar, marcarPronto),

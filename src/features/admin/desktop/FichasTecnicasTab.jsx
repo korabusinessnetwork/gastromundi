@@ -358,8 +358,9 @@ export default function FichasTecnicasTab({ fichas, semLeitura, products, estoqu
             <Field label="Rendimento">
               <div className="fichas-tab__rendimento">
                 <Inp type="number" value={form.rendimento} onChange={v => setF("rendimento", v)} placeholder="1" />
-                <span className={`fichas-tab__rendimento-unidade${produtoVinculado ? " fichas-tab__rendimento-unidade--vinculado" : ""}`}>
-                  {produtoVinculado ? (labelConsumo(produtoVinculado) || labelEstoque(produtoVinculado)) : "un"}
+                {/* Sempre em porções, como o cartão, o custo por porção e a Cozinha leem o número. */}
+                <span className="fichas-tab__rendimento-unidade">
+                  {!form.rendimento || Number(form.rendimento) >= 2 ? "porções" : "porção"}
                 </span>
               </div>
             </Field>

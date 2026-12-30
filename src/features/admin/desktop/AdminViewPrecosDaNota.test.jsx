@@ -50,6 +50,7 @@ let responderGravacao;
 beforeEach(() => {
   const sb = mockSupabase.current;
   sb.reset();
+  sb.setRpcResult("gestao_ativa_no_cadastro", { data: true, error: null });
   entrarCom("t1");
   fichas = FICHAS;
   fornecedores = [{ id: "f1", nome: "Distribuidora Sul", cnpj: "" }];
