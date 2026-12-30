@@ -3,13 +3,26 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AV. O comprovante reimpresso sai igual ao da hora (rodada 345, decisão 072, 2026-12-30)
+
+1. Sem banco e sem versão nova do Kora Printer: o merge publica. Depois, tocar em Atualizar nos caixas.
+2. **Decidir, sem pressa (TD119):** o reimpresso ainda sai sem a observação do item e sem o troco, porque a venda gravada não os guarda.
+   Guardar mexe no banco e vale só para venda nova. Recomendo fazer, sem urgência.
+3. Pelo Kora Printer, a data do reimpresso continua sendo a de quando foi impresso, até a próxima versão do programa (TD120).
+
+## AU. Cada sabor na sua linha na conta impressa (rodada 344, decisão 071, 2026-12-30)
+
+1. Sem banco e sem versão nova do Kora Printer: o merge publica. Depois, tocar em Atualizar nos caixas.
+2. **[decidido em 2026-12-30: igual ao da hora; feito na rodada 345, seção AV]** **Decidir, sem pressa:** o comprovante reimpresso em Relatórios não soma os itens iguais: três Cocas lançadas em três vezes saem em três
+   linhas, enquanto o da hora traz uma, com 3. O total é o mesmo, e já era assim. Recomendo que o reimpresso saia igual ao da hora.
+
 ## AT. O que o garçom soma no pedido da mesa vai em outra linha (rodada 340, decisão 069, 2026-12-30)
 
 1. Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares do salão e nos caixas: a versão antiga continua pondo na mesma
    linha, com a observação do cliente.
-2. **Decidir, sem pressa:** o celular do garçom não tem onde escrever observação. Quem precisa de mais um "sem gelo" pede ao cliente
+2. **[decidido em 2026-12-30: sim; rodada 343, depois da 342]** **Decidir, sem pressa:** o celular do garçom não tem onde escrever observação. Quem precisa de mais um "sem gelo" pede ao cliente
    para mandar outro pedido, ou ao caixa. Recomendo um campo de observação no carrinho do celular, igual ao "Obs." do computador.
-3. **Decidir, sem pressa:** a conta impressa junta dois sabores do mesmo preço e escreve só o primeiro ("2 Refri, Coca"). Recomendo
+3. **[feito na rodada 344, seção AU]** **Decidir, sem pressa:** a conta impressa junta dois sabores do mesmo preço e escreve só o primeiro ("2 Refri, Coca"). Recomendo
    escrever cada sabor na sua linha.
 
 ## AS. Manuais por cargo (rodada 341, decisão 070, 2026-12-30)
@@ -18,14 +31,15 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 2. **Confirmar:** o gerente vê os manuais dele, os do caixa e os do garçom, menos os nove que são só do administrador. A lista de qual manual
    é de quem está na seção 4 de `specs/manuais-por-cargo.md`. Trocar um de cargo é uma linha.
 3. **Confirmar:** o garçom com Clientes ligado vê os dois manuais de Clientes. De fábrica ele não tem Clientes, então não os vê.
-4. **Decidir, sem pressa:** com o caixa fechado, o celular mostra só o aviso "Caixa fechado", e o garçom não chega aos Manuais. Dá para
+4. **[decidido em 2026-12-30: sim; rodada 347]** **Decidir, sem pressa:** com o caixa fechado, o celular mostra só o aviso "Caixa fechado", e o garçom não chega aos Manuais. Dá para
    pôr o cartão também ali.
 
 ## AR. A tela de permissões só oferece o que funciona para o cargo (rodada 319, decisão 069, 2026-12-30)
 
 1. Nada a fazer no cadastro: em produção ninguém tinha nenhuma dessas opções ligada (consulta só de leitura).
 2. **[decidido em 2026-12-30: Manuais por cargo, feitos na rodada 341; o garçom transfere itens só com a senha de gerente ou
-   administrador, rodada 342]** **Ainda a decidir, sem pressa (TD116):** o garçom mudar a mesa pelo Palm; a Ficha Técnica para quem
+   administrador, rodada 342; o garçom muda a mesa pelo Palm, sem senha, rodada 347; quem cozinha lê a Ficha Técnica, sem os custos,
+   rodada 346]** **Decidir, sem pressa (TD116):** o garçom mudar a mesa pelo Palm; a Ficha Técnica para quem
    cozinha, só para ler.
 
 ## AQ. O item que acaba trava o pedido aberto no celular (rodada 316, decisão 068, 2026-12-29)
