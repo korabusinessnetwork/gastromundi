@@ -58,7 +58,7 @@ export const MANUAIS = [
           "Quando o prato voltar, toque em “Voltou” na faixa. Ele volta para a venda na hora.",
           "Tocar de novo num item que já acabou mostra quem avisou e o “Voltou”. No aviso de só hoje, aparece também “Deixar fora até eu avisar”, para ele não voltar sozinho amanhã.",
         ],
-        dica: "Avisar que acabou e que voltou é de quem tem a permissão Cozinha. Para tirar um prato do cardápio por muito tempo, o caminho é desabilitar no Cadastro Produtos.",
+        dica: "Avisar que acabou e que voltou é de quem tem a permissão Cozinha. Para tirar um prato do cardápio por muito tempo, fale com a gerência: é ela que desabilita no Cadastro Produtos.",
       },
       {
         titulo: "Imprimir a via de produção",

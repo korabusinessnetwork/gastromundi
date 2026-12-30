@@ -7,7 +7,7 @@ import { acessoAoDelivery } from "@/features/delivery/regras/acessoAoDelivery";
  * um módulo do plano, o módulo (ajuste 1 da revisão da rodada 226). É o espelho
  * de `src/app/rotas/estabelecimento.jsx`, e `src/lib/manuaisRotulosGuard.test.js`
  * reprova a suíte quando os dois divergem. Não dá para importar as rotas daqui:
- * elas importam as páginas, e a Gestão, onde os manuais moram, é uma delas.
+ * elas importam as páginas, e a dos manuais é uma delas.
  */
 export const TELAS = {
   "/palm": { permissao: "palm", modulo: null },
@@ -42,7 +42,7 @@ export function telaNoPlano(rota, moduloHabilitado) {
 /**
  * Se quem lê abre a tela: a mesma conferência da rota protegida
  * (`PrivateRoute`), pela permissão efetiva da pessoa. O Relatório abre também
- * pela senha de um gerente, na hora (rodada 280); o manual não conta com isso.
+ * pela senha de um gerente, na hora (rodada 280): essa é a conta de `abreComSenha`.
  * O Delivery abre pela regra dele, como a rota (`RotaDoDelivery`): o Caixa entra
  * pelo cargo, sem a permissão de produtos (integração da rodada 318). Se o plano
  * tem a tela é outra conta, a de `telaNoPlano`.
@@ -54,6 +54,17 @@ export function podeAbrirTela(rota, usuario) {
   const permissao = TELAS[rota]?.permissao;
   // Uma permissão, ou uma lista em que basta uma (a Gestão, rodada 280).
   return !permissao || [].concat(permissao).some((p) => !!usuario?.permissions?.[p]);
+}
+
+/**
+ * Se a tela abre, para quem lê, só com a senha de um gerente: o Relatório de quem tem a
+ * Frente de Caixa e não tem Relatórios aparece no menu com um cadeado (rodada 280). É a
+ * mesma conta do menu (`useSidebar`).
+ * @param {string} rota
+ * @param {{ permissions?: Record<string, boolean> }|null|undefined} usuario
+ */
+export function abreComSenha(rota, usuario) {
+  return rota === "/app/relatorio" && !!usuario?.permissions?.pdv && !usuario.permissions.relatorio;
 }
 
 /**

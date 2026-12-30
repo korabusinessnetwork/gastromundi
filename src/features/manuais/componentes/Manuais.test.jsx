@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -10,14 +10,18 @@ vi.mock("@/context/AppContext", async () => {
 });
 
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
-import { PERMISSION_KEYS, mesclarPermissoes } from "@/constants/roles";
+import { PERMISSION_KEYS, getPermissions, mesclarPermissoes } from "@/constants/roles";
 import Manuais from "./Manuais";
 import ArtigoDoManual from "./ArtigoDoManual";
 import { MANUAIS_DO_SISTEMA } from "../regras/manuaisDoSistema";
+import { manuaisDaPessoa } from "../regras/cargosDoManual";
 import { MANUAIS as FISCAL } from "../conteudo/fiscal";
 
+// Os ids são os de artigos de verdade (rodada 341): é pelo id que o mapa dos cargos diz quem
+// lê, e um id que não está nele só aparece para o administrador.
+
 const ABRIR = {
-  id: "abrir-o-caixa",
+  id: "caixa-abrir",
   area: "caixa",
   titulo: "Como abrir o caixa",
   resumo: "O primeiro passo do dia, antes da primeira venda.",
@@ -34,7 +38,7 @@ const ABRIR = {
 };
 
 const FECHAR = {
-  id: "fechar-o-caixa",
+  id: "caixa-fechar",
   area: "caixa",
   titulo: "Como fechar o caixa",
   resumo: "No fim do dia, para conferir a gaveta.",
@@ -44,7 +48,7 @@ const FECHAR = {
 };
 
 const ENTRADA = {
-  id: "entrada-de-mercadoria",
+  id: "estoque-dar-entrada",
   area: "estoque",
   titulo: "Entrada de mercadoria",
   resumo: "Quando a compra chega do fornecedor.",
@@ -54,7 +58,7 @@ const ENTRADA = {
 };
 
 const SITE = {
-  id: "pedidos-do-site",
+  id: "delivery-atender-os-pedidos",
   area: "delivery",
   titulo: "Pedidos do site",
   resumo: "Como aceitar os pedidos que chegam pelo site.",
@@ -65,7 +69,7 @@ const SITE = {
 
 // Sem módulo, mas a tela é de um módulo do plano (financeiro).
 const CONTAS = {
-  id: "contas",
+  id: "financeiro-lancar-uma-conta",
   area: "financeiro",
   titulo: "Lançar uma conta",
   resumo: "Para a conta de luz não passar do dia.",
@@ -77,15 +81,25 @@ const CONTAS = {
 // Fora da ordem das áreas de propósito: quem ordena é a página.
 const LISTA = [SITE, ENTRADA, ABRIR, FECHAR];
 
+function Gestao() {
+  const { state } = useLocation();
+  return <p>{`Gestão na seção ${state?.secao ?? "nenhuma"}`}</p>;
+}
+
 function renderizar(props = {}) {
   return renderWithProviders(
     <Routes>
-      <Route path="/app/admin" element={<Manuais manuais={LISTA} {...props} />} />
+      <Route path="/app/manuais" element={<Manuais manuais={LISTA} {...props} />} />
       <Route path="/app/pdv" element={<p>Tela da Frente de Caixa</p>} />
+      <Route path="/app/admin" element={<Gestao />} />
     </Routes>,
-    { route: "/app/admin" },
+    { route: "/app/manuais" },
   );
 }
+
+/** Quem lê, com o acesso de fábrica do cargo e o ajuste da pessoa. */
+const quem = (role, ajuste = {}) => ({ id: 3, name: "Bia", username: "bia", role, permissions: mesclarPermissoes(getPermissions(role), ajuste, role) });
+const titulos = () => screen.queryAllByRole("article").map((a) => within(a).getByRole("button").textContent);
 
 const busca = () => screen.getByRole("searchbox", { name: "Buscar nos manuais" });
 
@@ -267,23 +281,21 @@ describe("Manuais, o artigo", () => {
     expect(await screen.findByText("Tela da Frente de Caixa")).toBeInTheDocument();
   });
 
-  // Integração (revisão de segurança da rodada 226, A-1): o manual mora dentro
-  // da Gestão. "Ir para" uma seção da Gestão não navega para /app/admin, onde a
-  // pessoa já está (o botão não fazia nada): abre a seção certa na própria Gestão.
-  it("o artigo de uma seção da Gestão abre essa seção, e não navega para onde já está", async () => {
+  // Rodada 341: os manuais têm endereço próprio, fora da Gestão. "Ir para" uma seção dela
+  // leva à Gestão e diz qual seção abrir (AdminView.test.jsx prova o outro lado).
+  it("o artigo de uma seção da Gestão leva à Gestão já nessa seção", async () => {
     const user = userEvent.setup();
     const FICHA = {
-      id: "ficha-tecnica", area: "estoque", titulo: "Ficha técnica", resumo: "O custo de cada prato.", modulo: null,
+      id: "estoque-ficha-tecnica", area: "estoque", titulo: "Ficha técnica", resumo: "O custo de cada prato.", modulo: null,
       tela: { rotulo: "Ficha Técnica", rota: "/app/admin", secao: "fichas" },
       secoes: [{ titulo: "Montando", passos: ["Escolha o prato."] }],
     };
-    const onAbrirSecao = vi.fn();
     setAppMock({ currentUser: { id: 1, name: "Dona", username: "dona", role: "admin", permissions: { configuracoes: true } } });
-    renderizar({ manuais: [FICHA], onAbrirSecao });
+    renderizar({ manuais: [FICHA] });
 
     await user.click(screen.getByRole("button", { name: "Ficha técnica" }));
     await user.click(screen.getByRole("button", { name: "Ir para Ficha Técnica" }));
-    expect(onAbrirSecao).toHaveBeenCalledWith("fichas");
+    expect(await screen.findByText("Gestão na seção fichas")).toBeInTheDocument();
   });
 
   // Ajuste 1 da revisão: sem a permissão, a rota protegida mandava a pessoa
@@ -308,12 +320,12 @@ describe("Manuais, o artigo", () => {
   it("o artigo de uma seção da Gestão que a pessoa não vê diz a quem pedir, no lugar do botão", async () => {
     const user = userEvent.setup();
     const FICHA = {
-      id: "ficha-tecnica", area: "estoque", titulo: "Ficha técnica", resumo: "O custo de cada prato.", modulo: null,
+      id: "estoque-ficha-tecnica", area: "estoque", titulo: "Ficha técnica", resumo: "O custo de cada prato.", modulo: null,
       tela: { rotulo: "Ficha Técnica", rota: "/app/admin", secao: "fichas" },
       secoes: [{ titulo: "Montando", passos: ["Escolha o prato."] }],
     };
     setAppMock({ currentUser: { id: 2, name: "Gerente", username: "gerente", role: "gerente", permissions: { financeiro: true, relatorio: true } } });
-    renderizar({ manuais: [FICHA], onAbrirSecao: vi.fn() });
+    renderizar({ manuais: [FICHA] });
 
     await user.click(screen.getByRole("button", { name: "Ficha técnica" }));
 
@@ -327,31 +339,32 @@ describe("Manuais, o artigo", () => {
   // pode mais ter, e dizia que ele não abria o Delivery, que abre pelo cargo dele.
   it("a tela que o cargo não pode ter não manda pedir permissão, e o Delivery do Caixa tem o botão", async () => {
     const user = userEvent.setup();
-    const CARDAPIO = { ...ABRIR, id: "cadastrar-produto", titulo: "Cadastrar um produto", tela: { rotulo: "Cadastro Produtos", rota: "/app/produtos" } };
-    const DELIVERY = { ...ABRIR, id: "pedido-do-delivery", titulo: "Aceitar um pedido", tela: { rotulo: "Delivery", rota: "/app/delivery" } };
+    const CARDAPIO = { ...ABRIR, id: "cardapio-cadastrar-produto", titulo: "Cadastrar um produto", tela: { rotulo: "Cadastro Produtos", rota: "/app/produtos" } };
+    const DELIVERY = { ...ABRIR, id: "delivery-atender-os-pedidos", titulo: "Aceitar um pedido", tela: { rotulo: "Delivery", rota: "/app/delivery" } };
     setAppMock({ currentUser: { id: 3, name: "Bia", username: "bia", role: "caixa", permissions: { pdv: true, relatorio: true, produtos: false } } });
-    renderizar({ manuais: [CARDAPIO, DELIVERY] });
-
-    await user.click(screen.getByRole("button", { name: "Cadastrar um produto" }));
+    // Desde a rodada 341 o Caixa nem recebe o manual do cardápio. O rodapé continua certo se
+    // um dia um artigo dele terminar numa tela da gerência.
+    const { unmount } = renderWithProviders(<ArtigoDoManual artigo={CARDAPIO} onVoltar={() => {}} />);
     expect(screen.queryByRole("button", { name: /^Ir para/ })).not.toBeInTheDocument();
     expect(screen.getByText("A tela Cadastro Produtos não é do seu cargo. Se precisar de algo dela, fale com a gerência.")).toBeInTheDocument();
     expect(screen.queryByText(/quem cuida das permissões/)).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Voltar aos manuais" }));
+    unmount();
+    renderizar({ manuais: [CARDAPIO, DELIVERY] });
+    expect(titulos()).toEqual(["Aceitar um pedido"]);
     await user.click(screen.getByRole("button", { name: "Aceitar um pedido" }));
     expect(screen.getByRole("button", { name: "Ir para Delivery" })).toBeInTheDocument();
   });
 
-  // Rodada 319: Configurações e Financeiro são só da gerência, e quem lê manual com o
-  // cargo de Caixa é o que tem Relatórios, que abre a Gestão. O rodapé dos manuais de
-  // verdade, um por um: ele nunca manda pedir o que ninguém consegue ligar para ele.
+  // Rodada 319: Configurações e Financeiro são só da gerência. O rodapé dos manuais de
+  // verdade, um por um, também dos que o Caixa não recebe desde a rodada 341: ele nunca
+  // manda pedir o que ninguém consegue ligar.
   it("o Caixa com Relatórios lê, em cada manual, o botão ou que a tela não é do cargo dele, e nunca que falta liberar", async () => {
-    const quem = { id: 3, name: "Bia", username: "bia", role: "caixa" };
     const tudo = Object.fromEntries(PERMISSION_KEYS.map((k) => [k, true]));
     const rodapes = {};
     for (const artigo of MANUAIS_DO_SISTEMA.filter((a) => a.tela)) {
-      setAppMock({ currentUser: { ...quem, permissions: mesclarPermissoes(tudo, null, "caixa") } });
-      const { unmount } = renderWithProviders(<ArtigoDoManual artigo={artigo} onVoltar={() => {}} onAbrirSecao={() => {}} />);
+      setAppMock({ currentUser: quem("caixa", tudo) });
+      const { unmount } = renderWithProviders(<ArtigoDoManual artigo={artigo} onVoltar={() => {}} />);
       const texto = document.querySelector(".manual-artigo__rodape").textContent;
       expect(texto, artigo.id).not.toMatch(/quem cuida das permissões/);
       (rodapes[artigo.tela.rotulo] ??= new Set()).add(/não é do seu cargo/.test(texto) ? "não é do cargo" : /^Agora é só abrir/.test(texto) ? "botão" : texto);
@@ -371,7 +384,7 @@ describe("Manuais, o artigo", () => {
     const user = userEvent.setup();
     const IMPOSTOS = FISCAL.find((a) => a.id === "fiscal-impostos-dos-produtos");
     setAppMock({ currentUser: { id: 2, name: "Gerente", username: "gerente", role: "gerente", permissions: { pdv: true, financeiro: true, relatorio: true } } });
-    renderizar({ manuais: [IMPOSTOS], onAbrirSecao: vi.fn() });
+    renderizar({ manuais: [IMPOSTOS] });
 
     await user.click(screen.getByRole("button", { name: IMPOSTOS.titulo }));
 
@@ -384,14 +397,13 @@ describe("Manuais, o artigo", () => {
   it("com Configurações, o artigo dos impostos abre a seção Impostos", async () => {
     const user = userEvent.setup();
     const IMPOSTOS = FISCAL.find((a) => a.id === "fiscal-impostos-dos-produtos");
-    const onAbrirSecao = vi.fn();
     setAppMock({ currentUser: { id: 1, name: "Ana", username: "ana", role: "admin", permissions: { configuracoes: true } } });
-    renderizar({ manuais: [IMPOSTOS], onAbrirSecao });
+    renderizar({ manuais: [IMPOSTOS] });
 
     await user.click(screen.getByRole("button", { name: IMPOSTOS.titulo }));
     await user.click(screen.getByRole("button", { name: "Ir para Impostos" }));
 
-    expect(onAbrirSecao).toHaveBeenCalledWith("impostos");
+    expect(await screen.findByText("Gestão na seção impostos")).toBeInTheDocument();
   });
 
   it("artigo sem tela não tem botão de ir para a tela", async () => {
@@ -461,7 +473,7 @@ describe("Manuais, o plano do estabelecimento", () => {
     let modulos = ["estoque", "delivery"];
     const moduloHabilitado = (modulo) => modulos.includes(modulo);
     const tela = () => (
-      <MemoryRouter initialEntries={["/app/admin"]}>
+      <MemoryRouter initialEntries={["/app/manuais"]}>
         <Manuais manuais={LISTA} />
       </MemoryRouter>
     );
@@ -481,7 +493,7 @@ describe("Manuais, o plano do estabelecimento", () => {
     expect(screen.getByRole("button", { name: "Pedidos do site" })).toBeInTheDocument();
   });
 
-  it("não filtra pela permissão de quem lê: quem abre a Gestão treina a equipe", () => {
+  it("não esconde do administrador o manual da tela que ele não tem ligada: ele treina a equipe", () => {
     setAppMock({ currentUser: { id: 1, name: "Dona", username: "dona", role: "admin", permissions: { configuracoes: true } } });
     renderizar();
 
@@ -506,23 +518,156 @@ describe("Manuais, sem manual nenhum", () => {
   });
 });
 
-describe("Manuais, a saída para a Gestão", () => {
-  it("“Voltar à Gestão” aparece no índice e chama quem abriu", async () => {
-    const user = userEvent.setup();
-    const onVoltar = vi.fn();
-    renderizar({ onVoltar });
+/*
+ * Rodada 341, pedido do dono de 2026-12-30: "Os manuais devem ser por cargo", "O garçom não
+ * pode ver manuais de caixa", "E vice e versa". A regra está em cargosDoManual.test.js; aqui,
+ * a tela com os manuais de verdade.
+ */
+describe("Manuais, cada cargo só com os dele", () => {
+  const deVerdade = (currentUser) => {
+    setAppMock({ currentUser });
+    return renderizar({ manuais: MANUAIS_DO_SISTEMA });
+  };
+  const assuntos = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
 
-    await user.click(screen.getByRole("button", { name: "Voltar à Gestão" }));
-    expect(onVoltar).toHaveBeenCalledTimes(1);
+  it("o garçom vê três assuntos, o trabalho dele primeiro, e nenhum é o Caixa nem as Vendas", () => {
+    deVerdade(quem("garcom"));
+    expect(assuntos()).toEqual(["No celular", "Cozinha", "Configurações e assinatura"]);
+    expect(titulos()).toHaveLength(9);
+    expect(titulos()).toContain("Lançar um pedido pelo celular");
+    expect(titulos()).not.toContain("Vender no balcão pelo celular");
+  });
+
+  it("o caixa vê o Caixa e as Vendas, e do celular só a venda de balcão", () => {
+    deVerdade(quem("caixa"));
+    expect(assuntos()).toEqual(["Caixa", "Vendas e comandas", "Cozinha", "Relatórios e Painel", "Financeiro e clientes", "Configurações e assinatura", "Delivery", "No celular"]);
+    const celular = within(screen.getByRole("region", { name: "No celular" })).getAllByRole("article");
+    expect(celular).toHaveLength(1);
+    expect(celular[0]).toHaveTextContent("Vender no balcão pelo celular");
+  });
+
+  it("a busca do garçom não acha o manual do caixa nem conta com ele", async () => {
+    const user = userEvent.setup();
+    deVerdade(quem("garcom"));
+    await user.type(busca(), "sangria");
+    expect(screen.getByRole("status")).toHaveTextContent("Nenhum manual com “sangria”");
+    await user.clear(busca());
+    await user.type(busca(), "caixa fechado verificar");
+    expect(screen.getByText("1 manual encontrado")).toBeInTheDocument();
+    expect(titulos()).toEqual(["Quando o celular fica sem internet ou o caixa está fechado"]);
+  });
+
+  it("a apresentação fala das telas da pessoa, e só para a gerência fala em treinar a equipe", () => {
+    for (const [role, treina] of [["garcom", false], ["caixa", false], ["gerente", true], ["admin", true]]) {
+      const { unmount } = deVerdade(quem(role));
+      expect(Boolean(screen.queryByText(/treinar a equipe/)), role).toBe(treina);
+      expect(Boolean(screen.queryByText("O passo a passo das telas que você usa, para aprender sem pressa.")), role).toBe(!treina);
+      unmount();
+    }
+  });
+
+  it("a seção que é da gerência não aparece no artigo do caixa, e o tempo de leitura é o do que ele vê", async () => {
+    const user = userEvent.setup();
+    const TITULO = "Receber pedidos agendados com a loja fechada";
+    const ler = async (role) => {
+      const { unmount } = deVerdade(quem(role));
+      await user.click(screen.getByRole("button", { name: TITULO }));
+      const lido = { secoes: assuntos(), minutos: Number(/(\d+) min de leitura/.exec(document.body.textContent)[1]) };
+      unmount();
+      return lido;
+    };
+    const caixa = await ler("caixa");
+    const gerente = await ler("gerente");
+    expect(caixa.secoes).toEqual(["O que o cliente vê", "Na hora de preparar"]);
+    expect(gerente.secoes).toHaveLength(5);
+    expect(caixa.minutos).toBeLessThan(gerente.minutos);
+  });
+
+  it("o acesso ligado traz o manual da tela, e desligado o leva", () => {
+    const { unmount } = deVerdade(quem("caixa"));
+    expect(titulos()).not.toContain("Dar entrada de mercadoria no estoque");
+    unmount();
+    deVerdade(quem("caixa", { estoque: true }));
+    expect(titulos()).toContain("Dar entrada de mercadoria no estoque");
+  });
+
+  it("todo manual que o caixa e o garçom recebem termina numa tela que eles abrem", () => {
+    const tudo = Object.fromEntries(PERMISSION_KEYS.map((k) => [k, true]));
+    for (const pessoa of [quem("garcom"), quem("garcom", tudo), quem("caixa"), quem("caixa", tudo)]) {
+      for (const artigo of manuaisDaPessoa(MANUAIS_DO_SISTEMA, pessoa).filter((a) => a.tela)) {
+        setAppMock({ currentUser: pessoa });
+        const { unmount } = renderWithProviders(<ArtigoDoManual artigo={artigo} onVoltar={() => {}} />);
+        const texto = document.querySelector(".manual-artigo__rodape").textContent;
+        // O Relatório do caixa de fábrica abre pelo cadeado do menu, com a senha de um gerente.
+        const comSenha = artigo.tela.rota === "/app/relatorio" && !pessoa.permissions.relatorio;
+        expect(texto, `${pessoa.role}: ${artigo.id}`).toMatch(comSenha ? /peça a senha de um gerente ou administrador/ : /^Agora é só abrir/);
+        unmount();
+      }
+    }
+  });
+});
+
+describe("Manuais, a pessoa muda com a página aberta (rodada 341)", () => {
+  const tela = () => (
+    <MemoryRouter initialEntries={["/app/manuais"]}>
+      <Manuais />
+    </MemoryRouter>
+  );
+
+  it("o gerente que vira garçom com um manual de caixa aberto cai na lista dele", async () => {
+    const user = userEvent.setup();
+    setAppMock({ currentUser: quem("gerente") });
+    const { rerender } = render(tela());
+    await user.click(screen.getByRole("button", { name: "Abrir o caixa" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Abrir o caixa" })).toBeInTheDocument();
+
+    setAppMock({ currentUser: quem("garcom") });
+    rerender(tela());
+    expect(screen.queryByText("Abrir o caixa")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Manuais" })).toBeInTheDocument();
+    expect(titulos()).toHaveLength(9);
+  });
+
+  it("o caixa que vira garçom também, e o contrário", async () => {
+    const user = userEvent.setup();
+    setAppMock({ currentUser: quem("garcom") });
+    const { rerender } = render(tela());
+    await user.click(screen.getByRole("button", { name: "Lançar um pedido pelo celular" }));
+    setAppMock({ currentUser: quem("caixa") });
+    rerender(tela());
+    expect(screen.queryByText("Lançar um pedido pelo celular")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Abrir o caixa" }));
+    setAppMock({ currentUser: quem("garcom") });
+    rerender(tela());
+    expect(screen.queryByText("Abrir o caixa")).not.toBeInTheDocument();
+  });
+
+  it("o artigo que os dois leem continua aberto, com as seções do cargo novo", async () => {
+    const user = userEvent.setup();
+    setAppMock({ currentUser: quem("gerente") });
+    const { rerender } = render(tela());
+    await user.click(screen.getByRole("button", { name: "Atender os pedidos do delivery" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Cancelar um pedido" })).toBeInTheDocument();
+    setAppMock({ currentUser: quem("caixa") });
+    rerender(tela());
+    expect(screen.getByRole("heading", { level: 1, name: "Atender os pedidos do delivery" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Cancelar um pedido" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Manuais, por onde se volta", () => {
+  it("no computador o índice não tem Voltar: o menu está ao lado", () => {
+    renderizar();
+    expect(screen.queryByRole("button", { name: /^Voltar/ })).not.toBeInTheDocument();
   });
 
   it("no artigo só há um jeito de voltar, para os manuais", async () => {
     const user = userEvent.setup();
-    renderizar({ onVoltar: vi.fn() });
+    renderizar({ cabecalho: <button type="button">Voltar</button> });
 
+    expect(screen.getByRole("button", { name: "Voltar" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Como abrir o caixa" }));
 
-    expect(screen.queryByRole("button", { name: "Voltar à Gestão" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Voltar aos manuais" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Voltar/ }).map((b) => b.textContent)).toEqual(["Voltar aos manuais"]);
   });
 });

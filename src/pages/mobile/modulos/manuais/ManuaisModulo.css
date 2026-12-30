@@ -1,0 +1,5 @@
+/* ManuaisModulo: só o que muda no celular. O índice e o artigo trazem o próprio CSS.
+   O topo ocupa a largura toda, com o Voltar no mesmo canto das outras telas do Mais. */
+.manuais-modulo__topo {
+  width: 100%;
+}

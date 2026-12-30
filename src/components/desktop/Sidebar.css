@@ -621,10 +621,52 @@
   color: var(--gm-muted);
 }
 
+/* Os Manuais e o Reportar algo dividem a linha: o menu não ganha altura (em 1366x768 o
+   do administrador já ocupa a tela toda). As margens são justas para os dois caberem no
+   menu de 220px; onde não cabem, quebra. */
 .sidebar__rodape-feedback {
-  padding: 10px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 10px 8px;
   border-top: 1px solid var(--gm-border);
   flex-shrink: 0;
+}
+.sidebar__rodape-feedback .btn-feedback {
+  flex: 1 1 auto;
+  width: auto;
+  padding-inline: 3px;
+  white-space: nowrap;
+}
+.sidebar__manuais {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 3px;
+  border: 1px solid var(--gm-border);
+  border-radius: 10px;
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.sidebar__manuais:hover,
+.sidebar__manuais--ativo {
+  border-color: var(--gm-accent);
+  color: var(--gm-accent);
+}
+.sidebar__manuais--ativo {
+  background: var(--gm-alow);
+}
+/* O menu de 200px (monitor de 1024): sem o ícone, os dois ainda cabem na linha. */
+@media (min-width: 768px) and (max-width: 1279px) {
+  .sidebar__manuais svg {
+    display: none;
+  }
 }
 
 /* Tela baixa (monitor de 1024x768 com a barra do navegador): o rodapé do menu
@@ -650,7 +692,7 @@
     padding: 4px 0;
   }
   .sidebar__rodape-feedback {
-    padding: 6px 12px;
+    padding: 6px 8px;
   }
   .sidebar__caixa {
     padding: 8px 16px;

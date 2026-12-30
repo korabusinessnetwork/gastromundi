@@ -150,8 +150,11 @@ export default function LoginPage() {
     // balcão/desktop; no celular até o admin cai no Palm. Quem só tem PDV
     // (caixa, sem palm) segue o fluxo normal pro /app.
     if (isMobile && p.palm) { navigate("/palm", { replace: true }); return; }
-    navigate(from, { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- o redirecionamento acontece quando o login termina; depender de `navigate`, `from` ou `isMobile` redirecionaria de novo a cada mudança de tela
+    // Os Manuais pedem só o login (rodada 341): quem digitou o usuário aqui, depois de alguém
+    // que saiu com eles abertos, vai para a tela inicial do cargo, e não para eles. A sessão
+    // que só voltou, numa aba nova, segue para o endereço que a pessoa abriu.
+    navigate(username && from === "/app/manuais" ? "/app" : from, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- o redirecionamento acontece quando o login termina; depender de `navigate`, `from`, `username` ou `isMobile` redirecionaria de novo a cada mudança de tela
   }, [currentUser]);
 
   // O contador de tentativas não é desta aba: mora no navegador (localStorage),

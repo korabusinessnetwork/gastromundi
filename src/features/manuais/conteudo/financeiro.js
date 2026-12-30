@@ -131,7 +131,7 @@ export const MANUAIS = [
   {
     id: "financeiro-cadastrar-cliente",
     area: "financeiro",
-    titulo: "Cadastrar, editar e excluir um cliente",
+    titulo: "Cadastrar e editar um cliente",
     resumo: "O cadastro de clientes guarda telefone, endereço de entrega, aniversário e observações, e mostra o histórico de compras de cada um.",
     modulo: "clientes",
     tela: CLIENTES,
@@ -157,6 +157,22 @@ export const MANUAIS = [
         dica: "O nome e o telefone são o que permite cobrar o fiado. Mudou o número do cliente? Troque pelo novo, com DDD.",
       },
       {
+        titulo: "O que a ficha mostra",
+        passos: [
+          "Na ficha e na lista, o CPF aparece escondido. O Gerente e o Administrador veem o CPF inteiro tocando em “Ver” ao lado dele. O CNPJ, que é de empresa, aparece inteiro para todos.",
+          "O fiado é da gerência. Para os outros cargos, o “Saldo de fiado” mostra “Sem pendências”, ou “Em dia” no celular, mesmo quando o cliente tem conta em aberto. Se ele quer acertar, chame o Gerente ou o Administrador.",
+          "Excluir cliente também é do Gerente e do Administrador.",
+        ],
+      },
+      {
+        titulo: "Na hora de cobrar",
+        passos: [
+          "Na venda com nota fiscal, a janela “CPF na nota fiscal” já vem com o documento do cliente vinculado à venda, inteiro.",
+          "O cliente excluído não recebe venda nem fiado: ele some da busca do “Cliente do fiado”.",
+          "Se ele for excluído em outro aparelho com a conta aberta, o fechamento avisa e tira o cliente da venda. No fiado, escolha outro cliente; nas outras formas de pagamento, confirme o pagamento de novo e a venda entra sem cliente.",
+        ],
+      },
+      {
         titulo: "Excluir",
         passos: [
           "Só o Gerente e o Administrador excluem cliente. O botão “Excluir” aparece na ficha do cliente só para eles, e o sistema confere de novo na hora de excluir.",
@@ -165,9 +181,7 @@ export const MANUAIS = [
           "Os dados pessoais, a data de nascimento junto, são apagados e o cliente sai das listas. As vendas já registradas continuam no sistema, sem identificação.",
           "Se o cliente ainda tem fiado em aberto, ele não é excluído: a ficha mostra quanto ele deve e, no lugar do “Sim, excluir”, só oferece “Entendi”. Registre o pagamento antes.",
           "Se não deu para conferir o fiado, a ficha diz isso e também só oferece “Entendi”. Feche a ficha e abra de novo.",
-          "Depois de excluído, o cliente não recebe venda nem fiado: ele some da busca do “Cliente do fiado”. Se ele for excluído em outro aparelho com a conta aberta, o fechamento avisa e tira o cliente da venda. No fiado, escolha outro cliente; nas outras formas de pagamento, confirme o pagamento de novo e a venda entra sem cliente.",
         ],
-        dica: "Na ficha e na lista, o CPF aparece escondido. O Gerente e o Administrador veem o CPF inteiro tocando em “Ver” ao lado dele. O CNPJ, que é de empresa, aparece inteiro para todos. Na venda com nota fiscal, a janela “CPF na nota fiscal” já vem com o documento do cliente vinculado à venda, inteiro, para quem está cobrando.",
       },
     ],
   },

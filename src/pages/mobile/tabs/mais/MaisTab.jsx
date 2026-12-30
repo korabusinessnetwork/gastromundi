@@ -1,4 +1,4 @@
-import { LuChefHat, LuShoppingCart, LuPackage, LuBike, LuLandmark, LuLayoutGrid, LuCircleDot, LuCircleOff, LuSettings, LuChevronRight, LuMonitor, LuClipboardList, LuBookOpen, LuUsers } from "react-icons/lu";
+import { LuChefHat, LuShoppingCart, LuPackage, LuBike, LuLandmark, LuLayoutGrid, LuCircleDot, LuCircleOff, LuSettings, LuChevronRight, LuMonitor, LuClipboardList, LuBookOpen, LuBookMarked, LuUsers } from "react-icons/lu";
 import "./MaisTab.css";
 
 /**
@@ -21,6 +21,8 @@ const ICONES_MODULO = {
   relatorios: LuClipboardList,
   cardapio: LuBookOpen,
   clientes: LuUsers,
+  // O mesmo do menu do computador e da Gestão; o livro aberto é o Cardápio.
+  manuais: LuBookMarked,
 };
 
 function iconeDoModulo(chaveIcone) {

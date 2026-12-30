@@ -7,6 +7,8 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 24px;
+  /* Ao abrir, a página para um pouco acima do "Voltar aos manuais". */
+  scroll-margin-top: 16px;
 }
 
 .manual-artigo__topo {

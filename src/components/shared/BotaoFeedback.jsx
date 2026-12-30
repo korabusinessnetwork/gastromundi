@@ -37,6 +37,7 @@ function nomeDaTela(pathname) {
     "/app/relatorios": "Relatórios",
     "/app/caixa": "Caixa",
     "/app/configuracoes": "Configurações",
+    "/app/manuais": "Manuais",
   };
   return mapa[pathname] ?? pathname ?? "";
 }

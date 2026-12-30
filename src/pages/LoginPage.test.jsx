@@ -11,8 +11,8 @@
 //   2. Erro que não é de senha (link do estabelecimento torto, leva 7) acendia
 //      um pip por uma tentativa que nunca foi gasta.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, act, screen } from "@testing-library/react";
-import { Routes, Route } from "react-router-dom";
+import { fireEvent, act, render, screen } from "@testing-library/react";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { readFileSync } from "fs";
 import { resolve } from "path";
 
@@ -288,5 +288,49 @@ describe("LoginPage, campos com rótulo e olho com alvo de toque (rodada 297)", 
     const direita = Number(olho.match(/right:\s*(\d+)px/)?.[1] ?? NaN);
     const reserva = Number(regra(".login-page__input--senha").match(/padding-right:\s*(\d+)px/)?.[1] ?? NaN);
     expect(reserva).toBeGreaterThanOrEqual(direita + 44);
+  });
+});
+
+// Rodada 341: os Manuais abrem pedindo só o login. Quem saiu com eles abertos deixava o
+// endereço para quem entra depois, que caía nos manuais em vez da tela inicial do cargo.
+describe("LoginPage, para onde vai quem entra", () => {
+  const BIA = { id: 1, name: "Bia", username: "bia", role: "caixa", permissions: { pdv: true } };
+  const tela = (pathname) => (
+    <MemoryRouter initialEntries={[{ pathname: "/login", state: { from: { pathname } } }]}>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/app" element={<p>Tela inicial</p>} />
+        <Route path="/app/manuais" element={<p>Os Manuais</p>} />
+        <Route path="/app/clientes" element={<p>Os Clientes</p>} />
+      </Routes>
+    </MemoryRouter>
+  );
+
+  /** Entra pelo formulário: a sessão nasce com o login ainda respondendo, como no app. */
+  async function entrarPelaSenha(vindoDe) {
+    let rerender;
+    const login = vi.fn(() => { setAppMock({ currentUser: BIA, login }); rerender(tela(vindoDe)); return new Promise(() => {}); });
+    setAppMock({ currentUser: null, login });
+    await act(async () => { ({ rerender } = render(tela(vindoDe))); });
+    digitar("Digite seu usuário", "bia");
+    digitar("Digite sua senha", "SenhaCerta#123");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Entrar/ })); });
+    expect(login).toHaveBeenCalledTimes(1);
+  }
+
+  it("quem entra pela senha depois de alguém que saiu dos manuais vai para a tela inicial", async () => {
+    await entrarPelaSenha("/app/manuais");
+    expect(screen.getByText("Tela inicial")).toBeInTheDocument();
+  });
+
+  it("vindo de outra tela, volta a ela, como antes", async () => {
+    await entrarPelaSenha("/app/clientes");
+    expect(screen.getByText("Os Clientes")).toBeInTheDocument();
+  });
+
+  it("a sessão que só voltou, numa aba nova, segue para os manuais que a pessoa abriu", async () => {
+    setAppMock({ currentUser: BIA });
+    await act(async () => { render(tela("/app/manuais")); });
+    expect(screen.getByText("Os Manuais")).toBeInTheDocument();
   });
 });
