@@ -13,7 +13,7 @@
  * O caminho feliz — escolher itens, lançar na comanda — continua em poucos
  * toques, agora com teclado numérico grande e carrinho em folha inferior.
  */
-import { LuWifiOff } from "react-icons/lu";
+import { LuWifiOff, LuX } from "react-icons/lu";
 
 import { useConfig, useOffline } from "@/context/AppContext";
 import { nuncaFoiAberto, podeAbrirOCaixa } from "@/features/configuracoes/regras/primeirosPassos";
@@ -38,6 +38,7 @@ import PedidoDaMesa from "@/features/qrNaMesa/componentes/PedidoDaMesa";
 import AvisoPorLer from "@/features/qrNaMesa/componentes/AvisoPorLer";
 import { comandasQuePediram, pedidaPeloCliente, pediramNaFrente } from "@/features/contaPedida/regras/contaPedida";
 import { ehComandaDeDelivery } from "@/features/delivery/dados/deliveryPedidos";
+import { abreOsManuais } from "@/features/manuais/regras/cargosDoManual";
 
 import { fmtComanda, fmtDinheiro, fmtEscolhas } from "@/pages/mobile/fmt";
 import { BottomNav, Guarda, Toast } from "@/pages/mobile/chrome";
@@ -53,6 +54,7 @@ import SairComCarrinho from "@/pages/mobile/sheets/lancamento/SairComCarrinho";
 import EscolhasSheet from "@/pages/mobile/sheets/escolhas/EscolhasSheet";
 import DetalheComandaSheet from "@/pages/mobile/sheets/comanda/DetalheComandaSheet";
 import TransferirItensSheet from "@/pages/mobile/sheets/comanda/TransferirItensSheet";
+import MudarMesaSheet from "@/pages/mobile/sheets/comanda/MudarMesaSheet";
 import { temTelaMobile } from "@/pages/mobile/modulos/registro";
 
 import TelaModulo from "./mobile/pagina/TelaModulo";
@@ -69,7 +71,8 @@ export default function MobilePage() {
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
     carrinhoGuardado, tudoGuardado, qtdDaMesa, avisoDoCarrinho, marcarLevadoAoCaixa,
     mudancasDoCarrinho, carrinhoTravado, tirarForaDaVenda, tirarForaDaEspera, conferindoCarrinho, conferindoEsperas,
-    transferindo, setTransferindo, transferenciaDisponivel, tentativasDeTransferencia, sairDaTransferencia, pedidoPorSubir, porQueNaoLancar, avisar,
+    transferindo, setTransferindo, transferenciaDisponivel, tentativasDeTransferencia, sairDaTransferencia, pedidoPorSubir, porQueNaoLancar, avisar, mudarMesa,
+    manuaisNoAviso, setManuaisNoAviso,
   } = tela;
   const { contas } = contaPedida;
   // Quem cobra vê a marca na aba Comandas e entrega a conta pela folha.
@@ -97,6 +100,29 @@ export default function MobilePage() {
       onRevisar={onRevisar}
     />
   );
+  // Os Manuais abertos pelo aviso Caixa fechado (rodada 347): a mesma tela do cartão da aba Mais. Vem antes dele para o caixa
+  // que abre no meio da leitura não tirar a pessoa do artigo. No lugar das abas, que o caixa fechado cobre, a saída fica
+  // sempre à vista, e é ela que conta que o caixa abriu.
+  const leOsManuais = abreOsManuais(currentUser, moduloHabilitado);
+  if (manuaisNoAviso && leOsManuais) {
+    return (
+      <div className="mobile-page">
+        <div className="mobile-page__conteudo">
+          <TelaModulo
+            chave="manuais"
+            caixaFechado={!caixaAberto}
+            onVoltar={() => setManuaisNoAviso(false)}
+            onAbrirModulo={(chave) => { setManuaisNoAviso(false); setAba("mais"); setModuloAberto(chave); }}
+          />
+        </div>
+        <button type="button" className="mobile-page__fechar-manuais" onClick={() => setManuaisNoAviso(false)}>
+          <LuX aria-hidden="true" />
+          {caixaAberto ? "O caixa abriu. Fechar os manuais" : "Fechar os manuais"}
+        </button>
+        <Toast msg={toast} />
+      </div>
+    );
+  }
   if (!caixaAberto) {
     // Abrir o caixa pede internet (`abrirCaixa` não guarda nada na fila), e sem ela
     // o fechado pode ser só o da cópia do aparelho: nada de oferecer o botão.
@@ -116,6 +142,7 @@ export default function MobilePage() {
           semInternet={semInternet}
           onAbrirCaixa={!semInternet && podeAbrirOCaixa(currentUser) ? abrirCaixa : undefined}
           onAcao={() => window.location.reload()}
+          onManuais={leOsManuais ? () => setManuaisNoAviso(true) : undefined}
           onSair={pedirSair}
         />
         {janelaDeSair(undefined)}
@@ -166,6 +193,7 @@ export default function MobilePage() {
     : null;
   const celulaDaOrder = (order) => ({
     numero: order.comanda,
+    mesa: order.mesa,
     estado: estadoDaOrder(order),
     emUso: emUsoPorOutro(order),
     nomeTrava: nomeTrava(order),
@@ -186,6 +214,7 @@ export default function MobilePage() {
               const order = mapa[String(num)];
               return {
                 numero: num,
+                mesa: order?.mesa,
                 estado: estadoDaOrder(order),
                 emUso: order ? emUsoPorOutro(order) : false,
                 nomeTrava: order ? nomeTrava(order) : "",
@@ -323,6 +352,9 @@ export default function MobilePage() {
   const podeTransferir = orderDetalhe && abertas.includes(orderDetalhe) && !folhaTravada && linhasParaTransferir(orderDetalhe.items).length > 0
     && (transferenciaDisponivel.disponivel || transferenciaDisponivel.semInternet);
   const semResposta = orderDetalhe ? tentativasDeTransferencia.pendenteDe(orderDetalhe.id) : null;
+  // Mudar a mesa (rodada 347): da comanda do salão que ainda está aberta e que ninguém mais está usando. A que deve a
+  // resposta de uma transferência espera, como no lançamento: ela pode já ter saído das abertas.
+  const podeMudarMesa = orderDetalhe && abertas.includes(orderDetalhe) && !ehComandaDeDelivery(orderDetalhe) && !folhaTravada && !semResposta;
   const abrirTransferencia = () => setTransferindo({ id: orderDetalhe.id });
   const botaoDeTransferir = semResposta
     ? { aConferir: true, semInternet: redeOnline === false, onAbrir: abrirTransferencia }
@@ -516,6 +548,7 @@ export default function MobilePage() {
         mudancas={mudancasDoCarrinho}
         onTirar={() => tirarDoPedido()}
         conferindo={conferindoCarrinho}
+        daComanda={existeLanc}
       />
 
       <EsperasSheet
@@ -587,6 +620,8 @@ export default function MobilePage() {
             : "Item excluído da comanda.");
           return { error: null };
         }}
+        mudarMesa={podeMudarMesa ? { salvando: mudarMesa.salvando(orderDetalhe.id), onAbrir: () => mudarMesa.abrir(orderDetalhe) } : null}
+        recado={mudarMesa.recado}
         transferir={botaoDeTransferir}
         naoLancar={porQueNaoLancar(orderDetalhe)}
         travada={folhaTravada}
@@ -614,6 +649,10 @@ export default function MobilePage() {
           onFechar={sairDaTransferencia}
           onFecharComAviso={(texto) => { setTransferindo(null); avisar(texto, 6000); }}
         />
+      ) : null}
+
+      {mudarMesa.janela ? (
+        <MudarMesaSheet comanda={mudarMesa.janela} salvando={mudarMesa.salvando(mudarMesa.janela.id)} onSalvar={mudarMesa.salvar} onFechar={mudarMesa.fechar} />
       ) : null}
 
       {janelaDeSair(revisarAntesDeSair)}

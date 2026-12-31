@@ -34,6 +34,13 @@ describe("criarEspera", () => {
 });
 
 describe("adicionarEspera", () => {
+  it("a segunda espera da mesma comanda leva a mesa que a comanda tem agora, sem perder o que foi escrito (rodada 347)", () => {
+    let fila = adicionarEspera([], { comanda: "7", mesa: "", apelido: "Rui", daComanda: { mesa: "5", apelido: "" }, items: [item("a", 10)] });
+    fila = adicionarEspera(fila, { comanda: "7", mesa: "", apelido: "", daComanda: { mesa: "8", apelido: "" }, items: [item("b", 5)] });
+    expect(fila[0]).toMatchObject({ mesa: "", apelido: "Rui", daComanda: { mesa: "8", apelido: "" } });
+    expect(adicionarEspera(fila, { comanda: "7", items: [item("b", 5)] })[0].daComanda).toEqual({ mesa: "8", apelido: "" });
+  });
+
   it("adiciona comanda nova no fim da fila", () => {
     const fila = adicionarEspera([], criarEspera({ comanda: "1", items: [item("a", 10)] }));
     expect(fila).toHaveLength(1);

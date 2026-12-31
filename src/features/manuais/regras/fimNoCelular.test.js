@@ -78,6 +78,23 @@ describe("onde o passo a passo é feito, para quem lê no celular", () => {
   });
 });
 
+// Rodada 347: os Manuais abertos no aviso Caixa fechado. O aviso cobre as telas do celular, e não as do computador.
+describe("com o caixa fechado", () => {
+  const fim = (id, usuario, temVersao = comVersao) => fimNoCelular(artigo(id), usuario, temVersao, { caixaFechado: true });
+
+  it("a tela do celular espera o caixa abrir, e a do computador abre como sempre", () => {
+    for (const id of FEITOS_NO_CELULAR) expect(fim(id, quem("admin")), id).toMatchObject({ noComputador: false, esperaOCaixa: true });
+    for (const id of ["caixa-abrir", "financeiro-lancar-uma-conta", "equipe-criar-usuario"]) {
+      expect(fim(id, quem("admin")), id).toMatchObject({ noComputador: true });
+      expect(fim(id, quem("admin")).esperaOCaixa, id).toBeUndefined();
+    }
+  });
+
+  it("com ele aberto nada espera", () => {
+    for (const id of FEITOS_NO_CELULAR) expect(fimNoCelular(artigo(id), quem("admin"), comVersao).esperaOCaixa, id).toBeUndefined();
+  });
+});
+
 describe("na dúvida, é no computador", () => {
   const NOVO = { id: "caixa-artigo-novo", area: "caixa", titulo: "Novo", resumo: "Novo.", modulo: null, tela: { rotulo: "Frente de Caixa", rota: "/app/pdv" }, secoes: [] };
 

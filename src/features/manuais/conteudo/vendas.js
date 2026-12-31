@@ -145,6 +145,7 @@ export const MANUAIS = [
         passos: [
           "Dentro da comanda, toque no botão da mesa, no alto. Ele mostra “Mesa” ou o número da mesa.",
           "Mude o “Número ou nome da mesa” ou o apelido e toque em “Entrar na comanda”.",
+          "O garçom também troca, pelo celular, em “Mudar mesa”.",
         ],
       },
     ],

@@ -695,6 +695,20 @@
   background: color-mix(in srgb, var(--gm-accent) 12%, var(--gm-card));
 }
 
+/* A mesa que a comanda já tem (rodada 347): o mesmo lugar, sem a borda de quem se toca. */
+.lancar-sheet__display--fixo {
+  border-color: transparent;
+  color: var(--gm-muted);
+  cursor: default;
+}
+
+.lancar-sheet__display-fixo-texto {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .lancar-sheet__display-placeholder {
   font-size: var(--fs-sm);
   font-weight: 500;
@@ -749,6 +763,12 @@
 .lancar-sheet__tecla:active {
   transform: scale(0.96);
   background: var(--gm-card);
+}
+
+/* O teclado da mesa que outra pessoa acabou de pôr (rodada 347): parado até o toque no número. */
+.lancar-sheet__tecla:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .lancar-sheet__tecla--texto {
@@ -812,6 +832,24 @@
   font-size: var(--fs-xs);
   color: var(--gm-muted);
   line-height: 1.35;
+}
+
+/* A frase embaixo do nome troca com o número digitado, e a folha é presa embaixo: se a altura dela mudasse, o teclado
+   andaria debaixo do dedo (ajuste 1 da rodada 347). A maior das frases vai junto, invisível, na mesma célula, e dá a altura
+   em qualquer largura e tamanho de letra. */
+.lancar-sheet__ajuda--reservada {
+  display: grid;
+  margin: 0;
+}
+
+.lancar-sheet__ajuda--reservada > span {
+  grid-area: 1 / 1;
+}
+
+.lancar-sheet__ajuda--reservada::after {
+  content: attr(data-reserva);
+  grid-area: 1 / 1;
+  visibility: hidden;
 }
 
 .lancar-sheet__erro {

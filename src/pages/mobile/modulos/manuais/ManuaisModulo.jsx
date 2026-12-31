@@ -18,11 +18,14 @@ import "./ManuaisModulo.css";
  * toque, com as palavras que os cartões do Mais usam nesse caso, e o botão abre a tela do
  * computador.
  *
+ * Abertos pelo aviso Caixa fechado (rodada 347), `caixaFechado` diz que as outras telas do celular estão cobertas por ele: o
+ * fim do artigo fala isso no lugar do botão, e o botão aparece se o caixa abrir com a pessoa lendo.
+ *
  * Por que é intuitivo: é um cartão no mesmo lugar dos outros, a lista só tem o que é da
  * pessoa, e o botão do fim de cada manual leva à tela em que os passos funcionam, dizendo antes
  * quando ela é a do computador.
  */
-export default function ManuaisModulo({ onVoltar, onAbrirModulo }) {
+export default function ManuaisModulo({ onVoltar, onAbrirModulo, caixaFechado = false }) {
   const navigate = useNavigate();
   const { currentUser, moduloHabilitado } = useSessao();
   const raiz = useRef(null);
@@ -41,7 +44,7 @@ export default function ManuaisModulo({ onVoltar, onAbrirModulo }) {
   return (
     <div ref={raiz} className="mod-tela">
       <Manuais
-        telaDoFim={(artigo) => fimNoCelular(artigo, currentUser, (rota) => versao(rota) !== null)}
+        telaDoFim={(artigo) => fimNoCelular(artigo, currentUser, (rota) => versao(rota) !== null, { caixaFechado })}
         onIrPara={irPara}
         cabecalho={
           <header className="mod-header manuais-modulo__topo">

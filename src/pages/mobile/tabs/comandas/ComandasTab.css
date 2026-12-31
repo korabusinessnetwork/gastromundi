@@ -175,6 +175,17 @@
   white-space: nowrap;
 }
 
+.comandas-tab__mesa {
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--gm-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .comandas-tab__total {
   font-family: var(--gm-font-mono);
   font-size: var(--fs-lg);

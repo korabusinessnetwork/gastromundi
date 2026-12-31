@@ -3,6 +3,7 @@ import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { LuArmchair } from "react-icons/lu";
 import { createPortal } from "react-dom";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
+import { LETRAS_DA_MESA } from "@/features/comandas/regras/mesaDaComanda";
 
 // Janela que pede a mesa antes de entrar na comanda.
 export default function ModalEscolherMesa({ tela }) {
@@ -53,7 +54,7 @@ export default function ModalEscolherMesa({ tela }) {
                   onChange={e => setMesaInput(e.target.value)}
                   onKeyDown={e => e.key === "Enter" && confirmar()}
                   placeholder="Ex: 5, Varanda, Salão 2..."
-                  maxLength={40}
+                  maxLength={LETRAS_DA_MESA}
                   aria-invalid={tentou && !mesaInput.trim()}
                   className="pdv__modal-input pdv__mesa-input"
                 />
@@ -73,7 +74,7 @@ export default function ModalEscolherMesa({ tela }) {
                   onChange={e => setApelidoInput(e.target.value)}
                   onKeyDown={e => e.key === "Enter" && confirmar()}
                   placeholder="Ex: João, Família Silva..."
-                  maxLength={40}
+                  maxLength={LETRAS_DA_MESA}
                   className="pdv__modal-input pdv__mesa-input"
                 />
               </div>

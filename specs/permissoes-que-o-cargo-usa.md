@@ -61,11 +61,11 @@ O computador tem caminho: **o Palm abre no computador também**, e é para onde 
 | Cancelar item com a senha de um gerente | Palm, na comanda, na lixeira do item |
 | Pedir a conta, atender a mesa que chamou, conferir o pedido da mesa | Palm |
 | **Transferir itens de uma comanda para outra** (o banco aceita) | **Sem caminho para ele.** Quem tem a Frente de Caixa. **Desde a rodada 342:** Palm, na comanda, com a senha de um gerente ou administrador (`specs/transferir-itens-pelo-celular.md`) |
-| **Mudar a mesa ou o apelido** de comanda que já tem mesa | **Sem caminho.** O Palm só preenche a mesa vazia. Quem tem a Frente de Caixa |
+| **Mudar a mesa ou o apelido** de comanda que já tem mesa | **Sem caminho.** O Palm só preenche a mesa vazia. Quem tem a Frente de Caixa. **Desde a rodada 347:** Palm, em "Mudar mesa", no topo da comanda, sem senha (`specs/mudar-mesa-pelo-celular.md`) |
 | **Vincular o cliente** à comanda (com a permissão Clientes) | **Sem caminho.** Quem tem a Frente de Caixa |
 | **Reimprimir a via da cozinha e imprimir a conta** na impressora do computador | **Sem caminho.** O Palm avisa o caixa com "Pedir a conta"; a via, com quem tem a Frente de Caixa |
 | Marcar "Conta entregue" | Quem tem a Frente de Caixa. Ele ainda cancela o pedido de conta |
-| Ver o mapa das mesas | Palm, aba Comandas, com a mesa em cada uma |
+| Ver o mapa das mesas | Palm, aba Comandas, com a mesa em cada uma (só desde a rodada 347: até ela a lista não mostrava a mesa, e esta linha estava errada) |
 | Cobrar: o banco recusa, e a venda espera na fila alguém do caixa entrar no aparelho | Não funcionava de verdade. Quem cobra é o caixa |
 
 O que ele via e nunca funcionou: abrir e fechar o caixa, retirar dinheiro, cancelar a comanda inteira (recusado até com a senha certa),
@@ -115,7 +115,7 @@ Nada: ligar ou desligar não mudava o sistema (seção 5).
 **Pergunta ao dono, que não segura a rodada** porque ninguém tem as opções ligadas:
 - **A. Fica como está (recomendado).** Quem precisa disso troca de cargo: o garçom que também cobra vira Caixa.
 - **B. Trazer para o Palm o que é do serviço do garçom**, transferir itens e mudar a mesa, que o banco já aceita dele. É uma rodada do celular,
-  sem banco.
+  sem banco. **Respondida em 2026-12-30.** Transferir itens, "sim, com a senha" (rodada 342); mudar a mesa, "sim, sem senha" (rodada 347).
 - **C. A Ficha Técnica para quem cozinha.** Hoje só a gerência lê a receita. Uma consulta, só de leitura, no painel da Cozinha resolveria.
   **Respondida em 2026-12-30: "Sim, sem os custos."** Feita na rodada 346: o item do pedido ganhou o botão Receita, para quem tem a permissão Cozinha,
   e o custo passou a ser só da gerência também no banco (`specs/ficha-tecnica-na-cozinha.md`).

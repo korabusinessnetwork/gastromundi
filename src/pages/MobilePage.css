@@ -76,6 +76,26 @@ body:has(.mobile-page__alto .aviso-por-ler) .aviso-internet-voltou {
   height: auto;
 }
 
+/* A saída dos Manuais abertos pelo aviso Caixa fechado (rodada 347), no lugar das abas: a seta
+   do alto some quando a pessoa desce no artigo, e ali não há aba para sair por ela. */
+.mobile-page__fechar-manuais {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: none;
+  min-height: calc(52px + env(safe-area-inset-bottom, 0px));
+  padding: 0 16px env(safe-area-inset-bottom, 0px);
+  border: none;
+  border-top: 1px solid var(--gm-border);
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  font-weight: 700;
+  cursor: pointer;
+}
+
 /* Pill de modo offline — flutua no topo, não empurra o conteúdo nem
    bloqueia a operação. Aparece só quando há ponte configurada e a rede
    caiu. Warn tingido sobre o card, no padrão do design system. */

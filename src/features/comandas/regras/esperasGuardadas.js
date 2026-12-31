@@ -107,6 +107,13 @@ export function foraDaValidade(guardadaEm, agora) {
 /** A marca da espera levada à página do Wi-Fi do caixa, só quando vale (rodada 315). */
 const marcaDeLevada = (espera) => (espera.levadaAoCaixa === true ? { levadaAoCaixa: true } : {});
 
+/** A mesa e o apelido que eram da comanda, só quando há algum (rodada 347, `mesaDaEspera`). */
+function doQueEraDaComanda({ daComanda }) {
+  if (!ehObjeto(daComanda)) return {};
+  const dela = { mesa: textoOuVazio(daComanda.mesa), apelido: textoOuVazio(daComanda.apelido) };
+  return dela.mesa || dela.apelido ? { daComanda: dela } : {};
+}
+
 /**
  * O que vai para o aparelho: comanda, mesa, nome, a hora e, de cada item, só o
  * que a comanda usa. O aviso de erro da tela não vai: é da tentativa de envio
@@ -126,6 +133,7 @@ export function esperasParaGuardar(lista, agora) {
       apelido: textoOuVazio(e.apelido),
       guardadaEm: Number.isFinite(e.guardadaEm) ? e.guardadaEm : agora,
       items: itensParaGuardar(e.items),
+      ...doQueEraDaComanda(e),
       ...marcaDeLevada(e),
     }));
 }
@@ -204,7 +212,7 @@ export function esperasDoGuardado(lista, agora) {
     }
     const items = itensDoGuardado(e.items);
     if (items.length === 0) continue;
-    esperas.push({ comanda: e.comanda, mesa: textoOuVazio(e.mesa), apelido: textoOuVazio(e.apelido), guardadaEm: e.guardadaEm, items, ...marcaDeLevada(e) });
+    esperas.push({ comanda: e.comanda, mesa: textoOuVazio(e.mesa), apelido: textoOuVazio(e.apelido), guardadaEm: e.guardadaEm, items, ...doQueEraDaComanda(e), ...marcaDeLevada(e) });
   }
   return { esperas, vencidas };
 }
