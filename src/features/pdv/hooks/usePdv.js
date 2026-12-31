@@ -22,8 +22,8 @@ import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { acrescentar, mudarQuantidade } from "@/features/comandas/regras/linhaDoCarrinho";
 import { semMarcasDaTela } from "@/features/comandas/regras/pedidoConferido";
 import { pedidosDoGrupo } from "@/features/comandas/regras/cancelamentoNaComanda";
-import { deQuemE } from "@/features/comandas/regras/deQuemEAComanda";
-import { COMANDA_FECHADA, textoDoCarrinhoQueFicou } from "@/features/comandas/regras/pedidoQueNaoEntrou";
+import { resumoDaAberta } from "@/features/comandas/regras/deQuemEAComanda";
+import { COMANDA_FECHADA, MENSALIDADE_ATRASADA } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 import { oPapelNaoSaiu } from "@/features/comandas/dados/comandaQueSaiu";
 import { useCancelarComanda } from "./useCancelarComanda";
 import { comandasDoSalao } from "@/features/delivery/dados/deliveryPedidos";
@@ -31,6 +31,8 @@ import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { useEstadoJanelasPdv } from "./useEstadoJanelasPdv";
 import { useEstadoCancelamentoComanda } from "./useEstadoCancelamentoComanda";
 import { useEstadoMesaCliente } from "./useEstadoMesaCliente";
+import { useComandaQueFechou } from "./useComandaQueFechou";
+import { useOutraComanda } from "./useOutraComanda";
 
 import { formatarReais } from "@/lib/dinheiro";
 import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandas";
@@ -46,9 +48,9 @@ import { textoDeGuardadosSemInternet } from "@/features/comandas/regras/esperasG
 // cozinha.
 const ESPERE_PARA_VOLTAR = "O pedido está sendo lançado. Espere terminar para voltar.";
 const ESPERE_PARA_FECHAR = "O pedido está sendo lançado. Espere terminar para fechar a conta.";
-// O aviso fixo da comanda que fechou com itens no carrinho sai sozinho quando eles são lançados, ou descartados.
-const AVISO_DA_FECHADA = "comanda-fechada";
 const ESPERE_PARA_POR = "O pedido está sendo lançado. Espere terminar para pôr mais itens.";
+/** Com a mensalidade em atraso, "tente de novo" seria falso: o provedor já traz a frase (rodada 348, ajuste 3 da revisão). */
+const fraseDaFalha = (error, padrao) => (error?.code === MENSALIDADE_ATRASADA ? error.message : padrao);
 // Estado e ações da Frente de Caixa: comandas, carrinho, lançamento, finalização,
 // cancelamento, mesa, cliente, leitor de código de barras e combos.
 export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
@@ -59,7 +61,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
   // estabelecimento). Salão: a comanda vazia pede a mesa antes de entrar.
   const pedeMesa = modoPdv !== "balcao";
   const { products, estoque, estoqueMinimos } = useCatalogo();
-  const { pending, addPending, updatePending, removePending, lancadas, addLancada, cancelarItensComSenha, enviarPedidosDaComanda } = useComandas();
+  const { pending, addPending, updatePending, removePending, lancadas, addLancada, cancelarItensComSenha, enviarPedidosDaComanda, adquirirTrava, liberarTrava, conferirSeFechou, porNaLista } = useComandas();
   const { caixaAberto, sales } = useCaixa();
   const { finalizarPagamento } = useFinalizarPagamento();
   const { cancelarComanda } = useCancelarComanda();
@@ -158,42 +160,13 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
   // outro aparelho e derrubar a tela de sucesso com um aviso falso.
   const cobradaAqui = useRef(null);
 
-  // ── Ressincroniza a comanda aberta com o realtime ─────────────
-  // Sem isto, `selected` fica congelado no snapshot de quando a comanda
-  // foi aberta: itens lançados pelo Palm não entravam na conta e a
-  // finalização apagava (sem cobrar) tudo que chegou depois.
-  useEffect(() => {
-    if (!selected || selected._virtual) return;
-    const fresca = pending.find(o => o.id === selected.id);
-    if (fresca) {
-      if (fresca !== selected) setSelected(fresca);
-      return;
-    }
-    // A comanda sumiu do banco. Fluxos locais (finalizar, cancelar,
-    // transferir, mudar a mesa ou o cliente) navegam por conta própria: só
-    // reagimos quando foi OUTRO dispositivo que encerrou, para não cobrar de novo.
-    if (salvando || transferindo || cancelandoComanda || salvandoMesa || salvandoCliente) return;
-    if (cobradaAqui.current === selected.id) return;
-    // O que está no carrinho não some com ela (ajuste 2 da revisão da rodada 348). As janelas que falavam dela
-    // fecham, e a pergunta de sair também, para o aviso ser lido antes de qualquer outra coisa.
-    setShowTransferir(false);
-    setShowCancelarComanda(false);
-    fecharPerguntaDeSair();
-    const aberta = abertas.find(o => String(o.comanda) === String(selected.comanda));
-    seguirSemAComanda(selected, {
-      message: `${fmtComanda(selected.comanda)} foi encerrada em outro dispositivo.`,
-      aberta: aberta && { id: aberta.id, quem: deQuemE(aberta) },
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending, selected, salvando, transferindo, cancelandoComanda, salvandoMesa, salvandoCliente]);
-
   // ── Trava de edição (Leva 14) ─────────────────────────────────
   // Enquanto o caixa está com a comanda aberta (pedido/checkout), o Palm
   // não mexe nela — e vice-versa. A checagem síncrona (emUsoPorOutro)
   // previne a entrada; o hook adquire a trava de verdade no banco e, se
   // outro dispositivo ganhou a corrida, devolve `bloqueio`.
   const travaAtiva = (mode === "pedido" || mode === "checkout") && !!selected && !selected._virtual;
-  const { bloqueio } = useTravaComanda(selected, travaAtiva);
+  const { bloqueio, sumiu } = useTravaComanda(selected, travaAtiva);
   const emUsoPorOutro = (order) => travadaPorOutro(order, currentUser?.username);
 
   // Perdeu a corrida da trava (outro dispositivo abriu antes): sai da
@@ -267,13 +240,15 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
             return;
           }
           if (error) {
-            notify?.("Não foi possível salvar a mesa. Tente novamente.", "err");
+            notify?.(fraseDaFalha(error, "Não foi possível salvar a mesa. Tente novamente."), "err");
             return;
           }
         }
       }
       // Se virtual, mantém _virtual — será persistida ao lançar
       setSelected(order);
+      // O pedido que veio da comanda que já é de outro cliente chegou à dele: o aviso falava da outra.
+      if (order.id !== selected?.id) tirarAvisoDaFechada();
       if (mode !== "pedido") {
         setCartItems([]);
         setAbaAtiva("produtos");
@@ -329,7 +304,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
             return;
           }
           if (error) {
-            notify?.("Não foi possível vincular o cliente. Tente novamente.", "err");
+            notify?.(fraseDaFalha(error, "Não foi possível vincular o cliente. Tente novamente."), "err");
             return;
           }
         }
@@ -347,27 +322,6 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
     }
   };
 
-  // Rodada 348: outro aparelho fechou a comanda, e a gravação, o reenvio da fila ou o tempo real avisou. O que está no
-  // carrinho continua nele, agora numa comanda nova com o mesmo número, que só nasce no próximo Lançar pedido. O
-  // cliente vinculado fica com a que fechou: a conta nova pode ser de outra pessoa. Sem nada no carrinho, a tela
-  // volta para a lista.
-  const avisouQueFechou = useRef(false);
-  const tirarAvisoDaFechada = () => {
-    if (!avisouQueFechou.current) return;
-    avisouQueFechou.current = false;
-    notify?.("", "ok", { chave: AVISO_DA_FECHADA });
-  };
-  // `aberta`: a comanda que já está com esse número, talvez de outro cliente. O aviso diz de quem ela é, e a da tela
-  // guarda qual o aviso disse: o próximo Lançar só faz o que a pessoa leu (ajuste 1 da revisão).
-  const seguirSemAComanda = ({ comanda, mesa, apelido }, { message, aberta = null }) => {
-    // O carrinho de agora: o leitor de código de barras pode ter posto um item enquanto o banco respondia.
-    if (carrinhoAgora.current.length === 0) { handleBack(); notify?.(message, "err"); return; }
-    setSelected({ ...comandaSoDaTela(comanda, { mesa, apelido }), _avisada: { id: aberta?.id ?? null } });
-    setMode("pedido");
-    avisouQueFechou.current = true;
-    notify?.(textoDoCarrinhoQueFicou(comanda, aberta?.quem), "err", { fixo: true, chave: AVISO_DA_FECHADA });
-  };
-
   const handleBack = () => {
     tirarAvisoDaFechada();
     cobradaAqui.current = null;
@@ -376,6 +330,42 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
     setSelected(null);
     setCartItems([]);
   };
+
+  const carrinhoAgora = useRef(cartItems);
+  carrinhoAgora.current = cartItems;
+  // Rodada 348: outro aparelho fechou a comanda da tela, ou ela já é de outro cliente.
+  const fecharJanelasDaComanda = () => {
+    setShowTransferir(false);
+    setShowCancelarComanda(false);
+    setConfirmCancelar(false);
+    setShowMesa(false);
+    setMesaPendingOrder(null);
+    setShowCliente(false);
+    setClientePendingOrder(null);
+    desistirDaOutra();
+    fecharPerguntaDeSair();
+  };
+  const { seguirSemAComanda, tirarAvisoDaFechada, ninguemLeuAinda } = useComandaQueFechou({
+    selected, setSelected, setMode, pending, abertas, sumiu, carrinhoAgora, cobradaAqui, conferirSeFechou, handleBack, notify,
+    ocupada: salvando || transferindo || cancelandoComanda || salvandoMesa || salvandoCliente,
+    comandaSoDaTela: (...args) => comandaSoDaTela(...args), fecharJanelas: () => fecharJanelasDaComanda(),
+  });
+  const entrarComOCarrinho = (comanda, { pedirMesa, mesa, apelido }) => {
+    if (pedirMesa) {
+      setMesaInput(mesa || "");
+      setApelidoInput(comanda.apelido || apelido || "");
+      setMesaPendingOrder(comanda);
+      setShowMesa(true);
+      return;
+    }
+    tirarAvisoDaFechada();
+    setSelected(comanda);
+    notify?.(`O pedido está na ${fmtComanda(comanda.comanda)}. Confira e toque em “Lançar pedido”.`, "ok");
+  };
+  const { outra, pedirOutraComanda, desistirDaOutra, escreverOutra, confirmarOutra } = useOutraComanda({
+    selected, abertas, ocupada: salvando, pedeMesa, emUsoPorOutro, adquirirTrava, liberarTrava, conferirSeFechou, porNaLista, aindaComQuemPediu,
+    comandaSoDaTela: (...args) => comandaSoDaTela(...args), entrarNela: entrarComOCarrinho,
+  });
 
   // Botão Voltar do cabeçalho. O handleBack continua descartando calado,
   // porque é ele que fecha a tela depois de lançar ou cancelar; só o toque
@@ -397,8 +387,6 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
   // pelo menu faz a mesma pergunta: a saída pedida é { ir, doSistema }, e só a
   // do Sair (doSistema) segue a regra da fila sem internet.
   const saidaPedida = useRef(null);
-  const carrinhoAgora = useRef(cartItems);
-  carrinhoAgora.current = cartItems;
   // Segundo ajuste da revisão da rodada 293. O lançamento em andamento, lido na
   // hora pela guarda (o estado "salvando" só chega no próximo desenho), e a
   // saída que o "Lançar e sair" pediu, que só vale enquanto o fluxo que a pediu
@@ -464,6 +452,8 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
     setConfirmVoltar(false);
   }, [confirmVoltar, cartItems.length, setConfirmVoltar]);
   const continuarNoPedido = () => { fecharPerguntaDeSair(); };
+  // A quarta resposta, com a comanda da tela já de outro cliente (rodada 348, ajuste 3): ninguém sai, o pedido vai junto.
+  const lancarEmOutra = () => { fecharPerguntaDeSair(); pedirOutraComanda(); };
   const sairSemLancar = () => {
     const saida = fecharPerguntaDeSair();
     saidaAoLancar.current = null;
@@ -546,7 +536,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
   // (rodada 293, g18, e o ajuste da revisão, A-2).
   const NAO_LANCOU = { lancou: false, naFila: false };
   const lancar = async () => {
-    if (!selected || cartItems.length === 0 || salvando || lancamentoEmAndamento.current) return NAO_LANCOU;
+    if (!selected || cartItems.length === 0 || salvando || lancamentoEmAndamento.current || ninguemLeuAinda()) return NAO_LANCOU;
     if (bloqueio) { notify?.(`${fmtComanda(selected.comanda)} está em uso por ${bloqueio.nome}.`, "err"); return NAO_LANCOU; }
     setSalvando(true);
     lancamentoEmAndamento.current = true;
@@ -598,7 +588,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
     } catch (err) {
       if (err?.code === COMANDA_FECHADA) { seguirSemAComanda(selected, err); return NAO_LANCOU; }
       console.error("Erro ao lançar pedido:", resumoErro(err));
-      notify?.("Erro ao lançar o pedido, nada foi salvo. Tente novamente.", "err");
+      notify?.(fraseDaFalha(err, "Erro ao lançar o pedido, nada foi salvo. Tente novamente."), "err");
       return NAO_LANCOU;
     } finally {
       lancamentoEmAndamento.current = false;
@@ -632,6 +622,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
   const handleFinalizar = async () => {
     if (bloqueio) { notify?.(`${fmtComanda(selected?.comanda)} está em uso por ${bloqueio.nome}.`, "err"); return; }
     if (lancamentoEmAndamento.current) { notify?.(ESPERE_PARA_FECHAR, "err"); return; }
+    if (ninguemLeuAinda()) return;
     lancamentoEmAndamento.current = true;
     sairRecusadoNoLancamento.current = false;
     setSalvando(true);
@@ -665,7 +656,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
       // Mantém o carrinho e NÃO entra no checkout: cobrar itens que não
       // foram gravados geraria divergência entre a conta e a comanda.
       console.error("handleFinalizar error:", resumoErro(err));
-      notify?.("Não foi possível salvar os itens antes de fechar a conta. Tente novamente.", "err");
+      notify?.(fraseDaFalha(err, "Não foi possível salvar os itens antes de fechar a conta. Tente novamente."), "err");
     } finally {
       lancamentoEmAndamento.current = false;
       sairRecusadoNoLancamento.current = false;
@@ -801,14 +792,17 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
     try {
       if (aindaComQuemPediu()) {
         const { data, error } = await buscarComandaAbertaPorNumero(order.comanda);
-        existente = data?.id && data.id !== order.id ? data : null;
-        respondeu = !error;
+        // De novo depois da resposta: a comanda de outro estabelecimento não aparece aqui, nem na frase (ajuste 3).
+        respondeu = !error && aindaComQuemPediu();
+        existente = respondeu && data?.id && data.id !== order.id ? data : null;
       }
     } catch { /* sem resposta: segue e grava a nova */ }
+    // Ela entra na lista: sem isto a tela a tomaria por encerrada em outro aparelho logo depois de gravar nela.
+    if (existente) porNaLista(existente);
     // Depois do aviso da comanda que fechou, só vale o que ele disse. Se o número mudou de mão enquanto a pessoa lia,
     // o pedido não vai para a conta de ninguém: o aviso diz como está agora, e espera outro toque (rodada 348).
     if (_avisada && respondeu && _avisada.id !== (existente?.id ?? null)) {
-      throw { code: COMANDA_FECHADA, aberta: existente && { id: existente.id, quem: deQuemE(existente) } };
+      throw { code: COMANDA_FECHADA, aberta: resumoDaAberta(existente) };
     }
     if (existente) {
       notify?.(`${fmtComanda(order.comanda)} já tinha sido aberta em outro aparelho. Os itens vão para ela.`, "ok");
@@ -897,7 +891,8 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
     bloqueio, abrirTransferir, handleTransferir, sz, isMob, isCel, location, emPainel,
     painelEnxuto, abertas, travaAtiva, emUsoPorOutro, handleSelectComanda, abrirEditarMesa,
     handleConfirmarMesa, abrirClienteComanda, handleConfirmarClienteComanda, handleBack,
-    pedirVoltar, confirmVoltar, setConfirmVoltar, continuarNoPedido, sairSemLancar, lancarESair, ligarGuardaDeSaida,
+    pedirVoltar, confirmVoltar, setConfirmVoltar, continuarNoPedido, sairSemLancar, lancarESair, lancarEmOutra, ligarGuardaDeSaida,
+    outra, pedirOutraComanda, desistirDaOutra, escreverOutra, confirmarOutra,
     handleAddProduct, handleBarcodeScan, handleChangeQty, handleChangeObs, handleLancar,
     handleFinalizar, handleConfirmPayment, handleRemoverItemCheckout, handleOpenEmpty,
     persistirVirtual, handleNovaComanda, notify, modoPdv,

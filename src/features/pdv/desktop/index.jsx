@@ -26,6 +26,8 @@ import ModalCancelarComanda from "./pdv/ModalCancelarComanda";
 import ModalTransferirItens from "./pdv/ModalTransferirItens";
 import ConfirmarCancelarPedido from "./pdv/ConfirmarCancelarPedido";
 import ConfirmarVoltar from "./pdv/ConfirmarVoltar";
+import FaixaDeOutroCliente from "./pdv/FaixaDeOutroCliente";
+import JanelaOutraComanda from "./pdv/JanelaOutraComanda";
 import { useAtalhosDeTecla } from "@/features/pdv/hooks/useAtalhosDeTecla";
 import ModalEscolherMesa from "./pdv/ModalEscolherMesa";
 import PrimeirosPassos from "@/features/configuracoes/desktop/PrimeirosPassos";
@@ -351,6 +353,8 @@ export default function PDVView({ notify }) {
         </div>
       )}
 
+      {mode === "pedido" && <FaixaDeOutroCliente tela={tela} />}
+
       {/* ── Body ────────────────────────────────────────────────── */}
       <div className={`pdv__body${isMob && mode === "pedido" ? " pdv__body--abas" : ""}`}>
 
@@ -461,6 +465,7 @@ export default function PDVView({ notify }) {
       {/* ── Popup: Confirmar cancelamento ───────────────────────── */}
       {confirmCancelar && <ConfirmarCancelarPedido tela={tela} />}
       {tela.confirmVoltar && <ConfirmarVoltar tela={tela} />}
+      {tela.outra && <JanelaOutraComanda tela={tela} />}
 
       {/* ── Popup: Mesa ──────────────────────────────────────────── */}
       {showMesa && mesaPendingOrder && <ModalEscolherMesa tela={tela} />}

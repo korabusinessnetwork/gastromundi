@@ -11,7 +11,7 @@ import { render, act, screen, within, fireEvent } from "@testing-library/react";
 vi.mock("@/lib/supabase", async () => ({ supabase: (await import("@/test/bancoDasComandas")).supabase }));
 vi.mock("@/features/jarvas/dados/jarvas", () => ({ emitirEvento: vi.fn() }));
 vi.mock("@/features/jarvas/dados/jarvasEngine", () => ({ executarAnaliseJarvas: vi.fn() }));
-vi.mock("@/lib/observabilidade", () => ({ reportarFalha: vi.fn(), reportarInconsistencia: vi.fn(), setTenantObservabilidade: vi.fn() }));
+vi.mock("@/lib/observabilidade", async (original) => ({ ...(await original()), reportarFalha: vi.fn(), reportarInconsistencia: vi.fn(), setTenantObservabilidade: vi.fn() }));
 vi.mock("@/lib/captcha", () => ({ tokenDoCaptcha: vi.fn(() => Promise.resolve(null)) }));
 vi.mock("@/components/shared/IndicadorRede", () => ({ default: () => null }));
 vi.mock("@/components/shared/PonteLocalBridge", () => ({ default: () => null }));
@@ -1013,6 +1013,51 @@ describe("o aviso do pedido que não entrou, e as duas saídas", () => {
     expect(aviso().textContent).toContain("Não dá para saber ao certo o que deste pedido já tinha entrado. Confira antes de lançar.");
     // O número vem do arquivo: a versão antiga não o guardava.
     expect(aviso().textContent).toContain("Comanda 5 · Mesa 3");
+  });
+
+  // Ajuste 3 da revisão. A transferência guardada pela versão de antes, sem a marca dela, com as duas pagas: a Batata está
+  // na conta da 5, e o aviso não pode afirmar que ela não entrou em conta nenhuma.
+  it("o item já pago na comanda de onde sairia: o aviso diz que não sabe, e não que ele não entrou em conta nenhuma", async () => {
+    await rede(false);
+    const antiga = { __tenant: TENANT_DE_TESTE, tipo: "update_itens", total: 0, resto: {} };
+    filaOffline.enfileirar({ ...antiga, id: "c6", comanda: "6", items: [{ ...BATATA, uid: "la" }], baseUids: [], base: [], jaLancados: true });
+    filaOffline.enfileirar({ ...antiga, id: "c5", items: [CERVEJA], baseUids: ["u1", "u2"], base: BASE });
+    fecharEmOutroAparelho("c5");
+    fecharEmOutroAparelho("c6");
+    await rede(true);
+    expect(naFila()).toEqual(["update_itens:comanda_fechada"]);
+    expect(aviso().textContent).toContain("Ele está guardado aqui.");
+    expect(aviso().textContent).not.toContain("conta nenhuma");
+    expect(aviso().textContent).toContain("Não dá para saber ao certo o que deste pedido já tinha entrado. Confira antes de lançar.");
+  });
+
+  // Ajuste 3 da revisão: com a mensalidade em atraso o banco esconde a comanda aberta, e o app a daria como fechada.
+  describe("com a mensalidade em atraso", () => {
+    const BLOQUEADO = "O sistema está bloqueado pela mensalidade, e não dá para conferir a comanda agora. Nada foi feito, e continua tudo guardado aqui. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.";
+    const noHistorico = () => banco.logs.filter(({ action_type }) => action_type.startsWith("itens:"));
+    beforeEach(async () => {
+      await comOPedidoGuardado();
+      banco.comandas.push({ id: "c5b", comanda: "5", status: "open", items: [SUCO, PICANHA], total: 138 });
+    });
+
+    it("descartar o que uma tentativa anterior pode ter lançado: ele fica guardado, e o histórico não registra um descarte que não houve", async () => {
+      const [{ uid, naoEntrou }] = filaOffline.listar();
+      filaOffline.atualizarPorUid(uid, { naoEntrou: { ...naoEntrou, tentadas: ["c5b"] } });
+      banco.emDia = false;
+      await tocar("Descartar");
+      await tocar("Sim, descartar");
+      expect(within(aviso()).getByRole("alert").textContent).toBe(BLOQUEADO);
+      expect(naFila()).toEqual(["update_itens:comanda_fechada"]);
+      expect(noHistorico()).toEqual([]);
+    });
+
+    it("lançar de novo não diz que a comanda não está aberta", async () => {
+      banco.emDia = false;
+      await tocar("Lançar de novo");
+      expect(within(aviso()).getByRole("alert").textContent).toBe(BLOQUEADO);
+      expect(aviso().textContent).not.toContain("não está aberta agora");
+      expect(banco.gravacoes.some((g) => g.startsWith("nova:"))).toBe(false);
+    });
   });
 
   it("sem saber de qual comanda era, não oferece lançar às cegas", async () => {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, act, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
@@ -172,6 +172,7 @@ describe("o carrinho sai da tela com o campo aberto", () => {
     await user.type(campo(), "alergia a limão");
     mudarApp({ pending: [comanda("8")] });
     expect(screen.queryByPlaceholderText("Número da comanda")).not.toBeInTheDocument();
+    await act(async () => { await new Promise((r) => setTimeout(r, 850)); }); // o tempo de ler o aviso
     await tocar("Lançar pedido");
     await waitFor(() => expect(gravados()).toEqual([[["Chope", 1, ["alergia a limão"]], ["Pão", 1, undefined]]]));
     expect(app.addPending.mock.calls.map(([aberta]) => aberta.comanda)).toEqual(["7"]);

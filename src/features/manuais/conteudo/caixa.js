@@ -204,7 +204,7 @@ export const MANUAIS = [
         titulo: "Pedido que não entrou na comanda",
         passos: [
           "Se outro aparelho fechou a comanda enquanto você montava ou lançava, a tela avisa e o pedido continua no carrinho. Toque em “Lançar pedido” para abrir a comanda de novo com ele.",
-          "Se a comanda já foi aberta de novo com o mesmo número, o aviso diz a mesa, o nome e quem abriu. Se é a mesma mesa, toque em “Lançar pedido” para pôr o pedido nela. Se já é de outro cliente, toque em “Voltar” e lance em outra comanda.",
+          "Se a comanda já foi aberta de novo com o mesmo número, o aviso diz a mesa, o nome e quem abriu. Se é a mesma mesa, toque em “Lançar pedido” para pôr o pedido nela. Se já é de outro cliente, toque em “Lançar em outra comanda”, no alto da tela, e digite o número: o pedido vai junto, com as observações. Confira a comanda e toque em “Lançar pedido”.",
           "Se o pedido foi lançado sem internet e a comanda foi fechada em outro aparelho antes de ele chegar, aparece o quadro “Um pedido não entrou na comanda”, com a comanda, os itens que faltaram, a hora e quem lançou. O que veio pelo Wi-Fi do caixa aparece sem o nome. Ele não entrou em conta nenhuma.",
           "Se o cliente ainda quer o pedido, toque em “Lançar de novo”. A tela diz se vai abrir a comanda outra vez ou pôr o pedido na que está aberta com esse número, e só lança depois que você confirmar. Lançar e descartar precisam de internet, e lançar precisa do caixa aberto.",
           "Antes de confirmar, veja a mesa, a hora e quem abriu a comanda, porque o número pode já estar com outro cliente. Se for de outro, toque em “Voltar”, lance os itens em outra comanda e descarte o pedido do quadro.",
@@ -213,6 +213,16 @@ export const MANUAIS = [
           "Para resolver depois, toque em “Recolher”. O quadro vira um selo pequeno, e o pedido continua guardado neste aparelho, mesmo se a página recarregar.",
         ],
         dica: "O quadro aparece no aparelho em que o pedido foi lançado, para qualquer pessoa deste estabelecimento que entrar nele. Não limpe os dados do navegador antes de resolver.",
+      },
+      {
+        titulo: "Transferência que não aconteceu",
+        passos: [
+          "Se você transferiu itens sem internet, e a comanda que ia receber foi fechada em outro aparelho antes de ela voltar, aparece o quadro “Uma transferência não aconteceu”. Os itens continuam na comanda de onde iam sair, e nada se perde: leia e toque em “Entendi”.",
+          "Se as duas comandas já tinham sido fechadas, o quadro diz que os itens ficaram na primeira. Não lance de novo, porque eles já estavam na conta.",
+          "Se o quadro disser que a transferência não terminou, os itens já tinham saído da primeira comanda e não estão em conta nenhuma. Escolha entre pôr de volta nela ou lançar na outra de novo. Antes de confirmar, a tela diz como a comanda está e de quem ela é.",
+          "Se eles não são mais para cobrar, ponha de volta e cancele os itens, com a senha do gerente ou do administrador. O quadro não tem botão para tirar da conta.",
+        ],
+        dica: "O garçom que entrar neste aparelho vê o quadro, mas só o caixa, o gerente ou o administrador resolve.",
       },
     ],
   },

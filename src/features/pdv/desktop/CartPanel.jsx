@@ -39,7 +39,11 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
   const temItens        = items.length > 0 || itensAcumulados.length > 0;
   const temItensNovos   = items.length > 0;
 
-  const [confirmando,    setConfirmando]    = useState(false);
+  // A pergunta do Finalizar guarda de qual comanda ela é: se a da tela muda por baixo (outro aparelho a fechou, e o número
+  // já é de outro cliente), a pergunta falava da outra conta, e some (rodada 348, ajuste 3 da revisão).
+  const [perguntaDe,     setPerguntaDe]     = useState(null);
+  const confirmando = perguntaDe !== null && perguntaDe === (comanda?.id ?? "");
+  const setConfirmando = (abrir) => setPerguntaDe(abrir ? comanda?.id ?? "" : null);
   // O campo da observação aberto: `{ chave, texto }`, ou null. A chave é a do item, e não o lugar dele:
   // a linha que entra no meio da lista (rodada 340) levaria o "alergia a limão" para o item de cima.
   const [campoObs,       setCampoObs]       = useState(null);

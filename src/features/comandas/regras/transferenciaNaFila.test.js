@@ -1,0 +1,137 @@
+import { describe, it, expect } from "vitest";
+import {
+  comOQueVoltou, comOsDestinos, desfazerNaOrigem, esperaOPassoAnterior, marcasDaTransferencia, ondeFicaram,
+} from "./transferenciaNaFila";
+
+// As contas da transferência feita sem internet (rodada 348, ajuste 3 da revisão). De ponta a ponta, nas telas, em
+// src/features/comandas/transferenciaQueNaoAconteceu.test.jsx.
+const linha = (uid, qty, mais = {}) => ({ uid, name: uid, price: 10, qty, ...mais });
+const conhecida = ({ uid, name, price, qty }) => ({ uid, name, price, qty });
+/** De `antes` para `depois` na 5, com `itens` que entraram na 6. */
+const transferencia = ({ antes, depois, itens, chave = "t1", para = "c6", de = "c5" }) => {
+  const m = marcasDaTransferencia({ chave, de: { id: de, comanda: "5" }, para: { id: para, comanda: "6", mesa: "", apelido: undefined }, itens });
+  return [
+    { uid: `${chave}-poe`, tipo: "update_itens", id: para, items: itens.map((i) => ({ ...i.linha, uid: i.naDestino, qty: i.qty })), base: [], baseUids: [], transferencia: m.destino },
+    { uid: `${chave}-tira`, tipo: "update_itens", id: de, items: depois, base: antes.map(conhecida), baseUids: antes.map((l) => l.uid), total: 10, transferencia: m.origem },
+    ...(depois.length === 0 ? [{ uid: `${chave}-vazia`, tipo: "delete", id: de, linhas: [], transferencia: m.vazia }] : []),
+  ];
+};
+const lancou = (uid, antes, novas) => ({
+  uid, tipo: "update_itens", id: "c5", items: [...antes, ...novas], base: antes.map(conhecida), baseUids: antes.map((l) => l.uid), total: 99,
+});
+const quais = (items) => items.map((i) => `${i.uid}×${i.qty}`).join(" ");
+
+describe("desfazer na origem", () => {
+  const TRES = linha("u1", 3);
+  const DOIS = linha("u2", 1);
+
+  it("a linha inteira: o que tirava sai da fila, e o que apagava a comanda vazia também", () => {
+    const [poe, tira, vazia] = transferencia({ antes: [TRES], depois: [], itens: [{ linha: TRES, qty: 3, naDestino: "x1" }] });
+    const d = desfazerNaOrigem(poe, [poe, tira, vazia], poe.items);
+    expect(d.voltam).toEqual([{ uid: "u1", linha: TRES, qty: 3 }]);
+    expect([...d.tirar].sort()).toEqual(["t1-tira", "t1-vazia"]);
+    expect(d.mudar.size).toBe(0);
+  });
+
+  it("só uma parte falta no destino: o que tirava passa a tirar só o resto", () => {
+    const [poe, tira] = transferencia({ antes: [TRES, DOIS], depois: [DOIS], itens: [{ linha: TRES, qty: 3, naDestino: "x1" }] });
+    const d = desfazerNaOrigem(poe, [poe, tira], [{ ...poe.items[0], qty: 2 }]);
+    expect(quais(d.mudar.get("t1-tira").items)).toBe("u2×1 u1×2");
+    expect(d.mudar.get("t1-tira").total).toBe(30);
+    expect(d.tirar.size).toBe(0);
+  });
+
+  it("a gravação feita depois, que conhecia a linha menor, ganha o que voltou; a que não a conhecia fica igual", () => {
+    const menor = { ...TRES, qty: 2 };
+    const [poe, tira] = transferencia({ antes: [TRES], depois: [menor], itens: [{ linha: TRES, qty: 1, naDestino: "x1" }] });
+    const depois = lancou("o1", [menor], [linha("s1", 1)]);
+    const levouAsDuas = { ...lancou("o2", [menor], []), items: [] };
+    const naoConhece = lancou("o3", [DOIS], [linha("s2", 1)]);
+    const deOutra = { ...depois, uid: "o4", id: "c9" };
+    const d = desfazerNaOrigem(poe, [poe, tira, depois, levouAsDuas, naoConhece, deOutra], poe.items);
+    expect([quais(d.mudar.get("o1").items), quais(d.mudar.get("o1").base), d.mudar.get("o1").total]).toEqual(["u1×3 s1×1", "u1×3", 40]);
+    // Quem tirou as duas que sobravam continua tirando só as duas.
+    expect([quais(d.mudar.get("o2").items), quais(d.mudar.get("o2").base)]).toEqual(["u1×1", "u1×3"]);
+    expect([...d.mudar.keys()]).toEqual(["o1", "o2"]);
+  });
+
+  it("duas linhas da origem que somaram numa só do destino: cada uma recebe o que saiu dela", () => {
+    const outra = linha("u9", 2, { name: "u1" });
+    const itens = [{ linha: { ...TRES, qty: 1 }, qty: 1, naDestino: "la" }, { linha: outra, qty: 2, naDestino: "la" }];
+    const [poe, tira] = transferencia({ antes: [{ ...TRES, qty: 1 }, outra], depois: [], itens });
+    // A linha que o destino já tinha ganha outro uid no que faltou.
+    const d = desfazerNaOrigem(poe, [poe, tira], [linha("la+t1-poe", 3)]);
+    expect(d.voltam.map(({ uid, qty }) => [uid, qty])).toEqual([["u1", 1], ["u9", 2]]);
+  });
+
+  it.each([
+    ["o que tirava já subiu", (ops) => [ops[0]], (f) => f],
+    ["o que faltou não é desta transferência", (ops) => ops, () => [linha("estranha", 1)]],
+    ["faltou mais do que saiu", (ops) => ops, () => [linha("x1", 9)]],
+    ["o que tirava não diz o que conhecia", ([poe, tira]) => [poe, { ...tira, base: undefined }], (f) => f],
+  ])("não desfaz às cegas: %s", (_qual, fila, faltam) => {
+    const ops = transferencia({ antes: [TRES], depois: [], itens: [{ linha: TRES, qty: 3, naDestino: "x1" }] });
+    expect(desfazerNaOrigem(ops[0], fila(ops), faltam(ops[0].items))).toBeNull();
+  });
+
+  it("nem a linha antiga, sem uid: não dá para dizer qual é", () => {
+    const antiga = { name: "Pão", price: 5, qty: 1 };
+    const ops = transferencia({ antes: [antiga], depois: [], itens: [{ linha: antiga, qty: 1, naDestino: "x1" }] });
+    expect(desfazerNaOrigem(ops[0], ops, ops[0].items)).toBeNull();
+  });
+});
+
+describe("a ordem dos passos", () => {
+  const TRES = linha("u1", 3);
+  const [poe, tira, vazia] = transferencia({ antes: [TRES], depois: [], itens: [{ linha: TRES, qty: 3, naDestino: "x1" }] });
+  const outra = transferencia({ antes: [TRES], depois: [], itens: [], chave: "t2" });
+
+  it("cada um espera o de antes ter resposta, e uma transferência não espera a outra", () => {
+    const ops = [poe, tira, vazia, ...outra];
+    expect([poe, tira, vazia, outra[0]].map((op) => esperaOPassoAnterior(op, ops))).toEqual([false, true, true, false]);
+    const com = (mais) => [{ ...poe, ...mais }, tira];
+    expect(esperaOPassoAnterior(tira, com({ transferencia: { ...poe.transferencia, resolvida: true } }))).toBe(false);
+    // Guardado esperando uma pessoa, ele já teve a resposta dele.
+    expect(esperaOPassoAnterior(tira, com({ retida: { motivo: "comanda_fechada" } }))).toBe(false);
+    expect(esperaOPassoAnterior(tira, [])).toBe(false);
+  });
+
+  it("mandar a origem na frente leva o destino junto, e o destino do destino", () => {
+    const segue = transferencia({ antes: [TRES], depois: [], itens: [], chave: "t3", de: "c6", para: "c7" });
+    expect(comOsDestinos([poe, tira, ...segue], ["c5"])).toEqual(["c5", "c6", "c7"]);
+    expect(comOsDestinos([poe, tira], ["c6"])).toEqual(["c6"]);
+    expect(comOsDestinos([{ tipo: "update_itens", id: "c5" }], ["c5"])).toEqual(["c5"]);
+  });
+});
+
+describe("a gravação que partiu da comanda sem o que voltou", () => {
+  it("a linha que ela conhecia ganha as unidades, e a que tinha saído inteira fica com o banco", () => {
+    const menor = linha("u1", 2);
+    const g = { items: [menor, linha("s1", 1)], base: [menor] };
+    const juntos = comOQueVoltou(g, [{ uid: "u1", qty: 1, linha: linha("u1", 3) }, { uid: "u7", qty: 1, linha: linha("u7", 1) }]);
+    expect([quais(juntos.items), quais(juntos.base)]).toEqual(["u1×3 s1×1", "u1×3"]);
+    expect(comOQueVoltou(g, [])).toBe(g);
+  });
+});
+
+describe("onde os itens estão", () => {
+  const voltam = [{ uid: "u1", qty: 3, linha: linha("u1", 3) }];
+  const comanda = (...items) => ({ items });
+  it.each([
+    ["aberta, com todos", { aberta: comanda(linha("u1", 3)), copias: [] }, "aberta"],
+    ["aberta, com menos do que ia sair", { aberta: comanda(linha("u1", 2)), copias: [] }, "conferir"],
+    ["aberta, com eles cancelados", { aberta: comanda(linha("u1", 3, { cancelado: true })), copias: [] }, "conferir"],
+    ["fechada com eles", { aberta: null, copias: [comanda(linha("u1", 3))] }, "fechada"],
+    ["fechada com uma parte em cada cópia", { aberta: null, copias: [comanda(linha("u1", 1)), comanda(linha("u1", 2))] }, "fechada"],
+    ["fechada, e outro aparelho os tinha levado", { aberta: null, copias: [{ items: [], itens_transferidos: [{ uid: "u1", chave: "k", qtd: -3 }] }] }, "conferir"],
+    ["fechada sem eles: o pedido nunca chegou lá", { aberta: null, copias: [comanda()] }, "nenhuma"],
+    ["sem rastro", { aberta: null, copias: [] }, "nenhuma"],
+  ])("na origem %s", (_como, origem, onde) => { expect(ondeFicaram(voltam, origem).onde).toBe(onde); });
+
+  it("com uma parte paga na origem, só o que não está nela volta a ser oferecido", () => {
+    const dois = [...voltam, { uid: "s1", qty: 1, linha: linha("s1", 1) }];
+    const { onde, faltam } = ondeFicaram(dois, { aberta: null, copias: [comanda(linha("u1", 2))] });
+    expect([onde, faltam.map((i) => [i.name, i.qty])]).toEqual(["nenhuma", [["u1", 1], ["s1", 1]]]);
+    expect(new Set(faltam.map((i) => i.uid)).size).toBe(2);
+  });
+});

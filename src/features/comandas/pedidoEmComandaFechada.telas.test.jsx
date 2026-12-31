@@ -48,8 +48,15 @@ const abrir = async (perfil, tela) => {
   await respirar();
 };
 
+// O relógio anda sem o teste esperar: o toque que já ia sair quando o aviso aparece não vale como lido (ajuste 3).
+let adiantado = 0;
+const ler = () => { adiantado += 1000; };
+
 beforeEach(() => {
   vi.clearAllMocks();
+  adiantado = 0;
+  const agora = Date.now.bind(Date);
+  vi.spyOn(Date, "now").mockImplementation(() => agora() + adiantado);
   vi.spyOn(console, "error").mockImplementation(() => {});
   window.localStorage.clear();
   window.sessionStorage.clear();
@@ -189,6 +196,7 @@ describe("a Frente de Caixa", () => {
     expect(screen.queryByText("Batata")).toBeNull();
     expect(imprimirLancamento).not.toHaveBeenCalled();
 
+    ler();
     await clicar(/Lançar pedido/i);
     expect(com("5")).toEqual(["Cerveja×1"]);
     expect(banco.comandas.find((c) => c.comanda === "5")).toMatchObject({ mesa: "3", total: 16 });
@@ -197,8 +205,10 @@ describe("a Frente de Caixa", () => {
     expect(notify).toHaveBeenLastCalledWith("", "ok", { chave: "comanda-fechada" });
   });
 
-  // Ajuste 1 da revisão: o aviso prometia abrir a comanda, e o toque seguinte punha a Cerveja na conta da Ana.
-  const NA_DA_ANA = new RegExp(`^${REABERTA} Este pedido não foi lançado e continua no carrinho\\. Se é dela, toque em “Lançar pedido” para pôr nela\\. Se não, toque em “Voltar” e lance em outra comanda\\.$`);
+  // Ajuste 1 da revisão: o aviso prometia abrir a comanda, e o toque seguinte punha a Cerveja na conta da Ana. Desde o
+  // ajuste 3 quem diz de quem ela é, e fica na tela, é a faixa com o botão de lançar em outra.
+  const naFaixa = () => within(screen.getByRole("region", { name: "A comanda já é de outro cliente" })).getByRole("alert").textContent;
+  const NA_DA_ANA = new RegExp(`^${REABERTA} Este pedido não foi lançado e continua no carrinho\\. Se é dela, toque em “Lançar pedido” para pôr nela\\. Se não, toque em “Lançar em outra comanda”, e ele vai junto\\.$`);
 
   it.each([["Lançar pedido", async () => clicar(/Lançar pedido/i)], ["Finalizar comanda", async () => { await clicar(/Finalizar comanda/); await clicar("Sim, finalizar"); }]])(
     "%s, com a comanda já reaberta para outra pessoa: o aviso diz de quem ela é, e só o toque seguinte põe nela", async (_botao, tocar) => {
@@ -206,9 +216,10 @@ describe("a Frente de Caixa", () => {
       await porNoCarrinho();
       reabrirParaAna();
       await tocar();
-      expect(notify).toHaveBeenLastCalledWith(expect.stringMatching(NA_DA_ANA), "err", { fixo: true, chave: "comanda-fechada" });
+      expect(naFaixa()).toMatch(NA_DA_ANA);
       expect(noCarrinho()).toBe(1);
       expect(com("5")).toEqual(["Suco×2"]);
+      ler();
       await clicar(/Lançar pedido/i);
       expect(com("5")).toEqual(["Suco×2 | Cerveja×1"]);
     },
@@ -221,14 +232,17 @@ describe("a Frente de Caixa", () => {
     await clicar(/Lançar pedido/i);
     expect(notify.mock.lastCall[0]).toContain("para abrir a comanda de novo com ele");
     reabrirParaAna();
+    ler();
     await clicar(/Lançar pedido/i);
-    expect(notify).toHaveBeenLastCalledWith(expect.stringMatching(NA_DA_ANA), "err", { fixo: true, chave: "comanda-fechada" });
+    expect(naFaixa()).toMatch(NA_DA_ANA);
     expect(com("5")).toEqual(["Suco×2"]);
     expect(noCarrinho()).toBe(1);
     // E se a da Ana fecha antes do sim, ele volta a dizer que vai abrir outra.
     fecharEmOutroAparelho("c5b");
+    ler();
     await clicar(/Lançar pedido/i);
     expect(notify.mock.lastCall[0]).toContain("para abrir a comanda de novo com ele");
+    ler();
     await clicar(/Lançar pedido/i);
     expect(com("5")).toEqual(["Cerveja×1"]);
   });
@@ -239,6 +253,7 @@ describe("a Frente de Caixa", () => {
     reabrirParaAna();
     await clicar(/Lançar pedido/i);
     banco.online = false;
+    ler();
     await clicar(/Lançar pedido/i);
     expect(filaOffline.listar().map((op) => op.tipo)).toEqual(["insert", "update_itens"]);
   });
@@ -274,6 +289,7 @@ describe("a Frente de Caixa", () => {
     expect(notify.mock.lastCall[0]).toContain("Ele continua no carrinho");
     expect(screen.getByText("Adicionando (2)")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Pedido da Mesa 3" })).toBeInTheDocument();
+    ler();
     await clicar(/Lançar pedido/i);
     expect(banco.comandas.find((c) => c.comanda === "5").items).toMatchObject([{ name: "Cerveja", qty: 2, obs: ["bem gelada"], pedidoDaMesa: "ped1" }]);
   });
@@ -309,6 +325,7 @@ describe("a Frente de Caixa", () => {
     await mudarAMesa();
     expect(notify.mock.lastCall[0]).toContain("Ele continua no carrinho");
     expect(noCarrinho()).toBe(1);
+    ler();
     await clicar(/Lançar pedido/i);
     expect(banco.comandas.find((c) => c.comanda === "5")).toMatchObject({ mesa: "9", total: 16 });
   });
@@ -347,6 +364,7 @@ describe("a Frente de Caixa", () => {
       expect(notify.mock.calls.filter(([texto]) => /foi (encerrada|fechada) em outro/.test(texto))).toHaveLength(1);
       expect(guardados()).toEqual([["c5", "Cerveja×1"]]);
       banco.atraso = 0;
+      ler();
       await clicar(/Lançar pedido/i);
       expect(com("5")).toEqual(["Cerveja×1"]);
       expect(banco.comandas.find((c) => c.comanda === "5")).toMatchObject(naNova);
@@ -418,8 +436,9 @@ describe("a Frente de Caixa", () => {
         banco.ouvintes.pending({ eventType: "INSERT", new: structuredClone(aberta("c5b")) });
         banco.ouvintes.pending({ eventType: "DELETE", old: { id: "c5" } });
       });
-      expect(notify).toHaveBeenLastCalledWith(expect.stringMatching(NA_DA_ANA), "err", { fixo: true, chave: "comanda-fechada" });
+      expect(naFaixa()).toMatch(NA_DA_ANA);
       expect(noCarrinho()).toBe(1);
+      ler();
       await clicar(/Lançar pedido/i);
       expect(com("5")).toEqual(["Suco×2 | Cerveja×1"]);
     });
@@ -585,7 +604,8 @@ describe("a Frente de Caixa", () => {
       expect(resumo(aberta("c8"))).toBe("");
     });
 
-    // Outra ponta da mesma prova: as Batatas que ficaram na 5 têm o instante da que foi levada.
+    // Outra ponta da mesma prova: as Batatas que ficaram na 5 têm o instante da que foi levada. Desde o ajuste 3 ela nem
+    // sai da 5 (transferenciaQueNaoAconteceu.test.jsx).
     it("a que foi levada sem internet para uma comanda que fechou não é dada como entregue pelas que ficaram", async () => {
       aberta("c5").items = [{ ...BATATA, qty: 3 }];
       await act(async () => { banco.ouvintes.pending({ eventType: "UPDATE", new: structuredClone(aberta("c5")) }); });
@@ -597,10 +617,10 @@ describe("a Frente de Caixa", () => {
       await clicar(/Transferindo para/);
       fecharEmOutroAparelho("c8");
       banco.online = true;
-      // Já dentro da 5, um lançamento leva a fila dela na frente.
+      // Já dentro da 5, um lançamento leva a fila dela na frente, e a transferência com ela.
       await porNoCarrinho();
       await clicar(/Lançar pedido/i);
-      expect(resumo(aberta("c5"))).toBe("Batata×2 | Cerveja×1");
+      expect(resumo(aberta("c5"))).toBe("Batata×3 | Cerveja×1");
       await passarAFila();
       expect(guardados()).toEqual([["c8", "Batata×1"]]);
     });

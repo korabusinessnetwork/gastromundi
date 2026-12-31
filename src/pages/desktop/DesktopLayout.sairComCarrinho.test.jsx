@@ -464,7 +464,8 @@ describe("a pergunta com a comanda encerrada em outro aparelho (ajuste da revis�
     await sair();
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
 
-    tela.mudar({ pending: [] });
+    // Era a única: a tela pergunta ao banco antes de afirmar que ela fechou (ajuste 3 da revisão).
+    await act(async () => tela.mudar({ pending: [] }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(screen.getByText(/^A Comanda 33 foi fechada em outro aparelho.*Ele continua no carrinho/)).toBeInTheDocument();
     expect(screen.getByText(/Adicionando \(1\)/)).toBeInTheDocument();

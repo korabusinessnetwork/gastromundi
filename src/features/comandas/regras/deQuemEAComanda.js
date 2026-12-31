@@ -27,3 +27,14 @@ export function deQuemE(aberta, agora) {
     ["aberta", quandoFoi(aberta.created_at, agora), aberta.garcom ? `por ${aberta.garcom}` : ""].filter(Boolean).join(" "),
   ].filter(Boolean).join(", ");
 }
+
+/**
+ * O que a tela guarda da comanda aberta com o número: qual é, a frase inteira, e a curta, que cabe num botão
+ * ("mesa 8, Ana"). Só isto: ela pode ser de outro cliente.
+ *
+ * @param {object|null|undefined} aberta
+ * @returns {{ id: string, quem: string, curto: string }|null}
+ */
+export const resumoDaAberta = (aberta) => (aberta
+  ? { id: aberta.id, quem: deQuemE(aberta), curto: [aberta.mesa ? `mesa ${aberta.mesa}` : "", aberta.apelido].filter(Boolean).join(", ") }
+  : null);

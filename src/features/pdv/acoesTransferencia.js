@@ -4,8 +4,10 @@ import { podeJuntarNaTransferencia } from "@/features/comandas/regras/juntarNaTr
 import { fmtComanda, rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
 import { COMANDA_FECHADA, naoEntrou } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 import { PEDIDO_NA_FILA } from "@/features/comandas/regras/transferirItens";
+import { marcasDaTransferencia } from "@/features/comandas/regras/transferenciaNaFila";
 import { filaOffline } from "@/lib/offline/filaApp";
 
+const VOLTARAM = "Uma transferência de antes não aconteceu, e os itens dela voltaram para a comanda. Confira e transfira de novo.";
 const DESTINO_FECHADO = "A comanda de destino não está mais aberta. Nada foi alterado, escolha outra.";
 
 // Ações de transferir itens entre comandas: abrir a janela e executar a transferência.
@@ -30,15 +32,18 @@ export function acoesTransferencia({
     setShowTransferir(true);
   };
 
+  /** As transferências feitas sem internet que não aconteceram, e que devolveram os itens a uma destas comandas. */
+  const desfeitasEm = (ids) => filaOffline.listar().filter((op) => naoEntrou(op) && op.transferencia && ids.includes(op.transferencia.de.id)).length;
+
   /** O pedido que este aparelho tinha na fila para a comanda acabou de não achar onde entrar: ela já não está aberta. */
   const jaFechou = (id) => filaOffline.listar().some((op) => op.id === id && naoEntrou(op));
 
   // Rodada 348: outro aparelho fechou a comanda de onde os itens sairiam, com eles na conta. O destino não foi tocado,
   // ou já foi desfeito, e não há mais nada para transferir: a tela volta para a lista, ou fica com o que está no
   // carrinho e ainda não foi lançado.
-  const origemFechou = () => {
+  const origemFechou = (aberta) => {
     setShowTransferir(false);
-    seguirSemAComanda(selected, { message: `A ${rotuloNaFrase(selected.comanda)} foi fechada em outro aparelho, e nada foi transferido.` });
+    seguirSemAComanda(selected, { message: `A ${rotuloNaFrase(selected.comanda)} foi fechada em outro aparelho, e nada foi transferido.`, aberta, nadaTransferido: true });
   };
 
   const handleTransferir = async () => {
@@ -76,6 +81,7 @@ export function acoesTransferencia({
     }
 
     setTransferindo(true);
+    let daVazia = null;
     try {
       // Rodada 348, ajuste 1 da revisão: o que este aparelho lançou nas duas comandas, e ainda está na fila, sobe antes.
       // Com a transferência na frente, a cópia dele no destino passava por prova de que ele tinha chegado: o pedido saía
@@ -84,9 +90,13 @@ export function acoesTransferencia({
       // Com o reenvio passando agora, há internet, e em instantes se sabe se a origem ainda está aberta. Na frente dele,
       // o que já foi pago nela entraria também no destino: a tela pede para esperar, como no celular (ajuste 2).
       let jaEstaIndo = false;
-      const naFila = !(await (enviarPedidosDaComanda?.([selected.id, destinoId].filter(Boolean), { seJaEstaIndo: () => { jaEstaIndo = true; } }) ?? true));
+      const asDuas = [selected.id, destinoId].filter(Boolean);
+      const desfeitas = desfeitasEm(asDuas);
+      const naFila = !(await (enviarPedidosDaComanda?.(asDuas, { seJaEstaIndo: () => { jaEstaIndo = true; } }) ?? true));
       if (jaFechou(selected.id)) { origemFechou(); return; }
       if (jaEstaIndo) { notify?.(PEDIDO_NA_FILA, "err"); return; }
+      // Uma das comandas ganhou itens de volta agora, e a janela foi preenchida sem eles (ajuste 3 da revisão).
+      if (desfeitasEm(asDuas) > desfeitas) { setShowTransferir(false); notify?.(VOLTARAM, "err"); return; }
 
       const aTransferir = itens
         .map((it, idx) => ({ it, qty: transQtds[idx] ?? 0 }))
@@ -129,15 +139,15 @@ export function acoesTransferencia({
         };
 
         // 1º passo — cria/adiciona no destino. Origem ainda intacta.
-        const { error: erroDestino } = await addPending(novaOrder);
+        const { error: erroDestino, offline } = await addPending(novaOrder);
         if (erroDestino) {
           notify?.("Não foi possível transferir. Nada foi alterado, tente novamente.", "err");
           return;
         }
 
-        // 2º passo — remove da origem só depois do destino confirmado.
+        // 2º passo — remove da origem só depois do destino confirmado. O destino que foi para a fila ainda não recebeu.
         const { error: erroOrigem } = await updatePending(
-          selected.id, { items: novosOrigem, total: totalOrigem }, { baseItems: itens, naFila },
+          selected.id, { items: novosOrigem, total: totalOrigem }, { baseItems: itens, naFila: naFila || Boolean(offline) },
         );
         if (erroOrigem) {
           // Destino já criado e origem intacta: desfaz a criação
@@ -147,7 +157,7 @@ export function acoesTransferencia({
           if (erroCompensacao) {
             notify?.("Atenção: os itens podem ter ficado duplicados. Confira as duas comandas.", "err");
           } else if (erroOrigem.code === COMANDA_FECHADA) {
-            origemFechou();
+            origemFechou(erroOrigem.aberta);
           } else {
             notify?.("Não foi possível transferir. Nada foi alterado, tente novamente.", "err");
           }
@@ -166,29 +176,35 @@ export function acoesTransferencia({
         }
         const itensDestinoOrig = Array.isArray(destino.items) ? destino.items : [];
         const novosDestino     = [...itensDestinoOrig];
-        aTransferir.forEach(({ it, qty }) => {
+        // Em qual linha cada item entrou: é o que deixa a fila desfazer a transferência que não aconteceu (rodada 348).
+        const foram = aTransferir.map(({ it, qty }) => {
           const existIdx = novosDestino.findIndex(d => ehLinha(d) && podeJuntarNaTransferencia(it, d) && !d.cancelado);
           if (existIdx >= 0) {
             novosDestino[existIdx] = { ...novosDestino[existIdx], qty: numeroDoItem(novosDestino[existIdx].qty, 1) + qty };
-          } else {
-            novosDestino.push({ ...it, qty, uid: crypto.randomUUID() });
+            return { linha: it, qty, naDestino: novosDestino[existIdx].uid ?? null };
           }
+          const uid = crypto.randomUUID();
+          novosDestino.push({ ...it, qty, uid });
+          return { linha: it, qty, naDestino: uid };
         });
         const totalDestino = totalItensAtivos(novosDestino);
+        const marcas = marcasDaTransferencia({ chave: crypto.randomUUID(), de: selected, para: destino, itens: foram });
 
         // 1º passo — adiciona no destino. Origem ainda intacta.
-        const { error: erroDestino } = await updatePending(
-          destinoId, { items: novosDestino, total: totalDestino }, { baseItems: itensDestinoOrig, jaLancados: true },
+        const { error: erroDestino, offline } = await updatePending(
+          destinoId, { items: novosDestino, total: totalDestino }, { baseItems: itensDestinoOrig, jaLancados: true, transferencia: marcas.destino },
         );
         if (erroDestino) {
           notify?.(erroDestino.code === COMANDA_FECHADA ? DESTINO_FECHADO : "Não foi possível transferir. Nada foi alterado, tente novamente.", "err");
           return;
         }
 
-        // 2º passo — remove da origem só depois do destino confirmado.
+        // 2º passo — remove da origem só depois do destino confirmado. Se o destino foi para a fila, este vai atrás dele:
+        // com o link voltando no meio, os itens sairiam da origem sem se saber se a outra ainda está aberta.
         const { error: erroOrigem } = await updatePending(
-          selected.id, { items: novosOrigem, total: totalOrigem }, { baseItems: itens, naFila },
+          selected.id, { items: novosOrigem, total: totalOrigem }, { baseItems: itens, naFila: naFila || Boolean(offline), transferencia: marcas.origem },
         );
+        daVazia = marcas.vazia;
         if (erroOrigem) {
           // Destino já recebeu os itens e origem intacta: tenta reverter o
           // destino ao estado original (compensação). Se a reversão falhar,
@@ -201,7 +217,7 @@ export function acoesTransferencia({
           if (erroCompensacao) {
             notify?.("Atenção: os itens podem ter ficado duplicados. Confira as duas comandas.", "err");
           } else if (erroOrigem.code === COMANDA_FECHADA) {
-            origemFechou();
+            origemFechou(erroOrigem.aberta);
           } else {
             notify?.("Não foi possível transferir. Nada foi alterado, tente novamente.", "err");
           }
@@ -216,7 +232,7 @@ export function acoesTransferencia({
       if (itensAtivosRestantes.length === 0) {
         // Só sai o que esta tela conhecia: o que o celular lançou ou transferiu para cá sem ela ver continua
         // na comanda (rodada 342).
-        const { error } = await removePending(selected.id, { linhas: novosOrigem });
+        const { error } = await removePending(selected.id, { linhas: novosOrigem, transferencia: daVazia });
         if (error) notify?.("Itens transferidos, mas a comanda de origem vazia não pôde ser removida.", "err");
         setSelected(null);
         setMode("grid");

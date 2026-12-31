@@ -769,7 +769,9 @@ describe("lançar numa comanda que deve a resposta de uma transferência", () =>
     await clicar(/Deixar em espera/);
     await clicar(/em espera/);
     await clicar(/^Enviar/);
-    expect(document.querySelector(".esperas-sheet__erro")).toHaveTextContent("A Comanda 6 não está mais aberta");
+    // Com os dois caminhos ao lado, e fora do envio em lote, desde o ajuste 3 da rodada 348.
+    expect(document.querySelector(".espera-parada__frase")).toHaveTextContent("A Comanda 6 não está mais aberta");
+    expect(screen.getByRole("button", { name: "Trocar a comanda" })).toBeInTheDocument();
   });
 
   it("a recusa que só o provedor sabe dar também é dita como veio", async () => {

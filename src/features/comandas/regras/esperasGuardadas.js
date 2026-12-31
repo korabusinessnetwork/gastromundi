@@ -104,14 +104,20 @@ export function foraDaValidade(guardadaEm, agora) {
   return idade > VALIDADE_DA_ESPERA_MS || idade < -VALIDADE_DA_ESPERA_MS;
 }
 
-/** A marca da espera levada à página do Wi-Fi do caixa, só quando vale (rodada 315). */
-const marcaDeLevada = (espera) => (espera.levadaAoCaixa === true ? { levadaAoCaixa: true } : {});
+/**
+ * As marcas da espera, só quando valem: a levada à página do Wi-Fi do caixa (rodada 315), e a de uma comanda que fechou em
+ * outro aparelho, que espera a pessoa decidir (`esperaParada.js`, rodada 348).
+ */
+const marcasDaEspera = (espera) => ({
+  ...(espera.levadaAoCaixa === true ? { levadaAoCaixa: true } : {}),
+  ...(espera.comandaFechada === true ? { comandaFechada: true } : {}),
+});
 
 /**
  * O que vai para o aparelho: comanda, mesa, nome, a hora e, de cada item, só o
  * que a comanda usa. O aviso de erro da tela não vai: é da tentativa de envio
- * que já passou. A espera sem hora recebe a de agora. A marca de levada ao caixa
- * vai junto (rodada 315).
+ * que já passou. A espera sem hora recebe a de agora. As marcas vão junto
+ * (`marcasDaEspera`).
  *
  * @param {object[]} lista as esperas da tela
  * @param {number} agora ms
@@ -126,7 +132,7 @@ export function esperasParaGuardar(lista, agora) {
       apelido: textoOuVazio(e.apelido),
       guardadaEm: Number.isFinite(e.guardadaEm) ? e.guardadaEm : agora,
       items: itensParaGuardar(e.items),
-      ...marcaDeLevada(e),
+      ...marcasDaEspera(e),
     }));
 }
 
@@ -204,7 +210,7 @@ export function esperasDoGuardado(lista, agora) {
     }
     const items = itensDoGuardado(e.items);
     if (items.length === 0) continue;
-    esperas.push({ comanda: e.comanda, mesa: textoOuVazio(e.mesa), apelido: textoOuVazio(e.apelido), guardadaEm: e.guardadaEm, items, ...marcaDeLevada(e) });
+    esperas.push({ comanda: e.comanda, mesa: textoOuVazio(e.mesa), apelido: textoOuVazio(e.apelido), guardadaEm: e.guardadaEm, items, ...marcasDaEspera(e) });
   }
   return { esperas, vencidas };
 }

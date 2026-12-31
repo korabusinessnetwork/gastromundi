@@ -3,6 +3,7 @@ import { MANUAIS as CELULAR } from "./celular";
 import { MANUAIS as VENDAS } from "./vendas";
 import { MANUAIS as CAIXA } from "./caixa";
 import { PAPEL_NA_COZINHA, tituloDosGuardados } from "@/features/comandas/regras/avisoDoPedidoGuardado";
+import { tituloDasTransferencias } from "@/features/comandas/regras/avisoDaTransferencia";
 import { SENHA_RECUSADA_AO_TRANSFERIR } from "@/features/comandas/regras/transferirItens";
 
 /**
@@ -56,6 +57,26 @@ describe("os manuais de transferir itens", () => {
 
   it("o do caixa manda conferir com a cozinha antes de descartar o pedido que já tem papel lá", () => {
     expect(texto(CAIXA, "caixa-sem-internet")).toMatch(new RegExp(`“${PAPEL_NA_COZINHA.replace(/\.$/, "")}”.*Confira com a cozinha antes de descartar`));
+  });
+
+  // Ajuste 3 da revisão da rodada 348.
+  it("o do caixa manda levar o pedido para a comanda certa pelo botão, e não voltar e digitar de novo", () => {
+    const doCaixa = texto(CAIXA, "caixa-sem-internet");
+    expect(doCaixa).toMatch(/Se já é de outro cliente, toque em “Lançar em outra comanda”.*o pedido vai junto/);
+    expect(doCaixa).not.toMatch(/toque em “Voltar” e lance em outra comanda/);
+  });
+
+  it("os dois explicam a transferência que não aconteceu: onde os itens estão, e que tirar da conta é com senha", () => {
+    const doCaixa = texto(CAIXA, "caixa-sem-internet");
+    expect(doCaixa).toMatch(new RegExp(`“${tituloDasTransferencias(1)}”.*continuam na comanda de onde iam sair.*“Entendi”`));
+    expect(doCaixa).toMatch(/ponha de volta e cancele os itens, com a senha do gerente ou do administrador/);
+    expect(texto(CELULAR, "celular-transferir-itens")).toMatch(new RegExp(`“${tituloDasTransferencias(1)}”.*[Aa]vise o caixa ou o gerente`));
+  });
+
+  it("o do celular ensina a espera de uma comanda que fechou: os dois caminhos, e que ela não vai junto com as outras", () => {
+    const dasEsperas = texto(CELULAR, "celular-pedidos-em-espera");
+    expect(dasEsperas).toMatch(/fechou a comanda de um pedido em espera.*não vai no “Enviar todos”.*“Trocar a comanda”/);
+    expect(dasEsperas).toMatch(/o botão diz a mesa e o nome de quem está com ela agora/);
   });
 
   it("os dois dizem que a observação diferente fica em outra linha", () => {

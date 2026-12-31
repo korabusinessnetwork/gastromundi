@@ -3,6 +3,8 @@ import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
 import AvisoFixo from "@/pages/mobile/chrome/AvisoFixo";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
 import AvisoDoCardapio from "@/pages/mobile/sheets/lancamento/AvisoDoCardapio";
+import { useToqueRepetido } from "@/features/contaPedida/hooks/useToqueRepetido";
+import EsperaParada from "./EsperaParada";
 import "./EsperasSheet.css";
 
 /**
@@ -17,9 +19,13 @@ import "./EsperasSheet.css";
  * Rodada 315: embaixo de cada pedido, a linha fixa de quando ele pode já ter sido
  * lançado pela página do Wi-Fi do caixa (`aviso`) e o que mudou no cardápio com ele
  * em espera (`mudancas`), com o botão de tirar o que não pode ir (`onTirar(id)`).
+ *
+ * Rodada 348: a que voltou porque a comanda fechou em outro aparelho (`parada`) não vai no envio em lote, e a linha dela
+ * traz a frase e os dois caminhos (`EsperaParada`). O toque que já ia sair quando a frase aparece não vale como lido.
  */
-function LinhaEspera({ espera, onRemover, onTirar, enviando }) {
-  const { id, nome, itensTexto, total, erro, aviso, mudancas = [] } = espera;
+function LinhaEspera({ espera, onRemover, onTirar, onPor, onTrocar, verTroca, enviando }) {
+  const { id, nome, itensTexto, total, erro, aviso, mudancas = [], parada = null } = espera;
+  const acabouDeAparecer = useToqueRepetido(parada ? `${erro}${parada.botao}` : null);
 
   return (
     <li
@@ -30,7 +36,7 @@ function LinhaEspera({ espera, onRemover, onTirar, enviando }) {
       <div className="esperas-sheet__info">
         <span className="esperas-sheet__nome">{fmtComanda(nome)}</span>
         <span className="esperas-sheet__itens">{itensTexto}</span>
-        {erro ? (
+        {erro && !parada ? (
           <span className="esperas-sheet__erro">
             <LuLock aria-hidden="true" />
             {erro}
@@ -52,6 +58,19 @@ function LinhaEspera({ espera, onRemover, onTirar, enviando }) {
           <LuTrash2 aria-hidden="true" />
         </button>
       </div>
+
+      {parada ? (
+        <EsperaParada
+          nome={nome}
+          frase={erro}
+          botao={parada.botao}
+          deOutro={parada.deOutro}
+          enviando={enviando}
+          onPor={() => { if (!acabouDeAparecer()) onPor(id); }}
+          onTrocar={(para) => onTrocar(id, para)}
+          verTroca={(para) => verTroca(id, para)}
+        />
+      ) : null}
 
       {aviso || mudancas.length > 0 ? (
         <div className="esperas-sheet__avisos">
@@ -83,11 +102,15 @@ export default function EsperasSheet({
   onRemover,
   onEnviarTodos,
   onTirar,
+  onPor,
+  onTrocar,
+  verTroca,
   enviando,
   conferindo = false,
   guardado = null,
 }) {
   const vazio = !esperas || esperas.length === 0;
+  const noLote = vazio ? 0 : esperas.filter((e) => !e.parada).length;
 
   return (
     <div
@@ -144,13 +167,16 @@ export default function EsperasSheet({
                 espera={espera}
                 onRemover={onRemover}
                 onTirar={onTirar}
+                onPor={onPor}
+                onTrocar={onTrocar}
+                verTroca={verTroca}
                 enviando={enviando}
               />
             ))}
           </ul>
         )}
 
-        {vazio ? null : (
+        {noLote === 0 ? null : (
           <footer className="esperas-sheet__footer">
             <button
               type="button"
@@ -160,7 +186,7 @@ export default function EsperasSheet({
               aria-busy={enviando || conferindo}
             >
               <LuSend aria-hidden="true" />
-              {enviando ? "Enviando…" : conferindo ? "Conferindo o cardápio…" : `Enviar todos (${esperas.length})`}
+              {enviando ? "Enviando…" : conferindo ? "Conferindo o cardápio…" : `Enviar todos (${noLote})`}
             </button>
           </footer>
         )}

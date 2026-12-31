@@ -40,6 +40,7 @@ import { useCopiaOfflineDoCaixa } from "./useCopiaOfflineDoCaixa";
 import IndicadorRede from "@/components/shared/IndicadorRede";
 import AvisoVendasGuardadas from "@/features/caixa/desktop/AvisoVendasGuardadas";
 import AvisoPedidosGuardados from "@/features/comandas/componentes/AvisoPedidosGuardados";
+import AvisoDasTransferencias from "@/features/comandas/componentes/AvisoDasTransferencias";
 import { opNaoSobeAgora, textoDaEspera, cargoQueOBancoLe, LOGIN_ENCERRADO_NESTE_APARELHO } from "@/features/caixa/regras/esperaDaFila";
 import { lerCargoDoTokenLocal } from "@/utils/session";
 import AvisoFalhaNaCarga from "@/components/shared/AvisoFalhaNaCarga";
@@ -580,6 +581,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
           )}
           <AvisoVendasGuardadas aoLiberar={drenarAgora} />
           <AvisoPedidosGuardados aoMudar={cargaOffline.definirPendencias} />
+          <AvisoDasTransferencias aoMudar={cargaOffline.definirPendencias} />
         </PilhaDeAvisos>
       )}
       <PonteLocalBridge estabelecimento={tenantIdRef.current} />

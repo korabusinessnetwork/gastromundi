@@ -39,6 +39,8 @@ export function reiniciarBanco(estado = {}) {
     antes: {}, perder: {}, respostas: {}, ouvintes: {},
     // Quantos milésimos cada resposta demora: com zero, elas chegam juntas, e a tela não se desenha no meio.
     atraso: 0,
+    // A trava do garçom (GMC09, migration 20270521), para o teste em que ele entra depois do caixa.
+    garcomNaoTira: false,
   }, estado);
 }
 reiniciarBanco();
@@ -57,6 +59,18 @@ function arquivar(comanda, id = comanda.id) {
   banco.comandas = banco.comandas.filter((c) => c.id !== comanda.id);
   banco.arquivo.push({ id, comanda: comanda.comanda, mesa: comanda.mesa ?? null, arquivada_em: "2026-12-30T18:02:00.000Z", dados: copia(comanda) });
 }
+
+const GMC09 = { code: "GMC09", message: "O garçom não tira nem diminui item já lançado. Use a lixeira do item ou “Transferir itens”, com a senha do administrador ou do gerente." };
+const ehGarcom = () => banco.garcomNaoTira && banco.perfil?.role === "garcom";
+const ativos = (items) => items.filter((i) => !i.cancelado);
+
+/** As funções que o banco recusa, antes de fazer qualquer coisa. */
+const RECUSAS = {
+  // O garçom que conhecia a linha e não a mandou de volta quer tirá-la.
+  gravar_itens_comanda: ({ p_id, p_items, p_base_uids }) => ehGarcom()
+    && ativos(aberta(p_id)?.items ?? []).some((i) => (p_base_uids ?? []).includes(i.uid) && !p_items.some(({ uid }) => uid === i.uid)),
+  excluir_comanda_conferida: ({ p_id }) => ehGarcom() && ativos(aberta(p_id)?.items ?? []).length > 0,
+};
 
 const FUNCOES = {
   assinatura_atual_ativa: () => banco.emDia,
@@ -78,9 +92,13 @@ const FUNCOES = {
   excluir_comanda_conferida({ p_id, p_linhas }) {
     const comanda = aberta(p_id);
     if (!comanda) return { saiu: false, comanda: null };
-    const fica = comanda.items.filter((i) => !p_linhas.some((l) => l.uid === i.uid));
-    if (fica.length === 0) { arquivar(comanda); return { saiu: true, comanda: null }; }
-    const saiu = comanda.items.filter((i) => !fica.includes(i));
+    // De cada linha fica o que passa do que o aparelho conhecia.
+    const sabia = (i) => p_linhas.filter((l) => l.uid === i.uid).reduce((s, l) => s + (l.qty ?? 1), 0);
+    const fica = comanda.items.flatMap((i) => (i.qty > sabia(i) ? [{ ...i, qty: i.qty - sabia(i) }] : []));
+    if (ativos(fica).length === 0) { arquivar(comanda); return { saiu: true, comanda: null }; }
+    const saiu = comanda.items.flatMap((i) => (sabia(i) > 0 ? [{ ...i, qty: Math.min(i.qty, sabia(i)) }] : []));
+    // Nenhum item ativo sai: ninguém pagou nada, e a comanda fica como está.
+    if (ativos(saiu).length === 0) return { saiu: false, comanda: copia(comanda) };
     banco.arquivo.push({ id: `${p_id}:sobra`, comanda: comanda.comanda, mesa: comanda.mesa ?? null, arquivada_em: "2026-12-30T18:02:00.000Z", dados: copia({ ...comanda, items: saiu }) });
     comanda.itens_transferidos = [...(comanda.itens_transferidos ?? []), ...saiu.map((i) => ({ uid: i.uid, chave: "conta", qtd: -i.qty }))];
     comanda.items = fica;
@@ -142,7 +160,10 @@ export const supabase = {
       return { data: null, error: null };
     })),
     update: (campos, opcoes) => consulta((q) => responder("update", () => {
-      const alvo = tabela === "pending" && banco.emDia ? passam(banco.comandas, q) : [];
+      // Pegar a trava só dá certo se ela está livre, é de quem pede, ou venceu (`adquirirTravaDaComanda`).
+      const presa = (c) => campos.editando_por && c.editando_por && c.editando_por !== campos.editando_por
+        && Date.parse(c.editando_desde) > Date.now() - 5 * 60_000;
+      const alvo = tabela === "pending" && banco.emDia ? passam(banco.comandas, q).filter((c) => !presa(c)) : [];
       for (const linha of alvo) Object.assign(linha, copia(campos));
       if (tabela === "pending" && !("editando_por" in campos)) banco.gravacoes.push(`mudou:${q.id}:${alvo.length}`);
       const data = q.umaSo ? copia(alvo[0]) ?? null : null;
@@ -160,6 +181,7 @@ export const supabase = {
       banco.funcoes.push(nome);
       const pronta = banco.respostas[nome];
       if (pronta) return typeof pronta === "function" ? pronta(args) : pronta;
+      if (RECUSAS[nome]?.(args)) return { data: null, error: GMC09 };
       return { data: FUNCOES[nome]?.(args) ?? null, error: null };
     }).then(ok, falha),
   }),

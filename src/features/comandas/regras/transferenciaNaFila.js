@@ -1,0 +1,144 @@
+// A transferência da Frente de Caixa feita sem internet (rodada 348, ajuste 3 da revisão). Na fila ela são gravações
+// soltas: a que põe os itens no destino, a que os tira da origem, e a que apaga a origem vazia. Cada uma leva a marca
+// `transferencia`, com a mesma `chave`, para o reenvio dar no mesmo que com internet: se o destino já fechou, nada sai
+// da origem. Tirar item da conta é cancelamento, com senha.
+import { ehLinha, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
+import { ativas, quantasNaCopia, quantos, saiuDaCopia } from "@/features/comandas/regras/pedidoQueNaoEntrou";
+
+const milesimos = (n) => Math.round(n * 1000) / 1000;
+
+/**
+ * As marcas das três gravações de uma transferência.
+ *
+ * @param {{ chave: string, de: object, para: object, itens: Array<{ linha: object, qty: number, naDestino: string|null }> }}
+ *   transferencia `de` e `para`: as comandas. `itens`: a linha de onde saíram, quantas, e o uid da que as recebeu
+ */
+export function marcasDaTransferencia({ chave, de, para, itens }) {
+  const qual = ({ id, comanda, mesa, apelido }) => ({ id, comanda, mesa: mesa || null, apelido: apelido || null });
+  const comum = { chave, de: qual(de), para: qual(para) };
+  return { destino: { ...comum, papel: "destino", itens }, origem: { ...comum, papel: "origem" }, vazia: { ...comum, papel: "vazia" } };
+}
+
+const daMesma = (op) => (outra) => outra.transferencia?.chave === op.transferencia.chave;
+
+/**
+ * Os passos sobem na ordem: enquanto um de antes não teve resposta, os seguintes esperam por ele. O que está guardado
+ * esperando uma pessoa já teve a dele.
+ *
+ * @param {object} op
+ * @param {object[]} ops a fila, na ordem
+ */
+export const esperaOPassoAnterior = (op, ops) => {
+  const aqui = ops.findIndex(({ uid }) => uid === op.uid);
+  return ops.slice(0, Math.max(0, aqui)).some((o) => daMesma(op)(o) && !o.transferencia.resolvida && !o.retida);
+};
+
+/**
+ * As comandas destas, com as que recebem o que sai delas: mandar só a origem na frente tiraria os itens de uma conta
+ * antes de se saber se a outra ainda está aberta.
+ *
+ * @param {object[]} ops a fila
+ * @param {string[]} ids
+ * @returns {string[]}
+ */
+export function comOsDestinos(ops, ids) {
+  const todas = new Set(ids);
+  let antes;
+  do {
+    antes = todas.size;
+    for (const { transferencia: t } of ops) if (t?.papel === "origem" && todas.has(t.de.id)) todas.add(t.para.id);
+  } while (todas.size > antes);
+  return [...todas];
+}
+
+/** De quais linhas da origem saiu o que faltou no destino, e quantas; null quando não dá para dizer. */
+function deOndeVieram({ uid: daOp, transferencia: { itens = [] } }, faltam) {
+  const sobra = itens.map((i) => ({ ...i }));
+  const voltam = new Map();
+  for (const linha of faltam) {
+    let falta = quantos(linha);
+    // A linha que o destino já tinha ganha outro uid no que faltou (`oQueFaltou`).
+    for (const i of sobra.filter(({ naDestino }) => naDestino && [naDestino, `${naDestino}+${daOp}`].includes(linha.uid))) {
+      const daqui = Math.min(i.qty, falta);
+      if (daqui <= 0) continue;
+      const { uid } = i.linha;
+      if (!uid) return null;
+      i.qty = milesimos(i.qty - daqui);
+      falta = milesimos(falta - daqui);
+      voltam.set(uid, { uid, linha: i.linha, qty: milesimos((voltam.get(uid)?.qty ?? 0) + daqui) });
+    }
+    if (falta > 0) return null;
+  }
+  return [...voltam.values()];
+}
+
+const somarNa = (lista, uid, qty) => lista.map((i) => (i?.uid === uid && !i.cancelado ? { ...i, qty: milesimos(quantos(i) + qty) } : i));
+const temNa = (lista, uid) => lista.some((i) => ehLinha(i) && i.uid === uid && !i.cancelado);
+
+/**
+ * Uma lista de itens calculada antes de a transferência ser desfeita, com o que voltou. Só importa a linha que ela
+ * conhecia: a que tinha saído inteira ela não conhece, e o banco a mantém.
+ *
+ * @param {{ items: object[], base: object[] }} gravacao o que se quer gravar, e as linhas de onde partiu
+ * @param {Array<{ uid: string, qty: number, linha: object }>} voltaram
+ * @returns {{ items: object[], base: object[] }}
+ */
+export const comOQueVoltou = (gravacao, voltaram) => voltaram.reduce(({ items, base }, { uid, qty, linha }) => (temNa(base, uid)
+  ? { base: somarNa(base, uid, qty), items: temNa(items, uid) ? somarNa(items, uid, qty) : [...items, { ...linha, qty }] }
+  : { items, base }), gravacao);
+
+const comOTotal = ({ total }, items) => (total == null ? {} : { total: totalItensAtivos(items) });
+
+/** A gravação que tirava da origem não tira mais nada: cada linha que ela conhecia continua inteira. */
+const naoTiraNada = ({ base }, items) => base.every(({ uid, cancelado, qty }) => cancelado
+  || (uid && ativas(items).filter((i) => i.uid === uid).reduce((s, i) => s + quantos(i), 0) >= quantos({ qty })));
+
+/**
+ * O que muda na fila quando os itens de uma transferência não têm onde entrar: eles não saem mais da origem. O resto
+ * do que a pessoa fez nela depois continua valendo.
+ *
+ * @param {object} op a gravação que punha os itens no destino
+ * @param {object[]} ops a fila, na ordem
+ * @param {object[]} faltam o que faltou no destino (`oQueFaltou`)
+ * @returns {{ voltam: object[], mudar: Map<string, object>, tirar: Set<string> }|null} `voltam`: as linhas da origem, e
+ *   quantas unidades de cada. null: a gravação que tirava já não está na fila, ou não dá para separar o que é de quem
+ */
+export function desfazerNaOrigem(op, ops, faltam) {
+  const onde = ops.findIndex((o) => daMesma(op)(o) && o.transferencia.papel === "origem");
+  const tirava = ops[onde];
+  const voltam = tirava && Array.isArray(tirava.items) && Array.isArray(tirava.base) ? deOndeVieram(op, faltam) : null;
+  if (!voltam) return null;
+
+  const mudar = new Map();
+  const tirar = new Set(ops.filter((o) => daMesma(op)(o) && o.transferencia.papel === "vazia").map(({ uid }) => uid));
+  const inteiros = voltam.reduce((items, { uid, qty, linha }) => (temNa(items, uid) ? somarNa(items, uid, qty) : [...items, { ...linha, qty }]), tirava.items);
+  if (naoTiraNada(tirava, inteiros)) tirar.add(tirava.uid);
+  else mudar.set(tirava.uid, { items: inteiros, ...comOTotal(tirava, inteiros) });
+  // As gravações feitas depois partiram da comanda já sem eles.
+  for (const o of ops.slice(onde + 1)) {
+    if (o.tipo !== "update_itens" || o.id !== tirava.id || !Array.isArray(o.items) || !Array.isArray(o.base)) continue;
+    const { items, base } = comOQueVoltou(o, voltam);
+    if (base !== o.base) mudar.set(o.uid, { items, base, ...comOTotal(o, items) });
+  }
+  return { voltam, mudar, tirar };
+}
+
+/**
+ * Onde estão os itens de uma transferência que não aconteceu.
+ *
+ * @param {Array<{ uid: string, qty: number, linha: object }>} voltam
+ * @param {{ aberta: object|null, copias: object[] }} origem a comanda de onde sairiam, como está no banco
+ * @returns {{ onde: "aberta"|"fechada"|"conferir"|"nenhuma", faltam?: object[] }} na origem, que está aberta; na origem, que
+ *   também fechou; outro aparelho os tirou de lá, e só a pessoa sabe; ou em conta nenhuma, porque o pedido nunca chegou à
+ *   origem antes de ela fechar: aí `faltam` são os que não estão nela
+ */
+export function ondeFicaram(voltam, { aberta, copias }) {
+  if (aberta) return { onde: voltam.every(({ uid, qty }) => ativas(aberta.items).filter((i) => i.uid === uid).reduce((s, i) => s + quantos(i), 0) >= qty) ? "aberta" : "conferir" };
+  const levados = voltam.filter(({ uid }) => copias.some((copia) => saiuDaCopia(uid, copia)));
+  const faltam = voltam.filter((v) => !levados.includes(v)).flatMap(({ uid, qty, linha }) => {
+    const falta = milesimos(qty - copias.reduce((s, copia) => s + quantasNaCopia(uid, copia), 0));
+    return falta > 0 ? [{ ...linha, uid: `${uid}+volta`, qty: falta }] : [];
+  });
+  if (faltam.length > 0) return { onde: "nenhuma", faltam };
+  return { onde: levados.length > 0 ? "conferir" : "fechada" };
+}

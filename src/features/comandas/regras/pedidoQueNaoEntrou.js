@@ -39,10 +39,13 @@ export const textoDaComandaFechada = (comanda, { deItens = true, quem = null } =
     : "Nada foi gravado. Se é nela mesmo, tente de novo. Se não, escolha outra comanda."}`;
 };
 
-/** Na Frente de Caixa o pedido continua no carrinho, e o Lançar pedido abre a comanda de novo, ou o põe na que está aberta. */
-export const textoDoCarrinhoQueFicou = (comanda, quem = null) => (quem
-  ? `${jaReaberta(comanda, quem)} Este pedido não foi lançado e continua no carrinho. Se é dela, toque em “Lançar pedido” para pôr nela. Se não, toque em “Voltar” e lance em outra comanda.`
-  : `${aComanda(comanda)} ${EM_OUTRO_APARELHO}, e este pedido não foi lançado. Ele continua no carrinho: toque em “Lançar pedido” para abrir a comanda de novo com ele.`);
+/**
+ * Na Frente de Caixa o pedido continua no carrinho, e o Lançar pedido abre a comanda de novo, ou o põe na que está aberta.
+ * `nadaTransferido`: a pessoa estava transferindo os itens dela.
+ */
+export const textoDoCarrinhoQueFicou = (comanda, quem = null, { nadaTransferido = false } = {}) => `${nadaTransferido ? "Nada foi transferido. " : ""}${quem
+  ? `${jaReaberta(comanda, quem)} Este pedido não foi lançado e continua no carrinho. Se é dela, toque em “Lançar pedido” para pôr nela. Se não, toque em “Lançar em outra comanda”, e ele vai junto.`
+  : `${aComanda(comanda)} ${EM_OUTRO_APARELHO}, e este pedido não foi lançado. Ele continua no carrinho: toque em “Lançar pedido” para abrir a comanda de novo com ele.`}`;
 
 export const MENSALIDADE_AO_LANCAR =
   "O sistema está bloqueado pela mensalidade, e o pedido não foi lançado. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.";
@@ -111,10 +114,10 @@ const quantasFicaram = (linha, depois) => depois.reduce((ficaram, o) => {
 }, quantos(linha));
 
 /** Quantas unidades da linha a cópia da comanda tem, ativas ou canceladas (o pedaço cancelado tem uid próprio). */
-const quantasNaCopia = (uid, { items }) => (Array.isArray(items) ? items : [])
+export const quantasNaCopia = (uid, { items }) => (Array.isArray(items) ? items : [])
   .filter((i) => ehLinha(i) && (i.uid === uid || i.canceladoDe === uid)).reduce((soma, i) => soma + quantos(i), 0);
 /** A linha saiu desta comanda por transferência, ou com uma conta paga (itens_transferidos, migration 20270521). */
-const saiuDaCopia = (uid, { itens_transferidos: levadas }) => Array.isArray(levadas) && levadas.some((t) => t?.uid === uid);
+export const saiuDaCopia = (uid, { itens_transferidos: levadas }) => Array.isArray(levadas) && levadas.some((t) => t?.uid === uid);
 
 /**
  * O que este aparelho ainda vai fazer tira a linha da comanda em que ela foi achada, ou baixa a quantidade dela? É o caso
@@ -132,7 +135,10 @@ const vaiMexerNela = (o, linha) => {
  * Procura uma linha nas outras comandas. A Frente de Caixa transfere com uid novo e sem deixar marca, e a comanda que
  * ficou vazia vai para o arquivo sem os itens: o que não muda é o instante do lançamento, e o resto da linha.
  *
- * @param {object[]} outras comandas com algum item lançado no mesmo instante, `{ id, items }`, abertas ou do arquivo
+ * Na cópia do arquivo este aparelho não mexe mais: o que está nela foi pago ali, ou cancelado (ajuste 3 da revisão).
+ *
+ * @param {object[]} outras comandas com algum item lançado no mesmo instante, `{ id, items, arquivada_em }`, abertas ou
+ *   do arquivo
  * @returns {(linha: object, quer: number) => number} quantas unidades dela estão lá, até `quer`; as contadas para uma
  *   linha não contam para a seguinte
  */
@@ -140,8 +146,8 @@ function procurarEm(outras, op, ops) {
   const depois = seguintes(op, ops);
   // A mesma comanda pode ter vindo de duas leituras, uma por instante.
   const la = [...new Map(outras.map((c) => [c.id, c])).values()].filter(({ id }) => id !== op.id)
-    .flatMap(({ id, items }) => (Array.isArray(items) ? items : [])
-      .filter((i) => ehLinha(i) && !depois.some((o) => o.id === id && vaiMexerNela(o, i)))
+    .flatMap(({ id, items, arquivada_em: arquivada }) => (Array.isArray(items) ? items : [])
+      .filter((i) => ehLinha(i) && (arquivada || !depois.some((o) => o.id === id && vaiMexerNela(o, i))))
       .map((i) => ({ i, sobra: quantos(i) })));
   return (linha, quer) => la
     .filter(({ i }) => linha.launched_at && i.launched_at === linha.launched_at && podeJuntarNaTransferencia(i, linha))
@@ -168,7 +174,7 @@ function procurarEm(outras, op, ops) {
  * @param {object} op a operação que o banco não teve onde pôr
  * @param {object[]} ops a fila inteira, na ordem
  * @param {object[]} copias as cópias da comanda no arquivo, `{ items, itens_transferidos }`
- * @param {object[]} [outras] outras comandas com algum item lançado no mesmo instante, `{ id, items }`
+ * @param {object[]} [outras] outras comandas com algum item lançado no mesmo instante, `{ id, items, arquivada_em }`
  * @returns {{ faltam: object[], naoSabe: boolean }} as linhas como iriam para outra comanda. O uid de cada uma é
  *   sempre o mesmo para a mesma operação: é ele que não deixa o pedido entrar duas vezes
  */

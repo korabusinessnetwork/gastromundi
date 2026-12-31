@@ -54,6 +54,8 @@ import { useTransferenciaDisponivel } from "@/features/comandas/hooks/useTransfe
 import { usePedidoPorSubir } from "@/features/comandas/hooks/usePedidoPorSubir";
 import { textoDaTransferencia, textoDeEsperarAResposta, textoDeSairSemResposta, textoDoQueNaoFoi } from "@/features/comandas/regras/transferirItens";
 import { textoDoAvisoDeChamado } from "@/features/qrNaMesa/regras/chamados";
+import { JA_HA_UMA_PARADA, marcaDaFalha, vaiNoLote } from "@/features/comandas/regras/esperaParada";
+import { resumoErro } from "@/lib/observabilidade";
 
 
 import { PAGE } from "@/pages/mobile/pagina/apoio";
@@ -63,6 +65,7 @@ import { useEsperasGuardadas } from "./useEsperasGuardadas";
 import { useCarrinhoGuardado } from "./useCarrinhoGuardado";
 import { useCatalogoDeAgora } from "./useCatalogoDeAgora";
 import { useTentativasDeTransferencia } from "./useTentativasDeTransferencia";
+import { useEsperaParada } from "./useEsperaParada";
 
 const NAO_GUARDOU = "Não deu para guardar os pedidos em espera neste celular. Envie antes de sair ou recarregar.";
 // Rodadas 315 e 316: o pedido com algo que não pode ir. O botão já fica travado, com os
@@ -71,9 +74,11 @@ const TIRE_PARA_LANCAR = "Tire do pedido o que não pode ir para lançar o resto
 const TIRE_PARA_ENVIAR = "Tire do pedido o que não pode ir e envie de novo.";
 // Algo do pedido saiu da venda com o envio já no caminho: nenhum item dele foi gravado.
 const TRAVOU_NO_CAMINHO = new Error("o pedido tem algo que não pode mais ir");
-/** As do provedor, na comanda que devia a resposta de uma transferência (rodada 342): já vêm com a frase da tela. */
-const RECUSAS_DE_LANCAR = ["espera_a_transferencia", "comanda_fechada"];
+/** As do provedor que já vêm com a frase da tela: a transferência sem resposta (rodada 342), e as da rodada 348. */
+const RECUSAS_DE_LANCAR = ["espera_a_transferencia", "comanda_fechada", "mensalidade_atrasada"];
 const fraseDaFalha = (e, padrao) => (RECUSAS_DE_LANCAR.includes(e?.code) ? e.message : padrao);
+/** Elas são do dia a dia do salão, e a frase pode ter o nome de um cliente: o console, que o serviço de erros lê, não as recebe. */
+const registrarFalha = (texto, e) => { if (!RECUSAS_DE_LANCAR.includes(e?.code)) console.error(texto, resumoErro(e)); };
 const ESPERE_O_ENVIO = "Os pedidos estão sendo enviados. Espere terminar para sair.";
 // Quanto tempo o aviso de que os pedidos foram enviados fica na tela antes de
 // o celular sair, quando a pessoa veio da pergunta de sair.
@@ -590,6 +595,11 @@ export function useMobilePage() {
     avisar(textoDoQueSaiuDoPedido(tirados, { comanda, vazio, ficouAberta: aberta }), aberta ? MS_DO_AVISO_COM_INSTRUCAO : undefined);
   };
 
+  // A espera de uma comanda que fechou em outro aparelho espera a pessoa decidir (rodada 348).
+  const esperaParada = useEsperaParada({
+    esperas: esperasMontadas, setEsperas, mapa, ocupado: salvando || conferindoEsperas, enviar: (quais) => enviarEstas(quais), aindaComQuemPediu, podeSomarEm,
+  });
+
   const abrirModalLancar = () => {
     // Todo lançamento novo começa do zero: comanda, mesa e nome sempre em
     // branco ao abrir a sheet, independente do lançamento anterior ter sido
@@ -782,7 +792,9 @@ export function useMobilePage() {
 
     // Se já há esperas acumuladas, este vira mais um da fila: acumula e
     // manda para a folha de esperas (o garçom revisa e envia todos juntos).
-    if (cartItems.length > 0 && esperas.length > 0) {
+    // A parada, de uma comanda que fechou, não segura os outros (rodada 348).
+    if (cartItems.length > 0 && esperas.some(vaiNoLote)) {
+      if (esperaParada.haParadaDe(nomeComanda)) { setLancErro(JA_HA_UMA_PARADA(nomeComanda)); return; }
       // Veio do "Lançar e sair": o pedido vai para a lista junto com as
       // esperas, e o envio de todos, sem erro, conclui a saída.
       if (sairDepoisDeLancar.current) sairDepoisDeEnviar.current = true;
@@ -858,7 +870,7 @@ export function useMobilePage() {
       if (e === TRAVOU_NO_CAMINHO) {
         setLancErro(TIRE_PARA_LANCAR);
       } else {
-        console.error("Erro ao lançar pedido:", e);
+        registrarFalha("Erro ao lançar pedido:", e);
         setLancErro(fraseDaFalha(e, "Erro ao lançar. Tente de novo."));
       }
     } finally {
@@ -883,6 +895,7 @@ export function useMobilePage() {
       setLancErro(TIRE_PARA_LANCAR);
       return;
     }
+    if (esperaParada.haParadaDe(nomeComanda)) { setLancErro(JA_HA_UMA_PARADA(nomeComanda)); return; }
     // Rodada 314: o carrinho vira espera e sai do aparelho antes, pela camada de
     // dados, para a espera ocupar o lugar dele (a espera vem antes na cota).
     tirarCarrinhoDoAparelho(donoDoCarrinho, versaoDoCarrinho);
@@ -897,18 +910,19 @@ export function useMobilePage() {
     depois(() => setToast(""), 2500);
   };
 
-  const enviarEsperas = async () => {
-    if (salvando || conferindoEsperas || esperas.length === 0) return;
+  // `quais`: as esperas deste envio, como foram montadas. As outras ficam na lista (rodada 348).
+  const enviarEstas = async (quais) => {
+    if (salvando || conferindoEsperas || quais.length === 0) return;
     setSalvando(true);
     // O dono da lista, pego agora: a espera que chega ao banco sai da chave dele
     // pela camada de dados, e não só pelo estado da tela, que morre se a tela
     // sair no meio do envio enquanto este laço continua (ajuste 2 da revisão).
     const dono = donoDasEsperas;
     const erros = [];
-    const ficou = (espera, erro) => erros.push({ espera, erro });
+    const ficou = (espera, erro, marca = {}) => erros.push({ espera, erro, marca });
     let enviados = 0;
     let naFila = 0;
-    for (const esp of esperasMontadas) {
+    for (const esp of quais) {
       // Rodada 315: a que tem algo que não pode ir fica na lista com o aviso, como a que
       // está em uso por outro, e as outras vão. Conferida agora, e não no toque: as de
       // antes dela levaram tempo.
@@ -935,19 +949,20 @@ export function useMobilePage() {
         tirarEsperaDoAparelho(dono, esp);
         setEsperas((prev) => prev.filter((e) => !mesmaEspera(e, esp)));
       } catch (e) {
-        if (e !== TRAVOU_NO_CAMINHO) console.error("Erro ao enviar espera:", e);
-        ficou(esp, e === TRAVOU_NO_CAMINHO ? TIRE_PARA_ENVIAR : fraseDaFalha(e, "Erro ao enviar. Tente de novo."));
+        if (e !== TRAVOU_NO_CAMINHO) registrarFalha("Erro ao enviar espera:", e);
+        ficou(esp, e === TRAVOU_NO_CAMINHO ? TIRE_PARA_ENVIAR : fraseDaFalha(e, "Erro ao enviar. Tente de novo."), marcaDaFalha(e));
       }
     }
     setEsperas((prev) => prev.map((e) => {
       const falha = erros.find(({ espera }) => mesmaEspera(espera, e));
-      return falha ? { ...e, erro: falha.erro } : e;
+      return falha ? { ...e, erro: falha.erro, ...falha.marca } : e;
     }));
+    const sobram = esperasMontadas.some((e) => !quais.includes(e));
     setSalvando(false);
     // Veio da pergunta de sair e foi tudo: a saída que a pessoa pediu termina,
     // com o aviso. Se algum falhou, ela fica na lista com o erro, e o próximo
     // passo é dela.
-    const sair = sairDepoisDeEnviar.current && erros.length === 0;
+    const sair = sairDepoisDeEnviar.current && erros.length === 0 && !sobram;
     sairDepoisDeEnviar.current = false;
     // Sem internet o pedido foi para a fila do aparelho, que só sobe com alguém
     // no sistema: sair agora deixaria a cozinha sem ele até a próxima entrada
@@ -969,11 +984,12 @@ export function useMobilePage() {
       setToast(`✓ ${enviados} comanda(s) enviada(s)!`);
       depois(() => setToast(""), 3000);
     }
-    if (erros.length === 0) {
+    if (erros.length === 0 && !sobram) {
       setShowEsperas(false);
       setAba("comandas");
     }
   };
+  const enviarEsperas = () => enviarEstas(esperasMontadas.filter(vaiNoLote));
 
   // Rodada 281: sair com espera pergunta antes. Sem espera, sai direto.
   // Durante um envio não sai (ajuste 2 da revisão): o envio continua depois da
@@ -1035,7 +1051,7 @@ export function useMobilePage() {
     navigate, detalheTimer, abrirDetalhe, fecharDetalhe, naFolha, abertas, mapa, comandaEmEdicao,
     emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, observacao,
     abrirModalLancar, selecionarComanda, persistirLancamento, handleLancar, porEmEspera,
-    enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas,
+    enviarEsperas, esperaParada, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas,
     fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem,
     transferindo, setTransferindo, transferenciaDisponivel, tentativasDeTransferencia, sairDaTransferencia, pedidoPorSubir, porQueNaoLancar, avisar,
     chamados: chamadosDaMesa.chamados, atenderMesa,

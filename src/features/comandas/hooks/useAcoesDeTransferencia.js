@@ -5,6 +5,7 @@ import {
   TRANSFERENCIA_SEM_CONFIRMACAO, recusaDaTransferencia, textoDaOrigemQueSaiu, textoDeEsperarAResposta,
 } from "@/features/comandas/regras/transferirItens";
 import { comOQueFaltaSubir, porSubirDaComanda, temPedidoPorSubir } from "@/features/comandas/regras/comandasDaFila";
+import { comOsDestinos } from "@/features/comandas/regras/transferenciaNaFila";
 import { donoDaTrava } from "@/features/comandas/regras/comandaLock";
 import { funcaoAindaNaoExiste } from "@/features/caixa/dados/caixa";
 import { sessaoMudou } from "@/context/sessaoMudou";
@@ -50,7 +51,8 @@ export function useAcoesDeTransferencia({
   };
 
   /**
-   * Manda já o que este aparelho lançou nestas comandas e ainda está na fila.
+   * Manda já o que este aparelho lançou nestas comandas e ainda está na fila. O que uma transferência tira delas só vai
+   * depois do que ela põe no destino (rodada 348, ajuste 3 da revisão).
    *
    * @param {string[]} ids
    * @param {{ seJaEstaIndo?: () => void }} [avisos] `seJaEstaIndo`: não foi daqui porque o reenvio está passando agora, e
@@ -62,7 +64,8 @@ export function useAcoesDeTransferencia({
     const falta = () => temPedidoPorSubir(filaOffline.listar(), ids, tenant);
     if (!falta()) return true;
     // A mesma trava do reenvio: se ele está passando, em qualquer aba, é ele quem manda.
-    const mandou = await comTravaEntreAbas("dreno-fila", () => enviarOpsDaComanda(porSubirDaComanda(filaOffline.listar(), ids, tenant), { continuar: aindaComQuemPediu }));
+    const asDestas = () => { const ops = filaOffline.listar(); return porSubirDaComanda(ops, comOsDestinos(ops, ids), tenant); };
+    const mandou = await comTravaEntreAbas("dreno-fila", () => enviarOpsDaComanda(asDestas(), { continuar: aindaComQuemPediu }));
     relerFila?.();
     const subiu = !falta();
     if (!subiu && !mandou) seJaEstaIndo?.();

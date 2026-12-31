@@ -211,8 +211,9 @@ describe("CheckoutView, confirmação pós-venda (espelha o Palm)", () => {
     expect(botaoConfirmar()).toBeInTheDocument();
 
     // O tempo real tirou a comanda: outro aparelho cobrou.
+    // Era a única: a tela pergunta ao banco antes de afirmar (rodada 348, ajuste 3 da revisão).
     appMock.pending = [];
-    act(() => tela.redesenhar());
+    await act(async () => tela.redesenhar());
 
     expect(notify).toHaveBeenCalledWith("Comanda 7 foi encerrada em outro dispositivo.", "err");
     expect(screen.queryByRole("button", { name: /^✓ Receber/ })).toBeNull();
@@ -232,8 +233,9 @@ describe("CheckoutView, confirmação pós-venda (espelha o Palm)", () => {
     expect(botaoConfirmar()).toBeInTheDocument();
 
     // O tempo real tirou a comanda: outro aparelho cobrou.
+    // Era a única: a tela pergunta ao banco antes de afirmar (rodada 348, ajuste 3 da revisão).
     appMock.pending = [];
-    act(() => tela.redesenhar());
+    await act(async () => tela.redesenhar());
 
     expect(notify).toHaveBeenCalledWith("Comanda 7 foi encerrada em outro dispositivo.", "err");
     expect(screen.queryByRole("button", { name: /^✓ Receber/ })).toBeNull();
@@ -255,8 +257,9 @@ describe("CheckoutView, confirmação pós-venda (espelha o Palm)", () => {
     await clicar("Concluir");
 
     await entrar("8");
+    // Era a única: a tela pergunta ao banco antes de afirmar (rodada 348, ajuste 3 da revisão).
     appMock.pending = [];
-    act(() => tela.redesenhar());
+    await act(async () => tela.redesenhar());
 
     expect(notify).toHaveBeenCalledWith("Comanda 8 foi encerrada em outro dispositivo.", "err");
     expect(avisoDeOutroDispositivo()).toHaveLength(1);

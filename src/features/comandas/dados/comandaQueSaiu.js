@@ -6,10 +6,11 @@ import { supabase } from "@/lib/supabase";
 import { assinaturaAtivaNoBanco } from "@/features/assinatura/dados/assinatura";
 import {
   COMANDA_FECHADA, MENSALIDADE_ATRASADA, MENSALIDADE_AO_LANCAR, MENSALIDADE_AO_MUDAR_A_COMANDA, NAO_GRAVOU_AGORA,
-  ehDoDelivery, oQueFaltou, textoDaComandaFechada,
+  ehDoDelivery, oQueAOperacaoPunha, oQueFaltou, textoDaComandaFechada,
 } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 import { deQuemE } from "@/features/comandas/regras/deQuemEAComanda";
-import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandaPorNumero";
+import { desfazerNaOrigem, ondeFicaram } from "@/features/comandas/regras/transferenciaNaFila";
+import { COLUNAS_COMANDA, buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandaPorNumero";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { isErroDeRede } from "@/lib/offline/rede";
 import { tokenLocalDoEstabelecimento } from "@/utils/session";
@@ -45,14 +46,35 @@ export async function porQueNaoGravou(id, { comanda = null, deItens = true, cont
 }
 
 /**
+ * De quem é o número agora, antes de pôr um pedido nele: a comanda aberta com ele, ou nenhuma. Com a mensalidade em atraso o
+ * banco esconde as abertas, e isso volta como erro, com a frase da tela (ajuste 3 da revisão).
+ *
+ * @param {string} numero
+ * @returns {Promise<{ aberta: object|null, error: object|null }>}
+ */
+export async function lerQuemEstaCom(numero) {
+  try {
+    const [{ data: emDia, error: semResposta }, { data, error }] = await Promise.all([assinaturaAtivaNoBanco(), buscarComandaAbertaPorNumero(numero)]);
+    if (isErroDeRede(semResposta)) return { aberta: null, error: semResposta };
+    if (error) return { aberta: null, error: isErroDeRede(error) ? error : { code: error.code ?? null, message: NAO_GRAVOU_AGORA } };
+    if (emDia === false) return { aberta: null, error: { code: MENSALIDADE_ATRASADA, message: MENSALIDADE_AO_LANCAR } };
+    return { aberta: data ?? null, error: null };
+  } catch (error) {
+    return { aberta: null, error: isErroDeRede(error) ? error : { code: null, message: NAO_GRAVOU_AGORA } };
+  }
+}
+
+/**
  * Onde a comanda está agora: aberta, ou as cópias que ela deixou no arquivo. São mais de uma quando a conta paga levou
  * só o que conhecia (o id ganha um sufixo, migrations 20270209 e 20270521).
  *
+ * @param {string} id
+ * @param {string} [colunas] o que ler da aberta
  * @returns {Promise<{ aberta: object|null, copias: object[], error: object|null }>}
  */
-export async function lerRastroDaComanda(id) {
+export async function lerRastroDaComanda(id, colunas = "id,items") {
   const [abertas, arquivo] = await Promise.all([
-    supabase.from("pending").select("id,items").eq("id", id),
+    supabase.from("pending").select(colunas).eq("id", id),
     supabase.from("comandas_arquivadas")
       .select("id,comanda,mesa,arquivada_em,apelido:dados->>apelido,items:dados->items,itens_transferidos:dados->itens_transferidos")
       .like("id", `${id}%`),
@@ -65,7 +87,7 @@ export async function lerRastroDaComanda(id) {
 async function comandasDosInstantes(instantes, desde) {
   const respostas = await Promise.all(instantes.flatMap((launched_at) => [
     supabase.from("pending").select("id,items").contains("items", JSON.stringify([{ launched_at }])),
-    supabase.from("comandas_arquivadas").select("id,items:dados->items").contains("dados", { items: [{ launched_at }] }).gte("arquivada_em", desde),
+    supabase.from("comandas_arquivadas").select("id,arquivada_em,items:dados->items").contains("dados", { items: [{ launched_at }] }).gte("arquivada_em", desde),
   ]));
   return { data: respostas.flatMap(({ data }) => data ?? []), error: respostas.find(({ error }) => error)?.error ?? null };
 }
@@ -83,7 +105,22 @@ export function aoSaberQueSaiu(fn) {
   return () => { querSaberDaSaida.delete(fn); };
 }
 
-const esperar = (message) => ({ error: { code: null, message, manterNaFila: true } });
+const querSaberDoQueVoltou = new Set();
+/**
+ * Avisa quando uma transferência feita aqui sem internet é desfeita na fila: os itens não saem mais da comanda de onde
+ * sairiam, e a tela a mostrava sem eles (ajuste 3 da revisão).
+ *
+ * @param {(aviso: { id: string, comanda: object, voltam: object[], tenant: string|null }) => void} fn `comanda`: como
+ *   está no banco. `voltam`: `{ uid, qty, linha }` de cada uma
+ * @returns {() => void} para de avisar
+ */
+export function aoVoltarParaAOrigem(fn) {
+  querSaberDoQueVoltou.add(fn);
+  return () => { querSaberDoQueVoltou.delete(fn); };
+}
+
+/** A operação fica na fila, sem carimbo, para a próxima passada. */
+export const esperar = (message) => ({ error: { code: null, message, manterNaFila: true } });
 const OUTRO_LOGIN = "o login deste navegador mudou";
 
 /**
@@ -108,6 +145,7 @@ export async function semAComanda(op) {
   if (rastro.aberta) return esperar("a comanda está aberta");
 
   const ops = filaOffline.listar();
+  const { transferencia } = op;
   let faltou = oQueFaltou(op, ops, rastro.copias);
   const instantes = [...new Set(faltou.faltam.map((l) => l.launched_at).filter(Boolean))];
   if (instantes.length > 0) {
@@ -116,21 +154,72 @@ export async function semAComanda(op) {
     if (outras.error) return isErroDeRede(outras.error) ? { error: outras.error } : esperar("não deu para conferir as outras comandas");
     // Esta leitura também: o outro login não acharia o pedido que está lá, e ele viraria um aviso falso para sempre.
     if (!tokenLocalDoEstabelecimento(op.__tenant)) return esperar(OUTRO_LOGIN);
-    faltou = oQueFaltou(op, ops, rastro.copias, outras.data);
+    // Os itens de uma transferência estavam na origem: achá-los nela não diz nada sobre o destino.
+    const daOrigem = ({ id }) => transferencia && (id === transferencia.de.id || id.startsWith(`${transferencia.de.id}:`));
+    faltou = oQueFaltou(op, ops, rastro.copias, outras.data.filter((c) => !daOrigem(c)));
   }
   const { faltam: linhas, naoSabe } = faltou;
 
   for (const fn of querSaberDaSaida) fn({ id: op.id, tenant: op.__tenant });
   if (linhas.length === 0) return { error: null };
+  let daTransferencia = {};
+  if (transferencia) {
+    const origem = await lerRastroDaComanda(transferencia.de.id, COLUNAS_COMANDA);
+    if (origem.error) return isErroDeRede(origem.error) ? { error: origem.error } : esperar("não deu para conferir a comanda de origem");
+    if (!tokenLocalDoEstabelecimento(op.__tenant)) return esperar(OUTRO_LOGIN);
+    const { onde, faltam } = naoSaemDaOrigem(op, linhas, origem);
+    daTransferencia = { ondeEstao: onde, ...(faltam ? { linhas: faltam } : {}) };
+  }
   const [copia] = [...rastro.copias].sort((a, b) => String(b.arquivada_em).localeCompare(String(a.arquivada_em)));
-  filaOffline.atualizarPorUid(op.uid, {
-    retida: { motivo: COMANDA_FECHADA, codigo: null, em: new Date().toISOString() },
-    naoEntrou: {
-      linhas, naoSabe, comanda: op.comanda ?? copia?.comanda ?? null, mesa: op.mesa ?? copia?.mesa ?? null,
-      apelido: op.apelido ?? copia?.apelido ?? null, fechadaEm: copia?.arquivada_em ?? null,
-    },
+  return guardar(op, {
+    linhas, naoSabe, comanda: op.comanda ?? copia?.comanda ?? null, mesa: op.mesa ?? copia?.mesa ?? null,
+    apelido: op.apelido ?? copia?.apelido ?? null, fechadaEm: copia?.arquivada_em ?? null, ...daTransferencia,
   });
+}
+
+/** A operação fica na fila com o que não entrou, até uma pessoa resolver no aviso. */
+function guardar(op, naoEntrou) {
+  filaOffline.atualizarPorUid(op.uid, { retida: { motivo: COMANDA_FECHADA, codigo: null, em: new Date().toISOString() }, naoEntrou });
   return { error: { code: null, message: "a comanda já não estava aberta", guardarNaFila: true, motivoGuardada: COMANDA_FECHADA } };
+}
+
+/**
+ * O destino de uma transferência não recebeu os itens: o que os tiraria da origem sai da fila, e eles continuam na conta
+ * onde estavam, como acontece com internet.
+ *
+ * @returns {{ onde: string, faltam?: object[] }} onde eles estão (`ondeFicaram`), ou "fora": o que os tirava já subiu, e
+ *   eles não estão em conta nenhuma
+ */
+function naoSaemDaOrigem(op, linhas, origem) {
+  const desfeita = desfazerNaOrigem(op, filaOffline.listar(), linhas);
+  if (!desfeita) return { onde: "fora" };
+  const { id } = op.transferencia.de;
+  filaOffline.atualizarVarios(desfeita.mudar);
+  filaOffline.removerPorUid(desfeita.tirar);
+  if (origem.aberta) for (const fn of querSaberDoQueVoltou) fn({ id, comanda: origem.aberta, voltam: desfeita.voltam, tenant: op.__tenant });
+  else if (!origem.error) for (const fn of querSaberDaSaida) fn({ id, tenant: op.__tenant });
+  return ondeFicaram(desfeita.voltam, origem);
+}
+
+/**
+ * O banco recusou de vez os itens no destino, por outro motivo: o reenvio descarta a operação e avisa o suporte, como faz
+ * com toda recusa. O que os tiraria da origem sai da fila junto com ela, senão eles não estariam em conta nenhuma. Se eles
+ * já tinham saído dela, a operação fica guardada, com o cartão.
+ *
+ * @param {object} op a gravação do destino
+ * @param {{ error: object }} recusa a resposta do banco
+ * @returns {Promise<{ error: object }>} a resposta que `drenarFila` conhece
+ */
+export async function destinoRecusou(op, recusa) {
+  const origem = await lerRastroDaComanda(op.transferencia.de.id, COLUNAS_COMANDA);
+  if (!tokenLocalDoEstabelecimento(op.__tenant)) return esperar(OUTRO_LOGIN);
+  const { onde } = naoSaemDaOrigem(op, op.transferencia.itens.map(({ naDestino, qty }) => ({ uid: naDestino, qty })), origem);
+  if (onde === "fora") {
+    const linhas = oQueAOperacaoPunha(op).postas.map(({ linha, qtd }) => ({ ...linha, qty: qtd }));
+    return guardar(op, { linhas, naoSabe: false, comanda: op.comanda ?? null, mesa: op.mesa ?? null, apelido: op.apelido ?? null, fechadaEm: null, ondeEstao: onde });
+  }
+  filaOffline.removerPorUid(new Set([op.uid]));
+  return recusa;
 }
 
 /**

@@ -16,10 +16,11 @@ import {
   COMANDA_JA_SAIU, recusaDoCancelamento, cancelarItensNaLista, cancelarTodosOsItens,
   SENHA_RECUSADA_AO_CANCELAR_COMANDA, SENHA_RECUSADA_AO_CANCELAR_ITEM, CANCELAR_SEM_INTERNET, ITEM_MUDOU, CANCELAMENTO_SEM_CONFIRMACAO,
 } from "@/features/comandas/regras/cancelamentoNaComanda";
-import { deQuemE } from "@/features/comandas/regras/deQuemEAComanda";
+import { resumoDaAberta } from "@/features/comandas/regras/deQuemEAComanda";
 import { COMANDA_FECHADA, MENSALIDADE_ATRASADA, ehDoDelivery } from "@/features/comandas/regras/pedidoQueNaoEntrou";
-import { aoSaberQueSaiu, porQueNaoGravou } from "@/features/comandas/dados/comandaQueSaiu";
-import { temPedidoPorSubir } from "@/features/comandas/regras/comandasDaFila";
+import { aoSaberQueSaiu, aoVoltarParaAOrigem, porQueNaoGravou } from "@/features/comandas/dados/comandaQueSaiu";
+import { comOQueFaltaSubir, temPedidoPorSubir } from "@/features/comandas/regras/comandasDaFila";
+import { comOQueVoltou } from "@/features/comandas/regras/transferenciaNaFila";
 import { useAcoesDeTransferencia } from "@/features/comandas/hooks/useAcoesDeTransferencia";
 import { useSoltaOQueEsperaOCaixa } from "@/features/comandas/hooks/useSoltaOQueEsperaOCaixa";
 import { chaveLancamento, registroLancamentos } from "@/features/impressao/regras/lancamentos";
@@ -30,6 +31,7 @@ import { separarCampos, COLUNAS_ESCRITA_PENDING } from "@/lib/camposPermitidos";
 import { useRegistrosDaqui } from "./useRegistrosDaqui";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { isErroDeRede } from "@/lib/offline/rede";
+import { resumoErro } from "@/lib/observabilidade";
 import { novoUuid } from "@/lib/uuid";
 
 /**
@@ -90,7 +92,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
       // Sem internet o pedido NÃO some (Leva 11): mantém o estado
       // otimista, guarda na fila local e reenvia quando a rede voltar.
       if (isErroDeRede(error)) return paraAFila();
-      console.error("addPending error:", error);
+      console.error("addPending error:", resumoErro(error));
       reportarFalha(error, { acao: "addPending", tabela: "pending" });
       setPendingLocal(prev => prev.filter(o => o.id !== id));
       return { error };
@@ -106,10 +108,13 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   // vai para a fila sempre leva as linhas, porque pode esperar horas para subir.
   // O pedido desta comanda que ainda está na fila sobe antes dela (rodada 348): cobrada
   // na frente, ela sairia sem ele, e o pedido já pago chegaria a uma comanda fechada.
-  const removePending = async (id, { semFila = false, linhas = null } = {}) => {
+  // `transferencia`: a marca da transferência que a esvaziou (`regras/transferenciaNaFila.js`).
+  const removePending = async (id, { semFila = false, linhas = null, transferencia = null } = {}) => {
     const paraAFila = (comanda) => {
       const items = linhas ?? comanda?.items;
-      enfileirarOffline({ tipo: "delete", id, ...(Array.isArray(items) ? { linhas: linhasConhecidas(items) } : {}) });
+      enfileirarOffline({
+        tipo: "delete", id, ...(Array.isArray(items) ? { linhas: linhasConhecidas(items) } : {}), ...(transferencia ? { transferencia } : {}),
+      });
       return { error: null, offline: true };
     };
     const daTela = pending.find(o => o.id === id);
@@ -128,7 +133,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
       : await apagarComanda(id);
     if (error) {
       if (isErroDeRede(error) && !semFila) return paraAFila(removida ?? daTela);
-      console.error("removePending error:", error);
+      console.error("removePending error:", resumoErro(error));
       if (!isErroDeRede(error)) reportarFalha(error, { acao: "removePending", tabela: "pending", id });
       // Restaura a comanda: ela continua existindo no banco. A leitura de
       // `removida` fica dentro do updater, como no desfazer do updatePending:
@@ -153,6 +158,11 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   useEffect(() => aoSaberQueSaiu(({ id, tenant }) => {
     if (tenant !== null && tenant === estabelecimentoDaqui?.()) tirarDaTela(id);
   }), [estabelecimentoDaqui]);
+  // A que recebe de volta os itens de uma transferência que não aconteceu (ajuste 3 da revisão): a tela a mostrava sem
+  // eles, ou nem a mostrava. Vem do banco, com o que este aparelho ainda não mandou por cima.
+  useEffect(() => aoVoltarParaAOrigem(({ comanda, tenant }) => {
+    if (tenant !== null && tenant === estabelecimentoDaqui?.()) porDeVolta(comOQueFaltaSubir([comanda], filaOffline.listar(), tenant)[0]);
+  }), [estabelecimentoDaqui]);
   useSoltaOQueEsperaOCaixa({ currentUser, estabelecimentoDaqui });
   /** Este aparelho ainda tem na fila a abertura desta comanda, ou um pedido lançado nela. */
   const pedidoPorSubir = (id) => temPedidoPorSubir(filaOffline.listar(), [id], estabelecimentoDaqui?.());
@@ -171,11 +181,22 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   // cancelamento só com a senha conferida na hora, nunca depois, no reenvio).
   // A comanda que outro aparelho já fechou volta com `code` `comanda_fechada` e a frase da
   // tela, e sai da lista (rodada 348). Quem chama não esvazia o carrinho. Se o número já é de outra
-  // comanda, ela entra na lista, e `aberta` diz qual é e de quem (`{ id, quem }`).
+  // comanda, ela entra na lista, e `aberta` diz qual é e de quem (`resumoDaAberta`).
   // `naFila` (a transferência da Frente de Caixa): vai direto para a fila, atrás do pedido que não conseguiu
   // subir. `jaLancados`: os itens novos aqui não são novos no salão, vieram de outra comanda ou do aviso do pedido
   // que não entrou, e podem ter irmãos com o mesmo instante de lançamento (ajustes 1 e 2 da revisão da rodada 348).
-  const updatePending = async (id, changes, { baseItems, semFila = false, naFila = false, jaLancados = false } = {}) => {
+  // `transferencia`: a marca de cada passo da transferência da Frente de Caixa, para a fila (ajuste 3).
+  const updatePending = async (id, changes, opcoes) => {
+    // Uma transferência de antes pode ser desfeita enquanto esta gravação espera, e ela partiu da comanda sem os itens.
+    const voltaram = [];
+    const parar = aoVoltarParaAOrigem((aviso) => { if (aviso.id === id) voltaram.push(...aviso.voltam); });
+    try {
+      return await gravarMudanca(id, changes, opcoes, voltaram);
+    } finally {
+      parar();
+    }
+  };
+  const gravarMudanca = async (id, changes, { baseItems, semFila = false, naFila = false, jaLancados = false, transferencia = null } = {}, voltaram) => {
     const daTela = pending.find(o => o.id === id);
     const podeMesclar = Array.isArray(changes.items) && Array.isArray(baseItems);
     // Rodada 342: a comanda que deve a resposta de uma transferência pode já ter saído das abertas.
@@ -257,11 +278,23 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
           lancadoPor: novas.some(i => i.palm_pedido_id) ? null : currentUser?.name ?? null,
           noPapel: novas.some(i => i.launched_at && registroLancamentos.viu(chaveLancamento(id, i.launched_at))),
           jaLancados,
+          ...(transferencia ? { transferencia } : {}),
         });
       } else {
         enfileirarOffline({ tipo: "update", id, changes: { ...changes, updated_at: new Date().toISOString() } });
       }
       return { error: null, offline: true };
+    };
+    // A lista daqui, com o que voltou para a comanda enquanto o pedido de antes subia.
+    const juntarOQueVoltou = () => {
+      const linhas = voltaram.splice(0);
+      if (linhas.length === 0 || !podeMesclar) return;
+      const juntos = comOQueVoltou({ items: changes.items, base: baseItems }, linhas);
+      baseItems = juntos.base;
+      changes = { ...changes, items: juntos.items, ...("total" in changes ? { total: totalItensAtivos(juntos.items) } : {}) };
+      // Na tela, também a linha que tinha saído inteira: esta gravação não a conhece, e o banco a mantém.
+      const daTelaAgora = [...juntos.items, ...linhas.filter(({ uid }) => !juntos.items.some(i => i?.uid === uid)).map(({ linha, qty }) => ({ ...linha, qty }))];
+      aplicarLocal({ ...changes, items: daTelaAgora, total: totalItensAtivos(daTelaAgora) });
     };
     // Conferido antes de cada gravação (segundo ajuste da revisão da rodada 235):
     // com o login de outro estabelecimento, a alteração não acha a comanda e volta
@@ -280,7 +313,11 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     if (naFila || quemPediuSaiu()) return paraAFila();
     // Os pedidos de uma comanda chegam ao banco na ordem em que foram feitos (rodada 348). A
     // aberta aqui sem internet ainda não existe lá, e lançar nela antes de ela subir se perdia.
-    if (!semFila && pedidoPorSubir(id) && !await enviarPedidosDaComanda([id])) return paraAFila();
+    if (!semFila && pedidoPorSubir(id)) {
+      const subiu = await enviarPedidosDaComanda([id]);
+      juntarOQueVoltou();
+      if (!subiu) return paraAFila();
+    }
     if (atomico) {
       const res = await gravarItensComanda({
         id,
@@ -324,9 +361,10 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
         const semNinguemLendo = !jaLancados && novas.some(i => i.palm_pedido_id);
         if (!semNinguemLendo) porDeVolta(aberta);
         // Só o que a tela diz: quem chama escreve o erro no console, e a comanda é de outro cliente.
-        return { error: { ...recusa, aberta: { id: aberta.id, quem: deQuemE(aberta) } } };
+        return { error: { ...recusa, aberta: resumoDaAberta(aberta) } };
       }
-      console.error("updatePending error:", error);
+      // Só o resumo: o detalhe do banco traz a linha inteira, com o nome do cliente, e o serviço de erros lê o console.
+      console.error("updatePending error:", resumoErro(error));
       if (!isErroDeRede(error) && error.code !== MENSALIDADE_ATRASADA) reportarFalha(error, { acao: "updatePending", tabela: "pending", id });
       // `anterior` é preenchido quando o React roda o updater do otimismo, o
       // que pode acontecer depois desta linha (erro que volta rápido demais).
@@ -355,7 +393,21 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     reportarFalha(error, { acao, tabela: "pending", id });
     return { code: "falha", message: mensagem };
   };
-  const tirarDaTela = (id) => setPendingLocal(prev => prev.filter(o => o.id !== id));
+  const tirarDaTela = (id) => setPendingLocal(prev => (prev.some(o => o.id === id) ? prev.filter(o => o.id !== id) : prev));
+
+  // A comanda sumiu da lista, ou a trava não a achou: ela fechou mesmo (ajuste 3 da revisão da rodada 348)? A lista
+  // inteira volta vazia com a mensalidade em atraso ou o login vencido, e a aberta aqui sem internet ainda não está
+  // no banco. Só o que ele confirma sai da tela, e na dúvida nada é dito.
+  const conferirSeFechou = async ({ id, comanda }) => {
+    if (pedidoPorSubir(id) || !aindaComQuemPediu()) return { fechou: false };
+    const porque = await porQueNaoGravou(id, { comanda, continuar: aindaComQuemPediu });
+    if (porque.code !== COMANDA_FECHADA || !aindaComQuemPediu()) return { fechou: false };
+    tirarDaTela(id);
+    if (porque.aberta) porDeVolta(porque.aberta);
+    return { fechou: true, aberta: resumoDaAberta(porque.aberta) };
+  };
+  /** A comanda que a tela achou no banco, por número, antes de o tempo real avisar. */
+  const porNaLista = (comanda) => { if (aindaComQuemPediu()) porDeVolta(comanda); };
 
   // O caminho de antes da 20270209: a senha conferida à parte e as gravações
   // direto na comanda, sem a fila.
@@ -507,8 +559,10 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
       return { ok: true, semTrava: true };
     }
     if (!data) {
-      // Outra pessoa segura a trava — busca quem, pra UI mostrar o nome.
-      const { data: dono } = await lerDonoDaTrava(id);
+      // Outra pessoa segura a trava, e a tela mostra o nome. Ou a comanda não está lá: ninguém a está usando
+      // (ajuste 3 da revisão da rodada 348).
+      const { data: dono, error: semResposta } = await lerDonoDaTrava(id);
+      if (!dono && !semResposta) return { ok: false, sumiu: true };
       return { ok: false, nome: nomeTrava(dono), desde: dono?.editando_desde ?? null };
     }
     setPendingLocal(prev => prev.map(o => o.id === id ? { ...o, ...data } : o));
@@ -567,6 +621,8 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   const transferirItensEstavel         = useFuncaoEstavel(transferirItens);
   const conferirTransferenciaEstavel   = useFuncaoEstavel(conferirTransferencia);
   const enviarPedidosDaComandaEstavel  = useFuncaoEstavel(enviarPedidosDaComanda);
+  const conferirSeFechouEstavel        = useFuncaoEstavel(conferirSeFechou);
+  const porNaListaEstavel              = useFuncaoEstavel(porNaLista);
   const valorComandas = useMemo(() => ({
     pending, lancadas,
     addPending: addPendingEstavel, removePending: removePendingEstavel, updatePending: updatePendingEstavel,
@@ -574,9 +630,11 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     addLancada: addLancadaEstavel,
     cancelarComandaComSenha: cancelarComandaComSenhaEstavel, cancelarItensComSenha: cancelarItensComSenhaEstavel,
     transferirItens: transferirItensEstavel, conferirTransferencia: conferirTransferenciaEstavel, enviarPedidosDaComanda: enviarPedidosDaComandaEstavel,
+    conferirSeFechou: conferirSeFechouEstavel, porNaLista: porNaListaEstavel,
   }), [pending, lancadas, addPendingEstavel, removePendingEstavel, updatePendingEstavel,
     adquirirTravaEstavel, liberarTravaEstavel, renovarTravaEstavel, addLancadaEstavel,
-    cancelarComandaComSenhaEstavel, cancelarItensComSenhaEstavel, transferirItensEstavel, conferirTransferenciaEstavel, enviarPedidosDaComandaEstavel]);
+    cancelarComandaComSenhaEstavel, cancelarItensComSenhaEstavel, transferirItensEstavel, conferirTransferenciaEstavel, enviarPedidosDaComandaEstavel,
+    conferirSeFechouEstavel, porNaListaEstavel]);
 
   return (
     <ComandasCargaContext.Provider value={valorCarga}>

@@ -1,0 +1,459 @@
+// @vitest-environment jsdom
+//
+// Rodada 348, ajuste 3 da revisão. O caixa transfere sem internet, e a comanda de destino fecha em outro aparelho antes
+// de a fila subir. A metade que põe os itens no destino virava "pedido que não entrou", a que os tira da origem subia
+// assim mesmo, e um toque em Descartar fazia três cervejas servidas sumirem da conta, sem senha. Com internet, a mesma
+// transferência diz que nada foi transferido, e o item fica onde estava: o reenvio tem de dar no mesmo.
+//
+// Nas telas de verdade, com o provedor, a fila e o banco falso, que recusa ao garçom tirar item (GMC09).
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, act, screen, within, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+vi.mock("@/lib/supabase", async () => ({ supabase: (await import("@/test/bancoDasComandas")).supabase }));
+vi.mock("@/features/jarvas/dados/jarvas", () => ({ emitirEvento: vi.fn() }));
+vi.mock("@/features/jarvas/dados/jarvasEngine", () => ({ executarAnaliseJarvas: vi.fn() }));
+vi.mock("@/lib/observabilidade", async (original) => ({ ...(await original()), reportarFalha: vi.fn(), reportarInconsistencia: vi.fn(), setTenantObservabilidade: vi.fn() }));
+vi.mock("@/lib/captcha", () => ({ tokenDoCaptcha: vi.fn(() => Promise.resolve(null)) }));
+vi.mock("@/components/shared/PonteLocalBridge", () => ({ default: () => null }));
+vi.mock("@/components/shared/ImpressaoLancamentosBridge", () => ({ default: () => null }));
+vi.mock("@/features/impressao/regras/despacho", () => ({ imprimirLancamento: vi.fn(() => Promise.resolve({ error: null, impresso: false })) }));
+vi.mock("@/features/tenant/dados/tenant", () => ({
+  buscarBootstrapTenant: vi.fn(() => Promise.resolve({ data: null, error: null })), moduloHabilitado: () => true, addonHabilitado: () => false,
+}));
+
+import { AppProvider } from "@/context/AppContext";
+import MobilePage from "@/pages/MobilePage";
+import PDVView from "@/features/pdv/desktop";
+import { reportarFalha } from "@/lib/observabilidade";
+import { chaveLancamento, registroLancamentos } from "@/features/impressao/regras/lancamentos";
+import { filaOffline } from "@/lib/offline/filaApp";
+import { guardarTokenDeTeste, tokenDe, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
+import { useContextoCompleto } from "@/test/contextoCompleto";
+import { aberta, banco, fecharEmOutroAparelho, reiniciarBanco, SEM_REDE } from "@/test/bancoDasComandas";
+
+const GARCOM = { id: 3, name: "Gabi", username: "gabi", role: "garcom", auth_id: "auth-gabi", permissions: null };
+const CAIXA = { id: 2, name: "Carla", username: "carla", role: "caixa", auth_id: "auth-carla", permissions: null };
+const ONTEM = "2026-12-29T20:00:00.000Z";
+const CERVEJA = { uid: "u1", id: 1, name: "Cerveja", price: 16, qty: 3, launched_at: ONTEM };
+const BATATA = { uid: "u2", id: 2, name: "Batata", price: 20, qty: 1, launched_at: ONTEM };
+
+let notify, app;
+const respirar = async (n = 14) => { for (let i = 0; i < n; i++) await act(async () => {}); };
+const resumo = (c) => c && c.items.filter((i) => !i.cancelado).map((i) => `${i.name}×${i.qty}`).join(" | ");
+const noBanco = (id) => resumo(aberta(id));
+const naTela = (id) => resumo(app.current.pending.find((c) => c.id === id));
+const naFila = () => filaOffline.listar().map((op) => [op.id, op.retida?.motivo ?? null]);
+const clicar = async (nome) => { fireEvent.click(screen.getByRole("button", { name: nome })); await respirar(); };
+const passarAFila = async () => {
+  for (const evento of ["offline", "online"]) { await act(async () => { window.dispatchEvent(new Event(evento)); }); await respirar(24); }
+};
+const abrir = async (perfil, tela, tenantId = TENANT_DE_TESTE) => {
+  cleanup();
+  window.sessionStorage.clear();
+  const token = tokenDe({ tenantId, cargo: perfil.role, authId: perfil.auth_id });
+  Object.assign(banco, { perfil, sessao: { access_token: token, user: { id: perfil.auth_id } } });
+  guardarTokenDeTeste(token);
+  app = { current: null };
+  function Sonda() { app.current = useContextoCompleto(); return null; }
+  render(<MemoryRouter><AppProvider><Sonda />{tela}</AppProvider></MemoryRouter>);
+  await respirar();
+};
+const entrarNaComanda = async (numero) => {
+  // Transferir só uma parte continua na comanda.
+  if (!screen.queryByPlaceholderText("Número da comanda") && screen.queryByRole("button", { name: "Voltar" })) await clicar("Voltar");
+  await waitFor(() => expect(screen.getByPlaceholderText("Número da comanda")).toBeInTheDocument());
+  fireEvent.change(screen.getByPlaceholderText("Número da comanda"), { target: { value: numero } });
+  await clicar(new RegExp(`Comanda ${numero}`));
+};
+/** Sem internet, `quantas` unidades da primeira linha da 5 para a 6 (ou a linha inteira). */
+const transferir = async ({ quantas = null, para = "6" } = {}) => {
+  await entrarNaComanda("5");
+  await clicar("Transferir");
+  if (quantas === null) fireEvent.click(document.querySelectorAll(".pdv__transfer-todos-btn")[0]);
+  else for (let i = 0; i < quantas; i++) fireEvent.click(document.querySelectorAll(".pdv__transfer-qty-btn")[1]);
+  fireEvent.click(screen.getByRole("button", { name: new RegExp(`Comanda ${para}`) }));
+  banco.online = false;
+  await clicar(/Transferindo para/);
+};
+const lancarSuco = async () => {
+  fireEvent.click(screen.getAllByText("Suco")[0]);
+  await respirar();
+  await clicar(/Lançar pedido/i);
+};
+const aviso = () => screen.queryByRole("region", { name: "Transferências que não aconteceram" });
+const NAO_ACONTECEU = "A transferência da Comanda 5 para a Comanda 6 não aconteceu: a Comanda 6 já tinha sido fechada em outro aparelho. Os itens continuam na Comanda 5.";
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  window.localStorage.clear();
+  filaOffline.limpar();
+  notify = vi.fn();
+  reiniciarBanco({
+    garcomNaoTira: true,
+    comandas: [
+      { id: "c5", comanda: "5", mesa: "3", status: "open", items: structuredClone([CERVEJA, BATATA]), total: 68, created_at: "2026-12-30T17:00:00.000Z" },
+      { id: "c6", comanda: "6", mesa: "2", status: "open", items: [], total: 0, created_at: "2026-12-30T17:00:00.000Z" },
+      { id: "c7", comanda: "7", mesa: "9", status: "open", items: [], total: 0, created_at: "2026-12-30T17:00:00.000Z" },
+    ],
+    tabelas: { products: [{ id: 9, name: "Suco", price: 9, category: "Bebidas", active: true }] },
+  });
+  await abrir(CAIXA, <PDVView notify={notify} />);
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+describe("a comanda de destino fechou antes de a fila subir", () => {
+  it("os itens continuam na origem, no banco e na tela, e o aviso diz que a transferência não aconteceu", async () => {
+    await transferir();
+    expect(naTela("c5")).toBe("Batata×1");
+    fecharEmOutroAparelho("c6");
+    banco.online = true;
+    await passarAFila();
+    expect(noBanco("c5")).toBe("Cerveja×3 | Batata×1");
+    expect(naTela("c5")).toBe("Cerveja×3 | Batata×1");
+    expect(aviso().textContent).toContain(NAO_ACONTECEU);
+    expect(aviso().textContent).toContain("3×Cerveja");
+    // Não é pedido perdido: não há o que descartar nem o que lançar outra vez.
+    expect(screen.queryByRole("region", { name: "Pedidos que não entraram na comanda" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Descartar" })).toBeNull();
+    expect(reportarFalha).not.toHaveBeenCalled();
+
+    await clicar("Entendi");
+    expect(aviso()).toBeNull();
+    expect(filaOffline.listar()).toEqual([]);
+    expect(noBanco("c5")).toBe("Cerveja×3 | Batata×1");
+  });
+
+  it("com o garçom no aparelho depois do caixa, e um lançamento novo na origem no meio da fila", async () => {
+    await transferir();
+    await entrarNaComanda("5");
+    await lancarSuco();
+    expect(filaOffline.listar().map((op) => op.id)).toEqual(["c6", "c5", "c5"]);
+    fecharEmOutroAparelho("c6");
+    cleanup();
+    banco.online = true;
+    await abrir(GARCOM, <MobilePage />);
+    await passarAFila();
+    // O Suco entrou, e nada saiu: nem espera o caixa, porque não há mais o que tirar.
+    expect(noBanco("c5")).toBe("Batata×1 | Suco×1 | Cerveja×3");
+    expect(naFila()).toEqual([["c6", "comanda_fechada"]]);
+    expect(aviso().textContent).toContain(NAO_ACONTECEU);
+    // A transferência não é dele: ele lê, e chama quem resolve.
+    expect(aviso().textContent).toContain("Avise o caixa ou o gerente.");
+    expect(within(aviso()).queryAllByRole("button").map((b) => b.textContent)).toEqual(["Recolher"]);
+    // O caixa volta, e o aviso continua ali para ele.
+    await abrir(CAIXA, <PDVView notify={notify} />);
+    expect(within(aviso()).getByRole("button", { name: "Entendi" })).toBeInTheDocument();
+  });
+
+  it("em parte: uma de três, com um lançamento depois, e as três continuam lá", async () => {
+    await transferir({ quantas: 1 });
+    expect(naTela("c5")).toBe("Cerveja×2 | Batata×1");
+    await entrarNaComanda("5");
+    await lancarSuco();
+    fecharEmOutroAparelho("c6");
+    banco.online = true;
+    await passarAFila();
+    expect(noBanco("c5")).toBe("Cerveja×3 | Batata×1 | Suco×1");
+    expect(naTela("c5")).toBe("Cerveja×3 | Batata×1 | Suco×1");
+    expect(aberta("c5").total).toBe(77);
+  });
+
+  it("tudo transferido: a comanda, que tinha saído da tela, volta para ela", async () => {
+    aberta("c5").items = [{ ...CERVEJA }];
+    await act(async () => { banco.ouvintes.pending({ eventType: "UPDATE", new: structuredClone(aberta("c5")) }); });
+    await transferir();
+    expect(naTela("c5")).toBeUndefined();
+    fecharEmOutroAparelho("c6");
+    banco.online = true;
+    await passarAFila();
+    expect(noBanco("c5")).toBe("Cerveja×3");
+    expect(naTela("c5")).toBe("Cerveja×3");
+    expect(filaOffline.listar()).toHaveLength(1);
+  });
+
+  it("e depois cobrada aqui sem internet, sem as que iam sair: ela continua aberta com elas", async () => {
+    await transferir({ quantas: 1 });
+    await act(async () => { await app.current.removePending("c5"); });
+    fecharEmOutroAparelho("c6");
+    banco.online = true;
+    await passarAFila();
+    expect(noBanco("c5")).toBe("Cerveja×1");
+    expect(naTela("c5")).toBe("Cerveja×1");
+  });
+
+  it("levadas de novo da 6 para a 7: as da 7 ficam na 7, e só o resto volta para a 5", async () => {
+    await transferir();
+    // Sem internet, uma das três segue da 6 para a 7.
+    await entrarNaComanda("6");
+    await clicar("Transferir");
+    fireEvent.click(document.querySelectorAll(".pdv__transfer-qty-btn")[1]);
+    fireEvent.click(screen.getByRole("button", { name: /Comanda 7/ }));
+    await clicar(/Transferindo para/);
+    fecharEmOutroAparelho("c6");
+    banco.online = true;
+    await passarAFila();
+    expect(noBanco("c7")).toBe("Cerveja×1");
+    expect(noBanco("c5")).toBe("Batata×1 | Cerveja×2");
+    expect(aviso().textContent).toContain("2×Cerveja");
+  });
+
+  it("um pedido lançado na 6 depois é outro cartão, e esse pode ser descartado", async () => {
+    await transferir();
+    await entrarNaComanda("6");
+    await lancarSuco();
+    fecharEmOutroAparelho("c6");
+    banco.online = true;
+    await passarAFila();
+    expect(aviso().textContent).toContain("3×Cerveja");
+    expect(aviso().textContent).not.toContain("Suco");
+    const pedidos = screen.getByRole("region", { name: "Pedidos que não entraram na comanda" });
+    expect(pedidos.textContent).toContain("1×Suco");
+    expect(pedidos.textContent).not.toContain("Cerveja");
+  });
+
+  it("lançar na origem antes de o reenvio passar leva a transferência na frente, e nada sai dela", async () => {
+    await transferir({ quantas: 1 });
+    await entrarNaComanda("5");
+    fecharEmOutroAparelho("c6");
+    // O link volta, e ainda não passou reenvio nenhum.
+    banco.online = true;
+    await lancarSuco();
+    expect(noBanco("c5")).toBe("Cerveja×3 | Batata×1 | Suco×1");
+    expect(aberta("c5").total).toBe(77);
+    expect(naTela("c5")).toBe("Cerveja×3 | Batata×1 | Suco×1");
+    expect(naFila()).toEqual([["c6", "comanda_fechada"]]);
+  });
+
+  it("transferir de novo com a de antes ainda na fila: a tela conta que ela não aconteceu, e nada se perde", async () => {
+    await transferir({ quantas: 1 });
+    await entrarNaComanda("5");
+    await clicar("Transferir");
+    fireEvent.click(document.querySelectorAll(".pdv__transfer-qty-btn")[1]);
+    fireEvent.click(screen.getByRole("button", { name: /Comanda 7/ }));
+    fecharEmOutroAparelho("c6");
+    banco.online = true;
+    await clicar(/Transferindo para/);
+    expect(notify).toHaveBeenLastCalledWith("Uma transferência de antes não aconteceu, e os itens dela voltaram para a comanda. Confira e transfira de novo.", "err");
+    expect(document.querySelector(".pdv__transfer-card")).toBeNull();
+    expect([noBanco("c5"), noBanco("c7")]).toEqual(["Cerveja×3 | Batata×1", ""]);
+  });
+
+  it("não aparece para outro estabelecimento no mesmo aparelho", async () => {
+    await transferir();
+    fecharEmOutroAparelho("c6");
+    banco.online = true;
+    await passarAFila();
+    await abrir({ ...CAIXA, id: 9, role: "admin", auth_id: "auth-outro" }, <i />, "66666666-6666-6666-6666-666666666666");
+    expect(aviso()).toBeNull();
+    expect(filaOffline.listar()).toHaveLength(1);
+  });
+
+  it("recolhe num selo, e volta com um toque", async () => {
+    await transferir();
+    fecharEmOutroAparelho("c6");
+    banco.online = true;
+    await passarAFila();
+    fireEvent.click(within(aviso()).getByRole("button", { name: "Recolher" }));
+    expect(aviso()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "1 transferência não aconteceu" }));
+    expect(aviso()).not.toBeNull();
+  });
+});
+
+describe("a transferência que dá certo continua como era", () => {
+  it("com as duas abertas, os itens saem de uma e entram na outra, e nada fica na fila", async () => {
+    await transferir();
+    banco.online = true;
+    await passarAFila();
+    expect([noBanco("c5"), noBanco("c6")]).toEqual(["Batata×1", "Cerveja×3"]);
+    expect(filaOffline.listar()).toEqual([]);
+    expect(aviso()).toBeNull();
+  });
+
+  it("o que tira da origem não sobe antes de o destino receber", async () => {
+    await transferir();
+    banco.online = true;
+    // O banco diz nulo sem a comanda ter fechado: na dúvida, o que põe no destino espera, e o que tira espera com ele.
+    banco.respostas.gravar_itens_comanda = ({ p_id }) => (p_id === "c6" ? { data: null, error: null } : { data: { items: [], total: 0 }, error: null });
+    await passarAFila();
+    expect(naFila()).toEqual([["c6", null], ["c5", null]]);
+    expect(noBanco("c5")).toBe("Cerveja×3 | Batata×1");
+    delete banco.respostas.gravar_itens_comanda;
+    await passarAFila();
+    expect([noBanco("c5"), noBanco("c6")]).toEqual(["Batata×1", "Cerveja×3"]);
+  });
+
+  it("a internet que cai só no segundo passo: o que falta sobe depois, na ordem", async () => {
+    await entrarNaComanda("5");
+    await clicar("Transferir");
+    fireEvent.click(document.querySelectorAll(".pdv__transfer-todos-btn")[0]);
+    fireEvent.click(screen.getByRole("button", { name: /Comanda 6/ }));
+    // O destino não alcança o banco, e o link volta em seguida: o que tira da origem não pode ir na frente.
+    const foram = [];
+    banco.respostas.gravar_itens_comanda = ({ p_id }) => { foram.push(p_id); return p_id === "c6" ? { data: null, error: SEM_REDE } : { data: { items: [] }, error: null }; };
+    await clicar(/Transferindo para/);
+    delete banco.respostas.gravar_itens_comanda;
+    expect(foram).not.toContain("c5");
+    expect(naFila()).toEqual([["c6", null], ["c5", null]]);
+    fecharEmOutroAparelho("c6");
+    await passarAFila();
+    expect(noBanco("c5")).toBe("Cerveja×3 | Batata×1");
+  });
+});
+
+// Ponto 2 da revisão: as duas foram pagas em outro aparelho, com os itens na conta de onde sairiam.
+describe("a origem também já fechou", () => {
+  it("os itens ficaram na conta da origem: a tela diz isso, e não oferece lançar outra vez", async () => {
+    await transferir();
+    fecharEmOutroAparelho("c5");
+    fecharEmOutroAparelho("c6");
+    banco.online = true;
+    await passarAFila();
+    expect(aviso().textContent).toContain("A transferência da Comanda 5 para a Comanda 6 não aconteceu: as duas já tinham sido fechadas em outro aparelho. Os itens ficaram na Comanda 5, e não é preciso lançar de novo.");
+    expect(document.body.textContent).not.toContain("não entrou em conta nenhuma");
+    // Eles estavam na 5, que é de onde sairiam: achá-los lá não é dúvida sobre a 6.
+    expect(aviso().textContent).not.toContain("Não dá para saber");
+    expect(screen.queryByRole("button", { name: /Lançar|Pôr/ })).toBeNull();
+    expect(banco.comandas.map((c) => c.id)).toEqual(["c7"]);
+    await clicar("Entendi");
+    expect(filaOffline.listar()).toEqual([]);
+  });
+
+  it("se outro aparelho já tinha tirado os itens dela, a tela manda conferir, sem afirmar onde estão", async () => {
+    await transferir();
+    aberta("c5").items = [{ ...BATATA }];
+    fecharEmOutroAparelho("c6");
+    banco.online = true;
+    await passarAFila();
+    expect(aviso().textContent).toContain("não aconteceu: a Comanda 6 já tinha sido fechada em outro aparelho. Nada saiu da Comanda 5 por aqui, mas os itens não estão mais nela. Confira antes de lançar de novo.");
+  });
+});
+
+// Achado na revisão de segurança deste ajuste: o Suco foi lançado e levado sem internet, e nunca chegou ao banco.
+it("as duas fechadas, com um pedido que nunca chegou a nenhuma: ele não está em conta nenhuma, e a tela oferece lançar", async () => {
+  await entrarNaComanda("5");
+  banco.online = false;
+  await lancarSuco();
+  await entrarNaComanda("5");
+  await clicar("Transferir");
+  fireEvent.click(document.querySelectorAll(".pdv__transfer-todos-btn")[2]);
+  fireEvent.click(screen.getByRole("button", { name: /Comanda 6/ }));
+  await clicar(/Transferindo para/);
+  fecharEmOutroAparelho("c5");
+  fecharEmOutroAparelho("c6");
+  banco.online = true;
+  await passarAFila();
+  expect(aviso().textContent).toContain("não aconteceu: as duas já tinham sido fechadas em outro aparelho, e estes itens não estão em nenhuma delas.");
+  expect(aviso().textContent).toContain("1×Suco");
+  await clicar("Lançar na Comanda 6 de novo");
+  await clicar("Abrir a Comanda 6");
+  expect(banco.comandas.filter((c) => c.comanda === "6").map(resumo)).toEqual(["Suco×1"]);
+});
+
+it("o destino que recusa os itens por outro motivo também não os tira da origem", async () => {
+  await transferir();
+  banco.online = true;
+  banco.respostas.gravar_itens_comanda = ({ p_id }) => (p_id === "c6" ? { data: null, error: { code: "23514", message: "recusado" } } : null);
+  await passarAFila();
+  delete banco.respostas.gravar_itens_comanda;
+  await passarAFila();
+  await passarAFila();
+  expect([noBanco("c5"), noBanco("c6")]).toEqual(["Cerveja×3 | Batata×1", ""]);
+  expect(naTela("c5")).toBe("Cerveja×3 | Batata×1");
+  expect(filaOffline.listar()).toEqual([]);
+  // Como toda operação recusada de vez, ela vai ao suporte.
+  expect(reportarFalha).toHaveBeenCalledTimes(1);
+});
+
+// Se a gravação que tira da origem já não está na fila, os itens não estão em conta nenhuma: tirá-los da conta de vez é
+// cancelamento, com senha, e nunca um toque livre.
+describe("os itens já tinham saído da origem", () => {
+  const semOQueTira = async () => {
+    await transferir();
+    const [, tira] = filaOffline.listar();
+    filaOffline.removerPorUid(new Set([tira.uid]));
+    aberta("c5").items = [{ ...BATATA }];
+    fecharEmOutroAparelho("c6");
+    banco.online = true;
+  };
+
+  it("o cartão diz de onde vieram, e oferece pôr de volta ou lançar no destino, sem Descartar", async () => {
+    await semOQueTira();
+    await passarAFila();
+    const texto = aviso().textContent;
+    expect(texto).toContain("A transferência da Comanda 5 para a Comanda 6 não terminou: a Comanda 6 já tinha sido fechada em outro aparelho, e os itens já tinham saído da Comanda 5.");
+    expect(texto).toContain("Eles já tinham sido lançados, e podem já ter ido para a cozinha.");
+    expect(texto).toContain("Se não são mais para cobrar, ponha de volta e cancele com a senha do gerente ou do administrador.");
+    expect(within(aviso()).queryAllByRole("button").map((b) => b.textContent)).toEqual(["Recolher", "Pôr de volta na Comanda 5", "Lançar na Comanda 6 de novo"]);
+  });
+
+  it("pôr de volta: diz como a comanda está, e só depois do sim põe, sem papel novo na cozinha", async () => {
+    await semOQueTira();
+    await passarAFila();
+    await clicar("Pôr de volta na Comanda 5");
+    expect(aviso().textContent).toMatch(/A Comanda 5 está aberta agora: mesa 3, 1 item.*Os itens vão para ela\. Se ela já é de outro cliente, toque em Voltar\./);
+    expect(noBanco("c5")).toBe("Batata×1");
+    fireEvent.click(within(aviso()).getByRole("button", { name: "Voltar" }));
+    await clicar("Pôr de volta na Comanda 5");
+    await clicar("Pôr na Comanda 5");
+    expect(noBanco("c5")).toBe("Batata×1 | Cerveja×3");
+    expect(filaOffline.listar()).toEqual([]);
+    expect(registroLancamentos.viu(chaveLancamento("c5", ONTEM))).toBe(true);
+    expect(banco.logs.at(-1).payload.msg).toBe("Itens de uma transferência que não terminou, postos na Comanda 5 · Mesa 3: 3× Cerveja");
+  });
+
+  it("lançar no destino de novo abre a comanda 6 com eles, uma vez só", async () => {
+    await semOQueTira();
+    await passarAFila();
+    await clicar("Lançar na Comanda 6 de novo");
+    expect(aviso().textContent).toContain("A Comanda 6 não está aberta agora. Ela abre de novo, só com estes itens.");
+    const abrirAi = screen.getByRole("button", { name: "Abrir a Comanda 6" });
+    fireEvent.click(abrirAi);
+    fireEvent.click(abrirAi);
+    await respirar();
+    expect(banco.comandas.filter((c) => c.comanda === "6").map(resumo)).toEqual(["Cerveja×3"]);
+    expect(filaOffline.listar()).toEqual([]);
+  });
+
+  it("a internet que cai ao pôr de volta, numa comanda que fecha também: o cartão volta sem Descartar", async () => {
+    await semOQueTira();
+    await passarAFila();
+    await clicar("Pôr de volta na Comanda 5");
+    banco.antes["ler:pending"] = () => { banco.antes["ler:pending"] = () => { banco.online = false; }; };
+    await clicar("Pôr na Comanda 5");
+    expect(naFila()).toEqual([["c5", null]]);
+    fecharEmOutroAparelho("c5");
+    banco.online = true;
+    await passarAFila();
+    expect(naFila()).toEqual([["c5", "comanda_fechada"]]);
+    expect(aviso().textContent).toContain("3×Cerveja");
+    expect(screen.queryByRole("button", { name: "Descartar" })).toBeNull();
+  });
+
+  it("se o banco recusa de vez o que foi posto de volta sem internet, o cartão continua ali: nada se perde", async () => {
+    await semOQueTira();
+    await passarAFila();
+    await clicar("Pôr de volta na Comanda 5");
+    banco.antes["ler:pending"] = () => { banco.antes["ler:pending"] = () => { banco.online = false; }; };
+    await clicar("Pôr na Comanda 5");
+    banco.online = true;
+    banco.respostas.gravar_itens_comanda = { data: null, error: { code: "23514", message: "recusado" } };
+    await passarAFila();
+    delete banco.respostas.gravar_itens_comanda;
+    expect(aviso().textContent).toContain("3×Cerveja");
+    await clicar("Pôr de volta na Comanda 5");
+    await clicar("Pôr na Comanda 5");
+    expect(noBanco("c5")).toBe("Batata×1 | Cerveja×3");
+  });
+
+  it("o garçom lê, e chama quem resolve: nenhum botão é dele", async () => {
+    await semOQueTira();
+    await abrir(GARCOM, <MobilePage />);
+    await passarAFila();
+    expect(aviso().textContent).toContain("não terminou");
+    expect(aviso().textContent).toContain("Avise o caixa ou o gerente.");
+    expect(within(aviso()).queryAllByRole("button").map((b) => b.textContent)).toEqual(["Recolher"]);
+  });
+});

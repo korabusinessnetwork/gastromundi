@@ -4,7 +4,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("@/lib/supabase", async () => ({ supabase: (await import("@/test/bancoDasComandas")).supabase }));
 
 import { lerRastroDaComanda, porQueNaoGravou, semAComanda } from "./comandaQueSaiu";
-import { atualizarComanda, enviarOpsDaComanda, reenviarMudancaDaComanda } from "./comandas";
+import { atualizarComanda, enviarOpsDaComanda, excluirComanda, reenviarItensComanda, reenviarMudancaDaComanda } from "./comandas";
+import { marcasDaTransferencia } from "@/features/comandas/regras/transferenciaNaFila";
+import { drenarFila } from "@/lib/offline/fila";
+import { isErroDeRede } from "@/lib/offline/rede";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { guardarTokenDeTeste, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
 import { banco, reiniciarBanco, SEM_REDE, supabase } from "@/test/bancoDasComandas";
@@ -91,5 +94,42 @@ describe("a operação que não achou a comanda", () => {
     expect(banco.comandas[0].tenant_id).toBeUndefined();
     // Nada foi conferido a mais: a gravação deu certo.
     expect(banco.funcoes).toEqual([]);
+  });
+});
+
+// Ajuste 3 da revisão. De ponta a ponta em transferenciaQueNaoAconteceu.test.jsx.
+describe("a transferência feita sem internet, no reenvio", () => {
+  const passada = () => drenarFila({
+    fila: filaOffline, isErroDeRede, tenantAtual: TENANT_DE_TESTE, executar: (op) => (op.tipo === "delete" ? excluirComanda(op) : reenviarItensComanda(op)),
+  });
+  beforeEach(() => {
+    banco.comandas = [{ ...C5, items: [PICANHA] }, { ...C5, id: "c6", comanda: "6", items: [] }].map((c) => structuredClone(c));
+    const m = marcasDaTransferencia({ chave: "t1", de: C5, para: { id: "c6", comanda: "6" }, itens: [{ linha: PICANHA, qty: 1, naDestino: "la" }] });
+    const comum = { tipo: "update_itens", total: 0, resto: {}, __tenant: TENANT_DE_TESTE };
+    filaOffline.enfileirar({ ...comum, id: "c6", items: [{ ...PICANHA, uid: "la" }], baseUids: [], base: [], transferencia: m.destino });
+    filaOffline.enfileirar({ ...comum, id: "c5", items: [], baseUids: ["p1"], base: [PICANHA], transferencia: m.origem });
+    filaOffline.enfileirar({ tipo: "delete", id: "c5", linhas: [], __tenant: TENANT_DE_TESTE, transferencia: m.vazia });
+  });
+
+  it("os três passos sobem numa passada só, na ordem", async () => {
+    await passada();
+    expect(filaOffline.listar()).toEqual([]);
+    expect(banco.comandas.map((c) => [c.id, c.items.map((i) => i.uid)])).toEqual([["c6", ["la"]]]);
+  });
+
+  it("sem conseguir ler a origem, nada é desfeito nem tirado: a próxima passada decide", async () => {
+    banco.comandas = banco.comandas.filter((c) => c.id !== "c6");
+    const from = supabase.from;
+    const leu = vi.spyOn(supabase, "from").mockImplementation((tabela) => {
+      const t = from(tabela);
+      return { ...t, select: (colunas) => { const q = t.select(colunas); if (String(colunas).includes("created_by")) q.then = (ok, f) => Promise.resolve({ data: null, error: DA_REDE }).then(ok, f); return q; } };
+    });
+    await passada();
+    leu.mockRestore();
+    expect(filaOffline.listar().map((op) => op.retida ?? null)).toEqual([null, null, null]);
+    expect(banco.comandas[0].items).toEqual([PICANHA]);
+    await passada();
+    expect(filaOffline.listar()).toMatchObject([{ id: "c6", naoEntrou: { ondeEstao: "aberta" } }]);
+    expect(banco.comandas[0].items).toEqual([PICANHA]);
   });
 });

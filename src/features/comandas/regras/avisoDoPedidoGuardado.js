@@ -8,7 +8,8 @@ import { fmtComanda, rotuloNaFrase } from "@/features/comandas/regras/rotuloComa
 export { quandoFoi };
 
 /**
- * Os pedidos guardados do estabelecimento da sessão, um cartão por comanda, na ordem em que foram feitos.
+ * Os pedidos guardados do estabelecimento da sessão, um cartão por comanda, na ordem em que foram feitos. A transferência
+ * que não aconteceu não é pedido, e tem o aviso dela (`avisoDaTransferencia.js`).
  *
  * @param {object[]} ops a fila deste aparelho
  * @param {string|null|undefined} tenant
@@ -21,7 +22,7 @@ export function pedidosGuardados(ops, tenant) {
   if (!tenant || !Array.isArray(ops)) return [];
   const cartoes = new Map();
   for (const op of ops) {
-    if (!naoEntrou(op) || op.__tenant !== tenant) continue;
+    if (!naoEntrou(op) || op.__tenant !== tenant || op.transferencia) continue;
     const { linhas = [], naoSabe = false, comanda = null, mesa = null, apelido = null, fechadaEm = null, abriu = null, tentadas = [] } = op.naoEntrou ?? {};
     const cartao = cartoes.get(op.id) ?? { chave: op.id, comanda, mesa, apelido, fechadaEm, naoSabe: false, abriu: null, tentadas: [], pedidos: [] };
     cartao.naoSabe ||= naoSabe;
@@ -47,7 +48,7 @@ export const qualComanda = ({ comanda, mesa, apelido }) =>
   [fmtComanda(comanda) || "Comanda sem número", mesa ? `Mesa ${mesa}` : "", apelido].filter(Boolean).join(" · ");
 
 /** "Lançado às 14:32 por Gabi" */
-export const textoDeQuemLancou = ({ em, por }, agora) => ["Lançado", quandoFoi(em, agora), por ? `por ${por}` : ""].filter(Boolean).join(" ");
+export const textoDeQuemLancou = ({ em, por }, agora, foi = "Lançado") => [foi, quandoFoi(em, agora), por ? `por ${por}` : ""].filter(Boolean).join(" ");
 
 /** O que distingue a linha para a cozinha: o que vem no combo, as escolhas e as observações. */
 export const detalhesDaLinha = (item) => [...partesDoItem(item), ...[item.obs ?? []].flat()].filter(Boolean).join(", ");
@@ -67,23 +68,37 @@ export function textoDaSituacao(comanda, aberta, agora) {
 }
 export const textoDoBotaoDeLancar = (comanda, aberta) => (aberta ? `Pôr na ${rotuloNaFrase(comanda)}` : `Abrir a ${rotuloNaFrase(comanda)}`);
 
-export const textoDoLancado = (comanda, { naFila = false } = {}) => (naFila
-  ? `A internet caiu. O pedido vai para a ${rotuloNaFrase(comanda)} assim que ela voltar.`
-  : `Pedido lançado na ${rotuloNaFrase(comanda)}.`);
+/** `itens`: não era um pedido, e sim os itens de uma transferência que não terminou. */
+export const textoDoLancado = (comanda, { naFila = false, itens = false } = {}) => (naFila
+  ? `A internet caiu. ${itens ? "Os itens vão" : "O pedido vai"} para a ${rotuloNaFrase(comanda)} assim que ela voltar.`
+  : `${itens ? "Itens lançados" : "Pedido lançado"} na ${rotuloNaFrase(comanda)}.`);
 /** Quem descarta um pedido que uma tentativa anterior já tinha lançado lê onde ele está (ajuste 2 da revisão). */
 export const textoDoQueJaTinhaEntrado = (comanda, { inteiro }) => (inteiro
   ? `Nada foi descartado: este pedido já tinha entrado na ${rotuloNaFrase(comanda)}. Se precisar, cancele os itens nela.`
   : `Parte deste pedido já tinha entrado na ${rotuloNaFrase(comanda)}, e continua nela. O resto foi descartado.`);
 export const textoDaComandaEmUso = (comanda, quem) => `A ${rotuloNaFrase(comanda)} está em uso por ${quem}. Espere liberar e toque de novo.`;
 
-export const POR_QUE_NAO_ENTROU = "A comanda foi fechada em outro aparelho antes de ele chegar. Ele está guardado aqui, e não entrou em conta nenhuma.";
-export const POR_QUE_NAO_ENTRARAM = "As comandas foram fechadas em outro aparelho antes de eles chegarem. Eles estão guardados aqui, e não entraram em conta nenhuma.";
+/**
+ * Por que os pedidos estão ali. Com um em dúvida, a tela não afirma que ele não entrou em conta nenhuma: o item pode já
+ * ter sido pago (ajuste 3 da revisão).
+ *
+ * @param {Array<{ naoSabe: boolean }>} cartoes
+ */
+export function porQueNaoEntraram(cartoes) {
+  const certeza = !cartoes.some(({ naoSabe }) => naoSabe);
+  return cartoes.length === 1
+    ? `A comanda foi fechada em outro aparelho antes de ele chegar. Ele está guardado aqui${certeza ? ", e não entrou em conta nenhuma" : ""}.`
+    : `As comandas foram fechadas em outro aparelho antes de eles chegarem. Eles estão guardados aqui${certeza ? ", e não entraram em conta nenhuma" : ""}.`;
+}
 export const NAO_SABE_O_QUE_ENTROU = "Não dá para saber ao certo o que deste pedido já tinha entrado. Confira antes de lançar.";
 export const SEM_SABER_A_COMANDA = "Não ficou guardado de qual comanda ele era. Anote os itens, lance pela tela e descarte este pedido.";
 export const PRECISA_DE_INTERNET = "Sem internet, não dá para saber se a comanda está aberta. Quando ela voltar, lance de novo ou descarte.";
 export const LANCAR_PRECISA_DO_CAIXA = "O caixa está fechado. Para lançar de novo, o caixa precisa estar aberto.";
 export const A_COMANDA_MUDOU = "A comanda mudou enquanto você lia. Confira de novo:";
 export const NAO_DEU_AGORA = "Não deu certo agora. O pedido continua guardado aqui, tente de novo.";
+/** Com a mensalidade em atraso o banco esconde a comanda aberta: dizer que ela fechou seria falso (ajuste 3 da revisão). */
+export const MENSALIDADE_AO_CONFERIR =
+  "O sistema está bloqueado pela mensalidade, e não dá para conferir a comanda agora. Nada foi feito, e continua tudo guardado aqui. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.";
 export const OUTRA_ABA_LANCANDO = "Outra aba deste aparelho está lançando um pedido guardado. Espere um instante e toque de novo.";
 /** A Frente de Caixa manda o papel para a cozinha na hora, mesmo sem internet (ajuste 1 da revisão). */
 export const PAPEL_NA_COZINHA = "O papel dele já foi mandado para a cozinha.";

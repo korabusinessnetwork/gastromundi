@@ -10,7 +10,9 @@ import { MOTIVO_ESPERA_O_CAIXA, esperaOCaixa } from "@/features/comandas/regras/
 import { refazerGravacaoQueEsperou } from "@/features/comandas/regras/gravacaoQueEsperou";
 import { COMANDA_FECHADA } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 import { COLUNAS_COMANDA } from "@/features/comandas/dados/comandaPorNumero";
-import { semAComanda } from "@/features/comandas/dados/comandaQueSaiu";
+import { esperaOPassoAnterior } from "@/features/comandas/regras/transferenciaNaFila";
+import { destinoRecusou, esperar, semAComanda } from "@/features/comandas/dados/comandaQueSaiu";
+import { recusaPelaMensalidade } from "@/features/caixa/regras/esperaDaFila";
 import { assinaturaAtivaNoBanco } from "@/features/assinatura/dados/assinatura";
 import { separarCampos, COLUNAS_REPLAY_PENDING } from "@/lib/camposPermitidos";
 import { filaOffline } from "@/lib/offline/filaApp";
@@ -137,7 +139,9 @@ export async function excluirComanda(op) {
   const naFila = () => filaOffline.listar();
   // Sem a trava entre abas do navegador, outra aba pode ter mandado esta operação e tirado da fila no meio desta
   // passada. Não há mais o que apagar: a comanda que está lá agora é a do cliente seguinte (ajuste 3 da revisão).
+  // Nem a que esvaziaria a origem de uma transferência que não aconteceu (rodada 348).
   if (!naFila().some(({ uid }) => uid === op.uid)) return { data: [], error: null };
+  if (op.transferencia && esperaOPassoAnterior(op, naFila())) return esperar(ESPERA_O_PASSO);
   if (!Array.isArray(op.linhas)) return apagarComanda(op.id);
   const resposta = await excluirComandaConferida(op.id, { linhas: op.linhas, chave: op.uid });
   if (resposta.sobrou) {
@@ -166,6 +170,31 @@ export async function gravarItensComanda({ id, items, baseUids, total }) {
   }));
 }
 
+/** A recusa que tira a operação da fila: não é a rede, nem a mensalidade, nem algo que espera uma pessoa. */
+const recusadaDeVez = (error) => Boolean(error) && !isErroDeRede(error) && !error.manterNaFila && !error.guardarNaFila
+  && !error.pararNaMensalidade && !recusaPelaMensalidade(error);
+const ESPERA_O_PASSO = "o passo de antes desta transferência ainda não teve resposta";
+
+/**
+ * O reenvio dos itens. A operação é lida da fila na hora, e não da lista do começo da passada: uma transferência que não
+ * aconteceu pode ter mudado esta, ou tirado ela dali (rodada 348, ajuste 3 da revisão). As de uma transferência sobem na
+ * ordem, e a que já teve resposta não vai de novo: ela só sai da fila no fim da passada.
+ *
+ * @param {object} daPassada a operação `update_itens` da fila
+ */
+export async function reenviarItensComanda(daPassada) {
+  const ops = filaOffline.listar();
+  const naFila = ops.find(({ uid }) => uid === daPassada.uid);
+  const { transferencia } = daPassada;
+  if (!transferencia) return enviarItensDaFila(naFila ?? daPassada);
+  if (!naFila || naFila.transferencia?.resolvida) return { error: null };
+  if (esperaOPassoAnterior(naFila, ops)) return esperar(ESPERA_O_PASSO);
+  const resposta = await enviarItensDaFila(naFila);
+  if (transferencia.papel === "destino" && recusadaDeVez(resposta.error)) return destinoRecusou(naFila, resposta);
+  if (!resposta.error) filaOffline.atualizarPorUid(naFila.uid, { transferencia: { ...transferencia, resolvida: true } });
+  return resposta;
+}
+
 /**
  * Itens lançados sem internet, no reenvio da fila (rodada 0.4, D-05): sobem pela mesma função que mescla no banco, com
  * os itens que a tela conhecia como base. Assim o que outro aparelho lançou nesse meio tempo fica na conta.
@@ -178,7 +207,7 @@ export async function gravarItensComanda({ id, items, baseUids, total }) {
  *
  * @param {object} op a operação `update_itens` da fila
  */
-export async function reenviarItensComanda(op) {
+async function enviarItensDaFila(op) {
   const esperas = Number(op.guardadaPorMotivo?.[MOTIVO_ESPERA_O_CAIXA]) || 0;
   let gravacao = op;
   if (esperas > (op.refeitaNaEspera ?? 0)) {

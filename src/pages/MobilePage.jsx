@@ -27,6 +27,7 @@ import {
   removerEspera, itensParaMostrar, totalEspera, resumoEsperas
 } from "@/features/comandas/regras/pedidosEmEspera";
 import { avisoDaEsperaLevada, textoDaListaGuardada } from "@/features/comandas/regras/esperasGuardadas";
+import { fraseDaParada, textoDePorNaComanda, vaiNoLote } from "@/features/comandas/regras/esperaParada";
 import { avisoDoCardapioMudado } from "@/features/comandas/regras/pedidoConferido";
 import { observacoesDoItem } from "@/features/comandas/regras/observacaoDoItem";
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
@@ -276,7 +277,8 @@ export default function MobilePage() {
     nome: esp.comanda,
     itensTexto: itensParaMostrar(esp.items).map(textoItemEspera).join(", "),
     total: totalEspera(esp),
-    erro: esp.erro,
+    erro: vaiNoLote(esp) ? esp.erro : fraseDaParada(esp),
+    parada: vaiNoLote(esp) ? null : { botao: textoDePorNaComanda(esp), deOutro: Boolean(esp.aberta) },
     aviso: avisoDaEsperaLevada(esp),
     mudancas: esp.mudancas,
   }));
@@ -296,8 +298,8 @@ export default function MobilePage() {
       ? existeLanc
         ? "Abrir Comanda"
         : "Criar Comanda"
-      : esperas.length > 0
-      ? `Revisar e lançar todos (${esperas.length + 1})`
+      : esperas.some(vaiNoLote)
+      ? `Revisar e lançar todos (${esperas.filter(vaiNoLote).length + 1})`
       : existeLanc
       ? "Adicionar à Comanda"
       : "Criar e Lançar";
@@ -532,6 +534,9 @@ export default function MobilePage() {
         }
         onEnviarTodos={enviarEsperas}
         onTirar={tirarForaDaEspera}
+        onPor={tela.esperaParada.porNaComanda}
+        onTrocar={tela.esperaParada.trocar}
+        verTroca={tela.esperaParada.verTroca}
         enviando={salvando}
         conferindo={conferindoEsperas}
         guardado={{ ok: esperasGuardadas, texto: textoDaListaGuardada(esperasGuardadas) }}

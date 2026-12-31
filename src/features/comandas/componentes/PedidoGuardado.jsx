@@ -2,8 +2,9 @@ import { ENTRAR_DE_NOVO_NESTE_APARELHO } from "@/features/caixa/regras/esperaDaF
 import { usePedidoGuardado } from "@/features/comandas/hooks/usePedidoGuardado";
 import {
   LANCAR_PRECISA_DO_CAIXA, NAO_SABE_O_QUE_ENTROU, PAPEL_NA_COZINHA, PRECISA_DE_INTERNET, SEM_SABER_A_COMANDA,
-  detalhesDaLinha, perguntaDeDescartar, qualComanda, quandoFoi, quantidadeDaLinha, textoDaSituacao, textoDeQuemLancou, textoDoBotaoDeLancar,
+  perguntaDeDescartar, qualComanda, quandoFoi, textoDaSituacao, textoDeQuemLancou, textoDoBotaoDeLancar,
 } from "@/features/comandas/regras/avisoDoPedidoGuardado";
+import ItensDoPedido from "./ItensDoPedido";
 
 /** Por que o Lançar de novo está parado, ou null quando dá para tocar nele. */
 function porQueNaoDaParaLancar({ comanda }, { loginDaSessao, semInternet, caixaFechado }) {
@@ -29,17 +30,7 @@ export default function PedidoGuardado({ cartao, aoMudar, aoResolver }) {
       {cartao.pedidos.map((pedido) => (
         <div key={pedido.uid} className="aviso-pedidos-guardados__pedido">
           <div className="aviso-vendas-guardadas__motivo">{textoDeQuemLancou(pedido)}</div>
-          <ul className="aviso-pedidos-guardados__itens">
-            {pedido.linhas.map((linha) => (
-              <li key={linha.uid} className="aviso-pedidos-guardados__item">
-                <span className="aviso-pedidos-guardados__quantidade">{quantidadeDaLinha(linha)}×</span>
-                <span>
-                  {linha.name}
-                  {detalhesDaLinha(linha) && <span className="aviso-pedidos-guardados__detalhe">{detalhesDaLinha(linha)}</span>}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <ItensDoPedido linhas={pedido.linhas} />
           {pedido.noPapel && <div className="aviso-vendas-guardadas__acao">{PAPEL_NA_COZINHA}</div>}
         </div>
       ))}
@@ -76,7 +67,7 @@ export default function PedidoGuardado({ cartao, aoMudar, aoResolver }) {
         <>
           {parado && <div className="aviso-vendas-guardadas__acao">{parado}</div>}
           <div className="aviso-vendas-guardadas__linha aviso-pedidos-guardados__botoes">
-            <button type="button" disabled={ocupado || Boolean(parado)} onClick={pedirParaLancar} className="aviso-vendas-guardadas__botao">
+            <button type="button" disabled={ocupado || Boolean(parado)} onClick={() => pedirParaLancar()} className="aviso-vendas-guardadas__botao">
               {ocupado ? "Conferindo..." : "Lançar de novo"}
             </button>
             <button type="button" disabled={ocupado || semBanco} onClick={pedirParaDescartar} className="aviso-vendas-guardadas__botao aviso-vendas-guardadas__botao--discreto">

@@ -26,7 +26,7 @@ vi.mock("@/features/cardapio/dados/gruposEscolha", () => ({ carregarTodosGrupos:
 vi.mock("@/features/jarvas/dados/jarvas", () => ({ emitirEvento: vi.fn() }));
 vi.mock("@/features/jarvas/dados/jarvasEngine", () => ({ executarAnaliseJarvas: vi.fn() }));
 vi.mock("@/lib/captcha", () => ({ tokenDoCaptcha: vi.fn(() => Promise.resolve(null)) }));
-vi.mock("@/lib/observabilidade", () => ({ reportarFalha: vi.fn(), reportarInconsistencia: vi.fn(), setTenantObservabilidade: vi.fn() }));
+vi.mock("@/lib/observabilidade", async (original) => ({ ...(await original()), reportarFalha: vi.fn(), reportarInconsistencia: vi.fn(), setTenantObservabilidade: vi.fn() }));
 vi.mock("@/components/shared/IndicadorRede", () => ({ default: () => null }));
 vi.mock("@/features/tenant/dados/tenant", () => ({
   buscarBootstrapTenant: vi.fn(() => Promise.resolve({ data: null, error: null })), moduloHabilitado: () => true, addonHabilitado: () => false,
@@ -101,6 +101,8 @@ describe("e o número já é de outro cliente", () => {
     await passar(CICLO);
     expect(ponte.confirmacoes).toEqual([]);
     expect(noBanco()).toEqual([["5", "8", ["Suco"]]]);
+    // O erro diz de quem é a comanda, e o serviço de erros lê o console (ajuste 3 da revisão).
+    expect(console.error).not.toHaveBeenCalled();
 
     await passar(CICLO * 3);
     expect(noBanco()).toEqual([["5", "8", ["Suco"]], ["5", "3", ["Cerveja"]]]);

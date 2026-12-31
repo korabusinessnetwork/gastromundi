@@ -156,6 +156,16 @@ describe("o que a Frente de Caixa levou para outra comanda, com uid novo e sem m
     expect(nomes(faltou(o, { ops: [o, op([tres], [{ ...tres, qty: 2 }], { id: "c6" })], outras: [{ id: "c6", items: [tres] }] }))).toEqual(["Picanha×1"]);
   });
 
+  // Ajuste 3 da revisão: a comanda que já foi paga com ela não muda mais, e o que este aparelho ia fazer lá não conta.
+  it("mas na cópia do arquivo ela conta: foi paga ali, e este aparelho não a tira mais de lá", () => {
+    const paga = { ...la, arquivada_em: "2026-12-30T18:00:00.000Z" };
+    const tiraria = op([la.items[0]], [], { id: "c6" });
+    expect(faltou(o, { ops: [o, tiraria], outras: [paga] })).toEqual({ faltam: [], naoSabe: false });
+    // A que uma transferência trouxe continua sem prova, e o aviso diz que não sabe em vez de afirmar que ela não entrou.
+    const trouxe = op([CERVEJA], [CERVEJA, PICANHA], { jaLancados: true });
+    expect(faltou(trouxe, { ops: [trouxe, tiraria], outras: [paga] })).toEqual({ faltam: [PICANHA], naoSabe: true });
+  });
+
   it("mas o que este aparelho lança nela sem conhecer a linha, ou a mesa que muda, não a desfaz", () => {
     const SUCO = { uid: "s1", name: "Suco", price: 9, qty: 1 };
     for (const depois of [op([], [SUCO], { id: "c6" }), { uid: "m", tipo: "update", id: "c6", __tenant: T, changes: { mesa: "9" } }, { ...op([la.items[0]], [], { id: "c6" }), __tenant: "loja-b" }]) {
@@ -187,8 +197,9 @@ it("a frase: o número quando se sabe, o nome livre, e o que a pessoa estava faz
 it("e com o número já em outra comanda, de quem ela é", () => {
   expect(textoDaComandaFechada("5", { quem: "mesa 8, Ana" })).toBe("A Comanda 5 foi fechada em outro aparelho e já está aberta de novo: mesa 8, Ana. Este pedido não foi lançado. Se é dela, lance de novo. Se não, escolha outra comanda.");
   expect(textoDaComandaFechada("5", { quem: "mesa 8", deItens: false })).toBe("A Comanda 5 foi fechada em outro aparelho e já está aberta de novo: mesa 8. Nada foi gravado. Se é nela mesmo, tente de novo. Se não, escolha outra comanda.");
-  expect(textoDoCarrinhoQueFicou("5", "mesa 8")).toContain("Se é dela, toque em “Lançar pedido” para pôr nela. Se não, toque em “Voltar” e lance em outra comanda.");
+  expect(textoDoCarrinhoQueFicou("5", "mesa 8")).toContain("Se é dela, toque em “Lançar pedido” para pôr nela. Se não, toque em “Lançar em outra comanda”, e ele vai junto.");
   expect(textoDoCarrinhoQueFicou("5")).toContain("para abrir a comanda de novo com ele");
+  for (const quem of [null, "mesa 8"]) expect(textoDoCarrinhoQueFicou("5", quem, { nadaTransferido: true })).toBe(`Nada foi transferido. ${textoDoCarrinhoQueFicou("5", quem)}`);
 });
 
 it("o espelho do delivery, e a operação que não está guardada por isto, ficam de fora", () => {
