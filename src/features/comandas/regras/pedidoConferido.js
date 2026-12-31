@@ -171,11 +171,13 @@ export const daParaMontar = (mudancas) => mudancas.some((m) => m.montar?.pode);
  * A linha fixa embaixo da lista do carrinho: o que fazer com o que trava, e que o total já é
  * com o preço de agora. Null sem mudança.
  */
-export function resumoDasMudancas(mudancas) {
+export function resumoDasMudancas(mudancas, { enviando = false } = {}) {
   const travam = mudancas.filter((m) => m.trava).length;
   const precos = mudancas.length - travam;
   const partes = [];
-  if (travam > 0) partes.push(`Para lançar, ${daParaMontar(mudancas) ? "monte de novo ou tire" : "tire"} do pedido ${plural(travam, "o item que não pode ir", `os ${travam} itens que não podem ir`)}.`);
+  const quais = plural(travam, "o item que não pode ir", `os ${travam} itens que não podem ir`);
+  if (travam > 0 && enviando) partes.push(`Os pedidos em espera estão sendo enviados. Espere terminar para resolver ${quais}.`);
+  else if (travam > 0) partes.push(`Para lançar, ${daParaMontar(mudancas) ? "monte de novo ou tire" : "tire"} do pedido ${quais}.`);
   if (precos > 0) partes.push(`${precos} ${plural(precos, "item mudou", "itens mudaram")} de preço, e o total já é o de agora.`);
   return partes.length > 0 ? partes.join(" ") : null;
 }

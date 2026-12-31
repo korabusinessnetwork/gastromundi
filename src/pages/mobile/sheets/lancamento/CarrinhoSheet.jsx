@@ -19,15 +19,15 @@
  * o mais e o menos e ganha "Tirar do pedido", que chama `onTirar(item._key)`; quem
  * trava o "Lançar pedido" é o shell, por `podeConfirmar`. O que trava porque a escolha acabou (`mudanca.montar`, rodada
  * 350) ganha também o "Montar de novo", que chama `onMontar(item._key, mudanca)`: parado, com o motivo na frase, enquanto
- * não dá para montar.
+ * não dá para montar. Com as esperas sendo enviadas (`enviando`), os dois param, e o rodapé diz que é para esperar.
  *
  * A linha que veio do pedido da mesa diz isso embaixo (rodada 340), e quanto a pessoa pôs a mais do
  * mesmo item, que vai em outra linha.
  *
  * `observacao` (rodada 343): o Obs. do computador na linha do item, `{ abrir, escrever, confirmar, desistir,
  * tirar }`, todas pela chave do item. O texto que está no campo vem no próprio item (`escrevendo`) e vale mesmo
- * sem confirmar: fechar o carrinho, por qualquer caminho, o transforma em etiqueta. No item que não pode ir só dá
- * para ler a observação: ou ele sai, ou ela vai com o que for montado no lugar.
+ * sem confirmar: fechar o carrinho, por qualquer caminho, o transforma em etiqueta. No item que não pode ir não se
+ * escreve outra observação, e o xis da que existe continua tirando: ou ele sai, ou ela vai com o que for montado no lugar.
  *
  * `porLer` (rodada 343): a frase do pedido da mesa que espera o Entendi no alto da página. O carrinho a cobre, e
  * ela diz o que escrever nele: enquanto vale, vem também no começo da lista.
@@ -68,6 +68,7 @@ export default function CarrinhoSheet({
   textoConfirmar,
   aviso,
   mudancas = [],
+  enviando = false,
   onTirar,
   onMontar,
   observacao,
@@ -75,7 +76,7 @@ export default function CarrinhoSheet({
 }) {
   const listaItens = itens || [];
   const vazio = listaItens.length === 0;
-  const resumo = resumoDasMudancas(mudancas);
+  const resumo = resumoDasMudancas(mudancas, { enviando });
 
   const painelRef = useRef(null);
   const arrasteRef = useRef(null);
@@ -206,6 +207,7 @@ export default function CarrinhoSheet({
                     type="button"
                     className="carrinho-sheet__tirar"
                     onClick={() => onTirar(item._key)}
+                    disabled={enviando}
                     aria-label={`Tirar do pedido: ${item.name}`}
                   >
                     <LuTrash2 aria-hidden="true" />
@@ -280,7 +282,7 @@ export default function CarrinhoSheet({
                           type="button"
                           className="carrinho-sheet__montar"
                           onClick={() => onMontar(item._key, mudanca)}
-                          disabled={!montar.pode}
+                          disabled={enviando || !montar.pode}
                           aria-label={`Montar de novo: ${item.name}`}
                         >
                           <LuRefreshCw aria-hidden="true" />

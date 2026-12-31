@@ -3,7 +3,7 @@
 > **Nota da rodada 349 (2026-12-30, `specs/observacao-linha-nova-e-pergunta.md`)**: os resíduos 1 e 3 daqui estão fechados. O toque no cardápio cria uma linha sem observação quando a que existe tem, e o mais da linha continua somando nela: a parte do
 > critério 12 sobre tocar no produto de novo e o primeiro caso da seção 6 deixaram de valer. Tirar a observação do cliente, na linha do pedido da mesa, pergunta antes.
 >
-> **Nota da rodada 350 (2026-12-31, `specs/montar-de-novo-com-observacao.md`)**: o resíduo 2 daqui está fechado. O item que trava porque a escolha acabou é montado de novo no mesmo lugar, com a quantidade e a observação. No critério 17, a observação dele continua só para ler, e agora vai com o item novo.
+> **Nota da rodada 350 (2026-12-31, `specs/montar-de-novo-com-observacao.md`)**: o resíduo 2 daqui está fechado. O item que trava porque a escolha acabou é montado de novo no mesmo lugar, com a quantidade e a observação. No critério 17, no item travado não se escreve outra observação, mas o xis continua tirando a que existe; a que fica vai com o item novo.
 
 ## 1. Escopo
 Decisão do dono de 2026-12-30, em resposta a "O celular do garçom não tem onde escrever observação. Quer que eu coloque um campo igual ao Obs. do computador?": sim.

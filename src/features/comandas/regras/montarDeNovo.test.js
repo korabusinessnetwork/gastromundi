@@ -74,6 +74,38 @@ describe("se o item travado pela escolha se monta de novo aqui", () => {
     expect(m.montar).toEqual({ pode: false, porque: "Este celular ainda não tem as opções deste item: recarregue a página com internet." });
   });
 
+  // Integração da rodada 350 (revisão e revisão de segurança): a tela conhecia um dos grupos e faltava o outro. A folha perguntava
+  // só o sabor, e o Refri Grande ia para a cozinha sem o tamanho e mais barato, sem nada dizer.
+  describe("com só parte das escolhas do item conhecida pelo celular", () => {
+    const GRANDE = { id: 7, name: "Grande", price: 0, category: "Tamanhos", active: true };
+    const comTamanho = { combo: { escolhas: [escolha(4, "Coca"), { ...escolha(7, "Grande", 5), grupoId: "g-2" }] } };
+    const TAMANHO = { ...QUAL, id: "g-2", nome: "Tamanho", itens: [{ produtoId: 7, preco: 5, ativo: true }] };
+    const products = [...PRODUTOS, GRANDE];
+
+    it.each([
+      ["a linha da pessoa no pedido da mesa", { escolhasDeAgora: true }, "ok"],
+      ["a cópia guardada no aparelho", {}, "copia"],
+    ])("%s: não monta sem perguntar o que falta", (_qual, extra, cargaOpcoes) => {
+      const [m] = mudancasDe([refri({ ...comTamanho, ...extra })], cardapio({ products, cargaOpcoes }));
+      expect(m.montar).toEqual({ pode: false, porque: "Este celular ainda não tem as opções deste item: recarregue a página com internet." });
+    });
+
+    it("conhecendo os dois, monta, também com os grupos salvos de novo no cadastro, com outro id", () => {
+      const grupos = [{ ...QUAL, id: "n-1" }, { ...TAMANHO, id: "n-2" }];
+      const [m] = mudancasDe([refri({ ...comTamanho, escolhasDeAgora: true })], cardapio({ products, gruposPorProduto: { 3: grupos } }));
+      expect(m.montar).toEqual({ pode: true, produto: REFRI, grupos });
+    });
+
+    it("a escolha que sai de uma categoria também conta como conhecida, e a pausada no grupo também", () => {
+      const grupos = [{ ...QUAL, itens: [{ ...QUAL.itens[0], ativo: false }, QUAL.itens[1]] }, { ...TAMANHO, origem: "categoria", categoria: "Tamanhos", itens: [] }];
+      expect(mudancasDe([refri({ ...comTamanho, escolhasDeAgora: true })], cardapio({ products, gruposPorProduto: { 3: grupos } }))[0].montar.pode).toBe(true);
+    });
+
+    it("com a carga boa, o item da grade se monta com os grupos de agora: o cadastro é que mudou", () => {
+      expect(mudancasDe([refri(comTamanho)], cardapio({ products }))[0].montar.pode).toBe(true);
+    });
+  });
+
   it("com a carga boa, o produto que não tem mais escolha no cadastro se monta sem nenhuma", () => {
     expect(mudancasDe([refri()], cardapio({ gruposPorProduto: {} }))[0].montar).toEqual({ pode: true, produto: REFRI, grupos: [] });
   });

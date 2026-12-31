@@ -14,6 +14,7 @@
 
 import { resolverOpcoes } from "@/features/cardapio/dados/gruposEscolha";
 import { montarItemProdutoEscolhas } from "@/features/cardapio/regras/combos";
+import { temAOpcao } from "@/features/cardapio/regras/conferirItem";
 import { doPedidoDaMesa, mesmaEspera } from "@/features/comandas/regras/esperasGuardadas";
 import { comOQueEstaEscrito, observacoesDoItem } from "@/features/comandas/regras/observacaoDoItem";
 import { comQuantidade, emLista, nomeDoItem } from "@/features/comandas/regras/pedidoConferido";
@@ -45,8 +46,10 @@ function comoMontar({ situacao }, item, { products, gruposPorProduto, cargaOpcoe
   if (!produto) return null;
   const grupos = gruposPorProduto[produto.id] ?? [];
   // O item tem escolhas que o celular não conhece: as da linha da pessoa foram lidas quando o pedido da mesa entrou, e a tela
-  // pode ter aberto antes; a cópia do aparelho também pode ser velha. Sem pergunta nenhuma, ele iria para a cozinha sem o sabor.
-  if (grupos.length === 0 && (item.escolhasDeAgora || cargaOpcoes === "copia")) {
+  // pode ter aberto antes; a cópia do aparelho também pode ser velha. Sem a pergunta, ele iria para a cozinha sem o sabor. Vale
+  // também para uma só delas, como o tamanho. Pela opção e não pelo id do grupo, que muda quando o cadastro é salvo.
+  const conhecida = (e) => grupos.some((g) => temAOpcao(g, e.produtoId, products));
+  if ((item.escolhasDeAgora || cargaOpcoes === "copia") && !(item.combo?.escolhas ?? []).every(conhecida)) {
     return { pode: false, porque: "Este celular ainda não tem as opções deste item: recarregue a página com internet." };
   }
   const semOpcao = grupos.filter((g) => obrigatorio(g) && resolverOpcoes(g, products).length === 0);

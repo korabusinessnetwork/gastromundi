@@ -531,6 +531,7 @@ export default function MobilePage() {
         textoConfirmar="Lançar pedido"
         aviso={avisoDoCarrinho}
         mudancas={mudancasDoCarrinho}
+        enviando={salvando}
         onTirar={tirarDoPedido}
         onMontar={montarDeNovo.doCarrinho}
         observacao={observacao}

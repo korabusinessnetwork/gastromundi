@@ -408,6 +408,34 @@ describe("quando não dá para montar de novo, a tela previne", () => {
     expect(noCarrinho()[0]).toEqual(["Refri", "Fanta", ["sem gelo"]]);
   });
 
+  // Integração (revisão): a lista de esperas fecha com o envio andando, e no carrinho os dois botões continuavam acesos e mudos.
+  it("com as esperas sendo enviadas, os dois botões do carrinho param, e o rodapé diz por quê até o envio terminar", async () => {
+    let liberar;
+    updatePending.mockImplementationOnce(() => new Promise((r) => { liberar = () => r({ error: null }); }));
+    await abrir();
+    await daGrade("Pão");
+    await tocar("Abrir carrinho do pedido");
+    await emEspera("7");
+    await porRefri("Coca");
+    await daGrade("Chope");
+    acabam(4, 1);
+    await tocar(/Revisar e enviar/);
+    await tocar("Enviar todos (1)", folha("Pedidos em espera"));
+    await tocar("Fechar pedidos em espera");
+    await tocar("Abrir carrinho do pedido");
+
+    const saidas = () => ["Montar de novo: Refri", "Tirar do pedido: Refri", "Tirar do pedido: Chope"].map((name) => carrinho().getByRole("button", { name }));
+    for (const b of saidas()) expect(b).toBeDisabled();
+    expect(carrinho().getByText("Os pedidos em espera estão sendo enviados. Espere terminar para resolver os 2 itens que não podem ir.")).toBeInTheDocument();
+    expect(carrinho().queryByText(/^Para lançar, /)).not.toBeInTheDocument();
+
+    await act(async () => { liberar(); });
+    for (const b of saidas()) expect(b).toBeEnabled();
+    expect(carrinho().getByText("Para lançar, monte de novo ou tire do pedido os 2 itens que não podem ir.")).toBeInTheDocument();
+    await montar();
+    expect(noCarrinho()).toEqual([["Refri", "Fanta", []], ["Chope", "", []]]);
+  });
+
   it("o produto que não pede mais escolha: a folha diz, e a pessoa confirma", async () => {
     carregarTodosGrupos.mockResolvedValue({ porProduto: {}, porCombo: {}, error: null });
     await abrirCom();

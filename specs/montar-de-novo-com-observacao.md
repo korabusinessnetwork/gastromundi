@@ -44,7 +44,7 @@ Segurança: observação que troca de item ou some, item que volta depois de lan
   | O celular ainda não conhece as escolhas do item | Este celular ainda não tem as opções deste item: recarregue a página com internet. |
 
   - Com a cópia das opções guardada no aparelho, monta com ela, como a grade.
-  - O último caso é do item que tem escolhas e, para a tela, o produto não tem nenhuma: a linha da pessoa nasce das escolhas lidas quando o pedido da mesa entrou, e a tela pode ter aberto antes de elas existirem; a cópia do aparelho também pode ser velha. A folha abriria sem pergunta, e o refri iria para a cozinha sem o sabor.
+  - O último caso é do item com alguma escolha que não é opção de nenhum grupo que a tela conhece, todas ou só uma delas, como o tamanho (na integração; antes valia só quando a tela não conhecia grupo nenhum). A linha da pessoa nasce das escolhas lidas quando o pedido da mesa entrou, e a tela pode ter aberto antes de elas existirem; a cópia do aparelho também pode ser velha. A folha abriria sem a pergunta que falta, e o refri iria para a cozinha sem o sabor, ou sem o tamanho e mais barato. A comparação é pela opção, e não pelo id do grupo, que muda quando o cadastro é salvo. Recarregada a página com internet, o botão anda.
   - Com a carga boa e o produto sem escolha nenhuma no cadastro, a folha abre, diz "Este item não tem mais escolhas. É só confirmar.", e o item vira o produto simples.
 - **O produto inteiro fora da venda** (`fora`) continua só com "Tirar do pedido".
 - **O combo fica só com "Tirar do pedido".** Conferido: a grade do celular não monta combo (os cartões são só de produtos, e o comentário de `useMobilePage` diz o mesmo). Um combo só chega à linha da pessoa pelo mais da linha do pedido da mesa. A frase dizia "Monte de novo com outra escolha.", que ali não dá para fazer. Agora diz "Combo só se monta
@@ -87,7 +87,7 @@ Um: "diz que vale o preço de agora, com quanto era..." (`celular.esperas.test.j
 9. Se outro aparelho lança o pedido da mesa com a folha aberta, e as linhas mudam de lugar, a troca é na linha certa. Prova: "outro aparelho lança o pedido..." (mesa).
 10. O produto que acaba com a folha aberta para o botão, com quem avisou, e volta a deixar quando volta. Prova: "o produto acaba com a folha aberta..." (tela).
 11. O produto fora da venda só tem "Tirar do pedido". Prova: "o produto inteiro saiu da venda..." (tela e regra).
-12. Sem opção à venda, com as opções a caminho, sem elas e sem cópia, ou com escolhas que o celular não conhece, o botão fica parado e a frase diz por quê; ele anda quando o motivo passa. Prova: "nenhuma opção à venda...", "as opções não carregaram...", "sem internet, com a carga ainda a caminho..." e, na espera, "sem opção nenhuma à venda..." (tela); os 3 de "não dá agora..." e os 2 de "não monta sem perguntar" (regra).
+12. Sem opção à venda, com as opções a caminho, sem elas e sem cópia, ou com escolhas que o celular não conhece, o botão fica parado e a frase diz por quê; ele anda quando o motivo passa. Prova: "nenhuma opção à venda...", "as opções não carregaram...", "sem internet, com a carga ainda a caminho..." e, na espera, "sem opção nenhuma à venda..." (tela); os 3 de "não dá agora..." e os 4 de "não monta sem perguntar" (regra), com "conhecendo os dois, monta..." do outro lado.
 13. Com a cópia do aparelho, monta com ela. Prova: "sem internet, com a cópia..." (tela).
 14. O produto que não pede mais escolha é trocado com um confirmar. Prova: "o produto que não pede mais escolha..." (tela).
 15. O combo não ganha botão, e a frase diz onde ele se monta. Prova: "o combo, que a grade do celular não monta..." (regra).
@@ -95,7 +95,7 @@ Um: "diz que vale o preço de agora, com quanto era..." (`celular.esperas.test.j
 17. O item que pode já estar numa comanda continua com a linha que pede para conferir. Prova: "o que voltou do aparelho..." (tela).
 18. Na espera, cada item travado tem o seu botão, com a observação na frase, e o novo leva a quantidade e a observação, na tela, no aparelho e na comanda. Prova: "cada item tem o seu botão..." (tela).
 19. A espera trocada fica com a hora nova, também com o relógio atrasado. Prova: a mesma, e "troca só aquele item..." (regra).
-20. Durante o envio os botões param, e a folha que já estava aberta também. Prova: "durante o envio nada muda..." (tela).
+20. Durante o envio os botões param, na espera, no lançamento e no carrinho, onde o rodapé diz que é para esperar, e a folha que já estava aberta também. Prova: "durante o envio nada muda..." e "com as esperas sendo enviadas, os dois botões do carrinho param..." (tela).
 21. A espera que saiu da lista não volta. Prova: "ela saiu da lista com a folha aberta..." (tela); os 3 de "nada muda, e nada volta" (regra).
 22. No lançamento já aberto há o mesmo botão, e a comanda digitada continua. Prova: "no lançamento já aberto..." e "nada vai, e a frase diz as duas saídas..." (tela).
 23. O rodapé, o erro do lançamento e o da espera dizem as duas saídas quando há o que montar, e só a de tirar quando não há. Prova: os 2 de "o rodapé do carrinho" (regra); "enviada sem resolver..." e "nada vai..." (tela).
@@ -157,7 +157,7 @@ troca pedida. A coluna "sem a camada" é a mesma tela com ela desligada, só em 
 | Tirar do pedido, no carrinho | 0 de 64 | 9 de 24 (40 de 64 antes desta rodada) | Tirava o item travado de baixo também |
 
 ## 8. Segurança
-Lido o diff com as skills `security-review` e `security-audit` (modo guia, só do que mudou), sem nada a corrigir. O que foi olhado com mais atenção:
+Na construção, o diff foi lido com os critérios da `security-audit` em modo guia. Depois, a revisão de segurança da rodada rodou as skills `security-review` e `security-audit` e mais dois focos, cada um com verificador: nenhum achado alto nem médio, e dois baixos, corrigidos na integração (seção 12). O que foi olhado com mais atenção:
 - **Observação que troca de item ou some.** A troca é na linha achada pela chave, na lista de agora, e só ela muda: as outras são os mesmos objetos. Na espera, a versão e o lugar dizem qual é. O que está no campo é confirmado na mesma conta que monta o item novo. Não há caminho em que a observação saia do antigo sem entrar no novo.
 - **Item que volta depois de lançado.** Sem a chave no carrinho, ou com a espera em outra versão, a função devolve a mesma lista: não há como acrescentar. Durante um envio os botões param e a folha aberta não troca, então o que está a caminho do banco é o que a tela mostrava. O envio não mudou.
 - **A linha que pede para conferir** a comanda não cai com a troca (critério 17): cairia pelo caminho antigo, e o pedido poderia ir duas vezes.
@@ -214,3 +214,13 @@ Em `useMobilePage.js`, a linha `const [salvando, setSalvando]` e a `telaPrincipa
 - **41 mutações** do código novo, uma por vez, com o código restaurado e conferido: todas pegas. Na primeira passada duas escaparam, a lista que rola com o carrinho aberto e o botão que não para na lista de espera, e cada uma ganhou a cobrança que faltava.
 - **Toque duplo no Chrome**: 0 errado em 320, contra 46 em 120 com a camada desligada.
 - `npm run lint` sem erro e sem aviso; `npm test` com 950 arquivos e 16455 testes, verde; `npm run build` limpo. Sem migration, sem banco e sem cenário.
+
+## 12. Integração
+2026-12-31. A revisão aprovou a rodada com quatro pontos menores, e a revisão de segurança achou dois baixos, que são dois dos quatro. Os quatro foram corrigidos:
+
+1. **O carrinho durante o envio das esperas.** A lista de esperas fecha com o envio andando, e no carrinho "Montar de novo" e "Tirar do pedido" ficavam acesos e não faziam nada. Agora os dois param, e o rodapé diz: "Os pedidos em espera estão sendo enviados. Espere terminar para resolver o item que não pode ir.". Terminado o envio, voltam sozinhos. O silêncio do "Tirar do pedido" era anterior.
+2. **O celular que conhece só parte das escolhas do item** montava sem perguntar o que faltava, e o item ia para a cozinha sem o tamanho e mais barato. O botão agora para também nesse caso (seção 3).
+3. **As duas frases que diziam "só para ler"**, no comentário do carrinho e na nota de `specs/observacao-no-celular.md`: o xis da observação continua valendo no item travado.
+4. **O registro da revisão de segurança** na seção 8, que citava uma skill antes de ela ter rodado.
+
+6 testes novos (5 da regra e 1 da tela); os 3 que cobram os defeitos foram vistos falhando antes, e os outros 3 guardam o que não podia mudar.
