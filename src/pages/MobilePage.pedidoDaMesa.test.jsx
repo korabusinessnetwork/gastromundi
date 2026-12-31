@@ -536,7 +536,7 @@ describe("o garçom e o pedido que veio da mesa", () => {
       });
 
       // Ajuste 1 da revisão: sem a etiqueta, a folha encolhia e a lixeira do Chope descia para baixo do dedo.
-      it("tirada, o lugar dela fica por um instante, sem nada que se toque, e o Lançar pedido já vai sem ela", async () => {
+      it("tirada, o lugar dela fica, sem nada que se toque, e o Lançar pedido já vai sem ela", async () => {
         await perguntar();
         await clicar("Tirar", carrinho());
         const lugar = linhas()[0].getByText("Observação tirada").parentElement;
@@ -547,6 +547,18 @@ describe("o garçom e o pedido que veio da mesa", () => {
         await lancar();
         await waitFor(() => expect(atualizou).toHaveBeenCalledTimes(1));
         expect(postos()).toEqual([["Chope", 2, [], "ped1"]]);
+      });
+
+      // Ajuste 2 da revisão: ele fechava sozinho, com o dedo já a caminho do botão seguinte.
+      it("o lugar dela fica enquanto a pessoa mexe na lista, e o carrinho fechado e aberto de novo volta sem ele", async () => {
+        await perguntar();
+        await clicar("Tirar", carrinho());
+        await clicar("Aumentar quantidade de Chope", carrinho());
+        expect(screen.getByText("Observação tirada")).toBeInTheDocument();
+        await clicar("Fechar", carrinho());
+        await clicar("Abrir carrinho do pedido");
+        expect(screen.queryByText("Observação tirada")).not.toBeInTheDocument();
+        expect(linhas()).toHaveLength(2);
       });
 
       it("sem resposta, no Lançar pedido, a observação vai com o item", async () => {

@@ -259,6 +259,8 @@ describe("a observação tirada segura o lugar dela, e o segundo toque do mesmo 
     const [item, setItem] = useState(inicial);
     return <ObservacoesDoItem item={item} onEscrever={nada} onConfirmar={nada} onDesistir={nada} onTirar={(n) => setItem((i) => semObservacao(i, n))} />;
   }
+  /** O item no meio da lista, com outro embaixo, e a tela em volta dela, como nas duas telas. */
+  const Tela = ({ item }) => <><ul><li><Linha inicial={item} /></li><li><button type="button">Mais do outro item</button></li></ul><button type="button">Fora da lista</button></>;
   /** O que está na tela, de cima para baixo. */
   const naTela = () => [...document.querySelectorAll(".observacao-do-item")].map((e) => e.querySelector(".observacao-do-item__texto").textContent);
   const clicar = (nome) => fireEvent.click(screen.getByRole("button", { name: nome }));
@@ -268,7 +270,7 @@ describe("a observação tirada segura o lugar dela, e o segundo toque do mesmo 
     vi.useFakeTimers();
     // Cada observação com a sua altura, como na tela: a pergunta é a mais alta.
     const altura = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function () { return this.matches("[role=group]") ? 84 : 46; });
-    try { render(<Linha inicial={item} />); conferir(); } finally { altura.mockRestore(); vi.useRealTimers(); }
+    try { render(<Tela item={item} />); conferir(); } finally { altura.mockRestore(); vi.useRealTimers(); }
   };
 
   it.each([["do cliente, pelo Tirar", DA_MESA, "84px"], ["da pessoa, pelo xis", DA_PESSOA, "46px"]])("na linha %s: no mesmo lugar, da altura que tinha, sem botão", (_de, item, altura) => {
@@ -279,25 +281,34 @@ describe("a observação tirada segura o lugar dela, e o segundo toque do mesmo 
       expect(lugar.querySelector("button")).toBeNull();
       expect(lugar.style.getPropertyValue("--altura-que-tinha")).toBe(altura);
       expect(regra(".observacao-do-item--tirada")).toMatch(/height: var\(--altura-que-tinha\);/);
-      // Uns 600 ms depois ainda pode ser o mesmo gesto (rodada 340).
-      passar(650);
-      expect(naTela()).toHaveLength(3);
-      passar(100);
+      clicar("Fora da lista");
       expect(naTela()).toEqual(["sem gelo", "com limão"]);
     });
   });
 
-  it("cada toque, em qualquer lugar, recomeça a espera: a lista não anda no meio do gesto seguinte", () => {
+  // Ajuste 2 da revisão. O lugar fechava sozinho 700 ms depois, no ritmo de quem faz dois cliques seguidos de propósito: o item
+  // de baixo subia com a pessoa já mirando, e o clique caía na lixeira dele.
+  it("a lista não anda sozinha, nem com o que a pessoa faz nela: nem o tempo, nem o mouse, nem o toque em outro item", () => {
+    comRelogio(DA_PESSOA, () => {
+      tirar("copo alto");
+      const fica = () => expect(naTela()).toEqual(["sem gelo", "Observação tirada", "com limão"]);
+      for (const ms of [700, 100, 100, 100, 60000]) { passar(ms); fica(); }
+      fireEvent.pointerMove(document.body, { pointerType: "mouse" });
+      fica();
+      fireEvent.pointerDown(screen.getByRole("button", { name: "Mais do outro item" }));
+      clicar("Mais do outro item");
+      passar(60000);
+      fica();
+    });
+  });
+
+  // No começo do toque, a folha do celular encolheria com o dedo na tela, e ele erraria o botão que tocou.
+  it("fecha no fim do toque fora da lista, e não no começo", () => {
     comRelogio(DA_MESA, () => {
       tirar("copo alto");
-      for (let n = 0; n < 3; n++) {
-        passar(600);
-        fireEvent.pointerDown(document.body);
-        expect(naTela()).toContain("Observação tirada");
-      }
-      passar(650);
+      fireEvent.pointerDown(screen.getByRole("button", { name: "Fora da lista" }));
       expect(naTela()).toContain("Observação tirada");
-      passar(100);
+      clicar("Fora da lista");
       expect(naTela()).toEqual(["sem gelo", "com limão"]);
     });
   });
@@ -312,7 +323,7 @@ describe("a observação tirada segura o lugar dela, e o segundo toque do mesmo 
       expect(naTela()).toEqual(ficou);
       tirar(ultima);
       expect(naTela()).toEqual(["Observação tirada", "Observação tirada", "Observação tirada"]);
-      passar(750);
+      clicar("Fora da lista");
       expect(naTela()).toEqual([]);
     });
   });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
@@ -199,6 +199,36 @@ describe("o toque no cardápio não leva a observação que já está escrita", 
 });
 
 // Ajuste 1 da revisão: o carrinho também sai da tela sem ninguém tocar em nada, e aí o campo não perde o foco: ele some.
+// Ajuste 2 da revisão da rodada 349. O lugar da observação tirada fechava sozinho 700 ms depois do clique, e o item de baixo
+// subia: quem tirava a do Chope e mirava o xis do Pão clicava na lixeira do item seguinte, que com 1 unidade sai sem aviso. O
+// jsdom não desenha: aqui se cobra que nada fecha até o clique fora da lista. Onde o clique cai foi medido no Chrome (spec).
+describe("tiradas duas observações em seguida, em itens vizinhos, a lista não anda entre um clique e o outro", () => {
+  const lugares = () => screen.queryAllByText("Observação tirada");
+  const passar = (ms) => act(() => { vi.advanceTimersByTime(ms); });
+  const clicar = (nome) => fireEvent.click(screen.getByRole("button", { name: nome }));
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("os lugares ficam até o clique fora dela, que conta, e fecham juntos", async () => {
+    await user.type(campo(), "sem gelo{Enter}");
+    await tocar("Adicionar observação em Pão");
+    await user.type(campo(), "sem glúten{Enter}");
+    vi.useFakeTimers();
+    clicar("Tirar observação sem gelo");
+    for (const ms of [700, 300, 2500, 60000]) { passar(ms); expect(lugares()).toHaveLength(1); }
+    clicar("Tirar observação sem glúten");
+    passar(60000);
+    expect(lugares()).toHaveLength(2);
+    // O mais de outra linha também é na lista.
+    fireEvent.click(screen.getAllByRole("button", { name: "Aumentar quantidade" })[1]);
+    expect(lugares()).toHaveLength(2);
+    clicar(/^\d*\s?Chope/);
+    expect(lugares()).toHaveLength(0);
+    vi.useRealTimers();
+    await tocar("Lançar pedido");
+    await waitFor(() => expect(gravados()).toEqual([[["Chope", 2, []], ["Pão", 2, []]]]));
+  });
+});
+
 describe("o carrinho sai da tela com o campo aberto", () => {
   const LARGURA = window.innerWidth;
   const virarPara = async (largura) => {

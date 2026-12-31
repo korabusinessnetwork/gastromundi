@@ -101,11 +101,17 @@ Cinco, todos porque cobravam o que o dono mudou:
 
 Do ajuste 1 da revisão (seção 12):
 
-26. O segundo toque no lugar do "Tirar" não tira nem muda mais nada, de 60 a 600 ms depois, com 1, 2 e 3 itens no carrinho e quantidade 1 e 2, em 360, 375, 390, 412 e 430 px. O lugar da observação tirada fica, da altura que tinha e sem botão, por 700 ms, e cada toque recomeça a conta.
-    Prova: "na linha do cliente, pelo Tirar..." e "cada toque, em qualquer lugar..." (etiqueta); "tirada, o lugar dela fica por um instante..." (celular e mesa); Chrome.
+26. O segundo toque no lugar do "Tirar" não tira nem muda mais nada, de 60 a 600 ms depois, com 1, 2 e 3 itens no carrinho e quantidade 1 e 2, em 360, 375, 390, 412 e 430 px. O lugar da observação tirada fica, da altura que tinha e sem botão. Quando ele fecha está no 30.
+    Prova: "na linha do cliente, pelo Tirar..." (etiqueta); "tirada, o lugar dela fica, sem nada que se toque..." (celular e mesa); Chrome.
 27. O mesmo no xis da linha da pessoa, nas duas telas: o segundo toque não põe mais um nem tira a observação de baixo. Prova: "na linha da pessoa, pelo xis..." e os dois de "tiradas em seguida..." (etiqueta); Chrome.
-28. A observação sai do item no primeiro toque: quem lança com o lugar ainda aberto lança sem ela. Prova: "tirada, o lugar dela fica por um instante..." (celular e mesa).
+28. A observação sai do item no primeiro toque: quem lança com o lugar ainda aberto lança sem ela. Prova: "tirada, o lugar dela fica, sem nada que se toque..." (celular e mesa).
 29. Pelo "Deixar" e pela tecla Esc o foco volta ao xis daquela etiqueta, sem rolar a lista. No toque em outro lugar, fica onde a pessoa tocou. Prova: os 2 de "devolve o foco..." e "o toque em outro lugar deixa o foco..." (etiqueta); Chrome.
+
+Do ajuste 2 da revisão (seção 13):
+
+30. A lista não anda sozinha. O lugar da observação tirada não fecha por tempo, nem com o mouse que anda, nem com o toque na própria lista: só no toque, ou no clique, fora dela, e no fim dele. Os lugares de vários itens fecham juntos, e o toque que os fecha conta.
+    Prova: "a lista não anda sozinha..." e "fecha no fim do toque fora da lista..." (etiqueta); "os lugares ficam até o clique fora dela..." (caixa); "o lugar dela fica enquanto a pessoa mexe na lista..." (celular e mesa).
+31. Tiradas duas observações em seguida, em itens vizinhos, com um terceiro item de 1 unidade embaixo, saem as duas e nenhum item se perde. Com o mouse, com o mouse parado no xis e com o dedo, de 500 ms a 8 s entre um toque e o outro, na Frente de Caixa e no celular. Prova: Chrome.
 
 ## 6. Edge cases
 - **O campo aberto e ainda vazio no próprio Chope, e o toque no Chope do cardápio** (só na Frente de Caixa): soma naquela linha, porque não há nada escrito. O que for escrito depois vale para os dois, e o 2 está ao lado do campo.
@@ -119,10 +125,16 @@ Do ajuste 1 da revisão (seção 12):
   de cima: nenhum outro item mudou. Cair no xis de uma linha da pessoa, e tirar a observação dela, precisa de uma observação longa, da linha vizinha com observação e dos dois toques juntos.
 - **Dois toques rápidos no "Deixar"**: o segundo cai no xis, que está no mesmo canto, e a pergunta abre de novo. Nada sai.
 - **Leitor de código de barras com o foco no xis** (Frente de Caixa, depois do "Deixar"): ele termina com Enter, que abre a pergunta, como em qualquer botão que ficou com o foco. O produto lido entra, e nada sai.
-- **O carrinho encolhe depois do "Tirar"** (ajuste 1): com o lugar fechado, 700 ms depois do último toque, a folha do celular que não está cheia desce 58 px com "sem gelo", e até 164 px com 120 letras em 360. Quem encosta o dedo bem nessa hora pode errar o botão, como em qualquer linha que sai do carrinho.
+- **O que anda quando o lugar da observação tirada fecha** (reescrito no ajuste 2). Ele só fecha no toque fora da lista: num produto, no Lançar pedido, no alto da comanda, no X. É a etiqueta e o espaço dela: com "sem gelo", 56 px na Frente de Caixa e 58 no celular; com 120 letras, até 164 px em 360.
+  - **Frente de Caixa, e celular com o carrinho cheio**: sobe o que está embaixo dela na lista.
+  - **Celular com o carrinho que não está cheio**: a folha é presa embaixo, e desce o que está em cima dela, com os botões do próprio item e o alto da folha.
+  - **Carrinho do celular que deixa de estar cheio nessa hora**: um pouco de cada. Em 360x640 com dois itens, o de cima desce 38 px e o de baixo sobe 19.
+  - Os botões fora da lista, o Lançar pedido entre eles, não andam em nenhum caso. O X do carrinho desce com o alto da folha, mas o toque nele já contou, e o carrinho está fechando.
+- **Quem tira e continua mexendo na lista** vê "Observação tirada" até tocar fora dela. O texto continua verdadeiro, e o item já está sem ela. Nada para fechar nem para confirmar.
+- **O campo aberto e vazio num item de baixo, com um lugar guardado em cima** (Frente de Caixa): o toque no cardápio fecha o lugar e põe o produto, e o campo fica onde estava, como no critério 6. Se a lista já estava no começo e o toque só soma, ela não tem o que descer, e o campo sobe junto, com a mão longe dele.
 - **A observação do cliente de 120 letras**: a pergunta tem 152 px de altura em 360x640, inteira, com os dois botões no meio dela.
 - **Outro aparelho lança o pedido com a pergunta aberta**: a linha do cliente sai do carrinho, e a pergunta com ela.
-- **No iPhone, o toque numa parte da tela que não é botão** pode não fechar a pergunta, porque o Safari não avisa a página desse toque. Ela continua ali, e nada sai sem o "Tirar". Não foi medido num aparelho.
+- **No iPhone, o toque numa parte da tela que não é botão** pode não fechar a pergunta, porque o Safari não avisa a página desse toque. Ela continua ali, e nada sai sem o "Tirar". O lugar da observação tirada, do mesmo jeito, só fecha no toque num botão. Não foi medido num aparelho.
 
 ## 7. Medidas no Chrome
 Com a `MobilePage`, a Frente de Caixa e o CSS reais, toque e mouse de verdade, um pedido da mesa de três itens e mais quatro produtos no carrinho. É o carrinho cheio, em que a folha do celular não muda de altura. O carrinho de 1 a 3 itens está na seção 12.
@@ -174,7 +186,8 @@ Só tela: sem migration e sem mudança no banco. Pode ir para a `main` quando a 
 - **A linha nova aparece ao lado da outra**, e o número em cima do produto confirma que o toque contou.
 - **A pergunta aparece onde o dedo tocou**, diz a observação inteira e de quem é o pedido, e responde com os dois verbos da própria frase. Não há janela para fechar.
 - **Errar não custa nada**: o segundo toque, no xis e no "Tirar", o toque em outro lugar e a pressa de lançar mantêm o que o cliente pediu.
-- **Quem tira vê que saiu**: "Observação tirada" aparece no lugar dela, e só depois a lista fecha.
+- **Quem tira vê que saiu**: "Observação tirada" aparece no lugar dela.
+- **A lista não anda embaixo da mão**: o botão que a pessoa vai tocar em seguida está onde ela o viu, com pressa ou sem. O espaço some quando ela vai fazer outra coisa.
 
 ### Resíduos
 1. **A frase do aviso não conta quantas.** Quando só uma parte do que a pessoa pôs está sem a observação, ele diz "O que você pôs a mais entrou sem a observação do cliente". O que manda fazer está certo. A frase mora em `pedidoDaMesa.js`, só leitura nesta rodada. Se valer mudar: "Falta a observação do cliente em
@@ -243,6 +256,7 @@ Do que foi entregue antes do ajuste 1, que tem o resultado dele na seção 12. 2
 - `npm run lint` sem erro e sem aviso; `npm test` com 920 arquivos e 15895 testes, verde; `npm run build` limpo. Sem migration, sem banco e sem cenário.
 
 ## 12. Ajuste 1 da revisão (2026-12-30)
+O tempo de 700 ms desta seção saiu no ajuste 2 (seção 13): o lugar não fecha mais sozinho. As medidas do toque duplo foram refeitas lá, com o mesmo resultado.
 
 ### O que a revisão achou, conferido no código e no Chrome
 1. **Importante, confirmado.** No celular, o toque duplo no "Tirar" tirava também o item do cliente, ou uma unidade dele, sem aviso. O primeiro toque tirava a observação, a etiqueta sumia, e a folha, que é presa embaixo, encolhia. A lixeira ou o menos do mesmo item, que ficam na coluna do "Tirar", desciam para
@@ -284,7 +298,7 @@ No celular, pedido da mesa de 1, 2 e 3 itens, quantidade 1 e 2; na Frente de Cai
 
 O quanto andam os botões do próprio item, no celular. Positivo é para baixo. Os números são do carrinho que não está cheio; a última coluna diz com quantos itens ele enche.
 
-| Tela e observação | Ao perguntar | No "Deixar" | Logo depois do "Tirar" | Quando o lugar fecha | Carrinho cheio com |
+| Tela e observação | Ao perguntar | No "Deixar" | Depois do "Tirar" | Quando o lugar fecha | Carrinho cheio com |
 |---|---|---|---|---|---|
 | 360x640, sem gelo | 0 | 0 | 0 | 58 | 2 itens |
 | 360x640, sem amendoim, alergia | -15 | 15 | 0 | 73 | 2 itens |
@@ -305,3 +319,66 @@ Nenhuma chamada de rede, tabela, permissão ou dado guardado mudou. O lugar que 
 - **9 testes novos**. Vistos falhando antes 8: a etiqueta que sumia sem deixar lugar, e o foco no corpo da página. O do toque em outro lugar já passava, e fica para o foco não ser puxado de volta.
 - **18 mutações** do código novo, uma por vez: 17 pegas na primeira passada. A que escapou, a ordem de duas observações tiradas de cima para baixo, ganhou o teste que faltava, e foi pega.
 - `npm run lint` sem erro e sem aviso; `npm test` com 920 arquivos e 15904 testes, verde; `npm run build` limpo. Na primeira passada da suíte, com a máquina cheia, `manuaisRotulosGuard.test.js` passou dos 5 segundos; sozinho passou em 3, e a suíte inteira foi rodada de novo. Sem migration, sem banco e sem cenário.
+
+## 13. Ajuste 2 da revisão (2026-12-31)
+
+### O que a revisão achou, conferido no código e no Chrome
+1. **Importante, confirmado.** O lugar da observação tirada fechava sozinho 700 ms depois do último toque, que é o ritmo de quem faz dois cliques seguidos de propósito. Na Frente de Caixa, com Pão [sem sal], Coca [bem gelada] e Batata, quem tirava a do Pão e ia ao xis da Coca clicava na lixeira da Batata, que subiu
+   56 px. Com 1 unidade ela saía sem aviso, e a observação da Coca ficava. Repetido aqui com a tela real, mirando 200 ms antes do clique: 12 de 24, todos com 720, 780, 840 e 900 ms.
+2. **Menor, confirmado.** A seção 6 descrevia o risco só no celular e por baixo, e a comparação com a linha que sai do carrinho não valia: aquela move a lista no próprio toque, e esta se movia sozinha.
+
+### Onde a correção é outra, e a prova
+A revisão sugeriu esperar de 2 a 3 segundos e recomeçar a conta com o mouse que anda. Foi construído assim primeiro, com 3 segundos, e medido:
+- Com o mouse funcionou, inclusive parado no xis, com uma regra a mais para ele: 0 de 24, e 0 de 12 parado por até 8 segundos.
+- **Com o dedo, só mudou a hora do defeito.** O dedo não avisa que está mirando. A 3050, 3100 e 3150 ms entre os toques, no tablet de 1180x820, a Batata saiu do pedido do mesmo jeito, 3 de 3. No celular de 360x640, com o carrinho cheio, o toque caiu ao lado e a observação da Coca ficou, também 3 de 3.
+
+A causa não era o tempo ser curto, e sim a lista andar sem ninguém pedir. Por isso o relógio saiu inteiro.
+
+### Decisões
+- **O lugar só fecha no toque fora da lista**, com a mão longe dela. Não há mais tempo nenhum, nem regra só para o mouse, e a mesma linha cobre o mouse, o dedo e quem para no meio para atender o cliente. É o que a pergunta já fazia com o toque em outro lugar.
+- **No fim do toque, e não no começo**, pelo mesmo motivo da pergunta: no celular, com o carrinho que não está cheio, o alto da folha desceria com o dedo no X.
+- **O texto "Observação tirada" não mudou**, nem a altura, nem a falta de botão.
+- **O que o critério da revisão pedia continua cobrado**: o lugar fica de 700 a 1000 ms depois do toque, e o mouse que anda não o fecha. "Recomeçar a espera" deixou de existir porque não há espera.
+
+### Arquivos
+`ObservacoesDoItem.jsx` e `.css`, com `ObservacoesDoItem.test.jsx`, `PDVView.observacao.test.jsx` e `MobilePage.pedidoDaMesa.test.jsx`.
+
+Testes do ajuste 1 que mudaram, todos porque cobravam os 700 ms:
+- "na linha do cliente, pelo Tirar..." e "na linha da pessoa, pelo xis...": o lugar fecha no toque fora da lista, em vez de 750 ms depois.
+- "cada toque, em qualquer lugar, recomeça a espera..." deu lugar a "a lista não anda sozinha, nem com o que a pessoa faz nela...", que cobra mais: nenhum tempo a fecha.
+- Os dois de "tiradas em seguida...": o fim é o toque fora da lista.
+- "tirada, o lugar dela fica por um instante..." (celular e mesa) perdeu o "por um instante" no nome. O que ele cobra é igual.
+
+### Medidas no Chrome
+Duas observações tiradas em seguida, em itens vizinhos, com um terceiro item embaixo. "Errado" é qualquer coisa além das duas que saem, ou, na linha do cliente, da primeira que sai e da segunda que pergunta. No fim, um toque no alto da comanda ou do carrinho fecha os lugares, e nada mais muda.
+
+| Como | Telas | Entre os toques | Com 700 ms | Com 3 s | Agora |
+|---|---|---|---|---|---|
+| Mouse, linha da pessoa | Frente de Caixa, 1366x900, 1920x1080 e 1180x820 | 500, 650, 720, 780, 840, 900, 1000 e 1200 ms | 12 de 24 | 0 de 24 | 0 de 24 |
+| Mouse parado no segundo xis | as mesmas | 3100 e 8000 ms | não medido | 0 de 6 | 0 de 6 |
+| Mouse, linha do cliente | as mesmas | 720, 900 e 3100 ms | não medido | sem erro, sem medir 3100 | 0 de 9 |
+| Dedo, linha da pessoa | Frente de Caixa, 1180x820 e 1024x768; celular, 360x640, 360x800 e 390x844 | 500, 720, 900, 1200, 3050, 3100 e 3150 ms | não medido | errado em 6 de 9 de 3050 a 3150 ms (1180x820, 360x640 e 390x844) | 0 de 35 |
+| Dedo, linha do cliente | 1180x820, 360x800 e 390x844 | 720, 900 e 3100 ms | não medido | sem erro, sem medir 3100 | 0 de 9 |
+
+O toque duplo do ajuste 1, repetido com esta versão:
+
+| Toque duplo | Onde | Agora |
+|---|---|---|
+| "Tirar", linha do cliente | celular, as seis telas da seção 12, com 60, 150 e 600 ms | 0 de 108 |
+| Xis, linha da pessoa | 360x640, 390x844 e 430x932, com 60, 150 e 600 ms | 0 de 54 |
+| Xis, linha da pessoa com duas observações | os mesmos | 0 de 54 |
+| "Tirar" nas bordas e no meio, com a frase da marca mudando de altura | 360x640, 360x800, 390x844 e 430x932 | 0 de 48 |
+| "Tirar" e xis, na Frente de Caixa | as seis telas da seção 12 | 0 de 24 |
+
+- **O quanto anda quando o lugar fecha** é o mesmo da tabela da seção 12, agora no toque fora da lista. O Lançar pedido andou 0 px nos 27 casos.
+- **O campo aberto e vazio com um lugar guardado em cima**, na Frente de Caixa, em 1366x657, 1366x900 e 1024x657, com 3 e 6 itens: andou de 0 a 1 px em 11 de 12. No outro, 1366x900 com 3 itens, a lista estava no começo e o campo subiu 55 px.
+- Conferido por imagem nas duas telas, com dois lugares guardados.
+
+### Segurança
+Nenhuma chamada de rede, tabela, permissão ou dado guardado mudou. O que o toque fora da lista faz é só tirar da tela o espaço vazio: ele não muda o item.
+
+### Resultado
+31 de 31 critérios em sim, com a mesma ressalva do 17.
+- **4 testes novos**, um deles no lugar de um do ajuste 1. Vistos falhando antes, contra o código do ajuste 1: os 4, e mais 4 dos que mudaram, pelo defeito (o lugar já fechado aos 700 ms, ou que não fecha no toque fora da lista).
+- **8 mutações** do código novo, uma por vez, todas pegas. Entre elas, devolver um relógio de 3 segundos, fechar com o mouse que anda e fechar no começo do toque.
+- `npm run lint` sem erro e sem aviso; `npm test` com 920 arquivos e 15907 testes, verde; `npm run build` limpo. Na primeira passada da suíte, com a máquina cheia, `manuaisRotulosGuard.test.js` passou dos 5 segundos, como no ajuste 1; sozinho passou em 3, e a suíte inteira foi rodada de novo. Sem migration, sem banco e sem cenário.

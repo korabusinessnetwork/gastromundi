@@ -5,9 +5,6 @@ import { doPedidoDaMesa } from "@/features/comandas/regras/esperasGuardadas";
 import { MAIOR_OBSERVACAO, lugarDaObservacao, observacoesDoItem } from "@/features/comandas/regras/observacaoDoItem";
 import "./ObservacoesDoItem.css";
 
-// Até uns 600 ms depois, o segundo toque ainda pode ser do mesmo gesto: o tempo do carrinho que fecha sozinho (rodada 340).
-const SEGURA_O_TOQUE_MS = 700;
-
 /**
  * As observações do item no carrinho, na Frente de Caixa e no celular do garçom (rodada 343): cada uma é uma
  * etiqueta com um xis, e embaixo delas o campo, quando está aberto (`escrevendo` é o texto dele).
@@ -16,9 +13,10 @@ const SEGURA_O_TOQUE_MS = 700;
  * é o que o cliente pediu, e pode ser alergia. Só o Tirar tira. Pergunta em toda etiqueta daquela linha, porque o item
  * não diz qual o cliente mandou e qual a pessoa escreveu.
  *
- * A que sai segura o lugar dela por um instante, sem botão, nas duas linhas (ajuste 1 da revisão da rodada 349). No celular
- * o carrinho é preso embaixo: sem a etiqueta ele encolhia, a lixeira do mesmo item descia para baixo do dedo, e o toque
- * duplo no Tirar levava também o item do cliente.
+ * A que sai segura o lugar dela, sem botão, nas duas linhas, até o toque fora da lista (ajustes 1 e 2 da revisão da rodada
+ * 349). No celular o carrinho é preso embaixo: sem a etiqueta ele encolhia, a lixeira do mesmo item descia para baixo do
+ * dedo, e o toque duplo no Tirar levava também o item do cliente. E lugar que fecha por tempo, curto ou longo, anda com a
+ * lista quando a pessoa já mira o toque seguinte, que cai na lixeira do item de baixo: com 1 unidade, ele sai sem aviso.
  *
  * `onSair` (Frente de Caixa): o foco foi para outro lugar da tela. Trocar de janela no computador também tira o
  * foco, mas o campo continua sendo o elemento ativo, e isso não conta.
@@ -61,18 +59,20 @@ export default function ObservacoesDoItem({ item, escrevendo, onEscrever, onConf
     return () => document.removeEventListener("click", emOutroLugar, true);
   }, [temPergunta]);
 
-  // As que acabaram de sair, `{ lugar, altura }`, na ordem da tela.
+  // Os lugares guardados, `{ lugar, altura }`, na ordem da tela.
   const [tiradas, setTiradas] = useState([]);
+  const lista = useRef(null);
+  const temLugarGuardado = tiradas.length > 0;
   useEffect(() => {
-    if (tiradas.length === 0) return undefined;
-    let prazo;
-    // Cada toque recomeça a espera, para a lista não andar no meio do gesto seguinte.
-    const esperar = () => { clearTimeout(prazo); prazo = setTimeout(() => setTiradas([]), SEGURA_O_TOQUE_MS); };
-    esperar();
-    document.addEventListener("pointerdown", esperar, true);
-    return () => { clearTimeout(prazo); document.removeEventListener("pointerdown", esperar, true); };
-  }, [tiradas]);
+    if (!temLugarGuardado) return undefined;
+    // Com o dedo longe da lista, ela pode andar. No fim do toque, como na pergunta, que já escolheu o botão.
+    const foraDaLista = (e) => { if (!lista.current.contains(e.target)) setTiradas([]); };
+    document.addEventListener("click", foraDaLista, true);
+    return () => document.removeEventListener("click", foraDaLista, true);
+  }, [temLugarGuardado]);
   const tirar = (n, lugar, etiqueta) => {
+    // A etiqueta fica na linha do item, e a linha na lista, nas duas telas.
+    lista.current = etiqueta.parentElement.parentElement;
     const altura = etiqueta.offsetHeight;
     setTiradas((antes) => [...antes, { lugar, altura }].sort((a, b) => a.lugar - b.lugar));
     onTirar(n);
