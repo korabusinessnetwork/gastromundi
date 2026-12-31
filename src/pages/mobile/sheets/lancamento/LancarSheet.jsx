@@ -28,7 +28,7 @@
  * estar numa comanda, logo acima do botão de lançar, enquanto o carrinho tiver algum
  * item que pode já ter ido (rodada 315).
  *
- * `mudancas` e `onTirar` (rodadas 315 e 316): o que mudou no cardápio com o pedido
+ * `mudancas`, `onTirar` e `onMontar` (rodadas 315, 316 e 350): o que mudou no cardápio com o pedido
  * no celular, item a item, junto do botão de lançar. Com algo que não pode ir,
  * lançar e deixar em espera esperam a pessoa tirar, e o aviso vem no alto, antes
  * do teclado: é a primeira coisa a resolver. `conferindo`: o cardápio ainda está
@@ -85,6 +85,7 @@ export default function LancarSheet({
   aviso,
   mudancas = [],
   onTirar,
+  onMontar,
   conferindo = false,
   daComanda = null,
 }) {
@@ -98,7 +99,7 @@ export default function LancarSheet({
   const semValor = valorComanda.trim().length === 0;
   const travado = mudancas.some((m) => m.trava);
   const ctaDesabilitado = salvando || semValor || travado || conferindo;
-  const avisoDoCardapio = <AvisoDoCardapio mudancas={mudancas} onTirar={onTirar} desligado={salvando} />;
+  const avisoDoCardapio = <AvisoDoCardapio mudancas={mudancas} onTirar={onTirar} onMontar={onMontar} desligado={salvando} />;
 
   // Qual campo o teclado na tela edita, e — quando é a mesa — se ele está
   // em modo número ou ABC. Estado só de UI: não sobe pro shell.

@@ -117,3 +117,15 @@ describe("a frase embaixo do nome não muda a altura da folha", () => {
     expect(Number(regra(".lancar-sheet__tecla:disabled").opacity)).toBeLessThan(0.7);
   });
 });
+
+// Rodada 350: o Montar de novo entra ao lado do Tirar do pedido. Em 360 px os dois cabem numa linha (medido no spec), e com a
+// letra do celular aumentada um vai para baixo do outro, em vez de um passar por cima.
+describe("as duas saídas do item que precisa ser montado de novo", () => {
+  it("têm 44 px de toque, na largura toda do item, e quebram quando não cabem", () => {
+    const linha = regra(".carrinho-sheet__saidas");
+    expect(linha.flex).toBe("1 0 100%");
+    expect(linha["flex-wrap"]).toBe("wrap");
+    expect(regra(".carrinho-sheet__montar")["min-height"]).toMatch(ALVO);
+    expect(regra(".carrinho-sheet__tirar")["min-height"]).toMatch(ALVO);
+  });
+});

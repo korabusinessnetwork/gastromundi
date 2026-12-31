@@ -18,13 +18,14 @@ import "./EsperasSheet.css";
  *
  * Rodada 315: embaixo de cada pedido, a linha fixa de quando ele pode já ter sido
  * lançado pela página do Wi-Fi do caixa (`aviso`) e o que mudou no cardápio com ele
- * em espera (`mudancas`), com o botão de tirar o que não pode ir (`onTirar(id)`).
+ * em espera (`mudancas`), com o botão de tirar o que não pode ir (`onTirar(id)`) e, no que travou porque a escolha acabou, o
+ * de montar de novo (`onMontar(id, mudanca)`, rodada 350).
  *
  * Rodada 348: a que voltou porque a comanda fechou em outro aparelho (`parada`) não vai no envio em lote, e a linha dela
  * traz a frase e os dois caminhos (`EsperaParada`). O toque que já ia sair quando a frase aparece não vale como lido.
  * Enquanto o banco responde de quem é a comanda (`parada.andamento`), nada que mudaria o pedido funciona na linha dela.
  */
-function LinhaEspera({ espera, onRemover, onTirar, onPor, onTrocar, verTroca, enviando, umaPorVez }) {
+function LinhaEspera({ espera, onRemover, onTirar, onMontar, onPor, onTrocar, verTroca, enviando, umaPorVez }) {
   const { id, nome, itensTexto, total, erro, aviso, mudancas = [], parada = null } = espera;
   const acabouDeAparecer = useToqueRepetido(parada ? `${erro}${parada.botao}` : null);
   const indo = enviando || Boolean(parada?.andamento);
@@ -82,6 +83,7 @@ function LinhaEspera({ espera, onRemover, onTirar, onPor, onTrocar, verTroca, en
           <AvisoDoCardapio
             mudancas={mudancas}
             onTirar={() => onTirar(id)}
+            onMontar={(mudanca) => onMontar(id, mudanca)}
             deQual={`da ${rotuloNaFrase(nome)}`}
             desligado={indo}
           />
@@ -106,6 +108,7 @@ export default function EsperasSheet({
   onRemover,
   onEnviarTodos,
   onTirar,
+  onMontar,
   onPor,
   onTrocar,
   verTroca,
@@ -173,6 +176,7 @@ export default function EsperasSheet({
                 espera={espera}
                 onRemover={onRemover}
                 onTirar={onTirar}
+                onMontar={onMontar}
                 onPor={onPor}
                 onTrocar={onTrocar}
                 verTroca={verTroca}

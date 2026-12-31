@@ -29,7 +29,7 @@ import {
   NAO_GUARDOU_O_CARRINHO, avisoDoCarrinhoMarcado, textoDoCarrinhoQueVoltou,
 } from "@/features/comandas/regras/carrinhoGuardado";
 import {
-  conferirPedido, dependeDasEscolhas, itemTravado, pedidoDaMesaDepoisDeTirar, semMarcasDaTela, temTrava, textoDoQueSaiuDoPedido,
+  conferirPedido, daParaMontar, dependeDasEscolhas, itemTravado, pedidoDaMesaDepoisDeTirar, semMarcasDaTela, temTrava, textoDoQueSaiuDoPedido,
 } from "@/features/comandas/regras/pedidoConferido";
 import {
   desmarcarCarrinhoLancando, marcarCarrinhoLancando, marcarCarrinhoLevadoAoCaixa, tirarCarrinhoDoAparelho,
@@ -68,12 +68,16 @@ import { useCatalogoDeAgora } from "./useCatalogoDeAgora";
 import { useTentativasDeTransferencia } from "./useTentativasDeTransferencia";
 import { useEsperaParada } from "./useEsperaParada";
 import { useMudarMesa } from "./useMudarMesa";
+import { useMontarDeNovo } from "./useMontarDeNovo";
 
 const NAO_GUARDOU = "Não deu para guardar os pedidos em espera neste celular. Envie antes de sair ou recarregar.";
 // Rodadas 315 e 316: o pedido com algo que não pode ir. O botão já fica travado, com os
 // itens pelo nome; a frase é para qualquer outro caminho até o lançamento.
 const TIRE_PARA_LANCAR = "Tire do pedido o que não pode ir para lançar o resto.";
 const TIRE_PARA_ENVIAR = "Tire do pedido o que não pode ir e envie de novo.";
+/** As duas acima ganham a outra saída quando há item que dá para montar de novo (rodada 350). */
+const comAsSaidas = (frase, mudancas) => ([TIRE_PARA_LANCAR, TIRE_PARA_ENVIAR].includes(frase) && daParaMontar(mudancas)
+  ? frase.replace("Tire", "Monte de novo ou tire") : frase);
 // Algo do pedido saiu da venda com o envio já no caminho: nenhum item dele foi gravado.
 const TRAVOU_NO_CAMINHO = new Error("o pedido tem algo que não pode mais ir");
 /**
@@ -158,17 +162,28 @@ export function useMobilePage() {
   // com o preço de agora: é o que a tela mostra e o que vai para a comanda. Assim trocar o
   // preço não muda o carrinho guardado, e as marcas dele continuam. `mudancas` diz o que
   // mudou, item a item.
-  const { itens: cartItems, mudancas: mudancasDoCarrinho } = useMemo(
+  const { itens: cartItems, mudancas: mudancasConferidas } = useMemo(
     () => conferirPedido(itensMontados, catalogo), [itensMontados, catalogo],
   );
+  const [salvando, setSalvando] = useState(false);
+  // Os Manuais abertos pelo aviso Caixa fechado (rodada 347) também tomam a tela, e o aviso da volta espera por eles.
+  const telaPrincipal = !bootstrapLoading && Boolean(caixaAberto) && !manuaisNoAviso;
+  // Rodada 350: o que travou porque a escolha acabou se monta de novo no mesmo lugar, com a observação.
+  const montarDeNovo = useMontarDeNovo({
+    products, gruposPorProduto, cargaOpcoes, itens: itensMontados, setItens: setCartItems, esperas: esperasMontadas, setEsperas,
+    enviando: salvando, telaPrincipal,
+  });
+  const { comMontar } = montarDeNovo;
+  const mudancasDoCarrinho = useMemo(() => comMontar(mudancasConferidas, itensMontados), [comMontar, mudancasConferidas, itensMontados]);
   // A frase de tirar o que não pode ir só vale enquanto algo ainda trava: a cozinha pode
   // avisar que voltou depois da tentativa, e aí o botão de tirar já não está lá.
   const esperas = useMemo(() => esperasMontadas.map((e) => {
-    const { itens, mudancas } = conferirPedido(e.items, catalogo);
+    const { itens, mudancas: conferidas } = conferirPedido(e.items, catalogo);
+    const mudancas = comMontar(conferidas, e.items);
     const { erro, ...espera } = e;
     const vale = erro && (erro !== TIRE_PARA_ENVIAR || temTrava(mudancas));
-    return { ...espera, ...(vale ? { erro } : {}), items: itens, mudancas };
-  }), [esperasMontadas, catalogo]);
+    return { ...espera, ...(vale ? { erro: comAsSaidas(erro, mudancas) } : {}), items: itens, mudancas };
+  }), [esperasMontadas, catalogo, comMontar]);
   const travado = (item) => itemTravado(item, catalogo);
   const carrinhoTravado = temTrava(mudancasDoCarrinho);
   // Os produtos vieram e as escolhas ainda não: a conferência é a próxima coisa a
@@ -177,7 +192,6 @@ export function useMobilePage() {
   // delas, e com a rede ruim esperaria à toa (ajuste 1 da revisão da rodada 316).
   const conferindoCarrinho = conferindo && itensMontados.some(dependeDasEscolhas);
   const conferindoEsperas = conferindo && esperasMontadas.length > 0;
-  const [salvando, setSalvando] = useState(false);
   const [limite, setLimite] = useState(PAGE);
   const [catAtiva, setCatAtiva] = useState("Todos");
   // `sozinho`: a tela fechou o carrinho, para a pessoa ler o que está atrás dele, com o dedo dela ainda no
@@ -236,8 +250,6 @@ export function useMobilePage() {
   // ver (ajuste 1 da revisão). A volta fica guardada até a tela abrir. O
   // carrinho que voltou (rodada 314) entra no mesmo aviso, depois das esperas:
   // dois avisos no mesmo instante, um apagaria o outro.
-  // Os Manuais abertos pelo aviso Caixa fechado (rodada 347) também tomam a tela, e o aviso da volta espera por eles.
-  const telaPrincipal = !bootstrapLoading && Boolean(caixaAberto) && !manuaisNoAviso;
   const voltaAvisada = useRef(null);
   const voltaDoCarrinhoAvisada = useRef(null);
   useEffect(() => {
@@ -1083,7 +1095,7 @@ export function useMobilePage() {
     caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda,
     lancMesa, setLancMesa, lancApelido, setLancApelido, setLancErro, bloqueio,
     // Como a da espera: a frase de tirar o que não pode ir só vale enquanto algo trava.
-    lancErro: lancErro === TIRE_PARA_LANCAR && !carrinhoTravado ? "" : lancErro,
+    lancErro: lancErro !== TIRE_PARA_LANCAR ? lancErro : carrinhoTravado ? comAsSaidas(lancErro, mudancasDoCarrinho) : "",
     navigate, detalheTimer, abrirDetalhe, fecharDetalhe, naFolha, abertas, mapa, comandaEmEdicao,
     emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, observacao,
     abrirModalLancar, selecionarComanda, persistirLancamento, handleLancar, porEmEspera,
@@ -1096,6 +1108,6 @@ export function useMobilePage() {
     pedindoSairComCarrinho, continuarNoPedidoAoSair, sairSemLancar, lancarESair,
     carrinhoGuardado, tudoGuardado,
     marcarLevadoAoCaixa, avisoDoCarrinho, qtdDaMesa,
-    mudancasDoCarrinho, carrinhoTravado, tirarForaDaVenda, tirarForaDaEspera, conferindoCarrinho, conferindoEsperas,
+    mudancasDoCarrinho, carrinhoTravado, tirarForaDaVenda, tirarForaDaEspera, montarDeNovo, conferindoCarrinho, conferindoEsperas,
   };
 }

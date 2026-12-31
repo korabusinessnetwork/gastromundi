@@ -1,3 +1,17 @@
+## Rodada 350: no celular, o item montado de novo leva a observação junto, 2026-12-31
+- Decisão do dono (073, item 3). O item que trava porque a escolha acabou ganhou o Montar de novo, no carrinho, no lançamento e na espera: a
+  mesma folha da grade, e o novo na mesma linha, com a quantidade e as observações, pelo preço de agora.
+- Achado junto: o toque duplo no Tirar do pedido tirava também o item de baixo. Uma camada segura o segundo toque por 700 ms: 0 errado em 320
+  no Chrome, contra 46 em 120 sem ela.
+- Aprovada na primeira revisão, com quatro menores. A segurança achou dois baixos, que são dois dos quatro: o botão mudo no carrinho durante o
+  envio das esperas, e o item montado sem perguntar uma escolha que o celular ainda não conhecia. Os quatro fechados na integração.
+- Nasceu sobre a 348 e foi para a `main` antes dela, com quatro conflitos simples. Duas perguntas ao dono na pendência BB. Verificação na
+  integração: ver o PR.
+
+## Merge da rodada 349, 2026-12-31
+- Verificação da integração: lint, build e 5.910 testes das pastas tocadas, verdes na máquina local; a suíte completa, verde no CI do PR
+  #374. Sem banco. Mesclado pela regra de rodada terminada em 31e2304b; deploy 8975691417. Um teste no iPhone com o dono (pendência BA).
+
 ## Rodada 349: o toque no cardápio cria linha sem observação, e tirar a do cliente pergunta antes, 2026-12-31
 - Decisões do dono (073, itens 1 e 2). O toque no cardápio soma na linha sem observação, ou cria uma; o mais da linha continua somando nela.
   Na linha do pedido da mesa, o xis vira a pergunta na própria etiqueta, com o Deixar no lugar do xis.

@@ -1325,6 +1325,60 @@ describe("o garçom e o pedido que veio da mesa", () => {
       expect(novosNaComanda()).toEqual([["Chope", 13, undefined], ["Refri", 8, "ped1"]]);
     });
 
+    // Rodada 350: no celular o item travado pela escolha ganha o Montar de novo. O do pedido da mesa não: é a marca dele, num item
+    // gravado, que tira o pedido da lista, e ela só vem pelo Ver pedido. O que a pessoa pôs a mais é linha dela.
+    describe("o Montar de novo é só do que a pessoa pôs", () => {
+      const COM_ALERGIA = "Refri, “alergia a limão”";
+      const MONTAR = "Montar de novo: Refri";
+      const trocarPorFanta = async () => {
+        const escolhas = within(screen.getByRole("dialog", { name: "Refri" }));
+        await clicar("Fanta", escolhas);
+        await clicar("Trocar no pedido", escolhas);
+      };
+      const naLinha = () => linhas().map((l) => [l.getByText("Refri").textContent, l.getByText(/^(Coca|Fanta)$/).textContent, l.queryAllByRole("button", { name: /^Tirar observação / }).map((b) => b.getAttribute("aria-label"))]);
+      /** O Refri do cliente, com alergia, e um a mais do garçom, com limão. A Coca dos dois acaba. */
+      const doisRefris = async () => {
+        await montar({ pedidos: [pedido({ itens: [{ ...REFRI_DA_MESA, obs: "alergia a limão" }] })], grupos: [DUAS] });
+        setAppMock(app = { ...app, products: [...app.products, FANTA] });
+        await porNaComanda();
+        await escolher("Coca", COM_ALERGIA);
+        await clicar("Aumentar quantidade de Refri", carrinho());
+        await clicar("Adicionar observação em Refri", linhas()[1]);
+        fireEvent.change(linhas()[1].getByPlaceholderText("Observação do item..."), { target: { value: "com gelo" } });
+        await acaba(9);
+      };
+
+      it("na linha do cliente continua o Ver pedido, sem o botão; na dela, o item novo leva a observação dela, e nunca a dele nem a marca", async () => {
+        await doisRefris();
+        expect(linhas()[0].getByText(/Avise a mesa\. Para trocar, .* toque em Ver pedido na aba Comandas\.$/)).toBeInTheDocument();
+        expect(linhas()[0].queryByRole("button", { name: MONTAR })).not.toBeInTheDocument();
+        expect(linhas()[1].getByText(/^Coca acabou\. .*\. Monte de novo com outra escolha\.$/)).toBeInTheDocument();
+        await clicar(MONTAR, linhas()[1]);
+        expect(screen.getByText("Entra no lugar de Refri (Coca). A observação “com gelo” vai junto.")).toBeInTheDocument();
+        await trocarPorFanta();
+        expect(naLinha()).toEqual([["Refri", "Coca", ["Tirar observação alergia a limão"]], ["Refri", "Fanta", ["Tirar observação com gelo"]]]);
+        await clicar("Tirar do pedido: Refri", linhas()[0]);
+        await clicar("Abrir carrinho do pedido");
+        await clicar(/^Lançar pedido/, carrinho());
+        await clicar("7", within(screen.getByRole("dialog", { name: "Lançar Pedido" })));
+        await clicar(/Adicionar à Comanda/);
+        // Sem a marca: o pedido do cliente continua na lista, para ser refeito por ela.
+        expect(postos()).toEqual([["Refri", 1, ["com gelo"], undefined]]);
+        expect(rpcs("anotar_pedido_da_mesa")).toEqual([]);
+      });
+
+      it("outro aparelho lança o pedido com a folha aberta: a linha da pessoa sobe de lugar, e a troca é nela, uma vez só", async () => {
+        await doisRefris();
+        await clicar(MONTAR, linhas()[1]);
+        setAppMock(app = { ...app, products: app.products.map((p) => (p.id === 9 ? { ...p, active: false } : p)), pending: [...app.pending, comanda("O12", "12", "5", { items: [{ uid: "x1", id: 2, name: "Refri", price: 8, qty: 1, pedidoDaMesa: "ped1" }] })] });
+        await acaba(9);
+        esperaLer("O pedido da Mesa 5 já está na Comanda 12.");
+        await trocarPorFanta();
+        await clicar("Abrir carrinho do pedido");
+        expect(naLinha()).toEqual([["Refri", "Fanta", ["Tirar observação com gelo"]]]);
+      });
+    });
+
     it("o que já vem no combo do pedido também trava, dizendo o que acabou", async () => {
       await montar({ pedidos: [pedido({ itens: [item({ produto_id: null, combo_id: "k1", nome: "Casal", qtd: 1, obs: null })] })] });
       await porNaComanda();

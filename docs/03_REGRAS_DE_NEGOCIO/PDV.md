@@ -344,6 +344,13 @@ a comanda: alguém da equipe confere e lança**, sempre, sem opção de ir diret
 - **O toque no cardápio nunca leva a observação que já está escrita** (decisão do dono de 2026-12-30, rodada 349): soma na
   linha da pessoa sem observação, ou cria uma, logo abaixo da última do mesmo item, também com o texto ainda no campo. Para
   mais um igual, com a observação, é o mais da linha. Vale no celular do garçom e na Frente de Caixa, com o sabor e o combo.
+- **No celular, o item que trava porque a escolha acabou é montado de novo no mesmo lugar** (decisão do dono de 2026-12-30,
+  rodada 350): "Montar de novo", na linha do carrinho, no lançamento e em cada item do pedido em espera, abre as escolhas
+  daquele produto, e o novo fica com a quantidade e as observações do antigo, também a que ainda estava no campo, pelo preço
+  de agora. Não se junta a outra linha igual, e o item que pode já estar numa comanda continua com o aviso. Quando não dá
+  (nenhuma opção à venda, opções por carregar, escolha que o celular ainda não conhece, esperas sendo enviadas), o botão fica
+  parado e a tela diz por quê. O item do pedido da mesa continua sendo refeito só por Ver pedido, e o combo, que o celular
+  não monta, só sai.
 - **Na linha do pedido da mesa, tirar uma observação pergunta antes**, na própria etiqueta, nas duas telas (decisão do dono
   de 2026-12-30, rodada 349): só o "Tirar" tira. O "Deixar", o toque em outro lugar, fechar o carrinho e o caixa que fecha
   mantêm. Na linha da pessoa a observação sai com um toque. O menos e a lixeira continuam tirando o item inteiro, com o aviso

@@ -3,9 +3,17 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## BB. O item montado de novo no celular (rodada 350, decisão 073, 2026-12-31)
+
+1. Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares.
+2. **Produto com várias escolhas** (sabor, borda, adicionais): o Montar de novo abre sem nada marcado, e o garçom refaz também as escolhas
+   que continuam valendo. As de antes ficam escritas em cima. Marcar sozinho as que ainda valem? Recomendo sim, numa rodada curta.
+3. **Na Frente de Caixa**, trocar o sabor de um item também perde a observação, porque é preciso tirar e pôr de novo. Levar o mesmo botão para
+   lá? Recomendo sim, depois da rodada 348, que mexe na mesma tela.
+
 ## BA. O toque no cardápio e a observação do cliente (rodada 349, decisão 073, 2026-12-31)
 
-1. Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares e nos caixas.
+1. **[no ar em 2026-12-31]** Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares e nos caixas.
 2. **Testar num iPhone**, junto com o teste da seção AY: no pedido da mesa, tocar no xis da observação do cliente. A pergunta tem de aparecer
    com Tirar e Deixar. No iPhone, tocar numa parte da tela que não é botão pode não fechar a pergunta, e nada sai sem o Tirar.
 
