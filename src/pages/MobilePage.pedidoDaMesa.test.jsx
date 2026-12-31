@@ -746,6 +746,21 @@ describe("o garçom e o pedido que veio da mesa", () => {
         expect(verde).toHaveTextContent(texto);
       };
 
+      // Integração da rodada 349, revisão de segurança (B-1): o Chope que ela já tinha posto com a mesma alergia, para outra
+      // pessoa da mesa, contava pelo do cliente, e o refeito pelo cardápio ia para a cozinha sem ela e sem aviso.
+      it("com outro igual já no carrinho, com a mesma alergia, o do cliente refeito pelo cardápio sem ela também é avisado", async () => {
+        const ALERGIA = "sem amendoim, alergia";
+        await pegar({ pedidos: CHOPE_E_COCA(ALERGIA) });
+        await naGrade(/^1\s?Chope/);
+        await clicar("Adicionar observação em Chope", linhas()[1]);
+        fireEvent.change(carrinho().getByPlaceholderText("Observação do item..."), { target: { value: ALERGIA } });
+        await clicar("Confirmar", carrinho());
+        await clicar("Remover Chope", linhas()[0]);
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        await naGrade(/^1\s?Chope/);
+        esperaLer(SEM_A_DO_CLIENTE.replace("O que você pôs a mais", "Parte do que você pôs a mais"));
+      });
+
       it("o carrinho fecha para a frase no alto ser lida, e ela diz que o pedido continua na lista", async () => {
         await pegar({ pedidos: [pedido({ itens: [item({ qtd: 1 })] })] });
         await naGrade(/^1\s?Chope/);

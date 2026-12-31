@@ -340,9 +340,17 @@ a comanda: alguém da equipe confere e lança**, sempre, sem opção de ir diret
   esperam, e o produto tocado avisa para esperar: o que mudasse ali não iria para a comanda.
 - **Onde duas listas se juntam sozinhas, a observação ou o preço diferente é outra linha**: a transferência entre comandas, a
   espera da mesma comanda e o carrinho que volta do aparelho. A lista "Pedidos em espera" diz a observação inteira ao lado de
-  cada item. No carrinho, tocar no produto de novo soma na linha da pessoa, com a observação dela.
+  cada item.
+- **O toque no cardápio nunca leva a observação que já está escrita** (decisão do dono de 2026-12-30, rodada 349): soma na
+  linha da pessoa sem observação, ou cria uma, logo abaixo da última do mesmo item, também com o texto ainda no campo. Para
+  mais um igual, com a observação, é o mais da linha. Vale no celular do garçom e na Frente de Caixa, com o sabor e o combo.
+- **Na linha do pedido da mesa, tirar uma observação pergunta antes**, na própria etiqueta, nas duas telas (decisão do dono
+  de 2026-12-30, rodada 349): só o "Tirar" tira. O "Deixar", o toque em outro lugar, fechar o carrinho e o caixa que fecha
+  mantêm. Na linha da pessoa a observação sai com um toque. O menos e a lixeira continuam tirando o item inteiro, com o aviso
+  deles.
 - **No pedido da mesa**, quando o item do cliente sai e fica um parecido da pessoa sem a observação dele, a frase diz o que
-  escrever em Obs., no celular e na Frente de Caixa, e sai quando a observação é escrita.
+  escrever em Obs., no celular e na Frente de Caixa, e sai quando a observação é escrita em tantas unidades quantas o cliente
+  pediu. A que a pessoa já tinha posto com a mesma observação, para outra pessoa da mesa, não conta. Na dúvida, a tela avisa.
 - **Do carrinho sai só o que veio do pedido.** O que a pessoa pôs a mais fica, e o aviso diz isso.
 - **A tela avisa quando o carrinho engana.** Tirado o item do cliente com um parecido da pessoa ficando, em qualquer ordem: se o
   pedido saiu inteiro, que ele continua na lista; se ainda vai outro item dele, que o da pessoa está sem a observação, e como

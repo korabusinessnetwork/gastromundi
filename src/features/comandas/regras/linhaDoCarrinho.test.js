@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { acrescentadoPelaPessoa, acrescentar, mesmaLinha, mudarQuantidade } from "./linhaDoCarrinho";
+import { acrescentadoPelaPessoa, acrescentar, mesmaLinha, mudarQuantidade, unidadesComAsDele } from "./linhaDoCarrinho";
 import { dependeDasEscolhas, semMarcasDaTela } from "./pedidoConferido";
 
 // Rodada 340 (decisão do dono de 2026-12-30): "o item que o garçom acrescenta vai sem a observação
@@ -224,5 +224,16 @@ describe("o que é da pessoa e o que é do cliente", () => {
     expect(falta(2, com(1), sem(1))).toBe(true);
     expect(falta(2, com(1), com(1))).toBe(false);
     expect(falta(1)).toBe(false);
+  });
+
+  // Integração da rodada 349: a unidade que já levava a alergia, para outra pessoa da mesa, contava pela do cliente.
+  it("a unidade que a pessoa já tinha com a observação não faz as vezes da que o cliente pediu", () => {
+    const doCliente = { ...pedido, obs: ["sem gelo", "com limão"], qty: 1 };
+    const dele = minha({ obs: ["Sem gelo"], qty: 1 });
+    expect(unidadesComAsDele([doCliente, dele, minha()], doCliente)).toEqual([1, 0]);
+    const falta = (jaLevavam, ...itens) => acrescentadoPelaPessoa(itens, { ...pedido, qty: 1 }, undefined, jaLevavam).semAObservacao;
+    expect(falta([1], dele)).toBe(false);
+    expect(falta([1], dele, minha({ qty: 1 }))).toBe(true);
+    expect(falta([1], dele, minha({ obs: ["sem gelo"], qty: 1 }), minha({ qty: 1 }))).toBe(false);
   });
 });

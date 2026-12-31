@@ -54,5 +54,6 @@ describe("os manuais dizem para onde vai o que a pessoa acrescenta ao pedido da 
   it.each([["celular", () => texto(CELULAR, "celular-comandas")], ["Frente de Caixa", () => texto(VENDAS, "vendas-receber")]])(
     "%s: diz que a tela avisa quando o item do cliente sai e o da pessoa fica", (_onde, manual) => {
       expect(manual()).toContain("Se você tirar o item do cliente e o seu ficar, a tela avisa e diz o que fazer.");
+      expect(manual()).toContain("O xis na observação do cliente pergunta antes, porque pode ser alergia: “Deixar” mantém e “Tirar” tira.");
     });
 });

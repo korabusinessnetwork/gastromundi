@@ -85,26 +85,36 @@ export function mudarQuantidade(itens, indice, qtd, { pediu = 0, podeSomarEm } =
   return qtd > fica ? acrescentar(mudado, linha, { qtd: qtd - fica, podeSomarEm }) : mudado;
 }
 
+const daPessoaIguais = (itens, linha, mesmo) => itens.filter((i) => !doPedidoDaMesa(i) && mesmo(i, linha));
+const leva = (item, obs) => observacoesDoItem(item).some((o) => semALetra(o) === semALetra(obs));
+const unidades = (linhas) => linhas.reduce((soma, i) => soma + i.qty, 0);
+
+/** Quantas unidades da pessoa levam cada observação do cliente nesta linha, na ordem das observações dele. */
+export function unidadesComAsDele(itens, linha, mesmo = mesmoItemDeVenda) {
+  const dela = daPessoaIguais(itens, linha, mesmo);
+  return observacoesDoItem(linha).map((obs) => unidades(dela.filter((i) => leva(i, obs))));
+}
+
 /**
  * O que a pessoa pôs a mais do item de uma linha do pedido da mesa. Ela pode ter mais de uma linha dele, e
- * escrever a observação do cliente em uma delas (Obs.) ou em todas. `mesmo` diz o que conta como o item.
+ * escrever a observação do cliente em uma delas (Obs.) ou em todas. `mesmo` diz o que conta como o item, e
+ * `jaLevavam`, quantas unidades dela já tinham cada observação antes de o do cliente sair (`unidadesComAsDele`):
+ * são de outra pessoa da mesa, e não fazem as vezes da que ele pediu.
  *
  * @returns {{ qtd: number, linhas: number, qtdSemEla: number, semAObservacao: boolean }} `qtdSemEla`: quantas
  *   unidades foram sem alguma observação do cliente; `semAObservacao`: a observação dele ficou para trás, as
- *   unidades que a levam são menos do que ele pediu, e há da pessoa sem ela
+ *   unidades que passaram a levá-la são menos do que ele pediu, e há da pessoa sem ela
  */
-export function acrescentadoPelaPessoa(itens, linha, mesmo = mesmoItemDeVenda) {
-  const dela = itens.filter((i) => !doPedidoDaMesa(i) && mesmo(i, linha));
+export function acrescentadoPelaPessoa(itens, linha, mesmo = mesmoItemDeVenda, jaLevavam = []) {
+  const dela = daPessoaIguais(itens, linha, mesmo);
   const doCliente = observacoesDoItem(linha);
-  const tem = (item, obs) => observacoesDoItem(item).some((o) => semALetra(o) === semALetra(obs));
-  const unidades = (linhas) => linhas.reduce((soma, i) => soma + i.qty, 0);
   return {
     qtd: unidades(dela),
     linhas: dela.length,
-    qtdSemEla: unidades(dela.filter((i) => doCliente.some((obs) => !tem(i, obs)))),
-    semAObservacao: doCliente.some((obs) => {
-      const comEla = dela.filter((i) => tem(i, obs));
-      return comEla.length < dela.length && unidades(comEla) < linha.qty;
+    qtdSemEla: unidades(dela.filter((i) => doCliente.some((obs) => !leva(i, obs)))),
+    semAObservacao: doCliente.some((obs, n) => {
+      const comEla = dela.filter((i) => leva(i, obs));
+      return comEla.length < dela.length && unidades(comEla) < linha.qty + (jaLevavam[n] ?? 0);
     }),
   };
 }

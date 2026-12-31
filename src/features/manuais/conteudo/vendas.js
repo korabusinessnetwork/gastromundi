@@ -33,7 +33,7 @@ export const MANUAIS = [
         titulo: "Lançar o pedido",
         passos: [
           "Toque nos produtos. Cada toque soma uma unidade no pedido, à direita.",
-          "Use os botões de mais e de menos para mudar a quantidade, e “Obs.” para escrever uma observação no item, como sem cebola.",
+          "Use os botões de mais e de menos para mudar a quantidade, e “Obs.” para escrever uma observação no item, como sem cebola. Ela vale para todas as unidades da linha. Para mais um igual, com a observação, toque no mais da linha. Para mais um sem ela, toque de novo no produto: ele entra em outra linha.",
           "Confira o “Total da comanda” e toque em “Lançar pedido”.",
           "Aparece “Pedido lançado!” e a tela volta para a lista. Se a impressão automática estiver ligada em “Configurações”, aba “Impressão”, a comanda sai na impressora da produção.",
         ],
@@ -215,7 +215,7 @@ export const MANUAIS = [
           "A mesa aparece no alto das comandas e no “Mapa”, com o aviso e o som de sempre. Toque em “Ver pedido”. Nada foi para a cozinha ainda.",
           "Confira os itens e as observações e toque em “Pôr na comanda”. Se a mesa não tem comanda, ou tem mais de uma, a tela pergunta em qual.",
           "Os itens entram no carrinho. Se um deles pede sabor ou tamanho, a faixa diz “Falta escolher”: pergunte à mesa e escolha.",
-          "Quer somar mais algum? Toque no produto, ou no botão de mais do item. O que você acrescenta vai em outra linha, sem a observação do cliente. Se o seu também precisa dela, escreva em “Obs.” na linha dele. O que o cliente mandou fica com a marca “Pedido da mesa”. Se você tirar o item do cliente e o seu ficar, a tela avisa e diz o que fazer.",
+          "Quer somar mais algum? Toque no produto, ou no botão de mais do item. O que você acrescenta vai em outra linha, sem a observação do cliente. Se o seu também precisa dela, escreva em “Obs.” na linha dele. O que o cliente mandou fica com a marca “Pedido da mesa”. Se você tirar o item do cliente e o seu ficar, a tela avisa e diz o que fazer. O xis na observação do cliente pergunta antes, porque pode ser alergia: “Deixar” mantém e “Tirar” tira.",
           "Confira o carrinho e toque em “Lançar pedido”. Só agora ele vai para a cozinha, e o cliente vê que o pedido foi anotado.",
           "Não dá para atender? Toque em “Não vou lançar” e em “Sim, avisar a mesa”. O cliente lê que o garçom vai falar com ele.",
         ],

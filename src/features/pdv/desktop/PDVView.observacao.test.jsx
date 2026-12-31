@@ -159,6 +159,12 @@ describe("o toque no cardápio não leva a observação que já está escrita", 
 
   // Na conta quem escolhe o que tirar vê qual é qual; as iguais em tudo se juntam, como já era.
   it("na tela de finalizar, a sem gelo e a sem nada são duas linhas; escrita a mesma nas duas, é uma", async () => {
+    // Como no ComandasProvider: a gravação muda a lista de comandas. Sem isso a tela relê a comanda velha, vazia, e a conta
+    // só tinha itens por um instante.
+    updatePending.mockImplementation((id, mudou) => {
+      mudarApp({ pending: app.pending.map((c) => (c.id === id ? { ...c, ...mudou } : c)) });
+      return Promise.resolve({ error: null });
+    });
     await user.type(campo(), "sem gelo{Enter}");
     await tocar(/^\d*\s?Chope/);
     await user.click(linhas()[1].getByRole("button", { name: "Adicionar observação em Chope" }));
@@ -198,7 +204,6 @@ describe("o toque no cardápio não leva a observação que já está escrita", 
   });
 });
 
-// Ajuste 1 da revisão: o carrinho também sai da tela sem ninguém tocar em nada, e aí o campo não perde o foco: ele some.
 // Ajuste 2 da revisão da rodada 349. O lugar da observação tirada fechava sozinho 700 ms depois do clique, e o item de baixo
 // subia: quem tirava a do Chope e mirava o xis do Pão clicava na lixeira do item seguinte, que com 1 unidade sai sem aviso. O
 // jsdom não desenha: aqui se cobra que nada fecha até o clique fora da lista. Onde o clique cai foi medido no Chrome (spec).
@@ -229,6 +234,7 @@ describe("tiradas duas observações em seguida, em itens vizinhos, a lista não
   });
 });
 
+// Ajuste 1 da revisão: o carrinho também sai da tela sem ninguém tocar em nada, e aí o campo não perde o foco: ele some.
 describe("o carrinho sai da tela com o campo aberto", () => {
   const LARGURA = window.innerWidth;
   const virarPara = async (largura) => {

@@ -40,7 +40,7 @@ Segurança: atenção à observação que troca de linha, à pergunta que tira a
   uma linha só, a frase é a de antes.
 - **O aviso de que a observação do cliente ficou para trás olha a quantidade.** Ele aparece quando o item do cliente sai e o da pessoa fica sem a alergia. A conta antiga exigia que toda linha da pessoa tivesse a observação, e com a regra nova ele voltaria a
   cada Chope a mais. Agora ele vale enquanto as unidades com a observação são menos do que o cliente pediu, e há da pessoa sem ela. Quem refaz pelo cardápio os dois que o cliente pediu é avisado do segundo, que antes ganhava a observação sozinho e
-  agora entra sem.
+  agora entra sem. A unidade que a pessoa já tinha com a mesma observação antes de o do cliente sair não conta (integração, seção 14).
 - **A pergunta é a própria etiqueta**: "Tirar “sem gelo” do pedido do cliente?", com "Tirar" e "Deixar". O texto sugerido era "O cliente pediu sem gelo. Tirar?". Ficou o outro porque a pergunta aparece também na observação que a pessoa escreveu naquela
   linha, e ali "o cliente pediu" seria falso.
 - **Pergunta em toda etiqueta da linha do cliente.** O item guarda as observações numa lista, sem dizer de quem é cada uma. Marcar o dono mudaria o que vai para a comanda, para evitar um toque num caso raro.
@@ -130,6 +130,7 @@ Do ajuste 2 da revisão (seção 13):
   - **Celular com o carrinho que não está cheio**: a folha é presa embaixo, e desce o que está em cima dela, com os botões do próprio item e o alto da folha.
   - **Carrinho do celular que deixa de estar cheio nessa hora**: um pouco de cada. Em 360x640 com dois itens, o de cima desce 38 px e o de baixo sobe 19.
   - Os botões fora da lista, o Lançar pedido entre eles, não andam em nenhum caso. O X do carrinho desce com o alto da folha, mas o toque nele já contou, e o carrinho está fechando.
+  - **O toque duplo no alto da folha do celular**, no título ou no puxador, com o carrinho que não está cheio: o primeiro fecha o lugar, a folha desce uns 58 px, e o segundo cai no fundo e fecha o carrinho. Nenhum item nem observação muda (medido pela revisão em 390x844 e 412x915).
 - **Quem tira e continua mexendo na lista** vê "Observação tirada" até tocar fora dela. O texto continua verdadeiro, e o item já está sem ela. Nada para fechar nem para confirmar.
 - **O campo aberto e vazio num item de baixo, com um lugar guardado em cima** (Frente de Caixa): o toque no cardápio fecha o lugar e põe o produto, e o campo fica onde estava, como no critério 6. Se a lista já estava no começo e o toque só soma, ela não tem o que descer, e o campo sobe junto, com a mão longe dele.
 - **A observação do cliente de 120 letras**: a pergunta tem 152 px de altura em 360x640, inteira, com os dois botões no meio dela.
@@ -169,7 +170,8 @@ Com a `MobilePage`, a Frente de Caixa e o CSS reais, toque e mouse de verdade, u
 ## 8. Segurança
 Lido o diff com as skills `security-review` e `security-audit` (modo guia, só do que mudou), sem nada a corrigir. O que foi olhado com mais atenção:
 - **Observação que troca de linha**: a linha com observação não recebe nem cede nada ao toque no cardápio. A nova nasce do produto, ou da linha do cliente sem a marca nem a observação (`comoDaPessoa`, que não mudou). O texto do campo continua no item dele.
-- **Observação que some**: a do cliente só sai pelo "Tirar", com a pergunta à vista. Todo outro caminho deixa. Quando a linha dele sai e fica a da pessoa, o aviso continua, e a conta nova cobre o segundo Chope que agora entra sem a alergia.
+- **Observação que some**: a do cliente só sai pelo "Tirar", com a pergunta à vista. Todo outro caminho deixa. Quando a linha dele sai e fica a da pessoa, o aviso continua, e a conta nova cobre o segundo Chope que agora entra sem a alergia, também quando já havia outro Chope com ela
+  no carrinho (seção 14).
 - **A pergunta que tira a etiqueta errada**: ela mora no componente da linha, que é achado pela chave do item, e procura a observação no item de agora. Na Frente de Caixa a gravação continua pela posição da linha (`handleChangeObs`), como no resíduo 8 da rodada 343, com a mesma janela de milésimos. A
   pergunta aberta não a aumenta, porque a posição é a do desenho em que o "Tirar" foi tocado. O resíduo 2 tem o trecho.
 - **O texto do cliente**: vai para a tela como texto (React), também na pergunta. O nome dela é dado por referência (`aria-labelledby`), e não por um rótulo com o texto, porque o relatório de erros copia os rótulos do botão tocado e de quem está em volta. O xis continua com o rótulo de antes, que a rodada 343 tira do
@@ -190,8 +192,7 @@ Só tela: sem migration e sem mudança no banco. Pode ir para a `main` quando a 
 - **A lista não anda embaixo da mão**: o botão que a pessoa vai tocar em seguida está onde ela o viu, com pressa ou sem. O espaço some quando ela vai fazer outra coisa.
 
 ### Resíduos
-1. **A frase do aviso não conta quantas.** Quando só uma parte do que a pessoa pôs está sem a observação, ele diz "O que você pôs a mais entrou sem a observação do cliente". O que manda fazer está certo. A frase mora em `pedidoDaMesa.js`, só leitura nesta rodada. Se valer mudar: "Falta a observação do cliente em
-   parte do que você pôs a mais.".
+1. **[fechado na integração]** A frase do aviso não dizia quando só uma parte do que a pessoa pôs está sem a observação. Agora diz "Parte do que você pôs a mais entrou sem a observação do cliente.".
 2. **A Frente de Caixa grava a observação pela posição da linha** (resíduo 8 da rodada 343). A regra nova não precisa da mudança. O trecho está na seção 10, para quando a rodada 348 entrar.
 3. **O teclado e o toque do iPhone não foram conferidos** (resíduo 7 da rodada 343, e o último caso da seção 6).
 4. **Depois do "Tirar" pelo teclado, o foco vai para o corpo da página**, porque a etiqueta saiu. O lugar natural seria o Obs. do mesmo item, que é outro componente. O toque e o mouse não sentem.
@@ -382,3 +383,19 @@ Nenhuma chamada de rede, tabela, permissão ou dado guardado mudou. O que o toqu
 - **4 testes novos**, um deles no lugar de um do ajuste 1. Vistos falhando antes, contra o código do ajuste 1: os 4, e mais 4 dos que mudaram, pelo defeito (o lugar já fechado aos 700 ms, ou que não fecha no toque fora da lista).
 - **8 mutações** do código novo, uma por vez, todas pegas. Entre elas, devolver um relógio de 3 segundos, fechar com o mouse que anda e fechar no começo do toque.
 - `npm run lint` sem erro e sem aviso; `npm test` com 920 arquivos e 15907 testes, verde; `npm run build` limpo. Na primeira passada da suíte, com a máquina cheia, `manuaisRotulosGuard.test.js` passou dos 5 segundos, como no ajuste 1; sozinho passou em 3, e a suíte inteira foi rodada de novo. Sem migration, sem banco e sem cenário.
+
+## 14. Integração (2026-12-31)
+Sobre a `main` com a rodada 347, sem conflito.
+
+1. **O aviso da alergia calava com outra unidade igual no carrinho** (revisão de segurança, baixa, confirmada pelo verificador nas telas reais). A pessoa já tinha um Chope "sem amendoim, alergia" para alguém da mesa, tirava o do cliente e o refazia pelo cardápio: o novo entrava sem a alergia, e a conta
+   dava por atendido o cliente com o Chope do outro. Valia também com outro sabor. O pedido agora guarda quantas unidades com a observação a pessoa já tinha enquanto o item do cliente estava no carrinho, e elas não fazem as vezes da dele (`quantosJaLevavam`, em `pedidoDaMesa.js`).
+   - **Na dúvida, avisa.** Quem monta o substituto com a alergia antes de tirar o do cliente, e depois põe mais um sem ela, lê o aviso uma vez, à toa. O carrinho desse caso é igual ao do defeito, e um aviso a mais custa menos que uma alergia calada.
+2. **A frase diz "Parte do que você pôs a mais"** quando só uma parte foi sem a observação (resíduo 1).
+3. **O teste da tela de finalizar falhava sozinho** em 13 de 28 passadas com a máquina cheia, porque a gravação de mentira não mudava a lista de comandas. Agora muda, como no app. Não era defeito da tela.
+4. Os dois menores da última revisão: o comentário do teste que ficou em cima do bloco errado, e o toque duplo no alto da folha, que entrou na seção 6.
+5. Os textos da seção 10 (manuais, `PDV.md`, notas) aplicados.
+
+Critério 32: com outra unidade igual já no carrinho, com a mesma observação, o do cliente refeito sem ela também é avisado, e o aviso sai quando ela é escrita. Prova: "a unidade que a pessoa já tinha..." (regra); "a pessoa já tinha outra unidade..." (`pedidoDaMesa.test.js`); "com outro igual já no carrinho..."
+(caixa e mesa, e celular e mesa). Os quatro foram vistos falhando antes.
+
+Fica de fora a gravação da observação pela chave do item (resíduo 2), que espera a rodada 348.

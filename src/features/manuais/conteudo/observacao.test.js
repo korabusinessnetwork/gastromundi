@@ -16,6 +16,9 @@ describe("o manual do celular diz como escrever a observação do item", () => {
     expect(passos[doObs]).toMatch(/sem cebola/);
     expect(passos[doObs]).toContain("O que você escreveu vale mesmo sem confirmar");
     expect(passos[doObs]).toContain("vale para todas as unidades da linha");
+    // Rodada 349: o toque no cardápio não leva a observação. Antes o manual mandava lançar em duas vezes.
+    expect(passos[doObs]).toContain("Para mais um sem ela, toque de novo no produto, no cardápio: ele entra em outra linha.");
+    expect(JSON.stringify(CELULAR)).not.toContain("lance essa primeiro e as outras depois");
   });
 
   it("na espera, que a observação diferente fica em linha separada", () => {

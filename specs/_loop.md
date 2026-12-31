@@ -1,3 +1,17 @@
+## Rodada 349: o toque no cardápio cria linha sem observação, e tirar a do cliente pergunta antes, 2026-12-31
+- Decisões do dono (073, itens 1 e 2). O toque no cardápio soma na linha sem observação, ou cria uma; o mais da linha continua somando nela.
+  Na linha do pedido da mesa, o xis vira a pergunta na própria etiqueta, com o Deixar no lugar do xis.
+- Dois ajustes da revisão, os dois do mesmo gesto: o segundo toque no "Tirar" levava o item do cliente, e a correção por tempo fazia a lista
+  andar sozinha e o clique cair na lixeira do vizinho. O relógio saiu: o espaço só fecha no toque fora da lista. Medido no Chrome, 0 erro em
+  371 casos. Revisão aprovada, com dois menores.
+- A segurança achou dois baixos: o aviso da alergia que calava quando já havia outro item igual com ela no carrinho, e um teste novo que
+  falhava sozinho. Os quatro pontos fechados na integração. Verificação na integração: ver o PR.
+
+## Merge da rodada 347, 2026-12-30
+- Verificação da integração: lint, build e 6.471 testes das pastas tocadas, verdes na máquina local; a suíte completa, verde no CI do PR
+  #373. Sem banco. Mesclado pela regra de rodada terminada em 0cca76f0; deploy 8973503351. Duas perguntas e um teste no iPhone com o dono
+  (pendência AZ).
+
 ## Rodada 347: o garçom troca a mesa pelo celular, e os Manuais abrem com o caixa fechado, 2026-12-30
 - Decisões do dono (072, itens 2 e 4). "Mudar mesa" é a própria mesa, no topo da folha da comanda. A mesa digitada no lançamento, que sumia
   calada numa comanda que já tem mesa, deixou de ter campo. A lista de comandas do celular passou a mostrar a mesa.

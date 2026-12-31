@@ -20,6 +20,16 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-31",
+    titulo: "Um Chope sem gelo e um normal no mesmo pedido, e a observação do cliente não sai sem querer",
+    itens: [
+      { tipo: "melhoria", texto: "No carrinho, tocar de novo num produto que já tem observação põe outro sem ela, em linha separada, no celular e na Frente de Caixa. Para mais um igual, com a observação, toque no mais da linha." },
+      { tipo: "melhoria", texto: "No pedido que o cliente manda pela mesa, o xis na observação dele agora pergunta antes de tirar, porque pode ser alergia. Deixar mantém e Tirar tira." },
+      { tipo: "corrigido", texto: "Se você tirar o item do cliente e puser outro igual sem a observação dele, a tela avisa também quando já havia mais um com a mesma observação no carrinho." },
+      { tipo: "corrigido", texto: "Ao tirar uma observação no carrinho, a lista fica parada, e um toque duplo sem querer não mexe em mais nada." },
+    ],
+  },
+  {
     data: "2026-12-30",
     titulo: "Pedido da mesa sem misturar observação, manuais para toda a equipe e permissões que só mostram o que funciona para cada cargo",
     itens: [

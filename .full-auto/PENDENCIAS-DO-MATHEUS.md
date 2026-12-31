@@ -3,9 +3,15 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
-## AZ. O garçom troca a mesa pelo celular, e os Manuais abrem com o caixa fechado (rodada 347, decisão 072, 2026-12-30)
+## BA. O toque no cardápio e a observação do cliente (rodada 349, decisão 073, 2026-12-31)
 
 1. Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares e nos caixas.
+2. **Testar num iPhone**, junto com o teste da seção AY: no pedido da mesa, tocar no xis da observação do cliente. A pergunta tem de aparecer
+   com Tirar e Deixar. No iPhone, tocar numa parte da tela que não é botão pode não fechar a pergunta, e nada sai sem o Tirar.
+
+## AZ. O garçom troca a mesa pelo celular, e os Manuais abrem com o caixa fechado (rodada 347, decisão 072, 2026-12-30)
+
+1. **[no ar em 2026-12-30]** Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares e nos caixas.
 2. **Decidir, sem pressa:** o cliente que já mandou um pedido pelo QR Code e muda de lugar antes de ele ser lançado pode acabar com duas
    comandas, porque o pedido continua com a mesa antiga. O manual manda lançar antes de mudar. Recomendo que a janela Mudar mesa avise
    quando houver pedido por lançar, sem impedir.
@@ -18,10 +24,10 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 1. **[no ar em 2026-12-30]** Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares e nos caixas.
 2. **Testar num celular Android e num iPhone**: abrir o carrinho com uns seis itens e escrever no último. Com o teclado aberto, o campo e
    o botão de confirmar têm de aparecer. No iPhone o Lançar pedido deve ficar atrás do teclado até ele fechar.
-3. **[decidido em 2026-12-30: sim; rodada 349]** **Decidir, sem pressa:** hoje, nas duas telas, tocar de novo num produto que já tem observação soma nela. Não dá para pôr um Chope sem
+3. **[decidido em 2026-12-30: sim; feito na rodada 349]** **Decidir, sem pressa:** hoje, nas duas telas, tocar de novo num produto que já tem observação soma nela. Não dá para pôr um Chope sem
    gelo e um normal no mesmo pedido, a não ser lançando em duas vezes. Recomendo que o toque no cardápio crie uma linha sem observação, e
    que o mais da linha continue somando nela.
-4. **[decidido em 2026-12-30: sim; rodada 349]** **Decidir, sem pressa:** tirar a observação que o cliente escreveu no pedido da mesa é um toque, sem pergunta. Recomendo perguntar
+4. **[decidido em 2026-12-30: sim; feito na rodada 349]** **Decidir, sem pressa:** tirar a observação que o cliente escreveu no pedido da mesa é um toque, sem pergunta. Recomendo perguntar
    antes, só na linha do cliente, porque pode ser alergia.
 5. **[decidido em 2026-12-30: sim; rodada 350]** **Decidir, sem pressa:** o item que precisa ser montado de novo, porque a escolha acabou, perde a observação e a pessoa escreve outra
    vez. Recomendo levar a observação junto.

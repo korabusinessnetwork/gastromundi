@@ -496,6 +496,8 @@ describe("o que a pessoa acrescenta ao pedido da mesa vai em linha separada", ()
   // Ajuste 2 da revisão: com a saída. Aqui há onde escrever, e a observação saiu da tela com a linha dele.
   const semEla = (nome, obs) => [`Você tirou ${nome} do pedido da Mesa 5. O que você pôs a mais entrou sem a observação do cliente. Para levá-la, escreva “${obs}” em Obs. de ${nome}.`, ...FIXO];
   const SEM_A_DO_CLIENTE = semEla("Chope", "sem gelo");
+  // Quando só uma parte foi sem ela, a frase diz isso (integração da rodada 349).
+  const PARTE_SEM_A_DO_CLIENTE = [SEM_A_DO_CLIENTE[0].replace("O que você pôs a mais", "Parte do que você pôs a mais"), ...FIXO];
   const TIROU_O_AVISO = ["", "ok", { chave: "pedido-da-mesa:ped1" }];
   const coca = item({ produto_id: 9, nome: "Coca", qtd: 1, obs: null });
   const refri = item({ produto_id: 2, nome: "Refri", qtd: 1, obs: null });
@@ -602,9 +604,23 @@ describe("o que a pessoa acrescenta ao pedido da mesa vai em linha separada", ()
     expect(notify.mock.calls).toEqual([SEM_A_DO_CLIENTE, TIROU_O_AVISO]);
     // Antes o segundo toque somava na linha com a observação. Agora entra sem, e a tela não pode calar.
     await naGrade("Chope");
-    expect(notify.mock.calls).toEqual([SEM_A_DO_CLIENTE, TIROU_O_AVISO, SEM_A_DO_CLIENTE]);
+    expect(notify.mock.calls).toEqual([SEM_A_DO_CLIENTE, TIROU_O_AVISO, PARTE_SEM_A_DO_CLIENTE]);
     await escreverObs(2, "sem gelo");
     expect(notify.mock.calls.at(-1)).toEqual(TIROU_O_AVISO);
+  });
+
+  // Integração da rodada 349, revisão de segurança (B-1): o Chope sem gelo que ela já tinha posto para outra pessoa da mesa
+  // contava pelo do cliente, e o refeito pelo cardápio ia para a cozinha sem a observação e sem aviso.
+  it("com outro igual já no carrinho, com a mesma observação, o do cliente refeito pelo cardápio sem ela também é avisado", async () => {
+    await pegar([item({ qtd: 1 }), coca]);
+    await naGrade("Chope");
+    await escreverObs(1, "sem gelo");
+    await clicar("Tirar Chope", linhas()[0]);
+    expect(notify).not.toHaveBeenCalled();
+    await naGrade("Chope");
+    expect(notify.mock.calls).toEqual([PARTE_SEM_A_DO_CLIENTE]);
+    await escreverObs(1, "sem gelo");
+    expect(notify.mock.calls).toEqual([PARTE_SEM_A_DO_CLIENTE, TIROU_O_AVISO]);
   });
 
   // Ajuste 2 da revisão: quem lê "continua na lista" e não acha o pedido digita tudo à mão, e ele vai em dobro.
