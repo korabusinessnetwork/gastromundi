@@ -146,24 +146,35 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     return { error: null };
   };
 
+  /**
+   * A linha do banco como a tela a mostra: com o que este aparelho ainda não mandou por cima (`comOQueFaltaSubir`). Vale para
+   * tudo que vem de lá, o tempo real em primeiro lugar. Abrir a comanda pega a trava, e a trava faz o tempo real devolver a
+   * comanda inteira: com uma transferência na fila, a tela voltava a mostrar os itens que já tinham ido, e o lançamento
+   * seguinte os punha de volta no banco (rodada 348). É chamada fora do atualizador do React: a fila é a de quando a linha chegou.
+   */
+  const comAFila = useFuncaoEstavel((comanda, ops = filaOffline.listar()) => comOQueFaltaSubir([comanda], ops, estabelecimentoDaqui?.())[0]);
+
   // A comanda que uma exclusão deixou aberta, com o que entrou nela depois, ou a que outro
   // aparelho abriu e o tempo real ainda não trouxe (rodada 348). A que veio
   // da fila é a de quem estava no aparelho: só entra na tela do mesmo estabelecimento.
-  const porDeVolta = (comanda) => setPendingLocal(prev => (
-    prev.some(o => o.id === comanda.id) ? prev.map(o => (o.id === comanda.id ? { ...o, ...comanda } : o)) : [comanda, ...prev]
-  ));
+  const porDeVolta = useFuncaoEstavel((doBanco) => {
+    const comanda = comAFila(doBanco);
+    setPendingLocal(prev => (
+      prev.some(o => o.id === comanda.id) ? prev.map(o => (o.id === comanda.id ? { ...o, ...comanda } : o)) : [comanda, ...prev]
+    ));
+  });
   useEffect(() => aoSobrarComanda(({ comanda, tenant }) => {
     if (tenant !== null && tenant === estabelecimentoDaqui?.()) porDeVolta(comanda);
-  }), [estabelecimentoDaqui]);
+  }), [estabelecimentoDaqui, porDeVolta]);
   // A que o reenvio da fila descobriu que outro aparelho já fechou (rodada 348).
   useEffect(() => aoSaberQueSaiu(({ id, tenant }) => {
     if (tenant !== null && tenant === estabelecimentoDaqui?.()) tirarDaTela(id);
   }), [estabelecimentoDaqui]);
   // A que recebe de volta os itens de uma transferência que não aconteceu (ajuste 3 da revisão): a tela a mostrava sem
-  // eles, ou nem a mostrava. Vem do banco, com o que este aparelho ainda não mandou por cima.
+  // eles, ou nem a mostrava.
   useEffect(() => aoVoltarParaAOrigem(({ comanda, tenant }) => {
-    if (tenant !== null && tenant === estabelecimentoDaqui?.()) porDeVolta(comOQueFaltaSubir([comanda], filaOffline.listar(), tenant)[0]);
-  }), [estabelecimentoDaqui]);
+    if (tenant !== null && tenant === estabelecimentoDaqui?.()) porDeVolta(comanda);
+  }), [estabelecimentoDaqui, porDeVolta]);
   // E a que ia recebê-los, quando o banco não os aceita nela: a tela já a mostrava com eles (terceiro ajuste da revisão).
   useEffect(() => aoNaoEntrarNoDestino(({ id, itens }) => setPendingLocal((prev) => prev.map((o) => {
     if (o.id !== id || !Array.isArray(o.items)) return o;
@@ -315,6 +326,10 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
       } else {
         enfileirarOffline({ tipo: "update", id, changes: { ...changes, updated_at: new Date().toISOString() } });
       }
+      // O tempo real pode ter trazido a linha do banco com a gravação a caminho, antes de ela entrar na fila.
+      const ops = filaOffline.listar();
+      const outraNaTela = (o) => o.id === id && Object.keys(posto).some((campo) => o[campo] !== posto[campo]);
+      setPendingLocal(prev => prev.map(o => (outraNaTela(o) ? comAFila(o, ops) : o)));
       return { error: null, offline: true };
     };
     // A lista daqui, com o que a fila mudou na comanda enquanto o pedido de antes subia.
@@ -538,7 +553,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   const recarregarItens = async (id) => {
     const { data } = await lerItensDaComanda(id);
     if (!Array.isArray(data?.items)) return null;
-    const items = data.items;
+    const { items } = comAFila({ id, items: data.items });
     const total = totalItensAtivos(items);
     setPendingLocal(prev => prev.map(o => (o.id === id ? { ...o, items, total } : o)));
     return items;
@@ -585,8 +600,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
       reportarInconsistencia("cancelamento de item sem resposta do banco", { acao: "cancelarItens", tabela: "pending", id });
       return { error: { code: "resposta_inesperada", message: CANCELAMENTO_SEM_CONFIRMACAO } };
     }
-    const items = data.items;
-    const total = Number(data.total);
+    const { items, total } = comAFila({ id, items: data.items, total: Number(data.total) });
     // A lista e o total que o banco gravou, sem esperar o tempo real.
     setPendingLocal(prev => prev.map(o => (o.id === id ? { ...o, items, total } : o)));
     return { error: null, items, total, autorizadoPor: data.autorizado_por ?? null };
@@ -656,23 +670,24 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   // ── Realtime: pedidos pendentes (palm ↔ caixa) ───────────────
   useEffect(() => {
     return assinarComandas((payload) => {
-        if (payload.eventType === "INSERT") {
-          setPendingLocal(prev =>
-            prev.find(p => p.id === payload.new.id) ? prev : [payload.new, ...prev]
-          );
-        } else if (payload.eventType === "UPDATE") {
-          setPendingLocal(prev => prev.map(p => p.id === payload.new.id ? payload.new : p));
-        } else if (payload.eventType === "DELETE") {
+        if (payload.eventType === "DELETE") {
           setPendingLocal(prev => prev.filter(p => p.id !== payload.old.id));
+          return;
+        }
+        const comanda = comAFila(payload.new);
+        if (payload.eventType === "INSERT") {
+          setPendingLocal(prev => (prev.find(p => p.id === comanda.id) ? prev : [comanda, ...prev]));
+        } else if (payload.eventType === "UPDATE") {
+          setPendingLocal(prev => prev.map(p => p.id === comanda.id ? comanda : p));
         }
     });
-  }, []);
+  }, [comAFila]);
 
 
   // ── Carga (só o AppProvider chama) ──────────────────────────────
-  // Aceita valor ou função, como o setState: a drenagem da fila e a cópia
-  // offline usam os dois jeitos.
-  const valorCarga = useMemo(() => ({ definirComandas: setPendingLocal }), []);
+  // A lista lida do banco (a abertura, e a releitura ao voltar para o app) ou da cópia sem internet.
+  const definirComandas = useFuncaoEstavel((comandas) => setPendingLocal(comOQueFaltaSubir(comandas, filaOffline.listar(), estabelecimentoDaqui?.())));
+  const valorCarga = useMemo(() => ({ definirComandas }), [definirComandas]);
 
   // ── Valor memorizado (ver as tarefas 2.2 e 2.6) ─────────────────
   // Comandas em aberto, a trava de edição e o que o garçom já lançou.

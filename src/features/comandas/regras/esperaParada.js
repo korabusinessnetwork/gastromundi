@@ -39,7 +39,8 @@ export const JA_HA_UMA_PARADA = (comanda) =>
   `Já há um pedido da ${rotuloNaFrase(comanda)} parado na lista de espera. Resolva ele antes, para os dois não se misturarem.`;
 
 /**
- * O que a troca vai fazer, embaixo do número digitado.
+ * O que a troca vai fazer, embaixo do número digitado. A mesa é a que a comanda vai ter: se já há uma espera para ela, as duas
+ * viram uma, e quem diz a mesa é a junção (`trocarAComanda`), que fica com a da que já estava lá.
  *
  * @param {string} de a comanda da espera
  * @param {string} para o número digitado
@@ -50,9 +51,13 @@ export const JA_HA_UMA_PARADA = (comanda) =>
 export function situacaoDaTroca(de, para, esperas, aberta) {
   if (!para || para === de) return { pode: false, texto: "Digite o número de outra comanda." };
   if (esperas.some((e) => e.comanda === para && e.comandaFechada)) return { pode: false, texto: JA_HA_UMA_PARADA(para) };
-  if (aberta) return { pode: true, texto: `A ${rotuloNaFrase(para)} está aberta: ${deQuemE(aberta)}.` };
-  const mesa = esperas.find((e) => e.comanda === de)?.mesa;
-  return { pode: true, texto: `A ${rotuloNaFrase(para)} vai ser aberta, ${mesa ? `na mesa ${mesa}.` : "sem mesa. Para pôr a mesa, abra a comanda depois e toque em “Informar mesa”."}` };
+  const qual = rotuloNaFrase(para);
+  const juntas = esperas.some((e) => e.comanda === para);
+  if (aberta) return { pode: true, texto: `A ${qual} está aberta: ${deQuemE(aberta)}.${juntas ? " Já há um pedido em espera para ela, e os dois vão juntos." : ""}` };
+  const { mesa: escrita, daComanda } = trocarAComanda(esperas, de, para, 0).find((e) => e.comanda === para) ?? {};
+  const mesa = escrita || daComanda?.mesa;
+  const abre = `vai ser aberta, ${mesa ? `na mesa ${mesa}.` : "sem mesa. Para pôr a mesa, abra a comanda depois e toque em “Informar mesa”."}`;
+  return { pode: true, texto: juntas ? `Já há um pedido em espera para a ${qual}, e os dois vão juntos. Ela ${abre}` : `A ${qual} ${abre}` };
 }
 
 /**

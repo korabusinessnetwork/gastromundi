@@ -1,5 +1,5 @@
 import { ehLinha, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
-import { naoEntrou } from "@/features/comandas/regras/pedidoQueNaoEntrou";
+import { ativas, naoEntrou, quantos } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 
 /** Por que a operação está parada na fila: o banco só a aceita de quem é do caixa (rodada 342). */
 export const MOTIVO_ESPERA_O_CAIXA = "espera_o_caixa";
@@ -74,7 +74,7 @@ const idDaComanda = (op) => (op.tipo === "insert" ? op.payload?.id : op.id);
 /**
  * O que este aparelho fez nestas comandas e ainda vai subir, na ordem: a comanda aberta aqui, os itens lançados e a
  * mudança de mesa ou de nome. A exclusão não entra: ela espera a venda, e o banco só tira o que ela conhecia. Nem a
- * operação parada, que não sobe com este login.
+ * operação parada, que não sobe com este login, nem a que já subiu (`subiu`) e só sai da fila no fim da passada.
  *
  * @param {object[]} ops operações da fila offline
  * @param {string[]} ids
@@ -83,7 +83,7 @@ const idDaComanda = (op) => (op.tipo === "insert" ? op.payload?.id : op.id);
  */
 export function porSubirDaComanda(ops, ids, tenantId) {
   if (!tenantId || !Array.isArray(ops)) return [];
-  return ops.filter((op) => op && op.__tenant === tenantId && !op.retida
+  return ops.filter((op) => op && op.__tenant === tenantId && !op.retida && !op.subiu
     && [...DE_ITENS, "update"].includes(op.tipo) && ids.includes(idDaComanda(op)));
 }
 
@@ -95,25 +95,47 @@ const DA_COMANDA = ["mesa", "apelido", "note", "cliente_id", "cliente_nome"];
 const soDaComanda = (mudancas) => Object.fromEntries(Object.entries(mudancas ?? {}).filter(([campo]) => DA_COMANDA.includes(campo)));
 
 /**
- * As comandas que o banco acabou de devolver, com o que este aparelho ainda não mandou por cima: as linhas lançadas
- * aqui, e a mesa e o nome. Sem isto o pedido sumia da tela até a fila subir, e a pessoa lançava de novo. Ao contrário
- * de `aplicarFilaNasComandas`, aqui o banco é o mais novo: a quantidade é a dele, e só entra a linha que ele não tem e
- * que o aparelho pôs naquele lançamento.
+ * A lista do banco com o que uma gravação da fila vai fazer nela, pela conta da gravar_itens_comanda: a linha que a gravação
+ * mudou fica como ela a manda, a que ela tirou sai, a nova entra, e o resto é o do banco. A quantidade é a que ela manda, e não
+ * uma diferença: por isso dá no mesmo com a gravação já feita, que é o que acontece quando a resposta se perde.
+ *
+ * A cancelada com a senha fica, e a linha que outro aparelho cancelou em parte também: o banco não troca essa pela da lista
+ * velha. A linha antiga, sem uid, é a que a gravação levou com um. E a que ela mudou vai como este aparelho a conhecia: se o
+ * celular pôs mais unidades nela nesse meio tempo, é pela falta da marca dele (`transferencias`) que o banco soma a diferença.
+ */
+function comAGravacao(noBanco, { items, baseUids = [], base }) {
+  const havia = new Map(ativas(base).map((l) => [l.uid, quantos(l)]));
+  const canceladaSemEla = (uid) => noBanco.some((c) => c?.cancelado && c.canceladoDe === uid && !baseUids.includes(c.uid));
+  const ficam = noBanco.flatMap((linha) => {
+    if (!ehLinha(linha)) return [linha];
+    const { uid } = linha;
+    if (!uid) return [];
+    if (linha.cancelado || !baseUids.includes(uid)) return [linha];
+    const mandada = ativas(items).find((i) => i.uid === uid);
+    if (!mandada) return [];
+    return havia.has(uid) && havia.get(uid) !== quantos(mandada) && !canceladaSemEla(uid) ? [mandada] : [linha];
+  });
+  return [...ficam, ...items.filter((i) => ehLinha(i) && i.uid && !baseUids.includes(i.uid) && !ficam.some((l) => l?.uid === i.uid))];
+}
+
+/**
+ * As comandas como a tela as mostra: a linha que o banco mandou, com o que este aparelho ainda não mandou por cima, as linhas
+ * lançadas aqui, o que uma transferência tira ou soma, a mesa e o nome. Tudo que põe uma linha do banco na tela passa por
+ * aqui: sem isto o pedido sumia até a fila subir, ou o item transferido voltava, e o lançamento seguinte gravava isso no banco
+ * (rodada 348). Ao contrário de `aplicarFilaNasComandas`, aqui o banco é o mais novo: a linha em que o aparelho não mexeu é a
+ * dele.
  *
  * @param {object[]} comandas
  * @param {object[]} ops operações da fila offline
  * @param {string|null|undefined} tenantId
- * @returns {object[]}
+ * @returns {object[]} a comanda sem nada por subir volta como veio
  */
 export const comOQueFaltaSubir = (comandas, ops, tenantId) => comandas.map((comanda) => (
   porSubirDaComanda(ops, [comanda.id], tenantId).reduce((atual, op) => {
-    const { tipo, items, baseUids = [], changes, resto } = op;
+    const { tipo, items, changes, resto } = op;
     const mudada = { ...atual, ...soDaComanda(tipo === "update" ? changes : resto) };
     if (tipo !== "update_itens" || !Array.isArray(items)) return mudada;
-    const jaLa = Array.isArray(atual.items) ? atual.items : [];
-    const lancadas = items.filter((i) => ehLinha(i) && i.uid && !baseUids.includes(i.uid) && !jaLa.some((l) => l?.uid === i.uid));
-    if (lancadas.length === 0) return mudada;
-    const juntos = [...jaLa, ...lancadas];
+    const juntos = comAGravacao(Array.isArray(atual.items) ? atual.items : [], op);
     return { ...mudada, items: juntos, total: totalItensAtivos(juntos) };
   }, comanda)
 ));

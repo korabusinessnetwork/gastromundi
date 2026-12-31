@@ -175,13 +175,21 @@ export async function gravarItensComanda({ id, items, baseUids, total }) {
 /** A recusa que tira a operação da fila: não é a rede, nem a mensalidade, nem algo que espera uma pessoa. */
 const recusadaDeVez = (error) => Boolean(error) && !isErroDeRede(error) && !error.manterNaFila && !error.guardarNaFila
   && !error.pararNaMensalidade && !recusaPelaMensalidade(error);
-const ESPERA_O_PASSO = "o passo de antes desta transferência ainda não teve resposta";
+const ESPERA_O_PASSO = "uma gravação de antes desta comanda ainda não teve resposta";
+
+/**
+ * A operação que o banco aceitou fica anotada nela mesma (`subiu`). Ela só sai da fila no fim da passada, e até lá não vai de
+ * novo, não segura as de trás e não conta mais na tela: o que outro aparelho mudar depois dela é o que vale.
+ */
+const anotarSeSubiu = ({ uid }, resposta) => {
+  if (!resposta.error) filaOffline.atualizarPorUid(uid, { subiu: true });
+  return resposta;
+};
 
 /**
  * O reenvio dos itens. A operação é lida da fila na hora, e não da lista do começo da passada: uma transferência que não
- * aconteceu pode ter mudado esta, ou tirado ela dali (rodada 348, ajuste 3 da revisão). As de uma transferência sobem na
- * ordem, e as feitas depois na comanda de origem vão atrás delas (`esperaOPassoAnterior`). A que já teve resposta não vai de
- * novo: ela só sai da fila no fim da passada.
+ * aconteceu pode ter mudado esta, ou tirado ela dali (rodada 348, ajuste 3 da revisão). As de uma comanda sobem na ordem, e
+ * os passos de uma transferência também (`esperaOPassoAnterior`).
  *
  * @param {object} daPassada a operação `update_itens` da fila
  */
@@ -189,13 +197,12 @@ export async function reenviarItensComanda(daPassada) {
   const ops = filaOffline.listar();
   const naFila = ops.find(({ uid }) => uid === daPassada.uid);
   const { transferencia } = daPassada;
-  if (transferencia && (!naFila || naFila.transferencia?.resolvida)) return { error: null };
+  if (naFila?.subiu || (transferencia && !naFila)) return { error: null };
   if (naFila && esperaOPassoAnterior(naFila, ops)) return esperar(ESPERA_O_PASSO);
-  if (!transferencia) return enviarItensDaFila(naFila ?? daPassada);
-  const resposta = await enviarItensDaFila(naFila);
-  if (transferencia.papel === "destino" && recusadaDeVez(resposta.error)) return destinoRecusou(naFila, resposta);
-  if (!resposta.error) filaOffline.atualizarPorUid(naFila.uid, { transferencia: { ...transferencia, resolvida: true } });
-  return resposta;
+  const op = naFila ?? daPassada;
+  const resposta = await enviarItensDaFila(op);
+  if (transferencia?.papel === "destino" && recusadaDeVez(resposta.error)) return destinoRecusou(op, resposta);
+  return anotarSeSubiu(op, resposta);
 }
 
 /**
@@ -247,9 +254,10 @@ async function enviarItensDaFila(op) {
  * @param {object} op a operação `update` da fila
  */
 export async function reenviarMudancaDaComanda(op) {
+  if (op.subiu) return { error: null };
   const { campos } = separarCampos(op.changes, COLUNAS_REPLAY_PENDING);
   const { error, count } = await atualizarComanda(op.id, campos);
-  return error || count !== 0 ? { error: error ?? null } : semAComanda(op);
+  return anotarSeSubiu(op, error || count !== 0 ? { error: error ?? null } : await semAComanda(op));
 }
 
 /**

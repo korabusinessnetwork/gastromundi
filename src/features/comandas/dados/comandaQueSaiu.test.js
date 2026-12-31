@@ -100,7 +100,8 @@ describe("a operação que não achou a comanda", () => {
 // Ajuste 3 da revisão. De ponta a ponta em transferenciaQueNaoAconteceu.test.jsx.
 describe("a transferência feita sem internet, no reenvio", () => {
   const passada = () => drenarFila({
-    fila: filaOffline, isErroDeRede, tenantAtual: TENANT_DE_TESTE, executar: (op) => (op.tipo === "delete" ? excluirComanda(op) : reenviarItensComanda(op)),
+    fila: filaOffline, isErroDeRede, tenantAtual: TENANT_DE_TESTE,
+    executar: (op) => ({ delete: excluirComanda, update: reenviarMudancaDaComanda, update_itens: reenviarItensComanda })[op.tipo](op),
   });
   beforeEach(() => {
     banco.comandas = [{ ...C5, items: [PICANHA] }, { ...C5, id: "c6", comanda: "6", items: [] }].map((c) => structuredClone(c));
@@ -115,6 +116,25 @@ describe("a transferência feita sem internet, no reenvio", () => {
     await passada();
     expect(filaOffline.listar()).toEqual([]);
     expect(banco.comandas.map((c) => [c.id, c.items.map((i) => i.uid)])).toEqual([["c6", ["la"]]]);
+  });
+
+  // Ela só sai da fila no fim da passada. Se a página fecha antes disso, a seguinte não a manda outra vez por cima do que
+  // outro aparelho fez depois.
+  it("o que já subiu fica anotado, não vai de novo, e sai da fila na passada seguinte", async () => {
+    const [poe] = filaOffline.listar();
+    filaOffline.enfileirar({ tipo: "update", id: "c6", changes: { mesa: "8" }, __tenant: TENANT_DE_TESTE });
+    const daMesa = () => filaOffline.listar().at(-1);
+    expect([await reenviarItensComanda(poe), await reenviarMudancaDaComanda(daMesa())]).toEqual([{ error: null }, { error: null }]);
+    expect(filaOffline.listar().map((op) => op.subiu ?? false)).toEqual([true, false, false, true]);
+    Object.assign(banco.comandas[1], { items: [], mesa: "9" });
+    expect([await reenviarItensComanda(poe), await reenviarMudancaDaComanda(daMesa())]).toEqual([{ error: null }, { error: null }]);
+    expect(banco.comandas[1]).toMatchObject({ items: [], mesa: "9" });
+    // A que o banco não aceitou não é dada como feita.
+    banco.falhas.gravar_itens_comanda = DA_REDE;
+    expect((await reenviarItensComanda(filaOffline.listar()[1])).error).toBe(DA_REDE);
+    expect(filaOffline.listar()[1].subiu).toBeUndefined();
+    await passada();
+    expect(filaOffline.listar().map((op) => op.tipo)).toEqual([]);
   });
 
   // Terceiro ajuste: "Pôr de volta" e "Lançar de novo" abrem a comanda, e ela tem de nascer na mesa de agora.

@@ -1,6 +1,10 @@
 // Procurar uma comanda aberta pelo número. Num arquivo próprio porque `comandas.js` e `comandaQueSaiu.js` precisam dela.
 import { supabase } from "@/lib/supabase";
 import { ehComandaDeDelivery } from "@/features/delivery/regras/espelhoDoDelivery";
+import { comOQueFaltaSubir } from "@/features/comandas/regras/comandasDaFila";
+import { filaOffline } from "@/lib/offline/filaApp";
+import { estabelecimentoDoToken } from "@/lib/tokenSessao";
+import { lerTokenAuthLocal } from "@/utils/session";
 
 export const COLUNAS_COMANDA = "id,comanda,items,status,note,total,garcom,created_by,created_at,updated_at,mesa,apelido,cliente_id,cliente_nome";
 
@@ -15,11 +19,16 @@ export const COLUNAS_COMANDA = "id,comanda,items,status,note,total,garcom,create
  * Por isso a leitura traz as abertas com o número e pula o espelho aqui, em vez
  * de pedir uma só (integração das rodadas 330 a 336, resíduo 6 da rodada 335).
  *
+ * Ela vem com o que este aparelho ainda tem na fila por cima, como a tela a mostraria: quem procura vai pôr um pedido nela, a
+ * partir destes itens. A comanda que uma transferência sem internet esvaziou já saiu da tela e continua aberta no banco, e os
+ * itens que foram para a outra voltavam para ela com o pedido (rodada 348).
+ *
  * @returns {Promise<{ data: object|null, error: object|null }>}
  */
 export async function buscarComandaAbertaPorNumero(numero) {
   const { data, error } = await supabase.from("pending").select(COLUNAS_COMANDA)
     .eq("comanda", String(numero)).neq("status", "closed");
   if (error) return { data: null, error };
-  return { data: (Array.isArray(data) ? data : []).find((c) => !ehComandaDeDelivery(c)) ?? null, error: null };
+  const aberta = (Array.isArray(data) ? data : []).find((c) => !ehComandaDeDelivery(c));
+  return { data: aberta ? comOQueFaltaSubir([aberta], filaOffline.listar(), estabelecimentoDoToken(lerTokenAuthLocal()))[0] : null, error: null };
 }

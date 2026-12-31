@@ -20,30 +20,24 @@ export function marcasDaTransferencia({ chave, de, para, itens }) {
 }
 
 const daMesma = (op) => (outra) => Boolean(op.transferencia) && outra.transferencia?.chave === op.transferencia.chave;
-/** O passo de uma transferência que ainda não teve resposta. O que está guardado esperando uma pessoa já teve a dele. */
-const semResposta = (o) => Boolean(o.transferencia) && !o.transferencia.resolvida && !o.retida;
-/** O passo que tira itens desta comanda. */
-const tiraDela = (id) => (o) => o.id === id && o.transferencia?.papel === "origem";
-/** O passo que põe itens nesta comanda. */
-const poeNela = (id) => (o) => o.id === id && o.transferencia?.papel === "destino";
-/** O que leva embora itens que a comanda já tem: a conta cobrada, e a transferência que segue dela para outra. */
-const levaEmbora = ({ tipo, transferencia }) => tipo === "delete" || transferencia?.papel === "origem";
+/** A gravação ainda não teve resposta. A que está guardada esperando uma pessoa já teve a dela. */
+const semResposta = (o) => !o.subiu && !o.retida;
 
 /**
- * Os passos sobem na ordem: enquanto um de antes não teve resposta, os seguintes esperam por ele. E a gravação feita depois
- * na mesma origem também, seja de quem for: a lista dela já leva a quantidade baixada, e subir na frente tiraria os itens da
- * conta antes de se saber se a outra comanda os recebeu (segundo ajuste da revisão).
+ * As gravações dos itens de uma comanda sobem na ordem em que foram feitas, com transferência ou sem: enquanto uma de antes não
+ * teve resposta, as seguintes esperam por ela, e a conta cobrada depois também. Cada uma leva a lista inteira, contando com a de
+ * antes. Na comanda que perde itens numa transferência, subir na frente os tiraria da conta antes de se saber se a outra os
+ * recebeu. Na que recebe, o que já foi pago voltaria para a origem, ou o lançamento levaria para lá os itens que o banco ainda
+ * pode recusar. E a que ficou para trás volta depois com as quantidades velhas, por cima das outras.
  *
- * Do lado do destino, espera o que leva embora os itens que ele ia receber: cobrada na frente, a comanda fecharia sem eles, a
- * transferência seria desfeita, e o que já foi pago voltaria para a origem (terceiro ajuste).
+ * Os passos de uma transferência também sobem na ordem, com as duas comandas dela.
  *
  * @param {object} op
  * @param {object[]} ops a fila, na ordem
  */
 export const esperaOPassoAnterior = (op, ops) => {
   const aqui = ops.findIndex(({ uid }) => uid === op.uid);
-  return ops.slice(0, Math.max(0, aqui))
-    .some((o) => semResposta(o) && (daMesma(op)(o) || tiraDela(op.id)(o) || (levaEmbora(op) && poeNela(op.id)(o))));
+  return ops.slice(0, Math.max(0, aqui)).some((o) => semResposta(o) && (daMesma(op)(o) || (o.id === op.id && o.tipo === "update_itens")));
 };
 
 /**
@@ -54,7 +48,8 @@ export const esperaOPassoAnterior = (op, ops) => {
  * @param {string} id
  * @param {string|null|undefined} tenant
  */
-export const transferenciaSemResposta = (ops, id, tenant) => ops.some((o) => o.__tenant === tenant && semResposta(o) && (tiraDela(id)(o) || poeNela(id)(o)));
+export const transferenciaSemResposta = (ops, id, tenant) => ops.some((o) => o.__tenant === tenant && o.id === id && semResposta(o)
+  && ["origem", "destino"].includes(o.transferencia?.papel));
 
 /**
  * As comandas destas, com as que recebem o que sai delas: mandar só a origem na frente tiraria os itens de uma conta

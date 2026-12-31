@@ -445,6 +445,23 @@ describe("a transferência que dá certo continua como era", () => {
     expect([noBanco("c5"), noBanco("c6")]).toEqual(["Batata×1", "Cerveja×3"]);
   });
 
+  // Mandando só a 5 na frente, os itens saíam dela antes de a comanda nova existir.
+  it("para uma comanda nova, um lançamento na origem manda a nova antes de tirar dela", async () => {
+    await entrarNaComanda("5");
+    await clicar("Transferir");
+    fireEvent.click(document.querySelectorAll(".pdv__transfer-qty-btn")[1]);
+    await clicar("+ Nova comanda");
+    fireEvent.change(screen.getByPlaceholderText(/Nome ou número da nova comanda/), { target: { value: "88" } });
+    banco.online = false;
+    await clicar(/Transferindo para/);
+    await entrarNaComanda("5");
+    banco.online = true;
+    banco.gravacoes = [];
+    await lancarSuco();
+    expect(banco.gravacoes).toEqual(["nova:88", "itens:c5", "itens:c5"]);
+    expect([noBanco("c5"), resumo(banco.comandas.find((c) => c.comanda === "88"))]).toEqual(["Cerveja×2 | Batata×1 | Suco×1", "Cerveja×1"]);
+  });
+
   it("a internet que cai só no segundo passo: o que falta sobe depois, na ordem", async () => {
     await entrarNaComanda("5");
     await clicar("Transferir");
@@ -609,6 +626,15 @@ describe("a comanda que ia receber já andou neste aparelho", () => {
     fireEvent.click(screen.getByRole("button", { name: /Comanda 7/ }));
     await clicar(/Transferindo para/);
   };
+  const daSeisParaUmaNova = async () => {
+    await entrarNaComanda("6");
+    await clicar("Transferir");
+    fireEvent.click(document.querySelectorAll(".pdv__transfer-todos-btn")[0]);
+    await clicar("+ Nova comanda");
+    fireEvent.change(screen.getByPlaceholderText(/Nome ou número da nova comanda/), { target: { value: "88" } });
+    await clicar(/Transferindo para/);
+  };
+  const daNova = () => resumo(banco.comandas.find((c) => c.comanda === "88"));
   beforeEach(() => transferir({ quantas: 1 }));
 
   it.each(passageira)("cobrada aqui, ela sai depois de receber: a Cerveja já paga não volta para a 5 (%s)", async (_como, falhar) => {
@@ -636,6 +662,19 @@ describe("a comanda que ia receber já andou neste aparelho", () => {
     expect(aviso()).toBeNull();
   });
 
+  // Segundo ajuste da junção: levados para uma comanda nova, eles também esperam. A 6 reabria com a Cerveja que já estava na 88.
+  it.each(passageira)("levada da 6 para uma comanda nova, ela fica só na nova (%s)", async (_como, falhar) => {
+    await daSeisParaUmaNova();
+    falhar();
+    banco.online = true;
+    await passarAFila();
+    await passarAFila();
+    expect([noBanco("c5"), noBanco("c6"), daNova()]).toEqual(["Cerveja×2 | Batata×1", undefined, "Cerveja×1"]);
+    expect(naTela("c6")).toBeUndefined();
+    expect(filaOffline.listar()).toEqual([]);
+    expect(aviso()).toBeNull();
+  });
+
   // Aqui a ordem não resolve: o banco não aceita os itens na 6, e a conta dela já foi recebida com eles.
   it("com a recusa de vez, e a 6 cobrada aqui, o quadro manda conferir se eles já foram pagos", async () => {
     await cobrarASeis();
@@ -654,6 +693,32 @@ describe("a comanda que ia receber já andou neste aparelho", () => {
     await passarAFila();
     expect([noBanco("c5"), noBanco("c7")]).toEqual(["Cerveja×3 | Batata×1", "Cerveja×1"]);
     expect(aviso().textContent).toContain("Os itens continuam na Comanda 5. Este aparelho já tinha levado itens destes da Comanda 6 para a Comanda 7: confira em qual comanda eles ficam antes de cobrar.");
+  });
+
+  it("ou para a comanda nova, com o número dela", async () => {
+    await daSeisParaUmaNova();
+    deVez();
+    banco.online = true;
+    await passarAFila();
+    expect([noBanco("c5"), daNova()]).toEqual(["Cerveja×3 | Batata×1", "Cerveja×1"]);
+    expect(aviso().textContent).toContain("Este aparelho já tinha levado itens destes da Comanda 6 para a Comanda 88: confira em qual comanda eles ficam antes de cobrar.");
+    expect(aviso().textContent).not.toContain("transfira de novo");
+  });
+
+  // O lançamento feito depois na 6 leva a Cerveja que ainda não chegou a ela. Na frente, ele a punha lá, e o banco a recusava em
+  // seguida: ela ficava na 5 e na 6, com o quadro dizendo que só na 5.
+  it("o lançamento feito depois na 6 espera a transferência, e com a recusa de vez vai sem ela", async () => {
+    await entrarNaComanda("6");
+    await lancarSuco();
+    passageira[0][1]();
+    banco.online = true;
+    await passarAFila();
+    expect(filaOffline.listar().map((op) => [op.tipo, op.id])).toEqual([["update_itens", "c6"], ["update_itens", "c5"], ["update_itens", "c6"]]);
+    expect([noBanco("c5"), noBanco("c6"), naTela("c6")]).toEqual(["Cerveja×3 | Batata×1", "", "Cerveja×1 | Suco×1"]);
+    deVez();
+    await passarAFila();
+    expect([noBanco("c5"), noBanco("c6"), naTela("c6")]).toEqual(["Cerveja×3 | Batata×1", "Suco×1", "Suco×1"]);
+    expect(aviso().textContent).toContain("Os itens continuam na Comanda 5.");
   });
 
   // Achado no caminho: o lançamento feito depois na 6 partia dela já com a Cerveja, e a levava para lá. Ficava nas duas.
@@ -722,6 +787,45 @@ describe("a comanda que ia receber já andou neste aparelho", () => {
       expect(notify).toHaveBeenLastCalledWith("Uma transferência de antes não aconteceu, e os itens dela continuam na comanda de onde iam sair. Confira e transfira de novo.", "err");
     });
   });
+});
+
+// Segundo ajuste da junção: a segunda transferência para a mesma comanda passava na frente da primeira, e a quantidade da primeira
+// voltava por cima da dela. Cinco cervejas cobradas de seis, sem ninguém saber.
+it("duas transferências que somam na mesma linha da 6 sobem na ordem, também com um erro passageiro na primeira", async () => {
+  Object.assign(aberta("c6"), { items: [{ ...CERVEJA, uid: "k1", qty: 1 }], total: 16 });
+  Object.assign(aberta("c7"), { items: [{ ...CERVEJA, uid: "k7", qty: 2 }], total: 32 });
+  for (const id of ["c6", "c7"]) await act(async () => { banco.ouvintes.pending({ eventType: "UPDATE", new: structuredClone(aberta(id)) }); });
+  await transferir({ quantas: 1 });
+  await entrarNaComanda("7");
+  await clicar("Transferir");
+  fireEvent.click(document.querySelectorAll(".pdv__transfer-qty-btn")[1]);
+  fireEvent.click(screen.getByRole("button", { name: /Comanda 6/ }));
+  await clicar(/Transferindo para/);
+  banco.respostas.gravar_itens_comanda = ({ p_id }) => { if (p_id !== "c6") return undefined; delete banco.respostas.gravar_itens_comanda; return { data: null, error: null }; };
+  banco.online = true;
+  await passarAFila();
+  await passarAFila();
+  expect(["c5", "c6", "c7"].map(noBanco)).toEqual(["Cerveja×2 | Batata×1", "Cerveja×3", "Cerveja×1"]);
+  expect(naTela("c6")).toBe("Cerveja×3");
+  expect(filaOffline.listar()).toEqual([]);
+});
+
+// Achado com a sonda ao acaso: a lista de um lançamento comum também leva as quantidades de antes. Um erro passageiro nele, a
+// transferência passava na frente, e ele voltava por cima com as três cervejas.
+it("um lançamento que falhou uma vez não volta por cima da transferência feita depois dele", async () => {
+  await entrarNaComanda("5");
+  banco.online = false;
+  await lancarSuco();
+  banco.online = true;
+  await transferir({ quantas: 1 });
+  expect(filaOffline.listar().map((op) => op.id)).toEqual(["c5", "c6", "c5"]);
+  banco.respostas.gravar_itens_comanda = ({ p_id }) => { if (p_id !== "c5") return undefined; delete banco.respostas.gravar_itens_comanda; return { data: null, error: null }; };
+  banco.online = true;
+  await passarAFila();
+  await passarAFila();
+  expect(["c5", "c6"].map(noBanco)).toEqual(["Cerveja×2 | Batata×1 | Suco×1", "Cerveja×1"]);
+  expect(naTela("c5")).toBe("Cerveja×2 | Batata×1 | Suco×1");
+  expect(filaOffline.listar()).toEqual([]);
 });
 
 // Se a gravação que tira da origem já não está na fila, os itens não estão em conta nenhuma: tirá-los da conta de vez é

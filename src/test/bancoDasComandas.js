@@ -43,6 +43,9 @@ export function reiniciarBanco(estado = {}) {
     atraso: 0,
     // A trava do garçom (GMC09, migration 20270521), para o teste em que ele entra depois do caixa.
     garcomNaoTira: false,
+    // O tempo real devolve a quem gravou a linha inteira do banco, a cada mudança em `pending`, até a de pegar a trava:
+    // "antes" ou "depois" de a resposta chegar. Nulo: só chega o que o teste manda por `ouvintes`.
+    eco: null,
   }, estado);
 }
 reiniciarBanco();
@@ -74,6 +77,14 @@ const RECUSAS = {
   excluir_comanda_conferida: ({ p_id }) => ehGarcom() && ativos(aberta(p_id)?.items ?? []).length > 0,
 };
 
+// O que a chamada de agora mudou em `pending`, para o eco.
+let mudancas = [];
+const mudou = (eventType, linha) => { mudancas.push(eventType === "DELETE" ? { eventType, old: { id: linha.id } } : { eventType, new: copia(linha) }); };
+async function ecoar(avisos, espera) {
+  for (let i = 0; i < espera; i++) await null;
+  if (banco.online) for (const aviso of avisos) banco.ouvintes.pending?.(aviso);
+}
+
 const FUNCOES = {
   assinatura_atual_ativa: () => banco.emDia,
   gravar_itens_comanda({ p_id, p_items, p_base_uids }) {
@@ -89,6 +100,7 @@ const FUNCOES = {
       ...comanda.items.filter((i) => !conhecidos.includes(i.uid)),
     ]);
     comanda.total = total(comanda.items);
+    mudou("UPDATE", comanda);
     return { items: copia(comanda.items), total: comanda.total, houve_mescla: JSON.stringify(comanda.items) !== antes };
   },
   excluir_comanda_conferida({ p_id, p_linhas }) {
@@ -97,7 +109,7 @@ const FUNCOES = {
     // De cada linha fica o que passa do que o aparelho conhecia.
     const sabia = (i) => p_linhas.filter((l) => l.uid === i.uid).reduce((s, l) => s + (l.qty ?? 1), 0);
     const fica = comanda.items.flatMap((i) => (i.qty > sabia(i) ? [{ ...i, qty: i.qty - sabia(i) }] : []));
-    if (ativos(fica).length === 0) { arquivar(comanda); return { saiu: true, comanda: null }; }
+    if (ativos(fica).length === 0) { arquivar(comanda); mudou("DELETE", comanda); return { saiu: true, comanda: null }; }
     const saiu = comanda.items.flatMap((i) => (sabia(i) > 0 ? [{ ...i, qty: Math.min(i.qty, sabia(i)) }] : []));
     // Nenhum item ativo sai: ninguém pagou nada, e a comanda fica como está.
     if (ativos(saiu).length === 0) return { saiu: false, comanda: copia(comanda) };
@@ -105,6 +117,7 @@ const FUNCOES = {
     comanda.itens_transferidos = [...(comanda.itens_transferidos ?? []), ...saiu.map((i) => ({ uid: i.uid, chave: "conta", qtd: -i.qty }))];
     comanda.items = fica;
     comanda.total = total(fica);
+    mudou("UPDATE", comanda);
     return { saiu: false, comanda: copia(comanda) };
   },
 };
@@ -116,7 +129,10 @@ const responder = async (nome, fazer) => {
   if (antes) { delete banco.antes[nome]; await antes(); }
   const error = banco.falhas[nome];
   if (error) { delete banco.falhas[nome]; return { data: null, error }; }
+  mudancas = [];
   const resposta = fazer();
+  if (banco.eco === "antes") await ecoar(mudancas, 0);
+  if (banco.eco === "depois") void ecoar(mudancas, 6);
   if (banco.perder[nome]) { delete banco.perder[nome]; banco.online = false; return { data: null, error: SEM_REDE }; }
   return resposta;
 };
@@ -125,7 +141,8 @@ function consulta(executar) {
   const filtros = [];
   const b = { filtros };
   const filtro = (testa) => { filtros.push(testa); return b; };
-  for (const m of ["select", "order", "limit", "not", "or", "range", "is", "gt", "lt"]) b[m] = () => b;
+  b.select = (colunas) => { b.colunas = colunas; return b; };
+  for (const m of ["order", "limit", "not", "or", "range", "is", "gt", "lt"]) b[m] = () => b;
   b.eq = (coluna, valor) => { if (coluna === "id") b.id = valor; return filtro((l) => l[coluna] === valor); };
   b.neq = (coluna, valor) => filtro((l) => l[coluna] !== valor);
   b.in = (coluna, valores) => filtro((l) => valores.includes(l[coluna]));
@@ -138,6 +155,8 @@ function consulta(executar) {
   b.then = (ok, falha) => executar(b).then(ok, falha);
   return b;
 }
+/** O que a gravação devolve é só o que o `select` dela pediu: a trava não traz a comanda inteira. */
+const soAsPedidas = (linha, { colunas }) => (linha ? copia(Object.fromEntries(String(colunas ?? "").split(",").map((c) => [c.trim(), linha[c.trim()] ?? null]))) : null);
 const passam = (linhas, { filtros }) => linhas.filter((l) => filtros.every((testa) => testa(l)));
 
 export const supabase = {
@@ -155,12 +174,12 @@ export const supabase = {
       return b;
     },
     insert: (linha) => consulta(() => responder(tabela === "pending" ? "insert" : `insert:${tabela}`, () => {
-      if (tabela === "pending") { banco.gravacoes.push(`nova:${linha.comanda}`); banco.comandas.push(copia(linha)); }
+      if (tabela === "pending") { banco.gravacoes.push(`nova:${linha.comanda}`); banco.comandas.push(copia(linha)); mudou("INSERT", linha); }
       if (tabela === "operator_logs") banco.logs.push(linha);
       return { data: null, error: null };
     })),
     upsert: (linha) => consulta(() => responder("upsert", () => {
-      if (tabela === "pending" && !aberta(linha.id)) { banco.gravacoes.push(`nova:${linha.comanda}`); banco.comandas.push(copia(linha)); }
+      if (tabela === "pending" && !aberta(linha.id)) { banco.gravacoes.push(`nova:${linha.comanda}`); banco.comandas.push(copia(linha)); mudou("INSERT", linha); }
       return { data: null, error: null };
     })),
     update: (campos, opcoes) => consulta((q) => responder("update", () => {
@@ -168,14 +187,14 @@ export const supabase = {
       const presa = (c) => campos.editando_por && c.editando_por && c.editando_por !== campos.editando_por
         && Date.parse(c.editando_desde) > Date.now() - 5 * 60_000;
       const alvo = tabela === "pending" && banco.emDia ? passam(banco.comandas, q).filter((c) => !presa(c)) : [];
-      for (const linha of alvo) Object.assign(linha, copia(campos));
+      for (const linha of alvo) { Object.assign(linha, copia(campos)); mudou("UPDATE", linha); }
       if (tabela === "pending" && !("editando_por" in campos)) banco.gravacoes.push(`mudou:${q.id}:${alvo.length}`);
-      const data = q.umaSo ? copia(alvo[0]) ?? null : null;
+      const data = q.umaSo ? soAsPedidas(alvo[0], q) : null;
       return { data, error: null, count: opcoes?.count === "exact" ? alvo.length : null };
     })),
     delete: () => consulta((q) => responder("delete", () => {
       const alvo = tabela === "pending" ? passam(banco.comandas, q) : [];
-      alvo.forEach((c) => arquivar(c));
+      alvo.forEach((c) => { arquivar(c); mudou("DELETE", c); });
       if (tabela === "pending") banco.gravacoes.push(`apagou:${q.id}:${alvo.length}`);
       return { data: alvo.map(({ id }) => ({ id })), error: null };
     })),

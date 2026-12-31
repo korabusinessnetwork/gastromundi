@@ -149,8 +149,10 @@ export function acoesTransferencia({
         }
 
         // 2º passo — remove da origem só depois do destino confirmado. O destino que foi para a fila ainda não recebeu.
+        // Na fila, a marca diz para onde os itens foram: a origem pode ainda estar por recebê-los de outra (rodada 348).
+        const { origem: marca } = marcasDaTransferencia({ chave: crypto.randomUUID(), de: selected, para: novaOrder, itens: [] });
         const { error: erroOrigem } = await updatePending(
-          selected.id, { items: novosOrigem, total: totalOrigem }, { baseItems: itens, naFila: naFila || Boolean(offline) },
+          selected.id, { items: novosOrigem, total: totalOrigem }, { baseItems: itens, naFila: naFila || Boolean(offline), transferencia: marca },
         );
         if (erroOrigem) {
           // Destino já criado e origem intacta: desfaz a criação

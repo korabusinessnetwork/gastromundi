@@ -189,9 +189,82 @@ describe("comOQueFaltaSubir, as comandas do banco com o que falta subir por cima
     expect(comOQueFaltaSubir([{ ...COMANDA_12, updated_at: "agora" }], ops, T1)[0]).toMatchObject({ mesa: "4", apelido: "Ana", updated_at: "agora", total: 14 });
   });
 
+  it("nem a que já subiu e só espera a passada acabar: depois dela, o que manda é o banco", () => {
+    expect(comOQueFaltaSubir([COMANDA_12], [lancouPao({ subiu: true })], T1)).toEqual([COMANDA_12]);
+    expect(porSubirDaComanda([lancouPao({ subiu: true })], ["c12"], T1)).toEqual([]);
+  });
+
   it("a parada e a de outro estabelecimento não entram", () => {
     expect(comOQueFaltaSubir([COMANDA_12], [lancouPao({ retida: { motivo: MOTIVO_ESPERA_O_CAIXA } }), { ...lancouPao(), __tenant: "t2" }], T1)).toEqual([COMANDA_12]);
     expect(comOQueFaltaSubir([COMANDA_12], [lancouPao()], null)).toEqual([COMANDA_12]);
+  });
+});
+
+// Rodada 348, segundo ajuste da revisão da junção: a transferência feita sem internet tira de uma comanda e soma em outra, e a
+// linha que o banco manda ainda não sabe. A conta é a que a gravar_itens_comanda faz quando a operação chega a ela, e por
+// isso dá no mesmo com ela já feita: a resposta pode ter se perdido, ou o tempo real ter chegado antes.
+describe("comOQueFaltaSubir, com o que uma transferência tira e soma", () => {
+  const linha = (uid, qty, mais = {}) => ({ uid, name: uid, price: 10, qty, ...mais });
+  const comanda = (...items) => ({ id: "c12", comanda: "12", items, total: items.reduce((s, i) => s + (i.cancelado ? 0 : i.price * i.qty), 0) });
+  const gravou = (antes, depois, mais = {}) => op({
+    tipo: "update_itens", id: "c12", items: depois, base: antes.map(({ uid = null, name, price, qty, cancelado }) => ({ uid, name, price, qty, ...(cancelado ? { cancelado } : {}) })),
+    baseUids: antes.map(({ uid }) => uid).filter(Boolean), total: 0, resto: {}, ...mais,
+  });
+  const quais = ({ items, total }) => `${items.map((i) => `${i.uid ?? "?"}×${i.qty}${i.cancelado ? " cancelada" : ""}`).join(" ")} = ${total}`;
+  const fica = (noBanco, ...ops) => quais(comOQueFaltaSubir([noBanco], ops, T1)[0]);
+  const [TRES, DUAS, PAO1] = [linha("cerveja", 3), linha("cerveja", 2), linha("pao", 1)];
+
+  it("tira o que a origem perdeu e soma o que o destino ganhou, em parte ou a linha inteira", () => {
+    expect(fica(comanda(TRES, PAO1), gravou([TRES, PAO1], [DUAS, PAO1]))).toBe("cerveja×2 pao×1 = 30");
+    expect(fica(comanda(TRES, PAO1), gravou([TRES, PAO1], [PAO1]))).toBe("pao×1 = 10");
+    expect(fica(comanda(DUAS), gravou([DUAS], [TRES]))).toBe("cerveja×3 = 30");
+  });
+
+  it("dá no mesmo com ela já feita no banco, uma vez ou várias", () => {
+    const ops = [gravou([TRES], [DUAS]), gravou([DUAS], [linha("cerveja", 1), linha("suco", 1)]), gravou([linha("cerveja", 1), linha("suco", 1)], [linha("cerveja", 1)])];
+    for (const jaFeito of [comanda(TRES), comanda(DUAS), comanda(linha("cerveja", 1), linha("suco", 1)), comanda(linha("cerveja", 1))]) {
+      expect(fica(jaFeito, ...ops)).toBe("cerveja×1 = 10");
+    }
+    const [uma] = comOQueFaltaSubir([comanda(TRES)], ops, T1);
+    expect(comOQueFaltaSubir([uma], ops, T1)).toEqual([uma]);
+  });
+
+  it("o que outro aparelho lançou, e a linha que ela não mudou, ficam como o banco diz", () => {
+    expect(fica(comanda(TRES, linha("pao", 4), linha("suco", 1)), gravou([TRES, PAO1], [DUAS, PAO1]))).toBe("cerveja×2 pao×4 suco×1 = 70");
+    // A que o banco já não tem não volta por causa dela.
+    expect(fica(comanda(PAO1), gravou([TRES, PAO1], [DUAS, PAO1]))).toBe("pao×1 = 10");
+  });
+
+  it("a cancelada com a senha em outro aparelho não volta para a conta", () => {
+    const cancelada = linha("pedaco", 2, { cancelado: true, canceladoDe: "cerveja" });
+    // Duas canceladas de três, e a operação deixaria duas ativas: o banco fica com a que sobrou.
+    expect(fica(comanda(linha("cerveja", 1), cancelada), gravou([TRES], [DUAS]))).toBe("cerveja×1 pedaco×2 cancelada = 10");
+    expect(fica(comanda({ ...TRES, cancelado: true }), gravou([TRES], []))).toBe("cerveja×3 cancelada = 0");
+    // A que ela já conhecia não muda a conta dela.
+    expect(fica(comanda(TRES, cancelada), gravou([TRES, cancelada], [DUAS, cancelada]))).toBe("cerveja×2 pedaco×2 cancelada = 20");
+  });
+
+  it("a transferência do celular que este aparelho não viu: a linha mudada aqui vai sem a marca dele, e a outra, com ela", () => {
+    const comMais = { ...linha("cerveja", 4), transferencias: ["t1"] };
+    const [{ items: mudada }] = comOQueFaltaSubir([comanda(comMais)], [gravou([DUAS], [TRES])], T1);
+    expect(mudada).toEqual([TRES]);
+    const [{ items: igual }] = comOQueFaltaSubir([comanda(comMais)], [gravou([DUAS], [DUAS, PAO1])], T1);
+    expect(igual).toEqual([comMais, PAO1]);
+  });
+
+  it("a linha antiga, sem uid, é a que ela gravou com um: não aparece duas vezes", () => {
+    const antiga = { name: "agua", price: 10, qty: 1 };
+    expect(fica(comanda(antiga), gravou([antiga], [{ ...antiga, uid: "agua" }, linha("suco", 1)]))).toBe("agua×1 suco×1 = 20");
+  });
+
+  it("o que não é linha não a derruba, e fica", () => {
+    const [{ items }] = comOQueFaltaSubir([{ ...comanda(TRES), items: [null, TRES, 7] }], [gravou([TRES], [DUAS])], T1);
+    expect(items).toEqual([null, DUAS, 7]);
+    expect(comOQueFaltaSubir([{ ...comanda(), items: null }], [gravou([], [TRES])], T1)[0].items).toEqual([TRES]);
+  });
+
+  it("a guardada por uma versão antiga do app, que não diz quantas havia, só tira a linha inteira", () => {
+    expect(fica(comanda(TRES, PAO1), gravou([TRES, PAO1], [DUAS], { base: undefined }))).toBe("cerveja×3 = 30");
   });
 });
 

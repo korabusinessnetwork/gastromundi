@@ -253,7 +253,7 @@ Com três cartões abertos em 360 px, a pilha rola até o fim e o último "Desca
 17. **A transferência que a versão antiga do app deixou na fila** não tem a marca, e continua como no ajuste 2: os itens saem da origem e aparecem no quadro do pedido que não entrou, com Descartar. Vale só para o que estava na fila de um aparelho no dia em que ele atualizar. A versão antiga perdia esses itens calada.
 18. **Com uma espera parada na lista, o pedido da mesa espera.** "Pôr na comanda", na aba Comandas, pede a lista de esperas vazia, e a espera de uma comanda que fechou conta como cheia. A frase manda resolver a lista, e a pessoa resolve. É `src/features/qrNaMesa/`, fora do território. Recomendação: contar só as que vão no lote (`vaiNoLote`, em `esperaParada.js`).
 19. **A espera parada vence em duas horas**, como toda espera (rodada 281). O pedido some do celular, e a tela avisa quantos venceram.
-20. **Transferir sem internet para uma comanda nova que o banco recuse abrir.** A abertura recusada de vez sai da fila, como toda abertura, e os itens já saíram da origem. A marca só cobre a comanda que já existia. Não se conhece um caso: a mensalidade em atraso para a fila antes.
+20. **Transferir sem internet para uma comanda nova que o banco recuse abrir.** A abertura recusada de vez sai da fila, como toda abertura, e os itens já saíram da origem. A marca só cobre a comanda que já existia: desde a seção 20 a gravação que tira da origem também a leva, mas para dizer para onde os itens foram, e não para esperar a abertura. Não se conhece um caso: a mensalidade em atraso para a fila antes.
 21. **O quadro da transferência diz como estava quando ela foi desfeita.** Se a Comanda 5 for cobrada ou cancelada depois, ele continua dizendo que os itens "continuam na Comanda 5" até alguém tocar em Entendi. Quem cancelou já leu que eles tinham voltado (seção 18), e os itens foram na conta certa. Recomendação: conferir a comanda de origem ao desenhar o cartão, se incomodar.
 22. **A comanda cobrada sem internet logo depois de uma transferência sai das abertas por último,** seja ela a de onde os itens saem ou a que os recebe (seção 19). Enquanto a transferência não tem resposta, os outros aparelhos ainda a veem aberta. Com internet é a mesma passada; com um erro passageiro do servidor, um minuto a mais. Na frente, o que já foi pago voltava para a comanda (seção 18).
 
@@ -534,7 +534,7 @@ A base (`fc0fe746`) já tem a `main` com a rodada 347 e a rodada 349 juntas. Set
 
 **2. Trocar outra espera parada** vale na hora, no meio da conferência. Só a que está em curso não troca. O toque que chega com a tela ocupada, com o cardápio ainda carregando, não some mais calado: a linha diz "Este pedido ainda não foi lançado. Toque de novo."
 
-**3. A fila do lado do destino.** O que leva embora itens de uma comanda (a conta cobrada aqui, e a transferência que segue dela para outra) espera o passo que ainda vai pôr itens nela. O lançamento que só acrescenta não espera: ele leva a mesma linha, com o mesmo uid, e o banco não a repete.
+**3. A fila do lado do destino.** O que leva embora itens de uma comanda (a conta cobrada aqui, e a transferência que segue dela para outra) espera o passo que ainda vai pôr itens nela. (Este texto dizia que o lançamento que só acrescenta não precisava esperar, porque leva a mesma linha com o mesmo uid. Não é verdade em dois casos, e a transferência para uma comanda nova também passava na frente. Desde a seção 20 tudo espera.)
 - **A recusa definitiva com a 6 já cobrada aqui:** "Os itens continuam na Comanda 5. A Comanda 6 já foi cobrada neste aparelho com eles na conta: confira se já foram pagos antes de cobrar de novo." Com eles já levados para a 7: "Este aparelho já tinha levado itens destes da Comanda 6 para a Comanda 7: confira em qual comanda eles ficam antes de cobrar." Os itens não saem da 5 sozinhos: tirar é cancelamento, com senha.
 - **Achado no caminho: a comanda que recusou os itens continuava com eles.** O lançamento feito depois na 6 partia dela já com a Cerveja, e a punha lá: ela ficava na 5 e na 6, com o quadro dizendo que só na 5. Agora as gravações de depois vão sem eles, na fila e na hora, e a tela da 6 também. Transferir dali para outra, ou de outra para ali, pede para conferir.
 - **Achado no caminho: cancelar a comanda que ia receber.** A janela mostrava a Cerveja, o banco cancelava a comanda sem ela, e ela voltava para a 5. O cancelamento agora espera também desse lado, e diz quando os itens não vieram.
@@ -581,7 +581,7 @@ A base (`fc0fe746`) já tem a `main` com a rodada 347 e a rodada 349 juntas. Set
 - 83. O manual do caixa diz o que fazer quando a outra comanda já foi cobrada, e quando os itens não chegaram à que está sendo cancelada. Prova: `transferir.test.js`.
 
 ### Resíduos novos
-23. **A espera que ainda não foi enviada, com a comanda paga e reaberta para outro cliente, e este celular já sabendo**, vai no "Enviar todos" para a conta do outro, sem perguntar (provado com sonda: a Cerveja da mesa 3 entrou na conta da Ana). É a regra de juntar pelo número (D-09), e é anterior: a espera só fica parada quando o envio não acha a comanda. Recomendação, para o dono ou a próxima rodada: guardar na espera o id da comanda (`daComanda.id`, em `mesaDaEspera` e `doQueEraDaComanda`), e em `enviarEstas`, se a aberta com o número é outra, parar a espera com a frase e os dois botões que já existem (`marcaDaFalha`). São umas dez linhas em `useMobilePage.js` e `esperasGuardadas.js`, que a rodada 350 está mexendo.
+23. **A espera que ainda não foi enviada, com a comanda paga e reaberta para outro cliente, e este celular já sabendo**, vai no "Enviar todos" para a conta do outro, sem perguntar (provado com sonda: a Cerveja da mesa 3 entrou na conta da Ana). **Vão também a mesa e o nome que a pessoa digitou**, se a comanda do outro ainda não os tem: com a 5 sem mesa nem nome, a espera feita com mesa 3 e João, e a 5 paga e reaberta para outro cliente sem mesa, a comanda do outro fica com mesa 3, João e a Cerveja (provado com sonda pela revisão, seção 20). É a regra de juntar pelo número (D-09), e é anterior: a espera só fica parada quando o envio não acha a comanda. Recomendação, para o dono ou a próxima rodada: guardar na espera o id da comanda (`daComanda.id`, em `mesaDaEspera` e `doQueEraDaComanda`), e em `enviarEstas`, se a aberta com o número é outra, parar a espera com a frase e os dois botões que já existem (`marcaDaFalha`). São umas dez linhas em `useMobilePage.js` e `esperasGuardadas.js`, que a rodada 350 está mexendo.
 24. **A espera guarda a mesa que a comanda tinha quando ela foi feita.** Se a comanda mudou de mesa depois, fechou, e a pessoa toca em "Abrir a Comanda 5 de novo", ela abre na mesa velha. A folha mostra a mesa, e o Mudar mesa está ali.
 
 ### Por que é intuitivo
@@ -606,7 +606,7 @@ As skills `security-review` e `security-audit` (modo guia) foram o método, sobr
 - **A senha do gerente vale para o que a janela mostra.** É a mudança principal. O pedido vai ao banco com o uid da linha mostrada, e com a quantidade mostrada. A linha que não está mais na comanda não gera pedido nenhum, no provedor, para qualquer tela que chame. A trava de verdade continua no banco (`cancelar_itens_comanda` confere a senha, o uid e a quantidade).
 - **Tirar item da conta:** a fila do lado do destino não abre caminho novo. A Cerveja recusada na 6 continua na 5, e o quadro não tem botão para tirá-la. O que sai das gravações da 6 é só o que o banco nunca pôs nela, linha por linha e unidade por unidade.
 - **Dinheiro:** o que foi pago na 6 não volta para a 5 por causa da ordem. Quando a ordem não resolve, o item fica na conta, e a tela manda conferir: o erro fica do lado que não perde a venda.
-- **Dado de cliente:** a mesa e o nome de um cliente não vão mais para a comanda de outro. O apelido continua fora do histórico, do console e do serviço de erros. As frases novas falam do número da comanda, e não de quem está nela.
+- **Dado de cliente:** a mesa e o nome de um cliente não vão mais para a comanda de outro **quando a espera parada é posta nela, ou trocada de comanda**. Na espera que ainda não parou, eles ainda vão: é o resíduo 23. O apelido continua fora do histórico, do console e do serviço de erros. As frases novas falam do número da comanda, e não de quem está nela.
 - **Isolamento entre estabelecimentos:** o aviso novo da fila só tira itens de uma comanda que a tela já tem, achada pelo id, e não põe nenhuma nela. A mesa que vai para o quadro vem só de operações do mesmo estabelecimento. O histórico da Frente de Caixa confere o login antes de escrever.
 - **A fila mora no navegador**, que deixa qualquer um editá-la: nada do que este ajuste lê dela autoriza nada. Os itens e a mesa passam pelas mesmas funções do banco, com as mesmas travas.
 - Nenhuma vulnerabilidade alta ou média no que este ajuste muda. O resíduo 23 é o que sobra de risco de dado de cliente nesta tela, e não é daqui.
@@ -622,8 +622,105 @@ As skills `security-review` e `security-audit` (modo guia) foram o método, sobr
 **`docs/03_REGRAS_DE_NEGOCIO/PDV.md`:**
 - No item do histórico da mesa (rodada 347), trocar "A mudança feita pelo celular, com internet, fica no histórico de ações" por "A mudança feita com internet, pelo celular ou pela Frente de Caixa, fica no histórico de ações".
 - Nas comandas, depois do texto da seção 13: "**A senha cancela o que a janela mostra.** Se a comanda muda com a janela de cancelar aberta, ela mostra a linha como está agora. A linha que saiu da comanda não é cancelada, e a janela fecha com a frase."
-- E: "**A mesa e o nome de um cliente não vão para a comanda de outro.** O pedido em espera de uma comanda que fechou leva só os itens quando é posto na que está aberta. Trocada a comanda, vão a mesa e o nome que a pessoa escreveu para aquele pedido, e não os da comanda de antes."
+- E: "**O pedido em espera que voltou porque a comanda fechou** leva só os itens quando é posto na que está aberta: a mesa e o nome do cliente de antes não vão junto. Trocada a comanda, vão a mesa e o nome que a pessoa escreveu para aquele pedido, e não os da comanda de antes." (O texto anterior abria com "A mesa e o nome de um cliente não vão para a comanda de outro", que o resíduo 23 desmente.)
 
-**Backlog:** TD123 resolvida nas duas partes. Sugestão de item novo: o resíduo 23.
+**Backlog:** TD123 resolvida nas duas partes. Sugestão de item novo: o resíduo 23, com a correção na seção 20.
 
 **Notas de atualização:** "Cancelar um item com a senha cancela sempre o item que a janela mostra, mesmo se a comanda mudar enquanto ela está aberta." e "A mudança de mesa feita na Frente de Caixa também fica no histórico."
+
+## 20. Segundo ajuste da revisão, depois da junção com a main
+O revisor independente leu o ajuste da seção 19 (`2d5d29d3`) e pediu um ponto obrigatório e quatro menores. Todos confirmados no código, com teste que falhava antes, e todos corrigidos. Nenhuma discordância, e nenhum menor ficou como resíduo.
+
+### Os pontos, como vieram
+1. **(obrigatório) Lançar numa comanda que ainda tem transferência na fila cobra item duas vezes, cobra item que não existe, ou tira item servido da conta, sem senha.** A gravação supõe que a tela já mostra a comanda com a fila aplicada, e isso deixava de ser verdade: abrir a comanda pega a trava, a trava é uma gravação em `pending` que se renova a cada 30 segundos, e o tempo real devolve a linha inteira do banco, que a tela punha no lugar da dela. Com o link do provedor caído e o roteador de pé, o reenvio só passa de minuto em minuto, e entre a volta do link e a passada basta abrir a comanda e lançar.
+   - As duas abertas, 1 de 3 Cervejas da 5 para a 6: a 5 ficava com três, e a 6 com uma. A linha inteira: três e três.
+   - A 6 já fechada em outro aparelho: a 5 ficava com quatro.
+   - A 6 com duas, a que vem soma na mesma linha, e o banco não aceita: a 6 ficava com uma. Uma Cerveja que sempre foi dela saía da conta.
+2. **(menor) A transferência que segue da 6 para uma comanda nova** não levava a marca. Com um erro passageiro, a 6 reabria com a Cerveja que já estava na 88. Com a recusa de vez, o quadro mandava transferir de novo.
+3. **(menor) O lançamento e a transferência que só acrescentam à comanda de destino** ainda passavam na frente do passo sem resposta. Duas transferências somando na mesma linha da 6: cinco cervejas de seis. Um Suco lançado na 6 levava a Cerveja que o banco recusava em seguida.
+4. **(menor) A frase da troca de comanda** dizia a mesa errada quando já havia uma espera para a outra comanda, e não contava que os dois pedidos vão juntos.
+5. **(menor) O spec dizia mais do que foi feito:** "a mesa e o nome de um cliente não vão mais para a comanda de outro", com o resíduo 23 mostrando que ainda vão por outro caminho.
+
+### O que mudou
+**1. A tela tem sempre o mesmo significado: a comanda do banco, com a fila deste aparelho por cima.** Escolhida a primeira saída que a revisão ofereceu, e não a releitura na hora de gravar. A releitura consertaria o lançamento que chega ao banco, mas não o que vai para a fila com a lista velha dentro, nem o que a pessoa lê e recebe: com a 5 mostrando três cervejas, a conta cobrada seria a de três.
+- **A conta é a do banco.** `comOQueFaltaSubir` agora faz com a linha que chega o que a `gravar_itens_comanda` fará com ela quando a fila subir: a linha que a transferência mudou fica como a operação a manda, a que ela tirou sai, a nova entra. A linha em que este aparelho não mexeu continua sendo a do banco.
+- **É a quantidade que a operação manda, e não uma diferença.** Por isso dá no mesmo com a operação já feita: a resposta pode ter se perdido, ou o tempo real ter chegado antes dela, e nada é descontado duas vezes.
+- **O que foi cancelado com a senha em outro aparelho não volta para a conta**, e a linha antiga, sem uid, não aparece duas vezes.
+- **Vale para tudo que põe uma linha do banco na tela:** o tempo real, a abertura do app, a releitura ao voltar para ele, a resposta do cancelamento de item, a comanda relida porque o item mudou, e a que entra na lista por ter sido achada.
+- **Achado no caminho: a comanda procurada pelo número.** Com a 5 levada inteira sem internet, ela sai da tela e continua aberta no banco. Aberta outra vez pelo número, o app a achava lá, com as três cervejas, e o lançamento as punha de volta: três na 5 e três na 6. A busca pelo número devolve agora a comanda com a fila por cima (`buscarComandaAbertaPorNumero`), e quem procura é a Frente de Caixa, o celular e os quadros.
+- **Achado no caminho: do lado de quem recebe, com tudo dando certo.** A 6 com duas, mais uma da 5 na mesma linha: o eco trazia duas, e o Suco lançado nela gravava duas. A Cerveja transferida sumia das duas contas. Mesma raiz, mesma correção.
+- **Achado no caminho: o eco que chega com a gravação a caminho**, quando ela acaba na fila. A tela ficava sem o que a pessoa acabou de fazer. Agora a fila é posta por cima de novo.
+- **A operação que já subiu fica anotada nela mesma** (`subiu`). Ela só sai da fila no fim da passada, e com muita coisa na fila outro aparelho pode mexer na comanda antes disso: o que ele fez é o que vale, e a operação não vai de novo se a página fechar no meio. A marca `resolvida`, que só as transferências tinham, virou esta.
+
+**2 e 3. As gravações dos itens de uma comanda sobem sempre na ordem em que foram feitas.** Enquanto uma não teve resposta, as que este aparelho fez depois na mesma comanda esperam por ela, com transferência ou sem, tirando ou só acrescentando, e a conta cobrada depois também.
+- **Achado no caminho, com a sonda ao acaso: um lançamento comum também leva as quantidades de antes.** Um Suco lançado na 5 sem internet, e depois 1 Cerveja dela para a 6. Com um erro passageiro no Suco, a transferência passava na frente, e o Suco voltava por cima com as três: duas para a 5 e uma para a 6 viravam três e uma. Por isso a regra é de toda gravação de itens, e não só das que vêm depois de uma transferência, que era o que a revisão pedia.
+- **O preço, decidido:** com um erro passageiro do servidor numa gravação, o lançamento feito depois na mesma comanda chega à cozinha uma passada mais tarde, no máximo um minuto. O papel da Frente de Caixa sai na hora, como sempre. Com internet e sem erro, é a mesma passada.
+- **A transferência para uma comanda nova leva a marca da origem**, com o número da nova. O quadro diz "Este aparelho já tinha levado itens destes da Comanda 6 para a Comanda 88: confira em qual comanda eles ficam antes de cobrar." Não foi preciso uma frase sem o número: toda gravação que leva itens embora tem agora a marca.
+- **De quebra:** um lançamento na 5, com itens dela indo para uma comanda nova, manda a nova antes de tirar da 5. Antes tirava primeiro.
+
+**4. A frase diz a mesa que a comanda vai ter**, porque pergunta à própria troca. "Já há um pedido em espera para a Comanda 12, e os dois vão juntos. Ela vai ser aberta, na mesa 4." Com a 12 já aberta, a frase dela ganha "Já há um pedido em espera para ela, e os dois vão juntos."
+
+**5.** Corrigidos aqui a frase da revisão de segurança, o texto para o `PDV.md` e o tamanho do resíduo 23, na seção 19.
+
+**O banco de mentira dos testes** ficou como o de verdade em dois pontos: a trava devolve só as quatro colunas que o app pede, e não a comanda inteira, e cada gravação em `pending` pode ecoar pelo tempo real, antes ou depois da resposta (`eco`). Era por falta disso que a suíte não via o defeito.
+
+### Critérios novos
+`fila por cima` é `src/features/comandas/comandaComAFilaPorCima.test.jsx`, na Frente de Caixa de verdade, com o eco antes e depois da resposta. `transferência`, como na seção 18.
+
+- 84. Abrir uma comanda com transferência na fila e lançar nela não traz de volta o que foi, não cobra a mais nem tira o que é dela: as duas abertas, em parte e com a linha inteira; o destino fechado; o destino que recusa, com a unidade somada numa linha que ele já tinha, pelo lançamento e pelo reenvio. As duas comandas são conferidas no banco. Prova: `fila por cima`, os sete primeiros de cada momento do eco.
+- 85. O mesmo com o lançamento indo para a fila, com a resposta perdida, com a conta recebida, com a comanda aberta outra vez pelo número, e com a página recarregada. Prova: `fila por cima`, os outros do mesmo grupo e "a tela que abre com a fila cheia...".
+- 86. Tudo que vem do banco para a tela passa pela fila, e o que já subiu não volta por cima do que outro aparelho fez depois. Prova: `fila por cima`, "o que o banco devolve com um pedido ainda na fila" (quatro casos), "o eco que chega com a gravação a caminho..." e "com a passada ainda no meio..."; `comandasDaFila.test.js`, "comOQueFaltaSubir, com o que uma transferência tira e soma" (oito casos); `comandaQueSaiu.test.js`, "o que já subiu fica anotado...".
+- 87. A 6 levada inteira para uma comanda nova espera por ela, com o erro passageiro, e com a recusa de vez o quadro diz o número da nova. Prova: `transferência`, "levada da 6 para uma comanda nova..." (dois) e "ou para a comanda nova...".
+- 88. As gravações de itens de uma comanda sobem na ordem: o que só acrescenta também espera, as quantidades de duas transferências na mesma linha somam, e um lançamento que falhou uma vez não volta por cima da transferência feita depois dele. Prova: `transferência`, "o lançamento feito depois na 6 espera...", "duas transferências que somam...", "um lançamento que falhou uma vez..." e "para uma comanda nova, um lançamento na origem..."; `transferenciaNaFila.test.js`, "a ordem dos passos".
+- 89. A frase da troca diz que os dois pedidos vão juntos, e a mesa em que a comanda vai abrir. Prova: `esperaParada.test.js`, "com um pedido em espera para ela...", que compara a frase com o que a troca faz.
+
+### Resíduos novos
+25. **A gravação que tira da origem, recusada de vez pelo banco.** A outra comanda já recebeu os itens, a operação sai da fila, e eles ficam nas duas contas. O suporte é avisado (`reportarFalha`), e a tela não diz nada: até o próximo aviso do tempo real, mostra a origem sem eles. É anterior, igual no código que a revisão leu (achado com a sonda abaixo). Não se conhece um caso: tirar uma linha é o que o banco menos tem por que recusar, e a recusa ao garçom espera o caixa. Recomendação: um cartão no mesmo quadro, com "confira em qual comanda eles ficam", quando `reenviarItensComanda` recebe a recusa no papel `origem`.
+26. **Duas janelas do sistema abertas no mesmo computador.** A fila é das duas, e cada uma tem a sua tela. Se a transferência é desfeita pela passada de uma, a outra só fica sabendo no próximo aviso do tempo real daquela comanda, que com ela aberta vem em até 30 segundos, pela trava. É anterior, e não piora. Recomendação: a janela que desfaz avisar as outras pelo mesmo canal que a fila já usa (`storageIdb.js`).
+27. **O que o banco faz com uma transferência em parte, lido na `gravar_itens_comanda` e não provado num Postgres.** (a) Se outro aparelho cancelou com a senha uma parte da mesma linha enquanto ela esperava na fila, o banco fica com a linha dele e não desconta o que foi. (b) Se quem está no aparelho na hora do reenvio é um garçom, ele fica com a maior quantidade, pela mesma regra que protege a lista velha dele. Nos dois, as unidades que foram ficam nas duas contas. São anteriores a esta rodada, e a tela mostra o que o banco vai ter. Fecham quando a transferência da Frente de Caixa usar a função do banco (resíduo 3 da rodada 342), que já é a saída dos resíduos 6 e 11.
+
+**O resíduo 23, pronto para a próxima rodada.** A 350 mexia em `useMobilePage.js` e `esperasGuardadas.js` enquanto este ajuste corria, e a correção fica para o backlog: guardar na espera o id da comanda (`daComanda.id`, em `mesaDaEspera` e `doQueEraDaComanda`), e em `enviarEstas`, se a aberta com o número é outra, parar a espera com `marcaDaFalha` e a frase com os dois botões que já existem. Fecha os itens, a mesa e o nome de uma vez. O teste é o da sonda da revisão: a 5 sem mesa, a espera com mesa 3 e João, a 5 paga e reaberta, e "Enviar todos".
+
+### Por que é intuitivo
+- **O que a pessoa fez não se desfaz na frente dela.** Os itens que ela transferiu não voltam para a comanda porque a internet voltou, e a conta que ela lê é a que vai valer.
+- **Nada novo para aprender:** a tela só passou a mostrar sempre a mesma coisa.
+- **Antes de trocar a comanda, a frase conta que já há outro pedido esperando por ela**, e em que mesa os dois vão abrir.
+
+Nenhuma tela mudou de forma. A única diferença à vista é a frase da troca, no mesmo lugar e com a mesma letra. Medida no Chrome com o estilo dela: a mais comprida, com os dois pedidos e sem mesa, tem 288 x 78 em 360x640 e 318 x 78 em 390x844, uma linha a mais do que a de antes. As outras têm até 59 de altura.
+
+### Sonda ao acaso, além dos testes
+Um roteiro à parte, que não ficou no código, sorteia 14 passos por vez no provedor de verdade (transferir para outra ou para uma nova, lançar, abrir, reabrir pelo número, cair e voltar a internet, passar o reenvio) e, no fim, soma as cervejas e os sucos de todas as contas. As mesmas sequências contra o código que a revisão leu:
+
+| O que podia acontecer, 500 sequências cada | Contas erradas antes | Agora |
+|---|---|---|
+| Só este aparelho, sem erro do servidor | 5 | nenhuma |
+| Com nulo, leitura que falha e resposta perdida | 11 | nenhuma |
+| Com a comanda que recebe fechando em outro aparelho | 8 | nenhuma |
+| As duas coisas juntas | 11 | 1, em que o quadro manda conferir: a resposta se perdeu, e a comanda fechou |
+| Com a comanda de origem fechando em outro aparelho | 43 | 37, todas com a origem já fechada, que é o resíduo 11 |
+| Com recusa de vez do banco | 9 | 8: seis são o resíduo 25, uma é o lançamento recusado de vez, que já saía da fila com aviso só ao suporte, e uma manda conferir |
+
+Com mais 4.000 sequências novas, só no código final, sem a origem fechando e sem recusa de vez: nenhuma conta errada em silêncio. Em nove, a resposta se perdeu e a comanda fechou, e o quadro manda conferir.
+
+### Revisão de segurança
+As skills `security-review` e `security-audit` (modo guia) foram o método, sobre o que este ajuste muda:
+- **Tirar item da conta sem senha:** era o que o ponto 1 fazia com a Cerveja da 6. A tela não desconta mais o que não tinha somado, e a gravação parte da comanda que o banco vai ter. A trava de verdade para o garçom continua no banco (GMC09).
+- **Dinheiro:** o que a tela mostra, o que o Receber cobra e o que o banco grava saem da mesma conta, com o total refeito a partir da lista.
+- **Isolamento entre estabelecimentos:** a fila por cima usa só as operações carimbadas com o estabelecimento da sessão. Na busca pelo número, com o do login que o navegador tem, que é o mesmo com que o banco responde.
+- **A fila mora no navegador**, que deixa qualquer um editá-la: a marca `subiu` só faz uma operação de itens ou de mesa não ir ao banco, o que quem edita já conseguia apagando-a. A venda e a exclusão da comanda não a leem.
+- **Dado pessoal:** nada novo vai para o console, o histórico ou o serviço de erros. A marca da transferência para uma comanda nova guarda no aparelho a mesa e o apelido, como a abertura dela já guardava.
+- Nenhuma vulnerabilidade alta ou média no que este ajuste muda.
+
+### Verificação do ajuste
+- **Testes novos vistos falhando antes**, contra o código que a revisão leu, rodado numa cópia à parte: 46 dos 51 novos e reescritos falham, pelo motivo certo (a 5 com quatro e com seis cervejas, a 6 sem a que recebeu, a Cerveja na 6 e na 88, o Suco na frente da transferência, a frase com a mesa errada). Os outros protegem o que não podia mudar.
+- **47 testes a mais.** Reescritos porque a regra mudou, quatro, em `transferenciaNaFila.test.js`: o lançamento que só acrescenta agora espera, e a marca `resolvida` virou `subiu`. Nenhum foi enfraquecido. E os doze arquivos que usam o banco de mentira passam também com o eco ligado em todos, nos dois momentos.
+- **Cada trava nova tirada de propósito reprova a suíte:** 36 de 36. Uma tinha sobrado na primeira passada, mostrou código a mais, e saiu.
+- **Lint** sem erro nem aviso, **build** limpo, **sem migration** e sem cenário de banco. **Suíte** inteira verde no código final, 16.507 testes em 951 arquivos, no limite de tempo de sempre. Numa passada anterior, `src/features/cozinha/componentes/receitaNaCozinha.test.jsx` falhou num teste que conta leituras no tempo. Ele não tem nada com as comandas, e passou sozinho três vezes.
+- **Fluxos no navegador** (`npm run fluxos`): 11 de 13 passam. Os dois que falham, abrir e fechar o caixa, são os mesmos da seção 12.
+
+### Para o integrador, deste ajuste
+**`docs/03_REGRAS_DE_NEGOCIO/PDV.md`:** no texto da transferência sem internet, "**A tela mostra a comanda como ela vai ficar.** Enquanto uma transferência feita sem internet espera na fila, as duas comandas aparecem já com ela feita, neste aparelho, também depois que a internet volta. O que um aparelho faz sem internet nos itens de uma comanda sobe na ordem em que foi feito." E os dois textos corrigidos na seção 19.
+
+**Backlog:** itens novos, os resíduos 23 (com a correção escrita acima), 25 e 27.
+
+**Notas de atualização:** "Com a internet oscilando, lançar numa comanda logo depois de transferir itens dela não traz mais os itens de volta para a conta."

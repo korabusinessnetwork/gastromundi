@@ -85,13 +85,14 @@ describe("desfazer na origem", () => {
 describe("a ordem dos passos", () => {
   const TRES = linha("u1", 3);
   const [poe, tira, vazia] = transferencia({ antes: [TRES], depois: [], itens: [{ linha: TRES, qty: 3, naDestino: "x1" }] });
-  const outra = transferencia({ antes: [TRES], depois: [], itens: [], chave: "t2" });
+  // Da mesma 5, para uma terceira.
+  const outra = transferencia({ antes: [TRES], depois: [], itens: [], chave: "t2", para: "c8" });
 
-  it("cada um espera o de antes ter resposta, e uma transferência não espera a outra", () => {
+  it("cada um espera o de antes ter resposta, e o que entra em outra comanda não espera", () => {
     const ops = [poe, tira, vazia, ...outra];
     expect([poe, tira, vazia, outra[0]].map((op) => esperaOPassoAnterior(op, ops))).toEqual([false, true, true, false]);
     const com = (mais) => [{ ...poe, ...mais }, tira];
-    expect(esperaOPassoAnterior(tira, com({ transferencia: { ...poe.transferencia, resolvida: true } }))).toBe(false);
+    expect(esperaOPassoAnterior(tira, com({ subiu: true }))).toBe(false);
     // Guardado esperando uma pessoa, ele já teve a resposta dele.
     expect(esperaOPassoAnterior(tira, com({ retida: { motivo: "comanda_fechada" } }))).toBe(false);
     expect(esperaOPassoAnterior(tira, [])).toBe(false);
@@ -105,14 +106,21 @@ describe("a ordem dos passos", () => {
     const ops = [poe, tira, suco, deOutra, poeDepois, tiraDepois];
     expect([suco, deOutra, poeDepois, tiraDepois].map((op) => esperaOPassoAnterior(op, ops))).toEqual([true, false, false, true]);
     const com = (mais) => [poe, { ...tira, ...mais }, suco];
-    expect(esperaOPassoAnterior(suco, com({ transferencia: { ...tira.transferencia, resolvida: true } }))).toBe(false);
+    expect(esperaOPassoAnterior(suco, com({ subiu: true }))).toBe(false);
     expect(esperaOPassoAnterior(suco, com({ retida: { motivo: "espera_o_caixa" } }))).toBe(false);
-    // O que veio antes da transferência não espera por ela.
+    // O que veio antes da transferência não espera por ela, e ela espera por ele: a lista dele tem a quantidade de antes.
     expect(esperaOPassoAnterior(suco, [suco, poe, tira])).toBe(false);
+    const jaRecebeu = { ...poe, subiu: true };
+    const comOSuco = (mais) => esperaOPassoAnterior(tira, [{ ...suco, ...mais }, jaRecebeu, tira]);
+    expect([comOSuco(), comOSuco({ subiu: true }), comOSuco({ retida: { motivo: "comanda_fechada" } })]).toEqual([true, false, false]);
+    expect(esperaOPassoAnterior({ uid: "conta", tipo: "delete", id: "c5" }, [suco, { uid: "conta" }])).toBe(true);
+    // A mesa não tem lista de itens.
+    expect(esperaOPassoAnterior(suco, [{ uid: "m1", tipo: "update", id: "c5", changes: { mesa: "8" } }, suco])).toBe(false);
   });
 
-  // Terceiro ajuste da revisão: a comanda que ia receber, cobrada aqui, passava na frente do que ela ia receber.
-  it("na que recebe, espera o que leva embora os itens dela: a conta, e a transferência que segue para outra", () => {
+  // Terceiro ajuste da revisão: a comanda que ia receber, cobrada aqui, passava na frente do que ela ia receber. E, desde o
+  // segundo ajuste da junção, o que só acrescenta a ela: a lista dele já leva os itens que ela ia receber.
+  it("na que recebe, tudo espera: a conta, a transferência que segue para outra, com marca ou sem, e o que só acrescenta", () => {
     const conta = { uid: "conta", tipo: "delete", id: "c6", linhas: [{ uid: "x1", qty: 3 }] };
     const [poeNaSete, tiraDaSeis, vaziaDaSeis] = transferencia({ antes: [linha("x1", 3)], depois: [], itens: [{ linha: linha("x1", 3), qty: 3, naDestino: "z1" }], chave: "t3", de: "c6", para: "c7" });
     const lancou = { uid: "o9", tipo: "update_itens", id: "c6", items: [linha("x1", 3), linha("s1", 1)], base: [linha("x1", 3)], baseUids: ["x1"] };
@@ -120,11 +128,12 @@ describe("a ordem dos passos", () => {
     const espera = (op, fila = ops) => esperaOPassoAnterior(op, fila);
     expect([conta, tiraDaSeis, vaziaDaSeis].map((op) => espera(op))).toEqual([true, true, true]);
     // Também quando só falta a resposta dela, e o resto já subiu.
-    const jaNaSete = { ...poeNaSete, transferencia: { ...poeNaSete.transferencia, resolvida: true } };
+    const jaNaSete = { ...poeNaSete, subiu: true };
     expect([espera(conta, [poe, conta]), espera(tiraDaSeis, [poe, jaNaSete, tiraDaSeis])]).toEqual([true, true]);
-    // O que só acrescenta não espera: ele leva a mesma linha, com o mesmo uid, e o banco não a repete.
-    expect([lancou, poeNaSete].map((op) => espera(op))).toEqual([false, false]);
-    const respondida = { ...poe, transferencia: { ...poe.transferencia, resolvida: true } };
+    const outraSoma = { ...poe, uid: "t4-poe", transferencia: { ...poe.transferencia, chave: "t4" } };
+    expect([lancou, { ...tiraDaSeis, transferencia: undefined }, outraSoma].map((op) => espera(op, [...ops, outraSoma]))).toEqual([true, true, true]);
+    expect(espera(poeNaSete)).toBe(false);
+    const respondida = { ...poe, subiu: true };
     expect(espera(conta, [respondida, conta])).toBe(false);
     expect(espera({ ...conta, id: "c9" }, [poe, { ...conta, id: "c9" }])).toBe(false);
     expect(espera(conta, [conta, poe])).toBe(false);
@@ -135,7 +144,7 @@ describe("a ordem dos passos", () => {
     expect([["c5", "t1"], ["c6", "t1"], ["c7", "t1"], ["c5", "t2"]].map(([id, de]) => transferenciaSemResposta(ops, id, de))).toEqual([true, true, false, false]);
     expect(transferenciaSemResposta([{ ...ops[1], retida: { motivo: "espera_o_caixa" } }], "c5", "t1")).toBe(false);
     for (const [n, id] of [[0, "c6"], [1, "c5"]]) {
-      expect(transferenciaSemResposta([{ ...ops[n], transferencia: { ...ops[n].transferencia, resolvida: true } }], id, "t1")).toBe(false);
+      expect(transferenciaSemResposta([{ ...ops[n], subiu: true }], id, "t1")).toBe(false);
     }
   });
 

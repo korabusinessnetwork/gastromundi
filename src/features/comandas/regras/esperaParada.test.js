@@ -74,6 +74,31 @@ describe("trocar a comanda", () => {
     for (const para of ["", "5"]) expect(situacaoDaTroca("5", para, esperas)).toEqual({ pode: false, texto: "Digite o número de outra comanda." });
     expect(situacaoDaTroca("5", "7", esperas).pode).toBe(false);
   });
+
+  // Segundo ajuste da junção: as duas viram uma, com a mesa da que já estava lá, e a tela dizia a mesa da outra, ou nenhuma.
+  it("com um pedido em espera para ela, diz que os dois vão juntos, e na mesa em que ela vai abrir", () => {
+    const daBia = normal("12", { mesa: "4", apelido: "Bia" });
+    const semMesa = normal("12");
+    const daMesaDois = normal("12", { daComanda: { mesa: "2", apelido: "" } });
+    const JUNTOS = "Já há um pedido em espera para a Comanda 12, e os dois vão juntos. Ela vai ser aberta";
+    for (const [de, para, texto] of [
+      [parada({ mesa: "" }), daBia, `${JUNTOS}, na mesa 4.`],
+      [parada(), daBia, `${JUNTOS}, na mesa 4.`],
+      [parada(), semMesa, `${JUNTOS}, na mesa 3.`],
+      [parada(), daMesaDois, `${JUNTOS}, na mesa 3.`],
+      [parada({ mesa: "" }), daMesaDois, `${JUNTOS}, na mesa 2.`],
+      [parada({ mesa: "", daComanda: { mesa: "3", apelido: "João" } }), semMesa, `${JUNTOS}, sem mesa. Para pôr a mesa, abra a comanda depois e toque em “Informar mesa”.`],
+    ]) {
+      expect(situacaoDaTroca("5", "12", [de, para], undefined)).toEqual({ pode: true, texto });
+      // O que a frase diz é o que a troca faz.
+      const [junta] = trocarAComanda([de, para], "5", "12", 9000);
+      expect(texto.match(/na mesa (\d+)/)?.[1] ?? "").toBe(junta.mesa || junta.daComanda?.mesa || "");
+    }
+    const aberta = { mesa: "2", apelido: "Leo", items: [CERVEJA], created_at: null };
+    expect(situacaoDaTroca("5", "12", [parada(), daBia], aberta)).toEqual({
+      pode: true, texto: "A Comanda 12 está aberta: mesa 2, Leo, 1 item, aberta. Já há um pedido em espera para ela, e os dois vão juntos.",
+    });
+  });
 });
 
 it("mudar só mexe na espera parada desta comanda", () => {
